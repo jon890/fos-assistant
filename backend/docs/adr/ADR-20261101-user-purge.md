@@ -2,7 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-11-01
-- **대체된 부분**: `backend/src/test/resources/purge/tables.tsv` 머리말의 「USER 는 물리 삭제 경로가 없다」 와 `app_user`, `allowed_person` 의 「접근 해제는 개인 데이터를 물리 삭제하지 않는다」 를 바꿨다. 표마다 사용자 정리 뒤의 기대값은 그 파일의 user 칸이 갖는다. 표 하나에 기대값 하나라 `agent` 는 비공개 에이전트 기준인 DELETE 이고, 그룹 공개 에이전트의 넘기기는 `UserPurgerTest` 가 확인한다. 접근 해제(끄기) 자체는 지금처럼 데이터를 지우지 않는다.
+- **대체된 부분**: `backend/core/src/testFixtures/resources/purge/tables.tsv` 머리말의 "USER 는 물리 삭제 경로가 없다" 와 `app_user`, `allowed_person` 의 "접근 해제는 개인 데이터를 물리 삭제하지 않는다" 를 바꿨다. 표마다 사용자 정리 뒤의 기대값은 그 파일의 user 칸이 갖는다. 표 하나에 기대값 하나라 `agent` 는 비공개 에이전트 기준인 DELETE 이고, 그룹 공개 에이전트의 넘기기는 `UserPurgerTest` 가 확인한다. 접근 해제(끄기) 자체는 지금처럼 데이터를 지우지 않는다.
 
 ### 결정
 

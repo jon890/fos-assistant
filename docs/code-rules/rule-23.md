@@ -2,7 +2,7 @@
 
 에이전트 설정 두 타입은 지정한 config 역할을 지킨다.
 
-검사: [FEATURE_CONFIG_PLACEMENT](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [FEATURE_CONFIG_PLACEMENT](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -16,7 +16,7 @@
 
 ## 이 저장소의 사례
 
-[PeopleProperties.java](../../backend/src/main/java/com/bifos/assistant/agent/config/PeopleProperties.java)에서 확인한다.
+[PeopleProperties.java](../../backend/core/src/main/java/com/bifos/assistant/agent/config/PeopleProperties.java)에서 확인한다.
 PeopleProperties는 사용자 이름과 달리 에이전트 설정 경계에 속한다.
 
 책임과 실행 절차는 [code-architecture.md](../../backend/docs/code-architecture.md)에서 이어 읽는다.

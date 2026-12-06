@@ -6,7 +6,8 @@
 // `pnpm build` 에는 web/Dockerfile 과 같은 자리표시자 환경 변수를 준다.
 //
 // 실행마다 $TMPDIR 아래 새 폴더에 단계별 원본 로그를 남긴다(없으면 /tmp).
-// 실패하면 마지막 40줄과 원본 로그의 절대 경로를 보인다. PR 크기 단계의 실패는 기록하고 나머지 검사를 계속한다.
+// 실패하면 마지막 40줄과 원본 로그의 절대 경로를 보인다.
+// PR 크기 단계는 경고 기준 초과와 층 섞임을 경고로만 보인다. 그 스크립트가 오류로 실패하면 기록하고 나머지 검사를 계속한다.
 // 성공한 실행의 로그만 지우고, 실패한 실행의 로그는 조사할 수 있도록 보존한다.
 // public-safe 출력에는 비공개 값이 있을 수 있어 성공·실패 모두 화면에 보인 뒤 로그를 지운다.
 // 조사 뒤 로그 정리: rm -r -- "<출력한 원본 로그의 상위 폴더>". 자동으로 만료하지 않는다.
@@ -240,7 +241,7 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
   };
 
   function checkPurgeClassification(): void {
-    const inputs = ["backend/src/main/resources/db/migration/", "backend/src/main/java/db/migration/", "backend/src/test/resources/purge/"];
+    const inputs = ["backend/core/src/main/resources/db/migration/", "backend/core/src/main/java/db/migration/", "backend/core/src/testFixtures/resources/purge/"];
     const base = capture("git", ["-C", ROOT, "merge-base", "origin/main", "HEAD"]);
     if (base.status === 0) {
       const changed = capture("git", ["-C", ROOT, "diff", "--name-only", base.stdout.trim(), "--", ...inputs]);
@@ -352,7 +353,7 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
       step("quality", skip.length === 0 ? quality : script("scripts/checks/quality.ts", "check", ...skip));
     }
     if (!prSizePassed) {
-      console.error("나머지 빠른 검사를 통과했다. PR 크기 단계가 실패했다.");
+      console.error("나머지 빠른 검사를 통과했다. PR 크기 단계가 오류로 실패했다.");
       return 1;
     }
     console.log("빠른 검사를 모두 통과했다. 나머지는 PR CI 가 확인한다.");

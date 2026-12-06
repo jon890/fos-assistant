@@ -1,0 +1,1383 @@
+paths:
+  /api/v1/agents/{code}/event-watches:
+    get:
+      tags:
+      - proactive
+      operationId: list_23
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EventWatchResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/agents/{code}/event-watches
+  /api/v1/agents/{code}/event-watches/{connectorId}:
+    put:
+      tags:
+      - proactive
+      operationId: update_4
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: connectorId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventWatchRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventWatchResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/agents/{code}/event-watches/{connectorId}
+  /api/v1/agents/{code}/proactive-check:
+    get:
+      tags:
+      - proactive
+      operationId: status_2
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProactiveCheckStatus'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/agents/{code}/proactive-check
+  /api/v1/agents/{code}/proactive-check/runs:
+    post:
+      tags:
+      - proactive
+      operationId: start_3
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartedResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/agents/{code}/proactive-check/runs
+  /api/v1/agents/{code}/proactive-check/schedule:
+    get:
+      tags:
+      - proactive
+      operationId: get_3
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProactiveScheduleView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/agents/{code}/proactive-check/schedule
+    put:
+      tags:
+      - proactive
+      operationId: update_3
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProactiveScheduleRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProactiveScheduleView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/agents/{code}/proactive-check/schedule
+  /api/v1/attention:
+    get:
+      tags:
+      - proactive
+      operationId: view
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ViewResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/attention
+  /api/v1/attention/events:
+    post:
+      tags:
+      - proactive
+      operationId: record_2
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/attention/events
+  /api/v1/attention/hide:
+    post:
+      tags:
+      - proactive
+      operationId: hide
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HideRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/attention/hide
+  /api/v1/attention/restore:
+    post:
+      tags:
+      - proactive
+      operationId: restore_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/RestoreRequest
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/attention/restore
+  /api/v1/attention/snooze:
+    post:
+      tags:
+      - proactive
+      operationId: snooze
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SnoozeRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/attention/snooze
+  /api/v1/attention/summary:
+    get:
+      tags:
+      - proactive
+      operationId: summary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SummaryResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/attention/summary
+  /api/v1/briefing:
+    get:
+      tags:
+      - proactive
+      operationId: get_2
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BriefingSetting'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/briefing
+    put:
+      tags:
+      - proactive
+      operationId: update_2
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BriefingRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BriefingSetting'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/briefing
+  /api/v1/briefing/resume:
+    post:
+      tags:
+      - proactive
+      operationId: resumeBriefing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResumeRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResumeView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/briefing/resume
+  /api/v1/briefing/connectors/{connectorId}:
+    put:
+      tags:
+      - proactive
+      operationId: updateConnector
+      parameters:
+      - name: connectorId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BriefingConnectorRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BriefingSetting'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/briefing/connectors/{connectorId}
+  /api/v1/follow-ups:
+    get:
+      tags:
+      - proactive
+      operationId: list_3
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: common.yaml#/components/schemas/FollowUpView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/follow-ups
+    post:
+      tags:
+      - proactive
+      operationId: create_4
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateFollowUpRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/FollowUpView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/follow-ups
+  /api/v1/follow-ups/{id}:
+    patch:
+      tags:
+      - proactive
+      operationId: update_6
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/JsonNode
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/FollowUpView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PATCH /api/v1/follow-ups/{id}
+  /api/v1/follow-ups/{id}/accept:
+    post:
+      tags:
+      - proactive
+      operationId: accept_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/FollowUpView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/follow-ups/{id}/accept
+  /api/v1/follow-ups/{id}/done:
+    post:
+      tags:
+      - proactive
+      operationId: done
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/FollowUpView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/follow-ups/{id}/done
+  /api/v1/follow-ups/{id}/drop:
+    post:
+      tags:
+      - proactive
+      operationId: drop
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/FollowUpView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/follow-ups/{id}/drop
+  /api/v1/follow-ups/{id}/reject:
+    post:
+      tags:
+      - proactive
+      operationId: reject_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/FollowUpView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/follow-ups/{id}/reject
+  /api/v1/tasks:
+    get:
+      tags:
+      - proactive
+      operationId: list_1
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TaskView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/tasks
+    post:
+      tags:
+      - proactive
+      operationId: create_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/tasks
+  /api/v1/tasks/{taskId}:
+    get:
+      tags:
+      - proactive
+      operationId: get
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/tasks/{taskId}
+    put:
+      tags:
+      - proactive
+      operationId: update
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/tasks/{taskId}
+    delete:
+      tags:
+      - proactive
+      operationId: archive
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: 지웠다. 본문은 없다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/tasks/{taskId}
+  /api/v1/tasks/{taskId}/pause:
+    post:
+      tags:
+      - proactive
+      operationId: pause_1
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/tasks/{taskId}/pause
+  /api/v1/tasks/{taskId}/resume:
+    post:
+      tags:
+      - proactive
+      operationId: resume
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/tasks/{taskId}/resume
+  /api/v1/tasks/{taskId}/runs:
+    get:
+      tags:
+      - proactive
+      operationId: runs
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TaskRunView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/tasks/{taskId}/runs
+components:
+  schemas:
+    ResumeRequest:
+      type: object
+      required:
+      - messageId
+      - itemId
+      properties:
+        messageId:
+          type: integer
+          format: int64
+          description: 누른 브리핑 답 메시지 번호다
+        itemId:
+          type: string
+          minLength: 1
+          pattern: r[0-9]{1,3}
+          description: 결과 블록 항목의 resume 속성 값이다
+    ResumeView:
+      type: object
+      description: LIVE 만 conversationId, defaultChat, target 이 차고 RESUMED 만 queue 가 찬다. 차지 않는 칸은 빠진다
+      required:
+      - outcome
+      properties:
+        outcome:
+          type: string
+          description: LIVE, RESUMED, ALREADY_RUNNING, STOPPED, FINISHED 가운데 하나다
+        conversationId:
+          type: string
+          format: uuid
+        defaultChat:
+          type: boolean
+        target:
+          $ref: '#/components/schemas/ResumeTargetView'
+        queue:
+          $ref: common.yaml#/components/schemas/PendingQueueView
+    ResumeTargetView:
+      type: object
+      description: 살아 있는 카드다. 종류에 맞는 칸만 찬다
+      properties:
+        kind:
+          type: string
+          description: approval, handoff, ask, question 가운데 하나다
+        id:
+          type: string
+          nullable: true
+        messageId:
+          type: integer
+          format: int64
+          nullable: true
+        askIndex:
+          type: integer
+          format: int32
+          nullable: true
+    ProactiveCheckStatus:
+      type: object
+      properties:
+        available:
+          type: boolean
+          description: 지금 살펴보기를 시작할 수 있다. blockers 가 비었을 때만 참이다
+        blockers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProactiveBlockerView'
+        lastCheck:
+          type: object
+          nullable: true
+          description: 요청자가 그 에이전트로 연 마지막 살펴보기다. 없으면 null 이다
+          properties:
+            status:
+              type: string
+            outcome:
+              type: string
+              nullable: true
+            invalidReason:
+              type: string
+              nullable: true
+            skippedReason:
+              type: string
+              nullable: true
+            startedAt:
+              type: string
+              format: date-time
+            finishedAt:
+              type: string
+              format: date-time
+              nullable: true
+    AttentionItemView:
+      type: object
+      description: 항목 하나다. 해당하지 않는 execution, actionId, followUp, report 는 null 이다
+      properties:
+        itemKey:
+          type: string
+        stateKey:
+          type: string
+        attention:
+          type: string
+          description: NOW 나 LATER 다
+        channel:
+          type: string
+          description: 늘 IN_APP 이다
+        title:
+          type: string
+        conversationId:
+          type: string
+          format: uuid
+          nullable: true
+        agentName:
+          type: string
+          nullable: true
+        at:
+          type: string
+          format: date-time
+        why:
+          $ref: '#/components/schemas/AttentionWhyView'
+        execution:
+          $ref: '#/components/schemas/AttentionExecutionView'
+        actionId:
+          type: string
+          format: uuid
+          nullable: true
+        followUp:
+          $ref: '#/components/schemas/AttentionFollowUpView'
+        report:
+          $ref: '#/components/schemas/AttentionReportView'
+    AttentionExecutionView:
+      type: object
+      nullable: true
+      properties:
+        id:
+          type: integer
+          format: int64
+        status:
+          type: string
+    AttentionFollowUpView:
+      type: object
+      nullable: true
+      properties:
+        id:
+          type: string
+          format: uuid
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+        waiting:
+          type: boolean
+        proposed:
+          type: boolean
+        agentProposed:
+          type: boolean
+    AttentionReportView:
+      type: object
+      nullable: true
+      properties:
+        checkId:
+          type: integer
+          format: int64
+        agentCode:
+          type: string
+        changed:
+          type: array
+          items:
+            type: string
+        done:
+          type: array
+          items:
+            type: string
+        evidence:
+          type: array
+          items:
+            type: string
+        needsApproval:
+          type: array
+          items:
+            type: string
+        next:
+          type: array
+          items:
+            type: string
+    AttentionWhyView:
+      type: object
+      properties:
+        trigger:
+          type: string
+        signals:
+          type: array
+          items:
+            type: string
+        confidence:
+          type: string
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttentionSourceView'
+    AttentionSourceView:
+      type: object
+      properties:
+        source:
+          type: string
+        ref:
+          type: string
+        asOf:
+          type: string
+          format: date-time
+    ScheduleRequest:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - CRON
+          - ONCE
+        cron:
+          type: string
+          nullable: true
+        fireAt:
+          type: string
+          nullable: true
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?$
+          description: 서비스 시간대의 로컬 날짜와 시각이고 오프셋이 없다
+        timeZone:
+          type: string
+          nullable: true
+      required:
+      - type
+    TaskRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 100
+          minLength: 0
+        instruction:
+          type: string
+          maxLength: 8000
+          minLength: 0
+        schedule:
+          $ref: '#/components/schemas/ScheduleRequest'
+        conversationMode:
+          type: string
+          enum:
+          - NEW_PER_RUN
+          - SINGLE
+        missedPolicy:
+          type: string
+          enum:
+          - RUN_ONCE
+          - SKIP
+        notify:
+          type: string
+          enum:
+          - ALWAYS
+          - ON_FAILURE
+          - NEVER
+        modelTier:
+          type: string
+          enum:
+          - INSTANT
+          - MEDIUM
+          - HIGH
+          - EXTRA_HIGH
+          - PRO
+      required:
+      - instruction
+      - schedule
+      - title
+    ScheduleView:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - CRON
+          - ONCE
+        cron:
+          type: string
+          nullable: true
+        fireAt:
+          type: string
+          nullable: true
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?$
+          description: 서비스 시간대의 로컬 날짜와 시각이고 오프셋이 없다
+    TaskView:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        agentCode:
+          type: string
+          nullable: true
+        agentName:
+          type: string
+          nullable: true
+        instruction:
+          type: string
+        state:
+          type: string
+          enum:
+          - ACTIVE
+          - PAUSED
+          - ARCHIVED
+        schedule:
+          $ref: '#/components/schemas/ScheduleView'
+        nextFireAt:
+          type: string
+          nullable: true
+          format: date-time
+        lastFiredAt:
+          type: string
+          nullable: true
+          format: date-time
+        conversationMode:
+          type: string
+          enum:
+          - NEW_PER_RUN
+          - SINGLE
+        missedPolicy:
+          type: string
+          enum:
+          - RUN_ONCE
+          - SKIP
+        notify:
+          type: string
+          enum:
+          - ALWAYS
+          - ON_FAILURE
+          - NEVER
+        modelTier:
+          type: string
+          nullable: true
+          enum:
+          - INSTANT
+          - MEDIUM
+          - HIGH
+          - EXTRA_HIGH
+          - PRO
+          - null
+        createdAt:
+          type: string
+          format: date-time
+    BriefingRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        time:
+          type: string
+          minLength: 1
+      required:
+      - time
+    BriefingSetting:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        time:
+          type: string
+        nextFireAt:
+          type: string
+          nullable: true
+          format: date-time
+        connectors:
+          type: array
+          items:
+            $ref: '#/components/schemas/Connector'
+    Connector:
+      type: object
+      properties:
+        connectorId:
+          type: string
+        title:
+          type: string
+        lineSummary:
+          type: string
+        enabled:
+          type: boolean
+    BriefingConnectorRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+      required:
+      - enabled
+    ProactiveScheduleRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        time:
+          type: string
+          minLength: 1
+        timezone:
+          type: string
+      required:
+      - time
+    LastCheckView:
+      type: object
+      nullable: true
+      description: 살펴보기 이력이 없으면 null 이다
+      properties:
+        status:
+          type: string
+        outcome:
+          type: string
+          nullable: true
+        invalidReason:
+          type: string
+          nullable: true
+        skippedReason:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          nullable: true
+          format: date-time
+    ProactiveBlockerView:
+      type: object
+      properties:
+        code:
+          type: string
+        toolsets:
+          type: array
+          items:
+            type: string
+    ProactiveScheduleView:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        time:
+          type: string
+        nextRunAt:
+          type: string
+          nullable: true
+          format: date-time
+        lastCheck:
+          $ref: '#/components/schemas/LastCheckView'
+        schedulingAvailable:
+          type: boolean
+        blockers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProactiveBlockerView'
+    EventWatchRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        timezone:
+          type: string
+      required:
+      - enabled
+    EventWatchResponse:
+      type: object
+      properties:
+        connectorId:
+          type: string
+        title:
+          type: string
+        noun:
+          type: string
+        enabled:
+          type: boolean
+        available:
+          type: boolean
+        blockers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProactiveBlockerView'
+        lastCheckedAt:
+          type: string
+          format: date-time
+        lastResult:
+          type: string
+        lastNewCount:
+          type: integer
+          format: int32
+        dailyLimitReached:
+          type: boolean
+        failing:
+          type: boolean
+    CreateFollowUpRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        dueAt:
+          type: string
+        waiting:
+          type: boolean
+          nullable: true
+        conversationId:
+          type: string
+    SnoozeRequest:
+      type: object
+      properties:
+        card:
+          type: string
+        itemKey:
+          type: string
+        until:
+          type: string
+          format: date-time
+        requestKey:
+          type: string
+    HideRequest:
+      type: object
+      properties:
+        card:
+          type: string
+        itemKey:
+          type: string
+        stateKey:
+          type: string
+        requestKey:
+          type: string
+    EventRequest:
+      type: object
+      properties:
+        itemKey:
+          type: string
+        stateKey:
+          type: string
+        type:
+          type: string
+    StartedResponse:
+      type: object
+      properties:
+        started:
+          type: boolean
+    TaskRunView:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        scheduledFor:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - QUEUED
+          - RUNNING
+          - SUCCEEDED
+          - FAILED
+          - CANCELLED
+          - SKIPPED
+        reason:
+          type: string
+          nullable: true
+        conversationId:
+          type: string
+          nullable: true
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+    CardView:
+      type: object
+      properties:
+        key:
+          type: string
+        status:
+          type: string
+        nowCount:
+          type: integer
+          format: int32
+        moreCount:
+          type: integer
+          format: int32
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttentionItemView'
+    ViewResponse:
+      type: object
+      properties:
+        readAt:
+          type: string
+          format: date-time
+        nowCount:
+          type: integer
+          format: int32
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/CardView'
+    SummaryResponse:
+      type: object
+      properties:
+        nowCount:
+          type: integer
+          format: int32

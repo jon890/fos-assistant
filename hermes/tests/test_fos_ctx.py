@@ -45,7 +45,7 @@ VECTOR_SUBAGENT_SIG = "5479a21f26ddeb337754d4fd86dd3a0e36e0ef1f6ff2cc879c0fd07da
 # 서버 쪽 `SubagentStop` 검사도 같은 값이어야 한다. 한쪽을 바꾸면 두 쪽을 함께 고친다.
 VECTOR_STOP_SIG = "d59b3af5d4d924b380684c14de9f3736bfb5f5a04ed18982404e2a3f2568ebd0"
 # 플러그인 정책 질의의 서명 확인 값이다. 계약은 `docs/features/connectors/connector-policy/README.md` 의 「도구 호출 판정」 이다.
-# 서버 쪽 `backend/src/test/java/com/bifos/assistant/connector/ConnectorPolicyRequestTest.java` 의
+# 서버 쪽 `backend/core/src/test/java/com/bifos/assistant/connector/ConnectorPolicyRequestTest.java` 의
 # `VECTOR_*` 와 같은 값이어야 한다. 한쪽을 바꾸면 두 쪽을 함께 고친다.
 POLICY_VECTOR_KEY = "2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b"
 POLICY_VECTOR_HERMES_TOOL = "mcp__demo__write_note"
@@ -55,10 +55,10 @@ POLICY_VECTOR_CALL = "call_1"
 POLICY_VECTOR_ARGS_JSON = '{"text":"안녕"}'
 POLICY_VECTOR_SIG = "e23e297aec4837aeddd50e71dcde79969ad5544e6c93ea7b9ab7657f221037da"
 # 도구 판정 질의의 서명 확인 값이다. 위 정책 확인 값의 key, 루트, session, 호출 id 와 도구 `terminal` 이다.
-# 서버 쪽 `backend/src/test/java/com/bifos/assistant/mcp/ToolGuardEndpointTest.java` 와 같은 값이어야 한다.
+# 서버 쪽 `backend/app/src/test/java/com/bifos/assistant/mcp/ToolGuardEndpointTest.java` 와 같은 값이어야 한다.
 TOOL_GUARD_VECTOR_SIG = "86882b9f368c2edc9d538289b80f0568599e145642f89b357d5e1d2fefe17273"
 # 셸 계열이 인자를 보내는 v2 서명의 확인 값이다. 위 값에 인자 글 `{"command":"ls"}` 를 더했다.
-# 서버 쪽 `backend/src/test/java/com/bifos/assistant/mcp/ShellWorkLogEndpointTest.java` 와 같은 값이어야 한다.
+# 서버 쪽 `backend/app/src/test/java/com/bifos/assistant/mcp/ShellWorkLogEndpointTest.java` 와 같은 값이어야 한다.
 TOOL_GUARD_V2_VECTOR_ARGS = '{"command":"ls"}'
 TOOL_GUARD_V2_VECTOR_SIG = "92b4451461e2823ad0a57ff6090ccc1d658a5ac2ec28296ba28ff5f68b4e0523"
 # 화면 넘기기 알림의 서명 확인 값이다. 위 정책 확인 값의 key, 등록 이름, 루트, session, 호출 id 와
@@ -80,7 +80,7 @@ class ManifestTest(unittest.TestCase):
         manifest = yaml.safe_load((PLUGIN_DIR / "plugin.yaml").read_text(encoding="utf-8"))
         self.assertEqual(manifest["name"], PLUGIN_DIR.name)
         self.assertEqual(manifest["hooks"], ["pre_tool_call", "subagent_start", "subagent_stop", "transform_tool_result",
-                                             "post_tool_call"])
+                                             "post_tool_call", "post_api_request", "on_session_end"])
         for key in ("version", "description", "author"):
             self.assertIsInstance(manifest.get(key), str)
             self.assertTrue(manifest[key].strip())
@@ -1555,7 +1555,7 @@ class TransformToolResultTest(PluginFixture):
 
         self.plugin.register(Context())
         self.assertEqual(set(registered), {"pre_tool_call", "subagent_start", "subagent_stop", "transform_tool_result",
-                                           "post_tool_call"})
+                                           "post_tool_call", "post_api_request", "on_session_end"})
         self.assertIs(registered["post_tool_call"], self.plugin.post_tool_call)
         self.assertIs(registered["subagent_stop"], self.plugin.subagent_stop)
         self.assertIs(registered["transform_tool_result"], self.plugin.transform_tool_result)

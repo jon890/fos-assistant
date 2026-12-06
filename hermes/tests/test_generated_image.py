@@ -19,7 +19,7 @@ import test_fos_ctx as base
 
 
 # 그림 올리기의 서명 확인 값이다. 정책 확인 값의 key, 루트, session, 호출 id 와 그림 `image-bytes`, 제목 `수채화 고양이`,
-# 지시문 `창가에 앉은 고양이` 다. 서버 쪽 `backend/src/test/java/com/bifos/assistant/mcp/GeneratedImageEndpointTest.java` 와 같은 값이어야 한다.
+# 지시문 `창가에 앉은 고양이` 다. 서버 쪽 `backend/app/src/test/java/com/bifos/assistant/mcp/GeneratedImageEndpointTest.java` 와 같은 값이어야 한다.
 VECTOR_SIG = "d5c850a5926fcf396a1e87367d88573994150da200a6ce78a4270388394d69ee"
 # 위 값에 참고한 링크 두 개의 여덟째 줄을 더한 확인 값이다. 서버 쪽 `VECTOR_LINKS_SIG` 와 같아야 한다.
 VECTOR_LINKS_SIG = "83a6e8ece6d9e2216497754042c3bd80e85792e7136c95ee91ea4bfa44cefd9d"

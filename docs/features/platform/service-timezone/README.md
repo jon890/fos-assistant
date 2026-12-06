@@ -4,7 +4,7 @@
 
 서비스 전체가 시각을 `Asia/Seoul` 하나로 해석하게 하는 기능이다. 합의한 변경과 단계는 [스펙](spec.md), 구조와 PR 나눔은 [설계](design.md)가 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
-covers: `web/src/components/task/task-form.tsx`, `web/packages/shared/src/components/agent/agent-proactive-schedule-section.tsx`, `web/packages/shared/src/components/agent/agent-event-watch-section.tsx`, `backend/src/main/java/com/bifos/assistant/task/application/ProactiveQuietHours.java`
+covers: `web/src/components/task/task-form.tsx`, `web/packages/shared/src/components/agent/agent-proactive-schedule-section.tsx`, `web/packages/shared/src/components/agent/agent-event-watch-section.tsx`, `backend/core/src/main/java/com/bifos/assistant/task/application/ProactiveQuietHours.java`
 
 ## 지금 동작
 

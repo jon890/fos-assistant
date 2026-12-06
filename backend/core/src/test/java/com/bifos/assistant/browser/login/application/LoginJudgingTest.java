@@ -1,0 +1,352 @@
+package com.bifos.assistant.browser.login.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 카드 상태를 판단으로 바꾸는 흐름을 본다. 판단을 띄우지 못한 때(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」), 2단계 인증 요청
+ * 단추(「PR8 2단계 인증 요청」), 보안 질문과 그림 글자(「PR8b 카드가 받는 단계 넓히기」)다.
+ */
+@DisplayName("카드 상태의 판단")
+class LoginJudgingTest {
+
+    private static final LoginScreenDigest SCREEN = new LoginScreenDigest("https://login.example.com/login", "로그인", 1, List.of(),
+        List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호")), List.of());
+
+
+    @Test
+    @DisplayName("판단을 뒤에서 띄우지 못하면 그 화면을 판단 실패로 끝내 진행 중으로 남기지 않고 큰 화면 단추 카드를 보인다")
+    void launchFailureEndsTheSlot() {
+        LoginElements elements = mock(LoginElements.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(SCREEN));
+        BackgroundTasks refused = new BackgroundTasks() {
+            @Override
+            public Thread start(String name, Runnable task) {
+                throw new IllegalStateException("refused");
+            }
+
+
+            @Override
+            public Thread unstarted(String name, Runnable task) {
+                throw new IllegalStateException("refused");
+            }
+        };
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.empty()), mock(LoginCards.class), refused,
+            Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
+        LoginEntry entry = new LoginEntry(7L, Instant.parse("2026-12-06T00:00:00Z"));
+        entry.judgeOrigin = 11L;
+        LoginCardState form = new LoginCardState("example.com", "example.com", LoginStep.CREDENTIALS, List.of("password"), null, "T1");
+
+        LoginCardState card = judging.card(entry, "T1", form, true);
+
+        assertThat(card.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(card.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(entry.judges.result(SCREEN.fingerprint())).isPresent();
+    }
+
+
+    @Test
+    @DisplayName("한 진행 기록의 판단이 상한(20번)에 닿으면 새 화면은 판단하지 않고 큰 화면 단추의 UNKNOWN 카드다")
+    void callLimitShowsUnknown() {
+        LoginElements elements = mock(LoginElements.class);
+        LoginCards cards = mock(LoginCards.class);
+        // 선택지 붙이기는 이 검사의 대상이 아니라 받은 카드를 그대로 돌려준다
+        when(cards.offer(anyLong(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
+        int[] calls = {0};
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
+            calls[0]++;
+            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}");
+        }), cards, JudgeDoubles.NOW, Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
+        LoginEntry entry = new LoginEntry(7L, Instant.parse("2026-12-06T00:00:00Z"));
+        entry.judgeOrigin = 11L;
+        LoginCardState form = new LoginCardState("example.com", "example.com", LoginStep.CREDENTIALS, List.of("password"), null, "T1");
+
+        for (int i = 0; i < JudgeSlot.MAX_CALLS; i++) {
+            when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen(i)));
+            assertThat(judging.card(entry, "T1", form, true).step()).isEqualTo(LoginStep.CREDENTIALS);
+        }
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen(JudgeSlot.MAX_CALLS)));
+        LoginCardState limited = judging.card(entry, "T1", form, true);
+
+        assertThat(calls[0]).isEqualTo(JudgeSlot.MAX_CALLS);
+        assertThat(limited.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(limited.screen()).isEqualTo(LoginCardState.PRIMARY);
+    }
+
+
+    /** 2단계 인증 화면이다. 요청 단추 2번과 3번, 글자 칸 1번이 있다. {@code withField} 가 거짓이면 글자 칸 대신 체크 상자다. */
+    private static LoginScreenDigest codeScreen(boolean withField) {
+        return codeScreen(withField, "https://login.example.com/verify", 5);
+    }
+
+
+    private static LoginScreenDigest codeScreen(boolean withField, String url, double origin) {
+        LoginScreenDigest.Element field = withField ? new LoginScreenDigest.Element(1, "input", "text", "", "인증번호")
+            : new LoginScreenDigest.Element(1, "input", "checkbox", "", "동의");
+        return new LoginScreenDigest(url, "인증", origin, List.of(new LoginScreenDigest.Text(0, "인증번호를 받을 곳을 고르세요")),
+            List.of(field, new LoginScreenDigest.Element(2, "button", "", "", "문자로 받기"), new LoginScreenDigest.Element(3, "button", "", "", "메일로 받기")),
+            List.of());
+    }
+
+
+    /** 판단 답을 그대로 돌려주는 판단과 받은 카드를 그대로 돌려주는 카드 붙이기로 만든 판단 연결이다. */
+    private static LoginJudging judging(LoginElements elements, String answer) {
+        LoginCards cards = mock(LoginCards.class);
+        when(cards.offer(anyLong(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
+        return new LoginJudging(elements, new LoginJudge(run -> Optional.of(answer)), cards, JudgeDoubles.NOW,
+            Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
+    }
+
+
+    /** 로그인 탭 T1 을 연 진행 기록이다. {@code submitted} 면 그 흐름에서 우리가 값을 제출했다. */
+    private static LoginEntry entry(boolean submitted) {
+        LoginEntry entry = new LoginEntry(7L, Instant.parse("2026-12-06T00:00:00Z"));
+        entry.judgeOrigin = 11L;
+        entry.tab = new LoginTab("T1", "login.example.com", null);
+        if (submitted) {
+            entry.progress = new LoginForm.Progress("login.example.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"), false);
+            entry.submits = 1;
+        }
+        return entry;
+    }
+
+
+    private static LoginCardState form() {
+        return new LoginCardState("example.com", "example.com", LoginStep.CREDENTIALS, List.of(), null, "T1");
+    }
+
+
+    @Test
+    @DisplayName("제출 뒤 같은 등록 도메인의 2단계 인증 화면에 요청 단추가 하나면 서버가 한 번만 누르고 그 단추를 다시 보내기로 남긴다")
+    void pressesTheOnlyCodeRequestOnce() {
+        LoginElements elements = mock(LoginElements.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
+        when(elements.press(anyLong(), any(), anyDouble(), any())).thenReturn(true);
+        LoginJudging judging = judging(elements, "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2]}");
+        LoginEntry entry = entry(true);
+
+        LoginCardState card = judging.card(entry, "T1", form(), true);
+        judging.card(entry, "T1", form(), false);
+
+        verify(elements, times(1)).press(eq(7L), any(), eq(5.0), argThat(element -> element.n() == 2));
+        assertThat(card.step()).isEqualTo(LoginStep.CODE);
+        assertThat(card.fields()).containsExactly("code");
+        assertThat(card.codeRequests()).singleElement().satisfies(request -> {
+            assertThat(request.label()).isEqualTo("문자로 받기");
+            assertThat(request.resend()).isTrue();
+            assertThat(entry.actions).containsKey(request.id());
+        });
+    }
+
+
+    @Test
+    @DisplayName("누른 뒤 새 문서가 열려도 다시 제출하기 전에는 누르지 않고, 다른 등록 도메인의 화면에서도 누르지 않는다")
+    void noRepeatOrForeignCodeRequest() {
+        String answer = "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2]}";
+        LoginElements elements = mock(LoginElements.class);
+        when(elements.press(anyLong(), any(), anyDouble(), any())).thenReturn(true);
+        LoginJudging judging = judging(elements, answer);
+        LoginEntry entry = entry(true);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
+        judging.card(entry, "T1", form(), true);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true, "https://login.example.com/verify2", 9)));
+        LoginCardState next = judging.card(entry, "T1", form(), true);
+
+        verify(elements, times(1)).press(anyLong(), any(), anyDouble(), any());
+        assertThat(next.codeRequests()).singleElement().satisfies(request -> assertThat(request.resend()).isTrue());
+
+        LoginElements foreign = mock(LoginElements.class);
+        when(foreign.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true, "https://verify.other.net/code", 5)));
+        judging(foreign, answer).card(entry(true), "T1", form(), true);
+        verify(foreign, never()).press(anyLong(), any(), anyDouble(), any());
+    }
+
+
+    @Test
+    @DisplayName("이번 요청에서 넣은 한 번 쓰는 값은 화면이 다시 보여도 판단 입력에서 가린다")
+    void masksOneTimeValues() {
+        LoginScreenDigest screen = new LoginScreenDigest("https://login.example.com/q", "확인", 5,
+            List.of(new LoginScreenDigest.Text(0, "입력한 답 seoul-elementary 가 맞지 않아요")), List.of(new LoginScreenDigest.Element(1, "input", "text", "", "답")),
+            List.of());
+        LoginElements elements = mock(LoginElements.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
+        List<String> inputs = new ArrayList<>();
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
+            inputs.add(run.input());
+            return Optional.of("{\"login\": true, \"stage\": \"question\", \"question\": 0, \"answer\": 1}");
+        }), mock(LoginCards.class), JudgeDoubles.NOW, Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
+        LoginEntry entry = entry(true);
+        entry.oneTime = List.of("seoul-elementary".getBytes(StandardCharsets.UTF_8));
+
+        judging.card(entry, "T1", form(), true);
+
+        assertThat(inputs).singleElement().asString().doesNotContain("seoul-elementary").contains(LoginScreenDigest.MASK);
+    }
+
+
+    @Test
+    @DisplayName("로그인 칸과 함께인 그림 글자는 칸에 그림 글자를 더하고 그림과 다른 그림 단추를 보이며, 그림을 자르지 못하면 큰 화면 단추 카드다")
+    void credentialsWithCaptcha() {
+        LoginScreenDigest screen = new LoginScreenDigest("https://login.example.com/login", "로그인", 5, List.of(),
+            List.of(new LoginScreenDigest.Element(4, "input", "text", "", "아이디"), new LoginScreenDigest.Element(5, "input", "password", "", "비밀번호"),
+                new LoginScreenDigest.Element(2, "input", "text", "", "글자"), new LoginScreenDigest.Element(3, "button", "", "", "다른 그림"),
+                new LoginScreenDigest.Element(100_000, "img", "", "", "captcha.png")),
+            List.of());
+        String answer = "{\"login\": true, \"stage\": \"credentials\", \"username\": 4, \"password\": 5, "
+            + "\"captcha\": {\"image\": 100000, \"field\": 2, \"refresh\": 3}}";
+        LoginElements elements = mock(LoginElements.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
+        when(elements.capture(anyLong(), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
+
+        LoginCardState card = judging(elements, answer).card(entry(false), "T1", form(), true);
+
+        assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(card.fields()).containsExactly("username", "password", "captcha");
+        assertThat(card.captcha().image()).isEqualTo("data:image/png;base64,AAAA");
+        assertThat(card.captcha().refresh()).isNotNull();
+
+        when(elements.capture(anyLong(), anyString(), anyDouble(), any())).thenReturn(Optional.empty());
+        assertThat(judging(elements, answer).card(entry(false), "T1", form(), true).step()).isEqualTo(LoginStep.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("요청 단추가 둘 이상이면 누르지 않고 카드에 단추를 보여 사람이 고르게 한다")
+    void showsSeveralCodeRequests() {
+        LoginElements elements = mock(LoginElements.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
+        LoginJudging judging = judging(elements, "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2, 3]}");
+        LoginEntry entry = entry(true);
+
+        LoginCardState card = judging.card(entry, "T1", form(), true);
+
+        verify(elements, never()).press(anyLong(), any(), anyDouble(), any());
+        assertThat(card.codeRequests()).extracting(LoginCardState.CodeRequest::label).containsExactly("문자로 받기", "메일로 받기");
+        assertThat(card.codeRequests()).noneMatch(LoginCardState.CodeRequest::resend);
+        assertThat(entry.actions).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("제출하기 전이거나 글자 칸이 없는 화면에서는 판단이 요청 단추를 골라도 누르지 않는다")
+    void refusesCodeRequestWithoutSubmitOrField() {
+        String answer = "{\"login\": true, \"stage\": \"code\", \"codeRequests\": [2]}";
+        LoginElements before = mock(LoginElements.class);
+        when(before.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
+        judging(before, answer).card(entry(false), "T1", form(), true);
+        verify(before, never()).press(anyLong(), any(), anyDouble(), any());
+
+        LoginElements noField = mock(LoginElements.class);
+        when(noField.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(false)));
+        LoginCardState card = judging(noField, answer).card(entry(true), "T1", form(), true);
+        verify(noField, never()).press(anyLong(), any(), anyDouble(), any());
+        assertThat(card.codeRequests()).singleElement().satisfies(request -> assertThat(request.resend()).isFalse());
+    }
+
+
+    @Test
+    @DisplayName("보안 질문은 질문 글과 답 칸의 카드이고, 질문 글이 없으면 큰 화면 단추 카드다")
+    void questionCard() {
+        LoginScreenDigest screen = new LoginScreenDigest("https://login.example.com/q", "확인", 5,
+            List.of(new LoginScreenDigest.Text(0, "처음 다닌 학교는?")), List.of(new LoginScreenDigest.Element(1, "input", "text", "", "답")), List.of());
+        LoginElements elements = mock(LoginElements.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
+
+        LoginCardState card = judging(elements, "{\"login\": true, \"stage\": \"question\", \"question\": 0, \"answer\": 1}").card(entry(true), "T1",
+            form(), true);
+        LoginCardState missing = judging(elements, "{\"login\": true, \"stage\": \"question\", \"answer\": 1}").card(entry(true), "T1", form(), true);
+
+        assertThat(card.step()).isEqualTo(LoginStep.QUESTION);
+        assertThat(card.fields()).containsExactly("answer");
+        assertThat(card.question()).isEqualTo("처음 다닌 학교는?");
+        assertThat(missing.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(missing.screen()).isEqualTo(LoginCardState.PRIMARY);
+    }
+
+
+    /** 그림 글자 화면이다. 그림 1번, 글자 칸 2번, "다른 그림" 단추 3번이 있다. */
+    private static LoginScreenDigest captchaScreen() {
+        return new LoginScreenDigest("https://login.example.com/captcha", "확인", 5, List.of(new LoginScreenDigest.Text(0, "그림의 글자를 넣으세요")),
+            List.of(new LoginScreenDigest.Element(1, "img", "", "", "captcha.png"), new LoginScreenDigest.Element(2, "input", "text", "", "글자"),
+                new LoginScreenDigest.Element(3, "button", "", "", "다른 그림")),
+            List.of());
+    }
+
+
+    @Test
+    @DisplayName("그림 글자는 서버가 자른 그림과 글자 칸, 다른 그림 단추의 카드이고, 판단 입력에는 그림이 없다")
+    void captchaCard() {
+        LoginElements elements = mock(LoginElements.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(captchaScreen()));
+        when(elements.capture(eq(7L), eq("T1"), eq(5.0), argThat(element -> element.n() == 1))).thenReturn(Optional.of("data:image/png;base64,AAAA"));
+        List<String> inputs = new ArrayList<>();
+        LoginCards cards = mock(LoginCards.class);
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
+            inputs.add(run.input());
+            return Optional.of("{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 1, \"field\": 2, \"refresh\": 3}}");
+        }), cards, JudgeDoubles.NOW, Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
+        LoginEntry entry = entry(true);
+
+        LoginCardState card = judging.card(entry, "T1", form(), true);
+
+        assertThat(card.step()).isEqualTo(LoginStep.CAPTCHA);
+        assertThat(card.fields()).containsExactly("captcha");
+        assertThat(card.captcha().image()).isEqualTo("data:image/png;base64,AAAA");
+        assertThat(entry.actions).containsKey(card.captcha().refresh());
+        assertThat(inputs).singleElement().asString().doesNotContain("base64");
+    }
+
+
+    @Test
+    @DisplayName("그림을 자르지 못하거나(화면 절반 이상) 멈춘 탭의 그림이면 그림 글자 카드 대신 큰 화면 단추 카드다")
+    void captchaWithoutPictureIsUnknown() {
+        String answer = "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 1, \"field\": 2}}";
+        LoginElements big = mock(LoginElements.class);
+        when(big.digest(7L, "T1")).thenReturn(Optional.of(captchaScreen()));
+        when(big.capture(anyLong(), anyString(), anyDouble(), any())).thenReturn(Optional.empty());
+        assertThat(judging(big, answer).card(entry(true), "T1", form(), true).step()).isEqualTo(LoginStep.UNKNOWN);
+
+        LoginElements stuck = mock(LoginElements.class);
+        when(stuck.digest(7L, "STUCK")).thenReturn(Optional.of(captchaScreen()));
+        when(stuck.capture(anyLong(), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
+        LoginEntry noTab = new LoginEntry(7L, Instant.parse("2026-12-06T00:00:00Z"));
+        noTab.judgeOrigin = 11L;
+        assertThat(judging(stuck, answer).card(noTab, "STUCK", form(), true).step()).isEqualTo(LoginStep.UNKNOWN);
+        verify(stuck, never()).capture(anyLong(), anyString(), anyDouble(), any());
+    }
+
+
+    private static LoginScreenDigest screen(int n) {
+        return new LoginScreenDigest("https://login.example.com/step" + "abcdefghijklmnopqrstuvwxyz".charAt(n), "로그인", 1, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호")), List.of());
+    }
+}

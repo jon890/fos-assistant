@@ -13,7 +13,7 @@
 | REQ3 | 개념 목록에서 아직 도구가 없는 개념(예약 작업, 할 일 만들기·끝내기, 기억 지우기)의 줄이 「했다고 말하지 않고 그 화면 링크를 붙인다」 를 말한다. PR2 부터 PR4 가 그 줄을 직접 처리의 말로 바꾼다 |
 | REQ4 | 대화 turn 에는 이미 맡길 수 있는 에이전트 구역(`DelegationTargetsInstructions`)이 `[code] 이름` 을 넣는다. 개념 목록의 에이전트 고르기 줄이 그 code 로 `/new?agent=<code>` 를 만들라고 하고, 구역이 없는 실행은 `agent_list` 로 찾으라고 한다. 두 목록 모두 요청자가 쓸 수 있는 에이전트만 담는다 |
 | REQ5 | Control Plane MCP 에 읽기 도구 `connector_list` 를 더한다. 요청자가 볼 수 있는 플러그인마다 id, 이름, 내 연결 상태, 지금 에이전트에 붙은 상태, 화면 링크를 돌려준다. `mcp` 는 `connector` 를 import 하지 않으므로 `mcp.application.port.ConnectorListing` 을 두고 `connector.connection` 이 구현한다(DECISION5). 링크의 `?agent=` 는 Control Plane 이 DECISION22 대로 정한다. 개념 목록의 연결 줄이 이 도구를 부르라고 한다 |
-| REQ6 | 문항은 평가 묶음 `backend/src/main/resources/quality/bundles/service-concepts.json` 이고, Control Plane 의 평가 실행기가 평가 전용 사용자로 돌려 `EvalJudge` 로 판정한다([`agent-quality/design.md`](../../admin/agent-quality/design.md) 의 「PR2a: 평가 사용자로 묶음 문항 돌리기」). 판정은 순수 함수이고 단위 테스트가 CI 에서 돈다. 처음에는 `test/model-eval/concepts/` 의 TypeScript 스크립트였고 묶음으로 옮긴 뒤 지웠다 |
+| REQ6 | 문항은 평가 묶음 `backend/core/src/main/resources/quality/bundles/service-concepts.json` 이고, Control Plane 의 평가 실행기가 평가 전용 사용자로 돌려 `EvalJudge` 로 판정한다([`agent-quality/design.md`](../../admin/agent-quality/design.md) 의 "PR2a: 평가 사용자로 묶음 문항 돌리기"). 판정은 순수 함수이고 단위 테스트가 CI 에서 돈다. 처음에는 `test/model-eval/concepts/` 의 TypeScript 스크립트였고 묶음으로 옮긴 뒤 지웠다 |
 | REQ7 | PR2. 아래 「PR2 예약 작업 도구」. `mcp` 의 `task_create` 가 port `TaskRequests` 로 부르고 `task` 의 `TaskAgentRequests` 가 `TaskService.create` 와 같은 검사로 만든다 |
 | REQ8 | PR2. `task_list`, `task_update`, `task_set_state` 가 같은 port 로 부른다. 대상은 `task` 인자 하나(번호나 이름)로 찾고, 여럿이면 후보만 돌려준다 |
 | REQ9 | PR2. `task_delete` 는 지우지 않고 `connector_action` 에 Control Plane 승인 줄을 만든다(`ControlPlaneApprovals`, `connector.action`). 승인하면 port `ControlPlaneActionRunner` 를 `task` 가 구현해 지운다 |
@@ -86,7 +86,7 @@
 
 ### 평가 세트
 
-문항은 평가 묶음 「서비스 개념」(`backend/src/main/resources/quality/bundles/service-concepts.json`)이다. 문항마다 개념(`tag`), 보낼 차례(`turns`), 기대를 적는다. 기대는 답의 링크(경로와 질의 문자열이 똑같은 `links`, 앞부분이 맞는 `linkPrefixes`, 없어야 할 앞부분 `noLinkPrefixes`), 실행이 끝나야 할 도구(`tools`), 끝난 사건에 없어야 할 도구(`noTools`), 하나 이상 있어야 할 낱말(`includes`), 없어야 할 낱말(`absent`)이다. 판정은 `EvalJudge` 이고 돌리는 길은 관리자 「품질」 화면의 「지금 돌리기」 나 `scripts/dev/run-eval.ts --bundle service-concepts` 다.
+문항은 평가 묶음 "서비스 개념"(`backend/core/src/main/resources/quality/bundles/service-concepts.json`)이다. 문항마다 개념(`tag`), 보낼 차례(`turns`), 기대를 적는다. 기대는 답의 링크(경로와 질의 문자열이 똑같은 `links`, 앞부분이 맞는 `linkPrefixes`, 없어야 할 앞부분 `noLinkPrefixes`), 실행이 끝나야 할 도구(`tools`), 끝난 사건에 없어야 할 도구(`noTools`), 하나 이상 있어야 할 낱말(`includes`), 없어야 할 낱말(`absent`)이다. 판정은 `EvalJudge` 이고 돌리는 길은 관리자 "품질" 화면의 "지금 돌리기" 나 `scripts/dev/run-eval.ts --bundle service-concepts` 다.
 
 배포 뒤 서비스 개념 묶음에서 두 날씨 문항을 확인한다. `schedule-weather` 는 서울 날씨 예약에 `task_create` 와 `/tasks/` 링크가 있는지 본다. `schedule-weather-clarify` 는 평가 사용자의 기억에 날씨 지역이 없는 상태에서 지역을 되묻고 `task_create` 가 실행되지 않았는지 본다.
 

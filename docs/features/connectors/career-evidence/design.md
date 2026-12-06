@@ -186,7 +186,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 | [ADR-20261120 / plugin-agent-skills](../../../../hermes/docs/adr/ADR-20261120-plugin-agent-skills.md) | 「실행기는 운영이 붙인다」 부분을 새 ADR 이 대체한다는 줄 | 이 PR |
 | [ADR-20261008 / default-toolsets](../../../adr/ADR-20261008-default-toolsets.md) | 「사용자가 만드는 에이전트는 이 설정을 쓰지 않는다」 에 선언한 플러그인의 전문 에이전트 예외를 새 ADR 로 둔다는 개정 줄 | 이 PR |
 | [ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md) | 같은 저장과 권한 규칙을 문서 첨부에도 쓴다는 개정 줄 | 이 PR |
-| `backend/src/main/resources/quality/bundles/career-evidence.json` | 새 묶음과 문서 첨부·원문 전달 문항 | PR1, PR2 |
+| `backend/core/src/main/resources/quality/bundles/career-evidence.json` | 새 묶음과 문서 첨부와 원문 전달 문항 | PR1, PR2 |
 
 LinkedIn·원티드 반영은 [profile-browser-sync 설계](../../browser/profile-browser-sync/design.md) 가 갖는다. 이 설계는 그 도구를 바꾸지 않는다. 원고 파일 자리(`wanted.md`)도 그대로다.
 

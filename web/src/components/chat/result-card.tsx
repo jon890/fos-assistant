@@ -9,14 +9,23 @@ import {
   type ResultItem,
 } from "@/lib/result-block";
 import { cn } from "@/lib/utils";
+import { ResumeControls } from "./briefing-resume";
 
 /**
  * 답 안의 정리된 결과 블록을 카드로 그린다. 모양은 `resultLayout` 이 값이 있는 항목 수로 고른다(warm-companion 설계 "결과 블록(PR3)").
  *
  * 합계와 값은 에이전트가 쓴 글자 그대로다. 차이 알약은 늘고 줄음을 좋고 나쁨으로 칠하지 않고 중립색의 화살표와 글자로 보인다.
  * 카드는 마크다운 조각 밖에 대화 폭으로 놓인다.
+ * 줄 목록의 항목에 `resume` 이 있고 저장된 답이면 [이어 하기] 단추를 그린다(resume-yesterday 설계 「화면(PR2)」).
  */
-export function ResultCard({ block }: { block: ResultBlock }) {
+export function ResultCard({
+  block,
+  resumeMessageId,
+}: {
+  block: ResultBlock;
+  /** 기본 대화의 저장된 답 번호다. 흐르는 답이나 다른 답이면 없다 */
+  resumeMessageId?: number;
+}) {
   const layout = resultLayout(block);
   return (
     <section
@@ -26,7 +35,7 @@ export function ResultCard({ block }: { block: ResultBlock }) {
       className="my-3 flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card"
     >
       {layout === "lines" ? (
-        <LinesBody block={block} />
+        <LinesBody block={block} resumeMessageId={resumeMessageId} />
       ) : layout === "receipt" ? (
         <ReceiptBody block={block} />
       ) : (
@@ -156,7 +165,13 @@ function ItemRows({ items }: { items: ResultItem[] }) {
   );
 }
 
-function LinesBody({ block }: { block: ResultBlock }) {
+function LinesBody({
+  block,
+  resumeMessageId,
+}: {
+  block: ResultBlock;
+  resumeMessageId?: number;
+}) {
   return (
     <>
       <Summary block={block} />
@@ -165,7 +180,7 @@ function LinesBody({ block }: { block: ResultBlock }) {
           <li
             key={index}
             data-testid="result-item"
-            className="flex min-w-0 items-start gap-3"
+            className="flex min-w-0 flex-wrap items-start gap-3"
           >
             {item.emoji !== null ? <EmojiDot emoji={item.emoji} /> : null}
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -178,6 +193,11 @@ function LinesBody({ block }: { block: ResultBlock }) {
                 </span>
               ) : null}
             </div>
+            <ResumeControls
+              messageId={resumeMessageId}
+              itemId={item.resume}
+              indented={item.emoji !== null}
+            />
           </li>
         ))}
       </ul>

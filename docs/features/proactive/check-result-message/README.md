@@ -2,7 +2,7 @@
 
 상태: 구현됨
 
-covers: `backend/src/main/java/com/bifos/assistant/chat/conversation/domain/RoomResults.java`, `backend/src/main/java/com/bifos/assistant/proactive/check/application/CheckResultLines.java`, `backend/src/main/java/com/bifos/assistant/proactive/check/application/CheckSpotAnswerResults.java`, `web/src/components/chat/result-message.tsx`, `web/src/lib/room.ts`
+covers: `backend/core/src/main/java/com/bifos/assistant/chat/conversation/domain/RoomResults.java`, `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/CheckResultLines.java`, `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/CheckSpotAnswerResults.java`, `web/src/components/chat/result-message.tsx`, `web/src/lib/room.ts`
 
 먼저 살펴보기 결과를 기본 대화에 출처 아이콘과 다음 할 일이 보이는 메시지로 남기는 기능이다. 범위와 인수 조건은 [스펙](spec.md)이, 저장 모양과 모듈 책임은 [설계](design.md)가 갖는다.
 

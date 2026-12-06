@@ -181,6 +181,7 @@
 | `item` 의 `note` | 아니요 | 160자 | 날짜나 설명. 브리핑은 한 문장 |
 | `item` 의 `value` | 아니요 | 40자 | 값. 글자 그대로 |
 | `item` 의 `emoji` | 아니요 | 선택 카드와 같다 | 어긋나면 그 이모지만 버린다 |
+| `item` 의 `resume` | 아니요 | `r` 뒤 숫자 3자리 | 아침 브리핑의 멈춘 일 줄에 서버가 적는 항목 번호. 모양이 다르면 버린다. 기본 대화를 쓸 수 있는 저장된 답이면 줄 목록 카드가 그 줄에 [이어 하기] 단추를 그린다([어제 멈춘 일 짚기](../../proactive/resume-yesterday/README.md)) |
 
 `lib/result-block.ts` 의 판정은 이렇다.
 
@@ -261,7 +262,7 @@ Control Plane 의 안내는 이렇게 둔다.
 **스크린샷 기준.** 화면 PR(PR2, PR3, PR4)의 브라우저 테스트는 360px 와 넓은 화면, 라이트와 다크에서 바뀐 부품의 스크린샷을 `testInfo.outputPath` 로 `warm-` 으로 시작하는 이름으로 남긴다(`use-cases.spec.ts` 와 같은 방법). 지금 CI 는 브라우저 결과 폴더를 실패하거나 취소된 때만 올리므로, PR1 이 `.github/workflows/ci.yml` 의 브라우저 job 에 통과해도 `warm-*.png` 만 올리는 단계를 더한다. PR 본문에는 그 산출물 이름을 적는다. Playwright 는 실행마다 결과 폴더를 비우고 CI 의 바뀐 spec 반복 단계가 같은 폴더를 다시 쓰므로, 올라가는 사진은 그 PR 이 고친 spec 이 반복 단계에서 찍은 것이다. 사진을 남기는 테스트는 그 PR 이 고친 spec 에 둔다. 픽셀 비교 기준 이미지는 저장소에 두지 않는다. 글꼴 렌더링이 로컬과 CI 에서 달라 실패만 늘고, 모양은 위 표의 토큰 비교, 그린 짝의 대비, 경계 상자 비교로 본다.
 PR1 은 모든 화면을 바꾸므로 브라우저 검사 전체를 돌리게 `검사:전체` 라벨을 붙인다.
 
-**품질 묶음.** 기능 폴더 id 인 `warm-companion` 묶음(`backend/src/main/resources/quality/bundles/warm-companion.json`)을 PR2 가 만들고 PR3 이 문항을 더한다. 평가 사용자에게는 연결한 서비스가 없으므로 문항이 자료를 직접 준다.
+**품질 묶음.** 기능 폴더 id 인 `warm-companion` 묶음(`backend/core/src/main/resources/quality/bundles/warm-companion.json`)을 PR2 가 만들고 PR3 이 문항을 더한다. 평가 사용자에게는 연결한 서비스가 없으므로 문항이 자료를 직접 준다.
 
 | PR | 문항 | 판정 |
 | --- | --- | --- |

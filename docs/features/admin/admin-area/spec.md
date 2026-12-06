@@ -11,9 +11,9 @@
 지금은 아래와 같다(2026-11-20).
 
 - 메뉴 여덟 줄(사용자, 에이전트, 모델, 도구, 사용량과 비용, 외부 서비스 연결, 브라우저, 파일 공간)이 묶음 없이 세로로 있다(`web/src/components/shell/admin-shell.tsx`)
-- `/admin` 을 열면 `/admin/people` 로 바로 넘어간다(`web/src/app/admin/page.tsx`). 실패한 실행을 보려면 「사용량과 비용」 의 「실행 기록」 탭을 열어 목록을 훑어야 한다
+- `/admin` 을 열면 `/admin/people` 로 바로 넘어간다(`web/src/app/admin/page.tsx`). 실패한 실행을 보려면 "사용량과 비용" 의 "실행 기록" 탭을 열어 목록을 훑어야 한다
 - 휴대폰에서는 머리 아래에 메뉴가 가로로 미는 한 줄이다([`web/docs/code-architecture.md`](../../../../web/docs/code-architecture.md) 의 「관리자 영역의 틀」)
-- 「사용량과 비용」 의 실행 기록과 이번 달 값, 실행 상세는 관리자 본인의 실행만 센다(`backend/src/main/java/com/bifos/assistant/usage/summary/presentation/UsageController.java`). 가족이 겪은 실패와 가족이 쓴 비용을 관리자 영역 어디에서도 보지 못한다
+- "사용량과 비용" 의 실행 기록과 이번 달 값, 실행 상세는 관리자 본인의 실행만 센다(`backend/core/src/main/java/com/bifos/assistant/usage/summary/presentation/UsageController.java`). 가족이 겪은 실패와 가족이 쓴 비용을 관리자 영역 어디에서도 보지 못한다
 - 화면마다 제목이 있거나 없고(`/admin/people` 와 `/admin/connections` 에만 `h1` 이 있다), 빈 목록과 실패 안내의 모양이 다르다
 - 기억 두 층 스펙(브랜치 `jon890/memory-two-layer-spec`)이 `/admin/memory` 를, 에이전트 품질 스펙(브랜치 `jon890/agent-quality-spec`)이 관리자 품질 화면을 새로 만든다
 

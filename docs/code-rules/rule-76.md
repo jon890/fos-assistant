@@ -2,7 +2,7 @@
 
 하위 기능은 같은 기능의 아래 하위 기능만 쓴다.
 
-검사: [SUB_FEATURES_FOLLOW_ORDER](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [SUB_FEATURES_FOLLOW_ORDER](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -15,7 +15,7 @@
 
 ## 이 저장소의 사례
 
-[SubFeatureOrder.java](../../backend/src/test/java/com/bifos/assistant/architecture/SubFeatureOrder.java)에서 확인한다.
+[SubFeatureOrder.java](../../backend/app/src/test/java/com/bifos/assistant/architecture/SubFeatureOrder.java)에서 확인한다.
 SubFeatureOrder가 chat, connector, proactive, usage, skill의 하위 기능 순서를 갖는다.
 
 결정과 근거는 [ADR-20261015 / package-layout](../../backend/docs/adr/ADR-20261015-package-layout.md)가, 책임과 실행 절차는 [code-architecture.md](../../backend/docs/code-architecture.md)가 갖는다.

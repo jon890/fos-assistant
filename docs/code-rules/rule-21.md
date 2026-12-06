@@ -2,7 +2,7 @@
 
 요청 밖 가상 스레드는 BackgroundTasks로 시작한다.
 
-검사: [VIRTUAL_THREADS_ONLY_THROUGH_BACKGROUND_TASKS](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [VIRTUAL_THREADS_ONLY_THROUGH_BACKGROUND_TASKS](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -15,5 +15,5 @@ HTTP 연결에 묶인 ChatEventStreams와 NotificationEventStreams는 직접 가
 
 ## 이 저장소의 사례
 
-[VirtualThreadBackgroundTasks.java](../../backend/src/main/java/com/bifos/assistant/shared/concurrent/VirtualThreadBackgroundTasks.java)에서 확인한다.
+[VirtualThreadBackgroundTasks.java](../../backend/core/src/main/java/com/bifos/assistant/shared/concurrent/VirtualThreadBackgroundTasks.java)에서 확인한다.
 VirtualThreadBackgroundTasks는 요청 밖 작업을 추적하는 공통 구현이다.

@@ -4,12 +4,12 @@ import { mkdtempSync, writeFileSync, renameSync, rmSync, mkdirSync, readFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { LARGE_THRESHOLD, MAX_LINES, category, classify, compare, countChanges, excluded, report } from "./pr-size.mjs";
+import { LAYER_MIX_LINES, MAX_LINES, category, classify, compare, countChanges, excluded, report } from "./pr-size.mjs";
 
 const SCRIPT = new URL("./pr-size.mjs", import.meta.url).pathname;
-// 시험 자식이 CI 작업의 출력과 요약을 바꾸거나 예외 라벨을 물려받지 않게 한다.
+// 시험 자식이 CI 작업의 출력과 요약을 바꾸거나 CI 경고 주석을 내지 않게 한다.
 const CLI_ENV = { ...process.env };
-for (const key of ["GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "PR_LABELS"]) delete CLI_ENV[key];
+for (const key of ["GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "GITHUB_ACTIONS"]) delete CLI_ENV[key];
 
 test("추가와 삭제를 합치고 바이너리는 줄 수에 넣지 않는다", () => {
   assert.deepEqual(countChanges("200\t201\tsrc/a.ts\0-\t-\timage.png\0"), { production: 401, tests: 0, docs: 0, ignored: 0 });
@@ -24,7 +24,7 @@ test("생성 파일만 제외하고 소스와 직접 관리하는 설정은 센�
     "web/pnpm-lock.yaml", "connectors/example/bun.lock", "bun.lockb", "package-lock.json",
     "web/dist/app.js", "web/.next/server/app.js", "web/build/report.json", "assets/app.bundle.js",
     "test/__snapshots__/a.snap", "web/test/browser/page.spec.ts-snapshots/page.png",
-    "backend/config/archunit/store/stored.rules", "backend/config/checkstyle/baseline.xml",
+    "backend/app/config/archunit/store/stored.rules", "backend/config/checkstyle/baseline.xml",
     "web/eslint-suppressions.json", "test/repo/migration-checksums.json",
   ];
   for (const file of generated) assert.equal(excluded(file), true, file);
@@ -35,29 +35,34 @@ test("생성 파일만 제외하고 소스와 직접 관리하는 설정은 센�
   assert.deepEqual(countChanges("2\t3\t\0web/dist/app.js\0src/app.js\0"), { production: 5, tests: 0, docs: 0, ignored: 0 });
 });
 
-test("시험과 문서는 별도로 표시하고 운영 코드만 상한에 넣는다", () => {
-  const tests = ["backend/src/test/java/A.java", "web/src/a.test.ts", "web/src/a.spec.tsx", "hermes/tests/a.py", "connectors/sample/tests/a.ts", "test/e2e/a.ts", "e2e/a.ts"];
+test("시험과 문서는 별도로 표시하고 운영 코드만 경고 기준에 넣는다", () => {
+  const tests = ["backend/src/test/java/A.java", "backend/core/src/testFixtures/java/A.java", "backend/core/src/testFixtures/resources/a.json", "web/src/a.test.ts", "web/src/a.spec.tsx", "hermes/tests/a.py", "connectors/sample/tests/a.ts", "test/e2e/a.ts", "e2e/a.ts"];
   const docs = ["docs/adr/INDEX.md", "AGENTS.md", "hermes/README.md", "docs/contract.json"];
-  const production = ["backend/src/main/java/A.java", "web/src/app.ts", "hermes/plugins/a.py", "scripts/check.sh", ".github/workflows/ci.yml", "backend/build.gradle.kts"];
+  const production = ["backend/core/src/main/java/A.java", "web/src/app.ts", "hermes/plugins/a.py", "scripts/check.sh", ".github/workflows/ci.yml", "backend/build.gradle.kts"];
   for (const file of tests) assert.equal(category(file), "tests", file);
   for (const file of docs) assert.equal(category(file), "docs", file);
   for (const file of production) assert.equal(category(file), "production", file);
-  const counts = countChanges(`${LARGE_THRESHOLD}\t0\tweb/src/app.ts\0` + "6000\t0\ttest/repo/a.test.ts\0" + "7000\t0\tdocs/prd.md\0");
-  assert.deepEqual(counts, { production: LARGE_THRESHOLD, tests: 6000, docs: 7000, ignored: 0 });
-  assert.deepEqual(classify(counts.production), { large: false, pass: true });
+  const counts = countChanges(`${MAX_LINES}\t0\tweb/src/app.ts\0` + "6000\t0\ttest/repo/a.test.ts\0" + "7000\t0\tdocs/prd.md\0");
+  assert.deepEqual(counts, { production: MAX_LINES, tests: 6000, docs: 7000, ignored: 0 });
+  assert.deepEqual(classify(counts.production), { large: false, warnings: [] });
   assert.deepEqual(countChanges("1\t2\t\0scripts/check.sh\0test/check.sh\0"), { production: 3, tests: 0, docs: 0, ignored: 0 });
+  assert.deepEqual(countChanges(`${MAX_LINES + 1}\t0\tbackend/core/src/testFixtures/java/A.java\0`), { production: 0, tests: MAX_LINES + 1, docs: 0, ignored: 0 });
 });
 
-test("현재 정책의 경계와 예외 라벨을 판정한다", () => {
-  assert.ok(Number.isSafeInteger(LARGE_THRESHOLD) && LARGE_THRESHOLD > 0);
-  assert.ok(Number.isSafeInteger(MAX_LINES) && MAX_LINES > LARGE_THRESHOLD);
-  assert.deepEqual(classify(0), { large: false, pass: true });
-  assert.deepEqual(classify(LARGE_THRESHOLD), { large: false, pass: true });
-  assert.deepEqual(classify(LARGE_THRESHOLD + 1), { large: true, pass: true });
-  assert.deepEqual(classify(MAX_LINES), { large: true, pass: true });
-  assert.deepEqual(classify(MAX_LINES + 1), { large: true, pass: false });
-  assert.deepEqual(classify(MAX_LINES + 1, ["규모:예외"]), { large: true, pass: true });
-  assert.equal(classify(MAX_LINES + 1, ["규모:큼"]).pass, false);
+test("경고 기준 초과와 층 섞임을 경고로만 판정한다", () => {
+  assert.ok(Number.isSafeInteger(LAYER_MIX_LINES) && LAYER_MIX_LINES > 0);
+  assert.ok(Number.isSafeInteger(MAX_LINES) && MAX_LINES > LAYER_MIX_LINES);
+  const codes = (production: number, layers?: { server: number; web: number }) =>
+    classify(production, layers).warnings.map((warning: { code: string }) => warning.code);
+  assert.deepEqual(classify(0), { large: false, warnings: [] });
+  assert.deepEqual(classify(MAX_LINES), { large: false, warnings: [] });
+  assert.equal(classify(MAX_LINES + 1).large, true);
+  assert.deepEqual(codes(MAX_LINES + 1), ["over_limit"]);
+  assert.match(classify(MAX_LINES + 1).warnings[0].message, /PR 본문에 까닭/);
+  // 한쪽이 작은 연결이면 층 섞임이 아니다.
+  assert.deepEqual(codes(MAX_LINES, { server: MAX_LINES - LAYER_MIX_LINES, web: LAYER_MIX_LINES }), []);
+  assert.deepEqual(codes(2 * LAYER_MIX_LINES + 2, { server: LAYER_MIX_LINES + 1, web: LAYER_MIX_LINES + 1 }), ["layer_mix"]);
+  assert.deepEqual(codes(MAX_LINES + 1, { server: MAX_LINES - LAYER_MIX_LINES, web: LAYER_MIX_LINES + 1 }), ["over_limit", "layer_mix"]);
 });
 
 test("잘못된 numstat는 조용히 통과시키지 않는다", () => {
@@ -88,18 +93,24 @@ test("공통 조상부터 세므로 base의 새 변경은 포함하지 않고 �
     assert.deepEqual(compare("HEAD", head, cwd), { production: 2, tests: 2000, docs: 2000, ignored: 2000 });
     const result = spawnSync("node", [SCRIPT, "HEAD", head], { cwd, encoding: "utf8", env: CLI_ENV });
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /운영 코드 2줄, 시험 2000줄, 문서 2000줄/);
+    assert.match(result.stdout, /운영 코드 2줄\(서버 쪽 0줄, web 0줄\), 시험 2000줄, 문서 2000줄/);
     git("checkout", "--detach", head);
     writeFileSync(join(cwd, "large.ts"), "change\n".repeat(MAX_LINES));
     git("add", "."); git("commit", "-qm", "large");
     const boundary = spawnSync("node", [SCRIPT, head], { cwd, encoding: "utf8", env: CLI_ENV });
     assert.equal(boundary.status, 0, boundary.stderr);
     assert.ok(boundary.stdout.includes(`운영 코드 ${MAX_LINES}줄`), boundary.stdout);
-    assert.ok(boundary.stdout.includes(`상한 ${MAX_LINES}줄, 파일째 삭제 0줄(상한 제외), 통과`), boundary.stdout);
+    assert.ok(boundary.stdout.includes(`경고 기준 ${MAX_LINES}줄, 파일째 삭제 0줄(기준 제외), 경고 없음`), boundary.stdout);
     writeFileSync(join(cwd, "large.ts"), "change\n".repeat(MAX_LINES + 1));
     git("add", "."); git("commit", "-qm", "over-limit");
-    assert.equal(spawnSync("node", [SCRIPT, head], { cwd, env: CLI_ENV }).status, 1);
-    assert.equal(spawnSync("node", [SCRIPT, head], { cwd, env: { ...CLI_ENV, PR_LABELS: '["규모:예외"]' } }).status, 0);
+    // 기준을 넘어도 실패시키지 않고 경고만 보인다. CI 에서는 경고 주석을 남긴다.
+    const over = spawnSync("node", [SCRIPT, head], { cwd, encoding: "utf8", env: CLI_ENV });
+    assert.equal(over.status, 0, over.stderr);
+    assert.match(over.stdout, /경고 1건\n경고: 운영 코드 변경이/);
+    assert.doesNotMatch(over.stderr, /::warning::/);
+    const ci = spawnSync("node", [SCRIPT, head], { cwd, encoding: "utf8", env: { ...CLI_ENV, GITHUB_ACTIONS: "true" } });
+    assert.equal(ci.status, 0, ci.stderr);
+    assert.match(ci.stderr, /^::warning::운영 코드 변경이/m);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
@@ -125,28 +136,30 @@ test("JSON 계약과 phase·순수 이동·기능 영역 후보를 실제 git di
   try {
     git("init", "-q"); git("config", "user.name", "Test"); git("config", "user.email", "test@example.com");
     put("web/src/features/chat/old.ts", "unchanged\n");
-    put("tasks/plan-test/phase-01.md", "## 변경 파일\n| 파일 | 변경 |\n| `backend/src/main/java/com/bifos/assistant/chat/*.java` | 신규 |\n## 확인\n`web/src/app/page.tsx`\n");
+    put("tasks/plan-test/phase-01.md", "## 변경 파일\n| 파일 | 변경 |\n| `backend/core/src/main/java/com/bifos/assistant/chat/*.java` | 신규 |\n## 확인\n`web/src/app/page.tsx`\n");
     git("add", "."); git("commit", "-qm", "initial");
     const base = git("rev-parse", "HEAD");
     renameSync(join(cwd, "web/src/features/chat/old.ts"), join(cwd, "web/src/features/chat/new.ts"));
-    put("backend/src/main/java/com/bifos/assistant/chat/App.java", "code\n".repeat(MAX_LINES + 1));
+    put("backend/core/src/main/java/com/bifos/assistant/chat/App.java", "code\n".repeat(MAX_LINES + 1));
     put("web/src/app/page.tsx", "page\n");
     put("tasks/plan-test/phase-02.md", "## 변경 파일\n- `web/src/app/page.tsx`\n");
     put("docs/features/chat/chat/tasks/plan-feature/phase-03.md", "## 변경 파일\n- `web/src/app/page.tsx`\n");
     rmSync(join(cwd, "tasks/plan-test/phase-01.md"));
     git("add", "."); git("commit", "-qm", "changes");
     const result = spawnSync("node", [SCRIPT, "--json", base], { cwd, encoding: "utf8", env: CLI_ENV });
-    assert.equal(result.status, 1);
+    assert.equal(result.status, 0, result.stderr);
     const json = JSON.parse(result.stdout);
     assert.deepEqual(json, report(base, "HEAD", cwd));
-    assert.deepEqual(Object.keys(json).sort(), ["schema_version", "total_lines", "counts", "deleted_lines", "large_threshold", "max_lines", "large", "pass", "split_candidates"].sort());
-    assert.equal(json.schema_version, 1);
+    assert.deepEqual(Object.keys(json).sort(), ["schema_version", "total_lines", "counts", "layers", "deleted_lines", "max_lines", "layer_mix_lines", "large", "warnings", "split_candidates"].sort());
+    assert.equal(json.schema_version, 2);
     assert.equal(json.max_lines, MAX_LINES);
-    assert.equal(json.large_threshold, LARGE_THRESHOLD);
+    assert.equal(json.layer_mix_lines, LAYER_MIX_LINES);
     assert.equal(json.total_lines, Object.values(json.counts).reduce((sum: number, value: any) => sum + value, 0));
-    assert.equal(json.large, true); assert.equal(json.pass, false);
+    assert.deepEqual(json.layers, { server: MAX_LINES + 1, web: 1 });
+    assert.equal(json.large, true);
+    assert.deepEqual(json.warnings.map((warning: any) => warning.code), ["over_limit"]);
     const phase = json.split_candidates.find((c: any) => c.name === "tasks/plan-test/phase-01.md");
-    assert.deepEqual(phase, { kind: "phase", name: "tasks/plan-test/phase-01.md", files: ["backend/src/main/java/com/bifos/assistant/chat/App.java"], counts: { production: MAX_LINES + 1, tests: 0, docs: 0, ignored: 0 } });
+    assert.deepEqual(phase, { kind: "phase", name: "tasks/plan-test/phase-01.md", files: ["backend/core/src/main/java/com/bifos/assistant/chat/App.java"], counts: { production: MAX_LINES + 1, tests: 0, docs: 0, ignored: 0 } });
     assert.equal(json.split_candidates.find((c: any) => c.name === "tasks/plan-test/phase-02.md").counts.production, 1);
     const featurePhase = json.split_candidates.find((c: any) => c.name === "docs/features/chat/chat/tasks/plan-feature/phase-03.md");
     assert.equal(featurePhase.kind, "phase");
@@ -154,19 +167,17 @@ test("JSON 계약과 phase·순수 이동·기능 영역 후보를 실제 git di
     const move = json.split_candidates.find((c: any) => c.kind === "move");
     assert.deepEqual(move.files, ["web/src/features/chat/new.ts", "web/src/features/chat/old.ts"]);
     assert.deepEqual(move.counts, { production: 0, tests: 0, docs: 0, ignored: 0 });
-    assert.ok(json.split_candidates.some((c: any) => c.kind === "area" && c.name === "backend/src/main/java/com/bifos/assistant/chat"));
+    assert.ok(json.split_candidates.some((c: any) => c.kind === "area" && c.name === "backend/core/src/main/java/com/bifos/assistant/chat"));
     const text = spawnSync("node", [SCRIPT, base], { cwd, encoding: "utf8", env: CLI_ENV });
     for (const kind of ["phase", "move", "area"]) assert.ok(text.stdout.includes(`- ${kind}:`));
-    const exempt = spawnSync("node", [SCRIPT, base, "--json"], { cwd, encoding: "utf8", env: { ...CLI_ENV, PR_LABELS: '["규모:예외"]' } });
-    assert.equal(exempt.status, 0); assert.equal(JSON.parse(exempt.stdout).pass, true);
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
 
-test("파일째 지운 운영 코드는 상한에서 빼고 따로 센다", () => {
+test("파일째 지운 운영 코드는 경고 기준에서 빼고 따로 센다", () => {
   const deleted = new Set(["src/gone.ts", "test/repo/gone.test.ts"]);
-  // 파일째 삭제만 있는 PR 은 상한 안이다.
+  // 파일째 삭제만 있는 PR 은 경고 기준 안이다.
   assert.deepEqual(countChanges(`0\t${MAX_LINES * 2}\tsrc/gone.ts\0`, deleted), { production: 0, tests: 0, docs: 0, ignored: 0 });
-  // 시험 파일의 삭제는 원래 상한 밖이라 시험 칸에 남는다.
+  // 시험 파일의 삭제는 원래 기준 밖이라 시험 칸에 남는다.
   assert.deepEqual(countChanges("0\t30\ttest/repo/gone.test.ts\0", deleted), { production: 0, tests: 30, docs: 0, ignored: 0 });
   // 집합에 없는 파일은 삭제가 많아도 지금처럼 센다.
   assert.deepEqual(countChanges("0\t900\tsrc/kept.ts\0", deleted), { production: 900, tests: 0, docs: 0, ignored: 0 });
@@ -199,6 +210,41 @@ test("실제 git diff 에서 파일째 삭제와 남는 파일 안의 삭제를 
     const text = spawnSync("node", [SCRIPT, base], { cwd, encoding: "utf8", env: CLI_ENV });
     assert.equal(text.status, 0, text.stderr);
     assert.match(text.stdout, /운영 코드 210줄/);
-    assert.match(text.stdout, /파일째 삭제 1000줄\(상한 제외\)/);
+    assert.match(text.stdout, /파일째 삭제 1000줄\(기준 제외\)/);
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
+test("실제 git diff 에서 서버 쪽(backend, hermes, connectors)과 web 의 운영 코드만 층으로 세어 섞임을 경고한다", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "pr-size-layers-"));
+  const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  const put = (file: string, lines: number) => {
+    mkdirSync(join(cwd, file, ".."), { recursive: true });
+    writeFileSync(join(cwd, file), "x\n".repeat(lines));
+  };
+  try {
+    git("init", "-q"); git("config", "user.name", "Test"); git("config", "user.email", "test@example.com");
+    put("README.md", 1);
+    git("add", "."); git("commit", "-qm", "initial");
+    const base = git("rev-parse", "HEAD");
+    // Hermes 와 플러그인은 backend 와 함께 서버 쪽으로 센다.
+    put("backend/src/main/java/com/bifos/assistant/chat/App.java", 100);
+    put("hermes/plugins/a.py", 100);
+    put("connectors/sample/src/index.ts", LAYER_MIX_LINES + 1 - 200);
+    put("web/src/app/page.tsx", LAYER_MIX_LINES);
+    // 테스트, 문서, 층 밖 경로는 층 섞임에 넣지 않는다.
+    put("web/src/app/page.test.tsx", 1000);
+    put("web/docs/guide.md", 1000);
+    put("scripts/tool.mjs", 1000);
+    git("add", "."); git("commit", "-qm", "small-link");
+    const small = report(base, "HEAD", cwd);
+    assert.deepEqual(small.layers, { server: LAYER_MIX_LINES + 1, web: LAYER_MIX_LINES });
+    assert.deepEqual(small.warnings, []);
+    put("web/src/app/page.tsx", LAYER_MIX_LINES + 1);
+    git("add", "."); git("commit", "-qm", "mixed");
+    const mixed = spawnSync("node", [SCRIPT, base], { cwd, encoding: "utf8", env: CLI_ENV });
+    assert.equal(mixed.status, 0, mixed.stderr);
+    assert.ok(mixed.stdout.includes(`서버 쪽 ${LAYER_MIX_LINES + 1}줄, web ${LAYER_MIX_LINES + 1}줄`), mixed.stdout);
+    assert.match(mixed.stdout, /경고: 서버 쪽\(backend, hermes, connectors\) 운영 코드 \d+줄과 web 운영 코드 \d+줄을 함께 바꿨습니다/);
+    assert.match(mixed.stdout, /나눌 경계 후보/);
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });

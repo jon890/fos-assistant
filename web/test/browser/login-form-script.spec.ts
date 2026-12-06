@@ -3,12 +3,12 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 /**
- * Control Plane 이 로그인 칸을 읽는 판정 식(`backend/src/main/resources/browser/login-form.js`)을 실제 Chrome 에서 돌린다.
+ * Control Plane 이 로그인 칸을 읽는 판정 식(`backend/core/src/main/resources/browser/login-form.js`)을 실제 Chrome 에서 돌린다.
  * 칸의 종류와 빈 칸 표시만 돌려주고 값과 화면 글을 돌려주지 않는지, 넣기 앞의 초점과 비우기 명령이 같은 칸을 다루는지 본다
  * (docs/features/browser/in-chat-login/design.md 의 「PR1 로그인 화면 판정」). 서버를 부르지 않는다.
  */
 const SOURCE = readFileSync(
-  join(import.meta.dirname, "../../../backend/src/main/resources/browser/login-form.js"),
+  join(import.meta.dirname, "../../../backend/core/src/main/resources/browser/login-form.js"),
   "utf8",
 );
 

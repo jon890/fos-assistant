@@ -2,7 +2,7 @@
 
 상태: 일부 구현
 
-covers: `docs/features/memory/memory-capture-rules/spec.md`, `backend/src/main/java/com/bifos/assistant/memory/domain/MemoryProvenance.java`, `backend/src/main/java/com/bifos/assistant/memory/domain/MemorySecrets.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpCaptureJudge.java`, `backend/src/main/java/com/bifos/assistant/memory/domain/MemoryForgetIntent.java`, `backend/src/main/java/com/bifos/assistant/memory/application/MemoryForgetting.java`, `backend/src/main/java/com/bifos/assistant/memory/application/MemoryProvenanceLinks.java`
+covers: `docs/features/memory/memory-capture-rules/spec.md`, `backend/core/src/main/java/com/bifos/assistant/memory/domain/MemoryProvenance.java`, `backend/core/src/main/java/com/bifos/assistant/memory/domain/MemorySecrets.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpCaptureJudge.java`, `backend/core/src/main/java/com/bifos/assistant/memory/domain/MemoryForgetIntent.java`, `backend/core/src/main/java/com/bifos/assistant/memory/application/MemoryForgetting.java`, `backend/core/src/main/java/com/bifos/assistant/memory/application/MemoryProvenanceLinks.java`
 
 비서가 대화에서 기억과 개인 지식을 남길 때 정말 다시 쓰일 것만 남기도록 저장 기준을 강화하고, 사람의 승인 없이 주제별로 저장하고 고쳐 쓰며 자동으로 정리하게 하는 기능이다. 요구와 결정은 [스펙](spec.md), 구현 구조는 [설계](design.md) 가 갖는다.
 
@@ -25,4 +25,4 @@ covers: `docs/features/memory/memory-capture-rules/spec.md`, `backend/src/main/j
 - 먼저 살펴보기와 처음 채우기 트리는 기억 쓰기 도구를 받지 않는다
 - 이 기능 전에 남은 제안은 `/memory` 의 검토할 기억에서 받아들이거나 거절한다(스펙 DECISION42). 같은 글을 다시 남기면 받아들여진다
 - 네이버 블로그 문체 스킬은 정리한 문체를 결과에 적고 비서가 선택 카드로 물은 뒤, 기억하기를 고르면 다시 맡겨 저장한다
-- 기능 묶음은 `backend/src/main/resources/quality/bundles/memory-capture-rules.json` 이다. 블로그 문체 문항은 사람 계정의 블로그 연결이 있어야 해 묶음에 넣지 않고 배포 뒤 사람 계정으로 한 번 왕복시켜 본다
+- 기능 묶음은 `backend/core/src/main/resources/quality/bundles/memory-capture-rules.json` 이다. 블로그 문체 문항은 사람 계정의 블로그 연결이 있어야 해 묶음에 넣지 않고 배포 뒤 사람 계정으로 한 번 왕복시켜 본다

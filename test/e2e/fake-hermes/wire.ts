@@ -9,7 +9,7 @@ export const HERMES_VERSION = version;
 
 /** TS와 Java가 같은 버전의 합성 wire를 읽는다. 없는 버전으로 바꾸면 바로 실패한다. */
 export function wireFixture(name: string): string {
-  return readFileSync(new URL(`../../../backend/src/test/resources/hermes/${HERMES_VERSION}/${name}.sse`, import.meta.url), "utf8");
+  return readFileSync(new URL(`../../../backend/core/src/testFixtures/resources/hermes/${HERMES_VERSION}/${name}.sse`, import.meta.url), "utf8");
 }
 
 export function wireEvents(wire: string): Record<string, unknown>[] {

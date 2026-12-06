@@ -2,7 +2,7 @@
 
 hermes 밖은 Hermes의 실행 port와 실행 타입에 의존하지 않는다.
 
-검사: [ONLY_HERMES_USES_HERMES_RUN_TYPES](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [ONLY_HERMES_USES_HERMES_RUN_TYPES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 

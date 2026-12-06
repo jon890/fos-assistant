@@ -18,6 +18,10 @@ Next.js 서버 라우트가 세션에서 메일 주소를 꺼내 매 요청마�
 Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 다르다.
 그 두 방향은 [`docs/features/platform/mcp/README.md`](features/platform/mcp/README.md) 의 「두 방향의 인증」 절이 그림으로 갖는다.
 
+**Control Plane API 의 모양은 저장소 최상위 `contracts/` 의 OpenAPI 계약이 원본이다.**
+백엔드 테스트가 컨트롤러의 경로와 메서드를 계약과 대조하고, 운영 코드는 계약을 읽지 않는다.
+백엔드와 웹은 계약 파일만 읽고 서로의 코드를 읽지 않는다. 읽는 법과 바꾸는 순서는 [`contracts/README.md`](../contracts/README.md) 가 갖는다.
+
 ## Control Plane 과 플러그인이 맡는 것
 
 **Control Plane 은 에이전트를 쓰고 관리하는 공통 장치만 갖고, 서비스마다의 구체적인 기능은 플러그인에 드러난다**(사용자 결정 2026-12-01).
@@ -35,8 +39,8 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
 
 아래는 지금 Control Plane 에 남은 서비스 전용 흔적이다. 고치지 않고 적어 두며, 그 기능을 고치는 PR 이 플러그인 선언으로 옮긴다.
 
-- `backend/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java` 는 에이전트가 열지 않을 금융과 정부 사이트의 기본 목록을 갖는다. 서비스 중립 검사의 예외 목록에 있다.
-- `backend/src/main/java/com/bifos/assistant/connector/financial/application/ConnectorConditionalSnapshot.java` 는 조건주문의 칸 이름과 상태 값을 직접 안다. 증권 플러그인 하나의 조건주문 모양이 Control Plane 의 검증 코드에 들어 있다.
+- `backend/core/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java` 는 에이전트가 열지 않을 금융과 정부 사이트의 기본 목록을 갖는다. 서비스 중립 검사의 예외 목록에 있다.
+- `backend/core/src/main/java/com/bifos/assistant/connector/financial/application/ConnectorConditionalSnapshot.java` 는 조건주문의 칸 이름과 상태 값을 직접 안다. 증권 플러그인 하나의 조건주문 모양이 Control Plane 의 검증 코드에 들어 있다.
 
 ## 사용자와 profile, 에이전트, 대화
 

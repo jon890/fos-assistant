@@ -10,7 +10,7 @@ import { NO_ZOOM, zoomTransform } from "./screen-zoom";
 export function ScreenFrame({
   areaRef,
   imgRef,
-  expanded,
+  fill,
   frame,
   closed,
   pointer,
@@ -18,7 +18,8 @@ export function ScreenFrame({
 }: {
   areaRef: RefObject<HTMLDivElement | null>;
   imgRef: RefObject<HTMLImageElement | null>;
-  expanded: boolean;
+  /** 정한 높이 대신 부모의 남는 높이를 채운다. 크게 보기와 넘기기 전체 화면이다 */
+  fill: boolean;
   frame: Frame | null;
   closed: boolean;
   /** 누르기와 두 손가락 확대다. 확대는 보이는 그림에만 건다. 원격 페이지 크기는 그대로다 */
@@ -30,7 +31,7 @@ export function ScreenFrame({
       ref={areaRef}
       className={cn(
         "relative h-[65dvh] min-h-40 min-w-0 flex-1 touch-none overflow-hidden rounded-md border border-border bg-muted select-none",
-        expanded && "h-auto",
+        fill && "h-auto",
       )}
     >
       {children}

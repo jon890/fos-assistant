@@ -647,7 +647,7 @@ function startControlPlane(
       // 시험용 연결 값도 저장할 때 암호화한다.
       ASSISTANT_DATA_ENCRYPTION_KEK_FILE: join(
         ROOT,
-        "backend/src/test/resources/data-encryption/test-kek.keys",
+        "backend/core/src/testFixtures/resources/data-encryption/test-kek.keys",
       ),
       ASSISTANT_DATA_ENCRYPTION_ACTIVE_KEK_ID: "test-kek-1",
       // 검사는 같은 사용자로 짧은 시간에 플러그인을 여러 번 부른다. 기본값 10회에 걸리지 않게 올린다.
@@ -678,7 +678,7 @@ function startControlPlane(
       HERMES_SHARED_LISTENER_BASE_URL: dashboardBaseUrl,
       ASSISTANT_PRICING_CATALOG: join(
         ROOT,
-        "backend/src/test/resources/pricing/models-dev-sample.json",
+        "backend/core/src/testFixtures/resources/pricing/models-dev-sample.json",
       ),
       // 표본 가격표를 바깥에서 받은 가격표로 덮지 않게 가격표 받기를 끈다.
       ASSISTANT_PRICING_SYNC_CRON: "-",

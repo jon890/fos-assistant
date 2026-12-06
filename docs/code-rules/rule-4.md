@@ -2,7 +2,7 @@
 
 shared는 다른 기능에 의존하지 않는다.
 
-검사: [SHARED_DOES_NOT_DEPEND_ON_DOMAINS](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [SHARED_DOES_NOT_DEPEND_ON_DOMAINS](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -15,5 +15,5 @@ shared는 다른 기능에 의존하지 않는다.
 
 ## 이 저장소의 사례
 
-[Sha256.java](../../backend/src/main/java/com/bifos/assistant/shared/util/Sha256.java)에서 확인한다.
+[Sha256.java](../../backend/core/src/main/java/com/bifos/assistant/shared/util/Sha256.java)에서 확인한다.
 Sha256은 shared에서 기능 의존 없이 재사용하는 해시 구현이다.

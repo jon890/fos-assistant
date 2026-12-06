@@ -1,7 +1,7 @@
 # 저장 모델
 
 Control Plane 의 표에서 칸 이름과 타입으로 알 수 없는 칸의 뜻을 갖는다. 표는 주제별로 아래 절에 나눠 적는다.
-MySQL 에 둔다. 운영과 CI 의 MySQL 버전은 `scripts/checks/check-mysql-migration.ts` 의 이미지가 갖는다. 표와 칸, 타입, 색인(index)은 마이그레이션 `backend/src/main/resources/db/migration/` 이 소유하고, 상태 값은 엔티티의 enum 이 갖는다.
+MySQL 에 둔다. 운영과 CI 의 MySQL 버전은 `scripts/checks/check-mysql-migration.ts` 의 이미지가 갖는다. 표와 칸, 타입, 색인(index)은 마이그레이션 `backend/core/src/main/resources/db/migration/` 이 소유하고, 상태 값은 엔티티의 enum 이 갖는다.
 이 문서는 비었을 때의 뜻, 유일 제약과 FK 를 두거나 두지 않는 까닭, 지울 때 함께 지워지는 것처럼 코드만으로 알 수 없는 것만 적는다.
 
 비밀값은 어느 표에도 넣지 않는다. 어디에 두는지는 [`docs/code-architecture.md`](../../docs/code-architecture.md) 의 「비밀값을 두는 곳」 이 갖는다.
@@ -173,7 +173,7 @@ MySQL 의 DDL 은 되돌려지지 않는다.
 이미 적용된 설명을 고칠 때도 새 마이그레이션을 만든다.
 
 기존 스키마의 설명은 Java 마이그레이션 `V20261016075220__SchemaComments`와
-전용 리소스 `backend/src/main/resources/db/comments/V20261016075220.tsv`가 추가한다.
+전용 리소스 `backend/core/src/main/resources/db/comments/V20261016075220.tsv`가 추가한다.
 리소스의 각 줄은 테이블, 컬럼, 설명을 탭으로 구분하고 컬럼이 `*`이면 테이블 설명이다.
 리소스도 Flyway 체크섬에 포함하므로 적용한 뒤 수정하지 않는다.
 운영 배포 뒤 `test/repo/migration-checksums.json`에 `comments/파일명.tsv`와 SHA-256을 등록한다.
@@ -235,7 +235,7 @@ H2 용 `*MigrationTest` 가 데이터베이스를 만드는 메서드를 열어 
 실행 줄과 사건 줄은 본문 없이 남는다. 사용량 화면은 지운 대화의 실행도 센다. 돈은 이미 나갔다.
 무엇을 언제 지우고 무엇을 기다리는지는 [ADR-20261008 / conversation-purge](adr/ADR-20261008-conversation-purge.md) 가 갖는다.
 
-관리자가 끈 사용자를 「정리 예약」 하면 30일 뒤 사용자 정리(`UserPurger`)가 그 사용자의 데이터를 지운다. 표마다 무엇을 지우고 남기는지는 [ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md) 와 `backend/src/test/resources/purge/tables.tsv` 가 갖는다.
+관리자가 끈 사용자를 "정리 예약" 하면 30일 뒤 사용자 정리(`UserPurger`)가 그 사용자의 데이터를 지운다. 표마다 무엇을 지우고 남기는지는 [ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md) 와 `backend/core/src/testFixtures/resources/purge/tables.tsv` 가 갖는다.
 페르소나는 이 데이터베이스에 없다. 본문은 그 profile 의 `SOUL.md` 가 갖는다([ADR-019](adr/ADR-019-페르소나는-hermes-가-갖고-control-plane-은-화면만-준다.md)).
 
 첨부는 보관 기간이 지나면 파일만 지우고 `deleted_at` 을 적는다. 행은 대화를 지운 뒤 정리 작업이 지운다.
@@ -263,7 +263,7 @@ Memory 는 줄을 지운다. 화면에서 지우면 마지막 값을 `memory_rev
 
 ### 삭제 경로의 테이블 분류와 검사
 
-모든 테이블의 소유 범위와 삭제 경로별 기대값은 [`purge/tables.tsv`](../src/test/resources/purge/tables.tsv)가 갖는다.
+모든 테이블의 소유 범위와 삭제 경로별 기대값은 [`purge/tables.tsv`](../core/src/testFixtures/resources/purge/tables.tsv)가 갖는다.
 주된 소유 범위는 `USER`, `CONVERSATION`, `AGENT`, `GLOBAL`이다.
 각 삭제 경로의 기대값과 여러 범위·FK 없는 연결의 보존 근거도 같은 행에 적는다.
 `flyway_schema_history`는 Flyway 내부 이력이라 분류에서 뺀다.
@@ -272,7 +272,7 @@ Memory 는 줄을 지운다. 화면에서 지우면 마지막 값을 `memory_rev
 `SCRUB`은 본문·session 제거, `DETACH`는 에이전트나 지운 점검의 참조 해제다.
 `GONE`은 원고 생성 상태를 바꾸고 재생에 쓰는 참조를 비우는 계약이다.
 
-새 테이블을 더하면 분류와 [`purge/fixture.sql`](../src/test/resources/purge/fixture.sql)의 데이터를 함께 더한다.
+새 테이블을 더하면 분류와 [`purge/fixture.sql`](../core/src/testFixtures/resources/purge/fixture.sql)의 데이터를 함께 더한다.
 `PurgeClassificationTest`는 Flyway가 만든 전체 스키마와 분류를 대조한다.
 분류 없이 테이블을 추가했을 때 실패 메시지가 수정할 파일과 테이블 이름을 알려주는지도 확인한다.
 
@@ -1160,6 +1160,8 @@ action을 지우면 실행 내용도 지운다.
 `body` 는 빈 문자열을 받는다. 도구 인자 원문, 비밀값, 모델 답 전문을 넣지 않는다.
 `target_type` 과 `target_public_id` 는 함께 채우거나 함께 비운다. 목록 화면을 가리키는 `ADMIN_CONNECTIONS`, `CONNECTIONS`, `ADMIN_SECRETS`(관리자 "서버 비밀값"), `PUSH_SETTINGS`, `ADMIN_QUALITY`(관리자 "품질", 배포 뒤 확인 실패 알림), `SAVED_LOGINS`("내 브라우저" 의 "저장한 로그인", 막은 꺼내기 알림), `AI_SUBSCRIPTION`(설정 "AI 구독", 개인 구독 토큰의 거절과 만료 알림), `ADMIN_MODELS`(관리자 "모델", 개인 구독 provider 를 부르지 못한 알림)만 `target_type` 을 채우고 `target_public_id` 를 비운다.
 `source_public_id` 는 알림을 만든 원인(승인 줄, 화면 넘기기를 적은 판정 줄)의 공개 식별자다. 원인이 끝나면 이 번호로 그 알림만 읽음으로 바꾼다. 원인을 따로 가리키지 않는 알림과 옛 알림은 비어 있다.
+`target_type` 이 `EXECUTION` 이면 `target_public_id` 대신 `target_execution_id` 에 실행 기록의 루트 실행 번호를 둔다. 실행 기록 화면이 요청자의 실행만 열어 번호가 남에게 새지 않는다. API 의 `targetId` 는 이 번호의 십진수 글이다.
+`deliver_after` 는 조용한 시간에 미룬 알림의 보낼 시각(UTC)이다. 비어 있지 않은 줄은 목록, 읽지 않은 수, 모두 읽음, 사건, 웹 푸시, 기본 대화의 알림 줄에 나오지 않는다. `NotificationReleaser` 가 시각이 지난 줄의 칸을 비우고 그때 보통 알림처럼 낸다. 보낸 줄과 미루지 않은 줄은 비어 있다.
 `user_id` 에만 외래 키를 둔다. 갈 곳은 지워져도 알림을 남긴다. 보관 기간이 지난 줄은 읽었는지와 상관없이 지운다.
 
 ## 예약 작업 표
@@ -1237,14 +1239,19 @@ action을 지우면 실행 내용도 지운다.
 
 배포 뒤 확인이나 품질 평가 한 번이 한 줄이다. 뜻과 결과의 모양은 [`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md) 의 「저장: `quality_run`」 이 갖는다.
 
-**테이블을 늘리지 않는다는 결정(2026-11-01)의 예외로 사용자가 승인했다(2026-11-20).** 확인 한 번은 예약 작업과 수명과 뜻이 다르다(위 「테이블을 추가하는 기준」 의 「본체와 수명이 다를 때」). `task_run` 은 예약 작업 줄과 예정 시각의 유일 제약에 매여 있고, `decision_feedback_event` 는 보관 기간이 지나면 지워진다. 정기 평가와 문항 후보도 이 표와 `result_json` 으로 받아 이 기능의 새 표는 이것 하나다.
+**테이블을 늘리지 않는다는 결정(2026-11-01)의 예외로 사용자가 승인했다(2026-11-20).** 확인 한 번은 예약 작업과 수명과 뜻이 다르다. `task_run` 은 예약 작업 줄과 예정 시각의 유일 제약에 매여 있고, `decision_feedback_event` 는 보관 기간이 지나면 지워진다. 정기 평가와 문항 후보도 이 표와 `result_json` 에 둔다.
 
 - `status` 는 `RUNNING`, `PASSED`, `FAILED` 이고 끝난 줄은 다시 바뀌지 않는다
-- `kind` 는 `DEPLOY_CHECK`(배포 뒤 확인)와 `EVAL`(묶음 평가)이다. 마이그레이션의 칸 주석은 `DEPLOY_CHECK` 만 적었지만 이미 적용된 파일이라 고치지 않는다
+- `kind` 는 `DEPLOY_CHECK`(배포 뒤 확인), `EVAL`(묶음 평가), `SCENARIO`(시나리오)다
 - `result_json` 의 모양은 `kind` 마다 다르다. `DEPLOY_CHECK` 는 기능별 결과 배열, `EVAL` 은 단계와 묶음 결과, 문항 결과를 담은 객체다. `SCENARIO` 는 정의 id 와 버전, 단계별 상태와 기대, 관측 요약을 담은 객체이고 모양은 [`docs/features/admin/scenario-checks/README.md`](../../docs/features/admin/scenario-checks/README.md) 가 갖는다. 고정 까닭 코드, 숫자, 대화의 공개 식별자와 실행 번호만 담고 질문과 답 본문, 도구 인자를 담지 않는다. 실패한 기능과 문항의 대화와 실행 번호는 30일 뒤 비운다
 - 줄은 지우지 않는다. `requested_by_user_id` 는 사용자를 지우면 비운다(`ON DELETE SET NULL`)
 - `run_slot` 은 묶음 평가와 시나리오가 설치 전체에서 함께 쓰는 실행 슬롯이다. 쥔 줄만 `QUALITY` 이고 나머지는 NULL 이며, 유일 제약 `uk_quality_run_run_slot` 이 한 줄만 쥐게 한다. 비우기를 마치거나 정리 기한이 지나 격리할 때 비운다. 배포 뒤 확인 줄은 쥐지 않는다([ADR-20261203 / quality-run-slot](adr/ADR-20261203-quality-run-slot.md))
 - `deadline_at` 은 묶음 평가와 시나리오의 실행 마감이다. 지나도 RUNNING 인 줄은 실행기가 죽었다고 보고 다음 시작이나 하루 정리가 끊김으로 끝내고 슬롯을 놓는다. 옛 줄과 배포 뒤 확인은 NULL 이라 마감이 없다
+- 시나리오와 묶음 평가의 `model_call_count` 는 종료 때 확인한 모델 호출 수다. `model_calls_complete` 는 집계를 마치면 참, 수집 중이거나 덜 받았으면 거짓이다. 집계 도입 전 기록과 배포 뒤 확인은 NULL 이다
+
+### quality_model_call
+
+시나리오와 묶음 평가가 도는 동안 같은 품질 실행 아래 호출 순번과 턴 종료를 여러 줄로 둔다. 품질 실행을 닫을 때 확인한 합계와 집계 상태를 `quality_run` 에 적고 같은 트랜잭션에서 임시 줄을 지운다. 실행 종료를 재기동이나 마감이 처리할 때도 확인한 수를 남기고 임시 줄을 지운다. 모델의 요청과 응답 본문은 저장하지 않는다. [집계 기준](../../docs/features/admin/scenario-checks/design.md#모델-호출-집계)
 
 ## 배포 받지 않기 표
 

@@ -2,7 +2,7 @@
 
 requireAdmin은 admin 안에서만 부른다.
 
-검사: [REQUIRE_ADMIN_ONLY_IN_ADMIN](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [REQUIRE_ADMIN_ONLY_IN_ADMIN](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -16,7 +16,7 @@ requireAdmin은 admin 안에서만 부른다.
 
 ## 이 저장소의 사례
 
-[PackageLayoutRulesTest.java](../../backend/src/test/java/com/bifos/assistant/architecture/PackageLayoutRulesTest.java)에서 확인한다.
+[PackageLayoutRulesTest.java](../../backend/app/src/test/java/com/bifos/assistant/architecture/PackageLayoutRulesTest.java)에서 확인한다.
 PackageLayoutRulesTest의 fixture가 admin 안의 호출은 통과시키고 사용자 기능의 호출을 거절하는 것을 보인다.
 
 결정과 근거는 [ADR-20261015 / package-layout](../../backend/docs/adr/ADR-20261015-package-layout.md)가, 책임과 실행 절차는 [code-architecture.md](../../backend/docs/code-architecture.md)가 갖는다.

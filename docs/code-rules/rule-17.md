@@ -2,7 +2,7 @@
 
 공유 테스트 기반 밖에서 Spring 컨텍스트를 나누지 않는다.
 
-검사: [TESTS_DO_NOT_SPLIT_CONTEXT](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [TESTS_DO_NOT_SPLIT_CONTEXT](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -16,5 +16,5 @@
 
 ## 이 저장소의 사례
 
-[TrackingBackgroundTasks.java](../../backend/src/test/java/com/bifos/assistant/testsupport/TrackingBackgroundTasks.java)에서 확인한다.
+[TrackingBackgroundTasks.java](../../backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/TrackingBackgroundTasks.java)에서 확인한다.
 공유 테스트 지원 코드인 TrackingBackgroundTasks를 쓰면 테스트마다 컨텍스트 구성을 바꿀 필요가 없다.

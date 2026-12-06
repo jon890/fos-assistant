@@ -13,4 +13,4 @@
 
 모델에게 확인을 맡기면 호출 여부와 입력이 달라질 수 있고 비용도 든다. 연결 화면에서 선언된 도구를 직접 부르면 확인이 재현 가능하다. 선택지를 불러오거나 입력을 검증할 때 서비스의 데이터를 바꾸지 않도록 호출할 도구를 제한한다.
 
-[도구 정책 검사](../../src/main/java/com/bifos/assistant/connector/connection/application/ConnectorToolPolicies.java)와 [연결 확인](../../src/main/java/com/bifos/assistant/connector/connection/application/ConnectorVerifier.java)이 현재 코드다.
+[도구 정책 검사](../../core/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorToolPolicies.java)와 [연결 확인](../../core/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorVerifier.java)이 현재 코드다.

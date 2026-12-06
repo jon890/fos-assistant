@@ -36,7 +36,7 @@
 - 원격 화면에 친 글자는 웹 → Control Plane → CDP 글자 넣기로만 가고 로그와 오류 응답에 남지 않는다. 휴대폰에는 「휴대폰에서 붙여넣기」 와 두 손가락 확대가 있다(「로그인 화면」).
 - Chrome 의 비밀번호 저장 제안은 끄지 않았다. 화면이 페이지 영역만 그려 사람이 수락할 길이 없다고 보지만 측정해 보지 않았다(「로그인 유지」).
 - 에이전트의 브라우저 도구는 비밀번호와 인증번호 칸에 글자를 넣지 않는다. 관리자가 막지 않은 공개 웹 화면은 읽을 수 있다. [에이전트의 내 브라우저 조작](../agent-browser/README.md)
-- 에이전트 브라우저 도구는 비밀번호 칸에 「사람만 할 요소」 표시만 붙이고, 로그인 화면을 알아채 넘기기를 내는 길은 없다(`backend/src/main/resources/browser/page-read.js`).
+- 에이전트 브라우저 도구는 비밀번호 칸에 "사람만 할 요소" 표시만 붙이고, 로그인 화면을 알아채 넘기기를 내는 길은 없다(`backend/core/src/main/resources/browser/page-read.js`).
 - 허용 목록에서 사용자를 끄기만 하면 브라우저 프로필과 줄은 남는다. 관리자가 끈 사용자를 「정리 예약」 하면 30일 뒤 사용자 정리(`UserPurger`)가 브라우저와 그 사용자의 데이터를 지운다([ADR-20261101 / user-purge](../../../../backend/docs/adr/ADR-20261101-user-purge.md)).
 - 사용자 데이터를 감싸는 key 는 KEK → 사용자별 데이터 key → 칸의 세 층이다([ADR-20261008 / data-encryption](../../../../backend/docs/adr/ADR-20261008-data-encryption.md)). 서버 비밀값은 KEK 로 감싸 두고 원문을 다시 보이지 않는다([ADR-20261120 / server-secret](../../../adr/ADR-20261120-server-secret.md)).
 

@@ -4,7 +4,7 @@
 
 에이전트가 실행할 때 받는 사용자의 기억을 남기고 고르고 보이는 기능이다.
 
-covers: `backend/src/main/java/com/bifos/assistant/memory/`, `web/src/components/memory/`, `web/src/app/memory/`, `web/src/components/chat/memory-*`, `web/src/components/chat/use-memory-*`, `web/packages/shared/src/lib/memory-api.ts`, `web/src/lib/memory-capture-api.ts`, `web/src/lib/memory-use-api.ts`, `hermes/plugins/fos-ctx/`
+covers: `backend/core/src/main/java/com/bifos/assistant/memory/`, `web/src/components/memory/`, `web/src/app/memory/`, `web/src/components/chat/memory-*`, `web/src/components/chat/use-memory-*`, `web/packages/shared/src/lib/memory-api.ts`, `web/src/lib/memory-capture-api.ts`, `web/src/lib/memory-use-api.ts`, `hermes/plugins/fos-ctx/`
 
 ## 기억 검색의 구현 계약
 
@@ -613,7 +613,7 @@ Memory 를 바꿀 때마다 「다음 대화에서 알고 있는가」 와 「�
 
 #### 사례 묶음
 
-사례 묶음은 `backend/src/test/resources/memory-eval/family-cases.json` 이고 컬럼의 모양은 `MemoryEvalDataset` 이 갖는다. 실제 사람 이름, 메일, 계정, 금액을 쓰지 않는다. 이 저장소는 공개 저장소다.
+사례 묶음은 `backend/core/src/testFixtures/resources/memory-eval/family-cases.json` 이고 컬럼의 모양은 `MemoryEvalDataset` 이 갖는다. 실제 사람 이름, 메일, 계정, 금액을 쓰지 않는다. 이 저장소는 공개 저장소다.
 범주는 LongMemEval(arXiv 2410.10813)의 다섯 능력에 권한 경계와 부하, 취향과 놓침을 더했다. 조립 측정은 질문으로 조립하지만 판정은 실린 항목의 상태로만 하므로, 범주는 「그 능력에 필요한 사실이 글에 실리는가」 를 사례로 나누는 이름이다.
 
 | 범주 | 뜻 |
@@ -658,7 +658,7 @@ Memory 를 바꿀 때마다 「다음 대화에서 알고 있는가」 와 「�
 
 #### 기준 파일
 
-기준 파일은 `backend/src/test/resources/memory-eval/baseline.json` 이고 사례 묶음의 `version` 과 `factsOn` 의 두 값을 담는다.
+기준 파일은 `backend/core/src/testFixtures/resources/memory-eval/baseline.json` 이고 사례 묶음의 `version` 과 `factsOn` 의 두 값을 담는다.
 `version` 이 사례 묶음과 다르면 테스트가 실패하고 다시 만드는 명령을 낸다.
 
 ```bash
@@ -698,7 +698,7 @@ Memory 를 바꿀 때마다 「다음 대화에서 알고 있는가」 와 「�
 
 ### 운영 집계
 
-운영 데이터베이스에서 읽기만 하고 본문과 제목 컬럼을 읽지 않는다. 쿼리는 `backend/src/test/resources/memory-eval/ops-metrics.sql` 에 `-- name: <이름>` 줄로 나눠 두고, 모두 최근 28일을 센다. 접속과 실행 방법은 운영 저장소가 갖는다.
+운영 데이터베이스에서 읽기만 하고 본문과 제목 컬럼을 읽지 않는다. 쿼리는 `backend/core/src/testFixtures/resources/memory-eval/ops-metrics.sql` 에 `-- name: <이름>` 줄로 나눠 두고, 모두 최근 28일을 센다. 접속과 실행 방법은 운영 저장소가 갖는다.
 쿼리가 맞는지는 `MemoryOpsMetricsSqlTest` 가 합성 줄을 넣고 확인한다.
 
 | 이름 | 지표 | 읽는 컬럼 | 무엇을 정하는 근거인가 |

@@ -143,7 +143,7 @@ terminal backend 가 `local` 이면 이 도구는 같은 컨테이너 안의 다
 
 상품 사진을 위한 `product_page_read`는 fos-ctx가 `PluginContext.register_tool`로 자기 toolset `fos-product-page`에 등록하는 비동기 도구다. 이 toolset은 웹 검색(`web`)을 허락한 profile에서만 켠다. 아래 "plugin toolset 이름"을 본다. 기본 `web_extract`의 등록부는 마크다운으로 읽고, `_trim_results`가 제공자 메타데이터를 빼므로 상품 사진용 원본 HTML은 별도로 받는다.
 
-플러그인은 Hermes의 무료 Firecrawl 클라이언트와 같은 API에 `rawHtml`을 요청한다. `_validate_extract_urls`, `async_is_safe_url`, `check_website_access`로 읽기 시작 주소를 확인하고, 응답의 `_final_url`에도 공개 네트워크·웹사이트 정책을 적용한다. 사용하는 내부 함수와 등록부는 `hermes/tests/test_found_links_contract.py`가 대조한다. 원본 HTML은 상품 사진 후보를 뽑은 뒤 버린다.
+플러그인은 Hermes의 무료 Firecrawl 클라이언트와 같은 API에 `rawHtml`을 요청하고, 다음 무료 공급자로 Jina Reader를 쓴다. 두 공급자가 보고한 최종 주소와 요청 주소에 모두 `_validate_extract_urls`, `async_is_safe_url`, `check_website_access`를 적용한다. 사용하는 내부 함수와 등록부는 `hermes/tests/test_found_links_contract.py`가 대조한다. 사용한 공급자와 넘김 횟수는 호출 기록에 남기고, 원본 HTML은 상품 사진 후보를 뽑은 뒤 버린다. 설정과 조회는 [비서가 찾은 사진](../../../docs/features/chat/agent-found-image/README.md#상품-페이지-읽기)에 있다.
 
 `_get_platform_tools` 는 모든 활성화 규칙을 적용한 뒤 `agent.disabled_toolsets` 를 뺀다.
 없는 비활성화 이름은 집합에서 빠질 것이 없어 오류 없이 무시된다.

@@ -1,0 +1,86 @@
+# Control Plane API 계약
+
+Control Plane API 의 요청과 응답 모양을 적은 OpenAPI 3.0.3 계약이다. 이 계약이 원본이다.
+사람이 읽는 API 문서가 아니라 백엔드, 웹, Hermes 플러그인을 고치는 에이전트끼리 맞추는 약속이다. 서버는 API 문서 화면을 내지 않는다.
+
+요구와 결정은 [스펙](../docs/features/platform/api-contracts/spec.md), 구조는 [설계](../docs/features/platform/api-contracts/design.md), 장기 결정은 [ADR-20261204 / api-contracts](../docs/adr/ADR-20261204-api-contracts.md) 가 갖는다.
+
+## 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `control-plane/openapi.yaml` | 진입 파일. 버전, 보안 방식, 영역 파일의 경로를 `$ref` 로 묶는다 |
+| `control-plane/common.yaml` | 둘 이상의 영역이 쓰는 공용 스키마와 `ErrorResponse`, `ErrorCode` |
+| `control-plane/<영역>.yaml` | 영역의 경로와 그 영역만 쓰는 스키마 |
+| `changes/<이름>.<등급>.md` | 아직 버전에 반영하지 않은 변경 조각 |
+| `.redocly.yaml`, `.redocly.lint-ignore.yaml` | lint 설정과 한정 예외 |
+
+## 경로가 들어갈 영역
+
+영역 파일 이름은 `scripts/docs/feature-areas.json` 의 영역 id 를 쓴다. 규칙은 위에서부터 처음 맞는 것이다.
+
+| 순서 | 경로 | 영역 |
+| --- | --- | --- |
+| 1 | 첫 조각이 `internal` | `internal` |
+| 2 | `api/v1` 다음 조각이 `admin` | `admin` |
+| 3 | `api/v1` 아래 접두 표에서 가장 긴 접두 | 표의 영역 |
+
+접두는 문자열이 아니라 경로 조각 단위로 비교하고, 경로 변수는 이름을 보지 않고 자리만 본다. 아래 접두는 `api/v1` 다음 조각부터 적는다.
+
+| 접두 | 영역 |
+| --- | --- |
+| `ai-subscriptions`, `usage` | `admin` |
+| `agents`, `workspace`, `work-log` | `agent` |
+| `agents/{}/proactive-check`, `agents/{}/event-watches`, `attention`, `briefing`, `follow-ups`, `tasks` | `proactive` |
+| `chat`, `artifact-vault`, `finished-work`, `use-cases` | `chat` |
+| `chat/conversations/{}/memory-uses`, `memories`, `memory`, `memory-captures`, `memory-collections`, `memory-documents` | `memory` |
+| `connections`, `connector-actions`, `connector-grants`, `connectors`, `product-offers` | `connectors` |
+| `browser` | `browser` |
+| `notifications`, `push`, `signin`, `me` | `platform` |
+
+새 접두를 쓰는 PR 은 이 표에 한 줄을 더한다.
+
+## API 를 바꾸는 순서
+
+1. 계약을 먼저 고친다. 경로, 메서드, 요청과 응답 칸이 원본이다.
+2. 백엔드 컨트롤러를 계약에 맞춘다. 경로나 메서드가 계약과 다르면 `ContractPathsTest` 가 실패한다.
+3. 오류 code 를 더하면 `common.yaml` 의 `ErrorCode` 에 같은 이름을 더한다. `ErrorCodeContractTest` 가 두 목록을 대조한다.
+4. 변경 조각을 더한다(아래).
+
+계약의 규칙은 아래와 같다.
+
+- 경로마다 영역 tag 를 단다.
+- 공용 모델과 enum 은 독립 스키마로 두고 `$ref` 로 연결한다. inline enum 과 `allOf` 상속은 쓰지 않는다.
+- 여러 조각을 받는 경로 변수(`{*path}`)는 `{path}` 로 적고 그 매개변수에 `x-multi-segment: true` 를 단다.
+- WebSocket 연산에는 `x-websocket: true` 를 단다.
+- 받은 본문을 그대로 넘기는 `/internal` 중계 경로는 본문을 `{}` 로 적는다.
+- `ErrorCode` 는 응답 스키마가 `$ref` 하지 않는다. 응답의 `code` 는 `type: string` 이다.
+- 응답 모양이 아직 비어 있는 곳(`{}`)은 그 영역의 응답 검사를 붙이는 PR 이 채운다.
+
+## lint
+
+```bash
+# cwd: 저장소 root
+pnpm --dir web contracts:lint
+```
+
+Redocly 의 strict 규칙을 쓰고 경고도 실패로 본다. 서버 주소를 적지 않으므로 `no-empty-servers` 하나만 끈다.
+한정한 예외는 `.redocly.lint-ignore.yaml` 에 까닭과 함께 있다. 새 예외를 더할 때도 규칙을 끄지 않고 그 경로나 스키마만 올린다.
+
+## 버전과 변경 기록
+
+- 계약 버전은 `control-plane/openapi.yaml` 의 `info.version` 이고 MAJOR.MINOR.PATCH 다. 첫 계약은 1.0.0 이다.
+- `info.description` 맨 위에 `X.Y.Z 은 …` 기록 줄이 새것이 위로 쌓인다.
+- PR 은 버전 줄과 기록 줄을 직접 고치지 않는다. 대신 `changes/<이름>.<등급>.md` 를 더한다. 이름은 브랜치 이름에서 `jon890/` 을 뺀 슬러그이고, 본문은 기록 줄 문장이다.
+- 계약(`control-plane/`)을 바꾼 PR 은 새 조각이 있어야 하고, 조각만 더하고 계약을 바꾸지 않은 PR 은 실패한다. 설명만 바꿔도 조각을 더한다.
+- 조각은 더하기만 한다. 이미 main 에 있는 조각을 지우거나 고치면 실패한다.
+- 검사는 CI 의 `unit` 잡이 `scripts/contracts/changes.ts check` 로 돌린다.
+- 조각을 버전과 기록 줄로 바꾸는 버전 봇은 후속 PR 이 더한다.
+
+### 등급 기준
+
+| 등급 | 변경 |
+| --- | --- |
+| `major` | 필수 칸 삭제, 타입 변경, enum 값 추가와 삭제, 기존 상태 코드 의미 변경 |
+| `minor` | 선택 칸과 새 경로 추가, 오류 code 값 추가 |
+| `patch` | 설명만 바꿈 |

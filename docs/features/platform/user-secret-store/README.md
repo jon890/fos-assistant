@@ -4,7 +4,7 @@
 
 사용자가 연결한 외부 서비스의 비밀값을 Control Plane 데이터베이스에 그 사용자의 데이터 key 로 암호화해 모으고, 다른 사용자의 값을 Hermes 쪽 파일에서 읽지 못하게 하는 기능이다. 합의한 변경과 단계는 [스펙](spec.md)과 [설계](design.md)가 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
-covers: `hermes/plugins/dashboard-profile-api/connector_vault.py`, `hermes/plugins/dashboard-profile-api/connector_launcher_relay.py`, `hermes/plugins/dashboard-profile-api/connector_secrets.py`, `backend/src/main/java/com/bifos/assistant/connector/secret/`, `backend/src/main/java/com/bifos/assistant/connector/connection/infra/ConnectorSecretStore.java`, `backend/src/main/java/com/bifos/assistant/connector/connection/infra/ConnectorRelayTokens.java`, `backend/src/main/java/com/bifos/assistant/connector/connection/domain/ConnectionSecrets.java`
+covers: `hermes/plugins/dashboard-profile-api/connector_vault.py`, `hermes/plugins/dashboard-profile-api/connector_launcher_relay.py`, `hermes/plugins/dashboard-profile-api/connector_secrets.py`, `backend/core/src/main/java/com/bifos/assistant/connector/secret/`, `backend/core/src/main/java/com/bifos/assistant/connector/connection/infra/ConnectorSecretStore.java`, `backend/core/src/main/java/com/bifos/assistant/connector/connection/infra/ConnectorRelayTokens.java`, `backend/core/src/main/java/com/bifos/assistant/connector/connection/domain/ConnectionSecrets.java`
 
 ## 요구
 

@@ -5,7 +5,7 @@ import test from "node:test";
 import { trackedWorktreeFiles } from "./worktree-files.ts";
 
 const root = join(import.meta.dirname, "../..");
-const serverConfig = "backend/src/main/resources/application.yml";
+const serverConfig = "backend/core/src/main/resources/application.yml";
 const webConfig = "web/packages/shared/src/lib/service-time.ts";
 
 test("서비스 시간대를 서버 설정과 화면 공통 모듈에서만 정한다", () => {
@@ -16,8 +16,12 @@ test("서비스 시간대를 서버 설정과 화면 공통 모듈에서만 정�
   assert.equal(webZone, serverZone);
 
   const files = trackedWorktreeFiles(root, [
-    "backend/src/main/java",
-    "backend/src/main/resources",
+    "backend/core/src/main/java",
+    "backend/admin/src/main/java",
+    "backend/app/src/main/java",
+    "backend/core/src/main/resources",
+    "backend/admin/src/main/resources",
+    "backend/app/src/main/resources",
     "web/src",
     "web/packages",
   ]).filter((file) => !/\/db\/(?:migration|comments)\/|\.(?:test|spec)\.[^.]+$/.test(file));

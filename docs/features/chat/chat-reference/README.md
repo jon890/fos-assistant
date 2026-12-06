@@ -4,7 +4,7 @@
 
 사용자가 대화의 메시지나 그림을 집어 「답장」 해서, 비서가 집은 글과 그림을 보고 답하게 하는 기능이다.
 
-covers: `backend/src/main/java/com/bifos/assistant/chat/reply/`, `web/src/components/chat/reply-*`, `web/src/components/chat/use-reply-target.ts`, `web/src/lib/reply.ts`
+covers: `backend/core/src/main/java/com/bifos/assistant/chat/reply/`, `web/src/components/chat/reply-*`, `web/src/components/chat/use-reply-target.ts`, `web/src/lib/reply.ts`
 
 요구와 결정은 스펙 [`chat-reference/spec.md`](spec.md), 구조는 설계 [`chat-reference/design.md`](design.md) 가 갖는다.
 지금은 같은 대화 안의 답장(PR1)이 있다. 「새 대화에서 시작」 과 지난 대화의 그림 사본(PR2)은 아직 없다.

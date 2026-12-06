@@ -13,4 +13,4 @@
 
 평문으로 저장하면 관찰이나 OCR 본문이 데이터베이스와 백업에 드러난다. 키가 없는 기존 본문은 호환을 위해 읽을 수 있다. 복호화나 본문 검증에 실패하면 본문 없이 검토가 필요한 관찰로 응답한다.
 
-현재 원본은 [관찰 본문 저장과 읽기](../../src/main/java/com/bifos/assistant/chat/attachment/infra/MediaObservationBodies.java)에 있다.
+현재 원본은 [관찰 본문 저장과 읽기](../../core/src/main/java/com/bifos/assistant/chat/attachment/infra/MediaObservationBodies.java)에 있다.

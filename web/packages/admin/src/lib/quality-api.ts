@@ -208,6 +208,8 @@ export type QualityEval = {
   finishedAt: string | null;
   elapsedMs: number | null;
   itemCount: number;
+  modelCallCount?: number;
+  modelCallsComplete?: boolean | null;
   cleaned: boolean;
   bundles: EvalBundleResult[];
   items: EvalItem[];
@@ -307,9 +309,20 @@ export type ScenarioRun = {
   startedAt: string;
   finishedAt: string | null;
   elapsedMs: number | null;
+  modelCallCount?: number;
+  modelCallsComplete?: boolean | null;
   interrupted: boolean;
   steps: ScenarioStep[];
 };
+
+/** 옛 실행의 추정값은 숨기고 수집한 호출의 범위를 함께 보여 준다. */
+export function modelCallLabel(run: QualityEval | ScenarioRun): string {
+  if (run.modelCallsComplete == null || run.modelCallCount == null)
+    return "모델 호출 집계 전";
+  if (run.status === "RUNNING") return "모델 호출 집계 중";
+  const count = `모델 호출 ${run.modelCallCount}회`;
+  return run.modelCallsComplete ? count : `${count} 확인 · 집계 미완료`;
+}
 
 export type ScenarioRunPage = {
   items: ScenarioRun[];

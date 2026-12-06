@@ -1,0 +1,159 @@
+package com.bifos.assistant.connector.handoff.application;
+
+import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.LoginApprovals;
+import com.bifos.assistant.browser.login.application.ProviderLogins;
+import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Supplier;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+/**
+ * 로그인 카드의 칸 API 다(docs/features/browser/in-chat-login/design.md 의 「PR1 카드 API」, 설계 DECISION6). 주인의 대화에 있는 열린
+ * {@code LOGIN} 넘기기이고 남긴 탭이 있을 때만 진행 기록({@link BrowserLogins})을 부른다. 아니면 남의 대화와 같은 응답이다. CDP 를 부르므로
+ * 트랜잭션 밖에서 돈다.
+ */
+@Service
+@RequiredArgsConstructor
+public class HandoffLogins {
+
+    private final ConnectorHandoffRepository actions;
+    private final BrowserLogins logins;
+    private final ReloginGate gate;
+    private final HandoffRelogins relogins;
+    private final LoginApprovals approvals;
+    private final ProviderLogins providers;
+    private final HandoffLoginTurns turns;
+
+
+    /** 카드의 지금 상태다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
+    public LoginCardState view(CurrentUser user, Long conversationId, UUID handoffId) {
+        ConnectorAction action = open(user, conversationId, handoffId);
+        if (relogins.running(handoffId)) {
+            // 저장한 로그인으로 다시 로그인하는 중이다. 카드는 칸 없이 안내만 보이고 웹이 되풀이해 읽는다
+            return relogging();
+        }
+        // 판단은 그 넘기기를 낸 실행으로 돈다(설계 「PR8 판단 호출」)
+        return logins.view(user.id(), handoffId, action.handoff().tab(), action.originExecutionId());
+    }
+
+
+    /** 다시 로그인 중인 카드다. 화면 단추는 작게 둔다. */
+    private static LoginCardState relogging() {
+        return new LoginCardState("", "", LoginStep.UNKNOWN, List.of(), "relogging", null).withScreen(LoginCardState.SECONDARY);
+    }
+
+
+    /** 받은 값을 사이트 칸에 넣고 제출한다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. 받은 값은 끝나면 지운다. */
+    public LoginCardState submit(CurrentUser user, Long conversationId, UUID handoffId, LoginValues values) {
+        ConnectorAction action;
+        try {
+            action = open(user, conversationId, handoffId);
+        } catch (ApiException ex) {
+            values.wipe();
+            throw ex;
+        }
+        if (!gate.enterCard(user.id())) {
+            values.wipe();
+            throw busy();
+        }
+        turns.touched(action);
+        try {
+            return logins.submit(user.id(), handoffId, action.handoff().tab(), values);
+        } finally {
+            gate.leaveCard(user.id());
+        }
+    }
+
+
+    /** 카드 자리에 원격 화면을 연다. 화면으로 열 탭에 제출 감지를 건다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
+    public LoginCardState screen(CurrentUser user, Long conversationId, UUID handoffId) {
+        ConnectorAction action = open(user, conversationId, handoffId);
+        String tab = action.handoff().tab();
+        turns.touched(action);
+        if (!gate.enterCard(user.id())) {
+            throw busy();
+        }
+        try {
+            return logins.screen(user.id(), handoffId, tab);
+        } finally {
+            gate.leaveCard(user.id());
+        }
+    }
+
+
+    /**
+     * 승인 카드의 단추를 누른다(설계 「PR6 카드 단추와 누르기」). 사람이 카드에서 누른 번호만 받는다. 저장한 로그인으로 다시 로그인하는 중이면 지금 상태다.
+     * 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다.
+     */
+    public LoginCardState action(CurrentUser user, Long conversationId, UUID handoffId, String actionId) {
+        ConnectorAction opened = open(user, conversationId, handoffId);
+        turns.touched(opened);
+        return card(user, handoffId, () -> approvals.action(user.id(), handoffId, opened.handoff().tab(), actionId));
+    }
+
+
+    /** 시간이 지난 승인을 다시 요청한다(설계 「PR6 다시 요청」). 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
+    public LoginCardState retry(CurrentUser user, Long conversationId, UUID handoffId) {
+        ConnectorAction opened = open(user, conversationId, handoffId);
+        turns.touched(opened);
+        return card(user, handoffId, () -> approvals.retry(user.id(), handoffId, opened.handoff().tab()));
+    }
+
+
+    /** 카드에서 고른 간편 로그인 단추를 누른다(설계 「PR7 고른 단추와 새 탭, 팝업」). 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
+    public LoginCardState method(CurrentUser user, Long conversationId, UUID handoffId, String choiceId) {
+        ConnectorAction opened = open(user, conversationId, handoffId);
+        turns.touched(opened);
+        return card(user, handoffId, () -> providers.method(user.id(), handoffId, opened.handoff().tab(), choiceId));
+    }
+
+
+    private LoginCardState card(CurrentUser user, UUID handoffId, Supplier<LoginCardState> work) {
+        if (relogins.running(handoffId)) {
+            return relogging();
+        }
+        if (!gate.enterCard(user.id())) {
+            throw busy();
+        }
+        try {
+            return work.get();
+        } finally {
+            gate.leaveCard(user.id());
+        }
+    }
+
+
+    /** 그 브라우저에서 저장한 로그인으로 다시 로그인하는 중이다(스펙 REQ12). */
+    private static ApiException busy() {
+        return new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "a saved login is being used");
+    }
+
+
+    /** 사람이 원격 화면에서 로그인을 마쳤다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
+    public LoginCardState done(CurrentUser user, Long conversationId, UUID handoffId) {
+        turns.touched(open(user, conversationId, handoffId));
+        return logins.done(user.id(), handoffId);
+    }
+
+
+    private ConnectorAction open(CurrentUser user, Long conversationId, UUID handoffId) {
+        return actions.findByPublicId(handoffId)
+            .filter(found -> Objects.equals(found.userId(), user.id()) && Objects.equals(found.conversationId(), conversationId))
+            .filter(found -> found.handoff() != null && found.handoff().need() == HandoffNeed.LOGIN && found.handoff().closedAt() == null
+                && found.handoff().tab() != null)
+            .orElseThrow(() -> new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this conversation does not exist"));
+    }
+}

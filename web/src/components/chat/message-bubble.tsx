@@ -234,6 +234,9 @@ function MessageBubbleRow({
           bubbles
           replies={askReplies}
           openUntil={askOpenUntil}
+          resumeMessageId={
+            !streaming && typeof turn.id === "number" ? turn.id : undefined
+          }
           onAnswer={
             streaming || !onAnswer
               ? undefined

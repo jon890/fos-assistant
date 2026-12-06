@@ -313,6 +313,8 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 
 1.18.0부터 `product_page_read`로 상품 페이지를 한 번 읽고 사진 후보만 결과에 담는다. 결과 hook은 사진의 출처(`product`, `og`, `body`), 주소, 크기 점수(`size`)를 페이지의 선택 칸 `images`에 보내고, 한 변이 200px 보다 작다고 알려진 본문 그림과 크기가 적히지 않았고 이름이나 `alt` 가 배지, 아이콘, 로고, 스프라이트인 본문 그림은 빼며, 주소를 `links`에도 담는다. 이동 전 주소인 `requested`는 `typed`로도 보낸다. 원본 HTML은 도구 결과와 Control Plane에 전달하지 않는다. 모델에 가는 결과의 사진 주소는 외부 데이터로 감싼다. 이 도구는 자기 toolset `fos-product-page`에 등록하고 웹 검색을 허락한 profile에서만 켜진다([Hermes 계약](../../docs/contract/settings-api.md#plugin-toolset-이름)의 "plugin toolset 이름"). 후보 형식과 받기는 [비서가 찾은 사진 기술 설계](../../../docs/features/chat/agent-found-image/design.md)의 "상품 페이지에서 대표 사진 고르기"에 있다.
 
+무료 읽기 공급자의 순서와 실패 시 넘기는 조건, 공급자 사용량을 확인하는 방법은 [상품 페이지 읽기](../../../docs/features/chat/agent-found-image/README.md#상품-페이지-읽기)에 있다.
+
 | 응답 | fos-ctx 가 하는 일 |
 | --- | --- |
 | 204 | 없다 |
@@ -402,6 +404,14 @@ Hermes 의 에이전트 루프는 `transform_tool_result` 를 먼저 돌리고 `
 확인 값: key `2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b`, 종류 `tool`, 루트 `fos-root-1`, session `fos-session-1`, 호출 `call_1` 의 서명은 `00838c8bbb3d1461b00deb843c093dc6ad9103c44211569433b6f9e74e283436` 다. backend 의 `RunTraceEndpointTest` 도 같은 값을 쓴다.
 
 운영은 plugin 을 먼저 올린다. 옛 Control Plane 은 이 경로가 없어 404 를 돌려주고 plugin 은 기록을 버린다. 실행에는 영향이 없다.
+
+### 평가의 모델 호출을 보낸다
+
+시나리오와 묶음 평가의 루트 session은 `fos-quality-<품질 실행 UUID>-<session UUID>`를 쓴다. 내장 자식은 루트와 등록된 자기 session을 함께 보낸다. 압축으로 session이 바뀌면 전달된 session에서 원래 루트를 찾는다.
+
+`POST /internal/hermes/quality-model-calls`는 기존 정책 주소와 같은 서버의 경로다. 순번은 `post_api_request`가 준 요청 ID마다 턴 안에서 하나를 정한다. `on_session_end`는 0번에 그 턴의 총수를 보낸다. 연결 실패나 서버 오류는 동일한 본문으로 한 번 더 보낸다. 서버는 저장했으면 204로 답한다.
+
+본문은 `root_session_id`, `session_id`, `turn_id`(Hermes 턴 ID의 SHA-256), `observed_at`(그 턴의 첫 관측 시각, epoch 밀리초), `sequence`, `expected`, `sig`를 담는다. `expected`는 종료 수이고 호출은 null이다. 서명할 글은 `v1-quality-model-calls`와 본문 앞의 여섯 값을 줄바꿈으로 연결한 것이다. `expected`가 null이면 그 자리에 빈 줄을 둔다. HMAC-SHA256을 쓰고 key와 Bearer 토큰은 도구 기록 전송과 같다. 모델 입력과 출력은 보내지 않는다.
 
 ### 표준 출력 로그
 

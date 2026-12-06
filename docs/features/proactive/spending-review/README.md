@@ -4,7 +4,7 @@
 
 말일 저녁에 비서가 그 달 지출 리뷰를 기본 대화에 남기고 다음 달 절감 목표를 항목마다 금액으로 제안하며, 사용자가 확정한 목표를 달 중간의 아침 브리핑과 다음 리뷰에서 비교하는 기능이다. 합의한 변경과 단계는 [스펙](spec.md)과 [기술 설계](design.md)가 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
-covers: `backend/src/main/java/com/bifos/assistant/task/application/TaskSchedule.java`, `backend/src/main/java/com/bifos/assistant/task/application/ConnectorScheduledTasks.java`
+covers: `backend/core/src/main/java/com/bifos/assistant/task/application/TaskSchedule.java`, `backend/core/src/main/java/com/bifos/assistant/task/application/ConnectorScheduledTasks.java`
 
 ## 요구
 
@@ -17,6 +17,6 @@ covers: `backend/src/main/java/com/bifos/assistant/task/application/TaskSchedule
 - 아침 브리핑은 가계부의 줄 도구 `get_briefing_lines` 로 이번 달 목표의 80% 를 넘은 항목을 한 줄로 받는다. 사용자가 "아침 브리핑" 화면에서 가계부를 켜 둔 동안만 받고, 다른 고를 것이 없어도 그 줄로 브리핑 답과 푸시가 생긴다. 공통 장치는 [브리핑 줄](../briefing-lines/README.md)과 [아침 브리핑](../proactive/README.md#아침-브리핑)이 갖는다.
 - 사용자가 대화에서 지출 리뷰를 부탁하면 같은 월말 리뷰 절차로 답한다.
 
-배포 뒤 확인은 기능 묶음 `spending-review`(`backend/src/main/resources/quality/bundles/spending-review.json`)다. 평가 사용자에게 정기 작업을 선언한 연결이 있으면 그 선언 지시로 대화를 열어 전문 에이전트에게 맡기는지 본다. 그런 연결이 없으면 문항을 건너뛴다.
+배포 뒤 확인은 기능 묶음 `spending-review`(`backend/core/src/main/resources/quality/bundles/spending-review.json`)다. 평가 사용자에게 정기 작업을 선언한 연결이 있으면 그 선언 지시로 대화를 열어 전문 에이전트에게 맡기는지 본다. 그런 연결이 없으면 문항을 건너뛴다.
 
 완료 증거(2026-12-02, 운영 배포 `345497702`): `spending-review` 묶음 평가는 문항 1개가 건너뜀이라 돌린 문항이 0개였고, 분모가 0이라 결과가 실패로 나왔다. 평가 사용자에게 가계부 연결이 없어서다. 가계부 플러그인 선언에 `scheduled_tasks` 가 있는 것은 확인했다. 평가 사용자에게 가계부 연결을 준비해 다시 평가할지는 남은 일이다.

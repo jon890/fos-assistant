@@ -25,15 +25,15 @@ const ROOT = join(import.meta.dirname, "../..");
  */
 const EXCLUDED = new Set([
   // 브라우저가 제출과 확인을 사람에게 넘기는 호스트 목록이다.
-  "backend/src/main/resources/browser/financial-domains.json",
-  "backend/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java",
-  "backend/src/main/java/com/bifos/assistant/browser/login/domain/LoginSites.java",
+  "backend/core/src/main/resources/browser/financial-domains.json",
+  "backend/core/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java",
+  "backend/core/src/main/java/com/bifos/assistant/browser/login/domain/LoginSites.java",
   "web/src/lib/service-marks.ts",
-  "backend/src/main/java/com/bifos/assistant/notification/config/PushProperties.java",
-  "backend/src/main/resources/db/migration/V36__accountbook_connection.sql",
-  "backend/src/main/resources/db/migration/V38__connector_connection.sql",
-  "backend/src/main/resources/quality/bundles/tossinvest-conditional-order.json",
-  "backend/src/main/resources/quality/bundles/task-knowledge.json",
+  "backend/core/src/main/java/com/bifos/assistant/notification/config/PushProperties.java",
+  "backend/core/src/main/resources/db/migration/V36__accountbook_connection.sql",
+  "backend/core/src/main/resources/db/migration/V38__connector_connection.sql",
+  "backend/core/src/main/resources/quality/bundles/tossinvest-conditional-order.json",
+  "backend/core/src/main/resources/quality/bundles/task-knowledge.json",
   "hermes/plugins/dashboard-profile-api/connector_oauth_providers.py",
   "web/src/app/connections/accountbook/page.tsx",
 ]);
@@ -44,14 +44,21 @@ const FORBIDDEN = ["accountbook", "ACCOUNTBOOK_", "fab_", "가계부", "gmail", 
 export function findForbidden(files: readonly string[], read: (file: string) => string): string[] {
   return files.filter((file) => {
     // 사이트별 요령은 Java 코드 대신 이 리소스에서 읽는다.
-    if (EXCLUDED.has(file) || /^backend\/src\/main\/resources\/playbooks\/.+\.md$/.test(file)) return false;
+    if (EXCLUDED.has(file) || /^backend\/core\/src\/main\/resources\/playbooks\/.+\.md$/.test(file)) return false;
     const text = read(file).toLowerCase();
     return FORBIDDEN.some((word) => text.includes(word));
   });
 }
 
 test("운영 코드에 특정 서비스의 이름이 없다", () => {
-  const files = trackedWorktreeFiles(ROOT, ["backend/src/main", "web/src", "web/packages", "hermes/plugins"]);
+  const files = trackedWorktreeFiles(ROOT, [
+    "backend/core/src/main",
+    "backend/admin/src/main",
+    "backend/app/src/main",
+    "web/src",
+    "web/packages",
+    "hermes/plugins",
+  ]);
   assert.ok(files.length > 0, "검사할 파일 목록이 비었다");
 
   const offenders = findForbidden(files, (file) => readFileSync(join(ROOT, file), "utf8"));

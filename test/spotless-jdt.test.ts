@@ -17,7 +17,8 @@ test('실제 Gradle로 JDT 포맷 계약을 확인한다', { skip: !!process.env
   mkdirSync(backend);
   try {
     for (const name of ['build.gradle.kts', 'settings.gradle.kts', 'gradle.properties', 'gradle', 'config/spotless']) cpSync(join(root, 'backend', name), join(backend, name), { recursive: true });
-    const file = join(backend, 'src/main/java/FormatFixture.java');
+    for (const name of ['core', 'admin', 'app']) mkdirSync(join(backend, name), { recursive: true });
+    const file = join(backend, 'core/src/main/java/FormatFixture.java');
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, source);
     function command(program: string, args: string[], success = true) {

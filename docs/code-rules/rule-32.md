@@ -14,5 +14,5 @@
 
 ## 이 저장소의 사례
 
-[Sha256.java](../../backend/src/main/java/com/bifos/assistant/shared/util/Sha256.java)에서 확인한다.
+[Sha256.java](../../backend/core/src/main/java/com/bifos/assistant/shared/util/Sha256.java)에서 확인한다.
 Sha256은 NoArgsConstructor로 인스턴스 생성을 닫는 utility다.

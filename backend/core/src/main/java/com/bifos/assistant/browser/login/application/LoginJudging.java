@@ -1,0 +1,346 @@
+package com.bifos.assistant.browser.login.application;
+
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
+import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
+import com.bifos.assistant.browser.login.application.dto.LoginApproval;
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+/**
+ * 로그인 카드의 상태를 판단 결과로 채운다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」, 「PR8 단계와 카드」).
+ *
+ * <p>카드를 읽을 때 지금 화면의 지문에 판단이 없으면 뒤에서 판단을 시작하고 {@code JUDGING} 을 돌려준다. 같은 문서에서 앞서 보인 판단이 있으면 새 판단이 끝날
+ * 때까지 그 카드를 그대로 돌려 입력하던 칸이 사라지지 않게 한다(rule-69). 판단 실패와 호출 상한은 {@code UNKNOWN} 과 큰 화면 단추다. 끝({@code DONE})은
+ * 판정 식이 정하고, 판단만 끝이라고 보면 승인 패널 없는 {@code SETTLED} 다. 판단을 부를 실행을 모르거나 화면 요약을 읽지 못하면 판정 식 카드를 그대로
+ * 둔다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class LoginJudging {
+
+    /** 넣기 직전에 판단을 기다리는 상한이다. 판단 실행의 상한(20초)보다 조금 길다. */
+    private static final Duration WAIT = Duration.ofSeconds(25);
+
+    private final LoginElements elements;
+    private final LoginJudge judge;
+    private final LoginCards cards;
+    private final BackgroundTasks tasks;
+    private final Clock clock;
+
+
+    /**
+     * 판정 식으로 만든 카드({@code formState})를 그 탭의 판단으로 바꾼다.
+     *
+     * @param tab 판단할 탭. 로그인 탭이 없으면 멈춘 탭이다
+     * @param after 넣거나 누른 뒤의 화면인가. 참이면 판정 식이 이미 화면이 그대로이기를 기다렸으니 1초를 다시 기다리지 않고 앞 카드도 돌려주지 않는다
+     */
+    LoginCardState card(LoginEntry entry, String tab, LoginCardState formState, boolean after) {
+        if (!judgeable(entry) || entry.finished || entry.expiredBack || formState.step() == LoginStep.DONE) {
+            return formState;
+        }
+        Optional<LoginScreenDigest> read = elements.digest(entry.userId, tab);
+        if (read.isEmpty()) {
+            return formState;
+        }
+        LoginScreenDigest digest = read.get();
+        String print = digest.fingerprint();
+        Optional<JudgeSlot.Result> found = entry.judges.result(print);
+        if (found.isEmpty()) {
+            JudgeSlot.Start start = entry.judges.begin(print, clock.instant(), !after);
+            if (start == JudgeSlot.Start.STARTED) {
+                startJudging(entry, digest, print);
+                found = entry.judges.result(print);
+            } else if (start == JudgeSlot.Start.LIMIT) {
+                return unknown(entry, formState);
+            }
+        }
+        if (found.isEmpty()) {
+            JudgeSlot.Result shown = entry.shown;
+            if (!after && shown != null && tab.equals(entry.shownTab) && shown.digest().timeOrigin() == digest.timeOrigin()) {
+                return state(entry, tab, shown, formState);
+            }
+            return new LoginCardState(formState.site(), formState.siteName(), LoginStep.JUDGING, List.of(), null, formState.tab(), null, List.of(),
+                formState.provider(), null, LoginCardState.SECONDARY);
+        }
+        entry.shown = found.get();
+        entry.shownTab = tab;
+        return state(entry, tab, found.get(), formState);
+    }
+
+
+    /**
+     * 그 화면의 판단을 지금 받는다. 값을 넣기 직전에 카드가 보인 판단을 그 화면으로 옮기지 못했을 때 쓴다. 다른 판단이 돌고 있으면 끝나기를 기다린다.
+     *
+     * @return 판단 결과. 판단을 부를 실행을 모르거나, 호출 상한이거나, 기다림이 끝나도 없으면 빈 값이다
+     */
+    Optional<JudgeSlot.Result> now(LoginEntry entry, LoginScreenDigest digest) {
+        String print = digest.fingerprint();
+        Optional<JudgeSlot.Result> found = entry.judges.result(print);
+        if (found.isPresent() || !judgeable(entry)) {
+            return found;
+        }
+        try {
+            if (entry.judges.begin(print, clock.instant(), false) != JudgeSlot.Start.STARTED) {
+                entry.judges.await(print, WAIT);
+                if (entry.judges.begin(print, clock.instant(), false) != JudgeSlot.Start.STARTED) {
+                    return entry.judges.result(print);
+                }
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return Optional.empty();
+        }
+        Optional<LoginJudgment> judged = Optional.empty();
+        try {
+            judged = judge.judge(ask(entry), digest);
+        } finally {
+            entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant()));
+        }
+        return entry.judges.result(print);
+    }
+
+
+    /** 판단할 수 있는 기록인가. 판단을 부를 실행이 있고, 저장값을 넣은 흐름이면 카드로 받은 값이 있어야 한다({@link LoginEntry#savedFilled}). */
+    private static boolean judgeable(LoginEntry entry) {
+        return entry.judgeOrigin != null && !entry.savedPaused();
+    }
+
+
+    /**
+     * 카드에 보인 판단의 간편 로그인 선택지다. 이름은 제공자 사이트의 이름표이고, 글이 비었거나 저장 상한을 넘는 단추는 뺀다. 번호는 그 판단을 보인 탭과 문서,
+     * 요소로 만들어 고를 때 이 목록에서만 찾는다.
+     */
+    static List<LoginCardState.Choice> providers(LoginEntry entry, JudgeSlot.Result result) {
+        List<LoginCardState.Choice> found = new ArrayList<>();
+        LoginJudgment judgment = result == null ? null : result.judgment();
+        if (judgment == null || !judgment.login()) {
+            return found;
+        }
+        LoginScreenDigest digest = result.digest();
+        for (LoginJudgment.Provider provider : judgment.providers()) {
+            digest.element(provider.n()).map(LoginScreenDigest.Element::label)
+                .filter(label -> !label.isEmpty() && label.length() <= LoginMethod.MAX_TEXT && found.stream().noneMatch(each -> each.label().equals(label)))
+                .ifPresent(label -> found.add(new LoginCardState.Choice(entry.elementId("provider", entry.shownTab, digest.timeOrigin(), provider.n(), label),
+                    LoginSites.name(provider.site()), label)));
+        }
+        return found;
+    }
+
+
+    /** 판단을 뒤에서 시작한다. 띄우지 못하면 그 지문을 판단 실패로 끝내 진행 중 표시가 남지 않게 한다. 카드는 {@code UNKNOWN} 이 된다. */
+    private void startJudging(LoginEntry entry, LoginScreenDigest digest, String print) {
+        JudgeSlot slot = entry.judges;
+        try {
+            LoginJudgeAsk ask = ask(entry);
+            tasks.start("login-judge", () -> {
+                Optional<LoginJudgment> judged = Optional.empty();
+                try {
+                    judged = judge.judge(ask, digest);
+                } finally {
+                    slot.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant()));
+                }
+            });
+        } catch (RuntimeException ex) {
+            log.warn("로그인 판단을 띄우지 못했다: failure={}", ex.getClass().getSimpleName());
+            slot.end(print, new JudgeSlot.Result(null, digest, clock.instant()));
+        }
+    }
+
+
+    /** 판단의 물음과 맥락이다. 진행 기록이 쥔 아이디와 비밀번호, 이번 요청에서 넣은 한 번 쓰는 값은 요약에서 가리도록 넘긴다(스펙 REQ7, REQ34). */
+    private static LoginJudgeAsk ask(LoginEntry entry) {
+        List<String> held = new ArrayList<>();
+        List<byte[]> values = new ArrayList<>(entry.oneTime);
+        values.add(entry.username);
+        values.add(entry.password);
+        for (byte[] value : values) {
+            if (value != null && value.length > 0) {
+                held.add(new String(value, StandardCharsets.UTF_8));
+            }
+        }
+        boolean submitted = entry.progress.submitted().isPresent();
+        String provider = entry.provider == null ? null : entry.provider.accountSite;
+        return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, false, submitted ? JudgeQuestion.AFTER_SUBMIT : JudgeQuestion.FIRST,
+            entry.site, provider, entry.step, submitted, held);
+    }
+
+
+    /** 판단 하나로 카드를 만든다. 판단의 단계와 카드 단계의 대응은 설계 「PR8 판단 호출」 의 단계 표다. */
+    private LoginCardState state(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
+        LoginJudgment judgment = result.judgment();
+        if (judgment == null) {
+            return unknown(entry, formState);
+        }
+        if (!judgment.login()) {
+            return step(entry, formState, LoginStep.NOT_LOGIN, List.of(), null, null).withScreen(LoginCardState.PRIMARY);
+        }
+        return switch (judgment.stage()) {
+            case CREDENTIALS, WRONG -> credentials(entry, judgment, result, formState);
+            case CODE -> code(entry, tab, result, formState);
+            case QUESTION -> question(entry, result, formState);
+            case CAPTCHA -> captcha(entry, tab, result, step(entry, formState, LoginStep.CAPTCHA, List.of("captcha"), null, null), formState);
+            case APPROVAL -> step(entry, formState, LoginStep.SETTLED, List.of(), null, entry.approval(tab, result, clock.instant()));
+            case DONE -> step(entry, formState, LoginStep.SETTLED, List.of(), null, null);
+            default -> unknown(entry, formState);
+        };
+    }
+
+
+    private LoginCardState credentials(LoginEntry entry, LoginJudgment judgment, JudgeSlot.Result result, LoginCardState formState) {
+        List<String> fields = new ArrayList<>();
+        if (judgment.username() != null) {
+            fields.add("username");
+        }
+        if (judgment.password() != null) {
+            fields.add("password");
+        }
+        List<LoginCardState.Choice> providers = providers(entry, result);
+        if (fields.isEmpty() && providers.isEmpty()) {
+            return unknown(entry, formState);
+        }
+        boolean wrong = judgment.stage() == JudgeStage.WRONG;
+        // 그림 글자는 값을 넣을 탭의 그림이어야 한다. 멈춘 탭의 그림은 새로 연 로그인 탭의 그림과 달라 칸만 보이고, 제출 뒤 로그인 탭에서 다시 묻는다
+        if (judgment.captcha() != null && !fields.isEmpty() && onWorkingTab(entry, entry.shownTab)) {
+            fields.add("captcha");
+        }
+        LoginCardState state = step(entry, formState, wrong ? LoginStep.WRONG : LoginStep.CREDENTIALS, fields, wrong ? "wrong" : null, null);
+        if (fields.contains("captcha")) {
+            // 아이디, 비밀번호와 함께 받는 그림 글자다. 그림을 자르지 못하면 카드로 할 수 없는 화면이다
+            state = captcha(entry, entry.shownTab, result, state, formState);
+            if (state.step() == LoginStep.UNKNOWN) {
+                return state;
+            }
+        }
+        if (entry.provider != null || entry.progress.submitted().isPresent()) {
+            return state;
+        }
+        return cards.offer(entry.userId, entry.site.isEmpty() ? formState.site() : entry.site, state, result.digest().url(), providers, entry.methodMissing);
+    }
+
+
+    /**
+     * 2단계 인증 화면의 카드다. 요청 단추가 하나이고 경계가 맞으면 서버가 그 단추를 한 번 누른다(설계 「PR8 2단계 인증 요청」, DECISION39). 요청 단추는 카드에
+     * 올려 사람이 고르거나 다시 보내게 하고, 서버가 누른 단추는 "다시 보내기" 로 남긴다. 칸도 요청 단추도 없으면 카드로 할 수 없는 화면이다.
+     */
+    private LoginCardState code(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
+        LoginJudgment judgment = result.judgment();
+        LoginScreenDigest digest = result.digest();
+        List<LoginScreenDigest.Element> requests = judgment.codeRequests().stream().map(digest::element).flatMap(Optional::stream)
+            .filter(element -> LoginEntry.pressable(element, digest) && !element.label().isEmpty()).toList();
+        if (judgment.code() == null && requests.isEmpty()) {
+            return unknown(entry, formState);
+        }
+        if (requests.size() == 1 && judgment.codeRequests().size() == 1 && requestAllowed(entry, tab, digest)) {
+            LoginScreenDigest.Element only = requests.getFirst();
+            if (elements.press(entry.userId, entry.working(), digest.timeOrigin(), only)) {
+                entry.requestedAt = entry.submits;
+                entry.requestedLabel = only.label();
+                log.info("login code request pressed site={}", entry.site);
+            }
+        }
+        LoginCardState state = step(entry, formState, LoginStep.CODE, judgment.code() == null ? List.of() : List.of("code"), null, null);
+        List<LoginCardState.CodeRequest> shown = new ArrayList<>();
+        for (LoginScreenDigest.Element element : requests) {
+            boolean resend = entry.requestedAt == entry.submits && element.label().equals(entry.requestedLabel);
+            String id = entry.elementId("code-request", tab, digest.timeOrigin(), element.n(), element.label());
+            entry.actions.put(id, new LoginEntry.Pick(element, digest.timeOrigin(), resend));
+            shown.add(new LoginCardState.CodeRequest(id, element.label(), resend));
+        }
+        return state.withSteps(shown, null, null);
+    }
+
+
+    /**
+     * 서버가 2단계 인증 요청 단추를 사람 없이 눌러도 되는가. 값을 넣을 탭(로그인 탭이나 간편 로그인의 계정 로그인 탭)이고, 그 흐름에서 우리가 값을 제출한
+     * 뒤이며, 그 탭의 로그인 호스트(제출한 화면)와 같은 등록 도메인이고, 그 문서에 보이는 글자 칸이 하나 이상이며, 마지막 아이디나 비밀번호 제출 뒤
+     * 서버도 사람도 아직 요청 단추를 누르지 않았을 때다. 글자 칸 조건은 동의 화면을 2단계 인증으로 잘못 본 판단이 허용 단추를 누르지 않게 한다(설계
+     * DECISION39). 다시 보내기는 사람이 카드에서 누를 때만이다.
+     */
+    private static boolean requestAllowed(LoginEntry entry, String tab, LoginScreenDigest digest) {
+        if (!onWorkingTab(entry, tab) || entry.progress.submitted().isEmpty() || entry.submits == 0 || !digest.https()
+            || entry.requestedAt == entry.submits) {
+            return false;
+        }
+        Optional<String> site = LoginSites.site(digest.host());
+        boolean sameSite = site.isPresent() && site.equals(LoginSites.site(entry.working().loginHost()));
+        boolean typed = digest.elements().stream().anyMatch(element -> element.tag().equals("input") && LoginFill.CODE_TYPES.contains(element.type())
+            && !element.disabled());
+        return sameSite && typed;
+    }
+
+
+    /** 그 탭이 값을 넣을 탭(로그인 탭이나 계정 로그인 탭)인가. */
+    private static boolean onWorkingTab(LoginEntry entry, String tab) {
+        return entry.tab != null && entry.working().tab().equals(tab);
+    }
+
+
+    /** 보안 질문의 카드다. 질문 글과 답 칸이 없으면 카드로 할 수 없는 화면이다. */
+    private LoginCardState question(LoginEntry entry, JudgeSlot.Result result, LoginCardState formState) {
+        LoginJudgment judgment = result.judgment();
+        Optional<String> asked = result.digest().texts().stream().filter(text -> judgment.question() != null && text.n() == judgment.question())
+            .map(LoginScreenDigest.Text::text).findFirst();
+        if (asked.isEmpty() || judgment.answer() == null) {
+            return unknown(entry, formState);
+        }
+        return step(entry, formState, LoginStep.QUESTION, List.of("answer"), null, null).withSteps(List.of(), asked.get(), null);
+    }
+
+
+    /**
+     * 그림 글자를 더한 카드다. 판단이 고른 그림 요소만 잘라 응답에 넣고, 화면의 "다른 그림" 단추는 카드에서 누르게 올린다. 그림은 모델과 진행 기록에 두지
+     * 않는다(설계 DECISION52). 그림이 없거나 자르지 못하면(화면 넓이의 절반 이상) 카드로 할 수 없는 화면이다.
+     */
+    private LoginCardState captcha(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState state, LoginCardState formState) {
+        LoginJudgment.Captcha picked = result.judgment().captcha();
+        LoginScreenDigest digest = result.digest();
+        Optional<String> image = picked == null || !onWorkingTab(entry, tab) ? Optional.empty()
+            : digest.element(picked.image()).flatMap(element -> elements.capture(entry.userId, tab, digest.timeOrigin(), element));
+        if (image.isEmpty()) {
+            return unknown(entry, formState);
+        }
+        String refresh = null;
+        Optional<LoginScreenDigest.Element> other = digest.element(picked.refresh()).filter(element -> LoginEntry.pressable(element, digest));
+        if (other.isPresent()) {
+            refresh = entry.elementId("captcha-refresh", tab, digest.timeOrigin(), other.get().n(), other.get().label());
+            entry.actions.put(refresh, new LoginEntry.Pick(other.get(), digest.timeOrigin(), false));
+        }
+        return state.withSteps(List.of(), null, new LoginCardState.Captcha(image.get(), refresh));
+    }
+
+
+    private static LoginCardState unknown(LoginEntry entry, LoginCardState formState) {
+        return step(entry, formState, LoginStep.UNKNOWN, List.of(), null, null).withScreen(LoginCardState.PRIMARY);
+    }
+
+
+    /** 판정 식 카드의 사이트, 탭, 계정 사이트를 두고 단계, 칸, 알림, 승인 화면을 바꾼 카드다. 로그인 탭이 있으면 진행 기록의 단계도 바꾼다. */
+    private static LoginCardState step(LoginEntry entry, LoginCardState formState, LoginStep step, List<String> fields, String notice,
+        LoginApproval approval) {
+        if (entry.tab != null) {
+            entry.step = step;
+            entry.notice = notice;
+        }
+        if (approval == null) {
+            entry.actions.clear();
+        }
+        return new LoginCardState(formState.site(), formState.siteName(), step, fields, notice, formState.tab(), approval, List.of(), formState.provider(),
+            null, null);
+    }
+}

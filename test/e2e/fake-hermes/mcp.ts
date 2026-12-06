@@ -2,9 +2,34 @@ import { type FakeHermesState, type ConnectorCall } from "./state.ts";
 import { FAKE_CONNECTORS } from "./connectors.ts";
 import { signedPolicyRequest, signedCallContext, signedSubagentRegistration, signedGeneratedImage } from "../mcp-context.ts";
 import { join } from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 /** profile hook 처럼 Control Plane 정책과 MCP 도구를 부른다. */
 export function createMcp(state: FakeHermesState) {
+
+  /** 모델 응답을 만든 평가 턴은 완료 순번과 전체 수를 알린 뒤 닫는다. */
+  const reportModelCalls = async (profile: string, session: string, turnId: string, count: number): Promise<void> => {
+    const controlPlane = state.connectorPolicyEndpoint ?? state.memoryReadMcp?.endpoint;
+    const token = state.profiles.get(profile)?.MCP_FOS_ASSISTANT_API_KEY;
+    if (!session.startsWith("fos-quality-") || controlPlane === undefined || token === undefined) return;
+
+    const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+    const turn = hash(turnId);
+    const observedAt = Date.now();
+    const endpoint = new URL("/internal/hermes/quality-model-calls", controlPlane);
+    for (const sequence of [...Array.from({ length: count }, (_, index) => index + 1), 0]) {
+      const expected = sequence === 0 ? count : null;
+      const text = ["v1-quality-model-calls", session, session, turn, observedAt, sequence, expected ?? ""].join("\n");
+      const sig = createHmac("sha256", hash(token)).update(text).digest("hex");
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          root_session_id: session, session_id: session, turn_id: turn, observed_at: observedAt, sequence, expected, sig,
+        }),
+      });
+      if (!response.ok) throw new Error(`quality-model-calls HTTP ${response.status}`);
+    }
+  };
 
   /**
    * profile 플러그인의 `pre_tool_call` hook 처럼 플러그인 도구 호출마다 Control Plane 에 판정을 묻는다.
@@ -186,5 +211,5 @@ export function createMcp(state: FakeHermesState) {
     if (!response.ok) throw new Error(`generated image upload HTTP ${response.status}: ${await response.text()}`);
   };
 
-  return { judgeConnectorCalls, callControlPlaneToolViaMcp, readMemoryViaMcp, registerSubagent, writeArtifactViaMcp, uploadGeneratedImage };
+  return { judgeConnectorCalls, callControlPlaneToolViaMcp, readMemoryViaMcp, registerSubagent, writeArtifactViaMcp, uploadGeneratedImage, reportModelCalls };
 }

@@ -4,7 +4,7 @@
 
 관리자가 사용자를 더하고 끄며, 사용자가 로그인하고 그 활동이 기록되는 기능이다.
 
-covers: `backend/src/main/java/com/bifos/assistant/user/`, `backend/src/main/java/com/bifos/assistant/people/`, `web/src/app/signin/`, `web/src/app/signout/`, `web/src/app/admin/people/`, `web/src/lib/control-plane.ts`
+covers: `backend/core/src/main/java/com/bifos/assistant/user/`, `backend/core/src/main/java/com/bifos/assistant/people/`, `web/src/app/signin/`, `web/src/app/signout/`, `web/src/app/admin/people/`, `web/src/lib/control-plane.ts`
 
 ## 요구
 
@@ -120,7 +120,7 @@ sequenceDiagram
 세 요청 모두 `ADMIN` 만 부르고, 예약과 취소의 응답(`PersonView`)과 목록은 `purgeScheduledAt` 을 싣는다. 다시 켜면(`PATCH` 의 `enabled`) 예약도 함께 비워진다.
 `PersonPurgePreviewTest` 가 미리보기가 그 사용자의 줄만 세고 아무것도 바꾸지 않는 것을, `PersonPurgeScheduleTest` 가 예약과 취소의 규칙을 확인한다.
 `UserPurgerTest` 가 보관본과 key 의 삭제, 다른 사용자의 보관본 보존, 그룹 공개 에이전트 넘기기, 관리자가 없을 때의 멈춤, 30일 안과 다시 켠 뒤의 보존, 중간 실패 뒤 다시 하기, 대화 정리 기다리기를 확인한다.
-`PurgeCoverageMysqlTest` 가 실제 MySQL 에서 모든 표에 줄을 넣고 사용자 정리 뒤의 기대값(`backend/src/test/resources/purge/tables.tsv` 의 user 칸)과 외래 키를 확인한다.
+`PurgeCoverageMysqlTest` 가 실제 MySQL 에서 모든 표에 줄을 넣고 사용자 정리 뒤의 기대값(`backend/core/src/testFixtures/resources/purge/tables.tsv` 의 user 칸)과 외래 키를 확인한다.
 
 ## 로그인 활동 기록
 

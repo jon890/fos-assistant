@@ -37,6 +37,6 @@
 
 ### 확인
 
-- `backend/src/test/java/com/bifos/assistant/finishedwork/FinishedWorkServiceTest.java`, `FinishedWorkControllerTest.java`
-- `backend/src/test/java/com/bifos/assistant/connector/handoff/FinishedTaskCardsTest.java`
-- `backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRulesTest.java`(층 순서 `TopLevelPackageOrder` 의 `finishedwork` 자리)
+- `backend/app/src/test/java/com/bifos/assistant/finishedwork/FinishedWorkServiceTest.java`, `FinishedWorkControllerTest.java`
+- `backend/app/src/test/java/com/bifos/assistant/connector/handoff/FinishedTaskCardsTest.java`
+- `backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRulesTest.java`(층 순서 `TopLevelPackageOrder` 의 `finishedwork` 자리)

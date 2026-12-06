@@ -5,7 +5,7 @@
 사용자가 비서가 내준 파일을 「내 파일」 에서 찾고, 에이전트의 실행 공간(「에이전트 작업 폴더」)에 있는 파일을 열어 보는 기능이다.
 `/files` 는 탭 없이 「내 파일」 이고, 작업 폴더는 그 머리의 링크로 들어가는 `/files/workspace` 다. 폴더나 파일을 가리키는 옛 `/files?path=…` 주소는 작업 폴더의 같은 자리로 넘어간다.
 
-covers: `backend/src/main/java/com/bifos/assistant/workspace/`, `web/src/components/workspace/`, `web/src/app/admin/workspaces/`, `web/src/app/files/`, `web/packages/shared/src/lib/workspace-api.ts`, `web/packages/shared/src/lib/workspace-file.ts`, `backend/src/main/java/com/bifos/assistant/chat/artifact/`, `web/src/components/files/`, `web/src/app/api/artifact-vault/`, `web/src/lib/artifact-vault-api.ts`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpFileSpaceTools.java`, `backend/src/main/java/com/bifos/assistant/mcp/presentation/McpFileSpaceCalls.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/port/SandboxFiles.java`, `web/src/components/chat/artifact/put-files.tsx`, `web/src/lib/put-file.ts`
+covers: `backend/core/src/main/java/com/bifos/assistant/workspace/`, `web/src/components/workspace/`, `web/src/app/admin/workspaces/`, `web/src/app/files/`, `web/packages/shared/src/lib/workspace-api.ts`, `web/packages/shared/src/lib/workspace-file.ts`, `backend/core/src/main/java/com/bifos/assistant/chat/artifact/`, `web/src/components/files/`, `web/src/app/api/artifact-vault/`, `web/src/lib/artifact-vault-api.ts`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpFileSpaceTools.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpFileSpaceCalls.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/port/SandboxFiles.java`, `web/src/components/chat/artifact/put-files.tsx`, `web/src/lib/put-file.ts`
 
 ## 목록 페이지
 

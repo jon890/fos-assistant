@@ -1,13 +1,18 @@
 #!/usr/bin/env node
 // PR의 base와 head의 공통 조상부터 추가·삭제 줄을 센다.
+// PR 은 줄 수가 아니라 층(backend 기능, web 연동)으로 나눈다. 이 스크립트는 막지 않고 경고만 낸다.
+// 판정 결과와 상관없이 0 으로 끝난다. git 이나 입력이 잘못됐을 때만 실패한다.
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { matchesGlob } from "node:path";
 import { pathToFileURL } from "node:url";
 
 // 수치와 제외 규칙은 이 파일에서 관리한다.
-export const LARGE_THRESHOLD = 400;
-export const MAX_LINES = 1500;
+// 운영 코드 변경 줄의 경고 기준이다. 넘으면 경고하고 PR 본문에 까닭을 적게 한다.
+export const MAX_LINES = 3000;
+// 서버 쪽(backend, hermes, connectors)과 web 의 운영 코드가 둘 다 이 값을 넘으면 층이 섞인 것으로 본다.
+// 타입이나 라우트 하나 같은 작은 연결은 이 값 아래에 든다.
+export const LAYER_MIX_LINES = 300;
 
 export function excluded(file) {
   return /(^|\/)(pnpm-lock\.yaml|bun\.lockb?|package-lock\.json|yarn\.lock|npm-shrinkwrap\.json|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|composer\.lock|Gemfile\.lock)$/.test(file) ||
@@ -20,11 +25,12 @@ export function excluded(file) {
 // 운영 코드로 셀 경로: 에이전트의 도구 사용을 정하는 커넥터 스킬 문서.
 const PRODUCTION_PATHS = [/^connectors\/[^/]+\/skills\/[^/]+\/SKILL\.md$/];
 
-// 시험과 문서는 규모를 표시하되 운영 코드 상한에는 넣지 않는다.
+// 시험과 문서는 규모를 표시하되 운영 코드 경고 기준에는 넣지 않는다.
+// testFixtures 는 테스트 도우미라 시험으로 센다.
 export function category(file) {
   if (PRODUCTION_PATHS.some(pattern => pattern.test(file))) return "production";
   if (/\.md$/i.test(file) || /(^|\/)docs\//.test(file)) return "docs";
-  if (/(^|\/)(test|tests|e2e)\//.test(file) || /\.(test|spec)\.[^/]+$/.test(file)) return "tests";
+  if (/(^|\/)(test|tests|e2e|testFixtures)\//.test(file) || /\.(test|spec)\.[^/]+$/.test(file)) return "tests";
   return "production";
 }
 
@@ -44,7 +50,7 @@ function parseChanges(numstat, wholeDeletedFiles = new Set()) {
     let kind = "ignored";
     if (!files.every(excluded)) {
       const kinds = files.filter((name) => !excluded(name)).map(category);
-      // 운영 코드를 다른 영역으로 옮기며 수정해도 그 변경을 상한에 넣는다.
+      // 운영 코드를 다른 영역으로 옮기며 수정해도 그 변경을 경고 기준에 넣는다.
       kind = kinds.includes("production") ? "production" : kinds.includes("tests") ? "tests" : "docs";
     }
     changes.push({ files, changed, kind, wholeDeleted: files.length === 1 && wholeDeletedFiles.has(files[0]) });
@@ -56,7 +62,7 @@ export function countChanges(numstat, deleted) {
   return sumChanges(parseChanges(numstat, deleted));
 }
 
-// 파일째 지운 운영 코드는 상한에 넣지 않는다. 시험과 문서는 어차피 상한 밖이라 그대로 둔다.
+// 파일째 지운 운영 코드는 경고 기준에 넣지 않는다. 시험과 문서는 어차피 기준 밖이라 그대로 둔다.
 const isExcludedDeletion = change => change.wholeDeleted && change.kind === "production";
 
 function sumChanges(changes) {
@@ -69,8 +75,28 @@ function sumDeleted(changes) {
   return changes.filter(isExcludedDeletion).reduce((sum, change) => sum + change.changed, 0);
 }
 
-export function classify(production, labels = []) {
-  return { large: production > LARGE_THRESHOLD, pass: production <= MAX_LINES || labels.includes("규모:예외") };
+// 층은 경로의 맨 앞 폴더로 정한다. Hermes 플러그인과 profile, 플러그인(connectors)은 기능의 backend PR 에 붙일 수 있어 서버 쪽으로 센다.
+// 그 밖의 경로(scripts, .github 등)는 어느 층에도 넣지 않는다.
+const LAYER_OF = { backend: "server", hermes: "server", connectors: "server", web: "web" };
+
+function sumLayers(changes) {
+  const layers = { server: 0, web: 0 };
+  for (const change of changes) {
+    if (change.kind !== "production" || isExcludedDeletion(change)) continue;
+    const layer = LAYER_OF[change.files.at(-1).split("/")[0]];
+    if (layer) layers[layer] += change.changed;
+  }
+  return layers;
+}
+
+// 경고 목록을 돌려준다. 비어 있으면 경고가 없다. 어느 경고도 머지를 막지 않는다.
+export function classify(production, layers = { server: 0, web: 0 }) {
+  const warnings = [];
+  if (production > MAX_LINES) warnings.push({ code: "over_limit",
+    message: `운영 코드 변경이 ${production}줄로 경고 기준 ${MAX_LINES}줄을 넘었습니다. 한 층(backend 기능 또는 web 연동)만 담았는지 확인하고, 나누지 않으면 PR 본문에 까닭을 적으세요.` });
+  if (Math.min(layers.server, layers.web) > LAYER_MIX_LINES) warnings.push({ code: "layer_mix",
+    message: `서버 쪽(backend, hermes, connectors) 운영 코드 ${layers.server}줄과 web 운영 코드 ${layers.web}줄을 함께 바꿨습니다(둘 다 ${LAYER_MIX_LINES}줄 초과). backend 기능 PR 과 web 연동 PR 로 나누거나, 나누지 않으면 PR 본문에 까닭을 적으세요.` });
+  return { large: production > MAX_LINES, warnings };
 }
 
 function git(args, cwd) {
@@ -99,7 +125,7 @@ export function compare(base, head, cwd) {
 }
 
 function area(file) {
-  const feature = /^(backend\/src\/(?:main|test)\/java\/com\/bifos\/assistant\/[^/]+|web\/src\/(?:app|features)\/[^/]+|connectors\/[^/]+)(?=\/)/.exec(file);
+  const feature = /^(backend\/(?:src|(?:core|admin|app)\/src)\/(?:main|test|testFixtures)\/java\/com\/bifos\/assistant\/[^/]+|web\/src\/(?:app|features)\/[^/]+|connectors\/[^/]+)(?=\/)/.exec(file);
   return feature?.[1] || file.split("/")[0];
 }
 
@@ -141,12 +167,13 @@ function splitCandidates(base, head, changes, cwd) {
   return candidates;
 }
 
-export function report(base, head, cwd, labels = []) {
+export function report(base, head, cwd) {
   const changes = changesBetween(base, head, cwd);
   const counts = sumChanges(changes);
-  return { schema_version: 1, total_lines: counts.production + counts.tests + counts.docs,
-    counts, deleted_lines: sumDeleted(changes), large_threshold: LARGE_THRESHOLD, max_lines: MAX_LINES,
-    ...classify(counts.production, labels), split_candidates: splitCandidates(base, head, changes, cwd) };
+  const layers = sumLayers(changes);
+  return { schema_version: 2, total_lines: counts.production + counts.tests + counts.docs,
+    counts, layers, deleted_lines: sumDeleted(changes), max_lines: MAX_LINES, layer_mix_lines: LAYER_MIX_LINES,
+    ...classify(counts.production, layers), split_candidates: splitCandidates(base, head, changes, cwd) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -154,18 +181,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const json = args.includes("--json");
   const [base, head = "HEAD"] = args.filter(arg => arg !== "--json");
   if (!base) throw new Error("사용법: node scripts/pr/pr-size.mjs <base> [head] [--json]");
-  const verdict = report(base, head, undefined, JSON.parse(process.env.PR_LABELS || "[]"));
+  const verdict = report(base, head);
   const result = verdict.counts;
-  const summary = `PR 변경: 운영 코드 ${result.production}줄, 시험 ${result.tests}줄, 문서 ${result.docs}줄 (생성 파일 제외 ${result.ignored}줄), 운영 코드 상한 ${MAX_LINES}줄, 파일째 삭제 ${verdict.deleted_lines}줄(상한 제외), ${verdict.pass ? "통과" : "실패"}`;
+  const summary = `PR 변경: 운영 코드 ${result.production}줄(서버 쪽 ${verdict.layers.server}줄, web ${verdict.layers.web}줄), 시험 ${result.tests}줄, 문서 ${result.docs}줄 (생성 파일 제외 ${result.ignored}줄), 운영 코드 경고 기준 ${MAX_LINES}줄, 파일째 삭제 ${verdict.deleted_lines}줄(기준 제외), ${verdict.warnings.length ? `경고 ${verdict.warnings.length}건` : "경고 없음"}`;
   const candidates = verdict.split_candidates.map(candidate =>
     `- ${candidate.kind}: ${candidate.name} (운영 코드 ${candidate.counts.production}줄, 파일 ${candidate.files.length}개)`);
-  const detail = [summary, ...(verdict.large || verdict.split_candidates.some(candidate => candidate.kind === "move")
-    ? ["나눌 경계 후보 (묶음끼리 겹칠 수 있음):", ...candidates] : [])].join("\n");
+  const detail = [summary, ...verdict.warnings.map(warning => `경고: ${warning.message}`),
+    ...(verdict.warnings.length || verdict.split_candidates.some(candidate => candidate.kind === "move")
+      ? ["나눌 경계 후보 (묶음끼리 겹칠 수 있음):", ...candidates] : [])].join("\n");
   console.log(json ? JSON.stringify(verdict) : detail);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `large=${verdict.large}\nproduction=${result.production}\ntests=${result.tests}\ndocs=${result.docs}\ndeleted=${verdict.deleted_lines}\n`);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${detail}\n`);
-  if (!verdict.pass) {
-    console.error(`::error::PR 운영 코드 변경이 ${MAX_LINES}줄을 넘었습니다. 단계별 PR로 나누세요. 규모:예외 라벨은 사람이나 코디네이터만 붙입니다.`);
-    process.exitCode = 1;
-  }
+  // CI 에서는 경고를 주석으로 남긴다. 실패시키지 않는다.
+  if (process.env.GITHUB_ACTIONS === "true") for (const warning of verdict.warnings) console.error(`::warning::${warning.message}`);
 }

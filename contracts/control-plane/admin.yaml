@@ -1,0 +1,3929 @@
+paths:
+  /api/v1/admin/agent-tokens:
+    get:
+      tags:
+      - admin
+      operationId: list_8
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TokenResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/agent-tokens
+    post:
+      tags:
+      - admin
+      operationId: issue
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedTokenResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/agent-tokens
+  /api/v1/admin/agent-tokens/{id}:
+    delete:
+      tags:
+      - admin
+      operationId: revoke
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/admin/agent-tokens/{id}
+  /api/v1/admin/agents:
+    get:
+      tags:
+      - admin
+      operationId: list_7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminAgentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/agents
+    post:
+      tags:
+      - admin
+      operationId: create_10
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAgentRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAgentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/agents
+  /api/v1/admin/agents/{code}:
+    patch:
+      tags:
+      - admin
+      operationId: update_8
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAgentRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAgentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PATCH /api/v1/admin/agents/{code}
+  /api/v1/admin/agents/{code}/connections/{connectorId}/confirm:
+    post:
+      tags:
+      - admin
+      operationId: confirm
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: connectorId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/AgentConnectionResponse
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/agents/{code}/connections/{connectorId}/confirm
+  /api/v1/admin/agents/{code}/memory-collections:
+    get:
+      tags:
+      - admin
+      operationId: get_6
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMemorySettingView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/agents/{code}/memory-collections
+    put:
+      tags:
+      - admin
+      operationId: replace_1
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceAgentMemoryRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMemorySettingView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/admin/agents/{code}/memory-collections
+  /api/v1/admin/agents/{code}/skills:
+    get:
+      tags:
+      - admin
+      operationId: list_29
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/SkillListView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/agents/{code}/skills
+  /api/v1/admin/agents/{code}/skills/{name}/enabled:
+    put:
+      tags:
+      - admin
+      operationId: toggle_1
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/ToggleSkillRequest
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/admin/agents/{code}/skills/{name}/enabled
+  /api/v1/admin/agents/{code}/tools:
+    get:
+      tags:
+      - admin
+      operationId: read_5
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ToolsetsView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/agents/{code}/tools
+    put:
+      tags:
+      - admin
+      operationId: write_3
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/UpdateToolsetsRequest
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ToolsetsView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/admin/agents/{code}/tools
+  /api/v1/admin/attention/metrics:
+    get:
+      tags:
+      - admin
+      operationId: metrics
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 30
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetricsResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/attention/metrics
+  /api/v1/admin/browsers:
+    get:
+      tags:
+      - admin
+      operationId: list_28
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminBrowserView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/browsers
+  /api/v1/admin/browsers/agent-control:
+    get:
+      tags:
+      - admin
+      operationId: agentControl_1
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAgentControlView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/browsers/agent-control
+    put:
+      tags:
+      - admin
+      operationId: setAgentControl
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAgentControlRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAgentControlView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/admin/browsers/agent-control
+  /api/v1/admin/browsers/blocked-sites:
+    get:
+      tags:
+      - admin
+      operationId: blockedSites
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminBlockedSitesView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/browsers/blocked-sites
+    put:
+      tags:
+      - admin
+      operationId: setBlockedSites
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminBlockedSitesRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminBlockedSitesView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/admin/browsers/blocked-sites
+  /api/v1/admin/browsers/{id}:
+    delete:
+      tags:
+      - admin
+      operationId: delete_9
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: 본문 없이 처리했다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/admin/browsers/{id}
+  /api/v1/admin/browsers/{id}/stop:
+    post:
+      tags:
+      - admin
+      operationId: stop_4
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminBrowserView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/browsers/{id}/stop
+  /api/v1/admin/connections:
+    get:
+      tags:
+      - admin
+      operationId: list_27
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminConnectionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/connections
+  /api/v1/admin/memory/forget/settle:
+    post:
+      tags:
+      - admin
+      operationId: settleMemoryForget
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryForgetSettleView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/memory/forget/settle
+  /api/v1/admin/memory-settings:
+    get:
+      tags:
+      - admin
+      operationId: get_5
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryContextSettingView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/memory-settings
+    put:
+      tags:
+      - admin
+      operationId: replace
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceMemoryContextRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryContextSettingView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/admin/memory-settings
+  /api/v1/admin/model-catalog:
+    get:
+      tags:
+      - admin
+      operationId: groupModelCatalog
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupModelCatalogView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/model-catalog
+  /api/v1/admin/model-catalog/refresh:
+    post:
+      tags:
+      - admin
+      operationId: refreshModelCatalog
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogRefreshView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/model-catalog/refresh
+  /api/v1/admin/model-hidden:
+    get:
+      tags:
+      - admin
+      operationId: hiddenModels
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HiddenModelsView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/model-hidden
+    put:
+      tags:
+      - admin
+      operationId: updateHiddenModels
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HiddenModelsView'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/admin/model-hidden
+  /api/v1/admin/model-hidden/candidates:
+    get:
+      tags:
+      - admin
+      operationId: hiddenCandidates
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupModelCatalogView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/model-hidden/candidates
+  /api/v1/admin/model-tiers:
+    get:
+      tags:
+      - admin
+      operationId: groupModelTiers
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupModelTiers'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/model-tiers
+  /api/v1/admin/overview/failures:
+    get:
+      tags:
+      - admin
+      operationId: failures
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FailuresView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/overview/failures
+  /api/v1/admin/overview/monthly:
+    get:
+      tags:
+      - admin
+      operationId: monthly
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonthlyView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/overview/monthly
+  /api/v1/admin/people:
+    get:
+      tags:
+      - admin
+      operationId: list_6
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PersonView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/people
+    post:
+      tags:
+      - admin
+      operationId: create_9
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePersonRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/people
+  /api/v1/admin/people/{id}:
+    patch:
+      tags:
+      - admin
+      operationId: update_7
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePersonRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PATCH /api/v1/admin/people/{id}
+  /api/v1/admin/people/{id}/purge-preview:
+    get:
+      tags:
+      - admin
+      operationId: purgePreview
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurgePreview'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/people/{id}/purge-preview
+  /api/v1/admin/people/{id}/purge-schedule:
+    post:
+      tags:
+      - admin
+      operationId: schedulePurge
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/people/{id}/purge-schedule
+    delete:
+      tags:
+      - admin
+      operationId: cancelPurge
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/admin/people/{id}/purge-schedule
+  /api/v1/admin/quality/checks:
+    get:
+      tags:
+      - admin
+      operationId: checks
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeployCheckPage'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/quality/checks
+    post:
+      tags:
+      - admin
+      operationId: startCheck
+      responses:
+        '202':
+          description: 새로 시작했다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeployCheckView'
+        '200':
+          description: 이미 도는 것을 돌려준다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeployCheckView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/quality/checks
+  /api/v1/admin/quality/checks/{publicId}:
+    get:
+      tags:
+      - admin
+      operationId: check_1
+      parameters:
+      - name: publicId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeployCheckView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/quality/checks/{publicId}
+  /api/v1/admin/quality/checks/{publicId}/retry:
+    post:
+      tags:
+      - admin
+      operationId: retryCheck
+      parameters:
+      - name: publicId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: 새로 시작했다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeployCheckView'
+        '200':
+          description: 이미 도는 것을 돌려준다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeployCheckView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/quality/checks/{publicId}/retry
+  /api/v1/admin/quality/conversations/{publicId}/messages:
+    get:
+      tags:
+      - admin
+      operationId: evalConversation
+      parameters:
+      - name: publicId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EvalMessageView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/quality/conversations/{publicId}/messages
+  /api/v1/admin/quality/eval-bundles:
+    get:
+      tags:
+      - admin
+      operationId: evalBundles
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EvalBundleView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/quality/eval-bundles
+  /api/v1/admin/quality/evals:
+    get:
+      tags:
+      - admin
+      operationId: evalList
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalPage'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/quality/evals
+    post:
+      tags:
+      - admin
+      operationId: startEval
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartEvalRequest'
+      responses:
+        '202':
+          description: 새로 시작했다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalView'
+        '200':
+          description: 이미 도는 것을 돌려준다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/quality/evals
+  /api/v1/admin/quality/evals/{publicId}:
+    get:
+      tags:
+      - admin
+      operationId: eval
+      parameters:
+      - name: publicId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/quality/evals/{publicId}
+  /api/v1/admin/quality/evaluation-user:
+    get:
+      tags:
+      - admin
+      operationId: evaluationUser
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationUserView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/quality/evaluation-user
+    post:
+      tags:
+      - admin
+      operationId: prepareEvaluationUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrepareEvaluationUserRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationUserView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/quality/evaluation-user
+  /api/v1/admin/quality/executions/{executionId}/tree:
+    get:
+      tags:
+      - admin
+      operationId: executionTree_1
+      parameters:
+      - name: executionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExecutionTree'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/quality/executions/{executionId}/tree
+  /api/v1/admin/quality/scenario-runs:
+    get:
+      tags:
+      - admin
+      operationId: scenarioRuns
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioPage'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/quality/scenario-runs
+    post:
+      tags:
+      - admin
+      operationId: startScenario
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartScenarioRequest'
+        required: true
+      responses:
+        '202':
+          description: 새로 시작했다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioRunView'
+        '200':
+          description: 이미 도는 것을 돌려준다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioRunView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/quality/scenario-runs
+  /api/v1/admin/quality/scenario-runs/{publicId}:
+    get:
+      tags:
+      - admin
+      operationId: scenarioRun
+      parameters:
+      - name: publicId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioRunView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/quality/scenario-runs/{publicId}
+  /api/v1/admin/quality/scenarios:
+    get:
+      tags:
+      - admin
+      operationId: scenarios
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ScenarioDefinitionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/quality/scenarios
+  /api/v1/admin/quality/task-outcomes:
+    get:
+      tags:
+      - admin
+      operationId: taskOutcomes
+      parameters:
+      - name: connector
+        in: query
+        required: false
+        description: 플러그인 id. 비어 있으면 모든 플러그인이다
+        schema:
+          type: string
+      - name: weeks
+        in: query
+        required: false
+        description: 1 에서 26 사이로 맞춘다. 범위 밖 값은 가까운 끝으로 바꾼다
+        schema:
+          type: integer
+          format: int32
+          default: 8
+      responses:
+        '200':
+          description: 사 달라고 맡긴 구매 일의 주별 판정이다. 모든 그룹을 합친 값이다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskOutcomeReportView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/quality/task-outcomes
+  /api/v1/admin/secrets:
+    get:
+      tags:
+      - admin
+      operationId: overview
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverviewView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/secrets
+  /api/v1/admin/secrets/browser-gateway:
+    delete:
+      tags:
+      - admin
+      operationId: deleteGateway
+      responses:
+        '204':
+          description: 본문 없이 처리했다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/admin/secrets/browser-gateway
+  /api/v1/admin/secrets/browser-gateway/regenerate:
+    post:
+      tags:
+      - admin
+      operationId: regenerateGateway
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegeneratedView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/secrets/browser-gateway/regenerate
+  /api/v1/admin/secrets/connector-oauth/apps:
+    get:
+      tags:
+      - admin
+      operationId: list_26
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppsView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/secrets/connector-oauth/apps
+  /api/v1/admin/secrets/connector-oauth/apps/{connectorId}:
+    put:
+      tags:
+      - admin
+      operationId: save_3
+      parameters:
+      - name: connectorId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/admin/secrets/connector-oauth/apps/{connectorId}
+    delete:
+      tags:
+      - admin
+      operationId: clear
+      parameters:
+      - name: connectorId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 본문 없이 처리했다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/admin/secrets/connector-oauth/apps/{connectorId}
+  /api/v1/admin/secrets/connector-oauth/signing:
+    get:
+      tags:
+      - admin
+      operationId: status_3
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SigningView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/secrets/connector-oauth/signing
+  /api/v1/admin/secrets/connector-oauth/signing/regenerate:
+    post:
+      tags:
+      - admin
+      operationId: regenerate_1
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegeneratedSigningView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/secrets/connector-oauth/signing/regenerate
+  /api/v1/admin/secrets/vapid:
+    delete:
+      tags:
+      - admin
+      operationId: deleteVapid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VapidChangedView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/admin/secrets/vapid
+  /api/v1/admin/secrets/vapid/regenerate:
+    post:
+      tags:
+      - admin
+      operationId: regenerateVapid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegenerateVapidRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VapidChangedView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/secrets/vapid/regenerate
+  /api/v1/admin/shared-instructions:
+    get:
+      tags:
+      - admin
+      operationId: list_25
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SectionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/shared-instructions
+  /api/v1/admin/shared-instructions/preview:
+    get:
+      tags:
+      - admin
+      operationId: preview_1
+      parameters:
+      - name: scope
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - CONVERSATION
+          - SCHEDULED
+          - PROACTIVE
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreviewView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/shared-instructions/preview
+  /api/v1/admin/shared-instructions/{key}:
+    get:
+      tags:
+      - admin
+      operationId: get_4
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SectionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/shared-instructions/{key}
+    put:
+      tags:
+      - admin
+      operationId: save_2
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SectionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/admin/shared-instructions/{key}
+  /api/v1/admin/shared-instructions/{key}/default-change:
+    post:
+      tags:
+      - admin
+      operationId: changeDefault
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DefaultChangeRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SectionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/shared-instructions/{key}/default-change
+  /api/v1/admin/shared-instructions/{key}/restore:
+    post:
+      tags:
+      - admin
+      operationId: restore_2
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SharedInstructionRestoreRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SectionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/shared-instructions/{key}/restore
+  /api/v1/admin/toolsets:
+    get:
+      tags:
+      - admin
+      operationId: read_4
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CatalogToolsetView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/toolsets
+    put:
+      tags:
+      - admin
+      operationId: save_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HiddenToolsetsRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/admin/toolsets
+  /api/v1/admin/usage/latency:
+    get:
+      tags:
+      - admin
+      operationId: latency
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 30
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LatencySummaryView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/usage/latency
+  /api/v1/admin/workspaces:
+    get:
+      tags:
+      - admin
+      operationId: report
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUsageView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/workspaces
+  /api/v1/ai-subscriptions:
+    get:
+      tags:
+      - admin
+      operationId: list_21
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AiSubscription'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/ai-subscriptions
+  /api/v1/ai-subscriptions/{provider}:
+    put:
+      tags:
+      - admin
+      operationId: save
+      parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveTokenRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiSubscription'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/ai-subscriptions/{provider}
+    delete:
+      tags:
+      - admin
+      operationId: remove
+      parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 본문 없이 처리했다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/ai-subscriptions/{provider}
+  /api/v1/usage/breakdown:
+    get:
+      tags:
+      - admin
+      operationId: breakdown
+      parameters:
+      - name: axis
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: month
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BreakdownView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/usage/breakdown
+  /api/v1/usage/executions:
+    get:
+      tags:
+      - admin
+      operationId: myExecutions
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ExecutionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/usage/executions
+  /api/v1/usage/executions/page:
+    get:
+      tags:
+      - admin
+      operationId: myExecutionPage
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExecutionPageView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/usage/executions/page
+  /api/v1/usage/executions/{id}/tree:
+    get:
+      tags:
+      - admin
+      operationId: executionTree
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExecutionTree'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/usage/executions/{id}/tree
+  /api/v1/usage/monthly-cost:
+    get:
+      tags:
+      - admin
+      operationId: thisMonthCost
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonthlyCostView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/usage/monthly-cost
+  /api/v1/usage/skills:
+    get:
+      tags:
+      - admin
+      operationId: mySkillUsage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MySkillUsageView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/usage/skills
+components:
+  schemas:
+    MemoryForgetSettleView:
+      type: object
+      required:
+      - settled
+      properties:
+        settled:
+          type: integer
+          format: int32
+          description: 바로 확정한 지우기 대기 수다
+    SharedInstructionRestoreRequest:
+      type: object
+      required:
+      - revision
+      properties:
+        toRevision:
+          type: integer
+          format: int64
+          nullable: true
+          description: null 이면 기본값으로 되돌린다
+        revision:
+          type: integer
+          format: int64
+    PurgePreviewItem:
+      type: object
+      properties:
+        table:
+          type: string
+        action:
+          type: string
+          enum:
+          - DELETE
+          - TRANSFER
+        rows:
+          type: integer
+          format: int64
+    TaskOutcomeReportView:
+      type: object
+      properties:
+        weeks:
+          type: integer
+          format: int32
+        connectors:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskOutcomeConnector'
+    TaskOutcomeConnector:
+      type: object
+      properties:
+        connector:
+          type: string
+        title:
+          type: string
+        version:
+          type: integer
+          format: int32
+        pending:
+          type: integer
+          format: int64
+        weeks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskOutcomeWeek'
+    TaskOutcomeWeek:
+      type: object
+      properties:
+        weekStart:
+          type: string
+          description: 주의 첫날(yyyy-MM-dd)
+        tasks:
+          type: integer
+          format: int64
+        oneShot:
+          type: integer
+          format: int64
+        retried:
+          type: integer
+          format: int64
+        handedOff:
+          type: integer
+          format: int64
+        failed:
+          type: integer
+          format: int64
+        abandoned:
+          type: integer
+          format: int64
+        undecided:
+          type: integer
+          format: int64
+        oneShotRate:
+          type: number
+          format: double
+          nullable: true
+        tokensPerTask:
+          type: integer
+          format: int64
+          nullable: true
+        playbookVersions:
+          type: array
+          items:
+            type: string
+    SaveTokenRequest:
+      type: object
+      properties:
+        value:
+          type: string
+    AiSubscription:
+      type: object
+      properties:
+        provider:
+          type: string
+        name:
+          type: string
+          nullable: true
+        offered:
+          type: boolean
+        howTo:
+          type: string
+          nullable: true
+        notices:
+          type: array
+          items:
+            type: string
+        credential:
+          $ref: '#/components/schemas/Credential'
+    Credential:
+      type: object
+      nullable: true
+      description: 토큰을 아직 넣지 않았으면 null 이다
+      properties:
+        prefix:
+          type: string
+          nullable: true
+        savedAt:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum:
+          - ACTIVE
+          - REJECTED
+          - REMOVING
+    HiddenToolsetsRequest:
+      type: object
+      properties:
+        hidden:
+          type: array
+          items:
+            type: string
+            minLength: 1
+      required:
+      - hidden
+    SaveRequest:
+      type: object
+      properties:
+        body:
+          type: string
+        revision:
+          type: integer
+          format: int64
+      required:
+      - revision
+    SectionView:
+      type: object
+      properties:
+        key:
+          type: string
+        title:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        warning:
+          type: string
+        body:
+          type: string
+        defaultBody:
+          type: string
+        state:
+          type: string
+        revision:
+          type: integer
+          format: int64
+        baseDefault:
+          type: string
+        lastSavedByName:
+          type: string
+        lastSavedAt:
+          type: string
+          format: date-time
+        lastReason:
+          type: string
+        qualityBundles:
+          type: array
+          items:
+            type: string
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/VersionView'
+    VersionView:
+      type: object
+      properties:
+        revision:
+          type: integer
+          format: int64
+        body:
+          type: string
+        savedByName:
+          type: string
+        savedAt:
+          type: string
+          format: date-time
+        restoredFrom:
+          type: integer
+          format: int64
+        reason:
+          type: string
+    AppRequest:
+      type: object
+      properties:
+        clientId:
+          type: string
+        clientSecret:
+          type: string
+        appSlug:
+          type: string
+    AppView:
+      type: object
+      properties:
+        connectorId:
+          type: string
+        connectorTitle:
+          type: string
+        provider:
+          type: string
+        clientId:
+          type: string
+        appSlug:
+          type: string
+        set:
+          type: boolean
+        prefix:
+          type: string
+        updatedBy:
+          $ref: '#/components/schemas/UpdatedBy'
+        updatedAt:
+          type: string
+          format: date-time
+    UpdatedBy:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+    HiddenModelEntry:
+      type: object
+      properties:
+        provider:
+          type: string
+        model:
+          type: string
+          nullable: true
+      required:
+      - provider
+    HiddenModelsView:
+      type: object
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/HiddenModelEntry'
+      required:
+      - entries
+    ReplaceMemoryContextRequest:
+      type: object
+      properties:
+        summaryMaxChars:
+          type: integer
+          format: int64
+        maxChars:
+          type: integer
+          format: int64
+      required:
+      - maxChars
+      - summaryMaxChars
+    MemoryContextSettingView:
+      type: object
+      properties:
+        summaryMaxChars:
+          type: integer
+          format: int64
+        maxChars:
+          type: integer
+          format: int64
+        defaultSummaryMaxChars:
+          type: integer
+          format: int64
+        defaultMaxChars:
+          type: integer
+          format: int64
+        summaryMin:
+          type: integer
+          format: int64
+        summaryCeiling:
+          type: integer
+          format: int64
+        maxCharsMin:
+          type: integer
+          format: int64
+        maxCharsMax:
+          type: integer
+          format: int64
+    AdminBlockedSitesRequest:
+      type: object
+      properties:
+        sites:
+          type: array
+          items:
+            type: string
+    AdminBlockedSitesView:
+      type: object
+      properties:
+        defaults:
+          type: array
+          items:
+            type: string
+        sites:
+          type: array
+          items:
+            type: string
+        readable:
+          type: boolean
+    AdminAgentControlRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+    AdminAgentControlView:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+    AgentMemoryGrantBody:
+      type: object
+      properties:
+        collection:
+          type: string
+          maxLength: 64
+          minLength: 0
+      required:
+      - collection
+    ReplaceAgentMemoryRequest:
+      type: object
+      properties:
+        collections:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMemoryGrantBody'
+          maxItems: 64
+          minItems: 0
+      required:
+      - collections
+    AgentMemoryChangeView:
+      type: object
+      properties:
+        collection:
+          type: string
+        changeType:
+          type: string
+        changedByName:
+          type: string
+        changedAt:
+          type: string
+          format: date-time
+    AgentMemoryCollectionView:
+      type: object
+      properties:
+        key:
+          type: string
+        displayName:
+          type: string
+        listed:
+          type: boolean
+        granted:
+          type: boolean
+        entryCount:
+          type: integer
+          format: int64
+    AgentMemorySettingView:
+      type: object
+      properties:
+        countedFor:
+          type: string
+        ownerName:
+          type: string
+        collections:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMemoryCollectionView'
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMemoryChangeView'
+    DefaultChangeRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+          - ADOPT
+          - KEEP
+        revision:
+          type: integer
+          format: int64
+      required:
+      - action
+      - revision
+    RegenerateVapidRequest:
+      type: object
+      properties:
+        subject:
+          type: string
+        expectedPublicKey:
+          type: string
+    VapidChangedView:
+      type: object
+      properties:
+        storeAvailable:
+          type: boolean
+        vapid:
+          $ref: '#/components/schemas/VapidView'
+        releasedUsers:
+          type: integer
+          format: int32
+    VapidView:
+      type: object
+      properties:
+        set:
+          type: boolean
+        publicKey:
+          type: string
+        subject:
+          type: string
+        updatedBy:
+          $ref: '#/components/schemas/UpdatedBy'
+        updatedAt:
+          type: string
+          format: date-time
+        deviceCount:
+          type: integer
+          format: int32
+    RegeneratedSigningView:
+      type: object
+      properties:
+        signing:
+          $ref: '#/components/schemas/SigningView'
+        rewrite:
+          $ref: '#/components/schemas/RewriteView'
+    RewriteView:
+      type: object
+      properties:
+        total:
+          type: integer
+          format: int32
+        failed:
+          type: integer
+          format: int32
+    SigningView:
+      type: object
+      properties:
+        storeAvailable:
+          type: boolean
+        set:
+          type: boolean
+        updatedBy:
+          $ref: '#/components/schemas/UpdatedBy'
+        updatedAt:
+          type: string
+          format: date-time
+        passageConfigured:
+          type: boolean
+        connectionCount:
+          type: integer
+          format: int32
+    BrowserGatewayView:
+      type: object
+      properties:
+        set:
+          type: boolean
+        prefix:
+          type: string
+        updatedBy:
+          $ref: '#/components/schemas/UpdatedBy'
+        updatedAt:
+          type: string
+          format: date-time
+        gatewayUrlConfigured:
+          type: boolean
+        bindingCount:
+          type: integer
+          format: int32
+    RegeneratedView:
+      type: object
+      properties:
+        storeAvailable:
+          type: boolean
+        browserGateway:
+          $ref: '#/components/schemas/BrowserGatewayView'
+        reinstall:
+          $ref: '#/components/schemas/ReinstallView'
+    ReinstallView:
+      type: object
+      properties:
+        total:
+          type: integer
+          format: int32
+        restartPending:
+          type: integer
+          format: int32
+        failed:
+          type: integer
+          format: int32
+        catalogUnavailable:
+          type: boolean
+    StartScenarioRequest:
+      type: object
+      properties:
+        scenario:
+          type: string
+          minLength: 1
+          pattern: '[a-z0-9][a-z0-9-]{0,63}'
+      required:
+      - scenario
+    ScenarioRunView:
+      type: object
+      properties:
+        publicId:
+          type: string
+          format: uuid
+        scenarioId:
+          type: string
+        version:
+          type: integer
+          format: int32
+        title:
+          type: string
+        trigger:
+          type: string
+        status:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        elapsedMs:
+          type: integer
+          format: int64
+        interrupted:
+          type: boolean
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/StepView'
+    StepView:
+      type: object
+      properties:
+        id:
+          type: string
+        action:
+          type: string
+        status:
+          type: string
+        reason:
+          type: string
+        expected:
+          type: array
+          items:
+            type: string
+        observed:
+          type: array
+          items:
+            type: string
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        conversationPublicId:
+          type: string
+          nullable: true
+          format: uuid
+    PrepareEvaluationUserRequest:
+      type: object
+      properties:
+        hermesProfile:
+          type: string
+          minLength: 1
+          pattern: '[a-z0-9][a-z0-9-]{0,63}'
+      required:
+      - hermesProfile
+    EvaluationUserView:
+      type: object
+      properties:
+        ready:
+          type: boolean
+        hermesProfile:
+          type: string
+        missing:
+          type: array
+          items:
+            type: string
+    EvalModelPin:
+      type: object
+      properties:
+        provider:
+          type: string
+        model:
+          type: string
+        reasoningEffort:
+          type: string
+    StartEvalRequest:
+      type: object
+      properties:
+        bundles:
+          type: array
+          items:
+            type: string
+        tier:
+          type: string
+          enum:
+          - INSTANT
+          - MEDIUM
+          - HIGH
+          - EXTRA_HIGH
+          - PRO
+        model:
+          $ref: '#/components/schemas/EvalModelPin'
+    AnswerSummary:
+      type: object
+      properties:
+        sourcePassed:
+          type: integer
+          format: int32
+        sourceTotal:
+          type: integer
+          format: int32
+        openLinks:
+          type: integer
+          format: int32
+        checkedLinks:
+          type: integer
+          format: int32
+        unknownLinks:
+          type: integer
+          format: int32
+        datePassed:
+          type: boolean
+        formatViolations:
+          type: integer
+          format: int32
+        formatChecked:
+          type: integer
+          format: int32
+        sourceLinks:
+          type: integer
+          format: int32
+        reasons:
+          type: array
+          items:
+            type: string
+    BundleView:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          nullable: true
+        passed:
+          type: integer
+          format: int32
+        ran:
+          type: integer
+          format: int32
+        skipped:
+          type: integer
+          format: int32
+        errors:
+          type: integer
+          format: int32
+        answer:
+          $ref: '#/components/schemas/AnswerSummary'
+    EvalView:
+      type: object
+      properties:
+        publicId:
+          type: string
+          format: uuid
+        trigger:
+          type: string
+        status:
+          type: string
+        tier:
+          type: string
+          nullable: true
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        elapsedMs:
+          type: integer
+          format: int64
+        itemCount:
+          type: integer
+          format: int32
+        modelCallCount:
+          type: integer
+          format: int32
+        cleaned:
+          type: boolean
+        bundles:
+          type: array
+          items:
+            $ref: '#/components/schemas/BundleView'
+        items:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/ItemView
+        environmentError:
+          type: boolean
+        model:
+          $ref: '#/components/schemas/PinnedModel'
+    PinnedModel:
+      type: object
+      properties:
+        provider:
+          type: string
+        model:
+          type: string
+        reasoningEffort:
+          type: string
+          nullable: true
+    DeployCheckView:
+      type: object
+      properties:
+        publicId:
+          type: string
+          format: uuid
+        trigger:
+          type: string
+        status:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          nullable: true
+          format: date-time
+        elapsedMs:
+          type: integer
+          nullable: true
+          format: int64
+        itemCount:
+          type: integer
+          format: int32
+        modelCallCount:
+          type: integer
+          format: int32
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeatureResultView'
+        environmentError:
+          type: boolean
+    FeatureResultView:
+      type: object
+      properties:
+        feature:
+          type: string
+        status:
+          type: string
+        reasonCode:
+          type: string
+          nullable: true
+        elapsedMs:
+          type: integer
+          format: int64
+        conversationPublicId:
+          type: string
+          nullable: true
+          format: uuid
+        executionIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+    CreatePersonRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
+          minLength: 0
+        displayName:
+          type: string
+          maxLength: 100
+          minLength: 0
+        hermesProfile:
+          type: string
+          minLength: 1
+          pattern: '[a-z0-9][a-z0-9-]{0,63}'
+      required:
+      - displayName
+      - email
+      - hermesProfile
+    PersonView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        email:
+          type: string
+        displayName:
+          type: string
+        hermesProfile:
+          type: string
+        enabled:
+          type: boolean
+        joined:
+          type: boolean
+        lastLoginAt:
+          type: string
+          format: date-time
+        lastConversationAt:
+          type: string
+          format: date-time
+        purgeScheduledAt:
+          type: string
+          format: date-time
+        evaluation:
+          type: boolean
+    CatalogRefreshView:
+      type: object
+      properties:
+        status:
+          type: string
+        refreshedAt:
+          type: string
+          nullable: true
+          format: date-time
+    AdminBrowserView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        userId:
+          type: integer
+          format: int64
+        userName:
+          type: string
+        status:
+          type: string
+        lastError:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        lastActiveAt:
+          type: string
+          format: date-time
+    CreateAgentRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          pattern: '[a-z0-9][a-z0-9-]{0,63}'
+        name:
+          type: string
+          minLength: 1
+        hermesProfile:
+          type: string
+          minLength: 1
+        apiBaseUrl:
+          type: string
+          minLength: 1
+        costMode:
+          type: string
+          enum:
+          - SUBSCRIPTION
+          - API
+        credentialScope:
+          type: string
+          enum:
+          - SHARED_HOUSEHOLD
+          - DEDICATED
+        visibility:
+          type: string
+          enum:
+          - PRIVATE
+          - GROUP
+        ownerEmail:
+          type: string
+      required:
+      - apiBaseUrl
+      - code
+      - costMode
+      - credentialScope
+      - hermesProfile
+      - name
+      - visibility
+    AdminAgentView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+        name:
+          type: string
+        hermesProfile:
+          type: string
+        apiBaseUrl:
+          type: string
+        costMode:
+          type: string
+        credentialScope:
+          type: string
+        visibility:
+          type: string
+        ownerUserId:
+          type: integer
+          format: int64
+        enabled:
+          type: boolean
+        description:
+          type: string
+          nullable: true
+        icon:
+          type: string
+          nullable: true
+        color:
+          type: string
+          nullable: true
+        runtime:
+          type: string
+        connectorRemoved:
+          type: boolean
+        primary:
+          type: boolean
+          description: 이 에이전트가 주인의 기본 비서다. 만들기 응답은 늘 false 다
+    ConfirmRequest:
+      type: object
+      properties:
+        restartRequiredSince:
+          type: string
+          nullable: true
+          format: date-time
+    IssueRequest:
+      type: object
+      properties:
+        profileName:
+          type: string
+          maxLength: 64
+          minLength: 0
+        label:
+          type: string
+          maxLength: 100
+          minLength: 0
+      required:
+      - label
+      - profileName
+    IssuedTokenResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        profileName:
+          type: string
+        label:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        token:
+          type: string
+    UpdatePersonRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+      required:
+      - enabled
+    UpdateAgentRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        visibility:
+          type: string
+          enum:
+          - PRIVATE
+          - GROUP
+        ownerEmail:
+          type: string
+        apiBaseUrl:
+          type: string
+        runtime:
+          type: string
+      required:
+      - enabled
+      - visibility
+    MySkillUsageView:
+      type: object
+      properties:
+        agentCode:
+          type: string
+          nullable: true
+        agentName:
+          type: string
+        skillName:
+          type: string
+        count:
+          type: integer
+          format: int64
+        lastInvokedAt:
+          type: string
+          format: date-time
+        lastConversationId:
+          type: string
+          nullable: true
+          format: uuid
+    MonthlyCostView:
+      type: object
+      properties:
+        month:
+          type: string
+        currency:
+          type: string
+          nullable: true
+        estimatedCostMicros:
+          type: integer
+          nullable: true
+          format: int64
+        pricedExecutions:
+          type: integer
+          nullable: true
+          format: int64
+        unpricedExecutions:
+          type: integer
+          nullable: true
+          format: int64
+        actualCostMicros:
+          type: integer
+          nullable: true
+          format: int64
+        subscriptionExecutions:
+          type: integer
+          nullable: true
+          format: int64
+        pricedSubagents:
+          type: integer
+          nullable: true
+          format: int64
+        pendingSubagents:
+          type: integer
+          nullable: true
+          format: int64
+        unconfirmedSubagents:
+          type: integer
+          nullable: true
+          format: int64
+        unpricedSubagents:
+          type: integer
+          nullable: true
+          format: int64
+        observationIncompleteExecutions:
+          type: integer
+          nullable: true
+          format: int64
+        totalExecutions:
+          type: integer
+          format: int64
+    ExecutionView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        conversationId:
+          type: string
+          nullable: true
+          format: uuid
+        agentCode:
+          type: string
+          nullable: true
+        agentName:
+          type: string
+          nullable: true
+        provider:
+          type: string
+          nullable: true
+        providerLabel:
+          type: string
+          nullable: true
+        model:
+          type: string
+          nullable: true
+        reasoningEffort:
+          type: string
+          nullable: true
+        costMode:
+          type: string
+          nullable: true
+        status:
+          type: string
+        errorCode:
+          type: string
+        inputTokens:
+          type: integer
+          nullable: true
+          format: int64
+        cachedInputTokens:
+          type: integer
+          nullable: true
+          format: int64
+        outputTokens:
+          type: integer
+          nullable: true
+          format: int64
+        totalTokens:
+          type: integer
+          nullable: true
+          format: int64
+        latencyMs:
+          type: integer
+          format: int64
+        contextChars:
+          type: integer
+          nullable: true
+          format: int64
+        contextOmittedItems:
+          type: integer
+          nullable: true
+          format: int32
+        runtimeFingerprint:
+          type: string
+          nullable: true
+        instructionsHash:
+          type: string
+          nullable: true
+        estimatedCostMicros:
+          type: integer
+          nullable: true
+          format: int64
+        actualCostMicros:
+          type: integer
+          nullable: true
+          format: int64
+        costCurrency:
+          type: string
+          nullable: true
+        pricingVersion:
+          type: string
+          nullable: true
+        startedAt:
+          type: string
+          format: date-time
+        hasChildren:
+          type: boolean
+        retryOfExecutionId:
+          type: integer
+          nullable: true
+          format: int64
+        skillNames:
+          type: array
+          items:
+            type: string
+    ContextSourceRef:
+      type: object
+      properties:
+        source:
+          type: string
+        ref:
+          type: string
+        bodyMode:
+          type: string
+        freshness:
+          type: string
+        selector:
+          type: string
+          nullable: true
+        selectionRank:
+          type: integer
+          nullable: true
+          format: int32
+        keywordScore:
+          type: number
+          nullable: true
+          format: double
+        semanticScore:
+          type: number
+          nullable: true
+          format: double
+        selectionScore:
+          type: number
+          nullable: true
+          format: double
+    ExecutionEventView:
+      type: object
+      properties:
+        sequence:
+          type: integer
+          format: int32
+        eventType:
+          type: string
+        toolName:
+          type: string
+        subagentName:
+          type: string
+        hermesSessionId:
+          type: string
+        durationMs:
+          type: integer
+          format: int64
+        failed:
+          type: boolean
+        detail:
+          type: string
+          nullable: true
+        model:
+          type: string
+          nullable: true
+        inputTokens:
+          type: integer
+          nullable: true
+          format: int64
+        outputTokens:
+          type: integer
+          nullable: true
+          format: int64
+        occurredAt:
+          type: string
+          format: date-time
+        subagentUsageStatus:
+          type: string
+        connector:
+          $ref: common.yaml#/components/schemas/ConnectorToolName
+        delegatedAgentName:
+          type: string
+        errorType:
+          type: string
+          nullable: true
+        errorSummary:
+          type: string
+          nullable: true
+        toolCallId:
+          type: string
+        calledToolName:
+          type: string
+        blocked:
+          type: boolean
+    ExecutionNode:
+      type: object
+      properties:
+        truncated:
+          type: boolean
+        executionId:
+          type: integer
+          format: int64
+        agentCode:
+          type: string
+        agentName:
+          type: string
+        status:
+          type: string
+        provider:
+          type: string
+        providerLabel:
+          type: string
+          nullable: true
+        model:
+          type: string
+        reasoningEffort:
+          type: string
+        reasoningEffortSource:
+          type: string
+        modelTier:
+          type: string
+        inputTokens:
+          type: integer
+          format: int64
+        cachedInputTokens:
+          type: integer
+          format: int64
+        outputTokens:
+          type: integer
+          format: int64
+        totalTokens:
+          type: integer
+          format: int64
+        estimatedCostMicros:
+          type: integer
+          format: int64
+        latencyMs:
+          type: integer
+          format: int64
+        requestReceivedAt:
+          type: string
+          format: date-time
+        submittedAt:
+          type: string
+          format: date-time
+        firstDeltaAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        contextSources:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ContextSourceRef'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExecutionEventView'
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExecutionNode'
+        delegated:
+          type: boolean
+    ExecutionTree:
+      type: object
+      properties:
+        root:
+          $ref: '#/components/schemas/ExecutionNode'
+        truncated:
+          type: boolean
+    ExecutionPageView:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExecutionView'
+        nextCursor:
+          type: string
+          nullable: true
+          description: 다음 페이지가 없으면 null 이다
+    BreakdownRow:
+      type: object
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        detail:
+          type: string
+          nullable: true
+        executions:
+          type: integer
+          format: int64
+        subagents:
+          type: integer
+          format: int64
+        estimatedCostMicros:
+          type: integer
+          format: int64
+        actualCostMicros:
+          type: integer
+          format: int64
+        inputTokens:
+          type: integer
+          format: int64
+        outputTokens:
+          type: integer
+          format: int64
+        avgContextChars:
+          type: integer
+          nullable: true
+          format: int64
+        firstSeenAt:
+          type: string
+          format: date-time
+        lastSeenAt:
+          type: string
+          format: date-time
+    BreakdownView:
+      type: object
+      properties:
+        axis:
+          type: string
+        month:
+          type: string
+        currency:
+          type: string
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/BreakdownRow'
+    AdminSpaceView:
+      type: object
+      properties:
+        kind:
+          type: string
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          nullable: true
+        bytes:
+          type: integer
+          format: int64
+        entries:
+          type: integer
+          format: int64
+        partial:
+          type: boolean
+    AdminUsageView:
+      type: object
+      properties:
+        available:
+          type: boolean
+        spaces:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminSpaceView'
+    LatencyRowView:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        modelTier:
+          type: string
+          nullable: true
+        turns:
+          type: integer
+          format: int64
+        firstResponse:
+          $ref: '#/components/schemas/LatencyStatView'
+        toSubmit:
+          $ref: '#/components/schemas/LatencyStatView'
+        toFirstDelta:
+          $ref: '#/components/schemas/LatencyStatView'
+    LatencyStatView:
+      type: object
+      properties:
+        count:
+          type: integer
+          format: int64
+        p50Ms:
+          type: integer
+          format: int64
+        p90Ms:
+          type: integer
+          format: int64
+    LatencySummaryView:
+      type: object
+      properties:
+        days:
+          type: integer
+          format: int32
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/LatencyRowView'
+    CatalogToolsetView:
+      type: object
+      properties:
+        name:
+          type: string
+        label:
+          type: string
+        description:
+          type: string
+        hidden:
+          type: boolean
+        enabledAgents:
+          type: array
+          items:
+            $ref: '#/components/schemas/EnabledToolsetAgentView'
+    EnabledToolsetAgentView:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+    PreviewView:
+      type: object
+      properties:
+        text:
+          type: string
+        chars:
+          type: integer
+          format: int32
+    OverviewView:
+      type: object
+      properties:
+        storeAvailable:
+          type: boolean
+        browserGateway:
+          $ref: '#/components/schemas/BrowserGatewayView'
+        vapid:
+          $ref: '#/components/schemas/VapidView'
+    AppsView:
+      type: object
+      properties:
+        storeAvailable:
+          type: boolean
+        apps:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppView'
+    ScenarioDefinitionView:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        version:
+          type: integer
+          format: int32
+        stepCount:
+          type: integer
+          format: int32
+        stable:
+          type: boolean
+    ScenarioPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScenarioRunView'
+        nextCursor:
+          type: string
+          nullable: true
+    EvalPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvalView'
+        nextCursor:
+          type: string
+          nullable: true
+    EvalBundleView:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        questionCount:
+          type: integer
+          format: int32
+        timeoutMinutes:
+          type: integer
+          format: int32
+    EvalMessageView:
+      type: object
+      properties:
+        role:
+          type: string
+        content:
+          type: string
+        executionId:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+    DeployCheckPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeployCheckView'
+        nextCursor:
+          type: string
+          nullable: true
+    PurgePreview:
+      type: object
+      properties:
+        personId:
+          type: integer
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurgePreviewItem'
+    EvaluationView:
+      type: object
+      nullable: true
+      properties:
+        executions:
+          type: integer
+          format: int64
+        actualCostMicros:
+          type: integer
+          format: int64
+        incomplete:
+          type: boolean
+    MonthlyView:
+      type: object
+      properties:
+        month:
+          type: string
+        currency:
+          type: string
+        totalExecutions:
+          type: integer
+          format: int64
+        subscriptionExecutions:
+          type: integer
+          format: int64
+        actualCostMicros:
+          type: integer
+          format: int64
+        incomplete:
+          type: boolean
+        evaluation:
+          $ref: '#/components/schemas/EvaluationView'
+    FailureLineView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        userName:
+          type: string
+        agentName:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        errorCode:
+          type: string
+        mine:
+          type: boolean
+    FailuresView:
+      type: object
+      properties:
+        since:
+          type: string
+          format: date-time
+        total:
+          type: integer
+          format: int64
+        recent:
+          type: array
+          items:
+            $ref: '#/components/schemas/FailureLineView'
+    GroupModelTiers:
+      type: object
+      properties:
+        tiers:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/Tier
+        groupDefaultTier:
+          type: string
+          enum:
+          - INSTANT
+          - MEDIUM
+          - HIGH
+          - EXTRA_HIGH
+          - PRO
+        sharedName:
+          type: string
+          nullable: true
+        nameSource:
+          type: string
+          nullable: true
+        providersRead:
+          type: boolean
+        personal:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonalCategoryView'
+    Model:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        efforts:
+          type: array
+          items:
+            type: string
+    PersonalCategoryView:
+      type: object
+      properties:
+        id:
+          type: string
+        categoryName:
+          type: string
+        declared:
+          type: boolean
+        installable:
+          type: boolean
+        enabled:
+          type: boolean
+        tiers:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/Tier
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/Model'
+        tokenReaders:
+          type: array
+          items:
+            type: string
+    CatalogView:
+      type: object
+      nullable: true
+      properties:
+        providers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProviderView'
+        reasoningEfforts:
+          type: array
+          items:
+            type: string
+    GroupModelCatalogView:
+      type: object
+      properties:
+        catalog:
+          $ref: '#/components/schemas/CatalogView'
+    ProviderView:
+      type: object
+      properties:
+        provider:
+          type: string
+        name:
+          type: string
+        models:
+          type: array
+          items:
+            type: string
+        reasoning:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ReasoningCapability'
+        reasoningCapable:
+          type: object
+          additionalProperties:
+            type: boolean
+    ReasoningCapability:
+      type: object
+      properties:
+        support:
+          type: string
+          enum:
+          - SUPPORTED
+          - UNSUPPORTED
+          - UNKNOWN
+        disable:
+          type: string
+          enum:
+          - SUPPORTED
+          - UNSUPPORTED
+          - UNKNOWN
+    AdminConnectionView:
+      type: object
+      properties:
+        connectorId:
+          type: string
+        userId:
+          type: integer
+          format: int64
+        displayName:
+          type: string
+        agentCode:
+          type: string
+        status:
+          type: string
+        restartRequired:
+          type: boolean
+        restartRequiredSince:
+          type: string
+          format: date-time
+        undeclaredTools:
+          type: integer
+          format: int32
+        applyFailed:
+          type: boolean
+        waitingSince:
+          type: string
+          nullable: true
+          format: date-time
+        recheckable:
+          type: boolean
+    MetricRow:
+      type: object
+      properties:
+        trigger:
+          type: string
+        shown:
+          type: integer
+          format: int64
+        hidden:
+          type: integer
+          format: int64
+        snoozed:
+          type: integer
+          format: int64
+        acted:
+          type: integer
+          format: int64
+        nowShown:
+          type: integer
+          format: int64
+        nowHiddenWithoutAction:
+          type: integer
+          format: int64
+        staleShown:
+          type: integer
+          format: int64
+        medianSecondsToFirstAction:
+          type: integer
+          format: int64
+    MetricsResponse:
+      type: object
+      properties:
+        days:
+          type: integer
+          format: int32
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/MetricRow'
+    TokenResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        profileName:
+          type: string
+        label:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type: string
+          format: date-time

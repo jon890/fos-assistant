@@ -23,43 +23,43 @@ const SERVICE_CONCEPTS_GUIDE = "# 이 서비스의 기능\n\n개념 목록 안�
 const MEMORY_GUIDE = "# 기억\n\nmemory_remember 안내";
 const MEMORY_BODY = "# 지금 묻는 사람에 대해 아는 것\n\n- Memory 본문";
 const SERVICE_CONCEPTS = new URL(
-  "../../../backend/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java",
+  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java",
   import.meta.url,
 );
 const ANSWER_FORMAT = new URL(
-  "../../../backend/src/main/java/com/bifos/assistant/context/application/AnswerFormatInstructions.java",
+  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/AnswerFormatInstructions.java",
   import.meta.url,
 );
 const CONTEXT_ASSEMBLER = new URL(
-  "../../../backend/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java",
+  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java",
   import.meta.url,
 );
 const TOOL_FAILURE = new URL(
-  "../../../backend/src/main/java/com/bifos/assistant/context/application/ToolFailureInstructions.java",
+  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/ToolFailureInstructions.java",
   import.meta.url,
 );
 const VERIFY_BEFORE_ANSWER = new URL(
-  "../../../backend/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java",
+  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java",
   import.meta.url,
 );
 const REPORTED_PROBLEM = new URL(
-  "../../../backend/src/main/java/com/bifos/assistant/context/application/ReportedProblemInstructions.java",
+  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/ReportedProblemInstructions.java",
   import.meta.url,
 );
 const MEMORY_INSTRUCTIONS = new URL(
-  "../../../backend/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java",
+  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java",
   import.meta.url,
 );
 const RESULT_BLOCK = new URL(
-  "../../../backend/src/main/java/com/bifos/assistant/context/application/ResultBlockInstructions.java",
+  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/ResultBlockInstructions.java",
   import.meta.url,
 );
 const TASK_KNOWLEDGE = new URL(
-  "../../../backend/src/main/java/com/bifos/assistant/context/application/TaskKnowledgeInstructions.java",
+  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/TaskKnowledgeInstructions.java",
   import.meta.url,
 );
 const APPROVAL_CARD = new URL(
-  "../../../backend/src/main/java/com/bifos/assistant/context/application/ApprovalCardInstructions.java",
+  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/ApprovalCardInstructions.java",
   import.meta.url,
 );
 
@@ -99,7 +99,7 @@ test("대역이 빼는 지침 제목은 Control Plane 이 붙이는 지침 상�
 });
 
 const DELEGATION_TARGETS = new URL(
-  "../../../backend/src/main/java/com/bifos/assistant/chat/turn/application/DelegationTargetsInstructions.java",
+  "../../../backend/core/src/main/java/com/bifos/assistant/chat/turn/application/DelegationTargetsInstructions.java",
   import.meta.url,
 );
 
@@ -135,7 +135,7 @@ test("대역은 비서 이름 구역(머리와 두 줄)만 빼고 앞뒤 본문�
 
 test("대역이 빼는 비서 이름 구역의 머리는 Control Plane 의 상수와 같다", () => {
   const source = readFileSync(
-    new URL("../../../backend/src/main/java/com/bifos/assistant/context/application/AssistantNameInstructions.java", import.meta.url),
+    new URL("../../../backend/core/src/main/java/com/bifos/assistant/context/application/AssistantNameInstructions.java", import.meta.url),
     "utf8",
   );
   assert.equal(/HEADER = "([^"]+)"/.exec(source)?.[1], ASSISTANT_NAME_HEADER);

@@ -34,7 +34,7 @@
 | `hermes` 의 fos-ctx | 하루 정리 실행에서 바깥에 닿는 안전 목록 도구를 막는 판정 질의(PR2) |
 | `web` | 답 아래 기억 줄의 새 종류("지웠어요"), `/memory` 의 출처 표시(PR1), 한 목록과 이력, 보관과 되살리기, 합치기 되돌리기, 출처별 지우기(PR2), 정비 후보 절 없애기(PR3) |
 | `connectors/naver-blog` | 블로그 문체 스킬의 저장 방법(PR1) |
-| 품질 묶음 | `backend/src/main/resources/quality/bundles/memory-capture-rules.json` 새 묶음, `personal-knowledge.json` 의 문항 고치기 |
+| 품질 묶음 | `backend/core/src/main/resources/quality/bundles/memory-capture-rules.json` 새 묶음, `personal-knowledge.json` 의 문항 고치기 |
 
 의존 방향은 지금과 같다. `mcp`, `context`, `proactive`, `chat` 이 `memory` 를 부르고 `memory` 는 위 층을 부르지 않는다.
 `memory` 가 위 층의 값이 필요한 곳은 `memory` 에 port 를 두고 위 층이 구현한다. 출처 표시의 대화 링크(`ConversationRefs`, `chat` 이 구현)가 여기 든다. 지금 `UnaskedRootRuns` 를 `task` 가 구현하는 것과 같은 모양이다.

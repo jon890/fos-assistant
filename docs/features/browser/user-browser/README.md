@@ -4,7 +4,7 @@
 
 사용자마다 하나씩 두는 브라우저를 띄우고 로그인 화면과 중계를 제공하는 기능이다.
 
-covers: `backend/src/main/java/com/bifos/assistant/browser/`, `web/src/components/browser/`, `web/src/app/browser/`, `web/src/app/admin/browsers/`, `web/packages/shared/src/lib/browser-api.ts`, `web/src/components/chat/handoff-screen.tsx`, `web/src/components/chat/use-conversation-handoffs.tsx`, `web/src/components/chat/use-conversation-todo.tsx`
+covers: `backend/core/src/main/java/com/bifos/assistant/browser/`, `web/src/components/browser/`, `web/src/app/browser/`, `web/src/app/admin/browsers/`, `web/packages/shared/src/lib/browser-api.ts`, `web/src/components/chat/handoff-screen.tsx`, `web/src/components/chat/use-conversation-handoffs.tsx`, `web/src/components/chat/use-conversation-todo.tsx`
 
 ## 요구
 
@@ -190,7 +190,7 @@ QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그�
 
 ### 대화 위 화면
 
-바뀔 예정: 로그인 넘기기는 옆 패널 대신 그 답 아래 대화 흐름에 「○○ 로그인이 필요해요」 카드로 뜨고, 보고 있는 대화면 저절로 펼쳐 우리 아이디·비밀번호 칸을 보인다. 「맡긴 일 N건」 에는 세지 않는다. 사람이 넣은 값은 Control Plane 이 사이트 칸에 넣어 제출하고, 칸을 알아보지 못하는 화면만 그 카드 자리(휴대폰은 전체 화면)에 원격 화면을 연다. 그 뒤 PR 에서 나머지 넘기기도 대화 안 카드와 그 자리의 화면으로 옮긴다([로그인 정보 보관과 대화 안 로그인 스펙](../in-chat-login/spec.md) REQ1, REQ2, REQ16, DECISION35, DECISION36, DECISION41, 사용자 2026-11-30. 구조는 [설계](../in-chat-login/design.md) 의 「PR1 카드 API」 와 「PR1 카드의 자리(웹)」). 아직 구현하지 않았다.
+로그인 넘기기는 그 답 아래 대화 흐름에 "○○ 로그인이 필요해요" 카드로 뜨고, 사람은 카드에 아이디와 비밀번호를 넣어 대화 안에서 로그인한다. 칸을 알아보지 못하는 화면은 카드의 "화면에서 직접 할게요" 로 그 카드 자리에 원격 화면을 연다. 카드의 단계와 저장은 [로그인 정보 보관과 대화 안 로그인](../in-chat-login/README.md) 이 갖는다.
 
 플러그인이 사람이 해야 하는 화면에서 멈춰 대화에 화면 넘기기 카드가 생기면([ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md)), 사람은 대화를 떠나지 않고 그 카드 자리에 펼친 원격 화면에서 그 탭을 다룬다.
 대화 옆 할 일 패널은 없다. 묻는 카드, 맡긴 일 카드, 넘기기 카드, 승인 카드는 늘 대화 흐름(그 답 아래, 답이 화면에 없으면 대화 맨 아래)에 보이고, 카드에 딸린 넘기기와 승인은 그 맡긴 일 카드 안에 보인다. 자리는 [확인할 카드는 대화 흐름에 두기](../../chat/chat-flow-only/README.md) 가 갖는다. 위 막대(넓은 화면은 대화 머리 줄)에는 맡긴 일 한 줄만 있다. 챙기는 할 일과 끝난 일은 메인 내비게이션의 [할 일 화면](../../chat/todo-screen/README.md) 이 보인다.

@@ -1,0 +1,107 @@
+package com.bifos.assistant.browser.login;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest.Element;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest.Text;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 화면 요약의 지문, 서명, 넣은 값 가리기를 본다(docs/features/browser/in-chat-login/design.md 의 「PR8 화면 요약」). */
+@DisplayName("화면 요약")
+class LoginScreenDigestTest {
+
+    private static final Element USERNAME = new Element(1, "input", "text", "", "아이디", "username", "id", "id", 0, "", false);
+    private static final Element PASSWORD = new Element(2, "input", "password", "", "비밀번호", "current-password", "pw", "pw", 0, "", false);
+
+
+    private static LoginScreenDigest digest(double origin, String timer, Element... elements) {
+        return new LoginScreenDigest("https://nid.example.com/login", "로그인", origin, List.of(new Text(0, "남은 시간 " + timer)), List.of(elements),
+            List.of());
+    }
+
+
+    @Test
+    @DisplayName("지문은 숫자만 바뀐 글에는 그대로이고 요소나 문서가 바뀌면 바뀐다")
+    void fingerprintIgnoresDigits() {
+        String first = digest(1, "4:59", USERNAME, PASSWORD).fingerprint();
+
+        assertThat(digest(1, "4:58", USERNAME, PASSWORD).fingerprint()).isEqualTo(first);
+        assertThat(digest(1, "4:58", USERNAME).fingerprint()).isNotEqualTo(first);
+        assertThat(digest(2, "4:59", USERNAME, PASSWORD).fingerprint()).isNotEqualTo(first);
+    }
+
+
+    @Test
+    @DisplayName("지문은 매초 바뀌는 단추 글의 숫자에도 그대로다")
+    void fingerprintIgnoresDigitsInLabels() {
+        Element first = new Element(3, "button", "button", "", "인증 다시 받기 (02:59)");
+        Element next = new Element(3, "button", "button", "", "인증 다시 받기 (02:58)");
+
+        assertThat(digest(1, "", first).fingerprint()).isEqualTo(digest(1, "", next).fingerprint());
+    }
+
+
+    @Test
+    @DisplayName("서명이 같은 요소는 다른 번호의 새 문서에서도 하나로 찾는다")
+    void signatureFindsTheSameElement() {
+        LoginScreenDigest stuck = digest(1, "", USERNAME, PASSWORD);
+        Element moved = new Element(7, "input", "password", "", "비밀번호", "current-password", "pw", "pw", 0, "", false);
+        LoginScreenDigest opened = digest(2, "", moved);
+
+        assertThat(opened.bySignature(stuck.signatures().get(2))).contains(7);
+        assertThat(opened.bySignature(stuck.signatures().get(1))).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("넣은 값과 글자가 같은 부분은 가리고 빈 값은 보지 않는다")
+    void masksHeldValues() {
+        Element shown = new Element(3, "button", "", "", "user01 님으로 계속");
+        LoginScreenDigest masked = new LoginScreenDigest("https://a.example.com/", "user01", 1, List.of(new Text(0, "user01 계정")), List.of(shown),
+            List.of()).masked(List.of("user01", ""));
+
+        assertThat(masked.texts().get(0).text()).isEqualTo("[입력한 값] 계정");
+        assertThat(masked.elements().get(0).label()).isEqualTo("[입력한 값] 님으로 계속");
+        assertThat(masked.title()).isEqualTo("[입력한 값]");
+    }
+
+
+    @Test
+    @DisplayName("아이디가 비밀번호의 앞부분이어도 비밀번호를 통째로 가리고, 주소와 링크 주소도 가리며 지문은 가리기 전 값이다")
+    void masksLongerValueFirstAndUrls() {
+        Element link = new Element(3, "a", "", "", "내 정보", "", "", "", -1, "https://a.example.com/u/user01", false);
+        LoginScreenDigest digest = new LoginScreenDigest("https://a.example.com/user01/login", "", 1, List.of(new Text(0, "user01secret 오류")),
+            List.of(link), List.of());
+
+        LoginScreenDigest masked = digest.masked(List.of("user01", "user01secret"));
+
+        assertThat(masked.texts().get(0).text()).isEqualTo("[입력한 값] 오류");
+        assertThat(masked.url()).isEqualTo("https://a.example.com/[입력한 값]/login");
+        assertThat(masked.elements().get(0).href()).isEqualTo("https://a.example.com/u/[입력한 값]");
+        assertThat(digest.url()).contains("user01");
+    }
+
+
+    @Test
+    @DisplayName("두 글자 아이디가 호칭에 붙어 보여도 가린다")
+    void masksShortValueInsideWord() {
+        LoginScreenDigest digest = new LoginScreenDigest("https://a.example.com/login", "", 1, List.of(new Text(0, "ab님, 다시 로그인해 주세요")), List.of(),
+            List.of());
+
+        assertThat(digest.masked(List.of("ab")).texts().get(0).text()).isEqualTo("[입력한 값]님, 다시 로그인해 주세요");
+    }
+
+
+    @Test
+    @DisplayName("보이는 비밀번호 칸 수와 새 비밀번호 표시를 센다")
+    void countsBoundaryFacts() {
+        Element fresh = new Element(4, "input", "password", "", "새 비밀번호", "new-password", "", "", 0, "", false);
+
+        assertThat(digest(1, "", USERNAME, PASSWORD).passwords()).isEqualTo(1);
+        assertThat(digest(1, "", PASSWORD, fresh).newPassword()).isTrue();
+        assertThat(digest(1, "", USERNAME, PASSWORD).newPassword()).isFalse();
+    }
+}

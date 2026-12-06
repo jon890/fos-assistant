@@ -51,10 +51,19 @@ export const RULES = [
   // 사람이 CI 시간을 잴 때 돌리는 측정 도구다. CI job 이 부르지 않는다.
   [/^scripts\/ci\/ci-timing\.ts$/, NONE],
 
+  // 계약은 backend 의 경로 대조 테스트와 web 의 타입 생성, quality 의 계약 lint 가 읽는다.
+  [/^contracts\//, ["backend", "web", "quality"]],
+  // 조각 검사 스크립트와 그 테스트는 언제나 도는 unit 이 돌린다.
+  [/^scripts\/contracts\//, NONE],
+
   // 브라우저가 쓰는 테스트 지원 API 와 리소스는 smokeRun 의 입력이다.
   [/^backend\/src\/test\/(java\/com\/bifos\/assistant\/testsupport\/|resources\/)/, ["backend", "browser", "e2e", "hermes", "quality"]],
+  [/^backend\/core\/src\/testFixtures\/java\/com\/bifos\/assistant\/testsupport\//, ["backend", "browser", "e2e", "hermes", "quality"]],
+  [/^backend\/core\/src\/testFixtures\/resources\//, ["backend", "browser", "e2e", "hermes", "quality"]],
   // 그 밖의 backend 테스트 소스만 바꾸면 브라우저 shard 는 건너뛴다.
   [/^backend\/src\/test\//, ["backend", "e2e", "hermes", "quality"]],
+  [/^backend\/(?:core|admin|app)\/src\/test\//, ["backend", "e2e", "hermes", "quality"]],
+  [/^backend\/core\/src\/testFixtures\//, ["backend", "e2e", "hermes", "quality"]],
   // 웹 테스트는 주인 모듈 안에 있다. 단위 테스트는 web 검사만, 화면 테스트는 브라우저 검사만 입력으로 본다.
   [/^web\/test\/(?:node|unit)\//, ["web"]],
   [/^web\/test\/(?:browser|screenshots)\//, ["browser"]],
