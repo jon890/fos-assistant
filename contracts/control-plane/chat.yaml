@@ -2796,6 +2796,8 @@ components:
         executionId:
           type: integer
           format: int64
+          nullable: true
+          description: 사용자 실행 한도가 차서 대기열에 들어갔으면 아직 실행이 없어 null 이다
     ReplyRequest:
       type: object
       properties:
@@ -3259,6 +3261,8 @@ components:
           description: 판단이 고른 단추의 쓰임. 없으면 null 이다
     LoginApproval:
       type: object
+      nullable: true
+      description: 휴대폰 앱 승인을 기다리는 카드에만 있고 그 밖은 null 이다
       properties:
         guide:
           type: array
@@ -3299,8 +3303,12 @@ components:
             type: string
         notice:
           type: string
+          nullable: true
+          description: 안내가 없으면 null 이다
         tab:
           type: string
+          nullable: true
+          description: 로그인을 마친 카드는 null 이다
         approval:
           $ref: '#/components/schemas/LoginApproval'
         options:
@@ -3310,12 +3318,21 @@ components:
         provider:
           $ref: '#/components/schemas/Provider'
         method:
-          $ref: common.yaml#/components/schemas/LoginOption
+          type: object
+          nullable: true
+          description: 간편 로그인으로 고른 방법이다. 일반 계정 로그인이면 null 이다
+          properties:
+            name:
+              type: string
+            label:
+              type: string
         screen:
           type: string
           description: '"화면에서 직접 할게요" 단추의 무게다. primary 나 secondary 다'
     Provider:
       type: object
+      nullable: true
+      description: 간편 로그인 제공자다. 일반 계정 로그인이면 null 이다
       properties:
         site:
           type: string
