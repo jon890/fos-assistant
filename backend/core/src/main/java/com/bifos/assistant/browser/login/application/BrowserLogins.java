@@ -28,13 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-/**
- * 넘기기마다 하나인 카드 로그인의 진행 기록이다(docs/features/browser/in-chat-login/design.md 의 「PR1 카드 API」, 설계 DECISION7).
- *
- * <p>기록은 JVM 메모리에 두고 넘기기 공개 번호가 열쇠다. 값은 저장한 때, 카드가 닫힌 때, 받은 지 10분 가운데 먼저 오는 때 지우고, 로그인 탭과
- * 잠금은 마지막 카드 요청부터 10분에 닫는다(설계 DECISION25). 끝나면 묻지 않고 {@link SavedLogins#save} 로 저장한다(스펙 REQ3). 겹친 요청은
- * {@code BROWSER_LOGIN_BUSY} 다. 부르는 쪽이 주인과 넘기기를 확인한 뒤 트랜잭션 밖에서 부른다.
- */
+/** 넘기기마다 하나인 카드 로그인 진행 기록이다(in-chat-login 설계 「PR1 카드 API」). 끝나면 저장하고 로그인 탭과 잠금을 놓는다. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -316,7 +310,7 @@ public class BrowserLogins {
 
     /**
      * 카드가 닫혔다. 작업 탭에서 확인한 승인 완료만 저장한다. 넣은 칸을 비우고 로그인 탭을 닫은 뒤 잠금을 놓는다.
-     * 기록이 없으면 아무것도 하지 않는다. 진행 중인 요청이 있으면 끝나기를 기다린다.
+     * 기록이 없으면 아무것도 하지 않는다. 진행 중인 요청은 끝난 뒤 정리하고, 승인 확인이 끊겨도 탭과 잠금을 놓는다.
      *
      * @param done 사람이 끝냈다고 닫았는가
      */
@@ -330,11 +324,18 @@ public class BrowserLogins {
         entry.lock.lock();
         try {
             entry.ended = true;
-            // 다시 넣어 달라는 중에 닫았거나(「저장 안 함」) 원격 화면을 저장 없이 마쳤으면 저장하지 않는다
-            if (done && entry.pendingApproval() && confirmApproval(entry)) {
-                return;
+            // 승인 대기만 저장을 시도한다. 확인이 끊기면 아래 정리가 탭과 잠금을 놓는다
+            boolean confirmed = false;
+            if (done && entry.pendingApproval()) {
+                try {
+                    confirmed = confirmApproval(entry);
+                } catch (RuntimeException ex) {
+                    log.warn("card login approval confirm failed kind={}", ex.getClass().getSimpleName());
+                }
             }
-            cleanup.close(entry, ALL_FIELDS, driver, steps);
+            if (!confirmed) {
+                cleanup.close(entry, ALL_FIELDS, driver, steps);
+            }
         } finally {
             entry.wipe();
             entry.lock.unlock();

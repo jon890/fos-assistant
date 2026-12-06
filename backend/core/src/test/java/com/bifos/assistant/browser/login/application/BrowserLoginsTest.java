@@ -451,6 +451,26 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("승인 확인 중 브라우저 연결이 끊겨도 로그인 탭을 닫고 잠금을 놓는다")
+    void approvalConfirmFailureStillClosesTab() {
+        UUID key = UUID.randomUUID();
+        LoginTab waiting = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN, STUCK);
+        when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(waiting));
+        when(driver.fill(eq(OWNER), eq(waiting), any(), any()))
+            .thenReturn(submittedJudged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
+        logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET));
+        when(driver.resumeWork(OWNER, waiting)).thenThrow(new IllegalStateException("cdp"));
+
+        logins.end(key, true);
+
+        verify(driver).close(OWNER, "LOGIN1", Set.of("username", "password", "code"));
+        assertThat(released).hasValue(1);
+        assertThat(savedValues).isEmpty();
+        assertThat(logins.entry(OWNER, key)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("휴대폰 승인을 기다리는 동안 다시 읽어 로그인 호스트 밖이면 저장하고 끝을 돌려준다")
     void settledViewFinishes() {
         UUID key = UUID.randomUUID();
