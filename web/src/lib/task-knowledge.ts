@@ -9,6 +9,7 @@ export type TaskKnowledgeItem = {
   lastUsedOn: string | null;
   conversationId: string | null;
   provenance: ProvenanceMark[];
+  shared?: boolean;
 };
 
 export type TaskKnowledgeGroup = {
@@ -21,6 +22,7 @@ export type TaskKnowledgeRevision = {
   revision: number;
   content: string;
   changedAt: string;
+  changedBy?: string | null;
 };
 
 export function readTaskKnowledgeRevisions(id: number) {

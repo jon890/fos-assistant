@@ -68,7 +68,7 @@ export function TaskKnowledgeList({
                 title={item.title}
                 meta={
                   <>
-                    <span>개인 요령</span>
+                    <span>{item.shared ? "공용 파일" : "개인 요령"}</span>
                     {item.lastUsedOn ? (
                       <span>마지막으로 쓴 날 {item.lastUsedOn}</span>
                     ) : null}
@@ -150,14 +150,16 @@ function TipDetails({
       <div className="mt-3 flex flex-wrap gap-2">
         {draft === undefined ? (
           <>
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={busy}
-              onClick={() => setDraft(item.content)}
-            >
-              고치기
-            </Button>
+            {item.shared ? null : (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setDraft(item.content)}
+              >
+                고치기
+              </Button>
+            )}
             <Button
               size="xs"
               variant="outline"
@@ -173,14 +175,16 @@ function TipDetails({
             >
               {history ? "이력 닫기" : "이력 보기"}
             </Button>
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={busy}
-              onClick={() => setConfirmDelete(true)}
-            >
-              지우기
-            </Button>
+            {item.shared ? null : (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setConfirmDelete(true)}
+              >
+                지우기
+              </Button>
+            )}
           </>
         ) : (
           <>
@@ -216,25 +220,7 @@ function TipDetails({
           {error}
         </p>
       ) : null}
-      {history ? (
-        <div aria-label="이전 버전" className="mt-3 space-y-2 text-sm">
-          {history.length === 0 ? (
-            <p>이전 버전이 없어요.</p>
-          ) : (
-            history.map((entry) => (
-              <details key={entry.revision}>
-                <summary>
-                  버전 {entry.revision} ·{" "}
-                  {formatRelative(entry.changedAt, new Date(readAt))}
-                </summary>
-                <p className="whitespace-pre-wrap break-words">
-                  {entry.content}
-                </p>
-              </details>
-            ))
-          )}
-        </div>
-      ) : null}
+      {history ? <TipHistory history={history} readAt={readAt} /> : null}
       {confirmDelete ? (
         <DeleteConfirm
           title="이 요령을 지울까요?"
@@ -250,5 +236,34 @@ function TipDetails({
         />
       ) : null}
     </>
+  );
+}
+
+function TipHistory({
+  history,
+  readAt,
+}: {
+  history: TaskKnowledgeRevision[];
+  readAt: string;
+}) {
+  return (
+    <div aria-label="이전 버전" className="mt-3 space-y-2 text-sm">
+      {history.length === 0 ? (
+        <p>이전 버전이 없어요.</p>
+      ) : (
+        history.map((entry) => (
+          <details key={entry.revision}>
+            <summary>
+              버전 {entry.revision}
+              {entry.changedBy ? <> · {entry.changedBy}</> : null} ·{" "}
+              <time dateTime={entry.changedAt}>
+                {formatRelative(entry.changedAt, new Date(readAt))}
+              </time>
+            </summary>
+            <p className="whitespace-pre-wrap break-words">{entry.content}</p>
+          </details>
+        ))
+      )}
+    </div>
   );
 }

@@ -37,7 +37,6 @@ orch slot heavy -- node scripts/dev/check-local.ts --fast
 | --- | --- |
 | `web/src/**` | 신규/수정 |
 | `web/packages/admin/**` | 신규/수정 |
-| `web/test/browser/memory-capture.spec.ts` | 수정 |
 | `web/test/browser/admin-quality.spec.ts` | 수정 |
 | `docs/features/admin/**` | 신규/수정 |
 | `web/test/browser/admin-task-knowledge.spec.ts` | 신규 |
