@@ -5,14 +5,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { MAX_LINES } from "./pr-size.mjs";
+import { LAYER_MIX_LINES, MAX_LINES, classify } from "./pr-size.mjs";
 import { WARN_RATIO, advice, isGitCommit, shouldSkip } from "./pr-size-hook.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./pr-size-hook.mjs", import.meta.url));
 const WARN_AT = Math.ceil(MAX_LINES * WARN_RATIO);
 // 테스트 자식이 CI 출력이나 다른 저장소의 PR 을 보지 않게 한다.
 const ENV = { ...process.env };
-for (const key of ["GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "PR_LABELS", "GH_REPO"]) delete ENV[key];
+for (const key of ["GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "GITHUB_ACTIONS", "GH_REPO"]) delete ENV[key];
+// pr-size.mjs --json 과 같은 모양의 결과를 만든다.
+const size = (production: number, layers = { backend: 0, web: 0 }) =>
+  ({ counts: { production }, layers, max_lines: MAX_LINES, ...classify(production, layers) });
 
 test("git commit 이 든 명령만 잡는다", () => {
   for (const command of ["git commit -m x", "git add -A && git commit -F msg", "git -C a/b commit", "cd x; git commit"]) {
@@ -23,22 +26,33 @@ test("git commit 이 든 명령만 잡는다", () => {
   }
 });
 
-test("main, 분리된 HEAD, 예외 라벨 브랜치는 건너뛴다", () => {
+test("main 과 분리된 HEAD 는 건너뛴다", () => {
   assert.equal(shouldSkip({ branch: "main" }), true);
   assert.equal(shouldSkip({ branch: "" }), true);
-  assert.equal(shouldSkip({ branch: "jon890/a", labels: ["규모:예외"] }), true);
-  assert.equal(shouldSkip({ branch: "jon890/a", labels: ["규모:큼"] }), false);
   assert.equal(shouldSkip({ branch: "jon890/a" }), false);
 });
 
-test("상한의 80% 부터 안내하고 넘으면 예외 라벨 대신 코디네이터에게 물으라고 더한다", () => {
-  assert.equal(advice(WARN_AT - 1, MAX_LINES), null);
-  const near = advice(WARN_AT, MAX_LINES);
+test("경고 기준의 80% 부터 층을 확인하라고 안내하고, 넘거나 층이 섞이면 PR 본문에 까닭을 적으라고 더한다", () => {
+  assert.equal(advice(size(WARN_AT - 1)), null);
+  const near = advice(size(WARN_AT));
   assert.match(near ?? "", new RegExp(`${WARN_AT}줄.*${MAX_LINES}줄`));
+  assert.match(near ?? "", /한 층만 담는지/);
   assert.match(near ?? "", /남은 범위/);
-  assert.doesNotMatch(near ?? "", /결정 블록/);
-  assert.doesNotMatch(advice(MAX_LINES, MAX_LINES) ?? "", /결정 블록/);
-  assert.match(advice(MAX_LINES + 1, MAX_LINES) ?? "", /규모:예외 라벨은 붙이지 말고 코디네이터에게 결정 블록으로 묻는다/);
+  assert.doesNotMatch(near ?? "", /PR 본문에 까닭/);
+  assert.doesNotMatch(advice(size(MAX_LINES)) ?? "", /PR 본문에 까닭/);
+  const over = advice(size(MAX_LINES + 1)) ?? "";
+  assert.match(over, /막지는 않는다.*PR 본문에 까닭/);
+  assert.doesNotMatch(over, /규모:예외|결정 블록/);
+});
+
+test("줄 수가 적어도 backend 와 web 을 함께 크게 바꾸면 층을 나누라고 안내한다", () => {
+  const mix = LAYER_MIX_LINES + 1;
+  assert.equal(advice(size(mix + LAYER_MIX_LINES, { backend: mix, web: LAYER_MIX_LINES })), null);
+  const mixed = advice(size(2 * mix, { backend: mix, web: mix })) ?? "";
+  assert.match(mixed, new RegExp(`backend 운영 코드 ${mix}줄과 web 운영 코드 ${mix}줄`));
+  assert.match(mixed, /web 연동 PR/);
+  assert.match(mixed, /PR 본문에 까닭/);
+  assert.doesNotMatch(mixed, /80%/);
 });
 
 function repoWith(lines: number, branch: string) {
@@ -82,7 +96,7 @@ test("분리된 HEAD, commit 이 아닌 명령, 잘못된 입력에서는 조용
   const { dir, git } = repoWith(MAX_LINES + 1, "feature");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   assert.equal(runHook(dir, "git status"), null);
-  assert.match(runHook(dir).additionalContext, /결정 블록/);
+  assert.match(runHook(dir).additionalContext, /PR 본문에 까닭/);
   git("switch", "-q", "--detach");
   assert.equal(runHook(dir), null);
   const broken = spawnSync(process.execPath, [SCRIPT], { input: "not json", env: ENV, encoding: "utf8" });
