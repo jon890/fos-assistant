@@ -43,6 +43,8 @@ public class ExecutionEventRecorder {
     private final Clock clock;
     /** 도구 기록을 옮기는 곳이다. 사건 모양만 보는 단위 테스트처럼 없으면 옮기지 않는다. */
     private final ToolTraceWriter toolTraces;
+    /** 브라우저 도구가 받은 조작 목적을 끝 줄에 적는 곳이다. 사건 모양만 보는 단위 테스트처럼 없으면 적지 않는다. */
+    private final ToolPurposes purposes;
 
     /**
      * Hermes 이름에서 우리 이름으로 가는 표다.
@@ -110,6 +112,18 @@ public class ExecutionEventRecorder {
     public void saved(ExecutionEvent event) {
         if (toolTraces != null) {
             toolTraces.afterSaved(event);
+        }
+    }
+
+
+    /**
+     * 실행의 사건을 저장한 직후 부른다. 도구 기록을 옮기고, 그 호출이 받은 조작 목적이 있으면 실행 주인의 key 로 그 줄에 적는다
+     * (docs/features/agent/multi-task-card/design.md 의 「작업 과정과 조작 수」). 실패해도 던지지 않는다.
+     */
+    public void saved(AgentExecution execution, ExecutionEvent event) {
+        saved(event);
+        if (purposes != null) {
+            purposes.afterSaved(execution, event);
         }
     }
 

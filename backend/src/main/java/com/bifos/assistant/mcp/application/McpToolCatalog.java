@@ -29,7 +29,6 @@ public class McpToolCatalog {
     private final McpMemoryForgetTool memoryForget;
     private final McpKnowledgeTools knowledgeTools;
     private final McpConnectorAttachTool connectorAttach;
-    private final McpBrowserTabTools browserTabs;
     private final McpServiceConnectTool serviceConnect;
     private final McpBrowserTurnWaitTool browserTurnWait;
     private final McpTaskKnowledgeRead taskKnowledge;
@@ -157,7 +156,7 @@ public class McpToolCatalog {
                         "required",
                         List.of("query")))),
             taskTools.definitions(), followUpTools.definitions(),
-            List.of(memoryForget.definition(), connectorAttach.definition(), serviceConnect.definition(), browserTurnWait.definition()), browserTabs.definitions(),
+            List.of(memoryForget.definition(), connectorAttach.definition(), serviceConnect.definition(), browserTurnWait.definition()), McpBrowserTabDefinitions.all(),
             knowledgeTools.definitions(), List.of(taskKnowledge.definition()))
             .flatMap(List::stream)
             .map(McpToolCatalog::allowRuntimeContext).toList();
