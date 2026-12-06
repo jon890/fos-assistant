@@ -139,6 +139,7 @@ public class AgentRunner {
         ModelTier tier,
         boolean unattended) {
         Instant requestReceivedAt = clock.instant();
+        RunSession runSession = conversation == null ? session : session.inQualityRunOf(conversation.hermesRootSessionId());
         boolean proactiveTree = rootExecutionId != null && proactiveChecks.existsByRootExecutionId(rootExecutionId);
         // 살펴보기 트리 아래의 실행은 질문 없이 조립한다. 살펴보기에 질문 기반 선별을 잇는 것은 단계 4 다(ADR-20261015 / memory-hybrid-selection)
         AssembledContext context = contextAssembler.assemble(user, agent.id(), proactiveTree ? null : task);
@@ -156,7 +157,7 @@ public class AgentRunner {
                 current -> resolveModel(user, conversation, current, parentExecutionId, tier, unattended),
                 (current, resolved) -> new ChildStart(current, executions.start(
                     user, conversation.executionConversation(), current, parentExecutionId, rootExecutionId, snapshot,
-                    resolved.choice(), null, session.correlationSessionId(), delegationKey, resolved.tier(), requestReceivedAt)));
+                    resolved.choice(), null, runSession.correlationSessionId(), delegationKey, resolved.tier(), requestReceivedAt)));
         } catch (ModelResolutionFailure failure) {
             AgentExecution execution = executions.start(
                 user,
@@ -167,7 +168,7 @@ public class AgentRunner {
                 snapshot,
                 ModelChoice.defaults(),
                 null,
-                session.correlationSessionId(),
+                runSession.correlationSessionId(),
                 delegationKey,
                 null,
                 requestReceivedAt);
@@ -187,7 +188,7 @@ public class AgentRunner {
             target.runtimeTarget(),
             task,
             turnInstructions(context.instructions(), instructionAddition, scope),
-            session.runtimeSessionId(),
+            runSession.runtimeSessionId(),
             choice.provider(),
             choice.model(),
             choice.reasoningEffort());

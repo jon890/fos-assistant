@@ -183,7 +183,7 @@ class EvalRunner {
                         .anyMatch(item -> item.bundle().equals(bundle.id()) && item.question().equals(question.id()));
                     if (!recorded) {
                         runs.record(runId, new ItemResult(bundle.id(), question.id(), EvalItemStatus.FAILED, unrunReason, List.of(), 0, null, null, null,
-                            List.of(), question.keepConversation(), List.of(), null, question.tag(), null), 0);
+                            List.of(), question.keepConversation(), List.of(), null, question.tag(), null));
                     }
                 }
             }
@@ -211,7 +211,7 @@ class EvalRunner {
         Optional<EvalQuestion> filled = EvalBundles.fill(original, slots);
         if (filled.isEmpty()) {
             runs.record(runId, new ItemResult(bundleId, original.id(), EvalItemStatus.SKIPPED, null, List.of(), 0, null, null, null, List.of(),
-                original.keepConversation(), List.of(), null, original.tag(), null), 0);
+                original.keepConversation(), List.of(), null, original.tag(), null));
             return new QuestionEnd(true, false);
         }
         EvalQuestion question = filled.get();
@@ -277,7 +277,6 @@ class EvalRunner {
         boolean cleaned = false;
         boolean dropped = false;
         List<Long> executionIds = List.of();
-        int modelCalls = 0;
         Long conversationId = opened.current();
         ItemUsage usage = null;
         try {
@@ -295,12 +294,10 @@ class EvalRunner {
             }
             cleaned = true;
             for (Long setupId : opened.setupIds()) {
-                modelCalls += observer.modelCalls(setupId);
                 // 앞 대화는 판정에 쓰지 않아 비운 뒤 바로 지운다. 비우지 못했으면 남겨 다시 비울 때 찾게 한다
                 boolean setupCleaned = settleAndClean(evaluation, setupId, startedAt);
                 cleaned &= setupCleaned && conversations.dropConversation(evaluation, setupId);
             }
-            modelCalls += observer.modelCalls(conversationId);
             cleaned &= settleAndClean(evaluation, conversationId, startedAt);
             dropped = status == EvalItemStatus.PASSED && !question.keepConversation() && conversations.dropConversation(evaluation, conversationId);
         } catch (RuntimeException ex) {
@@ -315,7 +312,7 @@ class EvalRunner {
         }
         runs.record(runId, new ItemResult(bundleId, question.id(), status, reason, failures, elapsedMs, startedAt, conversationId,
             dropped ? null : opened.currentPublicId(), dropped ? List.of() : executionIds, question.keepConversation(), opened.setupIds(),
-            answerScore, question.tag(), usage), modelCalls);
+            answerScore, question.tag(), usage));
         return new QuestionEnd(cleaned, environment);
     }
 

@@ -49,6 +49,8 @@ const INTERRUPTED = {
   publicId: "0195f1aa-0000-7000-8000-0000000000a2",
   startedAt: "2026-12-02T01:00:00Z",
   interrupted: true,
+  modelCallCount: 2,
+  modelCallsComplete: false,
   steps: [
     { ...STEP, id: "ask", action: "send", status: "INTERRUPTED", reason: "INTERRUPTED", expected: ["card=follow-up"], observed: [] },
     { ...STEP, id: "accept", action: "press", status: "NOT_RUN", reason: null, expected: [], observed: [], startedAt: null, finishedAt: null },
@@ -60,6 +62,8 @@ const PASSED = {
   publicId: "0195f1aa-0000-7000-8000-0000000000a3",
   startedAt: "2026-12-01T01:00:00Z",
   status: "PASSED",
+  modelCallCount: 0,
+  modelCallsComplete: true,
   steps: [{ ...STEP, id: "ask", action: "send", status: "PASSED", reason: null, expected: ["card=follow-up"], observed: ["card=follow-up"] }],
 };
 
@@ -91,6 +95,7 @@ test("시나리오 절은 실행을 최근 순으로 보이고 실패 단계의 
   await expect(runs).toHaveCount(2);
   const failed = runs.nth(0);
   await expect(failed.locator("summary").getByText("실패", { exact: true })).toBeVisible();
+  await expect(failed.getByText("모델 호출 집계 전")).toBeVisible();
   const steps = failed.getByTestId("quality-scenario-step");
   await expect(steps).toHaveCount(3);
   await expect(steps.nth(0)).toContainText("통과");
@@ -104,6 +109,7 @@ test("시나리오 절은 실행을 최근 순으로 보이고 실패 단계의 
   );
   await expect(steps.nth(2)).toContainText("돌리지 않음");
   await expect(runs.nth(1).getByText("통과", { exact: true }).first()).toBeVisible();
+  await expect(runs.nth(1).getByText("모델 호출 0회")).toBeVisible();
 });
 
 test("배포로 끊긴 실행은 제품 실패와 다르게 「끊김」 으로 보이고 다시 돌리라고 안내한다", async ({ page }) => {
@@ -111,6 +117,7 @@ test("배포로 끊긴 실행은 제품 실패와 다르게 「끊김」 으로 
   await page.goto("/admin/quality");
 
   const run = page.getByTestId("quality-scenario-run");
+  await expect(run.getByText("모델 호출 2회 확인 · 집계 미완료")).toBeVisible();
   await expect(run.getByText("끊김", { exact: true }).first()).toBeVisible();
   await expect(run.getByText("실패", { exact: true })).toHaveCount(0);
   await expect(run).toContainText("제품이 기대와 다르게 동작한 것이 아니니");

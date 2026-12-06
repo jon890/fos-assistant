@@ -7,14 +7,21 @@
 import ast
 import asyncio
 from collections import deque
-from contextlib import suppress
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, nullcontext, suppress
+import contextvars
 import json
 import logging
 import os
+import sys
 from pathlib import Path
-from types import SimpleNamespace
+import sqlite3
+import tempfile
+import threading
+from types import ModuleType, SimpleNamespace
 from typing import Any, Dict, Optional
 import unittest
+from unittest.mock import patch
 
 import hermes_contract as contract
 
@@ -95,3 +102,132 @@ class RunsStreamContractTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({"event": "replay.truncated", "run_id": "fixture-run", "timestamp": 3.0,
                           "oldest_retained_seq": 1}, notice)
         self.assertTrue(frames[2].startswith("id: 1\n"))
+
+
+@unittest.skipUnless(os.environ.get("HERMES_SOURCE"), "고정 Hermes 소스가 필요하다")
+class HermesModelCallsContractTest(unittest.TestCase):
+    def parse(self, relative):
+        return ast.parse((Path(os.environ["HERMES_SOURCE"]) / relative).read_bytes())
+
+    def test_scope_follows_api_binding_compression_and_native_child_context(self):
+        source = Path(os.environ["HERMES_SOURCE"])
+        plugin = Path(__file__).resolve().parents[1] / "plugins" / "fos-ctx"
+        context = ModuleType("gateway.session_context")
+        delegation = ModuleType("agent.delegation_context")
+        for module in (context, delegation):
+            filename = source / (module.__name__.replace(".", "/") + ".py")
+            exec(compile(filename.read_bytes(), str(filename), "exec"), vars(module))
+
+        api = self.parse("gateway/platforms/api_server.py")
+        bind = next(n for n in ast.walk(api) if isinstance(n, ast.FunctionDef) and n.name == "_bind_api_server_session")
+        execution = self.parse("gateway/platforms/api_server_runs.py")
+        run = next(n for n in execution.body if isinstance(n, ast.FunctionDef) and n.name == "_run_agent_sync")
+        bind_call = next(n for n in ast.walk(run) if isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Attribute) and n.func.attr == "_bind_api_server_session")
+        bind_turn = compile(ast.Expression(body=bind_call), "api_server_runs.py", "eval")
+
+        child_tree = self.parse("tools/delegate_tool_child_run.py")
+        child_runner = next(n for n in ast.walk(child_tree) if isinstance(n, ast.FunctionDef)
+            and n.name == "_run_with_thread_capture")
+        submit_child = next(n.value for n in ast.walk(child_tree) if isinstance(n, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "future" for target in n.targets)
+            and any(isinstance(arg, ast.Name) and arg.id == child_runner.name for arg in getattr(n.value, "args", ())))
+        submit = compile(ast.Expression(body=submit_child), "delegate_tool_child_run.py", "eval")
+
+        with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(max_workers=1) as executor:
+            modules = {
+                context.__name__: context,
+                delegation.__name__: delegation,
+                "hermes_constants": SimpleNamespace(get_hermes_home=lambda: Path(directory)),
+                "tools.delegate_tool_routes": SimpleNamespace(child_profile_scope=lambda agent: nullcontext()),
+            }
+            with patch.dict(sys.modules, modules), patch.dict(os.environ):
+                root = "fos-quality-00000000-0000-4000-8000-000000000001-00000000-0000-4000-8000-000000000002"
+                rotated = "compressed-after-first-turn"
+                with closing(sqlite3.connect(Path(directory) / "state.db")) as db, db:
+                    db.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY, parent_session_id TEXT)")
+                    db.executemany("INSERT INTO sessions VALUES (?, ?)", [(root, None), (rotated, root)])
+
+                namespace = {}
+                exec(compile((plugin / "context.py").read_bytes(), "fos-ctx/context.py", "exec"), namespace)
+                functions = ast.parse((plugin / "model_calls.py").read_bytes()).body
+                scope = next(n for n in functions if isinstance(n, ast.FunctionDef) and n.name == "_scope")
+                prefix = next(n for n in functions if isinstance(n, ast.Assign)
+                    and any(isinstance(target, ast.Name) and target.id == "PREFIX" for target in n.targets))
+                exec(compile(ast.Module(body=[bind, prefix, scope, child_runner], type_ignores=[]), "model-calls-contract", "exec"), namespace)
+                scope_of = namespace[scope.name]
+                rpc = SimpleNamespace(_bind_api_server_session=namespace[bind.name],
+                    child_task_id="delegate-task", relay_text=None)
+                namespace.update(self=rpc, executor=executor, contextvars=contextvars, threading=threading,
+                    worker_thread_holder={}, user_message="테스트", resume={})
+
+                ordinary = "fos-00000000-0000-4000-8000-000000000003"
+                for session, expected in [(ordinary, None), (root, (root, root)), (rotated, (root, root))]:
+                    with self.subTest(session=session):
+                        namespace.update(session_id=session, run=SimpleNamespace(
+                            approval_session_key="run-fixture", request_profile="eval", session_history_delivery=True))
+                        tokens = eval(bind_turn, namespace)
+                        try:
+                            self.assertEqual(context.get_session_env("HERMES_SESSION_PLATFORM"), "api_server")
+                            self.assertEqual(context.get_session_env("HERMES_SESSION_CHAT_ID"), session)
+                            self.assertFalse(delegation.is_delegated_child_context())
+                            self.assertEqual(scope_of(session), expected)
+                            child = SimpleNamespace(session_id="registered-child")
+                            child.run_conversation = lambda **_: (
+                                delegation.is_delegated_child_context(), scope_of(child.session_id))
+                            namespace["child"] = child
+                            expected_child = None if expected is None else (root, child.session_id)
+                            self.assertEqual(eval(submit, namespace).result(timeout=2), (True, expected_child))
+                            self.assertEqual(context.get_session_env("HERMES_SESSION_ID"), session)
+                        finally:
+                            context.clear_session_vars(tokens)
+                self.assertIsNone(scope_of(root))
+
+    def test_child_and_root_enter_the_same_conversation_loop(self):
+        child = self.parse("tools/delegate_tool_child_run.py")
+        root = self.parse("gateway/platforms/api_server_runs.py")
+        loop = self.parse("agent/conversation_loop.py")
+        intake = self.parse("agent/turn_response_intake.py")
+        finalizer = self.parse("agent/turn_finalizer.py")
+        for tree, segment in [(child, "child.run_conversation"), (root, "agent.run_conversation")]:
+            self.assertTrue(any(ast.unparse(n.func) == segment for n in ast.walk(tree) if isinstance(n, ast.Call)))
+        self.assertTrue(any(
+            isinstance(node, ast.While)
+            and "normalize_model_response" in ast.unparse(node)
+            for node in ast.walk(loop)
+        ))
+        self.assertTrue(any(
+            isinstance(node, ast.Call) and ast.unparse(node.func) == "_fire_post_api_request_hook"
+            for node in ast.walk(intake)
+        ))
+        self.assertTrue(any(
+            isinstance(node, ast.Call) and node.args
+            and isinstance(node.args[0], ast.Constant) and node.args[0].value == "on_session_end"
+            and {"session_id", "task_id", "turn_id"} <= {kw.arg for kw in node.keywords}
+            for node in ast.walk(finalizer)
+        ))
+
+    def test_request_hook_reports_each_response_with_its_session_and_turn(self):
+        relative = "agent/turn_response_intake.py"
+        tree = self.parse(relative)
+        function = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_fire_post_api_request_hook")
+        namespace = {"Any": Any, "logger": logging.getLogger(__name__)}
+        exec(compile(ast.Module(body=[function], type_ignores=[]), relative, "exec"), namespace)
+        events = []
+        lifecycle = ModuleType("hermes_cli.lifecycle")
+        lifecycle.has_hook = lambda name: name == "post_api_request"
+        lifecycle.invoke_hook = lambda name, **data: events.append((name, data))
+        conversation_loop = ModuleType("agent.conversation_loop")
+        conversation_loop._moa_reference_metrics_for_hook = lambda agent: {}
+        with patch.dict(sys.modules, {"hermes_cli.lifecycle": lifecycle, "agent.conversation_loop": conversation_loop}):
+            for session, turn, sequence in [("root", "turn1", 1), ("root", "turn1", 2), ("child", "turn2", 1)]:
+                agent = SimpleNamespace(session_id=session, platform="api_server", model="fake", provider="fake",
+                    base_url="", api_mode="", _api_response_payload_for_hook=lambda *a, **kw: {},
+                    _usage_summary_for_api_request_hook=lambda response: {})
+                namespace[function.name](agent, SimpleNamespace(), SimpleNamespace(content=""), "stop",
+                    api_messages=[], api_call_count=sequence, api_duration=0, api_start_time=1.0,
+                    api_request_id=f"{turn}:api:{sequence}", effective_task_id=session, turn_id=turn)
+        self.assertEqual(
+            [(data["session_id"], data["turn_id"], data["api_request_id"]) for _, data in events],
+            [("root", "turn1", "turn1:api:1"), ("root", "turn1", "turn1:api:2"), ("child", "turn2", "turn2:api:1")],
+        )

@@ -4,14 +4,35 @@ package com.bifos.assistant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemorySearchCandidates;
 import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
+import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.proactive.check.application.ProactiveReportSource;
+import com.bifos.assistant.quality.application.dto.ModelCallCoverage;
+import com.bifos.assistant.quality.application.dto.ModelCallCoverage.ExpectedTurn;
+import com.bifos.assistant.quality.application.dto.ModelCallCoverage.TurnCounts;
+import com.bifos.assistant.quality.application.dto.ModelCallNotice;
+import com.bifos.assistant.quality.domain.EvalResult;
+import com.bifos.assistant.quality.domain.QualityRun;
+import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
+import com.bifos.assistant.quality.infra.QualityModelCallStore;
+import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.testsupport.MysqlTestDatabase;
 import com.bifos.assistant.testsupport.RepositoryQuerySweep;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -30,6 +51,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Flyway 로 만든 실제 MySQL 스키마에서 모든 저장소 쿼리를 한 번씩 실행한다.
@@ -159,6 +181,54 @@ class RepositoryQueryMysqlTest {
             .doesNotThrowAnyException();
         assertThatCode(() -> searchCandidates.candidatesFor(1L, null, null))
             .doesNotThrowAnyException();
+    }
+
+
+    @Test
+    @Transactional
+    @DisplayName("품질 평가의 루트와 자식을 찾고 MySQL에서 호출 합과 종료 수를 읽어 임시 기록을 비운다")
+    void countsQualityModelCalls() {
+        Instant started = Instant.parse("2026-12-01T00:00:00Z");
+        Long groupId = 1L;
+        String profile = "quality-mysql";
+        AppUserRepository users = context.getBean(AppUserRepository.class);
+        AppUser user = users.saveAndFlush(AppUser.of("quality-mysql@example.test", "평가 사용자", groupId, UserRole.MEMBER));
+        users.markEvaluation(user.id(), started);
+        QualityRunRepository runs = context.getBean(QualityRunRepository.class);
+        QualityRun quality = runs.saveAndFlush(QualityRun.startEval(groupId, QualityRunTrigger.ADMIN, null, 0,
+            EvalResult.started(null, List.of()), started));
+        String root = RunSession.newQualitySessionId(quality.publicId());
+        AgentExecution execution = context.getBean(AgentExecutionRepository.class).saveAndFlush(AgentExecution.builder()
+            .userId(user.id()).profileName(profile).hermesSessionId(root).hermesRunId("run_quality_mysql")
+            .costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.SUCCEEDED).timing(started, started.plusSeconds(5)).build());
+        String child = "quality-mysql-child";
+        HermesSessionBindingRepository bindings = context.getBean(HermesSessionBindingRepository.class);
+        Long bindingId = bindings.saveAndFlush(HermesSessionBinding.of(profile, child, execution, root, root)).id();
+        bindings.recordStopOnly(bindingId, started.plusSeconds(3));
+
+        long observed = started.plusSeconds(1).toEpochMilli();
+        String rootTurn = Sha256.hex("mysql-root-turn");
+        String childTurn = Sha256.hex("mysql-child-turn");
+        ModelCallNotice firstCall = new ModelCallNotice(root, root, rootTurn, observed, 1, null, null);
+        ModelCallNotice childCall = new ModelCallNotice(root, child, childTurn, observed, 1, null, null);
+        QualityModelCallStore store = context.getBean(QualityModelCallStore.class);
+        assertThat(store.executionId(groupId, profile, firstCall)).contains(execution.id());
+        assertThat(store.executionId(groupId, profile, childCall)).contains(execution.id());
+
+        store.record(quality.id(), execution.id(), firstCall);
+        store.record(quality.id(), execution.id(), new ModelCallNotice(root, root, rootTurn, observed, 2, null, null));
+        store.record(quality.id(), execution.id(), new ModelCallNotice(root, root, rootTurn, observed, 0, 2, null));
+        store.record(quality.id(), execution.id(), childCall);
+        runs.flush();
+
+        String prefix = RunSession.qualityPrefix(quality.publicId());
+        ModelCallCoverage coverage = store.coverage(quality.id(), prefix);
+        assertThat(coverage.expected()).containsExactlyInAnyOrder(
+            new ExpectedTurn(execution.id(), root, true), new ExpectedTurn(execution.id(), child, true));
+        assertThat(coverage.received()).containsExactlyInAnyOrder(
+            new TurnCounts(execution.id(), root, 2, 2, 2), new TurnCounts(execution.id(), child, 1, 1, null));
+        store.clear(quality.id());
+        assertThat(store.coverage(quality.id(), prefix).received()).isEmpty();
     }
 
 

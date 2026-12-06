@@ -405,6 +405,14 @@ Hermes 의 에이전트 루프는 `transform_tool_result` 를 먼저 돌리고 `
 
 운영은 plugin 을 먼저 올린다. 옛 Control Plane 은 이 경로가 없어 404 를 돌려주고 plugin 은 기록을 버린다. 실행에는 영향이 없다.
 
+### 평가의 모델 호출을 보낸다
+
+시나리오와 묶음 평가의 루트 session은 `fos-quality-<품질 실행 UUID>-<session UUID>`를 쓴다. 내장 자식은 루트와 등록된 자기 session을 함께 보낸다. 압축으로 session이 바뀌면 전달된 session에서 원래 루트를 찾는다.
+
+`POST /internal/hermes/quality-model-calls`는 기존 정책 주소와 같은 서버의 경로다. 순번은 `post_api_request`가 준 요청 ID마다 턴 안에서 하나를 정한다. `on_session_end`는 0번에 그 턴의 총수를 보낸다. 연결 실패나 서버 오류는 동일한 본문으로 한 번 더 보낸다. 서버는 저장했으면 204로 답한다.
+
+본문은 `root_session_id`, `session_id`, `turn_id`(Hermes 턴 ID의 SHA-256), `observed_at`(그 턴의 첫 관측 시각, epoch 밀리초), `sequence`, `expected`, `sig`를 담는다. `expected`는 종료 수이고 호출은 null이다. 서명할 글은 `v1-quality-model-calls`와 본문 앞의 여섯 값을 줄바꿈으로 연결한 것이다. `expected`가 null이면 그 자리에 빈 줄을 둔다. HMAC-SHA256을 쓰고 key와 Bearer 토큰은 도구 기록 전송과 같다. 모델 입력과 출력은 보내지 않는다.
+
 ### 표준 출력 로그
 
 운영 로그 수집기는 컨테이너 표준 출력만 모은다. gateway 는 한 프로세스가 모든 profile 을 처리하고 `-v` 없이 돌면 표준 출력에 WARNING 이상만 낸다. 1.21.0 부터 fos-ctx 가 그 handler 를 바꾼다. 구현은 `stdout_log.py` 다.

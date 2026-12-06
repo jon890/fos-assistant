@@ -7,6 +7,7 @@ import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
+import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -100,14 +101,13 @@ class ScenarioRunner {
             Agent primary = evaluationUsers.primaryAgent(evaluation).orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
             conversation = chat.startEmpty(evaluation, primary.code());
             Instant runDeadline = rows.findById(runId).map(QualityRun::deadlineAt).orElse(null);
-            Context context = new Context(evaluation, primary, conversation, definition, runDeadline);
+            Context context = new Context(runId, evaluation, primary, conversation, definition, runDeadline);
             for (Step step : definition.steps()) {
                 StepResult result = runStep(runId, step, context);
-                if (result == null || !runs.recordStep(runId, result, context.judgeCalls)) {
+                if (result == null || !runs.recordStep(runId, result)) {
                     // 마감으로 줄이 이미 끝났다. 끝낸 쪽이 단계를 끊김으로 닫았다
                     break;
                 }
-                context.judgeCalls = 0;
                 if (result.status() != ScenarioStepStatus.PASSED) {
                     break;
                 }
@@ -118,7 +118,7 @@ class ScenarioRunner {
                 // 대화를 열기 전에 멈추면 단계가 모두 미실행으로만 남아 까닭이 보이지 않는다. 첫 단계를 실행 오류로 적는다
                 Step first = definition.steps().getFirst();
                 runs.recordStep(runId, new StepResult(first.id(), first.action(), ScenarioStepStatus.ERROR, RUN_FAILED, expected(first), List.of(), startedAt,
-                    clock.instant(), null, null), 0);
+                    clock.instant(), null, null));
             }
         } finally {
             finish(runId, evaluation, conversation, startedAt);
@@ -166,8 +166,11 @@ class ScenarioRunner {
         Instant startedAt = clock.instant();
         List<String> expected = expected(step);
         if (!runs.recordStep(runId, new StepResult(step.id(), step.action(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
-            conversationId, conversationPublicId), 0)) {
+            conversationId, conversationPublicId))) {
             return null;
+        }
+        if (context.conversation.hermesSessionId() == null) {
+            runs.markConversation(runId, context.conversation);
         }
         Instant stepEnd = startedAt.plus(Duration.ofMinutes(context.definition.stepTimeoutMinutes()));
         Instant deadline = context.runDeadline != null && context.runDeadline.isBefore(stepEnd) ? context.runDeadline : stepEnd;
@@ -338,17 +341,19 @@ class ScenarioRunner {
     private Verdict judge(Context context, String expectedMeaning, String answer) {
         CurrentUser evaluation = context.evaluation;
         Agent agent = context.primary;
-        context.judgeCalls++;
         AgentExecution execution = null;
         String runId = null;
+        String session = null;
         boolean awaited = false;
         try {
             ResolvedModelTier resolved = modelTiers.detachedChoice(evaluation, agent);
-            execution = executions.startDetached(evaluation, agent, resolved.choice(), resolved.tier());
+            session = runs.newModelSession(context.runId);
+            execution = executions.startDetached(evaluation, agent, resolved.choice(), resolved.tier(), session, ExecutionAdmission.BACKGROUND);
             // 실행 줄을 먼저 만들고 그룹이 숨긴 모델인지 본다. 거절해도 그 오류 코드로 실패한 줄이 남는다
             modelTiers.requireRunnable(evaluation, agent, resolved.choice());
-            RunCommand command = new RunCommand(agent.runtimeTarget(), prompt(expectedMeaning, answer), null, null,
+            RunCommand command = new RunCommand(agent.runtimeTarget(), prompt(expectedMeaning, answer), null, session,
                 resolved.choice().provider(), resolved.choice().model(), resolved.choice().reasoningEffort());
+            executions.markSubmitted(execution);
             runId = runtimes.of(command.target()).submit(command);
             executions.attachRunId(execution, runId);
             RunResult result = runtimes.of(command.target()).awaitCompletion(command, runId);
@@ -383,6 +388,14 @@ class ScenarioRunner {
                 }
             }
             throw new JudgeFailed("the judge run failed", ex);
+        } finally {
+            if (session != null) {
+                try {
+                    runtimes.of(agent.runtimeTarget()).deleteSession(agent.runtimeTarget(), session);
+                } catch (RuntimeException ex) {
+                    log.warn("시나리오 판정 session을 지우지 못했다 runId={}", context.runId, ex);
+                }
+            }
         }
     }
 
@@ -431,6 +444,7 @@ class ScenarioRunner {
     /** 실행 한 번이 단계 사이에 넘기는 값이다. */
     @RequiredArgsConstructor
     private static final class Context {
+        private final Long runId;
         private final CurrentUser evaluation;
         private final Agent primary;
         private final Conversation conversation;
@@ -439,7 +453,6 @@ class ScenarioRunner {
         private final Set<UUID> seen = new HashSet<>();
         private List<FollowUpSnapshot> shown = List.of();
         private FollowUpSnapshot pressed;
-        private int judgeCalls;
     }
 
     /** 단계 하나가 도는 동안 모으는 값이다. */
