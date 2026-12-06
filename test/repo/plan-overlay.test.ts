@@ -32,7 +32,8 @@ test("패키지 클래스 상한은 구조 테스트의 application 직하 클�
     read("backend/app/src/test/java/com/bifos/assistant/architecture/PackageLayoutRules.java"))?.[1];
   assert.ok(limit, "PackageLayoutRules.APPLICATION_SIZE_LIMIT 를 찾지 못했다");
   assert.deepEqual(row("패키지 클래스 상한"), [limit]);
-  assert.deepEqual(row("패키지 클래스 대상"), ["backend/*/src/main/java/**/application/*.java"]);
+  assert.deepEqual(row("패키지 클래스 대상"),
+    ["core", "admin", "app"].map((module) => `backend/${module}/src/main/java/**/application/*.java`));
 });
 
 test("느린 e2e 는 브라우저 테스트가 실제로 있는 폴더를 가리킨다", () => {

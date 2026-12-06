@@ -25,11 +25,12 @@
 //   공개 정보 검사는 push 하면 되돌릴 수 없으므로 빼지 않고 맨 앞에 둔다.
 //   이 검사는 추적 파일의 지금 내용만 본다. 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.
 //   SQL·Java 마이그레이션이나 purge fixture 가 바뀌면 PurgeClassificationTest 만 추가로 돌린다.
-//   플러그인의 버전 파일(.claude-plugin/plugin.json), CHANGELOG.md, assistant.json 이 바뀌면
-//   인자 카탈로그 계약 자료 테스트(hermes/tests/test_connector_argument_labels.py 의 producer 대조) 하나를 돌린다.
+//   평가 묶음이 바뀌면 EvalBundlesTest, profile 설치 코드나 fos-ctx 가 바뀌면 Hermes 설치 대조 테스트를 추가로 돌린다.
+//   플러그인의 버전 파일(.claude-plugin/plugin.json), CHANGELOG.md, assistant.json 이 바뀌면 인자 카탈로그 계약 자료 대조 테스트를 돌린다.
 //   그 테스트는 플러그인의 생성 entry(dist)를 읽으므로 CI 의 hermes-python job 처럼 플러그인마다 lockfile 설치와 build 를 먼저 한다.
-//   경로 판정과 분류 검사 모두 origin/main 과의 공통 조상부터 작업 트리까지 비교하고, 추적하지 않은 파일도 포함한다.
-//   비교 기준이 없으면 분류 검사를 돌리고, 경로 판정은 모든 단계를 돈다. 바뀐 것이 없으면 분류 검사는 건너뛰고 경로 판정은 모든 단계를 돈다.
+//   어느 경로가 어느 테스트를 부르는지는 check-local-select.ts 의 FAST_TEST_PATHS 가 갖는다.
+//   경로는 origin/main 과의 공통 조상부터 작업 트리까지 비교하고, 이름 변경 전후 경로와 추적하지 않은 파일도 포함한다.
+//   비교 기준이 없으면 모든 단계를 돌린다. 바뀐 파일이 없으면 특정 경로에 한정된 테스트만 건너뛴다.
 //   나머지 backend 테스트, MySQL, 웹 빌드, 커넥터, Hermes 는 PR CI 가 확인한다.
 //   브라우저 shard 와 e2e 는 PR CI 도 「검사:전체」 라벨이 있을 때만 돌고, 6시간마다 도는 main 정기 실행이 확인한다.
 //   금융 대역을 실행하지 않는 --fast 에서는 tossinvest 의존성을 설치하지 않는다.
@@ -45,15 +46,14 @@ import { spawnSync, type SpawnSyncOptions } from "node:child_process";
 import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, rmdirSync, writeSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CATALOG_TEST, catalogInputsChanged, fastPlan } from "./check-local-select.ts";
+import { type FastTest, fastPlan } from "./check-local-select.ts";
 
 // 저장소 root 는 이 파일의 두 단계 위다. 셸의 `cd "$(dirname "$0")/../.." && pwd` 처럼 링크를 풀지 않은 경로를 쓴다.
 const ROOT = resolve(dirname(process.argv[1] ?? fileURLToPath(import.meta.url)), "../..");
 
 // CI 의 hermes job 과 같은 버전이어야 한다. 다른 버전이 깔려 있으면 맞춰 설치한 뒤 검사한다.
-const HERMES_MCP_VERSION = "2.0.0";
-const HERMES_PYYAML_VERSION = "6.0.3";
-const HERMES_PILLOW_VERSION = "12.3.0";
+const HERMES_YAML_REQUIREMENT = "PyYAML==6.0.3";
+const HERMES_REQUIREMENTS = ["mcp==2.0.0", HERMES_YAML_REQUIREMENT, "Pillow==12.3.0"];
 
 /** 단계 하나가 할 일. 출력은 받은 fd(단계 로그)로 보내고 종료 코드를 돌려준다. */
 type Action = (out: number) => number;
@@ -226,24 +226,6 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
     return run("node", ["scripts/pr/pr-size.mjs", "origin/main", "HEAD"], { cwd: ROOT }, out);
   };
 
-  function checkPurgeClassification(): void {
-    const inputs = ["backend/core/src/main/resources/db/migration/", "backend/core/src/main/java/db/migration/", "backend/core/src/testFixtures/resources/purge/"];
-    const base = capture("git", ["-C", ROOT, "merge-base", "origin/main", "HEAD"]);
-    if (base.status === 0) {
-      const changed = capture("git", ["-C", ROOT, "diff", "--name-only", base.stdout.trim(), "--", ...inputs]);
-      if (changed.status !== 0) throw new StepFailed("purge-classification");
-      const untracked = capture("git", ["-C", ROOT, "ls-files", "--others", "--exclude-standard", "--", ...inputs]);
-      if (untracked.status !== 0) throw new StepFailed("purge-classification");
-      if (changed.stdout.trim() === "" && untracked.stdout.trim() === "") {
-        console.log("purge-classification: 변경이 없어 건너뛴다.");
-        return;
-      }
-    } else {
-      console.log("알림: 비교 기준을 구할 수 없어 purge 분류 검사를 돌린다.");
-    }
-    step("purge-classification", cmd("./gradlew", ["test", "--tests", "*PurgeClassificationTest"], join(ROOT, "backend")));
-  }
-
   // 브라우저 빌드와 개발 서버가 남긴 검증 파일에는 지워진 라우트가 있을 수 있다.
   const checkWebTypes: Action = out => chain(
     () => { for (const types of [".next/types", ".next/dev/types"]) rmSync(join(web, types), { recursive: true, force: true }); return 0; },
@@ -262,15 +244,15 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
     },
   }, out);
 
-  const checkHermes: Action = out => {
-    const versions = [HERMES_MCP_VERSION, HERMES_PYYAML_VERSION, HERMES_PILLOW_VERSION];
-    const probe = spawnSync("python3", ["-", ...versions], {
+  const checkHermes = (requirements: string[], ...args: string[]): Action => out => {
+    const probe = spawnSync("python3", ["-", ...requirements], {
       cwd: ROOT,
       input: [
         "import importlib.metadata as metadata",
         "import sys",
         "",
-        'for name, wanted in (("mcp", sys.argv[1]), ("PyYAML", sys.argv[2]), ("Pillow", sys.argv[3])):',
+        "for requirement in sys.argv[1:]:",
+        '    name, wanted = requirement.split("==")',
         "    try:",
         "        if metadata.version(name) != wanted:",
         "            sys.exit(1)",
@@ -281,13 +263,11 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
       stdio: ["pipe", out, out],
     });
     if (probe.error || probe.status !== 0) {
-      const installed = run("python3", ["-m", "pip", "install",
-        `mcp==${HERMES_MCP_VERSION}`, `PyYAML==${HERMES_PYYAML_VERSION}`, `Pillow==${HERMES_PILLOW_VERSION}`], { cwd: ROOT }, out);
-      if (installed !== 0) return 1;
+      const installed = run("python3", ["-m", "pip", "install", ...requirements], { cwd: ROOT }, out);
+      if (installed !== 0) return installed;
     }
-    return run("python3", ["-m", "unittest", "discover", "-s", "hermes/tests"], { cwd: ROOT }, out);
+    return run("python3", ["-m", "unittest", "discover", "-s", "hermes/tests", ...args], { cwd: ROOT }, out);
   };
-
   // CI 의 hermes-python job 처럼 assistant.json 이 있는 플러그인마다 의존성과 생성 entry 를 준비한 뒤 테스트 하나만 돌린다.
   const checkCatalog: Action = out => {
     const connectors = join(ROOT, "connectors");
@@ -299,8 +279,15 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
         () => run("bun", ["install", "--cwd", dir, "--frozen-lockfile"], {}, out),
         () => run("bun", ["run", "--cwd", dir, "build"], {}, out),
       ]),
-      () => run("python3", ["-m", "unittest", CATALOG_TEST], { cwd: join(ROOT, "hermes/tests") }, out),
+      () => checkHermes([HERMES_YAML_REQUIREMENT], "-p", "test_connector_argument_labels.py",
+        "-k", "test_consumer_fixture_matches_actual_python_producer")(out),
     );
+  };
+  const fastTests: Record<FastTest, Action> = {
+    "purge-classification": cmd("./gradlew", ["test", "--tests", "*PurgeClassificationTest"], join(ROOT, "backend")),
+    "eval-bundles": cmd("./gradlew", [":core:test", "--tests", "*EvalBundlesTest"], join(ROOT, "backend")),
+    "profile-install": checkHermes([HERMES_YAML_REQUIREMENT], "-p", "test_dashboard_profile_api_connector_install_plugin.py"),
+    "plugin-catalog": checkCatalog,
   };
 
   const fileLength = cmd("node", [join(ROOT, "scripts/checks/check-file-length.mjs")]);
@@ -326,8 +313,9 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
   console.log(`임시 로그(성공 시 삭제, 실패 시 보존): ${logDir}`);
   if (fast) {
     warnUntrackedDocs();
-    const changed = all ? null : changedSinceBase();
-    const plan = fastPlan(changed, all);
+    const files = all ? null : changedSinceBase();
+    if (!all && files === null) console.log("알림: 비교 기준을 구할 수 없어 빠른 검사를 모두 돌린다.");
+    const plan = fastPlan(files, all);
     if (plan.skipped.length > 0) {
       console.log("바뀐 경로로 건너뛰는 단계(모두 돌리려면 --fast --all):");
       for (const reason of plan.skipped) console.log(`  ${reason}`);
@@ -342,9 +330,7 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
     }
     step("migration-versions", cmd("node", ["scripts/checks/check-migration-versions.mjs", "--check-comments"], ROOT));
     step("plugin-versions", script("scripts/checks/check-plugin-versions.ts", "origin/main"));
-    checkPurgeClassification();
-    if (catalogInputsChanged(changed)) step("plugin-catalog", checkCatalog);
-    else console.log("plugin-catalog: 변경이 없어 건너뛴다.");
+    for (const name of plan.tests) step(name, fastTests[name]);
     if (plan.web) {
       step("web-typecheck", checkWebTypes);
       step("web-test", webTest);
@@ -382,7 +368,7 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
   step("e2e", cmd("node", ["test/e2e/run.ts"], ROOT));
   step("unit", unit);
   step("connectors", script("scripts/checks/check-connectors.ts"));
-  step("hermes", checkHermes);
+  step("hermes", checkHermes(HERMES_REQUIREMENTS));
   step("public-safe", publicSafe);
   step("quality", quality);
   console.log("모두 통과했다");

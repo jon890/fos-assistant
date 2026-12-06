@@ -27,7 +27,7 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   for (const command of ["node", "git", "pnpm", "bun", "python3"]) {
     writeFileSync(join(bin, command), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
   }
-  // 비교 기준을 구하지 못하면 모든 단계가 돌아 구조 규칙 검사도 부른다.
+  // 비교 기준을 구하지 못하면 경로 조건 단계와 구조 검사도 부른다.
   mkdirSync(join(directory, "backend"), { recursive: true });
   // 비교 기준이 없으면 인자 카탈로그 단계도 돈다. 플러그인 하나와 테스트 폴더를 둔다.
   mkdirSync(join(directory, "connectors/demo"), { recursive: true });

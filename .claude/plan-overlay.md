@@ -7,9 +7,9 @@
 | 값 | 값 |
 | --- | --- |
 | 파일 길이 상한 | `500` |
-| 파일 길이 대상 | `backend/*/src/main/**/*.java` |
+| 파일 길이 대상 | `backend/core/src/main/**/*.java`, `backend/admin/src/main/**/*.java`, `backend/app/src/main/**/*.java` |
 | 패키지 클래스 상한 | `30` |
-| 패키지 클래스 대상 | `backend/*/src/main/java/**/application/*.java` |
+| 패키지 클래스 대상 | `backend/core/src/main/java/**/application/*.java`, `backend/admin/src/main/java/**/application/*.java`, `backend/app/src/main/java/**/application/*.java` |
 | 느린 e2e | `web/test/browser/**/*.spec.ts` |
 
 ## 저장소 배치

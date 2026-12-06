@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { catalogInputsChanged, fastPlan } from "./check-local-select.ts";
+import { fastPlan } from "./check-local-select.ts";
 
 test("문서만 바꾸면 웹 단계와 Gradle 품질 검사, 품질 단계를 모두 건너뛴다", () => {
   const plan = fastPlan(["docs/prd.md", "AGENTS.md", "backend/docs/data-schema.md"]);
   assert.deepEqual({ web: plan.web, gradle: plan.gradle, quality: plan.quality }, { web: false, gradle: false, quality: false });
-  assert.equal(plan.skipped.length, 3);
+  assert.deepEqual(plan.tests, []);
+  assert.match(plan.skipped.join("\n"), /eval-bundles/);
+  assert.match(plan.skipped.join("\n"), /profile-install/);
 });
 
 test("web 만 바꾸면 웹 단계와 품질의 웹 검사만 돈다", () => {
@@ -24,20 +26,35 @@ test("backend 만 바꾸면 웹 단계를 건너뛰고 구조 규칙과 Gradle �
   assert.deepEqual({ web: plan.web, gradle: plan.gradle, quality: plan.quality }, { web: false, gradle: true, quality: true });
 });
 
-test("--all 이거나 비교 기준이 없거나 바뀐 파일이 없거나 판정할 수 없는 파일이면 모두 돈다", () => {
+test("--all 이거나 비교 기준이 없거나 바뀐 파일이 없거나 판정할 수 없는 파일이면 웹과 품질 단계가 모두 돈다", () => {
   for (const plan of [fastPlan(["docs/prd.md"], true), fastPlan(null), fastPlan([]), fastPlan(["unknown/new.sh"])]) {
-    assert.deepEqual(plan, { web: true, gradle: true, quality: true, skipped: [] });
+    assert.deepEqual({ web: plan.web, gradle: plan.gradle, quality: plan.quality }, { web: true, gradle: true, quality: true });
   }
 });
 
-test("플러그인 버전 파일, CHANGELOG, assistant.json 이 바뀌거나 비교 기준이 없으면 인자 카탈로그 테스트를 돈다", () => {
+test("특정 경로의 테스트는 자기 입력을 바꿨을 때만 돈다", () => {
+  assert.deepEqual(fastPlan(["backend/core/src/main/resources/quality/bundles/demo.json"]).tests, ["eval-bundles"]);
+  assert.deepEqual(fastPlan(["hermes/plugins/dashboard-profile-api/profiles.py"]).tests, ["profile-install"]);
+  assert.deepEqual(fastPlan(["hermes/plugins/fos-ctx/new_module.py"]).tests, ["profile-install"]);
+  assert.deepEqual(fastPlan(["backend/core/src/main/java/db/migration/V1.java"]).tests, ["purge-classification"]);
+  assert.deepEqual(fastPlan(["backend/core/src/main/resources/quality/bundles-extra/demo.json", "hermes/plugins/fos-ctx-extra/a.py"]).tests, []);
+});
+
+test("--all 이거나 비교 기준이 없으면 특정 경로의 테스트도 모두 돈다", () => {
+  const tests = ["purge-classification", "eval-bundles", "profile-install", "plugin-catalog"];
+  assert.deepEqual(fastPlan(["docs/prd.md"], true).tests, tests);
+  assert.deepEqual(fastPlan(null).tests, tests);
+  assert.deepEqual(fastPlan([]).tests, []);
+});
+
+test("플러그인 버전 파일, CHANGELOG, assistant.json 이 바뀌면 인자 카탈로그 테스트만 돈다", () => {
   for (const file of ["connectors/gmail/.claude-plugin/plugin.json", "connectors/naver-blog/CHANGELOG.md", "connectors/tossinvest/assistant.json"]) {
-    assert.equal(catalogInputsChanged([file]), true, file);
+    assert.deepEqual(fastPlan([file]).tests, ["plugin-catalog"], file);
   }
-  assert.equal(catalogInputsChanged(null), true);
 });
 
-test("플러그인의 다른 파일이나 다른 모듈만 바뀌면 인자 카탈로그 테스트를 건너뛴다", () => {
-  assert.equal(catalogInputsChanged([]), false);
-  assert.equal(catalogInputsChanged(["connectors/gmail/src/index.ts", "connectors/README.md", "web/CHANGELOG.md", "connectors/gmail/docs/CHANGELOG.md"]), false);
+test("플러그인의 다른 파일만 바뀌면 인자 카탈로그 테스트를 건너뛰고 까닭을 남긴다", () => {
+  const plan = fastPlan(["connectors/gmail/src/index.ts", "connectors/README.md", "web/CHANGELOG.md", "connectors/gmail/docs/CHANGELOG.md"]);
+  assert.ok(!plan.tests.includes("plugin-catalog"));
+  assert.ok(plan.skipped.includes("plugin-catalog: 변경이 없어 건너뛴다."));
 });
