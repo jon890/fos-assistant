@@ -59,12 +59,14 @@ public class EventWatchNotices {
             if (deferred || ended.notifyCount() <= 0) {
                 return;
             }
+            boolean shell = ended.shellCalls() > 0 && ended.rootExecutionId() != null;
+            // 셸을 썼으면 쓴 수를 본문에 쓰고 누르면 그 실행 기록으로 간다. 기본 대화의 결과 메시지에도 같은 줄과 링크가 있다
             notifications.notify(
                 ended.userId(),
                 NotificationKind.EVENT_CHECK_REPORTED,
                 reportTitle("", batch.noun(), batch.newCount(), ended.notifyCount()),
-                batch.sourceTitle(),
-                conversation(ended.conversationId()));
+                shell ? batch.sourceTitle() + "\n" + shellLine(ended.shellCalls()) : batch.sourceTitle(),
+                shell ? NotificationTarget.execution(ended.rootExecutionId()) : conversation(ended.conversationId()));
         });
     }
 
@@ -134,6 +136,12 @@ public class EventWatchNotices {
             sourceTitle + " 다시 연결이 필요해요",
             FAILED_BODY,
             new NotificationTarget(NotificationTargetType.CONNECTIONS, null));
+    }
+
+
+    /** 「셸 명령 2개를 실행했어요」 꼴의 줄이다. 수만 싣는다. */
+    static String shellLine(long calls) {
+        return "셸 명령 " + calls + "개를 실행했어요";
     }
 
 

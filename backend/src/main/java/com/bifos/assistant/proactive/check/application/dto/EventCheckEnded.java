@@ -13,6 +13,9 @@ import java.time.Instant;
  * @param batch 그 실행이 살펴본 새 항목. {@code sourceId} 가 원천을 가리킨다
  * @param notifyCount 「새로 알릴 것」 으로 남은 발견 가운데 {@code topicKey} 가 입력 식별자인 것의 서로 다른 수. 입력 밖 식별자는 세지 않는다
  * @param endedAt 끝난 시각. 조용한 시간을 이 시각으로 가린다
+ * @param shellCalls 그 실행이 쓴 셸 계열 호출 수. 쓰지 않았으면 0이다(스펙 open-agent-tools REQ7)
+ * @param rootExecutionId 그 실행의 루트 실행 번호. 실행 기록 링크가 쓴다
  */
-public record EventCheckEnded(Long userId, Long conversationId, EventBatch batch, int notifyCount, Instant endedAt) {
+public record EventCheckEnded(
+    Long userId, Long conversationId, EventBatch batch, int notifyCount, Instant endedAt, long shellCalls, Long rootExecutionId) {
 }
