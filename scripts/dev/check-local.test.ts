@@ -5,7 +5,9 @@ import { fastPlan } from "./check-local.ts";
 test("문서만 바꾸면 웹 단계와 Gradle 품질 검사, 품질 단계를 모두 건너뛴다", () => {
   const plan = fastPlan(["docs/prd.md", "AGENTS.md", "backend/docs/data-schema.md"]);
   assert.deepEqual({ web: plan.web, gradle: plan.gradle, quality: plan.quality }, { web: false, gradle: false, quality: false });
-  assert.equal(plan.skipped.length, 3);
+  assert.deepEqual(plan.tests, []);
+  assert.match(plan.skipped.join("\n"), /eval-bundles/);
+  assert.match(plan.skipped.join("\n"), /profile-install/);
 });
 
 test("web 만 바꾸면 웹 단계와 품질의 웹 검사만 돈다", () => {
@@ -24,8 +26,23 @@ test("backend 만 바꾸면 웹 단계를 건너뛰고 구조 규칙과 Gradle �
   assert.deepEqual({ web: plan.web, gradle: plan.gradle, quality: plan.quality }, { web: false, gradle: true, quality: true });
 });
 
-test("--all 이거나 비교 기준이 없거나 바뀐 파일이 없거나 판정할 수 없는 파일이면 모두 돈다", () => {
+test("--all 이거나 비교 기준이 없거나 바뀐 파일이 없거나 판정할 수 없는 파일이면 웹과 품질 단계가 모두 돈다", () => {
   for (const plan of [fastPlan(["docs/prd.md"], true), fastPlan(null), fastPlan([]), fastPlan(["unknown/new.sh"])]) {
-    assert.deepEqual(plan, { web: true, gradle: true, quality: true, skipped: [] });
+    assert.deepEqual({ web: plan.web, gradle: plan.gradle, quality: plan.quality }, { web: true, gradle: true, quality: true });
   }
+});
+
+test("특정 경로의 테스트는 자기 입력을 바꿨을 때만 돈다", () => {
+  assert.deepEqual(fastPlan(["backend/core/src/main/resources/quality/bundles/demo.json"]).tests, ["eval-bundles"]);
+  assert.deepEqual(fastPlan(["hermes/plugins/dashboard-profile-api/profiles.py"]).tests, ["profile-install"]);
+  assert.deepEqual(fastPlan(["hermes/plugins/fos-ctx/new_module.py"]).tests, ["profile-install"]);
+  assert.deepEqual(fastPlan(["backend/core/src/main/java/db/migration/V1.java"]).tests, ["purge-classification"]);
+  assert.deepEqual(fastPlan(["backend/core/src/main/resources/quality/bundles-extra/demo.json", "hermes/plugins/fos-ctx-extra/a.py"]).tests, []);
+});
+
+test("--all 이거나 비교 기준이 없으면 특정 경로의 테스트도 모두 돈다", () => {
+  const tests = ["purge-classification", "eval-bundles", "profile-install"];
+  assert.deepEqual(fastPlan(["docs/prd.md"], true).tests, tests);
+  assert.deepEqual(fastPlan(null).tests, tests);
+  assert.deepEqual(fastPlan([]).tests, []);
 });
