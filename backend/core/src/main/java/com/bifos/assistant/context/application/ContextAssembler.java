@@ -186,6 +186,12 @@ public class ContextAssembler implements OmittedMemories {
     }
 
 
+    /** 하루 정리 실행의 조립이다. 그 collection 하나의 요청자 개인 기억만 넣고 그룹 기억은 넣지 않는다(ADR-20261204 / memory-job-runs). */
+    public AssembledContext assembleOrganize(CurrentUser user, String collection) {
+        return assemble(user, MemoryAccess.organize(collection), null);
+    }
+
+
     @Override
     public Set<Long> omittedFor(CurrentUser user) {
         return Set.copyOf(assembleForOwner(user).omittedMemoryIds());

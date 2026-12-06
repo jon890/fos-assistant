@@ -4,6 +4,9 @@ import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.mcp.application.dto.CaptureOrigin;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.UnaskedRootRuns;
+import com.bifos.assistant.memory.application.MemoryMerges;
+import com.bifos.assistant.memory.application.dto.OrganizeScope;
+import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
@@ -63,7 +66,37 @@ public class McpCaptureJudge {
     private final ExecutionEventRepository executionEvents;
     private final ProactiveCheckGuard checkGuard;
     private final List<UnaskedRootRuns> unaskedRootRuns;
+    private final MemoryMerges merges;
     private final Clock clock;
+
+
+    /**
+     * 하루 정리 트리의 쓰기가 남길 출처 표시다(ADR-20261204 / memory-job-runs). 그 실행의 질문 없음과 대화로 표시를 붙이지 않고 {@code CLEANUP} 과 옮기는 제안의
+     * 출처만 남긴다. 사용자가 직접 말한 기억을 합친 문서가 출처별 지우기의 "사람이 묻지 않은 실행" 에 걸리지 않게 한다. 합친 옛 문서의 표시는 저장이 옮긴다.
+     *
+     * @param replaces 그 쓰기의 {@code replaces}. 그 가운데 남은 제안의 기록으로 바깥 글과 사람이 묻지 않은 실행을 정한다
+     */
+    public CaptureOrigin organizeOriginOf(McpCaller caller, List<Long> replaces) {
+        AgentExecution origin = caller.originExecution();
+        Instant now = clock.instant();
+        List<Mark> marks = new ArrayList<>(List.of(new Mark(Kind.CLEANUP, origin.conversationId(), origin.id(), now)));
+        List<Long> proposals = merges.proposalsAmong(caller.user(), caller.organizeCollection(), replaces);
+        for (MemoryCapture proposal : merges.proposalCapturesOf(proposals)) {
+            if (proposal.externalRead()) {
+                marks.add(new Mark(Kind.EXTERNAL, proposal.conversationId(), proposal.executionId(), now));
+            }
+            if (proposal.conversationId() == null || turnQuestions.questionOf(proposal.executionId(), caller.user().id()).isEmpty()) {
+                marks.add(new Mark(Kind.UNATTENDED, proposal.conversationId(), proposal.executionId(), now));
+            }
+        }
+        return new CaptureOrigin(List.copyOf(marks), false);
+    }
+
+
+    /** 하루 정리 트리의 쓰기 범위다. 그 실행의 collection 과 그 사용자의 오늘 하루 정리 실행이다. 하루 정리 트리가 아니면 null 이다. */
+    public OrganizeScope organizeScopeOf(McpCaller caller) {
+        return caller.organizing() ? new OrganizeScope(caller.organizeCollection(), checkGuard.organizeRootsToday(caller.user().id())) : null;
+    }
 
 
     /**

@@ -40,6 +40,10 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
     boolean existsByRootExecutionIdAndTrigger(Long rootExecutionId, CheckTrigger trigger);
 
 
+    /** 그 사용자의 그 계기 살펴보기 가운데 그 시각부터 시작한 것이다. 하루 정리의 하루 상한과 그날 진행을 센다. */
+    List<ProactiveCheck> findByUserIdAndTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(Long userId, CheckTrigger trigger, Instant since);
+
+
     /** 그 루트 실행의 살펴보기가 그 계기 가운데 하나인가. 기억 작업 트리를 가린다. */
     boolean existsByRootExecutionIdAndTriggerIn(Long rootExecutionId, Collection<CheckTrigger> triggers);
 

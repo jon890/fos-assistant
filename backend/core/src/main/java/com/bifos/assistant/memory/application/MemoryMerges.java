@@ -285,6 +285,40 @@ public class MemoryMerges {
     }
 
 
+    /** 번호들 가운데 요청자의 그 collection 에 남은 제안(개인 범위의 {@code PROPOSED} 줄) 번호를 번호 순으로 낸다. 하루 정리 트리만 제안을 {@code replaces} 로 받는다. */
+    public List<Long> proposalsAmong(CurrentUser user, String collection, Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return memories.findAllById(ids).stream()
+            .filter(memory -> memory.scope() == MemoryScope.USER && Objects.equals(memory.ownerUserId(), user.id())
+                && memory.status() == MemoryStatus.PROPOSED && Objects.equals(memory.collection(), collection))
+            .map(Memory::id)
+            .sorted()
+            .toList();
+    }
+
+
+    /** 그 제안들을 만든 기록이다. 하루 정리가 제안을 옮길 때 그 제안의 출처(바깥 글, 사람이 묻지 않은 실행)를 이어받으려고 읽는다. 기록이 없는 제안은 빠진다. */
+    public List<MemoryCapture> proposalCapturesOf(Collection<Long> proposalIds) {
+        return proposalIds.stream()
+            .flatMap(id -> captures.findFirstByMemoryIdAndKindOrderByIdDesc(id, MemoryCaptureKind.PROPOSED).stream())
+            .toList();
+    }
+
+
+    /**
+     * 하루 정리가 옮기거나 버린 제안 줄을 바로 지운다. 지우기 대기를 거치지 않고 값 없는 버전만 남긴다. 아직 제안인 줄만 지운다. 부르는 쪽의 트랜잭션 안에서
+     * 돈다(설계 「하루 정리(PR2)」 의 쓰기).
+     */
+    void eraseProposals(Collection<Long> proposalIds, String reason) {
+        Instant at = now();
+        for (Long id : proposalIds) {
+            memories.findByIdForUpdate(id).filter(row -> row.status() == MemoryStatus.PROPOSED).ifPresent(row -> revisionWriter.erase(row, at, reason));
+        }
+    }
+
+
     /** 번호들 가운데 요청자가 지금 읽을 수 있고 풀리는 기억의 지금 제목을 번호 순으로 낸다. 대화의 「합쳤어요」 줄이 쓴다. */
     public Map<Long, String> titlesOf(CurrentUser user, Collection<Long> ids) {
         if (ids.isEmpty()) {

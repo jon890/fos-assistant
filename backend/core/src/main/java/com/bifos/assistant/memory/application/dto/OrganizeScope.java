@@ -1,0 +1,45 @@
+package com.bifos.assistant.memory.application.dto;
+
+import java.util.List;
+import java.util.Set;
+
+/**
+ * 하루 정리 실행의 쓰기 범위다(ADR-20261204 / memory-job-runs). 보통 실행은 이 값 없이 쓴다. 규칙은
+ * {@code docs/features/memory/memory-capture-rules/design.md} 의 「하루 정리(PR2)」 의 쓰기와 상한이 갖는다.
+ *
+ * @param collection 그 실행이 읽고 쓰는 collection
+ * @param executionIds 그 사용자의 오늘(서비스 시간대) 하루 정리 실행 번호. 하루 상한을 이 실행들의 기록으로 센다
+ */
+public record OrganizeScope(String collection, Set<Long> executionIds) {
+
+    public OrganizeScope {
+        executionIds = Set.copyOf(executionIds);
+    }
+
+
+    /**
+     * 하루 정리 쓰기 하나를 받을지의 판정이다.
+     *
+     * @param refusal 받지 않는 까닭. 받으면 null 이다
+     * @param proposals {@code replaces} 가운데 그 collection 의 남은 제안 번호. 쓰기가 끝나면 지운다
+     */
+    public record Gate(Refusal refusal, List<Long> proposals) {
+
+        public Gate {
+            proposals = List.copyOf(proposals);
+        }
+
+
+        public boolean refused() {
+            return refusal != null;
+        }
+    }
+
+    /** 하루 정리 쓰기를 받지 않는 까닭이다. */
+    public enum Refusal {
+        /** 합칠 옛 문서나 옮길 제안 없이 새로 만들거나 고치려 했다. 정리는 새 기억을 만들지 않는다. */
+        NO_SOURCE,
+        /** 그날 그 사용자의 합치기와 보관이 하루 상한에 닿았다. */
+        DAILY_LIMIT
+    }
+}

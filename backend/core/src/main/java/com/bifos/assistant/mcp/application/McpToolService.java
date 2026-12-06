@@ -147,7 +147,7 @@ public class McpToolService {
     public Map<String, Object> readMemory(McpCaller caller, Long id) {
         CurrentUser user = caller.user();
         try {
-            MemoryAccess access = memories.accessOf(caller.originExecution().agentId());
+            MemoryAccess access = caller.memoryAccess(memories::accessOf);
             Memory memory = memories.bodyFor(user, access, id);
             // 지식 문서면 본문의 [[key]] 를 번호로 푼 줄을 덧붙인다
             String content = memories.contentOf(memory) + knowledge.appendixOf(user, access, memory);
@@ -171,7 +171,7 @@ public class McpToolService {
         // 키워드만으로 매긴 검색의 다음 페이지는 같은 규칙으로 잇도록 임베딩하지 않는다
         Optional<float[]> queryVector = cursor.needsQueryVector() ? queryEmbedder.embed(query) : Optional.empty();
         MemorySearchPage page = memories.searchFor(
-            caller.user(), memories.accessOf(caller.originExecution().agentId()), query, limit, cursor, queryVector);
+            caller.user(), caller.memoryAccess(memories::accessOf), query, limit, cursor, queryVector);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("items", page.items());
         data.put("nextCursor", page.nextCursor());

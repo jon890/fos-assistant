@@ -36,7 +36,7 @@ public class McpKnowledgeCalls {
             || (memoryId != null && !integer(memoryId))
             || !summary(arguments)
             || !flag(arguments)
-            || !McpDtos.MemoryRememberArguments.validReplaces(arguments)) {
+            || !McpDtos.MemoryRememberArguments.validReplaces(arguments, caller.organizing())) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         JsonNode summary = arguments.get("summary");

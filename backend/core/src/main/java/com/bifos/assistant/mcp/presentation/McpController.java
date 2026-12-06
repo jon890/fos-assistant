@@ -271,7 +271,8 @@ public class McpController {
         Optional<ProactiveCheck> check = checkGuard.checkOf(caller.originExecution());
         if (check.isPresent() && check.get().trigger() == CheckTrigger.MEMORY_ORGANIZE) {
             // 하루 정리 트리는 기억 도구만 받는다. 살펴보기 도구 목록보다 먼저 본다
-            return MEMORY_JOB_TOOLS.contains(toolName) ? handler.handle(caller, id, McpCallContext.strip(arguments))
+            return MEMORY_JOB_TOOLS.contains(toolName)
+                ? handler.handle(caller.organizing(check.get().targetCollection()), id, McpCallContext.strip(arguments))
                 : response(id, tools.notAllowedInOrganize());
         }
         if (!CHECK_TREE_TOOLS.contains(toolName) && !McpBrowserTabCalls.NAMES.contains(toolName)) {
@@ -454,7 +455,7 @@ public class McpController {
             || !nullOr(arguments, "archivable", JsonNode::isBoolean)
             || !nullOr(arguments, "propose_only", JsonNode::isBoolean)
             || !nullOr(arguments, "memory_id", node -> node.isIntegralNumber() && node.canConvertToLong())
-            || !MemoryRememberArguments.validReplaces(arguments)) {
+            || !MemoryRememberArguments.validReplaces(arguments, caller.organizing())) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         MemoryRememberArguments value = MemoryRememberArguments.from(arguments);

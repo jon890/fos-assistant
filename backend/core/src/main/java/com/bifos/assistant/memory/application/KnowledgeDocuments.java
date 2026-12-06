@@ -6,6 +6,7 @@ import com.bifos.assistant.memory.application.dto.KnowledgeResult;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.application.dto.OrganizeScope;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.MemorySecrets;
@@ -23,6 +24,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -70,10 +72,30 @@ public class KnowledgeDocuments {
     /** 새 문서를 만들거나 {@code memoryId} 의 문서를 고친다. */
     @Transactional
     public KnowledgeResult write(CurrentUser user, KnowledgeWriteRequest request) {
+        return write(user, request, null);
+    }
+
+
+    /**
+     * 하루 정리 트리의 쓰기다. {@code organize} 가 null 이면 보통 쓰기와 같다. 하루 정리면 그 collection 이 지식이어야 하고, 한 답 상한 대신 하루 상한을 보며,
+     * 출처 없는 쓰기를 거절하고, {@code replaces} 의 남은 제안을 옮긴 뒤 지운다(설계 「하루 정리(PR2)」 의 쓰기).
+     */
+    @Transactional
+    public KnowledgeResult write(CurrentUser user, KnowledgeWriteRequest request, OrganizeScope organize) {
         if (MemorySecrets.present(request.title(), request.content(), request.summary())) {
             return KnowledgeResult.of(Outcome.SECRET_REFUSED);
         }
-        return guarded(user, request.executionId(), () -> request.memoryId() == null ? create(user, request) : revise(user, request));
+        if (organize == null) {
+            return guarded(user, request.executionId(), () -> request.memoryId() == null ? create(user, request, List.of()) : revise(user, request, List.of()));
+        }
+        if (!COLLECTION.equals(organize.collection())) {
+            return KnowledgeResult.of(Outcome.TARGET_NOT_FOUND);
+        }
+        OrganizeScope.Gate gate = limit.organizeGate(user, organize, request.memoryId(), request.replaces(), false);
+        if (gate.refused()) {
+            return KnowledgeResult.of(gate.refusal() == OrganizeScope.Refusal.NO_SOURCE ? Outcome.NO_SOURCE : Outcome.DAILY_LIMIT);
+        }
+        return encrypted(() -> request.memoryId() == null ? create(user, request, gate.proposals()) : revise(user, request, gate.proposals()));
     }
 
 
@@ -83,7 +105,17 @@ public class KnowledgeDocuments {
      */
     @Transactional
     public KnowledgeResult archive(CurrentUser user, MemoryAccess access, KnowledgeArchiveRequest request) {
-        return guarded(user, request.executionId(), () -> {
+        return archive(user, access, request, null);
+    }
+
+
+    /** 하루 정리 트리의 보관이다. {@code organize} 가 null 이면 보통 보관과 같다. 하루 정리의 보관은 하루 상한에 센다. */
+    @Transactional
+    public KnowledgeResult archive(CurrentUser user, MemoryAccess access, KnowledgeArchiveRequest request, OrganizeScope organize) {
+        if (organize != null && limit.organizeGate(user, organize, request.memoryId(), List.of(), true).refused()) {
+            return KnowledgeResult.of(Outcome.DAILY_LIMIT);
+        }
+        Supplier<KnowledgeResult> action = () -> {
             Optional<Memory> found = archiving.lockedTopic(user, access, request.memoryId());
             if (found.isEmpty()) {
                 return KnowledgeResult.of(Outcome.TARGET_NOT_FOUND);
@@ -96,7 +128,8 @@ public class KnowledgeDocuments {
             archiving.place(user, target, true);
             record(target.id(), user, request.conversationId(), request.executionId(), MemoryCaptureKind.ARCHIVED, base, request.externalRead());
             return new KnowledgeResult(Outcome.ARCHIVED, target.id());
-        });
+        };
+        return organize == null ? guarded(user, request.executionId(), action) : encrypted(action);
     }
 
 
@@ -146,7 +179,7 @@ public class KnowledgeDocuments {
      * 새로 만든다(설계 DECISION17). 고쳐 받아들이면 되돌릴 때 제안의 본문을 되살릴 길이 없어서다. 거절한 제안은 key 를 비우므로 같은 key 로 걸리지 않는다.
      * 같은 key 의 줄은 번호만 찾고 처음 읽을 때 잠근다(rule-68).
      */
-    private KnowledgeResult create(CurrentUser user, KnowledgeWriteRequest request) {
+    private KnowledgeResult create(CurrentUser user, KnowledgeWriteRequest request, List<Long> proposals) {
         Optional<Memory> sameKey = memories.findUserDocumentId(user.id(), COLLECTION, request.documentKey()).flatMap(memories::findByIdForUpdate);
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.FORGOTTEN) {
             // 대화에서 지운 같은 key 의 문서는 지우기를 먼저 확정하고 새로 쓴다. 남겨 두면 key 의 유일 제약에 걸린다.
@@ -174,7 +207,11 @@ public class KnowledgeDocuments {
                 if (MemorySecrets.present(sameKey.get().title(), sameKey.get().content())) {
                     return KnowledgeResult.of(Outcome.SECRET_REFUSED);
                 }
-                return acceptProposal(user, request, sameKey.get().id());
+                Long accepted = sameKey.get().id();
+                KnowledgeResult result = acceptProposal(user, request, accepted);
+                // 하루 정리가 같은 글의 제안을 받아들였으면 그 줄은 남기고 나머지 제안만 지운다
+                merges.eraseProposals(proposals.stream().filter(id -> !id.equals(accepted)).toList(), MemoryCaptureService.ORGANIZE_PROPOSAL);
+                return result;
             }
             memoryService.delete(user, sameKey.get().id());
             memories.flush();
@@ -184,10 +221,14 @@ public class KnowledgeDocuments {
             .fillSummary(request.summary() == null ? "" : request.summary(), null);
         created.provenance(created.provenance().with(request.provenance()));
         Memory saved = texts.insert(created);
-        // 합친 옛 문서는 지우기 대기가 되고 새 문서가 그 출처 표시를 이어받는다(스펙 DECISION27, DECISION35)
-        List<Long> replaced = merges.merge(user, access, saved, request.replaces(), keyHolder.orElse(null));
+        // 합친 옛 문서는 지우기 대기가 되고 새 문서가 그 출처 표시를 이어받는다(스펙 DECISION27, DECISION35). 하루 정리가 옮긴 제안은 대기 없이 지운다
+        List<Long> replaced = new ArrayList<>(merges.merge(user, access, saved,
+            request.replaces().stream().filter(id -> !proposals.contains(id)).toList(), keyHolder.orElse(null)));
+        merges.eraseProposals(proposals, MemoryCaptureService.ORGANIZE_PROPOSAL);
+        MemoryStatus previous = replaced.isEmpty() && !proposals.isEmpty() ? MemoryStatus.PROPOSED : null;
+        replaced.addAll(proposals);
         captures.save(MemoryCapture.of(saved.id(), user.id(), request.conversationId(), request.executionId(), MemoryCaptureKind.CREATED,
-            saved.revision(), null, request.externalRead()).replacing(replaced));
+            saved.revision(), previous, request.externalRead()).replacing(replaced));
         log.info("knowledge captured userId={} memoryId={} executionId={} kind={} replaced={}", user.id(), saved.id(), request.executionId(),
             MemoryCaptureKind.CREATED, replaced);
         List<Long> notReplaced = request.replaces().stream().distinct().filter(id -> !replaced.contains(id)).toList();
@@ -205,7 +246,7 @@ public class KnowledgeDocuments {
     }
 
 
-    private KnowledgeResult revise(CurrentUser user, KnowledgeWriteRequest request) {
+    private KnowledgeResult revise(CurrentUser user, KnowledgeWriteRequest request, List<Long> proposals) {
         Optional<Memory> found = ownDocument(user, request.memoryId());
         if (found.isEmpty()) {
             return KnowledgeResult.of(Outcome.TARGET_NOT_FOUND);
@@ -224,7 +265,10 @@ public class KnowledgeDocuments {
         int base = target.revision();
         memoryService.revise(user, target, request.content(), summary, target.retrieval());
         target.provenance(target.provenance().with(request.provenance()));
-        record(target.id(), user, request.conversationId(), request.executionId(), MemoryCaptureKind.UPDATED, base, request.externalRead());
+        // 하루 정리가 고치기 제안을 옮긴 쓰기면 그 제안을 지우고 기록에 제안을 옮겼다고 적는다. 하루 상한에 세지 않는다
+        merges.eraseProposals(proposals, MemoryCaptureService.ORGANIZE_PROPOSAL);
+        captures.save(MemoryCapture.of(target.id(), user.id(), request.conversationId(), request.executionId(), MemoryCaptureKind.UPDATED, base,
+            proposals.isEmpty() ? null : MemoryStatus.PROPOSED, request.externalRead()).replacing(proposals));
         return new KnowledgeResult(Outcome.UPDATED, target.id());
     }
 
@@ -271,6 +315,12 @@ public class KnowledgeDocuments {
         if (limit.reached(user, executionId)) {
             return KnowledgeResult.of(Outcome.TOO_MANY);
         }
+        return encrypted(action);
+    }
+
+
+    /** 주인 데이터 key 를 풀지 못한 거절은 결과로 바꾼다. 다른 오류는 그대로 올린다. */
+    private static KnowledgeResult encrypted(Supplier<KnowledgeResult> action) {
         try {
             return action.get();
         } catch (ApiException ex) {

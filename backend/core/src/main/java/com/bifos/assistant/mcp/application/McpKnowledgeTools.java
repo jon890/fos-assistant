@@ -106,19 +106,20 @@ public class McpKnowledgeTools {
             return failure(ToolFailureText.alternative("memory- 로 시작하는 document_key 는 기억 몫이다.", "다른 document_key 로 다시 부른다"));
         }
         // 새 문서면 비슷한 주제가 있는지 먼저 본다. 기억과 지식 문서를 함께 본다. 합치기는 이미 대상을 골랐으므로 보지 않는다(스펙 DECISION15)
-        if (memoryId == null && replaces.isEmpty()) {
+        if (!caller.organizing() && memoryId == null && replaces.isEmpty()) {
             Optional<Map<String, Object>> similar = similarTopics.refuse(
-                caller, memories.accessOf(origin.agentId()), strippedTitle, strippedSummary, strippedContent);
+                caller, caller.memoryAccess(memories::accessOf), strippedTitle, strippedSummary, strippedContent);
             if (similar.isPresent()) {
                 return similar.get();
             }
         }
-        CaptureOrigin source = judge.originOf(caller, origin);
+        // 하루 정리 트리는 그 실행이 아니라 옮기는 제안과 합치는 옛 문서의 출처를 남긴다(설계 「하루 정리(PR2)」 의 쓰기)
+        CaptureOrigin source = caller.organizing() ? judge.organizeOriginOf(caller, replaces) : judge.originOf(caller, origin);
         KnowledgeResult result;
         try {
             result = knowledge.write(caller.user(), new KnowledgeWriteRequest(
                 documentKey, strippedTitle, strippedContent, memoryId, origin.id(), origin.conversationId(), source.externalRead(),
-                source.marks(), strippedSummary, replaces));
+                source.marks(), strippedSummary, replaces), judge.organizeScopeOf(caller));
         } catch (DataIntegrityViolationException ex) {
             // 같은 key 를 두 호출이 함께 넣으면 유일 색인이 막고 트랜잭션은 되돌려졌다. 같은 key 의 문서가 있다고 답한다
             return failure(ToolFailureText.alternative("같은 document_key 의 지식 문서가 이미 있다.", "memory_search 로 그 문서의 번호를 찾아 memory_id 로 고친다"));
@@ -131,8 +132,9 @@ public class McpKnowledgeTools {
     /** 문서 하나를 보관한다. */
     public Map<String, Object> archive(McpCaller caller, long memoryId) {
         AgentExecution origin = caller.originExecution();
-        KnowledgeResult result = knowledge.archive(caller.user(), memories.accessOf(origin.agentId()), new KnowledgeArchiveRequest(
-            memoryId, origin.id(), origin.conversationId(), origin.conversationId() != null && judge.externalRead(origin.conversationId())));
+        KnowledgeResult result = knowledge.archive(caller.user(), caller.memoryAccess(memories::accessOf), new KnowledgeArchiveRequest(
+            memoryId, origin.id(), origin.conversationId(), origin.conversationId() != null && judge.externalRead(origin.conversationId())),
+            judge.organizeScopeOf(caller));
         log.info("knowledge archive userId={} executionId={} outcome={}", caller.user().id(), origin.id(), result.outcome());
         return resultOf(result);
     }
@@ -156,6 +158,9 @@ public class McpKnowledgeTools {
             case TOO_MANY -> failure(ToolFailureText.askUser("이번 실행에서 남길 수 있는 만큼 이미 남겼다. 더 남기지 않는다."));
             case SECRET_REFUSED -> success(McpToolService.SECRET_REFUSED);
             case ENCRYPTION_UNAVAILABLE -> failure(ToolFailureText.askUser("지금은 지식 문서를 저장할 수 없다."));
+            case NO_SOURCE -> failure(ToolFailureText.alternative(
+                "정리에서는 새 지식 문서를 만들지 않는다.", "같은 주제의 옛 문서나 남은 제안 번호를 replaces 에 주어 합치거나 옮긴다"));
+            case DAILY_LIMIT -> failure(ToolFailureText.askUser("오늘 정리의 상한에 닿았다. 남은 합치기와 보관은 다음 날 이어서 한다."));
         };
     }
 

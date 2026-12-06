@@ -196,6 +196,7 @@ public class MemoryService {
             && memory.retrieval() == MemoryRetrieval.SEARCH
             && memory.entryType() != MemoryEntryType.SOURCE
             && access.allows(memory.collection())
+            && !(access.personalOnly() && memory.scope() == MemoryScope.GROUP)
             && memory.supersededByMemoryId() == null;
     }
 
@@ -376,7 +377,7 @@ public class MemoryService {
         return memories.findAll(
             MemoryQueries.injectable(
                 user.id(),
-                user.groupId(),
+                access.groupScope(user.groupId()),
                 retrieval,
                 access.unrestricted() ? null : access.collections()),
             BY_ID).stream().filter(Memory::readable).toList();

@@ -191,7 +191,11 @@ public class ChatTurnRunner {
             boolean sandboxed = agentTools.runsInSandbox(routed.agent());
             String input = artifacts.agentPreamble(conversation, sandboxed) + lead + agentInput.text();
             // 사용자가 보낸 글만 질문으로 넘긴다. 자동 turn 의 글은 Control Plane 이 정한 것이라 기억을 고르는 데 쓰지 않는다
-            AssembledContext context = contextAssembler.assemble(user, routed.agent().id(), questionOf(intent, text));
+            // 하루 정리 실행은 그 에이전트가 받는 collection 대신 그 실행의 collection 하나의 개인 기억만 받는다(ADR-20261204 / memory-job-runs)
+            String organizeCollection = intent instanceof TurnIntent.ProactiveCheck check ? check.check().memoryCollection() : null;
+            AssembledContext context = organizeCollection != null
+                ? contextAssembler.assembleOrganize(user, organizeCollection)
+                : contextAssembler.assemble(user, routed.agent().id(), questionOf(intent, text));
             // 먼저 살펴보기는 memory_remember 를 받지 않으므로 기억 지침도 싣지 않는다(ADR-080, ADR-20261204 / memory-auto-save)
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
             context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent));

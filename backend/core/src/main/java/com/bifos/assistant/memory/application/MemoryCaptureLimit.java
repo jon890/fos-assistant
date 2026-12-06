@@ -1,8 +1,16 @@
 package com.bifos.assistant.memory.application;
 
+import com.bifos.assistant.memory.application.dto.OrganizeScope;
+import com.bifos.assistant.memory.application.dto.OrganizeScope.Gate;
+import com.bifos.assistant.memory.application.dto.OrganizeScope.Refusal;
+import com.bifos.assistant.memory.domain.entity.MemoryCapture;
+import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
+import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.util.Collection;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -10,13 +18,57 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class MemoryCaptureLimit {
+    /** 하루 정리가 그날 한 사용자에게 하는 합치기와 보관의 상한이다(스펙 DECISION31). 제안만 옮긴 쓰기와 코드 단계는 세지 않는다. */
+    public static final int ORGANIZE_DAILY_MAX = 10;
+
     private final MemoryCaptureRepository captures;
     private final AppUserRepository users;
+    private final MemoryMerges merges;
 
 
     /** 저장이 끝날 때까지 주인을 잠근다. 새 개인 문서의 같은 key 도 이 잠금 아래 확인한다. */
     public boolean reached(CurrentUser user, Long executionId) {
         users.findByIdForUpdate(user.id());
         return captures.countByExecutionIdAndKindNotIn(executionId, MemoryForgetting.KINDS) >= MemoryCaptureService.PER_EXECUTION_MAX;
+    }
+
+
+    /**
+     * 하루 정리 쓰기 하나를 받을지 정한다. 주인을 잠근 뒤 본다. 새로 만드는 쓰기는 {@code replaces} 가, 고치는 쓰기는 그 안의 제안 번호가 있어야 한다. 옛 주제 문서를 합치는
+     * 쓰기와 보관만 하루 상한에 센다.
+     *
+     * @param memoryId 고칠 문서 번호. 새로 만들면 null 이다
+     * @param archive 보관이면 참이다
+     */
+    public Gate organizeGate(CurrentUser user, OrganizeScope organize, Long memoryId, Collection<Long> replaces, boolean archive) {
+        users.findByIdForUpdate(user.id());
+        List<Long> proposals = merges.proposalsAmong(user, organize.collection(), replaces);
+        if (!archive && (memoryId == null ? replaces.isEmpty() : proposals.isEmpty())) {
+            return new Gate(Refusal.NO_SOURCE, List.of());
+        }
+        boolean counts = archive || memoryId == null && proposals.size() < replaces.stream().distinct().count();
+        if (counts && organizeCount(organize) >= ORGANIZE_DAILY_MAX) {
+            return new Gate(Refusal.DAILY_LIMIT, List.of());
+        }
+        return new Gate(null, proposals);
+    }
+
+
+    /** 그날 하루 정리 실행들이 남긴 합치기와 보관 기록 수다. 제안만 옮긴 기록({@code previous_status = PROPOSED})은 세지 않는다. */
+    public long organizeCount(OrganizeScope organize) {
+        if (organize.executionIds().isEmpty()) {
+            return 0;
+        }
+        return captures.findByExecutionIdIn(organize.executionIds()).stream()
+            .filter(capture -> !capture.undone())
+            .filter(MemoryCaptureLimit::counted)
+            .count();
+    }
+
+
+    private static boolean counted(MemoryCapture capture) {
+        return capture.kind() == MemoryCaptureKind.ARCHIVED
+            || capture.kind() == MemoryCaptureKind.CREATED && !capture.replacedMemoryIds().isEmpty()
+                && capture.previousStatus() != MemoryStatus.PROPOSED;
     }
 }

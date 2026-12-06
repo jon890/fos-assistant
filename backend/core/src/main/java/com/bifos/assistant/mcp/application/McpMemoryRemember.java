@@ -124,7 +124,7 @@ public class McpMemoryRemember {
         boolean archivable,
         List<Long> replaces) {
         AgentExecution origin = caller.originExecution();
-        MemoryAccess access = memories.accessOf(origin.agentId());
+        MemoryAccess access = caller.memoryAccess(memories::accessOf);
         // 개인 지식 collection 은 모든 에이전트가 받지만 기억 항목을 두는 곳이 아니다. 그것만 받는 에이전트는 기억을 남길 수 없다
         if (access.collections().stream().allMatch(MemoryCollection.KNOWLEDGE.key()::equals)) {
             return failure(ToolFailureText.askUser("이 에이전트는 기억을 남길 수 없다."));
@@ -148,13 +148,14 @@ public class McpMemoryRemember {
             return failure(ToolFailureText.alternative("지식은 이 도구로 남기지 않는다.", "knowledge_write 로 지식 문서를 남긴다"));
         }
         // 새 기억이면 비슷한 주제가 있는지 먼저 본다. 고치기와 합치기는 이미 대상을 골랐으므로 보지 않는다(스펙 DECISION15)
-        if (memoryId == null && (replaces == null || replaces.isEmpty())) {
+        if (!caller.organizing() && memoryId == null && (replaces == null || replaces.isEmpty())) {
             Optional<Map<String, Object>> similar = similarTopics.refuse(caller, access, strippedTitle, strippedSummary, strippedContent);
             if (similar.isPresent()) {
                 return similar.get();
             }
         }
-        CaptureOrigin source = judge.originOf(caller, origin);
+        // 하루 정리 트리는 그 실행이 아니라 옮기는 제안과 합치는 옛 기억의 출처를 남긴다(설계 「하루 정리(PR2)」 의 쓰기)
+        CaptureOrigin source = caller.organizing() ? judge.organizeOriginOf(caller, replaces) : judge.originOf(caller, origin);
         MemoryRememberResult remembered = memoryCaptures.remember(
             caller.user(),
             access,
@@ -169,7 +170,8 @@ public class McpMemoryRemember {
                 source.externalRead(),
                 archivable,
                 replaces,
-                source.marks()));
+                source.marks()),
+            judge.organizeScopeOf(caller));
         log.info("memory remember userId={} executionId={} outcome={}", caller.user().id(), origin.id(), remembered.outcome());
         return resultOf(remembered);
     }
@@ -191,6 +193,9 @@ public class McpMemoryRemember {
                 "고칠 기억을 찾지 못했다.", "memory_id 없이 새로 남기고, 고치지 못해 새로 남겼다고 답에 한 줄 알린다"));
             case SECRET_REFUSED -> success(McpToolService.SECRET_REFUSED);
             case ENCRYPTION_UNAVAILABLE -> failure(ToolFailureText.askUser("지금은 기억을 저장할 수 없다."));
+            case NO_SOURCE -> failure(ToolFailureText.alternative(
+                "정리에서는 새 기억을 만들지 않는다.", "같은 주제의 옛 기억이나 남은 제안 번호를 replaces 에 주어 합치거나 옮긴다"));
+            case DAILY_LIMIT -> failure(ToolFailureText.askUser("오늘 정리의 상한에 닿았다. 남은 합치기와 보관은 다음 날 이어서 한다."));
         };
     }
 

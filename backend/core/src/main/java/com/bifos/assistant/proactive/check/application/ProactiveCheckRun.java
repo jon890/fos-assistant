@@ -235,6 +235,13 @@ public class ProactiveCheckRun implements CheckTurn {
     }
 
 
+    /** 하루 정리 실행이면 그 실행의 collection 이다. 조립이 이 collection 하나만 넣는다. */
+    @Override
+    public String memoryCollection() {
+        return check.trigger() == CheckTrigger.MEMORY_ORGANIZE ? check.targetCollection() : null;
+    }
+
+
     private boolean knowledgeSeed() {
         return check.trigger() == CheckTrigger.KNOWLEDGE_SEED;
     }

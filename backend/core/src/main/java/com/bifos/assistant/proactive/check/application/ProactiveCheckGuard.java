@@ -11,11 +11,15 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -34,6 +38,8 @@ public class ProactiveCheckGuard {
     private final LiveProperties<ProactiveCheckProperties> properties;
     private final ConversationRepository conversations;
     private final HermesConnectorClient installs;
+    private final ServiceTimeProperties serviceTime;
+    private final Clock clock;
 
 
     /** 그 실행의 트리 루트가 살펴보기 turn 인가. */
@@ -71,6 +77,19 @@ public class ProactiveCheckGuard {
         return checkOf(execution)
             .filter(check -> check.trigger() == CheckTrigger.MEMORY_ORGANIZE)
             .map(ProactiveCheck::targetCollection);
+    }
+
+
+    /**
+     * 그 사용자의 오늘(서비스 시간대) 하루 정리 실행의 루트 실행 번호다. 하루 정리 트리는 맡기기를 받지 않아 루트 실행만 기억을 쓴다. 하루 상한을 이 실행들의 기록으로
+     * 센다(설계 DECISION23).
+     */
+    public Set<Long> organizeRootsToday(Long userId) {
+        Instant dayStart = clock.instant().atZone(serviceTime.zone()).toLocalDate().atStartOfDay(serviceTime.zone()).toInstant();
+        return checks.findByUserIdAndTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(userId, CheckTrigger.MEMORY_ORGANIZE, dayStart).stream()
+            .map(ProactiveCheck::rootExecutionId)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toUnmodifiableSet());
     }
 
 
