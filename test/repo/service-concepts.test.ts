@@ -6,9 +6,9 @@ import { join } from "node:path";
 import test from "node:test";
 
 const REPO_ROOT = join(import.meta.dirname, "../../");
-const CONCEPTS = "backend/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java";
+const CONCEPTS = "backend/core/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java";
 const APP = "web/src/app";
-const MCP_APPLICATION = "backend/src/main/java/com/bifos/assistant/mcp/application";
+const MCP_APPLICATION = "backend/core/src/main/java/com/bifos/assistant/mcp/application";
 
 function read(relative: string): string {
   return readFileSync(join(REPO_ROOT, relative), "utf8");

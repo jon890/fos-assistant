@@ -21,7 +21,14 @@ const SELF = "test/repo/doc-code-references.test.ts";
 const TOP_LEVEL = new Set(["backend", "web", "hermes", "scripts", "test", "docs", "tasks", ".github"]);
 
 /** backend 의 Java 패키지 root 다. `hermes/HermesModelClient` 처럼 확장자 없이 패키지 기준으로 줄여 쓴 표기를 여기서 찾는다. */
-const JAVA_PACKAGE_ROOTS = ["backend/src/main/java/com/bifos/assistant", "backend/src/test/java/com/bifos/assistant"];
+const JAVA_PACKAGE_ROOTS = [
+  "backend/core/src/main/java/com/bifos/assistant",
+  "backend/admin/src/main/java/com/bifos/assistant",
+  "backend/app/src/main/java/com/bifos/assistant",
+  "backend/core/src/test/java/com/bifos/assistant",
+  "backend/app/src/test/java/com/bifos/assistant",
+  "backend/core/src/testFixtures/java/com/bifos/assistant",
+];
 
 /** 경로가 아니라 파일 이름의 확장자로 읽는 꼬리다. `Foo.java` 를 `클래스.멤버` 로 읽지 않는다. */
 const FILE_EXTENSION =
@@ -336,7 +343,7 @@ function codeIndex(): CodeIndex {
     if (connector && !file.startsWith(`${connector}/dist/`)) {
       connectorRoutes.set(connector, [...(connectorRoutes.get(connector) ?? []), ...stringRoutes(text)]);
     }
-    if (file.startsWith("backend/src/main/")) {
+    if (/^backend\/(?:core|admin|app)\/src\/main\//.test(file)) {
       backend.push(text);
       if (isJava) {
         routes.push(...springRoutes(text));
@@ -348,7 +355,7 @@ function codeIndex(): CodeIndex {
     }
   }
   const configKeys = new Set<string>();
-  for (const file of files.filter((f) => /^backend\/src\/main\/resources\/application[^/]*\.ya?ml$/.test(f))) {
+  for (const file of files.filter((f) => /^backend\/core\/src\/main\/resources\/application[^/]*\.ya?ml$/.test(f))) {
     for (const key of flattenYaml(read(file))) configKeys.add(canonical(key));
   }
   cached = {
@@ -528,7 +535,7 @@ test("경로는 root, 문서 자리, 문서가 속한 모듈 순으로 찾고 �
 
 test("확장자 없는 경로는 backend 의 Java 패키지 기준 클래스로도 찾는다", () => {
   const index: PathIndex = {
-    files: new Set(["backend/src/test/java/com/bifos/assistant/guide/GuideTest.java"]),
+    files: new Set(["backend/core/src/test/java/com/bifos/assistant/guide/GuideTest.java"]),
     directories: new Set(),
   };
   assert.equal(resolvePath("guide/GuideTest", "guide/a.md", index), true);

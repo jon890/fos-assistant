@@ -18,20 +18,20 @@ import {
 
 const ROOM_CONTEXT = join(
   import.meta.dirname,
-  "../../backend/src/main/java/com/bifos/assistant/chat/room/application/RoomContext.java",
+  "../../backend/core/src/main/java/com/bifos/assistant/chat/room/application/RoomContext.java",
 );
 const ROOM_LINES = join(
   import.meta.dirname,
-  "../../backend/src/main/java/com/bifos/assistant/chat/conversation/domain/RoomLines.java",
+  "../../backend/core/src/main/java/com/bifos/assistant/chat/conversation/domain/RoomLines.java",
 );
 const ROOM_RESULTS = join(
   import.meta.dirname,
-  "../../backend/src/main/java/com/bifos/assistant/chat/conversation/domain/RoomResults.java",
+  "../../backend/core/src/main/java/com/bifos/assistant/chat/conversation/domain/RoomResults.java",
 );
 const FIXTURES = join(import.meta.dirname, "fixtures");
 const TASK_RUN_STARTER = join(
   import.meta.dirname,
-  "../../backend/src/main/java/com/bifos/assistant/task/application/TaskRunStarter.java",
+  "../../backend/core/src/main/java/com/bifos/assistant/task/application/TaskRunStarter.java",
 );
 
 test("대화방 요약 줄의 첫 줄은 backend 의 RoomContext.NOTICE_TITLE 과 같다", async () => {

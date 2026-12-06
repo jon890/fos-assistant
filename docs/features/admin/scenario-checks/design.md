@@ -21,8 +21,8 @@
 | 소유자 | 책임과 연결 |
 | --- | --- |
 | Control Plane `quality` | 시나리오 정의 읽기, 실행과 예약, 단계별 판정, 결과와 정리를 맡는다. 기존 평가와 관리자, 평가 사용자, 결과 수명, 배포 환경을 공유한다. 제품 기능은 평가 결과에 의존하지 않는다 |
-| 대화, 카드, 예약 작업 | [TurnDriver](../../../../backend/src/main/java/com/bifos/assistant/quality/application/TurnDriver.java)가 쓰는 사용자 메시지 경로와 승인, 할 일, 브리핑의 애플리케이션 서비스를 실행한다. 각 기능이 자기 권한, 입력 검증과 상태 전이를 판단한다 |
-| 관리자 API와 웹 | [QualityAdminController](../../../../backend/src/main/java/com/bifos/assistant/admin/quality/presentation/QualityAdminController.java)의 권한 경계 안에서 목록, 선택 실행, 상세를 제공한다. 관리자 권한 코디네이터도 같은 API를 부른다 |
+| 대화, 카드, 예약 작업 | [TurnDriver](../../../../backend/core/src/main/java/com/bifos/assistant/quality/application/TurnDriver.java)가 쓰는 사용자 메시지 경로와 승인, 할 일, 브리핑의 애플리케이션 서비스를 실행한다. 각 기능이 자기 권한, 입력 검증과 상태 전이를 판단한다 |
+| 관리자 API와 웹 | [QualityAdminController](../../../../backend/admin/src/main/java/com/bifos/assistant/admin/quality/presentation/QualityAdminController.java)의 권한 경계 안에서 목록, 선택 실행, 상세를 제공한다. 관리자 권한 코디네이터도 같은 API를 부른다 |
 | 테스트 서비스와 브라우저 | 테스트 서비스는 준비한 가상 상태와 도착한 요청을 제공한다. 브라우저 실행기는 정해진 시나리오를 실행하고 단계 관측만 반환한다. 실행의 상태와 판정, 권한은 Control Plane이 맡는다 |
 
 새 업무 모듈이나 독립 저장소는 두지 않는다. 같은 관리자가 같은 품질 화면에서 결과를 보고, 운영 배포에서 평가 전용 사용자로 실행하며, 기존 평가와 같은 기간 보관한다. 브라우저 실행기와 테스트 서비스의 배치, 계정 준비, 대상의 실제 값은 운영 저장소에서 관리한다.
@@ -32,7 +32,7 @@
 ### 정의와 단계 판정
 
 - 기존 [묶음 파일](../agent-quality/design.md#묶음-파일)과 같이 저장소에 시나리오 ID, 안정화 여부, 실행 환경, 순서가 있는 행동과 기대 결과를 둔다. 새 조건으로 재현할 때는 가상 데이터와 기대값을 추가한다. 코드에는 지원하는 행동과 관측 방법을 둔다. 범용 스크립트나 시나리오 본문에서 받은 임의 URL이나 명령을 실행하는 인터페이스는 두지 않는다.
-- 메시지를 보내기 전에 대화와 관측 시작점을 기록한다. [EvalRunner](../../../../backend/src/main/java/com/bifos/assistant/quality/application/EvalRunner.java)의 대화 관측, 승인 서비스 호출과 후속 실행 대기를 분리해 재사용한다. 현재 단계의 대화와 실행에서 생긴 카드의 종류, 상태, 단추와 값이 기대와 일치할 때만 누른다. 승인과 할 일의 수락 및 거절은 각각 웹의 [승인](../../../../backend/src/main/java/com/bifos/assistant/connector/approval/presentation/ConnectorActionController.java)과 [할 일](../../../../backend/src/main/java/com/bifos/assistant/followup/presentation/FollowUpController.java) 요청이 쓰는 애플리케이션 서비스로 실행한다. 할 일의 전이와 [맡긴 일 카드](../../agent/delegated-work/README.md)의 실행 상태는 각 기능의 조회 결과로 확인한다.
+- 메시지를 보내기 전에 대화와 관측 시작점을 기록한다. [EvalRunner](../../../../backend/core/src/main/java/com/bifos/assistant/quality/application/EvalRunner.java)의 대화 관측, 승인 서비스 호출과 후속 실행 대기를 분리해 재사용한다. 현재 단계의 대화와 실행에서 생긴 카드의 종류, 상태, 단추와 값이 기대와 일치할 때만 누른다. 승인과 할 일의 수락 및 거절은 각각 웹의 [승인](../../../../backend/core/src/main/java/com/bifos/assistant/connector/approval/presentation/ConnectorActionController.java)과 [할 일](../../../../backend/core/src/main/java/com/bifos/assistant/followup/presentation/FollowUpController.java) 요청이 쓰는 애플리케이션 서비스로 실행한다. 할 일의 전이와 [맡긴 일 카드](../../agent/delegated-work/README.md)의 실행 상태는 각 기능의 조회 결과로 확인한다.
 - 카드 상태, 누른 값, 금액, 수신 여부, 화면 위치는 관측값으로 비교한다. 자연어 단계는 가상 입력과 기대 의미, 해당 답의 필요한 부분만 읽는 도구 없는 모델 호출로 판정한다. 모델은 일치 여부와 짧은 근거를 돌려준다. 응답 누락이나 판정 실패는 실행 오류로 표시한다. 마지막 답이 맞아도 앞 단계가 실패했으면 이후 행동은 실행하지 않는다.
 
 ### 실행과 결과
@@ -45,7 +45,7 @@
 
 고정 Hermes v0.23.5의 `agent/turn_response_intake.py`에서 `normalize_model_response`가 공급자 응답을 받을 때마다 `post_api_request`를 부른다. `agent/turn_finalizer.py`의 `_apply_output_hooks`가 부르는 `post_llm_call`은 도구 반복이 끝난 턴당 한 번이다. fos-ctx는 응답마다 불리는 hook으로 호출을 모으고 같은 파일의 `finalize_turn`이 부르는 `on_session_end`로 그 턴의 완료 호출 수를 보낸다. [Hermes 확장 계약](../../../../hermes/docs/contract/extension-points.md#평가의-모델-호출)
 
-Control Plane은 시나리오와 묶음 평가가 여는 대화, 별도 의미 판정, 위임 세션에 품질 실행 번호를 붙인다. 대화의 후속 턴은 같은 루트를 재사용하고 Hermes 내장 자식은 등록한 부모 실행을 따라간다. 플러그인은 표시가 있는 실행에서만 호출 순번과 종료 수를 보낸다. Control Plane은 profile 토큰과 서명을 확인하고 그 profile의 평가 전용 실행과 등록된 자식만 받는다. 세션, 턴, 순번이 같은 재전송은 한 번 센다. 배포 뒤 자동 확인의 실행 줄 수는 기존 [관측기](../../../../backend/src/main/java/com/bifos/assistant/quality/application/DeployCheckObserver.java)가 갖는다.
+Control Plane은 시나리오와 묶음 평가가 여는 대화, 별도 의미 판정, 위임 세션에 품질 실행 번호를 붙인다. 대화의 후속 턴은 같은 루트를 재사용하고 Hermes 내장 자식은 등록한 부모 실행을 따라간다. 플러그인은 표시가 있는 실행에서만 호출 순번과 종료 수를 보낸다. Control Plane은 profile 토큰과 서명을 확인하고 그 profile의 평가 전용 실행과 등록된 자식만 받는다. 세션, 턴, 순번이 같은 재전송은 한 번 센다. 배포 뒤 자동 확인의 실행 줄 수는 기존 [관측기](../../../../backend/core/src/main/java/com/bifos/assistant/quality/application/DeployCheckObserver.java)가 갖는다.
 
 종료 때 제출한 실행과 등록된 자식의 턴 종료가 왔는지 보고 순번을 종료 수와 대조한다. 기록이 빠지거나 관측 범위를 확인할 수 없으면 확인한 수와 집계 미완료를 보여 준다. 보조 모델 호출과 응답을 받지 못한 시도는 집계에서 뺀다. 정상 종료한 모델 없는 화면 확인은 0회다. 집계를 넣기 전의 기록은 집계 전으로 표시한다. 종료 후에는 품질 결과의 합계와 집계 상태만 남긴다.
 
@@ -55,21 +55,21 @@ Control Plane은 시나리오와 묶음 평가가 여는 대화, 별도 의미 �
 - 주문서 검증은 [구매 흐름](../../connectors/purchase-flow/design.md)의 해당 배포 버전이 쓰는 승인과 탭 경계를 탄다. 모델이 화면에서 단추를 찾게 하고 주문서의 상품, 옵션, 수량과 결제 직전 상태를 관측한다. 제품이 승인 뒤 결제 단추까지 호출하는 버전에서는 테스트 상점의 합성 결제 직전 화면을 관측하고, 가상 호출과 실제 거래가 이어지는 경로는 제공하지 않는다.
 - [서비스 연결 스펙](../../connectors/chat-service-connection/spec.md)이 다루는 조작, 승인과 작업 기록은 [에이전트 도구 개방 스펙](https://github.com/jon890/fos-assistant/blob/e0de24f0956c87906aab03c527c9f12730286c0c/docs/features/agent/open-agent-tools/spec.md)을 따른다. 일반 사이트에서 결제와 증권 주문을 넘기는 경우와 구매 전용 플러그인의 승인 경로를 각각 확인한다. 작업 기록의 내부 서비스는 평가 사용자와 현재 실행을 대조해 기록의 존재와 결과만 돌려준다. 품질 상세에는 판정과 가상 관측 요약만 남긴다.
 - 공식 전용 계정을 쓸 때에는 로그인과 읽기만 제공하는 별도 시나리오로 돌린다. 읽기 전용 권한 또는 서비스 실행 경계에서 쓰기 불가가 확인된 경로에만 계정을 연결하고, 임의 브라우저 조작이나 셸과 계정을 공유하지 않는다. 계정이나 읽기 전용 경로를 준비하지 못하면 실제 확인을 하지 못한 까닭을 별도로 적는다. 테스트 서비스 결과는 그대로 구분해 보여 준다.
-- 일반 [브리핑 일정](../../../../backend/src/main/java/com/bifos/assistant/task/application/BriefingSchedules.java)은 평가 사용자를 제외한다. 평가 사용자만 대상으로 한 즉시 발화 진입점에서 실행에 묶인 한 건의 `BRIEFING` 작업과 큐 행을 만들고, [TaskRunStarter](../../../../backend/src/main/java/com/bifos/assistant/task/application/TaskRunStarter.java)의 기존 시작과 종료를 사용한다. PR3의 가상 소식은 제품이 읽는 브리핑 연결의 입력으로 제공한다. 사용자 메시지 없이 평가 사용자의 기본 대화에 도착했는지 보고, 일반 사용자의 브리핑과 알림이 이 실행의 대상에 들지 않는지 확인한다.
+- 일반 [브리핑 일정](../../../../backend/core/src/main/java/com/bifos/assistant/task/application/BriefingSchedules.java)은 평가 사용자를 제외한다. 평가 사용자만 대상으로 한 즉시 발화 진입점에서 실행에 묶인 한 건의 `BRIEFING` 작업과 큐 행을 만들고, [TaskRunStarter](../../../../backend/core/src/main/java/com/bifos/assistant/task/application/TaskRunStarter.java)의 기존 시작과 종료를 사용한다. PR3의 가상 소식은 제품이 읽는 브리핑 연결의 입력으로 제공한다. 사용자 메시지 없이 평가 사용자의 기본 대화에 도착했는지 보고, 일반 사용자의 브리핑과 알림이 이 실행의 대상에 들지 않는지 확인한다.
 
 ### 브라우저 인증과 화면 관측
 
 제품 화면을 여는 시나리오에 한해 품질 실행기가 웹의 평가 전용 라우트에 일회용 교환권을 전달한다. 웹 라우트는 Control Plane에서 교환권을 검증하고 현재 실행에 묶인 서버 세션을 만든다. 브라우저에는 평가 라우트에만 보내는 보안 쿠키를 둔다. 세션을 받는 지점은 일반 Google 로그인과 분리한다. 평가 라우트는 제품의 채팅과 플러그인 화면 컴포넌트를 재사용하고, [웹의 Control Plane 요청](../../../../web/src/lib/control-plane.ts)은 이 라우트에서 실행 전용 JWT를 전달한다. [Auth.js 로그인](../../../../web/src/auth.ts)은 일반 사용자 로그인에 쓰고, 평가 실행에 관리자 쿠키를 전달하지 않는다. PR2의 외부 테스트 상점은 별도 가상 계정과 브라우저 컨텍스트를 쓴다.
 
 - JWT에는 평가 전용 목적, 실행 ID, 평가 사용자 ID, 발급 시각과 만료를 넣는다. 일회용 교환권은 Control Plane 메모리에 최대 1분간 두고 실행 마감까지 쓸 수 있다. 실행과 사용자를 확인한 뒤 한 번만 소비한다.
-- [ControlPlaneJwtFilter](../../../../backend/src/main/java/com/bifos/assistant/shared/auth/ControlPlaneJwtFilter.java)는 평가 전용 토큰의 서명과 만료를 확인하고, 발급 시점부터 30분을 넘는 토큰을 거절한다. 품질 모듈이 구현한 인증 포트는 요청마다 실행이 열려 있는지, 토큰의 실행 ID와 평가 사용자 ID가 요청과 같은지, 토큰 만료가 실행 마감보다 늦지 않은지 확인한다. 실행 종료, 정리 격리 또는 재기동 복구 시 거절한다. 메서드와 경로 허용 목록은 채팅 화면의 평가 대화 조회와 플러그인 상세의 가상 버전 조회에 필요한 API로 한정한다. 전용 조회가 실행에 속한 자료만 고른다. 다른 대화나 공유 에이전트, 운영 카탈로그, 관리자 API에는 권한이 없다.
-- [AllowedUserResolver](../../../../backend/src/main/java/com/bifos/assistant/user/application/AllowedUserResolver.java)의 일반 토큰 경로는 평가 사용자를 계속 거절한다. 전용 분기의 사용자 조회는 평가 표시와 활성 상태까지 확인한다. [SignInPolicy](../../../../backend/src/main/java/com/bifos/assistant/people/application/SignInPolicy.java)의 일반 로그인 허용과 첫 로그인 처리도 평가 사용자를 계속 거절한다.
+- [ControlPlaneJwtFilter](../../../../backend/core/src/main/java/com/bifos/assistant/shared/auth/ControlPlaneJwtFilter.java)는 평가 전용 토큰의 서명과 만료를 확인하고, 발급 시점부터 30분을 넘는 토큰을 거절한다. 품질 모듈이 구현한 인증 포트는 요청마다 실행이 열려 있는지, 토큰의 실행 ID와 평가 사용자 ID가 요청과 같은지, 토큰 만료가 실행 마감보다 늦지 않은지 확인한다. 실행 종료, 정리 격리 또는 재기동 복구 시 거절한다. 메서드와 경로 허용 목록은 채팅 화면의 평가 대화 조회와 플러그인 상세의 가상 버전 조회에 필요한 API로 한정한다. 전용 조회가 실행에 속한 자료만 고른다. 다른 대화나 공유 에이전트, 운영 카탈로그, 관리자 API에는 권한이 없다.
+- [AllowedUserResolver](../../../../backend/core/src/main/java/com/bifos/assistant/user/application/AllowedUserResolver.java)의 일반 토큰 경로는 평가 사용자를 계속 거절한다. 전용 분기의 사용자 조회는 평가 표시와 활성 상태까지 확인한다. [SignInPolicy](../../../../backend/core/src/main/java/com/bifos/assistant/people/application/SignInPolicy.java)의 일반 로그인 허용과 첫 로그인 처리도 평가 사용자를 계속 거절한다.
 
 화면 확인은 [기존 모바일 브라우저 검사](../../../../web/test/browser/shell.spec.ts)의 `visualViewport` 재현 방법을 제품 화면에 적용한다. 입력창에 초점을 주고 줄어든 영역에서 탭 바와 입력창의 상대 위치를 본 뒤, 영역과 초점을 되돌려 위치가 복원됐는지 본다. 플러그인 상세의 [버전 표시](../../../../web/packages/shared/src/components/connector/connector-identity.tsx)에 대해 가상 카탈로그 값과 비교한다. 결과에 브라우저와 시뮬레이션 범위를 남긴다.
 
 ## 실패와 일관성
 
-- [EvalRuns](../../../../backend/src/main/java/com/bifos/assistant/quality/application/EvalRuns.java)의 평가 사용자 행 잠금을 설치 전체의 실행 슬롯으로 바꾼다. 점유한 `quality_run` 행의 새 컬럼에 공통 값을 넣고 유일 제약으로 한 건만 허용한다. 나머지 행은 NULL이다. Control Plane의 공통 시작 잠금은 DB 트랜잭션이 커밋될 때까지 유지한다. 그 트랜잭션에서 점유 확인과 실행 생성 또는 예약 건너뜀을 저장하고, 커밋된 실행만 밖에서 시작한다. 수동 시나리오, 수동 묶음, 일일 시나리오, 주간 묶음이 이 경로를 공유한다. 슬롯 전환 배포 전에 구버전 묶음 실행을 끝내고 구버전 시작 경로를 내린다. 배포 뒤 확인은 슬롯에 참여하지 않는다.
+- [EvalRuns](../../../../backend/core/src/main/java/com/bifos/assistant/quality/application/EvalRuns.java)의 평가 사용자 행 잠금을 설치 전체의 실행 슬롯으로 바꾼다. 점유한 `quality_run` 행의 새 컬럼에 공통 값을 넣고 유일 제약으로 한 건만 허용한다. 나머지 행은 NULL이다. Control Plane의 공통 시작 잠금은 DB 트랜잭션이 커밋될 때까지 유지한다. 그 트랜잭션에서 점유 확인과 실행 생성 또는 예약 건너뜀을 저장하고, 커밋된 실행만 밖에서 시작한다. 수동 시나리오, 수동 묶음, 일일 시나리오, 주간 묶음이 이 경로를 공유한다. 슬롯 전환 배포 전에 구버전 묶음 실행을 끝내고 구버전 시작 경로를 내린다. 배포 뒤 확인은 슬롯에 참여하지 않는다.
 - 단계가 대화, 예약, 가상 서비스 상태나 브라우저 세션을 만들 때 같은 저장 경계에서 실행과 연결한다. 위임 작업은 자식에서 루트까지 거슬러 시작한 시나리오를 찾는다. 기존 [평가 정리](../agent-quality/design.md#비우기)의 닫기와 재시도를 쓰되, 묶음 평가의 시각 기반 예약 정리에서도 실행에 연결된 다른 작업은 제외한다. 다음 실행을 시작하기 전에 열린 카드, 예약, 탭과 공유 상태를 정리한다. 대화에서 쓸 가상 기억과 연결은 배포 뒤 확인이 쓰는 것과 구분해, 두 실행이 서로의 값을 고치지 않게 한다. 읽기용 상세와 가상 재현 증거는 기존 보존 기간 내에 제공한다.
 - Control Plane 한 대를 전제로 한다. 재기동할 때 이전 실행의 결과와 남은 평가 작업부터 복구한다. 시작했으나 끝나지 않은 단계는 중단, 시도하지 않은 단계는 미실행으로 적고 제품의 기대 불일치와 구분한다. 정리가 끝나면 종료 기록과 슬롯 반납을 같은 트랜잭션에 적는다. 정리가 제한 시간까지 끝나지 않으면 이전 실행의 세션과 발화 권한을 끊고 남은 자원을 격리한다. 종료 트랜잭션에 정리 미완료와 격리 자원을 적고 슬롯을 반납한다. 정리 작업은 남은 자원을 다시 치운다. 외부 쓰기나 카드 선택을 자동 재시도하지 않는다. 시간 초과와 준비 실패는 통과에 포함하지 않는다. PR1a 의 묶음 평가는 끊을 세션이 없어 격리 시각을 적고 슬롯을 놓으며, 남은 것은 [에이전트 품질 설계의 비우기](../agent-quality/design.md#비우기)대로 문항 대화로 찾아 다시 비운다. 세션 끊기는 PR4 가 더한다.
 - 상세 기록은 가상 관측값의 필요한 부분만 남긴다. 공식 계정 확인 결과에는 로그인과 읽기의 성공 여부와 민감하지 않은 실패 분류만 적고 화면, 응답 원문, 계정 정보는 저장하지 않는다. 보존 기간이 지나면 시나리오 결과의 단계 상세와 링크, 연결된 가상 자료를 함께 지운다. 실행 시각과 결과 요약만 남긴다.

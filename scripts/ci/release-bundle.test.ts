@@ -42,14 +42,14 @@ function gitRepo(t: test.TestContext) {
 test("gateway 입력은 Hermes 가 읽는 경로가 바뀔 때만 달라지고, 없는 경로는 건너뛴다", (t) => {
   const { dir, commit } = gitRepo(t);
   commit("hermes/plugins/fos-ctx/__init__.py", "a\n");
-  const first = commit("backend/src/main/java/com/bifos/assistant/mcp/A.java", "a\n");
+  const first = commit("backend/core/src/main/java/com/bifos/assistant/mcp/A.java", "a\n");
   const value = gatewayInputs(dir, first);
   assert.equal(value.split(";").length, 2);
-  assert.match(value, /^hermes\/plugins=[0-9a-f]{40};backend\/src\/main\/java\/com\/bifos\/assistant\/mcp=[0-9a-f]{40}$/);
+  assert.match(value, /^hermes\/plugins=[0-9a-f]{40};backend\/core\/src\/main\/java\/com\/bifos\/assistant\/mcp=[0-9a-f]{40}$/);
 
   // 목록 밖의 파일과 그 밖의 backend 코드는 gateway 입력이 아니다.
   const docs = commit("notes/a.txt", "a\n");
-  const other = commit("backend/src/main/java/com/bifos/assistant/chat/B.java", "b\n");
+  const other = commit("backend/core/src/main/java/com/bifos/assistant/chat/B.java", "b\n");
   assert.equal(gatewayInputs(dir, docs), value);
   assert.equal(gatewayInputs(dir, other), value);
 
@@ -62,7 +62,7 @@ test("gateway 입력은 Hermes 가 읽는 경로가 바뀔 때만 달라지고, 
 });
 
 test("지금 저장소에는 gateway 입력 경로가 모두 있다", () => {
-  for (const entry of ["hermes/plugins", "connectors", "backend/src/main/java/com/bifos/assistant/mcp"]) {
+  for (const entry of ["hermes/plugins", "connectors", "backend/core/src/main/java/com/bifos/assistant/mcp"]) {
     assert.ok(GATEWAY_INPUT_PATHS.includes(entry), entry);
     assert.ok(existsSync(join(ROOT, entry)), entry);
   }

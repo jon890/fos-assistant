@@ -15,5 +15,5 @@ import와 package 선언 및 문자열은 전체 이름 검사에서 뺀다.
 
 ## 이 저장소의 사례
 
-[ArchitectureRules.java](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)에서 확인한다.
+[ArchitectureRules.java](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)에서 확인한다.
 ArchitectureRules는 이름이 같은 Spring과 Jakarta Transactional을 함께 써 전체 이름 허용 주석을 단다.

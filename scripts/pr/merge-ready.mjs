@@ -47,7 +47,7 @@ export const DEFAULT_RULES = {
     "^(\\.github/workflows/|scripts/(ci|pr)/(?![^/]*\\.test\\.)|scripts/dev/check-local\\.ts$)",
   ],
   sharedGroups: {
-    migration: "^backend/src/main/(resources/db/migration/|java/db/migration/)",
+    migration: "^backend/(?:src/main|core/src/main)/(?:resources/db/migration/|java/db/migration/)",
     hermes_contract: [
       "^hermes/docs/contract/[^/]+[.]md$",
       "^connectors/[^/]+/tests/contracts?\\.test\\.ts$",

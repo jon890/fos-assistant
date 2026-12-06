@@ -4,7 +4,7 @@
 
 휴대폰에서 비서와의 대화방 하나로 일을 맡기고, 오래 걸리거나 확인이 필요한 일은 맡긴 일 카드로 다시 찾는 기능이다. 합의한 변경과 단계는 [스펙](spec.md)이 갖고, 이 파일은 지금 동작하는 것을 적고, 남은 일은 맨 아래 「뒤에 할 것」 에 모은다.
 
-covers: `backend/src/main/java/com/bifos/assistant/connector/handoff/application/ConnectorHandoffs.java`, `backend/src/main/java/com/bifos/assistant/connector/handoff/application/HandoffButtons.java`, `web/src/components/chat/use-conversation-handoffs.tsx`, `web/src/components/chat/use-conversation-todo.tsx`, `backend/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedTaskCards.java`, `backend/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedTaskStop.java`, `backend/src/main/java/com/bifos/assistant/usage/execution/application/ExecutionProgress.java`, `web/src/components/chat/task-card.tsx`, `web/src/components/chat/task-card-menu.tsx`
+covers: `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/ConnectorHandoffs.java`, `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/HandoffButtons.java`, `web/src/components/chat/use-conversation-handoffs.tsx`, `web/src/components/chat/use-conversation-todo.tsx`, `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedTaskCards.java`, `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedTaskStop.java`, `backend/core/src/main/java/com/bifos/assistant/usage/execution/application/ExecutionProgress.java`, `web/src/components/chat/task-card.tsx`, `web/src/components/chat/task-card-menu.tsx`
 
 ## 요구
 

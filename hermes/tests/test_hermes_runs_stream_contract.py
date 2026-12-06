@@ -79,7 +79,7 @@ class RunsStreamContractTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_actual_transport_assigns_ids_and_sequence_to_fixture_events(self):
         fixture = Path(__file__).resolve().parents[2] / (
-            "backend/src/test/resources/hermes/%s/events.sse" % contract.HERMES_VERSION)
+            "backend/core/src/testFixtures/resources/hermes/%s/events.sse" % contract.HERMES_VERSION)
         samples = []
         for frame in fixture.read_text().split("\n\n"):
             data = [line for line in frame.splitlines() if line.startswith("data:")]

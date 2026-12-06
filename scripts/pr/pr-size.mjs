@@ -26,10 +26,11 @@ export function excluded(file) {
 const PRODUCTION_PATHS = [/^connectors\/[^/]+\/skills\/[^/]+\/SKILL\.md$/];
 
 // 시험과 문서는 규모를 표시하되 운영 코드 경고 기준에는 넣지 않는다.
+// testFixtures 는 테스트 도우미라 시험으로 센다.
 export function category(file) {
   if (PRODUCTION_PATHS.some(pattern => pattern.test(file))) return "production";
   if (/\.md$/i.test(file) || /(^|\/)docs\//.test(file)) return "docs";
-  if (/(^|\/)(test|tests|e2e)\//.test(file) || /\.(test|spec)\.[^/]+$/.test(file)) return "tests";
+  if (/(^|\/)(test|tests|e2e|testFixtures)\//.test(file) || /\.(test|spec)\.[^/]+$/.test(file)) return "tests";
   return "production";
 }
 
@@ -124,7 +125,7 @@ export function compare(base, head, cwd) {
 }
 
 function area(file) {
-  const feature = /^(backend\/src\/(?:main|test)\/java\/com\/bifos\/assistant\/[^/]+|web\/src\/(?:app|features)\/[^/]+|connectors\/[^/]+)(?=\/)/.exec(file);
+  const feature = /^(backend\/(?:src|(?:core|admin|app)\/src)\/(?:main|test|testFixtures)\/java\/com\/bifos\/assistant\/[^/]+|web\/src\/(?:app|features)\/[^/]+|connectors\/[^/]+)(?=\/)/.exec(file);
   return feature?.[1] || file.split("/")[0];
 }
 

@@ -187,7 +187,7 @@ Hermes session 은 살펴보기마다 새로 연다. 같은 session 을 `session
 사용자가 대화를 지우는 길(`ChatConversationManagement.delete`)만 사건을 지운다. 사용자가 그 대화의 기록을 잊으라고 한 것이기 때문이다. 정리 작업 자체는 사건을 지우지 않는다.
 `CHECK_RUN` 자리는 사용자가 지운 것이 아니라 시스템이 다 쓴 자리를 닫은 것이다. 살펴보기의 `SURFACED` 사건과 제안의 반응은 다음 살펴보기와 판단 피드백이 읽는 기록이라 남긴다.
 마이그레이션은 스펙 DECISION5, REQ4 가 "지운 대화의 판단 피드백이 남지 않는다" 를 요구하므로 지운다.
-`backend/src/test/resources/purge/tables.tsv` 의 `decision_feedback_event` 와 `proactive_check` 줄의 근거를 PR1 에서 이 구분으로 고친다.
+`backend/core/src/testFixtures/resources/purge/tables.tsv` 의 `decision_feedback_event` 와 `proactive_check` 줄의 근거를 PR1 에서 이 구분으로 고친다.
 
 ## 실패와 일관성
 

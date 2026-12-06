@@ -39,8 +39,8 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
 
 아래는 지금 Control Plane 에 남은 서비스 전용 흔적이다. 고치지 않고 적어 두며, 그 기능을 고치는 PR 이 플러그인 선언으로 옮긴다.
 
-- `backend/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java` 는 에이전트가 열지 않을 금융과 정부 사이트의 기본 목록을 갖는다. 서비스 중립 검사의 예외 목록에 있다.
-- `backend/src/main/java/com/bifos/assistant/connector/financial/application/ConnectorConditionalSnapshot.java` 는 조건주문의 칸 이름과 상태 값을 직접 안다. 증권 플러그인 하나의 조건주문 모양이 Control Plane 의 검증 코드에 들어 있다.
+- `backend/core/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java` 는 에이전트가 열지 않을 금융과 정부 사이트의 기본 목록을 갖는다. 서비스 중립 검사의 예외 목록에 있다.
+- `backend/core/src/main/java/com/bifos/assistant/connector/financial/application/ConnectorConditionalSnapshot.java` 는 조건주문의 칸 이름과 상태 값을 직접 안다. 증권 플러그인 하나의 조건주문 모양이 Control Plane 의 검증 코드에 들어 있다.
 
 ## 사용자와 profile, 에이전트, 대화
 

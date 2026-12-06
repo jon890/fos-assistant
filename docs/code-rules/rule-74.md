@@ -2,7 +2,7 @@
 
 ConfigurationProperties는 config 패키지에 둔다.
 
-검사: [CONFIGURATION_PROPERTIES_IN_CONFIG](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [CONFIGURATION_PROPERTIES_IN_CONFIG](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -15,7 +15,7 @@ shared 패키지는 보지 않는다. 마지막 패키지 이름이 config가 �
 
 ## 이 저장소의 사례
 
-[PackageLayoutRulesTest.java](../../backend/src/test/java/com/bifos/assistant/architecture/PackageLayoutRulesTest.java)에서 확인한다.
+[PackageLayoutRulesTest.java](../../backend/app/src/test/java/com/bifos/assistant/architecture/PackageLayoutRulesTest.java)에서 확인한다.
 PackageLayoutRulesTest의 fixture가 config 안의 설정은 통과시키고 밖의 설정은 거절하는 것을 보인다.
 
 결정과 근거는 [ADR-20261015 / package-layout](../../backend/docs/adr/ADR-20261015-package-layout.md)가, 책임과 실행 절차는 [code-architecture.md](../../backend/docs/code-architecture.md)가 갖는다.

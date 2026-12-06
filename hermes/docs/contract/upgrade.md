@@ -15,7 +15,7 @@ provider 를 바꿔도 Control Plane 은 profile 바인딩, 요청한 모델과 
 #### 가짜 Hermes 로 확인할 수 있는 것
 
 여기서 가짜 Hermes 는 HTTP 응답 fixture, backend 의 stub 과 mock, 가짜 Hermes 모듈과 임시 SQLite 저장소를 포함한다.
-시험 이름은 `backend/src/test/java/com/bifos/assistant/` 와 `hermes/tests/` 아래의 파일을 가리킨다.
+테스트 이름은 `backend/core/src/test/java/com/bifos/assistant/`, `backend/app/src/test/java/com/bifos/assistant/`, `backend/core/src/testFixtures/java/com/bifos/assistant/` 와 `hermes/tests/` 아래의 파일을 가리킨다.
 응답을 어떻게 읽고 요청을 어떻게 보내는지 확인하는 범위이며, 실제 provider 의 지원과 청구 방식을 증명하지 않는다.
 
 | 지점 | 유지할 계약 | 시험 |

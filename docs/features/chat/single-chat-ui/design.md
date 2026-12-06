@@ -247,7 +247,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 `assistant.json` 이 없는 표준 플러그인(`connector_manifest.py` 의 표준 항목)은 사례를 선언하지 못한다. 그런 플러그인의 사례가 필요해지면 선언 파일을 두는 일부터 한다.
 묶음에는 안정으로 선언한 플러그인(`tier: "stable"`)의 사례만 들어간다. 실험 플러그인의 사례는 연결 여부와 관계없이 위와 아래 묶음 모두에서 빠진다. 규칙은 [안정 플러그인과 실험 플러그인](../../connectors/connector-tiers/design.md)이 갖는다.
 
-**플러그인이 필요 없는 사례**는 Control Plane 의 자원 파일(`backend/src/main/resources/use-cases/general.json`) 하나에 같은 모양으로 둔다(PR2). 읽지 못하거나 틀리면 기동이 멈춘다. 관리자 편집은 없다(spec DECISION36). 사용 사례 API 의 서버 쪽(`usecase` 패키지 전체)은 PR2 가 만들고 PR1b2 의 화면은 그 응답을 읽기만 한다(코디네이터 나눔 2026-11-30).
+**플러그인이 필요 없는 사례**는 Control Plane 의 자원 파일(`backend/core/src/main/resources/use-cases/general.json`) 하나에 같은 모양으로 둔다(PR2). 읽지 못하거나 틀리면 기동이 멈춘다. 관리자 편집은 없다(spec DECISION36). 사용 사례 API 의 서버 쪽(`usecase` 패키지 전체)은 PR2 가 만들고 PR1b2 의 화면은 그 응답을 읽기만 한다(코디네이터 나눔 2026-11-30).
 
 **묶음.** `GET /api/v1/use-cases` 가 요청자의 위와 아래 묶음을 준다(PR2). 응답은 `{available: Card[], connectable: Card[]}` 이고 `Card = {connectorId, connectorTitle, id, title, prompt, description, category, icon}` 다. 선언하지 않은 `category` 와 `icon` 은 null 이다. 플러그인이 필요 없는 사례는 `connectorId` 와 `connectorTitle` 이 null 이다. 웹(PR1b2)은 이 모양으로 화면을 먼저 만들고, Control Plane 이 아직 이 경로를 갖지 않으면(404) 두 묶음을 비워 빈 상태를 보인다. 모양이 틀린 카드와 플러그인 번호가 없는 아래 카드는 버린다(`lib/use-cases.ts`).
 
@@ -452,7 +452,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | REQ12 | 통합 테스트(가짜 Hermes): 답이 기본 대화에 남고 `MORNING_BRIEFING` 이 생기고 푸시를 보냄, 22시~07시에 끝나면 알림 없음, `[SILENT]` 와 연결 없음은 대화와 알림 모두 없음(연결 없음은 Hermes 를 부르지 않음). 브리핑 트리에서 판정 plugin 을 확인한 전문 에이전트에게 맡길 수 있고 다른 살펴보기 트리는 지금처럼 `CHECK_TARGET` 으로 거절. 맡은 전문 에이전트의 셸과 브라우저 조작을 tool-guard 가 막음. 브리핑 트리의 플러그인 쓰기가 승인 카드, `DESTRUCTIVE` 거절. 날을 넘긴 브리핑의 입력에 요약 단락이 붙음. 계약 테스트(`WakeWriteBoundaryContractTest` 옆): 브리핑 트리의 경계. `McpMemoryRememberToolTest`: 바깥 도구를 쓰지 않은 브리핑 뒤 사람의 turn 이 조건 5 로 내려가지 않고, 맡긴 실행이 메일을 읽은 브리핑 뒤에는 조건 4 로 제안이 되고, 그 브리핑이 기본 대화의 어제 session 이면 오늘 session 의 기억은 바로 저장됨. 브리핑 트리가 살펴보기의 도구 호출·맡기기 상한에 닿아도 멈추지 않음 |
 | REQ13 | 통합 테스트: `NEW_PER_RUN`·`SINGLE` 작업이 모두 기본 대화에서 돌고 새 대화를 만들지 않음, `[SILENT]` 가 대화를 숨기지 않고 응답에 조용히 끝남이 붙음, 날을 넘긴 예약 turn 이 요약 뒤에 돎. 살펴보기 답과 보관함 자동 답이 옮긴 줄을 한 번 남김, 무소식은 옮기지 않음. 기본 대화를 읽으면 열지 않은 보고가 열림. 평가 실행(`DeployCheckRunner`)이 기본 대화를 지우지 않음. 예약 turn 이 기본 대화의 모델 선택을 바꾸지 않음. 메시지를 남기기 전에 실패한 발화의 알림 갈 곳이 작업. 옮긴 줄과 알림 줄이 답 뒤에 있어도 다시 생성이 됨. 옮긴 줄을 답장으로 집은 대화의 기억이 조건 4 로 제안이 됨. `McpMemoryRememberToolTest`: 바깥 도구를 쓰지 않은 예약 turn 뒤 사람의 turn 이 조건 5 로 내려가지 않고, 메일을 읽은 예약 turn 뒤에는 조건 4 로 제안이 되며, 맡긴 결과를 전한 자동 turn 뒤에는 지금처럼 제안이 됨. 보관함 대화의 대기 줄이 멈춤. 브라우저 테스트: 옮긴 줄의 첫 줄과 펼치기, 답장으로 집기, 접힌 조용한 예약 turn |
 
-품질 묶음은 기능 폴더 id 인 `single-chat-ui` 묶음 파일(`backend/src/main/resources/quality/bundles/single-chat-ui.json`)을 PR2 가 만든다. 플러그인이 필요 없는 사례의 글마다 한 문항이고, 답이 그 사례를 다루는지 본다. 사례 글이 바뀌면 문항도 바뀐다. 평가 문항은 평가 사용자의 보통 대화에서 돌아(DECISION10) 기본 대화에만 있는 동작(날 바뀜 요약, 옮긴 줄, 예약 turn)을 지나지 않는다. 그 동작은 위 표의 통합 테스트가 맡는다.
+품질 묶음은 기능 폴더 id 인 `single-chat-ui` 묶음 파일(`backend/core/src/main/resources/quality/bundles/single-chat-ui.json`)을 PR2 가 만든다. 플러그인이 필요 없는 사례의 글마다 한 문항이고, 답이 그 사례를 다루는지 본다. 사례 글이 바뀌면 문항도 바뀐다. 평가 문항은 평가 사용자의 보통 대화에서 돌아(DECISION10) 기본 대화에만 있는 동작(날 바뀜 요약, 옮긴 줄, 예약 turn)을 지나지 않는다. 그 동작은 위 표의 통합 테스트가 맡는다.
 브리핑은 정한 시각에 도는 일이라 묶음 문항으로 돌릴 수 없다. PR5 를 배포한 뒤 사람 계정의 브리핑 시각을 가까운 시각으로 바꿔 한 번 왕복하고, 기본 대화의 답과 휴대폰 푸시, 푸시를 눌러 열리는 곳을 확인한다. 까닭은 PR5 본문에 적는다(AGENTS.md 「배포 뒤 기능 묶음을 돌려 보고, 묶음으로 못 보는 것만 왕복시켜 본다」). 카메라와 두 손가락 확대도 실제 휴대폰에서만 보이는 동작이라 PR3, PR4 를 배포한 뒤 한 번씩 본다.
 
 ## PR 나눔

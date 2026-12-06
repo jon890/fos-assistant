@@ -96,12 +96,7 @@ const HEALTH_TIMEOUT_MS = 90_000;
  */
 const PRICING_CATALOG = join(
   ROOT,
-  "backend",
-  "src",
-  "test",
-  "resources",
-  "pricing",
-  "models-dev-sample.json",
+  "backend/core/src/testFixtures/resources/pricing/models-dev-sample.json",
 );
 
 const SCENARIOS: readonly Scenario[] = [
@@ -181,7 +176,7 @@ const SCENARIOS: readonly Scenario[] = [
 ];
 
 /** `smokeBundle` 이 classpath 를 모으는 폴더다. `backend/build.gradle.kts` 의 `smokeBundle` 과 같은 자리다. */
-const SMOKE_BUNDLE_DIR = join(ROOT, "backend", "build", "smoke-bundle");
+const SMOKE_BUNDLE_DIR = join(ROOT, "backend", "app", "build", "smoke-bundle");
 
 /**
  * 컴파일과 classpath 모으기를 기동 전에 한 번 끝낸다.
@@ -294,7 +289,7 @@ function startControlPlane(
       SERVER_PORT: String(appPort),
       ASSISTANT_JWT_SECRET: JWT_SECRET,
       // 관찰 본문 저장은 공개 검사 전용 KEK만 쓴다.
-      ASSISTANT_DATA_ENCRYPTION_KEK_FILE: join(ROOT, "backend/src/test/resources/data-encryption/test-kek.keys"),
+      ASSISTANT_DATA_ENCRYPTION_KEK_FILE: join(ROOT, "backend/core/src/testFixtures/resources/data-encryption/test-kek.keys"),
       ASSISTANT_DATA_ENCRYPTION_ACTIVE_KEK_ID: "test-kek-1",
       // 검사는 같은 사용자로 짧은 시간에 플러그인을 여러 번 부른다. 기본값 10회에 걸리지 않게 올린다.
       ASSISTANT_CONNECTOR_CALLS_PER_MINUTE: "1000",

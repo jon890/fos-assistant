@@ -584,7 +584,7 @@ test("운영 SDK·manifest는 주문과 조건주문의 만들기와 취소만 �
     const dtos = await readFile(
       joinRoot(
         root,
-        "backend/src/main/java/com/bifos/assistant/connector/financial/presentation/ConnectorExecutionClaimDtos.java",
+        "backend/core/src/main/java/com/bifos/assistant/connector/financial/presentation/ConnectorExecutionClaimDtos.java",
       ),
       "utf8",
     );
@@ -594,7 +594,7 @@ test("운영 SDK·manifest는 주문과 조건주문의 만들기와 취소만 �
     const mvc = await readFile(
       joinRoot(
         root,
-        "backend/src/test/java/com/bifos/assistant/connector/ConnectorExecutionClaimMvcTest.java",
+        "backend/app/src/test/java/com/bifos/assistant/connector/ConnectorExecutionClaimMvcTest.java",
       ),
       "utf8",
     );
@@ -604,7 +604,7 @@ test("운영 SDK·manifest는 주문과 조건주문의 만들기와 취소만 �
     const codec = await readFile(
       joinRoot(
         root,
-        "backend/src/main/java/com/bifos/assistant/connector/financial/application/ConnectorExecutionClaimCodec.java",
+        "backend/core/src/main/java/com/bifos/assistant/connector/financial/application/ConnectorExecutionClaimCodec.java",
       ),
       "utf8",
     );
@@ -612,7 +612,7 @@ test("운영 SDK·manifest는 주문과 조건주문의 만들기와 취소만 �
     const claimsSource = await readFile(
       joinRoot(
         root,
-        "backend/src/main/java/com/bifos/assistant/connector/financial/application/ConnectorExecutionClaims.java",
+        "backend/core/src/main/java/com/bifos/assistant/connector/financial/application/ConnectorExecutionClaims.java",
       ),
       "utf8",
     );

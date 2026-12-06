@@ -202,6 +202,6 @@
 
 ### 적용 범위
 
-`backend/src/main/java/com/bifos/assistant` 의 최상위 패키지 가운데 `shared` 를 뺀 것, 그리고 새 `admin`.
+`backend/core/src/main/java/com/bifos/assistant` 의 최상위 패키지 가운데 `shared` 를 뺀 것, 그리고 새 `admin`.
 `shared` 의 패키지 구성과 `LivePropertiesConfig` 는 이번에 바꾸지 않는다.
 패키지마다 맡는 책임은 [`backend/docs/code-architecture.md`](../code-architecture.md) 가, 검사는 `ArchitectureRules.java` 가 갖는다.

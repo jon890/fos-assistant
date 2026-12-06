@@ -197,7 +197,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 | REQ5 | backend 통합 테스트로 가짜 카탈로그의 `briefing` 선언과 가짜 `call` 결과를 두고, 가짜 Hermes 가 `[SILENT]` 를 답할 때 그 줄이 답이 되고 푸시가 한 건인지, 줄이 비면 지금처럼 남기지 않는지 본다. 덧붙이기 검사는 없다([브리핑 줄 설계](../briefing-lines/design.md)). 꼭 넣을 줄의 검사 규칙은 단위 테스트다 |
 | REQ6 | backend 통합 테스트로 해제가 작업을 멈추고 다시 연결이 다음 시각을 다시 계산해 켜는지, 사람이 멈춘 작업과 지운 작업은 그대로인지, 상한이면 연결 응답이 `LIMIT_REACHED` 인지, 매일 돌기가 해제된 연결의 켜진 작업을 멈추는지 본다. 웹은 `task.ts` 의 말일 읽기 단위 테스트와 연결 화면의 안내 컴포넌트 테스트다 |
 
-배포 뒤에는 `spending-review` 묶음(`backend/src/main/resources/quality/bundles/spending-review.json`)을 평가 전용 사용자로 돌린다. 위 「묶음 문항」 의 `requires` 로, 평가 전용 사용자에게 정기 작업을 선언한 플러그인 연결이 없으면 그 문항은 건너뜀이다. 연결을 갖추는 일은 운영 저장소의 확인 항목이다.
+배포 뒤에는 `spending-review` 묶음(`backend/core/src/main/resources/quality/bundles/spending-review.json`)을 평가 전용 사용자로 돌린다. 위 "묶음 문항" 의 `requires` 로, 평가 전용 사용자에게 정기 작업을 선언한 플러그인 연결이 없으면 그 문항은 건너뜀이다. 연결을 갖추는 일은 운영 저장소의 확인 항목이다.
 묶음 형식(`requires`, 자리 값)의 검사는 `quality` 의 묶음 읽기 단위 테스트가 본다.
 말일 발화와 실제 가계부 연결, 브리핑의 꼭 넣을 줄은 묶음 문항이 타지 않는 길이라 배포 뒤 사람 계정으로 한 번씩 왕복시켜 본다(spec 「요구사항과 인수 조건」).
 

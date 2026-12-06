@@ -16,7 +16,7 @@ export const USAGE = `사용법:
   node scripts/dev/run-eval.ts [--bundle <묶음 id>]... [--tier <모델 단계>] [--poll-seconds <초>] [--max-wait-minutes <분>]
   node scripts/dev/run-eval.ts [--bundle <묶음 id>]... --provider <provider> --model <모델 id> [--reasoning-effort <강도>] [--allow-paid]
 
---bundle 을 적지 않으면 모든 묶음을 돌린다. 묶음 id 는 backend/src/main/resources/quality/bundles/ 의 파일 이름이다.
+--bundle 을 적지 않으면 모든 묶음을 돌린다. 묶음 id 는 backend/core/src/main/resources/quality/bundles/ 의 파일 이름이다.
 --tier 는 ${TIERS.join(", ")} 가운데 하나다. 없으면 평가 사용자에게 걸리는 기본 단계다.
 --provider 와 --model 은 단계 대신 모델을 고정한다. 문항 대화의 모든 실행이 그 모델로 돌고, 다른 모델로 돈 실행이 있으면 그 문항은 MODEL_MISMATCH 다.
   --tier 와 함께 쓰지 못한다. provider 가 ${FREE_ONLY_PROVIDERS.join(", ")} 이면 모델 id 가 ":free" 로 끝나야 한다. 유료 모델을 일부러 돌릴 때만 --allow-paid 를 준다.

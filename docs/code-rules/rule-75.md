@@ -2,7 +2,7 @@
 
 application 직하의 클래스는 상한을 넘지 않는다.
 
-검사: [APPLICATION_PACKAGE_SIZE](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [APPLICATION_PACKAGE_SIZE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
