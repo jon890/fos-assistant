@@ -4,13 +4,15 @@
  * Node 테스트가 읽는 런타임 모듈이라 상대 import 를 쓴다(rule-59).
  */
 import type { AgentLabel } from "./delegation.ts";
+import { safeDelegatedAsks, type DelegatedAsk } from "./delegated-ask.ts";
 import { keepValidRows } from "../../packages/shared/src/lib/control-plane-log.ts";
-import type { TaskCard } from "./task-card.ts";
+import { taskStateText, type TaskCard } from "./task-card.ts";
 import {
   safeProgress,
   taskProgressLine,
   type TaskProgress,
 } from "./task-progress.ts";
+import { safeWorkReport, type WorkReport } from "./work-report.ts";
 
 /** 하위 작업 줄의 상태다. 서버의 `SubtaskLineState` 와 같은 값이다 */
 export type SubtaskLineState =
@@ -47,6 +49,12 @@ export type SubtaskLine = {
   progress: TaskProgress | null;
   handoffIds: string[];
   approvalIds: string[];
+  /** 이 줄의 맡은 에이전트와 그 아래 맡긴 실행이 올린 질문 카드다(delegated-ask design 「카드 응답」). 없을 수 있다(`TaskCard.asks`) */
+  asks?: DelegatedAsk[];
+  /** 맡은 에이전트가 남긴 마지막 보고다. 없으면 null 이고 지금처럼 상태 문구와 결과 글만 보인다(spec DECISION45) */
+  report: WorkReport | null;
+  /** 이 하위 작업의 모든 실행이 마친 도구 호출 수다. 「작업 과정 보기(조작 N번)」 의 N 이다(spec DECISION58) */
+  stepCount: number;
 };
 
 /** 줄 결과 읽기의 답이다. `text` 는 맡은 에이전트가 쓴 글이라 화면은 바깥 글로 그린다 */
@@ -75,6 +83,13 @@ export function isMultiWork(card: TaskCard): boolean {
 export function workCardName(card: Pick<TaskCard, "workTitle">): string {
   const title = card.workTitle?.trim();
   return title ? title : "맡긴 일";
+}
+
+/** 일 카드 머리의 상태 글이다. 끝난 카드에 반영하지 않은 칸이 남았으면 「일부 끝남」 이다(spec DECISION49) */
+export function workStateText(card: Pick<TaskCard, "state" | "partial">) {
+  return card.state === "SUCCEEDED" && card.partial
+    ? "일부 끝남"
+    : taskStateText(card.state);
 }
 
 /**
@@ -198,5 +213,11 @@ function safeSubtaskLine(value: unknown): SubtaskLine | null {
     progress: safeProgress(row.progress),
     handoffIds: ids("handoffIds"),
     approvalIds: ids("approvalIds"),
+    asks: safeDelegatedAsks(row.asks),
+    report: safeWorkReport(row.report),
+    stepCount:
+      Number.isInteger(row.stepCount) && (row.stepCount as number) > 0
+        ? (row.stepCount as number)
+        : 0,
   };
 }
