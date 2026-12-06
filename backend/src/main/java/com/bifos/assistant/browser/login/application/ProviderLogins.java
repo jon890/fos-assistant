@@ -35,13 +35,13 @@ public class ProviderLogins {
 
 
     /**
-     * 고른 글({@code label})의 간편 로그인 단추를 누르고 계정 로그인 탭을 따라간 단계를 돌려준다. 카드에 보인 판단이 고른 제공자 단추나 기억한 방식의 글일
-     * 때만 누른다. 로그인 탭이 없으면 로그인 잠금을 잡고 새로 연다. 같은 글의 단추가 없으면 누르지 않고 새 선택지를 돌려준다.
+     * 고른 번호({@code choiceId})의 간편 로그인 단추를 누르고 계정 로그인 탭을 따라간 단계를 돌려준다. 카드에 보인 판단이 고른 제공자 단추나 기억한 방식의
+     * 번호일 때만 그 글의 단추를 누른다. 로그인 탭이 없으면 로그인 잠금을 잡고 새로 연다. 같은 글의 단추가 없으면 누르지 않고 새 선택지를 돌려준다.
      *
      * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}, 카드가 닫혔으면 {@code CONVERSATION_NOT_FOUND}, 사람이 쥐고
      * 있으면 {@code BROWSER_HUMAN_HELD}
      */
-    public LoginCardState method(Long userId, UUID key, String stuckTab, String label) {
+    public LoginCardState method(Long userId, UUID key, String stuckTab, String choiceId) {
         LoginEntry entry = logins.lockedLoginEntry(userId, key);
         try {
             entry.touchedAt = clock.instant();
@@ -55,10 +55,11 @@ public class ProviderLogins {
                 entry.step = LoginStep.UNKNOWN;
                 return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
             }
-            List<LoginMethod.Option> options = LoginJudging.options(entry.shown).stream().map(each -> new LoginMethod.Option(each.name(), each.label()))
-                .toList();
-            Optional<LoginMethod.Option> chosen = options.stream().filter(each -> each.label().equals(label)).findFirst()
-                .or(() -> savedLogins.method(userId, entry.site).filter(known -> label.equals(known.label()))
+            List<LoginCardState.Choice> shown = LoginJudging.providers(entry, entry.shown);
+            List<LoginMethod.Option> options = shown.stream().map(each -> new LoginMethod.Option(each.name(), each.label())).toList();
+            Optional<LoginMethod.Option> chosen = shown.stream().filter(each -> each.id().equals(choiceId)).findFirst()
+                .map(each -> new LoginMethod.Option(each.name(), each.label()))
+                .or(() -> savedLogins.method(userId, entry.site).filter(known -> LoginCards.method(known.name(), known.label()).id().equals(choiceId))
                     .map(known -> new LoginMethod.Option(known.name(), known.label())));
             Optional<Judged> pressed = chosen.flatMap(option -> steps.press(entry, option, options, true));
             if (pressed.isPresent()) {
@@ -71,7 +72,7 @@ public class ProviderLogins {
             entry.step = judged.step();
             LoginCardState state = LoginCards.state(entry, judged.form());
             return judged.form() == null ? state
-                : cards.offer(userId, entry.site, state, judged.form(), entry.progress.submitted().isPresent(), LoginJudging.options(entry.shown), true);
+                : cards.offer(userId, entry.site, state, judged.form(), entry.progress.submitted().isPresent(), LoginJudging.providers(entry, entry.shown), true);
         } finally {
             entry.lock.unlock();
         }

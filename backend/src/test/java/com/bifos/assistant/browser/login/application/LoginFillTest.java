@@ -18,7 +18,9 @@ import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -30,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -279,5 +282,67 @@ class LoginFillTest {
 
         assertThat(judged.submitted()).isFalse();
         assertThat(cdp.sent).isEmpty();
+    }
+
+
+    /** 그 흐름에서 우리가 값을 제출한 뒤의 진행 기록이다. */
+    private LoginEntry submitted(String answer) {
+        LoginEntry entry = shown(answer);
+        entry.progress = new LoginForm.Progress("accounts.example.com",
+            Optional.of(LoginStep.CREDENTIALS), ORIGIN - 1, Set.of("username", "password"), false);
+        return entry;
+    }
+
+
+    private static LoginValues one(String field, String value) {
+        return new LoginValues(Map.of(field, value.getBytes(StandardCharsets.UTF_8)));
+    }
+
+
+    @Test
+    @DisplayName("제출 뒤 보안 질문 화면에는 답 칸에 답을 넣고 제출하며, 2단계 인증 제출로 남긴다")
+    void fillsQuestionAnswer() {
+        elements = List.of(input(0, "text", "답"), button(1, "submit", "확인", 0));
+        LoginEntry entry = submitted("{\"login\": true, \"stage\": \"question\", \"answer\": 0, \"submit\": 1}");
+
+        Judged judged = fill.fill(entry, one("answer", "fos-test-answer")).orElseThrow();
+
+        assertThat(judged.submitted()).isTrue();
+        assertThat(typed).containsExactly("fos-test-answer");
+    }
+
+
+    @Test
+    @DisplayName("답과 그림 글자만 넣는 칸은 제출하기 전이거나 비밀번호 칸이 보이는 화면이면 넣지 않는다")
+    void oneTimeValuesKeepCodeBoundary() {
+        elements = List.of(input(0, "text", "답"), button(1, "submit", "확인", 0));
+        assertThat(fill.fill(shown("{\"login\": true, \"stage\": \"question\", \"answer\": 0}"), one("answer", "x")).orElseThrow().submitted())
+            .isFalse();
+
+        elements = List.of(input(0, "text", "글자"), input(1, "password", "비밀번호"), new LoginScreenDigest.Element(100_000, "img", "", "", "c.png"));
+        LoginEntry entry = submitted("{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 100000, \"field\": 0}}");
+        assertThat(fill.fill(entry, one("captcha", "x")).orElseThrow().submitted()).isFalse();
+        assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("로그인 칸과 함께인 그림 글자는 아이디, 비밀번호 다음에 같은 제출로 넣고, 카드가 그림 글자를 보내지 않았으면 칸만 넣는다")
+    void fillsCaptchaWithCredentials() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), input(2, "text", "글자"), button(3, "submit", "로그인", 0),
+            new LoginScreenDigest.Element(100_000, "img", "", "", "c.png"));
+        String answer = "{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 3, "
+            + "\"captcha\": {\"image\": 100000, \"field\": 2}}";
+
+        Map<String, byte[]> sent = new LinkedHashMap<>();
+        sent.put("username", USER.getBytes(StandardCharsets.UTF_8));
+        sent.put("password", SECRET.getBytes(StandardCharsets.UTF_8));
+        sent.put("captcha", "AB12".getBytes(StandardCharsets.UTF_8));
+        assertThat(fill.fill(shown(answer), new LoginValues(sent)).orElseThrow().submitted()).isTrue();
+        assertThat(typed).containsExactly(USER, SECRET, "AB12");
+
+        typed.clear();
+        assertThat(fill.fill(shown(answer), values()).orElseThrow().submitted()).isTrue();
+        assertThat(typed).containsExactly(USER, SECRET);
     }
 }

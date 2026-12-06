@@ -25,7 +25,33 @@ class LoginJudgmentReaderTest {
             new LoginScreenDigest.Element(4, "button", "button", "", "Google 로 계속하기"),
             new LoginScreenDigest.Element(5, "a", "", "", "비밀번호 찾기"),
             new LoginScreenDigest.Element(6, "input", "number", "", "인증번호"),
-            new LoginScreenDigest.Element(7, "div", "", "button", "카카오")));
+            new LoginScreenDigest.Element(7, "div", "", "button", "카카오"),
+            new LoginScreenDigest.Element(100_000, "img", "", "", "captcha.png")));
+
+
+    @Test
+    @DisplayName("보안 질문의 글과 답 칸, 그림 글자의 그림과 글자 칸, 다른 그림 단추를 번호로 받는다")
+    void readsQuestionAndCaptcha() {
+        LoginJudgment question = read("{\"login\": true, \"stage\": \"question\", \"question\": 2, \"answer\": 6}").orElseThrow();
+        LoginJudgment captcha = read("{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 100000, \"field\": 6, \"refresh\": 3}}")
+            .orElseThrow();
+
+        assertThat(question.stage()).isEqualTo(JudgeStage.QUESTION);
+        assertThat(List.of(question.question(), question.answer())).containsExactly(2, 6);
+        assertThat(captcha.stage()).isEqualTo(JudgeStage.CAPTCHA);
+        assertThat(captcha.captcha()).isEqualTo(new LoginJudgment.Captcha(100_000, 6, 3));
+    }
+
+
+    @Test
+    @DisplayName("답 칸이 비밀번호 칸이거나, 그림 번호가 그림 요소가 아니거나, 질문 번호가 글이 아니면 판단 실패다")
+    void rejectsWrongQuestionAndCaptchaKinds() {
+        assertThat(read("{\"login\": true, \"stage\": \"question\", \"question\": 2, \"answer\": 2}")).isEmpty();
+        assertThat(read("{\"login\": true, \"stage\": \"question\", \"question\": 77, \"answer\": 6}")).isEmpty();
+        assertThat(read("{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 3, \"field\": 6}}")).isEmpty();
+        assertThat(read("{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 100000, \"field\": 3}}")).isEmpty();
+        assertThat(read("{\"login\": true, \"stage\": \"captcha\", \"captcha\": 100000}")).isEmpty();
+    }
 
 
     @Test

@@ -80,6 +80,16 @@ final class LoginEntry {
     boolean methodMissing;
     /** 카드에서 고른 간편 로그인의 진행이다. 단추를 누르기 전에는 null 이다. */
     ProviderStage provider;
+    /** 카드로 받은 값을 칸에 넣고 제출한 횟수다. */
+    int submits;
+    /**
+     * 서버가 2단계 인증 요청 단추를 누른 때의 제출 횟수와 그 단추 글이다. 제출 한 번 뒤에 한 번만 누르고(누른 뒤 새 문서가 열려도 다시 누르지 않는다), 그 단추는
+     * 카드에 "다시 보내기" 로 남긴다(설계 「PR8 2단계 인증 요청」, 스펙 DECISION54).
+     */
+    int requestedAt = -1;
+    String requestedLabel;
+    /** 지금 요청에서 넣은 인증번호, 보안 질문의 답, 그림 글자다. 그 요청 안에서 시작한 판단의 요약에서 가리고 요청이 끝나면 비운다(설계 DECISION51). */
+    List<byte[]> oneTime = List.of();
     /** 이 로그인을 연 다시 로그인의 실행이다. 저장값을 꺼낸 작업 기록의 맥락이 된다. 사람이 카드에서 연 로그인은 null 이다 */
     Long originExecutionId;
     /** 단추 번호를 이 진행 기록에 묶는 임의 값이다. */
@@ -158,7 +168,7 @@ final class LoginEntry {
                 continue;
             }
             boolean resend = button.use() == ButtonUse.RESEND || Integer.valueOf(button.n()).equals(judgment.resend());
-            String id = Sha256.hex16(salt + "\n" + tab + "\n" + digest.timeOrigin() + "\n" + button.n() + "\n" + element.get().label());
+            String id = elementId("approval", tab, digest.timeOrigin(), button.n(), element.get().label());
             actions.put(id, new Pick(element.get(), digest.timeOrigin(), resend));
             shown.add(new LoginApproval.Action(id, element.get().label(), resend, button.use() == null ? null : button.use().name()));
         }
@@ -184,13 +194,22 @@ final class LoginEntry {
     }
 
 
-    /** 승인 화면의 기억을 모두 지운다. 사람이 값을 다시 넣었거나 처음부터 다시 할 때다. */
+    /**
+     * 카드에 올린 화면 단추의 번호다. (탭, 문서, 요소 번호, 글)과 이 기록의 임의 값으로 만들어 같은 문서의 같은 단추는 다시 읽어도 같고, 다른 기록이나 화면의
+     * 번호로는 누르지 못한다.
+     */
+    String elementId(String kind, String tab, double origin, int n, String label) {
+        return Sha256.hex16(salt + "\n" + kind + "\n" + tab + "\n" + origin + "\n" + n + "\n" + label);
+    }
+
+
     /** 저장값을 넣은 흐름이라 판단을 멈춘 동안인가. 카드로 받은 아이디가 있으면 그 값으로 가려 다시 판단한다({@link #savedFilled}). */
     boolean savedPaused() {
         return savedFilled && username == null;
     }
 
 
+    /** 승인 화면의 기억을 모두 지운다. 사람이 값을 다시 넣었거나 처음부터 다시 할 때다. */
     void forgetApproval() {
         approvalSeen = false;
         expiredBack = false;

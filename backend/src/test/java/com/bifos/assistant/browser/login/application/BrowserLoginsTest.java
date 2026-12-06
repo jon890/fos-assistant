@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -199,6 +200,32 @@ class BrowserLoginsTest {
         verify(driver).close(OWNER, "LOGIN1", Set.of());
         assertThat(released).hasValue(1);
         assertThat(ReflectionTestUtils.getField(logins, "entries").toString()).doesNotContain(SECRET);
+    }
+
+
+    @Test
+    @DisplayName("보안 질문의 답과 그림 글자는 제출한 요청 안에서만 쓰고 저장 후보와 진행 기록에 남기지 않는다")
+    void answerAndCaptchaAreNotKept() {
+        UUID key = UUID.randomUUID();
+        LoginValues first = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(first)))
+            .thenReturn(submittedJudged(LoginStep.QUESTION, form("https://nid.naver.com/question", 2, "answer"), submitted(LoginStep.CREDENTIALS)));
+        logins.submit(OWNER, key, STUCK, first);
+        LoginValues answer = values("answer", "seoul-elementary-7");
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(answer)))
+            .thenReturn(submittedJudged(LoginStep.CAPTCHA, form("https://nid.naver.com/captcha", 3, "captcha"), submitted(LoginStep.QUESTION)));
+        logins.submit(OWNER, key, STUCK, answer);
+        assertThat(ReflectionTestUtils.getField(logins, "entries").toString()).doesNotContain("seoul-elementary-7");
+
+        LoginValues captcha = values("captcha", "XK3P9");
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(captcha)))
+            .thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 4), submitted(LoginStep.CAPTCHA)));
+        LoginCardState done = logins.submit(OWNER, key, STUCK, captcha);
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+        assertThat(answer.get("answer")).get().satisfies(bytes -> assertThat(bytes).containsOnly((byte)0));
+        assertThat(captcha.get("captcha")).get().satisfies(bytes -> assertThat(bytes).containsOnly((byte)0));
     }
 
 
@@ -939,7 +966,7 @@ class BrowserLoginsTest {
 
         assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(state.fields()).containsExactly("username", "password");
-        assertThat(state.options()).containsExactly(new LoginCardState.Option("카카오", "kakao_login.png"));
+        assertThat(state.providers()).extracting(LoginCardState.Choice::name, LoginCardState.Choice::label).containsExactly(tuple("카카오", "kakao_login.png"));
         assertThat(state.screen()).isEqualTo(LoginCardState.SECONDARY);
     }
 

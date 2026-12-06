@@ -26,11 +26,14 @@ import java.util.List;
  * @param consent 정보 제공 동의의 항목 글과 허용 단추. 없으면 null 이다
  * @param accounts 계정 고르기의 계정 항목
  * @param blocked 제공자가 로그인을 막았다는 화면인가
+ * @param question 보안 질문 글 덩어리
+ * @param answer 보안 질문의 답 칸
+ * @param captcha 그림 글자 보안문자의 그림, 글자 칸, "다른 그림" 단추. 없으면 null 이다
  */
 public record LoginJudgment(
     boolean login, JudgeStage stage, Integer username, Integer password, Integer submit, List<Provider> providers, Integer code,
     List<Integer> codeRequests, List<Integer> guide, Integer remainingSeconds, boolean expired, List<Button> buttons, Integer resend,
-    Integer error, Consent consent, List<Integer> accounts, boolean blocked) {
+    Integer error, Consent consent, List<Integer> accounts, boolean blocked, Integer question, Integer answer, Captcha captcha) {
 
     public LoginJudgment {
         providers = List.copyOf(providers);
@@ -44,7 +47,7 @@ public record LoginJudgment(
     /** 로그인 화면이 아니라는 판단이다. */
     public static LoginJudgment notLogin() {
         return new LoginJudgment(false, null, null, null, null, List.of(), null, List.of(), List.of(), null, false, List.of(), null, null, null,
-            List.of(), false);
+            List.of(), false, null, null, null);
     }
 
 
@@ -54,6 +57,10 @@ public record LoginJudgment(
 
     /** 간편 로그인 단추 하나다. {@code site} 는 등록 도메인이다. */
     public record Provider(int n, String site) {
+    }
+
+    /** 그림 글자 보안문자다. {@code image} 는 그림 요소, {@code field} 는 글자 칸, {@code refresh} 는 "다른 그림" 단추이고 없으면 null 이다. */
+    public record Captcha(int image, int field, Integer refresh) {
     }
 
     /** 정보 제공 동의의 항목 글 덩어리와 허용 단추다. */

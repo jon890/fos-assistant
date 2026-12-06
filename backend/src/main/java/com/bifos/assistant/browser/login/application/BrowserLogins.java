@@ -44,6 +44,8 @@ public class BrowserLogins {
     /** 받은 값과 마지막 요청 뒤 로그인 탭을 두는 시간이다. */
     static final Duration LIFETIME = Duration.ofMinutes(10);
     private static final Set<String> ALL_FIELDS = Set.of("username", "password", "code");
+    /** 제출에 한 번 쓰고 저장 후보에 넣지 않는 칸이다(설계 DECISION51). */
+    private static final List<String> ONE_TIME = List.of("code", "answer", "captcha");
 
     private final BrowserLoginDriver driver;
     private final LoginJudging judging;
@@ -122,8 +124,11 @@ public class BrowserLogins {
             LoginEntry entry = lockedLoginEntry(userId, key);
             try {
                 entry.touchedAt = clock.instant();
+                // 한 번 쓰는 값은 이 요청 안에서 시작한 판단의 요약에서만 가리고, 요청이 끝나면 놓는다(설계 DECISION51)
+                entry.oneTime = ONE_TIME.stream().map(values::get).flatMap(Optional::stream).toList();
                 return submitLocked(entry, userId, stuckTab, values);
             } finally {
+                entry.oneTime = List.of();
                 entry.lock.unlock();
             }
         } finally {
@@ -153,6 +158,7 @@ public class BrowserLogins {
             values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
             values.get("password").ifPresent(value -> entry.password = LoginEntry.replace(entry.password, value));
             entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
+            entry.submits++;
             entry.forgetApproval();
         }
         return applied(entry, judged);

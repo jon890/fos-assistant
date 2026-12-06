@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -447,5 +448,88 @@ class LoginApprovalsTest {
         now = now.plusSeconds(5 * 60);
         logins.expire();
         assertThat(released).hasValue(1);
+    }
+
+
+    /** 인증번호 칸 1, 문자 요청 단추 2, 메일 요청 단추 3 이 있는 2단계 인증 화면이다. */
+    private static LoginScreenDigest codeDigest(double origin) {
+        return new LoginScreenDigest("https://nid.naver.com/2fa", "", origin, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "인증번호"), new LoginScreenDigest.Element(2, "button", "button", "", "문자로 받기"),
+                new LoginScreenDigest.Element(3, "button", "button", "", "메일로 받기")),
+            List.of());
+    }
+
+
+    /** 그림 글자 칸 1, 다른 그림 단추 2, 그림 100000 이 있는 화면이다. */
+    private static LoginScreenDigest captchaDigest(double origin) {
+        return new LoginScreenDigest("https://nid.naver.com/captcha", "", origin, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "글자"), new LoginScreenDigest.Element(2, "button", "button", "", "다른 그림"),
+                new LoginScreenDigest.Element(100_000, "img", "", "", "captcha.png")),
+            List.of());
+    }
+
+
+    /** 아이디와 비밀번호를 넣어 그 판정의 화면으로 가고, 1초 뒤 그 화면을 판단한 카드 상태다. */
+    private LoginCardState submittedTo(UUID key, LoginStep step, String url, LoginScreenDigest digest, String answer) {
+        when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenReturn(new Judged(step, form(url, digest.timeOrigin(), "code"), submitted(), true));
+        screenShows(digest, answer);
+        logins.submit(OWNER, key, STUCK, new LoginValues(Map.of("username", new byte[] {1}, "password", new byte[] {2})));
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(step, form(url, digest.timeOrigin(), "code"), submitted()));
+        logins.view(OWNER, key, STUCK, ORIGIN);
+        now = now.plusSeconds(1);
+        return logins.view(OWNER, key, STUCK, ORIGIN);
+    }
+
+
+    @Test
+    @DisplayName("2단계 인증 화면의 요청 단추 가운데 카드에서 고른 것만 같은 문서에서 누른다")
+    void pressesChosenCodeRequest() {
+        UUID key = UUID.randomUUID();
+        String answer = "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2, 3]}";
+        LoginCardState card = submittedTo(key, LoginStep.CODE, "https://nid.naver.com/2fa", codeDigest(6), answer);
+        assertThat(card.codeRequests()).extracting(LoginCardState.CodeRequest::label).containsExactly("문자로 받기", "메일로 받기");
+        verify(elements, never()).press(anyLong(), any(), anyDouble(), any());
+        String mail = card.codeRequests().get(1).id();
+        when(elements.press(eq(OWNER), eq(tab), eq(6.0), any())).thenReturn(true);
+        when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 6, "code"), submitted()));
+
+        LoginCardState state = approvals.action(OWNER, key, STUCK, mail);
+
+        assertThat(state.step()).isEqualTo(LoginStep.CODE);
+        verify(elements).press(eq(OWNER), eq(tab), eq(6.0), argThat(element -> element.label().equals("메일로 받기")));
+        verify(elements, never()).press(anyLong(), any(), anyDouble(), argThat(element -> element.label().equals("문자로 받기")));
+    }
+
+
+    @Test
+    @DisplayName("그림 글자 카드의 다른 그림 단추를 누르면 바뀐 그림을 다시 잘라 보인다")
+    void pressesCaptchaRefresh() {
+        UUID key = UUID.randomUUID();
+        String answer = "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 100000, \"field\": 1, \"refresh\": 2}}";
+        when(elements.capture(eq(OWNER), eq("LOGIN1"), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"),
+            Optional.of("data:image/png;base64,BBBB"));
+        LoginCardState card = submittedTo(key, LoginStep.UNKNOWN, "https://nid.naver.com/captcha", captchaDigest(7), answer);
+        assertThat(card.step()).isEqualTo(LoginStep.CAPTCHA);
+        assertThat(card.fields()).containsExactly("captcha");
+        when(elements.press(eq(OWNER), eq(tab), eq(7.0), any())).thenReturn(true);
+        when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, form("https://nid.naver.com/captcha", 7, "code"), submitted()));
+
+        LoginCardState state = approvals.action(OWNER, key, STUCK, card.captcha().refresh());
+
+        assertThat(state.step()).isEqualTo(LoginStep.CAPTCHA);
+        assertThat(state.captcha().image()).isEqualTo("data:image/png;base64,BBBB");
+        verify(elements).press(eq(OWNER), eq(tab), eq(7.0), argThat(element -> element.label().equals("다른 그림")));
+    }
+
+
+    @Test
+    @DisplayName("모르는 번호는 2단계 인증 화면에서도 누르지 않는다")
+    void refusesUnknownCodeRequest() {
+        UUID key = UUID.randomUUID();
+        submittedTo(key, LoginStep.CODE, "https://nid.naver.com/2fa", codeDigest(6),
+            "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2, 3]}");
+
+        assertThat(approvals.action(OWNER, key, STUCK, "0123456789abcdef").step()).isEqualTo(LoginStep.CODE);
+        verify(elements, never()).press(anyLong(), any(), anyDouble(), any());
     }
 }
