@@ -85,9 +85,14 @@ function singleWork(
   };
 }
 
-async function routeTasks(page: Page, conversationId: string, cards: () => unknown[]) {
+async function routeTasks(
+  page: Page,
+  conversationId: string,
+  cards: () => unknown[],
+  recheckAt: () => string | null = () => null,
+) {
   await page.route(`**/api/chat/conversations/${conversationId}/tasks`, (route: Route) =>
-    route.fulfill({ json: { cards: cards(), recheckAt: null } }),
+    route.fulfill({ json: { cards: cards(), recheckAt: recheckAt() } }),
   );
 }
 
@@ -218,6 +223,51 @@ test("진행 중 일 카드는 머리에 맡긴 뒤 지난 시간을 보이고, 
   await expect(card.getByTestId("work-report")).toHaveCount(0);
   await expect(card.getByRole("button", { name: "결과 보기" })).toBeVisible();
   await expect(card).toHaveClass(/px-3 py-2/);
+});
+
+test("이어 가서 도는 일 카드에서 작업 과정을 펼친 채 조작 수가 늘면 접지 않고 새로 읽어 셈과 목록을 맞춘다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `이어 가는 일 ${Date.now()}`);
+  let stepCount = 1;
+  // 답마다 곧 다시 읽으라고 해 조작 수가 바뀌는 것을 본다.
+  await routeTasks(
+    page,
+    conversationId,
+    () => {
+      const card = singleWork(executionId, "RUNNING", "RUNNING", LINKEDIN);
+      card.subtasks[0].stepCount = stepCount;
+      return [card];
+    },
+    () => new Date().toISOString(),
+  );
+  const purposes = ["소개 수정 창 열기", "소개 글 넣기"];
+  let calls = 0;
+  await page.route(`**/api/chat/conversations/${conversationId}/works/*/subtasks/*/steps`, (route: Route) => {
+    calls += 1;
+    return route.fulfill({
+      json: {
+        steps: purposes.slice(0, stepCount).map((purpose) => ({
+          toolName: "browser_page_click",
+          connector: null,
+          purpose,
+          detail: null,
+          failed: false,
+          blocked: false,
+        })),
+        truncated: false,
+      },
+    });
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const card = page.getByTestId("task-card");
+  await card.getByRole("button", { name: "작업 과정 보기(조작 1번)" }).click();
+  await expect(card.getByTestId("work-step")).toHaveText(["소개 수정 창 열기"]);
+
+  stepCount = 2;
+  const toggle = card.getByRole("button", { name: "작업 과정 보기(조작 2번)" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(card.getByTestId("work-step")).toHaveText(["소개 수정 창 열기", "소개 글 넣기"]);
+  expect(calls).toBe(2);
 });
 
 test("칸 없이 결과 한 줄만 보고한 일은 칸 셈 없이 맨 앞을 보이고, 그만둔 카드는 접힌 채 펼치면 보고 칸이 단추 없이 보인다", async ({ page }) => {
