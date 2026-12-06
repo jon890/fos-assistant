@@ -27,11 +27,15 @@ class MemoryPersistencePlacementTest {
     @Autowired
     private ApplicationContext context;
 
+    @Autowired
+    private Repository<Memory, Long> defaultMemoryRepository;
+
 
     @Test
     @DisplayName("기존 memory 엔티티와 ID를 JPA가 탐색하고 각 저장소에 연결한다")
     void preservesPersistenceDiscovery() {
         Repositories repositories = new Repositories(context);
+        assertThat(defaultMemoryRepository).isSameAs(context.getBean(MemoryRepository.class));
         assertPersistence(repositories, Memory.class, Long.class, MemoryRepository.class);
         assertPersistence(repositories, MemoryCapture.class, Long.class, MemoryCaptureRepository.class);
         assertPersistence(repositories, MemoryRevision.class, MemoryRevisionId.class, MemoryRevisionRepository.class);
