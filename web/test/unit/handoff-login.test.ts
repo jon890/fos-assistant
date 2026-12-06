@@ -18,11 +18,17 @@ const STATE: LoginCardState = {
   notice: null,
   tab: "ABC123",
   approval: null,
-  options: [],
+  providers: [],
   provider: null,
   method: null,
   screen: "secondary",
+  codeRequests: [],
+  question: null,
+  captcha: null,
 };
+
+const ID = "0123456789abcdef";
+const PNG = "data:image/png;base64,iVBORw0KGgo=";
 
 const APPROVAL = {
   guide: ["카카오톡 메시지를 확인해 주세요."],
@@ -134,7 +140,7 @@ test("카드 안내는 단계와 직전 결과로 정해 둔 문구다", () => {
   );
   assert.match(
     loginCardText({ ...STATE, step: "DONE", notice: "reenter" }) ?? "",
-    /한 번 더 넣어 주세요/,
+    /다음에 자동으로 로그인하도록 아이디와 비밀번호를 저장할까요/,
   );
   assert.match(
     loginCardText({ ...STATE, step: "UNKNOWN", fields: [], notice: "relogging" }) ?? "",
@@ -151,19 +157,21 @@ test("칸 API 아래 동작은 원격 화면, 마치기, 승인 카드 단추, �
 
 test("간편 로그인 선택지와 계정 사이트는 계약 안의 모양만 받고, 빠지면 빈 선택지와 null 이다", () => {
   // 이름은 판단이 고른 제공자 사이트의 이름표라 단추 글 안에 없어도 받는다
-  const options = [
-    { name: "모모", label: "모모로 로그인" },
-    { name: "zeta-id.net", label: "Continue with Zeta" },
+  const providers = [
+    { id: ID, name: "모모", label: "모모로 로그인" },
+    { id: "fedcba9876543210", name: "zeta-id.net", label: "Continue with Zeta" },
   ];
   const provider = { site: "momo.example", siteName: "momo.example", name: "모모" };
-  assert.deepEqual(safeLoginCardState({ ...STATE, options, provider }), { ...STATE, options, provider });
-  const { options: _options, provider: _provider, ...old } = STATE;
+  assert.deepEqual(safeLoginCardState({ ...STATE, providers, provider }), { ...STATE, providers, provider });
+  const { providers: _providers, provider: _provider, ...old } = STATE;
   assert.deepEqual(safeLoginCardState(old), STATE);
   for (const broken of [
-    { options: [{ name: "", label: "로그인" }] },
-    { options: [{ name: "모모", label: `모모로 로그인${"x".repeat(40)}` }] },
-    { options: Array.from({ length: 6 }, (_, i) => ({ name: `n${i}`, label: `n${i} login` })) },
-    { options: "모모" },
+    { providers: [{ id: ID, name: "", label: "로그인" }] },
+    { providers: [{ name: "모모", label: "모모로 로그인" }] },
+    { providers: [{ id: "MOMO", name: "모모", label: "모모로 로그인" }] },
+    { providers: [{ id: ID, name: "모모", label: `모모로 로그인${"x".repeat(40)}` }] },
+    { providers: Array.from({ length: 6 }, (_, i) => ({ id: ID, name: `n${i}`, label: `n${i} login` })) },
+    { providers: "모모" },
     { provider: { site: "momo.example", siteName: "모모" } },
     { provider: "momo.example" },
   ]) {
@@ -172,11 +180,16 @@ test("간편 로그인 선택지와 계정 사이트는 계약 안의 모양만 
 });
 
 test("기억한 간편 로그인은 선택지와 같은 모양만 받고, 빠지면 null 이다", () => {
-  const method = { name: "모모", label: "모모로 로그인" };
+  const method = { id: ID, name: "모모", label: "모모로 로그인" };
   assert.deepEqual(safeLoginCardState({ ...STATE, method }), { ...STATE, method });
   const { method: _method, ...old } = STATE;
   assert.deepEqual(safeLoginCardState(old), STATE);
-  for (const broken of [{ name: "", label: "모모로 로그인" }, { name: "모모" }, "모모로 로그인"]) {
+  for (const broken of [
+    { id: ID, name: "", label: "모모로 로그인" },
+    { name: "모모", label: "모모로 로그인" },
+    { id: ID, name: "모모" },
+    "모모로 로그인",
+  ]) {
     assert.equal(safeLoginCardState({ ...STATE, method: broken }), null, JSON.stringify(broken));
   }
 });
@@ -186,4 +199,52 @@ test("간편 로그인 이름 뒤 조사는 받침을 따른다", () => {
     ["모모", "구글", "페이스북", "Zeta", "열"].map(withRo),
     ["모모로", "구글로", "페이스북으로", "Zeta로", "열로"],
   );
+});
+
+test("2단계 인증 요청 단추, 보안 질문, 그림 글자는 계약 안의 모양만 받고, 빠지면 빈 목록과 null 이다", () => {
+  const codeRequests = [
+    { id: ID, label: "문자로 받기", resend: true },
+    { id: "fedcba9876543210", label: "메일로 받기", resend: false },
+  ];
+  const question = "가장 기억에 남는 선생님 이름은?";
+  const captcha = { image: PNG, refresh: ID };
+  assert.deepEqual(
+    safeLoginCardState({ ...STATE, step: "CODE", fields: ["code"], codeRequests }),
+    { ...STATE, step: "CODE", fields: ["code"], codeRequests },
+  );
+  assert.deepEqual(
+    safeLoginCardState({ ...STATE, step: "QUESTION", fields: ["answer"], question }),
+    { ...STATE, step: "QUESTION", fields: ["answer"], question },
+  );
+  assert.deepEqual(
+    safeLoginCardState({ ...STATE, step: "CAPTCHA", fields: ["captcha"], captcha: { image: PNG } }),
+    { ...STATE, step: "CAPTCHA", fields: ["captcha"], captcha: { image: PNG, refresh: null } },
+  );
+  assert.deepEqual(safeLoginCardState({ ...STATE, captcha })?.captcha, captcha);
+  const { codeRequests: _requests, question: _question, captcha: _captcha, ...old } = STATE;
+  assert.deepEqual(safeLoginCardState(old), STATE);
+  for (const broken of [
+    { codeRequests: [{ id: ID, label: "문자로 받기" }] },
+    { codeRequests: [{ id: "x", label: "문자로 받기", resend: false }] },
+    { codeRequests: Array.from({ length: 4 }, () => ({ id: ID, label: "받기", resend: false })) },
+    { question: "" },
+    { question: "질".repeat(201) },
+    { captcha: { image: "https://evil.example/c.png" } },
+    { captcha: { image: "data:image/svg+xml;base64,PHN2Zz4=" } },
+    { captcha: { image: `${PNG}"onerror=` } },
+    { captcha: { image: `data:image/png;base64,${"A".repeat(200_001)}` } },
+    { captcha: { image: PNG, refresh: "다른 그림" } },
+    { captcha: PNG },
+  ]) {
+    assert.equal(safeLoginCardState({ ...STATE, ...broken }), null, JSON.stringify(broken).slice(0, 80));
+  }
+});
+
+test("보안 질문, 그림 글자, 2단계 인증의 안내는 단계와 칸으로 정한다", () => {
+  assert.equal(loginCardText({ ...STATE, step: "QUESTION", fields: ["answer"] }), "화면의 질문에 답해 주세요.");
+  assert.equal(loginCardText({ ...STATE, step: "CAPTCHA", fields: ["captcha"] }), "그림의 글자를 넣어 주세요.");
+  assert.equal(loginCardText({ ...STATE, step: "CODE", fields: ["code"] }), "문자로 받은 인증번호를 넣어 주세요.");
+  const codeRequests = [{ id: ID, label: "메일로 받기", resend: false }];
+  assert.equal(loginCardText({ ...STATE, step: "CODE", fields: ["code"], codeRequests }), "받은 인증번호를 넣어 주세요.");
+  assert.equal(loginCardText({ ...STATE, step: "CODE", fields: [], codeRequests }), "인증번호를 받을 곳을 골라 주세요.");
 });
