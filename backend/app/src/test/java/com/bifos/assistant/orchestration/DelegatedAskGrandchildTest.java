@@ -10,6 +10,7 @@ import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.orchestration.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.application.WorkViews;
@@ -78,6 +79,9 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
 
     @Autowired
     TransactionTemplate transactions;
+
+    @Autowired
+    BrowserTurnRequests browserTurns;
 
     private ExecutorService pool;
     private Agent helper;
@@ -198,6 +202,57 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
         HermesRunCommand retried = stub().received().getFirst();
         assertThat(retried.sessionId()).as("바빠 받지 못한 답을 같은 손자 session 에 다시 보낸다").isEqualTo(asked.hermesSessionId());
         assertThat(retried.input()).contains("결제 카드: 국민카드");
+    }
+
+
+    @Test
+    @DisplayName("답을 받은 손자가 브라우저를 기다리면 차례가 왔을 때 같은 session 으로 이어 가고 부모는 끝난 결과만 받는다")
+    void resumesGrandchildAfterBrowserWait() throws Exception {
+        AgentExecution origin = originTurn();
+        String holder = held("[브라우저를 쓰는 일]");
+        Long workId = create(origin, step(held("[부모]")));
+        AgentExecution parent = parentRun(workId);
+        AgentExecution asked = askingGrandchild(parent, "[손자]");
+        release("[부모]");
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "손자가 답을 기다린다");
+
+        Long browserWorkId = create(origin, step(holder));
+        eventually(() -> submitted(holder), "브라우저를 쓰는 일이 제출된다");
+        assertThat(browserTurns.refusal(parentRun(browserWorkId))).isEmpty();
+        String waitingOutput = "브라우저 차례를 기다리는 중";
+        String finishedOutput = "브라우저에서 확인한 최종 결과";
+        String session = asked.hermesSessionId();
+        stub().willAnswer(command -> {
+            if (session.equals(command.sessionId()) && runsIn(session).size() == 2) {
+                AgentExecution resuming = executions.findById(row(workId, 0).currentExecutionId()).orElseThrow();
+                assertThat(browserTurns.refusal(resuming)).contains(BrowserTurnRequests.SUBTASK_BLOCKED);
+                return result(command.sessionId(), "completed", waitingOutput);
+            }
+            return result(command.sessionId(), "completed", session.equals(command.sessionId()) ? finishedOutput : "부모의 답");
+        });
+        try {
+            answer(origin, workId, asked.id(), "국민카드");
+            eventually(() -> row(workId, 0).status() == SubtaskStatus.BROWSER_WAIT, "답을 받은 손자가 브라우저 차례를 기다린다");
+            assertThat(runsIn(parent.hermesSessionId())).hasSize(1);
+            Instant answeredAt = jdbc.queryForObject("SELECT ask_answered_at FROM agent_execution WHERE id = ?", Timestamp.class, asked.id())
+                .toInstant();
+            assertThat(subtaskExecutions.countStartedInSessionSince(row(workId, 0).id(), session, answeredAt)).isZero();
+        } finally {
+            release(holder);
+        }
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "차례를 받은 손자와 부모가 차례로 끝난다");
+        List<HermesRunCommand> grandchildRuns = runsIn(session);
+        assertThat(grandchildRuns).hasSize(3);
+        assertThat(grandchildRuns.getLast().input()).contains("브라우저 차례가 왔다", "결제 카드: 국민카드");
+        List<HermesRunCommand> parentRuns = runsIn(parent.hermesSessionId());
+        assertThat(parentRuns).hasSize(2);
+        assertThat(parentRuns.getLast().input())
+            .containsOnlyOnce("맡긴 실행(도우미)이 답을 받아 이어 간 결과")
+            .contains(finishedOutput)
+            .doesNotContain(waitingOutput);
+        List<HermesRunCommand> received = stub().received();
+        assertThat(received.indexOf(grandchildRuns.getLast())).isLessThan(received.indexOf(parentRuns.getLast()));
     }
 
 
