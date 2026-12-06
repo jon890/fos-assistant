@@ -5,7 +5,6 @@ import com.bifos.assistant.admin.taskknowledge.presentation.TaskKnowledgeAdminDt
 import com.bifos.assistant.admin.taskknowledge.presentation.TaskKnowledgeAdminDtos.SaveRequest;
 import com.bifos.assistant.admin.taskknowledge.presentation.TaskKnowledgeAdminDtos.RestoreRequest;
 import com.bifos.assistant.admin.taskknowledge.presentation.TaskKnowledgeAdminDtos.ConflictView;
-import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybookEdits;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -38,8 +37,7 @@ public class TaskKnowledgeAdminController {
     @GetMapping
     public List<SiteView> sites() {
         current.requireAdmin();
-        return playbooks.sites().stream().map(site -> new SiteView(site.playbook().site(), site.playbook().title(),
-            PlaybookFormat.FILES.stream().filter(site.files()::containsKey).toList())).toList();
+        return playbooks.summaries().stream().map(site -> new SiteView(site.site(), site.title(), site.paths())).toList();
     }
 
 

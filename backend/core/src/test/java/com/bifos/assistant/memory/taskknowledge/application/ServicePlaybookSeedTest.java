@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
@@ -52,6 +53,6 @@ class ServicePlaybookSeedTest {
         assertThat(jdbc.queryForObject("select content from memory where document_key = ?", String.class, access)).isEqualTo(accessContent);
         assertThat(jdbc.queryForList("select distinct collection from memory where scope = 'SERVICE'", String.class)).isEqualTo(List.of("task-knowledge"));
         assertThatThrownBy(() -> jdbc.update("update memory set document_key = ? where document_key = ?", main, access))
-            .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+            .isInstanceOf(DuplicateKeyException.class);
     }
 }

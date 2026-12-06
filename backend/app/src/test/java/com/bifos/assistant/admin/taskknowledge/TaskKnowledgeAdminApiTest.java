@@ -79,6 +79,11 @@ class TaskKnowledgeAdminApiTest {
     @Test
     @DisplayName("다른 그룹 관리자가 고치고 되돌린 원문은 이력에 남고 모두가 읽을 수 있다")
     void editsAndRestoresWithHistory() throws Exception {
+        var sites = body(call(admin, "GET", "/api/v1/admin/task-knowledge/playbooks", null), 200);
+        assertThat(sites.valueStream().filter(site -> "naver-shopping".equals(site.path("site").asString())))
+            .singleElement().satisfies(site -> assertThat(site.path("paths").valueStream().map(JsonNode::asString))
+                .contains("PLAYBOOK.md", "references/access.md"));
+
         JsonNode before = body(call(admin, "GET", FILE, null), 200);
         long id = before.path("id").asLong();
         int revision = before.path("revision").asInt();

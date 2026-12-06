@@ -21,6 +21,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -106,7 +107,7 @@ public class ServicePlaybookEdits {
     private PlaybookFileHistory history(Memory file, String path) {
         List<MemoryRevision> history = revisions.findByIdMemoryIdOrderByIdRevisionAsc(file.id()).stream()
             .filter(row -> row.scope() == MemoryScope.SERVICE && !row.blanked()).toList();
-        var authorIds = history.stream().map(MemoryRevision::changedByUserId).filter(java.util.Objects::nonNull).distinct().toList();
+        var authorIds = history.stream().map(MemoryRevision::changedByUserId).filter(Objects::nonNull).distinct().toList();
         Map<Long, String> authors = users.findAllById(authorIds).stream()
             .collect(Collectors.toMap(AppUser::id, AppUser::displayName));
         List<PlaybookRevision> views = history.stream()

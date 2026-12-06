@@ -15,8 +15,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** 파일 원문과 메타데이터의 공용 형식을 검사한다. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PlaybookFormat {
     public static final String MAIN = "PLAYBOOK.md";
     private static final String FILE_MARKER = "--file--";
@@ -27,10 +30,6 @@ public final class PlaybookFormat {
         "(?:[가-힣0-9]+(?:대로|로|길)\\s+[0-9]+(?:-[0-9]+)?(?![0-9가-힣])|(?:주문|운송장)\\s*번호\\s*[:=]?\\s*[A-Za-z0-9-]*[0-9]{5,})");
     public static final List<String> FILES = List.of(MAIN, "references/access.md",
         "references/flow.md", "references/blocks.md", "references/handoff.md");
-
-
-    private PlaybookFormat() {
-    }
 
 
     public static String documentKey(String site, String path) {

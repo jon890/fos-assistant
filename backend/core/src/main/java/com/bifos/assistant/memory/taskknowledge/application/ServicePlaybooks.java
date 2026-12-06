@@ -5,6 +5,7 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFile;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
+import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSiteSummary;
 import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,6 +42,12 @@ public class ServicePlaybooks {
         Map<String, String> contents = new LinkedHashMap<>();
         files.forEach((path, file) -> contents.put(path, file.content()));
         return new PlaybookSite(PlaybookFormat.parse(site, contents), Map.copyOf(files));
+    }
+
+
+    public List<PlaybookSiteSummary> summaries() {
+        return sites().stream().map(site -> new PlaybookSiteSummary(site.playbook().site(), site.playbook().title(),
+            PlaybookFormat.FILES.stream().filter(site.files()::containsKey).toList())).toList();
     }
 
 
