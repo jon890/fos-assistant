@@ -195,7 +195,7 @@ Memory 제목 검색과 본문 읽기, 기억 남기기와 지우기 청하기, 
 | `memory_read` | [`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 「Memory 본문을 읽는 길」 |
 | `memory_search` | [`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 「기억 검색의 구현 계약」. 현재 origin의 권한으로 제목과 일반 본문을 관련도 순으로 찾고 검색 오류를 빈 결과로 바꾸지 않는다 |
 | `artifact_write` | 아래 「결과물 쓰기 도구」 |
-| `agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_status`, `agent_stop` | [`docs/features/agent/agent-skill/README.md`](../../agent/agent-skill/README.md) 의 "다른 에이전트에게 맡기기" |
+| `agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_status`, `agent_stop` | [`docs/features/agent/agent-skill/flow.md`](../../agent/agent-skill/flow.md) 의 "다른 에이전트에게 맡기기" |
 | `follow_up_propose`, `follow_up_list`, `follow_up_done` | [`docs/features/proactive/attention/README.md`](../../proactive/attention/README.md) 의 「제안 도구」 와 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 「PR3 할 일과 기억 도구」. 사용자가 직접 시킨 할 일만 바로 만들고 끝낸다 |
 | `memory_forget` | [`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 "대화에서 기억 지우기". 사람이 직접 지우라고 한 turn 에서만 승인 카드 없이 지운다. 결과에 기억의 글이 없다 |
 | `content_draft_write`, `content_draft_read` | [원고 저장 계약](../../chat/content-draft/README.md#mcp와-배치) |
@@ -265,7 +265,7 @@ profile 의 도구 구성이나 대화 길이가 달라지면 손익분기도 �
 
 ### 파일 공간에 넣는 도구
 
-`file_space_put` 은 에이전트가 만든 파일을 요청자의 「내 파일」(보관함)에 넣는다. 결정은 [ADR-20261119 / file-space-put](../../../adr/ADR-20261119-file-space-put.md), 기능은 [`workspace.md`](../../agent/workspace/README.md) 의 「보관한 결과물」 이 갖는다.
+`file_space_put` 은 에이전트가 만든 파일을 요청자의 "내 파일"(보관함)에 넣는다. 결정은 [ADR-20261119 / file-space-put](../../../adr/ADR-20261119-file-space-put.md), 기능은 [`workspace.md`](../../agent/workspace/flow.md) 의 "보관한 결과물" 이 갖는다.
 인자 검사는 `McpFileSpaceCalls`, 경로 판정과 결과 문구는 `McpFileSpaceTools` 가 갖는다.
 
 - 인자는 `path`(필수), `title`, `description` 뿐이다. 대화와 사용자는 인자로 받지 않고 서명한 `_fos_ctx` 의 origin 실행에서 정한다

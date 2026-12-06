@@ -41,6 +41,10 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
         @Param("ownerUserId") Long ownerUserId, @Param("collection") String collection, @Param("documentKey") String documentKey);
 
 
+    /** 그 주인의 그 key 를 가진 줄이다. key 는 collection 마다 유일하므로 여럿일 수 있다. {@code [[key]]} 풀이가 쓴다. */
+    List<Memory> findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope scope, Long ownerUserId, String documentKey);
+
+
     List<Memory> findByScopeAndOwnerUserIdAndEntryTypeOrderByCollectionAscDocumentKeyAsc(
         MemoryScope scope, Long ownerUserId, MemoryEntryType entryType);
 
@@ -104,6 +108,12 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
         + " or (m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.GROUP and m.groupId = :groupId))"
         + MemoryQueries.NOT_TASK_KNOWLEDGE + " group by m.collection")
     List<MemoryCollectionCount> countLoadableByCollection(@Param("userId") Long userId, @Param("groupId") Long groupId);
+
+
+    /** 출처별 지우기를 되돌린 줄에 제안 중복 키를 다시 적는다. 엔티티를 거치지 않으므로 영속 문맥을 비운다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "update memory set proposal_dedup_key = :dedupKey where id = :id and proposal_dedup_key is null", nativeQuery = true)
+    int restoreProposalDedupKey(@Param("id") Long id, @Param("dedupKey") String dedupKey);
 
 
     /** 그 사용자의 개인 기억 번호다. 사용자 정리가 딸린 줄을 지우는 데 쓴다(ADR-20261101 / user-purge). */

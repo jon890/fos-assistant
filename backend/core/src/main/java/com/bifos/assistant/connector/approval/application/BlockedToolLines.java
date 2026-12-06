@@ -10,7 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 도구 호출 판정이 막은 호출을 그 실행의 작업 과정에 한 줄로 남긴다(docs/features/agent/run-trace/README.md 의 「막힌 도구 호출」).
+ * 도구 호출 판정이 막은 호출을 그 실행의 작업 과정에 한 줄로 남긴다(docs/features/agent/run-trace/flow.md 의 「막힌 도구 호출」).
  *
  * <p>Hermes 는 plugin 이 막은 호출에 도구 사건을 내지 않아 이 줄이 없으면 작업 과정에 아무것도 보이지 않는다. 승인을 기다리는 답은 승인
  * 카드가 보이므로 줄을 넣지 않는다. 실행을 찾지 못한 호출은 붙일 곳이 없어 넣지 않는다. 무엇이 실패해도 판정의 답은 그대로다.

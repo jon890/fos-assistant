@@ -410,12 +410,17 @@ function resolveMember(token: string, index: CodeIndex): boolean | undefined {
   return files.some((file) => declaresMember(index.read(file), member));
 }
 
-/** 검사하는 문서다. 루트와 모듈의 `docs/` 바로 아래 문서와, 기능 폴더의 `README.md` 를 포함한 코드 옆 `README.md` 다. ADR 과 `tasks/` 는 뺀다. 기능 폴더 `docs/features/<영역>/<id>/` 의 스펙, 설계, 계획서도 뺀다. */
+/**
+ * 검사하는 문서다. 루트와 모듈의 `docs/` 바로 아래 문서와, 기능 폴더의 `README.md` 를 포함한 코드 옆 `README.md` 다. ADR 과 `tasks/` 는 뺀다. 기능 폴더 `docs/features/<영역>/<id>/` 의 스펙, 설계, 계획서도 뺀다.
+ * 지금 동작을 적는 흐름 문서(기능 폴더의 `flow.md` 와 `docs/flows/`)도 본다(ADR-20261206 / flow-docs).
+ */
 export function isTargetDocument(file: string): boolean {
   if (/(^|\/)adr\//.test(file) || file.startsWith("tasks/")) return false;
   return /^(?:(?:backend|web|hermes)\/)?docs\/[^/]+\.md$/.test(file)
     || /^hermes\/docs\/contract\/[^/]+\.md$/.test(file)
-    || /.\/README\.md$/.test(file);
+    || /.\/README\.md$/.test(file)
+    || /^docs\/features\/[^/]+\/[^/]+\/flow\.md$/.test(file)
+    || /^docs\/flows\/[^/]+\.md$/.test(file);
 }
 
 /**
@@ -585,7 +590,7 @@ test("YAML 은 들여쓰기로 펼치고 목록과 블록 문자열 안은 키�
   assert.deepEqual([...flattenYaml(yaml)], ["guide", "guide.chat", "guide.chat.ttl", "guide.chat.list", "guide.chat.text", "guide.other"]);
 });
 
-test("검사 대상은 docs 바로 아래 문서, Hermes 계약, 코드 옆 README 이다", () => {
+test("검사 대상은 docs 바로 아래 문서, Hermes 계약, 코드 옆 README, 흐름 문서이다", () => {
   assert.equal(isTargetDocument("backend/docs/flow.md"), true);
   assert.equal(isTargetDocument("hermes/docs/contract/runs-api.md"), true);
   assert.equal(isTargetDocument("docs/features/chat/chat/README.md"), true);
@@ -594,6 +599,8 @@ test("검사 대상은 docs 바로 아래 문서, Hermes 계약, 코드 옆 READ
   assert.equal(isTargetDocument("backend/docs/adr/INDEX.md"), false);
   assert.equal(isTargetDocument("tasks/README.md"), false);
   assert.equal(isTargetDocument("docs/features/chat/chat/spec.md"), false);
+  assert.equal(isTargetDocument("docs/features/chat/chat/flow.md"), true);
+  assert.equal(isTargetDocument("docs/flows/delegated-work.md"), true);
   assert.equal(isTargetDocument("docs/features/chat/chat/design.md"), false);
   assert.equal(isTargetDocument("docs/features/chat/chat/tasks/plan1/phase-01.md"), false);
 });

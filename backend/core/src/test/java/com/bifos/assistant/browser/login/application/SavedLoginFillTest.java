@@ -56,6 +56,7 @@ class SavedLoginFillTest {
 
     @BeforeEach
     void setUp() {
+        when(driver.resumeWork(OWNER, tab)).thenReturn(true);
         when(saved.available()).thenReturn(true);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
         when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 3, null)));

@@ -112,7 +112,7 @@
 
 `ArtifactService.recordTurn` 이 HTML 을 묶는 자리에서, 그 대화에서 `message_id` 가 비었고 보관 사본이 아니며 지워지지 않은 그림 행 모두에 답 메시지 번호를 적는다. turn 시작 시각으로 자르지 않는다.
 
-- 다른 에이전트에게 맡긴 실행은 부모 turn 이 끝난 뒤에 돌 수 있다([`agent-skill.md`](../../agent/agent-skill/README.md) 의 「다른 에이전트에게 맡기기」). 그 그림은 결과를 전하는 다음 turn 의 답에 묶인다. Hermes 내장 위임의 자식도 부모 turn 뒤에 돌 수 있어 같다. 부모 turn 안에서 끝난 자식의 그림은 그 답에 묶인다
+- 다른 에이전트에게 맡긴 실행은 부모 turn 이 끝난 뒤에 돌 수 있다([`agent-skill.md`](../../agent/agent-skill/flow.md) 의 "다른 에이전트에게 맡기기"). 그 그림은 결과를 전하는 다음 turn 의 답에 묶인다. Hermes 내장 위임의 자식도 부모 turn 뒤에 돌 수 있어 같다. 부모 turn 안에서 끝난 자식의 그림은 그 답에 묶인다
 - 답 메시지가 없는 turn 의 그림은 그 대화의 다음 답에 묶인다. 한도를 쓰고 만든 그림이 보이지 않은 채 사라지지 않는다
 자동 보관은 고치지 않는다. 답에 묶인 행을 차례에 두는 기존 쿼리가 그림 행도 잡고, 보관 서비스는 사진 한 장을 이미 받는다.
 
@@ -665,7 +665,7 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 | --- | --- | --- | --- |
 | DECISION1, DECISION2 | architecture | [ADR-20261119 / generated-image](../../../adr/ADR-20261119-generated-image.md) | 이 설계, [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) |
 | DECISION3, DECISION4, DECISION5, DECISION6 | architecture | 필요 없음. 기존 결정(ADR-027, 새 표 금지)을 따르는 선택이다 | 이 설계 |
-| DECISION7, DECISION8, DECISION9, DECISION10 | architecture | [ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md) | 이 설계의 「PR2」, [`agent-skill.md`](../../agent/agent-skill/README.md) 의 「에이전트 도구」 |
+| DECISION7, DECISION8, DECISION9, DECISION10 | architecture | [ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md) | 이 설계의 "PR2", [`agent-skill.md`](../../agent/agent-skill/flow.md) 의 "에이전트 도구" |
 | DECISION11, DECISION12, DECISION14 | architecture | [ADR-20261120 / image-source](../../../adr/ADR-20261120-image-source.md) | 이 설계의 「PR3」, [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) |
 | DECISION18, DECISION19, DECISION23 | architecture | [ADR-20261120 / link-image-source](../../../adr/ADR-20261120-link-image-source.md) | 이 설계의 「PR5」, [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) |
 | DECISION20, DECISION21, DECISION22, DECISION24, DECISION25 | architecture | 필요 없음. 기존 결정(새 표 금지, 데이터 암호화)을 따르는 선택이다 | 이 설계의 「PR5」 |

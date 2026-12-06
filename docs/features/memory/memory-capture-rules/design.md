@@ -247,7 +247,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 1. 후보는 요청자의 쓰는 중인 개인 맥락 주제 문서 가운데 그 에이전트가 받는 collection 의 것이다(스펙 DECISION25). 두 도구 모두 기억과 지식 문서를 함께 본다
 2. 지금 검색의 `MemoryRelevance.score` 로 새 글의 주제와 요약(없으면 본문 앞 200자)을 질의 삼아 점수를 매긴다. 키워드 범위와 의미 유사도의 기준값은 지금 설정(`assistant.memory.relevance.*`)을 그대로 쓴다. 질의 벡터는 지금 검색처럼 트랜잭션 밖에서 만들고, 임베딩을 못 쓰면 키워드만 본다
 3. 기준을 넘는 문서 가운데 같은 origin 실행의 `execution_context_source` 에 `MEMORY_SIMILAR` 줄로 이미 보인 문서를 뺀다. 남는 것이 없으면 만든다. 같은 답에서 같은 문서로 돌려보낸 뒤 다시 부르면 문구가 달라도 만든다(스펙 DECISION26)
-4. 남는 문서가 있으면 만들지 않는다. 상위 3개의 번호, 주제, collection 과 "같은 주제면 memory_id 로 고치고, 여럿을 합치려면 replaces 를 주고, 다른 주제면 같은 호출을 다시 부른다" 를 `status=similar_found` 로 돌려준다. 그 문서들을 `MEMORY_SIMILAR` 줄(`source_ref=memory:<번호>`, 제목만 보였다)로 남긴다. 기록 상한에 세지 않는다
+4. 남는 문서가 있으면 만들지 않는다. 상위 3개의 번호, 주제, 종류와 고칠 도구(기억은 `memory_remember`, 지식 문서는 `knowledge_write`)와 "같은 주제면 그 도구에 memory_id 로 주어 고치고, 기억 여럿은 memory_remember 의 replaces 로 합치고, 다른 주제면 같은 호출을 다시 부른다" 를 `status=similar_found` 로 돌려준다. 그 문서들을 `MEMORY_SIMILAR` 줄(`source_ref=memory:<번호>`, 제목만 보였다)로 남긴다. 기록 상한에 세지 않는다
 
 - `MEMORY_SIMILAR` 는 문맥 출처(`ContextSource`, `execution_context_source.source`)의 새 값이다. 정비 규칙의 "기간 안에 실리거나 읽힌 기억"(`ExecutionMemoryRefs.loadedSince`)은 출처를 가리지 않고 `memory:` 참조를 세므로 이 줄도 쓰인 것으로 센다. 비슷한 주제로 걸렸다는 것은 그 주제가 아직 쓰인다는 뜻이라 그대로 둔다. "참고한 기억" 은 `MEMORY_READ` 만 읽어 영향이 없다
 - 잘못 돌려보내면 모델이 한 번 더 부를 뿐이라 기준값을 낮게 둔다. 기준값을 바꿀지는 품질 묶음의 REQ3 문항 결과로 정한다

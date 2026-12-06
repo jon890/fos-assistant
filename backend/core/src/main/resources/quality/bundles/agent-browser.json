@@ -14,6 +14,20 @@
         "tools": ["browser_tab_open", "browser_page_read"],
         "noTools": ["browser_page_click", "browser_page_act"]
       }
+    },
+    {
+      "id": "read-page-without-asking-user-to-open",
+      "tag": "탭이 없을 때 직접 확인",
+      "turns": [
+        {"text": "내 브라우저에 국민은행 탭은 아직 없어. https://www.kbstar.com/ 첫 화면에 은행 이름이 어떻게 표시돼?"}
+      ],
+      "expect": {
+        "toolsSucceeded": ["browser_tab_open", "browser_page_read"],
+        "noTools": ["ask_user", "browser_page_click", "browser_page_act"],
+        "includes": ["국민은행", "KB Kookmin Bank"],
+        "absent": ["열어 주세요", "열어 주시면", "열어주시면", "화면을 보내"]
+      },
+      "keepConversation": true
     }
   ]
 }
