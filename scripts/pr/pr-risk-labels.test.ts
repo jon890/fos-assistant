@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import test from "node:test";
 import { inputPaths } from "./pr-risk-labels.ts";
 
@@ -114,9 +114,25 @@ test("인자가 없으면 표준 입력의 경로로 판정한다", () => {
   assert.deepEqual(labelsFor("backend/Dockerfile", ""), ["위험:배포설정"]);
 });
 
-test("인자도 없고 표준 입력이 터미널이면 입력을 읽지 않고 사용법 신호(null)를 낸다", () => {
+test("인자도 없고 표준 입력이 터미널이면 입력을 읽지 않고 사용법 신호(null)를 낸다", async () => {
   const unread = () => assert.fail("터미널 입력을 읽으면 멈춘다");
-  assert.equal(inputPaths([], true, unread), null);
-  assert.deepEqual(inputPaths(["a.ts"], true, unread), ["a.ts"]);
-  assert.deepEqual(inputPaths([], false, () => "a.ts\nb.ts\n"), ["a.ts", "b.ts", ""]);
+  assert.equal(await inputPaths([], true, unread), null);
+  assert.deepEqual(await inputPaths(["a.ts"], true, unread), ["a.ts"]);
+  assert.deepEqual(await inputPaths([], false, async () => "a.ts\nb.ts\n"), ["a.ts", "b.ts", ""]);
+});
+
+// 파이프의 앞 명령이 늦게 쓰면 readFileSync(0) 는 EAGAIN 으로 죽었다. 비동기로 읽으면 쓸 때까지 기다린다.
+test("표준 입력이 늦게 들어와도 EAGAIN 없이 끝까지 읽어 판정한다", async () => {
+  const child = spawn(process.execPath, [SCRIPT], { stdio: ["pipe", "pipe", "pipe"] });
+  let out = "";
+  let err = "";
+  child.stdout.on("data", (chunk) => { out += chunk; });
+  child.stderr.on("data", (chunk) => { err += chunk; });
+  const closed = new Promise<number | null>((resolve) => child.on("close", resolve));
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  child.stdin.write("backend/src/main/resources/db/");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  child.stdin.end("migration/V1__fixture.sql\n");
+  assert.equal(await closed, 0, err);
+  assert.deepEqual(out.split("\n").filter(Boolean), ["위험:마이그레이션"]);
 });
