@@ -94,8 +94,12 @@ export const artifactScenario: Scenario = {
 
     const input = context.hermes.lastSubmittedInput() ?? "";
     expect(input.startsWith("[결과물 폴더]\n"), `Hermes 입력이 결과물 폴더 단락으로 시작하지 않는다: ${input}`);
-    expect(input.includes("artifact_write 도구가 없고 파일 도구가 있으면 위 폴더에 결과물 파일을 직접 쓴다."),
-      "파일 도구만 있는 에이전트에게 직접 저장할 폴더를 안내하지 않는다");
+    // 기본 비서는 셸 계열이 켜진 채 만들어져 파일 도구가 실행 공간에서 돈다(open-agent-tools 스펙 REQ1).
+    // 그 에이전트가 위 폴더에 파일 도구로 쓰면 Control Plane 이 찾지 못하므로 artifact_write 로만 저장하라고 안내한다.
+    expect(input.includes("위 폴더의 결과물은 artifact_write 로만 저장한다."),
+      `실행 공간 에이전트에게 결과물을 artifact_write 로만 저장하라고 안내하지 않는다: ${input}`);
+    expect(!input.includes("위 폴더에 결과물 파일을 직접 쓴다."),
+      "실행 공간 에이전트에게 파일 도구로 결과물 폴더에 직접 쓰라고 안내한다");
     expect(input.includes("[스킬 관리]\n"), `Hermes 입력에 스킬 관리 단락이 없다: ${input}`);
 
     const messages = await history<Message>(context, conversationId, context.tokens.dad, "결과물 대화 이력");
