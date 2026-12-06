@@ -230,6 +230,27 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("인증번호만 넣은 제출은 아이디와 비밀번호 제출 횟수에 넣지 않아, 인증번호를 틀려도 서버가 요청 단추를 다시 누를 조건이 되지 않는다")
+    void codeSubmitIsNotCounted() {
+        UUID key = UUID.randomUUID();
+        LoginValues first = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(first)))
+            .thenReturn(submittedJudged(LoginStep.CODE, form("https://nid.naver.com/2fa", 2, "code"), submitted(LoginStep.CREDENTIALS)));
+        logins.submit(OWNER, key, STUCK, first);
+        logins.entry(OWNER, key).orElseThrow().requestedAt = 1;
+        LoginValues code = values("code", "123456");
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(code)))
+            .thenReturn(submittedJudged(LoginStep.CODE, form("https://nid.naver.com/2fa", 3, "code"), submitted(LoginStep.CODE)));
+
+        logins.submit(OWNER, key, STUCK, code);
+
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        assertThat(entry.submits).isEqualTo(1);
+        assertThat(entry.requestedAt).isEqualTo(entry.submits);
+    }
+
+
+    @Test
     @DisplayName("카드 로그인이 끝나면 로그인 탭을 닫은 뒤 그 탭을 연 멈춘 탭을 새로 고친다")
     void finishReloadsStuckTab() {
         UUID key = UUID.randomUUID();

@@ -268,8 +268,9 @@ public class LoginJudging {
 
     /**
      * 서버가 2단계 인증 요청 단추를 사람 없이 눌러도 되는가. 값을 넣을 탭(로그인 탭이나 간편 로그인의 계정 로그인 탭)이고, 그 흐름에서 우리가 값을 제출한
-     * 뒤이며, 그 탭의 로그인 호스트(제출한 화면)와 같은 등록 도메인이고, 그 문서에 보이는 글자 칸이 하나 이상이며, 마지막 제출 뒤 아직 누르지 않았을 때다. 글자
-     * 칸 조건은 동의 화면을 2단계 인증으로 잘못 본 판단이 허용 단추를 누르지 않게 한다(설계 DECISION39). 다시 보내기는 사람이 카드에서 누를 때만이다.
+     * 뒤이며, 그 탭의 로그인 호스트(제출한 화면)와 같은 등록 도메인이고, 그 문서에 보이는 글자 칸이 하나 이상이며, 마지막 아이디나 비밀번호 제출 뒤
+     * 서버도 사람도 아직 요청 단추를 누르지 않았을 때다. 글자 칸 조건은 동의 화면을 2단계 인증으로 잘못 본 판단이 허용 단추를 누르지 않게 한다(설계
+     * DECISION39). 다시 보내기는 사람이 카드에서 누를 때만이다.
      */
     private static boolean requestAllowed(LoginEntry entry, String tab, LoginScreenDigest digest) {
         if (!onWorkingTab(entry, tab) || entry.progress.submitted().isEmpty() || entry.submits == 0 || !digest.https()

@@ -501,6 +501,35 @@ class LoginApprovalsTest {
     }
 
 
+    /** 인증번호 칸 1 과 다시 받기 단추 2 만 있는 2단계 인증 화면이다. */
+    private static LoginScreenDigest resendDigest(double origin) {
+        return new LoginScreenDigest("https://nid.naver.com/2fa", "", origin, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "인증번호"), new LoginScreenDigest.Element(2, "button", "button", "", "다시 받기")),
+            List.of());
+    }
+
+
+    @Test
+    @DisplayName("사람이 요청 단추를 고른 뒤 바뀐 화면에 요청 단추가 하나만 남아도 서버가 누르지 않는다")
+    void humanRequestIsNotRepressed() {
+        UUID key = UUID.randomUUID();
+        LoginCardState card = submittedTo(key, LoginStep.CODE, "https://nid.naver.com/2fa", codeDigest(6),
+            "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2, 3]}");
+        when(elements.press(anyLong(), any(), anyDouble(), any())).thenReturn(true);
+        when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 8, "code"), submitted()));
+        screenShows(resendDigest(8), "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2]}");
+
+        approvals.action(OWNER, key, STUCK, card.codeRequests().getFirst().id());
+        now = now.plusSeconds(1);
+        LoginCardState after = logins.view(OWNER, key, STUCK, ORIGIN);
+
+        assertThat(after.step()).isEqualTo(LoginStep.CODE);
+        assertThat(after.codeRequests()).extracting(LoginCardState.CodeRequest::label).containsExactly("다시 받기");
+        verify(elements).press(eq(OWNER), eq(tab), eq(6.0), argThat(element -> element.label().equals("문자로 받기")));
+        verify(elements, never()).press(anyLong(), any(), anyDouble(), argThat(element -> element.label().equals("다시 받기")));
+    }
+
+
     @Test
     @DisplayName("그림 글자 카드의 다른 그림 단추를 누르면 바뀐 그림을 다시 잘라 보인다")
     void pressesCaptchaRefresh() {

@@ -169,6 +169,11 @@ public class LoginApprovals {
             return judging.card(entry, tab.tab(), LoginCards.state(entry, null), true);
         }
         log.info("card approval pressed site={}", entry.site);
+        if (entry.step == LoginStep.CODE) {
+            // 사람이 고른 인증번호 요청이다. 다음 아이디나 비밀번호 제출까지 서버가 바뀐 화면의 요청 단추를 스스로 누르지 않는다(스펙 DECISION54)
+            entry.requestedAt = entry.submits;
+            entry.requestedLabel = pick.element().label();
+        }
         // 다시 보내기처럼 같은 문서의 남은 시간만 바뀌면 지문이 같아 앞 판단의 시계를 쓰게 된다. 누른 화면의 판단을 지워 바뀐 화면을 다시 판단한다
         forgetShown(entry);
         // 사람이 고른 단추로 바뀐 화면이다. 로그인 칸이 보여도 시간 지남이 아니라 그 화면의 단계다. 다시 승인 화면이면 다시 본 것으로 둔다

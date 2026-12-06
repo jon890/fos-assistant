@@ -158,7 +158,10 @@ public class BrowserLogins {
             values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
             values.get("password").ifPresent(value -> entry.password = LoginEntry.replace(entry.password, value));
             entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
-            entry.submits++;
+            // 인증번호나 답만 넣은 제출은 세지 않는다. 세면 틀린 인증번호 뒤에 서버가 요청 단추를 다시 눌러 앞 번호가 무효가 된다
+            if (values.get("username").isPresent() || values.get("password").isPresent()) {
+                entry.submits++;
+            }
             entry.forgetApproval();
         }
         return applied(entry, judged);
