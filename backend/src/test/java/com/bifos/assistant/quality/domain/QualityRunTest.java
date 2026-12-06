@@ -160,11 +160,11 @@ class QualityRunTest {
         EvalResult.ItemResult item = new EvalResult.ItemResult("service-concepts", "files-put", EvalItemStatus.PASSED, null, List.of(), 1200,
             START, 31L, null, List.of(), false);
 
-        run.recordEval(run.evalResult().withItem(item), 2);
+        run.recordEval(run.evalResult().withItem(item));
 
         assertThat(run.kind()).isEqualTo(QualityRunKind.EVAL);
         assertThat(run.itemCount()).isEqualTo(5);
-        assertThat(run.modelCallCount()).isEqualTo(2);
+        assertThat(run.modelCallCount()).isZero();
         assertThat(run.evalResult().tier()).isEqualTo("MEDIUM");
         assertThat(run.evalResult().items()).containsExactly(item);
         assertThatThrownBy(run::results).isInstanceOf(IllegalStateException.class);
@@ -178,16 +178,16 @@ class QualityRunTest {
     void evalItemIsReplacedAndCleanedAfterFinish() {
         QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 7L, 1, EvalResult.started("MEDIUM", List.of("b")), START);
         EvalResult.ItemResult started = new EvalResult.ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, START, 31L, null, List.of(), false);
-        run.recordEval(run.evalResult().withItem(started), 0);
+        run.recordEval(run.evalResult().withItem(started));
         run.recordEval(run.evalResult().withItem(new EvalResult.ItemResult("b", "q", EvalItemStatus.FAILED, "MISSING_TOOL", List.of("MISSING_TOOL:task_create"),
-            10, START, 31L, UUID.randomUUID(), List.of(5L), false)), 1);
+            10, START, 31L, UUID.randomUUID(), List.of(5L), false)));
         run.finish(QualityRunStatus.FAILED, START.plusSeconds(5));
 
         run.replaceEval(run.evalResult().markCleaned());
 
         assertThat(run.evalResult().items()).singleElement().extracting(EvalResult.ItemResult::status).isEqualTo(EvalItemStatus.FAILED);
         assertThat(run.evalResult().cleaned()).isTrue();
-        assertThatThrownBy(() -> run.recordEval(run.evalResult(), 0)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> run.recordEval(run.evalResult())).isInstanceOf(IllegalStateException.class);
     }
 
 
@@ -227,9 +227,9 @@ class QualityRunTest {
         assertThat(run.scenarioResult().steps()).extracting(ScenarioResult.StepResult::status)
             .containsExactly(ScenarioStepStatus.NOT_RUN, ScenarioStepStatus.NOT_RUN);
         run.recordScenario(run.scenarioResult().withStep(new ScenarioResult.StepResult("ask", "send", ScenarioStepStatus.PASSED, null, List.of("card=follow-up"),
-            List.of("card=follow-up"), START, START.plusSeconds(3), 31L, UUID.randomUUID())), 2);
+            List.of("card=follow-up"), START, START.plusSeconds(3), 31L, UUID.randomUUID())));
 
-        assertThat(run.modelCallCount()).isEqualTo(2);
+        assertThat(run.modelCallCount()).isZero();
         assertThat(run.scenarioResult().conversationIds()).containsExactly(31L);
         assertThat(run.scenarioResult().version()).isEqualTo(2);
         assertThatThrownBy(run::evalResult).isInstanceOf(IllegalStateException.class);
@@ -241,7 +241,7 @@ class QualityRunTest {
     void expireClosesRunningSteps() {
         QualityRun run = QualityRun.startScenario(1L, QualityRunTrigger.ADMIN, 7L, ScenarioResult.started(definition()), START.plusSeconds(600), START);
         run.recordScenario(run.scenarioResult().withStep(new ScenarioResult.StepResult("ask", "send", ScenarioStepStatus.RUNNING, null, List.of(),
-            List.of(), START, null, 31L, null)), 0);
+            List.of(), START, null, 31L, null)));
 
         assertThat(run.pastDeadline(START.plusSeconds(599))).isFalse();
         assertThat(run.pastDeadline(START.plusSeconds(600))).isTrue();
@@ -264,7 +264,7 @@ class QualityRunTest {
         QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 7L, 1, EvalResult.started("MEDIUM", List.of("b")), START);
         run.limitUntil(START.plusSeconds(60));
         run.recordEval(run.evalResult().withItem(new EvalResult.ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, START, 31L,
-            UUID.randomUUID(), List.of(), false)), 0);
+            UUID.randomUUID(), List.of(), false)));
         run.expire("INTERRUPTED", START.plusSeconds(61));
 
         assertThat(run.status()).isEqualTo(QualityRunStatus.FAILED);

@@ -2,7 +2,6 @@ package com.bifos.assistant.quality.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
@@ -133,13 +132,13 @@ class ScenarioRunnerTest {
             cardStatus.set(FollowUpStatus.OPEN);
             return card(FollowUpStatus.OPEN);
         });
-        when(runs.recordStep(eq(RUN), any(), anyInt())).thenReturn(true);
+        when(runs.recordStep(eq(RUN), any())).thenReturn(true);
         when(runs.finishScenario(eq(RUN), any(Boolean.class))).thenReturn(finished);
         when(finished.status()).thenReturn(QualityRunStatus.FAILED);
         when(cleaner.cleanQuestion(any(), eq(CONVERSATION), any(), any())).thenReturn(true);
         // 뜻 판정은 평가 사용자의 기본 에이전트로 도는 대화 없는 실행이다. 가짜 런타임이 그 답을 준다
         when(modelTiers.detachedChoice(any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
-        when(executions.startDetached(any(), any(), any(), any())).thenReturn(judgeExecution);
+        when(executions.startDetached(any(), any(), any(), any(), any(), any())).thenReturn(judgeExecution);
         when(runtimes.of(any())).thenReturn(runtime);
         when(runtime.submit(any())).thenReturn("judge-run");
         when(runtime.awaitCompletion(any(), eq("judge-run"))).thenReturn(judged);
@@ -266,7 +265,7 @@ class ScenarioRunnerTest {
     @Test
     @DisplayName("마감으로 줄이 이미 끝나 단계를 적지 못하면 남은 단계를 멈추고 대화만 비운다")
     void stopsWhenTheRunWasExpired() {
-        when(runs.recordStep(eq(RUN), any(), anyInt())).thenReturn(false);
+        when(runs.recordStep(eq(RUN), any())).thenReturn(false);
 
         runner.run(RUN, 7L, scenario());
 
@@ -297,7 +296,7 @@ class ScenarioRunnerTest {
         when(expired.running()).thenReturn(false);
         when(expired.finishedAt()).thenReturn(endedAt);
         when(rows.findById(RUN)).thenReturn(Optional.of(expired));
-        when(runs.recordStep(eq(RUN), any(), anyInt())).thenReturn(false);
+        when(runs.recordStep(eq(RUN), any())).thenReturn(false);
 
         runner.run(RUN, 7L, scenario());
 
@@ -408,7 +407,7 @@ class ScenarioRunnerTest {
 
     private Map<String, StepResult> lastResults() {
         ArgumentCaptor<StepResult> captor = ArgumentCaptor.forClass(StepResult.class);
-        verify(runs, atLeastOnce()).recordStep(eq(RUN), captor.capture(), anyInt());
+        verify(runs, atLeastOnce()).recordStep(eq(RUN), captor.capture());
         return captor.getAllValues().stream()
             .collect(Collectors.toMap(StepResult::id, step -> step, (first, second) -> second, LinkedHashMap::new));
     }

@@ -30,6 +30,7 @@ class QualityRunSlot {
     private final TransactionTemplate transactions;
     private final LiveProperties<QualityProperties> properties;
     private final Clock clock;
+    private final QualityModelCalls modelCalls;
 
 
     /**
@@ -65,6 +66,7 @@ class QualityRunSlot {
             if (!holder.pastDeadline(now)) {
                 return false;
             }
+            modelCalls.finish(holder, false);
             holder.expire(EvalRuns.INTERRUPTED, now);
             log.warn("실행 마감이 지나도 끝나지 않은 실행을 끝내고 실행 슬롯을 놓았다 runId={}", holder.id());
         } else if (holder.finishedAt() == null || holder.finishedAt().plus(properties.current().slotCleanupTimeout()).isAfter(now)) {

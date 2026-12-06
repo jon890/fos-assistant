@@ -1,5 +1,9 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.chat.conversation.application.ConversationWriter;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.quality.application.dto.ModelCallNotice;
 import com.bifos.assistant.quality.application.dto.OpenedEval;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
@@ -44,7 +48,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class EvalRuns {
+public class EvalRuns {
 
     static final String INTERRUPTED = "INTERRUPTED";
 
@@ -52,6 +56,33 @@ class EvalRuns {
     private final AppUserRepository users;
     private final QualityRunSlot slot;
     private final Clock clock;
+    private final QualityModelCalls modelCalls;
+    private final ConversationWriter conversationWriter;
+
+
+    /** 수신과 평가 종료가 같은 잠금을 써서 이미 끝난 평가에 기록이 붙지 않는다. */
+    public boolean receiveModelCall(String profile, ModelCallNotice notice) {
+        return slot.underLock(() -> modelCalls.receive(profile, notice));
+    }
+
+
+    String newModelSession(Long runId) {
+        QualityRun run = runs.findById(runId).orElseThrow();
+        if (!run.running()) {
+            throw new IllegalStateException("quality run already ended");
+        }
+        return RunSession.newQualitySessionId(run.publicId());
+    }
+
+
+    /** 평가가 방금 연 대화에 첫 session을 정한다. 모든 후속 turn이 이 대화의 루트 session을 이어 쓴다. */
+    void markConversation(Long runId, Conversation conversation) {
+        String session = newModelSession(runId);
+        if (conversationWriter.assignSessionIfAbsent(conversation.id(), session) != 1) {
+            throw new IllegalStateException("quality conversation already has a session");
+        }
+        conversation.assignNewSession(session);
+    }
 
 
     /**
@@ -103,10 +134,10 @@ class EvalRuns {
      * 문항 결과를 적는다. 같은 문항의 앞 줄(시작 때 적은 줄)을 바꾼다. 마감으로 줄을 끝내는 쪽과 덮어쓰지 않게 공통 시작 잠금 안에서 적는다(rule-68). 줄이 이미
      * 끝났으면 {@code IllegalStateException} 이고 실행기가 멈춘다.
      */
-    public void record(Long runId, ItemResult item, int modelCalls) {
+    public void record(Long runId, ItemResult item) {
         slot.underLock(() -> {
             QualityRun run = runs.findById(runId).orElseThrow();
-            run.recordEval(run.evalResult().withItem(item), modelCalls);
+            run.recordEval(run.evalResult().withItem(item));
             return null;
         });
     }
@@ -138,7 +169,7 @@ class EvalRuns {
         EvalResult closed = run.evalResult().withItems(item -> item.status() == EvalItemStatus.RUNNING
             ? item.closedAs(EvalRunner.RUN_FAILED)
             : item);
-        run.recordEval(closed.withBundles(bundles), 0);
+        run.recordEval(closed.withBundles(bundles));
         // 사람 비교만 남은 답변 품질 묶음은 옛 평가의 종료 코드처럼 통과로 센다.
         boolean passed = !stopped && !bundles.isEmpty() && bundles.stream().allMatch(bundle -> "PASSED".equals(bundle.status())
             || AnswerQualityJudge.PENDING_COMPARE.equals(bundle.status()));
@@ -146,6 +177,7 @@ class EvalRuns {
             run.replaceEval(run.evalResult().markCleaned());
             run.releaseSlot();
         }
+        modelCalls.finish(run, !stopped && cleaned);
         run.finish(passed ? QualityRunStatus.PASSED : QualityRunStatus.FAILED, clock.instant());
         return run;
     }
@@ -188,16 +220,19 @@ class EvalRuns {
      */
     @EventListener(ApplicationReadyEvent.class)
     @Order(0)
-    @Transactional
     public void interruptRunning() {
-        for (QualityRun run : runs.findByKindAndStatus(QualityRunKind.EVAL, QualityRunStatus.RUNNING)) {
-            EvalResult result = run.evalResult().withItems(item -> item.status() == EvalItemStatus.RUNNING
-                ? item.closedAs(INTERRUPTED)
-                : item);
-            run.recordEval(result, 0);
-            run.finish(QualityRunStatus.FAILED, clock.instant());
-            log.warn("서버가 다시 떠 끊긴 평가를 실패로 끝냈다 runId={}", run.id());
-        }
+        slot.underLock(() -> {
+            for (QualityRun run : runs.findByKindAndStatus(QualityRunKind.EVAL, QualityRunStatus.RUNNING)) {
+                EvalResult result = run.evalResult().withItems(item -> item.status() == EvalItemStatus.RUNNING
+                    ? item.closedAs(INTERRUPTED)
+                    : item);
+                run.recordEval(result);
+                modelCalls.finish(run, false);
+                run.finish(QualityRunStatus.FAILED, clock.instant());
+                log.warn("서버가 다시 떠 끊긴 평가를 실패로 끝냈다 runId={}", run.id());
+            }
+            return null;
+        });
     }
 
 
@@ -237,13 +272,13 @@ class EvalRuns {
      *
      * @return 적었으면 참. 줄이 이미 끝났으면 거짓이고 실행기는 남은 단계를 멈춘다
      */
-    boolean recordStep(Long runId, StepResult step, int modelCalls) {
+    boolean recordStep(Long runId, StepResult step) {
         return slot.underLock(() -> {
             QualityRun run = runs.findById(runId).orElseThrow();
             if (!run.running()) {
                 return false;
             }
-            run.recordScenario(run.scenarioResult().withStep(step), modelCalls);
+            run.recordScenario(run.scenarioResult().withStep(step));
             return true;
         });
     }
@@ -260,8 +295,9 @@ class EvalRuns {
             if (run.running()) {
                 Instant now = clock.instant();
                 ScenarioResult closed = run.scenarioResult().withSteps(step -> step.closedIfRunning(ScenarioStepStatus.ERROR, ScenarioRunner.RUN_FAILED, now));
-                run.recordScenario(closed, 0);
+                run.recordScenario(closed);
                 boolean passed = closed.steps().stream().allMatch(step -> step.status() == ScenarioStepStatus.PASSED);
+                modelCalls.finish(run, cleaned);
                 run.finish(passed ? QualityRunStatus.PASSED : QualityRunStatus.FAILED, now);
             }
             if (cleaned) {
@@ -315,12 +351,15 @@ class EvalRuns {
      */
     @EventListener(ApplicationReadyEvent.class)
     @Order(0)
-    @Transactional
     public void interruptRunningScenarios() {
-        Instant now = clock.instant();
-        for (QualityRun run : runs.findByKindAndStatus(QualityRunKind.SCENARIO, QualityRunStatus.RUNNING)) {
-            run.expire(INTERRUPTED, now);
-            log.warn("서버가 다시 떠 끊긴 시나리오를 실패로 끝냈다 runId={}", run.id());
-        }
+        slot.underLock(() -> {
+            Instant now = clock.instant();
+            for (QualityRun run : runs.findByKindAndStatus(QualityRunKind.SCENARIO, QualityRunStatus.RUNNING)) {
+                modelCalls.finish(run, false);
+                run.expire(INTERRUPTED, now);
+                log.warn("서버가 다시 떠 끊긴 시나리오를 실패로 끝냈다 runId={}", run.id());
+            }
+            return null;
+        });
     }
 }

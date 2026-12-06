@@ -273,6 +273,7 @@ const FINISHED_EVAL = {
   elapsedMs: 1_800_000,
   itemCount: 2,
   modelCallCount: 4,
+  modelCallsComplete: true,
   cleaned: true,
   bundles: [
     { id: "answer-quality", status: "PENDING_COMPARE", passed: 1, ran: 1, skipped: 0, errors: 0, answer: { reasons: [] } },
@@ -307,6 +308,7 @@ test("평가 기록은 묶음 결과와 문항 결과를 보이고 남긴 대화
   await expect(row.getByText("실패", { exact: true })).toBeVisible();
   await expect(row).toContainText("답변 품질, 서비스 개념");
   await expect(row).toContainText("High");
+  await expect(row.getByText("모델 호출 4회")).toBeVisible();
   const bundles = row.getByTestId("quality-eval-bundle");
   await expect(bundles.nth(0)).toContainText("사람 비교 대기");
   await expect(bundles.nth(1)).toContainText("미달");
@@ -327,6 +329,7 @@ test("도는 평가가 있으면 「지금 돌리기」 를 막고 그 줄로 �
   await fakeEvals(page, () => [running]);
   await page.goto("/admin/quality");
 
+  await expect(page.getByTestId("quality-eval").getByText("모델 호출 집계 중")).toBeVisible();
   await expect(page.getByRole("button", { name: "지금 돌리기" })).toBeDisabled();
   const notice = page.getByRole("status").filter({ hasText: "평가가 돌고 있어요" });
   await expect(notice.getByRole("link", { name: "도는 평가 보기" })).toHaveAttribute("href", `#eval-${running.publicId}`);

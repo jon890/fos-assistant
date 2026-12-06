@@ -17,6 +17,8 @@ import java.util.UUID;
 public record RunSession(String runtimeSessionId, String correlationSessionId) {
 
     private static final String PREFIX = "fos-";
+    private static final String QUALITY_PREFIX = "fos-quality-";
+    private static final int UUID_LENGTH = 36;
 
 
     /** 흐름의 하위 실행처럼 부모의 session 을 잇지 않는 실행이 쓴다. 두 칸이 같은 새 session 이다. */
@@ -36,8 +38,48 @@ public record RunSession(String runtimeSessionId, String correlationSessionId) {
     }
 
 
-    /** Control Plane 이 정하는 session 은 모두 {@code fos-<uuid>} 형태다. */
+    /** 일반 실행에서 Control Plane 이 정하는 session 이다. */
     public static String newSessionId() {
         return PREFIX + UUID.randomUUID();
+    }
+
+
+    /** 품질 실행에 속한 session을 찾을 때 쓰는 접두다. */
+    public static String qualityPrefix(UUID qualityRun) {
+        return QUALITY_PREFIX + qualityRun + "-";
+    }
+
+
+    public static String newQualitySessionId(UUID qualityRun) {
+        return qualityPrefix(qualityRun) + UUID.randomUUID();
+    }
+
+
+    /** Control Plane이 붙인 품질 실행 번호를 읽는다. 일반 session과 임의 입력은 null이다. */
+    public static UUID qualityRunOf(String sessionId) {
+        int end = QUALITY_PREFIX.length() + UUID_LENGTH;
+        if (sessionId == null || !sessionId.startsWith(QUALITY_PREFIX) || sessionId.length() != end + 1 + UUID_LENGTH
+            || sessionId.charAt(end) != '-') {
+            return null;
+        }
+        try {
+            UUID run = UUID.fromString(sessionId.substring(QUALITY_PREFIX.length(), end));
+            UUID session = UUID.fromString(sessionId.substring(end + 1));
+            return sessionId.equals(qualityPrefix(run) + session) ? run : null;
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+
+    /** 위임으로 새로 여는 session에 대화의 품질 실행 번호를 잇는다. 이어 쓰는 session은 유지한다. */
+    public RunSession inQualityRunOf(String parentSessionId) {
+        UUID run = qualityRunOf(parentSessionId);
+        if (run == null || correlationSessionId == null || !correlationSessionId.startsWith(PREFIX)
+            || correlationSessionId.length() != PREFIX.length() + UUID_LENGTH) {
+            return this;
+        }
+        String marked = qualityPrefix(run) + correlationSessionId.substring(PREFIX.length());
+        return new RunSession(correlationSessionId.equals(runtimeSessionId) ? marked : runtimeSessionId, marked);
     }
 }

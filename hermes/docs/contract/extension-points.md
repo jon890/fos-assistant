@@ -136,7 +136,9 @@ hook 목록은 `hermes_cli/plugins.py`의 `VALID_HOOKS`가 갖고, 그중 아래
 
 | hook | 얻는 것 |
 | --- | --- |
-| `post_llm_call` | LLM 호출 하나 단위의 모델, provider, 토큰 |
+| `post_llm_call` | 도구 반복을 마치고 답을 얻은 턴에서 한 번 |
+| `post_api_request` | 응답을 정규화한 공급자 요청마다 호출한다. `session_id`, `task_id`, `turn_id`, `api_request_id`를 준다 |
+| `on_session_end` | 에이전트 턴의 종료. `session_id`, `task_id`, `turn_id`와 완료, 실패, 중단 표시를 준다 |
 | `pre_tool_call`, `post_tool_call` | 도구 호출과 소요 시간. `post_tool_call` 은 `tool_name`, `session_id`, `tool_call_id`, `duration_ms`, `status`(`ok`, `error`, `blocked` 등), `error_type`, `error_message`, `result` 를 넘긴다. 결과로 판정한 실패는 `error_type` 이 늘 `tool_error` 이고 결과의 `error_type` 칸은 버린다. `error_message` 는 결과 JSON 의 `error` 칸이고, 결과가 JSON 으로 읽히지 않으면 일반 실패 표시(`error`)다(v0.23.2 `model_tools._tool_result_observer_fields`, `agent/display.py` 의 `_detect_tool_failure`). 사건이 없는 코드 실행 안의 호출에도 불리고, 그때 `tool_call_id` 는 빈 글이다. fos-ctx 가 이 값으로 실행 기록을 보낸다([fos-ctx "도구 기록을 보낸다"](../../plugins/fos-ctx/README.md#도구-기록을-보낸다)) |
 | `subagent_start`, `subagent_stop` | subagent 실행 경계 |
 
@@ -147,6 +149,12 @@ fos-ctx 의 결제 맥락 `_fos_payment` 와 값 표식 `_fos_credential` 이 �
 Runs API 의 `usage` 는 실행 하나의 합계만 준다.
 v0.21.0 과 v0.21.3 은 cached token 을 내보내지 않지만 v0.21.5 는 cache 칸을 더한다.
 LLM 호출마다 모델과 사용량을 구분해야 하면 plugin hook 을 쓴다.
+
+#### 평가의 모델 호출
+
+v0.23.5의 [`normalize_model_response`와 `_fire_post_api_request_hook`](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/agent/turn_response_intake.py)은 도구 반복 중 공급자가 준 응답마다 실행된다. [`_ChildRun.await_child`](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/tools/delegate_tool_child_run.py)는 자식으로도 같은 `run_conversation`을 호출한다. `on_session_end`는 [`finalize_turn`](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/agent/turn_finalizer.py)이 일반 턴과 자식 턴을 마칠 때 호출한다. 같은 파일의 `_apply_output_hooks`가 호출하는 `post_llm_call`은 최종 답 하나에 대응한다. 소스 계약 검사는 부모와 자식의 경로 및 한 턴에서 여러 요청 번호가 나오는 모양을 확인한다.
+
+이 hook은 응답을 정규화하는 경로를 관측한다. 별도 보조 호출, 실패한 요청 시도와 정규화 전에 끝난 실행은 이 신호로 셀 수 없다. 평가에 한해 [fos-ctx](../../plugins/fos-ctx/README.md#평가의-모델-호출을-보낸다)가 호출 순번과 종료 수를 보낸다.
 
 ### gateway 는 s6 가 감독한다
 

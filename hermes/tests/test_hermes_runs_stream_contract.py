@@ -11,10 +11,12 @@ from contextlib import suppress
 import json
 import logging
 import os
+import sys
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from typing import Any, Dict, Optional
 import unittest
+from unittest.mock import patch
 
 import hermes_contract as contract
 
@@ -95,3 +97,58 @@ class RunsStreamContractTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({"event": "replay.truncated", "run_id": "fixture-run", "timestamp": 3.0,
                           "oldest_retained_seq": 1}, notice)
         self.assertTrue(frames[2].startswith("id: 1\n"))
+
+
+@unittest.skipUnless(os.environ.get("HERMES_SOURCE"), "고정 Hermes 소스가 필요하다")
+class HermesModelCallsContractTest(unittest.TestCase):
+    def parse(self, relative):
+        return ast.parse((Path(os.environ["HERMES_SOURCE"]) / relative).read_bytes())
+
+    def test_child_and_root_enter_the_same_conversation_loop(self):
+        child = self.parse("tools/delegate_tool_child_run.py")
+        root = self.parse("gateway/platforms/api_server_runs.py")
+        loop = self.parse("agent/conversation_loop.py")
+        intake = self.parse("agent/turn_response_intake.py")
+        finalizer = self.parse("agent/turn_finalizer.py")
+        for tree, segment in [(child, "child.run_conversation"), (root, "agent.run_conversation")]:
+            self.assertTrue(any(ast.unparse(n.func) == segment for n in ast.walk(tree) if isinstance(n, ast.Call)))
+        self.assertTrue(any(
+            isinstance(node, ast.While)
+            and "normalize_model_response" in ast.unparse(node)
+            for node in ast.walk(loop)
+        ))
+        self.assertTrue(any(
+            isinstance(node, ast.Call) and ast.unparse(node.func) == "_fire_post_api_request_hook"
+            for node in ast.walk(intake)
+        ))
+        self.assertTrue(any(
+            isinstance(node, ast.Call) and node.args
+            and isinstance(node.args[0], ast.Constant) and node.args[0].value == "on_session_end"
+            and {"session_id", "task_id", "turn_id"} <= {kw.arg for kw in node.keywords}
+            for node in ast.walk(finalizer)
+        ))
+
+    def test_request_hook_reports_each_response_with_its_session_and_turn(self):
+        relative = "agent/turn_response_intake.py"
+        tree = self.parse(relative)
+        function = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_fire_post_api_request_hook")
+        namespace = {"Any": Any, "logger": logging.getLogger(__name__)}
+        exec(compile(ast.Module(body=[function], type_ignores=[]), relative, "exec"), namespace)
+        events = []
+        lifecycle = ModuleType("hermes_cli.lifecycle")
+        lifecycle.has_hook = lambda name: name == "post_api_request"
+        lifecycle.invoke_hook = lambda name, **data: events.append((name, data))
+        conversation_loop = ModuleType("agent.conversation_loop")
+        conversation_loop._moa_reference_metrics_for_hook = lambda agent: {}
+        with patch.dict(sys.modules, {"hermes_cli.lifecycle": lifecycle, "agent.conversation_loop": conversation_loop}):
+            for session, turn, sequence in [("root", "turn1", 1), ("root", "turn1", 2), ("child", "turn2", 1)]:
+                agent = SimpleNamespace(session_id=session, platform="api_server", model="fake", provider="fake",
+                    base_url="", api_mode="", _api_response_payload_for_hook=lambda *a, **kw: {},
+                    _usage_summary_for_api_request_hook=lambda response: {})
+                namespace[function.name](agent, SimpleNamespace(), SimpleNamespace(content=""), "stop",
+                    api_messages=[], api_call_count=sequence, api_duration=0, api_start_time=1.0,
+                    api_request_id=f"{turn}:api:{sequence}", effective_task_id=session, turn_id=turn)
+        self.assertEqual(
+            [(data["session_id"], data["turn_id"], data["api_request_id"]) for _, data in events],
+            [("root", "turn1", "turn1:api:1"), ("root", "turn1", "turn1:api:2"), ("child", "turn2", "turn2:api:1")],
+        )

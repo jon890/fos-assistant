@@ -83,6 +83,10 @@ public class QualityRun extends CreatedAtEntity {
     @Column(name = "model_call_count", nullable = false)
     private int modelCallCount;
 
+    /** 집계가 도입되기 전의 기록은 null이다. */
+    @Column(name = "model_calls_complete")
+    private Boolean modelCallsComplete;
+
     @Column(name = "elapsed_ms")
     private Long elapsedMs;
 
@@ -131,6 +135,7 @@ public class QualityRun extends CreatedAtEntity {
     public static QualityRun startEval(
         Long groupId, QualityRunTrigger trigger, Long requestedByUserId, int itemCount, EvalResult initial, Instant now) {
         QualityRun run = start(groupId, QualityRunKind.EVAL, trigger, requestedByUserId, now);
+        run.modelCallsComplete = false;
         run.itemCount = Math.max(0, itemCount);
         run.resultJson = EvalResult.write(Objects.requireNonNull(initial, "initial"));
         return run;
@@ -141,10 +146,18 @@ public class QualityRun extends CreatedAtEntity {
     public static QualityRun startScenario(
         Long groupId, QualityRunTrigger trigger, Long requestedByUserId, ScenarioResult initial, Instant deadline, Instant now) {
         QualityRun run = start(groupId, QualityRunKind.SCENARIO, trigger, requestedByUserId, now);
+        run.modelCallsComplete = false;
         run.itemCount = initial.steps().size();
         run.resultJson = ScenarioResult.write(initial);
         run.limitUntil(deadline);
         return run;
+    }
+
+
+    /** 완료된 공급자 응답의 수와 수집 범위를 적는다. */
+    public void finishModelCalls(int confirmed, boolean complete) {
+        modelCallCount = confirmed;
+        modelCallsComplete = complete;
     }
 
 
@@ -168,10 +181,9 @@ public class QualityRun extends CreatedAtEntity {
 
 
     /** 시나리오 결과를 바꿔 적는다. 끝난 줄에는 적지 않는다. */
-    public void recordScenario(ScenarioResult result, int modelCalls) {
+    public void recordScenario(ScenarioResult result) {
         requireRunning();
         replaceScenario(result);
-        modelCallCount += Math.max(0, modelCalls);
     }
 
 
@@ -215,9 +227,9 @@ public class QualityRun extends CreatedAtEntity {
      */
     public void expire(String interrupted, Instant now) {
         if (kind == QualityRunKind.SCENARIO) {
-            recordScenario(scenarioResult().withSteps(step -> step.closedIfRunning(ScenarioStepStatus.INTERRUPTED, interrupted, now)), 0);
+            recordScenario(scenarioResult().withSteps(step -> step.closedIfRunning(ScenarioStepStatus.INTERRUPTED, interrupted, now)));
         } else {
-            recordEval(evalResult().withItems(item -> item.status() == EvalItemStatus.RUNNING ? item.closedAs(interrupted) : item), 0);
+            recordEval(evalResult().withItems(item -> item.status() == EvalItemStatus.RUNNING ? item.closedAs(interrupted) : item));
         }
         finish(QualityRunStatus.FAILED, now);
     }
@@ -235,10 +247,9 @@ public class QualityRun extends CreatedAtEntity {
 
 
     /** 평가 결과를 바꿔 적는다. 끝난 줄에는 적지 않는다. */
-    public void recordEval(EvalResult result, int modelCalls) {
+    public void recordEval(EvalResult result) {
         requireRunning();
         replaceEval(result);
-        modelCallCount += Math.max(0, modelCalls);
     }
 
 

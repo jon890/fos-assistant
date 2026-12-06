@@ -25,6 +25,8 @@ public record ScenarioRunView(
     Instant startedAt,
     Instant finishedAt,
     Long elapsedMs,
+    int modelCallCount,
+    Boolean modelCallsComplete,
     boolean interrupted,
     List<StepView> steps) {
 
@@ -36,7 +38,7 @@ public record ScenarioRunView(
     public static ScenarioRunView of(QualityRun run) {
         ScenarioResult result = run.scenarioResult();
         return new ScenarioRunView(run.publicId(), result.scenarioId(), result.version(), result.title(), run.trigger().name(), run.status().name(),
-            run.startedAt(), run.finishedAt(), run.elapsedMs(),
+            run.startedAt(), run.finishedAt(), run.elapsedMs(), run.modelCallCount(), run.modelCallsComplete(),
             result.steps().stream().anyMatch(step -> step.status() == ScenarioStepStatus.INTERRUPTED),
             result.steps().stream().map(StepView::of).toList());
     }
