@@ -10,6 +10,7 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
 | [`docs/prd.md`](docs/prd.md) | 제품의 목적과 범위, 범위 밖, 아직 만들지 않은 것 |
 | [`docs/code-architecture.md`](docs/code-architecture.md) | 모듈의 경계, 사용자와 profile, 에이전트, 대화의 층, 비밀값을 두는 곳 |
 | [`docs/features/`](docs/features/README.md) | 영역별 기능 목록과 진행 상태, 기능마다 요구와 화면, Control Plane, Hermes 를 가로지르는 흐름 |
+| [`contracts/README.md`](contracts/README.md) | Control Plane API 의 계약. API 의 경로와 요청, 응답을 바꿀 때 코드보다 먼저 고친다 |
 | [`docs/adr/INDEX.md`](docs/adr/INDEX.md) | 되돌리기 어려운 결정과 그 근거 |
 | [`docs/code-rules/INDEX.md`](docs/code-rules/INDEX.md) | 코드 규칙의 고정 번호, 까닭과 예외, 연결한 검사 |
 | [`backend/AGENTS.md`](backend/AGENTS.md) | Control Plane 을 고칠 때 |

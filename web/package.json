@@ -17,7 +17,8 @@
     "test:browser:pure": "playwright test --config test/browser/playwright.pure.config.ts",
     "test:node": "node --test 'test/node/**/*.test.ts' 'test/unit/**/*.test.ts'",
     "screenshots": "playwright test --config test/screenshots/playwright.config.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "contracts:lint": "redocly lint --config ../contracts/.redocly.yaml ../contracts/control-plane/openapi.yaml"
   },
   "dependencies": {
     "@fos/admin": "workspace:*",
@@ -44,6 +45,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
+    "@redocly/cli": "2.87.0",
     "@tailwindcss/postcss": "^4.1.18",
     "@types/node": "^26.0.0",
     "@types/react": "^19.2.7",

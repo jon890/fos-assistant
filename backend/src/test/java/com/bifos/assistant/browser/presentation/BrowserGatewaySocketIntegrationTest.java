@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.bifos.assistant.browser.application.BrowserGatewayTokens;
+import com.bifos.assistant.browser.application.BrowserHumanHold;
+import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -13,6 +16,11 @@ import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.net.URI;
+import java.io.InputStreamReader;
+import java.io.BufferedReader;
+import java.nio.charset.StandardCharsets;
+import java.net.Socket;
+import java.time.Instant;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -67,8 +75,15 @@ class BrowserGatewaySocketIntegrationTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    BrowserHumanHold humanHold;
+
+    @Autowired
+    UserBrowserRepository userBrowsers;
+
     private final HttpClient client = HttpClient.newHttpClient();
     private String token;
+    private Long userId;
 
 
     @BeforeEach
@@ -76,6 +91,7 @@ class BrowserGatewaySocketIntegrationTest {
         clean();
         people.save(AllowedPerson.of(EMAIL, "x", "browser-gateway-socket"));
         AppUser user = users.save(AppUser.of(EMAIL, "x", 1L, UserRole.MEMBER));
+        userId = user.id();
         String address = tokens.callAddress(user.id()).orElseThrow();
         token = address.substring(address.lastIndexOf('/') + 1);
     }
@@ -165,6 +181,50 @@ class BrowserGatewaySocketIntegrationTest {
     }
 
 
+    @Test
+    @DisplayName("사람이 브라우저를 쥐고 있으면 연결은 101 로 열린 뒤 4423 으로 닫히고 Chrome 쪽에 붙지 않는다")
+    void closesWith4423WhenHumanHolds() throws Exception {
+        Instant now = Instant.now();
+        UserBrowser browser = UserBrowser.create(userId, "socket-contract", now);
+        browser.beginStart(now);
+        browser.markRunning("socket-contract-container", now);
+        userBrowsers.saveAndFlush(browser);
+        humanHold.takeOver(userId, "https://example.test");
+        Collector collector = new Collector();
+
+        WebSocket socket = client.newWebSocketBuilder()
+            .buildAsync(devtools(token), collector)
+            .get(WAIT.toMillis(), TimeUnit.MILLISECONDS);
+
+        assertThat(collector.closed.get(WAIT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(4423);
+        assertThat(chrome.opened()).isZero();
+        socket.abort();
+    }
+
+
+    @Test
+    @DisplayName("지원하지 않는 WebSocket 버전은 426 과 Sec-WebSocket-Version 머리로 거절한다")
+    void answers426ForUnsupportedVersion() throws Exception {
+        try (Socket raw = new Socket("127.0.0.1", port)) {
+            raw.setSoTimeout((int)WAIT.toMillis());
+            String request = "GET /internal/browser-gateway/" + token + "/devtools/browser/" + BROWSER_ID + " HTTP/1.1\r\n"
+                + "Host: 127.0.0.1:" + port + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                + "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 8\r\n\r\n";
+            raw.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+            var reader = new BufferedReader(new InputStreamReader(raw.getInputStream(), StandardCharsets.US_ASCII));
+            StringBuilder collected = new StringBuilder();
+            for (String line = reader.readLine(); line != null && !line.isEmpty(); line = reader.readLine()) {
+                collected.append(line).append('\n');
+            }
+            String head = collected.toString();
+
+            assertThat(head).startsWith("HTTP/1.1 426");
+            assertThat(head.toLowerCase()).contains("sec-websocket-version: 13");
+        }
+        assertThat(chrome.opened()).isZero();
+    }
+
+
     private URI devtools(String gatewayToken) {
         return relay(gatewayToken, "/devtools/browser/" + BROWSER_ID);
     }
@@ -191,6 +251,7 @@ class BrowserGatewaySocketIntegrationTest {
     private static final class Collector implements WebSocket.Listener {
 
         final CompletableFuture<String> message = new CompletableFuture<>();
+        final CompletableFuture<Integer> closed = new CompletableFuture<>();
         private final StringBuilder buffer = new StringBuilder();
 
 
@@ -201,6 +262,13 @@ class BrowserGatewaySocketIntegrationTest {
                 message.complete(buffer.toString());
             }
             webSocket.request(1);
+            return null;
+        }
+
+
+        @Override
+        public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
+            closed.complete(statusCode);
             return null;
         }
     }
