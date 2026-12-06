@@ -1,0 +1,189 @@
+package com.bifos.assistant.task.application;
+
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.reply.application.port.ResumeRecords;
+import com.bifos.assistant.chat.reply.domain.AnswerBlocks;
+import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
+import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
+import com.bifos.assistant.connector.handoff.application.dto.SubtaskReportView;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.ResumeItems;
+import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.shared.util.ExternalData;
+import com.bifos.assistant.task.application.dto.Revisit;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+/**
+ * [이어 하기] 로 보낸 글의 turn 입력에 넣는 「멈춘 일 기록」 구역이다(docs/features/proactive/resume-yesterday/design.md 의 「다시 시키기(PR2)」).
+ *
+ * <p>기록은 보낼 때 만든다. 모델이 쓴 값(브리핑 항목 이름과 메모, 카드 이름표, 답 글)과 사람이 쓴 질문은 모두 바깥 자료로 감싸고({@link ExternalData}),
+ * 머리말과 지시 한 줄만 감싸지 않는다. 멈춘 자리 글이 사이트 이름을 읽느라 CDP 를 부를 수 있어 트랜잭션 밖에서 부른다. 기록을 만들지 못해도 turn 은 막지
+ * 않는다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class BriefingResumeRecords implements ResumeRecords {
+
+    /** 감싸기 전 기록 본문의 상한(글자)이다. 넘치면 뒤를 자른다. */
+    static final int LIMIT = 6000;
+    static final String HEADER = "[멈춘 일 기록]";
+    static final String INSTRUCTION = "이 일을 어디까지 했는지 위 기록으로 알고 그다음부터 한다. 이미 한 조회는 되풀이하지 않는다. "
+        + "로그인이나 승인, 사용자가 고를 것이 다시 필요하면 지금처럼 카드를 띄운다.";
+    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
+    private static final String ASK = "ask:";
+
+    private final BriefingResumeJudge judge;
+    private final BriefingStops stops;
+    private final ProactiveCheckRepository checks;
+    private final ChatMessageRepository messages;
+    private final StoppedWorkReads works;
+    private final ServiceTimeProperties serviceTime;
+
+
+    @Override
+    public String sectionOf(CurrentUser user, Long conversationId, List<ResumeRef> refs) {
+        StringBuilder body = new StringBuilder();
+        for (ResumeRef ref : refs) {
+            try {
+                record(user, conversationId, ref).ifPresent(text -> body.append(body.isEmpty() ? "" : "\n\n").append(text));
+            } catch (RuntimeException ex) {
+                log.warn("멈춘 일 기록을 만들지 못했다 messageId={} kind={}", ref.messageId(), ex.getClass().getSimpleName());
+            }
+        }
+        if (body.isEmpty()) {
+            return "";
+        }
+        String text = body.length() > LIMIT ? body.substring(0, LIMIT) + "\n(뒤를 잘랐다)" : body.toString();
+        return HEADER + "\n" + ExternalData.wrap(text) + "\n" + INSTRUCTION + "\n\n";
+    }
+
+
+    /** 그 대화에 있는 그 사용자의 브리핑 답 항목 하나의 기록이다. 브리핑 답이 아니거나 항목이 없으면 비어 있다. */
+    private Optional<String> record(CurrentUser user, Long conversationId, ResumeRef ref) {
+        ChatMessage answer = messages.findById(ref.messageId())
+            .filter(message -> conversationId.equals(message.conversationId()) && message.role() == MessageRole.ASSISTANT)
+            .orElse(null);
+        if (answer == null) {
+            return Optional.empty();
+        }
+        ResumeItems.Item item = judge.checkIdOf(user.id(), answer.id())
+            .flatMap(checks::findById)
+            .map(ProactiveCheck::resumeItems)
+            .flatMap(items -> items.item(ref.itemId()))
+            .orElse(null);
+        if (item == null) {
+            return Optional.empty();
+        }
+        StringBuilder text = new StringBuilder();
+        briefingLine(answer.content(), ref.itemId()).ifPresent(line -> {
+            text.append("일: ").append(line.label()).append('\n');
+            if (line.note() != null) {
+                text.append("브리핑 메모: ").append(line.note()).append('\n');
+            }
+        });
+        text.append("멈춘 때: ").append(WHEN.format(item.stoppedAt().atZone(serviceTime.zone()))).append('\n');
+        question(user, item).ifPresent(question -> text.append("이 일을 시작한 사용자의 질문:\n").append(question).append('\n'));
+        for (String key : item.stops()) {
+            if (key.startsWith(BriefingResumeJudge.ACTION)) {
+                works.place(UUID.fromString(key.substring(BriefingResumeJudge.ACTION.length())))
+                    .filter(place -> !place.isBlank())
+                    .ifPresent(place -> text.append("멈춘 자리: ").append(place).append('\n'));
+            }
+        }
+        card(user, item).ifPresent(text::append);
+        for (String key : item.stops()) {
+            if (key.startsWith(ASK)) {
+                messages.findById(Long.valueOf(key.substring(ASK.length())))
+                    .ifPresent(message -> text.append("멈춘 선택 카드가 든 답:\n").append(message.content()).append('\n'));
+            }
+        }
+        return Optional.of(text.toString().strip());
+    }
+
+
+    /** 브리핑 답 결과 블록에서 그 항목의 줄이다. */
+    private static Optional<AnswerBlocks.ResultItem> briefingLine(String content, String itemId) {
+        return AnswerBlocks.blocks(content).stream()
+            .filter(block -> block.kind() == AnswerBlocks.Kind.RESULT)
+            .flatMap(block -> block.result().items().stream())
+            .filter(line -> itemId.equals(line.attributes().get("resume")))
+            .findFirst();
+    }
+
+
+    /** 그 일을 시작한 사람의 질문 전문이다. 대표 멈춤부터 질문이 있는 첫 멈춤의 것이다. */
+    private Optional<String> question(CurrentUser user, ResumeItems.Item item) {
+        Map<String, Revisit> revisits = stops.revisit(user, item.stops(), item.stoppedAt().minus(BriefingResumeJudge.SCAN_MARGIN),
+            item.conversationId());
+        return item.stops().stream()
+            .sorted((left, right) -> Boolean.compare(!left.equals(item.lead()), !right.equals(item.lead())))
+            .map(revisits::get)
+            .filter(revisit -> revisit != null && revisit.questionMessageId() != null)
+            .findFirst()
+            .flatMap(revisit -> messages.findById(revisit.questionMessageId()))
+            .map(ChatMessage::content)
+            .filter(content -> !content.isBlank());
+    }
+
+
+    /** 그 일의 맡긴 일 카드나 일 카드의 진행이다. 하위 작업의 가린 칸은 넣지 않는다. */
+    private Optional<String> card(CurrentUser user, ResumeItems.Item item) {
+        if (item.work() == null || item.conversationId() == null) {
+            return Optional.empty();
+        }
+        return works.bundles(user, item.conversationId()).stream()
+            .map(TaskCardBundle::view)
+            .filter(view -> item.work().equals(workKey(view)))
+            .findFirst()
+            .map(BriefingResumeRecords::cardText);
+    }
+
+
+    private static String cardText(TaskCardView view) {
+        StringBuilder text = new StringBuilder("카드 상태: ").append(view.state()).append('\n');
+        String title = view.workTitle() != null ? view.workTitle() : view.title();
+        if (title != null && !title.isBlank()) {
+            text.append("카드 이름: ").append(title).append('\n');
+        }
+        if (view.progress() != null && view.progress().text() != null) {
+            text.append("마지막 진행: ").append(view.progress().text()).append('\n');
+        }
+        for (SubtaskLineView line : view.subtasks()) {
+            text.append("- 하위 작업 ").append(Objects.requireNonNullElse(line.name(), "(이름 없음)")).append(": ").append(line.state());
+            SubtaskReportView report = line.report();
+            if (report != null && report.summary() != null) {
+                text.append(". 보고: ").append(report.summary());
+            }
+            if (report != null) {
+                report.fields().stream().filter(field -> !field.sensitive()).forEach(field -> text.append(". ").append(field.name())
+                    .append(" ").append(Objects.requireNonNullElse(field.before(), "")).append(" → ")
+                    .append(Objects.requireNonNullElse(field.after(), "")).append("(").append(field.state()).append(")"));
+            }
+            text.append('\n');
+        }
+        return text.toString();
+    }
+
+
+    /** 카드의 일 열쇠다. {@code BriefingStops} 가 짚을 때 적은 열쇠와 같은 규칙이다. */
+    private static String workKey(TaskCardView view) {
+        return view.answerExecutionId() != null ? "answer:" + view.answerExecutionId()
+            : view.taskId() != null ? "task:" + view.taskId() : "work:" + view.workId();
+    }
+}
