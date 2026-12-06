@@ -22,7 +22,7 @@
     "screenshots": "playwright test --config test/screenshots/playwright.config.ts",
     "pretypecheck": "pnpm contracts",
     "typecheck": "tsc --noEmit",
-    "contracts": "node scripts/generate-contracts.ts",
+    "contracts": "node scripts/generate-contracts.mts",
     "contracts:lint": "redocly lint --config ../contracts/.redocly.yaml ../contracts/control-plane/openapi.yaml"
   },
   "dependencies": {
