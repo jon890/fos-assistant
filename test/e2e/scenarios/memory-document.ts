@@ -16,7 +16,7 @@ type DocumentView = {
   content: string;
 };
 
-type MemoryView = { id: number };
+type MemoryView = { id: number; kind: string };
 
 type PersonView = { id: number; email: string };
 
@@ -71,11 +71,12 @@ export const memoryDocumentScenario: Scenario = {
       `겹친 문서의 오류 코드가 다르다: ${duplicate.body}`,
     );
 
-    step("문서는 Memory 목록에 없다");
+    step("문서는 Memory 목록에 DOCUMENT 로 나온다");
     const memories = expectStatus(await call(context, "/memories", { token: aunt }), 200, "Memory 목록").json<
       MemoryView[]
     >();
-    expect(memories.every((memory) => memory.id !== created.id), "문서가 Memory 목록에 나온다");
+    const listed = memories.find((memory) => memory.id === created.id);
+    expect(listed?.kind === "DOCUMENT", `문서가 Memory 목록에 DOCUMENT 로 나오지 않는다: ${JSON.stringify(listed)}`);
 
     step("다른 사용자는 읽지 못한다");
     expectStatus(await call(context, `/memory-documents/${created.id}`, { token: context.tokens.kid }), 404, "남의 문서");
