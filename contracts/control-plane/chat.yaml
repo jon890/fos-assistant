@@ -3455,6 +3455,8 @@ components:
           nullable: true
         error:
           type: string
+          nullable: true
+          description: 오류가 없으면 null 이다
     RenameConversationRequest:
       type: object
       properties:
@@ -4100,6 +4102,8 @@ components:
             $ref: '#/components/schemas/MediaObservationResponse'
         nextAfterAssetId:
           type: string
+          nullable: true
+          description: 다음 페이지가 없으면 null 이다
     HandoffView:
       type: object
       properties:
@@ -4360,6 +4364,8 @@ components:
             $ref: '#/components/schemas/ContentDraftJobView'
         nextBeforeSnapshotId:
           type: string
+          nullable: true
+          description: 다음 페이지가 없으면 null 이다
           format: uuid
     ConversationGrantView:
       type: object
@@ -4543,6 +4549,7 @@ components:
               type: string
             title:
               type: string
+              nullable: true
         notice:
           type: object
           additionalProperties: true

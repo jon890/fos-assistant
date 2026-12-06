@@ -3413,6 +3413,8 @@ components:
             $ref: '#/components/schemas/ExecutionView'
         nextCursor:
           type: string
+          nullable: true
+          description: 다음 페이지가 없으면 null 이다
     BreakdownRow:
       type: object
       properties:
