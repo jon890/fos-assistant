@@ -233,6 +233,8 @@ export function ApprovalCard({
     <section
       data-testid="approval-card"
       data-status={action.status}
+      // 아침 브리핑의 [이어 하기] 가 이 카드로 간다(`scrollToFlowTodo` 의 `approval` 대상). 묶음 안 카드와 맡긴 일 카드 안 카드도 같다.
+      data-approval-open={action.actionId}
       className={cn(
         "flex min-w-0 flex-col gap-3",
         grouped
