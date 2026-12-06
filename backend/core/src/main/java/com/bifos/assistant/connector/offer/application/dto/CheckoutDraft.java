@@ -131,7 +131,7 @@ public record CheckoutDraft(long executionId, long rootId, long connectionId, St
     public record Card(UUID id, String ref, String label) {
         public Card {
             if (id == null || !PurchasePaymentEvidence.text(ref, 160) || !PurchasePaymentEvidence.text(label, 80)
-                || label.matches(".*[0-9]{5,}.*")) {
+                || label.equals(ref) || label.codePoints().filter(Character::isDigit).count() > 4) {
                 throw new IllegalArgumentException("invalid purchase card");
             }
         }
