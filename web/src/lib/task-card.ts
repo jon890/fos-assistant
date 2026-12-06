@@ -185,6 +185,24 @@ export function withStopped(
 }
 
 /**
+ * 줄 그만두기 답의 카드로 화면의 카드를 바꿀 때 쓴다. 화면에서 이미 끝난 줄이 답에서 끝나지 않은 줄이면 화면의 줄을 둔다.
+ * 두 줄을 연달아 그만두면 먼저 보낸 답이 늦게 와도 뒤에 그만둔 줄이 진행 중으로 돌아가지 않는다. 다음 다시 읽기가 서버 값으로 맞춘다
+ */
+export function keepEndedLines(shown: TaskCard, answer: TaskCard): TaskCard {
+  return {
+    ...answer,
+    subtasks: answer.subtasks.map((line) => {
+      const before = shown.subtasks.find(
+        (row) => row.subtaskId === line.subtaskId,
+      );
+      return before && !subtaskOpen(before.state) && subtaskOpen(line.state)
+        ? before
+        : line;
+    }),
+  };
+}
+
+/**
  * 진행 중이거나 확인 필요인 카드의 「N분째」 다. 시작 뒤 1분이 안 지났으면 null 이다. 한 시간부터는 「N시간째」 다.
  * 시계는 화면이 1분마다 다시 읽어 넘기고 서버는 부르지 않는다.
  */

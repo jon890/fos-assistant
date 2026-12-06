@@ -11,6 +11,7 @@ import {
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/components/notification/notifications-provider";
 import { readTasks } from "@/lib/handoff-api";
 import {
+  keepEndedLines,
   taskActive,
   taskCardKey,
   withStopped,
@@ -144,7 +145,7 @@ export function useConversationTasks(
             : {
                 ...previous,
                 cards: previous.cards.map((row) =>
-                  taskCardKey(row) === key ? card : row,
+                  taskCardKey(row) === key ? keepEndedLines(row, card) : row,
                 ),
               },
         );

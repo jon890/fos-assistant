@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  keepEndedLines,
   originalRequest,
   safeTaskCards,
   safeTaskStop,
@@ -313,4 +314,22 @@ test("그만둔 큰 작업 카드는 끝나지 않은 줄만 그만둠으로 바
       ["STOPPED", null, [], []],
     ],
   );
+});
+
+test("줄 그만두기 답이 늦게 와도 화면에서 이미 끝난 줄은 진행 중으로 돌아가지 않는다", (t) => {
+  t.mock.method(console, "warn", () => {});
+  const [shown] = safeTaskCards({ cards: [WORK_CARD] }).cards;
+  const lines = (states: string[]) =>
+    shown.subtasks.map((line, index) => ({ ...line, state: states[index] })) as TaskCard["subtasks"];
+  // 화면은 두 번째 줄을 그만둔 뒤이고, 첫 번째 줄을 그만둔 답이 늦게 와 두 번째 줄을 아직 진행 중으로 읽는다.
+  const kept = keepEndedLines(
+    { ...shown, subtasks: lines(["RUNNING", "STOPPED"]) },
+    { ...shown, summarizing: false, subtasks: lines(["STOPPED", "RUNNING"]) },
+  );
+  assert.deepEqual(
+    kept.subtasks.map((line) => line.state),
+    ["STOPPED", "STOPPED"],
+  );
+  // 줄이 아닌 칸은 답을 따른다.
+  assert.equal(kept.summarizing, false);
 });
