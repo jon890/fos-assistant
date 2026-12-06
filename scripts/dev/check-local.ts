@@ -61,7 +61,6 @@ type Action = (out: number) => number;
 /** 단계 실패. message 는 실패한 단계 이름이다. main 이 마지막 줄 `실패: <단계>` 로 보인다. */
 class StepFailed extends Error {}
 
-
 /** 명령 하나를 돌려 종료 코드를 돌려준다. out 이 있으면 표준 출력과 오류를 그 fd 로 보낸다. */
 function run(command: string, args: string[], options: SpawnSyncOptions = {}, out?: number): number {
   const result = spawnSync(command, args, { stdio: out === undefined ? "inherit" : ["inherit", out, out], ...options });
@@ -113,7 +112,6 @@ export function tail(log: string, count = 40): string {
   if (log === "") return "";
   return lines.slice(-count).join("\n") + (ends ? "\n" : "");
 }
-
 
 /** origin/main 과의 공통 조상부터 작업 트리까지 바뀐 파일과 추적하지 않은 파일. 비교 기준을 구하지 못하면 null. */
 function changedSinceBase(): string[] | null {
