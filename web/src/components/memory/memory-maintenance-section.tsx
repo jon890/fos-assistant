@@ -7,7 +7,7 @@ export function MemoryMaintenanceSection({
   candidates,
   onReviewed,
 }: {
-  candidates: MaintenanceCandidate[];
+  candidates: readonly MaintenanceCandidate[];
   onReviewed(id: number): void;
 }) {
   if (candidates.length === 0) return null;

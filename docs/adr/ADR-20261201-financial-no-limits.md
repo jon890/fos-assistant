@@ -15,6 +15,8 @@
 
 [ADR-20261015 / financial-user-limits](archive/ADR-20261015-financial-user-limits.md)를 대체한다. [ADR-20261013 / financial-order-opening](ADR-20261013-financial-order-opening.md)에서 상한을 개방 조건으로 둔 부분과 USD 상한 비교, 가격 없는 시장가 수량 주문을 닫던 결정을 대체한다.
 
+이전 key 로 만든 줄을 하루 합계에 포함하던 [금융 해시 key 교체 결정](../../backend/docs/adr/ADR-20261013-financial-digest-key-rotation.md)의 예외도 함께 끝났다. 열린 줄이 남은 동안 실행을 닫는 검사는 적용한다. [금융 실행 내용의 저장과 검증](../features/connectors/connector-policy/README.md#금융-실행-내용의-저장과-검증)이 승인과 claim 의 현재 계약을 갖는다.
+
 ### 결과
 
 상한 설정, API, 도구와 화면을 제거한다. 마이그레이션은 대기 중인 상한 변경 카드의 기한을 먼저 당기고 상한 컬럼을 지운다. 이후 승인은 기존 만료 처리로 끝난다. 예전 서버 버전으로 되돌리려면 이전 스키마도 복원해야 한다.

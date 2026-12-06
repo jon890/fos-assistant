@@ -645,6 +645,33 @@ paths:
       security:
       - profileBearer: []
       summary: POST /internal/hermes/found-links
+  /internal/hermes/product-page-browser:
+    post:
+      tags:
+      - internal
+      operationId: readProductPageInBrowser
+      summary: 실행 사용자의 브라우저에서 상품 페이지 응답 하나를 읽는다
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductPageBrowserRequest'
+      responses:
+        '200':
+          description: 읽은 응답 또는 주소와 본문을 담지 않은 실패 결과
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductPageBrowserResponse'
+        4XX:
+          description: 요청 인증 또는 호출 맥락 확인에 실패했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - profileBearer: []
   /internal/hermes/generated-image:
     post:
       tags:
@@ -1193,6 +1220,42 @@ components:
           format: int64
         url:
           type: string
+    ProductPageBrowserRequest:
+      type: object
+      description: _fos_ctx에는 product_page_read 이름으로 서명한 실행 맥락을 보낸다
+      required: [_fos_ctx, url]
+      properties:
+        _fos_ctx:
+          $ref: common.yaml#/components/schemas/JsonNode
+        url:
+          type: string
+          maxLength: 2048
+    ProductPageBrowserResponse:
+      type: object
+      required: [outcome]
+      properties:
+        outcome:
+          $ref: '#/components/schemas/ProductPageBrowserOutcome'
+        url:
+          description: 브라우저가 실제로 요청한 주소
+          type: string
+        status:
+          description: 판매처 HTTP 상태 코드
+          type: integer
+          format: int32
+        location:
+          description: 이동 응답이 가리킨 다음 주소. 브라우저는 아직 이동하지 않았다
+          type: string
+        html:
+          description: HTML 응답 본문 바이트를 Base64로 인코딩한 값
+          type: string
+          format: byte
+        contentType:
+          description: HTML 응답의 Content-Type
+          type: string
+    ProductPageBrowserOutcome:
+      type: string
+      enum: [response, unavailable, blocked, failed]
     AuthorizeResponse:
       type: object
       properties:
