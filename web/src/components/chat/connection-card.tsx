@@ -97,6 +97,7 @@ export function ConnectionCard({
     <ChatCardFrame
       ref={ref}
       testId="connection-card"
+      handoffId={handoff.handoffId}
       expanded={expanded}
       className="mt-2"
       title={title}

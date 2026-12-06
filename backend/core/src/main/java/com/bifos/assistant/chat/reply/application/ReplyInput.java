@@ -11,10 +11,13 @@ import com.bifos.assistant.chat.conversation.domain.RoomResults;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.domain.ReplyRef;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.reply.application.dto.ReplySection;
+import com.bifos.assistant.chat.reply.application.port.ResumeRecords;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -22,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -40,6 +44,8 @@ public class ReplyInput {
     private final ChatMessageRepository messages;
     private final AttachmentService attachments;
     private final GeneratedImageService generatedImages;
+    /** 구현이 위층({@code task})에 있고 그 구현이 다시 대화 서비스를 거쳐 이 빈에 닿으므로 쓸 때 꺼낸다. */
+    private final ObjectProvider<ResumeRecords> resumeRecords;
 
 
     /** 답장이 아니면 빈 구역이다. */
@@ -79,6 +85,23 @@ public class ReplyInput {
             text.append('\n');
         });
         return new ReplySection(text.toString(), whole.extras(), whole.labels());
+    }
+
+
+    /**
+     * 답장 구역 뒤에 [이어 하기] 로 보낸 글의 「멈춘 일 기록」 구역을 붙인다(resume-yesterday 설계 「다시 시키기(PR2)」 5번).
+     *
+     * @param resumes [이어 하기] 로 보낸 글의 브리핑 답과 항목. 없으면 빈 목록
+     */
+    public ReplySection section(CurrentUser user, Long conversationId, ReplyRef reply, List<SentParts.PartReply> partReplies,
+        List<ResumeRef> resumes) {
+        ReplySection section = section(conversationId, reply, partReplies);
+        if (resumes.isEmpty()) {
+            return section;
+        }
+        ResumeRecords records = resumeRecords.getIfAvailable();
+        String text = records == null ? "" : records.sectionOf(user, conversationId, resumes);
+        return text.isEmpty() ? section : new ReplySection(section.text() + text, section.extras(), section.labels());
     }
 
 

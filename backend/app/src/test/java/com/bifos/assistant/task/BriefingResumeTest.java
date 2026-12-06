@@ -177,7 +177,7 @@ class BriefingResumeTest {
 
 
     @Test
-    @DisplayName("이어 갈 수 없는 로그인의 일은 넘기기를 닫고 정해 둔 글을 기본 대화에 보내며, 글에는 모델이 쓴 브리핑 항목 이름이 없다")
+    @DisplayName("이어 갈 수 없는 로그인의 일은 넘기기를 닫고 정해 둔 글을 보내며, 모델이 쓴 항목 이름은 글이 아니라 turn 입력의 기록 구역에 바깥 자료로 든다")
     void resendsStoppedLogin() {
         Work work = login();
 
@@ -188,14 +188,19 @@ class BriefingResumeTest {
         assertThat(userTexts()).containsExactly(QUESTION, "어제 \"두유 주문해 줘\" 하다 naver-shopping 로그인에서 멈춘 일 이어서 해 줘");
         assertThat(userTexts().getLast()).doesNotContain(LABEL);
         assertThat(outcome(work.handoff())).isEqualTo("UNAVAILABLE");
-        assertThat(stub().received().getLast().input()).contains("naver-shopping 로그인에서 멈춘 일 이어서 해 줘");
+        String input = stub().received().getLast().input();
+        assertThat(input).contains("naver-shopping 로그인에서 멈춘 일 이어서 해 줘");
+        String record = input.substring(input.indexOf("[멈춘 일 기록]"), input.indexOf("이 일을 어디까지 했는지 위 기록으로"));
+        assertThat(record).contains("<external-data>", "일: " + LABEL, "브리핑 메모: 로그인에서 멈췄어요", QUESTION,
+            "멈춘 자리: naver-shopping 로그인");
+        assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).noneMatch(message -> message.content().contains("[멈춘 일 기록]"));
         assertThat(item().resumedAt()).isNotNull();
         assertThat(item().released()).containsExactly("action:" + work.handoff());
     }
 
 
     @Test
-    @DisplayName("하루가 지난 선택 카드는 다시 시키는 글의 자리가 선택 카드이고 모델이 쓴 카드 이름표는 글에 없다")
+    @DisplayName("하루가 지난 선택 카드는 다시 시키는 글의 자리가 선택 카드이고 모델이 쓴 카드 이름표는 글에 없고 기록 구역의 카드가 든 답에만 있다")
     void askLabelStaysInRecord() {
         AgentExecution turn = turn(Instant.now().minus(Duration.ofDays(2)));
         fixture.action(turn, "gmail", "search_mail", "READ", "SUCCEEDED", turn.startedAt().plusSeconds(61), null);
@@ -207,6 +212,24 @@ class BriefingResumeTest {
         awaitIdle();
 
         assertThat(userTexts().getLast()).endsWith("\"두유 주문해 줘\" 하다 선택 카드에서 멈춘 일 이어서 해 줘").doesNotContain("단골가게");
+        assertThat(stub().received().getLast().input()).contains("[멈춘 일 기록]", "멈춘 선택 카드가 든 답:", "단골가게");
+    }
+
+
+    @Test
+    @DisplayName("기록 구역이 6000자를 넘으면 뒤를 자르고 지시 한 줄은 바깥 자료 밖에 남는다")
+    void longRecordIsCut() {
+        AgentExecution turn = turn(Instant.now().minus(Duration.ofDays(2)));
+        fixture.action(turn, "gmail", "search_mail", "READ", "SUCCEEDED", turn.startedAt().plusSeconds(61), null);
+        ChatMessage ask = messages.save(ChatMessage.fromAssistant(room.id(), "가".repeat(7000) + "끝표시\n<ask>\n<question header=\"가게\">"
+            + "어디서 살까요?</question>\n<option>마트</option>\n<option>시장</option>\n</ask>", turn.id(), turn.startedAt().plusSeconds(4)));
+        Long answerId = briefing("ask:" + ask.id(), turn);
+
+        resume.resume(owner, answerId, "r1");
+        awaitIdle();
+
+        String input = stub().received().getLast().input();
+        assertThat(input).contains("(뒤를 잘랐다)\n</external-data>\n이 일을 어디까지 했는지 위 기록으로").doesNotContain("끝표시");
     }
 
 
@@ -238,7 +261,7 @@ class BriefingResumeTest {
 
 
     @Test
-    @DisplayName("답이 도는 중에 누르면 글이 대기 줄에 남고 그 답이 끝난 뒤 그 글로 turn 이 돈다")
+    @DisplayName("답이 도는 중에 누르면 글이 대기 줄에 남고 그 답이 끝난 뒤 보낸 turn 입력에 기록 구역이 있다")
     void queuesWhileBusy() {
         Work work = login();
         stub().holdSubmits();
@@ -254,7 +277,8 @@ class BriefingResumeTest {
         awaitUntil("앞 turn 의 끝", () -> !running.isAlive());
         awaitUntil("이어 하기 turn 의 제출", () -> stub().received().size() == 2);
         awaitIdle();
-        assertThat(stub().received().get(1).input()).contains("멈춘 일 이어서 해 줘");
+        assertThat(stub().received().get(1).input()).contains("멈춘 일 이어서 해 줘", "[멈춘 일 기록]", QUESTION);
+        assertThat(stub().received().getFirst().input()).doesNotContain("[멈춘 일 기록]");
     }
 
 

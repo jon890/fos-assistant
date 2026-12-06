@@ -47,6 +47,21 @@ public sealed interface TurnIntent {
         + RESULT_HANDLING_RULES;
 
     /**
+     * 예약 작업과 먼저 살펴보기처럼 사람이 없는 실행이 맡긴 일의 결과만 이 turn 의 답으로 쓰게 하는 글이다.
+     *
+     * <p>그 결과는 사용자가 앞 답에서 물은 질문의 것이 아니다. 기본 대화의 앞 답은 그날의 아침 브리핑일 수 있어, {@link #FULL_ANSWER_RULE} 을 주면
+     * 브리핑 전체를 다시 쓴다(2026-12-06 운영 사례).
+     */
+    String OWN_RESULT_RULE = "이 일은 사용자가 앞 답에서 물은 질문이 아니라 예약 작업이나 먼저 살펴보기가 맡긴 일이다. "
+        + "이 일의 결과만 짧게 정리해 전한다. 이 대화의 앞 답(아침 브리핑 같은 것)을 다시 쓰거나 이 결과와 합치지 않는다. ";
+
+    /** 사람이 없는 실행의 트리가 맡긴 일의 결과를 전하는 자동 turn 의 지시다. {@link #OWN_RESULT_RULE} 을 쓴다. */
+    String UNATTENDED_RESULTS_INSTRUCTION = "맡긴 일의 결과가 도착했다. 결과를 사용자에게 정리해 전하고, 이어서 할 일이 있으면 진행한다. "
+        + "아직 끝나지 않은 맡긴 일은 기다리지 말고 답을 마친다. "
+        + OWN_RESULT_RULE
+        + RESULT_HANDLING_RULES;
+
+    /**
      * 사용자가 결과를 다시 전달할 때의 지시다(ADR-075).
      *
      * <p>자동 turn 의 「이어서 할 일이 있으면 진행한다」 를 주지 않는다. 첫 시도가 시간 초과로 끝났으면 원격 run 이 이미
@@ -58,7 +73,8 @@ public sealed interface TurnIntent {
         + RESULT_HANDLING_RULES;
 
     String SCHEDULED_INSTRUCTION = "예약 작업으로 연 turn 이다. 이 작업의 시각과 주기는 이미 등록되어 있으니 같은 작업을 다시 만들지 않는다. "
-        + "사용자는 지금 화면에 없을 수 있다. 사용자의 승인이 필요한 도구는 승인 요청을 남기고 답을 마친다.";
+        + "사용자는 지금 화면에 없을 수 있다. 사용자의 승인이 필요한 도구는 승인 요청을 남기고 답을 마친다. "
+        + "답에는 이 작업이 시킨 일의 결과만 쓴다. 이 대화의 앞 답(아침 브리핑 같은 것)을 다시 쓰거나 이 결과와 합치지 않는다.";
 
 
     /**
@@ -127,7 +143,7 @@ public sealed interface TurnIntent {
      * @param retry 사용자가 다시 전달한 turn 이다. 지시가 {@link #DELIVERY_RETRY_INSTRUCTION} 이 된다
      * @param items 입력에 실은 결과 항목(ADR-071). 실행 기록이 Memory 항목 뒤로 이 참조를 잇는다
      * @param fromUnattended 전하는 위임 결과 가운데 사람이 없는 트리(예약 작업, 먼저 살펴보기)가 낸 것이 있다. 이 turn 도 사람이
-     * 없는 실행이 된다
+     * 없는 실행이 되고, 지시가 {@link #UNATTENDED_RESULTS_INSTRUCTION} 이 된다
      */
     record DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended)
         implements
@@ -229,7 +245,10 @@ public sealed interface TurnIntent {
             return REGENERATE_INSTRUCTION;
         }
         if (intent instanceof DelegationResults results) {
-            return results.retry() ? DELIVERY_RETRY_INSTRUCTION : DELEGATION_RESULTS_INSTRUCTION;
+            if (results.retry()) {
+                return DELIVERY_RETRY_INSTRUCTION;
+            }
+            return results.fromUnattended() ? UNATTENDED_RESULTS_INSTRUCTION : DELEGATION_RESULTS_INSTRUCTION;
         }
         if (intent instanceof Scheduled) {
             return SCHEDULED_INSTRUCTION;
