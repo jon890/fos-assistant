@@ -15,6 +15,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.feedback.application.MaintenanceEventLog;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
+import com.bifos.assistant.memory.application.MemoryArchiving;
+import com.bifos.assistant.memory.application.MemoryForgetting;
 import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
@@ -71,6 +73,12 @@ class MemoryResponseContractTest {
     MemoryRepository repository;
 
     @Autowired
+    MemoryArchiving archiving;
+
+    @Autowired
+    MemoryForgetting forgetting;
+
+    @Autowired
     MemoryMaintenanceService maintenance;
 
     @Autowired
@@ -87,7 +95,7 @@ class MemoryResponseContractTest {
         var currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenReturn(USER);
         mvc = MockMvcBuilders.standaloneSetup(
-            new MemoryController(memories, context, sources, currentUser, knowledge, provenance),
+            new MemoryController(memories, context, sources, currentUser, knowledge, provenance, archiving, forgetting),
             new MemoryDocumentController(memories, currentUser, knowledge, provenance),
             new MemoryMaintenanceController(maintenance, currentUser))
             .setControllerAdvice(new GlobalExceptionHandler())
@@ -116,6 +124,31 @@ class MemoryResponseContractTest {
         mvc.perform(post(MEMORIES + "/{id}/reject", rejected.id()))
             .andExpect(status().isOk()).andExpect(matchesContract("memory"));
         mvc.perform(delete(MEMORIES + "/{id}", id)).andExpect(status().isOk()).andExpect(matchesContract("memory"));
+    }
+
+
+    @Test
+    @DisplayName("이력, 보관과 되살리기, 출처별 지우기와 되돌리기 응답을 계약에 대조한다")
+    void topicApisMatch() throws Exception {
+        long id = number(mvc.perform(post(MEMORIES).contentType(APPLICATION_JSON).content("""
+                {"scope":"USER","title":"계약 주제","content":"처음 내용","alwaysInject":false}
+                """)), "id");
+        mvc.perform(patch(MEMORIES + "/{id}", id).contentType(APPLICATION_JSON).content("""
+                {"content":"바꾼 내용","alwaysInject":false}
+                """)).andExpect(status().isOk());
+        var memory = repository.findById(id).orElseThrow();
+        repository.save(memory.provenance(new MemoryProvenance(List.of(
+            new MemoryProvenance.Mark(MemoryProvenance.Kind.EXTERNAL, null, null, Instant.parse("2026-12-01T00:00:00Z"))))));
+
+        mvc.perform(get(MEMORIES + "/{id}/revisions", id)).andExpect(status().isOk()).andExpect(matchesContract("memory"));
+        mvc.perform(post(MEMORIES + "/{id}/archive", id)).andExpect(status().isOk()).andExpect(matchesContract("memory"));
+        mvc.perform(post(MEMORIES + "/{id}/restore", id)).andExpect(status().isOk()).andExpect(matchesContract("memory"));
+        mvc.perform(post(MEMORIES + "/forget-by-provenance").contentType(APPLICATION_JSON).content("""
+                {"kind":"EXTERNAL"}
+                """)).andExpect(status().isOk()).andExpect(matchesContract("memory"));
+        mvc.perform(post(MEMORIES + "/forget-by-provenance/undo").contentType(APPLICATION_JSON).content("""
+                {"ids":[%d]}
+                """.formatted(id))).andExpect(status().isOk()).andExpect(matchesContract("memory"));
     }
 
 

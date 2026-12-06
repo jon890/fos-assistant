@@ -11,6 +11,7 @@ import com.bifos.assistant.memory.application.dto.MemorySearchPage;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
+import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
@@ -48,7 +49,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class MemoryService {
 
     private static final Sort BY_ID = Sort.by("id");
-
     /** 문서 이름은 소문자나 숫자로 시작하고 소문자, 숫자, 하이픈만 쓴다. 128자까지다(ADR-057). */
     private static final Pattern DOCUMENT_KEY = Pattern.compile("[a-z0-9][a-z0-9-]{0,127}");
 
@@ -100,7 +100,7 @@ public class MemoryService {
     /** 문서를 바로 승인하고 검색 대상으로 둔다(ADR-057). */
     @Transactional
     public Memory createDocument(CurrentUser user, String collection, String documentKey, String title, String content) {
-        if (documentKey == null || !DOCUMENT_KEY.matcher(documentKey).matches() || MemoryTopicKeys.reserved(documentKey)) {
+        if (documentKey == null || !DOCUMENT_KEY.matcher(documentKey).matches() || MemoryTopics.reservedKey(documentKey)) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "a document key is invalid");
         }
         if (collectionsFor(user).stream().noneMatch(candidate -> candidate.key().equals(collection))) {

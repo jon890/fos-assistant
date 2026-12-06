@@ -36,6 +36,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
@@ -178,7 +179,7 @@ class MemoryTopicListTest {
 
         assertThat(archived.state()).isEqualTo("ARCHIVED");
         assertThat(archived.summary()).isEqualTo("저녁 걷기");
-        assertThat(java.util.Objects.toString(assembler.assembleForOwner(DAD).instructions(), "")).doesNotContain("저녁 걷기");
+        assertThat(Objects.toString(assembler.assembleForOwner(DAD).instructions(), "")).doesNotContain("저녁 걷기");
 
         MemoryView restored = controller.restore(fact);
 

@@ -11,6 +11,7 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.net.URI;
@@ -52,7 +53,7 @@ class McpMemorySimilarTest {
     AgentRepository agents;
 
     @Autowired
-    com.bifos.assistant.usage.execution.infra.AgentExecutionRepository executions;
+    AgentExecutionRepository executions;
 
     @Autowired
     ConversationRepository conversations;

@@ -16,29 +16,21 @@ import lombok.NoArgsConstructor;
  * key 를 그대로 쓰고, {@code memory-} 로 시작하는 새 key 는 기억 몫이라 받지 않는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-public final class MemoryTopicKeys {
+final class MemoryTopicKeys {
 
-    /** 기억 항목 key 의 접두다. */
-    public static final String PREFIX = "memory-";
     private static final String TAIL_LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
     private static final int TAIL_LENGTH = 6;
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    /** 기억 몫의 key 인가. 지식 문서와 문서 API 가 새 key 로 받지 않는다. */
-    public static boolean reserved(String documentKey) {
-        return documentKey != null && documentKey.startsWith(PREFIX);
-    }
-
-
     /**
      * 넣은 주제 문서인 기억 항목에 key 가 없으면 준다. 번호를 얻은 뒤 같은 트랜잭션에서 부른다. 지식 문서와 주제 문서가 아닌 줄, 이미 key 가 있는 줄은 그대로 둔다.
      */
-    public static Memory ensure(MemoryRepository memories, Memory memory) {
+    static Memory ensure(MemoryRepository memories, Memory memory) {
         if (memory.id() == null || memory.documentKey() != null || memory.entryType() != MemoryEntryType.MEMORY
             || !MemoryTopics.personal(memory)) {
             return memory;
         }
-        String key = PREFIX + memory.id();
+        String key = MemoryTopics.KEY_PREFIX + memory.id();
         if (taken(memories, memory, key)) {
             key = key + "-" + tail();
         }

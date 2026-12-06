@@ -22,7 +22,6 @@ import com.bifos.assistant.memory.presentation.MemoryDocumentController;
 import com.bifos.assistant.memory.presentation.MemoryDtos.CreateDocumentRequest;
 import com.bifos.assistant.memory.presentation.MemoryDtos.DocumentSummaryView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.DocumentView;
-import com.bifos.assistant.memory.presentation.MemoryDtos.MemoryView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.PlaceDocumentRequest;
 import com.bifos.assistant.memory.presentation.MemoryDtos.ProvenanceView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.UpdateDocumentRequest;

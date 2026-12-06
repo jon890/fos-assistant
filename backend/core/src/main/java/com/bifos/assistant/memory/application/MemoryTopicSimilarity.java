@@ -3,6 +3,7 @@ package com.bifos.assistant.memory.application;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.RelevanceCandidate;
 import com.bifos.assistant.memory.application.dto.RelevanceScore;
+import com.bifos.assistant.memory.application.dto.SimilarTopic;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemoryRepository;
@@ -34,11 +35,6 @@ public class MemoryTopicSimilarity {
 
     private final MemoryRepository memories;
     private final MemoryRelevance relevance;
-
-
-    /** 비슷한 주제로 걸린 문서 하나다. 도구 결과에 번호와 주제, collection 만 보인다. */
-    public record SimilarTopic(Long id, String title, String collection) {
-    }
 
 
     /** 새 글의 주제와 요약(없으면 본문 앞 200자)을 이은 질의다. 질의 벡터도 이 글로 만든다. */

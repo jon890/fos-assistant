@@ -34,7 +34,9 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
@@ -118,7 +120,7 @@ class MemoryProvenanceForgetTest {
 
 
     private List<Mark> marks(Kind... kinds) {
-        return java.util.Arrays.stream(kinds).map(kind -> new Mark(kind, conversationId, EXECUTIONS.get(), NOW)).toList();
+        return Arrays.stream(kinds).map(kind -> new Mark(kind, conversationId, EXECUTIONS.get(), NOW)).toList();
     }
 
 
@@ -146,7 +148,7 @@ class MemoryProvenanceForgetTest {
         assertThat(List.of(mail, archived, document, task)).allSatisfy(id -> assertThat(status(id)).isEqualTo(MemoryStatus.FORGOTTEN));
         assertThat(status(direct)).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(status(unattended)).isEqualTo(MemoryStatus.ACCEPTED);
-        assertThat(java.util.Objects.toString(assembler.assembleForOwner(DAD).instructions(), "")).doesNotContain("면접 날짜", "이직 준비").contains("음식");
+        assertThat(Objects.toString(assembler.assembleForOwner(DAD).instructions(), "")).doesNotContain("면접 날짜", "이직 준비").contains("음식");
     }
 
 

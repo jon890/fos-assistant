@@ -2,7 +2,7 @@ package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.application.MemoryTopicSimilarity;
-import com.bifos.assistant.memory.application.MemoryTopicSimilarity.SimilarTopic;
+import com.bifos.assistant.memory.application.dto.SimilarTopic;
 import com.bifos.assistant.memory.application.QueryEmbedder;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.domain.MemorySecrets;

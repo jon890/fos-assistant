@@ -7,7 +7,7 @@ import com.bifos.assistant.mcp.application.dto.CaptureOrigin;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
-import com.bifos.assistant.memory.application.MemoryTopicKeys;
+import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.application.dto.KnowledgeArchiveRequest;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
@@ -93,7 +93,7 @@ public class McpKnowledgeTools {
         if (strippedSummary != null && strippedSummary.codePointCount(0, strippedSummary.length()) > Memory.SUMMARY_MAX) {
             return failure(ToolFailureText.alternative("summary 는 200자까지다.", "길이에 맞게 고쳐 다시 부른다"));
         }
-        if (memoryId == null && MemoryTopicKeys.reserved(documentKey)) {
+        if (memoryId == null && MemoryTopics.reservedKey(documentKey)) {
             return failure(ToolFailureText.alternative("memory- 로 시작하는 document_key 는 기억 몫이다.", "다른 document_key 로 다시 부른다"));
         }
         // 새 문서면 비슷한 주제가 있는지 먼저 본다. 기억과 지식 문서를 함께 본다
