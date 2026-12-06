@@ -70,6 +70,8 @@ export function usePendingQueue(
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   /** 마지막으로 시작한 요청의 순번이다 */
   const latestRequest = useRef(0);
+  /** 대화를 열 때마다 새로 만든다. 순번을 올리지 않는 요청이 앞 대화의 응답을 버리는 데 쓴다 */
+  const opened = useRef<object>({});
 
   // 다른 대화의 대기 줄이 잠시라도 보이지 않게 읽은 대화와 맞을 때만 돌려준다.
   const current = loaded !== null && loaded.conversationId === conversationId;
@@ -132,19 +134,23 @@ export function usePendingQueue(
     return result;
   }
 
+  /**
+   * 응답에 대기 줄이 왔을 때만 순번을 올린다. 카드로 가기처럼 줄이 오지 않는 결과가 그 사이 나간 대기 줄 읽기의 응답을 버리지 않게 한다.
+   * 줄을 받기 전에 대화를 바꿨으면 앞 대화의 줄이라 버린다.
+   */
   async function adopt<T>(
     call: () => Promise<PendingResult<T>>,
     queueOf: (data: T) => PendingQueue | undefined,
   ): Promise<PendingResult<T>> {
-    let result: PendingResult<T> | undefined;
-    await replaceWith(async () => {
-      result = await call();
-      const queue = result.ok ? queueOf(result.data) : undefined;
-      return queue
-        ? { ok: true, data: queue }
-        : { ok: false, code: "NO_QUEUE", message: "" };
-    });
-    return result ?? { ok: false, code: "NETWORK", message: "" };
+    const id = conversationId;
+    const started = opened.current;
+    const result = await call();
+    const data = result.ok ? queueOf(result.data) : undefined;
+    if (id !== null && data && started === opened.current) {
+      latestRequest.current++;
+      receive(id, data, true);
+    }
+    return result;
   }
 
   async function cancel(pendingId: number): Promise<PendingResult<string>> {
@@ -181,6 +187,7 @@ export function usePendingQueue(
 
   useEffect(() => {
     if (conversationId === null) return;
+    opened.current = {};
     const request = ++latestRequest.current;
     const controller = new AbortController();
     void fetchPendingQueue(conversationId, controller.signal).then((result) => {
