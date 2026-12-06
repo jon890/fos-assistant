@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.swagger.v3.parser.OpenAPIV3Parser;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -141,7 +142,7 @@ class OpenApiResponseContractTest {
     }
 
 
-    private static java.util.List<String> check(String method, String uri, int status, String contentType, String body)
+    private static List<String> check(String method, String uri, int status, String contentType, String body)
         throws Exception {
         var response = new MockHttpServletResponse();
         response.setStatus(status);
