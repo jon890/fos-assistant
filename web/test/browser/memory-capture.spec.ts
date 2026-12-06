@@ -1,4 +1,5 @@
-import { expect, setSession, test } from "./fixtures.ts";
+import { expect, test } from "./fixtures.ts";
+import { TEST_EMAIL } from "./settings.ts";
 import { clickAndWaitForResponse, seedTaskKnowledge } from "./helpers.ts";
 import type {
   Page,
@@ -292,15 +293,14 @@ test("지우기를 되돌리지 못하면 이제는 되돌릴 수 없다는 안�
   );
 });
 
-test("대화의 요령 줄에서 작업 지식을 열고 수정 이력을 확인한다", async ({ page, isolatedMember }) => {
-  await setSession(page.context(), isolatedMember);
+test("대화의 요령 줄에서 작업 지식을 열고 수정 이력을 확인한다", async ({ page }, testInfo) => {
   const { conversationId } = await createConversation(page, "개인 요령 검사");
-  const title = "휴가 신청";
-  const id = await seedTaskKnowledge(isolatedMember.email, conversationId, title, "사내 포털에서 신청한다.");
+  const title = `휴가 신청 ${testInfo.project.name} ${Date.now()}`;
+  const id = await seedTaskKnowledge(TEST_EMAIL, conversationId, title, "사내 포털에서 신청한다.");
   try {
     await page.goto(`/chat/${conversationId}`);
     const capture = page.getByTestId("memory-capture").filter({ hasText: title });
-    await expect(capture).toContainText("휴가 신청 요령을 남겼어요");
+    await expect(capture).toContainText(`${title} 요령을 남겼어요`);
     await expect(capture).not.toContainText("사내 포털에서 신청한다.");
     await expect(capture.getByRole("button", { name: "되돌리기" })).toBeVisible();
     await capture.getByRole("link", { name: "작업 지식에서 보기" }).click();
