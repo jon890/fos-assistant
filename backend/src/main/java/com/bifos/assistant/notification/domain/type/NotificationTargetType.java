@@ -19,7 +19,9 @@ public enum NotificationTargetType {
     /** 사용자의 「내 브라우저」 화면의 「저장한 로그인」 이다. 목록이라 공개 식별자 없이 가리킨다. */
     SAVED_LOGINS,
     AI_SUBSCRIPTION,
-    ADMIN_MODELS;
+    ADMIN_MODELS,
+    /** 실행 기록 화면. 공개 식별자 대신 루트 실행 번호({@code target_execution_id})로 가리킨다. */
+    EXECUTION;
 
 
     /** 목록 화면이라 공개 식별자 없이 가리키는 갈 곳인가. */

@@ -24,7 +24,7 @@ export type NotificationKind =
   | "DELEGATED_QUESTION"
   | "SHELL_USED";
 
-/** 알림을 누르면 갈 곳의 종류다. 갈 곳이 없는 알림은 `null` 이다. `ADMIN_CONNECTIONS`, `CONNECTIONS`, `ADMIN_SECRETS`, `PUSH_SETTINGS`, `ADMIN_QUALITY`, `SAVED_LOGINS`, `AI_SUBSCRIPTION`, `ADMIN_MODELS` 는 목록 화면이라 `targetId` 가 없다 */
+/** 알림을 누르면 갈 곳의 종류다. 갈 곳이 없는 알림은 `null` 이다. `ADMIN_CONNECTIONS`, `CONNECTIONS`, `ADMIN_SECRETS`, `PUSH_SETTINGS`, `ADMIN_QUALITY`, `SAVED_LOGINS`, `AI_SUBSCRIPTION`, `ADMIN_MODELS` 는 목록 화면이라 `targetId` 가 없다. `EXECUTION` 은 `targetId` 가 실행 기록의 루트 실행 번호(십진수 글)다 */
 export type NotificationTargetType =
   | "CONVERSATION"
   | "TASK"
@@ -35,7 +35,8 @@ export type NotificationTargetType =
   | "ADMIN_QUALITY"
   | "SAVED_LOGINS"
   | "AI_SUBSCRIPTION"
-  | "ADMIN_MODELS";
+  | "ADMIN_MODELS"
+  | "EXECUTION";
 
 export type NotificationView = {
   id: string;
@@ -88,6 +89,10 @@ export function notificationHref(
   if (view.targetType === "AI_SUBSCRIPTION") return "/settings/ai-subscription";
   if (view.targetType === "ADMIN_MODELS") return "/admin/models";
   if (view.targetType === "SAVED_LOGINS") return "/browser";
+  if (view.targetType === "EXECUTION")
+    return view.targetId && /^\d+$/.test(view.targetId)
+      ? `/executions/${view.targetId}`
+      : null;
   if (view.targetType === "CONVERSATION") {
     // 화면 넘기기 알림은 그 넘기기 카드로, 승인 알림은 대화 흐름의 맨 위 카드로 간다. `/` 가 기본 대화 주소로 옮기고 대화 화면이 읽고 지운다.
     if (view.kind === "HANDOFF_REQUESTED") {

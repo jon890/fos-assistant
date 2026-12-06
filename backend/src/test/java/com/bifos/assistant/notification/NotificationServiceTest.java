@@ -94,6 +94,33 @@ class NotificationServiceTest {
 
 
     @Test
+    @DisplayName("미룬 알림은 보낼 시각까지 목록과 읽지 않은 수와 사건에 나오지 않고, 낸 뒤에 한 번 나온다")
+    void deferredNotificationAppearsOnlyAfterRelease() {
+        Instant due = Instant.now().plusSeconds(3600);
+        Notification saved = transactions.execute(status -> service.notifyAt(
+            ALICE, NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", "본문", NotificationTarget.execution(77L), due));
+
+        assertThat(aliceEvents).as("저장할 때 사건").isEmpty();
+        assertThat(service.unreadCount(ALICE)).isZero();
+        assertThat(service.page(new CurrentUser(ALICE, "a@example.com", "a", 1L, UserRole.MEMBER), null, 10).items()).isEmpty();
+        transactions.executeWithoutResult(status -> service.markAllRead(new CurrentUser(ALICE, "a@example.com", "a", 1L, UserRole.MEMBER)));
+        assertThat(notifications.findById(saved.id()).orElseThrow().readAt()).as("미룬 줄은 모두 읽음에 들지 않는다").isNull();
+
+        aliceEvents.clear();
+        assertThat(service.releaseDue(due.minusSeconds(1), 10)).isZero();
+        assertThat(service.releaseDue(due, 10)).isEqualTo(1);
+
+        assertThat(aliceEvents).containsExactly(NotificationEvent.created(saved.publicId(), 1));
+        NotificationPage page = service.page(new CurrentUser(ALICE, "a@example.com", "a", 1L, UserRole.MEMBER), null, 10);
+        assertThat(page.items()).singleElement().satisfies(item -> {
+            assertThat(item.targetType()).isEqualTo(NotificationTargetType.EXECUTION);
+            assertThat(item.targetExecutionId()).isEqualTo(77L);
+        });
+        assertThat(service.releaseDue(due.plusSeconds(1), 10)).as("두 번 내지 않는다").isZero();
+    }
+
+
+    @Test
     @DisplayName("알림을 저장하면 커밋한 뒤에 그 사용자의 구독자만 created 사건과 읽지 않은 수를 받는다")
     void notifyPublishesCreatedToOwnerOnlyAfterCommit() {
         List<NotificationEvent> seenBeforeCommit = new ArrayList<>();
