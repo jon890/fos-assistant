@@ -42,9 +42,11 @@ const NODE_TEST_READ_FILES = [
   "src/lib/specialist-agent.ts",
   "src/lib/status-line.ts",
   "src/lib/task-card.ts",
+  "src/lib/task-progress.ts",
   "src/lib/task.ts",
   "src/lib/usage-api.ts",
   "src/lib/usage-paging.ts",
+  "src/lib/work-card.ts",
 ];
 
 export default defineConfig([

@@ -64,3 +64,5 @@ cd web && pnpm typecheck && pnpm lint
 | `web/src/components/chat/use-conversation-todo.tsx` | 수정 (줄 단위 셈) |
 | `web/test/unit/work-card.test.ts` | 신규 |
 | `web/test/unit/todo.test.ts` | 수정 |
+| `web/test/unit/task-card.test.ts` | 수정 (일 카드 값의 줄을 계약 모양으로) |
+| `web/src/lib/task-progress.ts` | 신규 (task-card.ts 의 한 줄 값을 옮김) |

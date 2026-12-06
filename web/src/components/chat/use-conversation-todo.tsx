@@ -13,6 +13,7 @@ import { askDeadline } from "@/lib/ask-state";
 import { useAskExpired } from "./use-ask-expired";
 import { scrollToFlowTodo, useFlowTodoSeek } from "./todo-entry-focus";
 import { taskActive, taskCardKey, type TaskCard } from "@/lib/task-card";
+import { cardNeedsCount } from "@/lib/work-card";
 import { useApprovalList } from "./approval-list";
 import { visibleTurns } from "./visible-turns";
 import type { SidePanelTarget } from "./conversation-session-types";
@@ -188,9 +189,10 @@ export function useConversationTodo({
     running: activeTasks
       .filter((card) => card.state === "RUNNING")
       .map(taskCardKey),
-    needing: activeTasks
-      .filter((card) => card.state === "NEEDS_ACTION")
-      .map(taskCardKey),
+    // 큰 작업 카드는 사람 손을 기다리는 하위 작업마다 센다(multi-task-card spec REQ9).
+    needing: activeTasks.flatMap((card) =>
+      Array<string>(cardNeedsCount(card)).fill(taskCardKey(card)),
+    ),
     loose: approvals.count + handoffs.count + elsewhereCount + (ask ? 1 : 0),
   };
   const line = progressLine(counts);

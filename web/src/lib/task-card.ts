@@ -6,6 +6,7 @@ import type { AgentLabel } from "./delegation.ts";
 import { keepValidRows } from "../../packages/shared/src/lib/control-plane-log.ts";
 import { isConversationId } from "./conversation-id.ts";
 import { safeProgress, type TaskProgress } from "./task-progress.ts";
+import { safeSubtaskLines, type SubtaskLine } from "./work-card.ts";
 
 export {
   taskProgressLine,
@@ -61,6 +62,13 @@ export type TaskCard = {
    * 맡긴 카드에는 없다(docs/features/connectors/purchase-flow/design.md 의 「PR5 진행 표시」)
    */
   title?: string | null;
+  /**
+   * 일 카드의 하위 작업 줄이다. 맡긴 일 카드와 옛 서버 응답은 비어 있다. 둘 이상이면 큰 작업 카드로 그린다
+   * (docs/features/agent/multi-task-card/design.md 의 「카드 응답」)
+   */
+  subtasks: SubtaskLine[];
+  /** 큰 작업 카드의 일 이름이다. 비서가 붙인 이름이라 평문으로만 그린다. 없으면 null 이다 */
+  workTitle: string | null;
 };
 
 /** 결과 전달 묶음의 번호와 상태다. 서버의 `DeliveryRef` 와 같은 모양이다. 다시 전달 단추가 쓴다 */
@@ -328,6 +336,11 @@ function safeTaskCard(value: unknown): TaskCard | null {
     title:
       typeof row.title === "string" && row.title.trim() !== ""
         ? row.title.trim()
+        : null,
+    subtasks: safeSubtaskLines(row.subtasks),
+    workTitle:
+      typeof row.workTitle === "string" && row.workTitle.trim() !== ""
+        ? row.workTitle.trim()
         : null,
     delegationIds: Array.isArray(row.delegationIds)
       ? (row.delegationIds as unknown[]).filter(

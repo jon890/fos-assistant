@@ -190,7 +190,10 @@ const WORK_CARD = {
   resultExecutionId: null,
   summarizing: true,
   resultDelivery: { deliveryId: 31, status: "FAILED" },
-  subtasks: [{ subtaskId: 1 }, { subtaskId: 2 }],
+  subtasks: [
+    { subtaskId: 1, name: "운동화 찾기", state: "RUNNING", handoffIds: [], approvalIds: [] },
+    { subtaskId: 2, name: "가격 비교", state: "QUEUED", handoffIds: [], approvalIds: [] },
+  ],
 };
 
 test("일 카드는 taskId 가 비어도 workId 로 받고, 두 번호나 두 자리 번호가 모두 없는 카드는 버린다", (t) => {
