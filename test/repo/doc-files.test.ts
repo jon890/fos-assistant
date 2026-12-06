@@ -19,11 +19,11 @@ const FEATURE_ID = "[a-z0-9]+(?:-[a-z0-9]+)*";
 
 /**
  * 기능 폴더 `docs/features/<영역>/<id>/` 안에 둘 수 있는 파일이다.
- * 지금 동작 `README.md`, 스펙 `spec.md`, 기술 설계 `design.md`, 계획 `tasks/<계획>/index.json` 과 `phase-NN.md`, `verification-plan.md`, `remote-verification.md` 다.
- * 규칙은 ADR-20261201 / feature-areas 가 정한다.
+ * 핵심 `README.md`, 흐름 `flow.md`, 스펙 `spec.md`, 기술 설계 `design.md`, 계획 `tasks/<계획>/index.json` 과 `phase-NN.md`, `verification-plan.md`, `remote-verification.md` 다.
+ * 규칙은 ADR-20261201 / feature-areas 와 ADR-20261206 / flow-docs 가 정한다.
  */
 // 기능 id `tasks` 는 막는다. 이동 스크립트가 영역 이름과 같은 기능의 옛 계획 폴더(`docs/features/chat/tasks/`)로 읽는다.
-const FEATURE_FOLDER_FILE = new RegExp(`^([a-z0-9]+)/(?!tasks/)(${FEATURE_ID})/(?:README\\.md|spec\\.md|design\\.md|tasks/${FEATURE_ID}/(?:index\\.json|verification-plan\\.md|remote-verification\\.md|phase-\\d{2}\\.md))$`);
+const FEATURE_FOLDER_FILE = new RegExp(`^([a-z0-9]+)/(?!tasks/)(${FEATURE_ID})/(?:README\\.md|flow\\.md|spec\\.md|design\\.md|tasks/${FEATURE_ID}/(?:index\\.json|verification-plan\\.md|remote-verification\\.md|phase-\\d{2}\\.md))$`);
 
 /** 플러그인 하나의 개발 내용을 갖는 기능 폴더다. ADR-20261009 / feature-docs 의 예외이고 같은 이름의 플러그인 디렉터리가 있어야 한다. */
 const CONNECTOR_ID = /^([a-z0-9]+(?:-[a-z0-9]+)*)-connector$/;
@@ -38,7 +38,7 @@ function featureProblemOf(name: string): string | undefined {
   if (!(area in AREA_DATA.areas)) return "docs/features/ 아래 폴더는 scripts/docs/feature-areas.json 의 영역만 둔다. 옛 기능 폴더면 node scripts/docs/move-features.ts 로 옮긴다";
   if (name === `${area}/README.md`) return undefined;
   const match = FEATURE_FOLDER_FILE.exec(name);
-  if (!match) return "기능 폴더 <영역>/<id>/ 에는 README.md, spec.md, design.md, tasks/<계획>/index.json, phase-NN.md, verification-plan.md, remote-verification.md 만 둔다";
+  if (!match) return "기능 폴더 <영역>/<id>/ 에는 README.md, flow.md, spec.md, design.md, tasks/<계획>/index.json, phase-NN.md, verification-plan.md, remote-verification.md 만 둔다";
   const connector = CONNECTOR_ID.exec(match[2])?.[1];
   if (connector && !existsSync(join(REPO_ROOT, "connectors", connector))) {
     return "플러그인별 기능 폴더는 같은 이름의 connectors/<id>/ 가 있어야 한다";
@@ -77,6 +77,8 @@ const OUTSIDE_DOCS = [
   /^\.claude\/plan-overlay\.md$/,
   // verify 스킬은 저장소의 검증 환경과 실행 절차를 이 파일에서 읽는다.
   /^\.claude\/verify-overlay\.md$/,
+  // docs-audit 스킬은 저장소의 감사 범위와 흐름 문서의 대조 규칙을 이 파일에서 읽는다.
+  /^\.claude\/docs-audit-overlay\.md$/,
 ];
 
 /** 한 파일이 둘 수 있는 자리인지 판정한다. ADR 은 `adr-index.test.ts` 가 따로 본다. */
@@ -89,6 +91,10 @@ export function problemOf(file: string): string | undefined {
     // rule-53: 규칙 번호와 목록의 대응은 rule-index.test.ts가 확인한다.
     if (!inDocs[1] && /^code-rules\/(?:INDEX|rule-[1-9]\d*)\.md$/.test(rest)) return undefined;
     if (!inDocs[1] && rest.startsWith("features/")) return featureProblemOf(rest.slice("features/".length));
+    // 여러 기능을 거치는 여정은 목록 INDEX.md 와 흐름 하나에 파일 하나로 둔다(ADR-20261206 / flow-docs).
+    if (!inDocs[1] && rest.startsWith("flows/")) {
+      return /^flows\/(?:INDEX|(?!index\.md$)[a-z0-9]+(?:-[a-z0-9]+)*)\.md$/.test(rest) ? undefined : "docs/flows/ 에는 INDEX.md 와 소문자 영문, 숫자, 하이픈 이름의 흐름 파일만 둔다";
+    }
     // upstream Hermes 동작 계약은 이 폴더 바로 아래의 목록과 주제 파일에 둔다.
     if (/^hermes\/docs\/contract\/(?:INDEX|[a-z0-9]+(?:-[a-z0-9]+)*)\.md$/.test(file)) return undefined;
     if (rest.includes("/")) return "docs 아래에 하위 디렉터리를 두지 않는다";
@@ -156,7 +162,7 @@ test("모듈 docs 의 정해진 이름과 예외는 통과하고 새 주제 파�
   }
 });
 
-test("기능 문서는 영역 폴더 아래 기능 폴더의 README, 스펙, 설계, 계획 파일만 허용한다", () => {
+test("기능 문서는 영역 폴더 아래 기능 폴더의 README, 흐름, 스펙, 설계, 계획 파일만 허용한다", () => {
   for (const file of [
     "docs/features/README.md",
     "docs/features/chat/README.md",
@@ -164,6 +170,7 @@ test("기능 문서는 영역 폴더 아래 기능 폴더의 README, 스펙, 설
     "docs/features/chat/new-thing/README.md",
     "docs/features/chat/chat/spec.md",
     "docs/features/chat/chat/design.md",
+    "docs/features/chat/chat/flow.md",
     "docs/features/connectors/gmail-connector/README.md",
     "docs/features/chat/chat/tasks/cancel-api/index.json",
     "docs/features/chat/chat/tasks/cancel-api/phase-01.md",
@@ -184,6 +191,9 @@ test("기능 문서는 영역 폴더 아래 기능 폴더의 README, 스펙, 설
     "docs/features/connectors/no-such-service-connector/README.md",
     "docs/features/chat/notes.md",
     "docs/features/chat/chat/SPEC.md",
+    "docs/features/chat/chat/FLOW.md",
+    "docs/features/chat/flow.md",
+    "docs/features/chat/chat/tasks/cancel-api/flow.md",
     "docs/features/chat/chat/notes.md",
     "docs/features/chat/Chat/spec.md",
     "docs/features/chat/chat/sub/spec.md",
@@ -223,8 +233,17 @@ test("기능 목록과 영역 목록 파일은 기능 README 에서 만든 내�
 });
 
 test("코드 옆 README 와 스킬, 계획서는 docs 밖에 둘 수 있다", () => {
-  for (const file of [".claude/spec-overlay.md", ".claude/plan-overlay.md", ".claude/verify-overlay.md", "README.md", "README.ko.md", "hermes/plugins/fos-ctx/README.md", "hermes/AGENTS.md", "connectors/gmail/skills/mail/SKILL.md", "hermes/skill-packages/x/SKILL.md", "hermes/skill-packages/x/references/y.md", ".claude/skills/x/SKILL.md", ".claude/skills/x/references/y.md", "tasks/plan1-x/phase-01.md"]) {
+  for (const file of [".claude/spec-overlay.md", ".claude/plan-overlay.md", ".claude/verify-overlay.md", ".claude/docs-audit-overlay.md", "README.md", "README.ko.md", "hermes/plugins/fos-ctx/README.md", "hermes/AGENTS.md", "connectors/gmail/skills/mail/SKILL.md", "hermes/skill-packages/x/SKILL.md", "hermes/skill-packages/x/references/y.md", ".claude/skills/x/SKILL.md", ".claude/skills/x/references/y.md", "tasks/plan1-x/phase-01.md"]) {
     assert.equal(problemOf(file), undefined, file);
+  }
+});
+
+test("여러 기능을 거치는 흐름 문서는 docs/flows 바로 아래의 INDEX 와 흐름 파일만 허용한다", () => {
+  for (const file of ["docs/flows/INDEX.md", "docs/flows/delegated-work.md", "docs/flows/login-2.md"]) {
+    assert.equal(problemOf(file), undefined, file);
+  }
+  for (const file of ["docs/flows/index.md", "docs/flows/Delegated.md", "docs/flows/a_b.md", "docs/flows/agent/delegated-work.md", "docs/flows/notes.txt", "backend/docs/flows/x.md", "web/docs/flows/INDEX.md"]) {
+    assert.notEqual(problemOf(file), undefined, file);
   }
 });
 
