@@ -22,7 +22,6 @@ class ProductPageReadersTest(PluginFixture):
     def setUp(self):
         super().setUp()
         self.tool = sys.modules[self.plugin.__name__ + ".product_page"]
-        self.readers = sys.modules[self.plugin.__name__ + ".product_page_readers"]
         self.calls = []
         self.responses = []
         self.safe = AsyncMock(return_value=True)
@@ -40,12 +39,12 @@ class ProductPageReadersTest(PluginFixture):
             "tools.website_policy": SimpleNamespace(check_website_access=self.website_policy),
             "httpx": SimpleNamespace(AsyncClient=self.client, RequestError=OSError, TimeoutException=TimeoutError),
         }))
-        self.enterContext(patch.dict(os.environ, {self.readers.PROVIDER_SETTING: "firecrawl,jina"}))
+        self.enterContext(patch.dict(os.environ, {self.tool.PROVIDER_SETTING: "firecrawl,jina"}))
 
     @asynccontextmanager
     async def client(self, **options):
         self.assertFalse(options["follow_redirects"])
-        self.assertEqual(options["timeout"], self.readers.SCRAPE_TIMEOUT)
+        self.assertEqual(options["timeout"], self.tool.SCRAPE_TIMEOUT)
         yield SimpleNamespace(stream=self.stream)
 
     @asynccontextmanager
@@ -127,7 +126,7 @@ class ProductPageReadersTest(PluginFixture):
 
     def test_provider_list_can_reorder_or_remove_a_provider(self):
         for setting in ("jina,firecrawl", "jina"):
-            with self.subTest(setting=setting), patch.dict(os.environ, {self.readers.PROVIDER_SETTING: setting}):
+            with self.subTest(setting=setting), patch.dict(os.environ, {self.tool.PROVIDER_SETTING: setting}):
                 self.responses.append(self.jina())
                 self.assertEqual(self.read()[1]["provider"], "jina")
         self.assertEqual([call[1] for call in self.calls], [JINA, JINA])
@@ -136,7 +135,7 @@ class ProductPageReadersTest(PluginFixture):
         for order, response, code in [("firecrawl,jina", self.firecrawl(status=429), "firecrawl_origin_429"),
                                       ("jina,firecrawl", self.jina(warning=f"Target URL returned error 404: {PAGE}"),
                                        "jina_origin_404")]:
-            with self.subTest(order=order), patch.dict(os.environ, {self.readers.PROVIDER_SETTING: order}):
+            with self.subTest(order=order), patch.dict(os.environ, {self.tool.PROVIDER_SETTING: order}):
                 self.responses.append(response)
                 result, metric = self.read()
                 self.assertEqual(result["error_type"], "product_page_" + code)
@@ -170,7 +169,7 @@ class ProductPageReadersTest(PluginFixture):
             order = "firecrawl,jina" if name == "firecrawl" else "jina,firecrawl"
             for guard, refusal in cases:
                 with (self.subTest(provider=name, refusal=refusal),
-                      patch.dict(os.environ, {self.readers.PROVIDER_SETTING: order}),
+                      patch.dict(os.environ, {self.tool.PROVIDER_SETTING: order}),
                       self.refuse_at(guard, FINAL, refusal)):
                     self.responses[:] = [first, later]
                     self.calls.clear()
@@ -188,7 +187,7 @@ class ProductPageReadersTest(PluginFixture):
         ]})
 
     def test_explicitly_disabled_free_access_and_invalid_configuration_send_no_requests(self):
-        with patch.dict(os.environ, {self.readers.PROVIDER_SETTING: "firecrawl,firecrawl"}):
+        with patch.dict(os.environ, {self.tool.PROVIDER_SETTING: "firecrawl,firecrawl"}):
             self.assertEqual(self.read()[0]["error_type"], "product_page_provider_config")
         self.keyless.keyless_enabled = lambda: False
         self.assertEqual(self.read()[0]["error_type"], "product_page_keyless_off")
@@ -197,7 +196,7 @@ class ProductPageReadersTest(PluginFixture):
     def test_paid_firecrawl_tier_is_skipped_and_oversized_responses_are_rejected(self):
         self.keyless.provider_tier = lambda _name: "paid"
         self.responses.append(self.jina())
-        with patch.object(self.readers, "MAX_RESPONSE_BYTES", 1):
+        with patch.object(self.tool, "MAX_RESPONSE_BYTES", 1):
             result, metric = self.read()
         self.assertEqual(result["error_type"], "product_page_jina_too_large")
         self.assertEqual(metric["attempts"], [{"provider": "firecrawl", "outcome": "paid_tier"},
