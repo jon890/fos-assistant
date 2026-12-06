@@ -70,6 +70,8 @@ const OUTSIDE_DOCS = [
   // 계약 변경 조각은 버전 PR 이 읽고 지우는 입력이다(docs/features/platform/api-contracts/design.md 의 「버전과 변경 기록」).
   /^contracts\/changes\/[a-z0-9._-]+\.(?:major|minor|patch)\.md$/,
   /^tasks\//,
+  // 저장소 로컬 스킬은 SKILL.md 가 단계마다 references 의 파일을 읽게 한다.
+  /^\.claude\/skills\/[a-z0-9-]+\/references\/[^/]+\.md$/,
   /^\.claude\/spec-overlay\.md$/,
   // plan 스킬은 저장소의 파일 길이 기준을 이 파일에서 읽는다.
   /^\.claude\/plan-overlay\.md$/,
@@ -149,7 +151,7 @@ test("모듈 docs 의 정해진 이름과 예외는 통과하고 새 주제 파�
   for (const file of ["docs/prd.md", "docs/code-architecture.md", "backend/docs/data-schema.md", "web/docs/code-architecture.md", "docs/privacy.md", "docs/adr/INDEX.md", "backend/docs/adr/archive/ADR-006-x.md", "hermes/docs/contract/INDEX.md", "hermes/docs/contract/runs-api.md"]) {
     assert.equal(problemOf(file), undefined, file);
   }
-  for (const file of ["backend/docs/flow.md", "web/docs/flow.md", "web/docs/prd.md", "docs/flow.md", "docs/data-schema.md", "docs/connectors.md", "backend/docs/memory.md", "web/docs/frontend/chat.md", "backend/docs/features/x.md", "notes.md", ".claude/notes.md", "hermes/plugins/x/NOTES.md", "hermes/docs/contract/sub/runs-api.md", "web/docs/contract/runs-api.md"]) {
+  for (const file of ["backend/docs/flow.md", "web/docs/flow.md", "web/docs/prd.md", "docs/flow.md", "docs/data-schema.md", "docs/connectors.md", "backend/docs/memory.md", "web/docs/frontend/chat.md", "backend/docs/features/x.md", "notes.md", ".claude/notes.md", ".claude/skills/x/notes.md", ".claude/skills/x/references/sub/y.md", "hermes/plugins/x/NOTES.md", "hermes/docs/contract/sub/runs-api.md", "web/docs/contract/runs-api.md"]) {
     assert.notEqual(problemOf(file), undefined, file);
   }
 });
@@ -221,7 +223,7 @@ test("기능 목록과 영역 목록 파일은 기능 README 에서 만든 내�
 });
 
 test("코드 옆 README 와 스킬, 계획서는 docs 밖에 둘 수 있다", () => {
-  for (const file of [".claude/spec-overlay.md", ".claude/plan-overlay.md", ".claude/verify-overlay.md", "README.md", "README.ko.md", "hermes/plugins/fos-ctx/README.md", "hermes/AGENTS.md", "connectors/gmail/skills/mail/SKILL.md", "hermes/skill-packages/x/SKILL.md", "hermes/skill-packages/x/references/y.md", "tasks/plan1-x/phase-01.md"]) {
+  for (const file of [".claude/spec-overlay.md", ".claude/plan-overlay.md", ".claude/verify-overlay.md", "README.md", "README.ko.md", "hermes/plugins/fos-ctx/README.md", "hermes/AGENTS.md", "connectors/gmail/skills/mail/SKILL.md", "hermes/skill-packages/x/SKILL.md", "hermes/skill-packages/x/references/y.md", ".claude/skills/x/SKILL.md", ".claude/skills/x/references/y.md", "tasks/plan1-x/phase-01.md"]) {
     assert.equal(problemOf(file), undefined, file);
   }
 });
