@@ -139,6 +139,22 @@ function row(card: Locator, name: string) {
   return card.getByTestId("work-subtask").filter({ has: card.page().getByTestId("work-subtask-name").getByText(name, { exact: true }) });
 }
 
+/** 맡은 에이전트의 보고다. 질문 카드는 그때까지의 보고 아래에 온다(multi-task-card spec DECISION42) */
+const LEDGER_REPORT = {
+  kind: "ledger",
+  basis: "이번 달 가계부",
+  summary: "카드 내역 12건을 찾았어요",
+  fields: [],
+  nextAction: null,
+  view: null,
+};
+
+/** 앞 요소가 문서 순서로 뒤 요소보다 먼저 오는지 본다 */
+async function expectBefore(first: Locator, second: Locator) {
+  const handle = await second.elementHandle();
+  expect(await first.evaluate((a, b) => Boolean(b && a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING), handle)).toBe(true);
+}
+
 function userMessages(page: Page) {
   return page.getByTestId("user-message");
 }
@@ -150,7 +166,7 @@ test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유,
   let cards: unknown[] = [
     workCard(executionId, "NEEDS_ACTION", [
       line(1, "카드 내역 조회", "SUCCEEDED"),
-      line(2, "가계부에 넣기", "NEEDS_ACTION", { agent: LEDGER, asks: [open] }),
+      line(2, "가계부에 넣기", "NEEDS_ACTION", { agent: LEDGER, asks: [open], report: LEDGER_REPORT }),
     ]),
   ];
   // 답마다 곧 다시 읽어, 카드를 다시 읽어도 고른 값과 직접 입력이 남는지 본다(rule-69).
@@ -164,6 +180,8 @@ test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유,
   const inline = page.getByTestId("task-card");
   const card = row(inline, "가계부에 넣기").getByTestId("delegated-ask");
   await expect(card).toHaveAttribute("data-ask-id", "41");
+  // 확인 필요인 줄은 보고를 펼친 채 보이고, 질문 카드는 그 보고 아래에 있다.
+  await expectBefore(row(inline, "가계부에 넣기").getByTestId("work-report"), card);
   // 하위 작업 안에서 다시 맡긴 실행의 질문은 누가 묻는지 이름표가 있다(REQ3).
   await expect(card.getByTestId("delegated-ask-agent")).toHaveText("조회 담당의 질문");
   await expect(card.getByTestId("ask-why")).toHaveText([CARD_QUESTION.why, MONTH_QUESTION.why, CATEGORY_QUESTION.why]);
@@ -229,7 +247,7 @@ test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유,
 
 test("하위 작업이 하나인 일 카드의 질문은 고르면 바로 한 번만 보내고, 이미 답한 질문이면 알리고 카드를 다시 읽는다", async ({ page }) => {
   const { conversationId, executionId } = await createConversation(page, `한 줄 질문 ${Date.now()}`);
-  const cards = [workCard(executionId, "NEEDS_ACTION", [line(5, "가계부에 넣기", "NEEDS_ACTION", { agent: LEDGER, asks: [ask(51)] })])];
+  const cards = [workCard(executionId, "NEEDS_ACTION", [line(5, "가계부에 넣기", "NEEDS_ACTION", { agent: LEDGER, asks: [ask(51)], report: LEDGER_REPORT })])];
   const reads = await routeTasks(page, conversationId, () => cards);
   const calls = await routeAnswer(page, conversationId, () => ({ status: 409, json: { code: "ASK_ALREADY_ANSWERED" } }));
   await page.goto(`/chat/${conversationId}`);
@@ -238,6 +256,7 @@ test("하위 작업이 하나인 일 카드의 질문은 고르면 바로 한 �
   await expect(inline.getByTestId("work-subtask")).toHaveCount(0);
   const card = inline.getByTestId("delegated-ask");
   await expect(card.getByTestId("delegated-ask-agent")).toHaveCount(0);
+  await expectBefore(inline.getByTestId("work-report"), card);
   await expect(card.getByTestId("ask-why")).toHaveText(CARD_QUESTION.why);
   // 질문 하나에 하나만 고르면 누르는 즉시 보낸다. 권장은 미리 눌린 모양이다.
   await expect(card.getByRole("button", { name: /신한카드/ })).toHaveAttribute("aria-pressed", "true");
