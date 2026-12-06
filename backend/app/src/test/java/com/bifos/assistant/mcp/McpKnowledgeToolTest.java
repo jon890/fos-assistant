@@ -349,6 +349,22 @@ class McpKnowledgeToolTest {
 
 
     @Test
+    @DisplayName("국제화 도메인에서 남긴 개인 요령을 사이트와 절로 다시 읽는다")
+    void readsTaskKnowledgeForInternationalizedDomain() throws Exception {
+        String site = "https://문서예시.com";
+        String section = "application-form";
+        var selector = json.createObjectNode().put("site", site).put("section", section);
+        var arguments = selector.deepCopy().put("title", "신청 요령").put("content", "신청서를 먼저 내려받는다");
+        assertThat(text(call("task_knowledge_write", arguments))).contains("개인 요령을 남겼다");
+        assertThat(text(call("task_knowledge_read", selector))).contains("신청서를 먼저 내려받는다");
+
+        String storedSite = TaskKnowledge.siteOf(only());
+        assertThat(storedSite).startsWith("xn--");
+        assertThat(text(call("task_knowledge_read", selector.put("site", storedSite)))).contains("신청서를 먼저 내려받는다");
+    }
+
+
+    @Test
     @DisplayName("개인 요령이 앞서고 읽은 판에만 사용 결과를 남긴다")
     void recordsUsageOnlyForReadRevision() throws Exception {
         var arguments = json.createObjectNode().put("site", "naver-shopping").put("section", "past-purchases")

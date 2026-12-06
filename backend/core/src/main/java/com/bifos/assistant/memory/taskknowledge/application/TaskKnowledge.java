@@ -74,13 +74,13 @@ public class TaskKnowledge {
 
 
     public static String siteOf(Memory item) {
-        int separator = item.documentKey().indexOf("--");
+        int separator = item.documentKey().lastIndexOf("--");
         return separator < 0 ? null : item.documentKey().substring(0, separator);
     }
 
 
     public static String sectionOf(Memory item) {
-        int separator = item.documentKey().indexOf("--");
+        int separator = item.documentKey().lastIndexOf("--");
         return separator < 0 ? null : item.documentKey().substring(separator + 2);
     }
 
