@@ -5,6 +5,11 @@
 import type { AgentLabel } from "./delegation.ts";
 import { keepValidRows } from "../../packages/shared/src/lib/control-plane-log.ts";
 import { isConversationId } from "./conversation-id.ts";
+import {
+  closeOpenAsks,
+  safeDelegatedAsks,
+  type DelegatedAsk,
+} from "./delegated-ask.ts";
 import { safeProgress, type TaskProgress } from "./task-progress.ts";
 import {
   safeSubtaskLines,
@@ -73,6 +78,8 @@ export type TaskCard = {
   subtasks: SubtaskLine[];
   /** 큰 작업 카드의 일 이름이다. 비서가 붙인 이름이라 평문으로만 그린다. 없으면 null 이다 */
   workTitle: string | null;
+  /** 일 카드의 질문 카드다. 줄마다의 질문을 모은 것이고 맡긴 일 카드는 비어 있다(delegated-ask design 「카드 응답」) */
+  asks: DelegatedAsk[];
 };
 
 /** 결과 전달 묶음의 번호와 상태다. 서버의 `DeliveryRef` 와 같은 모양이다. 다시 전달 단추가 쓴다 */
@@ -173,10 +180,18 @@ export function withStopped(
           progress: null,
           handoffIds: [],
           summarizing: false,
+          // 그만둔 일의 열린 질문은 닫힘이다. 서버가 다시 읽히기 전에 답할 수 있게 보이지 않는다(delegated-ask 스펙 REQ6).
+          asks: closeOpenAsks(card.asks),
           // 큰 작업 카드의 끝나지 않은 줄도 그만둠이다. 접힌 카드를 펼쳐도 옛 넘기기 카드가 보이지 않는다.
           subtasks: card.subtasks.map((line) =>
             subtaskOpen(line.state)
-              ? { ...line, state: "STOPPED", progress: null, handoffIds: [] }
+              ? {
+                  ...line,
+                  state: "STOPPED",
+                  progress: null,
+                  handoffIds: [],
+                  asks: closeOpenAsks(line.asks),
+                }
               : line,
           ),
         }
@@ -371,6 +386,7 @@ function safeTaskCard(value: unknown): TaskCard | null {
       typeof row.workTitle === "string" && row.workTitle.trim() !== ""
         ? row.workTitle.trim()
         : null,
+    asks: safeDelegatedAsks(row.asks),
     delegationIds: Array.isArray(row.delegationIds)
       ? (row.delegationIds as unknown[]).filter(
           (id): id is number => typeof id === "number",

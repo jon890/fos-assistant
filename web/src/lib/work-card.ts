@@ -4,6 +4,7 @@
  * Node 테스트가 읽는 런타임 모듈이라 상대 import 를 쓴다(rule-59).
  */
 import type { AgentLabel } from "./delegation.ts";
+import { safeDelegatedAsks, type DelegatedAsk } from "./delegated-ask.ts";
 import { keepValidRows } from "../../packages/shared/src/lib/control-plane-log.ts";
 import type { TaskCard } from "./task-card.ts";
 import {
@@ -47,6 +48,8 @@ export type SubtaskLine = {
   progress: TaskProgress | null;
   handoffIds: string[];
   approvalIds: string[];
+  /** 이 줄의 맡은 에이전트와 그 아래 맡긴 실행이 올린 질문 카드다(delegated-ask design 「카드 응답」) */
+  asks: DelegatedAsk[];
 };
 
 /** 줄 결과 읽기의 답이다. `text` 는 맡은 에이전트가 쓴 글이라 화면은 바깥 글로 그린다 */
@@ -198,5 +201,6 @@ function safeSubtaskLine(value: unknown): SubtaskLine | null {
     progress: safeProgress(row.progress),
     handoffIds: ids("handoffIds"),
     approvalIds: ids("approvalIds"),
+    asks: safeDelegatedAsks(row.asks),
   };
 }
