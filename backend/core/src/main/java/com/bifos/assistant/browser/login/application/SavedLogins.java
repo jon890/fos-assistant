@@ -337,7 +337,7 @@ public class SavedLogins implements BrowserStartupCookies {
             clearCookies(browser.userId(), runtime.cdpAddress(browser.containerId()).orElseThrow(), site);
         } catch (RuntimeException ex) {
             log.warn("저장한 로그인 쿠키 삭제가 대기 중이다 userId={} kind={}", browser.userId(), ex.getClass().getSimpleName());
-            throw new ApiException(ErrorCode.INTERNAL_ERROR, "saved login cookie deletion is pending");
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "쿠키를 지금 지우지 못했어요. 잠시 뒤 다시 해 주세요.");
         }
     }
 

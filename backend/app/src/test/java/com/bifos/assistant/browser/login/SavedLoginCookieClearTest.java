@@ -203,7 +203,11 @@ class SavedLoginCookieClearTest {
     void keepsPendingOnFailureAndRetriesOnStartup() {
         browserService.start(owner);
         ownerCdp.failMethod = DELETE_COOKIE;
-        assertThatThrownBy(() -> saved.delete(owner, SITE)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> saved.delete(owner, SITE)).isInstanceOfSatisfying(ApiException.class,
+            error -> {
+                assertThat(error.code()).isEqualTo(ErrorCode.INTERNAL_ERROR);
+                assertThat(error.getMessage()).isEqualTo("쿠키를 지금 지우지 못했어요. 잠시 뒤 다시 해 주세요.");
+            });
         assertThat(row(owner).cookieClearPending()).isTrue();
         browserService.stop(owner);
         assertThatThrownBy(() -> browserService.start(owner)).isInstanceOfSatisfying(ApiException.class,
