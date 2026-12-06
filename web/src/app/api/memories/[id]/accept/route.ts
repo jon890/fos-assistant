@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 
 export async function POST(
@@ -13,8 +13,8 @@ export async function POST(
       "기억 번호가 올바르지 않아요.",
       400,
     );
-  const result = await callControlPlane(`/api/v1/memories/${id}/accept`, {
-    method: "POST",
+  const result = await callContract("post", "/api/v1/memories/{id}/accept", {
+    params: { id },
   });
   return result.ok
     ? NextResponse.json(result.data)
