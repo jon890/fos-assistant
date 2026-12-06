@@ -106,6 +106,14 @@ test("머리 셈은 진행 중이면 끝난 수, 끝난 카드에 실패가 섞�
   );
   assert.equal(workCountText(card("STOPPED", [line(1, "SUCCEEDED"), line(2, "STOPPED")])), "2건 중 1건 그만둠");
   assert.equal(workCountText(card("SUCCEEDED", [line(1, "SUCCEEDED"), line(2, "SUCCEEDED")])), "2건 가운데 2건 끝남");
+  // 줄 그만두기 뒤처럼 진행 중 카드에 그만둠, 못 함이 섞이면 끝남 셈 뒤에 붙인다.
+  assert.equal(
+    workCountText(card("NEEDS_ACTION", [line(1, "SUCCEEDED"), line(2, "STOPPED"), line(3, "NEEDS_ACTION")])),
+    "3건 가운데 1건 끝남, 1건 그만둠",
+  );
+  // 끝남이 하나도 없는 끝난 카드도 실패와 그만둠을 센다.
+  assert.equal(workCountText(card("FAILED", [line(1, "FAILED"), line(2, "FAILED")])), "2건 중 2건 실패");
+  assert.equal(workCountText(card("FAILED", [line(1, "FAILED"), line(2, "SKIPPED")])), "2건 중 1건 실패, 1건 못 함");
 });
 
 test("일 이름이 없으면 「맡긴 일」 이고 줄이 둘 이상인 일 카드만 큰 작업 카드다", () => {
