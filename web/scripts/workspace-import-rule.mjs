@@ -16,8 +16,12 @@ function includes(directory, file) {
 
 function messageFor(file, specifier) {
   const workspace = includes(packages, file);
-  const alias = specifier.startsWith("@/");
-  if (workspace && alias) return "`@/` 별칭은 앱 코드에서만 쓴다.";
+  if (specifier.startsWith("@/")) {
+    if (workspace) return "`@/` 별칭은 앱 코드에서만 쓴다.";
+    if (specifier.slice(2).split(/[/\\]/).includes(".."))
+      return "`@/` 별칭에는 상위 디렉터리 경로(`..`)를 쓸 수 없다.";
+    return;
+  }
 
   const adminImport =
     specifier === "@fos/admin" || specifier.startsWith("@fos/admin/");
@@ -27,10 +31,8 @@ function messageFor(file, specifier) {
   if (adminImport && !mayUseAdmin)
     return "관리자 패키지는 관리자 라우트에서만 가져온다.";
 
-  if (!alias && !specifier.startsWith(".")) return;
-  const target = alias
-    ? resolve(app, specifier.slice(2))
-    : resolve(dirname(file), specifier);
+  if (!specifier.startsWith(".")) return;
+  const target = resolve(dirname(file), specifier);
   if (workspace) {
     const owner = resolve(packages, relative(packages, file).split("/")[0]);
     if (!includes(owner, target))
