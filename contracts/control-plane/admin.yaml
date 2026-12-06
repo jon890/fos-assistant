@@ -546,6 +546,25 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/connections
+  /api/v1/admin/memory/forget/settle:
+    post:
+      tags:
+      - admin
+      operationId: settleMemoryForget
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryForgetSettleView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/memory/forget/settle
   /api/v1/admin/memory-settings:
     get:
       tags:
@@ -2026,6 +2045,15 @@ paths:
       summary: GET /api/v1/usage/skills
 components:
   schemas:
+    MemoryForgetSettleView:
+      type: object
+      required:
+      - settled
+      properties:
+        settled:
+          type: integer
+          format: int32
+          description: 바로 확정한 지우기 대기 수다
     SharedInstructionRestoreRequest:
       type: object
       required:
@@ -2963,8 +2991,6 @@ components:
           format: int64
         enabled:
           type: boolean
-        proactiveCheckWritesAllowed:
-          type: boolean
         description:
           type: string
           nullable: true
@@ -3038,8 +3064,6 @@ components:
           type: string
         apiBaseUrl:
           type: string
-        proactiveCheckWritesAllowed:
-          type: boolean
         runtime:
           type: string
       required:

@@ -345,6 +345,8 @@ components:
           - SUBSCRIPTION_TOKEN_REJECTED
           - SUBSCRIPTION_TOKEN_EXPIRING
           - SUBSCRIPTION_UNAVAILABLE
+          - DELEGATED_QUESTION
+          - SHELL_USED
         title:
           type: string
         body:

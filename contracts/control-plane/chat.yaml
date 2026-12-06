@@ -1251,6 +1251,38 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/connection
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/connection/start:
+    post:
+      tags:
+      - chat
+      operationId: startHandoffConnection
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionStartView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/connection/start
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login:
     get:
       tags:
@@ -1726,7 +1758,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PendingQueueView'
+                $ref: common.yaml#/components/schemas/PendingQueueView
         4XX:
           description: 요청이 거절됐다
           content:
@@ -1757,7 +1789,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PendingQueueView'
+                $ref: common.yaml#/components/schemas/PendingQueueView
         4XX:
           description: 요청이 거절됐다
           content:
@@ -1783,7 +1815,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PendingQueueView'
+                $ref: common.yaml#/components/schemas/PendingQueueView
         4XX:
           description: 요청이 거절됐다
           content:
@@ -1994,6 +2026,50 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/chat/conversations/{conversationId}/tasks/{taskId}/stop
+  /api/v1/chat/conversations/{conversationId}/works/{workId}/asks/{askId}/answer:
+    post:
+      tags:
+      - chat
+      operationId: answerDelegatedAsk
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: workId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: askId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskAnswerRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskAnswerResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/works/{workId}/asks/{askId}/answer
   /api/v1/chat/conversations/{conversationId}/works/{workId}/stop:
     post:
       tags:
@@ -2026,6 +2102,82 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/chat/conversations/{conversationId}/works/{workId}/stop
+  /api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/result:
+    get:
+      tags:
+      - chat
+      operationId: subtaskResult
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: workId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: subtaskId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubtaskResultView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/result
+  /api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/steps:
+    get:
+      tags:
+      - chat
+      operationId: subtaskSteps
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: workId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: subtaskId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubtaskStepsView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/steps
   /api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/stop:
     post:
       tags:
@@ -2753,6 +2905,17 @@ components:
           items:
             type: string
             format: uuid
+        asks:
+          type: array
+          description: 이 줄의 하위 작업 실행(자신과 손자)이 올린 질문. 올린 순서다
+          items:
+            $ref: '#/components/schemas/WorkAskView'
+        report:
+          $ref: '#/components/schemas/SubtaskReportView'
+        stepCount:
+          type: integer
+          format: int64
+          description: 이 하위 작업의 모든 실행(손자 포함)이 마친 도구 호출 수
     TaskCardProgress:
       type: object
       properties:
@@ -2829,6 +2992,211 @@ components:
           type: string
           nullable: true
           description: 맡길 때 모델이 준 작업 이름이다. 없으면 null 이고 화면은 맡은 에이전트 이름을 보인다
+        asks:
+          type: array
+          description: 일 카드의 질문. 줄마다의 것을 모은 것이다. 맡긴 일 카드는 비어 있다
+          items:
+            $ref: '#/components/schemas/WorkAskView'
+        workTitle:
+          type: string
+          nullable: true
+          description: 큰 작업 카드의 일 이름. 하위 작업이 둘 이상인 일 카드만 차고 그 밖은 null 이다
+        partial:
+          type: boolean
+          description: 끝난 일 카드에서 보고에 반영하지 않은 칸이 남았다. 화면은 일부 끝남으로 보인다
+    WorkAskView:
+      type: object
+      description: 일 카드와 하위 작업 줄 안의 질문 카드 하나다
+      properties:
+        askId:
+          type: integer
+          format: int64
+          description: 물은 실행 번호. 답하기 경로에 쓴다
+        agent:
+          $ref: common.yaml#/components/schemas/AgentLabel
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AskQuestion'
+        state:
+          $ref: common.yaml#/components/schemas/AskState
+        closedReason:
+          type: string
+          nullable: true
+          description: 닫힘일 때만 있고 그 밖은 null 이다
+          enum:
+          - STOPPED
+          - ENDED
+          - null
+        answers:
+          type: array
+          nullable: true
+          description: 답한 뒤의 답. 그 밖은 null 이다
+          items:
+            type: array
+            items:
+              type: string
+        askedAt:
+          type: string
+          format: date-time
+    AskQuestion:
+      type: object
+      properties:
+        header:
+          type: string
+        text:
+          type: string
+        why:
+          type: string
+        multiple:
+          type: boolean
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/AskOption'
+        reason:
+          type: string
+          nullable: true
+          description: 권장 선택지의 이유. 선택지가 있는 질문에만 있다
+    AskOption:
+      type: object
+      properties:
+        label:
+          type: string
+        emoji:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        recommended:
+          type: boolean
+    AskAnswerRequest:
+      type: object
+      required:
+      - answers
+      properties:
+        answers:
+          type: array
+          description: 질문마다 고른 선택지 이름이나 직접 입력한 글이다
+          items:
+            type: array
+            items:
+              type: string
+    AskAnswerResponse:
+      type: object
+      properties:
+        askId:
+          type: integer
+          format: int64
+        state:
+          $ref: common.yaml#/components/schemas/AskState
+        answers:
+          type: array
+          nullable: true
+          items:
+            type: array
+            items:
+              type: string
+    SubtaskReportView:
+      type: object
+      description: 일 카드 줄에 보이는 맡은 에이전트의 마지막 보고다
+      properties:
+        kind:
+          type: string
+          nullable: true
+        basis:
+          type: string
+          nullable: true
+        summary:
+          type: string
+          nullable: true
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubtaskReportField'
+        nextAction:
+          $ref: '#/components/schemas/SubtaskReportLink'
+        view:
+          $ref: '#/components/schemas/SubtaskReportSiteLink'
+    SubtaskReportField:
+      type: object
+      description: 바꾼 칸 하나다. 가린 칸은 before, after 가 null 이고 sensitive 가 참이다
+      properties:
+        name:
+          type: string
+        before:
+          type: string
+          nullable: true
+        after:
+          type: string
+          nullable: true
+        state:
+          type: string
+          description: applied, waiting, not_yet 가운데 하나다
+        waitLabel:
+          type: string
+          nullable: true
+        sensitive:
+          type: boolean
+    SubtaskReportLink:
+      type: object
+      properties:
+        label:
+          type: string
+        url:
+          type: string
+    SubtaskReportSiteLink:
+      type: object
+      properties:
+        site:
+          type: string
+        url:
+          type: string
+    SubtaskResultView:
+      type: object
+      properties:
+        subtaskId:
+          type: integer
+          format: int64
+        status:
+          type: string
+        text:
+          type: string
+          nullable: true
+          description: 결과 글. 결과가 없으면 null 이다
+    SubtaskStepView:
+      type: object
+      properties:
+        toolName:
+          type: string
+        connector:
+          $ref: common.yaml#/components/schemas/ConnectorToolName
+        purpose:
+          type: string
+          nullable: true
+        detail:
+          type: string
+          nullable: true
+        failed:
+          type: boolean
+        blocked:
+          type: boolean
+    SubtaskStepsView:
+      type: object
+      properties:
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubtaskStepView'
+        truncated:
+          type: boolean
+    ConnectionStartView:
+      type: object
+      properties:
+        result:
+          type: string
+          description: CONNECTED 면 연결을 저장했고 LOGIN 이면 카드를 로그인 카드로 바꿨다
     TaskStopView:
       type: object
       properties:
@@ -2855,38 +3223,6 @@ components:
           format: int64
       required:
       - text
-    PendingMessageView:
-      type: object
-      properties:
-        id:
-          type: integer
-          format: int64
-        text:
-          type: string
-        createdAt:
-          type: string
-          format: date-time
-        messageId:
-          type: integer
-          nullable: true
-          format: int64
-        steering:
-          type: boolean
-        replyMessageId:
-          type: integer
-          nullable: true
-          format: int64
-    PendingQueueView:
-      type: object
-      properties:
-        held:
-          type: boolean
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/PendingMessageView'
-        added:
-          $ref: '#/components/schemas/PendingMessageView'
     Action:
       type: object
       properties:
@@ -2896,6 +3232,10 @@ components:
           type: string
         resend:
           type: boolean
+        use:
+          type: string
+          nullable: true
+          description: 판단이 고른 단추의 쓰임. 없으면 null 이다
     LoginApproval:
       type: object
       properties:
@@ -2930,6 +3270,8 @@ components:
           - DONE
           - SETTLED
           - UNKNOWN
+          - JUDGING
+          - NOT_LOGIN
         fields:
           type: array
           items:
@@ -2948,6 +3290,9 @@ components:
           $ref: '#/components/schemas/Provider'
         method:
           $ref: common.yaml#/components/schemas/LoginOption
+        screen:
+          type: string
+          description: '"화면에서 직접 할게요" 단추의 무게다. primary 나 secondary 다'
     Provider:
       type: object
       properties:
@@ -3529,6 +3874,11 @@ components:
           nullable: true
           items:
             $ref: '#/components/schemas/Part'
+        continuesMessageId:
+          type: integer
+          nullable: true
+          format: int64
+          description: 로그인이나 연결을 마친 뒤 사용자 메시지 없이 이어 간 답이면 잇는 앞 답의 번호다. 아니면 null 이다
     NativeResultView:
       type: object
       properties:
@@ -3550,6 +3900,17 @@ components:
           type: integer
           nullable: true
           format: int64
+        resume:
+          $ref: '#/components/schemas/ResumeRef'
+    ResumeRef:
+      type: object
+      description: 아침 브리핑의 [이어 하기] 로 보낸 글의 브리핑 답과 항목이다
+      properties:
+        messageId:
+          type: integer
+          format: int64
+        itemId:
+          type: string
     ReplyImageView:
       type: object
       properties:
@@ -3660,6 +4021,9 @@ components:
           type: string
         archive:
           type: boolean
+        undoable:
+          type: boolean
+          description: 지금 되돌릴 수 있는가. 지우기 기록은 다음 메시지 전이고 24시간 안일 때만 참이다
     MediaObservationPageResponse:
       type: object
       properties:
@@ -4117,6 +4481,11 @@ components:
             type: object
             additionalProperties: true
           nullable: true
+        continuesMessageId:
+          type: integer
+          format: int64
+          nullable: true
+          description: 로그인을 마치고 이어 가는 turn 의 started 사건이 담는 이어 간 답의 번호다
       description: type 값에 따라 쓰는 칸이 다르다. 쓰지 않는 칸은 null 이거나 빠진다.
     ContentDraftInput:
       type: object

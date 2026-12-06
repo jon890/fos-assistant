@@ -568,6 +568,11 @@ components:
           format: date-time
         archived:
           type: boolean
+        provenance:
+          type: array
+          description: 어디서 알았는지의 표시다
+          items:
+            $ref: '#/components/schemas/ProvenanceView'
     CreateMemoryRequest:
       type: object
       properties:
@@ -640,6 +645,34 @@ components:
         proposedDocumentTargetId:
           type: integer
           format: int64
+        provenance:
+          type: array
+          description: 어디서 알았는지의 표시다
+          items:
+            $ref: '#/components/schemas/ProvenanceView'
+    ProvenanceView:
+      type: object
+      description: 출처 표시 하나다. conversationId 와 executionId 가 둘 다 null 이면 링크 없이 표시만 보인다
+      properties:
+        kind:
+          type: string
+          enum:
+          - EXTERNAL
+          - UNATTENDED
+          - CLEANUP
+        at:
+          type: string
+          format: date-time
+        conversationId:
+          type: string
+          format: uuid
+          nullable: true
+          description: 대화 화면으로 여는 대화의 공개 식별자다
+        executionId:
+          type: integer
+          format: int64
+          nullable: true
+          description: 대화 화면이 없는 지난 대화면 그 실행 기록 화면으로 여는 실행 번호다
     MemoryUseReactionRequest:
       type: object
       properties:
