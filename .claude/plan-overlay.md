@@ -14,4 +14,9 @@
 | --- | --- |
 | tasks 경로 | 새 기능은 `docs/features/<영역>/<기능>/tasks/`, 기존·기능 없는 작업은 `tasks/` |
 
+## PR 단위
+
+plan 은 줄 수가 아니라 층으로 나눈다. 기능은 backend PR(서버 계약, 저장, API 와 그 테스트) 다음에 web 연동 PR(화면과 브라우저 테스트)이 기본이다.
+운영 코드 줄 수는 막는 상한이 아니라 경고 기준이라 이 오버레이에 「PR 줄 수 상한」 을 두지 않는다. 기준과 층 섞임 판정은 `scripts/pr/pr-size.mjs` 가, 규칙은 `AGENTS.md` 「머지는 PR 로 한다」 가 갖는다.
+
 구현 PR 이 기능 README 의 `상태:` 줄을 바꾸면 `node scripts/docs/move-features.ts` 로 영역 목록을 다시 만든다.
