@@ -102,7 +102,7 @@ public class SubtaskRunner {
                 return;
             }
             // 입력은 데이터베이스를 읽어 실패할 수 있다. 다 만든 뒤에만 서버 전체 자리를 실행 스레드에 넘긴다.
-            String input = grandchild.map(asks::grandchildInput).orElseGet(() -> inputOf(subtask));
+            String input = grandchild.map(row -> grandchildInput(subtask, row)).orElseGet(() -> inputOf(subtask));
             Handoff handoff = new Handoff();
             RunSession session = grandchild
                 .map(row -> new RunSession(row.getHermesSessionId(), row.getHermesSessionId()))
@@ -196,6 +196,14 @@ public class SubtaskRunner {
     /** 결과 보고를 부르라는 안내다(설계 「맡은 에이전트의 결과 보고(PR2)」). 이어 가는 입력에는 붙이지 않는다. 같은 session 에 남아 있다. */
     static final String REPORT_NOTE = "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report 를 한 번 불러 무엇을 바꿨는지 남긴다. "
         + "비밀값이나 개인 식별 값이 든 칸은 sensitive 를 true 로 두고 전과 후를 비운다.";
+
+
+    private String grandchildInput(DelegatedSubtask subtask, DelegatedAskRow row) {
+        String answer = asks.grandchildInput(row);
+        return browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()))
+            ? BROWSER_TURN_RESUME + "\n\n" + answer
+            : answer;
+    }
 
 
     /**
