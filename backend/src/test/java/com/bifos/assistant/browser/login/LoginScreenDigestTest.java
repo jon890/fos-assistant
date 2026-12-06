@@ -86,6 +86,16 @@ class LoginScreenDigestTest {
 
 
     @Test
+    @DisplayName("두 글자 아이디가 호칭에 붙어 보여도 가린다")
+    void masksShortValueInsideWord() {
+        LoginScreenDigest digest = new LoginScreenDigest("https://a.example.com/login", "", 1, List.of(new Text(0, "ab님, 다시 로그인해 주세요")), List.of(),
+            List.of());
+
+        assertThat(digest.masked(List.of("ab")).texts().get(0).text()).isEqualTo("[입력한 값]님, 다시 로그인해 주세요");
+    }
+
+
+    @Test
     @DisplayName("보이는 비밀번호 칸 수와 새 비밀번호 표시를 센다")
     void countsBoundaryFacts() {
         Element fresh = new Element(4, "input", "password", "", "새 비밀번호", "new-password", "", "", 0, "", false);

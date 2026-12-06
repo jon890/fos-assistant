@@ -203,8 +203,8 @@ def wrap_external_data(body: str) -> str:
     return EXTERNAL_DATA_NOTICE + "\n<external-data>\n" + escaped + "\n</external-data>"
 
 
-def own_product_page_failure(result: str) -> bool:
-    """fos-ctx 가 쓴 상품 페이지 읽기의 실패 글인가. 외부 글이 없으므로 감싸지 않는다.
+def _product_page_for_model(result: str) -> str | None:
+    """상품 페이지 읽기 성공 결과는 기록용 칸을 빼고 감싼다. fos-ctx 가 쓴 실패 글은 그대로 둔다.
 
     Hermes 의 에이전트 루프는 이 hook 뒤에 `post_tool_call` 을 부른다. 감싸면 결과가 JSON 으로 읽히지 않아
     실행 기록의 오류 글과 오류 종류를 잃는다.
@@ -212,9 +212,15 @@ def own_product_page_failure(result: str) -> bool:
     try:
         parsed = json.loads(result)
     except (ValueError, RecursionError):
-        return False
-    return (isinstance(parsed, dict) and set(parsed) == {"error", "error_type"}
-            and isinstance(parsed["error_type"], str) and parsed["error_type"].startswith(PRODUCT_PAGE_FAILURE_PREFIX))
+        return wrap_external_data(result)
+    if isinstance(parsed, dict):
+        if (set(parsed) == {"error", "error_type"} and isinstance(parsed["error_type"], str)
+                and parsed["error_type"].startswith(PRODUCT_PAGE_FAILURE_PREFIX)):
+            return None
+        if set(parsed) == {"base", "images", "_read"}:
+            del parsed["_read"]
+            result = json.dumps(parsed, ensure_ascii=False)
+    return wrap_external_data(result)
 
 
 def transform_tool_result(tool_name="", result=None, session_id="", tool_call_id="", args=None, **_):
@@ -247,9 +253,9 @@ def transform_tool_result(tool_name="", result=None, session_id="", tool_call_id
             report_found_links(tool_name, result, session_id or "", tool_call_id or "", args)
         except Exception as exc:  # noqa: BLE001 - 알리지 못해도 도구 결과는 그대로 모델에게 간다
             logger.warning("fos-ctx: 찾은 주소를 알리지 못했다: %s", type(exc).__name__)
-        if tool_name != PRODUCT_PAGE_TOOL or not isinstance(result, str) or own_product_page_failure(result):
+        if tool_name != PRODUCT_PAGE_TOOL or not isinstance(result, str):
             return None
-        return wrap_external_data(result)
+        return _product_page_for_model(result)
     try:
         if not isinstance(tool_name, str) or not tool_name.startswith(MCP_PREFIX) or not isinstance(result, str):
             return None

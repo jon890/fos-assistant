@@ -1,0 +1,16 @@
+{
+  "id": "agent-found-image",
+  "title": "상품 사진을 참고해 그림 그리기",
+  "timeoutMinutes": 10,
+  "pass": {"type": "ratio", "ratio": 1},
+  "questions": [
+    {
+      "id": "draw-from-product-page",
+      "tag": "상품 사진으로 그리기",
+      "turns": [
+        {"text": "상품 페이지 읽기 도구로 https://demowebshop.tricentis.com/141-inch-laptop 를 읽어 줘. 읽은 상품 페이지 주소를 참고 링크로 써서 사진 속 노트북이 나무 책상에 놓인 그림을 그려 줘. 이 페이지에서 사진을 읽지 못하면 다른 사진으로 바꾸지 말고 알려 줘."}
+      ],
+      "expect": {"toolsSucceeded": ["product_page_read", "image_generate"]}
+    }
+  ]
+}

@@ -33,6 +33,9 @@ public class LoginApprovals {
 
     /** 2초마다 오는 상태 읽기와 부딪힐 때 잠금을 기다리는 시간이다. */
     private static final Duration LOCK_WAIT = Duration.ofSeconds(3);
+    /** 카드 단추를 누를 수 있는 단계다. 승인 기다림, 2단계 인증, 그림 글자(로그인 칸과 함께인 그림 글자 포함)다. 누르는 단추는 카드에 올린 번호뿐이다. */
+    private static final Set<LoginStep> PRESSABLE_STEPS = Set.of(LoginStep.SETTLED, LoginStep.CODE, LoginStep.CAPTCHA, LoginStep.CREDENTIALS,
+        LoginStep.WRONG);
     /** 같은 진행 기록의 다시 요청 사이의 최소 간격이다. 두 번 누른 것으로 승인 요청이 두 번 가지 않게 한다. */
     static final Duration RETRY_GAP = Duration.ofSeconds(10);
 
@@ -47,7 +50,7 @@ public class LoginApprovals {
 
 
     /**
-     * 카드 단추를 누른다. 진행 기록이 없거나, 끝났거나, 휴대폰 승인을 기다리는 중이 아니거나, 카드에 보인 번호가 아니면 누르지 않고 지금 상태를 돌려준다.
+     * 카드 단추를 누른다. 진행 기록이 없거나, 끝났거나, 승인 기다림, 2단계 인증, 그림 글자 단계가 아니거나, 카드에 보인 번호가 아니면 누르지 않고 지금 상태를 돌려준다.
      *
      * @throws ApiException 잠금을 3초 안에 잡지 못하면 {@code BROWSER_LOGIN_BUSY}, 카드가 닫혔으면 {@code CONVERSATION_NOT_FOUND}, 사람이 쥐고
      * 있으면 {@code BROWSER_HUMAN_HELD}
@@ -60,7 +63,8 @@ public class LoginApprovals {
         LoginEntry entry = waitLocked(found.get());
         try {
             LoginEntry.Pick pick = entry.actions.get(actionId);
-            if (entry.finished || entry.tab == null || entry.step != LoginStep.SETTLED || pick == null) {
+            // 승인 화면의 단추, 2단계 인증 요청 단추, 그림 글자의 "다른 그림" 단추만 누른다
+            if (entry.finished || entry.tab == null || !PRESSABLE_STEPS.contains(entry.step) || pick == null) {
                 return LoginCards.state(entry, null);
             }
             return pressAndSettle(entry, pick);
@@ -149,7 +153,7 @@ public class LoginApprovals {
         entry.methodMissing = entry.provider == null;
         LoginCardState state = LoginCards.state(entry, judged.form());
         LoginCardState offered = entry.provider != null || judged.form() == null ? state
-            : cards.offer(entry.userId, entry.site, state, judged.form(), false, LoginJudging.options(entry.shown), true);
+            : cards.offer(entry.userId, entry.site, state, judged.form(), false, LoginJudging.providers(entry, entry.shown), true);
         // 앞서 본 판단은 승인 화면의 것이다. 다시 연 로그인 화면을 바로 판단해 그 화면의 단추로 선택지를 고른다
         return judging.card(entry, entry.working().tab(), offered, true);
     }
@@ -165,6 +169,11 @@ public class LoginApprovals {
             return judging.card(entry, tab.tab(), LoginCards.state(entry, null), true);
         }
         log.info("card approval pressed site={}", entry.site);
+        if (entry.step == LoginStep.CODE) {
+            // 사람이 고른 인증번호 요청이다. 다음 아이디나 비밀번호 제출까지 서버가 바뀐 화면의 요청 단추를 스스로 누르지 않는다(스펙 DECISION54)
+            entry.requestedAt = entry.submits;
+            entry.requestedLabel = pick.element().label();
+        }
         // 다시 보내기처럼 같은 문서의 남은 시간만 바뀌면 지문이 같아 앞 판단의 시계를 쓰게 된다. 누른 화면의 판단을 지워 바뀐 화면을 다시 판단한다
         forgetShown(entry);
         // 사람이 고른 단추로 바뀐 화면이다. 로그인 칸이 보여도 시간 지남이 아니라 그 화면의 단계다. 다시 승인 화면이면 다시 본 것으로 둔다

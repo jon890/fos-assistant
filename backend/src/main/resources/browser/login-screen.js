@@ -19,16 +19,26 @@
   function page(order) {
     const ELEMENTS = "a[href], button, input, select, textarea, [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=option]";
     const all = Array.from(document.querySelectorAll(ELEMENTS));
+    // 그림은 따로 센다. 늦게 뜬 그림이 칸 앞에 끼어도 칸과 단추의 번호가 밀리지 않게 그림 번호는 PICTURES 부터다
+    const PICTURES = 100000;
+    const pics = Array.from(document.querySelectorAll("img, canvas"));
+    const picture = (el) => el.tagName === "IMG" || el.tagName === "CANVAS";
+    const pictureFits = (el) => {
+      const box = el.getBoundingClientRect();
+      return box.width >= 60 && box.height >= 20 && box.width * box.height < (window.innerWidth * window.innerHeight) / 2;
+    };
     const shown = (el) => visible(el) && !el.closest("[aria-hidden=true]") && (el.tagName !== "INPUT" || el.type !== "hidden");
-    const fileName = (src) => decodeURIComponent((src || "").split(/[?#]/)[0].split("/").pop() || "");
+    // data:, blob: 주소는 그림 자체라 이름으로 쓰지 않는다(그림을 모델에 보내지 않는다)
+    const fileName = (src) => (["data:", "blob:"].some((scheme) => (src || "").toLowerCase().startsWith(scheme)) ? "" : decodeURIComponent((src || "").split(/[?#]/)[0].split("/").pop() || ""));
     const labelOf = (el) => {
       const byId = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
       const image = el.querySelector && el.querySelector("img");
       const typed = el.tagName === "INPUT" && ["submit", "button"].includes(el.type) ? el.value : "";
-      const text = ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName) ? typed : el.innerText;
+      const text = ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName) ? typed : picture(el) ? "" : el.innerText;
       return clean(
         el.getAttribute("aria-label") || (byId && byId.innerText) || (el.closest("label") && el.closest("label").innerText) ||
           el.getAttribute("placeholder") || text || el.getAttribute("title") || el.getAttribute("alt") ||
+          (el.tagName === "IMG" && fileName(el.getAttribute("src"))) ||
           (image && (image.getAttribute("alt") || fileName(image.getAttribute("src")))) || "",
       ).slice(0, 80).trim();
     };
@@ -57,13 +67,26 @@
       }
       return { top: window === window.top, ok: true };
     }
-    if (order.op === "locate" || order.op === "focus") {
-      const el = all[order.n];
+    if (order.op === "locate" || order.op === "focus" || order.op === "box") {
+      const el = order.n >= PICTURES ? pics[order.n - PICTURES] : all[order.n];
       const own = el && attrs(el);
       const same = el && performance.timeOrigin === order.origin && el.tagName.toLowerCase() === order.tag && labelOf(el).replace(/\d/g, "") === order.label.replace(/\d/g, "") &&
         Object.keys(own).every((key) => order[key] === undefined || own[key] === order[key]) && shown(el);
       if (!same) return { top: window === window.top, ok: false };
       el.scrollIntoView({ block: "center", behavior: "instant" });
+      if (order.op === "box") {
+        const box = el.getBoundingClientRect();
+        return {
+          top: window === window.top,
+          ok: picture(el),
+          x: box.left + window.scrollX,
+          y: box.top + window.scrollY,
+          width: box.width,
+          height: box.height,
+          viewWidth: window.innerWidth,
+          viewHeight: window.innerHeight,
+        };
+      }
       if (order.op === "focus") {
         if (!(el instanceof HTMLInputElement) || el.readOnly) return { top: window === window.top, ok: false };
         document.documentElement.setAttribute("data-fos-login", "");
@@ -78,18 +101,24 @@
       return { top: window === window.top, ok: Boolean(top) && (top === el || el.contains(top)), x, y };
     }
     const elements = [];
+    const entry = (n, el) => ({
+      n,
+      tag: el.tagName.toLowerCase(),
+      ...attrs(el),
+      role: el.getAttribute("role") || "",
+      label: labelOf(el),
+      form: el.form ? forms.indexOf(el.form) : -1,
+      href: el.tagName === "A" ? host(el.getAttribute("href")) : "",
+      disabled: Boolean(el.disabled) || el.getAttribute("aria-disabled") === "true",
+    });
     for (const [n, el] of all.entries()) {
-      if (elements.length >= 200 || !shown(el)) continue;
-      elements.push({
-        n,
-        tag: el.tagName.toLowerCase(),
-        ...attrs(el),
-        role: el.getAttribute("role") || "",
-        label: labelOf(el),
-        form: el.form ? forms.indexOf(el.form) : -1,
-        href: el.tagName === "A" ? host(el.getAttribute("href")) : "",
-        disabled: Boolean(el.disabled) || el.getAttribute("aria-disabled") === "true",
-      });
+      if (elements.length < 200 && shown(el)) elements.push(entry(n, el));
+    }
+    let pictures = 0;
+    for (const [n, el] of pics.entries()) {
+      if (pictures >= 20 || !shown(el) || !pictureFits(el)) continue;
+      pictures += 1;
+      elements.push(entry(PICTURES + n, el));
     }
     // 직접 글 노드를 가진 보이는 요소가 글 덩어리다. 누를 수 있는 요소 안의 글은 그 요소 번호(within)를 함께 둔다
     const texts = [];
