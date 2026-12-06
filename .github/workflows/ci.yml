@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    # labeled 는 넣지 않는다. pr-size 가 PR 마다 라벨을 붙여, 넣으면 진행 중인 CI 가 취소되고 다시 돈다.
+    # labeled 는 넣지 않는다. pr-size 가 규모 라벨을 붙이거나 떼면 진행 중인 CI 가 취소되고 다시 돈다.
     # 「검사:전체」 라벨은 붙인 뒤의 다음 push 부터 적용된다.
     types: [opened, synchronize, reopened]
   # PR 과 main push 는 빠른 검사만 돈다. 브라우저 shard 와 E2E 는 PR 에 「검사:전체」 라벨이 있을 때만 돈다.

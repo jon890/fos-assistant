@@ -107,11 +107,11 @@ test("모든 단계가 성공하면 실행 로그 폴더를 지운다", () => {
   }
 });
 
-test("PR 크기를 넘으면 뒤 검사와 로그를 남긴 뒤 실패한다", () => {
+test("PR 크기 스크립트가 오류로 끝나면 뒤 검사와 로그를 남긴 뒤 실패한다", () => {
   const fixture = runCheck(false);
   try {
     writeFileSync(join(fixture.bin, "node"),
-      '#!/bin/bash\nif [ "$1" = scripts/pr/pr-size.mjs ]; then echo "운영 코드 상한 초과"; exit 1; fi\nexit 0\n',
+      '#!/bin/bash\nif [ "$1" = scripts/pr/pr-size.mjs ]; then echo "크기 판정 오류"; exit 1; fi\nexit 0\n',
       { mode: 0o755 });
     const result = fixture.run();
     assert.equal(result.status, 1, result.stderr);
@@ -119,13 +119,13 @@ test("PR 크기를 넘으면 뒤 검사와 로그를 남긴 뒤 실패한다", (
     assert.match(result.stdout, /quality\s+통과/);
     assert.match(result.stderr, /나머지 빠른 검사를 통과했다/);
     const [runDirectory] = readdirSync(fixture.logs);
-    assert.equal(readFileSync(join(fixture.logs, runDirectory, "pr-size.log"), "utf8"), "운영 코드 상한 초과\n");
+    assert.equal(readFileSync(join(fixture.logs, runDirectory, "pr-size.log"), "utf8"), "크기 판정 오류\n");
   } finally {
     rmSync(fixture.directory, { recursive: true, force: true });
   }
 });
 
-test("로컬 크기 단계는 main·공통 조상 없음만 건너뛰고 상한 초과를 전파한다", () => {
+test("로컬 크기 단계는 main·공통 조상 없음만 건너뛰고 스크립트 오류를 전파한다", () => {
   const fixture = runCheck(false);
   try {
     // 공통 조상이 없으면 purge 분류 검사도 돈다. gradlew 대역은 fixture 가 둔다.
