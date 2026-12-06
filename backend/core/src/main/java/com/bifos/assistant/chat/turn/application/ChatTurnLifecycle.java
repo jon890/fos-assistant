@@ -11,6 +11,7 @@ import com.bifos.assistant.chat.artifact.application.ArtifactAutoVault;
 import com.bifos.assistant.chat.artifact.application.ArtifactService;
 import com.bifos.assistant.chat.conversation.application.ConversationSessions;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
+import com.bifos.assistant.chat.conversation.application.port.ScheduledTurnExecutions;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryAttemptRef;
 import com.bifos.assistant.chat.starter.application.StarterSuggestionService;
@@ -23,6 +24,7 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.context.application.TurnDate;
 import com.bifos.assistant.context.application.dto.AssembledContext;
+import com.bifos.assistant.context.application.dto.ContextSource;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunImage;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
@@ -67,6 +69,7 @@ class ChatTurnLifecycle {
     private final ResultDeliveryRecorder resultDeliveries;
     private final ChatRunEvents chatRunEvents;
     private final AgentRuntimes runtimes;
+    private final ScheduledTurnExecutions scheduledTurns;
 
 
     /**
@@ -192,6 +195,7 @@ class ChatTurnLifecycle {
         if (pending.intent() instanceof TurnIntent.ProactiveCheck proactive) {
             return finishCheck(pending, proactive.check(), execution.id(), answer);
         }
+        answer = reportShellUse(pending.intent(), execution.id(), answer);
         ChatMessage message = messages.save(answerMessage(pending, answer, execution.id()));
         starterSuggestions.refreshIfStale(pending.user(), pending.agent());
         return new ChatTurn(
@@ -201,6 +205,20 @@ class ChatTurnLifecycle {
             answer,
             message.id(),
             false);
+    }
+
+
+    /** 예약 작업의 답이나 위임 결과를 전하는 답에 그 실행의 셸 사용을 덧붙인다. */
+    private String reportShellUse(TurnIntent intent, Long executionId, String answer) {
+        return switch (intent) {
+            case TurnIntent.Scheduled scheduled when scheduled.userTask() -> scheduledTurns.reportShellUse(answer, executionId, List.of());
+            case TurnIntent.DelegationResults results when results.fromUnattended() || results.retry() ->
+                scheduledTurns.reportShellUse(answer, null, results.items().stream()
+                    .filter(item -> item.source() == ContextSource.DELEGATION_RESULT)
+                    .map(item -> Long.valueOf(item.ref().substring("execution:".length())))
+                    .distinct().toList());
+            default -> answer;
+        };
     }
 
 

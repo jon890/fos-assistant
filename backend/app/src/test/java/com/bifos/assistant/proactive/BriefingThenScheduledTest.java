@@ -31,8 +31,11 @@ import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -93,6 +96,9 @@ class BriefingThenScheduledTest extends EventWatchTestSupport {
     AgentExecutionRepository executions;
 
     @Autowired
+    ExecutionEventRepository executionEvents;
+
+    @Autowired
     ExecutionDeliveryWriter executionMarks;
 
     @Autowired
@@ -141,7 +147,7 @@ class BriefingThenScheduledTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("브리핑 뒤 예약 작업이 맡긴 스킬의 결과를 전하는 자동 turn 은 앞 답을 다시 쓰지 말고 그 결과만 전하라는 지시를 받는다")
+    @DisplayName("예약 작업이 맡긴 스킬의 보고는 브리핑을 되풀이하지 않고 맡긴 실행의 셸 횟수와 기록 링크를 보여 준다")
     void scheduledSkillResultAfterBriefingKeepsOwnResult() throws InterruptedException {
         stub().willAnswer(command -> answer(BRIEFING));
         fire(briefing, SEVEN);
@@ -163,6 +169,30 @@ class BriefingThenScheduledTest extends EventWatchTestSupport {
         delegated.recordOutput("합성 공고 셋");
         executions.save(delegated);
         executionMarks.markUnattended(delegated.id());
+        Task task = scheduledTask("/커리어 · position-recommender 이번 주 공고");
+        TaskRun run = TaskRun.queued(task.id(), user.id(), HALF_PAST, HALF_PAST);
+        run.useConversation(room.id());
+        run.start(HALF_PAST);
+        run.succeed(delegated.id(), HALF_PAST.plusSeconds(60));
+        runs.save(run);
+        AgentExecution child = executions.save(AgentExecution.builder()
+            .userId(user.id())
+            .conversationId(room.id())
+            .agentId(agent.id())
+            .parentExecutionId(delegated.id())
+            .rootExecutionId(delegated.id())
+            .profileName(agent.hermesProfile())
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .timing(HALF_PAST, HALF_PAST.plusSeconds(30))
+            .build());
+        executionEvents.save(ExecutionEvent.builder()
+            .executionId(child.id())
+            .sequence(1)
+            .eventType(ExecutionEventType.TOOL_STARTED)
+            .toolName("terminal")
+            .occurredAt(HALF_PAST)
+            .build());
         stub().willAnswer(command -> answer(TASK_ANSWER));
 
         publisher.publishEvent(new DelegationFinished(room.id(), delegated.id()));
@@ -177,7 +207,8 @@ class BriefingThenScheduledTest extends EventWatchTestSupport {
             .contains(TurnIntent.UNATTENDED_RESULTS_INSTRUCTION)
             .doesNotContain(TurnIntent.FULL_ANSWER_RULE, BRIEFING_RULE, "과 아침 브리핑은 결론 문장 뒤에");
         assertThat(delivery.input()).contains("합성 공고 셋").doesNotContain("아침 브리핑을 시작한다");
-        assertThat(assistantAnswers()).containsExactly(BRIEFING, TASK_ANSWER);
+        assertThat(assistantAnswers()).containsExactly(
+            BRIEFING, TASK_ANSWER + "\n\n셸 명령 1개를 실행했어요 ([실행 기록](/executions/" + delegated.id() + "))");
     }
 
 

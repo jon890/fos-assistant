@@ -68,6 +68,16 @@ public interface TaskRunRepository extends JpaRepository<TaskRun, Long> {
     List<Long> findExecutionIdsIn(@Param("executionIds") Collection<Long> executionIds);
 
 
+    /** 사용자가 만든 작업의 보고가 남은 발화만 읽는다. 연결이 만든 작업과 보고할 내용 없이 끝난 발화는 뺀다. */
+    @Query("select r.executionId from TaskRun r join Task t on t.id = r.taskId"
+        + " where r.executionId in :executionIds and r.status = :status and r.reason is null"
+        + " and t.kind = :kind and t.connectorOrigin.connectorId is null")
+    List<Long> findReportExecutionIds(
+        @Param("executionIds") Collection<Long> executionIds,
+        @Param("kind") TaskKind kind,
+        @Param("status") TaskRunStatus status);
+
+
     /** 사용자 정리 때 그 사용자의 예약 작업 실행 이력을 모두 지운다(ADR-20261101 / user-purge). 지운 행 수를 돌려준다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from TaskRun r where r.ownerUserId = :userId")

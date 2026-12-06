@@ -3,6 +3,7 @@ package com.bifos.assistant.task;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -35,9 +36,12 @@ import com.bifos.assistant.hermes.application.port.HermesSkillClient.HermesSkill
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
 import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.notification.domain.Notification;
+import com.bifos.assistant.notification.application.NotificationReleaser;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.notification.infra.NotificationRepository;
@@ -72,6 +76,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.SmallExecutionLimit;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.usage.execution.application.TurnSlot;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -88,6 +93,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -188,6 +194,12 @@ class TaskRunStarterTest {
     NotificationRepository notifications;
 
     @Autowired
+    NotificationReleaser notificationReleaser;
+
+    @Autowired
+    TestClock clock;
+
+    @Autowired
     ProactiveCheckRepository checks;
 
     @Autowired
@@ -226,7 +238,7 @@ class TaskRunStarterTest {
         heldSlots.clear();
         awaitNoRunning();
         cleanTasks();
-        createdUsers.forEach(userId -> notifications.deleteAll(notificationsOf(userId)));
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> createdUsers.forEach(notifications::deleteAllOfUser));
         createdUsers.clear();
     }
 
@@ -951,6 +963,90 @@ class TaskRunStarterTest {
         Conversation conversation = conversations.findById(finished.conversationId()).orElseThrow();
         assertThat(conversation.hiddenAt()).as("목록에서 뺀 시각").isNull();
         assertThat(conversation.deletedAt()).as("지운 시각").isNull();
+    }
+
+
+    @Test
+    @DisplayName("셸과 파일을 쓴 예약 작업은 완료 알림에 횟수와 실행 기록 링크를 붙인다")
+    void addsShellUseToCompletionNotice() {
+        Fixture fixture = fixture(ConversationMode.SINGLE, NotifyPolicy.ALWAYS);
+        streamsToolCalls("terminal", "read_file", "web_search");
+        TaskRun run = queued(fixture, SCHEDULED, NOW);
+
+        starter.startQueued(NOW);
+
+        TaskRun finished = awaitFinished(run);
+        assertThat(notificationsOf(fixture.owner().id())).singleElement().satisfies(notification -> {
+            assertThat(notification.kind()).isEqualTo(NotificationKind.TASK_SUCCEEDED);
+            assertThat(notification.body()).isEqualTo("셸 명령 2개를 실행했어요");
+            assertThat(notification.targetType()).isEqualTo(NotificationTargetType.EXECUTION);
+            assertThat(notification.targetExecutionId()).isEqualTo(finished.executionId());
+        });
+    }
+
+
+    @Test
+    @DisplayName("완료 알림을 꺼도 코드 실행 횟수와 실행 기록 링크가 보고에 붙는다")
+    void addsShellUseToReportWithoutCompletionNotice() {
+        Fixture fixture = fixture(ConversationMode.SINGLE, NotifyPolicy.ON_FAILURE);
+        streamsToolCalls("execute_code");
+        TaskRun run = queued(fixture, SCHEDULED, NOW);
+
+        starter.startQueued(NOW);
+
+        TaskRun finished = awaitFinished(run);
+        assertThat(messages.findByConversationIdOrderByIdAsc(finished.conversationId()))
+            .last()
+            .extracting(ChatMessage::content)
+            .isEqualTo("정리한 답\n\n셸 명령 1개를 실행했어요 ([실행 기록](/executions/" + finished.executionId() + "))");
+        assertThat(notificationsOf(fixture.owner().id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("밤에 셸을 쓰고 보고할 것이 없으면 아침에 실행 기록으로 가는 알림 한 건만 낸다")
+    void releasesOneShellNoticeAfterQuietHours() {
+        Instant night = Instant.parse("2026-11-01T13:00:00Z");
+        Instant morning = Instant.parse("2026-11-01T22:00:00Z");
+        clock.set(night);
+        Fixture fixture = fixture(ConversationMode.SINGLE, NotifyPolicy.ALWAYS);
+        streamsToolCalls("terminal");
+        answerWith("[SILENT]");
+        TaskRun run = queued(fixture, night, night);
+
+        starter.startQueued(night);
+
+        TaskRun finished = awaitFinished(run);
+        assertThat(finished.reason()).isEqualTo(TaskRunReason.NOTHING_TO_REPORT);
+        Long userId = fixture.owner().id();
+        assertThat(notifications.countByUserIdAndReadAtIsNull(userId)).isEqualTo(1L);
+        assertThat(notificationsOf(userId)).isEmpty();
+        clock.set(morning.minusSeconds(1));
+        notificationReleaser.runScheduled();
+        assertThat(notificationsOf(userId)).isEmpty();
+
+        clock.set(morning);
+        notificationReleaser.runScheduled();
+        notificationReleaser.runScheduled();
+        assertThat(notificationsOf(userId)).singleElement().satisfies(notification -> {
+            assertThat(notification.kind()).isEqualTo(NotificationKind.SHELL_USED);
+            assertThat(notification.title()).isEqualTo("셸 명령 1개를 실행했어요");
+            assertThat(notification.targetType()).isEqualTo(NotificationTargetType.EXECUTION);
+            assertThat(notification.targetExecutionId()).isEqualTo(finished.executionId());
+            assertThat(notification.deferred()).isFalse();
+        });
+    }
+
+
+    /** 가짜 Hermes 가 도구 호출의 시작 사건을 보낸다. 호출 횟수는 시작 사건으로 센다. */
+    private void streamsToolCalls(String... names) {
+        doAnswer(invocation -> {
+            Consumer<HermesRunEvent> onEvent = invocation.getArgument(3);
+            for (String name : names) {
+                onEvent.accept(new HermesRunEvent("tool.started", null, name, null, null, null));
+            }
+            return null;
+        }).when(eventStream).open(any(), any(), any(), any(), any(), any(ToolDetailScope.class));
     }
 
 
