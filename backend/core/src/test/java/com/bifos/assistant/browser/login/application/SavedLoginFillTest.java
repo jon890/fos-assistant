@@ -170,6 +170,21 @@ class SavedLoginFillTest {
 
 
     @Test
+    @DisplayName("넣기 전부터 오류 글이 남은 비밀번호만의 화면은 저장값을 풀지 않고, 틀린 비밀번호가 아니라 사람이 필요한 것으로 기록한다")
+    void preexistingWrongIsNotWrongPassword() {
+        screens(screen(true, JudgeStage.WRONG, null, 4));
+
+        Judged last = fill.fillAll(entry, 11L);
+
+        assertThat(last.step()).isEqualTo(LoginStep.WRONG);
+        assertThat(filled).isEmpty();
+        assertThat(fill.result(OWNER, "naver.com", last)).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
+        verify(saved, never()).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD);
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
+    }
+
+
+    @Test
     @DisplayName("제출 뒤 판단이 끝이라고 보면 끝 확인을 거쳐 끝이면 끝이고, 확인하지 못하면 사람이 마쳤다고 누를 승인 기다림이다")
     void doneGoesThroughEndCheck() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.DONE, null, null));

@@ -15,17 +15,20 @@ import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /**
  * 같은 호스트에 머무는 로그인의 끝 확인이다(docs/features/browser/in-chat-login/design.md 의 「PR8 로그인 끝」, 설계 DECISION40, 스펙 DECISION71).
  *
  * <p>판단이 끝이라고 본 로그인 탭이 처음 로그인 호스트 밖이면 끝이다. 머물면 로그인 잠금이 지키는 탭을 하나 더 열어 로그인 탭의 처음 주소를 캐시 없이 다시
- * 열고, 그 화면과 로그인 탭 화면을 함께 판단한다. 처음 주소가 로그인 칸 없는 서비스 화면이면 끝이다. 확인 탭은 판단 결과와 상관없이 바로 닫는다. 결과는
+ * 열고, 그 화면과 로그인 탭 화면을 함께 판단한다. 처음 주소가 로그인 칸 없는 서비스 화면이면 끝이다. 확인 탭은 판단 결과와 상관없이 바로 닫고, 닫힌 것을 확인하지 못하면 지킴을 쥔 채 다음 점검에서 다시 닫는다. 결과는
  * 로그인 탭 화면의 지문마다 진행 기록의 판단 자리에 한 번만 두고, 호출 상한(20번)에 함께 센다. 처음 주소가 없거나, 확인 탭을 열지 못하거나, 판단이
  * 실패하면 끝이 아니고 사람이 "로그인을 마쳤어요" 를 누른다. 주소와 화면 글은 로그에 넣지 않는다.
  */
@@ -37,6 +40,8 @@ public class LoginEndCheck {
     /** 다른 판단이 끝나기를 기다리는 상한이다. 판단 실행의 상한(20초)보다 조금 길다. */
     private static final Duration WAIT = Duration.ofSeconds(25);
     private static final String KEY = "end:";
+    /** 닫기를 확인하지 못한 확인 탭이다. 탭 번호가 열쇠다. */
+    private final Map<String, CheckTab> unclosed = new ConcurrentHashMap<>();
 
     private final BrowserTabControl tabs;
     private final CdpTargets targets;
@@ -154,17 +159,36 @@ public class LoginEndCheck {
     }
 
 
+    /** 확인 탭을 닫는다. 닫힌 것을 확인했을 때만 지킴을 놓고, 아니면 지킴을 쥔 채 다음 점검에서 다시 닫는다. 던지지 않는다. */
     private void close(Long userId, String created, BrowserUsageHandle guard) {
+        if (created == null) {
+            return;
+        }
+        boolean gone = false;
         try {
-            if (created != null) {
-                driver.close(userId, created, Set.of());
-            }
+            gone = driver.close(userId, created, Set.of());
         } catch (RuntimeException ex) {
             log.warn("로그인 끝 확인 탭을 닫지 못했다: failure={}", ex.getClass().getSimpleName());
-        } finally {
+        }
+        if (gone) {
+            unclosed.remove(created);
             if (guard != null) {
                 guard.close();
             }
+        } else {
+            unclosed.put(created, new CheckTab(userId, guard));
         }
+    }
+
+
+    /** 닫힌 것을 확인하지 못한 확인 탭을 다시 닫는다. */
+    @Scheduled(fixedDelayString = "${assistant.browser.sweep-interval}", initialDelayString = "${assistant.browser.sweep-interval}")
+    public void retryClose() {
+        unclosed.forEach((created, left) -> close(left.userId(), created, left.guard()));
+    }
+
+
+    /** 닫기를 확인하지 못한 확인 탭의 주인과 지킴이다. */
+    private record CheckTab(Long userId, BrowserUsageHandle guard) {
     }
 }

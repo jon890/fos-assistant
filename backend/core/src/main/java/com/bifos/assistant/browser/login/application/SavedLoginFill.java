@@ -327,14 +327,15 @@ public class SavedLoginFill {
     }
 
 
-    /** 넣은 결과를 기록하고 까닭을 돌려준다. 끝났으면 {@code USED} 이고 까닭은 null 이다. 판단이 틀렸다고 보면 {@code wrong_password} 다. */
+    /** 넣은 결과를 기록하고 까닭을 돌려준다. 끝났으면 {@code USED} 이고 까닭은 null 이다. 제출한 뒤 판단이 틀렸다고 보면 {@code wrong_password} 다. */
     SavedLoginReason result(Long userId, String site, Judged last) {
         if (last.step() == LoginStep.DONE) {
             record(userId, site, SavedLoginEvent.USED, null);
             return null;
         }
-        // 판단이 틀렸다는 글을 찾은 것이라 확실한 틀림이다(설계 「PR8 단계와 카드」). 모델이 잘못 보면 사람이 한 번 다시 넣는 손해다
-        SavedLoginReason reason = last.step() == LoginStep.WRONG ? SavedLoginReason.WRONG_PASSWORD : SavedLoginReason.NEEDS_HUMAN;
+        // 저장값을 제출한 뒤 판단이 틀렸다는 글을 찾은 것이라 확실한 틀림이다(설계 「PR8 단계와 카드」). 모델이 잘못 보면 사람이 한 번 다시 넣는 손해다.
+        // 넣기 전부터 화면에 있던 오류 글은 이 저장값의 틀림이 아니라 저장값을 다시 확인으로 바꾸지 않는다
+        SavedLoginReason reason = last.step() == LoginStep.WRONG && last.submitted() ? SavedLoginReason.WRONG_PASSWORD : SavedLoginReason.NEEDS_HUMAN;
         record(userId, site, SavedLoginEvent.FAILED, reason);
         return reason;
     }

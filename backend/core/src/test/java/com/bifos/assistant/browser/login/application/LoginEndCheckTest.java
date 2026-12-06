@@ -88,6 +88,7 @@ class LoginEndCheckTest {
         when(targets.create(any(), eq("about:blank"))).thenReturn(new CdpTarget("CHECK", "", "about:blank"));
         when(loginHold.guard(OWNER, "CHECK")).thenReturn(released::incrementAndGet);
         when(driver.reopen(eq(OWNER), any())).thenReturn(true);
+        when(driver.close(OWNER, "CHECK", Set.of())).thenReturn(true);
         when(elements.digest(OWNER, "CHECK")).thenReturn(Optional.of(startPage));
         entry = new LoginEntry(OWNER, Instant.parse("2026-12-06T00:00:00Z"));
         entry.tab = new LoginTab("LOGIN", "www.linkedin.example", () -> {
@@ -143,6 +144,26 @@ class LoginEndCheckTest {
 
         verify(driver, times(3)).close(OWNER, "CHECK", Set.of());
         assertThat(released).hasValue(3);
+    }
+
+
+    @Test
+    @DisplayName("확인 탭이 닫힌 것을 확인하지 못하면 지킴을 쥔 채 두고, 다음 점검에서 닫히면 그때 지킴을 놓는다")
+    void unclosedCheckTabKeepsGuardUntilRetry() {
+        when(judge.judgeEnd(any(), any(), any())).thenReturn(Optional.empty());
+        when(driver.close(OWNER, "CHECK", Set.of())).thenReturn(false);
+
+        check.confirm(entry, done("https://www.linkedin.example/login"));
+        assertThat(released).hasValue(0);
+
+        check.retryClose();
+        assertThat(released).hasValue(0);
+
+        when(driver.close(OWNER, "CHECK", Set.of())).thenReturn(true);
+        check.retryClose();
+        check.retryClose();
+        assertThat(released).hasValue(1);
+        verify(driver, times(3)).close(OWNER, "CHECK", Set.of());
     }
 
 
