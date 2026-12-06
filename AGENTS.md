@@ -10,6 +10,7 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
 | [`docs/prd.md`](docs/prd.md) | 제품의 목적과 범위, 범위 밖, 아직 만들지 않은 것 |
 | [`docs/code-architecture.md`](docs/code-architecture.md) | 모듈의 경계, 사용자와 profile, 에이전트, 대화의 층, 비밀값을 두는 곳 |
 | [`docs/features/`](docs/features/README.md) | 영역별 기능 목록과 진행 상태, 기능마다 요구와 화면, Control Plane, Hermes 를 가로지르는 흐름 |
+| [`docs/flows/INDEX.md`](docs/flows/INDEX.md) | 여러 기능을 거치는 사용자 여정을 그림 한 장으로 볼 때. 단계마다 기능 문서로 링크한다 |
 | [`contracts/README.md`](contracts/README.md) | Control Plane API 의 계약. API 의 경로와 요청, 응답을 바꿀 때 코드보다 먼저 고친다 |
 | [`docs/adr/INDEX.md`](docs/adr/INDEX.md) | 되돌리기 어려운 결정과 그 근거 |
 | [`docs/code-rules/INDEX.md`](docs/code-rules/INDEX.md) | 코드 규칙의 고정 번호, 까닭과 예외, 연결한 검사 |
@@ -19,8 +20,8 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
 | [Hermes 계약 목록](hermes/docs/contract/INDEX.md) | Hermes API, profile, 도구의 실제 동작을 확인할 때 |
 | [`connectors/AGENTS.md`](connectors/AGENTS.md) | 플러그인과 그 선언 `assistant.json`, 배포 묶음을 고칠 때 |
 
-새 주제는 새 파일 대신 기능 README 의 절로 더한다. 기능 하나는 영역 폴더 아래 기능 폴더 `docs/features/<영역>/<id>/` 하나이고, 지금 동작은 `README.md`, 스펙은 `spec.md`, 설계는 `design.md`, 계획은 `tasks/<계획>/` 에 둔다. README 맨 위 `상태:` 줄이 진행 상태이고 영역 목록은 `node scripts/docs/move-features.ts` 가 만든다.
-기능 README, 스펙, 설계가 각각 무엇을 갖는지는 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md)가, 영역과 기능 폴더의 자리는 [ADR-20261201 / feature-areas](docs/adr/ADR-20261201-feature-areas.md)가, 그 밖의 문서 자리와 예외는 [ADR-20261009 / feature-docs](docs/adr/ADR-20261009-feature-docs.md)와 [ADR-20261009 / docs-per-module](docs/adr/ADR-20261009-docs-per-module.md)가 갖는다. `test/repo/doc-files.test.ts`가 지킨다.
+새 주제는 새 파일 대신 기능 README 의 절로 더한다. 기능 하나는 영역 폴더 아래 기능 폴더 `docs/features/<영역>/<id>/` 하나이고, 핵심과 볼 곳은 `README.md`, Mermaid 그림 중심의 흐름은 `flow.md`, 스펙은 `spec.md`, 설계는 `design.md`, 계획은 `tasks/<계획>/` 에 둔다. README 맨 위 `상태:` 줄이 진행 상태이고 영역 목록은 `node scripts/docs/move-features.ts` 가 만든다.
+기능 README, 스펙, 설계가 각각 무엇을 갖는지는 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md)가, 영역과 기능 폴더의 자리는 [ADR-20261201 / feature-areas](docs/adr/ADR-20261201-feature-areas.md)가, README 와 `flow.md` 의 나눔과 `docs/flows/` 는 [ADR-20261206 / flow-docs](docs/adr/ADR-20261206-flow-docs.md)가, 그 밖의 문서 자리와 예외는 [ADR-20261009 / feature-docs](docs/adr/ADR-20261009-feature-docs.md)와 [ADR-20261009 / docs-per-module](docs/adr/ADR-20261009-docs-per-module.md)가 갖는다. `test/repo/doc-files.test.ts`가 지킨다.
 
 ## 용어
 
