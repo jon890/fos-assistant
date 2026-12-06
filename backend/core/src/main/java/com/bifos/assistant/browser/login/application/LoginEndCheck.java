@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.CdpTargets;
 import com.bifos.assistant.browser.login.application.dto.EndCheckVerdict;
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -73,7 +74,7 @@ public class LoginEndCheck {
                     start = entry.judges.begin(key, clock.instant(), false);
                 }
                 if (start == JudgeSlot.Start.STARTED) {
-                    check(entry, login, key);
+                    check(entry, LoginJudging.ask(entry, JudgeQuestion.END_CHECK), login, key);
                 }
                 found = entry.judges.result(key);
             }
@@ -100,8 +101,10 @@ public class LoginEndCheck {
             return EndCheckVerdict.NOT_DONE;
         }
         if (start == JudgeSlot.Start.STARTED) {
+            // 가릴 값은 진행 기록의 잠금을 쥔 지금 복사한다. 뒤에서 도는 사이 카드가 닫혀 값이 지워져도 판단 요약에서 가린다
+            LoginJudgeAsk ask = LoginJudging.ask(entry, JudgeQuestion.END_CHECK);
             try {
-                tasks.start("login-end-check", () -> check(entry, login, key));
+                tasks.start("login-end-check", () -> check(entry, ask, login, key));
             } catch (RuntimeException ex) {
                 log.warn("로그인 끝 확인을 띄우지 못했다: failure={}", ex.getClass().getSimpleName());
                 entry.judges.end(key, new JudgeSlot.Result(null, login.digest(), clock.instant()));
@@ -125,10 +128,10 @@ public class LoginEndCheck {
 
 
     /** 확인 탭을 열어 판단하고 결과를 판단 자리에 둔다. 던지지 않는다. */
-    private void check(LoginEntry entry, JudgeSlot.Result login, String key) {
+    private void check(LoginEntry entry, LoginJudgeAsk ask, JudgeSlot.Result login, String key) {
         Optional<LoginJudgment> judged = Optional.empty();
         try {
-            judged = startPage(entry).flatMap(start -> judge.judgeEnd(LoginJudging.ask(entry, JudgeQuestion.END_CHECK), login.digest(), start));
+            judged = startPage(entry).flatMap(start -> judge.judgeEnd(ask, login.digest(), start));
         } catch (RuntimeException ex) {
             log.warn("로그인 끝 확인 실패: site={}, failure={}", entry.site, ex.getClass().getSimpleName());
         } finally {

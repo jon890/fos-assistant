@@ -26,11 +26,13 @@ import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -126,6 +128,36 @@ class LoginEndCheckTest {
 
         verify(judge).judgeEnd(argThat(ask -> ask.question() == JudgeQuestion.END_CHECK && ask.child()
             && ask.originExecutionId() == 11L && ask.held().contains("fos-test-user")), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("카드의 끝 확인은 가릴 값을 시작할 때 복사해, 뒤에서 도는 사이 카드가 닫혀 값이 지워져도 판단 요약에서 가린다")
+    void cardCopiesHeldValuesBeforeBackground() {
+        List<Runnable> later = new ArrayList<>();
+        BackgroundTasks deferred = new BackgroundTasks() {
+            @Override
+            public Thread start(String name, Runnable task) {
+                later.add(task);
+                return Thread.currentThread();
+            }
+
+
+            @Override
+            public Thread unstarted(String name, Runnable task) {
+                return Thread.ofVirtual().unstarted(task);
+            }
+        };
+        LoginEndCheck background = new LoginEndCheck(tabs, targets, loginHold, new BrowserUsage(), driver, elements, judge, deferred,
+            Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
+        entry.savedUsername = "fos-test-user".getBytes(StandardCharsets.UTF_8);
+        when(judge.judgeEnd(any(), any(), any())).thenReturn(Optional.empty());
+
+        assertThat(background.card(entry, done("https://www.linkedin.example/login"))).isEqualTo(EndCheckVerdict.PENDING);
+        entry.forgetSaved();
+        later.forEach(Runnable::run);
+
+        verify(judge).judgeEnd(argThat(ask -> ask.held().contains("fos-test-user")), any(), any());
     }
 
 
