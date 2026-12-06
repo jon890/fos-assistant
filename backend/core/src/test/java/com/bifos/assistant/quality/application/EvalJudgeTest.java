@@ -83,14 +83,14 @@ class EvalJudgeTest {
     @Test
     @DisplayName("sectionsRead 는 그 사이트 절의 본문을 읽은 기록이 있어야 하고 목차만 읽거나 다른 사이트만 읽으면 실패한다")
     void sectionsReadNeedsThatSitesBody() {
-        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, List.of("repo:coupang#payment-history"));
-        String failure = "SECTION_NOT_READ:repo:coupang#payment-history";
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, List.of("playbook:coupang#payment-history"));
+        String failure = "SECTION_NOT_READ:playbook:coupang#payment-history";
 
-        assertThat(EvalJudge.judge(expect, withRefs("repo:coupang#index@1a2b3c4d")).failures()).containsExactly(failure);
-        assertThat(EvalJudge.judge(expect, withRefs("repo:oliveyoung#payment-history@1a2b3c4d")).failures()).containsExactly(failure);
+        assertThat(EvalJudge.judge(expect, withRefs("playbook:coupang#index")).failures()).containsExactly(failure);
+        assertThat(EvalJudge.judge(expect, withRefs("playbook:oliveyoung#payment-history")).failures()).containsExactly(failure);
         assertThat(EvalJudge.judge(expect, withRefs()).failures()).containsExactly(failure);
-        assertThat(EvalJudge.judge(expect, withRefs("repo:coupang#payment-history-old@1a2b3c4d")).failures()).containsExactly(failure);
-        assertThat(EvalJudge.judge(expect, withRefs("repo:coupang#index@1a2b3c4d", "repo:coupang#payment-history@1a2b3c4d")).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, withRefs("playbook:coupang#payment-history-old")).failures()).containsExactly(failure);
+        assertThat(EvalJudge.judge(expect, withRefs("playbook:coupang#payment-history")).passed()).isTrue();
         assertThat(EvalJudge.judge(EvalExpect.NONE, withRefs()).passed()).isTrue();
     }
 

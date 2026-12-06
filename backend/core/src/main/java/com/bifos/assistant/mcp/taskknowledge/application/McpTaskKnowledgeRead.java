@@ -4,10 +4,12 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
-import com.bifos.assistant.memory.taskknowledge.application.RepoPlaybooks;
+import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
-import com.bifos.assistant.memory.taskknowledge.application.dto.RepoPlaybook;
-import com.bifos.assistant.memory.taskknowledge.application.dto.RepoPlaybook.Section;
+import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
+import com.bifos.assistant.memory.taskknowledge.domain.Playbook.Section;
+import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFile;
+import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -24,7 +26,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 저장소 playbook 의 차례나 고른 한 절을 실행에 돌려준다. */
+/** 공용 playbook 의 차례나 고른 한 절을 실행에 돌려준다. */
 @Component
 @RequiredArgsConstructor
 public class McpTaskKnowledgeRead {
@@ -34,7 +36,7 @@ public class McpTaskKnowledgeRead {
     private static final Set<String> FIELDS = Set.of("site", "topic", "section");
     private static final Map<String, Object> TEXT = Map.of("type", "string", "minLength", 1, "maxLength", 512);
 
-    private final RepoPlaybooks playbooks;
+    private final ServicePlaybooks playbooks;
     private final TaskKnowledge knowledge;
     private final TaskKnowledgeTrail trail;
     private final BrowserToolSites details;
@@ -73,7 +75,7 @@ public class McpTaskKnowledgeRead {
         personal.stream().filter(item -> site.get().equals(TaskKnowledge.siteOf(item)))
             .filter(item -> key.isEmpty() || key.equals(TaskKnowledge.sectionOf(item)))
             .forEach(item -> items.add(personalItem(caller, item)));
-        playbooks.find(site.get()).ifPresent(playbook -> items.add(repoItem(caller, playbook, key)));
+        playbooks.find(site.get()).ifPresent(playbook -> items.add(sharedItem(caller, playbook, key)));
         return items.isEmpty() ? sites(personal) : result(Map.of("items", items));
     }
 
@@ -121,27 +123,47 @@ public class McpTaskKnowledgeRead {
     }
 
 
-    private Map<String, Object> repoItem(McpCaller caller, RepoPlaybook playbook, String key) {
+    private Map<String, Object> sharedItem(McpCaller caller, PlaybookSite site, String key) {
+        var playbook = site.playbook();
         Optional<Section> section = playbook.sections().stream().filter(candidate -> candidate.key().equals(key)).findFirst();
         if (section.isPresent()) {
             Section found = section.get();
-            String ref = record(caller, playbook, found.key(), found.title(), "INLINE");
-            return Map.of("source", "repo", "ref", ref, "site", playbook.site(),
-                "section", found.key(), "file", found.file(), "title", found.title(), "version", playbook.version(), "body", found.body());
+            PlaybookFile file = site.files().get(found.file());
+            String ref = record(caller, file, found.key(), playbook.title() + " · " + found.title(), "INLINE");
+            Map<String, Object> view = new LinkedHashMap<>();
+            view.put("source", "shared");
+            view.put("ref", ref);
+            view.put("site", playbook.site());
+            view.put("section", found.key());
+            view.put("file", file.path());
+            view.put("title", found.title());
+            view.put("version", file.version());
+            view.put("body", found.body());
+            view.put("lastUsedOn", file.lastUsedOn() == null ? null : file.lastUsedOn().toString());
+            return view;
         }
-        String ref = record(caller, playbook, "index", "절 목록", "TITLE_ONLY");
-        return Map.of("source", "repo", "ref", ref, "site", playbook.site(), "title", playbook.title(),
-            "version", playbook.version(), "sections", playbook.sections().stream()
-                .map(entry -> Map.of("section", entry.key(), "file", entry.file(), "title", entry.title())).toList());
+        PlaybookFile main = site.files().get(PlaybookFormat.MAIN);
+        String ref = record(caller, main, "index", playbook.title() + " · 절 목록", "TITLE_ONLY");
+        return Map.of("source", "shared", "ref", ref, "site", playbook.site(), "title", playbook.title(),
+            "version", main.version(), "sections", playbook.sections().stream().map(entry -> {
+                PlaybookFile file = site.files().get(entry.file());
+                Map<String, Object> view = new LinkedHashMap<>();
+                view.put("section", entry.key());
+                view.put("file", file.path());
+                view.put("title", entry.title());
+                view.put("version", file.version());
+                view.put("lastUsedOn", file.lastUsedOn() == null ? null : file.lastUsedOn().toString());
+                return view;
+            }).toList());
     }
 
 
-    private String record(McpCaller caller, RepoPlaybook playbook, String section, String title, String mode) {
-        String ref = playbook.ref(section);
+    private String record(McpCaller caller, PlaybookFile file, String section, String title, String mode) {
+        String ref = file.ref(section);
         String callId = caller.context().toolCallId();
-        trail.read(caller.executionId(), ref, playbook.version(), mode, callId);
-        details.record(caller.executionId(), callId, playbook.title() + " · " + title);
-        return ref;
+        trail.read(caller.executionId(), ref, file.version(), mode, callId);
+        details.record(caller.executionId(), callId, title);
+        return ref + "@" + file.version();
     }
 
 

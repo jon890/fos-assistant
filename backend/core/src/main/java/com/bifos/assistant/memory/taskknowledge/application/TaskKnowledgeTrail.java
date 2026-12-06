@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class TaskKnowledgeTrail {
-    private final RepoPlaybooks playbooks;
+    private final ServicePlaybooks playbooks;
     private final ExecutionContextSourceWriter sources;
     private final ExecutionToolOutcomes trees;
     private final ExecutionContextSourceRepository recorded;

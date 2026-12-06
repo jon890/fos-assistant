@@ -25,7 +25,7 @@
 
 | 자리 | 맡는 것 |
 | --- | --- |
-| `backend/core/src/main/resources/playbooks/` | PR4b 전까지 배포본 playbook. 전환 배포에서는 초기 DB 를 채우는 파일 |
+| `backend/core/src/main/resources/playbooks/<사이트 key>-seed-20261204150033/` | 전환 시점에 고정한 사이트별 Markdown 원문. Flyway 가 DB 초기값으로 읽는다 |
 | `backend` 의 `memory.taskknowledge` (새 하위 기능) | 개인과 공용 작업 지식의 읽기, 쓰기, 제안 저장, 개인 정보 검사, 마지막으로 쓴 때와 실패 표시, 사이트 key 정하기, 파일 형식 및 사이트 전체 검증, 사용자에게 보이는 목록과 개인 항목 API, 정리 후보 셈 |
 | `backend` 의 `memory`(기존) | `task-knowledge` collection 과 `SERVICE` 범위를 조립, 검색, 읽기, 문서 API, 임베딩, 기동 암호화 이관에서 빼는 조건. 공용 줄의 평문 쓰기 길 |
 | `backend` 의 `mcp` | 세 도구의 정의와 인자 검사, 호출자 확인. 저장은 `memory.taskknowledge` 를 부른다. 브라우저 화면 도구가 다룬 탭의 사이트를 실행 기록에 남긴다 |
@@ -51,7 +51,7 @@
 ### 사이트 파일 구조(PR2, PR3, PR4b)
 
 ```text
-backend/core/src/main/resources/playbooks/<사이트 key>/
+<사이트 key>/
   PLAYBOOK.md          앞머리: site, title, domains(이 사이트로 볼 호스트 목록), connector(있으면 플러그인 id)
                        본문: 하는 일마다 "## <일 이름>" 절. 절 key 는 제목 뒤의 `{#task-key}`
   references/access.md     접근과 로그인

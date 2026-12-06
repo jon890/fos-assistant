@@ -1,0 +1,57 @@
+{
+  "name": "service-playbooks",
+  "description": "공용 playbook을 DB로 전환하고 파일별 편집과 이력을 제공한다.",
+  "pr_scope": "공용 playbook의 DB 전환과 관리자 파일 편집을 한 배포에 연다.",
+  "deferred": [
+    {
+      "what": "공용 제안과 검토",
+      "why": "현재 파일의 저장과 이력이 선행한다.",
+      "after": "공용 파일 편집이 합쳐진 뒤"
+    },
+    {
+      "what": "개인 요령 수정 도구와 정리 후보",
+      "why": "사용 결과와 공용 제안 흐름이 선행한다.",
+      "after": "공용 제안과 검토가 합쳐진 뒤"
+    }
+  ],
+  "status": "in_progress",
+  "created_at": "2026-12-06",
+  "spec": "docs/features/memory/task-knowledge/spec.md",
+  "design": "docs/features/memory/task-knowledge/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ1",
+    "REQ3",
+    "REQ4",
+    "REQ6",
+    "REQ9",
+    "REQ13"
+  ],
+  "total_phases": 2,
+  "current_phase": 2,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ3",
+        "REQ4",
+        "REQ6",
+        "REQ9",
+        "REQ13"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ4",
+        "REQ9",
+        "REQ13"
+      ]
+    }
+  ]
+}

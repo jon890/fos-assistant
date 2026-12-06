@@ -447,6 +447,12 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1shared-instructions~1{key}~1restore'
   /api/v1/admin/toolsets:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1toolsets'
+  /api/v1/admin/task-knowledge/playbooks:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks'
+  /api/v1/admin/task-knowledge/playbooks/{site}:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}'
+  /api/v1/admin/task-knowledge/playbooks/{site}/restore:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}~1restore'
   /api/v1/admin/usage/latency:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1usage~1latency'
   /api/v1/admin/workspaces:
