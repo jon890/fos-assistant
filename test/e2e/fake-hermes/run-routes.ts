@@ -51,7 +51,7 @@ import {
   acceptsSteer,
 } from "./scenario-fixtures.ts";
 /** 실행 제출, 중지와 상태 조회를 처리한다. */
-export function createRunRoutes(state: FakeHermesState, { authorized, runNotFound, releaseHeldRun }: ReturnType<typeof createLifecycle>, { writeArtifactViaMcp, uploadGeneratedImage, registerSubagent, readMemoryViaMcp, callControlPlaneToolViaMcp, judgeConnectorCalls }: ReturnType<typeof createMcp>) {
+export function createRunRoutes(state: FakeHermesState, { authorized, runNotFound, releaseHeldRun }: ReturnType<typeof createLifecycle>, { writeArtifactViaMcp, uploadGeneratedImage, registerSubagent, readMemoryViaMcp, callControlPlaneToolViaMcp, judgeConnectorCalls, reportModelCalls }: ReturnType<typeof createMcp>) {
   return async (request: IncomingMessage, response: ServerResponse, path: string): Promise<void> => {
       if (request.method === "POST") {
         const stopMatch = RUN_STOP_PATH.exec(path);
@@ -251,9 +251,11 @@ export function createRunRoutes(state: FakeHermesState, { authorized, runNotFoun
         if (heldByNext) state.holdNextRun = false;
         const held = heldByNext || script?.hold === true;
         const heldByBatch = !held && !starterRun && state.batchRunPrefix !== undefined && input.startsWith(state.batchRunPrefix);
+        const running = held || heldByBatch || state.outsideToolInputs.has(input);
+        if (!running) await reportModelCalls(profile!, sessionId, runId, connectorCalls.length > 0 ? 2 : 1);
         state.runs.set(runId, {
           run_id: runId,
-          status: held || heldByBatch || state.outsideToolInputs.has(input) ? "running" : "completed",
+          status: running ? "running" : "completed",
           session_id: sessionId,
                   // 실제 Hermes 와 같이 요청 본문의 값을 그대로 되돌려 준다. 실제로 돈 모델이 아니다.
           model: submitted.model ?? profile!,

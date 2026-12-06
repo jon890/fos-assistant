@@ -12,7 +12,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
@@ -149,9 +148,9 @@ class EvalRunnerTest {
         QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1, EvalResult.started(null, List.of("b")), Instant.now());
         when(rows.findById(RUN)).thenReturn(Optional.of(row));
         doAnswer(invocation -> {
-            row.recordEval(row.evalResult().withItem(invocation.getArgument(1)), 0);
+            row.recordEval(row.evalResult().withItem(invocation.getArgument(1)));
             return null;
-        }).when(runs).record(eq(RUN), any(), anyInt());
+        }).when(runs).record(eq(RUN), any());
     }
 
 
@@ -388,7 +387,7 @@ class EvalRunnerTest {
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(first, second))), null);
 
         ArgumentCaptor<ItemResult> items = ArgumentCaptor.forClass(ItemResult.class);
-        verify(runs, atLeastOnce()).record(eq(RUN), items.capture(), anyInt());
+        verify(runs, atLeastOnce()).record(eq(RUN), items.capture());
         ItemResult judged = items.getAllValues().stream()
             .filter(item -> item.question().equals("task-create") && item.status() != EvalItemStatus.RUNNING)
             .findFirst().orElseThrow();
@@ -467,9 +466,9 @@ class EvalRunnerTest {
             Instant.now());
         when(rows.findById(RUN)).thenReturn(Optional.of(row));
         doAnswer(invocation -> {
-            row.recordEval(row.evalResult().withItem(invocation.getArgument(1)), 0);
+            row.recordEval(row.evalResult().withItem(invocation.getArgument(1)));
             return null;
-        }).when(runs).record(eq(RUN), any(), anyInt());
+        }).when(runs).record(eq(RUN), any());
         EvalQuestion question = new EvalQuestion("news-usdkrw", "뉴스·시세", List.of(new EvalTurn("오늘 원달러 환율이 얼마야?", null, null)),
             new EvalExpect(null, null, null, null, null, null, null, null, null, "sources"), true);
 
@@ -631,7 +630,7 @@ class EvalRunnerTest {
 
     private ItemResult lastItem() {
         ArgumentCaptor<ItemResult> items = ArgumentCaptor.forClass(ItemResult.class);
-        verify(runs, atLeastOnce()).record(eq(RUN), items.capture(), anyInt());
+        verify(runs, atLeastOnce()).record(eq(RUN), items.capture());
         return items.getValue();
     }
 }

@@ -40,7 +40,7 @@ class EvalPrimaryName {
         } catch (RuntimeException ex) {
             log.warn("평가 비서의 이름을 바꾸지 못해 문항을 실패로 적는다 bundle={} question={}", bundleId, question.id(), ex);
             runs.record(runId, new ItemResult(bundleId, question.id(), EvalItemStatus.FAILED, EvalRunner.RUN_FAILED, List.of(), 0, null, null, null,
-                List.of(), question.keepConversation()), 0);
+                List.of(), question.keepConversation()));
             return renameFailed;
         }
         try {

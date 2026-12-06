@@ -79,6 +79,7 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
         "/internal/hermes/image-source",
         "/internal/hermes/found-links",
         "/internal/hermes/run-trace",
+        "/internal/hermes/quality-model-calls",
         "/api/v1/signin/allowed",
         "/api/v1/signin/completed");
 

@@ -8,6 +8,7 @@ import { recordedTierLabel } from "@fos/shared/lib/model-tiers.ts";
 import {
   EVAL_REASON_LABELS,
   REASON_LABELS,
+  modelCallLabel,
   type EvalBundleResult,
   type EvalItem,
   type QualityEval,
@@ -198,6 +199,9 @@ export function QualityEvalRow({
             {evaluation.tier ? recordedTierLabel(evaluation.tier) : "기본 단계"}
           </span>
           <Badge variant={status.variant}>{status.label}</Badge>
+          <span className="text-muted-foreground">
+            {modelCallLabel(evaluation)}
+          </span>
           <span className="ml-auto tabular-nums text-muted-foreground">
             {evaluation.elapsedMs === null
               ? `${evaluation.items.length}/${evaluation.itemCount}`

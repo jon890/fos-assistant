@@ -4,10 +4,11 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { Badge } from "@fos/shared/components/ui/badge.tsx";
 import { formatElapsed, formatWhen } from "@fos/shared/lib/format.ts";
-import type {
-  ScenarioRun,
-  ScenarioStep,
-  ScenarioStepStatus,
+import {
+  modelCallLabel,
+  type ScenarioRun,
+  type ScenarioStep,
+  type ScenarioStepStatus,
 } from "../../../lib/quality-api.ts";
 
 type Variant = "success" | "destructive" | "info" | "warning";
@@ -145,6 +146,7 @@ export function QualityScenarioRow({ run }: { run: ScenarioRun }) {
           </span>
           <span className="min-w-0">{run.title}</span>
           <Badge variant={status.variant}>{status.label}</Badge>
+          <span className="text-muted-foreground">{modelCallLabel(run)}</span>
           <span className="ml-auto tabular-nums text-muted-foreground">
             {run.elapsedMs === null ? "" : formatElapsed(run.elapsedMs)}
           </span>

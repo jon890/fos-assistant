@@ -213,7 +213,7 @@ class ScenarioApiTest {
         QualityRun run = QualityRun.startScenario(groupId, QualityRunTrigger.ADMIN, null, ScenarioResult.started(definition), deadline,
             Instant.now().minusSeconds(60));
         run.recordScenario(run.scenarioResult().withStep(new StepResult("ask", "send", first, null, List.of(), List.of(), Instant.now().minusSeconds(30),
-            null, 31L, null)), 0);
+            null, 31L, null)));
         if (first != ScenarioStepStatus.RUNNING) {
             run.finish(QualityRunStatus.PASSED, Instant.now());
         }

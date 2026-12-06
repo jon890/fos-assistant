@@ -43,9 +43,11 @@
 
 ### 모델 호출 집계
 
-[현재 집계](../../../../backend/core/src/main/java/com/bifos/assistant/quality/application/DeployCheckObserver.java)는 실행 줄 수를 센다. 실제 모델 호출 집계는 별도 PR에서 [Hermes 호출 hook](../../../../hermes/docs/contract/extension-points.md)의 `post_llm_call`을 fos-ctx에 연결한다. 플러그인은 Control Plane이 발급한 실행 식별자와 그 실행 안에서 한 번 정한 호출 순번을 묶어 호출 완료를 전송한다. Control Plane은 실행이 평가에서 시작했는지 확인하고 그 식별자와 순번으로 재전송을 한 번만 센다. 루트, 자식, 자동 후속 실행을 시나리오에 묶는다. 자연어 판정의 공급자 호출도 같은 기준으로 센다.
+고정 Hermes v0.23.5의 `agent/turn_response_intake.py`에서 `normalize_model_response`가 공급자 응답을 받을 때마다 `post_api_request`를 부른다. `agent/turn_finalizer.py`의 `_apply_output_hooks`가 부르는 `post_llm_call`은 도구 반복이 끝난 턴당 한 번이다. fos-ctx는 응답마다 불리는 hook으로 호출을 모으고 같은 파일의 `finalize_turn`이 부르는 `on_session_end`로 그 턴의 완료 호출 수를 보낸다. [Hermes 확장 계약](../../../../hermes/docs/contract/extension-points.md#평가의-모델-호출)
 
-호출별 전송은 HTTP 대기와 자식 hook의 불확실성 때문에 일반 실행에 적용하지 않기로 했다. 평가 실행에서만 확인 응답을 받는 내부 경로로 보내고, PR1c는 자식 호출에도 hook이 불리는지 먼저 계약 테스트로 확인한다. 종료 때 실행별 완료 호출 수와 수집된 건수를 대조한다. 이벤트가 끊겼거나 집계 범위를 확인할 수 없으면 확인된 수와 집계 미완료를 표시한다. 모델을 쓰지 않는 화면 확인은 0회다. 집계 PR 전의 대화 시나리오 결과는 집계 전으로 표시한다. [ADR-067](../../../../backend/docs/adr/ADR-067-native-하위-에이전트의-provider-는-대시보드-plugin-이-session-저장소에서-읽어-준다.md)
+Control Plane은 시나리오와 묶음 평가가 여는 대화, 별도 의미 판정, 위임 세션에 품질 실행 번호를 붙인다. 대화의 후속 턴은 같은 루트를 재사용하고 Hermes 내장 자식은 등록한 부모 실행을 따라간다. 플러그인은 표시가 있는 실행에서만 호출 순번과 종료 수를 보낸다. Control Plane은 profile 토큰과 서명을 확인하고 그 profile의 평가 전용 실행과 등록된 자식만 받는다. 세션, 턴, 순번이 같은 재전송은 한 번 센다. 배포 뒤 자동 확인의 실행 줄 수는 기존 [관측기](../../../../backend/core/src/main/java/com/bifos/assistant/quality/application/DeployCheckObserver.java)가 갖는다.
+
+종료 때 제출한 실행과 등록된 자식의 턴 종료가 왔는지 보고 순번을 종료 수와 대조한다. 기록이 빠지거나 관측 범위를 확인할 수 없으면 확인한 수와 집계 미완료를 보여 준다. 보조 모델 호출과 응답을 받지 못한 시도는 집계에서 뺀다. 정상 종료한 모델 없는 화면 확인은 0회다. 집계를 넣기 전의 기록은 집계 전으로 표시한다. 종료 후에는 품질 결과의 합계와 집계 상태만 남긴다.
 
 ### 외부 서비스와 브리핑
 
