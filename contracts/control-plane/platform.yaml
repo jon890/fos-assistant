@@ -1,0 +1,431 @@
+paths:
+  /api/v1/me:
+    get:
+      tags:
+      - platform
+      operationId: read_9
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/me
+  /api/v1/notifications:
+    get:
+      tags:
+      - platform
+      operationId: list_11
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 30
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPageView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/notifications
+  /api/v1/notifications/events:
+    get:
+      tags:
+      - platform
+      operationId: events
+      responses:
+        '200':
+          description: OK
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              x-sse-events:
+                by: body-type
+                schemas:
+                  created:
+                    $ref: '#/components/schemas/NotificationStreamEvent'
+                  read:
+                    $ref: '#/components/schemas/NotificationStreamEvent'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/notifications/events
+  /api/v1/notifications/read-all:
+    post:
+      tags:
+      - platform
+      operationId: readAll
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnreadCountView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/notifications/read-all
+  /api/v1/notifications/{notificationId}/read:
+    post:
+      tags:
+      - platform
+      operationId: read_7
+      parameters:
+      - name: notificationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/notifications/{notificationId}/read
+  /api/v1/push/config:
+    get:
+      tags:
+      - platform
+      operationId: config
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushConfigView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/push/config
+  /api/v1/push/devices:
+    get:
+      tags:
+      - platform
+      operationId: list
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PushDeviceView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/push/devices
+    put:
+      tags:
+      - platform
+      operationId: register
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterPushDeviceRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushDeviceView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/push/devices
+  /api/v1/push/devices/current:
+    delete:
+      tags:
+      - platform
+      operationId: unregisterCurrent
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnregisterCurrentRequest'
+        required: true
+      responses:
+        '204':
+          description: 본문 없이 처리했다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/push/devices/current
+  /api/v1/signin/allowed:
+    post:
+      tags:
+      - platform
+      operationId: allowed
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignInCheckRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignInCheckView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - signInBearer: []
+      summary: POST /api/v1/signin/allowed
+  /api/v1/signin/completed:
+    post:
+      tags:
+      - platform
+      operationId: completed
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignInCheckRequest'
+        required: true
+      responses:
+        '204':
+          description: 본문 없이 처리했다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - signInBearer: []
+      summary: POST /api/v1/signin/completed
+components:
+  schemas:
+    PushKeys:
+      type: object
+      properties:
+        p256dh:
+          type: string
+        auth:
+          type: string
+    RegisterPushDeviceRequest:
+      type: object
+      properties:
+        endpoint:
+          type: string
+        keys:
+          $ref: '#/components/schemas/PushKeys'
+        name:
+          type: string
+        timeZone:
+          type: string
+        publicKey:
+          type: string
+    PushDeviceView:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        registeredAt:
+          type: string
+          format: date-time
+        endpointHash:
+          type: string
+    SignInCheckRequest:
+      type: object
+      properties:
+        email:
+          type: string
+    SignInCheckView:
+      type: object
+      properties:
+        allowed:
+          type: boolean
+        displayName:
+          type: string
+          nullable: true
+          description: allowed 가 false 면 null 이다
+        hermesProfile:
+          type: string
+          nullable: true
+          description: allowed 가 false 면 null 이다
+    NotificationView:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - APPROVAL_REQUESTED
+          - APPROVAL_EXPIRED
+          - TASK_SUCCEEDED
+          - TASK_FAILED
+          - TASK_SKIPPED
+          - CONNECTOR_REINSTALLED
+          - EVENT_CHECK_REPORTED
+          - EVENT_WATCH_FAILED
+          - HANDOFF_REQUESTED
+          - DEFAULT_TOOLS_PENDING
+          - CONNECTOR_RECONNECT_REQUIRED
+          - CONNECTOR_OAUTH_APP_REJECTED
+          - PUSH_DEVICES_RESET
+          - QUALITY_CHECK_FAILED
+          - MORNING_BRIEFING
+          - SAVED_LOGIN_BLOCKED
+          - DEPLOY_NOT_RELEASED
+          - SUBSCRIPTION_TOKEN_REJECTED
+          - SUBSCRIPTION_TOKEN_EXPIRING
+          - SUBSCRIPTION_UNAVAILABLE
+          - DELEGATED_QUESTION
+          - SHELL_USED
+        title:
+          type: string
+        body:
+          type: string
+        targetType:
+          type: string
+          nullable: true
+          enum:
+          - CONVERSATION
+          - TASK
+          - ADMIN_CONNECTIONS
+          - CONNECTIONS
+          - ADMIN_SECRETS
+          - PUSH_SETTINGS
+          - ADMIN_QUALITY
+          - SAVED_LOGINS
+          - AI_SUBSCRIPTION
+          - ADMIN_MODELS
+          - null
+        targetId:
+          type: string
+          nullable: true
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 읽음으로 표시한 시각이다. 읽지 않았으면 null 이다
+    UnreadCountView:
+      type: object
+      properties:
+        unreadCount:
+          type: integer
+          format: int64
+    PushConfigView:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        publicKey:
+          type: string
+          nullable: true
+    NotificationPageView:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationView'
+        nextCursor:
+          type: string
+          nullable: true
+        unreadCount:
+          type: integer
+          format: int64
+    MeView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        email:
+          type: string
+        displayName:
+          type: string
+        role:
+          type: string
+    UnregisterCurrentRequest:
+      type: object
+      properties:
+        endpoint:
+          type: string
+    NotificationStreamEvent:
+      type: object
+      required:
+      - type
+      - unreadCount
+      properties:
+        type:
+          type: string
+        notificationId:
+          type: string
+          format: uuid
+        unreadCount:
+          type: integer
+          format: int64
