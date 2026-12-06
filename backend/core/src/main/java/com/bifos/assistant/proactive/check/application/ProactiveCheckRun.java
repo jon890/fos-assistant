@@ -302,8 +302,8 @@ public class ProactiveCheckRun implements CheckTurn {
         if (briefing()) {
             return results.briefingAnswer(output, briefingContext);
         }
-        if (knowledgeSeed()) {
-            // 처음 채우기는 답과 보고, 무소식 줄을 남기지 않는다. 남긴 초안은 제안으로 기억 화면에 있다
+        if (check.trigger().memoryJob()) {
+            // 기억 작업은 답과 보고, 무소식 줄을 남기지 않는다. 바꾼 것은 기억 화면과 그날의 알림 줄에 있다
             return results.silentAnswer();
         }
         return results.answer(executionId, output);
@@ -323,7 +323,7 @@ public class ProactiveCheckRun implements CheckTurn {
     @Override
     public String stoppedNotice() {
         stopped = true;
-        if (knowledgeSeed()) {
+        if (check.trigger().memoryJob()) {
             return null;
         }
         String reason = limits.stopReason();

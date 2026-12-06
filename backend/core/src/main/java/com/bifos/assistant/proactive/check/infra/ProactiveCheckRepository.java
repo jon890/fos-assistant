@@ -22,8 +22,9 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
     Optional<ProactiveCheck> findFirstByUserIdAndAgentIdOrderByIdDesc(Long userId, Long agentId);
 
 
-    /** 그 사용자의 그 에이전트의 그 계기가 아닌 마지막 살펴보기. 상태 조회와 일정 응답이 처음 채우기를 빼고 읽는다. */
-    Optional<ProactiveCheck> findFirstByUserIdAndAgentIdAndTriggerNotOrderByIdDesc(Long userId, Long agentId, CheckTrigger trigger);
+    /** 그 사용자의 그 에이전트의 그 계기들이 아닌 마지막 살펴보기. 상태 조회와 일정 응답이 기억 작업 계기를 빼고 읽는다. */
+    Optional<ProactiveCheck> findFirstByUserIdAndAgentIdAndTriggerNotInOrderByIdDesc(
+        Long userId, Long agentId, Collection<CheckTrigger> triggers);
 
 
     /** 그 사용자와 에이전트의 그 계기 살펴보기 가운데 열지 않은 보고가 있는가. 매일 깨우기의 건너뛰기가 읽는다. */
@@ -37,6 +38,10 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
 
     /** 그 루트 실행의 살펴보기가 그 계기인가. 도구 판정이 사건 실행 트리를 가린다(ADR-20261105 / event-watch). */
     boolean existsByRootExecutionIdAndTrigger(Long rootExecutionId, CheckTrigger trigger);
+
+
+    /** 그 루트 실행의 살펴보기가 그 계기 가운데 하나인가. 기억 작업 트리를 가린다. */
+    boolean existsByRootExecutionIdAndTriggerIn(Long rootExecutionId, Collection<CheckTrigger> triggers);
 
 
     /** 그 사용자의 그 계기 살펴보기 가운데 그 결과로 끝났고 그 줄이 아닌 것이 있는가. 첫 아침 브리핑인지 본다. */

@@ -970,6 +970,21 @@ class ConnectorPolicyEndpointTest {
     }
 
 
+    @Test
+    @DisplayName("하루 정리 트리의 플러그인 도구는 읽기도 block 이고 줄을 남기지 않는다")
+    void memoryOrganizeTreeBlocksPluginTools() throws Exception {
+        Agent plain = plainAgent();
+        bind(plain, connection(owner, DEMO, true), true);
+        String plainToken = tokens.issue(PLAIN_PROFILE, "plain").rawToken();
+        String organizeRoot = startDirectCheckTurn(plain, false, CheckTrigger.MEMORY_ORGANIZE);
+
+        HttpResponse<String> read = send(plainToken, body(plainToken, "mcp__demo__list_scopes", "list_scopes", organizeRoot, newCall(), ARGS));
+
+        assertThat(json.readTree(read.body()).path("decision").asString()).isEqualTo("block");
+        assertThat(rows()).isZero();
+    }
+
+
     /** 읽기 경계의 살펴보기 트리를 만든다. */
     private String startCheckTreeChild() {
         return startCheckTreeChild(false);
@@ -1022,6 +1037,11 @@ class ConnectorPolicyEndpointTest {
      * @param writesAllowed 그 살펴보기 줄에 옮겨 적은 쓰기 허용 값
      */
     private String startDirectCheckTurn(Agent target, boolean writesAllowed) {
+        return startDirectCheckTurn(target, writesAllowed, CheckTrigger.MANUAL);
+    }
+
+
+    private String startDirectCheckTurn(Agent target, boolean writesAllowed, CheckTrigger trigger) {
         Conversation conversation = conversations.save(Conversation.startedForCheckRun(owner.id(), "점검 대화", target.id(), Instant.now()));
         AgentExecution checkTurn = executions.save(AgentExecution.builder()
             .userId(owner.id())
@@ -1034,7 +1054,7 @@ class ConnectorPolicyEndpointTest {
             .startedAt(NOW)
             .build());
         ProactiveCheck check = ProactiveCheck.started(
-            owner.id(), target.id(), conversation.id(), CheckTrigger.MANUAL, writesAllowed, NOW);
+            owner.id(), target.id(), conversation.id(), trigger, writesAllowed, NOW);
         check.attachRoot(checkTurn.id(), checkTurn.hermesSessionId());
         createdChecks.add(checks.save(check).id());
         return checkTurn.hermesSessionId();

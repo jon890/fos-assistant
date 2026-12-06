@@ -215,6 +215,25 @@ class McpKnowledgeToolTest {
 
 
     @Test
+    @DisplayName("하루 정리 트리는 기억 도구 다섯만 받고 할 일 제안, 에이전트 목록 같은 다른 Control Plane 도구는 거절한다")
+    void organizeTreeAcceptsOnlyMemoryTools() throws Exception {
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.MEMORY_ORGANIZE, false, Instant.now());
+        check.recordTargetCollection("knowledge");
+        check.attachRoot(run.id(), null);
+        checks.save(check);
+
+        for (String tool : List.of("agent_list", "follow_up_propose", "task_list", "connector_list")) {
+            JsonNode result = call(tool, json.createObjectNode());
+            assertThat(result.path("isError").asBoolean()).as(tool).isTrue();
+            assertThat(text(result)).as(tool).startsWith("기억 정리는 기억 도구");
+        }
+        JsonNode search = call("memory_search", json.createObjectNode().put("query", "이사"));
+        assertThat(search.path("isError").asBoolean()).isFalse();
+        checks.delete(check);
+    }
+
+
+    @Test
     @DisplayName("먼저 살펴보기와 처음 채우기 트리는 기억과 지식을 쓰지 않는다")
     void checkTreesDoNotWriteMemory() throws Exception {
         asked("이사 끝났어");

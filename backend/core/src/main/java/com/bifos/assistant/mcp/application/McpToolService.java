@@ -133,6 +133,12 @@ public class McpToolService {
     }
 
 
+    /** 하루 정리 트리에서 기억 도구 밖의 도구를 부른 호출의 도구 결과다. 도구는 돌리지 않는다(ADR-20261204 / memory-job-runs). */
+    public Map<String, Object> notAllowedInOrganize() {
+        return failure(ToolFailureText.askUser("기억 정리는 기억 도구(memory_search, memory_read, memory_remember, knowledge_write, knowledge_archive)만 쓴다."));
+    }
+
+
     public Map<String, Object> memoryWriteInCheck() {
         return failure(ToolFailureText.askUser("먼저 살펴보기는 기억을 쓰지 않는다."));
     }

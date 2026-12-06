@@ -50,9 +50,14 @@ public class EventToolGuard {
     /** 아침 브리핑 트리에서 막을 때 모델이 받는 글이다. 맡은 전문 에이전트의 셸과 브라우저 조작도 여기서 막힌다(ADR-20261130 / morning-briefing). */
     static final ToolFailureText BRIEFING_MESSAGE = ToolFailureText.alternative(
         "이번 실행은 사람이 보지 않는 아침 브리핑이라 이 도구를 쓸 수 없다. 다시 부르지 않는다.", "붙은 플러그인의 읽기 도구로 살펴본다");
-    /** 개인 지식 처음 채우기 트리에서 막을 때 모델이 받는 글이다(ADR-20261203 / personal-knowledge). */
-    static final ToolFailureText KNOWLEDGE_SEED_MESSAGE = ToolFailureText.alternative(
-        "이번 실행은 사람이 보지 않는 개인 지식 처음 채우기라 이 도구를 쓸 수 없다. 다시 부르지 않는다.", "붙은 플러그인의 읽기 도구와 기억으로 살펴본다");
+    /** 기억 작업(처음 채우기, 하루 정리) 트리에서 막을 때 모델이 받는 글이다(ADR-20261203 / personal-knowledge, ADR-20261204 / memory-job-runs). */
+    static final ToolFailureText MEMORY_JOB_MESSAGE = ToolFailureText.alternative(
+        "이번 실행은 사람이 보지 않는 기억 정리라 이 도구를 쓸 수 없다. 다시 부르지 않는다.", "기억 도구(memory_search, memory_read)로 살펴본다");
+    /**
+     * 안전 목록 가운데 바깥에 닿는 도구다. fos-ctx 가 session 마다 처음 한 번 묻는다. 다른 판정보다 앞에서 따로 답해 사건 살펴보기와 아침 브리핑의 웹 검색은
+     * 지금처럼 허용하고 기억 작업 트리에서만 막는다(설계 memory-capture-rules 의 「하루 정리 실행」).
+     */
+    static final Set<String> OUTWARD_SAFE_TOOLS = Set.of("web_search", "web_extract", "vision_analyze");
     /** 사람이 없는 실행에서 그림 만들기를 막을 때 모델이 받는 글이다(스펙 generated-image REQ14). */
     static final ToolFailureText IMAGE_MESSAGE = ToolFailureText.askUser(
         "이번 실행은 사람이 직접 부탁한 것이 아니라(예약 작업, 먼저 살펴보기, 그 결과를 전하는 실행) 그림을 만들 수 없다. "
@@ -97,6 +102,9 @@ public class EventToolGuard {
         if (judges.judgeSession(profileName, rootSessionId, sessionId)) {
             return blocked(profileName, JUDGE_MESSAGE, "로그인 판단 실행의 session 이다");
         }
+        if (OUTWARD_SAFE_TOOLS.contains(hermesTool)) {
+            return outward(profileName, rootSessionId, sessionId);
+        }
         Call call = new Call(profileName, rootSessionId, sessionId, hermesTool, toolCallId, args);
         Optional<HermesSessionBinding> binding = bindings.findByProfileNameAndSessionId(profileName, sessionId);
         if (binding.isPresent()) {
@@ -127,6 +135,31 @@ public class EventToolGuard {
             return blocked(profileName, UNRESOLVED_MESSAGE, "대화의 session 인데 셸 호출의 실행을 풀지 못했다");
         }
         // 대화에 없는 session 은 Control Plane 밖에서 연 운영자 경로라 기록하지 않고 통과한다
+        return ToolGuardAnswer.allow();
+    }
+
+
+    /**
+     * 바깥에 닿는 안전 목록 도구의 질의다. 풀린 실행이 기억 작업 트리면 막는다. 실행을 풀지 못했으면 그 profile 에서 하루 정리가 도는 동안만 막는다. 그 밖은
+     * 모두 허용한다. 작업 기록에 남기지 않는다.
+     */
+    private ToolGuardAnswer outward(String profileName, String rootSessionId, String sessionId) {
+        Optional<AgentExecution> execution = bindings.findByProfileNameAndSessionId(profileName, sessionId)
+            .filter(binding -> binding.rootSessionId().equals(rootSessionId))
+            .flatMap(binding -> executions.findById(binding.originExecutionId()))
+            .or(() -> {
+                List<AgentExecution> running = executions.findTop2ByHermesSessionIdAndStatusAndProfileName(
+                    rootSessionId, ExecutionStatus.RUNNING, profileName);
+                return running.size() == 1 ? Optional.of(running.get(0)) : Optional.empty();
+            });
+        if (execution.isPresent()) {
+            return checks.memoryJobTree(execution.get())
+                ? blocked(profileName, MEMORY_JOB_MESSAGE, "바깥 도구를 부른 실행이 기억 작업 트리다")
+                : ToolGuardAnswer.allow();
+        }
+        if (checks.organizeRunningOn(profileName)) {
+            return blocked(profileName, UNRESOLVED_MESSAGE, "모르는 session 의 바깥 도구이고 그 profile 에서 하루 정리가 돈다");
+        }
         return ToolGuardAnswer.allow();
     }
 
@@ -162,8 +195,8 @@ public class EventToolGuard {
         if (checks.isBriefingTree(execution)) {
             return blocked(profileName, BRIEFING_MESSAGE, via + "가 아침 브리핑 트리다");
         }
-        if (checks.isKnowledgeSeedTree(execution)) {
-            return blocked(profileName, KNOWLEDGE_SEED_MESSAGE, via + "가 처음 채우기 트리다");
+        if (checks.memoryJobTree(execution)) {
+            return blocked(profileName, MEMORY_JOB_MESSAGE, via + "가 기억 작업 트리다");
         }
         // 트리 루트로 본다. 사람이 없는 실행이 맡긴 하위 실행과 그 결과를 전하는 turn 도 여기서 막힌다.
         if (UNATTENDED_BLOCKED_TOOLS.contains(hermesTool) && owners.unattendedTree(execution)) {
