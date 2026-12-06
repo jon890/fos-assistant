@@ -17,6 +17,7 @@ import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
+import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
@@ -374,6 +375,13 @@ public class ProactiveCheckRun implements CheckTurn {
 
 
     /** 사건 실행이 알릴 항목 수다. 답을 남기지 않았거나 다른 계기면 0 이다. */
+    /** 이 실행이 낸 보고의 셸 사용 수다. 사람이 없는 실행이 셸 계열을 쓰고 보고가 남았을 때만 0보다 크다. */
+    long shellCalls() {
+        CheckReport report = results.pendingReport();
+        return report == null ? 0 : report.shellCalls();
+    }
+
+
     int notifyCount() {
         return results.notifyCount();
     }

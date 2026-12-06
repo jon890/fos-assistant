@@ -60,7 +60,7 @@ class NotificationCleanerTest {
         Notification fresh = stored(NOW.minus(Duration.ofDays(1)), false);
         NotificationCleaner cleaner = new NotificationCleaner(
             notifications,
-            new NotificationProperties(RETENTION, "-", Duration.ofSeconds(20)),
+            new NotificationProperties(RETENTION, "-", "-", Duration.ofSeconds(20)),
             transactionManager,
             Clock.fixed(NOW, ZoneOffset.UTC));
 

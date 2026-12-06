@@ -26,7 +26,10 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import com.bifos.assistant.proactive.check.application.dto.EventBatch;
+import com.bifos.assistant.proactive.check.application.dto.EventCheckEnded;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 
 /**
  * 사건 감지의 알림 계약이다(ADR-20261105 / event-watch). 요구사항은 {@code docs/features/proactive/proactive/spec.md} 의 REQ5, REQ6, REQ11 이다.
@@ -46,6 +49,9 @@ class EventWatchNoticesTest extends EventWatchTestSupport {
 
     @Autowired
     NotificationRepository notifications;
+
+    @Autowired
+    ApplicationEventPublisher events;
 
     /** 서울 23시 15분 전이다. 확인 한 번이 15분을 더해 23시에 깨운다. */
     private static final Instant SEOUL_NIGHT = Instant.parse("2026-11-02T13:45:00Z");
@@ -121,6 +127,32 @@ class EventWatchNoticesTest extends EventWatchTestSupport {
 
         poller.checkAll();
         assertThat(notices()).as("묶음은 한 번만 낸다").hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("밤에 미룬 셸 사용은 아침 알림 한 건에 횟수를 더해 쓰고, 셸을 쓴 마지막 실행의 기록으로 간다")
+    void deferredShellUseSurvivesToMorningNotice() throws InterruptedException {
+        clock.set(SEOUL_NIGHT);
+        Instant night = clock.instant();
+        EventBatch batch = new EventBatch(binding.id(), CONNECTOR, "메모", "메모", null, 2, List.of("m1"));
+        events.publishEvent(new EventCheckEnded(user.id(), null, batch, 1, night, 2, 4242L));
+        events.publishEvent(new EventCheckEnded(user.id(), null, batch, 1, night, 0, 4300L));
+        events.publishEvent(new EventCheckEnded(user.id(), null, batch, 1, night, 1, 4343L));
+        assertThat(notices()).isEmpty();
+        assertThat(state().deferred().shellCalls()).isEqualTo(3);
+
+        listing();
+        clock.set(SEOUL_MORNING);
+        poller.checkAll();
+        awaitIdle();
+
+        List<Notification> rows = notifications.findAll().stream().filter(row -> row.userId().equals(user.id())).toList();
+        assertThat(rows).singleElement().satisfies(row -> {
+            assertThat(row.body()).isEqualTo("메모\n셸 명령 3개를 실행했어요");
+            assertThat(row.targetType().name()).isEqualTo("EXECUTION");
+            assertThat(row.targetExecutionId()).isEqualTo(4343L);
+        });
     }
 
 
