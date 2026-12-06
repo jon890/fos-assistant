@@ -187,10 +187,12 @@ def photos(html):
 async def handle(args, **_):
     url = args.get("url") if isinstance(args, dict) else None
     attempts = []
+    code = None
     try:
         if not valid_https_url(url):
+            code = "product_page_invalid_url"
             return _failure("상품 페이지 주소가 올바르지 않다", "검색 결과에 나온 상품 페이지의 전체 주소를 넣는다",
-                            "product_page_invalid_url")
+                            code)
         base, html = await read_html(url, attempts)
         return json.dumps({"base": base, "images": photos(html), "_read": _read_metadata(attempts)}, ensure_ascii=False)
     except ReadFailure as failure:
@@ -202,7 +204,10 @@ async def handle(args, **_):
         detail = "읽는 중 %s 예외가 났다" % type(exc).__name__
     finally:
         # 한 호출당 한 줄이다. URL, 페이지 글, 인자와 원격 예외를 기록하지 않는다.
-        logger.info("product_page_read %s", json.dumps({"ended_at": time.time(), **_read_metadata(attempts)}))
+        record = {"ended_at": time.time(), **_read_metadata(attempts)}
+        if code is not None:
+            record["error_type"] = code
+        logger.info("product_page_read %s", json.dumps(record))
     logger.warning("fos-ctx: 상품 페이지를 읽지 못했다: %s (%s)", code, detail)
     return _failure("상품 페이지에서 사진을 읽지 못했다(%s)" % detail, "검색 결과의 다른 판매처나 사진 주소를 쓴다", code)
 

@@ -16,9 +16,9 @@ covers: `backend/src/main/java/com/bifos/assistant/chat/conversation/application
 
 Jina Reader는 JSON 응답으로 받는다. HTML을 요청하면 `data.html`에 원문, `data.url`에 최종 주소가 온다. 대상 사이트의 HTTP 오류는 `data.warning`에 표시되므로 Reader API 자체의 응답 상태와 구분한다. [Reader API](https://r.jina.ai/docs), [응답 변환 코드](https://github.com/jina-ai/reader/blob/a9c8d46c1e4f8a2f4a4fe19e0f154c115d2aa974/src/services/snapshot-formatter.ts)
 
-Hermes 로그의 `product_page_read ` 뒤에 호출당 JSON 한 줄을 남긴다. 성공한 공급자, 넘김 횟수, 시도한 공급자별 결과를 담는다. 예를 들어 `http_429`는 공급자 한도, `origin_503`은 판매처 응답, `timeout`은 읽기 시간 초과다. 성공한 도구 결과의 내부 메타데이터에도 같은 요약을 넣는다. 페이지 주소나 본문은 기록에 넣지 않는다.
+Hermes 로그의 `product_page_read ` 뒤에 호출당 JSON 한 줄을 남긴다. 성공한 공급자, 넘김 횟수, 시도한 공급자별 결과를 담는다. 예를 들어 `http_429`는 공급자 한도, `origin_503`은 판매처 응답, `timeout`은 읽기 시간 초과다. 주소가 막히거나 무료 읽기가 꺼지는 등 공급자 요청 전에 멈춘 이유도 `error_type`에서 확인할 수 있다. 로그에는 페이지 주소와 본문을 넣지 않는다. 결과 hook은 `_read`를 빼고 모델에 페이지 기준 주소와 사진 후보를 전달한다.
 
-관리자는 로그에서 이 표지 뒤 JSON만 줄마다 뽑아 `product-page-reads.jsonl`에 모은 뒤 DuckDB에서 다음 쿼리로 기간별 공급자 호출 수와 실패율을 본다. `paid_tier`는 공급자가 유료로 설정되어 실제 요청하지 않은 경우다.
+관리자는 로그에서 이 표지 뒤 JSON만 줄마다 뽑아 `product-page-reads.jsonl`에 모은 뒤 DuckDB에서 다음 쿼리로 기간별 공급자 호출 수와 실패율을 본다. 집계는 실제 공급자 요청만 센다. `paid_tier`는 공급자가 유료로 설정되어 실제 요청하지 않은 경우다.
 
 ```sql
 SELECT a.provider, count(*) AS calls, avg(CASE WHEN a.outcome = 'ok' THEN 0.0 ELSE 1.0 END) AS failure_rate

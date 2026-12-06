@@ -1,12 +1,12 @@
 """실제 공급자에 접속하지 않고 상품 페이지 읽기의 요청, 넘김, 기록을 확인한다."""
 
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 import json
 import os
 import sys
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from test_fos_ctx import PluginFixture
 
@@ -26,6 +26,8 @@ class ProductPageReadersTest(PluginFixture):
         self.calls = []
         self.responses = []
         self.safe = AsyncMock(return_value=True)
+        self.validate = Mock(side_effect=lambda urls: (urls, [0], {}, None))
+        self.website_policy = Mock(return_value=None)
         self.keyless = SimpleNamespace(keyless_enabled=lambda: True, provider_tier=lambda _name: "free")
         self.enterContext(patch.dict(sys.modules, {
             "plugins.web.firecrawl.provider": SimpleNamespace(
@@ -34,8 +36,8 @@ class ProductPageReadersTest(PluginFixture):
             ),
             "plugins.web.keyless_mcp": self.keyless,
             "tools.url_safety": SimpleNamespace(async_is_safe_url=self.safe),
-            "tools.web_tools_extract": SimpleNamespace(_validate_extract_urls=lambda urls: (urls, [0], {}, None)),
-            "tools.website_policy": SimpleNamespace(check_website_access=lambda _url: None),
+            "tools.web_tools_extract": SimpleNamespace(_validate_extract_urls=self.validate),
+            "tools.website_policy": SimpleNamespace(check_website_access=self.website_policy),
             "httpx": SimpleNamespace(AsyncClient=self.client, RequestError=OSError, TimeoutException=TimeoutError),
         }))
         self.enterContext(patch.dict(os.environ, {self.readers.PROVIDER_SETTING: "firecrawl,jina"}))
@@ -75,7 +77,24 @@ class ProductPageReadersTest(PluginFixture):
         self.assertNotIn("photo.jpg", rows[0])
         metric = json.loads(rows[0].split(" ", 1)[1])
         self.assertGreater(metric.pop("ended_at"), 0)
+        self.assertEqual(metric.get("error_type"), result.get("error_type"))
         return result, metric
+
+    @contextmanager
+    def refuse_at(self, guard, address, refusal):
+        original = guard.side_effect
+        target = [address] if guard is self.validate else address
+
+        def check(value):
+            if value == target:
+                return refusal
+            return original(value) if original else guard.return_value
+
+        guard.side_effect = check
+        try:
+            yield
+        finally:
+            guard.side_effect = original
 
     def test_firecrawl_reads_origin_html_without_needing_jina(self):
         self.responses.append(self.firecrawl())
@@ -125,23 +144,46 @@ class ProductPageReadersTest(PluginFixture):
                 self.assertEqual(metric["fallbacks"], 0)
         self.assertEqual([call[1] for call in self.calls], [FIRECRAWL, JINA])
 
-    def test_blocks_requested_and_final_urls_for_every_provider(self):
-        self.safe.return_value = False
-        self.assertEqual(self.read()[0]["error_type"], "product_page_url_blocked")
-        self.assertEqual(self.calls, [])
-        self.safe.return_value = True
-        for name, response in [("firecrawl", self.firecrawl()), ("jina", self.jina())]:
-            with self.subTest(provider=name), patch.dict(os.environ, {self.readers.PROVIDER_SETTING: name}):
-                self.safe.side_effect = [True, False]
-                self.responses.append(response)
-                result, _ = self.read()
-                self.assertEqual(result["error_type"], f"product_page_{name}_redirect_blocked")
+    def test_blocked_request_never_reaches_a_provider(self):
+        cases = (
+            (self.validate, ([], [], {}, None)),
+            (self.validate, ([PAGE], [0], {}, '{"error":"주소에 토큰이 있어 막았다"}')),
+            (self.safe, False),
+            (self.website_policy, {"host": "shop.example.com", "rule": "deny"}),
+        )
+        for guard, refusal in cases:
+            with self.subTest(refusal=refusal), self.refuse_at(guard, PAGE, refusal):
+                result, metric = self.read()
+                self.assertEqual(result["error_type"], "product_page_url_blocked")
+                self.assertEqual(metric["attempts"], [])
+                self.assertEqual(self.calls, [])
+
+    def test_blocked_final_url_never_reaches_the_next_provider(self):
+        cases = (
+            (self.validate, ([], [], {}, None)),
+            (self.validate, ([FINAL], [0], {}, '{"error":"주소에 토큰이 있어 막았다"}')),
+            (self.safe, False),
+            (self.website_policy, {"host": "sale.example.com", "rule": "deny"}),
+        )
+        for name, first_url, first, later in [("firecrawl", FIRECRAWL, self.firecrawl(), self.jina()),
+                                              ("jina", JINA, self.jina(), self.firecrawl())]:
+            order = "firecrawl,jina" if name == "firecrawl" else "jina,firecrawl"
+            for guard, refusal in cases:
+                with (self.subTest(provider=name, refusal=refusal),
+                      patch.dict(os.environ, {self.readers.PROVIDER_SETTING: order}),
+                      self.refuse_at(guard, FINAL, refusal)):
+                    self.responses[:] = [first, later]
+                    self.calls.clear()
+                    result, metric = self.read()
+                    self.assertEqual(result["error_type"], f"product_page_{name}_redirect_blocked")
+                    self.assertEqual(metric["attempts"], [{"provider": name, "outcome": "redirect_blocked"}])
+                    self.assertEqual([call[1] for call in self.calls], [first_url])
 
     def test_all_failures_preserve_last_provider_code_and_record_each_reason(self):
         self.responses[:] = [(429, {"error": PAGE}), self.jina(url=None)]
         result, metric = self.read()
         self.assertEqual(result["error_type"], "product_page_jina_missing_final_url")
-        self.assertEqual(metric, {"provider": None, "fallbacks": 1, "attempts": [
+        self.assertEqual(metric, {"provider": None, "fallbacks": 1, "error_type": result["error_type"], "attempts": [
             {"provider": "firecrawl", "outcome": "http_429"}, {"provider": "jina", "outcome": "missing_final_url"},
         ]})
 
