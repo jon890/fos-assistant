@@ -301,6 +301,100 @@ test("살아 있는 로그인 넘기기면 그 로그인 카드로 스크롤한�
   await expect(card).toBeInViewport();
 });
 
+const QUESTION_ID = 9_000_601;
+/** 첫 답과 브리핑 답 사이에 두는 긴 답이다. 첫 답 아래 일 카드가 처음에는 화면 밖에 있게 한다 */
+const FILLER_LINE = { ...BRIEFING_LINE, id: 9_000_000_038, content: [TAIL, "", TAIL].join("\n") };
+const LEDGER = { code: "ledger", name: "가계부 담당", icon: null, color: null };
+
+/** 서버 `WorkAskView` 모양의 열린 질문 하나가 든 일 카드다 */
+function questionCard(answerExecutionId: number) {
+  const open = {
+    askId: QUESTION_ID,
+    agent: LEDGER,
+    questions: [
+      {
+        header: "결제 카드",
+        text: "가계부에 어느 카드 결제를 넣을까요?",
+        why: "결제 카드가 둘이에요",
+        multiple: false,
+        options: [
+          { label: "국민카드", emoji: null, description: null, recommended: false },
+          { label: "신한카드", emoji: null, description: null, recommended: true },
+        ],
+        reason: null,
+      },
+    ],
+    state: "OPEN",
+    closedReason: null,
+    answers: null,
+    askedAt: new Date().toISOString(),
+  };
+  const subtask = {
+    subtaskId: 1,
+    name: "가계부에 넣기",
+    agent: LEDGER,
+    state: "NEEDS_ACTION",
+    progress: null,
+    handoffIds: [],
+    approvalIds: [],
+    asks: [open],
+  };
+  return {
+    taskId: null,
+    workId: 88,
+    answerExecutionId,
+    anchorMessageId: null,
+    state: "NEEDS_ACTION",
+    agent: LEDGER,
+    startedAt: new Date().toISOString(),
+    handoffIds: [],
+    approvalIds: [],
+    resultMessageId: null,
+    resultExecutionId: null,
+    summarizing: false,
+    resultDelivery: null,
+    workTitle: "이번 달 가계부 정리",
+    subtasks: [subtask],
+    asks: [open],
+  };
+}
+
+test("맡은 에이전트의 살아 있는 질문이면 그 질문 카드로 스크롤한다", async ({ page }, testInfo) => {
+  const roomId = await openRoom(
+    page,
+    testInfo,
+    async (id) => {
+      const { messages } = (await (await page.request.get(`/api/chat/conversations/${id}/messages/page`)).json()) as {
+        messages: { role: string; executionId: number | null }[];
+      };
+      const executionId = messages.find((message) => message.role === "ASSISTANT")?.executionId;
+      expect(executionId).toBeTruthy();
+      await page.route(`**/api/chat/conversations/${id}/tasks`, (route: Route) =>
+        route.fulfill({ json: { cards: [questionCard(executionId as number)], recheckAt: null, elsewhere: [] } }),
+      );
+    },
+    [FILLER_LINE],
+  );
+  await routeResume(
+    page,
+    (id) => ({
+      outcome: "LIVE",
+      conversationId: id,
+      defaultChat: true,
+      target: { kind: "question", id: String(QUESTION_ID), messageId: null, askIndex: null },
+    }),
+    roomId,
+  );
+  const question = page.locator(`[data-testid="delegated-ask"][data-ask-id="${QUESTION_ID}"]`);
+  await expect(question).toBeAttached();
+  await resumeButton(page).scrollIntoViewIfNeeded();
+  await expect(question).not.toBeInViewport();
+
+  await resumeButton(page).click();
+
+  await expect(question).toBeInViewport();
+});
+
 test("다시 시켰으면 정해 둔 글이 내 말풍선으로 보이고 비서의 답이 시작된다", async ({ page }, testInfo) => {
   const roomId = await openRoom(page, testInfo);
   const calls = await routeResume(

@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 
 /**
  * 알림 진입이 찾아갈 카드다. `elsewhere` 는 다른 대화 줄의 대화 공개 번호, `handoff` 는 넘기기 카드(로그인과 연결 카드 포함)의 넘기기 번호,
- * `approval` 은 승인 카드의 판정 줄 번호, `askIndex` 는 그 답(`message`) 안 선택 카드의 순번이다. 승인과 선택 카드 대상은 아침 브리핑의
+ * `approval` 은 승인 카드의 판정 줄 번호, `question` 은 맡은 에이전트 질문 카드의 물은 실행 번호, `askIndex` 는 그 답(`message`) 안 선택 카드의 순번이다. 승인과 선택 카드 대상은 아침 브리핑의
  * [이어 하기] 가 쓴다(resume-yesterday 설계 「화면(PR2)」)
  */
 export type FlowTarget =
   | { elsewhere: string }
   | { handoff: string }
   | { approval: string }
+  | { question: string }
   | { message: number; askIndex: number };
 
 function flowSelector(target?: FlowTarget): string {
@@ -17,6 +18,8 @@ function flowSelector(target?: FlowTarget): string {
   if ("handoff" in target)
     return `:is([data-handoff-open="${target.handoff}"], [data-handoff-card="${target.handoff}"])`;
   if ("approval" in target) return `[data-approval-open="${target.approval}"]`;
+  if ("question" in target)
+    return `[data-testid="delegated-ask"][data-ask-id="${target.question}"]`;
   if ("askIndex" in target)
     return `[data-message-id="${target.message}"] [data-testid="ask-card"][data-ask-index="${target.askIndex}"]`;
   return `[data-testid="elsewhere-conversation"][data-conversation-id="${target.elsewhere}"]`;

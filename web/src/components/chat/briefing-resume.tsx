@@ -106,7 +106,7 @@ function seekAskCard(messageId: number, askIndex: number, frames = 60) {
 
 /**
  * 살아 있는 카드로 간다. 기본 대화 밖이면 "다른 대화에서 기다리는 것" 의 그 대화 줄로, 선택 카드는 받지 않은 앞 기록이어도 그 카드가 든 답을 열어
- * 답하지 않은 첫 카드로 간다. 승인은 그 카드로 스크롤만 하고 결정하지 않는다(resume-yesterday 스펙 REQ6).
+ * 답하지 않은 첫 카드로, 맡은 에이전트의 질문은 그 질문 카드로 간다. 승인은 그 카드로 스크롤만 하고 결정하지 않는다(resume-yesterday 스펙 REQ6).
  */
 export function goToLiveCard(
   result: ResumeResult,
@@ -124,6 +124,10 @@ export function goToLiveCard(
     scrollToFlowTodo(conversationId, { approval: target.id });
   } else if (target.kind === "handoff" && target.id !== null) {
     scrollToFlowTodo(conversationId, { handoff: target.id });
+  } else if (target.kind === "question" && target.id !== null) {
+    // 질문 카드가 화면에 없으면(접힌 일 카드 등) 대화 흐름의 첫 카드로 간다.
+    if (!scrollToFlowTodo(conversationId, { question: target.id }))
+      scrollToFlowTodo(conversationId);
   } else {
     scrollToFlowTodo(conversationId);
   }
