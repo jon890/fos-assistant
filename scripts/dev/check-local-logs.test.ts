@@ -13,6 +13,7 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   const logs = join(directory, "temporary logs");
   for (const folder of [checks, dev, bin, logs]) mkdirSync(folder, { recursive: true });
   copyFileSync(new URL("./check-local.ts", import.meta.url), join(dev, "check-local.ts"));
+  copyFileSync(new URL("./check-local-select.ts", import.meta.url), join(dev, "check-local-select.ts"));
   mkdirSync(join(directory, "scripts/ci"), { recursive: true });
   copyFileSync(new URL("../ci/ci-paths.mjs", import.meta.url), join(directory, "scripts/ci/ci-paths.mjs"));
   const stdout = Array.from({ length: 65 }, (_, index) => `output-${index + 1}\n`).join("");

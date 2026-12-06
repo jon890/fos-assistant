@@ -45,7 +45,7 @@ import { spawnSync, type SpawnSyncOptions } from "node:child_process";
 import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, rmdirSync, writeSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { classify } from "../ci/ci-paths.mjs";
+import { CATALOG_TEST, catalogInputsChanged, fastPlan } from "./check-local-select.ts";
 
 // 저장소 root 는 이 파일의 두 단계 위다. 셸의 `cd "$(dirname "$0")/../.." && pwd` 처럼 링크를 풀지 않은 경로를 쓴다.
 const ROOT = resolve(dirname(process.argv[1] ?? fileURLToPath(import.meta.url)), "../..");
@@ -61,14 +61,6 @@ type Action = (out: number) => number;
 /** 단계 실패. message 는 실패한 단계 이름이다. main 이 마지막 줄 `실패: <단계>` 로 보인다. */
 class StepFailed extends Error {}
 
-// 인자 카탈로그 계약 자료(test/resources/connector-argument-catalog.json)가 기대는 플러그인 파일이다.
-const CATALOG_INPUT = /^connectors\/[^/]+\/(?:\.claude-plugin\/plugin\.json|CHANGELOG\.md|assistant\.json)$/;
-const CATALOG_TEST = "test_connector_argument_labels.ConnectorArgumentLabelsTest.test_consumer_fixture_matches_actual_python_producer";
-
-/** 바뀐 파일 가운데 인자 카탈로그 계약 자료를 낡게 할 수 있는 플러그인 파일이 있는가. 비교 기준이 없으면(null) 돌린다. */
-export function catalogInputsChanged(files: string[] | null): boolean {
-  return files === null || files.some(file => CATALOG_INPUT.test(file));
-}
 
 /** 명령 하나를 돌려 종료 코드를 돌려준다. out 이 있으면 표준 출력과 오류를 그 fd 로 보낸다. */
 function run(command: string, args: string[], options: SpawnSyncOptions = {}, out?: number): number {
@@ -122,25 +114,6 @@ export function tail(log: string, count = 40): string {
   return lines.slice(-count).join("\n") + (ends ? "\n" : "");
 }
 
-/** --fast 가 바뀐 경로로 정한 단계별 실행 여부와, 건너뛴 단계의 까닭. */
-export type FastPlan = { web: boolean; gradle: boolean; quality: boolean; skipped: string[] };
-
-/**
- * 바뀐 파일 목록으로 --fast 의 단계를 고른다. files 가 null(비교 기준 없음)이거나 비면 모두 돈다.
- * 판정은 CI 의 classify 를 그대로 쓴다. CI 가 돌리지 않을 검사를 로컬에서도 기다리지 않게 하려는 것이다.
- */
-export function fastPlan(files: string[] | null, all = false): FastPlan {
-  if (all || files === null) return { web: true, gradle: true, quality: true, skipped: [] };
-  const result = classify(files);
-  const web = result.web.run;
-  const quality = result.quality.run;
-  const gradle = quality && result.backend.run;
-  const skipped: string[] = [];
-  if (!web) skipped.push("web-install, web-typecheck, web-test, 품질의 ESLint 와 Prettier (CI 의 web job 입력이 바뀌지 않음)");
-  if (!gradle) skipped.push("arch-test, 품질의 Gradle 검사 (CI 의 backend 와 quality job 입력이 함께 바뀌지 않음)");
-  if (!quality) skipped.push("quality (CI 의 quality job 입력이 바뀌지 않음)");
-  return { web, gradle, quality, skipped };
-}
 
 /** origin/main 과의 공통 조상부터 작업 트리까지 바뀐 파일과 추적하지 않은 파일. 비교 기준을 구하지 못하면 null. */
 function changedSinceBase(): string[] | null {

@@ -44,7 +44,7 @@ export const NON_REQUIRED = "claude-review";
 export const DEFAULT_RULES = {
   sharedPaths: [
     "(^|/)(build\\.gradle\\.kts|settings\\.gradle\\.kts|gradle\\.properties|package\\.json|pnpm-lock\\.yaml|pnpm-workspace\\.yaml|bun\\.lockb?|Dockerfile|[^/]*\\.Dockerfile|libs\\.versions\\.toml|gradle-wrapper\\.properties|pyproject\\.toml|requirements[^/]*\\.txt)$",
-    "^(\\.github/workflows/|scripts/(ci|pr)/(?![^/]*\\.test\\.)|scripts/dev/check-local\\.ts$)",
+    "^(\\.github/workflows/|scripts/(ci|pr)/(?![^/]*\\.test\\.)|scripts/dev/check-local(-select)?\\.ts$)",
   ],
   sharedGroups: {
     migration: "^backend/src/main/(resources/db/migration/|java/db/migration/)",

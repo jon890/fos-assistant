@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { catalogInputsChanged, fastPlan } from "./check-local.ts";
+import { catalogInputsChanged, fastPlan } from "./check-local-select.ts";
 
 test("문서만 바꾸면 웹 단계와 Gradle 품질 검사, 품질 단계를 모두 건너뛴다", () => {
   const plan = fastPlan(["docs/prd.md", "AGENTS.md", "backend/docs/data-schema.md"]);
