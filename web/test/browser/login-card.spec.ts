@@ -368,6 +368,8 @@ test("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저
   await card.getByLabel("아이디").fill("fos-test-user");
   await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
   await card.getByRole("button", { name: "로그인" }).click();
+  // 제출 전 칸 화면에도 작은 「화면에서 직접 할게요」 가 있다. 칸이 사라져 바뀐 화면을 그린 뒤에 잰다
+  await expect(card.getByLabel("아이디")).toHaveCount(0);
 
   // 스펙 DECISION64: 원격 화면은 사람이 누를 때만 연다
   const direct = card.getByRole("button", { name: "화면에서 직접 할게요" });
