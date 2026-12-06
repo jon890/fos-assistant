@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
+import type { ControlPlaneResult } from "@/lib/control-plane-result";
+import type { Memory } from "@/components/memory/memory-list";
 import { readJsonBody } from "@/lib/json-body";
 import { errorResponse } from "@/lib/api-response";
 
@@ -18,7 +20,7 @@ function invalid() {
   );
 }
 
-function response(result: Awaited<ReturnType<typeof callControlPlane>>) {
+function response(result: ControlPlaneResult<Memory | null>) {
   if (!result.ok)
     return errorResponse(result.code, result.message, result.status);
   return result.data === null
@@ -35,8 +37,8 @@ export async function PATCH(
   const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;
   return response(
-    await callControlPlane(`/api/v1/memories/${id}`, {
-      method: "PATCH",
+    await callContract("patch", "/api/v1/memories/{id}", {
+      params: { id },
       body: parsed.body,
     }),
   );
@@ -50,6 +52,8 @@ export async function DELETE(
   return id === null
     ? invalid()
     : response(
-        await callControlPlane(`/api/v1/memories/${id}`, { method: "DELETE" }),
+        await callContract("delete", "/api/v1/memories/{id}", {
+          params: { id },
+        }),
       );
 }

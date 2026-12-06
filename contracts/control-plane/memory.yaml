@@ -625,6 +625,15 @@ components:
       - expectedRevision
     DocumentView:
       type: object
+      required:
+      - id
+      - collection
+      - documentKey
+      - title
+      - revision
+      - updatedAt
+      - archived
+      - content
       properties:
         id:
           type: integer
@@ -633,6 +642,7 @@ components:
           type: string
         documentKey:
           type: string
+          nullable: true
         title:
           type: string
         revision:
@@ -677,6 +687,15 @@ components:
       - expectedRevision
     DocumentSummaryView:
       type: object
+      required:
+      - id
+      - collection
+      - documentKey
+      - title
+      - revision
+      - updatedAt
+      - archived
+      - provenance
       properties:
         id:
           type: integer
@@ -685,6 +704,7 @@ components:
           type: string
         documentKey:
           type: string
+          nullable: true
         title:
           type: string
         revision:
@@ -704,10 +724,7 @@ components:
       type: object
       properties:
         scope:
-          type: string
-          enum:
-          - USER
-          - GROUP
+          $ref: '#/components/schemas/MemoryScope'
         title:
           type: string
           maxLength: 200
@@ -722,12 +739,34 @@ components:
       - title
     MemoryView:
       type: object
+      required:
+      - id
+      - scope
+      - ownerUserId
+      - groupId
+      - title
+      - content
+      - alwaysInject
+      - status
+      - proposedByExecutionId
+      - acceptedByUserId
+      - acceptedAt
+      - createdAt
+      - updatedAt
+      - omittedFromContext
+      - sourceAgentName
+      - sourceAgentDeleted
+      - archivable
+      - unreadable
+      - documentProposal
+      - proposedDocumentTargetId
+      - provenance
       properties:
         id:
           type: integer
           format: int64
         scope:
-          type: string
+          $ref: '#/components/schemas/MemoryScope'
         ownerUserId:
           type: integer
           nullable: true
@@ -788,6 +827,11 @@ components:
     ProvenanceView:
       type: object
       description: 출처 표시 하나다. conversationId 와 executionId 가 둘 다 null 이면 링크 없이 표시만 보인다
+      required:
+      - kind
+      - at
+      - conversationId
+      - executionId
       properties:
         kind:
           type: string
@@ -841,6 +885,15 @@ components:
       - content
     MaintenanceCandidateView:
       type: object
+      required:
+      - id
+      - memoryId
+      - scope
+      - title
+      - action
+      - summary
+      - archivable
+      - proposedAt
       properties:
         id:
           type: integer
@@ -849,7 +902,7 @@ components:
           type: integer
           format: int64
         scope:
-          type: string
+          $ref: '#/components/schemas/MemoryScope'
         title:
           type: string
         action:
@@ -863,6 +916,9 @@ components:
           format: date-time
     CollectionView:
       type: object
+      required:
+      - key
+      - displayName
       properties:
         key:
           type: string
@@ -870,6 +926,12 @@ components:
           type: string
     MemoryUseView:
       type: object
+      required:
+      - executionId
+      - memoryId
+      - title
+      - scope
+      - toolCallIds
       properties:
         executionId:
           type: integer
@@ -880,8 +942,13 @@ components:
         title:
           type: string
         scope:
-          type: string
+          $ref: '#/components/schemas/MemoryScope'
         toolCallIds:
           type: array
           items:
             type: string
+    MemoryScope:
+      type: string
+      enum:
+      - USER
+      - GROUP

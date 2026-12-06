@@ -523,6 +523,8 @@ paths:
     $ref: './internal.yaml#/paths/~1internal~1hermes~1connector-policy'
   /internal/hermes/found-links:
     $ref: './internal.yaml#/paths/~1internal~1hermes~1found-links'
+  /internal/hermes/product-page-browser:
+    $ref: './internal.yaml#/paths/~1internal~1hermes~1product-page-browser'
   /internal/hermes/generated-image:
     $ref: './internal.yaml#/paths/~1internal~1hermes~1generated-image'
   /internal/hermes/image-source:

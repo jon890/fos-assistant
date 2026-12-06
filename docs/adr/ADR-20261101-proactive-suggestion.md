@@ -12,6 +12,8 @@
   - [ADR-093](../../backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md) 의 문제 후보 필드와 결정적 검사, [ADR-20261008 / check-finding-reaction](archive/ADR-20261008-check-finding-reaction.md) 의 발견 단추는 제안과 반응으로 옮긴다
   - [ADR-072](ADR-072-먼저-알리기의-기본값은-알리지-않음이고-control-plane-기록에서-정한-신호만-화면-안에-올린다.md) 의 지금 화면 숨김·미루기 현재값 테이블(`attention_control`)과 사건 테이블(`attention_event`)은 반응 기록으로 합친다. 기본값이 알리지 않음이라는 결정은 그대로다
 
+- **대체된 부분**: 깨우기의 읽기 전용 도구 경계는 [ADR-20261203 / unattended-tools](ADR-20261203-unattended-tools.md) 이 계기별 도구 판정으로 대체했다. 제안 저장과 반응 기록의 결정은 이 ADR 에 있다. 기본 대화에서 결과와 제안을 보는 흐름은 [먼저 살펴보기](../features/proactive/proactive/README.md) 가 갖는다.
+
 ### 결정
 
 **먼저 살펴보기는 네 걸음만 남긴다.**

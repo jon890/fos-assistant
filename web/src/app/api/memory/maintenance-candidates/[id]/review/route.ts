@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-response";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 
 /** 정비 후보를 「맞음」(CORRECT) 이나 「아님」(INCORRECT) 으로 확인한다. 기억은 바뀌지 않고 성공하면 본문 없이 204 다. */
@@ -24,9 +24,10 @@ export async function PUT(
       "확인 결과가 올바르지 않아요.",
       400,
     );
-  const result = await callControlPlane(
-    `/api/v1/memory/maintenance-candidates/${Number(id)}/review`,
-    { method: "PUT", body: { review } },
+  const result = await callContract(
+    "put",
+    "/api/v1/memory/maintenance-candidates/{id}/review",
+    { params: { id: Number(id) }, body: { review } },
   );
   return result.ok
     ? new NextResponse(null, { status: 204 })
