@@ -190,16 +190,16 @@ public class ChatService {
     public ChatTurn runScheduledTurn(
         CurrentUser owner, Long conversationId, TurnHandle handle, String notice, String instruction, ModelTier tier,
         Consumer<ChatEvent> onEvent) {
-        return runScheduledTurn(owner, conversationId, handle, notice, instruction, tier, null, onEvent);
+        return runScheduledTurn(owner, conversationId, handle, instruction, new TurnIntent.Scheduled(notice, tier), onEvent);
     }
 
 
-    /** 위와 같고 {@code inputSuffix} 를 Hermes 입력 끝에만 붙인다. 질문 글에는 넣지 않는다(docs/features/proactive/spending-review/design.md 의 「발화」). */
-    public ChatTurn runScheduledTurn(CurrentUser owner, Long conversationId, TurnHandle handle, String notice, String instruction,
-        ModelTier tier, String inputSuffix, Consumer<ChatEvent> onEvent) {
+    /** 예약 작업 종류를 turn 에 넘겨 결과 답의 표시를 정한다. */
+    public ChatTurn runScheduledTurn(CurrentUser owner, Long conversationId, TurnHandle handle, String instruction,
+        TurnIntent.Scheduled scheduled, Consumer<ChatEvent> onEvent) {
         Routed routed = chatTurnRouting.route(owner, conversationId, instruction, null, List.of());
         ChatTurn turn = chatTurnRunner.runTurn(
-            owner, routed, instruction, new TurnIntent.Scheduled(notice, tier, inputSuffix), onEvent, true, handle);
+            owner, routed, instruction, scheduled, onEvent, true, handle);
         onEvent.accept(ChatTurnCompletion.eventOf(turn));
         return turn;
     }
