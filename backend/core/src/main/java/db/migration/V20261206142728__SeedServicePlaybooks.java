@@ -15,10 +15,10 @@ import org.flywaydb.core.api.migration.Context;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 /** 전환 시점의 playbook 원문을 빈 공용 파일에 한 번 채운다. */
-public class V20261204150033__SeedServicePlaybooks extends BaseJavaMigration {
+public class V20261206142728__SeedServicePlaybooks extends BaseJavaMigration {
 
     private static final String DIRECTORY = "/playbooks/";
-    private static final String SUFFIX = "-seed-20261204150033";
+    private static final String SUFFIX = "-seed-20261206142728";
     private static final String RESOURCES = "classpath*:playbooks/*" + SUFFIX + "/**/*.md";
     private static final String EXISTING = """
         SELECT document_key, content FROM memory
@@ -102,7 +102,7 @@ public class V20261204150033__SeedServicePlaybooks extends BaseJavaMigration {
     /** 이번 마이그레이션의 전용 폴더만 읽으므로 다음 배포에서 추가한 파일은 초기값에 들어가지 않는다. */
     public static Map<String, Map<String, String>> originals() {
         Map<String, Map<String, String>> sites = new TreeMap<>();
-        var resources = new PathMatchingResourcePatternResolver(V20261204150033__SeedServicePlaybooks.class.getClassLoader());
+        var resources = new PathMatchingResourcePatternResolver(V20261206142728__SeedServicePlaybooks.class.getClassLoader());
         try {
             for (var resource : resources.getResources(RESOURCES)) {
                 String url = resource.getURL().toExternalForm();

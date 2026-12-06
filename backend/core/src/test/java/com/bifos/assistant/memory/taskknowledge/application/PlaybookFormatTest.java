@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
-import db.migration.V20261204150033__SeedServicePlaybooks;
+import db.migration.V20261206142728__SeedServicePlaybooks;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 class PlaybookFormatTest {
 
     private static List<Playbook> seed() {
-        return V20261204150033__SeedServicePlaybooks.originals().entrySet().stream()
+        return V20261206142728__SeedServicePlaybooks.originals().entrySet().stream()
             .map(entry -> PlaybookFormat.parse(entry.getKey(), entry.getValue())).toList();
     }
 

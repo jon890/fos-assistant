@@ -1,6 +1,6 @@
 package com.bifos.assistant.testsupport;
 
-import db.migration.V20261204150033__SeedServicePlaybooks;
+import db.migration.V20261206142728__SeedServicePlaybooks;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import lombok.AccessLevel;
@@ -12,7 +12,7 @@ public final class TestPlaybookData {
 
     public static void seed(JdbcTemplate jdbc) {
         jdbc.execute((ConnectionCallback<Void>)connection -> {
-            V20261204150033__SeedServicePlaybooks.seed(connection);
+            V20261206142728__SeedServicePlaybooks.seed(connection);
             return null;
         });
     }

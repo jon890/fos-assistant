@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
-import db.migration.V20261204150033__SeedServicePlaybooks;
+import db.migration.V20261206142728__SeedServicePlaybooks;
 import java.sql.DriverManager;
 import java.util.List;
 import java.util.UUID;
@@ -22,10 +22,10 @@ class ServicePlaybookSeedTest {
     @DisplayName("초기화는 비어 있는 파일만 채우고 원문 수정과 보관 상태 및 이력을 보존한다")
     void seedsWithoutReplacingExistingFiles() throws Exception {
         String url = "jdbc:h2:mem:playbooks-" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
-        Flyway.configure().dataSource(url, "sa", "").target("20261204150032").load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target("20261206142727").load().migrate();
         var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, "sa", ""));
         try (var connection = DriverManager.getConnection(url, "sa", "")) {
-            V20261204150033__SeedServicePlaybooks.seed(connection);
+            V20261206142728__SeedServicePlaybooks.seed(connection);
         }
         String main = PlaybookFormat.documentKey("naver-shopping", PlaybookFormat.MAIN);
         var original = jdbc.queryForMap("select id, content from memory where document_key = ?", main);
