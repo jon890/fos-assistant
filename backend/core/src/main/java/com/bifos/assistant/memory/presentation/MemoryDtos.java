@@ -133,7 +133,6 @@ public final class MemoryDtos {
         }
     }
 
-
     /** 출처별 한꺼번에 지우기의 요청이다. 사람이 고르는 표시는 바깥 글과 사람이 묻지 않은 실행 둘이다. */
     public record ForgetByProvenanceRequest(@NotNull ForgetProvenanceKind kind) {
     }
@@ -154,11 +153,9 @@ public final class MemoryDtos {
         }
     }
 
-
     /** 되돌리기 시간 안의 합치기다. 합치기 기록 번호, 합친 수, 되돌릴 수 있는 마지막 때. */
     public record MergeView(Long captureId, int count, Instant undoableUntil) {
     }
-
 
     /** 버전 하나다. 지운 버전은 제목, 요약, 본문 없이 {@code erased} 와 지운 때만 낸다. {@code reason} 은 적힌 까닭이 없으면 바뀐 종류다. */
     public record RevisionView(

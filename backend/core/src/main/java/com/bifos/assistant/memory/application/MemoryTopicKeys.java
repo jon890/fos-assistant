@@ -22,6 +22,7 @@ final class MemoryTopicKeys {
     private static final int TAIL_LENGTH = 6;
     private static final SecureRandom RANDOM = new SecureRandom();
 
+
     /**
      * 넣은 주제 문서인 기억 항목에 key 가 없으면 준다. 번호를 얻은 뒤 같은 트랜잭션에서 부른다. 지식 문서와 주제 문서가 아닌 줄, 이미 key 가 있는 줄은 그대로 둔다.
      */

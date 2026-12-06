@@ -128,7 +128,9 @@ export function MemoryList({
     .filter((memory) => memory.status === "PROPOSED")
     .sort(byRecent);
   const accepted = memories
-    .filter((memory) => memory.status === "ACCEPTED" && !shownInDocumentsTab(memory))
+    .filter(
+      (memory) => memory.status === "ACCEPTED" && !shownInDocumentsTab(memory),
+    )
     .filter((memory) => matchesFilter(memory, filter))
     .sort(byRecent);
   const current = MEMORY_FILTERS.find((option) => option.key === filter)!;

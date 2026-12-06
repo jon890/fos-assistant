@@ -133,7 +133,7 @@ class MemoryTopicKeyTest {
     void reservedKeyRejectedByDocumentApi() {
         assertThatThrownBy(() -> memories.createDocument(DAD, MemoryCollection.KNOWLEDGE.key(), "memory-12", "제목", "본문"))
             .isInstanceOf(ApiException.class)
-            .extracting(ex -> ((ApiException) ex).code())
+            .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.VALIDATION_FAILED);
     }
 

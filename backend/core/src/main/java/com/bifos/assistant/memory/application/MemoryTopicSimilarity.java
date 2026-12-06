@@ -57,7 +57,7 @@ public class MemoryTopicSimilarity {
             return List.of();
         }
         List<Memory> candidates = memories.findAll(
-                MemoryQueries.activePersonalTopics(user.id(), access.unrestricted() ? null : access.collections()), Sort.by("id"))
+            MemoryQueries.activePersonalTopics(user.id(), access.unrestricted() ? null : access.collections()), Sort.by("id"))
             .stream()
             .filter(Memory::readable)
             .toList();

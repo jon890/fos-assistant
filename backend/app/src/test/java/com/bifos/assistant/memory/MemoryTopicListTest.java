@@ -221,10 +221,10 @@ class MemoryTopicListTest {
         Long fact = remember("음식", "매운 음식을 못 먹는다", null);
 
         assertThatThrownBy(() -> controller.archive(group)).isInstanceOf(ApiException.class)
-            .extracting(ex -> ((ApiException) ex).code()).isEqualTo(ErrorCode.MEMORY_NOT_FOUND);
+            .extracting(ex -> ((ApiException)ex).code()).isEqualTo(ErrorCode.MEMORY_NOT_FOUND);
         when(currentUser.require()).thenReturn(KID);
         assertThatThrownBy(() -> controller.archive(fact)).isInstanceOf(ApiException.class)
-            .extracting(ex -> ((ApiException) ex).code()).isEqualTo(ErrorCode.MEMORY_NOT_FOUND);
+            .extracting(ex -> ((ApiException)ex).code()).isEqualTo(ErrorCode.MEMORY_NOT_FOUND);
     }
 
 
@@ -243,7 +243,7 @@ class MemoryTopicListTest {
         assertThat(repository.findById(fact).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
         assertThat(knowledge.archive(DAD, MemoryAccess.of(Set.of(MemoryCollection.KNOWLEDGE.key())),
             new KnowledgeArchiveRequest(fact, EXECUTIONS.incrementAndGet(), 77L, false)).outcome())
-            .as("그 실행이 받지 않는 collection 의 기억은 보관하지 못한다")
-            .isEqualTo(Outcome.TARGET_NOT_FOUND);
+                .as("그 실행이 받지 않는 collection 의 기억은 보관하지 못한다")
+                .isEqualTo(Outcome.TARGET_NOT_FOUND);
     }
 }
