@@ -101,6 +101,7 @@ public record LoginCardState(
     public record Captcha(String image, String refresh) {
     }
 
+
     /** 고른 간편 로그인의 계정 사이트와 그 이름, 고른 단추에서 뗀 이름이다. */
     public record Provider(String site, String siteName, String name) {
     }
