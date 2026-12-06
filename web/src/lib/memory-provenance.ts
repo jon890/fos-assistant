@@ -1,17 +1,11 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
+
 /**
  * 기억과 문서가 어디서 알게 된 것인지의 표시다. 칸의 뜻은 backend 의 `ProvenanceLink` 가, 붙는 조건은
  * `docs/features/memory/memory/README.md` 의 「출처 표시」 가 갖는다.
  */
-export type ProvenanceKind = "EXTERNAL" | "UNATTENDED" | "CLEANUP";
-
-export type ProvenanceMark = {
-  kind: ProvenanceKind;
-  at: string;
-  /** 대화 화면이 여는 대화(기본 대화방)의 공개 식별자다. */
-  conversationId?: string | null;
-  /** 대화 화면이 없는 지난 대화면 그 실행 기록 화면으로 연다. */
-  executionId?: number | null;
-};
+export type ProvenanceMark = components["schemas"]["ProvenanceView"];
+export type ProvenanceKind = ProvenanceMark["kind"];
 
 const LABELS: Record<ProvenanceKind, string> = {
   EXTERNAL: "메일이나 웹을 읽은 대화에서 기억함",

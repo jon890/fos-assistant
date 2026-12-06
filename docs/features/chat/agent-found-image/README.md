@@ -12,11 +12,13 @@ covers: `backend/core/src/main/java/com/bifos/assistant/chat/conversation/applic
 
 ## 상품 페이지 읽기
 
-상품 사진용 도구는 먼저 무료 Firecrawl로 HTML을 읽고, 공급자 한도나 시간 초과 등으로 읽지 못하면 키 없이 Jina Reader로 이어 읽는다. 설치할 때 `FOS_PRODUCT_PAGE_PROVIDERS`에 `jina,firecrawl`처럼 쉼표로 구분한 공급자 이름을 주면 순서를 바꾸거나 일부를 뺄 수 있다. 두 공급자 모두 요청 주소와 응답이 알려 준 최종 주소에 같은 주소 안전 검사와 웹사이트 정책을 적용한다. 상품 페이지 자체의 4xx 응답이나 이동한 주소가 차단된 경우에는 그 자리에서 멈춘다. 무료 공급자에서 모두 못 읽으면 다른 판매처나 사진 주소를 안내한다.
+상품 사진용 도구는 먼저 무료 Firecrawl로 HTML을 읽고, 공급자 한도나 시간 초과 등으로 읽지 못하면 키 없이 Jina Reader로 이어 읽는다. 설치할 때 `FOS_PRODUCT_PAGE_PROVIDERS`에 `jina,firecrawl`처럼 쉼표로 구분한 공급자 이름을 주면 순서를 바꾸거나 일부를 뺄 수 있다. 두 공급자에서 모두 다음 공급자로 넘어갈 수 있는 실패가 나면, 켜져 있고 에이전트 사용이 허용된 사용자의 브라우저에서 묻지 않고 읽는다. 세 경로 모두 요청 주소와 응답이 알려 준 최종 주소에 같은 웹 안전 검사를 적용한다. 판매처가 4xx로 답했거나 이동한 주소가 차단되면 그 자리에서 멈춘다. 브라우저까지 읽을 수 없으면 다른 판매처나 사진 주소를 안내한다.
+
+공급자 목록에 하나만 두면 그 공급자가 실패했을 때 다른 판매처나 사진 주소를 안내한다.
 
 Jina Reader는 JSON 응답으로 받는다. HTML을 요청하면 `data.html`에 원문, `data.url`에 최종 주소가 온다. 대상 사이트의 HTTP 오류는 `data.warning`에 표시되므로 Reader API 자체의 응답 상태와 구분한다. [Reader API](https://r.jina.ai/docs), [응답 변환 코드](https://github.com/jina-ai/reader/blob/a9c8d46c1e4f8a2f4a4fe19e0f154c115d2aa974/src/services/snapshot-formatter.ts)
 
-Hermes 로그의 `product_page_read ` 뒤에 호출당 JSON 한 줄을 남긴다. 성공한 공급자, 넘김 횟수, 시도한 공급자별 결과를 담는다. 예를 들어 `http_429`는 공급자 한도, `origin_503`은 판매처 응답, `timeout`은 읽기 시간 초과다. 주소가 막히거나 무료 읽기가 꺼지는 등 공급자 요청 전에 멈춘 이유도 `error_type`에서 확인할 수 있다. 로그에는 페이지 주소와 본문을 넣지 않는다. 결과 hook은 `_read`를 빼고 모델에 페이지 기준 주소와 사진 후보를 전달한다.
+Hermes 로그의 `product_page_read ` 뒤에 호출당 JSON 한 줄을 남긴다. 성공한 공급자, 넘김 횟수, 시도한 공급자별 결과를 담는다. 사용자 브라우저로 읽은 공급자는 `browser`다. 예를 들어 `http_429`는 공급자 한도, `origin_503`은 판매처 응답, `timeout`은 읽기 시간 초과다. 주소가 막히거나 무료 읽기가 꺼지는 등 공급자 요청 전에 멈춘 이유도 `error_type`에서 확인할 수 있다. 로그에는 페이지 주소와 본문을 넣지 않는다. 결과 hook은 `_read`를 빼고 모델에 페이지 기준 주소와 사진 후보를 전달한다.
 
 관리자는 로그에서 이 표지 뒤 JSON만 줄마다 뽑아 `product-page-reads.jsonl`에 모은 뒤 DuckDB에서 다음 쿼리로 기간별 공급자 호출 수와 실패율을 본다. 집계는 실제 공급자 요청만 센다. `paid_tier`는 공급자가 유료로 설정되어 실제 요청하지 않은 경우다.
 

@@ -12,8 +12,8 @@ export function MemoryReviewSection({
   onToggle,
   onChanged,
 }: {
-  proposals: Memory[];
-  documents: MemoryDocument[];
+  proposals: readonly Memory[];
+  documents: readonly MemoryDocument[];
   openId: number | null;
   readAt: string;
   onToggle(id: number): void;

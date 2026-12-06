@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -180,7 +181,8 @@ class MemoryCaptureForgetApiTest {
             .andExpect(jsonPath("$[0].undoable").value(true));
         MemoryCapture capture = captures.findAll().getFirst();
 
-        mvc.perform(post("/api/v1/memory-captures/" + capture.id() + "/undo")).andExpect(status().isOk());
+        mvc.perform(post("/api/v1/memory-captures/" + capture.id() + "/undo"))
+            .andExpect(status().isOk()).andExpect(matchesContract("memory"));
         int revision = memoryRepository.findById(memory.id()).orElseThrow().revision();
         mvc.perform(post("/api/v1/memory-captures/" + capture.id() + "/undo")).andExpect(status().isOk());
 
@@ -202,7 +204,8 @@ class MemoryCaptureForgetApiTest {
         chat.send(dad, conversation.id(), "고마워", null);
 
         assertThat(memoryRepository.findById(memory.id())).isEmpty();
-        mvc.perform(post("/api/v1/memory-captures/" + capture.id() + "/undo")).andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/memory-captures/" + capture.id() + "/undo"))
+            .andExpect(status().isConflict()).andExpect(matchesContract("memory"));
         mvc.perform(get(listPath()))
             .andExpect(jsonPath("$.length()").value(1))
             .andExpect(jsonPath("$[0].kind").value("FORGOTTEN"))
