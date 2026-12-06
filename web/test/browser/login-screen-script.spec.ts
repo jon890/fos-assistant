@@ -3,12 +3,12 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 /**
- * Control Plane 이 로그인 화면을 판단에 넘기려고 읽는 식(`backend/src/main/resources/browser/login-screen.js`)을 실제 Chrome 에서 돌린다.
+ * Control Plane 이 로그인 화면을 판단에 넘기려고 읽는 식(`backend/core/src/main/resources/browser/login-screen.js`)을 실제 Chrome 에서 돌린다.
  * 화면 요약이 보이는 글과 요소만 담고 칸 값을 담지 않는지, 요소 찾기와 초점이 같은 문서의 같은 요소에만 되는지 본다
  * (docs/features/browser/in-chat-login/design.md 의 「PR8 화면 요약」, 「PR8 값 넣기와 제출의 경계」). 서버를 부르지 않는다.
  */
 const SOURCE = readFileSync(
-  join(import.meta.dirname, "../../../backend/src/main/resources/browser/login-screen.js"),
+  join(import.meta.dirname, "../../../backend/core/src/main/resources/browser/login-screen.js"),
   "utf8",
 );
 

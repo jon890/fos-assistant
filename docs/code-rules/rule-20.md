@@ -2,7 +2,7 @@
 
 MessageDigest 생성은 Sha256만 맡는다.
 
-검사: [MESSAGE_DIGEST_ONLY_IN_SHA256](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [MESSAGE_DIGEST_ONLY_IN_SHA256](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -14,5 +14,5 @@ MessageDigest 생성은 Sha256만 맡는다.
 
 ## 이 저장소의 사례
 
-[Sha256.java](../../backend/src/main/java/com/bifos/assistant/shared/util/Sha256.java)에서 확인한다.
+[Sha256.java](../../backend/core/src/main/java/com/bifos/assistant/shared/util/Sha256.java)에서 확인한다.
 Sha256이 MessageDigest의 생성과 SHA-256 계산을 모은다.

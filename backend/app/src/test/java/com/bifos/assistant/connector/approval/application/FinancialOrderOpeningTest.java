@@ -60,7 +60,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 class FinancialOrderOpeningTest extends FinancialConnectorTestBase {
     static final String PREPARE_TOOL = "mcp__tossinvest__prepare_trade";
     static final String EXECUTION_TOOL = "mcp__tossinvest__create_order";
-    static final String ROTATED_DIGEST_KEY = "src/test/resources/financial/test-digest-rotated.key";
+    static final String ROTATED_DIGEST_KEY = "core/src/testFixtures/resources/financial/test-digest-rotated.key";
     @Autowired
     ConnectorPolicyService publicPolicy;
     @Autowired

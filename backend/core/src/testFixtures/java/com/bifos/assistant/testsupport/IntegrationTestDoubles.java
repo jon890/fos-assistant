@@ -6,9 +6,10 @@ import com.bifos.assistant.chat.artifact.infra.LinkImageFetcher;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.io.IOException;
-import java.net.URISyntaxException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
@@ -230,14 +231,23 @@ public class IntegrationTestDoubles {
     }
 
 
+    private static Path sampleCatalogFile;
+
+
     private static Path sampleCatalog() {
         try {
-            Path file = Path.of(IntegrationTestDoubles.class
-                .getResource("/pricing/models-dev-sample.json")
-                .toURI());
-            Files.setLastModifiedTime(file, FileTime.from(SAMPLE_PRICE_CATALOG_MODIFIED_AT));
-            return file;
-        } catch (URISyntaxException | IOException ex) {
+            // testFixtures 는 jar 라 classpath URI 를 파일로 열 수 없다. 수정 시각을 박을 복사본을 둔다.
+            if (sampleCatalogFile == null) {
+                Path file = Files.createTempFile("models-dev-sample", ".json");
+                file.toFile().deleteOnExit();
+                try (InputStream in = IntegrationTestDoubles.class.getResourceAsStream("/pricing/models-dev-sample.json")) {
+                    Files.copy(in, file, StandardCopyOption.REPLACE_EXISTING);
+                }
+                sampleCatalogFile = file;
+            }
+            Files.setLastModifiedTime(sampleCatalogFile, FileTime.from(SAMPLE_PRICE_CATALOG_MODIFIED_AT));
+            return sampleCatalogFile;
+        } catch (IOException ex) {
             throw new IllegalStateException(ex);
         }
     }

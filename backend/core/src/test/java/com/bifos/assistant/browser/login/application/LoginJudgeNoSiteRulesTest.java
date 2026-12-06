@@ -20,23 +20,23 @@ class LoginJudgeNoSiteRulesTest {
 
     /** 로그인 화면을 판단하고, 간편 로그인 단추를 고르고 따라가는 코드다. */
     private static final List<String> FILES = List.of(
-        "src/main/resources/browser/login-screen.js",
-        "src/main/resources/browser/login-judge.txt",
-        "src/main/java/com/bifos/assistant/browser/login/application/LoginJudge.java",
-        "src/main/java/com/bifos/assistant/browser/login/application/JudgeSlot.java",
-        "src/main/java/com/bifos/assistant/browser/login/application/LoginJudgmentReader.java",
-        "src/main/java/com/bifos/assistant/browser/login/application/LoginScreenScript.java",
-        "src/main/java/com/bifos/assistant/browser/login/application/LoginElements.java",
-        "src/main/java/com/bifos/assistant/browser/login/application/LoginJudging.java",
-        "src/main/java/com/bifos/assistant/browser/login/application/LoginFill.java",
-        "src/main/java/com/bifos/assistant/browser/login/application/LoginApprovals.java",
-        "src/main/java/com/bifos/assistant/browser/login/application/LoginEntry.java",
-        "src/main/java/com/bifos/assistant/browser/login/application/ProviderRelogin.java",
-        "src/main/java/com/bifos/assistant/browser/login/application/LoginCards.java",
-        "src/main/java/com/bifos/assistant/browser/login/application/ProviderLogins.java",
-        "src/main/java/com/bifos/assistant/browser/login/application/ProviderSteps.java",
-        "src/main/java/com/bifos/assistant/browser/login/application/ProviderStage.java",
-        "src/main/java/com/bifos/assistant/browser/login/application/ProviderWatch.java");
+        "core/src/main/resources/browser/login-screen.js",
+        "core/src/main/resources/browser/login-judge.txt",
+        "core/src/main/java/com/bifos/assistant/browser/login/application/LoginJudge.java",
+        "core/src/main/java/com/bifos/assistant/browser/login/application/JudgeSlot.java",
+        "core/src/main/java/com/bifos/assistant/browser/login/application/LoginJudgmentReader.java",
+        "core/src/main/java/com/bifos/assistant/browser/login/application/LoginScreenScript.java",
+        "core/src/main/java/com/bifos/assistant/browser/login/application/LoginElements.java",
+        "core/src/main/java/com/bifos/assistant/browser/login/application/LoginJudging.java",
+        "core/src/main/java/com/bifos/assistant/browser/login/application/LoginFill.java",
+        "core/src/main/java/com/bifos/assistant/browser/login/application/LoginApprovals.java",
+        "core/src/main/java/com/bifos/assistant/browser/login/application/LoginEntry.java",
+        "core/src/main/java/com/bifos/assistant/browser/login/application/ProviderRelogin.java",
+        "core/src/main/java/com/bifos/assistant/browser/login/application/LoginCards.java",
+        "core/src/main/java/com/bifos/assistant/browser/login/application/ProviderLogins.java",
+        "core/src/main/java/com/bifos/assistant/browser/login/application/ProviderSteps.java",
+        "core/src/main/java/com/bifos/assistant/browser/login/application/ProviderStage.java",
+        "core/src/main/java/com/bifos/assistant/browser/login/application/ProviderWatch.java");
     /** 간편 로그인을 내주는 흔한 서비스 이름이다. 이 테스트만 이 목록을 갖는다. */
     private static final List<String> SERVICES = List.of("카카오", "kakao", "네이버", "naver", "구글", "google", "애플", "apple", "페이스북", "facebook",
         "페이코", "payco", "토스", "toss", "깃허브", "github", "라인", "line.me", "microsoft", "x.com", "twitter");
@@ -55,7 +55,7 @@ class LoginJudgeNoSiteRulesTest {
     @Test
     @DisplayName("화면 요약 식에 승인 낱말 목록과 단추 글 모양 규칙이 없다")
     void noApprovalWordLists() throws IOException {
-        String script = Files.readString(Path.of("src/main/resources/browser/login-screen.js"));
+        String script = Files.readString(Path.of("core/src/main/resources/browser/login-screen.js"));
 
         assertThat(script).doesNotContain("APPROVE", "SHAPES", "GENERAL", "RegExp(", "/i.test(");
     }

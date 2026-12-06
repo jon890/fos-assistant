@@ -98,7 +98,7 @@ abstract class FinancialConnectorTestBase {
     /** 이 클래스에서 plugin 을 띄운 횟수다. 클래스가 끝날 때 되돌리지 못한 검사 수 더하기 1 을 넘지 않는지 본다. */
     static int starts;
     static int dirtyTests;
-    static final String TEST_DIGEST_KEY = "src/test/resources/financial/test-digest.key";
+    static final String TEST_DIGEST_KEY = "core/src/testFixtures/resources/financial/test-digest.key";
     static final String ARGS = "{\"symbol\":\"abc\",\"side\":\"BUY\",\"orderType\":\"LIMIT\",\"quantity\":\"002\",\"price\":\"0012.3400\"}";
     Instant now;
     @Autowired

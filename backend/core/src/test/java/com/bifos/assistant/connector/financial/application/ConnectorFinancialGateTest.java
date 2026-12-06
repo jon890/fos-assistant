@@ -25,7 +25,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ConnectorFinancialGateTest {
-    private static final String KEY = "src/test/resources/financial/test-digest.key";
+    private static final String KEY = "core/src/testFixtures/resources/financial/test-digest.key";
     private static final String OWNER = "owner@example.test";
     private static final FinancialDigest DIGEST = new FinancialDigest(LiveProperties.fixed(ConnectorFinancialProperties.class, accounts("7:" + OWNER)));
     private final ConnectorActionExecutionRepository contents = mock(ConnectorActionExecutionRepository.class);

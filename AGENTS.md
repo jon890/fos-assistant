@@ -289,7 +289,7 @@ Codex 배지를 달지 못하는 리뷰어는 지적 첫 줄을 등급 표시로
 
 **테스트가 모두 통과해도 운영에서 동작하지 않을 수 있다.**
 가짜 Hermes 가 실제와 다른 형태를 보내도록 쓰여 있으면 테스트는 통과한다.
-그래서 사용자에게 보이는 대화 동작을 바꾼 기능 PR 은 `backend/src/main/resources/quality/bundles/` 의 자기 기능 묶음 파일(묶음 id 는 기능 폴더 id)에 문항을 더한다.
+그래서 사용자에게 보이는 대화 동작을 바꾼 기능 PR 은 `backend/core/src/main/resources/quality/bundles/` 의 자기 기능 묶음 파일(묶음 id 는 기능 폴더 id)에 문항을 더한다.
 배포한 뒤 코디네이터가 관리자 「품질」 화면의 「지금 돌리기」 나 `scripts/dev/run-eval.ts --bundle <id>` 로 그 묶음을 평가 전용 사용자로 돌려 결과를 기능 완료 증거에 남긴다.
 대화 확인을 사람 계정으로 하지 않는다.
 

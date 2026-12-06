@@ -24,7 +24,7 @@ test("생성 파일만 제외하고 소스와 직접 관리하는 설정은 센�
     "web/pnpm-lock.yaml", "connectors/example/bun.lock", "bun.lockb", "package-lock.json",
     "web/dist/app.js", "web/.next/server/app.js", "web/build/report.json", "assets/app.bundle.js",
     "test/__snapshots__/a.snap", "web/test/browser/page.spec.ts-snapshots/page.png",
-    "backend/config/archunit/store/stored.rules", "backend/config/checkstyle/baseline.xml",
+    "backend/app/config/archunit/store/stored.rules", "backend/config/checkstyle/baseline.xml",
     "web/eslint-suppressions.json", "test/repo/migration-checksums.json",
   ];
   for (const file of generated) assert.equal(excluded(file), true, file);
@@ -38,7 +38,7 @@ test("생성 파일만 제외하고 소스와 직접 관리하는 설정은 센�
 test("시험과 문서는 별도로 표시하고 운영 코드만 상한에 넣는다", () => {
   const tests = ["backend/src/test/java/A.java", "web/src/a.test.ts", "web/src/a.spec.tsx", "hermes/tests/a.py", "connectors/sample/tests/a.ts", "test/e2e/a.ts", "e2e/a.ts"];
   const docs = ["docs/adr/INDEX.md", "AGENTS.md", "hermes/README.md", "docs/contract.json"];
-  const production = ["backend/src/main/java/A.java", "web/src/app.ts", "hermes/plugins/a.py", "scripts/check.sh", ".github/workflows/ci.yml", "backend/build.gradle.kts"];
+  const production = ["backend/core/src/main/java/A.java", "web/src/app.ts", "hermes/plugins/a.py", "scripts/check.sh", ".github/workflows/ci.yml", "backend/build.gradle.kts"];
   for (const file of tests) assert.equal(category(file), "tests", file);
   for (const file of docs) assert.equal(category(file), "docs", file);
   for (const file of production) assert.equal(category(file), "production", file);
@@ -125,11 +125,11 @@ test("JSON 계약과 phase·순수 이동·기능 영역 후보를 실제 git di
   try {
     git("init", "-q"); git("config", "user.name", "Test"); git("config", "user.email", "test@example.com");
     put("web/src/features/chat/old.ts", "unchanged\n");
-    put("tasks/plan-test/phase-01.md", "## 변경 파일\n| 파일 | 변경 |\n| `backend/src/main/java/com/bifos/assistant/chat/*.java` | 신규 |\n## 확인\n`web/src/app/page.tsx`\n");
+    put("tasks/plan-test/phase-01.md", "## 변경 파일\n| 파일 | 변경 |\n| `backend/core/src/main/java/com/bifos/assistant/chat/*.java` | 신규 |\n## 확인\n`web/src/app/page.tsx`\n");
     git("add", "."); git("commit", "-qm", "initial");
     const base = git("rev-parse", "HEAD");
     renameSync(join(cwd, "web/src/features/chat/old.ts"), join(cwd, "web/src/features/chat/new.ts"));
-    put("backend/src/main/java/com/bifos/assistant/chat/App.java", "code\n".repeat(MAX_LINES + 1));
+    put("backend/core/src/main/java/com/bifos/assistant/chat/App.java", "code\n".repeat(MAX_LINES + 1));
     put("web/src/app/page.tsx", "page\n");
     put("tasks/plan-test/phase-02.md", "## 변경 파일\n- `web/src/app/page.tsx`\n");
     put("docs/features/chat/chat/tasks/plan-feature/phase-03.md", "## 변경 파일\n- `web/src/app/page.tsx`\n");
@@ -146,7 +146,7 @@ test("JSON 계약과 phase·순수 이동·기능 영역 후보를 실제 git di
     assert.equal(json.total_lines, Object.values(json.counts).reduce((sum: number, value: any) => sum + value, 0));
     assert.equal(json.large, true); assert.equal(json.pass, false);
     const phase = json.split_candidates.find((c: any) => c.name === "tasks/plan-test/phase-01.md");
-    assert.deepEqual(phase, { kind: "phase", name: "tasks/plan-test/phase-01.md", files: ["backend/src/main/java/com/bifos/assistant/chat/App.java"], counts: { production: MAX_LINES + 1, tests: 0, docs: 0, ignored: 0 } });
+    assert.deepEqual(phase, { kind: "phase", name: "tasks/plan-test/phase-01.md", files: ["backend/core/src/main/java/com/bifos/assistant/chat/App.java"], counts: { production: MAX_LINES + 1, tests: 0, docs: 0, ignored: 0 } });
     assert.equal(json.split_candidates.find((c: any) => c.name === "tasks/plan-test/phase-02.md").counts.production, 1);
     const featurePhase = json.split_candidates.find((c: any) => c.name === "docs/features/chat/chat/tasks/plan-feature/phase-03.md");
     assert.equal(featurePhase.kind, "phase");
@@ -154,7 +154,7 @@ test("JSON 계약과 phase·순수 이동·기능 영역 후보를 실제 git di
     const move = json.split_candidates.find((c: any) => c.kind === "move");
     assert.deepEqual(move.files, ["web/src/features/chat/new.ts", "web/src/features/chat/old.ts"]);
     assert.deepEqual(move.counts, { production: 0, tests: 0, docs: 0, ignored: 0 });
-    assert.ok(json.split_candidates.some((c: any) => c.kind === "area" && c.name === "backend/src/main/java/com/bifos/assistant/chat"));
+    assert.ok(json.split_candidates.some((c: any) => c.kind === "area" && c.name === "backend/core/src/main/java/com/bifos/assistant/chat"));
     const text = spawnSync("node", [SCRIPT, base], { cwd, encoding: "utf8", env: CLI_ENV });
     for (const kind of ["phase", "move", "area"]) assert.ok(text.stdout.includes(`- ${kind}:`));
     const exempt = spawnSync("node", [SCRIPT, base, "--json"], { cwd, encoding: "utf8", env: { ...CLI_ENV, PR_LABELS: '["규모:예외"]' } });

@@ -14,7 +14,7 @@ import {
 
 const AGENT_DOMAIN = join(
   import.meta.dirname,
-  "../../backend/src/main/java/com/bifos/assistant/agent/domain",
+  "../../backend/core/src/main/java/com/bifos/assistant/agent/domain",
 );
 
 test("색 이름은 backend 의 AgentColor 와 같은 순서로 같다", async () => {

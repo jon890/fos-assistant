@@ -19,10 +19,11 @@ import com.bifos.assistant.usage.pricing.infra.ModelsDevPriceCatalog;
 import com.bifos.assistant.usage.pricing.config.PricingProperties;
 import java.time.Clock;
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
-import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.util.List;
@@ -53,10 +54,13 @@ class CostEstimatorTest {
 
 
     @BeforeAll
-    static void loadCatalog() throws URISyntaxException, IOException {
-        catalogFile = Path.of(CostEstimatorTest.class
-            .getResource("/pricing/models-dev-sample.json")
-            .toURI());
+    static void loadCatalog() throws IOException {
+        // testFixtures 는 jar 로 올라가 file URI 가 아니다. 수정 시각을 박으려면 파일로 복사한다.
+        catalogFile = Files.createTempFile("models-dev-sample", ".json");
+        catalogFile.toFile().deleteOnExit();
+        try (InputStream in = CostEstimatorTest.class.getResourceAsStream("/pricing/models-dev-sample.json")) {
+            Files.copy(in, catalogFile, StandardCopyOption.REPLACE_EXISTING);
+        }
         // pricing_version 은 파일의 수정 시각에서 나온다. 검사에서 그 날짜를 못 박는다.
         Files.setLastModifiedTime(catalogFile, FileTime.from(Instant.parse("2026-09-17T04:00:00Z")));
         estimator = new CostEstimator(new ModelsDevPriceCatalog(pricing(catalogFile.toString())));

@@ -33,7 +33,7 @@ Hermes 에 설치하는 묶음과 그때 받는 값은 [`hermes/README.md`](../h
 ## 환경 변수
 
 아래 표는 주요 변수만 적는다.
-전체 목록은 Backend 의 `backend/src/main/resources/application.yml` 과 Web 의 `web/.env.example` 이 갖는다.
+전체 목록은 Backend 의 `backend/core/src/main/resources/application.yml` 과 Web 의 `web/.env.example` 이 갖는다.
 
 | 이름 | 쓰는 곳 | 설명 |
 | --- | --- | --- |

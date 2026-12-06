@@ -71,7 +71,7 @@ public record PurgeTable(String table, Scope scope, String fixtureKey, Outcome u
         List<String> classified = readAll().stream().map(PurgeTable::table).toList();
         assertThat(actual).as("스키마가 비어 있으면 삭제 검사를 할 수 없다").isNotEmpty();
         assertThat(classified)
-            .as("새 테이블은 backend/src/test/resources/%s에 소유 범위와 삭제 기대값·근거를 적고 "
+            .as("새 테이블은 backend/core/src/testFixtures/resources/%s에 소유 범위와 삭제 기대값·근거를 적고 "
                 + "purge/fixture.sql에 행을 더한다. 없어진 테이블의 분류는 지운다", RESOURCE)
             .containsExactlyInAnyOrderElementsOf(actual);
         for (PurgeTable table : readAll()) {

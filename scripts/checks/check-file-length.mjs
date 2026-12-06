@@ -24,14 +24,27 @@ const MODULE_DOC = /^(?:(?:backend|web|hermes)\/)?docs\/[^/]+\.md$|^hermes\/docs
 const FEATURE_DOC = /^docs\/features\/[^/]+\/[^/]+\/README\.md$/;
 /** connectors/ 바로 아래 범용 플러그인이다. 커리어 모듈은 hermes/connectors 에서 옮기기 전에도 이 검사 밖이었다. */
 const PLUGIN_DIR = /^connectors\/(?!career\/)[^/]+\//;
-const SCAN_DIRS = ["backend/src/main", "web/src", "web/packages", "hermes", "connectors", "scripts", "docs", "backend/docs", "web/docs"];
+const SCAN_DIRS = [
+  "backend/src/main",
+  "backend/core/src/main",
+  "backend/admin/src/main",
+  "backend/app/src/main",
+  "web/src",
+  "web/packages",
+  "hermes",
+  "connectors",
+  "scripts",
+  "docs",
+  "backend/docs",
+  "web/docs",
+];
 
 export function limitFor(file) {
   if (MODULE_DOC.test(file)) return 1000;
   if (FEATURE_DOC.test(file)) return 500;
   const parts = file.split("/");
   if (parts.some((part) => SKIP_DIRS.has(part)) || /\.(test|spec)\.[cm]?[jt]sx?$/.test(file)) return null;
-  if (file.startsWith("backend/src/main/") && file.endsWith(".java")) return 500;
+  if (/^backend\/(?:src|(?:core|admin|app)\/src)\/main\/.*\.java$/.test(file)) return 500;
   if ((file.startsWith("hermes/") || PLUGIN_DIR.test(file)) && file.endsWith(".py")) {
     if (/^(test_.*|.*_test)\.py$/.test(parts.at(-1))) return null;
     return 400;

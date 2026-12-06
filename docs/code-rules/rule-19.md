@@ -2,7 +2,7 @@
 
 Instant.now() 대신 주입된 Clock을 쓴다.
 
-검사: [NO_DIRECT_INSTANT_NOW](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [NO_DIRECT_INSTANT_NOW](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -15,5 +15,5 @@ Instant.now(Clock)은 허용한다.
 
 ## 이 저장소의 사례
 
-[JpaAuditingConfig.java](../../backend/src/main/java/com/bifos/assistant/shared/config/JpaAuditingConfig.java)에서 확인한다.
+[JpaAuditingConfig.java](../../backend/core/src/main/java/com/bifos/assistant/shared/config/JpaAuditingConfig.java)에서 확인한다.
 JpaAuditingConfig는 고정 가능한 Clock에서 생성 시각을 얻는다.

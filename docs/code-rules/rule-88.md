@@ -2,7 +2,7 @@
 
 runtime은 hermes에 의존하지 않는다.
 
-검사: [RUNTIME_DOES_NOT_KNOW_HERMES](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [RUNTIME_DOES_NOT_KNOW_HERMES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 

@@ -2,7 +2,7 @@
 
 DB 테이블과 컬럼 이름은 lower_snake_case로 쓴다.
 
-검사: [스키마 이름 검사](../../backend/src/test/java/com/bifos/assistant/SchemaIdentifiersMysqlTest.java)
+검사: [스키마 이름 검사](../../backend/core/src/test/java/com/bifos/assistant/SchemaIdentifiersMysqlTest.java)
 
 ## 까닭
 
@@ -16,4 +16,4 @@ Flyway를 끝까지 적용한 현재 스키마의 테이블과 컬럼을 검사�
 
 ## 이 저장소의 사례
 
-[스키마 검사 fixture는 실제 MySQL에 정상·위반 테이블과 컬럼을 만들고 같은 INFORMATION_SCHEMA 검사로 판정한다.](../../backend/src/test/java/com/bifos/assistant/SchemaIdentifiersMysqlTest.java)
+[스키마 검사 fixture는 실제 MySQL에 정상·위반 테이블과 컬럼을 만들고 같은 INFORMATION_SCHEMA 검사로 판정한다.](../../backend/core/src/test/java/com/bifos/assistant/SchemaIdentifiersMysqlTest.java)

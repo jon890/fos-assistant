@@ -4,7 +4,7 @@
 
 Hermes 가 Control Plane MCP 를 부를 때 토큰으로 profile 을 증명하고 요청자를 정하는 기능이다.
 
-covers: `backend/src/main/java/com/bifos/assistant/mcp/`, `hermes/plugins/fos-ctx/`
+covers: `backend/core/src/main/java/com/bifos/assistant/mcp/`, `hermes/plugins/fos-ctx/`
 
 ## 관찰과 원고 도구 연결
 

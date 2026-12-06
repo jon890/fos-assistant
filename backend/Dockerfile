@@ -3,12 +3,16 @@ FROM gradle:9.5-jdk25-alpine AS builder
 
 WORKDIR /app
 
-COPY build.gradle.kts settings.gradle.kts ./
+COPY build.gradle.kts settings.gradle.kts gradle.properties ./
 COPY gradle ./gradle
-RUN gradle dependencies --no-daemon || true
+# 의존성만 먼저 받아 소스 변경과 레이어를 나눈다. include 된 프로젝트 디렉터리는 이 단계에 있어야 한다.
+RUN mkdir -p core admin app \
+ && gradle :app:dependencies --no-daemon || true
 
-COPY src ./src
-RUN gradle clean assemble --no-daemon
+COPY core ./core
+COPY admin ./admin
+COPY app ./app
+RUN gradle :app:bootJar --no-daemon
 
 # Stage 2: runtime
 # glibc 이미지다. 파일 읽기와 결과물 저장이 SecureDirectoryStream(openat+O_NOFOLLOW)으로 링크 바꿔치기 경쟁을
@@ -25,7 +29,7 @@ RUN apt-get update \
  && groupadd -r -g 101 assistant \
  && useradd -r -u 100 -g 101 -M -s /usr/sbin/nologin assistant
 
-COPY --from=builder /app/build/libs/*.jar app.jar
+COPY --from=builder /app/app/build/libs/*.jar app.jar
 
 USER assistant:assistant
 

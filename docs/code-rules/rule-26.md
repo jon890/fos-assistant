@@ -2,7 +2,7 @@
 
 저장 enum은 domain.type에 둔다.
 
-검사: [ENUMERATED_FIELDS_USE_DOMAIN_TYPE](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [ENUMERATED_FIELDS_USE_DOMAIN_TYPE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -15,5 +15,5 @@
 
 ## 이 저장소의 사례
 
-[AgentMemoryCollectionChangeType.java](../../backend/src/main/java/com/bifos/assistant/agent/domain/type/AgentMemoryCollectionChangeType.java)에서 확인한다.
+[AgentMemoryCollectionChangeType.java](../../backend/core/src/main/java/com/bifos/assistant/agent/domain/type/AgentMemoryCollectionChangeType.java)에서 확인한다.
 AgentMemoryCollectionChangeType은 저장되는 enum이므로 domain.type에 둔다.

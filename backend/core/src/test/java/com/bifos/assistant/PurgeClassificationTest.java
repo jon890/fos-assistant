@@ -34,7 +34,7 @@ class PurgeClassificationTest {
             jdbc.execute("CREATE TABLE purge_unclassified_probe (id BIGINT PRIMARY KEY, user_id BIGINT)");
             assertThatThrownBy(() -> PurgeTable.assertSchema(jdbc))
                 .isInstanceOf(AssertionError.class)
-                .hasMessageContaining("purge_unclassified_probe", "backend/src/test/resources/purge/tables.tsv", "fixture.sql");
+                .hasMessageContaining("purge_unclassified_probe", "backend/core/src/testFixtures/resources/purge/tables.tsv", "fixture.sql");
         } finally {
             new JdbcTemplate(source).execute("SHUTDOWN");
         }

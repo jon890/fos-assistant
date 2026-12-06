@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
-const inputs = ["backend/src/main/resources/db/migration/probe.sql", "backend/src/main/java/db/migration/Probe.java", "backend/src/test/resources/purge/tables.tsv"];
+const inputs = ["backend/core/src/main/resources/db/migration/probe.sql", "backend/core/src/main/java/db/migration/Probe.java", "backend/core/src/testFixtures/resources/purge/tables.tsv"];
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "fos-local-check-"));
   const log = join(root, "commands.log");

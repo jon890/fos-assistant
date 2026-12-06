@@ -4,7 +4,7 @@
 
 사용자가 묻지 않아도 지금 볼 항목을 고르는 판정과, 할 일과 알림을 남기는 기능이다.
 
-covers: `backend/src/main/java/com/bifos/assistant/attention/`, `backend/src/main/java/com/bifos/assistant/followup/`, `backend/src/main/java/com/bifos/assistant/notification/`, `web/src/components/notification/`, `web/src/app/now/`, `web/src/app/notifications/`, `web/src/lib/notification-api.ts`
+covers: `backend/core/src/main/java/com/bifos/assistant/attention/`, `backend/core/src/main/java/com/bifos/assistant/followup/`, `backend/core/src/main/java/com/bifos/assistant/notification/`, `web/src/components/notification/`, `web/src/app/now/`, `web/src/app/notifications/`, `web/src/lib/notification-api.ts`
 
 ## 요구
 

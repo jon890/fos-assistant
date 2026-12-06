@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -22,11 +24,15 @@ class SourceCodeRulesTest {
     @Test
     @DisplayName("운영 소스의 필드 주입과 엔티티 Lombok 위반은 각각 0개다")
     void productionHasNoViolations() throws Exception {
-        try (var files = Files.walk(Path.of("src/main/java"))) {
-            var sources = files.filter(file -> file.toString().endsWith(".java")).sorted().toList();
-            assertThat(sources).isNotEmpty();
-            assertThat(SourceCodeRules.violations(sources)).isEmpty();
+        var sources = new ArrayList<Path>();
+        for (String root : List.of("core/src/main/java", "admin/src/main/java", "app/src/main/java")) {
+            try (var files = Files.walk(Path.of(root))) {
+                files.filter(file -> file.toString().endsWith(".java")).forEach(sources::add);
+            }
         }
+        sources.sort(Comparator.comparing(Path::toString));
+        assertThat(sources).isNotEmpty();
+        assertThat(SourceCodeRules.violations(sources)).isEmpty();
     }
 
 

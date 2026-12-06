@@ -4,13 +4,13 @@
 
 사용자가 거치는 대화와 카드, 외부 서비스, 브리핑, 휴대폰 화면을 평가 전용 환경에서 확인하는 기능이다. 검증 범위와 인수 조건은 [스펙](spec.md)이 갖는다.
 
-covers: `backend/src/main/java/com/bifos/assistant/quality/application/EvalRunner.java`, `backend/src/main/java/com/bifos/assistant/quality/application/QualityRunSlot.java`, `backend/src/main/java/com/bifos/assistant/quality/application/ScenarioRunner.java`, `backend/src/main/java/com/bifos/assistant/quality/application/EvalService.java`
+covers: `backend/core/src/main/java/com/bifos/assistant/quality/application/EvalRunner.java`, `backend/core/src/main/java/com/bifos/assistant/quality/application/QualityRunSlot.java`, `backend/core/src/main/java/com/bifos/assistant/quality/application/ScenarioRunner.java`, `backend/core/src/main/java/com/bifos/assistant/quality/application/EvalService.java`
 
 지금은 관리자가 관리자 품질 화면의 시나리오 절이나 관리자 API 로 대화와 할 일 카드 시나리오 하나를 골라 돌리고 단계별 결과를 읽을 수 있다. 외부 서비스, 브리핑, 휴대폰 화면, 하루 한 번 예약과 알림, 모델 호출 집계는 아직 없다.
 
 ## 정의 파일
 
-시나리오 하나는 `backend/src/main/resources/quality/scenarios/<id>.json` 파일 하나다. 기동 때 모두 읽고, 틀린 파일이 있으면 기동을 멈춘다.
+시나리오 하나는 `backend/core/src/main/resources/quality/scenarios/<id>.json` 파일 하나다. 기동 때 모두 읽고, 틀린 파일이 있으면 기동을 멈춘다.
 
 | 칸 | 뜻 |
 | --- | --- |

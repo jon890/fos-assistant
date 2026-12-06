@@ -2,7 +2,7 @@
 
 테스트 문장은 메서드의 DisplayName으로 쓴다.
 
-검사: [TEST_METHODS_HAVE_DISPLAY_NAME](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [TEST_METHODS_HAVE_DISPLAY_NAME](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -16,5 +16,5 @@ Test와 ParameterizedTest에 DisplayName을 단다.
 
 ## 이 저장소의 사례
 
-[Sha256Test.java](../../backend/src/test/java/com/bifos/assistant/shared/util/Sha256Test.java)에서 확인한다.
+[Sha256Test.java](../../backend/core/src/test/java/com/bifos/assistant/shared/util/Sha256Test.java)에서 확인한다.
 Sha256Test는 영문 메서드 이름과 한국어 DisplayName을 함께 쓴다.

@@ -67,7 +67,7 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>실행 공간 루트는 임시 디렉터리로 바꾼다. 도구 호출은 이 검사의 profile 로 도는 아빠의 실행 루트로 서명한다(ADR-032).
  */
 @BackendIntegrationTest
-@OverrideProperties("assistant.sandbox-workspace.root=build/test-file-space-sandbox-${org.gradle.test.worker:0}")
+@OverrideProperties("assistant.sandbox-workspace.root=build/${fos.test.project:local}/test-file-space-sandbox-${org.gradle.test.worker:0}")
 class McpFileSpacePutToolTest {
     private static final String PROFILE = "mcp-file-space-put";
     private static final String NOT_SAID = "사용자에게 넣었다고 말하지 않는다";

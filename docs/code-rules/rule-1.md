@@ -2,7 +2,7 @@
 
 auditing은 허용된 필드와 기존 Clock provider만 쓴다.
 
-검사: [AUDITING_LISTENERS_AND_CLOCK](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [AUDITING_LISTENERS_AND_CLOCK](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -17,5 +17,5 @@ callback을 거치지 않는 JPQL/native bulk는 시각을 명시적으로 갱�
 
 ## 이 저장소의 사례
 
-[JpaAuditingConfig.java](../../backend/src/main/java/com/bifos/assistant/shared/config/JpaAuditingConfig.java)에서 확인한다.
+[JpaAuditingConfig.java](../../backend/core/src/main/java/com/bifos/assistant/shared/config/JpaAuditingConfig.java)에서 확인한다.
 JpaAuditingConfig는 주입된 Clock을 auditing provider에 연결한다.

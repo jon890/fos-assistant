@@ -37,4 +37,4 @@
 
 ### 확인
 
-- `backend/src/test/java/com/bifos/assistant/orchestration/WorkResultAnswerTest.java`, `WorkResultAbandonTest.java`
+- `backend/app/src/test/java/com/bifos/assistant/orchestration/WorkResultAnswerTest.java`, `WorkResultAbandonTest.java`

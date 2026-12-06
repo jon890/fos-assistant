@@ -4,7 +4,7 @@
 
 대화에 사진과 파일을 올려 에이전트에게 보내고, 에이전트가 만든 HTML 결과물을 보관하고 보이는 기능이다.
 
-covers: `backend/src/main/java/com/bifos/assistant/mcp/application/AttachmentInspectService.java`, `test/support/media-pipeline-log.ts`, `backend/src/main/java/com/bifos/assistant/chat/**/Artifact*`, `backend/src/main/java/com/bifos/assistant/chat/**/*Attachment*`, `backend/src/main/java/com/bifos/assistant/chat/**/ChatContentMutation*`, `backend/src/main/java/com/bifos/assistant/chat/**/MediaObservation*`, `backend/src/main/java/com/bifos/assistant/chat/**/MediaPipeline*`, `backend/src/main/java/com/bifos/assistant/chat/**/Observation*`, `web/src/components/chat/artifact/`, `web/src/components/chat/use-composer-attachments.ts`, `web/src/components/chat/composer-attachment-utils.ts`, `web/src/components/chat/document-chip.tsx`, `web/src/components/chat/attachment-previews.tsx`, `web/src/components/chat/use-agent-reads-documents.ts`, `web/src/lib/artifact-name.ts`, `web/src/app/files/`
+covers: `backend/core/src/main/java/com/bifos/assistant/mcp/application/AttachmentInspectService.java`, `test/support/media-pipeline-log.ts`, `backend/core/src/main/java/com/bifos/assistant/chat/**/Artifact*`, `backend/core/src/main/java/com/bifos/assistant/chat/**/*Attachment*`, `backend/core/src/main/java/com/bifos/assistant/chat/**/ChatContentMutation*`, `backend/core/src/main/java/com/bifos/assistant/chat/**/MediaObservation*`, `backend/core/src/main/java/com/bifos/assistant/chat/**/MediaPipeline*`, `backend/core/src/main/java/com/bifos/assistant/chat/**/Observation*`, `web/src/components/chat/artifact/`, `web/src/components/chat/use-composer-attachments.ts`, `web/src/components/chat/composer-attachment-utils.ts`, `web/src/components/chat/document-chip.tsx`, `web/src/components/chat/attachment-previews.tsx`, `web/src/components/chat/use-agent-reads-documents.ts`, `web/src/lib/artifact-name.ts`, `web/src/app/files/`
 
 ## 삭제 요청과 접근 차단
 
@@ -296,7 +296,7 @@ vision 을 지원하지 않는 모델에는 Hermes 가 보조 모델의 설명 �
 
 ### 본문 없는 단계 사건
 
-Control Plane 은 사진이 지난 단계를 `media-pipeline {...}` 로그 한 줄로 남긴다. [`MediaPipelineEvents`](../../../../backend/src/main/java/com/bifos/assistant/chat/attachment/application/MediaPipelineEvents.java) 가 모양을 갖는다.
+Control Plane 은 사진이 지난 단계를 `media-pipeline {...}` 로그 한 줄로 남긴다. [`MediaPipelineEvents`](../../../../backend/core/src/main/java/com/bifos/assistant/chat/attachment/application/MediaPipelineEvents.java) 가 모양을 갖는다.
 사건에는 첨부 번호, 자리, 장수, 원고 ID 와 판, 실행 번호, 조회 방식과 결과 코드만 싣는다. 사진 바이트, 캡션, 원고 글, 파일 이름, 조회 영역의 좌표는 싣지 않는다.
 
 | 단계 | 남기는 곳 | 뜻 |
@@ -373,7 +373,7 @@ sequenceDiagram
 **올리는 것만으로 실행이 돌지 않는다.** 보내기를 눌러야 에이전트가 움직인다. 사진만 올라가면 무엇을 하라는지 알 길이 없다.
 
 업로드 응답은 원본 저장 뒤 줄인 사본 준비를 시도하고, 그 호출이 끝난 뒤 반환한다. 사본 준비에 실패해도 업로드 자체는 성공할 수 있다.
-디코딩 슬롯 대기 상한은 [`AttachmentImages.java`](../../../../backend/src/main/java/com/bifos/assistant/chat/attachment/application/AttachmentImages.java)의 `DECODING_WAIT_SECONDS`가 정한다. 이 상한은 전송·저장·변환을 합친 전체 업로드 기한이 아니다.
+디코딩 슬롯 대기 상한은 [`AttachmentImages.java`](../../../../backend/core/src/main/java/com/bifos/assistant/chat/attachment/application/AttachmentImages.java)의 `DECODING_WAIT_SECONDS`가 정한다. 이 상한은 전송, 저장, 변환을 합친 전체 업로드 기한이 아니다.
 화면은 응답 본문을 읽은 뒤 성공 또는 오류 상태로 바꾼다.
 
 사진 하나를 올리지 못하면 그 사진만 다시 시도하거나 빼고 보낼 수 있고, 메시지 전송이 거절되면 입력창으로 되돌리지 않고 내 메시지에 「다시 보내기」 를 보인다.
@@ -528,7 +528,7 @@ GIF/WebP 변환과 네 형식의 개요는 같은 서명으로 `/internal/hermes
 
 | 요구 | 현재 격차와 후속 범위 |
 | --- | --- |
-| 한 장 업로드 상한 | 현재 상한은 서비스의 [`assistant.attachment.max-bytes`](../../../../backend/src/main/resources/application.yml)와 화면의 [`MAX_ATTACHMENT_BYTES`](../../../../web/src/components/chat/composer-attachment-utils.ts)가 갖는다. 최초 입력 사본의 바이트 예산, 원본 조회 도구의 한도, provider 내부 이미지 처리와는 별도다. multipart, 프록시, 원본 디코딩 메모리와 동시성은 운영에서 함께 확인해야 한다 |
+| 한 장 업로드 상한 | 현재 상한은 서비스의 [`assistant.attachment.max-bytes`](../../../../backend/core/src/main/resources/application.yml)와 화면의 [`MAX_ATTACHMENT_BYTES`](../../../../web/src/components/chat/composer-attachment-utils.ts)가 갖는다. 최초 입력 사본의 바이트 예산, 원본 조회 도구의 한도, provider 내부 이미지 처리와는 별도다. multipart, 프록시, 원본 디코딩 메모리와 동시성은 운영에서 함께 확인해야 한다 |
 | 이번 메시지의 원본 세부를 자동 확인 | 원본 도구와 native 반환 계약을 구현했다. 실제 provider 수용과 작은 글자의 정확도는 운영 왕복으로 검증해야 한다 |
 | 다음 턴에서 원본 자동 재조회 | 매 turn에 참조를 복원하고 현재 실행 권한으로 조회한다. 실제 모델의 자동 호출과 판독 품질은 운영 왕복으로 검증해야 한다 |
 

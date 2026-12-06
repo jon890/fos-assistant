@@ -10,7 +10,7 @@
 //
 // 사용법: node scripts/checks/migration-test-prune.ts [--today YYYY-MM-DD] [--days N] [--github]
 //   --github 는 후보마다 GitHub Actions 경고 줄(::warning)을 낸다. 종료 코드는 후보가 있어도 0 이다.
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -54,12 +54,22 @@ function versionDate(version: string): number | undefined {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? time : undefined;
 }
 
+const TEST_ROOTS = [
+  "backend/src/test/java",
+  "backend/core/src/test/java",
+  "backend/admin/src/test/java",
+  "backend/app/src/test/java",
+];
+
 export function findCandidates(root: string, today: Date, days = 14): Candidate[] {
-  const tests = join(root, "backend/src/test/java");
   const classes = new Map<string, TestClass>();
-  for (const file of javaFiles(tests)) {
-    const parsed = parse(root, file);
-    if (parsed) classes.set(parsed.className, parsed);
+  for (const relativeRoot of TEST_ROOTS) {
+    const tests = join(root, relativeRoot);
+    if (!existsSync(tests)) continue;
+    for (const file of javaFiles(tests)) {
+      const parsed = parse(root, file);
+      if (parsed) classes.set(parsed.className, parsed);
+    }
   }
   const todayTime = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
 

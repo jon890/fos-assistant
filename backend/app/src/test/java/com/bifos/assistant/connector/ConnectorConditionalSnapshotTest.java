@@ -82,8 +82,8 @@ class ConnectorConditionalSnapshotTest {
     private static final JsonNode BASE = VECTOR.get("cases").get(0);
     private static final Instant NOW = Instant.parse("2026-10-11T00:00:00Z");
     private static final String DECLARATION = "[{\"arg\":\"account_seq\",\"field\":\"account\"}]";
-    private static final String KEY_FILE = "src/test/resources/financial/test-digest.key";
-    private static final String ROTATED_KEY_FILE = "src/test/resources/financial/test-digest-rotated.key";
+    private static final String KEY_FILE = "core/src/testFixtures/resources/financial/test-digest.key";
+    private static final String ROTATED_KEY_FILE = "core/src/testFixtures/resources/financial/test-digest-rotated.key";
     @Autowired
     ConnectorActionExecutionRepository contents;
 

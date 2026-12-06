@@ -4,7 +4,7 @@
 
 에이전트가 「내 브라우저」 로 일하는 동안 사람이 그 화면을 보고 넘겨받고, 사람이 푼 뒤 에이전트가 멈춘 단계부터 이어 가는 기능이다.
 
-covers: `backend/src/main/java/com/bifos/assistant/browser/application/port/BrowserWaitDemand.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/ConnectorBrowserWaitDemand.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/ConnectorApprovalBrowser.java`
+covers: `backend/core/src/main/java/com/bifos/assistant/browser/application/port/BrowserWaitDemand.java`, `backend/core/src/main/java/com/bifos/assistant/connector/action/application/ConnectorBrowserWaitDemand.java`, `backend/core/src/main/java/com/bifos/assistant/connector/action/application/ConnectorApprovalBrowser.java`
 
 요구와 결정은 스펙 [`browser-cowork/spec.md`](spec.md), 구조는 설계 [`browser-cowork/design.md`](design.md)가 갖는다.
 스펙은 PR 다섯으로 나뉘고, 이 파일은 지금 동작하는 것만 적는다. 실행 중 보기, 넘겨받기 잠금, 이어 가기는 아직 없다.

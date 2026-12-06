@@ -30,17 +30,25 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * {@link ArchitectureRules} 의 규칙을 운영 코드에 건다.
- * 지금 있는 위반은 {@code backend/config/archunit/store/} 의 기준 파일에 얼려 두고 새 위반만 실패시킨다.
+ * 지금 있는 위반은 {@code backend/app/config/archunit/store/} 의 기준 파일에 얼려 두고 새 위반만 실패시킨다.
  */
 @Tag("architecture")
 class ArchitectureRulesTest {
 
+    /** Gradle testFixtures 클래스 디렉터리는 ArchUnit 의 테스트 위치 규칙에 들지 않는다. */
+    static final ImportOption FIXTURES = new ImportOption.DoNotIncludeGradleTestFixtures();
+
+    static final ImportOption MAIN_ONLY = location -> ImportOption.Predefined.DO_NOT_INCLUDE_TESTS.includes(location) && FIXTURES.includes(location);
+
+    /** 테스트와 testFixtures 를 함께 읽는다. 운영 클래스만 빼는 쪽은 {@link #MAIN_ONLY} 다. */
+    static final ImportOption TESTS_ONLY = location -> ImportOption.Predefined.ONLY_INCLUDE_TESTS.includes(location) || !FIXTURES.includes(location);
+
     static final JavaClasses MAIN = new ClassFileImporter()
-        .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+        .withImportOption(MAIN_ONLY)
         .importPackages("com.bifos.assistant");
 
     static final JavaClasses TESTS = new ClassFileImporter()
-        .withImportOption(ImportOption.Predefined.ONLY_INCLUDE_TESTS)
+        .withImportOption(TESTS_ONLY)
         .importPackages("com.bifos.assistant");
 
     @TempDir

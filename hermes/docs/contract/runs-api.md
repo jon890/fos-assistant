@@ -76,7 +76,7 @@ v0.23.2 의 `gateway/platforms/api_server_runs.py`, `api_server_authority_runs.p
 
 해제는 `POST /v1/runs/{run_id}/resolve-unknown` 에 `{"admission_id", "execution_generation"}` 두 칸을 조회 응답의 값 그대로 보낸다. 이미 해제한 같은 실행을 다시 보내도 200 이다. 409 는 값이 어긋났거나(`stale_generation`) 기록이 없는 경우다.
 
-**Control Plane 은 이 차이를 `backend/src/main/java/com/bifos/assistant/hermes/infra/` 안에서 옮긴다.** `queued` 는 도는 것으로 읽고, `unknown` 은 해제한 뒤 조회 경로에는 모르는 run 으로, 도는 turn 에는 `REMOTE_RUN_LOST` 로 알린다. 해제한 실행은 처리 완료로 기억해 반복 조회하지 않는다.
+**Control Plane 은 이 차이를 `backend/core/src/main/java/com/bifos/assistant/hermes/infra/` 안에서 옮긴다.** `queued` 는 도는 것으로 읽고, `unknown` 은 해제한 뒤 조회 경로에는 모르는 run 으로, 도는 turn 에는 `REMOTE_RUN_LOST` 로 알린다. 해제한 실행은 처리 완료로 기억해 반복 조회하지 않는다.
 `cancelled` 는 끝 사건(`run.cancelled`, `run.interrupted`)과 그 프로세스가 중지를 보냈는지로 나누고, 근거가 없으면 `interrupted`(실패)로 적는다.
 조회에 없는 `error`, `pending_steer`, `runtime` 은 사건 스트림이 받은 끝 사건으로 채우고, 없으면 끝난 실행의 사건 보관분(끝나고 5분)을 한 번 다시 읽는다. 얻지 못하면 넘어간 steer 글을 모르는 것으로 보고 끼운 글을 "전달됐는지 확인 못 함" 으로 둔다.
 그 run 을 다시 묻는 쪽이 없어도 대화가 막히지 않게, 새 실행을 보내기 전에 같은 profile 에서 최근 연결 실패·시간 초과로 끝난 실행을 해제한다.
@@ -138,7 +138,7 @@ Control Plane 이 이 모양으로 사진을 넣기로 한 결정은 [ADR-202610
 - 지난 사진 여러 장은 `attachment_inspect`로 한 장씩 조회한다. 큰 사진은 원본 `region`을 조회하고, 위치를 모르면 `overview=true`로 축소 전체 개요를 본 뒤 원본 영역을 고른다
 - 원본 조회가 실패하거나 모델에 native 이미지가 전달되지 않으면 판독 실패를 알린다. 개요만 보고 작은 글자를 읽었다고 하거나 사용자에게 재업로드·분할 전송을 요구하지 않는다
 
-참조 복원과 조회 안내의 정본은 [`AttachmentService.agentInput`](../../../backend/src/main/java/com/bifos/assistant/chat/attachment/application/AttachmentService.java)이다.
+참조 복원과 조회 안내의 정본은 [`AttachmentService.agentInput`](../../../backend/core/src/main/java/com/bifos/assistant/chat/attachment/application/AttachmentService.java)이다.
 `vision_analyze` 사본 조회 안내는 `embedImages=false` 분기에만 남아 있다. 원본 조회 실패·미지원 때 그 도구로 전환하는 조건은 아니다.
 도구의 native 반환과 실패 처리는 [`attachment_inspect.py`](../../plugins/fos-ctx/attachment_inspect.py)가 갖는다.
 실제 provider 수용과 30장 비교 정확도는 위 운영 왕복으로 따로 검증해야 한다.
@@ -370,7 +370,7 @@ Responses 계열끼리 오갈 때 표시가 없는 옛 조각이 남아 있으�
 Java 검사는 Gradle의 `processTestResources`가 복사한 원본을 `HermesWire`로 읽는다.
 버전를 다른 곳에 상수로 옮겨 쓰지 않는다.
 
-공유 합성 SSE는 `backend/src/test/resources/hermes/<version>/`에 둔다.
+공유 합성 SSE는 `backend/core/src/testFixtures/resources/hermes/<version>/`에 둔다.
 `events.sse`는 사건별 기본 칸, `message-interim.sse`는 안내와 답 조각의 흐름,
 `unknown.sse`는 미지 사건과 칸 및 SSE 메타데이터를 건너뛰는 검사를 갖는다.
 실제 실행 녹화와 운영 본문은 넣지 않는다. 없는 버전이나 사건 표본을 고르면 TS 대역이 바로 실패한다.

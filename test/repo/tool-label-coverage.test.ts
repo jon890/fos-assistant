@@ -19,7 +19,7 @@ const ROOT = join(import.meta.dirname, "../..");
 const read = (relative: string) => readFileSync(join(ROOT, relative), "utf8");
 const quoted = (text: string) => [...text.matchAll(/"([^"]+)"/g)].map((match) => match[1]!);
 
-const MCP_DIR = "backend/src/main/java/com/bifos/assistant/mcp/application";
+const MCP_DIR = "backend/core/src/main/java/com/bifos/assistant/mcp/application";
 const MCP_PREFIX = "mcp__fos_assistant__";
 
 /**
@@ -154,7 +154,7 @@ function fosCtxTools(): string[] {
 
 /** 비서 에이전트에 켤 수 있는 toolset 이다. 에이전트 화면에서 켜는 것과 profile 틀이 늘 여는 것을 합친다. */
 function reachableToolsets(): string[] {
-  const policy = read("backend/src/main/java/com/bifos/assistant/agent/domain/AgentToolPolicy.java");
+  const policy = read("backend/core/src/main/java/com/bifos/assistant/agent/domain/AgentToolPolicy.java");
   const template = read("hermes/profile-template/config.yaml.template");
   const lines = template.split("\n");
   const head = lines.findIndex(

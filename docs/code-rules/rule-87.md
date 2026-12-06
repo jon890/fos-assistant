@@ -2,7 +2,7 @@
 
 엔티티에 Lombok @Data·@Setter·@EqualsAndHashCode·@ToString을 붙이지 않는다.
 
-검사: [소스 선언 검사](../../backend/src/test/java/com/bifos/assistant/architecture/SourceCodeRules.java)
+검사: [소스 선언 검사](../../backend/app/src/test/java/com/bifos/assistant/architecture/SourceCodeRules.java)
 
 ## 까닭
 
@@ -16,4 +16,4 @@ Lombok이 소스 처리 중 annotation을 지울 수 있으므로 바이트코�
 
 ## 이 저장소의 사례
 
-[소스 검사 fixture는 금지 annotation 네 개와 필드 @Setter를 거절하고 엔티티의 Getter·생성자를 허용한다.](../../backend/src/test/java/com/bifos/assistant/architecture/SourceCodeRulesTest.java)
+[소스 검사 fixture는 금지 annotation 네 개와 필드 @Setter를 거절하고 엔티티의 Getter·생성자를 허용한다.](../../backend/app/src/test/java/com/bifos/assistant/architecture/SourceCodeRulesTest.java)

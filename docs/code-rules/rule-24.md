@@ -2,7 +2,7 @@
 
 ConfigurationProperties에는 Validated를 단다.
 
-검사: [CONFIGURATION_PROPERTIES_ARE_VALIDATED](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [CONFIGURATION_PROPERTIES_ARE_VALIDATED](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -14,5 +14,5 @@ ConfigurationProperties에는 Validated를 단다.
 
 ## 이 저장소의 사례
 
-[AgentProperties.java](../../backend/src/main/java/com/bifos/assistant/agent/config/AgentProperties.java)에서 확인한다.
+[AgentProperties.java](../../backend/core/src/main/java/com/bifos/assistant/agent/config/AgentProperties.java)에서 확인한다.
 AgentProperties는 ConfigurationProperties와 Validated를 함께 선언한다.

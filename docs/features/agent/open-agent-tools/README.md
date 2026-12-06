@@ -20,7 +20,7 @@ PR2(그룹 공개 에이전트 전용 공간)도 들어갔다.
 
 사람이 없는 실행(PR3), 돈만 승인(PR4)은 아직이다. 작업 기록(PR5)은 기록 쓰기와 본인 조회를 제공한다.
 
-covers: `docs/features/agent/open-agent-tools/spec.md`, `docs/features/agent/open-agent-tools/design.md`, `backend/src/main/java/com/bifos/assistant/worklog/`, `web/src/app/settings/work-log/`
+covers: `docs/features/agent/open-agent-tools/spec.md`, `docs/features/agent/open-agent-tools/design.md`, `backend/core/src/main/java/com/bifos/assistant/worklog/`, `web/src/app/settings/work-log/`
 
 ## 작업 기록
 

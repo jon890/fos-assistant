@@ -2,7 +2,7 @@
 
 domain은 웹 타입에 의존하지 않는다.
 
-검사: [DOMAIN_DOES_NOT_DEPEND_ON_WEB](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [DOMAIN_DOES_NOT_DEPEND_ON_WEB](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -14,5 +14,5 @@ Spring Web, HTTP, Servlet과 presentation 의존의 정확한 선택은 검사 �
 
 ## 이 저장소의 사례
 
-[MemoryCollectionCount.java](../../backend/src/main/java/com/bifos/assistant/memory/domain/MemoryCollectionCount.java)에서 확인한다.
+[MemoryCollectionCount.java](../../backend/core/src/main/java/com/bifos/assistant/memory/domain/MemoryCollectionCount.java)에서 확인한다.
 MemoryCollectionCount는 HTTP 응답과 분리한 도메인 값이다.

@@ -54,7 +54,7 @@
 
 - 각 응답 JSON 의 필드와 이름은 바꾸지 않는다. 관리자 컨트롤러 테스트의 응답 단언이 앞뒤로 같아야 한다.
 - 옮기기만 하는 클래스(집계 record)는 이동 커밋으로, 새 dto 와 변환은 동작 커밋으로 나눈다.
-- 얼린 기록은 `backend/config/archunit/store/` 의 해당 규칙 파일을 지우고 `stored.rules` 의 줄을 지워 없앤다. 규칙 정의에서 `.freeze()` 를 지우는 것도 같은 PR 이다.
+- 얼린 기록은 `backend/app/config/archunit/store/` 의 해당 규칙 파일을 지우고 `stored.rules` 의 줄을 지워 없앤다. 규칙 정의에서 `.freeze()` 를 지우는 것도 같은 PR 이다.
 
 ### PR2: 웹 패키지
 
