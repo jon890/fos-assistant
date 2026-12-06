@@ -67,6 +67,7 @@
 ```bash
 cd web && pnpm typecheck
 cd web && pnpm lint
+cd web && pnpm format:check
 cd web && node --test test/unit/delegated-ask.test.ts test/node/delegated-ask-route.test.ts test/unit/work-card.test.ts test/unit/task-card.test.ts test/node/subtask-routes.test.ts
 ```
 

@@ -2,7 +2,7 @@
 
 import { stripMediaPaths } from "@/lib/media-path";
 import { useMemo, useSyncExternalStore } from "react";
-import type { Ask } from "@/lib/ask";
+import { formatAnswers, type Ask } from "@/lib/ask";
 import { answeredFrom, askCardState } from "@/lib/ask-state";
 import { splitAnswer, type AnswerSegment } from "@/lib/answer-blocks";
 import { AskCard } from "./ask-card";
@@ -121,7 +121,7 @@ function AskSegment({
       askIndex={askIndex}
       state={askCardState({ answerable, expired, answered })}
       answered={answered}
-      onSubmit={onSubmit}
+      onSubmit={(answers) => onSubmit(formatAnswers(ask, answers))}
     />
   );
 }

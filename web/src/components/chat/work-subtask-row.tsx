@@ -23,6 +23,7 @@ import {
   type SubtaskLine,
   type SubtaskLineState,
 } from "@/lib/work-card";
+import { DelegatedAskCard } from "./delegated-ask-card";
 import { HandoffCard } from "./handoff-list";
 import type { TaskCardActions } from "./task-card";
 import { touchTarget } from "./touch-target";
@@ -71,6 +72,7 @@ export function WorkSubtaskRow({
     active && subtaskOpen(line.state) && actions.onStopSubtask !== undefined;
   const expandable =
     line.state === "SUCCEEDED" && actions.subtaskResult !== undefined;
+  const asks = line.asks ?? [];
 
   return (
     <li
@@ -150,6 +152,20 @@ export function WorkSubtaskRow({
       ) : null}
       {expandable && expanded && result !== null ? (
         <SubtaskResultBody view={result} />
+      ) : null}
+      {/* 이 줄의 맡은 에이전트와 그 아래 맡긴 실행이 올린 질문 카드다. 답한 카드와 닫힌 카드도 남긴다(delegated-ask design 「화면」) */}
+      {asks.length > 0 ? (
+        <div className="pl-7">
+          {asks.map((ask) => (
+            <DelegatedAskCard
+              key={ask.askId}
+              card={card}
+              ask={ask}
+              lineAgent={line.agent}
+              actions={actions}
+            />
+          ))}
+        </div>
       ) : null}
       {logins.length > 0 || handoffs.length > 0 ? (
         <div className="mt-2 flex flex-col gap-2">

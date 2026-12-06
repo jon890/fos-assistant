@@ -25,6 +25,7 @@ import {
   type SubtaskLineState,
   type SubtaskResult,
 } from "@/lib/work-card";
+import { DelegatedAskCard, type AskAnswerOutcome } from "./delegated-ask-card";
 import { useDelegatedTools } from "./delegated-tools-context";
 import { DeliveryRetry } from "./delivery-retry";
 import { HandoffCard } from "./handoff-list";
@@ -60,6 +61,12 @@ export type TaskCardActions = {
     card: TaskCard,
     subtaskId: number,
   ) => Promise<SubtaskResult | null>;
+  /** 일 카드 안 질문 카드의 답을 보낸다. 읽기 전용 대화는 주지 않는다(delegated-ask design 「답하기」) */
+  onAnswerAsk?: (
+    card: TaskCard,
+    askId: number,
+    answers: string[][],
+  ) => Promise<AskAnswerOutcome>;
   /** 일 카드의 결과 답이 실패하거나 멈췄을 때 「결과 다시 전달」 이 부른다. 읽기 전용 대화는 주지 않는다 */
   onRetryDelivery?: (deliveryId: number) => void;
   deliveryRetrying?: boolean;
@@ -234,6 +241,16 @@ function SingleTaskCardView({ card, actions, renderApproval }: TaskCardProps) {
           </span>
         </p>
       ) : null}
+      {/* 맡은 에이전트의 질문 카드다. 접힌 카드에도 그려 답한 답과 그만둔 질문을 보인다(delegated-ask 스펙 REQ4, REQ6) */}
+      {(card.asks ?? []).map((ask) => (
+        <DelegatedAskCard
+          key={ask.askId}
+          card={card}
+          ask={ask}
+          lineAgent={card.agent}
+          actions={actions}
+        />
+      ))}
       {/* 일 카드의 결과 답 묶음은 카드만 다시 전달 단추를 갖는다(알림 줄과 결과 답 아래에는 두지 않는다) */}
       {card.resultDelivery ? (
         <DeliveryRetry

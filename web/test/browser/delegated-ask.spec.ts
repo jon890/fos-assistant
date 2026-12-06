@@ -1,0 +1,309 @@
+import { expect, test } from "./fixtures.ts";
+import type {
+  Locator,
+  Page,
+  Route,
+} from "../../node_modules/@playwright/test/index.js";
+
+/**
+ * 맡은 에이전트의 질문 카드를 본다(docs/features/agent/delegated-ask/spec.md 의 REQ2, REQ4, REQ6, design.md 의 「화면」).
+ * 카드 목록과 답 API 는 대역하고 대화와 답은 실제로 저장한다. 휴대폰 폭은 360px 로 줄여 본다.
+ */
+
+const SHOPPING = { code: "shopping", name: "쇼핑 담당", icon: null, color: null };
+const LEDGER = { code: "ledger", name: "가계부 담당", icon: null, color: null };
+const SCOUT = { code: "scout", name: "조회 담당", icon: null, color: null };
+
+test.beforeEach(async ({ page }, testInfo) => {
+  if (testInfo.project.name === "mobile")
+    await page.setViewportSize({ width: 360, height: 780 });
+});
+
+/** 새 대화를 만들어 질문 하나와 답 하나를 저장하고 대화 번호와 답의 실행 번호를 돌려준다. */
+async function createConversation(page: Page, text: string) {
+  const created = await page.request.post("/api/chat", {
+    data: { text, agentCode: "browser" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const conversationId = ((await created.json()) as { conversationId: string })
+    .conversationId;
+  const { messages } = (await (
+    await page.request.get(`/api/chat/conversations/${conversationId}/messages/page`)
+  ).json()) as { messages: { role: string; executionId: number | null }[] };
+  const executionId = messages.find(
+    (message) => message.role === "ASSISTANT",
+  )?.executionId;
+  expect(executionId).toBeTruthy();
+  return { conversationId, executionId: executionId as number };
+}
+
+/** REQ2 의 결제 카드 질문이다. 서버 `WorkAskView` 모양 그대로다. */
+const CARD_QUESTION = {
+  header: "결제 카드",
+  text: "가계부에 어느 카드 결제를 넣을까요?",
+  why: "결제 카드가 둘이에요. 가계부에 어느 쪽을 넣을지 정해야 해요",
+  multiple: false,
+  options: [
+    { label: "국민카드", emoji: null, description: null, recommended: false },
+    { label: "신한카드", emoji: null, description: null, recommended: true },
+  ],
+  reason: "지난달에도 생활비는 신한카드로만 넣었어요",
+};
+
+const MONTH_QUESTION = {
+  header: "기간",
+  text: "어느 달까지 넣을까요?",
+  why: "내역이 석 달 치 있어요",
+  multiple: false,
+  options: [],
+  reason: null,
+};
+
+/** 여러 개 고르는 질문이다. 권장 조합(식비, 생활용품)이 미리 골라진다. */
+const CATEGORY_QUESTION = {
+  header: "분류",
+  text: "어느 분류를 넣을까요?",
+  why: "분류가 셋이에요",
+  multiple: true,
+  options: [
+    { label: "식비", emoji: null, description: null, recommended: true },
+    { label: "교통", emoji: null, description: null, recommended: false },
+    { label: "생활용품", emoji: null, description: null, recommended: true },
+  ],
+  reason: "가계부에는 늘 두 분류만 넣었어요",
+};
+
+function ask(askId: number, extra: Record<string, unknown> = {}) {
+  return {
+    askId,
+    agent: LEDGER,
+    questions: [CARD_QUESTION],
+    state: "OPEN",
+    closedReason: null,
+    answers: null,
+    askedAt: "2026-12-06T00:00:00Z",
+    ...extra,
+  };
+}
+
+type Ask = ReturnType<typeof ask>;
+
+function line(subtaskId: number, name: string, state: string, extra: Record<string, unknown> = {}) {
+  return { subtaskId, name, agent: SHOPPING, state, progress: null, handoffIds: [], approvalIds: [], asks: [] as Ask[], ...extra };
+}
+
+type Line = ReturnType<typeof line>;
+
+function workCard(answerExecutionId: number, state: string, subtasks: Line[]) {
+  return {
+    taskId: null,
+    workId: 88,
+    answerExecutionId,
+    anchorMessageId: null,
+    state,
+    agent: subtasks.length === 1 ? subtasks[0].agent : SHOPPING,
+    startedAt: "2026-12-06T00:00:00Z",
+    handoffIds: [],
+    approvalIds: [],
+    resultMessageId: null,
+    resultExecutionId: null,
+    summarizing: false,
+    resultDelivery: null,
+    workTitle: "이번 달 가계부 정리",
+    subtasks,
+    asks: subtasks.flatMap((row) => row.asks),
+  };
+}
+
+/** 카드 목록을 대역하고 읽은 수를 센다. `recheck` 면 답마다 곧 다시 읽게 한다. */
+async function routeTasks(page: Page, conversationId: string, cards: () => unknown[], recheck = false) {
+  const reads = { count: 0 };
+  await page.route(`**/api/chat/conversations/${conversationId}/tasks`, (route: Route) => {
+    reads.count += 1;
+    return route.fulfill({ json: { cards: cards(), recheckAt: recheck ? new Date().toISOString() : null } });
+  });
+  return reads;
+}
+
+/** 답 API 를 대역하고 받은 경로와 본문을 남긴다. */
+async function routeAnswer(page: Page, conversationId: string, reply: () => { status: number; json: unknown }) {
+  const calls: { path: string; body: unknown }[] = [];
+  await page.route(`**/api/chat/conversations/${conversationId}/works/*/asks/*/answer`, (route: Route) => {
+    calls.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() });
+    return route.fulfill(reply());
+  });
+  return calls;
+}
+
+function row(card: Locator, name: string) {
+  return card.getByTestId("work-subtask").filter({ has: card.page().getByTestId("work-subtask-name").getByText(name, { exact: true }) });
+}
+
+function userMessages(page: Page) {
+  return page.getByTestId("user-message");
+}
+
+test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유, 물은 에이전트를 보이고, 보내면 대화에 메시지 없이 답 API 를 한 번 부른다", async ({ page }, testInfo) => {
+  const { conversationId, executionId } = await createConversation(page, `가계부 질문 ${Date.now()}`);
+  const open = ask(41, { agent: SCOUT, questions: [CARD_QUESTION, MONTH_QUESTION, CATEGORY_QUESTION] });
+  const chosen = [["국민카드"], ["11월까지"], ["식비", "생활용품"]];
+  let cards: unknown[] = [
+    workCard(executionId, "NEEDS_ACTION", [
+      line(1, "카드 내역 조회", "SUCCEEDED"),
+      line(2, "가계부에 넣기", "NEEDS_ACTION", { agent: LEDGER, asks: [open] }),
+    ]),
+  ];
+  // 답마다 곧 다시 읽어, 카드를 다시 읽어도 고른 값과 직접 입력이 남는지 본다(rule-69).
+  const reads = await routeTasks(page, conversationId, () => cards, true);
+  const calls = await routeAnswer(page, conversationId, () => ({
+    status: 200,
+    json: { askId: 41, state: "ANSWERED", answers: chosen },
+  }));
+  await page.goto(`/chat/${conversationId}`);
+
+  const inline = page.getByTestId("task-card");
+  const card = row(inline, "가계부에 넣기").getByTestId("delegated-ask");
+  await expect(card).toHaveAttribute("data-ask-id", "41");
+  // 하위 작업 안에서 다시 맡긴 실행의 질문은 누가 묻는지 이름표가 있다(REQ3).
+  await expect(card.getByTestId("delegated-ask-agent")).toHaveText("조회 담당의 질문");
+  await expect(card.getByTestId("ask-why")).toHaveText([CARD_QUESTION.why, MONTH_QUESTION.why, CATEGORY_QUESTION.why]);
+  await expect(card.getByTestId("ask-reason")).toHaveText([`추천 이유 ${CARD_QUESTION.reason}`, `추천 이유 ${CATEGORY_QUESTION.reason}`]);
+  // 권장은 앞에 서고 그 바로 아래에 이유가 있다(DECISION9). 여러 개 고르는 질문은 권장 조합 뒤에 있다.
+  const cardOptions = card.getByTestId("ask-options").nth(0);
+  const categoryOptions = card.getByTestId("ask-options").nth(1);
+  await expect(cardOptions.locator("> *")).toHaveText([/신한카드/, `추천 이유 ${CARD_QUESTION.reason}`, /국민카드/]);
+  await expect(categoryOptions.locator("> *")).toHaveText([/식비/, /생활용품/, `추천 이유 ${CATEGORY_QUESTION.reason}`, /교통/]);
+  await expect(card.getByRole("radio", { name: /신한카드/ })).toBeChecked();
+  await expect(card.getByRole("checkbox", { name: /식비/ })).toBeChecked();
+  await expect(card.getByRole("checkbox", { name: /생활용품/ })).toBeChecked();
+  await expect(card.getByRole("checkbox", { name: /교통/ })).not.toBeChecked();
+  // 선택지 없는 질문은 직접 입력 칸만 있다.
+  const month = card.getByRole("textbox", { name: "기간 직접 입력" });
+  await expect(month).toBeVisible();
+  await expect(card.getByTestId("ask-submit")).toBeDisabled();
+  const turns = await userMessages(page).count();
+  await page.screenshot({ path: testInfo.outputPath("delegated-ask-open.png") });
+
+  await card.getByRole("radio", { name: /국민카드/ }).check();
+  await month.fill("11월까지");
+  const seen = reads.count;
+  await expect.poll(() => reads.count).toBeGreaterThan(seen + 1);
+  await expect(month).toHaveValue("11월까지");
+  await expect(card.getByRole("radio", { name: /국민카드/ })).toBeChecked();
+
+  // 보낸 뒤 늦게 온 다시 읽기가 아직 열린 질문을 돌려줘도 카드는 다시 열리지 않는다(rule-68).
+  await card.getByTestId("ask-submit").click();
+  await expect(card.getByTestId("ask-answered")).toContainText("답했어요");
+  await expect(card.getByTestId("ask-answered")).toContainText("국민카드 / 11월까지 / 식비, 생활용품");
+  const afterSend = reads.count;
+  await expect.poll(() => reads.count).toBeGreaterThan(afterSend + 1);
+  await expect(card.getByTestId("ask-answered")).toBeVisible();
+  await expect(card.getByRole("radio", { name: /국민카드/ })).toBeDisabled();
+  await expect(card.getByTestId("ask-submit")).toHaveCount(0);
+
+  // 서버가 답함으로 읽으면 그 줄은 다시 진행 중이다(REQ4).
+  cards = [
+    workCard(executionId, "RUNNING", [
+      line(1, "카드 내역 조회", "SUCCEEDED"),
+      line(2, "가계부에 넣기", "RUNNING", {
+        agent: LEDGER,
+        asks: [{ ...open, state: "ANSWERED", answers: chosen }],
+      }),
+    ]),
+  ];
+  await expect(row(inline, "가계부에 넣기").getByTestId("work-subtask-state")).toHaveText("진행 중이에요");
+  await expect(card).toHaveAttribute("data-state", "ANSWERED");
+  await expect(card.getByTestId("ask-answered")).toContainText("국민카드 / 11월까지 / 식비, 생활용품");
+  expect(calls).toEqual([
+    {
+      path: `/api/chat/conversations/${conversationId}/works/88/asks/41/answer`,
+      body: { answers: chosen },
+    },
+  ]);
+  // 답은 비서를 거치지 않아 대화에 내 메시지가 생기지 않는다(REQ4).
+  await expect(userMessages(page)).toHaveCount(turns);
+  await page.screenshot({ path: testInfo.outputPath("delegated-ask-answered.png") });
+});
+
+test("하위 작업이 하나인 일 카드의 질문은 고르면 바로 보내고, 이미 답한 질문이면 알리고 카드를 다시 읽는다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `한 줄 질문 ${Date.now()}`);
+  const cards = [workCard(executionId, "NEEDS_ACTION", [line(5, "가계부에 넣기", "NEEDS_ACTION", { agent: LEDGER, asks: [ask(51)] })])];
+  const reads = await routeTasks(page, conversationId, () => cards);
+  const calls = await routeAnswer(page, conversationId, () => ({ status: 409, json: { code: "ASK_ALREADY_ANSWERED" } }));
+  await page.goto(`/chat/${conversationId}`);
+
+  const inline = page.getByTestId("task-card");
+  await expect(inline.getByTestId("work-subtask")).toHaveCount(0);
+  const card = inline.getByTestId("delegated-ask");
+  await expect(card.getByTestId("delegated-ask-agent")).toHaveCount(0);
+  await expect(card.getByTestId("ask-why")).toHaveText(CARD_QUESTION.why);
+  // 질문 하나에 하나만 고르면 누르는 즉시 보낸다. 권장은 미리 눌린 모양이다.
+  await expect(card.getByRole("button", { name: /신한카드/ })).toHaveAttribute("aria-pressed", "true");
+  const before = reads.count;
+  await card.getByRole("button", { name: /국민카드/ }).click();
+
+  await expect(card.getByTestId("ask-error")).toHaveText("이미 답한 질문이에요.");
+  await expect.poll(() => reads.count).toBeGreaterThan(before);
+  expect(calls.map((call) => call.body)).toEqual([{ answers: [["국민카드"]] }]);
+});
+
+test("그만둔 줄과 끝나지 못한 줄의 질문 카드는 흐리고 닫힌 까닭을 보이며 누를 수 없다", async ({ page }, testInfo) => {
+  const { conversationId, executionId } = await createConversation(page, `닫힌 질문 ${Date.now()}`);
+  await routeTasks(page, conversationId, () => [
+    workCard(executionId, "RUNNING", [
+      line(1, "카드 내역 조회", "RUNNING"),
+      line(2, "가계부에 넣기", "STOPPED", { agent: LEDGER, asks: [ask(61, { state: "CLOSED", closedReason: "STOPPED" })] }),
+      line(3, "영수증 정리", "FAILED", { agent: LEDGER, asks: [ask(62, { state: "CLOSED", closedReason: "ENDED" })] }),
+    ]),
+  ]);
+  const calls = await routeAnswer(page, conversationId, () => ({ status: 200, json: {} }));
+  await page.goto(`/chat/${conversationId}`);
+
+  const inline = page.getByTestId("task-card");
+  const stopped = row(inline, "가계부에 넣기").getByTestId("delegated-ask");
+  const ended = row(inline, "영수증 정리").getByTestId("delegated-ask");
+  await expect(stopped.getByTestId("ask-closed")).toHaveText("그만둔 일이에요");
+  await expect(ended.getByTestId("ask-closed")).toHaveText("끝나지 못한 일이에요");
+  for (const card of [stopped, ended]) {
+    await expect(card.getByTestId("ask-card")).toHaveAttribute("data-state", "closed");
+    await expect(card.getByTestId("ask-card").locator(".opacity-50").first()).toBeVisible();
+    await expect(card.getByRole("button", { name: /국민카드/ })).toBeDisabled();
+    // 닫힌 카드는 답하지 않은 카드라 권장을 고른 것처럼 보이지 않는다.
+    await expect(card.getByRole("button", { name: /신한카드/ })).toHaveAttribute("aria-pressed", "false");
+  }
+  await page.screenshot({ path: testInfo.outputPath("delegated-ask-closed.png") });
+  expect(calls).toEqual([]);
+});
+
+test("확인 필요인 줄을 그만두면 그 줄의 열린 질문 카드가 닫혀 그만둔 일이라고 보이고 누를 수 없다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `질문 그만두기 ${Date.now()}`);
+  const after = () =>
+    workCard(executionId, "RUNNING", [
+      line(1, "카드 내역 조회", "RUNNING"),
+      line(2, "가계부에 넣기", "STOPPED", { agent: LEDGER, asks: [ask(71, { state: "CLOSED", closedReason: "STOPPED" })] }),
+    ]);
+  let cards: unknown[] = [
+    workCard(executionId, "NEEDS_ACTION", [
+      line(1, "카드 내역 조회", "RUNNING"),
+      line(2, "가계부에 넣기", "NEEDS_ACTION", { agent: LEDGER, asks: [ask(71)] }),
+    ]),
+  ];
+  await routeTasks(page, conversationId, () => cards);
+  await page.route(`**/api/chat/conversations/${conversationId}/works/*/subtasks/*/stop`, (route: Route) =>
+    route.fulfill({ json: { result: "STOPPED", card: after() } }),
+  );
+  const calls = await routeAnswer(page, conversationId, () => ({ status: 200, json: {} }));
+  await page.goto(`/chat/${conversationId}`);
+
+  const inline = page.getByTestId("task-card");
+  const card = row(inline, "가계부에 넣기").getByTestId("delegated-ask");
+  await expect(card.getByRole("button", { name: /국민카드/ })).toBeEnabled();
+  await row(inline, "가계부에 넣기").getByRole("button", { name: "가계부에 넣기 그만두기" }).click();
+  cards = [after()];
+  await page.getByRole("alertdialog").getByRole("button", { name: "그만두기" }).click();
+
+  await expect(row(inline, "가계부에 넣기").getByTestId("work-subtask-state")).toHaveText("그만뒀어요");
+  await expect(card.getByTestId("ask-closed")).toHaveText("그만둔 일이에요");
+  await expect(card.getByRole("button", { name: /국민카드/ })).toBeDisabled();
+  expect(calls).toEqual([]);
+});

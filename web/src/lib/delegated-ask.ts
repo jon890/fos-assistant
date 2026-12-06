@@ -15,7 +15,6 @@ import {
   MAX_OPTIONS,
   MAX_QUESTIONS,
   MAX_TEXT,
-  type Ask,
   type AskOption,
   type AskQuestion,
 } from "./ask.ts";
@@ -27,13 +26,16 @@ export type DelegatedAskState = "OPEN" | "ANSWERED" | "CLOSED";
 /** 닫힌 까닭이다. 그만둔 일이면 `STOPPED`, 실패하거나 다시 맡겨 끝난 일이면 `ENDED` 다 */
 export type DelegatedAskClosedReason = "STOPPED" | "ENDED";
 
-/** 일 카드나 하위 작업 줄 안의 질문 카드 하나다. 서버의 `WorkAskView` 다 */
+/**
+ * 일 카드나 하위 작업 줄 안의 질문 카드 하나다. 서버의 `WorkAskView` 와 같은 모양이고, 질문 목록이 있어 그대로 선택 카드(`Ask`)로 그린다.
+ * 화면은 웹 라우트가 읽은 값을 그대로 받으므로 칸 모양을 바꾸지 않는다
+ */
 export type DelegatedAsk = {
   /** 물은 실행 번호다. 답 API 의 주소에 쓴다 */
   askId: number;
   /** 물은 에이전트다. 줄의 맡은 에이전트와 다르면(손자의 질문) 화면이 이름표로 보인다 */
   agent: AgentLabel | null;
-  ask: Ask;
+  questions: AskQuestion[];
   state: DelegatedAskState;
   /** 닫힘일 때만 있다 */
   closedReason: DelegatedAskClosedReason | null;
@@ -69,8 +71,10 @@ export function delegatedAskClosedText(
 }
 
 /** 열린 질문을 그만둔 일의 닫힌 질문으로 바꾼다. 화면이 그만둔 카드와 줄을 서버보다 먼저 접을 때 쓴다 */
-export function closeOpenAsks(asks: readonly DelegatedAsk[]): DelegatedAsk[] {
-  return asks.map((ask) =>
+export function closeOpenAsks(
+  asks: readonly DelegatedAsk[] | undefined,
+): DelegatedAsk[] {
+  return (asks ?? []).map((ask) =>
     ask.state === "OPEN"
       ? { ...ask, state: "CLOSED", closedReason: "STOPPED" }
       : ask,
@@ -141,7 +145,7 @@ function safeDelegatedAsk(value: unknown): DelegatedAsk | null {
   return {
     askId: row.askId,
     agent: record(row.agent) as AgentLabel | null,
-    ask: { questions: questions as AskQuestion[] },
+    questions: questions as AskQuestion[],
     state,
     closedReason: state === "CLOSED" ? (closedReason ?? "ENDED") : null,
     answers: state === "ANSWERED" ? answers : null,

@@ -78,8 +78,11 @@ export type TaskCard = {
   subtasks: SubtaskLine[];
   /** 큰 작업 카드의 일 이름이다. 비서가 붙인 이름이라 평문으로만 그린다. 없으면 null 이다 */
   workTitle: string | null;
-  /** 일 카드의 질문 카드다. 줄마다의 질문을 모은 것이고 맡긴 일 카드는 비어 있다(delegated-ask design 「카드 응답」) */
-  asks: DelegatedAsk[];
+  /**
+   * 일 카드의 질문 카드다. 줄마다의 질문을 모은 것이고 맡긴 일 카드는 비어 있다(delegated-ask design 「카드 응답」). 화면은 라우트가 읽은
+   * 값을 그대로 받으므로 없을 수 있다고 보고 `?? []` 로 꺼낸다
+   */
+  asks?: DelegatedAsk[];
 };
 
 /** 결과 전달 묶음의 번호와 상태다. 서버의 `DeliveryRef` 와 같은 모양이다. 다시 전달 단추가 쓴다 */

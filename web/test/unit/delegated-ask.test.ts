@@ -48,7 +48,7 @@ test("질문 카드를 읽어 왜 묻는지, 권장, 이유와 물은 에이전�
   assert.equal(ask.state, "OPEN");
   assert.equal(ask.closedReason, null);
   assert.equal(ask.answers, null);
-  const [question] = ask.ask.questions;
+  const [question] = ask.questions;
   assert.equal(question.why, "결제 카드가 둘이에요. 가계부에 어느 쪽을 넣을지 정해야 해요");
   assert.equal(question.reason, "지난달에도 생활비는 신한카드로만 넣었어요");
   assert.deepEqual(
@@ -73,7 +73,7 @@ test("선택지 없는 질문은 이유를 버리고, 답함은 답을, 닫힘�
   ]);
 
   assert.deepEqual(asks.map((ask) => ask.askId), [42, 43, 44, 45]);
-  assert.equal(asks[0].ask.questions[0].reason, null);
+  assert.equal(asks[0].questions[0].reason, null);
   assert.deepEqual(asks[1].answers, [["신한카드"]]);
   assert.equal(asks[2].closedReason, "STOPPED");
   assert.equal(asks[3].closedReason, "ENDED");
@@ -143,13 +143,13 @@ test("화면에서 그만둔 일 카드는 카드와 끝나지 않은 줄의 열
       },
     ],
   });
-  assert.equal(cards[0].asks[0].state, "OPEN");
+  assert.equal(cards[0].asks?.[0].state, "OPEN");
 
   const [stopped] = withStopped(cards, new Set(["work:7"]));
 
-  assert.equal(stopped.asks[0].state, "CLOSED");
-  assert.equal(stopped.asks[0].closedReason, "STOPPED");
-  assert.equal(stopped.subtasks[1].asks[0].closedReason, "STOPPED");
+  assert.equal(stopped.asks?.[0].state, "CLOSED");
+  assert.equal(stopped.asks?.[0].closedReason, "STOPPED");
+  assert.equal(stopped.subtasks[1].asks?.[0].closedReason, "STOPPED");
 });
 
 test("답 API 의 성공 답을 읽고 모양이 틀리면 버린다", () => {

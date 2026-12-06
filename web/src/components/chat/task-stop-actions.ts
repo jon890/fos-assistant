@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import {
+  answerDelegatedAsk,
   readSubtaskResult,
   stopSubtask,
   stopTask,
@@ -13,6 +14,7 @@ import {
   type TaskStop,
 } from "@/lib/task-card";
 import type { SidePanelTarget } from "./conversation-session-types";
+import type { AskAnswerOutcome } from "./delegated-ask-card";
 import type { SubtaskStopOutcome } from "./task-card";
 import type { TaskStopOutcome } from "./task-card-menu";
 
@@ -89,6 +91,25 @@ export function taskStopActions({
             ? "STOPPED"
             : (line?.state ?? "STOPPED"),
       };
+    },
+    // 질문 카드의 답을 보낸다. 대화에 메시지를 남기지 않는다. 성공이든 이미 답했거나 끝난 일이든 카드를 다시 읽어 서버 상태로 맞춘다(delegated-ask design 「답하기」).
+    onAnswerAsk: async (
+      card: TaskCard,
+      askId: number,
+      answers: string[][],
+    ): Promise<AskAnswerOutcome> => {
+      if (conversationId === null || card.workId === null)
+        return { ok: false, message: "대화를 찾지 못했어요." };
+      const result = await answerDelegatedAsk(
+        conversationId,
+        card.workId,
+        askId,
+        answers,
+      );
+      applyCard(taskCardKey(card), null);
+      return result.ok
+        ? { ok: true, answers: result.data.answers }
+        : { ok: false, message: result.message };
     },
     subtaskResult: async (card: TaskCard, subtaskId: number) => {
       if (conversationId === null || card.workId === null) return null;
