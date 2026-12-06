@@ -46,6 +46,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -85,7 +86,8 @@ public class DelegatedAsks implements WaitingAsksSource {
     private final UserExecutionLimiter limiter;
     private final TransactionTemplate transactions;
     private final Clock clock;
-    private final AgentDelegationService delegations;
+    /** 멈춤 표시를 볼 때만 꺼낸다. 위임 서비스가 실행 기록을 거쳐 하위 작업 저장과 이 서비스에 닿아 생성자로 받으면 순환한다. */
+    private final ObjectProvider<AgentDelegationService> delegations;
     private final SubtaskTexts texts;
 
 
@@ -110,7 +112,7 @@ public class DelegatedAsks implements WaitingAsksSource {
             }
             DelegatedSubtask subtask = subtasks.findById(subtaskId).orElse(null);
             if (subtask == null || subtask.status().terminal() || execution.status() != ExecutionStatus.RUNNING
-                || delegations.runs().stopping(execution)) {
+                || delegations.getObject().runs().stopping(execution)) {
                 return AskOutcome.STOPPING;
             }
             boolean childRunning = executions.findByParentExecutionIdInAndDelegationKeyIsNotNullOrderByIdAsc(List.of(executionId))
