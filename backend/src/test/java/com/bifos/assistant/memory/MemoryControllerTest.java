@@ -114,4 +114,21 @@ class MemoryControllerTest {
             new ProvenanceView("EXTERNAL", at, room.publicId(), null),
             new ProvenanceView("UNATTENDED", at.plusSeconds(1), null, null));
     }
+
+
+    @Test
+    @DisplayName("그룹 기억의 출처 표시는 남긴 사람의 대화라 다른 사용자의 목록에는 링크 없이 보인다")
+    void groupMemoryShowsOthersMarksWithoutLinks() {
+        Instant at = Instant.parse("2026-12-05T01:02:03Z");
+        CurrentUser member = new CurrentUser(2L, "member@example.com", "member", ADMIN.groupId(), UserRole.MEMBER);
+        Conversation room = conversations.save(Conversation.startedForRoom(ADMIN.id(), "", null, at));
+        Memory shared = memories.create(ADMIN, MemoryScope.GROUP, "가족 여행", "1월 제주", false);
+        repository.save(repository.findById(shared.id()).orElseThrow().provenance(new MemoryProvenance(List.of(
+            new Mark(Kind.EXTERNAL, room.id(), 21L, at)))));
+
+        when(currentUser.require()).thenReturn(member);
+        MemoryView view = controller.readable().stream().filter(row -> row.id().equals(shared.id())).findFirst().orElseThrow();
+
+        assertThat(view.provenance()).containsExactly(new ProvenanceView("EXTERNAL", at, null, null));
+    }
 }

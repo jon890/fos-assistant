@@ -5,11 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
+import com.bifos.assistant.memory.domain.MemoryProvenance;
+import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
+import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
 import com.bifos.assistant.memory.presentation.MemoryController;
@@ -19,6 +24,7 @@ import com.bifos.assistant.memory.presentation.MemoryDtos.DocumentSummaryView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.DocumentView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.MemoryView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.PlaceDocumentRequest;
+import com.bifos.assistant.memory.presentation.MemoryDtos.ProvenanceView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.UpdateDocumentRequest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -27,6 +33,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import java.sql.Date;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,6 +74,9 @@ class MemoryDocumentTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ConversationRepository conversations;
 
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private MemoryDocumentController controller;
@@ -276,5 +286,24 @@ class MemoryDocumentTest {
             String.class,
             id);
         assertThat(deleted).doesNotContain(MARK);
+    }
+
+
+    @Test
+    @DisplayName("문서 목록은 출처 표시마다 요청자의 지난 대화를 실행 기록으로 열고, 남의 대화는 표시만 낸다")
+    void listsDocumentProvenanceWithLinks() {
+        Instant at = Instant.parse("2026-12-05T01:02:03Z");
+        Conversation past = conversations.save(Conversation.startedBy(DAD.id(), "", null, at));
+        Conversation others = conversations.save(Conversation.startedBy(KID.id(), "", null, at));
+        Long id = createDocument().id();
+        repository.save(repository.findById(id).orElseThrow().provenance(new MemoryProvenance(List.of(
+            new Mark(Kind.EXTERNAL, past.id(), 31L, at),
+            new Mark(Kind.UNATTENDED, others.id(), 32L, at.plusSeconds(1))))));
+
+        DocumentSummaryView view = controller.list().stream().filter(row -> row.id().equals(id)).findFirst().orElseThrow();
+
+        assertThat(view.provenance()).containsExactly(
+            new ProvenanceView("EXTERNAL", at, null, 31L),
+            new ProvenanceView("UNATTENDED", at.plusSeconds(1), null, null));
     }
 }
