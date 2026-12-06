@@ -53,7 +53,7 @@ public class EventWatchNotices {
             Optional<EventWatchState> state = watches.update(batch.sourceId(),
                 current -> quietHours.quiet(ended.endedAt())
                     ? current.defer(batch.newCount(), ended.notifyCount(), ended.conversationId(), batch.sourceTitle(),
-                        batch.noun())
+                        batch.noun(), ended.shellCalls(), ended.rootExecutionId())
                     : current);
             boolean deferred = state.isPresent() && quietHours.quiet(ended.endedAt());
             if (deferred || ended.notifyCount() <= 0) {
@@ -103,12 +103,13 @@ public class EventWatchNotices {
         if (deferred == null || deferred.notifyCount() <= 0) {
             return;
         }
+        boolean shell = deferred.shellCalls() > 0 && deferred.executionId() != null;
         notifications.notify(
             userId,
             NotificationKind.EVENT_CHECK_REPORTED,
             reportTitle("밤사이 ", deferred.noun(), deferred.newCount(), deferred.notifyCount()),
-            deferred.sourceTitle(),
-            conversation(deferred.conversationId()));
+            shell ? deferred.sourceTitle() + "\n" + shellLine(deferred.shellCalls()) : deferred.sourceTitle(),
+            shell ? NotificationTarget.execution(deferred.executionId()) : conversation(deferred.conversationId()));
     }
 
 
