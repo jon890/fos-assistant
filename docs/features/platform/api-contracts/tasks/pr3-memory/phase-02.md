@@ -24,11 +24,14 @@
 
 빌드와 개발 서버 실행, 타입 검사와 Node 테스트 전에 계약에서 응답 타입과 오류 code 값, SSE 이벤트 타입을 만든다. 기억 API 호출과 이를 읽는 화면에서 생성된 타입을 사용한다. 웹 이미지 builder 가 계약을 읽는다.
 
+- `scripts/checks/file-length.test.ts` 에서 생성 타입이 파일 길이 검사에서 제외되는지 확인한다.
+
 ## 검증
 
 ```bash
 pnpm --dir web test:node
 pnpm --dir web typecheck
+node --test scripts/checks/file-length.test.ts
 orch slot heavy -- pnpm --dir web test:browser memory.spec.ts memory-document.spec.ts memory-capture.spec.ts memory-maintenance.spec.ts memory-use.spec.ts
 orch slot heavy -- docker buildx build --file backend/Dockerfile backend
 orch slot heavy -- docker buildx build --build-context repo=. --file web/Dockerfile web
@@ -42,3 +45,4 @@ orch slot heavy -- node scripts/dev/check-local.ts --fast
 | `web/**` | 신규/수정 |
 | `docs/features/platform/api-contracts/README.md` | 수정 |
 | `scripts/checks/check-file-length.mjs` | 수정 (생성 타입 제외) |
+| `scripts/checks/file-length.test.ts` | 수정 (생성 타입 제외 확인) |

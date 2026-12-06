@@ -436,6 +436,7 @@ project(":core") {
         add("testFixturesImplementation", catalog.bundles.spring.test)
         // 계약(contracts/)을 읽어 경로와 오류 코드를 코드와 대조한다. 운영 코드는 계약을 읽지 않는다.
         add("testFixturesApi", catalog.swagger.parser)
+        add("testFixturesImplementation", catalog.openapi.request.validator)
         add("testImplementation", testFixtures(project()))
     }
     configurations.named("testFixturesCompileOnly") {
