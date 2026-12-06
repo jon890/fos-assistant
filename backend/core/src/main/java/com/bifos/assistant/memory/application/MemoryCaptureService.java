@@ -374,6 +374,8 @@ public class MemoryCaptureService {
             throw ex;
         }
         memory.provenance(memory.provenance().with(request.provenance()));
+        // 마이그레이션이 겹쳐 건너뛴 줄은 고칠 때 key 를 받는다
+        MemoryTopicKeys.ensure(memories, memory);
         record(memory.id(), user, request, MemoryCaptureKind.UPDATED, base);
         return new MemoryRememberResult(MemoryRememberOutcome.UPDATED, memory.id());
     }

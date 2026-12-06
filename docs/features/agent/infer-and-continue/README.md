@@ -10,7 +10,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/context/application/Repo
 
 - 대화 실행의 공통 지시에 "문제를 말하면 고치기" 절이 "확인을 마치고 답하기" 절 바로 뒤에 든다. 원본은 `ReportedProblemInstructions` 다. 예약 작업과 먼저 살펴보기에는 넣지 않는다. 사람이 문제를 말하는 turn 이 아니기 때문이다.
 - 공통 "답변 형식" 절은 답 끝의 할 일에 비서가 도구로 할 수 있는 일을 넣지 않고, 사용자만 할 수 있는 일(승인, 로그인, 결제, 직접 고르기)을 적게 한다(`AnswerFormatInstructions`).
-- 맡길 수 있는 에이전트 구역은 문제 지적으로 생긴 고칠 일도 시킨 일로 보고, 도구 설명이 이 에이전트에서는 부르지 말라는 도구(셸 실행 공간이 없을 때 커리어 쓰기 도구)는 없는 것으로 보고 맡기게 한다. 구역의 나머지 규칙은 [에이전트 팀](../agent-team/README.md) 의 "비서에서 뗀 서비스 맡기기" 가 갖는다.
+- 맡길 수 있는 에이전트 구역은 문제 지적으로 생긴 고칠 일도 시킨 일로 보고, 도구 설명이 이 에이전트에서는 부르지 말라는 도구(셸 실행 공간이 없을 때 커리어 쓰기 도구)는 없는 것으로 보고 맡기게 한다. 구역의 나머지 규칙은 [에이전트 팀](../agent-team/flow.md) 의 "비서에서 뗀 서비스 맡기기" 가 갖는다.
 - 커리어 플러그인 스킬은 변경안을 보인 같은 turn 에 쓰기 도구를 불러 승인 카드를 띄우고, 올라간 GitHub 프로필 README 를 바로 고치는 절차를 갖는다. 스킬 원본은 `connectors/career/plugin/agent-skills/career-connector/SKILL.md` 다.
 
 쓰기의 승인 카드는 지금 규칙 그대로다. 지시의 글은 카드가 뜨는 경우와 뜨지 않는 경우를 함께 말해, [ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md) 이 구현돼도 공통 지시는 바꾸지 않는다.

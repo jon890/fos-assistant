@@ -270,7 +270,8 @@ public class DelegatedAsks implements WaitingAsksSource {
 
     /**
      * 다음 시도가 이어 갈 손자 질문이다. 지금 지시로 올린 손자 질문 가운데 답했지만 아직 이어 가지 않은 것이고, 여럿이면 먼저 답한 것이다. 이어 갔다는 것은 그 손자
-     * session 으로 답한 뒤에 시작한 실행이 Hermes 바쁨이 아닌 결과로 끝났거나 아직 돈다는 뜻이다(설계 「손자의 질문」 의 다음 시도의 대상).
+     * session 으로 답한 뒤에 시작한 실행이 끝났거나 아직 돈다는 뜻이다. Hermes 가 바빴거나 제출 전에 멈췄거나 브라우저 차례를 기다리는 시도는 뺀다
+     * (설계 「손자의 질문」 의 다음 시도의 대상).
      */
     Optional<DelegatedAskRow> nextGrandchild(DelegatedSubtask subtask) {
         return current(subtask).stream()

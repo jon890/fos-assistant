@@ -24,7 +24,7 @@ package com.bifos.assistant.runtime.application.dto;
  * @param toolCallId 도구 사건의 호출 번호. 런타임이 보내지 않으면 null 이다
  * @param blockNote Control Plane 이 막아 실행하지 않은 도구의 사건이면 관리자용 막은 까닭 요약이고, 요약이 없으면 빈 글이다. 런타임이 보낸
  * 사건은 null 이다. 런타임은 막힌 호출에 사건을 내지 않아 Control Plane 이 직접 만든 사건에만 값이 있다
- * (docs/features/agent/run-trace/README.md 의 「막힌 도구 호출」)
+ * (docs/features/agent/run-trace/flow.md 의 「막힌 도구 호출」)
  */
 public record RunEvent(
     RunEventKind kind,

@@ -168,7 +168,7 @@ REQ3, REQ4 의 책임이다. 테이블은 늘리지 않고 `result_delivery` 에
 
 ### 지금 구조
 
-- 위임 자식은 실행 줄만 남기고 대화 이력에는 아무것도 남기지 않는다([에이전트와 스킬](../agent-skill/README.md) 의 「다른 에이전트에게 맡기기」). 이력 API 는 답 줄마다 작업 과정 요약(`activity`)의 자식 수만 센다.
+- 위임 자식은 실행 줄만 남기고 대화 이력에는 아무것도 남기지 않는다([에이전트와 스킬](../agent-skill/flow.md) 의 "다른 에이전트에게 맡기기"). 이력 API 는 답 줄마다 작업 과정 요약(`activity`)의 자식 수만 센다.
 - 대화 스트림의 `subagent` 사건은 Hermes 안의 하위 에이전트 사건이다. FOS 위임 자식의 시작과 끝은 화면에 사건으로 가지 않는다. 위임은 turn 의 SSE 와 다른 스레드(`DelegationRuns`)에서 돌고, 끝나면 Spring 사건 `DelegationFinished` 만 낸다.
 - 결과 알림 줄은 「쇼핑 담당 에이전트의 결과가 도착했어요」 글만 가진 `SYSTEM` 줄이다(`ChatDeliveryInput.delegationNotice`). 위임 결과가 여럿이면 「○○ 외 N개」 한 줄이다. 전달 묶음은 마지막 시도의 마지막 알림 줄(`last_attempt_notice_message_id`)만 기억한다. 첫 시도는 위임 알림 줄 다음에 승인 결과마다 알림 줄을 더 남기므로, 위임 알림 줄을 묶음에서 찾을 칸이 없다.
 - 승인 카드는 `GET /api/v1/chat/conversations/{id}/connector-actions` 로 그린다. 승인 줄에 요청한 실행의 에이전트(`agent_id`)가 있다. 대화 허락 목록은 이미 대화의 에이전트와 다른 에이전트의 이름을 싣는다(`ConnectorConversationGrantView.agentName`).
@@ -1018,8 +1018,8 @@ PR6 이 운영에 있어야 한다. PR6 전의 서버는 `/stop` 경로가 없�
 
 | 결정 | 종류 | ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1 과 할 수 있는 일을 읽을 때 모으기 | architecture | [ADR-20261110 / agent-introduction](../../../adr/ADR-20261110-agent-introduction.md). ADR-036 의 소개를 없앤 부분을 대체한다 | [에이전트 팀](README.md) 의 「소개와 할 수 있는 일」 |
-| DECISION18, DECISION19, DECISION21 | architecture | [ADR-20261112 / mention-delegation](../../../adr/archive/ADR-20261112-mention-delegation.md). ADR-017(지금은 [ADR-20261204 / agent-boundary](../../../adr/ADR-20261204-agent-boundary.md))의 "무엇을 할지는 Hermes 가 정한다" 에 예외를 둔다 | [에이전트 팀](README.md) 의 "지난 `@` 맡김" |
-| DECISION24 부터 DECISION31 | feature | 필요 없음. 대화 목적의 새 값과 실행 줄로 판정하는 규칙이라 기능 파일이 원본이고, 코드 한 곳(`RoomConversations`, `RoomContext`)을 바꾸면 되돌린다 | [에이전트 팀](README.md) 의 「대화방」 |
+| DECISION1 과 할 수 있는 일을 읽을 때 모으기 | architecture | [ADR-20261110 / agent-introduction](../../../adr/ADR-20261110-agent-introduction.md). ADR-036 의 소개를 없앤 부분을 대체한다 | [에이전트 팀](flow.md) 의 "소개와 할 수 있는 일" |
+| DECISION18, DECISION19, DECISION21 | architecture | [ADR-20261112 / mention-delegation](../../../adr/archive/ADR-20261112-mention-delegation.md). ADR-017(지금은 [ADR-20261204 / agent-boundary](../../../adr/ADR-20261204-agent-boundary.md))의 "무엇을 할지는 Hermes 가 정한다" 에 예외를 둔다 | [에이전트 팀](flow.md) 의 "지난 `@` 맡김" |
+| DECISION24 부터 DECISION31 | feature | 필요 없음. 대화 목적의 새 값과 실행 줄로 판정하는 규칙이라 기능 파일이 원본이고, 코드 한 곳(`RoomConversations`, `RoomContext`)을 바꾸면 되돌린다 | [에이전트 팀](flow.md) 의 "대화방" |
 | DECISION32 부터 DECISION40, DECISION45, DECISION46 | architecture | [ADR-20261117 / native-delegation-wake](../../../adr/ADR-20261117-native-delegation-wake.md). ADR-040 의 깨우기를 Hermes 내장 위임으로 넓힌다 | 이 문서의 「PR6 내장 위임 결과」. 구현 PR 이 [에이전트 팀](README.md) 에 절을 더한다 |
 | DECISION42 부터 DECISION44 | feature | 필요 없음. 플러그인 한 파일(`subagent.py`)의 보내는 방식이고 그 파일을 되돌리면 된다. 끝 소식 계약은 [ADR-20261117 / native-delegation-wake](../../../adr/ADR-20261117-native-delegation-wake.md) 가 갖는다 | fos-ctx [README](../../../../hermes/plugins/fos-ctx/README.md) 의 「하위 에이전트 끝 소식 계약」 |

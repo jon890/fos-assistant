@@ -5,6 +5,7 @@ mysql-connector = "9.7.0"
 h2 = "2.4.240"
 jjwt = "0.13.0"
 swagger-parser = "2.1.49"
+openapi-request-validator = "3.0.0"
 lombok = "1.18.46"
 archunit = "1.5.1"
 commons-compress = "1.28.0"
@@ -42,6 +43,7 @@ jjwt-impl = { module = "io.jsonwebtoken:jjwt-impl", version.ref = "jjwt" }
 jjwt-jackson = { module = "io.jsonwebtoken:jjwt-jackson", version.ref = "jjwt" }
 
 swagger-parser = { module = "io.swagger.parser.v3:swagger-parser", version.ref = "swagger-parser" }
+openapi-request-validator = { module = "com.atlassian.oai:openapi-request-validator-core", version.ref = "openapi-request-validator" }
 
 commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commons-compress" }
 

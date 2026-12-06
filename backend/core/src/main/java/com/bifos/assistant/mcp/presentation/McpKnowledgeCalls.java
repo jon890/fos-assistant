@@ -19,7 +19,7 @@ import tools.jackson.databind.JsonNode;
 @Component
 @RequiredArgsConstructor
 public class McpKnowledgeCalls {
-    private static final Set<String> WRITE_FIELDS = Set.of("document_key", "title", "content", "memory_id", "propose_only");
+    private static final Set<String> WRITE_FIELDS = Set.of("document_key", "title", "content", "summary", "memory_id", "propose_only");
     private static final Set<String> ARCHIVE_FIELDS = Set.of("memory_id", "propose_only");
     private final McpKnowledgeTools tools;
 
@@ -34,14 +34,17 @@ public class McpKnowledgeCalls {
             || (key == null) == (memoryId == null)
             || (key != null && (!key.isString() || !McpKnowledgeTools.DOCUMENT_KEY.matcher(key.stringValue()).matches()))
             || (memoryId != null && !integer(memoryId))
+            || !summary(arguments)
             || !flag(arguments)) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
+        JsonNode summary = arguments.get("summary");
         return response(id, tools.write(
             caller,
             key == null ? null : key.stringValue(),
             arguments.get("title").stringValue(),
             arguments.get("content").stringValue(),
+            summary == null ? null : summary.stringValue(),
             memoryId == null ? null : memoryId.longValue()));
     }
 
@@ -64,6 +67,13 @@ public class McpKnowledgeCalls {
     private static boolean flag(JsonNode arguments) {
         JsonNode node = arguments.get("propose_only");
         return node == null || node.isBoolean();
+    }
+
+
+    /** 요약은 없거나 글이다. 빈 글은 요약을 지운다. 길이는 도구가 본다. */
+    private static boolean summary(JsonNode arguments) {
+        JsonNode node = arguments.get("summary");
+        return node == null || node.isString();
     }
 
 

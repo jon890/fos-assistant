@@ -8,7 +8,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/connector/handoff/applic
 
 ## 요구
 
-스펙의 PR1(넘기기를 그 카드로만 닫기), PR2(맡긴 일 카드와 「맡긴 일 N건」, 위쪽 안내), PR3(카드의 갱신 문구)를 모두 구현했다. 그 가운데 입력창 위 「맡긴 일 N건」 과 위쪽 「확인할 일 N건」 안내는 [기본 대화 하나 스펙](../single-chat-ui/spec.md) DECISION45 가 위 막대의 한 줄로 바꿨고, 대화 목록과 새 대화 화면(스펙 DECISION7)은 같은 스펙의 DECISION1 이 없앴다. 그 밖의 지금 동작은 [에이전트 팀](../../agent/agent-team/README.md) 의 「대화방」, [사용자 브라우저](../../browser/user-browser/README.md) 의 「대화 위 화면」, [지금 화면과 알림, 할 일](../../proactive/attention/README.md) 이 갖는다.
+스펙의 PR1(넘기기를 그 카드로만 닫기), PR2(맡긴 일 카드와 "맡긴 일 N건", 위쪽 안내), PR3(카드의 갱신 문구)를 모두 구현했다. 그 가운데 입력창 위 "맡긴 일 N건" 과 위쪽 "확인할 일 N건" 안내는 [기본 대화 하나 스펙](../single-chat-ui/spec.md) DECISION45 가 위 막대의 한 줄로 바꿨고, 대화 목록과 새 대화 화면(스펙 DECISION7)은 같은 스펙의 DECISION1 이 없앴다. 그 밖의 지금 동작은 [에이전트 팀](../../agent/agent-team/flow.md) 의 "대화방", [사용자 브라우저](../../browser/user-browser/README.md) 의 "대화 위 화면", [지금 화면과 알림, 할 일](../../proactive/attention/README.md) 이 갖는다.
 
 ### 넘기기 카드가 닫히는 때
 

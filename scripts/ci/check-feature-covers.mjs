@@ -63,6 +63,7 @@ export function coveredBy(file, path) {
 /**
  * covers 아래 파일이 바뀌었는데 기능 파일 자체는 바뀌지 않은 기능을 기능 파일 이름 순서로 낸다.
  * 기능 파일을 지우거나 이름을 바꾼 것도 `changed` 에 들어 있으므로 고친 것으로 본다.
+ * 같은 기능 폴더의 흐름 문서 `flow.md` 를 고쳐도 고친 것으로 본다. covers 줄은 README 에 두고 흐름은 `flow.md` 가 갖기 때문이다(ADR-20261206 / flow-docs).
  * @param {string[]} changed 바뀐 파일의 저장소 root 기준 경로
  * @param {Map<string, string[]>} features 기능 파일 경로와 그 covers 경로
  * @returns {Array<{ feature: string; files: string[] }>}
@@ -71,7 +72,7 @@ export function staleFeatures(changed, features) {
   const touched = new Set(changed);
   const stale = [];
   for (const feature of [...features.keys()].sort()) {
-    if (touched.has(feature)) continue;
+    if (touched.has(feature) || touched.has(feature.replace(/README\.md$/, "flow.md"))) continue;
     const covers = features.get(feature) ?? [];
     const files = changed.filter((file) => covers.some((path) => coveredBy(file, path)));
     if (files.length) stale.push({ feature, files });

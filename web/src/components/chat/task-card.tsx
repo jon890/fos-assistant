@@ -59,7 +59,7 @@ export type TaskCardActions = {
   onHistory: (card: TaskCard) => void;
   /** 「⋯」 의 「그만두기」 를 확인 창에서 고른 뒤 부른다 */
   onStop: (card: TaskCard) => Promise<TaskStopOutcome>;
-  /** 큰 작업 카드 줄의 「그만두기」 를 확인 창에서 고른 뒤 부른다. 읽기 전용 대화는 주지 않는다 */
+  /** 큰 작업 카드 줄의 「그만두기」 를 확인 창에서 고른 뒤 부른다. 카드 「⋯」 의 그만두기처럼 읽기 전용 대화에도 준다. 요청자의 일인지는 서버가 본다 */
   onStopSubtask?: (
     card: TaskCard,
     subtaskId: number,

@@ -53,6 +53,8 @@ public final class AgentToolPolicy {
     public static final String FILE = "file";
     /** 실행 공간의 코드 실행 toolset 이다. */
     public static final String CODE_EXECUTION = "code_execution";
+    /** 실행 공간에서 셸 명령과 파일에 닿는 toolset 이다. 운영 기본 목록에 항상 포함한다. */
+    public static final List<String> SHELL_TOOLSETS = List.of(TERMINAL, FILE, CODE_EXECUTION);
     /** 「영상 만들기」 toolset 이다. */
     public static final String VIDEO_GEN = "video_gen";
     private static final String WEB = "web";
@@ -75,8 +77,6 @@ public final class AgentToolPolicy {
         "spotify",
         "discord",
         "session_search");
-    /** 실행 공간에서 셸 명령과 파일에 닿는 toolset 이다. */
-    private static final Set<String> SHELL_TOOLSETS = Set.of(TERMINAL, FILE, CODE_EXECUTION);
     /**
      * 그룹 공개 에이전트에 켜지 못하는 toolset 이다. 셸 계열은 그룹 공개면 에이전트 전용 공간에서 돌아 여기 없다
      * ({@link Agent#sandboxOwner()}). 사진 계열은 에이전트 전용 공간에 사진 첨부를 붙이지 않아 남는다(스펙 open-agent-tools DECISION15).

@@ -69,6 +69,7 @@ contracts/
 - 그래서 SSE 경로의 `text/event-stream` 응답에 `x-sse-events` 를 단다. 값은 `by`(`body-type` 이나 `event-name`)와 `schemas`(종류 이름에서 스키마 `$ref` 로 가는 표)다. `body-type` 이면 본문의 `type` 값이, `event-name` 이면 `event:` 이름이 표의 키다.
 - 웹 생성 스크립트가 `x-sse-events` 를 읽어 경로별 이벤트 타입(종류 이름과 본문의 쌍)을 내보낸다. 응답 검사는 MockMvc 로 받은 이벤트마다 `event:` 이름과 `data` 를 함께 읽어 표에서 스키마를 고르고 대조한다. 표에 없는 종류는 실패다. 본문 없는 연결 유지 주석(`: ping`)은 이벤트가 아니므로 건너뛴다.
 - 도구 테스트에 두 방식의 예시 스트림(본문 `type` 하나, `event:` 이름 하나)을 넣어, 이름과 본문을 함께 보는지 확인한다.
+- 빈 줄로 닫히지 않은 이벤트와 `event:` 이름만 있고 `data:` 가 없는 이벤트는 응답 검사에서 실패한다.
 - 파일 응답은 `format: binary` 로 적는다. 웹은 `Response` 를 그대로 받는다.
 
 ### 중계 경로 (스펙 DECISION14)
@@ -115,7 +116,7 @@ contracts/
 
 ### 웹 타입 생성 (REQ4)
 
-- `web/scripts/generate-contracts.ts` 가 `openapi-typescript`(7.x, `immutable: true`)로 `web/src/lib/contracts/generated/control-plane.ts` 를 만들고, `ErrorCode` 배열과 SSE 이벤트 별칭을 같은 폴더에 쓴다. 이 폴더는 `.gitignore` 에 넣는다.
+- `web/scripts/generate-contracts.mts` 가 `openapi-typescript`(7.x, `immutable: true`)로 `web/src/lib/contracts/generated/control-plane.ts` 를 만들고, `ErrorCode` 배열과 SSE 이벤트 별칭을 같은 폴더에 쓴다. 이 폴더는 `.gitignore` 에 넣는다.
 - `package.json` 의 `predev`, `prebuild`, `pretypecheck`, `pretest:node` 가 생성을 부른다. 브라우저 테스트와 E2E 는 `dev` 나 `build` 를 거치므로 따로 걸지 않는다.
 - 지금 `callControlPlane(path)` 는 `/api/v1/x/${id}` 처럼 값이 채워진 문자열을 받아 그 문자열로는 계약의 경로 키를 고를 수 없다. 그래서 `web/src/lib/control-plane.ts` 에 새 함수 `callContract(method, template, { params, query, body })` 를 더한다. `template` 은 계약의 경로 키(`/api/v1/x/{id}`)이고 함수가 `params` 로 주소를 채운다. 응답 타입은 `paths[template][method]` 의 2xx 응답 본문이다. 결과는 지금처럼 `ControlPlaneResult` 로 돌려준다.
 - `requestControlPlane` 과 `forwardControlPlane` 으로 응답을 그대로 넘기는 Next 경로는 서버 쪽에서 본문을 읽지 않는다. 그 응답을 읽는 브라우저 코드가 직접 쓴 타입 대신 생성된 `components["schemas"]` 타입을 쓴다. 영역 PR 이 그 영역의 브라우저 쪽 타입도 함께 바꾼다.

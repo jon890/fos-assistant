@@ -18,6 +18,7 @@ import com.bifos.assistant.memory.application.dto.KnowledgeProposal;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
+import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
@@ -37,6 +38,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -103,7 +105,7 @@ class KnowledgeDocumentsTest {
 
 
     private KnowledgeResult archive(Long memoryId) {
-        return knowledge.archive(DAD, new KnowledgeArchiveRequest(memoryId, EXECUTIONS.incrementAndGet(), 77L, false));
+        return knowledge.archive(DAD, MemoryAccess.of(Set.of("core", MemoryCollection.KNOWLEDGE.key())), new KnowledgeArchiveRequest(memoryId, EXECUTIONS.incrementAndGet(), 77L, false));
     }
 
 
@@ -176,6 +178,22 @@ class KnowledgeDocumentsTest {
 
         memories.reviseDocument(DAD, id, "사람이 화면에서 고친 본문", memory(id).revision());
         assertThat(memory(id).provenance().isEmpty()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("요약이 있는 지식 문서를 사람이 화면에서 고치면 옛 사실이 든 요약을 비우고, 본문이 그대로면 요약도 그대로다")
+    void screenEditClearsSummary() {
+        Long id = knowledge.write(DAD, new KnowledgeWriteRequest("moving", "이사", "이사는 3월 2일", null, EXECUTIONS.incrementAndGet(), 77L,
+            false, List.of(), "3월 2일 이사")).memoryId();
+        assertThat(memory(id).summary()).isEqualTo("3월 2일 이사");
+
+        memories.reviseDocument(DAD, id, "이사는 3월 2일", memory(id).revision());
+        assertThat(memory(id).summary()).isEqualTo("3월 2일 이사");
+
+        memories.reviseDocument(DAD, id, "이사는 3월 9일로 미뤘다", memory(id).revision());
+        assertThat(memory(id).summary()).isEmpty();
+        assertThat(context()).doesNotContain("3월 2일 이사");
     }
 
 

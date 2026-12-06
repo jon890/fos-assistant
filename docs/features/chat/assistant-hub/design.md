@@ -114,7 +114,7 @@
 | --- | --- | --- | --- | --- |
 | DECISION1 | 기다리는 자리 | `agent_delegate` 도구 안에서 Control Plane 이 기다린다. 모델에게 `agent_status` 의 `wait_seconds` 를 부르게 하지 않는다 | 작성자 | 모델이 부르지 않으면 답이 나뉜다. 기다림을 정해진 동작으로 둬야 스펙 REQ1 이 늘 성립한다 |
 | DECISION2 | 예산을 두는 곳 | 루트 실행별 메모리 맵 | 작성자 | 표를 늘리지 않는다. 루트 잠금과 중지 표시도 서버 하나를 전제로 메모리에 있다 |
-| DECISION3 | 자식 사건의 실시간 중계 | 새 SSE 사건 `delegation_activity` 를 대화 단위 SSE 로 보낸다. 웹이 트리를 주기적으로 읽지 않는다 | 작성자 | 도는 답은 흘러온 사건으로 그리는 지금 규칙(`docs/features/agent/execution/README.md` 「작업 과정 패널」)과 맞다. 맡긴 줄도 같은 길(`DelegationLineNotifier`)로 간다 |
+| DECISION3 | 자식 사건의 실시간 중계 | 새 SSE 사건 `delegation_activity` 를 대화 단위 SSE 로 보낸다. 웹이 트리를 주기적으로 읽지 않는다 | 작성자 | 도는 답은 흘러온 사건으로 그리는 지금 규칙(`docs/features/agent/execution/flow.md` "작업 과정 패널")과 맞다. 맡긴 줄도 같은 길(`DelegationLineNotifier`)로 간다 |
 | DECISION4 | 장기 결정 기록 | [ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md) 를 남기고 ADR-017 「`agent_delegate` 는 기다리지 않는다」 와 ADR-040 「부모는 맡긴 뒤 기다리지 않는다」 를 대화 turn 에서 대체한다 | 작성자 | 되돌리면 도구 계약과 결과 전달 규칙을 함께 바꿔야 한다 |
 | DECISION5 | PR2 나눔 | 앞 PR 은 REQ4, REQ6, REQ8, 뒤 PR 은 REQ5, REQ7 | 작성자 | 계획의 운영 코드 추정이 상한을 넘었다. 새 대화와 `@` 는 서버와 화면이 함께 바뀌어야 끊기지 않고, 읽기 전용과 예약 작업은 앞 PR 없이도 서로 독립이다 |
 | DECISION6 | 스킬 맡기기 실행의 부모 | 부모 없는 실행(지난 `@` 맡김과 같은 모양)에 위임 키를 적는다. 대화 turn 을 열거나 가짜 루트 실행을 만들지 않는다 | 작성자 | 스펙의 「나 → 커리어에게 맡김」 줄을 `MentionLines` 가 이미 그린다. 결과 전달은 위임 키로 고르는 지금 조회에 부모 없는 실행만 더하면 된다. 가짜 루트는 실행 기록과 사용량에 빈 실행을 남긴다 |
@@ -126,4 +126,4 @@
 
 | 결정 | 종류 | ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1, DECISION2 | architecture | [ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md) | `AgentDelegationService`, `DelegationProperties`, `docs/features/agent/agent-skill/README.md` 「다른 에이전트에게 맡기기」 |
+| DECISION1, DECISION2 | architecture | [ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md) | `AgentDelegationService`, `DelegationProperties`, `docs/features/agent/agent-skill/flow.md` "다른 에이전트에게 맡기기" |

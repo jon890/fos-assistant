@@ -28,7 +28,10 @@ public final class MemoryQueries {
     }
 
 
-    /** 목록 API 는 볼 수 있는 기억과 요청자 자신의 지식 문서 제안을 낸다. 지우기 대기 줄은 없는 줄로 보아 내지 않는다. */
+    /**
+     * 목록 API 는 볼 수 있는 기억, 요청자 자신의 받아들인 문서(지식 문서와 사람의 문서), 요청자 자신의 지식 문서 제안을 한 목록으로 낸다. 지우기 대기 줄, 대체된
+     * 문서, 작업 지식은 내지 않는다.
+     */
     public static Specification<Memory> listedFor(Long userId, Long groupId) {
         return (root, query, builder) -> builder.and(
             readable(root, builder, userId, groupId),
@@ -37,6 +40,11 @@ public final class MemoryQueries {
                 builder.and(
                     builder.equal(root.get("entryType"), MemoryEntryType.MEMORY),
                     root.get("status").in(MemoryStatus.ACCEPTED, MemoryStatus.PROPOSED, MemoryStatus.REJECTED)),
+                builder.and(
+                    builder.equal(root.get("entryType"), MemoryEntryType.DOCUMENT),
+                    builder.equal(root.get("scope"), MemoryScope.USER),
+                    builder.equal(root.get("status"), MemoryStatus.ACCEPTED),
+                    builder.isNull(root.get("supersededByMemoryId"))),
                 builder.and(
                     builder.equal(root.get("entryType"), MemoryEntryType.DOCUMENT),
                     builder.equal(root.get("scope"), MemoryScope.USER),
@@ -72,6 +80,29 @@ public final class MemoryQueries {
             }
             return builder.and(selected, root.get("collection").in(collections));
         };
+    }
+
+
+    /**
+     * 그 사용자의 쓰는 중(보관 아님)인 개인 맥락 주제 문서 가운데 그 collection 의 것이다. 꼴은 {@link com.bifos.assistant.memory.domain.MemoryTopics#personal}
+     * 과 같다.
+     *
+     * @param collections 받는 collection. null 이면 거르지 않는다
+     */
+    public static Specification<Memory> activePersonalTopics(Long userId, Set<String> collections) {
+        return (root, query, builder) -> builder.and(
+            collections == null ? builder.conjunction() : root.get("collection").in(collections),
+            builder.equal(root.get("scope"), MemoryScope.USER),
+            builder.equal(root.get("ownerUserId"), userId),
+            builder.equal(root.get("status"), MemoryStatus.ACCEPTED),
+            builder.isNull(root.get("supersededByMemoryId")),
+            builder.notEqual(root.get("retrieval"), MemoryRetrieval.ARCHIVE),
+            notTaskKnowledge(root, builder),
+            builder.or(
+                builder.equal(root.get("entryType"), MemoryEntryType.MEMORY),
+                builder.and(
+                    builder.equal(root.get("entryType"), MemoryEntryType.DOCUMENT),
+                    builder.equal(root.get("collection"), MemoryCollection.KNOWLEDGE.key()))));
     }
 
 

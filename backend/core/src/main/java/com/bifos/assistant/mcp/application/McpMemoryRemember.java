@@ -17,6 +17,7 @@ import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -46,12 +47,14 @@ public class McpMemoryRemember {
         + "「못」, 「안」, 「않」, 「없」, 「아니」 같은 부정은 content 에 그대로 살린다. "
         + "summary 에는 매 대화에 늘 보일 한 줄 요약을 200자까지 쓴다(예: 「아들 홍길동, 초등학생」). summary 를 빈 글로 주면 요약을 지운다. "
         + "이미 기억한 사실이 바뀌었으면 지시문에 있는 번호를 memory_id 로 주어 그 항목을 고치고 summary 도 새 사실에 맞게 준다. "
+        + "새로 남기려는데 비슷한 주제가 이미 있으면 status=similar_found 와 그 번호가 돌아온다. 같은 주제면 그 번호로 고치고, 다른 주제면 같은 호출을 다시 부른다. "
         + "사용자가 기억 정리를 부탁하면 같은 주제의 기억을 하나로 합쳐 새로 남기고 replaces 에 대신할 옛 번호를 준다. replaces 는 memory_id 와 함께 주지 않는다. "
         + "한 번의 답에서 3개까지 남긴다. 결과 글대로 사용자에게 알린다.";
 
     private final MemoryService memories;
     private final MemoryCaptureService memoryCaptures;
     private final McpCaptureJudge judge;
+    private final McpSimilarTopics similarTopics;
 
 
     /** {@code tools/list} 에 싣는 도구 정의다. Control Plane 도구 가운데 마지막이다. */
@@ -143,6 +146,13 @@ public class McpMemoryRemember {
         }
         if (MemoryCollection.KNOWLEDGE.key().equals(collection)) {
             return failure(ToolFailureText.alternative("지식은 이 도구로 남기지 않는다.", "knowledge_write 로 지식 문서를 남긴다"));
+        }
+        // 새 기억이면 비슷한 주제가 있는지 먼저 본다. 고치기와 합치기는 이미 대상을 골랐으므로 보지 않는다(스펙 DECISION15)
+        if (memoryId == null && (replaces == null || replaces.isEmpty())) {
+            Optional<Map<String, Object>> similar = similarTopics.refuse(caller, access, strippedTitle, strippedSummary, strippedContent);
+            if (similar.isPresent()) {
+                return similar.get();
+            }
         }
         CaptureOrigin source = judge.originOf(caller, origin);
         MemoryRememberResult remembered = memoryCaptures.remember(

@@ -46,6 +46,10 @@ public interface MemoryCaptureRepository extends JpaRepository<MemoryCapture, Lo
     Optional<MemoryCapture> findFirstByMemoryIdAndKindOrderByIdDesc(Long memoryId, MemoryCaptureKind kind);
 
 
+    /** 그 기억의 되돌리지 않은 그 종류 기록이다. 대화의 지우기 대기와 출처별 지우기의 대기를 나눈다. */
+    List<MemoryCapture> findByMemoryIdAndKindAndUndoneAtIsNull(Long memoryId, MemoryCaptureKind kind);
+
+
     /** 그 실행들이 그 사용자의 그 collection 에 남긴 그 종류의 기록 수다. 처음 채우기가 만든 지식 제안을 센다. */
     @Query("""
         select count(c) from MemoryCapture c, Memory m

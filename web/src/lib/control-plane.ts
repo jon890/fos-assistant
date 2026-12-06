@@ -13,6 +13,12 @@ import {
   readControlPlaneResult,
   type ControlPlaneResult,
 } from "@/lib/control-plane-result";
+import type {
+  ContractArgs,
+  ContractData,
+  ContractMethod,
+  ContractPath,
+} from "@/lib/control-plane-contract";
 
 /** Control Plane 토큰은 한 요청 동안만 산다. 브라우저는 이 토큰을 보지 않는다. */
 const TOKEN_LIFETIME = "2m";
@@ -359,4 +365,31 @@ export async function callControlPlane<T>(
   return readControlPlaneResult<T>(response.status, text, () =>
     warnControlPlane({ stage: "parse", method, path, status: response.status }),
   );
+}
+
+/** 경로 틀의 연산으로 성공 응답 타입을 정한다. 검증되지 않은 요청 본문은 기존대로 서버에서 검사한다. */
+export async function callContract<
+  Path extends ContractPath,
+  Method extends ContractMethod<Path>,
+>(
+  method: Method,
+  template: Path,
+  ...[options]: ContractArgs<Path, Method>
+): Promise<ControlPlaneResult<ContractData<Path, Method>>> {
+  const path = template.replace(/\{([^}]+)\}/g, (_, name: string) => {
+    const value = options?.params?.[name];
+    if (value === undefined) throw new Error(`경로 변수 ${name}가 필요하다.`);
+    return encodeURIComponent(String(value));
+  });
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(options?.query ?? {})) {
+    if (value === undefined) continue;
+    for (const item of Array.isArray(value) ? value : [value]) {
+      query.append(name, String(item));
+    }
+  }
+  return callControlPlane(query.size > 0 ? `${path}?${query}` : path, {
+    method: method.toUpperCase(),
+    body: options?.body,
+  });
 }
