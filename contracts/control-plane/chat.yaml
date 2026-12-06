@@ -2700,15 +2700,20 @@ components:
           - SYNTHETIC_MEASUREMENT
         executionId:
           type: integer
+          nullable: true
           format: int64
         provider:
           type: string
+          nullable: true
         providerVersion:
           type: string
+          nullable: true
         model:
           type: string
+          nullable: true
         modelVersion:
           type: string
+          nullable: true
         schemaVersion:
           type: integer
           format: int32
@@ -2716,6 +2721,7 @@ components:
           type: string
         observedAt:
           type: string
+          nullable: true
           format: date-time
     Region:
       type: object
@@ -3513,15 +3519,20 @@ components:
       properties:
         result:
           type: string
+          nullable: true
         errorCode:
           type: string
+          nullable: true
         dueAt:
           type: string
+          nullable: true
           format: date-time
         target:
           type: string
+          nullable: true
         acknowledgeNotice:
           type: string
+          nullable: true
         lines:
           type: array
           items:
@@ -3559,7 +3570,22 @@ components:
           type: string
           nullable: true
         agent:
-          $ref: common.yaml#/components/schemas/AgentLabel
+          type: object
+          nullable: true
+          description: 맡긴 일 카드가 없으면 null 이다. 모양은 AgentLabel 과 같다
+          properties:
+            code:
+              type: string
+              nullable: true
+            name:
+              type: string
+              nullable: true
+            icon:
+              type: string
+              nullable: true
+            color:
+              type: string
+              nullable: true
         detail:
           $ref: '#/components/schemas/FinishedDetail'
         chat:
@@ -3816,6 +3842,7 @@ components:
           format: int64
         parentExecutionId:
           type: integer
+          nullable: true
           format: int64
         status:
           type: string
@@ -4058,6 +4085,7 @@ components:
           type: boolean
         documentKey:
           type: string
+          nullable: true
         archive:
           type: boolean
         undoable:
@@ -4159,6 +4187,7 @@ components:
           nullable: true
     OAuth:
       type: object
+      nullable: true
       properties:
         provider:
           type: string
@@ -4240,6 +4269,7 @@ components:
           format: int64
         title:
           type: string
+          nullable: true
         status:
           type: string
         expiresAt:
@@ -4287,15 +4317,18 @@ components:
           format: uuid
         draftId:
           type: string
+          nullable: true
           format: uuid
         revision:
           type: integer
           format: int64
         actionId:
           type: string
+          nullable: true
           format: uuid
         jobId:
           type: string
+          nullable: true
           format: uuid
         status:
           type: string

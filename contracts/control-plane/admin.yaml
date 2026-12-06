@@ -2163,6 +2163,7 @@ components:
           type: boolean
         howTo:
           type: string
+          nullable: true
         notices:
           type: array
           items:
@@ -3098,35 +3099,46 @@ components:
           type: string
         currency:
           type: string
+          nullable: true
         estimatedCostMicros:
           type: integer
+          nullable: true
           format: int64
         pricedExecutions:
           type: integer
+          nullable: true
           format: int64
         unpricedExecutions:
           type: integer
+          nullable: true
           format: int64
         actualCostMicros:
           type: integer
+          nullable: true
           format: int64
         subscriptionExecutions:
           type: integer
+          nullable: true
           format: int64
         pricedSubagents:
           type: integer
+          nullable: true
           format: int64
         pendingSubagents:
           type: integer
+          nullable: true
           format: int64
         unconfirmedSubagents:
           type: integer
+          nullable: true
           format: int64
         unpricedSubagents:
           type: integer
+          nullable: true
           format: int64
         observationIncompleteExecutions:
           type: integer
+          nullable: true
           format: int64
         totalExecutions:
           type: integer
@@ -3143,58 +3155,76 @@ components:
           format: uuid
         agentCode:
           type: string
+          nullable: true
         agentName:
           type: string
+          nullable: true
         provider:
           type: string
+          nullable: true
         providerLabel:
           type: string
           nullable: true
         model:
           type: string
+          nullable: true
         reasoningEffort:
           type: string
+          nullable: true
         costMode:
           type: string
+          nullable: true
         status:
           type: string
         errorCode:
           type: string
         inputTokens:
           type: integer
+          nullable: true
           format: int64
         cachedInputTokens:
           type: integer
+          nullable: true
           format: int64
         outputTokens:
           type: integer
+          nullable: true
           format: int64
         totalTokens:
           type: integer
+          nullable: true
           format: int64
         latencyMs:
           type: integer
           format: int64
         contextChars:
           type: integer
+          nullable: true
           format: int64
         contextOmittedItems:
           type: integer
+          nullable: true
           format: int32
         runtimeFingerprint:
           type: string
+          nullable: true
         instructionsHash:
           type: string
+          nullable: true
         estimatedCostMicros:
           type: integer
+          nullable: true
           format: int64
         actualCostMicros:
           type: integer
+          nullable: true
           format: int64
         costCurrency:
           type: string
+          nullable: true
         pricingVersion:
           type: string
+          nullable: true
         startedAt:
           type: string
           format: date-time
@@ -3259,13 +3289,17 @@ components:
           type: boolean
         detail:
           type: string
+          nullable: true
         model:
           type: string
+          nullable: true
         inputTokens:
           type: integer
+          nullable: true
           format: int64
         outputTokens:
           type: integer
+          nullable: true
           format: int64
         occurredAt:
           type: string
@@ -3278,8 +3312,10 @@ components:
           type: string
         errorType:
           type: string
+          nullable: true
         errorSummary:
           type: string
+          nullable: true
         toolCallId:
           type: string
         calledToolName:
@@ -3627,6 +3663,7 @@ components:
             $ref: '#/components/schemas/PurgePreviewItem'
     EvaluationView:
       type: object
+      nullable: true
       properties:
         executions:
           type: integer
@@ -3751,6 +3788,7 @@ components:
             type: string
     CatalogView:
       type: object
+      nullable: true
       properties:
         providers:
           type: array

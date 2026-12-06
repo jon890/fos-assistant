@@ -1124,6 +1124,7 @@ components:
             $ref: '#/components/schemas/Entry'
         nextCursor:
           type: string
+          nullable: true
           format: uuid
         agents:
           type: array

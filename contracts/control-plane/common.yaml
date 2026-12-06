@@ -251,8 +251,10 @@ components:
       properties:
         code:
           type: string
+          nullable: true
         name:
           type: string
+          nullable: true
         icon:
           type: string
           nullable: true
@@ -261,34 +263,43 @@ components:
           nullable: true
     CheckoutActionSummary:
       type: object
+      nullable: true
       properties:
         available:
           type: boolean
           nullable: true
         title:
           type: string
+          nullable: true
         store:
           type: string
+          nullable: true
         options:
           type: array
           items:
             $ref: '#/components/schemas/Option'
         quantity:
           type: integer
+          nullable: true
           format: int32
         itemAmountKrw:
           type: integer
+          nullable: true
           format: int64
         shippingFeeKrw:
           type: integer
+          nullable: true
           format: int64
         expectedTotalKrw:
           type: integer
+          nullable: true
           format: int64
         regionalExtraFee:
           type: boolean
+          nullable: true
         url:
           type: string
+          nullable: true
     ContentDraftActionSummary:
       type: object
       properties:
@@ -330,28 +341,40 @@ components:
           nullable: true
         accountSeq:
           type: string
+          nullable: true
         operation:
           type: string
+          nullable: true
         symbol:
           type: string
+          nullable: true
         market:
           type: string
+          nullable: true
         currency:
           type: string
+          nullable: true
         side:
           type: string
+          nullable: true
         quantity:
           type: string
+          nullable: true
         orderAmount:
           type: string
+          nullable: true
         price:
           type: string
+          nullable: true
         orderType:
           type: string
+          nullable: true
         timeInForce:
           type: string
+          nullable: true
         orderId:
           type: string
+          nullable: true
         normalization:
           type: array
           items:
@@ -420,6 +443,7 @@ components:
       - CLOSED
     PreparedActionDisplay:
       type: object
+      nullable: true
       properties:
         available:
           type: boolean
@@ -429,6 +453,7 @@ components:
             $ref: '#/components/schemas/Row'
         title:
           type: string
+          nullable: true
         rows:
           type: array
           items:
@@ -446,6 +471,7 @@ components:
           type: string
     ConnectorToolName:
       type: object
+      nullable: true
       properties:
         service:
           type: string
