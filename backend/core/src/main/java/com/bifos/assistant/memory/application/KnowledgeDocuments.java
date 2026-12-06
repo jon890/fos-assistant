@@ -58,6 +58,7 @@ public class KnowledgeDocuments {
     private final MemoryTexts texts;
     private final MemoryRepository memories;
     private final MemoryCaptureRepository captures;
+    private final MemoryCaptureLimit limit;
     private final MemoryForgetting forgetting;
     private final Clock clock;
 
@@ -68,14 +69,14 @@ public class KnowledgeDocuments {
         if (MemorySecrets.present(request.title(), request.content())) {
             return KnowledgeResult.of(Outcome.SECRET_REFUSED);
         }
-        return guarded(request.executionId(), () -> request.memoryId() == null ? create(user, request) : revise(user, request));
+        return guarded(user, request.executionId(), () -> request.memoryId() == null ? create(user, request) : revise(user, request));
     }
 
 
     /** 문서를 보관한다. 본문이 바뀌지 않으므로 출처 표시를 더하지 않는다. */
     @Transactional
     public KnowledgeResult archive(CurrentUser user, KnowledgeArchiveRequest request) {
-        return guarded(request.executionId(), () -> {
+        return guarded(user, request.executionId(), () -> {
             Optional<Memory> found = ownDocument(user, request.memoryId());
             if (found.isEmpty()) {
                 return KnowledgeResult.of(Outcome.TARGET_NOT_FOUND);
@@ -244,8 +245,8 @@ public class KnowledgeDocuments {
 
 
     /** 그 실행의 기록이 상한에 닿았으면 쓰지 않고, 주인 데이터 key 를 풀지 못한 거절은 결과로 바꾼다. 다른 오류는 그대로 올린다. */
-    private KnowledgeResult guarded(Long executionId, Supplier<KnowledgeResult> action) {
-        if (captures.countByExecutionIdAndKindNotIn(executionId, MemoryForgetting.KINDS) >= MemoryCaptureService.PER_EXECUTION_MAX) {
+    private KnowledgeResult guarded(CurrentUser user, Long executionId, Supplier<KnowledgeResult> action) {
+        if (limit.reached(user, executionId)) {
             return KnowledgeResult.of(Outcome.TOO_MANY);
         }
         try {

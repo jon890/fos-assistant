@@ -336,7 +336,7 @@ sequenceDiagram
 
 #### 지식 문서
 
-에이전트는 Control Plane MCP 도구 `knowledge_write` 와 `knowledge_archive` 로 사용자의 개인 지식 문서를 쓴다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). 정의와 결과 글은 `McpKnowledgeTools`, 인자 검사는 `McpKnowledgeCalls`, 저장은 `KnowledgeDocuments` 가 갖는다.
+에이전트는 Control Plane MCP 도구 `knowledge_write` 와 `knowledge_archive` 로 사용자의 개인 지식 문서를 쓴다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). 정의와 결과 글은 `McpKnowledgeTools`, 인자 검사는 `McpKnowledgeCalls`, 저장은 `KnowledgeDocuments` 가 갖는다. 일의 절차와 작업 사실은 `task_knowledge_write` 로 남기고, 기억 화면의 "작업 지식" 에서 확인한다. [작업 지식](../task-knowledge/README.md)
 
 - 주인은 origin 실행의 사용자, 범위는 `USER`, collection 은 `knowledge` 다. 인자로 받지 않고 모르는 칸은 `-32602` 라 지식 밖 문서와 그룹 지식을 쓰는 길이 없다
 - 기억과 같이 바로 쓰고 보관하며 출처 표시를 남긴다(보관은 본문이 바뀌지 않아 표시를 더하지 않는다). 옛 인자 `propose_only` 는 받고 버린다. 비밀값이 있으면 쓰지 않는다. 한 실행의 기록 상한(`PER_EXECUTION_MAX`)을 기억과 함께 센다

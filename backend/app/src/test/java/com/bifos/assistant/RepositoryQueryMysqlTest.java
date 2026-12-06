@@ -156,7 +156,8 @@ class RepositoryQueryMysqlTest {
                 "MediaObservationRepository.deleteForAttachment",
                 "MediaObservationRepository.deleteForConversation",
                 "MediaObservationRepository.findCleanupCandidates",
-                "MediaObservationRepository.findByAttachmentIdAndRequestId");
+                "MediaObservationRepository.findByAttachmentIdAndRequestId",
+                "TaskKnowledgeRepository.record");
     }
 
 

@@ -20,8 +20,6 @@ import {
   matchesFilter,
   type MemoryFilter,
 } from "./memory-filter";
-import { PageFrame } from "@/components/ui/page-frame";
-import { PAGE_HEADS } from "@/lib/page-head";
 import { MemoryForm } from "./memory-form";
 import { MemoryItem } from "./memory-item";
 import { MemoryMaintenanceSection } from "./memory-maintenance-section";
@@ -178,7 +176,7 @@ export function MemoryList({
   );
 
   return (
-    <PageFrame {...PAGE_HEADS.memory}>
+    <>
       {missingFocus ? (
         <p role="status" className="mb-3 text-sm text-muted-foreground">
           찾을 수 없는 문서
@@ -213,6 +211,6 @@ export function MemoryList({
           />
         </div>
       ) : null}
-    </PageFrame>
+    </>
   );
 }

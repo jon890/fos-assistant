@@ -35,14 +35,9 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * Memory 한 줄이다. 칸의 뜻은 {@code backend/docs/data-schema.md} 의 「memory」 가 갖는다(ADR-052).
+ * 기억 한 줄이다. 칸의 뜻은 {@code backend/docs/data-schema.md} 의 memory 절이 갖는다.
  *
- * <p>{@code alwaysInject} 는 {@code retrieval} 로 옮겨 가는 옛 칸이다. 한 배포 동안 남기고 쓸 때마다 {@code retrieval}
- * 과 맞춘다. 읽을 때는 {@code retrieval} 만 본다.
- *
- * <p>{@code storedTitle} 과 {@code storedContent} 는 저장된 글이다. {@code dataKeyId} 가 있으면 주인 데이터 key 의
- * 암호문이다(ADR-20261103 / memory-encryption). 비어 있으면 암호화가 꺼진 설치의 평문이다.
- * 제목과 본문을 내는 곳은 {@link #title()} 과 {@link #content()} 를 쓴다. 처음 부를 때 읽어 올 때 붙인 복호화 도구로 푼다.
+ * <p>저장 필드는 주인 key 의 암호문이고, {@code dataKeyId} 가 비면 암호화가 꺼진 설치의 평문이다. 읽는 곳은 title, content, summary 메서드를 쓴다.
  */
 @Entity
 @Table(name = "memory")
@@ -131,6 +126,13 @@ public class Memory extends CreatedAtEntity {
 
     @Column(name = "source_date")
     private LocalDate sourceDate;
+
+    @Column(name = "last_used_on", insertable = false, updatable = false)
+    private LocalDate lastUsedOn;
+
+    @ColumnDefault("0")
+    @Column(name = "failure_count", nullable = false, insertable = false, updatable = false)
+    private int failureCount;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

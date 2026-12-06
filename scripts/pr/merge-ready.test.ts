@@ -99,6 +99,7 @@ test("빌드와 의존성, CI 판정 파일은 한쪽만 건드려도 다시 합
     "scripts/ci/ci-paths.mjs",
     "scripts/pr/merge-ready.mjs",
     "scripts/dev/check-local.ts",
+    "scripts/dev/check-local-select.ts",
     ".github/workflows/ci.yml",
   ];
   for (const file of files) {

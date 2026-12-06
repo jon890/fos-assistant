@@ -18,6 +18,9 @@ export function captureHeadline(capture: MemoryCapture): string {
       ? "기억 일부를 지웠어요"
       : "지웠어요";
   }
+  if (capture.taskKnowledge) {
+    return `${capture.title} 요령을 ${capture.kind === "UPDATED" ? "고쳤어요" : "남겼어요"}`;
+  }
   const replacing = (capture.replacedTitles ?? []).length > 0;
   if (capture.status === "PROPOSED") {
     if (!documentCapture(capture)) return "받아들이면 기억해요";

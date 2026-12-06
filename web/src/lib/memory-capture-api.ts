@@ -30,6 +30,7 @@ export type MemoryCapture = {
   replacedTitles?: string[];
   /** 개인 지식 문서의 기록이다. 문서는 `/memory` 의 문서 편집이 고치므로 카드에 고치기를 두지 않는다. */
   document?: boolean;
+  taskKnowledge?: boolean;
   documentKey?: string | null;
   /** 그 항목이 보관(제안이면 보관 제안)이다. */
   archive?: boolean;

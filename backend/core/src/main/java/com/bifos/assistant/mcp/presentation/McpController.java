@@ -28,7 +28,8 @@ import com.bifos.assistant.mcp.application.McpAskTool;
 import com.bifos.assistant.mcp.application.McpWorkTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.application.McpToolService;
-import com.bifos.assistant.mcp.application.McpTaskKnowledgeRead;
+import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
+import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.presentation.McpDtos.FollowUpProposeArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationListArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationRecordArguments;
@@ -97,7 +98,7 @@ public class McpController {
         McpFollowUpTools.LIST, McpConnectorAttachTool.NAME);
     /** 기억을 쓰는 도구. 먼저 살펴보기에서는 따로 거절 문구를 낸다. */
     private static final Set<String> MEMORY_WRITE_TOOLS = Set.of(
-        MEMORY_REMEMBER, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpMemoryForgetTool.NAME);
+        MEMORY_REMEMBER, McpTaskKnowledgeWrites.WRITE, McpTaskKnowledgeWrites.RESULT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpMemoryForgetTool.NAME);
     /** 쓰기 도구를 허용한 살펴보기가 더 받는 도구. 그 살펴보기의 점검 대화에만 쓰고 결과물은 그 폴더에 남는다(ADR-082). */
     private static final Set<String> CHECK_TREE_WRITE_TOOLS = Set.of(ARTIFACT_WRITE, FILE_SPACE_PUT);
     /**
@@ -109,6 +110,7 @@ public class McpController {
 
     private final McpToolService tools;
     private final McpTaskKnowledgeRead taskKnowledge;
+    private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpArtifactCalls artifactCalls;
     private final McpFileSpaceCalls fileSpaceCalls;
     private final McpCallerResolver callers;
@@ -139,6 +141,10 @@ public class McpController {
             Map.entry(MEMORY_SEARCH, this::searchMemory),
             Map.entry(McpTaskKnowledgeRead.NAME, (caller, id, args) -> McpTaskKnowledgeRead.accepts(args)
                 ? response(id, taskKnowledge.read(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
+            Map.entry(McpTaskKnowledgeWrites.WRITE, (caller, id, args) -> McpTaskKnowledgeWrites.acceptsWrite(args)
+                ? response(id, taskKnowledgeWrites.write(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
+            Map.entry(McpTaskKnowledgeWrites.RESULT, (caller, id, args) -> McpTaskKnowledgeWrites.acceptsResult(args)
+                ? response(id, taskKnowledgeWrites.record(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(ARTIFACT_WRITE, (caller, id, args) -> artifactCalls.writeArtifact(caller, id, args)),
             Map.entry(FILE_SPACE_PUT, (caller, id, args) -> fileSpaceCalls.put(caller, id, args)),
             Map.entry(AGENT_LIST, this::listAgents),

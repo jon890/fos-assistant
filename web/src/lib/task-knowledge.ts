@@ -1,0 +1,51 @@
+import { memoryRequest } from "@/lib/memory-api";
+import type { ProvenanceMark } from "@/lib/memory-provenance";
+
+export type TaskKnowledgeItem = {
+  id: number;
+  title: string;
+  content: string;
+  revision: number;
+  lastUsedOn: string | null;
+  conversationId: string | null;
+  provenance: ProvenanceMark[];
+};
+
+export type TaskKnowledgeGroup = {
+  site: string | null;
+  title: string;
+  items: TaskKnowledgeItem[];
+};
+
+export type TaskKnowledgeRevision = {
+  revision: number;
+  content: string;
+  changedAt: string;
+};
+
+export function readTaskKnowledgeRevisions(id: number) {
+  return memoryRequest<TaskKnowledgeRevision[]>(
+    `/api/task-knowledge/${id}/revisions`,
+    "이력을 읽지 못했어요.",
+  );
+}
+
+export function updateTaskKnowledge(
+  id: number,
+  revision: number,
+  content: string,
+) {
+  return memoryRequest<TaskKnowledgeItem>(
+    `/api/task-knowledge/${id}`,
+    "요령을 고치지 못했어요.",
+    { method: "PATCH", body: { expectedRevision: revision, content } },
+  );
+}
+
+export function deleteTaskKnowledge(id: number) {
+  return memoryRequest<null>(
+    `/api/task-knowledge/${id}`,
+    "요령을 지우지 못했어요.",
+    { method: "DELETE" },
+  );
+}

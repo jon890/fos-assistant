@@ -88,6 +88,7 @@ public final class WithheldToolContent {
             && (toolName.endsWith(MEMORY_REMEMBER_TOOL_SUFFIX)
                 || toolName.endsWith(MEMORY_FORGET_TOOL_SUFFIX)
                 || named(toolName, KNOWLEDGE_TOOLS)
+                || named(toolName, List.of("task_knowledge_write"))
                 || named(toolName, REPORT_TOOLS)
                 || named(toolName, ASK_TOOLS));
     }

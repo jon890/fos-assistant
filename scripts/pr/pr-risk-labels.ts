@@ -13,7 +13,6 @@
 // 인자가 없고 표준 입력이 터미널이면 입력을 기다리며 멈추지 않도록 사용법을 stderr 로 내고 종료 코드 2 로 끝낸다.
 // 라벨이 하나도 없으면 아무것도 내지 않고 종료 코드 0 으로 끝난다.
 // Claude 리뷰 workflow 가 기본 브랜치의 이 파일을 그대로 돌리므로 Node 내장 모듈만 쓴다.
-import { readFileSync } from "node:fs";
 
 // 규칙의 `*` 는 `/` 를 포함한 아무 글자열이다(셸 case 패턴과 같다).
 type Rule = { label: string; paths: string[]; skip?: string[] };
@@ -117,14 +116,24 @@ const USAGE = [
  * 판정할 경로를 고른다. 인자가 있으면 인자를, 없으면 표준 입력을 쓴다.
  * 인자가 없고 표준 입력이 터미널이면 null 을 내 호출자가 사용법을 알리고 끝내게 한다.
  */
-export function inputPaths(args: string[], stdinIsTTY: boolean, readStdin: () => string): string[] | null {
+export async function inputPaths(args: string[], stdinIsTTY: boolean, readStdin: () => Promise<string>): Promise<string[] | null> {
   if (args.length > 0) return args;
   if (stdinIsTTY) return null;
-  return readStdin().split("\n");
+  return (await readStdin()).split("\n");
+}
+
+/**
+ * 표준 입력을 끝까지 비동기로 읽는다.
+ * readFileSync(0) 는 앞 명령이 아직 쓰지 않은 non-blocking 파이프에서 EAGAIN 으로 죽으므로 쓰지 않는다.
+ */
+export async function readAll(stream: AsyncIterable<string | Buffer>): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 if (import.meta.main) {
-  const paths = inputPaths(process.argv.slice(2), process.stdin.isTTY === true, () => readFileSync(0, "utf8"));
+  const paths = await inputPaths(process.argv.slice(2), process.stdin.isTTY === true, () => readAll(process.stdin));
   if (paths === null) {
     console.error(USAGE);
     process.exit(2);
