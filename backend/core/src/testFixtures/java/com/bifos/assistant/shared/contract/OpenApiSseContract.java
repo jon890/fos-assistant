@@ -6,6 +6,7 @@ import io.swagger.v3.oas.models.media.Schema;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import tools.jackson.databind.json.JsonMapper;
 
 /** SSE 한 이벤트의 이름과 data를 읽어 계약이 고른 스키마로 검사한다. */
@@ -33,14 +34,17 @@ final class OpenApiSseContract {
             throw new AssertionError(context + "에 올바른 x-sse-events 계약이 없다");
         }
 
-        String name = "";
+        String name = null;
         List<String> data = new ArrayList<>();
         for (String line : body.replaceFirst("^\uFEFF", "").lines().toList()) {
             if (line.isEmpty()) {
+                if (name != null && data.isEmpty()) {
+                    throw new AssertionError(context + " SSE 이벤트에 data가 없다: " + name);
+                }
                 if (!data.isEmpty()) {
                     validateEvent(name, String.join("\n", data), by, schemas, context, warnings);
                 }
-                name = "";
+                name = null;
                 data.clear();
             } else if (line.equals("event") || line.startsWith("event:")) {
                 name = value(line);
@@ -48,12 +52,15 @@ final class OpenApiSseContract {
                 data.add(value(line));
             }
         }
+        if (name != null || !data.isEmpty()) {
+            throw new AssertionError(context + " SSE 이벤트가 빈 줄로 끝나지 않았다");
+        }
     }
 
 
     private void validateEvent(
         String name, String data, String by, Map<?, ?> schemas, String context, List<String> warnings) {
-        String kind = "body-type".equals(by) ? JSON.readTree(data).path("type").asString("") : name;
+        String kind = "body-type".equals(by) ? JSON.readTree(data).path("type").asString("") : Objects.toString(name, "");
         if (!(schemas.get(kind) instanceof Map<?, ?> schema)
             || !(schema.get("$ref") instanceof String reference)
             || !reference.startsWith("#/components/schemas/")) {

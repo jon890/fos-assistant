@@ -119,6 +119,7 @@ class OpenApiResponseContractTest {
     void checksSseBodyType() throws Exception {
         assertThat(check("GET", "/body-stream", 200, "text/event-stream;charset=UTF-8",
             ": ping\n\ndata: {\"type\":\"row\",\"id\":1}\n\n")).isEmpty();
+        assertThat(check("GET", "/body-stream", 200, "text/event-stream", ": ping\n")).isEmpty();
         assertThatThrownBy(() -> check("GET", "/body-stream", 200, "text/event-stream",
             "data: {\"type\":\"row\",\"id\":\"1\"}\n\n"))
                 .hasMessageContaining("SSE row");
@@ -139,6 +140,30 @@ class OpenApiResponseContractTest {
         assertThatThrownBy(() -> check("GET", "/named-stream", 200, "text/event-stream",
             "event: other\ndata: {\"type\":\"row\",\"id\":1,\"name\":null}\n\n"))
                 .hasMessageContaining("SSE 이벤트가 계약에 없다: other");
+    }
+
+
+    @Test
+    @DisplayName("마지막 SSE 이벤트를 빈 줄로 닫지 않으면 실패한다")
+    void rejectsUnterminatedSseEvent() {
+        assertThatThrownBy(() -> check("GET", "/body-stream", 200, "text/event-stream",
+            "data: {\"type\":\"row\",\"id\":\"1\"}\n"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("SSE 이벤트가 빈 줄로 끝나지 않았다");
+        assertThatThrownBy(() -> check("GET", "/named-stream", 200, "text/event-stream",
+            "event: row\ndata: {\"id\":1,\"name\":null}"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("SSE 이벤트가 빈 줄로 끝나지 않았다");
+    }
+
+
+    @Test
+    @DisplayName("이름만 적고 본문 없이 닫은 SSE 이벤트는 실패한다")
+    void rejectsSseEventWithoutData() {
+        assertThatThrownBy(() -> check("GET", "/named-stream", 200, "text/event-stream",
+            "event: row\n: ping\n\n"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("SSE 이벤트에 data가 없다");
     }
 
 
