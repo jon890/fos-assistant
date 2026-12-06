@@ -14,7 +14,7 @@ import {
   type SubtaskLineState,
 } from "../../src/lib/work-card.ts";
 
-/** 큰 작업 카드의 줄 값과 셈을 본다(docs/features/agent/multi-task-card/spec.md 의 「하위 작업 줄의 상태」, REQ5, REQ9, DECISION53). */
+/** 큰 작업 카드의 줄 값과 셈을 본다(docs/features/agent/multi-task-card/spec.md 의 「요구사항과 인수 조건」 의 줄 상태 표, REQ5, REQ9, DECISION53). */
 
 function line(subtaskId: number, state: SubtaskLineState, extra: Partial<SubtaskLine> = {}): SubtaskLine {
   return {

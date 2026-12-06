@@ -55,6 +55,8 @@ function card(answerExecutionId: number, state: string, extra = {}) {
     startedAt: "2026-11-29T00:00:00Z",
     handoffIds: [],
     approvalIds: [],
+    subtasks: [],
+    workTitle: null,
     resultMessageId: null,
     resultExecutionId: null,
     ...extra,
