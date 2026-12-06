@@ -79,6 +79,10 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
     Optional<ProactiveCheck> findByRootExecutionId(Long rootExecutionId);
 
 
+    /** 그 사용자의 그 계기 줄 가운데 그 실행이 루트인 것이다. [이어 하기] 가 브리핑 답에서 브리핑 줄을 찾는다. */
+    Optional<ProactiveCheck> findByUserIdAndTriggerAndRootExecutionId(Long userId, CheckTrigger trigger, Long rootExecutionId);
+
+
     /** 그 점검 자리에서 돈 살펴보기 줄이다. 점검 자리는 살펴보기 하나의 자리라 보통 하나다. 승인 뒤 이어진 답의 이름표와 판정 기준 시각을 찾는다. */
     Optional<ProactiveCheck> findFirstByConversationIdOrderByIdDesc(Long conversationId);
 

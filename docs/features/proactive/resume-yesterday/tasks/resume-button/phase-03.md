@@ -45,7 +45,7 @@ API 와 다시 시키기는 phase-04 가 이 판정 위에 만든다.
 - `ResumeFound find(CurrentUser user, Long messageId, String itemId)`: 메시지가 요청자의 기본 대화 ASSISTANT 답이고, 그 실행(다시 만든 버전이면 첫 버전의 실행)이 루트인 브리핑 줄이 있고, 그 줄의 `resume_items` 에 그 항목이 있어야 한다. 아니면 `ApiException(ErrorCode.CONVERSATION_NOT_FOUND)`(rule-49, 남의 대화와 같은 응답). `ResumeFound(Long checkId, Long conversationId, Long answerMessageId, ResumeItems.Item item)`.
   - 브리핑 줄 조회: `ProactiveCheckRepository` 에 `Optional<ProactiveCheck> findByUserIdAndTriggerAndRootExecutionId(Long userId, CheckTrigger trigger, Long rootExecutionId)` 를 더한다.
 - 판정은 둘로 나눈다. `ResumeVerdict judgeStored(CurrentUser user, ResumeFound found, Instant now, Set<String> unresumable)` 는 DB 만 읽는다(CDP 없음). `unresumable` 은 이어 갈 수 없다고 이미 판정한 열린 넘기기의 열쇠다. `ResumeVerdict judge(CurrentUser user, ResumeFound found, Instant now)` 는 열린 넘기기마다 `StoppedWorkReads.resumable` 을 트랜잭션 밖에서 부른 뒤 `judgeStored` 를 부른다. phase-04 는 잠금 안에서 `judgeStored` 를 같은 `unresumable` 로 다시 부른다.
-- `item.resumedAt()` 이 있으면 `ALREADY_RUNNING`. 아니면 `BriefingStops.revisit(user, item.stops(), item.stoppedAt().minusSeconds(1))` 와 `StoppedWorkReads.states` 로 멈춤마다 아래 표로 나눈다. 대표 멈춤(`lead`)을 먼저, 나머지는 `stops` 순서로 본다.
+- `item.resumedAt()` 이 있으면 `ALREADY_RUNNING`. 아니면 `BriefingStops.revisit(user, item.stops(), item.stoppedAt().minus(SCAN_MARGIN))`(7일. 선택 카드의 멈춘 때는 답을 저장한 때라 같은 turn 의 플러그인 줄이 그보다 앞선다) 와 `StoppedWorkReads.states` 로 멈춤마다 아래 표로 나눈다. 대표 멈춤(`lead`)을 먼저, 나머지는 `stops` 순서로 본다.
 
 | 멈춤 | 살아 있음(`LIVE` 대상) | 다시 시킨다 | 풀림의 까닭 |
 | --- | --- | --- | --- |
@@ -103,6 +103,6 @@ cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew checkstyleMain checksty
 | `backend/src/main/java/com/bifos/assistant/task/application/dto/ResumeTarget.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/task/application/dto/ResumeFound.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/task/application/dto/RevisitState.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/task/application/dto/Revisit.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/proactive/check/infra/ProactiveCheckRepository.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/task/BriefingResumeJudgeTest.java` | 신규 |
-| `backend/src/test/java/com/bifos/assistant/task/BriefingStopsTest.java` | 수정 |
