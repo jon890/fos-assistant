@@ -33,6 +33,9 @@ type ResultView =
   | { kind: "read"; text: string | null }
   | { kind: "failed" };
 
+/** 읽기 한 번의 결과다. 줄이 다시 돌아 비운 뒤에 늦게 온 답은 표지가 달라 버린다(`useSubtaskResult`) */
+type ResultRead = { token: symbol; view: ResultView };
+
 /**
  * 큰 작업 카드의 하위 작업 줄 하나다(multi-task-card spec 「하위 작업 줄의 상태」 표, REQ2, REQ5, REQ6, REQ7).
  *
@@ -54,8 +57,8 @@ export function WorkSubtaskRow({
   const agent = labelIdentity(line.agent);
   const look = rowLook(line.state);
   const active = taskActive(card);
-  const [expanded, setExpanded] = useState(false);
-  const [result, setResult] = useState<ResultView | null>(null);
+  const rowRef = useRef<HTMLLIElement>(null);
+  const { expanded, result, toggle } = useSubtaskResult(card, line, actions);
   // 그만두기 답의 한 줄이다. 그 답 뒤 줄이 그 상태인 동안만 보인다.
   const [notice, setNotice] = useState<{
     text: string;
@@ -69,26 +72,15 @@ export function WorkSubtaskRow({
   const expandable =
     line.state === "SUCCEEDED" && actions.subtaskResult !== undefined;
 
-  async function toggle() {
-    const next = !expanded;
-    setExpanded(next);
-    // 결과 글은 처음 펼칠 때 한 번 읽는다. 읽지 못했으면 다시 펼칠 때 다시 읽는다.
-    if (!next || (result !== null && result.kind !== "failed")) return;
-    setResult({ kind: "loading" });
-    const read = await actions.subtaskResult?.(card, line.subtaskId);
-    setResult(
-      read
-        ? { kind: "read", text: read.text?.trim() || null }
-        : { kind: "failed" },
-    );
-  }
-
   return (
     <li
+      ref={rowRef}
+      // 그만두기 뒤 단추가 사라지면 포커스를 이 줄로 옮긴다.
+      tabIndex={-1}
       data-testid="work-subtask"
       data-subtask-id={line.subtaskId}
       data-state={line.state}
-      className="py-2"
+      className="py-2 outline-none"
     >
       <div className="flex min-w-0 items-center gap-2">
         <AgentAvatar
@@ -136,6 +128,7 @@ export function WorkSubtaskRow({
               line={line}
               actions={actions}
               onNotice={setNotice}
+              focusAfter={() => rowRef.current}
             />
           </div>
         ) : null}
@@ -156,20 +149,7 @@ export function WorkSubtaskRow({
         </p>
       ) : null}
       {expandable && expanded && result !== null ? (
-        <div data-testid="work-subtask-result" className="mt-1 pl-7">
-          {result.kind === "loading" ? (
-            <p className="text-muted-foreground">결과를 불러오고 있어요</p>
-          ) : result.kind === "failed" ? (
-            <p role="alert" className="text-destructive">
-              결과를 불러오지 못했어요
-            </p>
-          ) : result.text === null ? (
-            <p className="text-muted-foreground">결과 글이 없어요</p>
-          ) : (
-            // 맡은 에이전트가 쓴 글이라 신뢰하지 않는 Markdown 으로 그린다(rule-57).
-            <Markdown density="compact">{result.text}</Markdown>
-          )}
-        </div>
+        <SubtaskResultBody view={result} />
       ) : null}
       {logins.length > 0 || handoffs.length > 0 ? (
         <div className="mt-2 flex flex-col gap-2">
@@ -195,6 +175,65 @@ export function WorkSubtaskRow({
 }
 
 /**
+ * 끝난 줄을 펼친 상태와 읽은 결과 글이다. 결과 글은 처음 펼칠 때 한 번 읽고, 읽지 못했으면 다시 펼칠 때 다시 읽는다.
+ *
+ * <p>대화로 고친 줄은 같은 번호로 다시 돈다. 끝남이 아니게 되면 펼침과 읽은 결과를 비워, 다시 끝났을 때 새 결과를 읽는다(REQ7, rule-68).
+ * 비운 뒤에 늦게 온 답은 표지가 달라 버린다.
+ */
+function useSubtaskResult(
+  card: TaskCard,
+  line: SubtaskLine,
+  actions: TaskCardActions,
+) {
+  const [expanded, setExpanded] = useState(false);
+  const [result, setResult] = useState<ResultRead | null>(null);
+  const [seenState, setSeenState] = useState(line.state);
+  if (seenState !== line.state) {
+    setSeenState(line.state);
+    if (line.state !== "SUCCEEDED") {
+      setExpanded(false);
+      setResult(null);
+    }
+  }
+
+  async function toggle() {
+    const next = !expanded;
+    setExpanded(next);
+    if (!next || (result !== null && result.view.kind !== "failed")) return;
+    const token = Symbol("subtask-result");
+    setResult({ token, view: { kind: "loading" } });
+    const read = await actions.subtaskResult?.(card, line.subtaskId);
+    const view: ResultView = read
+      ? { kind: "read", text: read.text?.trim() || null }
+      : { kind: "failed" };
+    setResult((current) =>
+      current?.token === token ? { token, view } : current,
+    );
+  }
+
+  return { expanded, result: result?.view ?? null, toggle };
+}
+
+/** 펼친 줄의 결과 글이다. 맡은 에이전트가 쓴 글이라 신뢰하지 않는 Markdown 으로 그린다(rule-57) */
+function SubtaskResultBody({ view }: { view: ResultView }) {
+  return (
+    <div data-testid="work-subtask-result" className="mt-1 pl-7">
+      {view.kind === "loading" ? (
+        <p className="text-muted-foreground">결과를 불러오고 있어요</p>
+      ) : view.kind === "failed" ? (
+        <p role="alert" className="text-destructive">
+          결과를 불러오지 못했어요
+        </p>
+      ) : view.text === null ? (
+        <p className="text-muted-foreground">결과 글이 없어요</p>
+      ) : (
+        <Markdown density="compact">{view.text}</Markdown>
+      )}
+    </div>
+  );
+}
+
+/**
  * 줄의 「그만두기」 단추와 확인 창이다. 확인 창의 「그만두기」 는 답을 받을 때까지 창을 닫지 않고, 실패하면 창에 그 글을 보인다(카드 머리의
  * `TaskCardMenu` 와 같다).
  */
@@ -203,11 +242,14 @@ function SubtaskStop({
   line,
   actions,
   onNotice,
+  focusAfter,
 }: {
   card: TaskCard;
   line: SubtaskLine;
   actions: TaskCardActions;
   onNotice: (notice: { text: string; state: SubtaskLineState } | null) => void;
+  /** 그만둬 이 단추가 사라진 뒤 포커스를 받을 곳이다 */
+  focusAfter: () => HTMLElement | null;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -260,7 +302,10 @@ function SubtaskStop({
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            trigger.current?.focus();
+            const target = trigger.current?.isConnected
+              ? trigger.current
+              : focusAfter();
+            target?.focus();
           }}
         >
           <AlertDialogTitle>이 작업을 그만둘까요?</AlertDialogTitle>

@@ -239,6 +239,42 @@ test("끝난 줄을 펼치면 결과 글을 한 번 읽어 보이고, 읽지 못
   await expect(row(inline, "가계부에 넣기").getByRole("button", { name: "가계부에 넣기", exact: true })).toHaveCount(0);
 });
 
+test("대화로 고쳐 다시 돈 줄은 다시 끝났을 때 펼치면 새 결과를 읽는다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `다시 한 줄 ${Date.now()}`);
+  let oliveState = "SUCCEEDED";
+  const cards = () => [
+    workCard(executionId, "RUNNING", [
+      line(1, "올리브영 조회", oliveState),
+      line(2, "쿠팡 조회", "RUNNING"),
+    ]),
+  ];
+  // 답마다 곧 다시 읽으라고 해 줄 상태가 바뀌는 것을 본다.
+  await routeTasks(page, conversationId, cards, () => new Date().toISOString());
+  let text = "지난달 결제 3건이에요";
+  const calls = await routeResult(page, conversationId, () => ({
+    status: 200,
+    json: { subtaskId: 1, status: "SUCCEEDED", text },
+  }));
+  await page.goto(`/chat/${conversationId}`);
+
+  const olive = row(page.getByTestId("task-card"), "올리브영 조회");
+  await olive.getByRole("button", { name: "올리브영 조회" }).click();
+  await expect(olive.getByTestId("work-subtask-result")).toHaveText("지난달 결제 3건이에요");
+
+  // 같은 줄이 같은 번호로 다시 돌면 펼침과 읽은 결과를 비운다.
+  oliveState = "RUNNING";
+  await expect(olive.getByTestId("work-subtask-state")).toHaveText("진행 중이에요");
+  await expect(olive.getByTestId("work-subtask-result")).toHaveCount(0);
+
+  text = "이번 달 결제 5건이에요";
+  oliveState = "SUCCEEDED";
+  await expect(olive.getByTestId("work-subtask-state")).toHaveText("끝났어요");
+  await expect(olive.getByRole("button", { name: "올리브영 조회" })).toHaveAttribute("aria-expanded", "false");
+  await olive.getByRole("button", { name: "올리브영 조회" }).click();
+  await expect(olive.getByTestId("work-subtask-result")).toHaveText("이번 달 결제 5건이에요");
+  expect(calls).toHaveLength(2);
+});
+
 test("줄의 그만두기는 확인 창을 거쳐 그 줄 경로를 한 번 부르고, 그 줄만 그만둠이 되며 카드는 계속 돈다", async ({ page }) => {
   const { conversationId, executionId } = await createConversation(page, `줄 그만두기 ${Date.now()}`);
   const after = () =>
@@ -283,6 +319,8 @@ test("줄의 그만두기는 확인 창을 거쳐 그 줄 경로를 한 번 부�
   await expect(inline.getByTestId("work-subtask-state")).toHaveText(["진행 중이에요", "그만뒀어요", "그만뒀어요"]);
   await expect(inline.getByTestId("task-card-state")).toHaveText("진행 중");
   await expect(inline.getByTestId("work-card-count")).toHaveText("3건 가운데 0건 끝남, 2건 그만둠");
+  // 그만둬 단추가 사라지면 포커스는 그 줄로 간다.
+  await expect(row(inline, "쿠팡 조회")).toBeFocused();
   expect(stops).toEqual([`/api/chat/conversations/${conversationId}/works/88/subtasks/2/stop`]);
   expect(workStops).toEqual([]);
 
