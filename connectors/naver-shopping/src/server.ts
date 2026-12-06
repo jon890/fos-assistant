@@ -26,6 +26,14 @@ import {
   ORDER_CHECK_TOOL,
   type OrderCheckDeps,
 } from "./order-check.ts";
+import {
+  executePayment,
+  PAYMENT_TOOL,
+  paymentFields,
+  preparePurchase,
+  PURCHASE_READ_TOOL,
+  type PaymentLayout,
+} from "./purchase-payment.ts";
 import { findPurchases, PURCHASES_TOOL } from "./purchases.ts";
 import {
   OFFER_GROUPS_MAX,
@@ -39,6 +47,7 @@ export type ServerDeps = ToolDeps & {
   checkout?: CheckoutDeps;
   fill?: FillDeps;
   orders?: OrderCheckDeps;
+  paymentLayout?: PaymentLayout;
 };
 
 /** 도구를 등록한 서버. 테스트는 이 서버를 InMemoryTransport 로 부른다. */
@@ -181,6 +190,32 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
       guard(CHECKOUT_TOOL, () =>
         fillCheckout(env, authority, input, deps?.fill),
       ),
+  );
+  server.registerTool(
+    PURCHASE_READ_TOOL,
+    {
+      description: manifest.tools.prepare_purchase.description,
+      inputSchema: {
+        v: z.literal(1),
+        stage: z.enum(["START", "READ", "CONFIRM"]),
+        choice: z.unknown().optional(),
+        productTab: z.string().optional(),
+        tab: z.string().optional(),
+        document: z.string().optional(),
+        checkoutRef: z.string().optional(),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    (input) => guard(PURCHASE_READ_TOOL, () => preparePurchase(env, input, deps?.paymentLayout)),
+  );
+  server.registerTool(
+    PAYMENT_TOOL,
+    {
+      description: manifest.tools.execute_payment.description,
+      inputSchema: paymentFields,
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+    },
+    (input) => guard(PAYMENT_TOOL, () => executePayment(env, authority, input, deps?.paymentLayout)),
   );
   return server;
 }

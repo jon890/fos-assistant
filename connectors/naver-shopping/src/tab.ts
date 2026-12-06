@@ -65,6 +65,8 @@ export type Page = {
   readonly id: string;
   /** 상수 식 하나를 부르고 값을 돌려준다. */
   evaluate(source: string): Promise<unknown>;
+  /** 페이지 스크립트와 실행 공간을 나눠 주문서 조건을 읽는다. */
+  evaluateIsolated?(source: string): Promise<unknown>;
   /** 전체 제한 시간에서 남은 밀리초. 넘었으면 일시 장애로 던진다. */
   remaining(): number;
   /** 옵션 드롭다운을 연 뒤 옵션이 실리기를 기다리는 시간. */
@@ -124,6 +126,18 @@ export async function attachPage(
   return {
     id: target.id,
     evaluate,
+    async evaluateIsolated(expression) {
+      const { frameTree } = await session.send<{ frameTree: { frame: { id: string } } }>(
+        "Page.getFrameTree", {}, remaining(),
+      );
+      const { executionContextId } = await session.send<{ executionContextId: number }>(
+        "Page.createIsolatedWorld", { frameId: frameTree.frame.id, worldName: "fos-purchase" }, remaining(),
+      );
+      const { result } = await session.send<{ result?: { value?: unknown } }>(
+        "Runtime.evaluate", { expression, contextId: executionContextId, returnByValue: true }, remaining(),
+      );
+      return result?.value;
+    },
     async setViewport() {
       try {
         await session.send(
