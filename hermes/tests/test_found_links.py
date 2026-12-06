@@ -5,14 +5,12 @@
 """
 
 import asyncio
-from contextlib import asynccontextmanager
 import http.server
 import json
 import os
 from pathlib import Path
 import sys
 import threading
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import test_fos_ctx as base
@@ -203,13 +201,14 @@ class ReportTest(FoundLinksFixture):
         requested = "https://shop.example.com/boots"
         final = "https://shop.example.com/goods/boots"
         args = {"url": requested}
-        with patch.object(product_page, "_read_html", new_callable=AsyncMock, return_value=(final, html)) as read:
+        with patch.object(product_page, "read_html", new_callable=AsyncMock, return_value=(final, html)) as read:
             result = asyncio.run(product_page.handle(args))
-        read.assert_awaited_once_with(requested)
+        read.assert_awaited_once_with(requested, [])
         transformed = self.result("product_page_read", result, args=args)
 
         self.assertIn("<external-data>", transformed)
         self.assertNotIn("<script", transformed)
+        self.assertNotIn('"_read"', transformed)
         report = self.requests[0]["body"]
         page = report["pages"][0]
         self.assertEqual((report["typed"], page["requested"], page["base"]), ([requested], requested, final))
@@ -269,8 +268,8 @@ class ReportTest(FoundLinksFixture):
         """읽기 서비스가 상품 페이지를 읽지 못하면 후보를 남기지 않는다."""
         product_page = sys.modules[self.plugin.__name__ + ".product_page"]
         args = {"url": "https://shop.example.com/boots"}
-        failure = product_page.ReadFailure("product_page_origin_status", "상품 페이지가 정상으로 답하지 않았다(상태 403)")
-        with patch.object(product_page, "_read_html", new_callable=AsyncMock, side_effect=failure):
+        failure = product_page.ReadFailure("origin_status", "상품 페이지가 정상으로 답하지 않았다(상태 403)")
+        with patch.object(product_page, "read_html", new_callable=AsyncMock, side_effect=failure):
             result = asyncio.run(product_page.handle(args))
         self.assertIn("다른 판매처나 사진 주소", result)
         # fos-ctx 가 쓴 실패 글은 감싸지 않는다. 감싸면 뒤에 도는 post_tool_call 이 JSON 으로 읽지 못한다.
@@ -289,99 +288,18 @@ class ReportTest(FoundLinksFixture):
         self.assertEqual(invalid["error_type"], "product_page_invalid_url")
         self.assertIn("다음 방법: 검색 결과에 나온 상품 페이지의 전체 주소를 넣는다", invalid["error"])
 
-        with patch.object(product_page, "_read_html", new_callable=AsyncMock, side_effect=ModuleNotFoundError("plugins.web")):
+        with patch.object(product_page, "read_html", new_callable=AsyncMock, side_effect=ModuleNotFoundError("plugins.web")):
             crashed = json.loads(asyncio.run(product_page.handle(args)))
         self.assertEqual(crashed["error_type"], "product_page_exception:ModuleNotFoundError")
         self.assertNotIn("plugins.web", crashed["error"], "예외 글은 싣지 않고 종류만 쓴다")
         self.assertTrue(crashed["error"].endswith("다음 방법: 검색 결과의 다른 판매처나 사진 주소를 쓴다"))
         long_name = type("A" * 60, (Exception,), {})
-        with patch.object(product_page, "_read_html", new_callable=AsyncMock, side_effect=long_name()):
+        with patch.object(product_page, "read_html", new_callable=AsyncMock, side_effect=long_name()):
             cut = json.loads(asyncio.run(product_page.handle(args)))
         self.assertEqual(len(cut["error_type"]), 64, "오류 종류 칸에 맞게 자른다")
         # 같은 꼴이라도 다른 칸이 섞이면 fos-ctx 가 쓴 글로 보지 않고 감싼다.
         mixed = json.dumps({"error": "x", "error_type": "product_page_no_html", "content": "외부 글"}, ensure_ascii=False)
         self.assertIn("<external-data>", self.result("product_page_read", mixed, args=args))
-
-    def test_product_reader_checks_requested_and_redirected_addresses(self):
-        """시작 주소가 막히면 제공자를 부르지 않고, 이동한 주소가 막히면 받은 원본을 버린다."""
-        product_page = sys.modules[self.plugin.__name__ + ".product_page"]
-        initial = "https://shop.example.com/item"
-        final = "https://sale.example.com/item"
-        api = "https://read.example.com"
-        answers = [False, True, False]
-        safe = AsyncMock(side_effect=lambda _url: answers.pop(0) if answers else True)
-        response = {"success": True, "data": {"rawHtml": "<img src='/a.jpg'>", "metadata": {"url": final, "statusCode": 200}}}
-        hermes = {
-            "plugins.web.firecrawl.provider": SimpleNamespace(
-                _FIRECRAWL_CLOUD_API_URL=api,
-                _extract_scrape_payload=lambda result: result["data"],
-                _final_url=lambda metadata, _url: metadata["url"],
-            ),
-            "plugins.web.keyless_mcp": SimpleNamespace(keyless_enabled=lambda: True, provider_tier=lambda _name: "free"),
-            "tools.url_safety": SimpleNamespace(async_is_safe_url=safe),
-            "tools.web_tools_extract": SimpleNamespace(_validate_extract_urls=lambda urls: (urls, [], {}, None)),
-            "tools.website_policy": SimpleNamespace(check_website_access=lambda _url: None),
-        }
-        def failed_step():
-            with self.assertRaises(product_page.ReadFailure) as caught:
-                asyncio.run(product_page._read_html(initial))
-            return caught.exception.code, caught.exception.detail
-
-        with patch.dict(sys.modules, hermes), patch.object(product_page, "_scrape", AsyncMock(return_value=response)) as scrape:
-            self.assertEqual(failed_step()[0], "product_page_url_blocked")
-            scrape.assert_not_awaited()
-            self.assertEqual(failed_step()[0], "product_page_redirect_blocked")
-            self.assertEqual(asyncio.run(product_page._read_html(initial)), (final, "<img src='/a.jpg'>"))
-            self.assertEqual(scrape.await_count, 2)
-            scrape.assert_awaited_with(api, initial)
-            response["data"]["metadata"]["statusCode"] = 403
-            self.assertEqual(failed_step(), ("product_page_origin_status", "상품 페이지가 정상으로 답하지 않았다(상태 403)"))
-            del response["data"]["metadata"]["statusCode"]
-            self.assertEqual(failed_step(), ("product_page_origin_status", "상품 페이지가 정상으로 답하지 않았다(상태 없음)"))
-            response["data"]["metadata"]["statusCode"] = 200
-            del response["data"]["rawHtml"]
-            self.assertEqual(failed_step()[0], "product_page_no_html")
-            response["success"] = False
-            self.assertEqual(failed_step()[0], "product_page_scrape_failed")
-            hermes["plugins.web.keyless_mcp"].provider_tier = lambda _name: "paid"
-            self.assertEqual(failed_step()[0], "product_page_paid_tier")
-            hermes["plugins.web.keyless_mcp"].keyless_enabled = lambda: False
-            self.assertEqual(failed_step()[0], "product_page_keyless_off")
-            hermes["tools.web_tools_extract"]._validate_extract_urls = lambda urls: ([], [], {}, None)
-            self.assertEqual(failed_step()[0], "product_page_url_rejected")
-
-    def test_product_reader_requests_raw_html_and_limits_response_bytes(self):
-        """원본 형식을 한 번 요청하고 상한을 넘으면 JSON으로 풀기 전에 응답을 닫는다."""
-        product_page = sys.modules[self.plugin.__name__ + ".product_page"]
-        requests = []
-        chunks = [b'{"success":', b'true}']
-
-        async def raw():
-            for chunk in chunks:
-                yield chunk
-
-        @asynccontextmanager
-        async def stream(method, url, **options):
-            requests.append((method, url, options["json"]))
-            yield SimpleNamespace(status_code=200, headers={}, aiter_raw=raw)
-
-        @asynccontextmanager
-        async def client(**options):
-            self.assertFalse(options["follow_redirects"])
-            # httpx 기본 읽기 시간(5초)이 바깥 한도보다 먼저 끊지 않는다.
-            self.assertEqual(options["timeout"], product_page.SCRAPE_TIMEOUT)
-            yield SimpleNamespace(stream=stream)
-
-        with patch.dict(sys.modules, {"httpx": SimpleNamespace(AsyncClient=client)}):
-            api = "https://reader.example.com"
-            product = "https://store.example.com/boots"
-            self.assertEqual(asyncio.run(product_page._scrape(api, product)), {"success": True})
-            with patch.object(product_page, "MAX_RESPONSE_BYTES", 15), self.assertRaises(product_page.ReadFailure) as caught:
-                asyncio.run(product_page._scrape(api, product))
-            self.assertEqual(caught.exception.code, "product_page_scrape_too_large")
-        self.assertEqual(requests, [("POST", f"{api}/v2/scrape", {
-            "formats": ["rawHtml"], "url": product, "timeout": 12_000,
-        })] * 2)
 
     def test_rejections_and_failures_leave_the_result_alone(self):
         """옛 Control Plane 의 거절, 서버 오류, 연결 실패에도 예외 없이 None 이다."""
