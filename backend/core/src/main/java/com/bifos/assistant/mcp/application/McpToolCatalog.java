@@ -3,6 +3,8 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
+import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.util.LinkedHashMap;

@@ -1,5 +1,6 @@
-package com.bifos.assistant.mcp.application;
+package com.bifos.assistant.mcp.taskknowledge.application;
 
+import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;

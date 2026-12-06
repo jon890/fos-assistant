@@ -1,5 +1,7 @@
-package com.bifos.assistant.mcp.application;
+package com.bifos.assistant.mcp.taskknowledge.application;
 
+import com.bifos.assistant.mcp.application.McpCaptureJudge;
+import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
 import com.bifos.assistant.memory.domain.MemorySecrets;
@@ -41,7 +43,7 @@ public class McpTaskKnowledgeWrites {
     private final McpCaptureJudge judge;
 
 
-    List<Map<String, Object>> definitions() {
+    public List<Map<String, Object>> definitions() {
         return List.of(
             definition(WRITE, "새로 알게 된 절차나 사용자가 말한 작업 사실을 개인 요령으로 바로 남긴다. 먼저 task_knowledge_read 로 찾는다. "
                 + "사이트 요령은 site 와 section 을 쓰고, 사이트가 없는 일은 topic 만 쓴다.",
