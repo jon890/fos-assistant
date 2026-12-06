@@ -163,7 +163,7 @@ contracts/
 
 ## 실패와 일관성
 
-- **PR1 크기**: 첫 계약은 경로 약 300개라 운영 코드 상한(`scripts/pr/pr-size.mjs`)을 넘는다. 계약을 나눠 넣으면 경로 목록 대조가 처음부터 전체를 볼 수 없다. 코디네이터가 PR1 에 `규모:예외` 라벨을 붙인다. 그 뒤 계약 변경은 운영 코드로 센다. API 변경이므로 크기도 API 변경의 크기다.
+- **PR1 크기**: 첫 계약은 경로 약 300개라 운영 코드 경고 기준(`scripts/pr/pr-size.mjs`)을 넘을 수 있다. 계약을 나눠 넣으면 경로 목록 대조가 처음부터 전체를 볼 수 없다. 그래서 나누지 않고 크기 경고의 까닭을 PR1 본문에 적는다. 그 뒤 계약 변경은 운영 코드로 센다. API 변경이므로 크기도 API 변경의 크기다.
 - **영역 PR 끼리 충돌**: 영역 파일이 나뉘어 있어 다른 영역 PR 은 같은 파일을 고치지 않는다. 공용 `common.yaml` 의 `ErrorCode` 는 줄 하나씩 더하므로 충돌해도 풀기 쉽다.
 - **버전 PR 과 배포**: 버전 PR 머지는 `contracts/` 를 바꾸므로 이미지 게시와 배포가 한 번 더 돈다. 계약 PR 이 여럿 몰리면 버전 PR 하나에 모여 한 번만 더 돈다. 이미지 내용은 웹 생성 타입의 설명 주석만 달라진다. 이 비용은 사용자가 받아들였다(스펙 DECISION9).
 - **버전 PR 이 낡음**: 버전 PR 이 열린 동안 다른 계약 PR 이 들어오면 workflow 가 브랜치를 main 에서 다시 만든다. 그래서 버전 PR 은 늘 main 의 남은 조각 전부를 담는다.
@@ -200,7 +200,7 @@ CI 경로 판정(`scripts/ci/ci-paths.mjs`)에 `contracts/**` 를 backend, web, 
 
 | PR | 담는 것 |
 | --- | --- |
-| PR1 | 전체 계약, `contracts/README.md`, Redocly lint, springdoc 제거, `ContractPathsTest`, `ErrorCodeContractTest`, CI 경로 판정, 조각 검사(`changes.ts check`). 첫 계약은 1.0.0 이고 조각이 필요 없다. `규모:예외` 필요 |
+| PR1 | 전체 계약, `contracts/README.md`, Redocly lint, springdoc 제거, `ContractPathsTest`, `ErrorCodeContractTest`, CI 경로 판정, 조각 검사(`changes.ts check`). 첫 계약은 1.0.0 이고 조각이 필요 없다. 크기 경고가 나면 본문에 까닭을 적는다 |
 | PR2 | 버전 봇(`changes.ts apply`, `contract-version.yml`)과 머지 전 재검사 묶음(`merge-ready.mjs` 의 `contracts`). 계약 변경이 시작되는 PR3 보다 먼저 들어가야 조각이 쌓이지 않는다 |
 | PR3 | `OpenApiResponseContract`, 웹 생성 스크립트와 빌드 연결, Dockerfile. 경로가 적은 기억 영역에 처음 적용한다 |
 | PR4~ | 영역마다 하나. 응답 검사와 웹 타입을 함께 옮긴다. 응답 모양이 빈 `{}` 를 채운다 |
@@ -230,7 +230,7 @@ PR 나누기는 스펙이 정한 순서를 바꾸지 않는다. 스펙의 PR2(�
 | DECISION6 | 조각 검사의 자리 | 기존 필수 잡 `unit` 안. lint 는 `quality` 안 | 작성자 | 필수 검사 목록과 브랜치 보호를 바꾸지 않는다. 조각 검사는 의존성이 필요 없고 lint 는 web 의존성이 필요하다 |
 | DECISION7 | 버전 봇을 넣는 PR | PR1 뒤, 응답 검사 첫 적용 앞의 독립 PR | 작성자 | 조각을 만드는 첫 계약 변경 전에 봇이 있어야 하고, PR1 은 이미 크다 |
 | DECISION8 | 2단계 생성 패키지 | `shared.contract.<영역 파일 이름>`. 이름이 겹치면 직접 쓴 클래스를 지우거나 스키마에 `View` 를 붙인다 | 작성자 | 계약 영역과 Java 기능이 1:1 이 아니고 admin 패키지 모양이 정해져 있다(rule-79). 단순 이름은 전체에서 하나여야 한다(rule-78) |
-| DECISION9 | PR1 의 크기 | 코디네이터가 `규모:예외` 를 붙인다 | 작성자 | 계약을 나눠 넣으면 경로 목록 대조가 처음부터 전체를 보지 못한다 |
+| DECISION9 | PR1 의 크기 | 나누지 않고, 크기 경고가 나면 PR 본문에 까닭을 적는다 | 작성자 | 계약을 나눠 넣으면 경로 목록 대조가 처음부터 전체를 보지 못한다 |
 | DECISION10 | 첫 적용 영역 | 기억 영역 | 작성자 | 기능 수가 가장 적고 SSE 가 없어 도구 연결만 확인하기 좋다 |
 | DECISION11 | 웹의 경로별 타입 호출 | 경로 틀과 인자를 받는 새 함수 `callContract`. 중계 경로는 브라우저 쪽에서 스키마 타입을 쓴다 | 작성자 | 값이 채워진 경로 문자열로는 계약의 경로 키를 고를 수 없다 |
 | DECISION12 | 계약 도구를 두는 곳 | Redocly 와 `openapi-typescript` 는 `web` devDependencies, 조각 스크립트는 의존성 없는 Node | 작성자 | 루트에 `package.json` 이 없고 `unit` 잡은 의존성을 설치하지 않는다 |
