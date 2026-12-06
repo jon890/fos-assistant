@@ -2,7 +2,7 @@
 
 상태: 일부 구현
 
-비서가 사용자의 목표, 마감, 작업 선호, 작업 사실을 문서와 링크로 쌓아 모든 에이전트가 읽고, proactive check 가 그 문서들을 보고 무엇을 말할지 정하는 기능이다. 합의한 요구는 [스펙](spec.md)이, 구조와 PR 나눔은 [설계](design.md)가 갖는다.
+비서가 사용자의 목표, 마감, 작업 선호를 문서와 링크로 쌓아 모든 에이전트가 읽고, proactive check 가 그 문서들을 보고 무엇을 말할지 정하는 기능이다. 일의 절차와 작업 사실은 [작업 지식](../../memory/task-knowledge/README.md)에 남긴다. 합의한 요구는 [스펙](spec.md)이, 구조와 PR 나눔은 [설계](design.md)가 갖는다.
 
 covers: `docs/features/proactive/personal-knowledge/spec.md`, `docs/features/proactive/personal-knowledge/design.md`
 
@@ -28,7 +28,7 @@ covers: `docs/features/proactive/personal-knowledge/spec.md`, `docs/features/pro
 - 지식 문서는 문서 탭에서 보관하거나 되살린다. 보관한 문서는 따로 모아 보이고 링크로도 열 수 있다.
 - 처음 채우기는 기억 저장 기준 PR1a 부터 예약해 돌리지 않는다. 처음 채우기 트리도 먼저 살펴보기 트리라 지식 도구를 받지 않아 남길 것이 없다. 실행기와 `knowledge_seed` 테이블은 테이블 지우기 순서대로 뒤 PR 이 지운다. 아래는 멈추기 전의 동작이다.
 - 배포 때 있던 사용자(평가 전용 사용자 제외)마다 한 번, `KnowledgeSeedRunner` 가 기본 비서로 살펴보기 계기 `KNOWLEDGE_SEED` 를 연다. 1분마다 도는 줄을 정리하고, 도는 줄이 없으면 기다리는 사용자 하나를 연다. 그 사용자가 자리를 쥐고 있으면(대화 turn, 예약 실행 등) 다음 사용자를 본다. 배포 중이면 미룬다.
-  - 다른 살펴보기처럼 새 점검 자리에서 읽기 경계로 돈다. 입력은 시각과 받아들인 열린 할 일 제목(`<external-data>`)이고, 지시는 목표, 마감, 작업 선호, 작업 사실의 초안을 `knowledge_write` 제안으로 5개까지 내라고 한다. 이 트리의 기록 상한은 5 다(다른 실행은 3). 셸, 파일, 브라우저 조작은 도구 판정(`EventToolGuard`)이 막는다.
+  - 다른 살펴보기처럼 새 점검 자리에서 읽기 경계로 돈다. 입력은 시각과 받아들인 열린 할 일 제목(`<external-data>`)이고, 당시 지시는 목표, 마감, 작업 선호, 작업 사실의 초안을 `knowledge_write` 제안으로 5개까지 내라고 했다. 이 트리의 기록 상한은 5 다(다른 실행은 3). 셸, 파일, 브라우저 조작은 도구 판정(`EventToolGuard`)이 막는다.
   - 답, 보고, 무소식 줄, 실패와 멈춤 알림 줄을 남기지 않는다. 사용자 하루 발화 상한에 세지 않는다. 원래 기억은 바꾸지 않는다.
   - 살펴보기 줄이 닫히고 루트 실행도 끝나면 그 트리의 지식 제안을 센다. 성공했거나 제안이 하나라도 있으면 `DONE` 이고, 제안이 있으면 기본 대화에 "검토할 지식 제안 N개가 있어요" 알림 줄 하나를 남긴다. 줄 끝의 `/memory` 링크는 웹이 "검토할 기억 열기" 단추로 그린다. 웹 푸시는 없다.
   - 기본 비서가 없거나 꺼졌으면 `SKIPPED` 다. 그 profile 에 판정 plugin 이 없으면 열지 않고 기다리며, 한 시간마다 한 번 시도로 세어 세 번째에 `SKIPPED` 로 끝낸다. 그 밖의 실패는 다시 시도하고 세 번째 실패에 `FAILED` 다. 상태 칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `knowledge_seed` 가 갖는다.

@@ -94,6 +94,6 @@ public class MemoryController {
 
     @DeleteMapping("/{id}")
     public void delete(@PathVariable Long id) {
-        memories.delete(currentUser.require(), id);
+        memories.deleteFromMemoryScreen(currentUser.require(), id);
     }
 }

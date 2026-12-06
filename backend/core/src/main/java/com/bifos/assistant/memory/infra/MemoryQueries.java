@@ -32,6 +32,7 @@ public final class MemoryQueries {
     public static Specification<Memory> listedFor(Long userId, Long groupId) {
         return (root, query, builder) -> builder.and(
             readable(root, builder, userId, groupId),
+            notTaskKnowledge(root, builder),
             builder.or(
                 builder.and(
                     builder.equal(root.get("entryType"), MemoryEntryType.MEMORY),
@@ -61,6 +62,7 @@ public final class MemoryQueries {
         return (root, query, builder) -> {
             Predicate selected = builder.and(
                 readable(root, builder, userId, groupId),
+                notTaskKnowledge(root, builder),
                 builder.equal(root.get("status"), MemoryStatus.ACCEPTED),
                 builder.notEqual(root.get("entryType"), MemoryEntryType.SOURCE),
                 builder.isNull(root.get("supersededByMemoryId")),
@@ -70,6 +72,20 @@ public final class MemoryQueries {
             }
             return builder.and(selected, root.get("collection").in(collections));
         };
+    }
+
+
+    static final String NOT_TASK_KNOWLEDGE = " and m.collection <> '" + MemoryCollection.TASK_KNOWLEDGE + "'";
+
+
+    /** 일반 기억과 도구 전용 문서를 나눈다. */
+    public static boolean notTaskKnowledge(Memory memory) {
+        return !MemoryCollection.TASK_KNOWLEDGE.equals(memory.collection());
+    }
+
+
+    private static Predicate notTaskKnowledge(Root<Memory> root, CriteriaBuilder builder) {
+        return builder.notEqual(root.get("collection"), MemoryCollection.TASK_KNOWLEDGE);
     }
 
 

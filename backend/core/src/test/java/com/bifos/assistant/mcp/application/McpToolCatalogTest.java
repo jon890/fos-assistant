@@ -7,6 +7,8 @@ import com.bifos.assistant.mcp.application.port.ApprovalResumes;
 import com.bifos.assistant.mcp.application.port.ConnectorAttachRequests;
 import com.bifos.assistant.mcp.application.port.ConnectorListing;
 import com.bifos.assistant.mcp.application.port.TaskRequests;
+import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
+import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -23,7 +25,9 @@ class McpToolCatalogTest {
     @Test
     @DisplayName("작업 지식 읽기는 외부 출처 판단에서 안쪽 도구로 보지 않는다")
     void classifiesTaskKnowledgeAsExternalReading() {
-        assertThat(McpCaptureJudge.INTERNAL_TOOLS).doesNotContain(McpTaskKnowledgeRead.NAME);
+        assertThat(McpCaptureJudge.INTERNAL_TOOLS)
+            .doesNotContain("mcp__fos_assistant__task_knowledge_read")
+            .contains("mcp__fos_assistant__task_knowledge_write", "mcp__fos_assistant__task_knowledge_result");
     }
 
 
@@ -58,7 +62,7 @@ class McpToolCatalogTest {
             new McpKnowledgeTools(null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
-            new McpTaskKnowledgeRead(null, null, null));
+            new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null));
 
         var first = catalog.tools();
         assertThat(first).extracting(tool -> tool.get("name"))
@@ -71,7 +75,8 @@ class McpToolCatalogTest {
                 McpTaskTools.DELETE, McpFollowUpTools.LIST, McpFollowUpTools.DONE, McpMemoryForgetTool.NAME, McpConnectorAttachTool.NAME,
                 McpServiceConnectTool.NAME, McpBrowserTurnWaitTool.NAME,
                 McpBrowserTabTools.TABS, McpBrowserTabTools.READ, McpBrowserTabTools.SCREENSHOT, McpBrowserTabTools.CLOSE, McpBrowserTabTools.OPEN,
-                McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpTaskKnowledgeRead.NAME);
+                McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpTaskKnowledgeRead.NAME,
+                McpTaskKnowledgeWrites.WRITE, McpTaskKnowledgeWrites.RESULT);
         assertThat(first).contains(list, record, memory);
         assertThat(description(first, McpTaskTools.CREATE)).contains("시각은 Asia/Seoul 기준이고");
         assertThat(description(first, "agent_delegate"))
@@ -135,7 +140,7 @@ class McpToolCatalogTest {
             new McpKnowledgeTools(null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
-            new McpTaskKnowledgeRead(null, null, null));
+            new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null));
     }
 
 

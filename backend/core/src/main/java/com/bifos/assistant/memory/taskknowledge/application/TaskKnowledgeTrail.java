@@ -2,6 +2,10 @@ package com.bifos.assistant.memory.taskknowledge.application;
 
 import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
+import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
+import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
+import java.util.HashSet;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -11,6 +15,13 @@ import org.springframework.stereotype.Component;
 public class TaskKnowledgeTrail {
     private final RepoPlaybooks playbooks;
     private final ExecutionContextSourceWriter sources;
+    private final ExecutionToolOutcomes trees;
+    private final ExecutionContextSourceRepository recorded;
+
+
+    public Set<String> readsOf(Long rootExecutionId) {
+        return new HashSet<>(recorded.taskKnowledgeRefs(trees.treeIds(rootExecutionId)));
+    }
 
 
     public void read(Long executionId, String ref, String version, String mode, String callId) {

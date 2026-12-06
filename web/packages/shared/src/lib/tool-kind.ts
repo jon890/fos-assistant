@@ -48,6 +48,8 @@ const KINDS: Record<
     tools: [
       "memory_read",
       "task_knowledge_read",
+      "task_knowledge_write",
+      "task_knowledge_result",
       "memory_search",
       "memory_remember",
       "memory_link",

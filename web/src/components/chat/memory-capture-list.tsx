@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -249,11 +250,21 @@ function RememberedLine({
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="min-w-0 break-words">
-          {captureHeadline(capture)}: {capture.title}
+          {captureHeadline(capture)}
+          {capture.taskKnowledge ? null : `: ${capture.title}`}
         </span>
         {actions.mode === null ? (
           <>
-            {documentCapture(capture) ? null : (
+            {capture.taskKnowledge ? (
+              <Link
+                href={`/memory?knowledge=${capture.memoryId}`}
+                prefetch={false}
+                className="text-xs text-primary underline"
+              >
+                작업 지식에서 보기
+              </Link>
+            ) : null}
+            {documentCapture(capture) || capture.taskKnowledge ? null : (
               <Button
                 size="xs"
                 variant="link"
@@ -264,7 +275,8 @@ function RememberedLine({
                 고치기
               </Button>
             )}
-            {capture.kind === "PROPOSED" ? null : (
+            {capture.kind === "PROPOSED" ||
+            (capture.taskKnowledge && !capture.undoable) ? null : (
               <Button
                 size="xs"
                 variant="link"
@@ -278,7 +290,7 @@ function RememberedLine({
           </>
         ) : null}
       </div>
-      {actions.mode !== null ? null : (
+      {actions.mode !== null || capture.taskKnowledge ? null : (
         <p
           data-testid="memory-capture-content"
           className="mt-1 whitespace-pre-wrap break-words text-foreground"

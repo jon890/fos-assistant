@@ -297,7 +297,7 @@ class HookTest(PluginFixture):
 
     def test_memory_and_artifact_tools_block_without_signature(self):
         """서명이 없으면 memory, artifact, 할 일 제안 도구 호출을 막는다."""
-        for tool in ("memory_read", "memory_search", "artifact_write", "follow_up_propose", "memory_remember",
+        for tool in ("memory_read", "memory_search", "task_knowledge_read", "task_knowledge_write", "task_knowledge_result", "artifact_write", "follow_up_propose", "memory_remember",
                      "list_media_observations", "record_media_observation", "content_draft_write", "content_draft_read",
                      "content_draft_image", "content_draft_preview", "content_draft_save"):
             name = "mcp__fos_assistant__" + tool

@@ -19,7 +19,8 @@ const ROOT = join(import.meta.dirname, "../..");
 const read = (relative: string) => readFileSync(join(ROOT, relative), "utf8");
 const quoted = (text: string) => [...text.matchAll(/"([^"]+)"/g)].map((match) => match[1]!);
 
-const MCP_DIR = "backend/core/src/main/java/com/bifos/assistant/mcp/application";
+const JAVA_SOURCE = "backend/core/src/main/java";
+const MCP_DIR = join(JAVA_SOURCE, "com/bifos/assistant/mcp/application");
 const MCP_PREFIX = "mcp__fos_assistant__";
 
 /**
@@ -106,6 +107,11 @@ function controlPlaneTools(): string[] {
   const fields = new Map(
     [...catalog.matchAll(/private final (\w+) (\w+);/g)].map(([, type, field]) => [field!, type!]),
   );
+  const imports = new Map(
+    [...catalog.matchAll(/^import ([\w.]+)\.(\w+);$/gm)].map(([, packageName, type]) =>
+      [type!, join(JAVA_SOURCE, packageName!.replaceAll(".", "/"), `${type}.java`)]),
+  );
+  const definitionFile = (type: string) => imports.get(type) ?? join(MCP_DIR, `${type}.java`);
   const names = definedNames(body, catalog);
   assert.equal(
     names.length,
@@ -115,9 +121,7 @@ function controlPlaneTools(): string[] {
   for (const [call, field, method, args] of body.matchAll(/\b([a-z]\w*)\.(\w+)\(([^)]*)\)/g)) {
     if (CATALOG_NON_TOOL_FIELDS.has(field!) || !fields.has(field!)) continue;
     assert.equal(args!.trim(), "", `${call} 는 인자를 받아 정의를 읽지 못한다`);
-    // 도구 클래스는 mcp/application 이나 그 하위 기능(mcp/browser/application)에 있다
-    const file = [join(MCP_DIR, `${fields.get(field!)}.java`), join(MCP_DIR, "..", "browser", "application", `${fields.get(field!)}.java`)]
-      .find((candidate) => existsSync(join(ROOT, candidate))) ?? join(MCP_DIR, `${fields.get(field!)}.java`);
+    const file = definitionFile(fields.get(field!)!);
     assert.ok(existsSync(join(ROOT, file)), `${call} 의 정의 파일 ${file} 이 없다`);
     const source = read(file);
     const defined = definedNames(methodBody(source, method!), source);
@@ -126,7 +130,7 @@ function controlPlaneTools(): string[] {
   }
   // 빈 생성 순환을 피하려고 정적 메서드로 낸 정의다(예: `McpWorkTools.definitions(delegation)`). 인자는 설정 값이다
   for (const [call, type, method] of body.matchAll(/\b(Mcp\w+)\.(\w+)\([^)]*\)/g)) {
-    const file = join(MCP_DIR, `${type}.java`);
+    const file = definitionFile(type!);
     if (!existsSync(join(ROOT, file))) continue;
     const source = read(file);
     const defined = definedNames(methodBody(source, method!, "[^)]*"), source);

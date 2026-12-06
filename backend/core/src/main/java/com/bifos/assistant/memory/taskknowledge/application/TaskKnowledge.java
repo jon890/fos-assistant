@@ -1,0 +1,180 @@
+package com.bifos.assistant.memory.taskknowledge.application;
+
+import static com.bifos.assistant.memory.domain.MemoryCollection.TASK_KNOWLEDGE;
+
+import com.bifos.assistant.memory.application.MemoryCaptureLimit;
+import com.bifos.assistant.memory.application.MemoryForgetting;
+import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.application.MemoryTexts;
+import com.bifos.assistant.memory.application.dto.KnowledgeResult;
+import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
+import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
+import com.bifos.assistant.memory.domain.MemoryPlacement;
+import com.bifos.assistant.memory.domain.MemorySecrets;
+import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.entity.MemoryCapture;
+import com.bifos.assistant.memory.domain.entity.MemoryRevision;
+import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
+import com.bifos.assistant.memory.domain.type.MemoryEntryType;
+import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
+import com.bifos.assistant.memory.domain.type.MemoryScope;
+import com.bifos.assistant.memory.domain.type.MemoryStatus;
+import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
+import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import java.text.Normalizer;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 요청자의 암호화된 개인 요령과 같은 버전을 읽은 실행의 사용 결과를 다룬다. */
+@Service
+@RequiredArgsConstructor
+public class TaskKnowledge {
+    private static final Pattern PERSONAL_REF = Pattern.compile("memory:([1-9][0-9]{0,18})@r([1-9][0-9]{0,9})");
+    public static final int TITLE_MAX = 200;
+    public static final int CONTENT_MAX = 2000;
+
+    private final TaskKnowledgeRepository entries;
+    private final MemoryRepository memories;
+    private final MemoryService memoryService;
+    private final MemoryTexts texts;
+    private final MemoryCaptureRepository captures;
+    private final MemoryForgetting forgetting;
+    private final MemoryCaptureLimit limit;
+    private final Clock clock;
+    private final ServiceTimeProperties serviceTime;
+
+
+    @Transactional(readOnly = true)
+    public List<Memory> owned(CurrentUser user) {
+        return entries.owned(user.id());
+    }
+
+
+    public String topicKey(CurrentUser user, String topic) {
+        return "topic-" + texts.taskTopicFingerprint(user.id(), normalizeTopic(topic)).substring(0, 16);
+    }
+
+
+    public static String normalizeTopic(String topic) {
+        return Normalizer.normalize(topic, Normalizer.Form.NFKC).replaceAll("(?U)\\s+", " ").strip().toLowerCase(Locale.ROOT);
+    }
+
+
+    public static String siteOf(Memory item) {
+        int separator = item.documentKey().lastIndexOf("--");
+        return separator < 0 ? null : item.documentKey().substring(0, separator);
+    }
+
+
+    public static String sectionOf(Memory item) {
+        int separator = item.documentKey().lastIndexOf("--");
+        return separator < 0 ? null : item.documentKey().substring(separator + 2);
+    }
+
+
+    public Optional<String> resolveSite(CurrentUser user, RepoPlaybooks playbooks, String input) {
+        return playbooks.siteKey(input).or(() -> {
+            String key = input.strip().toLowerCase(Locale.ROOT);
+            return entries.owned(user.id()).stream().map(TaskKnowledge::siteOf).filter(key::equals).findFirst();
+        });
+    }
+
+
+    @Transactional
+    public KnowledgeResult write(CurrentUser user, KnowledgeWriteRequest request) {
+        if (MemorySecrets.present(request.title(), request.content())) {
+            return KnowledgeResult.of(Outcome.SECRET_REFUSED);
+        }
+        // 두 실행이 아직 없는 같은 key 를 동시에 추가하려 해도 한 줄만 생긴다.
+        boolean atLimit = limit.reached(user, request.executionId());
+        var same = memories.findUserDocumentId(user.id(), TASK_KNOWLEDGE, request.documentKey())
+            .flatMap(memories::findByIdForUpdate);
+        if (same.isPresent() && same.get().status() != MemoryStatus.FORGOTTEN) {
+            return new KnowledgeResult(Outcome.KEY_EXISTS, same.get().id());
+        }
+        if (atLimit) {
+            return KnowledgeResult.of(Outcome.TOO_MANY);
+        }
+        if (same.isPresent()) {
+            forgetting.settle(same.get().id());
+            memories.flush();
+        }
+        Memory created = Memory.remembered(user.id(), request.title(), request.content(),
+            new MemoryPlacement(TASK_KNOWLEDGE, MemoryRetrieval.SEARCH), request.executionId(), null, clock.instant())
+            .asDocument(request.documentKey());
+        created.provenance(created.provenance().with(request.provenance()));
+        Memory saved = texts.insert(created);
+        captures.save(MemoryCapture.of(saved.id(), user.id(), request.conversationId(), request.executionId(),
+            MemoryCaptureKind.CREATED, saved.revision(), null, request.externalRead()));
+        return new KnowledgeResult(Outcome.CREATED, saved.id());
+    }
+
+
+    @Transactional
+    public int record(CurrentUser user, Set<String> readRefs, List<String> refs, boolean followed) {
+        LocalDate today = LocalDate.now(clock.withZone(serviceTime.zone()));
+        int changed = 0;
+        for (String ref : refs.stream().distinct().sorted().toList()) {
+            if (!readRefs.contains(ref)) {
+                continue;
+            }
+            var match = PERSONAL_REF.matcher(ref);
+            if (match.matches()) {
+                changed += entries.record(user.id(), Long.parseLong(match.group(1)), Integer.parseInt(match.group(2)), followed, today);
+            }
+        }
+        return changed;
+    }
+
+
+    @Transactional(readOnly = true)
+    public List<MemoryRevision> revisions(CurrentUser user, Long id) {
+        requireOwn(user, memories.findById(id).orElseThrow(TaskKnowledge::notFound));
+        return memoryService.revisionsOf(user, id);
+    }
+
+
+    @Transactional
+    public Memory revise(CurrentUser user, Long id, int expectedRevision, String content) {
+        Memory memory = requireOwn(user, memories.findByIdForUpdate(id).orElseThrow(TaskKnowledge::notFound));
+        if (memory.revision() != expectedRevision) {
+            throw new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, "the document revision has changed");
+        }
+        return memoryService.reviseDocument(user, memory, content);
+    }
+
+
+    @Transactional
+    public void delete(CurrentUser user, Long id) {
+        requireOwn(user, memories.findByIdForUpdate(id).orElseThrow(TaskKnowledge::notFound));
+        memoryService.delete(user, id);
+    }
+
+
+    private static Memory requireOwn(CurrentUser user, Memory memory) {
+        if (memory.scope() != MemoryScope.USER || !user.id().equals(memory.ownerUserId())
+            || !TASK_KNOWLEDGE.equals(memory.collection()) || memory.entryType() != MemoryEntryType.DOCUMENT
+            || memory.status() != MemoryStatus.ACCEPTED || memory.supersededByMemoryId() != null) {
+            throw notFound();
+        }
+        return memory;
+    }
+
+
+    private static ApiException notFound() {
+        return new ApiException(ErrorCode.MEMORY_NOT_FOUND, "task knowledge not found");
+    }
+}

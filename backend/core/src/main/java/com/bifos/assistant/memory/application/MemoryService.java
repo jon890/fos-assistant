@@ -97,12 +97,7 @@ public class MemoryService {
     }
 
 
-    /**
-     * 문서를 만든다. 곧 ACCEPTED 이고 꺼내는 방식은 SEARCH 다(ADR-057).
-     *
-     * @throws ApiException 이름이나 collection 이 틀리면 VALIDATION_FAILED, 같은 이름이 있으면 MEMORY_DOCUMENT_EXISTS,
-     * 주인 데이터 key 를 풀지 못하면 MEMORY_ENCRYPTION_UNAVAILABLE
-     */
+    /** 문서를 바로 승인하고 검색 대상으로 둔다(ADR-057). */
     @Transactional
     public Memory createDocument(CurrentUser user, String collection, String documentKey, String title, String content) {
         if (documentKey == null || !DOCUMENT_KEY.matcher(documentKey).matches()) {
@@ -127,15 +122,16 @@ public class MemoryService {
     }
 
 
-    /**
-     * 문서를 고친다. 화면이 읽은 판이 지금 판이 아니면 거절한다(ADR-057).
-     *
-     * @throws ApiException 판이 다르면 MEMORY_REVISION_CONFLICT
-     */
+    /** 화면이 읽은 버전과 같을 때 문서를 고친다(ADR-057). */
     @Transactional
     public Memory reviseDocument(CurrentUser user, Long id, String content, int expectedRevision) {
         Memory memory = lockedDocument(user, id, expectedRevision);
-        return revisionWriter.reviseOnScreen(user, memory, content, null, memory.retrieval());
+        return reviseDocument(user, memory, content);
+    }
+
+
+    public Memory reviseDocument(CurrentUser user, Memory locked, String content) {
+        return revisionWriter.reviseOnScreen(user, locked, content, null, locked.retrieval());
     }
 
 
@@ -195,12 +191,8 @@ public class MemoryService {
     }
 
 
-    /**
-     * 한 항목이 그 접근 범위의 {@code memory_read} 로 읽히는 항목인가. {@link #bodyFor} 가 같은 판정을 쓴다. 대체된 항목은 읽히지 않는다(ADR-20261202
-     * / table-drop-steps).
-     */
     public boolean readableByTool(Memory memory, MemoryAccess access) {
-        return memory.status() == MemoryStatus.ACCEPTED
+        return MemoryQueries.notTaskKnowledge(memory) && memory.status() == MemoryStatus.ACCEPTED
             && memory.retrieval() == MemoryRetrieval.SEARCH
             && memory.entryType() != MemoryEntryType.SOURCE
             && access.allows(memory.collection())
@@ -340,16 +332,28 @@ public class MemoryService {
     @Transactional
     public void delete(CurrentUser user, Long id) {
         Memory memory = requireWritableForUpdate(user, id);
+        deleteLocked(user, memory);
+    }
+
+
+    /** 화면의 일반 기억 경로에서 작업 지식 번호를 받지 않는다. */
+    @Transactional
+    public void deleteFromMemoryScreen(CurrentUser user, Long id) {
+        Memory memory = requireWritableForUpdate(user, id);
+        if (!MemoryQueries.notTaskKnowledge(memory)) {
+            throw notFound();
+        }
+        deleteLocked(user, memory);
+    }
+
+
+    private void deleteLocked(CurrentUser user, Memory memory) {
         revisionWriter.beforeDelete(user, memory);
         memories.delete(memory);
     }
 
 
-    /**
-     * 한 항목의 물러난 판을 오래된 것부터 낸다. 지운 항목도 그 번호로 찾는다.
-     *
-     * <p>판이 적어 둔 범위와 주인으로 볼 수 있는 것만 낸다. 남의 항목과 없는 항목은 똑같이 빈 목록이다.
-     */
+    /** 항목의 이전 버전을 오래된 것부터 낸다. 지운 항목도 버전에 적힌 권한으로 읽는다. */
     public List<MemoryRevision> revisionsOf(CurrentUser user, Long id) {
         return revisions.findByIdMemoryIdOrderByIdRevisionAsc(id).stream()
             .filter(revision -> revision.scope() == MemoryScope.USER
@@ -359,11 +363,7 @@ public class MemoryService {
     }
 
 
-    /**
-     * 본문을 평문으로 낸다. 도구처럼 본문 하나를 꼭 내야 하는 자리가 쓴다.
-     *
-     * @throws ApiException 그 줄을 풀지 못할 때. MEMORY_ENCRYPTION_UNAVAILABLE
-     */
+    /** 본문을 평문으로 낸다. 풀지 못하면 MEMORY_ENCRYPTION_UNAVAILABLE 이다. */
     public String contentOf(Memory memory) {
         if (!memory.readable()) {
             throw new ApiException(ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE, "the memory cannot be opened");
@@ -433,7 +433,7 @@ public class MemoryService {
     private Memory requireDecidableForUpdate(CurrentUser user, Long id) {
         Memory memory = requireWritableForUpdate(user, id);
         boolean knowledgeProposal = memory.status() == MemoryStatus.PROPOSED && MemoryCollection.KNOWLEDGE.key().equals(memory.collection());
-        if (memory.entryType() != MemoryEntryType.MEMORY && !knowledgeProposal) {
+        if (!MemoryQueries.notTaskKnowledge(memory) || memory.entryType() != MemoryEntryType.MEMORY && !knowledgeProposal) {
             throw notFound();
         }
         return memory;
@@ -450,7 +450,7 @@ public class MemoryService {
 
     /** 문서 API 가 다루는 문서다. 받아들였고 대체되지 않았다. */
     private static boolean listedDocument(Memory memory) {
-        return memory.entryType() == MemoryEntryType.DOCUMENT
+        return MemoryQueries.notTaskKnowledge(memory) && memory.entryType() == MemoryEntryType.DOCUMENT
             && memory.status() == MemoryStatus.ACCEPTED
             && memory.supersededByMemoryId() == null;
     }

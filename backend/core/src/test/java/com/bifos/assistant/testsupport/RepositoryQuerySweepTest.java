@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -41,13 +42,15 @@ class RepositoryQuerySweepTest {
 
 
             @Override
-            public long countSame() {
+            public long countSame(LocalDate date) {
+                assertThat(date).isNotNull();
                 return 0;
             }
         }), new NoOpTransactionManager());
 
         var result = sweep.run(Set.of());
 
+        assertThat(result.unsupported()).isEmpty();
         assertThat(result.executed()).containsExactly("SampleRepository.countSame");
         assertThat(result.failures()).singleElement().satisfies(failure -> {
             assertThat(failure.method()).isEqualTo("SampleRepository.countMixed");
@@ -69,7 +72,8 @@ class RepositoryQuerySweepTest {
 
 
             @Override
-            public long countSame() {
+            public long countSame(LocalDate date) {
+                assertThat(date).isNotNull();
                 return 0;
             }
         }), new NoOpTransactionManager());
@@ -77,6 +81,7 @@ class RepositoryQuerySweepTest {
         var result = sweep.run(Set.of("SampleRepository.countMixed"));
 
         assertThat(result.failures()).isEmpty();
+        assertThat(result.unsupported()).isEmpty();
         assertThat(result.executed()).containsExactly("SampleRepository.countSame");
     }
 
@@ -98,7 +103,7 @@ class RepositoryQuerySweepTest {
         long countMixed();
 
 
-        long countSame();
+        long countSame(LocalDate date);
     }
 
     /** 트랜잭션을 열고 되돌리는 일만 흉내 낸다. sweep 은 메서드마다 트랜잭션을 열고 되돌린다. */
