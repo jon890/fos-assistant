@@ -5,6 +5,7 @@ import com.bifos.assistant.memory.application.MemoryTopicSimilarity;
 import com.bifos.assistant.memory.application.dto.SimilarTopic;
 import com.bifos.assistant.memory.application.QueryEmbedder;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
@@ -66,10 +67,19 @@ public class McpSimilarTopics {
     /** 결과 글이다. 주제는 사용자의 글이라 데이터로 감싼다. */
     static String textOf(List<SimilarTopic> topics) {
         String list = topics.stream()
-            .map(topic -> "- 번호 " + topic.id() + " (" + topic.collection() + "): " + topic.title().replace('\n', ' '))
+            .map(topic -> "- 번호 " + topic.id() + " (" + kindOf(topic) + "): " + topic.title().replace('\n', ' '))
             .collect(Collectors.joining("\n"));
         return "status=similar_found. 비슷한 주제의 문서가 이미 있어 새로 만들지 않았다.\n"
             + ExternalData.wrap(list) + "\n"
-            + "같은 주제면 그 번호를 memory_id 로 주어 고치고, 여럿을 합치려면 replaces 를 주고, 다른 주제면 같은 호출을 다시 부른다.";
+            + "같은 주제면 줄마다 적힌 도구에 그 번호를 memory_id 로 주어 고친다. 기억 여럿을 하나로 합치려면 memory_remember 에 replaces 를 준다. "
+            + "다른 주제면 같은 호출을 다시 부른다.";
+    }
+
+
+    /** 그 문서를 고치는 도구다. 지식 문서는 knowledge_write, 기억은 memory_remember 만 고친다. */
+    private static String kindOf(SimilarTopic topic) {
+        return MemoryCollection.KNOWLEDGE.key().equals(topic.collection())
+            ? "지식 문서, knowledge_write 로 고친다"
+            : "기억 " + topic.collection() + ", memory_remember 로 고친다";
     }
 }

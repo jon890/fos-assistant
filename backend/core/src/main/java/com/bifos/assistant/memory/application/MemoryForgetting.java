@@ -296,12 +296,8 @@ public class MemoryForgetting {
     public List<Long> forgetByProvenance(CurrentUser user, MemoryProvenance.Kind kind) {
         Instant at = now();
         List<Long> forgotten = new ArrayList<>();
-        // 출처 표시는 JSON 칸이라 데이터베이스가 아니라 여기서 고른다. 고른 줄은 쓰기 잠금으로 다시 읽어 본다(rule-68)
-        List<Long> candidates = memories.findAllById(memories.findIdsByOwnerAndScope(user.id(), MemoryScope.USER)).stream()
-            .filter(memory -> provenanceTopic(memory, kind))
-            .map(Memory::id)
-            .sorted()
-            .toList();
+        // 출처 표시는 JSON 칸이라 데이터베이스가 아니라 여기서 고른다. 번호만 먼저 읽고 줄은 처음 읽을 때 쓰기 잠금을 잡아 판정한다(rule-68)
+        List<Long> candidates = memories.findIdsByOwnerAndScope(user.id(), MemoryScope.USER).stream().sorted().toList();
         for (Long id : candidates) {
             memories.findByIdForUpdate(id).filter(row -> provenanceTopic(row, kind)).ifPresent(row -> {
                 row.rekeyProposalDedup(null);

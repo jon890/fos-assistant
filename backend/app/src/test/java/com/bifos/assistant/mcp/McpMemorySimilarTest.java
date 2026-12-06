@@ -139,7 +139,7 @@ class McpMemorySimilarTest {
 
         String second = text(call("memory_remember", remember("음식 취향", "매운 음식은 못 먹고 순한 음식을 좋아한다")));
 
-        assertThat(second).startsWith("status=similar_found").contains("번호 " + food);
+        assertThat(second).startsWith("status=similar_found").contains("번호 " + food).contains("memory_remember 로 고친다");
     }
 
 
@@ -151,7 +151,7 @@ class McpMemorySimilarTest {
 
         String result = text(call("memory_remember", remember("판교 이사", "다음 달 판교로 이사한다")));
 
-        assertThat(result).startsWith("status=similar_found").contains("번호 " + moving).contains("(knowledge)");
+        assertThat(result).startsWith("status=similar_found").contains("번호 " + moving).contains("(지식 문서, knowledge_write 로 고친다)");
     }
 
 
