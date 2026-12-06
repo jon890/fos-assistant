@@ -16,6 +16,7 @@ import com.bifos.assistant.worklog.application.WorkLogWriter;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -826,17 +827,18 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     @DisplayName("구매 탭 허락은 비서를 기다리는 줄의 그 탭에만 있고, 승인한 상품과 선언의 주문서 주소를 담으며, 멈춤 카드가 열렸거나 수명이 지나면 없다")
     void grantFollowsWaitingRow() {
         Long conversation = startAgentWait();
-        var grant = grants.find(user.id(), conversation, TAB).orElseThrow();
+        var scope = new BrowserTabScope(conversation, null);
+        var grant = grants.find(user.id(), scope, TAB).orElseThrow();
         assertThat(grant.productUrl()).isEqualTo(base.get("executionArgs").get("url").stringValue());
         assertThat(grant.quantity()).isEqualTo(base.get("executionArgs").get("quantity").intValue());
         assertThat(grant.checkoutPages()).containsExactly("https://orders.example.test/");
         assertThat(grant.avoidLabels()).containsExactly("장바구니");
-        assertThat(grants.find(user.id(), conversation, "OTHER")).isEmpty();
-        assertThat(grants.find(user.id(), conversation + 1_000_000, TAB)).isEmpty();
-        assertThat(grants.find(user.id(), null, TAB)).isEmpty();
+        assertThat(grants.find(user.id(), scope, "OTHER")).isEmpty();
+        assertThat(grants.find(user.id(), new BrowserTabScope(conversation + 1_000_000, null), TAB)).isEmpty();
+        assertThat(grants.find(user.id(), new BrowserTabScope(null, null), TAB)).isEmpty();
 
         resumes.resume(user, conversation, "팝업을 닫지 못했어요", false);
-        assertThat(grants.find(user.id(), conversation, TAB)).as("사람에게 넘긴 동안은 허락이 없다").isEmpty();
+        assertThat(grants.find(user.id(), scope, TAB)).as("사람에게 넘긴 동안은 허락이 없다").isEmpty();
     }
 
 
@@ -845,7 +847,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     void grantEndsWithLifetime() {
         Long conversation = startAgentWait();
         clock.set(clock.instant().plus(ConnectorCheckoutOutcome.WAITING_LIFE));
-        assertThat(grants.find(user.id(), conversation, TAB)).isEmpty();
+        assertThat(grants.find(user.id(), new BrowserTabScope(conversation, null), TAB)).isEmpty();
     }
 
 

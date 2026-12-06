@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -50,10 +51,10 @@ public class BrowserOwnedSites {
      * 그 탭의 지금 주소를 플러그인이 맡으면 읽기와 사진 전에 거절한다. 탭을 찾지 못하면 빈 값이고 읽기가 그 까닭을 준다. 목록을 읽지 못하면 그 뒤 읽기도
      * 같은 까닭으로 실패하므로 빈 값이다.
      */
-    public Optional<Map<String, Object>> tabRefusal(McpCaller caller, String tabId) {
+    private Optional<Map<String, Object>> tabRefusal(McpCaller caller, String tabId, BrowserTabScope scope) {
         Optional<CdpTarget> tab;
         try {
-            tab = tabs.list(caller.user().id()).tabs().stream().filter(each -> each.id().equals(tabId)).findFirst();
+            tab = tabs.list(caller.user().id(), scope).tabs().stream().filter(each -> each.id().equals(tabId)).findFirst();
         } catch (RuntimeException ex) {
             return Optional.empty();
         }
@@ -62,8 +63,8 @@ public class BrowserOwnedSites {
 
 
     /** 그 탭이 지금 플러그인이 맡는 사이트면 거절을 {@code failure} 에 채우고 참이다. */
-    public boolean refuse(McpCaller caller, String tabId, Map<String, Object> failure) {
-        Optional<Map<String, Object>> owned = tabRefusal(caller, tabId);
+    public boolean refuse(McpCaller caller, String tabId, Map<String, Object> failure, BrowserTabScope scope) {
+        Optional<Map<String, Object>> owned = tabRefusal(caller, tabId, scope);
         owned.ifPresent(failure::putAll);
         return owned.isPresent();
     }

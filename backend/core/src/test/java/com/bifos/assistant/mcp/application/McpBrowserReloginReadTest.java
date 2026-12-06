@@ -60,13 +60,13 @@ class McpBrowserReloginReadTest {
         PageRead login = new PageRead(PageReadStatus.OK, "www.linkedin.com", "로그인", "로그인 화면",
             false, List.of(Map.of("ref", "e1", "kind", "input", "reason", "secret")), false, "S1");
         PageRead feed = new PageRead(PageReadStatus.OK, "www.linkedin.com", "피드", "로그인한 뒤의 화면", false, List.of(), false, "S2");
-        when(tabs.read(7L, "TAB1")).thenReturn(login, feed);
+        when(tabs.read(7L, "TAB1", caller.browserTabScope())).thenReturn(login, feed);
         when(loginSignal.check(any(), eq("TAB1"), eq(login))).thenReturn(Optional.of(LoginSignal.RELOGGED));
         when(loginSignal.check(any(), eq("TAB1"), eq(feed))).thenReturn(Optional.empty());
 
         String text = String.valueOf(tools.read(caller, "TAB1"));
 
         assertThat(text).contains("로그인한 뒤의 화면").doesNotContain("login_required");
-        verify(tabs, times(2)).read(7L, "TAB1");
+        verify(tabs, times(2)).read(7L, "TAB1", caller.browserTabScope());
     }
 }

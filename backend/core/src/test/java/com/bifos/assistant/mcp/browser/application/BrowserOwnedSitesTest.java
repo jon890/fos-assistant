@@ -121,15 +121,16 @@ class BrowserOwnedSitesTest {
     @Test
     @DisplayName("탭의 지금 주소를 플러그인이 맡으면 읽기 전에 거절하고, 다른 탭이나 목록 실패는 거절하지 않는다")
     void tabRefusalChecksCurrentAddress() {
-        when(tabs.list(7L)).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "메일", GMAIL), new CdpTarget("T2", "글", "https://example.com/"))));
+        var scope = caller.browserTabScope();
+        when(tabs.list(7L, scope)).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "메일", GMAIL), new CdpTarget("T2", "글", "https://example.com/"))));
         when(owners.owner(OWNER, GMAIL)).thenReturn(Optional.of(new SiteOwner("gmail", "Gmail", true, "/connections/gmail")));
         when(owners.owner(OWNER, "https://example.com/")).thenReturn(Optional.empty());
 
-        assertThat(sites.tabRefusal(caller, "T1")).isPresent();
-        assertThat(sites.tabRefusal(caller, "T2")).isEmpty();
-        assertThat(sites.tabRefusal(caller, "NOPE")).isEmpty();
-        when(tabs.list(7L)).thenThrow(new IllegalStateException("cdp"));
-        assertThat(sites.tabRefusal(caller, "T1")).isEmpty();
+        assertThat(sites.refuse(caller, "T1", new HashMap<>(), scope)).isTrue();
+        assertThat(sites.refuse(caller, "T2", new HashMap<>(), scope)).isFalse();
+        assertThat(sites.refuse(caller, "NOPE", new HashMap<>(), scope)).isFalse();
+        when(tabs.list(7L, scope)).thenThrow(new IllegalStateException("cdp"));
+        assertThat(sites.refuse(caller, "T1", new HashMap<>(), scope)).isFalse();
     }
 
 
