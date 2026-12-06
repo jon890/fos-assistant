@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-const DB_DIR = join(import.meta.dirname, "../../backend/src/main/resources/db");
+const DB_DIR = join(import.meta.dirname, "../../backend/core/src/main/resources/db");
 
 /**
  * 이미 운영에 적용된 SQL 마이그레이션과 COMMENT 리소스의 SHA-256 이다.

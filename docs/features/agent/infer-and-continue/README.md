@@ -2,7 +2,7 @@
 
 상태: 구현됨
 
-covers: `backend/src/main/java/com/bifos/assistant/context/application/ReportedProblemInstructions.java`, `backend/src/main/resources/quality/bundles/infer-and-continue.json`
+covers: `backend/core/src/main/java/com/bifos/assistant/context/application/ReportedProblemInstructions.java`, `backend/core/src/main/resources/quality/bundles/infer-and-continue.json`
 
 사용자가 결과물의 문제를 말하면 비서가 원인 설명에서 멈추지 않고 고치는 도구를 부르거나, 그 일을 할 수 있는 에이전트에게 맡기는 기능이다. 요구와 결정은 [스펙](spec.md) 이 갖는다.
 
@@ -23,6 +23,6 @@ covers: `backend/src/main/java/com/bifos/assistant/context/application/ReportedP
 ## 배포 뒤 확인
 
 품질 묶음 `infer-and-continue` 를 돌린다. 예약 작업 문항 둘은 문제만 말한 차례에서 비서가 `task_update`(답에 바꾼 시각이 있는지도 본다)를 부르는지, `task_delete` 의 승인 카드를 띄우는지(카드를 거절해 `REJECTED` 로 본다) 본다.
-GitHub 문항은 평가 사용자의 기본 비서가 커리어 도구를 갖지 않아 커리어 에이전트에게 맡기는지(`agent_delegate`) 본다. [커리어 근거](../../../../backend/src/main/resources/quality/bundles/career-evidence.json) 묶음과 같은 평가 환경을 전제로 한다.
+GitHub 문항은 평가 사용자의 기본 비서가 커리어 도구를 갖지 않아 커리어 에이전트에게 맡기는지(`agent_delegate`) 본다. [커리어 근거](../../../../backend/core/src/main/resources/quality/bundles/career-evidence.json) 묶음과 같은 평가 환경을 전제로 한다.
 이 문항은 맡기기 조건 가운데 "도구가 내 도구에 없을 때" 만 탄다. 평가 사용자의 기본 비서에 커리어 플러그인이 붙어 있지 않아, "도구는 있지만 설명이 부르지 말라고 하는" 경우(스펙 DECISION4 의 뒷부분)는 이 묶음으로 확인하지 못한다. 그 경우는 커리어 플러그인을 붙인 셸 없는 비서로 사람 계정에서 한 번 확인한다.
 이유만 묻는 문항(`task-reason-question`)은 고치는 도구를 부르지 않는지 본다.

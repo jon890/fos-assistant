@@ -3,15 +3,15 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 /**
- * Control Plane 이 「내 브라우저」 탭에서 돌리는 읽기 식(`backend/src/main/resources/browser/page-read.js`)을 실제 Chrome 에서 돌린다.
+ * Control Plane 이 「내 브라우저」 탭에서 돌리는 읽기 식(`backend/core/src/main/resources/browser/page-read.js`)을 실제 Chrome 에서 돌린다.
  * 사람만 할 요소의 판정과, 요소 하나를 다루는 명령이 승인 때와 다른 요소를 건드리지 않는지 본다
  * (docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 서버를 부르지 않는다.
  */
 const SOURCE = readFileSync(
-  join(import.meta.dirname, "../../../backend/src/main/resources/browser/page-read.js"),
+  join(import.meta.dirname, "../../../backend/core/src/main/resources/browser/page-read.js"),
   "utf8",
 )
-  .replace("__FINANCIAL_DOMAINS__", readFileSync(new URL("../../../backend/src/main/resources/browser/financial-domains.json", import.meta.url), "utf8"))
+  .replace("__FINANCIAL_DOMAINS__", readFileSync(new URL("../../../backend/core/src/main/resources/browser/financial-domains.json", import.meta.url), "utf8"))
   .replace("__MAX_TEXT__", "20000")
   .replace("__MAX_ELEMENTS__", "150")
   .replace("__MAX_HUMAN_EXTRA__", "30")

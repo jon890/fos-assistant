@@ -2,7 +2,7 @@
 
 관리되지 않는 가상 스레드 실행기를 직접 만들지 않는다.
 
-검사: [NO_UNMANAGED_VIRTUAL_THREAD_EXECUTORS](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [NO_UNMANAGED_VIRTUAL_THREAD_EXECUTORS](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -15,5 +15,5 @@
 
 ## 이 저장소의 사례
 
-[TrackingBackgroundTasks.java](../../backend/src/test/java/com/bifos/assistant/testsupport/TrackingBackgroundTasks.java)에서 확인한다.
+[TrackingBackgroundTasks.java](../../backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/TrackingBackgroundTasks.java)에서 확인한다.
 TrackingBackgroundTasks는 작업이 끝나는 것을 기다리는 테스트 대역이다.

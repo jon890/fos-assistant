@@ -13,4 +13,4 @@
 
 서비스별 접속과 입력 검증을 Control Plane 에 넣으면 플러그인을 추가할 때마다 Control Plane 도 배포해야 한다. 카탈로그로 연결 흐름을 구동하면 공통 계약 안에서 플러그인을 추가할 수 있다. 서비스 고유 입력이나 오류 처리가 필요하면 먼저 선언과 플러그인 도구에서 지원할 수 있는지 본다.
 
-[연결 서비스](../../src/main/java/com/bifos/assistant/connector/connection/application/ConnectorConnectionService.java)와 [카탈로그 항목](../../src/main/java/com/bifos/assistant/hermes/application/dto/ConnectorManifest.java)이 현재 코드다.
+[연결 서비스](../../core/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorConnectionService.java)와 [카탈로그 항목](../../core/src/main/java/com/bifos/assistant/hermes/application/dto/ConnectorManifest.java)이 현재 코드다.

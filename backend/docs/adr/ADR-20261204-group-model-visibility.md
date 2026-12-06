@@ -13,4 +13,4 @@
 
 선택 목록에서만 가리면 이미 저장한 선택이나 profile 기본 모델로 숨긴 모델이 실행될 수 있다. 다른 모델로 자동 변경하면 사용자가 고른 모델과 실제 실행이 달라진다. 이미 고른 모델을 그룹 관리자가 숨겼다면, 다음 실행 전에 허용된 선택이 필요하다.
 
-[숨김 설정과 판정](../../src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelVisibilityService.java)과 [실행 직전 검증](../../src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelTierService.java)이 현재 코드다.
+[숨김 설정과 판정](../../core/src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelVisibilityService.java)과 [실행 직전 검증](../../core/src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelTierService.java)이 현재 코드다.

@@ -2,7 +2,7 @@
 
 domain.type은 위 역할에 의존하지 않는다.
 
-검사: [DOMAIN_TYPE_DEPENDS_ON_NOTHING_ABOVE](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [DOMAIN_TYPE_DEPENDS_ON_NOTHING_ABOVE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -14,5 +14,5 @@ domain.type은 위 역할에 의존하지 않는다.
 
 ## 이 저장소의 사례
 
-[AgentMemoryCollectionChangeType.java](../../backend/src/main/java/com/bifos/assistant/agent/domain/type/AgentMemoryCollectionChangeType.java)에서 확인한다.
+[AgentMemoryCollectionChangeType.java](../../backend/core/src/main/java/com/bifos/assistant/agent/domain/type/AgentMemoryCollectionChangeType.java)에서 확인한다.
 AgentMemoryCollectionChangeType은 application이나 presentation 타입을 필요로 하지 않는다.

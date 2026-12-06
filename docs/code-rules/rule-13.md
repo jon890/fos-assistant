@@ -2,7 +2,7 @@
 
 hermes는 people에 의존하지 않는다.
 
-검사: [HERMES_DOES_NOT_DEPEND_ON_PEOPLE](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [HERMES_DOES_NOT_DEPEND_ON_PEOPLE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 

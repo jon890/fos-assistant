@@ -2,7 +2,7 @@
 
 mcp는 Hermes 호출 타입과 런타임 실행 port를 직접 쓰지 않는다.
 
-검사: [MCP_DOES_NOT_CALL_HERMES](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [MCP_DOES_NOT_CALL_HERMES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 

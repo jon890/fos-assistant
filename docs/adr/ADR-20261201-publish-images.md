@@ -26,8 +26,8 @@
    | --- | --- |
    | `/bundle/` | 커넥터 묶음과 그 `manifest.json`. `connectors/Dockerfile` 의 `bundle` 단계를 같은 commit 으로 빌드해 꺼낸다 |
    | `/hermes-bundle/` | `hermes/bundle.sh --keep-placeholder` 의 결과. MCP 주소 자리 표시가 그대로 남아 있다 |
-   | `/migrations/sql/` | `backend/src/main/resources/db/migration` 의 파일 그대로 |
-   | `/migrations/java/` | `backend/src/main/java/db/migration` 의 파일 그대로 |
+   | `/migrations/sql/` | `backend/core/src/main/resources/db/migration` 의 파일 그대로 |
+   | `/migrations/java/` | `backend/core/src/main/java/db/migration` 의 파일 그대로 |
    | `/schema/data-schema.md` | `backend/docs/data-schema.md` |
    | `/release.json` | `commit`(40자리), `backend_digest`, `web_digest`(`sha256:...`), `gateway_inputs`(문자열) |
 

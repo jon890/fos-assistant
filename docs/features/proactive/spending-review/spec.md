@@ -45,7 +45,7 @@
 
 ## 요구사항과 인수 조건
 
-인수 조건은 두 저장소의 개발 테스트와, 배포 뒤 fos-assistant 의 기능 묶음(`backend/src/main/resources/quality/bundles/` 의 `spending-review`) 평가로 확인한다. 묶음 문항으로 볼 수 없는 말일 발화와 실제 가계부 연결은 배포 뒤 사람 계정으로 한 번 왕복시켜 본다.
+인수 조건은 두 저장소의 개발 테스트와, 배포 뒤 fos-assistant 의 기능 묶음(`backend/core/src/main/resources/quality/bundles/` 의 `spending-review`) 평가로 확인한다. 묶음 문항으로 볼 수 없는 말일 발화와 실제 가계부 연결은 배포 뒤 사람 계정으로 한 번 왕복시켜 본다.
 
 | ID | 요구사항 | 관측할 인수 조건 |
 | --- | --- | --- |

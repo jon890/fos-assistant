@@ -2,7 +2,7 @@
 
 application 아래 하위 패키지는 dto와 port뿐이다.
 
-검사: [APPLICATION_SUBPACKAGES_ARE_DTO_AND_PORT](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [APPLICATION_SUBPACKAGES_ARE_DTO_AND_PORT](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -14,7 +14,7 @@ model, toolset, execution 같은 이름은 기능마다 뜻이 달라 어디에 
 
 ## 이 저장소의 사례
 
-[PackageLayoutRulesTest.java](../../backend/src/test/java/com/bifos/assistant/architecture/PackageLayoutRulesTest.java)에서 확인한다.
+[PackageLayoutRulesTest.java](../../backend/app/src/test/java/com/bifos/assistant/architecture/PackageLayoutRulesTest.java)에서 확인한다.
 PackageLayoutRulesTest의 fixture가 model과 toolset 하위 패키지를 패키지마다 한 줄로 알리는 것을 보인다.
 
 결정과 근거는 [ADR-20261015 / package-layout](../../backend/docs/adr/ADR-20261015-package-layout.md)가, 책임과 실행 절차는 [code-architecture.md](../../backend/docs/code-architecture.md)가 갖는다.

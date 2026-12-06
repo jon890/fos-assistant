@@ -47,7 +47,7 @@ Java 버전은 저장소 root 의 [`.tool-versions`](../.tool-versions) 가 정�
 
 ## 구조 규칙
 
-실행 조건은 `src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java`가 갖는다.
+실행 조건은 `app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java`가 갖는다.
 까닭과 예외는 [코드 규칙 목록](../docs/code-rules/INDEX.md)에서 번호로 찾는다.
 `./gradlew test`가 다른 테스트와 함께 검사하고 `./gradlew archTest`는 구조 규칙만 검사한다.
 순환과 층 순서의 집계 구현은 `TopLevelPackageCycles`, `TopLevelPackageOrder`에서, 패키지 배치 규칙의 판정은 `PackageLayoutRules`와 `SubFeatureOrder`에서 확인한다.

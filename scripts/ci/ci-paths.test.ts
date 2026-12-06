@@ -85,7 +85,18 @@ test("브라우저 서버가 쓰는 테스트 지원 API 와 리소스는 브라
   for (const file of [
     "backend/src/test/java/com/bifos/assistant/testsupport/NowTestSupportController.java",
     "backend/src/test/resources/pricing/models-dev-sample.json",
+    "backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/NowTestSupportController.java",
+    "backend/core/src/testFixtures/resources/pricing/models-dev-sample.json",
   ]) assert.deepEqual(running([file]), ["backend", "browser", "e2e", "hermes", "quality"], file);
+});
+
+test("모듈로 나눈 backend 테스트는 브라우저 잡을 타지 않고 그 밖 fixtures 도 같다", () => {
+  for (const file of [
+    "backend/core/src/test/java/A.java",
+    "backend/admin/src/test/java/A.java",
+    "backend/app/src/test/java/A.java",
+    "backend/core/src/testFixtures/java/com/bifos/assistant/chat/Helper.java",
+  ]) assert.deepEqual(running([file]), ["backend", "e2e", "hermes", "quality"], file);
 });
 
 test("플러그인 카드가 읽는 manifest 와 아이콘 변경도 브라우저 검사를 돌린다", () => {
