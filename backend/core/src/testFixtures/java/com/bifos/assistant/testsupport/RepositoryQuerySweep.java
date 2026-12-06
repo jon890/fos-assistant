@@ -9,6 +9,7 @@ import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -38,6 +39,7 @@ public class RepositoryQuerySweep {
 
     private static final String BASE_PACKAGE = "com.bifos.assistant";
     private static final Instant FIXED_INSTANT = Instant.parse("2026-01-01T00:00:00Z");
+    private static final LocalDate FIXED_DATE = LocalDate.of(2026, 1, 1);
     private static final UUID FIXED_UUID = new UUID(0L, 1L);
 
     private final ApplicationContext context;
@@ -202,6 +204,9 @@ public class RepositoryQuerySweep {
             }
             if (raw == Instant.class) {
                 return FIXED_INSTANT;
+            }
+            if (raw == LocalDate.class) {
+                return FIXED_DATE;
             }
             if (raw == BigDecimal.class) {
                 return BigDecimal.ONE;
