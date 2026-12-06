@@ -34,9 +34,9 @@ test("설계 예시 블록을 읽는다", () => {
     delta: "+12,300원",
     since: "지난달",
     items: [
-      { label: "올리브영 강남점", note: "11월 3일", value: "23,400원", emoji: "🧴" },
-      { label: "올리브영 온라인몰", note: "11월 12일", value: "15,200원", emoji: null },
-      { label: "올리브영 역삼점", note: "11월 25일", value: "9,200원", emoji: null },
+      { label: "올리브영 강남점", note: "11월 3일", value: "23,400원", emoji: "🧴", resume: null },
+      { label: "올리브영 온라인몰", note: "11월 12일", value: "15,200원", emoji: null, resume: null },
+      { label: "올리브영 역삼점", note: "11월 25일", value: "9,200원", emoji: null, resume: null },
     ],
   });
 });
@@ -100,4 +100,17 @@ test("차이의 방향은 첫 글자로만 본다", () => {
   assert.equal(deltaDirection("-3,000원"), "down");
   assert.equal(deltaDirection("−3,000원"), "down");
   assert.equal(deltaDirection("변화 없음"), null);
+});
+
+test("항목의 resume 속성은 r 뒤 숫자일 때만 읽는다", () => {
+  const parsed = block('<result title="아침 브리핑">', [
+    '<item resume="r1" note="로그인에서 멈췄어요">두유 주문</item>',
+    '<item resume="x">모양이 틀림</item>',
+    '<item resume="r1234">숫자가 너무 김</item>',
+    "<item>보통 줄</item>",
+  ]);
+  assert.deepEqual(
+    parsed.items.map((item) => item.resume),
+    ["r1", null, null, null],
+  );
 });

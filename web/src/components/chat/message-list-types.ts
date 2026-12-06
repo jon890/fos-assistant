@@ -9,6 +9,7 @@ import type { MemoryUse } from "@/lib/memory-use-api";
 import type { ReplyTarget } from "@/lib/reply";
 import type { MessagePaging } from "./use-message-pages";
 import type { QueuedBubblesProps } from "./queued-bubble";
+import type { ResumeBriefing } from "./briefing-resume";
 
 /** 메시지 목록(`MessageList`)이 받는 값이다. */
 export type Props = {
@@ -34,6 +35,11 @@ export type Props = {
    * (open-ask-cards 설계). 없으면 카드는 읽기만 된다
    */
   onAnswer?(text: string, replyTo: number | null): void;
+  /**
+   * 아침 브리핑 답의 멈춘 일 줄에서 [이어 하기] 를 누른다. 다시 시킨 대기 줄은 부르는 쪽이 반영하고, 살아 있는 카드로 가는 일은 목록이 한다.
+   * 기본 대화를 쓸 수 있을 때만 준다(resume-yesterday 설계 「화면(PR2)」)
+   */
+  onResume?: ResumeBriefing;
   /** 답 아래 결과물 줄을 누르면 옆 패널에 그 파일을 연다 */
   onOpenArtifact(messageId: Turn["id"], path: string, name: string): void;
   /** 기본 비서와의 대화에서 기본 비서에게 지은 이름이다. 기다림 글이 쓴다(agent-avatar spec DECISION21). 없으면 "비서" 다 */

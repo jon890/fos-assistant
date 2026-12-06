@@ -18,6 +18,7 @@ import { useJellyFace } from "./use-jelly-face";
 import { useChatPlaceEntry } from "./use-chat-place-entry";
 import { useConversationTodo } from "./use-conversation-todo";
 import { ResultTodosProvider } from "./result-todos";
+import { resumeBriefing } from "@/lib/briefing-resume";
 import type { Props } from "./conversation-session-view-types";
 
 export function ConversationSessionView({
@@ -243,6 +244,16 @@ export function ConversationSessionView({
                     }
               }
               onReply={readOnly ? undefined : setReplyTo}
+              // 아침 브리핑의 멈춘 일 줄은 기본 대화에서만 이어 한다. 다시 시킨 글은 응답의 대기 줄로 대기 말풍선이 된다.
+              onResume={
+                room && !readOnly
+                  ? (messageId, itemId) =>
+                      pending.adopt(
+                        () => resumeBriefing(messageId, itemId),
+                        (data) => data.queue,
+                      )
+                  : undefined
+              }
             />
           </ResultTodosProvider>
         )}

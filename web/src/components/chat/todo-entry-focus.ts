@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 
-/** 알림 진입이 찾아갈 카드다. `elsewhere` 는 다른 대화 줄의 대화 공개 번호, `handoff` 는 넘기기 카드의 넘기기 번호다 */
-export type FlowTarget = { elsewhere: string } | { handoff: string };
+/**
+ * 알림 진입이 찾아갈 카드다. `elsewhere` 는 다른 대화 줄의 대화 공개 번호, `handoff` 는 넘기기 카드의 넘기기 번호,
+ * `approval` 은 승인 카드의 판정 줄 번호다. 승인 대상은 아침 브리핑의 [이어 하기] 가 쓴다(resume-yesterday 설계 「화면(PR2)」)
+ */
+export type FlowTarget =
+  { elsewhere: string } | { handoff: string } | { approval: string };
 
 function flowSelector(target?: FlowTarget): string {
   if (!target)
     return ':is([data-approvals-in-flow], [data-flow-todo], [data-testid="login-card"], [data-testid="connection-card"])';
   if ("handoff" in target) return `[data-handoff-open="${target.handoff}"]`;
+  if ("approval" in target) return `[data-approval-open="${target.approval}"]`;
   return `[data-testid="elsewhere-conversation"][data-conversation-id="${target.elsewhere}"]`;
 }
 

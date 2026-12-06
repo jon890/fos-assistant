@@ -33,6 +33,14 @@ export type PendingQueueControl = {
   /** 성공하면 취소한 글을 돌려준다. 입력창에 되돌릴 글이다. 화면이 그 줄을 모르면 빈 글이다 */
   cancel(pendingId: number): Promise<PendingResult<string>>;
   release(): Promise<PendingResult<PendingQueue>>;
+  /**
+   * 응답 안에 이 대화의 대기 줄을 실어 오는 다른 요청이다. 더하기와 같은 방식으로 그 줄을 반영한다. 아침 브리핑의 [이어 하기] 가 다시 시킨 글이
+   * 그렇다(resume-yesterday 설계 「화면(PR2)」). `queueOf` 가 줄을 주지 않으면 대기 줄을 그대로 둔다
+   */
+  adopt<T>(
+    call: () => Promise<PendingResult<T>>,
+    queueOf: (data: T) => PendingQueue | undefined,
+  ): Promise<PendingResult<T>>;
   /** 화면이 아는 대기 글을 바꾼다. 확인 읽기와 행으로 바뀐 글을 정리할 때 쓴다 */
   updateKnown(change: (items: QueuedItem[]) => QueuedItem[]): void;
 };
@@ -124,6 +132,21 @@ export function usePendingQueue(
     return result;
   }
 
+  async function adopt<T>(
+    call: () => Promise<PendingResult<T>>,
+    queueOf: (data: T) => PendingQueue | undefined,
+  ): Promise<PendingResult<T>> {
+    let result: PendingResult<T> | undefined;
+    await replaceWith(async () => {
+      result = await call();
+      const queue = result.ok ? queueOf(result.data) : undefined;
+      return queue
+        ? { ok: true, data: queue }
+        : { ok: false, code: "NO_QUEUE", message: "" };
+    });
+    return result ?? { ok: false, code: "NETWORK", message: "" };
+  }
+
   async function cancel(pendingId: number): Promise<PendingResult<string>> {
     if (conversationId === null) {
       return { ok: false, code: "NETWORK", message: "" };
@@ -182,6 +205,7 @@ export function usePendingQueue(
       ),
     cancel,
     release: () => replaceWith(sendPending),
+    adopt,
     updateKnown,
   };
 }
