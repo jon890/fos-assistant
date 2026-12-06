@@ -3,8 +3,9 @@
 // 사이트 이름, 승인 낱말, 단추 글 모양 규칙이 없다.
 // 요소 번호(n)는 보이는지와 상관없이 ELEMENTS 에 맞는 요소 전체의 문서 차례라 같은 문서에서 다른 요소가 숨거나 나타나도 바뀌지 않는다.
 // 번호를 DOM 에 적지 않는다. locate 는 요소를 화면 안으로 옮기고 그 가운데의 맨 위 요소가 그 요소나 그 안일 때 좌표를 돌려주고, focus 는
-// 쓸 수 있는 입력 칸에 우리가 넣은 표시(data-fos-login)를 남기고 초점을 준다. 둘 다 같은 문서(origin)이고 같은 번호의 요소가 같은 태그와
-// 이름표(남은 시간처럼 바뀌는 숫자는 빼고 비교한다)일 때만 다룬다. clear 는 번호 목록의 입력 칸을 비운다. 칸의 값, 선택 상태, 글쓰기 칸의 안 글은 돌려주지 않는다. 누르기는 서버가 CDP 로 한다.
+// 쓸 수 있는 입력 칸에 우리가 넣은 표시(data-fos-login)를 남기고 초점을 준다. 둘 다 같은 문서(origin)이고 같은 번호의 요소가 같은 태그,
+// 이름표(남은 시간처럼 바뀌는 숫자는 빼고 비교한다), 명령에 담긴 type, name, id, autocomplete 일 때만 다룬다. 이름표가 없는 칸 앞에 숨은 요소가 끼어
+// 번호가 밀려도 다른 칸에 넣지 않는다. clear 는 번호 목록의 입력 칸을 비운다. 칸의 값, 선택 상태, 글쓰기 칸의 안 글은 돌려주지 않는다. 누르기는 서버가 CDP 로 한다.
 ((command) => {
   const visible = (el) => {
     const box = el.getBoundingClientRect();
@@ -31,6 +32,12 @@
           (image && (image.getAttribute("alt") || fileName(image.getAttribute("src")))) || "",
       ).slice(0, 80).trim();
     };
+    const attrs = (el) => ({
+      type: (el.getAttribute("type") || "").toLowerCase(),
+      name: (el.getAttribute("name") || "").slice(0, 40),
+      id: (el.id || "").slice(0, 40),
+      autocomplete: (el.getAttribute("autocomplete") || "").slice(0, 40),
+    });
     const host = (href) => {
       try {
         return new URL(href, location.href).host;
@@ -52,7 +59,9 @@
     }
     if (order.op === "locate" || order.op === "focus") {
       const el = all[order.n];
-      const same = el && performance.timeOrigin === order.origin && el.tagName.toLowerCase() === order.tag && labelOf(el).replace(/\d/g, "") === order.label.replace(/\d/g, "") && shown(el);
+      const own = el && attrs(el);
+      const same = el && performance.timeOrigin === order.origin && el.tagName.toLowerCase() === order.tag && labelOf(el).replace(/\d/g, "") === order.label.replace(/\d/g, "") &&
+        Object.keys(own).every((key) => order[key] === undefined || own[key] === order[key]) && shown(el);
       if (!same) return { top: window === window.top, ok: false };
       el.scrollIntoView({ block: "center", behavior: "instant" });
       if (order.op === "focus") {
@@ -74,12 +83,9 @@
       elements.push({
         n,
         tag: el.tagName.toLowerCase(),
-        type: (el.getAttribute("type") || "").toLowerCase(),
+        ...attrs(el),
         role: el.getAttribute("role") || "",
         label: labelOf(el),
-        autocomplete: (el.getAttribute("autocomplete") || "").slice(0, 40),
-        name: (el.getAttribute("name") || "").slice(0, 40),
-        id: (el.id || "").slice(0, 40),
         form: el.form ? forms.indexOf(el.form) : -1,
         href: el.tagName === "A" ? host(el.getAttribute("href")) : "",
         disabled: Boolean(el.disabled) || el.getAttribute("aria-disabled") === "true",

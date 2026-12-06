@@ -95,6 +95,35 @@ test("요소 좌표는 같은 문서의 같은 번호와 이름표일 때만 주
 });
 
 
+test("이름표 없는 칸 앞에 숨은 요소가 끼어 번호가 밀리면, 같은 번호의 다른 칸에 초점을 주지 않는다", async ({ page }) => {
+  await page.setContent(`<form><input name="user"><input type="password" name="pw"></form>`);
+  const digest = (await page.evaluate(command({ op: "digest" }))) as Digest & {
+    elements: { name: string; id: string; autocomplete: string }[];
+  };
+  const password = digest.elements[1];
+  const order = (n: number) =>
+    command({
+      op: "focus",
+      origin: digest.timeOrigin,
+      n,
+      tag: "input",
+      label: "",
+      type: password.type,
+      name: password.name,
+      id: password.id,
+      autocomplete: password.autocomplete,
+    });
+  // 아이디를 넣은 뒤 사이트가 양식 앞에 숨은 요소를 넣어 아이디 칸이 1번이 됐다
+  await page.evaluate(() => document.forms[0].prepend(Object.assign(document.createElement("input"), { type: "hidden" })));
+
+  const shifted = (await page.evaluate(order(password.n))) as { ok: boolean };
+  expect(shifted.ok).toBe(false);
+  expect(await page.evaluate(() => document.activeElement?.getAttribute("name") ?? null)).toBeNull();
+  const moved = (await page.evaluate(order(password.n + 1))) as { ok: boolean };
+  expect(moved.ok).toBe(true);
+  expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("pw");
+});
+
 test("보기 단추가 앞에 있어도 판단이 고른 로그인 단추의 좌표만 돌려준다", async ({ page }) => {
   await page.setContent(`<form><input aria-label="아이디"><input type="password" aria-label="비밀번호">
     <button type="button" id="show">보기</button><button id="login">로그인</button></form>`);

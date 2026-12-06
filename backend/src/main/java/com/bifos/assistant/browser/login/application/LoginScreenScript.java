@@ -53,13 +53,20 @@ final class LoginScreenScript {
 
     /** 같은 문서의 같은 번호와 서명인 요소를 화면 안으로 옮기고, 그 가운데가 맨 위 요소일 때 좌표를 돌려주는 식이다. */
     static String locate(double origin, LoginScreenDigest.Element element) {
-        return command(Map.of("op", "locate", "origin", origin, "n", element.n(), "tag", element.tag(), "label", element.label()));
+        return command(at("locate", origin, element));
     }
 
 
     /** 같은 문서의 같은 번호와 서명인 입력 칸에 넣은 표시를 남기고 초점을 주는 식이다. */
     static String focus(double origin, LoginScreenDigest.Element element) {
-        return command(Map.of("op", "focus", "origin", origin, "n", element.n(), "tag", element.tag(), "label", element.label()));
+        return command(at("focus", origin, element));
+    }
+
+
+    /** 요소 하나를 다루는 명령이다. 이름표가 없어 type, name, id 로만 구분되는 칸도 번호가 밀리면 다른 칸으로 알아보게 서명의 칸을 모두 담는다. */
+    private static Map<String, Object> at(String op, double origin, LoginScreenDigest.Element element) {
+        return Map.of("op", op, "origin", origin, "n", element.n(), "tag", element.tag(), "label", element.label(), "type", element.type(), "name",
+            element.name(), "id", element.id(), "autocomplete", element.autocomplete());
     }
 
 
