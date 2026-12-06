@@ -2,7 +2,7 @@ name: PR 크기
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
@@ -27,12 +27,12 @@ jobs:
         with:
           node-version-file: .tool-versions
           package-manager-cache: false
-      - name: 운영 코드 변경 줄 검사
+      # 경고 기준을 넘거나 backend 와 web 을 함께 크게 바꾸면 경고 주석만 남긴다. 실패시키지 않는다.
+      - name: 운영 코드 변경 줄과 층 경고
         id: size
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: node scripts/pr/pr-size.mjs "$PR_BASE" "$PR_HEAD"
 
   size-label:
@@ -57,7 +57,7 @@ jobs:
             const present = labels.some(item => item.name === label);
             if (process.env.LARGE === 'true' && !present) {
               try {
-                await github.rest.issues.createLabel({ ...context.repo, name: label, color: 'd93f0b', description: '운영 코드 변경 줄이 큰 PR' });
+                await github.rest.issues.createLabel({ ...context.repo, name: label, color: 'd93f0b', description: '운영 코드 변경 줄이 경고 기준을 넘은 PR' });
               } catch (error) {
                 if (error.status !== 422) throw error;
               }
