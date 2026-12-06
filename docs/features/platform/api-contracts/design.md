@@ -145,7 +145,7 @@ contracts/
   - 조각을 되살리는 길은 두지 않는다. 일반 PR 은 조각을 지울 수 없으므로 조각이 main 에서 사라지는 길은 버전 PR 뿐이고, 버전 PR 은 같은 base 의 `apply` 결과와 같아야 하므로 적용하지 않은 조각을 지울 수 없다. 계약 변경 없이 조각만 더하는 PR 은 늘 실패한다.
   - `info.version` 과 기록 줄이 base 와 같다.
   - 조각 이름과 등급 형식.
-- 버전 PR 은 아래를 지킨다. 버전 PR 인지는 head 브랜치가 `contract-version` 이고 PR 작성자가 저장소에 설치한 App 의 봇 계정인지로 정한다. 둘 중 하나만 맞으면 실패다.
+- 버전 PR 은 아래를 지킨다. 버전 PR 인지는 head 브랜치가 `contract-version` 이고 PR 작성자가 저장소에 설치한 App 의 봇 계정인지로 정한다. 둘 중 하나만 맞으면 실패다. CI 의 `unit` 잡은 작성자 로그인을 저장소 변수 `CONTRACT_BOT_LOGIN` 과 비교한다. 변수가 비어 있으면 그 브랜치는 통과하지 못한다.
   - 같은 base 에서 `apply` 를 다시 돌린 결과와 PR 의 전체 변경이 같아야 한다. 계약 본문이나 다른 파일을 함께 바꾸면 실패다.
   - CI 는 `pull_request` 이벤트가 checkout 하는 GitHub 임시 머지 결과에서 돌고, 기대 결과는 같은 이벤트의 `pull_request.base.sha` 에서 `apply` 를 돌려 만든다. 그 사이 main 에 새 조각이 들어와 기대 결과가 달라지면 실패한다. main push 로 다시 도는 workflow 가 브랜치를 새로 만들어 고친다.
   - 버전 PR 의 CI 가 통과한 뒤 다른 계약 PR 이 머지되면, 봇이 브랜치를 다시 만들기 전에 머지 큐가 이전 CI 결과로 버전 PR 을 머지할 수 있다. 이것을 막으려고 `scripts/pr/merge-ready.mjs` 의 `sharedGroups` 에 `contracts: "^contracts/"` 묶음을 더한다(PR2). PR 과 main 이 둘 다 `contracts/` 를 바꿨으면 이전 CI 결과를 믿지 않고 다시 합쳐 검사하게 된다. 코디네이터 쪽 설정 파일이 기본값을 덮어쓰면 그 파일에도 같은 줄을 더하도록 PR2 본문에 적는다.
@@ -189,7 +189,7 @@ CI 경로 판정(`scripts/ci/ci-paths.mjs`)에 `contracts/**` 를 backend, web, 
 봇 PR 에 CI 가 돌려면 사람이 GitHub 쪽 설정을 해야 한다. 코디네이터가 사용자에게 맡긴다.
 
 1. GitHub App 을 만들어 이 저장소에만 설치한다. 권한은 contents 쓰기, pull requests 쓰기만 준다.
-2. 저장소 secret 에 App ID 와 private key 를 넣는다. 이름은 `CONTRACT_BOT_APP_ID`, `CONTRACT_BOT_PRIVATE_KEY` 다.
+2. 저장소 secret 에 App ID 와 private key 를 넣는다. 이름은 `CONTRACT_BOT_APP_ID`, `CONTRACT_BOT_PRIVATE_KEY` 다. 버전 PR 검사가 작성자를 비교할 봇 로그인은 저장소 변수 `CONTRACT_BOT_LOGIN` 에 넣는다. 값은 앱 slug 뒤에 `[bot]` 을 붙인 이름이다.
 3. 코디네이터가 머지 큐 설정 `queue.shared_groups` 에 `contracts: "^contracts/"` 묶음을 넣고(설정 반영됨, 2026-12-04), 버전 PR 과 main 이 서로 다른 계약 파일과 조각을 바꾼 경우를 큐 판정에 넣어 최신화가 필요하다고 나오는지 확인한다.
 4. PR2 의 머지 필수 조건은 3(큐 설정과 큐 판정 확인)뿐이다. 낡은 CI 결과로 버전 PR 이 머지될 수 있기 때문이다.
 5. 1과 2(App 과 secret)는 PR2 머지를 막지 않는다. 없으면 PR2 머지 뒤 workflow 가 실패하고 조각이 main 에 남는다. 1과 2를 마친 뒤 workflow 를 수동 실행하면 그때까지 쌓인 조각을 버전 PR 하나로 적용한다("실패와 일관성" 의 "App 토큰이 없을 때").
