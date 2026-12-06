@@ -350,7 +350,8 @@ export const memoryScenario: Scenario = {
       .map((item) => ({ collection: item.key }));
     let completed: Promise<void> | undefined;
     try {
-      // 제목만으로도 조립 상한을 넘는 합성 자료를 만든다. 본문이 요약 상한(200자)보다 길어 색인에만 있다.
+      // 개인 기억은 요약이 없어도 요약 구역에 주제로 들어가 색인 예산을 채우지 못한다.
+      // 그룹 항목은 색인에만 둔다. 제목만으로 조립 상한을 넘어 마지막 항목이 색인에서 빠지게 한다.
       for (let i = 0; i < 50; i++) {
         created.push(
           expectStatus(
@@ -358,7 +359,7 @@ export const memoryScenario: Scenario = {
               method: "POST",
               token: context.tokens.dad,
               body: {
-                scope: "USER",
+                scope: "GROUP",
                 title: `합성 색인 ${i} ${"가".repeat(180)}`,
                 content: "나".repeat(240),
                 alwaysInject: false,
@@ -374,7 +375,7 @@ export const memoryScenario: Scenario = {
           method: "POST",
           token: context.tokens.dad,
           body: {
-            scope: "USER",
+            scope: "GROUP",
             title: "누락 검색 표식".padEnd(200, "라"),
             content: "검색 후 읽을 합성 본문 " + "다".repeat(240),
             alwaysInject: false,
