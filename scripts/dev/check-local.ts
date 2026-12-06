@@ -344,7 +344,7 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
     step("plugin-versions", script("scripts/checks/check-plugin-versions.ts", "origin/main"));
     checkPurgeClassification();
     if (catalogInputsChanged(changed)) step("plugin-catalog", checkCatalog);
-    else console.log("plugin-catalog: 플러그인 버전 파일, CHANGELOG, assistant.json 변경이 없어 건너뛴다.");
+    else console.log("plugin-catalog: 변경이 없어 건너뛴다.");
     if (plan.web) {
       step("web-typecheck", checkWebTypes);
       step("web-test", webTest);
