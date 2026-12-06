@@ -4,13 +4,17 @@
 //         mirror swipe <x1> <y1> <x2> <y2> <ms>
 //         mirror flick <x1> <y1> <x2> <y2>
 //         mirror wheel <x> <y> <px> <횟수>
-//         mirror key <keycode> <cmd:0|1>
+//         mirror key <keycode> [cmd|1]
 //         mirror window
+//         mirror diff <이미지1> <이미지2>
 // 좌표는 미러링 창 왼쪽 위 기준의 point 다. scale 1 캡처의 픽셀 좌표와 같다.
 //
 // orca computer click 은 누르는 시간이 길어 아이폰이 길게 누르기로 받는다. 그래서 tap 은 40ms 만 누른다.
 // wheel 은 픽셀 단위 연속 휠을 phase(시작, 계속, 끝)와 함께 보낸다. 음수 px 면 화면이 아래 내용으로 넘어간다.
 // 창을 찾지 못하면 아무 입력도 보내지 않고 종료 코드 2 로 끝난다. 엉뚱한 자리를 누르지 않기 위해서다.
+// diff 는 두 캡처를 같은 크기의 흑백으로 줄여 위아래 10% 를 뺀 픽셀의 평균 차이(0~255)를 출력한다.
+// 위는 상태 막대 시계, 아래는 탭 막대라 화면 내용과 상관없이 바뀌거나 늘 같다. 미러링 창이 없어도 돈다.
+import ImageIO
 import Cocoa
 
 let bundleId = "com.apple.ScreenContinuity"
@@ -39,7 +43,31 @@ func num(_ i: Int) -> Double {
   return v
 }
 
-guard a.count >= 2 else { fail("사용법: mirror tap|swipe|flick|wheel|key|window ...") }
+guard a.count >= 2 else { fail("사용법: mirror tap|swipe|flick|wheel|key|window|diff ...") }
+
+/** 이미지를 w x h 흑백 픽셀로 줄인다. 행 순서는 위에서 아래다. */
+func grayPixels(_ file: String, _ w: Int, _ h: Int) -> [UInt8] {
+  guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: file) as CFURL, nil),
+        let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { fail("이미지를 읽지 못했다: \(file)", 1) }
+  var pixels = [UInt8](repeating: 0, count: w * h)
+  pixels.withUnsafeMutableBytes { raw in
+    let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+    ctx?.interpolationQuality = .medium
+    ctx?.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+  }
+  return pixels
+}
+
+if a[1] == "diff" {
+  guard a.count >= 4 else { fail("사용법: mirror diff <이미지1> <이미지2>") }
+  let w = 205, h = 449, top = h / 10, bottom = h - h / 10
+  let p1 = grayPixels(a[2], w, h), p2 = grayPixels(a[3], w, h)
+  var sum = 0
+  for i in (top * w)..<(bottom * w) { sum += abs(Int(p1[i]) - Int(p2[i])) }
+  print(String(format: "%.3f", Double(sum) / Double((bottom - top) * w)))
+  exit(0)
+}
 guard let win = mirrorWindow() else { fail("iPhone 미러링 창이 화면에 없다. 미러링을 켜고 창을 지금 데스크톱 공간으로 옮긴다") }
 
 if a[1] == "window" {
@@ -98,7 +126,7 @@ case "wheel":
     e?.location = p; e?.post(tap: .cghidEventTap); usleep(16_000)
   }
 case "key":
-  let k = CGKeyCode(num(2)), cmd = a.count > 3 && a[3] == "1"
+  let k = CGKeyCode(num(2)), cmd = a.count > 3 && (a[3] == "cmd" || a[3] == "1")
   let d = CGEvent(keyboardEventSource: nil, virtualKey: k, keyDown: true)
   let u = CGEvent(keyboardEventSource: nil, virtualKey: k, keyDown: false)
   if cmd { d?.flags = .maskCommand; u?.flags = .maskCommand }

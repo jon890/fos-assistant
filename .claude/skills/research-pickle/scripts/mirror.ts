@@ -15,7 +15,8 @@
 // 좌표는 미러링 창 왼쪽 위 기준이고, see 가 저장한 캡처(scale 1)의 픽셀 좌표와 같다.
 // 캡처와 프레임은 저장소 root 의 .omc/previews/<앱>/ 에 둔다. .omc/ 는 git 이 무시한다.
 // 입력 명령은 scripts/mirror.swift 를 .omc/cache/research-pickle/mirror 로 컴파일해 부른다. 원본이 바뀌면 다시 컴파일한다.
-// "거의 같은 화면" 은 바로 앞에 남긴 파일과 JPEG 크기 차이가 0.5% 미만인 것이다. 상태 막대 시계만 바뀐 화면을 지우려는 근사다.
+// "거의 같은 화면" 은 바로 앞에 남긴 캡처와 mirror.swift diff 의 픽셀 평균 차이가 1 미만인 것이다(위의 상태 막대와 아래 탭 막대는 빼고 비교한다).
+// 실측(2026-12-06): 같은 화면을 시간을 두고 찍으면 0.04 이하, 내용이 다른 화면은 5 이상이었다.
 //
 // 종료 코드: 0 성공, 1 실행 실패(캡처, 컴파일, ffmpeg), 2 사용법 오류나 미러링 창 없음.
 import { spawnSync } from "node:child_process";
@@ -99,19 +100,25 @@ function capture(dest: string): string | undefined {
   return undefined;
 }
 
-/** 크기가 바로 앞에 남긴 파일과 0.5% 미만으로 다른 jpg 를 지우고 남은 수를 돌려준다. */
-function dropNearDuplicates(dir: string): { kept: number; removed: number } {
-  let previous = 0;
+/** 바로 앞에 남긴 캡처와 픽셀 평균 차이가 1 미만인 jpg 를 지우고 남긴 수와 지운 수를 돌려준다. */
+function dropNearDuplicates(root: string, dir: string): { kept: number; removed: number } {
+  const binary = mirrorBinary(root);
+  let previous: string | undefined;
   let kept = 0;
   let removed = 0;
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".jpg")).sort()) {
-    const size = statSync(join(dir, file)).size;
-    if (previous > 0 && Math.abs(size - previous) < previous * 0.005) {
-      rmSync(join(dir, file));
-      removed++;
-      continue;
+    const current = join(dir, file);
+    if (previous) {
+      const result = spawnSync(binary, ["diff", previous, current], { encoding: "utf8" });
+      const diff = Number(result.stdout.trim());
+      if (result.status !== 0 || !Number.isFinite(diff)) throw new Error(`화면 비교에 실패했다: ${result.stderr.trim()}`);
+      if (diff < 1) {
+        rmSync(current);
+        removed++;
+        continue;
+      }
     }
-    previous = size;
+    previous = current;
     kept++;
   }
   return { kept, removed };
@@ -166,7 +173,7 @@ function main(argv: string[]): number {
         console.error(`한 장도 찍지 못했다(실패 ${failures}번). 미러링 창이 떠 있는지 본다`);
         return 1;
       }
-      const { kept, removed } = dropNearDuplicates(dir);
+      const { kept, removed } = dropNearDuplicates(root, dir);
       console.log(`${dir}\n찍음 ${n}, 남김 ${kept}, 같은 화면이라 지움 ${removed}, 실패 ${failures}`);
       return 0;
     }
@@ -182,7 +189,7 @@ function main(argv: string[]): number {
         console.error("ffmpeg 가 실패했다. 설치돼 있는지와 영상 형식을 본다");
         return 1;
       }
-      const { kept, removed } = dropNearDuplicates(dir);
+      const { kept, removed } = dropNearDuplicates(root, dir);
       console.log(`${dir}\n남김 ${kept}, 같은 화면이라 지움 ${removed}`);
       return 0;
     }
