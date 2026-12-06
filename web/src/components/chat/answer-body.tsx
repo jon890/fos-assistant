@@ -2,7 +2,7 @@
 
 import { stripMediaPaths } from "@/lib/media-path";
 import { useMemo, useSyncExternalStore } from "react";
-import type { Ask } from "@/lib/ask";
+import { formatAnswers, type Ask } from "@/lib/ask";
 import { answeredFrom, askCardState } from "@/lib/ask-state";
 import { splitAnswer, type AnswerSegment } from "@/lib/answer-blocks";
 import { AskCard } from "./ask-card";
@@ -35,6 +35,7 @@ export function AnswerBody({
   density,
   bubbles = false,
   onAnswer,
+  resumeMessageId,
 }: {
   /** 저장된 글이거나, 흐르는 답이면 지금까지 받은 글이다 */
   content: string;
@@ -51,6 +52,8 @@ export function AnswerBody({
   bubbles?: boolean;
   /** 이 답의 카드에 답할 수 있으면 준다. 없으면 카드는 읽기만 된다 */
   onAnswer?(text: string): void;
+  /** 저장된 답의 번호다. 결과 카드의 멈춘 일 줄이 [이어 하기] 를 부를 때 쓴다. 흐르는 답이면 주지 않는다 */
+  resumeMessageId?: number;
 }) {
   const revealed = useSyncExternalStore(
     reveal ? reveal.subscribe : noSubscription,
@@ -82,7 +85,11 @@ export function AnswerBody({
             {stripMediaPaths(segment.text)}
           </Markdown>
         ) : segment.kind === "result" ? (
-          <ResultCard key={index} block={segment.result} />
+          <ResultCard
+            key={index}
+            block={segment.result}
+            resumeMessageId={resumeMessageId}
+          />
         ) : (
           <AskSegment
             key={index}
@@ -121,7 +128,7 @@ function AskSegment({
       askIndex={askIndex}
       state={askCardState({ answerable, expired, answered })}
       answered={answered}
-      onSubmit={onSubmit}
+      onSubmit={(answers) => onSubmit(formatAnswers(ask, answers))}
     />
   );
 }

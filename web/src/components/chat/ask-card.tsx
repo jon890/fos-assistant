@@ -1,13 +1,10 @@
 "use client";
 
-import { useId, useState } from "react";
-import { Check } from "lucide-react";
+import { Fragment, useId, useState } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   askLayout,
-  formatAnswers,
   initialChoices,
   orderedOptions,
   quickAnswer,
@@ -21,6 +18,13 @@ import {
   OptionFace,
   optionClass,
 } from "./ask-option";
+import {
+  AskCardFooter,
+  CustomAnswer,
+  QuestionNote,
+  REASON_SPAN,
+  reasonIndex,
+} from "./ask-card-parts";
 
 /** 선택지 대신 직접 적는 자리를 가리키는 값이다. 에이전트가 같은 이름의 선택지를 내도 겹치지 않게 글자가 아닌 값을 쓴다 */
 const CUSTOM = Symbol("custom");
@@ -41,7 +45,8 @@ export type AskCardState = "open" | "answered" | "closed" | "readonly";
  *
  * 질문마다 선택지의 모양을 보고 목록 행, 알약 칩, 이모지 타일 가운데 하나로 그린다(`askLayout`).
  * 질문이 하나이고 하나만 고르는 카드는 선택지를 누르면 바로 보낸다(`quickAnswer`).
- * 고른 답은 평범한 사용자 메시지로 보낸다. 실행이 멈춰 기다리지 않으므로, 답하지 않고 다른 글을 보내도 된다.
+ * 질문마다 고른 값을 `onSubmit` 으로 낸다. 비서 카드는 그 값을 평범한 사용자 메시지로 보내고, 맡은 에이전트의 질문 카드는 답 API 로
+ * 보낸다(`delegated-ask-card.tsx`). 맡은 에이전트의 질문에는 질문 위에 왜 묻는지 한 줄, 선택지 아래에 추천 이유가 있다.
  */
 export function AskCard({
   ask,
@@ -49,6 +54,10 @@ export function AskCard({
   state,
   answered,
   onSubmit,
+  closedText = "하루가 지나 닫힌 카드예요",
+  sending = false,
+  error = null,
+  inputMaxLength,
 }: {
   ask: Ask;
   /** 답 안의 몇 번째 카드인지다. 인용 상자를 누르면 이 값으로 카드를 찾는다. 패널의 카드는 없다 */
@@ -56,7 +65,16 @@ export function AskCard({
   state: AskCardState;
   /** 내 글에서 되찾은 질문별 답이다. `answered` 상태에서만 쓴다 */
   answered: string[][] | null;
-  onSubmit(text: string): void;
+  /** 질문마다 고른 선택지 이름이나 직접 입력한 글이다 */
+  onSubmit(answers: string[][]): void;
+  /** 닫힌 카드 아래의 한 줄이다 */
+  closedText?: string;
+  /** 답을 보내는 중이다. 누를 수 없고 보내기 단추가 보내는 중으로 보인다 */
+  sending?: boolean;
+  /** 보내지 못한 까닭이다. 카드 아래에 알린다 */
+  error?: string | null;
+  /** 직접 입력 칸의 글자 상한이다. 답 API 로 보내는 카드가 서버 상한과 맞춘다 */
+  inputMaxLength?: number;
 }) {
   const [choices, setChoices] = useState<Choice[][]>(() => initialChoices(ask));
   const [custom, setCustom] = useState<string[]>(() =>
@@ -64,7 +82,7 @@ export function AskCard({
   );
   // 보내면 그 글이 답함을 찾을 글이 되어 `answered` 가 된다. 따로 「보냈다」 상태를 두지 않는다.
   // 두면 전송이 실패해 그 글이 치워졌을 때 카드가 꺼진 채 남는다.
-  const enabled = state === "open";
+  const enabled = state === "open" && !sending;
   const quick = quickAnswer(ask);
   const restored = state === "answered" ? answered : null;
 
@@ -89,12 +107,12 @@ export function AskCard({
     if (!enabled) return;
     // 보내는 동안 누른 선택지가 고른 모양으로 남게 한다.
     setChoices([[label]]);
-    onSubmit(formatAnswers(ask, [[label]]));
+    onSubmit([[label]]);
   }
 
   function submit() {
     if (!enabled || !complete) return;
-    onSubmit(formatAnswers(ask, answers));
+    onSubmit(answers);
   }
 
   const onlyMultiple = ask.questions.length === 1 && ask.questions[0].multiple;
@@ -146,6 +164,7 @@ export function AskCard({
                     : choices[index]
               }
               customText={memory ? typed : custom[index]}
+              inputMaxLength={inputMaxLength}
               onToggle={(choice) => toggle(index, choice)}
               onPick={pick}
               onCustomChange={(text) =>
@@ -156,12 +175,14 @@ export function AskCard({
             />
           );
         })}
-        {enabled && !quick ? (
+        {state === "open" && !quick ? (
           <div className="flex justify-end">
             <Button
               type="submit"
               className="min-h-11"
               disabled={!complete}
+              loading={sending}
+              loadingText="보내는 중"
               data-testid="ask-submit"
             >
               {onlyMultiple
@@ -171,23 +192,12 @@ export function AskCard({
           </div>
         ) : null}
       </div>
-      {state === "answered" && answered ? (
-        <p
-          data-testid="ask-answered"
-          className="flex min-w-0 items-center gap-1.5 text-sm"
-        >
-          <Check aria-hidden className="size-4 shrink-0 text-success" />
-          <span className="shrink-0 font-medium">답했어요</span>
-          <span className="min-w-0 truncate text-muted-foreground">
-            {answered.map((answer) => answer.join(", ")).join(" / ")}
-          </span>
-        </p>
-      ) : null}
-      {state === "closed" ? (
-        <p data-testid="ask-closed" className="text-sm text-muted-foreground">
-          하루가 지나 닫힌 카드예요
-        </p>
-      ) : null}
+      <AskCardFooter
+        state={state}
+        answered={answered}
+        closedText={closedText}
+        error={error}
+      />
     </form>
   );
 }
@@ -199,6 +209,7 @@ function QuestionField({
   dimUnchosen,
   chosen,
   customText,
+  inputMaxLength,
   onToggle,
   onPick,
   onCustomChange,
@@ -210,6 +221,7 @@ function QuestionField({
   dimUnchosen: boolean;
   chosen: Choice[];
   customText: string;
+  inputMaxLength?: number;
   onToggle(choice: Choice): void;
   onPick(label: string): void;
   onCustomChange(text: string): void;
@@ -221,114 +233,116 @@ function QuestionField({
   // 선택지가 없으면 직접 적는 것만 받는다. 있으면 「직접 입력」 을 골랐을 때만 칸을 연다.
   const customOpen = layout === "free" || chosen.includes(CUSTOM);
   const customLabel = `${question.header ?? question.text} 직접 입력`;
+  const whyId = useId();
+  const reasonAfter = reasonIndex(question, options, layout);
 
   return (
-    <fieldset className="flex min-w-0 flex-col gap-2" disabled={!enabled}>
-      <legend className="mb-1 text-sm">
-        {question.header ? (
-          <span className="mr-2 text-xs font-medium text-muted-foreground">
-            {question.header}
-          </span>
-        ) : null}
-        <span className="font-medium">{question.text}</span>
-        {question.multiple ? (
-          <span className="ml-2 text-xs text-muted-foreground">
-            여러 개를 고를 수 있어요
-          </span>
-        ) : null}
-      </legend>
-      {layout === "free" ? null : (
-        <div
-          data-testid="ask-options"
-          data-layout={layout}
-          className={LAYOUT_CLASSES[layout].list}
-        >
-          {options.map((option, index) => {
-            const selected = chosen.includes(option.label);
-            const className = optionClass({
-              layout,
-              selected,
-              dimmed: dimUnchosen && !selected,
-              wide:
-                layout === "tiles" &&
-                options.length % 2 === 1 &&
-                index === options.length - 1,
-            });
-            const face = (
-              <OptionFace
-                option={option}
-                layout={layout}
-                selected={selected}
-                showCheck={selected}
-              />
-            );
-            return quick ? (
-              <button
-                key={option.label}
-                type="button"
-                data-testid="ask-option"
-                aria-pressed={selected}
-                className={className}
-                onClick={() => onPick(option.label)}
-              >
-                {face}
-              </button>
-            ) : (
-              <label
-                key={option.label}
-                data-testid="ask-option"
-                className={className}
-              >
-                <input
-                  type={type}
-                  name={name}
-                  className={COVER_INPUT}
-                  checked={selected}
-                  onChange={() => onToggle(option.label)}
+    <div className="flex min-w-0 flex-col gap-1">
+      <QuestionNote kind="why" id={whyId} text={question.why} />
+      <fieldset
+        className="flex min-w-0 flex-col gap-2"
+        disabled={!enabled}
+        aria-describedby={question.why ? whyId : undefined}
+      >
+        <legend className="mb-1 text-sm">
+          {question.header ? (
+            <span className="mr-2 text-xs font-medium text-muted-foreground">
+              {question.header}
+            </span>
+          ) : null}
+          <span className="font-medium">{question.text}</span>
+          {question.multiple ? (
+            <span className="ml-2 text-xs text-muted-foreground">
+              여러 개를 고를 수 있어요
+            </span>
+          ) : null}
+        </legend>
+        {layout === "free" ? null : (
+          <div
+            data-testid="ask-options"
+            data-layout={layout}
+            className={LAYOUT_CLASSES[layout].list}
+          >
+            {options.map((option, index) => {
+              const selected = chosen.includes(option.label);
+              const className = optionClass({
+                layout,
+                selected,
+                dimmed: dimUnchosen && !selected,
+                wide:
+                  layout === "tiles" &&
+                  options.length % 2 === 1 &&
+                  index === options.length - 1,
+              });
+              const face = (
+                <OptionFace
+                  option={option}
+                  layout={layout}
+                  selected={selected}
+                  showCheck={selected}
                 />
-                {face}
-              </label>
-            );
-          })}
-        </div>
-      )}
-      {layout === "free" ? null : (
-        <CustomChoice
-          quick={quick}
-          type={type}
-          name={name}
-          selected={chosen.includes(CUSTOM)}
-          dimmed={dimUnchosen && !chosen.includes(CUSTOM)}
-          onToggle={() => onToggle(CUSTOM)}
-        />
-      )}
-      {customOpen &&
-        (enabled ? (
-          <div className="flex gap-2">
-            <Input
-              aria-label={customLabel}
-              data-testid="ask-custom-input"
-              className="min-h-11"
-              value={customText}
-              onChange={(event) => onCustomChange(event.target.value)}
-            />
-            {quick ? (
-              <Button
-                type="submit"
-                className="min-h-11"
-                disabled={customText.trim().length === 0}
-                data-testid="ask-custom-submit"
-              >
-                보내기
-              </Button>
-            ) : null}
+              );
+              const note =
+                index === reasonAfter ? (
+                  <QuestionNote
+                    kind="reason"
+                    text={question.reason}
+                    className={REASON_SPAN[layout]}
+                  />
+                ) : null;
+              const control = quick ? (
+                <button
+                  type="button"
+                  data-testid="ask-option"
+                  aria-pressed={selected}
+                  className={className}
+                  onClick={() => onPick(option.label)}
+                >
+                  {face}
+                </button>
+              ) : (
+                <label data-testid="ask-option" className={className}>
+                  <input
+                    type={type}
+                    name={name}
+                    className={COVER_INPUT}
+                    checked={selected}
+                    onChange={() => onToggle(option.label)}
+                  />
+                  {face}
+                </label>
+              );
+              return (
+                <Fragment key={option.label}>
+                  {control}
+                  {note}
+                </Fragment>
+              );
+            })}
           </div>
-        ) : customText ? (
-          <p className="break-words rounded-md border border-border bg-background px-3 py-2 text-sm">
-            {customText}
-          </p>
-        ) : null)}
-    </fieldset>
+        )}
+        {layout === "free" ? null : (
+          <CustomChoice
+            quick={quick}
+            type={type}
+            name={name}
+            selected={chosen.includes(CUSTOM)}
+            dimmed={dimUnchosen && !chosen.includes(CUSTOM)}
+            onToggle={() => onToggle(CUSTOM)}
+          />
+        )}
+        {customOpen ? (
+          <CustomAnswer
+            enabled={enabled}
+            quick={quick}
+            label={customLabel}
+            text={customText}
+            maxLength={inputMaxLength}
+            onChange={onCustomChange}
+          />
+        ) : null}
+      </fieldset>
+    </div>
   );
 }
 

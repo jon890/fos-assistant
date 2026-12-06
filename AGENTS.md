@@ -10,6 +10,7 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
 | [`docs/prd.md`](docs/prd.md) | 제품의 목적과 범위, 범위 밖, 아직 만들지 않은 것 |
 | [`docs/code-architecture.md`](docs/code-architecture.md) | 모듈의 경계, 사용자와 profile, 에이전트, 대화의 층, 비밀값을 두는 곳 |
 | [`docs/features/`](docs/features/README.md) | 영역별 기능 목록과 진행 상태, 기능마다 요구와 화면, Control Plane, Hermes 를 가로지르는 흐름 |
+| [`contracts/README.md`](contracts/README.md) | Control Plane API 의 계약. API 의 경로와 요청, 응답을 바꿀 때 코드보다 먼저 고친다 |
 | [`docs/adr/INDEX.md`](docs/adr/INDEX.md) | 되돌리기 어려운 결정과 그 근거 |
 | [`docs/code-rules/INDEX.md`](docs/code-rules/INDEX.md) | 코드 규칙의 고정 번호, 까닭과 예외, 연결한 검사 |
 | [`backend/AGENTS.md`](backend/AGENTS.md) | Control Plane 을 고칠 때 |
@@ -208,10 +209,11 @@ Ready 로 열면 PR CI 와 Codex 리뷰가 함께 시작된다. 독립 verify �
 그 밖의 PR 은 구현한 세션이 verify 절차(인수 조건 대조, 검사 재실행, diff 읽기)를 스스로 하고 PR 본문에 「같은 세션 검증」 이라고 적는다.
 인수 조건이 없는 PR(저장소 규칙만 바꾸는 PR 등)은 사람이나 코디네이터가 머지 전에 diff 를 읽는다.
 `머지 보류:` 줄은 verify 가 아닌 다른 까닭으로 머지를 붙잡을 때 쓴다(예: `머지 보류: PR2 배포 대기`, 운영 복구 대기). 머지 큐와 자동 머지는 이 줄이 있으면 머지하지 않는다. 이 줄이 있으면 워크플로가 필수 검사 `merge-hold`를 보고하지 않아 GitHub에서 대기로 표시되고 머지 버튼이 잠긴다. 까닭이 풀리면 줄을 넣은 사람이 지운다.
-Codex 는 스스로 리뷰를 시작하지 않는다. Ready 로 열면 상주 루프가 곧 `@codex review` 를 요청하고 Codex 가 CI 와 함께 리뷰한다. 루프 밖에서 연 PR 은 작성자가 그 댓글을 한 번 단다. 리뷰 반영 뒤에는 다시 부르지 않는다. 순서와 근거는 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md) 가 갖는다.
-**리뷰는 등급과 상관없이 모든 지적에 답하고 한 번 반영한다.** 고친 뒤 `/review` 로 리뷰를 다시 돌리지 않는다.
+Codex 는 스스로 리뷰를 시작하지 않는다. Ready 로 열면 상주 루프가 곧 `@codex review` 를 요청하고 Codex 가 CI 와 함께 리뷰한다. 루프 밖에서 연 PR 은 작성자가 그 댓글을 한 번 단다. 순서와 근거는 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md) 가 갖는다.
+**리뷰는 등급과 상관없이 모든 지적에 답하고 한 번에 반영한다.** 지적은 최대한 받아들여 고친다. 범위가 너무 커 이 PR 에 넣기 어려우면 다른 이슈나 PR 로 나누고 그 링크를 스레드에 회신한다.
+**P0, P1, P2 를 고쳐 push 했으면 그 커밋에서 `@codex review` 로 재리뷰를 한 번 더 받는다.** 고친 것이 맞는지와 고치면서 새 결함이 생기지 않았는지를 보려는 것이다. 재리뷰에서 나온 지적도 같은 규칙으로 처리한다. P3 만 반영한 push 는 다시 리뷰받지 않는다(사용자 결정 2026-12-06).
 PR 을 연 뒤 리뷰 반영이나 main 합치기로 코드가 바뀌면 verify 전체를 다시 돌리지 않는다. 바뀐 범위의 개발 테스트와 CI 만 다시 통과시킨다.
-등급별 처리는 이렇다. P0, P1, P2 는 머지 전에 고친다. P3 은 고치거나, 고치지 않는 까닭을 스레드에 회신한다. 답한 스레드는 resolve 한다.
+등급별 처리는 이렇다. P0, P1, P2 는 머지 전에 고치고 위 규칙대로 재리뷰를 받는다. 이 PR 에서 고치지 않고 다른 PR 로 나누려면 회신 전에 사람이나 코디네이터의 확인을 받는다. P3 은 고치거나, 고치지 않는 까닭이나 나눈 이슈를 스레드에 회신한다. 답한 스레드는 resolve 한다.
 리뷰 기준은 아래 「Code Review Rules」를 따른다.
 
 머지 직전에 필수 검사가 통과해야 한다. 최신 main 을 포함한 head 의 통과가 기본이고, 아래 조건이면 직전 CI 결과를 쓴다. 브랜치 보호의 `strict` 는 켜지 않았으므로 확인은 `node scripts/pr/merge-ready.mjs <PR>` 가 한다.

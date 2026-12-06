@@ -1,0 +1,212 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useInsertionEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { Button } from "@/components/ui/button";
+import { describeError } from "@/components/error-message";
+import {
+  RESUME_FAILED,
+  resumeBriefing,
+  resumeNotice,
+  type ResumeResult,
+} from "@/lib/briefing-resume";
+import type { PendingResult } from "@/lib/pending-messages";
+import { ResultTodosProvider } from "./result-todos";
+import { scrollToFlowTodo } from "./todo-entry-focus";
+import type { PendingQueueControl } from "./use-pending-queue";
+import type { MessagePaging } from "./use-message-pages";
+
+export type ResumeBriefing = (
+  messageId: number,
+  itemId: string,
+) => Promise<PendingResult<ResumeResult>>;
+
+const BriefingResumeContext = createContext<ResumeBriefing | null>(null);
+
+/**
+ * 메시지 목록의 답 줄에 넘기는 두 값이다. 결과 메시지 아래 할 일 카드(`ResultTodosProvider`)와 아침 브리핑의 [이어 하기] 다
+ * (resume-yesterday 설계 「화면(PR2)」). 메시지 목록의 속성을 늘리지 않으려고 context 로 넘긴다. `resume` 이 없으면 `resume` 속성이 있어도
+ * 단추를 그리지 않는다.
+ */
+export function AnswerRowContexts({
+  todos,
+  resume,
+  children,
+}: {
+  todos: Parameters<typeof ResultTodosProvider>[0]["value"];
+  resume: ResumeBriefing | null;
+  children: ReactNode;
+}) {
+  return (
+    <ResultTodosProvider value={todos}>
+      <BriefingResumeContext.Provider value={resume}>
+        {children}
+      </BriefingResumeContext.Provider>
+    </ResultTodosProvider>
+  );
+}
+
+/**
+ * [이어 하기] 를 부르는 함수다. 아침 브리핑의 멈춘 일 줄은 기본 대화를 쓸 수 있을 때만 이어 하므로 `enabled` 가 거짓이면 null 이다.
+ * 다시 시켰으면 응답의 대기 줄로 대기 말풍선을 바꾸고(지난 선택 카드의 답을 대기 줄에 넣을 때와 같은 길), 살아 있는 카드면 그 카드로 간다.
+ * 함수는 한 번 만들어 두고 마지막으로 그린 대기 줄과 메시지 페이지를 쓴다. 그릴 때마다 줄마다의 단추가 다시 그려지지 않게 한다.
+ */
+export function useResumeBriefing(
+  enabled: boolean,
+  pending: PendingQueueControl,
+  paging: MessagePaging,
+): ResumeBriefing | null {
+  const latest = useRef({ pending, paging });
+  useInsertionEffect(() => {
+    latest.current = { pending, paging };
+  });
+  const run = useCallback<ResumeBriefing>(async (messageId, itemId) => {
+    const result = await latest.current.pending.adopt(
+      () => resumeBriefing(messageId, itemId),
+      (data) => data.queue,
+    );
+    if (result.ok)
+      goToLiveCard(result.data, (id, askIndex) => {
+        const pages = latest.current.paging;
+        void pages.openMessage({ messageId: id }).then((loaded) => {
+          if (!loaded) return;
+          pages.jumpTo(id);
+          if (askIndex !== null) seekAskCard(id, askIndex);
+        });
+      });
+    return result;
+  }, []);
+  return enabled ? run : null;
+}
+
+/**
+ * 메시지 목록이 그 답으로 옮긴 뒤(줄에 강조 표시가 붙은 뒤) 그 순번의 선택 카드로 한 번 더 간다. 목록이 답 가운데로 옮기기 전에 카드로 가면
+ * 목록이 다시 답 가운데로 끌어오기 때문이다. 1초 안에 옮기지 않으면 답 자리에 둔다.
+ */
+function seekAskCard(messageId: number, askIndex: number, frames = 60) {
+  const row = document.querySelector<HTMLElement>(
+    `[data-testid="message-scroll"] [data-message-id="${messageId}"]`,
+  );
+  if (row?.dataset.highlight === "true") {
+    scrollToFlowTodo(null, { message: messageId, askIndex });
+    return;
+  }
+  if (frames > 0)
+    window.requestAnimationFrame(() =>
+      seekAskCard(messageId, askIndex, frames - 1),
+    );
+}
+
+/**
+ * 살아 있는 카드로 간다. 기본 대화 밖이면 "다른 대화에서 기다리는 것" 의 그 대화 줄로, 선택 카드는 받지 않은 앞 기록이어도 그 카드가 든 답을 열어
+ * 답하지 않은 첫 카드로, 맡은 에이전트의 질문은 그 질문 카드로 간다. 승인은 그 카드로 스크롤만 하고 결정하지 않는다(resume-yesterday 스펙 REQ6).
+ */
+export function goToLiveCard(
+  result: ResumeResult,
+  openAnswer: (messageId: number, askIndex: number | null) => void,
+): void {
+  // 화면에 메시지 목록은 기본 대화 하나뿐이라 대화 번호 없이 찾는다.
+  const conversationId = null;
+  const target = result.target;
+  if (result.outcome !== "LIVE" || !target) return;
+  if (result.defaultChat === false && result.conversationId) {
+    scrollToFlowTodo(conversationId, { elsewhere: result.conversationId });
+  } else if (target.kind === "ask" && target.messageId !== null) {
+    openAnswer(target.messageId, target.askIndex);
+  } else if (target.kind === "approval" && target.id !== null) {
+    scrollToFlowTodo(conversationId, { approval: target.id });
+  } else if (target.kind === "handoff" && target.id !== null) {
+    scrollToFlowTodo(conversationId, { handoff: target.id });
+  } else if (target.kind === "question" && target.id !== null) {
+    // 질문 카드가 화면에 없으면(접힌 일 카드 등) 대화 흐름의 첫 카드로 간다.
+    if (!scrollToFlowTodo(conversationId, { question: target.id }))
+      scrollToFlowTodo(conversationId);
+  } else {
+    scrollToFlowTodo(conversationId);
+  }
+}
+
+/** 결과에 맞는 그 줄 아래 문구다. 카드로 갔거나 다시 시켰으면 null 이다 */
+export function resumeNoticeOf(
+  result: PendingResult<ResumeResult>,
+): string | null {
+  if (result.ok) return resumeNotice(result.data.outcome);
+  return result.code === "PENDING_QUEUE_FULL"
+    ? describeError(result.code, RESUME_FAILED)
+    : RESUME_FAILED;
+}
+
+/**
+ * 멈춘 일 줄의 [이어 하기] 단추와 그 줄 아래 문구다. 넓은 폭은 줄 오른쪽, 좁은 폭은 문장 아래에 놓인다.
+ *
+ * 누르면 응답이 올 때까지 단추를 끄고 같은 단추의 두 번째 누름은 요청을 내지 않는다. 서버도 브리핑 줄 잠금으로 막는다.
+ * 카드로 가거나 다시 시켰으면 다시 켠다. 이미 풀린 일이면 끈 채로 둔다.
+ */
+export function ResumeControls({
+  messageId,
+  itemId,
+  indented,
+}: {
+  messageId: number | undefined;
+  itemId: string | null;
+  /** 줄 앞에 이모지 동그라미가 있다. 좁은 폭에서 단추를 문장 첫 글자에 맞춘다 */
+  indented: boolean;
+}) {
+  const resume = useContext(BriefingResumeContext);
+  const pressing = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [settled, setSettled] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  if (resume === null || messageId === undefined || itemId === null)
+    return null;
+
+  async function press(run: ResumeBriefing, message: number, item: string) {
+    if (pressing.current) return;
+    pressing.current = true;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const result = await run(message, item);
+      setNotice(resumeNoticeOf(result));
+      setSettled(result.ok && resumeNotice(result.data.outcome) !== null);
+    } finally {
+      pressing.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div
+        className={`basis-full sm:basis-auto sm:shrink-0 ${indented ? "pl-12 sm:pl-0" : ""}`}
+      >
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11"
+          data-testid="resume-button"
+          disabled={busy || settled}
+          onClick={() => void press(resume, messageId, itemId)}
+        >
+          이어 하기
+        </Button>
+      </div>
+      {notice !== null ? (
+        <p
+          data-testid="resume-notice"
+          role="status"
+          className={`basis-full text-sm text-foreground-soft ${indented ? "pl-12" : ""}`}
+        >
+          {notice}
+        </p>
+      ) : null}
+    </>
+  );
+}

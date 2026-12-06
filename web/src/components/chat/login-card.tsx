@@ -99,6 +99,7 @@ export function LoginCard({
   const frame = {
     ref: card,
     testId: "login-card",
+    handoffId: handoff.handoffId,
     expanded,
     // 서비스 색은 표마다 다른 값이라 클래스로 만들 수 없어 카드 틀에 CSS 변수로 둔다
     style: serviceMarkVars(mark) as CSSProperties,
