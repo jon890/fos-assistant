@@ -126,6 +126,22 @@ public class HandoffRelogins {
     }
 
 
+    /**
+     * {@link #run} 이 거짓을 돌려준 뒤 그 넘기기의 로그인 카드가 대화에 떠 있는가. 넘기기가 열려 있고 목록에서 빼지 않았으면 참이다. 참이면 fos-ctx 가
+     * 도구 결과를 대화의 로그인 카드를 가리키는 글로 바꾼다(설계 「PR3 같은 실행 안에서 이어 가기」 의 결과 표). 확인하지 못하면 거짓이다.
+     */
+    public boolean cardShown(ConnectorAction action) {
+        try {
+            return !hidden.contains(action.publicId()) && actions.findByPublicId(action.publicId())
+                .filter(found -> found.handoff() != null && found.handoff().closedAt() == null)
+                .isPresent();
+        } catch (RuntimeException ex) {
+            log.warn("handoff login card check failed kind={}", ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+
     /** 그 넘기기의 다시 로그인이 도는 중인가. */
     public boolean running(UUID handoffId) {
         return running.contains(handoffId);

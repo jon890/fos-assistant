@@ -189,6 +189,7 @@ from .hooks import (
 
 from .handoff import (  # noqa: F401 - 계약 테스트가 plugin 에서 꺼내 쓴다
     HANDOFF_VERSION,
+    LOGIN_CARD_RESULT,
     RELOGGED_RESULT,
     handoff_of,
     report_handoff,

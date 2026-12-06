@@ -128,6 +128,7 @@ covers: `docs/features/browser/in-chat-login/spec.md`, `docs/features/browser/in
 - 시도하면 카드와 같은 운전기로 새 로그인 탭에 넣는다. 아이디를 먼저 받는 사이트는 아이디를 넣은 뒤 비밀번호를 넣고, 처음부터 비밀번호만 받는 화면에는 넣지 않는다. 기록은 `USED`, `FAILED`(`wrong_password`, `wrong_unsure`, `needs_human`, `timeout`, `rate_limited`), `BLOCKED`(`not_login_page`, `site_blocked`) 이고, 시도 시각은 실제로 운전기를 돌린 것만 센다.
 - 끝나지 않으면 로그인 탭을 닫지 않고 그 넘기기의 카드 진행 기록이 이어받는다(`BrowserLogins.adopt`). 휴대폰 승인(`SETTLED`)은 성공으로 보지 않는다.
 - 플러그인 넘기기는 fos-ctx 가 `relogin: true` 로 알리고 25초까지 기다린다. Control Plane(`HandoffRelogins`)은 알림과 카드를 미룬 채 다시 로그인하고, 요청을 받은 때부터 20초 안에 마치면 넘기기를 `RELOGGED` 로 닫고 `{"relogged": true}` 로 답해 fos-ctx 가 결과를 `[다시 로그인]` 글로 바꾼다. 넘기면 카드를 `relogging` 으로 띄우고, 뒤에서 마치면 넘기기를 `DONE` 으로 닫고 같은 글로 이어 가는 turn 을 연다(`HandoffLoginContinuation`). 그 대화의 turn 이 돌고 있으면 미뤄 두고, `NextTurnDispatcher` 가 그 turn 이 닫힐 때 대기 메시지보다 먼저 연다. 서버가 다시 뜨면 미룬 것은 사라지고 카드가 남는다. `relogin` 이 없는 옛 fos-ctx 의 알림은 기다리지 않고 뒤에서 한다. 쓸 수 있는 저장한 로그인이 없으면 기다리지 않고 바로 카드를 띄운다.
+- 다시 로그인하지 못해 대화에 카드가 떠 있으면 `{"login_card": true}` 로 답하고, fos-ctx 가 결과를 `[로그인 카드]` 글로 바꾼다. 플러그인 글의 "내 브라우저" 안내 대신 비서가 대화의 로그인 카드에서 로그인해 달라고 안내한다. 대화 밖 실행과 로그인 밖 넘기기는 결과를 바꾸지 않는다.
 - 에이전트 도구는 줄을 적기 전에 다시 로그인하고, 마치면 줄 없이 멈춘 탭을 새로 고쳐 다시 읽는다. 같은 주소로 새로 연 로그인 탭에 제출 전부터 로그인 칸이 없으면 값을 풀지 않고 멈춘 탭만 새로 고쳐 다시 읽으며, 로그인됐는지는 그 화면을 읽은 비서가 정한다.
 - 카드 로그인이 끝나면 로그인 탭을 닫은 뒤 그 카드의 멈춘 탭을 새로 고친다. 이어 가는 실행이 로그인 전 옛 화면을 읽지 않게 한다.
 - 공통 실행 지침의 "다시 로그인" 절이 `<external-data>` 밖의 `[다시 로그인]` 을 Control Plane 의 판정으로 읽게 한다.

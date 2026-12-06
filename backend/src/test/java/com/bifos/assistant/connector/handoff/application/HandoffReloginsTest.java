@@ -129,6 +129,7 @@ class HandoffReloginsTest {
         verify(handoffs).announce(action);
         verify(handoffs, never()).close(any(), anyBoolean(), any());
         verify(notices, never()).post(anyLong(), anyString());
+        assertThat(relogins.cardShown(action)).as("카드가 떠 있어 fos-ctx 에 login_card 로 답한다").isTrue();
     }
 
 
@@ -152,6 +153,8 @@ class HandoffReloginsTest {
         verify(handoffs).changed(action);
         assertThat(relogins.hidden(HANDOFF)).isFalse();
         assertThat(relogins.running(HANDOFF)).isTrue();
+        // 카드는 다시 로그인 중이라는 안내로 떠 있다. 비서는 카드를 가리키고, 뒤에서 마치면 이어 가는 turn 이 온다(설계 PR3 결과 표의 PR8a3 개정)
+        assertThat(relogins.cardShown(action)).isTrue();
         release.countDown();
         tasks.awaitIdle(Duration.ofSeconds(5));
         verify(handoffs).close(action, false, HandoffOutcome.DONE);
@@ -229,6 +232,7 @@ class HandoffReloginsTest {
         verify(relogin).discard(OWNER, wrong);
         verify(logins, never()).adopt(any(), any(), any());
         verify(handoffs, never()).announce(any());
+        assertThat(relogins.cardShown(action)).as("닫힌 넘기기는 카드가 없어 login_card 로 답하지 않는다").isFalse();
     }
 
 
