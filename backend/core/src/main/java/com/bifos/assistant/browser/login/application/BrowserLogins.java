@@ -109,8 +109,14 @@ public class BrowserLogins {
                 return state;
             }
             boolean offer = entry.provider == null && entry.progress.submitted().isEmpty() && judged.form() != null;
-            state = offer ? cards.offer(userId, entry.site, state, judged.form(), false, List.of(), entry.methodMissing) : state;
-            return judging.card(entry, entry.working().tab(), state, false);
+            state = judging.card(entry, entry.working().tab(), offer ? cards.offer(userId, entry.site, state, judged.form(), false, List.of(),
+                entry.methodMissing) : state, false);
+            if (state.step() == LoginStep.DONE) {
+                // 같은 호스트에 머무는 로그인이 끝 확인을 지났다(설계 「PR8 로그인 끝」)
+                finish(entry);
+                return LoginCards.state(entry, null);
+            }
+            return state;
         } finally {
             entry.lock.unlock();
         }
@@ -198,7 +204,7 @@ public class BrowserLogins {
                 return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
             }
             if (entry.watch == null) {
-                entry.watch = watcher.watch(userId, entry.working(), values -> capture(entry, values));
+                entry.watch = watcher.watch(userId, entry.working(), values -> entry.capture(values, clock.instant()));
             }
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, entry.working().tab());
         } finally {
@@ -259,7 +265,8 @@ public class BrowserLogins {
         entry.progress = result.progress();
         entry.step = result.step();
         entry.notice = result.step() == LoginStep.WRONG ? "wrong" : null;
-        entry.savedFilled = true;
+        // 카드가 이어받은 뒤의 판단은 실행이 끝난 뒤라 사용자의 예비 자리에서 센다
+        entry.child = false;
         if (closed.containsKey(key) || entries.putIfAbsent(key, entry) != null) {
             close(entry, ALL_FIELDS);
             return;
@@ -295,22 +302,6 @@ public class BrowserLogins {
             .orElseGet(() -> new LoginEntry(userId, clock.instant()));
         entry.tab = tab;
         return entry;
-    }
-
-
-    /** 제출 감지가 보낸 값을 둔다. 아이디를 모르면 빈 바이트다. 앞서 받은 값은 지운다. */
-    private void capture(LoginEntry entry, LoginValues values) {
-        try {
-            Optional<byte[]> password = values.get("password");
-            if (password.isPresent() && !entry.ended) {
-                entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
-                byte[] username = values.get("username").map(byte[]::clone).orElseGet(() -> new byte[0]);
-                Optional.ofNullable(entry.captured.getAndSet(new LoginCredentials(username, password.get().clone())))
-                    .ifPresent(LoginCredentials::wipe);
-            }
-        } finally {
-            values.wipe();
-        }
     }
 
 
@@ -415,6 +406,7 @@ public class BrowserLogins {
 
     /** 로그인 탭을 닫고 잠금을 놓는다. 닫힌 것을 확인하지 못하면 칸에 값이 남았을 수 있어 잠금을 쥔 채 다음 점검에서 다시 닫는다(설계 「실패와 일관성」). */
     private void close(LoginEntry entry, Set<String> clear) {
+        entry.forgetSaved();
         if (entry.watch != null) {
             entry.watch.run();
             entry.watch = null;

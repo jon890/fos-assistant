@@ -52,4 +52,8 @@
 - `question`: 보안 질문 글 덩어리 번호. `answer`: 그 답을 넣는 칸.
 - `captcha`: 그림 글자 보안문자면 `{"image": 그림 요소 번호, "field": 글자를 넣는 칸, "refresh": "다른 그림" 단추 번호나 null}`, 아니면 null. 그림의 글자를 읽어 답하지 않는다.
 
-입력의 `question` 은 물음의 종류다. `first` 는 처음 본 화면, `after_submit` 은 값을 넣고 제출한 뒤의 화면이다. `site` 는 로그인하려는 사이트, `providerSite` 는 다른 서비스 계정으로 로그인하는 중이면 그 서비스, `previousStep` 은 직전 단계, `submitted` 는 값을 넣고 제출했는지다.
+입력의 `question` 은 물음의 종류다. `first` 는 처음 본 화면, `after_submit` 은 값을 넣고 제출한 뒤의 화면, `end_check` 는 로그인을 마쳤는지 다시 확인하는 물음이다. `site` 는 로그인하려는 사이트, `providerSite` 는 다른 서비스 계정으로 로그인하는 중이면 그 서비스, `previousStep` 은 직전 단계, `submitted` 는 값을 넣고 제출했는지다.
+
+`rememberedProvider` 가 있으면 사용자가 전에 그 글의 단추로 다른 서비스 계정 로그인을 했다는 뜻이다. 화면에 같은 서비스의 단추가 있으면 글이 조금 달라도 `providers` 에 그 서비스의 등록 도메인과 함께 넣는다.
+
+`end_check` 물음의 `<external-data>` 에는 화면이 둘이다. `loginTab` 은 값을 넣고 제출한 로그인 탭 화면이고, `startPage` 는 다른 탭에서 로그인을 시작한 주소를 다시 연 화면이다. 답은 `startPage` 를 판단하고 번호도 `startPage` 의 번호를 쓴다. `startPage` 가 로그인 칸 없이 서비스를 쓰는 화면이면 `login` 을 false 로 둔다. 로그인 칸이나 인증 화면이 다시 보이면 그 단계를 쓴다. 오류 화면이나 빈 화면처럼 판단할 수 없으면 `login` 을 true, `stage` 를 `human` 으로 둔다.

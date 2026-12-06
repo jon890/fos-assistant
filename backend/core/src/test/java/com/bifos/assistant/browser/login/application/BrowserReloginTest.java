@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -20,18 +19,18 @@ import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.login.application.dto.Judged;
-import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
-import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
-import com.bifos.assistant.worklog.domain.type.WorkLogResult;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -44,15 +43,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 저장한 로그인으로 다시 로그인할 때 꺼내기 전 확인의 순서와 결과 표대로 줄 상태와 기록, 남는 로그인 탭이 맞는지 본다(docs/features/browser/in-chat-login/design.md
- * 의 「PR3 꺼내기 전 확인」, 스펙 REQ5, REQ12, REQ14, REQ15). 운전기와 저장은 대역이다.
+ * 저장한 로그인으로 다시 로그인할 때 꺼내기 전 확인의 순서와 판단, 결과 표대로 줄 상태와 기록, 남는 로그인 탭이 맞는지 본다(docs/features/browser/in-chat-login/
+ * design.md 의 「PR3 꺼내기 전 확인」, 「PR8 다시 로그인과 기억한 방식」, 스펙 REQ4, REQ5, REQ12, REQ14, REQ15). 운전기, 판단, 저장값 넣기는 대역이다.
  */
 @DisplayName("저장한 로그인으로 다시 로그인")
 class BrowserReloginTest {
@@ -60,19 +58,20 @@ class BrowserReloginTest {
     private static final Long OWNER = 7L;
     private static final String STUCK = "STUCK";
     private static final String LOGIN_URL = "https://nid.naver.com/nidlogin.login";
-    private static final String USER = "fos-test-user";
-    private static final String SECRET = "fos-test-secret-Zx9";
+    private static final LoginForm.Progress SUBMITTED = new LoginForm.Progress("nid.naver.com", Optional.of(LoginStep.CREDENTIALS), 1,
+        Set.of("username", "password"), false);
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final SavedLogins saved = mock(SavedLogins.class);
     private final BrowserHumanHold humans = mock(BrowserHumanHold.class);
     private final BrowserLoginHold loginHold = mock(BrowserLoginHold.class);
     private final BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
-    private final SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
     private final ReloginGate gate = spy(new ReloginGate());
     private final BrowserLogins logins = mock(BrowserLogins.class);
-    private final AtomicInteger released = new AtomicInteger();
-    private final List<String> filled = new ArrayList<>();
+    private final SavedLoginFill fill = mock(SavedLoginFill.class);
+    private final ProviderRelogin providers = mock(ProviderRelogin.class);
+    /** 판단을 부른 진행 기록이다. */
+    private final List<LoginEntry> judgedEntries = new ArrayList<>();
     private BrowserRelogin relogin;
     private LoginTab tab;
 
@@ -86,178 +85,167 @@ class BrowserReloginTest {
     }
 
 
-    private static LoginForm.Progress progress(Optional<LoginStep> submitted, double origin) {
-        return new LoginForm.Progress("nid.naver.com", submitted, origin, Set.of("username", "password"), false);
+    private static JudgeSlot.Result screen(boolean login, JudgeStage stage, Integer username, Integer password) {
+        LoginJudgment judgment = mock(LoginJudgment.class);
+        when(judgment.login()).thenReturn(login);
+        when(judgment.stage()).thenReturn(stage);
+        when(judgment.username()).thenReturn(username);
+        when(judgment.password()).thenReturn(password);
+        return new JudgeSlot.Result(judgment, mock(LoginScreenDigest.class), Instant.parse("2026-12-02T00:00:00Z"));
+    }
+
+
+    /** 멈춘 탭의 판단이 돌려줄 화면이다. null 이면 판단 실패다. */
+    private void stuckJudged(JudgeSlot.Result result) {
+        when(fill.judgeNow(any(), eq(STUCK))).thenAnswer(call -> {
+            judgedEntries.add(call.getArgument(0));
+            return Optional.ofNullable(result);
+        });
     }
 
 
     @BeforeEach
     void setUp() {
-        relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, gate, logins, new SavedLoginFill(saved, driver, sites, workLogs),
-            mock(ProviderRelogin.class), Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC));
-        tab = new LoginTab("LOGIN", "nid.naver.com", released::incrementAndGet);
+        relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, gate, logins, fill, providers,
+            Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC));
+        tab = new LoginTab("LOGIN", "nid.naver.com", () -> {
+        });
         when(saved.available()).thenReturn(true);
-        when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
         when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0, null)));
-        when(saved.open(eq(OWNER), eq("naver.com"), anySet())).thenAnswer(ignored -> Optional.of(new LoginCredentials(
-            USER.getBytes(StandardCharsets.UTF_8), SECRET.getBytes(StandardCharsets.UTF_8))));
         Predicate<String> none = url -> false;
         when(sites.loginForUser(OWNER)).thenReturn(none);
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN_URL, 1, "username", "password")));
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));
-        when(driver.progress(eq(OWNER), anyString(), any(), anyDouble(), anySet())).thenReturn(progress(Optional.empty(), 0));
-        when(driver.judge(eq(OWNER), eq(tab), any())).thenAnswer(call -> new Judged(LoginStep.CREDENTIALS,
-            form(LOGIN_URL, 1, "username", "password"), call.getArgument(2)));
-        when(driver.close(anyLong(), anyString(), anySet())).thenReturn(true);
-    }
-
-
-    /** 운전기가 넣은 칸과 값을 적고 그 뒤의 판정을 돌려준다. */
-    private void fillReturns(Judged... results) {
-        AtomicInteger call = new AtomicInteger();
-        when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenAnswer(invocation -> {
-            LoginValues values = invocation.getArgument(3);
-            for (String field : values.fields()) {
-                filled.add(field + "=" + new String(values.get(field).orElseThrow(), StandardCharsets.UTF_8));
-            }
-            return results[Math.min(call.getAndIncrement(), results.length - 1)];
+        when(driver.progress(eq(OWNER), anyString(), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
+        stuckJudged(screen(true, JudgeStage.CREDENTIALS, 3, 4));
+        when(fill.result(eq(OWNER), eq("naver.com"), any())).thenAnswer(call -> {
+            Judged last = call.getArgument(2);
+            return last.step() == LoginStep.DONE ? null : last.step() == LoginStep.WRONG ? SavedLoginReason.WRONG_PASSWORD : SavedLoginReason.NEEDS_HUMAN;
         });
     }
 
 
+    private void fillReturns(LoginStep step) {
+        doAnswer(call -> {
+            LoginEntry entry = call.getArgument(0);
+            entry.submits++;
+            return new Judged(step, null, SUBMITTED, true);
+        }).when(fill).fillAll(any(), any());
+    }
+
+
     @Test
-    @DisplayName("끝 단계에 닿으면 사용을 기록하고 로그인 탭을 닫으며 남은 탭이 없다")
+    @DisplayName("판단이 끝을 보면 사용을 기록하고 진행 기록을 닫으며 남은 탭이 없고, 판단은 실행 안의 자식으로 돈다")
     void doneRecordsUse() {
-        fillReturns(new Judged(LoginStep.DONE, form("https://www.naver.com/", 2), progress(Optional.of(LoginStep.CREDENTIALS), 1), true));
+        fillReturns(LoginStep.DONE);
 
         Relogin result = relogin.attempt(OWNER, STUCK, 11L);
 
         assertThat(result.outcome()).isEqualTo(ReloginOutcome.DONE);
         assertThat(result.tab()).isNull();
-        assertThat(filled).containsExactlyInAnyOrder("username=" + USER, "password=" + SECRET);
         verify(saved).markAttempt(OWNER, "naver.com");
-        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.USED, null);
-        verify(logins).dispose(OWNER, tab);
+        verify(fill).result(eq(OWNER), eq("naver.com"), any());
+        verify(logins).discard(any());
+        verify(logins, never()).park(any());
+        assertThat(judgedEntries).singleElement().satisfies(entry -> {
+            assertThat(entry.child).isTrue();
+            assertThat(entry.judgeOrigin).isEqualTo(11L);
+        });
     }
 
 
     @Test
-    @DisplayName("문서가 새로 열린 틀림은 확실한 틀림이라 다시 확인 필요로, 칸이 비기만 한 틀림은 상태를 두고 기록만 남기며 카드가 탭을 이어받는다")
-    void wrongPasswordSureAndUnsure() {
-        fillReturns(new Judged(LoginStep.WRONG, form(LOGIN_URL, 2, "username", "password"), progress(Optional.of(LoginStep.CREDENTIALS), 1), true));
-        Relogin sure = relogin.attempt(OWNER, STUCK, 11L);
-        assertThat(sure.reason()).isEqualTo(SavedLoginReason.WRONG_PASSWORD);
-        assertThat(sure.tab()).isSameAs(tab);
-        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD);
+    @DisplayName("승인 뒤 주문서 채우기처럼 실행 밖에서 부르면 판단을 실행의 자식으로 세지 않는다")
+    void outsideRunIsNotChild() {
+        fillReturns(LoginStep.DONE);
 
-        fillReturns(new Judged(LoginStep.WRONG, form(LOGIN_URL, 1, "username", "password"), progress(Optional.of(LoginStep.CREDENTIALS), 1), true));
-        Relogin unsure = relogin.attempt(OWNER, STUCK, 12L);
-        assertThat(unsure.reason()).isEqualTo(SavedLoginReason.WRONG_UNSURE);
-        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_UNSURE);
-        verify(logins, never()).dispose(any(), any());
+        relogin.attempt(OWNER, STUCK, 11L, false);
+
+        assertThat(judgedEntries).singleElement().satisfies(entry -> assertThat(entry.child).isFalse());
     }
 
 
     @Test
-    @DisplayName("휴대폰 승인을 기다리는 화면은 성공으로 보지 않고 로그인 탭을 남겨 카드가 이어받는다")
-    void settledNeedsHuman() {
-        fillReturns(new Judged(LoginStep.SETTLED, form(LOGIN_URL, 2), progress(Optional.of(LoginStep.CREDENTIALS), 1), true));
+    @DisplayName("판단이 틀렸다고 보면 틀린 비밀번호로, 승인 기다림이나 인증번호는 사람이 필요한 것으로 기록하고 진행 기록을 맡겨 카드가 탭을 이어받는다")
+    void failuresParkEntryForCard() {
+        fillReturns(LoginStep.WRONG);
+        Relogin wrong = relogin.attempt(OWNER, STUCK, 11L);
+        assertThat(wrong.reason()).isEqualTo(SavedLoginReason.WRONG_PASSWORD);
+        assertThat(wrong.tab()).isSameAs(tab);
+
+        fillReturns(LoginStep.SETTLED);
+        Relogin settled = relogin.attempt(OWNER, STUCK, 12L);
+        assertThat(settled.reason()).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
+        assertThat(settled.step()).isEqualTo(LoginStep.SETTLED);
+
+        fillReturns(LoginStep.CODE);
+        assertThat(relogin.attempt(OWNER, STUCK, 13L).step()).isEqualTo(LoginStep.CODE);
+        verify(logins, times(3)).park(any());
+        verify(logins, never()).discard(any());
+    }
+
+
+    @Test
+    @DisplayName("경계는 맞는데 판단이 로그인 화면이 아니라고 보면 값을 풀지 않고 judged_not_login 을 기록하며 알리지 않는다")
+    void judgedNotLoginIsRecordedWithoutAlert() {
+        stuckJudged(screen(false, null, null, null));
 
         Relogin result = relogin.attempt(OWNER, STUCK, 11L);
 
         assertThat(result.outcome()).isEqualTo(ReloginOutcome.FAILED);
-        assertThat(result.step()).isEqualTo(LoginStep.SETTLED);
-        assertThat(result.tab()).isSameAs(tab);
-        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
-        verify(saved, never()).record(OWNER, "naver.com", SavedLoginEvent.USED, null);
-        verify(logins, never()).dispose(any(), any());
+        assertThat(result.reason()).isEqualTo(SavedLoginReason.JUDGED_NOT_LOGIN);
+        assertThat(result.alert()).isFalse();
+        assertThat(result.tab()).isNull();
+        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.JUDGED_NOT_LOGIN);
+        verify(saved, never()).markAttempt(any(), any());
+        verify(driver, never()).open(anyLong(), anyString());
+        verify(fill, never()).fillAll(any(), any());
     }
 
 
     @Test
-    @DisplayName("같은 주소로 새로 연 로그인 탭에 제출 전부터 로그인 칸이 없으면 값을 풀지 않고 실패로 기록하지 않으며 로그인 탭을 결과에 남긴다")
-    void freshTabWithoutLoginFields() {
-        when(driver.judge(eq(OWNER), eq(tab), any())).thenAnswer(call -> new Judged(LoginStep.UNKNOWN,
-            form("https://nid.naver.com/user2/help/myInfo", 1, "text"), call.getArgument(2)));
+    @DisplayName("멈춘 탭의 판단이 실패하거나 인증번호, 승인, 보안문자 화면이면 값을 풀지 않고 기록 없이 카드로 간다")
+    void judgeFailureOrHumanStepsSkip() {
+        stuckJudged(null);
+        assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
+        for (JudgeStage stage : List.of(JudgeStage.CODE, JudgeStage.APPROVAL, JudgeStage.CAPTCHA, JudgeStage.HUMAN)) {
+            stuckJudged(screen(true, stage, null, null));
+            assertThat(relogin.attempt(OWNER, STUCK, null).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
+        }
+
+        verify(driver, never()).open(anyLong(), anyString());
+        verify(saved, never()).record(any(), any(), any(), any());
+        verify(saved, never()).markAttempt(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("같은 주소로 새로 연 로그인 탭이 제출 전부터 로그인 화면이 아니면 실패로 기록하지 않고 로그인 탭을 결과에 남긴다")
+    void freshTabWithoutLoginScreen() {
+        when(fill.fillAll(any(), any())).thenReturn(new Judged(LoginStep.NOT_LOGIN, null, LoginForm.Progress.FRESH, false));
 
         Relogin result = relogin.attempt(OWNER, STUCK, 11L);
 
         assertThat(result.outcome()).isEqualTo(ReloginOutcome.NO_LOGIN_SCREEN);
-        assertThat(result.done()).isFalse();
         assertThat(result.reason()).isNull();
         assertThat(result.tab()).isSameAs(tab);
-        assertThat(filled).isEmpty();
-        verify(saved, never()).open(anyLong(), anyString(), anySet());
-        verify(saved, never()).record(eq(OWNER), eq("naver.com"), eq(SavedLoginEvent.FAILED), any());
-        verify(workLogs, never()).opening(any(), any(), anyString());
-        verify(logins, never()).dispose(any(), any());
+        verify(fill, never()).result(any(), any(), any());
+        verify(logins).park(any());
     }
 
 
     @Test
-    @DisplayName("새로 연 로그인 탭에 인증번호 칸만 있어도 로그인 칸이 있는 화면이라 지금처럼 카드로 넘긴다")
-    void freshTabWithCodeFieldIsNotNoLoginScreen() {
-        when(driver.judge(eq(OWNER), eq(tab), any())).thenAnswer(call -> new Judged(LoginStep.CODE, form(LOGIN_URL, 1, "code"),
-            call.getArgument(2)));
+    @DisplayName("기억한 간편 로그인 방식이 있으면 판단을 넘겨 같은 제공자의 단추를 누르게 하고, 제공자 등록 도메인 없는 옛 방식은 그 글을 판단 맥락에 준다")
+    void rememberedMethodGoesToProviders() {
+        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0,
+            LoginMethod.provider("카카오로 로그인", "카카오", List.of()))));
+        when(providers.attempt(any(), eq(STUCK), any(), any(), any())).thenReturn(Relogin.skipped("naver.com"));
 
-        Relogin result = relogin.attempt(OWNER, STUCK, 11L);
+        relogin.attempt(OWNER, STUCK, 11L);
 
-        assertThat(result.outcome()).isEqualTo(ReloginOutcome.FAILED);
-        assertThat(result.reason()).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
-    }
-
-
-    @Test
-    @DisplayName("아이디를 먼저 받는 화면은 아이디를 넣은 뒤 비밀번호만의 화면에 넣고, 처음부터 비밀번호만 받는 화면에는 넣지 않는다")
-    void passwordOnlyScreenNeedsUsernameStep() {
-        when(driver.judge(eq(OWNER), eq(tab), any())).thenAnswer(call -> new Judged(LoginStep.USERNAME, form(LOGIN_URL, 1, "username"),
-            call.getArgument(2)));
-        fillReturns(
-            new Judged(LoginStep.CREDENTIALS, form(LOGIN_URL, 2, "password"), progress(Optional.of(LoginStep.USERNAME), 1), true),
-            new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), progress(Optional.of(LoginStep.CREDENTIALS), 2), true));
-
-        assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.DONE);
-        assertThat(filled).containsExactly("username=" + USER, "password=" + SECRET);
-
-        filled.clear();
-        when(driver.judge(eq(OWNER), eq(tab), any())).thenAnswer(call -> new Judged(LoginStep.CREDENTIALS, form(LOGIN_URL, 1, "password"),
-            call.getArgument(2)));
-        Relogin passwordOnly = relogin.attempt(OWNER, STUCK, 12L);
-        assertThat(passwordOnly.reason()).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
-        assertThat(filled).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("아이디와 비밀번호가 다른 화면이어도 다시 로그인 한 번에 작업 기록은 한 줄이고, 부른 실행을 맥락으로 남기며 끝에 결과를 채운다")
-    void oneWorkLogPerRelogin() {
-        when(driver.judge(eq(OWNER), eq(tab), any())).thenAnswer(call -> new Judged(LoginStep.USERNAME, form(LOGIN_URL, 1, "username"),
-            call.getArgument(2)));
-        fillReturns(
-            new Judged(LoginStep.CREDENTIALS, form(LOGIN_URL, 2, "password"), progress(Optional.of(LoginStep.USERNAME), 1), true),
-            new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), progress(Optional.of(LoginStep.CREDENTIALS), 2), true));
-
-        assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.DONE);
-
-        verify(workLogs, times(1)).opening(OWNER, 11L, "naver.com");
-        verify(workLogs).finished(1L, WorkLogResult.DONE);
-        verify(saved).open(OWNER, "naver.com", Set.of("username"));
-        verify(saved).open(OWNER, "naver.com", Set.of("password"));
-    }
-
-
-    @Test
-    @DisplayName("작업 기록을 남기지 못하면 저장한 값을 풀지 않고 넣지도 않는다")
-    void noWorkLogNoOpen() {
-        when(workLogs.opening(any(), any(), anyString())).thenThrow(new IllegalStateException("data key"));
-        fillReturns(new Judged(LoginStep.DONE, form("https://www.naver.com/", 2), progress(Optional.of(LoginStep.CREDENTIALS), 1), true));
-
-        Relogin result = relogin.attempt(OWNER, STUCK, 11L);
-
-        assertThat(result.outcome()).isEqualTo(ReloginOutcome.FAILED);
-        assertThat(filled).isEmpty();
-        verify(saved, never()).open(any(), any(), anySet());
-        verify(workLogs, never()).finished(any(), any());
+        verify(providers).attempt(any(), eq(STUCK), any(), any(), any());
+        assertThat(judgedEntries).singleElement().satisfies(entry -> assertThat(entry.remembered).isEqualTo("카카오로 로그인"));
+        verify(driver, never()).open(anyLong(), anyString());
     }
 
 
@@ -267,7 +255,6 @@ class BrowserReloginTest {
         when(saved.available()).thenReturn(false);
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
         when(saved.available()).thenReturn(true);
-        when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
 
         when(humans.held(OWNER)).thenReturn(true);
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
@@ -293,7 +280,7 @@ class BrowserReloginTest {
     @Test
     @DisplayName("최근 1시간 시도가 3번이거나 같은 실행에서 이미 시도했으면 시도하지 않고 상한 걸림을 기록하며 시도 수에 넣지 않는다")
     void rateLimited() {
-        fillReturns(new Judged(LoginStep.DONE, form("https://www.naver.com/", 2), progress(Optional.of(LoginStep.CREDENTIALS), 1), true));
+        fillReturns(LoginStep.DONE);
         assertThat(relogin.attempt(OWNER, STUCK, 11L).done()).isTrue();
 
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
@@ -311,15 +298,15 @@ class BrowserReloginTest {
 
 
     @Test
-    @DisplayName("로그인 화면이 아니거나 저장한 로그인 호스트가 아니면 막고 알리고, 로그인을 막는 사이트는 막되 알리지 않는다")
+    @DisplayName("https 가 아니거나 저장한 로그인 호스트가 아니면 판단과 상관없이 막고 알리고, 로그인을 막는 사이트는 막되 알리지 않는다")
     void blocksAndAlerts() {
-        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form("https://www.naver.com/", 1)));
-        Relogin notLogin = relogin.attempt(OWNER, STUCK, 11L);
-        assertThat(notLogin.outcome()).isEqualTo(ReloginOutcome.BLOCKED);
-        assertThat(notLogin.alert()).isTrue();
+        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form("https://pay.naver.com/login", 1, "username", "password")));
+        Relogin other = relogin.attempt(OWNER, STUCK, 11L);
+        assertThat(other.outcome()).isEqualTo(ReloginOutcome.BLOCKED);
+        assertThat(other.alert()).isTrue();
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
 
-        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form("https://pay.naver.com/login", 1, "username", "password")));
+        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form("http://nid.naver.com/nidlogin.login", 1, "username", "password")));
         assertThat(relogin.attempt(OWNER, STUCK, 12L).reason()).isEqualTo(SavedLoginReason.NOT_LOGIN_PAGE);
 
         Predicate<String> blocked = url -> true;
@@ -328,12 +315,8 @@ class BrowserReloginTest {
         Relogin site = relogin.attempt(OWNER, STUCK, 13L);
         assertThat(site.reason()).isEqualTo(SavedLoginReason.SITE_BLOCKED);
         assertThat(site.alert()).isFalse();
-
-        // 보안문자처럼 사람이 풀어야 하는 로그인 화면은 막지 않고 카드로 간다
-        when(sites.loginForUser(OWNER)).thenReturn(url -> false);
-        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN_URL, 1, "username", "password", "text")));
-        assertThat(relogin.attempt(OWNER, STUCK, 14L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
         verify(driver, never()).open(anyLong(), anyString());
+        assertThat(judgedEntries).isEmpty();
     }
 
 
@@ -351,10 +334,10 @@ class BrowserReloginTest {
             }
             return seat;
         }).when(gate).seat(any(), any(), any(), any());
-        when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenAnswer(invocation -> {
+        when(fill.fillAll(any(), any())).thenAnswer(invocation -> {
             inFill.countDown();
             finish.await(5, TimeUnit.SECONDS);
-            return new Judged(LoginStep.DONE, form("https://www.naver.com/", 2), progress(Optional.of(LoginStep.CREDENTIALS), 1), true);
+            return new Judged(LoginStep.DONE, null, SUBMITTED, true);
         });
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
@@ -379,32 +362,32 @@ class BrowserReloginTest {
 
 
     @Test
-    @DisplayName("새 로그인 탭이 저장한 로그인 호스트 밖으로 옮겨 가면 값을 풀지 않고 탭을 닫은 뒤 막고 알린다")
+    @DisplayName("새 로그인 탭이 저장한 로그인 호스트 밖으로 옮겨 가면 값을 풀지 않고 진행 기록을 닫은 뒤 막고 알린다")
     void openedTabOnOtherHostIsBlocked() {
-        LoginTab moved = new LoginTab("LOGIN", "evil.naver.com", released::incrementAndGet);
+        LoginTab moved = new LoginTab("LOGIN", "evil.naver.com", () -> {
+        });
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(moved));
 
         Relogin result = relogin.attempt(OWNER, STUCK, 11L);
 
         assertThat(result.outcome()).isEqualTo(ReloginOutcome.BLOCKED);
         assertThat(result.alert()).isTrue();
-        verify(saved, never()).open(any(), any(), anySet());
-        verify(driver, never()).fill(any(), any(), any(), any());
-        verify(logins).dispose(OWNER, moved);
+        verify(fill, never()).fillAll(any(), any());
+        verify(logins).discard(any());
     }
 
 
     @Test
-    @DisplayName("결과를 기록하지 못해도 카드가 이어받을 로그인 탭은 결과에 남는다")
-    void recordFailureKeepsTab() {
-        fillReturns(new Judged(LoginStep.SETTLED, form(LOGIN_URL, 2), progress(Optional.of(LoginStep.CREDENTIALS), 1), true));
-        doThrow(new IllegalStateException("db")).when(saved)
-            .record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
+    @DisplayName("넣는 도중 예외가 나면 진행 기록을 닫고 시간 초과로 기록한다")
+    void fillFailureDiscards() {
+        when(fill.fillAll(any(), any())).thenThrow(new IllegalStateException("cdp"));
 
         Relogin result = relogin.attempt(OWNER, STUCK, 11L);
 
-        assertThat(result.outcome()).isEqualTo(ReloginOutcome.FAILED);
-        assertThat(result.tab()).isSameAs(tab);
+        assertThat(result.reason()).isEqualTo(SavedLoginReason.TIMEOUT);
+        assertThat(result.tab()).isNull();
+        verify(logins).discard(any());
+        verify(fill).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.TIMEOUT);
     }
 
 
