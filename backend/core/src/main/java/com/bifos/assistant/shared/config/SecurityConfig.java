@@ -85,6 +85,7 @@ public class SecurityConfig {
                     "/internal/hermes/generated-image",
                     "/internal/hermes/image-source",
                     "/internal/hermes/quality-model-calls",
+                    "/internal/hermes/product-page-browser",
                     "/internal/hermes/found-links")
                 .hasRole("MCP")
                 .anyRequest()

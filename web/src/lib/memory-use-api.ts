@@ -1,17 +1,11 @@
 import { memoryRequest } from "@/lib/memory-api";
+import type { components } from "@/lib/contracts/generated/control-plane";
 
 /**
  * 답을 만든 실행이 `memory_read` 로 본문을 읽은 기억 한 줄이다. `ChatDtos.MemoryUseView` 를 그대로 받는다.
  * 요약 구역처럼 조립이 넣은 기억은 오지 않는다.
  */
-export type MemoryUse = {
-  executionId: number;
-  memoryId: number;
-  title: string;
-  scope: "USER" | "GROUP";
-  /** 그 기억을 읽은 `memory_read` 호출의 도구 호출 id 다. 작업 과정의 그 줄을 찾는다. 옛 기록이면 비어 있다 */
-  toolCallIds?: string[];
-};
+export type MemoryUse = components["schemas"]["MemoryUseView"];
 
 const READ_FAILED = "참고한 기억을 읽지 못했어요.";
 
@@ -26,7 +20,8 @@ export const readMemoryUses = (
   );
 
 /** 「기억을 떠올렸어요」 줄의 기억 단추다. `IRRELEVANT` 는 「관련 없음」, `WRONG` 은 「틀림」 이다. 기억 내용은 바뀌지 않는다. */
-export type MemoryUseReaction = "IRRELEVANT" | "WRONG";
+export type MemoryUseReaction =
+  components["schemas"]["MemoryUseReactionRequest"]["reaction"];
 
 const REACT_FAILED = "반응을 남기지 못했어요. 잠시 뒤 다시 눌러 주세요.";
 
