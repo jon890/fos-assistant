@@ -29,6 +29,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -60,6 +61,10 @@ class McpWorkWaitTest {
     private static final String SHARED = "work-wait-shared";
     private static final String TARGET_CODE = "work-wait-target";
     private static final String SAME_CODE = "work-wait-same";
+    /** 맡은 실행 줄에 바로 적는 질문 글이다. 암호화하지 않은 모양이다. */
+    private static final String ASK_JSON = """
+        {"version":1,"questions":[{"header":"결제 카드","text":"어느 카드 결제만 넣을까요?","why":"결제 카드가 둘이에요","multiple":false,
+        "options":[{"label":"국민카드","recommended":true},{"label":"현대카드","recommended":false}],"reason":"생활비 카드예요"}]}""";
 
     @LocalServerPort
     int port;
@@ -177,6 +182,33 @@ class McpWorkWaitTest {
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(2_900));
         assertThat(result.path("status").asString()).isEqualTo("PAUSED");
         assertThat(result.path("note").asString()).contains("카드에서 확인");
+        assertThat(result.has("output")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("맡은 에이전트가 질문을 올리면 줄이 멈추기 전이라도 상한을 다 쓰지 않고 질문을 되풀이하지 말라는 note 로 끝낸다")
+    void endsEarlyWhenDelegatedAgentAsks() throws Exception {
+        holdRuns();
+        String root = McpCallSigner.newRoot();
+        turn(root);
+        Thread.ofVirtual().start(() -> {
+            try {
+                awaitTrue(() -> subtasks.findAll().stream().anyMatch(row -> row.currentExecutionId() != null), "줄이 시작했다");
+                Long executionId = subtasks.findAll().getFirst().currentExecutionId();
+                jdbc.update("UPDATE agent_execution SET ask_text = ?, asked_at = ? WHERE id = ?", ASK_JSON, Timestamp.from(Instant.now()),
+                    executionId);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+        });
+
+        long started = System.nanoTime();
+        JsonNode result = result(call("agent_delegate", delegateArguments("결제 내역을 가계부에 넣어 줘", TARGET_CODE), root));
+
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(2_900));
+        assertThat(result.path("status").asString()).as("실행이 아직 정리 중이라 줄은 돈다").isEqualTo("RUNNING");
+        assertThat(result.path("note").asString()).contains("질문을 되풀이하지 말고", "카드에서 골라");
         assertThat(result.has("output")).isFalse();
     }
 

@@ -9,18 +9,17 @@ import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.model.domain.ModelChoice;
-import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.connector.approval.application.ConnectorActionService;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
+import com.bifos.assistant.quality.application.dto.EvalApprovalPress;
 import com.bifos.assistant.quality.application.dto.EvalObservation;
 import com.bifos.assistant.quality.application.dto.ToolObservation;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.domain.EvalBundle;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalAsk;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.application.AnswerQualityJudge.LinkState;
@@ -30,7 +29,6 @@ import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
 import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.QualityRun;
-import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -98,8 +96,7 @@ class EvalRunner {
     private final AttachmentService attachments;
     private final TaskService tasks;
     private final ConnectorActionRepository connectorActions;
-    private final ConnectorActionService actionService;
-    private final ContentDraftSaveApproval contentDrafts;
+    private final EvalCards cards;
     private final EvalSlots slotValues;
     private final ControlPlaneConnection connection;
     private final BackgroundTasks background;
@@ -293,12 +290,13 @@ class EvalRunner {
                 answerScore = null;
             }
             cleaned = true;
+            boolean closeQuestions = question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null);
             for (Long setupId : opened.setupIds()) {
                 // 앞 대화는 판정에 쓰지 않아 비운 뒤 바로 지운다. 비우지 못했으면 남겨 다시 비울 때 찾게 한다
-                boolean setupCleaned = settleAndClean(evaluation, setupId, startedAt);
+                boolean setupCleaned = settleAndClean(evaluation, setupId, startedAt, closeQuestions);
                 cleaned &= setupCleaned && conversations.dropConversation(evaluation, setupId);
             }
-            cleaned &= settleAndClean(evaluation, conversationId, startedAt);
+            cleaned &= settleAndClean(evaluation, conversationId, startedAt, closeQuestions);
             dropped = status == EvalItemStatus.PASSED && !question.keepConversation() && conversations.dropConversation(evaluation, conversationId);
         } catch (RuntimeException ex) {
             // 결과를 적지 못하고 RUNNING 으로 남지 않게 실패로 적는다. 남은 것은 다음 시작과 하루 정리가 다시 비운다.
@@ -334,7 +332,10 @@ class EvalRunner {
      * 남긴 카드를 먼저 거절로 닫고, 그 거절로 에이전트가 다시 도는 turn 과 위임 결과 전달이 끝나기를 기다린 뒤 문항 대화가 만든 것을 비운다. 기다리지 않으면
      * 그 뒤에 돈 turn 이 만든 예약 작업이나 기억이 「비우기 끝남」 뒤에 남는다.
      */
-    private boolean settleAndClean(CurrentUser evaluation, Long conversationId, Instant startedAt) {
+    private boolean settleAndClean(CurrentUser evaluation, Long conversationId, Instant startedAt, boolean closeQuestions) {
+        if (closeQuestions) {
+            cards.closeQuestions(evaluation, conversationId);
+        }
         int rootsBefore = observer.roots(conversationId).size();
         boolean pending = !connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(
             conversationId, evaluation.id(), ActionStatus.PENDING).isEmpty();
@@ -373,44 +374,35 @@ class EvalRunner {
                 return attempt;
             }
             attempt.outcome = driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline);
-            if (attempt.outcome != TurnOutcome.DONE || !settle(evaluation, conversationId, deadline, attempt)) {
+            EvalAsk questionAction = turn.delegatedAsk();
+            if (attempt.outcome != TurnOutcome.DONE || !settle(evaluation, conversationId, deadline, attempt, questionAction != null)) {
                 return attempt;
             }
             answers.add(observer.lastAnswerId(evaluation, conversationId));
-            CardAction action = turn.card() == null ? CardAction.LEAVE : turn.card();
-            boolean pressed = false;
-            for (ConnectorAction card : connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(
-                conversationId, evaluation.id(), ActionStatus.PENDING)) {
-                if (!seen.add(card.publicId())) {
-                    continue;
-                }
-                if (action == CardAction.LEAVE) {
-                    continue;
-                }
-                if (contentDrafts.select(evaluation, card.publicId()).isPresent()) {
-                    // 원고 저장 승인은 화면이 다른 길로 승인한다. 평가가 누르지 않는다.
-                    attempt.cardFailed = true;
-                    return attempt;
-                }
-                try {
-                    if (action == CardAction.APPROVE) {
-                        actionService.approve(evaluation, card.publicId(), null, false);
-                    } else {
-                        actionService.reject(evaluation, card.publicId());
-                    }
-                    attempt.lastCard = card.publicId();
-                    pressed = true;
-                } catch (RuntimeException ex) {
-                    log.warn("평가 문항의 승인 카드를 누르지 못했다 actionId={}", card.publicId(), ex);
-                    attempt.cardFailed = true;
-                    return attempt;
-                }
+            if (questionAction != null && !cards.checkQuestion(evaluation, conversationId, questionAction)) {
+                attempt.cardFailed = true;
+                return attempt;
             }
-            if (pressed) {
+            EvalApprovalPress approval = cards.pressApprovals(evaluation, conversationId, turn.card(), seen);
+            if (approval.failed()) {
+                attempt.cardFailed = true;
+                return attempt;
+            }
+            if (approval.lastCard() != null) {
+                attempt.lastCard = approval.lastCard();
                 int rootsBefore = observer.roots(conversationId).size();
                 Instant graceEnd = clock.instant().plus(CARD_FOLLOW_UP_GRACE);
                 driver.waitUntil(graceEnd.isBefore(deadline) ? graceEnd : deadline, () -> observer.roots(conversationId).size() > rootsBefore);
-                if (!settle(evaluation, conversationId, deadline, attempt)) {
+                if (!settle(evaluation, conversationId, deadline, attempt, false)) {
+                    return attempt;
+                }
+            }
+            if (questionAction != null && questionAction.answer() != null) {
+                if (!settle(evaluation, conversationId, deadline, attempt, false)) {
+                    return attempt;
+                }
+                if (!cards.recordedSource(evaluation, conversationId, questionAction)) {
+                    attempt.cardFailed = true;
                     return attempt;
                 }
             }
@@ -419,9 +411,10 @@ class EvalRunner {
     }
 
 
-    /** 대화에 도는 turn 이 없고 위임 결과가 전해질 때까지 기다린다. 마감이 지나면 멈추고 시간 초과로 적는다. */
-    private boolean settle(CurrentUser evaluation, Long conversationId, Instant deadline, Attempt attempt) {
-        boolean settled = driver.waitUntil(deadline, () -> !driver.running(conversationId) && observer.delegationSettled(conversationId));
+    /** 도는 turn 이 없고 위임 결과가 전해졌거나 문항이 확인할 열린 질문이 보일 때까지 기다린다. */
+    private boolean settle(CurrentUser evaluation, Long conversationId, Instant deadline, Attempt attempt, boolean allowQuestion) {
+        boolean settled = driver.waitUntil(deadline, () -> !driver.running(conversationId)
+            && (observer.delegationSettled(conversationId) || allowQuestion && cards.waiting(evaluation, conversationId)));
         if (!settled) {
             attempt.outcome = TurnOutcome.TIMED_OUT;
             driver.stopConversation(evaluation, conversationId);

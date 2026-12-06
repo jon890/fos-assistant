@@ -40,13 +40,27 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
+import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
+import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
+import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.memory.application.MemoryCaptureService;
+import com.bifos.assistant.memory.application.dto.CapturedMemory;
+import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.type.MemoryEntryType;
+import com.bifos.assistant.memory.domain.type.MemoryStatus;
+import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.application.dto.AskState;
+import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
 import com.bifos.assistant.quality.application.dto.ToolObservation;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.domain.EvalBundle;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalAsk;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
@@ -74,11 +88,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 평가 실행기가 차례를 보내고 승인 카드를 처리한 뒤 판정하고 비우는 순서를 본다. Hermes 와 DB 없이 대역으로 본다. 대화를 실제로 거치는 흐름은 가짜 Hermes e2e
@@ -103,6 +119,10 @@ class EvalRunnerTest {
     private final ConnectorActionRepository connectorActions = mock(ConnectorActionRepository.class);
     private final ConnectorActionService actionService = mock(ConnectorActionService.class);
     private final ContentDraftSaveApproval contentDrafts = mock(ContentDraftSaveApproval.class);
+    private final DelegatedTaskCards taskCards = mock(DelegatedTaskCards.class);
+    private final DelegatedAskAnswers questionAnswers = mock(DelegatedAskAnswers.class);
+    private final SubtaskScheduler subtasks = mock(SubtaskScheduler.class);
+    private final MemoryCaptureService captures = mock(MemoryCaptureService.class);
     private final ConnectorConnectionService connections = mock(ConnectorConnectionService.class);
     private final ControlPlaneConnection connection = mock(ControlPlaneConnection.class);
     private final TaskService tasks = mock(TaskService.class);
@@ -117,7 +137,8 @@ class EvalRunnerTest {
         QualityProperties properties = new QualityProperties(Duration.ofMinutes(10), Duration.ofMillis(10), Duration.ofDays(30), "0 15 5 * * *",
             "classpath:quality/bundles/", Duration.ofSeconds(5), Duration.ofMinutes(30));
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, linkOpener, driver, evaluationUsers, users, chat, mock(AttachmentService.class),
-            tasks, connectorActions, actionService, contentDrafts, new EvalSlots(evaluationUsers, connections, mock(HermesConnectorClient.class)), connection, mock(BackgroundTasks.class),
+            tasks, connectorActions, new EvalCards(connectorActions, actionService, contentDrafts, taskCards, questionAnswers, subtasks, captures),
+            new EvalSlots(evaluationUsers, connections, mock(HermesConnectorClient.class)), connection, mock(BackgroundTasks.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"), pins, usageReader,
             new EvalPrimaryName(evaluationUsers, runs));
         AppUser evaluation = AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
@@ -169,6 +190,36 @@ class EvalRunnerTest {
         assertThat(result.conversationPublicId()).isNull();
         verify(conversations).dropConversation(any(CurrentUser.class), eq(CONVERSATION));
         verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(true));
+    }
+
+
+    @Test
+    @DisplayName("일의 질문 대기에서 카드의 선택지를 확인하고 답한 뒤 같은 대화가 남긴 기억 출처를 읽는다")
+    void answersDelegatedQuestionAndChecksRecordedSource() {
+        ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "id", 7L);
+        String source = "질문 카드에서 고름";
+        TaskCardView work = mock(TaskCardView.class);
+        AskContent.Question question = new AskContent.Question("시간대", "언제 출발할까요?", "일정이 달라져요", false,
+            List.of(new AskContent.Option("오전", null, null, true)), "지난번에도 오전을 골랐어요");
+        when(work.workId()).thenReturn(42L);
+        when(work.asks()).thenReturn(List.of(new WorkAskView(15L, null, List.of(question), AskState.OPEN, null, null, Instant.EPOCH)));
+        TaskCardsView waiting = new TaskCardsView(List.of(work), null, List.of(), List.of());
+        when(taskCards.cards(any(), eq(CONVERSATION))).thenReturn(waiting, waiting, new TaskCardsView(List.of(), null, List.of(), List.of()));
+        when(observer.delegationSettled(CONVERSATION)).thenReturn(false, true);
+        when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
+        Memory document = mock(Memory.class);
+        when(document.entryType()).thenReturn(MemoryEntryType.DOCUMENT);
+        when(document.status()).thenReturn(MemoryStatus.ACCEPTED);
+        when(document.title()).thenReturn("나들이 시간대, " + source);
+        when(document.content()).thenReturn("오전 출발을 선호함. " + source);
+        when(captures.capturesOf(any(), eq(CONVERSATION))).thenReturn(List.of(new CapturedMemory(null, document, List.of(), false)));
+        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk("오전", "오전", "기억|지난", source));
+        EvalQuestion item = new EvalQuestion("ask", "질문", List.of(turn), EvalExpect.NONE, false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(item))), null);
+
+        verify(questionAnswers).answer(7L, CONVERSATION, 42L, 15L, List.of(List.of("오전")));
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
     }
 
 

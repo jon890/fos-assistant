@@ -54,10 +54,11 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     static final String EXPIRED = "사용자가 답하지 않아 그 동작의 승인이 만료됐다. 같은 동작을 다시 시도하지 말고 지금까지 한 것으로 마무리한다.";
     static final String EXECUTED = "사용자가 승인한 동작이 끝났다.";
     /**
-     * 실패하거나 결과를 모르는 승인 결과 뒤에 붙인다. 결과 글은 사용자에게 묻거나 새 승인을 받으라고 하지만 하위 작업은 사람에게 묻지 못한다. 돈과 권한을 보수적으로
-     * 다루는 설계 DECISION6 을 실패에도 쓴다.
+     * 실패하거나 결과를 모르는 승인 결과 뒤에 붙인다. 사람 확인 없이 같은 동작을 다시 시도하지 않게 하고(돈과 권한을 보수적으로 다루는 설계 DECISION6), 다른 방법이나
+     * 다시 할지는 질문 카드로 묻게 한다(docs/features/agent/delegated-ask/spec.md 의 DECISION17). 다시 하면 그때도 새 승인 카드를 거친다.
      */
-    static final String NO_RETRY = "하위 작업에서는 사용자에게 물을 수 없다. 같은 동작을 새 승인으로 다시 시도하지 말고 지금까지 한 것으로 마무리한다.";
+    static final String NO_RETRY = "같은 동작을 새 승인으로 바로 다시 시도하지 않는다. 결과를 모르면 먼저 결과를 확인한다. "
+        + "다른 방법이나 다시 할지를 사람이 정해야 하면 ask_user 로 묻는다.";
     private static final String HANDOFF_DONE = "사용자가 「내 브라우저」에서 넘겨받은 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
 
     /** 「다 했어요」 가 보내던 글이다. 웹 {@code handoff.ts} 의 {@code HANDOFF_TEXT} 와 같다. 다시 로그인으로 닫은 로그인 넘기기도 같은 글이다. */

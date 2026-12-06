@@ -52,6 +52,7 @@ public class WorkViews {
     private final AgentService agents;
     private final ObjectMapper json;
     private final SubtaskReportProperties reportProperties;
+    private final DelegatedAsks asks;
     private final Clock clock;
 
 
@@ -166,8 +167,16 @@ public class WorkViews {
                 row.status(),
                 row.dependsOn(),
                 row.currentExecutionId(),
-                resultMaxChars > 0 && row.status() == SubtaskStatus.SUCCEEDED ? ExternalData.wrap(clip(resultOf(row), resultMaxChars)) : null))
+                resultMaxChars > 0 && row.status() == SubtaskStatus.SUCCEEDED ? ExternalData.wrap(clip(resultOf(row), resultMaxChars)) : null,
+                asking(row)))
             .toList();
+    }
+
+
+    /** 그 줄에서 답을 기다리는 질문의 이름을 한 글로 감싼다. 맡은 에이전트가 쓴 글이다. 없으면 null 이다. */
+    private String asking(DelegatedSubtask row) {
+        List<String> titles = asks.openTitles(row);
+        return titles.isEmpty() ? null : ExternalData.wrap(String.join(" / ", titles));
     }
 
 

@@ -1,5 +1,7 @@
 package com.bifos.assistant.orchestration.application;
 
+import static com.bifos.assistant.orchestration.application.dto.DelegationWait.NOT_WAITED;
+
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.orchestration.application.dto.DelegationWait;
@@ -56,16 +58,14 @@ public class DelegationWaiter {
     private final WorkFinisher finisher;
     private final WorkResultSource works;
     private final AgentService agents;
-
-    /** 기다리지 않았다는 결과다. 부르는 쪽은 지금 응답을 그대로 준다. */
-    private static final DelegationWait NOT_WAITED = new DelegationWait(null, false, false);
+    private final DelegatedAsks asks;
 
     /** 루트 실행 번호마다 첫 기다림을 시작한 시각이다. */
     private final Map<Long, Instant> startedAt = new ConcurrentHashMap<>();
 
 
     /**
-     * 맡긴 실행이 끝나기를 남은 예산만큼 기다린 뒤 다시 읽는다.
+     * 맡긴 실행이 끝나거나 질문을 올릴 때까지 남은 예산만큼 기다린 뒤 다시 읽는다.
      *
      * @param origin 이 {@code agent_delegate} 호출의 origin 실행
      * @param executionId 방금 맡긴 실행
@@ -88,15 +88,21 @@ public class DelegationWaiter {
         RunningDelegation delegation = delegations.running(executionId);
         // 예산을 다 쓴 같은 답의 맡김과 이 서버가 돌리지 않는 맡김은 기다리지 않고 지금 상태를 준다
         Instant deadline = clock.instant().plus(remaining);
+        AgentExecution execution = executions.findById(executionId).orElse(null);
         while (delegation != null && !remaining.isZero() && !turns.isCancelled(rootId) && !Thread.currentThread().isInterrupted()) {
+            if (asks.askingUnder(execution)) {
+                return new DelegationWait(execution, false, true, true);
+            }
             Duration left = Duration.between(clock.instant(), deadline);
             if (left.isNegative() || left.isZero() || delegation.awaitEnded(left.compareTo(POLL) < 0 ? left : POLL)) {
                 break;
             }
+            execution = executions.findById(executionId).orElse(null);
         }
-        AgentExecution execution = executions.findById(executionId).orElse(null);
+        execution = executions.findById(executionId).orElse(null);
+        boolean asking = !turns.isCancelled(rootId) && asks.askingUnder(execution);
         boolean ended = execution != null && execution.status() != ExecutionStatus.RUNNING;
-        return new DelegationWait(execution, ended && !turns.isCancelled(rootId), true);
+        return new DelegationWait(execution, ended && !asking && !turns.isCancelled(rootId), true, asking);
     }
 
 
@@ -120,7 +126,8 @@ public class DelegationWaiter {
         boolean delivered = false;
         finisher.hold(workId);
         try {
-            while (!ended(rows) && !needsPerson(rows) && !turns.isCancelled(rootId) && sleepUntil(deadline)) {
+            // 맡은 에이전트가 질문을 올리면 그 실행이 끝나 줄이 멈추기를 기다리지 않고 바로 푼다(delegated-ask 스펙 DECISION16)
+            while (!ended(rows) && !needsPerson(rows) && !asks.asking(rows) && !turns.isCancelled(rootId) && sleepUntil(deadline)) {
                 rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
             }
             boolean finished = ended(rows) && rows.getFirst().workFinishedAt() != null;

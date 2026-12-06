@@ -384,7 +384,18 @@ final class DelegationRuns {
      * @param tree 같은 루트의 실행들. {@code top} 이 들어 있지 않아도 된다
      */
     static List<AgentExecution> runningUnder(AgentExecution top, List<AgentExecution> tree) {
-        Set<Long> inside = new HashSet<>(Set.of(top.id()));
+        Set<Long> inside = idsUnder(top.id(), tree);
+        Set<Long> seen = new HashSet<>();
+        return Stream.concat(Stream.of(top), tree.stream())
+            .filter(execution -> inside.contains(execution.id()) && execution.status() == ExecutionStatus.RUNNING)
+            .filter(execution -> seen.add(execution.id()))
+            .toList();
+    }
+
+
+    /** 실행 자신과 부모 사슬로 이어지는 자손의 번호다. 형제 실행은 포함하지 않는다. */
+    static Set<Long> idsUnder(Long executionId, List<AgentExecution> tree) {
+        Set<Long> inside = new HashSet<>(Set.of(executionId));
         for (boolean grew = true; grew;) {
             grew = false;
             for (AgentExecution execution : tree) {
@@ -393,11 +404,7 @@ final class DelegationRuns {
                 }
             }
         }
-        Set<Long> seen = new HashSet<>();
-        return Stream.concat(Stream.of(top), tree.stream())
-            .filter(execution -> inside.contains(execution.id()) && execution.status() == ExecutionStatus.RUNNING)
-            .filter(execution -> seen.add(execution.id()))
-            .toList();
+        return inside;
     }
 
 
