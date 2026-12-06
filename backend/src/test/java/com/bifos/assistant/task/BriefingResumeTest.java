@@ -51,6 +51,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -320,6 +321,29 @@ class BriefingResumeTest {
         assertThat(outcome(work.handoff())).isEqualTo("UNAVAILABLE");
         assertThat(item().released()).containsExactly("action:" + work.handoff());
         assertThat(userTexts()).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("놓으려던 넘기기를 그사이 다른 곳에서 그만두면 놓은 것으로 적지 않고 다시 판정해 그만둔 일로 답한다")
+    void closedElsewhereIsJudgedAgain() {
+        Work work = login();
+        doAnswer(invocation -> {
+            jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'STOPPED' WHERE public_id = ?",
+                Timestamp.from(Instant.now()), FinishedWorkFixture.bytes(work.handoff()));
+            return invocation.callRealMethod();
+        }).when(releases).release(any(), any());
+        ResumeAnswer answer;
+        try {
+            answer = resume.resume(owner, work.answerId(), "r1");
+        } finally {
+            reset(releases);
+        }
+
+        assertThat(answer.outcome()).isEqualTo(ResumeOutcome.STOPPED);
+        assertThat(item().resumedAt()).isNull();
+        assertThat(item().released()).isEmpty();
+        assertThat(userTexts()).containsExactly(QUESTION);
     }
 
 

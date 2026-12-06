@@ -80,6 +80,12 @@ public class BriefingResume {
      * 전에 실패하면 {@code INTERNAL_ERROR}
      */
     public ResumeAnswer resume(CurrentUser user, Long messageId, String itemId) {
+        return attempt(user, messageId, itemId, true);
+    }
+
+
+    /** 한 번 이어 한다. 놓으려던 넘기기가 그사이 닫혔으면 표시를 비우고 {@code retry} 일 때 한 번만 처음부터 다시 판정한다. */
+    private ResumeAnswer attempt(CurrentUser user, Long messageId, String itemId, boolean retry) {
         ResumeFound found = judge.find(user, messageId, itemId);
         if (found.item().resumedAt() != null) {
             return ResumeAnswer.of(ResumeOutcome.ALREADY_RUNNING);
@@ -100,9 +106,15 @@ public class BriefingResume {
         List<String> released = new ArrayList<>();
         try {
             for (String key : closing) {
-                if (releases.release(user, actionId(key)) == StopReleaseResult.APPROVED_RUNNING) {
+                StopReleaseResult result = releases.release(user, actionId(key));
+                if (result == StopReleaseResult.APPROVED_RUNNING) {
                     settle(found.checkId(), itemId, released, true);
                     return ResumeAnswer.of(ResumeOutcome.ALREADY_RUNNING);
+                }
+                if (result == StopReleaseResult.ALREADY_CLOSED) {
+                    // 다른 곳에서 닫았다. 이 요청이 놓은 것이 아니므로 적지 않고 닫힌 까닭으로 다시 판정한다
+                    settle(found.checkId(), itemId, released, true);
+                    return retry ? attempt(user, messageId, itemId, false) : ResumeAnswer.of(ResumeOutcome.ALREADY_RUNNING);
                 }
                 released.add(key);
             }

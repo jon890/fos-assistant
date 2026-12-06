@@ -194,7 +194,7 @@ class BriefingResumeJudgeTest {
 
 
     @Test
-    @DisplayName("다 했어요로 닫은 넘기기는 이어 가는 중이고, 그만둔 넘기기와 지운 대화와 거절한 승인은 그만둔 일이다")
+    @DisplayName("다 했어요로 닫은 넘기기는 이어 가는 중이고, 그만둔 넘기기와 지운 대화의 승인, 선택 카드, 질문과 거절한 승인은 그만둔 일이다")
     void releasedReasons() {
         // 다 했어요로 닫은 넘기기 뒤의 turn 은 그 카드에 묶이므로 일마다 대화를 나눈다
         AgentExecution done = turn(archive(), "로그인 마친 일");
@@ -204,6 +204,8 @@ class BriefingResumeJudgeTest {
         Conversation deleted = archive();
         AgentExecution gone = turn(deleted, "지운 대화의 일");
         UUID goneApproval = pending(gone, NOW.plusSeconds(3600));
+        AgentExecution goneAsks = turn(deleted, "지운 대화의 선택 카드");
+        ChatMessage goneAsk = assistant(deleted, goneAsks, STORE);
         fixture.delete(deleted, NOW.minusSeconds(60));
         AgentExecution rejected = turn(archive(), "거절한 일");
         UUID rejectedApproval = fixture.action(rejected, "gmail", "send_mail", "WRITE", "REJECTED", rejected.startedAt().plusSeconds(60), null);
@@ -212,6 +214,7 @@ class BriefingResumeJudgeTest {
         assertThat(judge(item(stopped, "action:" + stoppedLogin)).outcome()).isEqualTo(ResumeOutcome.STOPPED);
         assertThat(judge(item(gone, "action:" + goneApproval)).outcome()).isEqualTo(ResumeOutcome.STOPPED);
         assertThat(judge(item(rejected, "action:" + rejectedApproval)).outcome()).isEqualTo(ResumeOutcome.STOPPED);
+        assertThat(judge(item(goneAsks, "ask:" + goneAsk.id(), "question:" + goneAsks.id())).outcome()).isEqualTo(ResumeOutcome.STOPPED);
     }
 
 

@@ -146,7 +146,7 @@ public class BriefingResumeJudge {
         if (item.resumedAt() != null) {
             return ResumeVerdict.of(ResumeOutcome.ALREADY_RUNNING);
         }
-        Map<String, Revisit> revisits = stops.revisit(user, item.stops(), item.stoppedAt().minus(SCAN_MARGIN));
+        Map<String, Revisit> revisits = stops.revisit(user, item.stops(), item.stoppedAt().minus(SCAN_MARGIN), item.conversationId());
         Map<UUID, StopActionState> states = works.states(user.id(), actionIds(item.stops())).stream()
             .collect(Collectors.toMap(StopActionState::publicId, Function.identity()));
         ResumeTarget live = null;

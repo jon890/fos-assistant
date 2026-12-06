@@ -223,7 +223,7 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 | 닫힌 넘기기 | | `UNAVAILABLE` | `STOPPED` 는 그만둠, 그 밖(`DONE`, `RELOGGED`, `PLUGIN_SUCCEEDED`, `SUPERSEDED`)은 이어 가는 중 |
 | 선택 카드 | 기본 대화이고 저장한 지 24시간 전이다 | 24시간이 지났거나 다른 대화의 카드다(다른 대화는 읽기 전용이라 답할 수 없다) | 답했거나 입력창에 쓴 답으로 이어졌다 |
 | 질문 | 열림 | | 답함은 이어 가는 중, 닫힘은 까닭대로 그만둠이나 끝남 |
-| 지운 대화의 멈춤 | | | 그만둠 |
+| 지운 대화의 멈춤 | | | 그만둠. 선택 카드와 질문은 지운 대화에서 찾지 못하므로 항목의 대화가 지워졌는지로 본다 |
 | 항목의 `released` 에 든 멈춤 | | 늘(그 닫힘과 그만둠은 다시 시키려고 이 기능이 한 것이다) | |
 
 `LIVE` 의 답은 `{ outcome, conversationId(공개 번호), defaultChat, target }` 이고 `target` 은 `{ kind: "approval" | "handoff" | "ask" | "question", id, messageId, askIndex }` 가운데 그 종류의 칸이다. 질문 카드의 `id` 는 `question:` 열쇠 뒤의 번호다. 승인 결정은 하지 않는다. 승인은 그 카드의 단추로만 한다(스펙 REQ6).
@@ -238,6 +238,7 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
    - 맡긴 일 카드와 바로 부른 turn 의 넘기기는 `UNAVAILABLE` 로 닫는다(`handoffs.close` 의 조건부 update). 지금 "다 했어요" 를 탭이 사라진 뒤 누른 것과 같아, 맡긴 일 카드는 실패로 바뀐다(`TaskCardStates`). 그 카드를 이어 갈 실행은 없다
    - 하위 작업 실행의 넘기기는 닫지 않고 그 하위 작업을 그만둔다(`subtasks.stopSubtask`, 넘기기 카드의 "그만할래요" 와 같은 길). `UNAVAILABLE` 로 닫으면 하위 작업이 "마무리하라" 는 입력으로 깨어나 원래 대화에서 같은 일을 마무리하고, 기본 대화의 새 turn 과 같은 일을 두 번 하게 된다(`ConnectorSubtaskWaits`). 그 일 카드의 그 하위 작업은 그만둠으로 보인다
    - 그만두기가 `APPROVED_RUNNING`(승인한 실행이 도는 중)이면 `resumedAt` 을 비우고 `ALREADY_RUNNING` 으로 답한다
+   - 놓으려던 넘기기가 그사이 다른 곳에서 닫혔으면(`ALREADY_CLOSED`) 이 요청이 놓은 것이 아니므로 `released` 에 적지 않는다. `resumedAt` 을 비우고 한 번만 처음부터 다시 판정해 닫힌 까닭(그만둠, 다 했어요)으로 답한다
 3. 글을 만든다. `<날> "<내 질문 이름>" 하다 <멈춘 자리>에서 멈춘 일 이어서 해 줘`. 내 질문 이름이 없거나 그 질문이 [이어 하기] 로 보낸 글이면(이름이 겹치지 않게) `<날> <멈춘 자리>에서 멈춘 일 이어서 해 줘` 다. 날은 서비스 시간대의 날짜 차이로 "어제", "그저께", 그 밖은 "12월 2일에" 다. 멈춘 자리는 위 "일 하나로 묶기" 표의 다시 시키는 글 칸이다. 일 이름과 선택 카드 이름표처럼 모델이 쓴 값은 글에 넣지 않고 "멈춘 일 기록 구역" 에 `ExternalData` 로 넣는다(DECISION12)
 4. 그 글을 기본 대화의 대기 줄에 넣는다. 대기 글에 `replyMessageId` 처럼 `resume`(브리핑 답 메시지 번호와 항목 번호) 칸을 더한다. 끼워 넣기(steer)는 하지 않는다. 답은 `RESUMED` 와 바뀐 대기 줄이다
 5. 대기 줄이 그 글을 보내면 지금처럼 사용자 메시지로 저장하고 turn 을 돈다. 사람이 보낸 질문이라 `question_message_id` 가 차고, 그 turn 에서 생긴 카드는 새 멈춤이다. 보내는 turn 의 대기 글에 `resume` 이 있으면 아래 "멈춘 일 기록 구역" 을 turn 입력에 더한다. 기록은 보낼 때 만든다. `chat` 이 위층(`task`)을 부르지 않도록 `chat.reply.application.port` 에 기록을 받는 포트(`ResumeRecords`)를 두고 `task` 가 구현한다(`orchestration` 의 `SubtaskWaits` 를 `connector` 가 구현하는 것과 같은 꼴). 여러 대기 글을 한 turn 으로 합치면 `resume` 이 있는 글마다 기록을 넣는다

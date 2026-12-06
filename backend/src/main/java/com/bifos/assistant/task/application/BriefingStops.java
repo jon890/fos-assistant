@@ -99,11 +99,13 @@ public class BriefingStops {
      * [이어 하기] 를 누른 때 그 열쇠의 멈춤이 지금도 멈춤인지 다시 본다(resume-yesterday 설계 「이어 하기 API(PR2)」). {@link #collect} 와 같은 규칙으로
      * 고르되 짚은 기록으로 빼거나 건수로 자르지 않는다. 선택 카드와 질문은 열린 것으로 나오지 않으면 {@link RevisitState#ANSWERED} 다. 승인과 넘기기
      * 줄이 맵에 없으면 그 줄의 지금 상태로 판정한다.
+     *
+     * @param conversationId 짚은 일의 대화. 열린 것으로 나오지 않은 선택 카드와 질문은 이 대화가 지워졌으면 {@link RevisitState#CONVERSATION_GONE} 이다
      */
-    public Map<String, Revisit> revisit(CurrentUser owner, Collection<String> keys, Instant since) {
+    public Map<String, Revisit> revisit(CurrentUser owner, Collection<String> keys, Instant since, Long conversationId) {
         var read = new TransactionTemplate(transactionManager);
         read.setReadOnly(true);
-        return Objects.requireNonNull(read.execute(status -> new Scan(owner, since).revisit(Set.copyOf(keys))));
+        return Objects.requireNonNull(read.execute(status -> new Scan(owner, since).revisit(Set.copyOf(keys), conversationId)));
     }
 
 
@@ -203,7 +205,7 @@ public class BriefingStops {
         }
 
 
-        Map<String, Revisit> revisit(Set<String> keys) {
+        Map<String, Revisit> revisit(Set<String> keys, Long conversationId) {
             wanted = keys;
             scan();
             List<Found> open = found.stream().filter(stop -> wanted.contains(stop.key()) || inWindow(stop))
@@ -225,10 +227,21 @@ public class BriefingStops {
                 }
                 revisits.put(stop.key(), revisitOf(stop, state));
             }
-            // 열린 것으로 나오지 않은 선택 카드와 질문은 답했거나 입력창의 답으로 이어졌다
+            // 열린 것으로 나오지 않은 선택 카드와 질문은 대화가 지워졌거나, 답했거나 입력창의 답으로 이어졌다
+            RevisitState unseen = gone(conversationId) ? RevisitState.CONVERSATION_GONE : RevisitState.ANSWERED;
             keys.stream().filter(key -> !revisits.containsKey(key) && !key.startsWith(ACTION))
-                .forEach(key -> revisits.put(key, new Revisit(key, RevisitState.ANSWERED, null, null, false, null, null, null)));
+                .forEach(key -> revisits.put(key, new Revisit(key, unseen, null, null, false, null, null, null)));
             return revisits;
+        }
+
+
+        private boolean gone(Long conversationId) {
+            if (conversationId == null) {
+                return false;
+            }
+            Conversation conversation = active.containsKey(conversationId) ? active.get(conversationId)
+                : conversations.activeOf(owner, Set.of(conversationId)).get(conversationId);
+            return conversation == null || conversation.purpose().isCheck();
         }
 
 
