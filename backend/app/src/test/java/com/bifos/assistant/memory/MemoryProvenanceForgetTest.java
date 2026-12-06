@@ -301,4 +301,23 @@ class MemoryProvenanceForgetTest {
         assertThat(status(old)).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(memories.findById(old).orElseThrow().supersededByMemoryId()).isEqualTo(merged);
     }
+
+
+    @Test
+    @DisplayName("합쳐진 옛 기억과 같은 글을 대기 중에 다시 기억해도 옛 기억을 확정하지 않고, 되돌리면 옛 기억이 돌아온다")
+    void rememberOldTextKeepsChainUndoable() {
+        Long old = remember("면접 날짜", "메일에서 본 면접은 12월 10일", Kind.EXTERNAL);
+        Long merged = captureService.remember(DAD, ACCESS, new MemoryRememberRequest(
+            "면접 일정", "메일에서 본 면접은 12월 10일 오후 2시", null, null, null, EXECUTIONS.incrementAndGet(), conversationId, true, false,
+            List.of(old), marks(Kind.EXTERNAL))).memoryId();
+        List<Long> ids = forgetting.forgetByProvenance(DAD, Kind.EXTERNAL);
+        assertThat(memories.findById(old).orElseThrow().proposalDedupKey()).isNull();
+
+        Long again = remember("면접 날짜", "메일에서 본 면접은 12월 10일");
+
+        assertThat(again).isNotEqualTo(old);
+        assertThat(status(old)).isEqualTo(MemoryStatus.FORGOTTEN);
+        assertThat(forgetting.undoByProvenance(DAD, ids)).containsExactly(merged);
+        assertThat(status(old)).isEqualTo(MemoryStatus.ACCEPTED);
+    }
 }

@@ -307,7 +307,10 @@ public class MemoryForgetting {
                 Instant erasedAt = erasedAtOf(row);
                 supersededChain(row.id()).forEach(older -> memories.findByIdForUpdate(older)
                     .filter(old -> old.status() == MemoryStatus.ACCEPTED)
-                    .ifPresent(old -> toForgotten(user.id(), old, erasedAt)));
+                    .ifPresent(old -> {
+                        old.rekeyProposalDedup(null);
+                        toForgotten(user.id(), old, erasedAt);
+                    }));
             });
         }
         log.info("memory forgotten by provenance userId={} kind={} count={}", user.id(), kind, forgotten.size());
@@ -323,6 +326,7 @@ public class MemoryForgetting {
     public List<Long> undoByProvenance(CurrentUser user, Collection<Long> ids) {
         Instant now = clock.instant();
         List<Long> restored = new ArrayList<>();
+        List<Long> rekeyed = new ArrayList<>();
         for (Long id : ids.stream().distinct().sorted().toList()) {
             Optional<Memory> found = memories.findByIdForUpdate(id)
                 .filter(row -> row.scope() == MemoryScope.USER && Objects.equals(row.ownerUserId(), user.id()))
@@ -335,11 +339,15 @@ public class MemoryForgetting {
             Memory row = found.get();
             Instant erasedAt = erasedAtOf(row);
             restore(user.id(), row, erasedAt);
-            supersededChain(row.id()).forEach(older -> forgottenAt(older, erasedAt).ifPresent(old -> restore(user.id(), old, erasedAt)));
+            supersededChain(row.id()).forEach(older -> forgottenAt(older, erasedAt).ifPresent(old -> {
+                restore(user.id(), old, erasedAt);
+                rekeyed.add(old.id());
+            }));
             restored.add(row.id());
+            rekeyed.add(row.id());
         }
         // 비웠던 중복 키를 다시 낸다. 에이전트가 남긴 기억만 키를 가졌고, 같은 글의 다른 줄이 그 키를 가졌으면 비운 채 둔다
-        restored.forEach(id -> memories.findById(id)
+        rekeyed.forEach(id -> memories.findById(id)
             .filter(row -> row.entryType() == MemoryEntryType.MEMORY && row.proposedByExecutionId() != null && row.readable())
             .map(row -> texts.proposalDedupKey(row.ownerUserId(), row.title(), row.content()))
             .filter(key -> memories.findIdByProposalDedupKey(key).isEmpty())
