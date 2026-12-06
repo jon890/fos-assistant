@@ -603,9 +603,11 @@ components:
           type: string
         ownerUserId:
           type: integer
+          nullable: true
           format: int64
         groupId:
           type: integer
+          nullable: true
           format: int64
         title:
           type: string
@@ -617,12 +619,15 @@ components:
           type: string
         proposedByExecutionId:
           type: integer
+          nullable: true
           format: int64
         acceptedByUserId:
           type: integer
+          nullable: true
           format: int64
         acceptedAt:
           type: string
+          nullable: true
           format: date-time
         createdAt:
           type: string
@@ -634,6 +639,7 @@ components:
           type: boolean
         sourceAgentName:
           type: string
+          nullable: true
         sourceAgentDeleted:
           type: boolean
         archivable:
@@ -642,8 +648,10 @@ components:
           type: boolean
         documentProposal:
           type: string
+          nullable: true
         proposedDocumentTargetId:
           type: integer
+          nullable: true
           format: int64
         provenance:
           type: array

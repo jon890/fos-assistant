@@ -957,14 +957,18 @@ components:
       properties:
         name:
           type: string
+          nullable: true
         description:
           type: string
+          nullable: true
         skillMdHead:
           type: string
+          nullable: true
         existing:
           type: boolean
         baseDigest:
           type: string
+          nullable: true
         hasScripts:
           type: boolean
         files:
@@ -986,6 +990,7 @@ components:
           type: string
         path:
           type: string
+          nullable: true
     ChangeVisibilityRequest:
       type: object
       properties:

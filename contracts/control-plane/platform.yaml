@@ -17,7 +17,6 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
-      security: []
       summary: GET /api/v1/me
   /api/v1/notifications:
     get:
@@ -212,12 +211,6 @@ paths:
       tags:
       - platform
       operationId: allowed
-      parameters:
-      - name: Authorization
-        in: header
-        required: false
-        schema:
-          type: string
       requestBody:
         content:
           application/json:
@@ -237,19 +230,14 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
-      security: []
+      security:
+      - signInBearer: []
       summary: POST /api/v1/signin/allowed
   /api/v1/signin/completed:
     post:
       tags:
       - platform
       operationId: completed
-      parameters:
-      - name: Authorization
-        in: header
-        required: false
-        schema:
-          type: string
       requestBody:
         content:
           application/json:
@@ -265,7 +253,8 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
-      security: []
+      security:
+      - signInBearer: []
       summary: POST /api/v1/signin/completed
 components:
   schemas:

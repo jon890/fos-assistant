@@ -2171,6 +2171,8 @@ components:
           $ref: '#/components/schemas/Credential'
     Credential:
       type: object
+      nullable: true
+      description: 토큰을 아직 넣지 않았으면 null 이다
       properties:
         prefix:
           type: string

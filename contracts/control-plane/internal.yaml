@@ -224,6 +224,12 @@ paths:
       tags:
       - internal
       operationId: claim
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClaimRequest'
       responses:
         '200':
           description: OK
@@ -478,6 +484,12 @@ paths:
       tags:
       - internal
       operationId: authorize
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthorizeRequest'
       responses:
         '200':
           description: OK
@@ -530,6 +542,8 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - profileBearer: []
       summary: POST /internal/hermes/attachment-inspect
   /internal/hermes/attachment-inspect/validate:
     post:
@@ -551,6 +565,8 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - profileBearer: []
       summary: POST /internal/hermes/attachment-inspect/validate
   /internal/hermes/connector-handoff:
     post:
@@ -577,6 +593,8 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - profileBearer: []
       summary: POST /internal/hermes/connector-handoff
   /internal/hermes/connector-policy:
     post:
@@ -602,6 +620,8 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - profileBearer: []
       summary: POST /internal/hermes/connector-policy
   /internal/hermes/found-links:
     post:
@@ -622,6 +642,8 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - profileBearer: []
       summary: POST /internal/hermes/found-links
   /internal/hermes/generated-image:
     post:
@@ -652,6 +674,8 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - profileBearer: []
       summary: POST /internal/hermes/generated-image
   /internal/hermes/image-source:
     post:
@@ -698,6 +722,8 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - profileBearer: []
       summary: POST /internal/hermes/image-source
   /internal/hermes/run-trace:
     post:
@@ -723,6 +749,8 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - profileBearer: []
       summary: POST /internal/hermes/run-trace
   /internal/hermes/session-bindings/subagent:
     post:
@@ -754,6 +782,8 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - profileBearer: []
       summary: POST /internal/hermes/session-bindings/subagent
   /internal/hermes/session-bindings/subagent/stop:
     post:
@@ -779,6 +809,8 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - profileBearer: []
       summary: POST /internal/hermes/session-bindings/subagent/stop
   /internal/hermes/tool-guard:
     post:
@@ -804,6 +836,8 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - profileBearer: []
       summary: POST /internal/hermes/tool-guard
   /internal/ops/connector-restart:
     get:
@@ -963,6 +997,59 @@ paths:
           description: 브라우저 중계를 쓸 수 없거나 자리가 없다. 본문은 비어 있다
 components:
   schemas:
+    ClaimRequest:
+      type: object
+      description: 본문의 일회성 ticket 이 인증이다. 네 칸 모두 있어야 하고 다른 칸은 받지 않는다
+      additionalProperties: false
+      required:
+      - ticket
+      - tool
+      - argsSha256
+      - scope
+      properties:
+        ticket:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          pattern: ^[\x20-\x7E]+$
+          description: ASCII 만 받는다. 없으면 401 이다
+        tool:
+          type: string
+          minLength: 1
+          maxLength: 128
+        argsSha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        scope:
+          type: object
+          maxProperties: 8
+          description: 키는 영문자로 시작하는 64자 이하의 영숫자와 밑줄이고, 값은 128바이트 이하의 글이다
+          additionalProperties:
+            type: string
+            minLength: 1
+            maxLength: 128
+    AuthorizeRequest:
+      type: object
+      description: 본문의 ticket 이 인증이다. position 은 stage 가 photo 일 때만 있고 그때는 꼭 있어야 한다. 다른 칸은 받지 않는다
+      additionalProperties: false
+      required:
+      - ticket
+      - stage
+      properties:
+        ticket:
+          type: string
+        stage:
+          type: string
+          enum:
+          - start
+          - photo
+          - save
+        position:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 499
+          description: 사진 단계에서 보낼 원고 블록 위치다
     ConnectorSupportProtocol:
       type: string
       enum:

@@ -1179,6 +1179,8 @@ components:
       - time
     LastCheckView:
       type: object
+      nullable: true
+      description: 살펴보기 이력이 없으면 null 이다
       properties:
         status:
           type: string
@@ -1215,6 +1217,7 @@ components:
           type: string
         nextRunAt:
           type: string
+          nullable: true
           format: date-time
         lastCheck:
           $ref: '#/components/schemas/LastCheckView'

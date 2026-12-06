@@ -2865,6 +2865,8 @@ components:
           format: uuid
     DeliveryRef:
       type: object
+      nullable: true
+      description: 결과 전달이 없으면 null 이다
       properties:
         deliveryId:
           type: integer
@@ -2918,6 +2920,8 @@ components:
           description: 이 하위 작업의 모든 실행(손자 포함)이 마친 도구 호출 수
     TaskCardProgress:
       type: object
+      nullable: true
+      description: 진행 글이 없으면 null 이다
       properties:
         text:
           type: string
@@ -2932,9 +2936,11 @@ components:
       properties:
         taskId:
           type: integer
+          nullable: true
           format: int64
         answerExecutionId:
           type: integer
+          nullable: true
           format: int64
         state:
           type: string
@@ -2961,9 +2967,11 @@ components:
             format: uuid
         resultMessageId:
           type: integer
+          nullable: true
           format: int64
         resultExecutionId:
           type: integer
+          nullable: true
           format: int64
         progress:
           $ref: '#/components/schemas/TaskCardProgress'
@@ -3100,7 +3108,8 @@ components:
               type: string
     SubtaskReportView:
       type: object
-      description: 일 카드 줄에 보이는 맡은 에이전트의 마지막 보고다
+      nullable: true
+      description: '일 카드 줄에 보이는 맡은 에이전트의 마지막 보고다. 보고가 없으면 null 이다'
       properties:
         kind:
           type: string
@@ -3141,6 +3150,8 @@ components:
           type: boolean
     SubtaskReportLink:
       type: object
+      nullable: true
+      description: 단추가 없으면 null 이다
       properties:
         label:
           type: string
@@ -3148,6 +3159,8 @@ components:
           type: string
     SubtaskReportSiteLink:
       type: object
+      nullable: true
+      description: 단추가 없으면 null 이다
       properties:
         site:
           type: string
@@ -3171,7 +3184,15 @@ components:
         toolName:
           type: string
         connector:
-          $ref: common.yaml#/components/schemas/ConnectorToolName
+          type: object
+          nullable: true
+          description: 플러그인 도구가 아니면 null 이다
+          properties:
+            service:
+              type: string
+            title:
+              type: string
+              nullable: true
         purpose:
           type: string
           nullable: true
@@ -3904,7 +3925,8 @@ components:
           $ref: '#/components/schemas/ResumeRef'
     ResumeRef:
       type: object
-      description: 아침 브리핑의 [이어 하기] 로 보낸 글의 브리핑 답과 항목이다
+      nullable: true
+      description: '아침 브리핑의 [이어 하기] 로 보낸 글의 브리핑 답과 항목이다. [이어 하기] 로 보낸 글이 아니면 null 이다'
       properties:
         messageId:
           type: integer

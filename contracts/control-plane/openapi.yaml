@@ -547,6 +547,15 @@ components:
       type: http
       scheme: bearer
       description: 서비스끼리 쓰는 Bearer 토큰이다. 사용자 JWT 가 아니다.
+    profileBearer:
+      type: http
+      scheme: bearer
+      description: Hermes profile 마다 발급한 에이전트 토큰이다. /internal/hermes 아래 경로가 쓴다. 사용자 JWT 가 아니다.
+    signInBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 로그인 판정 전용 JWT 다. purpose 클레임이 signin 이어야 하고 사용자 JWT 로는 401 이다.
   schemas:
     ErrorCode:
       $ref: './common.yaml#/components/schemas/ErrorCode'

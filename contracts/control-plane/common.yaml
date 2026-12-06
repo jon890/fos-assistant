@@ -66,6 +66,8 @@ components:
           type: boolean
         status:
           type: string
+          nullable: true
+          description: 바인딩 상태다. bound 가 false 면 null 이다
         restartRequired:
           type: boolean
         applyFailed:
@@ -151,6 +153,7 @@ components:
           type: string
         dueAt:
           type: string
+          nullable: true
           format: date-time
         waiting:
           type: boolean
@@ -165,9 +168,11 @@ components:
           format: date-time
         acceptedAt:
           type: string
+          nullable: true
           format: date-time
         closedAt:
           type: string
+          nullable: true
           format: date-time
     ActionView:
       type: object
