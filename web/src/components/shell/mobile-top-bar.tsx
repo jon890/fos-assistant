@@ -1,11 +1,6 @@
 "use client";
 
-import { cn } from "cn";
-import {
-  AssistantPresence,
-  GLASS_ACTION,
-  PresenceVeil,
-} from "./assistant-presence";
+import { AssistantPresence, PresenceVeil } from "./assistant-presence";
 import type { PresenceFloat, ShellPresence } from "./chat-chrome";
 import type { FaceLook } from "@/lib/jelly-mood";
 
@@ -20,19 +15,19 @@ type Props = {
   presence: ShellPresence;
   /** 위쪽 배치와 누르는 동작이다. 대화 화면이 알린다 */
   float: PresenceFloat;
-  /** 대화 화면이 이름 아래 한 줄과 오른쪽 끝 단추를 그릴 자리다(`TopBarSlot`) */
+  /** 대화 화면이 이름 아래 한 줄을 그릴 자리다(`TopBarSlot`) */
   onSubtitleSlot(node: HTMLElement | null): void;
-  onActionSlot(node: HTMLElement | null): void;
 };
 
 /**
  * 좁은 화면 위쪽이다(single-chat-ui spec REQ6). 넓은 화면에서는 CSS 가 숨긴다.
  *
  * <p>기본 대화(`face` 이고 `float.floating`)는 위 막대가 없다. 대화가 화면 맨 위까지 올라가고, 위쪽 84px 만 흐림과 바탕색
- * 그러데이션으로 옅게 덮은 위에 비서 묶음과 반투명 원 「할 일」 단추가 떠 있다(assistant-presence 스펙 DECISION26).
- * 이 자리는 레이아웃 흐름 밖이라 대화 영역을 밀어내지 않고, 단추와 묶음이 아닌 곳은 누르기를 대화로 통과시킨다. 묶음은 좌우에
- * 같은 폭을 비운 가운데에 두어 가로 가운데가 화면 가운데와 같다. 이력을 읽는 동안(`pending`)과 새 대화 화면(`start`)은 묶음 없이
- * 단추만 둔다(스펙 DECISION21). 그 밖의 화면은 예전처럼 56px 제목 막대가 대화를 밀어낸다.
+ * 그러데이션으로 옅게 덮은 위에 비서 묶음이 떠 있다(assistant-presence 스펙 DECISION26). 오른쪽 위 「할 일」 단추는 없다.
+ * 할 일은 메인 내비게이션의 할 일 화면이 보인다(todo-screen 스펙 REQ6). 이 자리는 레이아웃 흐름 밖이라 대화 영역을 밀어내지
+ * 않고, 묶음이 아닌 곳은 누르기를 대화로 통과시킨다. 묶음은 좌우에 같은 폭을 비운 가운데에 두어 가로 가운데가 화면 가운데와
+ * 같다. 이력을 읽는 동안(`pending`)은 흐림만, 새 대화 화면(`start`)은 아무것도 그리지 않는다(스펙 DECISION21). 그 밖의 화면은
+ * 예전처럼 56px 제목 막대가 대화를 밀어낸다.
  */
 export function MobileTopBar({
   title,
@@ -41,7 +36,6 @@ export function MobileTopBar({
   presence,
   float,
   onSubtitleSlot,
-  onActionSlot,
 }: Props) {
   if (face && float.floating) {
     return (
@@ -59,10 +53,6 @@ export function MobileTopBar({
             titleTestId="top-bar-title"
           />
         ) : null}
-        <div
-          ref={onActionSlot}
-          className={cn(GLASS_ACTION, "absolute top-2 right-3 z-20")}
-        />
       </header>
     );
   }
@@ -77,10 +67,6 @@ export function MobileTopBar({
         </span>
         <div ref={onSubtitleSlot} className="min-w-0" />
       </div>
-      <div
-        ref={onActionSlot}
-        className="flex shrink-0 items-center justify-end gap-1"
-      />
     </header>
   );
 }

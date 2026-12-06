@@ -7,13 +7,6 @@ import type { FaceLook } from "@/lib/jelly-mood";
 const PILL = "presence-glass rounded-full";
 
 /**
- * 오른쪽 위 단추 자리의 반투명 원이다(assistant-presence 스펙 DECISION26). 안에 든 단추가 원을 꽉 채운다.
- * 안이 비면 원도 숨는다. 기본 대화는 「할 일」 단추를 없애(todo-screen 스펙 REQ6) 이 자리가 비어 있다.
- */
-export const GLASS_ACTION =
-  "presence-glass pointer-events-auto flex size-11 items-center justify-center rounded-full empty:hidden [&>button]:size-full [&>button]:rounded-full";
-
-/**
  * 떠 있는 묶음 아래에서 대화 첫 줄이 시작하는 여백이다(assistant-presence 스펙 DECISION26). 대화 화면에 달면 메시지 스크롤 상자가
  * 위 안쪽 여백(12px)에 더한다. 위 막대가 없어 스크롤 상자는 화면 맨 위에서 시작한다. 묶음은 얼굴 위 끝 4px, 60px 얼굴,
  * 8px 겹친 26px 이름 알약, 5px 아래 24px 한 줄 알약이라 바닥이 111px 이고, 8px 를 더한 119px 에 첫 줄이 온다.
