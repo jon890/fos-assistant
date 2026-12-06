@@ -526,7 +526,7 @@ hermes:
   # 사람이 답을 기다리는 실행(대화 turn, 결과 전달, 살펴보기, 배포 뒤 확인)이 끝나기를 기다리는 한도
   run-timeout: 5m
   # 맡긴 자식 실행과 예약 작업이 연 turn 의 한도. run-timeout 보다 짧으면 run-timeout 으로 올린다.
-  # 어느 실행이 어느 한도인지는 docs/features/agent/execution/README.md 의 「실행 한도」 가 갖는다
+  # 어느 실행이 어느 한도인지는 docs/features/agent/execution/flow.md 의 「실행 한도」 가 갖는다
   background-run-timeout: ${HERMES_BACKGROUND_RUN_TIMEOUT:20m}
 
 logging:

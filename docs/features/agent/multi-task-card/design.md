@@ -420,20 +420,20 @@ stateDiagram-v2
 | [대화 안 로그인](../../browser/in-chat-login/README.md) | 하위 작업의 로그인 끝과 다시 로그인은 글이나 대기 메시지 없이 이어 간다 | PR1 |
 | [에이전트 팀 스펙](../agent-team/spec.md) REQ4, DECISION33 와 [README](../agent-team/README.md) 의 결과 도착 줄 | 위임 결과에는 결과 도착 줄과 "결과가 도착했어요" 알림 줄이 없다. 일이 아닌 예약 작업과 먼저 살펴보기의 위임도 같다(DECISION16) | PR1 |
 | [비서 중심 대화 스펙](../../chat/assistant-hub/spec.md) REQ2, REQ10, DECISION26 | 결과는 일마다 결과 답 하나, `/` 스킬 맡기기도 하위 작업이 하나인 일이고 바쁠 때 줄을 선다. 예약 작업과 먼저 살펴보기의 위임 결과도 알림 줄 없이 전한다(DECISION16) | PR1 |
-| [실행 기록과 한도](../execution/README.md) "한도끼리의 관계" 와 [ADR-069](../../../adr/ADR-069-사용자별-동시-실행-한도는-열린-turn-과-도는-실행을-합쳐-사용자-잠금-하나-안에서-센다.md) 의 기본값 | 사용자 한도 5, 하위 작업 4자리, 하위 작업은 거절 대신 줄을 선다, 손자의 판정, 루트당 한도에서 하위 작업을 뺀다. ADR-069 는 값만 개정 줄로 적는다(rule-53) | PR1 |
-| [에이전트 스킬](../agent-skill/README.md) "다른 에이전트에게 맡기기" | 도구 표와 일 하나에 결과 답 하나 | PR1 |
+| [실행 기록과 한도](../execution/flow.md) "한도끼리의 관계" 와 [ADR-069](../../../adr/ADR-069-사용자별-동시-실행-한도는-열린-turn-과-도는-실행을-합쳐-사용자-잠금-하나-안에서-센다.md) 의 기본값 | 사용자 한도 5, 하위 작업 4자리, 하위 작업은 거절 대신 줄을 선다, 손자의 판정, 루트당 한도에서 하위 작업을 뺀다. ADR-069 는 값만 개정 줄로 적는다(rule-53) | PR1 |
+| [에이전트 스킬](../agent-skill/flow.md) "다른 에이전트에게 맡기기" | 도구 표와 일 하나에 결과 답 하나 | PR1 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 새 테이블과 두 칸 | PR1 |
 | [채팅 README](../../chat/chat/README.md) 의 "맡긴 일 카드" | 큰 작업 카드와 줄, 결과 보기, 보고가 있는 끝난 카드는 접지 않음 | PR2-2, PR2-3 |
 | [맡긴 일의 계획과 진행 스펙](../delegated-work/spec.md) REQ4, DECISION7 | 개정 줄로 이 스펙을 가리킨다. 일 카드의 작업 과정은 결과 아래 접히고 조작 줄은 목적으로 보인다 | PR2-3 |
 | [질문 카드 스펙](../delegated-ask/spec.md) 의 범위 | 질문 카드가 일 카드 안에서 그때까지의 보고 아래에 뜬다 | PR2-3 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | `report_text`, `report_key_id`, `work_title_text` 와 암호화 표, `agent_report` 가 실행 기록에 내용을 남기지 않는 도구라는 것 | PR2-1 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | `execution_event.purpose_text`, `purpose_key_id` 와 암호화 표 | PR2-1b |
-| [에이전트 스킬](../agent-skill/README.md) "다른 에이전트에게 맡기기" | `agent_report` 도구와 `agent_delegate_steps` 의 `title` | PR2-1 |
+| [에이전트 스킬](../agent-skill/flow.md) "다른 에이전트에게 맡기기" | `agent_report` 도구와 `agent_delegate_steps` 의 `title` | PR2-1 |
 | [사용자 브라우저](../../browser/user-browser/README.md) 의 "대화 위 화면" | 위 막대 셈 | PR2 |
 | [플러그인 도구 정책](../../connectors/connector-policy/README.md) 의 "도구 호출 판정" | 브라우저 차례로 막는 단계 | PR3 |
 | [대화 안 로그인](../../browser/in-chat-login/README.md) 의 "PR1 로그인 탭과 잠금" | 로그인 탭과 잠금은 10분 그대로이고, 차례는 5분에 넘어가며 넘겨받은 쪽은 탭이 닫힐 때까지 기다린다. 사람의 원격 화면은 차례 줄 밖이다 | PR3 |
 | [대화 안 로그인](../../browser/in-chat-login/README.md) 의 "요구" 와 다시 로그인 | 비서 답의 로그인을 마치면 정해 둔 글이 사용자 메시지로 가지 않고 같은 답이 이어진다. 다시 로그인의 대기 메시지가 없어진다. [대화 안 로그인 스펙](../../browser/in-chat-login/spec.md) 의 해당 결정에 개정 줄을 단다 | PR4 |
-| [에이전트 스킬](../agent-skill/README.md) "다른 에이전트에게 맡기기" | 맡기기 전에 로그인 상태를 보는 도구 설명 | PR4 |
+| [에이전트 스킬](../agent-skill/flow.md) "다른 에이전트에게 맡기기" | 맡기기 전에 로그인 상태를 보는 도구 설명 | PR4 |
 
 ## 실패와 일관성
 

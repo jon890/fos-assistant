@@ -42,7 +42,7 @@
 | `/connections/oauth/callback` | 단추 연결의 서비스 화면에서 돌아오는 주소. 결과를 그 연결 화면으로 넘긴다([`docs/features/connectors/connector-oauth/design.md`](../../docs/features/connectors/connector-oauth/design.md) 의 「웹 화면」) |
 | `/connections/accountbook` | 옛 주소. `/connections/{id}` 로 넘긴다 |
 | `/browser` | 내 브라우저. 만들기, 켜기, 끄기, 지우기와 자동 중지 안내, 켜져 있거나 꺼져 있을 때 로그인 화면(「화면 열기」). `?url=` 은 화면을 열 때 갈 시작 주소이고 `http`, `https` 가 아니면 무시한다. 설정의 「연결」 묶음과 `/connections` 위쪽의 「내 브라우저」 링크로 간다. 원격 화면이 폭과 높이를 다 쓰므로 휴대폰의 아래 탭 바를 숨긴다([`docs/features/browser/user-browser/README.md`](../../docs/features/browser/user-browser/README.md)) |
-| `/files` | 파일 공간. 「내 파일」 목록을 먼저 보이고 「에이전트 작업 폴더」 는 링크로 들어간다. 옛 실행 공간 주소(`?path=`, `?file=`)는 `/files/workspace` 의 같은 자리로 넘긴다. 설정의 「내 데이터」 묶음에서 간다. [`docs/features/agent/workspace/README.md`](../../docs/features/agent/workspace/README.md) 의 「파일 공간」 |
+| `/files` | 파일 공간. "내 파일" 목록을 먼저 보이고 "에이전트 작업 폴더" 는 링크로 들어간다. 옛 실행 공간 주소(`?path=`, `?file=`)는 `/files/workspace` 의 같은 자리로 넘긴다. 설정의 "내 데이터" 묶음에서 간다. [`docs/features/agent/workspace/flow.md`](../../docs/features/agent/workspace/flow.md) 의 "파일 공간" |
 | `/files/workspace` | 에이전트 작업 폴더. 내 에이전트들이 함께 쓰는 실행 공간의 목록, 미리보기, 내려받기, 지우기. `?path=` 는 연 디렉터리이고 `?file=` 은 미리 보는 파일이다 |
 | `/dev-docs` | 개발 문서. 로그인한 모든 사용자. 배포 커밋의 로드맵(`docs/prd.md` 의 「로드맵」)과 문서 목록. 설정의 「도움말」 묶음에서 간다([`docs/features/admin/dev-overview/README.md`](../../docs/features/admin/dev-overview/README.md)) |
 | `/dev-docs/{저장소 경로}` | 개발 문서 하나. 목록에 든 문서만 열고 나머지는 404 다 |

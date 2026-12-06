@@ -13,7 +13,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/chat/`, `web/src/compone
 - 답은 흘러나오며 보이고, 도구와 하위 에이전트가 도는 동안에는 작업 과정이 보인다. 화면을 떠나도 실행은 서버에서 끝까지 돌고 저장된다.
 - 답이 도는 동안 보낸 글은 대기열에 쌓였다가 다음 turn 으로 합쳐 간다. 도는 turn 은 중지할 수 있다.
 - 마지막 답은 다시 생성할 수 있다. 사용자 메시지는 고치지 않는다([ADR-024](../../../adr/ADR-024-메시지-수정을-없애고-중지한-뒤-다시-보낸다.md)).
-- 답마다 그 답을 쓴 에이전트의 이름표(움직이지 않는 젤리 캐릭터, 고른 이모지 배지와 색)와 이름이 붙는다. 대화의 에이전트가 쓴 답은 대화 줄의 에이전트 값으로, 지난 `@` 맡김의 답은 이력의 `answeredBy` 로 그린다. 대화 머리에도 같은 이름표가 있고, 좁은 화면의 잠긴 대화는 이름 글자를 숨기고 이름표만 보인다. 값과 자리는 [에이전트 팀](../../agent/agent-team/README.md) 의 "소개와 할 수 있는 일" 이 갖는다.
+- 답마다 그 답을 쓴 에이전트의 이름표(움직이지 않는 젤리 캐릭터, 고른 이모지 배지와 색)와 이름이 붙는다. 대화의 에이전트가 쓴 답은 대화 줄의 에이전트 값으로, 지난 `@` 맡김의 답은 이력의 `answeredBy` 로 그린다. 대화 머리에도 같은 이름표가 있고, 좁은 화면의 잠긴 대화는 이름 글자를 숨기고 이름표만 보인다. 값과 자리는 [에이전트 팀](../../agent/agent-team/flow.md) 의 "소개와 할 수 있는 일" 이 갖는다.
 - 모든 답은 마크다운 원문을 복사할 수 있고 코드 블록도 따로 복사한다. 좁은 화면에서는 마우스를 올릴 수 없으므로 메시지 동작을 늘 보인다.
 - 답의 마크다운은 줄바꿈 한 번도 줄바꿈으로 보이고, 제목, 표, 인용, 글이 「출처」 인 제목 아래의 출처 절을 따로 꾸미며, ` ```mermaid ` 블록은 그림으로 그린다. 흐르는 중 닫는 줄이 아직 오지 않은 mermaid 블록은 코드로 보이고, 그리지 못하면 원문과 「그림을 그리지 못했어요」 가 보인다. 작업 과정 블록은 같은 모양을 작은 글자로 쓴다. 값과 근거는 [답변 품질](../answer-quality/README.md) 의 「답 모양」 이 갖는다.
 - `MEMBER` 역할은 화면이 그리지 않는 내부 값을 응답으로도 받지 않는다. 아래 「역할에 따라 응답에서 빼는 값」 이 그 표다.
@@ -110,7 +110,7 @@ sequenceDiagram
 ## 시작 화면
 
 비어 있는 기본 대화는 인사와 추천 질문, 가운데 입력창의 시작 화면을 보인다. 이력을 다 읽은 뒤 메시지와 대기 메시지가 없을 때다. 넓은 화면에는 머리 줄(가운데 비서 묶음)이 그대로 있다. 기본 비서가 없으면 `/` 가 다른 주소로 넘기지 않고 그 자리에서 대화 없는 시작 화면을 그린다(spec DECISION18).
-입력창 맨 앞의 `/` 는 스킬 목록을 띄운다([`docs/features/agent/agent-skill/README.md`](../../agent/agent-skill/README.md) 의 「스킬 커맨드로 보낼 때」).
+입력창 맨 앞의 `/` 는 스킬 목록을 띄운다([`docs/features/agent/agent-skill/flow.md`](../../agent/agent-skill/flow.md) 의 "스킬 커맨드로 보낼 때").
 
 **기본 대화의 에이전트는 기본 비서다**([비서 중심 대화](../assistant-hub/README.md) 의 「입구를 비서로 모으기」). 화면 위쪽에는 기본 비서의 이름표만 보이고 고르는 목록이 없다. 주소의 `?agent=` 는 읽지 않는다.
 Control Plane 은 대화 없이 온 보내기, 빈 대화 만들기(`POST /api/v1/chat/conversations`), 스킬 맡기기를 새 대화 대신 요청자의 기본 대화(대화방)로 돌린다([기본 대화 하나 스펙](../single-chat-ui/spec.md) REQ1). 요청의 에이전트 코드는 읽지 않고, 기본 비서가 없으면 `AGENT_NOT_FOUND` 다. 평가가 쓰는 빈 보통 대화(`ChatService.startEmpty`)만 기본 비서로 새로 만들고, 다른 에이전트 코드가 오면 `VALIDATION_FAILED` 로 거절한다(`ConversationEntry`).
@@ -147,7 +147,7 @@ effect cleanup은 번호를 무효화하고 진행 중 표시를 비운다. 개�
 
 ### 추천을 만들 때
 
-추천 질문은 사람이 고치지 않는다. 만드는 때와 규칙은 [`docs/features/agent/agent-skill/README.md`](../../agent/agent-skill/README.md#추천-질문) 가 갖는다.
+추천 질문은 사람이 고치지 않는다. 만드는 때와 규칙은 [`docs/features/agent/agent-skill/README.md`](../../agent/agent-skill/flow.md#추천-질문) 가 갖는다.
 `GET /api/v1/agents/{code}/starters` 는 캐시에 있으면 `READY` 와 추천을, 없으면 `GENERATING` 과 빈 목록을 곧바로 돌려주고 만들기를 따로 시작한다.
 만들기는 그 사용자의 최근 대화 첫 질문들로, 없으면 에이전트의 성격과 도구와 스킬 이름으로 Hermes 실행 하나를 돌린다.
 
@@ -384,7 +384,7 @@ Hermes 에 보낼 때 비어 있는 모델과 effort 는 `/v1/runs` 에서 빼�
 
 ### 메시지 한 줄
 
-`artifacts` 의 규칙은 [`docs/features/chat/attachment/README.md`](../attachment/README.md) 가, `delivery` 의 화면은 [`docs/features/agent/agent-skill/README.md`](../../agent/agent-skill/README.md) 의 「결과 다시 전달」 이 갖는다.
+`artifacts` 의 규칙은 [`docs/features/chat/attachment/README.md`](../attachment/README.md) 가, `delivery` 의 화면은 [`docs/features/agent/agent-skill/flow.md`](../../agent/agent-skill/flow.md) 의 "결과 다시 전달" 이 갖는다.
 `activity` 요약은 답을 만든 실행과 그 아래 자식 실행의 `execution_event` 를 실행 번호 목록으로 한 번에 센다. 대화 하나를 열 때 질의가 답 수만큼 늘지 않게 한다.
 
 - `toolCount` 는 시작과 끝 사건 수 가운데 큰 값이다. 한쪽이 빠져 와도 줄지 않게 한다.
@@ -397,7 +397,7 @@ Hermes 에 보낼 때 비어 있는 모델과 effort 는 `/v1/runs` 에서 빼�
 
 사건의 종류와 싣는 칸은 `ChatEvent` 의 생성 함수가 갖는다. 화면은 이 값만 알고 Hermes 의 원래 사건 이름을 읽지 않는다.
 
-**`delegation` 은 대화 단위 SSE 로만 간다.** turn 이 바로 맡긴 위임의 실행 줄이 생길 때와 끝날 때 한 번씩 낸다. 보낸 turn 이 도는 동안에도 `approval` 처럼 미루지 않는다. 그리는 규칙은 [에이전트 팀](../../agent/agent-team/README.md) 의 「대화 안의 협업」 이 갖는다.
+**`delegation` 은 대화 단위 SSE 로만 간다.** turn 이 바로 맡긴 위임의 실행 줄이 생길 때와 끝날 때 한 번씩 낸다. 보낸 turn 이 도는 동안에도 `approval` 처럼 미루지 않는다. 그리는 규칙은 [에이전트 팀](../../agent/agent-team/flow.md) 의 "대화 안의 협업" 이 갖는다.
 
 **`delegation_activity` 도 대화 단위 SSE 로만 간다.** turn 이 바로 맡긴 실행의 도구 사건 하나이고 칸은 `tool` 사건과 같다. 맡은 실행 번호와 맡은 에이전트의 이름표(`delegation`)를 함께 넣는다. 가리기도 `tool` 과 같다(`DelegationActivityNotifier`, 스펙 [비서 중심 대화](../assistant-hub/spec.md) REQ3).
 
@@ -573,14 +573,14 @@ steer 말풍선이 낀 답은 다시 생성하지 않는다(`MESSAGE_NOT_LATEST`
 | --- | --- |
 | 등록과 해제는 `ChatService` 만 한다. 스트리밍 경로와 한 번에 받는 경로도 등록한다 | 등록되지 않은 turn 은 중지도 `CONVERSATION_BUSY` 도 받지 못한다 |
 | 같은 대화에 도는 turn 이 있는지 보는 것과 등록하는 것을 한 번에 한다 | 둘 사이에 다시 생성 두 개가 함께 들어오면 같은 답을 가리키는 판이 둘 생긴다 |
-| `open` 은 대화에 도는 turn 을 먼저 보고, 그다음 사용자의 turn 자리([`docs/features/agent/execution/README.md`](../../agent/execution/README.md) 의 「세는 방법」)를 얻고, 마지막에 대화 잠금을 잡는다. 자리를 얻다 `USER_BUSY` 가 나면 그 대화에 도는 turn 이 생겼는지 한 번 더 본다 | 같은 대화를 두 요청이 함께 열 때 진 쪽이 `CONVERSATION_BUSY` 를 받아 대기 메시지로 들어가게 한다. 잠금을 잡았다가 되돌리는 순서로 두면 되돌린 잠금이 닫기 리스너를 부르지 않아, 닫힐 때를 기다린 깨우기가 다음 계기까지 미뤄진다 |
+| `open` 은 대화에 도는 turn 을 먼저 보고, 그다음 사용자의 turn 자리([`docs/features/agent/execution/flow.md`](../../agent/execution/flow.md) 의 "세는 방법")를 얻고, 마지막에 대화 잠금을 잡는다. 자리를 얻다 `USER_BUSY` 가 나면 그 대화에 도는 turn 이 생겼는지 한 번 더 본다 | 같은 대화를 두 요청이 함께 열 때 진 쪽이 `CONVERSATION_BUSY` 를 받아 대기 메시지로 들어가게 한다. 잠금을 잡았다가 되돌리는 순서로 두면 되돌린 잠금이 닫기 리스너를 부르지 않아, 닫힐 때를 기다린 깨우기가 다음 계기까지 미뤄진다 |
 | Hermes 에 제출한 직후 run 번호를 등록한다. `AgentRunner` 는 제출 뒤 부르는 콜백으로 알린다 | 대화 실행을 중지할 수 있다 |
 | run 을 등록할 때 이미 중지 표시가 서 있으면 그 자리에서 중지를 보낸다 | `started` 뒤 제출 전에 들어온 중지가 사라지지 않게 한다 |
 | run 마다 중지를 보냈는지 적는다. 다시 부르면 보내지 못한 run 에만 다시 보낸다 | 보내다 실패한 뒤 다시 눌러도 아무 일이 없으면 안 된다 |
 | 중지를 보낸 뒤 스트림이 `assistant.chat.stop-stream-grace` 안에 끝나지 않으면 Control Plane 이 스트림을 닫고 상태 조회로 넘어간다 | 취소된 run 의 스트림이 닫히는지 실제 Hermes 로 확인하지 못했다 |
 
 중지는 루트와 `root_execution_id` 로 찾은 그 아래 실행마다 `POST {profile}/v1/runs/{run_id}/stop` 을 보낸다.
-자식의 에이전트 행이 없으면 로그만 남기고 건너뛰며 루트의 중지는 계속한다([`docs/features/agent/agent-skill/README.md`](../../agent/agent-skill/README.md) 의 「에이전트 만들기와 지우기」).
+자식의 에이전트 행이 없으면 로그만 남기고 건너뛰며 루트의 중지는 계속한다([`docs/features/agent/agent-skill/flow.md`](../../agent/agent-skill/flow.md) 의 "에이전트 만들기와 지우기").
 `agent_delegate` 로 맡긴 자식도 run 번호가 붙을 때 `AgentDelegationService` 가 루트 turn 의 표시에 붙인다.
 turn 이 끝난 뒤에 맡긴 자식은 붙일 표시가 없어 `agent_stop` 으로만 멈춘다.
 
@@ -665,5 +665,5 @@ Hermes 가 끝났다고 답할 때, 404, 닿지 못할 때, 상한을 넘길 때
 | 다시 정하는 동안 그 대화를 연다 | `running` 경로가 그 실행 번호를 돌려준다. 화면은 답을 만드는 중으로 보이고 끝나면 이력을 다시 읽는다. 답 조각은 흐르지 않는다 |
 | 다시 붙은 위임 실행에 `agent_stop` 이 온다 | Hermes 에 중지를 보낸다. 다시 물을 때 취소로 읽혀 `CANCELLED` 로 적힌다 |
 | 끝난 위임 결과 | 부모 대화에는 `result_delivered_at` 이 빈 줄만 전하므로 다시 떠도 한 번만 간다 |
-| 정한 줄이 결과를 전하던 자동 turn 이나 다시 전달 turn 의 부모 실행 줄이다 | 실행 줄을 적는 트랜잭션에서 그 전달 시도도 닫는다. `SUCCEEDED` 는 `SUCCEEDED`, `FAILED` 는 실행 줄의 `error_code` 를 적은 `FAILED`, `CANCELLED` 는 `STOPPED` 다([`docs/features/agent/agent-skill/README.md`](../../agent/agent-skill/README.md) 의 「결과 전달이 끝나지 않았을 때」) |
+| 정한 줄이 결과를 전하던 자동 turn 이나 다시 전달 turn 의 부모 실행 줄이다 | 실행 줄을 적는 트랜잭션에서 그 전달 시도도 닫는다. `SUCCEEDED` 는 `SUCCEEDED`, `FAILED` 는 실행 줄의 `error_code` 를 적은 `FAILED`, `CANCELLED` 는 `STOPPED` 다([`docs/features/agent/agent-skill/flow.md`](../../agent/agent-skill/flow.md) 의 "결과 전달이 끝나지 않았을 때") |
 | 알림 줄만 저장하고 부모 실행 줄이 생기기 전에 내려간 전달 시도 | 실행 줄이 없어 이 정리의 대상이 아니다. `ResultDeliveryRecovery` 가 기동할 때 `FAILED`(`INTERRUPTED`)로 닫고 사용자가 다시 전달한다 |

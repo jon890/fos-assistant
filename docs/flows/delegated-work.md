@@ -60,7 +60,7 @@ flowchart TD
 | 9 이어 가기 | Control Plane | [큰 작업 카드 흐름의 멈춤과 이어 가기](../features/agent/multi-task-card/flow.md#멈춤과-이어-가기) |
 | 10 결과 보고 | Hermes | [큰 작업 카드 흐름의 결과 보고](../features/agent/multi-task-card/flow.md#결과-보고) |
 | 11 마무리와 결과 답 | Control Plane, Hermes | [큰 작업 카드 흐름의 일의 마무리와 결과 답](../features/agent/multi-task-card/flow.md#일의-마무리와-결과-답) |
-| 12 결과 다시 전달 | 화면, Control Plane | [에이전트와 스킬의 결과 다시 전달](../features/agent/agent-skill/README.md#결과-다시-전달) |
+| 12 결과 다시 전달 | 화면, Control Plane | [에이전트와 스킬의 결과 다시 전달](../features/agent/agent-skill/flow.md#결과-다시-전달) |
 
 ## 멈춤과 이어 가기
 

@@ -4,9 +4,9 @@
 - Date: 2026-11-12
 - **decision-type**: `architecture`
 - **areas**: `product, runtime`
-- **현재 규칙의 원본**: [에이전트 팀](../../features/agent/agent-team/README.md) 의 "지난 `@` 맡김", 스펙 [`docs/features/agent/agent-team/spec.md`](../../features/agent/agent-team/spec.md) 의 REQ7 과 DECISION9, DECISION20(사용자 확인 2026-11-10), DECISION21(작성자), 설계 [`design.md`](../../features/agent/agent-team/design.md) 의 "PR4 @ 멘션"
+- **현재 규칙의 원본**: [에이전트 팀](../../features/agent/agent-team/flow.md) 의 "지난 `@` 맡김", 스펙 [`docs/features/agent/agent-team/spec.md`](../../features/agent/agent-team/spec.md) 의 REQ7 과 DECISION9, DECISION20(사용자 확인 2026-11-10), DECISION21(작성자), 설계 [`design.md`](../../features/agent/agent-team/design.md) 의 "PR4 @ 멘션"
 - [ADR-017](ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md) 의 "무엇을 할지는 Hermes 가 정한다" 에 예외 하나를 둔다. 경계와 `agent_*` 도구의 결정은 그대로다.
-- **대체된 부분**: 결정 전체가 대체됐다. `@` 로 새로 맡기는 길은 [비서 중심 대화 스펙](../../features/chat/assistant-hub/spec.md) 의 REQ6 이 없앴다(2026-11-23, ADR 이 아니라 스펙이 대체했다). 서버는 보내기 요청의 `delegateTo` 를 거절한다. 그 전에 남은 맡김을 보이고 다음 turn 에 넣는 동작은 [에이전트 팀](../../features/agent/agent-team/README.md) 의 "지난 `@` 맡김" 이 갖는다. 아래 본문은 당시의 맥락이다.
+- **대체된 부분**: 결정 전체가 대체됐다. `@` 로 새로 맡기는 길은 [비서 중심 대화 스펙](../../features/chat/assistant-hub/spec.md) 의 REQ6 이 없앴다(2026-11-23, ADR 이 아니라 스펙이 대체했다). 서버는 보내기 요청의 `delegateTo` 를 거절한다. 그 전에 남은 맡김을 보이고 다음 turn 에 넣는 동작은 [에이전트 팀](../../features/agent/agent-team/flow.md) 의 "지난 `@` 맡김" 이 갖는다. 아래 본문은 당시의 맥락이다.
 
 ### 결정
 

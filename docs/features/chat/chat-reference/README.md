@@ -21,7 +21,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/chat/reply/`, `web/src/c
 | 집은 사진의 보관 기간이 지났거나 지워졌다. 집은 그림 파일이 없다 | `REPLY_SOURCE_UNAVAILABLE`(409). 아무것도 저장하지 않는다 |
 | 대화 없는 첫 보내기, `@` 맡김과 함께, 사진과 그림을 함께 집었다 | `VALIDATION_FAILED` |
 
-기본 대화의 옮긴 줄(`[옮긴 결과]`, [에이전트 팀](../../agent/agent-team/README.md) 의 "대화방")은 집을 수 있다. 입력 구역은 쓴 사람을 "다른 대화에서 사람 없이 돈 실행" 으로 적고 글을 `<external-data>` 로 감싼다. 그 대화는 기억의 출처 표시에서 바깥 글을 읽은 대화가 된다([기억](../../memory/memory/README.md) 의 "출처 표시").
+기본 대화의 옮긴 줄(`[옮긴 결과]`, [에이전트 팀](../../agent/agent-team/flow.md) 의 "대화방")은 집을 수 있다. 입력 구역은 쓴 사람을 "다른 대화에서 사람 없이 돈 실행" 으로 적고 글을 `<external-data>` 로 감싼다. 그 대화는 기억의 출처 표시에서 바깥 글을 읽은 대화가 된다([기억](../../memory/memory/README.md) 의 "출처 표시").
 
 통과하면 질문 줄의 세 칸에 적는다([`data-schema.md`](../../../../backend/docs/data-schema.md) 의 「chat_message」).
 답을 만드는 중에는 화면이 답장을 보내지 않는다(스펙 DECISION18).

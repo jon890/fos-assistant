@@ -79,7 +79,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/attention/`, `backend/co
 | 항목 | 단추 |
 | --- | --- |
 | 실패한 turn | 「대화 열기」 |
-| 결과 전달 실패 | 「대화 열기」. 다시 전달은 그 대화의 알림 줄 아래 「결과 다시 전달」([`docs/features/agent/agent-skill/README.md`](../../agent/agent-skill/README.md) 의 「결과 다시 전달」)이 한다 |
+| 결과 전달 실패 | "대화 열기". 다시 전달은 그 대화의 알림 줄 아래 "결과 다시 전달"([`docs/features/agent/agent-skill/flow.md`](../../agent/agent-skill/flow.md) 의 "결과 다시 전달")이 한다 |
 | 승인 대기 | 「대화에서 보기」 |
 | Memory 제안 | 「기억에서 보기」 |
 | 할 일 제안 | 「받아들이기」, 「거절」, 「고치기」 |
