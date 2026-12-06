@@ -174,6 +174,7 @@ class McpMemoryToolTest {
                 "agent_status",
                 "agent_stop",
                 "agent_report",
+                "ask_user",
                 "follow_up_propose",
                 "list_media_observations",
                 "record_media_observation",

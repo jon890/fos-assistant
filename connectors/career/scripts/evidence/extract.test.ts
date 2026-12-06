@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { detectFormat, EvidenceExtractError, runEvidenceCommand } from "./extract.ts";
-import { makeDocx, makePdf, makePlainZip, paragraph, SAMPLE_DOCX_BLOCKS, SAMPLE_PDF_LINES, table } from "./test-documents.ts";
+import { makeBrokenZip64, makeDocx, makePdf, makePlainZip, paragraph, SAMPLE_DOCX_BLOCKS, SAMPLE_PDF_LINES, table } from "./test-documents.ts";
 
 let directory: string;
 let errors: string[];
@@ -102,6 +102,19 @@ describe("evidence extract", () => {
     expect(errors[0]).toStartWith("EVIDENCE_UNSUPPORTED: ");
     expect(() => readFileSync(out)).toThrow();
   });
+
+  test("ZIP64 표시만 있고 추가 필드가 없는 깨진 DOCX 도 멈추지 않고 EVIDENCE_UNSUPPORTED 로 1 이다", () => {
+    // 압축 풀기가 끝나지 않으면 같은 프로세스의 테스트 제한 시간이 끊지 못한다. 하위 프로세스로 돌려 10초 뒤 끊고, 테스트 제한 시간은 그보다 길게 둔다.
+    const input = write("broken.docx", makeBrokenZip64());
+    const out = join(directory, "readable", "out.md");
+    const script = `const { runEvidenceCommand } = await import(${JSON.stringify(import.meta.resolve("./extract.ts"))});
+process.exitCode = await runEvidenceCommand(["extract", "--input", ${JSON.stringify(input)}, "--out", ${JSON.stringify(out)}]);`;
+    const result = Bun.spawnSync([process.execPath, "-e", script], { timeout: 10_000, stderr: "pipe" });
+    expect(result.exitedDueToTimeout ?? false).toBe(false);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr.toString()).toStartWith("EVIDENCE_UNSUPPORTED: ");
+    expect(() => readFileSync(out)).toThrow();
+  }, 20_000);
 
   test("글 없는 PDF 와 글 없는 DOCX 는 EVIDENCE_NO_TEXT 로 1 이다", async () => {
     expect((await extract(write("scan.pdf", makePdf([])))).code).toBe(1);

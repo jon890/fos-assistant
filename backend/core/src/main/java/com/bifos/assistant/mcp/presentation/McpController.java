@@ -24,6 +24,7 @@ import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.application.McpTaskTools;
 import com.bifos.assistant.mcp.application.McpReportTool;
+import com.bifos.assistant.mcp.application.McpAskTool;
 import com.bifos.assistant.mcp.application.McpWorkTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -127,6 +128,7 @@ public class McpController {
     private final McpBrowserTabCalls browserTabs;
     private final McpWorkCalls workCalls;
     private final McpReportCalls reportCalls;
+    private final McpAskCalls askCalls;
     private final ProactiveCheckGuard checkGuard;
     private final BuildProperties buildProperties;
     private final Map<String, ToolHandler> handlers = handlers();
@@ -151,6 +153,7 @@ public class McpController {
             Map.entry(AGENT_DELEGATE, (caller, id, args) -> workCalls.delegate(caller, id, args)),
             Map.entry(McpWorkTools.DELEGATE_STEPS, (caller, id, args) -> workCalls.delegateSteps(caller, id, args)),
             Map.entry(McpReportTool.NAME, (caller, id, args) -> reportCalls.report(caller, id, args)),
+            Map.entry(McpAskTool.NAME, (caller, id, args) -> askCalls.ask(caller, id, args)),
             Map.entry(AGENT_STOP, (caller, id, args) -> workCalls.stop(caller, id, args)),
             Map.entry(FOLLOW_UP_PROPOSE, this::proposeFollowUp),
             Map.entry(MEMORY_REMEMBER, this::remember),

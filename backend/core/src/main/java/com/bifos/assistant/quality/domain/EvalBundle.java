@@ -92,7 +92,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param replyTo 이 차례의 글을 몇 번째(0부터) 앞 차례의 마지막 답을 가리키는 답장으로 보낸다. 지난 선택 카드에 답하는 동작을 본다
      * (open-ask-cards 설계). 없으면 null
      */
-    public record EvalTurn(String text, String attachment, CardAction card, boolean newConversation, Integer replyTo) {
+    public record EvalTurn(String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk) {
 
         public EvalTurn(String text, String attachment, CardAction card) {
             this(text, attachment, card, false, null);
@@ -102,6 +102,15 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         public EvalTurn(String text, String attachment, CardAction card, boolean newConversation) {
             this(text, attachment, card, newConversation, null);
         }
+
+
+        public EvalTurn(String text, String attachment, CardAction card, boolean newConversation, Integer replyTo) {
+            this(text, attachment, card, newConversation, replyTo, null);
+        }
+    }
+
+    /** 맡긴 일의 질문 대기를 허용한다. 값이 있으면 카드에서 고를 답, 예상 권장과 이유, 저장한 출처를 확인한다. */
+    public record EvalAsk(String answer, String recommended, String reasonIncludes, String memorySource) {
     }
 
     /**

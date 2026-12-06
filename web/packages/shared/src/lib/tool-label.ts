@@ -231,6 +231,10 @@ const LABELS: Record<string, Label> = {
     running: "한 일을 보고하고 있어요",
     done: "한 일을 보고했어요",
   },
+  ask_user: {
+    running: "질문 카드를 올리고 있어요",
+    done: "질문 카드를 올렸어요",
+  },
   agent_status: {
     running: "맡긴 일을 확인하고 있어요",
     done: "맡긴 일을 확인했어요",

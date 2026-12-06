@@ -2,7 +2,7 @@
 
 상태: 일부 구현
 
-covers: `docs/features/agent/delegated-ask/spec.md`, `docs/features/agent/delegated-ask/design.md`, `backend/core/src/main/java/com/bifos/assistant/orchestration/application/DelegatedAsks.java`, `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedAskAnswers.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/domain/AskContent.java`, `backend/core/src/main/java/com/bifos/assistant/usage/execution/infra/DelegatedAskRepository.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/application/SubtaskRunner.java`, `web/src/lib/delegated-ask.ts`, `web/src/components/chat/delegated-ask-card.tsx`, `web/src/app/api/chat/conversations/[conversationId]/works/[workId]/asks/[askId]/answer/route.ts`
+covers: `docs/features/agent/delegated-ask/spec.md`, `docs/features/agent/delegated-ask/design.md`, `backend/core/src/main/java/com/bifos/assistant/orchestration/application/DelegatedAsks.java`, `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedAskAnswers.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/domain/AskContent.java`, `backend/core/src/main/java/com/bifos/assistant/usage/execution/infra/DelegatedAskRepository.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/application/SubtaskRunner.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpAskTool.java`, `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/WaitingAsksInstructions.java`, `backend/core/src/main/resources/quality/bundles/delegated-ask.json`, `web/src/lib/delegated-ask.ts`, `web/src/components/chat/delegated-ask-card.tsx`, `web/src/app/api/chat/conversations/[conversationId]/works/[workId]/asks/[askId]/answer/route.ts`
 
 비서가 맡긴 일을 하던 에이전트가 확실하지 않은 것을 만나면, 결과 글로 비서에게 돌려주는 대신 왜 묻는지와 선택지, 권장을 갖춘 질문 카드를 그 일의 카드 안에 올리고, 사람이 고른 답을 받아 같은 일을 이어 가는 기능이다.
 사람의 답은 작업 선호로 기억해 다음 같은 종류의 질문에서 권장으로 미리 골라 둔다.
@@ -10,7 +10,15 @@ covers: `docs/features/agent/delegated-ask/spec.md`, `docs/features/agent/delega
 
 ## 지금 동작하는 것
 
-Control Plane 의 저장과 이어 가기, 답 API, 일 카드 안의 질문 카드 화면까지 들어갔다. 질문을 올리는 도구(`ask_user`)가 아직 없어 질문이 생기지 않으므로 사람에게 보이는 동작은 아직 없다.
+하위 작업으로 맡긴 일(대화에서 맡긴 일, `/` 목록에서 스킬을 골라 맡긴 일, 그 안에서 다시 맡긴 실행)은 질문 카드로 묻는다. 예약 작업 turn, 예약 작업의 스킬 맡기기, 아침 브리핑처럼 일을 만들지 않는 맡기기는 아직 묻지 못하고 물을 것을 결과 글에 적는다. 그 맡기기를 일로 올리는 것은 설계의 PR5 다.
+
+- 맡겨서 도는 실행의 지시 끝에 "사람에게 물어야 할 것을 결과 글에 쓰지 않고 `ask_user` 로 묻는다" 가 붙는다. 비서 대화 turn 의 `<ask>` 안내는 그대로다.
+- `ask_user` 는 질문마다 왜 묻는지 한 줄(`why`)을, 선택지가 있는 질문에는 권장(`recommended`)과 그 이유(`reason`)를 받는다. 빠지거나 상한을 넘으면 저장하지 않고 고칠 칸을 적어 거절해 맡은 에이전트가 붙여 다시 부른다. 하위 작업 번호가 없는 실행, 내장 하위 에이전트, 그만두는 중이거나 끝난 일, 이미 물은 실행, 맡긴 실행이 아직 도는 실행은 거절한다. 판정은 사용자 잠금 안에서 질문 저장, 알림과 함께 한다. 인자와 결과는 실행 기록에 남지 않는다.
+- 도구 설명이 묻는 기준을 담는다. 확실하지 않으면 묻고, 묻기 전에 개인 맥락 주제 문서를 읽고, 질문 카드 답에서 넓혀 남긴 선호는 물으며 권장으로 고르고 이유에 기억에서 왔다고 쓰며, 사람이 직접 말해 둔 선호는 묻지 않고 따른다. 비밀값은 묻지 않는다.
+- 비서가 맡긴 답을 쓰며 일을 기다리는 중에 맡은 에이전트가 질문을 올리면 기다림이 바로 풀리고, 비서는 질문을 되풀이하지 않고 카드에서 골라 달라는 한 줄로 답을 끝낸다. `agent_status` 는 질문을 올린 실행의 결과 글 대신 "질문 대기", "답을 받아 이어 가는 중", "끝남" 과 부른 쪽에 맞는 안내를 주고, 일 목록의 줄마다 답을 기다리는 질문의 이름을 감싸서 보인다.
+- 비서의 대화 turn 지시에 그 대화에서 답을 기다리는 질문 목록이 맡은 에이전트가 쓴 글로 감싸여 들어간다. 입력창 글이 그 답이면 카드에서 골라 달라고 하고, 일의 범위를 바꾸는 말이면 고쳐 맡긴다. 비서가 답을 넘기는 도구는 없다.
+- 하위 작업의 승인한 동작이 실패했거나 결과를 모르면, 같은 동작을 바로 다시 시도하지 않고 다른 방법이나 다시 할지를 질문 카드로 물을 수 있다. 거절과 만료 뒤에는 지금처럼 묻지 않고 마무리한다.
+- 블로그 문체 스킬은 정리한 문체를 보이고 질문 카드로 기억할지 묻는다. 기억하기를 고르면 같은 Hermes 세션에서 이어 가며 카드에 보인 문체를 저장한다. 길게 정리한 문체는 완료 결과에 둔다.
 
 - 질문은 물은 실행 줄의 칸(`agent_execution.ask_text` 등)에 사용자 데이터 key 로 암호화해 둔다. 저장하는 트랜잭션에서 질문 알림(`DELEGATED_QUESTION`)을 한 번 만든다. 그 알림은 대화에 알림 줄로 남기지 않는다.
 - 하위 작업의 실행(자신과 손자) 가운데 열린 질문이 있으면 실행이 끝날 때 그 하위 작업은 넘기기, 승인과 같이 멈춘다(`PAUSED`). 하위 작업이 하나인 일도 열린 질문이 있으면 곧바로 카드가 된다.
