@@ -95,7 +95,7 @@ class BrowserReloginTest {
     void setUp() {
         relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, gate, logins, new SavedLoginFill(saved, driver, sites, workLogs),
             mock(ProviderRelogin.class), Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC));
-        tab = new LoginTab("LOGIN", "nid.naver.com", released::incrementAndGet);
+        tab = new LoginTab("LOGIN", "nid.naver.com", released::incrementAndGet, LOGIN_URL, STUCK);
         when(saved.available()).thenReturn(true);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
         when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0, null)));
@@ -109,6 +109,7 @@ class BrowserReloginTest {
         when(driver.judge(eq(OWNER), eq(tab), any())).thenAnswer(call -> new Judged(LoginStep.CREDENTIALS,
             form(LOGIN_URL, 1, "username", "password"), call.getArgument(2)));
         when(driver.close(anyLong(), anyString(), anySet())).thenReturn(true);
+        when(driver.resumeWork(anyLong(), any())).thenReturn(true);
     }
 
 
@@ -138,6 +139,21 @@ class BrowserReloginTest {
         verify(saved).markAttempt(OWNER, "naver.com");
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.USED, null);
         verify(logins).dispose(OWNER, tab);
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭이 호스트를 나가도 작업 탭에 로그인 화면이 남으면 성공을 기록하지 않고 같은 로그인 탭을 넘긴다")
+    void keepsLoginTabWhenWorkIsStillSignedOut() {
+        when(driver.resumeWork(OWNER, tab)).thenReturn(false);
+        fillReturns(new Judged(LoginStep.DONE, form("https://www.naver.com/", 2), progress(Optional.of(LoginStep.CREDENTIALS), 1), true));
+
+        Relogin result = relogin.attempt(OWNER, STUCK, 11L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(result.tab()).isSameAs(tab);
+        verify(saved, never()).record(OWNER, "naver.com", SavedLoginEvent.USED, null);
+        verify(logins, never()).dispose(OWNER, tab);
     }
 
 

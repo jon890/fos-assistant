@@ -16,6 +16,28 @@ public class CardLoginFinish {
     private final BrowserLogins logins;
 
 
+    /** 사람이 휴대폰에서 승인했다고 누르면 남긴 작업 탭부터 확인한다. 아직이면 카드와 로그인 탭을 그대로 둔다. */
+    public void confirmApproval(Long userId, UUID key) {
+        LoginEntry entry = logins.entry(userId, key).orElse(null);
+        if (entry == null || entry.step != LoginStep.SETTLED) {
+            return;
+        }
+        if (!entry.lock.tryLock()) {
+            throw BrowserLogins.busy();
+        }
+        try {
+            if (entry.ended || !entry.pendingApproval()) {
+                return;
+            }
+            if (!logins.confirmApproval(entry)) {
+                throw BrowserLogins.busy();
+            }
+        } finally {
+            entry.lock.unlock();
+        }
+    }
+
+
     /**
      * 그 넘기기의 카드 로그인 기록을 지금 끝낸다. 로그인 탭을 닫고 로그인 잠금을 놓는다. 닫기 뒤에 예약된 끝내기가 한 번 더 불러도 기록이 없어 아무것도 하지 않는다.
      * 잠금이 남은 채 브라우저를 쓰는 확인 도구를 부르면 {@code BROWSER_LOGIN_BUSY} 로 거절되므로, 확인 전에 부른다.

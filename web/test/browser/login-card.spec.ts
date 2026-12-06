@@ -426,16 +426,29 @@ const APPROVAL = {
   actions: [{ id: "0123456789abcdef0123456789abcdef", label: "다른 방법으로 인증", resend: false }],
 };
 
-test("휴대폰 승인을 5분 넘게 기다려도 원격 화면을 저절로 열지 않는다", async ({ page }) => {
+test("5분 뒤 작업 탭이 아직 열리지 않았으면 승인 카드를 두고 다시 누르면 이어 간다", async ({ page }) => {
   await page.clock.install();
   await fakeScreen(page);
-  const { card } = await cardWithLogin(page, SETTLED, []);
+  const { card, closes } = await cardWithLogin(page, SETTLED, []);
   await expect(card).toContainText("휴대폰에서 승인해 주세요");
+  let ready = false;
+  await page.route(`**/handoffs/${ID}/close`, (route) => ready ? route.fallback() : route.fulfill({
+    status: 409,
+    json: { code: "BROWSER_LOGIN_BUSY", message: "" },
+  }));
 
   await page.clock.runFor(5 * 60_000 + 2_000);
 
   await expect(card.getByTestId("login-card-screen")).toHaveCount(0);
-  await expect(card.getByRole("button", { name: "로그인을 마쳤어요" })).toBeVisible();
+  const done = card.getByRole("button", { name: "로그인을 마쳤어요" });
+  await done.click();
+  await expect(card).toContainText("로그인 완료를 기다리고 있어요. 잠시 뒤 다시 눌러 주세요.");
+  expect(closes).toEqual([]);
+
+  ready = true;
+  await done.click();
+  await expect(page.getByTestId("login-card")).toHaveCount(0);
+  expect(closes).toEqual([{ outcome: "DONE" }]);
 });
 
 test("승인 화면이면 안내 글을 글자 그대로, 남은 시간을 1초마다 줄여 보이고 화면의 단추를 카드 단추로 보인다", async ({ page }) => {

@@ -204,27 +204,19 @@ public class BrowserLoginDriver {
     }
 
 
-    /**
-     * 그 탭을 새로 고치고 문서를 다 읽을 때까지(상한 안에서) 기다린다. 다시 로그인한 뒤 에이전트 도구가 같은 탭을 다시 읽기 전에 쓴다. 읽지 못하면 거짓이다.
-     */
+    /** 그 탭을 새로 고치고 문서를 다 읽을 때까지 기다린다. 읽지 못하면 거짓이다. */
     public boolean reload(Long userId, String tab) {
-        return onTab(userId, tab, connection -> {
-            connection.send("Page.reload", Map.of()).join();
-            long deadline = System.nanoTime() + timing.limit().toNanos();
-            while (System.nanoTime() < deadline) {
-                sleep(timing.poll());
-                try {
-                    JsonNode state = connection.send("Runtime.evaluate", Map.of("expression", "document.readyState", "returnByValue", true)).join();
-                    if ("complete".equals(state.path("result").path("value").asString(""))) {
-                        return true;
-                    }
-                } catch (CompletionException ex) {
-                    // 새 문서로 바뀌는 중이다. 다음 차례에 다시 본다
-                    log.debug("reload state read failed kind={}", ex.getClass().getSimpleName());
-                }
-            }
-            return false;
-        }).orElse(false);
+        return onTab(userId, tab, connection -> BrowserLoginWork.reload(connection, timing.poll(), timing.limit())).orElse(false);
+    }
+
+
+    /** 로그인 잠금을 놓기 전에 작업 탭을 열어 로그인 화면이 남아 있는지 본다. */
+    boolean resumeWork(Long userId, LoginTab tab) {
+        if (tab.stuckTab() == null || tab.startUrl() == null) {
+            return true;
+        }
+        return !humans.held(userId) && onTab(userId, tab.stuckTab(), connection -> BrowserLoginWork.resume(this, connection, tab, sites.forUser(userId)))
+            .orElse(false);
     }
 
 
@@ -333,6 +325,11 @@ public class BrowserLoginDriver {
      * 상한을 넘으면 {@link LoginStep#UNKNOWN} 이다.
      */
     Judged await(CdpConnection connection, LoginForm.Progress progress, double origin) {
+        return await(connection, progress, origin, Double.NaN);
+    }
+
+
+    Judged await(CdpConnection connection, LoginForm.Progress progress, double origin, double staleOrigin) {
         Timing time = timing;
         long deadline = System.nanoTime() + time.limit().toNanos();
         Judged last = null;
@@ -355,7 +352,7 @@ public class BrowserLoginDriver {
             seen = form;
             LoginStep step = form.step(progress);
             boolean waiting = form.timeOrigin() == origin && progress.submitted().filter(submitted -> submitted == step).isPresent();
-            if (waiting || form.url().isEmpty() || form.url().startsWith("about:")) {
+            if (waiting || form.timeOrigin() == staleOrigin || form.url().isEmpty() || form.url().startsWith("about:")) {
                 last = null;
                 continue;
             }
@@ -369,7 +366,7 @@ public class BrowserLoginDriver {
                 return new Judged(step, form, progress);
             }
         }
-        return new Judged(LoginStep.UNKNOWN, seen, progress);
+        return new Judged(LoginStep.UNKNOWN, Double.isNaN(staleOrigin) ? seen : null, progress);
     }
 
 
@@ -403,7 +400,7 @@ public class BrowserLoginDriver {
     }
 
 
-    private static LoginForm read(CdpConnection connection) {
+    static LoginForm read(CdpConnection connection) {
         return LoginFormScript.parse(evaluate(connection, isolatedContext(connection), LoginFormScript.EXPRESSION));
     }
 
@@ -450,7 +447,7 @@ public class BrowserLoginDriver {
     }
 
 
-    private static boolean https(String url) {
+    static boolean https(String url) {
         try {
             BrowserTabControl.requireWebAddress(url);
         } catch (IllegalArgumentException ex) {
@@ -489,7 +486,7 @@ public class BrowserLoginDriver {
     }
 
 
-    private static void sleep(Duration duration) {
+    static void sleep(Duration duration) {
         try {
             Thread.sleep(duration);
         } catch (InterruptedException ex) {

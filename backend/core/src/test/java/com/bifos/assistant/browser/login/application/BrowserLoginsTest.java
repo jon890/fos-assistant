@@ -12,7 +12,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -149,6 +148,7 @@ class BrowserLoginsTest {
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));
         when(driver.progress(eq(OWNER), eq("nid.naver.com"), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
         when(driver.close(anyLong(), anyString(), anySet())).thenReturn(true);
+        when(driver.resumeWork(anyLong(), any())).thenReturn(true);
         when(saved.save(eq(OWNER), anyString(), anyString(), any())).thenAnswer(call -> {
             LoginCredentials credentials = call.getArgument(3);
             savedValues.add(new String(credentials.username(), StandardCharsets.UTF_8) + "/" + new String(credentials.password(), StandardCharsets.UTF_8));
@@ -251,7 +251,7 @@ class BrowserLoginsTest {
 
 
     @Test
-    @DisplayName("카드 로그인이 끝나면 로그인 탭을 닫은 뒤 그 탭을 연 멈춘 탭을 새로 고친다")
+    @DisplayName("카드 로그인은 작업 탭을 먼저 확인한 뒤 로그인 탭을 닫는다")
     void finishReloadsStuckTab() {
         UUID key = UUID.randomUUID();
         LoginTab fromStuck = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN, STUCK);
@@ -263,8 +263,27 @@ class BrowserLoginsTest {
         assertThat(logins.submit(OWNER, key, STUCK, filled).step()).isEqualTo(LoginStep.DONE);
 
         var order = inOrder(driver);
+        order.verify(driver).resumeWork(OWNER, fromStuck);
         order.verify(driver).close(OWNER, "LOGIN1", Set.of());
-        order.verify(driver).reload(OWNER, STUCK);
+    }
+
+
+    @Test
+    @DisplayName("상태 읽기가 끝낸 로그인 탭은 카드를 닫을 때 다시 닫지 않는다")
+    void closesFinishedTabOnce() {
+        UUID key = UUID.randomUUID();
+        when(driver.fill(eq(OWNER), eq(tab), any(), any()))
+            .thenReturn(submittedJudged(LoginStep.SETTLED, form(LOGIN, 2), submitted(LoginStep.CREDENTIALS)));
+        logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET));
+        when(driver.judge(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), submitted(LoginStep.CREDENTIALS)));
+
+        assertThat(logins.view(OWNER, key, STUCK).step()).isEqualTo(LoginStep.DONE);
+        logins.end(key, true);
+
+        verify(driver).close(OWNER, "LOGIN1", Set.of());
+        verify(driver, never()).close(eq(OWNER), eq("LOGIN1"), eq(Set.of("username", "password", "code")));
+        assertThat(released).hasValue(1);
     }
 
 
@@ -305,26 +324,27 @@ class BrowserLoginsTest {
 
         verify(driver).reload(OWNER, "WAIT");
         verify(driver, never()).reload(OWNER, "MOVED");
-        verify(driver, times(1)).reload(OWNER, STUCK);
+        verify(driver).resumeWork(OWNER, fromStuck);
+        verify(driver, never()).reload(OWNER, STUCK);
     }
 
 
     @Test
-    @DisplayName("멈춘 탭을 새로 고치지 못해도 카드 로그인은 저장한 끝을 돌려준다")
-    void stuckReloadFailureKeepsDone() {
+    @DisplayName("작업 탭을 열지 못하면 저장하거나 로그인 탭을 닫지 않고 승인을 기다린다")
+    void workFailureKeepsApproval() {
         UUID key = UUID.randomUUID();
         LoginTab fromStuck = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN, STUCK);
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(fromStuck));
-        when(driver.reload(OWNER, STUCK)).thenThrow(new IllegalStateException("cdp"));
+        when(driver.resumeWork(OWNER, fromStuck)).thenReturn(false);
         LoginValues filled = values("username", USER, "password", SECRET);
         when(driver.fill(eq(OWNER), eq(fromStuck), any(), eq(filled)))
             .thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 2), submitted(LoginStep.CREDENTIALS)));
 
         LoginCardState done = logins.submit(OWNER, key, STUCK, filled);
 
-        assertThat(done.step()).isEqualTo(LoginStep.DONE);
-        assertThat(done.notice()).isEqualTo("saved");
-        assertThat(released).hasValue(1);
+        assertThat(done.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(savedValues).isEmpty();
+        assertThat(released).hasValue(0);
     }
 
 
