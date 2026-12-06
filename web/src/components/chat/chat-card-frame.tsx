@@ -28,6 +28,8 @@ export const ChatCardFrame = forwardRef<
     className?: string;
     /** 카드 안 부품이 읽을 CSS 변수다. 로그인 카드의 서비스 색이 여기 온다 */
     style?: CSSProperties;
+    /** 넘기기 카드면 그 넘기기 번호를 `data-handoff-card` 로 남긴다. 대화 흐름의 카드로 가기가 그 카드를 찾는다 */
+    handoffId?: string;
   }
 >(function ChatCardFrame(
   {
@@ -41,6 +43,7 @@ export const ChatCardFrame = forwardRef<
     expanded,
     className,
     style,
+    handoffId,
   },
   ref,
 ) {
@@ -51,6 +54,7 @@ export const ChatCardFrame = forwardRef<
       data-testid={testId}
       data-expanded={expanded}
       data-card-frame=""
+      data-handoff-card={handoffId}
       style={style}
       className={cn(
         "space-y-2 rounded-lg border border-border bg-card p-3 text-sm text-card-foreground",

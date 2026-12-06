@@ -54,8 +54,8 @@ const BRIEFING_LINE = {
   notice: null,
 };
 
-/** 이력 응답 끝에 브리핑 답을 더한다. 이력이 아닌 응답은 그대로 둔다 */
-async function appendBriefing(page: Page, conversationId: string) {
+/** 이력 응답 끝에 브리핑 답을 더한다. `before` 는 브리핑 답 앞에 더할 줄이다. 이력이 아닌 응답은 그대로 둔다 */
+async function appendBriefing(page: Page, conversationId: string, before: Record<string, unknown>[] = []) {
   await page.route(
     `**/api/chat/conversations/${conversationId}/messages/page*`,
     async (route: Route) => {
@@ -69,14 +69,19 @@ async function appendBriefing(page: Page, conversationId: string) {
       }
       await route.fulfill({
         response,
-        json: asPage([...body.messages, BRIEFING_LINE]),
+        json: asPage([...body.messages, ...before, BRIEFING_LINE]),
       });
     },
   );
 }
 
 /** 기본 대화에 질문 하나와 답 하나를 남기고, 이력 끝에 브리핑 답을 더해 다시 연다. 기본 대화 번호를 돌려준다 */
-async function openRoom(page: Page, testInfo: TestInfo, setup?: (roomId: string) => Promise<void>) {
+async function openRoom(
+  page: Page,
+  testInfo: TestInfo,
+  setup?: (roomId: string) => Promise<void>,
+  before: Record<string, unknown>[] = [],
+) {
   await narrow(page, testInfo);
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
@@ -85,7 +90,7 @@ async function openRoom(page: Page, testInfo: TestInfo, setup?: (roomId: string)
   await composer.fill("오늘 날씨 어때?");
   await composer.press("Enter");
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
-  await appendBriefing(page, roomId);
+  await appendBriefing(page, roomId, before);
   await setup?.(roomId);
   await page.reload();
   await expect(page.getByTestId("result-card")).toBeVisible();
@@ -217,6 +222,83 @@ test("다른 대화의 승인이면 다른 대화에서 기다리는 것의 그 
   await resumeButton(page).click();
 
   await expect(line).toBeInViewport();
+});
+
+const ASK_ID = 9_000_000_039;
+const HANDOFF_ID = "0190f5b4-0000-7000-8000-0000000000d7";
+const askCard = (header: string, first: string, second: string) =>
+  ["<ask>", `<question header="${header}">${header}은 무엇으로 할까?</question>`, `<option>${first}</option>`, `<option>${second}</option>`, "</ask>"].join("\n");
+/**
+ * 선택 카드 둘이 긴 글을 사이에 두고 떨어진 답이다. 두 번째 카드 뒤에도 긴 글을 두어, 답 가운데로만 옮기거나 브리핑 답에 머물면 두 카드가 모두
+ * 화면 밖이다
+ */
+const ASK_LINE = {
+  ...BRIEFING_LINE,
+  id: ASK_ID,
+  content: [askCard("우유", "흰 우유", "두유"), "", TAIL, "", askCard("배송", "오늘", "내일"), "", TAIL, "", TAIL].join("\n"),
+};
+
+test("살아 있는 선택 카드면 그 카드가 든 답의 답하지 않은 첫 카드로 간다", async ({ page }, testInfo) => {
+  const roomId = await openRoom(page, testInfo, undefined, [ASK_LINE]);
+  await routeResume(
+    page,
+    (id) => ({
+      outcome: "LIVE",
+      conversationId: id,
+      defaultChat: true,
+      target: { kind: "ask", id: null, messageId: ASK_ID, askIndex: 1 },
+    }),
+    roomId,
+  );
+  const row = page.locator(`[data-message-id="${ASK_ID}"]`);
+  const second = row.locator('[data-testid="ask-card"][data-ask-index="1"]');
+  await expect(second).toBeAttached();
+  await resumeButton(page).scrollIntoViewIfNeeded();
+  await expect(second).not.toBeInViewport();
+
+  await resumeButton(page).click();
+
+  await expect(second).toBeInViewport();
+  await expect(row.locator('[data-testid="ask-card"][data-ask-index="0"]')).not.toBeInViewport();
+});
+
+test("살아 있는 로그인 넘기기면 그 로그인 카드로 스크롤한다", async ({ page }, testInfo) => {
+  const roomId = await openRoom(page, testInfo, async (id) => {
+    await page.route(`**/api/chat/conversations/${id}/handoffs`, (route: Route) =>
+      route.fulfill({
+        json: [
+          {
+            handoffId: HANDOFF_ID,
+            connectorId: "naver-shopping",
+            connectorTitle: "장보기",
+            need: "LOGIN",
+            tab: "tab1",
+            createdAt: new Date().toISOString(),
+            finalAmountKrw: null,
+            expectedTotalKrw: null,
+          },
+        ],
+      }),
+    );
+  });
+  await routeResume(
+    page,
+    (id) => ({
+      outcome: "LIVE",
+      conversationId: id,
+      defaultChat: true,
+      target: { kind: "handoff", id: HANDOFF_ID, messageId: null, askIndex: null },
+    }),
+    roomId,
+  );
+  const card = page.locator(`[data-testid="login-card"][data-handoff-card="${HANDOFF_ID}"]`);
+  await expect(card).toBeAttached();
+  await resumeButton(page).scrollIntoViewIfNeeded();
+  await expect(card).not.toBeInViewport();
+
+  await resumeButton(page).click();
+
+  await expect(card).toBeInViewport();
 });
 
 test("다시 시켰으면 정해 둔 글이 내 말풍선으로 보이고 비서의 답이 시작된다", async ({ page }, testInfo) => {

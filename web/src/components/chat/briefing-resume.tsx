@@ -2,7 +2,9 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
+  useInsertionEffect,
   useRef,
   useState,
   type ReactNode,
@@ -54,35 +56,61 @@ export function AnswerRowContexts({
 /**
  * [이어 하기] 를 부르는 함수다. 아침 브리핑의 멈춘 일 줄은 기본 대화를 쓸 수 있을 때만 이어 하므로 `enabled` 가 거짓이면 null 이다.
  * 다시 시켰으면 응답의 대기 줄로 대기 말풍선을 바꾸고(지난 선택 카드의 답을 대기 줄에 넣을 때와 같은 길), 살아 있는 카드면 그 카드로 간다.
+ * 함수는 한 번 만들어 두고 마지막으로 그린 대기 줄과 메시지 페이지를 쓴다. 그릴 때마다 줄마다의 단추가 다시 그려지지 않게 한다.
  */
 export function useResumeBriefing(
   enabled: boolean,
   pending: PendingQueueControl,
   paging: MessagePaging,
 ): ResumeBriefing | null {
-  if (!enabled) return null;
-  return async (messageId, itemId) => {
-    const result = await pending.adopt(
+  const latest = useRef({ pending, paging });
+  useInsertionEffect(() => {
+    latest.current = { pending, paging };
+  });
+  const run = useCallback<ResumeBriefing>(async (messageId, itemId) => {
+    const result = await latest.current.pending.adopt(
       () => resumeBriefing(messageId, itemId),
       (data) => data.queue,
     );
     if (result.ok)
-      goToLiveCard(result.data, (id) => {
-        void paging.openMessage({ messageId: id }).then((loaded) => {
-          if (loaded) paging.jumpTo(id);
+      goToLiveCard(result.data, (id, askIndex) => {
+        const pages = latest.current.paging;
+        void pages.openMessage({ messageId: id }).then((loaded) => {
+          if (!loaded) return;
+          pages.jumpTo(id);
+          if (askIndex !== null) seekAskCard(id, askIndex);
         });
       });
     return result;
-  };
+  }, []);
+  return enabled ? run : null;
+}
+
+/**
+ * 메시지 목록이 그 답으로 옮긴 뒤(줄에 강조 표시가 붙은 뒤) 그 순번의 선택 카드로 한 번 더 간다. 목록이 답 가운데로 옮기기 전에 카드로 가면
+ * 목록이 다시 답 가운데로 끌어오기 때문이다. 1초 안에 옮기지 않으면 답 자리에 둔다.
+ */
+function seekAskCard(messageId: number, askIndex: number, frames = 60) {
+  const row = document.querySelector<HTMLElement>(
+    `[data-testid="message-scroll"] [data-message-id="${messageId}"]`,
+  );
+  if (row?.dataset.highlight === "true") {
+    scrollToFlowTodo(null, { message: messageId, askIndex });
+    return;
+  }
+  if (frames > 0)
+    window.requestAnimationFrame(() =>
+      seekAskCard(messageId, askIndex, frames - 1),
+    );
 }
 
 /**
  * 살아 있는 카드로 간다. 기본 대화 밖이면 "다른 대화에서 기다리는 것" 의 그 대화 줄로, 선택 카드는 받지 않은 앞 기록이어도 그 카드가 든 답을 열어
- * 간다. 승인은 그 카드로 스크롤만 하고 결정하지 않는다(resume-yesterday 스펙 REQ6).
+ * 답하지 않은 첫 카드로 간다. 승인은 그 카드로 스크롤만 하고 결정하지 않는다(resume-yesterday 스펙 REQ6).
  */
 export function goToLiveCard(
   result: ResumeResult,
-  openAnswer: (messageId: number) => void,
+  openAnswer: (messageId: number, askIndex: number | null) => void,
 ): void {
   // 화면에 메시지 목록은 기본 대화 하나뿐이라 대화 번호 없이 찾는다.
   const conversationId = null;
@@ -91,7 +119,7 @@ export function goToLiveCard(
   if (result.defaultChat === false && result.conversationId) {
     scrollToFlowTodo(conversationId, { elsewhere: result.conversationId });
   } else if (target.kind === "ask" && target.messageId !== null) {
-    openAnswer(target.messageId);
+    openAnswer(target.messageId, target.askIndex);
   } else if (target.kind === "approval" && target.id !== null) {
     scrollToFlowTodo(conversationId, { approval: target.id });
   } else if (target.kind === "handoff" && target.id !== null) {
