@@ -153,7 +153,7 @@ public class TaskKnowledge {
         if (memory.revision() != expectedRevision) {
             throw new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, "the document revision has changed");
         }
-        return memoryService.revise(user, memory, content, memory.retrieval());
+        return memoryService.reviseDocument(user, memory, content);
     }
 
 

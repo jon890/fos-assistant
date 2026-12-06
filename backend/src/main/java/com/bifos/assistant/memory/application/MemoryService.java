@@ -126,7 +126,12 @@ public class MemoryService {
     @Transactional
     public Memory reviseDocument(CurrentUser user, Long id, String content, int expectedRevision) {
         Memory memory = lockedDocument(user, id, expectedRevision);
-        return revisionWriter.reviseOnScreen(user, memory, content, null, memory.retrieval());
+        return reviseDocument(user, memory, content);
+    }
+
+
+    public Memory reviseDocument(CurrentUser user, Memory locked, String content) {
+        return revisionWriter.reviseOnScreen(user, locked, content, null, locked.retrieval());
     }
 
 
@@ -186,10 +191,7 @@ public class MemoryService {
     }
 
 
-    /**
-     * 한 항목이 그 접근 범위의 {@code memory_read} 로 읽히는 항목인가. {@link #bodyFor} 가 같은 판정을 쓴다. 대체된 항목은 읽히지 않는다(ADR-20261202
-     * / table-drop-steps).
-     */
+    /** memory_read 가 범위와 collection 을 확인한 뒤 읽을 수 있는 버전인가. */
     public boolean readableByTool(Memory memory, MemoryAccess access) {
         return MemoryQueries.notTaskKnowledge(memory) && memory.status() == MemoryStatus.ACCEPTED
             && memory.retrieval() == MemoryRetrieval.SEARCH
@@ -386,8 +388,7 @@ public class MemoryService {
     }
 
 
-    /** 요청자가 잠가 확인한 항목의 본문과 이력을 함께 바꾼다. */
-    public Memory revise(CurrentUser user, Memory memory, String content, MemoryRetrieval retrieval) {
+    Memory revise(CurrentUser user, Memory memory, String content, MemoryRetrieval retrieval) {
         return revisionWriter.revise(user, memory, content, retrieval);
     }
 

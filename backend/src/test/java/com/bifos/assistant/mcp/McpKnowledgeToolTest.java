@@ -362,7 +362,7 @@ class McpKnowledgeToolTest {
         CurrentUser other = new CurrentUser(-1L, "other@example.com", "다른 사용자", dad.groupId(), UserRole.ADMIN);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> taskKnowledge.revisions(other, row.id()))
             .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.MEMORY_NOT_FOUND));
-        taskKnowledge.revise(owner, row.id(), row.revision(), "새 개인 요령");
+        assertThat(taskKnowledge.revise(owner, row.id(), row.revision(), "새 개인 요령").provenance().isEmpty()).isTrue();
         call("task_knowledge_result", outcome.put("outcome", "failed"));
         assertThat(only().failureCount()).isZero();
         assertThat(taskKnowledge.revisions(owner, row.id())).singleElement()
