@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
+import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
 import com.bifos.assistant.memory.application.MemoryTextMigration;
@@ -101,6 +102,9 @@ class MemoryEncryptionTest {
     MemorySources sources;
 
     @Autowired
+    MemoryProvenanceLinks provenanceLinks;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -145,7 +149,7 @@ class MemoryEncryptionTest {
     private List<MemoryView> listOf(CurrentUser user) {
         CurrentUserProvider currentUser = Mockito.mock(CurrentUserProvider.class);
         Mockito.when(currentUser.require()).thenReturn(user);
-        return new MemoryController(memories, context, sources, currentUser, knowledge).readable();
+        return new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks).readable();
     }
 
 
@@ -473,11 +477,11 @@ class MemoryEncryptionTest {
             Instant.parse("2026-11-20T00:00:00Z"));
         Memory document = Memory.document(1L, "core", "doc", TITLE, FIRST, Instant.parse("2026-11-20T00:00:00Z"));
 
-        assertThatThrownBy(() -> group.revise(SECOND, SUMMARY, null, MemoryRetrieval.SEARCH, null, Instant.now()))
+        assertThatThrownBy(() -> group.revise(group.title(), SECOND, SUMMARY, null, MemoryRetrieval.SEARCH, null, Instant.now()))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> document.revise(SECOND, SUMMARY, null, MemoryRetrieval.SEARCH, null, Instant.now()))
+        assertThatThrownBy(() -> document.revise(document.title(), SECOND, SUMMARY, null, MemoryRetrieval.SEARCH, null, Instant.now()))
             .isInstanceOf(IllegalArgumentException.class);
-        group.revise(SECOND, "", null, MemoryRetrieval.SEARCH, null, Instant.now());
+        group.revise(group.title(), SECOND, "", null, MemoryRetrieval.SEARCH, null, Instant.now());
         assertThat(group.summary()).isEmpty();
     }
 

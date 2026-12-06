@@ -30,6 +30,9 @@ public final class WithheldToolContent {
     /** 기억을 남기는 Control Plane MCP 도구 이름의 끝이다. 인자에 사람에 관한 사실이 실린다(ADR-20261204 / memory-auto-save). */
     public static final String MEMORY_REMEMBER_TOOL_SUFFIX = "memory_remember";
 
+    /** 기억을 지우는 Control Plane MCP 도구 이름의 끝이다. 인자에 지우고 남길 본문이 실린다. */
+    public static final String MEMORY_FORGET_TOOL_SUFFIX = "memory_forget";
+
     /** 지식 문서를 쓰는 도구다. 인자에 사용자의 목표와 선호가 실린다(ADR-20261203 / personal-knowledge). 정확한 이름과 {@code __} 뒤 이름만 가린다. */
     public static final List<String> KNOWLEDGE_TOOLS = List.of("knowledge_write", "knowledge_archive");
 
@@ -73,12 +76,16 @@ public final class WithheldToolContent {
 
 
     /**
-     * 사람에 관한 사실을 인자로 남기는 도구({@code memory_remember}, 지식 문서 도구, 맡은 에이전트의 보고 {@code agent_report})인가. 시작과 끝 사건 모두
-     * 내용을 남기지 않는다. 보고의 칸 값에는 이메일이나 전화번호가 들어올 수 있다(docs/features/agent/multi-task-card/spec.md 의 DECISION44).
+     * 사람에 관한 사실을 인자로 남기는 도구({@code memory_remember}, {@code memory_forget}, 지식 문서 도구, 맡은 에이전트의 보고 {@code agent_report})인가.
+     * 시작과 끝 사건 모두 내용을 남기지 않는다. {@code memory_forget} 은 남길 본문이 인자에 들어 있고, 보고의 칸 값에는 이메일이나 전화번호가 들어올 수 있다
+     * (docs/features/agent/multi-task-card/spec.md 의 DECISION44).
      */
     public static boolean remembers(String toolName) {
         return toolName != null
-            && (toolName.endsWith(MEMORY_REMEMBER_TOOL_SUFFIX) || named(toolName, KNOWLEDGE_TOOLS) || named(toolName, REPORT_TOOLS));
+            && (toolName.endsWith(MEMORY_REMEMBER_TOOL_SUFFIX)
+                || toolName.endsWith(MEMORY_FORGET_TOOL_SUFFIX)
+                || named(toolName, KNOWLEDGE_TOOLS)
+                || named(toolName, REPORT_TOOLS));
     }
 
 

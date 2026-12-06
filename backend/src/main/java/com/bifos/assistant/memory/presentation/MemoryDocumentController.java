@@ -1,7 +1,9 @@
 package com.bifos.assistant.memory.presentation;
 
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
+import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
 import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.application.dto.ProvenanceLink;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.presentation.MemoryDtos.CollectionView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.CreateDocumentRequest;
@@ -13,6 +15,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -34,12 +37,16 @@ public class MemoryDocumentController {
     private final MemoryService memories;
     private final CurrentUserProvider currentUser;
     private final KnowledgeDocuments knowledge;
+    private final MemoryProvenanceLinks provenance;
 
 
     @GetMapping("/memory-documents")
     public List<DocumentSummaryView> list() {
-        return memories.documentsOf(currentUser.require()).stream()
-            .map(DocumentSummaryView::from)
+        CurrentUser user = currentUser.require();
+        List<Memory> documents = memories.documentsOf(user);
+        Map<Long, List<ProvenanceLink>> byProvenance = provenance.of(user, documents);
+        return documents.stream()
+            .map(document -> DocumentSummaryView.from(document, byProvenance.get(document.id())))
             .toList();
     }
 

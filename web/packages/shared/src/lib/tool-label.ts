@@ -78,10 +78,10 @@ const LABELS: Record<string, Label> = {
     running: "끝낼 할 일을 찾고 있어요",
     done: "끝낼 할 일을 확인했어요",
   },
-  // 지우기는 승인 카드만 만든다. 지운 것처럼 읽히지 않게 쓴다.
+  // 승인 카드 없이 바로 지운다. 거절되면 줄 머리 글이 실패로 바뀐다.
   memory_forget: {
-    running: "기억 삭제 승인을 요청하고 있어요",
-    done: "기억 삭제 승인을 요청했어요",
+    running: "기억을 지우고 있어요",
+    done: "기억 지우기를 마쳤어요",
   },
   content_draft_preview: {
     running: "원고 미리보기를 만들고 있어요",

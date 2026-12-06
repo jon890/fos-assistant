@@ -26,8 +26,10 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
+import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
+import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -409,10 +411,14 @@ public final class ChatDtos {
         List<String> replacedTitles,
         boolean document,
         String documentKey,
-        boolean archive) {
+        boolean archive,
+        boolean undoable) {
         static MemoryCaptureView from(CapturedMemory captured, Long answerExecutionId) {
             var capture = captured.capture();
             var memory = captured.memory();
+            if (MemoryCaptureKind.forgetting(capture.kind())) {
+                return forgotten(captured, answerExecutionId);
+            }
             return new MemoryCaptureView(
                 capture.id(),
                 memory.id(),
@@ -428,7 +434,33 @@ public final class ChatDtos {
                 captured.replacedTitles(),
                 memory.entryType() == MemoryEntryType.DOCUMENT,
                 memory.documentKey(),
-                memory.retrieval() == MemoryRetrieval.ARCHIVE);
+                memory.retrieval() == MemoryRetrieval.ARCHIVE,
+                captured.undoable());
+        }
+
+
+        /** 지우기 기록은 본문을 내지 않는다. 제목은 줄이 남아 있을 때만 내고, 통째 지운 줄이나 확정해 없는 줄은 상태가 {@code FORGOTTEN} 이다. */
+        private static MemoryCaptureView forgotten(CapturedMemory captured, Long answerExecutionId) {
+            var capture = captured.capture();
+            var memory = captured.memory();
+            boolean present = memory != null && memory.readable();
+            return new MemoryCaptureView(
+                capture.id(),
+                capture.memoryId(),
+                capture.executionId(),
+                answerExecutionId,
+                capture.kind().name(),
+                memory == null ? MemoryStatus.FORGOTTEN.name() : memory.status().name(),
+                present ? memory.title() : "",
+                "",
+                false,
+                capture.externalRead(),
+                capture.createdAt(),
+                List.of(),
+                memory != null && memory.entryType() == MemoryEntryType.DOCUMENT,
+                memory == null ? null : memory.documentKey(),
+                false,
+                captured.undoable());
         }
     }
 

@@ -284,6 +284,8 @@ test("대화에서 보기는 받지 않은 앞 기록의 답을 받아 열고 �
             startedAt: "2026-12-04T00:00:00Z",
             handoffIds: [],
             approvalIds: [],
+            subtasks: [],
+            workTitle: null,
             resultMessageId: null,
             resultExecutionId: null,
           },

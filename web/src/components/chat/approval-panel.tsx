@@ -2,7 +2,7 @@
 
 import { Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { LoginApproval } from "@/lib/handoff-login";
+import { approvalActionText, type LoginApproval } from "@/lib/handoff-login";
 import { BRAND_BUTTON, LARGE_OUTLINE } from "./login-card-parts";
 
 /** 초를 `m:ss` 로 적는다. */
@@ -102,11 +102,12 @@ export function ApprovalPanel({
               key={action.id}
               type="button"
               variant="outline"
-              className={`${LARGE_OUTLINE} justify-center`}
+              // 화면 글은 자르지 않고 줄을 바꿔 다 보인다
+              className={`${LARGE_OUTLINE} h-auto min-h-12 justify-center py-2.5 text-center whitespace-normal`}
               disabled={busy}
               onClick={() => onAction(action.id)}
             >
-              {action.label}
+              {approvalActionText(action)}
             </Button>
           ))}
         </div>

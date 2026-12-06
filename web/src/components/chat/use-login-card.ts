@@ -17,8 +17,9 @@ import {
 } from "@/lib/handoff-login";
 import { useLoginShare, type LoginShared } from "./use-login-share";
 
-/** 휴대폰 승인을 기다리는 동안 다시 읽는 간격이다. */
-const SETTLED_POLL_MS = 2_000;
+/** 펼친 카드가 끝나지 않은 단계에서 다시 읽는 간격이다. 화면을 읽는 중(`JUDGING`)이면 더 자주 읽는다. */
+const POLL_MS = 2_000;
+const JUDGING_POLL_MS = 1_000;
 /** 승인 카드의 남은 시간을 줄여 보이는 간격이다. */
 const TICK_MS = 1_000;
 /** 끝난 안내를 보인 뒤 카드를 닫기까지의 틈이다. */
@@ -31,7 +32,8 @@ const INITIAL_RETRY_MAX = 5;
 export type LoginValues = Partial<Record<LoginField, string>>;
 
 /**
- * 로그인 카드의 상태를 읽고 값을 제출한다. 처음 그릴 때 한 번 읽고, 휴대폰 승인을 기다리는 동안 2초마다 다시 읽는다. 끝이면 안내를 보인 뒤
+ * 로그인 카드의 상태를 읽고 값을 제출한다. 처음 그릴 때 한 번 읽고, 펼친 카드가 끝나지 않은 단계면 2초(화면을 읽는 중이면 1초)마다 다시
+ * 읽는다. 사이트 화면이 승인이나 인증번호로 바뀌면 칸을 보이던 카드도 바뀐다. 끝이면 안내를 보인 뒤
  * `onFinished` 를 부른다. 승인 화면이면 남은 시간을 1초마다 줄여 보인다. 원격 화면은 어느 단계에서도 저절로 열지 않고 사람이 단추를 누를 때만
  * 연다. 제출 뒤 칸을 알아보지 못해도 카드가 큰 「화면에서 직접 할게요」 를 보일 뿐이다(스펙 DECISION64). 화면을 열 때는 서버가 로그인 탭에 제출
  * 감지를 걸고 그 탭(`screenTab`)을 돌려준다. 화면의 「다 했어요」 는 서버가 받은 값을 저장하거나, 못 받았으면 `reenter` 로 칸을 다시 보인다.
@@ -43,6 +45,7 @@ export function useLoginCard(
   onFinished: () => void,
   onScreen: () => void,
   expanded: boolean,
+  screenOpen: boolean,
   shared?: LoginShared,
 ) {
   const { state, sending, setState, setSending, sharedRev } = useLoginShare(
@@ -153,14 +156,21 @@ export function useLoginCard(
   }, []);
 
   const settled = state?.step === "SETTLED";
-  useStatePolling(
-    conversationId,
-    handoffId,
-    settled,
-    state?.notice === "relogging",
-    token,
-    accept,
-  );
+  const relogging = state?.notice === "relogging";
+  // 접힌 카드와 보내는 중에는 읽지 않는다. 다시 로그인하는 중은 아래 따로 읽는다.
+  // 원격 화면이 열려 있으면 읽지 않는다. 읽은 끝으로 카드가 닫히면 「다 했어요」 가 받은 값을 저장하지 못한다
+  const pollMs =
+    !expanded ||
+    screenOpen ||
+    sending ||
+    relogging ||
+    !state ||
+    state.step === "DONE"
+      ? null
+      : state.step === "JUDGING"
+        ? JUDGING_POLL_MS
+        : POLL_MS;
+  useStatePolling(conversationId, handoffId, pollMs, relogging, token, accept);
 
   const fields = state?.fields ?? [];
   const ready =
@@ -325,19 +335,19 @@ function useApprovalRequests(
 }
 
 /**
- * 휴대폰 승인을 기다리는 동안(`settled`)과 저장한 로그인으로 다시 로그인하는 동안(`relogging`) 2초마다 카드 상태를 다시 읽는다. 읽기를 시작한 뒤
- * 사람의 요청이 있었으면(`token` 이 바뀌었으면) 그 응답은 버린다.
+ * 펼친 카드가 끝나지 않은 단계면 `pollMs` 마다, 저장한 로그인으로 다시 로그인하는 동안(`relogging`) 2초마다 카드 상태를 다시 읽는다. 읽기를
+ * 시작한 뒤 사람의 요청이 있었으면(`token` 이 바뀌었으면) 그 응답은 버린다(rule-68).
  */
 function useStatePolling(
   conversationId: string,
   handoffId: string,
-  settled: boolean,
+  pollMs: number | null,
   relogging: boolean,
   token: () => string,
   accept: (next: LoginCardState, submitted: boolean) => void,
 ) {
   useEffect(() => {
-    if (!settled) return;
+    if (pollMs === null) return;
     let alive = true;
     const timer = window.setInterval(() => {
       const started = token();
@@ -345,12 +355,12 @@ function useStatePolling(
         if (alive && result.ok && started === token())
           accept(result.state, false);
       });
-    }, SETTLED_POLL_MS);
+    }, pollMs);
     return () => {
       alive = false;
       window.clearInterval(timer);
     };
-  }, [accept, conversationId, token, handoffId, settled]);
+  }, [accept, conversationId, token, handoffId, pollMs]);
 
   // 저장한 로그인으로 다시 로그인하는 동안은 끝나기를 되풀이해 읽는다. 실패하면 카드가 그 단계로 바뀌고, 마치면 넘기기가 닫혀 카드가 사라진다
   useEffect(() => {
@@ -363,7 +373,7 @@ function useStatePolling(
         if (!result.ok) window.clearInterval(timer);
         else if (started === token()) accept(result.state, false);
       });
-    }, SETTLED_POLL_MS);
+    }, POLL_MS);
     return () => {
       alive = false;
       window.clearInterval(timer);

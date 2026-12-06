@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
+import com.bifos.assistant.memory.application.MemoryForgetting;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
@@ -51,6 +52,7 @@ class DeployCheckCleaner {
     private final ArtifactVaultFinder vaultFinder;
     private final MemoryService memories;
     private final MemoryCaptureService captures;
+    private final MemoryForgetting forgetting;
     private final EvaluationUserService evaluationUsers;
     private final QualityRunRepository runs;
     private final DeployCheckRuns runWrites;
@@ -123,7 +125,7 @@ class DeployCheckCleaner {
         }
         Map<Long, List<CapturedMemory>> byMemory = new LinkedHashMap<>();
         for (CapturedMemory row : captured) {
-            byMemory.computeIfAbsent(row.memory().id(), id -> new ArrayList<>()).add(row);
+            byMemory.computeIfAbsent(row.capture().memoryId(), id -> new ArrayList<>()).add(row);
         }
         boolean all = true;
         for (Map.Entry<Long, List<CapturedMemory>> entry : byMemory.entrySet()) {
@@ -138,7 +140,15 @@ class DeployCheckCleaner {
     }
 
 
-    private void forget(CurrentUser evaluation, Long memoryId, List<CapturedMemory> rows) {
+    private void forget(CurrentUser evaluation, Long memoryId, List<CapturedMemory> all) {
+        List<CapturedMemory> rows = all.stream().filter(row -> !MemoryCaptureKind.forgetting(row.capture().kind())).toList();
+        if (rows.size() < all.size()) {
+            // 평가 대화가 지운 기억은 지우기를 바로 확정한다. 통째로 지운 줄은 여기서 없어지고, 일부 지운 줄은 남은 기록대로 되돌린다
+            forgetting.settle(memoryId);
+            if (rows.isEmpty() || all.stream().anyMatch(row -> row.memory() == null || row.memory().status() == MemoryStatus.FORGOTTEN)) {
+                return;
+            }
+        }
         List<Long> updates = rows.stream()
             .filter(row -> MemoryCaptureKind.revised(row.capture().kind()))
             .map(row -> row.capture().id())

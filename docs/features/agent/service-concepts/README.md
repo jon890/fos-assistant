@@ -7,7 +7,7 @@
 covers: `backend/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpConnectorListTool.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpTaskTools.java`, `backend/src/main/java/com/bifos/assistant/task/application/TaskAgentRequests.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/ControlPlaneApprovals.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpFollowUpTools.java`, `backend/src/main/java/com/bifos/assistant/followup/application/FollowUpAgentRequests.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpMemoryForgetTool.java`, `backend/src/main/java/com/bifos/assistant/memory/application/MemoryForgetting.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpConnectorAttachTool.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/ConnectorAttachRequester.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/ConnectorAttachRunner.java`, `backend/src/main/resources/quality/bundles/service-concepts.json`, `backend/src/main/java/com/bifos/assistant/chat/artifact/application/ArtifactService.java`
 
 요구와 결정은 스펙 [`service-concepts/spec.md`](spec.md), 구조는 설계 [`service-concepts/design.md`](design.md) 가 갖는다.
-모든 실행의 공통 지시문에 개념 목록이 들고, 에이전트는 직접 못 하는 기능을 그 화면 링크로 안내한다. 에이전트는 예약 작업을 바로 만들고 고치고 멈추고 다시 켜며, 사용자가 시킨 할 일을 바로 적고 끝낸다. 예약 작업 지우기, 기억 지우기, 이미 연결한 서비스를 지금 에이전트에 붙이는 일은 승인 카드로 한다.
+모든 실행의 공통 지시문에 개념 목록이 들고, 에이전트는 직접 못 하는 기능을 그 화면 링크로 안내한다. 에이전트는 예약 작업을 바로 만들고 고치고 멈추고 다시 켜며, 사용자가 시킨 할 일을 바로 적고 끝낸다. 예약 작업 지우기와 이미 연결한 서비스를 지금 에이전트에 붙이는 일은 승인 카드로 한다. 기억 지우기는 사용자가 직접 청하면 카드 없이 바로 한다([기억](../../memory/memory/README.md) 의 "대화에서 기억 지우기").
 
 ## 개념 목록
 
@@ -31,7 +31,7 @@ covers: `backend/src/main/java/com/bifos/assistant/context/application/ServiceCo
 
 ## 할 일과 기억 도구
 
-`follow_up_propose` 는 사용자가 직접 시킨 할 일(`requested`)을 바로 챙기는 상태로 만들고, 스스로 판단한 할 일과 살펴보기, 맡긴 실행, 바깥 글을 읽은 대화의 할 일은 제안으로 남긴다. `follow_up_list` 와 `follow_up_done` 이 챙기는 할 일을 읽고 끝낸다. `memory_forget` 은 「기억 지우기」 승인 카드를 띄우고, 승인하면 지운 뒤 알림 줄만 남긴다. 실행 출처의 판정, 대상 찾기, 카드 줄은 [설계](design.md) 의 「PR3 할 일과 기억 도구」 가 갖는다.
+`follow_up_propose` 는 사용자가 직접 시킨 할 일(`requested`)을 바로 챙기는 상태로 만들고, 스스로 판단한 할 일과 살펴보기, 맡긴 실행, 바깥 글을 읽은 대화의 할 일은 제안으로 남긴다. `follow_up_list` 와 `follow_up_done` 이 챙기는 할 일을 읽고 끝낸다. `memory_forget` 은 사용자가 직접 청한 turn 에서 승인 카드 없이 지운다([기억](../../memory/memory/README.md) 의 "대화에서 기억 지우기"). 할 일 도구의 실행 출처 판정은 [설계](design.md) 의 "PR3 할 일과 기억 도구" 가 갖는다.
 
 ## 평가 세트
 

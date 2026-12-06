@@ -11,7 +11,9 @@ export type LoginStep =
   | "WRONG"
   | "DONE"
   | "SETTLED"
-  | "UNKNOWN";
+  | "UNKNOWN"
+  | "JUDGING"
+  | "NOT_LOGIN";
 
 export type LoginField = "username" | "password" | "code";
 
@@ -23,12 +25,32 @@ export type LoginNotice =
   | "reenter"
   | "relogging";
 
-/** 승인 카드의 단추다. `id` 는 그 문서와 단추에 묶인 번호이고, 누르면 서버가 같은 문서의 같은 단추를 누른다. */
+/** 판단이 고른 승인 단추의 쓰임이다. 웹이 한국어 이름을 정한다(설계 DECISION19). */
+export type LoginButtonUse =
+  "RESEND" | "OTHER_METHOD" | "CODE_LOGIN" | "CANCEL";
+
+const BUTTON_USE_NAMES: Record<LoginButtonUse, string> = {
+  RESEND: "다시 보내기",
+  OTHER_METHOD: "다른 방법으로 인증",
+  CODE_LOGIN: "인증번호로 로그인",
+  CANCEL: "취소",
+};
+
+/**
+ * 승인 카드의 단추다. `id` 는 그 문서와 단추에 묶인 번호이고, 누르면 서버가 같은 문서의 같은 단추를 누른다. `use` 가 있으면 그 쓰임의 한국어
+ * 이름을, 없으면 화면 글 `label` 을 자르지 않고 보인다(설계 「PR8 단계와 카드」 의 2026-12-05 줄).
+ */
 export type LoginApprovalAction = {
   id: string;
   label: string;
   resend: boolean;
+  use: LoginButtonUse | null;
 };
+
+/** 승인 단추에 보일 글이다. */
+export function approvalActionText(action: LoginApprovalAction): string {
+  return action.use ? BUTTON_USE_NAMES[action.use] : action.label;
+}
 
 /**
  * 휴대폰 앱 승인 화면에서 서버가 읽은 안내, 남은 초, 단추다. 사이트 화면의 글이라 글자 그대로 그린다. 계약은
@@ -70,6 +92,8 @@ export type LoginCardState = {
   provider: LoginProvider | null;
   /** 그 사이트에 기억한 간편 로그인이다. 있으면 선택지 없이 카드마다 한 번 고른다(설계 「PR7 로그인 방식 저장」 의 기억한 방식의 카드). */
   method: LoginOption | null;
+  /** `primary` 면 카드로 할 수 없는 화면이라 「화면에서 직접 할게요」 가 큰 주 단추다(설계 「PR8 단계와 카드」). */
+  screen: "primary" | "secondary";
 };
 
 /** 간편 로그인 단추 글과 이름의 글자 상한이다. Control Plane 의 상한과 같다. */
@@ -86,7 +110,12 @@ const STEPS: readonly LoginStep[] = [
   "DONE",
   "SETTLED",
   "UNKNOWN",
+  "JUDGING",
+  "NOT_LOGIN",
 ];
+const USES = Object.keys(BUTTON_USE_NAMES) as LoginButtonUse[];
+/** 승인 단추 글의 글자 상한이다. Control Plane 이 요소 글을 자르는 길이와 같다. */
+const ACTION_LABEL_LENGTH = 80;
 const FIELDS: readonly LoginField[] = ["username", "password", "code"];
 const NOTICES: readonly LoginNotice[] = [
   "wrong",
@@ -143,8 +172,11 @@ function safeApproval(value: unknown): LoginApproval | null | undefined {
         action !== null &&
         typeof action.id === "string" &&
         LOGIN_ACTION_ID_PATTERN.test(action.id) &&
-        isText(action.label, 30) &&
-        typeof action.resend === "boolean",
+        isText(action.label, ACTION_LABEL_LENGTH) &&
+        typeof action.resend === "boolean" &&
+        (action.use === undefined ||
+          action.use === null ||
+          USES.includes(action.use)),
     )
   )
     return undefined;
@@ -153,23 +185,22 @@ function safeApproval(value: unknown): LoginApproval | null | undefined {
     remaining: remaining as number | null,
     expired: row.expired,
     actions: (actions as LoginApprovalAction[]).map(
-      ({ id, label, resend }) => ({
+      ({ id, label, resend, use }) => ({
         id,
         label,
         resend,
+        use: use ?? null,
       }),
     ),
   };
 }
 
-/** 간편 로그인 선택지 하나가 계약 안인가. 이름은 단추 글 안에 있어야 한다. */
+/** 간편 로그인 선택지 하나가 계약 안인가. 이름은 판단이 고른 제공자 사이트의 이름표라 단추 글 안에 없어도 된다. */
 export function isLoginOption(value: unknown): value is LoginOption {
   if (typeof value !== "object" || value === null) return false;
   const { name, label } = value as Record<string, unknown>;
   return (
-    isText(name, LOGIN_OPTION_LENGTH) &&
-    isText(label, LOGIN_OPTION_LENGTH) &&
-    label.includes(name)
+    isText(name, LOGIN_OPTION_LENGTH) && isText(label, LOGIN_OPTION_LENGTH)
   );
 }
 
@@ -198,7 +229,14 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
   const options = row.options ?? [];
   const provider = safeProvider(row.provider);
   const method = row.method ?? null;
+  // 옛 서버는 칸이 없다. 카드로 할 수 없는 단계만 큰 화면 단추로 둔다
+  const screen =
+    row.screen ??
+    (row.step === "UNKNOWN" || row.step === "NOT_LOGIN"
+      ? "primary"
+      : "secondary");
   if (
+    (screen !== "primary" && screen !== "secondary") ||
     approval === undefined ||
     provider === undefined ||
     (method !== null && !isLoginOption(method)) ||
@@ -229,6 +267,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     })),
     provider,
     method: method === null ? null : { name: method.name, label: method.label },
+    screen: screen as LoginCardState["screen"],
   };
 }
 
@@ -274,6 +313,9 @@ export function loginCardText(state: LoginCardState): string | null {
     return "로그인했어요.";
   }
   if (state.step === "CODE") return "문자로 받은 인증번호를 넣어 주세요.";
+  if (state.step === "JUDGING") return "로그인 화면을 읽고 있어요.";
+  if (state.step === "NOT_LOGIN")
+    return "로그인 화면을 찾지 못했어요. 화면에서 직접 로그인하거나, 이미 마쳤으면 「로그인을 마쳤어요」를 눌러 주세요.";
   if (state.step === "SETTLED")
     return "휴대폰에서 승인해 주세요. 끝났으면 「로그인을 마쳤어요」를 눌러 주세요.";
   return null;

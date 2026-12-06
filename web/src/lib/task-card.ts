@@ -5,10 +5,18 @@
 import type { AgentLabel } from "./delegation.ts";
 import { keepValidRows } from "../../packages/shared/src/lib/control-plane-log.ts";
 import { isConversationId } from "./conversation-id.ts";
+import { safeProgress, type TaskProgress } from "./task-progress.ts";
 import {
-  toolLabel,
-  type ConnectorToolName,
-} from "../../packages/shared/src/lib/tool-label.ts";
+  safeSubtaskLines,
+  subtaskOpen,
+  type SubtaskLine,
+} from "./work-card.ts";
+
+export {
+  taskProgressLine,
+  type TaskProgress,
+  type TaskProgressLine,
+} from "./task-progress.ts";
 
 export type TaskCardState =
   "NEEDS_ACTION" | "RUNNING" | "SUCCEEDED" | "FAILED" | "STOPPED";
@@ -58,20 +66,14 @@ export type TaskCard = {
    * 맡긴 카드에는 없다(docs/features/connectors/purchase-flow/design.md 의 「PR5 진행 표시」)
    */
   title?: string | null;
+  /**
+   * 일 카드의 하위 작업 줄이다. 맡긴 일 카드와 옛 서버 응답은 비어 있다. 둘 이상이면 큰 작업 카드로 그린다
+   * (docs/features/agent/multi-task-card/design.md 의 「카드 응답」)
+   */
+  subtasks: SubtaskLine[];
+  /** 큰 작업 카드의 일 이름이다. 비서가 붙인 이름이라 평문으로만 그린다. 없으면 null 이다 */
+  workTitle: string | null;
 };
-
-/**
- * 카드 한 줄의 원본이다. 맡은 에이전트의 마지막 중간 안내(`text`)가 있으면 그것이고, 없으면 마지막으로 시작한 도구다(spec
- * mobile-default-chat DECISION4).
- */
-export type TaskProgress = {
-  text: string | null;
-  toolName: string | null;
-  connector: ConnectorToolName | null;
-};
-
-/** 카드에 보일 한 줄이다. 중간 안내면 화면이 「비서 안내」 라벨을 붙인다 */
-export type TaskProgressLine = { interim: boolean; text: string };
 
 /** 결과 전달 묶음의 번호와 상태다. 서버의 `DeliveryRef` 와 같은 모양이다. 다시 전달 단추가 쓴다 */
 export type DeliveryRef = { deliveryId: number; status: string };
@@ -156,7 +158,8 @@ export function taskStopNotice(result: TaskStopResult): string | null {
 }
 
 /**
- * 그만둔 번호의 카드를 화면에 그릴 모양으로 바꾼다. 서버가 아직 진행 중이나 확인 필요로 읽어도 그만둔 카드로 접는다. 서버가 끝남이나 실패로 읽으면 그 값을 따른다
+ * 그만둔 번호의 카드를 화면에 그릴 모양으로 바꾼다. 서버가 아직 진행 중이나 확인 필요로 읽어도 그만둔 카드로 접고, 큰 작업 카드의 끝나지 않은 줄도
+ * 그만둠으로 둔다. 서버가 끝남이나 실패로 읽으면 그 값을 따른다
  */
 export function withStopped(
   cards: readonly TaskCard[],
@@ -170,9 +173,33 @@ export function withStopped(
           progress: null,
           handoffIds: [],
           summarizing: false,
+          // 큰 작업 카드의 끝나지 않은 줄도 그만둠이다. 접힌 카드를 펼쳐도 옛 넘기기 카드가 보이지 않는다.
+          subtasks: card.subtasks.map((line) =>
+            subtaskOpen(line.state)
+              ? { ...line, state: "STOPPED", progress: null, handoffIds: [] }
+              : line,
+          ),
         }
       : card,
   );
+}
+
+/**
+ * 줄 그만두기 답의 카드로 화면의 카드를 바꿀 때 쓴다. 화면에서 이미 끝난 줄이 답에서 끝나지 않은 줄이면 화면의 줄을 둔다.
+ * 두 줄을 연달아 그만두면 먼저 보낸 답이 늦게 와도 뒤에 그만둔 줄이 진행 중으로 돌아가지 않는다. 다음 다시 읽기가 서버 값으로 맞춘다
+ */
+export function keepEndedLines(shown: TaskCard, answer: TaskCard): TaskCard {
+  return {
+    ...answer,
+    subtasks: answer.subtasks.map((line) => {
+      const before = shown.subtasks.find(
+        (row) => row.subtaskId === line.subtaskId,
+      );
+      return before && !subtaskOpen(before.state) && subtaskOpen(line.state)
+        ? before
+        : line;
+    }),
+  };
 }
 
 /**
@@ -207,26 +234,6 @@ export function taskStateText(state: TaskCardState): string {
     case "STOPPED":
       return "그만뒀어요";
   }
-}
-
-/**
- * 카드의 한 줄이다. 중간 안내가 있으면 그 글이고, 없으면 작업 과정 블록과 같은 도구의 문구다. 진행 중이면 도는 꼴(「검색하고 있어요」), 확인
- * 필요처럼 멈춰 기다리면 끝난 꼴(「검색했어요」)이다. 둘 다 없으면 null 이다.
- */
-export function taskProgressLine(
-  progress: TaskProgress | null,
-  running = true,
-  summarizing = false,
-): TaskProgressLine | null {
-  if (summarizing) return { interim: false, text: "결과를 정리하고 있어요" };
-  const text = progress?.text?.trim();
-  if (text) return { interim: true, text };
-  if (progress?.toolName)
-    return {
-      interim: false,
-      text: toolLabel(progress.toolName, running, progress.connector),
-    };
-  return null;
 }
 
 /**
@@ -359,6 +366,11 @@ function safeTaskCard(value: unknown): TaskCard | null {
       typeof row.title === "string" && row.title.trim() !== ""
         ? row.title.trim()
         : null,
+    subtasks: safeSubtaskLines(row.subtasks),
+    workTitle:
+      typeof row.workTitle === "string" && row.workTitle.trim() !== ""
+        ? row.workTitle.trim()
+        : null,
     delegationIds: Array.isArray(row.delegationIds)
       ? (row.delegationIds as unknown[]).filter(
           (id): id is number => typeof id === "number",
@@ -367,25 +379,4 @@ function safeTaskCard(value: unknown): TaskCard | null {
         ? []
         : [taskId],
   };
-}
-
-function safeProgress(value: unknown): TaskProgress | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const row = value as Record<string, unknown>;
-  const text = typeof row.text === "string" ? row.text : null;
-  const toolName = typeof row.toolName === "string" ? row.toolName : null;
-  const connector =
-    row.connector &&
-    typeof row.connector === "object" &&
-    typeof (row.connector as Record<string, unknown>).service === "string"
-      ? {
-          service: (row.connector as Record<string, unknown>).service as string,
-          title:
-            typeof (row.connector as Record<string, unknown>).title === "string"
-              ? ((row.connector as Record<string, unknown>).title as string)
-              : null,
-        }
-      : null;
-  if (text === null && toolName === null) return null;
-  return { text, toolName, connector };
 }

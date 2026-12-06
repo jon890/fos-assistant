@@ -119,6 +119,14 @@ test("memory_search 는 이름을 보여주지 않고 기억을 찾는 말로 �
   }
 });
 
+test("memory_forget 은 승인 카드 없이 지우는 말로 보인다", () => {
+  for (const name of ["memory_forget", "mcp__fos_assistant__memory_forget"]) {
+    assert.equal(toolLabel(name, true), "기억을 지우고 있어요");
+    assert.equal(toolLabel(name, false), "기억 지우기를 마쳤어요");
+    assert.doesNotMatch(toolLabel(name, false), /승인/);
+  }
+});
+
 test("원고 저장 요청 도구는 저장했다고 말하지 않고 승인을 요청했다고 보인다", () => {
   assert.equal(
     toolLabel("mcp__fos_assistant__content_draft_preview", false),

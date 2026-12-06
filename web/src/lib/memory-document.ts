@@ -1,4 +1,5 @@
 import { memoryRequest, type MemoryApiResult } from "@/lib/memory-api";
+import type { ProvenanceMark } from "@/lib/memory-provenance";
 
 export type DocumentResult<T> = MemoryApiResult<T>;
 
@@ -11,6 +12,8 @@ export type MemoryDocument = {
   revision: number;
   updatedAt: string;
   archived: boolean;
+  /** 어디서 알았는지의 표시다. 목록에서만 대화 링크가 풀린다. */
+  provenance?: ProvenanceMark[];
 };
 
 /** 문서 하나다. 열었을 때만 받으므로 본문은 화면의 상태에서만 산다. */

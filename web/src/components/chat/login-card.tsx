@@ -71,6 +71,7 @@ export function LoginCard({
     () => onDone(handoff, done),
     () => onScreenChange(true),
     expanded,
+    screenOpen,
     shared,
   );
   const { state } = login;
@@ -213,18 +214,20 @@ function bandText(
       title: `${name} 인증번호`,
       sub: "문자로 받은 인증번호를 넣어 주세요",
     };
+  if (step === "NOT_LOGIN")
+    return { title: `${name} 로그인`, sub: "로그인 화면을 찾지 못했어요" };
   return {
     title: siteName ? `${siteName} 로그인` : "로그인이 필요해요",
     sub: `${connectorTitle}에서 로그인이 필요해요`,
   };
 }
 
-/** 칸 위에 둘 안내다. 틀린 값과 다시 넣어 달라는 안내만 둔다. 다른 단계의 안내는 머리 띠와 승인 부분이 보인다. */
+/** 칸 위에 둘 안내다. 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 둔다. 다른 단계의 안내는 머리 띠와 승인 부분이 보인다. */
 function formText(state: LoginCardState | null, reenter: boolean): FormText {
   if (!state) return null;
   const text = loginCardText(state);
   if (!text) return null;
-  if (reenter) return { text, tone: "info" };
+  if (reenter || state.step === "NOT_LOGIN") return { text, tone: "info" };
   if (state.notice === "wrong" || state.step === "WRONG")
     return { text, tone: "error" };
   return null;

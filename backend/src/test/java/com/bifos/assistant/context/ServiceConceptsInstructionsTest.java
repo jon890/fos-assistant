@@ -35,6 +35,10 @@ class ServiceConceptsInstructionsTest {
             .contains("/files", "/tasks/new", "/memory", "/now", "/connections")
             .doesNotContain("사용량", "/usage", "/new?agent=")
             .containsSubsequence("# 답변 형식", "# 도구 호출", HEADER);
+        // 기억 지우기는 승인 카드 없이 바로 지운다(docs/features/memory/memory-capture-rules/spec.md 의 REQ4)
+        assertThat(instructions)
+            .contains("memory_forget 도구가 있을 때 승인 카드 없이 바로 지우고")
+            .doesNotContain("memory_forget 도구가 있을 때 승인 카드를 띄우고");
     }
 
 

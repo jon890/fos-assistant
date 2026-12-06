@@ -33,7 +33,7 @@ public class McpMemoryRemember {
     /** {@code memory_remember} 의 본문 길이 상한이다. */
     public static final int MEMORY_CONTENT_MAX = 2000;
 
-    private static final int MEMORY_TITLE_MAX = 200;
+    static final int MEMORY_TITLE_MAX = 200;
     /** {@code replaces} 에 줄 수 있는 번호 수의 상한이다. 인자 모양은 {@code McpController} 가 본다. */
     private static final int REPLACES_MAX = 10;
 

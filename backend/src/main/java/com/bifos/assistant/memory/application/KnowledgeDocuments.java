@@ -58,6 +58,7 @@ public class KnowledgeDocuments {
     private final MemoryTexts texts;
     private final MemoryRepository memories;
     private final MemoryCaptureRepository captures;
+    private final MemoryForgetting forgetting;
     private final Clock clock;
 
 
@@ -140,6 +141,12 @@ public class KnowledgeDocuments {
      */
     private KnowledgeResult create(CurrentUser user, KnowledgeWriteRequest request) {
         Optional<Memory> sameKey = memories.findUserDocumentId(user.id(), COLLECTION, request.documentKey()).flatMap(memories::findByIdForUpdate);
+        if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.FORGOTTEN) {
+            // 대화에서 지운 같은 key 의 문서는 지우기를 먼저 확정하고 새로 쓴다. 남겨 두면 key 의 유일 제약에 걸린다
+            forgetting.settle(sameKey.get().id());
+            memories.flush();
+            sameKey = Optional.empty();
+        }
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.ACCEPTED) {
             return new KnowledgeResult(Outcome.KEY_EXISTS, sameKey.get().id());
         }
@@ -238,7 +245,7 @@ public class KnowledgeDocuments {
 
     /** 그 실행의 기록이 상한에 닿았으면 쓰지 않고, 주인 데이터 key 를 풀지 못한 거절은 결과로 바꾼다. 다른 오류는 그대로 올린다. */
     private KnowledgeResult guarded(Long executionId, Supplier<KnowledgeResult> action) {
-        if (captures.countByExecutionId(executionId) >= MemoryCaptureService.PER_EXECUTION_MAX) {
+        if (captures.countByExecutionIdAndKindNotIn(executionId, MemoryForgetting.KINDS) >= MemoryCaptureService.PER_EXECUTION_MAX) {
             return KnowledgeResult.of(Outcome.TOO_MANY);
         }
         try {
