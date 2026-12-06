@@ -78,7 +78,6 @@ function ShellBody({
   const appName = useAppName();
   const [title, setTitle] = useState<string | null>(null);
   const [subtitleSlot, setSubtitleSlot] = useState<HTMLElement | null>(null);
-  const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null);
   const [faceLook, setFace] = useState<FaceLook>(STILL_FACE);
   const [presence, setPresence] = useState<ShellPresence>("pending");
   const [float, setFloat] = useState<PresenceFloat>(IDLE_FLOAT);
@@ -93,10 +92,9 @@ function ShellBody({
       setFloat,
       slots: {
         subtitle: subtitleSlot,
-        actions: actionSlot,
       },
     }),
-    [subtitleSlot, actionSlot],
+    [subtitleSlot],
   );
 
   if (!signedIn) {
@@ -138,7 +136,6 @@ function ShellBody({
                   presence={presence}
                   float={float}
                   onSubtitleSlot={setSubtitleSlot}
-                  onActionSlot={setActionSlot}
                 />
                 {/* 서버의 첫 그림에는 아직 동작이 붙지 않았다. 폭을 읽은 뒤 준비 상태를 낭독기에도 알린다. */}
                 <NavPendingBody>

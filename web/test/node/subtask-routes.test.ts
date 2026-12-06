@@ -6,6 +6,7 @@ import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
 import * as taskCard from "../../src/lib/task-card.ts";
 import * as workCard from "../../src/lib/work-card.ts";
+import * as workReport from "../../src/lib/work-report.ts";
 import * as conversationId from "../../src/lib/conversation-id.ts";
 
 /** 큰 작업 카드 줄의 그만두기와 결과 읽기 라우트를 본다(docs/features/agent/multi-task-card/design.md 의 「그만두기」, 「줄 읽기 API」). */
@@ -36,7 +37,7 @@ type Params = { conversationId: string; workId: string; subtaskId: string };
 type Handler = (request: Request, context: { params: Promise<Params> }) => Promise<Response>;
 
 /** 실제 라우트를 실행한다. Control Plane 호출과 오류 응답 도우미만 바꾼다. 받은 경로를 `calls` 에 남긴다. */
-async function load(kind: "stop" | "result", answer: unknown, calls: unknown[]): Promise<Record<string, Handler>> {
+async function load(kind: "stop" | "result" | "steps", answer: unknown, calls: unknown[]): Promise<Record<string, Handler>> {
   const webRequire = createRequire(new URL("../../package.json", import.meta.url));
   const dependencies: Record<string, unknown> = {
     "@/lib/control-plane": {
@@ -52,6 +53,7 @@ async function load(kind: "stop" | "result", answer: unknown, calls: unknown[]):
     "@/lib/conversation-id": conversationId,
     "@/lib/task-card": taskCard,
     "@/lib/work-card": workCard,
+    "@/lib/work-report": workReport,
     "@/lib/same-origin": {
       rejectCrossOrigin: (request: Request) =>
         request.headers.get("origin") === "https://evil.example.test" ? new Response(null, { status: 403 }) : null,
@@ -84,8 +86,8 @@ async function stop(workId: string, subtaskId: string, answer: unknown, calls: u
   });
 }
 
-async function result(workId: string, subtaskId: string, answer: unknown, calls: unknown[] = []) {
-  const route = await load("result", answer, calls);
+async function result(workId: string, subtaskId: string, answer: unknown, calls: unknown[] = [], kind: "result" | "steps" = "result") {
+  const route = await load(kind, answer, calls);
   return route.GET(new Request("http://localhost/"), {
     params: Promise.resolve({ conversationId: CONVERSATION, workId, subtaskId }),
   });
@@ -134,4 +136,23 @@ test("줄 결과 라우트는 서버의 줄 결과 경로를 읽어 계약대로
   assert.equal((await result("7", "x", { subtaskId: 11, status: "SUCCEEDED", text: null }, none)).status, 400);
   assert.deepEqual(none, []);
   assert.equal((await result("7", "11", { status: "SUCCEEDED" })).status, 502);
+});
+
+test("작업 과정 라우트는 서버의 작업 과정 경로를 읽어 계약대로 돌려주고, 번호가 틀리면 400, 모양이 틀리면 502 다", async () => {
+  const calls: unknown[] = [];
+  const answer = {
+    steps: [{ toolName: "browser_page_click", connector: null, purpose: "소개 수정 창 열기", detail: null, failed: false, blocked: false }],
+    truncated: false,
+  };
+  const response = await result("7", "11", answer, calls, "steps");
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), answer);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    { path: `/api/v1/chat/conversations/${CONVERSATION}/works/7/subtasks/11/steps` },
+  ]);
+  const none: unknown[] = [];
+  assert.equal((await result("0", "11", answer, none, "steps")).status, 400);
+  assert.deepEqual(none, []);
+  assert.equal((await result("7", "11", { truncated: false }, [], "steps")).status, 502);
 });
