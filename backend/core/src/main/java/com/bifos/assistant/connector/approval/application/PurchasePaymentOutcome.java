@@ -24,7 +24,7 @@ final class PurchasePaymentOutcome {
     static void settle(ConnectorAction action, ConnectorActionExecution row, PurchasePaymentEvidence approved,
         CallResult result, ConnectorActionBodies bodies, Instant now) {
         JsonNode body = result != null && result.ok() ? result.result() : null;
-        String status = body == null ? null : body.path("status").stringValue();
+        String status = body == null ? null : text(body, "status");
         boolean claimed = row.consumedAt() != null;
         if (claimed && "CONFIRMED".equals(status) && confirmed(body, approved)) {
             recordConfirmed(action, bodies, now);
@@ -45,10 +45,10 @@ final class PurchasePaymentOutcome {
 
 
     static boolean confirmed(JsonNode result, PurchasePaymentEvidence approved) {
-        return result != null && "CONFIRMED".equals(result.path("status").stringValue())
-            && approved.document().equals(result.path("document").stringValue())
-            && approved.checkoutRef().equals(result.path("checkoutRef").stringValue())
-            && PurchasePaymentEvidence.token(result.path("orderRef").stringValue(), 128);
+        return result != null && "CONFIRMED".equals(text(result, "status"))
+            && approved.document().equals(text(result, "document"))
+            && approved.checkoutRef().equals(text(result, "checkoutRef"))
+            && PurchasePaymentEvidence.token(text(result, "orderRef"), 128);
     }
 
 
@@ -60,6 +60,12 @@ final class PurchasePaymentOutcome {
     static void stop(ConnectorAction action, String tab, ConnectorActionBodies bodies, Instant now) {
         bodies.fail(action, "purchase_unsubmitted", "결제 조건을 확인하지 못해 멈췄어요. 열린 주문서를 확인해 주세요.", now);
         action.handOff(ActionHandoff.open(HandoffNeed.PAYMENT, tab, now));
+    }
+
+
+    private static String text(JsonNode object, String name) {
+        var value = object.path(name);
+        return value.isString() ? value.stringValue() : null;
     }
 
 

@@ -72,7 +72,7 @@ public class ConnectorExecutionClaimCodec {
     private static PurchasePaymentEvidence parseEvidence(JsonNode node) {
         try {
             return PurchasePaymentSnapshot.read(node);
-        } catch (IllegalArgumentException ignored) {
+        } catch (IllegalArgumentException | JacksonException ignored) {
             throw error(ErrorCode.VALIDATION_FAILED);
         }
     }

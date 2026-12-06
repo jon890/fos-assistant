@@ -18,6 +18,12 @@ final class PurchasePaymentSnapshot {
         "currency", "orderTotalKrw", "pointsKrw", "chargeKrw", "cardRef");
 
 
+    static boolean is(JsonNode summary) {
+        JsonNode kind = summary.path("kind");
+        return kind.isString() && KIND.equals(kind.stringValue());
+    }
+
+
     static void validate(JsonNode input, JsonNode args, JsonNode summary, JsonNode scope, String operation) {
         keys(summary, Set.of("kind", "operation"));
         require("CREATE".equals(operation) && "CREATE".equals(summary.path("operation").stringValue()) && scope.isEmpty());
@@ -38,7 +44,7 @@ final class PurchasePaymentSnapshot {
         return new PurchasePaymentEvidence(value.path("tab").stringValue(), value.path("document").stringValue(),
             value.path("checkoutRef").stringValue(), value.path("button").stringValue(), value.path("product").stringValue(), options, (int)quantity,
             value.path("currency").stringValue(), integer(value, "orderTotalKrw"), integer(value, "pointsKrw"),
-            integer(value, "chargeKrw"), card.stringValue());
+            integer(value, "chargeKrw"), card.isNull() ? null : card.stringValue());
     }
 
 

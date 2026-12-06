@@ -77,7 +77,11 @@ class CheckoutDrafts {
 
 
     static boolean requested(ProductOffer offer) {
-        return offer.choice() != null && Boolean.TRUE.equals(JSON.readTree(offer.choice()).path("final_purchase").booleanValue());
+        if (offer.choice() == null) {
+            return false;
+        }
+        var flag = JSON.readTree(offer.choice()).path("final_purchase");
+        return flag.isBoolean() && flag.booleanValue();
     }
 
 
@@ -192,9 +196,9 @@ class CheckoutDrafts {
         if (!matches(draft, binding) || !clock.instant().isBefore(draft.expiry())) {
             throw unavailable();
         }
-        String state = result == null ? null : result.path("status").stringValue();
+        String state = result == null ? null : text(result, "status");
         if (prep.started() && "NAVIGATE".equals(state)) {
-            seal(row, draft.navigated(result.path("tab").stringValue(), result.path("document").stringValue()));
+            seal(row, draft.navigated(text(result, "tab"), text(result, "document")));
             return "상품 탭을 열었어요. 옵션과 수량을 정하고 주문서에 도착하면 approval_resume 을 다시 불러 주세요.";
         }
         if ("NOT_SHEET".equals(state)) {
@@ -207,11 +211,11 @@ class CheckoutDrafts {
             ProductOfferIntakeService.publishAfterCommit(events, row);
             return reply(offerId, ready);
         }
-        String tab = result == null ? null : result.path("tab").stringValue();
+        String tab = result == null ? null : text(result, "tab");
         if (!PurchasePaymentEvidence.token(tab, 128)) {
             tab = draft.productTab();
         }
-        HandoffNeed need = prep.started() && result != null && "login".equals(result.path("need").stringValue())
+        HandoffNeed need = prep.started() && result != null && "login".equals(text(result, "need"))
             ? HandoffNeed.LOGIN : HandoffNeed.UNEXPECTED_PAGE;
         if (tab != null) {
             var handoff = payments.preparationHandoff(binding, caller, prepareTool, need, tab, "열린 주문서의 조건을 확인해 주세요.");
@@ -310,7 +314,7 @@ class CheckoutDrafts {
     private Tools tools(String connectorId) {
         var manifest = ConnectorManifests.find(hermes, connectorId).orElseThrow(CheckoutDrafts::unavailable);
         var guard = guards.read(manifest);
-        String prepare = manifest.executionGuard().path("purchase_prepare_tool").stringValue();
+        String prepare = text(manifest.executionGuard(), "purchase_prepare_tool");
         var payment = guard.kinds().entrySet().stream().filter(entry -> ConnectorExecutionSnapshot.PAYMENT.equals(entry.getValue())).toList();
         if (prepare == null || payment.size() != 1) {
             throw unavailable();
@@ -371,33 +375,42 @@ class CheckoutDrafts {
 
 
     private static CheckoutDraft.Sheet readSheet(JsonNode result, JsonNode choice, Optional<String> rememberedCard) {
-        if (result == null || !"READY".equals(result.path("status").stringValue()) || !"KRW".equals(result.path("currency").stringValue())
+        if (result == null || !"READY".equals(text(result, "status")) || !"KRW".equals(text(result, "currency"))
             || !result.path("options").equals(choice.path("options")) || !result.path("quantity").equals(choice.path("quantity"))
             || !result.path("cards").isArray() || result.path("cards").size() > 20 || !result.path("orderTotalKrw").isIntegralNumber()
             || !result.path("usablePointsKrw").isIntegralNumber() || !result.path("orderTotalKrw").canConvertToLong()
             || !result.path("usablePointsKrw").canConvertToLong() || !result.path("allAvailable").isBoolean()
-            || !result.path("noneAvailable").isBoolean() || !Boolean.FALSE.equals(result.path("requiresConsent").booleanValue())
-            || !result.path("requiresConsent").isBoolean()) {
+            || !result.path("noneAvailable").isBoolean() || !result.path("requiresConsent").isBoolean()
+            || result.path("requiresConsent").booleanValue()) {
             return null;
         }
         try {
             var options = new ArrayList<String>();
             result.path("options").forEach(option -> options.add(option.stringValue()));
             var cards = new ArrayList<CheckoutDraft.Card>();
-            result.path("cards").forEach(card -> cards.add(new CheckoutDraft.Card(UUID.randomUUID(), card.path("ref").stringValue(),
-                card.path("label").stringValue())));
-            var last = result.path("lastCardRef").stringValue();
+            result.path("cards").forEach(card -> cards.add(new CheckoutDraft.Card(UUID.randomUUID(), text(card, "ref"),
+                text(card, "label"))));
+            var last = text(result, "lastCardRef");
             var defaultCard = cards.stream().filter(card -> card.ref().equals(last)).findFirst()
                 .or(() -> cards.stream().filter(card -> rememberedCard.filter(card.ref()::equals).isPresent()).findFirst())
                 .map(CheckoutDraft.Card::id).orElse(null);
-            var sheet = new CheckoutDraft.Sheet(result.path("tab").stringValue(), result.path("document").stringValue(),
-                result.path("checkoutRef").stringValue(), result.path("button").stringValue(), result.path("product").stringValue(), result.path("title").stringValue(),
+            var sheet = new CheckoutDraft.Sheet(text(result, "tab"), text(result, "document"),
+                text(result, "checkoutRef"), text(result, "button"), text(result, "product"), text(result, "title"),
                 options, result.path("quantity").intValue(), result.path("orderTotalKrw").longValue(), result.path("usablePointsKrw").longValue(),
                 result.path("allAvailable").booleanValue(), result.path("noneAvailable").booleanValue(), cards, defaultCard, PointsMode.ALL);
             return sheet.points(PointsMode.ALL).enabled() || sheet.points(PointsMode.NONE).enabled() ? sheet : null;
         } catch (IllegalArgumentException ex) {
             return null;
         }
+    }
+
+
+    private static String text(JsonNode object, String name) {
+        if (object == null) {
+            return null;
+        }
+        JsonNode value = object.path(name);
+        return value.isString() ? value.stringValue() : null;
     }
 
 

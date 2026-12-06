@@ -62,7 +62,7 @@ public class ConnectorExecutionGuard {
             require(node.has("navigation") && kinds.values().stream().filter(ConnectorExecutionSnapshot.PAYMENT::equals).count() == 1);
             var read = node.get("purchase_prepare_tool");
             String tool = text(read);
-            require(offerTool(manifest, read, prepare, declared) && !tool.equals(node.path("offer_tool").stringValue())
+            require(offerTool(manifest, read, prepare, declared) && !tool.equals(node.path("offer_tool").asString(null))
                 && internal(manifest, tool)
                 && kinds.containsValue(ConnectorExecutionSnapshot.PAYMENT));
         }
