@@ -117,6 +117,16 @@ test("마이그레이션을 main 만 바꿨으면 다시 합치지 않는다", (
   assert.deepEqual(remergeReasons([migration], ["web/src/a.ts"]), []);
 });
 
+test("버전 PR 과 main 이 서로 다른 계약 파일을 바꿨으면 다시 합친다", () => {
+  const versionPr = ["contracts/control-plane/openapi.yaml", "contracts/changes/old.minor.md"];
+  const mainFiles = ["contracts/control-plane/chat.yaml", "contracts/changes/new.minor.md"];
+  assert.deepEqual(remergeReasons(versionPr, ["web/src/a.ts"]), []);
+  assert.deepEqual(remergeReasons(["web/src/a.ts"], mainFiles), []);
+  const reasons = remergeReasons(versionPr, mainFiles);
+  assert.equal(reasons.length, 1);
+  assert.match(reasons[0], /둘 다 contracts 묶음/);
+});
+
 test("PR 과 main 이 둘 다 마이그레이션을 더했으면 다시 합친다", () => {
   const reasons = remergeReasons(["backend/src/main/resources/db/migration/V20261012000000__a.sql"], ["backend/src/main/resources/db/migration/V20261013000000__b.sql"]);
   assert.equal(reasons.length, 1);

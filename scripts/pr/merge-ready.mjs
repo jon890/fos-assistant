@@ -48,6 +48,8 @@ export const DEFAULT_RULES = {
   ],
   sharedGroups: {
     migration: "^backend/(?:src/main|core/src/main)/(?:resources/db/migration/|java/db/migration/)",
+    // 버전 PR 과 그 뒤 계약 PR 이 서로 다른 계약 파일을 고쳐도 이전 CI 로 머지하지 않는다.
+    contracts: "^contracts/",
     hermes_contract: [
       "^hermes/docs/contract/[^/]+[.]md$",
       "^connectors/[^/]+/tests/contracts?\\.test\\.ts$",
