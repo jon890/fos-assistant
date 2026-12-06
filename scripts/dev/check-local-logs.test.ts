@@ -13,6 +13,7 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   const logs = join(directory, "temporary logs");
   for (const folder of [checks, dev, bin, logs]) mkdirSync(folder, { recursive: true });
   copyFileSync(new URL("./check-local.ts", import.meta.url), join(dev, "check-local.ts"));
+  copyFileSync(new URL("./check-local-select.ts", import.meta.url), join(dev, "check-local-select.ts"));
   mkdirSync(join(directory, "scripts/ci"), { recursive: true });
   copyFileSync(new URL("../ci/ci-paths.mjs", import.meta.url), join(directory, "scripts/ci/ci-paths.mjs"));
   const stdout = Array.from({ length: 65 }, (_, index) => `output-${index + 1}\n`).join("");
@@ -23,11 +24,15 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   writeFileSync(join(checks, "check-plugin-versions.ts"), "process.exit(0);\n");
   writeFileSync(join(checks, "quality.ts"),
     `process.stdout.write(${JSON.stringify(stdout)});\nconsole.error("stderr-output");\nprocess.exit(${fail ? 1 : 0});\n`);
-  for (const command of ["node", "git", "pnpm", "python3"]) {
+  for (const command of ["node", "git", "pnpm", "bun", "python3"]) {
     writeFileSync(join(bin, command), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
   }
   // 비교 기준을 구하지 못하면 경로 조건 단계와 구조 검사도 부른다.
   mkdirSync(join(directory, "backend"), { recursive: true });
+  // 비교 기준이 없으면 인자 카탈로그 단계도 돈다. 플러그인 하나와 테스트 폴더를 둔다.
+  mkdirSync(join(directory, "connectors/demo"), { recursive: true });
+  writeFileSync(join(directory, "connectors/demo/assistant.json"), "{}\n");
+  mkdirSync(join(directory, "hermes/tests"), { recursive: true });
   writeFileSync(join(directory, "backend/gradlew"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
   const run = (args = ["--fast"], env: Record<string, string> = {}) => spawnSync(process.execPath, [join(dev, "check-local.ts"), ...args], {
     cwd: directory,
@@ -61,7 +66,9 @@ test("실패 단계의 마지막 줄에 절대 경로를 보이고 원본 전체
     for (let attempt = 0; attempt < 2; attempt++) {
       const result = fixture.run();
       assert.equal(result.status, 1, result.stderr);
-      const match = result.stderr.trimEnd().match(/원본 로그: (.+)$/);
+      const lines = result.stderr.trimEnd().split("\n");
+      assert.equal(lines.at(-1), "실패: quality");
+      const match = lines.at(-2)?.match(/^원본 로그: (.+)$/);
       assert.ok(match, result.stderr);
       const log = match[1];
       assert.ok(isAbsolute(log));
@@ -102,6 +109,7 @@ test("모든 단계가 성공하면 실행 로그 폴더를 지운다", () => {
     assert.ok(match, result.stdout);
     assert.ok(!existsSync(match[1]));
     assert.ok(result.stdout.includes("빠른 검사를 모두 통과했다."));
+    assert.match(result.stdout, /plugin-catalog\s+통과/);
   } finally {
     rmSync(fixture.directory, { recursive: true, force: true });
   }
@@ -118,6 +126,7 @@ test("PR 크기 스크립트가 오류로 끝나면 뒤 검사와 로그를 남�
     assert.match(result.stdout, /pr-size\s+실패/);
     assert.match(result.stdout, /quality\s+통과/);
     assert.match(result.stderr, /나머지 빠른 검사를 통과했다/);
+    assert.equal(result.stderr.trimEnd().split("\n").at(-1), "실패: pr-size");
     const [runDirectory] = readdirSync(fixture.logs);
     assert.equal(readFileSync(join(fixture.logs, runDirectory, "pr-size.log"), "utf8"), "크기 판정 오류\n");
   } finally {
@@ -182,6 +191,7 @@ test("pnpm 이 없으면 web-install 전에 서명 확인 안내를 내고 멈�
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /mise 2026\.12\.2/);
     assert.match(result.stderr, /sigstore failed/);
+    assert.equal(result.stderr.trimEnd().split("\n").at(-1), "실패: pnpm");
     assert.ok(!result.stdout.includes("web-install"));
     assert.ok(!result.stdout.includes("빠른 검사를 모두 통과했다"));
   } finally {
@@ -209,6 +219,7 @@ test("추적하지 않는 Markdown 만 경고하고 빠른 검사는 계속한�
     assert.ok(result.stdout.includes("new document.md"));
     for (const file of ["tracked.md", "ignored.md", "code.ts"]) assert.ok(!result.stdout.includes(file));
     assert.ok(result.stdout.includes("빠른 검사를 모두 통과했다."));
+    assert.match(result.stdout, /plugin-catalog\s+통과/);
     rmSync(join(fixture.directory, "new document.md"));
     const withoutNewDocs = fixture.run();
     assert.equal(withoutNewDocs.status, 0, withoutNewDocs.stderr);
