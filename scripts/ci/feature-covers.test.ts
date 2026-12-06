@@ -66,7 +66,7 @@ test("저장소의 모든 기능 README covers 는 추적 파일과 맞는다", 
   assert.deepEqual(coversProblems(docs, tracked), []);
 });
 
-test("staleFeatures 는 covers 아래만 바뀌고 기능 파일은 그대로인 기능만 이름 순서로 낸다", () => {
+test("staleFeatures 는 covers 아래만 바뀌고 기능 README 와 flow.md 가 그대로인 기능만 이름 순서로 낸다", () => {
   const features = new Map([
     ["docs/features/connectors/connector/README.md", ["web/connector/"]],
     ["docs/features/chat/chat/README.md", ["web/chat/", "web/connector/shared.ts"]],
@@ -77,6 +77,16 @@ test("staleFeatures 는 covers 아래만 바뀌고 기능 파일은 그대로인
   ]);
   // 기능 파일도 함께 바뀌면 나오지 않는다.
   assert.deepEqual(staleFeatures(["web/chat/a.ts", "docs/features/chat/chat/README.md"], features), []);
+  // 같은 기능 폴더의 flow.md 만 함께 바뀌어도 고친 것으로 보아 나오지 않는다. 경로는 문서 참조 검사가 보므로 실제 흐름 문서를 쓴다.
+  const flowFeatures = new Map([
+    ["docs/features/agent/multi-task-card/README.md", ["web/work/"]],
+    ["docs/features/agent/delegated-ask/README.md", ["web/ask/"]],
+  ]);
+  assert.deepEqual(staleFeatures(["web/work/a.ts", "docs/features/agent/multi-task-card/flow.md"], flowFeatures), []);
+  // 다른 기능의 flow.md 가 바뀐 것은 이 기능을 고친 것이 아니다.
+  assert.deepEqual(staleFeatures(["web/work/a.ts", "docs/features/agent/delegated-ask/flow.md"], flowFeatures), [
+    { feature: "docs/features/agent/multi-task-card/README.md", files: ["web/work/a.ts"] },
+  ]);
   // covers 밖 파일만 바뀌면 나오지 않는다.
   assert.deepEqual(staleFeatures(["web/other/a.ts", "README.md"], features), []);
   // 두 기능이 같은 경로를 가지면 둘 다 나온다.
