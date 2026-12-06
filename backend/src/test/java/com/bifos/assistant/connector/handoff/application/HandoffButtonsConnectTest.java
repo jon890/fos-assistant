@@ -55,7 +55,7 @@ class HandoffButtonsConnectTest {
     private final HandoffSiteNames siteNames = mock(HandoffSiteNames.class);
     private final ConnectorConnectionService connectionService = mock(ConnectorConnectionService.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, connections,
-        mock(BrowserLeftTabs.class), conversations, continuation, logins, mock(SubtaskExecutionRepository.class), mock(SubtaskScheduler.class),
+        new HandoffResumability(connections, mock(BrowserLeftTabs.class)), conversations, continuation, logins, mock(SubtaskExecutionRepository.class), mock(SubtaskScheduler.class),
         siteNames, mock(HandoffStopReplies.class), connectionService);
 
 

@@ -3,9 +3,11 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.handoff.application.dto.StopActionState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 아침 브리핑이 멈춘 일을 모을 때 {@code task} 가 부르는 읽기 입구다(docs/features/proactive/resume-yesterday/design.md 의 「책임과 경계」).
  *
- * <p>{@link #place} 는 넘기기 사이트 이름을 읽으려고 CDP 를 부를 수 있어 트랜잭션 밖에서만 부른다.
+ * <p>{@link #place} 와 {@link #resumable} 은 CDP 를 부를 수 있어 트랜잭션 밖에서만 부른다.
  */
 @Service
 @RequiredArgsConstructor
@@ -26,12 +28,35 @@ public class StoppedWorkReads {
     private final ConnectorHandoffRepository actions;
     private final HandoffSiteNames siteNames;
     private final ConnectorHandoffs handoffs;
+    private final HandoffResumability resumability;
 
 
     /** 그 대화의 맡긴 일 카드와 일 카드마다 판정 줄과 묶인 실행이다. 화면의 카드와 같은 계산이다. */
     @Transactional(readOnly = true)
     public List<TaskCardBundle> bundles(CurrentUser user, Long conversationId) {
         return cards.bundles(user, conversationId);
+    }
+
+
+    /** 그 사용자의 승인과 넘기기 줄의 지금 상태다. 남의 줄과 없는 번호는 빠진다. */
+    @Transactional(readOnly = true)
+    public List<StopActionState> states(Long userId, Collection<UUID> publicIds) {
+        if (publicIds.isEmpty()) {
+            return List.of();
+        }
+        return actions.findByUserIdAndPublicIdIn(userId, publicIds).stream().map(StopActionState::of).toList();
+    }
+
+
+    /**
+     * 열린 넘기기를 지금 이어 갈 수 있는가. 연결이 살아 있고 탭이 필요한 넘기기면 그 탭이 남아 있어야 한다. 줄이 없거나 넘기기가 아니거나 닫혔으면 거짓이다.
+     * 탭 확인이 CDP 를 부르므로 트랜잭션 밖에서만 부른다.
+     */
+    public boolean resumable(UUID publicId) {
+        return actions.findByPublicId(publicId)
+            .filter(action -> action.handoff() != null && action.handoff().need() != null && action.handoff().closedAt() == null)
+            .filter(action -> resumability.blocked(action).isEmpty())
+            .isPresent();
     }
 
 

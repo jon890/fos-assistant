@@ -50,14 +50,14 @@
 
 ### 5. 테스트
 
-- 신규 `backend/src/test/java/com/bifos/assistant/connector/handoff/application/StoppedWorkReleaseTest.java`(통합 테스트, `BackendIntegrationTest` 를 상속하고 하위 작업 그만두기 준비는 `backend/src/test/java/com/bifos/assistant/orchestration/SubtaskStopTest.java` 를 따른다): 바로 부른 turn 의 열린 로그인 넘기기는 `UNAVAILABLE` 로 닫히고 두 번째 호출은 `ALREADY_CLOSED` 다. 하위 작업 실행의 넘기기는 그 하위 작업이 그만둠이 되고 `SUBTASK_STOPPED` 이며 넘기기 닫기 사건으로 다시 실행되지 않는다. 남의 넘기기는 `CONVERSATION_NOT_FOUND`. `states` 가 남의 줄을 빼고, `resumable` 은 연결을 끊은 넘기기에서 거짓이다.
+- 신규 `backend/src/test/java/com/bifos/assistant/orchestration/StoppedWorkReleaseTest.java`(통합 테스트, 하위 작업 준비를 쓰려고 `SubtaskStopTest` 처럼 같은 패키지의 `SubtaskTestSupport` 를 상속한다): 바로 부른 turn 의 열린 로그인 넘기기는 `UNAVAILABLE` 로 닫히고 두 번째 호출은 `ALREADY_CLOSED` 다. 하위 작업 실행의 넘기기는 그 하위 작업이 그만둠이 되고 `SUBTASK_STOPPED` 이며 넘기기 닫기 사건으로 다시 실행되지 않는다. 남의 넘기기는 `CONVERSATION_NOT_FOUND`. `states` 가 남의 줄을 빼고, `resumable` 은 연결을 끊은 넘기기에서 거짓이다.
 - `OpenAsksTest`: 카드 둘 가운데 첫 카드를 답한 답의 `askIndex` 가 1 이다.
 - 기존 `HandoffButtonsConnectTest` 를 그대로 돌려 판정 이동이 동작을 바꾸지 않았음을 본다.
 
 ## 검증
 
 ```bash
-cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests 'com.bifos.assistant.connector.handoff.application.StoppedWorkReleaseTest' --tests 'com.bifos.assistant.connector.handoff.application.HandoffButtonsConnectTest' --tests 'com.bifos.assistant.chat.OpenAsksTest' --tests 'com.bifos.assistant.task.BriefingStopsTest'
+cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests 'com.bifos.assistant.orchestration.StoppedWorkReleaseTest' --tests 'com.bifos.assistant.connector.handoff.application.HandoffButtonsConnectTest' --tests 'com.bifos.assistant.chat.OpenAsksTest' --tests 'com.bifos.assistant.task.BriefingStopsTest'
 cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew checkstyleMain checkstyleTest
 ```
 
@@ -70,9 +70,10 @@ cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew checkstyleMain checksty
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/application/StoppedWorkReads.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/application/StoppedWorkRelease.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/application/dto/StopActionState.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/connector/handoff/infra/ConnectorHandoffRepository.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/application/dto/StopReleaseResult.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/chat/reply/application/dto/OpenAsk.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/reply/application/OpenAsks.java` | 수정 |
-| `backend/src/test/java/com/bifos/assistant/connector/handoff/application/StoppedWorkReleaseTest.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/orchestration/StoppedWorkReleaseTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/connector/handoff/application/HandoffButtonsConnectTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/chat/OpenAsksTest.java` | 수정 |
