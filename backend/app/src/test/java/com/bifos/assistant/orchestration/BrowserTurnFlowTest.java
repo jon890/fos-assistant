@@ -1,0 +1,255 @@
+package com.bifos.assistant.orchestration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.browser.application.BrowserTurns;
+import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
+import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
+import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 브라우저 차례의 판정과 줄 서기를 실제 DB 와 하위 작업 흐름으로 본다(docs/features/agent/multi-task-card/design.md 의 「브라우저 차례(PR3)」, 스펙
+ * REQ8, DECISION8, DECISION33).
+ *
+ * <p>차례 청하기는 브라우저 도구나 플러그인 판정이 부르는 {@link BrowserTurnRequests} 를 직접 부른다. 차례를 쥘지는 {@link BrowserTurnHolders} 가
+ * 하위 작업 상태, 실행, 열린 넘기기를 저장소 쿼리로 읽어 정한다. 줄의 단위 동작은 {@code BrowserTurnsTest} 가 본다.
+ */
+@BackendIntegrationTest
+@OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation.max-running-subtasks=3"})
+class BrowserTurnFlowTest extends SubtaskTestSupport {
+
+    private static final String TURN_RESUME = "브라우저 차례가 왔다. 멈춘 단계부터 이어 간다.";
+    private static final AskContent QUESTION = AskContent.of(List.of(new AskContent.Question(
+        "받는 곳", "어느 주소로 보낼까요?", "주소가 둘이에요", false,
+        List.of(new AskContent.Option("집", null, null, true), new AskContent.Option("회사", null, null, false)), "지난번에 집으로 받았어요")));
+
+    @Autowired
+    BrowserTurnRequests requests;
+
+    @Autowired
+    BrowserTurns turns;
+
+    @Autowired
+    BrowserTurnHolders holders;
+
+    @Autowired
+    DelegatedAsks asks;
+
+    @Autowired
+    TransactionTemplate transactions;
+
+
+    @AfterEach
+    void deleteNotifications() {
+        jdbc.update("DELETE FROM notification WHERE user_id = ?", dad.id());
+    }
+
+
+    @Test
+    @DisplayName("로그인 넘기기를 열고 멈춘 하위 작업은 차례를 쥐어 뒤 하위 작업이 브라우저 대기로 남고, 그 줄을 그만두면 뒤 하위 작업이 이어 간다")
+    void loginPauseKeepsTurn() {
+        AgentExecution origin = originTurn();
+        String first = held("로그인먼저");
+        String second = held("로그인뒤");
+        Long workId = create(origin, step(first), step(second));
+        DelegatedSubtask ahead = running(workId, 0);
+        DelegatedSubtask behind = running(workId, 1);
+        String aheadKey = BrowserTurnKeys.subtask(ahead.id());
+
+        assertThat(requests.refusal(execution(ahead))).isEmpty();
+        assertThat(requests.refusal(execution(behind))).contains(BrowserTurnRequests.SUBTASK_BLOCKED);
+        assertThat(holders.state(dad.id(), aheadKey)).as("실행 중인 하위 작업은 쓰는 중이다").isEqualTo(HolderState.ACTIVE);
+
+        insertAction(ahead.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        release(first);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "로그인 넘기기를 연 하위 작업이 멈춘다");
+        release(second);
+        eventually(() -> row(workId, 1).status() == SubtaskStatus.BROWSER_WAIT, "막힌 하위 작업이 브라우저 대기로 멈춘다");
+
+        assertThat(holders.state(dad.id(), aheadKey)).as("열린 로그인 넘기기를 쿼리가 찾는다").isEqualTo(HolderState.LOGIN);
+        turns.refresh(dad.id());
+        assertThat(turns.ahead(dad.id(), aheadKey)).as("로그인을 기다리는 쪽이 차례를 쥔다").contains(0);
+        assertThat(turns.ahead(dad.id(), BrowserTurnKeys.subtask(behind.id()))).contains(1);
+        assertThat(row(workId, 1).status()).isEqualTo(SubtaskStatus.BROWSER_WAIT);
+
+        scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, ahead.id());
+        turns.refresh(dad.id());
+        eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "차례를 넘겨받은 하위 작업이 이어 가 끝난다");
+        assertThat(subtaskRuns(behind)).extracting(HermesRunCommand::input).last().isEqualTo(TURN_RESUME);
+    }
+
+
+    @Test
+    @DisplayName("질문을 열고 멈춘 하위 작업은 차례를 놓아, 막혔던 하위 작업이 기다리지 않고 이어 간다")
+    void questionPauseReleasesTurn() {
+        AgentExecution origin = originTurn();
+        String first = held("질문먼저");
+        String second = held("질문뒤");
+        Long workId = create(origin, step(first), step(second));
+        DelegatedSubtask ahead = running(workId, 0);
+        DelegatedSubtask behind = running(workId, 1);
+
+        assertThat(requests.refusal(execution(ahead))).isEmpty();
+        assertThat(requests.refusal(execution(behind))).contains(BrowserTurnRequests.SUBTASK_BLOCKED);
+
+        Boolean opened = transactions.execute(status -> asks.open(ahead.currentExecutionId(), QUESTION));
+        assertThat(opened).isTrue();
+        release(first);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "질문을 연 하위 작업이 멈춘다");
+        assertThat(holders.state(dad.id(), BrowserTurnKeys.subtask(ahead.id()))).as("질문 대기는 로그인 대기가 아니다").isEqualTo(HolderState.GONE);
+
+        release(second);
+        eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "막혔던 하위 작업이 차례를 받아 이어 가 끝난다");
+        assertThat(subtaskRuns(behind)).extracting(HermesRunCommand::input).last().isEqualTo(TURN_RESUME);
+        assertThat(row(workId, 0).status()).isEqualTo(SubtaskStatus.PAUSED);
+
+        scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, ahead.id());
+    }
+
+
+    @Test
+    @DisplayName("하위 작업이 아닌 실행은 트리에 도는 실행이 있으면 쓰는 중, 끝났어도 열린 로그인 넘기기가 있으면 로그인 대기, 넘기기가 닫히면 끝남이다")
+    void turnHolderState() {
+        String mark = held("대화답");
+        CompletableFuture<Void> answer = CompletableFuture.runAsync(() -> chat.send(dad, null, mark + " 를 한다", "subtask-chief"));
+        AgentExecution turn = runningTurn();
+        String key = BrowserTurnKeys.of(turn);
+
+        assertThat(holders.state(dad.id(), key)).isEqualTo(HolderState.ACTIVE);
+
+        UUID handoff = insertAction(turn.id(), turn.conversationId(), null, "LOGIN", null, null);
+        release(mark);
+        answer.join();
+        eventually(() -> !executions.findById(turn.id()).orElseThrow().status().name().equals("RUNNING"), "대화 답의 실행이 끝난다");
+        assertThat(holders.state(dad.id(), key)).isEqualTo(HolderState.LOGIN);
+
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?",
+            Timestamp.from(Instant.now()), bytes(handoff));
+        assertThat(holders.state(dad.id(), key)).isEqualTo(HolderState.GONE);
+    }
+
+
+    @Test
+    @DisplayName("하위 작업이 차례를 쥔 동안 대화 답이 브라우저를 쓰려 하면 막는 글을 받고 줄에 서며, 하위 작업이 끝나면 기다리던 답이 차례를 받는다")
+    void conversationTurnQueuesBehindSubtask() {
+        AgentExecution origin = originTurn();
+        String sub = held("하위브라우저");
+        Long workId = create(origin, step(sub));
+        DelegatedSubtask holder = running(workId, 0);
+        assertThat(requests.refusal(execution(holder))).isEmpty();
+
+        String mark = held("대화브라우저");
+        CompletableFuture<Void> answer = CompletableFuture.runAsync(() -> chat.send(dad, null, mark + " 를 한다", "subtask-chief"));
+        AgentExecution turn = runningTurn();
+        String key = BrowserTurnKeys.of(turn);
+
+        assertThat(requests.refusal(turn)).contains(BrowserTurnRequests.TURN_BLOCKED);
+        assertThat(turns.ahead(dad.id(), key)).contains(1);
+
+        CompletableFuture<BrowserTurnAnswer> waited = CompletableFuture.supplyAsync(() -> requests.await(turn));
+        release(sub);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "차례를 쥔 하위 작업이 끝난다");
+        assertThat(waited.join().granted()).as("기다리던 도구가 상한 안에 차례를 받는다").isTrue();
+        assertThat(requests.refusal(turn)).as("받은 차례로 다음 브라우저 호출이 통과한다").isEmpty();
+
+        release(mark);
+        answer.join();
+    }
+
+
+    @Test
+    @DisplayName("서버가 다시 떠 차례 줄이 비면 훑기가 브라우저 대기 하위 작업을 멈춘 순서로 다시 세워 앞 줄부터 차례대로 이어 간다")
+    void sweepRebuildsLineAfterRestart() {
+        AgentExecution origin = originTurn();
+        String first = held("다시앞");
+        String second = held("다시가운데");
+        String third = held("다시뒤");
+        Long workId = create(origin, step(first), step(second), step(third));
+        DelegatedSubtask holder = running(workId, 0);
+        DelegatedSubtask middle = running(workId, 1);
+        DelegatedSubtask last = running(workId, 2);
+
+        assertThat(requests.refusal(execution(holder))).isEmpty();
+        assertThat(requests.refusal(execution(middle))).isPresent();
+        assertThat(requests.refusal(execution(last))).isPresent();
+        release(second);
+        eventually(() -> row(workId, 1).status() == SubtaskStatus.BROWSER_WAIT, "가운데 하위 작업이 먼저 브라우저 대기로 멈춘다");
+        release(third);
+        eventually(() -> row(workId, 2).status() == SubtaskStatus.BROWSER_WAIT, "뒤 하위 작업이 다음에 브라우저 대기로 멈춘다");
+
+        // 서버가 다시 뜬 것처럼 JVM 메모리의 줄만 비운다. 차례를 쥐었던 하위 작업은 다시 떴으면 기동 정리가 끝내므로 줄에 돌아오지 않는다
+        lines().remove(dad.id());
+        assertThat(turns.known(dad.id(), BrowserTurnKeys.subtask(middle.id()))).isFalse();
+
+        scheduler.sweepOnce();
+        eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED && row(workId, 2).status() == SubtaskStatus.SUCCEEDED,
+            "다시 세운 두 하위 작업이 이어 가 끝난다");
+
+        List<HermesRunCommand> received = stub().received();
+        int middleResume = received.indexOf(subtaskRuns(middle).getLast());
+        int lastResume = received.indexOf(subtaskRuns(last).getLast());
+        assertThat(subtaskRuns(middle).getLast().input()).isEqualTo(TURN_RESUME);
+        assertThat(subtaskRuns(last).getLast().input()).isEqualTo(TURN_RESUME);
+        assertThat(middleResume).as("먼저 멈춘 하위 작업이 먼저 이어 간다").isLessThan(lastResume);
+        release(first);
+    }
+
+
+    /** 그 순번의 하위 작업이 시작해 실행 줄이 붙을 때까지 기다린 줄이다. */
+    private DelegatedSubtask running(Long workId, int seq) {
+        eventually(() -> row(workId, seq).currentExecutionId() != null, "하위 작업의 실행 줄이 붙는다");
+        return row(workId, seq);
+    }
+
+
+    /** 대역 Hermes 에 붙잡힌, 하위 작업이 아닌 사람의 turn 실행이다. */
+    private AgentExecution runningTurn() {
+        eventually(() -> executions.findAll().stream()
+            .anyMatch(e -> e.subtaskId() == null && e.status().name().equals("RUNNING")), "대화 답의 실행이 돈다");
+        return executions.findAll().stream()
+            .filter(e -> e.subtaskId() == null && e.status().name().equals("RUNNING"))
+            .findFirst()
+            .orElseThrow();
+    }
+
+
+    private AgentExecution execution(DelegatedSubtask subtask) {
+        return executions.findById(subtask.currentExecutionId()).orElseThrow();
+    }
+
+
+    /** 그 하위 작업의 session 으로 대역 Hermes 에 간 실행이다. */
+    private List<HermesRunCommand> subtaskRuns(DelegatedSubtask subtask) {
+        return stub().received().stream().filter(command -> subtask.runtimeSessionId().equals(command.sessionId())).toList();
+    }
+
+
+    @SuppressWarnings("unchecked")
+    private Map<Long, ?> lines() {
+        Object target = AopTestUtils.getUltimateTargetObject(turns);
+        return (Map<Long, ?>)ReflectionTestUtils.getField(target, "lines");
+    }
+}
