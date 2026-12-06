@@ -204,7 +204,7 @@ class BrowserReloginTest {
 
 
     @Test
-    @DisplayName("멈춘 탭의 판단이 실패하거나 인증번호, 승인, 보안문자 화면이면 값을 풀지 않고 기록 없이 카드로 간다")
+    @DisplayName("멈춘 탭의 판단이 실패하거나 인증번호, 승인, 보안문자 화면이거나 아이디 칸과 함께 보안문자가 있으면 값을 풀지 않고 기록 없이 카드로 간다")
     void judgeFailureOrHumanStepsSkip() {
         stuckJudged(null);
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
@@ -212,6 +212,11 @@ class BrowserReloginTest {
             stuckJudged(screen(true, stage, null, null));
             assertThat(relogin.attempt(OWNER, STUCK, null).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
         }
+        // 아이디, 비밀번호 칸과 함께 보안문자가 있어도 사람이 풀 화면이다
+        JudgeSlot.Result withCaptcha = screen(true, JudgeStage.CREDENTIALS, 3, 4);
+        when(withCaptcha.judgment().captcha()).thenReturn(new LoginJudgment.Captcha(5, 6, null));
+        stuckJudged(withCaptcha);
+        assertThat(relogin.attempt(OWNER, STUCK, null).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
 
         verify(driver, never()).open(anyLong(), anyString());
         verify(saved, never()).record(any(), any(), any(), any());

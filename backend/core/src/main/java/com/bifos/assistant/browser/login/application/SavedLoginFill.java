@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.login.application.dto.ProviderFill;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
@@ -18,8 +19,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -177,15 +180,14 @@ public class SavedLoginFill {
     private Judged fillLogged(LoginEntry entry, String site, Long executionId, Long[] workLog) {
         LoginTab tab = entry.working();
         Judged judged = new Judged(LoginStep.UNKNOWN, null, entry.progress);
-        // 멈춘 탭에서 본 판단이 있으면 같은 주소의 새 로그인 탭으로 옮겨 쓴다(설계 DECISION37). 옮기지 못하면 넣기가 로그인 탭을 다시 판단한다
-        Optional<JudgeSlot.Result> shown = Optional.ofNullable(entry.shown)
-            .filter(result -> tab == entry.tab && tab.stuckTab() != null && tab.stuckTab().equals(entry.shownTab)).or(() -> judgeNow(entry, tab.tab()));
+        Optional<JudgeSlot.Result> shown = first(entry, tab);
         boolean usernameFilled = false;
         boolean passwordFilled = false;
         for (int i = 0; i < MAX_FILLS; i++) {
             // 틀렸다는 글이 남은 로그인 화면은 처음 넣을 때만 넣는다. 우리가 넣은 뒤의 틀림은 다시 넣지 않는다
             boolean first = !usernameFilled && !passwordFilled;
-            List<String> fields = shown.map(JudgeSlot.Result::judgment).filter(found -> found.login()
+            // 보안문자가 함께 있는 화면은 그 글자 없이 내면 실패가 쌓이므로 넣지 않고 사람에게 넘긴다(스펙 REQ5)
+            List<String> fields = shown.map(JudgeSlot.Result::judgment).filter(found -> found.login() && found.captcha() == null
                 && (found.stage() == JudgeStage.CREDENTIALS || (first && found.stage() == JudgeStage.WRONG))).map(SavedLoginFill::fields).orElse(List.of());
             boolean fillable = !fields.isEmpty() && (fields.contains("username") || usernameFilled) && !(passwordFilled && fields.contains("password"));
             if (!fillable) {
@@ -226,9 +228,42 @@ public class SavedLoginFill {
     }
 
 
+    /**
+     * 넣기 전 로그인 탭 화면의 판단이다. 멈춘 탭에서 본 판단은 새 로그인 탭이 같은 주소이고 판단이 고른 아이디, 비밀번호 칸이 같은 서명으로 있을 때만 옮겨
+     * 쓴다(설계 DECISION37). 이미 로그인돼 서비스 화면이 열렸거나 화면이 바뀌었으면 새 탭을 다시 판단한다.
+     */
+    private Optional<JudgeSlot.Result> first(LoginEntry entry, LoginTab tab) {
+        Optional<LoginScreenDigest> digest = elements.digest(entry.userId, tab.tab());
+        if (digest.isEmpty()) {
+            return Optional.empty();
+        }
+        JudgeSlot.Result carried = entry.shown;
+        if (carried != null && tab == entry.tab && tab.stuckTab() != null && tab.stuckTab().equals(entry.shownTab) && sameFields(carried, digest.get())) {
+            return Optional.of(carried);
+        }
+        return judgeOn(entry, tab.tab(), digest.get());
+    }
+
+
+    /** 옮겨 온 판단의 아이디, 비밀번호 칸이 지금 화면에 같은 서명으로 있는가. 주소가 다르거나 판단이 없으면 아니다. */
+    private static boolean sameFields(JudgeSlot.Result carried, LoginScreenDigest digest) {
+        LoginJudgment judgment = carried.judgment();
+        if (judgment == null || !carried.digest().url().equals(digest.url())) {
+            return false;
+        }
+        return Stream.of(judgment.username(), judgment.password()).filter(Objects::nonNull)
+            .allMatch(n -> Optional.ofNullable(carried.digest().signatures().get(n)).flatMap(digest::bySignature).isPresent());
+    }
+
+
     /** 그 탭의 화면 요약을 판단한다. 카드가 이어받으면 그 판단을 보이도록 진행 기록에 둔다. 요약을 읽지 못하거나 판단이 없으면 빈 값이다. */
     Optional<JudgeSlot.Result> judgeNow(LoginEntry entry, String tab) {
-        Optional<JudgeSlot.Result> judged = elements.digest(entry.userId, tab).flatMap(digest -> judging.now(entry, digest));
+        return elements.digest(entry.userId, tab).flatMap(digest -> judgeOn(entry, tab, digest));
+    }
+
+
+    private Optional<JudgeSlot.Result> judgeOn(LoginEntry entry, String tab, LoginScreenDigest digest) {
+        Optional<JudgeSlot.Result> judged = judging.now(entry, digest);
         judged.ifPresent(result -> {
             entry.shown = result;
             entry.shownTab = tab;

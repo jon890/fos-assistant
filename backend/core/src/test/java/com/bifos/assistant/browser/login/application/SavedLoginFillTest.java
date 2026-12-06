@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -196,6 +197,60 @@ class SavedLoginFillTest {
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.UNKNOWN);
         verify(saved, never()).open(anyLong(), anyString(), anySet());
         verify(endCheck, never()).confirm(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("멈춘 탭의 판단은 새 로그인 탭이 같은 주소에 같은 칸을 가질 때만 옮겨 쓰고, 이미 로그인돼 서비스 화면이 열렸으면 새 탭을 다시 판단해 풀지 않는다")
+    void carriedJudgmentOnlyForSameScreen() {
+        LoginScreenDigest stuck = mock(LoginScreenDigest.class);
+        when(stuck.url()).thenReturn(LOGIN);
+        when(stuck.signatures()).thenReturn(Map.of(3, "input|text|아이디", 4, "input|password|비밀번호"));
+        JudgeSlot.Result carried = screen(true, JudgeStage.CREDENTIALS, 3, 4);
+        entry.shown = new JudgeSlot.Result(carried.judgment(), stuck, carried.judgedAt());
+        entry.shownTab = "STUCK1";
+        entry.tab = new LoginTab("LOGIN1", "nid.naver.com", () -> {
+        }, LOGIN, "STUCK1");
+
+        // 이미 로그인돼 같은 주소가 서비스 화면으로 열렸다. 옛 판단의 칸이 없으니 새로 판단한다
+        LoginScreenDigest service = mock(LoginScreenDigest.class);
+        when(service.url()).thenReturn(LOGIN);
+        when(service.bySignature(anyString())).thenReturn(Optional.empty());
+        doReturn(Optional.of(service)).when(elements).digest(OWNER, "LOGIN1");
+        screens(screen(false, null, null, null));
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.NOT_LOGIN);
+        verify(judging).now(entry, service);
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
+        verify(workLogs, never()).opening(any(), any(), anyString());
+
+        // 같은 칸이 그대로 있으면 넣기 전에는 판단을 다시 부르지 않고 옮겨 쓴다. 판단은 제출 뒤 화면에 한 번만 돈다
+        entry.shown = new JudgeSlot.Result(carried.judgment(), stuck, carried.judgedAt());
+        entry.shownTab = "STUCK1";
+        LoginScreenDigest same = mock(LoginScreenDigest.class);
+        when(same.url()).thenReturn(LOGIN);
+        when(same.bySignature("input|text|아이디")).thenReturn(Optional.of(0));
+        when(same.bySignature("input|password|비밀번호")).thenReturn(Optional.of(1));
+        doReturn(Optional.of(same)).when(elements).digest(OWNER, "LOGIN1");
+        screens.clear();
+        screens(screen(true, JudgeStage.APPROVAL, null, null));
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(filled).containsExactly("password=" + SECRET, "username=" + USER, "held=" + USER);
+        verify(judging, times(1)).now(entry, same);
+    }
+
+
+    @Test
+    @DisplayName("아이디, 비밀번호 칸과 함께 보안문자가 있는 화면에는 저장값을 풀지 않고 카드가 사람에게 보인다")
+    void captchaWithCredentialsIsNotFilled() {
+        JudgeSlot.Result withCaptcha = screen(true, JudgeStage.CREDENTIALS, 3, 4);
+        when(withCaptcha.judgment().captcha()).thenReturn(new LoginJudgment.Captcha(5, 6, null));
+        screens(withCaptcha);
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.CREDENTIALS);
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
+        verify(loginFill, never()).fill(any(), any());
     }
 
 

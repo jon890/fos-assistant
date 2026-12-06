@@ -166,8 +166,8 @@ public class BrowserRelogin {
             savedLogins.record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.JUDGED_NOT_LOGIN);
             return new Relogin(ReloginOutcome.FAILED, SavedLoginReason.JUDGED_NOT_LOGIN, false, site, LoginStep.NOT_LOGIN, null, null);
         }
-        if (judgment.stage() != JudgeStage.CREDENTIALS && judgment.stage() != JudgeStage.WRONG) {
-            // 인증번호, 승인, 보안문자처럼 사람이 풀어야 하는 로그인 화면이다. 꺼내지 않고 카드로 간다
+        if ((judgment.stage() != JudgeStage.CREDENTIALS && judgment.stage() != JudgeStage.WRONG) || judgment.captcha() != null) {
+            // 인증번호, 승인, 보안문자처럼 사람이 풀어야 하는 로그인 화면이다. 아이디 칸과 함께 보안문자가 있어도 같다(스펙 REQ5). 꺼내지 않고 카드로 간다
             return Relogin.skipped(site);
         }
         Runnable started = () -> {
