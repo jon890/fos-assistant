@@ -2,11 +2,15 @@
 
 파일 길이의 언어별 적용 범위와 상한은 [rule-44](../docs/code-rules/rule-44.md)가 가리키는 검사기를 따른다.
 계획에서는 운영 Java 파일을 먼저 확인한다.
+패키지 클래스 상한은 `PackageLayoutRules.APPLICATION_SIZE_LIMIT`(application 바로 아래 클래스 수) 와 같은 값이어야 한다. `test/repo/plan-overlay.test.ts` 가 두 값을 대조한다.
 
 | 값 | 값 |
 | --- | --- |
 | 파일 길이 상한 | `500` |
 | 파일 길이 대상 | `backend/core/src/main/**/*.java`, `backend/admin/src/main/**/*.java`, `backend/app/src/main/**/*.java` |
+| 패키지 클래스 상한 | `30` |
+| 패키지 클래스 대상 | `backend/core/src/main/java/**/application/*.java`, `backend/admin/src/main/java/**/application/*.java`, `backend/app/src/main/java/**/application/*.java` |
+| 느린 e2e | `web/test/browser/**/*.spec.ts` |
 
 ## 저장소 배치
 
