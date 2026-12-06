@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -360,7 +361,7 @@ class McpKnowledgeToolTest {
 
         CurrentUser owner = new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role());
         CurrentUser other = new CurrentUser(-1L, "other@example.com", "다른 사용자", dad.groupId(), UserRole.ADMIN);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> taskKnowledge.revisions(other, row.id()))
+        assertThatThrownBy(() -> taskKnowledge.revisions(other, row.id()))
             .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.MEMORY_NOT_FOUND));
         assertThat(taskKnowledge.revise(owner, row.id(), row.revision(), "새 개인 요령").provenance().isEmpty()).isTrue();
         call("task_knowledge_result", outcome.put("outcome", "failed"));
