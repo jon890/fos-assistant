@@ -23,12 +23,12 @@ import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.text.Normalizer;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -43,7 +43,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class TaskKnowledge {
     private static final Pattern PERSONAL_REF = Pattern.compile("memory:([1-9][0-9]{0,18})@r([1-9][0-9]{0,9})");
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     public static final int TITLE_MAX = 200;
     public static final int CONTENT_MAX = 2000;
 
@@ -55,6 +54,7 @@ public class TaskKnowledge {
     private final MemoryForgetting forgetting;
     private final MemoryCaptureLimit limit;
     private final Clock clock;
+    private final ServiceTimeProperties serviceTime;
 
 
     @Transactional(readOnly = true)
@@ -125,7 +125,7 @@ public class TaskKnowledge {
 
     @Transactional
     public int record(CurrentUser user, Set<String> readRefs, List<String> refs, boolean followed) {
-        LocalDate today = LocalDate.now(clock.withZone(SEOUL));
+        LocalDate today = LocalDate.now(clock.withZone(serviceTime.zone()));
         int changed = 0;
         for (String ref : refs.stream().distinct().sorted().toList()) {
             if (!readRefs.contains(ref)) {
