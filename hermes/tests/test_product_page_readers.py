@@ -1,6 +1,7 @@
 """실제 공급자에 접속하지 않고 상품 페이지 읽기의 요청, 넘김, 기록을 확인한다."""
 
 import asyncio
+import base64
 from contextlib import asynccontextmanager, contextmanager
 import json
 import os
@@ -16,6 +17,8 @@ FINAL = "https://sale.example.com/product"
 HTML = "<meta property='og:image' content='/photo.jpg'>"
 FIRECRAWL = "https://firecrawl.example.com/v2/scrape"
 JINA = "https://r.jina.ai/"
+BROWSER = "https://control.example.com/internal/hermes/product-page-browser"
+CTX = {"v": 1, "session_id": "session", "root_session_id": "session", "tool_call_id": "call", "sig": "test-signature"}
 
 
 class ProductPageReadersTest(PluginFixture):
@@ -40,11 +43,13 @@ class ProductPageReadersTest(PluginFixture):
             "httpx": SimpleNamespace(AsyncClient=self.client, RequestError=OSError, TimeoutException=TimeoutError),
         }))
         self.enterContext(patch.dict(os.environ, {self.tool.PROVIDER_SETTING: "firecrawl,jina"}))
+        self.enterContext(patch.object(self.tool, "guard_url", return_value=BROWSER.replace("product-page-browser", "tool-guard")))
+        self.enterContext(patch.object(self.tool, "_read_token", return_value="test-token"))
 
     @asynccontextmanager
     async def client(self, **options):
         self.assertFalse(options["follow_redirects"])
-        self.assertEqual(options["timeout"], self.tool.SCRAPE_TIMEOUT)
+        self.assertIn(options["timeout"], (self.tool.SCRAPE_TIMEOUT, self.tool.BROWSER_TIMEOUT))
         yield SimpleNamespace(stream=self.stream)
 
     @asynccontextmanager
@@ -66,9 +71,9 @@ class ProductPageReadersTest(PluginFixture):
     def jina(self, *, url=FINAL, **fields):
         return 200, {"code": 200, "status": 20000, "data": {"url": url, "html": HTML, **fields}}
 
-    def read(self):
+    def read(self, context=None):
         with self.assertLogs(self.plugin.logger, level="INFO") as logs:
-            result = json.loads(asyncio.run(self.tool.handle({"url": PAGE})))
+            result = json.loads(asyncio.run(self.tool.handle({"url": PAGE, "_fos_ctx": context})))
         rows = [record.getMessage() for record in logs.records if record.getMessage().startswith("product_page_read ")]
         self.assertEqual(len(rows), 1)
         self.assertNotIn(PAGE, rows[0])
@@ -78,6 +83,14 @@ class ProductPageReadersTest(PluginFixture):
         self.assertGreater(metric.pop("ended_at"), 0)
         self.assertEqual(metric.get("error_type"), result.get("error_type"))
         return result, metric
+
+    def browser(self, *, url=FINAL, status=200, location=None):
+        response = {"outcome": "response", "url": url, "status": status}
+        if status == 200:
+            response.update(html=base64.b64encode(HTML.encode()).decode(), contentType="text/html; charset=utf-8")
+        if location is not None:
+            response["location"] = location
+        return 200, response
 
     @contextmanager
     def refuse_at(self, guard, address, refusal):
@@ -185,6 +198,57 @@ class ProductPageReadersTest(PluginFixture):
         self.assertEqual(metric, {"provider": None, "fallbacks": 1, "error_type": result["error_type"], "attempts": [
             {"provider": "firecrawl", "outcome": "http_429"}, {"provider": "jina", "outcome": "missing_final_url"},
         ]})
+
+    def test_browser_runs_last_and_the_redirect_is_checked_before_opening(self):
+        self.responses[:] = [(429, {}), TimeoutError(PAGE), self.browser(url=PAGE, status=302, location=FINAL), self.browser()]
+        result, metric = self.read(CTX)
+        self.assertEqual(result["base"], FINAL)
+        self.assertEqual(result["images"], [{"kind": "og", "url": "/photo.jpg", "size": 0}])
+        self.assertEqual(metric, {"provider": "browser", "fallbacks": 2, "attempts": [
+            {"provider": "firecrawl", "outcome": "http_429"}, {"provider": "jina", "outcome": "timeout"},
+            {"provider": "browser", "outcome": "ok"},
+        ]})
+        for (_, endpoint, options), address in zip(self.calls[2:], [PAGE, FINAL], strict=True):
+            self.assertEqual(endpoint, BROWSER)
+            self.assertEqual(options["json"], {"url": address, "_fos_ctx": CTX})
+            self.assertEqual(options["headers"]["Authorization"], "Bearer test-token")
+        self.assertNotIn("Authorization", self.calls[0][2]["headers"])
+        self.assertNotIn("_fos_ctx", self.calls[1][2]["json"])
+
+    def test_browser_does_not_open_a_blocked_redirect_or_use_a_blocked_final_response(self):
+        for response in [self.browser(url=PAGE, status=302, location=FINAL), self.browser()]:
+            with self.subTest(response=response), self.refuse_at(self.safe, FINAL, False):
+                self.responses[:] = [(429, {}), (503, {}), response]
+                self.calls.clear()
+                result, metric = self.read(CTX)
+                self.assertEqual(result["error_type"], "product_page_browser_redirect_blocked")
+                self.assertEqual(metric["attempts"][-1], {"provider": "browser", "outcome": "redirect_blocked"})
+                self.assertEqual([call[1] for call in self.calls], [FIRECRAWL, JINA, BROWSER])
+
+    def test_unavailable_browser_and_old_control_plane_keep_the_previous_failure(self):
+        for response in [(200, {"outcome": "unavailable"}), (401, {}), (404, {})]:
+            self.responses[:] = [(429, {}), (503, {}), response]
+            result, metric = self.read(CTX)
+            self.assertEqual(result["error_type"], "product_page_jina_http_503")
+            self.assertEqual([attempt["provider"] for attempt in metric["attempts"]], ["firecrawl", "jina"])
+
+    def test_jina_success_or_origin_4xx_prevents_browser_fallback(self):
+        for response in [self.jina(), self.jina(warning="Target URL returned error 403: forbidden")]:
+            self.responses[:] = [(429, {}), response]
+            self.calls.clear()
+            self.read(CTX)
+            self.assertEqual([call[1] for call in self.calls], [FIRECRAWL, JINA])
+
+    def test_pre_hook_supplies_only_its_own_signed_context(self):
+        hooks = sys.modules[self.plugin.__name__ + ".hooks"]
+        with (patch.object(hooks, "_pre_tool_call", return_value=None),
+              patch.object(hooks, "build_context", side_effect=[CTX, None]) as sign):
+            args = {"url": PAGE, "_fos_ctx": {"session_id": "another-session"}}
+            self.assertEqual(hooks.pre_tool_call(self.tool.TOOL, args, "session", "call"),
+                             {"action": "modify", "args": {"_fos_ctx": CTX}})
+            self.assertEqual(hooks.pre_tool_call(self.tool.TOOL, args, "session", "call"),
+                             {"action": "modify", "args": {"_fos_ctx": None}})
+        sign.assert_called_with(self.tool.TOOL, "session", "call")
 
     def test_explicitly_disabled_free_access_and_invalid_configuration_send_no_requests(self):
         with patch.dict(os.environ, {self.tool.PROVIDER_SETTING: "firecrawl,firecrawl"}):
