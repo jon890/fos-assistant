@@ -98,7 +98,7 @@ contracts/
 - 여러 조각을 받는 경로 변수(`/api/v1/workspace/files/{*path}`)는 OpenAPI 로 그대로 쓸 수 없다. 계약에는 `/api/v1/workspace/files/{path}` 로 적고 그 매개변수에 `x-multi-segment: true` 를 단다. 테스트는 `{*x}` 를 여러 조각 자리로, 일반 `{x}` 와 다른 자리로 본다. 그래서 한쪽에만 `x-multi-segment` 가 있으면 실패한다.
 - 메서드를 적지 않은 매핑은 실패로 본다. 계약은 메서드마다 연산을 적어야 하기 때문이다. 예외는 테스트 안의 허용 목록(매핑 위치와 까닭)에만 둔다. 지금 허용할 것은 브라우저 중계 컨트롤러의 `/internal/browser-gateway/{token}/**` 모든 메서드 처리 하나다. 화면에서 온 요청이면 403, 아니면 404 를 내는 실패 전용 응답이라 외부가 기대고 부르는 연산이 아니고, 계약에 연산으로 적지 않는다.
 - WebSocket 경로는 MVC 매핑 목록에 없다. 스펙 DECISION6 이 `/internal` 전부를 넣기로 했으므로 계약에 적는다. 처리기 등록은 `/internal/browser-gateway/**` 전체를 받지만 연결에 성공하는 주소는 handshake 판정이 정한 `/internal/browser-gateway/{token}/devtools/{kind}/{id}`(`kind` 는 `page`, `browser`)뿐이고 나머지는 404 다. 그래서 계약에는 이 좁은 주소를 `GET` 연산으로 적는다. `kind` 는 enum, `id` 는 handshake 판정과 같은 형식(영문, 숫자, 하이픈 1~128자)의 pattern, 연산에는 `x-websocket: true` 를 단다.
-- 응답은 101(연결 전환)과, 연결을 거절할 때 handshake 가 내는 빈 본문 상태를 모두 적는다. 화면에서 온 요청(`Origin` 이 있음)은 403, 주소나 접근 표식이 맞지 않으면 404, 연결 전환 머리 형식이 틀리면 400 이고, 중계 판정의 실패는 브라우저 상태와 HTTP 상태의 대응표가 정한 409, 502, 503 이다.
+- 응답은 101(연결 전환)과, 연결을 거절할 때 handshake 가 내는 빈 본문 상태를 모두 적는다. 화면에서 온 요청(`Origin` 이 있음)은 403, 주소나 접근 표식이 맞지 않으면 404, 연결 전환 머리 형식이 틀리면 400 이고, 중계 판정의 실패는 브라우저 상태와 HTTP 상태의 대응표가 정한 409, 502, 503 이다. 지원하지 않는 WebSocket 버전은 Spring 의 기본 handshake 가 426 과 `Sec-WebSocket-Version` 머리로 거절하고, 이 연산의 응답에 둘 다 적는다. 400 은 Spring 이 설명 본문을 붙일 수 있다.
 - 사람이 브라우저를 쓰는 중이면 handshake 는 거절하지 않고 그 경우를 대응표에 넘기기 전에 따로 처리해 연결을 연다. 연결은 101 로 열린 뒤 WebSocket 처리기가 Chrome 에 붙기 전에 종료 코드 4423 으로 닫힌다. 대응표의 HTTP 423 은 일반 HTTP 중계에서만 나오므로 이 연산의 거절 응답에 넣지 않는다. 계약에는 101 응답의 설명과 `x-websocket-close-codes` 에 4423 과 그 뜻을 적는다.
 - 테스트는 계약의 거절 상태 목록이, handshake 의 거절 상태와 대응표가 낼 수 있는 상태에서 handshake 가 먼저 처리하는 사람 사용 중(423)을 뺀 목록과 같은지 본다. 사람 사용 중에는 101 로 열린 뒤 4423 으로 닫히는지도 본다. 이미 403 을 확인하는 WebSocket 통합 테스트도 이 연산의 계약에 연결한다.
 - 원본은 handshake 판정이다. 테스트는 계약의 `x-websocket` 연산 경로가 handshake 판정의 경로 규칙과 같은지 보고(판정 클래스의 경로 규칙을 테스트가 읽을 수 있게 둔다), 허용 주소는 handshake 를 통과하고 같은 등록 아래 다른 주소(`kind` 가 다른 것, 조각이 더 많은 것)는 404 인지 확인한다. 그 연산 경로가 WebSocket 처리기 등록 아래에 있는지도 본다.
@@ -163,7 +163,7 @@ contracts/
 
 ## 실패와 일관성
 
-- **PR1 크기**: 첫 계약은 경로 약 300개라 운영 코드 상한(`scripts/pr/pr-size.mjs`)을 넘는다. 계약을 나눠 넣으면 경로 목록 대조가 처음부터 전체를 볼 수 없다. 코디네이터가 PR1 에 `규모:예외` 라벨을 붙인다. 그 뒤 계약 변경은 운영 코드로 센다. API 변경이므로 크기도 API 변경의 크기다.
+- **PR1 크기**: 첫 계약은 경로 약 300개라 운영 코드 경고 기준(`scripts/pr/pr-size.mjs`)을 넘을 수 있다. 계약을 나눠 넣으면 경로 목록 대조가 처음부터 전체를 볼 수 없다. 그래서 나누지 않고 크기 경고의 까닭을 PR1 본문에 적는다. 그 뒤 계약 변경은 운영 코드로 센다. API 변경이므로 크기도 API 변경의 크기다.
 - **영역 PR 끼리 충돌**: 영역 파일이 나뉘어 있어 다른 영역 PR 은 같은 파일을 고치지 않는다. 공용 `common.yaml` 의 `ErrorCode` 는 줄 하나씩 더하므로 충돌해도 풀기 쉽다.
 - **버전 PR 과 배포**: 버전 PR 머지는 `contracts/` 를 바꾸므로 이미지 게시와 배포가 한 번 더 돈다. 계약 PR 이 여럿 몰리면 버전 PR 하나에 모여 한 번만 더 돈다. 이미지 내용은 웹 생성 타입의 설명 주석만 달라진다. 이 비용은 사용자가 받아들였다(스펙 DECISION9).
 - **버전 PR 이 낡음**: 버전 PR 이 열린 동안 다른 계약 PR 이 들어오면 workflow 가 브랜치를 main 에서 다시 만든다. 그래서 버전 PR 은 늘 main 의 남은 조각 전부를 담는다.
@@ -200,7 +200,7 @@ CI 경로 판정(`scripts/ci/ci-paths.mjs`)에 `contracts/**` 를 backend, web, 
 
 | PR | 담는 것 |
 | --- | --- |
-| PR1 | 전체 계약, `contracts/README.md`, Redocly lint, springdoc 제거, `ContractPathsTest`, `ErrorCodeContractTest`, CI 경로 판정, 조각 검사(`changes.ts check`). 첫 계약은 1.0.0 이고 조각이 필요 없다. `규모:예외` 필요 |
+| PR1 | 전체 계약, `contracts/README.md`, Redocly lint, springdoc 제거, `ContractPathsTest`, `ErrorCodeContractTest`, CI 경로 판정, 조각 검사(`changes.ts check`). 첫 계약은 1.0.0 이고 조각이 필요 없다. 크기 경고가 나면 본문에 까닭을 적는다 |
 | PR2 | 버전 봇(`changes.ts apply`, `contract-version.yml`)과 머지 전 재검사 묶음(`merge-ready.mjs` 의 `contracts`). 계약 변경이 시작되는 PR3 보다 먼저 들어가야 조각이 쌓이지 않는다 |
 | PR3 | `OpenApiResponseContract`, 웹 생성 스크립트와 빌드 연결, Dockerfile. 경로가 적은 기억 영역에 처음 적용한다 |
 | PR4~ | 영역마다 하나. 응답 검사와 웹 타입을 함께 옮긴다. 응답 모양이 빈 `{}` 를 채운다 |
@@ -230,7 +230,7 @@ PR 나누기는 스펙이 정한 순서를 바꾸지 않는다. 스펙의 PR2(�
 | DECISION6 | 조각 검사의 자리 | 기존 필수 잡 `unit` 안. lint 는 `quality` 안 | 작성자 | 필수 검사 목록과 브랜치 보호를 바꾸지 않는다. 조각 검사는 의존성이 필요 없고 lint 는 web 의존성이 필요하다 |
 | DECISION7 | 버전 봇을 넣는 PR | PR1 뒤, 응답 검사 첫 적용 앞의 독립 PR | 작성자 | 조각을 만드는 첫 계약 변경 전에 봇이 있어야 하고, PR1 은 이미 크다 |
 | DECISION8 | 2단계 생성 패키지 | `shared.contract.<영역 파일 이름>`. 이름이 겹치면 직접 쓴 클래스를 지우거나 스키마에 `View` 를 붙인다 | 작성자 | 계약 영역과 Java 기능이 1:1 이 아니고 admin 패키지 모양이 정해져 있다(rule-79). 단순 이름은 전체에서 하나여야 한다(rule-78) |
-| DECISION9 | PR1 의 크기 | 코디네이터가 `규모:예외` 를 붙인다 | 작성자 | 계약을 나눠 넣으면 경로 목록 대조가 처음부터 전체를 보지 못한다 |
+| DECISION9 | PR1 의 크기 | 나누지 않고, 크기 경고가 나면 PR 본문에 까닭을 적는다 | 작성자 | 계약을 나눠 넣으면 경로 목록 대조가 처음부터 전체를 보지 못한다 |
 | DECISION10 | 첫 적용 영역 | 기억 영역 | 작성자 | 기능 수가 가장 적고 SSE 가 없어 도구 연결만 확인하기 좋다 |
 | DECISION11 | 웹의 경로별 타입 호출 | 경로 틀과 인자를 받는 새 함수 `callContract`. 중계 경로는 브라우저 쪽에서 스키마 타입을 쓴다 | 작성자 | 값이 채워진 경로 문자열로는 계약의 경로 키를 고를 수 없다 |
 | DECISION12 | 계약 도구를 두는 곳 | Redocly 와 `openapi-typescript` 는 `web` devDependencies, 조각 스크립트는 의존성 없는 Node | 작성자 | 루트에 `package.json` 이 없고 `unit` 잡은 의존성을 설치하지 않는다 |

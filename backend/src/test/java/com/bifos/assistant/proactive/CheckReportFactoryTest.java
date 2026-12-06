@@ -1,6 +1,7 @@
 package com.bifos.assistant.proactive;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import com.bifos.assistant.proactive.check.application.port.CheckReportApprovalSource;
 import com.bifos.assistant.proactive.check.application.CheckReportFactory;
@@ -19,6 +20,7 @@ import com.bifos.assistant.proactive.check.domain.type.FindingReason;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,7 +33,7 @@ class CheckReportFactoryTest {
     void createsReportFromVerifiedSourcesAndPendingApprovals() {
         UUID approval = UUID.fromString("7c9955be-0000-4000-8000-000000000001");
         CheckReportApprovalSource approvals = approvals(List.of(approval));
-        CheckReportFactory factory = new CheckReportFactory(approvals);
+        CheckReportFactory factory = new CheckReportFactory(approvals, mock(ExecutionToolOutcomes.class));
         CheckResultBlock block = new CheckResultBlock(
             2,
             CheckOutcome.FINDINGS,
@@ -87,7 +89,7 @@ class CheckReportFactoryTest {
             .map(finding -> FindingJudgement.judge(finding, now, now, Set.of()))
             .toList();
 
-        CheckReport report = new CheckReportFactory(approvals(List.of())).create(block, judged, List.of(), null);
+        CheckReport report = new CheckReportFactory(approvals(List.of()), mock(ExecutionToolOutcomes.class)).create(block, judged, List.of(), null);
 
         assertThat(report.changed()).containsExactly("새 소식");
         assertThat(report.done()).containsExactly("원문을 확인했어요");
@@ -120,7 +122,7 @@ class CheckReportFactoryTest {
             new JudgedProblem(null, "trend:accepted", ProblemStatus.ACCEPTED, null, List.of(), null),
             new JudgedProblem(null, "trend:dropped", ProblemStatus.DROPPED, ProblemDropReason.DUPLICATE, List.of(), null));
 
-        CheckReport report = new CheckReportFactory(approvals(List.of())).create(block, judged, problems, null);
+        CheckReport report = new CheckReportFactory(approvals(List.of()), mock(ExecutionToolOutcomes.class)).create(block, judged, problems, null);
 
         assertThat(report.announced()).containsExactly(new ReportedFinding("trend:a", "https://example.com/a", "알린 소식"));
         assertThat(report.acceptedProblemKeys()).containsExactly("trend:accepted");

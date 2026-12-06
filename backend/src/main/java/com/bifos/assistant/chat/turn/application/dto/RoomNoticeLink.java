@@ -20,6 +20,7 @@ public record RoomNoticeLink(String kind, String targetType, String targetId) {
         return new RoomNoticeLink(
             notification.kind().name(),
             notification.targetType() == null ? null : notification.targetType().name(),
-            notification.targetPublicId() == null ? null : notification.targetPublicId().toString());
+            notification.targetPublicId() != null ? notification.targetPublicId().toString()
+                : notification.targetExecutionId() == null ? null : notification.targetExecutionId().toString());
     }
 }

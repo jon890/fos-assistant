@@ -241,7 +241,7 @@ jobs:
           claude_args: '--model opus --allowedTools "Bash,Read,Grep,Glob,Agent,Task" --disallowedTools "Write,Edit"'
 
       # 모델의 판단과 별개로 크기 지적을 게시한다. 도구는 기본 브랜치의 것을 쓴다.
-      - name: 큰 PR 에 P3 크기 리뷰 게시
+      - name: 크기 경고가 있는 PR 에 P3 리뷰 게시
         if: steps.review.outcome == 'success'
         continue-on-error: true
         env:
@@ -258,7 +258,7 @@ jobs:
           git fetch --no-tags origin "$BASE_SHA" || exit 0
           SIZE_JSON=$(mktemp "$RUNNER_TEMP/pr-size.XXXXXX")
           trap 'rm -f "$SIZE_JSON"' EXIT
-          # 상한 초과의 실패는 기존 크기 검사가 담당한다. JSON 은 그대로 읽는다.
+          # 크기 검사는 경고만 내고 0 으로 끝난다. 스크립트 오류로 실패해도 리뷰는 건너뛴다.
           node "$SIZE_SCRIPT" "$BASE_SHA" "$REVIEW_HEAD" --json > "$SIZE_JSON" || true
           node "$REVIEW_SCRIPT" "$SIZE_JSON" "$REPO" "$PR_NUMBER" "$REVIEW_HEAD"
 

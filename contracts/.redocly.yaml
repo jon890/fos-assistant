@@ -1,0 +1,5 @@
+extends:
+  - recommended-strict
+rules:
+  # 진입 파일은 서버 주소를 적지 않는다. 공개 저장소에 운영 주소를 두지 않기 때문이다.
+  no-empty-servers: off

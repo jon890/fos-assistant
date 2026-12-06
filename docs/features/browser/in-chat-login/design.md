@@ -578,7 +578,7 @@ Control Plane 이 다시 뜨거나 진행 기록의 수명이 지나 기록이 �
 
 ### PR6, PR7 나눔과 순서
 
-PR6 을 먼저, PR7 을 다음에 낸다(스펙 DECISION50, [작업 지식 스펙](../../memory/task-knowledge/spec.md) 의 DECISION1). 운영 코드 줄 상한은 `scripts/pr/pr-size.mjs` 의 값(지금 1500줄)이다. 넘으면 아래 경계에서 나눈다.
+PR6 을 먼저, PR7 을 다음에 낸다(스펙 DECISION50, [작업 지식 스펙](../../memory/task-knowledge/spec.md) 의 DECISION1). PR 은 층으로 나누고 운영 코드 줄 수는 `scripts/pr/pr-size.mjs` 의 경고 기준을 따른다(`AGENTS.md` 의 PR 단위 규칙). 경고가 나면 아래 경계에서 나눈다.
 
 | PR | 담는 것 | 나눌 경계 후보 |
 | --- | --- | --- |

@@ -95,11 +95,61 @@ public class NotificationService {
         UUID sourcePublicId) {
         Notification saved = notifications.saveAndFlush(
             Notification.of(userId, kind, title, body, target).caused(sourcePublicId));
-        afterCommit(userId, unread -> NotificationEvent.created(saved.publicId(), unread));
+        announce(saved);
+        return saved;
+    }
+
+
+    /**
+     * 그 시각 뒤에 보일 알림을 저장한다. 저장할 때는 목록, 읽지 않은 수, 사건, 웹 푸시, 기본 대화 알림 줄 어디에도 나오지 않는다.
+     * {@link #releaseDue} 가 그 시각이 지난 뒤 한 번 낸다. 시각이 지금 이전이면 {@link #notify} 와 같다. 부르는 쪽의 트랜잭션에 참여한다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Notification notifyAt(
+        Long userId, NotificationKind kind, String title, String body, NotificationTarget target, Instant deliverAfter) {
+        if (!deliverAfter.isAfter(clock.instant())) {
+            return notify(userId, kind, title, body, target);
+        }
+        return notifications.saveAndFlush(Notification.of(userId, kind, title, body, target).deferredUntil(deliverAfter));
+    }
+
+
+    /**
+     * 보낼 시각이 된 미룬 알림을 내고 낸 수를 돌려준다. 한 줄씩 새 트랜잭션에서 내서 한 줄의 실패가 나머지를 막지 않는다.
+     * 낼 때 보통 알림과 같은 사건을 보내므로 웹 푸시와 기본 대화 알림 줄은 이때 생긴다.
+     */
+    public int releaseDue(Instant now, int limit) {
+        int released = 0;
+        for (Long id : notifications.findDueIds(now, PageRequest.ofSize(limit))) {
+            try {
+                if (Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(status -> release(id)))) {
+                    released++;
+                }
+            } catch (RuntimeException ex) {
+                log.warn("미룬 알림을 내지 못했다 notificationId={}", id, ex);
+            }
+        }
+        return released;
+    }
+
+
+    private boolean release(Long id) {
+        Notification row = notifications.findByIdForUpdate(id).orElse(null);
+        if (row == null || !row.deferred()) {
+            return false;
+        }
+        row.release();
+        announce(notifications.saveAndFlush(row));
+        return true;
+    }
+
+
+    /** 저장한(또는 낸) 알림을 사용자에게 알린다. 부르는 쪽의 트랜잭션이 커밋한 뒤에 나간다. */
+    private void announce(Notification saved) {
+        afterCommit(saved.userId(), unread -> NotificationEvent.created(saved.publicId(), unread));
         // 웹 푸시는 이 사건을 커밋 뒤에만 받는다. 되돌아간 트랜잭션은 보내지 않는다(ADR-20261120 / web-push).
         events.publishEvent(new NotificationCreated(
-            saved.id(), userId, kind, saved.title(), saved.body(), saved.publicId(), saved.createdAt()));
-        return saved;
+            saved.id(), saved.userId(), saved.kind(), saved.title(), saved.body(), saved.publicId(), saved.createdAt()));
     }
 
 
@@ -183,7 +233,7 @@ public class NotificationService {
             NotificationCursor from = NotificationCursor.decode(cursor);
             rows = notifications.findPageAfter(user.id(), from.createdAt(), from.id(), window);
         }
-        long unread = notifications.countByUserIdAndReadAtIsNull(user.id());
+        long unread = notifications.countByUserIdAndReadAtIsNullAndDeliverAfterIsNull(user.id());
         if (rows.size() <= limit) {
             return new NotificationPage(rows, null, unread);
         }
@@ -250,7 +300,7 @@ public class NotificationService {
 
     @Transactional(readOnly = true)
     public long unreadCount(Long userId) {
-        return notifications.countByUserIdAndReadAtIsNull(userId);
+        return notifications.countByUserIdAndReadAtIsNullAndDeliverAfterIsNull(userId);
     }
 
 
@@ -267,7 +317,7 @@ public class NotificationService {
             public void afterCommit() {
                 try {
                     Long unread = new TransactionTemplate(transactionManager, NEW_READ)
-                        .execute(status -> notifications.countByUserIdAndReadAtIsNull(userId));
+                        .execute(status -> notifications.countByUserIdAndReadAtIsNullAndDeliverAfterIsNull(userId));
                     hub.publish(userId, event.apply(unread == null ? 0 : unread));
                 } catch (RuntimeException ex) {
                     log.warn("알림 사건을 보내지 못했다 userId={}", userId, ex);
