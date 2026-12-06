@@ -7,13 +7,12 @@ import { cn } from "cn";
 import {
   taskActive,
   taskCardKey,
-  taskElapsedText,
   taskProgressLine,
-  taskStateText,
   type TaskCard,
   type TaskCardState,
 } from "@/lib/task-card";
-import { workCardName, workCountText } from "@/lib/work-card";
+import { workCardName, workCountText, workStateText } from "@/lib/work-card";
+import { workElapsedText } from "@/lib/work-report";
 import { DeliveryRetry } from "./delivery-retry";
 import { useMinuteClock, type TaskCardActions } from "./task-card";
 import { TaskCardMenu } from "./task-card-menu";
@@ -24,7 +23,8 @@ import { WorkSubtaskRow } from "./work-subtask-row";
  * 큰 작업 카드다. 하위 작업이 둘 이상인 일 하나를 맡긴 답 아래 한 자리에 그리고 상태만 바뀐다(multi-task-card spec REQ2).
  *
  * <p>머리에는 맡은 에이전트 대신 일 이름과 셈이 있고(DECISION53), 그 아래 하위 작업마다 한 줄이다. 진행 중과 확인 필요 카드는 줄을 늘
- * 보이고, 끝난 카드는 한 줄로 접었다가 펼쳐 줄과 끝난 줄의 결과를 본다(DECISION45, DECISION27). 카드 머리 그만두기는 지금 카드처럼
+ * 보이고, 끝난 카드는 한 줄로 접었다가 펼쳐 줄과 끝난 줄의 결과를 본다(DECISION45, DECISION27). 끝남인 카드에 보고가 있는 줄이
+ * 있으면 접지 않는다(DECISION46, DECISION53). 카드 머리 그만두기는 지금 카드처럼
  * 「⋯」 메뉴에 있다.
  *
  * <p>위 막대 한 줄과 알림 진입이 지금 카드와 같은 속성(`data-testid="task-card"`, `data-task-key`, `data-flow-todo`)으로 이 카드를 찾는다.
@@ -46,9 +46,15 @@ export function WorkCardView({
     state: TaskCardState;
   } | null>(null);
   const now = useMinuteClock(active);
-  const elapsed = active ? taskElapsedText(card.startedAt, now) : null;
+  // 확인 필요인 카드는 지난 시간 대신 상태 글만 보인다(spec DECISION56).
+  const elapsed =
+    card.state === "RUNNING" ? workElapsedText(card.startedAt, now) : null;
   const name = workCardName(card);
-  const rowsShown = active || open;
+  // 끝남인 카드에 보고가 있는 줄이 있으면 접지 않는다. 그만둔 카드와 보고가 없는 카드는 접는다(spec DECISION45, DECISION46, DECISION53).
+  const keepOpen =
+    card.state === "SUCCEEDED" &&
+    card.subtasks.some((line) => (line.report ?? null) !== null);
+  const rowsShown = active || keepOpen || open;
   const inRows = new Set(
     rowsShown ? card.subtasks.flatMap((line) => line.approvalIds) : [],
   );
@@ -65,7 +71,7 @@ export function WorkCardView({
       data-flow-todo={active ? "true" : undefined}
       className={cn(
         "mt-2 rounded-lg border border-border text-sm",
-        active ? "bg-card p-3" : "px-3 py-2",
+        active || keepOpen ? "bg-card p-3" : "px-3 py-2",
       )}
     >
       <WorkCardHead
@@ -98,7 +104,7 @@ export function WorkCardView({
           className="mt-1"
         />
       ) : null}
-      {active ? null : (
+      {active || keepOpen ? null : (
         <Button
           type="button"
           variant="link"
@@ -170,7 +176,7 @@ function WorkCardHead({
         ·
       </span>
       <span data-testid="task-card-state" className="shrink-0 font-medium">
-        {taskStateText(card.state)}
+        {workStateText(card)}
       </span>
       <span aria-hidden="true" className="text-muted-foreground">
         ·

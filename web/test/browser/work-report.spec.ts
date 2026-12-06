@@ -219,3 +219,28 @@ test("진행 중 일 카드는 머리에 맡긴 뒤 지난 시간을 보이고, 
   await expect(card.getByRole("button", { name: "결과 보기" })).toBeVisible();
   await expect(card).toHaveClass(/px-3 py-2/);
 });
+
+test("칸 없이 결과 한 줄만 보고한 일은 칸 셈 없이 맨 앞을 보이고, 그만둔 카드는 접힌 채 펼치면 보고 칸이 단추 없이 보인다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `찾아보기 일 ${Date.now()}`);
+  const research = { kind: "research", basis: null, summary: "봄 제철 과일 세 가지를 찾았어요", fields: [], nextAction: null, view: null };
+  let cards: unknown[] = [singleWork(executionId, "SUCCEEDED", "SUCCEEDED", research, { resultExecutionId: executionId })];
+  await routeTasks(page, conversationId, () => cards);
+  await page.goto(`/chat/${conversationId}`);
+
+  const card = page.getByTestId("task-card");
+  await expect(card.getByTestId("task-card-state")).toHaveText("끝났어요");
+  await expect(card.getByTestId("work-kind-icon")).toHaveAttribute("data-kind", "research");
+  await expect(card.getByTestId("work-report-summary")).toHaveText("봄 제철 과일 세 가지를 찾았어요");
+  await expect(card.getByTestId("work-report-basis")).toHaveCount(0);
+  await expect(card.getByTestId("work-report-fields")).toHaveCount(0);
+  // 끝나도 접지 않는다(DECISION52).
+  await expect(card).not.toHaveClass(/px-3 py-2/);
+
+  cards = [singleWork(executionId, "STOPPED", "STOPPED", LINKEDIN)];
+  await page.reload();
+  await expect(card.getByTestId("task-card-state")).toHaveText("그만뒀어요");
+  await expect(card.getByTestId("work-report")).toHaveCount(0);
+  await card.getByRole("button", { name: "바뀐 내용 보기" }).click();
+  await expect(card.getByTestId("work-report-field")).toHaveCount(3);
+  await expect(card.getByTestId("work-report-links")).toHaveCount(0);
+});

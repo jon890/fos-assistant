@@ -122,8 +122,9 @@ function SingleTaskCardView({ card, actions, renderApproval }: TaskCardProps) {
     state: TaskCardState;
   } | null>(null);
   // 하위 작업이 하나인 일 카드의 그 줄과 보고다. 보고가 있으면 결과 보기를 그린다(multi-task-card spec REQ11).
-  const work = card.workId !== null;
-  const only = work ? (card.subtasks[0] ?? null) : null;
+  const work = typeof card.workId === "number";
+  const only = work ? (card.subtasks?.[0] ?? null) : null;
+  // 화면은 라우트가 읽은 값을 그대로 받으므로 칸이 없을 수 있다(TaskCard 의 delegationIds 와 같다).
   const report = only?.report ?? null;
   // 보고가 있는 끝난 카드는 접지 않는다. 그만둔 카드는 지금처럼 접는다(multi-task-card spec DECISION46).
   const folded =
@@ -270,11 +271,11 @@ function SingleTaskCardView({ card, actions, renderApproval }: TaskCardProps) {
           className="mt-1"
         />
       ) : null}
-      {only !== null && only.report !== null ? (
+      {only !== null && report !== null ? (
         <SingleWorkReport
           card={card}
           line={only}
-          report={only.report}
+          report={report}
           folded={folded}
           actions={actions}
         />

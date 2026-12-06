@@ -16,21 +16,25 @@ import { cn } from "cn";
 import { labelIdentity } from "@/lib/delegation";
 import { taskLook } from "@/lib/jelly-mood";
 import { taskActive, type TaskCard } from "@/lib/task-card";
+import { reportPending, type WorkReport } from "@/lib/work-report";
 import {
   subtaskOpen,
   subtaskStateText,
   type SubtaskLine,
   type SubtaskLineState,
 } from "@/lib/work-card";
+import type { Handoff } from "@/lib/handoff";
 import { HandoffCard } from "./handoff-list";
 import type { TaskCardActions } from "./task-card";
 import { touchTarget } from "./touch-target";
+import { WorkKindIcon, WorkReportSection } from "./work-report-view";
 import { SubtaskResultBody, useSubtaskResult } from "./work-subtask-result";
 
 /**
  * 큰 작업 카드의 하위 작업 줄 하나다(multi-task-card spec 「하위 작업 줄의 상태」 표, REQ2, REQ5, REQ6, REQ7).
  *
- * <p>줄 이름, 맡은 에이전트, 상태 문구를 보인다. 끝난 줄은 펼쳐 그 하위 작업의 결과 글을 한 번 읽고, 끝나지 않은 줄은 확인 창을 거쳐 그 줄과 그
+ * <p>줄 이름, 맡은 에이전트, 상태 문구를 보인다. 맡은 에이전트의 보고가 있으면 일 종류 아이콘과 결과 한 줄을 더하고, 펼치면 그 줄의 부제,
+ * 바뀐 칸, 행동 단추, 작업 과정을 그린다(REQ13, DECISION41). 보고가 없는 끝난 줄은 펼쳐 그 하위 작업의 결과 글을 한 번 읽고, 끝나지 않은 줄은 확인 창을 거쳐 그 줄과 그
  * 뒤에 이어지는 줄만 그만둔다. 확인 필요인 줄은 그 줄의 로그인과 넘기기 카드를, 줄이 보이는 동안은 상태와 상관없이 그 줄의 승인 카드를 안에
  * 그린다.
  */
@@ -49,7 +53,21 @@ export function WorkSubtaskRow({
   const look = rowLook(line.state);
   const active = taskActive(card);
   const rowRef = useRef<HTMLLIElement>(null);
-  const { expanded, result, toggle } = useSubtaskResult(card, line, actions);
+  // 화면은 라우트가 읽은 값을 그대로 받으므로 칸이 없을 수 있다.
+  const report = line.report ?? null;
+  // 확인 필요인 줄과, 끝났는데 반영하지 않은 칸과 다음 할 일 단추가 남은 줄은 펼친 채 보인다(REQ13, DECISION53).
+  const defaultOpen =
+    report !== null &&
+    ((active && line.state === "NEEDS_ACTION") ||
+      (line.state === "SUCCEEDED" &&
+        reportPending(report) &&
+        report.nextAction !== null));
+  const { expanded, result, toggle } = useSubtaskResult(
+    card,
+    line,
+    actions,
+    defaultOpen,
+  );
   // 그만두기 답의 한 줄이다. 그 답 뒤 줄이 그 상태인 동안만 보인다.
   const [notice, setNotice] = useState<{
     text: string;
@@ -60,8 +78,13 @@ export function WorkSubtaskRow({
   const logins = needs ? (actions.loginCardsOf?.(line.handoffIds) ?? []) : [];
   const stoppable =
     active && subtaskOpen(line.state) && actions.onStopSubtask !== undefined;
+  // 보고가 있는 줄은 상태와 상관없이 펼쳐 보고를 보고, 보고가 없는 끝난 줄은 펼쳐 결과 글을 읽는다.
   const expandable =
-    line.state === "SUCCEEDED" && actions.subtaskResult !== undefined;
+    report !== null ||
+    (line.state === "SUCCEEDED" && actions.subtaskResult !== undefined);
+  // 끝남인 줄은 결과 한 줄이 상태 문구 자리를 쓰고, 그 밖의 줄은 상태 문구 아래에 결과 한 줄을 둔다.
+  const summary = report?.summary ?? null;
+  const summaryFirst = line.state === "SUCCEEDED" && summary !== null;
 
   return (
     <li
@@ -80,32 +103,13 @@ export function WorkSubtaskRow({
           motion={look.motion}
           className="size-5"
         />
-        {expandable ? (
-          <button
-            type="button"
-            aria-expanded={expanded}
-            onClick={() => void toggle()}
-            className={cn(
-              touchTarget,
-              "flex min-w-0 items-center gap-1 rounded-sm text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-            )}
-          >
-            <ChevronRight
-              aria-hidden="true"
-              className={cn(
-                "size-3.5 shrink-0 transition-transform",
-                expanded ? "rotate-90" : "",
-              )}
-            />
-            <span data-testid="work-subtask-name" className="truncate">
-              {line.name}
-            </span>
-          </button>
-        ) : (
-          <span data-testid="work-subtask-name" className="min-w-0 truncate">
-            {line.name}
-          </span>
-        )}
+        <RowName
+          name={line.name}
+          report={report}
+          expandable={expandable}
+          expanded={expanded}
+          onToggle={() => void toggle()}
+        />
         <span
           data-testid="work-subtask-agent"
           className="shrink-0 text-xs text-muted-foreground"
@@ -124,12 +128,22 @@ export function WorkSubtaskRow({
           </div>
         ) : null}
       </div>
-      <p
-        data-testid="work-subtask-state"
-        className="mt-0.5 line-clamp-2 min-w-0 break-words pl-7 text-muted-foreground"
-      >
-        {subtaskStateText(line)}
-      </p>
+      {summaryFirst ? null : (
+        <p
+          data-testid="work-subtask-state"
+          className="mt-0.5 line-clamp-2 min-w-0 break-words pl-7 text-muted-foreground"
+        >
+          {subtaskStateText(line)}
+        </p>
+      )}
+      {summary !== null ? (
+        <p
+          data-testid="work-subtask-summary"
+          className="mt-0.5 line-clamp-2 min-w-0 break-words pl-7 text-foreground"
+        >
+          {summary}
+        </p>
+      ) : null}
       {notice && notice.state === line.state ? (
         <p
           role="status"
@@ -139,9 +153,97 @@ export function WorkSubtaskRow({
           {notice.text}
         </p>
       ) : null}
-      {expandable && expanded && result !== null ? (
+      {expandable && expanded && report !== null ? (
+        <div className="pl-7">
+          <WorkReportSection
+            card={card}
+            line={line}
+            report={report}
+            lead={null}
+            links={
+              line.state === "SUCCEEDED" &&
+              handoffs.length === 0 &&
+              logins.length === 0
+            }
+            actions={actions}
+          />
+        </div>
+      ) : expandable && expanded && result !== null ? (
         <SubtaskResultBody view={result} />
       ) : null}
+      {/* 넘기기, 로그인, 승인 카드는 그때까지의 보고 아래에 둔다(DECISION42). 일 카드 안 질문 카드도 이 자리, 넘기기 앞에 온다 */}
+      <RowWaits
+        logins={logins}
+        handoffs={handoffs}
+        approvalIds={line.approvalIds}
+        actions={actions}
+        renderApproval={renderApproval}
+      />
+    </li>
+  );
+}
+
+/** 줄 이름이다. 펼칠 수 있는 줄은 단추이고, 보고가 있으면 이름 앞에 일 종류 아이콘을 둔다 */
+function RowName({
+  name,
+  report,
+  expandable,
+  expanded,
+  onToggle,
+}: {
+  name: string;
+  report: WorkReport | null;
+  expandable: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  return expandable ? (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      onClick={onToggle}
+      className={cn(
+        touchTarget,
+        "flex min-w-0 items-center gap-1 rounded-sm text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+      )}
+    >
+      <ChevronRight
+        aria-hidden="true"
+        className={cn(
+          "size-3.5 shrink-0 transition-transform",
+          expanded ? "rotate-90" : "",
+        )}
+      />
+      {report !== null ? (
+        <WorkKindIcon kind={report.kind} className="size-4" />
+      ) : null}
+      <span data-testid="work-subtask-name" className="truncate">
+        {name}
+      </span>
+    </button>
+  ) : (
+    <span data-testid="work-subtask-name" className="min-w-0 truncate">
+      {name}
+    </span>
+  );
+}
+
+/** 줄 안의 사람 손 카드다. 로그인과 넘기기, 그 줄의 승인 카드 순이다 */
+function RowWaits({
+  logins,
+  handoffs,
+  approvalIds,
+  actions,
+  renderApproval,
+}: {
+  logins: ReactNode[];
+  handoffs: Handoff[];
+  approvalIds: string[];
+  actions: TaskCardActions;
+  renderApproval?: (actionId: string) => ReactNode;
+}) {
+  return (
+    <>
       {logins.length > 0 || handoffs.length > 0 ? (
         <div className="mt-2 flex flex-col gap-2">
           {logins}
@@ -156,12 +258,12 @@ export function WorkSubtaskRow({
           ))}
         </div>
       ) : null}
-      {line.approvalIds.length > 0 && renderApproval ? (
+      {approvalIds.length > 0 && renderApproval ? (
         <div className="mt-2 flex flex-col gap-2">
-          {line.approvalIds.map((id) => renderApproval(id))}
+          {approvalIds.map((id) => renderApproval(id))}
         </div>
       ) : null}
-    </li>
+    </>
   );
 }
 

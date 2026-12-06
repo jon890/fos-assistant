@@ -258,7 +258,7 @@ export function WorkReportSection({
       <WorkSteps
         card={card}
         subtaskId={line.subtaskId}
-        stepCount={line.stepCount}
+        stepCount={line.stepCount ?? 0}
         actions={actions}
       />
     </div>
