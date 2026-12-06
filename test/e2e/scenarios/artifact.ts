@@ -25,6 +25,9 @@ type ImageMessage = {
   artifacts: { path: string; kind: "IMAGE" | "HTML"; prompt: string | null }[];
 };
 
+/** 실행 공간에서 도는 도구다. 하나라도 켜지면 결과물 폴더 안내가 달라진다. */
+const SANDBOX_TOOLSETS = new Set(["terminal", "file", "code_execution", "vision", "image_gen", "video_gen"]);
+
 const CSP =
   "sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox; default-src 'none'; " +
   "img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'";
@@ -94,8 +97,18 @@ export const artifactScenario: Scenario = {
 
     const input = context.hermes.lastSubmittedInput() ?? "";
     expect(input.startsWith("[결과물 폴더]\n"), `Hermes 입력이 결과물 폴더 단락으로 시작하지 않는다: ${input}`);
-    expect(input.includes("artifact_write 도구가 없고 파일 도구가 있으면 위 폴더에 결과물 파일을 직접 쓴다."),
-      "파일 도구만 있는 에이전트에게 직접 저장할 폴더를 안내하지 않는다");
+    // 실행 공간 도구가 켜지면 폴더에 직접 쓰지 말고 artifact_write 만 쓰라고 안내한다.
+    // 기본 도구 쓰기가 아빠 에이전트에 셸을 켠 뒤에도 그 안내를 확인한다.
+    const tools = expectStatus(
+      await call(context, "/agents/dad/tools", { token: context.tokens.dad }),
+      200,
+      "아빠 에이전트 도구",
+    ).json<{ toolsets: { name: string; enabled: boolean }[] }>();
+    const sandboxed = tools.toolsets.some((tool) => tool.enabled && SANDBOX_TOOLSETS.has(tool.name));
+    const folderLine = sandboxed
+      ? "위 폴더의 결과물은 artifact_write 로만 저장한다."
+      : "artifact_write 도구가 없고 파일 도구가 있으면 위 폴더에 결과물 파일을 직접 쓴다.";
+    expect(input.includes(folderLine), `결과물 폴더 안내가 켜진 도구와 다르다: ${folderLine}`);
     expect(input.includes("[스킬 관리]\n"), `Hermes 입력에 스킬 관리 단락이 없다: ${input}`);
 
     const messages = await history<Message>(context, conversationId, context.tokens.dad, "결과물 대화 이력");
