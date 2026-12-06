@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import io.jsonwebtoken.Jwts;
@@ -17,6 +18,7 @@ import java.sql.Timestamp;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
 import java.util.Date;
@@ -41,6 +43,8 @@ class TaskOutcomeApiTest {
 
     private static final SecretKey KEY = Keys.hmacShaKeyFor("test-secret-test-secret-test-secret-test-secret".getBytes(StandardCharsets.UTF_8));
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+    /** 주 경계에 걸리지 않게 서비스 시간대의 수요일 낮으로 시계를 멈춘다. 실제 시각으로 돌면 월요일 00시 직후에 이번 주 기록이 지난주로 넘어간다. */
+    private static final Instant NOW = LocalDateTime.of(2026, 11, 18, 12, 0).atZone(SEOUL).toInstant();
     private static final AtomicLong NEXT = new AtomicLong(98_900_000L + (System.nanoTime() % 1000) * 1000);
 
     @LocalServerPort
@@ -52,6 +56,9 @@ class TaskOutcomeApiTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    TestClock clock;
+
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
     private AppUser admin;
@@ -61,6 +68,7 @@ class TaskOutcomeApiTest {
 
     @BeforeEach
     void setUp() {
+        clock.set(NOW);
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         admin = users.save(AppUser.of("outcome-admin-" + suffix + "@example.com", "관리자", 1L, UserRole.ADMIN));
         member = users.save(AppUser.of("outcome-member-" + suffix + "@example.com", "사용자", 1L, UserRole.MEMBER));
@@ -78,7 +86,7 @@ class TaskOutcomeApiTest {
     @Test
     @DisplayName("ADMIN 은 그룹을 합친 주별 일 수와 비율, 일당 token 을 받고, 비율은 그만둠과 판정하지 못한 일을 빼며 다른 규칙 버전은 세지 않는다")
     void reportsWeeklyTotals() throws Exception {
-        LocalDate monday = LocalDate.now(SEOUL).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        LocalDate monday = NOW.atZone(SEOUL).toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         Instant weekStart = monday.atStartOfDay(SEOUL).toInstant();
         Instant thisWeek = weekStart.plusSeconds(1800);
         Instant lastWeek = weekStart.minusSeconds(1800);
@@ -117,8 +125,7 @@ class TaskOutcomeApiTest {
     @Test
     @DisplayName("그만둔 일만 있는 주의 비율은 비어 있다")
     void leavesRateEmptyWithoutDenominator() throws Exception {
-        Instant now = Instant.now();
-        outcome(member.id(), 1, "ABANDONED", 10, now.minusSeconds(60));
+        outcome(member.id(), 1, "ABANDONED", 10, NOW.minusSeconds(60));
 
         JsonNode body = json.readTree(get("/api/v1/admin/quality/task-outcomes?weeks=1&connector=" + connector, admin).body());
 
