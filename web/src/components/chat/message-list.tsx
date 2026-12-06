@@ -188,7 +188,8 @@ export function MessageList({
         data-conversation-id={conversationId ?? undefined}
         onScroll={(event) => anchors.onScroll(event.currentTarget)}
         // relative 가 없으면 안쪽의 sr-only(absolute) 기준 상자가 스크롤 상자 바깥이 되어 바깥 main 의 스크롤 높이를 늘린다.
-        className="relative h-full overflow-y-auto px-1 pt-[calc(0.75rem+var(--presence-inset,0px))] pb-3"
+        // 안쪽 줄 하나가 폭을 넘어도 목록 전체가 가로로 밀리지 않게 막는다. 코드 블록과 표는 자기 상자 안에서 가로로 움직인다.
+        className="relative h-full overflow-x-clip overflow-y-auto px-1 pt-[calc(0.75rem+var(--presence-inset,0px))] pb-3"
       >
         <div ref={contentRef} className="mx-auto w-full max-w-3xl">
           {loading ? (

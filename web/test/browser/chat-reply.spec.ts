@@ -288,3 +288,39 @@ test("보내기를 누른 순간 집은 것이 그 메시지에 묶이고 칩이
   await page.getByRole("textbox", { name: "메시지" }).fill("대기 글");
   await expect(page.getByRole("button", { name: "보내기" })).toBeEnabled();
 });
+
+test("휴대폰 폭에서 띄어쓰기 없는 긴 낱말을 집은 상자와 긴 코드 블록이 있어도 대화 목록이 가로로 넘치지 않는다", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "휴대폰 폭에서 본다");
+  const conversationId = await openConversation(page);
+  const longWord = "띄어쓰기없는아주긴낱말".repeat(20) + "https://example.com/" + "a".repeat(200);
+  await page.route(`**/api/chat/conversations/${conversationId}/messages/page*`, async (route) => {
+    const response = await route.fetch();
+    const messages = (await response.json()).messages as { id: number; role: string; content: string; reply?: unknown }[];
+    const user = messages.find((message) => message.role === "USER");
+    const answer = messages.find((message) => message.role === "ASSISTANT");
+    if (user && answer) {
+      user.reply = { messageId: answer.id, role: "ASSISTANT", excerpt: longWord, available: true, images: [] };
+      answer.content = `코드입니다.\n\n\`\`\`\n${"x".repeat(300)}\n\`\`\`\n\n| 머리 |\n| --- |\n| ${"b".repeat(300)} |\n`;
+    }
+    await route.fulfill({ response, json: asPage(messages) });
+  });
+  await page.goto(`/chat/${conversationId}`);
+  const box = page.getByTestId("reply-box");
+  await expect(box).toBeVisible();
+  const scroll = page.getByTestId("message-scroll");
+  const sizes = await scroll.evaluate((element) => ({ scroll: element.scrollWidth, client: element.clientWidth }));
+  expect(sizes.scroll).toBeLessThanOrEqual(sizes.client);
+  // 인용 글은 상자 폭 안에서 줄을 바꾼다.
+  const excerpt = await box.locator("span").nth(1).evaluate((element) => ({
+    width: element.getBoundingClientRect().width,
+    box: element.parentElement!.getBoundingClientRect().width,
+  }));
+  expect(excerpt.width).toBeLessThanOrEqual(excerpt.box);
+  // 코드 블록은 자기 상자 안에서 가로로 움직인다.
+  const pre = page.getByTestId("assistant-message").locator("pre").first();
+  const preSizes = await pre.evaluate((element) => ({
+    scroll: element.scrollWidth, client: element.clientWidth, overflowX: getComputedStyle(element).overflowX,
+  }));
+  expect(preSizes.scroll).toBeGreaterThan(preSizes.client);
+  expect(["auto", "scroll"]).toContain(preSizes.overflowX);
+});
