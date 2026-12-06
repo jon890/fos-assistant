@@ -315,8 +315,8 @@ public class MemoryForgetting {
 
 
     /**
-     * 출처별 지우기를 되돌린다. 받은 번호 가운데 요청자의 지우기 대기이고, 대화의 지우기 기록이 없고, 24시간 안인 줄만 다시 쓰는 중으로 돌리고 그 번호를 낸다.
-     * 대화에서 지운 줄은 다음 메시지 전까지만 되돌린다는 규칙을 우회하지 않게 이 길로 되돌리지 않는다.
+     * 출처별 지우기를 되돌린다. 받은 번호 가운데 요청자의 지우기 대기이고, 출처 표시가 있고 다른 기억에 합쳐지지 않았고, 지금의 대기를 대화의 지우기가 만들지
+     * 않았고, 24시간 안인 줄만 다시 쓰는 중으로 돌리고 그 번호를 낸다. 대화에서 지운 줄은 다음 메시지 전까지만 되돌린다는 규칙을 우회하지 않게 이 길로 되돌리지 않는다.
      */
     @Transactional
     public List<Long> undoByProvenance(CurrentUser user, Collection<Long> ids) {
@@ -326,7 +326,8 @@ public class MemoryForgetting {
             Optional<Memory> found = memories.findByIdForUpdate(id)
                 .filter(row -> row.scope() == MemoryScope.USER && Objects.equals(row.ownerUserId(), user.id()))
                 .filter(row -> row.status() == MemoryStatus.FORGOTTEN && row.updatedAt().plus(UNDO_WINDOW).isAfter(now))
-                .filter(row -> !captures.existsByMemoryIdAndKindInAndUndoneAtIsNull(row.id(), KINDS));
+                .filter(row -> row.supersededByMemoryId() == null && !row.provenance().marks().isEmpty())
+                .filter(row -> !pendingOfCapture(row));
             if (found.isEmpty()) {
                 continue;
             }
@@ -353,11 +354,22 @@ public class MemoryForgetting {
      * 거짓을 낸다. 부르는 쪽은 거짓이면 다른 key 를 쓰라고 답한다.
      */
     public boolean settleIfCaptured(Long memoryId) {
-        if (!captures.existsByMemoryIdAndKindInAndUndoneAtIsNull(memoryId, KINDS)) {
+        if (memories.findById(memoryId).filter(this::pendingOfCapture).isEmpty()) {
             return false;
         }
         settle(memoryId);
         return true;
+    }
+
+
+    /**
+     * 지금의 지우기 대기를 대화의 통째 지우기가 만들었는가. 그 기록의 기준 버전 다음이 줄의 지금 버전이어야 한다. 예전에 일부 지운 기록이 남아 있어도 그 뒤 출처별로
+     * 지운 대기는 여기에 들지 않는다.
+     */
+    private boolean pendingOfCapture(Memory memory) {
+        return memory.status() == MemoryStatus.FORGOTTEN
+            && captures.findByMemoryIdAndKindAndUndoneAtIsNull(memory.id(), MemoryCaptureKind.FORGOTTEN).stream()
+                .anyMatch(capture -> memory.revision() == capture.baseRevision() + 1);
     }
 
 

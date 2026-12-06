@@ -19,6 +19,7 @@ import com.bifos.assistant.memory.application.MemoryForgetting;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.application.dto.MemoryRemainder;
 import com.bifos.assistant.memory.application.dto.MemoryRememberRequest;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
@@ -248,5 +249,36 @@ class MemoryProvenanceForgetTest {
         assertThat(taskKnowledge.write(DAD, new KnowledgeWriteRequest("example-com", "예시 사이트", "새 메뉴",
             null, EXECUTIONS.incrementAndGet(), conversationId, false, List.of())).outcome()).isEqualTo(Outcome.KEY_FORGOTTEN);
         assertThat(ids).allSatisfy(id -> assertThat(status(id)).isEqualTo(MemoryStatus.FORGOTTEN));
+    }
+
+
+    @Test
+    @DisplayName("대화에서 일부 지운 지식 문서를 출처별로 지우면 같은 key 쓰기는 거절되고 24시간 안에 되돌릴 수 있다")
+    void undoesAfterEarlierPartialForget() {
+        Long doc = knowledge.write(DAD, new KnowledgeWriteRequest("job-search", "이직 준비", "메일로 받은 일정과 연봉 조건",
+            null, EXECUTIONS.incrementAndGet(), conversationId, true, marks(Kind.EXTERNAL))).memoryId();
+        forgetting.forget(DAD, ACCESS, doc, new MemoryRemainder(null, "메일로 받은 일정", null), EXECUTIONS.incrementAndGet(), conversationId, false);
+        List<Long> ids = forgetting.forgetByProvenance(DAD, Kind.EXTERNAL);
+        assertThat(ids).containsExactly(doc);
+
+        assertThat(knowledge.write(DAD, new KnowledgeWriteRequest("job-search", "이직 준비", "새 일정",
+            null, EXECUTIONS.incrementAndGet(), conversationId, false, List.of())).outcome()).isEqualTo(Outcome.KEY_FORGOTTEN);
+        assertThat(forgetting.undoByProvenance(DAD, ids)).containsExactly(doc);
+        assertThat(status(doc)).isEqualTo(MemoryStatus.ACCEPTED);
+    }
+
+
+    @Test
+    @DisplayName("출처 표시가 없는 기억을 대화에서 지웠으면 번호를 직접 넣어도 출처별 되돌리기가 되살리지 않는다")
+    void doesNotUndoUnmarkedForget() {
+        Long plain = remember("면접 날짜", "면접은 12월 10일");
+        forgetting.forget(DAD, MemoryAccess.owner(), plain, null, EXECUTIONS.incrementAndGet(), conversationId, false);
+        captures.findAll().forEach(capture -> {
+            capture.undo(clock.instant());
+            captures.save(capture);
+        });
+
+        assertThat(forgetting.undoByProvenance(DAD, List.of(plain))).isEmpty();
+        assertThat(status(plain)).isEqualTo(MemoryStatus.FORGOTTEN);
     }
 }
