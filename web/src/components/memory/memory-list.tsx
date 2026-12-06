@@ -48,7 +48,18 @@ export type Memory = MemorySourceFields & {
   provenance?: ProvenanceMark[];
   createdAt?: string;
   updatedAt?: string;
+  /** 한 목록의 종류다. 서버가 보내지 않으면 기억으로 본다. */
+  kind?: "TOPIC" | "GROUP" | "DOCUMENT" | "ALWAYS";
+  collection?: string;
 };
+
+/**
+ * 문서 탭이 그리는 받아들인 문서다. 서버의 기억 목록이 한 목록으로 바뀌어 문서도 함께 오지만, 한 목록 화면 전까지는 기억 탭에서 빼 겹치지 않게 한다
+ * (docs/features/memory/memory-capture-rules/design.md 의 「목록, 이력, 보관 API」).
+ */
+function shownInDocumentsTab(memory: Memory): boolean {
+  return memory.kind === "DOCUMENT" || memory.collection === "knowledge";
+}
 
 /** 바뀐 시각이 최근인 것부터 둔다. 시각이 없으면 나중에 만든 것부터 둔다. */
 function byRecent(left: Memory, right: Memory): number {
@@ -139,7 +150,7 @@ export function MemoryList({
     .filter((memory) => memory.status === "PROPOSED")
     .sort(byRecent);
   const accepted = memories
-    .filter((memory) => memory.status === "ACCEPTED")
+    .filter((memory) => memory.status === "ACCEPTED" && !shownInDocumentsTab(memory))
     .filter((memory) => matchesFilter(memory, filter))
     .sort(byRecent);
   const current = MEMORY_FILTERS.find((option) => option.key === filter)!;

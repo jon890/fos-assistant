@@ -4,6 +4,8 @@ import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.MemoryForgetOutcome;
 import com.bifos.assistant.memory.application.dto.MemoryRemainder;
 import com.bifos.assistant.memory.application.port.LaterUserMessages;
+import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
@@ -64,6 +66,7 @@ public class MemoryForgetting {
     private final MemoryCaptureRepository captures;
     private final MemoryRevisionWriter revisionWriter;
     private final MemoryVectorCache vectorCache;
+    private final MemoryTexts texts;
     private final LaterUserMessages laterMessages;
     private final TransactionTemplate transactions;
     private final Clock clock;
@@ -281,6 +284,92 @@ public class MemoryForgetting {
         ids.addAll(revisions.findErasedPendingMemoryIdsOf(userIds));
         ids.forEach(this::settle);
         return ids.size();
+    }
+
+
+    /**
+     * 출처별 한꺼번에 지우기다. 그 표시가 있는 요청자의 주제 문서(보관한 것과 개인 작업 지식 포함)를 지우기 대기로 바꾸고 번호를 낸다. 기록을 남기지 않으므로 대화
+     * 메시지로 확정되지 않고 24시간 뒤 시간 정리가 확정한다. 같은 글을 다시 기억해도 부딪히지 않게 제안 중복 키를 비운다. 계약은
+     * {@code docs/features/memory/memory-capture-rules/design.md} 의 「출처별 한꺼번에 지우기(PR2)」 가 갖는다.
+     */
+    @Transactional
+    public List<Long> forgetByProvenance(CurrentUser user, MemoryProvenance.Kind kind) {
+        Instant at = now();
+        List<Long> forgotten = new ArrayList<>();
+        // 출처 표시는 JSON 칸이라 데이터베이스가 아니라 여기서 고른다. 고른 줄은 쓰기 잠금으로 다시 읽어 본다(rule-68)
+        List<Long> candidates = memories.findAllById(memories.findIdsByOwnerAndScope(user.id(), MemoryScope.USER)).stream()
+            .filter(memory -> provenanceTopic(memory, kind))
+            .map(Memory::id)
+            .sorted()
+            .toList();
+        for (Long id : candidates) {
+            memories.findByIdForUpdate(id).filter(row -> provenanceTopic(row, kind)).ifPresent(row -> {
+                row.rekeyProposalDedup(null);
+                toForgotten(user.id(), row, at);
+                forgotten.add(row.id());
+            });
+        }
+        log.info("memory forgotten by provenance userId={} kind={} count={}", user.id(), kind, forgotten.size());
+        return forgotten;
+    }
+
+
+    /**
+     * 출처별 지우기를 되돌린다. 받은 번호 가운데 요청자의 지우기 대기이고, 대화의 지우기 기록이 없고, 24시간 안인 줄만 다시 쓰는 중으로 돌리고 그 번호를 낸다.
+     * 대화에서 지운 줄은 다음 메시지 전까지만 되돌린다는 규칙을 우회하지 않게 이 길로 되돌리지 않는다.
+     */
+    @Transactional
+    public List<Long> undoByProvenance(CurrentUser user, Collection<Long> ids) {
+        Instant now = clock.instant();
+        List<Long> restored = new ArrayList<>();
+        for (Long id : ids.stream().distinct().sorted().toList()) {
+            Optional<Memory> found = memories.findByIdForUpdate(id)
+                .filter(row -> row.scope() == MemoryScope.USER && Objects.equals(row.ownerUserId(), user.id()))
+                .filter(row -> row.status() == MemoryStatus.FORGOTTEN && row.updatedAt().plus(UNDO_WINDOW).isAfter(now))
+                .filter(row -> !captures.existsByMemoryIdAndKindInAndUndoneAtIsNull(row.id(), KINDS));
+            if (found.isEmpty()) {
+                continue;
+            }
+            Memory row = found.get();
+            Instant erasedAt = revisions.findById(new MemoryRevisionId(row.id(), row.revision() - 1))
+                .map(MemoryRevision::changedAt)
+                .orElse(row.updatedAt());
+            restore(user.id(), row, erasedAt);
+            restored.add(row.id());
+        }
+        // 비웠던 중복 키를 다시 낸다. 에이전트가 남긴 기억만 키를 가졌고, 같은 글의 다른 줄이 그 키를 가졌으면 비운 채 둔다
+        restored.forEach(id -> memories.findById(id)
+            .filter(row -> row.entryType() == MemoryEntryType.MEMORY && row.proposedByExecutionId() != null && row.readable())
+            .map(row -> texts.proposalDedupKey(row.ownerUserId(), row.title(), row.content()))
+            .filter(key -> memories.findIdByProposalDedupKey(key).isEmpty())
+            .ifPresent(key -> memories.restoreProposalDedupKey(id, key)));
+        log.info("memory provenance forget undone userId={} count={}", user.id(), restored.size());
+        return restored;
+    }
+
+
+    /**
+     * 같은 key 로 새로 쓰려는 지우기 대기 줄을 다룬다. 대화의 지우기 대기면 먼저 확정하고 참을 낸다. 출처별 지우기의 대기면 24시간 되돌리기를 지키려고 확정하지 않고
+     * 거짓을 낸다. 부르는 쪽은 거짓이면 다른 key 를 쓰라고 답한다.
+     */
+    public boolean settleIfCaptured(Long memoryId) {
+        if (!captures.existsByMemoryIdAndKindInAndUndoneAtIsNull(memoryId, KINDS)) {
+            return false;
+        }
+        settle(memoryId);
+        return true;
+    }
+
+
+    /** 출처별 지우기의 대상이다. 쓰는 중이거나 보관한 요청자의 주제 문서(기억, 개인 지식 문서, 개인 작업 지식)이고 그 표시가 있다. */
+    private static boolean provenanceTopic(Memory memory, MemoryProvenance.Kind kind) {
+        boolean document = memory.entryType() == MemoryEntryType.DOCUMENT
+            && (MemoryCollection.KNOWLEDGE.key().equals(memory.collection()) || MemoryCollection.TASK_KNOWLEDGE.equals(memory.collection()));
+        return memory.scope() == MemoryScope.USER
+            && memory.status() == MemoryStatus.ACCEPTED
+            && memory.supersededByMemoryId() == null
+            && (memory.entryType() == MemoryEntryType.MEMORY || document)
+            && memory.provenance().marks().stream().anyMatch(mark -> mark.kind() == kind);
     }
 
 

@@ -18,6 +18,7 @@ import com.bifos.assistant.memory.application.dto.KnowledgeProposal;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
+import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
@@ -37,6 +38,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -103,7 +105,7 @@ class KnowledgeDocumentsTest {
 
 
     private KnowledgeResult archive(Long memoryId) {
-        return knowledge.archive(DAD, new KnowledgeArchiveRequest(memoryId, EXECUTIONS.incrementAndGet(), 77L, false));
+        return knowledge.archive(DAD, MemoryAccess.of(Set.of("core", MemoryCollection.KNOWLEDGE.key())), new KnowledgeArchiveRequest(memoryId, EXECUTIONS.incrementAndGet(), 77L, false));
     }
 
 

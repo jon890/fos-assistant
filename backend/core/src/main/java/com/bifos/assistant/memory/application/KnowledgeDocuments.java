@@ -61,6 +61,7 @@ public class KnowledgeDocuments {
     private final MemoryCaptureRepository captures;
     private final MemoryCaptureLimit limit;
     private final MemoryForgetting forgetting;
+    private final MemoryArchiving archiving;
     private final Clock clock;
 
 
@@ -74,11 +75,14 @@ public class KnowledgeDocuments {
     }
 
 
-    /** 문서를 보관한다. 본문이 바뀌지 않으므로 출처 표시를 더하지 않는다. */
+    /**
+     * 개인 맥락 주제 문서(기억과 지식 문서)를 보관한다. 그 실행이 받는 collection 의 문서만 다룬다. 본문이 바뀌지 않으므로 출처 표시를 더하지 않고 요약도 그대로
+     * 둔다.
+     */
     @Transactional
-    public KnowledgeResult archive(CurrentUser user, KnowledgeArchiveRequest request) {
+    public KnowledgeResult archive(CurrentUser user, MemoryAccess access, KnowledgeArchiveRequest request) {
         return guarded(user, request.executionId(), () -> {
-            Optional<Memory> found = ownDocument(user, request.memoryId());
+            Optional<Memory> found = archiving.lockedTopic(user, access, request.memoryId());
             if (found.isEmpty()) {
                 return KnowledgeResult.of(Outcome.TARGET_NOT_FOUND);
             }
@@ -87,22 +91,21 @@ public class KnowledgeDocuments {
                 return new KnowledgeResult(Outcome.ALREADY_ARCHIVED, target.id());
             }
             int base = target.revision();
-            memoryService.revise(user, target, target.content(), "", MemoryRetrieval.ARCHIVE);
+            archiving.place(user, target, true);
             record(target.id(), user, request.conversationId(), request.executionId(), MemoryCaptureKind.ARCHIVED, base, request.externalRead());
             return new KnowledgeResult(Outcome.ARCHIVED, target.id());
         });
     }
 
 
-    /** 개인 지식 문서를 잠가 읽고 판이 같을 때 보관 상태를 바꾼다. */
+    /** 개인 지식 문서를 잠가 읽고 판이 같을 때 보관 상태를 바꾼다. 문서 API 가 쓰고, 보관과 되살리기는 {@link MemoryArchiving} 과 같다. */
     @Transactional
     public Memory placeKnowledgeDocument(CurrentUser user, Long id, int expectedRevision, boolean archived) {
         Memory memory = memoryService.lockedDocument(user, id, expectedRevision);
         if (!COLLECTION.equals(memory.collection())) {
             throw new ApiException(ErrorCode.MEMORY_NOT_FOUND, "memory not found");
         }
-        MemoryRetrieval retrieval = archived ? MemoryRetrieval.ARCHIVE : MemoryRetrieval.SEARCH;
-        return memory.retrieval() == retrieval ? memory : memoryService.revise(user, memory, memory.content(), "", retrieval);
+        return archiving.place(user, memory, archived);
     }
 
 
@@ -144,8 +147,11 @@ public class KnowledgeDocuments {
     private KnowledgeResult create(CurrentUser user, KnowledgeWriteRequest request) {
         Optional<Memory> sameKey = memories.findUserDocumentId(user.id(), COLLECTION, request.documentKey()).flatMap(memories::findByIdForUpdate);
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.FORGOTTEN) {
-            // 대화에서 지운 같은 key 의 문서는 지우기를 먼저 확정하고 새로 쓴다. 남겨 두면 key 의 유일 제약에 걸린다
-            forgetting.settle(sameKey.get().id());
+            // 대화에서 지운 같은 key 의 문서는 지우기를 먼저 확정하고 새로 쓴다. 남겨 두면 key 의 유일 제약에 걸린다.
+            // 출처별 지우기의 대기는 24시간 되돌리기를 지키려고 확정하지 않고 다른 key 를 쓰게 한다
+            if (!forgetting.settleIfCaptured(sameKey.get().id())) {
+                return KnowledgeResult.of(Outcome.KEY_FORGOTTEN);
+            }
             memories.flush();
             sameKey = Optional.empty();
         }

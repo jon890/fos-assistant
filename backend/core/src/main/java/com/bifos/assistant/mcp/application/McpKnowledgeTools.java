@@ -6,6 +6,7 @@ import static com.bifos.assistant.mcp.application.McpToolService.success;
 import com.bifos.assistant.mcp.application.dto.CaptureOrigin;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
+import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemoryTopicKeys;
 import com.bifos.assistant.memory.application.dto.KnowledgeArchiveRequest;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
@@ -50,10 +51,11 @@ public class McpKnowledgeTools {
         + "content 에서 다른 지식 문서나 기억을 [[document_key]] 로 가리킬 수 있다. "
         + "이미 있는 지식 문서를 고치면 그 번호를 memory_id 로 주고 고친 전체 본문을 content 에 준다. 이때 document_key 는 주지 않는다. "
         + "한 번의 답에서 기억과 합쳐 3개까지 남긴다. 결과 글대로 사용자에게 알린다.";
-    private static final String ARCHIVE_DESCRIPTION = "끝난 개인 지식 문서를 보관한다(예: 사용자가 「이사 끝났어」 라고 하면 이사 준비 문서). 바로 보관된다. "
-        + "보관한 문서는 어느 실행에도 들어가지 않고 /memory 에서 되살릴 수 있다. memory_id 에 그 문서 번호를 준다.";
+    private static final String ARCHIVE_DESCRIPTION = "끝난 일이나 더 쓰지 않을 개인 지식 문서나 기억을 보관한다(예: 사용자가 「이사 끝났어」 라고 하면 이사 준비 문서). "
+        + "바로 보관된다. 보관한 것은 어느 실행에도 들어가지 않고 /memory 에서 되살릴 수 있다. memory_id 에 그 번호를 준다.";
 
     private final KnowledgeDocuments knowledge;
+    private final MemoryService memories;
     private final McpCaptureJudge judge;
 
 
@@ -109,7 +111,7 @@ public class McpKnowledgeTools {
     /** 문서 하나를 보관한다. */
     public Map<String, Object> archive(McpCaller caller, long memoryId) {
         AgentExecution origin = caller.originExecution();
-        KnowledgeResult result = knowledge.archive(caller.user(), new KnowledgeArchiveRequest(
+        KnowledgeResult result = knowledge.archive(caller.user(), memories.accessOf(origin.agentId()), new KnowledgeArchiveRequest(
             memoryId, origin.id(), origin.conversationId(), origin.conversationId() != null && judge.externalRead(origin.conversationId())));
         log.info("knowledge archive userId={} executionId={} outcome={}", caller.user().id(), origin.id(), result.outcome());
         return resultOf(result);
@@ -121,13 +123,15 @@ public class McpKnowledgeTools {
         return switch (result.outcome()) {
             case CREATED -> success("지식 문서를 남겼다. 번호는 " + result.memoryId() + " 이다. 사용자 화면에 「지식에 남겼어요」 와 되돌리기가 보인다. 답에서 짧게 알린다.");
             case UPDATED -> success("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다.");
-            case ARCHIVED -> success("지식 문서를 보관했다. 이제 어느 실행에도 들어가지 않는다. 답에서 보관했다고 알린다.");
+            case ARCHIVED -> success("보관했다. 이제 어느 실행에도 들어가지 않는다. 사용자 화면에 「보관했어요」 와 되돌리기가 보인다. 답에서 보관했다고 알린다.");
             case ALREADY_KNOWN -> success("이미 같은 내용이 있다. 새로 남기지 않았다.");
-            case ALREADY_ARCHIVED -> success("이미 보관한 문서다.");
+            case ALREADY_ARCHIVED -> success("이미 보관한 것이다.");
             case KEY_EXISTS -> failure(ToolFailureText.alternative(
                 "같은 document_key 의 지식 문서가 이미 있다(번호 " + result.memoryId() + ").", "그 번호를 memory_id 로 주어 고친다"));
+            case KEY_FORGOTTEN -> failure(ToolFailureText.alternative(
+                "같은 document_key 의 지식 문서를 사용자가 지웠고 아직 되돌릴 수 있다.", "다른 document_key 로 다시 부른다"));
             case TARGET_NOT_FOUND -> failure(ToolFailureText.alternative(
-                "고치거나 보관할 지식 문서를 찾지 못했다.", "memory_search 로 지식 문서의 번호를 찾아 다시 부른다"));
+                "고치거나 보관할 지식 문서나 기억을 찾지 못했다.", "memory_search 로 번호를 찾아 다시 부른다"));
             case TOO_MANY -> failure(ToolFailureText.askUser("이번 실행에서 남길 수 있는 만큼 이미 남겼다. 더 남기지 않는다."));
             case SECRET_REFUSED -> success(McpToolService.SECRET_REFUSED);
             case ENCRYPTION_UNAVAILABLE -> failure(ToolFailureText.askUser("지금은 지식 문서를 저장할 수 없다."));
