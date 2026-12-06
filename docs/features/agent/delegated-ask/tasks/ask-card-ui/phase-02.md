@@ -78,6 +78,7 @@ cd web && pnpm test:browser delegated-ask.spec.ts ask-card.spec.ts work-card.spe
 | `web/src/components/chat/ask-card.tsx` | 수정 |
 | `web/src/components/chat/answer-body.tsx` | 수정 |
 | `web/src/components/chat/delegated-ask-card.tsx` | 신규 |
+| `web/src/components/chat/ask-card-parts.tsx` | 신규(선택 카드가 파일 길이 상한 400줄을 넘지 않게 직접 입력 칸, 카드 아래 줄, 설명 한 줄을 옮긴다) |
 | `web/src/components/chat/work-subtask-row.tsx` | 수정 |
 | `web/src/components/chat/task-card.tsx` | 수정 |
 | `web/src/components/chat/task-stop-actions.ts` | 수정 |
