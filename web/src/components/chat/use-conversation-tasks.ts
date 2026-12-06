@@ -11,6 +11,7 @@ import {
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/components/notification/notifications-provider";
 import { readTasks } from "@/lib/handoff-api";
 import {
+  keepEndedLines,
   taskActive,
   taskCardKey,
   withStopped,
@@ -133,6 +134,25 @@ export function useConversationTasks(
     },
     [conversationId],
   );
+  /** 그 열쇠의 카드를 받은 카드로 바꾸고 다시 읽는다. 큰 작업 카드 줄 그만두기의 답이 쓴다. 카드가 비면 다시 읽기만 한다 */
+  const applyCard = useCallback(
+    (key: string, card: TaskCard | null) => {
+      if (conversationId === null) return;
+      if (card !== null)
+        setLoaded((previous) =>
+          previous === null || previous.conversationId !== conversationId
+            ? previous
+            : {
+                ...previous,
+                cards: previous.cards.map((row) =>
+                  taskCardKey(row) === key ? keepEndedLines(row, card) : row,
+                ),
+              },
+        );
+      setTicks((count) => count + 1);
+    },
+    [conversationId],
+  );
   /** 다시 읽는다. 「다른 대화에서 기다리는 것」 을 처리한 뒤 수와 절을 맞춘다 */
   const reload = useCallback(() => setTicks((count) => count + 1), []);
   const ready = loaded !== null && loaded.conversationId === conversationId;
@@ -145,6 +165,7 @@ export function useConversationTasks(
     ready,
     reload,
     applyStop,
+    applyCard,
   };
 }
 

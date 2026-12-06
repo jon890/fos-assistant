@@ -338,6 +338,8 @@ test("맡긴 일의 로그인 카드는 그 일 카드 안에 보이고 맡긴 �
             startedAt: "2026-11-29T00:00:00Z",
             handoffIds: [handoffId],
             approvalIds: [],
+            subtasks: [],
+            workTitle: null,
             resultMessageId: null,
             resultExecutionId: null,
           },

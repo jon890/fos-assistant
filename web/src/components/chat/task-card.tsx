@@ -20,17 +20,24 @@ import {
   type TaskCard,
   type TaskCardState,
 } from "@/lib/task-card";
+import {
+  isMultiWork,
+  type SubtaskLineState,
+  type SubtaskResult,
+} from "@/lib/work-card";
 import { useDelegatedTools } from "./delegated-tools-context";
 import { DeliveryRetry } from "./delivery-retry";
 import { HandoffCard } from "./handoff-list";
 import { TaskCardMenu, type TaskStopOutcome } from "./task-card-menu";
 import { touchTarget } from "./touch-target";
+import { WorkCardView } from "./work-card";
 
 /** 카드 안의 넘기기와 승인, 단추가 부르는 일이다. 대화 안의 카드가 쓴다. */
 export type TaskCardActions = {
-  handoffsOf: (card: TaskCard) => Handoff[];
-  /** 그 일의 하위 작업이 띄운 로그인과 연결 카드다. 맡긴 답 아래 따로 두지 않고 이 카드 안에 그린다(chat-service-connection spec DECISION100) */
-  loginCardsOf?: (card: TaskCard) => ReactNode[];
+  /** 그 번호의 열린 넘기기다. 카드는 카드의 번호, 큰 작업 카드의 줄은 그 줄의 번호로 부른다 */
+  handoffsOf: (handoffIds: readonly string[]) => Handoff[];
+  /** 그 번호의 넘기기가 띄운 로그인과 연결 카드다. 맡긴 답 아래 따로 두지 않고 카드 안에 그린다(chat-service-connection spec DECISION100) */
+  loginCardsOf?: (handoffIds: readonly string[]) => ReactNode[];
   onOpenHandoff: (handoff: Handoff) => void;
   onDoneHandoff: (handoff: Handoff, action: HandoffAction) => void;
   /** 그 넘기기 카드 자리에 펼친 원격 화면이다. 펼치지 않았으면 null 이다 */
@@ -43,10 +50,43 @@ export type TaskCardActions = {
   onHistory: (card: TaskCard) => void;
   /** 「⋯」 의 「그만두기」 를 확인 창에서 고른 뒤 부른다 */
   onStop: (card: TaskCard) => Promise<TaskStopOutcome>;
+  /** 큰 작업 카드 줄의 「그만두기」 를 확인 창에서 고른 뒤 부른다. 읽기 전용 대화는 주지 않는다 */
+  onStopSubtask?: (
+    card: TaskCard,
+    subtaskId: number,
+  ) => Promise<SubtaskStopOutcome>;
+  /** 큰 작업 카드의 끝난 줄을 펼칠 때 그 줄의 결과 글을 읽는다. 읽지 못하면 null 이다 */
+  subtaskResult?: (
+    card: TaskCard,
+    subtaskId: number,
+  ) => Promise<SubtaskResult | null>;
   /** 일 카드의 결과 답이 실패하거나 멈췄을 때 「결과 다시 전달」 이 부른다. 읽기 전용 대화는 주지 않는다 */
   onRetryDelivery?: (deliveryId: number) => void;
   deliveryRetrying?: boolean;
 };
+
+/** 큰 작업 카드 줄 그만두기의 결과다. 성공이면 그 줄 안에 보일 한 줄(없으면 null)과 그 뒤 줄의 상태, 실패면 확인 창에 보일 글이다 */
+export type SubtaskStopOutcome =
+  | { ok: true; notice: string | null; state: SubtaskLineState }
+  | { ok: false; message: string };
+
+type TaskCardProps = {
+  card: TaskCard;
+  actions: TaskCardActions;
+  renderApproval?: (actionId: string) => ReactNode;
+};
+
+/**
+ * 대화의 맡긴 일 카드다. 하위 작업이 둘 이상인 일 카드는 큰 작업 카드(`WorkCardView`)로, 그 밖은 지금 카드 모양으로 그린다
+ * (multi-task-card spec DECISION12). 한 부품 안에서 가르면 줄이 늘어 모양이 바뀔 때 hook 순서가 바뀌어 부품을 나눈다.
+ */
+export function TaskCardView(props: TaskCardProps) {
+  return isMultiWork(props.card) ? (
+    <WorkCardView {...props} />
+  ) : (
+    <SingleTaskCardView {...props} />
+  );
+}
 
 /**
  * 맡긴 일 카드 하나다. 그 일을 맡긴 답 아래에 한 자리로 있고 상태만 바뀐다(spec REQ5). 끝난 카드와 실패, 그만둔 카드는 한 줄로 접는다.
@@ -56,15 +96,7 @@ export type TaskCardActions = {
  * <p>진행 중이거나 확인 필요인 카드는 머리 아래에 한 줄을 둔다. 맡은 에이전트의 마지막 중간 안내면 「비서 안내」 라벨을 붙이고, 없으면 마지막
  * 도구의 정해 둔 문구다(spec REQ8, DECISION4). 이 줄이 바뀌어도 대화에는 새 줄이 생기지 않는다.
  */
-export function TaskCardView({
-  card,
-  actions,
-  renderApproval,
-}: {
-  card: TaskCard;
-  actions: TaskCardActions;
-  renderApproval?: (actionId: string) => ReactNode;
-}) {
+function SingleTaskCardView({ card, actions, renderApproval }: TaskCardProps) {
   const agent = labelIdentity(card.agent);
   // 맡은 에이전트 캐릭터의 모습이다. 이 화면에서 진행 중을 본 카드만 끝날 때 한 번 움직인다(agent-avatar 스펙 REQ9, DECISION17).
   const sawActive = useLatch(taskActive(card));
@@ -86,8 +118,8 @@ export function TaskCardView({
   const elapsed = active ? taskElapsedText(card.startedAt, now) : null;
   const name = taskCardName(card, agent.name);
   const handoffs =
-    card.state === "NEEDS_ACTION" ? actions.handoffsOf(card) : [];
-  const logins = folded ? [] : (actions.loginCardsOf?.(card) ?? []);
+    card.state === "NEEDS_ACTION" ? actions.handoffsOf(card.handoffIds) : [];
+  const logins = folded ? [] : (actions.loginCardsOf?.(card.handoffIds) ?? []);
   const line = folded
     ? null
     : taskProgressLine(
@@ -237,7 +269,7 @@ export function TaskCardView({
 }
 
 /** 켜 있는 동안 1분마다 지금 시각을 새로 읽는다. 카드의 「N분째」 를 다시 그리려는 것이다 */
-function useMinuteClock(enabled: boolean): number {
+export function useMinuteClock(enabled: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!enabled) return;
