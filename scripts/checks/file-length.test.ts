@@ -123,6 +123,7 @@ test("새 위반이 있으면 기준을 더하거나 다른 기준을 부분 갱
 test("까닭이 있는 데이터 표와 시험 및 생성물은 기준 목록에 들어가지 않는다", (t) => {
   const f = fixture(t, {}, { "connectors/demo/src/table.ts": "데이터 표" });
   for (const file of ["connectors/demo/src/table.ts", "web/src/page.test.ts", "hermes/tests/helper.py", "hermes/plugins/dist/bundle.py"]) f.put(file, 900);
+  f.put("web/src/lib/contracts/generated/control-plane.ts", 900);
   assert.deepEqual(checkFileLengths(f.root).errors, []);
   assert.equal(checkFileLengths(f.root).checked, 0);
 });

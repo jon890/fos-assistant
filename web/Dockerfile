@@ -19,6 +19,8 @@ WORKDIR /app
 
 COPY --from=deps /app ./
 COPY . .
+# 빌드 전에 웹과 저장소의 계약을 로컬 개발과 같은 상대 경로에 둔다.
+COPY --from=repo contracts /contracts
 
 ENV NEXT_TELEMETRY_DISABLED=1
 # 비밀값은 요청을 받을 때 읽으므로 빌드에는 배포되지 않는 자리표시자만 준다.

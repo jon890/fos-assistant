@@ -1,20 +1,14 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
+
 /**
  * 정비 후보다. `GET /api/v1/memory/maintenance-candidates` 의 한 줄을 그대로 받는다.
  *
  * <p>`id` 는 후보 사건 번호이고 기억 번호는 `memoryId` 다. 「맞음」 을 눌러도 기억은 바뀌지 않고 확인 결과만 남는다.
  */
-export type MaintenanceCandidate = {
-  id: number;
-  memoryId: number;
-  scope: "USER" | "GROUP";
-  title: string;
-  action: "ARCHIVE" | "DEDUP";
-  summary: string;
-  archivable: boolean;
-  proposedAt: string;
-};
-
-export type MaintenanceReview = "CORRECT" | "INCORRECT";
+export type MaintenanceCandidate =
+  components["schemas"]["MaintenanceCandidateView"];
+export type MaintenanceReview =
+  components["schemas"]["MaintenanceReviewRequest"]["review"];
 
 /** 화면에 보이는 동작 이름이다. 모르는 값이 오면 값을 그대로 보인다. */
 export const MAINTENANCE_ACTION_LABELS: Record<
