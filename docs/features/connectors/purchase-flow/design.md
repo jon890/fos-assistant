@@ -251,7 +251,7 @@ PR1~PR4a 와 PR5 의 역할은 스펙의 범위 표를 따른다. PR4b 는 아�
 | PR2 | 네이버 쇼핑 기능 파일의 "쇼핑 담당의 탐색", "상품 정보", [네이버 쇼핑 스펙](../naver-shopping/spec.md) DECISION34 행에 이 스펙 DECISION13 이 바꿨다는 개정 줄 |
 | PR3 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `product_offer`, 플러그인 선언 문서의 `offer_tool`, [대화와 대기열](../../chat/chat/README.md) 의 카드 목록 |
 | PR4a | [플러그인 도구 정책](../connector-policy/README.md) 의 `PURCHASE` 줄, 새 도구 정책 값 `control_plane_only`(모델 호출을 거절하고 Control Plane 만 부름)의 정의, 대시보드 plugin 선언 문서의 같은 값, [에이전트 스킬](../../agent/agent-skill/README.md) 의 `agent_delegate` |
-| PR4b 서버 | [Control Plane API 계약](../../../../contracts/README.md), [네이버 쇼핑 기능 파일](../naver-shopping/README.md)과 [스펙](../naver-shopping/spec.md)의 DECISION22, [플러그인 도구 정책](../connector-policy/README.md)의 구매 실행과 `payment_context`, [데이터 스키마](../../../../backend/docs/data-schema.md)의 주문서 초안과 결제 결과, [작업 지식](../../memory/task-knowledge/README.md)의 주문서 준비, 인증 넘기기 |
+| PR4b 서버 | [Control Plane API 계약](../../../../contracts/README.md), [네이버 쇼핑 기능 파일](../naver-shopping/README.md)과 [스펙](../naver-shopping/spec.md)의 DECISION22, [플러그인 도구 정책](../connector-policy/README.md)의 구매 실행과 `payment_context`, [데이터 스키마](../../../../backend/docs/data-schema.md)의 주문서 초안과 결제 결과, [작업 지식](../../memory/task-knowledge/README.md)의 주문서 준비와 인증 넘기기, [작업 지식 설계](../../memory/task-knowledge/design.md)의 구매 성공 표시 |
 | PR4b 웹 | [휴대폰 기본 대화](../../chat/mobile-default-chat/README.md)와 [대화에서 서비스 연결](../chat-service-connection/README.md)의 카드와 넘기기 |
 | PR5 | [휴대폰 기본 대화](../../chat/mobile-default-chat/README.md) 의 맡긴 일 카드, `data-schema.md` 의 `agent_execution.task_title`, 에이전트 스킬 문서의 `agent_delegate` |
 
