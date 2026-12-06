@@ -8,5 +8,9 @@ overrides:
 # unrs-resolver 는 미리 빌드한 바이너리를 받으므로 스크립트 없이 동작한다. pnpm 10 과 같이 돌리지 않는다.
 allowBuilds:
   unrs-resolver: false
+
+# 개발 서버와 빌드, 검사 전에 OpenAPI 타입을 생성한다.
+enablePrePostScripts: true
+
 packages:
   - packages/*

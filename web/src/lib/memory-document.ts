@@ -1,40 +1,18 @@
 import { memoryRequest, type MemoryApiResult } from "@/lib/memory-api";
-import type { ProvenanceMark } from "@/lib/memory-provenance";
+import type { components } from "@/lib/contracts/generated/control-plane";
 
 export type DocumentResult<T> = MemoryApiResult<T>;
 
-/** 목록의 문서다. 본문은 싣지 않는다. 본문은 사용자가 문서를 열 때 따로 받는다. */
-export type MemoryDocument = {
-  id: number;
-  collection: string;
-  documentKey: string | null;
-  title: string;
-  revision: number;
-  updatedAt: string;
-  archived: boolean;
-  /** 어디서 알았는지의 표시다. 목록에서만 대화 링크가 풀린다. */
-  provenance?: ProvenanceMark[];
-};
+/** 목록의 문서다. 본문은 사용자가 문서를 열 때 따로 받는다. */
+export type MemoryDocument = components["schemas"]["DocumentSummaryView"];
+export type MemoryDocumentDetail = components["schemas"]["DocumentView"];
+export type MemoryCollectionOption = components["schemas"]["CollectionView"];
+export type NewMemoryDocument = components["schemas"]["CreateDocumentRequest"];
+export type DocumentChange = components["schemas"]["UpdateDocumentRequest"];
 
-/** 문서 하나다. 열었을 때만 받으므로 본문은 화면의 상태에서만 산다. */
-export type MemoryDocumentDetail = MemoryDocument & { content: string };
-
-export type MemoryCollectionOption = { key: string; displayName: string };
-
-export type NewMemoryDocument = {
-  collection: string;
-  documentKey: string;
-  title: string;
-  content: string;
-};
-
-export type DocumentChange = {
-  content: string;
-  /** 화면이 읽은 판 번호다. 그사이 판이 올랐으면 거절된다. */
-  expectedRevision: number;
-};
-
-export function listDocuments(): Promise<DocumentResult<MemoryDocument[]>> {
+export function listDocuments(): Promise<
+  DocumentResult<readonly MemoryDocument[]>
+> {
   return memoryRequest("/api/memory-documents", "문서 목록을 읽지 못했어요.");
 }
 

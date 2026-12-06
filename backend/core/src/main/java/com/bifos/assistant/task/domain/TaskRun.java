@@ -147,7 +147,7 @@ public class TaskRun {
     }
 
 
-    /** turn 이 답을 마쳤지만 답 전체가 {@code [SILENT]} 라 알릴 것이 없다. */
+    /** 예약 작업의 turn 을 마쳤고 보고할 결과가 없다. */
     public void succeedQuietly(Long executionId, Instant now) {
         finish(TaskRunStatus.SUCCEEDED, TaskRunReason.NOTHING_TO_REPORT, executionId, now);
     }

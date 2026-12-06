@@ -64,25 +64,37 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
 
 
     /**
-     * 그 하위 작업에서 그 session 으로 {@code since} 이후에 시작한 실행 수다. Hermes 가 바빠 받지 못한 시도와 제출하기 전에 멈춘 시도는 답을 보지 못했으므로
+     * 그 하위 작업에서 그 session 으로 {@code since} 이후에 시작한 실행 수다. Hermes 가 바빴거나 제출 전에 멈췄거나 브라우저 차례를 기다리는 시도는
      * 세지 않는다. 손자 질문을 이미 이어 갔는지 본다(docs/features/agent/delegated-ask/design.md 의 「손자의 질문」).
      */
     @Query(value = """
             select count(*) from agent_execution
             where subtask_id = :subtaskId and hermes_session_id = :sessionId and started_at >= :since
+              and browser_wait_at is null
               and (status <> 'FAILED' or error_code is null or error_code <> 'HERMES_BUSY')
               and (status <> 'CANCELLED' or submitted_at is not null)
             """, nativeQuery = true)
     long countStartedInSessionSince(@Param("subtaskId") Long subtaskId, @Param("sessionId") String sessionId, @Param("since") Instant since);
 
 
+    /** 브라우저 차례를 기다리는 하위 작업 상태와 같은 트랜잭션에서 손자의 이번 시도를 기록한다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            update agent_execution set browser_wait_at = :now
+            where id = :id and status = 'SUCCEEDED' and browser_wait_at is null
+            """, nativeQuery = true)
+    void markBrowserWait(@Param("id") Long executionId, @Param("now") Instant now);
+
+
     /**
      * 그 하위 작업에서 {@code since} 뒤에 시작해 끝난 손자 이어 가기 실행이다. 부모가 같은 하위 작업 안이고, 같은 session 의 앞 실행이 질문을 올려 이 실행이
-     * 시작하기 전에 답을 받았다. 성공과 Hermes 바쁨이 아닌 실패만 넣고, 다시 물은 실행은 반쯤 쓴 답이라 뺀다. 하위 작업 자신의 다음 시도에 그 결과를 넘긴다.
+     * 시작하기 전에 답을 받았다. 성공과 Hermes 바쁨이 아닌 실패만 넣고, 다시 물었거나 브라우저 차례를 기다린 실행은 뺀다. 하위 작업 자신의 다음 시도에 그
+     * 결과를 넘긴다.
      */
     @Query(value = """
             select e.* from agent_execution e join agent_execution p on p.id = e.parent_execution_id
-            where e.subtask_id = :subtaskId and p.subtask_id = :subtaskId and e.started_at > :since and e.asked_at is null
+            where e.subtask_id = :subtaskId and p.subtask_id = :subtaskId and e.started_at > :since
+              and e.asked_at is null and e.browser_wait_at is null
               and (e.status = 'SUCCEEDED' or e.status = 'FAILED' and (e.error_code is null or e.error_code <> 'HERMES_BUSY'))
               and exists (select 1 from agent_execution a
                           where a.subtask_id = :subtaskId and a.id < e.id and a.hermes_session_id = e.hermes_session_id
