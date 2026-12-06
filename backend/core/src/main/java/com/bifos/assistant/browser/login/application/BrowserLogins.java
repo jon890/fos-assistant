@@ -331,7 +331,7 @@ public class BrowserLogins {
         try {
             entry.ended = true;
             // 다시 넣어 달라는 중에 닫았거나(「저장 안 함」) 원격 화면을 저장 없이 마쳤으면 저장하지 않는다
-            if (done && entry.pendingApproval() && !entry.expiredBack && finishWithWork(entry)) {
+            if (done && entry.pendingApproval() && confirmApproval(entry)) {
                 return;
             }
             cleanup.close(entry, ALL_FIELDS, driver, steps);
@@ -369,7 +369,14 @@ public class BrowserLogins {
     }
 
 
-    boolean finishWithWork(LoginEntry entry) {
+    boolean confirmApproval(LoginEntry entry) {
+        return !entry.expiredBack
+            && (entry.provider == null || steps.settle(entry, driver.judge(entry.userId, entry.working(), entry.progress)).step() == LoginStep.DONE)
+            && finishWithWork(entry);
+    }
+
+
+    private boolean finishWithWork(LoginEntry entry) {
         if (entry.provider != null) {
             // 간편 로그인은 팝업이 돌아온 사이트 화면을 ProviderSteps 에서 확인한다.
             entry.step = LoginStep.DONE;

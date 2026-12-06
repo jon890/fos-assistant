@@ -29,7 +29,7 @@ public class CardLoginFinish {
             if (entry.ended || !entry.pendingApproval()) {
                 return;
             }
-            if (entry.expiredBack || !logins.finishWithWork(entry)) {
+            if (!logins.confirmApproval(entry)) {
                 throw BrowserLogins.busy();
             }
         } finally {
