@@ -224,7 +224,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 
 | 바뀌는 규칙 | 고칠 파일 | PR |
 | --- | --- | --- |
-| 도구 등급과 기본 켜기 | [`agent-skill`](../agent-skill/README.md) 의 "에이전트 도구", [터미널 기본](../agent-tools/README.md) 기능 파일 | PR1 |
+| 도구 등급과 기본 켜기 | [`agent-skill`](../agent-skill/flow.md) 의 "에이전트 도구", [터미널 기본](../agent-tools/README.md) 기능 파일 | PR1 |
 | 그룹 공개 전용 공간 | [`hermes/README.md`](../../../../hermes/README.md) 의 "셸 실행 공간" | PR2 |
 | 먼저 살펴보기의 쓰기 설정, 위임, 되묻기, 제안 | [먼저 살펴보기](../../proactive/proactive/README.md) 의 "시작 전 점검" 과 사건 실행 절 | PR3 |
 | 아침 브리핑의 쓰기 카드 | [단일 대화 화면 스펙](../../chat/single-chat-ui/spec.md) REQ12 의 개정 줄 | PR3 |

@@ -35,7 +35,7 @@ test("Markdown 링크는 옛 자리 기준으로 풀어 새 자리 기준으로 
 });
 
 test("저장소 root 기준 경로는 글 어디서든 고치고 다른 모듈의 docs 는 그대로 둔다", () => {
-  assert.equal(rewriteRootPaths("// docs/features/execution.md 의 「실행 한도」."), "// docs/features/agent/execution/README.md 의 「실행 한도」.");
+  assert.equal(rewriteRootPaths("// docs/features/execution.md 의 「실행 한도」."), "// docs/features/agent/execution/flow.md 의 「실행 한도」.");
   assert.equal(rewriteRootPaths('join(dir, "../../docs/features/attention.md")'), 'join(dir, "../../docs/features/proactive/attention/README.md")');
   assert.equal(rewriteRootPaths("backend/docs/features/chat.md"), "backend/docs/features/chat.md");
   assert.equal(rewriteRootPaths("`docs/features/<id>.md`"), "`docs/features/<id>.md`");

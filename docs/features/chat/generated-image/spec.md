@@ -101,7 +101,7 @@ PR5 와 PR6 이 이 둘을 고친다.
 | DECISION17 | 지시문 보이기 | 그림 아래 접힌 칸으로 보인다 | 사용자 2026-11-19 | 평소에는 그림만 보이고, 고쳐 달라고 할 때 근거로 쓴다 |
 | DECISION18 | 지시문을 두는 곳 | 대화와 함께 저장하고 대화를 지우면 함께 지운다. 보관함의 보관본에는 제목만 두고 지시문은 넣지 않는다 | 작성자 | 지시문은 대화의 일부다. 보관본은 파일의 사본이라 대화 글을 갖지 않는다([ADR-20261101 / artifact-vault](../../../adr/ADR-20261101-artifact-vault.md)) |
 | DECISION19 | 고칠 때 쓸 수 있는 사진 | 지금 대화에 보낸 사진과 그 대화에서 만든 그림만 | 사용자 2026-11-19 | 기존 사진 권한 규칙을 넓히지 않는다([ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md)) |
-| DECISION20 | 보관 규칙 | 그림은 기존 「보관한 결과물」 의 규칙을 그대로 따른다. 자동 보관 설정, 사용자당 용량, 파일 하나의 크기 상한, 지운 보관본을 다시 만들지 않는 규칙이 같다. 상한을 넘는 그림은 줄이지 않고 기존 「보관 실패」 표시를 보인다 | 작성자 | 보관함의 규칙은 [`workspace.md`](../../agent/workspace/README.md) 의 「보관한 결과물」 이 갖는다. 그림만의 예외를 두면 두 규칙이 생긴다 |
+| DECISION20 | 보관 규칙 | 그림은 기존 "보관한 결과물" 의 규칙을 그대로 따른다. 자동 보관 설정, 사용자당 용량, 파일 하나의 크기 상한, 지운 보관본을 다시 만들지 않는 규칙이 같다. 상한을 넘는 그림은 줄이지 않고 기존 "보관 실패" 표시를 보인다 | 작성자 | 보관함의 규칙은 [`workspace.md`](../../agent/workspace/flow.md) 의 "보관한 결과물" 이 갖는다. 그림만의 예외를 두면 두 규칙이 생긴다 |
 | DECISION21 | 그룹 공개 비서 | 「그림 만들기」 는 지금처럼 주인 혼자 쓰는 비서에서만 켜진다 | 작성자 | 이미지 도구가 다른 사용자의 사진 파일에 닿을 수 있다([ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md)) |
 | DECISION22 | 대화 쪽 그림의 보관 기간과 권한 | 답에 묶인 HTML 결과물과 같다. 대화의 주인만 본다. 보관 기간은 대화의 결과물 폴더 단위로 세어, 폴더에서 가장 늦게 바뀐 파일이 30일을 넘기면 함께 지워진다. 대화를 지우면 함께 지워진다. 답에 묶는 조건도 같아 답 글이 남은 중지한 답과 맡긴 실행의 그림을 묶고, 자동 보관은 완료한 답만 한다 | 작성자 | [`attachment.md`](../attachment/README.md) 의 「결과물 파일」 규칙이다 |
 | DECISION23 | 관리자가 끈 비서 | 배포나 재시작으로 다시 켜지지 않는다. 기본 켜짐은 PR2 배포 때의 한 번과 새 사용자에게만 적용한다 | 사용자 2026-11-19 | 끄는 권한을 관리자에게 둔 DECISION4 가 뜻을 가지려면 끈 상태가 남아야 한다. DECISION31 의 답에서 이 규칙을 유지한다고 확인했다 |
@@ -146,7 +146,7 @@ PR5 와 PR6 이 이 둘을 고친다.
 | --- | --- | --- | --- |
 | DECISION4, DECISION5, DECISION23, DECISION31 | domain-policy | 기본 비서의 기본 도구와 이미지 서비스 자동 설정을 [ADR-029](../../../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) 에 더할지 새 ADR 로 둘지는 기술 설계가 정한다 | [`agent-skill.md`](../../agent/agent-skill/README.md) 의 도구 절 |
 | DECISION6, DECISION14 | domain-policy | 상한을 두지 않고 사람이 없는 실행을 막는 선택을 새 ADR 에 남긴다 | 이 스펙 |
-| DECISION1, DECISION20, DECISION22 | domain-policy | 답에 묶는 결과물에 그림을 더하는 선택을 [ADR-027](../../../adr/ADR-027-에이전트가-만든-html-은-대화별-폴더에-두고-스크립트-없이-보인다.md) 과 [ADR-20261101 / artifact-vault](../../../adr/ADR-20261101-artifact-vault.md) 에 이을지는 기술 설계가 정한다 | [`attachment.md`](../attachment/README.md) 의 「결과물 파일」, [`workspace.md`](../../agent/workspace/README.md) 의 「보관한 결과물」 |
+| DECISION1, DECISION20, DECISION22 | domain-policy | 답에 묶는 결과물에 그림을 더하는 선택을 [ADR-027](../../../adr/ADR-027-에이전트가-만든-html-은-대화별-폴더에-두고-스크립트-없이-보인다.md) 과 [ADR-20261101 / artifact-vault](../../../adr/ADR-20261101-artifact-vault.md) 에 이을지는 기술 설계가 정한다 | [`attachment.md`](../attachment/README.md) 의 "결과물 파일", [`workspace.md`](../../agent/workspace/flow.md) 의 "보관한 결과물" |
 | DECISION19 | domain-policy | 이미지 도구가 올린 사진을 입력으로 받는 길과 권한 확인을 PR3 의 기술 설계가 새 ADR 로 남긴다 | [`attachment.md`](../attachment/README.md) 의 「사진 첨부」 |
 | DECISION34, DECISION35, DECISION36 | domain-policy | 바깥 주소의 사진을 받는 범위와 내부망 차단을 [ADR-20261120 / image-source](../../../adr/ADR-20261120-image-source.md) 에 더할지 새 ADR 로 둘지는 PR5 의 기술 설계가 정한다 | 이 스펙 |
 

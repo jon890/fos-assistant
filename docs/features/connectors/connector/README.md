@@ -126,7 +126,7 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../con
 
 연결을 마치면 고르는 화면 없이 그 연결만 맡는 「<서비스> 담당」 전문 에이전트에 저절로 붙는다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION48, DECISION54). 에이전트를 고르는 영역은 없다.
 
-**서버.** 값 등록, 「연결 다시 확인」, 단추 연결의 돌아오기가 끝나면 컨트롤러가 `SpecialistAgentCreator.createIfUnbound` 를 부른다. 연결이 `READY` 이고 어느 에이전트에도 붙지 않았을 때만 「<서비스> 담당」, 「<서비스> 일을 맡아요」, 🤖 의 비공개 전문 에이전트를 만들어 붙인다. 만들기와 거두기는 아래 [에이전트 팀](../../agent/agent-team/README.md) 의 「전문 에이전트 만들기」 와 같다.
+**서버.** 값 등록, "연결 다시 확인", 단추 연결의 돌아오기가 끝나면 컨트롤러가 `SpecialistAgentCreator.createIfUnbound` 를 부른다. 연결이 `READY` 이고 어느 에이전트에도 붙지 않았을 때만 "<서비스> 담당", "<서비스> 일을 맡아요", 🤖 의 비공개 전문 에이전트를 만들어 붙인다. 만들기와 거두기는 아래 [에이전트 팀](../../agent/agent-team/flow.md) 의 "전문 에이전트 만들기" 와 같다.
 
 | 상황 | 하는 일 | `autoSpecialist` |
 | --- | --- | --- |
@@ -596,7 +596,7 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 - `bindings[]` 의 줄마다 `skippedSkills`(`{name, reasons}`)가 그 에이전트에 설치하지 못한 에이전트용 스킬과 까닭이다. 에이전트의 연결 목록과 같은 꼴이다
 - 단추 연결을 선언한 플러그인의 카탈로그는 `oauth` 에 제공자, 단추가 대신하는 칸, 제공자의 설정 주소를 낸다. `ready` 는 그 플러그인의 OAuth 앱 값이 모두 있고 토큰 통로 주소를 만들 수 있을 때 참이다. 수동 연결에 쓰는 입력 칸은 같이 준다
 - 연결 상태 응답의 `auth` 는 연결 방식(`method`: `oauth` 나 `manual`), 제공자, 다시 연결 필요(`reconnectRequired`)를 준다
-- `POST /api/v1/connections/{id}/specialist` 는 그 연결만 맡는 전문 에이전트를 만든다. 칸과 순서는 [에이전트 팀](../../agent/agent-team/README.md) 의 「전문 에이전트 만들기」 가 갖는다
+- `POST /api/v1/connections/{id}/specialist` 는 그 연결만 맡는 전문 에이전트를 만든다. 칸과 순서는 [에이전트 팀](../../agent/agent-team/flow.md) 의 "전문 에이전트 만들기" 가 갖는다
 - 등록(`POST /api/v1/connections/{id}`)과 확인(`.../check`) 응답에만 `autoSpecialist`(`status`, `agentCode`, `agentName`, `reason`)가 있다. 뜻은 위 「연결 뒤 전문 에이전트에 붙이기」 의 표다. 그 밖의 연결 응답에서는 null 이고, 단추 연결 완료(`oauth/complete`) 응답 모양은 그대로다
 - `GET /api/v1/use-cases` 는 사용 사례 탭의 묶음 `{available, connectable}` 이다. 카드는 `{connectorId, connectorTitle, id, title, prompt, description}` 이고 플러그인이 필요 없는 사례는 `connectorId`, `connectorTitle` 이 null 이다. 나누는 기준은 [기본 대화 하나 설계](../../chat/single-chat-ui/design.md) 의 「사용 사례(PR1, PR2)」 가 갖는다. 카탈로그를 읽지 못하면 플러그인이 필요 없는 사례만 위에 있다
 
