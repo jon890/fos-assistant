@@ -3,6 +3,7 @@
 - **status**: `accepted`
 - Date: 2026-10-09
 - 개정 2026-12-01: 기능 문서와 기능 폴더는 `docs/features/<영역>/<id>/` 에 둔다([ADR-20261201 / feature-areas](ADR-20261201-feature-areas.md)). 「결정」 표의 `docs/features/<id>/` 줄은 옛 자리의 기록이다.
+- 개정 2026-12-06: 여러 기능을 거치는 여정은 루트 `docs/flows/` 에 흐름 하나에 파일 하나로 둔다. "대안 기각" 의 `flow/` 아래 주제별 파일과 달리 기능 하나의 흐름은 기능 폴더가 갖고 이 폴더는 기능 셋 이상을 거치는 여정만 갖는다. 근거는 [ADR-20261206 / flow-docs](ADR-20261206-flow-docs.md) 가 갖는다.
 - [ADR-20261009 / adr-per-module](ADR-20261009-adr-per-module.md) 이 ADR 의 자리를 정한 것을 문서 전체로 넓힌다.
 - 개정 2026-12-01: 플러그인 모듈 루트 `connectors/` 를 더한다. 이 모듈은 `docs/` 를 두지 않고 입구 `AGENTS.md` 와 코드 옆 `README.md` 만 둔다. 근거는 [ADR-20261201 / connectors-root](ADR-20261201-connectors-root.md) 가 갖는다. 예외 표의 「`hermes/connectors/` 의 README」 는 `connectors/` 의 README 로 읽는다.
 - 개정 2026-12-03: 플러그인 폴더(`connectors/<id>/`, 커리어는 `connectors/career/`)에 그 플러그인 하나의 결정만 담는 `docs/adr/` 를 둘 수 있다. 다른 문서는 여전히 두지 않는다. 근거는 [ADR-20261201 / connectors-root](ADR-20261201-connectors-root.md) 의 개정 줄이 갖는다.

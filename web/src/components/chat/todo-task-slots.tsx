@@ -54,7 +54,7 @@ export function answerTaskSlots({
 
 /**
  * 알림 줄도 결과 답도 없는 실패하거나 멈춘 결과 전달의 「결과 다시 전달」 이다. 결과 답 turn 이 실패하면 답이 남지 않아 대화 끝에 둔다
- * (docs/features/agent/agent-skill/README.md 의 「결과 다시 전달」).
+ * (docs/features/agent/agent-skill/flow.md 의 「결과 다시 전달」).
  */
 export function failedDeliveryRows(
   deliveries: readonly DeliveryRef[],

@@ -136,6 +136,7 @@ class LoginApprovalsTest {
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));
         when(driver.progress(eq(OWNER), eq("nid.naver.com"), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
         when(driver.close(anyLong(), anyString(), anySet())).thenReturn(true);
+        when(driver.resumeWork(anyLong(), any())).thenReturn(true);
         when(saved.save(eq(OWNER), anyString(), anyString(), any())).thenReturn(SaveOutcome.SAVED);
     }
 

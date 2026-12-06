@@ -23,19 +23,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-/**
- * 넘기기마다 하나인 카드 로그인의 진행 기록이다(docs/features/browser/in-chat-login/design.md 의 「PR1 카드 API」, 설계 DECISION7).
- *
- * <p>기록은 JVM 메모리에 두고 넘기기 공개 번호가 열쇠다. 값은 저장한 때, 카드가 닫힌 때, 받은 지 10분 가운데 먼저 오는 때 지우고, 로그인 탭과
- * 잠금은 마지막 카드 요청부터 10분에 닫는다(설계 DECISION25). 끝나면 묻지 않고 {@link SavedLogins#save} 로 저장한다(스펙 REQ3). 겹친 요청은
- * {@code BROWSER_LOGIN_BUSY} 다. 부르는 쪽이 주인과 넘기기를 확인한 뒤 트랜잭션 밖에서 부른다.
- */
+/** 넘기기마다 하나인 카드 로그인 진행 기록이다(in-chat-login 설계 「PR1 카드 API」). 끝나면 저장하고 로그인 탭과 잠금을 놓는다. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -61,7 +54,7 @@ public class BrowserLogins {
     /** 다시 로그인이 카드에 넘기려고 맡긴 진행 기록이다. 로그인 탭 번호가 열쇠이고 {@link #adopt} 나 {@link #dispose} 가 꺼낸다. */
     private final Map<String, LoginEntry> parked = new ConcurrentHashMap<>();
     /** 닫기를 확인하지 못한 로그인 탭이다. 잠금을 쥔 채 다음 점검에서 다시 닫는다. */
-    private final List<LoginEntry> unclosed = new CopyOnWriteArrayList<>();
+    private final LoginTabCleanup cleanup = new LoginTabCleanup();
 
 
     /** 판단을 부를 실행 없이 카드를 읽는다. 판정 식 카드다. */
@@ -112,9 +105,8 @@ public class BrowserLogins {
             state = judging.card(entry, entry.working().tab(), offer ? cards.offer(userId, entry.site, state, judged.form(), false, List.of(),
                 entry.methodMissing) : state, false);
             if (state.step() == LoginStep.DONE) {
-                // 같은 호스트에 머무는 로그인이 끝 확인을 지났다(설계 「PR8 로그인 끝」)
-                finish(entry);
-                return LoginCards.state(entry, null);
+                // 같은 호스트에 머무는 로그인이 끝 확인을 지났다(설계 「PR8 로그인 끝」). 작업 탭에 로그인 화면이 남으면 승인 기다림으로 둔다
+                return finishWithWork(entry) ? LoginCards.state(entry, null) : LoginCards.state(entry, judged.form());
             }
             return state;
         } finally {
@@ -177,12 +169,13 @@ public class BrowserLogins {
     /** 넣거나 누른 뒤의 판정으로 단계를 정하고, 끝났으면 저장한다. 끝나지 않았으면 바뀐 화면을 바로 판단한다. */
     LoginCardState applied(LoginEntry entry, Judged judged) {
         entry.progress = judged.progress();
-        entry.step = judged.step();
         entry.newPassword |= judged.form() != null && judged.form().newPassword();
         entry.notice = judged.step() == LoginStep.WRONG ? "wrong" : null;
         if (judged.step() == LoginStep.DONE) {
-            finish(entry);
+            finishWithWork(entry);
+            return LoginCards.state(entry, judged.form());
         }
+        entry.step = judged.step();
         LoginCardState state = LoginCards.state(entry, judged.form());
         return entry.finished ? state : judging.card(entry, entry.working().tab(), state, true);
     }
@@ -245,7 +238,7 @@ public class BrowserLogins {
                 // 간편 로그인은 계정 단계가 끝나고 사이트로 돌아와야 끝이다. 받은 값과 팝업을 그대로 두고 다시 누르게 한다
                 throw busy();
             }
-            return ScreenLoginDone.settle(entry, judged, ended, savedLogins.available(), this::finish);
+            return LoginCards.screenDone(entry, judged, ended, savedLogins.available(), this::finish);
         } finally {
             entry.lock.unlock();
         }
@@ -268,19 +261,19 @@ public class BrowserLogins {
         // 카드가 이어받은 뒤의 판단은 실행이 끝난 뒤라 사용자의 예비 자리에서 센다
         entry.child = false;
         if (closed.containsKey(key) || entries.putIfAbsent(key, entry) != null) {
-            close(entry, ALL_FIELDS);
+            cleanup.close(entry, ALL_FIELDS, driver, steps);
             return;
         }
         // 등록하는 사이 카드가 닫혔을 수 있다. 닫기가 이 기록을 보지 못하고 지나갔으면 여기서 회수한다
         if (closed.containsKey(key) && entries.remove(key, entry)) {
-            close(entry, ALL_FIELDS);
+            cleanup.close(entry, ALL_FIELDS, driver, steps);
         }
     }
 
 
     /** 다시 로그인이 카드에 넘기지 않는 로그인 탭을 칸을 비운 뒤 닫는다. 닫힌 것을 확인하지 못하면 잠금을 쥔 채 다음 점검에서 다시 닫는다. */
     public void dispose(Long userId, LoginTab tab) {
-        close(taken(userId, tab), ALL_FIELDS);
+        cleanup.close(taken(userId, tab), ALL_FIELDS, driver, steps);
     }
 
 
@@ -292,7 +285,7 @@ public class BrowserLogins {
 
     /** 다시 로그인이 카드에 넘기지 않는 진행 기록을 로그인 탭과 간편 로그인 팝업까지 칸을 비운 뒤 닫는다. */
     void discard(LoginEntry entry) {
-        close(entry, ALL_FIELDS);
+        cleanup.close(entry, ALL_FIELDS, driver, steps);
     }
 
 
@@ -306,8 +299,8 @@ public class BrowserLogins {
 
 
     /**
-     * 카드가 닫혔다. 사람이 「로그인을 마쳤어요」 로 닫았고 휴대폰 승인을 기다리던 로그인이면 끝난 것으로 보고 저장한다. 넣은 칸을 비우고 로그인
-     * 탭을 닫은 뒤 잠금을 놓는다. 기록이 없으면 아무것도 하지 않는다. 진행 중인 요청이 있으면 끝나기를 기다린다.
+     * 카드가 닫혔다. 작업 탭에서 확인한 승인 완료만 저장한다. 넣은 칸을 비우고 로그인 탭을 닫은 뒤 잠금을 놓는다.
+     * 기록이 없으면 아무것도 하지 않는다. 진행 중인 요청은 끝난 뒤 정리하고, 승인 확인이 끊겨도 탭과 잠금을 놓는다.
      *
      * @param done 사람이 끝냈다고 닫았는가
      */
@@ -321,12 +314,18 @@ public class BrowserLogins {
         entry.lock.lock();
         try {
             entry.ended = true;
-            // 다시 넣어 달라는 중에 닫았거나(「저장 안 함」) 원격 화면을 저장 없이 마쳤으면 저장하지 않는다
-            if (done && !entry.finished && entry.step == LoginStep.SETTLED && !entry.reenter && !entry.unsaved && !entry.expiredBack) {
-                finish(entry);
-                return;
+            // 승인 대기만 저장을 시도한다. 확인이 끊기면 아래 정리가 탭과 잠금을 놓는다
+            boolean confirmed = false;
+            if (done && entry.pendingApproval()) {
+                try {
+                    confirmed = confirmApproval(entry);
+                } catch (RuntimeException ex) {
+                    log.warn("card login approval confirm failed kind={}", ex.getClass().getSimpleName());
+                }
             }
-            close(entry, ALL_FIELDS);
+            if (!confirmed) {
+                cleanup.close(entry, ALL_FIELDS, driver, steps);
+            }
         } finally {
             entry.wipe();
             entry.lock.unlock();
@@ -357,10 +356,31 @@ public class BrowserLogins {
             }
         });
         closed.values().removeIf(at -> at.isBefore(cutoff));
-        for (LoginEntry entry : unclosed) {
-            unclosed.remove(entry);
-            close(entry, ALL_FIELDS);
+        cleanup.retry(driver, steps);
+    }
+
+
+    boolean confirmApproval(LoginEntry entry) {
+        return !entry.expiredBack
+            && (entry.provider == null || steps.settle(entry, driver.judge(entry.userId, entry.working(), entry.progress)).step() == LoginStep.DONE)
+            && finishWithWork(entry);
+    }
+
+
+    private boolean finishWithWork(LoginEntry entry) {
+        if (entry.provider != null) {
+            // 간편 로그인은 팝업이 돌아온 사이트 화면을 ProviderSteps 에서 확인한다.
+            entry.step = LoginStep.DONE;
+            finish(entry);
+            return true;
         }
+        if (!driver.resumeWork(entry.userId, entry.tab)) {
+            entry.step = LoginStep.SETTLED;
+            return false;
+        }
+        entry.step = LoginStep.DONE;
+        finish(entry, false);
+        return true;
     }
 
 
@@ -376,8 +396,14 @@ public class BrowserLogins {
     }
 
 
-    /** 로그인이 끝났다. 묻지 않고 저장한 뒤 값을 지우고 로그인 탭을 닫은 다음 멈춘 탭을 새로 고친다({@link LoginCards#reloadStuck}). */
+    /** 원격 화면에서 끝낸 로그인은 저장한 뒤 기다리던 탭을 새로 고친다. */
     void finish(LoginEntry entry) {
+        finish(entry, true);
+    }
+
+
+    /** 로그인이 끝났다. 묻지 않고 저장한 뒤 값을 지우고 로그인 탭을 닫는다. */
+    private void finish(LoginEntry entry, boolean reloadStuck) {
         entry.finished = true;
         SaveOutcome outcome = SaveOutcome.UNAVAILABLE;
         try {
@@ -397,36 +423,10 @@ public class BrowserLogins {
         } finally {
             entry.notice = outcome.notice().orElse(null);
             entry.wipe();
-            close(entry, Set.of());
-            cards.reloadStuck(entry.userId, entry.site, entry.tab);
+            cleanup.close(entry, Set.of(), driver, steps);
+            cards.reloadStuck(entry.userId, entry.site, entry.tab, reloadStuck);
         }
         log.info("card login finished site={} outcome={}", entry.site, outcome);
-    }
-
-
-    /** 로그인 탭을 닫고 잠금을 놓는다. 닫힌 것을 확인하지 못하면 칸에 값이 남았을 수 있어 잠금을 쥔 채 다음 점검에서 다시 닫는다(설계 「실패와 일관성」). */
-    private void close(LoginEntry entry, Set<String> clear) {
-        entry.forgetSaved();
-        if (entry.watch != null) {
-            entry.watch.run();
-            entry.watch = null;
-        }
-        steps.close(entry, clear);
-        if (entry.tab == null) {
-            return;
-        }
-        boolean gone = false;
-        try {
-            gone = driver.close(entry.userId, entry.tab.tab(), clear);
-        } catch (RuntimeException ex) {
-            log.warn("card login tab close failed kind={}", ex.getClass().getSimpleName());
-        }
-        // 닫지 못했거나 찾지 못한 간편 로그인 팝업이 남았으면 다음 점검에서 함께 다시 닫는다
-        if (gone && (entry.provider == null || (entry.provider.popups.isEmpty() && !entry.provider.lateUnchecked))) {
-            entry.tab.release().close();
-        } else {
-            unclosed.add(entry);
-        }
     }
 
 
@@ -462,8 +462,7 @@ public class BrowserLogins {
     /** 판정으로 단계를 바꾼다. 승인 화면을 본 뒤 로그인 칸으로 돌아왔으면 시간 지남이다(설계 「PR6 승인 화면 읽기」). 승인 화면은 판단이 정한다. */
     LoginApproval settle(LoginEntry entry, Judged judged) {
         if (judged.step() == LoginStep.DONE && (entry.progress.submitted().isPresent() || entry.provider != null)) {
-            entry.step = LoginStep.DONE;
-            finish(entry);
+            finishWithWork(entry);
             return null;
         }
         // 로그인 칸이 남아 있는 동안만 시간 지남이다. 화면이 다시 바뀌면 그 화면으로 판정한다
@@ -484,7 +483,7 @@ public class BrowserLogins {
     }
 
 
-    private static ApiException busy() {
+    static ApiException busy() {
         return new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "a card login is in progress");
     }
 }

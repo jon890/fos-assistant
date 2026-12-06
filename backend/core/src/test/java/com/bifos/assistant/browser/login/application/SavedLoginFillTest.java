@@ -79,6 +79,7 @@ class SavedLoginFillTest {
 
     @BeforeEach
     void setUp() {
+        when(driver.resumeWork(OWNER, tab)).thenReturn(true);
         when(saved.available()).thenReturn(true);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
         when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 3, null)));
@@ -184,6 +185,18 @@ class SavedLoginFillTest {
         again.site = "naver.com";
         again.judgeOrigin = 11L;
         assertThat(fill.fillAll(again, 11L).step()).isEqualTo(LoginStep.SETTLED);
+    }
+
+
+    @Test
+    @DisplayName("판단이 끝을 봐도 작업 탭에 로그인 화면이 남으면 끝이 아니라 승인 기다림이고 같은 로그인 탭을 카드가 이어받는다")
+    void doneWaitsForWorkTab() {
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.DONE, null, null));
+        when(endCheck.confirm(any(), any())).thenReturn(true);
+        when(driver.resumeWork(OWNER, tab)).thenReturn(false);
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.SETTLED);
+        verify(workLogs).finished(1L, WorkLogResult.FAILED);
     }
 
 

@@ -2,6 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-12-01
+- 개정 2026-12-06: 결정 1의 기능 폴더에 흐름 문서 `flow.md` 를 더한다. 근거는 [ADR-20261206 / flow-docs](ADR-20261206-flow-docs.md) 가 갖는다.
 - [ADR-20261009 / feature-docs](ADR-20261009-feature-docs.md) 의 「루트 `docs/features/<기능>.md` 를 기능마다 하나 둔다」 와 「`features/` 아래에 하위 디렉터리를 두지 않는다」 를 대체한다. 기능 문서가 갖는 내용, `covers:`, 500줄 알림, 플러그인별 기능 문서의 예외는 그대로다.
 - [ADR-20261102 / feature-loop](ADR-20261102-feature-loop.md) 1절의 자리 `docs/features/<id>/` 를 `docs/features/<영역>/<id>/` 로, 「같은 이름의 기능 파일이 있어야 한다」 를 「기능 폴더에 `README.md` 가 있어야 한다」 로 바꾼다. 스펙, 설계, 계획이 각각 갖는 것은 그대로다.
 

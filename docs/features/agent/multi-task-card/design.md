@@ -375,7 +375,7 @@ stateDiagram-v2
 | 차례를 놓는 때 | |
 | --- | --- |
 | 하위 작업이 끝 상태가 되거나 `PAUSED` 가 됐다 | 놓는다. 단 남은 기다림이 로그인 넘기기면 쥔다(스펙 DECISION8, DECISION33). 열쇠가 아직 쓰는 중인지, 로그인을 기다리는지는 `browser` 의 포트 `BrowserTurnHolders` 를 `connector` 의 `ConnectorBrowserTurnHolders` 가 하위 작업 상태, 실행, 넘기기 저장소만 읽어 답한다. 실행 끝, turn 닫힘, 그만두기 뒤와 `assistant.browser-turn.sweep-delay`(15초)마다 묻는다 |
-| 로그인 넘기기를 쥔 채 `assistant.browser-turn.login-hold`(5분) 동안 넘기기를 만든 때나 사람이 카드에서 마지막으로 보낸 요청 뒤로 아무 일이 없다. 마지막 요청은 로그인 카드의 보내기, 화면 보기, 조작, 다시 시도, 방법 고르기, 다 했어요다(`HandoffLogins`). 보기만 하는 요청은 세지 않는다 | 놓는다. 하위 작업은 `PAUSED` 로 남는다. 그 뒤 사람이 그 카드에서 로그인을 마치거나 탭이 닫힌 뒤 다시 "로그인하기" 를 누르면 그 열쇠가 기다리는 줄의 맨 앞에 선다. 카드 요청은 그 자리에서, 원격 화면에서 직접 마친 로그인은 다음 훑기에서 그 열쇠가 로그인 대기에서 벗어난 것을 보고 세운다. 차례를 쥔 쪽을 밀어내지 않는다(스펙 DECISION22, DECISION36) |
+| 로그인 넘기기를 쥔 채 `assistant.browser-turn.login-hold`(5분) 동안 넘기기를 만든 때나 사람이 카드에서 마지막으로 보낸 요청 뒤로 아무 일이 없다. 마지막 요청은 로그인 카드의 보내기, 화면 보기, 조작, 다시 시도, 방법 고르기, 다 했어요다(`HandoffLogins`). 보기만 하는 요청은 세지 않는다 | 놓는다. 하위 작업은 `PAUSED` 로 남는다. 넘기기 카드의 닫기(`HandoffButtons`)는 손댄 것으로 세지 않는다. "다 했어요" 로 닫으면 넘기기가 닫혀 열쇠가 로그인 대기에서 벗어나므로, 다음 훑기가 차례를 넘기기 전에 그 열쇠를 줄 맨 앞에 세운다. 그 뒤 사람이 그 카드에서 로그인을 마치거나 탭이 닫힌 뒤 다시 "로그인하기" 를 누르면 그 열쇠가 기다리는 줄의 맨 앞에 선다. 카드 요청은 그 자리에서, 원격 화면에서 직접 마친 로그인은 다음 훑기에서 그 열쇠가 로그인 대기에서 벗어난 것을 보고 세운다. 차례를 쥔 쪽을 밀어내지 않는다(스펙 DECISION22, DECISION36) |
 | 차례를 받은 `BROWSER_WAIT` 하위 작업이 4자리가 차서 `login-hold` 안에 시작하지 못했다 | 놓고 줄의 맨 앞에 다시 선다 |
 | 사람의 turn, 예약 작업, 먼저 살펴보기의 turn 이 닫혔다 | 놓는다. 그 turn 의 로그인 넘기기가 열려 있으면 위와 같이 쥔다. 비서 답의 로그인(PR4)에서 그 넘기기가 닫혀 이어 가는 turn 이 열리면, 그 turn 의 새 열쇠가 옛 turn 열쇠의 자리를 물려받는다(아래 "비서의 먼저 로그인(PR4)") |
 
@@ -387,7 +387,7 @@ stateDiagram-v2
 
 놓으면 줄의 맨 앞에 차례를 넘기고 `BrowserTurnGranted` 사건을 낸다. 받은 쪽이 `BROWSER_WAIT` 하위 작업이면 `orchestration` 이 그 사건을 듣고 다시 실행을 청한다. 브라우저 대기는 `RUNNING` 이 아니라 4자리에 세지 않는다(스펙 DECISION23). 서버가 다시 뜨면 줄과 막힘 기록이 사라지므로 기동 직후 훑기가 `BROWSER_WAIT` 줄을 `paused_at` 순으로 다시 세운다.
 
-막힘 기록은 차례 줄이 열쇠마다 둔다. 하위 작업이 막힌 뒤 차례를 받아 브라우저 호출이 통과하면 지우고, 브라우저 대기에서 이어 가는 실행이 시작할 때도 지운다(`BrowserTurns.takeBlocked`). 이어 간 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 하려는 것이다. Control Plane 브라우저 도구는 모두 `McpBrowserTabTools` 의 켜짐 확인을 거치므로 그 자리에서 차례를 청한다(`BrowserToolAccess.turn`). 플러그인 판정은 허용된 호출에서만 청하고, 막으면 `connector_action` 줄 없이 작업 과정에 막은 줄을 남긴다. 승인이 필요한 호출은 승인 카드만 만들어 브라우저를 아직 쓰지 않고, 사람이 승인해 도는 실행은 사람이 누른 것이라 청하지 않는다.
+막힘 기록은 차례 줄이 열쇠마다 둔다. 하위 작업이 막힌 뒤 차례를 받아 브라우저 호출이 통과하면 지우고, 브라우저 대기에서 이어 가는 실행이 시작할 때도 지운다(`BrowserTurns.takeBlocked`). 이어 간 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 하려는 것이다. 막힘 기록도 JVM 메모리에만 있다. 서버가 다시 뜨면 `BROWSER_WAIT` 줄은 위 훑기가 막힘 기록과 함께 다시 세우지만, 막힌 뒤 실행이 끝나기 전에 서버가 다시 뜬 하위 작업은 기록을 잃는다. 그 실행은 기동 정리가 끝내고 지금 하위 작업 규칙대로 처리되며 브라우저 대기로 가지 않는다. 서버 한 대와 드문 재기동을 전제로 받아들인 한계다(DECISION13). Control Plane 브라우저 도구는 모두 `McpBrowserTabTools` 의 켜짐 확인을 거치므로 그 자리에서 차례를 청한다(`BrowserToolAccess.turn`). 플러그인 판정은 허용된 호출에서만 청하고, 막으면 `connector_action` 줄 없이 작업 과정에 막은 줄을 남긴다. 승인이 필요한 호출은 승인 카드만 만들어 브라우저를 아직 쓰지 않고, 사람이 승인해 도는 실행은 사람이 누른 것이라 청하지 않는다.
 
 `browser_turn_wait` 은 상한까지 차례가 오지 않으면 도구 줄의 `detail` 에 `앞에 N건` 을 적는다(`BrowserToolSites`). 웹은 이 도구를 "내 브라우저" 도구처럼 `detail` 을 보이는 도구로 두어 줄이 `브라우저 차례를 기다렸어요 · 앞에 N건` 이 된다. 맡긴 하위 작업이 이 도구를 부르면 기다리지 않고 멈추라는 실패를 답한다.
 
@@ -420,20 +420,20 @@ stateDiagram-v2
 | [대화 안 로그인](../../browser/in-chat-login/README.md) | 하위 작업의 로그인 끝과 다시 로그인은 글이나 대기 메시지 없이 이어 간다 | PR1 |
 | [에이전트 팀 스펙](../agent-team/spec.md) REQ4, DECISION33 와 [README](../agent-team/README.md) 의 결과 도착 줄 | 위임 결과에는 결과 도착 줄과 "결과가 도착했어요" 알림 줄이 없다. 일이 아닌 예약 작업과 먼저 살펴보기의 위임도 같다(DECISION16) | PR1 |
 | [비서 중심 대화 스펙](../../chat/assistant-hub/spec.md) REQ2, REQ10, DECISION26 | 결과는 일마다 결과 답 하나, `/` 스킬 맡기기도 하위 작업이 하나인 일이고 바쁠 때 줄을 선다. 예약 작업과 먼저 살펴보기의 위임 결과도 알림 줄 없이 전한다(DECISION16) | PR1 |
-| [실행 기록과 한도](../execution/README.md) "한도끼리의 관계" 와 [ADR-069](../../../adr/ADR-069-사용자별-동시-실행-한도는-열린-turn-과-도는-실행을-합쳐-사용자-잠금-하나-안에서-센다.md) 의 기본값 | 사용자 한도 5, 하위 작업 4자리, 하위 작업은 거절 대신 줄을 선다, 손자의 판정, 루트당 한도에서 하위 작업을 뺀다. ADR-069 는 값만 개정 줄로 적는다(rule-53) | PR1 |
-| [에이전트 스킬](../agent-skill/README.md) "다른 에이전트에게 맡기기" | 도구 표와 일 하나에 결과 답 하나 | PR1 |
+| [실행 기록과 한도](../execution/flow.md) "한도끼리의 관계" 와 [ADR-069](../../../adr/ADR-069-사용자별-동시-실행-한도는-열린-turn-과-도는-실행을-합쳐-사용자-잠금-하나-안에서-센다.md) 의 기본값 | 사용자 한도 5, 하위 작업 4자리, 하위 작업은 거절 대신 줄을 선다, 손자의 판정, 루트당 한도에서 하위 작업을 뺀다. ADR-069 는 값만 개정 줄로 적는다(rule-53) | PR1 |
+| [에이전트 스킬](../agent-skill/flow.md) "다른 에이전트에게 맡기기" | 도구 표와 일 하나에 결과 답 하나 | PR1 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 새 테이블과 두 칸 | PR1 |
 | [채팅 README](../../chat/chat/README.md) 의 "맡긴 일 카드" | 큰 작업 카드와 줄, 결과 보기, 보고가 있는 끝난 카드는 접지 않음 | PR2-2, PR2-3 |
 | [맡긴 일의 계획과 진행 스펙](../delegated-work/spec.md) REQ4, DECISION7 | 개정 줄로 이 스펙을 가리킨다. 일 카드의 작업 과정은 결과 아래 접히고 조작 줄은 목적으로 보인다 | PR2-3 |
 | [질문 카드 스펙](../delegated-ask/spec.md) 의 범위 | 질문 카드가 일 카드 안에서 그때까지의 보고 아래에 뜬다 | PR2-3 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | `report_text`, `report_key_id`, `work_title_text` 와 암호화 표, `agent_report` 가 실행 기록에 내용을 남기지 않는 도구라는 것 | PR2-1 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | `execution_event.purpose_text`, `purpose_key_id` 와 암호화 표 | PR2-1b |
-| [에이전트 스킬](../agent-skill/README.md) "다른 에이전트에게 맡기기" | `agent_report` 도구와 `agent_delegate_steps` 의 `title` | PR2-1 |
+| [에이전트 스킬](../agent-skill/flow.md) "다른 에이전트에게 맡기기" | `agent_report` 도구와 `agent_delegate_steps` 의 `title` | PR2-1 |
 | [사용자 브라우저](../../browser/user-browser/README.md) 의 "대화 위 화면" | 위 막대 셈 | PR2 |
 | [플러그인 도구 정책](../../connectors/connector-policy/README.md) 의 "도구 호출 판정" | 브라우저 차례로 막는 단계 | PR3 |
 | [대화 안 로그인](../../browser/in-chat-login/README.md) 의 "PR1 로그인 탭과 잠금" | 로그인 탭과 잠금은 10분 그대로이고, 차례는 5분에 넘어가며 넘겨받은 쪽은 탭이 닫힐 때까지 기다린다. 사람의 원격 화면은 차례 줄 밖이다 | PR3 |
 | [대화 안 로그인](../../browser/in-chat-login/README.md) 의 "요구" 와 다시 로그인 | 비서 답의 로그인을 마치면 정해 둔 글이 사용자 메시지로 가지 않고 같은 답이 이어진다. 다시 로그인의 대기 메시지가 없어진다. [대화 안 로그인 스펙](../../browser/in-chat-login/spec.md) 의 해당 결정에 개정 줄을 단다 | PR4 |
-| [에이전트 스킬](../agent-skill/README.md) "다른 에이전트에게 맡기기" | 맡기기 전에 로그인 상태를 보는 도구 설명 | PR4 |
+| [에이전트 스킬](../agent-skill/flow.md) "다른 에이전트에게 맡기기" | 맡기기 전에 로그인 상태를 보는 도구 설명 | PR4 |
 
 ## 실패와 일관성
 
@@ -494,7 +494,7 @@ stateDiagram-v2
 | PR | 영향 |
 | --- | --- |
 | PR1-1 부터 PR1-4(머지함) | 없다. 하위 작업 도중의 로그인을 카드 안에서 받고 조용히 이어 가는 것(스펙 DECISION33)은 PR1-2 가 만든 그대로다 |
-| PR1-5(진행 중, `jon890/multi-task-card-pr1-5`) | 코드 영향은 없다. 일 만들기 서비스는 로그인을 다루지 않는다. 문서는 겹친다. 스펙은 그 브랜치가 REQ2, REQ7 과 결정 표 끝(DECISION31, DECISION32)을, 이 개정이 REQ5, REQ8, REQ10 과 결정 표 끝(DECISION33 부터 DECISION36)을 고쳐, 이웃한 REQ7 과 REQ8 줄, 결정 표 끝에서 충돌이 날 수 있다. 결정 번호는 겹치지 않아 둘 다 남기면 된다. 설계는 둘 다 머리말과 PR 나눔 표, 표 아래 문단을 고친다. 그 브랜치는 PR1-5 줄을 일 만들기 서비스로 바꾸고 켜기를 PR1-6 줄로 뗐다. 나중에 머지하는 쪽이 PR3, PR4 줄과 이 영향 표를 함께 남긴다 |
+| PR1-5(머지함) | 코드 영향은 없다. 일 만들기 서비스는 로그인을 다루지 않는다. 스펙의 REQ2, REQ7, DECISION31, DECISION32 는 PR1-5 가, REQ5, REQ8, REQ10, DECISION33 부터 DECISION36 은 이 개정이 고쳤고 둘 다 머지됐다. PR1-5 는 켜기를 PR1-6 으로 뗐다 |
 | PR1-6 켜기 | `agent_delegate_steps` 와 `agent_delegate` 의 도구 설명에 "맡기기 전에 로그인 상태를 본다" 를 PR4 가 더한다. PR1-6 만 배포된 동안 비서가 먼저 로그인을 받으면 지금처럼 "다 했어요" 메시지와 새 답이 생긴다 |
 | PR2 화면 | 없다. 줄의 확인 필요와 로그인 카드는 하위 작업 도중의 로그인(드문 예외)에만 보인다 |
 | PR2 결과 보기(시안 개정) | PR2 를 PR2-1 부터 PR2-3 으로 나눈다. 결과 보고 서버가 늘어 한 PR 이 운영 코드 상한을 넘는다. `agent_delegate_steps` 의 `title` 은 PR1-6 이 그 도구를 켠 뒤 PR2-1 이 더한다 |

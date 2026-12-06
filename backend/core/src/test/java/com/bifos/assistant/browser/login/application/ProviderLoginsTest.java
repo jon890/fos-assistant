@@ -657,6 +657,35 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("승인 카드의 완료 단추는 간편 로그인 팝업이 닫히고 사이트로 돌아온 뒤에만 끝낸다")
+    void approvalButtonWaitsForProviderReturn() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
+        assertThat(logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)).step()).isEqualTo(LoginStep.SETTLED);
+        CardLoginFinish finish = new CardLoginFinish(logins);
+
+        assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        assertThat(finish.loggedIn(OWNER, KEY)).isFalse();
+        assertThat(cdp.closed).doesNotContain(POPUP, LOGIN_TAB);
+        assertThat(savedSites).isEmpty();
+
+        closePopup(POPUP);
+        assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        assertThat(loginHold.held(OWNER)).isTrue();
+
+        loginTabReturns();
+        finish.confirmApproval(OWNER, KEY);
+
+        assertThat(finish.loggedIn(OWNER, KEY)).isTrue();
+        assertThat(loginHold.held(OWNER)).isFalse();
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
+    }
+
+
+    @Test
     @DisplayName("원격 화면으로 계정에 로그인하고 팝업이 스스로 닫히면 「로그인을 마쳤어요」 가 사이트로 돌아온 화면으로 끝을 보고 받은 값을 계정 사이트에 저장한다")
     void doneAfterPopupClosed() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));

@@ -300,7 +300,7 @@ Auth.js 는 JWT 세션이라 쿠키를 지우면 그 브라우저만 풀린다. 
 - `docs/features/platform/users/README.md` 의 「관리자 영역」 입구
 - `docs/prd.md` 와 ADR-063 가운데 사이드바의 관리자 입구를 적은 문장(있으면 현재 원본만 고치고 ADR 의 결정은 바꾸지 않는다)
 - `docs/features/chat/app-shell/README.md` 의 구현된 흐름
-- `docs/features/agent/execution/README.md` 의 「작업 과정 블록」 과 「도구를 보이는 말」, `docs/features/chat/chat/README.md` 의 `activity` 요약(PR3)
+- `docs/features/agent/execution/flow.md` 의 "작업 과정 블록" 과 "도구를 보이는 말", `docs/features/chat/chat/README.md` 의 `activity` 요약(PR3)
 - `docs/features/proactive/attention/README.md` 의 「화면(알림)」 과 두 수 규칙, `web/docs/code-architecture.md` 의 화면 목록과 위 막대, 알림 단추 문단(PR4)
 - `web/docs/code-architecture.md` 의 「설정 틀」 과 부품을 두는 자리(화면 머리 틀, 세 안내), `docs/features/chat/app-shell/README.md` 의 구현된 흐름(PR5)
 

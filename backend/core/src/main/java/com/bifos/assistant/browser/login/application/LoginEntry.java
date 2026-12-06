@@ -32,6 +32,8 @@ final class LoginEntry {
     final Long userId;
     final Instant createdAt;
     volatile LoginTab tab;
+    /** 로그인 탭과 팝업이 모두 닫혀 잠금을 놓았는가. 정리가 겹쳐도 한 번만 놓는다. */
+    boolean tabClosed;
     String site = "";
     LoginForm.Progress progress = LoginForm.Progress.FRESH;
     volatile LoginStep step;
@@ -125,6 +127,11 @@ final class LoginEntry {
     /** 받은 값을 저장할 사이트다. 간편 로그인이면 계정 사이트다. */
     String workingSite() {
         return provider != null && provider.account != null ? provider.accountSite : site;
+    }
+
+
+    boolean pendingApproval() {
+        return tab != null && step == LoginStep.SETTLED && !finished && !reenter && !unsaved;
     }
 
 
