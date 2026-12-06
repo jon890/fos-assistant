@@ -1,11 +1,13 @@
 package com.bifos.assistant.chat;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -41,6 +43,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -132,6 +135,7 @@ class MemoryUseControllerTest {
     void ownerGetsArrayWithoutBody() throws Exception {
         mvc.perform(get("/api/v1/chat/conversations/{id}/memory-uses", conversation.publicId()))
             .andExpect(status().isOk())
+            .andExpect(matchesContract("memory"))
             .andExpect(jsonPath("$.length()").value(1))
             .andExpect(jsonPath("$[0].executionId").value(run.id()))
             .andExpect(jsonPath("$[0].memoryId").value(memory.id()))
@@ -144,12 +148,26 @@ class MemoryUseControllerTest {
 
 
     @Test
+    @DisplayName("기억 반응을 등록하면 계약대로 본문 없는 204를 받는다")
+    void reactionHasNoBody() throws Exception {
+        mvc.perform(post("/api/v1/chat/conversations/{id}/memory-uses/reactions", conversation.publicId())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                    {"executionId":%d,"memoryId":%d,"reaction":"WRONG"}
+                    """.formatted(run.id(), memory.id())))
+            .andExpect(status().isNoContent())
+            .andExpect(matchesContract("memory"));
+    }
+
+
+    @Test
     @DisplayName("다른 사용자는 없는 대화와 같은 404 를 받고 항목은 새지 않는다")
     void otherUserGetsSameNotFoundAsMissingConversation() throws Exception {
         when(currentUser.require()).thenReturn(kid);
 
         String foreign = mvc.perform(get("/api/v1/chat/conversations/{id}/memory-uses", conversation.publicId()))
             .andExpect(status().isNotFound())
+            .andExpect(matchesContract("memory"))
             .andExpect(jsonPath("$.code").value(ErrorCode.CONVERSATION_NOT_FOUND.name()))
             .andReturn()
             .getResponse()
