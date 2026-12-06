@@ -39,5 +39,5 @@ test("플러그인 버전 파일, CHANGELOG, assistant.json 이 바뀌거나 비
 
 test("플러그인의 다른 파일이나 다른 모듈만 바뀌면 인자 카탈로그 테스트를 건너뛴다", () => {
   assert.equal(catalogInputsChanged([]), false);
-  assert.equal(catalogInputsChanged(["connectors/gmail/src/index.ts", "connectors/README.md", "docs/CHANGELOG.md", "connectors/gmail/docs/CHANGELOG.md"]), false);
+  assert.equal(catalogInputsChanged(["connectors/gmail/src/index.ts", "connectors/README.md", "web/CHANGELOG.md", "connectors/gmail/docs/CHANGELOG.md"]), false);
 });
