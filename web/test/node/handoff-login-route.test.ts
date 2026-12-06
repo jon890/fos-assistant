@@ -21,6 +21,7 @@ const STATE = {
   options: [],
   provider: null,
   method: null,
+  screen: "secondary",
 };
 
 type Forwarded = { path: string; body: string };
@@ -219,7 +220,6 @@ test("간편 로그인 라우트는 이름과 단추 글만 다시 만들어 넘
   const chosen = await POST(post(JSON.stringify({ name: "모모", label: "모모로 로그인", extra: SECRET })), at("method"));
   const rejected = await Promise.all(
     [
-      JSON.stringify({ name: "모모", label: "다른 단추" }),
       JSON.stringify({ name: "", label: "로그인" }),
       JSON.stringify({ label: "모모로 로그인" }),
       JSON.stringify({ name: "모모", label: `모모로 로그인${"x".repeat(40)}` }),
@@ -231,7 +231,7 @@ test("간편 로그인 라우트는 이름과 단추 글만 다시 만들어 넘
   assert.equal(chosen.status, 200);
   assert.deepEqual(
     rejected.map((response) => response.status),
-    [400, 400, 400, 400, 400, 400],
+    [400, 400, 400, 400, 400],
   );
   const base = `/api/v1/chat/conversations/${CONVERSATION}/handoffs/${HANDOFF}/login`;
   assert.deepEqual(forwarded, [{ path: `${base}/method`, body: JSON.stringify({ name: "모모", label: "모모로 로그인" }) }]);

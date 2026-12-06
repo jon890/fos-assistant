@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 /**
  * 로그인 판단 코드, 화면 요약 식, 판단 지시문, 간편 로그인을 고르고 따라가는 코드에 서비스 이름 목록이 없는지 본다(스펙 DECISION55, REQ28, 설계 DECISION26).
  * 서버는 사이트 이름을 모르는 공통 장치라 화면은 모델 판단으로 읽는다. 주석까지 본다. 카드 제목의 사이트 이름표({@code LoginSites})와 막는 사이트 묶음({@code BlockedSites})은 간편 로그인 판정이
- * 아니라 빼고, 지어낸 이름(모모, Zeta)을 찾는 길은 {@code web/test/browser/login-screen-script.spec.ts} 가 실제 Chromium 에서 본다.
+ * 아니라 빼고, 승인 화면을 낱말로 알아보던 목록도 다시 생기지 않게 본다. 지어낸 이름(모모, Zeta)을 찾는 길은 {@code web/test/browser/login-screen-script.spec.ts} 가 실제 Chromium 에서 본다.
  */
 @DisplayName("로그인 판단 코드의 사이트 규칙")
 class LoginJudgeNoSiteRulesTest {
@@ -26,7 +26,12 @@ class LoginJudgeNoSiteRulesTest {
         "src/main/java/com/bifos/assistant/browser/login/application/JudgeSlot.java",
         "src/main/java/com/bifos/assistant/browser/login/application/LoginJudgmentReader.java",
         "src/main/java/com/bifos/assistant/browser/login/application/LoginScreenScript.java",
-        "src/main/java/com/bifos/assistant/browser/login/domain/ProviderButton.java",
+        "src/main/java/com/bifos/assistant/browser/login/application/LoginElements.java",
+        "src/main/java/com/bifos/assistant/browser/login/application/LoginJudging.java",
+        "src/main/java/com/bifos/assistant/browser/login/application/LoginFill.java",
+        "src/main/java/com/bifos/assistant/browser/login/application/LoginApprovals.java",
+        "src/main/java/com/bifos/assistant/browser/login/application/LoginEntry.java",
+        "src/main/java/com/bifos/assistant/browser/login/application/ProviderRelogin.java",
         "src/main/java/com/bifos/assistant/browser/login/application/LoginCards.java",
         "src/main/java/com/bifos/assistant/browser/login/application/ProviderLogins.java",
         "src/main/java/com/bifos/assistant/browser/login/application/ProviderSteps.java",
@@ -44,5 +49,14 @@ class LoginJudgeNoSiteRulesTest {
             String text = Files.readString(Path.of(file)).toLowerCase(Locale.ROOT);
             assertThat(SERVICES).as(file).noneMatch(text::contains);
         }
+    }
+
+
+    @Test
+    @DisplayName("화면 요약 식에 승인 낱말 목록과 단추 글 모양 규칙이 없다")
+    void noApprovalWordLists() throws IOException {
+        String script = Files.readString(Path.of("src/main/resources/browser/login-screen.js"));
+
+        assertThat(script).doesNotContain("APPROVE", "SHAPES", "GENERAL", "RegExp(", "/i.test(");
     }
 }

@@ -40,12 +40,19 @@ public class HandoffLogins {
 
     /** 카드의 지금 상태다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     public LoginCardState view(CurrentUser user, Long conversationId, UUID handoffId) {
-        String tab = open(user, conversationId, handoffId).handoff().tab();
+        ConnectorAction action = open(user, conversationId, handoffId);
         if (relogins.running(handoffId)) {
             // 저장한 로그인으로 다시 로그인하는 중이다. 카드는 칸 없이 안내만 보이고 웹이 되풀이해 읽는다
-            return new LoginCardState("", "", LoginStep.UNKNOWN, List.of(), "relogging", null);
+            return relogging();
         }
-        return logins.view(user.id(), handoffId, tab);
+        // 판단은 그 넘기기를 낸 실행으로 돈다(설계 「PR8 판단 호출」)
+        return logins.view(user.id(), handoffId, action.handoff().tab(), action.originExecutionId());
+    }
+
+
+    /** 다시 로그인 중인 카드다. 화면 단추는 작게 둔다. */
+    private static LoginCardState relogging() {
+        return new LoginCardState("", "", LoginStep.UNKNOWN, List.of(), "relogging", null).withScreen(LoginCardState.SECONDARY);
     }
 
 
@@ -116,7 +123,7 @@ public class HandoffLogins {
 
     private LoginCardState card(CurrentUser user, UUID handoffId, Supplier<LoginCardState> work) {
         if (relogins.running(handoffId)) {
-            return new LoginCardState("", "", LoginStep.UNKNOWN, List.of(), "relogging", null);
+            return relogging();
         }
         if (!gate.enterCard(user.id())) {
             throw busy();

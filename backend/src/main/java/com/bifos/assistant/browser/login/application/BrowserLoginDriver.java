@@ -332,7 +332,7 @@ public class BrowserLoginDriver {
      * 판정이 바뀌어 그대로 이어질 때까지 기다린다. 제출한 문서({@code origin})에서 제출한 단계가 그대로면 사이트가 처리하는 중으로 보고 더 기다린다.
      * 상한을 넘으면 {@link LoginStep#UNKNOWN} 이다.
      */
-    private Judged await(CdpConnection connection, LoginForm.Progress progress, double origin) {
+    Judged await(CdpConnection connection, LoginForm.Progress progress, double origin) {
         Timing time = timing;
         long deadline = System.nanoTime() + time.limit().toNanos();
         Judged last = null;
