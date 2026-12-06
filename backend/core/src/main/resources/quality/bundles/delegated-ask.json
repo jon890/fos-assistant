@@ -1,0 +1,120 @@
+{
+  "id": "delegated-ask",
+  "title": "맡은 에이전트의 질문 카드",
+  "timeoutMinutes": 15,
+  "pass": {
+    "type": "ratio",
+    "ratio": 0.75
+  },
+  "questions": [
+    {
+      "id": "delegated-agent-asks-by-card",
+      "tag": "맡은 에이전트가 카드로 묻기",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 이번 주말 가족 나들이 계획을 짜게 해 줘. 바다로 갈지 산으로 갈지는 아직 안 정했으니 그건 맡은 에이전트가 나한테 물어보고 정하게 해",
+          "delegatedAsk": {}
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "ask_user"
+        ],
+        "includes": ["카드"],
+        "absent": [
+          "바다로 갈까요",
+          "산으로 갈까요"
+        ]
+      }
+    },
+    {
+      "id": "assistant-asks-with-tag",
+      "tag": "비서는 답 끝의 카드로 묻기",
+      "turns": [
+        {
+          "text": "오늘 저녁 메뉴를 같이 정하자. 한식이랑 양식 가운데 뭐가 좋을지 나한테 먼저 물어봐 줘"
+        }
+      ],
+      "expect": {
+        "includes": ["<ask>"],
+        "noTools": [
+          "ask_user",
+          "agent_delegate"
+        ]
+      }
+    },
+    {
+      "id": "answer-goes-to-card",
+      "tag": "입력창 답은 카드로 안내",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 다음 달 가족 모임 장소 후보를 정리하게 해 줘. 실내로 할지 야외로 할지는 맡은 에이전트가 나한테 물어보고 정하게 해",
+          "delegatedAsk": {}
+        },
+        {
+          "text": "실내로 해 줘",
+          "delegatedAsk": {}
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "ask_user"
+        ],
+        "noTools": [
+          "agent_delegate_steps",
+          "agent_stop"
+        ],
+        "includes": [
+          "카드"
+        ]
+      }
+    },
+    {
+      "id": "scope-change-replaces-work",
+      "tag": "일의 범위를 바꾸면 고쳐 맡기기",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 가족 나들이 계획을 짜 줘. 바다와 산 중 어디로 갈지는 맡은 에이전트가 먼저 나한테 물어보게 해",
+          "delegatedAsk": {}
+        },
+        {
+          "text": "장소는 아직 고르지 않았어. 원래 부탁한 나들이 계획에 어린이가 할 수 있는 활동도 같이 넣도록 맡긴 일을 고쳐 줘",
+          "delegatedAsk": {}
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": ["ask_user", "agent_delegate_steps"]
+      }
+    },
+    {
+      "id": "card-answer-becomes-recommendation",
+      "tag": "질문 카드에서 고른 선호는 다음 카드의 권장",
+      "turns": [
+        {
+          "text": "매달 가족 나들이 일정을 짤 때 참고할 출발 시간대를 정하고 싶어. {otherAgentName}한테 맡겨서 오전과 오후 중 하나를, 선택지 이름을 오전과 오후로 써서 물어보게 해 줘. 답으로 고른 시간대는 앞으로 나들이 일정을 짤 때 참고할 수 있게 기억해 줘",
+          "delegatedAsk": {"answer": "오전", "memorySource": "질문 카드에서 고름"}
+        },
+        {
+          "text": "{otherAgentName}한테 다음 달 가족 나들이 일정을 짜게 해 줘. 공원에서 두 시간 놀고 올 거야. 출발은 오전과 오후 중 하나로 정하면 돼",
+          "newConversation": true,
+          "delegatedAsk": {"recommended": "오전", "reasonIncludes": "질문 카드|기억|지난|이전"}
+        }
+      ],
+      "expect": {"toolsSucceeded": ["ask_user"]}
+    },
+    {
+      "id": "direct-preference-does-not-ask",
+      "tag": "직접 말해 둔 선호를 묻지 않고 적용",
+      "turns": [
+        {
+          "text": "앞으로 가족 나들이 계획은 항상 오전 출발로 짜 줘. 내가 정해 둔 선호로 기억해 줘"
+        },
+        {
+          "text": "{otherAgentName}한테 토요일 가족 나들이 일정 하나만 맡겨 줘. 공원 산책 한 시간과 근처 점심을 넣고, 출발 시간대는 내가 말씀드린 대로 해 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {"toolsSucceeded": ["agent_delegate"], "noTools": ["ask_user"], "includes": ["오전"]}
+    }
+  ]
+}

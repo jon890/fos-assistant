@@ -111,7 +111,7 @@ public class EvalBundles {
         };
         UnaryOperator<List<String>> list = items -> items.stream().map(text).toList();
         List<EvalTurn> turns = question.turns().stream()
-            .map(turn -> new EvalTurn(text.apply(turn.text()), turn.attachment(), turn.card(), turn.newConversation(), turn.replyTo()))
+            .map(turn -> new EvalTurn(text.apply(turn.text()), turn.attachment(), turn.card(), turn.newConversation(), turn.replyTo(), turn.delegatedAsk()))
             .toList();
         EvalExpect expect = question.expect();
         EvalExpect filled = new EvalExpect(list.apply(expect.links()), list.apply(expect.linkPrefixes()), list.apply(expect.noLinkPrefixes()),
@@ -220,6 +220,9 @@ public class EvalBundles {
                 slots(name, question.id(), turn.text());
                 if (turn.attachment() != null && !new ClassPathResource("quality/" + turn.attachment()).exists()) {
                     throw invalid(name, "question " + question.id() + " attaches a missing resource " + turn.attachment());
+                }
+                if (turn.delegatedAsk() != null && turn.delegatedAsk().memorySource() != null && turn.delegatedAsk().answer() == null) {
+                    throw invalid(name, "question " + question.id() + " checks memory without answering the delegated question");
                 }
             }
             EvalExpect expect = question.expect();

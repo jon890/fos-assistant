@@ -40,6 +40,13 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ChildExecutionRunner {
 
+    /**
+     * 맡겨서 도는 실행의 지시 끝에 붙인다. 맡은 에이전트가 사람에게 물을 것을 결과 글에 쓰지 않고 질문 카드로 올리게 한다(docs/features/agent/delegated-ask/design.md
+     * 의 「질문 올리기」). 비서 대화 turn 의 {@code <ask>} 형식 안내는 바꾸지 않는다.
+     */
+    static final String ASK_INSTRUCTION = "사람에게 물어야 할 것을 결과 글에 쓰지 않는다. 확실하지 않아 사람이 정해야 하는 것은 ask_user 로 묻고, "
+        + "지금까지 한 것을 짧게 정리해 이 실행을 끝낸다. ask_user 를 쓸 수 없다는 답을 받으면 그때만 물을 것을 결과 글에 적는다.";
+
     private final AgentService agents;
     private final AgentRunner runner;
 
@@ -114,7 +121,7 @@ public class ChildExecutionRunner {
             onStarted,
             onSubmitted,
             cancelled,
-            null,
+            ASK_INSTRUCTION,
             delegationKey);
     }
 
@@ -160,6 +167,7 @@ public class ChildExecutionRunner {
         BooleanSupplier cancelled) {
         // tier 는 예약 작업이 고른 모델 단계다. 없으면 대화의 선택으로 돈다. 예약 작업의 실행은 공용 범주로 돈다(unattended)
         return runner.run(
-            user, conversation, agent, task, null, null, session, onStarted, onSubmitted, cancelled, null, delegationKey, tier, unattended);
+            user, conversation, agent, task, null, null, session, onStarted, onSubmitted, cancelled, ASK_INSTRUCTION, delegationKey, tier,
+            unattended);
     }
 }

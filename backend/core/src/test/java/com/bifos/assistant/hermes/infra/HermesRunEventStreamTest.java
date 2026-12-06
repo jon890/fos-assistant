@@ -112,11 +112,11 @@ class HermesRunEventStreamTest {
 
 
     @Test
-    @DisplayName("맡은 에이전트의 보고 도구와 그 MCP 별칭은 시작과 끝 사건 모두 칸 값을 남기지 않는다")
+    @DisplayName("맡은 에이전트의 보고 도구와 질문 카드 도구, 그 MCP 별칭은 시작과 끝 사건 모두 칸 값을 남기지 않는다")
     void suppressesReportToolContent() {
         var mapper = JsonMapper.builder().build();
         String marker = "dad.kim@example.com";
-        for (String tool : List.of("agent_report", "mcp__fos_assistant__agent_report")) {
+        for (String tool : List.of("agent_report", "mcp__fos_assistant__agent_report", "ask_user", "mcp__fos_assistant__ask_user")) {
             for (String event : List.of("tool.started", "tool.completed", "tool.failed")) {
                 for (String field : List.of("preview", "detail", "result")) {
                     var root = mapper.createObjectNode().put("event", event).put("tool", tool).put(field, marker);
@@ -128,6 +128,7 @@ class HermesRunEventStreamTest {
         }
         assertThat(WithheldToolContent.withholdsErrorText("mcp__fos_assistant__agent_report")).isTrue();
         assertThat(WithheldToolContent.withholdsErrorText("agent_reporter")).isFalse();
+        assertThat(WithheldToolContent.withholdsErrorText("mcp__fos_assistant__ask_user")).isTrue();
     }
 
 
