@@ -27,6 +27,8 @@ const TITLE = "검사용 메모";
 /** 셸과 파일 도구가 켜진 에이전트에 연결을 붙일 때 붙이기 확인 창이 더 알리는 글이다. */
 const SHELL_RISK_MESSAGE =
   "셸이 켜진 에이전트는 실행 공간 안에서 읽은 내용을 인터넷으로 보낼 수 있어요.";
+/** 연결 위험이 셸이 켜졌는지를 보는 도구다. 운영 기본 도구에도 들어 있다. */
+const SHELL_TOOLSETS = ["terminal", "file", "code_execution"];
 
 function ownerOf(projectName: string) {
   return {
@@ -50,6 +52,28 @@ async function createAgent(page: Page, visibility?: "GROUP"): Promise<string> {
   });
   expect(response.status()).toBe(201);
   return ((await response.json()) as { code: string }).code;
+}
+
+/**
+ * 셸 도구를 끈다.
+ *
+ * <p>새 에이전트는 만든 직후 기본 도구 쓰기가 셸을 켠다. 그 쓰기가 끝나기 전에 끄면 쓰기가 다시 켠다.
+ * 켜진 것을 본 뒤에 주인이 끈다.
+ */
+async function turnShellOff(page: Page, code: string) {
+  const path = `/api/agents/${code}/tools`;
+  await expect.poll(async () => {
+    const response = await page.request.get(path);
+    if (!response.ok()) return false;
+    return ((await response.json()) as AgentToolsView).shellOrFileEnabled;
+  }, { timeout: 15_000 }).toBe(true);
+  const view = (await (await page.request.get(path)).json()) as AgentToolsView;
+  const enabled = view.toolsets
+    .filter((tool) => tool.enabled && !SHELL_TOOLSETS.includes(tool.name))
+    .map((tool) => tool.name);
+  expect((await page.request.put(path, { data: { enabled } })).ok()).toBeTruthy();
+  const after = (await (await page.request.get(path)).json()) as AgentToolsView;
+  expect(after.shellOrFileEnabled).toBe(false);
 }
 
 function section(page: Page) {
@@ -328,6 +352,8 @@ test("도구 조회 실패에는 붙이기 위험을 알리고 다시 읽어 꺼
     await dialog.getByRole("button", { name: "취소" }).click();
 
     await hermes.setReadinessOutage(undefined);
+    // 조회가 살아난 뒤에는 기본으로 켜진 셸을 끄고, 그 꺼진 상태를 다시 읽는다.
+    await turnShellOff(page, code);
     await page.reload();
     await expect(page.getByRole("region", { name: "도구" }).getByRole("alert")).toHaveCount(0);
     await row.getByRole("button", { name: "붙이기" }).click();
@@ -352,6 +378,7 @@ test("셸 도구와 연결을 함께 쓰면 붙일 때 그 위험을 알리고, 
   await connectDemoConnector(TEST_EMAIL);
   const code = await createAgent(page);
   try {
+    await turnShellOff(page, code);
     await page.goto(`/agents/${code}`);
     const row = section(page).getByTestId("agent-connection");
     const bindDialog = page.getByRole("alertdialog", {
