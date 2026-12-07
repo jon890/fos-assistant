@@ -107,7 +107,7 @@ public class FinishedWorkService {
         FinishedItems items = new FinishedItems(zone, from, to, roots, executions.attendedRoots(Set.copyOf(roots.values())),
             conversations.of(user.id(), conversationIds),
             conversations.byPublicIds(user.id(), writes.stream().map(SettledWorkLog::conversationPublicId).toList()),
-            results(cards), files(user, cards));
+            results(cards), files(user, cards, from, to));
         return new FinishedWorkView(today, firstDay, end.minusDays(1), earlier(user, from),
             items.build(cards, closed, ended, writes));
     }
@@ -149,12 +149,13 @@ public class FinishedWorkService {
 
     /**
      * 끝난 카드마다 결과를 전한 답의 결과물 파일이다. 열쇠는 카드 열쇠다. 결과 답이 실행이면 그 실행의 답, 결과 도착 알림 줄이면 그 뒤 같은 대화의 첫 답이다
-     * (work-tree 설계 「결과물 파일」). 파일이 없는 카드는 맵에 없다.
+     * (work-tree 설계 「결과물 파일」). 범위 안에 끝난 카드만 읽는다. 그 대화의 지난 카드까지 알림 줄마다 질의하지 않으려는 것이다. 파일이 없는 카드는 맵에 없다.
      */
-    private Map<String, List<MessageFile>> files(CurrentUser user, List<FinishedTaskCard> cards) {
+    private Map<String, List<MessageFile>> files(CurrentUser user, List<FinishedTaskCard> cards, Instant from, Instant to) {
         Map<String, Long> answerOf = new HashMap<>();
         cards.stream()
-            .filter(card -> card.finishedAt() != null && (card.resultMessageId() != null || card.resultExecutionId() != null))
+            .filter(card -> card.finishedAt() != null && !card.finishedAt().isBefore(from) && card.finishedAt().isBefore(to))
+            .filter(card -> card.resultMessageId() != null || card.resultExecutionId() != null)
             .collect(Collectors.groupingBy(FinishedTaskCard::conversationId))
             .forEach((conversationId, done) -> {
                 Map<Long, Long> byExecution = answers.answerIdsOfExecutions(conversationId,
