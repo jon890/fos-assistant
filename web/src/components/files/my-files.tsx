@@ -1,25 +1,23 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { describeFailure } from "@/components/error-message";
 import { MyFilePreview } from "@/components/files/my-file-preview";
-import { MyFileRow } from "@/components/files/my-file-row";
 import {
   BulkDeleteDialog,
   ConversationFilter,
   DeleteFileDialog,
   FileFilters,
-  GroupHeading,
   ListState,
   SelectionBar,
   UsageLine,
   ViewTabs,
   type FileTabKind,
 } from "@/components/files/my-files-parts";
-import { PhotoGrid } from "@/components/files/my-files-photo-grid";
+import { MyFilesGroups } from "@/components/files/my-files-groups";
 import {
   MyFilesViewer,
   resolveViewer,
@@ -30,6 +28,7 @@ import {
   useLinkedItem,
   useMyFiles,
 } from "@/components/files/use-my-files";
+import { storedView, useFilesView } from "@/components/files/use-files-view";
 import { useBackToClose } from "@/components/media/use-back-to-close";
 import {
   bulkDeleteVaultItems,
@@ -38,49 +37,13 @@ import {
   type VaultBulkDeleteResult,
   type VaultItem,
 } from "@/lib/artifact-vault-api";
-import {
-  displayName,
-  FILES_VIEW_STORAGE_KEY,
-  groupByDate,
-  parseFilesView,
-  viewOfKind,
-  type FilesView,
-} from "@/lib/my-files";
-import {
-  afterBulkDelete,
-  allSelected,
-  clearGroup,
-  selectGroup,
-  toggle,
-  type Selection,
-} from "@/lib/my-files-selection";
+import { displayName, viewOfKind, type FilesView } from "@/lib/my-files";
+import { afterBulkDelete, type Selection } from "@/lib/my-files-selection";
 
 /** 검색 칸의 입력이 이만큼 멎으면 다시 읽는다. */
 const SEARCH_DELAY_MS = 300;
 
 const LIMIT_NOTICE = "한 번에 100개까지 지울 수 있어요";
-
-/** 이 기기에서 마지막으로 고른 탭이다. 저장소를 쓸 수 없으면 없는 것으로 본다. */
-function storedView(): FilesView | null {
-  try {
-    return parseFilesView(window.localStorage.getItem(FILES_VIEW_STORAGE_KEY));
-  } catch {
-    return null;
-  }
-}
-
-/** 기기 저장소의 탭은 이 화면이 적을 때만 바뀌므로 바뀜을 듣지 않는다. */
-function noSubscription(): () => void {
-  return () => {};
-}
-
-/**
- * 주소를 그 탭으로 바꾼다. 이력 칸을 늘리지 않는다. Next.js 가 바뀐 주소를 `useSearchParams` 에 맞춘다.
- * 큰 보기를 열며 곧바로 이력 칸을 넣으므로 라우터의 비동기 이동 대신 바로 바꾼다.
- */
-function replaceView(view: FilesView) {
-  window.history.replaceState(null, "", `/files?view=${view}`);
-}
 
 /**
  * 「내 파일」 이다(스펙 workspace REQ9~REQ18, REQ22~REQ26). 위의 「사진」 과 「파일」 탭으로 나뉜다.
@@ -112,18 +75,7 @@ export function MyFiles() {
   const [selected, setSelected] = useState<Selection>([]);
   const [selectNotice, setSelectNotice] = useState<string | null>(null);
   const [bulkConfirm, setBulkConfirm] = useState(false);
-  const linkedId = Number(params.get("item"));
-  const hasLink = Number.isInteger(linkedId) && linkedId > 0;
-  const urlView = parseFilesView(params.get("view"));
-  // 탭은 화면 상태가 갖고 주소는 따라간다. 고르는 중에 탭을 바꾼 뒤 뒤로 가기로 고르기 전의 이력 칸에 돌아가도 탭이 바뀌지 않는다.
-  const [chosen, setView] = useState<FilesView | null>(urlView);
-  // 탭이 주소에 없으면 이 기기의 마지막 탭, 없으면 사진 탭이다. 기기 저장소는 브라우저에서만 읽으므로 서버 그림에서는 정하지 않는다.
-  const fallbackView = useSyncExternalStore(
-    noSubscription,
-    () => storedView() ?? "photos",
-    () => null,
-  );
-  const view = chosen ?? (hasLink ? null : fallbackView);
+  const { view, linkedId, show, choose } = useFilesView(params);
   const list = useMyFiles({
     enabled: view !== null,
     kind: view === "photos" ? "IMAGE" : fileKind,
@@ -159,18 +111,12 @@ export function MyFiles() {
     return () => clearTimeout(timer);
   }, [text, q]);
 
-  // 주소가 탭과 다르면 탭으로 다시 적는다.
-  useEffect(() => {
-    if (view !== null && !hasLink && urlView !== view) replaceView(view);
-  }, [view, urlView, hasLink]);
-
   // 링크로 연 탭은 마지막 탭으로 적지 않는다(스펙 workspace DECISION42).
   useLinkedItem(
-    hasLink ? linkedId : 0,
+    linkedId,
     (item) => {
       const target = viewOfKind(item.kind);
-      setView(target);
-      replaceView(target);
+      show(target);
       if (target === "photos") {
         setLinked(item);
         setViewer({ id: item.id });
@@ -181,23 +127,15 @@ export function MyFiles() {
     },
     (message) => {
       setNotice(message);
-      const fallback = storedView() ?? "photos";
-      setView(fallback);
-      replaceView(fallback);
+      show(storedView() ?? "photos");
     },
   );
   const sentinel = useEndSentinel(list.nextCursor, list.loadMore);
 
   function chooseView(next: FilesView) {
     if (next === view) return;
-    try {
-      window.localStorage.setItem(FILES_VIEW_STORAGE_KEY, next);
-    } catch {
-      // 저장소를 쓸 수 없으면 다음에 사진 탭으로 연다.
-    }
     clearSelection();
-    setView(next);
-    replaceView(next);
+    choose(next);
   }
 
   /** 큰 보기에서 지운 뒤 다음 사진, 마지막이었으면 앞 사진, 남은 사진이 없으면 닫는다(스펙 workspace DECISION41). */
@@ -259,12 +197,6 @@ export function MyFiles() {
     }
   }
 
-  function pick(id: number) {
-    const change = toggle(selected, id);
-    setSelected(change.selected);
-    setSelectNotice(change.limited ? LIMIT_NOTICE : null);
-  }
-
   const photos = view === "photos";
   const filtered =
     q !== "" || conversation !== null || (!photos && fileKind !== "FILE");
@@ -313,63 +245,28 @@ export function MyFiles() {
           photos={photos}
           onRetry={list.retry}
         />
-        {groupByDate(items, now).map(({ group, items: groupItems }) => {
-          const ids = groupItems.map((item) => item.id);
-          return (
-            <section
-              key={group.key}
-              aria-label={group.label}
-              data-testid="my-files-group"
-            >
-              <GroupHeading
-                label={group.label}
-                selecting={selecting}
-                allPicked={allSelected(selected, ids)}
-                onSelectAll={() => {
-                  const change = selectGroup(selected, ids);
-                  setSelected(change.selected);
-                  setSelectNotice(change.limited ? LIMIT_NOTICE : null);
-                }}
-                onClearAll={() => {
-                  setSelected(clearGroup(selected, ids));
-                  setSelectNotice(null);
-                }}
-              />
-              {photos ? (
-                <PhotoGrid
-                  items={groupItems}
-                  selecting={selecting}
-                  selected={selected}
-                  onOpen={(item) => setViewer({ id: item.id })}
-                  onToggle={pick}
-                />
-              ) : (
-                <ul className="space-y-2">
-                  {groupItems.map((item) => (
-                    <MyFileRow
-                      key={item.id}
-                      item={item}
-                      now={now}
-                      selected={preview?.id === item.id}
-                      selecting={selecting}
-                      picked={selected.includes(item.id)}
-                      onToggle={() => pick(item.id)}
-                      onOpen={(button) => {
-                        setOpener(button);
-                        setPreview(item);
-                      }}
-                      onConversation={(id, title) => {
-                        clearSelection();
-                        setConversation({ id, title });
-                      }}
-                      onDelete={() => setDeleting(item)}
-                    />
-                  ))}
-                </ul>
-              )}
-            </section>
-          );
-        })}
+        <MyFilesGroups
+          items={items}
+          now={now}
+          photos={photos}
+          selecting={selecting}
+          selected={selected}
+          previewId={preview?.id ?? null}
+          onSelected={(next, limited) => {
+            setSelected(next);
+            setSelectNotice(limited ? LIMIT_NOTICE : null);
+          }}
+          onOpenPhoto={(item) => setViewer({ id: item.id })}
+          onOpenRow={(item, button) => {
+            setOpener(button);
+            setPreview(item);
+          }}
+          onConversation={(id, title) => {
+            clearSelection();
+            setConversation({ id, title });
+          }}
+          onDelete={setDeleting}
+        />
         {list.hasMore ? (
           <div ref={sentinel} className="flex flex-col items-center gap-2 py-2">
             {list.moreFailed ? (
