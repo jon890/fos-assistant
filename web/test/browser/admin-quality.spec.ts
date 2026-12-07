@@ -94,7 +94,7 @@ test("맡긴 일 칸은 플러그인마다 주별 일 수, 한 번에 끝난 비
         version: 1,
         pending: 3,
         weeks: [
-          { ...week, weekStart: "2026-11-30", tasks: 5, oneShot: 2, failed: 2, abandoned: 1, oneShotRate: 0.5, tokensPerTask: 12345, playbookVersions: ["deadbeef"] },
+          { ...week, weekStart: "2026-11-30", tasks: 5, oneShot: 2, failed: 2, abandoned: 1, oneShotRate: 0.5, tokensPerTask: 12345, playbookVersions: ["deadbeef"], playbookChangeDates: ["2026-12-01"] },
           { ...week, weekStart: "2026-11-23", tasks: 1, abandoned: 1, oneShotRate: null, tokensPerTask: 800 },
         ],
       },
@@ -103,6 +103,7 @@ test("맡긴 일 칸은 플러그인마다 주별 일 수, 한 번에 끝난 비
   await page.goto("/admin/quality");
 
   const section = page.getByRole("region", { name: "맡긴 일이 한 번에 끝난 비율" });
+  await expect(section.getByText("공용 파일 변경 2026-12-01")).toBeVisible();
   const connector = section.getByTestId("task-outcome-connector");
   await expect(connector.getByRole("heading", { name: "네이버 쇼핑" })).toBeVisible();
   await expect(connector).toContainText("판정 대기 3건");

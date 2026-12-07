@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatRelative } from "@/lib/format";
 import {
   deleteTaskKnowledge,
+  proposeTaskKnowledge,
   readTaskKnowledgeRevisions,
   updateTaskKnowledge,
   type TaskKnowledgeGroup,
@@ -68,7 +69,7 @@ export function TaskKnowledgeList({
                 title={item.title}
                 meta={
                   <>
-                    <span>개인 요령</span>
+                    <span>{item.shared ? "공용 파일" : "개인 요령"}</span>
                     {item.lastUsedOn ? (
                       <span>마지막으로 쓴 날 {item.lastUsedOn}</span>
                     ) : null}
@@ -82,6 +83,7 @@ export function TaskKnowledgeList({
               >
                 <TipDetails
                   item={item}
+                  canPropose={group.site !== null && !item.shared}
                   readAt={readAt}
                   onChange={(updated) => change(item.id, updated)}
                 />
@@ -96,10 +98,12 @@ export function TaskKnowledgeList({
 
 function TipDetails({
   item,
+  canPropose,
   readAt,
   onChange,
 }: {
   item: TaskKnowledgeItem;
+  canPropose: boolean;
   readAt: string;
   onChange(item?: TaskKnowledgeItem): void;
 }) {
@@ -108,6 +112,7 @@ function TipDetails({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
 
   async function run<T>(
     action: () => Promise<
@@ -117,6 +122,7 @@ function TipDetails({
   ) {
     setBusy(true);
     setError(undefined);
+    setNotice(undefined);
     const result = await action();
     setBusy(false);
     if (result.ok) done(result.data);
@@ -125,39 +131,25 @@ function TipDetails({
 
   return (
     <>
-      {draft === undefined ? (
-        <p className="whitespace-pre-wrap break-words text-sm">
-          {item.content}
-        </p>
-      ) : (
-        <Textarea
-          aria-label="요령 내용"
-          maxLength={2000}
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-        />
-      )}
-      {item.conversationId ? (
-        <Link
-          href={`/chat/${item.conversationId}`}
-          prefetch={false}
-          className="text-sm text-primary underline"
-        >
-          남긴 대화 보기
-        </Link>
-      ) : null}
-      <ProvenanceList marks={item.provenance} readAt={readAt} />
+      <TipContent
+        item={item}
+        readAt={readAt}
+        draft={draft}
+        onChange={setDraft}
+      />
       <div className="mt-3 flex flex-wrap gap-2">
         {draft === undefined ? (
           <>
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={busy}
-              onClick={() => setDraft(item.content)}
-            >
-              고치기
-            </Button>
+            {item.shared ? null : (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setDraft(item.content)}
+              >
+                고치기
+              </Button>
+            )}
             <Button
               size="xs"
               variant="outline"
@@ -173,14 +165,33 @@ function TipDetails({
             >
               {history ? "이력 닫기" : "이력 보기"}
             </Button>
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={busy}
-              onClick={() => setConfirmDelete(true)}
-            >
-              지우기
-            </Button>
+            {canPropose ? (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={busy}
+                onClick={() =>
+                  void run(
+                    () => proposeTaskKnowledge(item.id),
+                    () => {
+                      setNotice("공용 제안을 올렸어요. 관리자가 검토해요.");
+                    },
+                  )
+                }
+              >
+                공용으로 제안
+              </Button>
+            ) : null}
+            {item.shared ? null : (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setConfirmDelete(true)}
+              >
+                지우기
+              </Button>
+            )}
           </>
         ) : (
           <>
@@ -216,25 +227,12 @@ function TipDetails({
           {error}
         </p>
       ) : null}
-      {history ? (
-        <div aria-label="이전 버전" className="mt-3 space-y-2 text-sm">
-          {history.length === 0 ? (
-            <p>이전 버전이 없어요.</p>
-          ) : (
-            history.map((entry) => (
-              <details key={entry.revision}>
-                <summary>
-                  버전 {entry.revision} ·{" "}
-                  {formatRelative(entry.changedAt, new Date(readAt))}
-                </summary>
-                <p className="whitespace-pre-wrap break-words">
-                  {entry.content}
-                </p>
-              </details>
-            ))
-          )}
-        </div>
+      {notice ? (
+        <p role="status" className="mt-2 text-xs text-muted-foreground">
+          {notice}
+        </p>
       ) : null}
+      {history ? <TipHistory history={history} readAt={readAt} /> : null}
       {confirmDelete ? (
         <DeleteConfirm
           title="이 요령을 지울까요?"
@@ -250,5 +248,73 @@ function TipDetails({
         />
       ) : null}
     </>
+  );
+}
+
+function TipContent({
+  item,
+  readAt,
+  draft,
+  onChange,
+}: {
+  item: TaskKnowledgeItem;
+  readAt: string;
+  draft?: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <>
+      {draft === undefined ? (
+        <p className="whitespace-pre-wrap break-words text-sm">
+          {item.content}
+        </p>
+      ) : (
+        <Textarea
+          aria-label="요령 내용"
+          maxLength={2000}
+          value={draft}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )}
+      {item.conversationId ? (
+        <Link
+          href={`/chat/${item.conversationId}`}
+          prefetch={false}
+          className="text-sm text-primary underline"
+        >
+          남긴 대화 보기
+        </Link>
+      ) : null}
+      <ProvenanceList marks={item.provenance} readAt={readAt} />
+    </>
+  );
+}
+
+function TipHistory({
+  history,
+  readAt,
+}: {
+  history: TaskKnowledgeRevision[];
+  readAt: string;
+}) {
+  return (
+    <div aria-label="이전 버전" className="mt-3 space-y-2 text-sm">
+      {history.length === 0 ? (
+        <p>이전 버전이 없어요.</p>
+      ) : (
+        history.map((entry) => (
+          <details key={entry.revision}>
+            <summary>
+              버전 {entry.revision}
+              {entry.changedBy ? <> · {entry.changedBy}</> : null} ·{" "}
+              <time dateTime={entry.changedAt}>
+                {formatRelative(entry.changedAt, new Date(readAt))}
+              </time>
+            </summary>
+            <p className="whitespace-pre-wrap break-words">{entry.content}</p>
+          </details>
+        ))
+      )}
+    </div>
   );
 }

@@ -19,13 +19,14 @@ import {
   savedLoginStatusView,
   setSavedLoginEnabled,
   setSavedLoginMethod,
-  type DeletedSavedLogin,
   type SavedLoginHistory,
   type SavedLoginItem,
   type SavedLoginList,
 } from "@/lib/saved-logins";
 
 const SEND_FAILED = "요청을 보내지 못했어요. 잠시 뒤 다시 해 주세요.";
+
+type ConfirmDelete = { site: string; siteName: string; retry: boolean };
 
 /** 목록을 읽는다. 읽지 못하면 빈 값이다. */
 async function readList(): Promise<SavedLoginList | null> {
@@ -46,7 +47,7 @@ export function SavedLogins() {
   const [loadError, setLoadError] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<SavedLoginItem | null>(null);
+  const [confirming, setConfirming] = useState<ConfirmDelete | null>(null);
 
   function apply(next: SavedLoginList | null) {
     if (next === null) setLoadError(true);
@@ -69,7 +70,13 @@ export function SavedLogins() {
     try {
       const response = await request();
       if (response.ok) setList((await response.json()) as SavedLoginList);
-      else setError(await describeFailure(response));
+      else
+        setError(
+          await describeFailure(response, {
+            BROWSER_LOGIN_BUSY:
+              "지금은 끊을 수 없어요. 잠시 뒤 다시 해 주세요.",
+          }),
+        );
     } catch {
       setError(SEND_FAILED);
     }
@@ -105,7 +112,13 @@ export function SavedLogins() {
           onToggle={(site, enabled) =>
             void change(site, () => setSavedLoginEnabled(site, enabled))
           }
-          onDelete={setConfirming}
+          onDelete={(item) =>
+            setConfirming({
+              site: item.site,
+              siteName: item.siteName,
+              retry: false,
+            })
+          }
           onMethod={(site, method) =>
             void change(site, () => setSavedLoginMethod(site, method))
           }
@@ -118,6 +131,13 @@ export function SavedLogins() {
           onToggle={(site, enabled) =>
             void change(site, () => setSavedLoginEnabled(site, enabled))
           }
+          onRetry={(item) =>
+            setConfirming({
+              site: item.site,
+              siteName: item.siteName,
+              retry: true,
+            })
+          }
         />
       ) : null}
       {error ? (
@@ -127,8 +147,16 @@ export function SavedLogins() {
       ) : null}
       {confirming ? (
         <DeleteBrowserDialog
-          title={`${confirming.siteName} 로그인을 지울까요?`}
-          description="아이디와 비밀번호를 지워요. 다음에 로그인이 끊기면 대화에서 다시 로그인해 주세요. 기록은 90일 동안 남아요."
+          title={
+            confirming.retry
+              ? `${confirming.siteName} 쿠키를 다시 지울까요?`
+              : `${confirming.siteName} 로그인을 지울까요?`
+          }
+          description={`${
+            confirming.retry
+              ? "비서 브라우저에서 이 사이트의 쿠키를 다시 지워요."
+              : "저장한 로그인 정보를 지우고 비서 브라우저에서 이 사이트의 쿠키를 지워요."
+          } 브라우저가 꺼져 있으면 다음에 켤 때 쿠키를 지워요. 비서 브라우저가 지울 수 없는 쿠키는 남을 수 있어요.`}
           busy={pending === confirming.site}
           onCancel={() => setConfirming(null)}
           onConfirm={() =>
@@ -149,7 +177,7 @@ function SavedLoginItems({
   onDelete,
   onMethod,
 }: {
-  items: SavedLoginItem[];
+  items: SavedLoginList["items"];
   pending: string | null;
   onToggle(site: string, enabled: boolean): void;
   onDelete(item: SavedLoginItem): void;
@@ -190,7 +218,7 @@ function SavedLoginItems({
                 </>
               )}
               <dt className="text-muted-foreground">저장한 때</dt>
-              <dd>{formatWhen(item.savedAt)}</dd>
+              <dd>{item.savedAt ? formatWhen(item.savedAt) : "-"}</dd>
               <dt className="text-muted-foreground">마지막으로 쓴 때</dt>
               <dd>{item.lastUsedAt ? formatWhen(item.lastUsedAt) : "-"}</dd>
             </dl>
@@ -225,10 +253,12 @@ function DeletedSavedLogins({
   deleted,
   pending,
   onToggle,
+  onRetry,
 }: {
-  deleted: DeletedSavedLogin[];
+  deleted: SavedLoginList["deleted"];
   pending: string | null;
   onToggle(site: string, enabled: boolean): void;
+  onRetry(item: SavedLoginList["deleted"][number]): void;
 }) {
   return (
     <div className="space-y-2 border-t border-border pt-3">
@@ -250,6 +280,22 @@ function DeletedSavedLogins({
               onToggle={onToggle}
             />
             <RecentHistory history={item.history} />
+            {item.cookieClearPending ? (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  이 사이트의 쿠키 삭제가 남았어요. 브라우저를 켜면 먼저 지워요.
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={pending !== null}
+                  onClick={() => onRetry(item)}
+                  aria-label={`${item.siteName} 쿠키 다시 지우기`}
+                >
+                  다시 지우기
+                </Button>
+              </>
+            ) : null}
           </li>
         ))}
       </ul>
@@ -288,7 +334,7 @@ function EnabledSwitch({
   );
 }
 
-function RecentHistory({ history }: { history: SavedLoginHistory[] }) {
+function RecentHistory({ history }: { history: readonly SavedLoginHistory[] }) {
   if (history.length === 0) return null;
   return (
     <ul aria-label="최근 기록" className="space-y-0.5 text-sm">

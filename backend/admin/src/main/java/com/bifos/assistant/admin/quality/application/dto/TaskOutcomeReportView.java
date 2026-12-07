@@ -7,7 +7,7 @@ import java.util.List;
  * (docs/features/memory/task-knowledge/spec.md 의 REQ9).
  *
  * @param weeks 돌려준 주 수
- * @param connectors 플러그인마다의 주별 값. 판정한 일이나 판정 대기가 있는 플러그인만 든다
+ * @param connectors 플러그인마다의 주별 값. 판정한 일, 판정 대기 또는 공용 파일 변경이 있는 플러그인이 든다
  */
 public record TaskOutcomeReportView(int weeks, List<Connector> connectors) {
 
@@ -30,6 +30,7 @@ public record TaskOutcomeReportView(int weeks, List<Connector> connectors) {
      * @param tasks 끝난 일 수. 그만둠과 판정하지 못한 일도 든다
      * @param oneShotRate 한 번에 끝난 비율. 그만둠과 판정하지 못한 일을 뺀 분모가 0 이면 null
      * @param playbookVersions 조회한 주들에서 이 주에 처음 나타난 작업 지식 버전
+     * @param playbookChangeDates 공용 파일을 관리자가 바꾼 서비스 시간대의 날짜
      * @param tokensPerTask 판정한 일 하나당 token 평균. 판정하지 못한 일은 뺀다. 없으면 null
      */
     public record Week(
@@ -43,6 +44,7 @@ public record TaskOutcomeReportView(int weeks, List<Connector> connectors) {
         long undecided,
         Double oneShotRate,
         Long tokensPerTask,
-        List<String> playbookVersions) {
+        List<String> playbookVersions,
+        List<String> playbookChangeDates) {
     }
 }

@@ -1,11 +1,14 @@
 package com.bifos.assistant.connector.financial.application;
 
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.connector.action.domain.ActionWaiting;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
@@ -43,15 +46,15 @@ class ConnectorPurchaseTabGrants implements PurchaseTabGrants {
 
 
     @Override
-    public Optional<Grant> find(Long userId, Long conversationId, String tabId) {
-        if (conversationId == null || tabId == null) {
+    public Optional<Grant> find(Long userId, BrowserTabScope scope, String tabId) {
+        if (scope.conversationId() == null || tabId == null) {
             return Optional.empty();
         }
         try {
             var read = new TransactionTemplate(transactionManager);
             read.setReadOnly(true);
             Optional<Approved> approved = read.execute(status -> actions
-                .findFirstByUserIdAndConversationIdAndStatusOrderByIdDesc(userId, conversationId, ActionStatus.WAITING)
+                .findLatestInScope(userId, scope.conversationId(), ActionStatus.WAITING, scope.subtaskId()).stream().findFirst()
                 .filter(action -> granted(action, tabId))
                 .flatMap(this::approved));
             if (approved == null || approved.isEmpty()) {
@@ -70,10 +73,11 @@ class ConnectorPurchaseTabGrants implements PurchaseTabGrants {
 
     /** 비서를 기다리는 줄이 그 탭을 넘겼고 수명 안이며, 사람에게 넘긴 카드가 열려 있지 않은가. */
     private boolean granted(ConnectorAction action, String tabId) {
-        return action.waiting() != null && ActionWaiting.AGENT.equals(action.waiting().step())
+        return action.risk() == ToolRisk.PURCHASE && action.waiting() != null && ActionWaiting.AGENT.equals(action.waiting().step())
             && action.expiresAt() != null && action.expiresAt().isAfter(clock.instant())
             && action.handoff() != null && Objects.equals(action.handoff().tab(), tabId)
-            && (action.handoff().need() == null || action.handoff().closedAt() != null);
+            && (action.handoff().need() == null
+                || action.handoff().need() == HandoffNeed.UNEXPECTED_PAGE && action.handoff().closedAt() != null);
     }
 
 

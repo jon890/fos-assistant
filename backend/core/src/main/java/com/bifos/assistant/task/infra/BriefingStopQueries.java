@@ -20,7 +20,8 @@ public interface BriefingStopQueries extends Repository<AgentExecution, Long> {
      * 보려고 함께 읽는다.
      */
     @Query("select new com.bifos.assistant.task.infra.StopActionRow(a.publicId, a.conversationId, a.originExecutionId,"
-        + " a.connectorId, a.status, a.handoff.need, a.handoff.at, a.handoff.closedAt, a.acknowledgedAt, a.createdAt, a.decidedAt)"
+        + " a.connectorId, a.status, a.handoff.need, a.handoff.at, a.handoff.closedAt, a.acknowledgedAt, a.createdAt, a.decidedAt,"
+        + " a.handoff.outcome)"
         + " from ConnectorAction a"
         + " where a.userId = :userId and a.conversationId is not null and a.originExecutionId is not null"
         + " and (a.createdAt >= :since or a.handoff.at >= :since)"

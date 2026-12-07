@@ -14,6 +14,8 @@ final class LoginTabCleanup {
 
     /** 로그인 탭을 닫고 잠금을 놓는다. 닫힌 것을 확인하지 못하면 칸에 값이 남았을 수 있어 잠금을 쥔 채 다음 점검에서 다시 닫는다(설계 「실패와 일관성」). */
     void close(LoginEntry entry, Set<String> clear, BrowserLoginDriver driver, ProviderSteps steps) {
+        // 가리기용으로 쥔 저장 아이디는 로그인 탭이 닫힐 때까지만 둔다
+        entry.forgetSaved();
         if (entry.tabClosed) {
             return;
         }
@@ -35,6 +37,9 @@ final class LoginTabCleanup {
         if (gone && (entry.provider == null || (entry.provider.popups.isEmpty() && !entry.provider.lateUnchecked))) {
             entry.tabClosed = true;
             unclosed.remove(entry);
+            if (entry.provider != null && entry.provider.account != null) {
+                entry.provider.account.release().close();
+            }
             entry.tab.release().close();
         } else {
             unclosed.add(entry);

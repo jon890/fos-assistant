@@ -9,7 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.memory.taskknowledge.application.RepoPlaybooks;
+import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.domain.GroupSetting;
@@ -30,7 +30,7 @@ class SharedInstructionsComposeTest {
     private static final Pattern HEADING = Pattern.compile("^# (.+)$", Pattern.MULTILINE);
 
     private final GroupSettingStore settings = mock(GroupSettingStore.class);
-    private final SharedInstructions shared = new SharedInstructions(settings, mock(RepoPlaybooks.class));
+    private final SharedInstructions shared = new SharedInstructions(settings, mock(ServicePlaybooks.class));
 
 
     @Test

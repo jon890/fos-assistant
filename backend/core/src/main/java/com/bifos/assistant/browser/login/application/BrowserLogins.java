@@ -102,8 +102,13 @@ public class BrowserLogins {
                 return state;
             }
             boolean offer = entry.provider == null && entry.progress.submitted().isEmpty() && judged.form() != null;
-            state = offer ? cards.offer(userId, entry.site, state, judged.form(), false, List.of(), entry.methodMissing) : state;
-            return judging.card(entry, entry.working().tab(), state, false);
+            state = judging.card(entry, entry.working().tab(), offer ? cards.offer(userId, entry.site, state, judged.form(), false, List.of(),
+                entry.methodMissing) : state, false);
+            if (state.step() == LoginStep.DONE) {
+                // 같은 호스트에 머무는 로그인이 끝 확인을 지났다(설계 「PR8 로그인 끝」). 작업 탭에 로그인 화면이 남으면 승인 기다림으로 둔다
+                return finishWithWork(entry) ? LoginCards.state(entry, null) : LoginCards.state(entry, judged.form());
+            }
+            return state;
         } finally {
             entry.lock.unlock();
         }
@@ -192,7 +197,7 @@ public class BrowserLogins {
                 return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
             }
             if (entry.watch == null) {
-                entry.watch = watcher.watch(userId, entry.working(), values -> capture(entry, values));
+                entry.watch = watcher.watch(userId, entry.working(), values -> entry.capture(values, clock.instant()));
             }
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, entry.working().tab());
         } finally {
@@ -233,7 +238,7 @@ public class BrowserLogins {
                 // 간편 로그인은 계정 단계가 끝나고 사이트로 돌아와야 끝이다. 받은 값과 팝업을 그대로 두고 다시 누르게 한다
                 throw busy();
             }
-            return ScreenLoginDone.settle(entry, judged, ended, savedLogins.available(), this::finish);
+            return LoginCards.screenDone(entry, judged, ended, savedLogins.available(), this::finish);
         } finally {
             entry.lock.unlock();
         }
@@ -253,7 +258,8 @@ public class BrowserLogins {
         entry.progress = result.progress();
         entry.step = result.step();
         entry.notice = result.step() == LoginStep.WRONG ? "wrong" : null;
-        entry.savedFilled = true;
+        // 카드가 이어받은 뒤의 판단은 실행이 끝난 뒤라 사용자의 예비 자리에서 센다
+        entry.child = false;
         if (closed.containsKey(key) || entries.putIfAbsent(key, entry) != null) {
             cleanup.close(entry, ALL_FIELDS, driver, steps);
             return;
@@ -289,22 +295,6 @@ public class BrowserLogins {
             .orElseGet(() -> new LoginEntry(userId, clock.instant()));
         entry.tab = tab;
         return entry;
-    }
-
-
-    /** 제출 감지가 보낸 값을 둔다. 아이디를 모르면 빈 바이트다. 앞서 받은 값은 지운다. */
-    private void capture(LoginEntry entry, LoginValues values) {
-        try {
-            Optional<byte[]> password = values.get("password");
-            if (password.isPresent() && !entry.ended) {
-                entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
-                byte[] username = values.get("username").map(byte[]::clone).orElseGet(() -> new byte[0]);
-                Optional.ofNullable(entry.captured.getAndSet(new LoginCredentials(username, password.get().clone())))
-                    .ifPresent(LoginCredentials::wipe);
-            }
-        } finally {
-            values.wipe();
-        }
     }
 
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application.port;
 
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import java.util.List;
 import java.util.Optional;
 
@@ -11,11 +12,11 @@ import java.util.Optional;
 public interface PurchaseTabGrants {
 
     /**
-     * 그 대화에서 비서를 기다리는 승인 줄이 그 탭을 넘겼고 수명 안이며 사람에게 넘긴 카드가 열려 있지 않으면 허락이다.
+     * 그 대화와 하위 작업에서 비서를 기다리는 승인 줄이 그 탭을 넘겼고 수명 안이며 사람에게 넘긴 카드가 열려 있지 않으면 허락이다.
      *
-     * @param conversationId 호출한 실행의 대화. 대화 밖 실행이면 null 이고 허락이 없다
+     * @param scope 호출한 실행의 대화와 하위 작업. 대화 밖 실행이면 허락이 없다
      */
-    Optional<Grant> find(Long userId, Long conversationId, String tabId);
+    Optional<Grant> find(Long userId, BrowserTabScope scope, String tabId);
 
 
     /**

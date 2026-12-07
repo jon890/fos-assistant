@@ -84,7 +84,7 @@ final class EvalJudge {
             }
         }
         for (String section : expect.sectionsRead()) {
-            if (observation.knowledgeRefs().stream().noneMatch(ref -> ref.startsWith(section + "@"))) {
+            if (!observation.knowledgeRefs().contains(section)) {
                 failures.add(SECTION_NOT_READ + ":" + section);
             }
         }
