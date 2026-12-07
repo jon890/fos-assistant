@@ -225,3 +225,28 @@ test("멈춘 뒤 할 요청이 있는 중지 글은 답을 멈추고 그 글로 
     expect.stringMatching(/^assistant-message:/),
   ]);
 });
+
+test("판단 한 줄은 같은 대화를 연 다른 창에도 같은 말풍선 자리에 보인다", async ({
+  page,
+  context,
+  hermes,
+}) => {
+  await beginHeldSteerTurn(page, hermes);
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await expect(other.getByTestId("user-message")).toHaveCount(1);
+
+  await sendText(page, "창가 자리로");
+  await expect(other.getByTestId("queued-line")).toContainText("답이 끝나면 할게요");
+
+  await page.getByRole("button", { name: "지금 반영" }).click();
+  await expect(
+    userRow(other, "창가 자리로").getByTestId("steer-state"),
+  ).toHaveText("지금 답에 반영할게요");
+  await expect(other.getByTestId("queued-bubble")).toHaveCount(0);
+  await hermes.releaseHeldRun();
+  await expect(other.getByTestId("assistant-message")).toHaveCount(1, {
+    timeout: 30_000,
+  });
+  await other.close();
+});
