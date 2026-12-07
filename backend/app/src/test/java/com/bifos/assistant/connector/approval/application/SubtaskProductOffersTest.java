@@ -160,6 +160,26 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("같은 하위 작업이 새 카드를 띄우면 수명이 지난 앞 카드는 시간 지남으로 세지 않아, 새 카드를 고른 뒤 하위 작업이 멈춘 채 남지 않는다")
+    void supersededExpiredOfferDoesNotBlock() throws Exception {
+        Instant since = clock.instant();
+        showCard(UUID.randomUUID().toString());
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+        showCard(UUID.randomUUID().toString());
+        UUID fresh = offers.list(user, conversationId()).getLast().offerId();
+
+        var waiting = waits.of(subtaskId, since);
+        assertThat(waiting.timedOut()).isFalse();
+        assertThat(waiting.human()).isTrue();
+        assertThat(workCard().subtasks().getFirst().state()).isEqualTo(SubtaskLineState.NEEDS_ACTION);
+
+        offers.choose(user, fresh, new OfferChoice(0, Map.of("색상", "빨강"), 1));
+        background.awaitIdle(Duration.ofSeconds(10));
+        assertThat(waits.of(subtaskId, since).blocked()).as("고른 뒤에는 옛 카드 때문에 멈추지 않는다").isFalse();
+    }
+
+
+    @Test
     @DisplayName("기준 실행 뒤에 사람이 고른 카드는 고른 판매처와 합계를 다시 실행 입력으로 주고, 기준 실행 앞에 고른 것은 다시 넣지 않는다")
     void chosenOfferBecomesResumeInput() throws Exception {
         Instant since = clock.instant();

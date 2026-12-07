@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -60,8 +61,10 @@ public class SubtaskOfferWaits {
         boolean human = false;
         boolean timedOut = false;
         List<String> inputs = new ArrayList<>();
-        for (ProductOffer offer : offers.findOfSubtask(subtaskId)) {
-            switch (waitOf(offer, now)) {
+        List<ProductOffer> found = offers.findOfSubtask(subtaskId);
+        Long newest = found.isEmpty() ? null : found.getLast().id();
+        for (ProductOffer offer : found) {
+            switch (counted(waitOf(offer, now), offer.id(), newest)) {
                 case HUMAN -> human = true;
                 case TIMED_OUT -> timedOut = true;
                 case CHOSEN -> {
@@ -89,8 +92,11 @@ public class SubtaskOfferWaits {
         }
         Instant now = clock.instant();
         Map<Long, OfferWaitLine> lines = new LinkedHashMap<>();
-        for (SubtaskOfferRow found : offers.findOfSubtasks(subtaskIds)) {
-            Wait wait = waitOf(found.getOffer(), now);
+        List<SubtaskOfferRow> rows = offers.findOfSubtasks(subtaskIds);
+        Map<Long, Long> newest = new HashMap<>();
+        rows.forEach(row -> newest.put(row.getSubtaskId(), row.getOffer().id()));
+        for (SubtaskOfferRow found : rows) {
+            Wait wait = counted(waitOf(found.getOffer(), now), found.getOffer().id(), newest.get(found.getSubtaskId()));
             lines.merge(found.getSubtaskId(), new OfferWaitLine(List.of(found.getOffer().publicId()), wait == Wait.HUMAN, wait == Wait.TIMED_OUT),
                 OfferWaitLine::plus);
         }
@@ -120,6 +126,15 @@ public class SubtaskOfferWaits {
                 });
             });
         }
+    }
+
+
+    /**
+     * 시간 지남은 그 하위 작업의 가장 새 카드만 센다. 같은 하위 작업이 새 카드를 띄웠으면 수명이 지난 앞 카드는 새 카드가 대신한 것이라, 새 카드를 고르거나 승인한
+     * 뒤에도 하위 작업을 멈춘 채 두지 않게 한다.
+     */
+    private static Wait counted(Wait wait, Long offerId, Long newest) {
+        return wait == Wait.TIMED_OUT && !Objects.equals(offerId, newest) ? Wait.NONE : wait;
     }
 
 
