@@ -1,9 +1,14 @@
 package com.bifos.assistant.chat;
 
+import java.util.Optional;
+import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
+import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
+import com.bifos.assistant.chat.nextturn.application.MidTurnJudgeService;
 import com.bifos.assistant.testsupport.MidTurnTestUsersList;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 
@@ -71,6 +76,12 @@ class SteerSettleTest {
 
     @Autowired
     private MidTurnTestUsersList midTurnUsers;
+
+    @Autowired
+    private MidTurnJudgeService judges;
+
+    @Autowired
+    private HermesDashboardClient dashboard;
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
 
@@ -157,6 +168,7 @@ class SteerSettleTest {
 
         dad = signedUp("dad@example.com", "dad");
         midTurnUsers.enable(dad.id());
+        when(dashboard.judgeReadiness(StubHermesRunsClient.JUDGE_PROFILE)).thenReturn(Optional.of(true));
         Agent chief = primaries.make(dad, agents.save(agent("dad", "비서", dad.id())));
         conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", chief.id(), Instant.now()));
         stub().willReturn(result("completed", null));
@@ -180,6 +192,7 @@ class SteerSettleTest {
         stub().willReturn(result("completed", "창가로"));
         Thread running = startRunningTurn();
         pending.enqueue(dad, conversation.id(), "창가로", true);
+        awaitJudged();
         ChatMessage bubble = bubbles().getFirst();
 
         finish(running);
@@ -202,7 +215,9 @@ class SteerSettleTest {
         stub().willReturn(result("completed", "둘째"));
         Thread running = startRunningTurn();
         pending.enqueue(dad, conversation.id(), "첫째", true);
+        awaitJudged();
         pending.enqueue(dad, conversation.id(), "둘째", true);
+        awaitJudged();
 
         finish(running);
         awaitUntil("다음 turn", () -> stub().received().size() == 2);
@@ -219,7 +234,9 @@ class SteerSettleTest {
         stub().willReturn(result("completed", "모르는 글"));
         Thread running = startRunningTurn();
         pending.enqueue(dad, conversation.id(), "첫째", true);
+        awaitJudged();
         pending.enqueue(dad, conversation.id(), "둘째", true);
+        awaitJudged();
 
         finish(running);
         awaitUntil("다음 turn", () -> stub().received().size() == 2);
@@ -236,6 +253,7 @@ class SteerSettleTest {
     void deliveredStaysWhenNothingReturned() throws InterruptedException {
         Thread running = startRunningTurn();
         pending.enqueue(dad, conversation.id(), "반말로", true);
+        awaitJudged();
 
         finish(running);
 
@@ -250,6 +268,7 @@ class SteerSettleTest {
         stub().willReturn(result("cancelled", null));
         Thread running = startRunningTurn();
         pending.enqueue(dad, conversation.id(), "그거 말고 위 것", true);
+        awaitJudged();
         ChatMessage bubble = bubbles().getFirst();
         chat.stop(dad, handle().getExecutionId());
 
@@ -278,6 +297,7 @@ class SteerSettleTest {
         stub().willReturn(result("cancelled", null));
         Thread running = startRunningTurn();
         pending.enqueue(dad, conversation.id(), "취소할 글", true);
+        awaitJudged();
         chat.stop(dad, handle().getExecutionId());
         finish(running);
 
@@ -294,7 +314,9 @@ class SteerSettleTest {
         stub().willReturn(result("cancelled", "둘째"));
         Thread running = startRunningTurn();
         pending.enqueue(dad, conversation.id(), "첫째", true);
+        awaitJudged();
         pending.enqueue(dad, conversation.id(), "둘째", true);
+        awaitJudged();
         chat.stop(dad, handle().getExecutionId());
 
         finish(running);
@@ -315,6 +337,7 @@ class SteerSettleTest {
         stub().willReturn(result("cancelled", "모르는 글"));
         Thread running = startRunningTurn();
         pending.enqueue(dad, conversation.id(), "첫째", true);
+        awaitJudged();
         chat.stop(dad, handle().getExecutionId());
 
         finish(running);
@@ -330,7 +353,9 @@ class SteerSettleTest {
         stub().willReturn(result("cancelled", "보낼 글\n취소할 글"));
         Thread running = startRunningTurn();
         pending.enqueue(dad, conversation.id(), "보낼 글", true);
+        awaitJudged();
         pending.enqueue(dad, conversation.id(), "취소할 글", true);
+        awaitJudged();
         chat.stop(dad, handle().getExecutionId());
         finish(running);
         List<ChatMessage> stopped = bubbles();
@@ -376,6 +401,7 @@ class SteerSettleTest {
         stub().willReturn(unknownPending("cancelled"));
         Thread running = startRunningTurn();
         pending.enqueue(dad, conversation.id(), "끝 사건을 못 받은 글", true);
+        awaitJudged();
         chat.stop(dad, handle().getExecutionId());
 
         finish(running);
@@ -412,6 +438,7 @@ class SteerSettleTest {
         });
         Thread running = startTurnThread();
         pending.enqueue(dad, conversation.id(), "모르는 끝", true);
+        awaitJudged();
 
         finish(running);
 
@@ -431,6 +458,8 @@ class SteerSettleTest {
         });
 
         pending.enqueue(dad, conversation.id(), "늦은 글", true);
+
+        awaitJudged();
         running.join(WAIT_LIMIT.toMillis());
         awaitUntil("다음 turn", () -> stub().received().size() == 2);
         awaitIdle();
@@ -514,6 +543,7 @@ class SteerSettleTest {
     void regenerateRejectsSteeredAnswer() throws InterruptedException {
         Thread running = startRunningTurn();
         pending.enqueue(dad, conversation.id(), "말투 반말로", true);
+        awaitJudged();
         finish(running);
 
         assertThatThrownBy(() -> chat.regenerate(dad, conversation.id(), event -> {
@@ -624,6 +654,13 @@ class SteerSettleTest {
 
     private void awaitIdle() {
         awaitUntil("turn 종료", () -> !turns.markOf(conversation.id()).running());
+    }
+
+
+    /** 판단은 요청 밖에서 돈다. 그 대화의 판단 스레드가 끝나고 판단 중 글이 남지 않을 때까지 기다린다. */
+    private void awaitJudged() {
+        awaitUntil("답 중 글 판단", () -> !judges.judging(conversation.id())
+            && pendingRows.read(conversation.id()).items().stream().noneMatch(item -> item.judgment() == PendingJudgment.JUDGING));
     }
 
 

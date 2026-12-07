@@ -1,5 +1,6 @@
 package com.bifos.assistant.testsupport;
 
+import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.browser.domain.CdpProbe;
 import com.bifos.assistant.chat.artifact.config.LinkImageProperties;
 import com.bifos.assistant.chat.artifact.infra.LinkImageFetcher;
@@ -35,6 +36,14 @@ public class IntegrationTestDoubles {
     @Bean
     MidTurnTestUsersList midTurnTestUsers() {
         return new MidTurnTestUsersList();
+    }
+
+
+    /** 맡긴 일 목록을 검사가 정한다. 꺼 두면 실제 구현을 부른다. */
+    @Bean
+    @Primary
+    SwitchableOpenWorks switchableOpenWorks(DelegatedTaskStop real) {
+        return new SwitchableOpenWorks(real);
     }
 
 

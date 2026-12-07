@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import com.bifos.assistant.chat.conversation.domain.type.SteerChild;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -17,6 +18,7 @@ import com.bifos.assistant.chat.turn.application.dto.SteerSettlement;
 import com.bifos.assistant.chat.turn.application.dto.SteerView;
 import com.bifos.assistant.chat.turn.application.port.TurnSteerLedger;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -87,10 +89,11 @@ public class SteerLedger implements TurnSteerLedger {
     private void settleRows(Long rootExecutionId, Long conversationId, SteerSettlement settlement) {
         try {
             List<ChatMessage> changed = transactions.execute(status -> {
+                List<ChatMessage> unsent = settleStopping(rootExecutionId, conversationId, settlement.kind() == SteerSettlement.Kind.STOPPED);
                 List<ChatMessage> delivered = messages.findBySteerExecutionIdAndSteerStateOrderByIdAsc(rootExecutionId, SteerState.DELIVERED);
                 if (delivered.isEmpty()
                     || settlement.kind() == SteerSettlement.Kind.COMPLETED && settlement.pendingSteer() == null) {
-                    return List.<ChatMessage>of();
+                    return unsent;
                 }
                 boolean completed = settlement.kind() == SteerSettlement.Kind.COMPLETED;
                 List<ChatMessage> chosen = completed ? returned(delivered, settlement.pendingSteer()) : delivered;
@@ -106,13 +109,63 @@ public class SteerLedger implements TurnSteerLedger {
                     PendingMessages prepended = queue.prependCarried(carried, clock.instant());
                     return completed ? prepended : prepended.withHeld(true);
                 });
-                return chosen;
+                List<ChatMessage> all = new ArrayList<>(unsent);
+                all.addAll(chosen);
+                return all;
             });
             announceRows(conversationId, changed);
         } catch (RuntimeException ex) {
             log.warn("steer 말풍선을 정리하지 못했다 conversationId={} executionId={}", conversationId, rootExecutionId, ex);
             unsettled.computeIfAbsent(conversationId, key -> new ConcurrentHashMap<>()).put(rootExecutionId, settlement);
         }
+    }
+
+
+    /**
+     * 그 turn 을 멈추려던 답 중 글을 turn 끝에서 정리한다(mid-turn-message 설계 「중지」). 트랜잭션 안에서 부른다.
+     *
+     * <p>중지로 끝났거나 줄이 멈췄으면 순수한 중지 글은 그 turn 안의 「멈췄어요」 행이 되고, 이어서 할 요청이 있는 글은 멈춘 줄에서 먼저 보낼 글이 된다. 중지가 아닌
+     * 끝이면 순수한 중지 글은 「이미 답이 끝났어요」 행이고, 이어서 할 요청이 있는 글은 다음 차례로 넘긴다. 행은 답 행보다 뒤에 저장되므로 멈춘 답 아래에 온다.
+     *
+     * @return 새로 만든 행
+     */
+    private List<ChatMessage> settleStopping(Long rootExecutionId, Long conversationId, boolean stopped) {
+        List<ChatMessage> saved = new ArrayList<>();
+        Long ownerId = conversations.findById(conversationId).map(Conversation::userId).orElse(null);
+        pendingMessages.change(conversationId, queue -> {
+            PendingMessages next = queue;
+            boolean halted = stopped || queue.held();
+            for (PendingMessage item : queue.items()) {
+                if (!rootExecutionId.equals(item.judgedExecutionId())) {
+                    continue;
+                }
+                if (item.judgment() == PendingJudgment.STOPPING) {
+                    saved.add(messages.save(ChatMessage.fromSteer(conversationId, ownerId, item.content(), rootExecutionId,
+                        halted ? SteerState.STOPPED : SteerState.ALREADY_DONE, null, clock.instant())));
+                    next = next.without(List.of(item.id()));
+                } else if (item.judgment() == PendingJudgment.STOPPING_THEN_SEND) {
+                    next = next.withJudgment(item.id(), halted ? PendingJudgment.SEND_FIRST : PendingJudgment.CARRY, rootExecutionId, null);
+                }
+            }
+            return next;
+        });
+        return saved;
+    }
+
+
+    /**
+     * 비서에게 보내지 않는 답 중 글을 그 turn 안의 행으로 남기고 대기 줄에서 뺀다. 「멈췄어요」 와 「이미 답이 끝났어요」 다(mid-turn-message 설계
+     * 「말풍선의 한 줄」). 행과 줄 바꾸기는 한 트랜잭션이다.
+     *
+     * @param rootExecutionId 그 글을 보낼 때 돌던 turn 의 루트 실행
+     */
+    public void recordUnsent(Conversation conversation, Long pendingId, String text, Long userId, Long rootExecutionId, SteerState state) {
+        ChatMessage saved = transactions.execute(status -> {
+            removePending(conversation.id(), pendingId);
+            return messages.save(ChatMessage.fromSteer(conversation.id(), userId, text, rootExecutionId, state, null, clock.instant()));
+        });
+        publishSteer(conversation, saved);
+        hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
     }
 
 
@@ -230,10 +283,36 @@ public class SteerLedger implements TurnSteerLedger {
             try {
                 if (pendingMessages.read(conversationId).blockedBySteering()) {
                     resolveStaleSteering(conversationId);
+                    releaseStaleJudgments(conversationId);
                 }
             } catch (RuntimeException ex) {
                 log.warn("남은 끼우는 중 글을 정리하지 못했다 conversationId={}", conversationId, ex);
             }
+        }
+    }
+
+
+    /**
+     * 판단 스레드가 사라진 뒤 남은 판단 표시를 사람이 고르는 쪽에 둔다(mid-turn-message 설계 「실패와 일관성」). 판단 중이던 글은 「나중에」, 멈추는 중이던 글은
+     * 멈춘 줄의 보통 글이다. 다시 뜬 뒤 그 turn 이 이어지는지 알 수 없어 멈추거나 넣지 않는다.
+     */
+    public void releaseStaleJudgments(Long conversationId) {
+        boolean[] changed = {false};
+        pendingMessages.change(conversationId, queue -> {
+            PendingMessages next = queue;
+            for (PendingMessage item : queue.items()) {
+                if (item.judgment() == PendingJudgment.JUDGING) {
+                    next = next.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null);
+                    changed[0] = true;
+                } else if (item.judgment() == PendingJudgment.STOPPING || item.judgment() == PendingJudgment.STOPPING_THEN_SEND) {
+                    next = next.withJudgment(item.id(), null, null, null).withHeld(true);
+                    changed[0] = true;
+                }
+            }
+            return next;
+        });
+        if (changed[0]) {
+            conversations.findById(conversationId).ifPresent(conversation -> hub.publish(conversationId, ChatEvent.pending(conversation.publicId())));
         }
     }
 
@@ -266,9 +345,14 @@ public class SteerLedger implements TurnSteerLedger {
     }
 
 
-    /** Hermes 가 받지 않았다. 「끼우는 중」 표시만 지워 그 글이 지금 대기열로 가게 한다. */
+    /**
+     * Hermes 가 받지 않았다. 「끼우는 중」 표시를 지우고 「나중에」 로 두어 그 글이 답이 끝난 뒤 다음 차례로 가게 한다. 답이 아직 돌면 「지금 반영」 으로 다시
+     * 넣을 수 있다(mid-turn-message 스펙 DECISION17).
+     */
     public void reject(Conversation conversation, Long pendingId) {
-        pendingMessages.change(conversation.id(), queue -> queue.withSteering(pendingId, false));
+        pendingMessages.change(conversation.id(), queue -> queue.find(pendingId)
+            .map(item -> queue.withSteering(pendingId, false).withJudgment(pendingId, PendingJudgment.LATER, item.judgedExecutionId(), null))
+            .orElse(queue));
         hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
     }
 

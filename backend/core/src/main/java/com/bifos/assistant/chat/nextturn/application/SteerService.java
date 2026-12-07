@@ -37,25 +37,35 @@ public class SteerService {
 
 
     /**
-     * 이 글을 끼울 수 있는지 잠금 밖에서 빠르게 본다. 대기 줄이 비었는지는 더하는 쪽이 대화 줄을 잠근 뒤 본다.
+     * 이 글을 판단할 수 있으면 그때 도는 turn 의 루트 실행 번호를 준다(mid-turn-message 설계 「판단할 글」). 기능이 그 사용자에게 켜졌고, 입력창 글이고, 스킬
+     * 커맨드가 아니고, 판단 대상 차례가 돈다. 가리킨 메시지와 [이어 하기] 와 줄이 멈췄는지는 더하는 쪽이 본다.
      *
      * @param requested 화면이 입력창에 쓴 글이라고 표시했다. 카드 답과 다른 출처는 표시하지 않는다
      */
-    public boolean eligible(Conversation conversation, String text, boolean requested) {
+    public Optional<Long> judgeRoot(Conversation conversation, String text, boolean requested) {
         if (!midTurn.enabledFor(conversation.userId()) || !requested || SkillCommand.parse(text).isPresent()) {
-            return false;
+            return Optional.empty();
         }
-        return turns.findByConversation(conversation.id()).filter(SteerService::steerable).isPresent();
+        return turns.findByConversation(conversation.id()).filter(SteerService::steerable).map(TurnHandle::getExecutionId);
+    }
+
+
+    /** 그 대화에서 지금 도는 판단 대상 turn 의 루트 실행이다. 없으면 빈 값이다. 「지금 반영」 이 쓴다. */
+    public Optional<Long> runningRoot(Long conversationId) {
+        return turns.findByConversation(conversationId).filter(SteerService::steerable).map(TurnHandle::getExecutionId);
     }
 
 
     /**
      * 더한 대기 글을 끼워 넣는다. 「끼우는 중」 표시가 이미 붙은 글이다. 결과마다 {@link SteerLedger} 가 저장하고 사건을 낸다.
      *
-     * <p>turn 이 그 사이 바뀌었거나 정리됐으면 Hermes 를 부르지 않고 거절과 같이 대기열로 둔다.
+     * <p>turn 이 그 사이 바뀌었거나 정리됐으면 Hermes 를 부르지 않고 거절과 같이 대기열로 둔다. {@code expectedRoot} 가 있으면 그 루트 실행의 turn 일 때만
+     * 보낸다. 판단이 늦게 끝나도 나중에 연 turn 에 글을 넣지 않는다(mid-turn-message 설계 「판단 결과를 보내기」).
      */
-    public void steer(Conversation conversation, Long pendingId, String text, Long userId) {
-        Optional<TurnHandle> found = turns.findByConversation(conversation.id()).filter(SteerService::steerable);
+    public void steer(Conversation conversation, Long pendingId, String text, Long userId, Long expectedRoot) {
+        Optional<TurnHandle> found = turns.findByConversation(conversation.id())
+            .filter(SteerService::steerable)
+            .filter(handle -> expectedRoot == null || expectedRoot.equals(handle.getExecutionId()));
         if (found.isEmpty()) {
             ledger.reject(conversation, pendingId);
             return;

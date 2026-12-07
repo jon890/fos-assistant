@@ -36,6 +36,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
@@ -75,6 +76,8 @@ public class NextTurnDispatcher {
     private final ConversationEntry entry;
     private final DeployIntake intake;
     private final HeldContinuations held;
+    /** 판단 서비스가 다음 차례를 열려고 이것을 부르므로 부를 때 꺼낸다. */
+    private final ObjectProvider<MidTurnJudgeService> judges;
 
     private final Clock clock = Clock.systemUTC();
 
@@ -213,6 +216,15 @@ public class NextTurnDispatcher {
     }
 
 
+    private void sweepJudgments(Long conversationId) {
+        try {
+            judges.getObject().sweepStale(conversationId);
+        } catch (RuntimeException ex) {
+            log.warn("남은 판단 표시를 정리하지 못했다 conversationId={}", conversationId, ex);
+        }
+    }
+
+
     /** 대기 줄이 깨졌으면 경고만 남기고 거짓이다. 그 대화의 위임 결과까지 막으면 안 된다. */
     private boolean tryPendingOrSkipUnreadable(Long conversationId) {
         try {
@@ -240,8 +252,9 @@ public class NextTurnDispatcher {
     private boolean tryPending(Long conversationId) {
         PendingMessages queue = pendingMessages.read(conversationId);
         if (queue.blockedBySteering()) {
-            // 끼우기 답을 기다리는 사용자 글이 있다. 위임 결과 turn 이 그 글을 앞지르지 않게 차례를 붙잡는다.
-            // 답을 받은 쪽이 다시 이 자리를 부른다(ADR-20261116 / run-steer).
+            // 끼우기 답이나 판단, 멈춤을 기다리는 사용자 글이 있다. 위임 결과 turn 이 그 글을 앞지르지 않게 차례를 붙잡는다.
+            // 답을 받은 쪽이 다시 이 자리를 부른다(ADR-20261116 / run-steer, mid-turn-message 설계 DECISION7). 판단 스레드가 없는데 오래 남은 표시는 정리한다
+            sweepJudgments(conversationId);
             return true;
         }
         if (!queue.sendable()) {

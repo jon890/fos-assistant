@@ -238,6 +238,7 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
         attempt(failures, () -> context.getBeanProvider(LiveRunEvents.class).ifAvailable(IntegrationTestIsolation::clearLiveEvents));
         attempt(failures, () -> context.getBean(EchoCdpRelayConnector.class).reset());
         attempt(failures, () -> context.getBeanProvider(MidTurnTestUsersList.class).ifAvailable(MidTurnTestUsersList::clear));
+        attempt(failures, () -> context.getBeanProvider(SwitchableOpenWorks.class).ifAvailable(SwitchableOpenWorks::reset));
         attempt(
             failures,
             () -> context.getBean(AttentionTestCandidates.FailingCandidates.class)

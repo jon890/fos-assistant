@@ -7,8 +7,6 @@ import com.bifos.assistant.chat.nextturn.application.MidTurnJudgeRuns;
 import com.bifos.assistant.chat.nextturn.application.MidTurnJudgeRuns.Judged;
 import com.bifos.assistant.chat.nextturn.application.dto.MidTurnVerdict.Action;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
-import com.bifos.assistant.hermes.application.dto.HermesRunResult;
-import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -29,7 +27,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -88,18 +85,6 @@ class MidTurnJudgeRunsTest {
     }
 
 
-    @AfterEach
-    void tearDown() {
-        stub().beforeAwait(() -> {
-        });
-    }
-
-
-    private static HermesRunResult result(String runId, String output) {
-        return HermesRunResult.of(runId, "session", "completed", output, "model", "provider", TokenUsage.empty());
-    }
-
-
     private AgentExecution judgeRow(Judged judged) {
         return executions.findById(judged.executionId()).orElseThrow();
     }
@@ -108,7 +93,7 @@ class MidTurnJudgeRunsTest {
     @Test
     @DisplayName("판정 profile 로 보낸 판단이 끝나면 그 turn 루트의 에이전트 없는 자식 줄이 성공으로 남고 결과를 읽는다")
     void successLeavesAgentlessChildRow() {
-        stub().willAnswer(command -> result("judge-run", "{\"intent\":\"new\",\"ambiguous\":false,\"stop\":null,\"followUp\":false}"));
+        stub().willJudge("{\"intent\":\"new\",\"ambiguous\":false,\"stop\":null,\"followUp\":false}");
 
         Judged judged = judgeRuns.judge(dad, rootId, "새 글: 내일 날씨는?", Set.of());
 
@@ -120,7 +105,8 @@ class MidTurnJudgeRunsTest {
         assertThat(row.rootExecutionId()).isEqualTo(rootId);
         assertThat(row.profileName()).isEqualTo(JUDGE);
         assertThat(row.status()).isEqualTo(ExecutionStatus.SUCCEEDED);
-        assertThat(stub().received().getLast().profileName()).isEqualTo(JUDGE);
+        assertThat(stub().judged()).hasSize(1);
+        assertThat(stub().received()).as("대화 turn 실행으로 세지 않는다").isEmpty();
         assertThat(stub().deletedSessions()).extracting(StubHermesRunsClient.SessionLookup::profileName).contains(JUDGE);
     }
 
@@ -128,7 +114,7 @@ class MidTurnJudgeRunsTest {
     @Test
     @DisplayName("Hermes 가 실패로 끝내면 판단 실패로 보고 줄을 실패로 남긴다")
     void hermesFailureIsJudgeFailure() {
-        stub().willAnswer(command -> HermesRunResult.of("judge-failed", "session", "failed", null, "model", "provider", TokenUsage.empty()));
+        stub().willJudge(command -> null);
 
         Judged judged = judgeRuns.judge(dad, rootId, "새 글", Set.of());
 
@@ -142,8 +128,8 @@ class MidTurnJudgeRunsTest {
     @DisplayName("상한 안에 답이 없으면 그 실행에 멈춤을 보내고 시간 초과로 실패한다")
     void timeoutStopsTheRun() throws InterruptedException {
         CountDownLatch never = new CountDownLatch(1);
-        stub().willAnswer(command -> result("judge-slow", "{\"intent\":\"stop\"}"));
-        stub().beforeAwait(() -> {
+        stub().willJudge("{\"intent\":\"stop\"}");
+        stub().beforeJudgeAwait(() -> {
             try {
                 never.await(2, TimeUnit.SECONDS);
             } catch (InterruptedException ex) {
@@ -155,7 +141,7 @@ class MidTurnJudgeRunsTest {
         never.countDown();
 
         assertThat(judged.verdict().failure()).isEqualTo("TIMEOUT");
-        assertThat(stub().stopped()).contains("judge-slow");
+        assertThat(stub().stopped()).contains("judge-run-1");
         assertThat(judgeRow(judged).errorCode()).isEqualTo("TIMEOUT");
     }
 
@@ -169,7 +155,7 @@ class MidTurnJudgeRunsTest {
         Judged judged = judgeRuns.judge(dad, rootId, "새 글", Set.of());
 
         assertThat(judged.verdict().failure()).isEqualTo("PROFILE_NOT_READY");
-        assertThat(stub().received()).isEmpty();
+        assertThat(stub().judged()).isEmpty();
         AgentExecution row = judgeRow(judged);
         assertThat(row.status()).isEqualTo(ExecutionStatus.FAILED);
         assertThat(row.parentExecutionId()).isEqualTo(rootId);
