@@ -7,7 +7,6 @@ import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceRules.Proposal;
 import com.bifos.assistant.usage.execution.application.ExecutionMemoryRefs;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -20,7 +19,6 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Sort;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
@@ -29,7 +27,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>보관은 꺼내는 방식을 {@code ARCHIVE} 로 바꾸는 버전 하나이고 {@code /memory} 에서 되살릴 수 있다. 보관마다 {@code decision_feedback_event} 에
  * {@code MAINTENANCE_APPLIED} 를 남기고, 그날의 하루 정리 알림이 그 수를 센다. 그룹 기억과 작업 맥락 층은 보지 않는다. 보관했다가 사람이 되살린 문서는
- * 다시 보관하지 않는다. 로그에는 동작별 수만 남긴다.
+ * 다시 보관하지 않는다. 하루 한 번 여는 일은 {@code proactive} 의 {@code MemoryMaintenanceSchedule} 이 하루 정리 스위치를 보고 한다. 로그에는 동작별 수만 남긴다.
  */
 @Slf4j
 @Component
@@ -41,14 +39,6 @@ public class MemoryMaintenanceJob {
     private final MaintenanceEventLog events;
     private final MemoryMaintenanceApplier applier;
     private final MemoryMaintenanceProperties properties;
-    private final Clock clock;
-
-
-    /** 하루에 한 번 돈다. 하루 정리가 하루를 나누는 서비스 시간대로 그날 하루 정리보다 앞선 시각이다. 검사에서는 {@code -} 로 끈다. */
-    @Scheduled(cron = "${assistant.memory.maintenance.cron}", zone = "${assistant.service-time.zone}")
-    public void runScheduled() {
-        run(clock.instant());
-    }
 
 
     /**

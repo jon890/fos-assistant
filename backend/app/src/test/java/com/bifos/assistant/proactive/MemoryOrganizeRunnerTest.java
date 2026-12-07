@@ -21,6 +21,7 @@ import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
+import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
@@ -30,6 +31,7 @@ import com.bifos.assistant.memory.MemorySupersedeRows;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.proactive.organize.application.MemoryMaintenanceSchedule;
 import com.bifos.assistant.proactive.organize.application.MemoryOrganizeRunner;
 import com.bifos.assistant.proactive.organize.config.MemoryOrganizeProperties;
 import com.bifos.assistant.runtime.domain.TokenUsage;
@@ -101,6 +103,9 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
     @Autowired
     MaintenanceEventLog maintenanceEvents;
 
+    @Autowired
+    MemoryMaintenanceSchedule maintenanceSchedule;
+
     private CurrentUser user;
 
 
@@ -133,6 +138,23 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
         tick();
 
         assertThat(organizeChecks()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("하루 정리 스위치가 꺼져 있으면 정비 작업은 규칙에 걸린 문서도 보관하지 않고, 켜면 보관한다. 꺼진 채 보관하면 알림 줄이 없어서다")
+    void maintenanceFollowsOrganizeSwitch() {
+        Memory older = fact("겹친 메모", "토요일마다 수영 레슨");
+        Memory newer = fact("겹친 메모", "토요일마다 수영 레슨");
+        OverridableLiveProperties.during(properties, new MemoryOrganizeProperties(false));
+
+        assertThat(maintenanceSchedule.runFor(List.of(user.id()))).isFalse();
+        assertThat(memories.findById(newer.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+
+        OverridableLiveProperties.during(properties, new MemoryOrganizeProperties(true));
+        assertThat(maintenanceSchedule.runFor(List.of(user.id()))).isTrue();
+        assertThat(memories.findById(newer.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+        assertThat(memories.findById(older.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
     }
 
 

@@ -67,8 +67,8 @@ final class MemoryMaintenanceRules {
 
 
     /**
-     * {@code DEDUP}: 같은 주인과 같은 지문(제목과 본문의 해시)을 가진 쓰는 중인 문서가 둘 이상이면 오래된 쪽을 남기고 새 쪽을 고른다. 풀지 못한
-     * 문서는 보지 않는다.
+     * {@code DEDUP}: 같은 주인, 같은 collection 과 같은 지문(제목과 본문의 해시)을 가진 쓰는 중인 문서가 둘 이상이면 오래된 쪽을 남기고 새 쪽을 고른다.
+     * collection 이 다르면 받는 에이전트가 달라 겹친 것으로 보지 않는다. 풀지 못한 문서는 보지 않는다.
      */
     static List<Proposal> dedup(List<Memory> accepted) {
         Map<String, List<Memory>> byFingerprint = new LinkedHashMap<>();
@@ -77,7 +77,8 @@ final class MemoryMaintenanceRules {
                 continue;
             }
             String fingerprint = Sha256.hex(
-                memory.scope() + "\u0000" + owner(memory) + "\u0000" + memory.title() + "\u0000" + memory.content());
+                memory.scope() + "\u0000" + owner(memory) + "\u0000" + memory.collection() + "\u0000" + memory.title() + "\u0000"
+                    + memory.content());
             byFingerprint.computeIfAbsent(fingerprint, key -> new ArrayList<>()).add(memory);
         }
         List<Proposal> proposals = new ArrayList<>();

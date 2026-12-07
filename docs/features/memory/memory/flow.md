@@ -475,7 +475,7 @@ flowchart TD
 
 하루에 한 번 도는 정비 작업(`MemoryMaintenanceJob`)이 정해진 규칙에 걸린 개인 맥락 주제 문서를 **바로 보관한다**. 보관은 꺼내는 방식을 `ARCHIVE` 로 바꾸는 버전 하나이고, 제목, 본문, 요약, 출처 표시는 바꾸지 않는다. 보관한 문서는 실행에서 빠지고 `/memory` 에서 되살릴 수 있다. LLM 이 기억을 고쳐 쓰지 않는다. 근거는 [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md) 의 2026-12-04 개정이고, 규칙의 원본은 [기억 저장 기준 설계](../memory-capture-rules/design.md) 의 "자동 보관(PR3)" 이다.
 
-- 서비스 시간대의 00:05 에 돈다(설정 `assistant.memory.maintenance.cron`). 그날 하루 정리의 첫 차례보다 앞선다
+- 서비스 시간대의 00:05 에 돈다(설정 `assistant.memory.maintenance.cron`). 그날 하루 정리의 첫 차례보다 앞선다. 보관은 하루 정리의 알림 줄로만 보이므로 하루 정리 실행기 설정 `assistant.memory-organize.enabled` 가 켜졌을 때만 돈다(`MemoryMaintenanceSchedule`)
 - 대상은 쓰는 중인 개인 맥락 주제 문서(사용자의 기억 항목과 `knowledge` 지식 문서)다. 그룹 기억과 작업 맥락 층(`task-knowledge`)은 보지 않는다
 - 문서마다 잠가 다시 읽고 따로 저장한다. 규칙이 읽은 뒤 버전이 바뀌었거나, 이미 보관했거나, 풀지 못하거나, 사람이 되살린 적이 있으면(보관이던 버전이 있다) 보관하지 않는다
 - 보관한 버전의 바뀐 까닭은 `maintenance:archive`, `maintenance:dedup` 이다
@@ -504,7 +504,7 @@ flowchart TD
 | 동작 | 보관하는 문서 | 근거에 적는 값 |
 | --- | --- | --- |
 | `ARCHIVE` | `archive-idle-days`(90일) 전에 만들었고, 그 기간 동안 `execution_context_source` 에 한 번도 실리거나 읽히지 않았고, "관련 없음" 이나 "틀림" 단추 사건이 1건 이상 | `idleDays`, `unwantedMarks`, `retrieval` |
-| `DEDUP` | 같은 주인과 같은 지문(범위, 주인, 제목, 본문의 해시)을 가진 쓰는 중인 문서가 둘 이상이면 오래된 쪽을 남기고 새 쪽. 풀지 못한 문서는 보지 않는다 | `keepMemoryId`, `sameCount` |
+| `DEDUP` | 같은 주인과 같은 지문(범위, 주인, collection, 제목, 본문의 해시)을 가진 쓰는 중인 문서가 둘 이상이면 오래된 쪽을 남기고 새 쪽. 풀지 못한 문서는 보지 않는다 | `keepMemoryId`, `sameCount` |
 
 - 두 규칙에 함께 걸린 문서는 `ARCHIVE` 하나로 보관한다
 
