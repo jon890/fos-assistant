@@ -62,6 +62,16 @@ public class PendingMessageController {
     }
 
 
+    /** 「지금 반영」. 「답이 끝나면 할게요」 로 둔 글 하나만 도는 답에 넣는다(mid-turn-message 스펙 DECISION3). */
+    @PostMapping("/{pendingId}/steer")
+    public PendingQueueView steerNow(@PathVariable UUID conversationId, @PathVariable Long pendingId) {
+        CurrentUser user = currentUser.require();
+        Long id = access.requireOwnId(user, conversationId);
+        entry.requireWritable(user, id);
+        return PendingQueueView.from(pending.steerNow(user, id, pendingId));
+    }
+
+
     @OpensRun
     @PostMapping("/send")
     @ResponseStatus(HttpStatus.ACCEPTED)

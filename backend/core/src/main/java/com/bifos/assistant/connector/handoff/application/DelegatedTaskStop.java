@@ -1,5 +1,9 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.orchestration.application.dto.SubtaskStopResult;
+import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.chat.turn.application.port.OpenWorksSource;
+import com.bifos.assistant.chat.turn.application.dto.OpenWork;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
@@ -40,8 +44,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class DelegatedTaskStop {
+public class DelegatedTaskStop implements OpenWorksSource {
+    private static final String TASK_KEY = "task:";
+    private static final String WORK_KEY = "work:";
+
     private final DelegatedTaskCards cards;
+    private final SubtaskScheduler subtasks;
     private final TaskExecutionRepository executions;
     private final ConnectorHandoffRepository handoffRows;
     private final ConnectorHandoffs handoffs;
@@ -89,6 +97,58 @@ public class DelegatedTaskStop {
             stopping.remove(taskId);
         }
         return new TaskStopView(TaskStopResult.STOPPED, reread(user, conversationId, taskId));
+    }
+
+
+    /**
+     * 이 대화의 끝나지 않은 일 카드다(mid-turn-message 설계 「맡긴 일 구역」). 그만두면 지금 도는 turn 까지 멈추는 카드는 뺀다. 그 카드를 그만두면 「그 일만
+     * 그만두고 지금 답은 계속한다」 가 깨진다(설계 DECISION15).
+     */
+    @Override
+    public List<OpenWork> openWorks(CurrentUser owner, Long conversationId, Long currentRootExecutionId) {
+        return transactions.execute(status -> cards.cards(owner, conversationId).cards().stream()
+            .filter(card -> card.state() == TaskCardState.RUNNING || card.state() == TaskCardState.NEEDS_ACTION)
+            .filter(card -> card.workId() != null || !stopsTurn(owner, conversationId, card.taskId(), currentRootExecutionId))
+            .map(DelegatedTaskStop::openWorkOf)
+            .toList());
+    }
+
+
+    private boolean stopsTurn(CurrentUser owner, Long conversationId, Long taskId, Long rootExecutionId) {
+        return rootExecutionId != null && cards.task(owner, conversationId, taskId)
+            .map(task -> task.turns().contains(rootExecutionId))
+            .orElse(false);
+    }
+
+
+    private static OpenWork openWorkOf(TaskCardView card) {
+        String key = card.workId() != null ? WORK_KEY + card.workId() : TASK_KEY + card.taskId();
+        String title = card.workTitle() != null ? card.workTitle() : card.title();
+        List<OpenWork.Line> lines = card.subtasks().stream()
+            .map(line -> new OpenWork.Line(line.name(), line.state() == null ? null : line.state().name()))
+            .toList();
+        return new OpenWork(key, title, card.state().name(), lines);
+    }
+
+
+    /** 카드 열쇠의 종류에 따라 줄 그만두기나 일 그만두기를 부른다. 화면의 두 그만두기 단추와 같은 길이다(설계 DECISION15). */
+    @Override
+    public boolean stop(CurrentUser owner, Long conversationId, String cardKey) {
+        if (cardKey == null) {
+            return false;
+        }
+        try {
+            if (cardKey.startsWith(TASK_KEY)) {
+                return stop(owner, conversationId, Long.valueOf(cardKey.substring(TASK_KEY.length()))).result() == TaskStopResult.STOPPED;
+            }
+            if (cardKey.startsWith(WORK_KEY)) {
+                Long workId = Long.valueOf(cardKey.substring(WORK_KEY.length()));
+                return subtasks.stopWork(owner.id(), conversationId, workId) == SubtaskStopResult.STOPPED;
+            }
+        } catch (NumberFormatException ex) {
+            return false;
+        }
+        return false;
     }
 
 

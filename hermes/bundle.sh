@@ -12,6 +12,7 @@
 #   <out>/
 #     *.py, plugin.yaml         plugins/dashboard-profile-api/ 그대로
 #     default-config.yaml.template     profile-template/config.yaml.template 에 MCP 주소를 채운 것(--keep-placeholder 면 자리 표시 그대로)
+#     judge-config.yaml.template       judge-profile/config.yaml.template 그대로. 답 중 글 판정 전용 profile 의 틀이다
 #     profile-plugins/<이름>/          틀의 plugins.enabled 가 켜는 plugin
 #     model-providers/<id>/provider.json  hermes/model-providers/ 그대로. provider 선언이다
 #
@@ -106,6 +107,7 @@ mkdir -p -- "$OUT/profile-plugins"
 
 cp -- "$DASHBOARD_PLUGIN/"*.py "$DASHBOARD_PLUGIN/plugin.yaml" "$OUT/"
 cp -- "$DASHBOARD_PLUGIN/connector_diagnostics_source.json" "$OUT/"
+cp -- "$SCRIPT_DIR/judge-profile/config.yaml.template" "$OUT/judge-config.yaml.template"
 if [[ -d "$SCRIPT_DIR/model-providers" ]]; then
   cp -R -- "$SCRIPT_DIR/model-providers" "$OUT/model-providers"
 fi

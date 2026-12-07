@@ -2,7 +2,7 @@
 
 import { Fragment } from "react";
 import { cn } from "cn";
-import { sentBubbles } from "./queued-bubbles";
+import { partLineText, sentBubbles } from "./queued-bubbles";
 import {
   BubbleStatus,
   UserBubbleActions,
@@ -14,7 +14,7 @@ import type { VersionSlot } from "@/lib/message-versions";
 import { VersionSwitcher } from "./version-switcher";
 import { parseSkillCommand } from "./skill-command";
 import { MentionLine } from "./delegation-lines";
-import { SteerStatus } from "./steer-status";
+import { SteerStatus, type HeldSteerControl } from "./steer-status";
 import type { Turn } from "./message-types";
 import { ReplyPreview } from "./reply-box";
 import type { ReplyQuote } from "./ask-replies";
@@ -39,6 +39,7 @@ export function UserMessageRow({
   bubbleQuotes,
   onJump,
   readMarker,
+  heldSteer,
 }: {
   turn: Turn;
   conversationId: string | null;
@@ -53,6 +54,7 @@ export function UserMessageRow({
   bubbleQuotes?: (ReplyQuote | null)[];
   onJump?(messageId: number, card?: ReplyQuote): void;
   readMarker: boolean;
+  heldSteer?: HeldSteerControl;
 }) {
   const attachments = turn.attachments ?? [];
   const bubbles = sentBubbles(turn);
@@ -117,11 +119,12 @@ export function UserMessageRow({
         key={bubble.pendingId ?? index}
         className={cn(
           "group/bubble relative flex w-full justify-end",
-          quote && "flex-col items-end",
+          (quote || partLineText(bubble.line)) && "flex-col items-end",
         )}
       >
         <CardQuote quote={quote} {...quoteAt} />
         {box}
+        <PartLine line={bubble.line} />
         {canReply ? (
           <UserBubbleActions content={bubble.text} onReply={() => pick()} own />
         ) : null}
@@ -139,6 +142,7 @@ export function UserMessageRow({
           bubbleQuotes ||
           canReply ||
           split ||
+          bubbles.some((bubble) => partLineText(bubble.line)) ||
           readMarker) &&
           "flex-col items-end",
         split && "gap-1",
@@ -157,8 +161,9 @@ export function UserMessageRow({
         />
       ) : null}
       {rendered}
+      {split ? null : <PartLine line={bubbles[0].line} />}
       {turn.delegatedTo ? <MentionLine line={turn.delegatedTo} /> : null}
-      {turn.steer ? <SteerStatus steer={turn.steer} /> : null}
+      {turn.steer ? <SteerStatus steer={turn.steer} held={heldSteer} /> : null}
       {readMarker ? (
         <BubbleStatus testId="read-marker" floating>
           읽음
@@ -169,4 +174,10 @@ export function UserMessageRow({
       ) : null}
     </li>
   );
+}
+
+/** 답 중 글 판단을 거쳐 이 차례로 온 글의 말풍선 아래 한 줄이다(mid-turn-message 설계 「다음 차례의 질문 행 조각」) */
+function PartLine({ line }: { line?: string | null }) {
+  const text = partLineText(line);
+  return text ? <BubbleStatus testId="part-line">{text}</BubbleStatus> : null;
 }

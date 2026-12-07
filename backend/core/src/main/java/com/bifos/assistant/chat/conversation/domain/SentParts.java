@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.conversation.domain;
 
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -16,7 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 보낸 대로 말풍선을 나누고, 대기 말풍선과 행 말풍선을 대기 번호로 같은 글로 알아본다.
  *
  * <p>JSON 은 {@code {"version":1,"parts":[{"pendingId":1,"length":3,"sentAt":"ISO-8601"}]}} 이다. 글이 메시지를 가리키면 그 칸에
- * {@code replyMessageId} 가 더 있다(open-ask-cards 설계). 앞 이미지는 모르는 칸을 버리고 읽는다. 모르는 버전이나 깨진 값은
+ * {@code replyMessageId} 가 더 있다(open-ask-cards 설계). 답 중 글 판단을 거친 글은 {@code line} 이 더 있다(mid-turn-message 설계). 앞 이미지는 모르는 칸을 버리고 읽는다. 모르는 버전이나 깨진 값은
  * 칸이 없는 것으로 읽는다. 표시에만 쓰는 칸이라 오류로 올려 이력을 못 읽게 하지 않는다.
  *
  * @param parts 대기 줄 순서다. 비지 않는다
@@ -44,9 +45,16 @@ public record SentParts(List<Part> parts) {
      * @param sentAt 서버가 그 글을 받은 시각
      * @param replyMessageId 그 글이 가리킨 메시지 번호. 지난 선택 카드에 한 답이면 그 카드가 든 답이다. 아니면 null 이다
      * @param resume 아침 브리핑의 [이어 하기] 로 보낸 글이면 그 브리핑 답과 항목이다. 아니면 null 이다(resume-yesterday 설계)
+     * @param line 답 중 글 판단을 거쳐 이 차례로 온 글의 한 줄이다. {@code CARRIED_OVER} 나 {@code STOPPED}, 아니면 null 이다(mid-turn-message 설계
+     * 「다음 차례의 질문 행 조각」)
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume) {
+    public record Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume, SteerState line) {
+
+        public Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume) {
+            this(pendingId, length, sentAt, replyMessageId, resume, null);
+        }
+
 
         public Part(long pendingId, int length, Instant sentAt, Long replyMessageId) {
             this(pendingId, length, sentAt, replyMessageId, null);
@@ -125,7 +133,8 @@ public record SentParts(List<Part> parts) {
 
     public String encode() {
         List<StoredPart> stored = parts.stream()
-            .map(part -> new StoredPart(part.pendingId(), part.length(), part.sentAt().toString(), part.replyMessageId(), part.resume()))
+            .map(part -> new StoredPart(part.pendingId(), part.length(), part.sentAt().toString(), part.replyMessageId(), part.resume(),
+                part.line() == null ? null : part.line().name()))
             .toList();
         return JSON.writeValueAsString(new Stored(VERSION, stored));
     }
@@ -144,9 +153,22 @@ public record SentParts(List<Part> parts) {
             }
             return new SentParts(stored.parts().stream()
                 .map(part -> new Part(part.pendingId(), part.length(), Instant.parse(part.sentAt()), part.replyMessageId(),
-                    ResumeRef.readable(part.resume())))
+                    ResumeRef.readable(part.resume()), lineOf(part.line())))
                 .toList());
         } catch (JacksonException | DateTimeParseException ex) {
+            return null;
+        }
+    }
+
+
+    /** 모르는 한 줄 값은 없는 것으로 읽는다. 표시에만 쓰는 칸이다. */
+    private static SteerState lineOf(String value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return SteerState.valueOf(value);
+        } catch (IllegalArgumentException ex) {
             return null;
         }
     }
@@ -157,7 +179,7 @@ public record SentParts(List<Part> parts) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    private record StoredPart(Long pendingId, Integer length, String sentAt, Long replyMessageId, ResumeRef resume) {
+    private record StoredPart(Long pendingId, Integer length, String sentAt, Long replyMessageId, ResumeRef resume, String line) {
 
         boolean incomplete() {
             return pendingId == null || length == null || length < 0 || sentAt == null;

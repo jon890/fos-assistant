@@ -1,17 +1,25 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.chat.conversation.application.AnswerTexts;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -20,6 +28,7 @@ import lombok.NoArgsConstructor;
 final class BriefingStopTypes {
 
     private static final int PLACE_LIMIT = 20;
+    private static final int NAME_LIMIT = 30;
 
 
     /** 이름 후보에 쓰는 글의 첫 줄을 코드 포인트 수로 자른다. */
@@ -29,6 +38,62 @@ final class BriefingStopTypes {
         }
         String line = text.strip().lines().findFirst().orElse("").strip();
         return line.codePointCount(0, line.length()) <= limit ? line : line.substring(0, line.offsetByCodePoints(0, limit));
+    }
+
+
+    /** 묶은 일 하나를 {@code r<번호>} 의 멈춘 일로 바꾼다. */
+    static Stop stop(int number, Picked work, String place) {
+        Found lead = work.lead();
+        return new Stop("r" + number, work.name(), place, lead.at(), work.defaultChat(), work.keys(), lead.key(), lead.conversationId(),
+            lead.work());
+    }
+
+
+    /** 바로 다음 내 글로 돈 turn 이 같은 플러그인을 썼거나 둘 다 「내 브라우저」 를 썼는가. 그러면 선택 카드가 이어진 것으로 뺀다. */
+    static boolean continued(Set<Long> roots, List<AgentExecution> nextTurns, Map<Long, Set<String>> plugins, Set<Long> browser) {
+        Set<String> used = roots.stream().flatMap(root -> plugins.getOrDefault(root, Set.of()).stream()).collect(Collectors.toSet());
+        boolean usedBrowser = roots.stream().anyMatch(browser::contains);
+        return nextTurns.stream().map(AgentExecution::treeRootId).anyMatch(next -> (usedBrowser && browser.contains(next))
+            || plugins.getOrDefault(next, Set.of()).stream().anyMatch(used::contains));
+    }
+
+
+    /** 일의 마지막에 시작한 실행이 실패했으면 비운다. 아직 도는 실행이 있으면 선택 카드를 뺀다. */
+    static List<Found> live(List<Found> stops, Collection<AgentExecution> runs) {
+        return switch (workRun(stops, runs)) {
+            case FAILED -> List.of();
+            case RUNNING -> stops.stream().filter(stop -> !stop.ask()).toList();
+            case IDLE -> stops;
+        };
+    }
+
+
+    /** 그 일의 실행 상태다. 읽은 실행 가운데 그 일의 루트에 든 것과 카드의 하위 작업을 본다. */
+    static WorkRun workRun(List<Found> stops, Collection<AgentExecution> runs) {
+        Set<Long> roots = stops.stream().flatMap(stop -> stop.roots().stream()).collect(Collectors.toSet());
+        List<AgentExecution> workRuns = Stream.concat(
+            runs.stream().filter(run -> roots.contains(run.treeRootId())),
+            stops.stream().map(Found::card).filter(Objects::nonNull).flatMap(card -> card.members().stream())).toList();
+        boolean failed = workRuns.stream()
+            .max(Comparator.comparing(AgentExecution::startedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparing(AgentExecution::id))
+            .filter(run -> run.status() == ExecutionStatus.FAILED)
+            .isPresent();
+        if (failed) {
+            return WorkRun.FAILED;
+        }
+        return workRuns.stream().anyMatch(run -> run.status() == ExecutionStatus.RUNNING) ? WorkRun.RUNNING : WorkRun.IDLE;
+    }
+
+
+    /** 이름 후보로 쓰는 내 질문의 첫 줄이다. 대표 멈춤의 루트가 사람 질문에서 시작하지 않았으면 비어 있다. */
+    static Optional<String> question(Found lead, Map<Long, AgentExecution> runs, AnswerTexts texts) {
+        AgentExecution root = lead.nameRoot() == null ? null : runs.get(lead.nameRoot());
+        if (root == null || root.questionMessageId() == null || root.conversationId() == null) {
+            return Optional.empty();
+        }
+        String text = texts.ofMessages(root.conversationId(), List.of(root.questionMessageId())).get(root.questionMessageId());
+        return Optional.ofNullable(firstLine(text, NAME_LIMIT));
     }
 
 

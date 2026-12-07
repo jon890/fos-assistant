@@ -41,12 +41,12 @@ export default async function MemoryPage({
       </PageFrame>
     );
   }
-  const [result, documents, collections, me, candidates] = await Promise.all([
+  const [result, collections, me, candidates, forgotten] = await Promise.all([
     callContract("get", "/api/v1/memories"),
-    callContract("get", "/api/v1/memory-documents"),
     callContract("get", "/api/v1/memory-collections"),
     readMe(),
     callContract("get", "/api/v1/memory/maintenance-candidates"),
+    callContract("get", "/api/v1/memories/forget-by-provenance"),
   ]);
   if (!result.ok)
     return (
@@ -56,17 +56,16 @@ export default async function MemoryPage({
       </PageFrame>
     );
   const readAt = new Date().toISOString();
-  // 문서 탭과 정리 후보를 읽지 못해도 기억 목록은 그대로 그린다(docs/features/memory/memory/README.md 의 화면 절).
+  // 영역 이름, 정리 후보, 되돌릴 출처별 지우기를 읽지 못해도 한 목록은 그대로 그린다(docs/features/memory/memory/flow.md 의 「기억 화면」).
   // 화면에는 빠진 것만 보이므로 무엇을 읽지 못했는지 서버 로그에 남긴다.
   for (const [path, read] of [
-    ["/api/v1/memory-documents", documents],
     ["/api/v1/memory-collections", collections],
     ["/api/v1/memory/maintenance-candidates", candidates],
+    ["/api/v1/memories/forget-by-provenance", forgotten],
   ] as const) {
     if (!read.ok)
       warnControlPlane({ stage: "status", path, status: read.status });
   }
-  const documentsReady = documents.ok && collections.ok;
   return (
     <PageFrame {...PAGE_HEADS.memory}>
       <MemoryNavigation personal />
@@ -82,7 +81,14 @@ export default async function MemoryPage({
         currentUserId={me?.id}
         readAt={readAt}
         collections={collections.ok ? collections.data : []}
-        initialDocuments={documentsReady ? documents.data : undefined}
+        initialForgotten={
+          forgotten.ok
+            ? {
+                ids: forgotten.data.ids ?? [],
+                count: forgotten.data.count ?? 0,
+              }
+            : null
+        }
       />
     </PageFrame>
   );

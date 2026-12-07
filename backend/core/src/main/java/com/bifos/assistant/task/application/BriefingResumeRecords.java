@@ -18,6 +18,8 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.task.application.dto.Revisit;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +31,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * [이어 하기] 로 보낸 글의 turn 입력에 넣는 「멈춘 일 기록」 구역이다(docs/features/proactive/resume-yesterday/design.md 의 「다시 시키기(PR2)」).
+ * [이어 하기] 로 보낸 글의 turn 입력에 넣는 「멈춘 일 기록」 구역이다(docs/features/proactive/resume-yesterday/design.md 의 「다시 시키기(PR2)」). 브리핑 답
+ * 항목과 맡길 일 탭 카드의 참조를 종류로 나눠 같은 본문을 만든다(docs/features/agent/task-catalog/design.md 의 「이어 하기(PR3)」).
  *
  * <p>기록은 보낼 때 만든다. 모델이 쓴 값(브리핑 항목 이름과 메모, 카드 이름표, 답 글)과 사람이 쓴 질문은 모두 바깥 자료로 감싸고({@link ExternalData}),
  * 머리말과 지시 한 줄만 감싸지 않는다. 멈춘 자리 글이 사이트 이름을 읽느라 CDP 를 부를 수 있어 트랜잭션 밖에서 부른다. 기록을 만들지 못해도 turn 은 막지
@@ -47,6 +50,9 @@ public class BriefingResumeRecords implements ResumeRecords {
         + "로그인이나 승인, 사용자가 고를 것이 다시 필요하면 지금처럼 카드를 띄운다.";
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
     private static final String ASK = "ask:";
+    private static final int NAME_LIMIT = 30;
+    /** 탭 카드의 멈춤을 다시 볼 때 읽는 앞 폭이다. 탭의 7일 창에 대기 줄에서 기다린 때와 판정 줄의 앞당김 폭을 더한다. */
+    private static final Duration CATALOG_SCAN = Duration.ofDays(15);
 
     private final BriefingResumeJudge judge;
     private final BriefingStops stops;
@@ -54,6 +60,7 @@ public class BriefingResumeRecords implements ResumeRecords {
     private final ChatMessageRepository messages;
     private final StoppedWorkReads works;
     private final ServiceTimeProperties serviceTime;
+    private final Clock clock;
 
 
     @Override
@@ -74,8 +81,37 @@ public class BriefingResumeRecords implements ResumeRecords {
     }
 
 
-    /** 그 대화에 있는 그 사용자의 브리핑 답 항목 하나의 기록이다. 브리핑 답이 아니거나 항목이 없으면 비어 있다. */
     private Optional<String> record(CurrentUser user, Long conversationId, ResumeRef ref) {
+        return ref.briefing() ? briefingRecord(user, conversationId, ref) : catalogRecord(user, ref.catalog());
+    }
+
+
+    /**
+     * 맡길 일 탭 카드의 기록이다(docs/features/agent/task-catalog/design.md 의 「이어 하기(PR3)」). 참조에는 열쇠만 있어 멈춤을 다시 보아 대화와 일, 멈춘 때를
+     * 찾는다. 브리핑 항목 이름과 메모 자리에는 일 이름 후보를 넣는다. 멈춤을 하나도 다시 찾지 못하면 비어 있다.
+     */
+    private Optional<String> catalogRecord(CurrentUser user, ResumeRef.Catalog catalog) {
+        Map<String, Revisit> revisits = stops.revisit(user, catalog.stops(), clock.instant().minus(CATALOG_SCAN), null);
+        Revisit lead = Optional.ofNullable(revisits.get(catalog.lead())).filter(revisit -> revisit.at() != null)
+            .or(() -> catalog.stops().stream().map(revisits::get).filter(revisit -> revisit != null && revisit.at() != null).findFirst())
+            .orElse(null);
+        if (lead == null) {
+            return Optional.empty();
+        }
+        ResumeItems.Item item = new ResumeItems.Item(catalog.lead(), catalog.stops(), lead.key(), lead.conversationId(), lead.work(), lead.at(),
+            null, List.of());
+        StringBuilder text = new StringBuilder();
+        Optional<TaskCardView> card = cardOf(user, item);
+        card.map(view -> view.workTitle() != null ? view.workTitle() : view.title())
+            .filter(name -> !name.isBlank())
+            .or(() -> question(user, item).map(question -> BriefingStopTypes.firstLine(question, NAME_LIMIT)))
+            .ifPresent(name -> text.append("일: ").append(name).append('\n'));
+        return Optional.of(body(user, item, card, text));
+    }
+
+
+    /** 그 대화에 있는 그 사용자의 브리핑 답 항목 하나의 기록이다. 브리핑 답이 아니거나 항목이 없으면 비어 있다. */
+    private Optional<String> briefingRecord(CurrentUser user, Long conversationId, ResumeRef ref) {
         ChatMessage answer = messages.findById(ref.messageId())
             .filter(message -> conversationId.equals(message.conversationId()) && message.role() == MessageRole.ASSISTANT)
             .orElse(null);
@@ -97,6 +133,12 @@ public class BriefingResumeRecords implements ResumeRecords {
                 text.append("브리핑 메모: ").append(line.note()).append('\n');
             }
         });
+        return Optional.of(body(user, item, cardOf(user, item), text));
+    }
+
+
+    /** 두 종류가 함께 쓰는 기록 본문이다. 멈춘 때, 사람의 질문, 멈춘 자리, 카드 진행, 멈춘 선택 카드가 든 답이다. */
+    private String body(CurrentUser user, ResumeItems.Item item, Optional<TaskCardView> card, StringBuilder text) {
         text.append("멈춘 때: ").append(WHEN.format(item.stoppedAt().atZone(serviceTime.zone()))).append('\n');
         question(user, item).ifPresent(question -> text.append("이 일을 시작한 사용자의 질문:\n").append(question).append('\n'));
         for (String key : item.stops()) {
@@ -106,14 +148,14 @@ public class BriefingResumeRecords implements ResumeRecords {
                     .ifPresent(place -> text.append("멈춘 자리: ").append(place).append('\n'));
             }
         }
-        card(user, item).ifPresent(text::append);
+        card.map(BriefingResumeRecords::cardText).ifPresent(text::append);
         for (String key : item.stops()) {
             if (key.startsWith(ASK)) {
                 messages.findById(Long.valueOf(key.substring(ASK.length())))
                     .ifPresent(message -> text.append("멈춘 선택 카드가 든 답:\n").append(message.content()).append('\n'));
             }
         }
-        return Optional.of(text.toString().strip());
+        return text.toString().strip();
     }
 
 
@@ -142,19 +184,19 @@ public class BriefingResumeRecords implements ResumeRecords {
     }
 
 
-    /** 그 일의 맡긴 일 카드나 일 카드의 진행이다. 하위 작업의 가린 칸은 넣지 않는다. */
-    private Optional<String> card(CurrentUser user, ResumeItems.Item item) {
+    /** 그 일의 맡긴 일 카드나 일 카드다. */
+    private Optional<TaskCardView> cardOf(CurrentUser user, ResumeItems.Item item) {
         if (item.work() == null || item.conversationId() == null) {
             return Optional.empty();
         }
         return works.bundles(user, item.conversationId()).stream()
             .map(TaskCardBundle::view)
             .filter(view -> item.work().equals(workKey(view)))
-            .findFirst()
-            .map(BriefingResumeRecords::cardText);
+            .findFirst();
     }
 
 
+    /** 카드의 진행이다. 하위 작업의 가린 칸은 넣지 않는다. */
     private static String cardText(TaskCardView view) {
         StringBuilder text = new StringBuilder("카드 상태: ").append(view.state()).append('\n');
         String title = view.workTitle() != null ? view.workTitle() : view.title();

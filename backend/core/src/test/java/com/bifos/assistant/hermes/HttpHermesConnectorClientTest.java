@@ -520,6 +520,31 @@ class HttpHermesConnectorClientTest {
     }
 
 
+    @DisplayName("사례의 steps 는 앞뒤 빈칸을 지워 읽고, 칸이 없으면 빈 목록이며, 1개나 5개, 빈 배열, null, 41자, 문자열 아님이면 그 사례만 뺀다")
+    @Test
+    void readsUseCaseSteps() {
+        String url = BASE + "/api/connectors/catalog?include=standard";
+        String tail = "\"mcp_server\":\"demo\"";
+        String longStep = "가".repeat(41);
+        server.expect(requestTo(url)).andRespond(withSuccess(CATALOG.replace(tail, tail + ",\"use_cases\":["
+            + "{\"id\":\"two\",\"title\":\"둘\",\"prompt\":\"글\",\"steps\":[\" 물건 정하기 \",\"찾기\"]},"
+            + "{\"id\":\"none\",\"title\":\"없음\",\"prompt\":\"글\"},"
+            + "{\"id\":\"one\",\"title\":\"하나\",\"prompt\":\"글\",\"steps\":[\"하나\"]},"
+            + "{\"id\":\"five\",\"title\":\"다섯\",\"prompt\":\"글\",\"steps\":[\"가\",\"나\",\"다\",\"라\",\"마\"]},"
+            + "{\"id\":\"long\",\"title\":\"긴\",\"prompt\":\"글\",\"steps\":[\"가\",\"" + longStep + "\"]},"
+            + "{\"id\":\"number\",\"title\":\"숫자\",\"prompt\":\"글\",\"steps\":[\"가\",2]},"
+            + "{\"id\":\"empty\",\"title\":\"빈\",\"prompt\":\"글\",\"steps\":[]},"
+            + "{\"id\":\"null\",\"title\":\"널\",\"prompt\":\"글\",\"steps\":null},"
+            + "{\"id\":\"text\",\"title\":\"글자\",\"prompt\":\"글\",\"steps\":\"가, 나\"}]"),
+            MediaType.APPLICATION_JSON));
+
+        assertThat(client.readCatalog().get(0).useCases()).containsExactly(
+            new ConnectorUseCase("two", "둘", "글", null, null, null, List.of("물건 정하기", "찾기")),
+            new ConnectorUseCase("none", "없음", "글", null, null, null, List.of()));
+        server.verify();
+    }
+
+
     @DisplayName("agent_skills 가운데 sandbox_env 가 빈 목록이 아닌 스킬이 있으면 셸이 필요한 플러그인이고, 모양이 틀리면 아니다")
     @Test
     void readsNeedsShellFromAgentSkills() {

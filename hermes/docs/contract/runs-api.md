@@ -13,11 +13,11 @@
 | `GET /v1/runs/{run_id}/events` | SSE. `tool.started`, `tool.completed`, `subagent.start`, `subagent.complete` 와 종료 사건 |
 | `POST /v1/runs/{run_id}/stop` | 실행 중단 |
 | `POST /v1/runs/{run_id}/resolve-unknown` | v0.22 부터. 재기동으로 잃은 실행(`unknown`)을 해제한다. 아래 "v0.23.2 의 session 대기열" 을 본다 |
-| `POST /v1/runs/{run_id}/steer` | 도는 실행에 지시를 더한다. 아래 "도는 실행에 지시를 더하는 `steer`" 를 본다. 설정이 켜져 있을 때 답이 도는 중 입력창 글을 보낸다 |
+| `POST /v1/runs/{run_id}/steer` | 도는 실행에 지시를 더한다. 아래 "도는 실행에 지시를 더하는 `steer`" 를 본다. 기능이 켜진 사용자의 답 중 입력창 글을 판단한 뒤 보낸다 |
 
-**실행을 시작한 뒤 바꿀 수 있는 것은 중단과 `steer` 둘이다.** Control Plane 은 중단을 쓰고, 설정(`assistant.chat.steer.enabled`)이 켜져 있으면 `steer` 도 쓴다.
+**실행을 시작한 뒤 바꿀 수 있는 것은 중단과 `steer` 둘이다.** Control Plane 은 중단을 쓰고, 답 중 글 판단 설정(`assistant.chat.mid-turn.enabled`)이 켜져 있으면 `steer` 도 쓴다.
 끝난 위임 결과는 같은 session 에 새 실행을 제출해 전한다([ADR-040](../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md)).
-응답 중에 사용자가 보낸 메시지는 그 turn 이 끝난 뒤 새 실행으로 보낸다([ADR-048](../../../docs/adr/ADR-048-응답-중에-보낸-메시지는-control-plane-이-쌓아-두고-다음-turn-으로-합쳐-보낸다.md)). 설정이 켜져 있고 대기 줄이 비어 있으면 입력창 글을 먼저 `steer` 로 도는 실행에 넣어 본다([ADR-20261116 / run-steer](../../../docs/adr/ADR-20261116-run-steer.md)).
+응답 중에 사용자가 보낸 메시지는 그 turn 이 끝난 뒤 새 실행으로 보낸다([ADR-048](../../../docs/adr/ADR-048-응답-중에-보낸-메시지는-control-plane-이-쌓아-두고-다음-turn-으로-합쳐-보낸다.md)). 설정이 켜져 있으면 입력창 글의 의도를 판단해, 방향 바꾸기나 애매한 글을 `steer` 로 도는 실행에 넣는다([ADR-20261207 / mid-turn-intent](../../../docs/adr/ADR-20261207-mid-turn-intent.md)).
 실행 Graph 는 SSE 를 그대로 받아 그리면 되고, 이를 위해 Hermes 를 고칠 일은 없다.
 
 `instructions` 는 에이전트의 기본 프롬프트를 지우지 않고 그 위에 얹힌다.
@@ -25,14 +25,16 @@ Control Plane 이 Memory 를 주입하는 자리가 여기다.
 
 ### 도는 실행에 지시를 더하는 `steer`
 
-v2026.9.24 의 [`gateway/platforms/api_server_runs.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/gateway/platforms/api_server_runs.py) 의 `_handle_steer_run` 과 agent 쪽 처리를 소스로 읽었다. 운영 Hermes 왕복은 2026-11-17 에 일부 확인했고, 소스와 달랐던 것은 아래 표의 "중단" 행에 적었다. 확인할 항목과 남은 항목은 [`docs/features/chat/chat/spec.md`](../../../docs/features/chat/chat/spec.md) 의 "운영 확인 항목" 이 갖는다.
+v2026.9.24 의 [`gateway/platforms/api_server_runs.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/gateway/platforms/api_server_runs.py) 의 `_handle_steer_run` 과 agent 쪽 처리를 소스로 읽었다.
+2026-12-07 에 고정 버전 v0.23.5 소스(`_handle_steer_run`, `terminal_run_status`, `gateway/session_authority.py` 의 `steer_agent`, `adopt_agent`)로 받는 때, 거절 코드, 응답 모양, `pending_steer` 를 다시 읽었고 아래 표와 같다. 달라진 것은 "agent 를 붙이기 전" 행 하나다. 운영 Hermes 왕복은 2026-11-17 에 일부 확인했고, 소스와 달랐던 것은 아래 표의 "중단" 행에 적었다. 확인할 항목과 남은 항목은 [`docs/features/chat/chat/spec.md`](../../../docs/features/chat/chat/spec.md) 의 "운영 확인 항목" 이 갖는다.
 
 | 항목 | 계약 |
 | --- | --- |
 | 경로 | `POST /v1/runs/{run_id}/steer` |
 | 소유자 판정 | 조회, 중단과 같다. 남의 profile 이나 key 면 404 다 |
 | 본문 | `input`, `message`, `text` 중 처음으로 찬 칸의 글을 읽는다. 글이 아닌 부분은 버린다. 사진은 받지 않는다. Control Plane 은 `input` 에 싣는다 |
-| 받는 때 | 그 run 의 `status` 가 `running` 이고 agent 에 `steer` 가 있을 때만. 아니면 409 `run_not_accepting_steer` 다. 중단 중(`stopping`)과 Hermes 내장 승인 대기(`waiting_for_approval`)도 이 판정으로 거절한다 |
+| 받는 때 | 그 run 의 `status` 가 `running` 이고 agent 에 `steer` 가 있을 때만. 아니면 409 `run_not_accepting_steer` 다. 중단 중(`stopping`)과 Hermes 내장 승인 대기(`waiting_for_approval`)도 이 판정으로 거절한다. session 대기열 경로에서 승인 세대가 어긋나도 같은 409 다 |
+| agent 를 붙이기 전 | v0.23.5: session 대기열이 그 turn 을 시작했지만 agent 를 아직 붙이지 않았으면 글을 그 turn 몫으로 맡아 두었다가 붙일 때 넣는다. 응답은 받음(200)과 같다 |
 | 빈 글 | 400 `invalid_steer_input` |
 | agent 가 받지 않았다 | 409 `steer_not_accepted` |
 | agent 가 예외를 던졌다 | 500 `steer_failed` |
@@ -44,9 +46,9 @@ v2026.9.24 의 [`gateway/platforms/api_server_runs.py`](https://github.com/NousR
 | 중단 | 운영 확인(2026-11-17): steer 직후 중지한 실행의 `GET /v1/runs/{run_id}` 가 `status: cancelled` 와 함께 넣지 못한 그 글을 `pending_steer` 로 돌려줬다. 소스만 읽었을 때는 hard interrupt 가 슬롯을 비워 버린다고 봤다. 넣은 글은 알리지 않는다. 중지의 종료 사건(`run.cancelled`)에 실리는지는 확인하지 못했다. Control Plane 은 실행 조회로 읽는다 |
 | 위임 자식 | 부모의 `steer` 는 자식에게 가지 않는다. 자식이 도는 동안 받은 글은 자식이 끝난 뒤 부모에 들어간다. 자식에 넣는 경로는 Hermes 자체 화면 전용이다 |
 
-**Control Plane 은 설정이 켜져 있을 때 답이 도는 중 대화 주인이 입력창에 쓴 글만 그 대화의 루트 run 에 `steer` 로 보낸다.**
+**Control Plane 은 기능이 켜진 사용자의 답이 도는 중 대화 주인이 입력창에 쓴 글을 판단한 뒤 그 대화의 루트 run 에 `steer` 로 보낸다.**
 `steer` 글이 원래 요청과 같은 사용자 권한으로 들어가므로 위임 결과, 도구 결과, 알림 줄, 카드 답은 보내지 않는다.
-200 이면 받음, 4xx, 5xx 면 거절, 응답이 없으면 받았는지 모르는 것으로 본다. 글은 넣기 전부터 Control Plane 의 대기 줄에 있고, 거절, `pending_steer`, 중단, 모름을 모두 대기 줄로 되돌린다. 중단한 결과에 `pending_steer` 가 있으면 그 글은 들어가지 않은 것으로 본다. 흐름은 [`docs/features/chat/chat/README.md`](../../../docs/features/chat/chat/README.md) 의 "도는 실행에 끼워 넣기", 결정은 [ADR-20261116 / run-steer](../../../docs/adr/ADR-20261116-run-steer.md) 가 갖는다.
+200 이면 받음, 4xx, 5xx 면 거절, 응답이 없으면 받았는지 모르는 것으로 본다. 글은 넣기 전부터 Control Plane 의 대기 줄에 있고, 거절, `pending_steer`, 중단, 모름을 모두 대기 줄로 되돌린다. 중단한 결과에 `pending_steer` 가 있으면 그 글은 들어가지 않은 것으로 본다. 흐름은 [`docs/features/chat/mid-turn-message/design.md`](../../../docs/features/chat/mid-turn-message/design.md), 결정은 [ADR-20261116 / run-steer](../../../docs/adr/ADR-20261116-run-steer.md) 와 그 운영 결정을 대체한 [ADR-20261207 / mid-turn-intent](../../../docs/adr/ADR-20261207-mid-turn-intent.md) 가 갖는다.
 Control Plane 의 테스트 대역(`StubHermesRunsClient`)은 `steer` 결과와 `pending_steer` 를 낸다. E2E 의 가짜 Hermes(`test/e2e/fake-hermes`)도 steer 경로, `run.steered`, 완료·중지 종료 사건의 `pending_steer` 를 낸다. 실행 조회에는 이 칸이 없다. 중지 때도 슬롯에 남은 글을 종료 사건으로 돌려준다. 지금 대기열 검사가 흔들리지 않게 steer 검사 입력으로 연 실행만 받고 나머지는 409 `run_not_accepting_steer` 로 거절한다. 실제 Hermes 는 도는 실행이면 모두 받는다.
 
 표의 "중단" 은 전환 전 운영 기록이다. 현재 기준은 조회 대신 종료 사건을 읽으며, 중단 규칙의 후속 변경은 별도 작업이 맡는다(업그레이드 스펙의 범위 밖).

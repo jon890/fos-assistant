@@ -79,9 +79,14 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
     /**
      * 문항이 돌 조건이다(docs/features/proactive/spending-review/design.md 의 「묶음 문항」). 묶음 파일은 서비스 이름을 적지 못하므로 플러그인 선언 이름으로 고른다.
      *
-     * @param declaration 선언 이름. 지금은 {@code scheduled_tasks} 하나다
+     * @param declaration 선언 이름. 지금은 {@code scheduled_tasks} 하나다. 기능 설정만 보면 null
+     * @param setting 이 기능 설정이 평가 사용자에게 켜져 있어야 한다. 지금은 {@code chat.mid-turn} 하나다(mid-turn-message 설계 「품질 묶음」). 없으면 null
      */
-    public record EvalRequires(String declaration) {
+    public record EvalRequires(String declaration, String setting) {
+
+        public EvalRequires(String declaration) {
+            this(declaration, null);
+        }
     }
 
     /**
@@ -92,19 +97,27 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param newConversation 이 차례부터 새 대화로 보낸다. 앞 대화의 이력 없이 기억만으로 답하는지 볼 때 쓴다. 첫 차례에서는 뜻이 없다
      * @param replyTo 이 차례의 글을 몇 번째(0부터) 앞 차례의 마지막 답을 가리키는 답장으로 보낸다. 지난 선택 카드에 답하는 동작을 본다
      * (open-ask-cards 설계). 없으면 null
+     * @param afterAnswer 참이면 이 차례의 답만 끝나면 다음 차례를 보내고 맡긴 일이 끝나기를 기다리지 않는다. 다음 차례를 보낼 때 맡긴 일이 이미 끝났으면 그 문항은
+     * 건너뜀이다(mid-turn-message 설계 「품질 묶음」)
      */
     public record EvalTurn(
         String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk, boolean scheduled,
-        PlanAction plan) {
+        boolean afterAnswer, PlanAction plan) {
 
         public EvalTurn {
             plan = plan == null ? PlanAction.START : plan;
         }
 
 
+        public EvalTurn(
+            String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk, boolean scheduled) {
+            this(text, attachment, card, newConversation, replyTo, delegatedAsk, scheduled, false, PlanAction.START);
+        }
+
+
         public EvalTurn(String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk,
-            boolean scheduled) {
-            this(text, attachment, card, newConversation, replyTo, delegatedAsk, scheduled, PlanAction.START);
+            boolean scheduled, boolean afterAnswer) {
+            this(text, attachment, card, newConversation, replyTo, delegatedAsk, scheduled, afterAnswer, PlanAction.START);
         }
 
 
