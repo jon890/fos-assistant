@@ -16,7 +16,7 @@ type ControlPlane = {
     template: string,
     options: {
       params?: Record<string, string | number>;
-      query?: Record<string, string>;
+      query?: Record<string, string | undefined>;
       body?: unknown;
     },
   ) => Promise<unknown>;
@@ -89,6 +89,19 @@ test("계약 경로의 변수를 인코딩하고 기존 Control Plane 호출로 
   assert.equal(url.searchParams.get("executionIds"), "1,2");
   assert.equal(calls[0].init?.method, "GET");
   assert.deepEqual(result, { ok: true, status: 200, data: [] });
+});
+
+test("알림 첫 쪽 요청은 커서 없이 쪽 크기를 보내고 읽지 않은 수를 돌려준다", async (t) => {
+  const page = { items: [], nextCursor: null, unreadCount: 3 };
+  const { calls } = stubFetch(t, async () => Response.json(page));
+  const { callContract } = await loadControlPlane(ENV);
+
+  const result = await callContract("get", "/api/v1/notifications", {
+    query: { cursor: undefined, limit: "1" },
+  });
+
+  assert.equal(calls[0].url, "http://control-plane.test/api/v1/notifications?limit=1");
+  assert.deepEqual(result, { ok: true, status: 200, data: page });
 });
 
 function stubFetch(
