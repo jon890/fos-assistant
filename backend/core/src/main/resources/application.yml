@@ -129,6 +129,11 @@ assistant:
     backfill: ${ASSISTANT_DATA_ENCRYPTION_BACKFILL:SEAL}
     backfill-cron: ${ASSISTANT_DATA_ENCRYPTION_BACKFILL_CRON:40 * * * * *}
     backfill-batch: ${ASSISTANT_DATA_ENCRYPTION_BACKFILL_BATCH:200}
+  task-knowledge:
+    # 목록을 열 때 오래 쓰지 않은 요령, 같은 사이트의 겹침, 이어진 실패를 확인한다.
+    stale-days: 90
+    overlap-limit: 3
+    failure-threshold: 3
   memory:
     relevance:
       # 질문 토큰 가운데 항목에 있어야 관련 있다고 보는 비율이다

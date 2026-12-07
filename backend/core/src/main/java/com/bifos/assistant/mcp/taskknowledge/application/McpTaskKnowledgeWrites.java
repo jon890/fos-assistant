@@ -5,6 +5,7 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
 import com.bifos.assistant.memory.domain.MemorySecrets;
+import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
@@ -36,7 +37,7 @@ public class McpTaskKnowledgeWrites {
     private static final int MAX_REFS = 50;
     private static final int REF_MAX = 80;
     private static final Pattern SECTION = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
-    private static final Set<String> WRITE_FIELDS = Set.of("site", "topic", "section", "title", "content", "proposal");
+    private static final Set<String> WRITE_FIELDS = Set.of("site", "topic", "section", "title", "content", "proposal", "item_id", "expected_revision");
 
     private final ServicePlaybooks playbooks;
     private final TaskKnowledge knowledge;
@@ -48,17 +49,17 @@ public class McpTaskKnowledgeWrites {
     public List<Map<String, Object>> definitions() {
         return List.of(
             definition(WRITE, "새로 알게 된 절차나 사용자가 말한 작업 사실을 개인 요령으로 바로 남긴다. 먼저 task_knowledge_read 로 찾는다. "
-                + "사이트 요령은 site 와 section 을 쓰고, 사이트가 없는 일은 topic 만 쓴다. "
+                + "새 요령은 title 과 사이트의 site, section 또는 사이트 없는 일의 topic 을 쓴다. "
+                + "이미 읽은 개인 요령을 고칠 때는 item_id 와 revision 을 expected_revision 으로 을 쓴다. content 에 저장할 전체 본문을 준다. "
                 + "이 실행에서 사이트 일을 끝내며 새 길을 확인했다면 proposal 에 화면 위치와 절차만 쓴다. "
                 + "이름, 주소, 계정, 결제 수단, 주문번호, 상품명, 금액, 대화 글은 빼고 쓴다.",
                 Map.of("site", text(SELECTOR_MAX), "topic", text(SELECTOR_MAX), "section", text(32),
                     "title", text(TaskKnowledge.TITLE_MAX), "content", text(TaskKnowledge.CONTENT_MAX),
-                    "proposal", text(TaskKnowledge.CONTENT_MAX)),
-                List.of("title", "content"),
-                List.of(Map.of("required", List.of("site", "section"), "not", Map.of("required", List.of("topic"))),
-                    Map.of("required", List.of("topic"), "not", Map.of("anyOf",
-                        List.of(Map.of("required", List.of("site")), Map.of("required", List.of("section")),
-                            Map.of("required", List.of("proposal"))))))),
+                    "proposal", text(TaskKnowledge.CONTENT_MAX), "item_id", positiveInteger(), "expected_revision", positiveInteger()),
+                List.of("content"),
+                List.of(writeShape(List.of("site", "section", "title"), List.of("topic", "item_id", "expected_revision")),
+                    writeShape(List.of("topic", "title"), List.of("site", "section", "proposal", "item_id", "expected_revision")),
+                    writeShape(List.of("item_id", "expected_revision"), List.of("site", "topic", "section", "title")))),
             definition(RESULT, "같은 실행 트리에서 읽은 개인 요령이나 공용 절의 ref 를 준다. 그대로 끝냈으면 followed, 새 길을 찾지 못했으면 failed 를 쓴다. "
                 + "이 실행에서 직접 다룬 사이트의 공용 절이 막혔으면 관리자에게 막힘 제안을 남긴다.",
                 Map.of("refs", Map.of("type", "array", "minItems", 1, "maxItems", MAX_REFS, "items", text(REF_MAX)),
@@ -68,12 +69,22 @@ public class McpTaskKnowledgeWrites {
 
 
     public static boolean acceptsWrite(JsonNode args) {
-        return args.isObject() && args.has("site") != args.has("topic")
+        if (!args.isObject() || !validText(args.path("content"), TaskKnowledge.CONTENT_MAX)
+            || args.properties().stream().anyMatch(entry -> !WRITE_FIELDS.contains(entry.getKey()))
+            || args.has("proposal") && !validText(args.path("proposal"), TaskKnowledge.CONTENT_MAX)) {
+            return false;
+        }
+        if (args.has("item_id")) {
+            JsonNode id = args.path("item_id");
+            JsonNode revision = args.path("expected_revision");
+            return id.isIntegralNumber() && id.canConvertToLong() && id.asLong() > 0
+                && revision.isIntegralNumber() && revision.canConvertToInt() && revision.asInt() > 0
+                && !args.has("site") && !args.has("topic") && !args.has("section") && !args.has("title");
+        }
+        return !args.has("expected_revision") && validText(args.path("title"), TaskKnowledge.TITLE_MAX)
+            && args.has("site") != args.has("topic")
             && args.has("site") == args.has("section")
-            && validText(args.path("title"), TaskKnowledge.TITLE_MAX)
-            && validText(args.path("content"), TaskKnowledge.CONTENT_MAX)
-            && args.properties().stream().allMatch(entry -> WRITE_FIELDS.contains(entry.getKey()))
-            && (!args.has("proposal") || args.has("site") && validText(args.path("proposal"), TaskKnowledge.CONTENT_MAX))
+            && (!args.has("proposal") || args.has("site"))
             && (!args.has("site") || validText(args.path("site"), SELECTOR_MAX) && validText(args.path("section"), 32)
                 && SECTION.matcher(args.path("section").asString()).matches())
             && (!args.has("topic") || validText(args.path("topic"), SELECTOR_MAX));
@@ -90,12 +101,15 @@ public class McpTaskKnowledgeWrites {
 
 
     public Map<String, Object> write(McpCaller caller, JsonNode args) {
-        String title = args.path("title").asString().strip();
+        String title = args.path("title").asString("").strip();
         String body = args.path("content").asString().strip();
         if (MemorySecrets.present(title, body, args.path("topic").asString(""), args.path("site").asString(""))) {
             return McpToolService.success(McpToolService.SECRET_REFUSED);
         }
         try {
+            if (args.has("item_id")) {
+                return revise(caller, args, body);
+            }
             Optional<String> key = args.has("topic")
                 ? Optional.of(knowledge.topicKey(caller.user(), args.path("topic").asString()))
                 : knowledge.resolveSite(caller.user(), playbooks, args.path("site").asString()).map(site -> site + "--" + args.path("section").asString());
@@ -109,7 +123,8 @@ public class McpTaskKnowledgeWrites {
             return switch (saved.outcome()) {
                 case CREATED -> McpToolService.success("개인 요령을 남겼다. 번호는 " + saved.memoryId() + " 이다."
                     + submitProposal(caller, key.get(), args));
-                case KEY_EXISTS -> McpToolService.success("같은 자리에 개인 요령이 있다. 번호는 " + saved.memoryId() + " 이다."
+                case KEY_EXISTS -> McpToolService.success("같은 자리에 개인 요령이 있다. 번호는 " + saved.memoryId()
+                    + " 이다. 고치려면 먼저 다시 읽고 item_id 와 expected_revision 을 준다."
                     + submitProposal(caller, key.get(), args));
                 case TOO_MANY -> McpToolService.failure(ToolFailureText.askUser("이번 실행에서 남길 수 있는 만큼 이미 남겼다."));
                 case KEY_FORGOTTEN -> McpToolService.failure(ToolFailureText.askUser("같은 자리의 개인 요령을 사용자가 방금 지웠다. 되돌릴 수 있게 남겨 두었으니 새로 남기지 않는다."));
@@ -120,8 +135,44 @@ public class McpTaskKnowledgeWrites {
             if (ex.code() == ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE) {
                 return McpToolService.failure(ToolFailureText.askUser("지금은 개인 요령을 저장할 수 없다."));
             }
+            if (ex.code() == ErrorCode.MEMORY_REVISION_CONFLICT) {
+                return McpToolService.failure(ToolFailureText.alternative("읽은 뒤 개인 요령이 바뀌었다.", "task_knowledge_read 로 다시 읽고 변경을 확인한다"));
+            }
+            if (ex.code() == ErrorCode.MEMORY_NOT_FOUND) {
+                return McpToolService.failure(ToolFailureText.alternative("고칠 개인 요령을 찾을 수 없다.", "task_knowledge_read 로 다시 찾는다"));
+            }
             throw ex;
         }
+    }
+
+
+    private Map<String, Object> revise(McpCaller caller, JsonNode args, String body) {
+        long id = args.path("item_id").asLong();
+        int revision = args.path("expected_revision").asInt();
+        var origin = caller.originExecution();
+        if (!trail.readsOf(origin.treeRootId()).contains("memory:" + id + "@r" + revision)) {
+            return McpToolService.failure(ToolFailureText.alternative("이 실행에서 읽은 개인 요령의 버전이 아니다.",
+                "task_knowledge_read 로 고칠 요령을 읽는다"));
+        }
+        var source = judge.originOf(caller, origin);
+        String proposalKey = null;
+        if (args.has("proposal")) {
+            Memory item = knowledge.personal(caller.user(), id);
+            if (TaskKnowledge.siteOf(item) == null) {
+                return McpToolService.failure(ToolFailureText.alternative("사이트가 없는 요령은 공용으로 제안할 수 없다.",
+                    "proposal 없이 다시 부른다"));
+            }
+            proposalKey = item.documentKey();
+        }
+        var saved = knowledge.reviseFromExecution(caller.user(), new KnowledgeWriteRequest(null, null, body, id, origin.id(),
+            origin.conversationId(), source.externalRead(), source.marks()), revision);
+        return switch (saved.outcome()) {
+            case UPDATED -> McpToolService.success("개인 요령을 고쳤다. 번호는 " + id + " 이다." + submitProposal(caller, proposalKey, args));
+            case ALREADY_KNOWN -> McpToolService.success("같은 내용이 이미 있다." + submitProposal(caller, proposalKey, args));
+            case TOO_MANY -> McpToolService.failure(ToolFailureText.askUser("이번 실행에서 남길 수 있는 만큼 이미 남겼다."));
+            case SECRET_REFUSED -> McpToolService.success(McpToolService.SECRET_REFUSED);
+            default -> throw new IllegalStateException("unexpected task knowledge revise outcome");
+        };
     }
 
 
@@ -129,8 +180,9 @@ public class McpTaskKnowledgeWrites {
         if (!args.has("proposal")) {
             return "";
         }
-        String section = args.path("section").asString();
-        String site = key.substring(0, key.length() - section.length() - 2);
+        int separator = key.lastIndexOf("--");
+        String site = key.substring(0, separator);
+        String section = key.substring(separator + 2);
         try {
             boolean stored = proposals.submitFromExecution(caller.user(), caller.originExecution().treeRootId(), site, section,
                 args.path("proposal").asString());
@@ -161,6 +213,17 @@ public class McpTaskKnowledgeWrites {
 
     private static boolean validText(JsonNode value, int max) {
         return value.isString() && !value.asString().isBlank() && value.asString().length() <= max;
+    }
+
+
+    private static Map<String, Object> positiveInteger() {
+        return Map.of("type", "integer", "minimum", 1);
+    }
+
+
+    private static Map<String, Object> writeShape(List<String> required, List<String> forbidden) {
+        return Map.of("required", required, "not", Map.of("anyOf",
+            forbidden.stream().map(field -> Map.of("required", List.of(field))).toList()));
     }
 
 

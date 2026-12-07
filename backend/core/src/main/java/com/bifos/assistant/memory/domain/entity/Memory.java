@@ -136,6 +136,9 @@ public class Memory extends CreatedAtEntity {
     @Column(name = "failure_count", nullable = false, insertable = false, updatable = false)
     private int failureCount;
 
+    @Column(name = "task_cleanup_reviewed_on", insertable = false, updatable = false)
+    private LocalDate taskCleanupReviewedOn;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private MemoryStatus status;

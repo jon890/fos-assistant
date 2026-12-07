@@ -131,6 +131,34 @@ public class TaskKnowledge {
 
 
     @Transactional
+    public KnowledgeResult reviseFromExecution(CurrentUser user, KnowledgeWriteRequest request, int expectedRevision) {
+        Memory item = lockPersonal(user, request.memoryId());
+        requireRevision(item, expectedRevision);
+        if (item.retrieval() == MemoryRetrieval.ARCHIVE) {
+            throw notFound();
+        }
+        if (!item.readable()) {
+            throw new ApiException(ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE, "an unreadable memory cannot be revised");
+        }
+        if (MemorySecrets.present(item.title(), request.content())) {
+            return KnowledgeResult.of(Outcome.SECRET_REFUSED);
+        }
+        if (item.content().equals(request.content())) {
+            return new KnowledgeResult(Outcome.ALREADY_KNOWN, item.id());
+        }
+        if (limit.reached(user, request.executionId())) {
+            return KnowledgeResult.of(Outcome.TOO_MANY);
+        }
+        entries.clearFailures(item.id(), expectedRevision);
+        memoryService.reviseDocumentPreservingProvenance(user, item, request.content());
+        item.provenance(item.provenance().with(request.provenance()));
+        captures.save(MemoryCapture.of(item.id(), user.id(), request.conversationId(), request.executionId(),
+            MemoryCaptureKind.UPDATED, expectedRevision, null, request.externalRead()));
+        return new KnowledgeResult(Outcome.UPDATED, item.id());
+    }
+
+
+    @Transactional
     public TaskKnowledgeUsage record(CurrentUser user, Set<String> readRefs, List<String> refs, boolean followed) {
         LocalDate today = LocalDate.now(clock.withZone(serviceTime.zone()));
         int changed = 0;
@@ -179,9 +207,10 @@ public class TaskKnowledge {
 
     @Transactional
     public Memory revise(CurrentUser user, Long id, int expectedRevision, String content) {
-        Memory memory = requireOwn(user, memories.findByIdForUpdate(id).orElseThrow(TaskKnowledge::notFound));
-        if (memory.revision() != expectedRevision) {
-            throw new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, "the document revision has changed");
+        Memory memory = lockPersonal(user, id);
+        requireRevision(memory, expectedRevision);
+        if (!content.equals(memory.content())) {
+            entries.clearFailures(id, expectedRevision);
         }
         return memoryService.reviseDocument(user, memory, content);
     }
@@ -191,6 +220,18 @@ public class TaskKnowledge {
     public void delete(CurrentUser user, Long id) {
         requireOwn(user, memories.findByIdForUpdate(id).orElseThrow(TaskKnowledge::notFound));
         memoryService.delete(user, id);
+    }
+
+
+    Memory lockPersonal(CurrentUser user, Long id) {
+        return entries.lockPersonal(user.id(), id).orElseThrow(TaskKnowledge::notFound);
+    }
+
+
+    static void requireRevision(Memory memory, int expectedRevision) {
+        if (memory.revision() != expectedRevision) {
+            throw new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, "the document revision has changed");
+        }
     }
 
 

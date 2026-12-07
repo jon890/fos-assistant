@@ -610,14 +610,14 @@ paths:
     get:
       operationId: listTaskKnowledge
       tags: [memory]
-      summary: 개인 요령과 공용 작업 지식 파일을 사이트별로 조회
+      summary: 요청자의 개인 요령과 정리 후보를 사이트별로 조회
       parameters:
       - name: site
         in: query
         schema: { type: string }
       responses:
         '200':
-          description: 사이트별 개인 요령과 공용 파일. 사이트 없는 주제의 site 는 null 이다
+          description: 사이트별 개인 요령. 사이트 없는 주제의 site 는 null 이다
           content:
             application/json:
               schema:
@@ -679,7 +679,7 @@ paths:
     get:
       operationId: listTaskKnowledgeRevisions
       tags: [memory]
-      summary: 개인 요령 또는 공용 파일의 이전 버전 조회
+      summary: 요청자의 개인 요령 이전 버전 조회
       responses:
         '200':
           description: 이전 버전
@@ -690,11 +690,30 @@ paths:
                 items:
                   $ref: '#/components/schemas/TaskKnowledgeRevision'
         '404':
-          description: 공용 파일이나 요청자의 개인 요령이 아님
+          description: 요청자의 개인 요령이 아님
           content:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+  /api/v1/task-knowledge/{id}/review:
+    parameters:
+    - $ref: '#/components/parameters/TaskKnowledgeItemId'
+    post:
+      operationId: reviewTaskKnowledge
+      tags: [memory]
+      summary: 읽은 버전을 기준으로 개인 요령을 그대로 두거나 보관하거나 합침
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReviewTaskKnowledgeRequest' }
+      responses:
+        '204': { description: 확인한 정리 동작을 처리했다 }
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: 'common.yaml#/components/schemas/ErrorResponse' }
   /api/v1/task-knowledge/{id}/propose:
     parameters:
     - $ref: '#/components/parameters/TaskKnowledgeItemId'
@@ -736,7 +755,10 @@ components:
         content: { type: string }
         revision: { type: integer }
         lastUsedOn: { type: string, format: date, nullable: true }
-        shared: { type: boolean, description: 서비스 공용 파일이면 true }
+        archived: { type: boolean, description: 보관된 개인 요령이면 true }
+        cleanupReasons:
+          type: array
+          items: { $ref: '#/components/schemas/TaskKnowledgeCleanupReason' }
         conversationId: { type: string, format: uuid, nullable: true }
         provenance:
           type: array
@@ -749,6 +771,21 @@ components:
         items:
           type: array
           items: { $ref: '#/components/schemas/TaskKnowledgeItem' }
+    TaskKnowledgeCleanupReason:
+      type: string
+      enum: [STALE, OVERLAP, FAILED]
+    TaskKnowledgeReviewAction:
+      type: string
+      enum: [KEEP, ARCHIVE, MERGE]
+    ReviewTaskKnowledgeRequest:
+      type: object
+      required: [expectedRevision, action]
+      properties:
+        expectedRevision: { type: integer, minimum: 1 }
+        action: { $ref: '#/components/schemas/TaskKnowledgeReviewAction' }
+        targetId: { type: integer, format: int64, minimum: 1, description: 합칠 때 본문을 남길 항목 }
+        targetRevision: { type: integer, minimum: 1, description: 합칠 때 남길 항목에서 읽은 버전 }
+        content: { type: string, minLength: 1, maxLength: 2000, description: 합칠 때 남길 항목에 저장할 본문 }
     ReviseTaskKnowledgeRequest:
       type: object
       required: [expectedRevision, content]
