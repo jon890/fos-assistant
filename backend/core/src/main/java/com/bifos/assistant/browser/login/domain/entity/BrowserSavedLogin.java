@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.domain.entity;
 
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -73,6 +74,9 @@ public class BrowserSavedLogin {
     @Column(name = "login_method", length = 1000)
     private String loginMethod;
 
+    @Column(name = "cookie_clear_pending", nullable = false)
+    private boolean cookieClearPending;
+
     @Column(name = "history", nullable = false, columnDefinition = "MEDIUMTEXT")
     private String history;
 
@@ -142,6 +146,22 @@ public class BrowserSavedLogin {
     /** 로그인 방식을 지운다. 다음 로그인에 다시 선택지가 보인다. */
     public void clearMethod() {
         this.loginMethod = null;
+    }
+
+
+    public void changeCookieClearPending(boolean pending) {
+        this.cookieClearPending = pending;
+    }
+
+
+    /** 저장값과 방식을 지우고, 브라우저가 있으면 사이트 쿠키를 지울 표시를 남긴다. */
+    public void disconnect(Instant now, boolean hasBrowser) {
+        if (hasValues() || hasMethod()) {
+            clearValues();
+            clearMethod();
+            replaceHistory(readHistory().add(SavedLoginEvent.DELETED, null, now));
+            changeCookieClearPending(hasBrowser);
+        }
     }
 
 

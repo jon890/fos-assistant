@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.port.BrowserGrantOwners;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
+import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.runcard.application.BrowserRunTabs;
 import com.bifos.assistant.browser.runcard.application.port.BrowserRunOrigins;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
@@ -39,6 +40,7 @@ public class BrowserGateway {
     private final BrowserRunOrigins runOrigins;
     private final BrowserRunTabs runTabs;
     private final BrowserLoginHold loginHold;
+    private final BrowserStartupCookies startupCookies;
 
 
     /**
@@ -122,17 +124,17 @@ public class BrowserGateway {
     }
 
 
-    /**
-     * 열린 중계 연결을 로그인 잠금에 등록한다. Control Plane 이 로그인 칸에 넣기 시작하면 {@code close} 가 불린다. 등록한 뒤 이미 잠겼으면 바로
-     * 부른다.
-     */
+    /** 중계 연결을 로그인 잠금에 등록한다. 로그인 중이거나 브라우저에 쿠키 삭제가 남았으면 바로 닫는다. */
     public BrowserUsageHandle watchLogin(GatewayTarget target, Runnable close) {
-        BrowserUsageHandle handle = loginHold.watch(target.browserId(), close);
-        if (loginHold.held(target.userId())) {
-            handle.close();
-            close.run();
-        }
-        return handle;
+        return loginHold.exclusive(target.userId(), () -> {
+            boolean pending = startupCookies.pending(target.userId());
+            BrowserUsageHandle handle = loginHold.watch(target.browserId(), close);
+            if (pending || loginHold.held(target.userId())) {
+                handle.close();
+                close.run();
+            }
+            return handle;
+        });
     }
 
 

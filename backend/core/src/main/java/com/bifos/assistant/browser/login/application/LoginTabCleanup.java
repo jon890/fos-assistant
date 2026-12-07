@@ -37,6 +37,9 @@ final class LoginTabCleanup {
         if (gone && (entry.provider == null || (entry.provider.popups.isEmpty() && !entry.provider.lateUnchecked))) {
             entry.tabClosed = true;
             unclosed.remove(entry);
+            if (entry.provider != null && entry.provider.account != null) {
+                entry.provider.account.release().close();
+            }
             entry.tab.release().close();
         } else {
             unclosed.add(entry);

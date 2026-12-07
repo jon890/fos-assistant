@@ -270,7 +270,7 @@ public class McpBrowserTabTools {
         }
         PageClick click;
         try {
-            click = acts.click(caller.user().id(), tabId, ref, ownedSites.owns(caller));
+            click = acts.click(caller.user().id(), tabId, ref, ownedSites.owns(caller).or(url -> purchase.restrictFreeClick(caller, tabId, url)));
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.BROWSER_HUMAN_HELD) {
                 log.warn("browser page click tool failed executionId={} kind={}", caller.executionId(), ex.code());

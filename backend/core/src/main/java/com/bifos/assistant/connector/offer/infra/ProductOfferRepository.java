@@ -16,6 +16,12 @@ import org.springframework.data.repository.query.Param;
 
 public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long> {
 
+    boolean existsByUserIdAndSealedCheckoutDraftIsNotNull(Long userId);
+
+
+    List<ProductOffer> findByUserIdAndSealedCheckoutDraftIsNotNullOrderByIdDesc(Long userId);
+
+
     Optional<ProductOffer> findByDedupeKey(String dedupeKey);
 
 

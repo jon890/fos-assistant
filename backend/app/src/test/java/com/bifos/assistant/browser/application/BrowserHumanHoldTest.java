@@ -52,7 +52,7 @@ class BrowserHumanHoldTest {
     void setUp() {
         jdbc.update("DELETE FROM user_browser");
         approvedRuns.clear();
-        holds = new BrowserHumanHold(repository, approvedRuns::contains, agentTabs, Clock.systemUTC(), transactions);
+        holds = new BrowserHumanHold(repository, approvedRuns::contains, agentTabs, Clock.systemUTC(), transactions, new BrowserLoginHold());
         service = UserBrowserServiceTestFactory.create(
             repository,
             new FakeBrowserRuntime(),
@@ -116,7 +116,7 @@ class BrowserHumanHoldTest {
         running();
         AtomicInteger calls = new AtomicInteger();
         holds = new BrowserHumanHold(
-            repository, userId -> calls.incrementAndGet() > 1, agentTabs, Clock.systemUTC(), transactions);
+            repository, userId -> calls.incrementAndGet() > 1, agentTabs, Clock.systemUTC(), transactions, new BrowserLoginHold());
 
         assertThatThrownBy(() -> holds.takeOver(USER, "conv-1"))
             .isInstanceOfSatisfying(

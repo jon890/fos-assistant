@@ -1,13 +1,17 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
+import com.google.common.util.concurrent.Striped;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.Lock;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -26,8 +30,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class BrowserLoginHold {
 
-    /** 사용자마다 잡은 잠금 수다. 카드 둘이 같은 브라우저에서 겹칠 수 있다. */
-    private final Map<Long, Integer> holds = new ConcurrentHashMap<>();
+    /** 사용자마다 잠금이 지키는 사이트다. 카드 둘이 같은 브라우저에서 겹칠 수 있다. */
+    private final Map<Long, List<Predicate<String>>> holds = new ConcurrentHashMap<>();
+    private final Striped<Lock> transitions = Striped.lazyWeakLock(64);
     /** 사용자마다 지키는 로그인 탭이다. */
     private final Map<Long, Set<String>> tabs = new ConcurrentHashMap<>();
     /** 브라우저마다 열린 중계 연결을 닫는 함수다. */
@@ -38,8 +43,34 @@ public class BrowserLoginHold {
 
     /** 잠금을 잡고 그 브라우저의 중계 연결을 모두 닫는다. 돌려받은 핸들을 닫으면 놓는다. */
     public BrowserUsageHandle hold(Long userId, Long browserId) {
+        return hold(userId, browserId, site -> true);
+    }
+
+
+    /** 로그인 탭을 여는 동안 사이트를 확인하기 전에는 모든 사이트를 지킨다. */
+    public BrowserUsageHandle hold(Long userId, Long browserId, Predicate<String> protects) {
         // 더하기와 빼기를 같은 키의 맵 갱신 안에서 한다. 마지막 잠금을 놓으며 줄을 지우는 것과 새로 잡는 것이 엇갈려도 잠금이 남는다
-        holds.merge(userId, 1, Integer::sum);
+        holds.compute(userId, (id, current) -> {
+            List<Predicate<String>> next = current == null ? new CopyOnWriteArrayList<>() : current;
+            next.add(protects);
+            return next;
+        });
+        closeRelays(browserId);
+        AtomicBoolean released = new AtomicBoolean();
+        return () -> {
+            if (released.compareAndSet(false, true)
+                && holds.computeIfPresent(userId, (id, current) -> {
+                    current.remove(protects);
+                    return current.isEmpty() ? null : current;
+                }) == null) {
+                releaseListeners.forEach(listener -> notifyReleased(listener, userId));
+            }
+        };
+    }
+
+
+    /** 브라우저를 즉시 쓸 수 없게 할 때 열린 중계를 닫는다. */
+    public void closeRelays(Long browserId) {
         for (Runnable close : List.copyOf(relays.getOrDefault(browserId, Set.of()))) {
             try {
                 close.run();
@@ -47,13 +78,6 @@ public class BrowserLoginHold {
                 log.debug("browser relay close failed id={} error={}", browserId, ex.getClass().getSimpleName());
             }
         }
-        AtomicBoolean released = new AtomicBoolean();
-        return () -> {
-            if (released.compareAndSet(false, true)
-                && holds.computeIfPresent(userId, (id, count) -> count <= 1 ? null : count - 1) == null) {
-                releaseListeners.forEach(listener -> notifyReleased(listener, userId));
-            }
-        };
     }
 
 
@@ -75,6 +99,24 @@ public class BrowserLoginHold {
     /** Control Plane 이 그 사용자의 브라우저에서 로그인 칸에 넣는 중인가. */
     public boolean held(Long userId) {
         return holds.containsKey(userId);
+    }
+
+
+    /** 그 사이트의 로그인 탭이 열린 채인지 본다. */
+    public boolean held(Long userId, String site) {
+        return holds.getOrDefault(userId, List.of()).stream().anyMatch(protects -> protects.test(site));
+    }
+
+
+    /** 쿠키 삭제가 사람 잠금, 로그인 잠금, 브라우저를 열거나 끄는 상태 갱신과 겹치지 않게 한다. */
+    public <T> T exclusive(Long userId, Supplier<T> action) {
+        Lock lock = transitions.get(userId);
+        lock.lock();
+        try {
+            return action.get();
+        } finally {
+            lock.unlock();
+        }
     }
 
 

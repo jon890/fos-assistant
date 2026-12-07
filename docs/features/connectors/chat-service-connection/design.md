@@ -155,7 +155,7 @@ Control Plane 은 이 정확한 모양을 연결 저장 없이 `CONNECTOR_LOGIN_
 3. 브라우저가 켜져 있으면 CDP `Storage.getCookies` 로 쿠키를 읽어 지울 도메인에 드는 것만 `Network.deleteCookies` 로 지운다. 비서가 쓰는 중이어도 지운다(스펙 DECISION64)
 4. 쿠키를 지우면 삭제 대기를 해제한다. 꺼져 있으면 `UserBrowserService` 가 켠 직후 중계와 에이전트 도구를 열기 전에 삭제 대기를 처리한다(스펙 DECISION55).
 
-지울 도메인은 그 줄의 사이트(등록 도메인)와 그 아래 호스트, 그리고 이름표에 묶인 서비스 도메인이다. 이름표 `LoginSites` 의 항목에 서비스 도메인 목록 칸을 더한다(원티드 `wanted.jobs` 에 `wanted.co.kr`).
+지울 도메인은 그 줄의 사이트(등록 도메인)와 그 아래 호스트, 그리고 이름표에 묶인 서비스 도메인이다. 이름표 `LoginSites` 의 항목에 서비스 도메인 목록 칸을 더한다(원티드 `wanted.jobs` 에 `wanted.co.kr`). 파티션 키를 나타낼 수 없는 쿠키는 건너뛰고, 그 쿠키만으로 삭제 대기를 남기거나 기동을 막지 않는다.
 「켜질 때 지울 쿠키」 표시는 `browser_saved_login` 의 새 컬럼 `cookie_clear_pending`(`BOOLEAN`)이다. 브라우저와 수명이 다른 값이라 `user_browser` 에 두지 않는다.
 
 저장한 로그인 줄에는 로그인 설계 PR7b(#1128)가 더한 로그인 방식(목록의 `method`)이 있다. 목록을 옮길 때 방식과 "방식 바꾸기", "방식 지우기" 도 함께 옮기고, 값 없이 방식만 있는 줄도 "연결함" 이다(로그인 스펙 DECISION59). "끊기" 는 지금의 지우기처럼 `login_method` 도 함께 비운다. 판정은 [로그인 설계](../../browser/in-chat-login/design.md) 의 "PR7 로그인 방식 저장" 이 갖는다.

@@ -54,7 +54,7 @@ class UserBrowserSweeperHoldTest {
         FakeCdp cdp = new FakeCdp();
         cdp.pages.add(new CdpTarget("T1", "첫 탭", "https://example.com/"));
         BrowserAgentTabs agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
-        holds = new BrowserHumanHold(repository, userId -> false, agentTabs, Clock.systemUTC(), transactions);
+        holds = new BrowserHumanHold(repository, userId -> false, agentTabs, Clock.systemUTC(), transactions, new BrowserLoginHold());
         BrowserUsage usage = new BrowserUsage();
         screens = new BrowserScreens(cdp, cdp, usage, agentTabs, holds, () -> Duration.ofMinutes(30), Duration.ofHours(1));
         LiveProperties<BrowserProperties> properties = LiveProperties.fixed(BrowserProperties.class, properties());

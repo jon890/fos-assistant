@@ -11,12 +11,14 @@ import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants.Grant;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +38,7 @@ import org.springframework.stereotype.Service;
 public class BrowserPurchaseGrant {
     static final String CHECKOUT_PAGE = "주문서에서는 아무것도 누르지 않는다. 주문서에 닿았으면 approval_resume 을 부른다.";
     private final PurchaseTabGrants grants;
+    private final PurchasePreparationGrants preparation;
     private final BrowserTabControl tabs;
     private final BrowserPageActs acts;
 
@@ -46,7 +49,8 @@ public class BrowserPurchaseGrant {
         Long userId = caller.user().id();
         BrowserTabScope scope = caller.browserTabScope();
         Optional<Grant> grant = grants.find(userId, scope, tabId);
-        if (grant.isEmpty()) {
+        boolean activePreparation = preparation.active(userId);
+        if (grant.isEmpty() && !activePreparation) {
             return Optional.empty();
         }
         String url;
@@ -59,6 +63,20 @@ public class BrowserPurchaseGrant {
         if (url == null) {
             return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
         }
+        if (activePreparation) {
+            try {
+                var restricted = preparation.find(userId, caller.originExecution().conversationId(),
+                    caller.originExecution().treeRootId(), tabId, url);
+                if (restricted.isPresent()) {
+                    grant = restricted;
+                }
+            } catch (RuntimeException ex) {
+                return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
+            }
+        }
+        if (grant.isEmpty()) {
+            return Optional.empty();
+        }
         PurchaseGrantDecision decision = judge(grant.get(), url, read, steps);
         if (!decision.granted()) {
             return Optional.empty();
@@ -67,7 +85,9 @@ public class BrowserPurchaseGrant {
             return Optional.of(new PurchaseActOutcome(true, decision.refusal()));
         }
         String screen = read.screen(steps.stream().map(PageStep::ref).toList());
-        PageActResult result = acts.act(userId, tabId, screen, steps, handoff, !handoff && decision.allowHuman(), url, actLog, scope);
+        PageActResult result = grant.get().preparation()
+            ? acts.prepareCheckout(userId, tabId, screen, steps, handoff, url, grant.get().checkoutPages(), actLog)
+            : acts.act(userId, tabId, screen, steps, handoff, !handoff && decision.allowHuman(), url, actLog, scope);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", result.status().name().toLowerCase(Locale.ROOT));
         body.put("done", result.done());
@@ -82,6 +102,14 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 읽기용 클릭이 전용 탭의 조작 제한을 우회하지 않게 한다. */
+    public boolean restrictFreeClick(McpCaller caller, String tabId, String url) {
+        Long userId = caller.user().id();
+        return preparation.active(userId) && preparation.find(userId, caller.originExecution().conversationId(),
+            caller.originExecution().treeRootId(), tabId, url).isPresent();
+    }
+
+
     /** 허락이 지키는 조건을 본다. 탭 주소가 주문서면 거절, 승인한 상품 주소가 아니면 허락이 없다. */
     public static PurchaseGrantDecision judge(Grant grant, String tabUrl, PageRead read, List<PageStep> steps) {
         if (tabUrl == null) {
@@ -89,6 +117,10 @@ public class BrowserPurchaseGrant {
         }
         if (grant.checkoutPages().stream().anyMatch(tabUrl::startsWith)) {
             return refuse("purchase_checkout_page", CHECKOUT_PAGE);
+        }
+        if (grant.preparation() && (!grant.writable() || !Objects.equals(grant.document(), read.document())
+            || !bare(tabUrl).equals(bare(grant.productUrl())))) {
+            return refuse("purchase_page_changed", CHECKOUT_PAGE);
         }
         if (!bare(tabUrl).equals(bare(grant.productUrl()))) {
             return PurchaseGrantDecision.NONE;
@@ -98,6 +130,9 @@ public class BrowserPurchaseGrant {
             PageStep step = steps.get(i);
             Map<String, Object> element = read.element(step.ref()).orElseThrow();
             String label = String.valueOf(element.getOrDefault("label", ""));
+            if (grant.preparation() && step.action() == PageStep.Action.CLICK && !safePreparationClick(element, grant)) {
+                return refuse("purchase_human_only", "이 조작이 주문서만 여는지 확인할 수 없어 직접 확인이 필요해요.");
+            }
             if (Boolean.TRUE.equals(element.get("human_only"))) {
                 // 사람 몫 요소는 결제 단추를 마지막에 누를 때만 받는다. 「구매하기」, 「바로구매」 가 여기 든다
                 if (step.action() != PageStep.Action.CLICK || i < steps.size() - 1 || !"payment".equals(element.get("reason"))) {
@@ -111,11 +146,24 @@ public class BrowserPurchaseGrant {
             if (step.action() == PageStep.Action.SELECT && grant.optionLabels().stream().noneMatch(approved -> approvedOption(step.option(), approved))) {
                 return refuse("purchase_option", (i + 1) + "번째 단계는 승인한 옵션이 아니다.");
             }
-            if (step.typing() && !step.text().strip().equals(String.valueOf(grant.quantity()))) {
+            if (step.typing() && (grant.preparation() && !"number".equals(element.get("input_type"))
+                || !step.text().strip().equals(String.valueOf(grant.quantity())))) {
                 return refuse("purchase_quantity", (i + 1) + "번째 단계는 승인한 수량이 아니다. 글자는 승인한 수량만 넣는다.");
             }
         }
         return new PurchaseGrantDecision(true, null, allowHuman);
+    }
+
+
+    private static boolean safePreparationClick(Map<String, Object> element, Grant grant) {
+        if (Boolean.TRUE.equals(element.get("human_only")) || !Boolean.TRUE.equals(element.get("free_click"))) {
+            return false;
+        }
+        if ("link".equals(element.get("kind"))) {
+            Object href = element.get(PageRead.HREF);
+            return href instanceof String url && grant.checkoutPages().stream().anyMatch(url::startsWith);
+        }
+        return "button".equals(element.get("kind"));
     }
 
 

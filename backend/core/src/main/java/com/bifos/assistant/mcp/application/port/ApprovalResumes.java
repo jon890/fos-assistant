@@ -33,6 +33,12 @@ public interface ApprovalResumes {
     }
 
 
+    /** 결제 승인 카드의 기본 선택만 제안한다. */
+    default String suggestPurchase(CurrentUser user, AgentExecution origin, UUID offer, String pointsMode, UUID card) {
+        return "이 카드의 기본 결제 조건을 바꿀 수 없어요.";
+    }
+
+
     /** 선택 인자 없이 이어 간다. */
     default String resume(CurrentUser user, Long conversationId) {
         return resume(user, conversationId, null, null, false);
