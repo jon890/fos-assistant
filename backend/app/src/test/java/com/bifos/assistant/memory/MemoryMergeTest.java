@@ -16,6 +16,7 @@ import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.MemoryForgetting;
+import com.bifos.assistant.memory.application.MemoryMerges;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
@@ -42,6 +43,7 @@ import com.bifos.assistant.testsupport.TestClock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
@@ -72,6 +74,9 @@ class MemoryMergeTest {
 
     @Autowired
     MemoryService memoryService;
+
+    @Autowired
+    MemoryMerges merges;
 
     @Autowired
     KnowledgeDocuments knowledge;
@@ -163,6 +168,28 @@ class MemoryMergeTest {
 
 
     @Test
+    @DisplayName("목록의 merge 칸은 되돌릴 수 있는 합치기로 만든 새 기억에만 기록 번호, 합친 수, 24시간 뒤 마감을 내고, 시간이 지나거나 메시지가 오면 비운다")
+    void listShowsUndoableMerge() {
+        Long first = remember("아침 산책", "아침마다 걷는다");
+        Long second = remember("저녁 산책", "저녁에도 걷는다");
+        Long plain = remember("좋아하는 과일", "사과");
+        MemoryRememberResult merged = merge("산책 습관", "아침과 저녁에 걷는다", first, second);
+        MemoryCapture capture = mergeCapture(merged.memoryId());
+
+        Map<Long, MemoryCapture> open = merges.undoableMergesOf(DAD, memoryService.readableBy(DAD));
+
+        assertThat(open).containsOnlyKeys(merged.memoryId());
+        assertThat(open.get(merged.memoryId()).id()).isEqualTo(capture.id());
+        assertThat(open.get(merged.memoryId()).replacedMemoryIds()).hasSize(2);
+        assertThat(MemoryMerges.undoableUntil(capture)).isEqualTo(capture.createdAt().plus(Duration.ofHours(24)));
+        assertThat(open).doesNotContainKey(plain);
+
+        messages.save(ChatMessage.fromUser(conversationId, DAD.id(), "다음 질문", NOW.plusSeconds(60)));
+        assertThat(merges.undoableMergesOf(DAD, memoryService.readableBy(DAD))).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("24시간이 지나면 시간 정리가 옛 기억을 지우고, 다른 문서 본문의 [[옛 key]] 를 새 기억의 key 로 고친다")
     void expiryErasesAndRelinks() {
         Long old = remember("커피 취향", "아침에는 라떼를 마신다");
@@ -216,6 +243,20 @@ class MemoryMergeTest {
         assertThat(memories.findById(old).orElseThrow().documentKey()).isEqualTo("moving");
         assertThat(memories.findById(other).orElseThrow().documentKey()).isEqualTo("boxes");
         assertThat(memories.findById(merged.memoryId())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("지식 collection 을 받지 않는 에이전트의 knowledge_write 는 replaces 로 준 지식 문서를 합치지 못하고 그 문서는 그대로 쓰는 중이다")
+    void knowledgeMergeFollowsCallerAccess() {
+        Long old = knowledgeWrite("moving", "이사 준비", "다음 달 이사", List.of()).memoryId();
+
+        KnowledgeResult result = knowledge.write(DAD, MemoryAccess.of(Set.of("core")), new KnowledgeWriteRequest(
+            "moving-plan", "이사 계획", "다음 달 15일 이사", null, EXECUTIONS.incrementAndGet(), conversationId, false, List.of(), null, List.of(old)), null);
+
+        assertThat(result.replaced()).isEmpty();
+        assertThat(result.notReplaced()).containsExactly(old);
+        assertThat(status(old)).isEqualTo(MemoryStatus.ACCEPTED);
     }
 
 

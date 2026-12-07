@@ -25,6 +25,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -143,6 +144,27 @@ public class MemoryMerges {
             return false;
         }
         return capture.conversationId() == null || !laterMessages.sentAfter(capture.userId(), capture.conversationId(), capture.createdAt());
+    }
+
+
+    /** 그 항목들 가운데 지금 되돌릴 수 있는 합치기로 만든 새 문서마다 그 합치기 기록이다. {@code GET /api/v1/memories} 의 {@code merge} 칸이 쓴다. */
+    public Map<Long, MemoryCapture> undoableMergesOf(CurrentUser user, Collection<Memory> rows) {
+        if (rows.isEmpty()) {
+            return Map.of();
+        }
+        Instant now = clock.instant();
+        Map<Long, MemoryCapture> found = new HashMap<>();
+        captures.findByMemoryIdInAndUserIdAndKindAndUndoneAtIsNull(rows.stream().map(Memory::id).toList(), user.id(), MemoryCaptureKind.CREATED)
+            .stream()
+            .filter(capture -> undoable(capture, now))
+            .forEach(capture -> found.merge(capture.memoryId(), capture, (left, right) -> left.id() > right.id() ? left : right));
+        return found;
+    }
+
+
+    /** 그 합치기를 되돌릴 수 있는 마지막 때다. 같은 대화에 사용자 메시지가 오면 그 전에 닫힌다. */
+    public static Instant undoableUntil(MemoryCapture capture) {
+        return capture.createdAt().plus(UNDO_WINDOW);
     }
 
 
@@ -282,6 +304,17 @@ public class MemoryMerges {
             }
         }
         return found;
+    }
+
+
+    /** 번호들 가운데 하루 정리가 지금 합칠 수 있는 옛 문서 번호를 번호 순으로 낸다. 주인을 잠근 뒤 부른다. */
+    public List<Long> replaceableAmong(CurrentUser user, String collection, Collection<Long> ids) {
+        MemoryAccess access = MemoryAccess.organize(collection);
+        return ids.isEmpty() ? List.of() : memories.findAllById(ids).stream()
+            .filter(memory -> replaceable(user, access, memory, collection, null))
+            .map(Memory::id)
+            .sorted()
+            .toList();
     }
 
 

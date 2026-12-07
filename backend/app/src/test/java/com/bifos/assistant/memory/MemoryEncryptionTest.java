@@ -8,6 +8,7 @@ import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
+import com.bifos.assistant.memory.application.MemoryMerges;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
 import com.bifos.assistant.memory.application.MemoryTextMigration;
@@ -73,6 +74,9 @@ class MemoryEncryptionTest {
 
     @Autowired
     MemoryService memories;
+
+    @Autowired
+    MemoryMerges merges;
 
     @Autowired
     KnowledgeDocuments knowledge;
@@ -149,7 +153,7 @@ class MemoryEncryptionTest {
     private List<MemoryView> listOf(CurrentUser user) {
         CurrentUserProvider currentUser = Mockito.mock(CurrentUserProvider.class);
         Mockito.when(currentUser.require()).thenReturn(user);
-        return new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null).readable();
+        return new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null, merges).readable();
     }
 
 

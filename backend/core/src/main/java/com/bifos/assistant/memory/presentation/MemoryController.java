@@ -3,6 +3,7 @@ package com.bifos.assistant.memory.presentation;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryArchiving;
 import com.bifos.assistant.memory.application.MemoryForgetting;
+import com.bifos.assistant.memory.application.MemoryMerges;
 import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
@@ -12,6 +13,7 @@ import com.bifos.assistant.memory.application.dto.ProvenanceLink;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.presentation.MemoryDtos.CreateMemoryRequest;
 import com.bifos.assistant.memory.presentation.MemoryDtos.ForgetByProvenanceRequest;
 import com.bifos.assistant.memory.presentation.MemoryDtos.ForgetByProvenanceView;
@@ -47,6 +49,7 @@ public class MemoryController {
     private final MemoryProvenanceLinks provenance;
     private final MemoryArchiving archiving;
     private final MemoryForgetting forgetting;
+    private final MemoryMerges merges;
 
 
     /**
@@ -65,9 +68,15 @@ public class MemoryController {
         List<Memory> readable = memories.readableBy(user);
         Map<Long, MemorySource> bySource = sources.of(user, readable);
         Map<Long, List<ProvenanceLink>> byProvenance = provenance.of(user, readable);
+        Map<Long, MemoryCapture> byMerge = merges.undoableMergesOf(user, readable);
         return readable.stream()
             .map(memory -> MemoryView.from(
-                memory, omitted.contains(memory.id()), bySource.get(memory.id()), knowledge.proposalOf(memory), byProvenance.get(memory.id())))
+                memory,
+                omitted.contains(memory.id()),
+                bySource.get(memory.id()),
+                knowledge.proposalOf(memory),
+                byProvenance.get(memory.id()),
+                byMerge.get(memory.id())))
             .toList();
     }
 

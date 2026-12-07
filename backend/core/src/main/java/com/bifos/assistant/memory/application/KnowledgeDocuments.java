@@ -69,24 +69,26 @@ public class KnowledgeDocuments {
     private final Clock clock;
 
 
-    /** 새 문서를 만들거나 {@code memoryId} 의 문서를 고친다. */
+    /** 새 문서를 만들거나 {@code memoryId} 의 문서를 고친다. 합칠 옛 문서는 지식 collection 에서 고른다. */
     @Transactional
     public KnowledgeResult write(CurrentUser user, KnowledgeWriteRequest request) {
-        return write(user, request, null);
+        return write(user, MemoryAccess.of(Set.of(COLLECTION)), request, null);
     }
 
 
     /**
      * 하루 정리 트리의 쓰기다. {@code organize} 가 null 이면 보통 쓰기와 같다. 하루 정리면 그 collection 이 지식이어야 하고, 한 답 상한 대신 하루 상한을 보며,
      * 출처 없는 쓰기를 거절하고, {@code replaces} 의 남은 제안을 옮긴 뒤 지운다(설계 「하루 정리(PR2)」 의 쓰기).
+     *
+     * @param access 부른 에이전트가 읽는 범위. 그 범위 밖의 옛 문서는 합치지 않는다
      */
     @Transactional
-    public KnowledgeResult write(CurrentUser user, KnowledgeWriteRequest request, OrganizeScope organize) {
+    public KnowledgeResult write(CurrentUser user, MemoryAccess access, KnowledgeWriteRequest request, OrganizeScope organize) {
         if (MemorySecrets.present(request.title(), request.content(), request.summary())) {
             return KnowledgeResult.of(Outcome.SECRET_REFUSED);
         }
         if (organize == null) {
-            return guarded(user, request.executionId(), () -> request.memoryId() == null ? create(user, request, List.of()) : revise(user, request, List.of()));
+            return guarded(user, request.executionId(), () -> request.memoryId() == null ? create(user, access, request, List.of()) : revise(user, request, List.of()));
         }
         if (!COLLECTION.equals(organize.collection())) {
             return KnowledgeResult.of(Outcome.TARGET_NOT_FOUND);
@@ -95,7 +97,7 @@ public class KnowledgeDocuments {
         if (gate.refused()) {
             return KnowledgeResult.of(gate.refusal() == OrganizeScope.Refusal.NO_SOURCE ? Outcome.NO_SOURCE : Outcome.DAILY_LIMIT);
         }
-        return encrypted(() -> request.memoryId() == null ? create(user, request, gate.proposals()) : revise(user, request, gate.proposals()));
+        return encrypted(() -> request.memoryId() == null ? create(user, access, request, gate.proposals()) : revise(user, request, gate.proposals()));
     }
 
 
@@ -179,7 +181,7 @@ public class KnowledgeDocuments {
      * 새로 만든다(설계 DECISION17). 고쳐 받아들이면 되돌릴 때 제안의 본문을 되살릴 길이 없어서다. 거절한 제안은 key 를 비우므로 같은 key 로 걸리지 않는다.
      * 같은 key 의 줄은 번호만 찾고 처음 읽을 때 잠근다(rule-68).
      */
-    private KnowledgeResult create(CurrentUser user, KnowledgeWriteRequest request, List<Long> proposals) {
+    private KnowledgeResult create(CurrentUser user, MemoryAccess access, KnowledgeWriteRequest request, List<Long> proposals) {
         Optional<Memory> sameKey = memories.findUserDocumentId(user.id(), COLLECTION, request.documentKey()).flatMap(memories::findByIdForUpdate);
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.FORGOTTEN) {
             // 대화에서 지운 같은 key 의 문서는 지우기를 먼저 확정하고 새로 쓴다. 남겨 두면 key 의 유일 제약에 걸린다.
@@ -191,7 +193,6 @@ public class KnowledgeDocuments {
             sameKey = Optional.empty();
         }
         // 같은 key 의 쓰는 중 문서를 합쳐 대신하면 새 문서가 그 key 를 넘겨받는다. 넣기 전에 옛 key 를 비워 유일 제약에 걸리지 않게 한다
-        MemoryAccess access = MemoryAccess.of(Set.of(COLLECTION));
         Optional<Long> keyHolder = sameKey.filter(found -> found.status() == MemoryStatus.ACCEPTED)
             .flatMap(found -> merges.releaseKey(user, access, request.replaces(), request.documentKey(), COLLECTION));
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.ACCEPTED && keyHolder.isEmpty()) {

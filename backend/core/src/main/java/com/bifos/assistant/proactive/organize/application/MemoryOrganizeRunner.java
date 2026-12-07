@@ -26,6 +26,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -51,7 +52,7 @@ import org.springframework.stereotype.Component;
  * <li>그날 성공한 줄이 있거나, 그날 실패한 줄이 {@link #MAX_ATTEMPTS} 개면 그 collection 은 그날 열지 않는다
  * <li>남은 제안이 있거나, 마지막 성공 뒤 바뀐 문서가 있거나, 한 번도 정리하지 않았거나, 마지막 성공 날에 하루 상한을 다 썼으면 정리가 필요하다
  * <li>그날 하루 상한을 다 쓴 사용자는 더 열지 않는다
- * <li>기본 비서가 없거나, 판정 plugin 이 없거나, 사용자가 자리를 쥐고 있으면 그 사용자를 건너뛰고 다음 사용자를 본다
+ * <li>기본 비서가 없거나, 판정 plugin 이 없거나, 사용자가 자리를 쥐고 있으면 그 사용자를 건너뛰고 다음 사용자를 본다. 시도로 세지 않아 다음 차례에 다시 본다
  * </ul>
  */
 @Slf4j
@@ -102,10 +103,12 @@ public class MemoryOrganizeRunner {
             return;
         }
         Instant dayStart = dayStart();
-        List<ProactiveCheck> today = checks.findByTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(CheckTrigger.MEMORY_ORGANIZE, dayStart);
-        boolean running = today.stream().anyMatch(this::stillRunning)
+        // 어제 시작해 자정 뒤에 끝난 정리도 마무리하려고 하루 앞부터 본다. 새 제안은 생기지 않으므로 다시 지워도 같다
+        List<ProactiveCheck> recent = checks.findByTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(
+            CheckTrigger.MEMORY_ORGANIZE, dayStart.minus(Duration.ofDays(1)));
+        boolean running = recent.stream().anyMatch(this::stillRunning)
             || !checks.findByTriggerAndStatusOrderByIdAsc(CheckTrigger.MEMORY_ORGANIZE, CheckStatus.RUNNING).isEmpty();
-        today.stream().filter(check -> check.status() == CheckStatus.SUCCEEDED && !stillRunning(check))
+        recent.stream().filter(check -> check.status() == CheckStatus.SUCCEEDED && !stillRunning(check))
             .forEach(check -> organizing.deleteProposals(check.userId(), check.targetCollection()));
         if (running) {
             return;

@@ -185,6 +185,24 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("자정을 넘겨 다음 차례가 와도 어제 성공한 정리의 남은 제안을 지운다")
+    void deletesProposalsOfRunFinishedBeforeMidnight() throws Exception {
+        fact("고양이", "고양이 둘을 키운다");
+        Memory proposal = leftoverProposal("이사 날짜", "이사는 1월 15일");
+        answerWith("1개를 정리했다");
+
+        tick();
+        assertThat(onlyOrganizeCheck().status()).isEqualTo(CheckStatus.SUCCEEDED);
+        assertThat(memories.findById(proposal.id())).as("마무리는 다음 차례가 한다").isPresent();
+
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        tick();
+
+        assertThat(memories.findById(proposal.id())).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("실패한 정리는 남은 제안을 지우지 않고 그날 세 번까지 다시 연 뒤 멈추며, 다음 날 다시 연다")
     void retriesThreeTimesPerDay() throws Exception {
         fact("고양이", "고양이 둘을 키운다");

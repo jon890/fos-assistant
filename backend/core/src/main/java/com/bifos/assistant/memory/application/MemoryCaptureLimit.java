@@ -34,7 +34,8 @@ public class MemoryCaptureLimit {
 
 
     /**
-     * 하루 정리 쓰기 하나를 받을지 정한다. 주인을 잠근 뒤 본다. 새로 만드는 쓰기는 {@code replaces} 가, 고치는 쓰기는 그 안의 제안 번호가 있어야 한다. 옛 주제 문서를 합치는
+     * 하루 정리 쓰기 하나를 받을지 정한다. 주인을 잠근 뒤 본다. 새로 만드는 쓰기는 {@code replaces} 안에 지금 합칠 수 있는 옛 문서나 남은 제안이, 고치는 쓰기는 남은 제안이
+     * 하나 이상 있어야 한다. 이미 지운 제안이나 합칠 수 없는 번호만 주면 출처 없는 쓰기로 거절한다. 옛 주제 문서를 합치는
      * 쓰기와 보관만 하루 상한에 센다.
      *
      * @param memoryId 고칠 문서 번호. 새로 만들면 null 이다
@@ -43,10 +44,11 @@ public class MemoryCaptureLimit {
     public Gate organizeGate(CurrentUser user, OrganizeScope organize, Long memoryId, Collection<Long> replaces, boolean archive) {
         users.findByIdForUpdate(user.id());
         List<Long> proposals = merges.proposalsAmong(user, organize.collection(), replaces);
-        if (!archive && (memoryId == null ? replaces.isEmpty() : proposals.isEmpty())) {
+        List<Long> olds = memoryId == null ? merges.replaceableAmong(user, organize.collection(), replaces) : List.of();
+        if (!archive && proposals.isEmpty() && olds.isEmpty()) {
             return new Gate(Refusal.NO_SOURCE, List.of());
         }
-        boolean counts = archive || memoryId == null && proposals.size() < replaces.stream().distinct().count();
+        boolean counts = archive || !olds.isEmpty();
         if (counts && organizeCount(organize) >= ORGANIZE_DAILY_MAX) {
             return new Gate(Refusal.DAILY_LIMIT, List.of());
         }

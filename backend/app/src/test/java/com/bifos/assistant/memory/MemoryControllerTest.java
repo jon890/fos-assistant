@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
+import com.bifos.assistant.memory.application.MemoryMerges;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -41,6 +42,9 @@ class MemoryControllerTest {
     MemoryService memories;
 
     @Autowired
+    MemoryMerges merges;
+
+    @Autowired
     KnowledgeDocuments knowledge;
 
     @Autowired
@@ -65,7 +69,7 @@ class MemoryControllerTest {
     @BeforeEach
     void setUp() {
         repository.deleteAll();
-        controller = new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null);
+        controller = new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null, merges);
         when(currentUser.require()).thenReturn(ADMIN);
     }
 

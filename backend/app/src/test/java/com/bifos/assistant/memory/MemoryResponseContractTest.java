@@ -19,6 +19,7 @@ import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryArchiving;
 import com.bifos.assistant.memory.application.MemoryForgetting;
 import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
+import com.bifos.assistant.memory.application.MemoryMerges;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
 import com.bifos.assistant.memory.domain.MemoryCollection;
@@ -60,6 +61,9 @@ class MemoryResponseContractTest {
     MemoryService memories;
 
     @Autowired
+    MemoryMerges merges;
+
+    @Autowired
     ContextAssembler context;
 
     @Autowired
@@ -97,7 +101,7 @@ class MemoryResponseContractTest {
         var currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenReturn(USER);
         mvc = MockMvcBuilders.standaloneSetup(
-            new MemoryController(memories, context, sources, currentUser, knowledge, provenance, archiving, forgetting),
+            new MemoryController(memories, context, sources, currentUser, knowledge, provenance, archiving, forgetting, merges),
             new MemoryDocumentController(memories, currentUser, knowledge, provenance),
             new MemoryMaintenanceController(maintenance, currentUser))
             .setControllerAdvice(new GlobalExceptionHandler())

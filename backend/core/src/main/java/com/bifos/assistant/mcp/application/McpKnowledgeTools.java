@@ -117,7 +117,7 @@ public class McpKnowledgeTools {
         CaptureOrigin source = caller.organizing() ? judge.organizeOriginOf(caller, replaces) : judge.originOf(caller, origin);
         KnowledgeResult result;
         try {
-            result = knowledge.write(caller.user(), new KnowledgeWriteRequest(
+            result = knowledge.write(caller.user(), caller.memoryAccess(memories::accessOf), new KnowledgeWriteRequest(
                 documentKey, strippedTitle, strippedContent, memoryId, origin.id(), origin.conversationId(), source.externalRead(),
                 source.marks(), strippedSummary, replaces), judge.organizeScopeOf(caller));
         } catch (DataIntegrityViolationException ex) {

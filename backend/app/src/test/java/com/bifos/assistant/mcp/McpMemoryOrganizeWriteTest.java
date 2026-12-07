@@ -170,6 +170,26 @@ class McpMemoryOrganizeWriteTest {
 
 
     @Test
+    @DisplayName("이미 옮긴 제안, 이미 합쳐 지우기 대기인 옛 기억, 없는 번호만 replaces 로 주면 출처 없는 쓰기로 거절하고 새 기억을 만들지 않는다")
+    void refusesWritesWhoseSourcesAreGone() throws Exception {
+        Long proposal = proposal("면접 날짜", "면접은 12월 10일", true);
+        Memory first = fact("아침 커피", "아침에는 라떼");
+        Memory second = fact("오후 차", "오후에는 녹차");
+        assertThat(call("memory_remember", remember("면접 일정", "면접은 12월 10일 오후").set("replaces", ids(proposal))).path("isError").asBoolean())
+            .isFalse();
+        assertThat(call("memory_remember", remember("음료 취향", "라떼와 녹차").set("replaces", ids(first.id(), second.id()))).path("isError")
+            .asBoolean()).isFalse();
+        List<Long> before = mine().stream().map(Memory::id).toList();
+
+        for (ArrayNode gone : List.of(ids(proposal), ids(first.id()), ids(Long.MAX_VALUE))) {
+            assertThat(text(call("memory_remember", remember("다시 쓴 기억", "옮길 것이 없다").set("replaces", gone))))
+                .contains("정리에서는 새 기억을 만들지 않는다");
+        }
+        assertThat(mine()).extracting(Memory::id).containsExactlyInAnyOrderElementsOf(before);
+    }
+
+
+    @Test
     @DisplayName("옛 기억을 합친 문서에는 CLEANUP 과 옛 문서의 표시만 붙고, 사람 질문이 없는 정리 실행 때문에 UNATTENDED 가 새로 붙지 않는다")
     void mergeKeepsOnlyInheritedMarks() throws Exception {
         Memory first = fact("아침 커피", "아침에는 라떼");

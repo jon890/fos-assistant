@@ -10,6 +10,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
+import com.bifos.assistant.memory.application.MemoryMerges;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
@@ -52,6 +53,9 @@ class MemoryDocumentTest {
 
     @Autowired
     MemoryService memories;
+
+    @Autowired
+    MemoryMerges merges;
 
     @Autowired
     KnowledgeDocuments knowledge;
@@ -247,7 +251,7 @@ class MemoryDocumentTest {
     @DisplayName("사람의 문서는 한 목록에 DOCUMENT 종류로 나온다")
     void documentIsListedAsDocumentKind() {
         Long id = createDocument().id();
-        MemoryController memoryController = new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null);
+        MemoryController memoryController = new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null, merges);
 
         assertThat(memoryController.readable()).filteredOn(view -> view.id().equals(id)).singleElement()
             .satisfies(view -> assertThat(view.kind()).isEqualTo("DOCUMENT"));
