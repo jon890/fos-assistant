@@ -21,7 +21,7 @@ covers: `docs/features/agent/plan-preview/spec.md`
 | REQ9 | 기한은 `planned_at`(마지막으로 만들거나 고친 시각)에서 24시간이다. 시작 API 와 도구는 그 계산으로 거절하고, 웹은 서버 시각으로 타이머를 걸어 새로 고치지 않아도 접는다. 1분 훑기가 기한이 지난 줄을 `UNSTARTED` 로 정리한다. 다른 말은 계획 줄을 건드리지 않는다. 아래 "기한" |
 | REQ10 | 사람이 없는 실행은 지금 `WorkDelegations.kindOf` 가 `PLAIN` 으로 보아 일을 만들지 않는다(큰 작업 카드 설계 DECISION14). `preview` 도 일을 만드는 실행만 받으므로 계획 카드가 생기지 않는다. 스펙 REQ10 의 인수 조건 문장을 지금 동작에 맞게 이 PR 에서 개정한다. 아래 "사람이 없는 실행" |
 | REQ11 | 품질 묶음 `plan-preview` 에 스펙 REQ11 의 네 문항을 둔다. 평가 실행기가 계획 카드를 화면과 같은 길로 누르거나 두게 하고, 시작하지 않은 계획을 끝난 일로 본다. 아래 "품질 평가" |
-| REQ12 | 시작 API 는 사용자 잠금 안에서 `start_requested_at is null and status = 'PLANNED'` 조건부 update 로 한 요청만 이기게 한다. 진 요청은 바뀐 카드를 돌려준다. 접힌 계획과 바뀐 계획(`plannedAt` 이 다름)은 시작하지 않는다 |
+| REQ12 | 시작 API 는 이미 시작했는지 보기, turn 잠금 잡기, 시작 요청 적기를 한 사용자 잠금 안에서 하고, 적기는 `start_requested_at is null and status = 'PLANNED'` 조건부 update 다. 뒤 요청은 앞 요청이 적은 상태를 읽어 바뀐 카드를 돌려준다. 접힌 계획과 바뀐 계획(`plannedAt` 이 다름)은 시작하지 않는다 |
 | REQ13 | 실제 시작은 시작 API(로그인 확인이 없는 계획)나 새 MCP 도구 `agent_plan_start`(로그인을 먼저 볼 계획)만 한다. `agent_plan_start` 는 사람이 단추를 누른 계획(`start_requested_at` 이 있음)만 받는다. 말로 시작하라고 하면 도구가 거절하고 단추를 눌러 달라는 안내를 돌려준다. 지금 있는 더하기와 다시 하기(`work_id`, `replaces`)도 시작하지 않은 계획에는 거절한다. 아래 "계획을 지키는 검사" |
 | REQ14 | 계획을 만들 때 비서가 `login_check: true` 를 주면, 시작 API 는 줄을 `WAITING` 으로 바꾸지 않고 `start_requested_at` 만 적은 뒤 사용자 메시지 없는 이어 가는 turn 을 연다. 그 turn 의 답은 계획 카드가 붙은 답의 이어짐이라 로그인 카드가 계획 카드 바로 아래에 뜬다. 로그인을 마치면 지금 이어 가기(큰 작업 카드 PR4)가 다시 turn 을 열고 비서가 `agent_plan_start` 를 부른다. 아래 "로그인을 먼저 볼 계획" |
 | REQ15 | 고르던 값은 웹 메모리에만 둔다. 시작 API 가 받은 값만 `conditions` 로 저장한다 |
@@ -158,15 +158,15 @@ stateDiagram-v2
 처리 순서는 이렇다.
 
 1. 요청자의 대화이고 그 대화의 일인지 본다. 아니면 `CONVERSATION_NOT_FOUND` 다(rule-49)
-2. 잠금을 잡기 전에 줄을 읽어, 이미 시작했거나 "시작 중"(`start_requested_at` 이 있음)이면 아무것도 바꾸지 않고 200 과 지금 일 카드를 준다. 로그인을 먼저 볼 계획을 두 번 누르면 두 번째 요청이 첫 요청의 turn 잠금에 막혀 바쁨으로 거절되지 않게 하려는 것이다
-3. `loginCheck` 가 참이면 먼저 turn 을 열 수 있는지 본다. 배포가 새 실행을 받는지 보고 대화 turn 잠금을 잡는다. 지금 `HandoffLoginContinuation.resume` 이 같은 순서다. 못 잡으면 아무것도 바꾸지 않고 거절한다
-4. 사용자 잠금 안에서 열린 계획인지, `plannedAt` 이 같은지, 질문마다 값이 있는지 본다
-5. 모든 줄에 `start_requested_at = now` 를 `status = 'PLANNED' and start_requested_at is null and planned_at = ? and planned_at > now - 24시간` 조건으로 적는다. 바꾼 줄이 없으면 진 요청이고, 3 에서 잡은 turn 잠금을 turn 없이 놓는다. 진 요청도 200 과 지금 일 카드다
-6. `known` 과 고른 값으로 조건 줄을 만들어 `work_plan_text.conditions` 에 적는다. 같은 트랜잭션이다
-7. `loginCheck` 가 거짓이면 같은 트랜잭션에서 모든 줄을 `WAITING` 으로 바꾸고 `queued_at` 을 새로 적은 뒤, 잠금을 놓고 차례 정하기를 부른다
-8. `loginCheck` 가 참이면 3 에서 잡은 잠금으로 아래 "로그인을 먼저 볼 계획" 의 시작 turn 을 돌린다
+2. 사용자 잠금(`UserExecutionLimiter.underUserLock`)을 잡는다. 3 부터 6 까지가 이 잠금 안이고 트랜잭션 밖에서 잡는다. 같은 계획의 시작 요청은 여기서 한 줄로 선다
+3. 최신 줄을 읽어, 이미 시작했거나 "시작 중"(`start_requested_at` 이 있음)이면 아무것도 바꾸지 않고 200 과 지금 일 카드를 준다. 다음으로 열린 계획인지, `plannedAt` 이 같은지, 질문마다 값이 있는지 본다
+4. `loginCheck` 가 참이면 turn 을 열 수 있는지 본다. 배포가 새 실행을 받는지 보고 대화 turn 잠금을 잡는다. 지금 `HandoffLoginContinuation.resume` 이 같은 순서다. 둘 다 기다리지 않고 바로 성패가 나고, turn 자리를 세는 `acquireTurn` 은 같은 사용자 잠금을 다시 잡으므로(`ReentrantLock`) 안에서 불러도 막히지 않는다. 못 잡으면 아무것도 바꾸지 않고 거절한다
+5. 한 트랜잭션에서 모든 줄에 `start_requested_at = now` 를 `status = 'PLANNED' and start_requested_at is null and planned_at = ? and planned_at > now - 24시간` 조건으로 적고, `known` 과 고른 값으로 만든 조건 줄을 `work_plan_text.conditions` 에 적는다. `loginCheck` 가 거짓이면 같은 트랜잭션에서 모든 줄을 `WAITING` 으로 바꾸고 `queued_at` 을 새로 적는다. 바꾼 줄이 없으면(잠금 밖의 기한 정리가 먼저 접었다) 4 에서 잡은 turn 잠금을 turn 없이 놓고 409 `PLAN_CLOSED` 다
+6. 트랜잭션을 커밋한 뒤 사용자 잠금을 놓는다
+7. `loginCheck` 가 거짓이면 차례 정하기를 부른다
+8. `loginCheck` 가 참이면 4 에서 잡은 잠금으로 아래 "로그인을 먼저 볼 계획" 의 시작 turn 을 돌린다
 
-turn 을 열 수 있는지 먼저 보므로 시작 요청을 적었다가 되돌리는 일이 없다. 다른 기기가 그 사이 "시작 중" 을 잠깐 보는 일도 없다.
+두 기기가 함께 누르면 뒤 요청은 2 에서 앞 요청이 6 까지 마치기를 기다린다. 그래서 뒤 요청은 3 에서 커밋된 `start_requested_at` 을 읽고 200 과 "시작 중" 카드를 받는다. 앞 요청이 쥔 turn 잠금에 닿지 않으므로 바쁨으로 거절되지 않는다(rule-68). turn 을 열 수 있는지 시작 요청을 적기 전에 보므로 적었다가 되돌리는 일이 없고, 다른 기기가 그 사이 "시작 중" 을 잠깐 보는 일도 없다. 잠금 안에서는 Hermes 를 부르거나 기다리지 않는다는 `underUserLock` 의 약속도 지킨다.
 
 | 결과 | 응답 |
 | --- | --- |
@@ -175,7 +175,7 @@ turn 을 열 수 있는지 먼저 보므로 시작 요청을 적었다가 되돌
 | 기한이 지났거나, 접혔거나, 열린 계획이 아니다 | 409 `PLAN_CLOSED`, 지금 일 카드 |
 | `plannedAt` 이 다르다 | 409 `PLAN_CHANGED`, 지금 일 카드. 웹은 새 계획을 그리고 같은 `key` 의 값을 둔다 |
 | 빈 질문이 있다 | 400 `VALIDATION_FAILED` |
-| 시작 turn 을 열 수 없다 | 이미 시작 중인 계획은 2 에서 200 으로 끝나므로 여기 오지 않는다. 대화에 다른 turn 이 돌면 409 `CONVERSATION_BUSY`, 배포 중이면 지금 코드와 같은 `SERVICE_UPDATING`. 계획은 "시작 전" 그대로다 |
+| 시작 turn 을 열 수 없다 | 이미 시작 중인 계획은 3 에서 200 으로 끝나므로 여기 오지 않는다. 대화에 다른 turn 이 돌면 409 `CONVERSATION_BUSY`, 배포 중이면 지금 코드와 같은 `SERVICE_UPDATING`. 계획은 "시작 전" 그대로다 |
 
 웹은 계획이 붙은 답이 아직 흐르는 동안 "이대로 시작" 을 막는다. 그 답의 turn 이 대화 잠금을 쥐고 있어 로그인을 먼저 볼 계획은 늘 바쁨으로 거절되고, 사용자가 답을 다 읽기 전에 누르는 일도 막는다.
 
@@ -327,7 +327,7 @@ flowchart TD
 
 ## 실패와 일관성
 
-- **두 번 누르기, 두 기기.** 시작 요청은 사용자 잠금 안의 조건부 update 한 번이라 한 요청만 이긴다. 진 요청은 지금 카드를 받아 같은 화면이 된다. `agent_plan_start` 도 `status = 'PLANNED'` 조건부 update 라 두 번 불려도 한 번만 `WAITING` 이 된다.
+- **두 번 누르기, 두 기기.** 시작 요청은 이미 시작했는지 보기부터 시작 요청 적기까지 사용자 잠금 하나 안에서 하므로 한 요청만 이긴다. 뒤 요청은 앞 요청이 커밋한 상태를 읽고 지금 카드를 받아 같은 화면이 된다. 로그인을 먼저 볼 계획도 뒤 요청이 turn 잠금에 닿기 전에 "시작 중" 을 읽는다. `agent_plan_start` 도 `status = 'PLANNED'` 조건부 update 라 두 번 불려도 한 번만 `WAITING` 이 된다.
 - **고치기와 시작이 겹친다.** 둘 다 사용자 잠금 안에서 `start_requested_at is null` 을 본다. 시작이 먼저면 고치기가 거절된다. 고치기가 먼저면 `planned_at` 이 바뀌어 옛 화면의 시작은 `PLAN_CHANGED` 다.
 - **기한과 시작이 겹친다.** 시작의 조건부 update 가 기한을 조건에 넣어 판정 뒤 기한이 지나도 시작하지 않는다. 훑기의 기한 정리도 `status = 'PLANNED'` 와 기한을 조건으로 해 그 사이 시작한 줄을 접지 않는다.
 - **시작 turn 이 실패한다.** turn 이 실패로 끝나도 시작 turn 을 돌린 자리의 `finally` 가 "시작 전" 으로 되돌린다. 서버가 turn 도중 다시 떠 그 판정이 돌지 못하면 계획은 "시작 중" 으로 남고, 누른 때부터 24시간 뒤 훑기가 접는다. 다시 뜨는 일은 드물고 사람이 말로 그만두게 할 수도 있어 따로 되살리지 않는다.
@@ -349,7 +349,7 @@ flowchart TD
 | REQ8 | 통합 테스트: 같은 `work_id` 로 고치면 일 번호가 같고 줄이 바뀌며 `planned_at` 이 새로 적힌다. `planChoices` 가 Hermes 입력에 들고 `chat_message` 에 남지 않는다. 브라우저 테스트: "고칠게요" 가 입력창을 채우고 인용 상자가 붙으며 대화에 계획 카드가 하나다 |
 | REQ9 | 통합 테스트(시계 고정): 23시간째 고치면 그때부터 24시간, 기한 뒤 시작과 고치기는 `PLAN_CLOSED`, 훑기 뒤 줄이 `UNSTARTED` 이고 열린 일 목록에서 빠진다. 웹 단위 테스트: 기한 판정. 브라우저 테스트: 저장 시각을 25시간 전으로 바꾼 응답에서 "시작하지 않았어요" |
 | REQ10 | 통합 테스트: 예약 작업 turn 과 먼저 살펴보기가 `preview` 로 부른 `agent_delegate_steps` 는 지금 `WorkDelegations.create` 처럼 거절되고 계획 줄이 생기지 않는다 |
-| REQ12 | 통합 테스트: 같은 계획에 시작 요청 둘을 동시에 보내면 `WAITING` 전이가 한 번이고 실행이 한 벌이다. 접힌 계획과 `plannedAt` 이 다른 요청은 시작하지 않는다. `agent_plan_start` 를 두 번 불러도 한 번이다. 로그인을 먼저 볼 계획에 시작 요청 둘을 보내면 둘 다 200 이고 시작 turn 은 하나다. 두 번째 요청이 첫 요청의 시작 turn 이 도는 동안 와도 바쁨이 아니라 "시작 중" 카드다 |
+| REQ12 | 통합 테스트: 같은 계획에 시작 요청 둘을 동시에 보내면 `WAITING` 전이가 한 번이고 실행이 한 벌이다. 접힌 계획과 `plannedAt` 이 다른 요청은 시작하지 않는다. `agent_plan_start` 를 두 번 불러도 한 번이다. 로그인을 먼저 볼 계획에 시작 요청 둘을 동시에 보내면(앞 요청이 turn 잠금을 잡고 시작 요청을 적기 전에 뒤 요청이 들어오는 순서를 래치로 만든다) 둘 다 200 이고 시작 turn 은 하나다. 두 번째 요청이 첫 요청의 시작 turn 이 도는 동안 와도 바쁨이 아니라 "시작 중" 카드다 |
 | REQ13 | 통합 테스트: 단추를 누르지 않은 계획의 `agent_plan_start` 는 거절되고 줄은 `PLANNED` 다. 계획에 `preview` 없는 `work_id` 더하기와 `replaces` 는 거절되고 줄이 `WAITING` 이 되지 않는다. 계획에 줄 그만두기 API 를 부르면 계획 전체가 접힌다. 완료한 일 목록과 할 일 셈에 계획 카드가 없다. 품질 묶음이 비서의 안내를 본다 |
 | REQ14 | 통합 테스트(가짜 Hermes): `login_check` 계획을 시작하면 줄은 `PLANNED` 이고 카드는 `STARTING` 이며, 사용자 메시지 없이 이어 가는 turn 이 열리고 그 답이 계획 답의 이어짐이다. 가짜 Hermes 가 `agent_plan_start` 를 부르면 `WAITING` 이 된다. 그 turn 이 아무것도 하지 않고 끝나면 "시작 전" 으로 돌아온다. 로그인 카드가 열린 동안 사용자가 다른 질문을 보내 그 turn 이 닫혀도 "시작 중" 그대로다. 대화가 바쁘면 `CONVERSATION_BUSY` 이고 계획 줄이 바뀌지 않는다. 브라우저 테스트: "시작 중" 과 단추가 사라진 모양 |
 | REQ15 | 브라우저 테스트: 칩을 고른 뒤 새로 고치면 고르지 않은 상태다 |
