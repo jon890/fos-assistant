@@ -10,6 +10,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
@@ -31,6 +32,7 @@ import org.hibernate.type.SqlTypes;
 @Entity
 @Table(
     name = "product_offer",
+    indexes = @Index(name = "idx_product_offer_user", columnList = "user_id"),
     uniqueConstraints = {
         @UniqueConstraint(name = "uk_product_offer_public_id", columnNames = "public_id"),
         @UniqueConstraint(name = "uk_product_offer_dedupe_key", columnNames = "dedupe_key")
