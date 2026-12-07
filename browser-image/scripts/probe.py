@@ -14,6 +14,7 @@ CI 의 이미지 검사와 사람이 하는 로컬 측정이 함께 쓴다. 우�
 import argparse
 import ipaddress
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -287,8 +288,10 @@ def main():
         if identifier:
             docker("rm", "-f", identifier)
         # 이미지 사용자 소유로 남은 프로필 파일은 호스트 사용자가 지우지 못할 수 있어 컨테이너 안에서 지운다.
-        subprocess.run(["docker", "run", "--rm", *QUIET, "--user", "0", "--entrypoint", "find", "-v", directory + ":" + args.profile_dir,
-                        args.image, args.profile_dir, "-mindepth", "1", "-delete"], check=False)
+        # 폴더 자체도 호스트 사용자에게 돌려준다. Linux 의 /tmp 는 sticky 라 주인만 폴더를 지울 수 있다.
+        mount_back = ["docker", "run", "--rm", *QUIET, "--user", "0", "-v", directory + ":" + args.profile_dir]
+        subprocess.run([*mount_back, "--entrypoint", "find", args.image, args.profile_dir, "-mindepth", "1", "-delete"], check=False)
+        subprocess.run([*mount_back, "--entrypoint", "chown", args.image, f"{os.getuid()}:{os.getgid()}", args.profile_dir], check=False)
         Path(directory).rmdir()
         docker("network", "rm", network)
 
