@@ -6,7 +6,7 @@
 
 covers: `backend/core/src/main/java/com/bifos/assistant/quality/application/EvalRunner.java`, `backend/core/src/main/java/com/bifos/assistant/quality/application/QualityRunSlot.java`, `backend/core/src/main/java/com/bifos/assistant/quality/application/ScenarioRunner.java`, `backend/core/src/main/java/com/bifos/assistant/quality/application/EvalService.java`
 
-관리자는 품질 화면의 시나리오 절이나 관리자 API로 대화와 할 일 카드 시나리오를 골라 돌리고 단계별 결과와 모델 호출 수를 읽을 수 있다. 외부 서비스, 브리핑, 휴대폰 화면, 하루 한 번 예약과 알림, 평가 전용 그룹의 두 사용자 환경과 사람 없는 실행 확인은 후속 범위다.
+관리자는 품질 화면의 시나리오 절이나 관리자 API로 대화와 할 일 카드 시나리오를 골라 돌리고 단계별 결과와 모델 호출 수를 읽을 수 있다. 외부 서비스, 브리핑, 휴대폰 화면, 하루 한 번 예약과 알림, 사람 없는 실행 확인은 후속 범위다.
 
 ## 정의 파일
 
