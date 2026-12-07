@@ -10,12 +10,14 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
@@ -97,6 +99,9 @@ class McpPlanToolsTest {
     @BeforeEach
     void setUp() {
         ((StubHermesRunsClient)hermes).reset();
+        // 시작한 일의 실행이 끝을 받아 RUNNING 으로 남지 않게 한다. 남으면 같은 DB 를 쓰는 다음 테스트 클래스의 정리가 기다리다 실패한다
+        ((StubHermesRunsClient)hermes).willAnswer(command -> HermesRunResult.of("run-" + UUID.randomUUID(), command.sessionId(), "completed",
+            "맡은 일의 답", "example-model", "example-provider", new TokenUsage(3L, 0L, 2L, 5L)));
         jdbc.update("DELETE FROM delegated_subtask");
         McpCallSigner.clearRuns(jdbc, List.of(SHARED, profileOf(TARGET_CODE)));
         agents.findByCode(TARGET_CODE).ifPresent(agents::delete);
@@ -114,8 +119,10 @@ class McpPlanToolsTest {
         release.countDown();
         // 하위 작업 실행은 가상 스레드에서 돈다. 다음 검사의 준비가 줄을 지우기 전에 끝나야 한다
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-        while (executions.findAll().stream().anyMatch(row -> row.status() == ExecutionStatus.RUNNING && row.subtaskId() != null)
-            && System.nanoTime() < deadline) {
+        while (executions.findAll().stream().anyMatch(row -> row.status() == ExecutionStatus.RUNNING && row.subtaskId() != null)) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("도는 하위 작업 실행이 10초 안에 끝나지 않았다");
+            }
             Thread.sleep(20);
         }
         jdbc.update("DELETE FROM delegated_subtask");
