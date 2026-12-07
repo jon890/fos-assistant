@@ -1,4 +1,16 @@
 /**
+ * 답 중 보낸 글의 판단 상태다(mid-turn-message 설계 「대기 글의 판단 상태」). 판단하지 않은 글은 없다.
+ * 계약 `PendingJudgment` 와 같은 값이다.
+ */
+export type PendingJudgment =
+  | "JUDGING"
+  | "LATER"
+  | "CARRY"
+  | "STOPPING"
+  | "STOPPING_THEN_SEND"
+  | "SEND_FIRST";
+
+/**
  * 답이 오는 동안 보내 Control Plane 이 쌓아 둔 글 하나다.
  *
  * <p>`messageId` 는 이미 대화에 steer 말풍선으로 보인 글의 그 메시지 번호다. `steering` 은 도는 실행에 끼워 넣는
@@ -10,6 +22,8 @@ export type PendingMessage = {
   createdAt: string;
   messageId?: number | null;
   steering?: boolean;
+  /** 답 중 글 판단 상태다. 판단하지 않은 글이나 옛 서버 응답에는 없다 */
+  judgment?: PendingJudgment | null;
   /** 지난 선택 카드에 한 답이면 그 카드가 든 답의 번호다. 대기 말풍선이 인용 상자를 그린다(open-ask-cards 설계) */
   replyMessageId?: number | null;
 };
@@ -116,20 +130,33 @@ export function enqueuePending(
 }
 
 /**
- * 입력창 위 상자에 그릴 글을 고른다. steer 를 켠 설치의 글만 이 상자가 그린다(instant-bubble 설계 DECISION9).
- *
- * <p>끼우는 중인 글과, 멈춘 줄의 이미 steer 말풍선으로 보인 글이다. 멈추지 않은 줄의 말풍선 글은 곧 다음 차례로 가므로 그리지 않는다.
- * 보통 대기 글은 대화 맨 아래 대기 말풍선(`isQueuedBubbleItem`)이 그린다.
+ * 멈춘 줄에 남은, 이미 steer 말풍선으로 보인 글이다. 그 행 말풍선이 「보내기 취소」 와 「보내기」 를 그린다
+ * (mid-turn-message 설계 「화면(화면 PR)」 의 입력창 위 상자). 멈추지 않은 줄의 말풍선 글은 곧 다음 차례로 가므로 고르지 않는다.
  */
-export function steerBoxItems(queue: PendingQueue): PendingMessage[] {
-  return queue.items.filter(
-    (item) => item.steering === true || (queue.held && item.messageId != null),
-  );
+export function heldSteerItems(queue: PendingQueue): PendingMessage[] {
+  return queue.held ? queue.items.filter((item) => item.messageId != null) : [];
 }
 
-/** 대화 맨 아래 대기 말풍선으로 그릴 보통 대기 글이다. steer 말풍선이 있거나 끼우는 중인 글은 아니다 */
+/**
+ * 대화 맨 아래 대기 말풍선으로 그릴 대기 글이다. 끼우는 중인 글도 「확인하는 중」 말풍선으로 그린다.
+ * 이미 steer 말풍선이 있는 글은 그 말풍선이 보이므로 뺀다
+ */
 export function isQueuedBubbleItem(item: PendingMessage): boolean {
-  return item.messageId == null && item.steering !== true;
+  return item.messageId == null;
+}
+
+/**
+ * 판단을 기다리거나 멈추는 중인 글이 있다. 그동안 입력창의 새 글은 바로 보내지 않고 대기 경로로 보내, 판단을 기다리는 글보다
+ * 먼저 차례를 열지 않게 한다(mid-turn-message 설계 「화면(화면 PR)」 의 보내기 경로).
+ */
+export function hasUnsettledJudgment(queue: PendingQueue): boolean {
+  return queue.items.some(
+    (item) =>
+      item.steering === true ||
+      item.judgment === "JUDGING" ||
+      item.judgment === "STOPPING" ||
+      item.judgment === "STOPPING_THEN_SEND",
+  );
 }
 
 export function cancelPending(
@@ -139,6 +166,22 @@ export function cancelPending(
   return call<null>(`${pendingPath(conversationId)}/${pendingId}`, {
     method: "DELETE",
   });
+}
+
+/**
+ * 「답이 끝나면 할게요」 로 둔 글 하나를 도는 답에 넣는다(mid-turn-message 스펙 DECISION3). 결과는 `pending`, `steer` 사건으로 온다.
+ * 답이 이미 끝났으면 서버가 바꾸지 않고 줄을 돌려준다.
+ */
+export function steerPending(
+  conversationId: string,
+  pendingId: number,
+): Promise<PendingResult<PendingQueue>> {
+  return call<PendingQueue>(
+    `${pendingPath(conversationId)}/${pendingId}/steer`,
+    {
+      method: "POST",
+    },
+  );
 }
 
 export function sendPending(
