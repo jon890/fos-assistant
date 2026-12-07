@@ -30,7 +30,7 @@ class LoginJudgeTest {
 
 
     private static LoginJudgeAsk ask(Long origin, List<String> held) {
-        return new LoginJudgeAsk(7L, origin, false, JudgeQuestion.AFTER_SUBMIT, "example.com", null, LoginStep.CREDENTIALS, true, held);
+        return new LoginJudgeAsk(7L, origin, false, JudgeQuestion.AFTER_SUBMIT, "example.com", null, LoginStep.CREDENTIALS, true, null, held);
     }
 
 
@@ -56,6 +56,39 @@ class LoginJudgeTest {
             .contains("\"question\":\"after_submit\"").contains("\"previousStep\":\"credentials\"");
         assertThat(run.input().indexOf("</external-data>")).as("화면 글이 감싸기를 닫지 못한다").isEqualTo(run.input().lastIndexOf("</external-data>"));
         assertThat(run.toString()).doesNotContain("external-data");
+    }
+
+
+    @Test
+    @DisplayName("끝 확인은 로그인 탭과 처음 주소 화면을 한 감싸기로 함께 보내고 두 화면 모두 쥔 값을 가리며, 답의 번호는 처음 주소 화면으로 확인한다")
+    void endCheckSendsBothScreensMasked() {
+        LoginScreenDigest start = new LoginScreenDigest("https://login.example.com/home", "홈",
+            2, List.of(new LoginScreenDigest.Text(0, "fos-test-user 님 환영합니다")), List.of(new LoginScreenDigest.Element(5, "a", "", "", "내 정보")),
+            List.of());
+        LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, true, JudgeQuestion.END_CHECK, "example.com", null, LoginStep.SETTLED, true, null,
+            List.of("fos-test-user"));
+
+        Optional<LoginJudgment> judged = judge("{\"login\": false}").judgeEnd(ask, SCREEN, start);
+
+        assertThat(judged).map(LoginJudgment::login).contains(false);
+        LoginJudgeRun run = runs.getFirst();
+        assertThat(run.child()).isTrue();
+        assertThat(run.input()).doesNotContain("fos-test-user").contains("\"question\":\"end_check\"").contains("\"loginTab\"")
+            .contains("\"startPage\"").contains("환영합니다");
+        assertThat(run.input().indexOf("</external-data>")).isEqualTo(run.input().lastIndexOf("</external-data>"));
+        // 로그인 탭 화면에만 있는 번호(1)는 처음 주소 화면의 답으로 받지 않는다
+        assertThat(judge("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}").judgeEnd(ask, SCREEN, start)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("기억한 간편 로그인 글이 있으면 판단 맥락에 넣는다")
+    void rememberedLabelInContext() {
+        LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, "카카오로 로그인", List.of());
+
+        judge(null).judge(ask, SCREEN);
+
+        assertThat(runs.getFirst().input()).contains("\"rememberedProvider\":\"카카오로 로그인\"");
     }
 
 

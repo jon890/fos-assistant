@@ -244,7 +244,7 @@ PR8 과 PR9 는 판단을 모델로 옮기고 경계는 지금 자리에 둔다(
 
 `history` 는 `{"days": [...], "attempts": [...]}` 다(설계 DECISION12).
 
-- `days` 는 날(UTC 날짜)과 종류, 까닭이 같은 사건을 한 항목 `{day, kind, result, count, lastAt}` 으로 묶는다. `kind` 는 `SAVED`, `REPLACED`, `DELETED`, `USED`, `FAILED`, `BLOCKED`, `result` 는 고정 까닭 코드(`wrong_password`, `wrong_unsure`, `needs_human`, `timeout`, `rate_limited`, `not_login_page`, `unrelated_run`, `site_blocked`)다
+- `days` 는 날(UTC 날짜)과 종류, 까닭이 같은 사건을 한 항목 `{day, kind, result, count, lastAt}` 으로 묶는다. `kind` 는 `SAVED`, `REPLACED`, `DELETED`, `USED`, `FAILED`, `BLOCKED`, `result` 는 고정 까닭 코드(`wrong_password`, `wrong_unsure`, `needs_human`, `timeout`, `rate_limited`, `not_login_page`, `unrelated_run`, `site_blocked`, `method_missing`, `judged_not_login`)다. `judged_not_login` 은 경계는 맞는데 판단이 로그인 화면이 아니라고 봐 값을 풀지 않은 다시 로그인이고 알림을 내지 않는다("PR8 다시 로그인과 기억한 방식")
 - 항목 수는 90일 × 종류와 까닭의 쌍 수로 묶여 넘칠 수 없다. 막은 꺼내기가 몰려도 그날 그 까닭의 `count` 만 늘어 사용 기록을 밀어내지 않는다. 그래서 개수로 자르지 않고 90일로만 자른다
 - `attempts` 는 최근 1시간에 실제로 운전기를 돌린 시각이다. 상한 판정(「PR3 꺼내기 전 확인」 의 4)이 이것만 센다. 1시간이 지난 것은 더할 때 뺀다
 - 아이디, 비밀번호, 대화와 실행 번호, 화면 글을 담지 않는다(스펙 DECISION8, REQ15)

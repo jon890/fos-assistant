@@ -195,7 +195,7 @@ public class BriefingResumeJudge {
         if (revisit != null && revisit.state() != RevisitState.OPEN) {
             return switch (revisit.state()) {
                 case CONVERSATION_GONE, CARD_STOPPED -> Branch.STOPPED;
-                case FAILED, UNATTENDED -> Branch.FINISHED;
+                case FAILED, UNATTENDED, LATER_SUCCEEDED -> Branch.FINISHED;
                 case RUNNING, ANSWERED, EXPIRED_CONTINUED, OPEN -> Branch.RUNNING;
             };
         }

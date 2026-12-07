@@ -169,20 +169,30 @@ class ProactiveCheckResults {
 
     /**
      * 아침 브리핑의 답이다. 결과 블록을 읽지 않고 답을 그대로 보통 답 하나로 남긴다. 앞뒤 공백을 뗀 답이 {@link #SILENT} 와 같거나 비면
-     * 대화와 알림을 남기지 않는다(spec DECISION42). 멈춘 일이 있으면 그 줄을 첫 줄 목록 결과 블록 맨 앞에 두고 늘 남긴다.
+     * 대화와 알림을 남기지 않는다(spec DECISION42). 멈춘 일이 있으면 그 줄을 첫 줄 목록 결과 블록 맨 앞에 두고 늘 남긴다. 모델이 모든 멈춘
+     * 일을 끝났다고 표시했으면 멈춘 일이 없는 브리핑과 같게 정한다.
      */
     CheckAnswer briefingAnswer(String output, BriefingContext context) {
-        String answer = output == null ? "" : output.strip();
         String fallback = context.lines().stream()
             .flatMap(plugin -> plugin.lines().stream().filter(line -> !line.reference())
                 .map(line -> plugin.title() + ": " + line.text()))
             .collect(Collectors.joining("\n"));
+        String reply = output;
         if (!context.stops().isEmpty()) {
-            // 멈춘 일은 빈 답이어도 남긴다. 다시 만들기는 결과 전달 turn 만 빼므로 드물게 다음 버전이 생길 수 있어, 이어 하기는
-            // 이 첫 버전에서 항목을 찾는다(resume-yesterday 설계 "답 고치기").
-            outcome = CheckOutcome.FINDINGS;
-            return new CheckAnswer(BriefingStopLines.apply(output, context.stops(), fallback), false, false);
+            Set<String> done = BriefingStopLines.doneIds(output, context.stops());
+            if (!done.isEmpty()) {
+                log.info("브리핑이 끝난 멈춘 일을 뺐다 checkId={} ids={}", check.id(), done.stream().sorted().toList());
+            }
+            String fixed = BriefingStopLines.apply(output, context.stops(), fallback);
+            if (done.size() < context.stops().size()) {
+                // 멈춘 일은 빈 답이어도 남긴다. 다시 만들기는 결과 전달 turn 만 빼므로 드물게 다음 버전이 생길 수 있어, 이어 하기는
+                // 이 첫 버전에서 항목을 찾는다(resume-yesterday 설계 "답 고치기").
+                outcome = CheckOutcome.FINDINGS;
+                return new CheckAnswer(fixed, false, false);
+            }
+            reply = fixed;
         }
+        String answer = reply == null ? "" : reply.strip();
         if (answer.isEmpty() || SILENT.equals(answer)) {
             if (fallback.isEmpty()) {
                 outcome = CheckOutcome.NOTHING_NEW;
@@ -192,7 +202,7 @@ class ProactiveCheckResults {
             return new CheckAnswer(fallback, false, false);
         }
         outcome = CheckOutcome.FINDINGS;
-        return new CheckAnswer(output, false, false);
+        return new CheckAnswer(reply, false, false);
     }
 
 

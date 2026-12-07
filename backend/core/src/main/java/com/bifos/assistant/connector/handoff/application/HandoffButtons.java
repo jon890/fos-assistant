@@ -92,6 +92,9 @@ public class HandoffButtons {
         if (action.handoff().closedAt() != null) {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
+        if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN) {
+            logins.confirmApproval(user.id(), handoffId);
+        }
         if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN
             && ServiceConnectArgs.of(action).filter(ServiceConnectArgs::forPlugin).isPresent()) {
             // 칸이 없는 플러그인의 로그인을 마쳤다. 연결이 쓸 수 있는 상태가 되게 확인 도구를 한 번 더 돈다. 아직 로그인 전이면 아래가 이어 가 비서가 화면을 본다

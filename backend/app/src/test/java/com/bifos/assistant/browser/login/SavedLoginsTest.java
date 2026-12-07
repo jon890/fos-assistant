@@ -476,6 +476,11 @@ class SavedLoginsTest {
         // 같은 단추로 다시 마치면 기록을 더하지 않고, 다른 단추면 바꾼 것으로 남는다
         savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
         assertThat(kinds(repository.findByUserIdAndSite(owner, "oliveyoung.co.kr").orElseThrow())).containsExactly(SavedLoginEvent.SAVED);
+        // site 가 없던 옛 기록에 같은 글의 단추로 제공자 등록 도메인을 채워도 기록을 더하지 않는다
+        savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr",
+            LoginMethod.provider(KAKAO.label(), KAKAO.name(), "kakao.com", KAKAO.options()));
+        assertThat(savedLogins.method(owner, "oliveyoung.co.kr").orElseThrow().providerSite()).isEqualTo("kakao.com");
+        assertThat(kinds(repository.findByUserIdAndSite(owner, "oliveyoung.co.kr").orElseThrow())).containsExactly(SavedLoginEvent.SAVED);
         savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO.choose(NAVER_LABEL).orElseThrow());
         assertThat(savedLogins.method(owner, "oliveyoung.co.kr").orElseThrow().name()).isEqualTo("네이버");
         assertThat(kinds(repository.findByUserIdAndSite(owner, "oliveyoung.co.kr").orElseThrow()))

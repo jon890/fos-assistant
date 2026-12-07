@@ -48,9 +48,9 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 ### PR1 주인 등급과 기본 켜기
 
 - `AgentToolPolicy`: `OWNER_TOOLSETS` 에 `terminal`, `file`, `code_execution`, `image_gen`, `video_gen` 을 더하고 `ADMIN_TOOLSETS` 에서 뺀다. `vision` 은 이미 주인 등급이다. `SANDBOX_TOOLSETS` 와 `PRIVATE_ONLY_TOOLSETS` 는 PR2 전까지 그대로라 그룹 공개 에이전트에는 아직 켜지 못한다.
-- 기본 켜기 경로: `AgentLifecycleService.provisionAgent`, `AgentAdminService.create`, 플러그인 전문 에이전트 만들기([ADR-20261201 / specialist-sandbox](../../../adr/ADR-20261201-specialist-sandbox.md) 의 경로)가 커밋 뒤 `AgentDefaultToolsets.apply` 를 부른다. 전문 에이전트는 지금처럼 연결을 붙이기 전에 켠다. 대시보드가 붙일 때의 셸 설정으로 스킬 설치를 정하기 때문이다. 셸 실행 공간을 선언한 플러그인의 전문 에이전트는 운영 목록과 상관없이 셸 계열을 켜는 지금 판정(`SpecialistAgentCreator` 의 `SHELL_TOOLSETS`)을 남긴다. 운영자가 목록에서 셸을 빼도 그 플러그인의 스킬 설치가 깨지지 않게 하려는 것이다.
-- 운영 설정 기본값(`assistant.people.default-toolsets`)은 평가 사용자의 기본 비서(`EvaluationUserService`)도 쓴다. 평가가 실제 사용자와 같은 도구로 돌게 하려는 의도라 그대로 둔다. 기본값은 격리된 도구 전체(`web`, `vision`, `todo`, `clarify`, `skills`, `delegation`, `terminal`, `file`, `code_execution`, `image_gen`, `video_gen`)로 바꾼다. 운영자가 빼면 새 에이전트에 켜지지 않는다(스펙 DECISION8). 그룹 공개로 만드는 에이전트는 지금의 `allowedFor` 가 실행 공간 도구를 뺀다.
-- 실행 공간을 쓰지 못할 때: 지금 `write` 의 대체 쓰기가 실행 공간 도구를 빼고 나머지를 켠다. `image_gen` 만 지금처럼 다시 시도 표시를 남긴다. 셸 계열은 다시 시도하지 않고 주인이 화면에서 켤 때까지 꺼져 있다(REQ1).
+- 기본 켜기 경로. 첫 로그인 기본 비서, 사용자와 관리자가 등록한 에이전트, 플러그인 전문 에이전트는 같은 운영 기본 목록을 쓴다. 전문 에이전트는 연결을 붙이기 전에 도구를 켠다. 대시보드가 붙일 때의 셸 설정으로 스킬 설치를 정하기 때문이다. 셸 계열은 운영 기본 목록에 항상 포함되므로 `SpecialistAgentCreator` 는 플러그인 선언에 따라 목록을 바꾸지 않는다.
+- 운영 기본 목록(`assistant.people.default-toolsets`). `PeopleProperties` 는 입력한 이름을 검사하고 빠진 셸 계열(`terminal`, `file`, `code_execution`)을 채운다. 목록이 비어 있거나 설정이 없어도 셸 계열은 들어간다(DECISION32). 설정 파일의 기본값은 격리된 도구 전체다. 평가 사용자의 기본 비서(`EvaluationUserService`)도 같은 목록을 쓴다. 그룹 공개 에이전트에는 공개 범위가 허용하는 도구만 켠다.
+- 실행 공간을 쓰지 못할 때는 실행 공간 도구를 빼고 나머지를 켠다. `FirstAgentCreator` 는 그림 만들기가 기본 목록에 있으면 재시도 목록에 올리고, Control Plane 이 실행 공간을 쓸 수 있을 때 그 도구를 다시 켠다(DECISION33). 새 에이전트에 빠진 다른 실행 공간 도구는 주인이 화면에서 켠다(REQ1).
 - (2026-12-05 에 관리자 수정 경로는 없앴다. `AgentUserPurge.transferGroupAgents` 만 남았다) 주인 바꾸기: `AgentAdminService.update` 와 `AgentUserPurge.transferGroupAgents` 의 `requireOwnerChangeSafe` 를 지웠다. 실행 공간 주인 키는 지금처럼 주인이 있으면 `u<주인 번호>` 다. 주인이 바뀌면 에이전트 행을 잠근 트랜잭션 안에서, 거절될 수 있는 검사를 모두 마친 뒤 `AgentLifecycleService.rewriteSandboxForOwner` 가 실행 공간 도구가 켜진 경우 새 키로 `writeApiServerInSandbox` 를 부른다. plugin 은 도구 목록을 쓸 때 실행 공간 설정과 스크립트 스킬 마운트를 새 키로 다시 쓰므로 스킬은 따로 다시 올리지 않는다. 정책 밖이라 다시 쓰지 못하면 주인 바꾸기를 `AGENT_SANDBOX_UNAVAILABLE` 로 거절한다. 사진 계열만 켜진 에이전트도 같은 경로다. 사진 첨부는 실행 때 `sandboxOwner()` 로 고르므로 셸이 없는 에이전트는 다음 실행에 새 주인 것만 붙는다.
 - 실행 공간 키를 바꾸는 쓰기(지금은 공개 범위 바꾸기)의 Hermes 쓰기와 커밋 사이: Hermes 를 먼저 쓰고 데이터베이스를 나중에 커밋하므로, 그 사이 옛 주인이 실행을 시작하면 새 주인의 공간을 본다. 커밋이 실패하면 Hermes 는 새 키, 데이터베이스는 옛 주인으로 남는다. 그래서 다시 저장할 목록을 먼저 읽고, 그 profile 의 새 Hermes 실행을 막은 뒤(`HermesProfileRunGate`, 막힌 profile 의 실행은 `HermesAgentRuntime` 이 `AGENT_BUSY` 로 거절한다) 쓴다. 트랜잭션이 끝나면 늘 푼다. 되돌려졌고 쓰기를 시도했으면 미리 읽은 목록을 옛 키로 다시 쓴 뒤 푼다. 읽기에서 실패했거나 정책 밖이라 거절돼 Hermes 가 바뀌지 않았으면 되돌리지 않는다. 막기는 메모리에만 있어 Control Plane 한 대 전제다.
   - 남는 창 하나: 막기 전에 접근 확인을 마치고 푼 뒤에 Hermes 로 보내는 실행이다. 접근 확인과 보내기 사이(같은 요청 안의 밀리초)에 주인 바꾸기 전체가 끝나야 생긴다.
@@ -101,7 +101,9 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 - `NotificationReleaser` 가 1분마다 `deliver_after` 가 지난 줄을 한 줄씩 새 트랜잭션에서 잠그고 컬럼을 비운 뒤 보통 알림과 같은 사건을 낸다. 서버가 꺼져 있던 동안 지난 줄도 다음 주기에 나간다. 낸 줄은 컬럼이 비어 두 번 나가지 않는다.
 - 알림에 셸 횟수와 실행 기록 링크를 단다. 알림의 갈 곳에 `EXECUTION` 종류를 더하고, 실행 기록 화면이 이미 루트 실행 번호로 주소를 만들고 요청자의 것만 열어 공개 식별자 없이 `target_execution_id` 컬럼에 번호를 둔다(`deliver_after` 와 같은 마이그레이션). 셸 사용 알림과, 셸을 쓴 사건 알림(본문에 횟수 줄), 매일 깨우기 보고(`CheckReport` 의 `shellCalls`, `executionId` 와 답의 마지막 줄)가 이 칸을 쓴다.
 - 밤에 미룬 사건 알림은 바인딩 상태의 `deferred` 에 셸 횟수의 합과 셸을 쓴 마지막 실행의 루트 번호를 함께 두고, 아침 한 건에 합친 횟수를 쓰고 그 실행 기록으로 간다. 셸을 쓴 실행이 여럿이면 링크는 마지막 것 하나다.
-- 남은 범위: 사용자가 만든 예약 작업의 종료 경로와 단추로 연 먼저 살펴보기는 이번에 다루지 않는다.
+- 사용자가 만든 예약 작업도 끝날 때 실행 트리의 셸, 파일, 코드 실행 호출을 센다. 완료나 실패 알림이 생기면 횟수를 붙이고 실행 기록으로 연결한다. 보고가 기본 대화에 남으면 답에도 횟수와 실행 기록 링크를 붙인다. 보고나 실패 알림이 없으면 조용한 시간이 끝난 뒤 셸 사용 알림 한 건을 낸다.
+- 예약 작업보다 늦게 끝난 위임 결과를 전할 때도 원래 예약 작업의 루트 실행을 찾아 그때까지의 셸 호출 수를 보고에 붙인다.
+- 단추로 연 먼저 살펴보기는 사람이 지켜보는 실행이라 셸 사용 알림을 내지 않는다.
 
 **제안만 하는 실행.** 사건 실행과 아침 브리핑은 플러그인 판정 경계가 `READ_ONLY` 라 플러그인 쓰기가 `READ_ONLY_RUN` 으로 거절되고 승인 줄이 생기지 않는다. 브리핑의 맡긴 하위 실행도 같은 루트라 같다. 지시문(`ProactiveCheckRun.instructions(false)` 와 브리핑 지시문)에 "할 만한 쓰기는 실행하지 말고 결과에 사용자에게 권하는 한 줄로 남긴다" 를 더한다. 제안의 모양은 정하지 않고 모델의 글로 받는다([`docs/code-architecture.md`](../../../code-architecture.md) 의 "모델 판단을 구조로 정하는 범위"). 브리핑 지시문이 승인 카드를 띄우라고 하던 문장을 지운다. 살펴보기 지시문(`ProactiveCheckInstructions`)의 "쓰기는 승인 카드로만 간다" 문장은 PR3 과 PR4 가운데 뒤에 머지되는 PR 이 "쓰기는 바로 실행되고 작업 기록에 남는다" 로 고친다.
 
@@ -222,7 +224,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 
 | 바뀌는 규칙 | 고칠 파일 | PR |
 | --- | --- | --- |
-| 도구 등급과 기본 켜기 | [`agent-skill`](../agent-skill/README.md) 의 "에이전트 도구", [터미널 기본](../agent-tools/README.md) 기능 파일 | PR1 |
+| 도구 등급과 기본 켜기 | [`agent-skill`](../agent-skill/flow.md) 의 "에이전트 도구", [터미널 기본](../agent-tools/README.md) 기능 파일 | PR1 |
 | 그룹 공개 전용 공간 | [`hermes/README.md`](../../../../hermes/README.md) 의 "셸 실행 공간" | PR2 |
 | 먼저 살펴보기의 쓰기 설정, 위임, 되묻기, 제안 | [먼저 살펴보기](../../proactive/proactive/README.md) 의 "시작 전 점검" 과 사건 실행 절 | PR3 |
 | 아침 브리핑의 쓰기 카드 | [단일 대화 화면 스펙](../../chat/single-chat-ui/spec.md) REQ12 의 개정 줄 | PR3 |

@@ -53,13 +53,12 @@ public class LoginFill {
     /**
      * 카드가 보인 판단으로 넣는다.
      *
-     * @return 넣은 뒤의 판정. 넣지 않았으면 제출하지 않은 판정이다. 판단 없이 판정 식 카드를 보인 기록(판단을 부를 실행이 없거나, 저장값을 넣은 흐름이거나,
+     * @return 넣은 뒤의 판정. 넣지 않았으면 제출하지 않은 판정이다. 판단 없이 판정 식 카드를 보인 기록(판단을 부를 실행이 없거나,
      * 화면 요약을 읽지 못함)이면 빈 값이고 부르는 쪽이 판정 식으로 넣는다. 판단이 실패해 칸 없는 카드를 보였으면 넣지 않는다
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
     Optional<Judged> fill(LoginEntry entry, LoginValues values) {
-        // 저장값을 넣어 판단을 멈춘 흐름은 카드가 판정 식 칸을 보인다. 앞 화면의 판단이 남아 있어도 쓰지 않고 판정 식으로 넣게 한다
-        if (entry.shown == null || entry.savedPaused()) {
+        if (entry.shown == null) {
             return Optional.empty();
         }
         if (entry.shown.judgment() == null) {

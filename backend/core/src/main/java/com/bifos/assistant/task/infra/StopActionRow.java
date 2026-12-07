@@ -2,6 +2,7 @@ package com.bifos.assistant.task.infra;
 
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -12,9 +13,11 @@ import java.util.UUID;
  * @param need 넘기기의 단계. 넘기기가 없으면 null
  * @param acknowledgedAt 결과를 모르는 승인 줄을 주인이 확인한 시각
  * @param decidedAt 사람이 답했거나 만료한 시각
+ * @param handoffOutcome 넘기기를 닫은 까닭. 열렸거나 넘기기가 없으면 null 이다. 브리핑이 뺀 까닭을 로그에 남길 때 쓴다
  */
 public record StopActionRow(UUID publicId, Long conversationId, Long originExecutionId, String connectorId, ActionStatus status,
-    HandoffNeed need, Instant handoffAt, Instant handoffClosedAt, Instant acknowledgedAt, Instant createdAt, Instant decidedAt) {
+    HandoffNeed need, Instant handoffAt, Instant handoffClosedAt, Instant acknowledgedAt, Instant createdAt, Instant decidedAt,
+    HandoffOutcome handoffOutcome) {
 
     public boolean openHandoff() {
         return need != null && handoffClosedAt == null;

@@ -133,6 +133,7 @@ const RESULT_TEXT: Record<string, string> = {
   unrelated_run: "상관없는 대화",
   site_blocked: "막힌 사이트",
   method_missing: "같은 로그인 단추를 찾지 못함",
+  judged_not_login: "로그인 화면이 아니라고 판단함",
 };
 
 /** 로그인 방식의 기록이다. 까닭 `method` 로 온다. */

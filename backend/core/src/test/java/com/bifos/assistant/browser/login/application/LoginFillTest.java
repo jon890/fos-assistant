@@ -261,14 +261,14 @@ class LoginFillTest {
 
 
     @Test
-    @DisplayName("저장값을 넣어 판단을 멈춘 흐름은 앞 화면의 판단이 남아 있어도 비워 두고 부르는 쪽이 판정 식으로 넣게 한다")
-    void savedFlowFallsBack() {
+    @DisplayName("저장값을 넣은 흐름도 넣은 아이디를 가리기용으로 쥔 채 판단이 고른 칸에 넣는다")
+    void savedFlowFillsJudgedFields() {
         elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"));
         LoginEntry entry = shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1}");
-        entry.savedFilled = true;
+        entry.savedUsername = "fos-test-saved".getBytes(StandardCharsets.UTF_8);
 
-        assertThat(fill.fill(entry, values())).isEmpty();
-        assertThat(cdp.sent).isEmpty();
+        assertThat(fill.fill(entry, values())).isPresent();
+        assertThat(cdp.sent).isNotEmpty();
     }
 
 

@@ -4,6 +4,7 @@ import com.bifos.assistant.agent.application.AgentDefaultToolsets;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
+import java.util.LinkedHashSet;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
@@ -22,8 +23,8 @@ import org.springframework.validation.annotation.Validated;
  *
  * @param defaultCostMode 그 에이전트의 비용 방식
  * @param defaultCredentialScope 그 에이전트가 쓰는 AI 계정의 범위
- * @param defaultToolsets 그 에이전트에 켜는 도구. 없으면 profile 틀의 도구만 남는다. 주인 등급이나 실행 공간 도구가 아니면
- * 기동하지 않는다. 셸 계열을 언제 빼는지는 {@link AgentDefaultToolsets} 가 정한다
+ * @param defaultToolsets 그 에이전트에 켜는 도구. 설정에 빠진 셸 계열은 채운다. 주인 등급이나 실행 공간 도구가 아니면 기동하지
+ * 않는다. 에이전트의 실행 공간에 셸 계열을 켤 수 있는지는 {@link AgentDefaultToolsets} 가 정한다
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.people")
@@ -40,5 +41,8 @@ public record PeopleProperties(
                     "assistant.people.default-toolsets allows only owner-tier and sandbox toolsets: " + name);
             }
         }
+        LinkedHashSet<String> names = new LinkedHashSet<>(defaultToolsets);
+        names.addAll(AgentToolPolicy.SHELL_TOOLSETS);
+        defaultToolsets = List.copyOf(names);
     }
 }

@@ -16,6 +16,7 @@ import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
+import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -89,6 +90,24 @@ class BriefingStopRecordTest extends EventWatchTestSupport {
             assertThat(item.stoppedAt()).isEqualTo(STOPPED);
             assertThat(item.resumedAt()).isNull();
         });
+    }
+
+
+    @Test
+    @DisplayName("모델이 멈춘 일을 모두 끝났다고 표시하고 [SILENT] 로 답하면 대화에 아무것도 남지 않고, 뺀 일도 짚은 것으로 적는다")
+    void recordsDoneStopsWhenSilent() throws InterruptedException {
+        stub().willAnswer(command -> answer("<resume-done ids=\"r1\"/>\n[SILENT]"));
+
+        ProactiveCheck check = start();
+
+        ProactiveCheck saved = checks.findById(check.id()).orElseThrow();
+        assertThat(saved.outcome()).isEqualTo(CheckOutcome.NOTHING_NEW);
+        assertThat(rooms.find(user.id()).stream()
+            .flatMap(room -> messages.findByConversationIdOrderByIdAsc(room.id()).stream())
+            .filter(message -> message.role() == MessageRole.ASSISTANT)).isEmpty();
+        assertThat(saved.resumeItems()).isNotNull();
+        assertThat(saved.resumeItems().items()).singleElement()
+            .satisfies(item -> assertThat(item.stops()).containsExactly("action:abc", "ask:12"));
     }
 
 

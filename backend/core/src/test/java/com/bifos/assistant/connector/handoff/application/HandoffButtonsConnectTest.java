@@ -1,10 +1,13 @@
 package com.bifos.assistant.connector.handoff.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -92,6 +95,20 @@ class HandoffButtonsConnectTest {
         verify(conversations).post(40L, "연결됐어요. 이제 timetreeapp.com 일을 맡겨 주세요.");
         verify(continuation, never()).resume(any());
         verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.DONE));
+    }
+
+
+    @Test
+    @DisplayName("작업 탭이 아직 열리지 않으면 카드를 닫거나 이어 가는 실행을 열지 않는다")
+    void waitsForWorkTabBeforeClosing() {
+        UUID id = card(true);
+        doThrow(new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "login is pending")).when(logins).confirmApproval(7L, id);
+
+        assertThatThrownBy(() -> buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE))
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+
+        verify(continuation, never()).resume(any());
+        verify(handoffs, never()).close(any(), anyBoolean(), any());
     }
 
 
