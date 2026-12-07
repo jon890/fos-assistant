@@ -263,7 +263,11 @@ export function ListState({
   return filtered ? (
     <EmptyState
       title="찾은 파일이 없어요"
-      description="다른 낱말로 찾거나 종류를 「전체」 로 바꿔 보세요."
+      description={
+        photos
+          ? "다른 낱말로 찾거나 대화 필터를 풀어 보세요."
+          : "다른 낱말로 찾거나 종류를 「전체」 로 바꿔 보세요."
+      }
     />
   ) : photos ? (
     <EmptyState
