@@ -197,6 +197,8 @@ class McpMemoryToolTest {
                 "follow_up_list",
                 "follow_up_done",
                 "memory_forget",
+                "user_profile_read",
+                "user_profile_update",
                 "connector_attach",
                 "service_connect",
                 "browser_turn_wait",

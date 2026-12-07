@@ -52,6 +52,7 @@ public class McpKnowledgeTools {
         + "content 에서 다른 지식 문서나 기억을 [[document_key]] 로 가리킬 수 있다. "
         + "이미 있는 지식 문서를 고치면 그 번호를 memory_id 로 주고 고친 전체 본문을 content 에 준다. 이때 document_key 는 주지 않는다. "
         + "새 문서를 만들려는데 비슷한 주제가 이미 있으면 status=similar_found 와 그 번호가 돌아온다. 같은 주제면 그 번호로 고치고, 다른 주제면 같은 호출을 다시 부른다. "
+        + "부를 이름, 말투, 사는 곳과 시간대, 본인의 생일과 기념일, 지금의 직업과 회사는 남기지 않고 user_profile_update 로 쓴다. 그런 글이면 status=profile_field 가 돌아온다. "
         + "한 번의 답에서 기억과 합쳐 3개까지 남긴다. 결과 글대로 사용자에게 알린다.";
     private static final String ARCHIVE_DESCRIPTION = "끝난 일이나 더 쓰지 않을 개인 지식 문서나 기억을 보관한다(예: 사용자가 「이사 끝났어」 라고 하면 이사 준비 문서). "
         + "바로 보관된다. 보관한 것은 어느 실행에도 들어가지 않고 /memory 에서 되살릴 수 있다. memory_id 에 그 번호를 준다.";
@@ -97,12 +98,12 @@ public class McpKnowledgeTools {
             return failure(ToolFailureText.alternative("memory- 로 시작하는 document_key 는 기억 몫이다.", "다른 document_key 로 다시 부른다"));
         }
         // 새 문서면 비슷한 주제가 있는지 먼저 본다. 기억과 지식 문서를 함께 본다
-        if (memoryId == null) {
-            Optional<Map<String, Object>> similar = similarTopics.refuse(
-                caller, memories.accessOf(origin.agentId()), strippedTitle, strippedSummary, strippedContent);
-            if (similar.isPresent()) {
-                return similar.get();
-            }
+        // 고치기는 사용자 프로필 칸과만 본다(사용자 프로필 설계 「기억 저장 기준의 변경」)
+        Optional<Map<String, Object>> similar = memoryId == null
+            ? similarTopics.refuse(caller, memories.accessOf(origin.agentId()), strippedTitle, strippedSummary, strippedContent)
+            : similarTopics.refuseProfileField(caller, strippedTitle, strippedSummary, strippedContent);
+        if (similar.isPresent()) {
+            return similar.get();
         }
         CaptureOrigin source = judge.originOf(caller, origin);
         KnowledgeResult result;

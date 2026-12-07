@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.error;
@@ -86,6 +87,7 @@ public class McpController {
         MEMORY_READ,
         MEMORY_SEARCH,
         McpTaskKnowledgeRead.NAME,
+        McpUserProfileTools.READ,
         AGENT_LIST,
         AGENT_DELEGATE,
         AGENT_STATUS,
@@ -100,7 +102,8 @@ public class McpController {
         McpFollowUpTools.LIST, McpConnectorAttachTool.NAME);
     /** 기억을 쓰는 도구. 먼저 살펴보기에서는 따로 거절 문구를 낸다. */
     private static final Set<String> MEMORY_WRITE_TOOLS = Set.of(
-        MEMORY_REMEMBER, McpTaskKnowledgeWrites.WRITE, McpTaskKnowledgeWrites.RESULT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpMemoryForgetTool.NAME);
+        MEMORY_REMEMBER, McpTaskKnowledgeWrites.WRITE, McpTaskKnowledgeWrites.RESULT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpMemoryForgetTool.NAME,
+        McpUserProfileTools.UPDATE);
     /** 쓰기 도구를 허용한 살펴보기가 더 받는 도구. 그 살펴보기의 점검 대화에만 쓰고 결과물은 그 폴더에 남는다(ADR-082). */
     private static final Set<String> CHECK_TREE_WRITE_TOOLS = Set.of(ARTIFACT_WRITE, FILE_SPACE_PUT);
     /**
@@ -125,6 +128,7 @@ public class McpController {
     private final McpTaskCalls taskCalls;
     private final McpFollowUpTools followUpTools;
     private final McpMemoryForgetTool memoryForget;
+    private final McpUserProfileTools userProfiles;
     private final McpMemoryRemember memoryRemember;
     private final McpKnowledgeCalls knowledgeCalls;
     private final McpConnectorAttachTool connectorAttach;
@@ -186,6 +190,9 @@ public class McpController {
             Map.entry(McpFollowUpTools.LIST, this::listFollowUps),
             Map.entry(McpFollowUpTools.DONE, this::finishFollowUp),
             Map.entry(McpMemoryForgetTool.NAME, this::forgetMemory),
+            Map.entry(McpUserProfileTools.READ, (caller, id, args) -> args.isEmpty() ? response(id, userProfiles.read(caller)) : invalidParams(id, INVALID_ARGUMENTS)),
+            Map.entry(McpUserProfileTools.UPDATE, (caller, id, args) -> McpUserProfileTools.accepts(args)
+                ? response(id, userProfiles.update(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpKnowledgeTools.WRITE, (caller, id, args) -> knowledgeCalls.write(caller, id, args)), Map.entry(McpKnowledgeTools.ARCHIVE, (caller, id, args) -> knowledgeCalls.archive(caller, id, args)),
             Map.entry(McpConnectorAttachTool.NAME, (caller, id, args) -> McpConnectorAttachTool.connectorOf(args)
                 .map(connector -> response(id, connectorAttach.attach(caller, connector)))

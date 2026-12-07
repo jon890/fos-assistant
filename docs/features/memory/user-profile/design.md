@@ -116,9 +116,9 @@ PR1 만 배포된 동안에는 처음 나누기가 없어 아무도 켜지지 �
 | --- | --- |
 | `GET /api/v1/me/profile` | `UserProfileView`: `active`, 칸마다 `value`, `state`(`CONFIRMED`, `PENDING`, `EMPTY`), 칸 상한(`limits`) |
 | `PATCH /api/v1/me/profile` | 본문은 바꿀 칸만 담는다. 칸에 `null` 을 주면 비운다. `PENDING` 칸을 고치거나 비우면 아래 "확인과 고침, 지우기, 건너뛰기" 대로 기억 조각도 지운다. 바뀐 뒤의 `UserProfileView` 를 낸다 |
-| `POST /api/v1/me/profile/{field}/confirm` | `PENDING` 칸을 그 값으로 확인한다. 이미 `CONFIRMED` 면 그대로 낸다(다시 눌러도 같다). 빈 칸이면 `409` |
+| `POST /api/v1/me/profile/{field}/confirm` | `PENDING` 칸을 그 값으로 확인한다. 이미 `CONFIRMED` 면 그대로 낸다(다시 눌러도 같다). 빈 칸이면 `409 PROFILE_FIELD_EMPTY` |
 | `POST /api/v1/me/onboarding/visit` | 웹이 "접속" 한 번에 한 번 부른다. 남은 단계, `autoOpen`, `banner` 를 낸다. `autoOpen` 이 참이면 띄운 횟수를 올린다 |
-| `GET /api/v1/me/onboarding` | 횟수를 올리지 않고 같은 모양을 낸다. 띠와 설정 화면이 쓴다 |
+| `GET /api/v1/me/onboarding` | 횟수를 올리지 않고 같은 모양을 낸다. `autoOpen` 은 늘 거짓이고, 켜진 사용자에게 남은 단계가 있으면 `banner` 가 참이다. 띠와 설정 화면이 쓴다 |
 | `POST /api/v1/me/onboarding/steps/{step}` | 본문 `{result: DONE | SKIPPED}`. 그 단계를 끝낸다. 값 저장은 `PATCH` 나 `confirm` 이 먼저 한다 |
 
 - `field` 와 `step` 은 같은 다섯 키(`name`, `tone`, `place`, `dates`, `work`)다
@@ -211,11 +211,11 @@ PR1 만 배포된 동안에는 처음 나누기가 없어 아무도 켜지지 �
 
 ### 기억 저장 기준의 변경(PR1)
 
-- `MemoryInstructions` 의 남길 것 절에 "부를 이름, 말투, 사는 곳과 시간대, 본인의 생일과 기념일, 지금의 직업과 회사는 `memory_remember` 와 `knowledge_write` 로 남기지 않고 `user_profile_update` 로 쓴다. 가족의 생일, 보고 싶은 회사, 옛 회사의 경력은 기억이다" 를 더한다. `McpMemoryRemember` 와 `McpKnowledgeTools` 의 도구 설명에도 한 줄을 더한다
+- 프로필 구역(`UserProfileInstructions`)에 "부를 이름, 말투, 사는 곳과 시간대, 본인의 생일과 기념일, 지금의 직업과 회사는 `memory_remember` 와 `knowledge_write` 로 남기지 않고 `user_profile_update` 로 쓴다. 가족의 생일, 보고 싶은 회사, 옛 회사의 경력은 기억이다" 를 기억을 남기는 범위(대화와 예약 작업)에만 넣는다. 공통 지침의 "# 기억" 절은 그룹마다 고치는 글이라 사용자마다 켜지는 줄을 담지 못한다. 그래서 꺼진 사용자는 옛 글 그대로다. `McpMemoryRemember` 와 `McpKnowledgeTools` 의 도구 설명에도 한 줄을 더한다. 도구 목록은 모든 사용자에게 같아 이 한 줄은 꺼진 사용자에게도 보이지만, 그 사용자의 `user_profile_update` 는 "아직 프로필을 쓸 수 없다" 를 돌려준다
 - **비슷한 주제 검사가 프로필 칸과도 점수를 매긴다.** `MemoryTopicSimilarity` 의 후보에 칸마다의 고정 설명 글(예: 부를 이름 "호칭, 나를 부를 이름, 앞으로 ○○라고 불러")을 가상 후보로 더한다. 기준을 넘으면 만들지 않고 `status=profile_field`, 칸 이름과 "이 내용은 프로필 칸이다. user_profile_update 로 쓴다. 칸이 아니면 같은 호출을 다시 부른다" 를 돌려준다. 점수와 기준값은 지금 설정을 쓴다
-- 돌려보낸 가상 후보는 그 origin 실행의 `MEMORY_SIMILAR` 줄로 남긴다. `source_ref` 는 `profile_field:<키>` 다. 같은 답에서 다시 부르면 이 줄을 보고 그 가상 후보를 빼므로 만든다(스펙 memory-capture-rules DECISION26 과 같은 규칙). 그래서 "아이 생일은 7월 3일"(스펙 DECISION26), 옛 회사 경력(스펙 DECISION22)처럼 칸과 비슷하지만 칸이 아닌 사실도 두 번째 호출에 남는다. 정비 규칙의 쓰인 기억 세기(`ExecutionMemoryRefs.loadedSince`)는 `memory:` 참조만 세므로 이 줄을 세지 않는다. 같은 답에서 이미 보인 문서를 읽는 `ExecutionMemoryRefs.similarShown` 이 지금 `memory:` 참조만 읽으므로 `profile_field:` 참조도 읽게 고친다
+- 돌려보낸 가상 후보는 그 origin 실행의 `MEMORY_SIMILAR` 줄로 남긴다. `source_ref` 는 `profile_field:<키>` 다. 같은 답에서 다시 부르면 이 줄을 보고 그 가상 후보를 빼므로 만든다(스펙 memory-capture-rules DECISION26 과 같은 규칙). 그래서 "아이 생일은 7월 3일"(스펙 DECISION26), 옛 회사 경력(스펙 DECISION22)처럼 칸과 비슷하지만 칸이 아닌 사실도 두 번째 호출에 남는다. 정비 규칙의 쓰인 기억 세기(`ExecutionMemoryRefs.loadedSince`)는 `memory:` 참조만 세므로 이 줄을 세지 않는다. 같은 답에서 이미 돌려보낸 칸은 `ExecutionMemoryRefs.similarProfileFieldsShown` 이 `profile_field:` 참조로 읽는다. 기억 번호를 내는 `similarShown` 은 그대로 둔다
 - **고치기 경로에도 같은 검사를 한다.** 지금 비슷한 주제 검사는 새로 만들 때만 돈다(`McpMemoryRemember` 의 새 줄 분기). `memory_remember` 의 `memory_id` 고침과 `knowledge_write` 의 같은 key 고침에서는 새 본문과 요약으로 가상 후보와만 점수를 매기고, 기준을 넘으면 고치지 않고 `status=profile_field` 를 돌려준다. 다시 부르면 위와 같이 고친다. 실제 문서와의 비슷한 주제 검사는 지금처럼 고치기에서 하지 않는다
-- 하루 정리(`MEMORY_ORGANIZE`)의 지시에도 같은 줄을 더한다. 정리가 합친 글에 프로필 칸 내용을 남기지 않게 한다
+- 하루 정리(`MEMORY_ORGANIZE`)의 지시에도 같은 줄을 더한다. 정리가 합친 글에 프로필 칸 내용을 남기지 않게 한다. 하루 정리 실행은 기억 저장 기준 PR2(#1444)가 만들므로 이 줄은 PR2 에서 더한다
 - 프로필이 꺼진 사용자는 위 셋 모두 옛 동작이다("켜지는 때")
 
 ### 처음 나누기(PR2)
@@ -369,8 +369,8 @@ PR 은 층으로 나눈다(서버 PR 다음 웹 PR). 운영 코드 줄이 경고
 
 | PR | 책임 | 인수 조건 | 앞선 것 |
 | --- | --- | --- | --- |
-| PR1 서버: 프로필 저장과 구역, 도구 | 마이그레이션(`app_user` 세 칸), `memory.userprofile` 의 칸 검사와 저장, 화면 API 와 계약, 온보딩 진행 API, 프로필 구역, 알림 본문 두 벌과 `NoticeVoices`, 두 도구와 사람 turn 경계, 저장 지시와 비슷한 주제 검사, 하루 정리 지시, `UserProfileRow` 이름 바꾸기, `AGENTS.md` 용어 줄, `data-schema.md` | REQ1, REQ2, REQ3, REQ4, REQ5, REQ6, REQ8, REQ9, REQ10, REQ11 의 서버 쪽 테스트가 통과한다. 처음 나누기가 없어 운영에서 켜지는 사용자가 없음을 테스트가 본다 | 없음 |
-| PR2 서버: 기억에서 옮기기 | 마이그레이션(`memory.profile_hold`), 처음 나누기와 다시 나누기 실행, 가린 글 읽기, 확인 흐름, 기억 목록 `profileMoving`, 하루 정리 제외, 커리어 스킬, 품질 묶음 `user-profile` 과 준비 칸 | REQ7, REQ12, REQ13 테스트와 PR1 테스트가 켜진 사용자로 통과한다. 배포 뒤 묶음 `user-profile` 결과와 실제 사용자 하나의 미리 채운 값을 완료 증거에 남긴다 | PR1, 기억 저장 기준 PR2(#1444) |
+| PR1 서버: 프로필 저장과 구역, 도구 | 마이그레이션(`app_user` 세 칸), `memory.userprofile` 의 칸 검사와 저장, 화면 API 와 계약, 온보딩 진행 API, 프로필 구역, 알림 본문 두 벌과 `NoticeVoices`, 두 도구와 사람 turn 경계, 저장 지시와 비슷한 주제 검사, `UserProfileRow` 이름 바꾸기, `AGENTS.md` 용어 줄, `data-schema.md` | REQ1, REQ2, REQ3, REQ4, REQ5, REQ6, REQ8, REQ9, REQ10, REQ11 의 서버 쪽 테스트가 통과한다. 처음 나누기가 없어 운영에서 켜지는 사용자가 없음을 테스트가 본다 | 없음 |
+| PR2 서버: 기억에서 옮기기 | 마이그레이션(`memory.profile_hold`), 처음 나누기와 다시 나누기 실행, 하루 정리 지시, 가린 글 읽기, 확인 흐름, 기억 목록 `profileMoving`, 하루 정리 제외, 커리어 스킬, 품질 묶음 `user-profile` 과 준비 칸 | REQ7, REQ12, REQ13 테스트와 PR1 테스트가 켜진 사용자로 통과한다. 배포 뒤 묶음 `user-profile` 결과와 실제 사용자 하나의 미리 채운 값을 완료 증거에 남긴다 | PR1, 기억 저장 기준 PR2(#1444) |
 | PR3 웹 | "내 프로필", 온보딩, 이어 하기 띠, 기억 화면 표시 | REQ1, REQ2, REQ7 의 화면 쪽. `profile.spec.ts`, `onboarding.spec.ts`, `memory.spec.ts` 를 데스크톱과 모바일로 돌려 PR 본문에 적는다 | PR2 배포 |
 
 PR1 과 PR2 는 지시문과 Hermes 도구 목록을 바꾸므로 `검사:전체` 라벨을 붙인다.

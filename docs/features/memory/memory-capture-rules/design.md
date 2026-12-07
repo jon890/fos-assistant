@@ -173,6 +173,8 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 
 ### 비서 지시(PR1)
 
+> 개정(2026-12-07): [사용자 프로필](../user-profile/design.md) 이 켜진 사용자는 부를 이름, 말투, 사는 곳과 시간대, 본인의 생일과 기념일, 지금의 직업과 회사를 기억으로 남기지 않고 `user_profile_update` 로 쓴다. 그 지시 줄은 공통 지침의 "# 기억" 절이 아니라 프로필 구역(`UserProfileInstructions`)에 있어 꺼진 사용자는 옛 글을 받는다. 두 도구 설명에도 같은 한 줄이 있다. 근거는 그 설계의 "기억 저장 기준의 변경" 이 갖는다.
+
 `MemoryInstructions` 의 세 절과 도구 설명(`McpMemoryRemember`, `McpKnowledgeTools`, `McpMemoryForgetTool`)을 새 기준으로 다시 쓴다. 내용의 원본은 스펙 REQ1, REQ4, REQ6 과 DECISION10, DECISION22, DECISION45 다.
 
 - **남길 것과 자리.** 사실, 취향, 관계, 건강 같은 사용자에 관한 것은 `memory_remember`. 목표, 마감, 반복하는 일, 진행 중인 일, 모든 일에 걸리는 작업 스타일은 `knowledge_write`. [작업 지식](../task-knowledge/README.md)의 개인 요령 저장이 들어온 뒤 일의 절차와 작업 사실은 `task_knowledge_write` 로 남긴다(스펙 DECISION21)
@@ -241,6 +243,8 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 - 이 기능 전의 옛 대체 줄은 하루 정리의 코드 단계가 지운다(아래)
 
 ### 비슷한 주제 막기(PR2)
+
+> 개정(2026-12-07): 프로필이 켜진 사용자는 새로 만들기와 번호로 고치기 모두에서 새 글을 프로필 칸마다의 고정 설명 글(`MemoryTopicSimilarity.PROFILE_FIELDS`)과도 키워드 점수로 비교하고, 기준을 넘으면 저장하지 않고 `status=profile_field` 를 돌려준다. 돌려보낸 칸은 `MEMORY_SIMILAR` 줄의 `profile_field:<키>` 로 남아 같은 답의 두 번째 호출은 받는다. 규칙은 [사용자 프로필 설계](../user-profile/design.md) 의 "기억 저장 기준의 변경" 이 갖는다.
 
 `memory.application` 의 `MemoryTopicSimilarity` 가 새 문서를 만드는 호출(`memory_remember` 의 새 줄, `knowledge_write` 의 새 key) 앞에서 돈다. 번호로 고치는 호출과 `replaces` 가 있는 합치기는 보지 않는다(스펙 DECISION15).
 

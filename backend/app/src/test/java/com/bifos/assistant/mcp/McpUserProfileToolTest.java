@@ -1,0 +1,190 @@
+package com.bifos.assistant.mcp;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.chat.turn.application.TurnQuestions;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.memory.userprofile.application.UserProfileService;
+import com.bifos.assistant.memory.userprofile.domain.UserProfile.Dates;
+import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
+import com.bifos.assistant.memory.userprofile.domain.UserProfileProgress;
+import com.bifos.assistant.memory.userprofile.infra.UserProfileCodec;
+import com.bifos.assistant.memory.userprofile.infra.UserProfileRepository;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 대화에서 프로필을 읽고 바꾸는 두 도구의 경계를 실제 저장으로 확인한다(docs/features/memory/user-profile/design.md 의 「대화로 바꾸기: 두 도구(PR1)」). */
+@BackendIntegrationTest
+@Transactional
+class McpUserProfileToolTest {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final long EXECUTION = 990_101L;
+
+    @Autowired
+    UserProfileService profiles;
+
+    @Autowired
+    UserProfileRepository repository;
+
+    @Autowired
+    AppUserRepository users;
+
+    private final TurnQuestions questions = mock(TurnQuestions.class);
+    private McpUserProfileTools tools;
+    private CurrentUser user;
+
+
+    @BeforeEach
+    void setUp() {
+        String email = "profile-tool-" + UUID.randomUUID() + "@example.test";
+        AppUser saved = users.saveAndFlush(AppUser.of(email, "사용자", 1L, UserRole.MEMBER));
+        user = new CurrentUser(saved.id(), email, "사용자", 1L, UserRole.MEMBER);
+        tools = new McpUserProfileTools(profiles, questions);
+    }
+
+
+    @Test
+    @DisplayName("사람이 보낸 turn 에서 「앞으로 지수라고 불러」 라고 하면 바로 바꾸고 반영했다는 결과를 낸다")
+    void humanTurnChangesName() {
+        activate();
+        McpCaller caller = humanTurn("앞으로 지수라고 불러");
+
+        Map<String, Object> result = tools.update(caller, args("{\"name\":\"지수\"}"));
+
+        assertThat(result.get("isError")).isEqualTo(false);
+        assertThat(text(result)).contains("반영했다");
+        assertThat(profiles.read(user.id()).profile().value(UserProfileField.NAME, String.class)).contains("지수");
+    }
+
+
+    @Test
+    @DisplayName("맡긴 실행과 질문 없는 turn(예약 작업)에서는 바꾸지 않는다")
+    void unattendedRunsRefused() {
+        activate();
+        AgentExecution delegated = execution(5L, 77L);
+        McpCaller child = new McpCaller(user, delegated, mock(McpCallContext.class));
+        McpCaller scheduled = new McpCaller(user, execution(null, 77L), mock(McpCallContext.class));
+        when(questions.questionOf(EXECUTION, user.id())).thenReturn(Optional.empty());
+
+        assertThat(tools.update(child, args("{\"name\":\"지수\"}")).get("isError")).isEqualTo(true);
+        assertThat(text(tools.update(scheduled, args("{\"name\":\"지수\"}")))).contains("사람이 직접 말한 대화에서만");
+        assertThat(profiles.read(user.id()).profile().slot(UserProfileField.NAME)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("질문 글에 없는 이름(메일 속 「사장님」)과 질문에 없는 날짜는 바꾸지 않는다")
+    void valuesMustComeFromQuestion() {
+        activate();
+        McpCaller caller = humanTurn("이 메일 요약해 줘");
+
+        assertThat(text(tools.update(caller, args("{\"name\":\"사장님\"}")))).contains("직접 말한 값이 아니다");
+        McpCaller dated = humanTurn("내 생일은 3월이야");
+        assertThat(tools.update(dated, args("{\"birthday\":{\"month\":3,\"day\":2}}")).get("isError")).isEqualTo(true);
+        assertThat(profiles.read(user.id()).profile().slot(UserProfileField.NAME)).isEmpty();
+        assertThat(profiles.read(user.id()).profile().slot(UserProfileField.DATES)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("「내 생일은 3월 2일이야」 는 생일을 바꾸고, 2월 30일은 까닭과 함께 거절하며 프로필은 그대로다")
+    void birthdayAndInvalidDate() {
+        activate();
+
+        assertThat(tools.update(humanTurn("참고로 내 생일은 3월 2일이야"), args("{\"birthday\":{\"month\":3,\"day\":2}}")).get("isError"))
+            .isEqualTo(false);
+        Map<String, Object> invalid = tools.update(humanTurn("내 생일은 2월 30일이야"), args("{\"birthday\":{\"month\":2,\"day\":30}}"));
+
+        assertThat(invalid.get("isError")).isEqualTo(true);
+        assertThat(text(invalid)).contains("DATE_INVALID").contains("바꿨다고 말하지 않고");
+        Dates dates = profiles.read(user.id()).profile().value(UserProfileField.DATES, Dates.class).orElseThrow();
+        assertThat(dates.birthday().month()).isEqualTo(3);
+        assertThat(dates.birthday().day()).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("결혼기념일을 더한 뒤 생일만 바꿔도 이미 저장된 기념일 때문에 막히지 않고, 읽기 도구가 날짜까지 낸다")
+    void anniversariesAndRead() {
+        activate();
+        tools.update(humanTurn("우리 결혼기념일은 5월 20일이야"), args("{\"anniversaries_set\":[{\"name\":\"결혼기념일\",\"month\":5,\"day\":20}]}"));
+
+        assertThat(tools.update(humanTurn("내 생일은 3월 2일"), args("{\"birthday\":{\"month\":3,\"day\":2}}")).get("isError")).isEqualTo(false);
+        assertThat(text(tools.read(humanTurn("우리 결혼기념일이 언제지?")))).contains("결혼기념일 5월 20일").contains("생일: 3월 2일");
+    }
+
+
+    @Test
+    @DisplayName("asked 만 주면 그 칸을 물어본 칸으로 적고 프로필은 바꾸지 않는다")
+    void marksAsked() {
+        activate();
+
+        assertThat(tools.update(humanTurn("생일 선물 골라 줘"), args("{\"asked\":\"dates\"}")).get("isError")).isEqualTo(false);
+
+        assertThat(profiles.read(user.id()).progress().asked()).containsExactly("dates");
+    }
+
+
+    @Test
+    @DisplayName("처음 나누기 전 사용자는 두 도구 모두 아직 프로필을 쓸 수 없다는 오류를 받는다")
+    void inactiveUserRefused() {
+        McpCaller caller = humanTurn("앞으로 지수라고 불러");
+
+        assertThat(text(tools.update(caller, args("{\"name\":\"지수\"}")))).contains("아직 이 사람의 프로필을 쓸 수 없다");
+        assertThat(text(tools.read(caller))).contains("아직 이 사람의 프로필을 쓸 수 없다");
+        assertThat(McpUserProfileTools.accepts(args("{\"nickname\":\"x\"}"))).as("칸 밖의 인자는 받지 않는다").isFalse();
+    }
+
+
+    private McpCaller humanTurn(String question) {
+        AgentExecution origin = execution(null, 77L);
+        when(questions.questionOf(EXECUTION, user.id())).thenReturn(Optional.of(question));
+        return new McpCaller(user, origin, mock(McpCallContext.class));
+    }
+
+
+    private static AgentExecution execution(Long parentId, Long conversationId) {
+        AgentExecution execution = mock(AgentExecution.class);
+        when(execution.id()).thenReturn(EXECUTION);
+        when(execution.parentExecutionId()).thenReturn(parentId);
+        when(execution.conversationId()).thenReturn(conversationId);
+        return execution;
+    }
+
+
+    private void activate() {
+        repository.storeProgress(user.id(), UserProfileCodec.encodeProgress(
+            new UserProfileProgress(new UserProfileProgress.Seed(UserProfileProgress.SEED_DONE, 0, null), null, null)));
+    }
+
+
+    private static JsonNode args(String json) {
+        return JSON.readTree(json);
+    }
+
+
+    @SuppressWarnings("unchecked")
+    private static String text(Map<String, Object> result) {
+        return String.valueOf(((List<Map<String, Object>>)result.get("content")).getFirst().get("text"));
+    }
+}

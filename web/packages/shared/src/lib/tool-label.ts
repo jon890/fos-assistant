@@ -91,6 +91,15 @@ const LABELS: Record<string, Label> = {
     running: "기억을 지우고 있어요",
     done: "기억 지우기를 마쳤어요",
   },
+  // 사용자 프로필을 읽고 바꾼다. 거절되면 줄 머리 글이 실패로 바뀐다.
+  user_profile_read: {
+    running: "프로필을 읽고 있어요",
+    done: "프로필을 읽었어요",
+  },
+  user_profile_update: {
+    running: "프로필을 고치고 있어요",
+    done: "프로필 고치기를 마쳤어요",
+  },
   content_draft_preview: {
     running: "원고 미리보기를 만들고 있어요",
     done: "원고 미리보기를 만들었어요",

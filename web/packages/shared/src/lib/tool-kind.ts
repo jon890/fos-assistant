@@ -54,6 +54,8 @@ const KINDS: Record<
       "memory_remember",
       "memory_link",
       "memory_forget",
+      "user_profile_read",
+      "user_profile_update",
       "knowledge_write",
       "knowledge_archive",
     ],
