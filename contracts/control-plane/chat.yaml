@@ -2102,7 +2102,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/TaskCardView'
         "409":
-          description: 계획이 바뀌거나 접혔으면 현재 일 카드를 함께 준다
+          description: 계획이 바뀌거나 접혔으면 현재 일 카드를 함께 준다. 로그인 확인 turn을 열 수 없는 CONVERSATION_BUSY 응답에는 카드가 없다
           content:
             application/json:
               schema:

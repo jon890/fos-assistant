@@ -181,6 +181,7 @@ class McpToolCatalogTest {
         assertThat((Map<String, Object>)stepItems(plannedSteps).get("properties")).containsKey("summary");
         assertThat((Map<String, Object>)schema(planned, "agent_stop").get("properties")).containsKey("work_id");
         assertThat(description(planned, "agent_delegate_steps")).contains("계획 카드").contains("이대로 시작");
+        assertThat(description(planned, "agent_delegate_steps")).contains("고친 글의 원문을 넘겨야 하면 work_id 없이 새 계획을 만든다");
         assertThat(description(planned, "agent_delegate")).contains("preview 로 계획을 먼저 보인다");
     }
 

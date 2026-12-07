@@ -306,6 +306,24 @@ class McpPlanToolsTest {
     }
 
 
+    @Test
+    @DisplayName("사용자 메시지가 없는 실행에서 원문을 요청하면 계획을 저장하지 않고 고칠 방법을 준다")
+    void refusesOriginalWithoutUserMessage() throws Exception {
+        var target = agents.findByCode(TARGET_CODE).orElseThrow();
+        target.changeAccess(true, AgentVisibility.PRIVATE, user.id());
+        agents.saveAndFlush(target);
+        String root = McpCallSigner.newRoot();
+        turn(root);
+
+        var requested = plan(null, threeSteps(), questions(0)).put("with_user_message", true);
+        JsonNode refusal = refusal(call("agent_delegate_steps", requested, root));
+
+        assertThat(refusal.path("code").asString()).isEqualTo("ORIGINAL_UNAVAILABLE");
+        assertThat(refusal.path("message").asString()).contains("사용자가 보낸 글", "with_user_message 없이");
+        assertThat(subtasks.findAll()).isEmpty();
+    }
+
+
     private AgentExecution turn(String root) {
         Long agentId = agents.findByCode(TARGET_CODE).orElseThrow().id();
         Conversation conversation = conversations.save(Conversation.startedBy(user.id(), "계획", agentId, Instant.now()));

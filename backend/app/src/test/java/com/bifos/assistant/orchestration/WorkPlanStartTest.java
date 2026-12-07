@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.PlanChoice;
@@ -17,12 +18,15 @@ import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.connector.plan.application.StartWorkPlans;
 import com.bifos.assistant.connector.plan.presentation.StartWorkPlanController;
+import com.bifos.assistant.orchestration.application.WorkViews;
+import com.bifos.assistant.orchestration.application.dto.WorkCreated;
 import com.bifos.assistant.orchestration.domain.WorkPlan.Question;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
 import com.bifos.assistant.orchestration.plan.application.dto.PlanDraft;
 import com.bifos.assistant.orchestration.plan.application.dto.PlanStep;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -81,11 +85,14 @@ class WorkPlanStartTest extends SubtaskTestSupport {
     PendingMessageService pending;
 
     private MockMvc mvc;
+    private final CurrentUserProvider current = mock(CurrentUserProvider.class);
+
+    @Autowired
+    WorkViews views;
 
 
     @BeforeEach
     void openApi() {
-        CurrentUserProvider current = mock(CurrentUserProvider.class);
         when(current.require()).thenReturn(dad);
         mvc = MockMvcBuilders.standaloneSetup(new StartWorkPlanController(access, current, cards))
             .setControllerAdvice(new GlobalExceptionHandler()).build();
@@ -367,12 +374,60 @@ class WorkPlanStartTest extends SubtaskTestSupport {
     }
 
 
+    @Test
+    @DisplayName("공용 에이전트에게 원문을 넘기는 계획은 작성과 고치기에서 거절하고 시작 뒤 권한이 바뀌면 실패 까닭을 남긴다")
+    void keepsOriginalWithinPrivateAgents() throws Exception {
+        AgentExecution origin = originTurn();
+        Long id = draft(origin, null, "[PRIVATE-ORIGINAL]", false, true);
+        var first = row(id, 0);
+        worker.changeAccess(true, AgentVisibility.GROUP, dad.id());
+        agents.saveAndFlush(worker);
+
+        var created = saveDraft(origin, null, "[SHARED]", false, true);
+        var edited = saveDraft(origin, id, "[SHARED-EDIT]", false, false);
+
+        assertThat(created.refusal()).isEqualTo(WorkCreated.Refusal.ORIGINAL_UNAVAILABLE);
+        assertThat(created.detail()).contains("비공개 에이전트");
+        assertThat(edited.refusal()).isEqualTo(WorkCreated.Refusal.ORIGINAL_UNAVAILABLE);
+        assertThat(row(id, 0).plannedAt()).isEqualTo(first.plannedAt());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_attachment WHERE original_name = ?", Long.class, "보낸 글.txt"))
+            .isZero();
+
+        assertThat(start(origin, id, first.plannedAt(), Map.of("budget", "20만 원")).getStatus()).isEqualTo(200);
+        eventually(() -> row(id, 0).status() == SubtaskStatus.FAILED, "권한이 바뀐 작업을 실행하지 않고 끝낸다");
+        assertThat(views.report(row(id, 0))).hasValueSatisfying(report -> assertThat(report.summary()).contains("비공개 에이전트"));
+        assertThat(submitted("[PRIVATE-ORIGINAL]")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자의 대화 또는 다른 대화에 속한 일 번호로 시작하면 찾을 수 없다고 답한다")
+    void hidesPlansOutsideTheRequestersConversation() throws Exception {
+        AgentExecution origin = originTurn();
+        AgentExecution another = originTurn();
+        Long id = draft(origin, null, "[OWN-PLAN]", false, false);
+        Instant plannedAt = row(id, 0).plannedAt();
+        assertThat(start(another, id, plannedAt, Map.of("budget", "20만 원")).getStatus()).isEqualTo(404);
+
+        CurrentUser outsider = new CurrentUser(dad.id() + 1000, "outsider@example.test", "다른 사용자", dad.groupId(), dad.role());
+        when(current.require()).thenReturn(outsider);
+        var denied = start(origin, id, plannedAt, Map.of("budget", "20만 원"));
+        assertThat(denied.getStatus()).isEqualTo(404);
+        assertThat(row(id, 0).startRequestedAt()).isNull();
+    }
+
+
     private Long draft(AgentExecution origin, Long id, String work, boolean login, boolean original) {
-        var saved = drafts.save(dad, origin, UUID.randomUUID().toString(), new PlanDraft(
-            List.of(new PlanStep("a", "준비하기", "준비 한 단계", WORKER, work, List.of())),
-            List.of(new Question("budget", "예산", List.of("20만 원"))), List.of("한국어"), login, id, "준비 계획", original));
+        var saved = saveDraft(origin, id, work, login, original);
         assertThat(saved.accepted()).as("%s", saved).isTrue();
         return saved.workId();
+    }
+
+
+    private WorkCreated saveDraft(AgentExecution origin, Long id, String work, boolean login, boolean original) {
+        return drafts.save(dad, origin, UUID.randomUUID().toString(), new PlanDraft(
+            List.of(new PlanStep("a", "준비하기", "준비 한 단계", WORKER, work, List.of())),
+            List.of(new Question("budget", "예산", List.of("20만 원"))), List.of("한국어"), login, id, "준비 계획", original));
     }
 
 

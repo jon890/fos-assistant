@@ -115,7 +115,8 @@ public class SubtaskRunner {
                 var original = sentTexts.handOver(userId, subtask.conversationId(), subtask.originExecutionId(), agent.code(),
                     "사용자에게 원문을 넘기지 못했다고 알린다");
                 if (!original.accepted()) {
-                    store.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED, startedAt);
+                    store.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED, startedAt,
+                        row -> views.recordStartFailure(row, original.message()));
                     return;
                 }
                 input = original.prefix() + input;

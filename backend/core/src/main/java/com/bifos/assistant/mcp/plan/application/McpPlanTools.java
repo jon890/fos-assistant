@@ -58,6 +58,7 @@ public class McpPlanTools {
         + "사용자가 말로 시작하라고 하면 시작하지 않고 카드의 「이대로 시작」 을 눌러 달라고 답한다. 계획을 고쳐 달라고 하면 preview 와 그 work_id 로 "
         + "단계 목록 전체를 다시 준다. 시작하지 않은 계획은 preview 로만 고치고 preview 없는 work_id 와 replaces 를 쓰지 않는다. "
         + "원문을 넘길 때는 with_user_message 로 요청한다. 계획을 고쳐도 최초 요청의 원문을 쓴다. "
+        + "고친 글의 원문을 넘겨야 하면 work_id 없이 새 계획을 만든다. "
         + "그만두라고 하면 agent_stop 의 work_id 로 접는다.";
     /** {@code agent_delegate} 설명 끝에 붙이는 글이다. 그대로 두면 비서가 바로 맡겨 계획 카드를 건너뛴다(스펙 DECISION1). */
     static final String DELEGATE_PLAN = "사이트를 조작하거나 돈이 드는 일은 사람과 대화하는 중이면 agent_delegate 대신 agent_delegate_steps 의 preview 로 계획을 먼저 보인다.";
@@ -78,6 +79,7 @@ public class McpPlanTools {
         if (!created.accepted()) {
             String next = switch (created.refusal()) {
                 case AGENT_UNAVAILABLE, AGENT_DISABLED -> "agent_code 를 고치거나 비워 다시 부른다";
+                case ORIGINAL_UNAVAILABLE -> "표시된 까닭과 고칠 방법을 따른다";
                 case NOT_FOUND -> "agent_status 를 인자 없이 불러 번호를 다시 읽는다";
                 case PLAN_CLOSED, NOT_ALLOWED -> "work_id 없이 다시 부르거나 preview 없이 맡긴다";
                 default -> "고쳐서 다시 부른다";

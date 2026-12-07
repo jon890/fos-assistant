@@ -120,6 +120,14 @@ public class WorkViews {
     }
 
 
+    /** 하위 실행이 시작되지 못한 까닭을 그 줄의 보고에 남긴다. */
+    void recordStartFailure(DelegatedSubtask row, String reason) {
+        SubtaskReport failure = new SubtaskReport(null, null, reason, List.of(), null, null, null, clock.instant());
+        SealedText sealed = texts.sealReport(row, json.writeValueAsString(failure));
+        subtasks.recordStartFailure(row.id(), sealed.content(), sealed.keyId());
+    }
+
+
     /** 맡은 에이전트의 마지막 보고다. 없거나 풀지 못하거나 깨졌으면 빈 값이다. */
     public Optional<SubtaskReport> report(DelegatedSubtask row) {
         return texts.openReport(row).flatMap(text -> {

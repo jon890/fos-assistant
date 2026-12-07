@@ -262,6 +262,15 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
         @Param("keyId") Long keyId);
 
 
+    /** 실행을 만들기 전에 실패한 서버 판정의 까닭을 적는다. 상태를 바꾼 트랜잭션 안에서 부른다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.reportText = :text, s.reportKeyId = :keyId
+            where s.id = :id and s.status = 'FAILED'
+            """)
+    int recordStartFailure(@Param("id") Long id, @Param("text") String text, @Param("keyId") Long keyId);
+
+
     /** 다시 하는 줄의 맡은 에이전트를 바꾼다. 다른 에이전트라 앞 session 을 이어 쓰지 않고 새 session 을 두 칸에 적는다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""

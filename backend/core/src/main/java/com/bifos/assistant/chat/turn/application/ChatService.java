@@ -144,7 +144,12 @@ public class ChatService {
     }
 
 
-    /** 끝난 위임과 승인 결과를 사용자 메시지 없이 전한다. 대화 잠금은 부르는 쪽에서 잡는다(ADR-040, ADR-050, ADR-075). */
+    /**
+     * 끝난 위임과 승인 결과를 사용자 메시지 없이 전한다(ADR-040, ADR-050, ADR-075).
+     * 대화 잠금은 부르는 쪽에서 잡고, 잠금 전에 본 목록은 여기서 다시 읽는다.
+     * 알림 줄과 전달 표시, 자동 turn 수, 전달 묶음과 첫 시도는 한 트랜잭션에 적는다.
+     * Hermes 가 실패하면 시도에 남기고 같은 결과로 다시 깨우지 않는다.
+     */
     public Optional<ChatTurn> runDelegationResults(
         CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent) {
         return chatDeliveryTurns.runDelegationResults(owner, conversationId, handle, onEvent);
