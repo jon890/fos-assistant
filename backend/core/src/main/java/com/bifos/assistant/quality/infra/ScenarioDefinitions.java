@@ -21,7 +21,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 시나리오 정의 파일을 기동 때 모두 읽고 검사한다(docs/features/admin/scenario-checks/README.md 의 "정의 파일").
+ * 시나리오 정의 파일을 기동 때 모두 읽고 검사한다(docs/features/admin/scenario-checks/flow.md 의 "정의 파일").
  *
  * <p>틀린 파일이 하나라도 있으면 기동을 멈춘다. 틀린 정의가 조용히 빠지면 흐름을 확인하지 않은 것을 모른다.
  */
