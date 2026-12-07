@@ -87,7 +87,7 @@ sequenceDiagram
 
 두 금액은 금액을 확인한 실행과 하위 에이전트만 합친 값이다. 화면은 하위 에이전트를 「도우미」 라고 부른다.
 「금액을 확인하지 못한 도우미」 칸은 `ADMIN` 에게만 그리고, 세는 규칙은 「합계와 완전성」 에 있다.
-「먼저 알리기」 절의 세는 규칙은 [`docs/features/proactive/attention/README.md`](../../proactive/attention/README.md) 의 「지표(먼저 알리기와 지금 화면의 판정)」 에 있다.
+"먼저 알리기" 절의 세는 규칙은 [`docs/features/proactive/attention/flow.md`](../../proactive/attention/flow.md) 의 "지표(먼저 알리기와 지금 화면의 판정)" 에 있다.
 
 ## 모델을 고를 때
 
@@ -223,7 +223,7 @@ Control Plane 은 목록을 profile 마다 10분 들고 있어서, 대체 목록
 Hermes 가 실제로 쓴 provider 와 모델은 실행 완료 시 결과로 갱신한다. 단계 이름은 사용자가 고른 값이라 그대로 남는다.
 그래서 칸 이름을 바꾸기 전의 실행 기록은 지난 이름(`FAST`, `BALANCED`, `DEEP`)을 갖고, 실행 기록과 사용량 화면은 그 이름도 빠르게, 균형, 깊게로 그린다.
 직접 대화와 Control Plane 위임 실행은 같은 단계 해석을 쓴다.
-예약 작업에 단계를 정하면 발화가 그 대화를 `TIER` 로 만든다. 규칙은 [예약 작업](../../proactive/schedule/README.md) 의 「모델 단계」 가 갖는다.
+예약 작업에 단계를 정하면 발화가 그 대화를 `TIER` 로 만든다. 규칙은 [예약 작업](../../proactive/schedule/flow.md) 의 "모델 단계" 가 갖는다.
 
 환경 변수로 주던 단계 초기값과 기동 이관기는 제거했다.
 신규 설치나 칸 정의가 없는 그룹은 다섯 칸 모두 비어 있고, 빈 칸은 요청에 모델을 싣지 않아 Hermes profile 의 기본값으로 실행한다.

@@ -4,7 +4,7 @@
 - Date: 2026-12-06
 - **decision-type**: `domain-policy`
 - **areas**: `proactive`, `notification`
-- **현재 규칙의 원본**: [먼저 살펴보기의 셸 사용 알림](../../../docs/features/proactive/proactive/README.md#셸-사용-알림)
+- **현재 규칙의 원본**: [먼저 살펴보기의 셸 사용 알림](../../../docs/features/proactive/proactive/flow.md#셸-사용-알림)
 
 ### 결정
 
