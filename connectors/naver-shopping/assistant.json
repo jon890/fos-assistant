@@ -66,6 +66,24 @@
       "summary": "상품 하나와 옵션, 수량으로 주문 내용을 정리해 승인 카드를 띄워요. 이 단계에서는 주문서를 열지 않아요.",
       "description": "Prepare Naver shopping checkout for one product before user approval. 입력은 {v: 1, tool: \"fill_checkout\", args: {url, options, quantity}}입니다. url은 get_product_detail의 kind가 store인 상품 주소, options는 옵션 단계 순서대로 고를 옵션 값 글(옵션 없는 상품은 빈 배열, 3개까지. 묶음마다 값이 하나뿐이면 빈 배열이어도 그 값을 고릅니다. supplements의 추가 옵션은 넣지 않습니다), quantity는 1~99입니다. 상품 화면을 다시 읽어 금액을 계산하고 승인 카드를 띄웁니다. 이 호출은 주문서를 열지 않으며, 사용자가 카드에서 승인한 뒤에만 주문서를 한 번 채웁니다. 결제 단추는 누르지 않고 결제는 사람이 내 브라우저에서 합니다. 거절되거나 결과를 알 수 없으면 다시 부르지 않습니다."
     },
+    "prepare_purchase": {
+      "control_plane_only": true,
+      "risk": "READ",
+      "attended_only": true,
+      "title": "구매 주문서 확인",
+      "summary": "상품 탭을 열거나 주문서와 결제 결과를 읽어요.",
+      "description": "Prepare purchase checkout and read the receipt. Control Plane 전용이며 결제수단을 바꾸거나 결제를 제출하지 않습니다."
+    },
+    "execute_payment": {
+      "control_plane_only": true,
+      "risk": "PURCHASE",
+      "approval": "always",
+      "outbound": false,
+      "attended_only": true,
+      "title": "승인한 주문 결제",
+      "summary": "최종 승인 카드의 조건을 확인해 결제를 한 번 제출해요.",
+      "description": "Submit one payment with a Control Plane approval. 결제 직전에 상품, 옵션, 수량, 포인트, 카드와 금액을 대조합니다. 인증 화면은 사용자에게 넘깁니다."
+    },
     "fill_checkout": {
       "risk": "PURCHASE",
       "approval": "always",
@@ -80,12 +98,15 @@
     "protocol": "approval-claim-v2",
     "prepare_tool": "prepare_checkout",
     "offer_tool": "prepare_offer",
+    "purchase_prepare_tool": "prepare_purchase",
     "scope_fields": [],
     "operations": {
-      "fill_checkout": "CREATE"
+      "fill_checkout": "CREATE",
+      "execute_payment": "CREATE"
     },
     "kinds": {
-      "fill_checkout": "CHECKOUT"
+      "fill_checkout": "CHECKOUT",
+      "execute_payment": "PAYMENT"
     },
     "navigation": {
       "checkout_pages": ["https://orders.pay.naver.com/"],

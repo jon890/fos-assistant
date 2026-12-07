@@ -87,6 +87,15 @@ public class ConnectorConnection extends CreatedAtEntity {
     @Column(name = "secrets_key_id", insertable = false, updatable = false)
     private Long secretsKeyId;
 
+    @Column(name = "last_purchase_card", columnDefinition = "MEDIUMTEXT", insertable = false, updatable = false)
+    private String lastPurchaseCard;
+
+    @Column(name = "last_purchase_card_key_id", insertable = false, updatable = false)
+    private Long lastPurchaseCardKeyId;
+
+    @Column(name = "last_purchase_approved_at", insertable = false, updatable = false)
+    private Instant lastPurchaseApprovedAt;
+
     /** 마지막 확인에서 MCP 서버가 낸 도구 가운데 manifest 가 선언하지 않은 수다. 그 도구의 호출은 거절된다. */
     @Column(name = "undeclared_tools", nullable = false)
     private int undeclaredTools;

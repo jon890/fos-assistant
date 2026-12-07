@@ -229,6 +229,8 @@ paths:
     $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1cancel'
   /api/v1/product-offers/{offerId}/choose:
     $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1choose'
+  /api/v1/product-offers/{offerId}/purchase-approval:
+    $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1purchase-approval'
   /api/v1/browser:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser'
   /api/v1/browser/agent-control:
@@ -599,8 +601,10 @@ components:
       $ref: './common.yaml#/components/schemas/ErrorCode'
     ChatStreamEvent:
       $ref: './chat.yaml#/components/schemas/ChatStreamEvent'
-    NotificationStreamEvent:
-      $ref: './platform.yaml#/components/schemas/NotificationStreamEvent'
+    NotificationCreatedEvent:
+      $ref: './platform.yaml#/components/schemas/NotificationCreatedEvent'
+    NotificationReadEvent:
+      $ref: './platform.yaml#/components/schemas/NotificationReadEvent'
     BrowserScreenFrame:
       $ref: './browser.yaml#/components/schemas/BrowserScreenFrame'
     BrowserScreenTabs:

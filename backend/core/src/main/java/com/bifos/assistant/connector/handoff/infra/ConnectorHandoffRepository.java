@@ -157,6 +157,22 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     int close(@Param("ids") Collection<Long> ids, @Param("now") Instant now, @Param("outcome") HandoffOutcome outcome);
 
 
+    /**
+     * {@code status} 이고 오류가 {@code errorCode} 인 줄에 열린 채 남은 넘기기를 {@code outcome} 으로 닫는다. {@code kept} 단계의 넘기기는 다른 경로가 닫으므로
+     * 건드리지 않는다.
+     *
+     * @return 닫은 줄 수
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome
+            where a.status = :status and a.errorCode = :errorCode
+              and a.handoff.need is not null and a.handoff.need <> :kept and a.handoff.closedAt is null
+            """)
+    int closeLeftOfEnded(@Param("status") ActionStatus status, @Param("errorCode") String errorCode, @Param("kept") HandoffNeed kept,
+        @Param("outcome") HandoffOutcome outcome, @Param("now") Instant now);
+
+
     /** 그 사용자의 그 대화에서 넘기기나 승인이 있었던 줄이다. 맡긴 일 카드가 읽는다. 본문 칸은 읽지 않는다. */
     @Query("select new com.bifos.assistant.connector.handoff.domain.TaskActionRow("
         + " a.publicId, a.originExecutionId, a.connectorId, a.status, a.handoff.need, a.handoff.at, a.handoff.closedAt,"

@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.financial.application.dto;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 타입과 키를 검증한 보호 선언이다. 선언이 있다는 이유만으로 금융 호출을 허용하지 않는다.
@@ -34,6 +35,15 @@ public record ConnectorExecutionGuardContract(
     /** 주문서 준비 선언인가. 그 선언의 실행 도구는 모두 위험도 {@code PURCHASE} 이고 scope 가 없다(ADR-20261113 / purchase-checkout). */
     public boolean checkout() {
         return kinds.containsValue(ConnectorExecutionSnapshot.CHECKOUT);
+    }
+
+
+    /** 최종 승인으로만 여는 결제 도구다. 보호 선언은 하나만 허용한다. */
+    public Optional<String> paymentTool() {
+        return kinds.entrySet().stream()
+            .filter(entry -> ConnectorExecutionSnapshot.PAYMENT.equals(entry.getValue()))
+            .map(Map.Entry::getKey)
+            .findFirst();
     }
 
 

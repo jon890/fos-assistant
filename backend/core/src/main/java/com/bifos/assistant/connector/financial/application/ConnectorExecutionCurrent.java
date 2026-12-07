@@ -38,6 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class ConnectorExecutionCurrent {
+    private final FinalPurchaseGate finalPurchase;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ConnectorActionRepository actions;
     private final ConnectorActionExecutionRepository contents;
@@ -123,6 +124,9 @@ public class ConnectorExecutionCurrent {
             require(operation != null
                 && operation.equals(snapshot.operation())
                 && catalog.guard().kind(action.toolName()).equals(snapshot.kind()));
+            if (snapshot.payment().isPresent()) {
+                finalPurchase.requireAvailable(action);
+            }
             snapshot.validateConsents(catalog.guard().consentArgs());
             require(catalog.guard().scopeFields().stream()
                 .allMatch(f -> catalog.publicFieldNames().contains(f.field())));

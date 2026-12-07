@@ -1,5 +1,6 @@
 package com.bifos.assistant.notification;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -38,6 +39,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -114,7 +116,7 @@ class NotificationControllerTest {
             "「메모 쓰기」",
             new NotificationTarget(NotificationTargetType.CONVERSATION, conversation)));
 
-        JsonNode page = body(mvc.perform(get("/api/v1/notifications")).andReturn().getResponse(), 200);
+        JsonNode page = body(mvc.perform(get("/api/v1/notifications")), 200);
 
         assertThat(page.path("unreadCount").asLong()).isEqualTo(1);
         assertThat(page.path("nextCursor").isNull())
@@ -133,18 +135,28 @@ class NotificationControllerTest {
 
 
     @Test
+    @DisplayName("실행 기록을 가리키는 알림은 루트 실행 번호를 문자열로 돌려준다")
+    void listReturnsExecutionTargetAsDecimalString() throws Exception {
+        notifications.save(Notification.of(
+            USER, NotificationKind.SHELL_USED, "셸 사용", "본문", NotificationTarget.execution(42L)));
+
+        JsonNode page = body(mvc.perform(get("/api/v1/notifications")), 200);
+
+        JsonNode item = page.path("items").get(0);
+        assertThat(item.path("targetType").asString()).isEqualTo("EXECUTION");
+        assertThat(item.path("targetId").isString()).isTrue();
+        assertThat(item.path("targetId").asString()).isEqualTo("42");
+    }
+
+
+    @Test
     @DisplayName("읽음은 읽은 시각이 채워진 알림을, 모두 읽음은 읽지 않은 수 0 을 돌려준다")
     void readAndReadAllReturnTheirShapes() throws Exception {
         Notification first = stored();
         stored();
 
-        JsonNode read = body(
-            mvc.perform(post("/api/v1/notifications/{id}/read", first.publicId()))
-                .andReturn()
-                .getResponse(),
-            200);
-        JsonNode all = body(
-            mvc.perform(post("/api/v1/notifications/read-all")).andReturn().getResponse(), 200);
+        JsonNode read = body(mvc.perform(post("/api/v1/notifications/{id}/read", first.publicId())), 200);
+        JsonNode all = body(mvc.perform(post("/api/v1/notifications/read-all")), 200);
 
         assertThat(read.path("id").asString()).isEqualTo(first.publicId().toString());
         assertThat(read.path("readAt").isNull())
@@ -158,11 +170,7 @@ class NotificationControllerTest {
     @Test
     @DisplayName("형식이 틀린 notificationId 는 400 VALIDATION_FAILED 다")
     void malformedNotificationIdIsValidationFailed() throws Exception {
-        JsonNode error = body(
-            mvc.perform(post("/api/v1/notifications/{id}/read", "not-a-uuid"))
-                .andReturn()
-                .getResponse(),
-            400);
+        JsonNode error = body(mvc.perform(post("/api/v1/notifications/{id}/read", "not-a-uuid")), 400);
 
         assertThat(error.path("code").asString()).isEqualTo("VALIDATION_FAILED");
     }
@@ -171,11 +179,7 @@ class NotificationControllerTest {
     @Test
     @DisplayName("없는 알림의 읽음은 404 NOTIFICATION_NOT_FOUND 다")
     void unknownNotificationIsNotFound() throws Exception {
-        JsonNode error = body(
-            mvc.perform(post("/api/v1/notifications/{id}/read", UUID.randomUUID()))
-                .andReturn()
-                .getResponse(),
-            404);
+        JsonNode error = body(mvc.perform(post("/api/v1/notifications/{id}/read", UUID.randomUUID())), 404);
 
         assertThat(error.path("code").asString()).isEqualTo("NOTIFICATION_NOT_FOUND");
     }
@@ -186,6 +190,7 @@ class NotificationControllerTest {
     void eventStreamOpensWithConnectedComment() throws Exception {
         MvcResult subscribed = subscribe();
 
+        matchesContract("platform").match(subscribed);
         MockHttpServletResponse response = subscribed.getResponse();
         assertThat(response.getContentType()).startsWith("text/event-stream");
         assertThat(response.getContentAsString(StandardCharsets.UTF_8))
@@ -204,6 +209,7 @@ class NotificationControllerTest {
             .execute(status -> service.notify(USER, NotificationKind.APPROVAL_EXPIRED, "승인 요청이 만료됐어요", "", null));
         service.markAllRead(currentUser.require());
 
+        matchesContract("platform").match(subscribed);
         List<JsonNode> events = received(subscribed);
         assertThat(events).as("받은 사건: %s", events).hasSize(2);
         JsonNode createdEvent = events.get(0);
@@ -235,7 +241,8 @@ class NotificationControllerTest {
     }
 
 
-    private JsonNode body(MockHttpServletResponse response, int status) throws Exception {
+    private JsonNode body(ResultActions result, int status) throws Exception {
+        MockHttpServletResponse response = result.andExpect(matchesContract("platform")).andReturn().getResponse();
         String text = response.getContentAsString(StandardCharsets.UTF_8);
         assertThat(response.getStatus()).as("응답: %s", text).isEqualTo(status);
         return json.readTree(text);

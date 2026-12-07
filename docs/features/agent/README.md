@@ -15,8 +15,9 @@
 | [문제를 말하면 고치는 데까지 이어 가기](infer-and-continue/README.md) | 구현됨 | [스펙](infer-and-continue/spec.md) |
 | [일 하나를 하위 작업으로 나눠 맡기는 큰 작업 카드](multi-task-card/README.md) | 구현됨 | [스펙](multi-task-card/spec.md), [설계](multi-task-card/design.md) |
 | [에이전트 도구 기본 열기](open-agent-tools/README.md) | 일부 구현 | [스펙](open-agent-tools/spec.md), [설계](open-agent-tools/design.md) |
-| [맡기기 전에 계획 카드로 확인받기](plan-preview/README.md) | 스펙만 | [스펙](plan-preview/spec.md) |
+| [맡기기 전에 계획 카드로 확인받기](plan-preview/README.md) | 설계까지 | [스펙](plan-preview/spec.md), [설계](plan-preview/design.md) |
 | [실행 추적](run-trace/README.md) | 일부 구현 | [스펙](run-trace/spec.md), [설계](run-trace/design.md) |
 | [서비스 개념](service-concepts/README.md) | 구현됨 | [스펙](service-concepts/spec.md), [설계](service-concepts/design.md) |
 | [도구 실패 뒤 다른 방법](tool-fallback/README.md) | 일부 구현 | [스펙](tool-fallback/spec.md), [설계](tool-fallback/design.md) |
-| [파일 공간 기능](workspace/README.md) | 구현됨 | [스펙](workspace/spec.md), [설계](workspace/design.md) |
+| [사용자 작업 트리와 작업 보드](work-tree/README.md) | 스펙만 | [스펙](work-tree/spec.md) |
+| [파일 공간 기능](workspace/README.md) | 일부 구현 | [스펙](workspace/spec.md), [설계](workspace/design.md) |
