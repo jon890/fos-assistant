@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "@fos/shared/components/ui/button.tsx";
 import { EmptyState } from "@fos/shared/components/ui/empty-state.tsx";
-import { NativeSelect } from "@fos/shared/components/ui/native-select.tsx";
 import {
   ListSkeleton,
   LoadFailure,
@@ -19,6 +18,8 @@ import {
   type PlaybookSite,
   type ReadResult,
 } from "../../lib/playbook-api.ts";
+import { readTaskProposals } from "../../lib/task-proposal-api.ts";
+import { PlaybookFileTree } from "./playbook-file-tree.tsx";
 
 import { PlaybookConflictNotice } from "./playbook-conflict-notice.tsx";
 
@@ -34,6 +35,25 @@ export function PlaybookEditor({ refresh = 0 }: { refresh?: number }) {
   const [blocked, setBlocked] = useState(false);
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
+  const [proposalCounts, setProposalCounts] = useState<
+    ReadonlyMap<string, number>
+  >(new Map());
+
+  // 공용 제안이 가리키는 파일마다 기다리는 제안 수를 센다. 못 읽으면 표시만 뺀다.
+  useEffect(() => {
+    const controller = new AbortController();
+    void readTaskProposals(controller.signal).then((result) => {
+      if (controller.signal.aborted || !result.ok) return;
+      const counts = new Map<string, number>();
+      for (const proposal of result.data) {
+        if (!proposal.filePath) continue;
+        const key = `${proposal.site}/${proposal.filePath}`;
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      setProposalCounts(counts);
+    });
+    return () => controller.abort();
+  }, [attempt, refresh]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -74,48 +94,19 @@ export function PlaybookEditor({ refresh = 0 }: { refresh?: number }) {
       />
     );
 
-  const site = sites.find((item) => item.site === selected.site);
-
   return (
-    <div className="grid min-w-0 gap-5 lg:grid-cols-[14rem_minmax(0,1fr)]">
+    <div className="grid min-w-0 gap-5 lg:grid-cols-[16rem_minmax(0,1fr)]">
       <aside
-        className="space-y-3 lg:border-r lg:border-border lg:pr-5"
-        aria-label="사이트와 파일 선택"
+        className="min-w-0 lg:border-r lg:border-border lg:pr-5"
+        aria-label="공용 파일 선택"
       >
-        <label className="block space-y-1.5 text-sm font-medium">
-          <span>사이트</span>
-          <NativeSelect
-            disabled={blocked}
-            value={selected.site}
-            onChange={(event) => {
-              const next = sites.find(
-                (item) => item.site === event.target.value,
-              );
-              if (next)
-                setSelected({ site: next.site, path: next.paths[0] ?? "" });
-            }}
-          >
-            {sites.map((item) => (
-              <option key={item.site} value={item.site}>
-                {item.title}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
-        <label className="block space-y-1.5 text-sm font-medium">
-          <span>파일</span>
-          <NativeSelect
-            disabled={blocked}
-            value={selected.path}
-            onChange={(event) =>
-              setSelected({ ...selected, path: event.target.value })
-            }
-          >
-            {site?.paths.map((path) => (
-              <option key={path}>{path}</option>
-            ))}
-          </NativeSelect>
-        </label>
+        <PlaybookFileTree
+          sites={sites}
+          selected={selected}
+          blocked={blocked}
+          proposalCounts={proposalCounts}
+          onSelect={setSelected}
+        />
       </aside>
       {selected.path ? (
         <FileEditor
