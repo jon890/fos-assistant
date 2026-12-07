@@ -1,5 +1,6 @@
 package com.bifos.assistant.notification;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -71,6 +72,7 @@ class PushControllerTest {
         when(currentUser.require()).thenReturn(new CurrentUser(userId, email, "푸시", 1L, UserRole.MEMBER));
         mvc = MockMvcBuilders.standaloneSetup(new PushController(currentUser, devices))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(matchesContract("platform"))
             .build();
     }
 
@@ -119,6 +121,7 @@ class PushControllerTest {
         MockHttpServletResponse removed = mvc.perform(delete("/api/v1/push/devices/current")
             .contentType(MediaType.APPLICATION_JSON).content("{\"endpoint\":\"" + ENDPOINT + "\"}")).andReturn().getResponse();
         assertThat(removed.getStatus()).isEqualTo(204);
+        assertThat(removed.getContentAsByteArray()).isEmpty();
         assertThat(body(mvc.perform(get("/api/v1/push/devices")).andReturn().getResponse(), 200)).isEmpty();
     }
 

@@ -10,21 +10,30 @@ import {
 import { describeFailure } from "@/components/error-message";
 import { openBrowserScreen, sendScreenInput } from "@/lib/browser-api";
 import { readEventStream } from "@/lib/stream";
-import type { ScreenTab } from "@/components/browser/browser-screen-toolbar";
+import type { SseEvents } from "@/lib/contracts/generated/sse-events";
 import { resizeFor, type ScreenInput } from "@/components/browser/screen-input";
 
-export type Frame = { data: string; width: number; height: number };
+type ScreenEvent = SseEvents["GET /api/v1/browser/screen"];
+type ScreenEventData<Name extends ScreenEvent["event"]> = Extract<
+  ScreenEvent,
+  { event: Name }
+>["data"];
+
+export type Frame = ScreenEventData<"frame">;
+export type ScreenTab = ScreenEventData<"tabs">[number];
 
 /**
  * 브라우저의 잠금 상태다. `human` 은 사람이 「직접 할게요」 로 쥐었는가, `approved` 는 쥔 탭을 보는 동안 승인한 실행이 도는가다.
  * 뜻은 `docs/features/browser/browser-cowork/design.md` 의 「PR3 사람 잠금」 이 갖는다.
  */
-export type ScreenHold = { human: boolean; approved: boolean };
+export type ScreenHold = ScreenEventData<"hold">;
 
 const NO_HOLD: ScreenHold = { human: false, approved: false };
 
 /** 붙은 탭에 뜬 확인 창이다. 사이트가 띄운 글을 그대로 보인다. */
-export type ScreenDialogView = { type: string; message: string };
+export type ScreenDialogView = Required<
+  Pick<ScreenEventData<"dialog">, "type" | "message">
+>;
 
 /** `closed` 없이 끊긴 SSE 를 다시 열기 전에 기다리는 시간이다. 연이어 이만큼 실패하면 닫는다. */
 const RECONNECT_MS = [1_000, 2_000, 4_000];
@@ -37,7 +46,7 @@ const CLOSED: Record<string, string> = {
 const LOST = "화면 연결이 끊겼어요. 다시 열어 주세요.";
 
 /**
- * 로그인 화면 SSE 의 수명과 입력 전송이다. 동작은 `docs/features/browser/user-browser/README.md` 의 「로그인 화면」 이 갖는다.
+ * 로그인 화면 SSE 의 수명과 입력 전송이다. 동작은 `docs/features/browser/user-browser/flow.md` 의 「로그인 화면」 이 갖는다.
  * 시작 주소는 첫 연결에만 쓴다. 다시 열 때는 지금 탭을 그대로 본다.
  */
 export function useScreenStream({
@@ -57,14 +66,14 @@ export function useScreenStream({
   followAgent?: boolean;
   onOpen: () => void;
   /** SSE 의 `tabs` 사건을 받을 때마다 그 목록을 알린다. 초기값과 다시 열 때 비우는 것은 알리지 않는다. */
-  onTabs?: (tabs: ScreenTab[]) => void;
+  onTabs?: (tabs: ScreenEventData<"tabs">) => void;
   areaRef: RefObject<HTMLDivElement | null>;
   addressRef: RefObject<HTMLInputElement | null>;
   setAddress: (url: string) => void;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [frame, setFrame] = useState<Frame | null>(null);
-  const [tabs, setTabs] = useState<ScreenTab[]>([]);
+  const [tabs, setTabs] = useState<ScreenEventData<"tabs">>([]);
   const [closed, setClosed] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<ScreenDialogView | null>(null);
@@ -144,23 +153,24 @@ export function useScreenStream({
       });
     let wantedTab = attempt === 0 ? startTab : null;
     let wantAgent = attempt === 0 && followAgent;
-    const onEvent = (data: unknown, name: string) => {
-      if (name === "frame") setFrame(data as Frame);
-      else if (name === "hold") {
-        const next = data as Partial<ScreenHold>;
+    const onEvent = (message: ScreenEvent) => {
+      if (message.event === "frame") setFrame(message.data);
+      else if (message.event === "hold") {
         setHold({
-          human: next.human === true,
-          approved: next.approved === true,
+          human: message.data.human,
+          approved: message.data.approved,
         });
-      } else if (name === "dialog") {
-        const next = data as { open: boolean } & Partial<ScreenDialogView>;
+      } else if (message.event === "dialog") {
         setDialog(
-          next.open
-            ? { type: next.type ?? "alert", message: next.message ?? "" }
+          message.data.open
+            ? {
+                type: message.data.type ?? "alert",
+                message: message.data.message ?? "",
+              }
             : null,
         );
-      } else if (name === "tabs") {
-        const next = data as ScreenTab[];
+      } else if (message.event === "tabs") {
+        const next = message.data;
         setTabs(next);
         onTabsRef.current?.(next);
         // 가리킨 탭은 처음 받은 목록에서 한 번만 찾는다. 없으면(닫혔거나 브라우저를 다시 켬) 지금 탭에 머문다.
@@ -176,6 +186,9 @@ export function useScreenStream({
         const active = next.find((tab) => tab.active);
         if (active && document.activeElement !== addressRef.current)
           setAddress(active.url);
+      } else if (message.event === "closed") {
+        // 닫힘은 서버가 SSE 를 끝내기를 기다리지 않고 바로 그린다.
+        close(CLOSED[message.data.reason] ?? LOST);
       }
     };
     const run = async () => {
@@ -196,13 +209,13 @@ export function useScreenStream({
           onOpen();
           sentSize.current = "";
           resize();
-          await readEventStream<unknown>(response, (data, name) => {
-            retries = 0;
-            // 닫힘은 서버가 SSE 를 끝내기를 기다리지 않고 바로 그린다.
-            if (name === "closed")
-              close(CLOSED[(data as { reason: string }).reason] ?? LOST);
-            else onEvent(data, name);
-          });
+          await readEventStream<ScreenEvent["data"]>(
+            response,
+            (data, event) => {
+              retries = 0;
+              onEvent({ by: "event-name", event, data } as ScreenEvent);
+            },
+          );
         } catch {
           // 연결이 깨졌다. 끊은 것이 이 화면이 아니면 아래에서 판단한다.
         }

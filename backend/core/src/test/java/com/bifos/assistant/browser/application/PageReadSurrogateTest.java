@@ -108,7 +108,7 @@ class PageReadSurrogateTest {
         BrowserAgentControl control = mock(BrowserAgentControl.class);
         BrowserTabControl tabs = mock(BrowserTabControl.class);
         when(control.status(user())).thenReturn(AgentControlStatus.ALLOWED);
-        when(tabs.read(7L, "A1")).thenReturn(read);
+        when(tabs.read(7L, "A1", caller().browserTabScope())).thenReturn(read);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class),
             new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null, mock(BrowserTurnRequests.class)), mock(BrowserLoginSignal.class), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), mock(BrowserOwnedSites.class));
     }

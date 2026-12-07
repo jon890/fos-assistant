@@ -141,6 +141,80 @@ components:
           type: string
           nullable: true
           format: uuid
+        purchaseApproval:
+          $ref: '#/components/schemas/PurchaseApprovalView'
+    PurchasePointsMode:
+      type: string
+      enum: [ALL, NONE]
+    PurchaseApprovalView:
+      type: object
+      required: [offerId, revision, expiresAt, title, options, quantity, orderTotalKrw, usablePointsKrw, pointChoices, cards, defaultPointsMode, status]
+      properties:
+        offerId:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          format: int64
+        expiresAt:
+          type: string
+          format: date-time
+        title:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+        quantity:
+          type: integer
+        orderTotalKrw:
+          type: integer
+          format: int64
+        usablePointsKrw:
+          type: integer
+          format: int64
+        pointChoices:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchasePointChoice'
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseCardChoice'
+        defaultCardId:
+          type: string
+          format: uuid
+          nullable: true
+        defaultPointsMode:
+          $ref: '#/components/schemas/PurchasePointsMode'
+        status:
+          $ref: '#/components/schemas/PurchaseApprovalStatus'
+    PurchasePointChoice:
+      type: object
+      required: [mode, pointsKrw, chargeKrw, enabled]
+      properties:
+        mode:
+          $ref: '#/components/schemas/PurchasePointsMode'
+        pointsKrw:
+          type: integer
+          format: int64
+        chargeKrw:
+          type: integer
+          format: int64
+        enabled:
+          type: boolean
+    PurchaseCardChoice:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+    PurchaseApprovalStatus:
+      type: string
+      enum: [READY, EXECUTING, FINISHED, EXPIRED]
     FollowUpView:
       type: object
       properties:
@@ -606,6 +680,12 @@ components:
           type: string
     History:
       type: object
+      required:
+      - day
+      - kind
+      - result
+      - count
+      - lastAt
       properties:
         day:
           type: string
@@ -614,6 +694,7 @@ components:
           type: string
         result:
           type: string
+          nullable: true
         count:
           type: integer
           format: int32
@@ -622,6 +703,17 @@ components:
           format: date-time
     Item:
       type: object
+      required:
+      - site
+      - siteName
+      - username
+      - savedAt
+      - lastUsedAt
+      - status
+      - blocked
+      - enabled
+      - history
+      - method
       properties:
         site:
           type: string
@@ -638,10 +730,7 @@ components:
           nullable: true
           format: date-time
         status:
-          type: string
-          enum:
-          - READY
-          - RECHECK
+          $ref: '#/components/schemas/SavedLoginStatus'
         blocked:
           type: boolean
         enabled:
@@ -652,30 +741,53 @@ components:
             $ref: '#/components/schemas/History'
         method:
           $ref: '#/components/schemas/LoginMethod'
+    SavedLoginStatus:
+      type: string
+      enum:
+      - READY
+      - RECHECK
     LoginMethod:
       type: object
       nullable: true
+      required:
+      - kind
+      - label
+      - name
+      - options
       properties:
         kind:
-          type: string
-          enum:
-          - PROVIDER
-          - SITE
+          $ref: '#/components/schemas/LoginMethodKind'
         label:
           type: string
+          nullable: true
         name:
           type: string
+          nullable: true
+        site:
+          type: string
+          nullable: true
         options:
           type: array
           items:
             $ref: '#/components/schemas/LoginOption'
+    LoginMethodKind:
+      type: string
+      enum:
+      - PROVIDER
+      - SITE
     LoginOption:
       type: object
+      required:
+      - name
+      - label
       properties:
         name:
           type: string
         label:
           type: string
+        site:
+          type: string
+          nullable: true
     Tier:
       type: object
       properties:
@@ -783,6 +895,8 @@ components:
       - MEMORY_ENCRYPTION_UNAVAILABLE
       - MEMORY_DOCUMENT_EXISTS
       - MEMORY_REVISION_CONFLICT
+      - TASK_KNOWLEDGE_PROPOSAL_INVALID
+      - TASK_KNOWLEDGE_PROPOSAL_PRIVATE
       - AGENT_DISABLED
       - AGENT_BUSY
       - PRIMARY_AGENT_PROTECTED

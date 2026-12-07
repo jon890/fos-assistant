@@ -3,17 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
-import {
-  BrowserScreenToolbar,
-  type ScreenTab,
-} from "@/components/browser/browser-screen-toolbar";
+import { BrowserScreenToolbar } from "@/components/browser/browser-screen-toolbar";
 import {
   screenKey,
   textInputs,
   type ScreenInput,
 } from "@/components/browser/screen-input";
 import { useScreenPointer } from "@/components/browser/use-screen-pointer";
-import { useScreenStream } from "@/components/browser/use-screen-stream";
+import {
+  useScreenStream,
+  type ScreenTab,
+} from "@/components/browser/use-screen-stream";
 import { useScreenFullscreen } from "./use-screen-fullscreen";
 import { ScreenScrollControls } from "./screen-scroll-controls";
 import { cn } from "cn";
@@ -26,7 +26,7 @@ import { holdBand } from "@/lib/screen-hold";
 const ENTER_DEDUP_MS = 100;
 
 /**
- * 내 브라우저의 지금 탭을 그리고 누르기, 끌기, 글자를 보낸다. 동작은 `docs/features/browser/user-browser/README.md` 의 「로그인 화면」 이 갖는다.
+ * 내 브라우저의 지금 탭을 그리고 누르기, 끌기, 글자를 보낸다. 동작은 `docs/features/browser/user-browser/flow.md` 의 「로그인 화면」 이 갖는다.
  * 입력 내용은 로그에 남기지 않는다.
  */
 export function BrowserScreen({
@@ -48,7 +48,7 @@ export function BrowserScreen({
   onOpen: () => void;
   onClose: () => void;
   /** 받은 탭 목록을 밖에 알린다. 넘기기 카드 자리 화면이 넘긴 탭의 주소를 본다. */
-  onTabs?: (tabs: ScreenTab[]) => void;
+  onTabs?: (tabs: readonly ScreenTab[]) => void;
   /** 있으면 「다시 열기」 가 안에서 다시 잇지 않고 이것을 부른다. 넘기기 카드 자리 화면이 화면을 새로 만든다. */
   onReopen?: () => void;
   /** 대화 안 화면이면 그 대화의 공개 번호다. 「직접 할게요」 가 실어 보내 그 대화의 넘기기 알림을 줄인다. */

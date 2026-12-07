@@ -2,8 +2,11 @@ package com.bifos.assistant.quality.taskoutcome;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.quality.taskoutcome.domain.TaskOutcomeJudge;
 import com.bifos.assistant.quality.taskoutcome.application.TaskOutcomeJob;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.TestPlaybookData;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,11 +74,39 @@ class TaskOutcomeJobTest {
         assertThat(outcome.path("executionCount").asInt()).as("첫 turn, 고른 turn, 맡긴 실행, 이어 간 turn, 하위 작업").isEqualTo(5);
         assertThat(outcome.path("toolBlocked").asBoolean()).isFalse();
         assertThat(outcome.path("connector").stringValue()).isEqualTo(TaskOutcomeFixture.CONNECTOR);
-        assertThat(outcome.path("v").asInt()).isEqualTo(1);
+        assertThat(outcome.path("v").asInt()).isEqualTo(TaskOutcomeJudge.VERSION);
         assertThat(outcome.has("playbook")).isTrue();
         assertThat(data.outcome(onlyShown)).as("카드만 띄운 일").isNull();
         assertThat(data.outcome(delegated)).isNull();
         assertThat(data.outcome(subtask)).isNull();
+    }
+
+
+    @Test
+    @DisplayName("구매 일에는 읽을 때의 배포본 해시나 DB 파일 버전을 남긴다")
+    void keepsObservedPlaybookVersions() {
+        TestPlaybookData.seed(jdbc);
+        var file = jdbc.queryForMap("select id, content, revision from memory where document_key = 'naver-shopping--file--main'");
+        long fileId = ((Number)file.get("id")).longValue();
+        String original = (String)file.get("content");
+        int revision = ((Number)file.get("revision")).intValue();
+        long legacy = noCardTask(Duration.ofMinutes(31));
+        long shared = noCardTask(Duration.ofMinutes(31));
+        var insert = """
+            insert into execution_context_source (execution_id, position, source, source_ref, body_mode, freshness, created_at)
+            values (?, 0, 'TASK_KNOWLEDGE_READ', ?, 'INLINE', 'UNKNOWN', ?)
+            """;
+        jdbc.update(insert, legacy, "repo:naver-shopping#past-purchases@abcd1234", Timestamp.from(t0));
+        jdbc.update(insert, shared, "file:" + fileId + "#past-purchases@r" + revision, Timestamp.from(t0));
+        try {
+            String edited = original.replace("connector: naver-shopping", "connector: " + TaskOutcomeFixture.CONNECTOR);
+            jdbc.update("update memory set content = ?, revision = ? where id = ?", edited, revision + 1, fileId);
+            job.judgeSettled(now);
+            assertThat(read(legacy).path("playbook").asString()).isEqualTo("abcd1234");
+            assertThat(read(shared).path("playbook").asString()).isEqualTo("file:" + fileId + "@r" + revision);
+        } finally {
+            jdbc.update("update memory set content = ?, revision = ? where id = ?", original, revision, fileId);
+        }
     }
 
 

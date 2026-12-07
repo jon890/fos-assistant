@@ -1,4 +1,9 @@
-export type ClientMe = { role: "ADMIN" | "MEMBER"; displayName: string };
+import type { components } from "@/lib/contracts/generated/control-plane";
+
+export type ClientMe = Pick<
+  components["schemas"]["MeView"],
+  "role" | "displayName"
+>;
 
 /**
  * 브라우저에서 내 역할과 이름을 다시 읽는다.

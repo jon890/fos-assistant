@@ -10,7 +10,7 @@ import { notificationHref, type NotificationView } from "./notification.ts";
 /** 갈 곳이 없거나 읽음 표시가 실패했을 때 여는 곳이다. 알림 목록이 없어져 기본 대화를 연다(single-chat-ui spec DECISION18). */
 export const NOTIFICATION_LIST_PATH = "/";
 
-/** 읽음 표시 결과다. `callControlPlane` 의 결과와 모양이 같다. */
+/** 읽음 표시 결과다. `callContract` 의 결과와 모양이 같다. */
 export type MarkReadResult =
   { ok: true; data: NotificationView } | { ok: false; status: number };
 

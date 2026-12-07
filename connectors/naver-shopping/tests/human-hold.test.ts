@@ -11,6 +11,7 @@ import { forgetLeftTabs, readInTab } from "../src/tab.ts";
 function startHeldGateway(mode: "http" | "socket") {
   const http: string[] = [];
   const server = Bun.serve({
+    hostname: "127.0.0.1",
     port: 0,
     fetch(request, srv) {
       const url = new URL(request.url);

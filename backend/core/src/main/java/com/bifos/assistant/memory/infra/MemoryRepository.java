@@ -58,7 +58,7 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
 
 
     /** 데이터 key 로 옮기지 않은 줄의 번호를 찾는다. 잠그지 않고 읽으므로 쓰기 전에 잠가 다시 읽는다(ADR-20261103 / memory-encryption). */
-    @Query("select m.id from Memory m where m.dataKeyId is null order by m.id")
+    @Query("select m.id from Memory m where m.dataKeyId is null and m.scope <> com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE order by m.id")
     List<Long> findIdsWithoutDataKey();
 
 
@@ -74,7 +74,7 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
 
 
     /** 제안 중복 키가 있는 줄의 번호다. 기동할 때 그 키를 주인 key 의 HMAC 으로 바꾸는 데 쓴다(ADR-20261103 / memory-sensitivity-removal). */
-    @Query("select m.id from Memory m where m.proposalDedupKey is not null order by m.id")
+    @Query("select m.id from Memory m where m.proposalDedupKey is not null and m.scope <> com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE order by m.id")
     List<Long> findIdsWithProposalDedupKey();
 
 

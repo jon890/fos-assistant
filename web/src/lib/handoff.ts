@@ -144,7 +144,7 @@ export type HandoffAction = {
 /**
  * 카드와 옆 패널이 보일 단추다. 결제 카드는 「결제했어요」 와 「사지 않을래요」 이고(사용자 결정 2026-11-16), 다른 카드는 「다 했어요」 와
  * 「그만할래요」 다(mobile-default-chat spec DECISION3, DECISION14). 결제하지 않고 탭만 닫아도 「결제를 마쳤어요」 를 보내던 것을 막는다.
- * 동작은 `docs/features/browser/user-browser/README.md` 의 「대화 위 화면」 이 갖는다.
+ * 동작은 `docs/features/browser/user-browser/flow.md` 의 「대화 위 화면」 이 갖는다.
  */
 export function handoffActions(need: HandoffNeed): HandoffAction[] {
   if (need === "PAYMENT")

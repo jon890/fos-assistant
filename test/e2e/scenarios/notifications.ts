@@ -52,7 +52,7 @@ async function finishedScheduledRun(
   while (Date.now() < deadline) {
     const runs = expectStatus(await call(context, `/tasks/${created.id}/runs`, { token }), 200, "발화 기록")
       .json<TaskRunView[]>();
-    const ended = runs.find((run) => run.status !== "PENDING" && run.status !== "RUNNING");
+    const ended = runs.find((run) => run.status !== "QUEUED" && run.status !== "RUNNING");
     if (ended !== undefined) {
       expect(ended.status === "SUCCEEDED" && ended.conversationId !== null, `발화가 성공하지 않았다: ${JSON.stringify(ended)}`);
       return { title, conversationId: ended.conversationId! };

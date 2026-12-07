@@ -421,8 +421,8 @@ DDL 과 DML 은 다른 파일로 둔다([rule-50](../../../code-rules/rule-50.md
 | --- | --- | --- |
 | 사람 승인만 남는다, 바로 저장 조건, `propose_only`, 짐작은 제안, 먼저 살펴보기가 승인 카드만 띄우는 도구를 받는다, 정비 제안 모드, 요약 구역의 대상, 에이전트는 허용된 collection 만 받는다(하루 정리 예외), 옛 기억은 대체 표시로 남긴다 | [ADR-012](../../../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md), [ADR-20261204 / memory-direct-save](../../../adr/archive/ADR-20261204-memory-direct-save.md), [ADR-20261201 / memory-propose-only](../../../adr/ADR-20261201-memory-propose-only.md), [ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md), [ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md), [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md), [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md), [ADR-053](../../../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md), [ADR-20261202 / memory-supersede](../../../adr/ADR-20261202-memory-supersede.md) 의 개정 줄과 목록 상태 칸 | 이 설계 PR |
 | memory-direct-save 전체 대체 | 그 ADR 의 status 를 `superseded` 로 바꾸고 `archive/` 로 옮기며 그 ADR 을 지금 근거로 가리키는 문서와 코드 주석을 [ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md) 로 바꾼다 | PR1(코드가 바뀌는 때) |
-| 기억의 "바로 저장 판정", "도구 계약(Memory)", "지식 문서", "대화에 보이는 것", "기억 화면" | [기억 README](../memory/README.md) | PR1, PR2 |
-| 기억의 "요약 구역", "합치기", "기억의 대체" | [기억 README](../memory/README.md) | PR2 |
+| 기억의 "바로 저장 판정", "도구 계약(Memory)", "지식 문서", "대화에 보이는 것", "기억 화면" | [기억 README](../memory/flow.md) | PR1, PR2 |
+| 기억의 "요약 구역", "합치기", "기억의 대체" | [기억 README](../memory/flow.md) | PR2 |
 | 기억의 "정비 루프" | [기억 README](../memory/README.md) | PR3 |
 | 진행 중인 일의 자리와 요약 제안 | [기억 스펙](../memory/spec.md) 의 DECISION3, REQ11, REQ12, DECISION9 부터 DECISION12 에 바뀐 줄 | PR1 |
 | 처음 채우기, 짐작한 지식의 제안, 제목만 넣기, 작업 사실 지시, 고치기 제안의 대체 | [개인 지식 그래프 README](../../proactive/personal-knowledge/README.md) 와 스펙의 DECISION2, DECISION5, DECISION10, DECISION15, DECISION17, DECISION18, DECISION20, DECISION25, REQ2, REQ3, REQ6, REQ7, REQ9 에 바뀐 줄 | PR1, PR2 |

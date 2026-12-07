@@ -74,15 +74,17 @@ class McpBrowserActGrantTest {
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);
         when(execution.conversationId()).thenReturn(40L);
-        when(tabs.read(7L, "T1")).thenReturn(new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false,
+        when(tabs.read(7L, "T1", caller.browserTabScope())).thenReturn(new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "팝업 닫기")), false, "S1"));
         RunWorkLogs contexts = mock(RunWorkLogs.class);
         when(contexts.of(execution)).thenReturn(log.context());
+        var ownedSites = mock(BrowserOwnedSites.class);
+        when(ownedSites.owns(caller)).thenReturn(url -> false);
         tools = new McpBrowserTabTools(control, tabs, requests, new BrowserSiteBlocks(mock(GroupSettingStore.class),
             mock(AppUserRepository.class)), new BrowserToolSites(), mock(BrowserRunFrames.class), acts,
             new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserService.class), mock(BrowserRefusalNotices.class),
                 mock(BrowserTurnRequests.class)),
-            mock(BrowserLoginSignal.class), purchase, contexts, mock(TaskKnowledgeTrail.class), mock(BrowserOwnedSites.class));
+            mock(BrowserLoginSignal.class), purchase, contexts, mock(TaskKnowledgeTrail.class), ownedSites);
     }
 
 

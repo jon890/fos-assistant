@@ -24,8 +24,15 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
 
 
     /** 데이터 key 로 옮기지 않은 revision 의 번호다(ADR-20261103 / memory-encryption). */
-    @Query("select r.id from MemoryRevision r where r.dataKeyId is null order by r.id.memoryId, r.id.revision")
+    @Query("select r.id from MemoryRevision r where r.dataKeyId is null and r.scope <> com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE order by r.id.memoryId, r.id.revision")
     List<MemoryRevisionId> findIdsWithoutDataKey();
+
+
+    /** 공용 파일을 다른 원문으로 교체한 시각이다. 초기화 때는 이전 원문이 없다. */
+    @Query("select r.changedAt from MemoryRevision r where r.id.memoryId in :ids and r.changedAt >= :since"
+        + " and r.scope = com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE"
+        + " and r.changeType = com.bifos.assistant.memory.domain.type.MemoryChangeType.UPDATED order by r.changedAt")
+    List<Instant> serviceChangesSince(@Param("ids") List<Long> ids, @Param("since") Instant since);
 
 
     /** revision 한 줄을 쓰기 잠금으로 읽는다. 기동할 때의 이관이 저장 모양을 바꾸기 전에 쓴다. */

@@ -230,7 +230,7 @@ export const memoryScenario: Scenario = {
     }
 
     step("같은 사용자와 같은 에이전트가 받는 Memory 구역은 항상 층 본문과 색인이 정해진 모양 그대로다");
-    // 화면으로 만든 짧은 개인 사실은 본문이 요약이라 요약 구역에 들고, 긴 본문은 색인에 제목만 있다(docs/features/memory/memory/README.md 의 「요약 구역」).
+    // 화면으로 만든 짧은 개인 사실은 본문이 요약이라 요약 구역에 들고, 긴 본문은 색인에 제목만 있다(docs/features/memory/memory/flow.md 의 「요약 구역」).
     const groupAlways = expectStatus(
       await call(context, "/memories", {
         method: "POST",
@@ -350,7 +350,7 @@ export const memoryScenario: Scenario = {
       .map((item) => ({ collection: item.key }));
     let completed: Promise<void> | undefined;
     try {
-      // 제목만으로도 조립 상한을 넘는 합성 자료를 만든다. 본문이 요약 상한(200자)보다 길어 색인에만 있다.
+      // 제목만으로도 조립 상한을 넘는 합성 자료를 만든다. 본문이 요약 상한(200자)보다 길어 주제 한 줄로만 든다.
       for (let i = 0; i < 50; i++) {
         created.push(
           expectStatus(
@@ -384,6 +384,19 @@ export const memoryScenario: Scenario = {
         "검색할 누락 항목 생성",
       ).json<MemoryView>();
       created.push(target);
+      // 요약 구역은 최근에 고친 것부터 담고(topic-recent-v1) 색인은 번호 순으로 담는다.
+      // 합성 자료를 검색할 항목보다 나중에 고쳐 두면, 번호가 가장 크고 오래된 검색할 항목이 두 곳 모두에서 빠진다.
+      for (const filler of created.filter((memory) => memory.id !== target.id)) {
+        expectStatus(
+          await call(context, `/memories/${filler.id}`, {
+            method: "PATCH",
+            token: context.tokens.dad,
+            body: { content: "마".repeat(240), alwaysInject: false },
+          }),
+          200,
+          "색인 예산용 합성 항목 고치기",
+        );
+      }
       context.hermes.holdNextRun();
       const stream = await fetch(`${context.api}/chat/messages/stream`, {
         method: "POST",

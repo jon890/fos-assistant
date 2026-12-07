@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application.dto;
 
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
@@ -55,5 +56,10 @@ public record McpCaller(CurrentUser user, AgentExecution originExecution, McpCal
     /** 로그에 적을 origin 실행 번호다. */
     public Long executionId() {
         return originExecution.id();
+    }
+
+
+    public BrowserTabScope browserTabScope() {
+        return new BrowserTabScope(originExecution.conversationId(), originExecution.subtaskId());
     }
 }

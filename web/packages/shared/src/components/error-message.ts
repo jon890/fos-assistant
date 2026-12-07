@@ -86,6 +86,9 @@ const MESSAGES: Record<string, string> = {
     "같은 이름의 문서가 이미 있어요. 다른 이름을 입력해 주세요.",
   MEMORY_REVISION_CONFLICT:
     "그사이 문서가 바뀌었어요. 문서를 다시 열어 주세요.",
+  TASK_KNOWLEDGE_PROPOSAL_INVALID: "사이트 요령의 형식을 확인해 주세요.",
+  TASK_KNOWLEDGE_PROPOSAL_PRIVATE:
+    "개인정보가 들어 있어 공용 제안을 저장하지 않았어요.",
   MEMORY_ENCRYPTION_UNAVAILABLE:
     "지금은 기억을 저장하거나 열 수 없어요. 관리자에게 문의해 주세요.",
   NOTIFICATION_NOT_FOUND: "이미 지워졌거나 없는 알림이에요.",

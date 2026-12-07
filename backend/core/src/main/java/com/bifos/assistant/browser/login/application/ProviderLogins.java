@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.application.dto.Judged;
+import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -55,12 +56,10 @@ public class ProviderLogins {
                 entry.step = LoginStep.UNKNOWN;
                 return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
             }
-            List<LoginCardState.Choice> shown = LoginJudging.providers(entry, entry.shown);
-            List<LoginMethod.Option> options = shown.stream().map(each -> new LoginMethod.Option(each.name(), each.label())).toList();
-            Optional<LoginMethod.Option> chosen = shown.stream().filter(each -> each.id().equals(choiceId)).findFirst()
-                .map(each -> new LoginMethod.Option(each.name(), each.label()))
-                .or(() -> savedLogins.method(userId, entry.site).filter(known -> LoginCards.method(known.name(), known.label()).id().equals(choiceId))
-                    .map(known -> new LoginMethod.Option(known.name(), known.label())));
+            List<OfferedProvider> shown = LoginJudging.offered(entry, entry.shown);
+            List<LoginMethod.Option> options = shown.stream().map(OfferedProvider::option).toList();
+            Optional<LoginMethod.Option> chosen = shown.stream().filter(each -> each.choice().id().equals(choiceId)).findFirst()
+                .map(OfferedProvider::option).or(() -> remembered(userId, entry, shown, choiceId));
             Optional<Judged> pressed = chosen.flatMap(option -> steps.press(entry, option, options, true));
             if (pressed.isPresent()) {
                 log.info("card provider login step site={} step={}", entry.site, pressed.get().step());
@@ -76,5 +75,16 @@ public class ProviderLogins {
         } finally {
             entry.lock.unlock();
         }
+    }
+
+
+    /**
+     * 기억한 방식의 번호면 지금 판단의 선택지 가운데 같은 제공자 단추다. 둘 다 제공자 등록 도메인이 있으면 그것으로, 옛 기록이면 글로 찾는다. 단추 글이
+     * 바뀌어도 같은 제공자면 지금 화면의 글로 누른다(설계 DECISION41). 판단에 그 단추가 없으면 기억한 글 그대로 누르기를 해 본다.
+     */
+    private Optional<LoginMethod.Option> remembered(Long userId, LoginEntry entry, List<OfferedProvider> shown, String choiceId) {
+        return savedLogins.method(userId, entry.site).filter(known -> LoginCards.method(known.name(), known.label()).id().equals(choiceId))
+            .map(known -> shown.stream().filter(each -> known.sameProvider(each.site(), each.choice().label())).findFirst()
+                .map(OfferedProvider::option).orElseGet(() -> new LoginMethod.Option(known.name(), known.label(), known.providerSite())));
     }
 }

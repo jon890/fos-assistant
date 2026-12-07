@@ -362,7 +362,7 @@ public class ConnectorPolicyService {
             if (passed) {
                 taskKnowledgeTrail.visitConnector(origin.id(), connection.connectorId());
             }
-            return paymentContexts.attach(answer(saved), declared, origin, connection.connectorId());
+            return paymentContexts.attach(answer(saved), declared, origin, manifest);
         } catch (DataIntegrityViolationException ex) {
             // 같은 호출이 동시에 와 유니크 제약에 걸렸다. 먼저 저장된 줄의 판정을 그대로 돌려준다.
             return actions.findByDedupeKey(dedupeKey)

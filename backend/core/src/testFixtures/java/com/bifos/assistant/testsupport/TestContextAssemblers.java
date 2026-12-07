@@ -1,6 +1,6 @@
 package com.bifos.assistant.testsupport;
 
-import com.bifos.assistant.memory.taskknowledge.application.RepoPlaybooks;
+import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.context.application.SharedInstructions;
@@ -29,7 +29,7 @@ public final class TestContextAssemblers {
 
     /** 고친 절이 없는 그룹의 공통 지침이다. 모든 절이 기본값이다. */
     public static SharedInstructions sharedDefaults() {
-        return new SharedInstructions(Mockito.mock(GroupSettingStore.class), Mockito.mock(RepoPlaybooks.class));
+        return new SharedInstructions(Mockito.mock(GroupSettingStore.class), Mockito.mock(ServicePlaybooks.class));
     }
 
 

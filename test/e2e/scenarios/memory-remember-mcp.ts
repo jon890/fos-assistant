@@ -2,7 +2,7 @@
  * 에이전트가 대화 중에 `memory_remember` 로 사실을 남길 때, 부정이 어긋나거나 앞 turn 이 바깥 도구를 썼어도 바로 저장되는 것을
  * 실제 대화 turn 으로 본다.
  *
- * <p>계약은 ADR-20261204 / memory-auto-save 와 `docs/features/memory/memory/README.md` 의 「에이전트가 기억을 남기는 길」 이 갖는다. 주인과 대화는 서명한
+ * <p>계약은 ADR-20261204 / memory-auto-save 와 `docs/features/memory/memory/flow.md` 의 「에이전트가 기억을 남기는 길」 이 갖는다. 주인과 대화는 서명한
  * `_fos_ctx` 로 찾은 origin 실행에서 정한다. 가짜 Hermes 가 run 마다 그 run 의 session 으로 서명해 부른다.
  */
 import { randomUUID } from "node:crypto";
@@ -17,12 +17,14 @@ const REMEMBERED = "기억했다";
 const INVALID_CALL_CONTEXT = "호출 맥락을 확인할 수 없습니다. 새 대화에서 다시 시도해 주세요.\n사용자에게 바로 알린다.";
 
 const DIRECT_TEXT = "다른 사람은 홍길동이야. 기억해 줘";
-const DIRECT_TITLE = "기억 검사 별칭 홍길동";
+// 새 기억은 같은 사용자의 비슷한 주제가 있으면 만들어지지 않는다(memory-capture-rules 의 비슷한 주제 막기).
+// 바로 저장을 보려는 제목끼리는 낱말을 나누지 않는다.
+const DIRECT_TITLE = "별칭 홍길동";
 const NEGATED_TEXT = "우리 집 강아지는 고기를 못 먹어";
-const NEGATED_TITLE = "기억 검사 강아지 고기";
+const NEGATED_TITLE = "강아지 고기";
 const OUTSIDE_SEARCH_TEXT = "기억 검사 날씨 찾아 줘";
 const OUTSIDE_TEXT = "고모 생일은 3월 5일이야";
-const OUTSIDE_TITLE = "기억 검사 고모 생일";
+const OUTSIDE_TITLE = "고모 생일";
 
 type Turn = { conversationId: string; executionId: number; assistantText: string };
 type MemoryView = { id: number; title: string; content: string; status: string };
