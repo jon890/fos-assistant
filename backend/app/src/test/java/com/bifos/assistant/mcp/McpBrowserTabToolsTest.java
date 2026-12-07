@@ -46,6 +46,7 @@ import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.FakeBrowserRuntime;
 import com.bifos.assistant.testsupport.FakeCdpTargets;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -145,6 +146,9 @@ class McpBrowserTabToolsTest {
     FakeCdpTargets cdp;
 
     @Autowired
+    FakeBrowserRuntime runtime;
+
+    @Autowired
     McpBrowserTabTools browserTools;
 
     @Autowired
@@ -230,6 +234,23 @@ class McpBrowserTabToolsTest {
 
         assertThat(isError(listed)).as(text(listed)).isFalse();
         assertThat(text(listed)).contains("TAB1", "받은 편지함", "https://mail.example.com/inbox", "TAB2");
+        assertThat(browsers.get(dad.id())).hasValueSatisfying(browser -> assertThat(browser.status().name()).isEqualTo("RUNNING"));
+    }
+
+
+    @Test
+    @DisplayName("켜진 줄인데 컨테이너의 CDP 주소를 얻지 못하면 탭 목록이 브라우저를 끄고 다시 켜서 새 브라우저의 목록과 다시 켰다는 안내를 준다")
+    void restartsUnreachableBrowserToListTabs() throws Exception {
+        turnOn(dad);
+        String dead = containerOf(dad);
+        // 대역 proxy 가 그 컨테이너를 모르면 CDP 주소가 비어 있다. 줄은 RUNNING 그대로다
+        runtime.containers().remove(dead);
+
+        JsonNode listed = call("browser_tabs", json.createObjectNode());
+
+        assertThat(isError(listed)).as(text(listed)).isFalse();
+        assertThat(text(listed)).contains("TAB1", "browser_restarted", "열려 있던 탭은 사라졌고 로그인은 남아 있다");
+        assertThat(containerOf(dad)).isNotNull().isNotEqualTo(dead);
         assertThat(browsers.get(dad.id())).hasValueSatisfying(browser -> assertThat(browser.status().name()).isEqualTo("RUNNING"));
     }
 
@@ -714,6 +735,11 @@ class McpBrowserTabToolsTest {
         browsers.create(user.id());
         browsers.start(user.id());
         control.setUser(current(user), true);
+    }
+
+
+    private String containerOf(AppUser user) {
+        return jdbc.queryForObject("SELECT container_id FROM user_browser WHERE user_id = ?", String.class, user.id());
     }
 
 

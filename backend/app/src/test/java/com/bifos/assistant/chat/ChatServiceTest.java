@@ -664,6 +664,11 @@ class ChatServiceTest {
             .filteredOn(row -> row.source().equals("MEMORY_SEARCH"))
             .extracting(ExecutionContextSource::sourceRef, ExecutionContextSource::bodyMode, ExecutionContextSource::selector)
             .containsExactly(tuple("memory:" + tires.id(), "INLINE", "search-keyword-v1"));
+        // 관련 기억 본문은 지침이 아니라 질문 글 바로 앞에 붙는다. 지침이 질문마다 바뀌면 대화 기록이 prompt cache 를 벗어난다
+        assertThat(stub().received().getFirst().instructions()).doesNotContain(tires.content());
+        assertThat(stub().received().getFirst().input())
+            .contains("[질문과 관련된 기억]")
+            .containsSubsequence(tires.content(), "[사용자 메시지]\n타이어 언제 갈았지");
 
         ChatTurn scheduled = chat.runScheduledTurn(dad, turn.conversationId(), null, "예약 작업", "타이어 언제 갈았지", null, event -> {
         });

@@ -356,6 +356,9 @@ Responses 계열끼리 오갈 때 표시가 없는 옛 조각이 남아 있으�
 - `tool.started`, `tool.completed` 에 `tool_call_id` 가 붙고 `tool.completed` 의 `duration` 은 늘 0 이다. Control Plane 은 0 이면 같은 `tool_call_id` 의 시작, 완료 `timestamp` 차이로 걸린 시간을 채우고, 그래도 없으면 모름으로 둔다([실행 기록](../../../docs/features/agent/execution/flow.md) 의 "도구의 걸린 시간과 실패 원인")
 - 대기 중 gateway 가 물러나면 끝이 아닌 `run.queued` 가 온다. 아는 사건 목록 밖이라 건너뛴다
 - gateway 가 정상 종료로 내려가면 도는 실행에 `run.interrupted` 가 오고 `pending_steer` 와 `runtime` 은 빠진다
+- 실행 조회와 `run.completed` 의 `usage` 는 `input_tokens`, `output_tokens`, `total_tokens` 셋뿐이고 캐시 칸(`cache_read_tokens`, `cache_write_tokens`)이 없다. 이 경로는 턴 앞뒤의 session 누적 입력, 출력 토큰 차이로만 사용량을 만든다(v0.23.5 `gateway/run_turn_runner.py`). Hermes 는 호출마다 캐시 읽기를 따로 세지만(`agent/turn_usage.py`) 이 응답에는 넣지 않는다. 그래서 실행 기록의 `cached_input_tokens` 는 비어 있고, prompt cache 가 맞는지 이 값으로는 알 수 없다. 받으려면 fos-ctx 의 `post_api_request` hook(호출마다 `usage` 를 준다)으로 따로 보내야 한다. 2026-12-07 소스로 확인했다
+- 지침(`instructions`)은 system 메시지 끝에 붙고(`ephemeral_system_prompt`) 대화 기록이 그 뒤에 온다(`agent/turn_context.py`). 지침이 turn 마다 바뀌면 대화 기록 전체가 prompt cache 를 벗어난다. turn 마다 바뀌는 글은 지침이 아니라 입력에 둔다(기억 흐름의 [질문과 관련된 기억 구역](../../../docs/features/memory/memory/flow.md#질문과-관련된-기억-구역))
+- 도구를 부르기 전에 모델이 쓰는 글은 Codex 계열(`codex_responses`)이면 `commentary` 로 나와 중간 안내 경로로만 간다(`agent/codex_runtime.py` 의 `_on_text_delta`). 위에 적었듯 이 경로는 중간 안내를 보내지 않으므로 그 글은 `message.delta` 로도 오지 않는다. chat completions 로 도는 모델은 도구 앞 글이 `message.delta` 로 흐르지만 최종 `output` 에는 들지 않는다
 
 `data:` 줄의 JSON 안에 `event` 가 들어 있다. SSE 의 `event:` 줄로 오지 않는다.
 10초마다 `: keepalive` 주석이 온다.

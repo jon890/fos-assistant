@@ -10,6 +10,7 @@ import java.util.List;
  *
  * @param name 줄 이름. 풀지 못하면 대신 보일 글이다
  * @param dependsOn 앞 하위 작업 번호
+ * @param statusForDependents 뒤 줄이 앞 줄로 보는 이 줄의 상태({@code DelegatedSubtask#statusForDependents()})
  * @param queuedAt 마지막으로 줄 선 시각. 대화로 고치면 바뀐다
  * @param createdAt 줄을 만든 시각. 일의 첫 줄이면 일을 만든 시각이다
  * @param workTitle 비서가 붙인 일 이름. 없거나 풀지 못하면 null
@@ -23,6 +24,7 @@ public record WorkSubtaskView(
     Long agentId,
     SubtaskStatus status,
     List<Long> dependsOn,
+    SubtaskStatus statusForDependents,
     Long originExecutionId,
     Long questionMessageId,
     Long currentExecutionId,

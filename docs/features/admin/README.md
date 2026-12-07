@@ -12,5 +12,6 @@
 | [Claude 구독으로 에이전트 돌리기](claude-subscription/README.md) | 일부 구현 | [스펙](claude-subscription/spec.md), [설계](claude-subscription/design.md) |
 | [개발 현황](dev-overview/README.md) | 구현됨 | [스펙](dev-overview/spec.md), [설계](dev-overview/design.md) |
 | [모델과 사용량](model-usage/README.md) | 구현됨 | [스펙](model-usage/spec.md), [설계](model-usage/design.md) |
+| [응답 시간 추이](response-time-trends/README.md) | 스펙만 | [스펙](response-time-trends/spec.md) |
 | [시나리오 검증](scenario-checks/README.md) | 일부 구현 | [스펙](scenario-checks/spec.md), [설계](scenario-checks/design.md) |
 | [관리자가 화면에서 보고 고치는 공통 지침](shared-instructions/README.md) | 구현됨 | [스펙](shared-instructions/spec.md), [설계](shared-instructions/design.md) |
