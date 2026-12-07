@@ -1,5 +1,6 @@
 package com.bifos.assistant.worktree;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -39,11 +40,12 @@ class WorkTreeControllerTest {
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new WorkTreeController(service, currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
+        .alwaysExpect(matchesContract("agent"))
         .build();
 
 
     @Test
-    @DisplayName("웹 토큰의 사용자로 읽고 대기와 진행 중 작업을 계약의 칸 이름(now.wait 포함)으로 낸다")
+    @DisplayName("웹 토큰의 사용자로 읽고 대기와 진행 중 작업을 계약의 칸 이름(now.wait 포함)과 모양으로 낸다")
     void returnsContractFields() throws Exception {
         when(currentUser.require()).thenReturn(MEMBER);
         WorkTreeItem approval = new WorkTreeItem("approval:" + ACTION, WorkTreeKind.APPROVAL, WorkTreeColumn.WAITING, "메일 보내기", null,
