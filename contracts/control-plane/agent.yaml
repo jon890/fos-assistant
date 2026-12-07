@@ -878,14 +878,17 @@ components:
           type: string
         body:
           type: string
+          description: 앞머리를 포함한 SKILL.md 원문이다
         files:
           type: array
+          description: 참고 파일의 경로와 UTF-8 크기, 편집할 원문을 담는다
           items:
             $ref: '#/components/schemas/SkillFileView'
         previousSavedAt:
           type: string
           nullable: true
           format: date-time
+          description: 이전 버전을 저장한 시각이다. 이전 버전이 없으면 null 이다
     SkillFileView:
       type: object
       required: [path, size, content]
@@ -940,34 +943,44 @@ components:
           $ref: '#/components/schemas/AgentVisibility'
         acceptsAttachments:
           type: boolean
+          description: 이 에이전트와 대화할 때 사진을 붙일 수 있는가
         editable:
           type: boolean
+          description: 요청자가 관리할 수 있는가. 주인과 관리자에게 참이다
         ownedByMe:
           type: boolean
+          description: 요청자가 이 에이전트의 주인인가
         primary:
           type: boolean
+          description: 요청자의 기본 비서인가. 기본 비서는 삭제할 수 없다
         description:
           type: string
           nullable: true
+          description: 한 줄 소개다. 소개가 없으면 null 이다
         icon:
           type: string
           nullable: true
+          description: 에이전트 배지에 쓰는 이모지다. 이모지가 없으면 null 이다
         color:
           $ref: '#/components/schemas/AgentColor'
         capabilities:
           $ref: '#/components/schemas/CapabilitiesView'
         connectorRemoved:
           type: boolean
+          description: 붙은 플러그인이 모두 카탈로그에서 빠져 에이전트를 쓸 수 없으면 참이다
     CapabilitiesView:
       type: object
+      description: 에이전트가 할 수 있는 일이다. 각 목록은 이름순이다
       required: [connectors, skills]
       properties:
         connectors:
           type: array
+          description: 연결과 바인딩이 준비된 플러그인의 이름이다
           items:
             type: string
         skills:
           type: array
+          description: 올린 스킬의 이름이다
           items:
             type: string
     SkillPackageFileView:
@@ -983,6 +996,7 @@ components:
           $ref: '#/components/schemas/SkillPackageChange'
     SkillPackagePreviewView:
       type: object
+      description: 스킬 묶음의 미리보기다. 문제가 있으면 problems 에 그 까닭을 담는다
       required: [name, description, skillMdHead, existing, baseDigest, hasScripts, files, ignored, problems]
       properties:
         name:
@@ -999,6 +1013,7 @@ components:
         baseDigest:
           type: string
           nullable: true
+          description: 같은 이름의 스킬이 있으면 그 버전의 값이다. 덮어쓸 때 요청에 넣는다
         hasScripts:
           type: boolean
         files:
@@ -1011,6 +1026,7 @@ components:
             type: string
         problems:
           type: array
+          description: 스킬 묶음을 올리려면 이 목록이 비어 있어야 한다
           items:
             $ref: '#/components/schemas/SkillPackageProblemView'
     SkillPackageProblemView:
@@ -1159,6 +1175,7 @@ components:
       properties:
         prompts:
           type: array
+          description: 새 대화에서 보여 줄 추천 질문이다. 만드는 중이면 빈 목록이다
           items:
             type: string
         status:
@@ -1191,6 +1208,7 @@ components:
     AgentColor:
       type: string
       nullable: true
+      description: 에이전트의 색이다. 응답이 null 이면 화면에서 에이전트 코드로 색을 고른다
       enum: [VIOLET, BLUE, TEAL, GREEN, AMBER, ORANGE, ROSE, SLATE, null]
     StarterStatus:
       type: string
