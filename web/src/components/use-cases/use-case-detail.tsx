@@ -41,6 +41,8 @@ export function UseCaseDetail({
         side="bottom"
         closeLabel="상세 창 닫기"
         data-testid="use-case-detail"
+        // 창이 탭 바 위를 덮기만 하므로 탭 바를 숨기지 않는다. 숨기면 본문 높이가 바뀌어 닫은 뒤 목록 자리가 밀린다(globals.css).
+        data-keep-tab-bar=""
         className="max-h-[85dvh] gap-0 overflow-y-auto rounded-t-xl pb-[env(safe-area-inset-bottom)] md:mx-auto md:max-w-lg"
       >
         {target ? (

@@ -35,7 +35,7 @@ async function readUseCases(): Promise<UseCases | string> {
   }
 }
 
-/** 아래 묶음의 카드는 플러그인 이름 대신 「<플러그인> 연결 필요」 를 보인다 */
+/** 카드 단추 안이라 글은 `span` 으로 그린다. 아래 묶음의 카드는 플러그인 이름 대신 「<플러그인> 연결 필요」 를 보인다 */
 function CardBody({
   card,
   connectable,
@@ -44,19 +44,21 @@ function CardBody({
   connectable: boolean;
 }) {
   return (
-    <div className="min-w-0 flex-1">
-      <p className="font-medium break-words">{card.title}</p>
+    <span className="block min-w-0 flex-1">
+      <span className="block font-medium break-words">{card.title}</span>
       {card.description ? (
-        <p className="mt-1 text-sm text-muted-foreground">{card.description}</p>
+        <span className="mt-1 block text-sm text-muted-foreground">
+          {card.description}
+        </span>
       ) : null}
       {card.connectorTitle ? (
-        <p className="mt-1 text-xs text-muted-foreground">
+        <span className="mt-1 block text-xs text-muted-foreground">
           {connectable
             ? `${card.connectorTitle} 연결 필요`
             : card.connectorTitle}
-        </p>
+        </span>
       ) : null}
-    </div>
+    </span>
   );
 }
 
