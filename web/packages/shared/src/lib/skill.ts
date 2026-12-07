@@ -1,3 +1,4 @@
+import type { components } from "../../build/contracts/control-plane.ts";
 /** 스킬 이름 형식이다. 백엔드의 `SkillStore` 가 두는 64자 상한과 같다. `new` 는 백엔드가 따로 거절한다. */
 export const SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
@@ -9,107 +10,43 @@ export const SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const HERMES_SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
 /** 스킬 하나의 호출 수와 마지막 호출 시각이다. 호출이 없으면 `lastInvokedAt` 은 null 이다. */
-export type SkillUsageView = {
-  count: number;
-  lastInvokedAt: string | null;
-};
+export type SkillUsageView = components["schemas"]["SkillUsageView"];
 
 /** 스킬 목록의 한 줄이다. `usage` 는 관리하는 사람에게만 온다. */
-export type SkillItemView = {
-  name: string;
-  description: string;
-  source: "UPLOADED" | "CONNECTOR" | "HERMES";
-  connectorTitle?: string;
-  enabled: boolean;
-  usage?: SkillUsageView;
-};
+export type SkillItemView = components["schemas"]["SkillItemView"];
 
-export type SkillListView = {
-  skills: SkillItemView[];
-  /** 요청자가 스킬을 올리고 지울 수 있다. */
-  editable: boolean;
-  /** 그 에이전트의 API 실행에 `skills` toolset 이 켜져 있다. */
-  skillsToolsetEnabled: boolean;
-  /** 올릴 수 있는 스킬 수의 한도. 새 스킬을 만들 때만 본다. */
-  uploadLimit: number;
-};
+export type SkillListView = components["schemas"]["SkillListView"];
 
 /** 참고 파일의 경로와 UTF-8 바이트 크기다. */
-export type SkillFileView = {
-  path: string;
-  size: number;
-  content: string;
-};
+export type SkillFileView = components["schemas"]["SkillFileView"];
 
 /** 올린 스킬 하나다. `body` 는 앞머리를 포함한 `SKILL.md` 원문이다. */
-export type SkillDetailView = {
-  name: string;
-  description: string;
-  body: string;
-  files: SkillFileView[];
-  /** 이전 버전을 남긴 시각(ISO 문자열)이다. 이전 버전이 없으면 null 이다. */
-  previousSavedAt: string | null;
-};
+export type SkillDetailView = components["schemas"]["SkillDetailView"];
 
 /**
  * 스킬 묶음 문제의 까닭이다. 백엔드 `SkillPackageReason` 과 같은 값이며 함께 고친다.
  * 받기가 내는 값(`NOT_ZIP` 부터 `UNSAFE_ENTRY`)과 검사, 에이전트 판정이 내는 값이 섞여 있다.
  */
-export type SkillPackageReason =
-  | "NOT_ZIP"
-  | "ZIP_TOO_LARGE"
-  | "TOO_MANY_ENTRIES"
-  | "UNPACKED_TOO_LARGE"
-  | "UNSAFE_ENTRY"
-  | "NO_SKILL_MD"
-  | "PATH_NOT_ALLOWED"
-  | "NESTED_SKILL_MD"
-  | "NOT_TEXT"
-  | "FILE_TOO_LARGE"
-  | "TOO_MANY_FILES"
-  | "TOTAL_TOO_LARGE"
-  | "SECRET_VALUE"
-  | "FRONTMATTER_INVALID"
-  | "NAME_INVALID"
-  | "NO_BODY"
-  | "SECRET_REQUEST"
-  | "DESCRIPTION_TOO_LONG"
-  | "NAME_TAKEN"
-  | "LIMIT_REACHED"
-  | "SCRIPTS_NEED_SANDBOX";
+export type SkillPackageReason = components["schemas"]["SkillPackageReason"];
 
 /** 묶음의 파일 하나가 지금 스킬과 견줘 어떻게 바뀌는가다. 백엔드 `SkillPackageChange` 와 같다. */
-export type SkillPackageChange = "ADDED" | "CHANGED" | "SAME" | "REMOVED";
+export type SkillPackageChange = components["schemas"]["SkillPackageChange"];
 
 /** 묶음의 문제 하나다. 묶음 전체의 문제면 `path` 가 null 이다. */
-export type SkillPackageProblemView = {
-  reason: SkillPackageReason;
-  path: string | null;
-};
+export type SkillPackageProblemView =
+  components["schemas"]["SkillPackageProblemView"];
 
 /** 묶음의 파일 하나다. `REMOVED` 면 크기는 지금 스킬의 크기다. */
-export type SkillPackageFileView = {
-  path: string;
-  size: number;
-  change: SkillPackageChange;
-};
+export type SkillPackageFileView =
+  components["schemas"]["SkillPackageFileView"];
 
 /**
  * 스킬 묶음 미리보기다. 문제가 있어도 같은 모양으로 오고, `problems` 가 비어야 올릴 수 있다.
  * 앞머리를 읽지 못했으면 `name` 과 `description`, `skillMdHead` 가 null 이다.
  * `baseDigest` 는 같은 이름의 지금 스킬이 있을 때만 차 있고 덮어쓸 때 함께 보낸다.
  */
-export type SkillPackagePreviewView = {
-  name: string | null;
-  description: string | null;
-  skillMdHead: string | null;
-  existing: boolean;
-  baseDigest: string | null;
-  hasScripts: boolean;
-  files: SkillPackageFileView[];
-  ignored: string[];
-  problems: SkillPackageProblemView[];
-};
+export type SkillPackagePreviewView =
+  components["schemas"]["SkillPackagePreviewView"];
 
 /**
  * 내가 부른 스킬의 호출 이력 한 줄이다. 에이전트와 스킬 이름마다 하나다.

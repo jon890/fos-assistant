@@ -1,38 +1,22 @@
-import {
-  bindingStateLabel,
-  connectionCall,
-  type BindingStatus,
-  type ConnectionStatus,
-} from "./connection.ts";
-import type { SkippedSkill } from "./skipped-skill.ts";
+import type { components } from "../../build/contracts/control-plane.ts";
+import { bindingStateLabel, connectionCall } from "./connection.ts";
 
 /**
  * 에이전트 상세의 「이 에이전트가 쓰는 연결」 한 줄이다.
  * `status` 는 붙어 있지 않으면 null 이다. `toolCount` 는 플러그인이 선언한 도구 수이고 `skills` 는 붙이면 설치할 수 있는 스킬
  * 이름(에이전트용 스킬 포함)이다. `skippedSkills` 는 마지막 설치가 이 에이전트에 설치하지 못한 에이전트용 스킬이고 붙어 있지 않으면 비어 있다.
  */
-export type AgentConnectionView = {
-  connectorId: string;
-  title: string;
-  connectionStatus: ConnectionStatus;
-  bound: boolean;
-  status: BindingStatus | null;
-  restartRequired: boolean;
-  /** 자동 반영이 실패했다. 관리자가 다시 확인하기 전에는 바뀌지 않는다. */
-  applyFailed: boolean;
-  toolCount: number;
-  skills: string[];
-  skippedSkills: SkippedSkill[];
-};
+export type AgentConnectionView =
+  components["schemas"]["AgentConnectionResponse"];
 
 /** 붙일 수 없는 에이전트의 까닭이다. 연결은 비공개 에이전트에만 붙인다. */
 /** 붙일 수 없는 까닭이다. 기본 비서는 연결을 붙이지 않고 떼기만 한다(docs/features/chat/assistant-hub/spec.md 의 REQ9). */
-export type AgentConnectionBlock = "AGENT_NOT_PRIVATE" | "PRIMARY_AGENT";
+export type AgentConnectionBlock = NonNullable<
+  AgentConnectionsList["blockedReason"]
+>;
 
-export type AgentConnectionsList = {
-  connections: AgentConnectionView[];
-  blockedReason: AgentConnectionBlock | null;
-};
+export type AgentConnectionsList =
+  components["schemas"]["AgentConnectionsResponse"];
 
 /**
  * 셸이나 파일에 닿는 도구다. 사용자별 실행 공간에서만 돌지만 읽은 내용을 인터넷으로 보낼 수 있다(ADR-086, ADR-20261120 / no-local-shell).
