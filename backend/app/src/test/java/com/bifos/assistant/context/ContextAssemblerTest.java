@@ -1037,7 +1037,7 @@ class ContextAssemblerTest {
 
 
     @Test
-    @DisplayName("요약 구역에 든 기억도 질문과 관련되면 상세가 질문 관련 구역에 들고 색인에는 다시 오르지 않는다")
+    @DisplayName("요약 구역에 든 기억도 질문과 관련되면 요약은 지침에, 상세는 입력 앞 기억 글에 들고 색인에는 다시 오르지 않는다")
     void placesDetailOfSummarizedMemoryForQuestion() {
         Memory allergy = memories.create(
             ADMIN, MemoryScope.USER, "아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다", false);
@@ -1049,7 +1049,8 @@ class ContextAssemblerTest {
             .filteredOn(item -> item.ref().equals("memory:" + allergy.id()))
             .extracting(ContextItem::source)
             .containsExactly(ContextSource.MEMORY_FACTS, ContextSource.MEMORY_SEARCH);
-        assertThat(result.instructions()).contains("둘째 알레르기 있음", "땅콩 들어간 음식은 먹으면 안 된다");
+        assertThat(result.instructions()).contains("둘째 알레르기 있음").doesNotContain("땅콩 들어간 음식은 먹으면 안 된다");
+        assertThat(result.turnMemory()).contains("땅콩 들어간 음식은 먹으면 안 된다").doesNotContain("둘째 알레르기 있음");
     }
 
 
@@ -1063,6 +1064,7 @@ class ContextAssemblerTest {
         AssembledContext result = assembler.assemble(ADMIN, agentId, "땅콩 들어간 거 먹어도 돼?");
 
         assertThat(result.instructions()).contains("지하철 출근").doesNotContain("무관상세-표식-5501");
+        assertThat(result.turnMemory()).isNull();
         assertThat(result.bundle().items()).noneMatch(item -> item.source() == ContextSource.MEMORY_SEARCH);
     }
 
