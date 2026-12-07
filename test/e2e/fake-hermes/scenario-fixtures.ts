@@ -597,6 +597,19 @@ function startsWithInnerHeading(text: string, at: number): boolean {
   return !MODEL_GUIDE_HEADERS.some((header) => line === header);
 }
 
+/** 비서의 루트 turn 지시 끝(날짜 줄 앞)에 붙는 작업 보드 구역의 제목이다. `WorkTreeSection.TITLE` 과 같아야 한다. */
+export const OPEN_WORK_HEADER = "# 지금 맡았거나 챙기는 일";
+
+/**
+ * 작업 보드 구역을 뺀다. 구역은 turn 전용 지시의 마지막 구역이라 날짜 줄을 뺀 뒤에는 제목부터 끝까지다. 작업 목록이 되돌린 답에 섞여 답을 비교하는 검사가 깨지지 않게
+ * 한다.
+ */
+export function withoutOpenWork(instructions: string): string {
+  const start = instructions.indexOf(OPEN_WORK_HEADER);
+  if (start < 0) return instructions;
+  return instructions.slice(0, start).replace(/\n+$/, "");
+}
+
 /** 대화 실행의 turn 전용 지시 끝에 붙는 오늘 날짜 줄이다. `TurnDate.line` 의 모양과 같아야 한다. */
 const TURN_DATE_LINE = /(?:^|\n+)오늘은 \d{4}년 \d{1,2}월 \d{1,2}일 \S요일이다\(한국 시간\)\.$/;
 

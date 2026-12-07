@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.presentation;
 
-import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.error;
@@ -32,6 +31,8 @@ import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
+import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.mcp.presentation.McpDtos.FollowUpProposeArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationListArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationRecordArguments;
@@ -85,21 +86,15 @@ public class McpController {
      * 한다(ADR-20261204 / memory-auto-save).
      */
     private static final Set<String> CHECK_TREE_TOOLS = Set.of(
-        MEMORY_READ,
-        MEMORY_SEARCH,
-        McpTaskKnowledgeRead.NAME, McpUserProfileTools.READ,
-        AGENT_LIST,
-        AGENT_DELEGATE,
-        AGENT_STATUS,
-        AGENT_STOP,
-        McpAskTool.NAME,
-        FOLLOW_UP_PROPOSE,
+        MEMORY_READ, MEMORY_SEARCH, McpTaskKnowledgeRead.NAME, McpUserProfileTools.READ,
+        AGENT_LIST, AGENT_DELEGATE, AGENT_STATUS, AGENT_STOP,
+        McpAskTool.NAME, FOLLOW_UP_PROPOSE,
         McpConnectorListTool.NAME,
         McpMediaObservationTools.LIST,
         // 읽기와, 바꾸지 않고 승인 카드만 띄우는 지우기와 붙이기는 늘 받는다(스펙 service-concepts DECISION32).
         McpTaskTools.LIST,
         McpTaskTools.DELETE,
-        McpFollowUpTools.LIST, McpConnectorAttachTool.NAME);
+        McpFollowUpTools.LIST, McpConnectorAttachTool.NAME, McpWorkTreeTools.LIST, McpWorkTreeTools.READ);
     /** 기억을 쓰는 도구. 먼저 살펴보기에서는 따로 거절 문구를 낸다. */
     private static final Set<String> MEMORY_WRITE_TOOLS = Set.of(
         MEMORY_REMEMBER, McpTaskKnowledgeWrites.WRITE, McpTaskKnowledgeWrites.RESULT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpMemoryForgetTool.NAME, McpUserProfileTools.UPDATE);
@@ -141,6 +136,7 @@ public class McpController {
     private final McpWorkCalls workCalls;
     private final McpReportCalls reportCalls;
     private final McpAskCalls askCalls;
+    private final McpWorkTreeTools workTree;
     private final ProactiveCheckGuard checkGuard;
     private final BuildProperties buildProperties;
     private final Map<String, ToolHandler> handlers = handlers();
@@ -193,6 +189,8 @@ public class McpController {
             Map.entry(McpTaskTools.SET_STATE, (caller, id, args) -> taskCalls.setState(caller, id, args)),
             Map.entry(McpTaskTools.DELETE, (caller, id, args) -> taskCalls.delete(caller, id, args)),
             Map.entry(McpFollowUpTools.LIST, this::listFollowUps),
+            Map.entry(McpWorkTreeTools.LIST, (caller, id, args) -> McpWorkTreeTools.acceptsList(args) ? response(id, workTree.list(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
+            Map.entry(McpWorkTreeTools.READ, (caller, id, args) -> McpWorkTreeTools.acceptsRead(args) ? response(id, workTree.read(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpFollowUpTools.DONE, this::finishFollowUp),
             Map.entry(McpMemoryForgetTool.NAME, this::forgetMemory),
             Map.entry(McpUserProfileTools.READ, (caller, id, args) -> args.isEmpty() ? response(id, userProfiles.read(caller)) : invalidParams(id, INVALID_ARGUMENTS)),

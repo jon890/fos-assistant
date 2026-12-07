@@ -6,6 +6,7 @@ import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.util.LinkedHashMap;
@@ -37,6 +38,7 @@ public class McpToolCatalog {
     private final McpTaskKnowledgeRead taskKnowledge;
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpUserProfileTools userProfileTools;
+    private final McpWorkTreeTools workTree;
 
 
     public List<Map<String, Object>> tools() {
@@ -160,7 +162,7 @@ public class McpToolCatalog {
                             "cursor", Map.of("type", "string", "minLength", 1, "maxLength", 200)),
                         "required",
                         List.of("query")))),
-            taskTools.definitions(), followUpTools.definitions(),
+            taskTools.definitions(), followUpTools.definitions(), workTree.definitions(),
             List.of(memoryForget.definition(), userProfileTools.readDefinition(), userProfileTools.updateDefinition(), connectorAttach.definition(), serviceConnect.definition(), browserTurnWait.definition()), McpBrowserTabDefinitions.all(),
             knowledgeTools.definitions(), List.of(taskKnowledge.definition()), taskKnowledgeWrites.definitions())
             .flatMap(List::stream)

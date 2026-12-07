@@ -54,10 +54,7 @@ const LABELS: Record<string, Label> = {
   },
   memory_read: { running: "기억을 떠올리고 있어요", done: "기억을 떠올렸어요" },
   memory_search: { running: "기억을 찾고 있어요", done: "기억을 찾았어요" },
-  memory_remember: {
-    running: "기억해 두고 있어요",
-    done: "기억해 뒀어요",
-  },
+  memory_remember: { running: "기억해 두고 있어요", done: "기억해 뒀어요" },
   // 바로 남기거나 제안으로 남긴다. 둘 다 맞게 읽히도록 쓴다.
   knowledge_write: {
     running: "지식을 정리하고 있어요",
@@ -77,9 +74,15 @@ const LABELS: Record<string, Label> = {
     running: "할 일을 남기고 있어요",
     done: "할 일을 남겼어요",
   },
-  follow_up_list: {
-    running: "할 일을 보고 있어요",
-    done: "할 일을 봤어요",
+  follow_up_list: { running: "할 일을 보고 있어요", done: "할 일을 봤어요" },
+  // 작업 보드의 대기, 진행 중, 완료 작업을 읽기만 한다. 바꾸지 않는다.
+  work_tree_list: {
+    running: "작업 보드를 보고 있어요",
+    done: "작업 보드를 봤어요",
+  },
+  work_tree_read: {
+    running: "작업 진행을 자세히 보고 있어요",
+    done: "작업 진행을 자세히 봤어요",
   },
   // 대상이 여럿이거나 사람이 시키지 않은 실행이면 끝내지 않는다. 끝낸 것처럼 읽히지 않게 쓴다.
   follow_up_done: {
@@ -91,7 +94,6 @@ const LABELS: Record<string, Label> = {
     running: "기억을 지우고 있어요",
     done: "기억 지우기를 마쳤어요",
   },
-  // 사용자 프로필을 읽고 바꾼다. 거절되면 줄 머리 글이 실패로 바뀐다.
   user_profile_read: {
     running: "프로필을 읽고 있어요",
     done: "프로필을 읽었어요",
@@ -181,10 +183,7 @@ const LABELS: Record<string, Label> = {
     running: "예약 실행을 다루고 있어요",
     done: "예약 실행을 다뤘어요",
   },
-  task_list: {
-    running: "예약 작업을 보고 있어요",
-    done: "예약 작업을 봤어요",
-  },
+  task_list: { running: "예약 작업을 보고 있어요", done: "예약 작업을 봤어요" },
   task_create: {
     running: "예약 작업을 만들고 있어요",
     done: "예약 작업을 만들었어요",
@@ -309,18 +308,12 @@ const LABELS: Record<string, Label> = {
     running: "화면 조작 승인을 요청하고 있어요",
     done: "화면 조작 승인을 요청했어요",
   },
-  tool_search: {
-    running: "쓸 도구를 찾고 있어요",
-    done: "쓸 도구를 찾았어요",
-  },
+  tool_search: { running: "쓸 도구를 찾고 있어요", done: "쓸 도구를 찾았어요" },
   tool_describe: {
     running: "도구 설명을 읽고 있어요",
     done: "도구 설명을 읽었어요",
   },
-  tool_call: {
-    running: "찾은 도구를 쓰고 있어요",
-    done: "찾은 도구를 썼어요",
-  },
+  tool_call: { running: "찾은 도구를 쓰고 있어요", done: "찾은 도구를 썼어요" },
 };
 
 /** 문장 표에 있는 도구 이름이다. 등록되지 않은 이름이 표에 남지 않는지 `test/repo/tool-label-coverage.test.ts` 가 본다. */

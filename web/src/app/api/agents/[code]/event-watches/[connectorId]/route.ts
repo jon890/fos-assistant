@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { AGENT_CODE_PATTERN } from "@/lib/agent";
 import { errorResponse } from "@/lib/api-response";
 import { CONNECTOR_ID_PATTERN } from "@/lib/connection";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 
 type RouteContext = { params: Promise<{ code: string; connectorId: string }> };
@@ -24,9 +24,10 @@ export async function PUT(request: Request, context: RouteContext) {
   const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;
 
-  const result = await callControlPlane(
-    `/api/v1/agents/${code}/event-watches/${connectorId}`,
-    { method: "PUT", body: parsed.body },
+  const result = await callContract(
+    "put",
+    "/api/v1/agents/{code}/event-watches/{connectorId}",
+    { params: { code, connectorId }, body: parsed.body },
   );
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);

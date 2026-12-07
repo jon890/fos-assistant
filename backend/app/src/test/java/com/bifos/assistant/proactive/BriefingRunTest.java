@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -302,7 +303,9 @@ class BriefingRunTest extends EventWatchTestSupport {
         var currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenReturn(user);
         var mvc = MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings))
-            .setControllerAdvice(new GlobalExceptionHandler()).build();
+            .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(matchesContract("proactive"))
+            .build();
 
         mvc.perform(get("/api/v1/briefing")).andExpect(status().isOk())
             .andExpect(jsonPath("$.enabled").value(false))
