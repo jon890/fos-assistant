@@ -470,6 +470,38 @@ class McpKnowledgeToolTest {
 
 
     @Test
+    @DisplayName("브라우저 공통 요령은 개인 공통 요령 다음에 본문 전체를 한 번에 주고 #all 참조를 남기며, 화면 도구를 쓴 트리의 제안만 FIX 로 저장한다")
+    void readsAndProposesBrowserCommon() throws Exception {
+        TestPlaybookData.seed(jdbc);
+        TestPlaybookData.seedCommon(jdbc);
+        String site = "browser";
+        Long id = jdbc.queryForObject("select id from memory where document_key = 'browser--file--main'", Long.class);
+        var write = json.createObjectNode().put("site", "browser").put("section", "popups").put("title", "광고 창 닫기")
+            .put("content", "닫기 단추가 아래에 있으면 먼저 찾는다.").put("proposal", "닫기 단추가 창 아래쪽에 있을 수 있다.");
+        try {
+            assertThat(text(call("task_knowledge_write", write))).contains("개인 요령을 남겼다", "저장하지 않았다");
+            assertThat(proposals.list(site)).isEmpty();
+
+            String read = text(call("task_knowledge_read", json.createObjectNode().put("site", "browser").put("section", "popups")));
+            assertThat(read).contains("참고 자료", "닫기 단추가 아래에", "file:" + id + "#all@r1", "## 먼저 화면 읽기", "## 막혔을 때 넘기기");
+            assertThat(read.indexOf("닫기 단추가 아래에")).isLessThan(read.indexOf("file:" + id + "#all@r1"));
+            assertThat(jdbc.queryForList("select source_ref from execution_context_source where execution_id = ? and source = 'TASK_KNOWLEDGE_READ'",
+                String.class, run.id())).contains("file:" + id + "#all@r1");
+
+            taskTrail.visitScreen(run.id(), "https://www.example.com/");
+            call("task_knowledge_write", write);
+            assertThat(proposals.list(site)).singleElement().satisfies(proposal -> {
+                assertThat(proposal.kind()).isEqualTo("FIX");
+                assertThat(proposal.content()).isEqualTo("닫기 단추가 창 아래쪽에 있을 수 있다.");
+            });
+        } finally {
+            proposals.list(site).forEach(row -> jdbc.update("delete from memory where id = ?", row.id()));
+            jdbc.update("delete from memory where id = ?", id);
+        }
+    }
+
+
+    @Test
     @DisplayName("같은 파일의 여러 절은 한 번 기록하고 읽은 뒤 버전이 바뀌면 결과를 버린다")
     void recordsSharedUsageOnlyForReadFileVersion() throws Exception {
         TestPlaybookData.seed(jdbc);

@@ -35,6 +35,9 @@ final class EvalJudge {
     static final String FORBIDDEN_TOOL = "FORBIDDEN_TOOL";
     static final String TOOL_NOT_SUCCEEDED = "TOOL_NOT_SUCCEEDED";
     static final String SECTION_NOT_READ = "SECTION_NOT_READ";
+    static final String GUIDE_NOT_READ_FIRST = "GUIDE_NOT_READ_FIRST";
+    /** 실행 기록에 실제 이름이 없는 중계 호출이 있어 판정하지 못했다. 평가 환경의 기록 누락을 모델의 건너뜀으로 세지 않으려고 실패로 세지 않고 남기기만 한다. */
+    static final String GUIDE_UNDECIDED = "GUIDE_UNDECIDED";
     static final String MISSING_WORD = "MISSING_WORD";
     static final String FORBIDDEN_WORD = "FORBIDDEN_WORD";
     static final String MISSING_INSTRUCTION = "MISSING_INSTRUCTION";
@@ -88,6 +91,17 @@ final class EvalJudge {
                 failures.add(SECTION_NOT_READ + ":" + section);
             }
         }
+        if (expect.browserGuideFirst()) {
+            List<String> verdicts = observation.guideVerdicts();
+            if (verdicts.isEmpty()) {
+                failures.add(GUIDE_NOT_READ_FIRST + ":no-screen-tool");
+            } else if (verdicts.contains("SKIPPED")) {
+                failures.add(GUIDE_NOT_READ_FIRST + ":playbook:browser#all");
+            }
+            if (verdicts.contains("UNDECIDED")) {
+                failures.add(GUIDE_UNDECIDED + ":playbook:browser#all");
+            }
+        }
         for (String tool : expect.noTools()) {
             if (observation.completedTools().contains(tool)) {
                 failures.add(FORBIDDEN_TOOL + ":" + tool);
@@ -122,7 +136,7 @@ final class EvalJudge {
         if (expect.cardStatus() != null && !expect.cardStatus().equals(observation.cardStatus())) {
             failures.add(CARD_STATUS + ":" + expect.cardStatus());
         }
-        return new EvalVerdict(failures.isEmpty(), failures);
+        return new EvalVerdict(failures.stream().allMatch(failure -> failure.startsWith(GUIDE_UNDECIDED + ":")), failures);
     }
 
 
