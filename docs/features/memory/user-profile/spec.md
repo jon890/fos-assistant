@@ -24,7 +24,7 @@
 
 이 기능 때문에 [기억 저장 기준](../memory-capture-rules/spec.md) 의 규칙이 바뀐다(REQ8, DECISION15). 그 스펙의 REQ1 은 비서가 남길 것을 정하는데, 프로필 칸에 해당하는 사실은 기억이 아니라 프로필에 쓴다. 비서에게 주는 기억 저장 지시와, 새 기억을 만들기 전에 비슷한 주제를 찾는 검사(그 스펙의 REQ3)가 프로필 칸에 해당하는 사실을 기억으로 저장하지 않게 바뀐다. 기억 저장 기준 스펙에 고침 줄을 다는 일은 기술 설계가 한다.
 
-[커리어 근거 문서](../../connectors/career-evidence/spec.md) 의 커리어 스킬이 직업과 회사를 읽는 자리도 바뀐다(REQ12, DECISION21). 지금의 직업과 회사는 프로필에서 읽고, 기억 "커리어: 현재 경력" 에는 경력 이력과 담당 업무 같은 자유 문장만 남는다. 지원 현황은 기억 "커리어: 지원 상태" 에 남는다. 공고 추천의 "보고 싶은 회사" 는 다니는 회사가 아니므로 프로필로 옮기지 않는다. 그 스펙의 시작 단계는 답을 초안으로 보이고 동의한 것만 기억에 남기는데([REQ5](../../connectors/career-evidence/spec.md#REQ5), [DECISION25](../../connectors/career-evidence/spec.md#DECISION25)), 직업과 회사만은 이 스펙의 REQ3 대로 바로 프로필에 반영한다(이 스펙의 DECISION27). 그 스펙의 시작 단계를 여는 조건([DECISION28](../../connectors/career-evidence/spec.md#DECISION28))이 "커리어: 현재 경력" 을 보는 것을 포함해, 그 스펙에 고침 줄을 다는 일은 기술 설계가 한다.
+[커리어 근거 문서](../../connectors/career-evidence/spec.md) 의 커리어 스킬이 직업과 회사를 읽는 자리도 바뀐다(REQ12, DECISION21). 지금의 직업과 회사는 프로필에서 읽고, 기억 "커리어: 현재 경력" 에는 경력 이력과 담당 업무 같은 자유 문장만 남는다. 지원 현황은 기억 "커리어: 지원 상태" 에 남는다. 공고 추천의 "보고 싶은 회사" 는 다니는 회사가 아니므로 프로필로 옮기지 않는다. 그 스펙의 시작 단계는 답을 초안으로 보이고 동의한 것만 기억에 남기는데([REQ5](../../connectors/career-evidence/spec.md), [DECISION25](../../connectors/career-evidence/spec.md)), 직업과 회사만은 이 스펙의 REQ3 대로 바로 프로필에 반영한다(이 스펙의 DECISION27). 그 스펙의 시작 단계를 여는 조건([DECISION28](../../connectors/career-evidence/spec.md))이 "커리어: 현재 경력" 을 보는 것을 포함해, 그 스펙에 고침 줄을 다는 일은 기술 설계가 한다.
 
 범위 밖:
 
