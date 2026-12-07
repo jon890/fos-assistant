@@ -256,6 +256,8 @@ test("보낸 사진을 누르면 새 탭 없이 화면을 채운 큰 보기가 �
 
   const userMessage = page.getByTestId("user-message").last();
   await expectImageLoaded(userMessage.getByTestId("message-attachment").first());
+  // 답이 끝나 말풍선이 저장된 메시지로 바뀐 뒤에 연다. 도는 중에 연 보기는 아래 테스트가 본다.
+  await expect(page.getByRole("button", { name: "중지", exact: true })).toHaveCount(0);
   const pages: unknown[] = [];
   page.context().on("page", (opened) => pages.push(opened));
   await userMessage.getByRole("button", { name: "첫사진.png 크게 보기" }).click();
@@ -274,6 +276,40 @@ test("보낸 사진을 누르면 새 탭 없이 화면을 채운 큰 보기가 �
   await viewer.getByRole("button", { name: "닫기" }).click();
   await expect(viewer).toHaveCount(0);
   expect(pages).toEqual([]);
+});
+
+test("답이 도는 중에 연 사진 큰 보기는 답이 끝나도 열린 채 남고 뒤로 가기 한 번으로 닫힌다", async ({
+  page,
+  hermes,
+}, testInfo) => {
+  await openNewConversation(page, testInfo);
+  await hermes.holdNextRun();
+  let released = false;
+  try {
+    await page.getByTestId("attachment-input").setInputFiles([pngFile("도는중.png")]);
+    await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
+    await page.getByRole("textbox", { name: "메시지" }).fill(`도는 중 사진 보기 ${testInfo.project.name}`);
+    await page.getByRole("button", { name: "보내기" }).click();
+    await hermes.waitForHeldRun();
+
+    const userMessage = page.getByTestId("user-message").last();
+    await expectImageLoaded(userMessage.getByTestId("message-attachment"));
+    await userMessage.getByRole("button", { name: "도는중.png 크게 보기" }).click();
+    const viewer = page.getByTestId("message-attachment-viewer");
+    await expect(viewer.getByRole("heading", { name: "도는중.png" })).toBeVisible();
+
+    await hermes.releaseHeldRun();
+    released = true;
+    await expect(page.getByRole("button", { name: "중지", exact: true })).toHaveCount(0, { timeout: 30_000 });
+    await expect(viewer.getByRole("heading", { name: "도는중.png" })).toBeVisible();
+
+    const url = page.url();
+    await page.goBack();
+    await expect(viewer).toHaveCount(0);
+    expect(page.url()).toBe(url);
+  } finally {
+    if (!released) await hermes.releaseHeldRun();
+  }
 });
 
 test("31장을 고르면 30장만 올라가고 넘은 것을 알린다", async ({

@@ -10,7 +10,12 @@ import type { MessageArtifact } from "@/components/chat/message-types";
 import { ArtifactVaultStatus } from "./artifact-vault-status";
 import { ReplyPress } from "@/components/chat/reply-menu";
 import { PhotoViewer } from "@/components/media/photo-viewer";
-import { useBackToClose } from "@/components/media/use-back-to-close";
+import {
+  closePhoto,
+  forgetPhoto,
+  openPhoto,
+  useOpenPhoto,
+} from "@/components/media/open-photo";
 
 /** 대화 결과물 폴더 안의 그림을 웹 서버 라우트로 받는 주소다. 조각마다 따로 싼다. */
 function imageUrl(conversationId: string, path: string): string {
@@ -188,6 +193,7 @@ function ViewerActions({
         <Link
           href={`/files?item=${image.vaultItemId}`}
           replace
+          onClick={forgetPhoto}
           className="px-1 text-xs underline underline-offset-4"
         >
           내 파일에서 보기
@@ -228,13 +234,15 @@ export function GeneratedImages({
   /** 길게 누르기 메뉴의 「복사」 가 복사할 답 글이다(스펙 chat-reference REQ3) */
   copyText?: string;
 }) {
-  const [openPath, setOpenPath] = useState<string | null>(null);
+  // 열린 그림은 답 밖에 둔다. 답이 끝나 임시 메시지가 저장된 메시지로 바뀌어도 보기가 닫히지 않는다. 그림 경로는 그대로다.
+  // 답이 도는 동안 그림이 뒤에 더해져도 묶음이 바뀌지 않게 첫 그림의 경로로 묶음을 가린다.
+  const scope = `generated:${conversationId}:${images[0]?.path ?? ""}`;
+  const openPath = useOpenPhoto(scope);
   // 메시지를 다시 읽기 전에는 보관본 번호가 오지 않는다. 그동안 보관한 그림을 기억한다.
   const [keptPaths, setKeptPaths] = useState<string[]>([]);
   // 큰 보기에서는 이 답의 볼 수 있는 그림끼리 넘긴다. 보관 기간이 지난 그림은 건너뛴다(스펙 workspace DECISION38, DECISION46).
   const visible = images.filter((image) => !image.deleted);
   const openIndex = visible.findIndex((image) => image.path === openPath);
-  const closeViewer = useBackToClose(openIndex >= 0, () => setOpenPath(null));
   if (images.length === 0 || conversationId === null) return null;
   return (
     <div
@@ -269,7 +277,7 @@ export function GeneratedImages({
               >
                 <button
                   type="button"
-                  onClick={() => setOpenPath(image.path)}
+                  onClick={() => openPhoto(scope, image.path)}
                   aria-label={`${title} 크게 보기`}
                   className="block w-full overflow-hidden rounded-md border border-border"
                 >
@@ -317,8 +325,8 @@ export function GeneratedImages({
             downloadName: `${imageTitle(image.path)}${extensionOf(image.path)}`,
           }))}
           index={openIndex}
-          onIndexChange={(next) => setOpenPath(visible[next].path)}
-          onClose={closeViewer}
+          onIndexChange={(next) => openPhoto(scope, visible[next].path)}
+          onClose={closePhoto}
           actions={
             <ViewerActions
               image={visible[openIndex]}
@@ -328,7 +336,7 @@ export function GeneratedImages({
               onReply={
                 onReply
                   ? (path) => {
-                      closeViewer();
+                      closePhoto();
                       onReply(path);
                     }
                   : undefined

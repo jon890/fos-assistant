@@ -1,9 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import { FileText, Reply } from "lucide-react";
 import { PhotoViewer } from "@/components/media/photo-viewer";
-import { useBackToClose } from "@/components/media/use-back-to-close";
+import {
+  closePhoto,
+  openPhoto,
+  useOpenPhoto,
+} from "@/components/media/open-photo";
 import { useReplyMenu } from "./reply-menu";
 import { describeError } from "@/components/error-message";
 import { artifactNames } from "@/lib/artifact-name";
@@ -26,13 +29,16 @@ export function AttachmentGallery({
   /** 사진 한 장을 집는다(스펙 chat-reference REQ1). 넓은 화면은 사진 위 단추, 휴대폰은 길게 누르기다 */
   onReply?(attachmentId: number): void;
 }) {
-  const [openId, setOpenId] = useState<number | null>(null);
+  // 열린 사진은 말풍선 밖에 둔다. 답이 끝나 말풍선이 새로 만들어져도 보기가 닫히지 않는다. 첨부 번호는 그대로다.
+  const scope = `attachment:${conversationId}`;
+  const openKey = useOpenPhoto(scope);
   // 큰 보기에서는 이 메시지의 볼 수 있는 사진끼리 넘긴다(스펙 workspace REQ27, DECISION38).
   const photos = attachments.filter(
     (attachment) => attachment.visible && isPhotoType(attachment.contentType),
   );
-  const openIndex = photos.findIndex((attachment) => attachment.id === openId);
-  const closeViewer = useBackToClose(openIndex >= 0, () => setOpenId(null));
+  const openIndex = photos.findIndex(
+    (attachment) => String(attachment.id) === openKey,
+  );
   if (attachments.length === 0 || conversationId === null) return null;
   const url = (id: number) =>
     `/api/chat/conversations/${conversationId}/attachments/${id}`;
@@ -50,8 +56,8 @@ export function AttachmentGallery({
             downloadName: attachment.originalName,
           }))}
           index={openIndex}
-          onIndexChange={(next) => setOpenId(photos[next].id)}
-          onClose={closeViewer}
+          onIndexChange={(next) => openPhoto(scope, String(photos[next].id))}
+          onClose={closePhoto}
         />
       ) : null}
       {attachments.map((attachment) =>
@@ -68,7 +74,7 @@ export function AttachmentGallery({
             key={attachment.id}
             conversationId={conversationId}
             attachment={attachment}
-            onOpen={() => setOpenId(attachment.id)}
+            onOpen={() => openPhoto(scope, String(attachment.id))}
             onReply={onReply ? () => onReply(attachment.id) : undefined}
             copyText={copyText}
           />
