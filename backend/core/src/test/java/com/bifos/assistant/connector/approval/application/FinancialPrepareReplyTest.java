@@ -71,7 +71,8 @@ class FinancialPrepareReplyTest {
             Map.of("viewport_width", 780L, "narrow_layout", true), ConnectorRecovery.WORKAROUND);
         assertThat(ConnectorFinancialIntake.declaredMessage(detail).text())
             .contains("NAVER_SHOPPING_PREPARE_PRICE_UNREADABLE", "viewport_width=780", "narrow_layout=true",
-                "3번까지", "새 상품 고르기 카드");
+                "브라우저 공통 요령", "새 상품 고르기 카드")
+            .doesNotContain("3번까지");
         assertThat(ConnectorFinancialIntake.rejectedMessage(new FinancialPrepareRejected(FinancialPrepareStage.OWNER, detail)))
             .doesNotContain("복구:", "viewport_width", detail.code());
     }

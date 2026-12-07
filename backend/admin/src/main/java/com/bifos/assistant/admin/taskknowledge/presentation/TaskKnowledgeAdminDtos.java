@@ -17,7 +17,8 @@ import lombok.NoArgsConstructor;
 /** 관리자 공용 파일 API가 받거나 돌려주는 값이다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TaskKnowledgeAdminDtos {
-    public record SiteView(String site, String title, List<String> paths, List<PlaybookCleanupCandidate> cleanupCandidates) {
+    /** {@code common} 은 사이트가 아닌 브라우저 공통 요령이고 목록 맨 앞에 온다. */
+    public record SiteView(String site, String title, boolean common, List<String> paths, List<PlaybookCleanupCandidate> cleanupCandidates) {
     }
 
     public record FileView(Long id, String path, String content, int revision, LocalDate lastUsedOn, List<PlaybookRevision> revisions) {
