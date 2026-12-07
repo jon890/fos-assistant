@@ -160,6 +160,20 @@ class SavedLoginsTest {
 
 
     @Test
+    @DisplayName("공용 글에 저장한 아이디가 들어 있는지 주인 기준으로 대소문자를 무시하고 확인한다")
+    void detectsOnlyTheOwnersAccountInPublicText() {
+        Long owner = user();
+        Long other = user();
+        assertThat(savedLogins.save(owner, "naver.com", "nid.naver.com", credentials("Synthetic-Account", PASSWORD)))
+            .isEqualTo(SaveOutcome.SAVED);
+
+        assertThat(savedLogins.containsAccount(owner, "공용 글의 SYNTHETIC-ACCOUNT 확인")).isTrue();
+        assertThat(savedLogins.containsAccount(owner, "공용 글의 SYNTHETIC 확인")).isFalse();
+        assertThat(savedLogins.containsAccount(other, "공용 글의 SYNTHETIC-ACCOUNT 확인")).isFalse();
+    }
+
+
+    @Test
     @DisplayName("같은 사이트에 다시 저장하면 한 줄의 값과 로그인 호스트를 바꾸고 다시 확인 필요를 쓸 수 있음으로 둔다")
     void replacesSameSite() {
         Long owner = user();
