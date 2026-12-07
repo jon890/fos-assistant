@@ -97,7 +97,7 @@ public class SubtaskRunner {
             AgentExecution origin = originId == null ? null : executions.findById(originId).orElse(null);
             Agent agent = startableAgent(user, grandchild.map(DelegatedAskRow::getAgentId).orElse(subtask.agentId()));
             // 맡긴 답이 없는 일(사람이 / 스킬로 맡긴 일)은 질문 메시지만 있고 부모 없이 돈다(설계 「맡기는 도구」 의 / 스킬 맡기기)
-            boolean unparented = grandchild.isEmpty() && subtask.originExecutionId() == null && subtask.questionMessageId() != null;
+            boolean unparented = subtask.promoted() || grandchild.isEmpty() && subtask.originExecutionId() == null;
             if (agent == null || origin == null && !unparented) {
                 store.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED, startedAt);
                 return;
@@ -118,7 +118,8 @@ public class SubtaskRunner {
             handedOff = true;
             if (unparented) {
                 delegations.runs().runUnparented(
-                    user, conversation.get(), agent, input, keyOf(subtask), null, false, session, onRowCreated, onSession, handoff);
+                    user, conversation.get(), agent, input, keyOf(subtask), null, false, session, onRowCreated, onSession, handoff,
+                    subtask.promoted(), subtask.promoted() && grandchild.isPresent() ? subtask.id() : null);
             } else {
                 delegations.runs().run(
                     user, conversation.get(), origin, agent, input, keyOf(subtask), false, session, onRowCreated, onSession, handoff);
@@ -146,7 +147,7 @@ public class SubtaskRunner {
             if (!store.attach(userId, subtask.id(), execution.id(), subtask.updatedAt())) {
                 log.warn("하위 작업에 붙지 못한 실행을 제출 전에 멈춘다 subtaskId={} executionId={}", subtask.id(), execution.id());
                 delegations.runs().markStopping(execution);
-            } else if (unparented && firstRun) {
+            } else if (unparented && firstRun && subtask.questionMessageId() != null) {
                 executionQuestions.link(execution.id(), subtask.questionMessageId());
             }
         };
@@ -200,7 +201,7 @@ public class SubtaskRunner {
 
 
     private String grandchildInput(DelegatedSubtask subtask, DelegatedAskRow row) {
-        String answer = asks.grandchildInput(row);
+        String answer = asks.grandchildInput(subtask, row);
         return browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()))
             ? BROWSER_TURN_RESUME + "\n\n" + answer
             : answer;

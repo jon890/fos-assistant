@@ -1,7 +1,7 @@
 package com.bifos.assistant.orchestration.application;
 
-import com.bifos.assistant.orchestration.domain.Handoff;
 import com.bifos.assistant.orchestration.domain.RunningDelegation;
+import com.bifos.assistant.orchestration.domain.Handoff;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
@@ -44,11 +44,7 @@ final class DelegationRuns {
     private final ProactiveCheckGuard checkGuard;
     private final AgentService agents;
 
-    /**
-     * 이 프로세스에서 도는 위임 실행의 중지 표시와 run 참조다. 실행 번호가 열쇠다.
-     *
-     * <p>실행 줄이 생긴 직후 넣고 그 실행이 끝나 상태를 적은 뒤 뺀다. 서버가 다시 뜨면 비고, 그때 남은 RUNNING 줄은 기동 정리가 Hermes 에 물어 정한다(ADR-061).
-     */
+    /** 도는 실행의 중지 표시와 run 참조다. 서버가 다시 뜬 뒤 남은 실행은 기동 정리가 맡는다. */
     private final ConcurrentHashMap<Long, RunningDelegation> running = new ConcurrentHashMap<>();
 
     /** 실행을 끝까지 돈 가상 스레드가 돌려주는 서버 전체 위임 자리다. */
@@ -96,18 +92,8 @@ final class DelegationRuns {
 
 
     /**
-     * 가상 스레드에서 실행 하나를 끝까지 돌린다.
-     *
-     * <p>어떻게 끝나든 전체 한도 자리를 돌려주고 요청 스레드를 깨운다. 실행 줄 저장이 예외를 던진 경로도 같다.
-     *
-     * <p>실행은 셋 가운데 하나가 참이면 멈춘다. 요청 스레드가 제출 대기를 포기했다, {@code agent_stop} 이 중지 표시를
-     * 켰다, 사용자가 루트 turn 을 멈췄다({@link #rootTurnStopped}). run 번호가 붙으면 루트 turn 에 그 run 을 붙여, 사용자가 turn 을 멈출 때 이
-     * 실행도 함께 멈추게 한다. turn 이 이미 끝났으면 붙일 곳이 없어 붙지 않는다.
-     *
-     * <p>살펴보기 트리면 실행을 시작하기 전에 그 살펴보기가 아직 {@code RUNNING} 인지 한 번 더 본다. 루트 잠금 안에서 본 뒤 이
-     * 스레드가 뜨기까지 살펴보기가 끝났으면 실행 줄을 만들지 않고 요청 스레드가 {@code CHECK_LIMIT} 로 거절한다.
-     *
-     * @param checkTree origin 이 먼저 살펴보기 트리 안에 있다
+     * 가상 스레드에서 위임을 돌리고 어떤 경로로 끝나도 자리를 돌려준다.
+     * 살펴보기가 줄을 만들기 전에 끝나면 {@code CHECK_LIMIT} 로 거절한다. 일로 올라온 실행은 원래 turn 중지에서 뗀다.
      */
     void run(
         CurrentUser user,
@@ -144,13 +130,15 @@ final class DelegationRuns {
         Consumer<String> onSession,
         Handoff handoff) {
         Long rootId = origin.treeRootId();
-        RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget());
+        RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget(), task);
         RuntimeException failure = null;
         try {
             if (checkTree && !checkRunning(origin)) {
                 handoff.markCheckEnded();
                 return;
             }
+            // 브리핑 자식의 중지는 종료 리스너가 질문 저장과 같은 사용자 잠금에서 정한다.
+            boolean briefing = checkTree && checkGuard.isBriefingTree(origin);
             AgentRun ran = children.delegate(
                 user,
                 conversation,
@@ -172,9 +160,15 @@ final class DelegationRuns {
                     if (delegation.attachRun(runId)) {
                         sendStop(delegation, runId);
                     }
-                    turns.trackRun(rootId, agent.runtimeTarget(), runId);
+                    if (!briefing && !delegation.detachedFromTurn()) {
+                        turns.trackRun(rootId, agent.runtimeTarget(), runId);
+                    }
+                    if (delegation.detachedFromTurn()) {
+                        turns.untrackRun(rootId, runId);
+                    }
                 },
-                () -> handoff.abandoned() || delegation.stopRequested() || rootTurnStopped(rootId));
+                () -> handoff.abandoned() || delegation.stopRequested()
+                    || !briefing && !delegation.detachedFromTurn() && rootTurnStopped(rootId));
             acceptSession(onSession, ran);
         } catch (DataIntegrityViolationException ex) {
             failure = ex;
@@ -225,7 +219,7 @@ final class DelegationRuns {
         Consumer<AgentExecution> onRowCreated,
         Handoff handoff) {
         runUnparented(user, conversation, agent, task, delegationKey, tier, unattended, RunSession.fresh(), onRowCreated, session -> {
-        }, handoff);
+        }, handoff, false, null);
     }
 
 
@@ -244,8 +238,10 @@ final class DelegationRuns {
         RunSession session,
         Consumer<AgentExecution> onRowCreated,
         Consumer<String> onSession,
-        Handoff handoff) {
-        RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget());
+        Handoff handoff,
+        boolean memoryReadOnly,
+        Long resumedGrandchildOf) {
+        RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget(), task);
         RuntimeException failure = null;
         try {
             AgentRun ran = children.runUnparented(
@@ -270,7 +266,7 @@ final class DelegationRuns {
                         sendStop(delegation, runId);
                     }
                 },
-                () -> handoff.abandoned() || delegation.stopRequested());
+                () -> handoff.abandoned() || delegation.stopRequested(), memoryReadOnly, resumedGrandchildOf);
             acceptSession(onSession, ran);
         } catch (RuntimeException ex) {
             failure = ex;
@@ -346,20 +342,43 @@ final class DelegationRuns {
 
 
     /**
-     * 도는 위임 실행 하나를 멈추고 끝나기를 기다리지 않는다. 이 서버가 돌리면 중지 표시를 켜고 run 번호가 있으면 Hermes 에 중지를 보낸다.
-     * 이 서버가 돌리지 않으면 run 번호가 있을 때 Hermes 에 중지만 보낸다.
+     * 잠금 안에서 중지 표시를 켠다. 돌려준 명령은 잠금 밖에서 Hermes 에 중지를 보낸다.
      */
-    void stopWithoutWaiting(AgentExecution execution) {
+    Runnable stopWithoutWaiting(AgentExecution execution) {
         RunningDelegation delegation = find(execution.id());
         if (delegation == null) {
-            if (execution.hermesRunId() != null) {
-                stopDetached(execution);
-            }
-            return;
+            return () -> {
+                if (execution.hermesRunId() != null) {
+                    stopDetached(execution);
+                }
+            };
         }
         String runId = delegation.requestStop();
-        if (runId != null) {
-            sendStop(delegation, runId);
+        return () -> {
+            if (runId != null) {
+                sendStop(delegation, runId);
+            }
+        };
+    }
+
+
+    String taskOf(Long executionId) {
+        RunningDelegation delegation = find(executionId);
+        return delegation == null ? "" : delegation.task();
+    }
+
+
+    /** 올라온 일의 실행은 원래 turn 중지에서 뗀다. */
+    void detachFromTurn(AgentExecution top, List<AgentExecution> tree) {
+        for (Long id : idsUnder(top.id(), tree)) {
+            RunningDelegation delegation = find(id);
+            if (delegation != null) {
+                delegation.detachFromTurn();
+                String runId = delegation.runId();
+                if (runId != null) {
+                    turns.untrackRun(top.treeRootId(), runId);
+                }
+            }
         }
     }
 
@@ -411,9 +430,7 @@ final class DelegationRuns {
 
 
     /**
-     * 이 프로세스에 중지 표시가 없는 실행의 run 에 중지만 보낸다. 보냈으면 참이다.
-     *
-     * <p>에이전트 행이 없으면 보낼 주소가 없다. 로그만 남기고 보내지 못한 것으로 답한다.
+     * 끊긴 실행의 run 에 중지를 보낸다. 에이전트 행이 없거나 보내지 못하면 거짓이다.
      */
     boolean stopDetached(AgentExecution execution) {
         Optional<Agent> found = agents.findById(execution.agentId());
@@ -452,12 +469,7 @@ final class DelegationRuns {
     }
 
 
-    /**
-     * 서버 전체에서 동시에 도는 위임의 자리를 센다. 한도는 얻을 때마다 받아 견준다(ADR-20261007 / live-properties).
-     *
-     * <p>먼저 늘리고 넘으면 되돌리는 방식은 거절될 요청이 잠깐 올린 수 때문에 한도 안의 다른 요청까지 거절할 수 있다. 그래서 한도 아래일 때만
-     * compare-and-set 으로 하나 늘리고, 한도를 넘는 값은 한 번도 쓰지 않는다.
-     */
+    /** 그때의 한도 아래일 때만 compare-and-set 으로 위임 자리를 차지한다. */
     private static final class DelegationSlots {
         private final AtomicInteger active = new AtomicInteger();
 

@@ -154,7 +154,7 @@ class AgentRunnerConnectorContextTest {
             new TurnDate(Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC), new ServiceTimeProperties("Asia/Seoul")),
             DeployIntakeTestSupport.receiving(),
             new ModelExecutionStart(TestAgentProfileChanges.lockedOn(LOCKED_AGENT), null),
-            mock(PersonalRunFailures.class));
+            mock(PersonalRunFailures.class), mock(com.bifos.assistant.orchestration.application.DelegatedAsks.class));
     }
 
 
@@ -380,7 +380,9 @@ class AgentRunnerConnectorContextTest {
             null,
             null,
             tier,
-            unattended);
+            unattended,
+            false,
+            null);
     }
 
 

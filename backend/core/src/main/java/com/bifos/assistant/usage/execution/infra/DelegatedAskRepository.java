@@ -30,9 +30,20 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
 
     /** 질문 알림을 만든 시각을 적는다. 이미 적혔으면 0 이다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query(value = "update agent_execution set ask_notified_at = :at where id = :id and asked_at is not null and ask_notified_at is null",
+    @Query(value = "update agent_execution set ask_notified_at = :at where id = :id and asked_at is not null and ask_notified_at is null and ask_answered_at is null",
         nativeQuery = true)
     int markNotified(@Param("id") Long executionId, @Param("at") Instant at);
+
+
+    /** 이 사용자가 아직 답하지 않은 질문 가운데 아침 알림을 기다리는 것이다. */
+    @Query(value = """
+            select e.id from agent_execution e join delegated_subtask s on e.subtask_id = s.id
+            where e.user_id = :userId and e.asked_at >= s.queued_at and e.ask_notified_at is null
+                and e.ask_answered_at is null and e.ask_text is not null
+                and s.status in ('RUNNING', 'WAITING', 'PAUSED', 'BROWSER_WAIT')
+            order by e.id
+            """, nativeQuery = true)
+    List<Long> pendingNotices(@Param("userId") Long userId);
 
 
     /** 답을 질문 글과 함께 적는다. 질문이 없거나 이미 답했으면 0 이다. */

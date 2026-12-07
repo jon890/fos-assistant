@@ -145,7 +145,7 @@ public sealed interface TurnIntent {
      * @param fromUnattended 전하는 위임 결과 가운데 사람이 없는 트리(예약 작업, 먼저 살펴보기)가 낸 것이 있다. 이 turn 도 사람이
      * 없는 실행이 되고, 지시가 {@link #UNATTENDED_RESULTS_INSTRUCTION} 이 된다
      */
-    record DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended)
+    record DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended, boolean memoryReadOnly)
         implements
             TurnIntent {
         public DelegationResults {
@@ -153,9 +153,14 @@ public sealed interface TurnIntent {
         }
 
 
+        public DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended) {
+            this(attempt, retry, items, fromUnattended, false);
+        }
+
+
         /** 사람이 연 트리의 결과만 전하는 turn 이다. */
         public DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items) {
-            this(attempt, retry, items, false);
+            this(attempt, retry, items, false, false);
         }
     }
 
@@ -225,7 +230,7 @@ public sealed interface TurnIntent {
      * {@code SCHEDULED}, 나머지는 {@code CONVERSATION} 이다.
      */
     static InstructionScope scope(TurnIntent intent) {
-        if (intent instanceof ProactiveCheck) {
+        if (intent instanceof ProactiveCheck || intent instanceof DelegationResults results && results.memoryReadOnly()) {
             return InstructionScope.PROACTIVE;
         }
         return unattended(intent) ? InstructionScope.SCHEDULED : InstructionScope.CONVERSATION;
@@ -247,9 +252,10 @@ public sealed interface TurnIntent {
         }
         if (intent instanceof DelegationResults results) {
             if (results.retry()) {
-                return DELIVERY_RETRY_INSTRUCTION;
+                return results.memoryReadOnly() ? DELIVERY_RETRY_INSTRUCTION.replace(FULL_ANSWER_RULE, OWN_RESULT_RULE)
+                    : DELIVERY_RETRY_INSTRUCTION;
             }
-            return results.fromUnattended() ? UNATTENDED_RESULTS_INSTRUCTION : DELEGATION_RESULTS_INSTRUCTION;
+            return results.fromUnattended() || results.memoryReadOnly() ? UNATTENDED_RESULTS_INSTRUCTION : DELEGATION_RESULTS_INSTRUCTION;
         }
         if (intent instanceof Scheduled) {
             return SCHEDULED_INSTRUCTION;

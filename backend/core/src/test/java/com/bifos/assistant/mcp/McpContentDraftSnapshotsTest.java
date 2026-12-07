@@ -93,7 +93,7 @@ class McpContentDraftSnapshotsTest {
     void setUp() {
         var drafts = new McpContentDraftTools(mock(ContentDraftService.class), mock(ContentDraftImages.class), mock(ContentDraftInputReader.class), guard, json);
         var tool = new McpContentDraftSnapshots(snapshots, saves, bindings, drafts);
-        controller = new McpController(tools, mock(McpTaskKnowledgeRead.class), mock(McpTaskKnowledgeWrites.class),
+        controller = new McpController(tools, mock(com.bifos.assistant.orchestration.application.DelegatedAsks.class), mock(McpTaskKnowledgeRead.class), mock(McpTaskKnowledgeWrites.class),
             mock(McpArtifactCalls.class), mock(McpFileSpaceCalls.class), callers, mock(McpMediaObservationTools.class), drafts, tool,
             mock(McpApprovalResumeTool.class), mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
             mock(McpMemoryForgetTool.class), mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpConnectorAttachTool.class),

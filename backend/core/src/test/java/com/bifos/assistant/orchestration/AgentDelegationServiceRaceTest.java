@@ -132,7 +132,7 @@ class AgentDelegationServiceRaceTest {
             checkGuard,
             Clock.systemUTC(),
             backgroundTasks,
-            mock(SubtaskExecutionRepository.class));
+            mock(SubtaskExecutionRepository.class), mock(com.bifos.assistant.usage.execution.application.UserExecutionLimiter.class));
     }
 
 

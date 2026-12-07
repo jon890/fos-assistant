@@ -17,12 +17,19 @@ import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -44,6 +51,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -97,6 +106,18 @@ class McpAskToolTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    AgentDelegationService delegations;
+
+    @Autowired
+    ProactiveCheckRepository checks;
+
+    @Autowired
+    SubtaskScheduler scheduler;
+
+    @Autowired
+    TestClock clock;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -197,7 +218,7 @@ class McpAskToolTest {
 
 
     @Test
-    @DisplayName("맡긴 실행이 돌면, 이미 물었으면, 대화 turn 루트와 내장 하위 에이전트와 일이 아닌 맡기기가 부르면 저장하지 않고 거절한다")
+    @DisplayName("맡긴 실행이 돌면, 이미 물었으면, 대화 turn 루트와 내장 하위 에이전트가 부르면 저장하지 않고 거절한다")
     void ineligibleCallersAreRefused() throws Exception {
         Line line = runningLine();
         String childSession = McpCallSigner.newRoot();
@@ -208,21 +229,15 @@ class McpAskToolTest {
         jdbc.update("INSERT INTO hermes_session_binding (profile_name, session_id, user_id, origin_execution_id, root_session_id,"
             + " parent_session_id, created_at, wake_eligible) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", TARGET_PROFILE, nativeChild, user.id(),
             line.executionId(), line.session(), line.session(), Timestamp.from(Instant.now()), false);
-        String looseSession = McpCallSigner.newRoot();
-        AgentExecution loose = McpCallSigner.running(executions, user.id(), line.conversationId(), TARGET_PROFILE, looseSession);
-        jdbc.update("UPDATE agent_execution SET delegation_key = ? WHERE id = ?", "ask-loose-" + UUID.randomUUID(), loose.id());
-
         JsonNode childRunning = refusal(call("ask_user", cardArguments(), targetToken, line.session(), line.session()));
         JsonNode byTurn = refusal(call("ask_user", cardArguments(), sharedToken, line.root(), line.root()));
         JsonNode byNative = refusal(call("ask_user", cardArguments(), targetToken, line.session(), nativeChild));
-        JsonNode byLoose = refusal(call("ask_user", cardArguments(), targetToken, looseSession, looseSession));
-        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id IN (?, ?)", child.id(), loose.id());
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", child.id());
 
         assertThat(childRunning.path("code").asString()).isEqualTo("CHILDREN_RUNNING");
         assertThat(byTurn.path("code").asString()).isEqualTo("NOT_ALLOWED");
         assertThat(byTurn.path("next").asString()).contains("<ask>");
         assertThat(byNative.path("code").asString()).isEqualTo("NOT_ALLOWED");
-        assertThat(byLoose.path("code").asString()).isEqualTo("NOT_YET");
         assertThat(askedAt(line.executionId())).isNull();
 
         text(call("ask_user", cardArguments(), targetToken, line.session(), line.session()));
@@ -244,6 +259,96 @@ class McpAskToolTest {
 
         assertThat(refused.path("code").asString()).isEqualTo("STOPPING");
         assertThat(askedAt(line.executionId())).isNull();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("6시 브리핑이 끝나거나 멈춰도 질문 둘이 남고 7시 훑기에서 한 번만 알린다")
+    void endedBriefingKeepsQuestionsAndBatchesNotices(boolean stopped) throws Exception {
+        Instant seven = Instant.parse("2026-12-06T22:00:00Z");
+        Instant six = seven.minusSeconds(3600);
+        Instant before = clock.instant();
+        clock.set(six);
+        Long agentId = agents.findByCode(TARGET_CODE).orElseThrow().id();
+        Conversation conversation = conversations.save(Conversation.startedBy(user.id(), "브리핑", agentId, six));
+        AgentExecution root = McpCallSigner.running(executions, user.id(), conversation.id(), SHARED, McpCallSigner.newRoot());
+        ProactiveCheck check = ProactiveCheck.started(user.id(), agentId, conversation.id(), CheckTrigger.BRIEFING, true, six);
+        check.attachRoot(root.id(), root.hermesSessionId());
+        check = checks.save(check);
+        AgentExecution first = backgroundChild(conversation, root);
+        AgentExecution second = backgroundChild(conversation, root);
+        AgentExecution withoutAsk = backgroundChild(conversation, root);
+        jdbc.update("UPDATE agent_execution SET hermes_run_id = ? WHERE id = ?", "briefing-without-question", withoutAsk.id());
+        AgentExecution ordinary = backgroundChild(conversation, null);
+        List<AgentExecution> children = List.of(first, second, ordinary);
+        try {
+            for (AgentExecution child : children) {
+                assertThat(text(call("ask_user", cardArguments(), targetToken, child.hermesSessionId(), child.hermesSessionId())))
+                    .contains("질문을 올렸다");
+            }
+            assertThat(questionNotices()).as("브리핑 밖의 질문만 바로 알린다").isEqualTo(1);
+            JsonNode status = result(call("agent_status", json.createObjectNode().put("execution_id", first.id()),
+                sharedToken, root.hermesSessionId(), root.hermesSessionId()));
+            assertThat(status.path("ask").asString()).isEqualTo("질문 대기");
+            assertThat(status.path("note").asString()).contains("나머지로 답을 마친다");
+            for (String tool : List.of("memory_remember", "memory_forget", "knowledge_write", "knowledge_archive")) {
+                HttpResponse<String> response = call(tool, json.createObjectNode(), targetToken, ordinary.hermesSessionId(), ordinary.hermesSessionId());
+                assertThat(json.readTree(response.body()).path("result").path("isError").asBoolean()).isTrue();
+                assertThat(response.body()).contains("기억을 읽기만 한다");
+            }
+
+            if (stopped) {
+                check.stop("TIME_LIMIT", 0, 2, six);
+            } else {
+                check.succeed(CheckOutcome.FINDINGS, null, 0, 2, six);
+            }
+            checks.save(check);
+            delegations.stopRunningChildrenOf(root.id());
+            assertThat(stub().stopped()).containsExactly("briefing-without-question");
+            JsonNode late = refusal(call("ask_user", cardArguments(), targetToken, withoutAsk.hermesSessionId(), withoutAsk.hermesSessionId()));
+            assertThat(late.path("code").asString()).isEqualTo("STOPPING");
+            assertThat(askedAt(withoutAsk.id())).isNull();
+
+            for (AgentExecution child : children) {
+                AgentExecution saved = executions.findById(child.id()).orElseThrow();
+                assertThat(saved.resultDeliveredAt()).isNull();
+                assertThat(saved.status()).isEqualTo(ExecutionStatus.RUNNING);
+                DelegatedSubtask row = subtasks.findById(saved.subtaskId()).orElseThrow();
+                assertThat(row.promoted()).isTrue();
+                assertThat(row.currentExecutionId()).isEqualTo(child.id());
+                jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", child.id());
+            }
+            scheduler.sweepOnce();
+            assertThat(questionNotices()).isEqualTo(1);
+
+            clock.set(seven);
+            scheduler.sweepOnce();
+            scheduler.sweepOnce();
+            assertThat(questionNotices()).as("미룬 질문 둘은 하나로 묶는다").isEqualTo(2);
+            assertThat(subtasks.findAll()).allSatisfy(row -> assertThat(row.status()).isEqualTo(SubtaskStatus.PAUSED));
+        } finally {
+            for (AgentExecution child : children) {
+                jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", child.id());
+            }
+            jdbc.update("UPDATE agent_execution SET status = 'CANCELLED' WHERE id = ?", withoutAsk.id());
+            checks.deleteById(check.id());
+            clock.set(before);
+        }
+    }
+
+
+    private AgentExecution backgroundChild(Conversation conversation, AgentExecution root) {
+        Long agentId = agents.findByCode(TARGET_CODE).orElseThrow().id();
+        return executions.save(AgentExecution.builder().userId(user.id()).agentId(agentId).conversationId(conversation.id())
+            .profileName(TARGET_PROFILE).hermesSessionId(McpCallSigner.newRoot()).delegationKey("ask-" + UUID.randomUUID())
+            .parentExecutionId(root == null ? null : root.id()).rootExecutionId(root == null ? null : root.id())
+            .costMode(CostMode.API).status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
+    }
+
+
+    private long questionNotices() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE user_id = ? AND kind = 'DELEGATED_QUESTION'", Long.class, user.id());
     }
 
 

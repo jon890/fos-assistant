@@ -3,6 +3,7 @@ package com.bifos.assistant.orchestration.application;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.turn.application.dto.WaitingAsk;
 import com.bifos.assistant.chat.turn.application.port.WaitingAsksSource;
 import com.bifos.assistant.orchestration.application.dto.AskOutcome;
@@ -23,6 +24,7 @@ import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
@@ -56,13 +58,8 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 맡은 실행이 올린 질문을 저장하고 읽는다(docs/features/agent/delegated-ask/design.md 의 「질문의 저장」, 「질문의 상태」, 「멈춤과 이어 가기」).
- *
- * <p>질문은 물은 실행 줄의 칸에 둔다. 상태 칸은 없고 답한 시각과 하위 작업 상태로 계산한다. 질문의 기다림은 {@code orchestration} 이 스스로 판정해 넘기기와
- * 승인의 기다림({@code SubtaskWaits})에 합친다(설계 DECISION3). 사람의 고침으로 줄을 다시 줄 세운 뒤({@code queued_at} 뒤)에 올린 질문만 본다. 그
- * 앞의 질문은 옛 지시의 것이다.
- *
- * <p>글은 사용자 데이터 key 로 암호화하고 AAD 는 {@code agent_execution:<id>:ask:user:<user_id>} 다. 암호화가 꺼져 있으면 평문으로 둔다.
+ * 맡은 실행의 질문을 암호화해 저장하고 답한 시각과 하위 작업으로 상태를 계산한다.
+ * 고쳐 맡기기 전에 올린 질문은 새 시도에 쓰지 않는다.
  */
 @Service
 @RequiredArgsConstructor
@@ -91,30 +88,26 @@ public class DelegatedAsks implements WaitingAsksSource {
     /** 멈춤 표시를 볼 때만 꺼낸다. 위임 서비스가 실행 기록을 거쳐 하위 작업 저장과 이 서비스에 닿아 생성자로 받으면 순환한다. */
     private final ObjectProvider<AgentDelegationService> delegations;
     private final SubtaskTexts texts;
+    private final CheckNotificationPolicy notificationPolicy;
+    private final AskedWorkPromotion promotion;
+    private final ResultDeliveryReads resultDeliveries;
 
 
-    /**
-     * 맡은 실행 하나가 {@code ask_user} 로 질문을 올린다(설계 「질문 올리기」). 사용자 잠금 안의 한 트랜잭션에서 부른 실행이 물을 수 있는지 다시 보고, 질문과
-     * 알림을 함께 적는다. 그만두기와 답하기가 같은 잠금에서 하위 작업 상태를 바꾸므로 그만둔 줄에는 질문이 생기지 않는다.
-     *
-     * <p>하위 작업 번호가 있는 실행(하위 작업 자신과 그 안에서 맡긴 손자)만 받는다. 일이 아닌 맡기기를 일로 올리는 단계(설계 PR5)가 오기 전까지 그 실행은
-     * {@link AskOutcome#NOT_IN_WORK} 다.
-     *
-     * @param content 모양 검사({@link AskContent#problems})를 지난 질문
-     */
+    /** 같은 사용자 잠금의 한 트랜잭션에서 질문 자격을 확인하고 질문과 알림을 적는다. */
     public AskOutcome ask(Long userId, Long executionId, AskContent content) {
         return limiter.underUserLock(userId, () -> transactions.execute(status -> {
             AgentExecution execution = executions.findById(executionId).orElseThrow();
             Long subtaskId = subtaskExecutions.findSubtaskId(executionId);
-            if (subtaskId == null) {
-                return execution.delegationKey() == null ? AskOutcome.NOT_DELEGATED : AskOutcome.NOT_IN_WORK;
+            if (!userId.equals(execution.userId()) || subtaskId == null && execution.delegationKey() == null) {
+                return AskOutcome.NOT_DELEGATED;
             }
             if (!asks.findByIds(List.of(executionId)).isEmpty()) {
                 return AskOutcome.ALREADY_ASKED;
             }
-            DelegatedSubtask subtask = subtasks.findById(subtaskId).orElse(null);
-            if (subtask == null || subtask.status().terminal() || execution.status() != ExecutionStatus.RUNNING
-                || delegations.getObject().runs().stopping(execution)) {
+            DelegatedSubtask subtask = subtaskId == null ? null : subtasks.findById(subtaskId).orElse(null);
+            DelegationRuns runs = delegations.getObject().runs();
+            if (subtaskId != null && (subtask == null || subtask.status().terminal())
+                || execution.status() != ExecutionStatus.RUNNING || runs.stopping(execution)) {
                 return AskOutcome.STOPPING;
             }
             boolean childRunning = executions.findByParentExecutionIdInAndDelegationKeyIsNotNullOrderByIdAsc(List.of(executionId))
@@ -123,7 +116,10 @@ public class DelegatedAsks implements WaitingAsksSource {
             if (childRunning) {
                 return AskOutcome.CHILDREN_RUNNING;
             }
-            return open(executionId, content) ? AskOutcome.OPENED : AskOutcome.ALREADY_ASKED;
+            if (subtaskId != null) {
+                return open(executionId, content) ? AskOutcome.OPENED : AskOutcome.ALREADY_ASKED;
+            }
+            return promotion.open(execution, runs, () -> open(executionId, content));
         }));
     }
 
@@ -146,6 +142,25 @@ public class DelegatedAsks implements WaitingAsksSource {
     }
 
 
+    /** 위임이 질문을 올려 같은 호출 중에 일로 올라왔을 수 있어 저장한 번호를 읽는다. */
+    public boolean inWork(Long executionId) {
+        return subtaskExecutions.findSubtaskId(executionId) != null;
+    }
+
+
+    public boolean inPromotedWork(Long executionId) {
+        Long id = subtaskExecutions.findSubtaskId(executionId);
+        return id != null && subtasks.findById(id).map(DelegatedSubtask::promoted).orElse(false);
+    }
+
+
+    /** 별도로 올라온 일과 그 결과 답의 실행에서는 기억을 읽기만 한다. */
+    public boolean memoryReadOnly(Long executionId, Long rootId) {
+        return inPromotedWork(executionId) || resultDeliveries.workOfAttempt(rootId)
+            .flatMap(subtasks::findById).map(DelegatedSubtask::promoted).orElse(false);
+    }
+
+
     /** 그 줄들 가운데 끝 상태가 아닌 줄에 답을 기다리는 질문이 있는가. 일 단위 기다림이 질문이 생기면 바로 풀린다(스펙 DECISION16). */
     boolean asking(Collection<DelegatedSubtask> rows) {
         return rows.stream().anyMatch(row -> !row.status().terminal() && !openIn(row).isEmpty());
@@ -154,10 +169,13 @@ public class DelegatedAsks implements WaitingAsksSource {
 
     /** 기다리는 실행과 그 아래 실행이 올린 질문만 확인한다. 같은 하위 작업의 다른 가지는 기다림을 풀지 않는다. */
     boolean askingUnder(AgentExecution execution) {
-        if (execution == null || execution.subtaskId() == null) {
-            return false;
-        }
-        DelegatedSubtask subtask = subtasks.findById(execution.subtaskId()).orElse(null);
+        return execution != null && askingUnder(execution.id(), execution.treeRootId());
+    }
+
+
+    public boolean askingUnder(Long executionId, Long rootId) {
+        Long subtaskId = subtaskExecutions.findSubtaskId(executionId);
+        DelegatedSubtask subtask = subtaskId == null ? null : subtasks.findById(subtaskId).orElse(null);
         if (subtask == null || subtask.status().terminal()) {
             return false;
         }
@@ -165,7 +183,7 @@ public class DelegatedAsks implements WaitingAsksSource {
         if (open.isEmpty()) {
             return false;
         }
-        Set<Long> inside = DelegationRuns.idsUnder(execution.id(), executions.findByRootExecutionId(execution.treeRootId()));
+        Set<Long> inside = DelegationRuns.idsUnder(executionId, executions.findByRootExecutionId(rootId));
         return open.stream().anyMatch(row -> inside.contains(row.getExecutionId()));
     }
 
@@ -248,7 +266,7 @@ public class DelegatedAsks implements WaitingAsksSource {
             return base;
         }
         boolean open = rows.stream().anyMatch(row -> row.getAnsweredAt() == null);
-        String answered = resumeInput(rows, since);
+        String answered = resumeInput(subtask, rows, since);
         List<String> inputs = new ArrayList<>(base.inputs());
         if (!answered.isEmpty()) {
             inputs.add(answered);
@@ -264,7 +282,7 @@ public class DelegatedAsks implements WaitingAsksSource {
      * @return 넘길 답이 없으면 빈 글
      */
     String resumeInput(DelegatedSubtask subtask, Instant since) {
-        return resumeInput(current(subtask), since);
+        return resumeInput(subtask, current(subtask), since);
     }
 
 
@@ -275,15 +293,15 @@ public class DelegatedAsks implements WaitingAsksSource {
      */
     Optional<DelegatedAskRow> nextGrandchild(DelegatedSubtask subtask) {
         return current(subtask).stream()
-            .filter(row -> grandchild(row) && row.getAnsweredAt() != null && row.getHermesSessionId() != null)
+            .filter(row -> grandchild(subtask, row) && row.getAnsweredAt() != null && row.getHermesSessionId() != null)
             .filter(row -> subtaskExecutions.countStartedInSessionSince(subtask.id(), row.getHermesSessionId(), row.getAnsweredAt()) == 0)
             .min(Comparator.comparing(DelegatedAskRow::getAnsweredAt).thenComparing(DelegatedAskRow::getExecutionId));
     }
 
 
     /** 손자 이어 가기의 입력이다. 그 손자 질문의 답 글만 넣는다. 넘기기와 승인의 글은 하위 작업 자신의 다음 시도가 받는다. */
-    String grandchildInput(DelegatedAskRow row) {
-        return answered(answerLines(row));
+    String grandchildInput(DelegatedSubtask subtask, DelegatedAskRow row) {
+        return answered(subtask, answerLines(row));
     }
 
 
@@ -388,21 +406,23 @@ public class DelegatedAsks implements WaitingAsksSource {
     }
 
 
-    private String resumeInput(List<DelegatedAskRow> rows, Instant since) {
+    private String resumeInput(DelegatedSubtask subtask, List<DelegatedAskRow> rows, Instant since) {
         StringBuilder lines = new StringBuilder();
         for (DelegatedAskRow row : rows) {
             boolean fresh = row.getAnsweredAt() != null && (since == null || row.getAnsweredAt().isAfter(since));
-            if (!grandchild(row) && fresh) {
+            if (!grandchild(subtask, row) && fresh) {
                 lines.append(answerLines(row));
             }
         }
-        return answered(lines.toString());
+        return answered(subtask, lines.toString());
     }
 
 
     /** 하위 작업 안에서 맡긴 실행(손자)의 질문이다. 부모 실행이 같은 하위 작업에 있다. */
-    private static boolean grandchild(DelegatedAskRow row) {
-        return Objects.equals(row.getParentSubtaskId(), row.getSubtaskId());
+    private static boolean grandchild(DelegatedSubtask subtask, DelegatedAskRow row) {
+        return Objects.equals(row.getParentSubtaskId(), row.getSubtaskId())
+            || subtask.promoted() && row.getParentExecutionId() == null
+                && !Objects.equals(row.getHermesSessionId(), subtask.correlationSessionId());
     }
 
 
@@ -419,13 +439,13 @@ public class DelegatedAsks implements WaitingAsksSource {
     }
 
 
-    private static String answered(String lines) {
-        return lines.isEmpty() ? "" : ANSWERED_HEADER + lines + "\n" + REMEMBER_HINT;
+    private static String answered(DelegatedSubtask subtask, String lines) {
+        return lines.isEmpty() ? "" : ANSWERED_HEADER + lines + (subtask.promoted() ? "" : "\n" + REMEMBER_HINT);
     }
 
 
     private void notifyAsked(AgentExecution execution, AskContent content, Instant now) {
-        if (execution.conversationId() == null) {
+        if (execution.conversationId() == null || notificationPolicy.deferDelegatedQuestion(execution, now)) {
             return;
         }
         conversations.findById(execution.conversationId()).ifPresent(conversation -> {

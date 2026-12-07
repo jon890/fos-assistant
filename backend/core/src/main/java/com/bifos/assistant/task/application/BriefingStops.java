@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.chat.conversation.application.AnswerTexts;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
@@ -73,6 +74,7 @@ public class BriefingStops {
     private final OwnConversations conversations;
     private final AnswerTexts texts;
     private final ProactiveCheckRepository checks;
+    private final DelegatedAsks delegatedAsks;
     private final PlatformTransactionManager transactionManager;
 
 
@@ -315,7 +317,6 @@ public class BriefingStops {
         }
 
 
-        /** 그 트리에 플러그인 판정 줄이나 「내 브라우저」 도구 사건이 있다. */
         private boolean judged(Long root) {
             return root != null && (plugins.containsKey(root) || browser.contains(root));
         }
@@ -331,7 +332,8 @@ public class BriefingStops {
                 }
                 bundle.view().asks().stream().filter(ask -> ask.state() == AskState.CLOSED).forEach(ask -> closedQuestions.put(
                     "question:" + ask.askId(), ask.closedReason() == AskClosedReason.STOPPED ? RevisitState.CARD_STOPPED : RevisitState.FAILED));
-                List<WorkAskView> open = bundle.view().asks().stream().filter(ask -> ask.state() == AskState.OPEN).toList();
+                List<WorkAskView> open = bundle.view().asks().stream()
+                    .filter(ask -> ask.state() == AskState.OPEN && !delegatedAsks.inPromotedWork(ask.askId())).toList();
                 load(open.stream().map(WorkAskView::askId).toList());
                 for (WorkAskView ask : open) {
                     Long root = root(ask.askId());
@@ -410,7 +412,6 @@ public class BriefingStops {
         }
 
 
-        /** 대화와 트리, 카드로 본 멈춤의 상태다. 일의 마지막 실행으로 보는 까닭은 {@link #workRun} 이 더한다. */
         private RevisitState state(Found stop) {
             Conversation conversation = active.get(stop.conversationId());
             if (conversation == null || conversation.purpose().isCheck()) {
@@ -496,5 +497,4 @@ public class BriefingStops {
             return Optional.ofNullable(firstLine(text, NAME_LIMIT));
         }
     }
-
 }

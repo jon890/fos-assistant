@@ -1,7 +1,7 @@
 package com.bifos.assistant.orchestration.application;
 
-import com.bifos.assistant.orchestration.domain.Handoff;
 import com.bifos.assistant.orchestration.domain.RunningDelegation;
+import com.bifos.assistant.orchestration.domain.Handoff;
 import com.bifos.assistant.orchestration.application.dto.DelegationResult;
 import com.bifos.assistant.orchestration.application.dto.DelegationStop;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
@@ -23,6 +23,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -68,11 +69,10 @@ public class AgentDelegationService {
     private final Clock clock;
     private final BackgroundTasks backgroundTasks;
     private final SubtaskExecutionRepository subtaskExecutions;
+    private final UserExecutionLimiter limiter;
 
     /**
-     * 같은 호출 확인과 동시 한도 세기부터 실행 줄 저장까지를 루트별로 묶는다.
-     *
-     * <p>서버 하나를 전제로 JVM 안에서 잠근다. 서버가 여러 대가 되면 데이터베이스 잠금으로 옮긴다.
+     * 같은 호출 확인과 자리 판정부터 실행 줄 저장까지 한 프로세스에서 루트별로 잠근다.
      */
     private final ReentrantLock[] rootLocks = new ReentrantLock[ROOT_LOCK_STRIPES];
 
@@ -92,7 +92,8 @@ public class AgentDelegationService {
         ProactiveCheckGuard checkGuard,
         Clock clock,
         BackgroundTasks backgroundTasks,
-        SubtaskExecutionRepository subtaskExecutions) {
+        SubtaskExecutionRepository subtaskExecutions,
+        UserExecutionLimiter limiter) {
         this.agents = agents;
         this.executions = executions;
         this.deliveryWriter = deliveryWriter;
@@ -103,6 +104,7 @@ public class AgentDelegationService {
         this.clock = clock;
         this.backgroundTasks = backgroundTasks;
         this.subtaskExecutions = subtaskExecutions;
+        this.limiter = limiter;
         this.runs = new DelegationRuns(children, turns, runtimes, events, checkGuard, agents);
         for (int i = 0; i < ROOT_LOCK_STRIPES; i++) {
             rootLocks[i] = new ReentrantLock();
@@ -130,15 +132,9 @@ public class AgentDelegationService {
 
 
     /**
-     * {@link #status(CurrentUser, AgentExecution, Long)} 와 같이 읽되, 그 실행이 이 서버에서 돌고 있으면 끝나기를 기다린 뒤 다시 읽는다.
+     * 먼저 살펴보기에서만 위임이 끝나거나 질문을 올릴 때까지 기다린 뒤 상태를 다시 읽는다.
      *
-     * <p>먼저 살펴보기 트리에서만 기다린다(ADR-080). 그 밖의 origin 은 {@code wait} 를 받아도 기다리지 않는다. 부모는 맡긴 뒤
-     * 기다리지 않고 끝난 결과는 다음 turn 에 전해지기 때문이다(ADR-040).
-     *
-     * <p>기다리는 시간은 {@code wait} 와 {@link DelegationProperties#statusWaitMax()} 가운데 짧은 쪽이다. 0 이하이면 기다리지
-     * 않는다. 이 서버가 돌리지 않는 {@code RUNNING} 실행은 끝나도 알 길이 없어 기다리지 않는다. 처음 읽은 뒤 그 사이 끝나 도는 표시가 없어졌으면 한 번 다시 읽어 끝난 상태를 준다.
-     *
-     * <p>트랜잭션을 걸지 않는다. 한 트랜잭션 안에서 기다리면 다시 읽어도 같은 영속 컨텍스트의 엔티티가 나오고, 기다리는 동안 DB 연결도 쥔다. {@link #stop} 과 같은 형태다.
+     * <p>기다리는 시간은 {@code wait} 와 {@link DelegationProperties#statusWaitMax()} 가운데 짧은 쪽이다.
      */
     public Optional<AgentExecution> status(CurrentUser user, AgentExecution origin, Long executionId, Duration wait) {
         Optional<AgentExecution> found = status(user, origin, executionId);
@@ -154,7 +150,7 @@ public class AgentDelegationService {
             return executions.findById(executionId);
         }
         Duration waitMax = properties.current().statusWaitMax();
-        delegation.awaitEnded(wait.compareTo(waitMax) < 0 ? wait : waitMax);
+        delegation.awaitResultOrQuestion(wait.compareTo(waitMax) < 0 ? wait : waitMax);
         return executions.findById(executionId);
     }
 
@@ -209,27 +205,29 @@ public class AgentDelegationService {
     /**
      * 끝난 먼저 살펴보기 트리의 위임 결과를 전했다고 적고, 그 트리에서 도는 위임 자식을 멈춘다(ADR-080).
      *
-     * <p>전달 표시는 그 루트의 잠금 안에서 한 번 더 적는다. 살펴보기가 끝나기 직전에 위임 판정을 지나 만든 자식 줄까지 표시가
-     * 붙는다. 그 뒤 {@code RUNNING} 인 위임 자식마다, 이 서버가 돌리는 것이면 중지 표시를 켜고 run 번호가 있으면 Hermes 에 중지를
-     * 보낸다. 이 서버가 돌리지 않는 것은 run 번호가 있으면 Hermes 에 중지만 보낸다. 끝나기를 기다리지 않는다.
-     *
-     * <p>부르는 쪽이 Control Plane 이라 {@link #canQuery} 를 거치지 않는다. 전달 표시가 실패해도 자식은 멈춘다.
-     *
-     * @param rootExecutionId 살펴보기 turn 의 실행 줄
+     * <p>루트 잠금으로 마지막 자식의 저장을 기다린다. 사용자 잠금으로 질문을 올린 일인지 확인한 뒤, 일 밖의 자식에게만 중지를 보낸다.
+     * 전달 표시가 실패해도 자식은 멈추며 끝나기를 기다리지 않는다.
      */
     public void stopRunningChildrenOf(Long rootExecutionId) {
         ReentrantLock lock = lockOf(rootExecutionId);
         lock.lock();
         try {
-            deliveryWriter.markTreeDelivered(rootExecutionId, clock.instant());
+            executions.findById(rootExecutionId).ifPresent(root -> limiter.underUserLock(root.userId(),
+                () -> deliveryWriter.markTreeDelivered(rootExecutionId, clock.instant())));
         } catch (RuntimeException ex) {
             log.warn("끝난 살펴보기 트리의 위임 결과를 전했다고 적지 못했다 rootExecutionId={}", rootExecutionId, ex);
         } finally {
             lock.unlock();
         }
         for (AgentExecution child : executions.findByRootExecutionId(rootExecutionId)) {
-            if (child.status() == ExecutionStatus.RUNNING && child.delegationKey() != null) {
-                runs.stopWithoutWaiting(child);
+            if (child.status() != ExecutionStatus.RUNNING || child.delegationKey() == null) {
+                continue;
+            }
+            Runnable send = limiter.underUserLock(child.userId(), () -> executions.findById(child.id())
+                .filter(row -> row.status() == ExecutionStatus.RUNNING && subtaskExecutions.findSubtaskId(row.id()) == null)
+                .map(runs::stopWithoutWaiting).orElse(null));
+            if (send != null) {
+                send.run();
             }
         }
     }

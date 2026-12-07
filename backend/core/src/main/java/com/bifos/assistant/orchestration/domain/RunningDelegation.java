@@ -15,16 +15,30 @@ import java.util.concurrent.TimeUnit;
 public final class RunningDelegation {
 
     private final RuntimeTarget target;
+    private final String task;
     /** 실행 줄이 생기면 적힌다. */
     private volatile Long executionId;
     private String runId;
     private boolean stopRequested;
+    private volatile boolean detachedFromTurn;
     /** 실행이 상태를 적고 끝나면 열린다. */
     private final CountDownLatch ended = new CountDownLatch(1);
+    private final CountDownLatch resultOrQuestion = new CountDownLatch(1);
 
 
     public RunningDelegation(RuntimeTarget target) {
+        this(target, "");
+    }
+
+
+    public RunningDelegation(RuntimeTarget target, String task) {
         this.target = target;
+        this.task = task;
+    }
+
+
+    public String task() {
+        return task;
     }
 
 
@@ -68,15 +82,37 @@ public final class RunningDelegation {
     }
 
 
+    public boolean detachedFromTurn() {
+        return detachedFromTurn;
+    }
+
+
+    public void detachFromTurn() {
+        detachedFromTurn = true;
+        resultOrQuestion.countDown();
+    }
+
+
     public void markEnded() {
         ended.countDown();
+        resultOrQuestion.countDown();
     }
 
 
     /** 실행이 끝나기를 기다린다. 끝났으면 참이다. 끊기면 기다리기를 그만두고 끊긴 표시는 되살린다. */
     public boolean awaitEnded(Duration limit) {
+        return await(ended, limit);
+    }
+
+
+    public void awaitResultOrQuestion(Duration limit) {
+        await(resultOrQuestion, limit);
+    }
+
+
+    private static boolean await(CountDownLatch latch, Duration limit) {
         try {
-            return ended.await(limit.toMillis(), TimeUnit.MILLISECONDS);
+            return latch.await(limit.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             return false;

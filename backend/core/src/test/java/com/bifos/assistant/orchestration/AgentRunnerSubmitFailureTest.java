@@ -153,7 +153,7 @@ class AgentRunnerSubmitFailureTest {
             new TurnDate(Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul")),
             DeployIntakeTestSupport.receiving(),
             new ModelExecutionStart(TestAgentProfileChanges.lockedOn(agent), null),
-            mock(PersonalRunFailures.class));
+            mock(PersonalRunFailures.class), mock(com.bifos.assistant.orchestration.application.DelegatedAsks.class));
     }
 
 

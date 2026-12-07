@@ -111,7 +111,8 @@ public class EvalBundles {
         };
         UnaryOperator<List<String>> list = items -> items.stream().map(text).toList();
         List<EvalTurn> turns = question.turns().stream()
-            .map(turn -> new EvalTurn(text.apply(turn.text()), turn.attachment(), turn.card(), turn.newConversation(), turn.replyTo(), turn.delegatedAsk()))
+            .map(turn -> new EvalTurn(text.apply(turn.text()), turn.attachment(), turn.card(), turn.newConversation(), turn.replyTo(),
+                turn.delegatedAsk(), turn.scheduled()))
             .toList();
         EvalExpect expect = question.expect();
         EvalExpect filled = new EvalExpect(list.apply(expect.links()), list.apply(expect.linkPrefixes()), list.apply(expect.noLinkPrefixes()),
@@ -212,6 +213,9 @@ public class EvalBundles {
                 EvalTurn turn = question.turns().get(index);
                 if (turn.text() == null || turn.text().isBlank()) {
                     throw invalid(name, "question " + question.id() + " has an empty turn");
+                }
+                if (turn.scheduled() && (turn.replyTo() != null || turn.attachment() != null)) {
+                    throw invalid(name, "question " + question.id() + " cannot attach or reply in a scheduled turn");
                 }
                 if (turn.replyTo() != null && !repliesInSameConversation(question.turns(), turn.replyTo(), index)) {
                     // 같은 대화의 앞 차례 답만 가리킨다. 사이에 새 대화로 넘긴 차례가 있으면 그 답은 다른 대화에 있다.

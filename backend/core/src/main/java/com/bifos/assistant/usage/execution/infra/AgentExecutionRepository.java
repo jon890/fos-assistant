@@ -159,6 +159,7 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
             update AgentExecution e set e.resultDeliveredAt = :at
             where e.rootExecutionId = :rootExecutionId
                 and e.delegationKey is not null
+                and e.subtaskId is null
                 and e.resultDeliveredAt is null
             """)
     int markTreeDelivered(@Param("rootExecutionId") Long rootExecutionId, @Param("at") Instant at);

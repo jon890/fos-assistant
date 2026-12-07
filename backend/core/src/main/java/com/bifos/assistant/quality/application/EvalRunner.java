@@ -373,7 +373,8 @@ class EvalRunner {
                 attempt.outcome = TurnOutcome.REJECTED;
                 return attempt;
             }
-            attempt.outcome = driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline);
+            attempt.outcome = turn.scheduled() ? driver.sendScheduled(evaluation, conversationId, turn.text(), deadline)
+                : driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline);
             EvalAsk questionAction = turn.delegatedAsk();
             if (attempt.outcome != TurnOutcome.DONE || !settle(evaluation, conversationId, deadline, attempt, questionAction != null)) {
                 return attempt;
