@@ -194,6 +194,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PersonaView'
+        '502':
+          description: Hermes 에서 에이전트 성격을 읽지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
         4XX:
           description: 요청이 거절됐다
           content:
@@ -224,6 +230,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PersonaView'
+        '502':
+          description: Hermes 에 에이전트 성격을 저장하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
         4XX:
           description: 요청이 거절됐다
           content:
@@ -612,13 +624,7 @@ paths:
         in: query
         required: false
         schema:
-          type: string
-          enum:
-          - WRITE
-          - SEND
-          - BROWSER
-          - SHELL
-          - SECRET
+          $ref: '#/components/schemas/WorkLogKind'
       - name: cursor
         in: query
         required: false
@@ -667,6 +673,8 @@ paths:
                 oneOf:
                 - $ref: '#/components/schemas/WorkLogRawText'
                 - $ref: '#/components/schemas/WorkLogRawHead'
+        '404':
+          description: 요청자에게 보이는 원문이 없다
         4XX:
           description: 요청이 거절됐다
           content:
@@ -674,6 +682,26 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/work-log/{publicId}/raw
+  /api/v1/work-tree:
+    get:
+      tags:
+      - agent
+      operationId: workTree
+      description: 웹 토큰 사용자의 대기와 진행 중 작업이다. 지금 기록(맡긴 일 카드, 승인 줄과 넘기기, 열린 할 일, 기본 대화의 답하지 않은 선택 카드)에서 읽을 때마다 만든다. 완료 열은 GET /api/v1/finished-work 가 준다
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkTreeView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/work-tree
   /api/v1/workspace:
     get:
       tags:
@@ -716,6 +744,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ListingView'
+        '503':
+          description: 작업 폴더를 사용할 수 없다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
         4XX:
           description: 요청이 거절됐다
           content:
@@ -740,6 +774,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeletionView'
+        '503':
+          description: 작업 폴더를 사용할 수 없다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
         4XX:
           description: 요청이 거절됐다
           content:
@@ -777,6 +817,12 @@ paths:
               schema:
                 type: string
                 format: binary
+        '503':
+          description: 작업 폴더를 사용할 수 없다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
         4XX:
           description: 요청이 거절됐다
           content:
@@ -788,6 +834,7 @@ components:
   schemas:
     WorkspaceAgentView:
       type: object
+      required: [code, name, shared]
       properties:
         code:
           type: string
@@ -843,6 +890,7 @@ components:
       - skillMd
     SkillDetailView:
       type: object
+      required: [name, description, body, files, previousSavedAt]
       properties:
         name:
           type: string
@@ -850,16 +898,20 @@ components:
           type: string
         body:
           type: string
+          description: 앞머리를 포함한 SKILL.md 원문이다
         files:
           type: array
+          description: 참고 파일의 경로와 UTF-8 크기, 편집할 원문을 담는다
           items:
             $ref: '#/components/schemas/SkillFileView'
         previousSavedAt:
           type: string
           nullable: true
           format: date-time
+          description: 이전 버전을 저장한 시각이다. 이전 버전이 없으면 null 이다
     SkillFileView:
       type: object
+      required: [path, size, content]
       properties:
         path:
           type: string
@@ -881,6 +933,7 @@ components:
       - body
     PersonaView:
       type: object
+      required: [body, bodyHash, editable, maxChars]
       properties:
         body:
           type: string
@@ -897,53 +950,62 @@ components:
         name:
           type: string
         visibility:
-          type: string
-          enum:
-          - PRIVATE
-          - GROUP
+          $ref: '#/components/schemas/AgentVisibility'
     AgentView:
       type: object
+      required: [code, name, visibility, acceptsAttachments, editable, ownedByMe, primary, description, icon, color, capabilities, connectorRemoved]
       properties:
         code:
           type: string
         name:
           type: string
         visibility:
-          type: string
+          $ref: '#/components/schemas/AgentVisibility'
         acceptsAttachments:
           type: boolean
+          description: 이 에이전트와 대화할 때 사진을 붙일 수 있는가
         editable:
           type: boolean
+          description: 요청자가 관리할 수 있는가. 주인과 관리자에게 참이다
         ownedByMe:
           type: boolean
+          description: 요청자가 이 에이전트의 주인인가
         primary:
           type: boolean
+          description: 요청자의 기본 비서인가. 기본 비서는 삭제할 수 없다
         description:
           type: string
           nullable: true
+          description: 한 줄 소개다. 소개가 없으면 null 이다
         icon:
           type: string
           nullable: true
+          description: 에이전트 배지에 쓰는 이모지다. 이모지가 없으면 null 이다
         color:
-          type: string
-          nullable: true
+          $ref: '#/components/schemas/AgentColor'
         capabilities:
           $ref: '#/components/schemas/CapabilitiesView'
         connectorRemoved:
           type: boolean
+          description: 붙은 플러그인이 모두 카탈로그에서 빠져 에이전트를 쓸 수 없으면 참이다
     CapabilitiesView:
       type: object
+      description: 에이전트가 할 수 있는 일이다. 각 목록은 이름순이다
+      required: [connectors, skills]
       properties:
         connectors:
           type: array
+          description: 연결과 바인딩이 준비된 플러그인의 이름이다
           items:
             type: string
         skills:
           type: array
+          description: 올린 스킬의 이름이다
           items:
             type: string
     SkillPackageFileView:
       type: object
+      required: [path, size, change]
       properties:
         path:
           type: string
@@ -951,9 +1013,11 @@ components:
           type: integer
           format: int64
         change:
-          type: string
+          $ref: '#/components/schemas/SkillPackageChange'
     SkillPackagePreviewView:
       type: object
+      description: 스킬 묶음의 미리보기다. 문제가 있으면 problems 에 그 까닭을 담는다
+      required: [name, description, skillMdHead, existing, baseDigest, hasScripts, files, ignored, problems]
       properties:
         name:
           type: string
@@ -969,6 +1033,7 @@ components:
         baseDigest:
           type: string
           nullable: true
+          description: 같은 이름의 스킬이 있으면 그 버전의 값이다. 덮어쓸 때 요청에 넣는다
         hasScripts:
           type: boolean
         files:
@@ -981,13 +1046,15 @@ components:
             type: string
         problems:
           type: array
+          description: 스킬 묶음을 올리려면 이 목록이 비어 있어야 한다
           items:
             $ref: '#/components/schemas/SkillPackageProblemView'
     SkillPackageProblemView:
       type: object
+      required: [reason, path]
       properties:
         reason:
-          type: string
+          $ref: '#/components/schemas/SkillPackageReason'
         path:
           type: string
           nullable: true
@@ -995,10 +1062,7 @@ components:
       type: object
       properties:
         visibility:
-          type: string
-          enum:
-          - PRIVATE
-          - GROUP
+          $ref: '#/components/schemas/AgentVisibility'
       required:
       - visibility
     ChangeIntroductionRequest:
@@ -1011,18 +1075,10 @@ components:
         icon:
           type: string
         color:
-          type: string
-          enum:
-          - VIOLET
-          - BLUE
-          - TEAL
-          - GREEN
-          - AMBER
-          - ORANGE
-          - ROSE
-          - SLATE
+          $ref: '#/components/schemas/AgentColor'
     StatusView:
       type: object
+      required: [available, deletable, exists, runningExecutions, agents]
       properties:
         available:
           type: boolean
@@ -1039,22 +1095,26 @@ components:
             $ref: '#/components/schemas/WorkspaceAgentView'
     EntryView:
       type: object
+      required: [name, kind, size, modifiedAt, readable, openable]
       properties:
         name:
           type: string
         kind:
-          type: string
+          $ref: '#/components/schemas/WorkspaceEntryKind'
         size:
           type: integer
+          nullable: true
           format: int64
         modifiedAt:
           type: string
+          format: date-time
         readable:
           type: boolean
         openable:
           type: boolean
     ListingView:
       type: object
+      required: [path, entries, truncated, nextCursor]
       properties:
         path:
           type: string
@@ -1070,36 +1130,36 @@ components:
           description: 다음 페이지가 없으면 null 이다
     AgentOption:
       type: object
+      required: [id, name]
       properties:
         id:
           type: integer
           format: int64
         name:
           type: string
+          nullable: true
     Entry:
       type: object
+      required: [publicId, agentName, conversationPublicId, executionId, deletedConversation, kind, target, summary, occurredAt, result, rawErased, hasRaw]
       properties:
         publicId:
           type: string
           format: uuid
         agentName:
           type: string
+          nullable: true
         conversationPublicId:
           type: string
+          nullable: true
           format: uuid
         executionId:
           type: integer
+          nullable: true
           format: int64
         deletedConversation:
           type: boolean
         kind:
-          type: string
-          enum:
-          - WRITE
-          - SEND
-          - BROWSER
-          - SHELL
-          - SECRET
+          $ref: '#/components/schemas/WorkLogKind'
         target:
           type: string
         summary:
@@ -1108,17 +1168,14 @@ components:
           type: string
           format: date-time
         result:
-          type: string
-          enum:
-          - DONE
-          - FAILED
-          - UNKNOWN
+          $ref: '#/components/schemas/WorkLogResult'
         rawErased:
           type: boolean
         hasRaw:
           type: boolean
     WorkLogPage:
       type: object
+      required: [items, nextCursor, agents]
       properties:
         items:
           type: array
@@ -1134,31 +1191,261 @@ components:
             $ref: '#/components/schemas/AgentOption'
     StartersView:
       type: object
+      required: [prompts, status]
       properties:
         prompts:
           type: array
+          description: 새 대화에서 보여 줄 추천 질문이다. 만드는 중이면 빈 목록이다
           items:
             type: string
         status:
-          type: string
+          $ref: '#/components/schemas/StarterStatus'
     AgentConnectionsResponse:
       type: object
+      required: [connections, blockedReason]
       properties:
         connections:
           type: array
           items:
             $ref: common.yaml#/components/schemas/AgentConnectionResponse
         blockedReason:
-          type: string
-          nullable: true
+          $ref: '#/components/schemas/AgentConnectionBlock'
     DeletionView:
       type: object
+      required: [kind, entries, bytes]
       properties:
         kind:
-          type: string
+          $ref: '#/components/schemas/WorkspaceEntryKind'
         entries:
           type: integer
           format: int64
         bytes:
           type: integer
           format: int64
+    AgentVisibility:
+      type: string
+      enum: [PRIVATE, GROUP]
+    AgentColor:
+      type: string
+      nullable: true
+      description: 에이전트의 색이다. 응답이 null 이면 화면에서 에이전트 코드로 색을 고른다
+      enum: [VIOLET, BLUE, TEAL, GREEN, AMBER, ORANGE, ROSE, SLATE, null]
+    StarterStatus:
+      type: string
+      enum: [READY, GENERATING, NONE]
+    AgentConnectionBlock:
+      type: string
+      nullable: true
+      enum: [AGENT_NOT_PRIVATE, PRIMARY_AGENT, null]
+    WorkspaceEntryKind:
+      type: string
+      enum: [DIRECTORY, FILE, LINK, OTHER]
+    WorkLogKind:
+      type: string
+      enum: [WRITE, SEND, BROWSER, SHELL, SECRET]
+    WorkLogResult:
+      type: string
+      nullable: true
+      enum: [DONE, FAILED, UNKNOWN, null]
+    SkillPackageChange:
+      type: string
+      enum: [ADDED, CHANGED, SAME, REMOVED]
+    SkillPackageReason:
+      type: string
+      enum:
+      - NOT_ZIP
+      - ZIP_TOO_LARGE
+      - TOO_MANY_ENTRIES
+      - UNPACKED_TOO_LARGE
+      - UNSAFE_ENTRY
+      - NO_SKILL_MD
+      - PATH_NOT_ALLOWED
+      - NESTED_SKILL_MD
+      - NOT_TEXT
+      - FILE_TOO_LARGE
+      - TOO_MANY_FILES
+      - TOTAL_TOO_LARGE
+      - SECRET_VALUE
+      - FRONTMATTER_INVALID
+      - NAME_INVALID
+      - NO_BODY
+      - SECRET_REQUEST
+      - DESCRIPTION_TOO_LONG
+      - NAME_TAKEN
+      - LIMIT_REACHED
+      - SCRIPTS_NEED_SANDBOX
+    WorkTreeView:
+      type: object
+      required: [waiting, running]
+      properties:
+        waiting:
+          type: array
+          description: 사람이 답해야 멈춘 작업(승인, 넘기기, 선택 카드, 확인 필요 맡긴 일)을 changedAt 최근 것부터, 그 뒤 할 일을 기한 이른 것부터(기한 없는 것은 뒤)
+          items:
+            $ref: '#/components/schemas/WorkTreeItem'
+        running:
+          type: array
+          description: changedAt 최근 것부터
+          items:
+            $ref: '#/components/schemas/WorkTreeItem'
+    WorkTreeKind:
+      type: string
+      enum: [TASK, FOLLOW_UP, APPROVAL, HANDOFF, ASK]
+    WorkTreeColumn:
+      type: string
+      enum: [WAITING, RUNNING]
+    WorkTreeWait:
+      type: string
+      nullable: true
+      description: 사람이 할 일의 종류다. 진행 중이면 null 이다. 실행하지 못한 승인을 확인할 일은 APPROVAL 이고 refusal 이 찬다
+      enum: [APPROVAL, ASK, HANDOFF, FOLLOW_UP, null]
+    WorkTreeStepKind:
+      type: string
+      enum: [APPROVAL, HANDOFF, SUBTASK, QUESTION]
+    WorkTreeItem:
+      type: object
+      required: [key, kind, column, now, steps, elsewhere, ended, files]
+      properties:
+        key:
+          type: string
+          description: task:<번호>, work:<번호>, follow-up:<공개 번호>, approval:<공개 번호>, approvals:<첫 줄 공개 번호>, handoff:<공개 번호>, ask:<메시지 번호>. 완료한 일 줄과 같은 규칙이다
+        kind:
+          $ref: '#/components/schemas/WorkTreeKind'
+        column:
+          $ref: '#/components/schemas/WorkTreeColumn'
+        title:
+          type: string
+          nullable: true
+          description: 맡긴 일 카드는 작업 이름이나 큰 작업의 일 이름이고 없으면 null 이라 화면이 카드 머리 함수로 만든다
+        agent:
+          type: object
+          nullable: true
+          description: TASK 만 찬다. 모양은 AgentLabel 과 같다
+          properties:
+            code:
+              type: string
+              nullable: true
+            name:
+              type: string
+              nullable: true
+            icon:
+              type: string
+              nullable: true
+            color:
+              type: string
+              nullable: true
+        changedAt:
+          type: string
+          nullable: true
+          format: date-time
+        now:
+          $ref: '#/components/schemas/WorkTreeNow'
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkTreeStep'
+        chat:
+          $ref: chat.yaml#/components/schemas/ChatPlace
+        elsewhere:
+          type: boolean
+          description: 기본 대화가 아닌 살아 있는 대화(점검 대화, 보관함 대화)의 작업이다. 화면은 단추 대신 다른 대화 줄 안내를 보인다
+        ended:
+          type: boolean
+          description: 맡긴 일 카드가 끝났는데 확인하지 않은 실행하지 못한 승인이 남아 대기에 있다
+        files:
+          type: array
+          description: 대기와 진행 중에는 늘 비어 있다
+          items:
+            $ref: common.yaml#/components/schemas/MessageFile
+    WorkTreeNow:
+      type: object
+      required: [retry]
+      properties:
+        wait:
+          $ref: '#/components/schemas/WorkTreeWait'
+        need:
+          type: string
+          nullable: true
+          description: 넘기기 단계(HandoffNeed 의 소문자 이름). 넘기기를 기다릴 때만 찬다
+        label:
+          type: string
+          nullable: true
+          description: 기다리는 것의 이름. 승인 제목, 넘기기의 플러그인 이름, 질문 첫 글, 큰 작업 안이면 기다리는 하위 작업 이름
+        progress:
+          $ref: chat.yaml#/components/schemas/TaskCardProgress
+        done:
+          type: integer
+          nullable: true
+          format: int32
+          description: 큰 작업의 끝난 하위 작업 수. 하위 작업이 둘 이상일 때만 찬다
+        total:
+          type: integer
+          nullable: true
+          format: int32
+        dueAt:
+          type: string
+          nullable: true
+          format: date-time
+        refusal:
+          type: string
+          nullable: true
+          description: 확인하지 않은 실행하지 못한 승인의 까닭 코드(policy_denied, not_executable, hidden_args, connection_changed). 그 승인 때문에 대기일 때만 찬다
+        retry:
+          type: boolean
+          description: 그 승인을 다시 시도할 수 있다. 정책이 막은 것이 아니고 그 카드가 돌고 있지 않을 때 참이다
+    WorkTreeStep:
+      type: object
+      required: [kind, retry, answered]
+      properties:
+        kind:
+          $ref: '#/components/schemas/WorkTreeStepKind'
+        title:
+          type: string
+          nullable: true
+          description: 승인 카드 제목(승인 묶음의 한 건이면 대상 이름), 넘기기의 플러그인 이름, 하위 작업 이름, 질문의 이름표
+        text:
+          type: string
+          nullable: true
+          description: 하위 작업의 마지막 보고 한 줄이나 질문 글
+        state:
+          type: string
+          nullable: true
+          description: 승인 줄은 ActionStatus, 하위 작업은 SubtaskLineState, 넘기기는 OPEN 이나 CLOSED. 질문은 null
+        need:
+          type: string
+          nullable: true
+        agent:
+          type: object
+          nullable: true
+          description: 하위 작업을 맡은 에이전트. 모양은 AgentLabel 과 같다
+          properties:
+            code:
+              type: string
+              nullable: true
+            name:
+              type: string
+              nullable: true
+            icon:
+              type: string
+              nullable: true
+            color:
+              type: string
+              nullable: true
+        actionId:
+          type: string
+          nullable: true
+          format: uuid
+          description: 승인과 넘기기 줄의 공개 번호. 하위 작업이면 그 줄의 확인하지 않은 실행하지 못한 승인
+        refusal:
+          type: string
+          nullable: true
+          description: 실행하지 못한 승인의 까닭 코드
+        retry:
+          type: boolean
+          description: 다시 시도할 수 있다. 확인하지 않았고 정책이 막은 것이 아니고 그 하위 작업이나 카드가 돌고 있지 않다
+        question:
+          type: string
+          nullable: true
+          description: 하위 작업이 올린 첫 질문의 글
+        answered:
+          type: boolean

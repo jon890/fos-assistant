@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.nextturn.application;
 
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
+import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.PendingQueue;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
@@ -10,6 +11,7 @@ import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.nextturn.application.dto.PendingResumeCancelled;
 import com.bifos.assistant.chat.reply.application.ReplyTargets;
@@ -47,6 +49,8 @@ public class PendingMessageService {
     private final ConversationEventHub hub;
     private final NextTurnDispatcher dispatcher;
     private final SteerService steer;
+    private final MidTurnJudgeService judge;
+    private final MidTurnSwitch midTurn;
     private final ReplyTargets replyTargets;
     private final ApplicationEventPublisher events;
 
@@ -74,10 +78,10 @@ public class PendingMessageService {
 
 
     /**
-     * 대기 메시지를 더하고, 입력창 글이면 도는 실행에 끼워 넣어 본다(ADR-20261116 / run-steer).
+     * 대기 메시지를 더하고, 기능이 켜진 사용자의 답 중 입력창 글이면 의도를 판단한다(mid-turn-message 설계 「판단할 글」).
      *
-     * <p>끼우기는 줄이 비어 있고 멈추지 않았을 때만 한다. 그렇지 않으면 나중 글이 먼저 들어가 순서가 뒤집힌다. 「끼우는 중」 표시는 글을
-     * 더하는 같은 잠금 안에서 건다. 따로 걸면 그 사이 다른 turn 이 그 글을 꺼내 간다. 상한은 말풍선이 이미 있는 글을 세지 않는다.
+     * <p>줄이 멈추지 않았으면 앞 대기 글이 있어도 판단한다. 앞 글을 고치는 말인지는 판단이 정한다(스펙 DECISION11). 판단 표시는 글을 더하는 같은 잠금 안에서
+     * 붙인다. 상한은 말풍선이 이미 있는 글을 세지 않는다.
      *
      * @param steerRequested 화면이 입력창에 쓴 글이라고 표시했다
      */
@@ -118,18 +122,19 @@ public class PendingMessageService {
         if (replyMessageId != null) {
             replyTargets.resolve(conversation, new ReplyPick(replyMessageId, null, null));
         }
-        boolean wantsSteer = replyMessageId == null && resume == null && steer.eligible(conversation, text, steerRequested);
-        AtomicReference<Long> steeringId = new AtomicReference<>();
+        Long judgeRoot = replyMessageId == null && resume == null ? steer.judgeRoot(conversation, text, steerRequested).orElse(null) : null;
+        AtomicReference<Long> judgedId = new AtomicReference<>();
         PendingMessages changed = pendingMessages.change(conversation.id(), queue -> {
             if (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS) {
                 throw new ApiException(ErrorCode.PENDING_QUEUE_FULL, "the pending queue is full");
             }
             PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId, resume);
-            steeringId.set(null);
-            if (wantsSteer && queue.isEmpty()) {
+            judgedId.set(null);
+            if (judgeRoot != null && !queue.held()) {
+                // 판단 표시는 글을 더하는 같은 잠금 안에서 붙인다. 따로 붙이면 그 사이 다른 turn 이 그 글을 꺼내 간다(스펙 DECISION11)
                 Long added = appended.items().getLast().id();
-                steeringId.set(added);
-                return appended.withSteering(added, true);
+                judgedId.set(added);
+                return appended.withJudgment(added, PendingJudgment.JUDGING, judgeRoot, null);
             }
             return appended;
         });
@@ -137,8 +142,9 @@ public class PendingMessageService {
             return afterResumeQueued(conversation, changed);
         }
         hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
-        if (steeringId.get() != null) {
-            steer.steer(conversation, steeringId.get(), text, user.id());
+        if (judgedId.get() != null) {
+            // 판단은 요청 밖에서 돈다. 이 응답은 판단을 기다리지 않는다
+            judge.start(conversation.id());
         }
         dispatcher.tryNext(conversation.id());
         // 다시 읽은 줄에서는 그 글이 이미 다음 turn 으로 빠졌을 수 있다. 화면이 방금 보낸 글을 놓치지 않게 따로 담는다.
@@ -176,9 +182,9 @@ public class PendingMessageService {
             if (!queue.containsAll(List.of(pendingId))) {
                 throw new ApiException(ErrorCode.PENDING_MESSAGE_NOT_FOUND, "no such pending message");
             }
-            if (queue.find(pendingId).map(PendingMessage::steering).orElse(false)) {
-                // 끼우기 답을 기다리는 글이다. 취소를 받으면 입력창으로 돌아간 글과 모델에 들어간 글이 함께 생긴다.
-                throw new ApiException(ErrorCode.CONVERSATION_BUSY, "the message is being steered into the running turn");
+            if (queue.find(pendingId).map(PendingMessage::holdsTurn).orElse(false)) {
+                // 끼우기 답이나 판단, 멈춤을 기다리는 글이다. 취소를 받으면 입력창으로 돌아간 글과 모델에 들어간 글이 함께 생긴다(스펙 DECISION13).
+                throw new ApiException(ErrorCode.CONVERSATION_BUSY, "the message is being judged or steered into the running turn");
             }
             return queue.without(List.of(pendingId));
         });
@@ -190,6 +196,49 @@ public class PendingMessageService {
                 log.warn("이어 하기 글을 취소한 사건을 전하지 못했다 conversationId={}", conversation.id(), ex);
             }
         }
+    }
+
+
+    /**
+     * 「지금 반영」. 「답이 끝나면 할게요」(나중에)로 둔 글 하나만 지금 도는 답에 넣는다(mid-turn-message 설계 「API 와 계약」, 스펙 DECISION20). 앞에 대기 중인
+     * 다른 글은 그대로 다음 차례로 간다. 넣을 turn 이 없으면(답이 끝남) 바꾸지 않고 줄을 돌려준다. 결과는 pending, steer 사건으로 온다.
+     *
+     * @throws ApiException 그 글이 없으면 {@code PENDING_MESSAGE_NOT_FOUND}, 나중에가 아니거나 기능이 꺼졌으면 {@code VALIDATION_FAILED}, 다른 글이 판단이나
+     * steer 응답을 기다리면 {@code CONVERSATION_BUSY}
+     */
+    public PendingQueue steerNow(CurrentUser user, Long conversationId, Long pendingId) {
+        Conversation conversation = access.requireOwn(user, conversationId);
+        if (!midTurn.enabledFor(conversation.userId())) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "mid-turn steering is not enabled");
+        }
+        Long root = steer.runningRoot(conversation.id()).orElse(null);
+        AtomicReference<PendingMessage> chosen = new AtomicReference<>();
+        pendingMessages.change(conversation.id(), queue -> {
+            PendingMessage item = queue.find(pendingId)
+                .orElseThrow(() -> new ApiException(ErrorCode.PENDING_MESSAGE_NOT_FOUND, "no such pending message"));
+            if (item.judgment() != PendingJudgment.LATER) {
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, "only a message left for later can be steered now");
+            }
+            if (queue.blockedBySteering()) {
+                throw new ApiException(ErrorCode.CONVERSATION_BUSY, "another message is being judged or steered");
+            }
+            if (root == null) {
+                return queue;
+            }
+            chosen.set(item);
+            return queue.withJudgment(pendingId, null, null, null).withSteering(pendingId, true);
+        });
+        if (chosen.get() != null) {
+            hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
+            try {
+                steer.steer(conversation, pendingId, chosen.get().content(), user.id(), root);
+            } finally {
+                // 끼우는 중 표시를 붙인 사이 답이 끝나면 닫힐 때의 다음 차례 열기가 그 표시에 막힌다. steer 가 거절돼 나중에로 돌아간 글이
+                // 대기 줄에 남지 않게 여기서 다시 연다. 답이 아직 돌면 아무것도 하지 않는다
+                dispatcher.tryNext(conversation.id());
+            }
+        }
+        return queueOf(conversation.id());
     }
 
 

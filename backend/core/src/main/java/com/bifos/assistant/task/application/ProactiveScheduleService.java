@@ -93,7 +93,7 @@ public class ProactiveScheduleService {
 
     private ProactiveSchedule view(
         CurrentUser user, Agent agent, Task task, List<CheckBlocker> blockers) {
-        ProactiveCheck last = checks.findFirstByUserIdAndAgentIdAndTriggerNotOrderByIdDesc(user.id(), agent.id(), CheckTrigger.KNOWLEDGE_SEED)
+        ProactiveCheck last = checks.findFirstByUserIdAndAgentIdAndTriggerNotInOrderByIdDesc(user.id(), agent.id(), CheckTrigger.MEMORY_JOBS)
             .orElse(null);
         return new ProactiveSchedule(
             task != null && task.state() == TaskState.ACTIVE,

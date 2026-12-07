@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-response";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 
 export async function GET(
   _request: Request,
@@ -15,9 +15,9 @@ export async function GET(
     );
   }
 
-  const result = await callControlPlane<unknown>(
-    `/api/v1/work-log/${publicId}/raw`,
-  );
+  const result = await callContract("get", "/api/v1/work-log/{publicId}/raw", {
+    params: { publicId },
+  });
   const response = result.ok
     ? NextResponse.json(result.data)
     : errorResponse(result.code, result.message, result.status);

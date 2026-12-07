@@ -61,6 +61,8 @@ test("날짜 묶음은 응답 순서대로 최근 날짜부터다", () => {
   const days = groupByDay({
     today: "2026-12-04",
     from: "2026-11-28",
+    to: "2026-12-04",
+    earlier: false,
     items: [
       item("a", "TASK", "2026-12-04"),
       item("b", "AGENT", "2026-12-04"),
@@ -114,41 +116,48 @@ test("맡긴 일 제목은 대화 카드 머리 글이고 지운 에이전트도
 test("맡긴 일을 펼친 결과는 끝남이면 첫 문장, 실패면 까닭, 그만둠이면 그만뒀어요다", () => {
   const base = item("t", "TASK", "2026-12-04");
   const done = { ...base, detail: { ...base.detail, result: "장보기를 마쳤어요." } };
-  assert.deepEqual(resultLines(done, when).lines, ["장보기를 마쳤어요."]);
+  assert.deepEqual(resultLines(done, when), ["장보기를 마쳤어요."]);
   const failed = { ...base, state: "FAILED" as FinishedState };
-  assert.deepEqual(resultLines(failed, when).lines, ["끝내지 못했어요"]);
+  assert.deepEqual(resultLines(failed, when), ["끝내지 못했어요"]);
   const busy = { ...failed, detail: { ...base.detail, errorCode: "HERMES_BUSY" } };
-  assert.deepEqual(resultLines(busy, when).lines, ["요청이 많아 거절됨"]);
-  assert.deepEqual(resultLines({ ...base, state: "DROPPED" }, when).lines, ["그만뒀어요"]);
+  assert.deepEqual(resultLines(busy, when), ["요청이 많아 거절됨"]);
+  assert.deepEqual(resultLines({ ...base, state: "DROPPED" }, when), ["그만뒀어요"]);
 });
 
 test("할 일을 펼친 결과는 기한과 끝냈어요나 그만뒀어요다", () => {
   const base = item("f", "FOLLOW_UP", "2026-12-04");
   const due = { ...base, detail: { ...base.detail, dueAt: "2026-12-05T00:00:00Z" } };
-  assert.deepEqual(resultLines(due, when).lines, ["기한 [2026-12-05T00:00:00Z]", "끝냈어요"]);
-  assert.deepEqual(resultLines({ ...base, state: "DROPPED" }, when).lines, ["그만뒀어요"]);
+  assert.deepEqual(resultLines(due, when), ["기한 [2026-12-05T00:00:00Z]", "끝냈어요"]);
+  assert.deepEqual(resultLines({ ...base, state: "DROPPED" }, when), ["그만뒀어요"]);
 });
 
-test("승인한 일을 펼친 결과는 제목과 대상, 결과이고 결과 모름은 카드의 안내 종류다", () => {
+test("승인한 일을 펼친 결과는 제목과 대상, 결과이고 확인한 결과 모름은 안내 없이 결과 모름 글, 실행하지 못한 실패는 까닭 글이다", () => {
   const base = item("a", "APPROVAL", "2026-12-04", { title: "메일 보내기" });
   const target = { ...base, detail: { ...base.detail, target: "Gmail" } };
-  assert.deepEqual(resultLines(target, when), { lines: ["메일 보내기, Gmail", "했어요"], notice: null });
-  assert.deepEqual(resultLines({ ...target, state: "FAILED" }, when).lines, ["메일 보내기, Gmail", "실패했어요"]);
-  const draft = {
+  assert.deepEqual(resultLines(target, when), ["메일 보내기, Gmail", "했어요"]);
+  assert.deepEqual(resultLines({ ...target, state: "FAILED" }, when), ["메일 보내기, Gmail", "실패했어요"]);
+  assert.deepEqual(resultLines({ ...target, state: "DROPPED" }, when), ["메일 보내기, Gmail", "그만뒀어요"]);
+  const unknown = {
     ...target,
     state: "UNKNOWN" as FinishedState,
     detail: { ...target.detail, acknowledgeNotice: "CONTENT_DRAFT" as const },
   };
-  assert.deepEqual(resultLines(draft, when), { lines: ["메일 보내기, Gmail"], notice: "CONTENT_DRAFT" });
-  const action = { ...draft, detail: { ...draft.detail, acknowledgeNotice: "ACTION" as const } };
-  assert.equal(resultLines(action, when).notice, "ACTION");
+  assert.deepEqual(resultLines(unknown, when), ["메일 보내기, Gmail", "결과를 모르겠어요"]);
+  const refused = (errorCode: string) => ({
+    ...target,
+    state: "FAILED" as FinishedState,
+    detail: { ...target.detail, errorCode },
+  });
+  assert.deepEqual(resultLines(refused("policy_denied"), when), ["메일 보내기, Gmail", "정책상 실행할 수 없어요"]);
+  assert.deepEqual(resultLines(refused("connection_changed"), when), ["메일 보내기, Gmail", "연결이 바뀌어 실행하지 않았어요"]);
+  assert.deepEqual(resultLines(refused("not_executable"), when), ["메일 보내기, Gmail", "실행하지 못했어요"]);
 });
 
 test("비서가 한 일을 펼친 결과는 대상과 작업 기록의 결과다", () => {
   const base = item("l", "AGENT", "2026-12-04");
   const site = { ...base, detail: { ...base.detail, target: "네이버 블로그" } };
-  assert.deepEqual(resultLines(site, when).lines, ["네이버 블로그", "했어요"]);
-  assert.deepEqual(resultLines({ ...site, state: "UNKNOWN" }, when).lines, ["네이버 블로그", "결과를 모르겠어요"]);
+  assert.deepEqual(resultLines(site, when), ["네이버 블로그", "했어요"]);
+  assert.deepEqual(resultLines({ ...site, state: "UNKNOWN" }, when), ["네이버 블로그", "결과를 모르겠어요"]);
 });
 
 test("맡긴 일 안의 줄과 승인 묶음의 건 글이다", () => {

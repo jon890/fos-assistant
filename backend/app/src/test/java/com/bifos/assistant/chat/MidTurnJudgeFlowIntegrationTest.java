@@ -1,0 +1,597 @@
+package com.bifos.assistant.chat;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.fail;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.PendingMessage;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.nextturn.application.MidTurnJudgeService;
+import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
+import com.bifos.assistant.chat.nextturn.application.SteerLedger;
+import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.chat.turn.application.ConversationEventHub;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.TurnHandle;
+import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
+import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.hermes.infra.HermesRunEventStream;
+import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.runtime.application.dto.SteerOutcome;
+import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.MidTurnTestUsersList;
+import com.bifos.assistant.testsupport.PendingQueueFixtures;
+import com.bifos.assistant.testsupport.SwitchableOpenWorks;
+import com.bifos.assistant.chat.turn.application.dto.OpenWork;
+import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * 답 중 보낸 글을 판단한 결과마다 도는 답에 넣기, 다음 차례로 두기, 멈추기, 넘기기가 일어나는지 본다(mid-turn-message 설계 「판단 결과를 보내기」, 「중지」,
+ * 「실패와 일관성」).
+ *
+ * <p>도는 turn 은 대역 Hermes 의 완료 기다림에서 붙잡는다. 판정 profile 의 실행은 대역이 따로 받아 정한 답을 낸다.
+ */
+@BackendIntegrationTest
+class MidTurnJudgeFlowIntegrationTest {
+
+    private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
+    private static final String NEW = "{\"intent\":\"new\",\"ambiguous\":false,\"stop\":null,\"followUp\":false}";
+    private static final String STOP = "{\"intent\":\"stop\",\"ambiguous\":false,\"stop\":{\"target\":\"answer\"},\"followUp\":false}";
+    private static final String STOP_THEN = "{\"intent\":\"stop\",\"ambiguous\":false,\"stop\":{\"target\":\"answer\"},\"followUp\":true}";
+
+    @Autowired
+    MidTurnTestUsersList midTurnUsers;
+    @Autowired
+    MidTurnJudgeService judges;
+    @Autowired
+    HermesDashboardClient dashboard;
+    @Autowired
+    TestPrimaryAgents primaries;
+    @Autowired
+    HermesRunEventStream eventStream;
+    @Autowired
+    PendingMessageService pending;
+    @Autowired
+    SteerLedger ledger;
+    @Autowired
+    ChatService chat;
+    @Autowired
+    TurnCancellation turns;
+    @Autowired
+    AppUserRepository users;
+    @Autowired
+    AgentRepository agents;
+    @Autowired
+    ConversationRepository conversations;
+    @Autowired
+    ChatMessageRepository messages;
+    @Autowired
+    PendingMessageStore pendingRows;
+    @Autowired
+    JdbcTemplate jdbc;
+    @Autowired
+    ChatAttachmentRepository attachmentRows;
+    @Autowired
+    AgentExecutionRepository executions;
+    @Autowired
+    ExecutionEventRepository executionEvents;
+    @Autowired
+    MemoryRepository memories;
+    @Autowired
+    HermesRunsClient hermes;
+    @Autowired
+    SwitchableOpenWorks openWorks;
+    @Autowired
+    ConversationEventHub hub;
+
+    private CurrentUser dad;
+    private Conversation conversation;
+    private CountDownLatch release;
+    private Thread running;
+
+
+    private StubHermesRunsClient stub() {
+        return (StubHermesRunsClient)hermes;
+    }
+
+
+    @BeforeEach
+    void setUp() {
+        awaitUntil("앞 검사의 turn 종료", () -> conversations.findAll().stream().noneMatch(it -> turns.markOf(it.id()).running()));
+        stub().reset();
+        PendingQueueFixtures.clearAll(jdbc);
+        executionEvents.deleteAll();
+        executions.deleteAll();
+        attachmentRows.deleteAll();
+        messages.deleteAll();
+        agents.deleteAll();
+        memories.deleteAll();
+        users.deleteAll();
+        AppUser user = users.save(AppUser.of("dad@example.com", "dad", 1L, UserRole.MEMBER));
+        dad = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
+        midTurnUsers.enable(dad.id());
+        when(dashboard.judgeReadiness(StubHermesRunsClient.JUDGE_PROFILE)).thenReturn(Optional.of(true));
+        Agent chief = primaries.make(dad, agents.save(Agent.of("dad", "비서", "dad", "http://agent-runtime.test/p/dad", CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id())));
+        conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", chief.id(), Instant.now()));
+        stub().willReturn(result("run", "답"));
+        release = new CountDownLatch(1);
+    }
+
+
+    @AfterEach
+    void tearDown() throws InterruptedException {
+        stub().beforeJudgeAwait(() -> {
+        });
+        if (running != null) {
+            finish();
+        }
+        stub().beforeAwait(() -> {
+        });
+        awaitUntil("turn 종료", () -> !turns.markOf(conversation.id()).running());
+        awaitJudged();
+        PendingQueueFixtures.clearAll(jdbc);
+    }
+
+
+    @Test
+    @DisplayName("새 요청으로 판단하면 도는 답에 넣지 않고 나중에로 두었다가 답이 끝나면 다음 차례로 보낸다")
+    void newRequestWaitsForNextTurn() throws InterruptedException {
+        stub().willJudge(NEW);
+        startRunningTurn();
+        List<PendingJudgment> seen = new CopyOnWriteArrayList<>();
+        // pending 사건을 받을 때의 대기 글 판단 상태다. 화면은 이 사건을 받아 대기 줄을 다시 읽는다
+        Runnable unsubscribe = hub.subscribe(conversation.id(), event -> pendingRows.read(conversation.id()).items().stream()
+            .findFirst().map(PendingMessage::judgment).ifPresent(seen::add));
+
+        try {
+            pending.enqueue(dad, conversation.id(), "내일 날씨는?", true);
+            awaitJudged();
+        } finally {
+            unsubscribe.run();
+        }
+
+        assertThat(stub().steered()).isEmpty();
+        assertThat(onlyPending().judgment()).isEqualTo(PendingJudgment.LATER);
+        assertThat(seen).as("나중에로 바꾼 뒤 pending 사건을 보낸다").contains(PendingJudgment.LATER);
+        assertThat(judgedApplied()).isEqualTo("LATER");
+        finish();
+        awaitUntil("다음 차례", () -> stub().received().size() == 2);
+        assertThat(stub().received().get(1).input()).endsWith("내일 날씨는?");
+    }
+
+
+    @Test
+    @DisplayName("순수한 중지로 판단하면 지금 답을 멈추고 그 글은 비서에게 보내지 않고 멈췄어요 행으로 남는다")
+    void pureStopStopsWithoutSending() throws InterruptedException {
+        stub().willJudge(STOP);
+        stub().willReturn(result("cancelled", null));
+        startRunningTurn();
+        Long root = turns.findByConversation(conversation.id()).orElseThrow().getExecutionId();
+
+        pending.enqueue(dad, conversation.id(), "그만해", true);
+        awaitUntil("중지", () -> !stub().stopped().isEmpty());
+        finish();
+        awaitJudged();
+
+        ChatMessage stopped = messages.findByConversationIdOrderByIdAsc(conversation.id()).getLast();
+        assertThat(stopped.content()).isEqualTo("그만해");
+        assertThat(stopped.steerState()).isEqualTo(SteerState.STOPPED);
+        assertThat(stopped.steerExecutionId()).isEqualTo(root);
+        assertThat(pendingRows.read(conversation.id()).isEmpty()).isTrue();
+        assertThat(stub().received()).as("새 차례를 열지 않는다").hasSize(1);
+        assertThat(stub().steered()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("멈춘 뒤 할 요청이 있는 중지는 멈춘 줄에서 그 글만 먼저 보내고 다른 대기 글은 멈춘 채 남긴다")
+    void stopThenSendSendsOnlyThatText() throws InterruptedException {
+        stub().willJudge(STOP_THEN);
+        stub().willReturn(result("cancelled", null));
+        startRunningTurn();
+
+        pending.enqueue(dad, conversation.id(), "카드 답", false);
+        pending.enqueue(dad, conversation.id(), "그만하고 노트북 찾아 줘", true);
+        awaitUntil("중지", () -> !stub().stopped().isEmpty());
+        stub().willReturn(result("completed", "노트북"));
+        finish();
+        awaitUntil("먼저 보낸 글의 차례", () -> stub().received().size() == 2);
+        awaitUntil("turn 종료", () -> !turns.markOf(conversation.id()).running());
+
+        assertThat(stub().received().get(1).input()).endsWith("그만하고 노트북 찾아 줘").doesNotContain("카드 답");
+        assertThat(pendingRows.read(conversation.id()).items()).extracting(PendingMessage::content).containsExactly("카드 답");
+        assertThat(pendingRows.read(conversation.id()).held()).isTrue();
+        assertThat(lastQuestion().sentParts().parts()).extracting(SentParts.Part::line).containsExactly(SteerState.STOPPED);
+    }
+
+
+    @Test
+    @DisplayName("판단하는 사이 답이 먼저 끝나면 기다렸다가 그 글을 다음 차례로 넘기고 조각에 이어서 할게요 한 줄을 단다")
+    void answerEndingDuringJudgmentCarriesOver() throws InterruptedException {
+        CountDownLatch judging = new CountDownLatch(1);
+        CountDownLatch answerEnded = new CountDownLatch(1);
+        stub().beforeJudgeAwait(() -> {
+            judging.countDown();
+            await(answerEnded);
+        });
+        startRunningTurn();
+
+        pending.enqueue(dad, conversation.id(), "색은 검정으로", true);
+        assertThat(judging.await(WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+        finish();
+        assertThat(stub().received()).as("판단 중에는 대기 글의 차례를 붙잡는다").hasSize(1);
+        answerEnded.countDown();
+        awaitUntil("넘긴 글의 차례", () -> stub().received().size() == 2);
+        awaitUntil("turn 종료", () -> !turns.markOf(conversation.id()).running());
+
+        assertThat(stub().steered()).isEmpty();
+        assertThat(lastQuestion().sentParts().parts()).extracting(SentParts.Part::line).containsExactly(SteerState.CARRIED_OVER);
+        assertThat(judgedApplied()).isEqualTo("CARRY");
+    }
+
+
+    @Test
+    @DisplayName("순수한 중지인데 판단하는 사이 답이 끝나면 보내지 않고 이미 답이 끝났어요 행만 남긴다")
+    void pureStopAfterAnswerEndedIsAlreadyDone() throws InterruptedException {
+        CountDownLatch answerEnded = new CountDownLatch(1);
+        CountDownLatch judging = new CountDownLatch(1);
+        stub().willJudge(STOP);
+        stub().beforeJudgeAwait(() -> {
+            judging.countDown();
+            await(answerEnded);
+        });
+        startRunningTurn();
+
+        pending.enqueue(dad, conversation.id(), "그만", true);
+        assertThat(judging.await(WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+        finish();
+        answerEnded.countDown();
+        awaitJudged();
+
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()).getLast().steerState()).isEqualTo(SteerState.ALREADY_DONE);
+        assertThat(stub().received()).hasSize(1);
+        assertThat(stub().stopped()).as("나중에 열린 turn 이나 끝난 turn 을 멈추지 않는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("방향 바꾸기를 Hermes 가 거절하면 나중에로 두어 지금 반영으로 다시 넣을 수 있게 한다")
+    void rejectedSteerBecomesLater() throws InterruptedException {
+        stub().willSteer(SteerOutcome.REJECTED);
+        startRunningTurn();
+
+        pending.enqueue(dad, conversation.id(), "창가로", true);
+        awaitJudged();
+
+        assertThat(onlyPending().judgment()).isEqualTo(PendingJudgment.LATER);
+        assertThat(onlyPending().steering()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("판단 실행이 실패하면 멈추지 않고 그 글을 도는 답에 한 번만 넣고 다시 판단하지 않는다")
+    void judgeFailureSteersOnce() throws InterruptedException {
+        stub().willJudge(command -> null);
+        startRunningTurn();
+
+        pending.enqueue(dad, conversation.id(), "2만원 이하로", true);
+        awaitJudged();
+
+        assertThat(stub().steered()).extracting(StubHermesRunsClient.SteerRequest::text).containsExactly("2만원 이하로");
+        assertThat(stub().judged()).hasSize(1);
+        assertThat(stub().stopped()).isEmpty();
+        assertThat(judgedEvent().detail()).contains("\"applied\":\"STEER\"", "\"failure\":\"HERMES_ERROR\"");
+    }
+
+
+    @Test
+    @DisplayName("판단하는 사이 정리가 그 글을 바꾸면 늦게 온 판단 결과를 버린다")
+    void lateResultIsDiscardedAfterCleanup() throws InterruptedException {
+        stub().beforeJudgeAwait(() -> ledger.releaseStaleJudgments(conversation.id()));
+        startRunningTurn();
+
+        pending.enqueue(dad, conversation.id(), "색은 검정으로", true);
+        awaitJudged();
+
+        assertThat(stub().steered()).as("정리한 글을 다시 넣지 않는다").isEmpty();
+        assertThat(onlyPending().judgment()).isEqualTo(PendingJudgment.LATER);
+        assertThat(judgedEvent().detail()).contains("\"applied\":null");
+    }
+
+
+    @Test
+    @DisplayName("판단 중인 글은 보내기 취소를 막는다")
+    void cancelIsRefusedWhileJudging() throws InterruptedException {
+        CountDownLatch judging = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(1);
+        stub().beforeJudgeAwait(() -> {
+            judging.countDown();
+            await(done);
+        });
+        startRunningTurn();
+        pending.enqueue(dad, conversation.id(), "색은 검정으로", true);
+        assertThat(judging.await(WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+
+        Long pendingId = onlyPending().id();
+        assertThatThrownBy(() -> pending.cancel(dad, conversation.id(), pendingId))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_BUSY));
+        done.countDown();
+    }
+
+
+    @Test
+    @DisplayName("맡긴 일을 멈추라는 판단이면 그 일만 그만두고 지금 답은 계속하며 그 글은 멈췄어요 행으로 남는다")
+    void workStopStopsOnlyThatWork() throws InterruptedException {
+        openWorks.use(List.of(new OpenWork("work:12", "운동화 찾기", "RUNNING", List.of())), true);
+        stub().willJudge("{\"intent\":\"stop\",\"ambiguous\":false,\"stop\":{\"target\":\"work\",\"card\":\"work:12\"},\"followUp\":false}");
+        startRunningTurn();
+
+        pending.enqueue(dad, conversation.id(), "그 검색은 그만해", true);
+        awaitJudged();
+
+        assertThat(openWorks.stopped()).containsExactly("work:12");
+        assertThat(stub().stopped()).as("지금 답은 멈추지 않는다").isEmpty();
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()).getLast().steerState()).isEqualTo(SteerState.STOPPED);
+        assertThat(pendingRows.read(conversation.id()).isEmpty()).isTrue();
+        assertThat(stub().judged().getFirst().input()).contains("work:12", "운동화 찾기");
+    }
+
+
+    @Test
+    @DisplayName("맡긴 일을 멈추고 이어서 할 요청이 있으면 그 일을 그만두고 같은 글을 도는 답에 넣는다")
+    void workStopWithFollowUpSteers() throws InterruptedException {
+        openWorks.use(List.of(new OpenWork("task:7", "검색", "RUNNING", List.of())), true);
+        stub().willJudge("{\"intent\":\"stop\",\"ambiguous\":false,\"stop\":{\"target\":\"work\",\"card\":\"task:7\"},\"followUp\":true}");
+        startRunningTurn();
+
+        pending.enqueue(dad, conversation.id(), "그 검색은 그만하고 대신 노트북 찾아 줘", true);
+        awaitJudged();
+
+        assertThat(openWorks.stopped()).containsExactly("task:7");
+        assertThat(stub().steered()).extracting(StubHermesRunsClient.SteerRequest::text).containsExactly("그 검색은 그만하고 대신 노트북 찾아 줘");
+        assertThat(judgedApplied()).isEqualTo("STOP_WORK");
+    }
+
+
+    @Test
+    @DisplayName("맡긴 일을 그만두지 못하면 멈추지 않고 그 글을 도는 답에 넣는다")
+    void workStopFailureSteers() throws InterruptedException {
+        openWorks.use(List.of(new OpenWork("work:12", "운동화 찾기", "RUNNING", List.of())), false);
+        stub().willJudge("{\"intent\":\"stop\",\"ambiguous\":false,\"stop\":{\"target\":\"work\",\"card\":\"work:12\"},\"followUp\":false}");
+        startRunningTurn();
+
+        pending.enqueue(dad, conversation.id(), "그 검색은 그만해", true);
+        awaitJudged();
+
+        assertThat(stub().steered()).extracting(StubHermesRunsClient.SteerRequest::text).containsExactly("그 검색은 그만해");
+        assertThat(judgedEvent().detail()).contains("\"applied\":\"STEER\"", "\"failure\":\"STOP_FAILED\"");
+    }
+
+
+    @Test
+    @DisplayName("나중에로 둔 글을 지금 반영하면 그 글만 도는 답에 넣고 앞의 다른 나중 글은 그대로 둔다")
+    void steerNowSteersOnlyThatText() throws InterruptedException {
+        stub().willJudge(NEW);
+        startRunningTurn();
+        pending.enqueue(dad, conversation.id(), "앞 새 요청", true);
+        pending.enqueue(dad, conversation.id(), "뒤 새 요청", true);
+        awaitJudged();
+        Long later = pendingRows.read(conversation.id()).items().get(1).id();
+
+        pending.steerNow(dad, conversation.id(), later);
+
+        assertThat(stub().steered()).extracting(StubHermesRunsClient.SteerRequest::text).containsExactly("뒤 새 요청");
+        assertThat(pendingRows.read(conversation.id()).items()).extracting(PendingMessage::content).containsExactly("앞 새 요청");
+    }
+
+
+    @Test
+    @DisplayName("지금 반영을 누른 사이 답이 끝나 steer 가 거절되면 그 글은 대기 줄에 갇히지 않고 다음 차례로 간다")
+    void steerNowAfterTurnEndOpensNextTurn() throws InterruptedException {
+        stub().willJudge(NEW);
+        startRunningTurn();
+        pending.enqueue(dad, conversation.id(), "새 요청", true);
+        awaitJudged();
+        Long later = onlyPending().id();
+        AtomicBoolean ended = new AtomicBoolean();
+        // 끼우는 중 표시를 붙인 직후의 pending 사건에서 도는 답을 끝낸다. 닫힐 때의 다음 차례 열기는 그 표시에 막힌다
+        Runnable unsubscribe = hub.subscribe(conversation.id(), event -> {
+            boolean steering = pendingRows.read(conversation.id()).find(later).map(PendingMessage::steering).orElse(false);
+            if (steering && ended.compareAndSet(false, true)) {
+                try {
+                    finish();
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
+        try {
+            pending.steerNow(dad, conversation.id(), later);
+        } finally {
+            unsubscribe.run();
+        }
+
+        assertThat(ended).as("끼우는 중 표시가 붙은 사이 답을 끝냈다").isTrue();
+        assertThat(stub().steered()).as("끝난 답에는 넣지 않는다").isEmpty();
+        awaitUntil("다음 차례로 보냄", () -> pendingRows.read(conversation.id()).items().isEmpty()
+            && !turns.markOf(conversation.id()).running());
+        assertThat(stub().received()).hasSize(2);
+        assertThat(lastQuestion().content()).isEqualTo("새 요청");
+    }
+
+
+    @Test
+    @DisplayName("다음 차례가 대기 묶음을 읽은 뒤 저장하기 전에 그 글에 판단 중 표시가 붙으면 보내지 않고 판단 결과를 기다린다")
+    void judgingMarkedAfterReadIsNotSent() throws InterruptedException {
+        PendingQueueFixtures.queue(pendingRows, conversation.id(), "그만해", false, Instant.parse("2026-12-08T00:00:00Z"));
+        Long id = onlyPending().id();
+        AtomicBoolean marked = new AtomicBoolean();
+        // 대기 묶음을 읽은 뒤 질문을 저장하기 바로 앞에서 그 글에 판단 중 표시를 붙인다. 판단 시작과 다음 차례 열기가 겹친 순서다
+        openWorks.beforeList(() -> {
+            if (marked.compareAndSet(false, true)) {
+                pendingRows.change(conversation.id(),
+                    queue -> queue.withJudgment(id, PendingJudgment.JUDGING, 1L, Instant.parse("2026-12-08T00:00:01Z")));
+            }
+        });
+        TurnHandle handle = turns.open(dad.id(), conversation.id());
+        try {
+            chat.runPendingMessages(dad, conversation.id(), handle, event -> {
+            });
+
+            assertThat(marked).isTrue();
+            assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id())).as("질문을 남기지 않는다").isEmpty();
+            assertThat(stub().received()).as("Hermes 에 보내지 않는다").isEmpty();
+            assertThat(onlyPending().judgment()).isEqualTo(PendingJudgment.JUDGING);
+        } finally {
+            // 판단 스레드가 없는 표시라 닫기 전에 지운다. 남기면 닫을 때의 정리가 그 글을 다음 차례로 보낸다
+            pendingRows.change(conversation.id(), queue -> queue.without(List.of(id)));
+            turns.close(handle);
+        }
+    }
+
+
+    @Test
+    @DisplayName("기능이 꺼진 사용자의 답 중 글은 판단하지 않고 지금 대기열로 간다")
+    void disabledUserKeepsCurrentQueue() throws InterruptedException {
+        midTurnUsers.clear();
+        startRunningTurn();
+
+        pending.enqueue(dad, conversation.id(), "색은 검정으로", true);
+
+        assertThat(onlyPending().judgment()).isNull();
+        assertThat(stub().judged()).isEmpty();
+        assertThat(stub().steered()).isEmpty();
+    }
+
+
+    private PendingMessage onlyPending() {
+        List<PendingMessage> items = pendingRows.read(conversation.id()).items();
+        assertThat(items).hasSize(1);
+        return items.getFirst();
+    }
+
+
+    private ChatMessage lastQuestion() {
+        return messages.findByConversationIdOrderByIdAsc(conversation.id()).stream()
+            .filter(message -> message.role() == MessageRole.USER && message.sentParts() != null)
+            .reduce((first, second) -> second)
+            .orElseThrow();
+    }
+
+
+    private ExecutionEvent judgedEvent() {
+        return executionEvents.findAll().stream().filter(event -> event.eventType() == ExecutionEventType.INTENT_JUDGED).findFirst().orElseThrow();
+    }
+
+
+    private String judgedApplied() {
+        String detail = judgedEvent().detail();
+        int at = detail.indexOf("\"applied\":\"");
+        return at < 0 ? null : detail.substring(at + 11, detail.indexOf('"', at + 11));
+    }
+
+
+    private void startRunningTurn() throws InterruptedException {
+        CountDownLatch awaitingResult = new CountDownLatch(1);
+        CountDownLatch gate = release;
+        stub().beforeAwait(() -> {
+            awaitingResult.countDown();
+            await(gate);
+        });
+        running = Thread.ofVirtual().start(() -> {
+            try {
+                chat.stream(dad, conversation.id(), "질문", null, event -> {
+                });
+            } catch (ApiException ignored) {
+                // 단언은 이력과 대기 줄로 한다.
+            }
+        });
+        assertThat(awaitingResult.await(WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS)).as("결과 조회 진입").isTrue();
+    }
+
+
+    /** 도는 turn 을 끝낸다. 다음 차례는 붙잡지 않는다. */
+    private void finish() throws InterruptedException {
+        stub().beforeAwait(() -> {
+        });
+        release.countDown();
+        assertThat(running.join(WAIT_LIMIT)).as("검사가 띄운 turn 종료").isTrue();
+        running = null;
+    }
+
+
+    private void awaitJudged() {
+        awaitUntil("답 중 글 판단", () -> !judges.judging(conversation.id())
+            && pendingRows.read(conversation.id()).items().stream().noneMatch(item -> item.judgment() == PendingJudgment.JUDGING));
+    }
+
+
+    private static void await(CountDownLatch latch) {
+        try {
+            latch.await(WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+
+    private static HermesRunResult result(String runId, String output) {
+        String status = "cancelled".equals(runId) ? "cancelled" : "completed";
+        return HermesRunResult.of(runId, "session", status, output, "model", "provider", TokenUsage.empty());
+    }
+
+
+    private static void awaitUntil(String what, BooleanSupplier condition) {
+        long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() > deadline) {
+                fail("기다린 일이 끝나지 않았다: " + what);
+            }
+            Thread.onSpinWait();
+        }
+    }
+}

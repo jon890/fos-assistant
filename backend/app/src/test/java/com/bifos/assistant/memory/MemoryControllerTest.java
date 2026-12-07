@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
+import com.bifos.assistant.memory.application.MemoryMerges;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -41,6 +42,9 @@ class MemoryControllerTest {
     MemoryService memories;
 
     @Autowired
+    MemoryMerges merges;
+
+    @Autowired
     KnowledgeDocuments knowledge;
 
     @Autowired
@@ -65,19 +69,8 @@ class MemoryControllerTest {
     @BeforeEach
     void setUp() {
         repository.deleteAll();
-        controller = new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null);
+        controller = new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null, merges);
         when(currentUser.require()).thenReturn(ADMIN);
-    }
-
-
-    @Test
-    @DisplayName("제안을 승인하고 거절한다")
-    void approvesAndRejectsProposal() {
-        Memory accepted = memories.proposeUser(ADMIN, "승인", "내용", 1L);
-        Memory rejected = memories.proposeUser(ADMIN, "거절", "내용", 2L);
-
-        assertThat(controller.accept(accepted.id()).status()).isEqualTo("ACCEPTED");
-        assertThat(controller.reject(rejected.id()).status()).isEqualTo("REJECTED");
     }
 
 

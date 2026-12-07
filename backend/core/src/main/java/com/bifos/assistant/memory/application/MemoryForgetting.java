@@ -12,7 +12,6 @@ import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.entity.MemoryRevisionId;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
-import com.bifos.assistant.memory.domain.type.MemoryChangeType;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
@@ -26,11 +25,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Deque;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -65,7 +61,7 @@ public class MemoryForgetting {
     private final MemoryRevisionRepository revisions;
     private final MemoryCaptureRepository captures;
     private final MemoryRevisionWriter revisionWriter;
-    private final MemoryVectorCache vectorCache;
+    private final MemoryMerges merges;
     private final MemoryTexts texts;
     private final LaterUserMessages laterMessages;
     private final TransactionTemplate transactions;
@@ -101,7 +97,7 @@ public class MemoryForgetting {
         }
         int base = memory.revision();
         Instant at = now();
-        List<Long> older = supersededChain(memory.id());
+        List<Long> older = merges.supersededChain(memory.id());
         MemoryCaptureKind kind;
         if (remaining == null) {
             toForgotten(user.id(), memory, at);
@@ -129,6 +125,8 @@ public class MemoryForgetting {
             }
             kind = MemoryCaptureKind.FORGOTTEN_PART;
         }
+        // 합친 문서를 지우면 그 합치기의 옛 문서도 함께 없어진다. 옛 내용이 되돌리기로 되살아나지 않게 확정한다(스펙 DECISION27)
+        merges.settleOf(memory.id());
         // 고친 버전의 changed_at 과 같은 시각을 지운 때로 적는다. 되돌리기와 확정이 이 시각으로 이번 지우기의 버전과 옛 줄을 찾는다
         Instant erasedAt = revisions.findById(new MemoryRevisionId(memory.id(), base)).map(MemoryRevision::changedAt).orElse(at);
         older.forEach(id -> memories.findByIdForUpdate(id)
@@ -162,7 +160,7 @@ public class MemoryForgetting {
             throw conflict(memory.status() == MemoryStatus.FORGOTTEN ? "the forgotten memory has changed" : "the memory has changed after it was forgotten");
         }
         Instant at = before.changedAt();
-        List<Long> older = supersededChain(memory.id());
+        List<Long> older = merges.supersededChain(memory.id());
         if (capture.kind() == MemoryCaptureKind.FORGOTTEN) {
             if (memory.status() != MemoryStatus.FORGOTTEN) {
                 throw conflict("the memory is not waiting to be forgotten");
@@ -200,6 +198,10 @@ public class MemoryForgetting {
     public void settle(Long memoryId) {
         transactions.executeWithoutResult(status -> {
             Optional<Memory> found = memories.findByIdForUpdate(memoryId);
+            if (found.isPresent() && merges.mergedInto(found.get()).isPresent()) {
+                merges.eraseMerged(found.get());
+                return;
+            }
             if (found.isPresent() && found.get().status() == MemoryStatus.FORGOTTEN) {
                 eraseForgotten(memoryId);
                 return;
@@ -229,7 +231,7 @@ public class MemoryForgetting {
                 .orElse(capture.createdAt());
             revisions.blankErasedUntil(memoryId, erasedAt);
             Instant at = now();
-            supersededChain(memoryId).forEach(id -> forgottenAt(id, erasedAt).ifPresent(row -> erase(row, at)));
+            merges.supersededChain(memoryId).forEach(id -> forgottenAt(id, erasedAt).ifPresent(row -> erase(row, at)));
         });
     }
 
@@ -241,6 +243,7 @@ public class MemoryForgetting {
             .stream()
             .filter(capture -> !undoable(capture, now))
             .forEach(capture -> quietly(capture.memoryId(), () -> settle(capture)));
+        merges.settleCaptured(userId, conversationId);
     }
 
 
@@ -269,8 +272,9 @@ public class MemoryForgetting {
                 ids.add(capture.memoryId());
                 quietly(capture.memoryId(), () -> settle(capture));
             });
-        if (!ids.isEmpty()) {
-            log.info("memory forgets settled count={}", ids.size());
+        int merged = merges.settleExpired();
+        if (!ids.isEmpty() || merged > 0) {
+            log.info("memory forgets settled count={} merges={}", ids.size(), merged);
         }
     }
 
@@ -305,7 +309,7 @@ public class MemoryForgetting {
                 forgotten.add(row.id());
                 // 이 줄이 합쳐 대신한 옛 줄도 같은 사실을 담으므로 함께 대기로 둔다. 되돌리기와 확정이 지운 때로 함께 찾는다
                 Instant erasedAt = erasedAtOf(row);
-                supersededChain(row.id()).forEach(older -> memories.findByIdForUpdate(older)
+                merges.supersededChain(row.id()).forEach(older -> memories.findByIdForUpdate(older)
                     .filter(old -> old.status() == MemoryStatus.ACCEPTED)
                     .ifPresent(old -> {
                         old.rekeyProposalDedup(null);
@@ -328,18 +332,14 @@ public class MemoryForgetting {
         List<Long> restored = new ArrayList<>();
         List<Long> rekeyed = new ArrayList<>();
         for (Long id : ids.stream().distinct().sorted().toList()) {
-            Optional<Memory> found = memories.findByIdForUpdate(id)
-                .filter(row -> row.scope() == MemoryScope.USER && Objects.equals(row.ownerUserId(), user.id()))
-                .filter(row -> row.status() == MemoryStatus.FORGOTTEN && row.updatedAt().plus(UNDO_WINDOW).isAfter(now))
-                .filter(row -> row.supersededByMemoryId() == null && !row.provenance().marks().isEmpty())
-                .filter(row -> !pendingOfCapture(row));
+            Optional<Memory> found = memories.findByIdForUpdate(id).filter(row -> undoableByProvenance(user, row, now));
             if (found.isEmpty()) {
                 continue;
             }
             Memory row = found.get();
             Instant erasedAt = erasedAtOf(row);
             restore(user.id(), row, erasedAt);
-            supersededChain(row.id()).forEach(older -> forgottenAt(older, erasedAt).ifPresent(old -> {
+            merges.supersededChain(row.id()).forEach(older -> forgottenAt(older, erasedAt).ifPresent(old -> {
                 restore(user.id(), old, erasedAt);
                 rekeyed.add(old.id());
             }));
@@ -362,11 +362,35 @@ public class MemoryForgetting {
      * 거짓을 낸다. 부르는 쪽은 거짓이면 다른 key 를 쓰라고 답한다.
      */
     public boolean settleIfCaptured(Long memoryId) {
-        if (memories.findById(memoryId).filter(this::pendingOfCapture).isEmpty()) {
+        if (memories.findById(memoryId).filter(row -> pendingOfCapture(row) || merges.mergedInto(row).isPresent()).isEmpty()) {
             return false;
         }
         settle(memoryId);
         return true;
+    }
+
+
+    /**
+     * 출처별 지우기로 되돌릴 수 있는 요청자의 줄 번호를 낸다. 화면을 다시 열어도 24시간 안이면 「n개를 지웠어요 [되돌리기]」 를 다시 보이려는 것이다. 판정은
+     * {@link #undoByProvenance} 와 같다.
+     */
+    @Transactional(readOnly = true)
+    public List<Long> undoableByProvenance(CurrentUser user) {
+        Instant now = clock.instant();
+        // 요청자의 지우기 대기 줄만 데이터베이스에서 고르고, 나머지 판정은 되돌리기와 같은 메서드로 한다
+        return memories.findByScopeAndOwnerUserIdAndStatusOrderByIdAsc(MemoryScope.USER, user.id(), MemoryStatus.FORGOTTEN).stream()
+            .filter(row -> undoableByProvenance(user, row, now))
+            .map(Memory::id)
+            .toList();
+    }
+
+
+    /** 요청자의 지우기 대기이고, 출처 표시가 있고 다른 기억에 합쳐지지 않았고, 대화의 지우기가 만든 대기가 아니고, 24시간 안인 줄인가. */
+    private boolean undoableByProvenance(CurrentUser user, Memory row, Instant now) {
+        return row.scope() == MemoryScope.USER && Objects.equals(row.ownerUserId(), user.id())
+            && row.status() == MemoryStatus.FORGOTTEN && row.updatedAt().plus(UNDO_WINDOW).isAfter(now)
+            && row.supersededByMemoryId() == null && !row.provenance().marks().isEmpty()
+            && !pendingOfCapture(row) && merges.mergedInto(row).isEmpty();
     }
 
 
@@ -401,23 +425,6 @@ public class MemoryForgetting {
     }
 
 
-    /** 이 기억이 대신한 옛 줄을 여러 단계로 따라가 모두 낸다. 여러 번 합쳐 A 를 B 가, B 를 C 가 대신했으면 C 의 옛 줄은 B 와 A 다. */
-    private List<Long> supersededChain(Long memoryId) {
-        List<Long> found = new ArrayList<>();
-        Set<Long> seen = new HashSet<>(Set.of(memoryId));
-        Deque<Long> next = new ArrayDeque<>(List.of(memoryId));
-        while (!next.isEmpty()) {
-            for (Long older : memories.findIdsSupersededByMemory(next.poll())) {
-                if (seen.add(older)) {
-                    found.add(older);
-                    next.add(older);
-                }
-            }
-        }
-        return found;
-    }
-
-
     /** 그 시각의 지우기가 대기로 둔 줄이면 쓰기 잠금으로 읽어 낸다. 그 지우기는 그 줄의 버전 하나에 같은 시각을 지운 때로 적었다. */
     private Optional<Memory> forgottenAt(Long memoryId, Instant erasedAt) {
         return memories.findByIdForUpdate(memoryId)
@@ -434,40 +441,27 @@ public class MemoryForgetting {
 
 
     private void toForgotten(Long userId, Memory memory, Instant at) {
-        revisionWriter.record(userId, memory, MemoryChangeType.FORGOTTEN, at);
-        memory.changeStatus(MemoryStatus.FORGOTTEN, at);
-        memories.saveAndFlush(memory);
-        revisions.markErased(memory.id(), at);
+        revisionWriter.toPending(userId, memory, at, null);
     }
 
 
     private void restore(Long userId, Memory memory, Instant at) {
-        revisionWriter.record(userId, memory, MemoryChangeType.UPDATED, now());
-        memory.changeStatus(MemoryStatus.ACCEPTED, now());
-        memories.saveAndFlush(memory);
-        revisions.unmarkErased(memory.id(), at);
+        revisionWriter.restorePending(userId, memory, at);
     }
 
 
     /** 지우기 대기 줄과 그 줄과 함께 대기로 바꾼 옛 대체 줄을 지운다. 부르는 쪽의 트랜잭션 안에서 돈다. */
     private void eraseForgotten(Long memoryId) {
         Instant at = now();
-        for (Long older : supersededChain(memoryId)) {
+        for (Long older : merges.supersededChain(memoryId)) {
             memories.findByIdForUpdate(older).filter(row -> row.status() == MemoryStatus.FORGOTTEN).ifPresent(row -> erase(row, at));
         }
         erase(memories.findByIdForUpdate(memoryId).orElseThrow(), at);
     }
 
 
-    /** 값 없는 마지막 버전을 남기고 줄을 지운다. 벡터는 줄의 칸이라 함께 지워진다. */
     private void erase(Memory memory, Instant at) {
-        Long id = memory.id();
-        revisionWriter.record(null, memory, MemoryChangeType.DELETED, at);
-        revisions.markErased(id, at);
-        revisions.blankErased(id);
-        revisions.clearDocumentKeys(id);
-        vectorCache.evict(id);
-        memories.deleteAllByIds(List.of(id));
+        revisionWriter.erase(memory, at, null);
     }
 
 

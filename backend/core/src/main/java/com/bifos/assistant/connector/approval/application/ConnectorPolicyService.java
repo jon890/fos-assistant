@@ -233,6 +233,10 @@ public class ConnectorPolicyService {
             // 까닭은 찾는 쪽이 이미 로그에 남겼다.
             return blockedWithoutRecord("origin 실행을 찾지 못했다");
         }
+        if (checkGuard.memoryJobTree(origin)) {
+            // 기억 작업 트리는 다른 에이전트 전용 기억을 읽으므로 플러그인 도구를 읽기도 쓰지 않는다(ADR-20261204 / memory-job-runs)
+            return blockedWithoutRecord("기억 작업 트리다");
+        }
         List<ConnectorBinding> attached = origin.agentId() == null ? List.of() : bindings.findByAgentId(origin.agentId());
         // 등록 이름의 서버 앞부분으로 그 호출의 연결을 고른다. 대시보드가 한 profile 에서 서버 이름이 겹치지 않게 막으므로
         // 맞는 바인딩은 하나다. 둘 이상이면 어느 연결의 정책으로 판정할지 정할 수 없어 막는다.

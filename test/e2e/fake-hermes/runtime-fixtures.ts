@@ -122,6 +122,8 @@ export const CAPABILITIES_PATH = /^\/p\/([a-z0-9-]+)\/v1\/capabilities$/;
 
 /** 대시보드의 profile 관리 경로다. 실행 경로와 달리 profile 접두가 붙지 않는다. */
 export const PROFILES_PATH = "/api/profiles";
+/** 대시보드 plugin 의 판정 profile 준비 확인이다(답 중 글 판단 설계 「판정 profile」). */
+export const JUDGE_READINESS_PATH = /^\/api\/profiles\/([a-z0-9-]+)\/judge-readiness$/;
 
 export const PROFILE_PATH = /^\/api\/profiles\/(.+)$/;
 

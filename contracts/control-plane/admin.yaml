@@ -170,7 +170,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: common.yaml#/components/schemas/AgentConnectionResponse
+                $ref: '#/components/schemas/AdminAgentConnectionResponse'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -2271,6 +2271,34 @@ components:
       description: 사이트 아래 Markdown 파일의 상대 경로
       schema: { type: string }
   schemas:
+    AdminAgentConnectionResponse:
+      type: object
+      description: 자동 반영에 실패한 연결을 관리자가 다시 확인한 결과다
+      required: [connectorId, title, connectionStatus, bound, status, restartRequired, applyFailed, toolCount, skills]
+      properties:
+        connectorId:
+          type: string
+        title:
+          type: string
+        connectionStatus:
+          $ref: common.yaml#/components/schemas/ConnectionStatus
+        bound:
+          type: boolean
+        status:
+          $ref: common.yaml#/components/schemas/AgentBindingStatus
+        restartRequired:
+          type: boolean
+        applyFailed:
+          type: boolean
+        toolCount:
+          type: integer
+          format: int32
+          description: 플러그인이 선언한 도구 수다
+        skills:
+          type: array
+          description: 연결을 붙이면 설치할 수 있는 스킬 이름이다
+          items:
+            type: string
     TaskKnowledgeProposalKind:
       type: string
       enum: [FIX, NEW_PLAYBOOK, BLOCKED]

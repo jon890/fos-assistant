@@ -1,8 +1,7 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
-import { contrast, parseRgb, readDrawnPair } from "./color.ts";
 import { expect, setSession, test } from "./fixtures.ts";
-import { clickAndWaitForResponse } from "./helpers.ts";
 import { TEST_EMAIL } from "./settings.ts";
+import { clickAndWaitForResponse } from "./helpers.ts";
 import {
   cleanupMemories,
   confirmDelete,
@@ -265,125 +264,20 @@ test("출처 표시를 줄에 보이고 펼치면 열 수 있는 대화에만 �
   await expectNoHorizontalOverflow(page);
 });
 
-test("제안을 열어 받아들이면 목록과 머리의 미처리 수가 함께 갱신된다", async ({
+test("남은 제안이 와도 검토할 기억 절과 머리의 미처리 수, 받아들이기 단추가 없다", async ({
   page,
 }) => {
-  const proposed = stub(910, "검토할 제안", {
-    status: "PROPOSED",
-    proposedByExecutionId: 21,
-    sourceAgentName: "가족 비서",
-  });
-  let state: unknown[] = [proposed];
-  await page.route("**/api/memories/910/accept", async (route) => {
-    state = [{ ...proposed, status: "ACCEPTED" }];
-    await route.fulfill({ json: state[0] });
-  });
-  await showStubMemories(page, () => state);
-  await expect(
-    page.getByRole("heading", { name: "검토할 기억" }),
-  ).toBeVisible();
-  await expect(page.getByTestId("memory-proposal-count")).toHaveText("1");
-  const row = memoryRow(page, "검토할 제안");
-  await expect(row.getByTestId("memory-source")).toHaveText("가족 비서가 남김");
-
-  await openRow(page, "검토할 제안");
-  await expect(row.getByText("검토할 제안 내용")).toBeVisible();
-  await row.getByRole("button", { name: "받아들이기" }).click();
+  // 받아들이기와 거절은 없어졌고 남은 제안은 하루 정리가 처리한다(기억 저장 기준 스펙 REQ2)
+  await showStubMemories(page, () => [
+    stub(910, "남은 제안", { status: "PROPOSED", proposedByExecutionId: 21 }),
+    stub(911, "알고 있는 기억"),
+  ]);
+  await expect(memoryRow(page, "알고 있는 기억")).toBeVisible();
   await expect(page.getByRole("heading", { name: "검토할 기억" })).toHaveCount(
     0,
   );
   await expect(page.getByTestId("memory-proposal-count")).toHaveCount(0);
-  await expect(memoryRow(page, "검토할 제안")).toBeVisible();
-});
-
-test("보관 제안에서 대상 문서를 보고 거절한다", async ({ page }, testInfo) => {
-  const suffix = `${testInfo.project.name}-${testInfo.repeatEachIndex}`;
-  const targetTitle = `보관 대상 ${suffix}`;
-  const proposalTitle = `보관 제안 ${suffix}`;
-  try {
-    const target = await createDocument(page, {
-      collection: "knowledge", documentKey: `archive-${suffix}`, title: targetTitle, content: "아직 진행 중",
-    });
-    const proposal = stub(955, proposalTitle, {
-      status: "PROPOSED", documentProposal: "ARCHIVE", proposedDocumentTargetId: target.id,
-    });
-    let proposals = [proposal];
-    await page.route("**/api/memories/955/reject", async (route) => {
-      proposals = [];
-      await route.fulfill({ json: { ...proposal, status: "REJECTED" } });
-    });
-    await showStubMemories(page, () => proposals);
-    await openRow(page, proposalTitle);
-    const row = memoryRow(page, proposalTitle);
-    await expect(row.getByText(`받아들이면 "${targetTitle}" 문서를 보관해요.`)).toBeVisible();
-    await expectNoHorizontalOverflow(page);
-    await clickAndWaitForResponse(page, row.getByRole("button", { name: "거절" }), "POST", /^\/api\/memories\/955\/reject$/);
-    await expect(row).toHaveCount(0);
-  } finally {
-    await cleanupMemories(page, [targetTitle]);
-  }
-});
-
-test("두 밝기에서 제안 줄은 머리 줄만 accent 이고 글자가 그린 바탕과 대비 4.5 이상이다", async ({
-  page,
-}) => {
-  // 펼친 내용의 보조 글자와 오류 글자는 accent 위에서 4.5:1 에 못 미친다(docs/features/chat/warm-companion/design.md DECISION13).
-  const proposed = stub(912, "대비 볼 제안", {
-    status: "PROPOSED",
-    proposedByExecutionId: 22,
-    sourceAgentName: "가족 비서",
-  });
-  await showStubMemories(page, () => [proposed]);
-  const row = memoryRow(page, "대비 볼 제안");
-  await openRow(page, "대비 볼 제안");
-  const body = row.getByText("대비 볼 제안 내용");
-  await expect(body).toBeVisible();
-
-  for (const theme of ["light", "dark"] as const) {
-    const accent = await row.evaluate((node, dark) => {
-      document.documentElement.classList.toggle("dark", dark);
-      for (const element of [node, ...node.querySelectorAll("*")])
-        (element as HTMLElement).style.transition = "none";
-      return getComputedStyle(document.documentElement)
-        .getPropertyValue("--accent")
-        .trim();
-    }, theme === "dark");
-    const source = await readDrawnPair(row.getByTestId("memory-source"));
-    expect(parseRgb(source.background), `${theme} 제안 머리 줄 바탕`).toEqual(
-      parseRgb(accent),
-    );
-    expect(
-      contrast(source.color, source.background),
-      `${theme}: 남긴 곳 글자 ${source.color} / 바탕 ${source.background}`,
-    ).toBeGreaterThanOrEqual(4.5);
-    const content = await readDrawnPair(body);
-    expect(
-      parseRgb(content.background),
-      `${theme} 펼친 내용은 accent 위에 두지 않는다`,
-    ).not.toEqual(parseRgb(accent));
-  }
-});
-
-test("제안을 거절하면 제안 절과 머리의 미처리 수가 사라진다", async ({
-  page,
-}) => {
-  const proposed = stub(911, "거절할 제안", {
-    status: "PROPOSED",
-    proposedByExecutionId: 22,
-  });
-  let state: unknown[] = [proposed];
-  await page.route("**/api/memories/911/reject", async (route) => {
-    state = [];
-    await route.fulfill({ json: proposed });
-  });
-  await showStubMemories(page, () => state);
-  await expect(page.getByTestId("memory-proposal-count")).toHaveText("1");
-  await openRow(page, "거절할 제안");
-  await page.getByRole("button", { name: "거절", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "검토할 기억" })).toHaveCount(
-    0,
-  );
-  await expect(page.getByTestId("memory-proposal-count")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "받아들이기" })).toHaveCount(0);
 });
 
 test("기억을 고치지 못하면 닫지 않고 오류를 보인다", async ({ page }) => {
@@ -415,4 +309,329 @@ test("문맥에 실리지 않은 항목에 표시가 보인다", async ({ page }
   await expect(
     memoryRow(page, "실린 항목").getByTestId("memory-omitted"),
   ).toHaveCount(0);
+});
+
+test("한 목록에 기억과 지식 문서가 함께 보이고 보관하면 보관한 것으로 옮겼다가 되살린다", async ({
+  page,
+}, testInfo) => {
+  const suffix = `${testInfo.project.name} ${Date.now()}`;
+  const title = `여행 준비 ${suffix}`;
+  const documentTitle = `여행 메모 ${suffix}`;
+  try {
+    const { id } = await createMemory(page, {
+      scope: "USER",
+      title,
+      content: "기차표는 미리 산다",
+    });
+    await createDocument(page, {
+      collection: "knowledge",
+      documentKey: `trip-${testInfo.project.name}-${Date.now()}`,
+      title: documentTitle,
+      content: "숙소는 역 근처",
+    });
+    await page.goto("/memory");
+    const active = page.getByRole("list", { name: "기억 목록", exact: true });
+    await expect(active).toContainText(title);
+    await expect(active).toContainText(documentTitle);
+
+    await openRow(page, title);
+    const row = memoryRow(page, title);
+    await clickAndWaitForResponse(
+      page,
+      row.getByRole("button", { name: "보관", exact: true }),
+      "POST",
+      new RegExp(`^/api/memories/${id}/archive$`),
+    );
+    const archived = page.getByRole("list", { name: "보관한 목록" });
+    await expect(archived).toContainText(title);
+    await expect(active).not.toContainText(title);
+
+    await openRow(page, title);
+    await expect(row.getByText("보관해서 답에 넣지 않음")).toBeVisible();
+    await clickAndWaitForResponse(
+      page,
+      row.getByRole("button", { name: "되살리기", exact: true }),
+      "POST",
+      new RegExp(`^/api/memories/${id}/restore$`),
+    );
+    await expect(active).toContainText(title);
+    await expectNoHorizontalOverflow(page);
+  } finally {
+    await cleanupMemories(page, [title, documentTitle]);
+  }
+});
+
+test("이력 보기는 고치기 전 값을 보이고 접으면 숨긴다", async ({
+  page,
+}, testInfo) => {
+  const title = `운동 습관 ${testInfo.project.name} ${Date.now()}`;
+  try {
+    await createMemory(page, {
+      scope: "USER",
+      title,
+      content: "아침에 달린다",
+    });
+    await page.goto("/memory");
+    await openRow(page, title);
+    const row = memoryRow(page, title);
+    await row.getByRole("button", { name: "고치기" }).click();
+    await row.getByLabel("내용").fill("저녁에 달린다");
+    await row.getByRole("button", { name: "저장" }).click();
+    await expect(row.getByText("저녁에 달린다", { exact: true })).toBeVisible();
+    // 처음 저장한 때와 마지막으로 고친 때를 함께 보인다(스펙 REQ9).
+    await expect(row.getByTestId("memory-created-at")).toContainText("에 처음 저장");
+    await expect(row.getByTestId("memory-updated-at")).toContainText("에 바뀜");
+
+    await row.getByRole("button", { name: "이력 보기" }).click();
+    const revisions = row.getByTestId("memory-revision");
+    await expect(revisions).toHaveCount(1);
+    await expect(revisions.first()).toContainText("고치기 전");
+    await expect(revisions.first()).toContainText("아침에 달린다");
+    await row.getByRole("button", { name: "이력 접기" }).click();
+    await expect(revisions).toHaveCount(0);
+  } finally {
+    await cleanupMemories(page, [title]);
+  }
+});
+
+test("지운 버전의 이력은 값 없이 지움과 날짜만 보인다", async ({ page }) => {
+  // 대화에서 지워 확정된 버전은 서버가 값을 주지 않는다.
+  await showStubMemories(page, () => [stub(960, "지운 적 있는 기억")]);
+  await page.route("**/api/memories/960/revisions", async (route) =>
+    route.fulfill({
+      json: [
+        {
+          revision: 1,
+          changedAt: "2026-10-01T00:00:00Z",
+          reason: "FORGOTTEN",
+          title: null,
+          summary: null,
+          content: null,
+          erased: true,
+          erasedAt: "2026-10-02T00:00:00Z",
+        },
+      ],
+    }),
+  );
+  await openRow(page, "지운 적 있는 기억");
+  const row = memoryRow(page, "지운 적 있는 기억");
+  await row.getByRole("button", { name: "이력 보기" }).click();
+  const erased = row.getByTestId("memory-revision");
+  await expect(erased).toHaveCount(1);
+  await expect(erased.first()).toContainText("지움");
+  await expect(erased.first()).toContainText("2026년 10월 2일");
+  await expect(erased.first()).not.toContainText("지우기 전");
+});
+
+test("합친 문서는 n개를 합쳤어요 줄에서 합치기를 되돌리고 목록을 다시 읽는다", async ({
+  page,
+}) => {
+  let merged = true;
+  await showStubMemories(page, () => [
+    stub(970, "합친 기억", {
+      kind: "TOPIC",
+      state: "ACTIVE",
+      merge: merged
+        ? { captureId: 4501, count: 2, undoableUntil: "2026-10-02T00:00:00Z" }
+        : null,
+    }),
+  ]);
+  let undone = 0;
+  await page.route("**/api/memory-captures/4501/undo", async (route) => {
+    undone += 1;
+    merged = false;
+    await route.fulfill({ status: 204 });
+  });
+  const row = memoryRow(page, "합친 기억");
+  await expect(row.getByText("합친 문서", { exact: true })).toBeVisible();
+  await openRow(page, "합친 기억");
+  await expect(row.getByTestId("memory-merge")).toContainText(
+    "2개를 합쳤어요",
+  );
+  await row.getByRole("button", { name: "합치기 되돌리기" }).click();
+  await expect(row.getByTestId("memory-merge")).toHaveCount(0);
+  expect(undone).toBe(1);
+});
+
+test("합친 뒤 고친 문서의 합치기 되돌리기는 거절 안내를 보인다", async ({
+  page,
+}) => {
+  await showStubMemories(page, () => [
+    stub(971, "고친 합친 기억", {
+      merge: {
+        captureId: 4502,
+        count: 1,
+        undoableUntil: "2026-10-02T00:00:00Z",
+      },
+    }),
+  ]);
+  await page.route("**/api/memory-captures/4502/undo", async (route) =>
+    route.fulfill({
+      status: 409,
+      json: { code: "MEMORY_REVISION_CONFLICT", message: "conflict" },
+    }),
+  );
+  await openRow(page, "고친 합친 기억");
+  const row = memoryRow(page, "고친 합친 기억");
+  await row.getByRole("button", { name: "합치기 되돌리기" }).click();
+  await expect(row.getByRole("alert")).toContainText("이제는 되돌릴 수 없어요");
+});
+
+test("출처별 지우기는 그 표시가 있을 때만 단추를 보이고, 이어서 지운 줄까지 되돌리기로 함께 돌린다", async ({
+  page,
+}, testInfo) => {
+  // 긴 단추 문구가 가장 좁은 폰 폭에서도 줄을 넘지 않는지 본다. mobile 프로젝트 폭은 390 이다
+  if (testInfo.project.name === "mobile") {
+    await page.setViewportSize({ width: 360, height: 800 });
+  }
+  const mark = (kind: string) => [
+    { kind, at: "2026-10-01T00:00:00Z", conversationId: null, executionId: null },
+  ];
+  const forgotten = new Set<number>();
+  await showStubMemories(page, () =>
+    [
+      stub(980, "웹에서 알게 된 기억", { provenance: mark("EXTERNAL") }),
+      stub(982, "알아서 남긴 기억", { provenance: mark("UNATTENDED") }),
+      stub(981, "직접 말한 기억"),
+    ].filter((row) => !forgotten.has(row.id)),
+  );
+  const forgetBodies: unknown[] = [];
+  const undoBodies: unknown[] = [];
+  // 서버가 갖는 되돌릴 목록을 흉내 낸다. 지울 때 더하고 되돌리면 비운다.
+  await page.route("**/api/memories/forget-by-provenance", async (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json: { ids: [...forgotten], count: forgotten.size },
+      });
+    const body = route.request().postDataJSON() as { kind: string };
+    forgetBodies.push(body);
+    const id = body.kind === "EXTERNAL" ? 980 : 982;
+    forgotten.add(id);
+    await route.fulfill({ json: { ids: [id], count: 1 } });
+  });
+  await page.route(
+    "**/api/memories/forget-by-provenance/undo",
+    async (route) => {
+      undoBodies.push(route.request().postDataJSON());
+      const ids = [...forgotten];
+      forgotten.clear();
+      await route.fulfill({ json: { ids, count: ids.length } });
+    },
+  );
+
+  const section = page.getByRole("region", { name: "출처별로 지우기" });
+  await expect(
+    section.getByRole("button", { name: "메일이나 웹에서 기억한 것 지우기" }),
+  ).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+
+  await section
+    .getByRole("button", { name: "메일이나 웹에서 기억한 것 지우기" })
+    .click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("작업 지식도 함께 지워요");
+  await expect(dialog).toContainText("24시간 안에는");
+  await dialog.getByRole("button", { name: "지우기" }).click();
+  await expect(section).toContainText("1개를 지웠어요");
+  await expect(memoryRow(page, "웹에서 알게 된 기억")).toHaveCount(0);
+  // 바깥 글 표시가 있는 줄이 없어지면 그 단추도 사라진다.
+  await expect(
+    section.getByRole("button", { name: "메일이나 웹에서 기억한 것 지우기" }),
+  ).toHaveCount(0);
+
+  await section
+    .getByRole("button", { name: "사람이 묻지 않은 실행에서 기억한 것 지우기" })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "지우기" })
+    .click();
+  await expect(section).toContainText("2개를 지웠어요");
+  expect(forgetBodies).toEqual([{ kind: "EXTERNAL" }, { kind: "UNATTENDED" }]);
+
+  await section.getByRole("button", { name: "되돌리기", exact: true }).click();
+  await expect(section).toContainText("되돌렸어요");
+  await expect(memoryRow(page, "웹에서 알게 된 기억")).toBeVisible();
+  await expect(memoryRow(page, "알아서 남긴 기억")).toBeVisible();
+  expect(undoBodies).toEqual([{ ids: [980, 982] }]);
+  await expectNoHorizontalOverflow(page);
+});
+
+test("출처별 지우기가 실패하면 목록을 그대로 두고 안내를 보인다", async ({
+  page,
+}) => {
+  await showStubMemories(page, () => [
+    stub(985, "웹에서 알게 된 기억", {
+      provenance: [
+        {
+          kind: "EXTERNAL",
+          at: "2026-10-01T00:00:00Z",
+          conversationId: null,
+          executionId: null,
+        },
+      ],
+    }),
+  ]);
+  await page.route("**/api/memories/forget-by-provenance", async (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 500 })
+      : route.fallback(),
+  );
+  const section = page.getByRole("region", { name: "출처별로 지우기" });
+  await section
+    .getByRole("button", { name: "메일이나 웹에서 기억한 것 지우기" })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "지우기" })
+    .click();
+  await expect(section.getByRole("alert")).toBeVisible();
+  await expect(section).not.toContainText("개를 지웠어요");
+  await expect(memoryRow(page, "웹에서 알게 된 기억")).toBeVisible();
+});
+
+test("출처별 지우기를 되돌렸는데 서버가 하나도 되돌리지 않으면 되돌릴 수 없다고 알린다", async ({
+  page,
+}) => {
+  let forgotten = false;
+  await showStubMemories(page, () =>
+    forgotten
+      ? []
+      : [
+          stub(986, "웹에서 알게 된 기억", {
+            provenance: [
+              {
+                kind: "EXTERNAL",
+                at: "2026-10-01T00:00:00Z",
+                conversationId: null,
+                executionId: null,
+              },
+            ],
+          }),
+        ],
+  );
+  await page.route("**/api/memories/forget-by-provenance", async (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { ids: [986], count: 1 } });
+    forgotten = true;
+    await route.fulfill({ json: { ids: [986], count: 1 } });
+  });
+  // 그사이 24시간이 지나 확정돼 서버가 아무것도 되돌리지 않는다.
+  await page.route("**/api/memories/forget-by-provenance/undo", async (route) =>
+    route.fulfill({ json: { ids: [], count: 0 } }),
+  );
+  const section = page.getByRole("region", { name: "출처별로 지우기" });
+  await section
+    .getByRole("button", { name: "메일이나 웹에서 기억한 것 지우기" })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "지우기" })
+    .click();
+  await expect(section).toContainText("1개를 지웠어요");
+  await section.getByRole("button", { name: "되돌리기", exact: true }).click();
+  await expect(section.getByRole("alert")).toContainText(
+    "이제는 되돌릴 수 없어요",
+  );
+  await expect(section).not.toContainText("되돌렸어요");
 });

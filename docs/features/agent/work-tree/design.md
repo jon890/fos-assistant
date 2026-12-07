@@ -49,7 +49,8 @@ flowchart LR
 | --- | --- |
 | `worktree`(새 최상위 패키지) | (PR1) 대기와 진행 중 작업의 조립, 열 판정, 지금 단계와 단계 목록, 매 실행 구역의 글, 조회 도구의 응답, `GET /api/v1/work-tree`. 읽기만 하고 쓰지 않는다. 층 순서(`TopLevelPackageOrder.ORDER`)에서 `finishedwork` 와 `attention` 사이에 둔다. `chat.turn` 과 `mcp` 의 포트를 구현한다 |
 | `finishedwork` | (PR1) 범위를 오늘 기준 고정 7일에서 "끝 날짜 앞 7일"(`[from, to)`)로 넓히고 `earlier` 를 낸다. 사람이 그만두거나 만료된 승인 줄을 승인한 일의 `DROPPED` 로 더한다. 맡긴 일 줄에 결과물 파일 목록을 더한다. 사람의 확인을 기다리는 승인 줄(아래 "대기와 완료의 경계")과, 확인하지 않은 실행하지 못한 승인이 남은 맡긴 일 카드는 줄로 만들지 않는다. 그 밖의 줄이 되는 규칙은 그대로다 |
-| `connector.handoff` | (PR1) 맡긴 일 카드 입구(`FinishedTaskCards`)를 끝나지 않은 카드까지 읽는 입구로 쓴다. 지금도 후보 대화의 카드를 상태와 관계없이 모두 돌려준다. 후보 대화에 기본 대화와 열린 기다림의 대화를 더하는 인자, 범위 끝을 받는 인자를 더한다. 카드 응답 DTO(`FinishedTaskCard`)에 대기와 진행 중에 쓰는 칸(`title`, `workTitle`, `progress`, `handoffIds`, `subtasks`, `asks`, 묶음의 첫 시작 시각)을 더한다. 지금 `TaskCardView` 에 모두 있는 값이다. 사용자의 기다리는 줄(답을 기다리는 승인, 실행 중이거나 사람 기다림인 승인, 닫히지 않은 넘기기)을 한 번에 읽는 질의를 더한다. 지금 `findWaitingElsewhere` 에서 대화 제외 조건만 뺀 모양이라 대화가 있는 줄(`conversationId is not null`)만 읽는다 |
+| `connector.handoff` | (PR1) 맡긴 일 카드 입구(`FinishedTaskCards`)를 끝나지 않은 카드까지 읽는 입구로 쓴다. 지금도 후보 대화의 카드를 상태와 관계없이 모두 돌려준다. 후보 대화에 기본 대화와 열린 기다림의 대화를 더하는 인자, 범위 끝을 받는 인자를 더한다. 카드 응답 DTO(`FinishedTaskCard`)에 대기와 진행 중에 쓰는 칸을 더한다. 카드 응답(`TaskCardView`) 그대로(`title`, `workTitle`, `progress`, `handoffIds`, `subtasks`, `asks`), 묶음의 첫 시작 시각, 아래 "바뀐 시각", 카드에 묶인 판정 줄(`TaskCardRow`, 큰 작업은 줄을 낸 하위 작업)이다 |
+| `connector.approval` 의 기다리는 줄(PR1) | 사용자의 기다리는 줄(답을 기다리는 승인, 실행 중이거나 사람 기다림인 승인, 확인하지 않은 결과 모름과 실행하지 못한 승인, 닫히지 않은 넘기기)을 한 번에 읽는 입구 `WaitingApprovals` 와 질의 `WaitingApprovalRepository.findWaitingOf` 를 더한다. 대화가 있는 줄(`conversationId is not null`)만 읽는다. 승인 카드 제목과 플러그인 이름이 필요해 `FinishedApprovals` 곁에 두었다. `connector.handoff.application` 은 클래스 수 상한([rule-75](../../../code-rules/rule-75.md))에 닿아 있다 |
 | `connector.approval` | (PR1) 완료한 일이 읽는 입구(`FinishedApprovals`)가 범위 끝을 받고, 사람이 그만둔 줄(`REJECTED` 이고 `errorCode` 가 빈 줄)과 만료된 줄(`EXPIRED`)도 돌려준다. 줄마다 끝난 시각 칸을 따로 둔다. 끝난 시각은 `executed_at`, `acknowledged_at`, 넘기기 닫힌 시각, `decided_at` 가운데 가장 늦은 것 하나다. 지금 `executedAt` 으로 비교하는 곳(`FinishedItems`)은 그 칸을 쓴다. 후보 줄은 만든 시각 7일 폭(`CREATED_WINDOW`)이 아니라 끝난 시각으로 고른다. 사람이 8일째에 확인하거나 넘기기를 닫아도 완료 열에 나오게 하려는 것이다. 사용자 색인(`idx_connector_action_user_created` 의 사용자 앞부분)으로 읽고 끝난 시각 조건으로 고른다. 이 색인은 승인 줄만이 아니라 그 사용자의 판정 줄 전체를 읽는다(지금 `findWaitingElsewhere` 와 같다). 새 색인을 두지 않고 운영 실측으로 그 사용자의 판정 줄 전체를 읽는 시간을 확인한다. 매 turn 구역이 읽는 기다리는 줄도 같은 방식이다. 느리면 가벼운 대안으로, 구역은 만든 시각이 최근 30일인 줄만 색인 범위로 읽고 더 오래된 기다림은 보드와 도구에서만 보인다. 끝난 시각 조건은 칸마다 `OR` 로 쓴다. `GREATEST` 는 MySQL 에서 칸 하나만 비어도 null 이라 그만둔 줄(`executed_at` 이 빔)이 빠지기 때문이다. 이 질의는 `RepositoryQueryMysqlTest` 에 더한다. 주인이 확인하지 않은 `UNKNOWN` 과 넘기기가 열린 줄은 돌려주지 않는다. 확인한 실행하지 못한 줄은 실패로 돌려준다. 정책이 막은 거절을 까닭 코드 `policy_denied` 로 나누고(`ConnectorActionApproval`, `connector.contentdraft` 의 `ContentDraftSaveApproval`), 결과 모름의 확인 API 가 실행하지 못한 줄도 받게 넓힌다(아래 "실행하지 못한 승인") |
 | `followup` | (PR1) 닫은 할 일 입구(`ClosedFollowUps`)가 범위 끝을 받는다. 사용자의 가장 이른 할 일 생성 시각을 읽는 조회를 더한다(`earlier`). 열린 할 일은 지금 `FollowUpService.openAndProposedOf` 의 `OPEN` 줄을 쓴다 |
 | `worklog` | (PR1) 결과가 찬 쓰기 입구(`WorkLogReads.settledWrites`)가 범위 끝을 받는다. 저장소 메서드 목록 검사(`WorkLogPlacementTest`)에 바뀐 질의를 맞춘다 |
@@ -85,7 +86,8 @@ flowchart LR
 | `steps[]` | 단계 목록. 아래 "단계 목록" |
 | `chat` | "대화에서 보기" 갈 곳 `{conversationId, executionId, messageId, card}`. 완료한 일의 `chat` 과 같은 규칙이다. 기본 대화 밖이거나 지운 대화면 null 이라 단추가 없다(스펙 REQ6) |
 | `elsewhere` | 기본 대화가 아닌 살아 있는 대화(점검 대화, 보관함 대화)의 대기 작업이면 참. 화면은 단추 대신 "대화 맨 아래 다른 대화 줄에서 열 수 있어요" 를 보인다. 지금 기본 대화 맨 아래 "다른 대화" 줄(`ElsewhereWaits`)이 그 대화로 가는 길이다 |
-| `files[]` | 결과물 파일 `{id, title, path, type}`. 대기와 진행 중에는 늘 비어 있고, 완료한 일의 맡긴 일 줄에만 찬다(아래 "완료 열 넓히기") |
+| `ended` | 맡긴 일 카드가 끝났는데(끝남, 실패) 확인하지 않은 실행하지 못한 승인이 남아 대기에 있다. 다시 시도 글이 끝난 일을 새로 맡기는 글이 된다(아래 "맡긴 일 카드 안의 실행하지 못한 승인") |
+| `files[]` | 결과물 파일 `{id, title, path, type, deleted}`. `type` 은 답 아래 결과물 줄과 같은 `HTML`, `IMAGE`, `FILE` 이다. 대기와 진행 중에는 늘 비어 있고, 완료한 일의 맡긴 일 줄에만 찬다(아래 "완료 열 넓히기") |
 
 ### 작업이 되는 것과 열
 
@@ -180,7 +182,7 @@ PR1 전에 닫힌 `not_executable` 줄은 셋을 나누지 못해 다시 시도�
 
 **대화의 승인 카드.** 지금 대화 흐름은 끝난 거절 줄을 그리지 않는다(`approval-list.tsx` 의 `SHOWN`). PR2 는 확인하지 않은 실행하지 못한 승인을 흐름에 "실행하지 못했어요" 카드로 그리고 까닭 한 줄과 단추를 둔다. 까닭 글은 `policy_denied` 가 "정책상 실행할 수 없어요", `connection_changed` 가 "연결이 바뀌어 실행하지 않았어요", `hidden_args` 가 "다 보이지 않는 내용이 있어 실행하지 않았어요", 그 밖이 "실행하지 못했어요" 다. 위 막대 한 줄의 셈은 스펙의 범위 밖이라 바꾸지 않는다.
 
-그만둔 승인과 실행하지 못한 승인도 실행한 승인처럼 같은 답, 같은 도구끼리 묶는다. 실행한 줄, 그만둔 줄, 실행하지 못한 줄은 한 묶음에 섞지 않는다. 묶음 상태 규칙(실패, 결과 모름, 끝남)이 그만둠을 다루지 않고, 실행하지 못한 줄은 줄마다 다시 시도와 닫기가 따로 있기 때문이다.
+그만둔 승인과 실행하지 못한 승인도 실행한 승인처럼 같은 답, 같은 도구끼리 묶는다. 실행한 줄, 그만둔 줄, 실행하지 못한 줄은 한 묶음에 섞지 않고, 실행하지 못한 줄은 까닭 코드마다 따로 묶는다. 묶음 상태 규칙(실패, 결과 모름, 끝남)이 그만둠을 다루지 않고, 실행하지 못한 줄은 줄마다 다시 시도와 닫기가 따로 있으며, 묶음이 보이는 까닭이 하나여야 하기 때문이다. 대기 열의 묶음도 같은 기준이라 대기에서 완료로 옮겨 가도 열쇠가 같다.
 
 ### 바뀐 시각
 
@@ -206,6 +208,8 @@ PR1 전에 닫힌 `not_executable` 줄은 셋을 나누지 못해 다시 시도�
 | `now.progress` | 진행 중 카드의 한 줄. 지금 카드 응답의 `TaskCardProgress` 그대로 |
 | `now.done`, `now.total` | 큰 작업의 끝난 하위 작업 수와 전체 수. 하위 작업이 둘 이상일 때만 |
 | `now.dueAt` | 할 일의 기한 |
+| `now.refusal` | 확인하지 않은 실행하지 못한 승인 때문에 대기일 때 그 까닭 코드. 화면이 까닭 글과 "다시 시도" 를 고른다 |
+| `now.retry` | 그 승인을 다시 시도할 수 있다. 정책이 막은 것이 아니고 그 카드가 돌고 있지 않을 때 참이다. 단계 목록이 비는 승인 한 건에도 규칙을 서버 한 곳에 둔다 |
 
 **기다리는 카드 종류의 화면 이름**(스펙 REQ5 가 넘긴 것)은 승인 "승인할 일", 선택 카드 "답할 질문", 넘기기는 `LOGIN` 이면 "로그인할 일", `CONNECTION` 이면 "연결할 일", 그 밖은 "내 브라우저에서 할 일" 이다. 진행 중 승인은 "승인한 일" 이다. 맡긴 일과 할 일은 완료한 일과 같은 "맡긴 일", "할 일" 이다.
 
@@ -228,6 +232,8 @@ PR1 전에 닫힌 `not_executable` 줄은 셋을 나누지 못해 다시 시도�
 | 승인 묶음 | 줄마다 대상 이름과 상태. 대상 이름은 완료한 일 묶음의 `ApprovalItemLabel` 과 같은 규칙 |
 | 선택 카드 | 질문마다 이름표와 글 |
 | 할 일, 넘기기 | 비어 있다 |
+
+승인 줄과 하위 작업 줄은 실행하지 못한 승인의 까닭 코드(`refusal`)와 다시 시도할 수 있는지(`retry`)를 갖는다. `retry` 는 확인하지 않았고, 정책이 막은 것이 아니고, 그 하위 작업(맡긴 일이면 카드)이 돌고 있지 않을 때 참이다.
 
 모든 글은 이미 카드나 답에 있던 글이다. 모델을 새로 부르지 않는다.
 
@@ -325,7 +331,7 @@ Control Plane MCP 에 둘을 더한다. 요청자는 MCP 요청자 판정(`McpCa
 | 이 대화의 맡긴 실행의 지금 상태와 결과 앞부분, 하위 작업 번호 | `agent_status` | 맡긴 일을 고치거나 멈추거나 기다릴 때 쓴다. `work_tree_read` 는 사용자의 작업 요약과 단계, 링크를 주고 맡긴 일을 바꾸는 번호를 주지 않는다. 두 도구 설명에 이 경계를 한 줄씩 적는다 |
 | 사용자의 작업 목록과 끝난 일 | 이 구역(대기와 진행 중)과 `work_tree_list`(끝난 일, 넘친 것) | 할 일만 볼 때는 지금 `follow_up_list` 를 그대로 쓴다 |
 
-[MCP README](../../platform/mcp/README.md) 의 도구 표에 두 줄을 더한다.
+[MCP README](../../platform/mcp/flow.md) 의 도구 표에 두 줄을 더한다.
 
 ### 쓰기 경로
 
@@ -423,7 +429,7 @@ PR1 은 한 층(backend)이라도 운영 코드 줄 수 경고가 날 수 있다
 | PR1 | [커넥터 정책 스펙](../../connectors/connector-policy/spec.md) 의 결과 모름 확인 | 같은 확인 API 가 실행하지 못한 승인의 닫기도 받는다는 개정 줄 |
 | PR1 | [ADR-20261204 / finished-work](../../../../backend/docs/adr/ADR-20261204-finished-work.md) | 범위를 `before` 로 거슬러 읽고 그만둔 승인을 담는다는 개정 줄 |
 | PR1 | [맡긴 일의 계획과 진행 스펙](../delegated-work/spec.md) 의 "보드" 줄 | 이 기능이 맡았다는 개정 줄 |
-| PR1 | [MCP README](../../platform/mcp/README.md) | 두 도구의 표 줄과 살펴보기 허용 목록 |
+| PR1 | [MCP README](../../platform/mcp/flow.md) | 두 도구의 표 줄과 살펴보기 허용 목록 |
 | PR1 | [`contracts/README.md`](../../../../contracts/README.md) | 접두 표의 `agent` 줄에 `work-tree` |
 | PR1 | [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) | 최상위 패키지 목록이나 층 순서를 적은 곳에 `worktree` |
 | PR2 | [할 일 화면 스펙](../../chat/todo-screen/spec.md) 의 REQ2, REQ3, DECISION6(이 스펙 DECISION10 의 7일씩 더 보기)과 [그 README](../../chat/todo-screen/README.md) | 두 절이 보드의 열이 되었다는 개정 줄과 지금 동작 |

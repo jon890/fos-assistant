@@ -22,17 +22,22 @@ import org.springframework.data.repository.query.Param;
 public interface ConnectorActionRepository extends JpaRepository<ConnectorAction, Long> {
 
     /**
-     * 사람이 승인을 눌러 실행이 {@code executedFrom} 이상에 끝난 그 상태의 줄이다. 실행 시각에는 색인이 없어 만든 시각
-     * ({@code idx_connector_action_user_created})을 {@code createdFrom} 까지 넓게 읽는다. 실행 시각 순이다.
+     * 사람이 결정했거나 기한이 지나 끝난 그 상태의 줄 가운데 실행 시각, 확인 시각, 넘기기를 닫은 시각, 결정 시각 가운데 하나라도 {@code [from, to)} 인 줄이다.
+     * 끝난 시각(넷 가운데 가장 늦은 것)으로 고르는 일은 부르는 쪽이 한다. 사람이 8일째에 확인하거나 넘기기를 닫아도 고르려고 만든 시각으로 자르지 않고
+     * 사용자 색인({@code idx_connector_action_user_created} 의 앞쪽)으로 그 사용자의 판정 줄을 읽는다. {@code GREATEST} 는 MySQL 에서 칸 하나만 비어도
+     * null 이라 칸마다 {@code OR} 로 쓴다. 줄 번호 순이다.
      */
     @Query("""
         select a from ConnectorAction a
-        where a.userId = :userId and a.createdAt >= :createdFrom and a.decidedAt is not null
-          and a.status in :statuses and a.executedAt >= :executedFrom
-        order by a.executedAt, a.id
+        where a.userId = :userId and a.decidedAt is not null and a.status in :statuses
+          and ((a.executedAt >= :from and a.executedAt < :to)
+            or (a.acknowledgedAt >= :from and a.acknowledgedAt < :to)
+            or (a.handoff.closedAt >= :from and a.handoff.closedAt < :to)
+            or (a.decidedAt >= :from and a.decidedAt < :to))
+        order by a.id
         """)
-    List<ConnectorAction> findDecidedExecuted(@Param("userId") Long userId, @Param("statuses") Collection<ActionStatus> statuses,
-        @Param("createdFrom") Instant createdFrom, @Param("executedFrom") Instant executedFrom);
+    List<ConnectorAction> findDecidedEnded(@Param("userId") Long userId, @Param("statuses") Collection<ActionStatus> statuses,
+        @Param("from") Instant from, @Param("to") Instant to);
 
 
     /** 그 상태의 줄 수다. 배포가 실행 중인 승인한 호출을 셀 때 쓴다. */
@@ -355,22 +360,18 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
 
     /**
-     * 결과를 모르는 줄에 주인이 확인한 시각을 적는다. 상태는 {@code UNKNOWN} 그대로다(docs/features/connectors/connector-policy/spec.md 의 DECISION2). 이미 적힌
-     * 시각은 덮지 않는다.
+     * 결과를 모르는 줄이나 실행하지 못하고 닫은 줄에 주인이 확인한 시각을 적는다. 상태는 그대로다(docs/features/connectors/connector-policy/spec.md 의
+     * DECISION2). 이미 적힌 시각은 덮지 않는다. 어느 줄을 받는지는 부르는 쪽이 잠근 줄로 정하고, 여기서는 그 사이 상태가 바뀌지 않았는지만 본다.
      *
-     * @return 적은 줄 수. 이미 확인했거나 {@code UNKNOWN} 이 아니면 0
+     * @param status 부르는 쪽이 본 상태
+     * @return 적은 줄 수. 이미 확인했거나 상태가 바뀌었으면 0
      */
-    default int acknowledge(Long id, Instant now) {
-        return acknowledgeWhen(id, ActionStatus.UNKNOWN, now);
-    }
-
-
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update ConnectorAction a set a.acknowledgedAt = :now
-            where a.id = :id and a.status = :unknown and a.acknowledgedAt is null
+            where a.id = :id and a.status = :status and a.acknowledgedAt is null
             """)
-    int acknowledgeWhen(@Param("id") Long id, @Param("unknown") ActionStatus unknown, @Param("now") Instant now);
+    int acknowledge(@Param("id") Long id, @Param("status") ActionStatus status, @Param("now") Instant now);
 
 
     /** 지운 에이전트를 정리할 때 그 에이전트를 가리키는 줄의 에이전트를 비운다. 승인 이력이므로 줄은 남긴다. 바뀐 행 수를 돌려준다. */

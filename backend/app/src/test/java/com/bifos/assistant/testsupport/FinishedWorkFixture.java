@@ -114,8 +114,38 @@ public final class FinishedWorkFixture {
     }
 
 
-    public void answer(Conversation conversation, AgentExecution execution, String content, Instant at) {
-        messages.save(ChatMessage.fromAssistant(conversation.id(), content, execution.id(), at));
+    public ChatMessage answer(Conversation conversation, AgentExecution execution, String content, Instant at) {
+        return messages.save(ChatMessage.fromAssistant(conversation.id(), content, execution.id(), at));
+    }
+
+
+    /** 알림 줄이다. 맡긴 일의 결과 도착 알림 줄처럼 쓴다. */
+    public ChatMessage notice(Conversation conversation, String content, Instant at) {
+        return messages.save(ChatMessage.fromSystem(conversation.id(), content, at));
+    }
+
+
+    /** 사람의 글이다. */
+    public ChatMessage said(Conversation conversation, CurrentUser owner, String content, Instant at) {
+        return messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), content, at));
+    }
+
+
+    /** 답 메시지에 묶인 HTML 결과물 행이다. {@code deletedAt} 이 있으면 정리가 지운 행이다. 행 번호를 돌려준다. */
+    public Long htmlArtifact(Conversation conversation, ChatMessage answer, String path, Instant at, Instant deletedAt) {
+        jdbc.update("INSERT INTO chat_artifact (conversation_id, message_id, path, byte_size, created_at, deleted_at, auto_vault_attempts)"
+            + " VALUES (?, ?, ?, 10, ?, ?, 0)", conversation.id(), answer.id(), path, Timestamp.from(at),
+            deletedAt == null ? null : Timestamp.from(deletedAt));
+        return jdbc.queryForObject("SELECT MAX(id) FROM chat_artifact WHERE conversation_id = ?", Long.class, conversation.id());
+    }
+
+
+    /** 넣기 도구가 「내 파일」 에 넣고 그 답에 묶은 보관 뿌리 행이다. 행 번호를 돌려준다. */
+    public Long putFile(CurrentUser owner, Conversation conversation, ChatMessage answer, String path, Instant at) {
+        jdbc.update("INSERT INTO chat_artifact (conversation_id, path, byte_size, created_at, vault_user_id, vault_fingerprint,"
+            + " auto_vault_attempts, vault_message_id, vault_origin) VALUES (?, ?, 10, ?, ?, ?, 0, ?, 'PUT')", conversation.id(), path,
+            Timestamp.from(at), owner.id(), UUID.randomUUID().toString().replace("-", ""), answer.id());
+        return jdbc.queryForObject("SELECT MAX(id) FROM chat_artifact WHERE conversation_id = ?", Long.class, conversation.id());
     }
 
 
@@ -155,6 +185,26 @@ public final class FinishedWorkFixture {
     }
 
 
+    /** 승인 줄의 까닭 코드와 확인 시각을 바꾼다. 시스템이 거절한 줄이나 주인이 확인한 줄을 만든다. */
+    public void refuse(UUID actionId, String errorCode, Instant acknowledgedAt) {
+        jdbc.update("UPDATE connector_action SET error_code = ?, acknowledged_at = ? WHERE public_id = ?", errorCode,
+            acknowledgedAt == null ? null : Timestamp.from(acknowledgedAt), bytes(actionId));
+    }
+
+
+    /** 승인 줄에 주인이 확인한 시각을 적는다. */
+    public void acknowledge(UUID actionId, Instant at) {
+        jdbc.update("UPDATE connector_action SET acknowledged_at = ? WHERE public_id = ?", Timestamp.from(at), bytes(actionId));
+    }
+
+
+    /** 승인 줄에 로그인 넘기기를 적는다. {@code closedAt} 이 null 이면 열린 넘기기다. */
+    public void handoffOn(UUID actionId, Instant at, Instant closedAt) {
+        jdbc.update("UPDATE connector_action SET handoff_need = 'LOGIN', handoff_at = ?, handoff_closed_at = ? WHERE public_id = ?",
+            Timestamp.from(at), closedAt == null ? null : Timestamp.from(closedAt), bytes(actionId));
+    }
+
+
     /** 플러그인이 사람에게 화면을 넘긴 줄이다. {@code closedAt} 이 있으면 {@code outcome} 으로 닫았다. */
     public UUID handoff(AgentExecution origin, Instant at, Instant closedAt, String outcome) {
         UUID publicId = UUID.randomUUID();
@@ -190,10 +240,12 @@ public final class FinishedWorkFixture {
     public void cleanup() {
         for (Long userId : created) {
             jdbc.update("DELETE FROM work_log WHERE user_id = ?", userId);
+            jdbc.update("DELETE FROM notification WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM connector_action WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM result_delivery WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", userId);
             jdbc.update("DELETE FROM delegated_subtask WHERE user_id = ?", userId);
+            jdbc.update("DELETE FROM chat_artifact WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", userId);
             jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", userId);
             jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM conversation WHERE user_id = ?", userId);

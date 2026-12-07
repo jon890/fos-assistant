@@ -37,6 +37,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
@@ -71,6 +72,9 @@ import tools.jackson.databind.JsonNode;
 public class ContentDraftSaveApproval {
     /** 원고 저장 승인 줄이 정책을 빌려 오는 기존 새 글 임시저장 도구다. */
     static final String SAVE_TOOL = "save_draft";
+    /** 거절 까닭 그대로 승인 줄에 적는 코드다. 그 밖({@code origin})은 {@code not_executable} 로 적는다. */
+    private static final Set<String> REFUSAL_CODES = Set.of(ConnectorAction.TASK_STOPPED, ConnectorAction.DRAFT_STALE,
+        ConnectorAction.POLICY_DENIED, ConnectorAction.NOT_EXECUTABLE);
 
     private final ConnectorActionRepository actions;
     private final ContentDraftSnapshotRepository snapshotRows;
@@ -200,14 +204,20 @@ public class ContentDraftSaveApproval {
      * @return 거절이면 빈 값
      */
     static Optional<ToolPolicyDecision> decide(ConnectorManifest manifest, String argsJson) {
-        Optional<ToolPolicy> closed = ConnectorToolPolicies.find(manifest, SAVE_TOOL).map(policy -> new ToolPolicy(policy.risk(),
-            policy.approval() == ToolApproval.NONE ? ToolApproval.REQUIRED : policy.approval(), policy.title(), false, policy.identifiers()));
-        var decision = ToolPolicyDecision.decide(ConnectionStatus.READY, true, manifest.schema(), closed, false,
-            argsJson.getBytes(StandardCharsets.UTF_8).length, CheckBoundary.NOT_CHECK);
+        var decision = judge(manifest, argsJson);
         if (decision.decision() == ActionDecision.DENIED) {
             return Optional.empty();
         }
         return Optional.of(new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, decision.risk(), ToolApproval.ALWAYS));
+    }
+
+
+    /** 지금 선언으로 판정한 날 결과다. 막았으면 그 까닭({@code denyReason})이 있다. */
+    private static ToolPolicyDecision judge(ConnectorManifest manifest, String argsJson) {
+        Optional<ToolPolicy> closed = ConnectorToolPolicies.find(manifest, SAVE_TOOL).map(policy -> new ToolPolicy(policy.risk(),
+            policy.approval() == ToolApproval.NONE ? ToolApproval.REQUIRED : policy.approval(), policy.title(), false, policy.identifiers()));
+        return ToolPolicyDecision.decide(ConnectionStatus.READY, true, manifest.schema(), closed, false,
+            argsJson.getBytes(StandardCharsets.UTF_8).length, CheckBoundary.NOT_CHECK);
     }
 
 
@@ -233,19 +243,23 @@ public class ContentDraftSaveApproval {
         if (executable.isEmpty()) {
             throw new ContentDraftRefusal(ConnectorAction.NOT_EXECUTABLE);
         }
-        if (!prepared.startSupported() || prepared.stamp() == null || prepared.manifest() == null
-            || decide(prepared.manifest(), executable.get()).isEmpty()) {
+        if (!prepared.startSupported() || prepared.stamp() == null || prepared.manifest() == null) {
             throw new ContentDraftRefusal(ConnectorAction.NOT_EXECUTABLE);
+        }
+        ToolPolicyDecision judged = judge(prepared.manifest(), executable.get());
+        if (judged.decision() == ActionDecision.DENIED) {
+            // 실행 직전의 다시 판정과 같은 기준으로 정책 막음과 일시 장애를 나눈다(work-tree 설계 「까닭 코드 나누기(PR1)」)
+            throw new ContentDraftRefusal(ConnectorAction.refusalOf(judged.denyReason()));
         }
         ContentDraftSnapshotInput input;
         try {
             input = snapshots.requireCurrentSnapshotParticipant(user, prepared.conversationId(), prepared.snapshotId());
         } catch (ApiException ex) {
-            throw new ContentDraftRefusal("stale");
+            throw new ContentDraftRefusal(ConnectorAction.DRAFT_STALE);
         }
         // 준비한 catalog 정책 지문까지 preview 때와 같아야 한다. 현재 DB 판은 참가 함수가 확인했다.
         if (!input.binding().equals(prepared.stamp())) {
-            throw new ContentDraftRefusal("stale");
+            throw new ContentDraftRefusal(ConnectorAction.DRAFT_STALE);
         }
         UUID jobId = UUID.randomUUID();
         // 저장 클릭 전에 작업 기록을 쓴다. 실패하면 이 예약이 되돌려지고 저장을 시작하지 않는다(ADR-20261203 / work-log).
@@ -277,10 +291,10 @@ public class ContentDraftSaveApproval {
         if (ContentDraftRefusal.EXPIRED.equals(code)) {
             action.expire(now);
         } else {
-            action.refuse(ConnectorAction.TASK_STOPPED.equals(code) ? ConnectorAction.TASK_STOPPED : ConnectorAction.NOT_EXECUTABLE, now);
+            action.refuse(REFUSAL_CODES.contains(code) ? code : ConnectorAction.NOT_EXECUTABLE, now);
         }
-        // 거절은 작업 기록을 남기기 전에 정해지므로 채울 줄이 없다.
-        job.stale(code.equals("stale") ? ErrorCode.CONTENT_DRAFT_STALE.name() : ConnectorAction.NOT_EXECUTABLE);
+        // 거절은 작업 기록을 남기기 전에 정해지므로 채울 줄이 없다. job 의 오류 코드는 화면 문구를 고르는 값이라 원고 바뀜과 그 밖만 나눈다.
+        job.stale(code.equals(ConnectorAction.DRAFT_STALE) ? ErrorCode.CONTENT_DRAFT_STALE.name() : ConnectorAction.NOT_EXECUTABLE);
         snapshotRows.save(snapshot);
         return actions.save(action);
     }

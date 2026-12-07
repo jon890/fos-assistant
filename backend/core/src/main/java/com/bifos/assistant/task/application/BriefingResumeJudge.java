@@ -59,6 +59,8 @@ public class BriefingResumeJudge {
      */
     static final Duration SCAN_MARGIN = Duration.ofDays(7);
     static final String ACTION = "action:";
+    /** 모음에 없는 멈춤을 다시 볼 때 멈춘 때로 삼는 앞 폭이다. 탭의 7일 창에 브리핑 기록을 보는 하루를 더한다. */
+    private static final Duration SETTLED_SCAN = Duration.ofDays(8);
     private static final String ASK = "ask:";
     private static final String QUESTION = "question:";
     private static final int VERSION_LIMIT = 50;
@@ -142,7 +144,12 @@ public class BriefingResumeJudge {
      * @param unresumable 이어 갈 수 없다고 이미 본 열린 넘기기의 열쇠
      */
     public ResumeVerdict judgeStored(CurrentUser user, ResumeFound found, Instant now, Set<String> unresumable) {
-        ResumeItems.Item item = found.item();
+        return judgeStored(user, found.item(), now, unresumable);
+    }
+
+
+    /** {@link #judgeStored(CurrentUser, ResumeFound, Instant, Set)} 와 같되 일만 받는다. 맡길 일 탭의 카드처럼 브리핑 답이 없는 일을 판정한다. */
+    public ResumeVerdict judgeStored(CurrentUser user, ResumeItems.Item item, Instant now, Set<String> unresumable) {
         if (item.resumedAt() != null) {
             return ResumeVerdict.of(ResumeOutcome.ALREADY_RUNNING);
         }
@@ -177,6 +184,20 @@ public class BriefingResumeJudge {
     }
 
 
+    /**
+     * 모음에 없는 멈춤 하나의 풀린 까닭이다(docs/features/agent/task-catalog/design.md 의 「이어 하기(PR3)」 1번). 숨겼거나 다른 곳에서 다시 시켰거나 이미 풀린
+     * 멈춤이라 다시 시키지도 카드로 가지도 않는다. 그만둔 일은 {@code STOPPED}, 끝난 일은 {@code FINISHED}, 그 밖은 {@code ALREADY_RUNNING} 이다. CDP 를
+     * 부르지 않는다.
+     *
+     * @param conversationId 요청자의 기록에서 찾은 그 멈춤의 대화
+     */
+    public ResumeOutcome settledOutcome(CurrentUser user, String key, Long conversationId, Instant now) {
+        ResumeItems.Item item = new ResumeItems.Item(key, List.of(key), key, conversationId, null, now.minus(SETTLED_SCAN), null, List.of());
+        ResumeOutcome outcome = judgeStored(user, item, now, Set.of()).outcome();
+        return outcome == ResumeOutcome.STOPPED || outcome == ResumeOutcome.FINISHED ? outcome : ResumeOutcome.ALREADY_RUNNING;
+    }
+
+
     /** 멈춤 열쇠 가운데 승인과 넘기기 줄의 공개 번호다. */
     static List<UUID> actionIds(Collection<String> keys) {
         return keys.stream().filter(key -> key.startsWith(ACTION)).map(key -> UUID.fromString(key.substring(ACTION.length()))).toList();
@@ -196,7 +217,7 @@ public class BriefingResumeJudge {
             return switch (revisit.state()) {
                 case CONVERSATION_GONE, CARD_STOPPED -> Branch.STOPPED;
                 case FAILED, UNATTENDED, LATER_SUCCEEDED -> Branch.FINISHED;
-                case RUNNING, ANSWERED, EXPIRED_CONTINUED, OPEN -> Branch.RUNNING;
+                case RUNNING, ANSWERED, EXPIRED_CONTINUED, RELEASED_CONTINUED, OPEN -> Branch.RUNNING;
             };
         }
         if (key.startsWith(ACTION)) {

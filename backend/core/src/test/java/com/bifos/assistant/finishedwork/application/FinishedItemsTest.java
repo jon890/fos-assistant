@@ -30,8 +30,8 @@ class FinishedItemsTest {
     void contentDraftApprovals() {
         FinishedApproval saved = draft(ActionStatus.SUCCEEDED, FROM.plusSeconds(10));
         FinishedApproval unknown = draft(ActionStatus.UNKNOWN, FROM.plusSeconds(20));
-        FinishedItems items = new FinishedItems(ZoneId.of("Asia/Seoul"), FROM, Map.of(ANSWER, ANSWER), Set.of(ANSWER),
-            Map.of(ROOM, new ConversationFact(ROOM, UUID.randomUUID(), ConversationPurpose.ROOM, false)), Map.of(), Map.of());
+        FinishedItems items = new FinishedItems(ZoneId.of("Asia/Seoul"), FROM, FROM.plusSeconds(7 * 86400), Map.of(ANSWER, ANSWER), Set.of(ANSWER),
+            Map.of(ROOM, new ConversationFact(ROOM, UUID.randomUUID(), ConversationPurpose.ROOM, false)), Map.of(), Map.of(), Map.of());
 
         List<FinishedItem> found = items.build(List.of(), List.of(), List.of(saved, unknown), List.of());
 
@@ -44,7 +44,7 @@ class FinishedItemsTest {
 
 
     private static FinishedApproval draft(ActionStatus status, Instant executedAt) {
-        return new FinishedApproval(UUID.randomUUID(), ANSWER, ROOM, "naver-blog", "네이버 블로그", "save_draft", "원고 저장", ToolRisk.WRITE,
-            status, executedAt, true, null);
+        return new FinishedApproval(executedAt.toEpochMilli(), UUID.randomUUID(), ANSWER, ROOM, "naver-blog", "네이버 블로그", "save_draft",
+            "원고 저장", ToolRisk.WRITE, status, null, executedAt, true, null);
     }
 }

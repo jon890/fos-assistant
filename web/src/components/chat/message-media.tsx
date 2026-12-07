@@ -1,6 +1,12 @@
 "use client";
 
 import { FileText, Reply } from "lucide-react";
+import { PhotoViewer } from "@/components/media/photo-viewer";
+import {
+  closePhoto,
+  openPhoto,
+  useOpenPhoto,
+} from "@/components/media/open-photo";
 import { useReplyMenu } from "./reply-menu";
 import { describeError } from "@/components/error-message";
 import { artifactNames } from "@/lib/artifact-name";
@@ -23,9 +29,37 @@ export function AttachmentGallery({
   /** 사진 한 장을 집는다(스펙 chat-reference REQ1). 넓은 화면은 사진 위 단추, 휴대폰은 길게 누르기다 */
   onReply?(attachmentId: number): void;
 }) {
+  // 열린 사진은 말풍선 밖에 둔다. 답이 끝나 말풍선이 새로 만들어져도 보기가 닫히지 않는다. 첨부 번호는 그대로다.
+  const scope = `attachment:${conversationId}`;
+  const openKey = useOpenPhoto(scope);
+  // 큰 보기에서는 이 메시지의 볼 수 있는 사진끼리 넘긴다(스펙 workspace REQ27, DECISION38).
+  const photos = attachments.filter(
+    (attachment) => attachment.visible && isPhotoType(attachment.contentType),
+  );
+  const openIndex = photos.findIndex(
+    (attachment) => String(attachment.id) === openKey,
+  );
   if (attachments.length === 0 || conversationId === null) return null;
+  const url = (id: number) =>
+    `/api/chat/conversations/${conversationId}/attachments/${id}`;
   return (
     <div className="mt-2 flex flex-wrap gap-2">
+      {openIndex >= 0 ? (
+        // 사용자가 보낸 사진은 제목 자리에 원래 파일 이름을 보이고 내려받기만 둔다(스펙 workspace DECISION46).
+        <PhotoViewer
+          testId="message-attachment-viewer"
+          photos={photos.map((attachment) => ({
+            key: String(attachment.id),
+            src: url(attachment.id),
+            title: attachment.originalName,
+            downloadHref: url(attachment.id),
+            downloadName: attachment.originalName,
+          }))}
+          index={openIndex}
+          onIndexChange={(next) => openPhoto(scope, String(photos[next].id))}
+          onClose={closePhoto}
+        />
+      ) : null}
       {attachments.map((attachment) =>
         attachment.visible && !isPhotoType(attachment.contentType) ? (
           // 문서는 펼치지 않고 내려받기 칩으로만 보인다
@@ -40,6 +74,7 @@ export function AttachmentGallery({
             key={attachment.id}
             conversationId={conversationId}
             attachment={attachment}
+            onOpen={() => openPhoto(scope, String(attachment.id))}
             onReply={onReply ? () => onReply(attachment.id) : undefined}
             copyText={copyText}
           />
@@ -62,11 +97,14 @@ export function AttachmentGallery({
 function Photo({
   conversationId,
   attachment,
+  onOpen,
   onReply,
   copyText,
 }: {
   conversationId: string;
   attachment: MessageAttachment;
+  /** 큰 사진 보기를 연다. 새 탭으로 나가지 않는다(스펙 workspace DECISION37) */
+  onOpen(): void;
   onReply?(): void;
   copyText: string;
 }) {
@@ -77,7 +115,12 @@ function Photo({
       {...menu.bind}
       className={`group/photo relative ${menu.bind.className}`}
     >
-      <a href={url} target="_blank" rel="noreferrer">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`${attachment.originalName} 크게 보기`}
+        className="block rounded-md"
+      >
         <img
           data-testid="message-attachment"
           src={url}
@@ -85,7 +128,7 @@ function Photo({
           loading="lazy"
           className="h-24 w-24 rounded-md border border-border object-cover"
         />
-      </a>
+      </button>
       {onReply ? (
         <button
           type="button"

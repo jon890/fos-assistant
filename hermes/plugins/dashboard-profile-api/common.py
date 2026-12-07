@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import datetime
+import json
 import logging
 import os
 import pathlib
@@ -167,3 +169,15 @@ def _env_line(key: str, value: str) -> str:
     if value and ("#" in value or '"' in value or "'" in value or any(ch.isspace() for ch in value)):
         value = '"%s"' % value.replace("\\", "\\\\").replace('"', '\\"')
     return "%s=%s\n" % (key, value)
+
+
+def _write_managed_marker(profile_dir: pathlib.Path) -> None:
+    marker = profile_dir / MANAGED_MARKER
+    marker.write_text(
+        json.dumps({
+            "created_by": "fos-assistant-control-plane",
+            "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        }) + "\n",
+        encoding="utf-8",
+    )
+    os.chmod(marker, 0o644)

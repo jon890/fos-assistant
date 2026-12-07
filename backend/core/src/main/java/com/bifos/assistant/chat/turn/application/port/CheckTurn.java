@@ -56,6 +56,12 @@ public interface CheckTurn {
     boolean holdPendingOnStop();
 
 
+    /** 하루 정리 실행이면 그 실행이 다루는 collection 이다. 조립이 이 collection 하나의 개인 기억만 넣는다. 다른 살펴보기는 null 이다. */
+    default String memoryCollection() {
+        return null;
+    }
+
+
     /** 지시문 끝에 맡길 수 있는 에이전트 구역을 넣을지다. 다른 에이전트에 맡기는 아침 브리핑만 참이다. */
     default boolean delegates() {
         return false;
