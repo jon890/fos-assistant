@@ -269,10 +269,6 @@ paths:
     $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1archive'
   /api/v1/memories/{id}/restore:
     $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1restore'
-  /api/v1/memories/{id}/accept:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1accept'
-  /api/v1/memories/{id}/reject:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1reject'
   /api/v1/memory-captures/{id}/undo:
     $ref: './memory.yaml#/paths/~1api~1v1~1memory-captures~1{id}~1undo'
   /api/v1/memory-collections:

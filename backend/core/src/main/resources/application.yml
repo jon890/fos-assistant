@@ -129,6 +129,11 @@ assistant:
     backfill: ${ASSISTANT_DATA_ENCRYPTION_BACKFILL:SEAL}
     backfill-cron: ${ASSISTANT_DATA_ENCRYPTION_BACKFILL_CRON:40 * * * * *}
     backfill-batch: ${ASSISTANT_DATA_ENCRYPTION_BACKFILL_BATCH:200}
+  memory-organize:
+    # 하루 정리 실행기를 돌릴지다. fos-ctx 가 바깥 안전 목록 도구를 묻는 버전으로 배포된 뒤 켠다
+    enabled: ${ASSISTANT_MEMORY_ORGANIZE_ENABLED:false}
+    # 한 시간마다 정리가 필요한 사용자의 collection 하나를 연다
+    cron: ${ASSISTANT_MEMORY_ORGANIZE_CRON:0 41 * * * *}
   task-knowledge:
     # 목록을 열 때 오래 쓰지 않은 요령, 같은 사이트의 겹침, 이어진 실패를 확인한다.
     stale-days: 90

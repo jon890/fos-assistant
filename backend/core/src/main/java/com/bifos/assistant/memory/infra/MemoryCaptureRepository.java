@@ -46,6 +46,10 @@ public interface MemoryCaptureRepository extends JpaRepository<MemoryCapture, Lo
     Optional<MemoryCapture> findFirstByMemoryIdAndKindOrderByIdDesc(Long memoryId, MemoryCaptureKind kind);
 
 
+    /** 그 실행들이 남긴 기록이다. 하루 정리의 하루 상한을 센다. */
+    List<MemoryCapture> findByExecutionIdIn(Collection<Long> executionIds);
+
+
     /** 그 기억의 되돌리지 않은 그 종류 기록이다. 대화의 지우기 대기와 출처별 지우기의 대기를 나눈다. */
     List<MemoryCapture> findByMemoryIdAndKindAndUndoneAtIsNull(Long memoryId, MemoryCaptureKind kind);
 
