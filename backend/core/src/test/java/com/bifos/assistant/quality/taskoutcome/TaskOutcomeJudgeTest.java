@@ -72,6 +72,7 @@ class TaskOutcomeJudgeTest {
         assertThat(TaskOutcomeJudge.endEvent(signals(null, null), null, null, null)).isEmpty();
     }
 
+
     @Test
     @DisplayName("멈춤 카드가 열린 채 기다림이 끝나 실패와 같은 시각에 UNAVAILABLE 로 닫혀도 사람에게 넘김이고 끝은 실패 시각이다")
     void endedWaitStaysHandedOff() {
