@@ -392,6 +392,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        '500':
+          description: 이어 하기 메시지를 대기 줄에 저장하기 전에 문제가 생겼다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/briefing/resume
   /api/v1/briefing/connectors/{connectorId}:
     put:

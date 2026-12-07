@@ -528,7 +528,7 @@ components:
           description: 지난 선택 카드에 한 답이면 그 카드를 담은 답 번호다
     PendingQueueView:
       type: object
-      description: 대기 메시지를 저장한 응답에서만 added 에 방금 더한 글을 보낸다
+      description: 대기 줄에 글을 더한 응답은 그 글이 이미 줄에서 빠졌어도 added 에 담아 돌려준다
       required:
       - held
       - items

@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.attention.application.AttentionControlService;
@@ -136,11 +137,13 @@ class ProactiveResponseContractTest {
     void resumedBriefingIncludesPendingMessages() throws Exception {
         var message = new PendingMessage(1L, "멈춘 작업을 이어 해 줘", NOW);
         when(resumes.resume(USER, 1L, "r1"))
-            .thenReturn(new ResumeAnswer(ResumeOutcome.RESUMED, null, new PendingQueue(false, List.of(message), null)));
+            .thenReturn(new ResumeAnswer(ResumeOutcome.RESUMED, null, new PendingQueue(false, List.of(message), message)));
 
         mvc.perform(post("/api/v1/briefing/resume")
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"messageId\":1,\"itemId\":\"r1\"}"))
-            .andExpect(status().isOk());
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.queue.added.id").value(1))
+            .andExpect(jsonPath("$.target").doesNotExist());
     }
 }
