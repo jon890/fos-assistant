@@ -10,7 +10,7 @@
 
 - Date: 2026-11-12
 - **decision-type**: `architecture`
-- **현재 규칙의 원본**: 설계 [`docs/features/browser/user-browser/design.md`](../../../../docs/features/browser/user-browser/design.md) 의 "인터페이스와 데이터", 스펙 [`spec.md`](../../../../docs/features/browser/user-browser/spec.md) 의 REQ1~REQ6(사용자 확인 2026-11-12), 기능 파일 [`docs/features/browser/user-browser/README.md`](../../../../docs/features/browser/user-browser/README.md) 의 "대화 위 화면"
+- **현재 규칙의 원본**: 설계 [`docs/features/browser/user-browser/design.md`](../../../../docs/features/browser/user-browser/design.md) 의 "인터페이스와 데이터", 스펙 [`spec.md`](../../../../docs/features/browser/user-browser/spec.md) 의 REQ1~REQ6(사용자 확인 2026-11-12), 기능 파일 [`docs/features/browser/user-browser/README.md`](../../../../docs/features/browser/user-browser/flow.md) 의 "대화 위 화면"
 - **결정**: 화면 넘기기 카드의 "내 브라우저 열기" 는 대화 화면의 옆 패널(작업 과정, 결과물과 같은 자리, 1024px 보다 좁으면 전체 폭 시트)에 그 탭의 `BrowserScreen` 을 띄운다. 보고 있는 대화에 새 카드가 생기거나 넘기기 알림으로 들어오면 패널이 저절로 열리고, 패널 안의 "다 했어요" 가 패널을 닫고 정해 둔 글을 보낸다. 넘긴 탭의 주소가 바뀌면 끝났는지 묻기만 하고 보내지 않는다.
 - **대체된 부분**: 새 카드가 생길 때 패널을 저절로 여는 것은 사용자 결정(2026-12-02)으로 없앴다. 지금은 카드의 단추와 넘기기 알림으로만 연다.
 - **대체하는 것**: [ADR-20261111 / connector-handoff](../../../../docs/adr/ADR-20261111-connector-handoff.md) 의 "카드" 행 가운데 "'내 브라우저 열기' 는 그 탭을 고른 채 새 창을 열고" 를 대체한다. 새 창은 패널 머리의 "새 창으로 열기" 로 남는다. 넘기기의 나머지 계약은 그 ADR 그대로다.

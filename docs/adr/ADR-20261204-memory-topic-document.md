@@ -4,7 +4,7 @@
 - Date: 2026-12-04
 - **decision-type**: `architecture`
 - **areas**: `memory`, `data`
-- **현재 규칙의 원본**: [기억 저장 기준 스펙](../features/memory/memory-capture-rules/spec.md) 의 DECISION27, DECISION44, DECISION48 과 [설계](../features/memory/memory-capture-rules/design.md) 의 "책임과 경계" 의 주제 문서 범위, "주제 문서 한 꼴", "합치기". 구현한 뒤에는 [기억](../features/memory/memory/README.md) 의 "요약 구역", "기억 화면", "합치기"
+- **현재 규칙의 원본**: [기억 저장 기준 스펙](../features/memory/memory-capture-rules/spec.md) 의 DECISION27, DECISION44, DECISION48 과 [설계](../features/memory/memory-capture-rules/design.md) 의 "책임과 경계" 의 주제 문서 범위, "주제 문서 한 꼴", "합치기". 구현한 뒤에는 [기억](../features/memory/memory/flow.md) 의 "요약 구역", "기억 화면", "합치기"
 - [ADR-20261008 / memory-facts](ADR-20261008-memory-facts.md) 의 요약 구역 대상(요약이 있는 개인 기억)을 넓히고, [ADR-20261203 / personal-knowledge](ADR-20261203-personal-knowledge.md) 의 "지식 문서는 제목만 넣는다" 를 바꾼다. [ADR-20261202 / memory-supersede](ADR-20261202-memory-supersede.md) 의 "옛 기억은 지우지 않고 대체 표시로 남긴다" 를 합치기에 한해 바꾼다. 아직 구현하지 않았다.
 
 ### 결정

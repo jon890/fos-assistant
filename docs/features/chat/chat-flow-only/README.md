@@ -27,7 +27,7 @@ covers: `web/src/components/chat/use-conversation-todo.tsx`, `web/src/components
 ## 대화 흐름의 카드로 가기
 
 위 막대의 "확인할 일 N건" 과 "맡긴 일 N건 진행 중" 은 1건이고 그것이 맡긴 일 카드면 그 카드로 간다. 그 밖에는 대화 흐름의 맨 위 카드로 간다.
-승인 알림(`?todo=open`)과 살펴보기의 넘기기 알림(`?handoff=<다른 대화 번호>`)으로 들어오면 메시지와 카드를 다 읽은 뒤 맨 위 카드로 간다(`use-flow-entry.ts`). 기본 대화 자신의 넘기기 알림은 가장 최근 넘기기 카드로 가서 원격 화면을 펼친다([사용자 브라우저](../../browser/user-browser/README.md) 의 "대화 위 화면").
+승인 알림(`?todo=open`)과 살펴보기의 넘기기 알림(`?handoff=<다른 대화 번호>`)으로 들어오면 메시지와 카드를 다 읽은 뒤 맨 위 카드로 간다(`use-flow-entry.ts`). 기본 대화 자신의 넘기기 알림은 가장 최근 넘기기 카드로 가서 원격 화면을 펼친다([사용자 브라우저](../../browser/user-browser/flow.md) 의 "대화 위 화면").
 
 찾는 카드는 승인 카드, 넘기기 카드, 진행 중이거나 확인 필요인 맡긴 일 카드, 답을 기다리는 질문 카드, 살펴보기에서 기다리는 카드다. 표시는 `data-approvals-in-flow` 와 `data-flow-todo` 다.
 대상 카드 하나로 갈 수도 있다(`scrollToFlowTodo` 의 대상). 넘기기 카드는 `data-handoff-open`(로그인과 연결 카드는 카드 틀의 `data-handoff-card`), 승인 카드는 `data-approval-open`(묶음 안 카드와 맡긴 일 카드 안 카드 포함), 다른 대화에서 기다리는 것은 그 대화 줄, 선택 카드는 그 답 안 카드 순번(`data-ask-index`), 맡은 에이전트의 질문 카드는 물은 실행 번호(`data-ask-id`)다. 아침 브리핑의 [이어 하기] 가 살아 있는 승인과 넘기기, 선택 카드, 질문 카드, 다른 대화의 줄로 갈 때 쓴다([어제 멈춘 일 짚기](../../proactive/resume-yesterday/README.md)).

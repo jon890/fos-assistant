@@ -393,7 +393,7 @@ provider와 모델을 고르는 순서는 [Hermes 계약의 "Runs 응답과 사�
 | --- | --- |
 | 1 | 공통 답변 지침(`ContextAssembler.withResponseInstructions`). 실행 범위마다 넣는 것은 [`docs/features/chat/answer-quality/README.md`](../../docs/features/chat/answer-quality/README.md#지침) 의 「지침」 이 갖는다 |
 | 2 | 「# 기억」 지침. `memory_remember` 를 받는 실행에만 붙는다 |
-| 3 | Memory 문맥. 층과 그 순서는 [`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/README.md) 의 「범위와 조립」 이 갖는다 |
+| 3 | Memory 문맥. 층과 그 순서는 [`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/flow.md) 의 "범위와 조립" 이 갖는다 |
 | 4 | 묻는 형식 안내(`chat/turn/application/AskFormat`). 사용자가 직접 답하는 대화 실행에만 붙는다 |
 | 5 | 이 turn 에만 붙는 지시(`TurnIntent`). 다시 생성, 결과 전달, 예약 작업, 먼저 살펴보기가 저마다 지시를 붙인다 |
 | 6 | 오늘 날짜 줄(`TurnDate`). 대화 실행에만 붙는다 |
@@ -401,7 +401,7 @@ provider와 모델을 고르는 순서는 [Hermes 계약의 "Runs 응답과 사�
 3 만 Memory 의 글자 상한 안에서 고르는 몫이고, 나머지는 상한과 따로 붙는다.
 묻는 형식은 `web/src/lib/ask.ts` 가 카드로 읽는다. 둘이 같은 형식을 말해야 한다.
 
-3 에 어느 항목이 드는지는 [`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/README.md) 의 「에이전트의 실행에 보이는 항목」 이 갖는다.
+3 에 어느 항목이 드는지는 [`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/flow.md) 의 "에이전트의 실행에 보이는 항목" 이 갖는다.
 
 ### 문맥 조립
 

@@ -8,7 +8,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/connector/handoff/applic
 
 ## 요구
 
-스펙의 PR1(넘기기를 그 카드로만 닫기), PR2(맡긴 일 카드와 "맡긴 일 N건", 위쪽 안내), PR3(카드의 갱신 문구)를 모두 구현했다. 그 가운데 입력창 위 "맡긴 일 N건" 과 위쪽 "확인할 일 N건" 안내는 [기본 대화 하나 스펙](../single-chat-ui/spec.md) DECISION45 가 위 막대의 한 줄로 바꿨고, 대화 목록과 새 대화 화면(스펙 DECISION7)은 같은 스펙의 DECISION1 이 없앴다. 그 밖의 지금 동작은 [에이전트 팀](../../agent/agent-team/flow.md) 의 "대화방", [사용자 브라우저](../../browser/user-browser/README.md) 의 "대화 위 화면", [지금 화면과 알림, 할 일](../../proactive/attention/README.md) 이 갖는다.
+스펙의 PR1(넘기기를 그 카드로만 닫기), PR2(맡긴 일 카드와 "맡긴 일 N건", 위쪽 안내), PR3(카드의 갱신 문구)를 모두 구현했다. 그 가운데 입력창 위 "맡긴 일 N건" 과 위쪽 "확인할 일 N건" 안내는 [기본 대화 하나 스펙](../single-chat-ui/spec.md) DECISION45 가 위 막대의 한 줄로 바꿨고, 대화 목록과 새 대화 화면(스펙 DECISION7)은 같은 스펙의 DECISION1 이 없앴다. 그 밖의 지금 동작은 [에이전트 팀](../../agent/agent-team/flow.md) 의 "대화방", [사용자 브라우저](../../browser/user-browser/flow.md) 의 "대화 위 화면", [지금 화면과 알림, 할 일](../../proactive/attention/README.md) 이 갖는다.
 
 ### 넘기기 카드가 닫히는 때
 
@@ -25,7 +25,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/connector/handoff/applic
 
 ### 맡긴 일 카드
 
-맡긴 지 30초를 넘기거나 넘기기, 승인이 생긴 일은 그 일을 맡긴 답 아래에 카드 하나로 보인다. 진행 중과 확인 필요 카드는 맡은 에이전트의 마지막 중간 안내나 도구 문구 한 줄을 두고, 상태 옆에 "N분째" 를 보인다(화면이 1분마다 다시 그리고 서버를 다시 부르지 않는다). 맡길 때 작업 이름(`title`)을 받았으면 머리에 "○○에게 맡긴 일" 대신 그 이름을 보인다. 보이는 모습은 [채팅](../chat/README.md) 의 "맡긴 일 카드", 위 막대 한 줄과 옆 패널은 [사용자 브라우저](../../browser/user-browser/README.md) 의 "대화 위 화면", 상태 모델은 [설계](design.md) 의 "맡긴 일 카드의 상태 모델" 과 "갱신 문구(PR3)" 가 갖는다.
+맡긴 지 30초를 넘기거나 넘기기, 승인이 생긴 일은 그 일을 맡긴 답 아래에 카드 하나로 보인다. 진행 중과 확인 필요 카드는 맡은 에이전트의 마지막 중간 안내나 도구 문구 한 줄을 두고, 상태 옆에 "N분째" 를 보인다(화면이 1분마다 다시 그리고 서버를 다시 부르지 않는다). 맡길 때 작업 이름(`title`)을 받았으면 머리에 "○○에게 맡긴 일" 대신 그 이름을 보인다. 보이는 모습은 [채팅](../chat/README.md) 의 "맡긴 일 카드", 위 막대 한 줄과 옆 패널은 [사용자 브라우저](../../browser/user-browser/flow.md) 의 "대화 위 화면", 상태 모델은 [설계](design.md) 의 "맡긴 일 카드의 상태 모델" 과 "갱신 문구(PR3)" 가 갖는다.
 
 카드에서 대화로 가거나 "결과 보기", "다시 맡기기"를 눌렀는데 그 답이나 결과를 아직 받지 않았으면, 실행 번호나 메시지 번호로 그 주변 기록을 받아 연다([대화 기록 나눠 불러오기](../chat-paging/README.md)).
 
