@@ -164,6 +164,30 @@ export function fetchTaskOutcomes(weeks = 8): Promise<Response> {
   });
 }
 
+/**
+ * 한 주(서비스 시간대 월요일 시작)에 시작한 실행 가운데 화면 도구를 쓴 실행의 값이다.
+ * `undecided` 는 이름을 모르는 중계 호출 때문에 판정하지 못한 실행 수이고 `runs` 에 들지 않는다. `rate` 는 `runs` 가 0 이면 null 이다.
+ */
+export type BrowserGuideWeek = {
+  weekStart: string;
+  runs: number;
+  readFirst: number;
+  undecided: number;
+  rate: number | null;
+  guideChangeDates: string[];
+};
+
+/** 브라우저 공통 요령을 먼저 읽은 비율이다. 모든 그룹을 합친 값이고 실행이 없는 주도 최근 주부터 든다. */
+export type BrowserGuideReport = {
+  weeks: BrowserGuideWeek[];
+};
+
+export function fetchBrowserGuide(weeks = 8): Promise<Response> {
+  return fetch(`/api/admin/quality/browser-guide?weeks=${weeks}`, {
+    cache: "no-store",
+  });
+}
+
 /** 평가 묶음 하나다. 「지금 돌리기」 가 고를 목록이다. */
 export type EvalBundle = {
   id: string;

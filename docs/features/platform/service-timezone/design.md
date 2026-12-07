@@ -44,7 +44,7 @@
 
 ### API
 
-예약 작업 계약은 [`schedule.md`](../../proactive/schedule/README.md) 의 「API(예약 작업)」, 매일 깨우기와 사건 감지 계약은 [`proactive/design.md`](../../proactive/proactive/design.md) 의 「Control Plane API(PR2)」 와 매일 깨우기 절이 갖는다. PR1 이 두 문서를 같이 고친다.
+예약 작업 계약은 [`schedule.md`](../../proactive/schedule/flow.md) 의 "API(예약 작업)", 매일 깨우기와 사건 감지 계약은 [`proactive/design.md`](../../proactive/proactive/design.md) 의 "Control Plane API(PR2)" 와 매일 깨우기 절이 갖는다. PR1 이 두 문서를 같이 고친다.
 
 | 경로 | 요청 | 응답 |
 | --- | --- | --- |

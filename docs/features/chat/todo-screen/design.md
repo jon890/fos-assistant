@@ -218,7 +218,7 @@ flowchart LR
 | PR1 | [기본 대화 하나 스펙](../single-chat-ui/spec.md) 의 REQ3, DECISION4, DECISION34 | 네 곳이 다섯 곳(대화, 할 일, 사용 사례, 연결, 설정)이 되었다는 개정 줄 |
 | PR1 | [`web/docs/code-architecture.md`](../../../../web/docs/code-architecture.md) | 화면 목록에 `/todo`, 화면 틀의 곳 목록과 그림, 곳 표, 너비 표 |
 | PR1 | [따뜻한 동반자 설계](../warm-companion/design.md), [화면 틀 README](../app-shell/README.md) | 네 곳을 적은 줄 |
-| PR1 | [지금 화면과 알림, 할 일](../../proactive/attention/README.md) 의 "할 일" 절 | "할 일 더하기" 가 "할 일" 화면에도 있다. 사용자의 닫은 할 일을 완료한 일이 읽는다 |
+| PR1 | [지금 화면과 알림, 할 일](../../proactive/attention/flow.md) 의 "할 일" 절 | "할 일 더하기" 가 "할 일" 화면에도 있다. 사용자의 닫은 할 일을 완료한 일이 읽는다 |
 | PR1 | 이 기능의 README | 지금 동작과 `covers:` |
 | PR2 | [기본 대화 하나 스펙](../single-chat-ui/spec.md) 의 DECISION53, DECISION19 와 [그 설계](../single-chat-ui/design.md) 의 DECISION36 | "할 일" 단추와 옆 패널 시트가 없어졌다는 개정 줄 |
 | PR2 | [확인할 카드는 대화 흐름에 두기](../chat-flow-only/spec.md) 의 REQ6 과 [그 README](../chat-flow-only/README.md) 의 "옆 패널 할 일 탭" 절, 카드 자리 표의 옆 패널 칸 | 개정 줄과 지금 동작 |

@@ -276,7 +276,7 @@ public class McpBrowserTabTools {
             return null;
         }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), read.site());
-        taskKnowledgeTrail.visitHost(caller.executionId(), read.site());
+        taskKnowledgeTrail.visitScreen(caller.executionId(), read.site());
         runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), tabId, read.site());
         return read;
     }
@@ -305,14 +305,14 @@ public class McpBrowserTabTools {
         if (!click.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), click.site());
             if (click.status() == PageClick.Status.CLICKED) {
-                taskKnowledgeTrail.visitHost(caller.executionId(), click.site());
+                taskKnowledgeTrail.visitScreen(caller.executionId(), click.site());
             }
             runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), tabId, click.site());
         }
         String status = click.status().name().toLowerCase(Locale.ROOT);
         return switch (click.status()) {
             case CLICKED -> McpToolService.success(JSON.writeValueAsString(Map.of("status", "ok", "site", click.site(),
-                "message", "눌렀다. 바뀐 화면은 browser_page_read 로 다시 읽는다.")));
+                "message", "눌렀다.")));
             case WRITE_REQUIRED -> McpToolService.jsonFailure(Map.of("status", status, "message",
                 "쓰기 단계다. 같은 ref 로 browser_page_act 를 부른다."),
                 ToolFailureText.alternative(status, "같은 ref 로 browser_page_act 를 불러 조작한 뒤 화면을 확인한다"));
@@ -401,7 +401,7 @@ public class McpBrowserTabTools {
             if (opened.isEmpty()) {
                 return McpBrowserActPlan.readFailure(PageReadStatus.BROWSER_STOPPED);
             }
-            taskKnowledgeTrail.visitHost(caller.executionId(), site);
+            taskKnowledgeTrail.visitScreen(caller.executionId(), site);
             runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), opened.get(), site);
             Map<String, Object> body = new LinkedHashMap<>(Map.of("status", "ok", "tab_id", opened.get(), "site", site));
             if (started.restarted()) {

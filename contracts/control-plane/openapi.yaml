@@ -433,6 +433,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1scenario-runs~1{publicId}'
   /api/v1/admin/quality/scenarios:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1scenarios'
+  /api/v1/admin/quality/browser-guide:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1browser-guide'
   /api/v1/admin/quality/task-outcomes:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1task-outcomes'
   /api/v1/admin/secrets:

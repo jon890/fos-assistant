@@ -74,6 +74,7 @@ async function fakeScenarios(page: Page, runs: () => unknown[]): Promise<void> {
   await page.route("**/api/admin/quality/task-outcomes**", (route) =>
     route.fulfill({ status: 200, json: { weeks: 8, connectors: [] } }),
   );
+  await page.route("**/api/admin/quality/browser-guide**", (route) => route.fulfill({ status: 200, json: { weeks: [] } }));
   await page.route("**/api/admin/quality/evaluation-user", (route) => route.fulfill({ status: 200, json: READY }));
   await page.route("**/api/admin/quality/checks", (route) => route.fulfill({ status: 200, json: { items: [], nextCursor: null } }));
   await page.route("**/api/admin/quality/eval-bundles", (route) => route.fulfill({ status: 200, json: [] }));
