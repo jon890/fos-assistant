@@ -1,0 +1,297 @@
+package com.bifos.assistant.proactive;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.room.application.RoomConversations;
+import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;
+import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
+import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.taskcatalog.application.SuggestionCards;
+import com.bifos.assistant.taskcatalog.application.SuggestionMorningRunner;
+import com.bifos.assistant.taskcatalog.application.dto.SuggestionStart;
+import com.bifos.assistant.taskcatalog.application.dto.SuggestionsView;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
+import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/**
+ * 맡길 일 탭의 비서 제안(docs/features/agent/task-catalog/design.md 의 「제안의 하루와 상태(PR3)」, 「제안 실행(PR3)」, 「제안 결과 받기(PR3)」, 「숨기기와 시작
+ * 기록(PR3)」, 스펙 REQ9, REQ10, REQ11, REQ14, REQ15, REQ17)을 대역 Hermes 로 돌린다. 테스트 시각의 기준은 2026-11-02 09:00(서울)이다. 모든 값은 합성이다.
+ */
+@BackendIntegrationTest
+@LongProactiveCheckTimeouts
+@OverrideProperties("assistant.task-catalog.suggestions.enabled=true")
+class TaskSuggestRunTest extends ProactiveTestSupport {
+
+    private static final String TAX = "연말정산 서류 정리해 드릴게요";
+    private static final String CAR = "자동차 보험 갱신 비교해 드릴게요";
+
+    @Autowired
+    SuggestionCards cards;
+
+    @Autowired
+    SuggestionMorningRunner runner;
+
+    @Autowired
+    HermesConnectorClient connector;
+
+    @Autowired
+    TestPrimaryAgents primaries;
+
+    @Autowired
+    ChatMessageRepository messages;
+
+    @Autowired
+    RoomConversations rooms;
+
+    private CurrentUser user;
+    private Agent primary;
+
+
+    @BeforeEach
+    void prepareSuggest() {
+        when(connector.readToolGuard(anyString())).thenReturn(true);
+        user = newUser();
+        primary = primaries.make(user, newAgent(user));
+    }
+
+
+    @Test
+    @DisplayName("준비 요청은 점검 자리에서 읽기 경계로 제안 실행을 열고, 카드는 봉인 칸에만 남는다. 대화, 알림, 할 일에 줄이 없고 다시 보내도 새로 열지 않는다")
+    void prepareRunsReadOnlyAndSealsCards() throws Exception {
+        answers(suggestions(card(TAX, "life", "knowledge:year-end-tax@2027-01-15"), card(CAR, "money", "mail:m-17")));
+
+        assertThat(cards.state(user)).as("상태 읽기는 실행을 열지 않는다").isEqualTo(SuggestionsView.NONE);
+        assertThat(suggestRows()).isEmpty();
+        assertThat(cards.prepare(user).state()).isEqualTo(SuggestionsView.State.PREPARING);
+        awaitIdle();
+
+        SuggestionsView view = cards.state(user);
+        assertThat(view.state()).isEqualTo(SuggestionsView.State.READY);
+        assertThat(view.cards()).extracting(SuggestedCard::title).containsExactly(TAX, CAR);
+        assertThat(view.cards()).allSatisfy(card -> assertThat(card.id()).matches("[0-9a-f]{32}"));
+        ProactiveCheck check = onlyRow();
+        assertThat(check.writesAllowed()).as("비서 제안은 읽기 경계다").isFalse();
+        assertThat(check.status()).isEqualTo(CheckStatus.SUCCEEDED);
+        assertThat(check.outcome()).isEqualTo(CheckOutcome.FINDINGS);
+        assertThat(check.report()).isNull();
+        assertThat(check.resultText()).isNotNull();
+        if (check.resultKeyId() != null) {
+            assertThat(check.resultText()).as("봉인한 칸에는 카드 글이 평문으로 없다").doesNotContain("연말정산");
+        }
+        assertThat(messages.findByConversationIdOrderByIdAsc(check.conversationId())).as("답, 보고, 무소식 줄이 없다").isEmpty();
+        assertThat(rooms.find(user.id()).map(room -> messages.findByConversationIdOrderByIdAsc(room.id())).orElse(List.of())).isEmpty();
+        assertThat(notificationCount(user)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM follow_up WHERE user_id = ?", Long.class, user.id())).isZero();
+        HermesRunCommand sent = stub().received().getLast();
+        assertThat(sent.instructions()).contains("맡길 일 제안 고르기", "<task-suggestions>", "금액, 계좌와 카드 번호");
+        assertThat(sent.input()).contains("오늘: 2026-11-02 월요일", "life: 생활과 서류", "이어서 하기에 있는 일\n없음");
+
+        assertThat(cards.prepare(user).state()).isEqualTo(SuggestionsView.State.READY);
+        awaitIdle();
+        assertThat(suggestRows()).as("결과를 낸 날은 다시 열지 않는다").hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("블록이 없으면 끝남과 INVALID_RESULT 라 상태가 NONE 이고 준비 요청이 다시 연다. 빈 배열은 NOTHING_NEW 라 그날 다시 열지 않는다")
+    void invalidThenEmpty() throws Exception {
+        answers("고를 것을 찾지 못했다");
+        cards.prepare(user);
+        awaitIdle();
+
+        ProactiveCheck invalid = onlyRow();
+        assertThat(invalid.status()).isEqualTo(CheckStatus.SUCCEEDED);
+        assertThat(invalid.outcome()).isEqualTo(CheckOutcome.INVALID_RESULT);
+        assertThat(invalid.invalidReason()).isEqualTo(CheckInvalidReason.NO_BLOCK);
+        assertThat(messages.findByConversationIdOrderByIdAsc(invalid.conversationId())).as("실패 알림 줄도 없다").isEmpty();
+        assertThat(cards.state(user)).isEqualTo(SuggestionsView.NONE);
+
+        answers(suggestions());
+        assertThat(cards.prepare(user).state()).isEqualTo(SuggestionsView.State.PREPARING);
+        awaitIdle();
+        assertThat(suggestRows()).extracting(ProactiveCheck::outcome).containsExactly(CheckOutcome.INVALID_RESULT, CheckOutcome.NOTHING_NEW);
+        assertThat(cards.state(user)).isEqualTo(SuggestionsView.NONE);
+
+        assertThat(cards.prepare(user)).isEqualTo(SuggestionsView.NONE);
+        awaitIdle();
+        assertThat(suggestRows()).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("숨기면 빠지고 되돌리면 돌아온다. 시작하면 목표 글과 단계를 주고 빠지며, 다음 날 같은 근거는 다시 나오지 않는다. 사건 줄에는 근거 글이 없다")
+    void hideRestoreAndStart() throws Exception {
+        String twice = suggestions(card(TAX, "life", "knowledge:year-end-tax@2027-01-15"), card(CAR, "money", "mail:m-17"));
+        answers(twice);
+        cards.prepare(user);
+        awaitIdle();
+        List<SuggestedCard> shown = cards.state(user).cards();
+        String tax = shown.get(0).id();
+        String car = shown.get(1).id();
+
+        cards.hide(user, tax, "req-1");
+        cards.hide(user, tax, "req-1");
+        assertThat(cards.state(user).cards()).extracting(SuggestedCard::id).containsExactly(car);
+        cards.restore(user, tax);
+        assertThat(cards.state(user).cards()).extracting(SuggestedCard::id).containsExactly(tax, car);
+        SuggestionStart started = cards.start(user, car);
+        assertThat(started.goal()).isEqualTo("메일로 온 안내를 보고 서류를 정리해 줘");
+        assertThat(started.steps()).containsExactly("조건 정하기", "비교하기");
+        assertThat(cards.state(user).cards()).extracting(SuggestedCard::id).containsExactly(tax);
+        assertThatThrownBy(() -> cards.start(user, "0".repeat(32)))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.TASK_SUGGESTION_NOT_FOUND));
+        List<String> keys = jdbc.queryForList("SELECT subject_key FROM decision_feedback_event WHERE user_id = ?", String.class, user.id());
+        assertThat(keys).hasSize(3).allSatisfy(key -> assertThat(key).startsWith("task_catalog_basis:").doesNotContain("year-end", "m-17"));
+
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        answers(twice);
+        assertThat(cards.prepare(user).state()).isEqualTo(SuggestionsView.State.PREPARING);
+        awaitIdle();
+        assertThat(cards.state(user).cards()).as("시작한 근거는 받을 때 빠진다").extracting(SuggestedCard::id).containsExactly(tax);
+        assertThat(stub().received().getLast().input()).contains("자동차 보험 갱신", "사용자가 시작함");
+    }
+
+
+    @Test
+    @DisplayName("남의 제안 번호로 시작, 숨기기, 되돌리기를 부르면 없는 번호와 같은 답이고 아무것도 바뀌지 않는다. 남의 탭에 내 카드가 없다")
+    void othersCannotTouchSuggestions() throws Exception {
+        answers(suggestions(card(TAX, "life", "knowledge:year-end-tax@2027-01-15")));
+        cards.prepare(user);
+        awaitIdle();
+        String id = cards.state(user).cards().getFirst().id();
+        CurrentUser stranger = newUser();
+        primaries.make(stranger, newAgent(stranger));
+
+        assertThat(cards.state(stranger)).isEqualTo(SuggestionsView.NONE);
+        assertThatThrownBy(() -> cards.start(stranger, id))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.TASK_SUGGESTION_NOT_FOUND));
+        cards.hide(stranger, id, null);
+        cards.restore(stranger, id);
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM decision_feedback_event WHERE user_id IN (?, ?)", Long.class, user.id(), stranger.id()))
+            .isZero();
+        assertThat(cards.state(user).cards()).extracting(SuggestedCard::id).containsExactly(id);
+    }
+
+
+    @Test
+    @DisplayName("04:00 작업은 04:00 전과 07:00 뒤에는 돌지 않고, 그날 줄이 없는 사용자만 한 명씩 연다. 평가 전용 사용자는 열지 않는다")
+    void morningRunner() throws Exception {
+        answers(suggestions(card(TAX, "life", "knowledge:year-end-tax@2027-01-15")));
+        CurrentUser evaluation = newUser();
+        primaries.make(evaluation, newAgent(evaluation));
+        jdbc.update("UPDATE app_user SET evaluation = TRUE WHERE id = ?", evaluation.id());
+        var candidates = users.findAllById(List.of(evaluation.id(), user.id()));
+        // 04:00 작업은 어느 사용자든 제안 실행이 돌면 열지 않는다. 같은 DB 를 쓰는 다른 검사가 남긴 도는 줄을 멈춘 것으로 둔다
+        jdbc.update("UPDATE proactive_check SET status = 'STOPPED' WHERE trigger_type = 'TASK_SUGGEST' AND status = 'RUNNING'");
+
+        clock.set(Instant.parse("2026-11-02T18:59:00Z"));
+        assertThat(runner.runFor(candidates)).as("서울 03:59").isFalse();
+        clock.set(Instant.parse("2026-11-02T22:00:00Z"));
+        assertThat(runner.runFor(candidates)).as("서울 07:00").isFalse();
+        clock.set(Instant.parse("2026-11-02T19:01:00Z"));
+        assertThat(runner.runFor(candidates)).as("서울 04:01").isTrue();
+        awaitIdle();
+        assertThat(runner.runFor(candidates)).as("그날 줄이 있는 사용자와 평가 전용 사용자만 남았다").isFalse();
+
+        assertThat(suggestRows()).hasSize(1);
+        assertThat(checks.findAll()).noneMatch(row -> row.userId().equals(evaluation.id()));
+        assertThat(cards.state(user).state()).isEqualTo(SuggestionsView.State.READY);
+    }
+
+
+    @Test
+    @DisplayName("03:59 에 연 줄은 다음 날 04:01 에 그날 줄이 아니라 준비 요청이 다시 연다")
+    void dayTurnsAtFour() throws Exception {
+        answers(suggestions(card(TAX, "life", "knowledge:year-end-tax@2027-01-15")));
+        clock.set(Instant.parse("2026-11-02T18:59:00Z"));
+        cards.prepare(user);
+        awaitIdle();
+        assertThat(cards.state(user).state()).isEqualTo(SuggestionsView.State.READY);
+
+        clock.set(Instant.parse("2026-11-02T19:01:00Z"));
+        assertThat(cards.state(user)).isEqualTo(SuggestionsView.NONE);
+        assertThat(cards.prepare(user).state()).isEqualTo(SuggestionsView.State.PREPARING);
+        awaitIdle();
+        assertThat(suggestRows()).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("제안 실행이 도는 동안 준비 요청은 새로 열지 않고 PREPARING 이며, 단추 살펴보기는 바쁨으로 거절되지 않고 제안 실행은 마지막 살펴보기로 읽히지 않는다")
+    void runningSuggestDoesNotBlockOtherChecks() throws Exception {
+        ProactiveCheck running = checks.save(ProactiveCheck.started(user.id(), primary.id(), rooms.findOrCreate(user).id(), CheckTrigger.TASK_SUGGEST,
+            false, clock.instant()));
+
+        assertThat(cards.prepare(user)).isEqualTo(SuggestionsView.PREPARING);
+        awaitIdle();
+        assertThat(suggestRows()).hasSize(1);
+
+        startManual(user, primary, nothingNewOutput());
+
+        ProactiveCheck last = checks.findFirstByUserIdAndAgentIdAndTriggerNotInOrderByIdDesc(user.id(), primary.id(), CheckTrigger.BACKGROUND_JOBS)
+            .orElseThrow();
+        assertThat(last.trigger()).isEqualTo(CheckTrigger.MANUAL);
+        assertThat(last.status()).isEqualTo(CheckStatus.SUCCEEDED);
+        assertThat(checks.findById(running.id()).orElseThrow().status()).isEqualTo(CheckStatus.RUNNING);
+    }
+
+
+    private void answers(String output) {
+        stub().willAnswer(command -> answer(output));
+    }
+
+
+    private List<ProactiveCheck> suggestRows() {
+        return checks.findAll().stream()
+            .filter(row -> row.userId().equals(user.id()) && row.trigger() == CheckTrigger.TASK_SUGGEST)
+            .sorted((left, right) -> Long.compare(left.id(), right.id()))
+            .toList();
+    }
+
+
+    private ProactiveCheck onlyRow() {
+        List<ProactiveCheck> rows = suggestRows();
+        assertThat(rows).hasSize(1);
+        return rows.getFirst();
+    }
+
+
+    private static String suggestions(String... cards) {
+        return "고른 제안이다.\n<task-suggestions>\n[" + String.join(",", cards) + "]\n</task-suggestions>";
+    }
+
+
+    private static String card(String title, String category, String basis) {
+        return "{\"title\": \"" + title + "\", \"description\": \"마감이 다가와 준비가 필요하다\", \"goal\": \"메일로 온 안내를 보고 서류를 정리해 줘\","
+            + " \"steps\": [\"조건 정하기\", \"비교하기\"], \"category\": \"" + category + "\", \"basis\": \"" + basis + "\"}";
+    }
+
+
+    private StubHermesRunsClient stub() {
+        return (StubHermesRunsClient)hermes;
+    }
+}

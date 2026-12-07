@@ -134,6 +134,13 @@ assistant:
     backfill: ${ASSISTANT_DATA_ENCRYPTION_BACKFILL:SEAL}
     backfill-cron: ${ASSISTANT_DATA_ENCRYPTION_BACKFILL_CRON:40 * * * * *}
     backfill-batch: ${ASSISTANT_DATA_ENCRYPTION_BACKFILL_BATCH:200}
+  task-catalog:
+    suggestions:
+      # 맡길 일 탭의 비서 제안을 만들지다. 화면(PR4)이 배포될 때 켠다
+      enabled: ${ASSISTANT_TASK_CATALOG_SUGGESTIONS_ENABLED:false}
+      # 제안 하루가 바뀌는 서비스 시간대 시각. 이때부터 3시간 동안 04:00 작업이 그날 줄이 없는 사용자를 한 명씩 연다
+      day-start: "04:00"
+      cron: ${ASSISTANT_TASK_CATALOG_SUGGESTIONS_CRON:0 */2 * * * *}
   memory-organize:
     # 하루 정리 실행기를 돌릴지다. fos-ctx 가 바깥 안전 목록 도구를 묻는 버전으로 배포된 뒤 켠다
     enabled: ${ASSISTANT_MEMORY_ORGANIZE_ENABLED:false}

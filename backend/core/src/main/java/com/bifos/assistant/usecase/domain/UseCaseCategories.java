@@ -14,4 +14,8 @@ public final class UseCaseCategories {
 
     public static final List<String> IDS = List.of(
         "daily", "mail", "writing", "shopping", "travel", "life", "health", "money", "other");
+
+    /** 범주마다 화면에 보이는 이름이다. 화면 범주 표의 {@code label} 과 같고 비서 제안의 입력이 범주의 뜻으로 쓴다. */
+    public static final List<String> LABELS = List.of(
+        "일상", "메일", "글쓰기", "쇼핑", "여행", "생활과 서류", "건강", "돈·투자", "그 밖");
 }
