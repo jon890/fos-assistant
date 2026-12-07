@@ -337,6 +337,23 @@ class McpMemoryOrganizeWriteTest {
     }
 
 
+    @Test
+    @DisplayName("되살린 그대로인데 보관 버전의 값이 지우기로 빈 글로 확정된 문서는 바뀌었는지 알 수 없어 하루 정리의 knowledge_archive 가 보관하지 않는다")
+    void keepsRestoredDocumentWithBlankedArchiveRevision() throws Exception {
+        Memory restored = fact("요약만 치운 되살린 문서", "이 문서의 본문은 그대로다");
+        archiving.archive(currentDad(), restored.id());
+        archiving.restore(currentDad(), restored.id());
+        jdbc.update(
+            "UPDATE memory_revision SET erased_at = ?, title = '', content = '', summary = NULL, data_key_id = NULL WHERE memory_id = ?",
+            Timestamp.from(clock.instant()), restored.id());
+
+        JsonNode kept = call("knowledge_archive", json.createObjectNode().put("memory_id", restored.id()));
+
+        assertThat(text(kept)).contains("되살린 문서라 보관하지 않았다");
+        assertThat(memories.findById(restored.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+    }
+
+
     private Memory fact(String title, String content) {
         return memoryService.create(currentDad(), MemoryScope.USER, title, content, false);
     }
