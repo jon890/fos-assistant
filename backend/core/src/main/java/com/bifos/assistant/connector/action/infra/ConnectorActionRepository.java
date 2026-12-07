@@ -355,22 +355,18 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
 
     /**
-     * 결과를 모르는 줄에 주인이 확인한 시각을 적는다. 상태는 {@code UNKNOWN} 그대로다(docs/features/connectors/connector-policy/spec.md 의 DECISION2). 이미 적힌
-     * 시각은 덮지 않는다.
+     * 결과를 모르는 줄이나 실행하지 못하고 닫은 줄에 주인이 확인한 시각을 적는다. 상태는 그대로다(docs/features/connectors/connector-policy/spec.md 의
+     * DECISION2). 이미 적힌 시각은 덮지 않는다. 어느 줄을 받는지는 부르는 쪽이 잠근 줄로 정하고, 여기서는 그 사이 상태가 바뀌지 않았는지만 본다.
      *
-     * @return 적은 줄 수. 이미 확인했거나 {@code UNKNOWN} 이 아니면 0
+     * @param status 부르는 쪽이 본 상태
+     * @return 적은 줄 수. 이미 확인했거나 상태가 바뀌었으면 0
      */
-    default int acknowledge(Long id, Instant now) {
-        return acknowledgeWhen(id, ActionStatus.UNKNOWN, now);
-    }
-
-
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update ConnectorAction a set a.acknowledgedAt = :now
-            where a.id = :id and a.status = :unknown and a.acknowledgedAt is null
+            where a.id = :id and a.status = :status and a.acknowledgedAt is null
             """)
-    int acknowledgeWhen(@Param("id") Long id, @Param("unknown") ActionStatus unknown, @Param("now") Instant now);
+    int acknowledge(@Param("id") Long id, @Param("status") ActionStatus status, @Param("now") Instant now);
 
 
     /** 지운 에이전트를 정리할 때 그 에이전트를 가리키는 줄의 에이전트를 비운다. 승인 이력이므로 줄은 남긴다. 바뀐 행 수를 돌려준다. */

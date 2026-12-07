@@ -837,6 +837,26 @@ class ConnectorActionServiceTest {
 
 
     @Test
+    @DisplayName("실행하지 못하고 닫은 줄은 확인하면 상태는 REJECTED 그대로 확인 시각만 남고, 사람이 거절한 줄의 확인은 CONNECTOR_ACTION_NOT_PENDING 이다")
+    void acknowledgeUnexecutedRefusal() {
+        UUID unexecuted = ask(WRITE, ARGS).actionId();
+        jdbc.update("UPDATE connector_connection SET status = 'PENDING'");
+        service.approve(me, unexecuted, null);
+        jdbc.update("UPDATE connector_connection SET status = 'READY'");
+        UUID declined = ask(WRITE, "{\"text\":\"거절할 요청\"}").actionId();
+        service.reject(me, declined);
+
+        ConnectorActionView acknowledged = service.acknowledge(me, unexecuted);
+
+        assertThat(acknowledged.status()).isEqualTo(ActionStatus.REJECTED);
+        assertThat(acknowledged.errorCode()).isEqualTo(ConnectorAction.NOT_EXECUTABLE);
+        assertThat(acknowledged.acknowledgedAt()).isNotNull();
+        assertCode(() -> service.acknowledge(me, declined), ErrorCode.CONNECTOR_ACTION_NOT_PENDING);
+        assertThat(actions.findByPublicId(declined).orElseThrow().acknowledgedAt()).isNull();
+    }
+
+
+    @Test
     @DisplayName("결과를 모르는 옛 승인 줄을 확인한 뒤 새 호출은 현재 규칙으로 판정한다")
     void acknowledgedUnknownStillGuardsResend() {
         catalogBecomes(declaringUnknown(DECLARING, UNKNOWN_CODE, "attemptId"));
@@ -1567,7 +1587,7 @@ class ConnectorActionServiceTest {
 
 
     @Test
-    @DisplayName("승인할 때 그 도구가 선언에서 빠졌으면 실행하지 않고 REJECTED 줄을 오류 없이 돌려준다")
+    @DisplayName("승인할 때 그 도구가 선언에서 빠졌으면 정책 막음(policy_denied)으로 실행하지 않고 REJECTED 줄을 오류 없이 돌려준다")
     void approvalOfToolRemovedFromDeclarationRejectsTheAction() {
         UUID actionId = ask(WRITE, ARGS).actionId();
         catalogBecomes(manifest(List.of(new ConnectorTool("list_scopes", "READ", "none", null, null))));
@@ -1575,14 +1595,14 @@ class ConnectorActionServiceTest {
         ConnectorActionView closed = service.approve(me, actionId, null);
 
         assertThat(closed.status()).isEqualTo(ActionStatus.REJECTED);
-        assertThat(closed.errorCode()).isEqualTo(ConnectorAction.NOT_EXECUTABLE);
+        assertThat(closed.errorCode()).isEqualTo(ConnectorAction.POLICY_DENIED);
         assertThat(onlyAction().status()).isEqualTo(ActionStatus.REJECTED);
         verify(connector, never()).execute(anyString(), anyString(), anyString(), anyString());
     }
 
 
     @Test
-    @DisplayName("승인할 때 그 도구의 위험도가 FINANCIAL 로 바뀌었으면 실행하지 않고 REJECTED 줄을 오류 없이 돌려준다")
+    @DisplayName("승인할 때 그 도구의 위험도가 FINANCIAL 로 바뀌었으면 정책 막음(policy_denied)으로 실행하지 않고 REJECTED 줄을 오류 없이 돌려준다")
     void approvalOfToolThatBecameFinancialRejectsTheAction() {
         UUID actionId = ask(WRITE, ARGS).actionId();
         catalogBecomes(manifest(List.of(
@@ -1592,7 +1612,7 @@ class ConnectorActionServiceTest {
         ConnectorActionView closed = service.approve(me, actionId, null);
 
         assertThat(closed.status()).isEqualTo(ActionStatus.REJECTED);
-        assertThat(closed.errorCode()).isEqualTo(ConnectorAction.NOT_EXECUTABLE);
+        assertThat(closed.errorCode()).isEqualTo(ConnectorAction.POLICY_DENIED);
         assertThat(onlyAction().status()).isEqualTo(ActionStatus.REJECTED);
         verify(connector, never()).execute(anyString(), anyString(), anyString(), anyString());
     }

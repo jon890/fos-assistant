@@ -308,12 +308,12 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
 
 
     @Test
-    @DisplayName("원고 승인 줄이 일반 승인 경로로 들어오면 선언 없는 도구로 보고 실행 없이 거절한다")
+    @DisplayName("원고 승인 줄이 일반 승인 경로로 들어오면 선언 없는 도구로 보고 정책 막음(policy_denied)으로 실행 없이 거절한다")
     void refusesContentLineOnGenericApprovalWithoutExecution() {
         var request = saves.requestSave(owner, origin.id(), preview());
         var view = approvals.approve(owner, request.actionId(), null);
         assertThat(view.status()).isEqualTo(ActionStatus.REJECTED);
-        assertThat(view.errorCode()).isEqualTo("not_executable");
+        assertThat(view.errorCode()).isEqualTo("policy_denied");
         verify(catalog, never()).execute(any(), any(), any(), any());
         assertThat(starter.started()).isEmpty();
     }
@@ -443,7 +443,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
 
 
     @Test
-    @DisplayName("요청 뒤 원고 revision이 바뀌거나 사진이 삭제되면 승인은 실행 없이 STALE로 끝난다")
+    @DisplayName("요청 뒤 원고 revision이 바뀌거나 사진이 삭제되면 승인은 실행 없이 STALE로 끝나고 승인 줄의 까닭은 draft_stale 이다")
     void refusesApprovalAfterRevisionChangeOrPhotoDeletion() {
         UUID snapshotId = preview();
         var request = saves.requestSave(owner, origin.id(), snapshotId);
@@ -451,6 +451,8 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         assertThat(contentApproval.approve(owner, request.actionId(), null).status()).isEqualTo(ActionStatus.REJECTED);
         assertThat(jobRows.findAll().getFirst().status()).isEqualTo(ContentDraftJobStatus.STALE);
         assertThat(jobRows.findAll().getFirst().errorCode()).isEqualTo("CONTENT_DRAFT_STALE");
+        // 원고가 바뀐 승인은 실행하지 못한 승인이 아니라 보드에 남지 않는다(work-tree 설계 「끝난 승인 줄의 자리」)
+        assertThat(actionRows.findByPublicId(request.actionId()).orElseThrow().errorCode()).isEqualTo("draft_stale");
         snapshotRows.deleteAll();
         actionRows.deleteAll();
         UUID second = snapshots.preview(owner, conversation.id(), draftId, 2, binding.id(), origin.id()).snapshotId();
