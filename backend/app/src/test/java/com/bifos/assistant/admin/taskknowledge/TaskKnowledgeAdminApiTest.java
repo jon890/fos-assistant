@@ -371,8 +371,12 @@ class TaskKnowledgeAdminApiTest {
                 Map.of("expectedProposalRevision", 1)).statusCode()).isEqualTo(204);
             assertClosed(blockId, "ACCEPTED");
             var visible = body(call(member, "GET", USER_API + "?site=example-org", null), 200).get(0);
-            assertThat(visible.path("items").valueStream().filter(item -> item.path("shared").asBoolean())
-                .map(item -> item.path("content").asString())).containsExactlyInAnyOrderElementsOf(files.values());
+            assertThat(visible.path("items").valueStream().map(item -> item.path("id").asLong())).containsExactly(tip);
+            for (var file : files.entrySet()) {
+                String url = "/api/v1/admin/task-knowledge/playbooks/example-org?path=" + file.getKey();
+                assertThat(body(call(other, "GET", url, null), 200).path("content").asString()).isEqualTo(file.getValue());
+                assertThat(call(member, "GET", url, null).statusCode()).isEqualTo(403);
+            }
         } finally {
             jdbc.update("delete from memory where id in (?, ?, ?) or (scope = 'SERVICE' and document_key like 'example-org--file--%')", id, blockId, tip);
         }
