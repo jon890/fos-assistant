@@ -219,6 +219,19 @@ class BriefingResumeJudgeTest {
 
 
     @Test
+    @DisplayName("기다림이 끝나 UNAVAILABLE 로 닫힌 넘기기는 살아 있는 카드로 가지 않고 다시 시킬 멈춤이다")
+    void endedWaitHandoffResends() {
+        AgentExecution turn = turn(room, "단백질 쉐이크 주문해 줘");
+        String key = "action:" + fixture.handoff(turn, turn.startedAt(), turn.startedAt().plusSeconds(30), "UNAVAILABLE");
+
+        ResumeVerdict verdict = judge(item(turn, key));
+
+        assertThat(verdict.resends()).isTrue();
+        assertThat(verdict.resend()).containsExactly(key);
+    }
+
+
+    @Test
     @DisplayName("이어 하려고 그만둔 넘기기는 다시 시킬 멈춤이고, 이미 누른 항목은 이어 가는 중이다")
     void releasedAndResumed() {
         AgentExecution turn = turn(room, "두유 주문해 줘");

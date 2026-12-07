@@ -88,6 +88,18 @@ class TaskOutcomeJudgeTest {
     }
 
 
+    @Test
+    @DisplayName("멈춤 카드가 열린 채 기다림이 끝나 실패와 같은 시각에 UNAVAILABLE 로 닫혀도 사람에게 넘김이고 끝은 실패 시각이다")
+    void endedWaitStaysHandedOff() {
+        assertThat(judge("FAILED", "resume_ended", "UNEXPECTED_PAGE", true, "UNAVAILABLE", false, false))
+            .isEqualTo(TaskOutcomeKind.HANDED_OFF);
+        Instant settled = T.plusSeconds(1800);
+        assertThat(TaskOutcomeJudge.endEvent(signals("FAILED", "UNEXPECTED_PAGE"), settled, settled, null)).contains(settled);
+        assertThat(TaskOutcomeJudge.endEvent(signals("FAILED", "UNEXPECTED_PAGE"), settled.plusSeconds(3600), settled, null))
+            .as("기동 뒤 정리가 늦게 닫아도 끝은 실패 시각이다").contains(settled);
+    }
+
+
     private static TaskOutcomeKind judge(
         String status, String error, String need, boolean note, String outcome, boolean retried, Boolean reordered) {
         return TaskOutcomeJudge.judge(new TaskSignals(status, error, need, note, outcome, retried, reordered));
