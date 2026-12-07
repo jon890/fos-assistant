@@ -220,28 +220,26 @@ from .env import (
     _operator_env_ignored,
 )
 
+from .judge_profile import JUDGE_TEMPLATE_PATH, _apply_judge_template, _judge_readiness_response
+from .common import _write_managed_marker
 from .profiles import (
     FORBIDDEN_TOOLSETS,
     PROFILE_CREATE_KEYS,
     PROFILE_PLUGIN_DIR,
     PROFILE_PLUGIN_FILES,
     TEMPLATE_PATH,
-    JUDGE_TEMPLATE_PATH,
-    _apply_judge_template,
     _apply_template,
     _check_profile_create,
     _check_skill_toggle,
     _check_skills_list,
     _copy_profile_plugin,
     _delete_check,
-    _judge_readiness_response,
     _model_defaults_response,
     _profile_names,
     _profile_plugin_files,
     _provision,
     _reload_profile_plugins,
     _remove_created,
-    _write_managed_marker,
 )
 
 from .routes import (
