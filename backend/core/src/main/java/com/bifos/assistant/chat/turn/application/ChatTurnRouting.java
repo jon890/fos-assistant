@@ -343,7 +343,8 @@ class ChatTurnRouting {
             // 읽은 글 가운데 하나라도 줄에 없으면 읽은 뒤 취소됐다. 취소한 글을 보내지 않게 되돌린다.
             if (!pendingIds.isEmpty()) {
                 pendingMessages.change(conversation.id(), queue -> {
-                    if (!queue.containsAll(pendingIds)) {
+                    // 읽은 뒤 판단, 끼우기, 멈춤을 기다리는 글이 생겼으면 그 결과를 기다려야 한다. 판단 중인 글을 보내지 않게 되돌린다(rule-68)
+                    if (!queue.containsAll(pendingIds) || queue.blockedBySteering()) {
                         throw new PendingQueueChangedException();
                     }
                     return queue.without(pendingIds);

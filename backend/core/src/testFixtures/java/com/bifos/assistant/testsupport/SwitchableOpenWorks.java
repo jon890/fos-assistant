@@ -15,6 +15,8 @@ public class SwitchableOpenWorks implements OpenWorksSource {
     private final OpenWorksSource real;
     private volatile List<OpenWork> works;
     private volatile boolean stopResult;
+    private volatile Runnable beforeList = () -> {
+    };
     private final List<String> stopped = new CopyOnWriteArrayList<>();
 
 
@@ -30,6 +32,12 @@ public class SwitchableOpenWorks implements OpenWorksSource {
     }
 
 
+    /** 목록을 읽기 전에 할 일이다. 대화 turn 입력은 질문을 저장하기 바로 앞에서 목록을 읽어, 그 사이 대기 줄이 바뀌는 순서를 만들 때 쓴다. */
+    public void beforeList(Runnable action) {
+        beforeList = action;
+    }
+
+
     public List<String> stopped() {
         return List.copyOf(stopped);
     }
@@ -38,12 +46,15 @@ public class SwitchableOpenWorks implements OpenWorksSource {
     public void reset() {
         works = null;
         stopResult = false;
+        beforeList = () -> {
+        };
         stopped.clear();
     }
 
 
     @Override
     public List<OpenWork> openWorks(CurrentUser owner, Long conversationId, Long currentRootExecutionId) {
+        beforeList.run();
         List<OpenWork> listed = works;
         return listed == null ? real.openWorks(owner, conversationId, currentRootExecutionId) : listed;
     }

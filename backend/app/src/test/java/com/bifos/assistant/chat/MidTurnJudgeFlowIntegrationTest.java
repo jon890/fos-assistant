@@ -27,6 +27,7 @@ import com.bifos.assistant.chat.nextturn.application.SteerLedger;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
@@ -460,6 +461,36 @@ class MidTurnJudgeFlowIntegrationTest {
             && !turns.markOf(conversation.id()).running());
         assertThat(stub().received()).hasSize(2);
         assertThat(lastQuestion().content()).isEqualTo("새 요청");
+    }
+
+
+    @Test
+    @DisplayName("다음 차례가 대기 묶음을 읽은 뒤 저장하기 전에 그 글에 판단 중 표시가 붙으면 보내지 않고 판단 결과를 기다린다")
+    void judgingMarkedAfterReadIsNotSent() throws InterruptedException {
+        PendingQueueFixtures.queue(pendingRows, conversation.id(), "그만해", false, Instant.parse("2026-12-08T00:00:00Z"));
+        Long id = onlyPending().id();
+        AtomicBoolean marked = new AtomicBoolean();
+        // 대기 묶음을 읽은 뒤 질문을 저장하기 바로 앞에서 그 글에 판단 중 표시를 붙인다. 판단 시작과 다음 차례 열기가 겹친 순서다
+        openWorks.beforeList(() -> {
+            if (marked.compareAndSet(false, true)) {
+                pendingRows.change(conversation.id(),
+                    queue -> queue.withJudgment(id, PendingJudgment.JUDGING, 1L, Instant.parse("2026-12-08T00:00:01Z")));
+            }
+        });
+        TurnHandle handle = turns.open(dad.id(), conversation.id());
+        try {
+            chat.runPendingMessages(dad, conversation.id(), handle, event -> {
+            });
+
+            assertThat(marked).isTrue();
+            assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id())).as("질문을 남기지 않는다").isEmpty();
+            assertThat(stub().received()).as("Hermes 에 보내지 않는다").isEmpty();
+            assertThat(onlyPending().judgment()).isEqualTo(PendingJudgment.JUDGING);
+        } finally {
+            // 판단 스레드가 없는 표시라 닫기 전에 지운다. 남기면 닫을 때의 정리가 그 글을 다음 차례로 보낸다
+            pendingRows.change(conversation.id(), queue -> queue.without(List.of(id)));
+            turns.close(handle);
+        }
     }
 
 
