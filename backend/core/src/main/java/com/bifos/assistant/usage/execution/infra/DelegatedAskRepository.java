@@ -30,9 +30,21 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
 
     /** 질문 알림을 만든 시각을 적는다. 이미 적혔으면 0 이다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query(value = "update agent_execution set ask_notified_at = :at where id = :id and asked_at is not null and ask_notified_at is null",
+    @Query(value = "update agent_execution set ask_notified_at = :at where id = :id and asked_at is not null and ask_notified_at is null and ask_answered_at is null",
         nativeQuery = true)
     int markNotified(@Param("id") Long executionId, @Param("at") Instant at);
+
+
+    /** 이 사용자가 아직 답하지 않은 질문 가운데 아침 알림을 기다리는 것이다. */
+    @Query(value = """
+            select e.id from agent_execution e join delegated_subtask s on e.subtask_id = s.id
+            join conversation c on c.id = e.conversation_id and c.user_id = e.user_id and c.deleted_at is null
+            where e.user_id = :userId and e.asked_at >= s.queued_at and e.ask_notified_at is null
+                and e.ask_answered_at is null and e.ask_text is not null
+                and s.status in ('RUNNING', 'WAITING', 'PAUSED', 'BROWSER_WAIT')
+            order by e.id
+            """, nativeQuery = true)
+    List<Long> pendingNotices(@Param("userId") Long userId);
 
 
     /** 답을 질문 글과 함께 적는다. 질문이 없거나 이미 답했으면 0 이다. */
@@ -48,8 +60,8 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
     @Query(value = """
             select e.id as executionId, e.userId as userId, e.conversationId as conversationId, e.subtaskId as subtaskId,
                    p.subtaskId as parentSubtaskId, e.parentExecutionId as parentExecutionId, e.agentId as agentId,
-                   e.hermesSessionId as hermesSessionId, e.ask.text as text, e.ask.keyId as keyId,
-                   e.ask.askedAt as askedAt, e.ask.answeredAt as answeredAt
+                   e.hermesSessionId as hermesSessionId, e.runtimeSessionId as runtimeSessionId, e.ask.text as text, e.ask.keyId as keyId,
+                   e.ask.askedAt as askedAt, e.ask.notifiedAt as notifiedAt, e.ask.answeredAt as answeredAt
             from AgentExecution e left join AgentExecution p on p.id = e.parentExecutionId
             where e.subtaskId = :subtaskId and e.ask.askedAt is not null
             order by e.ask.askedAt, e.id
@@ -61,8 +73,8 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
     @Query(value = """
             select e.id as executionId, e.userId as userId, e.conversationId as conversationId, e.subtaskId as subtaskId,
                    p.subtaskId as parentSubtaskId, e.parentExecutionId as parentExecutionId, e.agentId as agentId,
-                   e.hermesSessionId as hermesSessionId, e.ask.text as text, e.ask.keyId as keyId,
-                   e.ask.askedAt as askedAt, e.ask.answeredAt as answeredAt
+                   e.hermesSessionId as hermesSessionId, e.runtimeSessionId as runtimeSessionId, e.ask.text as text, e.ask.keyId as keyId,
+                   e.ask.askedAt as askedAt, e.ask.notifiedAt as notifiedAt, e.ask.answeredAt as answeredAt
             from AgentExecution e left join AgentExecution p on p.id = e.parentExecutionId
             where e.id in (:ids) and e.ask.askedAt is not null
             order by e.ask.askedAt, e.id

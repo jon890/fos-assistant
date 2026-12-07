@@ -1,0 +1,78 @@
+name: Browser image
+
+# 사용자 브라우저 이미지(browser-image/)를 빌드하고 합성 망에 띄워 CDP, 화면 사진, screencast, 접속 제한을 확인한다.
+# 이미지는 게시하지 않는다. 운영 이미지는 운영 저장소가 우리 환경의 값을 빌드 인자로 넣어 만든다.
+# 빌드 인자와 망은 운영 값과 겹치지 않는 합성 값이다. 망은 시험용 대역(198.18.0.0/15)을 쓴다.
+# 브라우저 이미지를 바꾼 PR 에서 돌고, 배포판 Chromium 이 바뀌어 깨지는 것을 잡으려고 매주 한 번 main 에서 돈다.
+# 필수 검사가 아니다. main 의 정기 실행이 실패하면 "브라우저 이미지 실패" 라벨 이슈를 남긴다. 판단은 docs/adr/ADR-20261207-browser-image-headful.md 가 갖는다.
+on:
+  pull_request:
+    paths:
+      - 'browser-image/**'
+      - '.github/workflows/browser-image.yml'
+  schedule:
+    # 한국 시간 월요일 05:41.
+    - cron: '41 20 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: 이미지 빌드
+        run: |
+          docker build \
+            --build-arg BROWSER_UID=4321 --build-arg BROWSER_GID=4321 --build-arg BROWSER_PROFILE_DIR=/srv/probe-profile \
+            --build-arg BROWSER_CDP_PORT=47311 --build-arg BROWSER_BACKEND_ADDRESS=198.18.100.2 \
+            -t browser-image-probe:ci browser-image
+      - name: 빌드 인자가 빠지면 빌드가 멈춘다
+        run: |
+          if docker build --build-arg BROWSER_UID=4321 --build-arg BROWSER_GID=4321 browser-image >/dev/null 2>&1; then
+            echo "빌드 인자 없이 빌드가 통과했다" >&2
+            exit 1
+          fi
+      - name: 띄워서 확인
+        run: |
+          python3 browser-image/scripts/probe.py --image browser-image-probe:ci \
+            --subnet 198.18.100.0/24 --backend-address 198.18.100.2 --cdp-port 47311 --shm-mb 320 \
+            --profile-dir /srv/probe-profile
+
+  # 정기 실행과 수동 실행이 main 에서 실패하면 라벨 붙은 이슈 하나에 모은다. 열린 이슈가 있으면 댓글만 단다.
+  # 이슈는 공개된다. 실행 주소만 적는다.
+  failure-issue:
+    needs: build-and-probe
+    if: >-
+      always() && needs.build-and-probe.result == 'failure' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: 실패 이슈 남기기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          LABEL: 브라우저 이미지 실패
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create "$LABEL" --color B60205 --description "browser-image workflow 의 정기 실행 실패" --force
+          number="$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number')"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "다시 실패했다: $RUN_URL"
+          else
+            gh issue create --title "브라우저 이미지 정기 빌드 실패" --label "$LABEL" \
+              --body "browser-image workflow 의 정기 실행이 실패했다: $RUN_URL"
+          fi

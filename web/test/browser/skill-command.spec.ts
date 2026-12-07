@@ -200,7 +200,7 @@ test.describe("스킬을 올린 에이전트", () => {
     await expect(userMessage.getByTestId("skill-chip")).toHaveText(`/${NAME}`);
     await expect(userMessage.locator("p")).toContainText("이번 주 계획");
     await expect(
-      page.getByRole("button", { name: "답 다시 만들기" }),
+      page.getByTestId("assistant-message").last().getByRole("button", { name: "답 복사" }),
     ).toBeVisible();
     await expect(input).toHaveValue("");
     await expect(page.getByTestId("skill-command-notice")).toHaveCount(0);
@@ -234,7 +234,7 @@ test.describe("스킬을 올린 에이전트", () => {
       page.getByTestId("user-message").last().getByTestId("skill-chip"),
     ).toHaveText(`/${NAME}`);
     await expect(
-      page.getByRole("button", { name: "답 다시 만들기" }),
+      page.getByTestId("assistant-message").last().getByRole("button", { name: "답 복사" }),
     ).toBeVisible();
   });
 
@@ -252,40 +252,9 @@ test.describe("스킬을 올린 에이전트", () => {
     );
     await expect(userMessage.locator("p")).toContainText("사용법");
     await expect(
-      page.getByRole("button", { name: "답 다시 만들기" }),
+      page.getByTestId("assistant-message").last().getByRole("button", { name: "답 복사" }),
     ).toBeVisible();
     await expect(input).toHaveValue("");
-    await expect(page.getByTestId("skill-command-notice")).toHaveCount(0);
-  });
-
-  test("커맨드로 보낸 질문을 다시 생성할 때 스킬이 없으면 영어 원문 대신 해요체 문구를 보인다", async ({
-    page,
-  }) => {
-    await startWith(page, SKILL_AGENT_CODE);
-    const input = composer(page);
-    await input.fill(`/${NAME} 이번 주 계획`);
-    await input.press("Enter");
-    const regenerate = page
-      .getByTestId("assistant-message")
-      .last()
-      .getByRole("button", { name: "답 다시 만들기", exact: true });
-    await expect(regenerate).toBeVisible();
-
-    // 그사이 스킬이 꺼진 것처럼 다시 생성의 스트림이 `started` 전에 거절한다. backend 가 보내는 사건과 같은 모양이다.
-    await page.route("**/api/chat/conversations/*/regenerate", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "text/event-stream",
-        body: 'data: {"type":"error","code":"SKILL_COMMAND_UNKNOWN","message":"this agent has no enabled skill with that name"}\n\n',
-      }),
-    );
-    await regenerate.click();
-
-    await expect(page.getByTestId("turn-error")).toContainText(
-      "이 스킬을 이 에이전트에서 쓸 수 없어요. 스킬이 꺼졌거나 지워졌는지 확인해 주세요.",
-    );
-    await expect(page.getByText("no enabled skill")).toHaveCount(0);
-    // 다시 생성은 입력창 아래 알림으로 바꾸지 않는다.
     await expect(page.getByTestId("skill-command-notice")).toHaveCount(0);
   });
 
@@ -319,7 +288,7 @@ test.describe("스킬을 올린 에이전트", () => {
     await expect(userMessage.locator("p")).toHaveText("/usr/bin 은 뭐야");
     await expect(userMessage.getByTestId("skill-chip")).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "답 다시 만들기" }),
+      page.getByTestId("assistant-message").last().getByRole("button", { name: "답 복사" }),
     ).toBeVisible();
   });
 });

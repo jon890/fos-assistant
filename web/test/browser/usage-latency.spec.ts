@@ -18,7 +18,7 @@ test("화면에서 보낸 질문이 관리자 사용량의 첫 반응 시간 절
   await page.getByRole("button", { name: "보내기" }).click();
   // 스트리밍 경로의 답이 저장된 뒤에야 집계가 그 turn 을 센다. 답 메시지에 동작 줄이 생기면 끝난 것이다.
   const answer = page.getByTestId("assistant-message").last();
-  await expect(answer.getByRole("button", { name: "답 다시 만들기" })).toBeVisible({ timeout: 30_000 });
+  await expect(answer.getByRole("button", { name: "답 복사" })).toBeVisible({ timeout: 30_000 });
 
   await page.goto("/admin/usage");
   const section = page.getByTestId("latency-section");

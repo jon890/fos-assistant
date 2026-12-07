@@ -64,7 +64,7 @@ public class ExecutionCompletionRecorder {
         String model = served.model();
         execution.attachRunId(result.runId());
         execution.markSucceeded(
-            provider, model, usage, costs.estimate(provider, model, usage, agent.costMode()), clock.instant());
+            provider, model, usage, costs.estimate(provider, model, usage, agent.costMode()), clock.instant(), result.sessionId());
         outputs.record(execution, outputText);
         return finished(executions.save(execution));
     }

@@ -79,7 +79,40 @@ flowchart TD
 ## 사용자 브라우저
 
 표의 칸과 제약은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 가 갖는다.
-proxy 의 정책과 이미지, 망, 프로필 디렉터리의 위치는 운영 값이라 `fos-home-infra` 가 갖는다.
+proxy 의 정책과 이미지 태그, 망, 프로필 디렉터리의 위치는 운영 값이라 `fos-home-infra` 가 갖는다.
+이미지의 구성과 Chromium 실행 인자는 이 저장소의 `browser-image/` 가 갖는다. 아래 "브라우저 이미지" 를 본다.
+
+### 브라우저 이미지
+
+이미지를 어떻게 만들고 Chromium 을 어떻게 띄울지는 제품 동작이라 이 저장소가, 우리 환경의 값은 운영 저장소가 갖는다([ADR-20261207 / browser-image-headful](../../../adr/ADR-20261207-browser-image-headful.md)).
+
+| 무엇 | 어디 |
+| --- | --- |
+| Dockerfile, 시작 스크립트, CDP 중계, 비밀번호 관리자를 끄는 정책, 실행 인자, 글꼴 | `browser-image/` |
+| UID/GID, 컨테이너 안의 프로필 경로, CDP 포트, backend 의 고정 IP | 운영 저장소. 빌드 인자로 넘기고 기본값이 없어 빠지면 빌드가 멈춘다 |
+| 이미지 태그, 망, 프로필 루트, 자원 값, 동시 수 | 운영 저장소. proxy 정책과 Control Plane 설정 |
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart LR
+  entry["시작 스크립트"]:::image --> lock["프로필 잠금을 쥐고 Chrome 잠금 정리"]:::image
+  lock --> xvfb["Xvfb 가상 디스플레이 1920x1080"]:::image
+  xvfb --> chromium["Chromium. headless 없음, 창 1920x1080"]:::image
+  chromium --> relay["CDP 중계. backend 고정 IP 만 받음"]:::image
+  backend["Control Plane"]:::cp --> relay
+  classDef image fill:#e3f2fd,stroke:#1565c0
+  classDef cp fill:#fff3e0,stroke:#ef6c00
+```
+
+- Chromium 은 컨테이너 안의 Xvfb 에 headless 없이 뜬다. headless 로 되돌리는 설정은 없다.
+- User-Agent 를 덮어쓰지 않는다. Chromium 이 정한 Linux 표기가 그대로 나가고 `navigator.webdriver` 는 `false` 다.
+- 창은 1920x1080 이고 페이지 영역은 탭 줄과 주소 창을 뺀 1919x936 이다. headless 때도 1920x937 이었다.
+- 그래픽 장치가 없어 WebGL 은 `--enable-unsafe-swiftshader` 로 SwiftShader 가 그린다.
+- 세 자식(Xvfb, Chromium, 중계) 가운데 하나가 끝나면 모두 끈다. 끌 때는 Chromium 을 먼저 끄고 기다려 프로필을 정상 종료로 남긴다.
+- `.github/workflows/browser-image.yml` 이 합성 값으로 빌드하고 `browser-image/scripts/probe.py` 로 띄워 CDP, 화면 사진, screencast, 다른 주소의 접속 거절을 본다.
 
 ### 상태 전이
 
@@ -154,11 +187,11 @@ Docker proxy 는 chunked 요청을 거절한다. 그래서 Control Plane 은 작
 이미 있는 설정 파일은 Chrome 이 고쳐 쓰는 것이라 건드리지 않고, 그 자리의 링크도 따라가지 않는다.
 
 프로필을 만들거나 켤 때마다 Chrome 이 저장한 비밀번호 파일(`Default/` 의 `Login Data`, `Login Data For Account` 와 그 journal)을 지운다. 로그인 정보는 Control Plane 이 암호문으로만 갖는다([ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md)). 그 자리가 링크면 링크만 지운다.
-Chrome 의 비밀번호 관리자를 끄는 정책은 이미지의 기동 옵션이라 운영 값이고 운영 저장소가 갖는다.
+Chrome 의 비밀번호 관리자를 끄는 정책은 이미지에 넣은 관리 정책 파일이고 `browser-image/password-policy.json` 이 갖는다.
 
 QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그인의 유지는 이 설정에 기댄다.
 운영에서 QR 로그인, 끄기, 켜기를 한 번 왕복해 로그인이 남는지 확인한다. 남지 않으면 아이디와 비밀번호, 「로그인 상태 유지」 로 안내를 바꾼다.
-같은 실측에서 headless 는 QR 로그인 주소로 바로 가면 막히고 일반 로그인 화면에서 QR 로 바꾸면 통과했다. 그래서 화면의 시작 주소는 호출자가 고른다.
+같은 실측(이미지가 headless 이던 때)에서 QR 로그인 주소로 바로 가면 막히고 일반 로그인 화면에서 QR 로 바꾸면 통과했다. 그래서 화면의 시작 주소는 호출자가 고른다.
 
 ### 로그인 화면
 
