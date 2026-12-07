@@ -863,6 +863,7 @@ components:
           nullable: true
     Tier:
       type: object
+      required: [tier, label, provider, model, reasoningEffort]
       properties:
         tier:
           type: string
@@ -876,10 +877,13 @@ components:
           type: string
         provider:
           type: string
+          nullable: true
         model:
           type: string
+          nullable: true
         reasoningEffort:
           type: string
+          nullable: true
     SkillItemView:
       type: object
       required: [name, description, source, enabled]
