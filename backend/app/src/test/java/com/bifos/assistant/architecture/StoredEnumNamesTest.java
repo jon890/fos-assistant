@@ -64,7 +64,7 @@ class StoredEnumNamesTest {
                 "SUBAGENT_COMPLETED",
                 "PROVIDER_SWITCHED",
                 "INTENT_JUDGED")),
-        Map.entry(CheckTrigger.class, List.of("MANUAL", "SCHEDULED", "EVENT", "BRIEFING", "KNOWLEDGE_SEED", "MEMORY_ORGANIZE")),
+        Map.entry(CheckTrigger.class, List.of("MANUAL", "SCHEDULED", "EVENT", "BRIEFING", "KNOWLEDGE_SEED", "MEMORY_ORGANIZE", "TASK_SUGGEST")),
         Map.entry(CheckStatus.class, List.of("RUNNING", "SUCCEEDED", "FAILED", "STOPPED")),
         Map.entry(CheckOutcome.class, List.of("FINDINGS", "NOTHING_NEW", "INVALID_RESULT")),
         Map.entry(
@@ -113,7 +113,8 @@ class StoredEnumNamesTest {
                 "CHECK_FINDING",
                 "AUTONOMY_DECISION",
                 "ATTENTION_ITEM",
-                "TASK_CATALOG_STOP")),
+                "TASK_CATALOG_STOP",
+                "TASK_CATALOG_BASIS")),
         Map.entry(FeedbackActor.class, List.of("USER", "AGENT", "SYSTEM")),
         Map.entry(WorkLogKind.class, List.of("WRITE", "SEND", "BROWSER", "SHELL", "SECRET")),
         Map.entry(WorkLogResult.class, List.of("DONE", "FAILED", "UNKNOWN")));
