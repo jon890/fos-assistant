@@ -125,12 +125,15 @@ class PlaybookFormatTest {
 
 
     @Test
-    @DisplayName("절 key all 은 본문 전체 읽기 참조로 예약돼 파일 안에 쓸 수 없지만 막힘 제안의 절 확인은 받는다")
+    @DisplayName("절 key all 은 공통 요령 안에서만 예약되고, 전에 저장한 사이트 파일의 all 절과 막힘 제안의 절 확인은 그대로 받는다")
     void reservesAllSection() {
         String main = "---\nsite: browser\ntitle: 브라우저 공통\n---\n\n## 전체 {#all}\n본문\n";
 
         assertThatThrownBy(() -> PlaybookFormat.parse(PlaybookFormat.COMMON, Map.of(PlaybookFormat.MAIN, main)))
             .isInstanceOf(IllegalArgumentException.class);
         assertThat(PlaybookFormat.validSection(PlaybookFormat.ALL)).isTrue();
+        Map<String, String> site = new LinkedHashMap<>(V20261206142728__SeedServicePlaybooks.originals().get("coupang"));
+        site.put("references/handoff.md", site.get("references/handoff.md") + "\n## 전체 흐름 {#all}\n\n관리자가 전에 남긴 절이다.\n");
+        assertThat(PlaybookFormat.parse("coupang", site).sections()).extracting(Playbook.Section::key).contains(PlaybookFormat.ALL);
     }
 }

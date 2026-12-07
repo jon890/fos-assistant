@@ -27,7 +27,10 @@ public final class PlaybookFormat {
      * ({@code docs/features/browser/browser-playbook/design.md} 의 「"브라우저 공통" 항목의 자리」).
      */
     public static final String COMMON = "browser";
-    /** 본문 전체를 한 번에 읽은 참조의 절 key 다. 파일 안의 절 key 로는 쓰지 못한다. */
+    /**
+     * 공통 요령의 본문 전체를 한 번에 읽은 참조의 절 key 다. 공통 요령 파일 안의 절 key 로는 쓰지 못한다. 사이트 파일은 전에 저장한 {@code all} 절을 그대로
+     * 받는다. 공통 요령의 참조는 공통 파일 번호로 가려지므로 사이트 파일의 같은 key 와 섞이지 않는다.
+     */
     public static final String ALL = "all";
     private static final String FILE_MARKER = "--file--";
     private static final Pattern SITE = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
@@ -166,7 +169,7 @@ public final class PlaybookFormat {
             int start = matcher.end();
             more = matcher.find();
             String body = source.substring(start, more ? matcher.start() : source.length()).strip();
-            require(validKey(key) && !"index".equals(key) && !ALL.equals(key) && !body.isEmpty() && body.lines().noneMatch(line -> line.startsWith("## ")),
+            require(validKey(key) && !"index".equals(key) && !(common(site) && ALL.equals(key)) && !body.isEmpty() && body.lines().noneMatch(line -> line.startsWith("## ")),
                 site + "/" + file);
             require(sections.putIfAbsent(key, new Section(key, title, file, body)) == null, site + "#" + key);
         } while (more);
