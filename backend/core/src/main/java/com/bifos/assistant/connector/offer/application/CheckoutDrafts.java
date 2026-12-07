@@ -148,8 +148,9 @@ class CheckoutDrafts {
         if (draft == null) {
             var choice = JSON.readTree(row.choice());
             long messageId = choice.path("chosen_message_id").asLong(-1);
-            if (messageId <= 0 || !questions.messageIdOf(caller.treeRootId()).filter(id -> id == messageId).isPresent()
-                || now.isAfter(Instant.parse(choice.path("chosen_at").stringValue()).plusSeconds(1800))) {
+            boolean callerAllowed = messageId > 0 ? questions.messageIdOf(caller.treeRootId()).filter(id -> id == messageId).isPresent()
+                : executions.findById(row.originExecutionId()).filter(origin -> sameWork(caller, origin)).isPresent();
+            if (!callerAllowed || now.isAfter(Instant.parse(choice.path("chosen_at").stringValue()).plusSeconds(1800))) {
                 throw unavailable();
             }
             if (end) {
@@ -293,6 +294,18 @@ class CheckoutDrafts {
         seal(offer, draft.end());
         ProductOfferIntakeService.publishAfterCommit(events, offer);
         return evidence == null ? null : new PurchasePaymentAttempt(offer.publicId(), action.publicId(), evidence);
+    }
+
+
+    /**
+     * 메시지 없이 고른 카드(하위 작업 카드의 사람 고르기, 담당의 {@code pick})의 준비를 시작할 수 있는 실행인가. 둘 다 같은 하위 작업의 실행이거나, 둘 다 하위
+     * 작업이 아니고 같은 실행 트리다. 둘 다 하위 작업이 아니라는 것만으로는 허용하지 않는다.
+     */
+    static boolean sameWork(AgentExecution caller, AgentExecution origin) {
+        if (caller.subtaskId() != null || origin.subtaskId() != null) {
+            return Objects.equals(caller.subtaskId(), origin.subtaskId());
+        }
+        return caller.treeRootId() != null && Objects.equals(caller.treeRootId(), origin.treeRootId());
     }
 
 

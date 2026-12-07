@@ -19,9 +19,11 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,7 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>대시보드 준비 경로로 그 도구를 한 번 부르고 결과의 모양을 본 뒤 봉인해 남긴다. 판매처 정보는 플러그인 결과만 쓰고 지어내지 않는다.
  * 사람이 없는 실행은 판정이 이 길로 보내지 않고, 살펴보기 트리는 여기서 막는다. 같은 호출의 다시 오기는 같은 카드로 답한다. 같은 대화의 수명 안
- * 열린 카드는 이 저장과 같은 트랜잭션에서 접는다.
+ * 열린 카드 가운데 같은 하위 작업(하위 작업이 아니면 하위 작업이 아닌 실행)의 카드는 이 저장과 같은 트랜잭션에서 접는다.
  */
 @Slf4j
 @Component
@@ -64,6 +66,7 @@ class ProductOfferIntakeService implements ProductOfferIntake {
         "연결이 준비되지 않아 상품 고르기 카드를 만들지 못했다. 사용자에게 외부 서비스 연결 화면에서 그 서비스의 연결 확인을 눌러 달라고 안내한다.");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ProductOfferRepository offers;
+    private final SubtaskExecutionRepository subtaskExecutions;
     private final ConversationRepository conversations;
     private final HermesConnectorClient hermes;
     private final TextCipher cipher;
@@ -139,8 +142,12 @@ class ProductOfferIntakeService implements ProductOfferIntake {
                     return;
                 }
                 Instant now = clock.instant();
+                // 같은 하위 작업(하위 작업이 아니면 하위 작업이 아닌 실행)의 카드만 접는다. 같은 대화의 다른 일이 띄운 카드를 접으면 그 일이 끝나지 못한다
+                // (docs/features/connectors/purchase-flow/design.md 의 「접기 범위」)
                 for (var previous : offers.lockOpenOfConversation(conversationId, origin.userId(), OfferStatus.OPEN)) {
-                    previous.foldIfOpen(now);
+                    if (Objects.equals(subtaskExecutions.findSubtaskId(previous.originExecutionId()), origin.subtaskId())) {
+                        previous.foldIfOpen(now);
+                    }
                 }
                 var offer = offers.saveAndFlush(ProductOffer.open(origin.userId(), conversationId, origin.id(),
                     connection.connectorId(), binding.id(), key, now.plus(OFFER_LIFE)));

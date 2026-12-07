@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 
+import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
@@ -13,6 +14,13 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.OfferView;
+import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
+import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView;
+import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
+import com.bifos.assistant.testsupport.OverridableLiveProperties;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
@@ -30,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -63,6 +72,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     ConnectorApprovalResume resumes;
     @Autowired
     SessionOwnerResolver owners;
+    @Autowired
+    OfferApprovals offerApprovals;
     ObjectNode offer;
     final AtomicInteger offerCalls = new AtomicInteger();
     Long subtaskId;
@@ -215,6 +226,153 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("하위 작업 카드를 사람이 고르면 사용자 메시지와 turn 없이 고른 값만 적고, 그 하위 작업이 고른 판매처를 입력으로 이어 간다")
+    void humanChoiceResumesSubtaskQuietly() throws Exception {
+        Instant since = clock.instant();
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        long messagesBefore = messageCount();
+        long runsBefore = runCount();
+
+        var chosen = offers.choose(user, offerId, new OfferChoice(0, Map.of("색상", "빨강"), 2));
+        background.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(chosen.status()).isEqualTo("CHOSEN");
+        assertThat(chosen.choice().path("by").stringValue()).isEqualTo("USER");
+        assertThat(messageCount()).as("대화에 메시지가 생기지 않는다").isEqualTo(messagesBefore);
+        assertThat(runCount()).as("비서 turn 을 열지 않는다").isEqualTo(runsBefore);
+        assertThat(waits.resumeInput(subtaskId, since)).contains("에서 판매처를 골랐다").contains("판매처: 가게A").contains("23,000원");
+        eventually(() -> !"PAUSED".equals(subtaskStatus()), "고른 사건이 멈춘 하위 작업의 다시 실행을 청한다");
+    }
+
+
+    @Test
+    @DisplayName("최종 결제 승인으로 메시지 없이 고른 카드는 같은 하위 작업 실행만 주문서를 준비하고, 뜬 구매 승인 카드는 사람 손이다가 수명이 지나면 시간 지남이며, 그만둔 줄의 카드로는 승인을 받지 않는다")
+    void quietlyChosenFinalPurchasePreparesOnlyInSameSubtask() throws Exception {
+        useFinalPurchase();
+        Instant since = clock.instant();
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        offers.choose(user, offerId, new OfferChoice(0, Map.of("색상", "빨강"), 2), true);
+        background.awaitIdle(Duration.ofSeconds(10));
+        answerPreparation();
+
+        String strangerSession = sessionIn(newSubtask());
+        var stranger = owners.resolve(profile, strangerSession, strangerSession);
+        assertThatThrownBy(() -> resumes.resume(user, stranger, null, false, offerId)).as("다른 하위 작업 실행은 그 카드를 준비하지 못한다")
+            .isInstanceOf(ApiException.class);
+
+        var caller = owners.resolve(profile, session, session);
+        resumes.resume(user, caller, null, false, offerId);
+        resumes.resume(user, caller, null, false, offerId);
+        var ready = offers.list(user, conversationId()).getLast();
+        assertThat(ready.purchaseApproval()).isNotNull();
+        assertThat(waits.of(subtaskId, since).human()).as("승인을 기다리는 구매 승인 카드는 사람 손").isTrue();
+
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+        var timedOut = waits.of(subtaskId, since);
+        assertThat(timedOut.human()).isFalse();
+        assertThat(timedOut.timedOut()).isTrue();
+
+        clock.set(clock.instant().minus(Duration.ofMinutes(31)));
+        jdbc.update("update delegated_subtask set status = 'STOPPED' where id = ?", subtaskId);
+        assertThatThrownBy(() -> offers.decidePurchase(user, offerId, new PurchaseApprovalDecision(ready.purchaseApproval().revision(),
+            PurchaseApprovalDecision.Decision.APPROVE, PurchaseApprovalView.PointsMode.ALL, ready.purchaseApproval().defaultCardId())))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN));
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and status is not null", Long.class,
+            user.id())).isZero();
+    }
+
+
+    @Test
+    @DisplayName("카드 번호 없는 이어 가기는 다른 하위 작업이 고른 카드로 승인 줄을 열지 않고 자기 하위 작업의 고른 카드만 잡는다")
+    void resumeWithoutOfferStaysInOwnSubtask() throws Exception {
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        offers.choose(user, offerId, new OfferChoice(0, Map.of("색상", "빨강"), 1));
+        background.awaitIdle(Duration.ofSeconds(10));
+
+        Long other = newSubtask();
+        String otherSession = sessionIn(other);
+        resumes.resume(user, owners.resolve(profile, otherSession, otherSession), null, false, null);
+        assertThat(approvalRows()).as("다른 하위 작업이 고른 카드로 승인 줄을 열지 않는다").isZero();
+
+        assertThat(offerApprovals.find(user.id(), conversationId(), null, other, clock.instant())).isEmpty();
+        assertThat(offerApprovals.find(user.id(), conversationId(), offerId, other, clock.instant())).as("카드 번호를 줘도 다른 하위 작업의 카드다")
+            .isEmpty();
+        assertThat(offerApprovals.find(user.id(), conversationId(), null, subtaskId, clock.instant()))
+            .as("자기 하위 작업이 사람이 고른 카드는 지금처럼 잡는다").hasValueSatisfying(found -> assertThat(found.publicId()).isEqualTo(offerId));
+    }
+
+
+    @Test
+    @DisplayName("새 카드는 같은 하위 작업의 열린 카드만 접고 같은 대화의 다른 일이 띄운 카드는 그대로 둔다")
+    void foldsOnlySameSubtaskOffers() {
+        showCard(UUID.randomUUID().toString());
+        UUID first = onlyCard().offerId();
+        showCard(sessionIn(newSubtask()), UUID.randomUUID().toString());
+        assertThat(storedStatus(first)).as("다른 일의 카드는 접지 않는다").isEqualTo("OPEN");
+
+        showCard(UUID.randomUUID().toString());
+        assertThat(storedStatus(first)).as("같은 하위 작업의 앞 카드는 접는다").isEqualTo("FOLDED");
+    }
+
+
+    private void useFinalPurchase() {
+        var current = gate.current();
+        OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(current.allowedAccounts(), current.digestKeyFile(), true));
+        doAnswer(invocation -> client.readCatalog().stream().map(ProductOffersTest::withFinalPurchase).toList()).when(hermes).readCatalog();
+        resetCache();
+    }
+
+
+    /** 주문서 준비 대역이다. 처음은 상품 탭을, 다음은 준비한 주문서를 돌려준다. */
+    private void answerPreparation() {
+        doAnswer(invocation -> {
+            var asked = JSON.readTree((String)invocation.getArgument(3));
+            if (!asked.has("stage")) {
+                return CallResult.success(offer);
+            }
+            return CallResult.success("START".equals(asked.path("stage").stringValue())
+                ? JSON.readTree("{\"status\":\"NAVIGATE\",\"tab\":\"TAB1\",\"document\":\"PRODUCTDOC\"}")
+                : JSON.readTree("""
+                    {"status":"READY","tab":"TAB2","document":"DOC1","checkoutRef":"DRAFT1","button":"BUTTON1","product":"1234567",
+                     "title":"두유","options":["빨강"],"quantity":2,"currency":"KRW","orderTotalKrw":23000,
+                     "usablePointsKrw":3000,"allAvailable":true,"noneAvailable":true,"requiresConsent":false,
+                     "cards":[{"ref":"ONLYINSERVER","label":"카드 ••12"}],"lastCardRef":"ONLYINSERVER"}
+                    """));
+        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
+    }
+
+
+    private long approvalRows() {
+        return jdbc.queryForObject("select count(*) from connector_action where user_id = ? and status is not null", Long.class, user.id());
+    }
+
+
+    private long runCount() {
+        return jdbc.queryForObject("select count(*) from agent_execution where conversation_id = ?", Long.class, conversationId());
+    }
+
+
+    private String subtaskStatus() {
+        return jdbc.queryForObject("select status from delegated_subtask where id = ?", String.class, subtaskId);
+    }
+
+
+    private static void eventually(BooleanSupplier condition, String what) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (System.nanoTime() < deadline) {
+            if (condition.getAsBoolean()) {
+                return;
+            }
+            Thread.sleep(50);
+        }
+        throw new AssertionError(what);
+    }
+
+
     private long messageCount() {
         return jdbc.queryForObject("select count(*) from chat_message where conversation_id = ?", Long.class, conversationId());
     }
@@ -227,7 +385,12 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     private void showCard(String toolCallId) {
-        publicPolicy.decide(profile, session, session, toolCallId, ProductOffersTest.OFFER_HERMES_TOOL, ProductOffersTest.OFFER_TOOL,
+        showCard(session, toolCallId);
+    }
+
+
+    private void showCard(String fromSession, String toolCallId) {
+        publicPolicy.decide(profile, fromSession, fromSession, toolCallId, ProductOffersTest.OFFER_HERMES_TOOL, ProductOffersTest.OFFER_TOOL,
             "{\"v\":1,\"title\":\"두유\",\"sellers\":[\"" + ProductOffersTest.SELLER_URL + "\"]}");
     }
 
@@ -248,6 +411,34 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
     private Long conversationId() {
         return jdbc.queryForObject("select conversation_id from agent_execution where hermes_session_id = ?", Long.class, session);
+    }
+
+
+    /** 같은 대화의 다른 일의 하위 작업 줄이다. 실행은 {@link #sessionIn} 이 만든다. */
+    private Long newSubtask() {
+        Timestamp at = Timestamp.from(clock.instant());
+        String key = "offer-other-" + UUID.randomUUID();
+        Long agent = jdbc.queryForObject("select agent_id from agent_execution where hermes_session_id = ?", Long.class, session);
+        jdbc.update("insert into delegated_subtask (work_id, seq, create_key, user_id, conversation_id, agent_id, name_text, task_text,"
+            + " depends_on, status, queued_at, paused_at, runtime_session_id, correlation_session_id, created_at, updated_at)"
+            + " values (0, 0, ?, ?, ?, ?, '다른 일', '다른 일', '[]', 'PAUSED', ?, ?, ?, ?, ?, ?)",
+            key, user.id(), conversationId(), agent, at, at, key, key, at, at);
+        Long id = jdbc.queryForObject("select id from delegated_subtask where create_key = ?", Long.class, key);
+        jdbc.update("update delegated_subtask set work_id = ? where id = ?", id, id);
+        return id;
+    }
+
+
+    /** 그 하위 작업의 실행 하나를 같은 대화에 새 session 으로 만든다. */
+    private String sessionIn(Long otherSubtaskId) {
+        String other = "fos-other-" + UUID.randomUUID();
+        var base = runs.findAll().stream().filter(run -> session.equals(run.hermesSessionId())).findFirst().orElseThrow();
+        runs.saveAndFlush(AgentExecution.builder().userId(base.userId()).agentId(base.agentId()).profileName(profile)
+            .conversationId(base.conversationId()).hermesSessionId(other).costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING)
+            .startedAt(clock.instant()).build());
+        jdbc.update("update agent_execution set subtask_id = ?, delegation_key = ? where hermes_session_id = ?", otherSubtaskId,
+            "delegation-" + other, other);
+        return other;
     }
 
 

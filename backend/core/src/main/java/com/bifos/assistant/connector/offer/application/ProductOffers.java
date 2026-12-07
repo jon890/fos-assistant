@@ -21,6 +21,7 @@ import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecis
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
+import com.bifos.assistant.connector.offer.domain.type.OfferPicker;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.crypto.domain.TextCipher;
@@ -48,7 +49,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 상품 고르기 카드의 조회, 고르기, 취소다(docs/features/connectors/purchase-flow/design.md 의 「PR3 상품 고르기 카드」).
  *
  * <p>누구의 카드인지는 로그인에서만 정한다. 남의 카드는 없는 카드와 같은 응답이다. 카드 상태는 줄을 잠그고 {@code OPEN} 에서 한 번만
- * 바꾼다. 고르기는 승인한 값을 사용자 메시지로 남기고 그 메시지의 실행을 연다.
+ * 바꾼다. 고르기는 승인한 값을 사용자 메시지로 남기고 그 메시지의 실행을 연다. 하위 작업이 띄운 카드는 메시지와 실행 없이 고른 값만 적고 그 하위 작업이
+ * 이어 간다.
  */
 @Service
 @RequiredArgsConstructor
@@ -107,11 +109,18 @@ public class ProductOffers {
         // 카드 엔티티를 올리지 않는다. 이 읽기와 잠금이 한 영속성 컨텍스트에 있으면 잠금 전 상태로 고르게 된다.
         Long conversationId = offers.findConversationIdByPublicIdAndUserId(offerId, user.id())
             .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found"));
-        boolean useFinal = purchaseApproval && drafts.enabled()
-            && offers.findByPublicIdAndUserId(offerId, user.id()).filter(drafts::supports).isPresent();
+        var found = offers.findByPublicIdAndUserId(offerId, user.id());
+        boolean useFinal = purchaseApproval && drafts.enabled() && found.filter(drafts::supports).isPresent();
+        Long subtaskId = found.map(offer -> subtaskExecutions.findSubtaskId(offer.originExecutionId())).orElse(null);
         var tx = new TransactionTemplate(transactionManager);
         try {
-            turns.runCardTurn(user, conversationId, () -> tx.execute(status -> chooseLocked(user, offerId, choice, useFinal)));
+            if (subtaskId != null) {
+                // 하위 작업이 띄운 카드는 그 하위 작업의 기다림이다. 사용자 메시지와 turn 없이 고른 값만 적고, 커밋 뒤 카드 사건이 그 하위 작업의 다시 실행을 청한다
+                // (docs/features/connectors/purchase-flow/design.md 의 「사람이 고를 때」)
+                tx.execute(status -> chooseLocked(user, offerId, choice, useFinal, true));
+            } else {
+                turns.runCardTurn(user, conversationId, () -> tx.execute(status -> chooseLocked(user, offerId, choice, useFinal, false)));
+            }
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.CONVERSATION_NOT_FOUND) {
                 throw new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found");
@@ -126,7 +135,8 @@ public class ProductOffers {
     }
 
 
-    private CardTurnInput chooseLocked(CurrentUser user, UUID offerId, OfferChoice choice, boolean purchaseApproval) {
+    /** @param quiet 하위 작업의 카드다. 사용자 메시지와 turn 입력을 만들지 않고 null 을 돌려준다 */
+    private CardTurnInput chooseLocked(CurrentUser user, UUID offerId, OfferChoice choice, boolean purchaseApproval, boolean quiet) {
         var offer = locked(user, offerId);
         Instant now = clock.instant();
         if (offer.status() == OfferStatus.OPEN && !offer.openAt(now)) {
@@ -152,11 +162,17 @@ public class ProductOffers {
             .put("url", seller.get("url").stringValue())
             .put("quantity", choice.quantity())
             .put("total_krw", priced.totalKrw())
-            .put("chosen_at", now.toString());
+            .put("chosen_at", now.toString())
+            .put("by", OfferPicker.USER.name());
         if (purchaseApproval) {
             written.put("final_purchase", true);
         }
         written.putArray("options").addAll(priced.labels().stream().map(JSON.getNodeFactory()::textNode).toList());
+        if (quiet) {
+            offer.choose(JSON.writeValueAsString(written));
+            ProductOfferIntakeService.publishAfterCommit(events, offer);
+            return null;
+        }
         var origin = executions.findById(offer.originExecutionId()).orElseThrow();
         var agent = agents.findById(origin.agentId()).orElseThrow();
         var conversation = conversations.requireOwnForMessageWrite(user, offer.conversationId());

@@ -35,7 +35,8 @@ public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long
     Optional<Long> findConversationIdByPublicIdAndUserId(@Param("publicId") UUID publicId, @Param("userId") Long userId);
 
 
-    Optional<ProductOffer> findFirstByUserIdAndConversationIdAndStatusAndActionIdIsNullAndExpiresAtAfterOrderByIdDesc(
+    /** 그 대화의 그 상태이고 승인 줄이 없는 수명 안의 카드를 최근 것부터 읽는다. */
+    List<ProductOffer> findByUserIdAndConversationIdAndStatusAndActionIdIsNullAndExpiresAtAfterOrderByIdDesc(
         Long userId, Long conversationId, OfferStatus status, Instant now);
 
 
@@ -76,6 +77,21 @@ public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long
 
 
         Long getSubtaskId();
+    }
+
+
+    /** 카드 사건을 받은 쪽이 그 카드의 주인과 카드를 띄운 실행만 읽는다. 엔티티를 올리지 않는다. */
+    @Query("select o.userId as userId, o.originExecutionId as originExecutionId from ProductOffer o where o.publicId = :publicId")
+    Optional<OfferOrigin> findOwnerAndOriginByPublicId(@Param("publicId") UUID publicId);
+
+
+    /** 카드의 주인과 카드를 띄운 실행이다. */
+    interface OfferOrigin {
+
+        Long getUserId();
+
+
+        Long getOriginExecutionId();
     }
 
 
