@@ -8,6 +8,7 @@ import {
   inCategory,
   safeUseCases,
   shownCategories,
+  startText,
   type UseCaseCard,
 } from "../../src/lib/use-cases.ts";
 
@@ -71,6 +72,7 @@ function sample(
     description: null,
     category,
     icon,
+    steps: [],
   };
 }
 
@@ -120,4 +122,35 @@ test("칩은 카드가 있는 범주만 정한 순서대로, 거르기는 두 �
     inCategory(cases, "other").available.map((card) => card.id),
     ["odd"],
   );
+});
+
+test("단계 칸은 문자열만 앞뒤 빈칸을 빼고 읽고, 없거나 배열이 아니면 빈 목록이다", () => {
+  const parsed = safeUseCases({
+    available: [
+      {
+        id: "a",
+        title: "t",
+        prompt: "p",
+        steps: [" 물건과 예산 정하기 ", "", 3, "찾고 비교하기"],
+      },
+      { id: "b", title: "t", prompt: "p" },
+      { id: "c", title: "t", prompt: "p", steps: "한 단계" },
+    ],
+  });
+  assert.deepEqual(
+    parsed.available.map((card) => card.steps),
+    [["물건과 예산 정하기", "찾고 비교하기"], [], []],
+  );
+});
+
+test("시작 글은 목표 글 아래 「이렇게 해 줘」 와 번호 단계를 붙이고, 단계가 없으면 목표 글만이다", () => {
+  assert.equal(
+    startText("네이버 쇼핑에서 살 물건을 찾아 비교해 줘", [
+      "물건과 예산 정하기",
+      "찾고 비교하기",
+      "고를 만한 세 개 알려 드리기",
+    ]),
+    "네이버 쇼핑에서 살 물건을 찾아 비교해 줘\n\n이렇게 해 줘\n1) 물건과 예산 정하기\n2) 찾고 비교하기\n3) 고를 만한 세 개 알려 드리기",
+  );
+  assert.equal(startText("오늘 할 일 정리해 줘", []), "오늘 할 일 정리해 줘");
 });

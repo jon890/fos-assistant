@@ -1,7 +1,8 @@
 import { expect, test } from "./fixtures.ts";
 
 /**
- * 사용 사례 탭의 범주 칩과 카드 아이콘을 본다(docs/features/chat/single-chat-ui/spec.md REQ5, DECISION55).
+ * 맡길 일 탭의 범주 칩과 카드 아이콘(docs/features/chat/single-chat-ui/spec.md REQ5, DECISION55), 상세 창과 시작 글
+ * (docs/features/agent/task-catalog/spec.md REQ2, REQ3)을 본다.
  * 묶음 판정은 Control Plane 테스트가 보므로 여기서는 응답을 정해 두고 화면만 본다.
  */
 
@@ -11,6 +12,7 @@ const card = (
   category: string | null,
   icon: string | null,
   connector: [string, string] | null = null,
+  steps: string[] = [],
 ) => ({
   connectorId: connector?.[0] ?? null,
   connectorTitle: connector?.[1] ?? null,
@@ -20,6 +22,7 @@ const card = (
   description: `${title} 설명`,
   category,
   icon,
+  steps,
 });
 
 const BOARD = {
@@ -136,4 +139,154 @@ test("범주가 하나뿐이면 칩 줄을 그리지 않는다", async ({ page }
   await page.goto("/use-cases");
   await expect(page.getByTestId("use-case-available")).toHaveCount(1);
   await expect(page.getByRole("group", { name: "범주" })).toHaveCount(0);
+});
+
+const SHOPPING_STEPS = [
+  "물건과 예산 정하기",
+  "찾고 비교하기",
+  "고를 만한 세 개 알려 드리기",
+];
+
+const DETAIL_BOARD = {
+  available: [
+    card("week-weather", "이번 주 날씨와 챙길 것", "daily", "cloud-sun", null, [
+      "지역 정하기",
+      "요일별 날씨 찾기",
+    ]),
+    card("day-trip", "주말 나들이 코스", "travel", "map", null, [
+      "출발지와 함께 갈 사람 정하기",
+      "갈 곳 찾기",
+      "시간별 코스",
+    ]),
+    {
+      ...card(
+        "compare-products",
+        "상품 비교해서 고르기",
+        "shopping",
+        "scale",
+        ["naver-shopping", "네이버 쇼핑"],
+        SHOPPING_STEPS,
+      ),
+      prompt: "네이버 쇼핑에서 살 물건을 찾아 비교해 줘",
+    },
+  ],
+  connectable: [
+    card(
+      "reply-needed",
+      "답장할 메일 골라내기",
+      "mail",
+      "inbox",
+      ["gmail", "Gmail"],
+      ["기간 정하기", "답장할 메일 고르기", "보낸 사람과 한 줄 요약"],
+    ),
+  ],
+};
+
+test("카드를 누르면 상세 창이 목표 글과 번호 단계를 보이고, 닫으면 목록이 그 자리 그대로다", async ({
+  page,
+}, testInfo) => {
+  const width = page.viewportSize()!.width;
+  await page.route("**/api/use-cases", (route) =>
+    route.fulfill({ json: DETAIL_BOARD }),
+  );
+  await page.goto("/use-cases");
+  await expect(
+    page.getByRole("heading", { name: "맡길 일", level: 1 }),
+  ).toBeVisible();
+
+  // 새 범주 「여행」 칩이 보이고, 고르면 여행 카드만 남는다.
+  const chips = page
+    .getByRole("group", { name: "범주" })
+    .getByTestId("use-case-category");
+  await expect(chips.filter({ hasText: "여행" })).toHaveCount(1);
+
+  const shopping = page
+    .getByTestId("use-case-available")
+    .filter({ hasText: "상품 비교해서 고르기" });
+  const before = await shopping.boundingBox();
+  await shopping.getByRole("button").click();
+
+  const detail = page.getByRole("dialog");
+  await expect(detail).toBeVisible();
+  await expect(
+    detail.getByRole("heading", { name: "상품 비교해서 고르기" }),
+  ).toBeVisible();
+  await expect(detail.getByTestId("use-case-icon")).toHaveAttribute(
+    "data-icon",
+    "scale",
+  );
+  await expect(detail.getByTestId("use-case-detail-goal")).toHaveText(
+    "네이버 쇼핑에서 살 물건을 찾아 비교해 줘",
+  );
+  await expect(detail.getByTestId("use-case-detail-step")).toHaveText([
+    "1물건과 예산 정하기",
+    "2찾고 비교하기",
+    "3고를 만한 세 개 알려 드리기",
+  ]);
+  await expect(detail.getByRole("button", { name: "시작하기" })).toBeVisible();
+  // 휴대폰에서는 창이 화면 아래 끝에 붙어 올라온다.
+  const box = (await detail.boundingBox())!;
+  expect(Math.round(box.y + box.height)).toBe(page.viewportSize()!.height);
+  await page.screenshot({
+    path: testInfo.outputPath(`use-case-detail-${width}.png`),
+    animations: "disabled",
+  });
+
+  await detail.getByRole("button", { name: "상세 창 닫기" }).click();
+  await expect(detail).toHaveCount(0);
+  expect(await shopping.boundingBox()).toEqual(before);
+
+  await chips.filter({ hasText: "여행" }).click();
+  await expect(page.getByTestId("use-case-available")).toHaveText([
+    /주말 나들이 코스/,
+  ]);
+  await expect(page.getByTestId("use-case-connectable")).toHaveCount(0);
+});
+
+test("연결이 필요한 카드의 상세 창은 시작하기 대신 연결하기를 보이고 그 플러그인의 연결 화면으로 간다", async ({
+  page,
+}) => {
+  await page.route("**/api/use-cases", (route) =>
+    route.fulfill({ json: DETAIL_BOARD }),
+  );
+  await page.goto("/use-cases");
+  await page
+    .getByTestId("use-case-connectable")
+    .filter({ hasText: "답장할 메일 골라내기" })
+    .getByRole("button")
+    .click();
+
+  const detail = page.getByRole("dialog");
+  await expect(detail.getByTestId("use-case-detail-step")).toHaveCount(3);
+  await expect(detail.getByRole("button", { name: "시작하기" })).toHaveCount(0);
+  const connect = detail.getByRole("link", { name: "연결하기" });
+  await expect(connect).toHaveAttribute("href", "/connections/gmail");
+  await connect.click();
+  await expect(page).toHaveURL(/\/connections\/gmail$/);
+});
+
+test("시작하기를 누르면 기본 대화로 옮겨 내 말풍선에 목표 글과 번호 단계가 함께 보인다", async ({
+  page,
+}) => {
+  await page.route("**/api/use-cases", (route) =>
+    route.fulfill({ json: DETAIL_BOARD }),
+  );
+  await page.goto("/use-cases");
+  await page
+    .getByTestId("use-case-available")
+    .filter({ hasText: "상품 비교해서 고르기" })
+    .getByRole("button")
+    .click();
+  await page.getByRole("dialog").getByRole("button", { name: "시작하기" }).click();
+
+  const bubble = page.getByTestId("user-message");
+  await expect(bubble).toHaveCount(1);
+  await expect(bubble).toContainText("네이버 쇼핑에서 살 물건을 찾아 비교해 줘");
+  await expect(bubble).toContainText("이렇게 해 줘");
+  await expect(bubble).toContainText("1) 물건과 예산 정하기");
+  await expect(bubble).toContainText("3) 고를 만한 세 개 알려 드리기");
+  // 넘긴 글은 한 번 보내고 지운다.
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("use-case-prompt")),
+  ).toBeNull();
 });
