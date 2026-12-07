@@ -194,10 +194,10 @@ public class SubtaskRunner {
     /** 브라우저 차례에 막혀 멈췄다가 차례가 와 이어 갈 때 보내는 글이다(설계 「멈춤과 조용한 이어 가기」). */
     static final String BROWSER_TURN_RESUME = "브라우저 차례가 왔다. 멈춘 단계부터 이어 간다.";
     /** 결과 보고를 부르라는 안내다(설계 「맡은 에이전트의 결과 보고(PR2)」). 이어 가는 입력에는 붙이지 않는다. 같은 session 에 남아 있다. */
-    /** 사람이 로그인 카드에서 그만둬 결과 없이 끝난 앞 작업 대신 넘긴다(in-chat-login 설계 「PR8 로그인에서 기다리던 작업만 그만두기」). */
-    static final String LOGIN_STOPPED_RESULT = "사용자가 이 앞 작업의 로그인을 그만둬 결과가 없다. 이 결과 없이 할 수 있는 만큼 한다.";
     static final String REPORT_NOTE = "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report 를 한 번 불러 무엇을 바꿨는지 남긴다. "
         + "비밀값이나 개인 식별 값이 든 칸은 sensitive 를 true 로 두고 전과 후를 비운다.";
+    /** 사람이 로그인 카드에서 그만둬 결과 없이 끝난 앞 작업 대신 넘긴다(in-chat-login 설계 「PR8 로그인에서 기다리던 작업만 그만두기」). */
+    static final String LOGIN_STOPPED_RESULT = "사용자가 이 앞 작업의 로그인을 그만둬 결과가 없다. 이 결과 없이 할 수 있는 만큼 한다.";
 
 
     private String grandchildInput(DelegatedSubtask subtask, DelegatedAskRow row) {
