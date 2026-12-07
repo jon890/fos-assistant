@@ -74,7 +74,7 @@ class McpBrowserActGrantTest {
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);
         when(execution.conversationId()).thenReturn(40L);
-        when(tabs.read(7L, "T1")).thenReturn(new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false,
+        when(tabs.read(7L, "T1", caller.browserTabScope())).thenReturn(new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "팝업 닫기")), false, "S1"));
         RunWorkLogs contexts = mock(RunWorkLogs.class);
         when(contexts.of(execution)).thenReturn(log.context());

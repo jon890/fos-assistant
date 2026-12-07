@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageClick;
@@ -78,17 +79,17 @@ public class BrowserPageActs {
      * @throws IllegalStateException CDP 에 닿지 못했거나 식이 실패했다
      */
     public PageActResult act(Long userId, String tabId, String screen, List<PageStep> steps, boolean stop, PageActLog actLog) {
-        return act(userId, tabId, screen, steps, stop, false, null, actLog);
+        return act(userId, tabId, screen, steps, stop, false, null, actLog, null);
     }
 
 
     /**
      * 카드 없이 허락한 단계를 한다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). {@code allowHuman} 이면 마지막
-     * 단계의 사람 몫 단추를 누른다. 비밀 칸에는 넣지 않는다. {@code expectedUrl} 이 있으면 그 탭의 주소가 판정 때와 같을 때만 한다.
+     * 단계의 사람 몫 단추를 누른다. 비밀 칸에는 넣지 않는다. 구매 허락을 쓰면 실행 직전에 같은 범위의 구매 탭이고 주소가 판정 때와 같은지 확인한다.
      * 각 단계는 다른 화면 조작과 같이 실행 직전에 작업 기록을 남긴다.
      */
     public PageActResult act(Long userId, String tabId, String screen, List<PageStep> steps, boolean stop, boolean allowHuman,
-        String expectedUrl, PageActLog actLog) {
+        String expectedUrl, PageActLog actLog, BrowserTabScope purchaseScope) {
         Objects.requireNonNull(actLog, "page act log");
         if (holds.held(userId)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
@@ -100,8 +101,8 @@ public class BrowserPageActs {
         RunningBrowser browser = running.get();
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
             List<CdpTarget> pages = targets.list(browser.cdp());
-            Set<String> blocked = tabs.blocked(userId, browser, pages);
-            Optional<CdpTarget> page = pages.stream().filter(each -> each.id().equals(tabId) && !blocked.contains(each.id())).findFirst();
+            Optional<CdpTarget> page = purchaseScope == null ? ordinaryTarget(userId, browser, pages, tabId)
+                : tabs.purchaseTarget(userId, browser, pages, tabId, purchaseScope);
             if (page.isEmpty()) {
                 return new PageActResult(PageActStatus.UNKNOWN_TAB, 0);
             }
@@ -109,13 +110,19 @@ public class BrowserPageActs {
             if (!readable.test(page.get().url())) {
                 return new PageActResult(PageActStatus.BLOCKED_SITE, 0);
             }
-            if (expectedUrl != null && !expectedUrl.equals(page.get().url())) {
+            if (purchaseScope != null && !page.get().url().equals(expectedUrl)) {
                 return new PageActResult(PageActStatus.SCREEN_CHANGED, 0);
             }
-            PageActResult result = run(userId, browser, page.get(), new Approved(screen, steps, stop, allowHuman, actLog), readable);
+            PageActResult result = run(userId, browser, page.get(), new Approved(screen, steps, stop, purchaseScope != null && allowHuman, actLog), readable);
             browsers.touch(userId);
             return result;
         }
+    }
+
+
+    private Optional<CdpTarget> ordinaryTarget(Long userId, RunningBrowser browser, List<CdpTarget> pages, String tabId) {
+        Set<String> blocked = tabs.blocked(userId, browser, pages);
+        return pages.stream().filter(each -> each.id().equals(tabId) && !blocked.contains(each.id())).findFirst();
     }
 
 
@@ -148,8 +155,7 @@ public class BrowserPageActs {
         RunningBrowser browser = running.get();
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
             List<CdpTarget> pages = targets.list(browser.cdp());
-            Set<String> blocked = tabs.blocked(userId, browser, pages);
-            Optional<CdpTarget> page = pages.stream().filter(each -> each.id().equals(tabId) && !blocked.contains(each.id())).findFirst();
+            Optional<CdpTarget> page = ordinaryTarget(userId, browser, pages, tabId);
             if (page.isEmpty()) {
                 return new PageClick(PageClick.Status.UNKNOWN_TAB, "");
             }
