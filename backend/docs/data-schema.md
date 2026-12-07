@@ -842,6 +842,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - `summary` 는 매 실행의 요약 구역에 들어가는 요약 한 줄이고 `title`, `content` 와 같은 key 의 암호문이다(AAD 칸 이름 `summary`). `NULL` 은 이 칸 전에 만들어 기동 이관(`MemorySummaryBackfill`)이 아직 채우지 않은 줄이고, 빈 글은 요약이 없는 줄이다. 그 뒤로 쓰는 모든 경로는 빈 글이라도 적는다. 요약은 `USER` 범위의 `MEMORY` 만 가진다([기억 요약과 상세 두 층](../../docs/features/memory/memory/spec.md))
 - 옛 민감도 칸(`sensitivity`)과 옛 key 칸(`content_key_id`)은 지웠다. 기억에는 민감 구분이 없고([ADR-20261103 / memory-sensitivity-removal](../../docs/adr/ADR-20261103-memory-sensitivity-removal.md)), ADR-055 의 옛 환경 변수 key 는 읽지 않는다. `V20261103054416` 이 옛 key 로 암호화한 줄이 남았는지 먼저 보고 하나라도 있으면 아무 칸도 지우지 않고 멈춘다. `V20261103054417` 이 두 칸을 지웠다
 - `last_used_on` 과 `failure_count` 는 개인 요령이나 공용 파일을 마지막으로 쓴 날짜와 이어진 실패 수다. 실행이 읽은 버전이 그대로일 때 작업 지식 도구가 두 컬럼만 갱신한다. 성공하면 날짜를 기록하고 실패 수를 0 으로 돌린다.
+- `task_cleanup_reviewed_on` 은 개인 요령이나 공용 파일의 정리 후보를 그대로 두기로 확인한 날짜다. 사용 날짜는 보존하고 확인일과 실패 수만 갱신한다.
 - `always_inject` 는 `retrieval` 로 옮긴 옛 칸이다. `retrieval` 이 `ALWAYS` 일 때만 참으로 적고 읽지 않는다. 지우는 마이그레이션은 아직 없다
 - `source_type` 과 `source_ref` 는 사람이 직접 적었으면 비어 있다. `source_type` 이 `brain` 인 줄은 예전에 기존 개인 지식에서 들인 것이고, 지금 코드에는 줄을 들이는 경로가 없다
 - `proposal_dedup_key` 는 제안하거나 바로 저장한 사용자, 제목, 본문을 그 사용자의 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 이다(`MemoryTexts.proposalDedupKey`). 평문의 해시를 두지 않는다. KEK 가 없는 설치는 SHA-256 이다. 직접 등록한 항목은 비어 있다. 출처별 지우기로 지우기 대기가 된 줄은 비우고, 되돌리면 같은 글의 다른 줄이 없을 때 다시 낸다

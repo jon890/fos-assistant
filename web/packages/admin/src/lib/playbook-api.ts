@@ -1,7 +1,10 @@
+import type { CleanupReason } from "@fos/shared/lib/task-knowledge-cleanup.ts";
+
 export type PlaybookSite = {
   site: string;
   title: string;
   paths: string[];
+  cleanupCandidates?: { path: string; reasons: CleanupReason[] }[];
 };
 
 export type PlaybookRevision = {
@@ -97,6 +100,23 @@ export function changePlaybook(
       method: restore ? "POST" : "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ expectedRevision, ...change }),
+    },
+  );
+}
+
+export function keepPlaybook(
+  site: string,
+  path: string,
+  expectedRevision: number,
+) {
+  const query = new URLSearchParams({ path });
+  return playbookRequest<null>(
+    `${ROOT}/${encodeURIComponent(site)}/review?${query}`,
+    "그대로 두기를 저장하지 못했어요.",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ expectedRevision }),
     },
   );
 }

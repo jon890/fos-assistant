@@ -13,7 +13,7 @@ import {
   readTaskProposals,
   type TaskProposal,
 } from "../../lib/task-proposal-api.ts";
-import { FileEditor } from "./playbook-editor.tsx";
+import { FileEditor } from "./playbook-file-editor.tsx";
 import { PlaybookConflictNotice } from "./playbook-conflict-notice.tsx";
 
 const KIND = {
