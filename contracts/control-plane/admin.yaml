@@ -1356,6 +1356,34 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/quality/task-outcomes
+  /api/v1/admin/quality/browser-guide:
+    get:
+      tags:
+      - admin
+      operationId: browserGuideReads
+      parameters:
+      - name: weeks
+        in: query
+        required: false
+        description: 1 에서 26 사이로 맞춘다. 범위 밖 값은 가까운 끝으로 바꾼다
+        schema:
+          type: integer
+          format: int32
+          default: 8
+      responses:
+        '200':
+          description: 화면 도구를 쓴 실행 가운데 브라우저 공통 요령을 먼저 읽은 실행의 주별 값이다. 모든 그룹을 합치고 평가 전용 사용자의 실행은 뺀다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrowserGuideReportView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/quality/browser-guide
   /api/v1/admin/secrets:
     get:
       tags:
@@ -2308,10 +2336,11 @@ components:
         reason: { type: string, minLength: 1, maxLength: 500 }
     AdminPlaybookSite:
       type: object
-      required: [site, title, paths, cleanupCandidates]
+      required: [site, title, common, paths, cleanupCandidates]
       properties:
         site: { type: string }
         title: { type: string }
+        common: { type: boolean, description: 사이트가 아닌 브라우저 공통 요령(예약 key browser)이면 참이고 목록 맨 앞에 온다 }
         paths:
           type: array
           items: { type: string }
@@ -2320,12 +2349,16 @@ components:
           items: { $ref: '#/components/schemas/PlaybookCleanupCandidate' }
     PlaybookCleanupCandidate:
       type: object
-      required: [path, reasons]
+      required: [path, reasons, overlapLines]
       properties:
         path: { type: string }
         reasons:
           type: array
           items: { $ref: 'memory.yaml#/components/schemas/TaskKnowledgeCleanupReason' }
+        overlapLines:
+          type: array
+          description: 까닭이 COMMON_OVERLAP 일 때 브라우저 공통 요령과 같은 채 남은 줄. 배포 때 한 번 계산하고 관리자가 저장하거나 그대로 두면 빈다
+          items: { type: string }
     KeepPlaybookRequest:
       type: object
       required: [expectedRevision]
@@ -2464,6 +2497,42 @@ components:
         playbookChangeDates:
           type: array
           description: 해당 주에 공용 playbook을 수정하거나 되돌린 서비스 시간대의 날짜
+          items: { type: string, format: date }
+    BrowserGuideReportView:
+      type: object
+      properties:
+        weeks:
+          type: array
+          description: 이번 주부터 거꾸로 요청한 주 수만큼이다
+          items:
+            $ref: '#/components/schemas/BrowserGuideWeek'
+    BrowserGuideWeek:
+      type: object
+      properties:
+        weekStart:
+          type: string
+          format: date
+          description: 주의 첫날(월요일, 서비스 시간대). 실행 시작 시각으로 나눈다
+        runs:
+          type: integer
+          format: int64
+          description: 화면 도구를 쓰고 판정한 실행 수
+        readFirst:
+          type: integer
+          format: int64
+          description: 그 가운데 첫 화면 도구 호출 전에 공통 요령을 읽었거나 같은 대화의 앞 turn 이 읽은 실행 수
+        undecided:
+          type: integer
+          format: int64
+          description: 이름을 모르는 중계 호출 때문에 판정하지 못한 실행 수. runs 에 들지 않는다
+        rate:
+          type: number
+          format: double
+          nullable: true
+          description: readFirst / runs. 판정한 실행이 없으면 null
+        guideChangeDates:
+          type: array
+          description: 해당 주에 공통 요령을 넣거나 관리자가 바꾼 서비스 시간대의 날짜
           items: { type: string, format: date }
     SaveTokenRequest:
       type: object
