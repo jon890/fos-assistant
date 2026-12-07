@@ -132,13 +132,23 @@ export async function submitApprovedPayment(
     now() >= expires
   )
     return { status: "HANDOFF" };
-  if (!(await page.apply(approved.pointsKrw, approved.cardRef)))
-    return { status: "HANDOFF" };
-  const evidence = paymentEvidence.safeParse(await page.evidence());
-  if (!evidence.success) return { status: "HANDOFF" };
+  const stoppedDuringOptions = {
+    status: "HANDOFF" as const,
+    paymentOptionsTouched: true,
+  };
+  let evidence: ReturnType<typeof paymentEvidence.safeParse>;
+  try {
+    if (!(await page.apply(approved.pointsKrw, approved.cardRef)))
+      return stoppedDuringOptions;
+    evidence = paymentEvidence.safeParse(await page.evidence());
+  } catch {
+    return stoppedDuringOptions;
+  }
+  if (!evidence.success) return stoppedDuringOptions;
   if (!isDeepStrictEqual(evidence.data, approved))
     return {
       status: "CHANGED",
+      paymentOptionsTouched: true,
       orderTotalKrw: evidence.data.orderTotalKrw,
       chargeKrw: evidence.data.chargeKrw,
     };

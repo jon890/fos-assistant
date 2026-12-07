@@ -73,6 +73,19 @@ test("포인트와 카드를 적용해 증거를 확인한 뒤 한 번만 누르
   expect(clicks()).toBe(1);
 });
 
+test("결제 수단을 바꾸다가 실패하면 주문서 확인을 넘기고 결제에는 닿지 않는다", async () => {
+  const { page, claim, steps, clicks } = fixture();
+  page.apply = async () => false;
+  expect(
+    await submitApprovedPayment(page, approved, claim, 2, () => 1),
+  ).toEqual({
+    status: "HANDOFF",
+    paymentOptionsTouched: true,
+  });
+  expect(steps).toEqual([]);
+  expect(clicks()).toBe(0);
+});
+
 test.each([-1, 1])(
   "청구액이 같아도 주문 금액이 %i원 바뀌면 claim 전에 멈춘다",
   async (delta) => {
@@ -81,9 +94,17 @@ test.each([-1, 1])(
       orderTotalKrw: approved.orderTotalKrw + delta,
       pointsKrw: approved.pointsKrw + delta,
     });
-    expect(
-      (await submitApprovedPayment(page, approved, claim, 2, () => 1)).status,
-    ).toBe("CHANGED");
+    const result = await submitApprovedPayment(
+      page,
+      approved,
+      claim,
+      2,
+      () => 1,
+    );
+    expect(result).toMatchObject({
+      status: "CHANGED",
+      paymentOptionsTouched: true,
+    });
     expect(steps).toEqual(["3000:CARD1"]);
   },
 );

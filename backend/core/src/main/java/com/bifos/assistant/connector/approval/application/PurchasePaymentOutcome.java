@@ -19,6 +19,7 @@ import tools.jackson.databind.JsonNode;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class PurchasePaymentOutcome {
     static final String AUTH = "payment_auth";
+    private static final String OPTIONS_NOTICE = "포인트와 카드 설정을 바꾸는 단계에서 멈췄어요. 열린 주문서에서 적용값을 확인해 주세요.";
 
 
     static void settle(ConnectorAction action, ConnectorActionExecution row, PurchasePaymentEvidence approved,
@@ -38,6 +39,11 @@ final class PurchasePaymentOutcome {
         } else if (claimed) {
             bodies.unknown(action, "결제 결과를 확인하지 못했어요. 열린 탭과 주문 내역을 확인해 주세요.", now);
             action.handOff(ActionHandoff.open(HandoffNeed.TAB_CHECK, approved.tab(), now));
+        } else if (optionsTouched(body)) {
+            bodies.fail(action, "purchase_unsubmitted",
+                new ConnectorErrorDetail("PURCHASE_UNSUBMITTED_AFTER_OPTIONS", Map.of(), null).toStored(), now);
+            action.handOff(ActionHandoff.open(HandoffNeed.PAYMENT, approved.tab(), now));
+            bodies.noteHandoff(action, OPTIONS_NOTICE);
         } else {
             stop(action, approved.tab(), bodies, now);
         }
@@ -75,10 +81,20 @@ final class PurchasePaymentOutcome {
         if (!amount.isIntegralNumber() || !amount.canConvertToLong() || !PurchasePaymentEvidence.amount(amount.longValue())
             || !charge.isIntegralNumber() || !charge.canConvertToLong() || !PurchasePaymentEvidence.amount(charge.longValue())
             || amount.longValue() == approved.orderTotalKrw() && charge.longValue() == approved.chargeKrw()) {
-            return new ConnectorErrorDetail("PURCHASE_CONDITIONS_CHANGED", Map.of(), ConnectorRecovery.RECHECK).toStored();
+            return new ConnectorErrorDetail(changedCode(body, "PURCHASE_CONDITIONS_CHANGED"), Map.of(), ConnectorRecovery.RECHECK).toStored();
         }
-        return new ConnectorErrorDetail("PURCHASE_AMOUNT_CHANGED", Map.of("approved_order_krw", approved.orderTotalKrw(),
+        return new ConnectorErrorDetail(changedCode(body, "PURCHASE_AMOUNT_CHANGED"), Map.of("approved_order_krw", approved.orderTotalKrw(),
             "current_order_krw", amount.longValue(), "approved_charge_krw", approved.chargeKrw(), "current_charge_krw", charge.longValue()),
             ConnectorRecovery.RECHECK).toStored();
+    }
+
+
+    private static String changedCode(JsonNode result, String code) {
+        return optionsTouched(result) ? code + "_AFTER_OPTIONS" : code;
+    }
+
+
+    private static boolean optionsTouched(JsonNode result) {
+        return result != null && result.path("paymentOptionsTouched").isBoolean() && result.path("paymentOptionsTouched").booleanValue();
     }
 }
