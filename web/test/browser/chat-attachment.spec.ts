@@ -243,6 +243,39 @@ test("새 대화에서 사진을 고르고 글과 함께 보내면 사진이 보
 
 });
 
+test("보낸 사진을 누르면 새 탭 없이 화면을 채운 큰 보기가 열리고 원래 파일 이름과 내려받기만 있으며 같은 메시지 사진끼리 넘긴다", async ({
+  page,
+}, testInfo) => {
+  await openNewConversation(page, testInfo);
+  await page
+    .getByTestId("attachment-input")
+    .setInputFiles([pngFile("첫사진.png"), pngFile("둘째사진.png")]);
+  await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
+  await page.getByRole("textbox", { name: "메시지" }).fill(`사진 보기 검사 ${testInfo.project.name}`);
+  await page.getByRole("button", { name: "보내기" }).click();
+
+  const userMessage = page.getByTestId("user-message").last();
+  await expectImageLoaded(userMessage.getByTestId("message-attachment").first());
+  const pages: unknown[] = [];
+  page.context().on("page", (opened) => pages.push(opened));
+  await userMessage.getByRole("button", { name: "첫사진.png 크게 보기" }).click();
+
+  const viewer = page.getByTestId("message-attachment-viewer");
+  await expect(viewer.getByRole("heading", { name: "첫사진.png" })).toBeVisible();
+  const box = (await viewer.getByTestId("photo-viewer-image").boundingBox())!;
+  const width = page.viewportSize()!.width;
+  expect(box.width).toBeGreaterThanOrEqual(width - 1);
+  await expect(viewer.getByTestId("photo-viewer-download")).toBeVisible();
+  for (const name of ["답장", "보관", "지우기", "내 파일에서 보기"])
+    await expect(viewer.getByRole("button", { name, exact: true })).toHaveCount(0);
+
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer.getByRole("heading", { name: "둘째사진.png" })).toBeVisible();
+  await viewer.getByRole("button", { name: "닫기" }).click();
+  await expect(viewer).toHaveCount(0);
+  expect(pages).toEqual([]);
+});
+
 test("31장을 고르면 30장만 올라가고 넘은 것을 알린다", async ({
   page,
 }, testInfo) => {

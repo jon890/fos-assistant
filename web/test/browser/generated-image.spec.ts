@@ -134,7 +134,7 @@ test("그림을 누르면 크게 보이고 내려받는 파일 이름이 제목�
   const viewer = page.getByTestId("generated-image-viewer");
   await expect(viewer.getByRole("heading", { name: "수채화 고양이" })).toBeVisible();
   await expect(viewer.getByRole("img", { name: "수채화 고양이" })).toBeVisible();
-  const download = viewer.getByTestId("generated-image-download");
+  const download = viewer.getByTestId("photo-viewer-download");
   await expect(download).toHaveAttribute("download", "수채화 고양이.png");
   await expect(download).toHaveAttribute("href", new RegExp(`/api/chat/conversations/${conversationId}/files/generated/`));
   // 크게 보기에서도 지시문을 펼쳐 볼 수 있다.
@@ -184,28 +184,60 @@ test("보관 기간이 지난 그림은 안내와 내 파일 링크가 보이고
   await expect(answer.getByTestId("assistant-body")).not.toContainText("/cache/generated/images/");
 });
 
-test("내 파일의 그림 줄은 제목과 작은 그림을 보이고 주소가 가리킨 그림의 미리보기가 열린다", async ({ page }) => {
+test("내 파일 링크가 가리킨 그림은 사진 탭의 큰 보기로 열리고 파일 탭의 HTML 줄에는 작은 그림이 없다", async ({ page }) => {
   const items = [
     { id: 12, path: "generated/수채화 고양이.png", byteSize: PNG.length, fileCount: 1, vaultedAt: "2026-11-19T05:30:00Z", kind: "IMAGE" },
     { id: 13, path: "초안/index.html", byteSize: 120, fileCount: 1, vaultedAt: "2026-11-19T05:31:00Z", kind: "DOCUMENT" },
   ];
-  await page.route((url) => url.pathname === "/api/artifact-vault", (route) =>
-    route.fulfill({ status: 200, json: { items, nextCursor: null, usedBytes: 0, quotaBytes: 5 * 1024 ** 3, full: false } }));
+  await page.route((url) => url.pathname === "/api/artifact-vault", (route) => {
+    // 사진 탭은 IMAGE, 파일 탭은 FILE 로 읽는다.
+    const kind = new URL(route.request().url()).searchParams.get("kind");
+    const matched = items.filter((item) => (kind === "IMAGE" ? item.kind === "IMAGE" : item.kind !== "IMAGE"));
+    return route.fulfill({ status: 200, json: { items: matched, nextCursor: null, usedBytes: 0, quotaBytes: 5 * 1024 ** 3, full: false } });
+  });
   await page.route("**/api/artifact-vault/12", (route) => route.fulfill({ status: 200, json: items[0] }));
   await page.route("**/api/artifact-vault/12/content*", (route) =>
     route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
 
+  // 옛 주소의 tab=vault 는 무시한다.
   await page.goto("/files?tab=vault&item=12");
-  const rows = page.getByTestId("my-file");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText("수채화 고양이");
-  await expect(rows.nth(0)).not.toContainText("수채화 고양이.png");
-  await expect(rows.nth(0).getByTestId("my-file-thumbnail")).toBeVisible();
-  await expect(rows.nth(1).getByTestId("my-file-thumbnail")).toHaveCount(0);
-  // 주소의 item 이 가리킨 그림은 미리보기가 열린 채 열린다.
-  const image = page.getByTestId("my-file-preview").getByTestId("my-file-image");
-  await expect(image).toBeVisible();
+  const viewer = page.getByTestId("photo-viewer");
+  await expect(viewer.getByRole("heading", { name: "수채화 고양이" })).toBeVisible();
+  const image = viewer.getByTestId("photo-viewer-image");
   await expect.poll(() => image.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await viewer.getByRole("button", { name: "닫기" }).click();
+  await expect(page.getByTestId("my-files-photo")).toHaveCount(1);
+
+  await page.getByRole("tab", { name: "파일" }).click();
+  const rows = page.getByTestId("my-file");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.nth(0).getByTestId("my-file-thumbnail")).toHaveCount(0);
+});
+
+test("휴대폰 폭에서 그림을 누르면 화면을 채운 큰 보기로 열리고 같은 답의 그림끼리 넘기며 볼 수 없는 그림은 건너뛴다", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await openWithImages(page, [image("첫 그림"), image("지난 그림", { deleted: true }), image("셋째 그림")]);
+  const pages: unknown[] = [];
+  page.context().on("page", (opened) => pages.push(opened));
+
+  await page.getByRole("button", { name: "첫 그림 크게 보기" }).click();
+  const viewer = page.getByTestId("generated-image-viewer");
+  await expect(viewer.getByRole("heading", { name: "첫 그림" })).toBeVisible();
+  const box = (await viewer.getByTestId("photo-viewer-image").boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(359);
+  await expect(viewer.getByRole("button", { name: "지우기" })).toHaveCount(0);
+
+  await viewer.getByRole("button", { name: "다음 사진" }).click();
+  await expect(viewer.getByRole("heading", { name: "셋째 그림" })).toBeVisible();
+  await expect(viewer.getByRole("button", { name: "다음 사진" })).toHaveCount(0);
+  await page.keyboard.press("ArrowLeft");
+  await expect(viewer.getByRole("heading", { name: "첫 그림" })).toBeVisible();
+
+  // 휴대폰의 뒤로 가기는 큰 보기만 닫고 대화에 남는다.
+  await page.goBack();
+  await expect(viewer).toHaveCount(0);
+  await expect(page).toHaveURL(/\/chat\//);
+  expect(pages).toEqual([]);
 });
 
 test("답이 도는 중 그림이 저장되면 끝 사건 전에 흐르는 답에 보이고 끝나면 저장된 답의 그림으로 이어진다", async ({
