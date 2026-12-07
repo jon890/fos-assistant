@@ -63,6 +63,15 @@ final class PurchasePaymentOutcome {
     }
 
 
+    static void endAuthentication(ConnectorAction action, ConnectorActionBodies bodies, Instant now) {
+        action.resume(now);
+        bodies.unknown(action, "인증 뒤 주문 결과를 확인하지 못했어요. 주문 내역을 확인해 주세요.", now);
+        if (action.handoff() != null) {
+            action.handOff(ActionHandoff.open(HandoffNeed.TAB_CHECK, action.handoff().tab(), now));
+        }
+    }
+
+
     static void stop(ConnectorAction action, String tab, ConnectorActionBodies bodies, Instant now) {
         bodies.fail(action, "purchase_unsubmitted", "결제 조건을 확인하지 못해 멈췄어요. 열린 주문서를 확인해 주세요.", now);
         action.handOff(ActionHandoff.open(HandoffNeed.PAYMENT, tab, now));

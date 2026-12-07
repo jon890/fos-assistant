@@ -902,10 +902,7 @@ class ProductOffersTest extends FinancialConnectorTestBase {
     @DisplayName("인증 화면을 닫으면 같은 주문인지 읽기만 하고 그 주문을 확인했을 때만 완료로 저장한다")
     void readsReceiptWithoutSubmittingAfterAuthentication(boolean sameOrder) throws Exception {
         var ready = prepareFinalPurchase();
-        doAnswer(invocation -> {
-            consumePayment(invocation.getArgument(3));
-            return CallResult.success(JSON.readTree("{\"status\":\"AUTH_REQUIRED\"}"));
-        }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+        waitForPaymentAuthentication();
         var waiting = approveAndWait(ready);
         assertThat(waiting.status()).isEqualTo(ActionStatus.WAITING);
         assertThat(waiting.handoff().need()).isEqualTo(HandoffNeed.PAYMENT_AUTH);
@@ -936,6 +933,21 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         } finally {
             scheduler.reset();
         }
+        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("결제 인증 대기가 만료되면 같은 결제를 다시 보내지 않고 결과 확인을 안내한다")
+    void endsExpiredAuthenticationAsUnknown() throws Exception {
+        var ready = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        var waiting = approveAndWait(ready);
+        assertThat(waiting.status()).isEqualTo(ActionStatus.WAITING);
+
+        assertThat(resumes.endStale(now.plus(Duration.ofMinutes(31)))).isPositive();
+
+        assertUnknownPayment(actions.findByPublicId(waiting.publicId()).orElseThrow());
         verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
     }
 
@@ -1024,6 +1036,14 @@ class ProductOffersTest extends FinancialConnectorTestBase {
     private void consumePayment(ConnectorApprovedExecution sent) {
         var evidence = JSON.readValue(sent.argsJson(), PurchasePaymentEvidence.class);
         assertThat(claims.claim(claimInput(sent, evidence)).allowed()).isTrue();
+    }
+
+
+    private void waitForPaymentAuthentication() {
+        doAnswer(invocation -> {
+            consumePayment(invocation.getArgument(3));
+            return CallResult.success(JSON.readTree("{\"status\":\"AUTH_REQUIRED\"}"));
+        }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
     }
 
 
