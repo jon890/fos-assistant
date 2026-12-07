@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.login.application.dto.EndCheckVerdict;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
@@ -44,12 +45,21 @@ final class JudgeDoubles {
 
 
     LoginJudging judging(LoginElements elements, LoginCards cards, Clock clock) {
-        return new LoginJudging(elements, new LoginJudge(port), cards, NOW, clock);
+        return new LoginJudging(elements, new LoginJudge(port), cards, NOW, noEndCheck(), clock);
     }
 
 
     LoginFill fill(BrowserLoginDriver driver, LoginJudging judging) {
         return new LoginFill(driver, openSites(), mock(BrowserHumanHold.class), judging);
+    }
+
+
+    /** 끝 확인이 늘 끝을 보지 못하는 대역이다. 끝 확인을 보지 않는 테스트가 쓴다. */
+    static LoginEndCheck noEndCheck() {
+        LoginEndCheck check = mock(LoginEndCheck.class);
+        when(check.card(any(), any())).thenReturn(EndCheckVerdict.NOT_DONE);
+        when(check.confirm(any(), any())).thenReturn(false);
+        return check;
     }
 
 

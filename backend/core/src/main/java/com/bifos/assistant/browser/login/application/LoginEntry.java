@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.application;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -39,10 +40,14 @@ final class LoginEntry {
     byte[] username;
     byte[] password;
     /**
-     * 이 흐름의 탭에 저장값을 넣었다(다시 로그인이 넘긴 기록, 다시 요청, 간편 로그인 계정 탭). 저장값은 넣은 뒤 바로 지워 판단 요약에서 가릴 수 없으므로,
-     * 카드로 받은 값이 없는 동안은 판단하지 않고 판정 식 카드를 둔다(스펙 REQ7).
+     * 이 흐름의 탭에 넣은 저장 아이디다(다시 로그인, 다시 요청, 간편 로그인 계정 탭). 저장 후보가 아니라 판단 요약에서 가리는 데만 쓰고, 로그인 탭을 닫을
+     * 때 지운다. 저장 비밀번호는 넣은 뒤 바로 지워 여기 두지 않는다(설계 「PR8 화면 요약」, 스펙 REQ7).
      */
-    boolean savedFilled;
+    byte[] savedUsername;
+    /** 판단을 도는 실행 안에서 부르는가. 다시 로그인이 플러그인 호출이나 MCP 호출 안에서 부를 때 참이고, 카드가 이어받으면 거짓이다. */
+    boolean child;
+    /** 제공자 등록 도메인 없이 기억한 간편 로그인 단추의 글이다. 다시 로그인의 판단에 맥락으로 준다. 없으면 null 이다. */
+    String remembered;
     boolean newPassword;
     volatile boolean finished;
     /** 카드가 닫혀 맵에서 빠졌다. 그 뒤에 잠금을 잡은 요청은 새 로그인 탭을 열지 않는다. */
@@ -211,9 +216,12 @@ final class LoginEntry {
     }
 
 
-    /** 저장값을 넣은 흐름이라 판단을 멈춘 동안인가. 카드로 받은 아이디가 있으면 그 값으로 가려 다시 판단한다({@link #savedFilled}). */
-    boolean savedPaused() {
-        return savedFilled && username == null;
+    /** 가리기용으로 쥔 저장 아이디를 지운다. 로그인 탭을 닫을 때 부른다. */
+    void forgetSaved() {
+        if (savedUsername != null) {
+            Arrays.fill(savedUsername, (byte)0);
+        }
+        savedUsername = null;
     }
 
 
@@ -231,6 +239,22 @@ final class LoginEntry {
             Arrays.fill(old, (byte)0);
         }
         return value.clone();
+    }
+
+
+    /** 제출 감지가 보낸 값을 둔다. CDP 사건 스레드가 부른다. 아이디를 모르면 빈 바이트다. 앞서 받은 값은 지운다. */
+    void capture(LoginValues values, Instant now) {
+        try {
+            Optional<byte[]> password = values.get("password");
+            if (password.isPresent() && !ended) {
+                valuesAt = valuesAt == null ? now : valuesAt;
+                byte[] username = values.get("username").map(byte[]::clone).orElseGet(() -> new byte[0]);
+                Optional.ofNullable(captured.getAndSet(new LoginCredentials(username, password.get().clone())))
+                    .ifPresent(LoginCredentials::wipe);
+            }
+        } finally {
+            values.wipe();
+        }
     }
 
 
