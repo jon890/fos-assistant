@@ -305,10 +305,11 @@ public class BrowserTabControl {
 
     /** 그 사용자의 켜져 있는 브라우저와 CDP 주소다. 꺼져 있거나 쿠키 삭제가 남아 있으면 빈 값이다. */
     public Optional<RunningBrowser> running(Long userId) {
-        return repository.findByUserId(userId)
+        // 정상 삭제가 끝나는 동안 로그인 탭을 닫는 쪽에서 브라우저가 꺼졌다고 보지 않게 한다.
+        return loginHold.exclusive(userId, () -> repository.findByUserId(userId)
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
             .filter(browser -> !startupCookies.pending(userId))
-            .flatMap(browser -> runtime.cdpAddress(browser.containerId()).map(cdp -> new RunningBrowser(browser, cdp)));
+            .flatMap(browser -> runtime.cdpAddress(browser.containerId()).map(cdp -> new RunningBrowser(browser, cdp))));
     }
 
 

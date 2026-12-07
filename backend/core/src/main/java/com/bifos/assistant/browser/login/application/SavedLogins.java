@@ -292,14 +292,11 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    /**
-     * 사이트의 「저장과 자동 다시 로그인」 스위치를 바꾼다. 기능이 꺼져도 된다.
-     *
-     * @throws ApiException 그 사용자에게 그 사이트의 줄이 없으면 {@code SAVED_LOGIN_NOT_FOUND}
-     */
+    /** 사이트의 「저장과 자동 다시 로그인」 스위치를 바꾼다. 기능이 꺼져도 된다. */
     public void setEnabled(Long userId, String site, boolean enabled) {
         change(userId, site, row -> row.changeEnabled(enabled));
     }
+
 
     /** 사용 중이면 거절하고, 그 밖에는 저장값을 지우고 쿠키 삭제를 예약한다. */
     public void delete(Long userId, String site) {
@@ -344,6 +341,7 @@ public class SavedLogins implements BrowserStartupCookies {
     public void clearPending(Long userId, URI endpoint) {
         repository.findByUserIdAndCookieClearPendingTrue(userId).forEach(row -> clearCookies(userId, endpoint, row.site()));
     }
+
 
     @Override
     public boolean pending(Long userId) {
