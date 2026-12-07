@@ -3,7 +3,7 @@ package com.bifos.assistant.orchestration.domain.type;
 /**
  * 하위 작업 줄의 저장 상태다(docs/features/agent/multi-task-card/design.md 의 「하위 작업의 상태」).
  *
- * <p>화면의 줄 상태는 이 값과 남은 기다림으로 카드 조회가 계산한다. 끝 상태는 넷이다. 실행과 그만두기는 끝 상태를 바꾸지 않고, 사람이 대화로 고친
+ * <p>화면의 줄 상태는 이 값과 남은 기다림으로 카드 조회가 계산한다. 끝 상태는 다섯이다. 실행과 그만두기는 끝 상태를 바꾸지 않고, 사람이 대화로 고친
  * 하위 작업과 그 뒤 줄만 {@code STOPPED} 가 아니면 차례 대기로 돌아간다(docs/features/agent/multi-task-card/spec.md 의 DECISION32).
  */
 public enum SubtaskStatus {
@@ -20,11 +20,18 @@ public enum SubtaskStatus {
     /** 앞 하위 작업이 실패해 하지 않았다 */
     SKIPPED,
     /** 그만뒀다 */
-    STOPPED;
+    STOPPED,
+    /**
+     * 계획 카드로만 보인 줄이다. 사람이 「이대로 시작」 을 누르기 전에는 차례 정하기, 훑기의 실행 정리, 4자리 셈, 브라우저 차례가 보지 않는다
+     * (docs/features/agent/plan-preview/design.md 의 「계획 저장」). 끝 상태가 아니다.
+     */
+    PLANNED,
+    /** 계획을 시작하지 않고 접었다. 실행이 없어 결과 답이 없다. */
+    UNSTARTED;
 
 
     /** 끝 상태인가. 사람의 고침으로 다시 하는 경우 말고는 바뀌지 않는다. */
     public boolean terminal() {
-        return this == SUCCEEDED || this == FAILED || this == SKIPPED || this == STOPPED;
+        return this == SUCCEEDED || this == FAILED || this == SKIPPED || this == STOPPED || this == UNSTARTED;
     }
 }

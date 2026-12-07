@@ -134,6 +134,21 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "ended_at", updatable = false)
     private Instant endedAt;
 
+    /**
+     * 계획 JSON 이다({@link WorkPlan}). 모델이 쓴 글이라 이름, 지시와 같은 {@link #textKeyId} 로 감싼다. 계획을 고치면 엔티티 저장으로 다시 적는다. 계획 없이
+     * 만든 일은 null 이다(docs/features/agent/plan-preview/design.md 의 「계획 저장」).
+     */
+    @Column(name = "work_plan_text", columnDefinition = "TEXT")
+    private String workPlanText;
+
+    /** 계획을 마지막으로 만들거나 고친 시각이다. 기한의 기준이고 시작한 뒤에도 남아 계획으로 시작한 일인지 알린다. */
+    @Column(name = "planned_at", updatable = false)
+    private Instant plannedAt;
+
+    /** 사람이 계획 카드의 「이대로 시작」 을 누른 시각이다. 로그인을 먼저 볼 계획은 시작하기 전까지 「시작 중」 이다. */
+    @Column(name = "start_requested_at", updatable = false)
+    private Instant startRequestedAt;
+
 
     /**
      * 차례 대기로 새 줄을 만든다. 일 번호는 비어 있으면 저장한 뒤 {@link #joinWork} 로 적는다. 이름과 지시는 평문으로 두고 저장한 뒤
@@ -196,6 +211,32 @@ public class DelegatedSubtask extends CreatedAtEntity {
         this.workTitleText = workTitle;
         this.textKeyId = null;
         this.dependsOnJson = dependsOn.stream().map(String::valueOf).collect(Collectors.joining(",", "[", "]"));
+    }
+
+
+    /**
+     * 저장하기 전의 새 줄을 시작하지 않는 계획 줄로 바꾼다. 처음부터 {@code PLANNED} 로 저장해 차례 정하기가 {@code WAITING} 으로 보는 틈이 없다
+     * (docs/features/agent/plan-preview/design.md 의 「계획 저장」).
+     *
+     * @return 이 줄
+     */
+    public DelegatedSubtask planned(String planJson, Instant now) {
+        this.status = SubtaskStatus.PLANNED;
+        this.plannedAt = now;
+        this.workPlanText = planJson;
+        return this;
+    }
+
+
+    /** 계획 JSON 을 평문으로 바꾼다. 같은 트랜잭션에서 {@link #sealTexts} 와 {@link #sealPlan} 으로 다시 감싼다. */
+    public void replanText(String planJson) {
+        this.workPlanText = planJson;
+    }
+
+
+    /** 감싼 계획 JSON 을 적는다. 같은 트랜잭션 안에서만 부른다. */
+    public void sealPlan(String sealedPlan) {
+        this.workPlanText = sealedPlan;
     }
 
 
