@@ -9,3 +9,4 @@
 | [기억](memory/README.md) | 구현됨 | [스펙](memory/spec.md), [설계](memory/design.md) |
 | [기억 저장 기준과 자동 정리](memory-capture-rules/README.md) | 일부 구현 | [스펙](memory-capture-rules/spec.md), [설계](memory-capture-rules/design.md) |
 | [작업 지식](task-knowledge/README.md) | 일부 구현 | [스펙](task-knowledge/spec.md), [설계](task-knowledge/design.md) |
+| [사용자 프로필](user-profile/README.md) | 스펙만 | [스펙](user-profile/spec.md) |
