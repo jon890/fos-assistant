@@ -8,7 +8,7 @@ Hermes 는 profile 여럿을 한 프로세스에서 돌린다. 보내는 스레�
 
 도구 인자, 결과, 미들웨어 이력은 보내지 않는다. 실패한 도구의 오류 글만 보내고 Control Plane 이 가린다(스펙 run-trace REQ6).
 결과는 오류 종류를 고를 때만 본다. Hermes 는 결과에서 판정한 실패의 종류를 모두 `tool_error` 로 넘기므로,
-등록 도구 결과의 맨 위 `error_type` 칸이나 Control Plane MCP 오류 글(JSON)의 `code` 칸이 정해 둔 모양의 코드면
+등록 도구 결과의 맨 위 `error_type` 칸이나 Control Plane MCP 오류 글(JSON)의 `code`(없으면 `status`)가 정해 둔 모양이면
 그 값을 오류 종류로 보낸다. 플러그인 도구는 이름 대응 파일의 그 서버가 선언한 오류 코드(`errors`)일 때만 읽는다.
 다른 칸은 읽지 않는다.
 """
@@ -128,8 +128,9 @@ def result_error_type(tool_name, status, error_type, result):
     """실패한 결과에서 고른 오류 코드다. Hermes 가 준 종류가 없거나 `tool_error` 일 때만 바꾼다.
 
     오류 종류는 Control Plane 이 가리지 않고 저장하므로 우리가 쓴 결과에서만 읽는다. 등록 도구(Hermes 내장, fos-ctx)는
-    결과의 맨 위 `error_type` 을, Control Plane MCP 도구는 `error` 글(JSON)의 `code` 를 읽는다. 플러그인 도구는 외부
-    서비스의 글이라 그 서버가 선언한 오류 코드와 같을 때만 쓴다. 그 밖의 MCP 서버는 읽지 않는다.
+    결과의 맨 위 `error_type` 을 읽는다. Control Plane MCP 도구는 `error` 글(JSON)의 `code` 를 읽고, 해당 칸이 없으면
+    `status` 를 읽는다. 플러그인 도구는 외부 서비스의 글이라 그 서버가 선언한 오류 코드와 같을 때만 쓴다.
+    그 밖의 MCP 서버는 읽지 않는다.
     예외로 끝난 도구는 Hermes 가 예외 이름을 주므로 그대로 둔다.
     모양이 맞지 않는 값은 버린다.
     """
@@ -150,7 +151,7 @@ def result_error_type(tool_name, status, error_type, result):
         return error_type
     if control_plane:
         nested = _json_object(parsed.get("error"))
-        code = nested.get("code") if nested is not None else None
+        code = nested.get("code", nested.get("status")) if nested is not None else None
     else:
         code = parsed.get("error_type")
     return code if isinstance(code, str) and _RESULT_ERROR_TYPE.fullmatch(code) else error_type

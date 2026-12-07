@@ -17,6 +17,7 @@ import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import java.util.List;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.WorkPlan;
 import com.bifos.assistant.orchestration.domain.SubtaskReport;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -33,6 +34,7 @@ import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
 import com.bifos.assistant.orchestration.application.dto.SubtaskResult;
 import com.bifos.assistant.orchestration.config.SubtaskReportProperties;
 import java.time.Clock;
+import java.time.Instant;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -145,11 +147,16 @@ public class WorkViews {
     }
 
 
-    /** 요청자의 그 대화에서 마무리하지 않은 일마다 줄 목록이다. 일 번호 순이다. 결과는 싣지 않는다. */
+    /**
+     * 요청자의 그 대화에서 마무리하지 않은 일마다 줄 목록이다. 일 번호 순이다. 결과는 싣지 않는다. 시작하지 않은 계획은 줄 상태 {@code PLANNED} 로 함께 주고,
+     * 기한이 지난 계획은 뺀다(docs/features/agent/plan-preview/design.md 의 「계획 고치기」).
+     */
     public List<List<WorkLine>> open(Long userId, Long conversationId) {
+        Instant now = clock.instant();
         Map<Long, List<DelegatedSubtask>> works = subtasks.findByConversationIdAndWorkFinishedAtIsNullAndWorkStoppedAtIsNull(conversationId)
             .stream()
             .filter(row -> owned(row, userId, conversationId))
+            .filter(row -> row.status() != SubtaskStatus.PLANNED || !WorkPlan.expired(row.plannedAt(), row.startRequestedAt(), now))
             .sorted(Comparator.comparing(DelegatedSubtask::workId).thenComparing(DelegatedSubtask::seq))
             .collect(Collectors.groupingBy(DelegatedSubtask::workId, LinkedHashMap::new, Collectors.toList()));
         return works.values().stream().map(rows -> lines(rows, 0)).toList();

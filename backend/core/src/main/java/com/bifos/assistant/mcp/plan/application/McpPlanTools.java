@@ -1,0 +1,195 @@
+package com.bifos.assistant.mcp.plan.application;
+
+import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.McpWorkTools;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.application.WorkDelegations;
+import com.bifos.assistant.orchestration.application.dto.SubtaskStopResult;
+import com.bifos.assistant.orchestration.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
+import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.orchestration.domain.WorkPlan;
+import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
+import com.bifos.assistant.orchestration.plan.application.dto.PlanDraft;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.util.ToolFailureText;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 계획 카드의 도구 쪽이다. {@code agent_delegate_steps} 의 {@code preview} 로 계획을 만들거나 고치고, {@code agent_stop} 의 {@code work_id} 로 일이나
+ * 계획을 그만둔다(docs/features/agent/plan-preview/design.md 의 「계획 만들기」, 「접기」, 「비서의 지시」).
+ *
+ * <p>계획 인자와 지시는 설정 {@code assistant.delegation.plan-preview} 가 켜졌을 때만 도구 정의에 들어간다({@link #withPlanPreview}). 꺼져 있으면
+ * 도구 정의와 인자 해석이 지금과 같다(설계 DECISION8).
+ */
+@Service
+@RequiredArgsConstructor
+public class McpPlanTools {
+
+    /** 계획을 보인 뒤 비서가 할 일이다. */
+    static final String PLANNED_NOTE = "계획 카드를 보였다. 사용자가 카드의 이대로 시작을 누르면 시작된다. 시작했다고 말하지 말고 계획을 짧게 안내하고 답을 마친다.";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String WORK_ID = "work_id";
+    private static final String DESCRIPTION = "description";
+    private static final String INPUT_SCHEMA = "inputSchema";
+    private static final String PROPERTIES = "properties";
+    private static final String TYPE = "type";
+    private static final String STRING = "string";
+    private static final String ARRAY = "array";
+    private static final String MAX_LENGTH = "maxLength";
+    private static final String NOT_FOUND = "일을 찾을 수 없습니다.";
+    /** {@code agent_delegate_steps} 설명 끝에 붙이는 계획 카드의 지시다(설계 「비서의 지시」). */
+    static final String STEPS_PLAN = "계획 카드: 사람과 대화하는 중에 하위 작업이 둘 이상이거나, 사이트를 조작하거나, 돈이 드는 일은 preview 를 true 로 주어 "
+        + "맡기기 전에 계획을 먼저 보인다. 조회 하나로 끝나는 일은 바로 맡긴다. preview 에서는 단계마다 summary(무엇을 하는지 한 줄, "
+        + WorkPlan.MAX_SUMMARY + "자까지)를 넣고, 다른 에이전트가 아니라 비서가 직접 하던 사이트 조작이나 돈이 드는 일은 agent_code 를 비운다. "
+        + "결과를 바꾸는 조건이 대화에 없으면 questions 로 " + WorkPlan.MAX_QUESTIONS + "개까지 묻는다(질문마다 key, label, chips "
+        + WorkPlan.MAX_CHIPS + "개까지). 상관없을 수 있는 질문에는 「상관없음」 칩을 둔다. 대화에서 읽은 조건은 known 에 쓴다. "
+        + "로그인이 필요할 수 있는 사이트를 쓰는 계획은 login_check 를 true 로 두고 계획을 보이는 turn 에서는 로그인 상태를 보지 않는다. "
+        + "위의 맡기기 전 로그인 확인은 preview 없이 바로 맡길 때만이다. 계획을 보인 뒤에는 사용자가 카드의 「이대로 시작」 을 눌러야 시작한다. "
+        + "사용자가 말로 시작하라고 하면 시작하지 않고 카드의 「이대로 시작」 을 눌러 달라고 답한다. 계획을 고쳐 달라고 하면 preview 와 그 work_id 로 "
+        + "단계 목록 전체를 다시 준다. 시작하지 않은 계획은 preview 로만 고치고 preview 없는 work_id 와 replaces 를 쓰지 않는다. "
+        + "그만두라고 하면 agent_stop 의 work_id 로 접는다.";
+    /** {@code agent_delegate} 설명 끝에 붙이는 글이다. 그대로 두면 비서가 바로 맡겨 계획 카드를 건너뛴다(스펙 DECISION1). */
+    static final String DELEGATE_PLAN = "사이트를 조작하거나 돈이 드는 일은 사람과 대화하는 중이면 agent_delegate 대신 agent_delegate_steps 의 preview 로 계획을 먼저 보인다.";
+    /** {@code agent_stop} 설명 끝에 붙이는 글이다. */
+    static final String STOP_PLAN = "work_id 를 주면 그 일 전체를 그만두고, 시작하지 않은 계획이면 계획을 접는다.";
+
+    private final WorkPlanDrafts drafts;
+    private final WorkDelegations works;
+    private final SubtaskScheduler scheduler;
+
+
+    /** 계획을 만들거나 고친다. 기다리지 않고 일 번호와 단계 번호, 할 일을 돌려준다. */
+    public Map<String, Object> delegateSteps(McpCaller caller, PlanDraft draft) {
+        WorkCreated created = drafts.save(caller.user(), caller.originExecution(), McpWorkTools.keyOf(caller), draft);
+        if (!created.accepted()) {
+            String next = switch (created.refusal()) {
+                case AGENT_UNAVAILABLE, AGENT_DISABLED -> "agent_code 를 고치거나 비워 다시 부른다";
+                case NOT_FOUND -> "agent_status 를 인자 없이 불러 번호를 다시 읽는다";
+                case PLAN_CLOSED, NOT_ALLOWED -> "work_id 없이 다시 부르거나 preview 없이 맡긴다";
+                default -> "고쳐서 다시 부른다";
+            };
+            return McpToolService.jsonFailure(failureBody(created.refusal().name(), created.detail()), ToolFailureText.alternative(created.detail(), next));
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put(WORK_ID, created.workId());
+        body.put("status", "PLANNED");
+        body.put("subtasks", created.subtaskIds().stream().map(id -> Map.of("subtask_id", id)).toList());
+        body.put("note", PLANNED_NOTE);
+        return McpToolService.success(JSON.writeValueAsString(body));
+    }
+
+
+    /** 그 일 전체를 그만둔다. 시작하지 않은 계획이면 계획을 접는다. 일을 만드는 실행만 부른다. */
+    public Map<String, Object> stopWork(McpCaller caller, Long workId) {
+        AgentExecution origin = caller.originExecution();
+        if (works.kindOf(origin) != WorkOrigin.WORK) {
+            String message = "work_id 는 대화 답에서 맡긴 일에만 쓴다.";
+            return McpToolService.jsonFailure(failureBody("NOT_ALLOWED", message), ToolFailureText.alternative(message, "execution_id 로 멈춘다"));
+        }
+        SubtaskStopResult result;
+        try {
+            result = scheduler.stopWork(caller.user().id(), origin.conversationId(), workId);
+        } catch (ApiException ex) {
+            return McpToolService.jsonFailure(failureBody("NOT_FOUND", NOT_FOUND),
+                ToolFailureText.alternative(NOT_FOUND, "agent_status 를 인자 없이 불러 번호를 다시 읽는다"));
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put(WORK_ID, workId);
+        body.put("result", result.name());
+        return McpToolService.success(JSON.writeValueAsString(body));
+    }
+
+
+    /**
+     * 맡기기 도구 정의에 계획 카드의 인자와 지시를 더한 사본이다. 설정이 꺼져 있으면 받은 목록 그대로다. {@code agent_delegate_steps} 의 단계는
+     * {@code summary} 를 더하고 {@code agent_code} 를 필수에서 뺀다. 비서는 자기 code 를 몰라 비워야 자기에게 맡길 수 있다(설계 DECISION10).
+     */
+    public static List<Map<String, Object>> withPlanPreview(List<Map<String, Object>> definitions, DelegationProperties delegation) {
+        if (!delegation.planPreview()) {
+            return definitions;
+        }
+        List<Map<String, Object>> changed = new ArrayList<>();
+        for (Map<String, Object> tool : definitions) {
+            Object name = tool.get("name");
+            if (McpWorkTools.DELEGATE_STEPS.equals(name)) {
+                changed.add(stepsWithPlan(tool));
+            } else if (McpWorkTools.DELEGATE.equals(name)) {
+                changed.add(withDescription(tool, DELEGATE_PLAN));
+            } else if (McpWorkTools.STOP.equals(name)) {
+                Map<String, Object> stop = withDescription(tool, STOP_PLAN);
+                stop.put(INPUT_SCHEMA, withProperties(schemaOf(tool), Map.of(WORK_ID, Map.of(TYPE, "integer"))));
+                changed.add(stop);
+            } else {
+                changed.add(tool);
+            }
+        }
+        return List.copyOf(changed);
+    }
+
+
+    private static Map<String, Object> stepsWithPlan(Map<String, Object> tool) {
+        Map<String, Object> schema = schemaOf(tool);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> steps = new LinkedHashMap<>((Map<String, Object>)((Map<String, Object>)schema.get(PROPERTIES)).get("steps"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> step = withProperties(new LinkedHashMap<>((Map<String, Object>)steps.get("items")),
+            Map.of("summary", Map.of(TYPE, STRING, MAX_LENGTH, WorkPlan.MAX_SUMMARY)));
+        step.put("required", List.of("key", "name", "task"));
+        steps.put("items", step);
+        Map<String, Object> question = Map.of(TYPE, "object", PROPERTIES, Map.of(
+            "key", Map.of(TYPE, STRING, MAX_LENGTH, WorkPlan.MAX_KEY),
+            "label", Map.of(TYPE, STRING, MAX_LENGTH, WorkPlan.MAX_LABEL),
+            "chips", Map.of(TYPE, ARRAY, "minItems", 1, "maxItems", WorkPlan.MAX_CHIPS,
+                "items", Map.of(TYPE, STRING, MAX_LENGTH, WorkPlan.MAX_CHIP))),
+            "required", List.of("key", "label", "chips"));
+        Map<String, Object> added = new LinkedHashMap<>();
+        added.put("steps", steps);
+        added.put("preview", Map.of(TYPE, "boolean"));
+        added.put("questions", Map.of(TYPE, ARRAY, "maxItems", WorkPlan.MAX_QUESTIONS, "items", question));
+        added.put("known", Map.of(TYPE, ARRAY, "maxItems", WorkPlan.MAX_KNOWN,
+            "items", Map.of(TYPE, STRING, MAX_LENGTH, WorkPlan.MAX_KNOWN_TEXT)));
+        added.put("login_check", Map.of(TYPE, "boolean"));
+        Map<String, Object> definition = withDescription(tool, STEPS_PLAN);
+        definition.put(INPUT_SCHEMA, withProperties(schema, added));
+        return definition;
+    }
+
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> schemaOf(Map<String, Object> tool) {
+        return new LinkedHashMap<>((Map<String, Object>)tool.get(INPUT_SCHEMA));
+    }
+
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> withProperties(Map<String, Object> schema, Map<String, Object> added) {
+        Map<String, Object> properties = new LinkedHashMap<>((Map<String, Object>)schema.get(PROPERTIES));
+        properties.putAll(added);
+        schema.put(PROPERTIES, properties);
+        return schema;
+    }
+
+
+    private static Map<String, Object> withDescription(Map<String, Object> tool, String added) {
+        Map<String, Object> definition = new LinkedHashMap<>(tool);
+        definition.put(DESCRIPTION, tool.get(DESCRIPTION) + " " + added);
+        return definition;
+    }
+
+
+    private static Map<String, Object> failureBody(String code, String message) {
+        Map<String, Object> failure = new LinkedHashMap<>();
+        failure.put("code", code);
+        failure.put("message", message);
+        return failure;
+    }
+}

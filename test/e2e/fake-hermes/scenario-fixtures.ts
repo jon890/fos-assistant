@@ -635,7 +635,8 @@ export const SKILL_NOTICE_HEADER = "[스킬 관리]";
  * 어긋난다.
  */
 export function splitArtifactPreamble(input: string): { folder?: string; conversationId?: string; rest: string } {
-  if (!input.startsWith(`${ARTIFACT_HEADER}\n`)) return { rest: input };
+  // 위임 실행은 결과물 폴더 단락 없이 질문과 관련된 기억 글로 시작할 수 있다. 그 글은 [맡은 작업] 표지 앞까지 뗀다
+  if (!input.startsWith(`${ARTIFACT_HEADER}\n`)) return { rest: input.startsWith(TURN_MEMORY_HEADER) ? userText(input) : input };
   const end = input.indexOf("\n\n");
   if (end < 0) return { rest: input };
   const lines = input.slice(0, end).split("\n");
@@ -650,15 +651,21 @@ export function splitArtifactPreamble(input: string): { folder?: string; convers
 
 /** Control Plane 이 사용자 글 앞에 붙이는 단락의 표지다. `MentionInputs` 와 `AttachmentService` 의 글과 같다. */
 const USER_MESSAGE_LABEL = "[사용자 메시지]\n";
+/** 위임 실행에서 질문과 관련된 기억 글 뒤에 맡은 작업 글이 시작하는 곳을 알리는 표지다. `AgentRunner.TASK_LABEL` 과 같은 글이다. */
+const TASK_LABEL = "[맡은 작업]\n";
+/** 질문과 관련된 기억 글의 머리 줄이다. `MemorySearchSection.HEADER` 의 첫 줄과 같다. */
+const TURN_MEMORY_HEADER = "[질문과 관련된 기억]\n";
 const PHOTO_REFERENCE_HEADER = "[이 대화의 사진 참조]\n";
 
 /**
- * 사용자 글 앞의 단락을 떼고 사용자 글만 남긴다. 대화가 기본 대화 하나라 앞 시나리오의 사진 참조, 대화방의 어제까지 요약, 이어
+ * 사용자 글 앞의 단락을 떼고 사용자 글만 남긴다. 위임 실행은 질문과 관련된 기억 글 뒤의 `[맡은 작업]` 표지 앞까지를 뗀다. 대화가 기본 대화 하나라 앞 시나리오의 사진 참조, 대화방의 어제까지 요약, 이어
  * 전하는 맡긴 결과가 검사 문구 앞에 붙을 수 있다. 검사 문구는 빈 줄이 없는 한 줄이다.
  */
 function userText(rest: string): string {
-  const at = rest.lastIndexOf(USER_MESSAGE_LABEL);
-  const text = at < 0 ? rest : rest.slice(at + USER_MESSAGE_LABEL.length);
+  const userAt = rest.lastIndexOf(USER_MESSAGE_LABEL);
+  const taskAt = rest.lastIndexOf(TASK_LABEL);
+  const [at, label] = userAt >= taskAt ? [userAt, USER_MESSAGE_LABEL] : [taskAt, TASK_LABEL];
+  const text = at < 0 ? rest : rest.slice(at + label.length);
   return text.startsWith(PHOTO_REFERENCE_HEADER) ? text.slice(text.lastIndexOf("\n\n") + 2) : text;
 }
 
