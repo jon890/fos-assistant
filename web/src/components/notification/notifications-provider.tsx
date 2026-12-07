@@ -13,8 +13,11 @@ import {
   fetchNotifications,
   openNotificationEvents,
 } from "@/lib/notification-api";
-import type { NotificationEvent, NotificationPage } from "@/lib/notification";
+import type { SseEvents } from "@/lib/contracts/generated/sse-events";
+import type { NotificationPage } from "@/lib/notification";
 import { readEventStream } from "@/lib/stream";
+
+type NotificationEvent = SseEvents["GET /api/v1/notifications/events"]["data"];
 
 /** 열린 목록 화면이 첫 쪽을 다시 읽게 하는 사건의 이름이다 */
 export const NOTIFICATIONS_CHANGED_EVENT = "notifications-changed";
