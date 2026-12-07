@@ -220,7 +220,9 @@ public class BriefingResumeJudge {
                 return unresumable.contains(key) ? Branch.RESEND : Branch.LIVE;
             }
             return state.handoffOutcome() == HandoffOutcome.UNAVAILABLE ? Branch.RESEND
-                : state.handoffOutcome() == HandoffOutcome.STOPPED ? Branch.STOPPED : Branch.RUNNING;
+                : state.handoffOutcome() == HandoffOutcome.STOPPED ? Branch.STOPPED
+                    // 대화가 넘어가 이어 가지 않고 닫은 로그인 카드는 이어 갈 일이 없다
+                    : state.handoffOutcome() == HandoffOutcome.MOVED_ON ? Branch.FINISHED : Branch.RUNNING;
         }
         if (state.status() == null) {
             return Branch.FINISHED;

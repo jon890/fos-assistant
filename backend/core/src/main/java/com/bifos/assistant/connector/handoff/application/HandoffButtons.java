@@ -2,10 +2,13 @@ package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
@@ -39,6 +42,8 @@ import org.springframework.stereotype.Service;
  * 안내로 비서의 마무리 turn 을 연다({@link HandoffStopReplies}). 열지 못하면 그 사이트의 일만 그만뒀다는 알림 줄을 남긴다.
  *
  * <p>「다 했어요」 는 닫기 전에 이어 갈 수 있는지 본다. 남긴 탭이 없어졌거나 연결이 끊겼으면 카드를 닫고 대화에 알림 줄을 남긴 뒤 이어 가지 않는다.
+ * 로그인 카드는 탭이 없어도 서버가 로그인 마침을 확인했으면 이어 가고, 비서 turn 의 카드를 두고 사람이 이미 다음 메시지를 보냈으면 실패 없이
+ * {@code MOVED_ON} 으로 닫는다.
  * 탭 확인은 CDP 를 부르므로 트랜잭션 밖에서 한다. 표는 {@code docs/features/chat/mobile-default-chat/design.md} 의 「단추 닫기 API」 가 갖는다.
  *
  * <p>하위 작업 실행의 넘기기는 글을 보내지 않는다. 닫으면 {@code RESUMED} 를 주고 그 하위 작업이 같은 session 으로 이어 간다
@@ -68,6 +73,7 @@ public class HandoffButtons {
     private final HandoffStopReplies stopReplies;
     private final ConnectorConnectionService connectionService;
     private final HandoffLoginJudgeRuns judgeRuns;
+    private final ChatMessageRepository messages;
 
 
     /**
@@ -121,10 +127,21 @@ public class HandoffButtons {
             return view(user, conversationId, handoffId, outcome);
         }
         Optional<String> blocked = outcome == HandoffCloseOutcome.DONE ? blocked(action) : Optional.empty();
+        HandoffNeed need = action.handoff().need();
+        boolean loginTabGone = need == HandoffNeed.LOGIN && blocked.filter(TAB_GONE::equals).isPresent();
+        if (loginTabGone && logins.loggedIn(user.id(), handoffId)) {
+            // 서버가 로그인 마침을 확인했다. 로그인은 탭이 아니라 브라우저에 남으므로 탭이 없어도 이어 간다(multi-task-card 「대화가 넘어간 로그인 카드」)
+            blocked = Optional.empty();
+            loginTabGone = false;
+        }
+        Long subtaskId = subtaskExecutions.findSubtaskId(action.originExecutionId());
+        if (loginTabGone && subtaskId == null && action.status() != ActionStatus.WAITING && movedOn(user, action)) {
+            // 탭은 없지만 사람이 이미 다음 메시지로 넘어갔다. 실패로 남기지 않고, 옛 답을 이어 가 같은 일을 다시 하지도 않는다
+            handoffs.close(action, false, HandoffOutcome.MOVED_ON);
+            return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
+        }
         HandoffOutcome closed = outcome == HandoffCloseOutcome.STOP ? HandoffOutcome.STOPPED
             : blocked.isPresent() ? HandoffOutcome.UNAVAILABLE : HandoffOutcome.DONE;
-        HandoffNeed need = action.handoff().need();
-        Long subtaskId = subtaskExecutions.findSubtaskId(action.originExecutionId());
         if (subtaskId != null && closed != HandoffOutcome.UNAVAILABLE) {
             return HandoffCloseView.of(closeOfSubtask(user, action, closed, subtaskId));
         }
@@ -183,6 +200,13 @@ public class HandoffButtons {
                 .filter(connection -> connection.status() == ConnectionStatus.READY).isPresent();
         }
         return logins.loggedIn(user.id(), handoffId);
+    }
+
+
+    /** 그 카드를 띄운 뒤 주인이 그 대화에 메시지를 보냈는가. 카드를 두고 대화로 넘어갔다는 뜻이다. */
+    private boolean movedOn(CurrentUser user, ConnectorAction action) {
+        return messages.existsByConversationIdAndRoleAndSenderUserIdAndCreatedAtAfter(
+            action.conversationId(), MessageRole.USER, user.id(), action.handoff().at());
     }
 
 
