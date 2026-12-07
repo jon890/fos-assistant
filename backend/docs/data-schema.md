@@ -755,6 +755,11 @@ Control Plane 이 막은 도구의 완료 줄은 오류 종류가 `policy_blocke
 
 **`called_tool_name` 은 중계 도구 `tool_call` 줄이 실제로 부른 도구의 등록 이름이다.** Hermes 사건은 다리 이름 `tool_call` 만 보내고, 실제 이름은 같은 plugin 기록에만 온다. 그 기록을 `TOOL_COMPLETED` 줄에 옮길 때 함께 적는다. 다른 도구 줄과 기록이 오지 않은 줄, 128자를 넘는 이름은 비어 있다. 모델의 인자가 아니라 hook 이 본 등록 이름이라 도구 이름 칸처럼 모두에게 응답에 넣는다. 화면은 「찾은 도구를 썼어요」 대신 이 도구의 이름을 보인다([`docs/features/chat/chat/README.md`](../../docs/features/chat/chat/README.md) 의 「작업 과정에 보이는 근거」).
 **`purpose_text`, `purpose_key_id` 는 Control Plane 브라우저 도구가 받은 조작 목적이다.** 열기, 읽기, 누르기, 조작 도구의 선택 인자 `purpose` 를 비밀값 규칙과 개인 식별 값 형식으로 가리고 평문 80자에서 자른 뒤, 그 호출의 `TOOL_COMPLETED` 줄을 저장한 다음 전용 update 로 한 번 적는다. AAD 에 줄 번호가 들어 저장 전에는 쓸 수 없어 엔티티는 읽기 전용으로 매핑한다. 지운 대화의 실행 줄에는 적지 않고, 대화를 지우면 비운다. 플러그인 도구와 목적을 받지 않은 줄은 비어 있다. 흐름은 [큰 작업 카드 설계](../../docs/features/agent/multi-task-card/design.md) 의 "작업 과정과 조작 수" 가 갖는다.
+**`MODEL_CALL`, `MODEL_TURN_END` 줄은 profile 플러그인이 보낸 모델 왕복과 턴 종료 표식이다.** 계약은 [fos-ctx 의 "모델 왕복을 보낸다"](../../hermes/plugins/fos-ctx/README.md#모델-왕복을-보낸다), 쓰임은 [응답 시간 추이 설계](../../docs/features/admin/response-time-trends/design.md) 가 갖는다.
+`hermes_session_id` 는 모델을 부른 실제 session 이고, `model_child_session` 은 등록된 Hermes 하위 에이전트 session 이면 참, 실행의 루트 session 이면 거짓이다. `model_turn_key` 와 `model_request_key` 는 Hermes 턴과 요청 ID 의 SHA-256 이고 종료 표식의 요청 키는 `end` 다. `(execution_id, hermes_session_id, model_turn_key, model_request_key)` 가 유일해 늦거나 겹쳐 온 기록을 한 번만 남기고, 받기는 실행 줄을 잠근 트랜잭션에서 한다.
+왕복 줄은 `model_call_sequence`, `occurred_at`(끝난 시각), `duration_ms`, `input_tokens`(캐시를 더한 전체 입력), `output_tokens`, `cache_read_tokens`(null 은 모름) 를, 종료 표식은 `model_calls_expected`(그 턴의 고유 응답 수, 0 포함) 를 적는다. `received_at` 은 Control Plane 이 받은 시각이라 묶음 마감과 비교한다.
+**이 줄의 `sequence` 는 0 아래로 하나씩 내려가는 음수다.** 실시간 사건은 스트림이 메모리에서 양수 번호를 매기므로, 실행 중에 도착한 이 줄이 양수를 먼저 쓰면 다음 사건 저장이 `uk_execution_event_seq` 에 걸린다. 작업 과정과 실행 트리를 읽는 `findByExecutionIdInOrderByExecutionIdAscSequenceAsc` 는 이 두 종류를 빼고 읽는다.
+
 맡긴 자식 실행은 성공을 먼저 기록한 뒤에도 같은 실행의 시작 줄과 호출 번호가 맞는 도구 완료를 짧게 더 받는다. 이 완료 줄의 `sequence` 는 실행 종료 줄보다 뒤에 온다. 수집 범위는 [자식 실행 설계](../../docs/features/chat/assistant-hub/design.md#실패와-일관성)가 갖는다.
 
 ### subagent_usage_job
