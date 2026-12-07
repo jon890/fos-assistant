@@ -12,7 +12,6 @@ import com.bifos.assistant.orchestration.application.dto.NewSubtask;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.SubtaskOrder;
-import com.bifos.assistant.orchestration.domain.WorkPlan;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
@@ -323,8 +322,7 @@ public class SubtaskScheduler {
         Instant staleBefore = clock.instant().minus(properties.current().submitTimeout());
         for (Long userId : subtasks.findUsersWithOpenWork(TERMINAL)) {
             try {
-                // 기한이 지난 계획을 접어 열린 일에서 뺀다(docs/features/agent/plan-preview/design.md 의 「기한」). 고치기와 같은 사용자 잠금 안이다
-                store.locked(userId, now -> subtasks.expirePlans(userId, now.minus(WorkPlan.TTL), now));
+                store.expirePlans(userId);
                 for (DelegatedSubtask subtask : subtasks.findByUserIdAndStatus(userId, SubtaskStatus.RUNNING)) {
                     store.settleRunning(userId, subtask.id(), staleBefore);
                 }

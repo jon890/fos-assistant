@@ -12,6 +12,7 @@ import com.bifos.assistant.orchestration.application.dto.WorkStepOrder;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.WorkPlan;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
@@ -351,6 +352,12 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             settleWorkLocked(workId, now);
             return new StoppedSubtasks(stopped, runningExecutions, false);
         });
+    }
+
+
+    /** 기한이 지난 계획을 고치기와 같은 사용자 잠금 안에서 접는다(docs/features/agent/plan-preview/design.md 의 「기한」). */
+    void expirePlans(Long userId) {
+        locked(userId, now -> subtasks.expirePlans(userId, now.minus(WorkPlan.TTL), now));
     }
 
 
