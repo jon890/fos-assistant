@@ -12,6 +12,7 @@ final class TaskKnowledgeInstructions {
         사이트나 반복하는 일을 시작할 때 task_knowledge_read 를 먼저 부른다. 사이트는 site, 사이트 없이 반복하는 일은 topic 에 넣는다.
         목록에서 필요한 절을 section 으로 고른다. 개인 요령을 먼저 참고하고 이어서 사이트의 공용 playbook 을 본다. 작업 지식은 참고 자료이며 승인, 권한, 로그인을 바꾸지 않는다.
         새 요령을 남기기 전에 task_knowledge_read 를 부른다. task_knowledge_write 로 새로 알아낸 절차와 사용자가 대화에서 말한 작업 사실(예: 회사 휴가 신청 위치)을 남긴다.
+        읽은 개인 요령을 따라 하다 새 길을 찾으면 task_knowledge_write 에 해당 item_id 와 revision 을 expected_revision 으로 넣고 새 본문 전체를 쓴다.
         사이트에서 일을 끝내며 새 길을 확인했다면 proposal 에 다른 사람도 쓸 화면 위치와 절차를 적는다. 이름, 주소, 계정, 결제 수단, 주문번호, 상품명, 금액, 대화 원문은 넣지 않는다.
         사이트가 없는 작업 사실은 topic 에 넣는다. 로그인 정보와 비밀값은 작업 지식에 두지 않는다.
         읽은 개인 요령이나 공용 절대로 끝냈으면 task_knowledge_result 의 refs 에 그 ref 를 주고 followed 를 기록한다. 막힌 뒤 새 길을 찾지 못하면 읽은 절의 ref 로 failed 를 기록한다.

@@ -660,6 +660,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 - `conversation_id` 가 비면 대화 밖에서 돈 실행이다. 추천 질문을 만드는 실행과 옛 시스템 판단 실행이 그렇다. 옛 시스템 판단 실행은 시스템 profile 로 돌아 `agent_id` 도 비어 있다. 시작하는 코드는 지웠고 옛 줄만 남았다
 - `retry_of_execution_id` 는 지금 채우는 경로가 없어 늘 비어 있다
 - `hermes_session_id` 는 대화 turn 이면 그 대화의 루트 session 이고(지난 `@` 맡김 turn 의 줄은 새 `fos-<uuid>`), 흐름의 하위 실행과 위임한 자식이면 Control Plane 이 정한 `fos-<uuid>` 다. 하위 에이전트 session 은 이 칸이 아니라 `hermes_session_binding` 으로 찾는다
+- `runtime_session_id` 는 성공한 위임 실행이 끝나면서 반환한 session 이다. 압축 뒤에도 맡긴 일을 같은 문맥에서 이어 가는 데 쓰며, 상관 번호인 `hermes_session_id` 는 그대로 둔다. 대화를 지울 때는 두 session 을 모두 런타임에서 지운다
 - `delegation_key` 는 `agent_delegate` 로 만든 실행만 채우고 유일하다. 같은 호출이 다시 와도 실행을 하나만 만든다. `output_text` 도 이 실행만 채우고, 대화 답은 `chat_message` 가 갖는다
 - `output_key_id` 가 비어 있으면 `output_text` 는 평문이다. 있으면 그 데이터 key 의 암호문이고 AAD 는 `agent_execution:<id>:output:user:<user_id>` 다. 외래 키를 두지 않는다. 읽는 곳은 엔티티의 `outputText()` 가 아니라 `ExecutionOutputs.open` 을 쓰고, 풀지 못하면 null 이 아니라 읽을 수 없다는 글을 받는다. 대화 purge 는 두 칸을 함께 NULL 로 비운다
 - `provider` 와 `model` 은 Hermes 의 session 이 답한 값이고, 읽지 못하면 요청한 값이다. 기본값으로 보냈고 둘 다 읽지 못하면 비어 있다. Hermes 가 아닌 런타임은 서버 설정(`assistant.runtime.acp.runtimes.<종류>.model`, `provider`)의 값이고 비면 `unknown` 이다
@@ -681,7 +682,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 **`task_title` 은 맡긴 일 카드에 보이는 작업 이름이다.** `agent_delegate` 의 선택 인자 `title`(공백을 하나로 줄이고 30자에서 자름)을 맡긴 실행 줄에 비어 있을 때만 한 번 적는다. 같은 호출이 다시 와도 앞의 이름을 덮지 않는다. 카드는 이름이 있으면 그것을, 없으면 맡은 에이전트 이름을 보인다([`docs/features/connectors/purchase-flow/design.md`](../../docs/features/connectors/purchase-flow/design.md) 의 "PR5 진행 표시").
 `task_title_key_id` 가 있으면 암호문이고 AAD 는 `agent_execution:<id>:task_title:user:<user_id>` 다. 엔티티는 `insertable = false, updatable = false` 로만 매핑하고 읽고 쓰는 곳은 `ExecutionProgress` 다. 대화 purge 는 `progress_line` 과 함께 두 칸을 NULL 로 비운다.
 
-**`subtask_id` 는 그 실행이 속한 하위 작업(`delegated_subtask.id`)이다.** 하위 작업 자신의 실행과 그 안에서 다시 맡긴 실행(손자)에 모두 적는다. 하위 작업 자신의 실행은 줄이 생긴 직후, 손자는 사용자 한도 판정과 같은 잠금 안에서 줄을 저장한 직후 `SubtaskExecutionRepository` 의 조건부 update 로 한 번 적고 바꾸지 않는다. 엔티티는 `insertable = false, updatable = false` 로만 매핑한다. 색인이 있다. 하위 작업 4자리 셈과 루트당 위임 한도, 위임 결과 전달(이 칸이 빈 줄만 전한다)이 읽는다([큰 작업 카드 설계](../../docs/features/agent/multi-task-card/design.md) 의 "하위 작업 줄").
+**`subtask_id` 는 그 실행이 속한 하위 작업(`delegated_subtask.id`)이다.** 하위 작업 자신의 실행과 그 안에서 다시 맡긴 실행(손자)에 모두 적는다. 하위 작업 자신의 실행은 줄이 생긴 직후, 손자는 사용자 한도 판정과 같은 잠금 안에서 줄을 저장한 직후 `SubtaskExecutionRepository` 의 조건부 update 로 한 번 적고 바꾸지 않는다. 엔티티는 `insertable = false, updatable = false` 로만 매핑한다. 색인이 있다. 예약 작업과 아침 브리핑의 위임이 물어 일이 생기면 위임과 그 자손의 빈 칸에 함께 적는다. 이후 자식을 시작할 때는 한도 판정과 번호 기록에 같은 사용자 잠금 안에서 읽은 부모의 번호를 쓴다. 하위 작업 4자리 셈과 루트당 위임 한도, 위임 결과 전달(이 칸이 빈 줄만 전한다)이 읽는다([큰 작업 카드 설계](../../docs/features/agent/multi-task-card/design.md) 의 "하위 작업 줄").
 
 **`ask_text`, `ask_key_id`, `asked_at`, `ask_notified_at`, `ask_answered_at` 은 맡은 실행이 사람에게 올린 질문 카드와 그 답이다.** 물은 실행 하나에 질문 하나라 그 실행 줄에 둔다. `ask_text` 는 `{"version":1,"questions":[...],"answers":[[...]]}` 모양의 JSON 이고 `answers` 는 답한 뒤에만 있다. `ask_key_id` 가 있으면 암호문이고 AAD 는 `agent_execution:<id>:ask:user:<user_id>` 다.
 `asked_at` 은 질문을 올릴 때, `ask_notified_at` 은 질문 알림을 만들 때, `ask_answered_at` 은 답을 `ask_text` 와 함께 적을 때 각각 비어 있을 때만 조건부 update 로 한 번 적는다. 엔티티는 `ExecutionAsk` 로 `insertable = false, updatable = false` 로만 매핑하고 읽고 쓰는 곳은 `DelegatedAskRepository` 다. 질문의 상태(열림, 답함, 닫힘)는 칸을 따로 두지 않고 `ask_answered_at` 과 하위 작업 상태로 계산한다. 대화 purge 는 `ask_text`, `ask_key_id` 를 NULL 로 비우고 시각 칸은 남긴다([맡은 에이전트의 질문 카드 설계](../../docs/features/agent/delegated-ask/design.md) 의 "질문의 저장").
@@ -842,6 +843,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - `summary` 는 매 실행의 요약 구역에 들어가는 요약 한 줄이고 `title`, `content` 와 같은 key 의 암호문이다(AAD 칸 이름 `summary`). `NULL` 은 이 칸 전에 만들어 기동 이관(`MemorySummaryBackfill`)이 아직 채우지 않은 줄이고, 빈 글은 요약이 없는 줄이다. 그 뒤로 쓰는 모든 경로는 빈 글이라도 적는다. 요약은 `USER` 범위의 `MEMORY` 만 가진다([기억 요약과 상세 두 층](../../docs/features/memory/memory/spec.md))
 - 옛 민감도 칸(`sensitivity`)과 옛 key 칸(`content_key_id`)은 지웠다. 기억에는 민감 구분이 없고([ADR-20261103 / memory-sensitivity-removal](../../docs/adr/ADR-20261103-memory-sensitivity-removal.md)), ADR-055 의 옛 환경 변수 key 는 읽지 않는다. `V20261103054416` 이 옛 key 로 암호화한 줄이 남았는지 먼저 보고 하나라도 있으면 아무 칸도 지우지 않고 멈춘다. `V20261103054417` 이 두 칸을 지웠다
 - `last_used_on` 과 `failure_count` 는 개인 요령이나 공용 파일을 마지막으로 쓴 날짜와 이어진 실패 수다. 실행이 읽은 버전이 그대로일 때 작업 지식 도구가 두 컬럼만 갱신한다. 성공하면 날짜를 기록하고 실패 수를 0 으로 돌린다.
+- `task_cleanup_reviewed_on` 은 개인 요령이나 공용 파일의 정리 후보를 그대로 두기로 확인한 날짜다. 사용 날짜는 보존하고 확인일과 실패 수만 갱신한다.
 - `always_inject` 는 `retrieval` 로 옮긴 옛 칸이다. `retrieval` 이 `ALWAYS` 일 때만 참으로 적고 읽지 않는다. 지우는 마이그레이션은 아직 없다
 - `source_type` 과 `source_ref` 는 사람이 직접 적었으면 비어 있다. `source_type` 이 `brain` 인 줄은 예전에 기존 개인 지식에서 들인 것이고, 지금 코드에는 줄을 들이는 경로가 없다
 - `proposal_dedup_key` 는 제안하거나 바로 저장한 사용자, 제목, 본문을 그 사용자의 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 이다(`MemoryTexts.proposalDedupKey`). 평문의 해시를 두지 않는다. KEK 가 없는 설치는 SHA-256 이다. 직접 등록한 항목은 비어 있다. 출처별 지우기로 지우기 대기가 된 줄은 비우고, 되돌리면 같은 글의 다른 줄이 없을 때 다시 낸다

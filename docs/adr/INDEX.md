@@ -184,8 +184,9 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 | [ADR-20261205 / admin-module-split](ADR-20261205-admin-module-split.md) | 관리자 코드는 서버 Gradle 모듈과 웹 pnpm 패키지로 나눠 사용자 기능이 부르지 못하게 한다 | 공통 | Accepted. 아직 구현하지 않았다. [ADR-20261015 / package-layout](../../backend/docs/adr/ADR-20261015-package-layout.md) 의 `admin` 패키지 규칙을 컴파일 경계로 강화한다 |
 | [ADR-20261205 / no-agent-owner-change](ADR-20261205-no-agent-owner-change.md) | 에이전트의 주인은 바꿀 수 없다 | backend, frontend | Accepted. [ADR-20261203 / open-tool-tiers](ADR-20261203-open-tool-tiers.md) 의 주인 바꾸기를 대체한다 |
 | [ADR-20261206 / flow-docs](ADR-20261206-flow-docs.md) | 흐름은 Mermaid 그림 중심의 흐름 문서로 나누고 기능 README 는 핵심만 둔다 | 공통 | Accepted. 예시 두 기능과 여정 하나만 옮겼고 나머지 기능은 영역마다 뒤 PR 로 옮긴다. [ADR-20261009 / feature-docs](ADR-20261009-feature-docs.md), [ADR-20261102 / feature-loop](ADR-20261102-feature-loop.md), [ADR-20261201 / feature-areas](ADR-20261201-feature-areas.md), [ADR-20261009 / docs-per-module](ADR-20261009-docs-per-module.md) 를 개정한다 |
-| [ADR-20261206 / purchase-final-approval](ADR-20261206-purchase-final-approval.md) | 최종 결제 조건을 담은 카드에서 쇼핑 구매를 한 번 승인한다 | backend, frontend, hermes | Accepted. 판매처 선택으로 주문서를 준비하고, 승인한 조건과 결제 직전 값이 같을 때 결제한다 |
+| [ADR-20261206 / purchase-final-approval](ADR-20261206-purchase-final-approval.md) | 최종 결제 조건을 담은 카드에서 쇼핑 구매를 한 번 승인한다 | backend, frontend, hermes | Accepted. 판매처 선택으로 주문서를 준비하고, 승인한 조건과 결제 직전 값이 같을 때 결제한다. 주문서 준비를 시작하는 경우는 [ADR-20261207 / purchase-agent-pick](ADR-20261207-purchase-agent-pick.md) 가 넓힌다 |
 | [ADR-20261207 / browser-image-headful](ADR-20261207-browser-image-headful.md) | 사용자 브라우저는 이 저장소의 이미지로 가상 디스플레이에 headless 없이 띄운다 | 공통 | Accepted. [ADR-20261007 / user-browser](ADR-20261007-user-browser.md) 의 "이미지는 운영 값" 을 바꾼다 |
+| [ADR-20261207 / purchase-agent-pick](ADR-20261207-purchase-agent-pick.md) | 쇼핑 담당이 사람 단추 없이 판매처를 골라 주문서 준비를 시작할 수 있다 | backend, frontend, hermes | Accepted. [ADR-20261206 / purchase-final-approval](ADR-20261206-purchase-final-approval.md) 의 주문서 준비 시작을 넓힌다. 결제 승인은 그대로다 |
 
 ## 보관
 

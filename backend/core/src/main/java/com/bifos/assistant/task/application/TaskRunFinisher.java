@@ -1,6 +1,7 @@
 package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.task.domain.Task;
@@ -31,6 +32,7 @@ class TaskRunFinisher {
     private final TaskRepository tasks;
     private final ChatMessageRepository messages;
     private final TaskNotices notices;
+    private final ConversationNotices conversationNotices;
     private final ExecutionToolOutcomes toolOutcomes;
     private final TransactionTemplate transactions;
     private final Clock clock;
@@ -46,13 +48,22 @@ class TaskRunFinisher {
      * @param answer turn 의 마지막 답 글. 실패했거나 답이 없으면 null
      */
     void finishSafely(Long runId, Long executionId, String answer, boolean cancelled, boolean failed) {
+        finishSafely(runId, executionId, answer, cancelled, failed, false);
+    }
+
+
+    void finishSafely(Long runId, Long executionId, String answer, boolean cancelled, boolean failed, boolean asked) {
         try {
-            transactions.executeWithoutResult(status -> {
+            ChatMessage line = transactions.execute(status -> {
                 TaskRun run = runs.findByIdForUpdate(runId).orElse(null);
                 if (run == null || run.status() != TaskRunStatus.RUNNING) {
-                    return;
+                    return null;
                 }
                 Instant now = clock.instant();
+                if (asked) {
+                    run.succeed(executionId, now);
+                    return conversationNotices.save(run.conversationId(), "맡긴 일이 질문을 남겼어요").orElse(null);
+                }
                 Task task = tasks.findById(run.taskId()).orElseThrow();
                 long shellCalls = executionId != null && task.kind() == TaskKind.TURN && task.connectorOrigin() == null
                     ? toolOutcomes.shellCalls(executionId) : 0;
@@ -68,7 +79,11 @@ class TaskRunFinisher {
                     run.succeed(executionId, now);
                 }
                 notices.announce(task, run, shellCalls);
+                return null;
             });
+            if (line != null) {
+                conversationNotices.publish(line.conversationId(), line);
+            }
         } catch (RuntimeException ex) {
             log.warn("예약 작업의 발화 결과를 적지 못했다 taskRunId={}", runId, ex);
         }

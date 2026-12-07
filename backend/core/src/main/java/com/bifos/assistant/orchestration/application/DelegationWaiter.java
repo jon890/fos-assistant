@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.orchestration.domain.RunningDelegation;
 import static com.bifos.assistant.orchestration.application.dto.DelegationWait.NOT_WAITED;
 
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
