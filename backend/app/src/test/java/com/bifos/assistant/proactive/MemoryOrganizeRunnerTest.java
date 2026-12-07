@@ -106,6 +106,8 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
         when(connector.readToolGuard(anyString())).thenReturn(true);
         user = newUser();
         primaries.make(user, newAgent(user));
+        // 다른 테스트 클래스가 같은 사용자 번호로 남긴 줄이 있으면 고정 시계보다 늦은 변경으로 읽혀 정리가 다시 열린다
+        cleanOrganize();
     }
 
 
@@ -193,6 +195,46 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
         assertThat(memories.findById(proposal.id())).as("성공한 정리 뒤 남은 제안은 지운다").isEmpty();
         assertThat(roomLines()).containsExactly(NOTICE);
         assertThat(organizeChecks()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("풀지 못해 모델에 주지 못한 제안은 성공한 정리 뒤에도 지우지 않고, 그 제안만 남았으면 다음 날 정리를 열 까닭이 되지 않는다")
+    void keepsUnreadableProposal() throws Exception {
+        Memory sealed = fact("고양이", "고양이 둘을 키운다");
+        Memory readable = leftoverProposal("이사 날짜", "이사는 1월 15일");
+        Memory unreadable = leftoverProposal("깨진 제안", "풀 수 없는 본문");
+        jdbc.update("UPDATE memory SET title = 'v1.AAAAAAAAAAAAAAAA.AAAA', data_key_id = (SELECT data_key_id FROM memory WHERE id = ?) WHERE id = ?",
+            sealed.id(), unreadable.id());
+        answerWith("1개를 정리했다");
+
+        tick();
+        tick();
+
+        assertThat(memories.findById(readable.id())).isEmpty();
+        assertThat(memories.findById(unreadable.id())).isPresent();
+        assertThat(organizeChecks()).extracting(ProactiveCheck::status).containsExactly(CheckStatus.SUCCEEDED);
+        assertThat(organizing.hasProposals(user.id(), "core")).as("풀지 못한 제안만 남으면 정리할 제안이 없다").isFalse();
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        tick();
+        assertThat(organizeChecks()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("정리가 문서를 읽은 뒤 끝나기 전에 바뀐 문서도 다음 날 정리가 다시 본다")
+    void reopensForChangeDuringRun() throws Exception {
+        Memory fact = fact("고양이", "고양이 둘을 키운다");
+        answerWith("바꿀 것이 없다");
+        tick();
+        ProactiveCheck check = onlyOrganizeCheck();
+        jdbc.update("UPDATE proactive_check SET finished_at = ? WHERE id = ?", Timestamp.from(check.startedAt().plusSeconds(10)), check.id());
+        jdbc.update("UPDATE memory SET updated_at = ? WHERE id = ?", Timestamp.from(check.startedAt().plusSeconds(5)), fact.id());
+
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        tick();
+
+        assertThat(organizeChecks()).hasSize(2);
     }
 
 

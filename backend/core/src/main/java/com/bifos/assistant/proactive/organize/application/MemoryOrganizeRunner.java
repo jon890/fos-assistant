@@ -162,8 +162,8 @@ public class MemoryOrganizeRunner {
         if (last.isEmpty() || organizing.hasProposals(userId, collection)) {
             return true;
         }
-        Instant finished = last.get().finishedAt() == null ? last.get().startedAt() : last.get().finishedAt();
-        if (organizing.changedSince(userId, collection, finished)) {
+        // 끝난 때가 아니라 시작한 때부터 본다. 코드 단계와 모델이 문서를 읽은 뒤 화면에서 바꾼 문서도 다음 정리가 다시 본다
+        if (organizing.changedSince(userId, collection, last.get().startedAt())) {
             return true;
         }
         Instant lastDay = dayOf(last.get().startedAt());

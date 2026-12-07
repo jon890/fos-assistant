@@ -142,10 +142,6 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
     boolean existsChangedSince(@Param("userId") Long userId, @Param("collection") String collection, @Param("since") Instant since);
 
 
-    /** 그 사용자의 그 collection 에 그 상태의 개인 줄이 있는가. 하루 정리가 남은 제안을 본다. */
-    boolean existsByOwnerUserIdAndCollectionAndScopeAndStatus(Long ownerUserId, String collection, MemoryScope scope, MemoryStatus status);
-
-
     /** 그 사용자의 개인 기억 번호다. 사용자 정리가 딸린 줄을 지우는 데 쓴다(ADR-20261101 / user-purge). */
     @Query("select m.id from Memory m where m.ownerUserId = :userId and m.scope = :scope")
     List<Long> findIdsByOwnerAndScope(@Param("userId") Long userId, @Param("scope") MemoryScope scope);

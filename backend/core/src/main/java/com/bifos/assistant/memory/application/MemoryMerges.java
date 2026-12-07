@@ -388,7 +388,8 @@ public class MemoryMerges {
         Instant at = now();
         int erased = 0;
         for (Long id : proposalIds) {
-            Optional<Memory> row = memories.findByIdForUpdate(id).filter(found -> found.status() == MemoryStatus.PROPOSED);
+            // 풀지 못한 제안은 모델이 보지 못했으므로 지우지 않고 다음 정리에 남긴다
+            Optional<Memory> row = memories.findByIdForUpdate(id).filter(found -> found.status() == MemoryStatus.PROPOSED && found.readable());
             if (row.isPresent()) {
                 revisionWriter.erase(row.get(), at, reason);
                 erased++;

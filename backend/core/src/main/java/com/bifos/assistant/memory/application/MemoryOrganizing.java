@@ -67,10 +67,10 @@ public class MemoryOrganizing {
     }
 
 
-    /** 그 collection 에 남은 제안이 있는가. */
+    /** 그 collection 에 정리가 볼 수 있는 남은 제안이 있는가. 풀지 못한 제안은 모델에 줄 수 없어 정리를 열 까닭으로 보지 않는다. */
     @Transactional(readOnly = true)
     public boolean hasProposals(Long userId, String collection) {
-        return memories.existsByOwnerUserIdAndCollectionAndScopeAndStatus(userId, collection, MemoryScope.USER, MemoryStatus.PROPOSED);
+        return memories.findAllById(memories.findPersonalProposalIdsIn(userId, collection)).stream().anyMatch(Memory::readable);
     }
 
 
@@ -161,7 +161,7 @@ public class MemoryOrganizing {
     }
 
 
-    /** 성공한 정리가 보고 남긴 제안을 지운다. 그 실행이 옮기지 않은 제안은 새 기준에서 버린 것이다(스펙 DECISION42). 지운 수를 낸다. */
+    /** 성공한 정리가 보고 남긴 제안을 지운다. 그 실행이 옮기지 않은 제안은 새 기준에서 버린 것이다(스펙 DECISION42). 풀지 못해 모델에 주지 못한 제안은 남긴다. 지운 수를 낸다. */
     @Transactional
     public int deleteProposals(Long userId, String collection) {
         // 번호만 읽고 상태는 eraseProposals 가 잠근 뒤 본다. 엔티티를 먼저 읽으면 그 사이 받아들인 줄을 옛 상태로 보고 지운다(rule-68)
