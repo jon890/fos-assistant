@@ -60,4 +60,4 @@ flowchart LR
 - 할 일과 알림: [`attention.md`](../../proactive/attention/README.md)
 - 작업 과정 블록과 도구를 보이는 말: [`execution.md`](../../agent/execution/flow.md) 의 "작업 과정 블록"
 - 시작 화면과 대화의 에이전트: [`chat.md`](../chat/README.md) 의 「시작 화면」
-- 관리자 영역에 두는 것과 일반 화면에 남긴 것: [`users.md`](../../platform/users/README.md) 의 「관리자 영역」
+- 관리자 영역에 두는 것과 일반 화면에 남긴 것: [`users.md`](../../platform/users/flow.md) 의 "관리자 영역"

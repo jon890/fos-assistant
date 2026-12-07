@@ -3,11 +3,13 @@ package com.bifos.assistant.memory.presentation;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryArchiving;
 import com.bifos.assistant.memory.application.MemoryForgetting;
+import com.bifos.assistant.memory.application.MemoryMerges;
 import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
 import com.bifos.assistant.memory.application.port.OmittedMemories;
 import com.bifos.assistant.memory.application.dto.MemorySource;
+import com.bifos.assistant.memory.application.dto.UndoableMerge;
 import com.bifos.assistant.memory.application.dto.ProvenanceLink;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
@@ -47,6 +49,7 @@ public class MemoryController {
     private final MemoryProvenanceLinks provenance;
     private final MemoryArchiving archiving;
     private final MemoryForgetting forgetting;
+    private final MemoryMerges merges;
 
 
     /**
@@ -65,9 +68,15 @@ public class MemoryController {
         List<Memory> readable = memories.readableBy(user);
         Map<Long, MemorySource> bySource = sources.of(user, readable);
         Map<Long, List<ProvenanceLink>> byProvenance = provenance.of(user, readable);
+        Map<Long, UndoableMerge> byMerge = merges.undoableMergesOf(user, readable);
         return readable.stream()
             .map(memory -> MemoryView.from(
-                memory, omitted.contains(memory.id()), bySource.get(memory.id()), knowledge.proposalOf(memory), byProvenance.get(memory.id())))
+                memory,
+                omitted.contains(memory.id()),
+                bySource.get(memory.id()),
+                knowledge.proposalOf(memory),
+                byProvenance.get(memory.id()),
+                byMerge.get(memory.id())))
             .toList();
     }
 
@@ -127,18 +136,6 @@ public class MemoryController {
     @PostMapping("/forget-by-provenance/undo")
     public ForgetByProvenanceView undoForgetByProvenance(@Valid @RequestBody UndoForgetByProvenanceRequest request) {
         return ForgetByProvenanceView.of(forgetting.undoByProvenance(currentUser.require(), request.ids()));
-    }
-
-
-    @PostMapping("/{id}/accept")
-    public MemoryView accept(@PathVariable Long id) {
-        return MemoryView.from(memories.accept(currentUser.require(), id));
-    }
-
-
-    @PostMapping("/{id}/reject")
-    public MemoryView reject(@PathVariable Long id) {
-        return MemoryView.from(memories.reject(currentUser.require(), id));
     }
 
 

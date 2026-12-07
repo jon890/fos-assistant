@@ -106,7 +106,7 @@
 **Hermes core 는 바뀌지 않는다.** 쓰는 자리는 plugin hook(`pre_tool_call` 의 `modify`), MCP 서버 정의(command, args, env, url), 대시보드 plugin 경로뿐이다.
 `modify` 로 넣은 인자가 MCP 서버까지 가는 것은 결제 맥락 `_fos_payment` 가 이미 쓰는 길이다([네이버 쇼핑 설계](../../connectors/naver-shopping/design.md) 의 "PR4 주문 확인").
 
-**확인 방식은 Control Plane MCP 와 같다.** Control Plane MCP 는 profile 토큰과 루트 session 서명으로 실행을 찾는다([MCP 요청자](../mcp/README.md#mcp-요청자)). 도구 판정도 같은 서명과 판정을 쓴다. 값 표식은 그 판정을 통과한 도구 호출 하나에만 나가므로, 값을 받는 조건이 Control Plane MCP 도구를 부르는 조건과 같다(스펙 DECISION1).
+**확인 방식은 Control Plane MCP 와 같다.** Control Plane MCP 는 profile 토큰과 루트 session 서명으로 실행을 찾는다([MCP 요청자](../mcp/flow.md#mcp-요청자)). 도구 판정도 같은 서명과 판정을 쓴다. 값 표식은 그 판정을 통과한 도구 호출 하나에만 나가므로, 값을 받는 조건이 Control Plane MCP 도구를 부르는 조건과 같다(스펙 DECISION1).
 
 **플러그인 코드는 바꾸지 않는다.** 저장소의 로컬 플러그인은 모두 값 없이 도구를 등록하고 값은 도구를 부를 때 env 에서 읽는다(아래 "값 없이 도구 목록을 내지 못하는 플러그인"). 실행기가 값을 받은 뒤 자식을 다시 띄우므로 플러그인은 지금처럼 env 에서 읽는다.
 
@@ -186,7 +186,7 @@ fos-ctx 는 그 서버의 호출이고 `credential` 이 문자열이면 `{"actio
 `oauth_token_url` 은 단추 연결이면 토큰 통로 주소(`k` 표식)를 Control Plane 이 만들어 넣는다. 지금 OAuth 파일에 쓰는 것과 같은 주소다(`ConnectorOAuthSigner`).
 거절은 `connector-values rejected connection=<번호> reason=<까닭>` 경고 한 줄만 남긴다. 표식, 값, session 은 남기지 않는다(스펙 DECISION15). 연결 상태는 바꾸지 않는다.
 
-**지금 도는 실행.** 요청자 판정은 등록된 하위 에이전트 session 이면 origin 실행이 끝났어도 그 사용자로 본다([요청자 판정이 갈리는 지점](../mcp/README.md#요청자-판정이-갈리는-지점)). 값 받기는 여기에 조건을 하나 더한다. 스펙 REQ3 의 "아무 실행도 없을 때 거절" 을 지키려는 것이다.
+**지금 도는 실행.** 요청자 판정은 등록된 하위 에이전트 session 이면 origin 실행이 끝났어도 그 사용자로 본다([요청자 판정이 갈리는 지점](../mcp/flow.md#요청자-판정이-갈리는-지점)). 값 받기는 여기에 조건을 하나 더한다. 스펙 REQ3 의 "아무 실행도 없을 때 거절" 을 지키려는 것이다.
 
 | session | 지금 도는 것으로 보는 조건 |
 | --- | --- |
@@ -396,7 +396,7 @@ Hermes 를 올릴 때 첫 두 줄을 다시 본다. `modify` 가 MCP 인자까�
 | [스펙](spec.md) 의 DECISION23 | 원격 서버는 고치지 않고 마지막 목록으로 답한다는 개정(이 PR, 설계 DECISION11) | 이 PR |
 | [플러그인 정책](../../connectors/connector-policy/README.md) 의 "도구 호출 판정" | 응답의 `credential` | PR1 |
 | [`hermes/plugins/fos-ctx/README.md`](../../../../hermes/plugins/fos-ctx/README.md) 의 "플러그인 도구 호출을 묻는다" | `_fos_credential` 넣기와 이름 대응의 `credential` 표시 | PR1 |
-| [MCP 와 토큰](../mcp/README.md) 의 "하위 에이전트 session 을 등록할 때" | 끝 소식을 모든 등록에 적는다는 것과 값 받기의 "지금 도는 실행" | PR1 |
+| [MCP 와 토큰](../mcp/flow.md) 의 "하위 에이전트 session 을 등록할 때" | 끝 소식을 모든 등록에 적는다는 것과 값 받기의 "지금 도는 실행" | PR1 |
 | [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "실행기 정의와 옛 보관 파일"(옛 "보관 파일 암호화와 실행기 설계") | 실행기 정의와 실행기 절을 이 설계를 가리키게 줄이고, 보관 파일 절은 PR3 이 지운다 | PR1, PR3 |
 | [`hermes/docs/contract/tool-hooks.md`](../../../../hermes/docs/contract/tool-hooks.md) | 위 "Hermes 에 기대는 것" 의 첫 두 줄과 실행기 정의 | PR1 |
 | [`connectors/README.md`](../../../../connectors/README.md) 의 "비밀값과 권한" | 값 없이 도구를 등록하고 값은 도구를 부를 때 env 에서 읽는다는 규칙 | PR1 |

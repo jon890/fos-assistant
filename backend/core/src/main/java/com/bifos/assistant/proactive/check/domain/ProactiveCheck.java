@@ -118,6 +118,10 @@ public class ProactiveCheck {
     @Column(name = "skipped_reason", length = 32)
     private CheckSkippedReason skippedReason;
 
+    /** 하루 정리 실행이 읽고 쓰는 collection 이다. 다른 계기는 null 이다(ADR-20261204 / memory-job-runs). */
+    @Column(name = "target_collection", length = 64)
+    private String targetCollection;
+
     /** 사용자가 보고 카드를 연 시각이다. */
     @Column(name = "report_opened_at")
     private Instant reportOpenedAt;
@@ -147,6 +151,12 @@ public class ProactiveCheck {
      */
     public boolean directWritesAllowed() {
         return writesAllowed && trigger != CheckTrigger.BRIEFING;
+    }
+
+
+    /** 하루 정리 실행의 collection 을 적는다. 줄을 저장한 같은 트랜잭션에서 부른다. */
+    public void recordTargetCollection(String collection) {
+        targetCollection = collection;
     }
 
 

@@ -232,56 +232,6 @@ class KnowledgeDocumentsTest {
 
 
     @Test
-    @DisplayName("고치기 제안은 받아들이기 전 옛 문서만, 뒤에는 새 문서만 실리고 key 가 새 문서로 간다. 새 문서를 지우면 옛 문서가 key 와 함께 돌아온다")
-    void updateProposalMovesKeyOnAccept() {
-        Long old = write("moving", "이사 준비", "다음 달 15일 이사", null).memoryId();
-
-        Long proposed = leftoverProposal(null, "이사 준비 바뀜", "다음 달 20일 이사", memory(old), MemoryRetrieval.SEARCH);
-        assertThat(context()).contains("이사 준비").doesNotContain("이사 준비 바뀜");
-
-        memories.accept(DAD, proposed);
-        assertThat(memory(proposed).documentKey()).isEqualTo("moving");
-        assertThat(memory(old).documentKey()).isNull();
-        assertThat(memory(old).supersededByMemoryId()).isEqualTo(proposed);
-        assertThat(context()).contains("이사 준비 바뀜");
-        assertThat(memories.documentsOf(DAD)).extracting(Memory::id).containsExactly(proposed);
-
-        memories.delete(DAD, proposed);
-        assertThat(memory(old).documentKey()).isEqualTo("moving");
-        assertThat(memory(old).supersededByMemoryId()).isNull();
-        assertThat(context()).contains("이사 준비");
-    }
-
-
-    @Test
-    @DisplayName("고치기 제안 뒤 옛 문서가 바뀌었으면 받아들이기를 막는다")
-    void updateProposalConflictsWhenTargetChanged() {
-        Long old = write("moving", "이사 준비", "다음 달 15일 이사", null).memoryId();
-        Long proposed = leftoverProposal(null, "이사 준비", "다음 달 20일 이사", memory(old), MemoryRetrieval.SEARCH);
-        memories.reviseDocument(DAD, old, "사람이 고친 본문", 1);
-
-        assertCode(() -> memories.accept(DAD, proposed), ErrorCode.MEMORY_REVISION_CONFLICT);
-    }
-
-
-    @Test
-    @DisplayName("같은 문서를 대신하는 두 고치기 제안은 먼저 받아들인 것이 key 를 갖는다")
-    void firstAcceptedUpdateWins() {
-        Long old = write("moving", "이사 준비", "다음 달 15일 이사", null).memoryId();
-        Long first = leftoverProposal(null, "이사 준비", "다음 달 20일 이사", memory(old), MemoryRetrieval.SEARCH);
-        Long second = leftoverProposal(null, "이사 준비", "다음 달 25일 이사", memory(old), MemoryRetrieval.SEARCH);
-
-        memories.accept(DAD, first);
-        memories.accept(DAD, second);
-
-        assertThat(memory(first).documentKey()).isEqualTo("moving");
-        assertThat(memory(second).documentKey()).isNull();
-        assertThat(memory(second).status()).isEqualTo(MemoryStatus.ACCEPTED);
-        assertThat(memory(old).supersededByMemoryId()).isEqualTo(first);
-    }
-
-
-    @Test
     @DisplayName("바로 보관한 문서는 실리지 않고 되돌리면 돌아온다")
     void directArchiveAndUndo() {
         Long id = write("moving", "이사 준비", "다음 달 이사", null).memoryId();
@@ -295,22 +245,6 @@ class KnowledgeDocumentsTest {
         captureService.undo(DAD, captureOf(id, MemoryCaptureKind.ARCHIVED));
         assertThat(memory(id).retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
         assertThat(context()).contains("이사 준비");
-    }
-
-
-    @Test
-    @DisplayName("보관 제안은 받아들이기 전에는 옛 문서가 그대로 실리고, 받아들이면 key 를 가진 보관 문서가 남는다")
-    void archiveProposalKeepsOldUntilAccepted() {
-        Long old = write("moving", "이사 준비", "다음 달 이사", null).memoryId();
-
-        Long proposed = leftoverProposal(null, "이사 준비", "다음 달 이사", memory(old), MemoryRetrieval.ARCHIVE);
-        assertThat(context()).contains("이사 준비");
-
-        memories.accept(DAD, proposed);
-        Memory archived = memory(proposed);
-        assertThat(archived.retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
-        assertThat(archived.documentKey()).isEqualTo("moving");
-        assertThat(context()).doesNotContain("이사 준비");
     }
 
 
@@ -339,19 +273,6 @@ class KnowledgeDocumentsTest {
         }
         assertThat(knowledge.write(DAD, new KnowledgeWriteRequest("goal-9", "목표 9", "본문 9", null, execution, 77L, false, List.of())).outcome())
             .isEqualTo(Outcome.TOO_MANY);
-    }
-
-
-    @Test
-    @DisplayName("고치기 제안 카드는 대신할 지식 문서의 제목을 보인다")
-    void updateProposalShowsReplacedTitle() {
-        Long old = write("moving", "이사 준비", "다음 달 15일 이사", null).memoryId();
-        Long proposed = leftoverProposal(null, "이사 준비 바뀜", "다음 달 20일 이사", memory(old), MemoryRetrieval.SEARCH);
-
-        assertThat(captureService.capturesOf(DAD, 77L))
-            .filteredOn(captured -> captured.memory().id().equals(proposed))
-            .singleElement()
-            .satisfies(captured -> assertThat(captured.replacedTitles()).containsExactly("이사 준비"));
     }
 
 

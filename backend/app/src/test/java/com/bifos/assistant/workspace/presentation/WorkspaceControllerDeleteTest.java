@@ -1,5 +1,6 @@
 package com.bifos.assistant.workspace.presentation;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -174,6 +175,7 @@ class WorkspaceControllerDeleteTest {
             deleter);
         return MockMvcBuilders.standaloneSetup(new WorkspaceController(service, new CurrentUserProvider()))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(matchesContract("agent"))
             .build();
     }
 }

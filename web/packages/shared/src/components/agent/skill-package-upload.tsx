@@ -76,7 +76,9 @@ const UPLOAD_FAILURES: Record<string, string> = {
 const UNREACHABLE = describeError("HERMES_UNAVAILABLE", "연결할 수 없어요.");
 
 /** 덮어쓰기면 바뀌는 파일을 위에 둔다. 새 스킬이면 서버가 준 순서 그대로다. */
-function orderFiles(preview: SkillPackagePreviewView): SkillPackageFileView[] {
+function orderFiles(
+  preview: SkillPackagePreviewView,
+): readonly SkillPackageFileView[] {
   if (!preview.existing) return preview.files;
   return [
     ...preview.files.filter((file) => file.change !== "SAME"),

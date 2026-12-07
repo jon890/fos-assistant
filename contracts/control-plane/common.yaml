@@ -14,6 +14,7 @@ components:
       - enabled
     ToolsetView:
       type: object
+      required: [name, label, description, tier, enabled, editable, requiresPrivate, hidden]
       properties:
         name:
           type: string
@@ -22,7 +23,7 @@ components:
         description:
           type: string
         tier:
-          type: string
+          $ref: '#/components/schemas/ToolsetTier'
         enabled:
           type: boolean
         editable:
@@ -33,6 +34,7 @@ components:
           type: boolean
     ToolsetsView:
       type: object
+      required: [toolsets, unclassifiedEnabled, shellOrFileEnabled, skillsEnabled]
       properties:
         toolsets:
           type: array
@@ -44,6 +46,7 @@ components:
             type: string
         shellOrFileEnabled:
           type: boolean
+          description: 도구를 화면에서 숨겨도 셸이나 파일 도구가 실제로 켜져 있으면 참이다
         skillsEnabled:
           type: boolean
     ToggleSkillRequest:
@@ -55,36 +58,40 @@ components:
       - enabled
     AgentConnectionResponse:
       type: object
+      required: [connectorId, title, connectionStatus, bound, status, restartRequired, applyFailed, toolCount, skills, skippedSkills]
       properties:
         connectorId:
           type: string
         title:
           type: string
         connectionStatus:
-          type: string
+          $ref: '#/components/schemas/ConnectionStatus'
         bound:
           type: boolean
         status:
-          type: string
-          nullable: true
-          description: 바인딩 상태다. bound 가 false 면 null 이다
+          $ref: '#/components/schemas/AgentBindingStatus'
         restartRequired:
           type: boolean
         applyFailed:
           type: boolean
+          description: 자동 반영이 실패했는가. 관리자가 다시 확인할 때까지 상태가 유지된다
         toolCount:
           type: integer
           format: int32
+          description: 플러그인이 선언한 도구 수다
         skills:
           type: array
+          description: 연결을 붙이면 설치할 수 있는 스킬 이름이다
           items:
             type: string
         skippedSkills:
           type: array
+          description: 마지막 설치에서 빠진 에이전트용 스킬이다. 바인딩이 없으면 빈 목록이다
           items:
             $ref: '#/components/schemas/SkippedSkillResponse'
     SkippedSkillResponse:
       type: object
+      required: [name, reasons]
       properties:
         name:
           type: string
@@ -831,13 +838,14 @@ components:
           type: string
     SkillItemView:
       type: object
+      required: [name, description, source, enabled]
       properties:
         name:
           type: string
         description:
           type: string
         source:
-          type: string
+          $ref: '#/components/schemas/SkillSource'
         enabled:
           type: boolean
         usage:
@@ -846,6 +854,7 @@ components:
           type: string
     SkillListView:
       type: object
+      required: [skills, editable, skillsToolsetEnabled, uploadLimit]
       properties:
         skills:
           type: array
@@ -853,20 +862,27 @@ components:
             $ref: '#/components/schemas/SkillItemView'
         editable:
           type: boolean
+          description: 요청자가 스킬을 올리고 지울 수 있는가
         skillsToolsetEnabled:
           type: boolean
+          description: 에이전트의 API 실행에 skills 도구 모음이 켜져 있는가
         uploadLimit:
           type: integer
           format: int32
+          description: 에이전트에 올릴 수 있는 스킬 수의 한도다. 새 스킬을 만들 때 적용한다
     SkillUsageView:
       type: object
+      description: 스킬 호출 합계다. 요청자가 스킬을 관리할 수 있을 때만 보낸다
+      required: [count, lastInvokedAt]
       properties:
         count:
           type: integer
           format: int64
         lastInvokedAt:
           type: string
+          nullable: true
           format: date-time
+          description: 마지막 호출 시각이다. 호출 이력이 없으면 null 이다
     ErrorResponse:
       type: object
       required:
@@ -1062,3 +1078,17 @@ components:
       - SHARED_INSTRUCTION_VERSION_NOT_FOUND
       - SHARED_INSTRUCTION_UNREADABLE
       - INTERNAL_ERROR
+    ToolsetTier:
+      type: string
+      enum: [OWNER, ADMIN]
+    ConnectionStatus:
+      type: string
+      enum: [DISCONNECTED, PENDING, READY]
+    AgentBindingStatus:
+      type: string
+      nullable: true
+      description: 바인딩 상태다. 붙어 있지 않으면 null 이다
+      enum: [PENDING, READY, null]
+    SkillSource:
+      type: string
+      enum: [UPLOADED, CONNECTOR, HERMES]

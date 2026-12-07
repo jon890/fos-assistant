@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { AGENT_CODE_PATTERN } from "@/lib/agent";
 import { SKILL_NAME_PATTERN } from "@/lib/skill";
 import { errorResponse } from "@/lib/api-response";
@@ -26,9 +26,10 @@ export async function POST(_request: Request, context: RouteContext) {
       400,
     );
   }
-  const result = await callControlPlane(
-    `/api/v1/agents/${code}/skills/${name}/restore-previous`,
-    { method: "POST" },
+  const result = await callContract(
+    "post",
+    "/api/v1/agents/{code}/skills/{name}/restore-previous",
+    { params: { code, name } },
   );
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);

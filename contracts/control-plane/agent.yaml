@@ -194,6 +194,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PersonaView'
+        '502':
+          description: Hermes 에서 에이전트 성격을 읽지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
         4XX:
           description: 요청이 거절됐다
           content:
@@ -224,6 +230,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PersonaView'
+        '502':
+          description: Hermes 에 에이전트 성격을 저장하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
         4XX:
           description: 요청이 거절됐다
           content:
@@ -612,13 +624,7 @@ paths:
         in: query
         required: false
         schema:
-          type: string
-          enum:
-          - WRITE
-          - SEND
-          - BROWSER
-          - SHELL
-          - SECRET
+          $ref: '#/components/schemas/WorkLogKind'
       - name: cursor
         in: query
         required: false
@@ -667,6 +673,8 @@ paths:
                 oneOf:
                 - $ref: '#/components/schemas/WorkLogRawText'
                 - $ref: '#/components/schemas/WorkLogRawHead'
+        '404':
+          description: 요청자에게 보이는 원문이 없다
         4XX:
           description: 요청이 거절됐다
           content:
@@ -736,6 +744,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ListingView'
+        '503':
+          description: 작업 폴더를 사용할 수 없다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
         4XX:
           description: 요청이 거절됐다
           content:
@@ -760,6 +774,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeletionView'
+        '503':
+          description: 작업 폴더를 사용할 수 없다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
         4XX:
           description: 요청이 거절됐다
           content:
@@ -797,6 +817,12 @@ paths:
               schema:
                 type: string
                 format: binary
+        '503':
+          description: 작업 폴더를 사용할 수 없다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
         4XX:
           description: 요청이 거절됐다
           content:
@@ -808,6 +834,7 @@ components:
   schemas:
     WorkspaceAgentView:
       type: object
+      required: [code, name, shared]
       properties:
         code:
           type: string
@@ -863,6 +890,7 @@ components:
       - skillMd
     SkillDetailView:
       type: object
+      required: [name, description, body, files, previousSavedAt]
       properties:
         name:
           type: string
@@ -870,16 +898,20 @@ components:
           type: string
         body:
           type: string
+          description: 앞머리를 포함한 SKILL.md 원문이다
         files:
           type: array
+          description: 참고 파일의 경로와 UTF-8 크기, 편집할 원문을 담는다
           items:
             $ref: '#/components/schemas/SkillFileView'
         previousSavedAt:
           type: string
           nullable: true
           format: date-time
+          description: 이전 버전을 저장한 시각이다. 이전 버전이 없으면 null 이다
     SkillFileView:
       type: object
+      required: [path, size, content]
       properties:
         path:
           type: string
@@ -901,6 +933,7 @@ components:
       - body
     PersonaView:
       type: object
+      required: [body, bodyHash, editable, maxChars]
       properties:
         body:
           type: string
@@ -917,53 +950,62 @@ components:
         name:
           type: string
         visibility:
-          type: string
-          enum:
-          - PRIVATE
-          - GROUP
+          $ref: '#/components/schemas/AgentVisibility'
     AgentView:
       type: object
+      required: [code, name, visibility, acceptsAttachments, editable, ownedByMe, primary, description, icon, color, capabilities, connectorRemoved]
       properties:
         code:
           type: string
         name:
           type: string
         visibility:
-          type: string
+          $ref: '#/components/schemas/AgentVisibility'
         acceptsAttachments:
           type: boolean
+          description: 이 에이전트와 대화할 때 사진을 붙일 수 있는가
         editable:
           type: boolean
+          description: 요청자가 관리할 수 있는가. 주인과 관리자에게 참이다
         ownedByMe:
           type: boolean
+          description: 요청자가 이 에이전트의 주인인가
         primary:
           type: boolean
+          description: 요청자의 기본 비서인가. 기본 비서는 삭제할 수 없다
         description:
           type: string
           nullable: true
+          description: 한 줄 소개다. 소개가 없으면 null 이다
         icon:
           type: string
           nullable: true
+          description: 에이전트 배지에 쓰는 이모지다. 이모지가 없으면 null 이다
         color:
-          type: string
-          nullable: true
+          $ref: '#/components/schemas/AgentColor'
         capabilities:
           $ref: '#/components/schemas/CapabilitiesView'
         connectorRemoved:
           type: boolean
+          description: 붙은 플러그인이 모두 카탈로그에서 빠져 에이전트를 쓸 수 없으면 참이다
     CapabilitiesView:
       type: object
+      description: 에이전트가 할 수 있는 일이다. 각 목록은 이름순이다
+      required: [connectors, skills]
       properties:
         connectors:
           type: array
+          description: 연결과 바인딩이 준비된 플러그인의 이름이다
           items:
             type: string
         skills:
           type: array
+          description: 올린 스킬의 이름이다
           items:
             type: string
     SkillPackageFileView:
       type: object
+      required: [path, size, change]
       properties:
         path:
           type: string
@@ -971,9 +1013,11 @@ components:
           type: integer
           format: int64
         change:
-          type: string
+          $ref: '#/components/schemas/SkillPackageChange'
     SkillPackagePreviewView:
       type: object
+      description: 스킬 묶음의 미리보기다. 문제가 있으면 problems 에 그 까닭을 담는다
+      required: [name, description, skillMdHead, existing, baseDigest, hasScripts, files, ignored, problems]
       properties:
         name:
           type: string
@@ -989,6 +1033,7 @@ components:
         baseDigest:
           type: string
           nullable: true
+          description: 같은 이름의 스킬이 있으면 그 버전의 값이다. 덮어쓸 때 요청에 넣는다
         hasScripts:
           type: boolean
         files:
@@ -1001,13 +1046,15 @@ components:
             type: string
         problems:
           type: array
+          description: 스킬 묶음을 올리려면 이 목록이 비어 있어야 한다
           items:
             $ref: '#/components/schemas/SkillPackageProblemView'
     SkillPackageProblemView:
       type: object
+      required: [reason, path]
       properties:
         reason:
-          type: string
+          $ref: '#/components/schemas/SkillPackageReason'
         path:
           type: string
           nullable: true
@@ -1015,10 +1062,7 @@ components:
       type: object
       properties:
         visibility:
-          type: string
-          enum:
-          - PRIVATE
-          - GROUP
+          $ref: '#/components/schemas/AgentVisibility'
       required:
       - visibility
     ChangeIntroductionRequest:
@@ -1031,18 +1075,10 @@ components:
         icon:
           type: string
         color:
-          type: string
-          enum:
-          - VIOLET
-          - BLUE
-          - TEAL
-          - GREEN
-          - AMBER
-          - ORANGE
-          - ROSE
-          - SLATE
+          $ref: '#/components/schemas/AgentColor'
     StatusView:
       type: object
+      required: [available, deletable, exists, runningExecutions, agents]
       properties:
         available:
           type: boolean
@@ -1059,22 +1095,26 @@ components:
             $ref: '#/components/schemas/WorkspaceAgentView'
     EntryView:
       type: object
+      required: [name, kind, size, modifiedAt, readable, openable]
       properties:
         name:
           type: string
         kind:
-          type: string
+          $ref: '#/components/schemas/WorkspaceEntryKind'
         size:
           type: integer
+          nullable: true
           format: int64
         modifiedAt:
           type: string
+          format: date-time
         readable:
           type: boolean
         openable:
           type: boolean
     ListingView:
       type: object
+      required: [path, entries, truncated, nextCursor]
       properties:
         path:
           type: string
@@ -1090,36 +1130,36 @@ components:
           description: 다음 페이지가 없으면 null 이다
     AgentOption:
       type: object
+      required: [id, name]
       properties:
         id:
           type: integer
           format: int64
         name:
           type: string
+          nullable: true
     Entry:
       type: object
+      required: [publicId, agentName, conversationPublicId, executionId, deletedConversation, kind, target, summary, occurredAt, result, rawErased, hasRaw]
       properties:
         publicId:
           type: string
           format: uuid
         agentName:
           type: string
+          nullable: true
         conversationPublicId:
           type: string
+          nullable: true
           format: uuid
         executionId:
           type: integer
+          nullable: true
           format: int64
         deletedConversation:
           type: boolean
         kind:
-          type: string
-          enum:
-          - WRITE
-          - SEND
-          - BROWSER
-          - SHELL
-          - SECRET
+          $ref: '#/components/schemas/WorkLogKind'
         target:
           type: string
         summary:
@@ -1128,17 +1168,14 @@ components:
           type: string
           format: date-time
         result:
-          type: string
-          enum:
-          - DONE
-          - FAILED
-          - UNKNOWN
+          $ref: '#/components/schemas/WorkLogResult'
         rawErased:
           type: boolean
         hasRaw:
           type: boolean
     WorkLogPage:
       type: object
+      required: [items, nextCursor, agents]
       properties:
         items:
           type: array
@@ -1154,34 +1191,89 @@ components:
             $ref: '#/components/schemas/AgentOption'
     StartersView:
       type: object
+      required: [prompts, status]
       properties:
         prompts:
           type: array
+          description: 새 대화에서 보여 줄 추천 질문이다. 만드는 중이면 빈 목록이다
           items:
             type: string
         status:
-          type: string
+          $ref: '#/components/schemas/StarterStatus'
     AgentConnectionsResponse:
       type: object
+      required: [connections, blockedReason]
       properties:
         connections:
           type: array
           items:
             $ref: common.yaml#/components/schemas/AgentConnectionResponse
         blockedReason:
-          type: string
-          nullable: true
+          $ref: '#/components/schemas/AgentConnectionBlock'
     DeletionView:
       type: object
+      required: [kind, entries, bytes]
       properties:
         kind:
-          type: string
+          $ref: '#/components/schemas/WorkspaceEntryKind'
         entries:
           type: integer
           format: int64
         bytes:
           type: integer
           format: int64
+    AgentVisibility:
+      type: string
+      enum: [PRIVATE, GROUP]
+    AgentColor:
+      type: string
+      nullable: true
+      description: 에이전트의 색이다. 응답이 null 이면 화면에서 에이전트 코드로 색을 고른다
+      enum: [VIOLET, BLUE, TEAL, GREEN, AMBER, ORANGE, ROSE, SLATE, null]
+    StarterStatus:
+      type: string
+      enum: [READY, GENERATING, NONE]
+    AgentConnectionBlock:
+      type: string
+      nullable: true
+      enum: [AGENT_NOT_PRIVATE, PRIMARY_AGENT, null]
+    WorkspaceEntryKind:
+      type: string
+      enum: [DIRECTORY, FILE, LINK, OTHER]
+    WorkLogKind:
+      type: string
+      enum: [WRITE, SEND, BROWSER, SHELL, SECRET]
+    WorkLogResult:
+      type: string
+      nullable: true
+      enum: [DONE, FAILED, UNKNOWN, null]
+    SkillPackageChange:
+      type: string
+      enum: [ADDED, CHANGED, SAME, REMOVED]
+    SkillPackageReason:
+      type: string
+      enum:
+      - NOT_ZIP
+      - ZIP_TOO_LARGE
+      - TOO_MANY_ENTRIES
+      - UNPACKED_TOO_LARGE
+      - UNSAFE_ENTRY
+      - NO_SKILL_MD
+      - PATH_NOT_ALLOWED
+      - NESTED_SKILL_MD
+      - NOT_TEXT
+      - FILE_TOO_LARGE
+      - TOO_MANY_FILES
+      - TOTAL_TOO_LARGE
+      - SECRET_VALUE
+      - FRONTMATTER_INVALID
+      - NAME_INVALID
+      - NO_BODY
+      - SECRET_REQUEST
+      - DESCRIPTION_TOO_LONG
+      - NAME_TAKEN
+      - LIMIT_REACHED
+      - SCRIPTS_NEED_SANDBOX
     WorkTreeView:
       type: object
       required: [waiting, running]
