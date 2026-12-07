@@ -1,3 +1,4 @@
+import type { CleanupReason } from "@fos/shared/lib/task-knowledge-cleanup.ts";
 import { memoryRequest } from "@/lib/memory-api";
 import type { ProvenanceMark } from "@/lib/memory-provenance";
 
@@ -9,7 +10,8 @@ export type TaskKnowledgeItem = {
   lastUsedOn: string | null;
   conversationId: string | null;
   provenance: ProvenanceMark[];
-  shared?: boolean;
+  archived: boolean;
+  cleanupReasons: CleanupReason[];
 };
 
 export type TaskKnowledgeGroup = {
@@ -57,5 +59,26 @@ export function proposeTaskKnowledge(id: number) {
     `/api/task-knowledge/${id}/propose`,
     "공용 제안을 올리지 못했어요.",
     { method: "POST" },
+  );
+}
+
+export type TaskKnowledgeReview =
+  | { action: "KEEP" | "ARCHIVE" }
+  | {
+      action: "MERGE";
+      targetId: number;
+      targetRevision: number;
+      content: string;
+    };
+
+export function reviewTaskKnowledge(
+  id: number,
+  expectedRevision: number,
+  review: TaskKnowledgeReview,
+) {
+  return memoryRequest<null>(
+    `/api/task-knowledge/${id}/review`,
+    "요령을 정리하지 못했어요.",
+    { method: "POST", body: { expectedRevision, ...review } },
   );
 }

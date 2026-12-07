@@ -59,7 +59,7 @@ public class McpAskTool {
         return switch (outcome) {
             case OPENED -> McpToolService.success(OPENED);
             case NOT_DELEGATED -> failure("NOT_ALLOWED", "이 도구는 맡긴 일을 하는 실행에서만 쓴다.", "대화 답에서는 답 끝의 <ask> 형식으로 묻는다");
-            case NOT_IN_WORK -> failure("NOT_YET", "이 실행에서는 아직 묻지 못한다.", "물을 것을 결과 글에 적고 끝낸다");
+            case NOT_IN_WORK -> failure("NOT_ALLOWED", "이 실행에서는 질문 카드를 올릴 수 없다.", "물을 것을 결과 글에 적고 끝낸다");
             case STOPPING -> failure("STOPPING", "그만두는 중이거나 끝난 일이다.", "묻지 말고 지금까지 한 것으로 끝낸다");
             case ALREADY_ASKED -> failure("ALREADY_ASKED", "이미 질문을 올렸다.", "다시 묻지 말고 지금 끝낸다");
             case CHILDREN_RUNNING -> failure("CHILDREN_RUNNING", "맡긴 실행이 아직 돈다.", "맡긴 실행이 끝나거나 멈춘 뒤 묻는다");

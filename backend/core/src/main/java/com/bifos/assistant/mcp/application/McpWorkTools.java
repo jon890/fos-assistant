@@ -156,29 +156,29 @@ public class McpWorkTools {
     }
 
 
-    /**
-     * {@code execution_id} 로 묻는 지금 조회다. 질문을 올린 실행이면 상태는 그대로 두고 결과 글 대신 질문의 상태 글과 안내를 준다. 물은 실행의 정리 글은 반쯤 쓴
-     * 것이라 결과로 쓰지 않는다(docs/features/agent/delegated-ask/design.md 의 「비서 쪽에 보이는 것」, 「손자의 질문」).
-     */
+    /** 질문을 올린 실행의 상태 조회는 중간 결과 글 대신 질문 상태와 안내를 준다. */
     public Map<String, Object> status(McpCaller caller, Long executionId, Duration wait) {
         Map<String, Object> result = tools.agentStatus(caller, executionId, wait);
         if (Boolean.TRUE.equals(result.get("isError"))) {
             return result;
         }
-        return asks.stateOf(executionId).map(state -> {
+        var ask = asks.stateOf(executionId).or(() -> asks.askingUnder(executionId, caller.originExecution().treeRootId())
+            ? Optional.of(AskState.OPEN) : Optional.empty());
+        return ask.map(state -> {
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("execution_id", executionId);
             body.put("status", statusOf(result));
             body.put("ask", ASK_LABELS.get(state));
-            body.put("note", askNote(caller, state));
+            body.put("note", askNote(caller, executionId, state));
             return McpToolService.success(JSON.writeValueAsString(body));
         }).orElse(result);
     }
 
 
-    private static String askNote(McpCaller caller, AskState state) {
+    private String askNote(McpCaller caller, Long executionId, AskState state) {
         return switch (state) {
-            case OPEN -> caller.originExecution().subtaskId() != null ? ASK_OPEN_IN_SUBTASK : ASK_OPEN_IN_ANSWER;
+            case OPEN -> asks.inWork(caller.executionId()) ? ASK_OPEN_IN_SUBTASK
+                : asks.inPromotedWork(executionId) ? SCHEDULED_ASK_NOTE : ASK_OPEN_IN_ANSWER;
             case ANSWERED -> ASK_ANSWERED;
             case CLOSED -> ASK_CLOSED;
         };
@@ -426,13 +426,13 @@ public class McpWorkTools {
     }
 
 
-    /**
-     * 맡기기 전에 로그인을 먼저 받게 하는 글이다. 로그인이 필요한지는 비서가 화면을 읽고 판단하고 사이트마다의 순서는 작업 지식이 갖는다(multi-task-card 스펙
-     * DECISION26, DECISION34). 로그인 카드를 마치면 서버가 사용자 메시지 없이 같은 답을 이어 가므로 그때 맡긴다.
-     */
-    static final String LOGIN_FIRST = "로그인이 필요할 수 있는 사이트를 쓰는 일은 맡기기 전에 그 사이트를 쓰는 플러그인이나 브라우저 도구로 한 번 읽어 로그인 상태를 본다. "
-        + "로그인 화면이면 로그인 카드가 뜨므로 맡기지 말고 로그인을 부탁하는 짧은 답으로 마친다. 사용자가 로그인을 마치면 같은 답이 이어지고 그때 맡긴다. "
-        + "사이트마다의 확인 순서는 작업 지식을 따른다. ";
+    /** 맡기기 전에 로그인을 먼저 받게 하는 글이다. 판단은 비서가, 기준은 multi-task-card 설계의 「비서의 먼저 로그인(PR4)」 이 갖는다(스펙 DECISION26, DECISION34). */
+    static final String LOGIN_FIRST = "로그인이 필요할 수 있는 사이트를 쓰는 일은 사용자가 에이전트 이름을 말하며 맡기라고 했어도 맡기기 전에 "
+        + "그 일이 볼 내 계정 화면(주문 내역, 결제 내역 같은)을 그 사이트를 쓰는 플러그인이나 브라우저 도구로 한 번 읽어 로그인 상태를 본다. "
+        + "사이트 첫 화면은 로그인하지 않아도 열려 로그인 상태를 알 수 없다. 로그인 화면이면 로그인 카드가 뜨므로 맡기지 말고 로그인을 부탁하는 짧은 답으로 마친다. "
+        + "사용자가 로그인을 마치면 같은 답이 이어지고 그때 맡긴다. 그 화면을 읽을 도구가 내게 있는데 읽지 못해 로그인 상태를 확인하지 못했으면 맡기지 말고 그 까닭과 함께 "
+        + "로그인이 필요하다고 알린다. 사이트를 특정할 수 없거나 그 화면을 읽을 도구가 내게 없는 일, 맡을 에이전트가 플러그인 연결(API 키, 토큰)로 하는 일은 "
+        + "브라우저 로그인과 상관없으니 확인 없이 맡긴다. 사이트마다의 확인 순서는 작업 지식을 따른다. ";
 
 
     /** {@code agent_delegate_steps} 의 단계 하나의 모양이다. */
@@ -453,8 +453,8 @@ public class McpWorkTools {
     /** 기다림 상한이 0 이면 바로 돌려받는다는 설명, 아니면 그 초까지 기다려 결과를 함께 돌려준다는 설명이다(ADR-20261121 / delegate-wait). */
     private static String delegateDescription(DelegationProperties delegation) {
         String target = "agent_code 에는 agent_list 나 지시문의 「맡길 수 있는 에이전트」 구역에서 받은 code 를, task 에는 그 에이전트에게 줄 지시를 넣는다. "
-            + "일 하나를 하나의 에이전트에게 맡길 때 쓴다. 결과가 하나로 모여야 끝나는 여러 단계 일은 agent_delegate_steps 로 한 번에 나눠 맡기고, "
-            + "따로 보면 되는 독립된 일은 일마다 따로 맡긴다. "
+            + "나눌 부분이 없는 일 하나를 맡길 때 쓴다. 따로 할 부분들의 결과를 합쳐야 끝나는 일은 맡길 에이전트가 하나여도 agent_delegate_steps 로 "
+            + "한 번에 나눠 맡기고, 따로 보면 되는 독립된 일은 일마다 따로 맡긴다. "
             + "구매를 맡길 때 결제 금액처럼 승인 전에 확인할 수 없는 값은 준비를 시작하는 조건으로 붙이지 않는다. "
             + "사용자가 정한 예산은 카드와 주문서를 확인할 때 알려 주고, 최종 가격 판단과 결제는 사용자가 한다. "
             + LOGIN_FIRST
@@ -481,7 +481,9 @@ public class McpWorkTools {
         long waitSeconds = delegation.delegateWaitMax().toSeconds();
         return "사용자의 일 하나를 하위 작업으로 나눠 다른 에이전트들에게 한 번에 맡긴다. 결과가 하나로 모여야 끝나는 일만 이 도구 한 번으로 맡긴다"
             + "(예: 두 쇼핑몰의 결제 내역을 모아 한 표로 정리하는 일은 쇼핑몰마다의 조회 둘과 표로 정리하기, 세 단계인 일 하나다). "
-            + "따로 보면 되는 독립된 일(예: 한 쇼핑몰의 결제 내역과 다른 쇼핑몰의 주문 내역을 각각 봐 달라는 일)은 일마다 따로 맡기고, 에이전트 하나에 맡길 일은 agent_delegate 를 쓴다. "
+            + "단계를 모두 같은 에이전트에게 맡겨도 이 도구로 나눈다. 사용자가 따로 할 부분을 둘 이상 말하고 그 결과를 합치라고 하면 부분마다 단계를 두고, "
+            + "합치는 단계의 after 에 그 key 들을 넣는다. 따로 보면 되는 독립된 일(예: 한 쇼핑몰의 결제 내역과 다른 쇼핑몰의 주문 내역을 각각 봐 달라는 일)은 "
+            + "일마다 따로 맡기고, 나눌 부분이 없는 일 하나는 agent_delegate 를 쓴다. "
             + "steps 는 1~" + WorkDelegations.MAX_STEPS + "개다. 단계마다 key(이 요청 안의 이름), name(카드에 보일 짧은 이름), agent_code, task 를 넣는다. "
             + "앞 단계의 결과가 필요한 단계는 after 에 그 key 를 넣는다. 앞 단계가 끝나면 그 결과를 받아 저절로 시작하고, 앞 단계가 실패하면 하지 않는다. "
             + "after 가 없는 단계는 함께 돈다. " + WorkDelegations.MAX_STEPS + "개를 넘게 나누지 말고 단계를 더 크게 묶는다. "

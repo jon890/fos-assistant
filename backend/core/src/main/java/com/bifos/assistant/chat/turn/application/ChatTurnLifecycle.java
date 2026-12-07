@@ -13,7 +13,6 @@ import com.bifos.assistant.chat.conversation.application.ConversationSessions;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.chat.conversation.application.port.ScheduledTurnExecutions;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
-import com.bifos.assistant.chat.delivery.application.dto.DeliveryAttemptRef;
 import com.bifos.assistant.chat.starter.application.StarterSuggestionService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
@@ -121,14 +120,7 @@ class ChatTurnLifecycle {
             null,
             modelTier,
             requestReceivedAt);
-        if (intent instanceof TurnIntent.DelegationResults results) {
-            attachDeliveryExecution(results.attempt(), execution.id());
-        }
-        // 사람이 없는 실행은 Hermes 에 보내기 전에 적는다. 도구 판정이 도는 중에 이 값을 읽는다.
-        if (TurnIntent.unattended(intent)) {
-            executionMarks.markUnattended(execution.id());
-        }
-        return new PendingTurn(
+        PendingTurn pending = new PendingTurn(
             user,
             conversation,
             agent,
@@ -138,6 +130,14 @@ class ChatTurnLifecycle {
             new StringBuilder(),
             intent,
             onEvent);
+        if (intent instanceof TurnIntent.DelegationResults results) {
+            attachDeliveryExecution(results, pending);
+        }
+        // 사람이 없는 실행은 Hermes 에 보내기 전에 적는다. 도구 판정이 도는 중에 이 값을 읽는다.
+        if (TurnIntent.unattended(intent)) {
+            executionMarks.markUnattended(execution.id());
+        }
+        return pending;
     }
 
 
@@ -151,26 +151,36 @@ class ChatTurnLifecycle {
         try {
             check.started(pending.execution().id(), pending.conversation().hermesRootSessionId());
         } catch (RuntimeException ex) {
-            String code = ex instanceof ApiException api ? api.code().name() : ErrorCode.INTERNAL_ERROR.name();
-            executions.fail(pending.execution(), code);
-            chatRunEvents.append(pending, ExecutionEventType.RUN_FAILED, code);
+            failBeforeRun(pending, ex);
             throw ex;
         }
     }
 
 
     /**
-     * 자동 turn 의 전달 시도에 그 turn 의 실행 줄을 잇는다(ADR-075).
-     *
-     * <p>실패해도 던지지 않는다. 던지면 방금 만든 실행 줄이 {@code RUNNING} 으로 남는다. 이 뒤에는 그 줄을 실패로 적는
-     * 경로가 없다. 시도는 이어지지 않은 채 turn 이 끝난 방식으로 닫힌다.
+     * 자동 turn 의 실행을 전달 시도에 잇는다(ADR-075). 기억 쓰기가 금지된 결과 답은 이 연결로 도구를 막으므로, 연결을 확인한 뒤에만 시작한다.
      */
-    void attachDeliveryExecution(DeliveryAttemptRef attempt, Long executionId) {
+    private void attachDeliveryExecution(TurnIntent.DelegationResults results, PendingTurn pending) {
+        Long executionId = pending.execution().id();
         try {
-            resultDeliveries.attachExecution(attempt, executionId);
+            boolean attached = resultDeliveries.attachExecution(results.attempt(), executionId);
+            if (!attached && results.memoryReadOnly()) {
+                throw new ApiException(ErrorCode.INTERNAL_ERROR, "could not attach read-only result delivery");
+            }
         } catch (RuntimeException ex) {
-            log.warn("전달 시도에 실행 줄을 잇지 못했다 attempt={} executionId={}", attempt, executionId, ex);
+            if (results.memoryReadOnly()) {
+                failBeforeRun(pending, ex);
+                throw ex;
+            }
+            log.warn("전달 시도에 실행 줄을 잇지 못했다 attempt={} executionId={}", results.attempt(), executionId, ex);
         }
+    }
+
+
+    private void failBeforeRun(PendingTurn pending, RuntimeException exception) {
+        String code = exception instanceof ApiException api ? api.code().name() : ErrorCode.INTERNAL_ERROR.name();
+        executions.fail(pending.execution(), code);
+        chatRunEvents.append(pending, ExecutionEventType.RUN_FAILED, code);
     }
 
 

@@ -161,7 +161,10 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
                 case WAITING -> {
                     // 기준 실행 뒤에 이어 갈 수 있게 된 기다림만 넘긴다. 앞 실행이 이어 가지 못하고 같은 기다림이 남았으면(사람이 브라우저를 쥐고 있는 등)
                     // 다시 넘기면 실행마다 되풀이하므로, 수명이 끝내거나 사람이 다시 닫을 때까지 멈춘다.
-                    if (after(waitingReadyAt(action), since)) {
+                    if (action.handoff() != null && action.handoff().need() == HandoffNeed.PAYMENT_AUTH) {
+                        // 인증 화면은 닫혔고 서버가 같은 주문 결과를 읽고 있다.
+                        executing = true;
+                    } else if (after(waitingReadyAt(action), since)) {
                         inputs.add(waitingInput(action));
                     } else {
                         human = true;

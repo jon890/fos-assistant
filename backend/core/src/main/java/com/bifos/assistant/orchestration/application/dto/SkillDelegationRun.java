@@ -7,5 +7,5 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
  *
  * @param output 그 실행의 답. 없으면 null
  */
-public record SkillDelegationRun(Long executionId, ExecutionStatus status, String output) {
+public record SkillDelegationRun(Long executionId, ExecutionStatus status, String output, boolean asked) {
 }

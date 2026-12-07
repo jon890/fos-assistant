@@ -77,7 +77,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 실제 HTTP 경계에서 {@code memory_remember} 의 계약을 확인한다. 계약은 {@code docs/features/memory/memory/README.md} 의 「에이전트가 기억을
+ * 실제 HTTP 경계에서 {@code memory_remember} 의 계약을 확인한다. 계약은 {@code docs/features/memory/memory/flow.md} 의 「에이전트가 기억을
  * 남기는 길」 이 갖는다(ADR-20261204 / memory-auto-save).
  *
  * <p>출처와 상관없이 바로 저장하고, 바깥 글을 읽은 대화는 {@code EXTERNAL}, 사람이 보낸 turn 의 루트가 아닌 실행은 {@code UNATTENDED} 표시를

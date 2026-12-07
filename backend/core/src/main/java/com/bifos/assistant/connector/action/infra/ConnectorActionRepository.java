@@ -443,14 +443,14 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         @Param("statuses") Collection<ActionStatus> statuses);
 
 
-    /**
-     * 그 사용자의 그 대화에서 그 플러그인이 그 단계로 넘긴 그 상태의 줄이다. 넘긴 시각이 늦은 것부터다. 주문 확인 도구에 줄 결제 넘기기
-     * 맥락을 고를 때 쓴다({@code docs/features/connectors/connector-policy/README.md} 의 「도구 호출 판정」). 카드를 닫았는지는 보지 않는다.
-     */
+    /** 그 대화의 수동 결제 넘기기를 최근순으로 찾는다. 더 최근의 최종 결제 시도가 있으면 이전 줄을 빼고 반환한다. */
     @Query("""
             select a from ConnectorAction a
             where a.conversationId = :conversationId and a.userId = :userId and a.connectorId = :connectorId
               and a.handoff.need = :need and a.status = :status
+              and not exists (select newer.id from ConnectorAction newer where newer.conversationId = a.conversationId
+                and newer.userId = a.userId and newer.connectorId = a.connectorId and newer.toolName = :finalTool
+                and newer.status is not null and newer.id > a.id)
             order by a.handoff.at desc, a.id desc
             """)
     List<ConnectorAction> findHandedOff(
@@ -459,6 +459,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         @Param("connectorId") String connectorId,
         @Param("need") HandoffNeed need,
         @Param("status") ActionStatus status,
+        @Param("finalTool") String finalTool,
         Pageable page);
 
 

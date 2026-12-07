@@ -30,6 +30,8 @@ public enum HandoffNeed {
     CONNECTION("connection", "서비스 연결이 필요해요", true),
     /** 주문서까지 채웠고 최종 금액이 승인한 예상 합계 안이다. 결제는 사람이 한다(ADR-20261113 / purchase-checkout). */
     PAYMENT("payment", "「내 브라우저」에서 결제해 주세요", false),
+    /** 결제를 제출한 뒤 인증만 사람이 한다. */
+    PAYMENT_AUTH("payment_auth", "「내 브라우저」에서 결제 인증을 마쳐 주세요", false),
     /** 주문서를 채운 결과를 모른다. 다시 보내지 않고 사람이 열린 탭을 본다(spec DECISION33). 탭이 없을 수 있다. */
     TAB_CHECK("tab_check", "「내 브라우저」에 열린 탭을 확인해 주세요", false),
     /**

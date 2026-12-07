@@ -2,7 +2,7 @@ import type { components } from "@/lib/contracts/generated/control-plane";
 
 /**
  * 기억과 문서가 어디서 알게 된 것인지의 표시다. 칸의 뜻은 backend 의 `ProvenanceLink` 가, 붙는 조건은
- * `docs/features/memory/memory/README.md` 의 「출처 표시」 가 갖는다.
+ * `docs/features/memory/memory/flow.md` 의 「출처 표시」 가 갖는다.
  */
 export type ProvenanceMark = components["schemas"]["ProvenanceView"];
 export type ProvenanceKind = ProvenanceMark["kind"];

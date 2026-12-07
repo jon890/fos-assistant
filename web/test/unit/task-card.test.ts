@@ -197,7 +197,7 @@ const WORK_CARD = {
   ],
 };
 
-test("일 카드는 taskId 가 비어도 workId 로 받고, 두 번호나 두 자리 번호가 모두 없는 카드는 버린다", (t) => {
+test("일 카드는 붙을 메시지가 없어도 받고, 실행 카드는 붙을 메시지가 없으면 버린다", (t) => {
   const warn = t.mock.method(console, "warn", () => {});
   const read = safeTaskCards({
     cards: [
@@ -205,18 +205,22 @@ test("일 카드는 taskId 가 비어도 workId 로 받고, 두 번호나 두 �
       { ...WORK_CARD, workId: null },
       { ...WORK_CARD, workId: 8, answerExecutionId: null },
       { ...WORK_CARD, workId: 9, answerExecutionId: null, anchorMessageId: 40 },
+      { ...CARD, answerExecutionId: null },
     ],
   });
   assert.deepEqual(
     read.cards.map((card) => [card.taskId, card.workId, card.answerExecutionId, card.anchorMessageId]),
     [
       [null, 7, 3, null],
+      [null, 8, null, null],
       [null, 9, null, 40],
     ],
   );
   assert.equal(read.cards[0].summarizing, true);
   assert.deepEqual(read.cards[0].resultDelivery, { deliveryId: 31, status: "FAILED" });
-  assert.equal(warn.mock.callCount(), 1);
+  assert.deepEqual(warn.mock.calls.map((call) => call.arguments[0]), [
+    "[control-plane] stage=shape path=/api/v1/chat/conversations/:id/tasks dropped=2",
+  ]);
 });
 
 test("카드 열쇠는 맡긴 일 카드와 일 카드를 다른 글로 가른다", () => {

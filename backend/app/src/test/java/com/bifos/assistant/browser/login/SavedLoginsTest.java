@@ -3,8 +3,11 @@ package com.bifos.assistant.browser.login;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserPurge;
+import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -18,6 +21,7 @@ import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.browser.login.infra.BrowserSiteCookies;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -46,6 +50,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -70,6 +75,18 @@ class SavedLoginsTest {
 
     @Autowired
     SavedLoginWorkLogs workLogs;
+
+    @Autowired
+    UserBrowserRepository browsers;
+
+    @Autowired
+    BrowserLoginHold loginHold;
+
+    @Autowired
+    BrowserSiteCookies cookies;
+
+    @Autowired
+    ObjectProvider<UserBrowserService> browserService;
 
     @Autowired
     BrowserSavedLoginRepository repository;
@@ -143,6 +160,20 @@ class SavedLoginsTest {
 
 
     @Test
+    @DisplayName("공용 글에 저장한 아이디가 들어 있는지 주인 기준으로 대소문자를 무시하고 확인한다")
+    void detectsOnlyTheOwnersAccountInPublicText() {
+        Long owner = user();
+        Long other = user();
+        assertThat(savedLogins.save(owner, "naver.com", "nid.naver.com", credentials("Synthetic-Account", PASSWORD)))
+            .isEqualTo(SaveOutcome.SAVED);
+
+        assertThat(savedLogins.containsAccount(owner, "공용 글의 SYNTHETIC-ACCOUNT 확인")).isTrue();
+        assertThat(savedLogins.containsAccount(owner, "공용 글의 SYNTHETIC 확인")).isFalse();
+        assertThat(savedLogins.containsAccount(other, "공용 글의 SYNTHETIC-ACCOUNT 확인")).isFalse();
+    }
+
+
+    @Test
     @DisplayName("같은 사이트에 다시 저장하면 한 줄의 값과 로그인 호스트를 바꾸고 다시 확인 필요를 쓸 수 있음으로 둔다")
     void replacesSameSite() {
         Long owner = user();
@@ -207,9 +238,10 @@ class SavedLoginsTest {
     void refusesWithoutEncryptionOrSetting() {
         Long owner = user();
         SavedLogins off = new SavedLogins(
-            new SavedLoginProperties(false), cipher, repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs);
+            new SavedLoginProperties(false), cipher, repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs, browsers, loginHold, cookies, browserService);
         SavedLogins noKek = new SavedLogins(
-            new SavedLoginProperties(true), new DisabledCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs);
+            new SavedLoginProperties(true), new DisabledCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs,
+            browsers, loginHold, cookies, browserService);
 
         assertThat(off.available()).isFalse();
         assertThat(off.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
@@ -226,7 +258,8 @@ class SavedLoginsTest {
     void keyFailureLeavesNoRowAndListStillWorks() {
         Long owner = user();
         SavedLogins brokenKey = new SavedLogins(
-            new SavedLoginProperties(true), new BrokenKeyCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs);
+            new SavedLoginProperties(true), new BrokenKeyCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs,
+            browsers, loginHold, cookies, browserService);
         assertThat(brokenKey.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
             .isEqualTo(SaveOutcome.UNAVAILABLE);
         assertThat(repository.findByUserIdOrderBySiteAsc(owner)).isEmpty();
@@ -234,7 +267,8 @@ class SavedLoginsTest {
         savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
         savedLogins.save(owner, "wanted.jobs", "id.wanted.jobs", credentials(USERNAME, PASSWORD));
         SavedLogins noKek = new SavedLogins(
-            new SavedLoginProperties(true), new DisabledCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs);
+            new SavedLoginProperties(true), new DisabledCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs,
+            browsers, loginHold, cookies, browserService);
         SavedLoginList list = noKek.list(owner);
         assertThat(list.available()).isFalse();
         assertThat(list.items()).extracting(SavedLoginList.Item::username).containsOnly("");

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.error;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
@@ -89,6 +90,7 @@ public class McpController {
         AGENT_DELEGATE,
         AGENT_STATUS,
         AGENT_STOP,
+        McpAskTool.NAME,
         FOLLOW_UP_PROPOSE,
         McpConnectorListTool.NAME,
         McpMediaObservationTools.LIST,
@@ -109,6 +111,7 @@ public class McpController {
         McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE, McpFollowUpTools.DONE);
 
     private final McpToolService tools;
+    private final DelegatedAsks delegatedAsks;
     private final McpTaskKnowledgeRead taskKnowledge;
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpArtifactCalls artifactCalls;
@@ -172,7 +175,9 @@ public class McpController {
             Map.entry(McpContentDraftSnapshots.SAVE, (caller, id, args) -> validated(id, args,
                 McpDtos.ContentDraftSaveArguments::from, value -> this.contentSnapshots.save(caller, value.snapshotId()))),
             Map.entry(McpApprovalResumeTool.NAME, (caller, id, args) -> validated(id, args,
-                McpDtos.ApprovalResumeArguments::from, value -> this.approvalResume.resume(caller, value.stuck(), value.end(), value.offer()))),
+                McpDtos.ApprovalResumeArguments::from, value -> value.pointsMode() != null || value.cardId() != null
+                    ? this.approvalResume.suggestPurchase(caller, value.offer(), value.pointsMode(), value.cardId())
+                    : this.approvalResume.resume(caller, value.stuck(), value.end(), value.offer()))),
             Map.entry(McpTaskTools.LIST, (caller, id, args) -> taskCalls.list(caller, id, args)),
             Map.entry(McpTaskTools.CREATE, (caller, id, args) -> taskCalls.create(caller, id, args)),
             Map.entry(McpTaskTools.UPDATE, (caller, id, args) -> taskCalls.update(caller, id, args)),
@@ -259,6 +264,10 @@ public class McpController {
                 throw ex;
             }
             return response(id, tools.invalidContext());
+        }
+        if (MEMORY_WRITE_TOOLS.contains(toolName)
+            && delegatedAsks.memoryReadOnly(caller.executionId(), caller.originExecution().treeRootId())) {
+            return response(id, tools.memoryWriteInPromotedWork());
         }
         if (!CHECK_TREE_TOOLS.contains(toolName) && !McpBrowserTabCalls.NAMES.contains(toolName)) {
             // 살펴보기 줄을 한 번만 읽어 트리인지와 쓰기 허용을 함께 본다.

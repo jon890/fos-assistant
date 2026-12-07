@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.approval.application.PurchasePaymentExecutions;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
@@ -47,7 +48,8 @@ class ConnectorHandoffsLoginEndTest {
     private final ConnectorHandoffs handoffs = new ConnectorHandoffs(repository, mock(NotificationService.class), mock(ConversationNotices.class),
         mock(ConnectorCatalogCache.class), mock(BrowserHumanHold.class), mock(BrowserLeftTabs.class), mock(ConnectorBrowserKeptTabs.class),
         scheduler, mock(ApplicationEventPublisher.class), Clock.fixed(NOW, ZoneOffset.UTC),
-        mock(ConnectorActionRoots.class), logins, mock(ConnectorActionRepository.class), mock(ConnectorActionBodyOpener.class));
+        mock(ConnectorActionRoots.class), logins, mock(ConnectorActionRepository.class), mock(ConnectorActionBodyOpener.class),
+        mock(PurchasePaymentExecutions.class));
 
 
     private ConnectorAction action(HandoffNeed need, UUID publicId) {
