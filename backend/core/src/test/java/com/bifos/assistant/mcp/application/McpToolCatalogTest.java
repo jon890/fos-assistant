@@ -107,6 +107,30 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("맡기는 두 도구는 합칠 부분이 있으면 같은 에이전트라도 나눠 맡기고, 이름을 말한 맡김도 내 계정 화면을 먼저 읽어 로그인 상태를 보며 설명한다")
+    @SuppressWarnings("unchecked")
+    void describesSplittingAndLoginFirst() {
+        LiveProperties<DelegationProperties> properties = mock(LiveProperties.class);
+        when(properties.current()).thenReturn(settings(20));
+        var tools = catalog(properties).tools();
+
+        assertThat(description(tools, "agent_delegate_steps"))
+            .as("에이전트 하나에 맡길 일은 agent_delegate 라는 옛 문장이 나눠 맡기기를 막지 않는다")
+            .doesNotContain("에이전트 하나에 맡길 일은 agent_delegate 를 쓴다")
+            .contains("단계를 모두 같은 에이전트에게 맡겨도 이 도구로 나눈다", "합치는 단계의 after 에 그 key 들을 넣는다",
+                "나눌 부분이 없는 일 하나는 agent_delegate 를 쓴다");
+        assertThat(description(tools, "agent_delegate"))
+            .doesNotContain("일 하나를 하나의 에이전트에게 맡길 때 쓴다")
+            .contains("나눌 부분이 없는 일 하나를 맡길 때 쓴다", "맡길 에이전트가 하나여도 agent_delegate_steps 로");
+        for (String name : List.of("agent_delegate", "agent_delegate_steps")) {
+            assertThat(description(tools, name)).as("%s 의 맡기기 전 로그인", name)
+                .contains("사용자가 에이전트 이름을 말하며 맡기라고 했어도", "그 일이 볼 내 계정 화면",
+                    "사이트 첫 화면은 로그인하지 않아도 열려 로그인 상태를 알 수 없다", "로그인 상태를 확인하지 못했으면 맡기지 말고");
+        }
+    }
+
+
+    @Test
     @DisplayName("모든 도구는 모델에게 서명 인자를 노출하지 않고 실행 맥락을 허용한다")
     @SuppressWarnings("unchecked")
     void allowsRuntimeContextForEveryTool() {
