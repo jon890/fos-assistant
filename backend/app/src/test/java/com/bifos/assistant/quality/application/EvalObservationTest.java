@@ -135,7 +135,7 @@ class EvalObservationTest {
         messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "연결된 플러그인 알려 줘", NOW));
         messages.save(ChatMessage.fromAssistant(conversation.id(), "연결된 플러그인은 없어요", root.id(), NOW.plusSeconds(11)));
 
-        EvalObservation observation = runner.observe(owner, conversation.id(), null);
+        EvalObservation observation = runner.observe(owner, conversation.id(), null, 0);
 
         assertThat(observation.completedTools()).containsExactlyInAnyOrder("connector_list", "agent_list", "web_search");
         assertThat(observation.tools()).containsExactlyInAnyOrder(new ToolObservation("mcp__fos_assistant__connector_list", false),

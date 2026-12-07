@@ -152,7 +152,8 @@ class ChatTurnStopper {
 
     private void stopTurnChildren(Long executionId) {
         for (AgentExecution child : executionRepository.findByRootExecutionId(executionId)) {
-            if (child.status() != ExecutionStatus.RUNNING || child.hermesRunId() == null || child.subtaskId() != null) {
+            // 에이전트 없는 자식은 답 중 글 판단 실행이다. 짧고, 끝나면 「답이 끝났다」 쪽으로 반영되므로 멈추지 않는다(mid-turn-message 설계 「판단 호출」)
+            if (child.status() != ExecutionStatus.RUNNING || child.hermesRunId() == null || child.subtaskId() != null || child.agentId() == null) {
                 continue;
             }
             Optional<Agent> childAgent = agents.findById(child.agentId());

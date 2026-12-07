@@ -11,6 +11,7 @@ import com.bifos.assistant.chat.reply.domain.AskAnswers;
 import com.bifos.assistant.chat.reply.domain.AskAnswers.AskState;
 import com.bifos.assistant.chat.reply.domain.AskAnswers.Bubble;
 import com.bifos.assistant.chat.reply.domain.AskAnswers.Line;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -18,7 +19,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -35,6 +35,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class OpenAsks {
 
     private static final int PLACE_LIMIT = 20;
+    /** 번호 하한을 정할 때 그 시각보다 앞으로 더 보는 폭이다. */
+    static final Duration FLOOR_MARGIN = Duration.ofMinutes(5);
     private static final List<MessageRole> OPENERS = List.of(MessageRole.USER, MessageRole.SYSTEM);
 
     private final ChatMessageRepository messages;
@@ -46,7 +48,13 @@ public class OpenAsks {
         if (executionIds.isEmpty()) {
             return List.of();
         }
-        List<ChatMessage> answers = messages.findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(conversationId, executionIds, MessageRole.ASSISTANT);
+        return open(conversationId,
+            messages.findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(conversationId, executionIds, MessageRole.ASSISTANT));
+    }
+
+
+    /** 그 답들 가운데 카드를 하나라도 답하지 않은 것이다. 답은 번호 순이다. */
+    private List<OpenAsk> open(Long conversationId, List<ChatMessage> answers) {
         if (answers.isEmpty()) {
             return List.of();
         }
@@ -77,16 +85,21 @@ public class OpenAsks {
     /**
      * 그 대화에서 그 시각 이후에 저장된 답 가운데 카드를 하나라도 답하지 않은 것이다. 작업 보드의 대기 열이 기본 대화의 최근 24시간 답을 읽는다
      * (docs/features/agent/work-tree/design.md 의 「답의 선택 카드」). 답 번호 순이다.
+     *
+     * <p>비서의 매 turn 이 부르므로 대화 전체를 훑지 않게 먼저 번호 하한을 정한다. 하한은 그 시각보다 {@link #FLOOR_MARGIN} 앞에 저장된 마지막 줄이다. 같은
+     * 때 저장된 줄의 번호와 시각 순서가 조금 어긋나도 빠지지 않게 여유를 둔다.
      */
     @Transactional(readOnly = true)
     public List<OpenAsk> since(Long conversationId, Instant since) {
-        List<Long> executionIds = messages.findByConversationIdAndRoleAndCreatedAtGreaterThanEqualOrderByIdAsc(conversationId,
-            MessageRole.ASSISTANT, since).stream()
-            .map(ChatMessage::executionId)
-            .filter(Objects::nonNull)
-            .distinct()
+        Long floor = messages.findFirstByConversationIdAndCreatedAtLessThanOrderByIdDesc(conversationId, since.minus(FLOOR_MARGIN))
+            .map(ChatMessage::id)
+            .orElse(0L);
+        // 실행 번호로 다시 읽지 않는다. 실행 번호에는 색인이 없어 대화 전체를 훑는다
+        List<ChatMessage> answers = messages.findByConversationIdAndIdGreaterThanAndRoleAndCreatedAtGreaterThanEqualOrderByIdAsc(conversationId,
+            floor, MessageRole.ASSISTANT, since).stream()
+            .filter(answer -> answer.executionId() != null)
             .toList();
-        return of(conversationId, executionIds).stream().filter(ask -> !ask.createdAt().isBefore(since)).toList();
+        return open(conversationId, answers);
     }
 
 

@@ -5,6 +5,7 @@ import com.bifos.assistant.feedback.application.dto.ReactionRecord;
 import com.bifos.assistant.feedback.domain.FeedbackEvent;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
+import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import com.bifos.assistant.feedback.infra.FeedbackEventRepository;
 import java.time.Instant;
 import java.util.Collection;
@@ -62,6 +63,22 @@ public class ReactionLedger {
     @Transactional(readOnly = true)
     public List<ReactionRecord> currentControls(Long userId) {
         return events.findCurrentControls(userId, CONTROL_TYPES).stream().map(ReactionLedger::record).toList();
+    }
+
+
+    /** 그 사용자의 그 카드에서 그 종류의 항목마다 마지막 제어 사건이다. 복원이 마지막이면 복원 줄로 나온다. */
+    @Transactional(readOnly = true)
+    public List<ReactionRecord> currentControlsOfCard(Long userId, String cardKey, FeedbackSubjectType subjectType) {
+        return events.findCurrentControlsOfCard(userId, cardKey, subjectType, CONTROL_TYPES).stream().map(ReactionLedger::record).toList();
+    }
+
+
+    /** 그 사용자가 {@code since} 뒤로 남긴 그 종류와 그 사건의 줄이다. */
+    @Transactional(readOnly = true)
+    public List<ReactionRecord> eventsSince(Long userId, FeedbackSubjectType subjectType, FeedbackEventType type, Instant since) {
+        return events.findByUserIdAndSubjectTypeAndEventTypeAndOccurredAtGreaterThanEqual(userId, subjectType, type, since).stream()
+            .map(ReactionLedger::record)
+            .toList();
     }
 
 

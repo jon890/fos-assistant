@@ -27,12 +27,14 @@ class FakeControlPlane:
     def __init__(self, status=202, delay=0.0):
         self.bodies = []
         self.headers = []
+        self.paths = []
         self.received = threading.Event()
         owner = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_POST(self):
                 length = int(self.headers.get("Content-Length", "0"))
+                owner.paths.append(self.path)
                 owner.bodies.append(json.loads(self.rfile.read(length).decode("utf-8")))
                 owner.headers.append(dict(self.headers))
                 owner.received.set()

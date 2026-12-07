@@ -1,7 +1,15 @@
 [
-  {"id": "week-weather", "title": "이번 주 날씨 정리", "prompt": "이번 주 서울 날씨를 요일별로 정리하고 우산이 필요한 날을 알려 줘", "description": "요일별 날씨와 챙길 것을 알려 줘요", "category": "daily", "icon": "cloud-sun"},
-  {"id": "polish-message", "title": "보낼 글 다듬기", "prompt": "「내일 회의 시간 좀 바꿔도 될까요」 를 회사 선배에게 보낼 정중한 메시지로 다듬어 줘", "description": "보내기 전에 말투를 다듬어요", "category": "writing", "icon": "wand-sparkles"},
-  {"id": "dinner-menu", "title": "있는 재료로 저녁 메뉴", "prompt": "냉장고에 계란, 두부, 대파가 있어. 30분 안에 만들 수 있는 저녁 메뉴 두 가지와 만드는 법을 알려 줘", "description": "가진 재료로 만들 메뉴를 골라요", "category": "daily", "icon": "utensils"},
-  {"id": "weekend-trip", "title": "주말 나들이 코스", "prompt": "이번 주말 초등학생 아이 둘과 다녀올 서울 근교 당일치기 나들이 코스를 짜 줘", "description": "가족과 다녀올 하루 일정을 짜요", "category": "daily", "icon": "map"},
-  {"id": "daily-news", "title": "매일 아침 뉴스 요약", "prompt": "매일 아침 8시에 오늘의 주요 뉴스를 세 줄로 요약해서 알려 줘", "description": "정한 시각마다 비서가 알아서 해요", "category": "daily", "icon": "newspaper"}
+  {"id": "week-weather", "title": "이번 주 날씨와 챙길 것", "prompt": "이번 주 날씨를 요일별로 정리하고 챙길 것을 알려 줘", "description": "요일별 날씨와 챙길 것을 알려 줘요", "category": "daily", "icon": "cloud-sun", "steps": ["지역 정하기", "요일별 날씨 찾기", "챙길 것 정리"]},
+  {"id": "dinner-menu", "title": "있는 재료로 저녁 메뉴", "prompt": "냉장고에 있는 재료로 만들 저녁 메뉴를 골라 줘", "description": "가진 재료로 만들 메뉴를 골라요", "category": "daily", "icon": "utensils", "steps": ["재료와 시간 정하기", "메뉴 두 가지 고르기", "만드는 법 정리"]},
+  {"id": "daily-news", "title": "매일 아침 뉴스 요약", "prompt": "매일 아침 주요 뉴스를 세 줄로 요약해서 알려 줘", "description": "정한 시각마다 비서가 알아서 해요", "category": "daily", "icon": "newspaper", "steps": ["시각과 관심 분야 정하기", "예약 작업 만들기", "첫 요약 보내기"]},
+  {"id": "polish-message", "title": "보낼 글 다듬기", "prompt": "보낼 메시지를 받는 사람에 맞는 말투로 다듬어 줘", "description": "보내기 전에 말투를 다듬어요", "category": "writing", "icon": "wand-sparkles", "steps": ["글과 받는 사람 정하기", "다듬은 글 두 가지 쓰기", "고른 글 정리"]},
+  {"id": "lowest-price", "title": "여러 쇼핑몰 최저가 비교", "prompt": "사고 싶은 물건의 최저가를 여러 쇼핑몰에서 찾아 비교해 줘", "description": "쇼핑몰마다 가격을 찾아 한 표로 비교해요", "category": "shopping", "icon": "scale", "steps": ["물건과 조건 정하기", "쇼핑몰별 가격 찾기", "최저가 표"]},
+  {"id": "weekend-trip", "title": "주말 나들이 코스", "prompt": "이번 주말 다녀올 당일치기 나들이 코스를 짜 줘", "description": "함께 다녀올 하루 일정을 짜요", "category": "travel", "icon": "map", "steps": ["출발지와 함께 갈 사람 정하기", "갈 곳 찾기", "시간별 코스"]},
+  {"id": "flight-deals", "title": "항공권 최저가 찾기", "prompt": "가려는 여행의 항공권을 날짜별 최저가로 찾아 비교해 줘. 예약은 내가 할게", "description": "날짜별 최저가를 찾고 예약은 직접 해요", "category": "travel", "icon": "chart-line", "steps": ["출발지와 도착지, 날짜, 인원 정하기", "항공권 찾고 비교하기", "고를 만한 표"]},
+  {"id": "trip-plan", "title": "여행 일정 짜기", "prompt": "여행지와 기간에 맞춰 날짜별 일정을 짜 줘", "description": "여행지와 기간에 맞춘 날짜별 일정표를 만들어요", "category": "travel", "icon": "map", "steps": ["여행지와 기간, 함께 갈 사람 정하기", "갈 곳 찾기", "날짜별 일정표"]},
+  {"id": "renewal-reminder", "title": "여권과 면허 갱신 챙기기", "prompt": "여권과 운전면허 갱신 기한을 챙겨서 미리 알려 줘", "description": "갱신 기한 전에 준비물과 함께 알려 드려요", "category": "life", "icon": "file-text", "steps": ["만료일 정하기", "갱신 방법과 준비물 찾기", "기한 전 알림 예약"]},
+  {"id": "car-recall", "title": "내 차 리콜 확인", "prompt": "내 차에 리콜이 있는지 확인해 줘", "description": "리콜이 있으면 해야 할 일까지 정리해요", "category": "life", "icon": "inbox", "steps": ["차종과 연식 정하기", "리콜 정보 찾기", "해야 할 일 정리"]},
+  {"id": "housing-notice", "title": "청약 공고 지켜보기", "prompt": "청약 공고를 지켜보다 새 공고가 나오면 알려 줘", "description": "조건에 맞는 새 공고가 나오면 알려 드려요", "category": "life", "icon": "newspaper", "steps": ["지역과 조건 정하기", "예약 작업 만들기", "새 공고 알려 드리기"]},
+  {"id": "class-signup", "title": "강습 신청일 챙기기", "prompt": "다니고 싶은 체육센터 강습의 신청일을 찾아 미리 알려 줘", "description": "신청일을 놓치지 않게 미리 알려 드려요", "category": "health", "icon": "pen-line", "steps": ["센터와 강습 정하기", "신청일과 방법 찾기", "신청일 전 알림 예약"]},
+  {"id": "daily-habit", "title": "매일 습관 챙기기", "prompt": "매일 챙길 습관을 정해 정한 시각에 확인해 줘", "description": "정한 시각마다 습관을 챙겨요", "category": "health", "icon": "trending-up", "steps": ["습관과 시각 정하기", "예약 작업 만들기", "매일 확인"]}
 ]

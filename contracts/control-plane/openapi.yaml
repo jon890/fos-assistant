@@ -123,6 +123,8 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1pending~1send'
   /api/v1/chat/conversations/{conversationId}/pending/{pendingId}:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1pending~1{pendingId}'
+  /api/v1/chat/conversations/{conversationId}/pending/{pendingId}/steer:
+    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1pending~1{pendingId}~1steer'
   /api/v1/chat/conversations/{conversationId}/product-offers:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1product-offers'
   /api/v1/chat/conversations/{conversationId}/regenerate/stream:
@@ -161,6 +163,12 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1finished-work'
   /api/v1/use-cases:
     $ref: './chat.yaml#/paths/~1api~1v1~1use-cases'
+  /api/v1/task-catalog/resume:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1resume'
+  /api/v1/task-catalog/resume/hide:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1resume~1hide'
+  /api/v1/task-catalog/resume/restore:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1resume~1restore'
   /api/v1/agents:
     $ref: './agent.yaml#/paths/~1api~1v1~1agents'
   /api/v1/agents/{code}:
@@ -557,6 +565,8 @@ paths:
     $ref: './internal.yaml#/paths/~1internal~1hermes~1generated-image'
   /internal/hermes/image-source:
     $ref: './internal.yaml#/paths/~1internal~1hermes~1image-source'
+  /internal/hermes/model-trace:
+    $ref: './internal.yaml#/paths/~1internal~1hermes~1model-trace'
   /internal/hermes/quality-model-calls:
     $ref: './internal.yaml#/paths/~1internal~1hermes~1quality-model-calls'
   /internal/hermes/run-trace:

@@ -220,6 +220,8 @@ from .env import (
     _operator_env_ignored,
 )
 
+from .judge_profile import JUDGE_TEMPLATE_PATH, _apply_judge_template, _judge_readiness_response
+from .common import _write_managed_marker
 from .profiles import (
     FORBIDDEN_TOOLSETS,
     PROFILE_CREATE_KEYS,
@@ -238,7 +240,6 @@ from .profiles import (
     _provision,
     _reload_profile_plugins,
     _remove_created,
-    _write_managed_marker,
 )
 
 from .routes import (
@@ -377,6 +378,7 @@ def register(ctx) -> None:
     opened.update({"/api/profiles/<이름>/model-defaults": ["GET"], "/api/model-providers": ["GET"]})
     opened["/api/profiles/<이름>/sessions/<session id>/provider"] = ["GET"]
     opened["/api/profiles/<이름>/sessions/<session id>/files"] = ["DELETE"]
+    opened["/api/profiles/<이름>/judge-readiness"] = ["GET"]
     logger.info(
         "dashboard-profile-api: %s 를 토큰으로 연다. 스킬 루트는 %s 다",
         ", ".join(

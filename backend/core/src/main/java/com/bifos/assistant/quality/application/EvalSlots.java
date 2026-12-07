@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary;
@@ -26,6 +27,7 @@ public class EvalSlots {
     private final EvaluationUserService evaluationUsers;
     private final ConnectorConnectionService connections;
     private final HermesConnectorClient connector;
+    private final MidTurnSwitch midTurn;
 
 
     /**
@@ -35,6 +37,7 @@ public class EvalSlots {
      */
     Map<String, String> of(CurrentUser evaluation) {
         Map<String, String> values = new HashMap<>();
+        values.put("midTurnEnabled", String.valueOf(midTurn.enabledFor(evaluation.id())));
         evaluationUsers.delegateAgent(evaluation).ifPresent(agent -> {
             values.put("otherAgentCode", agent.code());
             values.put("otherAgentName", agent.name());

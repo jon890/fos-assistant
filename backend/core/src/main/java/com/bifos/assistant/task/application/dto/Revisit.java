@@ -12,7 +12,8 @@ import java.time.Instant;
  * @param askIndex 선택 카드의 답하지 않은 첫 카드 순번. 선택 카드가 아니면 null
  * @param questionConversationId 그 질문이 있는 대화. 질문이 없으면 null
  * @param questionMessageId 그 멈춤을 낸 일의 사람 질문 메시지 번호. 없으면 null
+ * @param work 일 열쇠. 열린 것으로 나오지 않은 선택 카드와 질문이면 null
  */
 public record Revisit(String key, RevisitState state, Instant at, Long conversationId, boolean defaultChat, Integer askIndex,
-    Long questionConversationId, Long questionMessageId) {
+    Long questionConversationId, Long questionMessageId, String work) {
 }

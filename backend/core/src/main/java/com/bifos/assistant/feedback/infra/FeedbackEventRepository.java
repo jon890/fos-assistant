@@ -2,6 +2,7 @@ package com.bifos.assistant.feedback.infra;
 
 import com.bifos.assistant.feedback.domain.FeedbackEvent;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
+import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -81,6 +82,22 @@ public interface FeedbackEventRepository extends JpaRepository<FeedbackEvent, Lo
         + " group by x.cardKey, x.subjectKey)")
     List<FeedbackEvent> findCurrentControls(
         @Param("userId") Long userId, @Param("types") Collection<FeedbackEventType> types);
+
+
+    /** 그 사용자의 그 카드에서 그 종류의 항목마다 마지막 제어 사건이다. {@link #findCurrentControls} 를 카드 하나로 좁힌 것이다. */
+    @Query("select e from FeedbackEvent e where e.id in (select max(x.id) from FeedbackEvent x"
+        + " where x.userId = :userId and x.cardKey = :cardKey and x.subjectType = :subjectType and x.eventType in :types"
+        + " group by x.subjectKey)")
+    List<FeedbackEvent> findCurrentControlsOfCard(
+        @Param("userId") Long userId,
+        @Param("cardKey") String cardKey,
+        @Param("subjectType") FeedbackSubjectType subjectType,
+        @Param("types") Collection<FeedbackEventType> types);
+
+
+    /** 그 사용자가 그때 뒤로 남긴 그 종류와 그 사건의 줄이다. */
+    List<FeedbackEvent> findByUserIdAndSubjectTypeAndEventTypeAndOccurredAtGreaterThanEqual(
+        Long userId, FeedbackSubjectType subjectType, FeedbackEventType eventType, Instant since);
 
 
     /** 그 사용자의 그 제안 열쇠들 가운데 카드마다 항목마다 마지막 제어 사건의 번호다. 보관 기간 정리가 남길 줄을 가리려고 읽는다. */
