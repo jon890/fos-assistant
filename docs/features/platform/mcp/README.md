@@ -188,7 +188,7 @@ Memory 제목 검색과 본문 읽기, 기억 남기기와 지우기 청하기, 
 - 「내 브라우저」 의 `browser_tabs`, `browser_page_read`, `browser_page_screenshot`, `browser_tab_close`, `browser_tab_open`, `browser_page_act` 는 쓰기 도구 허용과 관계없이 받는다. 목록, 화면 읽기, 사진은 화면을 바꾸지 않고 닫기, 열기, 화면 조작은 승인 카드만 띄운다([ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md)). 이름 목록은 `McpBrowserTabCalls.NAMES` 다
 - `memory_remember`, `knowledge_write`, `knowledge_archive`, `memory_forget` 은 쓰기 도구를 허용한 살펴보기에서도 받지 않고 "먼저 살펴보기는 기억을 쓰지 않는다." 로 거절한다. 살펴보기는 바깥 글을 사람 없이 읽는 실행이라 기억을 쓰면 프롬프트 주입의 길이 된다([ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md))
 
-새 도구를 더하면 살펴보기에서 받을지 함께 정한다([`docs/features/proactive/proactive/README.md`](../../proactive/proactive/README.md) 의 「읽기 경계」).
+새 도구를 더하면 살펴보기에서 받을지 함께 정한다([`docs/features/proactive/proactive/flow.md`](../../proactive/proactive/flow.md) 의 "읽기 경계").
 
 | 도구 | 계약을 갖는 곳 |
 | --- | --- |
@@ -196,7 +196,7 @@ Memory 제목 검색과 본문 읽기, 기억 남기기와 지우기 청하기, 
 | `memory_search` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "기억 검색의 구현 계약". 현재 origin의 권한으로 제목과 일반 본문을 관련도 순으로 찾고 검색 오류를 빈 결과로 바꾸지 않는다 |
 | `artifact_write` | 아래 「결과물 쓰기 도구」 |
 | `agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_status`, `agent_stop` | [`docs/features/agent/agent-skill/flow.md`](../../agent/agent-skill/flow.md) 의 "다른 에이전트에게 맡기기" |
-| `follow_up_propose`, `follow_up_list`, `follow_up_done` | [`docs/features/proactive/attention/README.md`](../../proactive/attention/README.md) 의 「제안 도구」 와 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 「PR3 할 일과 기억 도구」. 사용자가 직접 시킨 할 일만 바로 만들고 끝낸다 |
+| `follow_up_propose`, `follow_up_list`, `follow_up_done` | [`docs/features/proactive/attention/flow.md`](../../proactive/attention/flow.md) 의 "제안 도구" 와 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR3 할 일과 기억 도구". 사용자가 직접 시킨 할 일만 바로 만들고 끝낸다 |
 | `memory_forget` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "대화에서 기억 지우기". 사람이 직접 지우라고 한 turn 에서만 승인 카드 없이 지운다. 결과에 기억의 글이 없다 |
 | `content_draft_write`, `content_draft_read` | [원고 저장 계약](../../chat/content-draft/README.md#mcp와-배치) |
 | `content_draft_preview`, `content_draft_save` | [원고 MCP 도구와 화면 연결](../../chat/content-draft/README.md#mcp-도구와-화면-연결) |
