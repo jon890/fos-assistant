@@ -58,6 +58,11 @@ public class EventToolGuard {
      * 지금처럼 허용하고 기억 작업 트리에서만 막는다(설계 memory-capture-rules 의 「하루 정리 실행」).
      */
     static final Set<String> OUTWARD_SAFE_TOOLS = Set.of("web_search", "web_extract", "vision_analyze");
+    /**
+     * fos-ctx 가 안전 목록의 바깥 도구를 물을 때 서명하는 도구 호출 번호의 접두사다. 로컬 이미지를 읽는 {@code vision_analyze} 처럼 안전 목록 밖의 같은 이름 호출은 이
+     * 접두사가 없어 아래 보통 판정을 받는다.
+     */
+    static final String OUTWARD_CALL_PREFIX = "outward:";
     /** 사람이 없는 실행에서 그림 만들기를 막을 때 모델이 받는 글이다(스펙 generated-image REQ14). */
     static final ToolFailureText IMAGE_MESSAGE = ToolFailureText.askUser(
         "이번 실행은 사람이 직접 부탁한 것이 아니라(예약 작업, 먼저 살펴보기, 그 결과를 전하는 실행) 그림을 만들 수 없다. "
@@ -102,7 +107,7 @@ public class EventToolGuard {
         if (judges.judgeSession(profileName, rootSessionId, sessionId)) {
             return blocked(profileName, JUDGE_MESSAGE, "로그인 판단 실행의 session 이다");
         }
-        if (OUTWARD_SAFE_TOOLS.contains(hermesTool)) {
+        if (OUTWARD_SAFE_TOOLS.contains(hermesTool) && toolCallId != null && toolCallId.startsWith(OUTWARD_CALL_PREFIX)) {
             return outward(profileName, rootSessionId, sessionId);
         }
         Call call = new Call(profileName, rootSessionId, sessionId, hermesTool, toolCallId, args);

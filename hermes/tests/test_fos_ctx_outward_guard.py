@@ -26,6 +26,7 @@ class OutwardGuardTest(GuardServerFixture):
         self.assertEqual(self.requests[0]["headers"]["Authorization"], "Bearer " + FAKE_MCP_CREDENTIAL)
         self.assertEqual((body["v"], body["hermes_tool"], body["session_id"], body["root_session_id"]),
                          (1, "web_search", VECTOR_SESSION, VECTOR_ROOT))
+        self.assertTrue(body["tool_call_id"].startswith(self.plugin.OUTWARD_CALL_PREFIX))
 
         self.assertIsNone(self.call("vision_analyze", session="다른-세션", args=REMOTE_IMAGE))
         self.assertEqual(len(self.requests), 2)
@@ -51,6 +52,15 @@ class OutwardGuardTest(GuardServerFixture):
         os.environ.pop("FOS_CTX_POLICY_URL", None)
         self.assertEqual(self.call("web_extract", session="세션-없음"),
                          {"action": "block", "message": self.plugin.GUARD_BLOCK_MESSAGE})
+
+    def test_local_vision_is_asked_without_outward_prefix(self):
+        """로컬 이미지를 읽는 vision_analyze 는 바깥 도구가 아니라 보통 판정으로 묻고, 허용을 session 에 기억하지 않는다."""
+        local = {"image_url": "/tmp/a.png"}
+        self.assertIsNone(self.call("vision_analyze", args=local))
+        self.assertIsNone(self.call("vision_analyze", args=local))
+        self.assertEqual(len(self.requests), 2)
+        self.assertFalse(self.requests[0]["body"]["tool_call_id"].startswith(self.plugin.OUTWARD_CALL_PREFIX))
+
 
     def test_inner_safe_tools_do_not_ask(self):
         """바깥에 닿지 않는 안전 목록 도구는 묻지 않는다."""
