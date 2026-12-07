@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -13,17 +14,20 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
+import com.bifos.assistant.orchestration.application.dto.ModelTraceRecord;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
 import com.bifos.assistant.orchestration.application.dto.ToolTraceRecord;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
+import com.bifos.assistant.usage.execution.application.ModelTraceWriter;
 import com.bifos.assistant.usage.execution.application.ToolTraceWriter;
 import com.bifos.assistant.usage.execution.application.dto.ToolTrace;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.ModelTraceFacts;
 import com.bifos.assistant.usage.execution.infra.RunningExecutionRepository;
 import java.time.Instant;
 import java.util.List;
@@ -46,7 +50,8 @@ class RunTraceIntakeTest {
     private final ToolTraceWriter writer = mock(ToolTraceWriter.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final LoginJudgeExecutions judges = mock(LoginJudgeExecutions.class);
-    private final RunTraceIntake intake = new RunTraceIntake(bindings, executions, connectorBindings, connectorCalls, writer, events, judges);
+    private final ModelTraceWriter modelTraces = mock(ModelTraceWriter.class);
+    private final RunTraceIntake intake = new RunTraceIntake(bindings, executions, connectorBindings, connectorCalls, writer, events, judges, modelTraces);
     private final AgentExecution execution = mock(AgentExecution.class);
 
 
@@ -112,6 +117,24 @@ class RunTraceIntakeTest {
 
         assertThat(accepted).isZero();
         verify(writer, never()).receive(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("로그인 판단 실행의 모델 왕복은 실행에 남기지 않고, 판단 실행이 아니면 시작 시각에 돌던 실행에 남긴다")
+    void dropsModelTracesOfLoginJudgeSessions() {
+        ModelTraceRecord root = new ModelTraceRecord("root-1", Instant.parse("2026-12-08T00:00:00Z"),
+            new ModelTraceFacts("root-1", "a".repeat(64), "b".repeat(64), false, 1, null, 1_500L, 1_200L, 80L, 0L,
+                Instant.parse("2026-12-08T00:00:01.500Z")));
+        when(modelTraces.receive(anyLong(), any(), eq(false))).thenReturn(true);
+        when(judges.judgeSession(PROFILE, "root-1", "root-1")).thenReturn(true);
+
+        assertThat(intake.receiveModelTrace(PROFILE, List.of(root))).isZero();
+        verify(modelTraces, never()).receive(any(), any(), anyBoolean());
+
+        when(judges.judgeSession(PROFILE, "root-1", "root-1")).thenReturn(false);
+        assertThat(intake.receiveModelTrace(PROFILE, List.of(root))).isEqualTo(1);
+        verify(modelTraces).receive(7L, root.facts(), false);
     }
 
 

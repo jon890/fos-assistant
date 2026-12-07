@@ -80,8 +80,39 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
      *
      * <p>노드마다 따로 읽으면 질의가 노드 수만큼 늘어난다. 실행 번호가 비어 있으면 부르지 않는다. 빈
      * {@code in} 절은 데이터베이스마다 다르게 동작한다.
+     *
+     * <p>플러그인이 보낸 모델 왕복 줄({@code MODEL_CALL}, {@code MODEL_TURN_END})은 빼고 읽는다. 작업 과정과 실행 트리 응답에 넣지 않는
+     * 관리자 측정 기록이다(docs/features/admin/response-time-trends/design.md). 그 줄은 {@link #findModelTrace} 로 읽는다.
      */
-    List<ExecutionEvent> findByExecutionIdInOrderByExecutionIdAscSequenceAsc(Collection<Long> executionIds);
+    @Query("""
+            select event from ExecutionEvent event
+             where event.executionId in :executionIds and event.eventType not in ('MODEL_CALL', 'MODEL_TURN_END')
+             order by event.executionId asc, event.sequence asc
+            """)
+    List<ExecutionEvent> findByExecutionIdInOrderByExecutionIdAscSequenceAsc(
+        @Param("executionIds") Collection<Long> executionIds);
+
+
+    /** 그 실행의 모델 왕복과 턴 종료 표식 줄을 받은 순서대로 읽는다. {@code uk_execution_event_seq} 의 앞 칸을 탄다. */
+    @Query("""
+            select event from ExecutionEvent event
+             where event.executionId = :executionId and event.eventType in ('MODEL_CALL', 'MODEL_TURN_END')
+             order by event.id asc
+            """)
+    List<ExecutionEvent> findModelTrace(@Param("executionId") Long executionId);
+
+
+    /** 같은 실행, session, 턴, 요청(종료 표식은 {@code end})의 모델 왕복 줄이 이미 있는가. {@code uk_execution_model_trace} 를 탄다. */
+    boolean existsByExecutionIdAndHermesSessionIdAndModelTurnKeyAndModelRequestKey(
+        Long executionId, String hermesSessionId, String modelTurnKey, String modelRequestKey);
+
+
+    /**
+     * 그 실행에서 가장 작은 음수 사건 번호다. 없으면 0 이다. 모델 왕복 줄은 실시간 사건이 메모리에서 매기는 양수 번호와 겹치지 않게 이 값보다 하나
+     * 작은 번호를 쓴다. 실행 줄을 잠근 트랜잭션에서 부른다.
+     */
+    @Query("select coalesce(min(event.sequence), 0) from ExecutionEvent event where event.executionId = :id and event.sequence < 0")
+    int firstNegativeSequence(@Param("id") Long id);
 
 
     /**
