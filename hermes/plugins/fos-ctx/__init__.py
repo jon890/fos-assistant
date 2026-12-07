@@ -99,6 +99,8 @@ Control Plane 의 `tool-guard` 경로에 그 session 이 사건 실행 트리인
 - 주소는 `FOS_CTX_POLICY_URL` 의 마지막 경로 조각을 `tool-guard` 로 바꾼 것이다. 없으면 막는다
 - 서명할 글은 `v1-tool-guard`, 등록 이름, 루트 session, session, tool_call_id 를 줄바꿈 하나로 잇는다
 - `vision_analyze` 는 이미지가 원격 주소나 data URL 일 때만 안전 목록이다. 로컬 경로면 묻는다
+- 안전 목록 가운데 바깥에 닿는 `web_search`, `web_extract`, 원격 이미지의 `vision_analyze` 는 session 마다 처음 한 번 묻고
+  허용 답을 그 session 동안 기억한다. 하루 기억 정리 실행에서만 막힌다. 404 만 통과시키고 오류와 토큰 없음은 막는다
 - 안전 목록 밖 호출에 session 이 없으면 권한을 확인할 수 없어 막는다
 - session 은 있고 tool_call_id 가 없으면 `code-exec:` 뒤에 무작위 16진수 32자를 붙인 번호로 묻는다. v0.23 의 코드 실행 안의 호출이다
 - 200 의 `allow` 만 통과한다. 404 는 그 경로가 없는 옛 Control Plane 이라 통과한다. 그 밖과 모든 예외는 막는다
@@ -212,6 +214,7 @@ from .tool_guard import (
     CODE_EXEC_CALL_PREFIX,
     GUARD_BLOCK_MESSAGE,
     GUARD_PATH,
+    OUTWARD_TOOLS,
     SAFE_TOOLS,
     SHELL_ARGS_MAX_BYTES,
     SHELL_TOOLS,
