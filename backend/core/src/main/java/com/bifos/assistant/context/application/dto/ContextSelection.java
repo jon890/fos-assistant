@@ -10,11 +10,11 @@ package com.bifos.assistant.context.application.dto;
  * <li>{@value #FACTS_RECENT}: 요약 구역. 개인 맥락 주제 문서(기억과 개인 지식 문서)를 최근에 고친 순으로 고르고 번호 순으로 싣는다. 요약이 없으면 주제만 싣는다.
  * 옛 이름 {@code facts-recent-v2} 는 요약 줄이 있는 개인 사실만, v1 은 본문 200자 이하 사실의 본문을 싣던 옛 개인 사실 구역이다
  * <li>{@value #SUMMARY_OVER_BUDGET}: 색인 층 가운데 요약이 있지만 요약 구역 예산을 넘겨 빠진 항목. 질문 점수 근거보다 앞선다
- * <li>{@value #INDEX_BY_ID}: 색인 층. 번호 순으로 싣는다. 질문이 있으면 점수가 없는 항목에 붙고, 점수가 있는 항목 뒤에 번호 순으로 싣는다
- * <li>{@value #SEARCH_KEYWORD}: 질문과 관련된 기억 구역. 키워드 점수 순으로 고르고 그 차례로 싣는다. 순위는 관련 있는 항목 전체 안의 차례다
- * <li>{@value #INDEX_KEYWORD}: 색인 층 가운데 키워드 점수가 있는 항목. 구역에 싣지 못한 항목을 점수 순으로 색인 맨 앞에 싣는다
+ * <li>{@value #INDEX_BY_ID}: 색인 층. 번호 순으로 싣는다. 질문이 있으면 점수 근거가 없는 항목(점수가 없거나 구역에 실린 항목)에 붙는다
+ * <li>{@value #SEARCH_KEYWORD}: 질문과 관련된 기억 구역(지침이 아니라 입력 앞). 키워드 점수 순으로 고르고 그 차례로 싣는다. 순위는 관련 있는 항목 전체 안의 차례다
+ * <li>{@value #INDEX_KEYWORD}: 색인 층 가운데 키워드 점수가 있고 구역에 싣지 못한 항목. 순위는 점수 순이고, 색인 글의 차례는 질문과 상관없이 번호 순이다
  * <li>{@value #SEARCH_HYBRID}: 질문과 관련된 기억 구역. 키워드 순위와 의미 순위를 RRF 로 합친 점수 순으로 고른다. 질문 임베딩이 실패하면 {@value #SEARCH_KEYWORD} 로 물러난다
- * <li>{@value #INDEX_HYBRID}: 색인 층 가운데 합친 점수가 있는 항목. 구역에 싣지 못한 항목을 합친 점수 순으로 색인 맨 앞에 싣는다
+ * <li>{@value #INDEX_HYBRID}: 색인 층 가운데 합친 점수가 있고 구역에 싣지 못한 항목. 순위는 합친 점수 순이고, 색인 글의 차례는 번호 순이다
  * </ul>
  *
  * @param selector 고른 규칙의 이름과 버전. 32자 이하다
@@ -33,15 +33,15 @@ public record ContextSelection(String selector, int rank, Double keywordScore, D
 
     public static final String SUMMARY_OVER_BUDGET = "summary-over-budget-v1";
 
-    public static final String INDEX_BY_ID = "index-id-v1";
+    public static final String INDEX_BY_ID = "index-id-v2";
 
     public static final String SEARCH_KEYWORD = "search-keyword-v1";
 
-    public static final String INDEX_KEYWORD = "index-keyword-v1";
+    public static final String INDEX_KEYWORD = "index-keyword-v2";
 
     public static final String SEARCH_HYBRID = "search-hybrid-v1";
 
-    public static final String INDEX_HYBRID = "index-hybrid-v1";
+    public static final String INDEX_HYBRID = "index-hybrid-v2";
 
     /** 질문과 관련된 기억 구역의 규칙에 짝지은 색인의 규칙이다. */
     public static String indexSelectorOf(String searchSelector) {

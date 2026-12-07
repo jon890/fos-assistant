@@ -438,13 +438,17 @@ class MemoryRecallEvalTest {
     }
 
 
-    /** 문맥 묶음에서 그 Memory 의 항목을 찾아 싣는 방식을 상태로 옮긴다. 글을 찾아 보지 않는다. */
+    /**
+     * 문맥 묶음에서 그 Memory 의 항목을 찾아 싣는 방식을 상태로 옮긴다. 글을 찾아 보지 않는다.
+     *
+     * <p>한 기억이 여러 항목으로 들 수 있다(색인의 제목과 입력 앞 기억 글의 본문). 그중 가장 많이 보이는 방식(본문, 제목, 빠짐 차례)을 고른다.
+     */
     private static ItemState stateOf(Long memoryId, AssembledContext context) {
         String ref = ContextItem.memoryRef(memoryId);
         return context.bundle().items().stream()
             .filter(item -> ref.equals(item.ref()))
-            .findFirst()
             .map(item -> stateOf(item.bodyMode()))
+            .min(Comparator.comparingInt(List.of(ItemState.INLINE, ItemState.TITLE_ONLY, ItemState.OMITTED)::indexOf))
             .orElse(ItemState.ABSENT);
     }
 

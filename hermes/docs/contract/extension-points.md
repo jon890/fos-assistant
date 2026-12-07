@@ -147,7 +147,7 @@ hook 목록은 `hermes_cli/plugins.py`의 `VALID_HOOKS`가 갖고, 그중 아래
 fos-ctx 의 결제 맥락 `_fos_payment` 와 값 표식 `_fos_credential` 이 이 길을 쓴다. 실행기 중계는 도구 목록의 루트 `additionalProperties: false` 를 지워 표식 인자가 거절되지 않게 한다([사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 "Hermes 에 기대는 것"). `test_connector_credential_contract.py` 가 소스에서 본다.
 
 Runs API 의 `usage` 는 실행 하나의 합계만 준다.
-v0.21.0 과 v0.21.3 은 cached token 을 내보내지 않지만 v0.21.5 는 cache 칸을 더한다.
+v0.21.0 과 v0.21.3 은 cached token 을 내보내지 않지만 v0.21.5 는 cache 칸을 더한다. v0.23.2 부터의 session 대기열 경로는 다시 빼고 보낸다([runs-api](runs-api.md) 의 session 대기열 목록).
 LLM 호출마다 모델과 사용량을 구분해야 하면 plugin hook 을 쓴다.
 
 #### 평가의 모델 호출

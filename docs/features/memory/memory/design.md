@@ -62,8 +62,10 @@ PR 마다 그 PR 의 요구사항 절만 구현 근거로 삼는다. PR2 와 PR3
 ### 조립(PR1)
 
 ```text
-항상 층 → 요약 구역(MEMORY_FACTS) → 질문 관련 구역(MEMORY_SEARCH) → 색인(MEMORY_INDEX)
+항상 층 → 요약 구역(MEMORY_FACTS) → 색인(MEMORY_INDEX)
 ```
+
+질문 관련 구역(`MEMORY_SEARCH`)은 2026-12-07 부터 지침 밖으로 나가 이번 입력 앞에 붙는다. 지금 자리와 규칙은 [기억 흐름](flow.md#질문과-관련된-기억-구역) 이 갖는다.
 
 - 요약 구역 한 줄은 `- [번호] 제목: 요약` 이다. 줄바꿈은 공백 하나로 바꾼다(`MemoryItems.oneLine`). 항목 본문 칸(`ContextItem.body`)에는 요약을 넣는다. 「참고한 기억」 은 `MEMORY_FACTS` 줄을 읽지 않고 `memory_read` 로 읽은 `MEMORY_READ` 줄만 보인다(스펙 DECISION31). `MEMORY_FACTS` 줄은 실행 기록에 그대로 남는다
 - 요약 구역에 든 기억도 질문 관련 구역의 후보다. `MemorySearchSection.place` 에 「색인에 다시 놓지 않을 번호」(요약 구역에 든 번호)를 넘긴다. 요약 구역에 든 기억이 색인에 두 번 오르지 않게 한다

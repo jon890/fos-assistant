@@ -189,13 +189,14 @@ public class ChatTurnRunner {
                 conversation.id(), routed.attached(), reply.text() + asked, reply.extras(), reply.labels());
             // 셸·파일 도구가 실행 공간에서 돌면 넣을 파일을 /workspace/ 에 만들게 한다. 결과물 폴더는 실행 공간에 붙어 있지 않다
             boolean sandboxed = agentTools.runsInSandbox(routed.agent());
-            String input = artifacts.agentPreamble(conversation, sandboxed) + lead + agentInput.text();
             // 사용자가 보낸 글만 질문으로 넘긴다. 자동 turn 의 글은 Control Plane 이 정한 것이라 기억을 고르는 데 쓰지 않는다
             // 하루 정리 실행은 그 에이전트가 받는 collection 대신 그 실행의 collection 하나의 개인 기억만 받는다(ADR-20261204 / memory-job-runs)
             String organizeCollection = intent instanceof TurnIntent.ProactiveCheck check ? check.check().memoryCollection() : null;
             AssembledContext context = organizeCollection != null
                 ? contextAssembler.assembleOrganize(user, organizeCollection)
                 : contextAssembler.assemble(user, routed.agent().id(), questionOf(intent, text));
+            // 질문마다 바뀌는 관련 기억은 지침이 아니라 질문 글 앞에 붙인다. 지침이 대화 내내 같아야 대화 기록이 prompt cache 에 맞는다
+            String input = artifacts.agentPreamble(conversation, sandboxed) + questionInput(context, lead, agentInput.text());
             // 먼저 살펴보기는 memory_remember 를 받지 않으므로 기억 지침도 싣지 않는다(ADR-080, ADR-20261204 / memory-auto-save)
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
             context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent));
@@ -409,6 +410,18 @@ public class ChatTurnRunner {
                 user, routed.agent(), conversation, text -> notices.post(conversation.id(), text));
         }
         return roomContext.carriedLead(conversation);
+    }
+
+
+    /**
+     * 입력 앞 단락과 사용자 글을 잇는다. 질문과 관련된 기억 글이 있으면 맨 앞에 두고, 사용자 글 앞에 {@code [사용자 메시지]} 표지가 오게 한다.
+     * 앞 단락이 이미 그 표지로 끝나면 다시 붙이지 않는다. 기억 글이 없으면 지금까지와 같은 글이다.
+     */
+    static String questionInput(AssembledContext context, String lead, String text) {
+        if (context.turnMemory() == null || lead.endsWith(MentionInputs.USER_MESSAGE_LABEL)) {
+            return context.inputWithTurnMemory(lead + text);
+        }
+        return context.inputWithTurnMemory(lead + MentionInputs.USER_MESSAGE_LABEL + text);
     }
 
 
