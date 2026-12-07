@@ -167,6 +167,24 @@ class ExecutionContextSourceTest {
 
 
     @Test
+    @DisplayName("화면 도구 방문은 그 사이트와 브라우저 공통 요령을 실행마다 한 줄씩 남긴다")
+    void recordsBrowserCommonVisit(@Autowired ServicePlaybooks playbooks, @Autowired JdbcTemplate jdbc) {
+        TestPlaybookData.seed(jdbc);
+        AgentExecution execution = recorder.start(adminUser(), conversation.executionConversation(), agent(),
+            null, null, new ExecutionContextSnapshot(10L, null, null, 0));
+        var writer = new ExecutionContextSourceWriter(contextSources, transactionManager);
+        var trail = new TaskKnowledgeTrail(playbooks, writer, null, null);
+        trail.visitScreen(execution.id(), "smartstore.naver.com");
+        trail.visitScreen(execution.id(), "www.example.com");
+
+        assertThat(contextSources.findByIdExecutionIdOrderByIdPositionAsc(execution.id()))
+            .extracting(ExecutionContextSource::source, ExecutionContextSource::sourceRef)
+            .containsExactly(tuple("TASK_SITE_VISIT", "naver-shopping"), tuple("TASK_SITE_VISIT", "browser"),
+                tuple("TASK_SITE_VISIT", "example-com"));
+    }
+
+
+    @Test
     @DisplayName("참조가 없는 스냅숏이면 아무 줄도 남기지 않는다")
     void storesNothingWhenSnapshotHasNoSources() {
         AgentExecution execution = recorder.start(

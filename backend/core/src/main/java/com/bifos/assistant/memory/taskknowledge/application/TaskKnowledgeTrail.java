@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory.taskknowledge.application;
 
+import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
 import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
@@ -36,6 +37,16 @@ public class TaskKnowledgeTrail {
 
     public void visitHost(Long executionId, String host) {
         playbooks.siteKey(host).ifPresent(site -> visit(executionId, site));
+    }
+
+
+    /**
+     * 화면 도구가 성공했다. 그 사이트와 함께 브라우저 공통 요령에서도 일한 것으로 남긴다. 공통 요령 고침 제안은 화면 도구를 쓴 트리에서만 받는다
+     * ({@code docs/features/browser/browser-playbook/design.md} 의 DECISION8).
+     */
+    public void visitScreen(Long executionId, String host) {
+        visitHost(executionId, host);
+        visit(executionId, PlaybookFormat.COMMON);
     }
 
 
