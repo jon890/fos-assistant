@@ -97,6 +97,15 @@ class BrowserGuideJudgeTest {
 
 
     @Test
+    @DisplayName("공통 요령 읽기 자체가 실제 이름 없는 중계 호출이어도 읽기 줄의 호출 번호로 알아보고 먼저 읽음으로 센다")
+    void unnamedBridgeRead() {
+        var events = List.of(start(1, "tool_call", "x"), start(2, PAGE_READ, "p"), done(3, PAGE_READ, null, "p"));
+
+        assertThat(BrowserGuideJudge.judge(events, List.of(read("x")), false)).isEqualTo(READ_FIRST);
+    }
+
+
+    @Test
     @DisplayName("이름을 모르는 중계 호출이 첫 화면 도구 뒤에만 있으면 판정에 영향이 없다")
     void unknownBridgeAfterScreen() {
         var events = List.of(start(1, READ_TOOL, "r"), done(2, READ_TOOL, null, "r"), start(3, PAGE_READ, "p"), done(4, PAGE_READ, null, "p"),

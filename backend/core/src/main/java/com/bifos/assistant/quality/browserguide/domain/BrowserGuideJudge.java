@@ -10,7 +10,10 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -44,7 +47,11 @@ public final class BrowserGuideJudge {
         }
         // 실제 이름을 모르는 중계 호출도 화면 도구였을 수 있다. 그런 호출보다도 앞에 읽었으면 먼저 읽은 것이 확실하고, 이름을 아는 첫 화면 도구보다도 뒤에
         // 읽었으면 건너뛴 것이 확실하다. 그 사이에 읽었을 때만 첫 화면 도구를 확정하지 못해 판정 불가다
-        Call firstPossible = calls.stream().filter(call -> call.name() == null || screen(call.name())).findFirst().orElseThrow();
+        // 공통 요령 읽기 줄의 호출 번호와 같은 호출은 이름을 몰라도 읽기 자신이라 화면 도구 후보에서 뺀다
+        Set<String> readCalls = reads.stream().map(GuideRead::toolCallId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Call firstPossible = calls.stream()
+            .filter(call -> (call.name() == null && !readCalls.contains(call.toolCallId())) || screen(call.name()))
+            .findFirst().orElseThrow();
         if (earlierTurnRead || readBefore(firstPossible, calls, reads)) {
             return BrowserGuideVerdict.READ_FIRST;
         }
