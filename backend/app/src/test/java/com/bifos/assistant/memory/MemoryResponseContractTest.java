@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -22,6 +23,7 @@ import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
+import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceService;
@@ -117,12 +119,11 @@ class MemoryResponseContractTest {
                 {"content":"바꾼 내용","alwaysInject":true}
                 """)).andExpect(status().isOk()).andExpect(matchesContract("memory"));
 
-        var accepted = memories.proposeUser(USER, "승인할 기억", "내용", 1L);
-        var rejected = memories.proposeUser(USER, "거절할 기억", "내용", 2L);
-        mvc.perform(post(MEMORIES + "/{id}/accept", accepted.id()))
-            .andExpect(status().isOk()).andExpect(matchesContract("memory"));
-        mvc.perform(post(MEMORIES + "/{id}/reject", rejected.id()))
-            .andExpect(status().isOk()).andExpect(matchesContract("memory"));
+        // 검토할 기억의 받아들이기와 거절은 없다. 남은 제안은 하루 정리가 처리한다(기억 저장 기준 스펙 REQ2)
+        var proposed = memories.proposeUser(USER, "남은 제안", "내용", 1L);
+        mvc.perform(post(MEMORIES + "/{id}/accept", proposed.id())).andExpect(status().is4xxClientError());
+        mvc.perform(post(MEMORIES + "/{id}/reject", proposed.id())).andExpect(status().is4xxClientError());
+        assertThat(repository.findById(proposed.id()).orElseThrow().status()).isEqualTo(MemoryStatus.PROPOSED);
         mvc.perform(delete(MEMORIES + "/{id}", id)).andExpect(status().isOk()).andExpect(matchesContract("memory"));
     }
 

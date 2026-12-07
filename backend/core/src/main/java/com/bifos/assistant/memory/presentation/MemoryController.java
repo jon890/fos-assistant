@@ -130,18 +130,6 @@ public class MemoryController {
     }
 
 
-    @PostMapping("/{id}/accept")
-    public MemoryView accept(@PathVariable Long id) {
-        return MemoryView.from(memories.accept(currentUser.require(), id));
-    }
-
-
-    @PostMapping("/{id}/reject")
-    public MemoryView reject(@PathVariable Long id) {
-        return MemoryView.from(memories.reject(currentUser.require(), id));
-    }
-
-
     @DeleteMapping("/{id}")
     public void delete(@PathVariable Long id) {
         memories.deleteFromMemoryScreen(currentUser.require(), id);

@@ -276,19 +276,6 @@ class McpMemoryReplacesToolTest {
 
 
     @Test
-    @DisplayName("합치기 제안을 거절하면 옛 기억은 대신되지 않고 그대로 쓰인다")
-    void rejectedProposalKeepsOld() throws Exception {
-        Memory old = fact("거절 전 운동 메모", "주말에 등산한다");
-        Memory proposal = leftoverMerge("운동 정리", "주말에 등산하고 평일에 걷는다", old.id());
-
-        memoryService.reject(currentDad(), proposal.id());
-
-        assertThat(MemorySupersedeRows.supersededBy(jdbc, old.id())).isNull();
-        assertThat(instructions()).contains("거절 전 운동 메모");
-    }
-
-
-    @Test
     @DisplayName("합친 새 기억을 되돌리면 옛 기억이 다음 조립에 다시 든다")
     void undoRestoresReplaced() throws Exception {
         Memory old = fact("예전 직장 메모", "판교로 출근한다");

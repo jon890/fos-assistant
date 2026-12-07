@@ -467,7 +467,7 @@ class McpMemoryRememberToolTest {
     void acceptsLeftoverProposalAndReplacesRejectedRow() throws Exception {
         Long proposal = memoryService.proposeUser(currentDad(), "다른 사람", "다른 사람은 홍길동이다", 990_101L).id();
         Long rejected = memoryService.proposeUser(currentDad(), "취미", "등산을 좋아한다", 990_102L).id();
-        memoryService.reject(currentDad(), rejected);
+        jdbc.update("UPDATE memory SET status = 'REJECTED' WHERE id = ?", rejected);
         askedInThisTurn();
 
         assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null).put("summary", "깨끗한 요약")))).startsWith(REMEMBERED);

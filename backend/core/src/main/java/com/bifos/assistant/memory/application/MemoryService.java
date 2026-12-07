@@ -271,21 +271,6 @@ public class MemoryService {
     }
 
 
-    @Transactional
-    public Memory reject(CurrentUser user, Long id) {
-        Memory memory = requireDecidableForUpdate(user, id);
-        boolean proposal = memory.status() == MemoryStatus.PROPOSED;
-        Instant now = clock.instant();
-        memory.reject(now);
-        Memory rejected = memories.save(memory);
-        if (proposal) {
-            feedback.record(
-                MemoryProposalFeedback.of(user, rejected, FeedbackEventType.REJECTED, FeedbackActor.USER, now));
-        }
-        return rejected;
-    }
-
-
     /**
      * 지금 화면의 수정이다. 본문과 항상 실을지만 바꾼다. {@code archivable} 이 null 이 아니면 자동 보관 허락 표시도 정한다.
      *

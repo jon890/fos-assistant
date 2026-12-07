@@ -71,17 +71,6 @@ class MemoryControllerTest {
 
 
     @Test
-    @DisplayName("제안을 승인하고 거절한다")
-    void approvesAndRejectsProposal() {
-        Memory accepted = memories.proposeUser(ADMIN, "승인", "내용", 1L);
-        Memory rejected = memories.proposeUser(ADMIN, "거절", "내용", 2L);
-
-        assertThat(controller.accept(accepted.id()).status()).isEqualTo("ACCEPTED");
-        assertThat(controller.reject(rejected.id()).status()).isEqualTo("REJECTED");
-    }
-
-
-    @Test
     @DisplayName("자리가 없어 실리지 않는 항목에만 표시를 단다")
     void marksOnlyItemsNotLoadedForLackOfSpace() {
         Memory tooLong = memories.create(ADMIN, MemoryScope.GROUP, "너무 긴 항목", "가".repeat(11_000), true);
