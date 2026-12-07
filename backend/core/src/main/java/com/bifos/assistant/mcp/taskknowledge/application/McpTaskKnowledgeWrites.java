@@ -50,7 +50,7 @@ public class McpTaskKnowledgeWrites {
         return List.of(
             definition(WRITE, "새로 알게 된 절차나 사용자가 말한 작업 사실을 개인 요령으로 바로 남긴다. 먼저 task_knowledge_read 로 찾는다. "
                 + "새 요령은 title 과 사이트의 site, section 또는 사이트 없는 일의 topic 을 쓴다. "
-                + "이미 읽은 개인 요령을 고칠 때는 item_id 와 revision 을 expected_revision 으로 을 쓴다. content 에 저장할 전체 본문을 준다. "
+                + "이미 읽은 개인 요령을 고칠 때는 읽은 item_id 와 revision 을 item_id 와 expected_revision 에 준다. content 에 저장할 전체 본문을 준다. "
                 + "이 실행에서 사이트 일을 끝내며 새 길을 확인했다면 proposal 에 화면 위치와 절차만 쓴다. "
                 + "이름, 주소, 계정, 결제 수단, 주문번호, 상품명, 금액, 대화 글은 빼고 쓴다.",
                 Map.of("site", text(SELECTOR_MAX), "topic", text(SELECTOR_MAX), "section", text(32),

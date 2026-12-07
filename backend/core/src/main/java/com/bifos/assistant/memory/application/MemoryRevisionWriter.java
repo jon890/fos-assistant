@@ -24,13 +24,25 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-class MemoryRevisionWriter {
+public class MemoryRevisionWriter {
 
     private final MemoryRepository memories;
     private final MemoryRevisionRepository revisions;
     private final MemoryVectorCache vectorCache;
     private final MemoryTexts texts;
     private final Clock clock;
+
+
+    /** 호출자가 권한과 버전을 확인하고 잠근 문서를 고친다. 기존 출처와 요약을 보존한다. */
+    public void reviseLockedDocument(CurrentUser user, Memory locked, String content) {
+        revise(user, locked, content, locked.retrieval());
+    }
+
+
+    /** 호출자가 권한과 버전을 확인하고 잠근 문서를 이전 버전과 출처를 보존하며 보관한다. */
+    public void archiveLockedDocument(CurrentUser user, Memory locked) {
+        revise(user, locked, locked.content(), locked.summary(), MemoryRetrieval.ARCHIVE);
+    }
 
 
     Memory revise(CurrentUser user, Memory memory, String content, MemoryRetrieval retrieval) {

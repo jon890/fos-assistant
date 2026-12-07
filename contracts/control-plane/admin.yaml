@@ -2108,7 +2108,13 @@ paths:
             schema: { $ref: '#/components/schemas/KeepPlaybookRequest' }
       responses:
         '204': { description: 정리 후보의 확인을 기록했다 }
-        4XX:
+        '400':
+          $ref: '#/components/responses/PlaybookRequestError'
+        '403':
+          $ref: '#/components/responses/PlaybookRequestError'
+        '404':
+          $ref: '#/components/responses/PlaybookRequestError'
+        '409':
           $ref: '#/components/responses/PlaybookRequestError'
   /api/v1/admin/task-knowledge/playbooks/{site}/restore:
     parameters:
@@ -2274,6 +2280,7 @@ components:
         reason: { type: string, minLength: 1, maxLength: 500 }
     AdminPlaybookSite:
       type: object
+      required: [site, title, paths, cleanupCandidates]
       properties:
         site: { type: string }
         title: { type: string }

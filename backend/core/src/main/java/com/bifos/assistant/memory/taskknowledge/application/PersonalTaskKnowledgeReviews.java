@@ -1,6 +1,6 @@
 package com.bifos.assistant.memory.taskknowledge.application;
 
-import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.application.MemoryRevisionWriter;
 import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PersonalTaskKnowledgeReviews {
 
     private final TaskKnowledge knowledge;
-    private final MemoryService memories;
+    private final MemoryRevisionWriter revisions;
     private final TaskKnowledgeCleanup cleanup;
     private final TaskKnowledgeRepository entries;
 
@@ -36,7 +36,7 @@ public class PersonalTaskKnowledgeReviews {
         }
         Memory item = lockActive(user, id, request.expectedRevision());
         if (request.action() == Action.ARCHIVE) {
-            memories.archiveLockedDocument(user, item);
+            revisions.archiveLockedDocument(user, item);
         } else {
             cleanup.keep(item);
         }
@@ -61,9 +61,9 @@ public class PersonalTaskKnowledgeReviews {
             throw invalidReview();
         }
         entries.clearFailures(target.id(), target.revision());
-        memories.reviseDocumentPreservingProvenance(user, target, content.strip());
+        revisions.reviseLockedDocument(user, target, content.strip());
         target.provenance(target.provenance().with(source.provenance().marks()));
-        memories.archiveLockedDocument(user, source);
+        revisions.archiveLockedDocument(user, source);
     }
 
 

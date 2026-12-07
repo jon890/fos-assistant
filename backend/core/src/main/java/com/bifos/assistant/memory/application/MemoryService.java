@@ -135,21 +135,6 @@ public class MemoryService {
     }
 
 
-    /** 문서의 본문을 고치면서 기존 출처와 요약을 보존한다. 호출자가 범위와 버전 확인 및 쓰기 잠금을 맡는다. */
-    public Memory reviseDocumentPreservingProvenance(CurrentUser user, Memory locked, String content) {
-        return revisionWriter.revise(user, locked, content, locked.retrieval());
-    }
-
-
-    /** 잠긴 문서를 같은 본문으로 보관하고, 이전 버전과 출처를 보존한다. */
-    public Memory archiveLockedDocument(CurrentUser user, Memory locked) {
-        if (!locked.readable()) {
-            throw new ApiException(ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE, "an unreadable memory cannot be archived");
-        }
-        return revisionWriter.revise(user, locked, locked.content(), locked.summary(), MemoryRetrieval.ARCHIVE);
-    }
-
-
     Memory lockedDocument(CurrentUser user, Long id, int expectedRevision) {
         Memory memory = requireOwnDocument(user, memories.findByIdForUpdate(id).orElseThrow(MemoryService::notFound));
         if (memory.revision() != expectedRevision) {

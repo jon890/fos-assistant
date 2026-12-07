@@ -5,6 +5,7 @@ import static com.bifos.assistant.memory.domain.MemoryCollection.TASK_KNOWLEDGE;
 
 import com.bifos.assistant.memory.application.MemoryCaptureLimit;
 import com.bifos.assistant.memory.application.MemoryForgetting;
+import com.bifos.assistant.memory.application.MemoryRevisionWriter;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
@@ -53,6 +54,7 @@ public class TaskKnowledge {
     private final TaskKnowledgeRepository entries;
     private final MemoryRepository memories;
     private final MemoryService memoryService;
+    private final MemoryRevisionWriter revisions;
     private final MemoryTexts texts;
     private final MemoryCaptureRepository captures;
     private final MemoryForgetting forgetting;
@@ -150,7 +152,7 @@ public class TaskKnowledge {
             return KnowledgeResult.of(Outcome.TOO_MANY);
         }
         entries.clearFailures(item.id(), expectedRevision);
-        memoryService.reviseDocumentPreservingProvenance(user, item, request.content());
+        revisions.reviseLockedDocument(user, item, request.content());
         item.provenance(item.provenance().with(request.provenance()));
         captures.save(MemoryCapture.of(item.id(), user.id(), request.conversationId(), request.executionId(),
             MemoryCaptureKind.UPDATED, expectedRevision, null, request.externalRead()));
