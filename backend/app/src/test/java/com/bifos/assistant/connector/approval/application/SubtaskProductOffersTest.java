@@ -199,6 +199,25 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("카드를 띄운 에이전트를 찾지 못하면 빈 이름으로 맡기라고 하지 않고 직접 이어 가 보고 안 되면 사용자에게 알리라고 한다")
+    void missingCardAgentFallsBackToDirectResume() throws Exception {
+        Instant since = clock.instant();
+        jdbc.update("update delegated_subtask set agent_id = ? where id = ?", -1L, subtaskId);
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        offers.choose(user, offerId, new OfferChoice(0, Map.of("색상", "빨강"), 1));
+        background.awaitIdle(Duration.ofSeconds(10));
+        // 카드를 띄운 실행이 가리키는 에이전트가 지워진 경우다
+        jdbc.update("update agent_execution set agent_id = ? where hermes_session_id = ?", -2L, session);
+
+        assertThat(waits.of(subtaskId, since).inputs()).singleElement().asString()
+            .doesNotContain("null")
+            .contains("approval_resume 의 offer 에 그 카드 번호를 넣어 한 번 부른다")
+            .contains("사용자에게 알리고");
+    }
+
+
+    @Test
     @DisplayName("기준 실행 뒤에 사람이 고른 카드는 고른 판매처와 합계를 다시 실행 입력으로 주고, 기준 실행 앞에 고른 것은 다시 넣지 않는다")
     void chosenOfferBecomesResumeInput() throws Exception {
         Instant since = clock.instant();

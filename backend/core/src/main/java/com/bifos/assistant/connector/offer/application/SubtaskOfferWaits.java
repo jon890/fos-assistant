@@ -140,7 +140,8 @@ public class SubtaskOfferWaits {
 
     /**
      * 시간 지남은 그 하위 작업의 가장 새 카드만 센다. 같은 하위 작업이 새 카드를 띄웠으면 수명이 지난 앞 카드는 새 카드가 대신한 것이라, 새 카드를 고르거나 승인한
-     * 뒤에도 하위 작업을 멈춘 채 두지 않게 한다.
+     * 뒤에도 하위 작업을 멈춘 채 두지 않게 한다. 하위 작업 하나가 지금 기다리는 카드는 하나라는 전제다(새 카드가 같은 하위 작업의 열린 앞 카드를 접는다). 다시
+     * 찾기처럼 새 카드를 띄우는 길은 이 전제를 따라야 한다.
      */
     private static Wait counted(Wait wait, Long offerId, Long newest) {
         return wait == Wait.TIMED_OUT && !Objects.equals(offerId, newest) ? Wait.NONE : wait;
@@ -205,8 +206,11 @@ public class SubtaskOfferWaits {
         if (cardAgent == null || Objects.equals(cardAgent, lineAgent)) {
             return "approval_resume 의 offer 에 그 카드 번호를 넣어 주문서 준비를 이어 간다.";
         }
-        String code = agents.findById(cardAgent).map(Agent::code).orElse(null);
-        return code + " 에게 agent_delegate 로 맡긴다. task 에 카드 번호와 approval_resume 의 offer 인자로 그 번호를 쓰라는 지시를 넣는다.";
+        return agents.findById(cardAgent).map(Agent::code)
+            .map(code -> code + " 에게 agent_delegate 로 맡긴다. task 에 카드 번호와 approval_resume 의 offer 인자로 그 번호를 쓰라는 지시를 넣는다.")
+            // 카드를 띄운 에이전트가 지워졌으면 맡길 곳이 없다. 직접 이어 가 보고, 준비할 수 없다는 답이면 사용자에게 다시 맡겨 달라고 알린다
+            .orElse("approval_resume 의 offer 에 그 카드 번호를 넣어 한 번 부른다. 주문서를 준비할 수 없다는 답이면 카드를 띄운 담당을 찾지 못했다고 "
+                + "사용자에게 알리고 다시 맡겨 달라고 한다.");
     }
 
 
