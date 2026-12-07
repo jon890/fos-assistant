@@ -29,7 +29,13 @@ const DATE = new Intl.DateTimeFormat("ko-KR", {
   timeZone: SERVICE_TIME_ZONE,
 });
 
-export function PlaybookEditor({ refresh = 0 }: { refresh?: number }) {
+export function PlaybookEditor({
+  refresh = 0,
+  proposalRefresh = 0,
+}: {
+  refresh?: number;
+  proposalRefresh?: number;
+}) {
   const [sites, setSites] = useState<PlaybookSite[]>();
   const [selected, setSelected] = useState({ site: "", path: "" });
   const [blocked, setBlocked] = useState(false);
@@ -53,7 +59,7 @@ export function PlaybookEditor({ refresh = 0 }: { refresh?: number }) {
       setProposalCounts(counts);
     });
     return () => controller.abort();
-  }, [attempt, refresh]);
+  }, [attempt, refresh, proposalRefresh]);
 
   useEffect(() => {
     const controller = new AbortController();
