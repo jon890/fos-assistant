@@ -1,4 +1,4 @@
-import { Reply, RotateCcw } from "lucide-react";
+import { Reply } from "lucide-react";
 import { CopyButton } from "@/components/ui/copy-button";
 import { TooltipButton } from "@/components/ui/tooltip-button";
 import { VersionSwitcher } from "./version-switcher";
@@ -9,8 +9,6 @@ export function MessageActions({
   latest,
   version,
   onVersionChange,
-  canRegenerate,
-  onRegenerate,
   onReply,
   copyLabel = "답 복사",
 }: {
@@ -18,8 +16,6 @@ export function MessageActions({
   latest: boolean;
   version?: VersionSlot;
   onVersionChange?(index: number): void;
-  canRegenerate?: boolean;
-  onRegenerate?(): void;
   /** 이 메시지를 집어 입력창 위에 둔다(스펙 chat-reference REQ2) */
   onReply?(): void;
   copyLabel?: string;
@@ -33,18 +29,6 @@ export function MessageActions({
         <VersionSwitcher slot={version} onChange={onVersionChange} />
       ) : null}
       <CopyButton text={content} label={copyLabel} />
-      {canRegenerate && onRegenerate ? (
-        <TooltipButton
-          variant="outline"
-          size="icon-xs"
-          label="답 다시 만들기"
-          onClick={onRegenerate}
-          className="ml-2 bg-background text-muted-foreground"
-        >
-          <RotateCcw aria-hidden="true" />
-        </TooltipButton>
-      ) : null}
-      {/* 「답 다시 만들기」 뒤에 둔다. 복사에서 Tab 으로 다시 만들기에 바로 가던 순서를 지킨다. */}
       {onReply ? (
         <TooltipButton
           variant="outline"

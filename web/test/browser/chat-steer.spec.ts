@@ -23,7 +23,7 @@ async function rowOrder(page: Page): Promise<string[]> {
     );
 }
 
-test("답이 도는 중 입력창 글은 그 답 바로 위 「전달됨」 말풍선이 되고 그 답은 다시 생성하지 않는다", async ({
+test("답이 도는 중 입력창 글은 그 답 바로 위 「전달됨」 말풍선이 된다", async ({
   page,
   hermes,
 }) => {
@@ -63,9 +63,6 @@ test("답이 도는 중 입력창 글은 그 답 바로 위 「전달됨」 말�
   await expect(bubble.getByTestId("steer-state")).toHaveText("전달됨");
   const answer = page.getByTestId("assistant-message").last();
   await expect(answer.getByRole("button", { name: "답 복사" })).toBeVisible();
-  await expect(
-    answer.getByRole("button", { name: "답 다시 만들기", exact: true }),
-  ).toHaveCount(0);
   await expect(page.getByTestId("no-answer")).toHaveCount(0);
 
   await page.reload();
