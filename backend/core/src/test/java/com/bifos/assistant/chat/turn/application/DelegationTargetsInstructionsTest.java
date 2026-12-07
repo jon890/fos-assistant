@@ -93,7 +93,8 @@ class DelegationTargetsInstructionsTest {
                 "맡길 에이전트가 하나여도 agent_delegate_steps(mcp__fos_assistant__agent_delegate_steps)로 부분마다 단계를 나누고",
                 "따로 보면 되는 독립된 일은 일마다 따로 agent_delegate 로 맡긴다",
                 "이름을 말하며 맡기라고 했어도 맡기기 전에 그 화면을 브라우저나 플러그인 도구로 한 번 읽어 로그인 상태를 본다",
-                "로그인 상태를 확인하지 못했으면 맡기지 말고");
+                "읽을 도구가 있는데 읽지 못해 로그인 상태를 확인하지 못했으면 맡기지 말고",
+                "사이트를 특정할 수 없거나 그 화면을 읽을 도구가 내게 없는 일은 확인 없이 맡긴다");
     }
 
 

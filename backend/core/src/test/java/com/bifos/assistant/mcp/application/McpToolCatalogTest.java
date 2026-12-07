@@ -125,7 +125,9 @@ class McpToolCatalogTest {
         for (String name : List.of("agent_delegate", "agent_delegate_steps")) {
             assertThat(description(tools, name)).as("%s 의 맡기기 전 로그인", name)
                 .contains("사용자가 에이전트 이름을 말하며 맡기라고 했어도", "그 일이 볼 내 계정 화면",
-                    "사이트 첫 화면은 로그인하지 않아도 열려 로그인 상태를 알 수 없다", "로그인 상태를 확인하지 못했으면 맡기지 말고");
+                    "사이트 첫 화면은 로그인하지 않아도 열려 로그인 상태를 알 수 없다",
+                    "그 화면을 읽을 도구가 내게 있는데 읽지 못해 로그인 상태를 확인하지 못했으면 맡기지 말고",
+                    "사이트를 특정할 수 없거나 그 화면을 읽을 도구가 내게 없는 일은 확인 없이 맡긴다");
         }
         assertThat(description(tools, McpReportTool.NAME))
             .contains("바꾼 칸이 없는 찾아보기와 정리 일도 끝내기 직전에 summary 만 넣어 부른다");
