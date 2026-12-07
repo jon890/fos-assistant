@@ -14,6 +14,7 @@ import { EvaluationUserPanel } from "./evaluation-user-panel.tsx";
 import { QualityCheckRow } from "./quality-check-row.tsx";
 import { QualityEvals } from "./quality-evals.tsx";
 import { QualityScenarios } from "./quality/quality-scenarios.tsx";
+import { QualityBrowserGuide } from "./quality-browser-guide.tsx";
 import { QualityTaskOutcomes } from "./quality-task-outcomes.tsx";
 import {
   fetchEvaluationUser,
@@ -288,6 +289,7 @@ export function QualityChecks() {
           </div>
         )}
         <QualityTaskOutcomes />
+        <QualityBrowserGuide />
       </div>
     </PageFrame>
   );
