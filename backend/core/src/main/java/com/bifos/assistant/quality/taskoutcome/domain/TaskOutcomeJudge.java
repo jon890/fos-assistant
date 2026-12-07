@@ -34,7 +34,7 @@ public final class TaskOutcomeJudge {
     /**
      * 판정 표의 앞 줄부터 본다. 그만둠, 사람에게 넘김, 다시 맡김, 한 번에 끝남, 실패 순이다.
      *
-     * <p>그만둠은 결제 넘기기 카드의 "사지 않을래요" 와 승인 거절뿐이다(사용자 2026-12-04). 로그인, 캡차 카드의 "그만할래요" 와 맡긴 일 카드
+     * <p>그만둠은 결제 넘기기 카드의 "사지 않을래요", 결제 승인 카드의 중단, 승인 거절이다. 로그인, 캡차 카드의 "그만할래요" 와 맡긴 일 카드
      * 그만두기는 비서가 막혀 넘긴 경우 사람에게 넘김이고 그 밖에는 실패다. 승인 카드가 만료된 일도 실패다.
      */
     public static TaskOutcomeKind judge(TaskSignals signals) {
@@ -56,14 +56,14 @@ public final class TaskOutcomeJudge {
     }
 
 
-    /** 결제 넘기기가 열린 승인 줄인가. */
+    /** 주문이 확인됐거나 수동 결제 넘기기에 닿았는가. */
     public static boolean reachedPayment(String status, String handoffNeed) {
         return CONFIRMED.equals(status) || SUCCEEDED.equals(status) && PAYMENT.equals(handoffNeed);
     }
 
 
     /**
-     * 일의 끝 사건 가운데 먼저 온 것이다. 결제 넘기기와 사람 넘기기의 닫기, 승인 줄의 끝(실패, 거절, 결과 모름, 만료), 같은 대화의 다음 일 시작이다.
+     * 일의 끝 사건 가운데 먼저 온 것이다. 결제 넘기기와 사람 넘기기의 닫기, 승인 줄의 끝(주문 확인, 실패, 거절, 결과 모름, 만료), 같은 대화의 다음 일 시작이다.
      * 없으면 빈 값이고, 그때는 마지막 turn 뒤 24시간을 끝으로 본다.
      */
     public static Optional<Instant> endEvent(TaskSignals signals, Instant handoffClosedAt, Instant settledAt, Instant nextTaskStart) {
