@@ -344,7 +344,7 @@ final class DelegationRuns {
     /**
      * 잠금 안에서 중지 표시를 켠다. 돌려준 명령은 잠금 밖에서 Hermes 에 중지를 보낸다.
      */
-    Runnable stopWithoutWaiting(AgentExecution execution) {
+    Runnable prepareStop(AgentExecution execution) {
         RunningDelegation delegation = find(execution.id());
         if (delegation == null) {
             return () -> {

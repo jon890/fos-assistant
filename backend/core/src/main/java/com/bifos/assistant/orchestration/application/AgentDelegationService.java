@@ -225,7 +225,7 @@ public class AgentDelegationService {
             }
             Runnable send = limiter.underUserLock(child.userId(), () -> executions.findById(child.id())
                 .filter(row -> row.status() == ExecutionStatus.RUNNING && subtaskExecutions.findSubtaskId(row.id()) == null)
-                .map(runs::stopWithoutWaiting).orElse(null));
+                .map(runs::prepareStop).orElse(null));
             if (send != null) {
                 send.run();
             }
@@ -246,16 +246,16 @@ public class AgentDelegationService {
             return;
         }
         // 중지 표시는 루트 잠금 안에서 켠다. 맡기기가 같은 잠금 안에서 줄을 만들고 부모의 표시를 보므로, 그 사이 생긴 자식도 빠지지 않는다.
-        List<AgentExecution> targets;
+        List<Runnable> stops;
         ReentrantLock lock = lockOf(top.treeRootId());
         lock.lock();
         try {
-            targets = DelegationRuns.runningUnder(top, executions.findByRootExecutionId(top.treeRootId()));
-            targets.forEach(runs::markStopping);
+            stops = DelegationRuns.runningUnder(top, executions.findByRootExecutionId(top.treeRootId())).stream()
+                .map(runs::prepareStop).toList();
         } finally {
             lock.unlock();
         }
-        targets.forEach(runs::stopWithoutWaiting);
+        stops.forEach(Runnable::run);
         RunningDelegation delegation = runs.find(top.id());
         if (delegation != null) {
             delegation.awaitEnded(STOP_WAIT);
