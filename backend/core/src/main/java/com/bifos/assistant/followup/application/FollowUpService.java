@@ -183,7 +183,7 @@ public class FollowUpService {
 
 
     /**
-     * 에이전트가 대화 중에 할 일을 제안한다. 새 줄은 {@code PROPOSED} 다. 규칙은 {@code docs/features/proactive/attention/README.md} 의 「제안 억제」
+     * 에이전트가 대화 중에 할 일을 제안한다. 새 줄은 {@code PROPOSED} 다. 규칙은 {@code docs/features/proactive/attention/flow.md} 의 「제안 억제」
      * 가 갖는다.
      *
      * <p>세는 것과 저장하는 것 사이에 잠금을 두지 않는다. 같은 대화에서 나란히 제안하면 상한을 조금 넘을 수 있다. 같은 제목이 동시에
