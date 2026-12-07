@@ -207,7 +207,7 @@ class AgentRunnerConnectorContextTest {
 
 
     @Test
-    @DisplayName("작업 글과 관련된 기억은 지침이 아니라 작업 글 앞에 붙여 보낸다")
+    @DisplayName("작업 글과 관련된 기억은 지침이 아니라 [맡은 작업] 표지를 둔 작업 글 앞에 붙여 보내고 글자 수에 센다")
     void sendsTurnMemoryBeforeTaskNotInInstructions() {
         String turnMemory = "[질문과 관련된 기억]\n아래는 관련 기억이다.\n\n- [7] 일정: 화요일은 바쁘다";
         when(contextAssembler.assemble(eq(user), any(), any()))
@@ -215,8 +215,9 @@ class AgentRunnerConnectorContextTest {
 
         run(agent(), ADDITION, null);
 
-        assertThat(submitted().input()).isEqualTo(turnMemory + "\n\n일");
+        assertThat(submitted().input()).isEqualTo(turnMemory + "\n\n[맡은 작업]\n일");
         assertThat(submitted().instructions()).contains(MEMORY).doesNotContain("화요일은 바쁘다");
+        assertThat(recordedSnapshot().contextChars()).isGreaterThanOrEqualTo(MEMORY.length() + turnMemory.length());
     }
 
 

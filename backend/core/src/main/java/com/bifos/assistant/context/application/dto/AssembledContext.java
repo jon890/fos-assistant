@@ -13,7 +13,7 @@ import java.util.List;
  *
  * <p>{@code turnMemory} 는 질문마다 바뀌는 「질문과 관련된 기억」 구역이다. 지침에 두면 지침이 질문마다 바뀌어 그 뒤의 대화 기록 전체가
  * prompt cache 를 벗어난다. 그래서 지침과 따로 들고 있다가 이번 turn 의 입력 앞에 붙인다({@link #inputWithTurnMemory(String)}).
- * {@code chars} 와 지문은 지침만 센다.
+ * {@code chars} 는 이 실행에 넣은 문맥의 양이라 지침과 이 글을 함께 센다. 지문은 지침만 센다.
  *
  * @param turnMemory 이번 입력 앞에 붙일 기억 글. 없으면 null 이다
  */
@@ -49,9 +49,10 @@ public record AssembledContext(
     }
 
 
-    /** 지침만 바꾼 문맥이다. 빠진 항목, 묶음, 입력 앞의 기억 글은 그대로 둔다. 길이는 새 지침의 길이다. */
+    /** 지침만 바꾼 문맥이다. 빠진 항목, 묶음, 입력 앞의 기억 글은 그대로 둔다. 길이는 새 지침과 입력 앞 기억 글을 합친 길이다. */
     public AssembledContext withInstructions(String replaced) {
-        return new AssembledContext(replaced, replaced == null ? 0 : replaced.length(), omittedMemoryIds, bundle, turnMemory);
+        long length = (replaced == null ? 0 : replaced.length()) + (turnMemory == null ? 0 : turnMemory.length());
+        return new AssembledContext(replaced, length, omittedMemoryIds, bundle, turnMemory);
     }
 
 

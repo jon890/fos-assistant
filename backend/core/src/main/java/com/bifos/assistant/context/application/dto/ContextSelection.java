@@ -33,15 +33,15 @@ public record ContextSelection(String selector, int rank, Double keywordScore, D
 
     public static final String SUMMARY_OVER_BUDGET = "summary-over-budget-v1";
 
-    public static final String INDEX_BY_ID = "index-id-v1";
+    public static final String INDEX_BY_ID = "index-id-v2";
 
     public static final String SEARCH_KEYWORD = "search-keyword-v1";
 
-    public static final String INDEX_KEYWORD = "index-keyword-v1";
+    public static final String INDEX_KEYWORD = "index-keyword-v2";
 
     public static final String SEARCH_HYBRID = "search-hybrid-v1";
 
-    public static final String INDEX_HYBRID = "index-hybrid-v1";
+    public static final String INDEX_HYBRID = "index-hybrid-v2";
 
     /** 질문과 관련된 기억 구역의 규칙에 짝지은 색인의 규칙이다. */
     public static String indexSelectorOf(String searchSelector) {

@@ -192,7 +192,7 @@ public class ChatTurnRunner {
             // 사용자가 보낸 글만 질문으로 넘긴다. 자동 turn 의 글은 Control Plane 이 정한 것이라 기억을 고르는 데 쓰지 않는다
             AssembledContext context = contextAssembler.assemble(user, routed.agent().id(), questionOf(intent, text));
             // 질문마다 바뀌는 관련 기억은 지침이 아니라 질문 글 앞에 붙인다. 지침이 대화 내내 같아야 대화 기록이 prompt cache 에 맞는다
-            String input = artifacts.agentPreamble(conversation, sandboxed) + context.inputWithTurnMemory(lead + agentInput.text());
+            String input = artifacts.agentPreamble(conversation, sandboxed) + questionInput(context, lead, agentInput.text());
             // 먼저 살펴보기는 memory_remember 를 받지 않으므로 기억 지침도 싣지 않는다(ADR-080, ADR-20261204 / memory-auto-save)
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
             context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent));
@@ -410,6 +410,18 @@ public class ChatTurnRunner {
 
 
     /** 대화방 요약 단락 뒤에 맡김 단락을 잇는다. 요약만 있으면 그 뒤에 사용자 메시지 머리를 붙인다. 맡김 단락은 이미 그 머리로 끝난다. */
+    /**
+     * 입력 앞 단락과 사용자 글을 잇는다. 질문과 관련된 기억 글이 있으면 맨 앞에 두고, 사용자 글 앞에 {@code [사용자 메시지]} 표지가 오게 한다.
+     * 앞 단락이 이미 그 표지로 끝나면 다시 붙이지 않는다. 기억 글이 없으면 지금까지와 같은 글이다.
+     */
+    static String questionInput(AssembledContext context, String lead, String text) {
+        if (context.turnMemory() == null || lead.endsWith(MentionInputs.USER_MESSAGE_LABEL)) {
+            return context.inputWithTurnMemory(lead + text);
+        }
+        return context.inputWithTurnMemory(lead + MentionInputs.USER_MESSAGE_LABEL + text);
+    }
+
+
     static String leadOf(String roomLead, String mentionLead) {
         if (roomLead.isEmpty()) {
             return mentionLead;

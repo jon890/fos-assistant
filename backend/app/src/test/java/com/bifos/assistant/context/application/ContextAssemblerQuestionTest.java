@@ -125,6 +125,8 @@ class ContextAssemblerQuestionTest {
         assertThat(itemOf(result, other, ContextSource.MEMORY_INDEX).orElseThrow().selection())
             .isEqualTo(ContextSelection.ranked(ContextSelection.INDEX_BY_ID, 2));
         assertThat(result.inputWithTurnMemory(PEANUT_QUESTION)).isEqualTo(result.turnMemory() + "\n\n" + PEANUT_QUESTION);
+        // 글자 수는 이 실행에 넣은 문맥의 양이라 입력 앞 기억 글도 센다
+        assertThat(result.chars()).isEqualTo(result.instructions().length() + result.turnMemory().length());
     }
 
 
@@ -213,7 +215,7 @@ class ContextAssemblerQuestionTest {
     void skipsItemsOverSectionBudget() {
         Memory peanut = group("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
         ContextAssembler tight = TestContextAssemblers.of(
-            memories, properties, clock, new MemorySearchSectionProperties(3, 600, MemorySearchSection.HEADER.length() + 10));
+            memories, properties, clock, new MemorySearchSectionProperties(3, 600, 10));
 
         AssembledContext result = tight.assemble(ADMIN, agentId, PEANUT_QUESTION);
 

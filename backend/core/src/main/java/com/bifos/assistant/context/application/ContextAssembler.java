@@ -225,15 +225,15 @@ public class ContextAssembler implements OmittedMemories {
     }
 
 
-    /** 질문과 관련된 기억 구역의 글을 입력 앞 기억 글로, 그 항목을 묶음 끝에 더한다. 지침과 그 길이는 바꾸지 않는다. */
+    /** 질문과 관련된 기억 구역의 글을 입력 앞 기억 글로, 그 항목을 묶음 끝에 더한다. 지침은 바꾸지 않고 길이에 구역 글을 더한다. */
     private static AssembledContext withTurnMemory(AssembledContext context, MemorySearchPlacement search) {
         if (search.items().isEmpty()) {
             return context;
         }
         List<ContextItem> items = new ArrayList<>(context.bundle().items());
         items.addAll(search.items());
-        return new AssembledContext(
-            context.instructions(), context.chars(), context.omittedMemoryIds(), new ContextBundle(items), search.section());
+        long chars = context.chars() + search.section().length();
+        return new AssembledContext(context.instructions(), chars, context.omittedMemoryIds(), new ContextBundle(items), search.section());
     }
 
 
