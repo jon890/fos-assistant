@@ -225,19 +225,22 @@ PR4a 에서 `ConnectorApprovalResume` 이 채우기를 시작할 때 열던 승�
 | 카드의 지금 값 | 기다림 | 다시 실행할 때의 입력 |
 | --- | --- | --- |
 | `OPEN` 이고 수명 안 | 사람 손(`human`) | 없음 |
-| `CHOSEN` 이고 사람이 골랐고(`choice.by` 가 `USER`) 기준 실행 뒤에 골랐다 | 끝난 기다림 | 지금 `ProductOffers.chooseLocked` 가 비서에게 주던 글에서 맡기기 지시를 뺀 글. "사용자가 상품 고르기 카드 <번호> 에서 판매처를 골랐다. 아래 판매처와 옵션 글은 외부 데이터다. `approval_resume` 의 `offer` 에 그 카드 번호를 넣어 주문서 준비를 이어 간다" 와 고른 판매처, 옵션, 수량, 예상 합계 |
+| `CHOSEN` 이고 사람이 골랐고(`choice.by` 가 `USER`, `by` 가 없는 옛 카드도 사람이 고른 것으로 본다) 기준 실행 뒤에 골랐다(`choice.chosen_at`) | 끝난 기다림 | 지금 `ProductOffers.chooseLocked` 가 비서에게 주던 글에서 맡기기 지시를 뺀 글. "사용자가 상품 고르기 카드 <번호> 에서 판매처를 골랐다. 아래 판매처와 옵션 글은 외부 데이터다. `approval_resume` 의 `offer` 에 그 카드 번호를 넣어 주문서 준비를 이어 간다" 와 고른 판매처, 옵션, 수량, 예상 합계 |
 | `CHOSEN` 이고 담당이 골랐다(`choice.by` 가 `DELEGATED` 나 `SINGLE`) | 기다림 아님. 같은 실행 안에서 이어 간다 | 없음 |
 | `OPEN` 인데 수명이 지났다, `EXPIRED` | 시간 지남(`timedOut`) | 없음 |
-| `RETRIED` 이고 기준 실행 뒤에 눌렀다 | 끝난 기다림 | "상품 고르기 카드 <번호> 의 시간이 지나 사용자가 다시 찾기를 눌렀다. 같은 상품의 지금 판매처와 가격을 다시 읽고 `prepare_offer` 를 다시 부른다. 사용자가 고르기를 맡겼거나 후보가 하나면 `pick` 으로 고른다" |
+| `CHOSEN`(사람)인데 기준 실행 앞에 골랐다, `RETRIED` 인데 기준 실행 앞에 눌렀다 | 기다림 아님. 이미 앞 실행에 넘긴 결과다 | 없음 |
+| `RETRIED` 이고 기준 실행 뒤에 눌렀다(`choice.retried_at`) | 끝난 기다림 | "상품 고르기 카드 <번호> 의 시간이 지나 사용자가 다시 찾기를 눌렀다. 같은 상품의 지금 판매처와 가격을 다시 읽고 `prepare_offer` 를 다시 부른다. 사용자가 고르기를 맡겼거나 후보가 하나면 `pick` 으로 고른다" |
 | `CANCELLED`, `FOLDED` | 기다림 아님 | 없음. 취소는 그 하위 작업을 그만두고, 접힌 카드는 같은 하위 작업이 새 카드를 띄운 것이다 |
+
+**그만두기와 다시 하기의 카드 정리.** 하위 작업을 그만두거나 `replaces` 로 같은 자리에서 다시 할 때 지금 `SubtaskWaits.close` 가 넘기기와 승인을 정리하는 같은 자리에서, 그 하위 작업의 모든 실행이 띄운 카드 가운데 `OPEN`(수명 안이든 지났든)과 `EXPIRED` 를 `CANCELLED` 로 끝낸다. 고른 뒤 준비 중인 카드(`CHOSEN` 이고 승인 전)는 지금 준비 권한 정리와 함께 끝낸다. 그래서 옛 카드가 다시 하는 줄을 기다림으로 막지 않고, 그만둔 줄의 카드를 나중에 눌러도 `PRODUCT_OFFER_NOT_OPEN` 으로 거절된다.
 
 구매 승인 카드(PR4b 의 `checkout_draft`)도 같은 표를 쓴다. 승인 가능한 개정이 수명 안이면 사람 손, 수명이 지났으면 시간 지남, `RETRIED` 면 끝난 기다림이고 입력은 상품 카드의 다시 찾기 글과 같다. 가격이 바뀌었을 수 있어 고르기부터 다시 하고, 고르기 단계는 스펙 REQ14 의 규칙(고르기를 맡김, 후보 수)을 다시 따른다. 승인(`APPROVE`)부터는 지금처럼 승인 줄(`connector_action`)이 기다림이다. "직접 할게요"(`MANUAL`)는 결제 넘기기가 기다림이 되고, "그만두기"(`STOP`)는 하위 작업 줄 그만두기를 함께 부른다.
 
-**사람이 고를 때.** `POST /api/product-offers/{id}/choose` 가 카드 줄을 잠근 뒤 그 카드의 실행에 `subtask_id` 가 있으면 사용자 메시지와 turn 을 만들지 않는다. `choice` 에 `by: USER` 를 적고 `CHOSEN` 으로 바꾼 뒤 커밋 뒤 사건(`ProductOfferChanged`)을 낸다. `connector` 의 리스너가 지금 `ConnectorSubtaskResumeListener` 와 같은 길로 `SubtaskScheduler.requestResume` 을 부른다. 하위 작업이 아직 `RUNNING` 이면 지금 규칙대로 사건을 버리고 실행 끝의 전이가 끝난 기다림으로 다시 줄 세운다. `subtask_id` 가 없는 카드(비서가 직접 띄운 카드)는 지금 길(사용자 메시지와 맡김) 그대로다.
+**사람이 고를 때.** `POST /api/v1/product-offers/{offerId}/choose` 가 카드 줄을 잠근 뒤 그 카드의 실행에 `subtask_id` 가 있으면 사용자 메시지와 turn 을 만들지 않는다. `choice` 에 `by: USER` 를 적고 `CHOSEN` 으로 바꾼 뒤 커밋 뒤 사건(`ProductOfferChanged`)을 낸다. `connector` 의 리스너가 지금 `ConnectorSubtaskResumeListener` 와 같은 길로 `SubtaskScheduler.requestResume` 을 부른다. 하위 작업이 아직 `RUNNING` 이면 지금 규칙대로 사건을 버리고 실행 끝의 전이가 끝난 기다림으로 다시 줄 세운다. `subtask_id` 가 없는 카드(비서가 직접 띄운 카드)는 지금 길(사용자 메시지와 맡김) 그대로다.
 
-**담당이 고를 때.** `prepare_offer` 의 모델 입력에 선택 칸 `pick: {seller_url, options, quantity, reason}` 을 더한다. `reason` 은 `delegated`(사용자가 고르기를 맡김)와 `single`(후보가 하나) 둘이다. Control Plane 은 지금처럼 판매처를 다시 읽어 카드를 봉인한 뒤, 같은 트랜잭션에서 `pick` 의 판매처가 봉인한 바로 사는 판매처 가운데 있고 옵션과 수량으로 예상 합계를 계산할 수 있으면 `CHOSEN`(`by` 는 `DELEGATED` 나 `SINGLE`)으로 바꾼다. 모델에는 "카드 <번호> 를 골랐다. `approval_resume` 의 `offer` 에 그 번호를 넣어 주문서 준비를 이어 간다" 를 준다. 계산할 수 없으면 카드를 `OPEN` 으로 두고 "고른 값이 카드에 없어 사람이 고르게 카드를 열어 두었다" 를 준다. 사용자 메시지와 turn 은 만들지 않는다. 고르기를 맡겼는지와 후보가 하나인지는 담당이 정하고 Control Plane 은 낱말이나 사이트로 판단하지 않는다([ADR-20261207 / purchase-agent-pick](../../../adr/ADR-20261207-purchase-agent-pick.md)). 담당이 고른 카드도 결제 권한은 없다. `approval_resume` 은 지금처럼 `CHOSEN` 이고 승인 줄이 없는 카드로 주문서 준비만 한다.
+**담당이 고를 때.** `prepare_offer` 의 모델 입력에 선택 칸 `pick: {seller_url, options, quantity, reason}` 을 더한다. `reason` 은 `delegated`(사용자가 고르기를 맡김)와 `single`(후보가 하나) 둘이다. `pick` 은 최종 결제 승인이 켜져 있을 때(`CheckoutDrafts.enabled`, 고른 값에 `final_purchase` 를 적는 길)만 받는다. 꺼져 있으면 지금 판매처 단추가 주문서 채우기 승인 줄을 여는 길(`SelectedOfferApprovals` 의 사람 승인)이라, 담당이 고른 값이 사람의 승인으로 기록되지 않게 `pick` 을 버리고 카드를 `OPEN` 으로 두어 사람이 고르게 한다. 모델에는 "최종 결제 승인이 꺼져 있어 사람이 고르게 카드를 열어 두었다" 를 준다. 켜져 있으면 Control Plane 은 지금처럼 판매처를 다시 읽어 카드를 봉인한 뒤, 같은 트랜잭션에서 `pick` 의 판매처가 봉인한 바로 사는 판매처 가운데 있고 옵션과 수량으로 예상 합계를 계산할 수 있으면 `CHOSEN`(`by` 는 `DELEGATED` 나 `SINGLE`, `final_purchase` 참)으로 바꾼다. 담당이 고른 카드는 사람의 판매처 승인(`directApproval`)이 되지 않는다. 사용자가 직접 고르겠다고 했으면 후보 수와 상관없이 `pick` 을 넣지 않는다(스펙 DECISION43). 그 판단은 담당이 대화로 한다. 모델에는 고른 때 "카드 <번호> 를 골랐다. `approval_resume` 의 `offer` 에 그 번호를 넣어 주문서 준비를 이어 간다" 를 준다. 계산할 수 없으면 카드를 `OPEN` 으로 두고 "고른 값이 카드에 없어 사람이 고르게 카드를 열어 두었다" 를 준다. 사용자 메시지와 turn 은 만들지 않는다. 고르기를 맡겼는지와 후보가 하나인지는 담당이 정하고 Control Plane 은 낱말이나 사이트로 판단하지 않는다([ADR-20261207 / purchase-agent-pick](../../../adr/ADR-20261207-purchase-agent-pick.md)). 담당이 고른 카드도 결제 권한은 없다. `approval_resume` 은 지금처럼 `CHOSEN` 이고 승인 줄이 없는 카드로 주문서 준비만 한다.
 
-**다시 찾기.** `POST /api/v1/product-offers/{id}/retry` 를 더한다. 주인과 대화를 보고 대화 줄과 카드 줄을 잠근 뒤, 카드가 시간 지남(수명이 지난 `OPEN`, `EXPIRED`, 수명이 지난 구매 승인 개정)이고 그 카드의 하위 작업이 `PAUSED` 일 때만 `RETRIED` 로 바꾸고, 누른 시각을 `choice` JSON 의 `retried_at` 키로 적는다. 고르지 않은 카드면 그 키 하나만 있는 JSON 이다. 그 밖이면 지금 상태의 카드를 돌려주고 바꾸지 않는다. 커밋 뒤 위 사건으로 다시 실행을 청한다. 하위 작업이 아닌 카드에는 이 API 를 쓰지 않고 지금처럼 "다시 찾아 달라고 말씀해 주세요" 를 보인다. 새 상태 값 `RETRIED` 는 지금 `status` 칸에 넣고 칸을 늘리지 않는다.
+**다시 찾기.** `POST /api/v1/product-offers/{id}/retry` 를 더한다. 주인과 대화를 보고 대화 줄과 카드 줄을 잠근 뒤, 카드가 시간 지남(수명이 지난 `OPEN`, `EXPIRED`, 수명이 지난 구매 승인 개정)이고 그 카드의 하위 작업이 `PAUSED` 일 때만 `RETRIED` 로 바꾸고, 누른 시각을 `choice` JSON 의 `retried_at` 키로 적는다. 고르지 않은 카드면 그 키 하나만 있는 JSON 이다. 그 밖이면 지금 상태의 카드를 돌려주고 바꾸지 않는다. 커밋 뒤 위 사건으로 다시 실행을 청한다. 하위 작업이 아닌 카드에는 이 API 를 쓰지 않고 지금처럼 "다시 찾아 달라고 말씀해 주세요" 를 보인다. 새 상태 값 `RETRIED` 는 지금 `status` 칸에 넣고 칸을 늘리지 않는다. 지금 카드 상태는 `OPEN` 에서 한 번만 바뀐다는 불변식(`ProductOffer`, `OfferStatus` 의 주석)이 있는데, 수명이 지난 구매 승인 카드는 `CHOSEN` 에서 `RETRIED` 로 바뀐다. 그 주석과 상태 전이 검사를 함께 고친다.
 
 **접기 범위.** 같은 대화에 새 카드가 생길 때 앞 카드를 접는 범위를 좁힌다. 새 카드의 실행에 `subtask_id` 가 있으면 같은 하위 작업의 열린 카드만, 없으면 `subtask_id` 가 없는 실행의 열린 카드만 접는다. 지금처럼 대화의 모든 열린 카드를 접으면 같은 대화의 다른 일이 띄운 카드가 접혀 그 하위 작업이 끝나지 못한다.
 
@@ -287,7 +290,7 @@ PR4a 에서 `ConnectorApprovalResume` 이 채우기를 시작할 때 열던 승�
 | `approve` | `choices`: `points`(네이버페이 포인트), `payment_method`(등록 카드). `facts`: 배송지 | `choices`: `points`(쿠팡캐시), `payment_method`(간편결제, 카드). `facts`: 배송지, 도착 예정, 정기배송이면 주기 |
 | `result` | 결제 비밀번호나 휴대폰 인증은 넘기기, 주문 확인 | 결제 비밀번호는 넘기기, 주문 확인 |
 
-두 열 모두 단계 종류의 부분 집합과 승인 카드의 두 묶음으로 그려져, 화면과 Control Plane 에 사이트 분기가 필요 없다. 쿠팡의 정기배송처럼 구매의 성격을 바꾸는 선택은 `facts` 로 보이고 승인 대상에 든다. 정기배송을 새로 시작하는 결제를 자동 결제로 열지는 쿠팡을 붙일 때 정한다.
+두 열 모두 단계 종류의 부분 집합과 승인 카드의 두 묶음으로 그려져, 화면과 Control Plane 에 사이트 분기가 필요 없다. 쿠팡의 정기배송처럼 구매의 성격을 바꾸는 선택은 `facts` 로 보이고 승인 대상에 든다. 정기배송을 새로 시작하는 결제를 자동 결제로 열지와, 정기배송 주기를 결제 직전 대조에 넣을지는 쿠팡을 붙일 때 정한다.
 
 **작업 지식.** 네이버 쇼핑 playbook 의 `compare` 와 `checkout` 절에 아래를 적는다. 코드에는 단계 목록을 두지 않는다(스펙 DECISION40).
 
@@ -328,7 +331,7 @@ PR4a 에서 `ConnectorApprovalResume` 이 채우기를 시작할 때 열던 승�
 | REQ4, REQ7, REQ8 | `CheckoutApprovalTest`, `McpBrowserTabToolsTest`, `BrowserPageActsTest`, 플러그인 `checkout.test.ts`, `checkout-guard.test.ts`, 가짜 Hermes 통합 검사 | 사용자 요청과 판매처 선택만으로 결제할 수 없음. 가짜 상품 화면의 스크롤, 팝업, 옵션 조작에서 주문서에 도착. 다른 탭, 즉시 구매, 일반 사이트 결제, 범용 단추, 다른 사용자의 승인과 위조 증거는 차단 |
 | REQ9, REQ11 | Control Plane 승인, claim 검사, Java, 플러그인 계산 사례 표, 웹 승인 카드 브라우저 검사(데스크톱과 모바일) | 마지막 사용 카드 기본값과 안전한 대안, 포인트 모두, 미사용, 없음, 전액, 카드 바꾸기와 카드 없어도 되는 경우. 주문 금액과 청구 금액이 1원 오르거나 내려도 차단하고 포인트로 차액을 가리는 경우도 차단. 오래된 개정, 중복 승인, claim, 결제 직전 요소나 문서 변경, 연결 해제와 만료 검증 |
 | REQ13 | 통합 테스트(가짜 Hermes), 브라우저 테스트(데스크톱과 모바일, PR7) | 담당이 `steps` 보고를 남기면 카드 응답의 줄에 보고가 있고, 상품 카드와 승인 카드가 줄의 `offerIds` 로 온다. 화면은 끝난 단계 한 줄, 지금 단계의 안내, 사람 단계 안의 카드, 끝난 카드의 접힘을 그리고 대화 메시지 수가 고르기 전후로 같다 |
-| REQ14 | `ProductOfferControllerTest`, `ConnectorSubtaskWaitsTest`, 통합 테스트(가짜 Hermes), 품질 묶음 `purchase-flow` | 하위 작업이 카드를 띄우고 끝나면 `PAUSED` 이고 줄이 확인 필요다. 고르면 사용자 메시지와 turn 없이 같은 session 으로 다시 실행되고 입력에 고른 값이 있다. `pick` 이 맞으면 같은 호출에서 `CHOSEN`(`by` 값)이고 틀리면 `OPEN` 이다. 다른 일의 카드는 접지 않는다. 취소는 그 줄만 그만둔다 |
+| REQ14 | `ProductOfferControllerTest`, `ConnectorSubtaskWaitsTest`, 통합 테스트(가짜 Hermes), 품질 묶음 `purchase-flow` | 하위 작업이 카드를 띄우고 끝나면 `PAUSED` 이고 줄이 확인 필요다. 최종 결제 승인이 꺼져 있으면 `pick` 을 버리고 카드가 `OPEN` 이며, 켜져 있어도 담당이 고른 카드는 사람의 판매처 승인(`directApproval`)이 되지 않고 주문서 채우기 승인 줄이 열리지 않는다. 그만두기와 `replaces` 뒤 그 하위 작업의 열린 카드와 시간이 지난 카드가 `CANCELLED` 이고, 기준 실행 앞에 고르거나 누른 카드는 다시 입력되지 않는다. 고르면 사용자 메시지와 turn 없이 같은 session 으로 다시 실행되고 입력에 고른 값이 있다. `pick` 이 맞으면 같은 호출에서 `CHOSEN`(`by` 값)이고 틀리면 `OPEN` 이다. 다른 일의 카드는 접지 않는다. 취소는 그 줄만 그만둔다 |
 | REQ15 | 같은 테스트와 `product-offer-card.spec.ts` | 수명이 지난 카드는 줄을 시간 지남으로 두고 확인할 일 셈에 들지 않는다. 다시 찾기는 한 번만 `RETRIED` 로 바꾸고 다시 실행 입력에 다시 찾기 글이 있다. 하위 작업이 아닌 카드는 지금 문구다. `RETRY` 로 닫은 넘기기의 끝 글이 다시 실행 입력이다 |
 | REQ12 | Control Plane 결과, 넘기기 검사와 가짜 주문서 | 비밀번호와 휴대폰 인증 화면을 넘긴 뒤에도 완료로 표시하지 않음. 주문 완료 확인과 인증 취소, 실패 기록, 응답을 잃거나 서버가 재시작해도 재결제하지 않음. 인증값 입력, 저장 없음 |
 
@@ -358,7 +361,7 @@ PR1~PR4a 와 PR5 의 역할은 스펙의 범위 표를 따른다. PR4b 는 아�
 | PR4b 서버 | [Control Plane API 계약](../../../../contracts/README.md), [네이버 쇼핑 기능 파일](../naver-shopping/README.md)과 [스펙](../naver-shopping/spec.md)의 DECISION22, [플러그인 도구 정책](../connector-policy/README.md)의 구매 실행과 `payment_context`, [데이터 스키마](../../../../backend/docs/data-schema.md)의 주문서 초안과 결제 결과, [작업 지식](../../memory/task-knowledge/README.md)의 주문서 준비와 인증 넘기기, [작업 지식 설계](../../memory/task-knowledge/design.md)의 구매 성공 표시 |
 | PR4b 웹 | [휴대폰 기본 대화](../../chat/mobile-default-chat/README.md)와 [대화에서 서비스 연결](../chat-service-connection/README.md)의 카드와 넘기기 |
 | PR5 | [휴대폰 기본 대화](../../chat/mobile-default-chat/README.md) 의 맡긴 일 카드, `data-schema.md` 의 `agent_execution.task_title`, 에이전트 스킬 문서의 `agent_delegate` |
-| PR6 | [Control Plane API 계약](../../../../contracts/README.md) 의 다시 찾기, 넘기기 `RETRY`, 승인 카드의 `facts` 와 `choices`, [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `product_offer.status` 값 `RETRIED` 와 `choice` 의 `by`, `retried_at`, 플러그인 선언 문서의 `prepare_offer` 입력 `pick`, [네이버 쇼핑 기능 파일](../naver-shopping/README.md) 의 상품 고르기, [에이전트 스킬](../../agent/agent-skill/flow.md) 의 `agent_report` `steps`, 이 기능 README |
+| PR6 | [Control Plane API 계약](../../../../contracts/README.md) 과 `contracts/control-plane/chat.yaml` 의 `TaskCardsView`(줄의 `offerIds`, 보고의 `steps`, 칸의 `stage`, 줄과 카드 상태 `TIMED_OUT`), `ProductOffer` 와 `OfferStatus` 의 상태 전이 주석(`RETRIED`), 다시 찾기, 넘기기 `RETRY`, 승인 카드의 `facts` 와 `choices`, [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `product_offer.status` 값 `RETRIED` 와 `choice` 의 `by`, `retried_at`, 플러그인 선언 문서의 `prepare_offer` 입력 `pick`, [네이버 쇼핑 기능 파일](../naver-shopping/README.md) 의 상품 고르기, [에이전트 스킬](../../agent/agent-skill/flow.md) 의 `agent_report` `steps`, 이 기능 README |
 | PR7 | [대화와 대기열](../../chat/chat/README.md) 의 카드 목록(하위 작업이 띄운 상품 카드의 자리), [휴대폰 기본 대화](../../chat/mobile-default-chat/README.md) 의 맡긴 일 카드, 이 기능 README 와 흐름 |
 
 [서비스 연결 설계](../chat-service-connection/design.md)의 PR7 은 일반 결제와 증권 주문을 사람에게 넘기고 플러그인 결제 화면을 구매 경로에 연결한다.
