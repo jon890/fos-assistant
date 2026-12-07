@@ -29,7 +29,8 @@
 
 ```bash
 cd backend && orch slot heavy -- ./gradlew :core:test --tests '*GeneralUseCasesBundleTest' --tests '*UseCases*' --tests '*EvalBundlesTest'
-cd hermes && python3 -m pytest tests/test_connectors_contract.py -q
+python3 -m unittest discover -s hermes/tests -p 'test_connector_argument_labels.py'
+python3 -m unittest discover -s hermes/tests -p 'test_connectors_contract.py'
 node --test test/repo/use-case-looks.test.ts
 node scripts/checks/check-plugin-versions.ts
 ```
@@ -50,3 +51,4 @@ node scripts/checks/check-plugin-versions.ts
 | `connectors/naver-shopping/CHANGELOG.md` | 수정 |
 | `backend/core/src/main/resources/quality/bundles/single-chat-ui.json` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/usecase/application/GeneralUseCasesBundleTest.java` | 수정 |
+| `test/resources/connector-argument-catalog.json` | 수정 (`python3 hermes/tests/fixtures/export_argument_catalog.py` 로 다시 만든다. 플러그인 빌드가 먼저다) |

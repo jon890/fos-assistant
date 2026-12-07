@@ -35,7 +35,7 @@
 ## 검증
 
 ```bash
-cd hermes && python3 -m pytest tests/test_connector_use_cases.py tests/test_connectors_contract.py -q
+python3 -m unittest discover -s hermes/tests -p 'test_connector_use_cases.py'
 ```
 
 ## 변경 파일

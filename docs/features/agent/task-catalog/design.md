@@ -14,7 +14,7 @@ covers: `docs/features/agent/task-catalog/spec.md`
 | REQ2 | (PR1) 선언에 `steps` 칸(2개에서 4개)을 더하고 목록 응답 `UseCaseCard` 에 넣는다. (PR2) 카드를 누르면 상세 창이 아이콘, 제목, 한 줄 설명, 보내는 목표 글, 단계, "시작하기" 를 보인다. 연결이 필요한 묶음(`connectable`)의 카드는 "연결하기" 가 지금 카드의 "연결하기" 와 같은 함수로 간다 |
 | REQ3 | (PR2) "시작하기" 가 웹 함수 하나(`startText`)로 목표 글과 번호 단계를 한 글로 만들어 지금처럼 탭 사이 저장소에 두고 기본 대화로 간다. 대화 화면이 보내고, 답이 도는 중이면 지금처럼 대기 줄에 든다. (PR1) 단계가 붙은 사람 글을 따르는 지시 몇 줄을 대화 turn 지시에 더한다. 아래 "시작 글과 비서의 지시" |
 | REQ4 | (PR1) 템플릿 글을 목표형으로 고친다. 위 지시가 "조건 단계는 대화와 기억에 없는 조건만 묻고, 묻기 전에 찾거나 맡기지 않는다" 를 갖는다. 계획 미리보기가 켜진 뒤에는 그 도구 설명의 `questions` 와 `known` 이 같은 규칙을 맡는다 |
-| REQ5 | (PR1) `general.json` 과 안정 플러그인 선언(Gmail, 네이버 블로그, 네이버 쇼핑)을 스펙 "첫 묶음 템플릿" 표대로 바꾸고 범주 `travel`, `life`, `health` 를 쓴다. (PR2) 웹 범주 표에 세 범주와 이름, 아이콘을 더한다 |
+| REQ5 | (PR1) `general.json` 과 안정 플러그인 선언(Gmail, 네이버 블로그, 네이버 쇼핑)을 스펙 "첫 묶음 템플릿" 표대로 바꾸고 범주 `travel`, `life`, `health` 를 쓴다. (PR1) 웹 범주 표에 세 범주와 이름, 칩 아이콘을 더한다. 개정 2026-12-08: 처음에는 PR2 에 두었으나, 새 템플릿이 쓰는 범주가 웹 표에 없으면 저장소 테스트(`use-case-looks.test.ts`)가 막고 화면도 "그 밖" 으로 묶어 PR1 로 옮겼다 |
 | REQ6 | (PR4) 탭 맨 위에 두 절을 두고 절마다 3장, 나머지는 "더 보기" 로 편다. 절에 카드가 없으면 절이 없다 |
 | REQ7 | (PR3) 새 `taskcatalog` 의 `ResumeCards` 가 `BriefingStops.collectOpen` 을 부른다. 7일 창, 사람이 없는 트리 빼기, 일 하나로 묶기가 브리핑과 같은 한 벌이다. 짚은 기록은 보지 않고, 이 탭에서 숨기거나 다시 시킨 멈춤만 뺀다. 아래 "이어서 하기 원본" |
 | REQ8 | (PR3) 카드 제목은 일 이름 후보, 설명은 멈춘 자리와 멈춘 날로 서버가 정해 둔 글이다. (PR3) `POST /api/v1/task-catalog/resume` 이 브리핑 이어 하기와 같은 판정, 다시 시키는 글, 넘기기 닫기, 대기 줄 넣기를 쓴다. 아래 "이어 하기" |
@@ -60,7 +60,7 @@ flowchart LR
 | `orchestration`(`EventToolGuard`), `mcp`(살펴보기 트리 허용 목록), `connector` | (PR3) 제안 트리에서 Hermes 내장 도구를 막고(브리핑과 같은 갈래), Control Plane MCP 는 읽기 도구와 `agent_delegate` 만 받는다. 플러그인은 읽기 경계라 쓰기가 막히고, 넘기기 줄을 만들 자리에서 줄 없이 "로그인이 필요해 이 서비스는 건너뛴다" 로 답한다 |
 | `feedback` | (PR3) 주체 종류 `TASK_CATALOG_BASIS`, `TASK_CATALOG_STOP` 두 값. replay 읽기 모델과 지금 화면 사건에서 뺀다 |
 | `taskcatalog`(새 최상위 패키지) | (PR3) 탭의 개인화 API(이어서 하기와 이어 하기, 제안 상태와 준비와 시작, 숨기기와 되돌리기), 04:00 작업, 제안 입력 모으기, 숨김과 시작 사건 쓰기와 읽기. 읽고 고르기만 하고 원본(멈춤, 실행, 사건)의 쓰기는 각 모듈 입구로 한다 |
-| 웹 | (PR2) 탭 이름, 상세 창, 새 범주, `startText`. (PR4) 두 절, 범주 칩의 제안 카드, 상세 창의 "이어 하기" 와 "숨기기", 되돌리기 안내, 준비 중 다시 읽기 |
+| 웹 | (PR1) 새 범주 셋. (PR2) 탭 이름, 상세 창, `startText`. (PR4) 두 절, 범주 칩의 제안 카드, 상세 창의 "이어 하기" 와 "숨기기", 되돌리기 안내, 준비 중 다시 읽기 |
 
 **`taskcatalog` 를 새 최상위 패키지로 두는 까닭.** 개인화 API 는 `task`(멈춘 일과 이어 하기), `proactive`(제안 실행), `feedback`, `usecase` 를 함께 읽어 그 모두보다 위층이어야 한다. `usecase` 는 `task` 보다 아래라 넣을 수 없고, `task` 에 넣으면 예약 작업과 브리핑의 패키지가 탭 화면의 책임까지 진다. 층 순서(`TopLevelPackageOrder.ORDER`)에서 `attention` 다음, `workspace` 앞에 둔다. 작업 트리가 계획한 `worktree`(`finishedwork` 와 `attention` 사이)보다 위라, 이어서 하기 원본이 작업 트리로 옮겨 가도 의존 방향이 맞는다.
 
@@ -79,7 +79,7 @@ flowchart LR
 | `steps` | 문자열 배열. 선언하지 않으면 빈 목록이다. 선언했으면 2개에서 4개, 하나에 앞뒤 빈칸을 뺀 1자에서 40자다. 번호는 붙이지 않는다(화면과 시작 글이 붙인다) |
 
 - Hermes 의 선언 검사와 Java 의 `ConnectorUseCase.read`, `UseCases.loadGeneral` 이 같은 규칙이다. `general.json` 이 틀리면 지금처럼 기동이 멈춘다
-- 빈 목록을 받는 것은 배포 순서 때문이다(아래 "실패와 일관성"). 저장소 테스트(`test/repo/use-case-looks.test.ts` 옆)가 배포하는 모든 템플릿이 단계를 2개 이상 가졌는지 본다
+- 빈 목록을 받는 것은 배포 순서 때문이다(아래 "실패와 일관성"). 저장소 테스트(`test/repo/use-case-looks.test.ts`)가 목록에 드는 모든 템플릿(플러그인이 필요 없는 것과 안정 플러그인의 것)이 단계를 2개 이상 가졌는지 본다. 실험 플러그인의 사례는 목록에 들지 않아 보지 않는다(개정 2026-12-08)
 - 목록 응답 `UseCaseCard` 에 `steps`(빈 배열 가능)를 더한다. 선택 칸 추가라 계약 `chat.yaml` 의 변경 등급은 `minor` 다
 - 범주 이름은 선언 검사가 모양만 본다(지금 규칙). 서버의 범주 목록 상수는 제안 검사에만 쓰고, 웹 범주 표(`USE_CASE_CATEGORIES`)와 같은지 저장소 테스트가 본다
 - 상세 창의 설명은 `description` 과 `prompt` 다(스펙 DECISION22). 새 설명 칸을 두지 않는다
@@ -99,7 +99,7 @@ flowchart LR
 
 글 그대로 사용자 메시지가 된다(스펙 DECISION20). 숨은 칸이 없어 대화를 나중에 읽어도 무엇을 맡겼는지 같다.
 
-**비서의 지시(PR1).** `ChatTurnLifecycle.turnInstructions` 가 대화 turn 의 turn 전용 지시(지침 지문을 뜬 뒤)에 아래 뜻의 줄을 더한다. 글은 plan 이 다듬는다.
+**비서의 지시(PR1).** `ChatTurnLifecycle.turnInstructions` 가 대화 turn 의 turn 전용 지시(지침 지문을 뜬 뒤)에 아래 뜻의 줄을 더한다. 글은 `TaskStepsGuide` 가 갖는다. 개정 2026-12-08: 사람이 보낸 turn(새 메시지와 다시 만들기)에만 붙인다. 맡긴 일의 결과를 전하는 turn 처럼 대화 범위라도 사람 글이 없는 turn 에는 붙이지 않는다.
 
 - 사람 글이 목표와 "이렇게 해 줘" 뒤 번호 단계로 오면 그 단계 순서로 일한다. 계획 카드를 보이면 그 단계를 같은 순서와 같은 일로 쓴다
 - 결과를 바꾸는 조건을 정하는 단계는 대화와 기억에 없는 조건만 묻는다. 묻기 전에 찾기나 맡기기를 시작하지 않는다. 모두 알면 그 단계를 건너뛴다(스펙 DECISION21)
@@ -338,8 +338,8 @@ flowchart LR
 
 | PR | 담는 것 | 앞선 조건 | 요구사항 | 운영 코드 어림 |
 | --- | --- | --- | --- | --- |
-| PR1 템플릿 서버 | Hermes 선언 검사의 `steps`, Java 읽기와 `general.json` 검사, 목록 응답과 계약(`chat.yaml`, 변경 조각), 템플릿 글 고치기와 새 템플릿(`general.json`, Gmail, 네이버 블로그, 네이버 쇼핑 선언), 범주 상수, 대화 turn 의 단계 지시, 묶음 `task-catalog.json` 의 템플릿 문항, `single-chat-ui.json` 의 사용 사례 문항 맞추기, `connectors/README.md` 의 사용 사례 선언 | 없음 | REQ4, REQ5, REQ18 의 템플릿 문항 | 300줄 |
-| PR2 템플릿 화면 | 곳 이름과 화면 머리, 상세 창, 새 범주 셋, `startText`, 연결 필요 카드의 "연결하기", 브라우저 테스트 | PR1 머지와 배포 | REQ1, REQ2, REQ3 | 450줄 |
+| PR1 템플릿 서버 | Hermes 선언 검사의 `steps`, Java 읽기와 `general.json` 검사, 목록 응답과 계약(`chat.yaml`, 변경 조각), 템플릿 글 고치기와 새 템플릿(`general.json`, Gmail, 네이버 블로그, 네이버 쇼핑 선언), 범주 상수와 웹 범주 표의 새 범주 셋(개정 2026-12-08, REQ5 줄), 대화 turn 의 단계 지시, 묶음 `task-catalog.json` 의 템플릿 문항, `single-chat-ui.json` 의 사용 사례 문항 맞추기, `connectors/README.md` 의 사용 사례 선언 | 없음 | REQ4, REQ5, REQ18 의 템플릿 문항 | 300줄 |
+| PR2 템플릿 화면 | 곳 이름과 화면 머리, 상세 창, `startText`, 연결 필요 카드의 "연결하기", 브라우저 테스트 | PR1 머지와 배포 | REQ1, REQ2, REQ3 | 450줄 |
 | PR3 맞춤 카드 서버 | 마이그레이션(`proactive_check` 의 칸 둘, DDL 만), `taskcatalog` 패키지와 층 순서, 개인화 API 셋과 계약, `BriefingStops.collectOpen`, `ResumeMarks` 포트와 두 구현, 대기 글 참조 종류, 계기 `TASK_SUGGEST` 와 입력, 지시, 결과 검사, 저장, 제안 트리의 도구 막기와 넘기기 막기, 04:00 작업, 사건 주체 두 값, 설정(꺼짐), 새 ADR, 묶음의 제안 문항 | 없음 | REQ7, REQ8, REQ9, REQ10, REQ11, REQ13 의 글과 단계, REQ14 의 기록, REQ15 의 기록, REQ16, REQ17, REQ18 의 맞춤 카드 문항 | 1,500줄 |
 | PR4 맞춤 카드 화면 | 두 절과 "더 보기", 범주 칩의 제안 카드, 상세 창의 "이어 하기" 와 "숨기기", 되돌리기 안내, 준비 중 다시 읽기, 설정 켜기(설정 한 줄), 이 기능 README 의 지금 동작 | PR2, PR3 머지와 배포 | REQ6, REQ8, REQ12, REQ13 의 화면, REQ14, REQ15 | 700줄 |
 
