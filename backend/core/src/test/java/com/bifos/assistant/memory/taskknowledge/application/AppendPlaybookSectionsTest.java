@@ -11,10 +11,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /**
- * 네이버 쇼핑 공용 playbook 에 구매 단계 절을 덧붙이는 마이그레이션을 실제 Flyway 경로로 본다(docs/features/connectors/purchase-flow/design.md 의
+ * 공용 playbook 에 리소스의 절을 덧붙이는 마이그레이션을 실제 Flyway 경로로 본다. 첫 사용처인 쇼핑 구매 단계 절로 본다(docs/features/connectors/purchase-flow/design.md 의
  * 「작업 지식」).
  */
-class AppendNaverShoppingStepGuideTest {
+class AppendPlaybookSectionsTest {
     /** 이 마이그레이션 바로 앞 버전이다. */
     private static final String BEFORE = "20261206142745";
     private static final String MAIN = PlaybookFormat.documentKey("naver-shopping", PlaybookFormat.MAIN);
