@@ -52,7 +52,7 @@ class HandoffButtonsLoginTabTest {
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, mock(ConnectorConnectionRepository.class), tabs,
         conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class), siteNames, mock(HandoffStopReplies.class),
-        mock(ConnectorConnectionService.class), messages);
+        mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), messages);
 
 
     /** 비서 turn 의 에이전트 브라우저 로그인 카드다. 남긴 탭은 이미 닫혔다. */
