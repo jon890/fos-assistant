@@ -47,7 +47,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 /**
- * 묶음 평가와 시나리오를 시작하고 읽는다(docs/features/admin/agent-quality/design.md 의 「평가 실행 API」, docs/features/admin/scenario-checks/README.md 의
+ * 묶음 평가와 시나리오를 시작하고 읽는다(docs/features/admin/agent-quality/design.md 의 「평가 실행 API」, docs/features/admin/scenario-checks/flow.md 의
  * "관리자 API"). 관리자인지는 부르는 쪽이 먼저 확인한다.
  *
  * <p>설치 전체에서 실행 슬롯을 쥔 평가나 시나리오는 하나다. 같은 그룹에서 같은 종류가 돌고 있으면 새로 만들지 않고 그 줄을 돌려준다.
