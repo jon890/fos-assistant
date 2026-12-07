@@ -111,7 +111,7 @@ public class UseCases {
 
     private static UseCaseCard card(ConnectorSummary summary, ConnectorUseCase found) {
         return new UseCaseCard(summary.id(), summary.title(), found.id(), found.title(), found.prompt(), found.description(),
-            found.category(), found.icon());
+            found.category(), found.icon(), found.steps());
     }
 
 
@@ -129,11 +129,11 @@ public class UseCases {
             if (item.id() == null || !ID.matcher(item.id()).matches() || !ids.add(item.id())
                 || !fits(item.title(), TITLE_MAX) || !fits(item.prompt(), PROMPT_MAX)
                 || (item.description() != null && !fits(item.description(), DESCRIPTION_MAX))
-                || !named(item.category()) || !named(item.icon())) {
+                || !named(item.category()) || !named(item.icon()) || !ConnectorUseCase.validSteps(item.steps())) {
                 throw new IllegalStateException("플러그인이 필요 없는 사용 사례가 틀렸다: " + item.id());
             }
-            cards.add(new UseCaseCard(
-                null, null, item.id(), item.title(), item.prompt(), item.description(), item.category(), item.icon()));
+            cards.add(new UseCaseCard(null, null, item.id(), item.title(), item.prompt(), item.description(), item.category(),
+                item.icon(), item.steps().stream().map(String::strip).toList()));
         }
         return List.copyOf(cards);
     }

@@ -3648,6 +3648,11 @@ components:
         icon:
           type: string
           nullable: true
+        steps:
+          type: array
+          description: 상세 창의 이렇게 할게요 단계. 번호 없이 2개에서 4개이고, 선언하지 않은 사례는 빈 배열이다
+          items:
+            type: string
     ChatPlace:
       type: object
       properties:
