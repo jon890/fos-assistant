@@ -53,21 +53,19 @@ public class SuggestionMorningRunner {
     }
 
 
-    /** 한 차례다. 설정이 꺼졌거나 여는 시간 밖이면 아무것도 하지 않는다. */
+    /** 한 차례다. 설정이 꺼졌거나 여는 시간 밖이면 사용자를 읽지 않고 끝낸다. */
     public void runOnce() {
-        runFor(users.findAll());
+        if (opensNow(clock.instant())) {
+            runFor(users.findAll());
+        }
     }
 
 
     /** 정한 사용자만 보는 한 차례다. 다른 사용자의 줄을 건드리지 않고 실행기를 확인하는 검사가 쓴다. 열었으면 참이다. */
     public boolean runFor(List<AppUser> candidates) {
-        if (!properties.current().enabled()) {
-            return false;
-        }
         Instant now = clock.instant();
         Instant dayStart = cards.dayStart(now);
-        if (!now.isBefore(dayStart.plus(WINDOW))
-            || !checks.findByTriggerAndStatusOrderByIdAsc(CheckTrigger.TASK_SUGGEST, CheckStatus.RUNNING).isEmpty()) {
+        if (!opensNow(now) || !checks.findByTriggerAndStatusOrderByIdAsc(CheckTrigger.TASK_SUGGEST, CheckStatus.RUNNING).isEmpty()) {
             return false;
         }
         for (AppUser user : candidates) {
@@ -79,5 +77,11 @@ public class SuggestionMorningRunner {
             }
         }
         return false;
+    }
+
+
+    /** 설정이 켜졌고 그 시각이 제안 하루가 시작한 뒤 {@link #WINDOW} 안인가. */
+    private boolean opensNow(Instant now) {
+        return properties.current().enabled() && now.isBefore(cards.dayStart(now).plus(WINDOW));
     }
 }
