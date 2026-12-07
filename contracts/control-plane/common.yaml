@@ -14,6 +14,7 @@ components:
       - enabled
     ToolsetView:
       type: object
+      required: [name, label, description, tier, enabled, editable, requiresPrivate, hidden]
       properties:
         name:
           type: string
@@ -22,7 +23,7 @@ components:
         description:
           type: string
         tier:
-          type: string
+          $ref: '#/components/schemas/ToolsetTier'
         enabled:
           type: boolean
         editable:
@@ -33,6 +34,7 @@ components:
           type: boolean
     ToolsetsView:
       type: object
+      required: [toolsets, unclassifiedEnabled, shellOrFileEnabled, skillsEnabled]
       properties:
         toolsets:
           type: array
@@ -55,19 +57,18 @@ components:
       - enabled
     AgentConnectionResponse:
       type: object
+      required: [connectorId, title, connectionStatus, bound, status, restartRequired, applyFailed, toolCount, skills, skippedSkills]
       properties:
         connectorId:
           type: string
         title:
           type: string
         connectionStatus:
-          type: string
+          $ref: '#/components/schemas/ConnectionStatus'
         bound:
           type: boolean
         status:
-          type: string
-          nullable: true
-          description: 바인딩 상태다. bound 가 false 면 null 이다
+          $ref: '#/components/schemas/AgentBindingStatus'
         restartRequired:
           type: boolean
         applyFailed:
@@ -85,6 +86,7 @@ components:
             $ref: '#/components/schemas/SkippedSkillResponse'
     SkippedSkillResponse:
       type: object
+      required: [name, reasons]
       properties:
         name:
           type: string
@@ -809,13 +811,14 @@ components:
           type: string
     SkillItemView:
       type: object
+      required: [name, description, source, enabled]
       properties:
         name:
           type: string
         description:
           type: string
         source:
-          type: string
+          $ref: '#/components/schemas/SkillSource'
         enabled:
           type: boolean
         usage:
@@ -824,6 +827,7 @@ components:
           type: string
     SkillListView:
       type: object
+      required: [skills, editable, skillsToolsetEnabled, uploadLimit]
       properties:
         skills:
           type: array
@@ -838,12 +842,14 @@ components:
           format: int32
     SkillUsageView:
       type: object
+      required: [count, lastInvokedAt]
       properties:
         count:
           type: integer
           format: int64
         lastInvokedAt:
           type: string
+          nullable: true
           format: date-time
     ErrorResponse:
       type: object
@@ -1040,3 +1046,17 @@ components:
       - SHARED_INSTRUCTION_VERSION_NOT_FOUND
       - SHARED_INSTRUCTION_UNREADABLE
       - INTERNAL_ERROR
+    ToolsetTier:
+      type: string
+      enum: [OWNER, ADMIN]
+    ConnectionStatus:
+      type: string
+      enum: [DISCONNECTED, PENDING, READY]
+    AgentBindingStatus:
+      type: string
+      nullable: true
+      description: 바인딩 상태다. 붙어 있지 않으면 null 이다
+      enum: [PENDING, READY, null]
+    SkillSource:
+      type: string
+      enum: [UPLOADED, CONNECTOR, HERMES]

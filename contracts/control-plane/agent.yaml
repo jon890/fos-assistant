@@ -194,6 +194,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PersonaView'
+        '502':
+          description: Hermes 에서 에이전트 성격을 읽지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
         4XX:
           description: 요청이 거절됐다
           content:
@@ -224,6 +230,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PersonaView'
+        '502':
+          description: Hermes 에 에이전트 성격을 저장하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
         4XX:
           description: 요청이 거절됐다
           content:
@@ -612,13 +624,7 @@ paths:
         in: query
         required: false
         schema:
-          type: string
-          enum:
-          - WRITE
-          - SEND
-          - BROWSER
-          - SHELL
-          - SECRET
+          $ref: '#/components/schemas/WorkLogKind'
       - name: cursor
         in: query
         required: false
@@ -667,6 +673,8 @@ paths:
                 oneOf:
                 - $ref: '#/components/schemas/WorkLogRawText'
                 - $ref: '#/components/schemas/WorkLogRawHead'
+        '404':
+          description: 요청자에게 보이는 원문이 없다
         4XX:
           description: 요청이 거절됐다
           content:
@@ -716,6 +724,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ListingView'
+        '503':
+          description: 작업 폴더를 사용할 수 없다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
         4XX:
           description: 요청이 거절됐다
           content:
@@ -740,6 +754,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeletionView'
+        '503':
+          description: 작업 폴더를 사용할 수 없다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
         4XX:
           description: 요청이 거절됐다
           content:
@@ -777,6 +797,12 @@ paths:
               schema:
                 type: string
                 format: binary
+        '503':
+          description: 작업 폴더를 사용할 수 없다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
         4XX:
           description: 요청이 거절됐다
           content:
@@ -788,6 +814,7 @@ components:
   schemas:
     WorkspaceAgentView:
       type: object
+      required: [code, name, shared]
       properties:
         code:
           type: string
@@ -843,6 +870,7 @@ components:
       - skillMd
     SkillDetailView:
       type: object
+      required: [name, description, body, files, previousSavedAt]
       properties:
         name:
           type: string
@@ -860,6 +888,7 @@ components:
           format: date-time
     SkillFileView:
       type: object
+      required: [path, size, content]
       properties:
         path:
           type: string
@@ -881,6 +910,7 @@ components:
       - body
     PersonaView:
       type: object
+      required: [body, bodyHash, editable, maxChars]
       properties:
         body:
           type: string
@@ -897,19 +927,17 @@ components:
         name:
           type: string
         visibility:
-          type: string
-          enum:
-          - PRIVATE
-          - GROUP
+          $ref: '#/components/schemas/AgentVisibility'
     AgentView:
       type: object
+      required: [code, name, visibility, acceptsAttachments, editable, ownedByMe, primary, description, icon, color, capabilities, connectorRemoved]
       properties:
         code:
           type: string
         name:
           type: string
         visibility:
-          type: string
+          $ref: '#/components/schemas/AgentVisibility'
         acceptsAttachments:
           type: boolean
         editable:
@@ -925,14 +953,14 @@ components:
           type: string
           nullable: true
         color:
-          type: string
-          nullable: true
+          $ref: '#/components/schemas/AgentColor'
         capabilities:
           $ref: '#/components/schemas/CapabilitiesView'
         connectorRemoved:
           type: boolean
     CapabilitiesView:
       type: object
+      required: [connectors, skills]
       properties:
         connectors:
           type: array
@@ -944,6 +972,7 @@ components:
             type: string
     SkillPackageFileView:
       type: object
+      required: [path, size, change]
       properties:
         path:
           type: string
@@ -951,9 +980,10 @@ components:
           type: integer
           format: int64
         change:
-          type: string
+          $ref: '#/components/schemas/SkillPackageChange'
     SkillPackagePreviewView:
       type: object
+      required: [name, description, skillMdHead, existing, baseDigest, hasScripts, files, ignored, problems]
       properties:
         name:
           type: string
@@ -985,9 +1015,10 @@ components:
             $ref: '#/components/schemas/SkillPackageProblemView'
     SkillPackageProblemView:
       type: object
+      required: [reason, path]
       properties:
         reason:
-          type: string
+          $ref: '#/components/schemas/SkillPackageReason'
         path:
           type: string
           nullable: true
@@ -995,10 +1026,7 @@ components:
       type: object
       properties:
         visibility:
-          type: string
-          enum:
-          - PRIVATE
-          - GROUP
+          $ref: '#/components/schemas/AgentVisibility'
       required:
       - visibility
     ChangeIntroductionRequest:
@@ -1011,18 +1039,10 @@ components:
         icon:
           type: string
         color:
-          type: string
-          enum:
-          - VIOLET
-          - BLUE
-          - TEAL
-          - GREEN
-          - AMBER
-          - ORANGE
-          - ROSE
-          - SLATE
+          $ref: '#/components/schemas/AgentColor'
     StatusView:
       type: object
+      required: [available, deletable, exists, runningExecutions, agents]
       properties:
         available:
           type: boolean
@@ -1039,22 +1059,26 @@ components:
             $ref: '#/components/schemas/WorkspaceAgentView'
     EntryView:
       type: object
+      required: [name, kind, size, modifiedAt, readable, openable]
       properties:
         name:
           type: string
         kind:
-          type: string
+          $ref: '#/components/schemas/WorkspaceEntryKind'
         size:
           type: integer
+          nullable: true
           format: int64
         modifiedAt:
           type: string
+          format: date-time
         readable:
           type: boolean
         openable:
           type: boolean
     ListingView:
       type: object
+      required: [path, entries, truncated, nextCursor]
       properties:
         path:
           type: string
@@ -1070,36 +1094,36 @@ components:
           description: 다음 페이지가 없으면 null 이다
     AgentOption:
       type: object
+      required: [id, name]
       properties:
         id:
           type: integer
           format: int64
         name:
           type: string
+          nullable: true
     Entry:
       type: object
+      required: [publicId, agentName, conversationPublicId, executionId, deletedConversation, kind, target, summary, occurredAt, result, rawErased, hasRaw]
       properties:
         publicId:
           type: string
           format: uuid
         agentName:
           type: string
+          nullable: true
         conversationPublicId:
           type: string
+          nullable: true
           format: uuid
         executionId:
           type: integer
+          nullable: true
           format: int64
         deletedConversation:
           type: boolean
         kind:
-          type: string
-          enum:
-          - WRITE
-          - SEND
-          - BROWSER
-          - SHELL
-          - SECRET
+          $ref: '#/components/schemas/WorkLogKind'
         target:
           type: string
         summary:
@@ -1108,17 +1132,14 @@ components:
           type: string
           format: date-time
         result:
-          type: string
-          enum:
-          - DONE
-          - FAILED
-          - UNKNOWN
+          $ref: '#/components/schemas/WorkLogResult'
         rawErased:
           type: boolean
         hasRaw:
           type: boolean
     WorkLogPage:
       type: object
+      required: [items, nextCursor, agents]
       properties:
         items:
           type: array
@@ -1134,31 +1155,84 @@ components:
             $ref: '#/components/schemas/AgentOption'
     StartersView:
       type: object
+      required: [prompts, status]
       properties:
         prompts:
           type: array
           items:
             type: string
         status:
-          type: string
+          $ref: '#/components/schemas/StarterStatus'
     AgentConnectionsResponse:
       type: object
+      required: [connections, blockedReason]
       properties:
         connections:
           type: array
           items:
             $ref: common.yaml#/components/schemas/AgentConnectionResponse
         blockedReason:
-          type: string
-          nullable: true
+          $ref: '#/components/schemas/AgentConnectionBlock'
     DeletionView:
       type: object
+      required: [kind, entries, bytes]
       properties:
         kind:
-          type: string
+          $ref: '#/components/schemas/WorkspaceEntryKind'
         entries:
           type: integer
           format: int64
         bytes:
           type: integer
           format: int64
+    AgentVisibility:
+      type: string
+      enum: [PRIVATE, GROUP]
+    AgentColor:
+      type: string
+      nullable: true
+      enum: [VIOLET, BLUE, TEAL, GREEN, AMBER, ORANGE, ROSE, SLATE, null]
+    StarterStatus:
+      type: string
+      enum: [READY, GENERATING, NONE]
+    AgentConnectionBlock:
+      type: string
+      nullable: true
+      enum: [AGENT_NOT_PRIVATE, PRIMARY_AGENT, null]
+    WorkspaceEntryKind:
+      type: string
+      enum: [DIRECTORY, FILE, LINK, OTHER]
+    WorkLogKind:
+      type: string
+      enum: [WRITE, SEND, BROWSER, SHELL, SECRET]
+    WorkLogResult:
+      type: string
+      nullable: true
+      enum: [DONE, FAILED, UNKNOWN, null]
+    SkillPackageChange:
+      type: string
+      enum: [ADDED, CHANGED, SAME, REMOVED]
+    SkillPackageReason:
+      type: string
+      enum:
+      - NOT_ZIP
+      - ZIP_TOO_LARGE
+      - TOO_MANY_ENTRIES
+      - UNPACKED_TOO_LARGE
+      - UNSAFE_ENTRY
+      - NO_SKILL_MD
+      - PATH_NOT_ALLOWED
+      - NESTED_SKILL_MD
+      - NOT_TEXT
+      - FILE_TOO_LARGE
+      - TOO_MANY_FILES
+      - TOTAL_TOO_LARGE
+      - SECRET_VALUE
+      - FRONTMATTER_INVALID
+      - NAME_INVALID
+      - NO_BODY
+      - SECRET_REQUEST
+      - DESCRIPTION_TOO_LONG
+      - NAME_TAKEN
+      - LIMIT_REACHED
+      - SCRIPTS_NEED_SANDBOX
