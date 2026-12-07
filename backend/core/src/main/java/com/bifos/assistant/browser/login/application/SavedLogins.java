@@ -298,7 +298,7 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    /** 사용 중이면 거절하고, 그 밖에는 저장값을 지우고 쿠키 삭제를 예약한다. */
+    /** 사람이 브라우저를 쥐었거나 해당 사이트에 로그인 중이면 거절한다. 그 밖에는 저장값을 지우고 쿠키 삭제를 예약한다. */
     public void delete(Long userId, String site) {
         loginHold.exclusive(userId, () -> {
             disconnect(userId, site);

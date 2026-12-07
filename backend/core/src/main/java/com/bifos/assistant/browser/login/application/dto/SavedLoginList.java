@@ -11,7 +11,7 @@ import java.util.List;
  *
  * @param available 설정 값이 켜져 있고 KEK 를 쓸 수 있는가. 거짓이면 화면이 「지금은 저장한 로그인을 쓰지 않아요」 를 보인다
  * @param items 값이나 로그인 방식이 있는 줄
- * @param deleted 값과 방식을 지운 줄. 스위치와 기록만 남는다. 쿠키 삭제가 대기 중이면 다시 지울 수 있다
+ * @param deleted 값과 방식을 지운 줄. 스위치와 기록을 보이고, 쿠키 삭제가 대기 중이면 다시 지울 수 있다
  */
 public record SavedLoginList(boolean available, List<Item> items, List<Deleted> deleted) {
 
