@@ -2,6 +2,10 @@ package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HermesSessionFilesClient;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunLookup;
@@ -18,7 +22,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /**
- * 로그인 판단 실행의 Hermes 기록을 지운다(docs/features/browser/in-chat-login/design.md 의 「실패와 일관성」 의 Hermes 쪽에 남는 판단 기록).
+ * 로그인 판단 실행과 답 중 글 판단 실행의 Hermes 기록을 지운다(docs/features/browser/in-chat-login/design.md 의 「실패와 일관성」 의 Hermes 쪽에 남는 판단 기록).
  *
  * <p>Hermes 의 session 을 지운 뒤 대시보드 plugin 으로 그 session 의 기록 파일과 요청 덤프를 지운다. 끝난 판단은 바로 한 번 지우고, 끝난 지 1분이
  * 지난 줄을 기동 1분 뒤와 그 뒤 10분마다 점검이 한 번 더 지운 뒤 지운 때를 적는다. run 이 아직 돌면 다음 점검으로 미룬다. 화면 요약과 답이 Hermes 쪽에 남지 않게 하려는 것이다(스펙 REQ25).
@@ -38,6 +42,7 @@ public class LoginJudgePurge {
     private final AgentService agents;
     private final AgentRuntimes runtimes;
     private final HermesSessionFilesClient files;
+    private final HermesProperties hermes;
     private final Clock clock;
 
 
@@ -81,6 +86,20 @@ public class LoginJudgePurge {
     }
 
 
+    /**
+     * 그 판단 실행이 돈 곳을 가리키는 에이전트다. 에이전트 없는 줄은 답 중 글 판단 실행이라 판정 profile 을 가리키는 값을 그 줄의 profile 이름으로 만든다
+     * (mid-turn-message 설계 「판단 호출」). 그냥 넘기면 사용자 글이 판정 profile 의 session 기록에 남는다.
+     */
+    private Optional<Agent> agentOf(AgentExecution execution) {
+        if (execution.agentId() != null) {
+            return agents.findById(execution.agentId());
+        }
+        String profile = execution.profileName();
+        return Optional.of(Agent.of(profile, profile, profile, hermes.profileBaseUrl(profile), CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD,
+            AgentVisibility.GROUP, null));
+    }
+
+
     /** 끝났는데 기록을 지우지 못한 판단 실행을 다시 지운다. 던지지 않는다. */
     @Scheduled(fixedDelayString = "PT10M", initialDelayString = "PT1M")
     public void sweep() {
@@ -88,7 +107,7 @@ public class LoginJudgePurge {
         try {
             for (Long id : judges.unpurged(clock.instant().minus(SETTLE), BATCH)) {
                 Optional<AgentExecution> execution = executions.findById(id);
-                Optional<Agent> agent = execution.map(AgentExecution::agentId).flatMap(agents::findById);
+                Optional<Agent> agent = execution.flatMap(this::agentOf);
                 if (execution.isEmpty() || agent.isEmpty() || !purge(execution.get(), agent.get())) {
                     left++;
                 }

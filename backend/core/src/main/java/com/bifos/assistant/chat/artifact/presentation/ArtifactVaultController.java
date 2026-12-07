@@ -1,12 +1,15 @@
 package com.bifos.assistant.chat.artifact.presentation;
 
 import com.bifos.assistant.chat.artifact.application.ArtifactAutoVault;
+import com.bifos.assistant.chat.artifact.application.ArtifactVaultBulkDeletion;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultContent;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultQuery;
 import com.bifos.assistant.chat.artifact.presentation.ArtifactVaultDtos.AutoVaultRetryRequest;
 import com.bifos.assistant.chat.artifact.presentation.ArtifactVaultDtos.AutoVaultStatusView;
+import com.bifos.assistant.chat.artifact.presentation.ArtifactVaultDtos.VaultBulkDeleteRequest;
+import com.bifos.assistant.chat.artifact.presentation.ArtifactVaultDtos.VaultBulkDeleteView;
 import com.bifos.assistant.chat.artifact.presentation.ArtifactVaultDtos.VaultItemView;
 import com.bifos.assistant.chat.artifact.presentation.ArtifactVaultDtos.VaultListView;
 import com.bifos.assistant.chat.artifact.presentation.ArtifactVaultDtos.VaultRequest;
@@ -47,13 +50,14 @@ public class ArtifactVaultController {
     private final ConversationAccess access;
     private final ArtifactAutoVault autoVault;
     private final ArtifactVaultFinder finder;
+    private final ArtifactVaultBulkDeletion bulkDeletion;
 
 
     /**
      * 「내 파일」 목록 한 쪽이다(스펙 workspace REQ10~REQ13, REQ17). 대화로 거를 때 그 대화가 내 것이 아니거나 지웠으면 없는 대화와 같은
      * 응답이다.
      *
-     * @param kind {@code IMAGE}, {@code DOCUMENT}, {@code TABLE}. 비면 전체다
+     * @param kind {@code IMAGE}, {@code FILE}, {@code DOCUMENT}, {@code TABLE}. 비면 전체다
      * @param q 찾을 낱말. 제목, 설명, 파일 경로, 대화 제목에서 찾는다
      * @param conversation 이 대화에서 나온 파일만 본다
      * @param before 앞 쪽의 {@code nextCursor}
@@ -153,6 +157,13 @@ public class ArtifactVaultController {
             .header("X-Content-Type-Options", "nosniff")
             .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
             .body(content.body());
+    }
+
+
+    /** 보관본마다 지우기 결과와 지우기를 마친 뒤의 용량을 준다. */
+    @PostMapping("/bulk-delete")
+    public VaultBulkDeleteView bulkDelete(@Valid @RequestBody VaultBulkDeleteRequest request) {
+        return VaultBulkDeleteView.of(bulkDeletion.delete(currentUser.require().id(), request.validatedIds()));
     }
 
 

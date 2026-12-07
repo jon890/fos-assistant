@@ -1,48 +1,64 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { describeFailure } from "@/components/error-message";
 import { MyFilePreview } from "@/components/files/my-file-preview";
-import { MyFileRow } from "@/components/files/my-file-row";
 import {
+  BulkDeleteDialog,
   ConversationFilter,
   DeleteFileDialog,
   FileFilters,
   ListState,
+  SelectionBar,
   UsageLine,
+  ViewTabs,
+  type FileTabKind,
 } from "@/components/files/my-files-parts";
+import { MyFilesGroups } from "@/components/files/my-files-groups";
+import {
+  MyFilesViewer,
+  resolveViewer,
+  type ViewerTarget,
+} from "@/components/files/my-files-viewer";
 import {
   useEndSentinel,
   useLinkedItem,
   useMyFiles,
 } from "@/components/files/use-my-files";
+import { storedView, useFilesView } from "@/components/files/use-files-view";
+import { useBackToClose } from "@/components/media/use-back-to-close";
 import {
+  bulkDeleteVaultItems,
   deleteVaultItem,
   VAULT_ERRORS,
+  type VaultBulkDeleteResult,
   type VaultItem,
-  type VaultKind,
 } from "@/lib/artifact-vault-api";
-import { displayName, groupByDate } from "@/lib/my-files";
+import { displayName, viewOfKind, type FilesView } from "@/lib/my-files";
+import { afterBulkDelete, type Selection } from "@/lib/my-files-selection";
 
 /** 검색 칸의 입력이 이만큼 멎으면 다시 읽는다. */
 const SEARCH_DELAY_MS = 300;
 
+const LIMIT_NOTICE = "한 번에 100개까지 지울 수 있어요";
+
 /**
- * 「내 파일」 이다(스펙 workspace REQ9~REQ18). 비서가 내준 파일을 넣은 시각의 최신순 한 목록으로 보인다.
+ * 「내 파일」 이다(스펙 workspace REQ9~REQ18, REQ22~REQ26). 위의 「사진」 과 「파일」 탭으로 나뉜다.
  *
- * <p>위에서 아래로 용량 한 줄, 검색 칸과 종류 고르기, 대화 필터 표시, 날짜 구분 아래의 줄이다. 목록 끝이 보이면 다음 쪽을 읽는다.
- * 대화의 「내 파일에서 보기」 는 주소의 `item` 으로 파일 하나를 가리키고, 그 파일의 미리보기를 연 채 연다.
+ * <p>사진 탭은 날짜 구분 아래 정사각 격자이고 누르면 큰 사진 보기가 열린다. 파일 탭은 줄 목록이고 누르면 미리보기가 열린다.
+ * 용량 줄, 검색 칸, 대화 필터는 두 탭이 함께 쓴다. 처음 탭은 이 기기에서 마지막으로 고른 탭이고, 없으면 사진 탭이다.
+ * 대화의 「내 파일에서 보기」 는 주소의 `item` 으로 파일 하나를 가리키고, 그 종류의 탭에서 큰 보기나 미리보기를 연 채 연다.
+ * 「선택」 으로 여러 개를 골라 한꺼번에 지운다.
  */
 export function MyFiles() {
   const params = useSearchParams();
-  const router = useRouter();
   const [now] = useState(() => new Date());
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
-  const [kind, setKind] = useState<VaultKind | null>(null);
+  const [fileKind, setFileKind] = useState<FileTabKind>("FILE");
   const [conversation, setConversation] = useState<{
     id: string;
     title: string;
@@ -50,31 +66,90 @@ export function MyFiles() {
   const [preview, setPreview] = useState<VaultItem | null>(null);
   // 미리보기를 연 줄의 단추다. Safari 는 눌러도 단추에 포커스를 주지 않아 activeElement 로 알 수 없다.
   const [opener, setOpener] = useState<HTMLElement | null>(null);
+  const [viewer, setViewer] = useState<ViewerTarget | null>(null);
+  const [linked, setLinked] = useState<VaultItem | null>(null);
   const [deleting, setDeleting] = useState<VaultItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const list = useMyFiles({ kind, q, conversation: conversation?.id ?? null });
-  const linked = Number(params.get("item"));
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Selection>([]);
+  const [selectNotice, setSelectNotice] = useState<string | null>(null);
+  const [bulkConfirm, setBulkConfirm] = useState(false);
+  const { view, linkedId, show, choose } = useFilesView(params);
+  const list = useMyFiles({
+    enabled: view !== null,
+    kind: view === "photos" ? "IMAGE" : fileKind,
+    q,
+    conversation: conversation?.id ?? null,
+  });
+  const items = list.items ?? [];
+
+  const closeViewer = useBackToClose(viewer !== null, () => {
+    setViewer(null);
+    setLinked(null);
+  });
+  const endSelecting = useBackToClose(selecting, () => {
+    setSelecting(false);
+    setSelected([]);
+    setSelectNotice(null);
+  });
+
+  function clearSelection() {
+    setSelected([]);
+    setSelectNotice(null);
+  }
 
   useEffect(() => {
-    const timer = setTimeout(() => setQ(text.trim()), SEARCH_DELAY_MS);
+    const next = text.trim();
+    if (next === q) return;
+    const timer = setTimeout(() => {
+      // 목록에 쓰는 낱말이 바뀔 때만 고른 것을 비운다(스펙 workspace DECISION40).
+      setSelected([]);
+      setSelectNotice(null);
+      setQ(next);
+    }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [text]);
+  }, [text, q]);
 
+  // 링크로 연 탭은 마지막 탭으로 적지 않는다(스펙 workspace DECISION42).
   useLinkedItem(
-    linked,
+    linkedId,
     (item) => {
-      setOpener(null);
-      setPreview(item);
+      const target = viewOfKind(item.kind);
+      show(target);
+      if (target === "photos") {
+        setLinked(item);
+        setViewer({ id: item.id });
+      } else {
+        setOpener(null);
+        setPreview(item);
+      }
     },
-    setNotice,
+    (message) => {
+      setNotice(message);
+      show(storedView() ?? "photos");
+    },
   );
   const sentinel = useEndSentinel(list.nextCursor, list.loadMore);
 
-  function closePreview() {
-    setPreview(null);
-    if (params.get("item") !== null)
-      router.replace("/files", { scroll: false });
+  function chooseView(next: FilesView) {
+    if (next === view) return;
+    clearSelection();
+    choose(next);
+  }
+
+  /** 큰 보기에서 지운 뒤 다음 사진, 마지막이었으면 앞 사진, 남은 사진이 없으면 닫는다(스펙 workspace DECISION41). */
+  function afterViewerDelete(id: number) {
+    if (viewer === null) return;
+    const { photos, index, single } = resolveViewer(viewer, items, linked);
+    if (photos[index]?.id !== id) return;
+    const remaining = photos.length - 1;
+    if (single || (remaining === 0 && !list.hasMore)) {
+      closeViewer();
+      return;
+    }
+    setViewer({ index });
+    if (index >= remaining && list.hasMore) void list.loadMore();
   }
 
   async function confirmDelete() {
@@ -86,7 +161,8 @@ export function MyFiles() {
         setNotice(await describeFailure(response, VAULT_ERRORS));
         return;
       }
-      if (preview?.id === deleting.id) closePreview();
+      if (preview?.id === deleting.id) setPreview(null);
+      afterViewerDelete(deleting.id);
       await list.removed(deleting.id);
       setDeleting(null);
     } catch {
@@ -96,22 +172,65 @@ export function MyFiles() {
     }
   }
 
-  const filtered = q !== "" || kind !== null || conversation !== null;
+  async function confirmBulkDelete() {
+    setBusy(true);
+    try {
+      const response = await bulkDeleteVaultItems([...selected]);
+      if (!response.ok) {
+        setSelectNotice("지우지 못했어요. 다시 지워 주세요");
+        return;
+      }
+      const result = (await response.json()) as VaultBulkDeleteResult;
+      list.removedMany(result.deleted, result);
+      const left = afterBulkDelete(selected, result.deleted);
+      setSelected(left);
+      if (result.failed.length > 0)
+        setSelectNotice(
+          `${result.failed.length}개는 지우지 못했어요. 다시 지워 주세요`,
+        );
+      else endSelecting();
+    } catch {
+      setSelectNotice("지우지 못했어요. 다시 지워 주세요");
+    } finally {
+      setBusy(false);
+      setBulkConfirm(false);
+    }
+  }
+
+  const photos = view === "photos";
+  const filtered =
+    q !== "" || conversation !== null || (!photos && fileKind !== "FILE");
   return (
     <div className="flex min-w-0 gap-4" data-testid="my-files">
       <div className="min-w-0 flex-1 space-y-3">
+        <ViewTabs
+          view={view}
+          selecting={selecting}
+          canSelect={items.length > 0}
+          onView={chooseView}
+          onSelecting={(next) => {
+            if (next) setSelecting(true);
+            else endSelecting();
+          }}
+        />
         {list.usage ? <UsageLine usage={list.usage} /> : null}
         <FileFilters
           text={text}
-          kind={kind}
+          kind={photos ? null : fileKind}
           onText={setText}
-          onKind={setKind}
+          onKind={(next) => {
+            if (next !== fileKind) clearSelection();
+            setFileKind(next);
+          }}
         />
         {conversation ? (
           <ConversationFilter
             id={conversation.id}
             title={conversation.title}
-            onClear={() => setConversation(null)}
+            onClear={() => {
+              clearSelection();
+              setConversation(null);
+            }}
           />
         ) : null}
         {notice ? (
@@ -121,37 +240,33 @@ export function MyFiles() {
         ) : null}
         <ListState
           failure={list.failure}
-          items={list.items}
+          items={view === null ? null : list.items}
           filtered={filtered}
+          photos={photos}
           onRetry={list.retry}
         />
-        {groupByDate(list.items ?? [], now).map(({ group, items }) => (
-          <section
-            key={group.key}
-            aria-label={group.label}
-            data-testid="my-files-group"
-          >
-            <h2 className="mb-2 text-sm font-medium text-muted-foreground">
-              {group.label}
-            </h2>
-            <ul className="space-y-2">
-              {items.map((item) => (
-                <MyFileRow
-                  key={item.id}
-                  item={item}
-                  now={now}
-                  selected={preview?.id === item.id}
-                  onOpen={(button) => {
-                    setOpener(button);
-                    setPreview(item);
-                  }}
-                  onConversation={(id, title) => setConversation({ id, title })}
-                  onDelete={() => setDeleting(item)}
-                />
-              ))}
-            </ul>
-          </section>
-        ))}
+        <MyFilesGroups
+          items={items}
+          now={now}
+          photos={photos}
+          selecting={selecting}
+          selected={selected}
+          previewId={preview?.id ?? null}
+          onSelected={(next, limited) => {
+            setSelected(next);
+            setSelectNotice(limited ? LIMIT_NOTICE : null);
+          }}
+          onOpenPhoto={(item) => setViewer({ id: item.id })}
+          onOpenRow={(item, button) => {
+            setOpener(button);
+            setPreview(item);
+          }}
+          onConversation={(id, title) => {
+            clearSelection();
+            setConversation({ id, title });
+          }}
+          onDelete={setDeleting}
+        />
         {list.hasMore ? (
           <div ref={sentinel} className="flex flex-col items-center gap-2 py-2">
             {list.moreFailed ? (
@@ -170,14 +285,34 @@ export function MyFiles() {
             </Button>
           </div>
         ) : null}
+        {selecting ? (
+          <SelectionBar
+            count={selected.length}
+            message={selectNotice}
+            onDelete={() => setBulkConfirm(true)}
+          />
+        ) : null}
       </div>
       {preview ? (
         <MyFilePreview
           key={preview.id}
           item={preview}
           opener={opener}
-          onClose={closePreview}
+          onClose={() => setPreview(null)}
           onDelete={() => setDeleting(preview)}
+        />
+      ) : null}
+      {viewer ? (
+        <MyFilesViewer
+          target={viewer}
+          items={items}
+          linked={linked}
+          hasMore={list.hasMore}
+          now={now}
+          onTarget={setViewer}
+          onLoadMore={() => void list.loadMore()}
+          onDelete={setDeleting}
+          onClose={closeViewer}
         />
       ) : null}
       {deleting ? (
@@ -186,6 +321,14 @@ export function MyFiles() {
           busy={busy}
           onCancel={() => setDeleting(null)}
           onConfirm={() => void confirmDelete()}
+        />
+      ) : null}
+      {bulkConfirm ? (
+        <BulkDeleteDialog
+          count={selected.length}
+          busy={busy}
+          onCancel={() => setBulkConfirm(false)}
+          onConfirm={() => void confirmBulkDelete()}
         />
       ) : null}
     </div>

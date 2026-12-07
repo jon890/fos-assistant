@@ -1,5 +1,7 @@
 package com.bifos.assistant.finishedwork.application;
 
+import com.bifos.assistant.chat.artifact.application.MessageFiles;
+import com.bifos.assistant.chat.artifact.application.dto.MessageFile;
 import com.bifos.assistant.chat.conversation.application.AnswerTexts;
 import com.bifos.assistant.chat.conversation.application.ConversationFacts;
 import com.bifos.assistant.connector.approval.application.FinishedApprovals;
@@ -62,6 +64,7 @@ public class FinishedWorkService {
     private final FirstExecutions firstExecutions;
     private final ConversationFacts conversations;
     private final AnswerTexts answers;
+    private final MessageFiles messageFiles;
     private final ServiceTimeProperties serviceTime;
     private final Clock clock;
 
@@ -104,7 +107,7 @@ public class FinishedWorkService {
         FinishedItems items = new FinishedItems(zone, from, to, roots, executions.attendedRoots(Set.copyOf(roots.values())),
             conversations.of(user.id(), conversationIds),
             conversations.byPublicIds(user.id(), writes.stream().map(SettledWorkLog::conversationPublicId).toList()),
-            results(cards));
+            results(cards), files(user, cards, from, to));
         return new FinishedWorkView(today, firstDay, end.minusDays(1), earlier(user, from),
             items.build(cards, closed, ended, writes));
     }
@@ -140,6 +143,41 @@ public class FinishedWorkService {
                     }
                 });
             });
+        return found;
+    }
+
+
+    /**
+     * 끝난 카드마다 결과를 전한 답의 결과물 파일이다. 열쇠는 카드 열쇠다. 결과 답이 실행이면 그 실행의 답, 결과 도착 알림 줄이면 그 뒤 같은 대화의 첫 답이다
+     * (work-tree 설계 「결과물 파일」). 범위 안에 끝난 카드만 읽는다. 그 대화의 지난 카드까지 알림 줄마다 질의하지 않으려는 것이다. 파일이 없는 카드는 맵에 없다.
+     */
+    private Map<String, List<MessageFile>> files(CurrentUser user, List<FinishedTaskCard> cards, Instant from, Instant to) {
+        Map<String, Long> answerOf = new HashMap<>();
+        cards.stream()
+            .filter(card -> card.finishedAt() != null && !card.finishedAt().isBefore(from) && card.finishedAt().isBefore(to))
+            .filter(card -> card.resultMessageId() != null || card.resultExecutionId() != null)
+            .collect(Collectors.groupingBy(FinishedTaskCard::conversationId))
+            .forEach((conversationId, done) -> {
+                Map<Long, Long> byExecution = answers.answerIdsOfExecutions(conversationId,
+                    done.stream().filter(card -> card.resultMessageId() == null).map(FinishedTaskCard::resultExecutionId).toList());
+                Map<Long, Long> byNotice = answers.firstAnswerIdsAfter(conversationId,
+                    done.stream().map(FinishedTaskCard::resultMessageId).toList());
+                done.forEach(card -> {
+                    Long answer = card.resultMessageId() != null ? byNotice.get(card.resultMessageId())
+                        : byExecution.get(card.resultExecutionId());
+                    if (answer != null) {
+                        answerOf.put(card.key(), answer);
+                    }
+                });
+            });
+        Map<Long, List<MessageFile>> byMessage = messageFiles.of(user.id(), answerOf.values());
+        Map<String, List<MessageFile>> found = new HashMap<>();
+        answerOf.forEach((key, messageId) -> {
+            List<MessageFile> its = byMessage.get(messageId);
+            if (its != null) {
+                found.put(key, its);
+            }
+        });
         return found;
     }
 }

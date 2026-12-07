@@ -11,7 +11,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 한 대화 안에서 실행이나 메시지 번호로 답 본문을 읽는다. 완료한 일이 맡긴 일의 결과 한 줄을 만들 때 쓴다. 부르는 쪽이 대화 주인을 확인했다. */
+/**
+ * 한 대화 안에서 실행이나 메시지 번호로 답 본문과 답 메시지를 읽는다. 완료한 일이 맡긴 일의 결과 한 줄과 결과물 파일을 고를 때 쓴다. 부르는 쪽이 대화 주인을
+ * 확인했다.
+ */
 @Service
 @RequiredArgsConstructor
 public class AnswerTexts {
@@ -40,6 +43,33 @@ public class AnswerTexts {
         if (!present.isEmpty()) {
             messages.findByConversationIdAndIdIn(conversationId, present).forEach(message -> found.put(message.id(), message.content()));
         }
+        return found;
+    }
+
+
+    /** 실행마다 그 실행이 남긴 가장 늦은 답의 메시지 번호다. 답이 없는 실행은 맵에 없다. */
+    @Transactional(readOnly = true)
+    public Map<Long, Long> answerIdsOfExecutions(Long conversationId, Collection<Long> executionIds) {
+        List<Long> present = executionIds.stream().filter(Objects::nonNull).distinct().toList();
+        Map<Long, Long> found = new HashMap<>();
+        if (!present.isEmpty()) {
+            messages.findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(conversationId, present, MessageRole.ASSISTANT)
+                .forEach(message -> found.put(message.executionId(), message.id()));
+        }
+        return found;
+    }
+
+
+    /**
+     * 메시지 번호마다 그 뒤 같은 대화의 첫 답 메시지 번호다. 결과 도착 알림 줄에는 파일이 묶이지 않고 결과를 전하는 다음 답에 묶이기 때문이다
+     * (docs/features/agent/work-tree/design.md 의 「결과물 파일」). 뒤에 답이 없으면 맵에 없다. 번호마다 한 번 읽는다.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, Long> firstAnswerIdsAfter(Long conversationId, Collection<Long> messageIds) {
+        Map<Long, Long> found = new HashMap<>();
+        messageIds.stream().filter(Objects::nonNull).distinct().forEach(id -> messages
+            .findFirstByConversationIdAndIdGreaterThanAndRoleOrderByIdAsc(conversationId, id, MessageRole.ASSISTANT)
+            .ifPresent(answer -> found.put(id, answer.id())));
         return found;
     }
 }

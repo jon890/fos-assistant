@@ -133,6 +133,13 @@ public class MemoryController {
     }
 
 
+    /** 출처별 지우기로 지운 뒤 아직 되돌릴 수 있는 요청자의 줄이다. 화면을 다시 열어도 되돌리기 줄을 보이는 데 쓴다. */
+    @GetMapping("/forget-by-provenance")
+    public ForgetByProvenanceView undoableByProvenance() {
+        return ForgetByProvenanceView.of(forgetting.undoableByProvenance(currentUser.require()));
+    }
+
+
     @PostMapping("/forget-by-provenance/undo")
     public ForgetByProvenanceView undoForgetByProvenance(@Valid @RequestBody UndoForgetByProvenanceRequest request) {
         return ForgetByProvenanceView.of(forgetting.undoByProvenance(currentUser.require(), request.ids()));
