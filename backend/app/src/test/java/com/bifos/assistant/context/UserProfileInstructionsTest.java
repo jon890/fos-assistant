@@ -79,8 +79,14 @@ class UserProfileInstructionsTest {
             .with(UserProfileField.WORK, Slot.confirmed(new Work("가".repeat(UserProfileValues.WORK_MAX), "가".repeat(UserProfileValues.WORK_MAX))));
 
         String section = sectionOf(longest, UserProfileProgress.empty(), InstructionScope.CONVERSATION).strip();
+        // 물어볼 수 있는 빈 칸 줄은 빈 칸에만 붙는다. 가장 긴 값 넷과 건너뛴 빈 칸 하나가 함께인 구역도 상한 안이어야 한다
+        UserProfileProgress skippedAll = new UserProfileProgress(null,
+            new UserProfileProgress.Onboarding(List.of(), List.of("name", "tone", "place", "dates", "work"), 0, List.of()), null);
+        String withAskable = sectionOf(longest.with(UserProfileField.TONE, null), skippedAll, InstructionScope.CONVERSATION).strip();
 
         assertThat(section.codePointCount(0, section.length())).isLessThanOrEqualTo(UserProfileInstructions.MAX_CHARS);
+        assertThat(withAskable).contains("물어볼 수 있는 빈 칸: 말투");
+        assertThat(withAskable.codePointCount(0, withAskable.length())).isLessThanOrEqualTo(UserProfileInstructions.MAX_CHARS);
     }
 
 

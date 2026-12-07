@@ -1,10 +1,10 @@
 package com.bifos.assistant.context;
 
+import com.bifos.assistant.context.application.UserProfileInstructions;
 import com.bifos.assistant.testsupport.TestContextAssemblers;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
 import com.bifos.assistant.memory.MemoryEmbeddingRows;
 import com.bifos.assistant.context.application.ContextAssembler;
-import com.bifos.assistant.context.application.UserProfileInstructions;
 import com.bifos.assistant.context.application.MemorySearchSection;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.dto.ContextItem;

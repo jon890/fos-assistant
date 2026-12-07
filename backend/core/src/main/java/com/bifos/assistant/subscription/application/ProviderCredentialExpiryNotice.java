@@ -1,10 +1,10 @@
 package com.bifos.assistant.subscription.application;
 
-import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
 import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;

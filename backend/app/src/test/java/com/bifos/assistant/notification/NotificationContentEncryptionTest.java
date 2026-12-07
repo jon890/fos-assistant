@@ -1,10 +1,10 @@
 package com.bifos.assistant.notification;
 
-import com.bifos.assistant.notification.domain.NoticeBody;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.infra.NotificationRepository;

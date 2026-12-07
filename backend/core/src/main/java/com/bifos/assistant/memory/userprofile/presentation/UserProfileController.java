@@ -70,14 +70,14 @@ public class UserProfileController {
     @PostMapping("/onboarding/visit")
     public OnboardingView visit() {
         Long userId = currentUser.require().id();
-        return OnboardingView.from(profiles.read(userId).active(), onboarding.visit(userId));
+        return OnboardingView.from(profiles.progress(userId).active(), onboarding.visit(userId));
     }
 
 
     @GetMapping("/onboarding")
     public OnboardingView onboarding() {
         Long userId = currentUser.require().id();
-        return OnboardingView.from(profiles.read(userId).active(), onboarding.current(userId));
+        return OnboardingView.from(profiles.progress(userId).active(), onboarding.current(userId));
     }
 
 

@@ -1,6 +1,5 @@
 package com.bifos.assistant.proactive.check.application;
 
-import com.bifos.assistant.notification.domain.NoticeBody;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -15,6 +14,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.chat.nextturn.application.RoomNotices;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;

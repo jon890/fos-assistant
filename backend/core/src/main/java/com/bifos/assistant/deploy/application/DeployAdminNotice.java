@@ -1,7 +1,7 @@
 package com.bifos.assistant.deploy.application;
 
-import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.user.application.port.SignInRevocation;

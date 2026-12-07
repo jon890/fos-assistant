@@ -1,5 +1,6 @@
 package com.bifos.assistant.context.eval;
 
+import com.bifos.assistant.context.application.UserProfileInstructions;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -9,7 +10,6 @@ import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.ContextAssembler;
-import com.bifos.assistant.context.application.UserProfileInstructions;
 import com.bifos.assistant.context.config.ContextProperties;
 import com.bifos.assistant.context.application.MemorySearchSection;
 import com.bifos.assistant.context.config.MemorySearchSectionProperties;

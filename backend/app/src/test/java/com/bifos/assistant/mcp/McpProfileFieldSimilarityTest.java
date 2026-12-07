@@ -9,10 +9,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
+import com.bifos.assistant.mcp.application.McpKnowledgeTools;
 import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.application.McpSimilarTopics;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.MemoryRelevance;
 import com.bifos.assistant.memory.application.MemoryService;
@@ -110,6 +112,21 @@ class McpProfileFieldSimilarityTest {
 
         assertThat(textOf(result)).contains("status=profile_field");
         verify(captures, never()).remember(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("knowledge_write 로 이미 있는 지식 문서를 고칠 때도 프로필 칸 글이면 고치지 않고 돌려보낸다")
+    void knowledgeUpdateRefuses() {
+        MemoryService memories = mock(MemoryService.class);
+        when(memories.accessOf(anyLong())).thenReturn(MemoryAccess.of(Set.of("core")));
+        KnowledgeDocuments knowledge = mock(KnowledgeDocuments.class);
+        McpKnowledgeTools tools = new McpKnowledgeTools(knowledge, memories, topics, mock(McpCaptureJudge.class));
+
+        Map<String, Object> result = tools.write(caller, null, "커리어: 현재 경력", "지금 다니는 회사는 오름회사이고 직업은 백엔드 개발자다", "지금 회사 오름회사, 직업 백엔드 개발자", 40L);
+
+        assertThat(textOf(result)).contains("status=profile_field").contains("직업과 회사");
+        verify(knowledge, never()).write(any(), any());
     }
 
 

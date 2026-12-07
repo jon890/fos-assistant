@@ -42,7 +42,7 @@ public class UserProfileOnboarding {
     /** 횟수를 올리지 않고 지금 상태를 낸다. 띄우지 않고, 남은 단계가 있으면 띠를 보인다. */
     @Transactional(readOnly = true)
     public Visit current(Long userId) {
-        UserProfileProgress progress = profiles.read(userId).progress();
+        UserProfileProgress progress = profiles.progress(userId);
         if (!progress.active()) {
             return new Visit(List.of(), false, false, progress.onboarding());
         }

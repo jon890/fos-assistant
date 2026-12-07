@@ -57,6 +57,13 @@ public class UserProfileService {
     }
 
 
+    /** 진행 상태만 읽는다. 프로필 글을 풀지 않으므로 복호화 실패와 상관없이 온보딩 판정을 낸다. */
+    @Transactional(readOnly = true)
+    public UserProfileProgress progress(Long userId) {
+        return UserProfileCodec.decodeProgress(repository.findProgress(userId).orElse(null));
+    }
+
+
     /** 그 사용자의 프로필이 켜졌는가. 진행 상태만 읽는다. 읽지 못하면 꺼진 것으로 본다. */
     @Transactional(readOnly = true)
     public boolean active(Long userId) {

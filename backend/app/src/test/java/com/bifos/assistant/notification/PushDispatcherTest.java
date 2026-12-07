@@ -1,12 +1,12 @@
 package com.bifos.assistant.notification;
 
-import com.bifos.assistant.notification.domain.NoticeBody;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.application.PushDeviceService;
 import com.bifos.assistant.notification.application.dto.PushRegistration;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.PushDevice;
 import com.bifos.assistant.notification.domain.PushDevices;
 import com.bifos.assistant.notification.domain.type.NotificationKind;

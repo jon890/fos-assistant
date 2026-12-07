@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.action.application;
 
-import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
@@ -20,6 +19,7 @@ import com.bifos.assistant.connector.action.application.dto.ControlPlaneApproval
 import com.bifos.assistant.connector.action.application.port.ControlPlaneActionRunner;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
