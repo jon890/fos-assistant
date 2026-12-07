@@ -2,6 +2,8 @@ package com.bifos.assistant.browser.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
@@ -27,6 +29,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,6 +62,8 @@ class UserBrowserRevivalTest {
     private UserBrowserService service;
     private UserBrowserRevival revival;
     private BrowserLoginHold loginHold;
+    /** 끄기가 먼저 닫는 화면이다. 끄는 도중을 붙잡으려고 대역을 쓴다. */
+    private BrowserScreens screens;
 
 
     @BeforeEach
@@ -69,6 +74,7 @@ class UserBrowserRevivalTest {
         probes.set(0);
         probe = address -> runtime.containers().keySet().stream().noneMatch(refusing::contains);
         loginHold = new BrowserLoginHold();
+        screens = mock(BrowserScreens.class);
         service = service();
         revival = new UserBrowserRevival(service, repository, runtime, address -> {
             probes.incrementAndGet();
@@ -192,6 +198,36 @@ class UserBrowserRevivalTest {
 
 
     @Test
+    @DisplayName("되살리기가 끄는 동안 넘겨받기가 쓰는 사용자 잠금을 쥐고 있어 사람이 그 사이에 넘겨받지 못한다")
+    void holdsUserLockWhileStopping() {
+        service.create(USER);
+        service.start(USER);
+        refusing.add("c1");
+        AtomicBoolean entered = new AtomicBoolean();
+        AtomicBoolean checked = new AtomicBoolean();
+        // 끄기가 화면을 닫는 순간 다른 스레드가 같은 사용자 잠금을 잡으려 한다. 끄기가 끝나기 전에는 잡지 못해야 한다
+        doAnswer(invocation -> {
+            if (checked.compareAndSet(false, true)) {
+                Thread other = new Thread(() -> loginHold.exclusive(USER, () -> {
+                    entered.set(true);
+                    return null;
+                }));
+                other.start();
+                other.join(200);
+                assertThat(entered).as("끄는 동안 다른 스레드가 사용자 잠금에 들어갔다").isFalse();
+            }
+            return null;
+        }).when(screens).close(anyLong());
+
+        ReachableBrowser reached = revival.ensureReachable(USER);
+
+        assertThat(checked).as("끄기가 화면을 닫았다").isTrue();
+        assertThat(reached.restarted()).isTrue();
+        assertThat(runtime.containers()).containsOnlyKeys("c2");
+    }
+
+
+    @Test
     @DisplayName("Control Plane 이 로그인 칸을 채우는 중이면 CDP 가 답하지 않아도 끄지 않는다")
     void leavesBrowserDuringLoginFill() {
         service.create(USER);
@@ -298,13 +334,7 @@ class UserBrowserRevivalTest {
             address -> probe.ready(address),
             LiveProperties.fixed(BrowserProperties.class, properties),
             Clock.systemUTC(),
-            new BrowserScreens(
-                new FakeCdp(),
-                new FakeCdp(),
-                new BrowserUsage(),
-                new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), mock(BrowserHumanHold.class),
-                () -> Duration.ofMinutes(30),
-                Duration.ofSeconds(2)),
+            screens,
             mock(BrowserHumanHold.class),
             loginHold,
             (userId, endpoint) -> {

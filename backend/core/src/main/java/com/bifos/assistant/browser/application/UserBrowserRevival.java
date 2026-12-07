@@ -115,18 +115,21 @@ public class UserBrowserRevival {
 
     /**
      * 줄이 아직 그 컨테이너로 {@code RUNNING} 이면 읽은 버전으로 끈다. 다른 호출이 이미 바꿨으면 그대로 둔다. 확인하는 사이 사람이 쥐었거나 로그인 칸을
-     * 채우기 시작했으면 끄지 않는다. 사람 잠금은 버전을 올리지 않으므로 끄기 직전에 다시 읽어 본다.
+     * 채우기 시작했으면 끄지 않는다.
+     *
+     * <p>사람 잠금은 줄의 버전을 올리지 않아 낙관적 잠금이 막지 못한다. 그래서 다시 읽기와 끄기를 사람 잠금이 쓰는 사용자 잠금
+     * ({@link BrowserLoginHold#exclusive}) 하나 안에서 한다. 넘겨받기는 끄기 전에 끝나 다시 읽을 때 보이거나, 끈 뒤에 와서 켜져 있지 않다고 거절된다.
      */
     private void stopIfStill(UserBrowser dead) {
         for (int attempt = 0; attempt < STOP_ATTEMPTS; attempt++) {
-            Optional<UserBrowser> current = revivable(dead.userId())
-                .filter(browser -> Objects.equals(browser.id(), dead.id()))
-                .filter(browser -> Objects.equals(browser.containerId(), dead.containerId()));
-            if (current.isEmpty()) {
-                return;
-            }
             try {
-                browsers.halt(current.get());
+                loginHold.exclusive(dead.userId(), () -> {
+                    revivable(dead.userId())
+                        .filter(browser -> Objects.equals(browser.id(), dead.id()))
+                        .filter(browser -> Objects.equals(browser.containerId(), dead.containerId()))
+                        .ifPresent(browsers::halt);
+                    return null;
+                });
                 return;
             } catch (ApiException ex) {
                 if (ex.code() != ErrorCode.BROWSER_BUSY) {
