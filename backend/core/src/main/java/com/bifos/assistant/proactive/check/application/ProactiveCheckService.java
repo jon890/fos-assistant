@@ -2,6 +2,7 @@ package com.bifos.assistant.proactive.check.application;
 
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.proactive.check.application.dto.ProactiveCheckEnded;
+import com.bifos.assistant.memory.application.MemoryOrganizing;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
@@ -93,6 +94,7 @@ public class ProactiveCheckService {
     private final TransactionTemplate transactions;
     private final BackgroundTasks backgroundTasks;
     private final ServiceTimeProperties serviceTime;
+    private final MemoryOrganizing organizing;
 
 
     /**
@@ -181,17 +183,12 @@ public class ProactiveCheckService {
     }
 
 
-    /**
-     * 하루 정리를 새 점검 자리에서 읽기 경계로 연다(ADR-20261204 / memory-job-runs). 그 collection 하나만 기억 도구로 다루고, 답, 보고, 실패 알림 줄을 남기지
-     * 않는다. 바쁘면 {@code USER_BUSY} 나 {@code CONVERSATION_BUSY} 로 거절한다. collection 은 살펴보기 줄과 같은 트랜잭션에서 적는다.
-     */
+    /** 하루 정리를 처음 채우기처럼 새 점검 자리에서 읽기 경계로 연다. collection 은 살펴보기 줄과 같은 트랜잭션에서 적는다(ADR-20261204 / memory-job-runs). */
     public void startMemoryOrganize(CurrentUser user, String primaryCode, String collection, Consumer<ProactiveCheck> beforeRun) {
         Agent agent = agents.requireStartable(user, primaryCode);
         requireReady(readiness.checkEvent());
-        open(user, agent, CheckTrigger.MEMORY_ORGANIZE, check -> {
-            check.recordTargetCollection(collection);
-            beforeRun.accept(check);
-        }, null, List.of(), BriefingContext.EMPTY);
+        Consumer<ProactiveCheck> recorded = check -> check.recordTargetCollection(collection);
+        open(user, agent, CheckTrigger.MEMORY_ORGANIZE, recorded.andThen(beforeRun), null, List.of(), BriefingContext.EMPTY);
     }
 
 
@@ -497,6 +494,7 @@ public class ProactiveCheckService {
             clock,
             backgroundTasks,
             serviceTime,
-            transactions);
+            transactions,
+            organizing);
     }
 }

@@ -44,6 +44,19 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
     List<ProactiveCheck> findByUserIdAndTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(Long userId, CheckTrigger trigger, Instant since);
 
 
+    /** 그 계기와 상태의 살펴보기다. 하루 정리 실행기가 도는 줄을 본다. */
+    List<ProactiveCheck> findByTriggerAndStatusOrderByIdAsc(CheckTrigger trigger, CheckStatus status);
+
+
+    /** 그 계기의 그 시각부터 시작한 살펴보기다. 하루 정리 실행기가 그날 끝난 줄을 마무리한다. */
+    List<ProactiveCheck> findByTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(CheckTrigger trigger, Instant since);
+
+
+    /** 그 사용자, 그 collection 의 그 계기와 상태의 마지막 살펴보기다. 하루 정리가 마지막으로 성공한 정리를 찾는다. */
+    Optional<ProactiveCheck> findFirstByUserIdAndTriggerAndTargetCollectionAndStatusOrderByIdDesc(
+        Long userId, CheckTrigger trigger, String targetCollection, CheckStatus status);
+
+
     /** 그 루트 실행의 살펴보기가 그 계기 가운데 하나인가. 기억 작업 트리를 가린다. */
     boolean existsByRootExecutionIdAndTriggerIn(Long rootExecutionId, Collection<CheckTrigger> triggers);
 

@@ -116,6 +116,29 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
     int restoreProposalDedupKey(@Param("id") Long id, @Param("dedupKey") String dedupKey);
 
 
+    /** 그 사용자의 개인 줄이 있는 collection 이다. 하루 정리가 정리할 collection 을 고른다. */
+    @Query("select distinct m.collection from Memory m where m.ownerUserId = :userId"
+        + " and m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER")
+    List<String> findPersonalCollections(@Param("userId") Long userId);
+
+
+    /** 그 사용자의 그 collection 개인 줄 번호다. 하루 정리의 코드 단계와 남은 제안 처리가 훑는다. */
+    @Query("select m.id from Memory m where m.ownerUserId = :userId and m.collection = :collection"
+        + " and m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER order by m.id")
+    List<Long> findPersonalIdsIn(@Param("userId") Long userId, @Param("collection") String collection);
+
+
+    /** 그 사용자의 그 collection 에서 그 시각 뒤에 바뀐 받아들인 개인 줄이 있는가. 하루 정리가 그날 다시 볼지 정한다. */
+    @Query("select count(m) > 0 from Memory m where m.ownerUserId = :userId and m.collection = :collection"
+        + " and m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER"
+        + " and m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.ACCEPTED and m.updatedAt > :since")
+    boolean existsChangedSince(@Param("userId") Long userId, @Param("collection") String collection, @Param("since") Instant since);
+
+
+    /** 그 사용자의 그 collection 에 그 상태의 개인 줄이 있는가. 하루 정리가 남은 제안을 본다. */
+    boolean existsByOwnerUserIdAndCollectionAndScopeAndStatus(Long ownerUserId, String collection, MemoryScope scope, MemoryStatus status);
+
+
     /** 그 사용자의 개인 기억 번호다. 사용자 정리가 딸린 줄을 지우는 데 쓴다(ADR-20261101 / user-purge). */
     @Query("select m.id from Memory m where m.ownerUserId = :userId and m.scope = :scope")
     List<Long> findIdsByOwnerAndScope(@Param("userId") Long userId, @Param("scope") MemoryScope scope);
