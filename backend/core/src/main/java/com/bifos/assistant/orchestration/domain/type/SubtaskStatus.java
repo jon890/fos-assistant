@@ -23,6 +23,16 @@ public enum SubtaskStatus {
     STOPPED;
 
 
+    /**
+     * 뒤에 이어지는 줄이 앞 줄로 보는 상태다. 로그인 넘기기의 「그만할래요」 로 그 줄만 그만뒀으면({@code continue_dependents}) 뒤 줄이 그 줄을 끝난
+     * 앞 작업으로 보고 시작하도록 {@link #SUCCEEDED} 로 본다. 뒤 줄은 그 앞 작업의 결과 없이 할 수 있는 만큼 한다
+     * (docs/features/browser/in-chat-login/design.md 의 「PR8 로그인에서 기다리던 작업만 그만두기」).
+     */
+    public static SubtaskStatus forDependents(SubtaskStatus status, boolean continueDependents) {
+        return status == STOPPED && continueDependents ? SUCCEEDED : status;
+    }
+
+
     /** 끝 상태인가. 사람의 고침으로 다시 하는 경우 말고는 바뀌지 않는다. */
     public boolean terminal() {
         return this == SUCCEEDED || this == FAILED || this == SKIPPED || this == STOPPED;

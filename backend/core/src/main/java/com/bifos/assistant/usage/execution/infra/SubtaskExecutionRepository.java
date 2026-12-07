@@ -2,6 +2,7 @@ package com.bifos.assistant.usage.execution.infra;
 
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -25,6 +26,12 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "update agent_execution set subtask_id = :subtaskId where id = :id and subtask_id is null", nativeQuery = true)
     int assign(@Param("id") Long executionId, @Param("subtaskId") Long subtaskId);
+
+
+    /** 일로 올린 실행과 그 자손 가운데 번호가 없는 줄에만 적는다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "update agent_execution set subtask_id = :subtaskId where id in (:ids) and subtask_id is null", nativeQuery = true)
+    int assignAll(@Param("ids") Collection<Long> executionIds, @Param("subtaskId") Long subtaskId);
 
 
     /** 그 하위 작업에 딸린 {@code RUNNING} 실행 줄 수다. 하위 작업 자신과 그 아래 실행을 함께 센다. */
@@ -55,9 +62,12 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
      * 못했으므로 기준이 아니다. 없으면 null 이다.
      */
     @Query(value = """
-            select e.* from agent_execution e left join agent_execution p on p.id = e.parent_execution_id
+            select e.* from agent_execution e join delegated_subtask s on s.id = e.subtask_id
+            left join agent_execution p on p.id = e.parent_execution_id
             where e.subtask_id = :subtaskId and e.status = 'SUCCEEDED'
-              and (p.id is null or p.subtask_id is null or p.subtask_id <> :subtaskId)
+              and (p.subtask_id is null or p.subtask_id <> :subtaskId)
+              and (e.parent_execution_id is not null or s.origin_execution_id is not null or s.question_message_id is not null
+                   or e.hermes_session_id = s.correlation_session_id)
             order by e.id desc limit 1
             """, nativeQuery = true)
     AgentExecution findLastSucceededOwn(@Param("subtaskId") Long subtaskId);
@@ -92,8 +102,12 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
      * 결과를 넘긴다.
      */
     @Query(value = """
-            select e.* from agent_execution e join agent_execution p on p.id = e.parent_execution_id
-            where e.subtask_id = :subtaskId and p.subtask_id = :subtaskId and e.started_at > :since
+            select e.* from agent_execution e join delegated_subtask s on s.id = e.subtask_id
+            left join agent_execution p on p.id = e.parent_execution_id
+            where e.subtask_id = :subtaskId and e.started_at >= :since
+              and (p.subtask_id = :subtaskId or
+                   e.parent_execution_id is null and s.origin_execution_id is null and s.question_message_id is null
+                   and e.hermes_session_id <> s.correlation_session_id)
               and e.asked_at is null and e.browser_wait_at is null
               and (e.status = 'SUCCEEDED' or e.status = 'FAILED' and (e.error_code is null or e.error_code <> 'HERMES_BUSY'))
               and exists (select 1 from agent_execution a

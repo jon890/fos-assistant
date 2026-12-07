@@ -28,6 +28,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Function;
@@ -206,9 +207,12 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                 return false;
             }
             boolean busy = current.status() == ExecutionStatus.FAILED && ErrorCode.HERMES_BUSY.name().equals(current.errorCode());
-            boolean grandchildResume = !own(current, subtaskId);
+            boolean grandchildResume = !own(current, subtask);
             switch (current.status()) {
                 case SUCCEEDED -> {
+                    if (subtask.promoted() && !grandchildResume) {
+                        replaceRuntimeSession(subtaskId, subtask.runtimeSessionId(), current.runtimeSessionId());
+                    }
                     // 사람 손(넘기기, 승인, 맡은 실행의 질문)을 기다리면 멈추고, 실행이 끝나기 전에 사람이 끝낸 기다림이 있으면 그 결과로 바로 다시 실행한다(설계 「멈춤과 조용한 이어 가기」).
                     // 손자 이어 가기가 끝났거나 답을 받고 아직 이어 가지 않은 손자 질문이 있으면 끝내지 않고 다음 시도(남은 손자나 부모)로 다시 줄 선다
                     // (docs/features/agent/delegated-ask/design.md 의 「손자의 질문」).
@@ -266,9 +270,10 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
 
     /** 하위 작업 자신의 실행이다. 부모가 없거나 부모가 그 하위 작업 밖이다. 아니면 그 안에서 맡긴 실행(손자 이어 가기 포함)이다. */
-    private boolean own(AgentExecution execution, Long subtaskId) {
+    private boolean own(AgentExecution execution, DelegatedSubtask subtask) {
         return execution.parentExecutionId() == null
-            || !subtaskId.equals(subtaskExecutions.findSubtaskId(execution.parentExecutionId()));
+            ? !subtask.promoted() || Objects.equals(execution.hermesSessionId(), subtask.correlationSessionId())
+            : !subtask.id().equals(subtaskExecutions.findSubtaskId(execution.parentExecutionId()));
     }
 
 
@@ -313,9 +318,10 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
      * 그 일의 줄을 그만둔다. 끝나지 않은 줄만 바꾸고 일의 마무리를 본다. 넘기기와 승인 정리, 실행 멈춤은 부르는 쪽이 잠금 밖에서 한다.
      *
      * @param whole 일 전체를 그만둔다. 일의 모든 줄에 그만둔 시각을 적는다
+     * @param continueDependents 그만둔 줄 뒤에 이어지는 줄이 그 줄을 끝난 앞 작업으로 보고 시작한다({@link SubtaskStatus#forDependents})
      * @return 이 호출이 그만둔 줄과, 그 가운데 실행 중이던 줄의 지금 실행 번호
      */
-    StoppedSubtasks stop(Long userId, Long workId, Collection<Long> subtaskIds, boolean whole) {
+    StoppedSubtasks stop(Long userId, Long workId, Collection<Long> subtaskIds, boolean whole, boolean continueDependents) {
         return locked(userId, now -> {
             if (waits.lockForStop(userId, subtaskIds)) {
                 return StoppedSubtasks.APPROVED_RUNNING;
@@ -326,7 +332,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             List<Long> runningExecutions = new ArrayList<>();
             for (Long id : subtaskIds) {
                 DelegatedSubtask row = before.get(id);
-                if (row == null || subtasks.stopOpen(id, now) == 0) {
+                if (row == null || subtasks.stopOpen(id, continueDependents, now) == 0) {
                     continue;
                 }
                 stopped.add(id);
@@ -378,6 +384,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
     /**
      * 앞 하위 작업이 {@code FAILED} 나 {@code SKIPPED} 인 차례 대기 줄은 {@code SKIPPED}, {@code STOPPED} 인 줄은 {@code STOPPED} 로 바꾼다.
+     * 로그인 그만두기로 그 줄만 그만둔 앞 줄은 끝난 앞 작업으로 보아 뒤 줄이 시작한다({@link DelegatedSubtask#statusForDependents()}).
      * 바꾼 줄 뒤의 줄도 같은 규칙을 받도록 더 바꿀 줄이 없을 때까지 되풀이한다. 그 뒤 모든 줄이 끝 상태면 일의 마무리 시각을 적는다.
      *
      * @return 이 호출이 일을 마무리했다
@@ -387,7 +394,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             changed = false;
             List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
             Map<Long, SubtaskStatus> statuses = rows.stream()
-                .collect(Collectors.toMap(DelegatedSubtask::id, DelegatedSubtask::status));
+                .collect(Collectors.toMap(DelegatedSubtask::id, DelegatedSubtask::statusForDependents));
             for (DelegatedSubtask row : rows) {
                 SubtaskStatus to = row.status() == SubtaskStatus.WAITING ? afterDependencies(row, statuses) : null;
                 if (to != null && subtasks.end(row.id(), SubtaskStatus.WAITING, to, row.updatedAt(), now) == 1) {

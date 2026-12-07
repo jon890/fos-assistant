@@ -43,9 +43,9 @@ export type TaskCard = {
   taskId: number | null;
   /** 일 카드의 일 번호다. 맡긴 일 카드는 null 이다 */
   workId: number | null;
-  /** 이 번호의 답 아래에 카드를 그린다. 없으면(사람이 `/` 스킬로 맡긴 일) 대화 끝에 그린다 */
+  /** 카드를 붙일 비서 답의 실행 번호다 */
   answerExecutionId: number | null;
-  /** `answerExecutionId` 가 없는 일 카드를 낸 질문 메시지다 */
+  /** `/` 스킬을 맡긴 질문 메시지다. 예약 작업과 브리핑에서 생긴 일 카드는 두 자리 값이 모두 비어 있다 */
   anchorMessageId: number | null;
   /** 일의 하위 작업이 모두 끝나 결과 답을 기다리거나 쓰는 중이다 */
   summarizing: boolean;
@@ -351,10 +351,10 @@ function safeTaskCard(value: unknown): TaskCard | null {
   const workId = number("workId");
   const answerExecutionId = number("answerExecutionId");
   const anchorMessageId = number("anchorMessageId");
+  const anchored = answerExecutionId !== null || anchorMessageId !== null;
   const state = row.state as TaskCardState;
   if (
-    (taskId === null && workId === null) ||
-    (answerExecutionId === null && anchorMessageId === null) ||
+    (taskId === null ? workId === null : !anchored) ||
     !STATES.includes(state) ||
     typeof row.startedAt !== "string"
   )

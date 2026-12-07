@@ -415,7 +415,7 @@ public class TaskRunStarter {
                     : skillDelegations.runScheduledOn(prepared.owner(), conversationId, notice, route.agent(), route.skill(), prepared.instruction(),
                         new SkillCommand(route.skill(), prepared.instruction().strip()).hermesInput() + suffix, prepared.tier());
                 finisher.finishSafely(runId, delegated.executionId(), delegated.output(), delegated.status() == ExecutionStatus.CANCELLED,
-                    delegated.status() == ExecutionStatus.FAILED);
+                    delegated.status() == ExecutionStatus.FAILED, delegated.asked());
                 return;
             }
             // 기본 비서에만 붙은 배포 전 연결은 사람이 보낸 스킬 커맨드와 같은 길로 선언한 스킬을 부른다

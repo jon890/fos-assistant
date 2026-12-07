@@ -70,7 +70,7 @@ export function ConversationSessionView({
   answerCard,
   cancelPendingMessage,
   releasePendingMessages,
-  regenerate,
+  retryQuestion,
   retryDeliveryTurn,
   stop,
   send,
@@ -204,18 +204,11 @@ export function ConversationSessionView({
               liveAvatar={face.liveAvatar}
               selectedVersions={selectedVersions}
               onVersionChange={changeVersion}
-              onRegenerate={
-                readOnly
-                  ? undefined
-                  : () => {
-                      void regenerate();
-                    }
-              }
               onRetry={
                 readOnly
                   ? undefined
                   : () => {
-                      void regenerate();
+                      void retryQuestion();
                     }
               }
               onRetryDelivery={

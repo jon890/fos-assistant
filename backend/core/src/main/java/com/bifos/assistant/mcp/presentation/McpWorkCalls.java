@@ -6,6 +6,7 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
 import com.bifos.assistant.mcp.application.McpWorkTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.orchestration.application.dto.WorkStep;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -35,12 +36,17 @@ public class McpWorkCalls {
     private static final String SUBTASK_ID = "subtask_id";
     private static final String WAIT_SECONDS = "wait_seconds";
     private final McpWorkTools tools;
+    private final EarlierLoginCards earlierLogins;
 
 
     Map<String, Object> delegate(McpCaller caller, JsonNode id, JsonNode arguments) {
         var value = McpDtos.AgentDelegateArguments.from(arguments);
-        return value == null ? invalidParams(id, INVALID_ARGUMENTS)
-            : response(id, tools.delegate(caller, value.agentCode(), value.task(), value.withUserMessage(), value.waitForResult(), value.title()));
+        if (value == null) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        // 앞 turn 이 남긴 같은 사이트의 로그인 카드를 맡기기 전에 닫아 하위 작업이 그 카드의 브라우저 차례를 기다리지 않게 한다(multi-task-card 설계)
+        earlierLogins.delegating(caller.originExecution(), value.agentCode() == null ? List.of() : List.of(value.agentCode()));
+        return response(id, tools.delegate(caller, value.agentCode(), value.task(), value.withUserMessage(), value.waitForResult(), value.title()));
     }
 
 
@@ -59,6 +65,7 @@ public class McpWorkCalls {
             }
             parsed.add(value.get());
         }
+        earlierLogins.delegating(caller.originExecution(), parsed.stream().map(WorkStep::agentCode).toList());
         JsonNode title = arguments.get("title");
         return response(id, tools.delegateSteps(caller, parsed, longOrNull(arguments.get(WORK_ID)),
             title == null || title.isNull() ? null : title.asString(), arguments.path("with_user_message").asBoolean(false)));

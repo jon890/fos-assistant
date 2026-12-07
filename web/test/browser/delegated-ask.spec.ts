@@ -94,7 +94,7 @@ function line(subtaskId: number, name: string, state: string, extra: Record<stri
 
 type Line = ReturnType<typeof line>;
 
-function workCard(answerExecutionId: number, state: string, subtasks: Line[]) {
+function workCard(answerExecutionId: number | null, state: string, subtasks: Line[]) {
   return {
     taskId: null,
     workId: 88,
@@ -270,6 +270,34 @@ test("하위 작업이 하나인 일 카드의 질문은 고르면 바로 한 �
   await expect(card.getByTestId("ask-error")).toHaveText("이미 답한 질문이에요.");
   await expect.poll(() => reads.count).toBeGreaterThan(before);
   expect(calls.map((call) => call.body)).toEqual([{ answers: [["국민카드"]] }]);
+});
+
+test("아침 브리핑이 물은 일은 대화 끝에 질문 카드를 보이고 카드에서 답을 보낸다", async ({ page }) => {
+  const { conversationId } = await createConversation(page, `아침 브리핑 질문 ${Date.now()}`);
+  const chosen = [["국민카드"]];
+  await routeTasks(page, conversationId, () => [
+    workCard(null, "NEEDS_ACTION", [
+      line(5, "가계부에 넣기", "NEEDS_ACTION", { agent: LEDGER, asks: [ask(55)] }),
+    ]),
+  ]);
+  const calls = await routeAnswer(page, conversationId, () => ({
+    status: 200,
+    json: { askId: 55, state: "ANSWERED", answers: chosen },
+  }));
+  await page.goto(`/chat/${conversationId}`);
+
+  const card = page.getByTestId("task-card");
+  const question = card.getByTestId("delegated-ask");
+  await expect(question).toBeVisible();
+  await expectBefore(page.getByTestId("assistant-message").last(), card);
+  await question.getByRole("button", { name: /국민카드/ }).click();
+  await expect(question.getByTestId("ask-answered")).toContainText("국민카드");
+  expect(calls).toEqual([
+    {
+      path: `/api/chat/conversations/${conversationId}/works/88/asks/55/answer`,
+      body: { answers: chosen },
+    },
+  ]);
 });
 
 test("그만둔 줄과 끝나지 못한 줄의 질문 카드는 흐리고 닫힌 까닭을 보이며 누를 수 없다", async ({ page }, testInfo) => {
