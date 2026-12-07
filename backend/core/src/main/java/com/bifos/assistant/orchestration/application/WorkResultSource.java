@@ -201,7 +201,7 @@ public class WorkResultSource implements AutoTurnResultSource {
                 input.append('\n').append(ExternalData.wrap(WorkViews.clip(views.resultOf(row), maxChars)));
             }
         }
-        return new AutoTurnResult(String.valueOf(workId), null, input.toString());
+        return new AutoTurnResult(String.valueOf(workId), null, input.toString(), null, false, null, rows.getFirst().promoted());
     }
 
 

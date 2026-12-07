@@ -75,6 +75,7 @@ public class SubtaskScheduler {
     private final BackgroundTasks backgroundTasks;
     private final BrowserTurns browserTurns;
     private final Clock clock;
+    private final DeferredAskNotices deferredAskNotices;
     private final AtomicBoolean sweeping = new AtomicBoolean();
     /**
      * 사람의 고침으로 다시 줄 섰지만 옛 넘기기와 승인을 아직 정리하지 않아 시작하지 않을 줄과 붙잡은 요청 수다. 고침이 겹치면 마지막 요청이 풀 때까지
@@ -336,6 +337,7 @@ public class SubtaskScheduler {
                     .distinct()
                     .forEach(workId -> store.settleWork(userId, workId));
                 schedule(userId);
+                deferredAskNotices.send(userId, clock.instant());
             } catch (RuntimeException ex) {
                 log.warn("하위 작업을 훑지 못했다 userId={}", userId, ex);
             }

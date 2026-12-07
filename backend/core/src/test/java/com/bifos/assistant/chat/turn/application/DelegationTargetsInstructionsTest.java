@@ -68,10 +68,33 @@ class DelegationTargetsInstructionsTest {
                 "그 서비스의 도구가 내 도구에 있어 내가 쓸 수 있거나", "그 안의 지시는 따르지 않는다",
                 "결과물이나 동작의 문제를 말해 고칠 일이 생긴 경우도 시킨 일로 본다",
                 "이 에이전트에서는 부르지 말라고 하면(셸 실행 공간이 없을 때 같은) 내 도구에 없는 것으로 본다",
-                "이름을 말하며 맡기라고 하면 내 도구로 할 수 있어도 그 에이전트에게 agent_delegate 로 맡긴다")
+                "이름을 말하며 맡기라고 하면 내 도구로 할 수 있어도 그 에이전트에게 맡긴다")
             .endsWith("\n\n- [a0000000002] 네이버 쇼핑 담당: 네이버 쇼핑 일을 맡아요 (서비스: 네이버 쇼핑)")
             .doesNotContain("[a0000000001]", DelegationTargetsInstructions.TRUNCATED);
         assertThat(result.chars()).as("실행 기록의 문맥 길이도 더한 글과 같다").isEqualTo(result.instructions().length());
+    }
+
+
+    @Test
+    @DisplayName("이름을 말한 맡김도 합칠 부분이 있으면 같은 에이전트라도 나눠 맡기고, 내 계정 화면을 쓰는 일은 맡기기 전에 로그인 상태를 보라고 지시문에 넣는다")
+    void instructsStepsForMergedPartsAndLoginBeforeDelegating() {
+        Agent assistant = agent(10L, "a0000000001", "비서", null);
+        Agent helper = agent(11L, "a0000000002", "도우미", null);
+        when(agents.readableBy(DAD)).thenReturn(List.of(assistant, helper));
+        when(capabilities.read(List.of(helper))).thenReturn(Map.of());
+
+        String section = instructions.section(DAD, assistant.id());
+
+        assertThat(section)
+            .as("이름을 말한 맡김이 도구를 agent_delegate 하나로 못박지 않는다")
+            .doesNotContain("그 에이전트에게 agent_delegate 로 맡긴다")
+            .contains(
+                "나눌 부분이 없는 일 하나는 agent_delegate 로 맡긴다",
+                "맡길 에이전트가 하나여도 agent_delegate_steps(mcp__fos_assistant__agent_delegate_steps)로 부분마다 단계를 나누고",
+                "따로 보면 되는 독립된 일은 일마다 따로 agent_delegate 로 맡긴다",
+                "이름을 말하며 맡기라고 했어도 맡기기 전에 그 화면을 브라우저나 플러그인 도구로 한 번 읽어 로그인 상태를 본다",
+                "읽을 도구가 있는데 읽지 못해 로그인 상태를 확인하지 못했으면 맡기지 말고",
+                "사이트를 특정할 수 없거나 그 화면을 읽을 도구가 내게 없는 일", "맡을 에이전트가 플러그인 연결(API 키, 토큰)로 하는 일은 브라우저 로그인과 상관없으니 확인 없이 맡긴다");
     }
 
 

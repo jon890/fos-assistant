@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -76,6 +77,13 @@ public class ResultDeliveryReads {
     @Transactional(readOnly = true)
     public boolean isDeliveryTurn(Long executionId) {
         return executionId != null && deliveries.existsByLastAttemptExecutionId(executionId);
+    }
+
+
+    /** 그 실행이 마지막으로 전하려 한 일의 번호다. 일반 결과 답과 일반 대화에는 일 번호가 없다. */
+    @Transactional(readOnly = true)
+    public Optional<Long> workOfAttempt(Long executionId) {
+        return deliveries.findByLastAttemptExecutionIdAndWorkIdIsNotNull(executionId).map(ResultDelivery::workId);
     }
 
 

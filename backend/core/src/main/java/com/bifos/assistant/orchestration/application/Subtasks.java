@@ -28,6 +28,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Function;
@@ -206,9 +207,12 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                 return false;
             }
             boolean busy = current.status() == ExecutionStatus.FAILED && ErrorCode.HERMES_BUSY.name().equals(current.errorCode());
-            boolean grandchildResume = !own(current, subtaskId);
+            boolean grandchildResume = !own(current, subtask);
             switch (current.status()) {
                 case SUCCEEDED -> {
+                    if (subtask.promoted() && !grandchildResume) {
+                        replaceRuntimeSession(subtaskId, subtask.runtimeSessionId(), current.runtimeSessionId());
+                    }
                     // 사람 손(넘기기, 승인, 맡은 실행의 질문)을 기다리면 멈추고, 실행이 끝나기 전에 사람이 끝낸 기다림이 있으면 그 결과로 바로 다시 실행한다(설계 「멈춤과 조용한 이어 가기」).
                     // 손자 이어 가기가 끝났거나 답을 받고 아직 이어 가지 않은 손자 질문이 있으면 끝내지 않고 다음 시도(남은 손자나 부모)로 다시 줄 선다
                     // (docs/features/agent/delegated-ask/design.md 의 「손자의 질문」).
@@ -266,9 +270,10 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
 
     /** 하위 작업 자신의 실행이다. 부모가 없거나 부모가 그 하위 작업 밖이다. 아니면 그 안에서 맡긴 실행(손자 이어 가기 포함)이다. */
-    private boolean own(AgentExecution execution, Long subtaskId) {
+    private boolean own(AgentExecution execution, DelegatedSubtask subtask) {
         return execution.parentExecutionId() == null
-            || !subtaskId.equals(subtaskExecutions.findSubtaskId(execution.parentExecutionId()));
+            ? !subtask.promoted() || Objects.equals(execution.hermesSessionId(), subtask.correlationSessionId())
+            : !subtask.id().equals(subtaskExecutions.findSubtaskId(execution.parentExecutionId()));
     }
 
 
