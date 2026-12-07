@@ -38,13 +38,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** 질문을 넘긴 조립이 질문과 관련된 기억 구역을 싣고 색인을 관련도 순으로 늘어놓는지 확인한다. */
+/** 질문을 넘긴 조립이 질문과 관련된 기억 구역을 지침 밖의 입력 앞 기억 글로 내고, 지침은 질문과 상관없이 같은지 확인한다. */
 @BackendIntegrationTest
 class ContextAssemblerQuestionTest {
 
     private static final CurrentUser ADMIN = new CurrentUser(1L, "user1@example.com", "user1", 10L, UserRole.ADMIN);
     private static final String AGENT_CODE = "context-question-test";
-    private static final String SEARCH_HEADER = "# 질문과 관련된 기억";
+    private static final String SEARCH_HEADER = "[질문과 관련된 기억]";
     private static final String INDEX_HEADER = "# 더 물어볼 수 있는 것";
     private static final String HEALTH = "health";
     private static final String PEANUT_QUESTION = "땅콩 들어간 거 먹어도 돼?";
@@ -100,18 +100,19 @@ class ContextAssemblerQuestionTest {
 
 
     @Test
-    @DisplayName("본문에만 질문 낱말이 있는 항목을 질문과 관련된 기억 구역에 본문까지 싣고 색인에서 뺀다")
-    void placesBodyMatchInSearchSectionAndRemovesItFromIndex() {
+    @DisplayName("본문에만 질문 낱말이 있는 항목을 입력 앞 기억 글에 본문까지 싣고, 지침의 색인에는 번호 순 제목으로 그대로 둔다")
+    void placesBodyMatchInTurnMemoryAndKeepsIndexById() {
         Memory peanut = group("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
         Memory other = group("장보기", "우유와 계란을 산다");
 
         AssembledContext result = assembler.assemble(ADMIN, agentId, PEANUT_QUESTION);
 
-        assertThat(section(result, SEARCH_HEADER))
+        assertThat(result.turnMemory())
+            .startsWith(SEARCH_HEADER)
             .contains("- [" + peanut.id() + "] 아이 간식 주의: " + peanut.content());
+        assertThat(result.instructions()).doesNotContain(SEARCH_HEADER).doesNotContain(peanut.content());
         assertThat(section(result, INDEX_HEADER))
-            .contains("- [" + other.id() + "] 장보기")
-            .doesNotContain("[" + peanut.id() + "]");
+            .containsSubsequence("- [" + peanut.id() + "] 아이 간식 주의", "- [" + other.id() + "] 장보기");
         ContextItem placed = itemOf(result, peanut, ContextSource.MEMORY_SEARCH).orElseThrow();
         assertThat(placed.bodyMode()).isEqualTo(ContextBodyMode.INLINE);
         assertThat(placed.trust()).isEqualTo(ContextTrust.USER_APPROVED);
@@ -122,7 +123,8 @@ class ContextAssemblerQuestionTest {
         assertThat(placed.selection().score()).isEqualTo(placed.selection().keywordScore());
         assertThat(placed.selection().semanticScore()).isNull();
         assertThat(itemOf(result, other, ContextSource.MEMORY_INDEX).orElseThrow().selection())
-            .isEqualTo(ContextSelection.ranked(ContextSelection.INDEX_BY_ID, 1));
+            .isEqualTo(ContextSelection.ranked(ContextSelection.INDEX_BY_ID, 2));
+        assertThat(result.inputWithTurnMemory(PEANUT_QUESTION)).isEqualTo(result.turnMemory() + "\n\n" + PEANUT_QUESTION);
     }
 
 
@@ -137,6 +139,8 @@ class ContextAssemblerQuestionTest {
 
         assertThat(withQuestion.instructions()).doesNotContain(SEARCH_HEADER).isEqualTo(withoutQuestion.instructions());
         assertThat(withQuestion.bundle()).isEqualTo(withoutQuestion.bundle());
+        assertThat(withQuestion.turnMemory()).isNull();
+        assertThat(withQuestion.inputWithTurnMemory("주말 날씨 어때")).isEqualTo("주말 날씨 어때");
     }
 
 
@@ -180,7 +184,7 @@ class ContextAssemblerQuestionTest {
         assertThat(placed).singleElement().extracting(ContextItem::ref).isIn("memory:" + first.id(), "memory:" + second.id());
         assertThat(itemOf(result, longBody, ContextSource.MEMORY_INDEX).orElseThrow().selection().selector())
             .isEqualTo(ContextSelection.INDEX_KEYWORD);
-        assertThat(section(result, SEARCH_HEADER)).doesNotContain("가".repeat(80));
+        assertThat(result.turnMemory()).doesNotContain("가".repeat(80));
     }
 
 
@@ -192,7 +196,7 @@ class ContextAssemblerQuestionTest {
 
         AssembledContext result = assembler.assemble(ADMIN, agentId, PEANUT_QUESTION);
 
-        assertThat(result.instructions()).doesNotContain(SEARCH_HEADER);
+        assertThat(result.turnMemory()).isNull();
         assertThat(section(result, INDEX_HEADER))
             .contains(
                 "- [" + personal + "] 땅콩 들어간 음식 메모 (같은 이름의 그룹 문서 [" + shared + "] 가 있다)",
@@ -205,7 +209,7 @@ class ContextAssemblerQuestionTest {
 
 
     @Test
-    @DisplayName("구역 글자 예산을 넘는 항목은 건너뛰어 색인 앞쪽에 둔다")
+    @DisplayName("구역 글자 예산을 넘는 항목은 건너뛰어 입력 앞 기억 글 없이 색인에만 둔다")
     void skipsItemsOverSectionBudget() {
         Memory peanut = group("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
         ContextAssembler tight = TestContextAssemblers.of(
@@ -213,15 +217,15 @@ class ContextAssemblerQuestionTest {
 
         AssembledContext result = tight.assemble(ADMIN, agentId, PEANUT_QUESTION);
 
-        assertThat(result.instructions()).doesNotContain(SEARCH_HEADER);
+        assertThat(result.turnMemory()).isNull();
         assertThat(itemOf(result, peanut, ContextSource.MEMORY_INDEX).orElseThrow().selection().selector())
             .isEqualTo(ContextSelection.INDEX_KEYWORD);
     }
 
 
     @Test
-    @DisplayName("앞 층이 자리를 다 써 구역 줄이 들어가지 않으면 그 항목은 색인에 남고 빠진 항목으로 세지 않는다")
-    void leavesItemInIndexWhenNoRoomRemains() {
+    @DisplayName("지침의 기억 예산이 다 차도 입력 앞 기억 글은 따로 예산을 써 관련 항목을 싣는다")
+    void placesTurnMemoryEvenWhenInstructionBudgetIsFull() {
         memories.create(ADMIN, MemoryScope.GROUP, "늘 싣는 규칙", "가".repeat(150), true);
         Memory peanut = group("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
         ContextAssembler small = TestContextAssemblers.of(
@@ -229,16 +233,15 @@ class ContextAssemblerQuestionTest {
 
         AssembledContext result = small.assemble(ADMIN, agentId, PEANUT_QUESTION);
 
-        assertThat(result.instructions()).doesNotContain(SEARCH_HEADER);
-        assertThat(itemOf(result, peanut, ContextSource.MEMORY_SEARCH)).isEmpty();
-        assertThat(itemOf(result, peanut, ContextSource.MEMORY_INDEX)).isPresent();
-        assertThat(result.omittedMemoryIds()).doesNotContain(peanut.id());
+        assertThat(result.turnMemory()).contains("[" + peanut.id() + "] 아이 간식 주의: " + peanut.content());
+        assertThat(itemOf(result, peanut, ContextSource.MEMORY_SEARCH)).isPresent();
+        assertThat(result.omittedMemoryIds()).isEqualTo(small.assemble(ADMIN, agentId).omittedMemoryIds());
     }
 
 
     @Test
-    @DisplayName("질문이 없거나 공백뿐인 조립은 지금까지와 같은 지시문 지문을 낸다")
-    void keepsInstructionsHashWithoutQuestion() {
+    @DisplayName("관련 기억이 있는 질문도 질문 없는 조립과 같은 지시문 지문을 내 prompt cache 가 맞는다")
+    void keepsInstructionsHashForAnyQuestion() {
         group("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
         memories.create(ADMIN, MemoryScope.USER, "짧은 사실", "커피는 연하게 마신다", false);
 
@@ -246,7 +249,10 @@ class ContextAssemblerQuestionTest {
 
         assertThat(assembler.assemble(ADMIN, agentId, null).instructionsHash()).isEqualTo(withoutQuestion);
         assertThat(assembler.assemble(ADMIN, agentId, "   ").instructionsHash()).isEqualTo(withoutQuestion);
-        assertThat(assembler.assemble(ADMIN, agentId, PEANUT_QUESTION).instructionsHash()).isNotEqualTo(withoutQuestion);
+        AssembledContext peanut = assembler.assemble(ADMIN, agentId, PEANUT_QUESTION);
+        assertThat(peanut.turnMemory()).contains("땅콩");
+        assertThat(peanut.instructionsHash()).isEqualTo(withoutQuestion);
+        assertThat(assembler.assemble(ADMIN, agentId, "커피 연하게 마시나").instructionsHash()).isEqualTo(withoutQuestion);
     }
 
 

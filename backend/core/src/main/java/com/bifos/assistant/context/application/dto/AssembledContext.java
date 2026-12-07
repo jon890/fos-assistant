@@ -10,12 +10,30 @@ import java.util.List;
  * 있다.
  *
  * <p>{@code instructions} 에 Memory 본문이 들어 있어 {@link #toString()} 은 길이와 개수만 낸다(ADR-071).
+ *
+ * <p>{@code turnMemory} 는 질문마다 바뀌는 「질문과 관련된 기억」 구역이다. 지침에 두면 지침이 질문마다 바뀌어 그 뒤의 대화 기록 전체가
+ * prompt cache 를 벗어난다. 그래서 지침과 따로 들고 있다가 이번 turn 의 입력 앞에 붙인다({@link #inputWithTurnMemory(String)}).
+ * {@code chars} 와 지문은 지침만 센다.
+ *
+ * @param turnMemory 이번 입력 앞에 붙일 기억 글. 없으면 null 이다
  */
-public record AssembledContext(String instructions, long chars, List<Long> omittedMemoryIds, ContextBundle bundle) {
+public record AssembledContext(
+    String instructions, long chars, List<Long> omittedMemoryIds, ContextBundle bundle, String turnMemory) {
+
+
+    /** 입력 앞의 기억 글과 그 뒤의 입력 사이에 두는 줄이다. */
+    private static final String TURN_MEMORY_SEPARATOR = "\n\n";
 
     public AssembledContext {
         omittedMemoryIds = omittedMemoryIds == null ? List.of() : List.copyOf(omittedMemoryIds);
         bundle = bundle == null ? ContextBundle.empty() : bundle;
+        turnMemory = turnMemory == null || turnMemory.isBlank() ? null : turnMemory;
+    }
+
+
+    /** 입력 앞에 붙일 기억 글이 없는 문맥이다. */
+    public AssembledContext(String instructions, long chars, List<Long> omittedMemoryIds, ContextBundle bundle) {
+        this(instructions, chars, omittedMemoryIds, bundle, null);
     }
 
 
@@ -28,6 +46,21 @@ public record AssembledContext(String instructions, long chars, List<Long> omitt
     /** 묶음이 빈 문맥이다. */
     public AssembledContext(String instructions, long chars, List<Long> omittedMemoryIds) {
         this(instructions, chars, omittedMemoryIds, ContextBundle.empty());
+    }
+
+
+    /** 지침만 바꾼 문맥이다. 빠진 항목, 묶음, 입력 앞의 기억 글은 그대로 둔다. 길이는 새 지침의 길이다. */
+    public AssembledContext withInstructions(String replaced) {
+        return new AssembledContext(replaced, replaced == null ? 0 : replaced.length(), omittedMemoryIds, bundle, turnMemory);
+    }
+
+
+    /** 이번 turn 의 입력 앞에 질문과 관련된 기억 글을 붙인다. 기억 글이 없으면 입력을 그대로 돌려준다. */
+    public String inputWithTurnMemory(String input) {
+        if (turnMemory == null) {
+            return input;
+        }
+        return input == null || input.isEmpty() ? turnMemory : turnMemory + TURN_MEMORY_SEPARATOR + input;
     }
 
 
@@ -69,6 +102,6 @@ public record AssembledContext(String instructions, long chars, List<Long> omitt
     @Override
     public String toString() {
         return "AssembledContext[chars=" + chars + ", omittedItems=" + omittedItems() + ", items="
-            + bundle.items().size() + "]";
+            + bundle.items().size() + ", turnMemoryChars=" + (turnMemory == null ? 0 : turnMemory.length()) + "]";
     }
 }

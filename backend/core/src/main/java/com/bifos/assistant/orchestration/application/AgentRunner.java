@@ -186,7 +186,8 @@ public class AgentRunner {
         }
         RunCommand command = new RunCommand(
             target.runtimeTarget(),
-            task,
+            // 질문마다 바뀌는 관련 기억은 지침이 아니라 작업 글 앞에 붙인다. 대화의 turn 과 같은 자리다
+            context.inputWithTurnMemory(task),
             turnInstructions(context.instructions(), instructionAddition, scope),
             runSession.runtimeSessionId(),
             choice.provider(),
