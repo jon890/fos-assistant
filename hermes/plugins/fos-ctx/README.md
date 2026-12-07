@@ -413,6 +413,40 @@ Hermes 의 에이전트 루프는 `transform_tool_result` 를 먼저 돌리고 `
 
 본문은 `root_session_id`, `session_id`, `turn_id`(Hermes 턴 ID의 SHA-256), `observed_at`(그 턴의 첫 관측 시각, epoch 밀리초), `sequence`, `expected`, `sig`를 담는다. `expected`는 종료 수이고 호출은 null이다. 서명할 글은 `v1-quality-model-calls`와 본문 앞의 여섯 값을 줄바꿈으로 연결한 것이다. `expected`가 null이면 그 자리에 빈 줄을 둔다. HMAC-SHA256을 쓰고 key와 Bearer 토큰은 도구 기록 전송과 같다. 모델 입력과 출력은 보내지 않는다.
 
+### 모델 왕복을 보낸다
+
+Control Plane 이 시작한 턴(루트 session 이 `fos-` 로 시작하고 API 로 들어온 턴)의 성공한 공급자 응답마다 걸린 시간과 토큰을 실행 기록으로 보낸다(fos-assistant [응답 시간 추이 설계](../../../docs/features/admin/response-time-trends/design.md) 의 "PR2에서 모델 왕복을 보낸다"). 이 절이 기록 경로 계약의 정본이다. 1.29.0 부터다.
+
+**평가 집계와 같은 hook, 다른 기록이다.** `post_api_request` 와 `on_session_end` 가 위 "평가의 모델 호출을 보낸다" 의 순번 표를 함께 쓴다. 평가 집계는 그대로 동기로 보내고, 왕복 기록은 "도구 기록을 보낸다" 의 대기열과 보내는 스레드로 보낸다. hook 은 기다리지 않는다. 주소가 달라 도구 기록과 한 요청에 섞이지 않으므로, 이 경로가 없는 옛 Control Plane 이 거절해도 도구 기록은 그대로 간다.
+
+**같은 요청 ID 는 한 번만 보낸다.** 순번은 턴 안에서 처음 본 요청 ID 마다 하나다. `on_session_end` 는 그 턴에서 본 고유 응답 수를 예상 수로 보낸다. 보내기에 성공한 수가 아니다. 제목 만들기, 압축 같은 보조 호출과 실패한 요청 시도는 이 hook 에 오지 않는다.
+
+**session 은 실제로 모델을 부른 session 이다.** 최상위 턴은 루트 session 이고, 압축으로 session 이 바뀌어도 원래 루트를 쓴다. Hermes 내장 하위 에이전트는 루트와 자기 session 을 보낸다. 루트는 hook 안에서 정하고 서명도 hook 안에서 붙인다.
+
+| 칸 | 값 |
+| --- | --- |
+| 주소 | 도구 기록과 같은 서버의 `/internal/hermes/model-trace`. 주소와 토큰이 없으면 보내지 않는다 |
+| 본문 | `{"v": 1, "records": [...]}`. 한 요청에 기록 100개까지 |
+| 왕복 기록 | `kind` `"model_call"`, `root_session_id`, `session_id`, `turn_id`(Hermes 턴 ID 의 SHA-256), `request_id`(요청 ID 의 SHA-256), `sequence`(1부터), `started_at`, `ended_at`(epoch 밀리초), `duration_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `expected`(null), `sig` |
+| 종료 표식 | `kind` `"model_turn_end"`, `request_id`, `sequence`, `ended_at`, `duration_ms`, 토큰 칸은 null, `started_at` 은 그 턴을 처음 본 시각, `expected` 는 고유 응답 수(0 도 보낸다) |
+| 토큰 | `input_tokens` 는 Hermes 사용량 요약의 `prompt_tokens`(캐시 읽기와 쓰기를 더한 전체 입력), `output_tokens` 는 `output_tokens` 다. 사용량이 없으면 null |
+| 캐시 읽기 | 양수는 그대로 보낸다. 0 은 아래 표의 공급자와 API 모드일 때만 0 이고, 그 밖은 null(모름)이다 |
+| 서명할 글 | `v1-model-trace` 다음에 `kind`, `root_session_id`, `session_id`, `turn_id`, `request_id`, `sequence`, `started_at`, `ended_at`, `duration_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `expected` 를 이 순서로 `\n` 하나로 이은 UTF-8. null 은 빈 글이다. HMAC-SHA256 이고 key 는 `_fos_ctx` 와 같다 |
+| 답, 제한 시간, 로그 | 도구 기록과 같다. 202 를 받고, 한 번만 보내며, 실패 종류와 건수만 남긴다 |
+
+Hermes 는 공급자가 캐시 읽기를 보고하지 않아도 0 으로 정규화한다. 그래서 0 을 믿는 조합은 `model_calls.py` 의 `ZERO_CACHE_READ_ROUTES` 에 두고, 중계 공급자는 같은 API 모드여도 넣지 않는다. 조합을 늘리려면 그 공급자의 미적중, 적중 응답을 본뜬 테스트를 함께 더한다.
+
+| 공급자 | API 모드 | 0 을 믿는 근거 |
+| --- | --- | --- |
+| `anthropic` | `anthropic_messages` | Anthropic Messages 가 `cache_read_input_tokens` 에 0 도 적는다 |
+| `openai-codex` | `codex_responses` | OpenAI Responses 가 `input_tokens_details.cached_tokens` 에 미적중을 0 으로 적는다 |
+
+모델 입력과 출력, 요청과 턴의 원래 ID, 공급자 이름은 보내지 않는다.
+
+확인 값: key `2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b`, 종류 `model_call`, 루트 `fos-root-1`, session `fos-session-1`, `turn_id` 는 `a` 64개, `request_id` 는 `b` 64개, 순번 2, 시작 `1765000000000`, 끝 `1765000001500`, 길이 1500, 입력 1200, 출력 80, 캐시 읽기 0, 예상 수 null 의 서명은 `f9ec837ed1ef53a5beec1180c534d2fa1bd59af53ed7a56f0e4a56a2172017db` 다. backend 의 `ModelTraceEndpointTest` 도 같은 값을 쓴다.
+
+운영은 Control Plane 과 스키마를 먼저 올린 뒤 plugin 을 올린다. 거꾸로 올리면 옛 Control Plane 이 이 경로에 404 를 돌려주고 plugin 은 기록을 버린다. 실행과 도구 기록, 평가 집계에는 영향이 없다.
+
 ### 표준 출력 로그
 
 운영 로그 수집기는 컨테이너 표준 출력만 모은다. gateway 는 한 프로세스가 모든 profile 을 처리하고 `-v` 없이 돌면 표준 출력에 WARNING 이상만 낸다. 1.21.0 부터 fos-ctx 가 그 handler 를 바꾼다. 구현은 `stdout_log.py` 다.

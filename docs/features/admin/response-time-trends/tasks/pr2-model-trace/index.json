@@ -1,0 +1,44 @@
+{
+  "name": "pr2-model-trace",
+  "description": "Hermes 가 모델 왕복을 보고하고 Control Plane 이 실행 사건으로 남긴다",
+  "pr_scope": "fos-ctx 의 모델 왕복 보고, 받는 서버의 서명 검증과 실행 붙이기, execution_event 저장과 session 별 완전성 판정을 완성한다.",
+  "deferred": [
+    "묶음 순번에 기대는 왕복 집계 칸, 마감 집계 작업, 탭 응답의 왕복 지표는 PR1 이 묶음을 만든 뒤에 한다"
+  ],
+  "status": "in_progress",
+  "created_at": "2026-12-08",
+  "spec": "docs/features/admin/response-time-trends/spec.md",
+  "design": "docs/features/admin/response-time-trends/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ9"
+  ],
+  "total_phases": 3,
+  "current_phase": 2,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ9"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ9"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ9"
+      ]
+    }
+  ]
+}
