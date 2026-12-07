@@ -13,6 +13,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Objects;
@@ -81,15 +82,21 @@ public class ProactiveCheckGuard {
 
 
     /**
-     * 그 사용자의 오늘(서비스 시간대) 하루 정리 실행의 루트 실행 번호다. 하루 정리 트리는 맡기기를 받지 않아 루트 실행만 기억을 쓴다. 하루 상한을 이 실행들의 기록으로
-     * 센다(설계 DECISION23).
+     * 그 사용자의 오늘(서비스 시간대) 하루 정리가 쓸 수 있는 루트 실행 번호다. 어제 시작해 자정을 넘겨 도는 실행도 넣는다. 하루 정리 트리는 맡기기를 받지 않아 루트 실행만
+     * 기억을 쓴다. 하루 상한은 이 실행들이 {@link #organizeDayStart()} 뒤에 남긴 기록으로 센다(설계 DECISION23).
      */
     public Set<Long> organizeRootsToday(Long userId) {
-        Instant dayStart = clock.instant().atZone(serviceTime.zone()).toLocalDate().atStartOfDay(serviceTime.zone()).toInstant();
-        return checks.findByUserIdAndTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(userId, CheckTrigger.MEMORY_ORGANIZE, dayStart).stream()
+        return checks.findByUserIdAndTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(
+            userId, CheckTrigger.MEMORY_ORGANIZE, organizeDayStart().minus(Duration.ofDays(1))).stream()
             .map(ProactiveCheck::rootExecutionId)
             .filter(Objects::nonNull)
             .collect(Collectors.toUnmodifiableSet());
+    }
+
+
+    /** 하루 정리의 오늘 시작(서비스 시간대 자정)이다. */
+    public Instant organizeDayStart() {
+        return clock.instant().atZone(serviceTime.zone()).toLocalDate().atStartOfDay(serviceTime.zone()).toInstant();
     }
 
 

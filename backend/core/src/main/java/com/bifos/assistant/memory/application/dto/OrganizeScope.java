@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory.application.dto;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 
@@ -8,9 +9,10 @@ import java.util.Set;
  * {@code docs/features/memory/memory-capture-rules/design.md} 의 「하루 정리(PR2)」 의 쓰기와 상한이 갖는다.
  *
  * @param collection 그 실행이 읽고 쓰는 collection
- * @param executionIds 그 사용자의 오늘(서비스 시간대) 하루 정리 실행 번호. 하루 상한을 이 실행들의 기록으로 센다
+ * @param executionIds 그 사용자의 오늘(서비스 시간대) 하루 정리가 쓸 수 있는 실행 번호. 자정을 넘겨 도는 어제 실행도 든다
+ * @param since 하루 상한을 셀 기록의 시작 시각(오늘 자정). 이 시각 뒤에 이 실행들이 남긴 기록만 센다
  */
-public record OrganizeScope(String collection, Set<Long> executionIds) {
+public record OrganizeScope(String collection, Set<Long> executionIds, Instant since) {
 
     public OrganizeScope {
         executionIds = Set.copyOf(executionIds);

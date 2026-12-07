@@ -24,6 +24,7 @@ import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -33,6 +34,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -96,6 +98,9 @@ class McpMemoryOrganizeWriteTest {
 
     @Autowired
     Clock clock;
+
+    @Autowired
+    ProactiveCheckGuard checkGuard;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -257,6 +262,25 @@ class McpMemoryOrganizeWriteTest {
         assertThat(status(first.id())).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(proposalOnly.path("isError").asBoolean()).as(text(proposalOnly)).isFalse();
         assertThat(memories.findById(left)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("어제 시작해 자정을 넘겨 도는 정리도 자정 뒤 남긴 합치기와 보관을 하루 상한에 센다")
+    void dailyLimitCountsRunCrossingMidnight() throws Exception {
+        jdbc.update("UPDATE proactive_check SET started_at = ? WHERE root_execution_id = ?",
+            Timestamp.from(checkGuard.organizeDayStart().minusSeconds(60)), run.id());
+        for (int i = 0; i < MemoryCaptureLimit.ORGANIZE_DAILY_MAX; i++) {
+            Memory archived = fact("자정 뒤 보관 " + i, "보관 본문 " + i);
+            captures.save(MemoryCapture.of(archived.id(), dad.id(), conversation.id(), run.id(), MemoryCaptureKind.ARCHIVED, 1, null, false));
+        }
+        Memory first = fact("남은 하나", "남은 본문 하나");
+        Memory second = fact("남은 둘", "남은 본문 둘");
+
+        JsonNode limited = call("memory_remember", remember("합친 것", "남은 본문 하나와 둘").set("replaces", ids(first.id(), second.id())));
+
+        assertThat(text(limited)).contains("오늘 정리의 상한에 닿았다");
+        assertThat(status(first.id())).isEqualTo(MemoryStatus.ACCEPTED);
     }
 
 

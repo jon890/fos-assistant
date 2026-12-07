@@ -95,7 +95,10 @@ public class McpCaptureJudge {
 
     /** 하루 정리 트리의 쓰기 범위다. 그 실행의 collection 과 그 사용자의 오늘 하루 정리 실행이다. 하루 정리 트리가 아니면 null 이다. */
     public OrganizeScope organizeScopeOf(McpCaller caller) {
-        return caller.organizing() ? new OrganizeScope(caller.organizeCollection(), checkGuard.organizeRootsToday(caller.user().id())) : null;
+        if (!caller.organizing()) {
+            return null;
+        }
+        return new OrganizeScope(caller.organizeCollection(), checkGuard.organizeRootsToday(caller.user().id()), checkGuard.organizeDayStart());
     }
 
 

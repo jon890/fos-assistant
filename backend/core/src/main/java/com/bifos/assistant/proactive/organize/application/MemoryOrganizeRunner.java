@@ -135,7 +135,10 @@ public class MemoryOrganizeRunner {
     List<String> needed(Long userId, Instant dayStart) {
         List<ProactiveCheck> today = checks.findByUserIdAndTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(
             userId, CheckTrigger.MEMORY_ORGANIZE, dayStart);
-        if (capped(userId, roots(today))) {
+        // 자정을 넘겨 도는 어제 실행이 자정 뒤 남긴 기록도 오늘 상한에 센다
+        Set<Long> recentRoots = roots(checks.findByUserIdAndTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(
+            userId, CheckTrigger.MEMORY_ORGANIZE, dayStart.minus(Duration.ofDays(1))));
+        if (capped(recentRoots, dayStart)) {
             return List.of();
         }
         return organizing.collectionsOf(userId).stream()
@@ -164,14 +167,14 @@ public class MemoryOrganizeRunner {
             return true;
         }
         Instant lastDay = dayOf(last.get().startedAt());
-        return capped(userId, roots(checks.findByUserIdAndTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(
-            userId, CheckTrigger.MEMORY_ORGANIZE, lastDay).stream().filter(check -> check.startedAt().isBefore(lastDay.plusSeconds(86_400))).toList()));
+        return capped(roots(checks.findByUserIdAndTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(
+            userId, CheckTrigger.MEMORY_ORGANIZE, lastDay).stream().filter(check -> check.startedAt().isBefore(lastDay.plusSeconds(86_400))).toList()), lastDay);
     }
 
 
-    /** 그 실행들의 합치기와 보관이 하루 상한에 닿았다. */
-    private boolean capped(Long userId, Set<Long> roots) {
-        return limit.organizeCount(new OrganizeScope("", roots)) >= MemoryCaptureLimit.ORGANIZE_DAILY_MAX;
+    /** 그 실행들이 {@code since} 뒤 남긴 합치기와 보관이 하루 상한에 닿았다. */
+    private boolean capped(Set<Long> roots, Instant since) {
+        return limit.organizeCount(new OrganizeScope("", roots, since)) >= MemoryCaptureLimit.ORGANIZE_DAILY_MAX;
     }
 
 

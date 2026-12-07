@@ -57,13 +57,13 @@ public class MemoryCaptureLimit {
     }
 
 
-    /** 그날 하루 정리 실행들이 남긴 합치기와 보관 기록 수다. 제안만 옮긴 기록({@code previous_status = PROPOSED})은 세지 않는다. */
+    /** 그날(자정 뒤) 하루 정리 실행들이 남긴 합치기와 보관 기록 수다. 자정을 넘긴 실행의 자정 뒤 기록도 센다. 제안만 옮긴 기록({@code previous_status = PROPOSED})은 세지 않는다. */
     public long organizeCount(OrganizeScope organize) {
         if (organize.executionIds().isEmpty()) {
             return 0;
         }
         return captures.findByExecutionIdIn(organize.executionIds()).stream()
-            .filter(capture -> !capture.undone())
+            .filter(capture -> !capture.undone() && !capture.createdAt().isBefore(organize.since()))
             .filter(MemoryCaptureLimit::counted)
             .count();
     }
