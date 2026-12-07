@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory.taskknowledge.application;
 
+import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFile;
 import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
@@ -42,5 +43,20 @@ public class PlaybookChangeDates {
             }
         });
         return result;
+    }
+
+
+    /**
+     * 브라우저 공통 요령을 넣거나 관리자가 바꾸거나 되돌린 시각이다. 배포 마이그레이션이 넣은 줄은 받아들인 사람이 없어 {@link #since} 의 생성 시각 쿼리가
+     * 세지 않으므로 받아들인 사람과 상관없이 넣은 시각을 센다.
+     */
+    public List<Instant> commonSince(Instant since) {
+        List<Long> files = playbooks.find(PlaybookFormat.COMMON).stream().flatMap(site -> site.files().values().stream())
+            .map(PlaybookFile::id).toList();
+        if (files.isEmpty()) {
+            return List.of();
+        }
+        return Stream.concat(revisions.serviceChangesSince(files, since).stream(), entries.publicFilesAddedSince(files, since).stream())
+            .distinct().sorted().toList();
     }
 }

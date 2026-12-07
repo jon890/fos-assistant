@@ -1,23 +1,37 @@
 #!/usr/bin/env node
-// mirroir-mcp 를 stdio MCP 로 띄워 iPhone 미러링을 조작한다. research-pickle 스킬의 1단계가 mirror.ts 로 안 넘어가는 화면에 쓴다.
+// mirroir-mcp 를 stdio MCP 로 띄워 iPhone 미러링 화면의 글자를 읽고 녹화한다. research-pickle 스킬의 1단계가 긴 화면을 글자로 모을 때 쓴다.
 //
 // 사용법: node .claude/skills/research-pickle/scripts/mirroir.ts <명령> [인자] [--app <이름>]
 //   call <도구> <JSON 인자> [<도구> <JSON 인자> ...]
 //       mirroir-mcp 도구를 한 프로세스 안에서 차례로 부르고 글자 응답을 보인다. 이미지는 [image] 로만 표시한다
-//   text <최대 화면 수> --swipe <x>,<시작 y>,<끝 y> --area <위 y>,<아래 y> [--duration <ms>] [--settle <ms>]
-//       화면 글자를 OCR 로 읽고 쓸기를 되풀이한다. 화면마다 글자만 .orch/previews/<앱>/text-<시각>/NNNN.txt 에 두고,
+//   text <최대 화면 수> (--swipe <x>,<시작 y>,<끝 y> | --scroll <x>,<y>,<dy>) --area <위 y>,<아래 y>
+//        [--duration <ms>] [--settle <ms>] [--pause <ms>] [--dismiss <keycode>,<ms>] [--cover <글자>] [--same <횟수>]
+//       화면 글자를 OCR 로 읽고 넘기기를 되풀이한다. 화면마다 글자만 .orch/previews/<앱>/text-<시각>/NNNN.txt 에 두고,
 //       겹친 줄을 지워 이은 글을 all.txt 에 둔다. --area 밖의 글자(위 머리 막대, 아래 입력 막대)는 빼고 비교한다
-//       같은 화면이 3번 이어지면 끝에 닿은 것으로 보고 멈춘다(기본 duration 280, settle 250)
-//   record <쓸기 횟수> --swipe <x>,<시작 y>,<끝 y> [--duration <ms>] [--gap <ms>]
-//       (실측 전 후보) 화면 녹화를 켠 채 멈추지 않고 쓸고, 녹화를 끈 뒤 .mov 경로를 보인다(기본 gap 400)
-//   ocr <이미지 폴더>
-//       (실측 전 후보) 폴더의 jpg, png 마다 mirroir-mcp recognize-text 로 글자를 읽어 같은 이름의 .txt 로 둔다
+//       --swipe 는 mirroir-mcp 의 swipe 로, --scroll 은 mirror.ts trackpad 로 넘긴다(dy 가 양수면 위쪽 내용)
+//       --dismiss 를 주면 화면을 읽은 뒤 ms 가 지나야 다음 입력을 보내고, 보내기 전에 그 키를 누른다.
+//         화면을 찍으면 앱이 덮는 창(예: 캡처 공유 창)을 띄울 때 쓴다. 키는 mirror.ts key 로 보낸다
+//       --cover 를 주면 읽은 화면에 그 글자가 있을 때 덮는 창이 떠 있는 것으로 보고 --dismiss 의 키를 누른 뒤 다시 읽는다
+//       --pause 는 넘긴 뒤 읽기 전에 쉬는 시간이다. --settle 0 으로 첫 프레임을 읽을 때 넘기기 전 화면을 읽지 않게 한다
+//       같은 화면이 --same 번(기본 2) 더 이어지면 끝에 닿은 것으로 보고 멈춘다(기본 duration 280, settle 250, pause 600)
+//   record <넘기기 횟수> (--swipe <x>,<시작 y>,<끝 y> | --scroll <x>,<y>,<dy>) [--duration <ms>] [--gap <ms>]
+//   record --wait <초>
+//       화면 녹화를 켠 채 멈추지 않고 넘기고, 녹화를 끈 뒤 .mov 경로를 보인다(기본 gap 400)
+//       --wait 를 주면 아무 입력 없이 그 시간만 녹화한다. 사용자가 직접 넘기는 동안 녹화할 때 쓴다
+//   ocr <이미지 폴더> [--area <위 y>,<아래 y> --height <창 높이>] [--direction up|down]
+//       폴더의 jpg, png 마다 mirroir-mcp recognize-text 로 글자를 읽어 같은 이름의 .txt 로 두고, 파일 이름 순서대로
+//       겹친 줄을 지워 이은 글을 all.txt 에 둔다. 겹침이 없는 곳에는 빠졌을 수 있다는 표시를 넣는다
+//       --area 는 text 와 같은 point 범위이고, --height 는 그 point 를 이미지 비율로 바꿀 창 높이(mirror.ts window 의 height)다
+//       --direction 은 프레임을 찍는 동안 넘긴 쪽이다. up(기본)은 위쪽(예전) 내용으로 넘긴 것이라 마지막 프레임이 all.txt 맨 앞에 온다
 //
 // 쓸기 방향: 시작 y 보다 끝 y 가 크면 손가락이 아래로 움직여 위쪽(예전) 내용이 나온다.
 // 빠진 곳 찾기: 앞 화면에서 넘기는 쪽 가장자리 줄(위로 넘기면 맨 위 줄)이 새 화면에 없으면 빠진 곳이다.
 //   그 자리는 반 걸음 되돌려 다시 읽고, 그래도 겹치지 않으면 all.txt 에 "--- 빠졌을 수 있음 ---" 을 넣는다.
 // 실측(2026-12-06, Pickle 기본 채팅): CGEvent 휠과 빠른 쓸기는 움직이지 않았고 이 도구의 swipe(260~300ms)는 넘어갔다.
 //   화면 한 장을 넘기면 중간이 빠졌고 반 장(y 235 에서 560)이 맞았다. 대기는 250ms, 글자 읽기는 화면당 약 2초였다.
+// 실측(2026-12-07, Pickle 기본 채팅): 이 도구의 swipe 는 공유 창이 없을 때도 움직이지 않았고, mirror.ts trackpad 가 넘겼다.
+//   describe_screen(스크린샷 유무와 상관없이)과 swipe 는 미러링 창을 정지 화면으로 찍으므로 Pickle 이 1초 안팎에 공유 창을 띄운다.
+//   녹화는 띄우지 않았다. 그래서 text 는 --settle 0 과 --dismiss, --cover 로 돌리고, 화면 하나에 약 12초 걸렸다.
 // mirroir-mcp 는 npx -y mirroir-mcp 로 받아 이 프로세스의 자식으로만 띄운다. Claude 설정에 MCP 서버로 등록하지 않는다.
 // 입력 때 미러링 창이 앞으로 나온다. 사용자가 맥을 쓰지 않을 때 돌린다.
 //
@@ -165,6 +179,11 @@ export function screenLines(raw: string, top: number, bottom: number): string[] 
   return rows.sort((a, b) => a.y - b.y).map((row) => row.text);
 }
 
+/** describe_screen 응답에 글자가 정확히 cover 인 요소가 있으면 덮는 창이 떠 있는 것이다. 대화 안의 같은 낱말에는 걸리지 않게 요소 전체를 비교한다. */
+export function covered(raw: string, cover: string): boolean {
+  return raw.split("\n").some((line) => line.match(/^\s*(?:[-*•]|\d+[.)])?\s*"(.*)"\s*(?:at|@|→)/)?.[1].trim() === cover);
+}
+
 /** 앞 화면에서 넘기는 쪽 가장자리의 줄(4자 이상인 첫 줄)이 새 화면에 있으면 겹친 것이다. */
 export function overlaps(previous: string[], current: string[], towardTop: boolean): boolean {
   const ordered = towardTop ? previous : [...previous].reverse();
@@ -224,11 +243,63 @@ async function readScreen(mirroir: Mirroir, settle: number, top: number, bottom:
   return screenLines(texts(result).join("\n"), top, bottom);
 }
 
-async function collectText(mirroir: Mirroir, dir: string, max: number, swipe: number[], area: number[], duration: number, settle: number): Promise<number> {
-  const [x, fromY, toY] = swipe;
-  const [top, bottom] = area;
-  const towardTop = toY > fromY;
-  const half = (toY - fromY) / 2;
+/** mirror.ts 의 명령을 부른다. 화면을 찍지 않는 입력(trackpad, key)이라 덮는 창을 띄우지 않는다. */
+function mirrorInput(args: string[]): void {
+  const result = spawnSync("node", [join(SCRIPT_DIR, "mirror.ts"), ...args], { encoding: "utf8" });
+  if (result.status !== 0) throw new Error(`mirror.ts ${args.join(" ")} 실패: ${result.stderr.trim().slice(0, 300)}`);
+}
+
+type TextOptions = {
+  swipe?: number[];
+  scroll?: number[];
+  area: number[];
+  duration: number;
+  settle: number;
+  dismiss?: number[];
+  cover?: string;
+  pause: number;
+  sameLimit: number;
+};
+
+async function collectText(mirroir: Mirroir, dir: string, max: number, o: TextOptions): Promise<number> {
+  const [top, bottom] = o.area;
+  // 넘기기 한 번과 그 반만큼 되돌리기. towardTop 이면 위쪽(예전) 내용이 나온다
+  let move: (fraction: number) => Promise<void>;
+  let towardTop: boolean;
+  if (o.scroll) {
+    const [x, y, dy] = o.scroll;
+    towardTop = dy > 0;
+    move = async (fraction) => mirrorInput(["trackpad", String(x), String(y), String(Math.round(dy * fraction))]);
+  } else {
+    const [x, fromY, toY] = o.swipe as number[];
+    towardTop = toY > fromY;
+    move = async (fraction) => {
+      const endY = fromY + (toY - fromY) * Math.abs(fraction);
+      if (fraction > 0) await mirroir.call("swipe", { from_x: x, from_y: fromY, to_x: x, to_y: endY, duration_ms: o.duration });
+      else await mirroir.call("swipe", { from_x: x, from_y: toY, to_x: x, to_y: toY - (endY - fromY), duration_ms: o.duration });
+    };
+  }
+  let lastRead = 0;
+  // 입력 전에 덮는 창이 뜰 시간을 기다렸다가 닫는다. 창이 없을 때 누르는 키는 아무 일도 하지 않아야 한다
+  const beforeInput = async () => {
+    if (!o.dismiss) return;
+    const [key, wait] = o.dismiss;
+    await sleep(Math.max(0, lastRead + wait - Date.now()));
+    mirrorInput(["key", String(key)]);
+    await sleep(400);
+  };
+  // 덮는 창은 읽는 도중에 올라오기도 한다. 그때는 직전 읽기가 띄울 창까지 기다렸다 닫고 다시 읽는다
+  const read = async (): Promise<string[]> => {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const result = await mirroir.call("describe_screen", { omit_screenshot: true, settle_ms: o.settle });
+      lastRead = Date.now();
+      const raw = texts(result).join("\n");
+      if (!o.cover || !covered(raw, o.cover)) return screenLines(raw, top, bottom);
+      if (!o.dismiss) throw new Error(`덮는 창(${o.cover})이 떠 있다. --dismiss 로 닫을 키를 준다`);
+      await beforeInput();
+    }
+    throw new Error(`덮는 창(${o.cover})이 닫히지 않는다. 멈추고 화면을 확인한다`);
+  };
   const screens: string[][] = [];
   const gapsAfter = new Set<number>();
   let same = 0;
@@ -238,21 +309,25 @@ async function collectText(mirroir: Mirroir, dir: string, max: number, swipe: nu
     screens.push(lines);
   };
 
-  save(await readScreen(mirroir, settle, top, bottom));
+  save(await read());
   while (screens.length < max) {
-    await mirroir.call("swipe", { from_x: x, from_y: fromY, to_x: x, to_y: toY, duration_ms: duration });
+    await beforeInput();
+    await move(1);
+    await sleep(o.pause);
     const previous = screens[screens.length - 1];
-    let current = await readScreen(mirroir, settle, top, bottom);
+    let current = await read();
     if (current.map(norm).join("\n") === previous.map(norm).join("\n")) {
       same++;
-      if (same >= 2) break;
+      if (same >= o.sameLimit) break;
       continue;
     }
     same = 0;
     if (!overlaps(previous, current, towardTop)) {
-      // 반 걸음 되돌려 빠진 자리를 다시 읽는다. 다음 쓸기는 여기서 이어진다
-      await mirroir.call("swipe", { from_x: x, from_y: toY, to_x: x, to_y: toY - half, duration_ms: duration });
-      current = await readScreen(mirroir, settle, top, bottom);
+      // 반 걸음 되돌려 빠진 자리를 다시 읽는다. 다음 넘기기는 여기서 이어진다
+      await beforeInput();
+      await move(-0.5);
+      await sleep(o.pause);
+      current = await read();
       if (!overlaps(previous, current, towardTop)) {
         gapsAfter.add(screens.length - 1);
         console.error(`빠졌을 수 있음: ${String(screens.length - 1).padStart(4, "0")}.txt 와 그다음 화면 사이`);
@@ -261,16 +336,21 @@ async function collectText(mirroir: Mirroir, dir: string, max: number, swipe: nu
     save(current);
   }
   writeFileSync(join(dir, "all.txt"), `${mergeScreens(screens, gapsAfter, towardTop).join("\n")}\n`);
-  console.log(`${dir}\n화면 ${screens.length}, 빠졌을 수 있는 곳 ${gapsAfter.size}, ${same >= 2 ? "끝에 닿아 멈춤" : "최대 화면 수에서 멈춤"}`);
+  console.log(`${dir}\n화면 ${screens.length}, 빠졌을 수 있는 곳 ${gapsAfter.size}, ${same >= o.sameLimit ? "끝에 닿아 멈춤" : "최대 화면 수에서 멈춤"}`);
   return 0;
 }
 
-async function record(mirroir: Mirroir, count: number, swipe: number[], duration: number, gap: number): Promise<number> {
-  const [x, fromY, toY] = swipe;
+async function record(mirroir: Mirroir, count: number, swipe: number[] | undefined, scroll: number[] | undefined, duration: number, gap: number, waitSeconds: number): Promise<number> {
   await mirroir.call("start_recording", {});
   try {
+    if (waitSeconds > 0) console.error(`녹화 중이다. ${waitSeconds}초 뒤 끈다`);
+    await sleep(waitSeconds * 1000);
     for (let k = 0; k < count; k++) {
-      await mirroir.call("swipe", { from_x: x, from_y: fromY, to_x: x, to_y: toY, duration_ms: duration });
+      if (scroll) mirrorInput(["trackpad", ...scroll.map(String)]);
+      else if (swipe) {
+        const [x, fromY, toY] = swipe;
+        await mirroir.call("swipe", { from_x: x, from_y: fromY, to_x: x, to_y: toY, duration_ms: duration });
+      }
       await sleep(gap);
     }
   } finally {
@@ -279,21 +359,36 @@ async function record(mirroir: Mirroir, count: number, swipe: number[], duration
   return 0;
 }
 
-function ocr(dir: string): number {
+/**
+ * recognize-text 출력(줄마다 text 와 정규화 좌표 [[x, y], [w, h]], 원점 왼쪽 아래)에서 글자를 위에서 아래 순서로 꺼낸다.
+ * area 를 주면 상자 가운데의 point 높이가 그 범위 안인 줄만 남긴다.
+ */
+export function ocrLines(rows: { text?: string; boundingBox?: number[][] }[], area?: { top: number; bottom: number; height: number }): string[] {
+  return rows
+    .map((row) => {
+      const [[, y], [, h]] = row.boundingBox ?? [[0, 0], [0, 0]];
+      return { text: (row.text ?? "").trim(), fromTop: 1 - y - h / 2 };
+    })
+    .filter((row) => row.text && (!area || (row.fromTop * area.height >= area.top && row.fromTop * area.height <= area.bottom)))
+    .sort((a, b) => a.fromTop - b.fromTop)
+    .map((row) => row.text);
+}
+
+function ocr(dir: string, area: { top: number; bottom: number; height: number } | undefined, towardTop: boolean): number {
   const images = readdirSync(dir).filter((f) => /\.(jpe?g|png)$/i.test(f)).sort();
   if (images.length === 0) throw new UsageError(`이미지가 없다: ${dir}`);
+  const screens: string[][] = [];
   for (const image of images) {
     const result = spawnSync("npx", ["-y", "mirroir-mcp", "recognize-text", join(dir, image)], { cwd: "/tmp", encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
     if (result.status !== 0) throw new Error(`recognize-text 실패(${image}): ${result.stderr.trim().slice(0, 300)}`);
-    // 출력은 줄마다 text 와 정규화 좌표(원점 왼쪽 아래)를 담은 JSON 배열이다. 위에서 아래 순서로 글자만 남긴다
-    const rows = JSON.parse(result.stdout) as { text?: string; boundingBox?: { y?: number }; box?: number[] }[];
-    const lines = rows
-      .map((row) => ({ text: row.text ?? "", y: row.boundingBox?.y ?? row.box?.[1] ?? 0 }))
-      .sort((a, b) => b.y - a.y)
-      .map((row) => row.text);
+    const lines = ocrLines(JSON.parse(result.stdout), area);
     writeFileSync(join(dir, image.replace(/\.[^.]+$/, ".txt")), `${lines.join("\n")}\n`);
+    // 글자가 같은 프레임은 이을 때 건너뛴다. 넘기는 사이의 멈춘 프레임이다
+    if (lines.length > 0 && lines.map(norm).join("\n") !== (screens.at(-1) ?? []).map(norm).join("\n")) screens.push(lines);
   }
-  console.log(`${dir}\n글자로 읽은 이미지 ${images.length}`);
+  const merged = mergeScreens(screens, new Set(), towardTop);
+  writeFileSync(join(dir, "all.txt"), `${merged.join("\n")}\n`);
+  console.log(`${dir}\n글자로 읽은 이미지 ${images.length}, 이은 화면 ${screens.length}, 빠졌을 수 있는 곳 ${merged.filter((line) => line === GAP_MARK).length}`);
   return 0;
 }
 
@@ -303,13 +398,25 @@ async function main(argv: string[]): Promise<number> {
   const app = options.get("app") ?? "pickle";
   if (!NAME.test(app)) throw new UsageError(`--app 은 영문 소문자, 숫자, 하이픈으로 쓴다: ${app}`);
 
-  if (command === "ocr") return ocr(rest[0] ?? "");
+  if (command === "ocr") {
+    const direction = options.get("direction") ?? "up";
+    if (direction !== "up" && direction !== "down") throw new UsageError(`--direction 은 up 이나 down 이다: ${direction}`);
+    if (options.has("area") !== options.has("height")) throw new UsageError("--area 와 --height 는 함께 준다");
+    const [top, bottom] = options.has("area") ? numbersArg(options.get("area"), 2, "--area") : [0, 0];
+    const area = options.has("area") ? { top, bottom, height: numberArg(options.get("height"), "--height") } : undefined;
+    return ocr(rest[0] ?? "", area, direction === "up");
+  }
   if (command !== "call" && command !== "text" && command !== "record") throw new UsageError(`모르는 명령이다: ${command ?? "(없음)"}`);
   if (command === "call" && (rest.length === 0 || rest.length % 2 !== 0)) throw new UsageError("call 은 <도구> <JSON 인자> 짝으로 준다");
   const calls = command === "call" ? Array.from({ length: rest.length / 2 }, (_, k) => ({ name: rest[2 * k], args: JSON.parse(rest[2 * k + 1]) as Record<string, unknown> })) : [];
-  const swipe = command === "call" ? [] : numbersArg(options.get("swipe"), 3, "--swipe");
+  const waitOnly = command === "record" && options.has("wait");
+  if (command !== "call" && !waitOnly && options.has("swipe") === options.has("scroll")) throw new UsageError(`${command} 는 --swipe 와 --scroll 가운데 하나만 준다`);
+  const swipe = options.has("swipe") ? numbersArg(options.get("swipe"), 3, "--swipe") : undefined;
+  const scroll = options.has("scroll") ? numbersArg(options.get("scroll"), 3, "--scroll") : undefined;
+  const dismiss = options.has("dismiss") ? numbersArg(options.get("dismiss"), 2, "--dismiss") : undefined;
   const area = command === "text" ? numbersArg(options.get("area"), 2, "--area") : [];
-  const count = command === "call" ? 0 : numberArg(rest[0], command === "text" ? "최대 화면 수" : "쓸기 횟수");
+  const count = command === "call" || waitOnly ? 0 : numberArg(rest[0], command === "text" ? "최대 화면 수" : "넘기기 횟수");
+  const waitSeconds = waitOnly ? numberArg(options.get("wait"), "--wait") : 0;
   const duration = numberArg(options.get("duration") ?? "280", "--duration");
 
   const mirroir = new Mirroir();
@@ -324,9 +431,19 @@ async function main(argv: string[]): Promise<number> {
     }
     if (command === "text") {
       const dir = join(repoRoot(), ".orch/previews", app, `text-${stamp()}`);
-      return await collectText(mirroir, dir, count, swipe, area, duration, numberArg(options.get("settle") ?? "250", "--settle"));
+      return await collectText(mirroir, dir, count, {
+        swipe,
+        scroll,
+        area,
+        duration,
+        settle: numberArg(options.get("settle") ?? "250", "--settle"),
+        dismiss,
+        cover: options.get("cover"),
+        pause: numberArg(options.get("pause") ?? "600", "--pause"),
+        sameLimit: numberArg(options.get("same") ?? "2", "--same"),
+      });
     }
-    return await record(mirroir, count, swipe, duration, numberArg(options.get("gap") ?? "400", "--gap"));
+    return await record(mirroir, count, swipe, scroll, duration, numberArg(options.get("gap") ?? "400", "--gap"), waitSeconds);
   } finally {
     mirroir.stop();
   }

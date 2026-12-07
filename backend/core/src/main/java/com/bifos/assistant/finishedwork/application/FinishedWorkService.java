@@ -12,7 +12,10 @@ import com.bifos.assistant.followup.application.ClosedFollowUps;
 import com.bifos.assistant.followup.application.dto.ClosedFollowUp;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
+import com.bifos.assistant.usage.execution.application.FirstExecutions;
 import com.bifos.assistant.worklog.application.WorkLogReads;
 import com.bifos.assistant.worklog.application.dto.SettledWorkLog;
 import java.time.Clock;
@@ -24,6 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -32,15 +36,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 최근 7일(서비스 시간대 날짜, 오늘 포함)의 완료한 일을 네 기록(할 일, 맡긴 일 카드, 승인 줄, 작업 기록)에서 읽어 한 목록으로 만든다. 저장하지 않는다
- * (ADR-20261204 / finished-work). 줄이 되는 것과 되지 않는 것은 {@link FinishedItems} 가 정한다.
+ * 7일 범위(서비스 시간대 날짜)의 완료한 일을 네 기록(할 일, 맡긴 일 카드, 승인 줄, 작업 기록)에서 읽어 한 목록으로 만든다. 저장하지 않는다
+ * (ADR-20261204 / finished-work). 범위는 인자가 없으면 오늘을 포함한 7일이고, {@code before} 를 주면 그 날 앞 7일이다
+ * (docs/features/agent/work-tree/design.md 의 「완료 열 넓히기(PR1)」). 줄이 되는 것과 되지 않는 것은 {@link FinishedItems} 가 정한다.
  *
  * <p>원본 하나가 실패하면 응답 전체가 실패한다. 일부만 보이면 끝난 일이 조용히 빠진 것처럼 보이기 때문이다.
  */
 @Service
 @RequiredArgsConstructor
 public class FinishedWorkService {
-    /** 오늘을 포함한 날 수다(todo-screen 스펙 DECISION6). */
+    /** 한 번에 보이는 날 수다(todo-screen 스펙 DECISION6, work-tree 스펙 DECISION10). */
     static final int DAYS = 7;
 
     /**
@@ -54,25 +59,35 @@ public class FinishedWorkService {
     private final WorkLogReads workLogs;
     private final FinishedTaskCards taskCards;
     private final ExecutionAgentQuery executions;
+    private final FirstExecutions firstExecutions;
     private final ConversationFacts conversations;
     private final AnswerTexts answers;
     private final ServiceTimeProperties serviceTime;
     private final Clock clock;
 
 
+    /**
+     * @param before 범위가 끝나는 날의 다음 날. null 이면 오늘을 포함한 7일이다
+     * @throws ApiException 오늘 뒤의 {@code before} 면 {@link ErrorCode#VALIDATION_FAILED}
+     */
     @Transactional(readOnly = true)
-    public FinishedWorkView list(CurrentUser user) {
+    public FinishedWorkView list(CurrentUser user, LocalDate before) {
         ZoneId zone = serviceTime.zone();
         LocalDate today = LocalDate.ofInstant(clock.instant(), zone);
-        LocalDate firstDay = today.minusDays(DAYS - 1L);
+        if (before != null && before.isAfter(today)) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "before must not be after today");
+        }
+        LocalDate end = before == null ? today.plusDays(1) : before;
+        LocalDate firstDay = end.minusDays(DAYS);
         Instant from = firstDay.atStartOfDay(zone).toInstant();
-        List<ClosedFollowUp> closed = followUps.since(user.id(), from);
-        List<FinishedApproval> approved = approvals.since(user.id(), from.minus(LINES_WINDOW));
-        List<SettledWorkLog> writes = workLogs.settledWrites(user.id(), from.minus(LINES_WINDOW));
-        List<FinishedTaskCard> cards = taskCards.since(user, from, approved.stream().map(FinishedApproval::conversationId).toList());
+        Instant to = end.atStartOfDay(zone).toInstant();
+        List<ClosedFollowUp> closed = followUps.between(user.id(), from, to);
+        List<FinishedApproval> ended = approvals.between(user.id(), from.minus(LINES_WINDOW), to);
+        List<SettledWorkLog> writes = workLogs.settledWrites(user.id(), from.minus(LINES_WINDOW), to);
+        List<FinishedTaskCard> cards = taskCards.between(user, from, to, ended.stream().map(FinishedApproval::conversationId).toList());
         Set<Long> executionIds = Stream.of(
             cards.stream().map(FinishedTaskCard::anchorExecutionId),
-            approved.stream().map(FinishedApproval::originExecutionId),
+            ended.stream().map(FinishedApproval::originExecutionId),
             writes.stream().map(SettledWorkLog::executionId),
             closed.stream().map(ClosedFollowUp::proposedByExecutionId))
             .flatMap(ids -> ids)
@@ -81,16 +96,28 @@ public class FinishedWorkService {
         Map<Long, Long> roots = executions.treeRootIdsOf(executionIds);
         Set<Long> conversationIds = Stream.of(
             cards.stream().map(FinishedTaskCard::conversationId),
-            approved.stream().map(FinishedApproval::conversationId),
+            ended.stream().map(FinishedApproval::conversationId),
             closed.stream().map(ClosedFollowUp::conversationId))
             .flatMap(ids -> ids)
             .filter(Objects::nonNull)
             .collect(Collectors.toSet());
-        FinishedItems items = new FinishedItems(zone, from, roots, executions.attendedRoots(Set.copyOf(roots.values())),
+        FinishedItems items = new FinishedItems(zone, from, to, roots, executions.attendedRoots(Set.copyOf(roots.values())),
             conversations.of(user.id(), conversationIds),
             conversations.byPublicIds(user.id(), writes.stream().map(SettledWorkLog::conversationPublicId).toList()),
             results(cards));
-        return new FinishedWorkView(today, firstDay, items.build(cards, closed, approved, writes));
+        return new FinishedWorkView(today, firstDay, end.minusDays(1), earlier(user, from),
+            items.build(cards, closed, ended, writes));
+    }
+
+
+    /**
+     * 범위 첫 순간 앞에 거슬러 볼 기록이 있는가. 사용자의 가장 이른 실행 시작이나 할 일 생성이 그보다 앞이면 참이다. 그 앞 7일이 비어 있을 수 있다
+     * (work-tree 설계 DECISION15).
+     */
+    private boolean earlier(CurrentUser user, Instant from) {
+        return Stream.of(firstExecutions.startedAt(user.id()), followUps.firstCreatedAt(user.id()))
+            .flatMap(Optional::stream)
+            .anyMatch(at -> at.isBefore(from));
     }
 
 

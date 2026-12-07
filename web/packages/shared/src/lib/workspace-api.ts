@@ -1,42 +1,21 @@
+import type { components } from "../../build/contracts/control-plane.ts";
 /** 파일 공간의 서버 라우트를 부른다. 실패를 문구로 바꾸는 일은 부르는 쪽이 한다. 응답 모양은 `docs/code-architecture.md` 가 갖는다. */
-import { fileUrl, type WorkspaceEntryKind } from "./workspace-file.ts";
+import { fileUrl } from "./workspace-file.ts";
 
 /** 이 공간을 함께 쓰는 에이전트 하나다. `shared` 는 그룹에 공개했는지다. */
-export type WorkspaceAgent = { code: string; name: string; shared: boolean };
+export type WorkspaceAgent = components["schemas"]["WorkspaceAgentView"];
 
 /** `GET /api/workspace` 의 응답이다. `available` 이 거짓이면 목록과 본문을 읽을 수 없다. */
-export type WorkspaceStatus = {
-  available: boolean;
-  deletable: boolean;
-  exists: boolean;
-  runningExecutions: number;
-  agents: WorkspaceAgent[];
-};
+export type WorkspaceStatus = components["schemas"]["StatusView"];
 
 /** 목록의 한 줄이다. `size` 는 `FILE` 만 채우고, `modifiedAt` 은 ISO-8601 문자열이다. */
-export type WorkspaceEntry = {
-  name: string;
-  kind: WorkspaceEntryKind;
-  size: number | null;
-  modifiedAt: string;
-  readable: boolean;
-  openable: boolean;
-};
+export type WorkspaceEntry = components["schemas"]["EntryView"];
 
 /** `GET /api/workspace/entries` 의 응답이다. */
-export type WorkspaceListing = {
-  path: string;
-  entries: WorkspaceEntry[];
-  truncated: boolean;
-  nextCursor: string | null;
-};
+export type WorkspaceListing = components["schemas"]["ListingView"];
 
 /** `DELETE /api/workspace/entries` 의 응답이다. `entries` 는 지운 항목 수, `bytes` 는 지운 일반 파일의 크기 합이다. */
-export type WorkspaceDeletion = {
-  kind: WorkspaceEntryKind;
-  entries: number;
-  bytes: number;
-};
+export type WorkspaceDeletion = components["schemas"]["DeletionView"];
 
 export function fetchWorkspaceStatus(): Promise<Response> {
   return fetch("/api/workspace", { cache: "no-store" });

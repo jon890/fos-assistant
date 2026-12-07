@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 import { AGENT_CODE_PATTERN } from "@/lib/agent";
 import { SKILL_NAME_PATTERN } from "@/lib/skill";
@@ -32,8 +32,10 @@ async function parsePath(
 export async function GET(_request: Request, context: RouteContext) {
   const path = await parsePath(context);
   if (path instanceof NextResponse) return path;
-  const result = await callControlPlane(
-    `/api/v1/agents/${path.code}/skills/${path.name}`,
+  const result = await callContract(
+    "get",
+    "/api/v1/agents/{code}/skills/{name}",
+    { params: path },
   );
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);
@@ -47,12 +49,10 @@ export async function PUT(request: Request, context: RouteContext) {
   const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;
   const body = parsed.body;
-  const result = await callControlPlane(
-    `/api/v1/agents/${path.code}/skills/${path.name}`,
-    {
-      method: "PUT",
-      body,
-    },
+  const result = await callContract(
+    "put",
+    "/api/v1/agents/{code}/skills/{name}",
+    { params: path, body },
   );
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);
@@ -63,9 +63,10 @@ export async function PUT(request: Request, context: RouteContext) {
 export async function DELETE(_request: Request, context: RouteContext) {
   const path = await parsePath(context);
   if (path instanceof NextResponse) return path;
-  const result = await callControlPlane(
-    `/api/v1/agents/${path.code}/skills/${path.name}`,
-    { method: "DELETE" },
+  const result = await callContract(
+    "delete",
+    "/api/v1/agents/{code}/skills/{name}",
+    { params: path },
   );
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);

@@ -1,5 +1,6 @@
 package com.bifos.assistant.skill;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -51,6 +52,7 @@ class SkillPackageControllerTest {
 
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new SkillPackageController(packages, currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
+        .alwaysExpect(matchesContract("agent"))
         .build();
 
 

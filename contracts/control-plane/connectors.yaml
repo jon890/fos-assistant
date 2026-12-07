@@ -233,6 +233,7 @@ paths:
       tags:
       - connectors
       operationId: acknowledge
+      description: 결과를 모르는(UNKNOWN) 승인 줄이나 시스템이 실행하지 못하고 닫은 REJECTED 줄(errorCode 가 not_executable, hidden_args, connection_changed, policy_denied)을 주인이 확인했다고 적는다. 상태는 그대로이고 acknowledgedAt 만 찬다. 그 밖의 줄은 CONNECTOR_ACTION_NOT_PENDING 이다
       parameters:
       - name: actionId
         in: path

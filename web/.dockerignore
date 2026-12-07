@@ -1,3 +1,4 @@
 **/node_modules
 .next
 src/lib/contracts/generated
+packages/shared/build/contracts
