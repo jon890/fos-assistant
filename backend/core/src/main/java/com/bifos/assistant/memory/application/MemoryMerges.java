@@ -1,6 +1,7 @@
 package com.bifos.assistant.memory.application;
 
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.application.dto.UndoableMerge;
 import com.bifos.assistant.memory.application.port.LaterUserMessages;
 import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -151,7 +152,7 @@ public class MemoryMerges {
      * 그 항목들 가운데 지금 되돌릴 수 있는 합치기로 만든 새 문서마다 그 합치기 기록과, 되돌리면 돌아올 옛 문서 수다. 하루 정리가 함께 옮긴 제안은 되돌려도 돌아오지 않아
      * 세지 않고, 돌아올 옛 문서가 없으면 내지 않는다. {@code GET /api/v1/memories} 의 {@code merge} 칸이 쓴다.
      */
-    public Map<Long, Undoable> undoableMergesOf(CurrentUser user, Collection<Memory> rows) {
+    public Map<Long, UndoableMerge> undoableMergesOf(CurrentUser user, Collection<Memory> rows) {
         if (rows.isEmpty()) {
             return Map.of();
         }
@@ -161,21 +162,16 @@ public class MemoryMerges {
             .stream()
             .filter(capture -> undoable(capture, now))
             .forEach(capture -> latest.merge(capture.memoryId(), capture, (left, right) -> left.id() > right.id() ? left : right));
-        Map<Long, Undoable> found = new HashMap<>();
+        Map<Long, UndoableMerge> found = new HashMap<>();
         latest.forEach((memoryId, capture) -> {
             long count = memories.findAllById(capture.replacedMemoryIds()).stream()
                 .filter(old -> mergedInto(old).filter(memoryId::equals).isPresent())
                 .count();
             if (count > 0) {
-                found.put(memoryId, new Undoable(capture.id(), (int) count, capture.createdAt().plus(UNDO_WINDOW)));
+                found.put(memoryId, new UndoableMerge(capture.id(), (int) count, capture.createdAt().plus(UNDO_WINDOW)));
             }
         });
         return found;
-    }
-
-
-    /** 되돌릴 수 있는 합치기 하나다. 기록 번호, 되돌리면 돌아올 옛 문서 수, 되돌릴 수 있는 마지막 때(같은 대화에 사용자 메시지가 오면 그 전에 닫힌다). */
-    public record Undoable(Long captureId, int count, Instant until) {
     }
 
 

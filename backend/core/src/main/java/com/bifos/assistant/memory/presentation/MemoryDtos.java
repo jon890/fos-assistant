@@ -1,9 +1,9 @@
 package com.bifos.assistant.memory.presentation;
 
 import com.bifos.assistant.memory.application.dto.KnowledgeProposal;
-import com.bifos.assistant.memory.application.MemoryMerges;
 import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
 import com.bifos.assistant.memory.application.dto.MemorySource;
+import com.bifos.assistant.memory.application.dto.UndoableMerge;
 import com.bifos.assistant.memory.application.dto.ProvenanceLink;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -92,7 +92,7 @@ public final class MemoryDtos {
             MemorySource source,
             KnowledgeProposal proposal,
             List<ProvenanceLink> provenance,
-            MemoryMerges.Undoable merge) {
+            UndoableMerge merge) {
             return new MemoryView(
                 memory.id(),
                 memory.scope().name(),
@@ -161,7 +161,7 @@ public final class MemoryDtos {
 
     /** 되돌리기 시간 안의 합치기다. 합치기 기록 번호, 되돌리면 돌아올 옛 문서 수(함께 옮긴 제안은 빼고), 되돌릴 수 있는 마지막 때. */
     public record MergeView(Long captureId, int count, Instant undoableUntil) {
-        static MergeView of(MemoryMerges.Undoable merge) {
+        static MergeView of(UndoableMerge merge) {
             return merge == null ? null : new MergeView(merge.captureId(), merge.count(), merge.until());
         }
     }

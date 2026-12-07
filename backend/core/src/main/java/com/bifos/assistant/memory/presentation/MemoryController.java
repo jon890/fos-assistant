@@ -9,6 +9,7 @@ import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
 import com.bifos.assistant.memory.application.port.OmittedMemories;
 import com.bifos.assistant.memory.application.dto.MemorySource;
+import com.bifos.assistant.memory.application.dto.UndoableMerge;
 import com.bifos.assistant.memory.application.dto.ProvenanceLink;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
@@ -67,7 +68,7 @@ public class MemoryController {
         List<Memory> readable = memories.readableBy(user);
         Map<Long, MemorySource> bySource = sources.of(user, readable);
         Map<Long, List<ProvenanceLink>> byProvenance = provenance.of(user, readable);
-        Map<Long, MemoryMerges.Undoable> byMerge = merges.undoableMergesOf(user, readable);
+        Map<Long, UndoableMerge> byMerge = merges.undoableMergesOf(user, readable);
         return readable.stream()
             .map(memory -> MemoryView.from(
                 memory,
