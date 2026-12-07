@@ -314,7 +314,7 @@
 | 공용 파일과 전환 전 배포 파일의 실행 참조, 평가용 `sectionsRead`, 구매 품질의 버전 표시 | [에이전트 품질 설계](../../admin/agent-quality/design.md), [데이터 스키마](../../../../backend/docs/data-schema.md) 의 문맥 출처 절, 평가 묶음과 판정기 | PR4b |
 | 사이트별 요령을 읽는 데이터의 예외 | [rule-65](../../../code-rules/rule-65.md) 의 리소스 파일 읽기 설명을 DB 공용 파일에 맞춘다 | PR4b |
 | 기억 화면과 기억 README 의 조립 범위 | [기억](../memory/flow.md) 의 "기억 화면", "범위와 조립" | PR4a |
-| 작업 사실을 지식 문서에 남기라는 지시(개인 지식 그래프, 먼저 살펴보기의 처음 채우기) | [개인 지식 그래프](../../proactive/personal-knowledge/README.md) 의 지금 동작 | PR4a |
+| 작업 사실을 지식 문서에 남기라는 지시(개인 지식 그래프, 먼저 살펴보기의 처음 채우기) | [개인 지식 그래프](../../proactive/personal-knowledge/flow.md) 의 지금 동작 | PR4a |
 | 네이버 쇼핑 스킬의 길과 우회, 실패 코드 | [네이버 쇼핑 기능 파일](../../connectors/naver-shopping/README.md) | PR2 |
 | 패키지 의존 규칙의 예외(`quality` 가 `connector` 를 읽는다) | [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 "`attention` 밖의 패키지는 `connector` 를 import 하지 않는다" | PR1 |
 | 용어 "작업 지식" 의 코드 이름 | 저장소 root `AGENTS.md` 의 용어 표 | PR2 |

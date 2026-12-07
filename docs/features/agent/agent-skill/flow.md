@@ -309,7 +309,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 | `agent_stop` 이 끝난 실행에 오거나 멈추기와 끝나기가 겹친다 | 먼저 적힌 쪽이 남고 끝난 상태를 그대로 돌려준다. 멈춘 실행이 그때까지 받은 답은 `CANCELLED` 와 같은 저장에서 적는다 |
 | 멈춘 실행이 다시 맡긴 실행이 있다 | 그 실행은 멈추지 않는다. 멈춘 실행이 origin 인 Hermes 하위 에이전트의 MCP 호출은 거절된다([ADR-037](../../../../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md)) |
 | 사용자가 그 turn 을 중지한다 | turn 이 도는 동안 맡긴 자식은 run 번호가 붙을 때 그 turn 에 붙어 함께 멈춘다. turn 이 끝난 뒤 맡긴 자식은 `agent_stop` 으로만 멈춘다. 자식은 Hermes 가 turn 의 중지를 받아 확정된 뒤에만 `CANCELLED` 로 적힌다 |
-| 먼저 살펴보기가 끝난다 | 그 트리의 위임 결과를 전했다고 적고 도는 위임 자식을 멈춘다([`docs/features/proactive/proactive/README.md`](../../proactive/proactive/README.md) 의 "끝날 때") |
+| 먼저 살펴보기가 끝난다 | 그 트리의 위임 결과를 전했다고 적고 도는 위임 자식을 멈춘다([`docs/features/proactive/proactive/flow.md`](../../proactive/proactive/flow.md) 의 "끝날 때") |
 | 서버가 다시 뜬다 | 도는 위임 실행은 기동 정리가 Hermes 에 물어 정하고, 아직 돌면 다시 붙어 결과를 적는다([`docs/features/chat/chat/README.md`](../../chat/chat/README.md) 의 "기동할 때 남은 실행 정리") |
 
 ### 위임 결과로 부모 대화를 깨우기
