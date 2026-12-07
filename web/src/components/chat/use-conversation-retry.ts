@@ -41,11 +41,7 @@ type Context = Pick<
   Pick<ConversationSessionProps, "conversationId"> &
   Pick<
     ConversationHistory,
-    | "latestSlots"
-    | "refreshMessages"
-    | "refreshAround"
-    | "clearSelectedSlot"
-    | "settleInterruptedStream"
+    "refreshMessages" | "refreshAround" | "settleInterruptedStream"
   > &
   Pick<ConversationEvents, "consumeTurnStream" | "finishSentTurn">;
 
@@ -69,19 +65,20 @@ export function useConversationRetry({
   refresh,
   setDeliveryRetrying,
   conversationId,
-  latestSlots,
   refreshMessages,
   refreshAround,
   consumeTurnStream,
-  clearSelectedSlot,
   settleInterruptedStream,
   finishSentTurn,
 }: Context) {
-  async function regenerate() {
+  /**
+   * 답을 받지 못한 마지막 질문을 다시 돌린다(「다시 시도」). 서버는 아직 다시 생성 경로로 받는다. 답 아래의 다시 생성
+   * 단추는 없앴다(사용자 결정 2026-12-07).
+   */
+  async function retryQuestion() {
     if (conversationId === null || sending) return;
     const version = selectionVersion.current;
-    const regeneratedSlotId = latestSlots()?.answers.at(-1)?.version.slotId;
-    const pendingId = `assistant-regenerate-${Date.now()}`;
+    const pendingId = `assistant-retry-question-${Date.now()}`;
     const answer = createPendingAnswer(setTurns, pendingId);
     const stream = { started: false, done: false, reportedError: false };
     const savedBefore = savedIdsOf(turns);
@@ -137,7 +134,6 @@ export function useConversationRetry({
               refresh(),
               refreshMessages(event.conversationId!, version),
             ]);
-            clearSelectedSlot(regeneratedSlotId);
           },
         });
       } catch (reason) {
@@ -150,7 +146,6 @@ export function useConversationRetry({
           savedBefore,
           pendingId,
           {
-            onAnswered: () => clearSelectedSlot(regeneratedSlotId),
             onMissing: async (history) => {
               historyRead = history !== null;
             },
@@ -171,9 +166,7 @@ export function useConversationRetry({
           (previous) => previous && failActivity(previous, Date.now()),
         );
         setTurnError(
-          reason instanceof Error
-            ? reason.message
-            : "답을 다시 만들지 못했어요.",
+          reason instanceof Error ? reason.message : "다시 시도하지 못했어요.",
         );
         if (!historyRead)
           await refreshMessages(conversationId, version).catch(() => {});
@@ -188,7 +181,7 @@ export function useConversationRetry({
 
   /**
    * 실패하거나 중지한 결과 전달을 저장된 결과만으로 다시 전달하고 그 답을 흘려 그린다. 보낸 turn 과 같은 방식으로
-   * 입력창을 막고, 끊긴 스트림과 끝 처리도 다시 생성과 같다.
+   * 입력창을 막고, 끊긴 스트림과 끝 처리도 「다시 시도」 와 같다.
    */
   async function retryDeliveryTurn(deliveryId: number) {
     if (conversationId === null || sending || sentTurnToken.current !== null)
@@ -324,6 +317,6 @@ export function useConversationRetry({
         );
     }
   }
-  return { regenerate, retryDeliveryTurn };
+  return { retryQuestion, retryDeliveryTurn };
 }
 export type ConversationRetry = ReturnType<typeof useConversationRetry>;

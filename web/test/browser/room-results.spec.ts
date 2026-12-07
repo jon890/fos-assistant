@@ -48,7 +48,7 @@ function line(base: Record<string, unknown>, id: number, role: string, content: 
   };
 }
 
-test("옮긴 줄은 첫 줄과 「펼쳐 보기」 로, 알림 줄은 갈 곳 링크와, 조용히 끝난 예약 turn 은 한 줄로 보이고 답의 다시 만들기가 남는다", async ({
+test("옮긴 줄은 첫 줄과 「펼쳐 보기」 로, 알림 줄은 갈 곳 링크와, 조용히 끝난 예약 turn 은 한 줄로 보인다", async ({
   page,
 }, testInfo) => {
   await signInAsNewPerson(page, testInfo);
@@ -104,11 +104,9 @@ test("옮긴 줄은 첫 줄과 「펼쳐 보기」 로, 알림 줄은 갈 곳 �
   await expect(page.getByTestId("reply-chip")).toContainText("「Gmail 담당」 이 새 메일을 살펴봤어요");
 
   await expect(page.getByTestId("room-notice-link")).toHaveAttribute("href", "/connections");
-  // 옮긴 줄과 알림 줄이 답 뒤에 와도 그 답은 다시 만들 수 있다
-  await expect(page.getByTestId("assistant-message").last().getByRole("button", { name: "답 다시 만들기" })).toBeVisible();
 });
 
-test("대화 단위 SSE 로 온 알림 줄은 이력을 다시 읽기 전에도 갈 곳 링크가 있고 직전 답의 다시 만들기가 남는다", async ({
+test("대화 단위 SSE 로 온 알림 줄은 이력을 다시 읽기 전에도 갈 곳 링크가 있다", async ({
   page,
 }, testInfo) => {
   await signInAsNewPerson(page, testInfo);
@@ -152,7 +150,4 @@ test("대화 단위 SSE 로 온 알림 줄은 이력을 다시 읽기 전에도 
   await page.reload();
 
   await expect(page.getByTestId("room-notice-link")).toHaveAttribute("href", "/connections");
-  await expect(
-    page.getByTestId("assistant-message").last().getByRole("button", { name: "답 다시 만들기" }),
-  ).toBeVisible();
 });

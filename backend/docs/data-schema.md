@@ -796,6 +796,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 
 - `work_id` 는 그 일의 첫 줄 `id` 다. 첫 줄은 같은 트랜잭션에서 저장한 직후 적으므로 `(work_id, seq)` 는 유일 제약이 아니라 색인이다. 같은 요청이 다시 오면 `create_key`(요청 키와 순번) 유일 제약으로 먼저 저장된 일을 돌려준다
 - `depends_on` 은 먼저 `SUCCEEDED` 가 되어야 하는 같은 일의 하위 작업 번호 JSON 배열이다
+- `continue_dependents` 는 로그인 넘기기의 "그만할래요" 로 그 줄만 그만뒀는가다. 줄을 그만두는 조건부 update 가 상태와 함께 적고, 기본은 거짓이다. 참인 `STOPPED` 줄은 뒤에 이어지는 줄이 끝난 앞 작업으로 보아(`SubtaskStatus.forDependents`), 뒤 줄은 `STOPPED` 로 바뀌지 않고 그 앞 작업의 결과 없이 시작한다. 범위는 [대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) 의 "PR8 로그인에서 기다리던 작업만 그만두기" 가 갖는다
 - `name_text`, `task_text`, `work_title_text`, `work_plan_text` 는 사용자 데이터 key 로 암호화하고 key 칸 `text_key_id` 하나를 함께 쓴다. AAD 는 `delegated_subtask:<id>:<name|task|title|work_plan_text>:user:<user_id>` 다
 - 상태(`status`)는 `WAITING`, `RUNNING`, `PAUSED`, `BROWSER_WAIT`, `SUCCEEDED`, `FAILED`, `SKIPPED`, `STOPPED` 에 계획 카드의 두 값을 더한다. `PLANNED` 는 계획만 보인 줄이라 차례 정하기, 훑기의 실행 정리, 4자리 셈, 브라우저 차례가 보지 않는다. `UNSTARTED` 는 시작하지 않고 접은 끝 상태이고, 접을 때 `ended_at` 과 `work_finished_at` 을 함께 적어 일의 마무리와 결과 답을 거치지 않는다([계획 카드 설계](../../docs/features/agent/plan-preview/design.md) 의 "계획 저장")
 - `work_plan_text` 는 계획 JSON(조건 질문, 비서가 대화에서 읽은 조건, 단계마다 한 줄 설명, 로그인 확인, 시작 때 확정한 조건)이다. 일의 값이라 같은 일의 줄마다 같은 값을 적고, 계획을 고치면 엔티티 저장으로 다시 감싼다. 계획 없이 만든 일은 비어 있다

@@ -29,6 +29,7 @@ import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
 import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
@@ -102,11 +103,18 @@ public class McpBrowserTabTools {
     private final BrowserOwnedSites ownedSites;
 
 
-    /** 탭 목록이다. 꺼져 있으면 까닭과 켤 화면이다. 시작이 허용되지 않는 트리에서 브라우저가 꺼져 있으면 빈 목록이다. */
+    /**
+     * 탭 목록이다. 꺼져 있으면 까닭과 켤 화면이다. 시작이 허용되지 않는 트리에서 브라우저가 꺼져 있으면 빈 목록이다. 응답하지 않던 브라우저를 다시
+     * 켰으면 새 브라우저의 목록에 그 사실을 붙인다.
+     */
     public Map<String, Object> list(McpCaller caller) {
-        Optional<Map<String, Object>> off = ready(caller);
+        Optional<Map<String, Object>> off = off(caller);
         if (off.isPresent()) {
             return off.get();
+        }
+        BrowserStart started = access.start(caller);
+        if (started.failed().isPresent()) {
+            return startFailure(started.failed().get());
         }
         try {
             BrowserTabs found = tabs.list(caller.user().id(), caller.browserTabScope());
@@ -122,6 +130,9 @@ public class McpBrowserTabTools {
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("status", found.running() ? "ok" : "browser_stopped");
             body.put("tabs", rows);
+            if (started.restarted()) {
+                body.put("browser_restarted", McpBrowserActPlan.RESTARTED_NOTICE);
+            }
             return McpToolService.success(JSON.writeValueAsString(body));
         } catch (RuntimeException ex) {
             log.warn("browser tabs tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
@@ -369,6 +380,10 @@ public class McpBrowserTabTools {
         if (owned.isPresent()) {
             return owned.get();
         }
+        BrowserStart started = access.start(caller);
+        if (started.failed().isPresent()) {
+            return startFailure(started.failed().get());
+        }
         try {
             Optional<String> opened = tabs.open(caller.user().id(), url.strip(), access.canStart(caller));
             if (opened.isEmpty()) {
@@ -376,7 +391,11 @@ public class McpBrowserTabTools {
             }
             taskKnowledgeTrail.visitHost(caller.executionId(), site);
             runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), opened.get(), site);
-            return McpToolService.success(JSON.writeValueAsString(Map.of("status", "ok", "tab_id", opened.get(), "site", site)));
+            Map<String, Object> body = new LinkedHashMap<>(Map.of("status", "ok", "tab_id", opened.get(), "site", site));
+            if (started.restarted()) {
+                body.put("browser_restarted", McpBrowserActPlan.RESTARTED_NOTICE);
+            }
+            return McpToolService.success(JSON.writeValueAsString(body));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
                 access.post(caller, Reason.BROWSER_CAPACITY);
@@ -414,8 +433,18 @@ public class McpBrowserTabTools {
     }
 
 
+    /** 탭 번호를 받는 도구의 준비다. 다시 켠 브라우저에는 그 탭이 없으므로 하지 않고 다시 켰다고 알린다. */
     private Optional<Map<String, Object>> start(McpCaller caller) {
-        return access.start(caller).map(code -> code == ErrorCode.BROWSER_CAPACITY ? capacity() : unavailable());
+        BrowserStart started = access.start(caller);
+        if (started.restarted()) {
+            return Optional.of(McpBrowserActPlan.restarted());
+        }
+        return started.failed().map(McpBrowserTabTools::startFailure);
+    }
+
+
+    private static Map<String, Object> startFailure(ErrorCode code) {
+        return code == ErrorCode.BROWSER_CAPACITY ? capacity() : unavailable();
     }
 
 

@@ -146,13 +146,17 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
         @Param("startedAt") Instant startedAt, @Param("now") Instant now);
 
 
-    /** 끝나지 않은 줄을 그만둔다. 이미 끝 상태면 바꾸지 않는다. */
+    /**
+     * 끝나지 않은 줄을 그만둔다. 이미 끝 상태면 바꾸지 않는다.
+     *
+     * @param continueDependents 뒤에 이어지는 줄이 이 줄을 끝난 앞 작업으로 보고 시작할지. 로그인 넘기기의 「그만할래요」 만 참이다
+     */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update DelegatedSubtask s set s.status = 'STOPPED', s.updatedAt = :now, s.endedAt = :now
+            update DelegatedSubtask s set s.status = 'STOPPED', s.continueDependents = :continueDependents, s.updatedAt = :now, s.endedAt = :now
             where s.id = :id and s.status in ('WAITING', 'RUNNING', 'PAUSED', 'BROWSER_WAIT')
             """)
-    int stopOpen(@Param("id") Long id, @Param("now") Instant now);
+    int stopOpen(@Param("id") Long id, @Param("continueDependents") boolean continueDependents, @Param("now") Instant now);
 
 
     /** 고친 계획의 시각을 그 일의 모든 줄에 새로 적는다. 시작을 누른 계획은 바꾸지 않는다(설계 「계획 고치기」). */
