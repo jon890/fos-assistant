@@ -81,7 +81,7 @@ covers: `docs/features/connectors/chat-service-connection/spec.md`
 | 요청 | 하는 일 |
 | --- | --- |
 | `GET /api/v1/chat/conversations/{c}/executions/{e}/browser-card` | `{tabId, site, live}`. 항목이 없으면 탭과 사이트가 비고 `live` 가 거짓이다 |
-| `GET /api/v1/chat/conversations/{c}/executions/{e}/browser-frame` | 그 탭의 보이는 영역을 JPEG(폭 480, 품질 60)로 찍어 준다. 저장하지 않고 로그에 남기지 않는다. 항목이 없거나 브라우저가 꺼져 있으면 켜지 않고 204 다 |
+| `GET /api/v1/chat/conversations/{c}/executions/{e}/browser-frame` | 그 탭의 보이는 영역을 JPEG(최대 폭 960, 품질 60)로 찍어 준다. 저장하지 않고 로그에 남기지 않는다. 항목이 없거나 브라우저가 꺼져 있으면 켜지 않고 204 다 |
 
 이 그림은 주인이 자기 브라우저를 보는 것이라 화면 사진 도구의 칸 규칙을 적용하지 않는다. 모델과 실행 기록에는 가지 않는다.
 

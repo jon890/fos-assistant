@@ -30,8 +30,11 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class BrowserRunFrames {
 
-    /** 그림의 폭(CSS 픽셀)이다. 카드 안에서 화면을 알아볼 만한 크기다. */
-    static final int FRAME_WIDTH = 480;
+    /**
+     * 그림의 최대 폭(CSS 픽셀)이다. 카드가 답 칸 폭을 꽉 채우므로(chat-service-connection spec DECISION102) 넓은 화면에서도 흐리지 않을 만큼
+     * 잡는다. 브라우저 화면이 더 좁으면 줄이지 않고 그 폭 그대로 찍는다.
+     */
+    static final int FRAME_WIDTH = 960;
     /** 그림의 JPEG 품질이다. */
     static final int FRAME_QUALITY = 60;
 
