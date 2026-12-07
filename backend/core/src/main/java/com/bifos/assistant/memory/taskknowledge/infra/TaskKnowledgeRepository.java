@@ -53,6 +53,11 @@ public interface TaskKnowledgeRepository extends Repository<Memory, Long> {
     List<Instant> publicFilesCreatedSince(@Param("ids") List<Long> ids, @Param("since") Instant since);
 
 
+    /** 그 파일들을 받아들이거나 배포가 넣은 시각이다. 받아들인 사람이 없는 줄도 센다. */
+    @Query("select distinct m.acceptedAt from Memory m where " + PUBLIC_FILE + " and m.id in :ids and m.acceptedAt >= :since")
+    List<Instant> publicFilesAddedSince(@Param("ids") List<Long> ids, @Param("since") Instant since);
+
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from Memory m where " + PUBLIC_FILE + " and m.documentKey = :key")
     Optional<Memory> lockPublicFile(@Param("key") String key);
