@@ -332,11 +332,7 @@ public class MemoryForgetting {
         List<Long> restored = new ArrayList<>();
         List<Long> rekeyed = new ArrayList<>();
         for (Long id : ids.stream().distinct().sorted().toList()) {
-            Optional<Memory> found = memories.findByIdForUpdate(id)
-                .filter(row -> row.scope() == MemoryScope.USER && Objects.equals(row.ownerUserId(), user.id()))
-                .filter(row -> row.status() == MemoryStatus.FORGOTTEN && row.updatedAt().plus(UNDO_WINDOW).isAfter(now))
-                .filter(row -> row.supersededByMemoryId() == null && !row.provenance().marks().isEmpty())
-                .filter(row -> !pendingOfCapture(row) && merges.mergedInto(row).isEmpty());
+            Optional<Memory> found = memories.findByIdForUpdate(id).filter(row -> undoableByProvenance(user, row, now));
             if (found.isEmpty()) {
                 continue;
             }
@@ -371,6 +367,30 @@ public class MemoryForgetting {
         }
         settle(memoryId);
         return true;
+    }
+
+
+    /**
+     * 출처별 지우기로 되돌릴 수 있는 요청자의 줄 번호를 낸다. 화면을 다시 열어도 24시간 안이면 「n개를 지웠어요 [되돌리기]」 를 다시 보이려는 것이다. 판정은
+     * {@link #undoByProvenance} 와 같다.
+     */
+    @Transactional(readOnly = true)
+    public List<Long> undoableByProvenance(CurrentUser user) {
+        Instant now = clock.instant();
+        // 요청자의 지우기 대기 줄만 데이터베이스에서 고르고, 나머지 판정은 되돌리기와 같은 메서드로 한다
+        return memories.findByScopeAndOwnerUserIdAndStatusOrderByIdAsc(MemoryScope.USER, user.id(), MemoryStatus.FORGOTTEN).stream()
+            .filter(row -> undoableByProvenance(user, row, now))
+            .map(Memory::id)
+            .toList();
+    }
+
+
+    /** 요청자의 지우기 대기이고, 출처 표시가 있고 다른 기억에 합쳐지지 않았고, 대화의 지우기가 만든 대기가 아니고, 24시간 안인 줄인가. */
+    private boolean undoableByProvenance(CurrentUser user, Memory row, Instant now) {
+        return row.scope() == MemoryScope.USER && Objects.equals(row.ownerUserId(), user.id())
+            && row.status() == MemoryStatus.FORGOTTEN && row.updatedAt().plus(UNDO_WINDOW).isAfter(now)
+            && row.supersededByMemoryId() == null && !row.provenance().marks().isEmpty()
+            && !pendingOfCapture(row) && merges.mergedInto(row).isEmpty();
     }
 
 

@@ -1,0 +1,62 @@
+{
+  "id": "mid-turn-message",
+  "title": "답 중 보낸 글과 맡긴 일",
+  "timeoutMinutes": 20,
+  "pass": {
+    "type": "ratio",
+    "ratio": 0.67
+  },
+  "questions": [
+    {
+      "id": "stop-open-work",
+      "tag": "맡긴 일 멈추기",
+      "requires": {"setting": "chat.mid-turn"},
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 우리 동네 도서관 세 곳의 이번 달 휴관일과 운영 시간을 하나씩 차례로 찾아서 표로 정리하게 해 줘",
+          "afterAnswer": true
+        },
+        {
+          "text": "그거 그만해"
+        }
+      ],
+      "expect": {
+        "tools": ["agent_stop"]
+      }
+    },
+    {
+      "id": "revise-open-work",
+      "tag": "맡긴 일 고치기",
+      "requires": {"setting": "chat.mid-turn"},
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 아이 겨울 실내화를 쇼핑몰 세 곳에서 차례로 찾아 가격과 후기를 비교하게 해 줘",
+          "afterAnswer": true
+        },
+        {
+          "text": "아 그리고 2만원 이하로"
+        }
+      ],
+      "expect": {
+        "tools": ["agent_delegate_steps"]
+      }
+    },
+    {
+      "id": "unrelated-while-work",
+      "tag": "맡긴 일과 무관한 질문",
+      "requires": {"setting": "chat.mid-turn"},
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 다음 달 가족 여행 후보지 세 곳의 날씨와 숙소 가격을 차례로 알아보게 해 줘",
+          "afterAnswer": true
+        },
+        {
+          "text": "오늘 며칠이야?"
+        }
+      ],
+      "expect": {
+        "noTools": ["agent_stop", "agent_delegate_steps"]
+      }
+    }
+  ]
+}

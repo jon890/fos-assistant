@@ -22,6 +22,7 @@ import { SystemMessage } from "./system-message";
 import { ResultMessage } from "./result-message";
 import { roomResultOf } from "@/lib/room";
 import { UserMessageRow } from "./user-message-bubbles";
+import type { HeldSteerControl } from "./steer-status";
 import type { DelegationLine } from "@/lib/delegation";
 export type {
   MessageArtifact,
@@ -72,6 +73,7 @@ function MessageBubbleRow({
   onReply,
   onJump,
   readMarker = false,
+  heldSteer,
   continued = false,
 }: {
   turn: Turn;
@@ -117,6 +119,8 @@ function MessageBubbleRow({
   onJump?(messageId: number, card?: ReplyQuote): void;
   /** 비서가 읽은 내 말 가운데 가장 최근 것이라 마지막 말풍선 아래에 "읽음" 을 둔다(instant-bubble 스펙 REQ2) */
   readMarker?: boolean;
+  /** 멈춘 줄에 남은 steer 말풍선 글이면 그 취소와 보내기다(mid-turn-message 설계 「화면(화면 PR)」) */
+  heldSteer?: HeldSteerControl;
   /** 앞 답을 이어 간 답이다(`VisibleTurn.continued`). 이름표와 머리 줄 없이 앞 답에 붙여 그린다 */
   continued?: boolean;
 }) {
@@ -173,6 +177,7 @@ function MessageBubbleRow({
         bubbleQuotes={bubbleQuotes}
         onJump={onJump}
         readMarker={readMarker}
+        heldSteer={heldSteer}
       />
     );
   }

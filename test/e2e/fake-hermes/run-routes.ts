@@ -39,6 +39,7 @@ import {
   CONNECTOR_TOOL_PROBE,
   withoutAskGuide,
   withoutTurnDate,
+  withoutTaskStepsGuide,
   withoutAssistantName,
   withoutDelegationTargets,
   withoutResponseGuide,
@@ -49,6 +50,8 @@ import {
   actualModelFor,
   SESSION_MODEL_PROBE,
   acceptsSteer,
+  JUDGE_PROFILE,
+  judgeVerdictFor,
 } from "./scenario-fixtures.ts";
 /** 실행 제출, 중지와 상태 조회를 처리한다. */
 export function createRunRoutes(state: FakeHermesState, { authorized, runNotFound, releaseHeldRun }: ReturnType<typeof createLifecycle>, { writeArtifactViaMcp, uploadGeneratedImage, registerSubagent, readMemoryViaMcp, callControlPlaneToolViaMcp, judgeConnectorCalls, reportModelCalls }: ReturnType<typeof createMcp>) {
@@ -125,6 +128,28 @@ export function createRunRoutes(state: FakeHermesState, { authorized, runNotFoun
         const profile = match[1];
         if (!authorized(request, profile)) {
           return send(response, 401, { error: "bad key for this profile" });
+        }
+        if (profile === JUDGE_PROFILE) {
+          // 판정 profile 실행은 대화 실행을 관찰하는 검사가 흔들리지 않게 따로 받는다. 마지막 제출 기록과 제출 수를 건드리지 않는다.
+          const judgeRaw = await readBody(request);
+          const judgeBody = (judgeRaw.length > 0 ? JSON.parse(judgeRaw) : {}) as { input?: SubmittedInput; session_id?: string; model?: string; provider?: string };
+          const judgeInput = submittedText(judgeBody.input);
+          state.judgeInputs.push(judgeInput);
+          const judged = judgeVerdictFor(judgeInput);
+          const judgeRunId = `run_${shortId()}`;
+          state.runs.set(judgeRunId, {
+            run_id: judgeRunId,
+            status: judged === undefined ? "failed" : "completed",
+            session_id: judgeBody.session_id ?? `sess_${shortId()}`,
+            model: judgeBody.model ?? profile,
+            provider: judgeBody.provider ?? null,
+            ...(judged === undefined ? { error: "judge failed for the test" } : {}),
+            output: judged ?? "",
+            input: judgeInput,
+            interruptEvents: false,
+            usage: FAKE_USAGE,
+          });
+          return send(response, 200, { run_id: judgeRunId, status: "queued" });
         }
         state.submitCount += 1;
         // 한도에 닿은 gateway 는 본문을 읽기 전에 거절한다. 실행을 만들지 않는다.
@@ -228,7 +253,7 @@ export function createRunRoutes(state: FakeHermesState, { authorized, runNotFoun
           });
           return send(response, 200, { run_id: runId, status: "queued" });
         }
-        const echoed = withoutAssistantName(withoutDelegationTargets(withoutAskGuide(withoutResponseGuide(withoutTurnDate(submitted.instructions ?? "")))));
+        const echoed = withoutAssistantName(withoutDelegationTargets(withoutAskGuide(withoutResponseGuide(withoutTaskStepsGuide(withoutTurnDate(submitted.instructions ?? ""))))));
         const instructionsEcho = echoed.length > 0 ? ` [instructions: ${echoed}]` : "";
         // 살펴보기 실행은 넣어 둔 각본 하나를 가져간다. 각본이 없으면 기본 답을 준다.
         const proactiveRun = !starterRun && input.includes(PROACTIVE_CHECK_CALL);

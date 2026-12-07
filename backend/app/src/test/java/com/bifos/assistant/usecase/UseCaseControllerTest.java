@@ -252,7 +252,7 @@ class UseCaseControllerTest {
 
 
     @Test
-    @DisplayName("HTTP 로 읽으면 두 묶음이 카드 칸과 함께 오고, 로그인하지 않으면 거절한다")
+    @DisplayName("HTTP 로 읽으면 두 묶음이 카드 칸과 단계와 함께 오고, 로그인하지 않으면 거절한다")
     void httpReturnsBoardAndNeedsSignIn() throws Exception {
         CurrentUser owner = member();
         CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
@@ -273,6 +273,11 @@ class UseCaseControllerTest {
             .andExpect(jsonPath("$.connectable[0].category").value("mail"))
             .andExpect(jsonPath("$.connectable[0].icon").value("inbox"))
             .andExpect(jsonPath("$.connectable[1].category").doesNotExist())
+            // 단계는 늘 배열이다. 선언하지 않은 사례는 빈 배열이다(맡길 일 설계 「템플릿 선언의 단계」)
+            .andExpect(jsonPath("$.connectable[0].steps[0]").value("메일 고르기"))
+            .andExpect(jsonPath("$.connectable[0].steps[1]").value("정리하기"))
+            .andExpect(jsonPath("$.connectable[1].steps").isEmpty())
+            .andExpect(jsonPath("$.available[0].steps[0]").value(useCases.general().get(0).steps().get(0)))
             .andExpect(jsonPath("$.available[0].category").value(useCases.general().get(0).category()))
             .andExpect(jsonPath("$.available[0].icon").value(useCases.general().get(0).icon()));
 
@@ -293,7 +298,8 @@ class UseCaseControllerTest {
             List.of(), new ConnectorAppearance(null, null, null, null, null, tier), false, false, null, null, null, null,
             null, null, null, null,
             List.of(
-                new ConnectorUseCase("first", "첫째", title + " 로 첫째 일을 해 줘", "첫째 설명", "mail", "inbox"),
+                new ConnectorUseCase("first", "첫째", title + " 로 첫째 일을 해 줘", "첫째 설명", "mail", "inbox",
+                    List.of("메일 고르기", "정리하기")),
                 new ConnectorUseCase("second", "둘째", title + " 로 둘째 일을 해 줘", null, null, null)));
     }
 

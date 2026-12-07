@@ -100,7 +100,8 @@ test("상세 화면은 목록 화면과 같은 폭에 뒤로 가기와 제목이
       { url: "/tasks/new", back: "예약 작업", listUrl: /\/tasks$/ },
       // 형식이 틀린 id 는 서버를 부르지 않고 「찾을 수 없는 서비스예요」 를 같은 틀로 그린다.
       { url: "/connections/Bad_Id", back: "외부 서비스 연결", listUrl: /\/connections$/, settings: false },
-      { url: "/files/workspace", back: "내 파일", listUrl: /\/files$/ },
+      // 「내 파일」 은 탭을 정해 주소에 `view` 를 붙인다(스펙 workspace REQ22).
+      { url: "/files/workspace", back: "내 파일", listUrl: /\/files(\?view=(photos|files))?$/ },
     ];
     for (const detail of details) {
       const list = lists[`${!("settings" in detail && detail.settings === false)}`];
@@ -134,7 +135,8 @@ const CLIENT_LISTS = [
     url: "/files",
     api: "/api/artifact-vault",
     empty: { items: [], nextCursor: null, usedBytes: 0, quotaBytes: 5 * GIB, full: false },
-    emptyText: "아직 내 파일이 없어요",
+    // 처음 여는 기기는 사진 탭이다(스펙 workspace DECISION39, DECISION43).
+    emptyText: "아직 사진이 없어요",
   },
   {
     title: "내 브라우저",

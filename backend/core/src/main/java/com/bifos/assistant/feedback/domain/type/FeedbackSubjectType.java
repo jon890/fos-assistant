@@ -26,7 +26,12 @@ public enum FeedbackSubjectType {
      * 지금 화면의 항목 가운데 제안이 아닌 것(실패한 대화, 맡긴 일, 보고, 최근 대화)과, 어떤 항목이든 지금 화면에서 보이고 열린 기록이다.
      * 열쇠는 지금 화면의 {@code itemKey} 를 그대로 쓴다. 제안의 흐름이 아니라 replay 읽기 모델에서 뺀다.
      */
-    ATTENTION_ITEM("attention_item");
+    ATTENTION_ITEM("attention_item"),
+    /**
+     * 맡길 일 탭의 하다 만 일 카드에서 숨기거나 다시 시킨 멈춤 하나다(docs/features/agent/task-catalog/design.md 의 「숨기기와 시작 기록(PR3)」). 열쇠는
+     * {@code task_catalog_stop:<멈춤 열쇠>} 이고 카드 열쇠는 {@code TASK_CATALOG} 다. 제안의 흐름이 아니라 replay 읽기 모델에서 뺀다.
+     */
+    TASK_CATALOG_STOP("task_catalog_stop");
 
 
     private final String prefix;

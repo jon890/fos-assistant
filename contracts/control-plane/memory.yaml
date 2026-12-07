@@ -245,6 +245,25 @@ paths:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/memories/{id}/restore
   /api/v1/memories/forget-by-provenance:
+    get:
+      tags:
+      - memory
+      operationId: undoableByProvenance
+      description: 출처별 지우기로 지운 뒤 아직 되돌릴 수 있는 요청자의 줄 번호와 수를 낸다. 24시간 안이고 대화의 지우기가 만든 대기는 빼며, 화면을 다시 열어도 되돌리기 줄을 보이는 데 쓴다
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForgetByProvenanceView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/memories/forget-by-provenance
     post:
       tags:
       - memory

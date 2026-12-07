@@ -11,7 +11,9 @@ export type ExecutionEventType =
   | "TOOL_COMPLETED"
   | "SUBAGENT_STARTED"
   | "SUBAGENT_COMPLETED"
-  | "PROVIDER_SWITCHED";
+  | "PROVIDER_SWITCHED"
+  /** 답 중 글 판단 실행의 결과다. `detail` 이 판단 JSON 이다(mid-turn-message 설계 「판단 기록」) */
+  | "INTENT_JUDGED";
 
 export type ExecutionEventView = {
   sequence: number;

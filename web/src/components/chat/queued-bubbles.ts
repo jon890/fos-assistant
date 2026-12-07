@@ -1,6 +1,8 @@
 import {
   isQueuedBubbleItem,
+  type PendingJudgment,
   type PendingMessage,
+  type PendingQueue,
 } from "../../lib/pending-messages.ts";
 import type { MessagePage, PageCursor } from "../../lib/message-pages.ts";
 import type { Turn } from "./message-types";
@@ -22,6 +24,10 @@ export type QueuedItem = {
   read: boolean;
   /** 지난 선택 카드에 한 답이면 그 카드가 든 답의 번호다(open-ask-cards 설계) */
   replyMessageId?: number | null;
+  /** 답 중 글 판단 상태다. 마지막으로 본 대기 줄의 값이다(mid-turn-message 설계 「대기 글의 판단 상태」) */
+  judgment?: PendingJudgment | null;
+  /** 도는 답에 넣는 응답을 기다리는 중이다 */
+  steering?: boolean;
 };
 
 /** 대기 말풍선과 행 말풍선의 React key 다. 보통 보내기가 띄우는 말풍선의 `pending-` 접두어와 겹치지 않는다 */
@@ -50,8 +56,87 @@ export function learn(
       ...(item.replyMessageId != null
         ? { replyMessageId: item.replyMessageId }
         : {}),
+      ...stateOf(item),
     });
   return [...items, ...unique.values()].sort((a, b) => a.id - b.id);
+}
+
+function stateOf(
+  item: PendingMessage,
+): Pick<QueuedItem, "judgment" | "steering"> {
+  return {
+    ...(item.judgment != null ? { judgment: item.judgment } : {}),
+    ...(item.steering === true ? { steering: true } : {}),
+  };
+}
+
+/**
+ * 화면이 아는 대기 글에 지금 대기 줄의 판단 상태를 입힌다. 판단 상태는 판단이 끝나거나 「지금 반영」 을 누를 때마다 바뀐다.
+ * 대기 줄에서 이미 빠진 글은 마지막으로 본 상태 그대로 둔다. 행이나 확인 읽기가 그 말풍선을 정리할 때까지 한 줄이 흔들리지 않는다.
+ */
+export function withLiveState(
+  items: QueuedItem[],
+  queue: PendingQueue,
+): QueuedItem[] {
+  if (items.length === 0) return items;
+  const live = new Map(queue.items.map((item) => [item.id, item]));
+  return items.map((item) => {
+    const current = live.get(item.id);
+    if (!current) return item;
+    const next: QueuedItem = { ...item, ...stateOf(current) };
+    if (current.judgment == null) delete next.judgment;
+    if (current.steering !== true) delete next.steering;
+    return next;
+  });
+}
+
+/** 대기 말풍선 아래 판단 한 줄의 종류다. 화면 글은 `QUEUED_LINE_TEXT` 가 갖는다 */
+export type QueuedLine = "CHECKING" | "LATER" | "CARRY" | "STOPPED";
+
+export const QUEUED_LINE_TEXT: Record<QueuedLine, string> = {
+  CHECKING: "확인하는 중",
+  LATER: "답이 끝나면 할게요",
+  CARRY: "답이 끝나서 이어서 할게요",
+  STOPPED: "멈췄어요",
+};
+
+/**
+ * 그 대기 글 아래 판단 한 줄이다(mid-turn-message 설계 「대기 글의 판단 상태」 표). 판단하지 않은 글은 null 이고, 그런 글끼리는
+ * 지금처럼 마지막 하나에만 「답이 끝나면 읽어요」 가 붙는다.
+ *
+ * <p>멈춘 줄의 `LATER` 는 넣을 답이 없으므로 판단하지 않은 글처럼 「멈춰 뒀어요」 쪽으로 둔다.
+ */
+export function queuedLine(
+  item: Pick<QueuedItem, "judgment" | "steering">,
+  held: boolean,
+): QueuedLine | null {
+  if (item.steering === true) return "CHECKING";
+  switch (item.judgment) {
+    case "JUDGING":
+      return "CHECKING";
+    case "LATER":
+      return held ? null : "LATER";
+    case "CARRY":
+      return "CARRY";
+    case "STOPPING":
+    case "STOPPING_THEN_SEND":
+    case "SEND_FIRST":
+      return "STOPPED";
+    default:
+      return null;
+  }
+}
+
+/** 보내기를 취소할 수 있는 글이다. 판단 중, 도는 답에 넣는 중, 멈추는 중인 글은 서버도 거절한다(스펙 DECISION13) */
+export function cancellable(
+  item: Pick<QueuedItem, "judgment" | "steering">,
+): boolean {
+  return !(
+    item.steering === true ||
+    item.judgment === "JUDGING" ||
+    item.judgment === "STOPPING" ||
+    item.judgment === "STOPPING_THEN_SEND"
+  );
 }
 
 /** 화면의 행 `parts` 에 있는 대기 번호다. 이 번호의 글은 이미 행 말풍선으로 보인다 */
@@ -90,7 +175,19 @@ export type SentBubble = {
   pendingId?: number;
   /** 그 글이 가리킨 메시지 번호다. 경계로 나눈 말풍선에만 있다 */
   replyMessageId?: number | null;
+  /** 답 중 글 판단을 거쳐 이 차례로 온 글의 한 줄이다(mid-turn-message 설계 「다음 차례의 질문 행 조각」) */
+  line?: SentPartLine | null;
 };
+
+/** 질문 행 조각의 판단 한 줄 값이다. 계약 `SentPart.line` 과 같다 */
+export type SentPartLine = "CARRIED_OVER" | "STOPPED";
+
+/** 조각의 한 줄 화면 글이다. 모르는 값이면 한 줄을 그리지 않는다 */
+export function partLineText(line: string | null | undefined): string | null {
+  if (line === "CARRIED_OVER") return QUEUED_LINE_TEXT.CARRY;
+  if (line === "STOPPED") return QUEUED_LINE_TEXT.STOPPED;
+  return null;
+}
 
 /** 경계 사이의 구분자다. 서버의 `PendingMessages.SEPARATOR` 와 같다 */
 const SEPARATOR = "\n\n";
@@ -122,6 +219,7 @@ export function sentBubbles(turn: Turn): SentBubble[] {
       ...(part.replyMessageId != null
         ? { replyMessageId: part.replyMessageId }
         : {}),
+      ...(part.line != null ? { line: part.line } : {}),
     });
     offset += part.length;
   }

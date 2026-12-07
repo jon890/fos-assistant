@@ -10,6 +10,7 @@ import {
   SESSION_PROVIDER_PATH,
   PROFILE_PATH,
   PROFILES_PATH,
+  JUDGE_READINESS_PATH,
   ENV_PATH,
   TOOLSET_CATALOG_PATH,
   CONFIG_PATH,
@@ -55,7 +56,7 @@ export function createDashboard(state: FakeHermesState, bindings: ReturnType<typ
       || path === CONFIG_PATH || path === SKILLS_PATH || path === SKILL_TOGGLE_PATH || profileMatch !== null
       || path === CONNECTORS_PATH || path === CONNECTOR_CATALOG_PATH
       || CONNECTOR_CALL_PATH.test(path) || CONNECTOR_EXECUTE_PATH.test(path) || MCP_SERVER_TEST_PATH.test(path)
-      || CONNECTOR_SNAPSHOT_PATH.test(path);
+      || CONNECTOR_SNAPSHOT_PATH.test(path) || JUDGE_READINESS_PATH.test(path);
     if (!isDashboardPath) return false;
 
     // snapshot 경로는 쿠키와 Bearer 를 직접 가려 기록한다.
@@ -121,8 +122,20 @@ export function createProfileRoutes(state: FakeHermesState) {
       }
     }
 
+    const judgeReadiness = JUDGE_READINESS_PATH.exec(path);
+    if (request.method === "GET" && judgeReadiness) {
+      // 대시보드 plugin 의 판정 profile 준비 확인이다(답 중 글 판단 설계 「판정 profile」). 판정 틀로 만든 profile 만 준비됐다
+      const name = judgeReadiness[1]!;
+      if (!state.profiles.has(name)) {
+        send(response, 404, { error: "no such profile" });
+        return true;
+      }
+      send(response, 200, { version: 1, ready: state.judgeProfiles.has(name) });
+      return true;
+    }
+
     if (request.method === "POST" && path === PROFILES_PATH) {
-      const body = JSON.parse((await readBody(request)) || "{}") as { name?: string };
+      const body = JSON.parse((await readBody(request)) || "{}") as { name?: string; kind?: string };
       const name = body.name ?? "";
       if (name.length === 0) {
         send(response, 400, { error: "name is required" });
@@ -133,7 +146,13 @@ export function createProfileRoutes(state: FakeHermesState) {
         return true;
       }
       state.profiles.set(name, {});
-      state.apiServerToolsets.set(name, [...PLUGIN_TEMPLATE_TOOLSETS]);
+      if (body.kind === "judge") {
+        // 판정 틀은 API 도구가 없다
+        state.judgeProfiles.add(name);
+        state.apiServerToolsets.set(name, []);
+      } else {
+        state.apiServerToolsets.set(name, [...PLUGIN_TEMPLATE_TOOLSETS]);
+      }
       send(response, 200, { name });
       return true;
     }
