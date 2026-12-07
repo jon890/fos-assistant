@@ -26,4 +26,31 @@ class HtmlTextTest {
 
         assertThat(HtmlText.of(many)).isEqualTo("본문");
     }
+
+
+    @Test
+    @DisplayName("소문자로 바꾸면 길이가 달라지는 글자(İ)가 앞에 있어도 스크립트를 정확히 빼고 실패하지 않는다")
+    void keepsPositionsWithLengthChangingLetters() {
+        assertThat(HtmlText.of("İ".repeat(10) + "<script>SECRET()</script><p>본문</p>")).isEqualTo("İ".repeat(10) + " 본문");
+        assertThat(HtmlText.of("İ".repeat(40) + "<SCRIPT>SECRET()</SCRIPT>끝")).isEqualTo("İ".repeat(40) + " 끝").doesNotContain("SECRET");
+    }
+
+
+    @Test
+    @DisplayName("주석 안의 여는 태그는 블록으로 보지 않고, 이름 앞부분만 같은 태그는 숨길 블록이 아니며, 글자로 쓴 < 는 남긴다")
+    void respectsCommentsAndTagNameBoundaries() {
+        assertThat(HtmlText.of("<!-- <script --><p>보이는 글</p>")).isEqualTo("보이는 글");
+        assertThat(HtmlText.of("<style>a{}</styled-x>숨김</style><p>뒤 글</p>")).isEqualTo("뒤 글");
+        assertThat(HtmlText.of("<style-guide>안내 글</style-guide>")).isEqualTo("안내 글");
+        assertThat(HtmlText.of("<p>3 < 5 이고 5 > 3</p>")).isEqualTo("3 < 5 이고 5 > 3");
+    }
+
+
+    @Test
+    @DisplayName("닫힌 스크립트와 스타일 블록이 아주 많아도 모두 빼고 본문만 남긴다")
+    void removesManyClosedBlocks() {
+        String many = "<p>본문</p>" + "<script></script><style>a</style>".repeat(20_000) + "<p>끝</p>";
+
+        assertThat(HtmlText.of(many)).isEqualTo("본문\n끝");
+    }
 }
