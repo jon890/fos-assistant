@@ -9,6 +9,7 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
+import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserSweeper;
@@ -150,6 +151,9 @@ class McpBrowserTabToolsTest {
     BrowserTabControl tabControl;
 
     @Autowired
+    BrowserLoginHold loginHold;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -231,9 +235,10 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("비서에게 넘긴 상품 탭은 같은 대화에서 보이고 읽히며, 닫을 수 없고 사람에게 넘기면 숨긴다")
+    @DisplayName("비서에게 넘긴 상품 탭을 같은 대화에서 보여 주고, 다른 사용자의 탭과 로그인 보호는 그대로 지킨다")
     void exposesPurchaseHandoffTabOnlyToItsConversation() throws Exception {
         turnOn(dad);
+        turnOn(mom);
         cdp.pageRead = PRODUCT;
         Instant now = Instant.now();
         var decision = new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.PURCHASE, ToolApproval.ALWAYS);
@@ -257,6 +262,16 @@ class McpBrowserTabToolsTest {
             assertThat(tabControl.list(dad.id(), scope).tabs()).extracting(CdpTarget::id).containsExactly("TAB2");
             assertThat(tabControl.read(dad.id(), "TAB1", scope).status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
         }
+
+        // CDP 대역은 두 브라우저에 같은 탭 번호를 돌려준다.
+        assertThat(tabControl.list(mom.id()).tabs()).extracting(CdpTarget::id).containsExactly("TAB1", "TAB2");
+        assertThat(tabControl.read(mom.id(), "TAB1").status()).isEqualTo(PageReadStatus.OK);
+
+        try (var ignored = loginHold.guard(dad.id(), "TAB1")) {
+            assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB2").doesNotContain("TAB1");
+            assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("unknown_tab");
+        }
+        assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB1", "TAB2");
 
         action.handOff(ActionHandoff.open(HandoffNeed.UNEXPECTED_PAGE, "TAB1", now));
         actions.saveAndFlush(action);
