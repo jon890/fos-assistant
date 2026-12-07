@@ -12,10 +12,12 @@ import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
+import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -27,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -78,40 +81,40 @@ public class BrowserLoginDriver {
     }
 
 
-    /**
-     * 막 연 탭의 판정이 1초 이어질 때까지 기다려 그 화면을 읽는다. 상한을 넘으면 마지막에 읽은 화면이다. 사이트 연결이 연 탭이 로그인 화면인지 볼 때
-     * 쓴다(chat-service-connection 설계 「PR2 연결 도구」). 화면을 바꾸지 않는다. 브라우저가 꺼졌거나 탭이 없으면 빈 값이다.
-     */
+    /** 판정이 1초 이어진 화면을 읽는다. 시간이 다 되면 마지막에 읽은 화면, 브라우저나 탭이 없으면 빈 값이다. */
     public Optional<LoginForm> settle(Long userId, String tab) {
         requireNotHeld(userId);
         return onTab(userId, tab, connection -> await(connection, LoginForm.Progress.FRESH, Double.NaN).form());
     }
 
 
-    /**
-     * 로그인 잠금을 잡고 멈춘 탭의 지금 주소로 새 로그인 탭을 연다. 캐시와 서비스 워커를 거치지 않는다. 멈춘 탭이 {@code https} 공개 주소가 아니거나
-     * 로그인을 막는 사이트면 빈 값이고, 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD} 다.
-     */
+    /** 로그인 잠금 아래 멈춘 탭의 HTTPS 공개 주소를 새 탭으로 연다. 막힌 사이트면 빈 값, 사람이 쥐었으면 {@code BROWSER_HUMAN_HELD} 다. */
     public Optional<LoginTab> open(Long userId, String stuckTab) {
         requireNotHeld(userId);
-        Optional<RunningBrowser> running = tabs.running(userId);
-        if (running.isEmpty()) {
+        RunningBrowser browser = tabs.running(userId).orElse(null);
+        if (browser == null) {
             return Optional.empty();
         }
-        RunningBrowser browser = running.get();
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
             Optional<String> url = targets.list(browser.cdp()).stream().filter(page -> page.id().equals(stuckTab)).map(CdpTarget::url).findFirst()
                 .filter(each -> https(each) && !sites.loginForUser(userId).test(each));
             if (url.isEmpty()) {
                 return Optional.empty();
             }
-            BrowserUsageHandle hold = loginHold.hold(userId, browser.browser().id());
+            String sourceHost = BlockedSites.host(url.get());
+            AtomicReference<String> loginHost = new AtomicReference<>();
+            BrowserUsageHandle hold = loginHold.exclusive(userId, () -> {
+                requireNotHeld(userId);
+                return loginHold.hold(userId, browser.browser().id(),
+                    site -> loginHost.get() == null || LoginSites.cookieDomain(site, loginHost.get()) || LoginSites.cookieDomain(site, sourceHost));
+            });
             String created = null;
             BrowserUsageHandle guard = null;
             try {
                 created = targets.create(browser.cdp(), "about:blank").id();
                 guard = loginHold.guard(userId, created);
                 LoginForm form = load(browser, created, url.get());
+                loginHost.set(form.host());
                 return Optional.of(new LoginTab(created, form.host(), releasing(hold, guard), url.get(), stuckTab));
             } catch (RuntimeException ex) {
                 log.warn("login tab open failed kind={}", ex.getClass().getSimpleName());
@@ -124,9 +127,8 @@ public class BrowserLoginDriver {
 
 
     /**
-     * 로그인 탭의 칸에 값을 넣고 제출한 뒤 단계가 바뀔 때까지 기다린다. 판정한 단계의 카드 칸과 받은 칸이 다르거나, 넣기 직전의 탭이 로그인 호스트의
-     * {@code https} 최상위가 아니거나, 로그인을 막는 사이트면 넣지 않고 지금 판정을 돌려준다. 제출한 문서가 남아 있으면 넣은 칸을 비운다. 넣고
-     * 결과를 기다리는 동안은 로그인 탭을 에이전트가 쥔 탭으로 두어 원격 화면의 사람 입력을 버린다. 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD} 다.
+     * 현재 단계의 칸과 HTTPS 최상위 로그인 호스트가 맞고 허용한 사이트일 때만 값을 넣는다. 제출한 문서가 남으면 칸을 비우고, 결과를 기다리는 동안
+     * 원격 화면 입력을 버린다. 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD} 다.
      */
     public Judged fill(Long userId, LoginTab tab, LoginForm.Progress before, LoginValues values) {
         requireNotHeld(userId);
@@ -320,10 +322,7 @@ public class BrowserLoginDriver {
     }
 
 
-    /**
-     * 판정이 바뀌어 그대로 이어질 때까지 기다린다. 제출한 문서({@code origin})에서 제출한 단계가 그대로면 사이트가 처리하는 중으로 보고 더 기다린다.
-     * 상한을 넘으면 {@link LoginStep#UNKNOWN} 이다.
-     */
+    /** 새 판정이 이어질 때까지 기다린다. 제출 문서의 단계가 그대로면 더 기다리고, 시간이 다 되면 {@link LoginStep#UNKNOWN} 이다. */
     Judged await(CdpConnection connection, LoginForm.Progress progress, double origin) {
         return await(connection, progress, origin, Double.NaN);
     }

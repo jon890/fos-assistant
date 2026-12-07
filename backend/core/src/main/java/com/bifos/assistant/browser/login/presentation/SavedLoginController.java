@@ -59,7 +59,7 @@ public class SavedLoginController {
     }
 
 
-    /** 그 사이트의 아이디와 비밀번호, 로그인 방식을 지운다. 스위치와 기록은 남는다. */
+    /** 그 사이트의 저장값과 로그인 방식을 지우고 브라우저의 쿠키를 지운다. 스위치와 기록은 남는다. */
     @DeleteMapping("/{site}")
     public SavedLoginList delete(@PathVariable String site) {
         Long userId = currentUser.require().id();

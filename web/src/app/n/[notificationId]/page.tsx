@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { callControlPlane } from "@/lib/control-plane";
-import type { NotificationView } from "@/lib/notification";
+import { callContract } from "@/lib/control-plane";
 import { openNotification, signinPathFor } from "@/lib/push-open";
 
 type PageProps = { params: Promise<{ notificationId: string }> };
@@ -16,14 +15,10 @@ export default async function OpenNotificationPage({ params }: PageProps) {
   const { notificationId } = await params;
   const session = await auth();
   if (!session?.user?.email) redirect(signinPathFor(notificationId));
-  const target = await openNotification(notificationId, async (id) => {
-    const result = await callControlPlane<NotificationView>(
-      `/api/v1/notifications/${id}/read`,
-      { method: "POST" },
-    );
-    return result.ok
-      ? { ok: true, data: result.data }
-      : { ok: false, status: result.status };
-  });
+  const target = await openNotification(notificationId, (id) =>
+    callContract("post", "/api/v1/notifications/{notificationId}/read", {
+      params: { notificationId: id },
+    }),
+  );
   redirect(target);
 }

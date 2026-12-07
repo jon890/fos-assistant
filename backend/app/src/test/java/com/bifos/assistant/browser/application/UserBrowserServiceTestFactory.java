@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import static org.mockito.Mockito.mock;
+import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.CdpProbe;
@@ -37,7 +38,23 @@ public final class UserBrowserServiceTestFactory {
         Clock clock,
         BrowserScreens screens,
         BrowserHumanHold holds) {
+        return create(browsers, runtime, profiles, cdp, properties, clock, screens, holds, new BrowserLoginHold(), (userId, endpoint) -> {
+        });
+    }
+
+
+    public static UserBrowserService create(
+        UserBrowserRepository browsers,
+        BrowserRuntime runtime,
+        BrowserProfileStore profiles,
+        CdpProbe cdp,
+        LiveProperties<BrowserProperties> properties,
+        Clock clock,
+        BrowserScreens screens,
+        BrowserHumanHold holds,
+        BrowserLoginHold loginHold,
+        BrowserStartupCookies startupCookies) {
         return new UserBrowserService(
-            browsers, runtime, profiles, cdp, properties, clock, screens, new BrowserActivityTracker(browsers, clock), holds);
+            browsers, runtime, profiles, cdp, properties, clock, screens, new BrowserActivityTracker(browsers, clock), holds, loginHold, startupCookies);
     }
 }

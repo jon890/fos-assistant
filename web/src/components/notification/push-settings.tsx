@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatFullTime } from "@/lib/format";
-import type { PushDevice } from "@/lib/push";
+import type { PushDeviceList } from "@/lib/push";
 import type { DeniedHelp, PushScreenState } from "@/lib/push-device";
 import { IosInstallGuide } from "./ios-install-guide";
 import { usePushSettings } from "./use-push-settings";
@@ -107,7 +107,7 @@ function DeviceList({
   devices,
   thisHash,
 }: {
-  devices: PushDevice[];
+  devices: PushDeviceList;
   thisHash: string | null;
 }) {
   return (

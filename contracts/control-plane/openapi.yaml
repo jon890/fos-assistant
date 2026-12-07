@@ -597,8 +597,10 @@ components:
       $ref: './common.yaml#/components/schemas/ErrorCode'
     ChatStreamEvent:
       $ref: './chat.yaml#/components/schemas/ChatStreamEvent'
-    NotificationStreamEvent:
-      $ref: './platform.yaml#/components/schemas/NotificationStreamEvent'
+    NotificationCreatedEvent:
+      $ref: './platform.yaml#/components/schemas/NotificationCreatedEvent'
+    NotificationReadEvent:
+      $ref: './platform.yaml#/components/schemas/NotificationReadEvent'
     BrowserScreenFrame:
       $ref: './browser.yaml#/components/schemas/BrowserScreenFrame'
     BrowserScreenTabs:
