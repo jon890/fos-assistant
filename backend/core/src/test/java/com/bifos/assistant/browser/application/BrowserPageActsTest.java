@@ -15,16 +15,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.CdpTarget;
@@ -63,11 +67,13 @@ class BrowserPageActsTest {
     private static final String OK = "{\"result\":{\"value\":{\"ok\":true,\"url\":\"" + URL + "\"}}}";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final PageActLog LOG = new PageActLog(new WorkLogContext(OWNER, null, null, null, null), "browser-card:test");
+    private static final BrowserTabScope PURCHASE_SCOPE = new BrowserTabScope(30L, null);
 
     private final FakeCdp cdp = new FakeCdp();
     private final UserBrowserRepository repository = mock(UserBrowserRepository.class);
     private final BrowserRuntime runtime = mock(BrowserRuntime.class);
     private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
+    private final BrowserKeptTabs keptTabs = mock(BrowserKeptTabs.class, CALLS_REAL_METHODS);
     private final WorkLogWriter workLogs = mock(WorkLogWriter.class);
     private final WorkLogResults workLogResults = mock(WorkLogResults.class);
     private final List<WorkLogEntry> logged = new ArrayList<>();
@@ -112,7 +118,7 @@ class BrowserPageActsTest {
         };
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
         BrowserTabControl tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, cdp, agentTabs,
-            (userId, tab, since) -> false, holds, new BrowserUsage(), new BrowserSiteBlocks(groupSettings, users), new BrowserLoginHold());
+            keptTabs, holds, new BrowserUsage(), new BrowserSiteBlocks(groupSettings, users), new BrowserLoginHold());
         acts = new BrowserPageActs(tabs, cdp, cdp, agentTabs, holds, new BrowserUsage(), mock(UserBrowserService.class), workLogs, workLogResults);
         when(workLogs.record(any())).thenAnswer(call -> {
             logged.add(call.getArgument(0));
@@ -586,8 +592,9 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("허락한 마지막 사람 몫 단추만 allow_human 표시로 누르고, 마지막이 아니거나 허락이 없으면 누르지 않는다")
     void allowHumanClicksOnlyLastGrantedButton() {
+        allowPurchaseTab();
         List<PageStep> buy = List.of(PageStep.type("e1", "1"), PageStep.click("e3"));
-        PageActResult done = acts.act(OWNER, "T1", screen(ELEMENTS, buy), buy, false, true, URL, LOG);
+        PageActResult done = acts.act(OWNER, "T1", screen(ELEMENTS, buy), buy, false, true, URL, LOG, PURCHASE_SCOPE);
 
         assertThat(done).isEqualTo(new PageActResult(PageActStatus.DONE, 2));
         assertThat(sentBeforeLog).containsExactly(0, 1);
@@ -597,7 +604,8 @@ class BrowserPageActsTest {
 
         cdp.sent.clear();
         List<PageStep> early = List.of(PageStep.click("e3"), PageStep.click("e2"));
-        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS, early), early, false, true, URL, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS, early), early, false, true, URL, LOG, PURCHASE_SCOPE).status())
+            .isEqualTo(PageActStatus.SCREEN_CHANGED);
         assertThat(cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression"))))
             .noneMatch(expression -> expression.contains("\"allow_human\":true"));
     }
@@ -606,10 +614,11 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("구매 허락이 있어도 작업 기록을 남기지 못한 결제 단추는 누르지 않는다")
     void purchaseGrantStopsBeforeUnloggedStep() {
+        allowPurchaseTab();
         List<PageStep> buy = List.of(PageStep.type("e1", "1"), PageStep.click("e3"));
         when(workLogs.record(any())).thenReturn(mock(WorkLog.class)).thenThrow(new IllegalStateException("work log"));
 
-        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS, buy), buy, false, true, URL, LOG))
+        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS, buy), buy, false, true, URL, LOG, PURCHASE_SCOPE))
             .isEqualTo(new PageActResult(PageActStatus.NOT_LOGGED, 1));
         assertThat(commands()).hasSize(1);
         assertThat(cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression"))))
@@ -620,10 +629,58 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("허락한 단계는 그 탭의 주소가 판정 때와 다르면 아무것도 하지 않는다")
     void allowHumanRequiresSameUrl() {
+        allowPurchaseTab();
         List<PageStep> steps = List.of(PageStep.click("e2"));
-        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS, steps), steps, false, false, URL + "?moved=1", LOG))
+        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS, steps), steps, false, false, URL + "?moved=1", LOG, PURCHASE_SCOPE))
             .isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
         assertThat(cdp.sent("Runtime.evaluate")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("실행 직전에 구매 탭 허락이 끝났거나 같은 주소의 다른 탭이면 누르지 않는다")
+    void purchaseGrantRequiresLiveHandoffForThatTab() {
+        cdp.pages.add(new CdpTarget("T2", "같은 주소", URL));
+        allowPurchaseTab();
+        List<PageStep> steps = List.of(PageStep.click("e2"));
+        String screen = screen(ELEMENTS, steps);
+        assertThat(acts.act(OWNER, "T2", screen, steps, false, false, URL, LOG, PURCHASE_SCOPE).status()).isEqualTo(PageActStatus.UNKNOWN_TAB);
+
+        when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.FREE);
+        assertThat(acts.act(OWNER, "T1", screen, steps, false, false, URL, LOG, PURCHASE_SCOPE).status()).isEqualTo(PageActStatus.UNKNOWN_TAB);
+        assertThat(commands()).isEmpty();
+        assertThat(logged).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("새 주문서 준비는 보호된 탭과 주소가 바뀐 탭을 건드리지 않고 주문서 링크로 직접 이동한다")
+    void preparationNavigatesOnlyFromTheExpectedFreeTab() {
+        String checkout = "https://checkout.example.com/";
+        String elements = """
+            [{"ref":"e1","kind":"link","label":"주문서 열기","href":"https://checkout.example.com/sheet","free_click":true}]""";
+        readValue = read(elements);
+        List<PageStep> steps = List.of(PageStep.click("e1"));
+        String screen = screen(elements, steps);
+        when(keptTabs.protection(OWNER, "T1", NOW, null)).thenReturn(BrowserTabProtection.KEPT);
+        assertThat(acts.prepareCheckout(OWNER, "T1", screen, steps, false, URL, List.of(checkout), LOG).status())
+            .isEqualTo(PageActStatus.UNKNOWN_TAB);
+
+        when(keptTabs.protection(OWNER, "T1", NOW, null)).thenReturn(BrowserTabProtection.FREE);
+        assertThat(acts.prepareCheckout(OWNER, "T1", screen, steps, false, URL + "?moved=1", List.of(checkout), LOG).status())
+            .isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(cdp.sent("Page.navigate")).isEmpty();
+
+        assertThat(acts.prepareCheckout(OWNER, "T1", screen, steps, false, URL, List.of(checkout), LOG))
+            .isEqualTo(new PageActResult(PageActStatus.DONE, 1));
+        assertThat(cdp.sent("Page.navigate")).singleElement()
+            .satisfies(sent -> assertThat(sent.params()).containsEntry("url", checkout + "sheet"));
+        assertThat(commands()).isEmpty();
+    }
+
+
+    private void allowPurchaseTab() {
+        when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.PURCHASE);
     }
 
 

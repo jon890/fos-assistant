@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.domain.CdpTarget;
@@ -46,14 +47,15 @@ public class BrowserPurchaseGrant {
     public Optional<PurchaseActOutcome> act(McpCaller caller, String tabId, PageRead read, List<PageStep> steps, boolean handoff,
         PageActLog actLog) {
         Long userId = caller.user().id();
-        Optional<Grant> grant = grants.find(userId, caller.originExecution().conversationId(), tabId);
+        BrowserTabScope scope = caller.browserTabScope();
+        Optional<Grant> grant = grants.find(userId, scope, tabId);
         boolean activePreparation = preparation.active(userId);
         if (grant.isEmpty() && !activePreparation) {
             return Optional.empty();
         }
         String url;
         try {
-            url = tabs.list(userId).tabs().stream().filter(tab -> tab.id().equals(tabId)).map(CdpTarget::url).findFirst().orElse(null);
+            url = tabs.list(userId, scope).tabs().stream().filter(tab -> tab.id().equals(tabId)).map(CdpTarget::url).findFirst().orElse(null);
         } catch (RuntimeException ex) {
             log.warn("구매 탭 주소를 읽지 못했다 executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
@@ -85,14 +87,17 @@ public class BrowserPurchaseGrant {
         String screen = read.screen(steps.stream().map(PageStep::ref).toList());
         PageActResult result = grant.get().preparation()
             ? acts.prepareCheckout(userId, tabId, screen, steps, handoff, url, grant.get().checkoutPages(), actLog)
-            : acts.act(userId, tabId, screen, steps, handoff, !handoff && decision.allowHuman(), url, actLog);
+            : acts.act(userId, tabId, screen, steps, handoff, !handoff && decision.allowHuman(), url, actLog, scope);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", result.status().name().toLowerCase(Locale.ROOT));
         body.put("done", result.done());
         body.put("grant", "purchase");
-        boolean refused = result.status() == PageActStatus.NOT_LOGGED;
-        body.put("message", refused ? "작업 기록을 남기지 못해 그 단계부터 멈췄다. 화면에서 완료한 단계를 확인한다."
-            : "구매 탭 허락으로 승인 카드 없이 했다. 바뀐 화면은 browser_page_read 로 다시 읽는다.");
+        boolean refused = result.status() != PageActStatus.DONE && result.status() != PageActStatus.HANDED_OFF;
+        body.put("message", switch (result.status()) {
+            case NOT_LOGGED -> "작업 기록을 남기지 못해 그 단계부터 멈췄다. 화면에서 완료한 단계를 확인한다.";
+            case DONE, HANDED_OFF -> "구매 탭 허락으로 승인 카드 없이 했다. 바뀐 화면은 browser_page_read 로 다시 읽는다.";
+            default -> "구매 탭 조작을 끝내지 못했다. 화면에서 완료한 단계와 현재 상태를 확인한다.";
+        });
         return Optional.of(new PurchaseActOutcome(refused, body));
     }
 

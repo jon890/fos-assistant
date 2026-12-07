@@ -101,9 +101,10 @@ class BrowserPurchaseGrantTest {
         CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
         McpCaller caller = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_1"));
         PageActLog log = new PageActLog(new WorkLogContext(7L, null, null, null, 31L), "browser:mcp:call_1");
-        when(grants.find(7L, 40L, "T1")).thenReturn(Optional.of(GRANT));
-        when(tabs.list(7L)).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "상품", PRODUCT + "?NaPm=ct"))));
-        when(acts.act(eq(7L), eq("T1"), anyString(), any(), eq(false), eq(true), eq(PRODUCT + "?NaPm=ct"), eq(log)))
+        var scope = caller.browserTabScope();
+        when(grants.find(7L, scope, "T1")).thenReturn(Optional.of(GRANT));
+        when(tabs.list(7L, scope)).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "상품", PRODUCT + "?NaPm=ct"))));
+        when(acts.act(eq(7L), eq("T1"), anyString(), any(), eq(false), eq(true), eq(PRODUCT + "?NaPm=ct"), eq(log), eq(scope)))
             .thenReturn(new PageActResult(PageActStatus.DONE, 2));
         List<PageStep> steps = List.of(PageStep.click("e1"), PageStep.click("e4"));
 
@@ -111,7 +112,7 @@ class BrowserPurchaseGrantTest {
 
         assertThat(outcome.refused()).isFalse();
         assertThat(outcome.body()).containsEntry("grant", "purchase").containsEntry("status", "done").containsEntry("done", 2);
-        verify(acts).act(eq(7L), eq("T1"), eq(READ.screen(List.of("e1", "e4"))), eq(steps), eq(false), eq(true), eq(PRODUCT + "?NaPm=ct"), eq(log));
+        verify(acts).act(eq(7L), eq("T1"), eq(READ.screen(List.of("e1", "e4"))), eq(steps), eq(false), eq(true), eq(PRODUCT + "?NaPm=ct"), eq(log), eq(scope));
     }
 
 

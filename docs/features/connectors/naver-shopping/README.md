@@ -10,7 +10,7 @@ covers: `connectors/naver-shopping/`
 요구와 결정은 스펙 [`naver-shopping/spec.md`](spec.md), 구조는 설계 [`naver-shopping/design.md`](design.md), 결정의 근거는 [ADR-20261110 / naver-shopping-connector](../../../adr/ADR-20261110-naver-shopping-connector.md) 가 갖는다.
 플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md), 브라우저와 중계는 [사용자 브라우저](../../browser/user-browser/README.md) 가 갖는다.
 
-**결제는 사람이 한다.** 비서는 주문서까지 채우고 결제 화면을 사람에게 넘긴다. 장바구니에 담지 않는다. 사람이 결제했다고 하면 네이버페이 결제 내역에서 주문을 확인한다(REQ14). 주문 상세나 포인트를 뺀 실제 결제액이 필요하면 비서가 "내 브라우저" 에서 주문 상세를 직접 읽는다. 취소와 반품은 사람이 한다.
+**결제는 사람이 한다.** 비서는 주문서까지 채우고 결제 화면을 사람에게 넘긴다. 장바구니에 담지 않는다. 사람이 결제했다고 하면 네이버페이 결제 내역에서 주문을 확인한다(REQ14). 주문 상세나 포인트를 뺀 실제 결제액이 필요하면 비서가 "내 브라우저" 에서 주문 상세를 직접 읽는다. 주문 상세 링크는 사용자 전용으로 막히지 않으므로 사용자에게 열어 달라고 하지 않는다. 취소와 반품은 사람이 한다.
 구매 경계(승인 카드, 결제 직전 금액 재확인)의 근거는 [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md) 가 갖는다.
 
 ## 등록 칸
