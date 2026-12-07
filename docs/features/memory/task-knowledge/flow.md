@@ -23,14 +23,15 @@ flowchart TD
   check[Control Plane 이 개인 정보를 검사하고 같은 제안을 묶는다]:::cp
   admin[관리자가 공용 제안을 보고 반영하거나 버린다]:::web
   publish[저장한 새 버전을 모든 사용자가 다음 실행에서 읽는다]:::cp
-  judge[TaskOutcomeJob 이 끝난 지 하루 지난 구매 일을 판정한다]:::cp
+  bought[사 달라고 맡긴 구매 일이 끝난다]:::hermes
+  judge[TaskOutcomeJob 이 하루 뒤 실행 기록의 읽은 작업 지식과 turn, 승인 기록으로 판정한다]:::cp
 
   start --> read --> work --> blocked
   blocked -- 예 --> detour --> work
   blocked -- 아니오 --> outcome
   work --> personal
   work --> propose --> check --> admin --> publish --> read
-  outcome --> judge
+  work --> bought --> judge
 
   classDef web fill:#dbeafe,stroke:#1d4ed8
   classDef cp fill:#dcfce7,stroke:#15803d

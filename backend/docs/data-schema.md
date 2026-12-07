@@ -704,7 +704,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 
 - 비어 있을 때만 `ExecutionQuestionRepository` 의 조건부 update 로 채우고 엔티티 저장에서는 빠진다(`updatable = false`). 칸을 채우지 못해도 turn 은 계속하고, 그 실행이 남긴 기억에는 `UNATTENDED` 표시가 붙는다
 - 외래 키를 걸지 않는다. 읽는 쪽(`TurnQuestions`)은 메시지가 없거나, `USER` 가 아니거나, 그 실행의 사용자가 보낸 것이 아니면 없는 것으로 본다
-- 같은 session 시작 뒤 질문이 없는 루트 실행이 대화에 있으면 그 뒤 그 대화에서 남긴 기억에 `EXTERNAL` 표시가 붙는다. 판정은 [`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/flow.md) 의 "출처 표시" 가 갖는다
+- 같은 session 시작 뒤 질문이 없는 루트 실행이 대화에 있으면 그 뒤 그 대화에서 남긴 기억에 `EXTERNAL` 표시가 붙는다. 판정은 [`docs/features/memory/memory/flow.md`](../../docs/features/memory/memory/flow.md) 의 "출처 표시" 가 갖는다
 - 대화를 정리하면 이 칸을 비운다. 값은 번호뿐이지만 정리한 대화의 메시지를 가리키지 않게 한다
 - 옛 `execution_question` 테이블은 지웠다. `V20261102053011` 이 그 줄을 이 칸으로 옮겼고, 배포를 확인한 뒤 `V20261102074318` 이 직전 이미지가 옛 테이블에만 쓴 질문을 다시 옮긴 다음 `V20261102074322` 가 테이블을 지웠다([ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md)). 다시 옮길 때 이미 정리한 대화(`conversation.purged_at` 이 있는)의 실행은 옮기지 않고 그 실행의 칸을 비운다. 직전 이미지로 되돌린 동안 옛 코드가 정리한 대화에 앞서 옮긴 값이 남아 있을 수 있어서다. 질문이 없는 실행이 있어 이 칸은 NULL 을 허용한다
 
@@ -811,7 +811,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 작업 지식 도구는 `TASK_KNOWLEDGE_READ` 줄에 개인 요령의 `memory:<번호>@r<버전>` 또는 공용 파일의 `file:<번호>#<절>@r<버전>` 을 남긴다. 공용 절 목록의 참조는 `#index` 다. 전환 전 공용 참조인 `repo:<사이트>#<절>@<해시>` 도 평가와 구매 일 판정이 읽는다.
 화면이나 플러그인 도구가 다룬 사이트는 `TASK_SITE_VISIT` 줄의 `source_ref` 에 사이트 key 만 적는다. 같은 실행의 같은 사이트는 한 줄이다.
 
-조립한 항목은 실행 줄을 만들 때 한 번에 적고, `memory_read` 가 본문을 내 준 항목은 실행 중에 `MEMORY_READ` 줄로 덧붙인다([`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/flow.md) 의 "본문을 읽으면 남는 기록").
+조립한 항목은 실행 줄을 만들 때 한 번에 적고, `memory_read` 가 본문을 내 준 항목은 실행 중에 `MEMORY_READ` 줄로 덧붙인다([`docs/features/memory/memory/flow.md`](../../docs/features/memory/memory/flow.md) 의 "본문을 읽으면 남는 기록").
 새 기억이나 새 지식 문서를 만들려던 쓰기가 비슷한 주제로 돌려보내지면 그 문서들을 origin 실행의 `MEMORY_SIMILAR` 줄(`TITLE_ONLY`, `memory:<번호>`)로 덧붙인다. 같은 실행에 같은 문서는 한 줄이고, 같은 답에서 이미 보인 문서인지 이 줄로 확인한다.
 `OMITTED` 줄은 자리가 없어 빠진 Memory 항목이거나 결과를 알 수 없어 본문을 싣지 않은 승인 결과다. `source` 가 `MEMORY_` 로 시작하는 `OMITTED` 줄의 수는 `agent_execution.context_omitted_items` 와 같다.
 
@@ -913,7 +913,7 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 ### memory_capture
 
 에이전트가 `memory_remember`, 지식 문서 도구, `memory_forget` 으로 남긴 기록 한 줄이다. 대화의 답 아래에 "기억했어요", "지웠어요" 와 제안 카드를 그리고, 되돌리기가 무엇을 되돌릴지 정한다.
-도구와 API 는 [`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/flow.md) 의 "에이전트가 기억을 남기는 길" 이 갖는다.
+도구와 API 는 [`docs/features/memory/memory/flow.md`](../../docs/features/memory/memory/flow.md) 의 "에이전트가 기억을 남기는 길" 이 갖는다.
 
 - `memory_id` 는 되돌리거나 사람이 지우면 `memory` 에 없는 번호가 되므로 외래 키를 걸지 않는다
 - `execution_id` 는 기록을 남긴 origin 실행이고, 한 실행의 상한을 이 칸으로 센다. 지우기 기록은 상한에 세지 않는다
@@ -930,7 +930,7 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 
 #### memory 의 대체 칸
 
-한 기억을 다른 기억이 대신했다는 사실을 `memory.superseded_by_memory_id` 한 칸에 둔다. 근거는 [ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md) 의 기억 연결 묶음(D4)이다. 동작은 [`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/flow.md) 의 "기억의 대체" 가 갖는다.
+한 기억을 다른 기억이 대신했다는 사실을 `memory.superseded_by_memory_id` 한 칸에 둔다. 근거는 [ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md) 의 기억 연결 묶음(D4)이다. 동작은 [`docs/features/memory/memory/flow.md`](../../docs/features/memory/memory/flow.md) 의 "기억의 대체" 가 갖는다.
 
 - 칸이 차 있으면 조립의 모든 층과 `memory_search`, `memory_read`, 임베딩 대상에서 빠진다. 「대체됨」 을 `memory` 의 상태로 두지 않는다. 사람이 보는 목록에는 남는다
 - 엔티티가 칸을 읽기만 하고 쓰지 않는다(`insertable = false, updatable = false`). 코드가 채우는 경로는 `memory_remember` 의 합치기 하나이고 조건부 네이티브 UPDATE(`MemoryRepository.supersede`, `supersedeWithin`)로 쓴다. 그 전에는 `V20261103054415` 가 효력 있는 `SUPERSEDES` 줄(`ACTIVE`)을 옛 항목의 칸으로 옮겼다. 줄이 여럿이면 번호가 큰(가장 나중에 맺은) 줄의 새 항목을 썼다. 제안 중이거나 끊은 줄과 `RELATED` 줄은 옮기지 않았다. 옮길 때 운영 `SUPERSEDES` 는 0 행이었다(`memory_link` 는 `RELATED`·`ACTIVE` 8 행뿐이었다). 옛 `memory_link` 테이블은 지웠다. 지우기 전에 `V20261103054422`(Java 마이그레이션)가 직전 이미지가 새로 맺은 효력 있는 `SUPERSEDES` 줄(`updated_at` 이 `V20261103054415` 가 시작한 시각 뒤이고 새 항목이 `ACCEPTED` 인 줄)을 같은 규칙으로 다시 옮겼다. 칸이 이미 찬 항목은 덮지 않는다. `V20261103054423` 이 테이블을 지웠다
@@ -1309,7 +1309,7 @@ action을 지우면 실행 내용도 지운다.
 - 옛 `attention_control`, `attention_event` 의 값은 `event_key` 가 `legacy:attention_control:<번호>`, `legacy:attention_event:<번호>` 인 줄로 복사했고 두 테이블은 지웠다. 이관한 줄은 `subject_type` 이 `ATTENTION_ITEM` 이고 판정(`attention`)과 신선도는 옮기지 않았다
 - 지금 화면의 사건은 reaction replay 읽기 모델에 싣지 않는다
 
-정비 사건(`MAINTENANCE_PROPOSED`, `MAINTENANCE_CONFIRMED`, `MAINTENANCE_DENIED`)은 같은 표에 남는다([`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/flow.md) 의 "정비 루프"). 열쇠는 `memory:<번호>`, 동작 종류(`ARCHIVE`, `DEDUP`)는 `reason_code`, 그때의 revision 번호는 `subject_version` 이다.
+정비 사건(`MAINTENANCE_PROPOSED`, `MAINTENANCE_CONFIRMED`, `MAINTENANCE_DENIED`)은 같은 표에 남는다([`docs/features/memory/memory/flow.md`](../../docs/features/memory/memory/flow.md) 의 "정비 루프"). 열쇠는 `memory:<번호>`, 동작 종류(`ARCHIVE`, `DEDUP`)는 `reason_code`, 그때의 revision 번호는 `subject_version` 이다.
 `detail`(JSON, 비어 있을 수 있음)이 후보 사건의 규칙 버전, 모드(`PROPOSE`), 그때의 신호 값과 확인 사건이 확인한 후보 사건의 번호를 담는다. 정비 사건이 아닌 줄은 비어 있다. 제목과 본문은 담지 않는다.
 
 ## 암호화 key 표
@@ -1359,7 +1359,7 @@ action을 지우면 실행 내용도 지운다.
 | `docs/backend/schema/proactive.md` | 이 파일 「먼저 살펴보기 표」 | <!-- ref-ignore: 적용된 마이그레이션 주석이 가리키는 옛 경로다 -->
 | `docs/backend/schema/task.md` | 이 파일 「예약 작업 표」 | <!-- ref-ignore: 적용된 마이그레이션 주석이 가리키는 옛 경로다 -->
 | `docs/backend/schema/users-agents.md` | 이 파일 「사용자와 에이전트 표」 | <!-- ref-ignore: 적용된 마이그레이션 주석이 가리키는 옛 경로다 -->
-| `docs/backend/user-browser.md` | [`docs/features/browser/user-browser/README.md`](../../docs/features/browser/user-browser/flow.md) "사용자 브라우저" | <!-- ref-ignore: 적용된 마이그레이션 주석이 가리키는 옛 경로다 -->
+| `docs/backend/user-browser.md` | [`docs/features/browser/user-browser/flow.md`](../../docs/features/browser/user-browser/flow.md) "사용자 브라우저" | <!-- ref-ignore: 적용된 마이그레이션 주석이 가리키는 옛 경로다 -->
 
 ## 원고 생성 재시도 대응
 

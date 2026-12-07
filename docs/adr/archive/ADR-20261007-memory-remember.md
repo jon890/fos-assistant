@@ -7,7 +7,7 @@
   [ADR-003](../../../backend/docs/adr/ADR-003-memory-권한은-요청자가-볼-수-있는-항목만-주입해-강제한다.md) 의 "Hermes 내장 memory 도구를 주지 않는다" 는 그대로다. 쓰는 길은 Control Plane MCP 도구 하나뿐이다.
 - **대체된 부분**: 아래 「바로 저장 조건」 2 의 근거 인용 대조, 5 의 민감도 판정, 「프롬프트 주입을 막는 근거」 의 근거 인용 대조 두 줄, 「감당할 것」 의 민감도 항목과 `execution_question` 이전 실행 항목은 [ADR-20261008 / memory-remember-guard](ADR-20261008-memory-remember-guard.md) 이 대체한다. `evidence` 는 판정에 쓰지 않고, 부정이 한쪽에만 있는 본문과 민감해 보이는 글과 기능 도입 전 실행이 있는 대화는 제안으로 내린다.
 - **대체된 부분**: 아래 "꺼내는 방식은 `SEARCH` 로 둔다" 의 "다음 실행의 색인에 제목을 넣는다" 는 [ADR-20261008 / memory-facts](../ADR-20261008-memory-facts.md) 이 개정한다. `retrieval` 은 그대로 `SEARCH` 이고, 본문이 짧은 개인 항목은 예산이 고정된 개인 사실 구역에 본문까지 넣는다.
-  2026-11-20 갱신: 지금은 요약 줄이 있는 개인 항목의 요약만 넣는 "요약 구역" 이다. 규칙은 [`docs/features/memory/memory/README.md`](../../features/memory/memory/flow.md) 의 "요약 구역" 이 갖는다.
+  2026-11-20 갱신: 지금은 요약 줄이 있는 개인 항목의 요약만 넣는 "요약 구역" 이다. 규칙은 [`docs/features/memory/memory/flow.md`](../../features/memory/memory/flow.md) 의 "요약 구역" 이 갖는다.
 - **개정된 부분**: "출처는 실행의 기록으로 판정한다" 에 선택 인자 `propose_only` 를 더한다. 참이면 바로 저장 판정 없이 제안으로 남긴다. 모델이 바로 저장을 올릴 인자는 여전히 없다([ADR-20261201 / memory-propose-only](../ADR-20261201-memory-propose-only.md), 아직 구현하지 않았다)
 
 **전체 대체** (2026-12-04). 현행 결정은 아래에서 확인한다.
@@ -120,4 +120,4 @@ Control Plane MCP 도구는 `memory_read`, `artifact_write`, `agent_*`, `follow_
 
 ### 적용 범위
 
-도구의 입력과 결과, 판정 순서, 표의 칸, API 는 [`docs/features/memory/memory/README.md`](../../features/memory/memory/flow.md) 의 "에이전트가 기억을 남기는 길" 이 갖는다.
+도구의 입력과 결과, 판정 순서, 표의 칸, API 는 [`docs/features/memory/memory/flow.md`](../../features/memory/memory/flow.md) 의 "에이전트가 기억을 남기는 길" 이 갖는다.
