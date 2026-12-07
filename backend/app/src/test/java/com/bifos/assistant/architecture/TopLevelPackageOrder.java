@@ -51,6 +51,7 @@ final class TopLevelPackageOrder extends ArchCondition<JavaClass> {
         "task",
         "finishedwork",
         "attention",
+        "taskcatalog",
         "workspace",
         "quality",
         "admin");
