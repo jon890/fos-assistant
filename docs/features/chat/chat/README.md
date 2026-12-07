@@ -368,7 +368,7 @@ turn 이 바꾸는 칸은 `hermes_session_id` 와 `updated_at` 뿐이므로 그 
 ### 대화의 모델 선택
 
 대화는 모델 단계를 고르고 그룹 설정이 그 단계의 모델과 강도를 정한다([ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md)).
-그룹의 모델 숨김은 [ADR-20261204 / group-model-visibility](../../../../backend/docs/adr/ADR-20261204-group-model-visibility.md)에 기록했다. 실행할 모델을 고르는 순서는 [`docs/features/admin/model-usage/README.md`](../../admin/model-usage/flow.md) 의 "모델 선택" 에 있다.
+그룹의 모델 숨김은 [ADR-20261204 / group-model-visibility](../../../../backend/docs/adr/ADR-20261204-group-model-visibility.md)에 기록했다. 실행할 모델을 고르는 순서는 [`docs/features/admin/model-usage/flow.md`](../../admin/model-usage/flow.md) 의 "모델 선택" 에 있다.
 
 `ModelOptionsService` 는 `GET {profile}/api/model/options` 의 목록을 profile 마다 `assistant.chat.model-options-ttl` 동안 들고 있는다.
 다시 읽다 Hermes 가 답하지 못하면 옛 목록을 돌려주고 다음 다시 읽기를 잠시 미룬다. 미루지 않으면 실행마다 목록 읽기의 timeout 까지 기다린다.

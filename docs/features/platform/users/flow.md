@@ -14,12 +14,12 @@ config:
 flowchart TD
   add[관리자가 사용자 화면에서 이메일, 이름, profile 이름으로 사람을 더한다]:::web
   allow[허용 목록에 행을 만든다]:::cp
-  profile[Hermes profile 을 만들고 MCP 토큰과 API key 를 넣는다]:::hermes
+  profile[Hermes profile 을 만들고 MCP 토큰과 API_SERVER_MODEL_NAME, API_SERVER_KEY 를 env 에 넣는다]:::hermes
   keyfile[같은 key 를 Control Plane 의 key 파일에도 쓴다]:::cp
   undo[하나라도 실패하면 만든 역순으로 되돌린다]:::cp
-  signin{로그인할 때 허용 목록에 있고 켜져 있나}:::cp
+  signin{로그인할 때 POST /api/v1/signin/allowed 가 허용 목록에 있고 켜져 있는지 답한다}:::cp
   denied[로그인을 거절하고 세션을 만들지 않는다]:::web
-  done[로그인 완료를 알리면 마지막 로그인 시각을 적는다]:::cp
+  done[POST /api/v1/signin/completed 가 마지막 로그인 시각을 적는다]:::cp
   first[첫 요청에서 app_user 와 기본 비서를 한 트랜잭션에 만든다]:::cp
   tools[커밋 뒤 백그라운드로 기본 도구를 켠다]:::hermes
   use[에이전트 목록에 기본 비서가 보인다]:::web

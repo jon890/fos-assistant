@@ -16,7 +16,7 @@ Next.js 서버 라우트가 세션에서 메일 주소를 꺼내 매 요청마�
 
 **위 그림은 요청이 나가는 쪽만 그린 것이다.**
 Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 다르다.
-그 두 방향은 [`docs/features/platform/mcp/README.md`](features/platform/mcp/flow.md) 의 "두 방향의 인증" 절이 그림으로 갖는다.
+그 두 방향은 [`docs/features/platform/mcp/flow.md`](features/platform/mcp/flow.md) 의 "두 방향의 인증" 절이 그림으로 갖는다.
 
 **Control Plane API 의 모양은 저장소 최상위 `contracts/` 의 OpenAPI 계약이 원본이다.**
 백엔드 테스트가 컨트롤러의 경로와 메서드를 계약과 대조하고, 운영 코드는 계약을 읽지 않는다.
