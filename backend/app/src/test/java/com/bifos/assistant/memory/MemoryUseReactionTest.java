@@ -147,8 +147,8 @@ class MemoryUseReactionTest {
                 tuple(FeedbackSubjectType.MEMORY, FeedbackEventType.MARKED_IRRELEVANT, FeedbackActor.USER, conversation.id(), run.id(), "1"));
         Memory after = memories.findById(used.id()).orElseThrow();
         assertThat(after)
-            .extracting(Memory::title, Memory::content, Memory::revision, Memory::status, Memory::archivable, Memory::retrieval)
-            .containsExactly(before.title(), before.content(), before.revision(), before.status(), false, before.retrieval());
+            .extracting(Memory::title, Memory::content, Memory::revision, Memory::status, Memory::retrieval)
+            .containsExactly(before.title(), before.content(), before.revision(), before.status(), before.retrieval());
         assertThat(after.updatedAt()).isEqualTo(before.updatedAt());
         assertThat(uses.usesOf(dad, conversation.id()))
             .as("단추를 눌러도 참고한 기억 목록과 주입 대상은 그대로다")
