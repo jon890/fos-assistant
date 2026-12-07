@@ -288,8 +288,8 @@ public class ResultDeliveryRecorder {
 
     /** 시도에 부모 turn 의 실행 줄을 잇는다. 이미 이어졌거나 새 시도가 덮은 시도는 그대로 둔다. */
     @Transactional
-    public void attachExecution(DeliveryAttemptRef attempt, Long executionId) {
-        deliveries.attachExecution(attempt.deliveryId(), attempt.attemptNo(), executionId);
+    public boolean attachExecution(DeliveryAttemptRef attempt, Long executionId) {
+        return deliveries.attachExecution(attempt.deliveryId(), attempt.attemptNo(), executionId) == 1;
     }
 
 

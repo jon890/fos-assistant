@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -10,6 +11,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.orchestration.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
@@ -17,6 +19,10 @@ import com.bifos.assistant.orchestration.application.dto.AskOutcome;
 import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -33,6 +39,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 @BackendIntegrationTest
@@ -60,31 +68,46 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
     @Autowired
     ResultDeliveryReads deliveries;
 
+    @Autowired
+    ProactiveCheckRepository checks;
+
+    @Autowired
+    ProactiveCheckGuard checkGuard;
+
+    @Autowired
+    HermesConnectorClient installs;
+
     private final CountDownLatch finishDelegations = new CountDownLatch(1);
+    private Long checkId;
 
 
     @AfterEach
     void clean() {
         finishDelegations.countDown();
         subtasks.findAll().stream().filter(row -> !row.status().terminal()).forEach(row -> scheduler.stopSubtask(dad.id(), row.conversationId(), row.workId(), row.id()));
+        if (checkId != null) {
+            checks.deleteById(checkId);
+        }
         jdbc.update("DELETE FROM notification WHERE user_id = ?", dad.id());
     }
 
 
-    @Test
-    @DisplayName("예약 작업의 손자가 물으면 가장 바깥 위임이 일로 올라가고, 답을 받아 손자와 부모가 차례로 이어 간다")
-    void scheduledGrandchildResumesOutsideOldTree() {
+    @ParameterizedTest
+    @ValueSource(strings = {"예약 작업", "아침 브리핑"})
+    @DisplayName("예약 작업과 브리핑의 손자가 물으면 별도 일이 되고, 답을 받아 살펴보기 제한 밖에서 손자와 부모가 차례로 이어 간다")
+    void grandchildResumesOutsideOldTree(String source) {
         AgentExecution origin = originTurn();
         jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", origin.id());
         Agent helper = agents.save(Agent.of("ask-helper", "도우미", "ask-helper", "http://agent-runtime.test/p/helper",
             CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
+        boolean briefing = source.equals("아침 브리핑");
+        Agent parentAgent = briefing ? briefingWorker(origin, helper) : worker;
         stub().beforeAwait(() -> await(finishDelegations));
-        AgentExecution parent = delegate(origin, worker, "가계부를 정리한다");
+        AgentExecution parent = delegate(origin, parentAgent, "가계부를 정리한다");
         AgentExecution grandchild = delegate(parent, helper, "카드 내역을 확인한다");
-        AskContent question = AskContent.of(List.of(new AskContent.Question(
-            "결제 카드", "어느 카드를 쓸까요?", "결제 내역에 카드가 둘이에요", false, List.of(), null)));
+        assertThat(checkGuard.isCheckTree(grandchild)).isEqualTo(briefing);
 
-        assertThat(asks.ask(dad.id(), grandchild.id(), question)).isEqualTo(AskOutcome.OPENED);
+        assertThat(asks.ask(dad.id(), grandchild.id(), cardQuestion())).isEqualTo(AskOutcome.OPENED);
         DelegatedSubtask work = subtasks.findAll().getFirst();
         assertThat(work.promoted()).isTrue();
         assertThat(work.currentExecutionId()).isEqualTo(parent.id());
@@ -104,6 +127,8 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         assertThat(resumed.parentExecutionId()).isNull();
         assertThat(result.parentExecutionId()).isNull();
         assertThat(owners.unattendedTree(resumed)).isFalse();
+        assertThat(checkGuard.checkOf(resumed)).isEmpty();
+        assertThat(checkGuard.checkOf(result)).isEmpty();
         assertThat(asks.memoryReadOnly(resumed.id(), resumed.treeRootId())).isTrue();
         assertThat(result.hermesSessionId()).isEqualTo(parent.hermesSessionId());
         List<HermesRunCommand> sent = stub().received();
@@ -121,6 +146,46 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
             assertThat(command.sessionId()).isEqualTo(parent.hermesSessionId());
             assertThat(command.input()).contains("맡긴 실행(도우미)이 답을 받아 이어 간 결과");
         });
+    }
+
+
+    @Test
+    @DisplayName("사람이 맡긴 일은 질문에 답한 뒤 기억 안내를 받고 결과 답에서도 기억을 쓸 수 있다")
+    void humanWorkKeepsMemoryBoundary() {
+        AgentExecution origin = originTurn();
+        String mark = held("가계부");
+        Long workId = create(origin, step(mark));
+        eventually(() -> submitted(mark), "맡은 실행이 제출된다");
+        Long executionId = row(workId, 0).currentExecutionId();
+        assertThat(asks.ask(dad.id(), executionId, cardQuestion())).isEqualTo(AskOutcome.OPENED);
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "카드 답을 기다린다");
+        answers.answer(dad.id(), origin.conversationId(), workId, executionId, List.of(List.of("국민카드")));
+
+        eventually(() -> stub().received().stream().anyMatch(command -> command.input().contains(RESULT_ANSWER)),
+            "비서가 결과를 전한다");
+        assertThat(stub().received()).anySatisfy(command -> assertThat(command.input()).contains("결제 카드: 국민카드", "앞으로도 쓸 선택"));
+        Long attempt = deliveries.byWork(origin.conversationId()).get(workId).lastAttemptExecutionId();
+        assertThat(attempt).isNotNull();
+        assertThat(asks.memoryReadOnly(attempt, attempt)).isFalse();
+    }
+
+
+    private Agent briefingWorker(AgentExecution origin, Agent helper) {
+        var check = ProactiveCheck.started(dad.id(), origin.agentId(), origin.conversationId(), CheckTrigger.BRIEFING, true, origin.startedAt());
+        check.attachRoot(origin.id(), origin.hermesSessionId());
+        checkId = checks.save(check).id();
+        Agent parent = agents.save(Agent.of("briefing-parent", "정리 담당", "briefing-parent", "http://agent-runtime.test/p/parent",
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
+        when(installs.readToolGuard(parent.hermesProfile())).thenReturn(true);
+        when(installs.readToolGuard(helper.hermesProfile())).thenReturn(true);
+        return parent;
+    }
+
+
+    private static AskContent cardQuestion() {
+        return AskContent.of(List.of(new AskContent.Question(
+            "결제 카드", "어느 카드를 쓸까요?", "결제 내역에 카드가 둘이에요", false, List.of(), null)));
     }
 
 
