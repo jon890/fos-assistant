@@ -640,7 +640,48 @@ class McpKnowledgeToolTest {
 
 
     @Test
-    @DisplayName("합칠 요령이 먼저 바뀌었으면 원본을 보관하지 않고 최신 버전을 확인한 다음에만 합친다")
+    @DisplayName("보관한 자리에 요령을 쓰면 같은 항목이 되살아나고 대화에서 이전 보관 상태로 되돌릴 수 있다")
+    void reactivatesArchivedTipAtTheSameKey() throws Exception {
+        var allowed = allowedPeople.save(AllowedPerson.of(dad.email(), dad.displayName(), "reactivate-tip-owner"));
+        try {
+            var selector = json.createObjectNode().put("site", "https://example.org").put("section", "access");
+            var write = selector.deepCopy().put("title", "접근 요령").put("content", "첫 메뉴를 연다");
+            assertThat(text(call("task_knowledge_write", write))).contains("개인 요령을 남겼다");
+            Memory original = only();
+            var archive = json.createObjectNode().put("action", "ARCHIVE").put("expectedRevision", original.revision());
+            String review = "/api/v1/task-knowledge/" + original.id() + "/review";
+            assertThat(userRequest(dad, "POST", review, json.writeValueAsString(archive)).statusCode()).isEqualTo(204);
+            Memory archived = only();
+            assertThat(text(call("task_knowledge_read", selector))).doesNotContain(original.content());
+
+            String newContent = "바뀐 화면의 상세 탭을 연다";
+            assertThat(text(call("task_knowledge_write", write.put("content", newContent))))
+                .contains("보관했던 개인 요령을 고쳤다", original.id().toString());
+            Memory restored = only();
+            assertThat(restored.id()).isEqualTo(original.id());
+            assertThat(restored.revision()).isEqualTo(archived.revision() + 1);
+            assertThat(restored.retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+            assertThat(text(call("task_knowledge_read", selector))).contains(newContent);
+            assertThat(text(call("task_knowledge_write", write))).contains("같은 자리에 개인 요령이 있다");
+
+            CurrentUser owner = new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role());
+            var previous = taskKnowledge.revisions(owner, original.id()).getLast();
+            assertThat(previous.content()).isEqualTo(original.content());
+            assertThat(previous.retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+            var capture = captures.findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(dad.id(), conversation.id()).getLast();
+            assertThat(capture.kind()).isEqualTo(MemoryCaptureKind.UPDATED);
+            assertThat(capture.baseRevision()).isEqualTo(archived.revision());
+            captureService.undo(owner, capture.id());
+            assertThat(only().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+            assertThat(only().content()).isEqualTo(original.content());
+        } finally {
+            allowedPeople.delete(allowed);
+        }
+    }
+
+
+    @Test
+    @DisplayName("합칠 대상은 최신 버전에서만 바꾸고, 합쳐서 보관한 원본은 같은 자리에 쓰면 되살아난다")
     void mergesPersonalTipsOnlyAtBothReadRevisions() throws Exception {
         var allowed = allowedPeople.save(AllowedPerson.of(dad.email(), dad.displayName(), "merge-tip-owner"));
         try {
@@ -664,9 +705,18 @@ class McpKnowledgeToolTest {
 
             merge.put("targetRevision", target.revision() + 1).put("content", "첫 메뉴의 상세 탭에서 사용 이력을 연다");
             assertThat(userRequest(dad, "POST", review, json.writeValueAsString(merge)).statusCode()).isEqualTo(204);
-            assertThat(taskKnowledge.personal(owner, source.id()).retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+            Memory archived = taskKnowledge.personal(owner, source.id());
+            assertThat(archived.retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
             assertThat(taskKnowledge.personal(owner, target.id()).content()).isEqualTo(merge.path("content").asString());
             assertThat(taskKnowledge.revisions(owner, target.id()).getLast().content()).isEqualTo("상세 탭에서 사용 이력을 연다");
+
+            var selector = site.deepCopy().put("section", "access");
+            assertThat(text(call("task_knowledge_write", selector.deepCopy().put("title", source.title()).put("content", source.content()))))
+                .contains("보관했던 개인 요령을 고쳤다", source.id().toString());
+            assertThat(taskKnowledge.personal(owner, source.id()).revision()).isEqualTo(archived.revision() + 1);
+            assertThat(text(call("task_knowledge_read", selector))).contains(source.content());
+            assertThat(taskKnowledge.personal(owner, target.id()).content()).isEqualTo(merge.path("content").asString());
+            assertThat(taskKnowledge.revisions(owner, source.id()).getLast().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
         } finally {
             allowedPeople.delete(allowed);
         }

@@ -50,6 +50,7 @@ public class McpTaskKnowledgeWrites {
         return List.of(
             definition(WRITE, "새로 알게 된 절차나 사용자가 말한 작업 사실을 개인 요령으로 바로 남긴다. 먼저 task_knowledge_read 로 찾는다. "
                 + "새 요령은 title 과 사이트의 site, section 또는 사이트 없는 일의 topic 을 쓴다. "
+                + "보관했던 자리에 새 요령을 남기면 기존 요령을 새 본문으로 되살린다. "
                 + "이미 읽은 개인 요령을 고칠 때는 읽은 item_id 와 revision 을 item_id 와 expected_revision 에 준다. content 에 저장할 전체 본문을 준다. "
                 + "이 실행에서 사이트 일을 끝내며 새 길을 확인했다면 proposal 에 화면 위치와 절차만 쓴다. "
                 + "이름, 주소, 계정, 결제 수단, 주문번호, 상품명, 금액, 대화 글은 빼고 쓴다.",
@@ -122,6 +123,8 @@ public class McpTaskKnowledgeWrites {
                 origin.conversationId(), source.externalRead(), source.marks()));
             return switch (saved.outcome()) {
                 case CREATED -> McpToolService.success("개인 요령을 남겼다. 번호는 " + saved.memoryId() + " 이다."
+                    + submitProposal(caller, key.get(), args));
+                case UPDATED -> McpToolService.success("보관했던 개인 요령을 고쳤다. 번호는 " + saved.memoryId() + " 이다."
                     + submitProposal(caller, key.get(), args));
                 case KEY_EXISTS -> McpToolService.success("같은 자리에 개인 요령이 있다. 번호는 " + saved.memoryId()
                     + " 이다. 고치려면 먼저 다시 읽고 item_id 와 expected_revision 을 준다."

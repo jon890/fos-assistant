@@ -61,7 +61,7 @@ public class PersonalTaskKnowledgeReviews {
             throw invalidReview();
         }
         entries.clearFailures(target.id(), target.revision());
-        revisions.reviseLockedDocument(user, target, content.strip());
+        revisions.reviseLockedDocument(user, target, content.strip(), target.retrieval());
         target.provenance(target.provenance().with(source.provenance().marks()));
         revisions.archiveLockedDocument(user, source);
     }

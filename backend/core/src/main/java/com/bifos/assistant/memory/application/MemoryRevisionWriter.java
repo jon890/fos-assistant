@@ -34,8 +34,8 @@ public class MemoryRevisionWriter {
 
 
     /** 호출자가 권한과 버전을 확인하고 잠근 문서를 고친다. 기존 출처와 요약을 보존한다. */
-    public void reviseLockedDocument(CurrentUser user, Memory locked, String content) {
-        revise(user, locked, content, locked.retrieval());
+    public void reviseLockedDocument(CurrentUser user, Memory locked, String content, MemoryRetrieval retrieval) {
+        revise(user, locked, content, retrieval);
     }
 
 
