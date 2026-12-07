@@ -293,7 +293,7 @@ public class MemoryMerges {
      * 대기 중인 더 옛 줄(A 를 B 로, B 를 C 로 합쳤을 때 B 를 지우면 A)의 key 도 C 로 고친다. 부르는 쪽의 트랜잭션 안에서 돈다.
      */
     void eraseMerged(Memory old) {
-        Optional<String> newKey = mergedInto(old).flatMap(memories::findById).map(Memory::documentKey);
+        Optional<String> newKey = finalTargetOf(old).map(Memory::documentKey);
         List<String> oldKeys = new ArrayList<>();
         Optional.ofNullable(old.documentKey()).ifPresent(oldKeys::add);
         // 이 줄에 합쳐 아직 대기 중인 더 옛 줄의 key 도 함께 넘긴다. 이 줄이 먼저 지워지면 그 줄의 확정이 이어 갈 새 문서를 찾지 못한다
@@ -310,6 +310,19 @@ public class MemoryMerges {
         }
         oldKeys.stream().distinct().filter(key -> !key.equals(newKey.get()))
             .forEach(key -> relink(old.ownerUserId(), "[[" + key + "]]", "[[" + newKey.get() + "]]"));
+    }
+
+
+    /**
+     * 합치기 대기인 줄이 결국 이어지는 문서다. 대신한 문서도 다시 합쳐져 대기 중이면(그 key 를 다음 문서에 넘겨 비었을 수 있다) 합치기를 따라 마지막 문서까지 간다.
+     */
+    private Optional<Memory> finalTargetOf(Memory pending) {
+        Set<Long> seen = new HashSet<>(Set.of(pending.id()));
+        Optional<Memory> target = mergedInto(pending).flatMap(memories::findById);
+        while (target.isPresent() && mergedInto(target.get()).isPresent() && seen.add(target.get().id())) {
+            target = mergedInto(target.get()).flatMap(memories::findById);
+        }
+        return target;
     }
 
 

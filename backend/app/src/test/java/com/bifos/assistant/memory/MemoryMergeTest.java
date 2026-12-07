@@ -250,6 +250,28 @@ class MemoryMergeTest {
 
 
     @Test
+    @DisplayName("지식 문서 A 를 B 로, B 를 다른 대화에서 B 의 key 를 넘겨받는 C 로 합친 뒤 A 가 먼저 확정되면 [[A]] 를 C 의 key 로 고친다")
+    void chainedMergeFollowsHandedOverKey() {
+        Long first = knowledgeWrite("trip-a", "여행 메모", "부산 여행", List.of()).memoryId();
+        Long linking = knowledgeWrite("plans", "계획", "[[trip-a]] 를 본다", List.of()).memoryId();
+        Long middle = knowledgeWrite("trip-b", "여행", "부산 여행 2박", List.of(first)).memoryId();
+        Long otherConversation = conversations.save(Conversation.startedBy(DAD.id(), "다른 합치기", agents.findByCode(AGENT_CODE)
+            .orElseThrow().id(), NOW.minusSeconds(300))).id();
+        Long last = knowledge.write(DAD, new KnowledgeWriteRequest(
+            "trip-b", "여행 정리", "부산 여행 2박 3일", null, EXECUTIONS.incrementAndGet(), otherConversation, false, List.of(), null, List.of(middle)))
+            .memoryId();
+        assertThat(memories.findById(last).orElseThrow().documentKey()).isEqualTo("trip-b");
+
+        messages.save(ChatMessage.fromUser(conversationId, DAD.id(), "다음 질문", NOW.plusSeconds(60)));
+        clock.set(NOW.plusSeconds(120));
+        forgetting.settleCaptured(DAD.id(), conversationId);
+
+        assertThat(memories.findById(first)).isEmpty();
+        assertThat(memories.findById(linking).orElseThrow().content()).isEqualTo("[[trip-b]] 를 본다");
+    }
+
+
+    @Test
     @DisplayName("합친 문서를 화면에서 지우거나 대화에서 지우면 그 합치기의 옛 문서도 함께 지워져 돌아오지 않는다")
     void deletingMergedErasesOld() {
         Long screenOld = remember("옛 운동", "수영을 배운다");
