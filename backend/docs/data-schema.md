@@ -245,7 +245,7 @@ H2 용 `*MigrationTest` 가 데이터베이스를 만드는 메서드를 열어 
 하위 에이전트 session 등록(`hermes_session_binding`)도 줄은 지우지 않는다. 실행 기록과 함께 남고, 내장 위임 결과의 맡긴 일과 결과 글과 그 key(`goal_preview`, `result_text`, `result_key_id`)만 비운다.
 
 Memory 는 줄을 지운다. 화면에서 지우면 마지막 값을 `memory_revision` 에 `DELETED` 로 남기므로 본문은 그 표에 남는다. KEK 가 있는 설치는 암호문이다. 대화의 기억 지우기는 줄을 지우기 대기(`status = FORGOTTEN`)로 두었다가 확정할 때 줄을 지우고 그 기억의 모든 버전의 제목과 본문을 빈 글로 바꾼다(`memory_revision.erased_at`). 이 동작 전에 남은 기억 지우기 승인 줄(`connector_action.args_json`)에는 카드에 보인 제목과 본문 앞부분이 남고 그 대화를 정리할 때 지워진다.
-그 항목의 벡터는 줄의 `embedding_*` 컬럼이라 줄과 함께 지워진다. 대신한 새 항목을 지우면 그 항목이 대신한 옛 항목의 `superseded_by_memory_id` 를 비워 옛 항목이 다시 실린다.
+그 항목의 벡터는 줄의 `embedding_*` 컬럼이라 줄과 함께 지워진다. 대신한 새 항목을 지우면 그 항목이 대신한 옛 항목도 함께 지운다. 합친 옛 항목은 지우기 대기를 거쳐 확정할 때 지운다.
 화면의 삭제는 목록과 주입에서 빼는 것이고, 본문을 완전히 없애는 길은 아직 없다.
 기억 기록(`memory_capture`)은 항목을 지워도 남는다. 대화는 항목이 없는 기록을 그리지 않는다. 지우기 기록(`FORGOTTEN`, `FORGOTTEN_PART`)만 항목이 없어도 제목 없이 그린다. 되돌린 기록은 `undone_at` 을 적고 남긴다.
 에이전트를 지워도 `agent_memory_collection` 의 줄은 에이전트 행과 함께 7일 동안 남는다. 지운 에이전트는 실행되지 않으므로 그 줄을 읽는 자리가 없다.
@@ -764,7 +764,7 @@ Control Plane 이 막은 도구의 완료 줄은 오류 종류가 `policy_blocke
 ### subagent_usage_job
 
 native 자식 한 명의 사용량 원장 줄이자, 그 사용량을 session 에서 조회하는 작업이다([ADR-062](adr/ADR-062-native-하위-에이전트의-사용량과-금액은-재조회-작업-행에-적어-합계에-더한다.md)).
-재조회와 합계 규칙은 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/README.md) 의 「비동기 자식 사용량」 이 정한다.
+재조회와 합계 규칙은 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/flow.md) 의 "비동기 자식 사용량" 이 정한다.
 
 - `(execution_id, child_session_id)` 가 유일하다. 사용자, 에이전트, 달은 부모 실행에서 얻고 여기 다시 적지 않는다
 - `provider` 는 session 응답이 주지 않으면 대시보드 plugin 에서 읽고([ADR-067](adr/ADR-067-native-하위-에이전트의-provider-는-대시보드-plugin-이-session-저장소에서-읽어-준다.md)), 거기서도 읽지 못하면 비운다. 부모의 값으로 채우지 않는다
@@ -905,6 +905,7 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 - 출처 칸은 판에 남기지 않는다. 고칠 때 바뀌지 않는 값이다
 - 고치거나 지울 때 그 항목을 쓰기 잠금으로 읽는다. 두 요청이 같은 판 번호로 판을 남기려 하지 않게 한 번에 하나씩 돈다
 - `change_type` 의 `FORGOTTEN` 은 대화의 기억 지우기가 줄을 지우기 대기로 바꾸기 전의 값이다
+- `reason` 은 바뀐 까닭이다. 합친 옛 문서의 지우기 대기 판은 `merged:<새 번호>`(새 문서가 key 를 넘겨받았으면 끝에 `:key`)이고, 하루 정리가 남긴 판은 `organize:secret`, `organize:rejected`, `organize:superseded`, `organize:proposal`, `organize:dropped` 다. 다른 판은 `NULL` 이다
 - `erased_at` 은 대화의 기억 지우기가 이 판의 값을 지운 때다. 어느 판에 지운 값이 있었는지 코드가 알 수 없어 그 기억의 모든 판에 적는다. 되돌리면 그 지우기가 적은 표시만 비우고, 확정하면 `title` 과 `content` 를 빈 글로, `summary` 와 `data_key_id` 를 비운다. 지우지 않은 판은 `NULL` 이다
 
 ### agent_memory_collection
@@ -945,8 +946,8 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 한 기억을 다른 기억이 대신했다는 사실을 `memory.superseded_by_memory_id` 한 칸에 둔다. 근거는 [ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md) 의 기억 연결 묶음(D4)이다. 동작은 [`docs/features/memory/memory/flow.md`](../../docs/features/memory/memory/flow.md) 의 "기억의 대체" 가 갖는다.
 
 - 칸이 차 있으면 조립의 모든 층과 `memory_search`, `memory_read`, 임베딩 대상에서 빠진다. 「대체됨」 을 `memory` 의 상태로 두지 않는다. 사람이 보는 목록에는 남는다
-- 엔티티가 칸을 읽기만 하고 쓰지 않는다(`insertable = false, updatable = false`). 코드가 채우는 경로는 `memory_remember` 의 합치기 하나이고 조건부 네이티브 UPDATE(`MemoryRepository.supersede`, `supersedeWithin`)로 쓴다. 그 전에는 `V20261103054415` 가 효력 있는 `SUPERSEDES` 줄(`ACTIVE`)을 옛 항목의 칸으로 옮겼다. 줄이 여럿이면 번호가 큰(가장 나중에 맺은) 줄의 새 항목을 썼다. 제안 중이거나 끊은 줄과 `RELATED` 줄은 옮기지 않았다. 옮길 때 운영 `SUPERSEDES` 는 0 행이었다(`memory_link` 는 `RELATED`·`ACTIVE` 8 행뿐이었다). 옛 `memory_link` 테이블은 지웠다. 지우기 전에 `V20261103054422`(Java 마이그레이션)가 직전 이미지가 새로 맺은 효력 있는 `SUPERSEDES` 줄(`updated_at` 이 `V20261103054415` 가 시작한 시각 뒤이고 새 항목이 `ACCEPTED` 인 줄)을 같은 규칙으로 다시 옮겼다. 칸이 이미 찬 항목은 덮지 않는다. `V20261103054423` 이 테이블을 지웠다
-- 대신한 새 항목을 지우거나 승인을 벗어나게 하면 그 항목이 대신한 옛 항목의 칸을 저장소 쿼리(`MemoryRepository.clearSupersededBy`)가 같은 트랜잭션에서 비운다. 외래 키가 없어 서비스가 비운다
+- 엔티티가 칸을 읽기만 하고 쓰지 않는다(`insertable = false, updatable = false`). 이 칸은 더 새로 쓰지 않는다(기억 저장 기준 PR2b). 합친 옛 문서는 지우기 대기를 거쳐 지우고, 칸이 찬 옛 줄은 하루 정리의 코드 단계가 지운다. 칸을 지우는 마이그레이션은 뒤 PR 이 한다. 그 전에는 `V20261103054415` 가 효력 있는 `SUPERSEDES` 줄(`ACTIVE`)을 옛 항목의 칸으로 옮겼다. 줄이 여럿이면 번호가 큰(가장 나중에 맺은) 줄의 새 항목을 썼다. 제안 중이거나 끊은 줄과 `RELATED` 줄은 옮기지 않았다. 옮길 때 운영 `SUPERSEDES` 는 0 행이었다(`memory_link` 는 `RELATED`, `ACTIVE` 8 행뿐이었다). 옛 `memory_link` 테이블은 지웠다. 지우기 전에 `V20261103054422`(Java 마이그레이션)가 직전 이미지가 새로 맺은 효력 있는 `SUPERSEDES` 줄(`updated_at` 이 `V20261103054415` 가 시작한 시각 뒤이고 새 항목이 `ACCEPTED` 인 줄)을 같은 규칙으로 다시 옮겼다. 칸이 이미 찬 항목은 덮지 않는다. `V20261103054423` 이 테이블을 지웠다
+- 대신한 새 항목을 지우면 그 항목이 대신한 옛 줄도 함께 지운다. 이 기능 전의 합치기 기록을 되돌릴 때만 저장소 쿼리(`MemoryRepository.clearSupersededBy`)가 옛 줄의 칸을 비운다
 - `idx_memory_superseded_by` 는 새 항목을 지울 때 그 항목이 대신한 줄을 찾는 색인이다
 
 ## 플러그인 표
@@ -1238,7 +1239,7 @@ action을 지우면 실행 내용도 지운다.
 살펴보기 한 번이다. 실행별 토큰과 금액은 `agent_execution` 이 갖는다. 살펴보기 한 번의 비용은 `root_execution_id` 로 그 트리의 실행 줄을 합쳐 얻는다.
 
 - `root_execution_id` 는 유일하다. 살펴보기 트리를 나누는 기준이라 실행 줄 하나가 두 살펴보기에 속하지 않게 한다. 실행 줄을 만들기 전에 실패하면 비어 있다
-- `writes_allowed` 는 시작할 때 시작 종류로 정해 옮겨 적는다(`EVENT`, `KNOWLEDGE_SEED` 만 거짓). 에이전트 설정 컬럼 `agent.proactive_check_writes_allowed` 는 코드가 읽지 않는다. 이 이미지가 배포된 것을 확인한 뒤 다음 마이그레이션이 지운다(ADR-20261203)
+- `writes_allowed` 는 시작할 때 시작 종류로 정해 옮겨 적는다(`EVENT`, `KNOWLEDGE_SEED`, `MEMORY_ORGANIZE` 만 거짓). 에이전트 설정 컬럼 `agent.proactive_check_writes_allowed` 는 코드가 읽지 않는다. 이 이미지가 배포된 것을 확인한 뒤 다음 마이그레이션이 지운다(ADR-20261203)
 - `delegate_agent_ids` 는 브리핑 시작 때 고른 전문 에이전트의 번호 배열이다. 브리핑 도중 서비스 설정이 바뀌어도 이 목록으로 맡기기를 판정한다. 맡길 곳이 없으면 빈 배열이고, 이 컬럼을 두기 전의 브리핑과 다른 계기의 살펴보기는 NULL이다
 - `resume_items` 는 아침 브리핑이 답 맨 앞에 짚은 멈춘 일이다(`{"version":1,"items":[{"id":"r1","stops":[...],"lead","conversationId","work","stoppedAt","resumedAt","released":[]}]}`). 답을 남긴 브리핑 줄에만 있고 번호와 열쇠, 시각만 담아 사용자 글이 없다. `resumedAt` 은 [이어 하기] 로 다시 시킨 때이고 대기 글을 취소하거나 넣기 전에 실패하면 비운다. `released` 는 다시 시키려고 닫거나 그만둔 멈춤의 열쇠로, 다시 눌러도 그만둔 일로 세지 않는다. 엔티티 저장이 덮지 않게 줄을 잠근 뒤 전용 `UPDATE` 로만 적는다. 다른 줄과 이 컬럼을 두기 전의 브리핑은 NULL이다
 - `report_opened_at` 은 요청자가 「보고 열기」 를 누르거나, 점검 대화를 처음 읽거나, 그 대화에 메시지를 보낸 때 채운다
@@ -1246,7 +1247,8 @@ action을 지우면 실행 내용도 지운다.
 - `trigger` 는 MySQL 의 예약어라 칸 이름을 `trigger_type` 으로 둔다
 - `report_json` 은 다섯 칸 보고에 더해 다음 살펴보기의 되풀이 판정 재료를 담는다. `announced` 는 「새로 알릴 것」 으로 알린 발견 가운데 주제 키가 있는 것의 `topicKey`, `sourceUrl`, `title` 이고, `acceptedProblemKeys` 는 받아들인 문제 후보의 정규화한 문제 키다. 화면에는 다섯 칸만 보낸다. 두 칸이 없는 옛 보고는 `V20261105040320` 이 옛 발견·문제 후보 표에서 채웠다
 - `new_findings`, `reference_findings`, `tree_input_tokens`, `tree_cached_input_tokens`, `tree_output_tokens` 는 읽는 곳이 없어 지웠다(`V20261105040324`). 비용은 `root_execution_id` 로 실행 줄을 합쳐 얻는다([`docs/features/proactive/proactive/design.md`](../../docs/features/proactive/proactive/design.md))
-- `trigger_type` 은 `MANUAL`, `SCHEDULED`, `EVENT`, `BRIEFING`, `KNOWLEDGE_SEED` 다. `BRIEFING` 줄은 기본 대화(`conversation.purpose = ROOM`)를 가리키고 `writes_allowed` 가 참이며 보고(`report_json`)가 비어 있다. `KNOWLEDGE_SEED` 줄은 점검 자리를 가리키고 `writes_allowed` 가 거짓이며 보고가 비어 있다. 옛 자동 실행(`AUTONOMY`)이 연 줄은 `V20261105040321` 이 지웠고 값도 지웠다. "마지막 살펴보기" 조회는 `KNOWLEDGE_SEED` 만 뺀다
+- `trigger_type` 은 `MANUAL`, `SCHEDULED`, `EVENT`, `BRIEFING`, `KNOWLEDGE_SEED`, `MEMORY_ORGANIZE` 다. `BRIEFING` 줄은 기본 대화(`conversation.purpose = ROOM`)를 가리키고 `writes_allowed` 가 참이며 보고(`report_json`)가 비어 있다. `KNOWLEDGE_SEED` 줄은 점검 자리를 가리키고 `writes_allowed` 가 거짓이며 보고가 비어 있다. 옛 자동 실행(`AUTONOMY`)이 연 줄은 `V20261105040321` 이 지웠고 값도 지웠다. `MEMORY_ORGANIZE` 줄은 하루 정리 실행 하나이고 점검 자리를 가리키며 `writes_allowed` 가 거짓이고 보고가 비어 있다. "마지막 살펴보기" 조회는 기억 작업 계기(`KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`)를 뺀다
+- `target_collection` 은 하루 정리 실행(`MEMORY_ORGANIZE`)이 읽고 쓰는 collection 이다. 다른 계기의 줄은 `NULL` 이다. 1:1 값이라 컬럼으로 둔다. 동작은 [기억](../../docs/features/memory/memory/flow.md) 의 "하루 정리" 가 갖는다
 
 ### knowledge_seed
 
@@ -1271,7 +1273,7 @@ action을 지우면 실행 내용도 지운다.
 
 - `status` 는 `RUNNING`, `PASSED`, `FAILED` 이고 끝난 줄은 다시 바뀌지 않는다
 - `kind` 는 `DEPLOY_CHECK`(배포 뒤 확인), `EVAL`(묶음 평가), `SCENARIO`(시나리오)다
-- `result_json` 의 모양은 `kind` 마다 다르다. `DEPLOY_CHECK` 는 기능별 결과 배열, `EVAL` 은 단계와 묶음 결과, 문항 결과를 담은 객체다. `SCENARIO` 는 정의 id 와 버전, 단계별 상태와 기대, 관측 요약을 담은 객체이고 모양은 [`docs/features/admin/scenario-checks/README.md`](../../docs/features/admin/scenario-checks/README.md) 가 갖는다. 고정 까닭 코드, 숫자, 대화의 공개 식별자와 실행 번호만 담고 질문과 답 본문, 도구 인자를 담지 않는다. 실패한 기능과 문항의 대화와 실행 번호는 30일 뒤 비운다
+- `result_json` 의 모양은 `kind` 마다 다르다. `DEPLOY_CHECK` 는 기능별 결과 배열, `EVAL` 은 단계와 묶음 결과, 문항 결과를 담은 객체다. `SCENARIO` 는 정의 id 와 버전, 단계별 상태와 기대, 관측 요약을 담은 객체이고 모양은 [`docs/features/admin/scenario-checks/flow.md`](../../docs/features/admin/scenario-checks/flow.md) 가 갖는다. 고정 까닭 코드, 숫자, 대화의 공개 식별자와 실행 번호만 담고 질문과 답 본문, 도구 인자를 담지 않는다. 실패한 기능과 문항의 대화와 실행 번호는 30일 뒤 비운다
 - 줄은 지우지 않는다. `requested_by_user_id` 는 사용자를 지우면 비운다(`ON DELETE SET NULL`)
 - `run_slot` 은 묶음 평가와 시나리오가 설치 전체에서 함께 쓰는 실행 슬롯이다. 쥔 줄만 `QUALITY` 이고 나머지는 NULL 이며, 유일 제약 `uk_quality_run_run_slot` 이 한 줄만 쥐게 한다. 비우기를 마치거나 정리 기한이 지나 격리할 때 비운다. 배포 뒤 확인 줄은 쥐지 않는다([ADR-20261203 / quality-run-slot](adr/ADR-20261203-quality-run-slot.md))
 - `deadline_at` 은 묶음 평가와 시나리오의 실행 마감이다. 지나도 RUNNING 인 줄은 실행기가 죽었다고 보고 다음 시작이나 하루 정리가 끊김으로 끝내고 슬롯을 놓는다. 옛 줄과 배포 뒤 확인은 NULL 이라 마감이 없다

@@ -5,7 +5,6 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  decideMemory,
   editMemory,
   FORGET_UNDO_CONFLICT,
   undoMemoryCapture,
@@ -17,12 +16,20 @@ import {
   forgetCapture,
 } from "@/lib/memory-capture-headline";
 
-/** 그리는 줄이다. 거절한 기록은 그리지 않는다. */
+/**
+ * 그리는 줄이다. 거절한 기록과 남은 제안은 그리지 않는다. 받아들이기와 거절이 없어졌고 남은 제안은 하루 정리가 처리한다
+ * (기억 저장 기준 스펙 REQ2).
+ */
 export function shownCaptures(captures: MemoryCapture[]): MemoryCapture[] {
-  return captures.filter((capture) => capture.status !== "REJECTED");
+  return captures.filter(
+    (capture) =>
+      capture.status !== "REJECTED" &&
+      capture.status !== "PROPOSED" &&
+      capture.kind !== "PROPOSED",
+  );
 }
 
-type Mode = "edit" | "edit-accept" | null;
+type Mode = "edit" | null;
 
 type Actions = ReturnType<typeof useCaptureActions>;
 
@@ -70,23 +77,13 @@ function useCaptureActions(
       if (await run(() => undoMemoryCapture(capture.id, conflict)))
         onChanged(capture.id);
     },
-    async reject() {
-      if (await run(() => decideMemory(capture.memoryId, "reject")))
-        onChanged(capture.id);
-    },
-    async accept() {
-      if (await run(() => decideMemory(capture.memoryId, "accept")))
-        onChanged();
-    },
     async save() {
-      const done = await run(async () => {
-        const edited = await editMemory(capture.memoryId, {
+      const done = await run(() =>
+        editMemory(capture.memoryId, {
           content: draft,
           alwaysInject: capture.alwaysInject,
-        });
-        if (!edited.ok || mode !== "edit-accept") return edited;
-        return decideMemory(capture.memoryId, "accept");
-      });
+        }),
+      );
       if (done) {
         setMode(null);
         onChanged();
@@ -114,7 +111,7 @@ function CaptureEditor({ actions }: { actions: Actions }) {
           loadingText="저장하는 중"
           onClick={() => void actions.save()}
         >
-          {actions.mode === "edit-accept" ? "저장하고 받아들이기" : "저장"}
+          저장
         </Button>
         <Button
           size="xs"
@@ -136,17 +133,12 @@ function CaptureEditor({ actions }: { actions: Actions }) {
 function ReplacedTitles({ capture }: { capture: MemoryCapture }) {
   const titles = capture.replacedTitles ?? [];
   if (titles.length === 0) return null;
-  const pending = capture.status === "PROPOSED";
   return (
     <div
       data-testid="memory-capture-replaced"
       className="mt-1 text-xs text-muted-foreground"
     >
-      <p>
-        {pending
-          ? `받아들이면 ${titles.length}개를 합쳐요`
-          : `${titles.length}개를 합쳤어요`}
-      </p>
+      <p>{`${titles.length}개를 합쳤어요`}</p>
       <ul className="list-disc pl-4">
         {titles.map((title, index) => (
           <li key={`${index}-${title}`} className="break-words">
@@ -164,73 +156,6 @@ function CaptureError({ actions }: { actions: Actions }) {
       {actions.error}
     </p>
   ) : null;
-}
-
-/** 받아들이기를 기다리는 제안 카드다. */
-function ProposalCard({
-  capture,
-  actions,
-}: {
-  capture: MemoryCapture;
-  actions: Actions;
-}) {
-  return (
-    <div
-      data-testid="memory-capture"
-      data-kind={capture.kind}
-      data-status={capture.status}
-      className="rounded-md border border-border bg-muted p-3 text-sm"
-    >
-      <p className="text-xs text-muted-foreground">
-        {captureHeadline(capture)}
-      </p>
-      {capture.externalRead ? (
-        <p
-          data-testid="memory-capture-external-read"
-          className="mt-1 text-xs text-warning"
-        >
-          바깥 글을 읽은 대화에서 나온 제안이에요
-        </p>
-      ) : null}
-      <p className="mt-1 font-semibold">{capture.title}</p>
-      <p className="mt-1 whitespace-pre-wrap">{capture.content}</p>
-      <ReplacedTitles capture={capture} />
-      <CaptureEditor actions={actions} />
-      <CaptureError actions={actions} />
-      {actions.mode === null ? (
-        <div className="mt-2 flex flex-wrap gap-2">
-          <Button
-            size="xs"
-            data-testid="memory-capture-accept"
-            disabled={actions.busy}
-            onClick={() => void actions.accept()}
-          >
-            받아들이기
-          </Button>
-          {documentCapture(capture) ? null : (
-            <Button
-              size="xs"
-              variant="outline"
-              data-testid="memory-capture-edit-accept"
-              disabled={actions.busy}
-              onClick={() => actions.open("edit-accept")}
-            >
-              고쳐서 받아들이기
-            </Button>
-          )}
-          <Button
-            size="xs"
-            variant="outline"
-            data-testid="memory-capture-reject"
-            disabled={actions.busy}
-            onClick={() => void actions.reject()}
-          >
-            거절
-          </Button>
-        </div>
-      ) : null}
-    </div>
-  );
 }
 
 /** 저장된 기록의 「기억했어요」 줄과 그 본문이다. 제안을 받아들인 줄은 되돌리기가 없다. */
@@ -275,8 +200,11 @@ function RememberedLine({
                 고치기
               </Button>
             )}
-            {capture.kind === "PROPOSED" ||
-            (capture.taskKnowledge && !capture.undoable) ? null : (
+            {(
+              capture.taskKnowledge
+                ? !capture.undoable
+                : capture.undoable === false
+            ) ? null : (
               <Button
                 size="xs"
                 variant="link"
@@ -348,7 +276,7 @@ function ForgottenLine({
 /**
  * 기억 기록 한 줄이다. 모델이 쓴 글이라 제목과 본문을 평문으로만 그린다(ADR-009).
  *
- * <p>지우기 기록은 「지웠어요」 줄을, 항목이 `PROPOSED` 면 제안 카드를, 그 밖이면 「기억했어요」 줄을 보인다.
+ * <p>지우기 기록은 「지웠어요」 줄을, 그 밖이면 「기억했어요」 줄을 보인다.
  */
 function MemoryCaptureRow({
   capture,
@@ -361,11 +289,7 @@ function MemoryCaptureRow({
   if (forgetCapture(capture)) {
     return <ForgottenLine capture={capture} actions={actions} />;
   }
-  return capture.status === "PROPOSED" ? (
-    <ProposalCard capture={capture} actions={actions} />
-  ) : (
-    <RememberedLine capture={capture} actions={actions} />
-  );
+  return <RememberedLine capture={capture} actions={actions} />;
 }
 
 /** 한 답 아래에 그 답의 기억 기록을 모아 보인다. 보일 줄이 없으면 아무것도 그리지 않는다. */

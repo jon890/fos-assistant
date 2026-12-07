@@ -70,6 +70,68 @@ public final class MemorySecrets {
     }
 
 
+    /** 비밀값 자리를 바꿀 글이다. */
+    public static final String REDACTED = "[지움]";
+    /** 지운 뒤 남은 글이 이것뿐이면 비밀값 밖에 남은 내용이 없다고 본다. 비밀값 이름, 번호라는 말, 조사, 구분 표지다. */
+    private static final Pattern LEFTOVER = Pattern.compile(
+        "\\[지움]|(?i:password|passcode|pin|is)|주민등록번호|주민번호|외국인등록번호|운전면허번호|운전면허|여권번호|여권|계좌번호|계좌|통장|은행|카드번호|카드"
+            + "|비밀번호|비번|패스워드|핀번호|핀|암호|번호|내|제|의|는|은|이|가|을|를|[\\p{Punct}\\s\\u00B7]");
+    /** 비밀번호 값만 고르는 끝부분이다. 이름과 구분은 남긴다. */
+    private static final Pattern PASSWORD_VALUE = Pattern.compile("[^\\s가-힣]{4,}$");
+
+
+    /**
+     * 비밀값 자리를 {@link #REDACTED} 로 바꾼 글을 낸다. 하루 정리의 코드 단계가 이미 저장된 비밀값을 지운다(스펙 DECISION53). 글은 NFKC 로 바꾼 꼴로 낸다.
+     * 비밀번호는 값만, 번호는 이어진 숫자 덩어리를 통째로 바꾼다. null 은 null 이다.
+     */
+    public static String redact(String text) {
+        if (text == null) {
+            return null;
+        }
+        String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC);
+        List<int[]> spans = new ArrayList<>();
+        for (Pattern pattern : List.of(DRIVER, PASSPORT)) {
+            Matcher found = pattern.matcher(normalized);
+            while (found.find()) {
+                spans.add(new int[] {found.start(), found.end()});
+            }
+        }
+        for (Pattern pattern : PASSWORDS) {
+            Matcher found = pattern.matcher(normalized);
+            while (found.find()) {
+                Matcher value = PASSWORD_VALUE.matcher(found.group());
+                int start = value.find() ? found.start() + value.start() : found.start();
+                spans.add(new int[] {start, found.end()});
+            }
+        }
+        for (List<MatchResult> run : numberRuns(normalized)) {
+            if (numberSecret(normalized, run)) {
+                spans.add(new int[] {run.getFirst().start(), run.getLast().end()});
+            }
+        }
+        if (spans.isEmpty()) {
+            return normalized;
+        }
+        spans.sort((left, right) -> Integer.compare(left[0], right[0]));
+        StringBuilder out = new StringBuilder();
+        int at = 0;
+        for (int[] span : spans) {
+            if (span[1] <= at) {
+                continue;
+            }
+            out.append(normalized, at, Math.max(at, span[0])).append(REDACTED);
+            at = span[1];
+        }
+        return out.append(normalized.substring(at)).toString();
+    }
+
+
+    /** 비밀값을 지운 글에 비밀값 이름, 구분 표지, 공백, 문장 부호 밖에 남은 글자가 없는가. 글자 수로 정하지 않아 짧은 사실은 남는다. null 과 빈 글도 참이다. */
+    public static boolean nothingLeft(String redacted) {
+        return redacted == null || LEFTOVER.matcher(redacted).replaceAll("").isEmpty();
+    }
+
+
     private static boolean present(String text) {
         if (DRIVER.matcher(text).find() || PASSPORT.matcher(text).find()) {
             return true;

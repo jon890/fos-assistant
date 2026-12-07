@@ -344,6 +344,8 @@ profile 의 방식과 session 에 상관없이 걸리고, 판정에 묻기 전�
 
 **묻지 않는 도구.** 플러그인 도구(플러그인 정책이 판정), Control Plane MCP 도구(서명), 첨부 원본 도구, `skill_manage`(늘 막음), 그리고 안전 목록 `SAFE_TOOLS` 다. 안전 목록은 `web_search`, `web_extract`, `vision_analyze`, `skills_list`, `skill_view`, `todo_list`, `tool_search`, `tool_describe` 이고, `vision_analyze` 는 `image_url` 이 HTTP(S) 나 이미지 data URL 일 때만 든다. 그 밖은 내장 도구, 붙지 않은 MCP 서버의 도구, 다른 plugin 의 도구를 가리지 않고 묻는다.
 
+**바깥에 닿는 안전 목록 도구는 session 마다 한 번 묻는다(1.29.0 부터).** `web_search`, `web_extract`, 원격 이미지의 `vision_analyze`(`OUTWARD_TOOLS`)는 그 session 에서 처음 부를 때 같은 질의로 묻고, `allow` 를 받으면 그 session 동안 기억해 다시 묻지 않는다. 막는 답, 오류, 토큰과 주소 없음은 막고 기억하지 않는다. 404 는 아래처럼 통과하고 기억한다. 이 질의는 도구 호출 번호 앞에 `outward:`(`OUTWARD_CALL_PREFIX`)를 붙여 서명한다. 같은 이름이라도 안전 목록 밖의 호출(로컬 이미지를 읽는 `vision_analyze`)은 접두사 없이 보통 판정을 받는다. Control Plane 은 접두사가 있는 질의만 다른 판정보다 앞에서 따로 답해 하루 기억 정리 실행(그 실행을 풀지 못했으면 그 profile 에서 하루 정리가 도는 동안)만 막는다. 하루 정리 실행은 다른 에이전트 전용 기억을 읽으므로 바깥 글을 읽거나 바깥 주소로 요청을 보내는 길을 남기지 않으려는 것이다(fos-assistant [기억 저장 기준 설계](../../../docs/features/memory/memory-capture-rules/design.md) 의 "하루 정리 실행").
+
 **코드 실행 안의 호출도 session 으로 권한을 확인한다.** `hermes/tests/test_tool_guard_contract.py` 가 두 호출 지점(`execute_code` 의 RPC, 상주 kernel)의 식별 칸을 고정한다. 안전 목록 밖 호출에 session 이 없으면 막는다.
 
 | Hermes | hook 이 받는 것 | fos-ctx |
@@ -415,7 +417,7 @@ Hermes 의 에이전트 루프는 `transform_tool_result` 를 먼저 돌리고 `
 
 ### 모델 왕복을 보낸다
 
-Control Plane 이 시작한 턴(루트 session 이 `fos-` 로 시작하고 API 로 들어온 턴)의 성공한 공급자 응답마다 걸린 시간과 토큰을 실행 기록으로 보낸다(fos-assistant [응답 시간 추이 설계](../../../docs/features/admin/response-time-trends/design.md) 의 "PR2에서 모델 왕복을 보낸다"). 이 절이 기록 경로 계약의 정본이다. 1.29.0 부터다.
+Control Plane 이 시작한 턴(루트 session 이 `fos-` 로 시작하고 API 로 들어온 턴)의 성공한 공급자 응답마다 걸린 시간과 토큰을 실행 기록으로 보낸다(fos-assistant [응답 시간 추이 설계](../../../docs/features/admin/response-time-trends/design.md) 의 "PR2에서 모델 왕복을 보낸다"). 이 절이 기록 경로 계약의 정본이다. 1.30.0 부터다.
 
 **평가 집계와 같은 hook, 다른 기록이다.** `post_api_request` 와 `on_session_end` 가 위 "평가의 모델 호출을 보낸다" 의 순번 표를 함께 쓴다. 평가 집계는 그대로 동기로 보내고, 왕복 기록은 "도구 기록을 보낸다" 의 대기열과 보내는 스레드로 보낸다. hook 은 기다리지 않는다. 주소가 달라 도구 기록과 한 요청에 섞이지 않으므로, 이 경로가 없는 옛 Control Plane 이 거절해도 도구 기록은 그대로 간다.
 
@@ -463,7 +465,7 @@ Hermes 를 올릴 때 볼 지점은 `hermes/tests/hermes_contract.py` 의 `STDOU
 
 Hermes 의 MCP 도구 호출에 실행을 가리키는 값을 싣는 방법과 그 근거가 된 Hermes 동작을 갖는다.
 profile 플러그인이 붙이는 `_fos_ctx` 의 서명 계약과 하위 에이전트 session 등록 계약이 여기 있다.
-Control Plane 이 그 값으로 요청자를 정하는 순서는 [`docs/features/platform/mcp/README.md`](../../../docs/features/platform/mcp/README.md) 가 갖는다.
+Control Plane 이 그 값으로 요청자를 정하는 순서는 [`docs/features/platform/mcp/flow.md`](../../../docs/features/platform/mcp/flow.md) 가 갖는다.
 
 ### 하위 에이전트에 사진을 넘길 때
 
@@ -557,7 +559,7 @@ hook 은 Control Plane MCP 의 모든 도구 인자에 `_fos_ctx` 를 덮어쓴�
 | 기대 `sig` | `b28a128dbb642aba7a8b4c35dcb237e2feb5a452305ec275909c32a00ae1b25b` |
 | 같은 칸에 도구 이름만 `agent_status` 일 때 | `62109c6c99e7ed4638e4343f1e5b6b22a3f55dd974560916149986866c253236` |
 
-서버는 모든 도구에서 `_fos_ctx` 로 요청자를 정한다. 서명을 확인한 뒤 보는 순서는 [`docs/features/platform/mcp/README.md`](../../../docs/features/platform/mcp/README.md#mcp-호출의-요청자를-정할-때) 의 「MCP 호출의 요청자를 정할 때」 가 갖는다.
+서버는 모든 도구에서 `_fos_ctx` 로 요청자를 정한다. 서명을 확인한 뒤 보는 순서는 [`docs/features/platform/mcp/flow.md`](../../../docs/features/platform/mcp/flow.md#mcp-호출의-요청자를-정할-때) 의 "MCP 호출의 요청자를 정할 때" 가 갖는다.
 도구 인자 검사에 넘기기 전에 `_fos_ctx` 는 떼어 낸다. 도구 규격이 그 키를 모르기 때문이다.
 플러그인에 요구하는 동작이다. 서명할 수 없으면 `memory_read`, `task_knowledge_read`, `task_knowledge_write`, `task_knowledge_result`, `artifact_write`, `follow_up_propose`, `memory_remember`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save`, `agent_*` 를 모두 Hermes 쪽에서 막는다. 플러그인은 이 저장소의 `hermes/plugins/fos-ctx/` 가 갖고 `hermes/tests/test_fos_ctx.py` 가 그 동작을 검사한다. 다만 profile 에 실제로 설치되어 켜졌는지는 이 저장소가 확인하지 못한다. 그래서 서버도 서명이 없는 호출을 거절한다. 플러그인이 막지 못해도 서버에서 같은 조건으로 막힌다.
 

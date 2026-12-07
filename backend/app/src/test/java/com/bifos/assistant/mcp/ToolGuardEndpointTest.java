@@ -147,8 +147,73 @@ class ToolGuardEndpointTest {
         AgentExecution turn = running(root, check.id(), null);
         checkRow(check.id(), CheckTrigger.KNOWLEDGE_SEED, turn.id());
 
-        assertBlocked(ask("terminal", root, root), "개인 지식 처음 채우기");
-        assertBlocked(ask("write_file", root, root), "개인 지식 처음 채우기");
+        assertBlocked(ask("terminal", root, root), "기억 정리");
+        assertBlocked(ask("write_file", root, root), "기억 정리");
+    }
+
+
+    @Test
+    @DisplayName("하루 정리 turn 은 셸, 내장 도구와 바깥에 닿는 안전 목록 도구(web_search, web_extract, vision_analyze)를 모두 block 한다")
+    void memoryOrganizeTurnIsBlocked() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        Conversation check = checkConversation(root);
+        AgentExecution turn = running(root, check.id(), null);
+        checkRow(check.id(), CheckTrigger.MEMORY_ORGANIZE, turn.id());
+
+        for (String tool : List.of("terminal", "browser_click", "vision_analyze")) {
+            assertBlocked(ask(tool, root, root), "기억 정리");
+        }
+        for (String tool : List.of("web_search", "web_extract", "vision_analyze")) {
+            assertBlocked(askOutward(tool, root, root), "기억 정리");
+        }
+    }
+
+
+    @Test
+    @DisplayName("사건 살펴보기, 아침 브리핑, 보통 대화의 web_search 는 지금처럼 allow 이다")
+    void outwardSafeToolAllowedOutsideMemoryJobs() throws Exception {
+        for (CheckTrigger trigger : List.of(CheckTrigger.EVENT, CheckTrigger.BRIEFING)) {
+            String root = "fos-" + UUID.randomUUID();
+            Conversation check = checkConversation(root);
+            AgentExecution turn = running(root, check.id(), null);
+            checkRow(check.id(), trigger, turn.id());
+
+            assertAllowed(askOutward("web_search", root, root));
+            assertAllowed(askOutward("web_extract", root, root));
+            assertAllowed(askOutward("vision_analyze", root, root));
+        }
+        String plain = "fos-" + UUID.randomUUID();
+        running(plain, checkConversation(plain).id(), null);
+        assertAllowed(askOutward("web_search", plain, plain));
+    }
+
+
+    @Test
+    @DisplayName("바깥 도구 접두사 없이 묻는 vision_analyze(로컬 이미지 읽기)는 사건 살펴보기와 아침 브리핑 트리에서 지금처럼 block 이다")
+    void localVisionKeepsTreeJudgement() throws Exception {
+        for (CheckTrigger trigger : List.of(CheckTrigger.EVENT, CheckTrigger.BRIEFING)) {
+            String root = "fos-" + UUID.randomUUID();
+            Conversation check = checkConversation(root);
+            AgentExecution turn = running(root, check.id(), null);
+            checkRow(check.id(), trigger, turn.id());
+
+            assertBlocked(ask("vision_analyze", root, root), trigger == CheckTrigger.EVENT ? "사건" : "아침 브리핑");
+        }
+    }
+
+
+    @Test
+    @DisplayName("실행을 풀지 못한 session 의 web_search 는 그 profile 에서 하루 정리가 돌 때만 block 이다")
+    void unresolvedOutwardToolBlockedOnlyWhileOrganizing() throws Exception {
+        String unknown = "unknown-" + UUID.randomUUID();
+        assertAllowed(askOutward("web_search", unknown, unknown));
+
+        String root = "fos-" + UUID.randomUUID();
+        Conversation check = checkConversation(root);
+        AgentExecution turn = running(root, check.id(), null);
+        checkRow(check.id(), CheckTrigger.MEMORY_ORGANIZE, turn.id());
+
+        assertBlocked(askOutward("web_search", unknown, unknown), "실행 맥락");
     }
 
 
@@ -357,8 +422,18 @@ class ToolGuardEndpointTest {
     }
 
 
+    /** fos-ctx 가 안전 목록의 바깥 도구를 물을 때처럼 호출 번호에 바깥 도구 접두사를 붙여 서명한다. */
+    private HttpResponse<String> askOutward(String tool, String root, String session) throws Exception {
+        return send(token, body(tool, root, session, "outward:call_" + UUID.randomUUID()).toString());
+    }
+
+
     private ObjectNode body(String tool, String root, String session) {
-        String call = "call_" + UUID.randomUUID();
+        return body(tool, root, session, "call_" + UUID.randomUUID());
+    }
+
+
+    private ObjectNode body(String tool, String root, String session, String call) {
         ObjectNode body = json.createObjectNode();
         body.put("v", 1);
         body.put("root_session_id", root);

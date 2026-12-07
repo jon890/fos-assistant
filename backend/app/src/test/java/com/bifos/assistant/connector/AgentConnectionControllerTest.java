@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -140,6 +141,7 @@ class AgentConnectionControllerTest {
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web"));
         mvc = MockMvcBuilders.standaloneSetup(new AgentConnectionController(service, primaryAgents, currentUser))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(matchesContract("agent"))
             .build();
     }
 

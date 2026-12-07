@@ -3,7 +3,9 @@ package com.bifos.assistant.mcp.application.dto;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import java.util.Objects;
+import java.util.function.Function;
 
 /**
  * MCP 도구 호출 하나의 요청자를 정한 결과다.
@@ -13,13 +15,41 @@ import java.util.Objects;
  * @param user 이 호출을 그 사람의 권한으로 돌릴 사용자. origin 실행의 사용자다
  * @param originExecution 이 호출의 session 을 낳은 FOS 실행. 끝난 실행일 수 있지만 그 실행이나 루트 실행이 {@code CANCELLED} 인 것은 아니다
  * @param context 서명을 확인한 {@code _fos_ctx}
+ * @param organizeCollection 하루 정리 트리의 호출이면 그 실행의 collection 이다. 아니면 null 이다
  */
-public record McpCaller(CurrentUser user, AgentExecution originExecution, McpCallContext context) {
+public record McpCaller(CurrentUser user, AgentExecution originExecution, McpCallContext context, String organizeCollection) {
 
     public McpCaller {
         Objects.requireNonNull(user, "user");
         Objects.requireNonNull(originExecution, "originExecution");
         Objects.requireNonNull(context, "context");
+    }
+
+
+    public McpCaller(CurrentUser user, AgentExecution originExecution, McpCallContext context) {
+        this(user, originExecution, context, null);
+    }
+
+
+    /** 하루 정리 트리의 호출로 본다. 그 실행의 collection 하나만 기억 도구로 다룬다(ADR-20261204 / memory-job-runs). */
+    public McpCaller organizing(String collection) {
+        return new McpCaller(user, originExecution, context, collection);
+    }
+
+
+    /** 하루 정리 트리의 호출인가. */
+    public boolean organizing() {
+        return organizeCollection != null;
+    }
+
+
+    /**
+     * 기억 도구의 접근 범위다. 하루 정리 트리면 그 collection 하나의 개인 기억이고, 아니면 origin 실행의 에이전트가 받는 collection 이다.
+     *
+     * @param byAgent 에이전트 번호로 접근 범위를 내는 함수
+     */
+    public MemoryAccess memoryAccess(Function<Long, MemoryAccess> byAgent) {
+        return organizing() ? MemoryAccess.organize(organizeCollection) : byAgent.apply(originExecution.agentId());
     }
 
 

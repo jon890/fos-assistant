@@ -325,7 +325,7 @@ Control Plane MCP 에 둘을 더한다. 요청자는 MCP 요청자 판정(`McpCa
 | 이 대화의 맡긴 실행의 지금 상태와 결과 앞부분, 하위 작업 번호 | `agent_status` | 맡긴 일을 고치거나 멈추거나 기다릴 때 쓴다. `work_tree_read` 는 사용자의 작업 요약과 단계, 링크를 주고 맡긴 일을 바꾸는 번호를 주지 않는다. 두 도구 설명에 이 경계를 한 줄씩 적는다 |
 | 사용자의 작업 목록과 끝난 일 | 이 구역(대기와 진행 중)과 `work_tree_list`(끝난 일, 넘친 것) | 할 일만 볼 때는 지금 `follow_up_list` 를 그대로 쓴다 |
 
-[MCP README](../../platform/mcp/README.md) 의 도구 표에 두 줄을 더한다.
+[MCP README](../../platform/mcp/flow.md) 의 도구 표에 두 줄을 더한다.
 
 ### 쓰기 경로
 
@@ -423,7 +423,7 @@ PR1 은 한 층(backend)이라도 운영 코드 줄 수 경고가 날 수 있다
 | PR1 | [커넥터 정책 스펙](../../connectors/connector-policy/spec.md) 의 결과 모름 확인 | 같은 확인 API 가 실행하지 못한 승인의 닫기도 받는다는 개정 줄 |
 | PR1 | [ADR-20261204 / finished-work](../../../../backend/docs/adr/ADR-20261204-finished-work.md) | 범위를 `before` 로 거슬러 읽고 그만둔 승인을 담는다는 개정 줄 |
 | PR1 | [맡긴 일의 계획과 진행 스펙](../delegated-work/spec.md) 의 "보드" 줄 | 이 기능이 맡았다는 개정 줄 |
-| PR1 | [MCP README](../../platform/mcp/README.md) | 두 도구의 표 줄과 살펴보기 허용 목록 |
+| PR1 | [MCP README](../../platform/mcp/flow.md) | 두 도구의 표 줄과 살펴보기 허용 목록 |
 | PR1 | [`contracts/README.md`](../../../../contracts/README.md) | 접두 표의 `agent` 줄에 `work-tree` |
 | PR1 | [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) | 최상위 패키지 목록이나 층 순서를 적은 곳에 `worktree` |
 | PR2 | [할 일 화면 스펙](../../chat/todo-screen/spec.md) 의 REQ2, REQ3, DECISION6(이 스펙 DECISION10 의 7일씩 더 보기)과 [그 README](../../chat/todo-screen/README.md) | 두 절이 보드의 열이 되었다는 개정 줄과 지금 동작 |

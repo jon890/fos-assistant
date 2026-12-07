@@ -175,7 +175,7 @@ public class ContextAssembler implements OmittedMemories {
      * @param question 사용자가 보낸 turn 의 글이나 위임받은 실행의 작업 글
      */
     public AssembledContext assemble(CurrentUser user, Long agentId, String question) {
-        return assemble(user, memories.accessOf(agentId), question);
+        return assembleIn(user, memories.accessOf(agentId), question);
     }
 
 
@@ -185,7 +185,7 @@ public class ContextAssembler implements OmittedMemories {
      * <p>실행에 보내지 않는다. 목록에서 자리가 없어 빠질 항목에 표시를 다는 데만 쓴다.
      */
     public AssembledContext assembleForOwner(CurrentUser user) {
-        return assemble(user, MemoryAccess.owner(), null);
+        return assembleIn(user, MemoryAccess.owner(), null);
     }
 
 
@@ -195,7 +195,8 @@ public class ContextAssembler implements OmittedMemories {
     }
 
 
-    private AssembledContext assemble(CurrentUser user, MemoryAccess access, String question) {
+    /** 정한 범위의 조립이다. 하루 정리 실행은 {@code MemoryAccess.organize} 로 그 collection 하나의 개인 기억만 받는다(ADR-20261204 / memory-job-runs). */
+    public AssembledContext assembleIn(CurrentUser user, MemoryAccess access, String question) {
         Instant now = clock.instant();
         List<Memory> always = memories.alwaysInjectedFor(user, access);
         List<Memory> indexed = memories.indexedFor(user, access);

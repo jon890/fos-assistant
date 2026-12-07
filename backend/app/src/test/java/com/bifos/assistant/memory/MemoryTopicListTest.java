@@ -11,6 +11,7 @@ import com.bifos.assistant.memory.application.MemoryArchiving;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.MemoryForgetting;
 import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
+import com.bifos.assistant.memory.application.MemoryMerges;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
 import com.bifos.assistant.memory.application.dto.KnowledgeArchiveRequest;
@@ -59,6 +60,9 @@ class MemoryTopicListTest {
     MemoryService memories;
 
     @Autowired
+    MemoryMerges merges;
+
+    @Autowired
     MemoryCaptureService captureService;
 
     @Autowired
@@ -97,7 +101,7 @@ class MemoryTopicListTest {
         captures.deleteAll();
         revisions.deleteAll();
         repository.deleteAll();
-        controller = new MemoryController(memories, assembler, sources, currentUser, knowledge, provenanceLinks, archiving, forgetting);
+        controller = new MemoryController(memories, assembler, sources, currentUser, knowledge, provenanceLinks, archiving, forgetting, merges);
         when(currentUser.require()).thenReturn(DAD);
     }
 

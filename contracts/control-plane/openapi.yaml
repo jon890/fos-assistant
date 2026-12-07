@@ -33,6 +33,8 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1artifact-vault'
   /api/v1/artifact-vault/auto/retry:
     $ref: './chat.yaml#/paths/~1api~1v1~1artifact-vault~1auto~1retry'
+  /api/v1/artifact-vault/bulk-delete:
+    $ref: './chat.yaml#/paths/~1api~1v1~1artifact-vault~1bulk-delete'
   /api/v1/artifact-vault/{id}:
     $ref: './chat.yaml#/paths/~1api~1v1~1artifact-vault~1{id}'
   /api/v1/artifact-vault/{id}/archive:
@@ -269,10 +271,6 @@ paths:
     $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1archive'
   /api/v1/memories/{id}/restore:
     $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1restore'
-  /api/v1/memories/{id}/accept:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1accept'
-  /api/v1/memories/{id}/reject:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1reject'
   /api/v1/memory-captures/{id}/undo:
     $ref: './memory.yaml#/paths/~1api~1v1~1memory-captures~1{id}~1undo'
   /api/v1/memory-collections:

@@ -9,6 +9,7 @@ import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
+import com.bifos.assistant.proactive.organize.config.MemoryOrganizeProperties;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.task.config.BriefingResumeProperties;
@@ -51,6 +52,12 @@ public class LivePropertiesConfig {
     @Bean
     public LiveProperties<ProactiveCheckProperties> proactiveCheckPropertiesLive(ProactiveCheckProperties value) {
         return LiveProperties.fixed(ProactiveCheckProperties.class, value);
+    }
+
+
+    @Bean
+    public LiveProperties<MemoryOrganizeProperties> memoryOrganizePropertiesLive(MemoryOrganizeProperties value) {
+        return LiveProperties.fixed(MemoryOrganizeProperties.class, value);
     }
 
 

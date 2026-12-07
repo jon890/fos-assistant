@@ -5,6 +5,7 @@ import json
 import os
 import secrets
 import sqlite3
+import threading
 import urllib.parse
 
 from .connector_policy import POLICY_TIMEOUT, POLICY_URL_ENV, _block, _post_json
@@ -27,6 +28,17 @@ SAFE_TOOLS = frozenset({
     "web_search", "web_extract", "vision_analyze", "skills_list", "skill_view", "todo_list",
     "tool_search", "tool_describe",
 })
+# 안전 목록 가운데 바깥에 닿는 도구다. session 마다 처음 한 번 Control Plane 에 묻고 허용 답을 그 session 동안 기억한다.
+# 하루 기억 정리 실행은 다른 에이전트 전용 기억을 읽으므로 그 실행에서만 막는다(fos-assistant 설계 memory-capture-rules 의
+# 「하루 정리 실행」). 사건 실행과 아침 브리핑의 웹 검색은 Control Plane 이 지금처럼 허용한다.
+OUTWARD_TOOLS = frozenset({"web_search", "web_extract", "vision_analyze"})
+# 안전 목록의 바깥 도구 질의는 도구 호출 번호에 이 접두사를 붙여 서명한다. Control Plane 은 이 접두사가 있을 때만 바깥 도구로 답하고,
+# 같은 이름이라도 안전 목록 밖의 호출(로컬 이미지를 읽는 vision_analyze)은 접두사 없이 보통 판정을 받는다.
+OUTWARD_CALL_PREFIX = "outward:"
+# 허용 답을 기억하는 session 수의 상한이다. 넘치면 비우고 다시 묻는다.
+OUTWARD_SESSIONS_MAX = 4096
+_outward_allowed: set[str] = set()
+_outward_lock = threading.Lock()
 # 인자에 따라 안전하지 않은 안전 목록 도구다. `vision_analyze` 는 로컬 경로도 받아 Hermes 쪽 사진 파일을 읽는다.
 # 원격 주소와 직접 실은 이미지만 묻지 않는다.
 VISION_TOOL = "vision_analyze"
@@ -84,7 +96,10 @@ def tool_guard(tool_name: str, args, session_id: str, tool_call_id: str, remote_
     코드 실행(`execute_code`, 상주 kernel) 안의 호출도 session 을 넘기고 `tool_call_id` 는 비운다.
     그 호출은 `code-exec:` 번호를 만들어 묻는다(스펙 hermes-upgrade REQ6). 예외는 부르는 쪽(`hooks.event_guard`)이 잡는다.
     """
-    if is_safe(tool_name, args, remote_only):
+    outward = tool_name in OUTWARD_TOOLS and is_safe(tool_name, args, remote_only)
+    if is_safe(tool_name, args, remote_only) and not outward:
+        return None
+    if outward and _outward_known(session_id):
         return None
     if not session_id:
         return _block(GUARD_BLOCK_MESSAGE)
@@ -92,7 +107,9 @@ def tool_guard(tool_name: str, args, session_id: str, tool_call_id: str, remote_
     token = _read_token()
     if not url or not token:
         return _block(GUARD_BLOCK_MESSAGE)
-    if not tool_call_id:
+    if outward:
+        tool_call_id = OUTWARD_CALL_PREFIX + (tool_call_id or secrets.token_hex(16))
+    elif not tool_call_id:
         tool_call_id = CODE_EXEC_CALL_PREFIX + secrets.token_hex(16)
     try:
         root = root_session(session_id)
@@ -122,15 +139,33 @@ def tool_guard(tool_name: str, args, session_id: str, tool_call_id: str, remote_
     status, answer = _post_json(url, body, token, POLICY_TIMEOUT)
     if status == 404:
         # 이 경로가 없는 옛 Control Plane 이다. 옛 Control Plane 은 사건 실행을 읽기 경계의 toolset 으로만 열어
-        # 판정 전과 같게 통과시킨다(rule-66). 다음 배포에서 이 예외를 뺀다.
+        # 판정 전과 같게 통과시킨다(rule-66). 다음 배포에서 이 예외를 뺀다. 옛 Control Plane 은 하루 정리를 열지 않는다.
+        if outward:
+            _remember_outward(session_id)
         return None
     if status != 200 or not isinstance(answer, dict):
         logger.warning("fos-ctx: 도구 판정 질의가 쓸 수 있는 답을 주지 않았다: HTTP %d", status)
         return _block(GUARD_BLOCK_MESSAGE)
     decision = answer.get("decision")
     if decision == "allow":
+        if outward:
+            _remember_outward(session_id)
         return None
     message = answer.get("message")
     if decision == "block" and isinstance(message, str) and message.strip():
         return _block(message)
     return _block(GUARD_BLOCK_MESSAGE)
+
+
+def _outward_known(session_id: str) -> bool:
+    """이 session 에서 바깥 도구를 허용받은 적이 있는가."""
+    with _outward_lock:
+        return bool(session_id) and session_id in _outward_allowed
+
+
+def _remember_outward(session_id: str) -> None:
+    """바깥 도구의 허용 답을 그 session 동안 기억한다. 막은 답과 묻지 못한 경우는 기억하지 않는다."""
+    with _outward_lock:
+        if len(_outward_allowed) >= OUTWARD_SESSIONS_MAX:
+            _outward_allowed.clear()
+        _outward_allowed.add(session_id)

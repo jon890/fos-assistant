@@ -207,7 +207,7 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 | `docs/features/chat/warm-companion/README.md` | 결과 블록 안내 글의 원본이 기본값이라는 것 |
 | `test/e2e/fake-hermes/scenario-fixtures.ts` 의 머리 주석 | 승인 카드 상수가 셋으로 나뉜 것 |
 | `backend/docs/code-architecture.md` 의 `context` 줄 | 그룹의 공통 지침 저장을 맡는다는 것 |
-| PR2: `docs/features/admin/admin-area/spec.md` 의 REQ1 메뉴 줄과 `docs/features/platform/users/README.md` 의 메뉴 표 | "비서 설정" 에 "공통 지침" 줄. `admin-shell.tsx` 의 주석이 그 REQ1 을 순서의 원본으로 가리킨다 |
+| PR2: `docs/features/admin/admin-area/spec.md` 의 REQ1 메뉴 줄과 `docs/features/platform/users/flow.md` 의 메뉴 표 | "비서 설정" 에 "공통 지침" 줄. `admin-shell.tsx` 의 주석이 그 REQ1 을 순서의 원본으로 가리킨다 |
 | 이 기능의 `README.md` | PR1 이 상태 줄과 저장, 실행 반영, 관리자 API 의 지금 동작을, PR2 가 화면을 적는다 |
 
 ## PR 나눔

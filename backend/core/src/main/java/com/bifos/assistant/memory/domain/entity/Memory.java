@@ -292,7 +292,7 @@ public class Memory extends CreatedAtEntity {
     }
 
 
-    /** 넣은 기억 항목에 주제 key 를 준다. 이름은 {@code MemoryTopicKeys} 가 정한다. */
+    /** 넣은 기억 항목에 주제 key 를 준다. 이름은 {@code MemoryTopicKeys} 가 정한다. 합치기는 key 를 넘기기 전에 null 로 비운다. */
     public void assignTopicKey(String key) {
         this.documentKey = key;
     }

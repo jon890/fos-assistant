@@ -11,11 +11,16 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -34,6 +39,8 @@ public class ProactiveCheckGuard {
     private final LiveProperties<ProactiveCheckProperties> properties;
     private final ConversationRepository conversations;
     private final HermesConnectorClient installs;
+    private final ServiceTimeProperties serviceTime;
+    private final Clock clock;
 
 
     /** 그 실행의 트리 루트가 살펴보기 turn 인가. */
@@ -54,17 +61,57 @@ public class ProactiveCheckGuard {
     }
 
 
-    /** 그 실행의 트리 루트가 개인 지식 처음 채우기 turn 인가(ADR-20261203 / personal-knowledge). 이 트리만 지식 문서 제안을 받는다. */
-    public boolean isKnowledgeSeedTree(AgentExecution execution) {
-        return checks.existsByRootExecutionIdAndTrigger(execution.treeRootId(), CheckTrigger.KNOWLEDGE_SEED);
+    /**
+     * 그 실행의 트리 루트가 기억 작업 turn(처음 채우기, 하루 정리)인가(ADR-20261203 / personal-knowledge, ADR-20261204 / memory-job-runs). 이 트리는
+     * 기억 도구 밖의 도구를 모두 막는다.
+     */
+    public boolean memoryJobTree(AgentExecution execution) {
+        return checks.existsByRootExecutionIdAndTriggerIn(execution.treeRootId(), CheckTrigger.MEMORY_JOBS);
     }
 
 
-    /** 그 profile 의 에이전트로 도는 사건 살펴보기나 아침 브리핑, 처음 채우기가 있는가. 도구 판정이 풀지 못한 session 을 그동안만 막는다. */
+    /**
+     * 그 실행이 하루 정리 트리면 그 실행이 다루는 collection 을 낸다. 아니면 빈 값이다. 이 트리의 기억 도구와 조립은 그 에이전트가 받는 collection 대신 이 값
+     * 하나를 쓴다(ADR-20261204 / memory-job-runs).
+     */
+    public Optional<String> organizeCollectionOf(AgentExecution execution) {
+        return checkOf(execution)
+            .filter(check -> check.trigger() == CheckTrigger.MEMORY_ORGANIZE)
+            .map(ProactiveCheck::targetCollection);
+    }
+
+
+    /**
+     * 그 사용자의 오늘(서비스 시간대) 하루 정리가 쓸 수 있는 루트 실행 번호다. 어제 시작해 자정을 넘겨 도는 실행도 넣는다. 하루 정리 트리는 맡기기를 받지 않아 루트 실행만
+     * 기억을 쓴다. 하루 상한은 이 실행들이 {@link #organizeDayStart()} 뒤에 남긴 기록으로 센다(설계 DECISION23).
+     */
+    public Set<Long> organizeRootsToday(Long userId) {
+        return checks.findByUserIdAndTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(
+            userId, CheckTrigger.MEMORY_ORGANIZE, organizeDayStart().minus(Duration.ofDays(1))).stream()
+            .map(ProactiveCheck::rootExecutionId)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toUnmodifiableSet());
+    }
+
+
+    /** 하루 정리의 오늘 시작(서비스 시간대 자정)이다. */
+    public Instant organizeDayStart() {
+        return clock.instant().atZone(serviceTime.zone()).toLocalDate().atStartOfDay(serviceTime.zone()).toInstant();
+    }
+
+
+    /** 그 profile 의 에이전트로 도는 사건 살펴보기나 아침 브리핑, 기억 작업이 있는가. 도구 판정이 풀지 못한 session 을 그동안만 막는다. */
     public boolean eventRunningOn(String profileName) {
         return checks.existsOnProfile(profileName, CheckTrigger.EVENT, CheckStatus.RUNNING)
             || checks.existsOnProfile(profileName, CheckTrigger.BRIEFING, CheckStatus.RUNNING)
-            || checks.existsOnProfile(profileName, CheckTrigger.KNOWLEDGE_SEED, CheckStatus.RUNNING);
+            || checks.existsOnProfile(profileName, CheckTrigger.KNOWLEDGE_SEED, CheckStatus.RUNNING)
+            || organizeRunningOn(profileName);
+    }
+
+
+    /** 그 profile 의 에이전트로 도는 하루 정리가 있는가. 바깥에 닿는 안전 목록 도구의 질의가 풀지 못한 session 을 그동안 막는다. */
+    public boolean organizeRunningOn(String profileName) {
+        return checks.existsOnProfile(profileName, CheckTrigger.MEMORY_ORGANIZE, CheckStatus.RUNNING);
     }
 
 
@@ -88,7 +135,7 @@ public class ProactiveCheckGuard {
 
 
     /**
-     * 살펴보기 트리에서 그 에이전트에게 맡겨도 되는가. 사건 실행과 처음 채우기 트리는 맡기지 않는다. 아침 브리핑은 {@link
+     * 살펴보기 트리에서 그 에이전트에게 맡겨도 되는가. 사건 실행과 기억 작업 트리는 맡기지 않는다. 아침 브리핑은 {@link
      * #briefingDelegateAllowed} 를 따른다. 단추와 매일 깨우기 트리는 그 에이전트의 profile 에 도구 판정 plugin 이 있을 때만 맡긴다. 맡은
      * 실행의 셸 기록과 되묻기 막기를 지키는 장치가 그 plugin 하나이기 때문이다. 설치 상태를 읽지 못하면 맡기지 않는다.
      */
@@ -101,7 +148,7 @@ public class ProactiveCheckGuard {
         if (trigger == CheckTrigger.BRIEFING) {
             return briefingDelegateAllowed(origin, target);
         }
-        if (trigger == CheckTrigger.EVENT || trigger == CheckTrigger.KNOWLEDGE_SEED) {
+        if (trigger == CheckTrigger.EVENT || trigger.memoryJob()) {
             return false;
         }
         try {

@@ -20,6 +20,10 @@ public enum MemoryRememberOutcome {
     UPDATE_TARGET_NOT_FOUND,
     /** 제목, 요약, 본문에 비밀값이 있어 저장하지 않았다. 기록 상한에 세지 않는다(ADR-20261204 / memory-auto-save). */
     SECRET_REFUSED,
+    /** 하루 정리 트리에서 합칠 옛 문서나 옮길 제안 없이 새로 만들거나 고치려 했다. */
+    NO_SOURCE,
+    /** 하루 정리의 그날 합치기와 보관이 하루 상한에 닿았다. */
+    DAILY_LIMIT,
     /** 주인 데이터 key 를 풀지 못했다. */
     ENCRYPTION_UNAVAILABLE
 }

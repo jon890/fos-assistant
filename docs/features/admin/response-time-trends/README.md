@@ -9,7 +9,7 @@ covers: `docs/features/admin/response-time-trends/spec.md`, `docs/features/admin
 
 요구와 결정은 [스펙](spec.md)이, 기록을 남기는 시점과 조회 경계는 [기술 설계](design.md)가 갖는다. 지금은 Hermes 가 모델 왕복을 보고하고 서버가 실행 기록으로 남기는 PR2 만 구현했다. 묶음과 화면은 아직 없다.
 
-지금 있는 하루 단위 첫 반응 시간 집계는 [모델과 사용량](../model-usage/README.md) 의 "첫 반응 시간" 이, 배포 뒤 묶음 평가는 [에이전트 품질](../agent-quality/README.md) 이 갖는다.
+지금 있는 하루 단위 첫 반응 시간 집계는 [모델과 사용량](../model-usage/flow.md) 의 "첫 반응 시간" 이, 배포 뒤 묶음 평가는 [에이전트 품질](../agent-quality/README.md) 이 갖는다.
 
 ## 개선 전 기준값
 
