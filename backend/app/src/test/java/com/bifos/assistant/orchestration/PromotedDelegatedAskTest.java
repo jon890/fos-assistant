@@ -9,6 +9,7 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
@@ -20,6 +21,7 @@ import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
+import com.bifos.assistant.proactive.check.application.dto.ProactiveCheckEnded;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
@@ -31,6 +33,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -42,6 +45,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 
 @BackendIntegrationTest
 @OverrideProperties({"assistant.delegation-wake.enabled=true", "assistant.user-execution.max-running=4"})
@@ -76,6 +80,12 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
 
     @Autowired
     HermesConnectorClient installs;
+
+    @Autowired
+    TurnCancellation turns;
+
+    @Autowired
+    ApplicationEventPublisher events;
 
     private final CountDownLatch finishDelegations = new CountDownLatch(1);
     private Long checkId;
@@ -155,6 +165,46 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
             assertThat(command.sessionId()).isEqualTo("compressed-parent");
             assertThat(command.input()).contains("맡긴 실행(도우미)이 답을 받아 이어 간 결과");
         });
+    }
+
+
+    @Test
+    @DisplayName("브리핑이 상한으로 중지되면 질문을 올린 일은 답을 받아 이어 가고 질문 없는 위임만 멈춘다")
+    void stoppingBriefingPreservesPromotedWork() {
+        AgentExecution origin = originTurn();
+        Agent parent = briefingWorker(origin, worker);
+        var handle = turns.open(dad.id(), origin.conversationId());
+        CountDownLatch awaiting = new CountDownLatch(2);
+        stub().beforeAwait(() -> {
+            awaiting.countDown();
+            await(finishDelegations);
+        });
+        try {
+            turns.rekey(handle, origin.id());
+            Agent rootAgent = agents.findById(origin.agentId()).orElseThrow();
+            turns.trackRootRun(origin.id(), rootAgent.runtimeTarget(), origin.hermesRunId());
+            AgentExecution asking = delegate(origin, parent, "카드가 어느 것인지 확인한다");
+            AgentExecution ordinary = delegate(origin, worker, "영수증을 읽는다");
+            await(awaiting);
+            String ordinaryRunId = executions.findById(ordinary.id()).orElseThrow().hermesRunId();
+
+            assertThat(asks.ask(dad.id(), asking.id(), cardQuestion())).isEqualTo(AskOutcome.OPENED);
+            DelegatedSubtask work = subtasks.findAll().getFirst();
+            chat.stop(dad, origin.id());
+            assertThat(stub().stopped()).containsExactly(origin.hermesRunId());
+
+            events.publishEvent(new ProactiveCheckEnded(origin.id()));
+            assertThat(stub().stopped()).containsExactly(origin.hermesRunId(), ordinaryRunId);
+            finishDelegations.countDown();
+            eventually(() -> row(work.id(), 0).status() == SubtaskStatus.PAUSED, "질문이 남아 답을 기다린다");
+            eventually(() -> executions.findById(ordinary.id()).orElseThrow().status() == ExecutionStatus.CANCELLED,
+                "질문 없는 위임은 취소된다");
+
+            answers.answer(dad.id(), work.conversationId(), work.id(), asking.id(), List.of(List.of("국민카드")));
+            eventually(() -> row(work.id(), 0).status() == SubtaskStatus.SUCCEEDED, "답을 받아 일이 끝난다");
+        } finally {
+            turns.close(handle);
+        }
     }
 
 

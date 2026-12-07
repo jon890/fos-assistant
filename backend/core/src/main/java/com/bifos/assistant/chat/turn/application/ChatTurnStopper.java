@@ -8,6 +8,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -30,6 +31,7 @@ class ChatTurnStopper {
     private final TurnCancellation turns;
     private final PendingMessageStore pendingMessages;
     private final ChatTurnLifecycle chatTurnLifecycle;
+    private final ProactiveCheckGuard checks;
 
 
     /**
@@ -126,18 +128,7 @@ class ChatTurnStopper {
         for (TurnRunRef run : turns.pendingStops(handle)) {
             turns.stopRun(run);
         }
-        for (AgentExecution child : executionRepository.findByRootExecutionId(executionId)) {
-            if (child.status() != ExecutionStatus.RUNNING || child.hermesRunId() == null) {
-                continue;
-            }
-            Optional<Agent> childAgent = agents.findById(child.agentId());
-            if (childAgent.isEmpty()) {
-                // 루트 turn 의 중지는 이미 켰다. 에이전트 행이 없는 자식 하나 때문에 오류로 끝내지 않는다.
-                log.warn("에이전트 행이 없어 자식 run 을 함께 멈추지 못했다 executionId={} agentId={}", child.id(), child.agentId());
-                continue;
-            }
-            turns.trackRun(executionId, childAgent.get().runtimeTargetOf(child.runtime(), child.profileName()), child.hermesRunId());
-        }
+        stopTurnChildren(executionId);
         boolean firstStopSent = hadRuns || turns.awaitFirstStop(handle);
         if (!firstStopSent && turns.isFinished(handle)) {
             throw new ApiException(ErrorCode.EXECUTION_NOT_RUNNING, "execution is not running");
@@ -155,5 +146,25 @@ class ChatTurnStopper {
             throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "could not stop every Hermes run");
         }
         turns.confirmStop(handle);
+    }
+
+
+    private void stopTurnChildren(Long executionId) {
+        // 브리핑 자식은 종료 리스너가 질문 저장과 같은 사용자 잠금에서 중지한다.
+        if (checks.isBriefingRoot(executionId)) {
+            return;
+        }
+        for (AgentExecution child : executionRepository.findByRootExecutionId(executionId)) {
+            if (child.status() != ExecutionStatus.RUNNING || child.hermesRunId() == null || child.subtaskId() != null) {
+                continue;
+            }
+            Optional<Agent> childAgent = agents.findById(child.agentId());
+            if (childAgent.isEmpty()) {
+                // 루트 turn 의 중지는 이미 켰다. 에이전트 행이 없는 자식 하나 때문에 오류로 끝내지 않는다.
+                log.warn("에이전트 행이 없어 자식 run 을 함께 멈추지 못했다 executionId={} agentId={}", child.id(), child.agentId());
+                continue;
+            }
+            turns.trackRun(executionId, childAgent.get().runtimeTargetOf(child.runtime(), child.profileName()), child.hermesRunId());
+        }
     }
 }

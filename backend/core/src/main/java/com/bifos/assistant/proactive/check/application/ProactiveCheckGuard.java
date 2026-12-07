@@ -50,7 +50,13 @@ public class ProactiveCheckGuard {
 
     /** 그 실행의 트리 루트가 아침 브리핑 turn 인가(ADR-20261130 / morning-briefing). 브리핑 트리만 다른 에이전트에 맡긴다. */
     public boolean isBriefingTree(AgentExecution execution) {
-        return checks.existsByRootExecutionIdAndTrigger(execution.treeRootId(), CheckTrigger.BRIEFING);
+        return isBriefingRoot(execution.treeRootId());
+    }
+
+
+    /** 주어진 루트가 아침 브리핑 turn 인가. */
+    public boolean isBriefingRoot(Long rootExecutionId) {
+        return checks.existsByRootExecutionIdAndTrigger(rootExecutionId, CheckTrigger.BRIEFING);
     }
 
 
