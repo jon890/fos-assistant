@@ -14,6 +14,21 @@ import { MemoryDetails } from "./memory-details";
 import type { TopicLink } from "./memory-text";
 import type { Memory } from "./memory-list";
 
+/** 목록을 다시 읽은 뒤 기다림을 푼다. 다시 읽기가 실패하면 안내를 보인다. */
+async function reloadThenRelease(
+  reload: () => Promise<void>,
+  setError: (message: string) => void,
+  release: () => void,
+) {
+  try {
+    await reload();
+  } catch {
+    setError("목록을 다시 읽지 못했어요. 화면을 새로 고쳐 주세요.");
+  } finally {
+    release();
+  }
+}
+
 /** 지우기 확인 창의 제목과 설명이다. */
 const DELETE_TEXT = {
   document: {
@@ -103,8 +118,8 @@ export function MemoryItem({
       setError(result.message);
       return;
     }
-    // 보관하면 줄이 다른 목록으로 옮겨 가므로 이 줄은 흐리게 빠진다.
-    exit(onChanged);
+    // 보관하면 줄이 다른 목록으로 옮겨 가므로 이 줄은 흐리게 빠진다. 목록 다시 읽기가 실패해 줄이 남아도 단추를 다시 쓸 수 있게 기다림을 푼다.
+    exit(() => reloadThenRelease(onChanged, setError, () => setPending(null)));
   }
 
   async function saved() {

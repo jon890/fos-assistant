@@ -167,10 +167,13 @@ test("지식 링크와 주소로 문서를 열고 보관한 문서를 되살린�
   const targetKey = `budget-${suffix}`;
   const title = `이사 준비 ${suffix}`;
   const targetTitle = `이사 예산 ${suffix}`;
+  const sameKeyTitle = `같은 key 문서 ${suffix}`;
   try {
     const target = await createDocument(page, {
       collection: "knowledge", documentKey: targetKey, title: targetTitle, content: "예산 본문",
     });
+    // 다른 영역의 사람 문서가 같은 key 를 써도 링크는 주제 문서로 간다.
+    await createDocument(page, { collection: "identity", documentKey: targetKey, title: sameKeyTitle, content: "다른 영역" });
     const source = await createDocument(page, {
       collection: "knowledge", documentKey: `move-${suffix}`, title,
       content: `[[${targetKey}]] [[unknown]] <script>외부 글</script>`,
@@ -201,6 +204,6 @@ test("지식 링크와 주소로 문서를 열고 보관한 문서를 되살린�
     await page.reload();
     await expect(page.getByText("찾을 수 없는 문서", { exact: true })).toBeVisible();
   } finally {
-    await cleanupMemories(page, [title, targetTitle]);
+    await cleanupMemories(page, [title, targetTitle, sameKeyTitle]);
   }
 });
