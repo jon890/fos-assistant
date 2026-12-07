@@ -199,8 +199,12 @@ public class MidTurnJudgeService {
             }
             switch (action) {
                 case LATER -> {
-                    return mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null))
-                        ? "LATER" : null;
+                    if (!mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null))) {
+                        return null;
+                    }
+                    // 대기 글 보기가 판단 중에서 나중에로 바뀐 것을 구독 중인 창이 다시 읽게 알린다
+                    hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
+                    return "LATER";
                 }
                 case STOP_ANSWER -> {
                     PendingJudgment stopping = verdict.followUp() ? PendingJudgment.STOPPING_THEN_SEND : PendingJudgment.STOPPING;

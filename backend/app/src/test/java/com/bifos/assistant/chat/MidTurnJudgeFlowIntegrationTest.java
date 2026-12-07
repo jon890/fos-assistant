@@ -55,6 +55,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -180,12 +181,21 @@ class MidTurnJudgeFlowIntegrationTest {
     void newRequestWaitsForNextTurn() throws InterruptedException {
         stub().willJudge(NEW);
         startRunningTurn();
+        List<PendingJudgment> seen = new CopyOnWriteArrayList<>();
+        // pending 사건을 받을 때의 대기 글 판단 상태다. 화면은 이 사건을 받아 대기 줄을 다시 읽는다
+        Runnable unsubscribe = hub.subscribe(conversation.id(), event -> pendingRows.read(conversation.id()).items().stream()
+            .findFirst().map(PendingMessage::judgment).ifPresent(seen::add));
 
-        pending.enqueue(dad, conversation.id(), "내일 날씨는?", true);
-        awaitJudged();
+        try {
+            pending.enqueue(dad, conversation.id(), "내일 날씨는?", true);
+            awaitJudged();
+        } finally {
+            unsubscribe.run();
+        }
 
         assertThat(stub().steered()).isEmpty();
         assertThat(onlyPending().judgment()).isEqualTo(PendingJudgment.LATER);
+        assertThat(seen).as("나중에로 바꾼 뒤 pending 사건을 보낸다").contains(PendingJudgment.LATER);
         assertThat(judgedApplied()).isEqualTo("LATER");
         finish();
         awaitUntil("다음 차례", () -> stub().received().size() == 2);
