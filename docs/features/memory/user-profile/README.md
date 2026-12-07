@@ -1,6 +1,6 @@
 # 사용자 프로필
 
-상태: 스펙만
+상태: 설계까지
 
 covers: `docs/features/memory/user-profile/spec.md`
 
@@ -8,7 +8,7 @@ covers: `docs/features/memory/user-profile/spec.md`
 예를 들어 온보딩에서 "어떻게 불러드릴까요?" 에 "지수" 라고 답하면, 비서는 "지수님, 확인해 보셔야 할 게 있어요" 처럼 부른다.
 대화에서 "앞으로 지수라고 불러" 라고 해도 비서가 바로 프로필을 고치고 "앞으로 지수님이라고 부를게요" 한 줄을 남긴다.
 
-요구와 결정은 [스펙](spec.md) 이 갖는다. 아직 구현하지 않았다.
+요구와 결정은 [스펙](spec.md), 저장과 한 곳 원칙을 지키는 구조와 PR 나눔은 [설계](design.md), 프로필이 유일한 원본이라는 장기 결정은 [ADR-20261207 / user-profile-source](../../../adr/ADR-20261207-user-profile-source.md) 가 갖는다. 아직 구현하지 않았다.
 
 ## 다른 기능과의 관계
 

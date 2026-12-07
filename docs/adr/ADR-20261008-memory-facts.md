@@ -2,6 +2,7 @@
 
 - **status**: `accepted` 민감 허용과 민감도 `NORMAL` 조건은 [ADR-20261103 / memory-sensitivity-removal](ADR-20261103-memory-sensitivity-removal.md) 이 없앤다. 결정 표의 대상, 구역 예산, 한 줄의 모양은 아래 2026-11-20 갱신 줄이 대체한다.
 - Date: 2026-10-08
+- 2026-12-07 개정: 프로필로 옮기는 중인 기억은 요약 구역과 항상 층에 원문 대신 그 칸 내용을 뺀 글로 들어가고, 그 칸 내용뿐이면 빠진다. 결정은 [ADR-20261207 / user-profile-source](ADR-20261207-user-profile-source.md) 가 갖는다(아직 구현하지 않았다)
 - 2026-12-04 개정: 요약 구역의 대상을 쓰는 중인 모든 개인 맥락 주제 문서(기억과 지식 문서)로 넓히고, 요약이 빈 문서는 제목을 넣는다. 결정은 [ADR-20261204 / memory-topic-document](ADR-20261204-memory-topic-document.md) 가 갖는다(아직 구현하지 않았다)
 - [ADR-20261007 / memory-remember](archive/ADR-20261007-memory-remember.md) 의 "꺼내는 방식은 `SEARCH` 로 둔다. 다음 실행의 색인에 제목을 넣고 본문은 `memory_read` 로 읽는다" 를 개정한다.
   `memory_remember` 가 남기는 항목의 `retrieval` 은 그대로 `SEARCH` 다. 그 가운데 짧은 항목은 본문까지 실린다.
