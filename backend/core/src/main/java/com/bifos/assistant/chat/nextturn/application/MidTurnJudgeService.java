@@ -7,7 +7,7 @@ import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.chat.nextturn.application.MidTurnJudgeRuns.Judged;
+import com.bifos.assistant.chat.nextturn.application.dto.MidTurnJudged;
 import com.bifos.assistant.chat.nextturn.application.dto.MidTurnVerdict;
 import com.bifos.assistant.chat.nextturn.application.dto.MidTurnVerdict.Action;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -159,7 +159,7 @@ public class MidTurnJudgeService {
     private void judgeOne(Long conversationId, PendingMessage item) {
         Conversation conversation = conversations.findById(conversationId).orElse(null);
         CurrentUser owner = conversation == null ? null : ownerOf(conversation);
-        Judged judged = null;
+        MidTurnJudged judged = null;
         String applied = null;
         try {
             if (owner == null) {
@@ -454,7 +454,7 @@ public class MidTurnJudgeService {
 
 
     /** 판단 줄에 {@code INTENT_JUDGED} 를 적는다. 줄이 없으면(판단 실행 전에 실패) 남길 곳이 없어 로그만 남긴다. 사용자 글은 넣지 않는다. */
-    private void record(Judged judged, PendingMessage item, String applied) {
+    private void record(MidTurnJudged judged, PendingMessage item, String applied) {
         if (judged == null || judged.executionId() == null) {
             log.info("mid-turn judge not recorded pendingId={} applied={}", item.id(), applied);
             return;
@@ -477,6 +477,5 @@ public class MidTurnJudgeService {
             log.warn("판단 기록을 남기지 못했다 executionId={}", judged.executionId(), ex);
         }
     }
-
 
 }

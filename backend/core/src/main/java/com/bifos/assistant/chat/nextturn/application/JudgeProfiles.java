@@ -54,15 +54,14 @@ public class JudgeProfiles {
 
 
     /**
-     * 판정 profile 이 준비됐으면 그 실행 대상을 돌려준다. 없으면 만든다.
-     *
-     * @throws JudgeProfileNotReady 만들지 못했거나 준비 확인이 거짓일 때. 부르는 쪽이 판단 실패로 본다
+     * 판정 profile 이 준비됐으면 그 실행 대상을 돌려준다. 없으면 만든다. 만들지 못했거나 준비 확인이 거짓이면 빈 값이고, 부르는 쪽이 판단 실패
+     * ({@code PROFILE_NOT_READY})로 본다. 던지지 않는다.
      */
-    public synchronized RuntimeTarget ensureReady() {
+    public synchronized Optional<RuntimeTarget> ensureReady() {
         String name = properties.current().judgeProfile();
         Instant now = clock.instant();
         if (readyUntil != null && now.isBefore(readyUntil)) {
-            return targetOf(name);
+            return Optional.of(targetOf(name));
         }
         try {
             Optional<Boolean> readiness = dashboard.judgeReadiness(name);
@@ -74,16 +73,15 @@ public class JudgeProfiles {
                 writeKey(name);
             }
             if (!readiness.orElse(false)) {
-                throw new JudgeProfileNotReady("the judge profile is not ready");
+                log.warn("판정 profile 이 준비되지 않았다 profile={}", name);
+                return Optional.empty();
             }
-        } catch (JudgeProfileNotReady ex) {
-            throw ex;
         } catch (RuntimeException ex) {
             log.warn("판정 profile 을 준비하지 못했다 kind={}", ex.getClass().getSimpleName());
-            throw new JudgeProfileNotReady("could not prepare the judge profile", ex);
+            return Optional.empty();
         }
         readyUntil = now.plus(READY_FOR);
-        return targetOf(name);
+        return Optional.of(targetOf(name));
     }
 
 
@@ -140,20 +138,6 @@ public class JudgeProfiles {
                 return false;
             }
             throw ex;
-        }
-    }
-
-
-    /** 판정 profile 을 쓸 수 없다. 판단 실패 사유 {@code PROFILE_NOT_READY} 다. */
-    public static class JudgeProfileNotReady extends RuntimeException {
-
-        JudgeProfileNotReady(String message) {
-            super(message);
-        }
-
-
-        JudgeProfileNotReady(String message, Throwable cause) {
-            super(message, cause);
         }
     }
 }

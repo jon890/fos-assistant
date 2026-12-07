@@ -1,7 +1,6 @@
 package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.chat.nextturn.application.JudgeProfiles;
 import com.bifos.assistant.chat.turn.config.MidTurnProperties;
@@ -41,7 +40,7 @@ class JudgeProfilesTest {
     @Test
     @DisplayName("판정 profile 이 없으면 판정 틀로 만들고 key 를 두어 그 profile 로 도는 대상을 준다")
     void createsMissingJudgeProfileWithKey(@TempDir Path dir) {
-        RuntimeTarget target = judgeProfiles(dir).ensureReady();
+        RuntimeTarget target = judgeProfiles(dir).ensureReady().orElseThrow();
 
         assertThat(dashboard.createdProfiles()).containsExactly(NAME);
         assertThat(dashboard.env(NAME)).containsKeys("API_SERVER_KEY", "API_SERVER_MODEL_NAME");
@@ -69,7 +68,7 @@ class JudgeProfilesTest {
     void notReadyProfileFails(@TempDir Path dir) {
         dashboard.createProfile(NAME);
 
-        assertThatThrownBy(() -> judgeProfiles(dir).ensureReady()).isInstanceOf(JudgeProfiles.JudgeProfileNotReady.class);
+        assertThat(judgeProfiles(dir).ensureReady()).isEmpty();
     }
 
 
@@ -78,6 +77,6 @@ class JudgeProfilesTest {
     void createFailureIsNotReady(@TempDir Path dir) {
         dashboard.failOnCreate(() -> new IllegalStateException("대시보드가 멈췄다"));
 
-        assertThatThrownBy(() -> judgeProfiles(dir).ensureReady()).isInstanceOf(JudgeProfiles.JudgeProfileNotReady.class);
+        assertThat(judgeProfiles(dir).ensureReady()).isEmpty();
     }
 }

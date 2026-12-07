@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.nextturn.application.MidTurnJudgeRuns;
-import com.bifos.assistant.chat.nextturn.application.MidTurnJudgeRuns.Judged;
+import com.bifos.assistant.chat.nextturn.application.dto.MidTurnJudged;
 import com.bifos.assistant.chat.nextturn.application.dto.MidTurnVerdict.Action;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
@@ -85,7 +85,7 @@ class MidTurnJudgeRunsTest {
     }
 
 
-    private AgentExecution judgeRow(Judged judged) {
+    private AgentExecution judgeRow(MidTurnJudged judged) {
         return executions.findById(judged.executionId()).orElseThrow();
     }
 
@@ -95,7 +95,7 @@ class MidTurnJudgeRunsTest {
     void successLeavesAgentlessChildRow() {
         stub().willJudge("{\"intent\":\"new\",\"ambiguous\":false,\"stop\":null,\"followUp\":false}");
 
-        Judged judged = judgeRuns.judge(dad, rootId, "새 글: 내일 날씨는?", Set.of());
+        MidTurnJudged judged = judgeRuns.judge(dad, rootId, "새 글: 내일 날씨는?", Set.of());
 
         assertThat(judged.verdict().action()).isEqualTo(Action.LATER);
         AgentExecution row = judgeRow(judged);
@@ -116,7 +116,7 @@ class MidTurnJudgeRunsTest {
     void hermesFailureIsJudgeFailure() {
         stub().willJudge(command -> null);
 
-        Judged judged = judgeRuns.judge(dad, rootId, "새 글", Set.of());
+        MidTurnJudged judged = judgeRuns.judge(dad, rootId, "새 글", Set.of());
 
         assertThat(judged.verdict().failure()).isEqualTo("HERMES_ERROR");
         assertThat(judged.verdict().action()).isEqualTo(Action.STEER);
@@ -137,7 +137,7 @@ class MidTurnJudgeRunsTest {
             }
         });
 
-        Judged judged = judgeRuns.judge(dad, rootId, "새 글", Set.of());
+        MidTurnJudged judged = judgeRuns.judge(dad, rootId, "새 글", Set.of());
         never.countDown();
 
         assertThat(judged.verdict().failure()).isEqualTo("TIMEOUT");
@@ -152,7 +152,7 @@ class MidTurnJudgeRunsTest {
         clock.advance(Duration.ofMinutes(30));
         when(dashboard.judgeReadiness(JUDGE)).thenReturn(Optional.of(false));
 
-        Judged judged = judgeRuns.judge(dad, rootId, "새 글", Set.of());
+        MidTurnJudged judged = judgeRuns.judge(dad, rootId, "새 글", Set.of());
 
         assertThat(judged.verdict().failure()).isEqualTo("PROFILE_NOT_READY");
         assertThat(stub().judged()).isEmpty();

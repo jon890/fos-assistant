@@ -19,6 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public record MidTurnVerdict(Intent intent, boolean ambiguous, String target, String card, boolean followUp, String failure) {
 
+
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     /** 모델이 고르는 세 의도다. */
