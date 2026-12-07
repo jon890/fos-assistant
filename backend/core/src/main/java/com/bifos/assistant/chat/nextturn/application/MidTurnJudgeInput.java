@@ -3,6 +3,7 @@ package com.bifos.assistant.chat.nextturn.application;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
@@ -71,8 +72,38 @@ class MidTurnJudgeInput {
         }
         return questions.messageIdOf(rootExecutionId)
             .flatMap(messages::findById)
-            .map(question -> clip(question.content(), REQUEST_LIMIT))
+            .map(MidTurnJudgeInput::questionText)
             .orElse("(질문을 읽지 못했다)");
+    }
+
+
+    /**
+     * 질문 글이다. 대기 글로 연 차례면 글마다 나눠, 입력창 글이 아닌 조각(가리킨 메시지가 있는 질문 카드 답, [이어 하기] 글)을 감싼다. 경계가 맞지
+     * 않으면 그런 조각이 하나라도 있을 때 통째로 감싼다.
+     */
+    static String questionText(ChatMessage question) {
+        SentParts sent = question.sentParts();
+        String content = question.content();
+        if (sent == null || sent.parts().stream().noneMatch(MidTurnJudgeInput::foreign)) {
+            return clip(content, REQUEST_LIMIT);
+        }
+        List<SentParts.PartReply> bubbles = sent.bubbles(content);
+        if (bubbles.size() != sent.parts().size()) {
+            return ExternalData.wrap(clip(content, REQUEST_LIMIT));
+        }
+        StringBuilder text = new StringBuilder();
+        int left = REQUEST_LIMIT;
+        for (int index = 0; index < bubbles.size() && left > 0; index++) {
+            String piece = clip(bubbles.get(index).text(), left);
+            left -= bubbles.get(index).text().length();
+            text.append(index > 0 ? PendingMessages.SEPARATOR : "").append(foreign(sent.parts().get(index)) ? ExternalData.wrap(piece) : piece);
+        }
+        return text.toString();
+    }
+
+
+    private static boolean foreign(SentParts.Part part) {
+        return part.replyMessageId() != null || part.resume() != null;
     }
 
 

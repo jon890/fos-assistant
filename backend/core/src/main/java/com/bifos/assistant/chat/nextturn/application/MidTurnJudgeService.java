@@ -234,6 +234,9 @@ public class MidTurnJudgeService {
                 // 그 사이 답이 먼저 끝났다. turn 끝의 정리가 그 글을 「답이 끝났다」 쪽으로 바꾼다
                 return "STOP_ANSWER";
             }
+        } catch (RuntimeException ex) {
+            // 중지가 Hermes 연결 실패가 아닌 까닭으로 깨졌다. 멈췄는지 모르므로 Hermes 를 쓰지 못할 때와 같이 도는 답에 넣는다
+            log.warn("답 중 글의 중지 요청이 실패했다 conversationId={} kind={}", conversation.id(), ex.getClass().getSimpleName());
         }
         boolean steering = pendingMessages.change(conversation.id(), queue -> queue.find(item.id())
             .filter(found -> found.judgment() == PendingJudgment.STOPPING || found.judgment() == PendingJudgment.STOPPING_THEN_SEND)
@@ -263,11 +266,8 @@ public class MidTurnJudgeService {
             stopped = false;
         }
         if (stopped && !verdict.followUp()) {
-            if (!stillJudging(conversation.id(), item)) {
-                return null;
-            }
-            ledger.recordUnsent(conversation, item.id(), item.content(), owner.id(), item.judgedExecutionId(), SteerState.STOPPED);
-            return "STOP_WORK";
+            return ledger.recordUnsent(conversation, item.id(), item.content(), owner.id(), item.judgedExecutionId(),
+                queue -> sameJudgment(queue, item) ? SteerState.STOPPED : null).map(state -> "STOP_WORK").orElse(null);
         }
         String applied = apply(conversation, owner, item, new MidTurnVerdict(MidTurnVerdict.Intent.STEER, false, null, null, false, null));
         if (applied == null) {
@@ -284,18 +284,19 @@ public class MidTurnJudgeService {
      * @param stop 지금 답을 멈추라는 판단이면 그 판단. 아니면 null
      */
     private String applyEnded(Conversation conversation, CurrentUser owner, PendingMessage item, MidTurnVerdict stop) {
-        PendingMessages queue = pendingMessages.read(conversation.id());
-        boolean held = queue.held();
+        // 줄이 멈췄는지는 대화 줄 잠금 안에서 판단 표시와 함께 다시 읽는다(rule-68)
         if (stop != null && !stop.followUp()) {
-            if (!stillJudging(conversation.id(), item)) {
-                return null;
-            }
-            ledger.recordUnsent(conversation, item.id(), item.content(), owner.id(), item.judgedExecutionId(),
-                held ? SteerState.STOPPED : SteerState.ALREADY_DONE);
-            return held ? "STOP_ANSWER" : "ALREADY_DONE";
+            return ledger.recordUnsent(conversation, item.id(), item.content(), owner.id(), item.judgedExecutionId(),
+                queue -> !sameJudgment(queue, item) ? null : queue.held() ? SteerState.STOPPED : SteerState.ALREADY_DONE)
+                .map(state -> state == SteerState.STOPPED ? "STOP_ANSWER" : "ALREADY_DONE")
+                .orElse(null);
         }
-        PendingJudgment next = stop != null ? (held ? PendingJudgment.SEND_FIRST : PendingJudgment.CARRY) : (held ? null : PendingJudgment.CARRY);
-        boolean marked = mark(conversation.id(), item, current -> current.withJudgment(item.id(), next, next == null ? null : item.judgedExecutionId(), null));
+        boolean marked = mark(conversation.id(), item, current -> {
+            PendingJudgment next = stop != null
+                ? (current.held() ? PendingJudgment.SEND_FIRST : PendingJudgment.CARRY)
+                : (current.held() ? null : PendingJudgment.CARRY);
+            return current.withJudgment(item.id(), next, next == null ? null : item.judgedExecutionId(), null);
+        });
         if (marked) {
             hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
         }

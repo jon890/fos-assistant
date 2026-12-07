@@ -230,7 +230,13 @@ public class PendingMessageService {
         });
         if (chosen.get() != null) {
             hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
-            steer.steer(conversation, pendingId, chosen.get().content(), user.id(), root);
+            try {
+                steer.steer(conversation, pendingId, chosen.get().content(), user.id(), root);
+            } finally {
+                // 끼우는 중 표시를 붙인 사이 답이 끝나면 닫힐 때의 다음 차례 열기가 그 표시에 막힌다. steer 가 거절돼 나중에로 돌아간 글이
+                // 대기 줄에 남지 않게 여기서 다시 연다. 답이 아직 돌면 아무것도 하지 않는다
+                dispatcher.tryNext(conversation.id());
+            }
         }
         return queueOf(conversation.id());
     }

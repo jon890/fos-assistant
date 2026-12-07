@@ -25,6 +25,7 @@ import com.bifos.assistant.chat.nextturn.application.MidTurnJudgeService;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.nextturn.application.SteerLedger;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
@@ -56,6 +57,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -120,6 +122,8 @@ class MidTurnJudgeFlowIntegrationTest {
     HermesRunsClient hermes;
     @Autowired
     SwitchableOpenWorks openWorks;
+    @Autowired
+    ConversationEventHub hub;
 
     private CurrentUser dad;
     private Conversation conversation;
@@ -411,6 +415,41 @@ class MidTurnJudgeFlowIntegrationTest {
 
         assertThat(stub().steered()).extracting(StubHermesRunsClient.SteerRequest::text).containsExactly("뒤 새 요청");
         assertThat(pendingRows.read(conversation.id()).items()).extracting(PendingMessage::content).containsExactly("앞 새 요청");
+    }
+
+
+    @Test
+    @DisplayName("지금 반영을 누른 사이 답이 끝나 steer 가 거절되면 그 글은 대기 줄에 갇히지 않고 다음 차례로 간다")
+    void steerNowAfterTurnEndOpensNextTurn() throws InterruptedException {
+        stub().willJudge(NEW);
+        startRunningTurn();
+        pending.enqueue(dad, conversation.id(), "새 요청", true);
+        awaitJudged();
+        Long later = onlyPending().id();
+        AtomicBoolean ended = new AtomicBoolean();
+        // 끼우는 중 표시를 붙인 직후의 pending 사건에서 도는 답을 끝낸다. 닫힐 때의 다음 차례 열기는 그 표시에 막힌다
+        Runnable unsubscribe = hub.subscribe(conversation.id(), event -> {
+            boolean steering = pendingRows.read(conversation.id()).find(later).map(PendingMessage::steering).orElse(false);
+            if (steering && ended.compareAndSet(false, true)) {
+                try {
+                    finish();
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
+        try {
+            pending.steerNow(dad, conversation.id(), later);
+        } finally {
+            unsubscribe.run();
+        }
+
+        assertThat(ended).as("끼우는 중 표시가 붙은 사이 답을 끝냈다").isTrue();
+        assertThat(stub().steered()).as("끝난 답에는 넣지 않는다").isEmpty();
+        awaitUntil("다음 차례로 보냄", () -> pendingRows.read(conversation.id()).items().isEmpty()
+            && !turns.markOf(conversation.id()).running());
+        assertThat(stub().received()).hasSize(2);
+        assertThat(lastQuestion().content()).isEqualTo("새 요청");
     }
 
 

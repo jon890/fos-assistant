@@ -21,8 +21,10 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -159,13 +161,25 @@ public class SteerLedger implements TurnSteerLedger {
      *
      * @param rootExecutionId 그 글을 보낼 때 돌던 turn 의 루트 실행
      */
-    public void recordUnsent(Conversation conversation, Long pendingId, String text, Long userId, Long rootExecutionId, SteerState state) {
+    public Optional<SteerState> recordUnsent(
+        Conversation conversation, Long pendingId, String text, Long userId, Long rootExecutionId, Function<PendingMessages, SteerState> decide) {
         ChatMessage saved = transactions.execute(status -> {
-            removePending(conversation.id(), pendingId);
-            return messages.save(ChatMessage.fromSteer(conversation.id(), userId, text, rootExecutionId, state, null, clock.instant()));
+            SteerState[] state = {null};
+            pendingMessages.change(conversation.id(), queue -> {
+                state[0] = decide.apply(queue);
+                return state[0] == null ? queue : queue.without(List.of(pendingId));
+            });
+            if (state[0] == null) {
+                return null;
+            }
+            return messages.save(ChatMessage.fromSteer(conversation.id(), userId, text, rootExecutionId, state[0], null, clock.instant()));
         });
+        if (saved == null) {
+            return Optional.empty();
+        }
         publishSteer(conversation, saved);
         hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
+        return Optional.of(saved.steerState());
     }
 
 
