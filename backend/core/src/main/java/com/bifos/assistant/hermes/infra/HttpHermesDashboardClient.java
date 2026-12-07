@@ -7,6 +7,7 @@ import com.bifos.assistant.hermes.application.dto.SoulDocument;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Map;
+import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -62,6 +63,53 @@ public class HttpHermesDashboardClient implements HermesDashboardClient {
             log.warn("Hermes profile 을 만들지 못했다 profile={}", name, ex);
             throw HermesCallFailure.of(ex, "could not create the Hermes profile");
         }
+    }
+
+
+    @Override
+    public void createJudgeProfile(String name) {
+        try {
+            restClient
+                .post()
+                .uri(baseUrl + "/api/profiles")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("name", name, "no_skills", true, "kind", "judge"))
+                .retrieve()
+                .toBodilessEntity();
+        } catch (RestClientException ex) {
+            if (isConflict(ex)) {
+                throw new ApiException(ErrorCode.HERMES_PROFILE_EXISTS, "this Hermes profile name is already taken", ex);
+            }
+            log.warn("판정 profile 을 만들지 못했다 profile={}", name, ex);
+            throw HermesCallFailure.of(ex, "could not create the judge profile");
+        }
+    }
+
+
+    @Override
+    public Optional<Boolean> judgeReadiness(String name) {
+        requireValidProfileName(name);
+        try {
+            JudgeReadiness readiness = restClient
+                .get()
+                .uri(baseUrl + "/api/profiles/{name}/judge-readiness", name)
+                .header("Authorization", "Bearer " + token)
+                .accept(MediaType.APPLICATION_JSON)
+                .retrieve()
+                .body(JudgeReadiness.class);
+            return Optional.of(readiness != null && Boolean.TRUE.equals(readiness.ready()));
+        } catch (HttpClientErrorException.NotFound ex) {
+            return Optional.empty();
+        } catch (RestClientException ex) {
+            log.warn("판정 profile 의 준비를 읽지 못했다 profile={}", name, ex);
+            throw HermesCallFailure.of(ex, "could not read the judge profile readiness");
+        }
+    }
+
+
+    /** 판정 profile 준비 확인의 응답이다. */
+    private record JudgeReadiness(Integer version, Boolean ready) {
     }
 
 

@@ -3,7 +3,7 @@ import { expect } from "./fixtures.ts";
 
 /** 기억 화면 검사들이 함께 쓰는 조작이다. 손으로 만드는 양식은 숨겨져 있으므로 항목은 API 로 만든다. */
 
-/** 제목으로 기억이나 문서의 한 줄을 찾는다. 숨은 탭의 줄은 찾지 않는다. */
+/** 제목으로 기억이나 문서의 한 줄을 찾는다. */
 export function memoryRow(page: Page, title: string) {
   return page
     .getByRole("listitem")
@@ -71,10 +71,6 @@ export async function reloadMemoryListBySaving(page: Page, title: string) {
   );
   await row.getByRole("button", { name: "저장" }).click();
   await reloaded;
-}
-
-export async function openDocumentTab(page: Page) {
-  await page.getByRole("tab", { name: "문서" }).click();
 }
 
 export async function expectNoHorizontalOverflow(page: Page) {

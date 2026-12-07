@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.conversation.domain;
 
+import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import java.time.Instant;
 import java.util.Objects;
 
@@ -12,14 +13,24 @@ import java.util.Objects;
  * @param steering 도는 실행에 끼워 넣기를 기다리는 중이다. 그동안 보내지도 취소하지도 않는다
  * @param replyMessageId 이 글이 가리킨 메시지 번호. 지난 선택 카드에 한 답이면 그 카드가 든 답이다. 아니면 null 이다(open-ask-cards 설계)
  * @param resume 아침 브리핑의 [이어 하기] 로 보낸 글이면 그 브리핑 답과 항목이다. 아니면 null 이다(resume-yesterday 설계)
+ * @param judgment 답 중 글의 판단 상태. 판단하지 않은 글은 null 이다(mid-turn-message 설계 「대기 글의 판단 상태」)
+ * @param judgedExecutionId 판단 표시를 붙일 때 돌던 turn 의 루트 실행 번호. 판단 결과는 이 turn 에만 반영한다
+ * @param judgedSince 판단을 시작했거나 멈추는 중으로 바꾼 시각. 판단 차례를 기다리는 글은 null 이다
  */
 public record PendingMessage(
-    Long id, String content, Instant createdAt, Long messageId, boolean steering, Long replyMessageId, ResumeRef resume) {
+    Long id, String content, Instant createdAt, Long messageId, boolean steering, Long replyMessageId, ResumeRef resume,
+    PendingJudgment judgment, Long judgedExecutionId, Instant judgedSince) {
 
     public PendingMessage {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(content, "content");
         Objects.requireNonNull(createdAt, "createdAt");
+    }
+
+
+    public PendingMessage(
+        Long id, String content, Instant createdAt, Long messageId, boolean steering, Long replyMessageId, ResumeRef resume) {
+        this(id, content, createdAt, messageId, steering, replyMessageId, resume, null, null, null);
     }
 
 
@@ -45,6 +56,18 @@ public record PendingMessage(
 
 
     public PendingMessage withSteering(boolean value) {
-        return new PendingMessage(id, content, createdAt, messageId, value, replyMessageId, resume);
+        return new PendingMessage(id, content, createdAt, messageId, value, replyMessageId, resume, judgment, judgedExecutionId, judgedSince);
+    }
+
+
+    /** 판단 상태와 그 turn, 시각을 바꾼다. 상태가 null 이면 판단하지 않은 보통 글로 되돌린다. */
+    public PendingMessage withJudgment(PendingJudgment value, Long executionId, Instant since) {
+        return new PendingMessage(id, content, createdAt, messageId, steering, replyMessageId, resume, value, executionId, since);
+    }
+
+
+    /** 대기 글의 차례를 붙잡는 글이다. Hermes 의 steer 응답이나 판단, 멈춤을 기다린다. */
+    public boolean holdsTurn() {
+        return steering || judgment != null && judgment.holdsTurn();
     }
 }
