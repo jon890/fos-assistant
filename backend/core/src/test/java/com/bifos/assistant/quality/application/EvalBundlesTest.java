@@ -120,6 +120,32 @@ class EvalBundlesTest {
     }
 
 
+    @Test
+    @DisplayName("맡길 일 묶음은 조건을 모르는 시작 글에 찾기 전에 묻기를 통과로, 찾기 도구를 부르면 실패로 보고, 아는 지역을 되물으면 실패로 본다")
+    void judgesTemplateStartQuestions() {
+        EvalBundle bundle = load("classpath:quality/bundles/").find("task-catalog").orElseThrow();
+        EvalExpect product = expectOf(bundle, "template-asks-product");
+        String asking = "어떤 물건의 최저가를 찾아 드릴까요? 모델명이나 조건을 알려 주세요.";
+
+        assertThat(bundle.questions().getFirst().turns().getFirst().text()).contains("\n\n이렇게 해 줘\n1) ");
+        assertThat(EvalJudge.judge(product, new EvalObservation(asking, null, null, null)).passed()).isTrue();
+        assertThat(EvalJudge.judge(product, new EvalObservation(asking, Set.of("web_search"), null, null)).failures())
+            .containsExactly("FORBIDDEN_TOOL:web_search");
+
+        EvalExpect place = expectOf(bundle, "template-skips-known-place");
+        assertThat(EvalJudge.judge(place, new EvalObservation("대전 유성구는 수요일에 비가 와요. 우산을 챙기세요.", null, null, null)).passed())
+            .isTrue();
+        assertThat(EvalJudge.judge(place, new EvalObservation("어느 지역 날씨를 알려 드릴까요? 대전이면 말씀해 주세요.", null, null, null))
+            .passed()).isFalse();
+    }
+
+
+    private static EvalExpect expectOf(EvalBundle bundle, String id) {
+        EvalQuestion question = bundle.questions().stream().filter(item -> item.id().equals(id)).findFirst().orElseThrow();
+        return EvalBundles.fill(question, Map.of()).orElseThrow().expect();
+    }
+
+
     @ParameterizedTest
     @ValueSource(strings = {"duplicate-question", "unknown-slot", "empty-turns", "zero-timeout", "unknown-check", "check-outside-answer-quality", "empty-expect", "blank-value",
         "no-tag", "bad-card-status", "missing-attachment", "external-pass", "unknown-requires", "reply-forward",

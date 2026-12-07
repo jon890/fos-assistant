@@ -57,6 +57,28 @@ class ConnectorUseCasesTest(ConnectorGateCase):
         self.declare([case(1, title="가" * 40, prompt="가" * 300, description="가" * 80)])
         self.assertEqual(len(self.catalog()[0]["use_cases"]), 1)
 
+    def test_steps_reach_the_catalog_trimmed(self):
+        """단계 2개와 4개, 40자 단계는 앞뒤 빈칸만 지워 순서대로 나오고, 선언하지 않은 사례에는 칸이 없다(맡길 일 설계 「템플릿 선언의 단계」)."""
+        self.declare([
+            case(1, steps=[" 물건과 예산 정하기 ", "찾고 비교하기"]),
+            case(2, steps=["가" * 40, "둘", "셋", "넷"]),
+            case(3),
+        ])
+        found = self.catalog()[0]["use_cases"]
+        self.assertEqual(found[0]["steps"], ["물건과 예산 정하기", "찾고 비교하기"])
+        self.assertEqual(found[1]["steps"], ["가" * 40, "둘", "셋", "넷"])
+        self.assertNotIn("steps", found[2])
+
+    def test_wrong_steps_leave_the_case_out(self):
+        """단계가 1개나 5개, 빈 배열, 빈 글, 41자, 문자열 아님, 배열 아님이면 그 사례만 빠지고 플러그인은 남는다."""
+        for steps in (["하나"], ["가", "나", "다", "라", "마"], [], ["하나", "  "], ["하나", "가" * 41],
+                      ["하나", 2], ["하나", None], "하나, 둘", None):
+            with self.subTest(steps=steps):
+                self.declare([case(1), case(3, steps=steps), case(2)])
+                body = self.catalog()
+                self.assertEqual(len(body), 1)
+                self.assertEqual([found["id"] for found in body[0]["use_cases"]], ["case-1", "case-2"])
+
     def test_repeated_id_keeps_the_first_case(self):
         """같은 id 가 다시 나오면 뒤의 것만 뺀다."""
         self.declare([case(1), case(1, title="뒤의 것")])
