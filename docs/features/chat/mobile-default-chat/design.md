@@ -157,7 +157,7 @@ stateDiagram-v2
 
 ### PR1 이 함께 고치는 문서
 
-스펙의 「함께 고칠 문서」 가운데 넘기기가 닫히는 때를 적은 곳과, 같은 규칙을 적은 ADR 과 스키마 문서다. [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 는 결정 표의 닫기 행을 대체된 부분으로 적고, [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `handoff_closed_at` 뜻을 고친다. 적용된 마이그레이션의 컬럼 주석은 고치지 않는다(AGENTS.md 「용어」). [네이버 쇼핑 스펙](../../connectors/naver-shopping/spec.md) 의 DECISION24 와 [설계](../../connectors/naver-shopping/design.md) 의 넘기기 흐름, [사용자 브라우저](../../browser/user-browser/README.md) 의 「대화 위 화면」 을 고친다. `chat.md` 와 `attention.md` 는 맡긴 일 카드가 생기는 PR2 가 고친다.
+스펙의 "함께 고칠 문서" 가운데 넘기기가 닫히는 때를 적은 곳과, 같은 규칙을 적은 ADR 과 스키마 문서다. [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 는 결정 표의 닫기 행을 대체된 부분으로 적고, [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `handoff_closed_at` 뜻을 고친다. 적용된 마이그레이션의 컬럼 주석은 고치지 않는다(AGENTS.md "용어"). [네이버 쇼핑 스펙](../../connectors/naver-shopping/spec.md) 의 DECISION24 와 [설계](../../connectors/naver-shopping/design.md) 의 넘기기 흐름, [사용자 브라우저](../../browser/user-browser/flow.md) 의 "대화 위 화면" 을 고친다. `chat.md` 와 `attention.md` 는 맡긴 일 카드가 생기는 PR2 가 고친다.
 
 ## 실패와 일관성
 

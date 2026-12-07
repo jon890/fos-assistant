@@ -88,7 +88,7 @@ MCP 연결 전송 방식이 HTTP 라도 Hermes 에 로컬 도구로 등록된 `m
 
 근거는 [호출 스키마](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/tool_search.py#L310-L334),
 [중계 검증](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/tool_search.py#L543-L572)이다.
-Control Plane 이 이 제한을 공통 실행 지침에 넣는 범위는 [문맥 묶음](../../../docs/features/memory/memory/README.md#공통-실행-지침)이 갖는다.
+Control Plane 이 이 제한을 공통 실행 지침에 넣는 범위는 [문맥 묶음](../../../docs/features/memory/memory/flow.md#공통-실행-지침)이 갖는다.
 
 ### 막히는 것과 통과하는 것
 

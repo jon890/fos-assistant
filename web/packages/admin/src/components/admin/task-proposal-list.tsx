@@ -13,7 +13,7 @@ import {
   readTaskProposals,
   type TaskProposal,
 } from "../../lib/task-proposal-api.ts";
-import { FileEditor } from "./playbook-editor.tsx";
+import { FileEditor } from "./playbook-file-editor.tsx";
 import { PlaybookConflictNotice } from "./playbook-conflict-notice.tsx";
 
 const KIND = {
@@ -30,7 +30,14 @@ const FILES = [
   "references/handoff.md",
 ];
 
-export function TaskProposalList({ onApplied }: { onApplied: () => void }) {
+export function TaskProposalList({
+  onApplied,
+  onClosed,
+}: {
+  onApplied: () => void;
+  // 반영, 거절, 막힘 확인 중 무엇으로든 제안 하나를 처리하면 부른다.
+  onClosed: () => void;
+}) {
   const [proposals, setProposals] = useState<TaskProposal[]>();
   const [selected, setSelected] = useState<number>();
   const [attempt, setAttempt] = useState(0);
@@ -129,6 +136,7 @@ export function TaskProposalList({ onApplied }: { onApplied: () => void }) {
                     : "공용 파일에 반영했어요.",
               );
               if (!rejected && current.kind !== "BLOCKED") onApplied();
+              onClosed();
             }}
           />
         ) : null}

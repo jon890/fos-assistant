@@ -67,7 +67,7 @@ test("내 말과 비서 답을 서로 다른 폭으로 배치하고 입력창을
   await expect(userTime).toHaveCount(1);
   await expect(assistantTime).toHaveCount(1);
   await expect(
-    assistantMessage.getByRole("button", { name: "답 다시 만들기" }),
+    assistantMessage.getByRole("button", { name: "답 복사" }),
   ).toBeVisible();
   await expect(userTime).toBeHidden();
   await expect(assistantTime).toBeHidden();

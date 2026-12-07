@@ -221,12 +221,13 @@ class ConversationPurgerTest {
 
 
     @Test
-    @DisplayName("실행 기록의 profile 이 에이전트의 지금 profile 과 달라도 실행이 돈 profile 의 session 을 지운다")
+    @DisplayName("실행 기록의 profile 에서 상관 세션과 압축 뒤 세션을 함께 지운다")
     void deletesSessionOnStoredProfileWhenAgentProfileDiffers() throws Exception {
         Filled filled = filledConversation(ExecutionStatus.SUCCEEDED);
         String storedProfile = "moved-" + agent.hermesProfile();
         String storedSession = "moved-session-" + UUID.randomUUID();
-        executions.save(AgentExecution.builder()
+        String compressedSession = "compressed-session-" + UUID.randomUUID();
+        AgentExecution storedExecution = executions.save(AgentExecution.builder()
             .userId(owner.id())
             .conversationId(filled.conversationId())
             .agentId(agent.id())
@@ -238,14 +239,15 @@ class ConversationPurgerTest {
             .tokens(10L, 0L, 20L, 30L)
             .timing(NOW.minusSeconds(30), NOW.minusSeconds(20))
             .build());
+        jdbc.update("UPDATE agent_execution SET runtime_session_id = ? WHERE id = ?", compressedSession, storedExecution.id());
         conversationWriter.deleteIfActive(filled.conversationId(), owner.id(), NOW.minusSeconds(60));
 
         purger.purgeDue(NOW);
 
         assertThat(hermes.deletedSessions())
-            .filteredOn(lookup -> storedSession.equals(lookup.sessionId()))
-            .extracting(StubHermesRunsClient.SessionLookup::profileName)
-            .containsExactly(storedProfile);
+            .filteredOn(lookup -> storedProfile.equals(lookup.profileName()))
+            .extracting(StubHermesRunsClient.SessionLookup::sessionId)
+            .containsExactlyInAnyOrder(storedSession, compressedSession);
     }
 
 
