@@ -37,6 +37,7 @@ import com.bifos.assistant.chat.artifact.infra.ArtifactStore;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.AssistantNameInstructions;
 import com.bifos.assistant.context.application.ContextAssembler;
+import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -193,7 +194,7 @@ public class ChatTurnRunner {
             // 하루 정리 실행은 그 에이전트가 받는 collection 대신 그 실행의 collection 하나의 개인 기억만 받는다(ADR-20261204 / memory-job-runs)
             String organizeCollection = intent instanceof TurnIntent.ProactiveCheck check ? check.check().memoryCollection() : null;
             AssembledContext context = organizeCollection != null
-                ? contextAssembler.assembleOrganize(user, organizeCollection)
+                ? contextAssembler.assembleIn(user, MemoryAccess.organize(organizeCollection), null)
                 : contextAssembler.assemble(user, routed.agent().id(), questionOf(intent, text));
             // 질문마다 바뀌는 관련 기억은 지침이 아니라 질문 글 앞에 붙인다. 지침이 대화 내내 같아야 대화 기록이 prompt cache 에 맞는다
             String input = artifacts.agentPreamble(conversation, sandboxed) + questionInput(context, lead, agentInput.text());

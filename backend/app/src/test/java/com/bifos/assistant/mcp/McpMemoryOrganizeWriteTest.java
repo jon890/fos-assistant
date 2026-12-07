@@ -10,6 +10,7 @@ import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.memory.application.MemoryCaptureLimit;
 import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -154,7 +155,7 @@ class McpMemoryOrganizeWriteTest {
         assertThat(text(found)).contains("\"id\":" + core.id()).doesNotContain("\"id\":" + health.id(), "\"id\":" + group.id(), "\"id\":" + doc.id());
         assertThat(call("memory_read", json.createObjectNode().put("id", health.id())).path("isError").asBoolean()).isTrue();
         assertThat(call("memory_read", json.createObjectNode().put("id", group.id())).path("isError").asBoolean()).isTrue();
-        String context = Objects.toString(assembler.assembleOrganize(currentDad(), "core").instructions(), "");
+        String context = Objects.toString(assembler.assembleIn(currentDad(), MemoryAccess.organize("core"), null).instructions(), "");
         assertThat(context).contains("고양이 기억").doesNotContain("고양이 병원 기억", "정리 그룹 기억", "고양이 돌봄");
     }
 
