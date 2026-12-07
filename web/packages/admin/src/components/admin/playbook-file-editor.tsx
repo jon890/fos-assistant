@@ -281,8 +281,12 @@ function FileRevisions({
         >
           <summary className="cursor-pointer text-sm">
             버전 {entry.revision}{" "}
-            {entry.changedBy ? ` · ${entry.changedBy}` : ""} ·{" "}
-            {DATE.format(new Date(entry.changedAt))}
+            {entry.changedBy
+              ? ` · ${entry.changedBy}`
+              : entry.deployed
+                ? " · 배포"
+                : ""}{" "}
+            · {DATE.format(new Date(entry.changedAt))}
           </summary>
           <pre className="my-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-sm">
             {entry.content}
