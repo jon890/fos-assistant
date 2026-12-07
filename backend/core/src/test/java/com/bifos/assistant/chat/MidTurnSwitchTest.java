@@ -6,6 +6,7 @@ import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
 import com.bifos.assistant.chat.turn.application.port.MidTurnTestUsers;
 import com.bifos.assistant.chat.turn.config.MidTurnProperties;
 import com.bifos.assistant.model.domain.type.ModelTier;
+import com.bifos.assistant.shared.config.LiveProperties;
 import java.time.Duration;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -24,7 +25,7 @@ class MidTurnSwitchTest {
         if (listed != null) {
             beans.addBean("testUsers", (MidTurnTestUsers)listed::contains);
         }
-        return new MidTurnSwitch(properties(enabled), beans.getBeanProvider(MidTurnTestUsers.class));
+        return new MidTurnSwitch(LiveProperties.fixed(MidTurnProperties.class, properties(enabled)), beans.getBeanProvider(MidTurnTestUsers.class));
     }
 
 

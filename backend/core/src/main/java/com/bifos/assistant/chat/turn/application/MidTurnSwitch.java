@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.chat.turn.application.port.MidTurnTestUsers;
 import com.bifos.assistant.chat.turn.config.MidTurnProperties;
+import com.bifos.assistant.shared.config.LiveProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -16,12 +17,12 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class MidTurnSwitch {
 
-    private final MidTurnProperties properties;
+    private final LiveProperties<MidTurnProperties> properties;
     private final ObjectProvider<MidTurnTestUsers> testUsers;
 
 
     public boolean enabledFor(Long userId) {
-        if (properties.enabled()) {
+        if (properties.current().enabled()) {
             return true;
         }
         return userId != null && testUsers.orderedStream().anyMatch(listed -> listed.contains(userId));
@@ -29,6 +30,6 @@ public class MidTurnSwitch {
 
 
     public MidTurnProperties properties() {
-        return properties;
+        return properties.current();
     }
 }

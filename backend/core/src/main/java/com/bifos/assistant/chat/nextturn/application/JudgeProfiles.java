@@ -1,6 +1,11 @@
 package com.bifos.assistant.chat.nextturn.application;
 
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.turn.config.MidTurnProperties;
+import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
@@ -38,7 +43,7 @@ public class JudgeProfiles {
     private static final String MODEL_NAME_ENV = "API_SERVER_MODEL_NAME";
     private static final int KEY_BYTES = 32;
 
-    private final MidTurnProperties properties;
+    private final LiveProperties<MidTurnProperties> properties;
     private final HermesProperties hermes;
     private final HermesDashboardClient dashboard;
     private final HermesProfileKeyStore keyStore;
@@ -54,7 +59,7 @@ public class JudgeProfiles {
      * @throws JudgeProfileNotReady 만들지 못했거나 준비 확인이 거짓일 때. 부르는 쪽이 판단 실패로 본다
      */
     public synchronized RuntimeTarget ensureReady() {
-        String name = properties.judgeProfile();
+        String name = properties.current().judgeProfile();
         Instant now = clock.instant();
         if (readyUntil != null && now.isBefore(readyUntil)) {
             return targetOf(name);
@@ -79,6 +84,17 @@ public class JudgeProfiles {
         }
         readyUntil = now.plus(READY_FOR);
         return targetOf(name);
+    }
+
+
+    /**
+     * 판정 profile 을 가리키는 저장하지 않은 에이전트 값이다. 번호가 없어 실행 줄의 {@code agent_id} 가 빈다. 실행 기록, 모델 칸, 비용 계산이 에이전트를 받는
+     * 길을 그대로 쓰려는 것이다. 공유 범주로 보아 개인 구독 토큰을 읽지 않고, 비용은 구독 경로로 센다(mid-turn-message 설계 「판단 호출」).
+     */
+    public Agent judgeAgent() {
+        String name = properties.current().judgeProfile();
+        return Agent.of(name, "답 중 글 판정", name, hermes.profileBaseUrl(name), CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD,
+            AgentVisibility.GROUP, null);
     }
 
 

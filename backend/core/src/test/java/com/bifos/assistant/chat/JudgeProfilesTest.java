@@ -10,6 +10,7 @@ import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
+import com.bifos.assistant.shared.config.LiveProperties;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -32,7 +33,7 @@ class JudgeProfilesTest {
         HermesProperties hermes = new HermesProperties(dir.toString(), "https://hermes-dashboard.example.com", "token",
             "https://hermes-listener.example.com", Duration.ofMillis(10), Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1));
         MidTurnProperties properties = new MidTurnProperties(true, NAME, ModelTier.INSTANT, Duration.ofSeconds(10));
-        return new JudgeProfiles(properties, hermes, dashboard, new HermesProfileKeyStore(hermes),
+        return new JudgeProfiles(LiveProperties.fixed(MidTurnProperties.class, properties), hermes, dashboard, new HermesProfileKeyStore(hermes),
             Clock.fixed(Instant.parse("2026-12-07T00:00:00Z"), ZoneOffset.UTC));
     }
 
