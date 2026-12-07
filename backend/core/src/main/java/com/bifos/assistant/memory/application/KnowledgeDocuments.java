@@ -38,7 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 모델이 개인 지식 문서를 쓰고 고치고 보관하는 길이다(ADR-20261203 / personal-knowledge). 계약은
- * {@code docs/features/memory/memory/README.md} 의 「지식 문서」 가 갖는다.
+ * {@code docs/features/memory/memory/flow.md} 의 「지식 문서」 가 갖는다.
  *
  * <p>출처와 상관없이 바로 쓰고 부르는 쪽이 정한 출처 표시를 더한다(ADR-20261204 / memory-auto-save). 이미 있던 제안은 사람이 화면에서 받아들이면
  * {@link MemoryReplacements} 가 key 를 넘긴다. 한 실행의 기록 상한은 기억과 함께 센다. {@code memory_read} 가 덧붙이는 링크 풀이도 갖는다.

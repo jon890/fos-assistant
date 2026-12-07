@@ -29,7 +29,7 @@ covers: `connectors/naver-blog/`, `test/model-eval/blog/`, `test/model-eval/cont
 | `NAVER_BLOG_ATTACHMENT_DIR` | `owner_attachments_env` | 바인딩 설치가 그 에이전트 주인의 첨부 디렉터리를 넣는다([ADR-20261007 / connector-owner-attachments](../../../adr/ADR-20261007-connector-owner-attachments.md)) |
 | `NAVER_BLOG_BROWSER_URL` | `owner_browser_env` | 주인의 「내 브라우저」 로 가는 Control Plane 중계 주소다. 바인딩 설치는 그 바인딩의 표식 주소를, 확인 도구 호출은 요청자의 호출 표식 주소를 넣는다. 중계가 꺼졌으면 빈 값이다([ADR-20261008 / browser-gateway-token](../../../../backend/docs/adr/ADR-20261008-browser-gateway-token.md)) |
 
-플러그인은 중계 주소를 Chrome 의 CDP 주소처럼 부른다. 중계 계약은 [사용자 브라우저](../../browser/user-browser/README.md) 의 「중계」 가 갖는다.
+플러그인은 중계 주소를 Chrome 의 CDP 주소처럼 부른다. 중계 계약은 [사용자 브라우저](../../browser/user-browser/flow.md) 의 "중계" 가 갖는다.
 `assistant.json` 의 `owner_browser_login_url` 은 네이버 로그인 화면 주소다. 외부 서비스 연결 화면은 이 주소로 로그인 링크를 그리지 않는다.
 확인 도구는 `session_status` 다. 등록과 연결 확인 때 요청자의 「내 브라우저」 에 중계로 붙어 네이버 로그인 쿠키가 있는지 보고, 있으면 저장한다.
 

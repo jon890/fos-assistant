@@ -23,4 +23,4 @@
 
 화면 가운데 모달은 대화와 답을 가려 기각한 앞 결정 그대로다. 넘기기의 서버 계약(결과 모양, 닫는 조건)은 [ADR-20261111 / connector-handoff](../../../docs/adr/ADR-20261111-connector-handoff.md) 그대로 두고 사람이 돕는 자리만 바꿨다.
 
-현재 동작은 [사람이 도와야 하는 지점](../../../docs/features/browser/user-browser/README.md) 의 "대화 위 화면" 이 갖고, [카드 자리 화면](../../src/components/chat/handoff-screen.tsx) 과 `web/test/browser/handoff-card.spec.ts` 가 지킨다.
+현재 동작은 [사람이 도와야 하는 지점](../../../docs/features/browser/user-browser/flow.md) 의 "대화 위 화면" 이 갖고, [카드 자리 화면](../../src/components/chat/handoff-screen.tsx) 과 `web/test/browser/handoff-card.spec.ts` 가 지킨다.
