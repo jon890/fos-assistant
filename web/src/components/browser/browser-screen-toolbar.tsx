@@ -5,16 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { webUrl, type ScreenInput } from "@/components/browser/screen-input";
+import type { ScreenTab } from "@/components/browser/use-screen-stream";
 import { ScreenPaste } from "./screen-paste";
-
-export type ScreenTab = {
-  id: string;
-  title: string;
-  url: string;
-  active: boolean;
-  /** 에이전트가 쥔 탭인가. 그 탭은 보기 전용이다. 옛 Control Plane 은 내지 않는다. */
-  agent?: boolean;
-};
 
 /** 로그인 화면의 주소 칸, 이동, 뒤로, 새로고침, 키보드, 붙여넣기, 닫기, 탭 고르기다. */
 export function BrowserScreenToolbar({
@@ -32,7 +24,7 @@ export function BrowserScreenToolbar({
   address: string;
   onAddress: (value: string) => void;
   addressRef: RefObject<HTMLInputElement | null>;
-  tabs: ScreenTab[];
+  tabs: readonly ScreenTab[];
   disabled: boolean;
   /** 지금 탭이 에이전트가 쥔 탭이다. 탭 고르기만 남기고 막는다. */
   viewOnly?: boolean;

@@ -1,22 +1,11 @@
 /**
  * 사용자 브라우저의 서버 라우트를 부른다. 응답을 읽고 실패를 문구로 바꾸는 일은 부르는 쪽이 한다.
+ *
+ * 계약에서 만든 응답 타입은 앱의 `browser-api` 가 갖는다. 이 패키지는 앱 별칭을 가져오지 못한다.
  */
 
 export type BrowserStatus =
   "STOPPED" | "STARTING" | "RUNNING" | "STOPPING" | "FAILED";
-
-/** `GET /api/browser` 의 응답이다. 기능이 꺼져 있으면 `enabled` 만 온다. */
-export type BrowserView = {
-  enabled: boolean;
-  exists?: boolean;
-  status?: BrowserStatus;
-  lastError?: string | null;
-  startedAt?: string | null;
-  lastActiveAt?: string | null;
-  idleTimeoutSeconds?: number;
-  /** 에이전트가 이 브라우저를 쓰게 하는 스위치다. 브라우저가 있을 때만 온다. */
-  agentControl?: AgentControl;
-};
 
 /** 에이전트 조작 스위치다. `adminAllowed` 가 거짓이면 사용자가 켜 두었어도 쓰지 않는다. */
 export type AgentControl = { enabled: boolean; adminAllowed: boolean };
@@ -124,7 +113,7 @@ export function giveBackBrowser(): Promise<Response> {
   return fetch("/api/browser/give-back", { method: "POST" });
 }
 
-/** 에이전트가 내 브라우저를 쓰게 할지 바꾼다. 성공하면 바뀐 `BrowserView` 가 온다. */
+/** 에이전트가 내 브라우저를 쓰게 할지 바꾼다. 성공하면 바뀐 브라우저 상태가 온다. */
 export function setAgentControl(enabled: boolean): Promise<Response> {
   return fetch("/api/browser/agent-control", {
     method: "PUT",

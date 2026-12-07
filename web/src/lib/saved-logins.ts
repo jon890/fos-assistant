@@ -1,61 +1,17 @@
+import type { ContractData } from "@/lib/control-plane-contract";
+
 /**
  * 「저장한 로그인」 의 서버 라우트와 화면 문구다. 계약은 `docs/features/browser/in-chat-login/design.md` 의 「PR2 목록 API」 가 갖는다.
  * 비밀번호는 응답에도 화면에도 없다.
  */
 
-export type SavedLoginStatus = "READY" | "RECHECK";
-
-/** 기록 한 항목이다. 같은 날 같은 종류와 까닭의 사건은 `count` 로 묶여 온다. */
-export type SavedLoginHistory = {
-  day: string;
-  kind: string;
-  result: string | null;
-  count: number;
-  lastAt: string;
-};
-
-/** 간편 로그인 단추 하나다. `label` 은 화면의 단추 글이다. */
-export type SavedLoginOption = { name: string; label: string };
-
-/**
- * 사이트의 로그인 방식이다. 간편 로그인(`PROVIDER`)이면 고른 단추와 고를 거리가 있고, 사이트 자체 아이디(`SITE`)면 비어 있다.
- * 계약은 `docs/features/browser/in-chat-login/design.md` 의 「PR7 로그인 방식 저장」 이 갖는다.
- */
-export type SavedLoginMethod = {
-  kind: "PROVIDER" | "SITE";
-  label: string | null;
-  name: string | null;
-  options: SavedLoginOption[];
-};
-
-export type SavedLoginItem = {
-  site: string;
-  siteName: string;
-  username: string;
-  savedAt: string;
-  lastUsedAt: string | null;
-  status: SavedLoginStatus;
-  blocked: boolean;
-  enabled: boolean;
-  history: SavedLoginHistory[];
-  /** 기록한 로그인 방식이다. 방식만 있는 줄은 아이디가 빈 글이다. */
-  method: SavedLoginMethod | null;
-};
-
-export type DeletedSavedLogin = {
-  site: string;
-  siteName: string;
-  enabled: boolean;
-  history: SavedLoginHistory[];
-  /** 브라우저 쿠키 삭제가 아직 끝나지 않았는가. 참이면 다시 지우기를 보인다. */
-  cookieClearPending?: boolean;
-};
-
-export type SavedLoginList = {
-  available: boolean;
-  items: SavedLoginItem[];
-  deleted: DeletedSavedLogin[];
-};
+export type SavedLoginList = ContractData<
+  "/api/v1/browser/saved-logins",
+  "get"
+>;
+export type SavedLoginItem = SavedLoginList["items"][number];
+export type SavedLoginHistory = SavedLoginItem["history"][number];
+type SavedLoginMethod = NonNullable<SavedLoginItem["method"]>;
 
 /** 화면에 보일 최근 기록 수다. 나머지는 서버가 90일 동안 갖는다. */
 export const RECENT_HISTORY = 3;

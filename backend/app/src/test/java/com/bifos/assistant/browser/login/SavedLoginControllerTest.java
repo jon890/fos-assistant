@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -142,6 +143,7 @@ class SavedLoginControllerTest {
             .andExpect(jsonPath("$.deleted[0].siteName").value("shop.example"))
             .andExpect(jsonPath("$.deleted[0].enabled").value(false))
             .andExpect(jsonPath("$.deleted[0].username").doesNotExist())
+            .andExpect(matchesContract("browser"))
             .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(body).doesNotContain(PASSWORD).doesNotContain("password");
     }
@@ -158,19 +160,23 @@ class SavedLoginControllerTest {
         mvc.perform(patch("/api/v1/browser/saved-logins/naver.com").contentType(MediaType.APPLICATION_JSON)
             .content("{\"enabled\":false}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.items[0].enabled").value(false));
+            .andExpect(jsonPath("$.items[0].enabled").value(false))
+            .andExpect(matchesContract("browser"));
         mvc.perform(delete("/api/v1/browser/saved-logins/naver.com"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.items.length()").value(0))
             .andExpect(jsonPath("$.deleted[0].enabled").value(false))
-            .andExpect(jsonPath("$.deleted[0].history[?(@.kind == 'DELETED')]").exists());
+            .andExpect(jsonPath("$.deleted[0].history[?(@.kind == 'DELETED')]").exists())
+            .andExpect(matchesContract("browser"));
         mvc.perform(patch("/api/v1/browser/saved-logins/naver.com").contentType(MediaType.APPLICATION_JSON)
             .content("{\"enabled\":true}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.deleted[0].enabled").value(true));
+            .andExpect(jsonPath("$.deleted[0].enabled").value(true))
+            .andExpect(matchesContract("browser"));
         mvc.perform(patch("/api/v1/browser/saved-logins/naver.com").contentType(MediaType.APPLICATION_JSON)
             .content("{}"))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            .andExpect(matchesContract("browser"));
     }
 
 
@@ -191,25 +197,31 @@ class SavedLoginControllerTest {
             .andExpect(jsonPath("$.items[0].method.label").value("카카오로 로그인"))
             .andExpect(jsonPath("$.items[0].method.name").value("카카오"))
             .andExpect(jsonPath("$.items[0].method.options[1].label").value("네이버로 로그인"))
-            .andExpect(jsonPath("$.items[0].history[0].result").value("method"));
+            .andExpect(jsonPath("$.items[0].history[0].result").value("method"))
+            .andExpect(matchesContract("browser"));
         mvc.perform(patch("/api/v1/browser/saved-logins/oliveyoung.co.kr").contentType(MediaType.APPLICATION_JSON)
             .content("{\"method\":\"네이버로 로그인\"}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.items[0].method.name").value("네이버"));
+            .andExpect(jsonPath("$.items[0].method.name").value("네이버"))
+            .andExpect(matchesContract("browser"));
         mvc.perform(patch("/api/v1/browser/saved-logins/oliveyoung.co.kr").contentType(MediaType.APPLICATION_JSON)
             .content("{\"method\":\"구글로 로그인\"}"))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            .andExpect(matchesContract("browser"));
         mvc.perform(patch("/api/v1/browser/saved-logins/oliveyoung.co.kr").contentType(MediaType.APPLICATION_JSON)
             .content("{\"method\":3}"))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            .andExpect(matchesContract("browser"));
         mvc.perform(patch("/api/v1/browser/saved-logins/oliveyoung.co.kr").contentType(MediaType.APPLICATION_JSON)
             .content("{\"enabled\":\"no\"}"))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            .andExpect(matchesContract("browser"));
         mvc.perform(patch("/api/v1/browser/saved-logins/oliveyoung.co.kr").contentType(MediaType.APPLICATION_JSON)
             .content("{\"method\":null}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.items.length()").value(0))
-            .andExpect(jsonPath("$.deleted[0].site").value("oliveyoung.co.kr"));
+            .andExpect(jsonPath("$.deleted[0].site").value("oliveyoung.co.kr"))
+            .andExpect(matchesContract("browser"));
     }
 
 

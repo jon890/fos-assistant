@@ -606,6 +606,12 @@ components:
           type: string
     History:
       type: object
+      required:
+      - day
+      - kind
+      - result
+      - count
+      - lastAt
       properties:
         day:
           type: string
@@ -614,6 +620,7 @@ components:
           type: string
         result:
           type: string
+          nullable: true
         count:
           type: integer
           format: int32
@@ -622,6 +629,17 @@ components:
           format: date-time
     Item:
       type: object
+      required:
+      - site
+      - siteName
+      - username
+      - savedAt
+      - lastUsedAt
+      - status
+      - blocked
+      - enabled
+      - history
+      - method
       properties:
         site:
           type: string
@@ -638,10 +656,7 @@ components:
           nullable: true
           format: date-time
         status:
-          type: string
-          enum:
-          - READY
-          - RECHECK
+          $ref: '#/components/schemas/SavedLoginStatus'
         blocked:
           type: boolean
         enabled:
@@ -652,19 +667,28 @@ components:
             $ref: '#/components/schemas/History'
         method:
           $ref: '#/components/schemas/LoginMethod'
+    SavedLoginStatus:
+      type: string
+      enum:
+      - READY
+      - RECHECK
     LoginMethod:
       type: object
       nullable: true
+      required:
+      - kind
+      - label
+      - name
+      - options
       properties:
         kind:
-          type: string
-          enum:
-          - PROVIDER
-          - SITE
+          $ref: '#/components/schemas/LoginMethodKind'
         label:
           type: string
+          nullable: true
         name:
           type: string
+          nullable: true
         site:
           type: string
           nullable: true
@@ -672,8 +696,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LoginOption'
+    LoginMethodKind:
+      type: string
+      enum:
+      - PROVIDER
+      - SITE
     LoginOption:
       type: object
+      required:
+      - name
+      - label
       properties:
         name:
           type: string
