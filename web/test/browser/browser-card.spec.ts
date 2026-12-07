@@ -17,6 +17,12 @@ const FRAME = Buffer.from(
   "base64",
 );
 
+/** 16x10 PNG 다. 카드가 그림 자리를 브라우저 화면 비율(여기서는 16:10)로 잡는지 본다. */
+const WIDE_FRAME = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAAAFElEQVR4nGMwTptJEmIY1TA0NQAA1RS/QZn22rUAAAAASUVORK5CYII=",
+  "base64",
+);
+
 type Turn = Record<string, unknown>;
 
 async function createAnswer(page: Page, text: string, conversationId?: string) {
@@ -81,7 +87,14 @@ async function routeBrowsingAnswers(
   );
 }
 
-async function routeCard(page: Page, conversationId: string) {
+async function routeCard(
+  page: Page,
+  conversationId: string,
+  frame: { body: Buffer; contentType: string } = {
+    body: FRAME,
+    contentType: "image/jpeg",
+  },
+) {
   const frames: number[] = [];
   await page.route(
     `**/api/chat/conversations/${conversationId}/executions/*/browser-card`,
@@ -96,9 +109,9 @@ async function routeCard(page: Page, conversationId: string) {
       frames.push(Number(route.request().url().split("/").at(-2)));
       return route.fulfill({
         status: 200,
-        contentType: "image/jpeg",
+        contentType: frame.contentType,
         headers: { "Cache-Control": "no-store" },
-        body: FRAME,
+        body: frame.body,
       });
     },
   );
@@ -355,4 +368,61 @@ test("맡긴 일의 로그인 카드는 그 일 카드 안에 보이고 맡긴 �
   // 일 카드가 그 요청의 카드라 맡긴 답 아래에 요청 카드와 로그인 카드가 따로 뜨지 않는다(DECISION100).
   await expect(page.getByTestId("request-card")).toHaveCount(0);
   await expect(page.getByTestId("login-card")).toHaveCount(1);
+});
+
+test("비서가 브라우저를 쓰는 동안 카드의 그림은 카드 폭을 꽉 채우고 브라우저 화면 비율대로 높이를 잡는다", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createAnswer(
+    page,
+    "사이트에서 읽어 줘",
+  );
+  await routeBrowsingAnswers(page, conversationId, "all");
+  await routeCard(page, conversationId, {
+    body: WIDE_FRAME,
+    contentType: "image/png",
+  });
+  // 답이 끝난 뒤 승인한 화면 조작이 도는 중이라 카드는 일하는 중으로 열려 있다.
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/connector-actions`,
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            actionId: "0190f5b4-0000-7000-8000-0000000000ad",
+            connectorId: "browser",
+            toolName: "browser_page_act",
+            title: "화면 조작",
+            risk: "WRITE",
+            status: "EXECUTING",
+            argsJson: "{}",
+            resultText: null,
+            errorCode: null,
+            createdAt: "2026-12-07T00:00:00Z",
+            expiresAt: "2026-12-08T00:00:00Z",
+            grantAllowed: false,
+            hiddenArgs: false,
+            rootExecutionId: executionId,
+          },
+        ],
+      }),
+  );
+
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("browser-card");
+  await expect(card.getByTestId("browser-card-image")).toBeVisible();
+  const frame = card.getByTestId("browser-card-frame");
+  // 그림을 받은 뒤 그림 비율(16:10)로 높이가 바뀌기를 기다린다.
+  await expect
+    .poll(async () => {
+      const box = await frame.boundingBox();
+      return box ? Math.round((box.width / box.height) * 100) / 100 : 0;
+    })
+    .toBeCloseTo(1.6, 1);
+  const [frameBox, cardBox] = await Promise.all([
+    frame.boundingBox(),
+    card.boundingBox(),
+  ]);
+  // 카드 안쪽 여백(양쪽 12px)과 테두리만 빼고 폭을 꽉 채운다.
+  expect(cardBox!.width - frameBox!.width).toBeLessThanOrEqual(28);
 });
