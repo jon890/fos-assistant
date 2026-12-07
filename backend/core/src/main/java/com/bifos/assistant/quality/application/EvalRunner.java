@@ -331,10 +331,7 @@ class EvalRunner {
     }
 
 
-    /**
-     * 남긴 카드를 먼저 거절로 닫고, 그 거절로 에이전트가 다시 도는 turn 과 위임 결과 전달이 끝나기를 기다린 뒤 문항 대화가 만든 것을 비운다. 기다리지 않으면
-     * 그 뒤에 돈 turn 이 만든 예약 작업이나 기억이 「비우기 끝남」 뒤에 남는다.
-     */
+    /** 남은 카드를 거절하고 이어지는 실행과 결과 전달이 끝난 뒤 문항 대화가 만든 것을 비운다. */
     private boolean settleAndClean(CurrentUser evaluation, Long conversationId, Instant startedAt, boolean closeQuestions) {
         if (closeQuestions) {
             cards.closeQuestions(evaluation, conversationId);
