@@ -1,8 +1,6 @@
 # 사용자 작업 트리와 작업 보드
 
-상태: 구현됨
-
-상태: 구현 중
+상태: 일부 구현
 
 covers: `docs/features/agent/work-tree/spec.md`
 
