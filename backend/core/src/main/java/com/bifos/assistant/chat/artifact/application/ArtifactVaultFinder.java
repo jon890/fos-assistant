@@ -4,6 +4,8 @@ import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultEntry;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultItem;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultPage;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultQuery;
+import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultUsage;
+import com.bifos.assistant.chat.artifact.application.dto.VaultListKind;
 import com.bifos.assistant.chat.artifact.config.ArtifactVaultProperties;
 import com.bifos.assistant.chat.artifact.domain.VaultFileType;
 import com.bifos.assistant.chat.artifact.domain.VaultLabel;
@@ -69,11 +71,18 @@ public class ArtifactVaultFinder {
         List<ArtifactVaultRow> page = matched.stream().limit(query.limit()).toList();
         lookup.loadConversations(page.stream().map(ArtifactVaultRow::getConversationId).toList());
         Long nextCursor = matched.size() > page.size() ? page.getLast().getId() : null;
+        ArtifactVaultUsage usage = usage(ownerUserId);
+        return new ArtifactVaultPage(
+            page.stream().map(lookup::entry).toList(), nextCursor, usage.usedBytes(), usage.quotaBytes(), usage.full());
+    }
+
+
+    /** 사용자가 쓴 보관 용량과 파일 하나를 더 받을 자리가 있는지 계산한다. */
+    @Transactional(readOnly = true)
+    public ArtifactVaultUsage usage(Long ownerUserId) {
         long used = rows.sumVaultBytes(ownerUserId);
         long quota = properties.userQuotaBytes();
-        return new ArtifactVaultPage(
-            page.stream().map(lookup::entry).toList(), nextCursor, used, quota,
-            quota - used < properties.maxFileBytes());
+        return new ArtifactVaultUsage(used, quota, quota - used < properties.maxFileBytes());
     }
 
 
@@ -88,8 +97,14 @@ public class ArtifactVaultFinder {
     }
 
 
-    private static boolean isKind(ArtifactVaultRow row, VaultFileType.Kind kind) {
-        return VaultFileType.of(row.getPath()).map(type -> type.kind() == kind).orElse(false);
+    private static boolean isKind(ArtifactVaultRow row, VaultListKind kind) {
+        VaultFileType.Kind fileKind = VaultFileType.of(row.getPath()).map(VaultFileType::kind).orElse(null);
+        return switch (kind) {
+            case IMAGE -> fileKind == VaultFileType.Kind.IMAGE;
+            case FILE -> fileKind != VaultFileType.Kind.IMAGE;
+            case DOCUMENT -> fileKind == VaultFileType.Kind.DOCUMENT;
+            case TABLE -> fileKind == VaultFileType.Kind.TABLE;
+        };
     }
 
 
