@@ -25,6 +25,7 @@ import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
 import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -46,8 +47,9 @@ class McpBrowserReloginReadTest {
     private final BrowserAgentControl control = mock(BrowserAgentControl.class);
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
     private final BrowserLoginSignal loginSignal = mock(BrowserLoginSignal.class);
+    private final BrowserToolAccess access = mock(BrowserToolAccess.class);
     private final McpBrowserTabTools tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), mock(BrowserSiteBlocks.class),
-        mock(BrowserToolSites.class), mock(BrowserRunFrames.class), mock(BrowserPageActs.class), mock(BrowserToolAccess.class), loginSignal, mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), mock(BrowserOwnedSites.class), mock(EarlierLoginCards.class));
+        mock(BrowserToolSites.class), mock(BrowserRunFrames.class), mock(BrowserPageActs.class), access, loginSignal, mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), mock(BrowserOwnedSites.class), mock(EarlierLoginCards.class));
     private final CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
 
 
@@ -58,6 +60,7 @@ class McpBrowserReloginReadTest {
         when(execution.id()).thenReturn(31L);
         McpCaller caller = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_1"));
         when(control.status(user)).thenReturn(AgentControlStatus.ALLOWED);
+        when(access.start(caller)).thenReturn(BrowserStart.READY);
         PageRead login = new PageRead(PageReadStatus.OK, "www.linkedin.com", "로그인", "로그인 화면",
             false, List.of(Map.of("ref", "e1", "kind", "input", "reason", "secret")), false, "S1");
         PageRead feed = new PageRead(PageReadStatus.OK, "www.linkedin.com", "피드", "로그인한 뒤의 화면", false, List.of(), false, "S2");
