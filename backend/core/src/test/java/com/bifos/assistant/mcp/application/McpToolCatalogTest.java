@@ -107,9 +107,9 @@ class McpToolCatalogTest {
 
 
     @Test
-    @DisplayName("맡기는 두 도구는 합칠 부분이 있으면 같은 에이전트라도 나눠 맡기고, 이름을 말한 맡김도 내 계정 화면을 먼저 읽어 로그인 상태를 보며 설명한다")
+    @DisplayName("맡기는 두 도구는 합칠 부분이 있으면 같은 에이전트라도 나눠 맡기고, 이름을 말한 맡김도 내 계정 화면을 먼저 읽어 로그인 상태를 보며, 보고 도구는 바꾼 것 없는 일도 부르게 설명한다")
     @SuppressWarnings("unchecked")
-    void describesSplittingAndLoginFirst() {
+    void describesSplittingLoginFirstAndReportForResearch() {
         LiveProperties<DelegationProperties> properties = mock(LiveProperties.class);
         when(properties.current()).thenReturn(settings(20));
         var tools = catalog(properties).tools();
@@ -127,6 +127,8 @@ class McpToolCatalogTest {
                 .contains("사용자가 에이전트 이름을 말하며 맡기라고 했어도", "그 일이 볼 내 계정 화면",
                     "사이트 첫 화면은 로그인하지 않아도 열려 로그인 상태를 알 수 없다", "로그인 상태를 확인하지 못했으면 맡기지 말고");
         }
+        assertThat(description(tools, McpReportTool.NAME))
+            .contains("바꾼 칸이 없는 찾아보기와 정리 일도 끝내기 직전에 summary 만 넣어 부른다");
     }
 
 
