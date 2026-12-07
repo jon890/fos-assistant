@@ -13,7 +13,7 @@ The product name is not final. For now it is called `fos-assistant`.
 
 The screens are in Korean, the only UI language for now.
 Everything shown is made-up demo data: the pictures are taken by a script against the same local stack the browser tests use, never from a real deployment.
-**Talk to your assistant.** There is one conversation, with your default assistant. A side bar on wide screens and a bottom tab bar on phones move between four places: conversation, use cases, connections, and settings. Type or tap a suggested question, and pick a model tier from Instant to Pro.
+**Talk to your assistant.** There is one conversation, with your default assistant. A side bar on wide screens and a bottom tab bar on phones move between five places: conversation, to-dos, tasks to hand off, connections, and settings. Type or tap a suggested question, and pick a model tier from Instant to Pro.
 
 ![First conversation screen with the four places in the side bar, the five tiers from Instant to Pro opened above the composer, and four suggested questions](docs/images/tour-01-conversation.png)
 
@@ -30,7 +30,7 @@ Everything shown is made-up demo data: the pictures are taken by a script agains
 ![Memory screen inside settings with two memories proposed by the home assistant waiting for review, above the accepted personal and group memories](docs/images/tour-05-memory.png)
 
 <details>
-<summary>More screens: phone, run tree, documents, agent settings, external service connections, use cases, usage and cost</summary>
+<summary>More screens: phone, run tree, documents, agent settings, external service connections, tasks to hand off, usage and cost</summary>
 
 **Phone.** On a phone the four places sit in a bottom tab bar.
 
@@ -52,9 +52,9 @@ Everything shown is made-up demo data: the pictures are taken by a script agains
 
 ![Connections screen with two available services, notes and family calendar, each with a connect button](docs/images/tour-10-connections.png)
 
-**Use cases.** See what you can hand off right now as cards, and pick one to hand it to the assistant.
+**Tasks to hand off.** See what you can hand off right now as cards, open one to see the steps the assistant will take, and start it to hand it over.
 
-![Use cases screen with cards such as a weekly weather summary, a dinner menu, and a weekend outing plan, each with a start button](docs/images/tour-11-use-cases.png)
+![Tasks to hand off screen with cards by category, such as a weekly weather summary, a dinner menu, and a weekend outing plan](docs/images/tour-11-use-cases.png)
 
 **Usage and cost.** An administrator sees runs per agent, with subscription runs converted to API prices.
 
@@ -127,7 +127,7 @@ Adding a user is a single decision by an administrator, and it must not slow any
 
 ### Conversations and agents
 
-- **One conversation with your assistant.** On a phone and on a computer alike, you keep one conversation with your default assistant. A tab bar at the bottom of a phone, or a side bar on a wider screen, holds the same four places: the conversation, use cases, connections, and settings. Earlier conversations stay readable in an archive under settings ([`docs/features/chat/single-chat-ui/README.md`](docs/features/chat/single-chat-ui/README.md), [`docs/features/chat/chat/README.md`](docs/features/chat/chat/README.md)).
+- **One conversation with your assistant.** On a phone and on a computer alike, you keep one conversation with your default assistant. A tab bar at the bottom of a phone, or a side bar on a wider screen, holds the same five places: the conversation, to-dos, tasks to hand off, connections, and settings. Earlier conversations stay readable in an archive under settings ([`docs/features/chat/single-chat-ui/README.md`](docs/features/chat/single-chat-ui/README.md), [`docs/features/chat/chat/README.md`](docs/features/chat/chat/README.md)).
 - **The assistant hands work to specialists.** You always talk to your default assistant. Specialist agents, the ones you build and the ones created when you connect a service, get their work from it. The assistant waits up to a set time for a delegated result and puts it into the same answer; if the work takes longer, the next answer brings the result. Delegated work that takes long or needs you shows up as a card, and a line under the assistant's name counts work in progress and things to check ([`docs/features/chat/assistant-hub/README.md`](docs/features/chat/assistant-hub/README.md), [`docs/features/agent/agent-team/README.md`](docs/features/agent/agent-team/README.md), [`docs/features/chat/mobile-default-chat/README.md`](docs/features/chat/mobile-default-chat/README.md)).
 - **Agents you build.** Create an agent from the web UI, write its persona, and choose its tools and skills. Child runs execute with the requester's permissions only, and each person's memory and conversations stay private ([`docs/features/agent/agent-skill/README.md`](docs/features/agent/agent-skill/README.md)).
 - **Skills and `/commands`.** Upload skills to an agent. Typing `/` in the composer lists your skills together with those of the specialists the assistant can hand work to ([`docs/features/agent/agent-skill/README.md`](docs/features/agent/agent-skill/README.md)).
@@ -154,7 +154,7 @@ Adding a user is a single decision by an administrator, and it must not slow any
 - **Context assembly.** Context gathered from Memory, delegated results, results of approved plugin calls, run state, and follow-ups is assembled into a bundle where every item carries its source, permissions, and freshness ([`docs/features/memory/memory/README.md`](docs/features/memory/memory/README.md)).
 - **Everything lands in one place.** Results that arrive while you are away, briefings, follow-up proposals, and notices land in your one default conversation, and a follow-ups button opens the side panel. For proactive notices, things shown without being asked, the default is not to notify, and only signals defined from Control Plane records are shown ([`docs/features/chat/single-chat-ui/README.md`](docs/features/chat/single-chat-ui/README.md), [`docs/features/proactive/attention/README.md`](docs/features/proactive/attention/README.md)).
 - **Follow-ups.** An agent proposes things you need to do or are waiting on, and only the ones a person accepts are tracked ([`docs/features/proactive/attention/README.md`](docs/features/proactive/attention/README.md)).
-- **Use cases.** The use cases tab lists what you can hand to the assistant now, and below that what you could hand over after connecting a service ([`docs/features/chat/single-chat-ui/README.md`](docs/features/chat/single-chat-ui/README.md)).
+- **Tasks to hand off.** The tasks tab lists what you can hand to the assistant now, and below that what you could hand over after connecting a service. Opening a card shows the goal and steps, and starting it sends the goal with numbered steps to the default conversation ([`docs/features/chat/single-chat-ui/README.md`](docs/features/chat/single-chat-ui/README.md)).
 - **Web push and a home screen app.** Notifications such as approval requests reach each device you registered as web push, including the app added to a phone's home screen ([`docs/features/proactive/attention/README.md`](docs/features/proactive/attention/README.md), [ADR-20261120 / web-push](docs/adr/ADR-20261120-web-push.md)).
 
 ### Memory
