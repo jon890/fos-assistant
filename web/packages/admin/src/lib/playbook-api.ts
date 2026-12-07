@@ -3,8 +3,15 @@ import type { CleanupReason } from "@fos/shared/lib/task-knowledge-cleanup.ts";
 export type PlaybookSite = {
   site: string;
   title: string;
+  // 사이트가 아닌 브라우저 공통 요령이면 참이고 목록 맨 앞에 온다.
+  common?: boolean;
   paths: string[];
-  cleanupCandidates?: { path: string; reasons: CleanupReason[] }[];
+  cleanupCandidates?: {
+    path: string;
+    reasons: CleanupReason[];
+    // 브라우저 공통 요령과 같은 채 남은 줄이다. 저장하거나 그대로 두면 빈다.
+    overlapLines?: string[];
+  }[];
 };
 
 export type PlaybookRevision = {
@@ -12,6 +19,8 @@ export type PlaybookRevision = {
   content: string;
   changedAt: string;
   changedBy: string | null;
+  // 배포가 원문을 바꾼 줄이면 참이다. 이때 changedBy 는 null 이다.
+  deployed?: boolean;
 };
 
 export type PlaybookFile = {

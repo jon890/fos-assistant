@@ -1,5 +1,8 @@
 package com.bifos.assistant.context.application;
 
+import com.bifos.assistant.context.application.dto.InstructionSectionKey;
+import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
+import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -87,6 +90,38 @@ class SharedInstructionsComposeTest {
 
         assertThat(composed).startsWith(AnswerFormatInstructions.RESPONSE_INSTRUCTIONS).contains("# 작업 지식").endsWith(ServiceConceptsInstructions.SECTION);
         verify(settings, never()).readByPrefix(any(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("그룹이 작업 지식 절을 고쳐도 브라우저 공통 요령을 먼저 읽는 줄이 붙고, 공용 playbook 사이트 목록에는 공통 요령이 없다")
+    void browserGuideLineSurvivesGroupEdit() {
+        ServicePlaybooks playbooks = mock(ServicePlaybooks.class);
+        when(playbooks.all()).thenReturn(List.of(
+            new Playbook(PlaybookFormat.COMMON, "브라우저 공통", List.of(), null, List.of()),
+            new Playbook("shop-example-com", "예시 가게", List.of("shop.example.com"), null, List.of())));
+        SharedInstructions composer = new SharedInstructions(settings, playbooks);
+        rows(GROUP, Map.of("INSTRUCTION.TASK_KNOWLEDGE", row("그룹이 줄인 작업 지식 안내다.")));
+
+        for (InstructionScope scope : InstructionScope.values()) {
+            String text = composer.compose(GROUP, scope).split("# 작업 지식\n\n", 2)[1];
+            assertThat(text).startsWith("그룹이 줄인 작업 지식 안내다.\n" + SharedInstructions.BROWSER_GUIDE)
+                .contains("공용 playbook: shop-example-com (shop.example.com)")
+                .doesNotContain("browser ()");
+        }
+    }
+
+
+    @Test
+    @DisplayName("기본 지침에는 화면 다시 읽기, 막혔을 때 넘기기 같은 브라우저 요령과 작업 지식 절의 시도 횟수가 없고 도구 실패 절의 횟수만 남는다")
+    void defaultsHoldNoBrowserTips() {
+        String text = shared.compose(null, InstructionScope.CONVERSATION);
+
+        assertThat(AnswerFormatInstructions.RESPONSE_INSTRUCTIONS).doesNotContain("탭 제목이나 전에 읽은 화면만으로");
+        assertThat(TaskKnowledgeInstructions.SECTION).doesNotContain("3번까지", "해 본 길과 막힌 곳을 알리고")
+            .contains("결제 경계에서 거절된 일은 다른 길로 가지 않는다");
+        assertThat(text).doesNotContain("3번까지").contains(ToolFailureInstructions.SECTION.split("\n\n", 2)[1]);
+        assertThat(InstructionSections.of(InstructionSectionKey.TASK_KNOWLEDGE).qualityBundles()).contains("browser-playbook");
     }
 
 

@@ -24,6 +24,15 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class SharedInstructions {
 
+    /**
+     * 「# 작업 지식」 절에서 그룹이 고친 본문 뒤에 붙이는 줄이다. 관리자가 고치거나 지우지 못한다. 지우면 공통 요령을 먼저 읽은 비율 측정이 뜻을 잃는다
+     * ({@code docs/features/browser/browser-playbook/spec.md} 의 DECISION2, DECISION3, DECISION5, DECISION20).
+     */
+    static final String BROWSER_GUIDE = """
+        화면 도구(탭 열기, 화면 읽기, 화면 사진, 누르기, 화면 조작)를 이 실행에서 처음 쓰기 전에 task_knowledge_read 의 site 에 browser 를 주어 브라우저 공통 요령을 읽는다. 이 대화의 앞 답에서 이미 읽었으면 다시 읽지 않는다.
+        요령이 서로 다르면 개인 사이트 요령, 사이트 playbook, 개인 공통 요령, 브라우저 공통 순으로 따른다.
+        요령은 승인, 결제, 비밀값, 사람에게 넘기는 단추의 규칙을 바꾸지 않는다.""";
+
     private final GroupSettingStore settings;
     private final ServicePlaybooks playbooks;
 
@@ -52,7 +61,8 @@ public class SharedInstructions {
             if (section.appliesTo(scope)) {
                 String body = currentBody(groupId, section, rows.get(section.key().settingKey()));
                 if (section.key() == InstructionSectionKey.TASK_KNOWLEDGE) {
-                    body += "\n공용 playbook: " + playbooks.all().stream()
+                    body += "\n" + BROWSER_GUIDE + "\n공용 playbook: " + playbooks.all().stream()
+                        .filter(playbook -> !playbook.common())
                         .map(playbook -> playbook.site() + " (" + String.join(", ", playbook.domains()) + ")")
                         .collect(Collectors.joining("; "));
                 }
