@@ -206,15 +206,22 @@ function ProposalDetails({
         />
       ) : null}
       {proposal.kind === "NEW_PLAYBOOK" ? (
-        conflict ? (
-          <PlaybookConflictNotice current={conflict} onConfirm={onReload} />
-        ) : (
+        <>
+          {conflict ? (
+            <PlaybookConflictNotice
+              current={conflict}
+              confirmDisabled={editing}
+              onConfirm={onReload}
+            />
+          ) : null}
           <NewPlaybookFiles
             site={proposal.site}
             busy={busy || reason !== undefined}
+            submitBlocked={!!conflict}
+            onEditingChange={setEditing}
             onSubmit={(files) => void submit({ files })}
           />
-        )
+        </>
       ) : null}
       {proposal.kind === "BLOCKED" ? (
         <>
@@ -276,15 +283,25 @@ function ProposalDetails({
 function NewPlaybookFiles({
   site,
   busy,
+  submitBlocked,
+  onEditingChange,
   onSubmit,
 }: {
   site: string;
   busy: boolean;
+  submitBlocked: boolean;
+  onEditingChange: (editing: boolean) => void;
   onSubmit: (files: Record<string, string>) => void;
 }) {
-  const [files, setFiles] = useState<Record<string, string>>({
+  const initialFiles: Record<string, string> = {
     "PLAYBOOK.md": `---\nsite: ${site}\ntitle: \ndomains: []\n---\n`,
-  });
+  };
+  const [files, setFiles] = useState(initialFiles);
+  const editing = FILES.some(
+    (path) => (files[path] ?? "") !== (initialFiles[path] ?? ""),
+  );
+
+  useEffect(() => onEditingChange(editing), [editing, onEditingChange]);
 
   return (
     <section className="space-y-3" aria-label="새 사이트의 공용 파일">
@@ -303,12 +320,25 @@ function NewPlaybookFiles({
           />
         </label>
       ))}
-      <Button
-        disabled={busy || FILES.some((path) => !files[path]?.trim())}
-        onClick={() => onSubmit(files)}
-      >
-        사이트 만들고 반영
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          disabled={
+            busy || submitBlocked || FILES.some((path) => !files[path]?.trim())
+          }
+          onClick={() => onSubmit(files)}
+        >
+          사이트 만들고 반영
+        </Button>
+        {editing ? (
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => setFiles(initialFiles)}
+          >
+            편집 취소
+          </Button>
+        ) : null}
+      </div>
     </section>
   );
 }

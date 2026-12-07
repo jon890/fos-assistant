@@ -4,9 +4,11 @@ import type { PlaybookFile } from "../../lib/playbook-api.ts";
 export function PlaybookConflictNotice({
   current,
   onConfirm,
+  confirmDisabled = false,
 }: {
   current: PlaybookFile;
   onConfirm: () => void;
+  confirmDisabled?: boolean;
 }) {
   return (
     <section
@@ -24,7 +26,12 @@ export function PlaybookConflictNotice({
           {current.content}
         </pre>
       </details>
-      <Button variant="outline" size="sm" onClick={onConfirm}>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={confirmDisabled}
+        onClick={onConfirm}
+      >
         최신 버전 확인
       </Button>
     </section>

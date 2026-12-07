@@ -124,3 +124,58 @@ test("기억 화면에서 개인정보를 뺀 요령을 올리고 관리자가 �
     await page.request.delete(`/api/task-knowledge/${id}`);
   }
 });
+
+test("새 사이트의 원문은 저장 충돌에도 남고 편집을 취소해야 다른 제안을 열 수 있다", async ({ page }) => {
+  const proposal = (id: number, site: string, section: string) => ({
+    id,
+    revision: 1,
+    site,
+    kind: "NEW_PLAYBOOK",
+    filePath: null,
+    section,
+    content: "사이트 메뉴를 열고 화면을 확인한다.",
+    proposerCount: 1,
+    rejectedBefore: false,
+    rejectedReason: null,
+  });
+  await page.route("**/api/admin/task-knowledge/proposals", (route) =>
+    route.fulfill({ json: [
+      proposal(471, "first-example", "first-guide"),
+      proposal(472, "second-example", "second-guide"),
+    ] }));
+  await page.route("**/api/admin/task-knowledge/proposals/471/accept", (route) =>
+    route.fulfill({
+      status: 409,
+      json: { current: { revision: 2, path: "PLAYBOOK.md", content: "다른 관리자가 먼저 저장한 원문" } },
+    }));
+
+  await page.goto("/admin/task-knowledge");
+  await page.getByRole("tab", { name: "공용 제안" }).click();
+  await page.getByRole("button", { name: /first-guide/ }).click();
+  const form = page.getByRole("region", { name: "새 사이트의 공용 파일" });
+  const main = form.getByRole("textbox", { name: "PLAYBOOK.md" });
+  const original = await main.inputValue();
+  const draft = `${original}새로 작성한 원문`;
+  await main.fill(draft);
+  const other = page.getByRole("button", { name: /second-guide/ });
+  const reload = page.getByRole("button", { name: "목록 다시 읽기" });
+  await expect(other).toBeDisabled();
+  await expect(reload).toBeDisabled();
+  for (const input of await form.getByRole("textbox").all()) {
+    if ((await input.inputValue()) === "") await input.fill("검토할 참고 파일 원문");
+  }
+
+  await form.getByRole("button", { name: "사이트 만들고 반영" }).click();
+  await expect(page.getByRole("region", { name: "저장 충돌" })).toBeVisible();
+  await expect(main).toHaveValue(draft);
+  await expect(other).toBeDisabled();
+  const confirm = page.getByRole("button", { name: "최신 버전 확인" });
+  await expect(confirm).toBeDisabled();
+
+  await form.getByRole("button", { name: "편집 취소" }).click();
+  await expect(main).toHaveValue(original);
+  await expect(confirm).toBeEnabled();
+  await expect(reload).toBeEnabled();
+  await other.click();
+  await expect(main).toHaveValue(/site: second-example/);
+});
