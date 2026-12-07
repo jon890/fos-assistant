@@ -1,0 +1,77 @@
+package com.bifos.assistant.worktree;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.bifos.assistant.finishedwork.application.dto.ChatPlace;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import com.bifos.assistant.worktree.application.WorkTreeService;
+import com.bifos.assistant.worktree.application.dto.WorkTreeItem;
+import com.bifos.assistant.worktree.application.dto.WorkTreeNow;
+import com.bifos.assistant.worktree.application.dto.WorkTreeStep;
+import com.bifos.assistant.worktree.application.dto.WorkTreeView;
+import com.bifos.assistant.worktree.domain.type.WorkTreeColumn;
+import com.bifos.assistant.worktree.domain.type.WorkTreeKind;
+import com.bifos.assistant.worktree.domain.type.WorkTreeStepKind;
+import com.bifos.assistant.worktree.domain.type.WorkTreeWait;
+import com.bifos.assistant.worktree.presentation.WorkTreeController;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+class WorkTreeControllerTest {
+    private static final CurrentUser MEMBER = new CurrentUser(7L, "member@example.com", "사용자", 1L, UserRole.MEMBER);
+    private static final UUID ROOM = UUID.fromString("019a0000-0000-7000-8000-000000000001");
+    private static final UUID ACTION = UUID.fromString("019a0000-0000-7000-8000-000000000002");
+
+    private final WorkTreeService service = mock(WorkTreeService.class);
+    private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new WorkTreeController(service, currentUser))
+        .setControllerAdvice(new GlobalExceptionHandler())
+        .build();
+
+
+    @Test
+    @DisplayName("웹 토큰의 사용자로 읽고 대기와 진행 중 작업을 계약의 칸 이름(now.wait 포함)으로 낸다")
+    void returnsContractFields() throws Exception {
+        when(currentUser.require()).thenReturn(MEMBER);
+        WorkTreeItem approval = new WorkTreeItem("approval:" + ACTION, WorkTreeKind.APPROVAL, WorkTreeColumn.WAITING, "메일 보내기", null,
+            Instant.parse("2026-12-04T01:00:00Z"),
+            new WorkTreeNow(WorkTreeWait.APPROVAL, null, "메일 보내기", null, null, null, null, "not_executable"),
+            List.of(new WorkTreeStep(WorkTreeStepKind.APPROVAL, "a@example.com", null, "REJECTED", null, null, ACTION, "not_executable", true,
+                null, false)),
+            new ChatPlace(ROOM, 41L, null, null), false, false, List.of());
+        WorkTreeItem running = new WorkTreeItem("task:42", WorkTreeKind.TASK, WorkTreeColumn.RUNNING, null, null,
+            Instant.parse("2026-12-04T02:00:00Z"), new WorkTreeNow(null, null, null, null, 2, 5, null, null), List.of(), null, true, false,
+            List.of());
+        when(service.of(MEMBER)).thenReturn(new WorkTreeView(List.of(approval), List.of(running)));
+
+        mvc.perform(get("/api/v1/work-tree"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.waiting[0].key").value("approval:" + ACTION))
+            .andExpect(jsonPath("$.waiting[0].kind").value("APPROVAL"))
+            .andExpect(jsonPath("$.waiting[0].column").value("WAITING"))
+            .andExpect(jsonPath("$.waiting[0].now.wait").value("APPROVAL"))
+            .andExpect(jsonPath("$.waiting[0].now.refusal").value("not_executable"))
+            .andExpect(jsonPath("$.waiting[0].steps[0].actionId").value(ACTION.toString()))
+            .andExpect(jsonPath("$.waiting[0].steps[0].retry").value(true))
+            .andExpect(jsonPath("$.waiting[0].chat.conversationId").value(ROOM.toString()))
+            .andExpect(jsonPath("$.waiting[0].files").isArray())
+            .andExpect(jsonPath("$.running[0].key").value("task:42"))
+            .andExpect(jsonPath("$.running[0].now.done").value(2))
+            .andExpect(jsonPath("$.running[0].now.total").value(5))
+            .andExpect(jsonPath("$.running[0].elsewhere").value(true));
+        verify(service).of(MEMBER);
+    }
+}

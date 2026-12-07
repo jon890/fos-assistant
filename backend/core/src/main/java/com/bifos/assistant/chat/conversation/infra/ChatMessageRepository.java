@@ -109,6 +109,10 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     Optional<ChatMessage> findFirstByConversationIdAndRoleOrderByIdAsc(Long conversationId, MessageRole role);
 
 
+    /** 대화에서 그 시각 이후에 저장된 그 역할의 메시지를 번호 순으로 읽는다. 작업 보드가 최근 24시간 답의 선택 카드를 고른다. */
+    List<ChatMessage> findByConversationIdAndRoleAndCreatedAtGreaterThanEqualOrderByIdAsc(Long conversationId, MessageRole role, Instant since);
+
+
     /** 대화에서 그 번호 뒤에 그 역할이 처음 남긴 메시지를 읽는다. 결과 도착 알림 줄 뒤의 첫 답을 찾는다. */
     Optional<ChatMessage> findFirstByConversationIdAndIdGreaterThanAndRoleOrderByIdAsc(Long conversationId, Long afterId, MessageRole role);
 
