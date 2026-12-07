@@ -106,6 +106,8 @@ test("목록에서 기억을 눌러 열고 고치고 지운다", async ({ page }
     await expectNoHorizontalOverflow(page);
 
     await row.getByRole("button", { name: "고치기" }).click();
+    // 자동 보관 허락은 없어졌다. 정비 규칙에 걸린 기억은 정비 작업이 바로 보관한다(기억 저장 기준 스펙 REQ7)
+    await expect(row.getByLabel("자동 보관 허락")).toHaveCount(0);
     await row.getByLabel("내용").fill("국수는 맵지 않게 먹는다.");
     await row.getByLabel("답을 만들 때 항상 함께 넣기").check();
     await row.getByRole("button", { name: "저장" }).click();
@@ -278,6 +280,18 @@ test("남은 제안이 와도 검토할 기억 절과 머리의 미처리 수, �
   );
   await expect(page.getByTestId("memory-proposal-count")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "받아들이기" })).toHaveCount(0);
+});
+
+test("옛 자동 보관 허락 값이 와도 정비 후보 절과 자동 보관 허락 표시가 없다", async ({
+  page,
+}) => {
+  // 정비 후보 확인은 없어졌고 규칙에 걸린 기억은 바로 보관된다(기억 저장 기준 스펙 REQ7)
+  await showStubMemories(page, () => [
+    stub(912, "옛 표시가 있던 기억", { archivable: true }),
+  ]);
+  await expect(memoryRow(page, "옛 표시가 있던 기억")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "정비 후보" })).toHaveCount(0);
+  await expect(page.getByText("자동 보관 허락")).toHaveCount(0);
 });
 
 test("기억을 고치지 못하면 닫지 않고 오류를 보인다", async ({ page }) => {
@@ -634,4 +648,39 @@ test("출처별 지우기를 되돌렸는데 서버가 하나도 되돌리지 �
     "이제는 되돌릴 수 없어요",
   );
   await expect(section).not.toContainText("되돌렸어요");
+});
+
+test("memory 주소 값이 가리키는 기억을 펼치고 화면에 보인다", async ({
+  page,
+}) => {
+  const titles: string[] = [];
+  let target = 0;
+  // 목표 줄이 처음 화면 밖에 있도록 새 기억을 위쪽에 쌓는다.
+  const stamp = `${Date.now()} ${Math.random()}`;
+  const first = `열기 대상 ${stamp}`;
+  target = (
+    await createMemory(page, {
+      scope: "USER",
+      title: first,
+      content: "주소로 열린 본문",
+    })
+  ).id;
+  titles.push(first);
+  for (let index = 0; index < 12; index += 1) {
+    const title = `열기 채움 ${index} ${stamp}`;
+    await createMemory(page, { scope: "USER", title, content: "채움" });
+    titles.push(title);
+  }
+  try {
+    await page.goto(`/memory?memory=${target}`);
+    const row = memoryRow(page, first);
+    await expect(row.getByRole("button", { name: first })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await expect(row).toContainText("주소로 열린 본문");
+    await expect(row).toBeInViewport();
+  } finally {
+    await cleanupMemories(page, titles);
+  }
 });
