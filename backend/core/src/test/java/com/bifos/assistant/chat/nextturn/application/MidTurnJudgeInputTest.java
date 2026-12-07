@@ -3,6 +3,7 @@ package com.bifos.assistant.chat.nextturn.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.ReplyRef;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -23,6 +24,15 @@ class MidTurnJudgeInputTest {
         ChatMessage question = ChatMessage.fromUser(1L, 2L, "노트북 찾아 줘", NOW);
 
         assertThat(MidTurnJudgeInput.questionText(question)).isEqualTo("노트북 찾아 줘");
+    }
+
+
+    @Test
+    @DisplayName("답이 끝난 뒤 고른 질문 카드 선택지처럼 조각 정보 없이 다른 메시지를 가리킨 질문은 통째로 감싼다")
+    void replyWithoutPartsIsWrapped() {
+        ChatMessage question = ChatMessage.fromUser(1L, 2L, "선택지 글", NOW).replyTo(new ReplyRef(9L, null, null));
+
+        assertThat(MidTurnJudgeInput.questionText(question)).isEqualTo(ExternalData.wrap("선택지 글"));
     }
 
 

@@ -79,13 +79,15 @@ class MidTurnJudgeInput {
 
     /**
      * 질문 글이다. 대기 글로 연 차례면 글마다 나눠, 입력창 글이 아닌 조각(가리킨 메시지가 있는 질문 카드 답, [이어 하기] 글)을 감싼다. 경계가 맞지
-     * 않으면 그런 조각이 하나라도 있을 때 통째로 감싼다.
+     * 않으면 그런 조각이 하나라도 있을 때 통째로 감싼다. 조각 정보가 없어도 질문이 다른 메시지를 가리키면(답이 끝난 뒤 고른 질문 카드 선택지는 대기 줄을
+     * 거치지 않아 메시지 단위의 가리킨 번호만 있다) 통째로 감싼다.
      */
     static String questionText(ChatMessage question) {
         SentParts sent = question.sentParts();
         String content = question.content();
         if (sent == null || sent.parts().stream().noneMatch(MidTurnJudgeInput::foreign)) {
-            return clip(content, REQUEST_LIMIT);
+            String text = clip(content, REQUEST_LIMIT);
+            return question.reply() != null ? ExternalData.wrap(text) : text;
         }
         List<SentParts.PartReply> bubbles = sent.bubbles(content);
         if (bubbles.size() != sent.parts().size()) {
