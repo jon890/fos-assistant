@@ -193,7 +193,11 @@ function ViewerActions({
         <Link
           href={`/files?item=${image.vaultItemId}`}
           replace
-          onClick={forgetPhoto}
+          onClick={(event) => {
+            // 새 탭으로 열면 이 화면에 남으므로 보기를 잊지 않는다.
+            if (!event.metaKey && !event.ctrlKey && !event.shiftKey)
+              forgetPhoto();
+          }}
           className="px-1 text-xs underline underline-offset-4"
         >
           내 파일에서 보기
