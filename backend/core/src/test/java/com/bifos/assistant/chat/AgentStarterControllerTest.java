@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -54,6 +55,7 @@ class AgentStarterControllerTest {
             .thenReturn(new StarterSuggestions(List.of("일정 정리해 줘", "장보기 목록 만들어 줘"), StarterStatus.READY));
 
         mvc.perform(get("/api/v1/agents/dad/starters"))
+            .andExpect(matchesContract("agent"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("READY"))
             .andExpect(jsonPath("$.prompts.length()").value(2))
@@ -70,6 +72,7 @@ class AgentStarterControllerTest {
         when(starters.read(DAD, "dad")).thenReturn(new StarterSuggestions(List.of(), StarterStatus.GENERATING));
 
         mvc.perform(get("/api/v1/agents/dad/starters"))
+            .andExpect(matchesContract("agent"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("GENERATING"))
             .andExpect(jsonPath("$.prompts").isArray())

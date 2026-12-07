@@ -1,5 +1,6 @@
 package com.bifos.assistant.agent;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -54,6 +55,7 @@ class AgentPersonaControllerTest {
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
         new AgentPersonaController(new PersonaService(new AgentService(agents), dashboard), currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
+        .alwaysExpect(matchesContract("agent"))
         .build();
 
 

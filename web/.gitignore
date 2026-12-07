@@ -1,2 +1,3 @@
 packages/*/node_modules/
 /src/lib/contracts/generated/
+/packages/shared/build/contracts/

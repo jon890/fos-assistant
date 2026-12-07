@@ -1,6 +1,10 @@
 package com.bifos.assistant.worklog;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -36,7 +40,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -63,6 +71,8 @@ class WorkLogQueryTest {
     private TestClock clock;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private WebApplicationContext context;
 
     private final HttpClient http = HttpClient.newHttpClient();
     private AppUser owner;
@@ -76,6 +86,31 @@ class WorkLogQueryTest {
         other = user(UserRole.MEMBER);
         admin = user(UserRole.ADMIN);
         clock.set(Instant.parse("2026-12-04T04:00:00.123456Z"));
+    }
+
+
+    @Test
+    @DisplayName("작업 기록 목록과 전체·잘린 원문, 본문 없는 원문 404가 계약을 따른다")
+    void workLogResponsesMatchContract() throws Exception {
+        WorkLog full = record(owner, 12L, null, WorkLogKind.SHELL, null, null, "{}");
+        WorkLog clipped = record(owner, null, null, WorkLogKind.SHELL, null, null, "가".repeat(30_000));
+        var mvc = MockMvcBuilders.webAppContextSetup(context)
+            .apply(springSecurity())
+            .alwaysExpect(matchesContract("agent"))
+            .build();
+        String authorization = authorization(owner);
+
+        mvc.perform(MockMvcRequestBuilders.get("/api/v1/work-log").header(HttpHeaders.AUTHORIZATION, authorization))
+            .andExpect(status().isOk());
+        for (WorkLog line : new WorkLog[] {full, clipped}) {
+            mvc.perform(MockMvcRequestBuilders.get("/api/v1/work-log/{publicId}/raw", line.publicId())
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isOk());
+        }
+        mvc.perform(MockMvcRequestBuilders.get("/api/v1/work-log/{publicId}/raw", UUID.randomUUID())
+            .header(HttpHeaders.AUTHORIZATION, authorization))
+            .andExpect(status().isNotFound())
+            .andExpect(content().string(""));
     }
 
 
@@ -214,9 +249,14 @@ class WorkLogQueryTest {
     private HttpResponse<String> get(AppUser user, String suffix) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/work-log" + suffix));
         if (user != null) {
-            String jwt = Jwts.builder().subject(user.email()).expiration(Date.from(Instant.now().plusSeconds(60))).signWith(KEY).compact();
-            request.header("Authorization", "Bearer " + jwt);
+            request.header(HttpHeaders.AUTHORIZATION, authorization(user));
         }
         return http.send(request.GET().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+
+    private String authorization(AppUser user) {
+        String jwt = Jwts.builder().subject(user.email()).expiration(Date.from(Instant.now().plusSeconds(60))).signWith(KEY).compact();
+        return "Bearer " + jwt;
     }
 }
