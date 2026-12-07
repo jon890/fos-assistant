@@ -1319,6 +1319,13 @@ action을 지우면 실행 내용도 지운다.
 - 옛 `attention_control`, `attention_event` 의 값은 `event_key` 가 `legacy:attention_control:<번호>`, `legacy:attention_event:<번호>` 인 줄로 복사했고 두 테이블은 지웠다. 이관한 줄은 `subject_type` 이 `ATTENTION_ITEM` 이고 판정(`attention`)과 신선도는 옮기지 않았다
 - 지금 화면의 사건은 reaction replay 읽기 모델에 싣지 않는다
 
+맡길 일 탭의 하다 만 일 카드도 이 표의 사건이다. 뜻은 [맡길 일 목록 설계](../../docs/features/agent/task-catalog/design.md) 의 "숨기기와 시작 기록(PR3)" 이 갖는다.
+
+- `subject_type` 은 `TASK_CATALOG_STOP`, `subject_key` 는 멈춤 열쇠마다 `task_catalog_stop:<멈춤 열쇠>`(`action:<공개 번호>`, `ask:<메시지 번호>`, `question:<실행 번호>`), `card_key` 는 `TASK_CATALOG` 다. `conversation_id` 는 그 일의 대화라 대화를 지우면 함께 지운다
+- 숨기기는 `DISMISSED`(`TASK_CATALOG_HIDE`), 탭의 다시 시킴은 `DISMISSED`(`TASK_CATALOG_RESUME`), 되돌리기와 다시 시킴 취소는 `RESTORED`(`TASK_CATALOG_RESTORE`)다. 다시 시키려고 닫거나 그만둔 멈춤은 카드 열쇠 없는 `ACTED`(`TASK_CATALOG_RELEASE`)이고 8일 안의 것만 읽는다
+- `subject_version` 은 한 번에 숨기거나 다시 시킨 일의 대표 멈춤 열쇠다. 되돌리기가 이 값으로 같은 일의 열쇠를 찾는다
+- 지금 화면의 판정은 모르는 카드 열쇠를 읽지 않아 이 사건을 보지 않는다. reaction replay 읽기 모델에도 넣지 않는다
+
 정비 사건(`MAINTENANCE_PROPOSED`, `MAINTENANCE_CONFIRMED`, `MAINTENANCE_DENIED`)은 같은 표에 남는다([`docs/features/memory/memory/flow.md`](../../docs/features/memory/memory/flow.md) 의 "정비 루프"). 열쇠는 `memory:<번호>`, 동작 종류(`ARCHIVE`, `DEDUP`)는 `reason_code`, 그때의 revision 번호는 `subject_version` 이다.
 `detail`(JSON, 비어 있을 수 있음)이 후보 사건의 규칙 버전, 모드(`PROPOSE`), 그때의 신호 값과 확인 사건이 확인한 후보 사건의 번호를 담는다. 정비 사건이 아닌 줄은 비어 있다. 제목과 본문은 담지 않는다.
 
