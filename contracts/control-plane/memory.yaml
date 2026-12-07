@@ -811,7 +811,7 @@ components:
         content: { type: string }
         changedAt: { type: string, format: date-time }
         changedBy: { type: string, nullable: true, description: 공용 파일에서는 원문을 교체한 관리자이며 개인 요령에서는 null }
-        deployed: { type: boolean, description: 공용 파일에서 배포가 원문을 바꾼 줄이면 참이다. 개인 요령에서는 늘 거짓이다 }
+        deployed: { type: boolean, description: 공용 파일 이력에만 온다. 배포가 원문을 바꾼 줄이면 참이고 changedBy 는 null 이다 }
     MaintenanceReviewRequest:
       type: object
       properties:
