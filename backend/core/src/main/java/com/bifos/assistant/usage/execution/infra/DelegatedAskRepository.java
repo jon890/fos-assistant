@@ -38,6 +38,7 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
     /** 이 사용자가 아직 답하지 않은 질문 가운데 아침 알림을 기다리는 것이다. */
     @Query(value = """
             select e.id from agent_execution e join delegated_subtask s on e.subtask_id = s.id
+            join conversation c on c.id = e.conversation_id and c.user_id = e.user_id and c.deleted_at is null
             where e.user_id = :userId and e.asked_at >= s.queued_at and e.ask_notified_at is null
                 and e.ask_answered_at is null and e.ask_text is not null
                 and s.status in ('RUNNING', 'WAITING', 'PAUSED', 'BROWSER_WAIT')
@@ -60,7 +61,7 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
             select e.id as executionId, e.userId as userId, e.conversationId as conversationId, e.subtaskId as subtaskId,
                    p.subtaskId as parentSubtaskId, e.parentExecutionId as parentExecutionId, e.agentId as agentId,
                    e.hermesSessionId as hermesSessionId, e.ask.text as text, e.ask.keyId as keyId,
-                   e.ask.askedAt as askedAt, e.ask.answeredAt as answeredAt
+                   e.ask.askedAt as askedAt, e.ask.notifiedAt as notifiedAt, e.ask.answeredAt as answeredAt
             from AgentExecution e left join AgentExecution p on p.id = e.parentExecutionId
             where e.subtaskId = :subtaskId and e.ask.askedAt is not null
             order by e.ask.askedAt, e.id
@@ -73,7 +74,7 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
             select e.id as executionId, e.userId as userId, e.conversationId as conversationId, e.subtaskId as subtaskId,
                    p.subtaskId as parentSubtaskId, e.parentExecutionId as parentExecutionId, e.agentId as agentId,
                    e.hermesSessionId as hermesSessionId, e.ask.text as text, e.ask.keyId as keyId,
-                   e.ask.askedAt as askedAt, e.ask.answeredAt as answeredAt
+                   e.ask.askedAt as askedAt, e.ask.notifiedAt as notifiedAt, e.ask.answeredAt as answeredAt
             from AgentExecution e left join AgentExecution p on p.id = e.parentExecutionId
             where e.id in (:ids) and e.ask.askedAt is not null
             order by e.ask.askedAt, e.id

@@ -8,8 +8,12 @@ import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
+import com.bifos.assistant.usage.execution.infra.DelegatedAskRow;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -31,6 +35,7 @@ class DeferredAskNotices {
         if (!policy.briefingPushAllowed(userId, now)) {
             return;
         }
+        Instant notifiedAt = now.truncatedTo(ChronoUnit.MICROS);
         limiter.underUserLock(userId, () -> transactions.execute(status -> {
             List<Long> pending = asks.pendingNotices(userId);
             if (pending.isEmpty()) {
@@ -38,15 +43,36 @@ class DeferredAskNotices {
             }
             var first = asks.findByIds(pending).getFirst();
             conversations.findByIdAndUserIdAndDeletedAtIsNull(first.getConversationId(), userId).ifPresent(conversation -> {
-                List<Long> claimed = pending.stream().filter(id -> asks.markNotified(id, now) == 1).toList();
-                if (!claimed.isEmpty()) {
+                long claimed = pending.stream().filter(id -> asks.markNotified(id, notifiedAt) == 1).count();
+                if (claimed > 0) {
                     notifications.notifyOnce(userId, NotificationKind.DELEGATED_QUESTION, "맡긴 일에 답이 필요해요",
-                        "밤사이 맡긴 일이 물어볼 게 " + claimed.size() + "건 있어요",
+                        "밤사이 맡긴 일이 물어볼 게 " + claimed + "건 있어요",
                         new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.publicId()),
-                        DelegatedAsks.sourceOf(claimed.getFirst()));
+                        sourceOf(userId, notifiedAt));
                 }
             });
             return null;
         }));
+    }
+
+
+    /** 바로 알렸으면 질문과 알림 시각이 같다. 미룬 질문은 같은 시각에 알린 묶음을 읽음으로 바꾼다. */
+    void resolve(Long userId, DelegatedAskRow row) {
+        Instant notifiedAt = row.getNotifiedAt();
+        UUID source = notifiedAt != null && notifiedAt.isAfter(row.getAskedAt())
+            ? sourceOf(userId, notifiedAt)
+            : individualSource(row.getExecutionId());
+        notifications.resolve(userId, NotificationKind.DELEGATED_QUESTION, source);
+    }
+
+
+    /** 실행의 번호로 바로 보내는 질문 알림의 원인 번호를 만든다. */
+    static UUID individualSource(Long executionId) {
+        return UUID.nameUUIDFromBytes(("delegated-ask:" + executionId).getBytes(StandardCharsets.UTF_8));
+    }
+
+
+    private static UUID sourceOf(Long userId, Instant notifiedAt) {
+        return UUID.nameUUIDFromBytes(("deferred-delegated-ask:" + userId + ":" + notifiedAt).getBytes(StandardCharsets.UTF_8));
     }
 }

@@ -45,5 +45,8 @@ public interface DelegatedAskRow {
     Instant getAskedAt();
 
 
+    Instant getNotifiedAt();
+
+
     Instant getAnsweredAt();
 }

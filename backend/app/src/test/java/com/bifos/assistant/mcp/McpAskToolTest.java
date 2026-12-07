@@ -264,7 +264,7 @@ class McpAskToolTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    @DisplayName("6시 브리핑이 끝나거나 멈춰도 질문 둘이 남고 7시 훑기에서 한 번만 알린다")
+    @DisplayName("6시 브리핑이 끝나거나 멈춰도 질문이 남고, 7시에 열린 대화의 질문만 묶어 알린 뒤 어느 질문에 답해도 읽음이 된다")
     void endedBriefingKeepsQuestionsAndBatchesNotices(boolean stopped) throws Exception {
         Instant seven = Instant.parse("2026-12-06T22:00:00Z");
         Instant six = seven.minusSeconds(3600);
@@ -273,21 +273,24 @@ class McpAskToolTest {
         Long agentId = agents.findByCode(TARGET_CODE).orElseThrow().id();
         Conversation conversation = conversations.save(Conversation.startedBy(user.id(), "브리핑", agentId, six));
         AgentExecution root = McpCallSigner.running(executions, user.id(), conversation.id(), SHARED, McpCallSigner.newRoot());
-        ProactiveCheck check = ProactiveCheck.started(user.id(), agentId, conversation.id(), CheckTrigger.BRIEFING, true, six);
-        check.attachRoot(root.id(), root.hermesSessionId());
-        check = checks.save(check);
+        ProactiveCheck check = briefingCheck(agentId, root, six);
+        Conversation deleted = conversations.save(Conversation.startedBy(user.id(), "사라질 브리핑", agentId, six));
+        AgentExecution deletedRoot = McpCallSigner.running(executions, user.id(), deleted.id(), SHARED, McpCallSigner.newRoot());
+        ProactiveCheck deletedCheck = briefingCheck(agentId, deletedRoot, six);
+        AgentExecution deletedChild = backgroundChild(deleted, deletedRoot);
         AgentExecution first = backgroundChild(conversation, root);
         AgentExecution second = backgroundChild(conversation, root);
         AgentExecution withoutAsk = backgroundChild(conversation, root);
         jdbc.update("UPDATE agent_execution SET hermes_run_id = ? WHERE id = ?", "briefing-without-question", withoutAsk.id());
         AgentExecution ordinary = backgroundChild(conversation, null);
-        List<AgentExecution> children = List.of(first, second, ordinary);
+        List<AgentExecution> children = List.of(deletedChild, first, second, ordinary);
         try {
             for (AgentExecution child : children) {
                 assertThat(text(call("ask_user", cardArguments(), targetToken, child.hermesSessionId(), child.hermesSessionId())))
                     .contains("질문을 올렸다");
             }
             assertThat(questionNotices()).as("브리핑 밖의 질문만 바로 알린다").isEqualTo(1);
+            jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(six), deleted.id());
             JsonNode status = result(call("agent_status", json.createObjectNode().put("execution_id", first.id()),
                 sharedToken, root.hermesSessionId(), root.hermesSessionId()));
             assertThat(status.path("ask").asString()).isEqualTo("질문 대기");
@@ -322,19 +325,34 @@ class McpAskToolTest {
             scheduler.sweepOnce();
             assertThat(questionNotices()).isEqualTo(1);
 
+            Long secondSubtaskId = executions.findById(second.id()).orElseThrow().subtaskId();
+            var beforeNotice = asks.find(secondSubtaskId, second.id()).orElseThrow();
             clock.set(seven);
             scheduler.sweepOnce();
             scheduler.sweepOnce();
             assertThat(questionNotices()).as("미룬 질문 둘은 하나로 묶는다").isEqualTo(2);
-            assertThat(subtasks.findAll()).allSatisfy(row -> assertThat(row.status()).isEqualTo(SubtaskStatus.PAUSED));
+            assertThat(subtasks.findAll()).filteredOn(row -> conversation.id().equals(row.conversationId()))
+                .hasSize(3).allSatisfy(row -> assertThat(row.status()).isEqualTo(SubtaskStatus.PAUSED));
+            assertThat(asks.find(secondSubtaskId, second.id()).orElseThrow().getNotifiedAt()).isEqualTo(seven);
+            asks.answer(user.id(), beforeNotice, asks.content(beforeNotice).orElseThrow().answered(List.of(List.of("국민카드"))));
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE user_id = ? AND kind = 'DELEGATED_QUESTION' AND read_at IS NULL",
+                Long.class, user.id())).as("둘째 질문에 답하면 묶은 알림만 읽음이 된다").isEqualTo(1);
         } finally {
             for (AgentExecution child : children) {
                 jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", child.id());
             }
             jdbc.update("UPDATE agent_execution SET status = 'CANCELLED' WHERE id = ?", withoutAsk.id());
             checks.deleteById(check.id());
+            checks.deleteById(deletedCheck.id());
             clock.set(before);
         }
+    }
+
+
+    private ProactiveCheck briefingCheck(Long agentId, AgentExecution root, Instant at) {
+        ProactiveCheck check = ProactiveCheck.started(user.id(), agentId, root.conversationId(), CheckTrigger.BRIEFING, true, at);
+        check.attachRoot(root.id(), root.hermesSessionId());
+        return checks.save(check);
     }
 
 

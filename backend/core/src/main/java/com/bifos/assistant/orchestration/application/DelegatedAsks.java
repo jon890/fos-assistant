@@ -33,7 +33,6 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
 import com.bifos.assistant.usage.execution.infra.DelegatedAskRow;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -45,7 +44,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -91,6 +89,7 @@ public class DelegatedAsks implements WaitingAsksSource {
     private final CheckNotificationPolicy notificationPolicy;
     private final AskedWorkPromotion promotion;
     private final ResultDeliveryReads resultDeliveries;
+    private final DeferredAskNotices deferredNotices;
 
 
     /** 같은 사용자 잠금의 한 트랜잭션에서 질문 자격을 확인하고 질문과 알림을 적는다. */
@@ -378,7 +377,8 @@ public class DelegatedAsks implements WaitingAsksSource {
             if (asks.answer(row.getExecutionId(), sealed.text(), sealed.keyId(), now()) == 0) {
                 throw new ApiException(ErrorCode.ASK_ALREADY_ANSWERED, "this question is already answered");
             }
-            notifications.resolve(row.getUserId(), NotificationKind.DELEGATED_QUESTION, sourceOf(row.getExecutionId()));
+            // 답 요청이 질문을 읽은 뒤 아침 훑기가 알림을 만들었을 수 있다.
+            deferredNotices.resolve(userId, asks.findByIds(List.of(row.getExecutionId())).getFirst());
             return null;
         }));
     }
@@ -396,13 +396,7 @@ public class DelegatedAsks implements WaitingAsksSource {
         }
         asks.findBySubtask(subtaskId).stream()
             .filter(row -> row.getAnsweredAt() == null && (subtask.status().terminal() || stale(row, subtask.queuedAt())))
-            .forEach(row -> notifications.resolve(userId, NotificationKind.DELEGATED_QUESTION, sourceOf(row.getExecutionId())));
-    }
-
-
-    /** 질문 알림의 원인 번호다. 실행에 공개 번호가 없어 이름 기반 UUID 로 만든다. */
-    static UUID sourceOf(Long executionId) {
-        return UUID.nameUUIDFromBytes(("delegated-ask:" + executionId).getBytes(StandardCharsets.UTF_8));
+            .forEach(row -> deferredNotices.resolve(userId, row));
     }
 
 
@@ -452,7 +446,7 @@ public class DelegatedAsks implements WaitingAsksSource {
             String title = agents.findById(execution.agentId()).map(Agent::name).orElse("맡은 에이전트");
             notifications.notifyOnce(execution.userId(), NotificationKind.DELEGATED_QUESTION, title,
                 content.questions().getFirst().title(), new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.publicId()),
-                sourceOf(execution.id()));
+                DeferredAskNotices.individualSource(execution.id()));
             asks.markNotified(execution.id(), now);
         });
     }
