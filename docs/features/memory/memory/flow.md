@@ -1,6 +1,6 @@
 # 기억 흐름
 
-질문이 오면 기억을 골라 실행에 넣고, 에이전트가 본문을 읽고 새 사실을 남기며, 사람이 대화와 기억 화면에서 고치고 지우고, 정비 작업이 후보를 만들 때까지의 흐름이다.
+질문이 오면 기억을 골라 실행에 넣고, 에이전트가 본문을 읽고 새 사실을 남기며, 사람이 대화와 기억 화면에서 고치고 지우고, 정비 작업이 규칙에 걸린 문서를 보관할 때까지의 흐름이다.
 
 대조: 2026-12-07 (main bf1f84315)
 
@@ -27,7 +27,7 @@ flowchart TD
   shown[답 아래 기억했어요와 되돌리기, 작업 과정의 기억 줄]:::web
   forget[사용자가 지우라고 하면 memory_forget 이 지우기 대기로 둔다]:::cp
   page[기억 화면에서 보고 고치고 지운다]:::web
-  maint[하루 한 번 정비 루프가 후보만 남긴다]:::cp
+  maint[하루 한 번 정비 루프가 규칙에 걸린 문서를 보관한다]:::cp
 
   ask --> assemble --> run --> need
   need -- 예 --> search --> read --> remember
@@ -122,9 +122,7 @@ flowchart TD
 - 풀지 못한 기억(`unreadable`)은 펼쳐도 「이 기억은 지금 읽지 못해요.」 만 보이고 「고치기」 가 없다
 - 에이전트가 남긴 줄은 남긴 에이전트를 보인다. 이름을 보일지는 서버가 정한다(아래 「범위와 조립」)
 - 출처 표시가 있는 기억과 문서 줄은 짧은 표시에 "메일이나 웹을 읽은 대화에서 기억함", "사람이 묻지 않은 실행에서 기억함", "기억 정리에서 바뀜" 을 종류마다 한 번 보인다. 펼치면 "어디서 알았는지" 에 표시마다 때와 링크를 보인다. 기본 대화방은 "대화 보기"(`/chat/<공개 식별자>`), 지난 대화는 "실행 기록 보기"(`/executions/<실행 번호>`)로 열고, 열 수 없는 대화는 링크가 없다(아래 "출처 표시"). 코드는 `components/memory/memory-provenance.tsx` 가 갖는다
-- 줄에 「자동 보관 허락」 표시(`archivable`)를 보이고, 고칠 수 있는 사람이 「고치기」 에서 켜고 끈다. 목록에서 `PATCH /api/v1/memories/{id}` 의 선택 칸 `archivable` 로 보낸다. 없으면 지금 값을 그대로 둔다
 - `/memory?memory=<번호>` 로 열면 목록 필터를 "전체" 로 돌리고 그 줄을 펼쳐 스크롤한다. 목록에 없는 번호면 "찾을 수 없는 문서" 를 보인다. "참고한 기억" 의 "틀림" 뒤 링크가 이 주소를 쓴다
-- 목록 위에 "정비 후보" 절을 보인다. 후보가 없으면 그리지 않는다(아래 "정비 루프")
 - `GET /api/v1/memories` 는 기억, 개인 지식 문서, 그룹 기억, 사람의 문서, 항상 넣는 항목을 줄마다 `kind`(`TOPIC`, `GROUP`, `DOCUMENT`, `ALWAYS`), `state`(`ACTIVE`, `ARCHIVED`), `key`, `summary`, `collection`, `merge` 와 함께 낸다. 문서 줄(`kind` 가 `DOCUMENT` 이거나 `collection` 이 `knowledge`)은 영역 이름과 key 를 보이고, 고치기를 누를 때만 문서 API 로 문서를 열어 그 버전 번호와 함께 고친다
 - 펼친 줄은 요약(본문과 같으면 빼고), 본문, 꺼내는 방식, 출처 표시, "이력 보기" 를 보인다. 본문의 `[[key]]` 는 같은 주인의 주제 문서로 가는 `/memory?memory=<번호>` 링크이고 목록에 없는 key 는 "(없는 문서)" 로 보인다
 - "이력 보기" 는 누를 때만 이력을 읽어 최근 버전부터 고치기 전 값과 때를 보인다. 지운 버전은 값 없이 "지움" 과 지운 때만 보인다
@@ -323,11 +321,10 @@ flowchart TD
 도구 정의와 입력 스키마, 값 검사, 결과 글과 `isError` 는 `McpMemoryRemember` 가 갖는다.
 
 - 사용자와 범위를 인자로 받지 않는다. 주인은 origin 실행의 사용자이고 범위는 늘 `USER` 다. 「사용자가 요청했다」 같은 인자도 없다
-- 옛 인자 `evidence`, `sensitive`, `propose_only` 는 도구 정의에 없고, 오면 모양만 보고 버린다. 옛 스킬과 옛 도구 정의를 기억하는 모델이 인자 오류를 받지 않게 한다
+- 옛 인자 `evidence`, `sensitive`, `propose_only`, `archivable` 은 도구 정의에 없고, 오면 모양만 보고 버린다. 옛 스킬과 옛 도구 정의를 기억하는 모델이 인자 오류를 받지 않게 한다
 - `memory_id` 는 같은 사실을 고칠 기존 항목 번호이고, 지시문의 요약 구역이나 색인에 있는 번호다. 그 항목의 본문을 바로 고친다
 - `summary` 는 요약 구역에 들 한 줄 요약이고 200자까지다. 새 항목이면 주지 않을 때 요약이 없다. `memory_id` 로 고칠 때 주지 않으면 지금 요약을 두고, 빈 글이면 지운다. 본문과 요약이 모두 같으면 "이미 안다" 다. 같은 제목과 본문의 기존 항목은 요약이 달라도 같은 사실로 본다
 - `replaces` 는 새 항목이 대신할 옛 항목 번호 1~10개다. 아래 "합치기" 가 갖는다. `memory_id` 와 함께 주거나(하루 정리 트리는 예외, 아래 "하루 정리") 빈 배열, 중복, 정수가 아닌 값이면 `-32602` 다(`McpDtos.MemoryRememberArguments.validReplaces`)
-- `archivable` 은 자동 보관 허락 표시(`memory.archivable`)이고 기본은 거짓이다. 새 항목을 만들 때만 적고, `memory_id` 로 기존 항목을 고칠 때는 그 항목의 값을 바꾸지 않는다. 정비 루프가 이 값을 읽는다([ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md)). 지시는 이 인자를 더 쓰라고 하지 않는다
 - 새 항목의 꺼내는 방식은 `SEARCH` 로 고정한다. `ALWAYS` 는 사람이 `/memory` 에서 켠다. 고치기는 그 항목의 꺼내는 방식을 그대로 둔다
 - 제목, 요약, 본문에 비밀값(신분번호, 계좌와 카드 번호, 비밀번호와 PIN)이 있으면 저장하지 않고 `isError` 없이 `status=secret_refused` 로 시작하는 결과 글을 돌려준다. 기록 상한에 세지 않는다. 모양은 `MemorySecrets` 가 갖고, 전화번호, 주소, 회원번호는 걸리지 않는다
 - 먼저 살펴보기 트리에서는 받지 않는다. 결과 글은 "먼저 살펴보기는 기억을 쓰지 않는다." 다
@@ -400,13 +397,14 @@ flowchart TD
 
 - 실행기는 `proactive.organize` 의 `MemoryOrganizeRunner` 이고 기억 쪽 일은 `MemoryOrganizing` 이 한다. 설정 `assistant.memory-organize.enabled` 가 참일 때만 돈다(기본 거짓). fos-ctx 가 바깥 안전 목록 도구를 묻는 버전(1.29.0)으로 배포된 뒤 켠다
 - 한 시간마다 한 차례다. 도는 정리가 없을 때만 정리가 필요한 collection 하나를 골라 코드 단계를 돌리고 기본 비서로 살펴보기 계기 `MEMORY_ORGANIZE` 를 새 점검 자리에서 연다. `proactive_check.target_collection` 에 그 collection 을 둔다. 자리를 닫으면 대화 정리가 그 Hermes session 을 지운다
-- 정리가 필요한 때: 남은 제안이 있다, 마지막 성공 뒤 바뀐 문서가 있다, 한 번도 정리하지 않았다, 마지막 성공 날에 하루 상한을 다 썼다. 그날 성공했거나 실패가 세 번이면 그날은 더 열지 않는다. 그날 하루 상한을 다 쓴 사용자는 더 열지 않는다. 판정 plugin 이 없거나 바쁜 사용자는 건너뛴다
+- 정리가 필요한 때: 남은 제안이 있다, 쓰는 중인 주제 문서가 있다(날짜에 따라 끝나는 일과 지난 마감을 보려고 날마다 연다), 마지막 성공 뒤 바뀐 문서가 있다, 한 번도 정리하지 않았다, 마지막 성공 날에 하루 상한을 다 썼다. 그날 성공했거나 실패가 세 번이면 그날은 더 열지 않는다. 그날 하루 상한을 다 쓴 사용자는 더 열지 않는다. 판정 plugin 이 없거나 바쁜 사용자는 건너뛴다
 - 코드 단계는 비밀값 자리를 `[지움]` 으로 바꾸고(남는 내용이 없으면 줄을 지운다) 거절 줄과 옛 대체 줄을 지운다. 바꾸거나 지운 줄의 모든 버전 값을 지우고 바뀐 까닭에 `organize:secret`, `organize:rejected`, `organize:superseded` 를 적는다
 - 모델 실행의 기억 도구와 조립은 그 collection 하나의 요청자 개인 기억만 다룬다. 기억 도구 다섯(`memory_search`, `memory_read`, `memory_remember`, `knowledge_write`, `knowledge_archive`) 밖의 Control Plane 도구, 플러그인 도구, 내장 도구, 바깥 안전 목록 도구는 막힌다
 - 쓰기는 출처가 있어야 한다. 새 문서는 `replaces`, 고치기는 `replaces` 의 고치기 제안 번호가 있어야 하고 아니면 "정리에서는 새 기억을 만들지 않는다" 다. `replaces` 의 남은 제안은 옮긴 뒤 값 없이 바로 지운다(`organize:proposal`). 쓴 문서에는 `CLEANUP` 표시와 옛 문서, 제안에서 이어받은 표시만 붙는다
 - 한 답 상한 대신 그날 그 사용자의 하루 정리가 남긴 합치기와 보관 10개(`MemoryCaptureLimit.ORGANIZE_DAILY_MAX`)를 센다. 제안만 옮긴 기록(`previous_status = PROPOSED`)은 세지 않는다
+- 모델은 같은 주제를 합치고, 남기지 않을 것과 끝난 진행 중인 일, 마감이 지나 더 쓸 일이 없는 문서를 보관한다. 반복하는 일과 마감이 지났어도 진행 중인 일은 남기고, 확실하지 않으면 남긴다. 사람이 되살린 적이 있는 문서(보관이던 버전이 있고 지금 보관이 아닌 문서)는 이 실행의 `knowledge_archive` 가 보관하지 않고 "사람이 되살린 문서라 보관하지 않았다" 를 돌려준다
 - 성공한 정리 뒤 그 collection 의 남은 제안을 지운다(`organize:dropped`). 실패하면 지우지 않는다
-- 그날 더 열 collection 이 없는 사용자에게 바뀐 것이 있으면 기본 대화에 알림 줄 하나("기억을 정리했어요", 보관뿐이면 "기억 n개를 보관했어요")와 `/memory` 링크를 남긴다
+- 그날 더 열 collection 이 없는 사용자에게 바뀐 것이 있으면 기본 대화에 알림 줄 하나("기억을 정리했어요", 보관뿐이면 "기억 n개를 보관했어요")와 `/memory` 링크를 남긴다. 그날 정비 작업의 규칙 보관(`MAINTENANCE_APPLIED`)도 보관 수에 더하고, 하루 정리를 열지 않은 사용자도 규칙 보관이 있으면 받는다
 
 #### 대화에 보이는 것
 
@@ -475,50 +473,40 @@ flowchart TD
 
 ## 정비 루프
 
-하루에 한 번 도는 정비 작업(`MemoryMaintenanceJob`)이 정해진 규칙으로 정비 후보를 만든다. 처음 4주는 **제안 모드**라 후보와 근거만 `decision_feedback_event` 의 정비 사건으로 남기고, 기억의 제목, 본문, 판, 상태, `retrieval`, `archivable` 과 대체 칸을 바꾸지 않는다. LLM 이 기억을 고쳐 쓰지 않는다. 근거는 [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md) 에 있다.
+하루에 한 번 도는 정비 작업(`MemoryMaintenanceJob`)이 정해진 규칙에 걸린 개인 맥락 주제 문서를 **바로 보관한다**. 보관은 꺼내는 방식을 `ARCHIVE` 로 바꾸는 버전 하나이고, 제목, 본문, 요약, 출처 표시는 바꾸지 않는다. 보관한 문서는 실행에서 빠지고 `/memory` 에서 되살릴 수 있다. LLM 이 기억을 고쳐 쓰지 않는다. 근거는 [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md) 의 2026-12-04 개정이고, 규칙의 원본은 [기억 저장 기준 설계](../memory-capture-rules/design.md) 의 "자동 보관(PR3)" 이다.
+
+- 서비스 시간대의 00:05 에 돈다(설정 `assistant.memory.maintenance.cron`). 그날 하루 정리의 첫 차례보다 앞선다
+- 대상은 쓰는 중인 개인 맥락 주제 문서(사용자의 기억 항목과 `knowledge` 지식 문서)다. 그룹 기억과 작업 맥락 층(`task-knowledge`)은 보지 않는다
+- 문서마다 잠가 다시 읽고 따로 저장한다. 규칙이 읽은 뒤 버전이 바뀌었거나, 이미 보관했거나, 풀지 못하거나, 사람이 되살린 적이 있으면(보관이던 버전이 있다) 보관하지 않는다
+- 보관한 버전의 바뀐 까닭은 `maintenance:archive`, `maintenance:dedup` 이다
+- 보관 수는 그날 하루 정리의 알림 줄이 함께 센다(위 "하루 정리")
+- 후보를 사람이 확인하던 정비 후보 화면과 API, 자동 보관 허락 표시(`archivable`)는 없앴다. `memory.archivable` 컬럼은 읽고 쓰지 않고 뒤 PR 이 지운다
 
 ### 사건
 
-새 테이블은 없다. `decision_feedback_event` 에 사건 종류 셋과 JSON 칸 `detail` 하나를 더했다.
+새 테이블은 없다. `decision_feedback_event` 에 정비 사건 종류와 JSON 칸 `detail` 을 둔다.
 
 | 사건 종류 | 주체 | 뜻 |
 | --- | --- | --- |
-| `MAINTENANCE_PROPOSED` | `SYSTEM` | 정비 작업이 후보를 만들었다 |
-| `MAINTENANCE_CONFIRMED` | `USER` | 사람이 후보를 「맞음」 으로 확인했다 |
-| `MAINTENANCE_DENIED` | `USER` | 사람이 후보를 「아님」 으로 확인했다 |
+| `MAINTENANCE_APPLIED` | `SYSTEM` | 정비 작업이 문서를 바로 보관했다 |
+| `MAINTENANCE_PROPOSED` | `SYSTEM` | 옛 제안 모드의 후보. 새로 생기지 않는다 |
+| `MAINTENANCE_CONFIRMED`, `MAINTENANCE_DENIED` | `USER` | 옛 후보 확인. 새로 생기지 않는다 |
 
-- 열쇠는 `memory:<번호>`, 동작 종류(`ARCHIVE`, `DEDUP`)는 `reason_code`, 그때의 revision 번호는 `subject_version` 이다. 제목과 본문은 남기지 않고 화면이 지금 제목을 `memory` 에서 읽는다
-- `detail` 은 후보 사건이면 규칙 버전(`ruleVersion`), 모드(`mode`, 제안 모드는 `PROPOSE`), 그때의 신호 값(`evidence`)이고, 확인 사건이면 확인한 후보 사건의 번호(`candidateId`)다. 신호 값의 이름은 규칙이 정해 규칙이 바뀌어도 스키마는 그대로다
-- 반응을 읽을 때 정비 사건은 읽지 않는다(`FeedbackEventType.marksMemoryUse`). 단계 4 가 `MAINTENANCE_APPLIED`, `MAINTENANCE_REVERTED` 를 더한다
-- 개인 항목의 후보는 주인에게, 그룹 항목의 후보는 그 그룹의 `ADMIN` 마다 하나씩 남긴다. 사건이 사용자의 것이라 `user_id` 가 비지 않게 하려는 배치다. 한 사람이 확인하면 같은 열쇠와 동작의 다른 관리자 후보도 닫힌 것으로 본다
-- 열린 후보는 같은 열쇠와 동작의 `MAINTENANCE_PROPOSED` 뒤에 확인 사건이 없는 것이다. 같은 항목과 동작의 후보가 열려 있으면 항목을 고쳐 revision 번호가 올라도 새 후보를 만들지 않는다. 이미 확인한 후보는 같은 revision 번호로 다시 열리지 않고, 항목을 고쳐 revision 번호가 오르면 다시 후보가 될 수 있다. 두 관리자가 같은 후보를 동시에 확인해도 항목을 잠가 확인 사건이 하나만 남는다
-- 사건은 마지막 사건 뒤 365일이 지나면 보관 기간 정리가 지운다. 기억을 제안한 대화를 지울 때는 같은 열쇠의 정비 사건을 남긴다. 지우면 확인한 후보가 다시 열리고 정밀도 표본이 사라진다
+- 사건은 문서 주인의 것이다. 열쇠는 `memory:<번호>`, 동작 종류(`ARCHIVE`, `DEDUP`)는 `reason_code`, 보관하기 전 버전은 `subject_version` 이다. 제목과 본문은 남기지 않는다
+- `detail` 은 규칙 버전(`ruleVersion`), 모드(`mode`, 바로 보관은 `APPLY`), 그때의 신호 값(`evidence`)이다. 옛 확인 사건은 확인한 후보 사건의 번호(`candidateId`)를 담는다
+- 반응을 읽을 때 정비 사건은 읽지 않는다(`FeedbackEventType.marksMemoryUse`)
+- 사건은 마지막 사건 뒤 365일이 지나면 보관 기간 정리가 지운다. 기억을 제안한 대화를 지울 때는 같은 열쇠의 정비 사건을 남긴다
 
 ### 규칙
 
-규칙 버전은 `MemoryMaintenanceRules.RULE_VERSION`(지금 1)이 갖는다. 숫자는 첫 값이고 4주 동안 확인 결과를 보고 고친다. 값은 설정 `assistant.memory.maintenance.*` 가 갖는다.
+규칙 버전은 `MemoryMaintenanceRules.RULE_VERSION`(지금 2)이 갖는다. 값은 설정 `assistant.memory.maintenance.*` 가 갖는다.
 
-| 동작 | 후보가 되는 항목 | 근거에 적는 값 |
+| 동작 | 보관하는 문서 | 근거에 적는 값 |
 | --- | --- | --- |
-| `ARCHIVE` | `ACCEPTED` 인 `MEMORY` 이고 `retrieval` 이 `ARCHIVE` 가 아니며, `archive-idle-days`(90일) 전에 만들었고, 그 기간 동안 `execution_context_source` 에 한 번도 실리거나 읽히지 않았고, 「관련 없음」 이나 「틀림」 단추 사건이 1건 이상 | `idleDays`, `unwantedMarks`, `archivable`, `retrieval` |
-| `DEDUP` | 같은 주인과 같은 지문(범위, 주인, 제목, 본문의 해시)을 가진 `ACCEPTED` 항목이 둘 이상이면 오래된 쪽을 남기고 새 쪽. 풀지 못한 항목은 보지 않는다 | `keepMemoryId`, `sameCount`, `archivable` |
+| `ARCHIVE` | `archive-idle-days`(90일) 전에 만들었고, 그 기간 동안 `execution_context_source` 에 한 번도 실리거나 읽히지 않았고, "관련 없음" 이나 "틀림" 단추 사건이 1건 이상 | `idleDays`, `unwantedMarks`, `retrieval` |
+| `DEDUP` | 같은 주인과 같은 지문(범위, 주인, 제목, 본문의 해시)을 가진 쓰는 중인 문서가 둘 이상이면 오래된 쪽을 남기고 새 쪽. 풀지 못한 문서는 보지 않는다 | `keepMemoryId`, `sameCount` |
 
-- **`archivable` 이 거짓인 항목도 `ARCHIVE` 후보는 만들고 근거에 그 값을 적는다.** 제안 모드는 동작을 적용하지 않으므로 안전하고, 후보로만 보이게 한다. 거짓인 항목은 단계 4 의 자동 보관에서도 제외한다
-
-### 후보 확인
-
-| 경로 | 뜻 |
-| --- | --- |
-| `GET /api/v1/memory/maintenance-candidates` | 요청자가 고칠 수 있는 항목의 확인 전 후보. 후보 번호(사건 번호), 항목 번호, 범위, 지금 제목, 동작, 근거 요약, 지금 `archivable`, 후보를 만든 때 |
-| `PUT /api/v1/memory/maintenance-candidates/{id}/review` | 본문 `{ "review": "CORRECT" \| "INCORRECT" }`. 확인 사건을 남기고 204 |
-
-- 고칠 수 있는 사람은 개인 항목의 주인, 그룹 항목의 `ADMIN` 이다. 남의 후보, 없는 후보, 지운 항목의 후보는 모두 404 `MEMORY_NOT_FOUND` 이고 목록에도 나오지 않는다
-- **「맞음」 을 눌러도 이 단계에서는 동작을 적용하지 않는다.** 확인 결과만 남는다. 적용은 사람이 `/memory` 의 「고치기」 로 한다
-- 화면은 `/memory` 목록 위의 "정비 후보" 절이다. 줄마다 제목, 동작, 근거 요약, "맞음", "아님", 그 항목을 여는 링크를 둔다
-
-### 정밀도 기준
-
-동작마다 확인한 후보가 30건 이상이고 「맞음」 비율이 0.9 이상이면 그 동작을 자동 전환 후보로 본다(설정 `min-reviewed`, `min-precision`). 전환은 단계 4 가 하고, 이 단계는 아래 「운영 집계」 의 `maintenance_precision` 만 만든다.
+- 두 규칙에 함께 걸린 문서는 `ARCHIVE` 하나로 보관한다
 
 ## 문맥 묶음
 
@@ -732,9 +720,9 @@ Memory 를 바꿀 때마다 「다음 대화에서 알고 있는가」 와 「�
 | `index_read_rate` | 사용률. 색인에 제목으로 실린 항목이 같은 실행에서 읽힌 비율 | `MEMORY_INDEX` 줄과 같은 실행의 `MEMORY_READ` 줄 | 색인 층에 무엇을 올릴지 |
 | `memory_read_call_rate` | `memory_read` 호출률. 대화 루트 실행 가운데 그 도구의 `TOOL_STARTED` 사건이 있는 비율 | `agent_execution`, `execution_event` | 요약 구역과 질문 기반 선별이 이 값을 줄이는지 |
 | `inline_correction_rate` | 정정률. 본문으로 실린 항목 가운데 처음 실린 뒤에 판 기록이 생긴 비율 | `execution_context_source`, `memory_revision.changed_at` | 실리는 기억이 틀린 정도 |
-| `never_loaded_items` | 미사용 항목. 기간 전에 만들었고 보관하지 않은 `ACCEPTED` 항목 가운데 기간 안에 한 번도 실리지 않은 비율 | `memory`, `execution_context_source` | 정비 루프의 보관 후보 |
+| `never_loaded_items` | 미사용 항목. 기간 전에 만들었고 보관하지 않은 `ACCEPTED` 항목 가운데 기간 안에 한 번도 실리지 않은 비율 | `memory`, `execution_context_source` | 정비 루프의 보관 규칙 |
 | `proposal_outcomes` | 수락률. 제안 기록의 지금 상태별 수. 지운 항목은 따로 센다 | `memory_capture.kind`, `memory.status` | 바로 저장 판정이 너무 좁거나 넓은지 |
 | `undo_rate` | 되돌리기 비율. `CREATED`, `UPDATED` 가운데 `undone_at` 이 있는 비율 | `memory_capture` | 뒤처리 추출을 켤지 |
 | `regenerate_by_memory` | 본문 기억이 실린 답과 아닌 답의 다시 생성 비율 | `chat_message.replaces_message_id`, `execution_context_source` | 기억이 답을 돕는지. 관찰 비교다 |
-| `maintenance_precision` | 정비 후보의 확인 결과. 동작별 확인 수, 「맞음」 수, 기준(30건, 0.9)을 넘었는지 | `decision_feedback_event` 의 `MAINTENANCE_CONFIRMED`, `MAINTENANCE_DENIED` 와 `reason_code` | 동작을 자동으로 바꿀지(단계 4) |
+| `maintenance_applied` | 정비 작업이 규칙으로 보관한 문서 수. 동작별 | `decision_feedback_event` 의 `MAINTENANCE_APPLIED` 와 `reason_code` | 규칙이 너무 넓거나 좁은지 |
 | `context_size` | 실행당 문맥 글자 수와 빠진 항목 | 대화 루트 실행의 `context_chars`, `context_omitted_items`. `context_chars` 는 공통 답변 지침을 함께 센다 | 예산과 길이 상한 |

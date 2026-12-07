@@ -27,9 +27,9 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 
 ![옆 패널의 맡긴 일 탭에 메모의 제목과 본문, 승인과 거절 단추가 있는 플러그인 쓰기 승인 카드](docs/images/tour-04-approval.png)
 
-**무엇을 기억할지 정한다.** 바깥 글을 읽지 않은 대화에서 직접 말한 사실은 에이전트가 바로 기억하고, 답 아래에서 고치거나 되돌릴 수 있다. 그 밖에 에이전트가 남기는 기억은 제안으로 남고, 사용자가 받아들인 뒤에야 다음 대화에 쓰인다.
+**무엇을 기억했는지 본다.** 비서는 다시 쓸 만한 것을 바로 기억하고 어디서 알았는지 함께 보인다. 답 아래에서 고치거나 되돌릴 수 있고, 카드 번호 같은 비밀값은 저장하지 않는다. 끝난 일과 지난 마감은 하루 한 번 보관되고, 보관한 것은 되살릴 수 있다.
 
-![설정 안의 기억 화면에, 생활 비서가 남긴 검토할 기억 둘과 그 아래 받아들인 개인 기억과 그룹 기억이 있다](docs/images/tour-05-memory.png)
+![설정 안의 기억 화면에, 알고 있는 것으로 개인 기억과 그룹 기억이 있고 그 아래 보관한 이사 준비가 있다](docs/images/tour-05-memory.png)
 
 <details>
 <summary>화면 더 보기: 휴대폰, 실행 트리, 문서, 에이전트 설정, 외부 서비스 연결, 사용 사례, 사용량과 비용</summary>
@@ -44,7 +44,7 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 
 **문서와 collection.** 긴 글은 collection 에 속한 문서로 둔다. 모든 문서는 암호화해 저장한다.
 
-![기억 화면의 문서 탭에 건강과 집 collection 에 속한 문서 둘이 있다](docs/images/tour-08-documents.png)
+![기억 화면의 한 목록에 건강과 집 collection 에 속한 문서 둘이 기억과 함께 있다](docs/images/tour-08-documents.png)
 
 **에이전트 설정.** 에이전트의 성격과 소개를 쓴다.
 
