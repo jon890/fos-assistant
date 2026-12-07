@@ -1,7 +1,7 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.testsupport.MidTurnTestUsersList;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
-import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
@@ -24,7 +24,6 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.nextturn.application.SteerService;
-import com.bifos.assistant.chat.nextturn.config.SteerProperties;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
@@ -69,6 +68,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
  */
 @BackendIntegrationTest
 class SteerServiceTest {
+
+    @Autowired
+    private MidTurnTestUsersList midTurnUsers;
+
+    @Autowired
+    private SteerService steerService;
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
 
@@ -155,6 +160,7 @@ class SteerServiceTest {
         users.deleteAll();
 
         dad = signedUp("dad@example.com", "dad");
+        midTurnUsers.enable(dad.id());
         Agent chief = primaries.make(dad, agents.save(agent("dad", "비서", dad.id())));
         conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", chief.id(), Instant.now()));
         stub().willReturn(result("run", "답"));
@@ -399,11 +405,11 @@ class SteerServiceTest {
 
 
     @Test
-    @DisplayName("설정이 꺼져 있으면 끼울 수 없다고 본다")
+    @DisplayName("기능이 그 사용자에게 꺼져 있으면 끼울 수 없다고 본다")
     void disabledSettingNeverSteers() {
-        SteerService disabled = new SteerService(new SteerProperties(false), turns, TestAgentRuntimes.hermes(hermes), null, null);
+        midTurnUsers.clear();
 
-        assertThat(disabled.eligible(conversation, "글", true)).isFalse();
+        assertThat(steerService.eligible(conversation, "글", true)).isFalse();
     }
 
 

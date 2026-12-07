@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.testsupport.MidTurnTestUsersList;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -67,6 +68,9 @@ import java.sql.Timestamp;
  */
 @BackendIntegrationTest
 class SteerSettleTest {
+
+    @Autowired
+    private MidTurnTestUsersList midTurnUsers;
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
 
@@ -152,6 +156,7 @@ class SteerSettleTest {
         users.deleteAll();
 
         dad = signedUp("dad@example.com", "dad");
+        midTurnUsers.enable(dad.id());
         Agent chief = primaries.make(dad, agents.save(agent("dad", "비서", dad.id())));
         conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", chief.id(), Instant.now()));
         stub().willReturn(result("completed", null));

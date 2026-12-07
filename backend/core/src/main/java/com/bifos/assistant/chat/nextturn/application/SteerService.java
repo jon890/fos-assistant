@@ -2,7 +2,7 @@ package com.bifos.assistant.chat.nextturn.application;
 
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.SteerChild;
-import com.bifos.assistant.chat.nextturn.config.SteerProperties;
+import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.TurnRunRef;
@@ -29,7 +29,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class SteerService {
 
-    private final SteerProperties properties;
+    private final MidTurnSwitch midTurn;
     private final TurnCancellation turns;
     private final AgentRuntimes runtimes;
     private final SteerLedger ledger;
@@ -42,7 +42,7 @@ public class SteerService {
      * @param requested 화면이 입력창에 쓴 글이라고 표시했다. 카드 답과 다른 출처는 표시하지 않는다
      */
     public boolean eligible(Conversation conversation, String text, boolean requested) {
-        if (!properties.enabled() || !requested || SkillCommand.parse(text).isPresent()) {
+        if (!midTurn.enabledFor(conversation.userId()) || !requested || SkillCommand.parse(text).isPresent()) {
             return false;
         }
         return turns.findByConversation(conversation.id()).filter(SteerService::steerable).isPresent();

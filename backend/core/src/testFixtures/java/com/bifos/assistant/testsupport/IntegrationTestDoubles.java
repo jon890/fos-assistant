@@ -31,6 +31,13 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
 @TestConfiguration(proxyBeanMethods = false)
 public class IntegrationTestDoubles {
 
+    /** 답 중 글 판단을 자기 테스트 사용자에게만 켠다. 기능 설정은 끈 채 둔다(docs/features/chat/mid-turn-message/design.md 의 「검증 전략」). */
+    @Bean
+    MidTurnTestUsersList midTurnTestUsers() {
+        return new MidTurnTestUsersList();
+    }
+
+
     /** 꺼져 있을 때는 SQL을 바꾸지 않는다. 검사마다 별도 Spring 컨텍스트를 띄우지 않는다. */
     @Bean
     HibernatePropertiesCustomizer memorySearchSqlInspection() {
