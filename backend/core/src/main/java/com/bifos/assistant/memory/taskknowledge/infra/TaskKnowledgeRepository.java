@@ -92,6 +92,12 @@ public interface TaskKnowledgeRepository extends Repository<Memory, Long> {
     int keep(@Param("id") Long id, @Param("revision") int revision, @Param("today") LocalDate today);
 
 
+    /** 남은 겹침 표시를 지운다. 호출자가 먼저 그 파일을 잠근다. 관리자 저장과 되돌리기, 제안 반영, 그대로 두기가 같은 트랜잭션에서 부른다. */
+    @Modifying
+    @Query("update Memory m set m.taskCommonOverlap = null where m.id = :id and m.taskCommonOverlap is not null")
+    int clearCommonOverlap(@Param("id") Long id);
+
+
     @Modifying
     @Query("update Memory m set m.failureCount = 0 where m.id = :id and m.revision = :revision")
     int clearFailures(@Param("id") Long id, @Param("revision") int revision);

@@ -26,6 +26,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.AccessLevel;
@@ -138,6 +139,11 @@ public class Memory extends CreatedAtEntity {
 
     @Column(name = "task_cleanup_reviewed_on", insertable = false, updatable = false)
     private LocalDate taskCleanupReviewedOn;
+
+    /** 배포가 한 번 계산한, 브라우저 공통 요령과 같은 채 남은 공용 사이트 파일의 줄이다. 엔티티는 읽기만 하고 마이그레이션이 채우며 전용 쿼리가 비운다. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "task_common_overlap", columnDefinition = "JSON", insertable = false, updatable = false)
+    private List<String> taskCommonOverlap;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

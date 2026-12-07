@@ -95,4 +95,42 @@ class PlaybookFormatTest {
         assertThatThrownBy(() -> PlaybookFormat.parse("shop", files))
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("#products");
     }
+
+
+    @Test
+    @DisplayName("브라우저 공통 요령은 PLAYBOOK.md 하나와 site, title 만 받고 사이트 key 로는 그대로 푼다")
+    void parsesCommonFormat() {
+        String main = """
+            ---
+            site: browser
+            title: 브라우저 공통
+            ---
+
+            ## 먼저 화면 읽기 {#read-first}
+            본문
+            """;
+        Playbook common = PlaybookFormat.parse(PlaybookFormat.COMMON, Map.of(PlaybookFormat.MAIN, main));
+
+        assertThat(common.common()).isTrue();
+        assertThat(common.domains()).isEmpty();
+        assertThat(common.connector()).isNull();
+        assertThat(PlaybookFormat.siteKey(" Browser ", seed())).contains(PlaybookFormat.COMMON);
+        assertThatThrownBy(() -> PlaybookFormat.parse(PlaybookFormat.COMMON,
+            Map.of(PlaybookFormat.MAIN, main.replace("title: 브라우저 공통\n", "title: 브라우저 공통\ndomains: [example.com]\n"))))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> PlaybookFormat.parse(PlaybookFormat.COMMON,
+            Map.of(PlaybookFormat.MAIN, main, "references/access.md", "## 접근 {#access}\n본문")))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+
+    @Test
+    @DisplayName("절 key all 은 본문 전체 읽기 참조로 예약돼 파일 안에 쓸 수 없지만 막힘 제안의 절 확인은 받는다")
+    void reservesAllSection() {
+        String main = "---\nsite: browser\ntitle: 브라우저 공통\n---\n\n## 전체 {#all}\n본문\n";
+
+        assertThatThrownBy(() -> PlaybookFormat.parse(PlaybookFormat.COMMON, Map.of(PlaybookFormat.MAIN, main)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThat(PlaybookFormat.validSection(PlaybookFormat.ALL)).isTrue();
+    }
 }

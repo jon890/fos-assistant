@@ -7,6 +7,7 @@ import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFile;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSiteSummary;
 import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,8 +47,9 @@ public class ServicePlaybooks {
 
 
     public List<PlaybookSiteSummary> summaries() {
-        return sites().stream().map(site -> new PlaybookSiteSummary(site.playbook().site(), site.playbook().title(),
-            PlaybookFormat.FILES.stream().filter(site.files()::containsKey).toList())).toList();
+        return sites().stream().sorted(Comparator.comparing((PlaybookSite site) -> !site.playbook().common()))
+            .map(site -> new PlaybookSiteSummary(site.playbook().site(), site.playbook().title(), site.playbook().common(),
+                PlaybookFormat.FILES.stream().filter(site.files()::containsKey).toList())).toList();
     }
 
 

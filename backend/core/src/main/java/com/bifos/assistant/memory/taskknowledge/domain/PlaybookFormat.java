@@ -22,6 +22,13 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PlaybookFormat {
     public static final String MAIN = "PLAYBOOK.md";
+    /**
+     * 사이트가 아닌 브라우저 공통 요령의 예약 key 다. 등록 도메인에서 낸 사이트 key 는 점을 하이픈으로 바꿔 늘 하이픈을 가지므로 실제 사이트와 겹치지 않는다
+     * ({@code docs/features/browser/browser-playbook/design.md} 의 「"브라우저 공통" 항목의 자리」).
+     */
+    public static final String COMMON = "browser";
+    /** 본문 전체를 한 번에 읽은 참조의 절 key 다. 파일 안의 절 key 로는 쓰지 못한다. */
+    public static final String ALL = "all";
     private static final String FILE_MARKER = "--file--";
     private static final Pattern SITE = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
     private static final Pattern KEY = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
@@ -58,11 +65,19 @@ public final class PlaybookFormat {
     }
 
 
+    public static boolean common(String site) {
+        return COMMON.equals(site);
+    }
+
+
     public static Optional<String> siteKey(String value, List<Playbook> playbooks) {
         if (value == null || value.isBlank()) {
             return Optional.empty();
         }
         String key = value.strip().toLowerCase(Locale.ROOT);
+        if (common(key)) {
+            return Optional.of(COMMON);
+        }
         if (playbooks.stream().anyMatch(playbook -> playbook.site().equals(key))) {
             return Optional.of(key);
         }
@@ -107,16 +122,24 @@ public final class PlaybookFormat {
 
 
     public static Playbook parse(String site, Map<String, String> files) {
-        require(SITE.matcher(site).matches() && files.keySet().equals(Set.copyOf(FILES)), site);
+        boolean common = common(site);
+        require(SITE.matcher(site).matches() && files.keySet().equals(common ? Set.of(MAIN) : Set.copyOf(FILES)), site);
         String[] main = files.get(MAIN).replace("\r\n", "\n").split("(?m)^---[ \\t]*\\n", 3);
         require(main.length == 3 && main[0].isEmpty(), site);
         Map<String, String> metadata = new LinkedHashMap<>();
+        List<String> fields = common ? List.of("site", "title") : List.of("site", "title", "domains", "connector");
         for (String line : main[1].strip().split("\\R")) {
             String[] field = line.split(": ", 2);
-            require(field.length == 2 && List.of("site", "title", "domains", "connector").contains(field[0])
+            require(field.length == 2 && fields.contains(field[0])
                 && !field[1].isBlank() && metadata.putIfAbsent(field[0], field[1]) == null, site);
         }
         require(site.equals(metadata.get("site")) && metadata.containsKey("title"), site);
+        if (common) {
+            // 공통 요령은 PLAYBOOK.md 하나이고 도메인과 플러그인이 없다
+            Map<String, Section> sections = new LinkedHashMap<>();
+            readSections(site, MAIN, main[2], sections);
+            return new Playbook(site, metadata.get("title"), List.of(), null, List.copyOf(sections.values()));
+        }
         String domains = metadata.getOrDefault("domains", "");
         require(domains.startsWith("[") && domains.endsWith("]"), site);
         List<String> hosts = List.of(domains.substring(1, domains.length() - 1).split(",\\s*"));
@@ -143,7 +166,7 @@ public final class PlaybookFormat {
             int start = matcher.end();
             more = matcher.find();
             String body = source.substring(start, more ? matcher.start() : source.length()).strip();
-            require(validKey(key) && !"index".equals(key) && !body.isEmpty() && body.lines().noneMatch(line -> line.startsWith("## ")),
+            require(validKey(key) && !"index".equals(key) && !ALL.equals(key) && !body.isEmpty() && body.lines().noneMatch(line -> line.startsWith("## ")),
                 site + "/" + file);
             require(sections.putIfAbsent(key, new Section(key, title, file, body)) == null, site + "#" + key);
         } while (more);
