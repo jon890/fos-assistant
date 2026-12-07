@@ -25,10 +25,10 @@ export type Props = {
   turnError: string | null;
   onOpenSaved(executionId: number): void;
   onOpenLive(): void;
+  /** 답을 받지 못한 마지막 질문을 다시 돌린다(「다시 시도」) */
   onRetry?(): void;
   selectedVersions: Record<number, number>;
   onVersionChange(slotId: number, index: number): void;
-  onRegenerate?(): void;
   /**
    * 선택 카드에 답한다. 고른 답을 글로 만들어 다음 메시지로 보낸다. `replyTo` 는 지난 카드면 그 카드가 든 답의 번호, 마지막 카드면 null 이다
    * (open-ask-cards 설계). 없으면 카드는 읽기만 된다

@@ -73,7 +73,7 @@ export function useConversationSessionState({
   const observedTurnFilter = useRef<ObservedTurnFilter | null>(null);
   const autoTurn = useRef<AutoTurn | null>(null);
   /**
-   * 이 창이 보낸 turn(보내기, 다시 생성)이 도는 동안 그 turn 의 임시 식별자를 담는다.
+   * 이 창이 보낸 turn(보내기, 다시 시도)이 도는 동안 그 turn 의 임시 식별자를 담는다.
    *
    * <p>그동안 대화 단위 SSE 로 온 일은 `conversationTasks` 에 순서대로 보류한다. 곧바로 그리면 자동 turn 의
    * 작업 과정과 답 줄을 보낸 turn 의 끝 처리(작업 과정 비우기, 이력 다시 읽기, 입력창 풀기)가 지운다.
