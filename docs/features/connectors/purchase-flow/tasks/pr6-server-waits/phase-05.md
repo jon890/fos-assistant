@@ -70,6 +70,8 @@ node scripts/dev/check-local.ts --fast
 | `docs/features/connectors/naver-shopping/README.md` | 수정 |
 | `docs/features/agent/agent-skill/flow.md` | 수정 |
 | `docs/features/connectors/purchase-flow/design.md` | 수정 |
+| `docs/features/connectors/connector-policy/README.md` | 수정 (offer_tool 의 pick) |
+| `contracts/changes/purchase-pr6-server.major.md` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/orchestration/domain/SubtaskReportRulesTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/memory/taskknowledge/application/AppendNaverShoppingStepGuideTest.java` | 신규 |
 | `backend/app/src/test/java/com/bifos/assistant/mcp/McpReportToolTest.java` | 수정 |

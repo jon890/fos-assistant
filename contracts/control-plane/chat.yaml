@@ -3216,6 +3216,9 @@ components:
           $ref: '#/components/schemas/SubtaskReportLink'
         view:
           $ref: '#/components/schemas/SubtaskReportSiteLink'
+        steps:
+          type: boolean
+          description: 칸이 차례로 하는 단계면 참이다. 웹은 칸 목록 대신 단계 줄로 그린다
     SubtaskReportField:
       type: object
       description: 바꾼 칸 하나다. 가린 칸은 before, after 가 null 이고 sensitive 가 참이다
@@ -3236,6 +3239,10 @@ components:
           nullable: true
         sensitive:
           type: boolean
+        stage:
+          type: string
+          nullable: true
+          description: 단계 종류 코드(find, pick, options, seller, checkout, review, approve, result). 모르면 null 이다. 웹은 플러그인 카드를 놓을 단계를 고르는 데만 쓴다
     SubtaskReportLink:
       type: object
       nullable: true
