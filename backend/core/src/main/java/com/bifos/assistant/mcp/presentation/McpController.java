@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.error;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
@@ -90,6 +91,7 @@ public class McpController {
         AGENT_DELEGATE,
         AGENT_STATUS,
         AGENT_STOP,
+        McpAskTool.NAME,
         FOLLOW_UP_PROPOSE,
         McpConnectorListTool.NAME,
         McpMediaObservationTools.LIST,
@@ -116,6 +118,7 @@ public class McpController {
         McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE, McpFollowUpTools.DONE);
 
     private final McpToolService tools;
+    private final DelegatedAsks delegatedAsks;
     private final McpTaskKnowledgeRead taskKnowledge;
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpArtifactCalls artifactCalls;
@@ -276,6 +279,10 @@ public class McpController {
             return MEMORY_JOB_TOOLS.contains(toolName)
                 ? handler.handle(caller.organizing(check.get().targetCollection()), id, McpCallContext.strip(arguments))
                 : response(id, tools.notAllowedInOrganize());
+        }
+        if (MEMORY_WRITE_TOOLS.contains(toolName)
+            && delegatedAsks.memoryReadOnly(caller.executionId(), caller.originExecution().treeRootId())) {
+            return response(id, tools.memoryWriteInPromotedWork());
         }
         if (!CHECK_TREE_TOOLS.contains(toolName) && !McpBrowserTabCalls.NAMES.contains(toolName)) {
             if (check.isPresent() && MEMORY_WRITE_TOOLS.contains(toolName)) {

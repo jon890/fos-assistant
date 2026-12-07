@@ -86,13 +86,7 @@ public class ExecutionRecorder {
 
 
     /**
-     * 대화가 고른 모델과 effort 까지 적으며 RUNNING 으로 만들어 돌려준다.
-     *
-     * <p>{@code requested} 를 시작할 때 적어 두면 실패로 끝난 실행도 어느 provider 로 시도한 것인지
-     * 남는다. 끝나면 세션에서 읽은 실제 값으로 덮인다. 기본값으로 보냈으면 provider 와 모델을 비워 두고
-     * effort 만 적는다.
-     *
-     * <p>사용자 실행 한도에 닿으면 {@code USER_BUSY} 를 던지고 줄을 만들지 않는다. 트랜잭션 밖에서 부른다.
+     * 대화가 고른 모델과 effort 를 실행에 적어 실패한 실행도 어떤 설정으로 시도했는지 남긴다.
      *
      * @param requested 대화가 고른 provider, 모델, effort. null 이면 기본값으로 본다
      * @param retryOfExecutionId 지금은 늘 null 이다. provider 가 막히면 다른 모델로 넘기던 때 채우던 칸이고,
@@ -207,7 +201,7 @@ public class ExecutionRecorder {
             modelTier,
             requestReceivedAt,
             effortSource(requested),
-            parentExecutionId == null ? null : subtaskExecutions.findSubtaskId(parentExecutionId),
+            null,
             null);
     }
 
@@ -257,13 +251,29 @@ public class ExecutionRecorder {
         ReasoningEffortSource effortSource,
         Long parentSubtaskId,
         ExecutionAdmission given) {
+        if (parentExecutionId != null) {
+            return limiter.underUserLock(user.id(), () -> recordAdmitted(
+                user, conversation, agent, parentExecutionId, rootExecutionId, context, requested, retryOfExecutionId,
+                hermesSessionId, delegationKey, modelTier, requestReceivedAt, effortSource,
+                subtaskExecutions.findSubtaskId(parentExecutionId), given));
+        }
+        return recordAdmitted(user, conversation, agent, null, rootExecutionId, context, requested, retryOfExecutionId,
+            hermesSessionId, delegationKey, modelTier, requestReceivedAt, effortSource, parentSubtaskId, given);
+    }
+
+
+    private AgentExecution recordAdmitted(
+        CurrentUser user, ExecutionConversation conversation, Agent agent, Long parentExecutionId, Long rootExecutionId,
+        ExecutionContextSnapshot context, ModelChoice requested, Long retryOfExecutionId, String hermesSessionId,
+        DelegationKey delegationKey, ModelTier modelTier, Instant requestReceivedAt, ReasoningEffortSource effortSource,
+        Long subtaskId, ExecutionAdmission given) {
         ExecutionAdmission admission = given != null ? given : admissionOf(
-            conversation, parentExecutionId, rootExecutionId, delegationKey, parentSubtaskId);
+            conversation, parentExecutionId, rootExecutionId, delegationKey, subtaskId);
         AgentExecution execution = limiter.admit(
             user.id(),
             admission,
-            () -> subtaskSlots.full(user.id(), subtaskOf(parentExecutionId, parentSubtaskId)),
-            () -> inSubtask(subtaskOf(parentExecutionId, parentSubtaskId), executions.save(base(user, conversation, agent)
+            () -> subtaskSlots.full(user.id(), subtaskId),
+            () -> inSubtask(subtaskId, executions.save(base(user, conversation, agent)
                 .hermesSessionId(hermesSessionId)
                 .delegationKey(delegationKey == null ? null : delegationKey.value())
                 .parentExecutionId(parentExecutionId)
@@ -283,12 +293,6 @@ public class ExecutionRecorder {
                 .build())));
         contextSources.write(execution.id(), context.sources());
         return execution;
-    }
-
-
-    /** 잠금 안에서 부모의 하위 작업을 다시 읽는다. 잠금 밖에서 읽은 뒤 부모가 일에 들어갔어도 이 줄이 일 밖에 남지 않는다. */
-    private Long subtaskOf(Long parentExecutionId, Long readBefore) {
-        return parentExecutionId == null ? readBefore : subtaskExecutions.findSubtaskId(parentExecutionId);
     }
 
 
@@ -338,6 +342,15 @@ public class ExecutionRecorder {
         CurrentUser user, Agent agent, ModelChoice requested, ModelTier modelTier, String hermesSessionId, ExecutionAdmission admission) {
         return record(user, null, agent, null, null, ExecutionContextSnapshot.ofChars(0L), requested, null, hermesSessionId, null, modelTier, null,
             effortSource(requested), null, admission);
+    }
+
+
+    /** 부모 없이 이어 가는 손자는 하위 작업 안의 위임 자리로 센다. */
+    public AgentExecution resumeUnparentedGrandchild(
+        CurrentUser user, ExecutionConversation conversation, Agent agent, ExecutionContextSnapshot context, ModelChoice requested,
+        String session, DelegationKey key, ModelTier tier, Instant receivedAt, Long subtaskId) {
+        return record(user, conversation, agent, null, null, context, requested, null, session, key, tier, receivedAt,
+            effortSource(requested), subtaskId, ExecutionAdmission.SUBTASK_DESCENDANT);
     }
 
 

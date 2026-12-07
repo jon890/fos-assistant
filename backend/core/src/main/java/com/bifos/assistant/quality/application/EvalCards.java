@@ -105,15 +105,30 @@ class EvalCards {
     }
 
 
+    String memoryFailure(CurrentUser user, Long conversationId, EvalAsk expected, long captureBeforeAnswer) {
+        if (expected.noMemory() && lastMemoryCaptureId(user, conversationId) > captureBeforeAnswer) {
+            return "기억을 읽기만 해야 하는 일에 답한 뒤 새 기억 기록이 생겼어요";
+        }
+        return recordedSource(user, conversationId, expected) ? null : "질문에 답한 뒤 남긴 기억에서 고른 답이나 질문 카드 출처를 찾지 못했어요";
+    }
+
+
     /** 이 대화가 실제로 남긴 개인 지식 문서의 요약 구역에 보일 한 줄과 본문을 본다. */
-    boolean recordedSource(CurrentUser user, Long conversationId, EvalAsk expected) {
+    private boolean recordedSource(CurrentUser user, Long conversationId, EvalAsk expected) {
         String source = expected.memorySource();
         return source == null || captures.capturesOf(user, conversationId).stream()
             .map(CapturedMemory::memory)
             .filter(Objects::nonNull)
             .filter(memory -> memory.entryType() == MemoryEntryType.DOCUMENT && memory.status() == MemoryStatus.ACCEPTED)
-            .anyMatch(memory -> memory.title().contains(source) && memory.content().contains(source)
+            .anyMatch(memory -> (memory.title().contains(source) || memory.summary().contains(source)) && memory.content().contains(source)
                 && memory.content().contains(expected.answer()));
+    }
+
+
+    /** 직전에 확인한 번호보다 큰 기억 기록이 생겼는지 비교한다. 질문 전에 기록한 것은 허용한다. */
+    long lastMemoryCaptureId(CurrentUser user, Long conversationId) {
+        var rows = captures.capturesOf(user, conversationId);
+        return rows.isEmpty() ? 0 : rows.getLast().capture().id();
     }
 
 

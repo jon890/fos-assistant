@@ -144,6 +144,11 @@ public class McpToolService {
     }
 
 
+    public Map<String, Object> memoryWriteInPromotedWork() {
+        return failure(ToolFailureText.alternative("예약 작업이나 아침 브리핑에서 올라온 일은 기억을 읽기만 한다.", "기억을 쓰지 않고 일을 이어 간다"));
+    }
+
+
     public Map<String, Object> readMemory(McpCaller caller, Long id) {
         CurrentUser user = caller.user();
         try {
