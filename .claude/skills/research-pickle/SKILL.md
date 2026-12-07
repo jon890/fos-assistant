@@ -55,7 +55,7 @@ node "$M" window
 
 한 번 누를 때마다 이 순서를 지킨다.
 
-1. `see` 로 지금 화면을 찍고 캡처를 읽는다.
+1. `see` 로 지금 화면을 찍고 캡처를 읽는다. 찍은 뒤 앱이 덮는 창을 띄우면 다음 입력 전에 앱 reference 의 방법으로 닫는다. Pickle 은 찍을 때마다 공유 창을 띄운다(앱 reference 의 "화면을 찍으면 뜨는 공유 창").
 2. 캡처에서 누를 자리와 그것이 무엇인지 확인한다. 앱 reference 의 좌표는 출발점일 뿐이고, 캡처로 다시 확인한다. 가로로 넘어가는 칩 줄처럼 자리가 바뀌는 곳이 있다.
 3. 누를 수 있는 것인지 아래 기준으로 판정한다.
 4. `tap` 하고 다시 `see` 로 결과를 찍는다.
@@ -83,37 +83,45 @@ node "$M" see "$NAME-after"
 목록과 상세 화면은 `wheel` 로 넘긴다. 음수 px 면 아래 내용으로 넘어가고, 60px 를 9회 보내면 대략 한 화면이다.
 `flick` 은 쓰지 않는다. Pickle 채팅과 목록에서 움직이지 않았다.
 
-**휠이 반응하지 않는 화면(Pickle 기본 채팅이 그랬다)은 `scripts/mirroir.ts` 로 넘긴다.** 이 도구는 공개 도구 [mirroir-mcp](https://github.com/jfarcand/mirroir-mcp)를 `npx -y mirroir-mcp` 로 받아 자기 자식 프로세스로만 띄운다. Claude 설정에 MCP 서버로 등록하지 않는다. 명령과 인자는 그 파일 머리 주석이 갖고, 앱마다의 쓸기 좌표와 글자 영역은 앱 reference 가 갖는다.
+**휠이 반응하지 않는 화면(Pickle 기본 채팅)은 `mirror.ts trackpad` 로 넘긴다.** 트랙패드 두 손가락 쓸기를 흉내 낸 스크롤 이벤트를 30ms 간격으로 보낸다. 이벤트 간격이 12ms 이하면 아이폰이 받지 않거나 되다 말았다(2026-12-07 실측). 화면을 찍지 않으므로 Pickle 의 공유 창도 띄우지 않는다.
+하나씩 보낼 때는 되풀이해 움직였지만, 25걸음을 이어 보낸 수집에서는 대부분 몇 px 만 움직였다. 원인을 아직 모른다. 다음 수집 때 한 걸음마다 움직였는지 확인하며 돌린다.
 
-긴 대화는 **글자로 모으는 것이 기본이다.** `text` 는 화면마다 OCR 글자만 저장하므로 이미지를 읽는 것보다 토큰이 크게 준다. 화면 하나에 약 2초 걸린다.
+`scripts/mirroir.ts` 는 공개 도구 [mirroir-mcp](https://github.com/jfarcand/mirroir-mcp)를 `npx -y mirroir-mcp` 로 받아 자기 자식 프로세스로만 띄운다. Claude 설정에 MCP 서버로 등록하지 않는다. 화면 글자 읽기(`describe_screen`)와 녹화를 맡는다. 명령과 인자는 그 파일 머리 주석이 갖고, 앱마다의 넘기기 좌표와 글자 영역은 앱 reference 가 갖는다.
+mirroir-mcp 의 `swipe` 는 2026-12-06 에 Pickle 기본 채팅을 넘겼지만 2026-12-07 에는 공유 창이 없을 때도 "화면이 움직이지 않았다"로 끝났다. 쓸기 전후로 화면을 찍어 공유 창도 띄운다.
+
+긴 대화는 **글자로 모은다.** 이미지를 읽는 것보다 토큰이 크게 준다. 이미지는 화면 구조가 중요한 몇 곳(카드 모양, 단추 배치)만 `see` 로 찍는다.
+
+**녹화 방식(다음 수집 때 기본으로 바꿀 후보).** 녹화를 켠 채 `trackpad` 로 넘긴 뒤(`record --scroll`), `mirror.ts frames` 로 바뀐 프레임만 뽑고 `mirroir.ts ocr` 로 글자를 얻어 이어 붙인다. 녹화는 공유 창을 띄우지 않아 화면마다 기다리지 않는다.
+2026-12-07 에 같은 구간 25걸음을 두 방식으로 돌렸지만, 두 번 모두 넘기기가 대부분 움직이지 않아 빠진 줄 비교가 성립하지 않았다. 걸린 시간만 녹화 249초(녹화 83초, 프레임 14초, 글자 152초), 화면별 글자 299초였다. 다음 수집 때 넘기기가 움직이는 것을 확인하고 다시 비교해, 빠짐이 없으면 이 절을 기본 방법으로 고친다.
+
+```bash
+# cwd: 저장소 root. 값은 앱 reference 의 "채팅 넘기기" 절에서 읽는다. MOV 는 record 가 마지막에 보인 녹화 파일, FRAMES 는 frames 가 보인 폴더다
+R=.claude/skills/research-pickle/scripts/mirroir.ts
+M=.claude/skills/research-pickle/scripts/mirror.ts
+STEPS=24; SCROLL="205,400,450"; AREA="195,750"; HEIGHT=898
+node "$R" record "$STEPS" --scroll "$SCROLL" --gap 300
+MOV=""; FRAMES=""
+if [ -f "$MOV" ]; then node "$M" frames "$MOV" --fps 2; fi
+if [ -d "$FRAMES" ]; then node "$R" ocr "$FRAMES" --area "$AREA" --height "$HEIGHT"; fi
+```
+
+**화면별 글자 방식(`text`).** 화면마다 OCR 글자만 저장하고 겹친 줄을 지워 `all.txt` 로 이어 붙인다. 찍을 때마다 덮는 창이 뜨는 앱에서는 `--dismiss` 와 `--cover` 로 닫으며 읽는데, 창이 뜰 때까지 기다려야 해서 Pickle 에서는 화면 하나에 약 12초 걸렸다.
 
 - 한 번에 화면 반 장쯤 넘긴다. 한 장 가까이 넘기면 중간 내용이 빠졌다(2026-12-06 실측).
 - 앞 화면의 가장자리 줄이 다음 화면에 없으면 빠진 곳이다. 도구가 반 걸음 되돌려 그 자리만 다시 읽고, 그래도 겹치지 않으면 `all.txt` 에 표시를 넣는다. 표시가 남은 자리는 그 근처로 가서 다시 모은다.
-- 이미지는 화면 구조가 중요한 몇 곳(카드 모양, 단추 배치)만 `see` 로 찍는다.
 
 ```bash
 # cwd: 저장소 root. 값은 앱 reference 의 "채팅 넘기기" 절에서 읽는다
 R=.claude/skills/research-pickle/scripts/mirroir.ts
-MAX_SCREENS=200; SWIPE="205,235,560"; AREA="160,760"
-node "$R" text "$MAX_SCREENS" --swipe "$SWIPE" --area "$AREA"
+MAX_SCREENS=200; SCROLL="205,400,450"; AREA="195,750"
+node "$R" text "$MAX_SCREENS" --scroll "$SCROLL" --area "$AREA" --settle 0 --dismiss 53,4500 --cover 공유하기 --same 4
 ```
 
-**녹화 방식(확인 전 후보).** 녹화를 켠 채 멈추지 않고 쓸어 올린 뒤(`record`), `mirror.ts frames` 로 바뀐 프레임만 뽑고 `mirroir.ts ocr` 로 글자를 얻는다. 화면마다 OCR 을 기다리지 않아 더 빠를 것으로 보지만 아직 돌려 보지 않았다. 다음 전체 수집 때 `text` 와 같은 구간을 함께 돌려 빠진 줄이 없는지 비교하고, 되면 기본 방법으로 바꾸고 이 절을 고친다.
+넘기기가 끝내 움직이지 않으면 사용자에게 아래 방법 가운데 하나를 부탁한다.
 
-```bash
-# cwd: 저장소 root. MOV 는 record 가 마지막에 보인 녹화 파일, FRAMES 는 frames 가 보인 폴더다
-R=.claude/skills/research-pickle/scripts/mirroir.ts
-M=.claude/skills/research-pickle/scripts/mirror.ts
-SWIPES=60; SWIPE="205,235,560"
-node "$R" record "$SWIPES" --swipe "$SWIPE"
-MOV=""; FRAMES=""
-if [ -f "$MOV" ]; then node "$M" frames "$MOV" --fps 2; fi
-if [ -d "$FRAMES" ]; then node "$R" ocr "$FRAMES"; fi
-```
+- **에이전트가 녹화하는 동안 사용자가 넘기기.** 에이전트가 `mirroir.ts record --wait <초>` 로 녹화를 켜 두고, 그동안 사용자가 맥 트랙패드로 미러링 창의 채팅을 천천히 올린다. 녹화가 끝나면 `frames` 와 `ocr` 로 글자를 얻는다. 정지 화면을 찍지 않아 공유 창이 뜨지 않는다.
 
-mirroir-mcp 로도 넘어가지 않으면 사용자에게 아래 두 방법 가운데 하나를 부탁한다.
-
-- **사용자가 넘기는 동안 자동 캡처.** `loop` 를 켜 두고 사용자가 트랙패드로 천천히 넘긴다. 2초마다 찍고, 거의 같은 화면은 지운다.
+- **사용자가 넘기는 동안 자동 캡처.** `loop` 를 켜 두고 사용자가 트랙패드로 천천히 넘긴다. 2초마다 찍고, 거의 같은 화면은 지운다. 찍을 때마다 덮는 창이 뜨는 앱(Pickle)에서는 쓰지 않는다.
 - **아이폰 화면 녹화.** 사용자가 아이폰에서 화면을 녹화해 맥으로 보내 주면 `frames` 로 프레임을 뽑는다.
 
 ```bash

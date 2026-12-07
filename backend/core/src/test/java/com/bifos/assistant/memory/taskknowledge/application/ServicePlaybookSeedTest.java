@@ -43,7 +43,8 @@ class ServicePlaybookSeedTest {
         String accessContent = jdbc.queryForObject("select content from memory where document_key = ?", String.class, access);
         jdbc.update("delete from memory where document_key = ?", access);
 
-        var flyway = Flyway.configure().dataSource(url, "sa", "").load();
+        // 뒤 버전의 브라우저 공통 요령 마이그레이션은 고치지 않은 사이트 파일을 정리한다. 이 테스트는 전환 마이그레이션만 본다
+        var flyway = Flyway.configure().dataSource(url, "sa", "").target("20261206142747").load();
         flyway.migrate();
         flyway.migrate();
 

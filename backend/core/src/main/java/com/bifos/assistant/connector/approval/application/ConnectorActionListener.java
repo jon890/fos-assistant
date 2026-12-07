@@ -162,6 +162,12 @@ public class ConnectorActionListener {
         if (ConnectorAction.NOT_EXECUTABLE.equals(closure.errorCode())) {
             return name + " 요청을 지금은 실행할 수 없어 취소했어요. 외부 서비스 연결에서 연결을 확인해 주세요";
         }
+        if (ConnectorAction.POLICY_DENIED.equals(closure.errorCode())) {
+            return name + " 요청은 지금 정책상 실행할 수 없어 취소했어요";
+        }
+        if (ConnectorAction.DRAFT_STALE.equals(closure.errorCode())) {
+            return "원고가 바뀌어 " + name + " 요청을 저장하지 않았어요";
+        }
         if (ConnectorApprovalRows.REPLACED.equals(closure.errorCode())) {
             return "새 요청이 와서 앞선 " + name + " 요청을 취소했어요";
         }

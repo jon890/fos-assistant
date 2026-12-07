@@ -1,3 +1,4 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
 import { memoryRequest, type MemoryApiResult } from "@/lib/memory-api";
 
 /**
@@ -6,28 +7,11 @@ import { memoryRequest, type MemoryApiResult } from "@/lib/memory-api";
  */
 export const ATTENTION_CHANGED_EVENT = "attention-changed";
 
-/** 할 일 요청이다. 계약은 `docs/features/proactive/attention/README.md` 의 「API(할 일)」 가 갖는다. */
-
-/** 할 일 하나다. 제목은 모델이 쓴 글일 수 있어 평문으로만 그린다. */
-export type FollowUpView = {
-  id: string;
-  title: string;
-  status: "PROPOSED" | "OPEN" | "DONE" | "DROPPED" | "REJECTED";
-  dueAt: string | null;
-  waiting: boolean;
-  conversationId: string | null;
-  proposed: boolean;
-  createdAt: string;
-  acceptedAt: string | null;
-  closedAt: string | null;
-};
-
-/** 할 일 폼의 값이다. `dueAt` 은 시간대가 붙은 ISO 시각이고 `null` 이면 기한이 없다. */
-export type FollowUpInput = {
-  title: string;
-  dueAt: string | null;
-  waiting: boolean;
-};
+export type FollowUpView = components["schemas"]["FollowUpView"];
+type CreateFollowUpRequest = components["schemas"]["CreateFollowUpRequest"];
+export type FollowUpInput = Required<
+  Pick<CreateFollowUpRequest, "title" | "dueAt">
+> & { waiting: NonNullable<CreateFollowUpRequest["waiting"]> };
 
 const SAVE_FAILED = "할 일을 저장하지 못했어요. 다시 시도해 주세요.";
 

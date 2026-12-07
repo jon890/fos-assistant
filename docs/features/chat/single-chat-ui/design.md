@@ -478,7 +478,7 @@ PR1a, PR1a2 를 차례로 먼저 머지한다. PR1b1 은 서버만 바꾸어 따
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 사람이 없을 때 생긴 결과와 확인할 일의 자리 | domain-policy | [ADR-20261130 / room-results](../../../adr/ADR-20261130-room-results.md). ADR-078 을 대체한다 | `docs/features/proactive/schedule/README.md`, `docs/features/proactive/proactive/README.md`, 이 설계의 「사람이 없을 때 생긴 결과의 자리」 |
-| 아침 브리핑의 기본값과 실행 경계 | domain-policy | [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md). ADR-072 와 ADR-085 에 예외를 둔다 | `docs/features/proactive/proactive/README.md`, 이 설계의 「아침 브리핑」 |
+| 아침 브리핑의 기본값과 실행 경계 | domain-policy | [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md). ADR-072 와 ADR-085 에 예외를 둔다 | `docs/features/proactive/proactive/flow.md`, 이 설계의 "아침 브리핑" |
 | 연결할 때 전문 에이전트를 저절로 만들기 | 화면 기본값 | 필요 없음. 지금 만들기 길(`SpecialistAgentCreator`)을 다른 때 부를 뿐이고 붙이기와 떼기 규칙(ADR-083)은 그대로다 | `docs/features/connectors/connector/README.md` |
 
 | ID | 결정 | 답 | 누가 | 근거 |

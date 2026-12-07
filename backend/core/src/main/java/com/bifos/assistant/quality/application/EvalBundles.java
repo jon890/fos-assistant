@@ -6,6 +6,7 @@ import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalRequires;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.io.IOException;
@@ -47,6 +48,9 @@ public class EvalBundles {
     /** 문항 조건의 선언 이름과, 그 선언을 가진 연결이 있을 때 실행기가 채우는 자리다. 자리가 비면 조건을 채우지 못한 것이다. */
     public static final Map<String, String> REQUIRES = Map.of("scheduled_tasks", "declaredTaskInstruction");
 
+    /** 문항이 요구할 수 있는 기능 설정과, 평가 사용자에게 켜져 있으면 {@code "true"} 가 드는 자리 값이다. */
+    public static final Map<String, String> SETTINGS = Map.of("chat.mid-turn", "midTurnEnabled");
+
     private static final Pattern SLOT = Pattern.compile("\\{([A-Za-z]+)\\}");
     private static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9-]*");
     private static final JsonMapper JSON = JsonMapper.builder()
@@ -86,8 +90,10 @@ public class EvalBundles {
      */
     public static Optional<EvalQuestion> fill(EvalQuestion question, Map<String, String> values) {
         if (question.requires() != null) {
-            String required = values.get(REQUIRES.get(question.requires().declaration()));
-            if (required == null || required.isBlank()) {
+            EvalRequires requires = question.requires();
+            String required = requires.declaration() == null ? "set" : values.get(REQUIRES.get(requires.declaration()));
+            boolean settingOn = requires.setting() == null || "true".equals(values.get(SETTINGS.get(requires.setting())));
+            if (required == null || required.isBlank() || !settingOn) {
                 return Optional.empty();
             }
         }
@@ -112,17 +118,26 @@ public class EvalBundles {
         UnaryOperator<List<String>> list = items -> items.stream().map(text).toList();
         List<EvalTurn> turns = question.turns().stream()
             .map(turn -> new EvalTurn(text.apply(turn.text()), turn.attachment(), turn.card(), turn.newConversation(), turn.replyTo(),
-                turn.delegatedAsk(), turn.scheduled()))
+                turn.delegatedAsk(), turn.scheduled(), turn.afterAnswer()))
             .toList();
         EvalExpect expect = question.expect();
         EvalExpect filled = new EvalExpect(list.apply(expect.links()), list.apply(expect.linkPrefixes()), list.apply(expect.noLinkPrefixes()),
             list.apply(expect.tools()), list.apply(expect.includes()), list.apply(expect.absent()), list.apply(expect.instructionIncludes()),
-            expect.cardStatus(), list.apply(expect.noTools()), expect.check(), list.apply(expect.includesAll()), list.apply(expect.toolsSucceeded()), list.apply(expect.sectionsRead()));
+            expect.cardStatus(), list.apply(expect.noTools()), expect.check(), list.apply(expect.includesAll()), list.apply(expect.toolsSucceeded()), list.apply(expect.sectionsRead()),
+            expect.browserGuideFirst());
         if (missing[0]) {
             return Optional.empty();
         }
         return Optional.of(new EvalQuestion(
             question.id(), question.tag(), turns, filled, question.keepConversation(), question.requires(), question.primaryName()));
+    }
+
+
+    /** 선언이나 설정 가운데 하나 이상을 적었고, 적은 것은 모두 아는 이름이다. */
+    private static boolean knownRequires(EvalRequires requires) {
+        boolean declaration = requires.declaration() == null || REQUIRES.containsKey(requires.declaration());
+        boolean setting = requires.setting() == null || SETTINGS.containsKey(requires.setting());
+        return (requires.declaration() != null || requires.setting() != null) && declaration && setting;
     }
 
 
@@ -200,8 +215,8 @@ public class EvalBundles {
             if (question.tag() == null || question.tag().isBlank()) {
                 throw invalid(name, "question " + question.id() + " has no tag");
             }
-            if (question.requires() != null && !REQUIRES.containsKey(question.requires().declaration())) {
-                throw invalid(name, "question " + question.id() + " requires an unknown declaration " + question.requires().declaration());
+            if (question.requires() != null && !knownRequires(question.requires())) {
+                throw invalid(name, "question " + question.id() + " requires an unknown declaration or setting");
             }
             if (question.primaryName() != null && !validPrimaryName(question.primaryName())) {
                 throw invalid(name, "question " + question.id() + " has a primaryName outside the agent name rule");

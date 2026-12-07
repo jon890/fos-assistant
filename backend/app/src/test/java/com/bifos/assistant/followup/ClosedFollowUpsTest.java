@@ -31,6 +31,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @BackendIntegrationTest
 class ClosedFollowUpsTest {
     private static final Instant FROM = Instant.parse("2026-11-27T15:00:00Z");
+    /** 범위 끝 순간이다. 이 순간에 닫은 줄은 들지 않는다. */
+    private static final Instant TO = FROM.plusSeconds(7 * 86400);
 
     @Autowired
     JdbcTemplate jdbc;
@@ -85,7 +87,7 @@ class ClosedFollowUpsTest {
 
 
     @Test
-    @DisplayName("범위 첫 순간 이후에 끝내거나 그만둔 자기 할 일만 닫은 시각 내림차순으로 나온다")
+    @DisplayName("범위 첫 순간부터 끝 순간 전까지 끝내거나 그만둔 자기 할 일만 닫은 시각 내림차순으로 나오고 끝 순간에 닫은 할 일은 빠진다")
     void onlyClosedSince() {
         AgentExecution answer = run(FROM.plusSeconds(60));
         fixture.followUp(owner, room, answer, "우유 사기", "DONE", FROM.plusSeconds(120));
@@ -96,8 +98,9 @@ class ClosedFollowUpsTest {
         fixture.followUp(owner, null, null, "받기 전 제안", "PROPOSED", null);
         CurrentUser stranger = fixture.user();
         fixture.followUp(stranger, null, null, "남의 할 일", "DONE", FROM.plusSeconds(60));
+        fixture.followUp(owner, null, null, "범위 끝에 닫은 할 일", "DONE", TO);
 
-        assertThat(closed.since(owner.id(), FROM))
+        assertThat(closed.between(owner.id(), FROM, TO))
             .extracting(ClosedFollowUp::title, ClosedFollowUp::status, ClosedFollowUp::proposedByExecutionId)
             .containsExactly(
                 tuple("우유 사기", FollowUpStatus.DONE, answer.id()),

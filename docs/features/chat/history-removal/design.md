@@ -240,7 +240,7 @@ PR1 이 운영 코드 변경 줄 상한을 넘으면 웹 절을 먼저 떼어 PR
 | [ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md) | 이 설계 PR | 개정 줄. 결과물은 자리와 함께 지워지고, 승인 결과를 전하는 turn 은 그 자리에서 돈다 |
 | [ADR-20261130 / room-results](../../../adr/ADR-20261130-room-results.md) | 이 설계 PR | 개정 줄. 살펴보기의 옮긴 줄이 요약 알림 줄로 바뀐다 |
 | [ADR-085](../../../adr/ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md) | 이 설계 PR | 개정 줄. 열지 않은 보고를 점검 대화가 아니라 사용자와 에이전트로 본다 |
-| [먼저 살펴보기 README](../../proactive/proactive/README.md) | PR1 | "요구" 의 점검 대화 줄, "점검 대화", "Control Plane 지시", "대화에 남는 것", "끝날 때", "매일 깨우기" 의 열지 않은 보고 |
+| [먼저 살펴보기 README](../../proactive/proactive/flow.md) | PR1 | "요구" 의 점검 대화 줄, "점검 대화", "Control Plane 지시", "대화에 남는 것", "끝날 때", "매일 깨우기" 의 열지 않은 보고 |
 | [기본 대화 하나 스펙](../single-chat-ui/spec.md) | PR2 | REQ2 와 DECISION22 를 이 기능이 대체한다는 줄 |
 | [`docs/features/chat/chat/README.md`](../chat/README.md) | PR2 | "대화 목록" 과 지난 대화 화면의 절 |
 | [ADR-20261008 / conversation-purge](../../../../backend/docs/adr/ADR-20261008-conversation-purge.md) | 바꾸지 않는다 | 정리 작업의 규칙은 그대로다. 보고 본문을 남기는 공백은 다음 살펴보기의 중복 판정이 그 본문을 읽으므로 그대로 둔다 |

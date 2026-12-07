@@ -8,7 +8,7 @@ Hermes 는 profile 여럿을 한 프로세스에서 돌린다. 보내는 스레�
 
 도구 인자, 결과, 미들웨어 이력은 보내지 않는다. 실패한 도구의 오류 글만 보내고 Control Plane 이 가린다(스펙 run-trace REQ6).
 결과는 오류 종류를 고를 때만 본다. Hermes 는 결과에서 판정한 실패의 종류를 모두 `tool_error` 로 넘기므로,
-등록 도구 결과의 맨 위 `error_type` 칸이나 Control Plane MCP 오류 글(JSON)의 `code` 칸이 정해 둔 모양의 코드면
+등록 도구 결과의 맨 위 `error_type` 칸이나 Control Plane MCP 오류 글(JSON)의 `code`(없으면 `status`)가 정해 둔 모양이면
 그 값을 오류 종류로 보낸다. 플러그인 도구는 이름 대응 파일의 그 서버가 선언한 오류 코드(`errors`)일 때만 읽는다.
 다른 칸은 읽지 않는다.
 """
@@ -128,8 +128,9 @@ def result_error_type(tool_name, status, error_type, result):
     """실패한 결과에서 고른 오류 코드다. Hermes 가 준 종류가 없거나 `tool_error` 일 때만 바꾼다.
 
     오류 종류는 Control Plane 이 가리지 않고 저장하므로 우리가 쓴 결과에서만 읽는다. 등록 도구(Hermes 내장, fos-ctx)는
-    결과의 맨 위 `error_type` 을, Control Plane MCP 도구는 `error` 글(JSON)의 `code` 를 읽는다. 플러그인 도구는 외부
-    서비스의 글이라 그 서버가 선언한 오류 코드와 같을 때만 쓴다. 그 밖의 MCP 서버는 읽지 않는다.
+    결과의 맨 위 `error_type` 을 읽는다. Control Plane MCP 도구는 `error` 글(JSON)의 `code` 를 읽고, 해당 칸이 없으면
+    `status` 를 읽는다. 플러그인 도구는 외부 서비스의 글이라 그 서버가 선언한 오류 코드와 같을 때만 쓴다.
+    그 밖의 MCP 서버는 읽지 않는다.
     예외로 끝난 도구는 Hermes 가 예외 이름을 주므로 그대로 둔다.
     모양이 맞지 않는 값은 버린다.
     """
@@ -150,7 +151,7 @@ def result_error_type(tool_name, status, error_type, result):
         return error_type
     if control_plane:
         nested = _json_object(parsed.get("error"))
-        code = nested.get("code") if nested is not None else None
+        code = nested.get("code", nested.get("status")) if nested is not None else None
     else:
         code = parsed.get("error_type")
     return code if isinstance(code, str) and _RESULT_ERROR_TYPE.fullmatch(code) else error_type
@@ -230,12 +231,28 @@ def post_tool_call(tool_name=None, session_id="", tool_call_id="", duration_ms=0
             return
         record = build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status,
                                    result_error_type(tool_name, status, error_type, result), error_message, time.time())
-        _ensure_worker()
-        _queue.put_nowait((url, token, str(_state_db_path()), record))
-    except queue.Full:
-        _log_once("queue_full", "fos-ctx: 실행 기록 대기열이 가득 차 기록을 버렸다")
+        _put(url, token, str(_state_db_path()), record)
     except Exception as exc:  # noqa: BLE001 - hook 은 도구 루프를 막지 않는다
         _log_once("hook:" + type(exc).__name__, "fos-ctx: 실행 기록을 만들지 못했다: %s" % type(exc).__name__)
+
+
+def enqueue(url: str, token: str, record: dict):
+    """서명까지 마친 다른 종류의 기록(모델 왕복)을 같은 대기열로 보낸다. 주소가 달라 도구 기록과 다른 요청으로 간다.
+
+    hook 안에서 부르고 바로 돌아간다. 무엇이 잘못돼도 로그만 남긴다.
+    """
+    try:
+        _put(url, token, "", record)
+    except Exception as exc:  # noqa: BLE001 - hook 은 모델 루프를 막지 않는다
+        _log_once("hook:" + type(exc).__name__, "fos-ctx: 실행 기록을 만들지 못했다: %s" % type(exc).__name__)
+
+
+def _put(url: str, token: str, db_path: str, record: dict):
+    try:
+        _ensure_worker()
+        _queue.put_nowait((url, token, db_path, record))
+    except queue.Full:
+        _log_once("queue_full", "fos-ctx: 실행 기록 대기열이 가득 차 기록을 버렸다")
 
 
 def _ensure_worker():
@@ -282,6 +299,9 @@ def _send_all(items):
 
 
 def _signed(key: str, db_path: str, record: dict, roots: dict) -> dict:
+    if record.get("kind") != TOOL_KIND:
+        # 도구가 아닌 기록은 hook 안에서 루트를 정하고 서명했다.
+        return record
     session = record["session_id"]
     cache_key = (db_path, session)
     if cache_key not in roots:

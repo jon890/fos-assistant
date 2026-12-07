@@ -7,6 +7,7 @@
 //   wheel <x> <y> <px> <횟수>       픽셀 단위 연속 휠. 음수 px 면 아래 내용으로 넘어간다. -60 을 9회면 대략 한 화면이다
 //   swipe <x1> <y1> <x2> <y2> <ms>  느리게 끈다
 //   flick <x1> <y1> <x2> <y2>       빠르게 끈다. Pickle 채팅과 목록에서는 움직이지 않았다
+//   trackpad <x> <y> <dy> [<걸음 수>]  트랙패드 두 손가락 쓸기를 흉내 낸다. 양수 dy 면 위쪽(예전) 내용이 나온다(기본 30걸음, 30ms 간격)
 //   key <keycode> [cmd]             키 하나를 보낸다. cmd 를 주면 Command 를 함께 누른다
 //   loop <초> [--every <초>]        사용자가 직접 넘기는 동안 주기적으로 찍고(기본 2초), 거의 같은 화면은 지운다
 //   frames <영상> [--fps <값>]      화면 녹화에서 ffmpeg 로 프레임을 뽑고(기본 0.5), 거의 같은 화면은 지운다
@@ -151,6 +152,7 @@ function main(argv: string[]): number {
     }
     case "tap":
     case "wheel":
+    case "trackpad":
     case "swipe":
     case "flick":
     case "key":

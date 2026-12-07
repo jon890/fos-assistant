@@ -104,7 +104,7 @@ Hermes 주석에 따르면 복사하면 갱신 토큰이 둘로 갈라지고 한
 #### 우리가 더하는 것
 
 - 에이전트마다 `credential_scope` 를 적는다. `SHARED_HOUSEHOLD` 는 그룹이 함께 쓰는 AI 계정, `DEDICATED` 는 그 profile 만의 계정이다.
-  관리자 API 로 만들 때는 기본값이 없어 만드는 사람이 반드시 고른다. 첫 로그인이 만드는 에이전트는 설정값을 쓰고 기본은 `SHARED_HOUSEHOLD` 다([`docs/features/platform/users/README.md`](../../../docs/features/platform/users/README.md)). 에이전트 만들기 화면이 만드는 에이전트는 `SHARED_HOUSEHOLD` 로 적는다.
+  관리자 API 로 만들 때는 기본값이 없어 만드는 사람이 반드시 고른다. 첫 로그인이 만드는 에이전트는 설정값을 쓰고 기본은 `SHARED_HOUSEHOLD` 다([`docs/features/platform/users/flow.md`](../../../docs/features/platform/users/flow.md)). 에이전트 만들기 화면이 만드는 에이전트는 `SHARED_HOUSEHOLD` 로 적는다.
 - 운영 저장소의 검사가 격리 여부를 판정하고, 공유는 명시할 때만 넘어간다.
 - profile 마다 `fallback_providers` 를 비워 둔다. 한 사람의 요청이 다른 모델로 넘어가지 않는다.
 - Control Plane 은 대화를 시작할 때 사용자가 쓸 수 있는 에이전트에서 profile 이름을 꺼낸다.
@@ -137,7 +137,7 @@ hook 목록은 `hermes_cli/plugins.py`의 `VALID_HOOKS`가 갖고, 그중 아래
 | hook | 얻는 것 |
 | --- | --- |
 | `post_llm_call` | 도구 반복을 마치고 답을 얻은 턴에서 한 번 |
-| `post_api_request` | 응답을 정규화한 공급자 요청마다 호출한다. `session_id`, `task_id`, `turn_id`, `api_request_id`를 준다 |
+| `post_api_request` | 응답을 정규화한 공급자 요청마다 호출한다. `session_id`, `task_id`, `turn_id`, `api_request_id`, `provider`, `api_mode`, `started_at`(epoch 초), `api_duration`(초), `ended_at`(`started_at + api_duration`), `usage`를 준다. `usage` 는 Hermes 가 정규화한 사용량 요약이고 `prompt_tokens` 가 캐시 버킷을 더한 전체 입력, `input_tokens` 가 캐시를 뺀 입력이다. 캐시 읽기를 보고하지 않은 응답도 `cache_read_tokens` 가 0 이다. 응답에 사용량이 없으면 `usage` 가 None 이다(v0.23.5 `agent/api_request_hooks.py`, `agent/usage_pricing.py` 의 `normalize_usage`). 한 응답을 받기까지 Hermes 안에서 다시 시도한 시간이 구간에 들 수 있다 |
 | `on_session_end` | 에이전트 턴의 종료. `session_id`, `task_id`, `turn_id`와 완료, 실패, 중단 표시를 준다 |
 | `pre_tool_call`, `post_tool_call` | 도구 호출과 소요 시간. `post_tool_call` 은 `tool_name`, `session_id`, `tool_call_id`, `duration_ms`, `status`(`ok`, `error`, `blocked` 등), `error_type`, `error_message`, `result` 를 넘긴다. 결과로 판정한 실패는 `error_type` 이 늘 `tool_error` 이고 결과의 `error_type` 칸은 버린다. `error_message` 는 결과 JSON 의 `error` 칸이고, 결과가 JSON 으로 읽히지 않으면 일반 실패 표시(`error`)다(v0.23.2 `model_tools._tool_result_observer_fields`, `agent/display.py` 의 `_detect_tool_failure`). 사건이 없는 코드 실행 안의 호출에도 불리고, 그때 `tool_call_id` 는 빈 글이다. fos-ctx 가 이 값으로 실행 기록을 보낸다([fos-ctx "도구 기록을 보낸다"](../../plugins/fos-ctx/README.md#도구-기록을-보낸다)) |
 | `subagent_start`, `subagent_stop` | subagent 실행 경계 |
@@ -147,14 +147,14 @@ hook 목록은 `hermes_cli/plugins.py`의 `VALID_HOOKS`가 갖고, 그중 아래
 fos-ctx 의 결제 맥락 `_fos_payment` 와 값 표식 `_fos_credential` 이 이 길을 쓴다. 실행기 중계는 도구 목록의 루트 `additionalProperties: false` 를 지워 표식 인자가 거절되지 않게 한다([사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 "Hermes 에 기대는 것"). `test_connector_credential_contract.py` 가 소스에서 본다.
 
 Runs API 의 `usage` 는 실행 하나의 합계만 준다.
-v0.21.0 과 v0.21.3 은 cached token 을 내보내지 않지만 v0.21.5 는 cache 칸을 더한다.
+v0.21.0 과 v0.21.3 은 cached token 을 내보내지 않지만 v0.21.5 는 cache 칸을 더한다. v0.23.2 부터의 session 대기열 경로는 다시 빼고 보낸다([runs-api](runs-api.md) 의 session 대기열 목록).
 LLM 호출마다 모델과 사용량을 구분해야 하면 plugin hook 을 쓴다.
 
 #### 평가의 모델 호출
 
 v0.23.5의 [`normalize_model_response`와 `_fire_post_api_request_hook`](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/agent/turn_response_intake.py)은 도구 반복 중 공급자가 준 응답마다 실행된다. [`_ChildRun.await_child`](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/tools/delegate_tool_child_run.py)는 자식으로도 같은 `run_conversation`을 호출한다. `on_session_end`는 [`finalize_turn`](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/agent/turn_finalizer.py)이 일반 턴과 자식 턴을 마칠 때 호출한다. 같은 파일의 `_apply_output_hooks`가 호출하는 `post_llm_call`은 최종 답 하나에 대응한다. 소스 계약 검사는 부모와 자식의 경로 및 한 턴에서 여러 요청 번호가 나오는 모양을 확인한다.
 
-이 hook은 응답을 정규화하는 경로를 관측한다. 별도 보조 호출, 실패한 요청 시도와 정규화 전에 끝난 실행은 이 신호로 셀 수 없다. 평가에 한해 [fos-ctx](../../plugins/fos-ctx/README.md#평가의-모델-호출을-보낸다)가 호출 순번과 종료 수를 보낸다.
+이 hook은 응답을 정규화하는 경로를 관측한다. 별도 보조 호출, 실패한 요청 시도와 정규화 전에 끝난 실행은 이 신호로 셀 수 없다. 평가에 한해 [fos-ctx](../../plugins/fos-ctx/README.md#평가의-모델-호출을-보낸다)가 호출 순번과 종료 수를 보내고, Control Plane 이 시작한 모든 턴의 왕복 시간과 토큰은 [모델 왕복을 보낸다](../../plugins/fos-ctx/README.md#모델-왕복을-보낸다)가 보낸다. 소스 계약 검사는 hook 이 넘기는 칸과, 공급자 응답을 실제 사용량 요약에 넣었을 때의 캐시 읽기 값을 확인한다.
 
 ### gateway 는 s6 가 감독한다
 

@@ -18,7 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * 먼저 살펴보기 한 번이 도는 점검 자리를 만든다(ADR-20261203 / check-run-spot). 규칙은 {@code docs/features/proactive/proactive/README.md}
+ * 먼저 살펴보기 한 번이 도는 점검 자리를 만든다(ADR-20261203 / check-run-spot). 규칙은 {@code docs/features/proactive/proactive/flow.md}
  * 의 「점검 자리」 가 갖는다.
  *
  * <p>살펴보기마다 새 자리를 만들고 이어 쓰지 않는다. 다 쓴 자리는 {@code chat.purge} 의 정리기가 지운 것으로 적는다.

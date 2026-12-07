@@ -83,10 +83,15 @@ assistant:
     purge-cron: "50 * * * * *"
   chat:
     stop-stream-grace: 10s
-    # 답이 도는 중 입력창 글을 도는 실행에 끼워 넣는다(ADR-20261116 / run-steer). 배포 뒤 운영 왕복을 확인하고 켠다.
+    # 답이 도는 중 보낸 글의 의도를 판단해 도는 답에 넣거나, 다음 차례로 두거나, 멈춘다(docs/features/chat/mid-turn-message/design.md).
+    # 판단, 넣기, 맡긴 일 구역을 이 설정 하나로 켜고 끈다. 배포 뒤 운영 확인을 마치고 켠다
+    mid-turn:
+      enabled: ${ASSISTANT_CHAT_MID_TURN_ENABLED:false}
+      judge-profile: fos-mid-turn-judge
+      judge-tier: INSTANT
+      judge-timeout: 10s
     # timeout 은 Hermes 의 steer 응답을 기다리는 상한이다. 넘으면 받았는지 모르는 글로 보고 멈춘 대기 줄에 둔다
     steer:
-      enabled: ${ASSISTANT_CHAT_STEER_ENABLED:false}
       timeout: 5s
     # 사건이 없는 동안 SSE 주석 줄을 보내는 간격. 앞단 프록시가 약 100초 동안 바이트가 없으면 연결을 끊는다
     stream-heartbeat: ${ASSISTANT_CHAT_STREAM_HEARTBEAT:20s}
@@ -107,7 +112,7 @@ assistant:
       max-items: 3
       # 질문과 관련된 기억 구역 후보가 될 수 있는 본문의 최대 글자 수다
       item-max-chars: 600
-      # 머리 줄과 구분 줄까지 센 질문과 관련된 기억 구역의 예산이다
+      # 질문과 관련된 기억 구역에 넣는 항목 줄과 구분 줄의 예산이다. 머리 글은 세지 않는다
       max-chars: 1500
   first-admin:
     # 허용 목록이 비었을 때만 기동하며 한 번 넣는 첫 관리자다. 셋이 모두 있어야 넣고, 목록에 누가 있으면 보지 않는다
@@ -129,6 +134,11 @@ assistant:
     backfill: ${ASSISTANT_DATA_ENCRYPTION_BACKFILL:SEAL}
     backfill-cron: ${ASSISTANT_DATA_ENCRYPTION_BACKFILL_CRON:40 * * * * *}
     backfill-batch: ${ASSISTANT_DATA_ENCRYPTION_BACKFILL_BATCH:200}
+  memory-organize:
+    # 하루 정리 실행기를 돌릴지다. fos-ctx 가 바깥 안전 목록 도구를 묻는 버전으로 배포된 뒤 켠다
+    enabled: ${ASSISTANT_MEMORY_ORGANIZE_ENABLED:false}
+    # 한 시간마다 정리가 필요한 사용자의 collection 하나를 연다
+    cron: ${ASSISTANT_MEMORY_ORGANIZE_CRON:0 41 * * * *}
   task-knowledge:
     # 목록을 열 때 오래 쓰지 않은 요령, 같은 사이트의 겹침, 이어진 실패를 확인한다.
     stale-days: 90
@@ -188,6 +198,8 @@ assistant:
     max-running-subtasks: 4
     # 하위 작업에 넘기는 앞 하위 작업 결과 하나의 길이 상한
     step-input-max-chars: 20000
+    # 비서가 맡기기 전에 계획 카드를 보일 수 있다. 웹이 계획 카드를 그리는 PR 이 켠다(plan-preview design DECISION8)
+    plan-preview: false
     # 맡은 에이전트의 보고(agent_report)에 두는 글 길이 상한. 넘는 글은 자르고, 칸 수를 넘으면 거절한다(multi-task-card design 「맡은 에이전트의 결과 보고」)
     report:
       summary-max-chars: 200
@@ -417,6 +429,9 @@ assistant:
     event-retention: 90d
     # 보관 기간이 지난 지표 사건을 지우는 시각. Control Plane 의 시간대를 따른다
     cleanup-cron: "0 30 4 * * *"
+  work-tree:
+    # 비서의 매 turn 지시에 넣는 대기와 진행 중 작업의 상한. 넘치면 「외 N건」 줄을 둔다. 측정 근거가 없는 스펙의 임시 값이다(work-tree 스펙 DECISION7)
+    section-limit: 10
   browser-turn:
     # 브라우저 차례를 기다리는 도구 browser_turn_wait 한 번의 상한. 그동안 같은 profile 의 다른 MCP 호출이 뒤에 서므로 짧게 둔다
     wait-max: 20s

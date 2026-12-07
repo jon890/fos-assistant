@@ -1,6 +1,6 @@
 # 사용자 개인 지식 그래프 기술 설계
 
-스펙은 [`spec.md`](spec.md)(확인 2026-12-03)다. 구현한 범위는 [기능 README](README.md) 의 "지금 동작" 이 갖는다.
+스펙은 [`spec.md`](spec.md)(확인 2026-12-03)다. 구현한 범위는 [기능 README](README.md) 의 "진행 상태" 가 갖는다.
 지식 문서를 모델이 쓰는 길과 모든 에이전트가 받는 결정은 [ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md) 가, 무인 살펴보기의 하루 상한과 조용한 시간, 대화 중 미루기는 [ADR-20261203 / unattended-check-pacing](../../../../backend/docs/adr/ADR-20261203-unattended-check-pacing.md) 가 갖는다.
 
 ## 요구사항 연결
@@ -85,7 +85,7 @@
 
 문서 key 의 유일 색인(`uk_memory_user_document`)은 주인, collection, key 로 걸리고 빈 key 는 걸리지 않는다. 그래서 대신할 제안은 key 를 비워 둔다.
 
-받아들일 때 한 트랜잭션에서 아래를 한다. 판정과 쓰기는 `MemoryReplacements` 를 넓힌다.
+받아들일 때 한 트랜잭션에서 아래를 한다. 판정과 쓰기는 `MemoryReplacements` 를 넓힌다. 기억 저장 기준 PR2b 부터 받아들이기 경로가 없어지고 남은 제안은 하루 정리가 옮긴다([기억](../../memory/memory/flow.md) 의 "하루 정리").
 
 1. 옛 문서가 그 사이 바뀌었으면 지금처럼 409 `MEMORY_REVISION_CONFLICT` 다. 지워졌거나 이미 대체됐으면 대신할 것이 없으므로 key 없이 받아들이고, 화면은 key 를 주라고 하지 않는다. 그 경우 key 가 빈 받아들인 문서가 남는다. 이 경우의 처리 문구는 구현 계획에서 정함.
 2. 옛 문서의 key 를 비우고 `superseded_by_memory_id` 를 새 문서로 채운다.
@@ -108,10 +108,10 @@
 
 | 화면 | 바뀌는 것 |
 | --- | --- |
-| 문서 보기(`document-item.tsx`, `document-editor.tsx`) | 본문의 `[[key]]` 를 링크로 그린다. 같은 주인의 `knowledge` collection 에서 key 가 같은 받아들인 문서를 문서 목록에서 찾아 연다. 없으면 링크 대신 "없는 문서" 표시. 본문은 지금처럼 평문으로만 그린다(ADR-009) |
-| 문서 절(`document-section.tsx`) | `knowledge` 문서의 보관과 되살리기 단추, 보관한 문서 묶음 |
+| 문서 보기(`memory-text.tsx`, `document-editor.tsx`) | 본문의 `[[key]]` 를 링크로 그린다. 같은 주인의 주제 문서에서 key 가 같은 줄을 기억 목록에서 찾아 연다(기억 저장 기준 PR2c 가 문서 탭을 한 목록으로 합쳤다). 없으면 링크 대신 "없는 문서" 표시. 본문은 지금처럼 평문으로만 그린다(ADR-009) |
+| 한 목록(`memory-list.tsx`, `memory-item.tsx`) | 주제 문서의 보관과 되살리기 단추, "보관한 것" 묶음 |
 | 검토할 기억(`memory-review-section.tsx`) | 지식 문서 제안도 보인다. 고치기와 보관 제안은 대신할 문서의 지금 제목을 함께 보인다. 제안 목록을 어느 API 로 받을지는 구현 계획에서 정함 |
-| 주소 `?memory=<번호>`(`use-memory-focus.ts`) | 번호가 문서면 문서 탭을 열고 그 문서를 펼친다. 보관한 문서는 보관 표시와 함께, 찾지 못하면 "찾을 수 없는 문서" 를 보인다(스펙 DECISION21). PR2 의 근거 링크가 이 주소를 쓴다 |
+| 주소 `?memory=<번호>`(`use-memory-focus.ts`) | 그 줄을 펼친다. 보관한 문서는 "보관한 것" 에서, 찾지 못하면 "찾을 수 없는 문서" 를 보인다(스펙 DECISION21). PR2 의 근거 링크가 이 주소를 쓴다 |
 
 ### `memory_read` 의 링크 풀이(PR1)
 
@@ -216,7 +216,7 @@
 | 사건 감지의 밤사이 묶음 알림, 매일 깨우기의 조용한 시간, 브리핑 입력 | [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md), [ADR-085](../../../adr/ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md), [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 의 개정 줄 | 이 설계 PR |
 | 기억 문서의 동작("에이전트가 기억을 남기는 길", "관리자가 에이전트의 collection 을 바꿀 때", "기억의 대체") | [기억 README](../../memory/memory/README.md) | PR1 |
 | `knowledge_seed`, 새 컬럼 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 각 PR |
-| 사건 감지, 매일 깨우기, 브리핑의 입력과 알림 | [먼저 살펴보기 README](../proactive/README.md) 의 "사건 감지", "매일 깨우기", "아침 브리핑", "Control Plane 지시" | PR2 |
+| 사건 감지, 매일 깨우기, 브리핑의 입력과 알림 | [먼저 살펴보기 README](../proactive/flow.md) 의 "사건 감지", "매일 깨우기", "아침 브리핑", "Control Plane 지시" | PR2 |
 
 ## 결정
 

@@ -19,7 +19,7 @@ import tools.jackson.databind.JsonNode;
 @Component
 @RequiredArgsConstructor
 public class McpKnowledgeCalls {
-    private static final Set<String> WRITE_FIELDS = Set.of("document_key", "title", "content", "summary", "memory_id", "propose_only");
+    private static final Set<String> WRITE_FIELDS = Set.of("document_key", "title", "content", "summary", "memory_id", "propose_only", "replaces");
     private static final Set<String> ARCHIVE_FIELDS = Set.of("memory_id", "propose_only");
     private final McpKnowledgeTools tools;
 
@@ -35,7 +35,8 @@ public class McpKnowledgeCalls {
             || (key != null && (!key.isString() || !McpKnowledgeTools.DOCUMENT_KEY.matcher(key.stringValue()).matches()))
             || (memoryId != null && !integer(memoryId))
             || !summary(arguments)
-            || !flag(arguments)) {
+            || !flag(arguments)
+            || !McpDtos.MemoryRememberArguments.validReplaces(arguments, caller.organizing())) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         JsonNode summary = arguments.get("summary");
@@ -45,7 +46,8 @@ public class McpKnowledgeCalls {
             arguments.get("title").stringValue(),
             arguments.get("content").stringValue(),
             summary == null ? null : summary.stringValue(),
-            memoryId == null ? null : memoryId.longValue()));
+            memoryId == null ? null : memoryId.longValue(),
+            McpDtos.MemoryRememberArguments.replaces(arguments.get("replaces"))));
     }
 
 

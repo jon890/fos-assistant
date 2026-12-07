@@ -152,10 +152,13 @@ class HermesModelCallsContractTest(unittest.TestCase):
                 exec(compile((plugin / "context.py").read_bytes(), "fos-ctx/context.py", "exec"), namespace)
                 functions = ast.parse((plugin / "model_calls.py").read_bytes()).body
                 scope = next(n for n in functions if isinstance(n, ast.FunctionDef) and n.name == "_scope")
-                prefix = next(n for n in functions if isinstance(n, ast.Assign)
-                    and any(isinstance(target, ast.Name) and target.id == "PREFIX" for target in n.targets))
-                exec(compile(ast.Module(body=[bind, prefix, scope, child_runner], type_ignores=[]), "model-calls-contract", "exec"), namespace)
+                session_scope = next(n for n in functions if isinstance(n, ast.FunctionDef) and n.name == "_session_scope")
+                prefixes = [n for n in functions if isinstance(n, ast.Assign) and any(
+                    isinstance(target, ast.Name) and target.id in {"PREFIX", "CONTROL_PLANE_PREFIX"} for target in n.targets)]
+                exec(compile(ast.Module(body=[bind, *prefixes, session_scope, scope, child_runner], type_ignores=[]),
+                             "model-calls-contract", "exec"), namespace)
                 scope_of = namespace[scope.name]
+                trace_scope_of = namespace[session_scope.name]
                 rpc = SimpleNamespace(_bind_api_server_session=namespace[bind.name],
                     child_task_id="delegate-task", relay_text=None)
                 namespace.update(self=rpc, executor=executor, contextvars=contextvars, threading=threading,
@@ -172,6 +175,8 @@ class HermesModelCallsContractTest(unittest.TestCase):
                             self.assertEqual(context.get_session_env("HERMES_SESSION_CHAT_ID"), session)
                             self.assertFalse(delegation.is_delegated_child_context())
                             self.assertEqual(scope_of(session), expected)
+                            traced = (root, root) if session != ordinary else (ordinary, ordinary)
+                            self.assertEqual(trace_scope_of(session), traced)
                             child = SimpleNamespace(session_id="registered-child")
                             child.run_conversation = lambda **_: (
                                 delegation.is_delegated_child_context(), scope_of(child.session_id))
@@ -182,6 +187,68 @@ class HermesModelCallsContractTest(unittest.TestCase):
                         finally:
                             context.clear_session_vars(tokens)
                 self.assertIsNone(scope_of(root))
+
+    def test_cache_read_zero_is_trusted_only_for_routes_whose_responses_report_it(self):
+        """실제 Hermes 사용량 요약에 공급자 응답을 넣어, 확인한 조합의 미적중은 0 이고 나머지 0 은 모름인지 본다."""
+        source = Path(os.environ["HERMES_SOURCE"])
+        stubs = {
+            "agent.model_metadata": SimpleNamespace(fetch_endpoint_model_metadata=None, fetch_model_metadata=None,
+                                                    strip_codex_context_variant_suffix=None),
+            "agent.reasoning_effort": SimpleNamespace(GPT62_MODEL_IDS=()),
+            "utils": SimpleNamespace(base_url_host_matches=None, base_url_hostname=None, base_url_origin=None),
+        }
+        pricing = ModuleType("agent.usage_pricing")
+        # dataclass 가 자기 모듈을 sys.modules 에서 찾으므로 함께 올린다.
+        with patch.dict(sys.modules, {**stubs, pricing.__name__: pricing}):
+            filename = source / "agent/usage_pricing.py"
+            exec(compile(filename.read_bytes(), str(filename), "exec"), vars(pricing))
+        hooks = self.parse("agent/api_request_hooks.py")
+        mixin = next(n for n in hooks.body if isinstance(n, ast.ClassDef) and n.name == "ApiRequestHooksMixin")
+        summary_def = next(n for n in mixin.body if isinstance(n, ast.FunctionDef)
+                           and n.name == "_usage_summary_for_api_request_hook")
+        namespace = {"Any": Any, "Optional": Optional, "normalize_usage": pricing.normalize_usage}
+        exec(compile(ast.Module(body=[summary_def], type_ignores=[]), "api_request_hooks.py", "exec"), namespace)
+        summarize = namespace[summary_def.name]
+
+        plugin = ast.parse((Path(__file__).resolve().parents[1] / "plugins" / "fos-ctx" / "model_calls.py").read_bytes())
+        wanted = {"ZERO_CACHE_READ_ROUTES", "cache_read_tokens", "_count", "_name"}
+        body = [n for n in plugin.body if (isinstance(n, ast.FunctionDef) and n.name in wanted)
+                or (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in wanted for t in n.targets))]
+        plugin_ns = {}
+        exec(compile(ast.Module(body=body, type_ignores=[]), "model_calls.py", "exec"), plugin_ns)
+
+        def report(provider, mode, raw):
+            agent = SimpleNamespace(provider=provider, api_mode=mode)
+            usage = summarize(agent, SimpleNamespace(usage=raw))
+            return usage["prompt_tokens"], plugin_ns["cache_read_tokens"](usage, provider, mode)
+
+        anthropic = ("anthropic", "anthropic_messages")
+        codex = ("openai-codex", "codex_responses")
+        cases = [
+            (anthropic, {"input_tokens": 1200, "output_tokens": 40, "cache_read_input_tokens": 0,
+                         "cache_creation_input_tokens": 0}, (1200, 0)),
+            (anthropic, {"input_tokens": 200, "output_tokens": 40, "cache_read_input_tokens": 1000,
+                         "cache_creation_input_tokens": 0}, (1200, 1000)),
+            (codex, {"input_tokens": 1500, "output_tokens": 40, "input_tokens_details": {"cached_tokens": 0}}, (1500, 0)),
+            (codex, {"input_tokens": 1500, "output_tokens": 40, "input_tokens_details": {"cached_tokens": 1024}},
+             (1500, 1024)),
+            # 중계 공급자는 캐시 칸이 없어도 0 으로 정규화되므로 모름이다.
+            (("openrouter", "chat_completions"), {"prompt_tokens": 900, "completion_tokens": 10}, (900, None)),
+        ]
+        for (provider, mode), raw, expected in cases:
+            with self.subTest(provider=provider, raw=raw):
+                self.assertEqual(report(provider, mode, raw), expected)
+        self.assertIsNone(summarize(SimpleNamespace(provider="anthropic", api_mode="anthropic_messages"),
+                                    SimpleNamespace(usage=None)))
+
+    def test_request_hook_passes_timing_usage_and_route(self):
+        """응답 hook 이 왕복 보고에 쓰는 시각, 길이, 사용량, 공급자와 API 모드 칸을 넘긴다."""
+        tree = self.parse("agent/turn_response_intake.py")
+        function = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_fire_post_api_request_hook")
+        call = next(n for n in ast.walk(function) if isinstance(n, ast.Call) and n.args and n.keywords
+                    and isinstance(n.args[0], ast.Constant) and n.args[0].value == "post_api_request")
+        self.assertLessEqual({"session_id", "turn_id", "api_request_id", "started_at", "ended_at", "api_duration",
+                              "usage", "provider", "api_mode"}, {kw.arg for kw in call.keywords})
 
     def test_child_and_root_enter_the_same_conversation_loop(self):
         child = self.parse("tools/delegate_tool_child_run.py")

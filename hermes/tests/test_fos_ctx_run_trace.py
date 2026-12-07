@@ -27,12 +27,14 @@ class FakeControlPlane:
     def __init__(self, status=202, delay=0.0):
         self.bodies = []
         self.headers = []
+        self.paths = []
         self.received = threading.Event()
         owner = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_POST(self):
                 length = int(self.headers.get("Content-Length", "0"))
+                owner.paths.append(self.path)
                 owner.bodies.append(json.loads(self.rfile.read(length).decode("utf-8")))
                 owner.headers.append(dict(self.headers))
                 owner.received.set()
@@ -164,6 +166,53 @@ class RunTraceTest(base.PluginFixture):
         by_call = {record["tool_call_id"]: record["error_type"] for record in records}
         self.assertEqual(by_call, {"call_%d" % index: expected for index, (_, _, _, expected) in enumerate(cases)})
         self.assertNotIn("합성결과표식", json.dumps([r["error_type"] for r in records], ensure_ascii=False))
+
+    def test_failed_browser_result_uses_status_when_code_is_missing(self):
+        """브라우저 도구 실패에 코드가 없으면 결과의 상태를 실행 기록에 보낸다."""
+        server = self.serve()
+        message = "지금 브라우저에 닿지 못했다."
+        result = json.dumps({"error": json.dumps({
+            "status": "unavailable",
+            "message": message,
+            "next": "잠시 뒤 다시 시도한다.",
+        }, ensure_ascii=False)}, ensure_ascii=False)
+        self.fire(tool_name="mcp__fos_assistant__browser_page_act", result=result)
+
+        self.assertTrue(server.received.wait(5))
+        error_type = server.bodies[0]["records"][0]["error_type"]
+        self.assertEqual(error_type, "unavailable")
+        self.assertNotIn(message, error_type)
+
+    def test_failed_browser_result_prefers_code_to_status(self):
+        """브라우저 도구 실패에 코드와 상태가 함께 오면 코드를 기록한다."""
+        run_trace = sys.modules[self.plugin.__name__ + ".run_trace"]
+        result = json.dumps({"error": json.dumps({"code": "BROWSER_BUSY", "status": "unavailable"})})
+        error_type = run_trace.result_error_type("mcp__fos_assistant__browser_page_act", "error", "tool_error", result)
+        self.assertEqual(error_type, "BROWSER_BUSY")
+
+    def test_failed_browser_result_ignores_invalid_status(self):
+        """브라우저 도구 실패의 상태가 오류 코드 형식에 맞지 않으면 기존 오류 종류를 기록한다."""
+        run_trace = sys.modules[self.plugin.__name__ + ".run_trace"]
+        tool = "mcp__fos_assistant__browser_page_act"
+        for status in ("1unavailable", "browser unavailable", "a" * 65, 503):
+            with self.subTest(status=status):
+                result = json.dumps({"error": json.dumps({"status": status})})
+                self.assertEqual(run_trace.result_error_type(tool, "error", "tool_error", result), "tool_error")
+
+    def test_failed_browser_result_ignores_status_when_code_is_invalid(self):
+        """브라우저 도구 실패에 코드 칸이 있으면 값이 비거나 형식이 틀려도 상태를 대신 쓰지 않는다."""
+        run_trace = sys.modules[self.plugin.__name__ + ".run_trace"]
+        tool = "mcp__fos_assistant__browser_page_act"
+        for code in (None, "browser busy"):
+            with self.subTest(code=code):
+                result = json.dumps({"error": json.dumps({"code": code, "status": "unavailable"})})
+                self.assertEqual(run_trace.result_error_type(tool, "error", "tool_error", result), "tool_error")
+
+    def test_successful_browser_result_ignores_status(self):
+        """브라우저 도구가 성공하면 결과에 코드 형식의 상태가 있어도 오류 종류로 쓰지 않는다."""
+        run_trace = sys.modules[self.plugin.__name__ + ".run_trace"]
+        result = json.dumps({"error": json.dumps({"status": "unavailable"})})
+        self.assertIsNone(run_trace.result_error_type("mcp__fos_assistant__browser_page_act", "ok", None, result))
 
     def test_connector_server_with_control_plane_prefix_is_not_read(self):
         """옛 설치 profile 의 플러그인 서버가 Control Plane MCP 와 같은 접두사를 쓰면 그 결과의 코드를 읽지 않는다."""

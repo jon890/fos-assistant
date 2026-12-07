@@ -42,9 +42,12 @@ import org.springframework.stereotype.Service;
  * <p>Memory 를 먼저 문맥 묶음의 항목으로 만들고, 그 항목을 지금과 같은 글로 옮긴다(ADR-071). 같은 이름의 개인 문서와 그룹
  * 문서에 붙는 충돌 표시를 빼면 글이 바뀌지 않아 {@code instructions_hash} 도 그대로다.
  *
- * <p>층은 그룹 항상 층, 개인 항상 층, 요약 구역, 질문과 관련된 기억 구역, 색인 층 순서다. 요약 구역은 요약 줄이 있는 개인 항목의
- * 요약만 싣는다({@code docs/features/memory/memory/flow.md} 의 「요약 구역」). 질문과 관련된 기억 구역은 질문이 있을 때만 관련 있는 항목을 본문까지
- * 싣고(ADR-20261015 / memory-hybrid-selection) 요약 구역에 든 항목도 후보다. 두 구역에 실은 항목은 색인에서 뺀다.
+ * <p>지침의 층은 그룹 항상 층, 개인 항상 층, 요약 구역, 색인 층 순서다. 요약 구역은 요약 줄이 있는 개인 항목의
+ * 요약만 싣는다({@code docs/features/memory/memory/flow.md} 의 「요약 구역」). 요약 구역에 실은 항목은 색인에서 뺀다.
+ *
+ * <p>질문과 관련된 기억 구역은 질문이 있을 때만 관련 있는 항목을 본문까지 싣고(ADR-20261015 / memory-hybrid-selection) 요약 구역에 든 항목도
+ * 후보다. 이 구역은 지침이 아니라 {@link AssembledContext#turnMemory()} 로 따로 내어 이번 입력 앞에 붙는다. 지침은 질문과 상관없이 같아야
+ * 그 뒤의 대화 기록이 prompt cache 에 맞는다. 그래서 색인도 번호 순으로 고정하고, 구역에 실은 항목도 색인에 제목으로 남긴다.
  */
 @Service
 @Slf4j
@@ -144,7 +147,7 @@ public class ContextAssembler implements OmittedMemories {
         if (context.instructions() != null && !context.instructions().isBlank()) {
             instructions += ContextBudgetWriter.SEPARATOR + context.instructions();
         }
-        return new AssembledContext(instructions, instructions.length(), context.omittedMemoryIds(), context.bundle());
+        return context.withInstructions(instructions);
     }
 
 
@@ -172,7 +175,7 @@ public class ContextAssembler implements OmittedMemories {
      * @param question 사용자가 보낸 turn 의 글이나 위임받은 실행의 작업 글
      */
     public AssembledContext assemble(CurrentUser user, Long agentId, String question) {
-        return assemble(user, memories.accessOf(agentId), question);
+        return assembleIn(user, memories.accessOf(agentId), question);
     }
 
 
@@ -182,7 +185,7 @@ public class ContextAssembler implements OmittedMemories {
      * <p>실행에 보내지 않는다. 목록에서 자리가 없어 빠질 항목에 표시를 다는 데만 쓴다.
      */
     public AssembledContext assembleForOwner(CurrentUser user) {
-        return assemble(user, MemoryAccess.owner(), null);
+        return assembleIn(user, MemoryAccess.owner(), null);
     }
 
 
@@ -192,7 +195,8 @@ public class ContextAssembler implements OmittedMemories {
     }
 
 
-    private AssembledContext assemble(CurrentUser user, MemoryAccess access, String question) {
+    /** 정한 범위의 조립이다. 하루 정리 실행은 {@code MemoryAccess.organize} 로 그 collection 하나의 개인 기억만 받는다(ADR-20261204 / memory-job-runs). */
+    public AssembledContext assembleIn(CurrentUser user, MemoryAccess access, String question) {
         Instant now = clock.instant();
         List<Memory> always = memories.alwaysInjectedFor(user, access);
         List<Memory> indexed = memories.indexedFor(user, access);
@@ -210,15 +214,27 @@ public class ContextAssembler implements OmittedMemories {
         Set<Long> conflicting = sameNameDocuments(indexed).keySet();
         SummaryPlacement summaries = appendFacts(
             builder, indexed.stream().filter(memory -> !conflicting.contains(memory.id())).toList(), budget.summaryMaxChars(), now);
-        // 요약 구역에 든 기억도 질문과 관련되면 상세가 질문 관련 구역에 든다. 요약 구역에 든 기억은 색인에 다시 놓지 않는다
-        MemorySearchPlacement search = searchSection.place(
-            question, indexed, conflicting, builder, memory -> memoryFreshness(memory, now));
+        // 요약 구역에 든 기억도 질문과 관련되면 상세가 질문 관련 구역에 든다. 구역은 지침 밖이라 지침의 예산을 쓰지 않는다
+        MemorySearchPlacement search = searchSection.place(question, indexed, conflicting, memory -> memoryFreshness(memory, now));
+        // 요약 구역에 든 기억은 색인에 다시 놓지 않는다. 색인은 질문과 상관없이 번호 순이다
         List<Memory> indexOrder = search.indexOrder().stream()
             .filter(memory -> !summaries.placed().contains(memory.id()))
             .toList();
         builder.limit(maxChars);
         appendIndex(builder, indexOrder, search, summaries.overBudget(), sameNameDocuments(indexOrder), now);
-        return withSelections(builder.build());
+        return withSelections(withTurnMemory(builder.build(), search));
+    }
+
+
+    /** 질문과 관련된 기억 구역의 글을 입력 앞 기억 글로, 그 항목을 묶음 끝에 더한다. 지침은 바꾸지 않고 길이에 구역 글을 더한다. */
+    private static AssembledContext withTurnMemory(AssembledContext context, MemorySearchPlacement search) {
+        if (search.items().isEmpty()) {
+            return context;
+        }
+        List<ContextItem> items = new ArrayList<>(context.bundle().items());
+        items.addAll(search.items());
+        long chars = context.chars() + search.section().length();
+        return new AssembledContext(context.instructions(), chars, context.omittedMemoryIds(), new ContextBundle(items), search.section());
     }
 
 
@@ -240,7 +256,7 @@ public class ContextAssembler implements OmittedMemories {
             return item.withSelection(ContextSelection.ranked(selector, rank));
         }).toList();
         return new AssembledContext(
-            context.instructions(), context.chars(), context.omittedMemoryIds(), new ContextBundle(items));
+            context.instructions(), context.chars(), context.omittedMemoryIds(), new ContextBundle(items), context.turnMemory());
     }
 
 

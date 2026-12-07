@@ -33,6 +33,8 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1artifact-vault'
   /api/v1/artifact-vault/auto/retry:
     $ref: './chat.yaml#/paths/~1api~1v1~1artifact-vault~1auto~1retry'
+  /api/v1/artifact-vault/bulk-delete:
+    $ref: './chat.yaml#/paths/~1api~1v1~1artifact-vault~1bulk-delete'
   /api/v1/artifact-vault/{id}:
     $ref: './chat.yaml#/paths/~1api~1v1~1artifact-vault~1{id}'
   /api/v1/artifact-vault/{id}/archive:
@@ -121,6 +123,8 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1pending~1send'
   /api/v1/chat/conversations/{conversationId}/pending/{pendingId}:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1pending~1{pendingId}'
+  /api/v1/chat/conversations/{conversationId}/pending/{pendingId}/steer:
+    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1pending~1{pendingId}~1steer'
   /api/v1/chat/conversations/{conversationId}/product-offers:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1product-offers'
   /api/v1/chat/conversations/{conversationId}/regenerate/stream:
@@ -159,6 +163,12 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1finished-work'
   /api/v1/use-cases:
     $ref: './chat.yaml#/paths/~1api~1v1~1use-cases'
+  /api/v1/task-catalog/resume:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1resume'
+  /api/v1/task-catalog/resume/hide:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1resume~1hide'
+  /api/v1/task-catalog/resume/restore:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1resume~1restore'
   /api/v1/agents:
     $ref: './agent.yaml#/paths/~1api~1v1~1agents'
   /api/v1/agents/{code}:
@@ -193,6 +203,8 @@ paths:
     $ref: './agent.yaml#/paths/~1api~1v1~1work-log'
   /api/v1/work-log/{publicId}/raw:
     $ref: './agent.yaml#/paths/~1api~1v1~1work-log~1{publicId}~1raw'
+  /api/v1/work-tree:
+    $ref: './agent.yaml#/paths/~1api~1v1~1work-tree'
   /api/v1/workspace:
     $ref: './agent.yaml#/paths/~1api~1v1~1workspace'
   /api/v1/workspace/entries:
@@ -269,10 +281,6 @@ paths:
     $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1archive'
   /api/v1/memories/{id}/restore:
     $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1restore'
-  /api/v1/memories/{id}/accept:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1accept'
-  /api/v1/memories/{id}/reject:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1reject'
   /api/v1/memory-captures/{id}/undo:
     $ref: './memory.yaml#/paths/~1api~1v1~1memory-captures~1{id}~1undo'
   /api/v1/memory-collections:
@@ -431,6 +439,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1scenario-runs~1{publicId}'
   /api/v1/admin/quality/scenarios:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1scenarios'
+  /api/v1/admin/quality/browser-guide:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1browser-guide'
   /api/v1/admin/quality/task-outcomes:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1task-outcomes'
   /api/v1/admin/secrets:
@@ -559,6 +569,8 @@ paths:
     $ref: './internal.yaml#/paths/~1internal~1hermes~1generated-image'
   /internal/hermes/image-source:
     $ref: './internal.yaml#/paths/~1internal~1hermes~1image-source'
+  /internal/hermes/model-trace:
+    $ref: './internal.yaml#/paths/~1internal~1hermes~1model-trace'
   /internal/hermes/quality-model-calls:
     $ref: './internal.yaml#/paths/~1internal~1hermes~1quality-model-calls'
   /internal/hermes/run-trace:

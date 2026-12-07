@@ -99,6 +99,7 @@ v0.21.0 과 v0.21.3 Runs API 의 `usage` 에는 cache 항목이 없다.
 `cached_input_tokens` 가 실행 기록에서 비어 있는 것은
 prompt cache 가 붙지 않아서가 아니라 이 API 가 보고하지 않기 때문이다.
 v0.21.5 부터는 `usage` 에 cache 칸이 오고 `HttpHermesRunsClient` 가 `cache_read_tokens` 를 읽는다.
+v0.23.2 부터 모든 `/v1/runs` 가 타는 session 대기열 경로는 다시 cache 칸을 빼고 보낸다([runs-api](runs-api.md) 의 "실행 이벤트가 실제로 오는 형태" 아래 session 대기열 목록).
 
 이미 연결한 스킬의 본문과 색인 변경이 언제 적용되는지는 [`hermes/docs/contract/settings-api.md`](settings-api.md#변경이-적용되는-시점) 의 "변경이 적용되는 시점" 이 갖는다.
 

@@ -37,6 +37,7 @@ import com.bifos.assistant.chat.artifact.infra.ArtifactStore;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.AssistantNameInstructions;
 import com.bifos.assistant.context.application.ContextAssembler;
+import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -84,6 +85,7 @@ public class ChatTurnRunner {
     private final ChatTurnStopper chatTurnStopper;
     private final DelegationTargetsInstructions delegationTargets;
     private final WaitingAsksInstructions waitingAsks;
+    private final OpenWorksInput openWorks;
     private final AssistantNameInstructions assistantName;
     private final MentionInputs mentionInputs;
     private final RoomContext roomContext;
@@ -170,7 +172,7 @@ public class ChatTurnRunner {
             String lead = leadOf(roomLead(user, routed, intent), mentionInputs.lead(conversation, intent));
             // 중지한 답이 맡긴 하위 작업처럼 자동 turn 을 열지 않은 결과를 사용자가 보낸 turn 입력 앞에 넣는다(스펙 agent-team DECISION34)
             CarriedResults carried = deliveryInput.carriedInput(conversation.id(), intent);
-            lead = carried.prependTo(lead);
+            lead = openWorks.prependTo(carried.prependTo(lead), user, conversation.id(), intent);
             Long questionId = chatTurnRouting.saveQuestion(user, conversation, text, attachmentIds, routed.reply(), intent, onEvent);
             // 폴더를 만들기 전에 잡는다. 이 시각 뒤에 바뀐 HTML 이 이 turn 의 결과물이다.
             Instant startedAt = clock.instant();
@@ -189,9 +191,14 @@ public class ChatTurnRunner {
                 conversation.id(), routed.attached(), reply.text() + asked, reply.extras(), reply.labels());
             // 셸·파일 도구가 실행 공간에서 돌면 넣을 파일을 /workspace/ 에 만들게 한다. 결과물 폴더는 실행 공간에 붙어 있지 않다
             boolean sandboxed = agentTools.runsInSandbox(routed.agent());
-            String input = artifacts.agentPreamble(conversation, sandboxed) + lead + agentInput.text();
             // 사용자가 보낸 글만 질문으로 넘긴다. 자동 turn 의 글은 Control Plane 이 정한 것이라 기억을 고르는 데 쓰지 않는다
-            AssembledContext context = contextAssembler.assemble(user, routed.agent().id(), questionOf(intent, text));
+            // 하루 정리 실행은 그 에이전트가 받는 collection 대신 그 실행의 collection 하나의 개인 기억만 받는다(ADR-20261204 / memory-job-runs)
+            String organizeCollection = intent instanceof TurnIntent.ProactiveCheck check ? check.check().memoryCollection() : null;
+            AssembledContext context = organizeCollection != null
+                ? contextAssembler.assembleIn(user, MemoryAccess.organize(organizeCollection), null)
+                : contextAssembler.assemble(user, routed.agent().id(), questionOf(intent, text));
+            // 질문마다 바뀌는 관련 기억은 지침이 아니라 질문 글 앞에 붙인다. 지침이 대화 내내 같아야 대화 기록이 prompt cache 에 맞는다
+            String input = artifacts.agentPreamble(conversation, sandboxed) + questionInput(context, lead, agentInput.text());
             // 먼저 살펴보기는 memory_remember 를 받지 않으므로 기억 지침도 싣지 않는다(ADR-080, ADR-20261204 / memory-auto-save)
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
             context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent));
@@ -199,7 +206,8 @@ public class ChatTurnRunner {
             if (!proactiveCheck) {
                 context = delegationTargets.appendTo(context, user, routed.agent().id());
                 // 답을 기다리는 맡은 에이전트의 질문이 있으면 입력창 글이 그 답인지 비서가 판단하게 한다(delegated-ask 스펙 DECISION12)
-                context = waitingAsks.appendTo(context, user.id(), conversation.id());
+                // 답 중 글 판단이 켜진 사용자는 이 질문을 입력 앞의 맡긴 일 구역에서 받는다(mid-turn-message 설계 DECISION10)
+                context = openWorks.replacesWaitingAsks(user) ? context : waitingAsks.appendTo(context, user.id(), conversation.id());
             } else if (intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().delegates()) {
                 context = delegationTargets.appendTo(context, user, routed.agent().id(), proactive.check().delegateCodes());
             }
@@ -405,6 +413,18 @@ public class ChatTurnRunner {
                 user, routed.agent(), conversation, text -> notices.post(conversation.id(), text));
         }
         return roomContext.carriedLead(conversation);
+    }
+
+
+    /**
+     * 입력 앞 단락과 사용자 글을 잇는다. 질문과 관련된 기억 글이 있으면 맨 앞에 두고, 사용자 글 앞에 {@code [사용자 메시지]} 표지가 오게 한다.
+     * 앞 단락이 이미 그 표지로 끝나면 다시 붙이지 않는다. 기억 글이 없으면 지금까지와 같은 글이다.
+     */
+    static String questionInput(AssembledContext context, String lead, String text) {
+        if (context.turnMemory() == null || lead.endsWith(MentionInputs.USER_MESSAGE_LABEL)) {
+            return context.inputWithTurnMemory(lead + text);
+        }
+        return context.inputWithTurnMemory(lead + MentionInputs.USER_MESSAGE_LABEL + text);
     }
 
 

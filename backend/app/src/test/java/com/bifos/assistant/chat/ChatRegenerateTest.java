@@ -19,6 +19,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.artifact.application.ArtifactService;
 import com.bifos.assistant.chat.turn.application.AskFormat;
+import com.bifos.assistant.chat.turn.application.dto.TaskStepsGuide;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -51,6 +52,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.worktree.application.WorkTreeSection;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -181,7 +183,8 @@ class ChatRegenerateTest {
             conversations.findById(conversationId).orElseThrow(), false) + "원래 질문";
         assertThat(stub().received()).extracting(HermesRunCommand::input).containsExactly(expected, expected);
         assertThat(stub().received().getLast().instructions())
-            .contains("사용자가 바로 앞 질문에 대한 답을 다시 받기를 원한다. 앞의 답을 되풀이하지 말고 새로 답한다.\n\n오늘은 ");
+            .contains("사용자가 바로 앞 질문에 대한 답을 다시 받기를 원한다. 앞의 답을 되풀이하지 말고 새로 답한다.\n\n" + TaskStepsGuide.GUIDE
+                + "\n\n" + WorkTreeSection.TITLE);
         assertThat(events.getLast().type()).isEqualTo("done");
     }
 
@@ -254,7 +257,8 @@ class ChatRegenerateTest {
         assertThat(history.getLast().replacesMessageId()).isNull();
         assertThat(stub().received().getLast().instructions())
             .contains("GFM", "| --- | --- |")
-            .contains(AskFormat.GUIDE + "\n\n오늘은 ");
+            .contains(AskFormat.GUIDE + "\n\n" + TaskStepsGuide.GUIDE + "\n\n" + WorkTreeSection.TITLE)
+            .contains(WorkTreeSection.EMPTY + "\n\n오늘은 ");
     }
 
 

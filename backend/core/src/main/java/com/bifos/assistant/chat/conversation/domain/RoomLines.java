@@ -46,4 +46,13 @@ public final class RoomLines {
     public static boolean interjected(ChatMessage message) {
         return message.role() == MessageRole.SYSTEM && (message.notificationId() != null || isTransfer(message));
     }
+
+
+    /**
+     * 다시 생성과 마무리 답이 마지막 질문을 찾을 때 건너뛸 줄이다. 옮긴 줄과 알림 줄({@link #interjected}), 비서에게 보내지 않은 답 중 글
+     * (「멈췄어요」, 「이미 답이 끝났어요」)이다. 뒤의 둘은 그 turn 의 답보다 뒤에 저장될 수 있다(mid-turn-message 설계 「말풍선의 한 줄」).
+     */
+    public static boolean skippedForAnswer(ChatMessage message) {
+        return interjected(message) || message.role() == MessageRole.USER && message.steerState() != null && message.steerState().unsent();
+    }
 }

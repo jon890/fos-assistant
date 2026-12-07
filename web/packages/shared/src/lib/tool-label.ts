@@ -81,6 +81,15 @@ const LABELS: Record<string, Label> = {
     running: "할 일을 보고 있어요",
     done: "할 일을 봤어요",
   },
+  // 작업 보드의 대기, 진행 중, 완료 작업을 읽기만 한다. 바꾸지 않는다.
+  work_tree_list: {
+    running: "작업 보드를 보고 있어요",
+    done: "작업 보드를 봤어요",
+  },
+  work_tree_read: {
+    running: "작업 진행을 자세히 보고 있어요",
+    done: "작업 진행을 자세히 봤어요",
+  },
   // 대상이 여럿이거나 사람이 시키지 않은 실행이면 끝내지 않는다. 끝낸 것처럼 읽히지 않게 쓴다.
   follow_up_done: {
     running: "끝낼 할 일을 찾고 있어요",

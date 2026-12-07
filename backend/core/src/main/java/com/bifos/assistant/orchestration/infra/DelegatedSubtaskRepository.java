@@ -146,13 +146,54 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
         @Param("startedAt") Instant startedAt, @Param("now") Instant now);
 
 
-    /** 끝나지 않은 줄을 그만둔다. 이미 끝 상태면 바꾸지 않는다. */
+    /**
+     * 끝나지 않은 줄을 그만둔다. 이미 끝 상태면 바꾸지 않는다.
+     *
+     * @param continueDependents 뒤에 이어지는 줄이 이 줄을 끝난 앞 작업으로 보고 시작할지. 로그인 넘기기의 「그만할래요」 만 참이다
+     */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update DelegatedSubtask s set s.status = 'STOPPED', s.updatedAt = :now, s.endedAt = :now
+            update DelegatedSubtask s set s.status = 'STOPPED', s.continueDependents = :continueDependents, s.updatedAt = :now, s.endedAt = :now
             where s.id = :id and s.status in ('WAITING', 'RUNNING', 'PAUSED', 'BROWSER_WAIT')
             """)
-    int stopOpen(@Param("id") Long id, @Param("now") Instant now);
+    int stopOpen(@Param("id") Long id, @Param("continueDependents") boolean continueDependents, @Param("now") Instant now);
+
+
+    /** 고친 계획의 시각을 그 일의 모든 줄에 새로 적는다. 시작을 누른 계획은 바꾸지 않는다(설계 「계획 고치기」). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.plannedAt = :now, s.updatedAt = :now
+            where s.workId = :workId and s.status = 'PLANNED' and s.startRequestedAt is null
+            """)
+    int replan(@Param("workId") Long workId, @Param("now") Instant now);
+
+
+    /** 시작하지 않은 계획을 접는다. 실행이 없어 일의 마무리를 거치지 않고 마무리 시각을 함께 적는다(설계 「접기」). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'UNSTARTED', s.updatedAt = :now, s.endedAt = :now, s.workFinishedAt = :now
+            where s.workId = :workId and s.status = 'PLANNED'
+            """)
+    int foldPlan(@Param("workId") Long workId, @Param("now") Instant now);
+
+
+    /**
+     * 기한이 지난 그 사용자의 계획을 접는다. 「시작 중」 이면 누른 때, 아니면 마지막으로 만들거나 고친 때가 {@code cutoff} 이전이다. 그 사이 시작한 줄은
+     * {@code PLANNED} 가 아니라 바뀌지 않는다(설계 「기한」).
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'UNSTARTED', s.updatedAt = :now, s.endedAt = :now, s.workFinishedAt = :now
+            where s.userId = :userId and s.status = 'PLANNED'
+              and (s.startRequestedAt is null and s.plannedAt <= :cutoff or s.startRequestedAt <= :cutoff)
+            """)
+    int expirePlans(@Param("userId") Long userId, @Param("cutoff") Instant cutoff, @Param("now") Instant now);
+
+
+    /** 고친 계획에서 남는 단계를 지운다. 실행이 없는 계획 줄만 지운다(설계 DECISION11). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from DelegatedSubtask s where s.id in :ids and s.status = 'PLANNED'")
+    int deletePlanned(@Param("ids") Collection<Long> ids);
 
 
     /** 다음에 보낼 Hermes session 을 바꾼다. 지금 값이 {@code previous} 일 때만 바꾼다. 상관 session 은 바꾸지 않는다. */

@@ -10,12 +10,6 @@ export type MemoryCollectionOption = components["schemas"]["CollectionView"];
 export type NewMemoryDocument = components["schemas"]["CreateDocumentRequest"];
 export type DocumentChange = components["schemas"]["UpdateDocumentRequest"];
 
-export function listDocuments(): Promise<
-  DocumentResult<readonly MemoryDocument[]>
-> {
-  return memoryRequest("/api/memory-documents", "문서 목록을 읽지 못했어요.");
-}
-
 export function openDocument(
   id: number,
 ): Promise<DocumentResult<MemoryDocumentDetail>> {
@@ -50,16 +44,4 @@ export function deleteDocument(id: number): Promise<DocumentResult<null>> {
   return memoryRequest(`/api/memories/${id}`, "문서를 지우지 못했어요.", {
     method: "DELETE",
   });
-}
-
-export function placeDocument(
-  id: number,
-  expectedRevision: number,
-  archived: boolean,
-): Promise<DocumentResult<MemoryDocument>> {
-  return memoryRequest(
-    `/api/memory-documents/${id}/${archived ? "archive" : "restore"}`,
-    "문서의 보관 상태를 바꾸지 못했어요.",
-    { method: "POST", body: { expectedRevision } },
-  );
 }

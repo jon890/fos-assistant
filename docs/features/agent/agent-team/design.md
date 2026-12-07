@@ -195,7 +195,7 @@ REQ3, REQ4 의 책임이다. 테이블은 늘리지 않고 `result_delivery` 에
 
 #### 맡긴 줄로 보일 위임
 
-실행 줄의 `delegation_key` 가 있고 `parent_execution_id` 가 `root_execution_id` 와 같은 실행이다. 곧 사용자 대화의 turn(루트 실행)이 바로 맡긴 위임이다. 그 turn 안의 Hermes 하위 에이전트가 부른 `agent_delegate` 도 부모가 루트이므로 든다. 맡은 에이전트가 다시 맡긴 손자는 부모가 루트가 아니라 빠진다(spec DECISION18). 실행 전에 거절된 위임은 실행 줄이 없어 빠진다. 줄을 만든 뒤 제출이 실패한 위임은 「실패」 로 보인다.
+실행 줄의 `delegation_key` 가 있고 `parent_execution_id` 가 `root_execution_id` 와 같은 실행이다. 곧 사용자 대화의 turn(루트 실행)이 바로 맡긴 위임이다. 그 turn 안의 Hermes 하위 에이전트가 부른 `agent_delegate` 도 부모가 루트이므로 든다. 맡은 에이전트가 다시 맡긴 손자는 부모가 루트가 아니라 빠진다(spec DECISION18). 실행 전에 거절된 위임은 실행 줄이 없어 빠진다. 줄을 만든 뒤 제출이 실패한 위임은 "실패" 로 보인다. 하위 작업이 멈췄다 다시 돌아 실행이 늘어도 그 하위 작업은 한 줄이다([큰 작업 카드 설계](../multi-task-card/design.md) 의 "다시 돈 하위 작업의 맡긴 줄").
 
 #### 이력 API
 

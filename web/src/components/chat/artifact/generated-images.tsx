@@ -4,17 +4,18 @@ import Link from "next/link";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { imageTitle } from "@/lib/artifact-name";
 import { describeVaultFailure, vaultArtifact } from "@/lib/artifact-vault-api";
 import type { MessageArtifact } from "@/components/chat/message-types";
 import { ArtifactVaultStatus } from "./artifact-vault-status";
 import { ReplyPress } from "@/components/chat/reply-menu";
+import { PhotoViewer } from "@/components/media/photo-viewer";
+import {
+  closePhoto,
+  forgetPhoto,
+  openPhoto,
+  useOpenPhoto,
+} from "@/components/media/open-photo";
 
 /** 대화 결과물 폴더 안의 그림을 웹 서버 라우트로 받는 주소다. 조각마다 따로 싼다. */
 function imageUrl(conversationId: string, path: string): string {
@@ -165,6 +166,57 @@ function KeepButton({
 }
 
 /**
+ * 큰 보기의 대화 단추다. 「답장」, 보관본이 있으면 「내 파일에서 보기」, 없으면 「보관」 이다(스펙 workspace REQ27).
+ * 「내 파일에서 보기」 는 큰 보기가 넣은 이력 칸을 덮어 뒤로 가기 한 번이 대화로 돌아오게 한다.
+ */
+function ViewerActions({
+  image,
+  conversationId,
+  kept,
+  onKept,
+  onReply,
+}: {
+  image: MessageArtifact;
+  conversationId: string;
+  kept: boolean;
+  onKept(path: string): void;
+  onReply?(path: string): void;
+}) {
+  return (
+    <>
+      {onReply ? (
+        <Button variant="outline" size="sm" onClick={() => onReply(image.path)}>
+          답장
+        </Button>
+      ) : null}
+      {image.vaultItemId ? (
+        <Link
+          href={`/files?item=${image.vaultItemId}`}
+          replace
+          onClick={(event) => {
+            // 새 탭으로 열면 이 화면에 남으므로 보기를 잊지 않는다.
+            if (!event.metaKey && !event.ctrlKey && !event.shiftKey)
+              forgetPhoto();
+          }}
+          className="px-1 text-xs underline underline-offset-4"
+        >
+          내 파일에서 보기
+        </Link>
+      ) : image.autoVault === "PENDING" ||
+        image.autoVault === "RUNNING" ? null : (
+        <KeepButton
+          key={image.path}
+          conversationId={conversationId}
+          path={image.path}
+          kept={kept}
+          onKept={() => onKept(image.path)}
+        />
+      )}
+    </>
+  );
+}
+
+/**
  * 답 안에 비서가 만든 그림을 그린다(스펙 generated-image REQ1~REQ3, REQ5, REQ7, REQ9).
  *
  * <p>그림은 만든 순서대로 나란히 보이고, 누르면 화면 가득 크게 보인다. 크게 보기에는 제목과 「내려받기」, 지시문, 보관 상태가 있다.
@@ -186,11 +238,16 @@ export function GeneratedImages({
   /** 길게 누르기 메뉴의 「복사」 가 복사할 답 글이다(스펙 chat-reference REQ3) */
   copyText?: string;
 }) {
-  const [openPath, setOpenPath] = useState<string | null>(null);
+  // 열린 그림은 답 밖에 둔다. 답이 끝나 임시 메시지가 저장된 메시지로 바뀌어도 보기가 닫히지 않는다. 그림 경로는 그대로다.
+  // 답이 도는 동안 그림이 뒤에 더해져도 묶음이 바뀌지 않게 첫 그림의 경로로 묶음을 가린다.
+  const scope = `generated:${conversationId}:${images[0]?.path ?? ""}`;
+  const openPath = useOpenPhoto(scope);
   // 메시지를 다시 읽기 전에는 보관본 번호가 오지 않는다. 그동안 보관한 그림을 기억한다.
   const [keptPaths, setKeptPaths] = useState<string[]>([]);
+  // 큰 보기에서는 이 답의 볼 수 있는 그림끼리 넘긴다. 보관 기간이 지난 그림은 건너뛴다(스펙 workspace DECISION38, DECISION46).
+  const visible = images.filter((image) => !image.deleted);
+  const openIndex = visible.findIndex((image) => image.path === openPath);
   if (images.length === 0 || conversationId === null) return null;
-  const opened = images.find((image) => image.path === openPath) ?? null;
   return (
     <div
       data-testid="generated-images"
@@ -224,7 +281,7 @@ export function GeneratedImages({
               >
                 <button
                   type="button"
-                  onClick={() => setOpenPath(image.path)}
+                  onClick={() => openPhoto(scope, image.path)}
                   aria-label={`${title} 크게 보기`}
                   className="block w-full overflow-hidden rounded-md border border-border"
                 >
@@ -260,83 +317,45 @@ export function GeneratedImages({
           </figure>
         );
       })}
-      <Dialog
-        open={opened !== null}
-        onOpenChange={(open) => {
-          if (!open) setOpenPath(null);
-        }}
-      >
-        {opened ? (
-          <DialogContent
-            data-testid="generated-image-viewer"
-            closeLabel="크게 보기 닫기"
-            className="flex max-h-[calc(100dvh-2rem)] flex-col gap-3 sm:max-w-[min(64rem,calc(100%-2rem))]"
-          >
-            <DialogTitle className="pr-8">
-              {imageTitle(opened.path)}
-            </DialogTitle>
-            <DialogDescription className="sr-only">
-              비서가 만든 그림을 크게 보고 내려받는다
-            </DialogDescription>
-            {/* 휴대폰에서 두 손가락으로 키운 그림을 밀어 볼 수 있게 그림 칸만 스크롤한다. */}
-            <div className="min-h-0 flex-1 touch-pinch-zoom overflow-auto">
-              {/* eslint-disable-next-line @next/next/no-img-element -- 결과물 주소는 로그인 쿠키로 받는 내부 주소라 next/image 최적화를 거치지 않는다 */}
-              <img
-                src={imageUrl(conversationId, opened.path)}
-                alt={imageTitle(opened.path)}
-                className="mx-auto h-auto max-w-full"
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" size="sm" asChild>
-                <a
-                  href={imageUrl(conversationId, opened.path)}
-                  download={`${imageTitle(opened.path)}${extensionOf(opened.path)}`}
-                  data-testid="generated-image-download"
-                >
-                  내려받기
-                </a>
-              </Button>
-              {onReply ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setOpenPath(null);
-                    onReply(opened.path);
-                  }}
-                >
-                  답장
-                </Button>
-              ) : null}
-              {opened.vaultItemId ? (
-                <Link
-                  href={`/files?item=${opened.vaultItemId}`}
-                  className="text-xs underline underline-offset-4"
-                >
-                  내 파일에서 보기
-                </Link>
-              ) : opened.autoVault === "PENDING" ||
-                opened.autoVault === "RUNNING" ? null : (
-                <KeepButton
-                  key={opened.path}
-                  conversationId={conversationId}
-                  path={opened.path}
-                  kept={keptPaths.includes(opened.path)}
-                  onKept={() =>
-                    setKeptPaths((paths) => [...paths, opened.path])
-                  }
-                />
-              )}
-            </div>
-            <PromptDetails
-              prompt={opened.prompt}
-              sourceLinks={opened.sourceLinks}
-              foundSourceLinks={opened.foundSourceLinks}
+      {openIndex >= 0 ? (
+        <PhotoViewer
+          testId="generated-image-viewer"
+          closeLabel="크게 보기 닫기"
+          photos={visible.map((image) => ({
+            key: image.path,
+            src: imageUrl(conversationId, image.path),
+            title: imageTitle(image.path),
+            downloadHref: imageUrl(conversationId, image.path),
+            downloadName: `${imageTitle(image.path)}${extensionOf(image.path)}`,
+          }))}
+          index={openIndex}
+          onIndexChange={(next) => openPhoto(scope, visible[next].path)}
+          onClose={closePhoto}
+          actions={
+            <ViewerActions
+              image={visible[openIndex]}
+              conversationId={conversationId}
+              kept={keptPaths.includes(visible[openIndex].path)}
+              onKept={(path) => setKeptPaths((paths) => [...paths, path])}
+              onReply={
+                onReply
+                  ? (path) => {
+                      closePhoto();
+                      onReply(path);
+                    }
+                  : undefined
+              }
             />
-          </DialogContent>
-        ) : null}
-      </Dialog>
+          }
+          details={
+            <PromptDetails
+              prompt={visible[openIndex].prompt}
+              sourceLinks={visible[openIndex].sourceLinks}
+              foundSourceLinks={visible[openIndex].foundSourceLinks}
+            />
+          }
+        />
+      ) : null}
     </div>
   );
 }

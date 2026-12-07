@@ -1,5 +1,7 @@
 package com.bifos.assistant.chat.conversation.domain;
 
+import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -36,18 +38,30 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
-    /** 보낼 글이 있고 멈추지 않았다. */
+    /** 이번에 보낼 글 묶음이 비지 않았다. */
     public boolean sendable() {
-        return !items.isEmpty() && !held;
+        return !nextBatch().isEmpty();
     }
 
 
     /**
-     * 끼워 넣기를 기다리는 글이 있다. 그 답이 올 때까지 다음 turn 을 열지 않는다. 그 사이 위임 결과 turn 이 사용자 글을 앞지르면
-     * 안 된다(ADR-048, ADR-20261116 / run-steer).
+     * 이번에 보낼 글 묶음이다(mid-turn-message 설계 「대기 글의 판단 상태」 의 「이번에 보낼 글 묶음」). 멈추지 않은 줄은 줄 전체, 멈춘 줄은 먼저 보낼
+     * 글({@link PendingJudgment#SEND_FIRST})만이다. 멈춘 다른 글은 사람이 「보내기」 나 「취소」 를 고를 때까지 남는다.
+     */
+    public List<PendingMessage> nextBatch() {
+        if (!held) {
+            return items;
+        }
+        return items.stream().filter(item -> item.judgment() == PendingJudgment.SEND_FIRST).toList();
+    }
+
+
+    /**
+     * 끼워 넣기, 판단, 멈춤을 기다리는 글이 있다. 그 답이 올 때까지 다음 turn 을 열지 않는다. 그 사이 위임 결과 turn 이 사용자 글을 앞지르면
+     * 안 된다(ADR-048, ADR-20261116 / run-steer, mid-turn-message 설계).
      */
     public boolean blockedBySteering() {
-        return items.stream().anyMatch(PendingMessage::steering);
+        return items.stream().anyMatch(PendingMessage::holdsTurn);
     }
 
 
@@ -62,41 +76,63 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
-    /** 말풍선이 이미 있는 글의 메시지 번호다. 줄 순서다. */
+    /** 이번에 보낼 묶음에서 말풍선이 이미 있는 글의 메시지 번호다. 줄 순서다. */
     public List<Long> carriedMessageIds() {
-        return items.stream().filter(PendingMessage::carried).map(PendingMessage::messageId).toList();
+        return nextBatch().stream().filter(PendingMessage::carried).map(PendingMessage::messageId).toList();
     }
 
 
-    /** 새 사용자 메시지가 될 글이다. 말풍선이 없는 글만 {@link #SEPARATOR} 로 잇는다. 없으면 빈 글이다. */
+    /** 이번에 보낼 묶음에서 새 사용자 메시지가 될 글이다. 말풍선이 없는 글만 {@link #SEPARATOR} 로 잇는다. 없으면 빈 글이다. */
     public String questionText() {
-        return items.stream().filter(item -> !item.carried()).map(PendingMessage::content)
-            .collect(Collectors.joining(SEPARATOR));
+        return joinedNew(nextBatch());
+    }
+
+
+    private static String joinedNew(List<PendingMessage> chosen) {
+        return chosen.stream().filter(item -> !item.carried()).map(PendingMessage::content).collect(Collectors.joining(SEPARATOR));
     }
 
 
     /**
      * {@link #questionText()} 에 들어간 글마다의 경계다. 줄 순서다. 그런 글이 없으면 null 이다.
      *
-     * <p>글이 하나여도 낸다. 화면이 보낸 시각을 보인다(instant-bubble 스펙 DECISION20).
+     * <p>글이 하나여도 낸다. 화면이 보낸 시각을 보인다(instant-bubble 스펙 DECISION20). 판단을 거쳐 다음 차례로 가는 글은 조각에 한 줄을 단다
+     * (mid-turn-message 설계 「다음 차례의 질문 행 조각」).
      */
     public SentParts questionParts() {
-        List<SentParts.Part> parts = items.stream()
+        List<SentParts.Part> parts = nextBatch().stream()
             .filter(item -> !item.carried())
-            .map(item -> new SentParts.Part(item.id(), item.content().length(), item.createdAt(), item.replyMessageId(), item.resume()))
+            .map(item -> new SentParts.Part(
+                item.id(), item.content().length(), item.createdAt(), item.replyMessageId(), item.resume(), lineOf(item.judgment())))
             .toList();
         return parts.isEmpty() ? null : new SentParts(parts);
     }
 
 
+    /** 질문 행 조각에 달 한 줄이다. 판단을 거쳐 넘긴 글은 「답이 끝나서 이어서 할게요」, 멈춘 뒤 먼저 보낸 글은 「멈췄어요」 다. */
+    private static SteerState lineOf(PendingJudgment judgment) {
+        if (judgment == PendingJudgment.CARRY) {
+            return SteerState.CARRIED_OVER;
+        }
+        return judgment == PendingJudgment.SEND_FIRST ? SteerState.STOPPED : null;
+    }
+
+
+    /** 줄 전체의 번호다. */
     public List<Long> ids() {
         return items.stream().map(PendingMessage::id).toList();
     }
 
 
-    /** 받은 순서대로 글을 {@link #SEPARATOR} 로 잇는다. */
+    /** 이번에 보낼 묶음의 번호다. 보낸 뒤 줄에서 빼는 것도 이 번호만이다. 멈춘 다른 글이 함께 들어갔다가 나중에 다시 들어가지 않는다. */
+    public List<Long> batchIds() {
+        return nextBatch().stream().map(PendingMessage::id).toList();
+    }
+
+
+    /** 이번에 보낼 묶음의 글을 받은 순서대로 {@link #SEPARATOR} 로 잇는다. */
     public String merged() {
-        return items.stream().map(PendingMessage::content).collect(Collectors.joining(SEPARATOR));
+        return nextBatch().stream().map(PendingMessage::content).collect(Collectors.joining(SEPARATOR));
     }
 
 
@@ -106,7 +142,7 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
      * <p>{@code added} 가 null 이면 지금 글만 센다. 셀 글이 없으면 사이에 넣을 것이 없어 {@code added} 의 길이만 센다.
      */
     public int mergedLength(String added) {
-        int length = questionText().length();
+        int length = joinedNew(items).length();
         if (added == null) {
             return length;
         }
@@ -162,6 +198,13 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     public PendingMessages withSteering(Long id, boolean value) {
         return new PendingMessages(
             held, items.stream().map(item -> item.id().equals(id) ? item.withSteering(value) : item).toList());
+    }
+
+
+    /** 그 글의 판단 상태와 그 turn, 시각을 바꾼다. 없는 번호면 그대로다. */
+    public PendingMessages withJudgment(Long id, PendingJudgment judgment, Long executionId, Instant since) {
+        return new PendingMessages(
+            held, items.stream().map(item -> item.id().equals(id) ? item.withJudgment(judgment, executionId, since) : item).toList());
     }
 
 

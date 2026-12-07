@@ -208,6 +208,21 @@ class AgentRunnerConnectorContextTest {
 
 
     @Test
+    @DisplayName("작업 글과 관련된 기억은 지침이 아니라 [맡은 작업] 표지를 둔 작업 글 앞에 붙여 보내고 글자 수에 센다")
+    void sendsTurnMemoryBeforeTaskNotInInstructions() {
+        String turnMemory = "[질문과 관련된 기억]\n아래는 관련 기억이다.\n\n- [7] 일정: 화요일은 바쁘다";
+        when(contextAssembler.assemble(eq(user), any(), any()))
+            .thenReturn(new AssembledContext(MEMORY, MEMORY.length(), List.of(), null, turnMemory));
+
+        run(agent(), ADDITION, null);
+
+        assertThat(submitted().input()).isEqualTo(turnMemory + "\n\n[맡은 작업]\n일");
+        assertThat(submitted().instructions()).contains(MEMORY).doesNotContain("화요일은 바쁘다");
+        assertThat(recordedSnapshot().contextChars()).isGreaterThanOrEqualTo(MEMORY.length() + turnMemory.length());
+    }
+
+
+    @Test
     @DisplayName("살펴보기 트리의 자식은 질문 없이 Memory 를 읽고 기억을 남기는 지침은 받지 않는다")
     void excludesRememberInstructionsFromProactiveChild() {
         when(proactiveChecks.existsByRootExecutionId(10L)).thenReturn(true);

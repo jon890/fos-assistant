@@ -13,6 +13,8 @@ import java.util.List;
  * @param artifactKinds 답 메시지에 묶인 결과물 종류의 이름. 그림은 {@code IMAGE}
  * @param approvalRequested 쓰기 도구의 승인 카드가 떴는가
  * @param knowledgeRefs 트리 전체가 읽은 작업 지식의 참조({@code playbook:<사이트>#<절>}). 본문을 읽은 절만 든다
+ * @param guideVerdicts 트리에서 화면 도구를 쓴 실행마다 브라우저 공통 요령을 먼저 읽었는지의 판정 이름({@code READ_FIRST}, {@code SKIPPED},
+ * {@code UNDECIDED})
  */
 public record TurnObservation(
     String answer,
@@ -22,7 +24,8 @@ public record TurnObservation(
     List<ChildObservation> children,
     List<String> artifactKinds,
     boolean approvalRequested,
-    List<String> knowledgeRefs) {
+    List<String> knowledgeRefs,
+    List<String> guideVerdicts) {
 
     public TurnObservation {
         answer = answer == null ? "" : answer;
@@ -30,11 +33,12 @@ public record TurnObservation(
         children = children == null ? List.of() : List.copyOf(children);
         artifactKinds = artifactKinds == null ? List.of() : List.copyOf(artifactKinds);
         knowledgeRefs = knowledgeRefs == null ? List.of() : List.copyOf(knowledgeRefs);
+        guideVerdicts = guideVerdicts == null ? List.of() : List.copyOf(guideVerdicts);
     }
 
 
     public TurnObservation(String answer, String executionStatus, String errorCode, List<ToolObservation> tools, List<ChildObservation> children,
         List<String> artifactKinds, boolean approvalRequested) {
-        this(answer, executionStatus, errorCode, tools, children, artifactKinds, approvalRequested, null);
+        this(answer, executionStatus, errorCode, tools, children, artifactKinds, approvalRequested, null, null);
     }
 }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.agent;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -69,6 +70,7 @@ class AgentControllerLifecycleTest {
             capabilitiesReader,
             new PrimaryAgents(agents, reservedProfileNames)))
         .setControllerAdvice(new GlobalExceptionHandler())
+        .alwaysExpect(matchesContract("agent"))
         .build();
 
 

@@ -131,12 +131,13 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     long countByRootExecutionIdAndDelegationKeyIsNotNull(Long rootExecutionId);
 
 
-    /** 그 사용자의 그 상태인 실행 줄 수다. 대화 turn 의 루트 줄은 turn 자리로 세므로 빼고, 부모 없는 스킬 맡기기는 센다(ADR-069). */
+    /** 그 상태인 실행 줄 수다. turn 루트 줄과 답 중 글 판단 줄(판단 표시, 에이전트 없음)은 뺀다. 로그인 판단 줄은 센다(ADR-069, mid-turn-message). */
     @Query("""
             select count(e) from AgentExecution e
             where e.userId = :userId
               and e.status = :status
               and (e.parentExecutionId is not null or e.conversationId is null or e.delegationKey is not null)
+              and not (e.agentId is null and exists (select m.id from LoginJudgeMark m where m.id = e.id and m.loginJudge = true))
             """)
     long countRunningOutsideTurns(@Param("userId") Long userId, @Param("status") ExecutionStatus status);
 
@@ -482,6 +483,10 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     /** 그 루트 실행과 그 트리의 실행 번호다. 처음 채우기가 그 트리가 남긴 지식 제안을 셀 때 쓴다. */
     @Query("select e.id from AgentExecution e where e.id = :rootId or e.rootExecutionId = :rootId")
     List<Long> findIdsInTree(@Param("rootId") Long rootId);
+
+
+    /** 그 답이 맡긴 그 하위 작업의 첫 실행이다. 하위 작업이 다시 돌아도 대화의 맡긴 줄을 하나로 둔다. */
+    Optional<AgentExecution> findFirstBySubtaskIdAndParentExecutionIdAndDelegationKeyIsNotNullOrderByIdAsc(Long subtaskId, Long parentExecutionId);
 
 
     /** 그 사용자의 그 루트 실행 트리에서 하위 작업이 아닌 실행이 돌고 있는가. 브라우저 차례 줄이 turn 열쇠를 놓을지 본다. */

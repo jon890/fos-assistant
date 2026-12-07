@@ -5,7 +5,11 @@ import type { ReplyTarget } from "@/lib/reply";
 import type { ConversationSessionState } from "./use-conversation-session-state";
 import type { ConversationSend } from "./use-conversation-send";
 import type { MessageAttachment } from "./message-types";
-import { queueSourceOf, type QueueSource } from "@/lib/pending-messages";
+import {
+  hasUnsettledJudgment,
+  queueSourceOf,
+  type QueueSource,
+} from "@/lib/pending-messages";
 import type { QueuedConfirm } from "./use-queued-confirm";
 
 type Context = Pick<
@@ -105,7 +109,9 @@ export function useConversationQueue({
   /**
    * 입력창과 질문 카드의 보내기가 지나는 자리다. 보통 보내기와 대기 경로 중 하나를 고른다.
    *
-   * <p>답이 오는 중이거나 대기 줄이 멈춰 있으면 대기 경로다. 대기 메시지는 글만 받으므로 사진을 실었으면 보내지 않는다.
+   * <p>답이 오는 중이거나 대기 줄이 멈춰 있으면 대기 경로다. 답이 끝났어도 판단을 기다리거나 멈추는 중인 글이 대기 줄에 있으면
+   * 대기 경로로 보내, 그 글보다 새 글이 먼저 차례를 열지 않게 한다(mid-turn-message 설계 「화면(화면 PR)」). 대기 메시지는 글만 받으므로
+   * 사진을 실었으면 보내지 않는다.
    */
   async function submit(
     attachmentIds: number[],
@@ -113,7 +119,7 @@ export function useConversationQueue({
     attachments?: MessageAttachment[],
     reply?: ReplyTarget,
   ): Promise<boolean> {
-    if (!sending && !pending.queue.held)
+    if (!sending && !pending.queue.held && !hasUnsettledJudgment(pending.queue))
       return send(attachmentIds, replacementText, attachments, reply);
     if (reply) {
       // 대기 메시지는 글만 받아 집은 것을 붙일 수 없다(스펙 chat-reference DECISION18).
@@ -146,7 +152,7 @@ export function useConversationQueue({
     replyTo: number | null,
   ): Promise<boolean> {
     if (replyTo === null) return submit([], text);
-    if (sending || pending.queue.held)
+    if (sending || pending.queue.held || hasUnsettledJudgment(pending.queue))
       return queueMessage(text, false, "other", undefined, replyTo);
     return send([], text, undefined, {
       messageId: replyTo,
@@ -227,8 +233,42 @@ export function useConversationQueue({
       setPendingBusy(false);
     }
   }
+  /**
+   * 「답이 끝나면 할게요」 로 둔 글을 지금 답에 넣는다(mid-turn-message 스펙 DECISION3, DECISION20). 넣었는지는 `pending`, `steer` 사건이
+   * 말풍선 한 줄로 알린다. 다른 글을 확인하는 중이면 서버가 거절하므로 잠시 뒤 다시 누르라고 알린다.
+   */
+  async function steerPendingNow(pendingId: number) {
+    const version = selectionVersion.current;
+    setPendingBusy(true);
+    try {
+      const result = await pending.steerNow(pendingId);
+      if (selectionVersion.current !== version) return;
+      if (result.ok) {
+        setError(null);
+        return;
+      }
+      if (result.code === "CONVERSATION_BUSY") {
+        setError("앞 메시지를 확인하는 중이에요. 잠시 뒤 다시 눌러 주세요.");
+        return;
+      }
+      if (result.code === "PENDING_MESSAGE_NOT_FOUND") {
+        // 누르는 사이 답이 끝나 그 글로 다음 차례가 열렸다. 말풍선은 행 말풍선으로 바뀐다.
+        await pending.reload();
+        return;
+      }
+      setError(
+        describePendingFailure(
+          result,
+          "지금 반영하지 못했어요. 다시 시도해 주세요.",
+        ),
+      );
+    } finally {
+      setPendingBusy(false);
+    }
+  }
   return {
     queueMessage,
+    steerPendingNow,
     submit,
     answerCard,
     cancelPendingMessage,

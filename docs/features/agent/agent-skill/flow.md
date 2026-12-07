@@ -163,7 +163,7 @@ flowchart TD
 - **관리자 등급**: 격리 장치가 없어 다른 사용자의 데이터나 운영자 계정에 닿는 도구다. 지난 대화 찾기, 집 기기, Spotify, Discord, 브라우저, 컴퓨터 조작, 소리 내어 읽기, 예약 실행이다. `MEMBER` 의 도구 절에는 누를 수 없는 항목으로 보이고 "다른 사람의 데이터에 닿아 관리자만 켤 수 있어요" 가 붙는다
 
 **새로 만드는 모든 에이전트는 운영 설정 `assistant.people.default-toolsets` 의 도구를 켠 채 만들어진다.** 첫 로그인의 기본 비서, 사용자가 만든 에이전트, 관리자 등록이 커밋 뒤 요청 밖에서 켜고, 플러그인 전문 에이전트는 연결을 붙이기 전에 같은 목록의 도구를 켠다(`AgentDefaultToolsets`). 기본값은 주인 등급 도구 전체다. 운영 설정에서 빠진 셸, 파일, 코드 실행은 서버가 채운다. 운영자는 나머지 도구를 목록에서 뺄 수 있다. 실행 공간을 쓸 수 없으면 그 공간을 쓰는 도구를 빼고 만들기를 마친다.
-첫 로그인의 기본 도구는 [`docs/features/platform/users/README.md`](../../platform/users/README.md) 의 "첫 에이전트의 기본 도구" 가 갖는다.
+첫 로그인의 기본 도구는 [`docs/features/platform/users/flow.md`](../../platform/users/flow.md) 의 "첫 에이전트의 기본 도구" 가 갖는다.
 기존 비공개 에이전트에는 PR1 배포 때 마이그레이션이 다시 시도 칸(`pending_default_toolsets`)에 셸, 파일, 코드 실행, 그림 만들기, 동영상 만들기를 한 번 더하고 5분 주기 작업이 켠다. 비밀값 요청 스킬이 있으면 셸 계열만 알리지 않고 건너뛴다.
 기존 그룹 공개 에이전트(주인이 없는 것 포함)에는 PR2 배포 때 같은 칸에 셸, 파일, 코드 실행만 한 번 더한다. 다시 시도 작업은 그룹 공개 에이전트에서 기다리는 사진 계열은 켜지 않고 버린다.
 기본 비서의 "그림 만들기" 를 Control Plane 이 스스로 켜고 다시 시도하는 규칙은 [비서가 만든 이미지](../../chat/generated-image/README.md) 의 "기본 비서에 켜기" 가 갖는다.
@@ -250,7 +250,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 
 ## 다른 에이전트에게 맡기기
 
-요청자를 정하는 앞부분과 하위 에이전트 session 등록은 [`docs/features/platform/mcp/README.md`](../../platform/mcp/README.md#mcp-호출의-요청자를-정할-때) 의 "MCP 호출의 요청자를 정할 때" 가 갖는다.
+요청자를 정하는 앞부분과 하위 에이전트 session 등록은 [`docs/features/platform/mcp/flow.md`](../../platform/mcp/flow.md#mcp-호출의-요청자를-정할-때) 의 "MCP 호출의 요청자를 정할 때" 가 갖는다.
 하위 에이전트가 `agent_delegate` 를 부르면 새 FOS 자식의 부모는 그 하위 에이전트의 origin 실행이다. 하위 에이전트 몫의 실행 줄은 만들지 않는다.
 결정은 [ADR-20261204 / agent-delegate-tools](../../../adr/ADR-20261204-agent-delegate-tools.md), [ADR-031](../../../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md), [ADR-032](../../../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) 에 있다. 조회와 중지의 권한 판정은 `AgentDelegationService` 한 곳이 갖는다.
 
@@ -264,6 +264,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 - `agent_delegate` 는 대화 turn 의 루트가 맡기면 그 답 안에서 상한(`assistant.delegation.delegate-wait-max`, 0 이면 기다리지 않음)까지 결과를 기다린다. 끝나면 `agent_status` 와 같은 모양으로 결과를 주고 전했다고 적는다. 끝나지 않았거나 손자 위임, 먼저 살펴보기면 실행 번호와 `RUNNING`(끝나지 않았으면 짧게 답을 끝내라는 `note`)을 주고, 끝난 결과는 아래 "위임 결과가 도착했을 때" 로 다음 turn 에 전한다. 한 답 안의 상한은 처음 기다리기 시작한 때부터 세고 같은 답의 맡김은 차례로 기다린다. 사용자가 그 답을 중지하면 곧 풀리고 전했다고 적지 않는다([ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md), `DelegationWaiter`)
 - 사람이 있는 대화 turn 과 결과 답의 루트가 맡기면 위 맡김 대신 일(하위 작업 묶음)을 만든다. `agent_delegate` 는 하위 작업 하나인 일을, `agent_delegate_steps` 는 결과가 하나로 모이는 일의 하위 작업 목록(1~8개, `after`, `replaces`, 선택 `work_id`)을 한 번에 저장하고 응답에 `work_id` 와 `subtask_id` 를 준다. 새 일을 맡길 때 선택 인자 `title` 이 카드 맨 위에 보일 일 이름이고, `work_id` 로 더하는 줄은 첫 줄의 이름을 쓴다. 맡긴 답은 그 일의 모든 하위 작업이 끝나거나 어느 하나가 사람 손을 기다릴 때까지 같은 상한으로 기다린다. `agent_status` 는 `work_id` 나 인자 없이(열린 일 목록), `agent_stop` 은 `subtask_id` 로도 부른다. 하위 작업 실행 안의 맡김, 먼저 살펴보기와 예약 작업의 맡김은 이 절의 맡김 그대로다. 규칙은 [큰 작업 카드 설계](../multi-task-card/design.md) 의 "맡기는 도구" 가 갖는다
 - 두 맡기는 도구의 설명은 로그인이 필요할 수 있는 사이트를 쓰는 일을 맡기기 전에 그 사이트를 쓰는 플러그인이나 브라우저 도구로 한 번 읽어 로그인 상태를 보게 한다. 로그인 카드가 뜨면 맡기지 않고 짧게 답을 마치고, 사용자가 로그인을 마치면 같은 답이 이어져 그때 맡긴다. 사이트마다의 확인 순서는 작업 지식이 갖는다([큰 작업 카드 설계](../multi-task-card/design.md) 의 "비서의 먼저 로그인(PR4)")
+- 계획 카드 설정(`assistant.delegation.plan-preview`)이 켜지면 `agent_delegate_steps` 가 `preview`, `questions`, `known`, `login_check` 와 단계의 `summary` 를 받는다. `preview` 로 부르면 일을 시작하지 않는 계획(줄 상태 `PLANNED`)으로 저장하고 기다리지 않으며, 단계의 `agent_code` 를 비우면 계획을 만든 turn 의 에이전트가 맡는다. 같은 `work_id` 와 `preview` 로 부르면 그 계획을 통째로 고친다. 시작하지 않은 계획에 `preview` 없는 `work_id` 더하기와 `replaces` 는 `PLAN_NOT_STARTED` 로 거절한다. `agent_stop` 은 `work_id` 로 일 전체를 그만두고, 시작하지 않은 계획이면 접는다. 설정이 꺼져 있으면 이 인자들은 인자 오류다. 규칙은 [계획 카드 설계](../plan-preview/design.md) 의 "계획 만들기", "계획 고치기", "계획을 지키는 검사" 가 갖는다
 - 하위 작업을 맡은 에이전트는 일을 끝내기 직전과 승인, 질문, 로그인으로 멈추기 직전에 `agent_report` 로 결과 한 줄과 바꾼 칸(전과 후, 반영함, 기다림, 아직)을 남긴다. 하위 작업 자신의 실행이 루트 session 에서 부른 호출만 받고, 손자와 내장 하위 에이전트, 일이 아닌 실행이 부르면 `NOT_ALLOWED` 다. Control Plane 은 비밀값과 개인 식별 값 형식을 가려 그 하위 작업의 마지막 보고로 저장하고 카드 응답의 줄에 낸다. 인자와 결과는 실행 사건에 남지 않는다. 규칙은 [큰 작업 카드 설계](../multi-task-card/design.md) 의 "맡은 에이전트의 결과 보고(PR2)" 가 갖는다
 - `agent_status` 의 `wait_seconds` 는 먼저 살펴보기 트리에서만 기다린다. 상한은 `assistant.delegation.status-wait-max` 다. 살펴보기가 끝난 뒤에는 자동 turn 을 열지 않기 때문이다([ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md))
 - 물을 수 없는 실행은 까닭을 나누지 않고 모두 `NOT_FOUND` 하나다
@@ -308,7 +309,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 | `agent_stop` 이 끝난 실행에 오거나 멈추기와 끝나기가 겹친다 | 먼저 적힌 쪽이 남고 끝난 상태를 그대로 돌려준다. 멈춘 실행이 그때까지 받은 답은 `CANCELLED` 와 같은 저장에서 적는다 |
 | 멈춘 실행이 다시 맡긴 실행이 있다 | 그 실행은 멈추지 않는다. 멈춘 실행이 origin 인 Hermes 하위 에이전트의 MCP 호출은 거절된다([ADR-037](../../../../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md)) |
 | 사용자가 그 turn 을 중지한다 | turn 이 도는 동안 맡긴 자식은 run 번호가 붙을 때 그 turn 에 붙어 함께 멈춘다. turn 이 끝난 뒤 맡긴 자식은 `agent_stop` 으로만 멈춘다. 자식은 Hermes 가 turn 의 중지를 받아 확정된 뒤에만 `CANCELLED` 로 적힌다 |
-| 먼저 살펴보기가 끝난다 | 그 트리의 위임 결과를 전했다고 적고 도는 위임 자식을 멈춘다([`docs/features/proactive/proactive/README.md`](../../proactive/proactive/README.md) 의 "끝날 때") |
+| 먼저 살펴보기가 끝난다 | 그 트리의 위임 결과를 전했다고 적고 도는 위임 자식을 멈춘다([`docs/features/proactive/proactive/flow.md`](../../proactive/proactive/flow.md) 의 "끝날 때") |
 | 서버가 다시 뜬다 | 도는 위임 실행은 기동 정리가 Hermes 에 물어 정하고, 아직 돌면 다시 붙어 결과를 적는다([`docs/features/chat/chat/README.md`](../../chat/chat/README.md) 의 "기동할 때 남은 실행 정리") |
 
 ### 위임 결과로 부모 대화를 깨우기

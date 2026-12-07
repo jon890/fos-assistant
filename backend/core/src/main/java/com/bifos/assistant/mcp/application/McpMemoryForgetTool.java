@@ -72,7 +72,7 @@ public class McpMemoryForgetTool {
                 return failure(ToolFailureText.alternative("remaining_summary 는 200자까지다.", "길이에 맞게 고쳐 다시 부른다"));
             }
             MemoryRemainder remaining = content == null ? null : new MemoryRemainder(title, content, summary);
-            MemoryForgetOutcome outcome = forgetting.forget(caller.user(), memories.accessOf(origin.agentId()), memoryId, remaining,
+            MemoryForgetOutcome outcome = forgetting.forget(caller.user(), caller.memoryAccess(memories::accessOf), memoryId, remaining,
                 origin.id(), origin.conversationId(), judge.originOf(caller, origin).externalRead());
             log.info("memory forget userId={} executionId={} outcome={}", caller.user().id(), origin.id(), outcome);
             return resultOf(outcome);

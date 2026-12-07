@@ -271,7 +271,7 @@ PR1 은 운영 코드가 대시보드(선언 검사), backend(컬럼, API, 발�
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 꼭 넣을 줄의 덧붙이기를 없애고 참고 줄과 플러그인별 켜짐을 더한다(spec DECISION17, DECISION19, DECISION21) | domain-policy | 새 ADR 을 만들지 않는다. [ADR-20261130 / plugin-routines](../../../adr/ADR-20261130-plugin-routines.md) 와 [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 머리에 개정 줄을 달았다 | 이 설계와 [먼저 살펴보기](../proactive/README.md) 의 「아침 브리핑」(PR1 이 고친다) |
+| 꼭 넣을 줄의 덧붙이기를 없애고 참고 줄과 플러그인별 켜짐을 더한다(spec DECISION17, DECISION19, DECISION21) | domain-policy | 새 ADR 을 만들지 않는다. [ADR-20261130 / plugin-routines](../../../adr/ADR-20261130-plugin-routines.md) 와 [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 머리에 개정 줄을 달았다 | 이 설계와 [먼저 살펴보기](../proactive/flow.md) 의 "아침 브리핑"(PR1 이 고친다) |
 | 브리핑 안내 선언(DECISION2) | architecture | 새 ADR 을 만들지 않는다. 플러그인 선언으로 브리핑에 넣을 것을 주는 같은 경계의 칸 하나라 plugin-routines 의 개정 줄에 함께 적었다 | 이 설계의 「브리핑 선언」, PR1 뒤 `connectors/README.md` |
 | 나머지 | 해당 없음 | 기존 관례(사건 감지의 연결 컬럼과 조건부 쓰기, 사용 사례 선언 검사, `ConnectorVerifier` 의 보관 파일 호출)를 따르는 내부 선택이다 | 이 설계 |
 

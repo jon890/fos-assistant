@@ -1,78 +1,21 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
 import {
   serviceLocalDateTime,
   serviceWallTimeToIso,
 } from "../../packages/shared/src/lib/service-time.ts";
 /**
- * 지금 화면이 읽는 `GET /api/v1/attention` 응답의 모양과, 그 응답을 화면 글로 바꾸는 순수 함수다.
+ * 지금 화면의 판정과 할 일에 쓰는 문구와 시각 변환이다.
  *
- * <p>칸은 Control Plane 의 `AttentionDtos` 가 정한다. 문구는 `docs/features/proactive/attention/README.md` 의 「카드」 와 「이유 문구」 표 그대로다.
+ * <p>응답의 모양은 OpenAPI 계약이 정한다. 문구는 `docs/features/proactive/attention/flow.md` 의 「카드」 와 「이유 문구」 표 그대로다.
  * 이유 문구를 서버가 보내지 않고 여기서 정하는 것은 모델이 쓴 글로 이유를 만들지 않기 위해서다.
  *
  * <p>단위 테스트가 `node --test` 로 직접 읽으므로 상대 경로로 import 한다.
  */
 
-export type AttentionCardKey =
-  "failures" | "needs_me" | "delegated" | "continue" | "reports";
-
-export type AttentionLevel = "NOW" | "LATER";
-
-export type AttentionWhy = {
-  trigger: string;
-  signals: string[];
-  confidence: string;
-  sources: { source: string; ref: string; asOf: string | null }[];
-};
-
-export type AttentionItem = {
-  /** 제어와 사건을 보낼 때 그대로 돌려보내는 값이다. 잘라 식별자를 얻지 않는다 */
-  itemKey: string;
-  stateKey: string;
-  attention: AttentionLevel;
-  /** 화면 안에서만 보이므로 값이 하나다. 화면은 이 칸으로 가르지 않는다 */
-  channel: "IN_APP";
-  /** 모델이 쓴 글일 수 있다. 평문으로만 그린다 */
-  title: string;
-  conversationId: string | null;
-  agentName: string | null;
-  at: string;
-  why: AttentionWhy;
-  execution: { id: number; status: string } | null;
-  actionId: string | null;
-  followUp: {
-    id: string;
-    dueAt: string | null;
-    waiting: boolean;
-    proposed: boolean;
-    agentProposed: boolean;
-  } | null;
-  /** 「보고」 카드의 다섯 칸 요약이다. 그 밖의 카드에서는 null 이다. */
-  report: AttentionReport | null;
-};
-
-export type AttentionReport = {
-  checkId: number;
-  agentCode: string;
-  changed: string[];
-  done: string[];
-  evidence: string[];
-  needsApproval: string[];
-  next: string[];
-};
-
-export type AttentionCard = {
-  key: AttentionCardKey;
-  status: "OK" | "UNAVAILABLE";
-  /** 상한으로 자르기 전에 서버가 센 이 카드의 `NOW` 항목 수다 */
-  nowCount: number;
-  moreCount: number;
-  items: AttentionItem[];
-};
-
-export type AttentionView = {
-  readAt: string;
-  nowCount: number;
-  cards: AttentionCard[];
-};
+export type AttentionCardKey = components["schemas"]["AttentionCardKey"];
+export type AttentionWhy = components["schemas"]["AttentionWhyView"];
+export type AttentionItem = components["schemas"]["AttentionItemView"];
+export type AttentionCard = components["schemas"]["CardView"];
 
 /**
  * `trigger` 마다 문구 표다. 위쪽 줄이 먼저다. `signals` 가 `null` 인 줄이 그 `trigger` 의 「없음」 줄이다.
@@ -177,7 +120,7 @@ export function allCardsEmpty(cards: AttentionCard[]): boolean {
 }
 
 /**
- * 제목 링크가 갈 원래 기록이다. `docs/features/proactive/attention/README.md` 의 「카드의 단추와 승인 경계」 를 따른다.
+ * 제목 링크가 갈 원래 기록이다. `docs/features/proactive/attention/flow.md` 의 「카드의 단추와 승인 경계」 를 따른다.
  *
  * @returns 갈 곳이 없으면 `null`
  */
@@ -342,7 +285,7 @@ export type ItemAction = {
 };
 
 /**
- * 항목의 단추다. `docs/features/proactive/attention/README.md` 의 「동작」 표를 `trigger` 로 고른다.
+ * 항목의 단추다. `docs/features/proactive/attention/flow.md` 의 「동작」 표를 `trigger` 로 고른다.
  *
  * <p>결과 전달 실패도 「대화 열기」 뿐이다. 다시 전달은 그 대화의 알림 줄이 한다.
  * `link` 단추는 갈 곳(`itemHref`)이 없으면 내지 않는다. 할 일 단추는 보낼 식별자(`followUp`)가 없으면 내지 않는다.

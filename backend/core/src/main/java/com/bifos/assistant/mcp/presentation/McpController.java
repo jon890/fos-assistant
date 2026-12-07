@@ -31,6 +31,7 @@ import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
+import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.mcp.presentation.McpDtos.FollowUpProposeArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationListArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationRecordArguments;
@@ -39,6 +40,7 @@ import com.bifos.assistant.mcp.presentation.McpDtos.MemoryRememberArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MemorySearchArguments;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Map;
@@ -97,10 +99,16 @@ public class McpController {
         // 읽기와, 바꾸지 않고 승인 카드만 띄우는 지우기와 붙이기는 늘 받는다(스펙 service-concepts DECISION32).
         McpTaskTools.LIST,
         McpTaskTools.DELETE,
-        McpFollowUpTools.LIST, McpConnectorAttachTool.NAME);
+        McpFollowUpTools.LIST, McpConnectorAttachTool.NAME, McpWorkTreeTools.LIST, McpWorkTreeTools.READ);
     /** 기억을 쓰는 도구. 먼저 살펴보기에서는 따로 거절 문구를 낸다. */
     private static final Set<String> MEMORY_WRITE_TOOLS = Set.of(
         MEMORY_REMEMBER, McpTaskKnowledgeWrites.WRITE, McpTaskKnowledgeWrites.RESULT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpMemoryForgetTool.NAME);
+    /**
+     * 기억 작업 트리(하루 정리)가 받는 도구다. 다른 Control Plane 도구는 모두 거절한다. 이 트리는 다른 에이전트 전용 기억을 읽으므로 바깥에 닿거나 다른 데이터를
+     * 바꾸는 길을 남기지 않는다(ADR-20261204 / memory-job-runs).
+     */
+    private static final Set<String> MEMORY_JOB_TOOLS = Set.of(
+        MEMORY_SEARCH, MEMORY_READ, MEMORY_REMEMBER, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE);
     /** 쓰기 도구를 허용한 살펴보기가 더 받는 도구. 그 살펴보기의 점검 대화에만 쓰고 결과물은 그 폴더에 남는다(ADR-082). */
     private static final Set<String> CHECK_TREE_WRITE_TOOLS = Set.of(ARTIFACT_WRITE, FILE_SPACE_PUT);
     /**
@@ -132,6 +140,7 @@ public class McpController {
     private final McpWorkCalls workCalls;
     private final McpReportCalls reportCalls;
     private final McpAskCalls askCalls;
+    private final McpWorkTreeTools workTree;
     private final ProactiveCheckGuard checkGuard;
     private final BuildProperties buildProperties;
     private final Map<String, ToolHandler> handlers = handlers();
@@ -184,6 +193,8 @@ public class McpController {
             Map.entry(McpTaskTools.SET_STATE, (caller, id, args) -> taskCalls.setState(caller, id, args)),
             Map.entry(McpTaskTools.DELETE, (caller, id, args) -> taskCalls.delete(caller, id, args)),
             Map.entry(McpFollowUpTools.LIST, this::listFollowUps),
+            Map.entry(McpWorkTreeTools.LIST, (caller, id, args) -> McpWorkTreeTools.acceptsList(args) ? response(id, workTree.list(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
+            Map.entry(McpWorkTreeTools.READ, (caller, id, args) -> McpWorkTreeTools.acceptsRead(args) ? response(id, workTree.read(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpFollowUpTools.DONE, this::finishFollowUp),
             Map.entry(McpMemoryForgetTool.NAME, this::forgetMemory),
             Map.entry(McpKnowledgeTools.WRITE, (caller, id, args) -> knowledgeCalls.write(caller, id, args)), Map.entry(McpKnowledgeTools.ARCHIVE, (caller, id, args) -> knowledgeCalls.archive(caller, id, args)),
@@ -265,13 +276,19 @@ public class McpController {
             }
             return response(id, tools.invalidContext());
         }
+        // 살펴보기 줄을 한 번만 읽어 기억 작업 트리인지, 트리인지, 쓰기 허용을 함께 본다.
+        Optional<ProactiveCheck> check = checkGuard.checkOf(caller.originExecution());
+        if (check.isPresent() && check.get().trigger() == CheckTrigger.MEMORY_ORGANIZE) {
+            // 하루 정리 트리는 기억 도구만 받는다. 살펴보기 도구 목록보다 먼저 본다
+            return MEMORY_JOB_TOOLS.contains(toolName)
+                ? handler.handle(caller.organizing(check.get().targetCollection()), id, McpCallContext.strip(arguments))
+                : response(id, tools.notAllowedInOrganize());
+        }
         if (MEMORY_WRITE_TOOLS.contains(toolName)
             && delegatedAsks.memoryReadOnly(caller.executionId(), caller.originExecution().treeRootId())) {
             return response(id, tools.memoryWriteInPromotedWork());
         }
         if (!CHECK_TREE_TOOLS.contains(toolName) && !McpBrowserTabCalls.NAMES.contains(toolName)) {
-            // 살펴보기 줄을 한 번만 읽어 트리인지와 쓰기 허용을 함께 본다.
-            Optional<ProactiveCheck> check = checkGuard.checkOf(caller.originExecution());
             if (check.isPresent() && MEMORY_WRITE_TOOLS.contains(toolName)) {
                 return response(id, tools.memoryWriteInCheck());
             }
@@ -451,7 +468,7 @@ public class McpController {
             || !nullOr(arguments, "archivable", JsonNode::isBoolean)
             || !nullOr(arguments, "propose_only", JsonNode::isBoolean)
             || !nullOr(arguments, "memory_id", node -> node.isIntegralNumber() && node.canConvertToLong())
-            || !MemoryRememberArguments.validReplaces(arguments)) {
+            || !MemoryRememberArguments.validReplaces(arguments, caller.organizing())) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         MemoryRememberArguments value = MemoryRememberArguments.from(arguments);

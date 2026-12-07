@@ -44,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 출처별 한꺼번에 지우기가 그 표시가 있는 주제 문서만 지우기 대기로 바꾸고, 대화 메시지와 상관없이 24시간 안에 되돌리며, 대화에서 지운 줄은 이 길로 되돌리지
@@ -53,6 +54,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class MemoryProvenanceForgetTest {
 
     private static final CurrentUser DAD = new CurrentUser(1L, "dad@example.com", "dad", 1L, UserRole.ADMIN);
+    private static final CurrentUser MOM = new CurrentUser(2L, "mom@example.com", "mom", 1L, UserRole.MEMBER);
     private static final String AGENT_CODE = "memory-provenance-forget-test";
     private static final Instant NOW = Instant.parse("2026-12-06T03:00:00Z");
     private static final MemoryAccess ACCESS = MemoryAccess.of(Set.of("core", MemoryCollection.KNOWLEDGE.key()));
@@ -78,6 +80,9 @@ class MemoryProvenanceForgetTest {
 
     @Autowired
     MemoryRepository memories;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     @Autowired
     MemoryRevisionRepository revisions;
@@ -206,6 +211,23 @@ class MemoryProvenanceForgetTest {
 
 
     @Test
+    @DisplayName("되돌릴 수 있는 출처별 지우기를 다시 읽으면 요청자의 대기만 나오고, 대화에서 지운 줄과 24시간 지난 줄은 빠진다")
+    void readsUndoableProvenanceForgets() {
+        Long chat = remember("병원 예약", "메일에서 본 병원 예약은 12월 11일", Kind.EXTERNAL);
+        forgetting.forget(DAD, MemoryAccess.owner(), chat, null, EXECUTIONS.incrementAndGet(), conversationId, false);
+        Long mail = remember("면접 날짜", "메일에서 본 면접은 12월 10일", Kind.EXTERNAL);
+        List<Long> ids = forgetting.forgetByProvenance(DAD, Kind.EXTERNAL);
+
+        assertThat(ids).containsExactly(mail);
+        assertThat(forgetting.undoableByProvenance(DAD)).containsExactly(mail);
+        assertThat(forgetting.undoableByProvenance(MOM)).isEmpty();
+
+        clock.set(NOW.plus(Duration.ofHours(25)));
+        assertThat(forgetting.undoableByProvenance(DAD)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("지운 것과 같은 글을 다시 기억하면 대기와 부딪히지 않고 새로 남고, 되돌리면 둘 다 남는다")
     void rememberSameTextWhilePending() {
         Long mail = remember("면접 날짜", "메일에서 본 면접은 12월 10일", Kind.EXTERNAL);
@@ -284,13 +306,11 @@ class MemoryProvenanceForgetTest {
 
 
     @Test
-    @DisplayName("바깥 글 기억을 합친 기억을 출처별로 지우면 합쳐진 옛 기억도 함께 대기가 되고, 되돌리면 옛 기억은 합쳐진 채로 돌아온다")
+    @DisplayName("이 기능 전에 바깥 글 기억을 합친 기억을 출처별로 지우면 합쳐진 옛 기억도 함께 대기가 되고, 되돌리면 옛 기억은 합쳐진 채로 돌아온다")
     void forgetsSupersededChain() {
         Long old = remember("면접 날짜", "메일에서 본 면접은 12월 10일", Kind.EXTERNAL);
-        Long merged = captureService.remember(DAD, ACCESS, new MemoryRememberRequest(
-            "면접 일정", "메일에서 본 면접은 12월 10일 오후 2시", null, null, null, EXECUTIONS.incrementAndGet(), conversationId, true, false,
-            List.of(old), marks(Kind.EXTERNAL))).memoryId();
-        assertThat(memories.findById(old).orElseThrow().supersededByMemoryId()).isEqualTo(merged);
+        Long merged = remember("면접 일정", "메일에서 본 면접은 12월 10일 오후 2시", Kind.EXTERNAL);
+        MemorySupersedeRows.supersede(jdbc, old, merged);
 
         List<Long> ids = forgetting.forgetByProvenance(DAD, Kind.EXTERNAL);
 
@@ -304,12 +324,11 @@ class MemoryProvenanceForgetTest {
 
 
     @Test
-    @DisplayName("합쳐진 옛 기억과 같은 글을 대기 중에 다시 기억해도 옛 기억을 확정하지 않고, 되돌리면 옛 기억이 돌아온다")
+    @DisplayName("이 기능 전에 합쳐진 옛 기억과 같은 글을 대기 중에 다시 기억해도 옛 기억을 확정하지 않고, 되돌리면 옛 기억이 돌아온다")
     void rememberOldTextKeepsChainUndoable() {
         Long old = remember("면접 날짜", "메일에서 본 면접은 12월 10일", Kind.EXTERNAL);
-        Long merged = captureService.remember(DAD, ACCESS, new MemoryRememberRequest(
-            "면접 일정", "메일에서 본 면접은 12월 10일 오후 2시", null, null, null, EXECUTIONS.incrementAndGet(), conversationId, true, false,
-            List.of(old), marks(Kind.EXTERNAL))).memoryId();
+        Long merged = remember("면접 일정", "메일에서 본 면접은 12월 10일 오후 2시", Kind.EXTERNAL);
+        MemorySupersedeRows.supersede(jdbc, old, merged);
         List<Long> ids = forgetting.forgetByProvenance(DAD, Kind.EXTERNAL);
         assertThat(memories.findById(old).orElseThrow().proposalDedupKey()).isNull();
 

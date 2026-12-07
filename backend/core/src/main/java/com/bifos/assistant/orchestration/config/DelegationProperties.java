@@ -22,6 +22,8 @@ import org.springframework.validation.annotation.Validated;
  * @param maxRunningSubtasks 한 사용자의 하위 작업이 동시에 쓰는 자리 수. 하위 작업 자신과 그 안에서 맡긴 실행을 함께 센다
  * (docs/features/agent/multi-task-card/spec.md 의 DECISION1)
  * @param stepInputMaxChars 하위 작업에 넘기는 앞 하위 작업 결과 하나의 길이 상한. 넘으면 자르고 잘렸다고 적는다
+ * @param planPreview 비서가 맡기기 전에 계획 카드를 보일 수 있다. 켜면 {@code agent_delegate_steps} 의 {@code preview} 인자가 도구 정의에 들어간다
+ * (docs/features/agent/plan-preview/design.md 의 DECISION8). 웹이 계획 카드를 그리기 전에는 꺼 둔다
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.delegation")
@@ -35,7 +37,8 @@ public record DelegationProperties(
     @DefaultValue("2m") Duration delegateWaitMax,
     @DefaultValue("30s") Duration cardAfter,
     @DefaultValue("4") int maxRunningSubtasks,
-    @DefaultValue("20000") int stepInputMaxChars) {
+    @DefaultValue("20000") int stepInputMaxChars,
+    @DefaultValue("false") boolean planPreview) {
 
     /** 값이 비었거나 0 이하이면 기동을 멈춘다. 0 이면 모든 위임이 거절되거나 답이 통째로 잘리는데 기동은 성공해 알아채지 못한다. */
     @ConstructorBinding
@@ -50,6 +53,15 @@ public record DelegationProperties(
         requirePositive("card-after", cardAfter);
         requirePositive("max-running-subtasks", maxRunningSubtasks);
         requirePositive("step-input-max-chars", stepInputMaxChars);
+    }
+
+
+    /** 계획 카드를 끈다. 계획 카드를 보지 않는 곳과 테스트가 쓴다. */
+    public DelegationProperties(
+        int maxDepth, int maxConcurrentChildren, int maxActive, Duration submitTimeout, int outputMaxChars, Duration statusWaitMax,
+        Duration delegateWaitMax, Duration cardAfter, int maxRunningSubtasks, int stepInputMaxChars) {
+        this(maxDepth, maxConcurrentChildren, maxActive, submitTimeout, outputMaxChars, statusWaitMax, delegateWaitMax, cardAfter,
+            maxRunningSubtasks, stepInputMaxChars, false);
     }
 
 

@@ -62,6 +62,10 @@ export type FinishedItem = {
 export type FinishedWorkView = {
   today: string;
   from: string;
+  /** 범위의 끝 날. 인자 없는 요청은 `today` 와 같다 */
+  to: string;
+  /** 범위 첫날 앞에 거슬러 볼 기록이 있는가 */
+  earlier: boolean;
   items: FinishedItem[];
 };
 
@@ -161,52 +165,52 @@ export function failureText(errorCode: string | null): string {
   return label === "실패" ? "끝내지 못했어요" : label;
 }
 
-/** 결과 모름 안내의 종류다. 화면이 카드의 안내 글로 바꾼다 */
-export type NoticeKind = "CONTENT_DRAFT" | "ACTION";
+/**
+ * 시스템이 실행하지 못한 승인의 까닭 글이다(docs/features/agent/work-tree/design.md 의 「대화의 승인 카드」). 승인한 일의 실패 줄에 응답의 까닭 코드가
+ * 있을 때 쓴다
+ */
+const REFUSAL_TEXT: Record<string, string> = {
+  policy_denied: "정책상 실행할 수 없어요",
+  connection_changed: "연결이 바뀌어 실행하지 않았어요",
+  hidden_args: "다 보이지 않는 내용이 있어 실행하지 않았어요",
+};
+
+/** 실행하지 못한 승인의 까닭 글이다. 모르는 코드는 「실행하지 못했어요」 다 */
+export function refusalText(errorCode: string): string {
+  return REFUSAL_TEXT[errorCode] ?? "실행하지 못했어요";
+}
 
 /**
- * 줄을 펼치면 위에 보일 결과 한두 줄이다(todo-screen 스펙 DECISION10). 글은 이미 카드나 답에 있던 것이다. 결과 모름 안내는 카드의 글을
- * 화면이 넣도록 종류만 낸다. `when` 은 기한을 사람 말로 바꾼다.
+ * 줄을 펼치면 위에 보일 결과 한두 줄이다(todo-screen 스펙 DECISION10). 글은 이미 카드나 답에 있던 것이다. 결과 모름 승인은 주인이 확인한 뒤에만
+ * 오므라 확인 안내를 두지 않는다(work-tree 설계 「완료 열 넓히기(PR1)」). `when` 은 기한을 사람 말로 바꾼다.
  */
 export function resultLines(
   item: FinishedItem,
   when: (iso: string) => string,
-): { lines: string[]; notice: NoticeKind | null } {
+): string[] {
   const detail = item.detail;
   switch (item.kind) {
     case "TASK":
-      if (item.state === "FAILED")
-        return { lines: [failureText(detail.errorCode)], notice: null };
-      if (item.state === "DROPPED")
-        return { lines: ["그만뒀어요"], notice: null };
-      return { lines: detail.result ? [detail.result] : [], notice: null };
+      if (item.state === "FAILED") return [failureText(detail.errorCode)];
+      if (item.state === "DROPPED") return ["그만뒀어요"];
+      return detail.result ? [detail.result] : [];
     case "FOLLOW_UP":
-      return {
-        lines: [
-          ...(detail.dueAt ? [`기한 ${when(detail.dueAt)}`] : []),
-          item.state === "DROPPED" ? "그만뒀어요" : "끝냈어요",
-        ],
-        notice: null,
-      };
+      return [
+        ...(detail.dueAt ? [`기한 ${when(detail.dueAt)}`] : []),
+        item.state === "DROPPED" ? "그만뒀어요" : "끝냈어요",
+      ];
     case "APPROVAL":
-      return {
-        lines: [
-          joined(item.title, detail.target),
-          ...(item.state === "UNKNOWN" ? [] : [OUTCOME_TEXT[item.state]]),
-        ],
-        notice:
-          item.state === "UNKNOWN"
-            ? (detail.acknowledgeNotice ?? "ACTION")
-            : null,
-      };
+      return [
+        joined(item.title, detail.target),
+        item.state === "FAILED" && detail.errorCode
+          ? refusalText(detail.errorCode)
+          : OUTCOME_TEXT[item.state],
+      ];
     case "AGENT":
-      return {
-        lines: [
-          ...(detail.target ? [detail.target] : []),
-          OUTCOME_TEXT[item.state],
-        ],
-        notice: null,
-      };
+      return [
+        ...(detail.target ? [detail.target] : []),
+        OUTCOME_TEXT[item.state],
+      ];
   }
 }
 

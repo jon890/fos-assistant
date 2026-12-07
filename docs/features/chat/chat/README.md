@@ -368,7 +368,7 @@ turn 이 바꾸는 칸은 `hermes_session_id` 와 `updated_at` 뿐이므로 그 
 ### 대화의 모델 선택
 
 대화는 모델 단계를 고르고 그룹 설정이 그 단계의 모델과 강도를 정한다([ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md)).
-그룹의 모델 숨김은 [ADR-20261204 / group-model-visibility](../../../../backend/docs/adr/ADR-20261204-group-model-visibility.md)에 기록했다. 실행할 모델을 고르는 순서는 [`docs/features/admin/model-usage/README.md`](../../admin/model-usage/README.md) 의 "모델 선택" 에 있다.
+그룹의 모델 숨김은 [ADR-20261204 / group-model-visibility](../../../../backend/docs/adr/ADR-20261204-group-model-visibility.md)에 기록했다. 실행할 모델을 고르는 순서는 [`docs/features/admin/model-usage/flow.md`](../../admin/model-usage/flow.md) 의 "모델 선택" 에 있다.
 
 `ModelOptionsService` 는 `GET {profile}/api/model/options` 의 목록을 profile 마다 `assistant.chat.model-options-ttl` 동안 들고 있는다.
 다시 읽다 Hermes 가 답하지 못하면 옛 목록을 돌려주고 다음 다시 읽기를 잠시 미룬다. 미루지 않으면 실행마다 목록 읽기의 timeout 까지 기다린다.
@@ -472,7 +472,7 @@ turn 이 도는 동안 보낸 글을 Control Plane 이 대기 메시지로 쌓�
 
 | 결정 | 사용자 결정 2026-11-21 |
 | --- | --- |
-| 답이 도는 중 새 메시지 | 운영에서는 `assistant.chat.steer.enabled` 를 끈다. 글은 대기 줄에 두고 답이 끝나면 다음 차례로 보낸다. 방향을 바꾸려면 「중지」 를 누른 뒤 새 글을 보내고, 같은 대화의 다음 turn 은 Hermes 가 저장한 답 조각까지 이어받는다. 별도 답장 기능에서 메시지나 그림을 집은 경우에는 앞 답이 끝난 뒤 사용자가 직접 보내도록 정했다 |
+| 답이 도는 중 새 메시지 | [답 중 글의 의도 판단](../mid-turn-message/README.md) 의 설정 `assistant.chat.mid-turn.enabled`(기본 꺼짐)가 꺼져 있으면 글은 대기 줄에 두고 답이 끝나면 다음 차례로 보낸다. 켜면 입력창 글의 의도를 판단해 도는 답에 넣거나, 다음 차례로 두거나, 멈춘다. 이 결정의 운영 부분은 [ADR-20261207 / mid-turn-intent](../../../adr/ADR-20261207-mid-turn-intent.md) 가 대체한다. 방향을 바꾸려면 "중지" 를 누른 뒤 새 글을 보내고, 같은 대화의 다음 turn 은 Hermes 가 저장한 답 조각까지 이어받는다. 별도 답장 기능에서 메시지나 그림을 집은 경우에는 앞 답이 끝난 뒤 사용자가 직접 보내도록 정했다 |
 
 **다음 turn 을 정하는 자리는 `NextTurnDispatcher.tryNext` 하나다.**
 `TurnCancellation` 의 종료 리스너는 이것 하나만 건다.
@@ -511,7 +511,7 @@ turn 잠금을 열 때 `USER_BUSY` 가 오면 대기 글을 빼지 않고 대기
 대화 창은 대화를 열 때, `pending` 사건을 받을 때, 대화 단위 SSE 에 다시 붙은 뒤 대기 줄을 다시 읽는다. 끊긴 사이의 `pending` 사건을 놓쳤을 수 있기 때문이다.
 대기 글은 입력창 위 상자가 아니라 대화 맨 아래 내 말풍선으로 보이고, 비서가 읽었는지가 말풍선 아래에 보인다. 화면과 상태 규칙은 [바로 올리는 말풍선](../instant-bubble/README.md) 이 갖는다.
 어느 창에서든 취소하고 보낼 수 있다.
-답 중 글의 의도(새 요청, 방향 바꾸기, 중지)를 판단해 도는 답에 바로 반영하는 동작은 [답 중 글의 의도 판단과 반영](../mid-turn-message/README.md) 이 스펙으로 정했고 아직 구현하지 않았다.
+답 중 글의 의도(새 요청, 방향 바꾸기, 중지)를 판단해 도는 답에 바로 반영하는 동작은 [답 중 글의 의도 판단과 반영](../mid-turn-message/README.md) 이 갖는다. 서버는 구현했고 설정(`assistant.chat.mid-turn.enabled`)은 기본 꺼짐이다. 판단 중이거나 멈추는 중인 글은 보내기 취소를 막는다(`CONVERSATION_BUSY`).
 
 | 경우 | 결과 |
 | --- | --- |
@@ -530,7 +530,7 @@ turn 잠금을 열 때 `USER_BUSY` 가 오면 대기 글을 빼지 않고 대기
 
 ### 도는 실행에 끼워 넣기
 
-이 절은 기본값이 꺼짐인 `assistant.chat.steer.enabled` 를 다시 켰을 때의 동작을 기록한다. 설정을 켜면 답이 도는 중 대화 주인이 입력창에 쓴 글을 대기 줄에 저장한 뒤 그 대화의 루트 실행에 Hermes `steer` 로 넣어 본다. 이 구현의 결정은 [ADR-20261116 / run-steer](../../../adr/ADR-20261116-run-steer.md), 당시 요구와 인수 조건은 [`chat/spec.md`](spec.md), 구조는 [`chat/design.md`](design.md) 가 갖는다.
+이 절은 이전 steer 의 동작을 기록한다. 그 설정은 [답 중 글의 의도 판단](../mid-turn-message/README.md) 의 설정 `assistant.chat.mid-turn.enabled` 하나로 합쳐졌고, 끼우는 조건과 상태 글은 그 기능의 [설계](../mid-turn-message/design.md) 가 대체한다. 지금은 판단이 방향 바꾸기나 애매로 본 글, 판단이 실패한 글, "지금 반영" 을 누른 글만 아래 steer 길을 탄다. "대기 줄이 비어 있을 때만" 조건은 없다. 넣은 뒤의 정리(받음, 거절, 모름, 돌아온 글, 중지)는 아래 그대로이고, 거절된 글은 "답이 끝나면 할게요"(나중에)가 된다. 이 구현의 결정은 [ADR-20261116 / run-steer](../../../adr/ADR-20261116-run-steer.md), 당시 요구와 인수 조건은 [`chat/spec.md`](spec.md), 구조는 [`chat/design.md`](design.md) 가 갖는다.
 
 **끼우는 것은 `POST .../pending` 에 `steer: true` 가 실리고, 스킬 커맨드가 아니고, 대기 줄이 비어 있고, 그 대화의 turn 이 사람이 보낸 질문·대기 글·다시 생성·위임 결과 turn 이며 루트 run 이 있을 때뿐이다.**
 대기 줄에 글이 있으면 새 글은 뒤에 더해 순서대로 간다. 끼울 run 은 요청 본문이 아니라 `TurnCancellation` 의 그 대화 표시에서 찾는다.
@@ -561,10 +561,10 @@ steer 말풍선이 낀 답은 다시 생성하지 않는다(`MESSAGE_NOT_LATEST`
 | 화면 | 동작 |
 | --- | --- |
 | 말풍선 자리 | 그 turn 의 답 바로 위(질문 아래)다. 대화 단위 SSE 의 `steer` 사건은 이 창이 보낸 turn 이 도는 중에도 보류하지 않고 흐르는 답 앞에 넣는다. 이력을 다시 읽으면 행 번호 순서로 같은 자리에 온다. steer 행은 turn 을 열지 않고 그 turn 안에서 답과 행 번호로 섞인다(`visible-turns.ts`). 다른 창이 보낸 turn 을 이 창이 모르는 동안(그 turn 의 사건은 대화 단위 SSE 로 오지 않는다)에는 말풍선이 끝에 붙고, turn 이 끝나 이력을 다시 읽으면 제자리로 간다 |
-| 상태 글 | 말풍선 아래 「전달됨」, 「다음 차례로 넘어감」, 「전달됐는지 확인 못 함」, 「전달 안 됨」 |
+| 상태 글 | 말풍선 아래 한 줄. 글은 [답 중 보낸 글의 의도 판단 설계](../mid-turn-message/design.md) 의 "말풍선의 한 줄" 표가 갖는다(예: "지금 답에 반영할게요", "멈췄어요"). 답보다 늦게 저장된 "멈췄어요", "이미 답이 끝났어요" 행은 멈춘 답 아래에 온다 |
 | 자식 안내 | `child` 가 `SUBAGENT` 면 「도우미가 하던 일은 바꾸지 못하고, 도우미가 끝난 뒤 반영돼요」, `DELEGATION` 이면 「맡긴 도우미가 하던 일은 바꾸지 못해요」 |
 | 다시 시도 | 마지막 줄이 steer 말풍선이면 "답을 받지 못했어요" 와 "다시 시도" 를 그리지 않는다 |
-| 대기 칸 | 멈추지 않은 줄에서 말풍선 번호가 붙은 글은 그리지 않는다. 이미 말풍선으로 보이고 곧 다음 turn 으로 간다. 멈춘 줄이면 그려 「보내기」 와 「취소」 를 고르게 한다. 「끼우는 중」 글은 그 표시를 붙이고 취소 단추를 막는다 |
+| 대기 칸 | 입력창 위 상자는 없다. 멈추지 않은 줄에서 말풍선 번호가 붙은 글은 그리지 않는다. 이미 말풍선으로 보이고 곧 다음 turn 으로 간다. 멈춘 줄이면 그 말풍선 아래에 "보내기 취소" 와 "보내기" 를 둔다. 넣는 중인 글은 대기 말풍선에 "확인하는 중" 을 붙이고 취소를 막는다 |
 
 ### 중지
 
@@ -625,7 +625,7 @@ turn 이 중지로 끝나면 `ChatTurnStopper` 가 `TurnCancellation.markStopped
 이전 프로세스가 남긴 `RUNNING` 실행을 Hermes 에 물어 정하고, 도는 실행에는 다시 붙는다.
 Hermes 의 답마다 적는 상태와 `error_code`, 기다리는 상한, 서버 한 대 전제는 [ADR-061](../../../../backend/docs/adr/ADR-061-control-plane-이-다시-뜨면-남은-실행의-상태를-hermes-에-물어-정하고-아직-도는-실행에는-다시-붙는다.md) 이 갖는다.
 Hermes 의 실행 조회가 무엇을 얼마 동안 답하는지는 [`hermes/docs/contract/runs-api.md`](../../../../hermes/docs/contract/runs-api.md#실행-조회가-답하는-기간) 의 "실행 조회가 답하는 기간" 이 갖는다.
-`RUNNING` 으로 남은 예약 발화(`task_run`)는 다시 돌리지 않고 닫는다([`docs/features/proactive/schedule/README.md`](../../proactive/schedule/README.md) 의 「기동할 때」).
+`RUNNING` 으로 남은 예약 발화(`task_run`)는 다시 돌리지 않고 닫는다([`docs/features/proactive/schedule/flow.md`](../../proactive/schedule/flow.md) 의 "기동할 때").
 `RestartReconciler` 가 정하고 `RecoveredRunRecorder` 가 적는다. 켜고 끄는 값과 기다리는 상한은 `RestartReconcileProperties` 가 갖는다.
 배포 중 받지 않기가 열린 채 뜨면 그 상태로 시작한다. 끊길 일이 없다고 답한 받지 않기면 기동 뒤 깨우기(`NextTurnDispatcher.dispatchAfterStartup`)가 대화를 열지 않고, 받지 않기가 풀릴 때 같은 깨우기를 다시 한다([무중단 배포 설계](../../platform/zero-downtime-deploy/design.md)).
 
@@ -645,7 +645,7 @@ Hermes 의 실행 조회가 무엇을 얼마 동안 답하는지는 [`hermes/doc
 
 | 실행 | 판정 | 끝났을 때 적는 것 | 아직 돌 때 |
 | --- | --- | --- | --- |
-| 대화 turn | 부모가 없고 대화가 있다 | 실행 줄, `ASSISTANT` 메시지, 대화의 session. 에이전트가 대화의 에이전트와 다른 `@` 맡김 turn 은 새 session 으로 돌았으므로 대화의 session 을 적지 않는다. `RecoveredAnswerGuard` 가 답 대신 알림 줄을 정하면 그 줄만 남긴다. 먼저 살펴보기 turn 이 그렇다([`docs/features/proactive/proactive/README.md`](../../proactive/proactive/README.md) 의 「끝날 때」). 그 실행이 시작한 뒤 대화 폴더에 생긴 HTML 을 답에 묶는다. 대화 단위 SSE 로 `done`, `stopped`, `error` 가운데 하나를 낸다 | 다시 붙는다. 그 대화의 turn 잠금을 쥔다 |
+| 대화 turn | 부모가 없고 대화가 있다 | 실행 줄, `ASSISTANT` 메시지, 대화의 session. 에이전트가 대화의 에이전트와 다른 `@` 맡김 turn 은 새 session 으로 돌았으므로 대화의 session 을 적지 않는다. `RecoveredAnswerGuard` 가 답 대신 알림 줄을 정하면 그 줄만 남긴다. 먼저 살펴보기 turn 이 그렇다([`docs/features/proactive/proactive/flow.md`](../../proactive/proactive/flow.md) 의 "끝날 때"). 그 실행이 시작한 뒤 대화 폴더에 생긴 HTML 을 답에 묶는다. 대화 단위 SSE 로 `done`, `stopped`, `error` 가운데 하나를 낸다 | 다시 붙는다. 그 대화의 turn 잠금을 쥔다 |
 | 위임 실행 | `delegation_key` 가 있다 | 실행 줄과 `output_text` 와 끝 사건. `DelegationFinished` 를 낸다 | 다시 붙는다. 잠금은 잡지 않는다 |
 | 그 밖의 실행(추천 질문, 과거 Memory 제안) | 위 두 경우가 아니다 | 실행 줄과 끝 사건만 적는다. 답은 쓰지 않는다 | 다시 붙는다. 잠금은 잡지 않는다 |
 

@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Turn } from "../../src/components/chat/message-types.ts";
-import type { PendingMessage } from "../../src/lib/pending-messages.ts";
+import type {
+  PendingJudgment,
+  PendingMessage,
+} from "../../src/lib/pending-messages.ts";
 import type { MessagePage, PageCursor } from "../../src/lib/message-pages.ts";
 import {
   adoptQueued,
   applyConfirm,
+  cancellable,
   findRowAcrossPages,
+  partLineText,
+  queuedLine,
+  withLiveState,
   lastSavedId,
   learn,
   missingFrom,
@@ -79,7 +86,7 @@ test("경계가 없거나 본문과 맞지 않으면 말풍선 하나로 행의 
   assert.equal(sentBubbles(noSeparator).length, 1);
 });
 
-test("대기 글은 번호 순서로 알게 되고 steer 상자의 글은 대기 말풍선이 되지 않는다", () => {
+test("대기 글은 번호 순서로 알게 되고, 끼우는 중인 글도 말풍선이 되며 이미 steer 말풍선인 글은 되지 않는다", () => {
   const items = learn(
     [queued(2)],
     [
@@ -93,8 +100,71 @@ test("대기 글은 번호 순서로 알게 되고 steer 상자의 글은 대기
   );
   assert.deepEqual(
     items.map((item) => item.id),
-    [1, 2, 3],
+    [1, 2, 3, 4],
   );
+  assert.equal(items.at(-1)?.steering, true);
+});
+
+test("판단 상태마다 말풍선 아래 한 줄이 다르고, 판단하지 않은 글은 한 줄이 없다(mid-turn-message 설계 「대기 글의 판단 상태」)", () => {
+  const line = (judgment: PendingJudgment | null, held = false) =>
+    queuedLine({ judgment }, held);
+  assert.equal(line(null), null);
+  assert.equal(line("JUDGING"), "CHECKING");
+  assert.equal(queuedLine({ steering: true }, false), "CHECKING");
+  assert.equal(line("LATER"), "LATER");
+  assert.equal(line("CARRY"), "CARRY");
+  assert.equal(line("STOPPING"), "STOPPED");
+  assert.equal(line("STOPPING_THEN_SEND"), "STOPPED");
+  assert.equal(line("SEND_FIRST"), "STOPPED");
+  // 멈춘 줄의 「답이 끝나면 할게요」 는 넣을 답이 없어 보통 글처럼 「멈춰 뒀어요」 쪽으로 간다.
+  assert.equal(line("LATER", true), null);
+});
+
+test("판단 중, 넣는 중, 멈추는 중인 글은 보내기를 취소하지 못하고 나머지는 취소한다", () => {
+  assert.equal(cancellable({ judgment: "JUDGING" }), false);
+  assert.equal(cancellable({ steering: true }), false);
+  assert.equal(cancellable({ judgment: "STOPPING" }), false);
+  assert.equal(cancellable({ judgment: "STOPPING_THEN_SEND" }), false);
+  assert.equal(cancellable({}), true);
+  assert.equal(cancellable({ judgment: "LATER" }), true);
+  assert.equal(cancellable({ judgment: "CARRY" }), true);
+  assert.equal(cancellable({ judgment: "SEND_FIRST" }), true);
+});
+
+test("판단 상태는 지금 대기 줄의 값으로 바뀌고, 줄에서 빠진 글은 마지막으로 본 상태를 지킨다", () => {
+  const known = learn(
+    [],
+    [{ ...pendingMessage(1), judgment: "JUDGING" }, { ...pendingMessage(2), judgment: "JUDGING" }],
+  );
+  const next = withLiveState(known, {
+    held: false,
+    items: [{ ...pendingMessage(1), judgment: "LATER" }],
+  });
+  assert.equal(next[0].judgment, "LATER");
+  assert.equal(next[1].judgment, "JUDGING");
+  const steering = withLiveState(next, {
+    held: false,
+    items: [{ ...pendingMessage(1), steering: true }],
+  });
+  assert.equal(steering[0].judgment, undefined);
+  assert.equal(steering[0].steering, true);
+});
+
+test("판단을 거쳐 온 질문 조각은 말풍선 아래에 한 줄을 갖고, 모르는 값은 그리지 않는다", () => {
+  const row = turn(9, "USER", {
+    content: "창가로\n\n그만하고 대신 노트북",
+    parts: [
+      { pendingId: 1, length: 3, sentAt: "a", line: "CARRIED_OVER" },
+      { pendingId: 2, length: 11, sentAt: "b", line: "STOPPED" },
+    ],
+  });
+  const bubbles = sentBubbles(row);
+  assert.deepEqual(
+    bubbles.map((bubble) => partLineText(bubble.line)),
+    ["답이 끝나서 이어서 할게요", "멈췄어요"],
+  );
+  assert.equal(partLineText("WHATEVER"), null);
+  assert.equal(partLineText(undefined), null);
 });
 
 test("저장 응답의 줄이 이미 비어도 방금 더한 글로 대기 말풍선이 생긴다", () => {
