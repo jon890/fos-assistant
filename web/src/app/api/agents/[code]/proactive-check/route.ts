@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { AGENT_CODE_PATTERN } from "@/lib/agent";
 import { errorResponse } from "@/lib/api-response";
 
@@ -15,8 +15,10 @@ export async function GET(
       400,
     );
   }
-  const result = await callControlPlane(
-    `/api/v1/agents/${code}/proactive-check`,
+  const result = await callContract(
+    "get",
+    "/api/v1/agents/{code}/proactive-check",
+    { params: { code } },
   );
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);

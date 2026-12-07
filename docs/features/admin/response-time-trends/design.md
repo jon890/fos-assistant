@@ -77,6 +77,8 @@
 
 ### PR2에서 모델 왕복을 보낸다
 
+PR2 를 PR1 보다 먼저 한다(스펙 DECISION12, 사용자 2026-12-08). PR2 는 fos-ctx 의 보고, 받는 서버의 서명 확인과 실행 붙이기, `execution_event` 저장, session 별 중복 제거와 완전성 판정(`ModelRoundTrips`)까지 한다. 묶음 순번에 기대는 것, 곧 20번째 실행의 왕복 집계 칸 두 개와 마감 집계 작업, 사용량 응답의 왕복 지표와 누락 수는 PR1 이 묶음을 만들 때 함께 한다. `ModelRoundTrips` 는 받은 시각으로 마감을 적용하는 읽기를 이미 갖는다.
+
 현재 [`model_calls.py`](../../../../hermes/plugins/fos-ctx/model_calls.py)는 품질 session만 고르고, `post_api_request`와 `on_session_end`로 호출 순번과 예상 수를 동기로 보고한다. `QualityModelCalls.finish`는 평가 완료 시 합과 확인 여부를 저장한 뒤 원자료를 지운다. 이 집계의 계약은 그대로 둔다. 같은 등록 훅에서 실행 사건용 관측을 분기하고, [`run_trace.py`](../../../../hermes/plugins/fos-ctx/run_trace.py)의 제한된 비동기 전송 방식과 profile별 토큰, 서명 경계를 사용한다. 새 내부 계약은 이전 서버의 도구 추적 본문과 분리해 배포 순서에 따른 거절이 도구 기록에 번지지 않게 한다.
 
 | 입력 | 남기는 값과 근거 |
