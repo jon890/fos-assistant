@@ -35,6 +35,20 @@ public record OrganizeScope(String collection, Set<Long> executionIds) {
         }
     }
 
+    /**
+     * 하루 정리 쓰기의 출처다. 판정이 처음 읽을 때 잠근 줄이다.
+     *
+     * @param proposals {@code replaces} 가운데 그 collection 의 남은 제안 번호
+     * @param olds {@code replaces} 가운데 지금 합칠 수 있는 옛 문서 번호
+     */
+    public record Sources(List<Long> proposals, List<Long> olds) {
+
+        public Sources {
+            proposals = List.copyOf(proposals);
+            olds = List.copyOf(olds);
+        }
+    }
+
     /** 하루 정리 쓰기를 받지 않는 까닭이다. */
     public enum Refusal {
         /** 합칠 옛 문서나 옮길 제안 없이 새로 만들거나 고치려 했다. 정리는 새 기억을 만들지 않는다. */

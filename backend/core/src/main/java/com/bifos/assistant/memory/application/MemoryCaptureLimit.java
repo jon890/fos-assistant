@@ -43,8 +43,9 @@ public class MemoryCaptureLimit {
      */
     public Gate organizeGate(CurrentUser user, OrganizeScope organize, Long memoryId, Collection<Long> replaces, boolean archive) {
         users.findByIdForUpdate(user.id());
-        List<Long> proposals = merges.proposalsAmong(user, organize.collection(), replaces);
-        List<Long> olds = memoryId == null ? merges.replaceableAmong(user, organize.collection(), replaces) : List.of();
+        OrganizeScope.Sources sources = merges.lockedSourcesAmong(user, organize.collection(), replaces);
+        List<Long> proposals = sources.proposals();
+        List<Long> olds = memoryId == null ? sources.olds() : List.of();
         if (!archive && proposals.isEmpty() && olds.isEmpty()) {
             return new Gate(Refusal.NO_SOURCE, List.of());
         }

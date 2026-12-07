@@ -1,6 +1,7 @@
 package com.bifos.assistant.memory.application;
 
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.application.dto.OrganizeScope;
 import com.bifos.assistant.memory.application.dto.UndoableMerge;
 import com.bifos.assistant.memory.application.port.LaterUserMessages;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
@@ -329,14 +330,26 @@ public class MemoryMerges {
     }
 
 
-    /** 번호들 가운데 하루 정리가 지금 합칠 수 있는 옛 문서 번호를 번호 순으로 낸다. 주인을 잠근 뒤 부른다. */
-    public List<Long> replaceableAmong(CurrentUser user, String collection, Collection<Long> ids) {
+    /**
+     * 하루 정리 쓰기의 출처 판정이다. {@code replaces} 의 줄을 처음 읽을 때 번호 순으로 잠가, 뒤의 합치기와 제안 지우기가 화면 고치기나 출처별 지우기가 커밋한 지금
+     * 상태를 보게 한다(rule-68). 부르는 쪽의 트랜잭션 안에서 주인을 잠근 뒤 부른다.
+     *
+     * @return 남은 제안 번호와 지금 합칠 수 있는 옛 문서 번호. 각각 번호 순이다
+     */
+    public OrganizeScope.Sources lockedSourcesAmong(CurrentUser user, String collection, Collection<Long> ids) {
         MemoryAccess access = MemoryAccess.organize(collection);
-        return ids.isEmpty() ? List.of() : memories.findAllById(ids).stream()
-            .filter(memory -> replaceable(user, access, memory, collection, null))
-            .map(Memory::id)
-            .sorted()
-            .toList();
+        List<Long> proposals = new ArrayList<>();
+        List<Long> olds = new ArrayList<>();
+        for (Long id : ids.stream().distinct().sorted().toList()) {
+            memories.findByIdForUpdate(id).ifPresent(memory -> {
+                if (proposal(user, collection, memory)) {
+                    proposals.add(id);
+                } else if (replaceable(user, access, memory, collection, null)) {
+                    olds.add(id);
+                }
+            });
+        }
+        return new OrganizeScope.Sources(proposals, olds);
     }
 
 
@@ -346,11 +359,16 @@ public class MemoryMerges {
             return List.of();
         }
         return memories.findAllById(ids).stream()
-            .filter(memory -> memory.scope() == MemoryScope.USER && Objects.equals(memory.ownerUserId(), user.id())
-                && memory.status() == MemoryStatus.PROPOSED && Objects.equals(memory.collection(), collection))
+            .filter(memory -> proposal(user, collection, memory))
             .map(Memory::id)
             .sorted()
             .toList();
+    }
+
+
+    private static boolean proposal(CurrentUser user, String collection, Memory memory) {
+        return memory.scope() == MemoryScope.USER && Objects.equals(memory.ownerUserId(), user.id())
+            && memory.status() == MemoryStatus.PROPOSED && Objects.equals(memory.collection(), collection);
     }
 
 
