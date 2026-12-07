@@ -26,6 +26,10 @@ updates:
       - "/connectors/career/*"
     schedule:
       interval: "monthly"
+    # TypeScript 메이저 버전은 타입 검사와 빌드를 확인한 뒤 따로 올린다.
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       connector-deps:
         patterns:
