@@ -128,6 +128,13 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
     List<Long> findPersonalIdsIn(@Param("userId") Long userId, @Param("collection") String collection);
 
 
+    /** 그 사용자의 그 collection 에 남은 개인 제안 번호다. 엔티티를 읽지 않으므로 지우는 쪽이 잠근 뒤 상태를 다시 본다. */
+    @Query("select m.id from Memory m where m.ownerUserId = :userId and m.collection = :collection"
+        + " and m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER"
+        + " and m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.PROPOSED order by m.id")
+    List<Long> findPersonalProposalIdsIn(@Param("userId") Long userId, @Param("collection") String collection);
+
+
     /** 그 사용자의 그 collection 에서 그 시각 뒤에 바뀐 받아들인 개인 줄이 있는가. 하루 정리가 그날 다시 볼지 정한다. */
     @Query("select count(m) > 0 from Memory m where m.ownerUserId = :userId and m.collection = :collection"
         + " and m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER"

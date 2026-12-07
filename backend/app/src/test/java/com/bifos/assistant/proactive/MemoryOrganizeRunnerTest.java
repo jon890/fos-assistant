@@ -159,6 +159,18 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("제목이 비밀번호이고 본문이 값만인 줄처럼 칸을 이어야 걸리는 비밀값은 칸마다 지울 수 없어 줄째 지운다")
+    void cleanStepErasesSecretSplitAcrossFields() {
+        Memory split = fact("비밀번호", "abcd1234!");
+
+        assertThat(organizing.clean(user.id(), "core")).isEqualTo(1);
+
+        assertThat(memories.findById(split.id())).isEmpty();
+        assertThat(revisions.findByIdMemoryIdOrderByIdRevisionAsc(split.id())).allSatisfy(revision -> assertThat(revision.blanked()).isTrue());
+    }
+
+
+    @Test
     @DisplayName("성공한 정리는 새 점검 자리에서 읽기 경계로 열리고, 성공 뒤에만 남은 제안을 지우며 기본 대화에 알림 줄 하나를 남기고 그날 다시 열지 않는다")
     void organizesOnceAndNotifies() throws Exception {
         fact("고양이", "고양이 둘을 키운다");

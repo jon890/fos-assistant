@@ -168,7 +168,7 @@ public class MemoryMerges {
                 .filter(old -> mergedInto(old).filter(memoryId::equals).isPresent())
                 .count();
             if (count > 0) {
-                found.put(memoryId, new UndoableMerge(capture.id(), (int) count, capture.createdAt().plus(UNDO_WINDOW)));
+                found.put(memoryId, new UndoableMerge(capture.id(), (int)count, capture.createdAt().plus(UNDO_WINDOW)));
             }
         });
         return found;
@@ -349,13 +349,19 @@ public class MemoryMerges {
 
     /**
      * 하루 정리가 옮기거나 버린 제안 줄을 바로 지운다. 지우기 대기를 거치지 않고 값 없는 버전만 남긴다. 아직 제안인 줄만 지운다. 부르는 쪽의 트랜잭션 안에서
-     * 돈다(설계 「하루 정리(PR2)」 의 쓰기).
+     * 돈다(설계 「하루 정리(PR2)」 의 쓰기). 지운 수를 낸다. 번호는 엔티티를 읽지 않고 받아 여기서 처음 잠가 읽는다(rule-68).
      */
-    void eraseProposals(Collection<Long> proposalIds, String reason) {
+    int eraseProposals(Collection<Long> proposalIds, String reason) {
         Instant at = now();
+        int erased = 0;
         for (Long id : proposalIds) {
-            memories.findByIdForUpdate(id).filter(row -> row.status() == MemoryStatus.PROPOSED).ifPresent(row -> revisionWriter.erase(row, at, reason));
+            Optional<Memory> row = memories.findByIdForUpdate(id).filter(found -> found.status() == MemoryStatus.PROPOSED);
+            if (row.isPresent()) {
+                revisionWriter.erase(row.get(), at, reason);
+                erased++;
+            }
         }
+        return erased;
     }
 
 
