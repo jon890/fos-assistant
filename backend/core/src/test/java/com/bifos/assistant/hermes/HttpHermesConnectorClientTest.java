@@ -520,7 +520,7 @@ class HttpHermesConnectorClientTest {
     }
 
 
-    @DisplayName("사례의 steps 는 앞뒤 빈칸을 지워 읽고, 칸이 없으면 빈 목록이며, 1개나 5개거나 41자거나 문자열이 아니면 그 사례만 뺀다")
+    @DisplayName("사례의 steps 는 앞뒤 빈칸을 지워 읽고, 칸이 없으면 빈 목록이며, 1개나 5개, 빈 배열, null, 41자, 문자열 아님이면 그 사례만 뺀다")
     @Test
     void readsUseCaseSteps() {
         String url = BASE + "/api/connectors/catalog?include=standard";
@@ -533,6 +533,8 @@ class HttpHermesConnectorClientTest {
             + "{\"id\":\"five\",\"title\":\"다섯\",\"prompt\":\"글\",\"steps\":[\"가\",\"나\",\"다\",\"라\",\"마\"]},"
             + "{\"id\":\"long\",\"title\":\"긴\",\"prompt\":\"글\",\"steps\":[\"가\",\"" + longStep + "\"]},"
             + "{\"id\":\"number\",\"title\":\"숫자\",\"prompt\":\"글\",\"steps\":[\"가\",2]},"
+            + "{\"id\":\"empty\",\"title\":\"빈\",\"prompt\":\"글\",\"steps\":[]},"
+            + "{\"id\":\"null\",\"title\":\"널\",\"prompt\":\"글\",\"steps\":null},"
             + "{\"id\":\"text\",\"title\":\"글자\",\"prompt\":\"글\",\"steps\":\"가, 나\"}]"),
             MediaType.APPLICATION_JSON));
 

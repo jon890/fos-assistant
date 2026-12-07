@@ -115,7 +115,10 @@ public class UseCases {
     }
 
 
-    /** 자원 파일을 읽고 검사한다. 틀리면 기동을 멈춘다. 틀린 사례가 조용히 빠지면 품질 묶음과 탭이 어긋난 것을 모른다. */
+    /**
+     * 자원 파일을 읽고 검사한다. 틀리면 기동을 멈춘다. 틀린 사례가 조용히 빠지면 품질 묶음과 탭이 어긋난 것을 모른다. 이 파일의 사례는 모두 단계를
+     * 둔다. 칸이 없거나 비었거나 null 이면 틀린 것이다(대시보드 plugin 은 빈 칸과 null 을 거절한다).
+     */
     static List<UseCaseCard> loadGeneral() {
         List<ConnectorUseCase> declared;
         try (InputStream input = new ClassPathResource(GENERAL).getInputStream()) {
@@ -129,7 +132,7 @@ public class UseCases {
             if (item.id() == null || !ID.matcher(item.id()).matches() || !ids.add(item.id())
                 || !fits(item.title(), TITLE_MAX) || !fits(item.prompt(), PROMPT_MAX)
                 || (item.description() != null && !fits(item.description(), DESCRIPTION_MAX))
-                || !named(item.category()) || !named(item.icon()) || !ConnectorUseCase.validSteps(item.steps())) {
+                || !named(item.category()) || !named(item.icon()) || item.steps().isEmpty() || !ConnectorUseCase.validSteps(item.steps())) {
                 throw new IllegalStateException("플러그인이 필요 없는 사용 사례가 틀렸다: " + item.id());
             }
             cards.add(new UseCaseCard(null, null, item.id(), item.title(), item.prompt(), item.description(), item.category(),

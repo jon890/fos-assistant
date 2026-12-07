@@ -69,10 +69,10 @@ public record ConnectorUseCase(
     }
 
 
-    /** 단계 칸이다. 없으면 빈 목록, 배열이 아니거나 규칙에 어긋나면 null 이다. */
+    /** 단계 칸이다. 없으면 빈 목록, 배열이 아니거나(null 포함) 비었거나 규칙에 어긋나면 null 이다. 대시보드 plugin 의 검사와 같다. */
     private static List<String> steps(JsonNode node) {
         JsonNode value = node.isObject() ? node.get("steps") : null;
-        if (value == null || value.isNull()) {
+        if (value == null) {
             return List.of();
         }
         if (!value.isArray()) {
