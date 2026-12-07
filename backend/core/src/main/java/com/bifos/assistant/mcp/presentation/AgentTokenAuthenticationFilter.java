@@ -47,6 +47,7 @@ public class AgentTokenAuthenticationFilter extends AgentTokenFilter {
         "/internal/hermes/found-links",
         "/internal/hermes/product-page-browser",
         "/internal/hermes/run-trace",
+        "/internal/hermes/model-trace",
         "/internal/hermes/quality-model-calls");
 
     /** Hermes 의 MCP 클라이언트가 부르는 경로다. 나머지 경로는 profile plugin 의 hook 이 따로 부른다. */

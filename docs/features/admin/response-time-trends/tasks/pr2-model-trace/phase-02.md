@@ -24,19 +24,39 @@
 
 ### 2. 받기, 붙이기, 저장
 
-`ModelTraceBatch`(서명), `ModelTraceController`, `ModelTraceIntake`(루트는 시작 시각 후보 하나, 등록 자식은 origin 실행, 판단 실행 제외), `ModelTraceWriter`(잠금, 중복 제거). 인증 경로 목록 세 곳. 기존 사건 목록 조회는 새 종류를 뺀다.
+`ModelTraceBatch`(서명), `ModelTraceController`, `ModelTraceIntake`(루트는 시작 시각 후보 하나, 등록 자식은 origin 실행, 판단 실행 제외), `ModelTraceWriter`(잠금, 중복 제거), session 별 완전성을 판정하는 `ModelRoundTrips`. 인증 경로 목록 세 곳. 기존 사건 목록 조회는 새 종류를 뺀다.
 
 ## 검증
 
 ```bash
-cd backend && ./gradlew :app:test --tests '*ModelTrace*' --tests '*ExecutionTree*'
+cd backend && ./gradlew :app:test --tests '*ModelTraceEndpointTest' --tests '*RunTraceEndpointTest' --tests '*ContractPathsTest' --tests '*ExecutionTreeServiceTest'
 ```
 
 ## 변경 파일
 
 | 파일 | 변경 |
 |---|---|
-| `contracts/control-plane/internal.yaml` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/mcp/ModelTraceEndpointTest.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/mcp/application/dto/ModelTraceBatch.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/AgentTokenAuthenticationFilter.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/ModelTraceController.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/orchestration/application/ModelTraceIntake.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/orchestration/application/dto/ModelTraceRecord.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/shared/auth/ControlPlaneJwtFilter.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/shared/config/SecurityConfig.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/execution/application/ModelRoundTrips.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/execution/application/ModelTraceWriter.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/execution/application/dto/ModelRoundTrip.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/execution/application/dto/ModelSessionTrace.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/execution/domain/ExecutionEvent.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/execution/domain/ModelTraceFacts.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/execution/domain/type/ExecutionEventType.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/execution/infra/ExecutionEventRepository.java` | 수정 |
 | `backend/core/src/main/resources/db/migration/V20261206142753__execution_event_model_trace.sql` | 신규 |
 | `backend/docs/data-schema.md` | 수정 |
+| `contracts/changes/response-time-pr2.minor.md` | 신규 |
+| `contracts/control-plane/internal.yaml` | 수정 |
+| `contracts/control-plane/openapi.yaml` | 수정 |
 | `docs/features/admin/response-time-trends/tasks/pr2-model-trace/index.json` | 수정 |
+| `docs/features/admin/response-time-trends/tasks/pr2-model-trace/phase-02.md` | 수정 |
+| `docs/features/admin/response-time-trends/tasks/pr2-model-trace/phase-03.md` | 수정 |

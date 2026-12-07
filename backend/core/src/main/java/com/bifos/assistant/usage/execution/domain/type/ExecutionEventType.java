@@ -20,7 +20,21 @@ public enum ExecutionEventType {
      * <p>{@code detail} 에 넘어간 곳의 provider 와 모델을 적는다. 막힌 쪽의 오류 글은 적지 않는다.
      * 상류가 보낸 문장이라 무엇이 들어올지 모른다.
      */
-    PROVIDER_SWITCHED;
+    PROVIDER_SWITCHED,
+    /**
+     * profile 플러그인이 보낸 성공한 모델 왕복 하나다(docs/features/admin/response-time-trends/design.md).
+     *
+     * <p>실행 중에 늦게 도착할 수 있어 실시간 사건과 겹치지 않는 음수 {@code sequence} 를 쓴다. 작업 과정과 실행 트리 응답에는 넣지 않는다.
+     */
+    MODEL_CALL,
+    /** 같은 session 과 턴의 모델 왕복이 끝났다는 표식이다. 그 턴의 고유 응답 수를 함께 적는다. */
+    MODEL_TURN_END;
+
+
+    /** 플러그인이 보낸 모델 왕복 기록 줄인가. 작업 과정을 읽는 쪽에서 뺀다. */
+    public boolean isModelTrace() {
+        return this == MODEL_CALL || this == MODEL_TURN_END;
+    }
 
 
     /** 도구 호출 사건인가. 도구 이름을 채울 사건을 고를 때 쓴다. */
