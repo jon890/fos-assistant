@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { isPublicId } from "@/lib/conversation-id";
 import { errorResponse } from "@/lib/api-response";
 
@@ -16,10 +16,10 @@ export async function GET(request: Request, context: RouteContext) {
     );
   }
   const limit = new URL(request.url).searchParams.get("limit");
-  const suffix = limit === null ? "" : `?limit=${encodeURIComponent(limit)}`;
-  const result = await callControlPlane<unknown>(
-    `/api/v1/tasks/${taskId}/runs${suffix}`,
-  );
+  const result = await callContract("get", "/api/v1/tasks/{taskId}/runs", {
+    params: { taskId },
+    query: { limit: limit ?? undefined },
+  });
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);
   }
