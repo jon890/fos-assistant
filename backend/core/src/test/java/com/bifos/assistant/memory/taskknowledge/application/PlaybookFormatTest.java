@@ -117,10 +117,10 @@ class PlaybookFormatTest {
         assertThat(PlaybookFormat.siteKey(" Browser ", seed())).contains(PlaybookFormat.COMMON);
         assertThatThrownBy(() -> PlaybookFormat.parse(PlaybookFormat.COMMON,
             Map.of(PlaybookFormat.MAIN, main.replace("title: 브라우저 공통\n", "title: 브라우저 공통\ndomains: [example.com]\n"))))
-            .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> PlaybookFormat.parse(PlaybookFormat.COMMON,
             Map.of(PlaybookFormat.MAIN, main, "references/access.md", "## 접근 {#access}\n본문")))
-            .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
 

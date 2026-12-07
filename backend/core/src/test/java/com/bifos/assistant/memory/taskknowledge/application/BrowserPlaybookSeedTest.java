@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory.taskknowledge.application;
 
+import org.springframework.jdbc.core.ConnectionCallback;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
@@ -99,7 +100,7 @@ class BrowserPlaybookSeedTest {
         Flyway.configure().dataSource(url, "sa", "").target("20261206142747").load().migrate();
         var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, "sa", ""));
         String existing = "---\nsite: browser\ntitle: 브라우저 공통\n---\n\n## 먼저 읽기 {#read-first}\n\n관리자가 먼저 쓴 요령이다.\n";
-        jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Void>)connection -> {
+        jdbc.execute((ConnectionCallback<Void>)connection -> {
             V20261206142748__SeedBrowserPlaybook.insertCommon(connection, existing);
             return null;
         });

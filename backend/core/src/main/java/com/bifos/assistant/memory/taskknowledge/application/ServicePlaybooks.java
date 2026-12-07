@@ -49,7 +49,8 @@ public class ServicePlaybooks {
     public List<PlaybookSiteSummary> summaries() {
         return sites().stream().sorted(Comparator.comparing((PlaybookSite site) -> !site.playbook().common()))
             .map(site -> new PlaybookSiteSummary(site.playbook().site(), site.playbook().title(), site.playbook().common(),
-                PlaybookFormat.FILES.stream().filter(site.files()::containsKey).toList())).toList();
+                PlaybookFormat.FILES.stream().filter(site.files()::containsKey).toList()))
+            .toList();
     }
 
 

@@ -44,7 +44,8 @@ public class TaskKnowledgeAdminController {
         var candidates = cleanup.publicCandidates();
         return playbooks.summaries().stream()
             .map(site -> new SiteView(site.site(), site.title(), site.common(), site.paths(),
-                candidates.getOrDefault(site.site(), List.of()))).toList();
+                candidates.getOrDefault(site.site(), List.of())))
+            .toList();
     }
 
 
