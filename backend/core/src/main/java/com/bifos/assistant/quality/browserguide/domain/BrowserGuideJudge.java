@@ -31,6 +31,8 @@ public final class BrowserGuideJudge {
     public static final String TOOL_PREFIX = "mcp__fos_assistant__";
     /** 중계 도구의 시작 사건 이름이다. 실행 사건의 {@code ExecutionEvent.BRIDGE_TOOL} 과 같다. */
     public static final String BRIDGE_TOOL = "tool_call";
+    /** 공통 요령을 읽는 작업 지식 읽기 도구의 이름이다. */
+    private static final String READ_TOOL = "task_knowledge_read";
 
 
     /**
@@ -45,17 +47,17 @@ public final class BrowserGuideJudge {
         if (firstScreen == null) {
             return BrowserGuideVerdict.NOT_COUNTED;
         }
+        List<ReadAt> readAts = reads.stream().map(read -> readAt(read, calls)).toList();
+        Set<Integer> readSequences = readAts.stream().map(ReadAt::call).filter(Objects::nonNull).map(Call::sequence).collect(Collectors.toSet());
         // 실제 이름을 모르는 중계 호출도 화면 도구였을 수 있다. 그런 호출보다도 앞에 읽었으면 먼저 읽은 것이 확실하고, 이름을 아는 첫 화면 도구보다도 뒤에
-        // 읽었으면 건너뛴 것이 확실하다. 그 사이에 읽었을 때만 첫 화면 도구를 확정하지 못해 판정 불가다
-        // 공통 요령 읽기 줄의 호출 번호와 같은 호출은 이름을 몰라도 읽기 자신이라 화면 도구 후보에서 뺀다
-        Set<String> readCalls = reads.stream().map(GuideRead::toolCallId).filter(Objects::nonNull).collect(Collectors.toSet());
+        // 읽었으면 건너뛴 것이 확실하다. 그 사이에 읽었을 때만 첫 화면 도구를 확정하지 못해 판정 불가다. 읽기 줄과 짝지은 호출은 읽기 자신이라 후보에서 뺀다
         Call firstPossible = calls.stream()
-            .filter(call -> (call.name() == null && !readCalls.contains(call.toolCallId())) || screen(call.name()))
+            .filter(call -> (call.name() == null && !readSequences.contains(call.sequence())) || screen(call.name()))
             .findFirst().orElseThrow();
-        if (earlierTurnRead || readBefore(firstPossible, calls, reads)) {
+        if (earlierTurnRead || readAts.stream().anyMatch(read -> read.before(firstPossible))) {
             return BrowserGuideVerdict.READ_FIRST;
         }
-        return readBefore(firstScreen, calls, reads) ? BrowserGuideVerdict.UNDECIDED : BrowserGuideVerdict.SKIPPED;
+        return readAts.stream().anyMatch(read -> read.before(firstScreen)) ? BrowserGuideVerdict.UNDECIDED : BrowserGuideVerdict.SKIPPED;
     }
 
 
@@ -65,16 +67,23 @@ public final class BrowserGuideJudge {
     }
 
 
-    private static boolean readBefore(Call firstScreen, List<Call> calls, List<GuideRead> reads) {
-        for (GuideRead read : reads) {
-            Optional<Call> readCall = read.toolCallId() == null ? Optional.empty()
-                : calls.stream().filter(call -> read.toolCallId().equals(call.toolCallId())).findFirst();
-            if (readCall.isPresent() ? readCall.get().sequence() < firstScreen.sequence()
-                : read.recordedAt() != null && firstScreen.occurredAt() != null && read.recordedAt().isBefore(firstScreen.occurredAt())) {
-                return true;
-            }
-        }
-        return false;
+    /**
+     * 읽기 줄을 그 읽기 호출과 짝짓는다. 같은 호출 번호를 다른 도구가 다시 썼을 수 있어 읽기 도구이거나 이름을 모르는 호출만 고른다. 그런 호출이 여럿이면
+     * 줄을 남긴 시각보다 늦지 않게 시작한 것 가운데 가장 늦은 것을 고르고, 시각으로도 가리지 못하면 가장 늦은 것을 고른다. 먼저 읽었다고 잘못 세지 않으려는 것이다.
+     */
+    private static ReadAt readAt(GuideRead read, List<Call> calls) {
+        List<Call> candidates = read.toolCallId() == null ? List.of() : calls.stream()
+            .filter(call -> read.toolCallId().equals(call.toolCallId()) && (call.name() == null || readTool(call.name()))).toList();
+        Call chosen = candidates.stream()
+            .filter(call -> read.recordedAt() == null || call.occurredAt() == null || !call.occurredAt().isAfter(read.recordedAt()))
+            .reduce((first, second) -> second)
+            .orElse(candidates.isEmpty() ? null : candidates.getLast());
+        return new ReadAt(chosen, read.recordedAt());
+    }
+
+
+    private static boolean readTool(String name) {
+        return name.equals(TOOL_PREFIX + READ_TOOL) || name.equals(READ_TOOL);
     }
 
 
@@ -105,5 +114,16 @@ public final class BrowserGuideJudge {
 
 
     private record Call(int sequence, String name, String toolCallId, Instant occurredAt) {
+    }
+
+    /** 읽기 줄 하나와 짝지은 읽기 호출이다. 호출을 찾지 못하면 줄을 남긴 시각으로 비교한다. */
+    private record ReadAt(Call call, Instant recordedAt) {
+
+        boolean before(Call screen) {
+            if (call != null) {
+                return call.sequence() < screen.sequence();
+            }
+            return recordedAt != null && screen.occurredAt() != null && recordedAt.isBefore(screen.occurredAt());
+        }
     }
 }

@@ -106,6 +106,27 @@ class BrowserGuideJudgeTest {
 
 
     @Test
+    @DisplayName("다른 도구가 먼저 쓴 호출 번호를 화면 도구 뒤의 읽기가 다시 쓰면 그 앞 호출을 읽기로 보지 않고 건너뜀으로 센다")
+    void reusedCallIdByOtherTool() {
+        var events = List.of(start(1, "web_search", "x"), done(2, "web_search", null, "x"), start(3, PAGE_READ, "p"),
+            done(4, PAGE_READ, null, "p"), start(5, READ_TOOL, "x"), done(6, READ_TOOL, null, "x"));
+
+        assertThat(BrowserGuideJudge.judge(events, List.of(read("x")), false)).isEqualTo(SKIPPED);
+    }
+
+
+    @Test
+    @DisplayName("같은 호출 번호의 이름 모르는 중계 호출이 여럿이면 읽기 줄을 남긴 시각보다 늦지 않은 가장 늦은 호출을 읽기로 본다")
+    void ambiguousBridgeReadUsesRecordedTime() {
+        var events = List.of(start(1, "tool_call", "x"), start(3, PAGE_READ, "p"), done(4, PAGE_READ, null, "p"), start(5, "tool_call", "x"));
+
+        assertThat(BrowserGuideJudge.judge(events, List.of(new GuideRead("x", T0.plusSeconds(2))), false)).isEqualTo(READ_FIRST);
+        assertThat(BrowserGuideJudge.judge(events, List.of(new GuideRead("x", T0.plusSeconds(6))), false)).isEqualTo(SKIPPED);
+        assertThat(BrowserGuideJudge.judge(events, List.of(read("x")), false)).isEqualTo(SKIPPED);
+    }
+
+
+    @Test
     @DisplayName("이름을 모르는 중계 호출이 첫 화면 도구 뒤에만 있으면 판정에 영향이 없다")
     void unknownBridgeAfterScreen() {
         var events = List.of(start(1, READ_TOOL, "r"), done(2, READ_TOOL, null, "r"), start(3, PAGE_READ, "p"), done(4, PAGE_READ, null, "p"),
