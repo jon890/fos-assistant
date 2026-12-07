@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   intentJudgmentLine,
   isIntentJudgeNode,
+  isUnrecordedAgentlessChild,
 } from "../../packages/shared/src/lib/intent-judgment.ts";
 
 const line = (detail: object) => intentJudgmentLine(JSON.stringify(detail));
@@ -55,4 +56,12 @@ test("판단 사건이 있는 노드를 판단 노드로 알아본다", () => {
   };
   assert.equal(isIntentJudgeNode({ events: [event] }), true);
   assert.equal(isIntentJudgeNode({ events: [] }), false);
+});
+
+test("판단 결과를 적기 전의 판단 실행처럼 에이전트도 사건도 없는 자식만 사용자 화면에서 숨길 노드로 본다", () => {
+  const blank = { agentCode: null, agentName: null, events: [], children: [] };
+  assert.equal(isUnrecordedAgentlessChild(blank), true);
+  assert.equal(isUnrecordedAgentlessChild({ ...blank, agentName: "쇼핑" }), false);
+  assert.equal(isUnrecordedAgentlessChild({ ...blank, events: [{}] }), false);
+  assert.equal(isUnrecordedAgentlessChild({ ...blank, children: [{}] }), false);
 });

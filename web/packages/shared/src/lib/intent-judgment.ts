@@ -81,3 +81,21 @@ export function isIntentJudgeNode(node: {
 }): boolean {
   return node.events.some((event) => event.eventType === "INTENT_JUDGED");
 }
+
+/**
+ * 판단 결과를 아직 적지 않은 판단 실행으로 보이는 노드다. 서버는 판단 실행 줄을 먼저 만들고 끝날 때 결과를 적으므로, 판단하는 몇 초 동안은
+ * 에이전트도 사건도 없는 자식으로 보인다. 사용자 화면은 이 노드를 「지운 에이전트」 로 그리지 않고 숨긴다
+ */
+export function isUnrecordedAgentlessChild(node: {
+  agentCode: string | null;
+  agentName: string | null;
+  events: unknown[];
+  children: unknown[];
+}): boolean {
+  return (
+    node.agentCode === null &&
+    node.agentName === null &&
+    node.events.length === 0 &&
+    node.children.length === 0
+  );
+}
