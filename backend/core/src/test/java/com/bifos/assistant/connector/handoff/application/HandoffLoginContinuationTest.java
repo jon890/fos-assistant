@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -65,7 +66,8 @@ class HandoffLoginContinuationTest {
     private final HandoffLoginTurns loginTurns = mock(HandoffLoginTurns.class);
     private final AtomicInteger admissions = new AtomicInteger();
     private final HandoffLoginContinuation continuation = new HandoffLoginContinuation(
-        access, agents, turns, chat, events, notices, tasks, intake, loginTurns);
+        access, agents, turns, chat, events, notices, tasks, intake, loginTurns,
+        mock(WorkPlanStarts.class));
 
 
     @BeforeEach

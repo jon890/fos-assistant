@@ -1,0 +1,385 @@
+package com.bifos.assistant.orchestration;
+
+import java.nio.charset.StandardCharsets;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.PlanChoice;
+import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.turn.application.ConversationEventHub;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.TurnHandle;
+import com.bifos.assistant.connector.plan.application.StartWorkPlans;
+import com.bifos.assistant.connector.plan.presentation.StartWorkPlanController;
+import com.bifos.assistant.orchestration.domain.WorkPlan.Question;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
+import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
+import com.bifos.assistant.orchestration.plan.application.dto.PlanDraft;
+import com.bifos.assistant.orchestration.plan.application.dto.PlanStep;
+import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import tools.jackson.databind.json.JsonMapper;
+
+@BackendIntegrationTest
+class WorkPlanStartTest extends SubtaskTestSupport {
+
+    private final JsonMapper json = JsonMapper.builder().build();
+
+    @Autowired
+    ConversationAccess access;
+
+    @Autowired
+    WorkPlanDrafts drafts;
+
+    @Autowired
+    WorkPlanStarts starts;
+
+    @Autowired
+    StartWorkPlans cards;
+
+    @Autowired
+    TurnCancellation turns;
+
+    @Autowired
+    ConversationEventHub events;
+
+    @Autowired
+    TestClock clock;
+
+    @Autowired
+    PendingMessageService pending;
+
+    private MockMvc mvc;
+
+
+    @BeforeEach
+    void openApi() {
+        CurrentUserProvider current = mock(CurrentUserProvider.class);
+        when(current.require()).thenReturn(dad);
+        mvc = MockMvcBuilders.standaloneSetup(new StartWorkPlanController(access, current, cards))
+            .setControllerAdvice(new GlobalExceptionHandler()).build();
+    }
+
+
+    @AfterEach
+    void foldRemainingPlans() {
+        jdbc.update("UPDATE delegated_subtask SET status = 'UNSTARTED', work_finished_at = CURRENT_TIMESTAMP WHERE status = 'PLANNED'");
+        clock.reset();
+    }
+
+
+    @Test
+    @DisplayName("두 기기가 동시에 시작해도 같은 일 카드가 오고 확인한 조건으로 하위 작업 한 벌만 실행된다")
+    void startsOnceWithConfirmedConditions() throws Exception {
+        AgentExecution origin = originTurn();
+        String work = held("[PLAN-WORK]");
+        Long id = draft(origin, null, work, false, false);
+        var plannedAt = row(id, 0).plannedAt();
+        CountDownLatch go = new CountDownLatch(1);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var one = executor.submit(() -> {
+                await(go);
+                return start(origin, id, plannedAt, Map.of("budget", "30만 원"));
+            });
+            var two = executor.submit(() -> {
+                await(go);
+                return start(origin, id, plannedAt, Map.of("budget", "30만 원"));
+            });
+            go.countDown();
+            for (var future : List.of(one, two)) {
+                var response = future.get(10, TimeUnit.SECONDS);
+                assertThat(response.getStatus()).isEqualTo(200);
+                var card = json.readTree(response.getContentAsString(StandardCharsets.UTF_8));
+                assertThat(card.path("workId").asLong()).isEqualTo(id);
+                assertThat(card.path("plan").isNull() || card.path("plan").isMissingNode()).isTrue();
+                assertThat(card.path("conditions").asString()).contains("예산 30만 원", "한국어");
+            }
+        }
+        eventually(() -> submitted(work), "하위 작업 실행이 제출된다");
+        assertThat(stub().received().stream().filter(run -> instructionOf(run.input()).contains(work)))
+            .singleElement().satisfies(run -> assertThat(run.input()).contains("사용자가 시작 전에 정한 조건", "예산 30만 원", "한국어"));
+    }
+
+
+    @Test
+    @DisplayName("고치기 전 시각이나 접힌 계획으로 시작하면 409 와 현재 카드가 오고 실행되지 않는다")
+    void rejectsChangedAndFoldedCards() throws Exception {
+        AgentExecution origin = originTurn();
+        Long id = draft(origin, null, "[OLD]", false, false);
+        var old = row(id, 0).plannedAt();
+        clock.advance(Duration.ofMinutes(1));
+        draft(origin, id, "[EDITED]", false, false);
+
+        var changed = start(origin, id, old, Map.of("budget", "20만 원"));
+        assertThat(changed.getStatus()).isEqualTo(409);
+        assertThat(json.readTree(changed.getContentAsString()).path("code").asString()).isEqualTo("PLAN_CHANGED");
+        assertThat(json.readTree(changed.getContentAsString()).path("card").path("plan").path("state").asString()).isEqualTo("PLANNED");
+
+        scheduler.stopWork(dad.id(), origin.conversationId(), id);
+        var closed = start(origin, id, row(id, 0).plannedAt(), Map.of("budget", "20만 원"));
+        assertThat(closed.getStatus()).isEqualTo(409);
+        assertThat(json.readTree(closed.getContentAsString()).path("code").asString()).isEqualTo("PLAN_CLOSED");
+        assertThat(statuses(id)).containsOnly(SubtaskStatus.UNSTARTED);
+    }
+
+
+    @Test
+    @DisplayName("다시 만든 답의 이전 계획은 시작 요청을 받아도 PLANNED 그대로다")
+    void refusesPreviousAnswer() throws Exception {
+        AgentExecution origin = originTurn();
+        Long id = draft(origin, null, "[OLD-ANSWER]", false, false);
+        var answer = messages.findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(origin.conversationId(), List.of(origin.id()),
+            MessageRole.ASSISTANT).getFirst();
+        messages.saveAndFlush(ChatMessage.regeneratedAnswer(origin.conversationId(), "다시 만든 답", null, answer.id(), clock.instant()));
+        var closed = start(origin, id, row(id, 0).plannedAt(), Map.of("budget", "20만 원"));
+        assertThat(closed.getStatus()).isEqualTo(409);
+        assertThat(json.readTree(closed.getContentAsString()).path("code").asString()).isEqualTo("PLAN_CLOSED");
+        assertThat(row(id, 0).startRequestedAt()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("보관함에 있는 대화의 계획과 질문에 답하지 않은 계획은 시작하지 않는다")
+    void refusesReadOnlyOrMissingChoices() throws Exception {
+        AgentExecution origin = originTurn();
+        Long id = draft(origin, null, "[NOT-STARTABLE]", false, false);
+        var plannedAt = row(id, 0).plannedAt();
+        var missing = start(origin, id, plannedAt, Map.of());
+        assertThat(missing.getStatus()).isEqualTo(400);
+        jdbc.update("UPDATE conversation SET purpose = 'CHAT' WHERE id = ?", origin.conversationId());
+
+        var archived = start(origin, id, plannedAt, Map.of("budget", "20만 원"));
+        assertThat(archived.getStatus()).isEqualTo(409);
+        assertThat(json.readTree(archived.getContentAsString()).path("code").asString()).isEqualTo("PLAN_CLOSED");
+        assertThat(row(id, 0).startRequestedAt()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("대화가 바쁘면 시작 전 그대로이고, 로그인 카드 없이 시작 turn 이 끝나도 다시 누를 수 있다")
+    void refusesBusyAndResetsUnfinishedLogin() throws Exception {
+        AgentExecution origin = originTurn();
+        Long id = draft(origin, null, "[LOGIN-RESET]", true, false);
+        var plannedAt = row(id, 0).plannedAt();
+        TurnHandle busy = turns.open(dad.id(), origin.conversationId());
+        try {
+            var conflict = start(origin, id, plannedAt, Map.of("budget", "20만 원"));
+            assertThat(conflict.getStatus()).isEqualTo(409);
+            assertThat(json.readTree(conflict.getContentAsString()).path("code").asString()).isEqualTo("CONVERSATION_BUSY");
+            assertThat(row(id, 0).startRequestedAt()).isNull();
+        } finally {
+            turns.close(busy);
+        }
+        CompletableFuture<Instant> onCompletion = new CompletableFuture<>();
+        Runnable unsubscribe = events.subscribe(origin.conversationId(), event -> {
+            if (event.completesTurn()) {
+                onCompletion.complete(row(id, 0).startRequestedAt());
+            }
+        });
+        try {
+            var response = start(origin, id, plannedAt, Map.of("budget", "20만 원"));
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(json.readTree(response.getContentAsString()).path("plan").path("state").asString()).isEqualTo("STARTING");
+            assertThat(onCompletion.get(10, TimeUnit.SECONDS)).as("종료 사건을 받아 카드를 읽을 때 이미 시작 전이다").isNull();
+        } finally {
+            unsubscribe.run();
+        }
+        eventually(() -> !turns.markOf(origin.conversationId()).running(), "로그인 확인 turn 이 끝난다");
+        assertThat(stub().received()).anySatisfy(run -> assertThat(run.input()).contains("agent_plan_start", "work_id=" + id));
+        assertThat(messages.findByConversationIdOrderByIdAsc(origin.conversationId()).stream().filter(msg -> msg.role() == MessageRole.USER))
+            .hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("turn 을 예약하는 사이 기한이 지나면 시작 요청을 기록하지 않는다")
+    void refusesPlanThatExpiresWhileReservingTurn() {
+        AgentExecution origin = originTurn();
+        Long id = draft(origin, null, "[LOGIN-EXPIRES]", true, false);
+        Instant plannedAt = row(id, 0).plannedAt();
+
+        assertThatExceptionOfType(ApiException.class)
+            .isThrownBy(() -> starts.request(dad, origin.conversationId(), id, plannedAt, Map.of("budget", "20만 원"),
+                () -> clock.advance(Duration.ofHours(24))))
+            .satisfies(failure -> assertThat(failure.code()).isEqualTo(ErrorCode.PLAN_CLOSED));
+        assertThat(row(id, 0).startRequestedAt()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("앞 요청이 로그인 turn 을 잡고 기록을 기다리는 동안 온 시작 요청도 바쁨 대신 시작 중 카드를 받는다")
+    void serializesConcurrentLoginReservations() throws Exception {
+        AgentExecution origin = originTurn();
+        Long id = draft(origin, null, "[LOGIN-RACE]", true, false);
+        var plannedAt = row(id, 0).plannedAt();
+        var choices = Map.of("budget", "20만 원");
+        CountDownLatch reserved = new CountDownLatch(1);
+        CountDownLatch persist = new CountDownLatch(1);
+        CountDownLatch secondCalling = new CountDownLatch(1);
+        AtomicReference<TurnHandle> handle = new AtomicReference<>();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = executor.submit(() -> starts.request(dad, origin.conversationId(), id, plannedAt, choices, () -> {
+                handle.set(turns.open(dad.id(), origin.conversationId()));
+                reserved.countDown();
+                await(persist);
+            }));
+            try {
+                await(reserved);
+                var second = executor.submit(() -> {
+                    secondCalling.countDown();
+                    return start(origin, id, plannedAt, choices);
+                });
+                await(secondCalling);
+                persist.countDown();
+                var request = first.get(10, TimeUnit.SECONDS).orElseThrow();
+                var response = second.get(10, TimeUnit.SECONDS);
+                assertThat(response.getStatus()).isEqualTo(200);
+                assertThat(json.readTree(response.getContentAsString()).path("plan").path("state").asString()).isEqualTo("STARTING");
+                var whileRunning = start(origin, id, plannedAt, choices);
+                assertThat(whileRunning.getStatus()).isEqualTo(200);
+                assertThat(row(id, 0).startRequestedAt()).isEqualTo(request.requestedAt());
+                starts.reset(dad.id(), request);
+            } finally {
+                persist.countDown();
+                if (handle.get() != null) {
+                    turns.close(handle.get());
+                }
+            }
+        }
+    }
+
+
+    @Test
+    @DisplayName("계획 고치기 뒤 하위 작업에 첨부되는 원문은 처음 계획을 만든 사용자 메시지다")
+    void handsOverOriginalUserMessageAfterEdit() throws Exception {
+        AgentExecution origin = originTurn();
+        Long id = draft(origin, null, "[ORIGINAL]", false, true);
+        var editedTurn = chat.send(dad, origin.conversationId(), "순서만 바꿔 줘", null);
+        AgentExecution edit = executions.findById(editedTurn.executionId()).orElseThrow();
+
+        String work = held("[EDITED-WORK]");
+        draft(edit, id, work, false, false);
+        assertThat(start(edit, id, row(id, 0).plannedAt(), Map.of("budget", "20만 원")).getStatus()).isEqualTo(200);
+        eventually(() -> submitted(work), "원문을 받을 하위 작업이 제출된다");
+        assertThat(stub().received().stream().filter(run -> instructionOf(run.input()).contains(work)))
+            .singleElement().satisfies(run -> assertThat(run.input()).contains("사용자가 보낸 글의 원문 파일"));
+        assertThat(row(id, 0).originExecutionId()).isEqualTo(origin.id());
+        assertThat(jdbc.queryForList("SELECT message_id FROM chat_attachment WHERE original_name = ?", Long.class, "보낸 글.txt"))
+            .containsExactly(messages.findByConversationIdOrderByIdAsc(origin.conversationId()).stream()
+                .filter(msg -> msg.role() == MessageRole.USER).findFirst().orElseThrow().id());
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드가 열린 동안 다른 질문의 답을 마쳐도 계획은 시작 중으로 남는다")
+    void unrelatedTurnDoesNotResetAnOpenLoginCard() throws Exception {
+        AgentExecution origin = originTurn();
+        Long id = draft(origin, null, "[LOGIN-OPEN]", true, false);
+        stub().willAnswer(command -> {
+            if (command.input().contains("agent_plan_start")) {
+                Long executionId = turns.markOf(origin.conversationId()).executionId();
+                insertAction(executionId, origin.conversationId(), null, "LOGIN", null, null);
+            }
+            return result(command.sessionId(), "completed", "안내를 마쳤어요");
+        });
+        var response = start(origin, id, row(id, 0).plannedAt(), Map.of("budget", "20만 원"));
+        assertThat(response.getStatus()).isEqualTo(200);
+        eventually(() -> !turns.markOf(origin.conversationId()).running(), "로그인 카드가 있는 시작 turn 이 끝난다");
+        Instant requestedAt = row(id, 0).startRequestedAt();
+        assertThat(requestedAt).isNotNull();
+
+        chat.send(dad, origin.conversationId(), "오늘 날씨도 알려 줘", null);
+
+        assertThat(row(id, 0).startRequestedAt()).isEqualTo(requestedAt);
+        assertThat(statuses(id)).containsOnly(SubtaskStatus.PLANNED);
+    }
+
+
+    @Test
+    @DisplayName("계획 시작은 승인 줄을 만들지 않고, 하위 작업이 올린 승인 대기 중에는 작업을 이어 가지 않는다")
+    void keepsApprovalSeparateFromStartingPlan() throws Exception {
+        AgentExecution origin = originTurn();
+        String work = held("[PLAN-APPROVAL]");
+        Long id = draft(origin, null, work, false, false);
+        assertThat(start(origin, id, row(id, 0).plannedAt(), Map.of("budget", "20만 원")).getStatus()).isEqualTo(200);
+        eventually(() -> row(id, 0).currentExecutionId() != null, "하위 작업 실행이 연결된다");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE conversation_id = ?", Long.class,
+            origin.conversationId())).isZero();
+        UUID approval = insertAction(row(id, 0).currentExecutionId(), origin.conversationId(), "PENDING", null, null, null);
+        release(work);
+        eventually(() -> row(id, 0).status() == SubtaskStatus.PAUSED, "하위 작업이 승인을 기다린다");
+        assertThat(jdbc.queryForObject("SELECT status FROM connector_action WHERE public_id = ?", String.class, bytes(approval))).isEqualTo("PENDING");
+        scheduler.stopWork(dad.id(), origin.conversationId(), id);
+    }
+
+
+    @Test
+    @DisplayName("바로 보낸 계획 조건과 대기 글마다 고른 조건은 실행 입력에만 붙는다")
+    void passesChoicesOnlyInTheHermesInput() {
+        AgentExecution origin = originTurn();
+        Long conversationId = origin.conversationId();
+        chat.send(dad, conversationId, "첫 단계만 해 줘", null, List.of(), null, List.of(new PlanChoice("일정", "토요일")));
+        TurnHandle busy = turns.open(dad.id(), conversationId);
+        try {
+            pending.enqueue(dad, conversationId, "두 번째 글", false, null, List.of(new PlanChoice("예산", "20만 원")));
+            pending.enqueue(dad, conversationId, "세 번째 글", false, null, List.of(new PlanChoice("조식", "포함")));
+        } finally {
+            turns.close(busy);
+        }
+        eventually(() -> submitted("세 번째 글") && !turns.markOf(conversationId).running(), "대기 글을 함께 보낸 turn 이 끝난다");
+
+        assertThat(stub().received()).anySatisfy(run -> assertThat(run.input()).contains("첫 단계만 해 줘", "일정: 토요일"));
+        assertThat(stub().received()).anySatisfy(run -> assertThat(run.input()).contains("보낸 글 1", "예산: 20만 원", "보낸 글 2", "조식: 포함"));
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId)).filteredOn(message -> message.role() == MessageRole.USER)
+            .extracting(ChatMessage::content).noneMatch(text -> text.contains("토요일") || text.contains("20만 원") || text.contains("조식"));
+        assertThat(pending.queue(dad, conversationId).items()).isEmpty();
+    }
+
+
+    private Long draft(AgentExecution origin, Long id, String work, boolean login, boolean original) {
+        var saved = drafts.save(dad, origin, UUID.randomUUID().toString(), new PlanDraft(
+            List.of(new PlanStep("a", "준비하기", "준비 한 단계", WORKER, work, List.of())),
+            List.of(new Question("budget", "예산", List.of("20만 원"))), List.of("한국어"), login, id, "준비 계획", original));
+        assertThat(saved.accepted()).as("%s", saved).isTrue();
+        return saved.workId();
+    }
+
+
+    private MockHttpServletResponse start(AgentExecution origin, Long id, Instant plannedAt, Map<String, String> choices) throws Exception {
+        UUID conversation = access.requireOwn(dad, origin.conversationId()).publicId();
+        return mvc.perform(post("/api/v1/chat/conversations/{conversationId}/works/{workId}/start", conversation, id)
+            .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("plannedAt", plannedAt.toString(), "choices", choices))))
+            .andReturn().getResponse();
+    }
+}

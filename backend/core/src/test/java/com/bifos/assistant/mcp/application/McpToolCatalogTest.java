@@ -167,6 +167,8 @@ class McpToolCatalogTest {
         List<Map<String, Object>> plain = catalog.tools();
         List<Map<String, Object>> planned = catalog.tools();
 
+        assertThat(plain).extracting(tool -> tool.get("name")).doesNotContain("agent_plan_start");
+        assertThat(schema(planned, "agent_plan_start").get("required")).isEqualTo(List.of("work_id"));
         Map<String, Object> plainSteps = schema(plain, "agent_delegate_steps");
         assertThat((Map<String, Object>)plainSteps.get("properties")).doesNotContainKey("preview").doesNotContainKey("questions");
         assertThat((List<String>)stepItems(plainSteps).get("required")).contains("agent_code");

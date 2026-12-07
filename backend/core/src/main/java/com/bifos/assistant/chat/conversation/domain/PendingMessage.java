@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.conversation.domain;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -14,12 +15,18 @@ import java.util.Objects;
  * @param resume 아침 브리핑의 [이어 하기] 로 보낸 글이면 그 브리핑 답과 항목이다. 아니면 null 이다(resume-yesterday 설계)
  */
 public record PendingMessage(
-    Long id, String content, Instant createdAt, Long messageId, boolean steering, Long replyMessageId, ResumeRef resume) {
+    Long id, String content, Instant createdAt, Long messageId, boolean steering, Long replyMessageId, ResumeRef resume, List<PlanChoice> planChoices) {
 
     public PendingMessage {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(content, "content");
         Objects.requireNonNull(createdAt, "createdAt");
+        planChoices = planChoices == null ? List.of() : List.copyOf(planChoices);
+    }
+
+
+    public PendingMessage(Long id, String content, Instant createdAt, Long messageId, boolean steering, Long replyMessageId, ResumeRef resume) {
+        this(id, content, createdAt, messageId, steering, replyMessageId, resume, List.of());
     }
 
 
@@ -45,6 +52,6 @@ public record PendingMessage(
 
 
     public PendingMessage withSteering(boolean value) {
-        return new PendingMessage(id, content, createdAt, messageId, value, replyMessageId, resume);
+        return new PendingMessage(id, content, createdAt, messageId, value, replyMessageId, resume, planChoices);
     }
 }

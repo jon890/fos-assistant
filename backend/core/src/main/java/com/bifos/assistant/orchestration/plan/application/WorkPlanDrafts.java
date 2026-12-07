@@ -94,10 +94,10 @@ public class WorkPlanDrafts {
         } catch (ApiException ex) {
             return refusedAgent(ex);
         }
-        String json = plans.write(plan);
+        WorkPlan requested = draft.withUserMessage() ? plan.withOriginalMessage() : plan;
         return draft.workId() == null
-            ? create(user, origin, createKey, news, draft.title(), json)
-            : edit(user, origin, createKey, draft.workId(), news, draft.title(), json);
+            ? create(user, origin, createKey, news, draft.title(), plans.write(requested))
+            : edit(user, origin, createKey, draft.workId(), news, draft.title(), requested);
     }
 
 
@@ -122,7 +122,7 @@ public class WorkPlanDrafts {
      * 그대로다. 일괄 update 를 먼저 하고 남는 줄을 다시 읽어 고친 뒤 한 번만 감싼다. 조건부 update 가 영속성 문맥을 비우기 때문이다.
      */
     private WorkCreated edit(
-        CurrentUser user, AgentExecution origin, String createKey, Long workId, List<NewSubtask> news, String title, String json) {
+        CurrentUser user, AgentExecution origin, String createKey, Long workId, List<NewSubtask> news, String title, WorkPlan plan) {
         String editKey = createKey + ":0";
         return store.locked(user.id(), now -> {
             List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
@@ -138,6 +138,8 @@ public class WorkPlanDrafts {
             if (closed.isPresent()) {
                 return WorkCreated.refused(Refusal.PLAN_CLOSED, closed.get());
             }
+            boolean keepOriginal = plans.read(rows.getFirst()).map(WorkPlan::withUserMessage).orElse(false);
+            String json = plans.write(keepOriginal ? plan.withOriginalMessage() : plan);
             String workTitle = title != null ? title : texts.title(rows.getFirst());
             int keep = Math.min(rows.size(), news.size());
             List<Long> excess = rows.subList(keep, rows.size()).stream().map(DelegatedSubtask::id).toList();

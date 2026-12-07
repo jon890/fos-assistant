@@ -37,6 +37,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import com.bifos.assistant.chat.conversation.domain.PlanChoice;
 import java.util.List;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -60,7 +61,8 @@ public final class ChatDtos {
         String agentCode,
         List<Long> attachmentIds,
         @Size(max = 64) String delegateTo,
-        @Valid ReplyRequest reply) {
+        @Valid ReplyRequest reply,
+        @Size(max = 3) List<@NotNull @Valid PlanChoice> planChoices) {
 
         public SendMessageRequest {
             attachmentIds = attachmentIds == null ? List.of() : attachmentIds;
@@ -68,13 +70,13 @@ public final class ChatDtos {
 
 
         public SendMessageRequest(UUID conversationId, String text, String agentCode, List<Long> attachmentIds) {
-            this(conversationId, text, agentCode, attachmentIds, null, null);
+            this(conversationId, text, agentCode, attachmentIds, null, null, null);
         }
 
 
         public SendMessageRequest(
             UUID conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo) {
-            this(conversationId, text, agentCode, attachmentIds, delegateTo, null);
+            this(conversationId, text, agentCode, attachmentIds, delegateTo, null, null);
         }
 
 
@@ -211,15 +213,16 @@ public final class ChatDtos {
     public record PendingMessageRequest(
         @NotBlank @Size(max = 8000) String text,
         Boolean steer,
-        Long replyMessageId) {
+        Long replyMessageId,
+        @Size(max = 3) List<@NotNull @Valid PlanChoice> planChoices) {
 
         public PendingMessageRequest(String text) {
-            this(text, null, null);
+            this(text, null, null, null);
         }
 
 
         public PendingMessageRequest(String text, Boolean steer) {
-            this(text, steer, null);
+            this(text, steer, null, null);
         }
     }
 

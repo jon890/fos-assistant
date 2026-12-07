@@ -1,5 +1,8 @@
 package com.bifos.assistant.mcp;
 
+import java.util.Map;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -237,6 +240,34 @@ class McpPlanToolsTest {
             .containsOnly(SubtaskStatus.PLANNED);
         assertThat(refused.path("code").asString()).isEqualTo("PLAN_NOT_STARTED");
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).hasSize(2);
+    }
+
+
+    @Autowired
+    WorkPlanStarts starts;
+
+
+    @Test
+    @DisplayName("agent_plan_start 는 단추를 누르기 전에는 거절하고 누른 뒤에는 두 번 불러도 한 번만 시작한다")
+    void startsOnlyAfterUserRequest() throws Exception {
+        String root = McpCallSigner.newRoot();
+        AgentExecution origin = turn(root);
+        jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", origin.conversationId());
+        var planned = plan(null, threeSteps(), questions(0)).put("login_check", true);
+        long workId = result(call("agent_delegate_steps", planned, root)).path("work_id").asLong();
+        var request = json.createObjectNode().put("work_id", workId);
+
+        var refused = refusal(call("agent_plan_start", request, root));
+        assertThat(refused.path("code").asString()).isEqualTo("PLAN_CLOSED");
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).extracting(DelegatedSubtask::status).containsOnly(SubtaskStatus.PLANNED);
+
+        var owner = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
+        var plannedAt = subtasks.findById(workId).orElseThrow().plannedAt();
+        starts.request(owner, origin.conversationId(), workId, plannedAt, Map.of(), () -> {
+        });
+        assertThat(result(call("agent_plan_start", request, root)).path("work_id").asLong()).isEqualTo(workId);
+        assertThat(result(call("agent_plan_start", request, root)).path("work_id").asLong()).isEqualTo(workId);
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).noneMatch(row -> row.status() == SubtaskStatus.PLANNED);
     }
 
 

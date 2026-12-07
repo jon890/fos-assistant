@@ -81,6 +81,8 @@ covers: `docs/features/agent/plan-preview/spec.md`
 | `steps` | 줄 번호마다 `summary`(무엇을 하는지 한 줄, 80자까지) |
 | `loginCheck` | 시작하기 전에 비서가 로그인 상태를 볼지 |
 | `conditions` | 시작할 때 확정한 조건 줄의 글. 시작 전에는 없다 |
+| `withUserMessage` | 시작할 때 처음 계획을 만든 사용자 메시지 전체를 TXT 첨부로 넘길지 |
+| `loginExecutionId` | 로그인 확인 turn 의 실행 번호. 그 turn 이 만든 카드를 마친 뒤 같은 계획만 이어 간다 |
 
 인덱스는 더하지 않는다. 계획 줄은 일 번호와 대화로 찾고 지금 색인(`idx_delegated_subtask_work`, `idx_delegated_subtask_conversation`)이 덮는다. 지우는 길은 지금 대화 정리 그대로다. 운영 조회 권한은 `work_plan_text` 를 뺀다(운영 저장소가 갖는다).
 
@@ -116,6 +118,7 @@ stateDiagram-v2
 | 단계의 `agent_code` | `preview` 가 참이면 비울 수 있다. 비우면 이 turn 의 에이전트다(아래 "비서가 직접 하던 일") |
 
 - 일을 만드는 실행(`WorkOrigin.WORK`)만 받는다. 그 밖은 지금처럼 거절하고 `preview` 를 따로 보지 않는다
+- `preview` 에서 `with_user_message: true` 를 주면 최초 계획을 만든 실행의 사용자 메시지를 시작할 때 기존 TXT 첨부로 넘긴다. 계획을 고칠 때도 그 출처를 쓴다. 계획을 저장하거나 고칠 때는 TXT 를 만들지 않는다. 하위 작업이 실제로 실행될 때 처음 계획을 만든 실행에서 메시지를 찾아 요청자 소유의 비공개 에이전트에게만 넘긴다. 권한이 바뀌거나 원문을 준비하지 못하면 그 하위 작업을 실행하지 않는다(스펙 DECISION31).
 - `preview` 와 `replaces` 를 함께 주면 거절한다. 계획 고치기는 단계 목록 전체를 다시 준다
 - 검사와 저장은 새 클래스(`WorkPlanDrafts`)가 한다. `WorkDelegations.create` 는 `preview` 면 그쪽으로 넘기기만 한다
 - 검사는 지금 검사(키, `after`, 순환, 8개)에 질문 수와 칩 수, 길이를 더한다. 하나라도 어기면 아무것도 저장하지 않고 고칠 방법으로 거절한다

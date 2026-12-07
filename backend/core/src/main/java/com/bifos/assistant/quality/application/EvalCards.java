@@ -7,6 +7,9 @@ import com.bifos.assistant.connector.approval.application.ConnectorActionService
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
+import com.bifos.assistant.connector.plan.application.StartWorkPlans;
+import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView.State;
+import com.bifos.assistant.quality.domain.type.PlanAction;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
@@ -19,7 +22,9 @@ import com.bifos.assistant.quality.application.dto.EvalApprovalPress;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalAsk;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -38,9 +43,27 @@ class EvalCards {
     private final ConnectorActionService approvals;
     private final ContentDraftSaveApproval contentDrafts;
     private final DelegatedTaskCards taskCards;
+    private final StartWorkPlans plans;
     private final DelegatedAskAnswers answers;
     private final SubtaskScheduler subtasks;
     private final MemoryCaptureService captures;
+
+
+    boolean pressNextPlan(CurrentUser user, Long conversationId, PlanAction action, Set<Long> seen) {
+        for (var card : taskCards.cards(user, conversationId).cards()) {
+            var plan = card.plan();
+            if (plan == null || plan.state() != State.PLANNED || !seen.add(card.workId())) {
+                continue;
+            }
+            if (action == PlanAction.START) {
+                Map<String, String> choices = new LinkedHashMap<>();
+                plan.questions().forEach(question -> choices.put(question.key(), question.chips().getFirst()));
+                plans.start(user, conversationId, card.workId(), plan.plannedAt(), choices);
+                return true;
+            }
+        }
+        return false;
+    }
 
 
     EvalApprovalPress pressApprovals(CurrentUser user, Long conversationId, CardAction action, Set<UUID> seen) {
@@ -67,6 +90,11 @@ class EvalCards {
             }
         }
         return new EvalApprovalPress(last, false);
+    }
+
+
+    boolean waitingApproval(CurrentUser user, Long conversationId) {
+        return !connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(conversationId, user.id(), ActionStatus.PENDING).isEmpty();
     }
 
 

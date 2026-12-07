@@ -89,6 +89,16 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
+    public String planChoicesSection() {
+        StringBuilder section = new StringBuilder();
+        for (int index = 0; index < items.size(); index++) {
+            String heading = items.size() == 1 ? "" : " (보낸 글 " + (index + 1) + ")";
+            section.append(PlanChoice.section(items.get(index).planChoices(), heading));
+        }
+        return section.toString();
+    }
+
+
     public List<Long> ids() {
         return items.stream().map(PendingMessage::id).toList();
     }
@@ -136,8 +146,13 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
 
     /** {@link #append(String, Instant, Long)} 와 같고, 아침 브리핑의 [이어 하기] 로 보낸 글이면 그 브리핑 답과 항목을 함께 둔다. */
     public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume) {
+        return append(content, now, replyMessageId, resume, List.of());
+    }
+
+
+    public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume, List<PlanChoice> planChoices) {
         List<PendingMessage> next = new ArrayList<>(items);
-        next.add(new PendingMessage(nextId(now), content, now, null, false, replyMessageId, resume));
+        next.add(new PendingMessage(nextId(now), content, now, null, false, replyMessageId, resume, planChoices));
         return new PendingMessages(held, next);
     }
 

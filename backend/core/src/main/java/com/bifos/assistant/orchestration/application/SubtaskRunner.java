@@ -31,6 +31,9 @@ import java.util.function.Consumer;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
+import com.bifos.assistant.orchestration.plan.application.WorkPlans;
+import com.bifos.assistant.orchestration.domain.WorkPlan;
+import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.util.ArrayList;
@@ -62,6 +65,8 @@ public class SubtaskRunner {
     private final ExecutionOutputs outputs;
     private final ExecutionQuestions executionQuestions;
     private final SubtaskTexts texts;
+    private final WorkPlans plans;
+    private final SentTextAttachments sentTexts;
     private final WorkViews views;
     private final SubtaskWaits waits;
     private final BrowserTurns browserTurns;
@@ -105,6 +110,16 @@ public class SubtaskRunner {
             }
             // 입력은 데이터베이스를 읽어 실패할 수 있다. 다 만든 뒤에만 서버 전체 자리를 실행 스레드에 넘긴다.
             String input = grandchild.map(row -> grandchildInput(subtask, row)).orElseGet(() -> inputOf(subtask));
+            Optional<WorkPlan> plan = grandchild.isEmpty() && subtask.plannedAt() != null ? plans.read(subtask) : Optional.empty();
+            if (plan.map(WorkPlan::withUserMessage).orElse(false) && store.resumeSince(subtask) == null) {
+                var original = sentTexts.handOver(userId, subtask.conversationId(), subtask.originExecutionId(), agent.code(),
+                    "사용자에게 원문을 넘기지 못했다고 알린다");
+                if (!original.accepted()) {
+                    store.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED, startedAt);
+                    return;
+                }
+                input = original.prefix() + input;
+            }
             Handoff handoff = new Handoff();
             RunSession session = grandchild
                 .map(row -> new RunSession(Objects.requireNonNullElse(row.getRuntimeSessionId(), row.getHermesSessionId()), row.getHermesSessionId()))
@@ -253,7 +268,11 @@ public class SubtaskRunner {
      * 길이 상한에서 자른다. 로그인을 그만둬 결과 없이 끝난 앞 작업은 {@link #LOGIN_STOPPED_RESULT} 를 넘긴다. 저장하지 않고 시작할 때마다 만든다.
      */
     String compose(DelegatedSubtask subtask) {
-        String task = texts.task(subtask) + "\n\n" + REPORT_NOTE;
+        String conditions = subtask.plannedAt() == null ? "" : plans.read(subtask).map(WorkPlan::conditions)
+            .filter(value -> !value.isBlank())
+            .map(value -> "\n\n사용자가 시작 전에 정한 조건: " + value + ". 이 조건으로 하고 같은 조건을 다시 묻지 않는다.")
+            .orElse("");
+        String task = texts.task(subtask) + conditions + "\n\n" + REPORT_NOTE;
         List<Long> dependsOn = subtask.dependsOn();
         if (dependsOn.isEmpty()) {
             return task;

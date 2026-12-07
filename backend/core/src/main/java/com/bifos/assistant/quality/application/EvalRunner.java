@@ -327,7 +327,6 @@ class EvalRunner {
         }
     }
 
-    /** 문항 하나가 끝난 모양이다. */
     private record QuestionEnd(boolean cleaned, boolean environment) {
     }
 
@@ -358,11 +357,10 @@ class EvalRunner {
     }
 
 
-    /** 문항의 차례를 보내고 차례마다 뜬 승인 카드를 처리한다. 시간 초과나 거절이면 남은 차례를 보내지 않는다. */
     private Attempt converse(CurrentUser evaluation, QuestionConversations opened, EvalQuestion question, Instant deadline) {
         Attempt attempt = new Attempt();
         Set<UUID> seen = new HashSet<>();
-        // 차례마다 끝난 뒤의 마지막 답이다. 뒤 차례가 앞 차례의 답을 가리켜 보낼 때 쓴다(EvalTurn#replyTo).
+        Set<Long> seenPlans = new HashSet<>();
         List<Long> answers = new ArrayList<>();
         for (int index = 0; index < question.turns().size(); index++) {
             EvalTurn turn = question.turns().get(index);
@@ -373,15 +371,19 @@ class EvalRunner {
             List<Long> attachmentIds = turn.attachment() == null ? List.of() : List.of(upload(evaluation, conversationId, turn.attachment()));
             Long replyTo = turn.replyTo() == null ? null : answers.get(turn.replyTo());
             if (turn.replyTo() != null && replyTo == null) {
-                // 가리킬 앞 답이 없다. 답장 없이 보내면 확인하려던 길을 타지 않으므로 이 문항을 거절로 끝낸다.
                 attempt.outcome = TurnOutcome.REJECTED;
                 return attempt;
             }
             attempt.outcome = turn.scheduled() ? driver.sendScheduled(evaluation, conversationId, turn.text(), deadline)
                 : driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline);
             EvalAsk questionAction = turn.delegatedAsk();
-            if (attempt.outcome != TurnOutcome.DONE || !settle(evaluation, conversationId, deadline, attempt, questionAction != null)) {
+            if (attempt.outcome != TurnOutcome.DONE || !settle(evaluation, conversationId, deadline, attempt, questionAction != null, false)) {
                 return attempt;
+            }
+            while (observer.hasUnstartedPlan(conversationId) && cards.pressNextPlan(evaluation, conversationId, turn.plan(), seenPlans)) {
+                if (!settle(evaluation, conversationId, deadline, attempt, questionAction != null, true)) {
+                    return attempt;
+                }
             }
             answers.add(observer.lastAnswerId(evaluation, conversationId));
             long captureBeforeAnswer = questionAction != null && questionAction.noMemory() ? cards.lastMemoryCaptureId(evaluation, conversationId) : 0;
@@ -399,12 +401,12 @@ class EvalRunner {
                 int rootsBefore = observer.roots(conversationId).size();
                 Instant graceEnd = clock.instant().plus(CARD_FOLLOW_UP_GRACE);
                 driver.waitUntil(graceEnd.isBefore(deadline) ? graceEnd : deadline, () -> observer.roots(conversationId).size() > rootsBefore);
-                if (!settle(evaluation, conversationId, deadline, attempt, false)) {
+                if (!settle(evaluation, conversationId, deadline, attempt, false, false)) {
                     return attempt;
                 }
             }
             if (questionAction != null && questionAction.answer() != null) {
-                if (!settle(evaluation, conversationId, deadline, attempt, false)) {
+                if (!settle(evaluation, conversationId, deadline, attempt, false, false)) {
                     return attempt;
                 }
                 attempt.questionFailure = cards.memoryFailure(evaluation, conversationId, questionAction, captureBeforeAnswer);
@@ -417,10 +419,11 @@ class EvalRunner {
     }
 
 
-    /** 도는 turn 이 없고 위임 결과가 전해졌거나 문항이 확인할 열린 질문이 보일 때까지 기다린다. */
-    private boolean settle(CurrentUser evaluation, Long conversationId, Instant deadline, Attempt attempt, boolean allowQuestion) {
+    private boolean settle(CurrentUser evaluation, Long conversationId, Instant deadline, Attempt attempt, boolean allowQuestion,
+        boolean allowApproval) {
         boolean settled = driver.waitUntil(deadline, () -> !driver.running(conversationId)
-            && (observer.delegationSettled(conversationId) || allowQuestion && cards.waiting(evaluation, conversationId)));
+            && (observer.delegationSettled(conversationId) || allowQuestion && cards.waiting(evaluation, conversationId)
+                || allowApproval && cards.waitingApproval(evaluation, conversationId)));
         if (!settled) {
             attempt.outcome = TurnOutcome.TIMED_OUT;
             driver.stopConversation(evaluation, conversationId);

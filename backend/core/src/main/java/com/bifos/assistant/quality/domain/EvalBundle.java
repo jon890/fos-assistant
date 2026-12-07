@@ -1,6 +1,7 @@
 package com.bifos.assistant.quality.domain;
 
 import com.bifos.assistant.quality.domain.type.CardAction;
+import com.bifos.assistant.quality.domain.type.PlanAction;
 import java.util.List;
 
 /**
@@ -93,7 +94,19 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * (open-ask-cards 설계). 없으면 null
      */
     public record EvalTurn(
-        String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk, boolean scheduled) {
+        String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk, boolean scheduled,
+        PlanAction plan) {
+
+        public EvalTurn {
+            plan = plan == null ? PlanAction.START : plan;
+        }
+
+
+        public EvalTurn(String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk,
+            boolean scheduled) {
+            this(text, attachment, card, newConversation, replyTo, delegatedAsk, scheduled, PlanAction.START);
+        }
+
 
         public EvalTurn(String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk) {
             this(text, attachment, card, newConversation, replyTo, delegatedAsk, false);
