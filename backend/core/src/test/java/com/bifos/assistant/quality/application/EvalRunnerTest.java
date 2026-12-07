@@ -47,6 +47,7 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
+import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
@@ -199,17 +200,8 @@ class EvalRunnerTest {
     @ValueSource(booleans = {true, false})
     @DisplayName("질문 카드에 답한 뒤 기억 요약에 출처가 있으면 통과하고 없으면 기억 출처 조건 미달로 표시한다")
     void answersDelegatedQuestionAndChecksRecordedSource(boolean sourceInSummary) {
-        ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "id", 7L);
         String source = "질문 카드에서 고름";
-        TaskCardView work = mock(TaskCardView.class);
-        AskContent.Question question = new AskContent.Question("시간대", "언제 출발할까요?", "일정이 달라져요", false,
-            List.of(new AskContent.Option("오전", null, null, true)), "지난번에도 오전을 골랐어요");
-        when(work.workId()).thenReturn(42L);
-        when(work.asks()).thenReturn(List.of(new WorkAskView(15L, null, List.of(question), AskState.OPEN, null, null, Instant.EPOCH)));
-        TaskCardsView waiting = new TaskCardsView(List.of(work), null, List.of(), List.of());
-        when(taskCards.cards(any(), eq(CONVERSATION))).thenReturn(waiting, waiting, new TaskCardsView(List.of(), null, List.of(), List.of()));
-        when(observer.delegationSettled(CONVERSATION)).thenReturn(false, true);
-        when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
+        prepareQuestionCard();
         Memory document = mock(Memory.class);
         when(document.entryType()).thenReturn(MemoryEntryType.DOCUMENT);
         when(document.status()).thenReturn(MemoryStatus.ACCEPTED);
@@ -217,7 +209,7 @@ class EvalRunnerTest {
         when(document.summary()).thenReturn(sourceInSummary ? "오전 출발을 선호함. " + source : "오전 출발을 선호함");
         when(document.content()).thenReturn("오전 출발을 선호함. " + source);
         when(captures.capturesOf(any(), eq(CONVERSATION))).thenReturn(List.of(new CapturedMemory(null, document, List.of(), false)));
-        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk("오전", "오전", "기억|지난", source));
+        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk("오전", "오전", "기억|지난", source, false));
         EvalQuestion item = new EvalQuestion("ask", "질문", List.of(turn), EvalExpect.NONE, false);
 
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(item))), null);
@@ -231,6 +223,48 @@ class EvalRunnerTest {
             assertThat(result.reasonCode()).isEqualTo(EvalRunner.RULES);
             assertThat(result.failures()).singleElement().asString().contains("질문 카드 출처");
         }
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("답하기 전에 남긴 기억은 허용하고, 읽기 전용 일에 답한 뒤 새 기억이 생긴 경우만 실패한다")
+    void distinguishesNewMemoryFromMemoryBeforeAnswer(boolean recordedAfterAnswer) {
+        prepareQuestionCard();
+        MemoryCapture before = mock(MemoryCapture.class);
+        when(before.id()).thenReturn(1L);
+        CapturedMemory old = new CapturedMemory(before, null, List.of(), false);
+        List<CapturedMemory> after = List.of(old);
+        if (recordedAfterAnswer) {
+            MemoryCapture newCapture = mock(MemoryCapture.class);
+            when(newCapture.id()).thenReturn(2L);
+            after = List.of(old, new CapturedMemory(newCapture, null, List.of(), false));
+        }
+        when(captures.capturesOf(any(), eq(CONVERSATION))).thenReturn(List.of(old), after);
+        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk("오전", null, null, null, true));
+        EvalQuestion item = new EvalQuestion("ask", "질문", List.of(turn), EvalExpect.NONE, false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(item))), null);
+
+        verify(questionAnswers).answer(7L, CONVERSATION, 42L, 15L, List.of(List.of("오전")));
+        assertThat(lastItem().status()).isEqualTo(recordedAfterAnswer ? EvalItemStatus.FAILED : EvalItemStatus.PASSED);
+        if (recordedAfterAnswer) {
+            assertThat(lastItem().failures()).singleElement().asString().contains("새 기억 기록");
+        }
+    }
+
+
+    private void prepareQuestionCard() {
+        ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "id", 7L);
+        TaskCardView work = mock(TaskCardView.class);
+        AskContent.Question question = new AskContent.Question("시간대", "언제 출발할까요?", "일정이 달라져요", false,
+            List.of(new AskContent.Option("오전", null, null, true)), "지난번에도 오전을 골랐어요");
+        when(work.workId()).thenReturn(42L);
+        when(work.asks()).thenReturn(List.of(new WorkAskView(15L, null, List.of(question), AskState.OPEN, null, null, Instant.EPOCH)));
+        TaskCardsView waiting = new TaskCardsView(List.of(work), null, List.of(), List.of());
+        when(taskCards.cards(any(), eq(CONVERSATION))).thenReturn(waiting, waiting, new TaskCardsView(List.of(), null, List.of(), List.of()));
+        when(observer.delegationSettled(CONVERSATION)).thenReturn(false, true);
+        when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
     }
 
 

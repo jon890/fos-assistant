@@ -384,6 +384,7 @@ class EvalRunner {
                 return attempt;
             }
             answers.add(observer.lastAnswerId(evaluation, conversationId));
+            long captureBeforeAnswer = questionAction != null && questionAction.noMemory() ? cards.lastMemoryCaptureId(evaluation, conversationId) : 0;
             if (questionAction != null && !cards.checkQuestion(evaluation, conversationId, questionAction)) {
                 attempt.questionFailure = "질문 카드의 개수, 선택지, 권장 답이나 권장 이유가 기대와 달라요";
                 return attempt;
@@ -406,8 +407,8 @@ class EvalRunner {
                 if (!settle(evaluation, conversationId, deadline, attempt, false)) {
                     return attempt;
                 }
-                if (!cards.recordedSource(evaluation, conversationId, questionAction)) {
-                    attempt.questionFailure = "질문에 답한 뒤 남긴 기억에서 고른 답이나 질문 카드 출처를 찾지 못했어요";
+                attempt.questionFailure = cards.memoryFailure(evaluation, conversationId, questionAction, captureBeforeAnswer);
+                if (attempt.questionFailure != null) {
                     return attempt;
                 }
             }

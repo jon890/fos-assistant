@@ -225,8 +225,14 @@ public class EvalBundles {
                 if (turn.attachment() != null && !new ClassPathResource("quality/" + turn.attachment()).exists()) {
                     throw invalid(name, "question " + question.id() + " attaches a missing resource " + turn.attachment());
                 }
-                if (turn.delegatedAsk() != null && turn.delegatedAsk().memorySource() != null && turn.delegatedAsk().answer() == null) {
-                    throw invalid(name, "question " + question.id() + " checks memory without answering the delegated question");
+                if (turn.delegatedAsk() != null) {
+                    var ask = turn.delegatedAsk();
+                    if ((ask.memorySource() != null || ask.noMemory()) && ask.answer() == null) {
+                        throw invalid(name, "question " + question.id() + " checks memory without answering the delegated question");
+                    }
+                    if (ask.memorySource() != null && ask.noMemory()) {
+                        throw invalid(name, "question " + question.id() + " checks both saved and absent memory");
+                    }
                 }
             }
             EvalExpect expect = question.expect();
