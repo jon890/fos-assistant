@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -84,7 +85,7 @@ class McpBrowserActGrantTest {
             mock(AppUserRepository.class)), new BrowserToolSites(), mock(BrowserRunFrames.class), acts,
             new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserService.class), mock(BrowserRefusalNotices.class),
                 mock(BrowserTurnRequests.class)),
-            mock(BrowserLoginSignal.class), purchase, contexts, mock(TaskKnowledgeTrail.class), ownedSites);
+            mock(BrowserLoginSignal.class), purchase, contexts, mock(TaskKnowledgeTrail.class), ownedSites, mock(EarlierLoginCards.class));
     }
 
 

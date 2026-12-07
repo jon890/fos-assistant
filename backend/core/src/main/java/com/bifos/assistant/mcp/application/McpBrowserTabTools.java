@@ -24,6 +24,7 @@ import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
 import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
@@ -100,6 +101,7 @@ public class McpBrowserTabTools {
     private final RunWorkLogs runWorkLogs;
     private final TaskKnowledgeTrail taskKnowledgeTrail;
     private final BrowserOwnedSites ownedSites;
+    private final EarlierLoginCards earlierLogins;
 
 
     /** 탭 목록이다. 꺼져 있으면 까닭과 켤 화면이다. 시작이 허용되지 않는 트리에서 브라우저가 꺼져 있으면 빈 목록이다. */
@@ -246,6 +248,10 @@ public class McpBrowserTabTools {
         if (read.status() == PageReadStatus.OK && ownedSites.refuseRead(caller, read, failure)) { // 읽은 문서의 사이트로 다시 판정한다. 맞거나 알 수 없으면 내용을 버린다
             return null;
         }
+        if (read.status() == PageReadStatus.OK) {
+            // 로그인 화면이면 앞 turn 의 카드를 이어받지 않고 이 turn 의 카드를 띄우게 먼저 닫는다
+            earlierLogins.siteUsed(caller.originExecution(), read.site());
+        }
         Optional<LoginSignal> signal = loginSignal.check(caller, tabId, read);
         if (signal.filter(LoginSignal::relogged).isPresent()) {
             return readPage(caller, tabId, failure, screenshot);
@@ -347,6 +353,8 @@ public class McpBrowserTabTools {
 
     /** 그 주소로 새 탭을 바로 연다. 공개 웹 주소가 아니거나 막는 사이트면 열지 않는다. 먼저 살펴보기 트리에서는 꺼진 브라우저를 켜지 않는다. */
     public Map<String, Object> open(McpCaller caller, String url) {
+        // 같은 사이트를 쓰기 시작했다. 앞 turn 이 남긴 로그인 카드가 차례를 쥐고 있으면 차례를 청하기 전에 놓는다(multi-task-card 「대화가 넘어간 로그인 카드」)
+        earlierLogins.siteUsed(caller.originExecution(), url);
         Optional<Map<String, Object>> off = off(caller);
         if (off.isPresent()) {
             return off.get();

@@ -35,6 +35,7 @@ import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
@@ -115,6 +116,7 @@ public class ConnectorPolicyService {
     private final ConnectorPaymentContexts paymentContexts;
     private final TaskKnowledgeTrail taskKnowledgeTrail;
     private final BrowserTurnRequests browserTurns;
+    private final EarlierLoginCards earlierLogins;
 
 
     // 생성자를 직접 쓴다. TransactionTemplate 은 transaction manager 로 만들고, 검사가 시각을 고정하게 Clock 을 받는 생성자를 따로 둔다.
@@ -136,6 +138,7 @@ public class ConnectorPolicyService {
         ConnectorPaymentContexts paymentContexts,
         TaskKnowledgeTrail taskKnowledgeTrail,
         BrowserTurnRequests browserTurns,
+        EarlierLoginCards earlierLogins,
         PlatformTransactionManager transactionManager) {
         this(
             actions,
@@ -154,6 +157,7 @@ public class ConnectorPolicyService {
             paymentContexts,
             taskKnowledgeTrail,
             browserTurns,
+            earlierLogins,
             transactionManager,
             Clock.systemUTC());
     }
@@ -176,6 +180,7 @@ public class ConnectorPolicyService {
         ConnectorPaymentContexts paymentContexts,
         TaskKnowledgeTrail taskKnowledgeTrail,
         BrowserTurnRequests browserTurns,
+        EarlierLoginCards earlierLogins,
         PlatformTransactionManager transactionManager,
         Clock clock) {
         this.actions = actions;
@@ -193,6 +198,7 @@ public class ConnectorPolicyService {
         this.paymentContexts = paymentContexts;
         this.taskKnowledgeTrail = taskKnowledgeTrail;
         this.browserTurns = browserTurns;
+        this.earlierLogins = earlierLogins;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -302,6 +308,10 @@ public class ConnectorPolicyService {
         // 허용만 통과시킨다. 승인이 필요한 호출을 통과시키면 사람의 확인 없이 쓰기가 나간다.
         boolean passed = decision.decision() == ActionDecision.ALLOWED;
         boolean needsApproval = decision.decision() == ActionDecision.NEEDS_APPROVAL;
+        if (passed && manifest.get().ownerBrowser()) {
+            // 그 플러그인의 로그인 사이트를 쓰기 시작했다. 앞 turn 이 남긴 같은 사이트의 로그인 카드가 차례를 쥐고 있으면 놓는다(multi-task-card 「대화가 넘어간 로그인 카드」)
+            earlierLogins.siteUsed(origin, manifest.get().ownerBrowserLoginUrl());
+        }
         // 사용자 브라우저를 쓰는 플러그인은 한 건씩 쓴다. 차례가 아니면 줄 없이 막는다(multi-task-card 설계 「브라우저 차례(PR3)」)
         Optional<String> notTurn = passed && manifest.get().ownerBrowser() ? browserTurns.refusal(origin) : Optional.empty();
         if (notTurn.isPresent()) {
