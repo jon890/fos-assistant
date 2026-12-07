@@ -218,13 +218,37 @@ class SubtaskStopTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("하위 작업 넘기기의 그만할래요는 RESUMED 이고 그 줄과 뒤 줄을 그만둔다")
-    void handoffStopStopsLine() {
+    @DisplayName("하위 작업의 로그인 카드에서 그만할래요를 누르면 RESUMED 이고 그 줄만 그만두며, 뒤 줄은 로그인을 그만둬 결과가 없다는 안내를 받고 시작하며, 모든 줄이 끝나면 일이 마무리된다")
+    void loginHandoffStopLetsDependentsRun() {
+        AgentExecution origin = originTurn();
+        String first = held("로그인그만");
+        Long workId = create(origin, step(first), step("로그인뒤", 0));
+        DelegatedSubtask running = runningRow(workId);
+        UUID handoff = insertAction(running.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        release(first);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "멈춘다");
+        assertThat(submitted("로그인뒤")).as("앞 줄이 멈춘 동안 뒤 줄은 시작하지 않는다").isFalse();
+
+        assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.STOP)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        assertThat(row(workId, 0).status()).isEqualTo(SubtaskStatus.STOPPED);
+        assertThat(action(handoff)).containsEntry("HANDOFF_OUTCOME", "STOPPED");
+        eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "뒤 줄이 앞 작업 결과 없이 시작해 끝난다");
+        assertThat(stub().received()).filteredOn(command -> instructionOf(command.input()).contains("로그인뒤"))
+            .singleElement().satisfies(command -> assertThat(command.input()).contains("로그인을 그만둬 결과가 없다"));
+        eventually(() -> row(workId, 0).workFinishedAt() != null, "모든 줄이 끝나 일이 마무리된다");
+        assertThat(row(workId, 0).workStoppedAt()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("하위 작업의 로그인이 아닌 넘기기에서 그만할래요를 누르면 RESUMED 이고 그 줄과 뒤 줄을 함께 그만둔다")
+    void otherHandoffStopStopsDependents() {
         AgentExecution origin = originTurn();
         String first = held("그만할래요");
         Long workId = create(origin, step(first), step("그뒤", 0));
         DelegatedSubtask running = runningRow(workId);
-        UUID handoff = insertAction(running.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        UUID handoff = insertAction(running.currentExecutionId(), origin.conversationId(), null, "CAPTCHA", null, null);
         release(first);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "멈춘다");
 

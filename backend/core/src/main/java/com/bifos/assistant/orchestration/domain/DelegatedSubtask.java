@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
+import org.hibernate.annotations.ColumnDefault;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
@@ -122,6 +123,11 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "edit_keys", length = 1024)
     private String editKeys;
 
+    /** 로그인 넘기기의 「그만할래요」 로 이 줄만 그만뒀다. 참이면 뒤 줄이 이 줄을 끝난 앞 작업으로 보고 시작한다({@link #statusForDependents()}). */
+    @ColumnDefault("false")
+    @Column(name = "continue_dependents", nullable = false, updatable = false)
+    private boolean continueDependents;
+
     @Column(name = "work_stopped_at", updatable = false)
     private Instant workStoppedAt;
 
@@ -219,6 +225,12 @@ public class DelegatedSubtask extends CreatedAtEntity {
     /** 이 줄을 고친 요청의 키와 순번이다. 최근 것이 앞이다. */
     public List<String> editKeys() {
         return editKeys == null || editKeys.isBlank() ? List.of() : List.of(editKeys.split(","));
+    }
+
+
+    /** 뒤에 이어지는 줄이 앞 줄로 보는 이 줄의 상태다. 규칙은 {@link SubtaskStatus#forDependents} 가 갖는다. */
+    public SubtaskStatus statusForDependents() {
+        return SubtaskStatus.forDependents(status, continueDependents);
     }
 
 

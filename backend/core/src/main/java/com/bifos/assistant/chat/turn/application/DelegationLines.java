@@ -14,6 +14,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -60,11 +61,24 @@ public class DelegationLines {
         List<AgentExecution> children = executions
             .findByParentExecutionIdInAndDelegationKeyIsNotNullOrderByIdAsc(answerExecutions);
         Map<Long, Agent> labels = agentsOf(children);
-        return children.stream()
-            .collect(Collectors.groupingBy(
-                AgentExecution::parentExecutionId,
-                LinkedHashMap::new,
-                Collectors.mapping(child -> lineOf(child, labels), Collectors.toList())));
+        // 하위 작업이 멈췄다 다시 돌면 실행이 늘어난다. 하위 작업마다 첫 실행 자리에 한 줄만 두고 상태는 마지막 실행의 것이다
+        Map<String, AgentExecution> firsts = new LinkedHashMap<>();
+        Map<String, AgentExecution> lasts = new HashMap<>();
+        for (AgentExecution child : children) {
+            String key = runKey(child);
+            firsts.putIfAbsent(key, child);
+            lasts.put(key, child);
+        }
+        Map<Long, List<DelegationLine>> lines = new LinkedHashMap<>();
+        firsts.forEach((key, first) -> lines.computeIfAbsent(first.parentExecutionId(), parent -> new ArrayList<>())
+            .add(lineOf(first.id(), lasts.get(key), labels)));
+        return lines;
+    }
+
+
+    /** 같은 답이 맡긴 같은 하위 작업의 실행이면 같은 열쇠다. 하위 작업이 아닌 위임은 실행마다 다르다. */
+    private static String runKey(AgentExecution child) {
+        return child.subtaskId() == null ? "run:" + child.id() : "subtask:" + child.parentExecutionId() + ":" + child.subtaskId();
     }
 
 
@@ -173,7 +187,20 @@ public class DelegationLines {
     public Optional<DelegationLine> directDelegation(Long executionId) {
         return executions.findById(executionId)
             .filter(DelegationLines::isDirectDelegation)
-            .map(execution -> lineOf(execution, agentsOf(List.of(execution))));
+            .map(execution -> lineOf(firstRunOf(execution), execution, agentsOf(List.of(execution))));
+    }
+
+
+    /**
+     * 그 줄의 번호다. 하위 작업의 다시 실행은 같은 답이 맡긴 그 하위 작업의 첫 실행 번호를 써서, 화면이 사건으로 받은 줄을 새 줄로 늘리지 않고 같은 줄로 받게
+     * 한다(docs/features/agent/multi-task-card/design.md 의 「다시 돈 하위 작업의 맡긴 줄」).
+     */
+    private Long firstRunOf(AgentExecution execution) {
+        if (execution.subtaskId() == null) {
+            return execution.id();
+        }
+        return executions.findFirstBySubtaskIdAndParentExecutionIdAndDelegationKeyIsNotNullOrderByIdAsc(
+            execution.subtaskId(), execution.parentExecutionId()).map(AgentExecution::id).orElse(execution.id());
     }
 
 
@@ -193,8 +220,14 @@ public class DelegationLines {
 
 
     private static DelegationLine lineOf(AgentExecution execution, Map<Long, Agent> labels) {
+        return lineOf(execution.id(), execution, labels);
+    }
+
+
+    /** 줄 번호는 {@code lineId} 이고 부모, 상태, 이름표는 {@code execution} 의 것이다. */
+    private static DelegationLine lineOf(Long lineId, AgentExecution execution, Map<Long, Agent> labels) {
         return new DelegationLine(
-            execution.id(),
+            lineId,
             execution.parentExecutionId(),
             execution.status(),
             AgentLabel.of(labels.get(execution.agentId())));
