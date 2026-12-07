@@ -7,8 +7,8 @@ import { SkillRestorePrevious } from "@/components/agent/skill-restore-previous"
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { AGENT_CODE_PATTERN } from "@/lib/agent";
-import { callControlPlane } from "@/lib/control-plane";
-import { SKILL_NAME_PATTERN, type SkillDetailView } from "@/lib/skill";
+import { callContract } from "@/lib/control-plane";
+import { SKILL_NAME_PATTERN } from "@/lib/skill";
 
 export default async function EditSkillPage({
   params,
@@ -21,8 +21,10 @@ export default async function EditSkillPage({
   if (!AGENT_CODE_PATTERN.test(code) || !SKILL_NAME_PATTERN.test(name))
     notFound();
 
-  const result = await callControlPlane<SkillDetailView>(
-    `/api/v1/agents/${code}/skills/${name}`,
+  const result = await callContract(
+    "get",
+    "/api/v1/agents/{code}/skills/{name}",
+    { params: { code, name } },
   );
   if (!result.ok) {
     const message =

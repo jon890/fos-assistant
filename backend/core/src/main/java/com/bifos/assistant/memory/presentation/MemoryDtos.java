@@ -3,6 +3,7 @@ package com.bifos.assistant.memory.presentation;
 import com.bifos.assistant.memory.application.dto.KnowledgeProposal;
 import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
 import com.bifos.assistant.memory.application.dto.MemorySource;
+import com.bifos.assistant.memory.application.dto.UndoableMerge;
 import com.bifos.assistant.memory.application.dto.ProvenanceLink;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -49,8 +50,8 @@ public final class MemoryDtos {
      * <p>{@code provenance} 는 어디서 알았는지의 표시다. 대화 링크는 목록을 조회할 때만 풀고, 한 항목만 돌려주는 응답은 표시만 낸다.
      *
      * <p>{@code kind}, {@code state}, {@code key}, {@code summary}, {@code collection}, {@code merge} 는 한 목록으로 그리는 칸이다. 뜻은
-     * {@code docs/features/memory/memory-capture-rules/design.md} 의 「목록, 이력, 보관 API」 가 갖는다. {@code merge} 는 합치기가 들어오기 전이라 늘
-     * null 이다.
+     * {@code docs/features/memory/memory-capture-rules/design.md} 의 「목록, 이력, 보관 API」 가 갖는다. {@code merge} 는 그 항목이 아직 되돌릴 수 있는
+     * 합치기로 만든 새 문서일 때만 채우고, 목록을 조회할 때만 판정한다.
      */
     public record MemoryView(
         Long id,
@@ -81,12 +82,17 @@ public final class MemoryDtos {
         String collection,
         MergeView merge) {
         static MemoryView from(Memory memory) {
-            return from(memory, false, null, null, MemoryProvenanceLinks.unlinked(memory));
+            return from(memory, false, null, null, MemoryProvenanceLinks.unlinked(memory), null);
         }
 
 
         static MemoryView from(
-            Memory memory, boolean omittedFromContext, MemorySource source, KnowledgeProposal proposal, List<ProvenanceLink> provenance) {
+            Memory memory,
+            boolean omittedFromContext,
+            MemorySource source,
+            KnowledgeProposal proposal,
+            List<ProvenanceLink> provenance,
+            UndoableMerge merge) {
             return new MemoryView(
                 memory.id(),
                 memory.scope().name(),
@@ -114,7 +120,7 @@ public final class MemoryDtos {
                 memory.documentKey(),
                 memory.readable() ? memory.summary() : "",
                 memory.collection(),
-                null);
+                MergeView.of(merge));
         }
 
 
@@ -153,8 +159,11 @@ public final class MemoryDtos {
         }
     }
 
-    /** 되돌리기 시간 안의 합치기다. 합치기 기록 번호, 합친 수, 되돌릴 수 있는 마지막 때. */
+    /** 되돌리기 시간 안의 합치기다. 합치기 기록 번호, 되돌리면 돌아올 옛 문서 수(함께 옮긴 제안은 빼고), 되돌릴 수 있는 마지막 때. */
     public record MergeView(Long captureId, int count, Instant undoableUntil) {
+        static MergeView of(UndoableMerge merge) {
+            return merge == null ? null : new MergeView(merge.captureId(), merge.count(), merge.until());
+        }
     }
 
     /** 버전 하나다. 지운 버전은 제목, 요약, 본문 없이 {@code erased} 와 지운 때만 낸다. {@code reason} 은 적힌 까닭이 없으면 바뀐 종류다. */

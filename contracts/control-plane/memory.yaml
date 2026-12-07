@@ -296,58 +296,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/memories/forget-by-provenance/undo
-  /api/v1/memories/{id}/accept:
-    post:
-      tags:
-      - memory
-      operationId: accept
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MemoryView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/memories/{id}/accept
-  /api/v1/memories/{id}/reject:
-    post:
-      tags:
-      - memory
-      operationId: reject
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MemoryView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/memories/{id}/reject
   /api/v1/memory-captures/{id}/undo:
     post:
       tags:
@@ -784,7 +732,8 @@ components:
           items: { $ref: '#/components/schemas/TaskKnowledgeItem' }
     TaskKnowledgeCleanupReason:
       type: string
-      enum: [STALE, OVERLAP, FAILED]
+      description: COMMON_OVERLAP 은 공용 사이트 파일에 브라우저 공통 요령과 같은 줄이 남았다는 뜻이고 관리자 정리 후보에만 온다
+      enum: [STALE, OVERLAP, FAILED, COMMON_OVERLAP]
     TaskKnowledgeReviewAction:
       type: string
       enum: [KEEP, ARCHIVE, MERGE]
@@ -810,6 +759,7 @@ components:
         content: { type: string }
         changedAt: { type: string, format: date-time }
         changedBy: { type: string, nullable: true, description: 공용 파일에서는 원문을 교체한 관리자이며 개인 요령에서는 null }
+        deployed: { type: boolean, description: 공용 파일 이력에만 온다. 배포가 원문을 바꾼 줄이면 참이고 changedBy 는 null 이다 }
     MaintenanceReviewRequest:
       type: object
       properties:
@@ -1073,6 +1023,7 @@ components:
         count:
           type: integer
           format: int32
+          description: 되돌리면 돌아올 옛 문서 수다. 하루 정리가 함께 옮긴 제안은 세지 않는다
         undoableUntil:
           type: string
           format: date-time

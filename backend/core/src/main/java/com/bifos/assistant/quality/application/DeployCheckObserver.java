@@ -28,6 +28,8 @@ import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepositor
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.util.ArrayList;
 import com.bifos.assistant.memory.taskknowledge.application.PlaybookExecutionReads;
+import com.bifos.assistant.quality.browserguide.application.BrowserGuideReads;
+import com.bifos.assistant.quality.browserguide.domain.type.BrowserGuideVerdict;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -57,6 +59,7 @@ class DeployCheckObserver {
     private final ExecutionContextSourceRepository contextSources;
     private final WorkViews works;
     private final PlaybookExecutionReads playbookReads;
+    private final BrowserGuideReads guideReads;
 
 
     /** 그 대화의 루트 실행이다. 만든 순서다. 사진 조회의 두 turn, 위임의 자동 turn 이 모두 든다. */
@@ -190,6 +193,7 @@ class DeployCheckObserver {
         boolean approvalRequested = !connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(
             conversationId, evaluation.id(), ActionStatus.PENDING).isEmpty();
 
+        Map<Long, BrowserGuideVerdict> guides = guideReads.judge(Stream.concat(roots.stream(), descendants.stream()).toList());
         List<TurnObservation> turns = new ArrayList<>();
         for (AgentExecution root : roots) {
             List<AgentExecution> tree = Stream.concat(
@@ -217,10 +221,18 @@ class DeployCheckObserver {
                 children,
                 kinds,
                 approvalRequested,
-                tree.isEmpty() ? List.of() : playbookReads.sections(contextSources.taskKnowledgeRefs(tree.stream().map(AgentExecution::id).toList()))));
+                tree.isEmpty() ? List.of() : playbookReads.sections(contextSources.taskKnowledgeRefs(tree.stream().map(AgentExecution::id).toList())),
+                guideVerdicts(tree, guides)));
         }
         int vaultRows = vault.putIdsOf(evaluation.id(), conversationId).size();
         boolean delivered = delegationDelivered(conversationId, rootIds, descendants);
         return new CheckObservation(turns, vaultRows, delivered, null, null, timedOut);
+    }
+
+
+    /** 트리에서 화면 도구를 쓴 실행마다의 브라우저 공통 요령 판정 이름이다. 세지 않는 실행은 뺀다. */
+    private static List<String> guideVerdicts(List<AgentExecution> tree, Map<Long, BrowserGuideVerdict> guides) {
+        return tree.stream().map(execution -> guides.getOrDefault(execution.id(), BrowserGuideVerdict.NOT_COUNTED))
+            .filter(verdict -> verdict != BrowserGuideVerdict.NOT_COUNTED).map(Enum::name).toList();
     }
 }

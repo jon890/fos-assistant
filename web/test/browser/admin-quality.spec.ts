@@ -40,10 +40,17 @@ async function fakeQuality(
   evaluation: () => unknown,
   checks: unknown[],
   outcomes: unknown = { weeks: 8, connectors: [] },
+  guide: unknown = { weeks: [] },
 ): Promise<void> {
   await page.route("**/api/admin/quality/task-outcomes**", (route) =>
     route.fulfill({ status: 200, json: outcomes }),
   );
+  // null 이면 대역을 두지 않아 서버 라우트가 테스트용 Control Plane 에 묻는다.
+  if (guide !== null) {
+    await page.route("**/api/admin/quality/browser-guide**", (route) =>
+      route.fulfill({ status: 200, json: guide }),
+    );
+  }
   await page.route("**/api/admin/quality/evaluation-user", (route) =>
     route.request().method() === "GET"
       ? route.fulfill({ status: 200, json: evaluation() })
@@ -124,6 +131,70 @@ test("맡긴 일 판정이 없으면 빈 안내를 보이고, 확인 기록을 �
 
   await expect(page.getByText("불러오지 못했어요", { exact: true })).toBeVisible();
   await expect(page.getByText("아직 판정한 일이 없어요")).toBeVisible();
+  await expect(page.getByText("아직 화면 도구를 쓴 실행이 없어요")).toBeVisible();
+});
+
+test("공통 요령 칸은 주별 실행 수, 먼저 읽은 비율, 판정 못 한 실행 수와 공통 요령이 바뀐 날을 보이고 판정한 실행이 없는 주는 「-」 로 보인다", async ({ page }) => {
+  await fakeQuality(page, () => READY, [FAILED_CHECK], undefined, {
+    weeks: [
+      { weekStart: "2026-12-07", runs: 4, readFirst: 3, undecided: 1, rate: 0.75, guideChangeDates: ["2026-12-08"] },
+      { weekStart: "2026-11-30", runs: 0, readFirst: 0, undecided: 2, rate: null, guideChangeDates: [] },
+    ],
+  });
+  await page.goto("/admin/quality");
+
+  const section = page.getByRole("region", { name: "브라우저 일에서 공통 요령을 먼저 읽은 비율" });
+  const weeks = section.getByTestId("browser-guide-week");
+  await expect(weeks).toHaveCount(2);
+  await expect(weeks.nth(0)).toContainText("2026-12-07 주");
+  await expect(weeks.nth(0)).toContainText("공통 요령 변경 2026-12-08");
+  // 열 순서는 주, 실행 수, 먼저 읽음, 판정 못 함이다. 값이 다른 열에 들어가면 여기서 깨진다.
+  const first = weeks.nth(0).getByRole("cell");
+  await expect(first.nth(1)).toHaveText("4");
+  await expect(first.nth(2)).toHaveText("75%");
+  await expect(first.nth(3)).toHaveText("1");
+  await expect(weeks.nth(1)).not.toContainText("공통 요령 변경");
+  const second = weeks.nth(1).getByRole("cell");
+  await expect(second.nth(1)).toHaveText("0");
+  await expect(second.nth(2)).toHaveText("-");
+  await expect(second.nth(3)).toHaveText("2");
+});
+
+test("공통 요령 칸은 서버 라우트를 거쳐 Control Plane 의 주별 값을 읽어 실패 안내 없이 표나 빈 안내를 보인다", async ({ page }) => {
+  await fakeQuality(page, () => READY, [], undefined, null);
+  const guide = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/admin/quality/browser-guide");
+  await page.goto("/admin/quality");
+
+  const response = await guide;
+  expect(response.status(), "서버 라우트가 Control Plane 의 응답을 그대로 넘긴다").toBe(200);
+  const body = (await response.json()) as { weeks: { weekStart: string }[] };
+  expect(body.weeks, "기본 8주를 최근 주부터 낸다").toHaveLength(8);
+  const section = page.getByRole("region", { name: "브라우저 일에서 공통 요령을 먼저 읽은 비율" });
+  await expect(section.getByText("아직 화면 도구를 쓴 실행이 없어요").or(section.getByTestId("browser-guide-week").first())).toBeVisible();
+  await expect(section.getByText("공통 요령 읽은 비율을 불러오지 못했어요")).toHaveCount(0);
+});
+
+test("화면 도구를 쓴 실행이 없으면 공통 요령 칸에 빈 안내를 보이고, 읽지 못하면 「다시 읽기」 로 표를 다시 불러온다", async ({ page }) => {
+  const empty = { weeks: [{ weekStart: "2026-12-07", runs: 0, readFirst: 0, undecided: 0, rate: null, guideChangeDates: ["2026-12-08"] }] };
+  await fakeQuality(page, () => READY, [], undefined, empty);
+  await page.goto("/admin/quality");
+  const section = page.getByRole("region", { name: "브라우저 일에서 공통 요령을 먼저 읽은 비율" });
+  await expect(section.getByText("아직 화면 도구를 쓴 실행이 없어요")).toBeVisible();
+
+  let calls = 0;
+  await page.route("**/api/admin/quality/browser-guide**", (route) => {
+    calls += 1;
+    return calls === 1
+      ? route.fulfill({ status: 500, json: {} })
+      : route.fulfill({
+          status: 200,
+          json: { weeks: [{ weekStart: "2026-12-07", runs: 2, readFirst: 1, undecided: 0, rate: 0.5, guideChangeDates: [] }] },
+        });
+  });
+  await page.reload();
+  await expect(section.getByText("공통 요령 읽은 비율을 불러오지 못했어요")).toBeVisible();
+  await section.getByRole("button", { name: "다시 읽기" }).click();
+  await expect(section.getByTestId("browser-guide-week")).toContainText("50%");
 });
 
 test("Control Plane 연결이 끊겨 실패한 확인은 「실패」 대신 「환경 오류」 로 보이고 기능에 그 까닭을 보인다", async ({ page }) => {

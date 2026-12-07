@@ -123,7 +123,7 @@ class McpProfileFieldSimilarityTest {
         KnowledgeDocuments knowledge = mock(KnowledgeDocuments.class);
         McpKnowledgeTools tools = new McpKnowledgeTools(knowledge, memories, topics, mock(McpCaptureJudge.class));
 
-        Map<String, Object> result = tools.write(caller, null, "커리어: 현재 경력", "지금 다니는 회사는 오름회사이고 직업은 백엔드 개발자다", "지금 회사 오름회사, 직업 백엔드 개발자", 40L);
+        Map<String, Object> result = tools.write(caller, null, "커리어: 현재 경력", "지금 다니는 회사는 오름회사이고 직업은 백엔드 개발자다", "지금 회사 오름회사, 직업 백엔드 개발자", 40L, List.of());
 
         assertThat(textOf(result)).contains("status=profile_field").contains("직업과 회사");
         verify(knowledge, never()).write(any(), any());

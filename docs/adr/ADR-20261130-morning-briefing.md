@@ -8,7 +8,7 @@
 - Date: 2026-11-30
 - **decision-type**: `domain-policy`
 - **areas**: `proactive`, `security`, `memory`, `notification`
-- **현재 규칙의 원본**: [기본 대화 하나 설계](../features/chat/single-chat-ui/design.md) 의 「아침 브리핑」, [`docs/features/proactive/proactive/README.md`](../features/proactive/proactive/README.md) 의 「아침 브리핑」
+- **현재 규칙의 원본**: [기본 대화 하나 설계](../features/chat/single-chat-ui/design.md) 의 "아침 브리핑", [`docs/features/proactive/proactive/flow.md`](../features/proactive/proactive/flow.md) 의 "아침 브리핑"
 - **결정**:
   - 아침 브리핑은 새 사용자와 기존 사용자 모두 켜짐, 매일 07:00(Asia/Seoul)이 기본이다. 사용자가 설정에서 시각을 바꾸거나 끈다. 첫 브리핑 뒤에 끄는 길을 한 줄 알린다(사용자 결정 2026-11-29, 2026-11-30, [기본 대화 하나 스펙](../features/chat/single-chat-ui/spec.md) DECISION13, DECISION40).
   - 브리핑은 먼저 살펴보기의 계기 `BRIEFING` 이다. 기본 대화에서 기본 비서의 turn 하나로 돌고, 연결한 서비스의 일은 전문 에이전트에게 읽기만 맡긴다. 안전 목록 밖의 도구는 사건 실행처럼 tool-guard 로 막고, 플러그인 쓰기는 쓰기 허용을 켠 살펴보기처럼 늘 승인 카드로 보낸다.

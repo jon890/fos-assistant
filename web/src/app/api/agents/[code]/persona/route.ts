@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 import { AGENT_CODE_PATTERN } from "@/lib/agent";
 import { errorResponse } from "@/lib/api-response";
@@ -16,7 +16,9 @@ export async function GET(
       400,
     );
   }
-  const result = await callControlPlane(`/api/v1/agents/${code}/persona`);
+  const result = await callContract("get", "/api/v1/agents/{code}/persona", {
+    params: { code },
+  });
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);
   }
@@ -38,8 +40,8 @@ export async function PUT(
   const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;
   const body = parsed.body;
-  const result = await callControlPlane(`/api/v1/agents/${code}/persona`, {
-    method: "PUT",
+  const result = await callContract("put", "/api/v1/agents/{code}/persona", {
+    params: { code },
     body,
   });
   if (!result.ok) {

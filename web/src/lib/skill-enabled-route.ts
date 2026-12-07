@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract, callControlPlane } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 import { AGENT_CODE_PATTERN } from "@/lib/agent";
 import { HERMES_SKILL_NAME_PATTERN } from "@/lib/skill";
@@ -21,10 +21,18 @@ export async function skillEnabledRoute(
   }
   const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;
-  const result = await callControlPlane(
-    `/api/v1/${admin ? "admin/" : ""}agents/${code}/skills/${name}/enabled`,
-    { method: "PUT", body: parsed.body },
-  );
+  const result = admin
+    ? await callControlPlane(
+        `/api/v1/admin/agents/${code}/skills/${name}/enabled`,
+        {
+          method: "PUT",
+          body: parsed.body,
+        },
+      )
+    : await callContract("put", "/api/v1/agents/{code}/skills/{name}/enabled", {
+        params: { code, name },
+        body: parsed.body,
+      });
   if (!result.ok)
     return errorResponse(result.code, result.message, result.status);
   return new NextResponse(null, { status: 204 });

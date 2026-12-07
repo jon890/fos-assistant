@@ -8,7 +8,7 @@
 - **결과 메시지 개정(2026-12-04)**: 단추 살펴보기도 새로 알릴 것이 없으면 기본 대화에 남기지 않는다. 점검 자리에서 승인 뒤 이어진 답은 블록이 없어도 앞부분을 보인다. 설계는 [살펴보기 결과 메시지 설계](../../../docs/features/proactive/check-result-message/design.md) 이고, 근거는 그 스펙의 DECISION10 과 DECISION29 다.
 - **결정**: 먼저 살펴보기([ADR-080](../../../docs/adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md))의 답은 끝에 `<fos-check-result>` 블록 하나를 둔다. 블록 안은 JSON 이다.
   Control Plane 이 그 블록을 읽어 검사하고, 대화에 남길 글은 Control Plane 이 정한 모양으로 다시 쓴다. 모델이 쓴 글은 그대로 대화에 싣지 않는다.
-  칸과 상한은 [`docs/features/proactive/proactive/README.md`](../../../docs/features/proactive/proactive/README.md) 의 「결과 계약」 이 갖는다.
+  칸과 상한은 [`docs/features/proactive/proactive/flow.md`](../../../docs/features/proactive/proactive/flow.md) 의 "결과 계약" 이 갖는다.
 
   **발견 하나마다 원문 주소, 확인 시각, 이 사용자에게 중요한 이유, 사실과 추정, 다음 행동이나 논의할 질문을 담는다.**
   아래를 모두 갖춘 발견만 「새로 알릴 것」 으로 그린다. 하나라도 빠지면 「참고」 로 내리고 까닭을 붙인다.
@@ -16,7 +16,7 @@
   | 조건 | 빠지면 붙는 까닭 |
   | --- | --- |
   | `sourceUrl` 이 `http` 나 `https` 주소다 | 원문 없음 |
-  | `checkedAt` 이 이번 살펴보기를 시작한 무렵부터 지금 사이다. 시계 차이 허용 폭은 [`docs/features/proactive/proactive/README.md`](../../../docs/features/proactive/proactive/README.md) 의 「검사」 가 갖는다 | 이번에 확인하지 않음 |
+  | `checkedAt` 이 이번 살펴보기를 시작한 무렵부터 지금 사이다. 시계 차이 허용 폭은 [`docs/features/proactive/proactive/flow.md`](../../../docs/features/proactive/proactive/flow.md) 의 "검사" 가 갖는다 | 이번에 확인하지 않음 |
   | `freshness` 가 `CURRENT` 다. 마감한 공고는 `CLOSED`, 오래된 동향은 `STALE` 이다 | 마감, 오래됨, 신선도 모름 |
   | 이유, 사실 하나 이상, 다음 행동이나 질문이 있다 | 근거 부족 |
   | 같은 주제 키와 원문으로 이미 알리지 않았거나, 달라진 점을 적었다 | 이미 알린 것 |

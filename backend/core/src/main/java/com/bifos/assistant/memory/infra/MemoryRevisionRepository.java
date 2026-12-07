@@ -19,6 +19,10 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
     List<MemoryRevision> findByIdMemoryIdOrderByIdRevisionAsc(Long memoryId);
 
 
+    /** 그 사용자의 버전 기록 가운데 그 까닭으로 시작하고 그 시각부터 남은 것의 수다. 하루 정리의 그날 알림이 코드 단계의 바뀜을 센다. */
+    long countByOwnerUserIdAndReasonStartingWithAndChangedAtGreaterThanEqual(Long ownerUserId, String reason, Instant since);
+
+
     /** 데이터 key 로 옮기지 않은 revision 의 번호다(ADR-20261103 / memory-encryption). */
     @Query("select r.id from MemoryRevision r where r.dataKeyId is null and r.scope <> com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE order by r.id.memoryId, r.id.revision")
     List<MemoryRevisionId> findIdsWithoutDataKey();

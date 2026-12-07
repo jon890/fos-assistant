@@ -12,6 +12,7 @@ import java.util.List;
  * @param externalRead 그 대화가 바깥 글을 읽었는가. 기록에 남긴다
  * @param provenance 쓰거나 고친 문서에 더할 출처 표시. 없으면 빈 목록이다
  * @param summary 매 실행의 요약 구역에 들 한 줄 요약. null 이면 새 문서는 빈 글, 고치기는 지금 요약을 둔다
+ * @param replaces 새 문서가 합쳐 대신할 옛 주제 문서 번호. 합치기가 아니면 빈 목록이다
  */
 public record KnowledgeWriteRequest(
     String documentKey,
@@ -22,10 +23,20 @@ public record KnowledgeWriteRequest(
     Long conversationId,
     boolean externalRead,
     List<Mark> provenance,
-    String summary) {
+    String summary,
+    List<Long> replaces) {
 
     public KnowledgeWriteRequest {
         provenance = provenance == null ? List.of() : List.copyOf(provenance);
+        replaces = replaces == null ? List.of() : List.copyOf(replaces);
+    }
+
+
+    /** 합치지 않는 요청이다. */
+    public KnowledgeWriteRequest(
+        String documentKey, String title, String content, Long memoryId, Long executionId, Long conversationId, boolean externalRead,
+        List<Mark> provenance, String summary) {
+        this(documentKey, title, content, memoryId, executionId, conversationId, externalRead, provenance, summary, List.of());
     }
 
 

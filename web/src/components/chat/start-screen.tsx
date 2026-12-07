@@ -108,7 +108,7 @@ function StartAssistant({
 }
 
 type PromptsProps = {
-  prompts: string[];
+  prompts: readonly string[];
   /** 추천을 읽는 중이다. 칩 자리에 뼈대를 그린다 */
   pending: boolean;
   disabled: boolean;

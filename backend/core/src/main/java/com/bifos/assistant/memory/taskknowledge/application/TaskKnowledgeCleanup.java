@@ -54,10 +54,14 @@ public class TaskKnowledgeCleanup {
         Map<String, List<PlaybookCleanupCandidate>> result = new LinkedHashMap<>();
         for (Memory file : entries.publicFiles()) {
             String path = PlaybookFormat.pathOf(file.documentKey());
-            List<TaskKnowledgeCleanupReason> reasons = reasons(file, cutoff, false);
+            List<TaskKnowledgeCleanupReason> reasons = new ArrayList<>(reasons(file, cutoff, false));
+            List<String> overlap = file.taskCommonOverlap() == null ? List.of() : List.copyOf(file.taskCommonOverlap());
+            if (!overlap.isEmpty()) {
+                reasons.add(TaskKnowledgeCleanupReason.COMMON_OVERLAP);
+            }
             if (path != null && !reasons.isEmpty()) {
                 result.computeIfAbsent(PlaybookFormat.siteOf(file.documentKey()), unused -> new ArrayList<>())
-                    .add(new PlaybookCleanupCandidate(path, reasons));
+                    .add(new PlaybookCleanupCandidate(path, List.copyOf(reasons), overlap));
             }
         }
         return result;
@@ -70,6 +74,8 @@ public class TaskKnowledgeCleanup {
         Memory file = entries.lockPublicFile(key).orElseThrow(ServicePlaybookEdits::notFound);
         TaskKnowledge.requireRevision(file, expectedRevision);
         keep(file);
+        // 관리자가 남은 겹친 줄을 보고 그대로 두기로 정했다. 같은 본문을 다시 저장하지 않아도 표시가 사라진다(브라우저 공통 요령 설계 DECISION10)
+        entries.clearCommonOverlap(file.id());
     }
 
 

@@ -26,6 +26,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.AccessLevel;
@@ -138,6 +139,11 @@ public class Memory extends CreatedAtEntity {
 
     @Column(name = "task_cleanup_reviewed_on", insertable = false, updatable = false)
     private LocalDate taskCleanupReviewedOn;
+
+    /** 배포가 한 번 계산한, 브라우저 공통 요령과 같은 채 남은 공용 사이트 파일의 줄이다. 엔티티는 읽기만 하고 마이그레이션이 채우며 전용 쿼리가 비운다. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "task_common_overlap", columnDefinition = "JSON", insertable = false, updatable = false)
+    private List<String> taskCommonOverlap;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -286,7 +292,7 @@ public class Memory extends CreatedAtEntity {
     }
 
 
-    /** 넣은 기억 항목에 주제 key 를 준다. 이름은 {@code MemoryTopicKeys} 가 정한다. */
+    /** 넣은 기억 항목에 주제 key 를 준다. 이름은 {@code MemoryTopicKeys} 가 정한다. 합치기는 key 를 넘기기 전에 null 로 비운다. */
     public void assignTopicKey(String key) {
         this.documentKey = key;
     }
@@ -431,10 +437,7 @@ public class Memory extends CreatedAtEntity {
     }
 
 
-    /**
-     * 처음 넣기 전에 저장 필드를 빈 글로 바꾼다. 푼 글은 그대로 둔다. 줄 번호가 생긴 뒤 같은 트랜잭션에서 {@link #seal} 로 암호문을
-     * 적어 데이터베이스에 평문이 쓰이지 않게 한다(ADR-20261103 / memory-encryption).
-     */
+    /** 처음 넣기 전에 저장 필드를 빈 글로 바꾼다. 푼 글은 그대로 둔다. 줄 번호가 생긴 뒤 같은 트랜잭션에서 {@link #seal} 로 암호문을 적어 데이터베이스에 평문이 쓰이지 않게 한다(ADR-20261103 / memory-encryption). */
     public void detachForSealing() {
         opened();
         this.storedTitle = "";
@@ -453,10 +456,7 @@ public class Memory extends CreatedAtEntity {
     }
 
 
-    /**
-     * 넣기 전의 새 항목이나 이관 전 줄에 요약을 적는다. revision 과 갱신 시각은 그대로다. {@code sealedSummary} 는 넣기 전이거나 암호화가 꺼지면
-     * null 이다. 넣기 전 항목은 {@code MemoryTexts.insert} 가 넣으며 암호화한다.
-     */
+    /** 넣기 전의 새 항목이나 이관 전 줄에 요약을 적는다. revision 과 갱신 시각은 그대로다. {@code sealedSummary} 는 넣기 전이거나 암호화가 꺼지면 null 이다. 넣기 전 항목은 {@code MemoryTexts.insert} 가 넣으며 암호화한다. */
     public Memory fillSummary(String summary, String sealedSummary) {
         MemoryText opened = opened().orElseThrow(() -> new IllegalStateException("an unreadable memory is not filled"));
         String value = requireSummary(summary);

@@ -14,7 +14,7 @@
 
 | 무엇 | 확인한 것 | 근거 |
 | --- | --- | --- |
-| 대화와 예약 작업이 저장하는 것 | 모델 이름이 아니라 단계만 저장한다. 단계가 어느 모델인지는 실행할 때마다 그룹 설정에서 읽는다. 관리자가 단계의 모델을 바꾸면 기존 대화와 예약 작업도 다음 실행부터 새 모델로 돈다 | [`model-usage.md`](README.md) 의 「모델 선택」, `ModelTierService` |
+| 대화와 예약 작업이 저장하는 것 | 모델 이름이 아니라 단계만 저장한다. 단계가 어느 모델인지는 실행할 때마다 그룹 설정에서 읽는다. 관리자가 단계의 모델을 바꾸면 기존 대화와 예약 작업도 다음 실행부터 새 모델로 돈다 | [`model-usage/flow.md`](flow.md) 의 "모델 선택", `ModelTierService` |
 | Control Plane 의 걸러내기 | 모델을 이름으로 빼지 않는다. 그룹 목록에서 빠지는 경우는 켜진 profile 가운데 하나에 그 모델이 없을 때와 그룹이 숨겼을 때다 | `GroupModelCatalogService` |
 | Hermes v0.23.2 의 Codex 목록 | 고정 목록에 gpt-6.2 가 없다. ChatGPT 계정의 Codex 목록이 준 모델은 이름을 가리지 않고 그대로 올린다. 저장해 둔 목록은 오래돼도 그대로 주고 뒤에서 다시 채우며, 계정 조회가 실패하면 옛 목록이 남는다 | `hermes_cli/codex_models.py` 의 `DEFAULT_CODEX_MODELS`, `_ranked_slugs`, `hermes_cli/models.py` 의 `cached_provider_model_ids` |
 | 다시 읽기 | `refresh=true` 를 붙인 조회만 계정에 실제로 묻는다. Control Plane 은 목록에 없는 모델을 저장하려 할 때만 다시 읽는데, 관리자 화면은 목록에 있는 모델만 고르게 해서 그 길에 닿지 못한다 | [Hermes 계약](../../../../hermes/docs/contract/runs-api.md#apimodeloptions-는-provider-와-모델-목록을-함께-준다) 의 "`/api/model/options` 는 provider 와 모델 목록을 함께 준다", `GroupModelCatalogService.refreshedCatalogFor` |
@@ -90,5 +90,5 @@ PR1 을 운영에 배포한 뒤 코디네이터가 확인하고 결과만 남긴
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION3 | domain-policy | 새 ADR [ADR-20261119 / tier-model-names](../../../adr/ADR-20261119-tier-model-names.md) 가 [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 의 슬라이더 모양을 대체한다. 단계의 이름과 차례는 그대로다 | [`model-usage.md`](README.md) 의 「요구」 와 「모델을 고를 때」 |
+| DECISION3 | domain-policy | 새 ADR [ADR-20261119 / tier-model-names](../../../adr/ADR-20261119-tier-model-names.md) 가 [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 의 슬라이더 모양을 대체한다. 단계의 이름과 차례는 그대로다 | [`model-usage/flow.md`](flow.md) 의 "요구" 와 "모델을 고를 때" |
 | DECISION4, DECISION5 | domain-policy | 같은 ADR 이 [ADR-063](../../../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md) 에서 단계 목록의 모델과 강도를 빼던 부분을 대체한다 | [`chat.md`](../../chat/chat/README.md) 의 「역할에 따라 응답에서 빼는 값」 |

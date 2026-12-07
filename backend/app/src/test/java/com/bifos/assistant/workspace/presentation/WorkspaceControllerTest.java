@@ -1,5 +1,6 @@
 package com.bifos.assistant.workspace.presentation;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
@@ -321,6 +322,7 @@ class WorkspaceControllerTest {
             });
         return MockMvcBuilders.standaloneSetup(new WorkspaceController(service, new CurrentUserProvider()))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(matchesContract("agent"))
             .build();
     }
 

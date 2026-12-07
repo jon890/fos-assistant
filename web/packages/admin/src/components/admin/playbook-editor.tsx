@@ -126,6 +126,15 @@ export function PlaybookEditor({
                 <span className="text-muted-foreground">
                   {cleanupReasonText(item.reasons)}
                 </span>
+                {item.overlapLines?.length ? (
+                  <ul className="w-full list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
+                    {item.overlapLines.map((line) => (
+                      <li key={line} className="break-words">
+                        {line}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
               </li>
             ))}
           </ul>

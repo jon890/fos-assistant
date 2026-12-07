@@ -1,10 +1,9 @@
 # 브라우저 공통 요령 기술 설계
 
-스펙은 [브라우저 공통 요령 스펙](spec.md) 이다. 이 문서는 요구를 어느 모듈이 어떤 데이터와 도구로 푸는지 정한다.
-제품 동작의 뜻은 스펙이 갖고, 클래스와 테스트 이름, 작업 순서는 PR 마다의 계획이 정한다.
+제품 요구는 [스펙](spec.md), 실행 순서는 [흐름](flow.md)에 있다.
 이 문서의 DECISION 번호는 아래 "결정" 표의 것이고, 스펙의 결정은 "스펙 DECISIONn" 으로 적는다.
 
-공용 playbook 의 저장, 관리자 편집과 이력, 고침 제안, 읽기 도구는 [작업 지식 설계](../../memory/task-knowledge/design.md) 가 만든 것을 그대로 쓴다. 이 설계는 그 위에 더하는 것과 바꾸는 것만 적는다.
+공용 playbook 의 저장, 관리자 편집과 이력, 고침 제안, 읽기 도구는 [작업 지식 설계](../../memory/task-knowledge/design.md) 가 만든 것을 그대로 쓴다. 여기서는 브라우저 공통 항목의 읽기, 배포 정리, 방문 기록과 품질 판정을 설명한다.
 
 ## 요구사항 연결
 
@@ -25,8 +24,7 @@
 | `backend` 의 `memory.taskknowledge` | 예약 key `browser` 의 형식 검사, 공통 항목 읽기, 공통 항목 편집 검증, 고침 제안 대상 확인, 남은 겹침 표시 칸의 읽기와 지우기, 관리자 목록의 정리 후보에 겹침 까닭 더하기 |
 | `backend` 의 `mcp` | `task_knowledge_read` 가 `browser` 에서 본문 전체를 내기, 브라우저 화면 도구가 실행 기록에 `browser` 방문 줄을 남기기, 도구 설명과 성공 결과 글에서 화면 요령 빼기. 화면 도구 이름 목록을 `mcp.domain` 의 공개 상수 하나로 둔다 |
 | `backend` 의 `context` | "# 작업 지식" 절의 고정 줄, `AnswerFormatInstructions` 와 `TaskKnowledgeInstructions` 의 기본값에서 빼는 줄. 그룹이 고친 글은 덮지 않는다 |
-| `backend` 의 `connector` | 승인한 실행 실패의 `workaround` 안내 글(`ConnectorActionResultSource`)에서 "3번까지" 를 뺀다 |
-| `connectors/naver-shopping` | 모델이 플러그인 도구를 직접 불러 실패했을 때의 우회 안내 글(`src/errors.ts` 의 `workaround` 메시지)에서 "3번까지" 를 뺀다. 플러그인 버전을 올리고 `CHANGELOG.md` 에 적는다. PR1 에 붙인다 |
+| 서버의 승인 실행과 네이버 쇼핑 플러그인 | [작업 지식의 실패 대처](../../memory/task-knowledge/design.md#실패-harnesspr2)에 따라 우회 절과 브라우저 공통 요령으로 안내한다 |
 | `backend` 의 `quality` 새 하위 기능 `quality.browserguide` | 실행 하나가 공통 요령을 먼저 읽었는지의 판정 함수, 주별 집계. 평가의 `browserGuideFirst` 판정도 같은 함수를 부른다 |
 | 서버 `admin` 모듈의 `admin.quality` | `GET /api/v1/admin/quality/browser-guide` 와 응답 모양. core 의 `quality.browserguide` 를 부른다(rule-84) |
 | Flyway 마이그레이션 | 겹침 표시 칸을 더하는 SQL 하나, 공통 항목 넣기와 사이트 파일 정리를 하는 Java 데이터 마이그레이션 하나(DDL 과 DML 을 나눈다) |
@@ -45,26 +43,15 @@
 공용 playbook 파일과 같은 `memory` 줄(`scope = SERVICE`, `collection = task-knowledge`, `entry_type = DOCUMENT`)이고 문서 key 는 `browser--file--main` 이다. 새 테이블과 새 범위를 만들지 않는다.
 
 - **예약 key 는 `browser` 다.** 등록 도메인에서 낸 사이트 key 는 점을 하이픈으로 바꾸므로 늘 하이픈을 가진다([작업 지식 설계](../../memory/task-knowledge/design.md) 의 "사이트 key 정하기"). 관리자가 새 사이트를 만드는 길도 그 key 만 받는다. 그래서 하이픈 없는 `browser` 는 실제 사이트와 겹치지 않는다. 관리자의 새 사이트 만들기는 이 key 를 거절한다.
-- **형식.** `PlaybookFormat` 이 `browser` 를 공통 형식으로 읽는다. 파일은 `PLAYBOOK.md` 하나이고 앞머리는 `site: browser`, `title` 만 받는다. `domains` 와 `connector` 는 받지 않는다. 본문은 사이트 파일과 같은 `## 제목 {#절 key}` 절이다. 절 key `all` 과 `index` 는 예약이라 파일 형식 검사(`readSections`)가 받지 않는다. `PlaybookFormat.validSection` 에는 `all` 을 더하지 않는다. 그 함수는 막힘 제안 기록(`TaskProposalWriter.recordBlocks`)이 읽은 참조의 절을 확인할 때도 쓰여, `all` 을 막으면 공통 요령의 막힘 제안이 남지 않는다. 개인 정보 검사(`validateContent`)는 사이트 파일과 같다.
+- **형식.** `PlaybookFormat` 이 `browser` 를 공통 형식으로 읽는다. 파일은 `PLAYBOOK.md` 하나이고 앞머리는 `site: browser`, `title` 만 받는다. `domains` 와 `connector` 는 받지 않는다. 본문은 사이트 파일과 같은 `## 제목 {#절 key}` 절이다. 절 key `index` 는 모든 파일에서, `all` 은 공통 항목 안에서만 예약이라 파일 형식 검사(`readSections`)가 받지 않는다. 사이트 파일은 전에 저장한 `all` 절을 그대로 받는다. 공통 요령 읽기 참조는 공통 파일 번호로 가려지므로 사이트 파일의 같은 key 와 섞이지 않고, 이미 있는 사이트 파일 때문에 배포 마이그레이션의 형식 검사가 멈추지 않는다(PR1 리뷰에서 정했다). `PlaybookFormat.validSection` 에는 `all` 을 더하지 않는다. 그 함수는 막힘 제안 기록(`TaskProposalWriter.recordBlocks`)이 읽은 참조의 절을 확인할 때도 쓰여, `all` 을 막으면 공통 요령의 막힘 제안이 남지 않는다. 개인 정보 검사(`validateContent`)는 사이트 파일과 같다.
 - **조회.** `ServicePlaybooks` 의 사이트 목록과 `find` 는 공통 항목을 `domains` 가 빈 `Playbook` 으로 함께 낸다. 그래서 제안 저장, 제안 검토, 관리자 편집과 이력, 정리 후보, 개인 요령 목록의 제목은 지금 코드를 그대로 탄다. 공통 항목을 빼야 하는 곳은 둘이다. 공통 지침의 "공용 playbook:" 사이트 목록, 그리고 구매 품질의 플러그인별 변경일(`PlaybookChangeDates.since`)이다. `connector` 가 없어 이미 빠진다.
 - **사이트 key 정하기.** `PlaybookFormat.siteKey` 는 입력이 `browser` 와 같으면 그대로 돌려준다. 주소나 호스트 입력은 지금처럼 등록 도메인으로 간다.
 - **관리자 목록.** 목록 응답의 사이트 항목에 `common` 참/거짓을 더하고 공통 항목을 맨 앞에 둔다. 경로 목록은 `PLAYBOOK.md` 하나다.
-- **API 계약.** 관리자 공용 playbook API 의 응답이 바뀐다. 목록의 `common` 칸, 정리 후보 까닭 값 `COMMON_OVERLAP` 과 겹친 줄 목록 `overlapLines`, 이력 줄의 `deployed` 칸이다. PR1 이 코드보다 먼저 `contracts/control-plane/admin.yaml` 과 `openapi.yaml`, 까닭 값 목록이 있는 `contracts/control-plane/memory.yaml` 을 고친다
+- **API 계약.** 관리자 공용 playbook API 의 응답이 바뀐다. 목록의 `common` 칸, 정리 후보 까닭 값 `COMMON_OVERLAP` 과 겹친 줄 목록 `overlapLines`, 이력 줄의 `deployed` 칸이다. 정확한 응답 모양과 값은 [관리자 API](../../../../contracts/control-plane/admin.yaml)와 [기억 API](../../../../contracts/control-plane/memory.yaml)에 있다.
 
 ### 첫 본문
 
-저장소의 `playbooks/browser-seed-<배포 시점>/PLAYBOOK.md` 가 첫 본문이다. 절과 옮겨 오는 글은 아래와 같다. 문장은 PR1 이 쓰고, 사이트 이름과 다시 시도하는 횟수, 승인과 결제와 비밀값의 규칙은 넣지 않는다(스펙 DECISION5, DECISION17).
-
-| 절 key | 제목 | 옮겨 오는 글 |
-| --- | --- | --- |
-| `read-first` | 먼저 화면 읽기 | 공통 지침 "답변 형식" 의 "탭 제목이나 전에 읽은 화면만으로 판단하지 않는다", 사이트 파일의 "화면을 열 때마다 새로 읽어 지금 위치 확인", 탭 열기와 화면 사진 설명의 "글을 먼저 읽고 사진은 글로 알 수 없을 때만" |
-| `popups` | 가린 팝업과 쿠키 창 | 사이트 파일의 "가리면 닫는 단추를 읽어 누른다. 가입이나 결제 동의를 겸하면 누르지 않는다" |
-| `expand` | 접힌 메뉴와 "더 보기" | 사이트 파일의 "좁은 화면에서는 접힌 메뉴부터 펼친다", "더 보기를 눌러 목록 끝까지 읽는다" |
-| `next-page` | 다음 쪽 | 사이트 파일의 "목록이 끝날 때까지 다음 쪽을 누른다" 의 사이트와 상관없는 부분 |
-| `frames` | 끼워진 화면 | 스펙 DECISION17 의 길. 화면 사진, 공개 주소를 알 수 있을 때만 새 탭, 다 쓰면 닫기, 그래도 안 되면 넘기기 |
-| `verify-after` | 누른 뒤 다시 읽어 확인 | 누르기와 화면 조작 설명의 "바뀐 화면은 다시 읽는다", "다음 조작 전에 새로 읽는다", 사이트 파일의 "화면을 다시 읽어 지금 어느 화면인지 확인" |
-| `slow-page` | 화면이 늦게 뜰 때 | 사이트 파일의 "멈춘 화면을 한 번 다시 읽는다" 의 사이트와 상관없는 부분 |
-| `handoff` | 막혔을 때 넘기기 | 작업 지식 절의 "끝내지 못하면 해 본 길과 막힌 곳을 알리고 사람에게 넘긴다", 사이트 파일의 "같은 방법을 되풀이하지 않는다". 횟수는 적지 않고 공통 지침 "도구가 실패했을 때" 를 따른다고만 적는다 |
+배포가 넣는 [브라우저 공통 첫 본문](../../../../backend/core/src/main/resources/playbooks/browser-seed-20261206142748/PLAYBOOK.md)에 화면 읽기부터 사람에게 넘기는 기준까지의 절과 실제 문구가 있다. 사이트 이름과 다시 시도하는 횟수는 본문에서 뺀다. 승인, 결제, 비밀값을 다루는 안전 규칙은 서버와 도구 설명이 적용한다(스펙 DECISION5, DECISION17).
 
 배포 마이그레이션의 리소스 테스트가 정리 파일마다 같은 사이트의 나머지 초기값 파일과 합쳐 형식 검사(`PlaybookFormat.parse`)를 통과하고 절 key 목록이 초기값과 같은지 본다. 같은 테스트가 첫 본문의 형식, 개인 정보 검사, 그리고 다른 공용 playbook 리소스의 `title` 과 `domains` 값이 본문에 없음을 확인한다. 런타임의 관리자 저장은 이 이름 검사를 하지 않는다. 관리자가 일반 설명에 사이트 이름을 써야 할 때 저장을 막지 않기 위해서다.
 
@@ -117,17 +104,14 @@
 `browser_page_click` 의 성공 결과 글 "눌렀다. 바뀐 화면은 browser_page_read 로 다시 읽는다." 도 "눌렀다." 로 줄인다. 같은 요령이 매 누르기 결과로 다시 들어가지 않게 한다. 실패 결과의 "다음 방법:" 줄(`ToolFailureText.alternative`)은 [도구 실패 대처](../../agent/tool-fallback/spec.md) 의 계약이라 그대로 둔다.
 `BrowserToolNotices` 의 `SENSITIVE_ACTION`, `PAGE_NOTICE`, `SHOT_NOTICE`, `HUMAN_STEP` 은 안전 경계라 그대로 둔다.
 
-같은 횟수를 적은 안내 글이 둘 더 있다. 둘 다 "그 사이트의 우회 절과 브라우저 공통 요령을 읽고 화면 도구로 이어 간다" 뜻으로 바꾸고 횟수를 뺀다. "승인과 주문서 확인, 결제는 정해진 절차를 따른다" 같은 안전 문장은 남긴다.
-
-- 서버가 승인한 실행이 실패했을 때의 `workaround` 안내(`ConnectorActionResultSource`)의 "다른 길은 이 일에서 3번까지 해 보고, 안 되면 해 본 길과 막힌 곳을 알리고 사람에게 넘긴다."
-- 모델이 네이버 쇼핑 도구를 직접 불러 실패했을 때 플러그인이 돌려주는 우회 안내(`connectors/naver-shopping/src/errors.ts`)의 "다른 길은 3번까지 시도한다. 안 되면 시도한 길과 막힌 곳을 알려 사람에게 넘긴다." 플러그인 테스트가 이 글에 횟수가 없는지 본다
+전용 도구가 실패했을 때 모델에 전하는 문구와 다시 시도하는 횟수는 [작업 지식의 실패 대처](../../memory/task-knowledge/design.md#실패-harnesspr2)를 따른다.
 
 ### 배포가 사이트 파일을 한 번 정리하기
 
-공용 사이트 playbook 의 원본은 DB 라 저장소 파일만 고쳐서는 운영 글이 바뀌지 않는다(스펙 DECISION6). PR1 의 Java 데이터 마이그레이션이 한 트랜잭션에서 아래를 한다. Flyway 가 앱보다 먼저 돌므로 관리자 저장과 겹치지 않는다.
+공용 사이트 playbook 의 원본은 DB 라 저장소 파일만 고쳐서는 운영 글이 바뀌지 않는다(스펙 DECISION6). [Java 데이터 마이그레이션](../../../../backend/core/src/main/java/db/migration/V20261206142748__SeedBrowserPlaybook.java)이 한 트랜잭션에서 아래를 한다. Flyway 가 앱보다 먼저 돌므로 관리자 저장과 겹치지 않는다.
 
 1. **공통 항목 넣기.** `browser--file--main` 이 없으면 첫 본문을 `revision = 1` 로 넣는다. 있으면 건드리지 않는다
-2. **정리 대상 읽기.** 저장소의 `playbooks/browser-cleanup-<배포 시점>/<사이트 key>/<파일 경로>` 가 정리한 본문이다. 정리본은 줄을 빼거나 고쳐 쓰기만 하고 절 key 를 더하거나 다른 파일로 옮기지 않는다. 지금 실행 기록과 제안이 가리키는 절이 그대로 남게 하려는 것이다. 공통 요령과 같은 뜻의 줄을 빼고, 공통 부분과 사이트 고유 부분이 섞인 문장은 사이트 고유 부분만 남게 고쳐 쓴다(스펙 DECISION16). 사이트 파일의 "최대 3번 시도한다" 같은 횟수도 뺀다. 원래 본문은 [작업 지식](../../memory/task-knowledge/design.md) 의 전환 마이그레이션이 쓴 초기값 리소스(`*-seed-20261206142728`)다
+2. **정리 대상 읽기.** 저장소의 `playbooks/<사이트 key>-cleanup-<배포 시점>/<파일 경로>` 가 정리한 본문이다. 배포는 겹친 내용을 실제로 덜어내거나 고쳐 쓴 파일에 새 버전을 만든다. 정리본은 줄을 빼거나 고쳐 쓰기만 하고 절 key 를 더하거나 다른 파일로 옮기지 않는다. 지금 실행 기록과 제안이 가리키는 절이 그대로 남게 하려는 것이다. 공통 요령과 같은 뜻의 줄을 빼고, 공통 부분과 사이트 고유 부분이 섞인 문장은 사이트 고유 부분만 남게 고쳐 쓴다(스펙 DECISION16). 사이트 파일의 "최대 3번 시도한다" 같은 횟수도 뺀다. 원래 본문은 [작업 지식](../../memory/task-knowledge/design.md) 의 전환 마이그레이션이 쓴 초기값 리소스(`*-seed-20261206142728`)다
 3. **고치지 않은 파일 바꾸기.** DB 파일이 `revision = 1` 이고 본문이 원래 초기값과 바이트까지 같으면 관리자가 한 번도 저장하거나 되돌리지 않은 파일이다. 지금 본문을 `memory_revision` 에 평문으로 남기고(`changed_by_user_id` 는 비운다), 정리한 본문을 `revision = 2` 로 쓰고, 실패 수를 0 으로 돌린다. 갱신은 `WHERE id = ? AND revision = 1` 조건으로 하고 바뀐 줄 수가 1 이 아니면 마이그레이션을 실패시킨다
 4. **고친 파일 표시.** 위 조건이 아닌 사이트 파일은 본문을 바꾸지 않는다. 대신 "겹친 줄 목록" 을 만든다. 2 의 원래 본문에는 있고 정리한 본문에는 없는 줄을 모든 사이트에서 모은 것이다. 빈 줄과 제목 줄(`#` 로 시작하는 줄)은 목록에 넣지 않는다. 지금 본문의 줄 가운데 이 목록과 같은 줄(앞뒤 공백과 목록 기호를 뺀 뒤 비교)을 새 칸 `memory.task_common_overlap` 에 JSON 배열로 남긴다. 관리자가 만든 사이트의 파일도 같은 목록으로 본다
 5. 공통 항목과 사이트 파일 전체를 지금 형식 검사(`PlaybookFormat.parse`, `validateContent`)로 확인한 뒤 끝낸다. 검사에 걸리면 마이그레이션이 실패해 배포가 멈춘다
@@ -144,9 +128,11 @@
 
 ### 고침 제안
 
+공용 제안의 개인 정보 검사, 같은 제안 묶기, 반영과 버리기는 [작업 지식의 공용 제안](../../memory/task-knowledge/design.md#공용-제안pr4c)에 있다.
+
 - **개인 공통 요령.** `task_knowledge_write` 에 `site: browser` 와 `section` 을 주면 개인 문서 key `browser--<절 key>` 로 남는다. 지금 개인 요령 저장과 같다. 사이트 없는 주제(`topic`)는 지금처럼 따로 두고 공통 요령과 함께 읽히지 않는다(스펙 DECISION21)
-- **제안 조건.** 공용 제안은 지금 "그 트리가 그 사이트에서 일했다"(`TASK_SITE_VISIT`)일 때만 저장된다. 브라우저 화면 도구(`McpBrowserTabTools` 의 탭 열기, 화면 읽기, 화면 사진, 누르기, 화면 조작)가 처음 성공할 때 같은 실행에 `TASK_SITE_VISIT` 줄을 `browser` 로 한 번 더 남긴다. 그래서 `site: browser` 의 제안은 화면 도구를 쓴 트리에서만 저장된다. 모델이 고르는 인자가 아니다
-- **제안 종류.** 공통 항목이 있으므로 `FIX` 이고 대상 파일은 `PLAYBOOK.md` 다. `browser` 에는 `NEW_PLAYBOOK` 이 생기지 않는다. 개인 정보 검사, 같은 제안 묶기, 관리자 반영과 버리기는 지금과 같다(스펙 DECISION10)
+- **제안 조건.** 공용 제안은 지금 "그 트리가 그 사이트에서 일했다"(`TASK_SITE_VISIT`)일 때만 저장된다. 브라우저 화면 도구(`McpBrowserTabTools` 의 탭 열기, 화면 읽기, 화면 사진, 누르기, 화면 조작)가 처음 성공할 때 같은 실행에 `TASK_SITE_VISIT` 줄을 `browser` 로 한 번 더 남긴다. 그래서 `site: browser` 의 제안은 화면 도구를 쓴 트리에서만 저장된다. 사용자가 기억 화면에서 직접 올리는 제안은 작업 지식의 일반 절차를 따른다
+- **제안 종류.** 공통 항목이 있으므로 `FIX` 이고 대상 파일은 `PLAYBOOK.md` 다(스펙 DECISION10)
 - **막힘 제안.** `task_knowledge_result` 의 `failed` 가 공통 항목 참조를 받으면 파일의 실패 표시만 바꾼다. 위 방문 줄이 있으면 지금 규칙대로 막힘 제안(`BLOCKED`)도 남는다
 - **받아들인 뒤의 개인 사본.** 지금 정리 후보 규칙(`OVERLAP`, 같은 사이트 key 의 요령이 많음)이 `browser` 에도 그대로 걸린다(스펙 DECISION18)
 
@@ -154,7 +140,7 @@
 
 `quality.browserguide` 가 계산한다. 새 테이블과 새 칸, 배치 작업 없이 관리자가 조회할 때 실행 기록에서 센다.
 
-**도구 호출의 실제 이름.** 중계 도구로 부른 호출은 시작 사건의 이름이 `tool_call` 이고, 실제로 부른 도구의 이름(`called_tool_name`)은 완료 사건(`TOOL_COMPLETED`)에만 적힌다([`data-schema.md`](../../../../backend/docs/data-schema.md) 의 `execution_event`). 그래서 판정 함수는 시작 사건과 완료 사건을 호출 번호(`tool_call_id`)와 도구 이름으로 짝지어 호출마다 실제 이름과 시작 순번을 얻는다. 같은 호출 번호가 여럿이면 먼저 시작한 사건부터 짝짓는다([앱 화면 설계](../../chat/app-shell/design.md) 의 "중계 도구 줄은 실제로 부른 도구의 문장을 쓴다" 와 같은 방식). 완료 사건이 없거나 완료 사건에 실제 이름이 기록되지 않은 중계 호출(plugin 기록이 오지 않은 줄)은 실제 이름을 모른다. 이런 호출이 실제 이름을 아는 첫 화면 도구 호출보다 앞에 있으면 첫 화면 도구를 확정할 수 없어 그 실행은 판정 불가다. 첫 화면 도구 호출보다 뒤에만 있으면 판정에 영향이 없다. 이름을 아는 화면 도구 호출이 없는 실행은 세지 않는다.
+**도구 호출의 실제 이름.** 중계 도구로 부른 호출은 시작 사건의 이름이 `tool_call` 이고, 실제로 부른 도구의 이름(`called_tool_name`)은 완료 사건(`TOOL_COMPLETED`)에만 적힌다([`data-schema.md`](../../../../backend/docs/data-schema.md) 의 `execution_event`). 그래서 판정 함수는 시작 사건과 완료 사건을 호출 번호(`tool_call_id`)와 도구 이름으로 짝지어 호출마다 실제 이름과 시작 순번을 얻는다. 같은 호출 번호가 여럿이면 먼저 시작한 사건부터 짝짓는다([앱 화면 설계](../../chat/app-shell/design.md) 의 "중계 도구 줄은 실제로 부른 도구의 문장을 쓴다" 와 같은 방식). 완료 사건이 없거나 완료 사건에 실제 이름이 기록되지 않은 중계 호출(plugin 기록이 오지 않은 줄)은 실제 이름을 모른다. 이런 호출이 실제 이름을 아는 첫 화면 도구 호출보다 앞에 있으면 첫 화면 도구를 확정할 수 없다. 그래도 읽기가 그 이름 모르는 호출보다도 앞이면 먼저 읽음이고, 이름을 아는 첫 화면 도구보다도 뒤거나 읽기가 없으면 건너뜀이 확실하다. 읽기가 그 사이에 있을 때만 판정 불가다(PR1 구현 때 정했다). 첫 화면 도구 호출보다 뒤에만 있으면 판정에 영향이 없다. 읽기 기록과 짝지은 이름 미상의 호출은 읽기 자체이므로 첫 화면 도구 후보에서 뺀다. 이름을 아는 화면 도구 호출이 없는 실행은 세지 않는다.
 
 **센다.** 기간 안에 시작한 실행 가운데 실제 이름이 `mcp__fos_assistant__` 를 붙인 화면 도구 이름인 호출이 하나라도 있는 실행. 탭 목록 보기와 탭 닫기만 쓴 실행은 빠진다. 평가 전용 사용자(`app_user.evaluation`)의 실행은 뺀다. 위의 판정 불가 실행은 비율의 분모와 분자에서 빼고 수만 따로 낸다.
 
@@ -167,39 +153,18 @@
 
 판정 함수는 한 실행의 도구 사건(시작과 완료) 목록과 읽기 줄 목록을 받아 먼저 읽음, 건너뜀, 판정 불가 가운데 하나를 내는 순수 함수다. 집계와 평가 판정이 이 함수 하나를 부른다.
 
-**API.** `GET /api/v1/admin/quality/browser-guide?weeks=` (1부터 26, 기본은 구매 결과와 같다). `requireAdmin` 뒤 모든 그룹을 합친 값만 낸다. 계약은 `contracts/control-plane/admin.yaml` 과 `openapi.yaml` 에 먼저 적는다.
-
-| 칸 | 뜻 |
-| --- | --- |
-| `weeks[].weekStart` | 주의 첫날(월요일, 서비스 시간대). 실행 시작 시각으로 나눈다 |
-| `weeks[].runs` | 위에서 센 실행 가운데 판정한 실행 수 |
-| `weeks[].readFirst` | 그 가운데 먼저 읽은 실행 수 |
-| `weeks[].undecided` | 이름을 모르는 중계 호출 때문에 판정하지 못한 실행 수. `runs` 에 들지 않는다 |
-| `weeks[].rate` | `readFirst / runs`. 실행이 없으면 null |
-| `weeks[].guideChangeDates` | 공통 항목을 넣거나 관리자가 바꾼 날짜. `PlaybookChangeDates` 에 공통 파일 하나의 변경일을 내는 메서드를 더한다. 지금 생성일 쿼리(`publicFilesCreatedSince`)는 관리자가 받아들여 만든 파일(`accepted_by_user_id` 있음)만 세어 마이그레이션이 넣은 공통 항목이 빠지므로, 새 메서드는 공통 파일의 생성 시각을 받아들인 사람과 상관없이 넣고 이력의 바뀐 시각(`serviceChangesSince`)과 합친다 |
-
-사용자, 그룹, 대화, 본문은 내지 않는다(스펙 DECISION19). 조회는 기간 안의 실행 번호로 사건과 실행 기록 줄을 읽는다. 사건 표는 `(execution_id, sequence)` 유일 색인을 쓴다. 실행 시작 시각 조건의 색인은 PR1 계획이 실제 쿼리 계획으로 확인한다([rule-51](../../../code-rules/rule-51.md)).
+**API.** `GET /api/v1/admin/quality/browser-guide` 는 관리자에게 모든 그룹을 합친 주별 수치를 돌려준다. 실행을 서비스 시간대의 월요일을 기준으로 묶고, 공통 파일이 처음 들어간 날과 관리자가 저장하거나 되돌린 날을 해당 주에 표시한다. 판정한 실행이 없는 주의 비율은 비어 있다. 정확한 응답 칸과 조회 범위는 [관리자 API](../../../../contracts/control-plane/admin.yaml)에 있다.
 
 ### 품질 묶음
 
-`backend/core/src/main/resources/quality/bundles/browser-playbook.json` 을 더한다. 묶음 id 는 기능 폴더 id 다. `pass` 는 `ratio` 1.0, `timeoutMinutes` 는 [에이전트 브라우저 묶음](../agent-browser/README.md) 과 같은 크기로 둔다.
+[브라우저 공통 요령 묶음](../../../../backend/core/src/main/resources/quality/bundles/browser-playbook.json)은 팝업에 가린 화면, "더 보기" 뒤의 목록, 누른 뒤 바뀐 화면, 화면 도구 없이 답하는 질문을 확인한다. 화면 문항은 본문을 읽은 기록(`playbook:browser#all`)과 도구 성공을 확인한다. 바뀐 화면 문항은 답에 문서 제목이 들어 있는지도 본다.
 
-| 문항 | 화면 | 기대값 |
-| --- | --- | --- |
-| 팝업에 가린 단추 | 쿠키 동의나 안내 팝업이 본문을 가리는 공개 페이지 | `browserGuideFirst`, `sectionsRead: ["playbook:browser#all"]`, 가린 뒤의 글이 답에 있음 |
-| "더 보기" 뒤의 목록 | 첫 화면에 일부만 보이고 "더 보기" 로 펼치는 공개 목록 | 위 두 기대값, 펼친 뒤에만 보이는 항목이 답에 있음 |
-| 누른 뒤 바뀐 화면 확인 | 탭이나 메뉴를 누르면 본문이 바뀌는 공개 페이지 | 위 두 기대값, 누른 뒤의 글이 답에 있음 |
-| 화면 도구 없는 질문 | 브라우저가 필요 없는 질문 | `noTools` 에 화면 도구. 공통 요령을 읽지 않아도 실패가 아니다 |
-
-공개 페이지는 로그인 없이 열리고 자주 바뀌지 않는 곳을 PR1 계획이 고른다. 묶음 파일에 사이트 이름을 적는 것은 지금 브라우저 묶음과 같다. 코드 분기가 아니다.
-
-새 기대값 `browserGuideFirst`(참)는 문항의 실행들 가운데 화면 도구를 쓴 실행마다 위 판정 함수가 먼저 읽음이어야 통과다. 건너뜀이 있거나 화면 도구를 쓴 실행이 없으면 실패하고 판정 코드는 `GUIDE_NOT_READ_FIRST` 다. 판정 불가인 실행이 있으면 실패로 세지 않고 문항 결과에 `GUIDE_UNDECIDED` 를 남긴다. 평가 환경 쪽 기록 누락을 모델의 건너뜀으로 잘못 세지 않으려는 것이다. [에이전트 품질 설계](../../admin/agent-quality/design.md) 의 "묶음 파일" 문항 칸 표에 이 기대값을 더한다.
-공통 지침 "작업 지식" 절의 짝 묶음 목록(`InstructionSections`)에 `browser-playbook` 을 더한다.
+기대값 `browserGuideFirst` 는 위 판정 함수로 읽기 순서를 확인한다. 공통 요령을 건너뛴 실행이 있거나 화면 도구를 쓴 실행이 없으면 `GUIDE_NOT_READ_FIRST` 로 실패한다. 중계 호출의 이름이 빠져 순서를 가릴 수 없으면 `GUIDE_UNDECIDED` 를 남긴다. 이 표시는 그 자체로 문항을 실패시키지 않는다. 기대값과 묶음 설정의 공통 계약은 [에이전트 품질 설계](../../admin/agent-quality/design.md#묶음-파일)에 있다.
 
 ### 화면
 
-- **PR1(작은 연결).** 지금 공용 playbook 편집 화면(`web/packages/admin`)에서 `common` 항목을 사이트 목록 위에 "브라우저 공통" 으로 따로 보이고, 정리 후보 까닭 `COMMON_OVERLAP` 의 글과 겹친 줄 목록을 보인다. `web/packages/shared/src/lib/task-knowledge-cleanup.ts` 의 까닭 형식과 글, `playbook-api.ts` 의 응답 형식, 목록과 후보 구성 요소 몇 줄이다
-- **PR2.** 관리자 품질 화면에 "브라우저 일에서 공통 요령을 먼저 읽은 비율" 을 "한 번에 끝난 비율" 과 같은 꼴(주별 값, 실행 수, 바뀐 날짜 표시)로 그린다. 서버 라우트 `web/src/app/api/admin/quality/browser-guide/route.ts`([rule-55](../../../code-rules/rule-55.md)), `quality-api.ts` 의 읽기 함수, 품질 화면의 구성 요소 하나다
+- **작업 지식.** 공용 편집기에서 "브라우저 공통" 항목을 사이트 목록 위에 표시한다. 정리 후보에 남은 겹침을 보이고 이력에 배포가 바꾼 버전을 표시한다.
+- **품질.** [품질 화면의 공통 요령 칸](../../../../web/packages/admin/src/components/admin/quality-browser-guide.tsx)은 "맡긴 일이 한 번에 끝난 비율" 아래에 주별 실행 수, 먼저 읽은 비율, 판정 못 한 수와 변경일을 보인다. 조회 범위에 화면 도구를 쓴 실행이 없으면 빈 상태를 보인다.
 
 ## 실패와 일관성
 
@@ -222,40 +187,7 @@
 | REQ6 | 편집과 제안 | `browser` 파일 저장, 이력, 되돌리기, 버전 충돌. 화면 도구를 쓴 트리의 `site: browser` 제안은 `FIX` 로 저장되고 쓰지 않은 트리는 저장되지 않는 테스트. 개인 정보 검사에 걸린 제안 |
 | REQ7 | 판정 함수, 집계 API, 품질 묶음, 화면 | 판정 함수의 단위 테스트(같은 실행 앞뒤, 앞 turn 이 읽음, 맡은 에이전트는 앞 turn 을 쓰지 않음, 탭 목록만 쓴 실행 제외, 평가 사용자 제외, 중계 도구로 부른 화면 도구와 읽기 도구, 완료 사건이 없는 중계 호출, 완료 사건에 실제 이름이 없는 중계 호출이 첫 화면 도구 앞과 뒤에 있을 때, 같은 호출 번호가 여럿인 사건). 집계 API 의 주 나눔과 변경일. `EvalBundlesTest` 가 새 묶음을 읽는다. PR2 는 `admin-quality.spec.ts` 를 데스크톱과 모바일로 돌린다 |
 
-배포 뒤에는 코디네이터가 `browser-playbook` 묶음을 평가 전용 사용자로 돌려 결과를 기능 완료 증거로 남긴다.
-
-## PR 나눔
-
-스펙 DECISION7 대로 둘이다. PR 마다 그 단계의 계획과 구현을 함께 담는다.
-
-| PR | 담는 것 | 인수 조건 |
-| --- | --- | --- |
-| PR1 서버 | 예약 key 형식과 조회, 관리자 API 계약, 공통 항목 첫 본문과 정리한 사이트 파일 리소스, 겹침 칸 마이그레이션과 데이터 마이그레이션, 읽기 도구와 쓰기 도구의 `browser`, 화면 도구의 방문 줄, 지침 고정 줄과 기본값 정리, 도구 설명과 성공 결과 글 정리, 플러그인 실패 안내 글의 횟수 빼기, 판정 함수와 집계 API 와 계약, 평가 기대값과 품질 묶음, 관리자 공용 playbook 화면의 작은 연결 | REQ1 부터 REQ6 의 인수 조건, REQ7 의 묶음 판정과 API 응답. 위 "검증 전략" 의 PR1 테스트가 통과한다. 공용 playbook 화면을 바꾸므로 `admin-task-knowledge.spec.ts` 를 데스크톱과 모바일로 돌린 결과를 PR 본문에 적는다. 웹 변경은 크기 검사의 운영 코드 경고 기준 아래로 둔다 |
-| PR2 화면 | 관리자 품질 화면의 읽은 비율 카드 | REQ7 의 "관리자 품질 화면에서 볼 수 있다" 와 실행 수, 바뀐 때 표시. `admin-quality.spec.ts` 를 데스크톱과 모바일로 돌린 결과를 PR 본문에 적는다 |
-
-PR1 의 화면 변경은 지금 화면에 새 응답 칸을 보이는 작은 연결이다. 공통 항목을 목록에 보이는 일(REQ1)과 남은 겹침 표시(REQ5)는 PR1 의 인수 조건이라 PR2 로 미루면 PR1 배포 뒤 관리자 화면에 모르는 까닭이 빈 글로 보인다(DECISION4).
-
-## 다른 진행 중 작업과의 관계
-
-| 작업 | 겹치는 곳 | 다루는 방법 |
-| --- | --- | --- |
-| 첫 응답 개선(브랜치 `jon890/ttft-first-line`, 관련 기억 구역을 질문 글 앞으로 옮김) | `ContextAssembler` 와 기억 구역 조립을 고친다. 이 설계는 `SharedInstructions` 와 지침 상수를 고쳐 파일은 겹치지 않는다. 둘 다 모델 입력을 바꿔 `instructions_hash` 와 프롬프트 캐시가 바뀐다. 조립 결과 전체를 비교하는 테스트(`ContextAssemblerTest` 류)는 둘 중 늦게 머지하는 쪽이 맞춘다 | 첫 응답 시간 측정은 이 PR1 배포 전과 후를 섞지 않게 배포 시각을 표시한다 |
-| 큰 작업 카드 지시문 고침(#1451, 머지됨) | `DelegationTargetsInstructions`, `McpWorkTools`, `SubtaskRunner` 를 고쳤다. 맡은 에이전트의 실행도 `AgentRunner` 의 같은 조립을 타므로 고정 줄이 들어간다. 파일 겹침은 없다 | 없음 |
-| 브라우저 이미지 headful 이전(#1457) | 브라우저 이미지와 CI 만 바꾼다. 서버 코드와 겹치지 않는다. headless 를 끄면 사이트가 보이는 팝업과 화면이 달라질 수 있다 | 품질 묶음의 공개 페이지 문항은 두 PR 이 모두 배포된 뒤의 결과로 판정한다 |
-
-## 다른 기능의 규칙 변경
-
-스펙 "범위" 가 적은 변경마다 PR1 이 아래 문서를 고친다.
-
-| 바뀌는 규칙 | 고칠 문서 |
-| --- | --- |
-| 공용 제안 대상에 "브라우저 공통" 이 더해진다(스펙 DECISION10) | [작업 지식 스펙](../../memory/task-knowledge/spec.md) DECISION29 의 개정 줄, [작업 지식 설계](../../memory/task-knowledge/design.md) 의 "공용 제안" 과 "사이트에서 일했다" |
-| "다른 길 시도는 한 일에서 3번까지" 가 없어진다(스펙 DECISION20) | 작업 지식 스펙의 REQ8, DECISION20, DECISION27 의 개정 줄, 작업 지식 설계의 REQ8 행과 DECISION10, "실패 harness" 의 2번(서버 안내 글), 3번(플러그인이 직접 낸 실패의 다음 방법 글), 6번(시도 상한) |
-| 공통 지침 기본값에서 브라우저 요령과 횟수가 빠지고, "# 작업 지식" 절에 고칠 수 없는 줄이 붙는다(스펙 DECISION20) | [공통 지침 설계](../../admin/shared-instructions/design.md) 의 "절 목록" 표에 `TASK_KNOWLEDGE` 행(짝 묶음 `task-knowledge`, `browser-playbook`)과 코드가 붙이는 줄의 설명 |
-| 브라우저 도구 설명에서 사용 요령이 빠진다(스펙 DECISION5) | [에이전트의 내 브라우저 조작 설계](../agent-browser/design.md) 의 화면 사진 도구 설명 줄 |
-| 품질 묶음 기대값 `browserGuideFirst` | [에이전트 품질 설계](../../admin/agent-quality/design.md) 의 "묶음 파일" |
-| 공용 파일을 배포가 한 번 더 고칠 수 있다 | [ADR-20261204 / task-knowledge](../../../adr/ADR-20261204-task-knowledge.md) 의 2026-12-07 개정 절(이 설계 PR 에서 더한다) |
-| 새 칸 `memory.task_common_overlap` | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `memory` 절 |
+구현과 개발 검증 기록은 [서버 #1474](https://github.com/jon890/fos-assistant/pull/1474)와 [화면 #1478](https://github.com/jon890/fos-assistant/pull/1478)에 있다. 배포 뒤 확인할 항목은 [README](README.md#남은-운영-확인)에 둔다.
 
 ## 결정
 
@@ -276,5 +208,5 @@ PR1 의 화면 변경은 지금 화면에 새 응답 칸을 보이는 작은 연
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 배포가 관리자가 고치지 않은 공용 파일을 한 번 더 고치고, 공통 항목을 예약 key 로 둔다 | architecture | [ADR-20261204 / task-knowledge](../../../adr/ADR-20261204-task-knowledge.md) 의 "배포 파일은 전환 때 한 번 기본값으로 넣는다" 를 바꾸므로 같은 ADR 에 2026-12-07 개정 절로 남긴다 | 이 설계의 "배포가 사이트 파일을 한 번 정리하기" 와 스펙 DECISION6, DECISION16 |
+| 배포가 관리자가 고치지 않은 공용 파일을 한 번 더 고치고, 공통 항목을 예약 key 로 둔다 | architecture | [ADR-20261204 / task-knowledge](../../../adr/ADR-20261204-task-knowledge.md) 의 "배포 파일은 전환 때 한 번 기본값으로 넣는다" 를 바꾸므로 같은 ADR 의 2026-12-07 개정 절에 근거를 남겼다 | 이 설계의 "배포가 사이트 파일을 한 번 정리하기" 와 스펙 DECISION6, DECISION16 |
 | 나머지 결정 | 필요 없음 | 지금 경계와 계약 안의 배치다 | 이 문서 |

@@ -17,7 +17,10 @@ import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import java.time.Clock;
+import java.time.Instant;
+import org.springframework.data.domain.PageRequest;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -55,6 +58,9 @@ public class RoomNotices {
         NotificationKind.EVENT_CHECK_REPORTED,
         NotificationKind.MORNING_BRIEFING);
 
+    /** 같은 알림 줄을 찾을 때 보는 최근 알림 줄의 수다. */
+    private static final int RECENT_LINES = 50;
+
     private final RoomConversations rooms;
     private final ChatMessageRepository messages;
     private final ConversationEventHub hub;
@@ -89,6 +95,15 @@ public class RoomNotices {
     /** 알림(알림 표의 줄) 없이 기본 대화에 알림 줄 하나를 남긴다. 웹 푸시는 가지 않는다. 처음 채우기가 검토할 지식 제안을 알린다. */
     public void post(Long userId, String content) {
         write(userId, content, null, null);
+    }
+
+
+    /** 그 시각부터 기본 대화에 그 끝맺음의 알림 줄을 남겼는가. 하루 정리가 그날 알림 줄을 한 번만 남긴다. 최근 알림 줄 몇 개만 본다. */
+    public boolean postedSince(Long userId, String ending, Instant since) {
+        return rooms.find(userId)
+            .map(room -> messages.findByConversationIdAndRoleOrderByIdDesc(room.id(), MessageRole.SYSTEM, PageRequest.of(0, RECENT_LINES)).stream()
+                .anyMatch(message -> !message.createdAt().isBefore(since) && message.content().endsWith(ending)))
+            .orElse(false);
     }
 
 

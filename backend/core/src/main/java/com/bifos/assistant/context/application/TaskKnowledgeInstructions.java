@@ -3,7 +3,10 @@ package com.bifos.assistant.context.application;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 사이트 요령을 필요한 때 읽는 방법과 전용 도구가 막혔을 때의 지침이다. */
+/**
+ * 사이트 요령을 필요한 때 읽는 방법과 전용 도구가 막혔을 때의 지침이다. 다시 시도하는 횟수는 「도구가 실패했을 때」 절 한 곳이 갖고, 화면을 다루는 요령은 브라우저
+ * 공통 요령이 갖는다({@code docs/features/browser/browser-playbook/design.md} 의 「공통 지침 기본값에서 빼는 줄」).
+ */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class TaskKnowledgeInstructions {
     static final String SECTION = """
@@ -16,8 +19,8 @@ final class TaskKnowledgeInstructions {
         사이트에서 일을 끝내며 새 길을 확인했다면 proposal 에 다른 사람도 쓸 화면 위치와 절차를 적는다. 이름, 주소, 계정, 결제 수단, 주문번호, 상품명, 금액, 대화 원문은 넣지 않는다.
         사이트가 없는 작업 사실은 topic 에 넣는다. 로그인 정보와 비밀값은 작업 지식에 두지 않는다.
         읽은 개인 요령이나 공용 절대로 끝냈으면 task_knowledge_result 의 refs 에 그 ref 를 주고 followed 를 기록한다. 막힌 뒤 새 길을 찾지 못하면 읽은 절의 ref 로 failed 를 기록한다.
-        전용 도구가 화면으로 이어 가라고 안내하면 그 사이트의 막히는 곳과 우회 절을 읽는다. 같은 방법을 반복하지 않고 다른 길은 한 일에서 3번까지 시도한다.
-        끝내지 못하면 해 본 길과 막힌 곳을 알리고 사람에게 넘긴다. 보안 확인과 승인, 금액 비교, 결제 경계에서 거절된 일은 다른 길로 가지 않는다.
+        전용 도구가 화면으로 이어 가라고 안내하면 그 사이트의 막히는 곳과 우회 절을 읽는다.
+        보안 확인과 승인, 금액 비교, 결제 경계에서 거절된 일은 다른 길로 가지 않는다.
         화면에서 이어 갔으면 “도구가 막혀 화면에서 직접 이어서 했어요”라고 답한다.
         """.stripTrailing();
 }

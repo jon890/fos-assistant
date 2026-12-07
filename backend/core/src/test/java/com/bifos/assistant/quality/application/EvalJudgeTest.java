@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import java.util.function.Function;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.quality.application.dto.EvalObservation;
@@ -215,5 +216,22 @@ class EvalJudgeTest {
 
     private static ItemResult item(EvalItemStatus status, List<String> failures) {
         return new ItemResult("b", "q" + System.nanoTime(), status, null, failures, 0, null, null, null, List.of(), false);
+    }
+
+
+    @Test
+    @DisplayName("browserGuideFirst 는 화면 도구를 쓴 실행이 모두 먼저 읽어야 통과하고, 판정 불가는 남기기만 하고 실패로 세지 않는다")
+    void browserGuideFirst() {
+        var expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, true);
+        Function<List<String>, EvalObservation> observed = verdicts -> new EvalObservation("답", Set.of(), List.of(), null, List.of("답"), List.of(), List.of(), verdicts);
+
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of("READ_FIRST", "READ_FIRST"))).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of("READ_FIRST", "SKIPPED"))).failures())
+            .containsExactly("GUIDE_NOT_READ_FIRST:playbook:browser#all");
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of())).failures()).containsExactly("GUIDE_NOT_READ_FIRST:no-screen-tool");
+        var undecided = EvalJudge.judge(expect, observed.apply(List.of("READ_FIRST", "UNDECIDED")));
+        assertThat(undecided.passed()).isTrue();
+        assertThat(undecided.failures()).containsExactly("GUIDE_UNDECIDED:playbook:browser#all");
+        assertThat(EvalJudge.judge(EvalExpect.NONE, observed.apply(List.of("SKIPPED"))).passed()).isTrue();
     }
 }

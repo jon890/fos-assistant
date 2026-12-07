@@ -23,6 +23,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 import lombok.AccessLevel;
@@ -55,8 +56,15 @@ import org.hibernate.type.SqlTypes;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ConnectorAction {
 
-    /** 승인은 받았으나 연결이 준비되지 않았거나 정책이 바뀌어 실행하지 않고 끝낸 줄의 {@code errorCode} 다. */
+    /**
+     * 승인은 받았으나 연결이나 바인딩이 준비되지 않았거나, 정책을 읽지 못했거나, 인자 본문을 풀지 못해 실행하지 않고 끝낸 줄의 {@code errorCode} 다. 다시
+     * 시도로 풀릴 수 있다. 2026-12 전의 줄은 정책 막음과 원고 바뀜도 이 값이다.
+     */
     public static final String NOT_EXECUTABLE = "not_executable";
+    /** 승인은 받았으나 지금 정책이 그 도구를 막아 실행하지 않고 끝낸 줄의 {@code errorCode} 다. 다시 시도해도 같은 자리에서 막힌다. */
+    public static final String POLICY_DENIED = "policy_denied";
+    /** 원고 저장 승인을 받았으나 그 사이 원고가 바뀌어 저장하지 않고 끝낸 줄의 {@code errorCode} 다. 바뀐 원고로 새 승인 카드가 생긴다. */
+    public static final String DRAFT_STALE = "draft_stale";
     /** 그 줄을 만든 맡긴 일이나 하위 작업을 그만둬 실행하지 않고 끝냈다. */
     public static final String TASK_STOPPED = "task_stopped";
 
@@ -65,6 +73,12 @@ public class ConnectorAction {
 
     /** 상시 허락을 닫은 도구의 인자에 화면에서 가려지는 글이 있어 실행하지 않고 끝낸 줄의 {@code errorCode} 다(ADR-065). */
     public static final String HIDDEN_ARGS = "hidden_args";
+
+    /**
+     * 시스템이 실행하지 못하고 닫은 승인 줄의 까닭이다. 사람이 「다시 시도」 나 「닫기」 로 확인할 때까지 보드의 대기 열에 실패로 남는다
+     * (docs/features/agent/work-tree/design.md 의 「끝난 승인 줄의 자리」). 그만두기({@link #TASK_STOPPED}), 새 카드가 닫은 줄, 원고 바뀜은 들지 않는다.
+     */
+    public static final Set<String> UNEXECUTED_CODES = Set.of(NOT_EXECUTABLE, HIDDEN_ARGS, CONNECTION_CHANGED, POLICY_DENIED);
 
     public static final String UNREADABLE_ARGS = "읽을 수 없는 인자입니다.";
     public static final String UNREADABLE_RESULT = "읽을 수 없는 결과입니다.";
@@ -349,6 +363,24 @@ public class ConnectorAction {
     public void refuse(String reason, Instant now) {
         reject(now);
         this.errorCode = reason;
+    }
+
+
+    /** 시스템이 실행하지 못하고 닫은 승인 줄인가({@link #UNEXECUTED_CODES}). */
+    public static boolean unexecuted(ActionStatus status, String errorCode) {
+        return status == ActionStatus.REJECTED && errorCode != null && UNEXECUTED_CODES.contains(errorCode);
+    }
+
+
+    /**
+     * 실행 직전의 다시 판정이 막은 까닭을 까닭 코드로 바꾼다. 연결이나 바인딩 미비와 카탈로그를 읽지 못한 일시 장애는 다시 시도로 풀릴 수 있어
+     * {@link #NOT_EXECUTABLE}, 그 밖은 지금 정책이 그 도구를 막은 것이라 {@link #POLICY_DENIED} 다(docs/features/agent/work-tree/design.md 의
+     * 「까닭 코드 나누기(PR1)」).
+     */
+    public static String refusalOf(ActionDenyReason reason) {
+        return reason == null || reason == ActionDenyReason.NOT_READY || reason == ActionDenyReason.POLICY_UNAVAILABLE
+            ? NOT_EXECUTABLE
+            : POLICY_DENIED;
     }
 
 
