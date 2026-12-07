@@ -15,6 +15,7 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
+import com.bifos.assistant.usage.execution.application.FirstExecutions;
 import com.bifos.assistant.worklog.application.WorkLogReads;
 import com.bifos.assistant.worklog.application.dto.SettledWorkLog;
 import java.time.Clock;
@@ -58,6 +59,7 @@ public class FinishedWorkService {
     private final WorkLogReads workLogs;
     private final FinishedTaskCards taskCards;
     private final ExecutionAgentQuery executions;
+    private final FirstExecutions firstExecutions;
     private final ConversationFacts conversations;
     private final AnswerTexts answers;
     private final ServiceTimeProperties serviceTime;
@@ -113,7 +115,7 @@ public class FinishedWorkService {
      * (work-tree 설계 DECISION15).
      */
     private boolean earlier(CurrentUser user, Instant from) {
-        return Stream.of(executions.firstStartedAt(user.id()), followUps.firstCreatedAt(user.id()))
+        return Stream.of(firstExecutions.startedAt(user.id()), followUps.firstCreatedAt(user.id()))
             .flatMap(Optional::stream)
             .anyMatch(at -> at.isBefore(from));
     }
