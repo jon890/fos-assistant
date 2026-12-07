@@ -6,6 +6,7 @@ import {
   STEER_CHILD_NOTICE,
   STEER_STATE_TEXT,
   applySteerEvent,
+  steerMessageIdOf,
   steerStateText,
 } from "../../src/components/chat/steer.ts";
 import { visibleTurns } from "../../src/components/chat/visible-turns.ts";
@@ -110,6 +111,14 @@ test("답보다 늦게 저장된 「멈췄어요」 말풍선은 이력처럼 �
     visible.map(({ turn: line }) => line.id),
     [1, 42, 43],
   );
+});
+
+test("멈춘 줄의 대기 글과 짝지을 메시지 번호는 저장된 줄과 아직 임시 id 인 줄 모두에서 꺼낸다", () => {
+  const unconfirmed: SteerInfo = { state: "UNCONFIRMED", child: null };
+  assert.equal(steerMessageIdOf(turn(40, "USER", { steer: unconfirmed })), 40);
+  assert.equal(steerMessageIdOf(turn("steer-41", "USER", { steer: unconfirmed })), 41);
+  assert.equal(steerMessageIdOf(turn(42, "USER")), null);
+  assert.equal(steerMessageIdOf(turn("pending-1", "USER", { steer: unconfirmed })), null);
 });
 
 test("steer 사건이 아니거나 칸이 비면 그대로 둔다", () => {

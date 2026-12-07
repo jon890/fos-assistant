@@ -16,7 +16,7 @@ import { isPendingAnswer, pagedVisibleTurns } from "./visible-turns";
 import { waitingContinues } from "./pending-answer";
 import { useListAskCards } from "./use-list-ask-cards";
 import type { ReplyQuote } from "./ask-replies";
-import { isSteerTurn } from "./steer";
+import { isSteerTurn, steerMessageIdOf } from "./steer";
 import { tailTurns } from "@/lib/message-pages";
 import { usePageAnchors } from "./use-page-anchors";
 import { PageGap, PageTop } from "./page-gap";
@@ -120,19 +120,21 @@ export function MessageList({
       entry.pendingId,
     ]),
   );
+  // 아직 이력을 다시 읽지 않은 말풍선은 임시 id 라 메시지 번호를 꺼내 짝짓는다.
   const lastHeldSteer = visible
-    .map(({ turn }) => turn.id)
-    .filter((id) => typeof id === "number" && heldSteerIds.has(id))
+    .map(({ turn }) => steerMessageIdOf(turn))
+    .filter((id) => id !== null && heldSteerIds.has(id))
     .at(-1);
   const heldSteerOf = (turn: Turn): HeldSteerControl | undefined => {
+    const messageId = steerMessageIdOf(turn);
     const pendingId =
-      typeof turn.id === "number" ? heldSteerIds.get(turn.id) : undefined;
+      messageId === null ? undefined : heldSteerIds.get(messageId);
     if (pendingId === undefined || !queued) return undefined;
     return {
       pendingId,
       busy: queued.busy,
       onCancel: queued.onCancel,
-      onRelease: turn.id === lastHeldSteer ? queued.steerRelease : undefined,
+      onRelease: messageId === lastHeldSteer ? queued.steerRelease : undefined,
     };
   };
   const pendingLabel = pendingAnswerLabel(visible.map(({ turn }) => turn));

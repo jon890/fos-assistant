@@ -43,6 +43,19 @@ export function steerTurnId(messageId: number): string {
   return `steer-${messageId}`;
 }
 
+/**
+ * steer 말풍선 줄의 메시지 번호다. 저장된 줄은 그 번호, 아직 이력을 다시 읽지 않은 줄은 임시 id(`steer-<번호>`)에서 꺼낸다.
+ * 멈춘 줄의 대기 글(`messageId`)과 짝지을 때 쓴다. steer 말풍선이 아니면 null 이다
+ */
+export function steerMessageIdOf(
+  turn: Pick<Turn, "id" | "steer">,
+): number | null {
+  if (!isSteerTurn(turn)) return null;
+  if (typeof turn.id === "number") return turn.id;
+  const matched = /^steer-(\d+)$/.exec(turn.id);
+  return matched ? Number(matched[1]) : null;
+}
+
 /** 이 줄이 steer 말풍선인지 본다. */
 export function isSteerTurn(turn: Pick<Turn, "steer">): boolean {
   return turn.steer !== undefined && turn.steer !== null;
