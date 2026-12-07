@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
@@ -261,7 +262,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
             bodies.sealArgs(action, argsJson);
         }
         conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(user.id(),
-            NotificationKind.HANDOFF_REQUESTED, HandoffNeed.LOGIN.title(), "「" + ControlPlaneActions.TITLE + "」",
+            NotificationKind.HANDOFF_REQUESTED, HandoffNeed.LOGIN.title(), NoticeBody.label("「" + ControlPlaneActions.TITLE + "」"),
             new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
         new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
         return action;

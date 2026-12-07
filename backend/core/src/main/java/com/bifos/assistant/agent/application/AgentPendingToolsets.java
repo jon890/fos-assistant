@@ -1,5 +1,6 @@
 package com.bifos.assistant.agent.application;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.agent.application.dto.PendingToolsetOutcome;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
@@ -212,7 +213,7 @@ public class AgentPendingToolsets {
         String body = owner.displayName() + " 님의 「" + agent.name() + "」 에 " + labels(names) + " 를 켜지 못했어요. " + cause.reason;
         for (AppUser admin : admins(owner)) {
             notifications.notifyOnce(
-                admin.id(), NotificationKind.DEFAULT_TOOLS_PENDING, TITLE, body, null, source(agent, cause));
+                admin.id(), NotificationKind.DEFAULT_TOOLS_PENDING, TITLE, NoticeBody.label(body), null, source(agent, cause));
         }
     }
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
@@ -150,7 +151,7 @@ public class ConnectorHandoffs {
             return true;
         }
         notifications.notify(action.userId(), NotificationKind.HANDOFF_REQUESTED, HandoffNeed.LOGIN.title(),
-            "「" + titleOf(action.connectorId()) + "」", new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.get()),
+            NoticeBody.label("「" + titleOf(action.connectorId()) + "」"), new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.get()),
             action.publicId());
         if (action.status() == ActionStatus.WAITING) {
             // 주문서 채우기의 기다림은 다시 로그인 동안 전한 것으로 두었다. 이어 가기 도구가 이미 전한 줄이면 한 번 더 전해지지만 빠지는 것보다 낫다
@@ -217,7 +218,7 @@ public class ConnectorHandoffs {
                 action.userId(),
                 NotificationKind.HANDOFF_REQUESTED,
                 need.title(),
-                "「" + titleOf(action.connectorId()) + "」",
+                NoticeBody.label("「" + titleOf(action.connectorId()) + "」"),
                 new NotificationTarget(NotificationTargetType.CONVERSATION, conversation),
                 action.publicId()));
         afterCommit(action);

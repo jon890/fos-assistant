@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive.check.application;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.SourceReadSummaries;
@@ -48,6 +49,7 @@ public class CheckResultMessages {
     static final Set<String> WEB_READ_TOOLS = Set.of("web_search", "web_extract");
 
     static final String SHELL_NOTICE_BODY = "사람이 없는 실행이 실행 공간에서 명령을 실행했어요. 눌러서 실행 기록을 볼 수 있어요";
+    static final String SHELL_NOTICE_BODY_CASUAL = "사람이 없는 실행이 실행 공간에서 명령을 실행했어. 눌러서 실행 기록을 볼 수 있어";
 
     private final ExecutionToolOutcomes toolOutcomes;
     private final ConnectorToolNames toolNames;
@@ -105,7 +107,7 @@ public class CheckResultMessages {
                 run.check().userId(),
                 NotificationKind.SHELL_USED,
                 "셸 명령 " + shellCalls + "개를 실행했어요",
-                SHELL_NOTICE_BODY,
+                NoticeBody.sentence(SHELL_NOTICE_BODY, SHELL_NOTICE_BODY_CASUAL),
                 rootId == null ? null : NotificationTarget.execution(rootId),
                 policy.unattendedNoticeAt(clock.instant())));
             return null;

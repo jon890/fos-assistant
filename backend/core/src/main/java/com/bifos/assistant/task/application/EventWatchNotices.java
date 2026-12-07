@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.chat.conversation.application.ConversationPublicIdLookup;
 import com.bifos.assistant.connector.connection.application.ConnectorEventWatches;
 import com.bifos.assistant.connector.connection.domain.EventWatchState;
@@ -32,6 +33,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class EventWatchNotices {
 
     static final String FAILED_BODY = "외부 서비스 연결에서 다시 연결해 주세요";
+    static final String FAILED_BODY_CASUAL = "외부 서비스 연결에서 다시 연결해 줘";
 
     private final ProactiveQuietHours quietHours;
     private final ConnectorEventWatches watches;
@@ -65,7 +67,7 @@ public class EventWatchNotices {
                 ended.userId(),
                 NotificationKind.EVENT_CHECK_REPORTED,
                 reportTitle("", batch.noun(), batch.newCount(), ended.notifyCount()),
-                shell ? batch.sourceTitle() + "\n" + shellLine(ended.shellCalls()) : batch.sourceTitle(),
+                NoticeBody.label(shell ? batch.sourceTitle() + "\n" + shellLine(ended.shellCalls()) : batch.sourceTitle()),
                 shell ? NotificationTarget.execution(ended.rootExecutionId()) : conversation(ended.conversationId()));
         });
     }
@@ -108,7 +110,7 @@ public class EventWatchNotices {
             userId,
             NotificationKind.EVENT_CHECK_REPORTED,
             reportTitle("밤사이 ", deferred.noun(), deferred.newCount(), deferred.notifyCount()),
-            shell ? deferred.sourceTitle() + "\n" + shellLine(deferred.shellCalls()) : deferred.sourceTitle(),
+            NoticeBody.label(shell ? deferred.sourceTitle() + "\n" + shellLine(deferred.shellCalls()) : deferred.sourceTitle()),
             shell ? NotificationTarget.execution(deferred.executionId()) : conversation(deferred.conversationId()));
     }
 
@@ -135,7 +137,7 @@ public class EventWatchNotices {
             userId,
             NotificationKind.EVENT_WATCH_FAILED,
             sourceTitle + " 다시 연결이 필요해요",
-            FAILED_BODY,
+            NoticeBody.sentence(FAILED_BODY, FAILED_BODY_CASUAL),
             new NotificationTarget(NotificationTargetType.CONNECTIONS, null));
     }
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
@@ -160,7 +161,7 @@ class ServiceConnects implements ServiceConnectRequests {
             actions.saveAndFlush(action);
             bodies.sealArgs(action, args.json());
             conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(user.id(),
-                NotificationKind.HANDOFF_REQUESTED, HandoffNeed.CONNECTION.title(), "「" + owner.title() + "」",
+                NotificationKind.HANDOFF_REQUESTED, HandoffNeed.CONNECTION.title(), NoticeBody.label("「" + owner.title() + "」"),
                 new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
             new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
             return action;

@@ -1,5 +1,6 @@
 package com.bifos.assistant.notification;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -206,7 +207,7 @@ class NotificationControllerTest {
         MvcResult subscribed = subscribe();
 
         Notification created = new TransactionTemplate(transactionManager)
-            .execute(status -> service.notify(USER, NotificationKind.APPROVAL_EXPIRED, "승인 요청이 만료됐어요", "", null));
+            .execute(status -> service.notify(USER, NotificationKind.APPROVAL_EXPIRED, "승인 요청이 만료됐어요", NoticeBody.empty(), null));
         service.markAllRead(currentUser.require());
 
         matchesContract("platform").match(subscribed);

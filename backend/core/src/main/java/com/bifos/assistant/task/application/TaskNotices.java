@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.chat.conversation.application.ConversationPublicIdLookup;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.NotificationTarget;
@@ -60,7 +61,8 @@ public class TaskNotices {
                 task.ownerUserId(),
                 NotificationKind.SHELL_USED,
                 shellLine(shellCalls),
-                "예약 작업이 실행 공간에서 명령을 실행했어요. 눌러서 실행 기록을 볼 수 있어요",
+                NoticeBody.sentence("예약 작업이 실행 공간에서 명령을 실행했어요. 눌러서 실행 기록을 볼 수 있어요",
+                    "예약 작업이 실행 공간에서 명령을 실행했어. 눌러서 실행 기록을 볼 수 있어"),
                 NotificationTarget.execution(run.executionId()),
                 quietHours.unattendedNoticeAt(run.finishedAt()));
             return;
@@ -76,7 +78,7 @@ public class TaskNotices {
                         task.ownerUserId(),
                         NotificationKind.TASK_SUCCEEDED,
                         "「" + task.title() + "」 실행을 마쳤어요",
-                        shellCalls > 0 ? shellLine(shellCalls) : "",
+                        shellCalls > 0 ? NoticeBody.sentence(shellLine(shellCalls), "셸 명령 " + shellCalls + "개를 실행했어") : NoticeBody.empty(),
                         resultTarget(task, run, shellCalls));
                 }
             }
@@ -87,7 +89,7 @@ public class TaskNotices {
                         task.ownerUserId(),
                         NotificationKind.TASK_FAILED,
                         "「" + task.title() + "」 실행이 실패했어요",
-                        shellCalls > 0 ? line + "\n" + shellLine(shellCalls) : line,
+                        NoticeBody.label(shellCalls > 0 ? line + "\n" + shellLine(shellCalls) : line),
                         resultTarget(task, run, shellCalls));
                 }
             }
@@ -98,7 +100,7 @@ public class TaskNotices {
                         task.ownerUserId(),
                         NotificationKind.TASK_SKIPPED,
                         "「" + task.title() + "」 실행을 건너뛰었어요",
-                        line,
+                        NoticeBody.label(line),
                         taskTarget(task));
                 }
             }

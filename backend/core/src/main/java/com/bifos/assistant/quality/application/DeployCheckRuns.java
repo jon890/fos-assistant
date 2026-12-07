@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
@@ -142,7 +143,7 @@ public class DeployCheckRuns {
 
     /** 본문은 실패한 기능 이름만 담는다. 모델이 쓴 글과 대화 내용은 넣지 않는다. */
     private void notifyAdmins(QualityRun run, List<FeatureResult> failed) {
-        String body = failed.isEmpty() ? "확인한 기능이 없어요." : failedBody(failed);
+        NoticeBody body = failed.isEmpty() ? NoticeBody.sentence("확인한 기능이 없어요.", "확인한 기능이 없어.") : NoticeBody.label(failedBody(failed));
         NotificationTarget target = new NotificationTarget(NotificationTargetType.ADMIN_QUALITY, null);
         for (AppUser admin : users.findByGroupIdAndRole(run.groupId(), UserRole.ADMIN)) {
             if (signInPolicy.revoked(admin.email())) {

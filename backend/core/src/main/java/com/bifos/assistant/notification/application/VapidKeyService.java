@@ -1,5 +1,6 @@
 package com.bifos.assistant.notification.application;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.crypto.domain.ServerSecretRecord;
 import com.bifos.assistant.crypto.domain.ServerSecrets;
 import com.bifos.assistant.notification.application.dto.VapidStatus;
@@ -36,6 +37,7 @@ public class VapidKeyService {
 
     static final String RESET_TITLE = "알림 받기가 해제됐어요";
     static final String RESET_BODY = "설정의 「알림」 에서 기기를 다시 등록해 주세요";
+    static final String RESET_BODY_CASUAL = "설정의 「알림」 에서 기기를 다시 등록해 줘";
     static final int SUBJECT_MAX = 200;
 
     private final ServerSecrets secrets;
@@ -149,7 +151,7 @@ public class VapidKeyService {
                     userId,
                     NotificationKind.PUSH_DEVICES_RESET,
                     RESET_TITLE,
-                    RESET_BODY,
+                    NoticeBody.sentence(RESET_BODY, RESET_BODY_CASUAL),
                     new NotificationTarget(NotificationTargetType.PUSH_SETTINGS, null)));
             } catch (RuntimeException ex) {
                 // 키는 이미 바뀌었다. 알림 하나가 실패해도 나머지 사용자에게는 남긴다.

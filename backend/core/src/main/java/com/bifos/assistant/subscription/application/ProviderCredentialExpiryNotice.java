@@ -1,5 +1,6 @@
 package com.bifos.assistant.subscription.application;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
@@ -75,8 +76,8 @@ public class ProviderCredentialExpiryNotice {
             }
             ModelProviderDeclaration.Credential credential = declaration.get().credential();
             String title = declaration.get().providerLabel() + " 토큰이 곧 끝나요";
-            String body = declaration.get().providerLabel() + " 토큰이 " + credential.noticeBeforeDays()
-                + "일 뒤 끝나요. 자기 PC 에서 새로 만들어 넣어 주세요.";
+            String label = declaration.get().providerLabel() + " 토큰이 " + credential.noticeBeforeDays();
+            NoticeBody body = NoticeBody.sentence(label + "일 뒤 끝나요. 자기 PC 에서 새로 만들어 넣어 주세요.", label + "일 뒤 끝나. 자기 PC 에서 새로 만들어 넣어 줘.");
             if (store.markExpiryNoticed(userId, item.provider(), item.revision(), title, body)) {
                 log.info("개인 구독 토큰의 만료 미리 알림을 남겼다 user={} provider={}", userId, item.provider());
             }

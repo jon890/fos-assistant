@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
@@ -65,7 +66,7 @@ public class ConnectorActionSignals {
                 action.userId(),
                 NotificationKind.APPROVAL_REQUESTED,
                 APPROVAL_REQUESTED_TITLE,
-                "「" + toolTitle + "」",
+                NoticeBody.label("「" + toolTitle + "」"),
                 new NotificationTarget(NotificationTargetType.CONVERSATION, conversationId),
                 action.publicId()));
     }
@@ -92,7 +93,7 @@ public class ConnectorActionSignals {
                 action.userId(),
                 NotificationKind.APPROVAL_EXPIRED,
                 APPROVAL_EXPIRED_TITLE,
-                "「" + toolTitle + "」",
+                NoticeBody.label("「" + toolTitle + "」"),
                 new NotificationTarget(NotificationTargetType.CONVERSATION, conversationId)));
     }
 

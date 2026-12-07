@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -445,7 +446,7 @@ public class DelegatedAsks implements WaitingAsksSource {
         conversations.findById(execution.conversationId()).ifPresent(conversation -> {
             String title = agents.findById(execution.agentId()).map(Agent::name).orElse("맡은 에이전트");
             notifications.notifyOnce(execution.userId(), NotificationKind.DELEGATED_QUESTION, title,
-                content.questions().getFirst().title(), new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.publicId()),
+                NoticeBody.model(content.questions().getFirst().title()), new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.publicId()),
                 DeferredAskNotices.individualSource(execution.id()));
             asks.markNotified(execution.id(), now);
         });

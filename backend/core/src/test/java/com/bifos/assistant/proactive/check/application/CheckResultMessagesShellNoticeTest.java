@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive.check.application;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -66,7 +67,7 @@ class CheckResultMessagesShellNoticeTest {
 
         messages.notifyShellUseOnly(run);
 
-        verify(notifications).notifyAt(eq(1L), eq(NotificationKind.SHELL_USED), contains("2"), anyString(),
+        verify(notifications).notifyAt(eq(1L), eq(NotificationKind.SHELL_USED), contains("2"), any(NoticeBody.class),
             eq(NotificationTarget.execution(7L)), eq(NOW));
     }
 
@@ -78,7 +79,7 @@ class CheckResultMessagesShellNoticeTest {
 
         messages.notifyShellUseOnly(run);
 
-        verify(notifications, never()).notifyAt(anyLong(), any(), anyString(), anyString(), any(), any());
+        verify(notifications, never()).notifyAt(anyLong(), any(), anyString(), any(NoticeBody.class), any(), any());
     }
 
 
@@ -90,7 +91,7 @@ class CheckResultMessagesShellNoticeTest {
 
         messages.notifyShellUseOnly(run);
 
-        verify(notifications).notifyAt(eq(1L), eq(NotificationKind.SHELL_USED), contains("3"), anyString(),
+        verify(notifications).notifyAt(eq(1L), eq(NotificationKind.SHELL_USED), contains("3"), any(NoticeBody.class),
             eq(NotificationTarget.execution(7L)), eq(morning));
     }
 
@@ -102,6 +103,6 @@ class CheckResultMessagesShellNoticeTest {
 
         messages.notifyShellUseOnly(run);
 
-        verify(notifications, never()).notifyAt(anyLong(), any(), anyString(), anyString(), any(), any());
+        verify(notifications, never()).notifyAt(anyLong(), any(), anyString(), any(NoticeBody.class), any(), any());
     }
 }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
@@ -264,7 +265,7 @@ class ConnectorFinancialApproval {
             return;
         }
         conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(action.userId(),
-            NotificationKind.HANDOFF_REQUESTED, need.title(), "「" + connectorTitle + "」",
+            NotificationKind.HANDOFF_REQUESTED, need.title(), NoticeBody.label("「" + connectorTitle + "」"),
             new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
     }
 

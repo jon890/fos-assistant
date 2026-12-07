@@ -1,5 +1,7 @@
 package com.bifos.assistant.notification;
 
+import com.bifos.assistant.notification.domain.NoticeVoice;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -98,7 +100,7 @@ class NotificationServiceTest {
     void deferredNotificationAppearsOnlyAfterRelease() {
         Instant due = Instant.now().plusSeconds(3600);
         Notification saved = transactions.execute(status -> service.notifyAt(
-            ALICE, NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", "본문", NotificationTarget.execution(77L), due));
+            ALICE, NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", NoticeBody.label("본문"), NotificationTarget.execution(77L), due));
 
         assertThat(aliceEvents).as("저장할 때 사건").isEmpty();
         assertThat(service.unreadCount(ALICE)).isZero();
@@ -129,7 +131,7 @@ class NotificationServiceTest {
                 ALICE,
                 NotificationKind.APPROVAL_REQUESTED,
                 "승인을 기다리는 요청이 있어요",
-                "「메모 쓰기」",
+                NoticeBody.label("「메모 쓰기」"),
                 new NotificationTarget(NotificationTargetType.CONVERSATION, UUID.randomUUID()));
             seenBeforeCommit.addAll(aliceEvents);
             return row;
@@ -149,10 +151,10 @@ class NotificationServiceTest {
     @DisplayName("두 트랜잭션이 겹쳐 차례로 커밋하면 나중에 커밋한 쪽의 사건이 두 알림을 모두 센 2 를 싣는다")
     void laterCommitCountsBothWhenTransactionsOverlap() {
         Notification first = transactions.execute(status -> {
-            Notification row = service.notify(ALICE, NotificationKind.APPROVAL_REQUESTED, "먼저 연 쪽", "", null);
+            Notification row = service.notify(ALICE, NotificationKind.APPROVAL_REQUESTED, "먼저 연 쪽", NoticeBody.empty(), null);
             // 먼저 연 트랜잭션이 커밋하기 전에 다른 스레드의 트랜잭션이 알림을 만들고 먼저 커밋한다.
             CompletableFuture.runAsync(() -> transactions.executeWithoutResult(
-                inner -> service.notify(ALICE, NotificationKind.APPROVAL_REQUESTED, "나중에 연 쪽", "", null)))
+                inner -> service.notify(ALICE, NotificationKind.APPROVAL_REQUESTED, "나중에 연 쪽", NoticeBody.empty(), null)))
                 .orTimeout(10, TimeUnit.SECONDS)
                 .join();
             return row;
@@ -168,7 +170,7 @@ class NotificationServiceTest {
     @DisplayName("트랜잭션이 되돌아가면 알림도 사건도 남지 않는다")
     void rolledBackTransactionLeavesNoRowAndNoEvent() {
         transactions.executeWithoutResult(status -> {
-            service.notify(ALICE, NotificationKind.APPROVAL_EXPIRED, "승인 요청이 만료됐어요", "", null);
+            service.notify(ALICE, NotificationKind.APPROVAL_EXPIRED, "승인 요청이 만료됐어요", NoticeBody.empty(), null);
             status.setRollbackOnly();
         });
 
@@ -180,7 +182,7 @@ class NotificationServiceTest {
     @Test
     @DisplayName("트랜잭션 밖에서 알림을 만들면 실패하고 줄을 남기지 않는다")
     void notifyOutsideTransactionFails() {
-        assertThatThrownBy(() -> service.notify(ALICE, NotificationKind.APPROVAL_EXPIRED, "제목", "", null))
+        assertThatThrownBy(() -> service.notify(ALICE, NotificationKind.APPROVAL_EXPIRED, "제목", NoticeBody.empty(), null))
             .isInstanceOf(IllegalTransactionStateException.class);
 
         assertThat(notifications.findAll()).isEmpty();
@@ -190,7 +192,7 @@ class NotificationServiceTest {
     @Test
     @DisplayName("201자 제목과 501자 본문은 칸 길이인 200자와 500자로 잘려 저장된다")
     void clipsTitleAndBodyToColumnLength() {
-        transactions.executeWithoutResult(status -> service.notify(ALICE, NotificationKind.APPROVAL_REQUESTED, "가".repeat(201), "나".repeat(501), null));
+        transactions.executeWithoutResult(status -> service.notify(ALICE, NotificationKind.APPROVAL_REQUESTED, "가".repeat(201), NoticeBody.label("나".repeat(501)), null));
 
         Notification stored = notifications.findAll().getFirst();
         assertThat(stored.title()).isEqualTo("가".repeat(200));
@@ -278,11 +280,11 @@ class NotificationServiceTest {
         // Linux 의 시스템 시계는 나노초까지 주지만 칸은 DATETIME(6) 이다. 그 시계를 고정해 macOS 에서도 재현한다.
         Instant nanos = Instant.parse("2026-10-01T00:00:00.123456789Z");
         contextClock.set(nanos);
-        NotificationService nanoService = new NotificationService(notifications, hub, Clock.fixed(nanos, ZoneOffset.UTC), transactionManager, events);
+        NotificationService nanoService = new NotificationService(notifications, hub, Clock.fixed(nanos, ZoneOffset.UTC), transactionManager, events, userId -> NoticeVoice.DEFAULT);
         Instant micros = Instant.parse("2026-10-01T00:00:00.123456Z");
 
         Notification created = transactions.execute(
-            status -> nanoService.notify(ALICE, NotificationKind.APPROVAL_REQUESTED, "제목", "본문", null));
+            status -> nanoService.notify(ALICE, NotificationKind.APPROVAL_REQUESTED, "제목", NoticeBody.label("본문"), null));
         Instant readAt = transactions
             .execute(status -> nanoService.markRead(alice(), created.publicId()))
             .readAt();

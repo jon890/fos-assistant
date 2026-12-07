@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.connection.config.ConnectorBindingProperties;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
@@ -92,7 +93,7 @@ public class ConnectorBindingAlerts {
         NotificationTarget target = new NotificationTarget(NotificationTargetType.ADMIN_CONNECTIONS, null);
         for (AppUser admin : users.findByGroupIdAndRole(owner.groupId(), UserRole.ADMIN)) {
             if (!access.revoked(admin.email())) {
-                notifications.notify(admin.id(), NotificationKind.CONNECTOR_REINSTALLED, TITLE, body, target);
+                notifications.notify(admin.id(), NotificationKind.CONNECTOR_REINSTALLED, TITLE, NoticeBody.label(body), target);
             }
         }
         return true;
