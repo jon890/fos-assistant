@@ -243,7 +243,7 @@ public class BriefingResume {
             return null;
         }
         String text = texts.ofMessages(named.questionConversationId(), List.of(named.questionMessageId())).get(named.questionMessageId());
-        return BriefingStops.firstLine(text, NAME_LIMIT);
+        return BriefingStopTypes.firstLine(text, NAME_LIMIT);
     }
 
 
