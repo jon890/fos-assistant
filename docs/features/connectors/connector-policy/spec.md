@@ -4,6 +4,8 @@
 
 구현을 마친 변경의 기록이며 지금 동작은 기능 파일 [`connector-policy.md`](README.md) 가 갖는다.
 
+개정(2026-12-07, [작업 트리 스펙](../../agent/work-tree/spec.md) DECISION17): 같은 확인 API(`POST /api/v1/connector-actions/{actionId}/acknowledge`)가 시스템이 실행하지 못하고 닫은 승인(`REJECTED` 이고 까닭이 `not_executable`, `hidden_args`, `connection_changed`, `policy_denied`)의 "닫기" 도 받는다. 상태는 `REJECTED` 그대로이고 확인 시각만 남는다. 그 밖의 거절 줄은 지금처럼 거절한다.
+
 ## 목표
 
 실행했지만 결과를 모르는(`UNKNOWN`) 승인 카드를, 사용자가 그 서비스에서 직접 확인한 뒤 「확인했어요」 로 닫을 수 있다.

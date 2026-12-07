@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 시나리오 정의 파일 하나다(docs/features/admin/scenario-checks/README.md 의 "정의 파일"). 새 흐름은 파일을 더해 만들고 실행기를 고치지 않는다.
+ * 시나리오 정의 파일 하나다(docs/features/admin/scenario-checks/flow.md 의 "정의 파일"). 새 흐름은 파일을 더해 만들고 실행기를 고치지 않는다.
  *
  * <p>지원하는 행동은 말 보내기와 카드 누르기뿐이다. 임의 주소나 명령을 받지 않는다.
  *

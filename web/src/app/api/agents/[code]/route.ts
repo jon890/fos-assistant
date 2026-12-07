@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { AGENT_CODE_PATTERN } from "@/lib/agent";
 import { errorResponse } from "@/lib/api-response";
 
@@ -15,8 +15,8 @@ export async function DELETE(
       400,
     );
   }
-  const result = await callControlPlane(`/api/v1/agents/${code}`, {
-    method: "DELETE",
+  const result = await callContract("delete", "/api/v1/agents/{code}", {
+    params: { code },
   });
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);

@@ -157,7 +157,7 @@ export function WorkspaceEntryList({
   onDelete,
 }: {
   path: string;
-  entries: WorkspaceEntry[];
+  entries: readonly WorkspaceEntry[];
   nextCursor: string | null;
   hasPrevious: boolean;
   busy: boolean;

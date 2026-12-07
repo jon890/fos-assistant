@@ -368,7 +368,7 @@ turn 이 바꾸는 칸은 `hermes_session_id` 와 `updated_at` 뿐이므로 그 
 ### 대화의 모델 선택
 
 대화는 모델 단계를 고르고 그룹 설정이 그 단계의 모델과 강도를 정한다([ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md)).
-그룹의 모델 숨김은 [ADR-20261204 / group-model-visibility](../../../../backend/docs/adr/ADR-20261204-group-model-visibility.md)에 기록했다. 실행할 모델을 고르는 순서는 [`docs/features/admin/model-usage/README.md`](../../admin/model-usage/README.md) 의 "모델 선택" 에 있다.
+그룹의 모델 숨김은 [ADR-20261204 / group-model-visibility](../../../../backend/docs/adr/ADR-20261204-group-model-visibility.md)에 기록했다. 실행할 모델을 고르는 순서는 [`docs/features/admin/model-usage/flow.md`](../../admin/model-usage/flow.md) 의 "모델 선택" 에 있다.
 
 `ModelOptionsService` 는 `GET {profile}/api/model/options` 의 목록을 profile 마다 `assistant.chat.model-options-ttl` 동안 들고 있는다.
 다시 읽다 Hermes 가 답하지 못하면 옛 목록을 돌려주고 다음 다시 읽기를 잠시 미룬다. 미루지 않으면 실행마다 목록 읽기의 timeout 까지 기다린다.
@@ -625,7 +625,7 @@ turn 이 중지로 끝나면 `ChatTurnStopper` 가 `TurnCancellation.markStopped
 이전 프로세스가 남긴 `RUNNING` 실행을 Hermes 에 물어 정하고, 도는 실행에는 다시 붙는다.
 Hermes 의 답마다 적는 상태와 `error_code`, 기다리는 상한, 서버 한 대 전제는 [ADR-061](../../../../backend/docs/adr/ADR-061-control-plane-이-다시-뜨면-남은-실행의-상태를-hermes-에-물어-정하고-아직-도는-실행에는-다시-붙는다.md) 이 갖는다.
 Hermes 의 실행 조회가 무엇을 얼마 동안 답하는지는 [`hermes/docs/contract/runs-api.md`](../../../../hermes/docs/contract/runs-api.md#실행-조회가-답하는-기간) 의 "실행 조회가 답하는 기간" 이 갖는다.
-`RUNNING` 으로 남은 예약 발화(`task_run`)는 다시 돌리지 않고 닫는다([`docs/features/proactive/schedule/README.md`](../../proactive/schedule/README.md) 의 「기동할 때」).
+`RUNNING` 으로 남은 예약 발화(`task_run`)는 다시 돌리지 않고 닫는다([`docs/features/proactive/schedule/flow.md`](../../proactive/schedule/flow.md) 의 "기동할 때").
 `RestartReconciler` 가 정하고 `RecoveredRunRecorder` 가 적는다. 켜고 끄는 값과 기다리는 상한은 `RestartReconcileProperties` 가 갖는다.
 배포 중 받지 않기가 열린 채 뜨면 그 상태로 시작한다. 끊길 일이 없다고 답한 받지 않기면 기동 뒤 깨우기(`NextTurnDispatcher.dispatchAfterStartup`)가 대화를 열지 않고, 받지 않기가 풀릴 때 같은 깨우기를 다시 한다([무중단 배포 설계](../../platform/zero-downtime-deploy/design.md)).
 
@@ -645,7 +645,7 @@ Hermes 의 실행 조회가 무엇을 얼마 동안 답하는지는 [`hermes/doc
 
 | 실행 | 판정 | 끝났을 때 적는 것 | 아직 돌 때 |
 | --- | --- | --- | --- |
-| 대화 turn | 부모가 없고 대화가 있다 | 실행 줄, `ASSISTANT` 메시지, 대화의 session. 에이전트가 대화의 에이전트와 다른 `@` 맡김 turn 은 새 session 으로 돌았으므로 대화의 session 을 적지 않는다. `RecoveredAnswerGuard` 가 답 대신 알림 줄을 정하면 그 줄만 남긴다. 먼저 살펴보기 turn 이 그렇다([`docs/features/proactive/proactive/README.md`](../../proactive/proactive/README.md) 의 「끝날 때」). 그 실행이 시작한 뒤 대화 폴더에 생긴 HTML 을 답에 묶는다. 대화 단위 SSE 로 `done`, `stopped`, `error` 가운데 하나를 낸다 | 다시 붙는다. 그 대화의 turn 잠금을 쥔다 |
+| 대화 turn | 부모가 없고 대화가 있다 | 실행 줄, `ASSISTANT` 메시지, 대화의 session. 에이전트가 대화의 에이전트와 다른 `@` 맡김 turn 은 새 session 으로 돌았으므로 대화의 session 을 적지 않는다. `RecoveredAnswerGuard` 가 답 대신 알림 줄을 정하면 그 줄만 남긴다. 먼저 살펴보기 turn 이 그렇다([`docs/features/proactive/proactive/flow.md`](../../proactive/proactive/flow.md) 의 "끝날 때"). 그 실행이 시작한 뒤 대화 폴더에 생긴 HTML 을 답에 묶는다. 대화 단위 SSE 로 `done`, `stopped`, `error` 가운데 하나를 낸다 | 다시 붙는다. 그 대화의 turn 잠금을 쥔다 |
 | 위임 실행 | `delegation_key` 가 있다 | 실행 줄과 `output_text` 와 끝 사건. `DelegationFinished` 를 낸다 | 다시 붙는다. 잠금은 잡지 않는다 |
 | 그 밖의 실행(추천 질문, 과거 Memory 제안) | 위 두 경우가 아니다 | 실행 줄과 끝 사건만 적는다. 답은 쓰지 않는다 | 다시 붙는다. 잠금은 잡지 않는다 |
 

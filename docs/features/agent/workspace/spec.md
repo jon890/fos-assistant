@@ -155,6 +155,6 @@ PR1 은 운영 코드가 PR 크기 상한(`scripts/pr/pr-size.mjs`)을 넘어 �
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | DECISION6, DECISION9, DECISION10, DECISION13 | domain-policy | 보관함을 "내 파일" 한곳으로 삼고 대상과 상한을 넓히며 자동 보관 설정을 없애는 선택을 [ADR-20261101 / artifact-vault](../../../adr/ADR-20261101-artifact-vault.md) 에 이을지 새 ADR 로 둘지는 기술 설계가 정한다 | [`workspace.md`](flow.md) 의 "보관한 결과물" |
-| DECISION11, DECISION22, DECISION26 | domain-policy | 에이전트가 「내 파일」 에 넣고 찾는 도구와 그 권한을 기술 설계가 새 ADR 로 남긴다 | [`mcp.md`](../../platform/mcp/README.md) 의 도구 절 |
+| DECISION11, DECISION22, DECISION26 | domain-policy | 에이전트가 "내 파일" 에 넣고 찾는 도구와 그 권한을 기술 설계가 새 ADR 로 남긴다 | [`mcp.md`](../../platform/mcp/flow.md) 의 도구 절 |
 | DECISION19 | domain-policy | 답 아래에 「내 파일」 의 파일을 가리키는 줄을 두는 선택을 [ADR-027](../../../adr/ADR-027-에이전트가-만든-html-은-대화별-폴더에-두고-스크립트-없이-보인다.md) 에 이을지는 기술 설계가 정한다 | [`attachment.md`](../../chat/attachment/README.md) 의 「결과물 파일」 |
 | DECISION47 | 링크로 연 사진이 처음 읽은 한 쪽에 없을 때 | 그 한 장만 보기. 앞뒤 단추와 밀기가 없고, 닫으면 사진 탭의 최신 사진부터 보인다 | 사용자 2026-12-07 | 찾을 때까지 쪽을 읽으면 오래된 사진에서 요청이 수십 번 나가고, 그 번호를 기준으로 다시 읽으면 더 새 사진이 목록에서 빠진다. 링크는 그 사진 하나를 보려고 들어오는 길이다 |

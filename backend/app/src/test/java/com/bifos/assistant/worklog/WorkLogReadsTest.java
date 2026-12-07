@@ -32,6 +32,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @BackendIntegrationTest
 class WorkLogReadsTest {
     private static final Instant FROM = Instant.parse("2026-11-27T15:00:00Z");
+    /** 범위 끝 순간이다. 이 순간에 결과가 찬 줄은 들지 않는다. */
+    private static final Instant TO = FROM.plusSeconds(7 * 86400);
 
     @Autowired
     JdbcTemplate jdbc;
@@ -86,7 +88,7 @@ class WorkLogReadsTest {
 
 
     @Test
-    @DisplayName("결과가 범위 안에 찬 쓰기, 보내기, 화면 조작만 나오고 셸, 비밀값, 확인 중, 범위 앞, 남의 줄은 빠진다")
+    @DisplayName("결과가 범위 안에 찬 쓰기, 보내기, 화면 조작만 나오고 셸, 비밀값, 확인 중, 범위 앞, 범위 끝 순간, 남의 줄은 빠진다")
     void onlySettledWrites() {
         AgentExecution execution = run(FROM.plusSeconds(10));
         fixture.workLog(execution, room.publicId(), "WRITE", "w1", "Notion 에 쓰기를 했다", "DONE", FROM.plusSeconds(20));
@@ -101,8 +103,9 @@ class WorkLogReadsTest {
         AgentExecution foreign = fixture.root(stranger, strangerAgent, fixture.room(stranger, strangerAgent, FROM), FROM.plusSeconds(5),
             FROM.plusSeconds(6), ExecutionStatus.SUCCEEDED);
         fixture.workLog(foreign, null, "WRITE", "w8", "남의 쓰기", "DONE", FROM.plusSeconds(20));
+        fixture.workLog(execution, room.publicId(), "WRITE", "w9", "범위 끝에 찬 쓰기", "DONE", TO);
 
-        assertThat(reads.settledWrites(owner.id(), FROM))
+        assertThat(reads.settledWrites(owner.id(), FROM, TO))
             .extracting(SettledWorkLog::summary, SettledWorkLog::kind, SettledWorkLog::result, SettledWorkLog::executionId,
                 SettledWorkLog::conversationPublicId)
             .containsExactly(

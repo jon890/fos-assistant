@@ -185,18 +185,19 @@ class ConnectorActionApproval {
 
 
     /**
-     * 결과를 모르는 줄을 주인이 확인했다고 적는다(docs/features/connectors/connector-policy/spec.md 의 REQ2, REQ5). 상태는 {@code UNKNOWN} 그대로라 그 상태로
-     * 줄을 고르는 같은 의도 차단과 재시도 식별자 판정은 바뀌지 않는다. 이미 확인한 줄은 처음 시각을 둔다.
+     * 결과를 모르는 줄이나 시스템이 실행하지 못하고 닫은 줄을 주인이 확인했다고 적는다(docs/features/connectors/connector-policy/spec.md 의 REQ2, REQ5,
+     * docs/features/agent/work-tree/design.md 의 「실행하지 못한 승인」). 상태는 그대로라 그 상태로 줄을 고르는 같은 의도 차단과 재시도 식별자 판정은 바뀌지
+     * 않는다. 이미 확인한 줄은 처음 시각을 둔다.
      */
     ConnectorActionView acknowledge(CurrentUser user, UUID actionId) {
         ConnectorAction acknowledged = transactions.execute(status -> {
             ConnectorAction action = actions.findByPublicIdForUpdate(actionId)
                 .filter(found -> found.userId().equals(user.id()))
                 .orElseThrow(ConnectorActionDetails::notFound);
-            if (action.status() != ActionStatus.UNKNOWN) {
+            if (action.status() != ActionStatus.UNKNOWN && !ConnectorAction.unexecuted(action.status(), action.errorCode())) {
                 throw notPending();
             }
-            actions.acknowledge(action.id(), now());
+            actions.acknowledge(action.id(), action.status(), now());
             return actions.findById(action.id()).orElseThrow(ConnectorActionDetails::notFound);
         });
         signals.publish(acknowledged);
@@ -248,7 +249,7 @@ class ConnectorActionApproval {
         Optional<ToolPolicyDecision> decision = binding.flatMap(
             found -> manifest.map(declared -> redecide(found, declared, action, readOnlyMarked)));
         if (decision.isEmpty() || decision.get().decision() == ActionDecision.DENIED) {
-            action.refuse(ConnectorAction.NOT_EXECUTABLE, now);
+            action.refuse(decision.map(found -> ConnectorAction.refusalOf(found.denyReason())).orElse(ConnectorAction.NOT_EXECUTABLE), now);
             return Approval.refused(actions.save(action));
         }
         // 실행 직전에 작업 기록을 남긴다. 기록하지 못하면 승인 카드는 기다리는 상태로 남는다.

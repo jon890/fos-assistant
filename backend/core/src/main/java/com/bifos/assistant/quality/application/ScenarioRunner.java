@@ -46,7 +46,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 시나리오 한 번을 끝까지 돌린다(docs/features/admin/scenario-checks/README.md 의 "실행 한 번의 흐름").
+ * 시나리오 한 번을 끝까지 돌린다(docs/features/admin/scenario-checks/flow.md 의 "실행 한 번의 흐름").
  *
  * <p>평가 전용 사용자의 새 대화 하나에서 단계를 정의 순서대로 돌린다. 말은 사람이 보낸 질문과 같은 {@link ChatService#send} 길로 보내고, 카드는 웹의
  * 단추가 부르는 서비스로 누른다. 답의 뜻은 도구 없는 모델 호출 한 번으로 판정한다. 단계가 통과하지 못하면 남은 단계는 보내지 않는다. 마지막 답이 맞아도 앞 단계의 실패는 실패다. 카드를 다시 누르지 않는다.

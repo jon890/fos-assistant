@@ -6,6 +6,7 @@ import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
 import { toolText } from "../../src/lib/connector-tool-text.ts";
 import * as connection from "../../packages/shared/src/lib/connection.ts";
+import * as connectionBlock from "../../packages/shared/src/lib/agent-connections-block.ts";
 import * as connectionRelease from "../../packages/shared/src/lib/connection-release.ts";
 import * as connectionOAuth from "../../packages/shared/src/lib/connection-oauth.ts";
 import * as connectionStart from "../../src/lib/connection-start.ts";
@@ -55,6 +56,7 @@ async function getCatalog(items: unknown[]): Promise<Response> {
         return { ok: true, status: 200, data: items };
       },
     },
+    "@/lib/agent-connections-block": connectionBlock,
     "@/lib/connection": connection,
     "@/lib/connection-release": connectionRelease,
     "@/lib/connection-oauth": connectionOAuth,

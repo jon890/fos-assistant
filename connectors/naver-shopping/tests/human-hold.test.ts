@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { HUMAN_HELD_CLOSE } from "../src/cdp.ts";
 import { SEARCH_STATE } from "../src/expressions.ts";
-import { toolFailure } from "../src/errors.ts";
+import { ToolError, toolFailure } from "../src/errors.ts";
 import { forgetLeftTabs, readInTab } from "../src/tab.ts";
 
 /**
@@ -109,4 +109,17 @@ test("붙은 연결을 중계가 4423 으로 닫으면 그 탭을 남기고 탭�
     },
   ).catch(() => {});
   expect(gateway.http).toContain("GET /json/close/TAB1");
+});
+
+test("화면으로 이어 가라는 우회 안내는 다시 시도하는 횟수를 적지 않고 브라우저 공통 요령을 읽으라고 한다", () => {
+  const result = toolFailure(
+    new ToolError("NAVER_SHOPPING_SEARCH_READ_FAILED", null, null, {
+      viewport_width: 780,
+      narrow_layout: true,
+    }),
+  );
+  const body = JSON.parse(result.content[0]!.text) as { message?: string };
+  expect(body.message).toContain("브라우저 공통 요령");
+  expect(body.message).not.toMatch(/[0-9]번까지|최대 [0-9]/);
+  expect(body.message).toContain("결제는 정해진 절차를 따른다");
 });

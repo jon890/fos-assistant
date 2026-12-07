@@ -5,6 +5,12 @@ import java.util.List;
 /** 사이트 원문에서 해석한 메타데이터와 절이다. */
 public record Playbook(String site, String title, List<String> domains, String connector, List<Section> sections) {
 
+    /** 사이트가 아닌 브라우저 공통 요령인가. */
+    public boolean common() {
+        return PlaybookFormat.common(site);
+    }
+
+
     public record Section(String key, String title, String file, String body) {
     }
 }

@@ -163,7 +163,7 @@ flowchart TD
 - **관리자 등급**: 격리 장치가 없어 다른 사용자의 데이터나 운영자 계정에 닿는 도구다. 지난 대화 찾기, 집 기기, Spotify, Discord, 브라우저, 컴퓨터 조작, 소리 내어 읽기, 예약 실행이다. `MEMBER` 의 도구 절에는 누를 수 없는 항목으로 보이고 "다른 사람의 데이터에 닿아 관리자만 켤 수 있어요" 가 붙는다
 
 **새로 만드는 모든 에이전트는 운영 설정 `assistant.people.default-toolsets` 의 도구를 켠 채 만들어진다.** 첫 로그인의 기본 비서, 사용자가 만든 에이전트, 관리자 등록이 커밋 뒤 요청 밖에서 켜고, 플러그인 전문 에이전트는 연결을 붙이기 전에 같은 목록의 도구를 켠다(`AgentDefaultToolsets`). 기본값은 주인 등급 도구 전체다. 운영 설정에서 빠진 셸, 파일, 코드 실행은 서버가 채운다. 운영자는 나머지 도구를 목록에서 뺄 수 있다. 실행 공간을 쓸 수 없으면 그 공간을 쓰는 도구를 빼고 만들기를 마친다.
-첫 로그인의 기본 도구는 [`docs/features/platform/users/README.md`](../../platform/users/README.md) 의 "첫 에이전트의 기본 도구" 가 갖는다.
+첫 로그인의 기본 도구는 [`docs/features/platform/users/flow.md`](../../platform/users/flow.md) 의 "첫 에이전트의 기본 도구" 가 갖는다.
 기존 비공개 에이전트에는 PR1 배포 때 마이그레이션이 다시 시도 칸(`pending_default_toolsets`)에 셸, 파일, 코드 실행, 그림 만들기, 동영상 만들기를 한 번 더하고 5분 주기 작업이 켠다. 비밀값 요청 스킬이 있으면 셸 계열만 알리지 않고 건너뛴다.
 기존 그룹 공개 에이전트(주인이 없는 것 포함)에는 PR2 배포 때 같은 칸에 셸, 파일, 코드 실행만 한 번 더한다. 다시 시도 작업은 그룹 공개 에이전트에서 기다리는 사진 계열은 켜지 않고 버린다.
 기본 비서의 "그림 만들기" 를 Control Plane 이 스스로 켜고 다시 시도하는 규칙은 [비서가 만든 이미지](../../chat/generated-image/README.md) 의 "기본 비서에 켜기" 가 갖는다.
@@ -250,7 +250,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 
 ## 다른 에이전트에게 맡기기
 
-요청자를 정하는 앞부분과 하위 에이전트 session 등록은 [`docs/features/platform/mcp/README.md`](../../platform/mcp/README.md#mcp-호출의-요청자를-정할-때) 의 "MCP 호출의 요청자를 정할 때" 가 갖는다.
+요청자를 정하는 앞부분과 하위 에이전트 session 등록은 [`docs/features/platform/mcp/flow.md`](../../platform/mcp/flow.md#mcp-호출의-요청자를-정할-때) 의 "MCP 호출의 요청자를 정할 때" 가 갖는다.
 하위 에이전트가 `agent_delegate` 를 부르면 새 FOS 자식의 부모는 그 하위 에이전트의 origin 실행이다. 하위 에이전트 몫의 실행 줄은 만들지 않는다.
 결정은 [ADR-20261204 / agent-delegate-tools](../../../adr/ADR-20261204-agent-delegate-tools.md), [ADR-031](../../../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md), [ADR-032](../../../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) 에 있다. 조회와 중지의 권한 판정은 `AgentDelegationService` 한 곳이 갖는다.
 
@@ -309,7 +309,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 | `agent_stop` 이 끝난 실행에 오거나 멈추기와 끝나기가 겹친다 | 먼저 적힌 쪽이 남고 끝난 상태를 그대로 돌려준다. 멈춘 실행이 그때까지 받은 답은 `CANCELLED` 와 같은 저장에서 적는다 |
 | 멈춘 실행이 다시 맡긴 실행이 있다 | 그 실행은 멈추지 않는다. 멈춘 실행이 origin 인 Hermes 하위 에이전트의 MCP 호출은 거절된다([ADR-037](../../../../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md)) |
 | 사용자가 그 turn 을 중지한다 | turn 이 도는 동안 맡긴 자식은 run 번호가 붙을 때 그 turn 에 붙어 함께 멈춘다. turn 이 끝난 뒤 맡긴 자식은 `agent_stop` 으로만 멈춘다. 자식은 Hermes 가 turn 의 중지를 받아 확정된 뒤에만 `CANCELLED` 로 적힌다 |
-| 먼저 살펴보기가 끝난다 | 그 트리의 위임 결과를 전했다고 적고 도는 위임 자식을 멈춘다([`docs/features/proactive/proactive/README.md`](../../proactive/proactive/README.md) 의 "끝날 때") |
+| 먼저 살펴보기가 끝난다 | 그 트리의 위임 결과를 전했다고 적고 도는 위임 자식을 멈춘다([`docs/features/proactive/proactive/flow.md`](../../proactive/proactive/flow.md) 의 "끝날 때") |
 | 서버가 다시 뜬다 | 도는 위임 실행은 기동 정리가 Hermes 에 물어 정하고, 아직 돌면 다시 붙어 결과를 적는다([`docs/features/chat/chat/README.md`](../../chat/chat/README.md) 의 "기동할 때 남은 실행 정리") |
 
 ### 위임 결과로 부모 대화를 깨우기

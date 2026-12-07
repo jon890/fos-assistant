@@ -44,15 +44,18 @@ class FinishedWorkControllerTest {
     @DisplayName("웹 토큰의 사용자로 읽고 약속한 칸과 날짜 꼴을 낸다")
     void returnsContractFields() throws Exception {
         when(currentUser.require()).thenReturn(MEMBER);
-        when(service.list(MEMBER)).thenReturn(new FinishedWorkView(LocalDate.parse("2026-12-04"), LocalDate.parse("2026-11-28"), List.of(
-            new FinishedItem("task:42", FinishedKind.TASK, FinishedState.DONE, Instant.parse("2026-12-04T01:00:00Z"),
-                LocalDate.parse("2026-12-04"), null, new AgentLabel("shop", "쇼핑 도우미", null, null),
-                FinishedDetail.task("찾았어요.", null, List.of()), new ChatPlace(ROOM, 41L, null, "task:42")))));
+        when(service.list(MEMBER, null)).thenReturn(new FinishedWorkView(LocalDate.parse("2026-12-04"), LocalDate.parse("2026-11-28"),
+            LocalDate.parse("2026-12-04"), true, List.of(
+                new FinishedItem("task:42", FinishedKind.TASK, FinishedState.DONE, Instant.parse("2026-12-04T01:00:00Z"),
+                    LocalDate.parse("2026-12-04"), null, new AgentLabel("shop", "쇼핑 도우미", null, null),
+                    FinishedDetail.task("찾았어요.", null, List.of()), new ChatPlace(ROOM, 41L, null, "task:42")))));
 
         mvc.perform(get("/api/v1/finished-work"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.today").value("2026-12-04"))
             .andExpect(jsonPath("$.from").value("2026-11-28"))
+            .andExpect(jsonPath("$.to").value("2026-12-04"))
+            .andExpect(jsonPath("$.earlier").value(true))
             .andExpect(jsonPath("$.items[0].key").value("task:42"))
             .andExpect(jsonPath("$.items[0].kind").value("TASK"))
             .andExpect(jsonPath("$.items[0].state").value("DONE"))
@@ -63,6 +66,23 @@ class FinishedWorkControllerTest {
             .andExpect(jsonPath("$.items[0].chat.conversationId").value(ROOM.toString()))
             .andExpect(jsonPath("$.items[0].chat.executionId").value(41))
             .andExpect(jsonPath("$.items[0].chat.card").value("task:42"));
-        verify(service).list(MEMBER);
+        verify(service).list(MEMBER, null);
+    }
+
+
+    @Test
+    @DisplayName("before 는 YYYY-MM-DD 날짜로 서비스에 넘기고, 날짜 꼴이 아니면 400 이다")
+    void passesBeforeDate() throws Exception {
+        when(currentUser.require()).thenReturn(MEMBER);
+        when(service.list(MEMBER, LocalDate.parse("2026-12-01"))).thenReturn(new FinishedWorkView(LocalDate.parse("2026-12-04"),
+            LocalDate.parse("2026-11-24"), LocalDate.parse("2026-11-30"), false, List.of()));
+
+        mvc.perform(get("/api/v1/finished-work").param("before", "2026-12-01"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.from").value("2026-11-24"))
+            .andExpect(jsonPath("$.to").value("2026-11-30"))
+            .andExpect(jsonPath("$.earlier").value(false));
+        mvc.perform(get("/api/v1/finished-work").param("before", "12월 1일"))
+            .andExpect(status().isBadRequest());
     }
 }

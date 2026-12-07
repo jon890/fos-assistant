@@ -11,6 +11,8 @@ import * as connectionOAuth from "../../packages/shared/src/lib/connection-oauth
 import * as connectionStart from "../../src/lib/connection-start.ts";
 import { AGENT_CODE_PATTERN } from "../../packages/shared/src/lib/agent.ts";
 
+import * as connectionBlock from "../../packages/shared/src/lib/agent-connections-block.ts";
+
 const CODE = "a".repeat(12);
 
 function view(change: Record<string, unknown> = {}) {
@@ -27,18 +29,20 @@ function view(change: Record<string, unknown> = {}) {
   };
 }
 
-/** 실제 붙이기 PUT 라우트와 응답 정제를 실행한다. Control Plane 호출만 바꾼다. */
-async function bind(answer: unknown): Promise<Response> {
+/** 실제 연결 라우트와 응답 정제를 실행한다. Control Plane 호출만 바꾼다. */
+async function loadRoute(
+  routeFile: string,
+  callContract: (method: string, template: string, params: unknown) => unknown,
+): Promise<Record<string, (request: Request, context: unknown) => Promise<Response>>> {
   const webRequire = createRequire(
     new URL("../../package.json", import.meta.url),
   );
   const dependencies: Record<string, unknown> = {
     "@/lib/control-plane": {
-      callControlPlane: async (path: string) => {
-        assert.equal(path, `/api/v1/agents/${CODE}/connections/demo-notes`);
-        return { ok: true, status: 200, data: answer };
-      },
+      callContract: async (method: string, template: string, { params }: { params: unknown }) =>
+        callContract(method, template, JSON.parse(JSON.stringify(params))),
     },
+    "@/lib/agent-connections-block": connectionBlock,
     "@/lib/connection": connection,
     "@/lib/connection-release": connectionRelease,
     "@/lib/connection-oauth": connectionOAuth,
@@ -67,14 +71,26 @@ async function bind(answer: unknown): Promise<Response> {
   dependencies["@/lib/connection-route"] = await load(
     "../../src/lib/connection-route.ts",
   );
-  const route = (await load(
-    "../../src/app/api/agents/[code]/connections/[connectorId]/route.ts",
-  )) as {
-    PUT: (request: Request, context: unknown) => Promise<Response>;
-  };
-  return route.PUT(new Request("http://localhost/"), {
-    params: Promise.resolve({ code: CODE, connectorId: "demo-notes" }),
+  return load(routeFile);
+}
+
+const listRoute = "../../src/app/api/agents/[code]/connections/route.ts";
+const itemRoute = "../../src/app/api/agents/[code]/connections/[connectorId]/route.ts";
+const listPath = "/api/v1/agents/{code}/connections";
+const itemPath = listPath + "/{connectorId}";
+const connectorId = "demo-notes";
+const request = new Request("http://localhost/");
+const listContext = { params: Promise.resolve({ code: CODE }) };
+const itemContext = { params: Promise.resolve({ code: CODE, connectorId }) };
+
+async function bind(answer: unknown): Promise<Response> {
+  const route = await loadRoute(itemRoute, (method, path, params) => {
+    assert.equal(method, "put");
+    assert.equal(path, itemPath);
+    assert.deepEqual(params, { code: CODE, connectorId });
+    return { ok: true, status: 200, data: answer };
   });
+  return route.PUT(request, itemContext);
 }
 
 test("붙이기 라우트는 빠진 스킬의 이름과 까닭을 그대로 옮긴다", async () => {
@@ -91,4 +107,50 @@ test("빠진 스킬 칸이 없는 옛 Control Plane 응답은 빈 목록이다",
   const response = await bind(view());
   assert.equal(response.status, 200);
   assert.deepEqual((await response.json()).skippedSkills, []);
+});
+
+test("기본 비서에서 연결을 뗀 뒤 다시 읽으면 기본 비서 안내를 표시할 수 있다", async () => {
+  let bound = true;
+  const item = await loadRoute(itemRoute, (method, path, params) => {
+    assert.equal(method, "delete");
+    assert.equal(path, itemPath);
+    assert.deepEqual(params, { code: CODE, connectorId });
+    bound = false;
+    return { ok: true, status: 204, data: null };
+  });
+  const list = await loadRoute(listRoute, (method, path, params) => {
+    assert.equal(method, "get");
+    assert.equal(path, listPath);
+    assert.deepEqual(params, { code: CODE });
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        connections: [view({ bound, status: bound ? "PENDING" : null })],
+        blockedReason: "PRIMARY_AGENT",
+      },
+    };
+  });
+
+  assert.equal((await item.DELETE(request, itemContext)).status, 204);
+  const reloaded = await list.GET(request, listContext);
+  assert.equal(reloaded.status, 200);
+  const data = await reloaded.json();
+  assert.equal(data.connections[0].bound, false);
+  assert.equal(data.blockedReason, "PRIMARY_AGENT");
+  assert.match(
+    connectionBlock.AGENT_CONNECTION_BLOCK_MESSAGES[data.blockedReason],
+    /^비서에는 연결을 붙이지 않아요\./,
+  );
+});
+
+test("계약에 없는 연결 제한 사유를 받으면 목록 조회 실패로 응답한다", async () => {
+  const list = await loadRoute(listRoute, () => ({
+    ok: true,
+    status: 200,
+    data: { connections: [], blockedReason: "toString" },
+  }));
+  const response = await list.GET(request, listContext);
+  assert.equal(response.status, 502);
+  assert.equal((await response.json()).code, "CONNECTOR_OPERATION_FAILED");
 });

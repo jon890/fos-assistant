@@ -13,6 +13,8 @@ type Node = {
   key: string;
   label: string;
   site: string;
+  // 사이트가 아닌 브라우저 공통 요령의 맨 위 폴더면 참이다.
+  common?: boolean;
   // 파일이면 사이트 안의 경로, 폴더면 undefined 다.
   path?: string;
   children: Node[];
@@ -27,6 +29,7 @@ function buildTree(sites: PlaybookSite[]): Node[] {
       key: site.site,
       label: site.title,
       site: site.site,
+      common: site.common,
       children: [],
     };
     for (const path of site.paths) {
@@ -282,6 +285,7 @@ function TreeNode({
         >
           {node.label}
         </span>
+        {node.common ? <Badge variant="secondary">공통</Badge> : null}
         {count ? (
           <Badge variant="info" aria-label={`공용 제안 ${count}건`}>
             {count}

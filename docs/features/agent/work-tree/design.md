@@ -180,7 +180,7 @@ PR1 전에 닫힌 `not_executable` 줄은 셋을 나누지 못해 다시 시도�
 
 **대화의 승인 카드.** 지금 대화 흐름은 끝난 거절 줄을 그리지 않는다(`approval-list.tsx` 의 `SHOWN`). PR2 는 확인하지 않은 실행하지 못한 승인을 흐름에 "실행하지 못했어요" 카드로 그리고 까닭 한 줄과 단추를 둔다. 까닭 글은 `policy_denied` 가 "정책상 실행할 수 없어요", `connection_changed` 가 "연결이 바뀌어 실행하지 않았어요", `hidden_args` 가 "다 보이지 않는 내용이 있어 실행하지 않았어요", 그 밖이 "실행하지 못했어요" 다. 위 막대 한 줄의 셈은 스펙의 범위 밖이라 바꾸지 않는다.
 
-그만둔 승인과 실행하지 못한 승인도 실행한 승인처럼 같은 답, 같은 도구끼리 묶는다. 실행한 줄, 그만둔 줄, 실행하지 못한 줄은 한 묶음에 섞지 않는다. 묶음 상태 규칙(실패, 결과 모름, 끝남)이 그만둠을 다루지 않고, 실행하지 못한 줄은 줄마다 다시 시도와 닫기가 따로 있기 때문이다.
+그만둔 승인과 실행하지 못한 승인도 실행한 승인처럼 같은 답, 같은 도구끼리 묶는다. 실행한 줄, 그만둔 줄, 실행하지 못한 줄은 한 묶음에 섞지 않고, 실행하지 못한 줄은 까닭 코드마다 따로 묶는다. 묶음 상태 규칙(실패, 결과 모름, 끝남)이 그만둠을 다루지 않고, 실행하지 못한 줄은 줄마다 다시 시도와 닫기가 따로 있으며, 묶음이 보이는 까닭이 하나여야 하기 때문이다. 대기 열의 묶음도 같은 기준이라 대기에서 완료로 옮겨 가도 열쇠가 같다.
 
 ### 바뀐 시각
 
@@ -325,7 +325,7 @@ Control Plane MCP 에 둘을 더한다. 요청자는 MCP 요청자 판정(`McpCa
 | 이 대화의 맡긴 실행의 지금 상태와 결과 앞부분, 하위 작업 번호 | `agent_status` | 맡긴 일을 고치거나 멈추거나 기다릴 때 쓴다. `work_tree_read` 는 사용자의 작업 요약과 단계, 링크를 주고 맡긴 일을 바꾸는 번호를 주지 않는다. 두 도구 설명에 이 경계를 한 줄씩 적는다 |
 | 사용자의 작업 목록과 끝난 일 | 이 구역(대기와 진행 중)과 `work_tree_list`(끝난 일, 넘친 것) | 할 일만 볼 때는 지금 `follow_up_list` 를 그대로 쓴다 |
 
-[MCP README](../../platform/mcp/README.md) 의 도구 표에 두 줄을 더한다.
+[MCP README](../../platform/mcp/flow.md) 의 도구 표에 두 줄을 더한다.
 
 ### 쓰기 경로
 
@@ -423,12 +423,12 @@ PR1 은 한 층(backend)이라도 운영 코드 줄 수 경고가 날 수 있다
 | PR1 | [커넥터 정책 스펙](../../connectors/connector-policy/spec.md) 의 결과 모름 확인 | 같은 확인 API 가 실행하지 못한 승인의 닫기도 받는다는 개정 줄 |
 | PR1 | [ADR-20261204 / finished-work](../../../../backend/docs/adr/ADR-20261204-finished-work.md) | 범위를 `before` 로 거슬러 읽고 그만둔 승인을 담는다는 개정 줄 |
 | PR1 | [맡긴 일의 계획과 진행 스펙](../delegated-work/spec.md) 의 "보드" 줄 | 이 기능이 맡았다는 개정 줄 |
-| PR1 | [MCP README](../../platform/mcp/README.md) | 두 도구의 표 줄과 살펴보기 허용 목록 |
+| PR1 | [MCP README](../../platform/mcp/flow.md) | 두 도구의 표 줄과 살펴보기 허용 목록 |
 | PR1 | [`contracts/README.md`](../../../../contracts/README.md) | 접두 표의 `agent` 줄에 `work-tree` |
 | PR1 | [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) | 최상위 패키지 목록이나 층 순서를 적은 곳에 `worktree` |
 | PR2 | [할 일 화면 스펙](../../chat/todo-screen/spec.md) 의 REQ2, REQ3, DECISION6(이 스펙 DECISION10 의 7일씩 더 보기)과 [그 README](../../chat/todo-screen/README.md) | 두 절이 보드의 열이 되었다는 개정 줄과 지금 동작 |
 | PR2 | [확인할 카드는 대화 흐름에 두기](../../chat/chat-flow-only/README.md) 의 카드 자리 | 실행하지 못한 승인 카드가 흐름에 남는다는 줄 |
-| PR2 | [지금 화면과 알림, 할 일](../../proactive/attention/README.md) 의 "할 일" 절 | "할 일 더하기" 가 보드 대기 열 머리에 있다 |
+| PR2 | [지금 화면과 알림, 할 일](../../proactive/attention/flow.md) 의 "할 일" 절 | "할 일 더하기" 가 보드 대기 열 머리에 있다 |
 | PR2 | [`web/docs/code-architecture.md`](../../../../web/docs/code-architecture.md) | 화면 목록의 `/todo` 설명 |
 | PR2 | 이 기능의 README | 지금 동작, `covers:`, 상태 |
 

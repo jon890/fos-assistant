@@ -224,12 +224,12 @@ class FinishedTaskCardsTest {
             ExecutionStatus.SUCCEEDED);
         fixture.delegation(foreignAnswer, strangerAgent, FROM.plusSeconds(12), FROM.plusSeconds(80), ExecutionStatus.SUCCEEDED);
 
-        assertThat(finished.since(owner, FROM, List.of(foreign.id()))).isEmpty();
+        assertThat(finished.between(owner, FROM, NOW, List.of(foreign.id()))).isEmpty();
     }
 
 
     private Map<String, FinishedTaskCard> byKey() {
-        return finished.since(owner, FROM, List.of()).stream().collect(Collectors.toMap(FinishedTaskCard::key, Function.identity()));
+        return finished.between(owner, FROM, NOW, List.of()).stream().collect(Collectors.toMap(FinishedTaskCard::key, Function.identity()));
     }
 
 
