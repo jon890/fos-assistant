@@ -107,7 +107,7 @@ assistant:
       max-items: 3
       # 질문과 관련된 기억 구역 후보가 될 수 있는 본문의 최대 글자 수다
       item-max-chars: 600
-      # 머리 줄과 구분 줄까지 센 질문과 관련된 기억 구역의 예산이다
+      # 질문과 관련된 기억 구역에 넣는 항목 줄과 구분 줄의 예산이다. 머리 글은 세지 않는다
       max-chars: 1500
   first-admin:
     # 허용 목록이 비었을 때만 기동하며 한 번 넣는 첫 관리자다. 셋이 모두 있어야 넣고, 목록에 누가 있으면 보지 않는다
@@ -188,6 +188,8 @@ assistant:
     max-running-subtasks: 4
     # 하위 작업에 넘기는 앞 하위 작업 결과 하나의 길이 상한
     step-input-max-chars: 20000
+    # 비서가 맡기기 전에 계획 카드를 보일 수 있다. 웹이 계획 카드를 그리는 PR 이 켠다(plan-preview design DECISION8)
+    plan-preview: false
     # 맡은 에이전트의 보고(agent_report)에 두는 글 길이 상한. 넘는 글은 자르고, 칸 수를 넘으면 거절한다(multi-task-card design 「맡은 에이전트의 결과 보고」)
     report:
       summary-max-chars: 200

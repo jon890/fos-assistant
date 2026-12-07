@@ -112,7 +112,8 @@ export function jellyTintClass(color: unknown, code: string | null): string {
 
 /** 할 수 있는 일을 한 줄로 이어 붙인다. 붙은 서비스가 먼저 온다. 없으면 빈 글이다. */
 export function capabilitiesLine(
-  capabilities: { connectors?: string[]; skills?: string[] } | undefined,
+  capabilities:
+    { connectors?: readonly string[]; skills?: readonly string[] } | undefined,
 ): string {
   return [
     ...(capabilities?.connectors ?? []),

@@ -1,3 +1,5 @@
+import type { ContractData } from "@/lib/control-plane-contract";
+import type { components } from "@/lib/contracts/generated/control-plane";
 export const WORK_LOG_KINDS = {
   WRITE: "쓰기",
   SEND: "보내기",
@@ -6,31 +8,13 @@ export const WORK_LOG_KINDS = {
   SECRET: "비밀값 꺼내기",
 } as const;
 
-export type WorkLogAgent = { id: number; name: string | null };
+export type WorkLogAgent = components["schemas"]["AgentOption"];
 
-export type WorkLogEntry = {
-  publicId: string;
-  agentName: string | null;
-  conversationPublicId: string | null;
-  executionId: number | null;
-  deletedConversation: boolean;
-  kind: keyof typeof WORK_LOG_KINDS;
-  target: string;
-  summary: string;
-  occurredAt: string;
-  result: "DONE" | "FAILED" | "UNKNOWN" | null;
-  rawErased: boolean;
-  hasRaw: boolean;
-};
+export type WorkLogEntry = components["schemas"]["Entry"];
 
-export type WorkLogPage = {
-  items: WorkLogEntry[];
-  nextCursor: string | null;
-  agents: WorkLogAgent[];
-};
+export type WorkLogPage = components["schemas"]["WorkLogPage"];
 
-export type WorkLogRaw =
-  { text: string } | { head: string; bytes: number; sha256: string };
+export type WorkLogRaw = ContractData<"/api/v1/work-log/{publicId}/raw", "get">;
 
 export async function readWorkLogPage(
   { agentId, kind, cursor }: { agentId: string; kind: string; cursor?: string },

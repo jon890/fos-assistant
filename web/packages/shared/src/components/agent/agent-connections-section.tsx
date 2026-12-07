@@ -38,7 +38,7 @@ import { boundReadiness } from "../../lib/connector-onboarding.ts";
 
 type Props = {
   code: string;
-  initialConnections: AgentConnectionView[];
+  initialConnections: readonly AgentConnectionView[];
   initialBlockedReason: AgentConnectionBlock | null;
   visibility: AdminAgent["visibility"] | undefined;
   /** 실제 활성 상태다. 도구를 읽지 못했으면 null 이고 도구에 따른 안내를 하지 않는다. */

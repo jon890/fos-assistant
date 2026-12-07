@@ -6,6 +6,7 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
 import com.bifos.assistant.mcp.application.McpWorkTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.orchestration.application.dto.WorkStep;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 맡기기 도구 넷의 인자 모양을 확인하고 {@link McpWorkTools} 로 넘긴다. 스키마를 벗어난 인자는 JSON-RPC 인자 오류다. 값의 뜻(순환, 8개 상한, 없는
@@ -33,18 +35,38 @@ public class McpWorkCalls {
     private static final String EXECUTION_ID = "execution_id";
     private static final String WORK_ID = "work_id";
     private static final String SUBTASK_ID = "subtask_id";
+    private static final String PREVIEW = "preview";
     private static final String WAIT_SECONDS = "wait_seconds";
     private final McpWorkTools tools;
+    private final McpPlanCalls plans;
+    private final EarlierLoginCards earlierLogins;
 
 
     Map<String, Object> delegate(McpCaller caller, JsonNode id, JsonNode arguments) {
         var value = McpDtos.AgentDelegateArguments.from(arguments);
-        return value == null ? invalidParams(id, INVALID_ARGUMENTS)
-            : response(id, tools.delegate(caller, value.agentCode(), value.task(), value.withUserMessage(), value.waitForResult(), value.title()));
+        if (value == null) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        // 앞 turn 이 남긴 같은 사이트의 로그인 카드를 맡기기 전에 닫아 하위 작업이 그 카드의 브라우저 차례를 기다리지 않게 한다(multi-task-card 설계)
+        earlierLogins.delegating(caller.originExecution(), value.agentCode() == null ? List.of() : List.of(value.agentCode()));
+        return response(id, tools.delegate(caller, value.agentCode(), value.task(), value.withUserMessage(), value.waitForResult(), value.title()));
     }
 
 
-    Map<String, Object> delegateSteps(McpCaller caller, JsonNode id, JsonNode arguments) {
+    Map<String, Object> delegateSteps(McpCaller caller, JsonNode id, JsonNode raw) {
+        JsonNode preview = raw.get(PREVIEW);
+        boolean plainFalse = preview != null && preview.isBoolean() && !preview.asBoolean();
+        if (preview != null && !plainFalse) {
+            // 계획 카드다(docs/features/agent/plan-preview/design.md 의 「계획 만들기」). 설정이 꺼져 있으면 인자 오류다
+            return plans.delegateSteps(caller, id, raw);
+        }
+        // preview: false 는 지금 맡기기와 같다
+        JsonNode arguments = raw;
+        if (preview != null) {
+            ObjectNode copied = (ObjectNode)raw.deepCopy();
+            copied.remove(PREVIEW);
+            arguments = copied;
+        }
         JsonNode steps = arguments.get("steps");
         if (!STEPS_FIELDS.containsAll(arguments.propertyNames()) || steps == null || !steps.isArray() || steps.isEmpty()
             || steps.size() > STEPS_PARSE_MAX || !optionalLong(arguments.get(WORK_ID)) || !optionalBoolean(arguments.get("with_user_message"))
@@ -59,6 +81,7 @@ public class McpWorkCalls {
             }
             parsed.add(value.get());
         }
+        earlierLogins.delegating(caller.originExecution(), parsed.stream().map(WorkStep::agentCode).toList());
         JsonNode title = arguments.get("title");
         return response(id, tools.delegateSteps(caller, parsed, longOrNull(arguments.get(WORK_ID)),
             title == null || title.isNull() ? null : title.asString(), arguments.path("with_user_message").asBoolean(false)));
@@ -88,10 +111,13 @@ public class McpWorkCalls {
     }
 
 
-    /** 인자는 정수 {@code execution_id} 나 {@code subtask_id} 하나다. */
+    /** 인자는 정수 {@code execution_id} 나 {@code subtask_id} 하나다. 계획 카드를 켜면 {@code work_id} 도 받는다. */
     Map<String, Object> stop(McpCaller caller, JsonNode id, JsonNode arguments) {
         if (arguments.size() != 1) {
             return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        if (arguments.has(WORK_ID)) {
+            return plans.stopWork(caller, id, arguments);
         }
         JsonNode executionId = arguments.get(EXECUTION_ID);
         JsonNode subtaskId = arguments.get(SUBTASK_ID);

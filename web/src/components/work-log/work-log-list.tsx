@@ -16,7 +16,7 @@ const selectClass =
 export function WorkLogList() {
   const [agentId, setAgentId] = useState("");
   const [kind, setKind] = useState("");
-  const [agents, setAgents] = useState<WorkLogAgent[]>([]);
+  const [agents, setAgents] = useState<readonly WorkLogAgent[]>([]);
 
   return (
     <div className="space-y-4">
@@ -69,7 +69,7 @@ function WorkLogResults({
 }: {
   agentId: string;
   kind: string;
-  onAgents: (agents: WorkLogAgent[]) => void;
+  onAgents: (agents: readonly WorkLogAgent[]) => void;
 }) {
   const [page, setPage] = useState<WorkLogPage | null>(null);
   const [error, setError] = useState(false);

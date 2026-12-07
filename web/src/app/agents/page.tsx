@@ -5,10 +5,10 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageFrame } from "@/components/ui/page-frame";
 import { LoadFailure } from "@/components/ui/page-state";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { CreateAgentDialog } from "@/components/agent/create-agent-dialog";
 import { SpecialistAgentDialog } from "@/components/agent/specialist-agent-dialog";
-import { CONNECTOR_REMOVED_NOTICE, type AgentView } from "@/lib/agent";
+import { CONNECTOR_REMOVED_NOTICE } from "@/lib/agent";
 import { capabilitiesLine } from "@/lib/agent-badge";
 import { PAGE_HEADS } from "@/lib/page-head";
 import { AgentAvatar } from "@/components/agent/agent-avatar";
@@ -23,7 +23,7 @@ export default async function AgentsPage({
   if (!session?.user?.email) redirect("/signin");
 
   const { new: openNew } = await searchParams;
-  const result = await callControlPlane<AgentView[]>("/api/v1/agents");
+  const result = await callContract("get", "/api/v1/agents");
   if (!result.ok)
     return (
       <PageFrame {...PAGE_HEADS.agents}>

@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 /**
  * 끝난 발화를 작업 주인에게 알린다.
  *
- * <p>무엇을 언제 알리는지는 {@code docs/features/proactive/schedule/README.md} 의 「알림(예약 작업)」 이, 제목과 까닭 한 줄과 누르면 가는 곳은 이 클래스가 갖는다.
+ * <p>무엇을 언제 알리는지는 {@code docs/features/proactive/schedule/flow.md} 의 「알림(예약 작업)」 이, 제목과 까닭 한 줄과 누르면 가는 곳은 이 클래스가 갖는다.
  * 완료와 실패는 작업의 알림 설정을 따른다. 별도 셸 사용 알림은 조용한 시간을 따른다. 두 알림 모두 발화의 상태를 바꾸는 트랜잭션 안에서 만든다.
  */
 @Component

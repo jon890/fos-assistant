@@ -105,6 +105,7 @@ public class DelegatedTaskCards {
 
     /**
      * 그 대화의 맡긴 일 카드와 일 카드마다 판정 줄과 묶인 실행이다. 완료한 일({@link FinishedTaskCards})이 카드 안의 쓰기와 승인을 그 카드 줄에 넣으려고 읽는다.
+     * 시작하지 않은 계획 카드는 뺀다.
      * 카드와 상태는 {@link #cards} 와 같은 계산이다. 부르는 쪽이 트랜잭션을 연다.
      */
     List<TaskCardBundle> bundles(CurrentUser user, Long conversationId) {
@@ -112,7 +113,8 @@ public class DelegatedTaskCards {
         List<TaskCardBundle> bundles = new ArrayList<>(read.built().cards().stream()
             .map(card -> new TaskCardBundle(card.view(), card.task().rows(), card.members()))
             .toList());
-        for (TaskCardView work : read.works().cards()) {
+        // 시작하지 않은 계획은 완료한 일과 그만둔 일에 세지 않는다(docs/features/agent/plan-preview/design.md 의 「카드 응답」)
+        for (TaskCardView work : read.works().cards().stream().filter(card -> card.state() != TaskCardState.PLAN).toList()) {
             Set<Long> subtasks = work.subtasks().stream().map(SubtaskLineView::subtaskId).collect(Collectors.toSet());
             List<AgentExecution> members = read.runs().stream().filter(run -> subtasks.contains(run.subtaskId())).toList();
             Set<Long> memberIds = members.stream().map(AgentExecution::id).collect(Collectors.toSet());

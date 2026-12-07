@@ -34,8 +34,10 @@ async function bind(answer: unknown): Promise<Response> {
   );
   const dependencies: Record<string, unknown> = {
     "@/lib/control-plane": {
-      callControlPlane: async (path: string) => {
-        assert.equal(path, `/api/v1/agents/${CODE}/connections/demo-notes`);
+      callContract: async (method: string, template: string, { params }: { params: unknown }) => {
+        assert.equal(method, "put");
+        assert.equal(template, "/api/v1/agents/{code}/connections/{connectorId}");
+        assert.deepEqual(JSON.parse(JSON.stringify(params)), { code: CODE, connectorId: "demo-notes" });
         return { ok: true, status: 200, data: answer };
       },
     },

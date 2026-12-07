@@ -8,7 +8,8 @@ import java.util.List;
  * 목록이다. 모든 글은 이미 카드나 답에 있던 글이다.
  *
  * @param result 맡긴 일이 끝남이면 결과 답의 첫 문장
- * @param errorCode 맡긴 일이 실패면 상태를 정한 실행의 오류 코드. 화면이 사람 말로 바꾼다
+ * @param errorCode 맡긴 일이 실패면 상태를 정한 실행의 오류 코드, 승인한 일이 실행하지 못한 실패면 승인 줄의 까닭 코드
+ * ({@code not_executable}, {@code hidden_args}, {@code connection_changed}, {@code policy_denied}). 화면이 사람 말로 바꾼다
  * @param dueAt 할 일의 기한
  * @param target 승인한 일은 플러그인 이름, 비서가 한 일은 대상 서비스나 사이트
  * @param acknowledgeNotice 승인한 일이 결과 모름일 때 카드가 보이던 안내의 종류. 원고 저장은 {@code CONTENT_DRAFT}, 그 밖은 {@code ACTION}
@@ -33,8 +34,8 @@ public record FinishedDetail(
     }
 
 
-    public static FinishedDetail approval(String target, String acknowledgeNotice, List<FinishedMember> members) {
-        return new FinishedDetail(null, null, null, target, acknowledgeNotice, List.of(), members);
+    public static FinishedDetail approval(String target, String acknowledgeNotice, String errorCode, List<FinishedMember> members) {
+        return new FinishedDetail(null, errorCode, null, target, acknowledgeNotice, List.of(), members);
     }
 
 

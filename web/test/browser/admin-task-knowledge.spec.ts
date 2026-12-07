@@ -76,6 +76,25 @@ test("관리자가 공용 파일의 충돌을 확인한 뒤 저장하고 이전 
   }
 });
 
+test("브라우저 공통 요령은 공용 파일 목록 맨 앞에 공통으로 보이고, 배포가 바꾼 이력은 배포로 보인다", async ({ page }) => {
+  const sites = (await (await page.request.get("/api/admin/task-knowledge/playbooks")).json()) as Array<{ site: string; common?: boolean }>;
+  expect(sites[0]).toMatchObject({ site: "browser", common: true });
+  const file = (await (await page.request.get(FILE)).json()) as { revisions: Array<{ revision: number; deployed?: boolean }> };
+  const deployed = file.revisions.find((entry) => entry.deployed);
+  expect(deployed, "배포 마이그레이션이 고치지 않은 접근 파일을 정리해 수정자 없는 이력을 남긴다").toBeDefined();
+
+  await page.goto("/admin/task-knowledge");
+  const tree = page.getByRole("tree", { name: "공용 파일" });
+  const first = tree.locator(':scope > [role="treeitem"]').first();
+  await expect(first).toHaveAccessibleName(/^브라우저 공통/);
+  await expect(first.locator(":scope > span [data-variant=\"secondary\"]")).toHaveText("공통");
+  const site = tree.getByRole("treeitem", { name: /^네이버 쇼핑/ });
+  if ((await site.getAttribute("aria-expanded")) !== "true") await site.click();
+  await site.getByRole("treeitem", { name: /^access\.md/ }).click();
+  const history = page.getByRole("region", { name: "파일 이력" }).locator(`details[data-revision="${deployed!.revision}"]`);
+  await expect(history.locator("summary")).toContainText("배포");
+});
+
 test("일반 사용자의 작업 지식과 이력에 공용 파일이 나오지 않고 관리자 경로도 거절된다", async ({ page, context, isolatedMember }) => {
   const publicFile = await page.request.get(FILE);
   expect(publicFile.ok()).toBeTruthy();
@@ -88,7 +107,7 @@ test("일반 사용자의 작업 지식과 이력에 공용 파일이 나오지 
   expect((await page.request.get("/api/admin/task-knowledge/proposals")).status()).toBe(403);
 });
 
-test("공용 정리 후보에서 파일을 열고 원문을 그대로 두기로 확인한다", async ({ page }) => {
+test("공용 정리 후보에서 브라우저 공통과 겹친 줄을 보고 파일을 열어 원문을 그대로 두기로 확인한다", async ({ page }) => {
   const original = await (await page.request.get(FILE)).json();
   const sites = "/api/admin/task-knowledge/playbooks";
   const review = /^\/api\/admin\/task-knowledge\/playbooks\/naver-shopping\/review$/;
@@ -104,7 +123,7 @@ test("공용 정리 후보에서 파일을 열고 원문을 그대로 두기로 
     const json = options.map((site) => ({
       ...site,
       cleanupCandidates: !reviewed && site.site === "naver-shopping"
-        ? [{ path: "references/access.md", reasons: ["FAILED"] }]
+        ? [{ path: "references/access.md", reasons: ["FAILED", "COMMON_OVERLAP"], overlapLines: ["카드를 마쳤다고 하면 멈춘 화면을 한 번 다시 읽는다."] }]
         : [],
     }));
     await route.fulfill({ response: result, json });
@@ -114,6 +133,8 @@ test("공용 정리 후보에서 파일을 열고 원문을 그대로 두기로 
   if ((await folder.getAttribute("aria-expanded")) === "true") await folder.click();
   await expect(folder).toHaveAttribute("aria-expanded", "false");
   const candidates = page.getByRole("region", { name: "정리 후보" });
+  await expect(candidates).toContainText("실패가 이어짐 · 브라우저 공통과 겹친 줄이 남아 있음");
+  await expect(candidates.getByRole("listitem").filter({ hasText: "멈춘 화면을 한 번 다시 읽는다." }).last()).toBeVisible();
   await candidates.getByRole("button", { name: /references\/access\.md/ }).click();
   await expect(folder.getByRole("treeitem", { name: /^access\.md/ })).toHaveAttribute("aria-selected", "true");
   const editor = page.getByRole("textbox", { name: "Markdown 원문" });

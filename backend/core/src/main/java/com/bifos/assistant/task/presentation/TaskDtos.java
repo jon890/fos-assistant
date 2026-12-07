@@ -31,7 +31,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 예약 작업 경로의 요청과 응답 모양이다. 계약은 {@code docs/features/proactive/schedule/README.md} 의 「API(예약 작업)」 가 갖는다. */
+/** 예약 작업 경로의 요청과 응답 모양이다. 계약은 {@code docs/features/proactive/schedule/flow.md} 의 「API(예약 작업)」 가 갖는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TaskDtos {
 

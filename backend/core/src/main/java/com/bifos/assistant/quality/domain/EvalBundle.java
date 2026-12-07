@@ -131,6 +131,8 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * 실제로 성공해 내용을 돌려줬는지 봐야 하는 문항이 쓴다. 비워 두면 보지 않는다
      * @param sectionsRead 작업 지식에서 본문을 읽은 기록이 있어야 하는 절의 참조({@code playbook:<사이트>#<절>}). 절 목록만 읽거나 다른 사이트의 절을
      * 읽은 실행은 통과하지 못한다. 비워 두면 보지 않는다
+     * @param browserGuideFirst 참이면 화면 도구를 쓴 실행마다 첫 화면 도구 호출 전에 브라우저 공통 요령을 읽어야 한다. 화면 도구를 쓴 실행이 없어도 실패다
+     * ({@code docs/features/browser/browser-playbook/design.md} 의 「품질 묶음」)
      */
     public record EvalExpect(
         List<String> links,
@@ -145,10 +147,11 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         String check,
         List<String> includesAll,
         List<String> toolsSucceeded,
-        List<String> sectionsRead) {
+        List<String> sectionsRead,
+        boolean browserGuideFirst) {
 
 
-        public static final EvalExpect NONE = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null);
+        public static final EvalExpect NONE = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false);
 
         public EvalExpect {
             links = copy(links);
@@ -162,6 +165,14 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             includesAll = copy(includesAll);
             toolsSucceeded = copy(toolsSucceeded);
             sectionsRead = copy(sectionsRead);
+        }
+
+
+        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
+            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
+            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead) {
+            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
+                toolsSucceeded, sectionsRead, false);
         }
 
 

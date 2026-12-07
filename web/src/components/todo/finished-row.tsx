@@ -4,10 +4,6 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "cn";
-import {
-  UNKNOWN_ACTION_NOTICE,
-  UNKNOWN_DRAFT_NOTICE,
-} from "@/components/chat/unknown-acknowledge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   chatHref,
@@ -74,7 +70,7 @@ export function FinishedRow({ item }: { item: FinishedItem }) {
 }
 
 function Detail({ item }: { item: FinishedItem }) {
-  const { lines, notice } = resultLines(item, formatWhen);
+  const lines = resultLines(item, formatWhen);
   const inner =
     item.kind === "TASK"
       ? item.detail.lines.map(lineText)
@@ -86,13 +82,6 @@ function Detail({ item }: { item: FinishedItem }) {
           {line}
         </p>
       ))}
-      {notice ? (
-        <p className="text-muted-foreground">
-          {notice === "CONTENT_DRAFT"
-            ? UNKNOWN_DRAFT_NOTICE
-            : UNKNOWN_ACTION_NOTICE}
-        </p>
-      ) : null}
       {inner.length > 0 ? <InnerLines lines={inner} /> : null}
       {item.chat ? (
         <Link

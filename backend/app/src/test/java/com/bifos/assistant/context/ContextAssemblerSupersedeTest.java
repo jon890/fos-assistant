@@ -79,6 +79,7 @@ class ContextAssemblerSupersedeTest {
 
         assertThat(refsOf(accepted)).contains(ref(fresh)).doesNotContain(ref(old));
         assertThat(accepted.instructions()).doesNotContain("서울 마포구에 산다");
+        assertThat(accepted.inputWithTurnMemory("")).doesNotContain("서울 마포구에 산다");
 
         jdbc.update("UPDATE memory SET superseded_by_memory_id = NULL WHERE id = ?", old.id());
 
@@ -111,6 +112,7 @@ class ContextAssemblerSupersedeTest {
 
         assertThat(refsOf(result)).doesNotContain(ref(old));
         assertThat(result.instructions()).doesNotContain("화요일 네 시");
+        assertThat(result.inputWithTurnMemory("")).doesNotContain("화요일 네 시");
     }
 
 
