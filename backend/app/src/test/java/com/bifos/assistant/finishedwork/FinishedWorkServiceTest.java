@@ -450,7 +450,7 @@ class FinishedWorkServiceTest {
         UUID oldRefusal = fixture.action(answer, "notion", "write_page", "WRITE", "REJECTED", t.plusSeconds(30), null);
         fixture.refuse(oldRefusal, "not_executable", null);
         UUID newUnknown = fixture.action(answer, "calendar", "add_event", "WRITE", "UNKNOWN", NOW.minusSeconds(60), NOW.minusSeconds(30));
-        String sql = new ClassPathResource("db/migration/V20261206142743__connector_action_acknowledge_old_refusals.sql")
+        String sql = new ClassPathResource("db/migration/V20261206142750__connector_action_acknowledge_old_refusals.sql")
             .getContentAsString(StandardCharsets.UTF_8)
             .lines()
             .filter(line -> !line.startsWith("--"))
