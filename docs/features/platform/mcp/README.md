@@ -192,21 +192,21 @@ Memory 제목 검색과 본문 읽기, 기억 남기기와 지우기 청하기, 
 
 | 도구 | 계약을 갖는 곳 |
 | --- | --- |
-| `memory_read` | [`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 「Memory 본문을 읽는 길」 |
-| `memory_search` | [`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 「기억 검색의 구현 계약」. 현재 origin의 권한으로 제목과 일반 본문을 관련도 순으로 찾고 검색 오류를 빈 결과로 바꾸지 않는다 |
+| `memory_read` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "Memory 본문을 읽는 길" |
+| `memory_search` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "기억 검색의 구현 계약". 현재 origin의 권한으로 제목과 일반 본문을 관련도 순으로 찾고 검색 오류를 빈 결과로 바꾸지 않는다 |
 | `artifact_write` | 아래 「결과물 쓰기 도구」 |
 | `agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_status`, `agent_stop` | [`docs/features/agent/agent-skill/flow.md`](../../agent/agent-skill/flow.md) 의 "다른 에이전트에게 맡기기" |
 | `follow_up_propose`, `follow_up_list`, `follow_up_done` | [`docs/features/proactive/attention/README.md`](../../proactive/attention/README.md) 의 「제안 도구」 와 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 「PR3 할 일과 기억 도구」. 사용자가 직접 시킨 할 일만 바로 만들고 끝낸다 |
-| `memory_forget` | [`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 "대화에서 기억 지우기". 사람이 직접 지우라고 한 turn 에서만 승인 카드 없이 지운다. 결과에 기억의 글이 없다 |
+| `memory_forget` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "대화에서 기억 지우기". 사람이 직접 지우라고 한 turn 에서만 승인 카드 없이 지운다. 결과에 기억의 글이 없다 |
 | `content_draft_write`, `content_draft_read` | [원고 저장 계약](../../chat/content-draft/README.md#mcp와-배치) |
 | `content_draft_preview`, `content_draft_save` | [원고 MCP 도구와 화면 연결](../../chat/content-draft/README.md#mcp-도구와-화면-연결) |
 | `content_draft_image` | [만든 그림을 원고에 넣기](../../chat/content-draft/README.md#만든-그림을-원고에-넣기) |
-| `memory_remember` | [`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 「에이전트가 기억을 남기는 길」 |
+| `memory_remember` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "에이전트가 기억을 남기는 길" |
 | `file_space_put` | 아래 「파일 공간에 넣는 도구」 |
 | `connector_list` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 「`connector_list`」. 요청자의 플러그인마다 연결 상태, 이 에이전트에 붙은 상태, 연결 화면 링크를 준다. 결과는 바깥 글이 아니라 기억 바로 저장 판정의 내부 도구다 |
 | `connector_attach` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 「PR4 연결 붙이기 승인 카드」. 요청자의 연결을 이 실행의 에이전트에 붙이는 승인 카드만 띄운다. 결과에 플러그인의 이름이 없고 기억 바로 저장 판정의 내부 도구다 |
 | `task_list`, `task_create`, `task_update`, `task_set_state`, `task_delete` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 「PR2 예약 작업 도구」. 요청자의 일반 예약 작업만 다룬다. 지우기는 승인 카드만 띄운다. 결과는 기억 바로 저장 판정의 내부 도구다 |
-| `browser_tabs`, `browser_page_read`, `browser_page_screenshot`, `browser_tab_close`, `browser_tab_open`, `browser_page_act` | [에이전트의 내 브라우저 조작](../../browser/agent-browser/README.md) 의 「도구」. 요청자 브라우저만 쓰고 막는 사이트는 보지 않고, 닫기, 열기, 화면 조작은 승인 카드만 띄운다. 사진은 결과에 그림 조각(`image`)을 붙인다. 실행 기록에 인자와 결과를 남기지 않고 사이트 이름만 남긴다 |
+| `browser_tabs`, `browser_page_read`, `browser_page_screenshot`, `browser_tab_close`, `browser_tab_open`, `browser_page_act` | [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구". 요청자 브라우저만 쓰고 막는 사이트는 보지 않고, 닫기, 열기, 화면 조작은 승인 카드만 띄운다. 사진은 결과에 그림 조각(`image`)을 붙인다. 실행 기록에 인자와 결과를 남기지 않고 사이트 이름만 남긴다 |
 | `approval_resume` | [browser-cowork 설계](../../browser/browser-cowork/design.md) 의 「PR4 이어 가기」. 호출한 대화의 사람 기다림 승인 하나를 같은 승인으로 한 번 더 실행한다 |
 
 **Hermes 는 MCP 도구 이름 앞에 서버 이름을 붙인다.** 그래서 서버 이름에 특정 기능의 이름을 넣지 않고, Control Plane 이 여는 도구는 모두 이 서버 하나에 둔다.

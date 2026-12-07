@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.BriefingBinding;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -80,8 +81,20 @@ public interface ConnectorConnectionRepository extends JpaRepository<ConnectorCo
     int writeSecrets(@Param("id") Long id, @Param("sealed") String sealed, @Param("keyId") Long keyId);
 
 
-    /** 해제할 때 두 칸을 비운다. */
+    /** 늦게 확인된 옛 결제나 해제했던 연결의 참조가 최신 값을 덮지 않게 한다. */
     @Modifying(flushAutomatically = true)
-    @Query(value = "update connector_connection set secrets_sealed = null, secrets_key_id = null where id = :id", nativeQuery = true)
+    @Query("""
+        update ConnectorConnection c
+        set c.lastPurchaseCard = :sealed, c.lastPurchaseCardKeyId = :keyId, c.lastPurchaseApprovedAt = :approvedAt
+        where c.id = :id and c.userId = :owner and c.updatedAt = :revision
+          and (c.lastPurchaseApprovedAt is null or c.lastPurchaseApprovedAt < :approvedAt)
+        """)
+    int writeLastPurchaseCard(@Param("id") Long id, @Param("owner") Long owner, @Param("revision") Instant revision,
+        @Param("approvedAt") Instant approvedAt, @Param("sealed") String sealed, @Param("keyId") Long keyId);
+
+
+    /** 해제할 때 연결 값과 마지막 결제 카드의 암호문을 함께 비운다. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "update connector_connection set secrets_sealed = null, secrets_key_id = null, last_purchase_card = null, last_purchase_card_key_id = null, last_purchase_approved_at = null where id = :id", nativeQuery = true)
     int clearSecrets(@Param("id") Long id);
 }

@@ -89,9 +89,15 @@ public class ActionHandoff {
 
     /** 사람이 대화로 답해 비서가 이어 가며 열린 넘기기를 닫는다. 잠근 승인 줄의 넘기기에만 쓴다. 이미 닫혔으면 그대로다. */
     public void closeByReply(Instant now) {
+        close(now, HandoffOutcome.DONE);
+    }
+
+
+    /** 잠근 승인 줄에서 열린 넘기기를 닫는다. */
+    public void close(Instant now, HandoffOutcome reason) {
         if (need != null && closedAt == null) {
             this.closedAt = now;
-            this.outcome = HandoffOutcome.DONE;
+            this.outcome = reason;
         }
     }
 }

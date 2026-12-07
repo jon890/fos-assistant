@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.taskoutcome;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.quality.taskoutcome.domain.TaskOutcomeJudge;
 import com.bifos.assistant.quality.taskoutcome.application.TaskOutcomeJob;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestPlaybookData;
@@ -73,7 +74,7 @@ class TaskOutcomeJobTest {
         assertThat(outcome.path("executionCount").asInt()).as("첫 turn, 고른 turn, 맡긴 실행, 이어 간 turn, 하위 작업").isEqualTo(5);
         assertThat(outcome.path("toolBlocked").asBoolean()).isFalse();
         assertThat(outcome.path("connector").stringValue()).isEqualTo(TaskOutcomeFixture.CONNECTOR);
-        assertThat(outcome.path("v").asInt()).isEqualTo(1);
+        assertThat(outcome.path("v").asInt()).isEqualTo(TaskOutcomeJudge.VERSION);
         assertThat(outcome.has("playbook")).isTrue();
         assertThat(data.outcome(onlyShown)).as("카드만 띄운 일").isNull();
         assertThat(data.outcome(delegated)).isNull();

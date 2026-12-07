@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.port.BrowserGrantOwners;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
+import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.runcard.application.BrowserRunTabs;
 import com.bifos.assistant.browser.runcard.application.port.BrowserRunOrigins;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
@@ -20,7 +21,7 @@ import org.springframework.stereotype.Service;
 /**
  * 브라우저 중계의 판정이다. 접근 표식에서 주인을 찾아 그 브라우저를 켜 둔다. 중계의 HTTP 와 WebSocket 은 이 서비스만 부른다.
  *
- * <p>판정 순서는 {@code docs/features/browser/user-browser/README.md} 의 「받는 것」 이다. 표식은 열 때마다 표에서 주인을 다시 읽는다. 거절한 까닭은
+ * <p>판정 순서는 {@code docs/features/browser/user-browser/flow.md} 의 「받는 것」 이다. 표식은 열 때마다 표에서 주인을 다시 읽는다. 거절한 까닭은
  * 종류만 로그에 남기고 표식과 서명은 싣지 않는다.
  */
 @Slf4j
@@ -39,6 +40,7 @@ public class BrowserGateway {
     private final BrowserRunOrigins runOrigins;
     private final BrowserRunTabs runTabs;
     private final BrowserLoginHold loginHold;
+    private final BrowserStartupCookies startupCookies;
 
 
     /**
@@ -122,17 +124,17 @@ public class BrowserGateway {
     }
 
 
-    /**
-     * 열린 중계 연결을 로그인 잠금에 등록한다. Control Plane 이 로그인 칸에 넣기 시작하면 {@code close} 가 불린다. 등록한 뒤 이미 잠겼으면 바로
-     * 부른다.
-     */
+    /** 중계 연결을 로그인 잠금에 등록한다. 로그인 중이거나 브라우저에 쿠키 삭제가 남았으면 바로 닫는다. */
     public BrowserUsageHandle watchLogin(GatewayTarget target, Runnable close) {
-        BrowserUsageHandle handle = loginHold.watch(target.browserId(), close);
-        if (loginHold.held(target.userId())) {
-            handle.close();
-            close.run();
-        }
-        return handle;
+        return loginHold.exclusive(target.userId(), () -> {
+            boolean pending = startupCookies.pending(target.userId());
+            BrowserUsageHandle handle = loginHold.watch(target.browserId(), close);
+            if (pending || loginHold.held(target.userId())) {
+                handle.close();
+                close.run();
+            }
+            return handle;
+        });
     }
 
 

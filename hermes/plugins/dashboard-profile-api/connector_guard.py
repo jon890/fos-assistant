@@ -59,7 +59,7 @@ def _guard_manifest(manifest, declared):
     if guard is None:
         return manifest
     if (declared["schema"] != 2 or not isinstance(guard, dict)
-            or set(guard) - {"kinds", "navigation", "offer_tool", "consent_args"} != {"protocol", "prepare_tool", "scope_fields", "operations"}
+            or set(guard) - {"kinds", "navigation", "offer_tool", "consent_args", "purchase_prepare_tool"} != {"protocol", "prepare_tool", "scope_fields", "operations"}
             or guard["protocol"] != PROTOCOL):
         raise ValueError("지원하지 않는 보호 선언이다")
     consent = guard.get("consent_args", [])
@@ -79,20 +79,24 @@ def _guard_manifest(manifest, declared):
     # 도구가 받는 summary 종류다. 선언하지 않은 도구는 일반 주문이다
     kinds = guard.get("kinds")
     if "kinds" in guard and (not isinstance(kinds, dict) or not kinds
-                             or any(name not in operations or kind not in {"ORDER", "CONDITIONAL", "CHECKOUT"}
+                             or any(name not in operations or kind not in {"ORDER", "CONDITIONAL", "CHECKOUT", "PAYMENT"}
                                     for name, kind in kinds.items())):
         raise ValueError("kinds 는 operations 도구의 summary 종류다")
     if "navigation" in guard:
         _guard_navigation(guard["navigation"], _guard_checkout(guard))
     if "offer_tool" in guard:
         _guard_offer_tool(guard, policies)
+    if "purchase_prepare_tool" in guard:
+        _guard_purchase_prepare_tool(guard, policies)
     # 주문서 준비(CHECKOUT) 도구는 PURCHASE/always 로 만들기만, 나머지는 FINANCIAL/always 다. 한 선언에 섞지 않는다(ADR-20261113 / purchase-checkout).
     checkout = _guard_checkout(guard)
     for name, operation in operations.items():
-        purchase = (kinds or {}).get(name) == "CHECKOUT"
+        kind = (kinds or {}).get(name)
+        purchase = kind in {"CHECKOUT", "PAYMENT"}
         if (purchase != checkout or (purchase and operation != "CREATE")
                 or policies.get(name, {}).get("risk") != ("PURCHASE" if purchase else "FINANCIAL")
-                or policies[name]["approval"] != "always"):
+                or policies[name]["approval"] != "always"
+                or (kind == "PAYMENT" and (not policies[name].get("control_plane_only") or not guard.get("purchase_prepare_tool")))):
             raise ValueError("operations 는 FINANCIAL/always 도구나 주문서 준비의 PURCHASE/always 도구다")
     fields = guard["scope_fields"]
     public = {field["key"] for field in manifest["fields"] if not field.get("secret", False)}
@@ -124,6 +128,16 @@ def _guard_offer_tool(guard, policies):
     if (not _guard_checkout(guard) or offer == guard["prepare_tool"] or offer in guard["operations"]
             or policy.get("risk") != "READ" or policy.get("approval") != "none" or policy.get("attended_only") is not True):
         raise ValueError("offer_tool 은 주문서 준비 선언의 사람이 연 대화 전용 READ/none 도구다")
+
+
+def _guard_purchase_prepare_tool(guard, policies):
+    tool = guard["purchase_prepare_tool"]
+    policy = policies.get(tool, {}) if isinstance(tool, str) else {}
+    if (not _guard_checkout(guard) or "navigation" not in guard or tool in {guard["prepare_tool"], guard.get("offer_tool")} or tool in guard["operations"]
+            or policy.get("risk") != "READ" or policy.get("approval") != "none"
+            or policy.get("attended_only") is not True or policy.get("control_plane_only") is not True
+            or list(guard["kinds"].values()).count("PAYMENT") != 1):
+        raise ValueError("purchase_prepare_tool 은 시스템의 주문서 읽기 전용 도구다")
 
 
 def _guard_navigation(navigation, checkout):

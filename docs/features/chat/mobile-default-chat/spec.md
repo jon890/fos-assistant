@@ -20,7 +20,7 @@
 - 새 대화는 늘 비서와 시작하고 전문 에이전트는 비서가 맡긴다([비서 중심 대화 스펙](../assistant-hub/spec.md)). 2분 안에 끝나지 않은 맡김은 결과 도착 줄과 자동 답으로 따로 온다(같은 스펙 REQ2).
 개정(사용자 2026-12-03): 묻는 카드, 맡긴 일 카드, 넘기기 카드, 승인 카드는 옆 패널에 그리지 않고 늘 대화 흐름(그 답 아래, 답이 화면에 없으면 대화 맨 아래)에 그린다. 기본 대화의 "다른 대화에서 기다리는 것" 은 대화 맨 아래 한 줄이 그 대화로 데려간다. 지금 동작은 [확인할 카드는 대화 흐름에 두기](../chat-flow-only/README.md) 가 갖는다.
 
-- 플러그인이 로그인, 보안 확인처럼 사람이 해야 하는 화면에서 멈추면 대화에 화면 넘기기 카드가 생긴다. 입력창 위 "할 일 N건" 은 그 대화의 묻는 카드와 열린 넘기기를 옆 패널에 모은다. 승인 카드는 대화 흐름에 보인다(사용자 2026-12-03, [사용자 브라우저](../../browser/user-browser/README.md) 의 "대화 위 화면").
+- 플러그인이 로그인, 보안 확인처럼 사람이 해야 하는 화면에서 멈추면 대화에 화면 넘기기 카드가 생긴다. 입력창 위 "할 일 N건" 은 그 대화의 묻는 카드와 열린 넘기기를 옆 패널에 모은다. 승인 카드는 대화 흐름에 보인다(사용자 2026-12-03, [사용자 브라우저](../../browser/user-browser/flow.md) 의 "대화 위 화면").
 - 사람이 보낸 turn 이 시작되면 그 대화의 열린 넘기기를 모두 닫는다(`ConnectorHandoffs#onTurnStarted`, [네이버 쇼핑 스펙](../../connectors/naver-shopping/spec.md) DECISION24). 쇼핑이 로그인을 기다리는 중에 일정을 물으면 로그인 카드가 사라진다.
 - 「다 했어요」 는 정해 둔 글을 다음 메시지로 보내는 단추라, 어느 넘기기를 마쳤는지 서버가 모른다.
 - 「지금 볼 것」(`/now`) 의 「맡긴 일」 칸은 대화를 가리지 않고 도는 위임과 최근 끝난 위임을 보인다([지금 화면과 알림, 할 일](../../proactive/attention/README.md) 의 「후보와 trigger」).
@@ -53,7 +53,7 @@ PR 셋으로 나눈다(DECISION8). 각 PR 이 변경 줄 상한을 넘으면 그
 | REQ7 | 다시 열었을 때 확인 필요인 카드가 있으면 대화 위쪽에 짧은 안내가 보이고, 누르면 그 카드로 간다(DECISION6) | 로그인 대기 카드를 둔 채 앱을 닫았다 다시 열면 맨 아래가 보이고, 위쪽의 「확인할 일 1건」 을 누르면 그 카드로 이동한다 |
 | REQ8 | 진행 중 카드는 시작 직후, 도구로 확인한 중간 결과가 생겼을 때, 확인이 필요해졌을 때, 끝났을 때 한 줄로 고쳐진다. 그 한 줄은 맡은 에이전트의 마지막 중간 안내이고 「비서 안내」 라벨이 붙으며, 안내가 없으면 도구 이름으로 정해 둔 문구다. 완료 알림은 더하지 않는다(DECISION4, DECISION16) | 가짜 Hermes 의 맡은 에이전트가 검색 도구를 돌린 뒤 중간 안내를 내면 카드의 한 줄이 그 글로 바뀌고 대화에는 새 줄이 생기지 않는다. 새로 고쳐도 마지막 한 줄이 남는다. 중간 안내 없이 검색만 돌면 「검색하고 있어요」 같은 정해 둔 문구가 보인다 |
 
-함께 고칠 문서: `docs/features/browser/user-browser/README.md`(「대화 위 화면」 의 「할 일 N건」 과 넘기기가 닫히는 때), `docs/features/connectors/naver-shopping/spec.md`(DECISION24 와 REQ8 이 이 결정으로 바뀌었다고 적는다), `docs/features/connectors/naver-shopping/design.md`(「다 했어요」 의 흐름), `docs/features/chat/chat/README.md`(대화방의 맡긴 일 카드), `docs/features/proactive/attention/README.md`(「맡긴 일」 칸과의 관계).
+함께 고칠 문서: `docs/features/browser/user-browser/flow.md`("대화 위 화면" 의 "할 일 N건" 과 넘기기가 닫히는 때), `docs/features/connectors/naver-shopping/spec.md`(DECISION24 와 REQ8 이 이 결정으로 바뀌었다고 적는다), `docs/features/connectors/naver-shopping/design.md`("다 했어요" 의 흐름), `docs/features/chat/chat/README.md`(대화방의 맡긴 일 카드), `docs/features/proactive/attention/README.md`("맡긴 일" 칸과의 관계).
 
 ## 결정
 

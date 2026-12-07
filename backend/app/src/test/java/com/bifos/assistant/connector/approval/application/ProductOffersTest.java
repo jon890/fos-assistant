@@ -4,10 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.doAnswer;
 
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
@@ -15,16 +16,28 @@ import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionClaims;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.connector.offer.application.PurchaseTaskFacts;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
+import com.bifos.assistant.testsupport.CapturingTaskScheduler;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.OfferView;
+import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
+import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView;
+import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
+import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
+import com.bifos.assistant.testsupport.OverridableLiveProperties;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorTool;
@@ -33,6 +46,10 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.MysqlCase;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.sql.Timestamp;
 import java.nio.file.Files;
@@ -54,6 +71,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -85,11 +104,21 @@ class ProductOffersTest extends FinancialConnectorTestBase {
     @Autowired
     SessionOwnerResolver owners;
     @Autowired
+    ExecutionQuestions questions;
+    @Autowired
     TurnCancellation turns;
     @Autowired
     TrackingBackgroundTasks background;
     @Autowired
     ChatMessageRepository messages;
+    @Autowired
+    HandoffButtons handoffButtons;
+    @Autowired
+    CapturingTaskScheduler scheduler;
+    @Autowired
+    PurchaseTaskFacts purchaseTasks;
+    @Autowired
+    ConnectorPaymentContexts paymentContexts;
     JsonNode checkout;
     ObjectNode offer;
     /** 카드 도구 대역이 돌려줄 값이다. */
@@ -700,7 +729,402 @@ class ProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
-    /** 대역 토스의 선언을 주문서 준비와 카드 도구가 있는 선언으로 바꾼다. 보호 해시는 연결 상태와 맞도록 그대로 둔다. */
+    @Test
+    @DisplayName("최종 승인 전에는 실행 줄이 없고 claim HTTP는 승인과 증거가 일치할 때만 한 번 허용한다")
+    void finalPurchaseApprovesOneAttempt() throws Exception {
+        var ready = prepareFinalPurchase();
+        var card = ready.purchaseApproval();
+        assertThat(card.defaultCardId()).isEqualTo(card.cards().getFirst().id());
+        assertThat(card.pointChoices().getFirst().chargeKrw()).isEqualTo(15_900L);
+        assertThat(JSON.writeValueAsString(card)).doesNotContain("ONLYINSERVER", "TAB2", "DOC1");
+        assertThat(onlyCard().actionId()).isNull();
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+
+        doAnswer(invocation -> {
+            ConnectorApprovedExecution sent = invocation.getArgument(3);
+            var evidence = JSON.readValue(sent.argsJson(), PurchasePaymentEvidence.class);
+            assertThat(evidence.chargeKrw()).isEqualTo(15_900L);
+            var oldClaim = new ConnectorExecutionClaimInput(sent.ticket(), "pay_order", sent.argsSha256(), Map.of());
+            assertThat(claimOverHttp(oldClaim).statusCode()).isEqualTo(409);
+            var mismatch = new PurchasePaymentEvidence(evidence.tab(), evidence.document(), evidence.checkoutRef(), evidence.button(), evidence.product(),
+                evidence.options(), evidence.quantity(), evidence.currency(), 18_901, 3_001, 15_900, evidence.cardRef());
+            assertThat(claimOverHttp(claimInput(sent, mismatch)).statusCode()).isEqualTo(409);
+            var correct = claimInput(sent, evidence);
+            var claimed = claimOverHttp(correct);
+            assertThat(claimed.statusCode()).isEqualTo(200);
+            assertThat(JSON.readTree(claimed.body()).path("allowed").asBoolean()).isTrue();
+            assertThat(claimOverHttp(correct).statusCode()).isEqualTo(409);
+            return CallResult.success(JSON.readTree("{\"status\":\"AUTH_REQUIRED\"}"));
+        }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+
+        var action = approveAndWait(ready);
+        assertThat(offers.decidePurchase(user, ready.offerId(), approve(card)).actionId()).isEqualTo(action.publicId());
+        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(action.status()).isEqualTo(ActionStatus.WAITING);
+        assertThat(action.handoff().need()).isEqualTo(HandoffNeed.PAYMENT_AUTH);
+    }
+
+
+    @Test
+    @DisplayName("설정을 켜지 않으면 새 화면이 요청해도 최종 승인 카드와 결제 실행이 열리지 않는다")
+    void keepsFinalPurchaseClosedByDefault() throws Exception {
+        useFinalPurchaseCatalog();
+        showCard(UUID.randomUUID().toString());
+        UUID id = onlyCard().offerId();
+
+        var chosen = offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2), true);
+        background.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(chosen.purchaseApproval()).isNull();
+        assertThatThrownBy(() -> offers.decidePurchase(user, id, new PurchaseApprovalDecision(
+            1, PurchaseApprovalDecision.Decision.APPROVE, PurchaseApprovalView.PointsMode.ALL, UUID.randomUUID())))
+                .isInstanceOf(ApiException.class);
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("금액이 달라지면 결제하지 않고 새 개정으로 다시 물으며 이전 카드의 승인을 거부한다")
+    void refreshesApprovalWhenAmountChanges() throws Exception {
+        var ready = prepareFinalPurchase();
+        doAnswer(invocation -> CallResult.success(JSON.readTree("""
+            {"status":"CHANGED","orderTotalKrw":18901,"chargeKrw":15901,"paymentOptionsTouched":true}
+            """))).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+
+        var action = approveAndWait(ready);
+        assertThat(action.status()).isEqualTo(ActionStatus.FAILED);
+        assertThat(action.errorCode()).isEqualTo("purchase_amount_changed");
+        assertThat(action.resultText()).contains("PURCHASE_AMOUNT_CHANGED_AFTER_OPTIONS", "\"current_charge_krw\":15901");
+        var revised = onlyCard();
+        assertThat(revised.actionId()).isNull();
+        assertThat(revised.purchaseApproval().revision()).isEqualTo(ready.purchaseApproval().revision() + 1);
+        assertThatThrownBy(() -> offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval())))
+            .isInstanceOf(ApiException.class);
+        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("금액 변경으로 다시 승인한 주문은 이전 시도의 실패 기록을 보존하고 완료된 구매 한 건으로 집계한다")
+    void countsReapprovedPurchaseOnce() throws Exception {
+        var ready = prepareFinalPurchase();
+        doAnswer(invocation -> CallResult.success(JSON.readTree("""
+            {"status":"CHANGED","orderTotalKrw":18901,"chargeKrw":15901}
+            """))).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+
+        var first = approveAndWait(ready);
+        var revised = onlyCard();
+        assertThat(purchaseTasks.startedSince(now.minusSeconds(1), false))
+            .filteredOn(task -> task.conversationId().equals(conversationId()))
+            .singleElement().satisfies(task -> assertThat(task.actionId()).isNull());
+
+        doAnswer(invocation -> {
+            consumePayment(invocation.getArgument(3));
+            return CallResult.success(JSON.readTree("""
+                {"status":"CONFIRMED","document":"DOC1","checkoutRef":"DRAFT1","orderRef":"ORDER1"}
+                """));
+        }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+        var confirmed = approveAndWait(revised);
+
+        assertThat(first.productOfferId()).isNotNull().isEqualTo(confirmed.productOfferId());
+        assertThat(actions.findByPublicId(first.publicId()).orElseThrow().errorCode()).isEqualTo("purchase_amount_changed");
+        assertThat(purchaseTasks.startedSince(now.minusSeconds(1), false))
+            .filteredOn(task -> task.conversationId().equals(conversationId()))
+            .singleElement().satisfies(task -> {
+                assertThat(task.actionId()).isEqualTo(confirmed.id());
+                assertThat(task.status()).isEqualTo("PURCHASE_CONFIRMED");
+            });
+    }
+
+
+    @Test
+    @DisplayName("결제 권한을 소비한 뒤 실행 응답이 끊기면 결과 불명으로 남기고 재요청으로 다시 제출하지 않는다")
+    void doesNotResubmitWhenResponseIsLost() throws Exception {
+        var ready = prepareFinalPurchase();
+        doAnswer(invocation -> {
+            consumePayment(invocation.getArgument(3));
+            throw new IllegalStateException("결제 실행 응답 유실");
+        }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+
+        var action = approveAndWait(ready);
+        assertUnknownPayment(action);
+        assertThat(offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval())).actionId()).isEqualTo(action.publicId());
+        background.awaitIdle(Duration.ofSeconds(10));
+        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("최근 최종 결제의 결과가 불명일 때 같은 금액의 예전 수동 결제 맥락을 돌려주지 않는다")
+    void doesNotReadEarlierHandoffAsCurrentPurchase() throws Exception {
+        showCard(UUID.randomUUID().toString());
+        var earlier = onlyCard();
+        ((ObjectNode)checkout.get("summary")).put("itemAmountKrw", 19_000).put("expectedTotalKrw", 22_000);
+        ((ObjectNode)checkout.get("executionArgs")).put("expectedTotalKrw", 22_000);
+        doAnswer(invocation -> {
+            ConnectorApprovedExecution sent = invocation.getArgument(3);
+            claims.claim(new ConnectorExecutionClaimInput(sent.ticket(), "create_order", sent.argsSha256(), Map.of()));
+            return CallResult.success(JSON.readTree("""
+                {"status":"ORDER_SHEET_READY","finalAmountKrw":15900,"tab":"OLDTAB"}
+                """));
+        }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+        offers.choose(user, earlier.offerId(), new OfferChoice(0, Map.of("색상", "빨강"), 2));
+        background.awaitIdle(Duration.ofSeconds(10));
+        var caller = owners.resolve(profile, session, session);
+        resumes.resume(user, caller, null, false, earlier.offerId());
+        var manifest = withFinalPurchase(client.readCatalog().stream().filter(tool -> "tossinvest".equals(tool.id())).findFirst().orElseThrow());
+        assertThat(paymentContexts.of(caller, manifest)).hasValueSatisfying(value -> assertThat(value.finalAmountKrw()).isEqualTo(15_900));
+
+        var ready = prepareFinalPurchase();
+        doAnswer(invocation -> {
+            consumePayment(invocation.getArgument(3));
+            return CallResult.success(JSON.readTree("{\"status\":\"UNKNOWN\"}"));
+        }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+        assertUnknownPayment(approveAndWait(ready));
+        assertThat(paymentContexts.of(caller, manifest)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사용자가 같은 개정을 동시에 여러 번 승인해도 모두 같은 시도를 보고 실행은 한 번만 보낸다")
+    void approvesOnlyOneConcurrentAttempt() throws Exception {
+        var ready = prepareFinalPurchase();
+        var start = new CountDownLatch(1);
+        List<Future<OfferView>> results = new ArrayList<>();
+        try (var pool = Executors.newFixedThreadPool(4)) {
+            for (int i = 0; i < 4; i++) {
+                results.add(pool.submit(() -> {
+                    await(start);
+                    return offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval()));
+                }));
+            }
+            start.countDown();
+            UUID actionId = results.getFirst().get(10, TimeUnit.SECONDS).actionId();
+            assertThat(actionId).isNotNull();
+            for (var result : results) {
+                assertThat(result.get(10, TimeUnit.SECONDS).actionId()).isEqualTo(actionId);
+            }
+        }
+        background.awaitIdle(Duration.ofSeconds(10));
+        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("카드가 없거나 서버가 발급하지 않은 카드인지, 개정과 요청 조합이 맞는지 승인 전에 확인한다")
+    void rejectsInvalidApprovalChoices() throws Exception {
+        var ready = prepareFinalPurchase();
+        var card = ready.purchaseApproval();
+        var mode = PurchaseApprovalView.PointsMode.ALL;
+        var approve = PurchaseApprovalDecision.Decision.APPROVE;
+        var invalid = List.of(
+            new PurchaseApprovalDecision(card.revision(), approve, mode, UUID.randomUUID()),
+            new PurchaseApprovalDecision(card.revision(), approve, mode, null),
+            new PurchaseApprovalDecision(card.revision() + 1, approve, mode, card.defaultCardId()),
+            new PurchaseApprovalDecision(card.revision(), PurchaseApprovalDecision.Decision.STOP, mode, null));
+        for (var decision : invalid) {
+            assertThatThrownBy(() -> offers.decidePurchase(user, ready.offerId(), decision)).isInstanceOf(ApiException.class);
+        }
+        assertThat(onlyCard().actionId()).isNull();
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("인증 화면을 닫으면 같은 주문인지 읽기만 하고 그 주문을 확인했을 때만 완료로 저장한다")
+    void readsReceiptWithoutSubmittingAfterAuthentication(boolean sameOrder) throws Exception {
+        var ready = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        var waiting = approveAndWait(ready);
+        assertThat(waiting.status()).isEqualTo(ActionStatus.WAITING);
+        assertThat(waiting.handoff().need()).isEqualTo(HandoffNeed.PAYMENT_AUTH);
+        doAnswer(invocation -> {
+            var request = JSON.readTree((String)invocation.getArgument(3));
+            assertThat(request.path("stage").stringValue()).isEqualTo("CONFIRM");
+            assertThat(request.path("tab").stringValue()).isEqualTo("TAB2");
+            assertThat(request.path("document").stringValue()).isEqualTo("DOC1");
+            assertThat(request.path("checkoutRef").stringValue()).isEqualTo("DRAFT1");
+            return CallResult.success(JSON.createObjectNode().put("status", "CONFIRMED").put("document", "DOC1")
+                .put("checkoutRef", sameOrder ? "DRAFT1" : "OTHERDRAFT").put("orderRef", "ORDER1"));
+        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
+        scheduler.capture();
+        try {
+            assertThat(handoffButtons.close(user, conversationId(), waiting.publicId(), sameOrder ? HandoffCloseOutcome.DONE : HandoffCloseOutcome.STOP))
+                .isEqualTo(HandoffCloseResult.RESUMED);
+            scheduler.drain().forEach(Runnable::run);
+            var settled = actions.findByPublicId(waiting.publicId()).orElseThrow();
+            if (sameOrder) {
+                assertThat(settled.status()).isEqualTo(ActionStatus.SUCCEEDED);
+                assertThat(purchaseTasks.startedSince(now.minusSeconds(1), false)).anySatisfy(task -> {
+                    assertThat(task.actionId()).isEqualTo(settled.id());
+                    assertThat(task.status()).isEqualTo("PURCHASE_CONFIRMED");
+                });
+            } else {
+                assertUnknownPayment(settled);
+            }
+        } finally {
+            scheduler.reset();
+        }
+        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("결제 인증 대기가 만료되면 같은 결제를 다시 보내지 않고 결과 확인을 안내한다")
+    void endsExpiredAuthenticationAsUnknown() throws Exception {
+        var ready = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        var waiting = approveAndWait(ready);
+        assertThat(waiting.status()).isEqualTo(ActionStatus.WAITING);
+
+        assertThat(resumes.endStale(now.plus(Duration.ofMinutes(31)))).isPositive();
+
+        assertUnknownPayment(actions.findByPublicId(waiting.publicId()).orElseThrow());
+        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("권한을 소비한 실행이 끝나기 전에 서버가 재시작하면 결과 불명으로 정리하고 늦은 응답에 덮어쓰지 않는다")
+    void settlesInterruptedPaymentWithoutResubmitting() throws Exception {
+        var ready = prepareFinalPurchase();
+        var claimed = new CountDownLatch(1);
+        var finish = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            consumePayment(invocation.getArgument(3));
+            claimed.countDown();
+            await(finish);
+            return CallResult.success(JSON.readTree("""
+                {"status":"CONFIRMED","document":"DOC1","checkoutRef":"DRAFT1","orderRef":"ORDER1"}
+                """));
+        }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+
+        var sent = offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval()));
+        try {
+            await(claimed);
+            assertThat(approvalCards.markInterrupted(now)).isPositive();
+            assertUnknownPayment(actions.findByPublicId(sent.actionId()).orElseThrow());
+        } finally {
+            finish.countDown();
+        }
+        background.awaitIdle(Duration.ofSeconds(10));
+        assertUnknownPayment(actions.findByPublicId(sent.actionId()).orElseThrow());
+        assertThat(offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval())).actionId()).isEqualTo(sent.actionId());
+        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    private OfferView prepareFinalPurchase() throws Exception {
+        var current = gate.current();
+        OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(current.allowedAccounts(), current.digestKeyFile(), true));
+        useFinalPurchaseCatalog();
+        showCard(UUID.randomUUID().toString());
+        UUID id = offers.list(user, conversationId()).getLast().offerId();
+        var chosen = offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2), true);
+        background.awaitIdle(Duration.ofSeconds(10));
+        assertThat(chosen.actionId()).isNull();
+        var caller = owners.resolve(profile, session, session);
+        long message = messages.findByConversationIdOrderByIdAsc(conversationId()).reversed().stream()
+            .filter(row -> row.role() == MessageRole.USER).findFirst().orElseThrow().id();
+        questions.link(caller.treeRootId(), message);
+        doAnswer(invocation -> {
+            JsonNode asked = JSON.readTree((String)invocation.getArgument(3));
+            return CallResult.success("START".equals(asked.path("stage").stringValue())
+                ? JSON.readTree("{\"status\":\"NAVIGATE\",\"tab\":\"TAB1\",\"document\":\"PRODUCTDOC\"}")
+                : JSON.readTree("""
+                    {"status":"READY","tab":"TAB2","document":"DOC1","checkoutRef":"DRAFT1","button":"BUTTON1","product":"1234567",
+                     "title":"두유","options":["빨강"],"quantity":2,"currency":"KRW","orderTotalKrw":18900,
+                     "usablePointsKrw":3000,"allAvailable":true,"noneAvailable":true,"requiresConsent":false,
+                     "cards":[{"ref":"ONLYINSERVER","label":"카드 ••12"}],"lastCardRef":"ONLYINSERVER"}
+                    """));
+        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
+
+        resumes.resume(user, caller, null, false, id);
+        resumes.resume(user, caller, null, false, id);
+        var ready = offers.list(user, conversationId()).getLast();
+        assertThat(ready.purchaseApproval()).isNotNull();
+        return ready;
+    }
+
+
+    private void useFinalPurchaseCatalog() {
+        doAnswer(invocation -> client.readCatalog().stream().map(ProductOffersTest::withFinalPurchase).toList()).when(hermes).readCatalog();
+    }
+
+
+    private static PurchaseApprovalDecision approve(PurchaseApprovalView card) {
+        return new PurchaseApprovalDecision(card.revision(), PurchaseApprovalDecision.Decision.APPROVE,
+            PurchaseApprovalView.PointsMode.ALL, card.defaultCardId());
+    }
+
+
+    private ConnectorAction approveAndWait(OfferView ready) throws InterruptedException {
+        var approved = offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval()));
+        background.awaitIdle(Duration.ofSeconds(10));
+        return actions.findByPublicId(approved.actionId()).orElseThrow();
+    }
+
+
+    private void consumePayment(ConnectorApprovedExecution sent) {
+        var evidence = JSON.readValue(sent.argsJson(), PurchasePaymentEvidence.class);
+        assertThat(claims.claim(claimInput(sent, evidence)).allowed()).isTrue();
+    }
+
+
+    private void waitForPaymentAuthentication() {
+        doAnswer(invocation -> {
+            consumePayment(invocation.getArgument(3));
+            return CallResult.success(JSON.readTree("{\"status\":\"AUTH_REQUIRED\"}"));
+        }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    private static ConnectorExecutionClaimInput claimInput(ConnectorApprovedExecution sent, PurchasePaymentEvidence evidence) {
+        return new ConnectorExecutionClaimInput(sent.ticket(), "pay_order", sent.argsSha256(), Map.of(), evidence);
+    }
+
+
+    private HttpResponse<String> claimOverHttp(ConnectorExecutionClaimInput input) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + springPort + "/internal/connector-executions/claim"))
+            .timeout(Duration.ofSeconds(10))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(input)))
+            .build();
+        try (var client = HttpClient.newHttpClient()) {
+            return client.send(request, HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
+
+    private static void assertUnknownPayment(ConnectorAction action) {
+        assertThat(action.status()).isEqualTo(ActionStatus.UNKNOWN);
+        assertThat(action.handoff().need()).isEqualTo(HandoffNeed.TAB_CHECK);
+    }
+
+
+    /** 대역 토스의 보호 해시는 연결 상태와 맞도록 그대로 쓰고 최종 승인 도구를 추가한다. */
+    private static ConnectorManifest withFinalPurchase(ConnectorManifest original) {
+        var manifest = offered(original);
+        var tools = new ArrayList<>(manifest.tools());
+        tools.add(new ConnectorTool("read_purchase", "READ", "none", "주문서 읽기", false, List.of(),
+            "", Map.of(), "", false, false, true, false, false, true));
+        tools.add(new ConnectorTool("pay_order", "PURCHASE", "always", "결제", false, List.of(),
+            "", Map.of(), "", false, false, true, false, false, true));
+        var guard = (ObjectNode)manifest.executionGuard();
+        guard.put("purchase_prepare_tool", "read_purchase");
+        ((ObjectNode)guard.get("operations")).put("pay_order", "CREATE");
+        ((ObjectNode)guard.get("kinds")).put("pay_order", "PAYMENT");
+        var navigation = guard.putObject("navigation");
+        navigation.putArray("checkout_pages").add("https://shop.example.test/checkout/");
+        navigation.putArray("avoid_labels");
+        return new ConnectorManifest(manifest.id(), manifest.title(), manifest.description(), manifest.fields(), manifest.verifyTool(),
+            manifest.mcpServer(), manifest.schema(), tools, manifest.skills(), manifest.appearance(), manifest.singleBinding(),
+            manifest.ownerBrowser(), manifest.ownerBrowserLoginUrl(), guard, manifest.executionGuardManifestSha256(),
+            manifest.snapshot(), manifest.unknownErrors(), manifest.defaultToolPolicy(), manifest.eventWatch());
+    }
+
+
     private static ConnectorManifest offered(ConnectorManifest manifest) {
         var tools = manifest.tools().stream().map(tool -> switch (tool.name()) {
             case "create_order" -> new ConnectorTool(tool.name(), "PURCHASE", "always", tool.title(), tool.grant(), List.of(),
