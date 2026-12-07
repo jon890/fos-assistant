@@ -28,7 +28,7 @@ class MemoryMaintenanceApplier {
 
 
     /**
-     * 문서를 잠가 다시 보고 보관한다. 규칙이 읽은 뒤 바뀌었거나(버전), 이미 보관했거나, 사람이 되살린 적이 있으면 그대로 둔다.
+     * 문서를 잠가 다시 보고 보관한다. 규칙이 읽은 뒤 바뀌었거나(버전), 이미 보관했거나, 사람이 되살린 그대로면 그대로 둔다.
      *
      * @return 보관했으면 참
      */
@@ -36,7 +36,7 @@ class MemoryMaintenanceApplier {
     public boolean apply(Proposal proposal, Instant now) {
         Memory seen = proposal.memory();
         Memory locked = memories.findByIdForUpdate(seen.id()).orElse(null);
-        if (locked == null || locked.revision() != seen.revision() || archiving.restoredBefore(locked)) {
+        if (locked == null || locked.revision() != seen.revision() || archiving.restoredUnchanged(locked)) {
             return false;
         }
         int before = locked.revision();

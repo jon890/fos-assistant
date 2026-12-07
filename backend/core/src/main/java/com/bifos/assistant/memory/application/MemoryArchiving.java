@@ -61,10 +61,23 @@ public class MemoryArchiving {
 
 
     /**
-     * 보관했다가 되살린 적이 있는 문서인가. 지금 보관하지 않았는데 보관이던 버전이 있으면 누군가 되살린 것이다. 하루 정리는 이런 문서를 다시 보관하지 않는다.
+     * 사람이 되살린 그대로인 문서인가. 지금 보관이 아니고, 마지막으로 보관이던 버전의 제목과 본문이 지금과 같으면 참이다. 되살리기와 보관 직후의 되돌리기가 모두
+     * 여기 든다. 정비 규칙과 하루 정리는 이런 문서를 다시 보관하지 않는다. 되살린 뒤 제목이나 본문을 고쳤으면(새 마감이 생긴 것 포함) 거짓이라 다시 자동 보관
+     * 대상이다(설계 DECISION24). 그 보관 버전을 풀지 못하면 바뀌었는지 모르므로 참이다.
      */
-    public boolean restoredBefore(Memory memory) {
-        return memory.retrieval() != MemoryRetrieval.ARCHIVE && revisions.existsByIdMemoryIdAndRetrieval(memory.id(), MemoryRetrieval.ARCHIVE);
+    public boolean restoredUnchanged(Memory memory) {
+        if (memory.retrieval() == MemoryRetrieval.ARCHIVE) {
+            return false;
+        }
+        List<MemoryRevision> history = revisions.findByIdMemoryIdOrderByIdRevisionAsc(memory.id());
+        for (int i = history.size() - 1; i >= 0; i--) {
+            MemoryRevision revision = history.get(i);
+            if (revision.retrieval() == MemoryRetrieval.ARCHIVE) {
+                return !revision.readable()
+                    || revision.title().equals(memory.title()) && revision.content().equals(memory.content());
+            }
+        }
+        return false;
     }
 
 

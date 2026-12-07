@@ -211,7 +211,7 @@ class MemoryMaintenanceTest {
 
 
     @Test
-    @DisplayName("한 번 보관한 문서를 사람이 되살리면 다음 날 같은 규칙이 다시 보관하지 않는다")
+    @DisplayName("한 번 보관한 문서를 사람이 되살린 그대로 두면 다음 날 같은 규칙이 다시 보관하지 않는다")
     void restoredMemoryIsNotArchivedAgain() {
         Memory stale = oldMemory(dad, "정비 테스트 되살림", "오래된 상태", 100);
         marked(dad, stale, FeedbackEventType.MARKED_WRONG);
@@ -222,6 +222,22 @@ class MemoryMaintenanceTest {
 
         assertThat(memories.findById(stale.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
         assertThat(appliedOf(dad, stale)).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("되살린 뒤 본문을 고친 문서는 다음 날 같은 규칙이 다시 보관한다")
+    void restoredThenEditedMemoryIsArchivedAgain() {
+        Memory stale = oldMemory(dad, "정비 테스트 되살린 뒤 고침", "오래된 상태", 100);
+        marked(dad, stale, FeedbackEventType.MARKED_WRONG);
+        job.runFor(now, owners());
+        archiving.restore(dad, stale.id());
+        memoryService.update(dad, stale.id(), "새 마감은 다음 달 20일이다", false);
+
+        job.runFor(now.plus(Duration.ofDays(1)), owners());
+
+        assertThat(memories.findById(stale.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+        assertThat(appliedOf(dad, stale)).hasSize(2);
     }
 
 

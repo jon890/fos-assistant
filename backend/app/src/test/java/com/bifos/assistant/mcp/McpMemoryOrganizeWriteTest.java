@@ -10,6 +10,7 @@ import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.memory.application.MemoryCaptureLimit;
 import com.bifos.assistant.memory.application.MemoryArchiving;
+import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
@@ -89,6 +90,9 @@ class McpMemoryOrganizeWriteTest {
 
     @Autowired
     MemoryService memoryService;
+
+    @Autowired
+    MemoryCaptureService captureService;
 
     @Autowired
     ContextAssembler assembler;
@@ -291,20 +295,45 @@ class McpMemoryOrganizeWriteTest {
 
 
     @Test
-    @DisplayName("사람이 되살린 적이 있는 문서는 하루 정리의 knowledge_archive 가 보관하지 않고 그대로 두며, 되살린 적 없는 문서는 보관한다")
+    @DisplayName("사람이 되살리거나 보관 직후 되돌린 그대로인 문서는 하루 정리의 knowledge_archive 가 보관하지 않고, 되살린 적 없는 문서는 보관한다")
     void keepsRestoredDocument() throws Exception {
         Memory restored = fact("되살린 이사 일정", "이사는 지난달 15일이었다");
         archiving.archive(currentDad(), restored.id());
         archiving.restore(currentDad(), restored.id());
+        Memory undone = fact("되돌린 여행 준비", "여행은 지난주에 다녀왔다");
+        int base = undone.revision();
+        archiving.archive(currentDad(), undone.id());
+        MemoryCapture archiveCapture = captures.save(
+            MemoryCapture.of(undone.id(), dad.id(), conversation.id(), run.id(), MemoryCaptureKind.ARCHIVED, base, null, false));
+        captureService.undo(currentDad(), archiveCapture.id());
         Memory finished = fact("끝난 이직 지원", "이직 지원은 끝났다");
 
         JsonNode kept = call("knowledge_archive", json.createObjectNode().put("memory_id", restored.id()));
+        JsonNode keptUndone = call("knowledge_archive", json.createObjectNode().put("memory_id", undone.id()));
         JsonNode archived = call("knowledge_archive", json.createObjectNode().put("memory_id", finished.id()));
 
         assertThat(text(kept)).contains("되살린 문서라 보관하지 않았다");
         assertThat(memories.findById(restored.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+        assertThat(text(keptUndone)).contains("되살린 문서라 보관하지 않았다");
+        assertThat(memories.findById(undone.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
         assertThat(archived.path("isError").asBoolean()).as(text(archived)).isFalse();
         assertThat(memories.findById(finished.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+    }
+
+
+    @Test
+    @DisplayName("되살린 뒤 본문을 고쳐 새 마감이 생긴 문서는 하루 정리의 knowledge_archive 가 다시 보관한다")
+    void archivesDocumentEditedAfterRestore() throws Exception {
+        Memory edited = fact("되살린 뒤 고친 과제", "과제 마감은 지난주였다");
+        archiving.archive(currentDad(), edited.id());
+        archiving.restore(currentDad(), edited.id());
+        memoryService.update(currentDad(), edited.id(), "과제 마감이 다음 주 금요일로 미뤄졌다", false);
+
+        JsonNode archived = call("knowledge_archive", json.createObjectNode().put("memory_id", edited.id()));
+
+        assertThat(archived.path("isError").asBoolean()).as(text(archived)).isFalse();
+        assertThat(text(archived)).doesNotContain("되살린 문서라 보관하지 않았다");
+        assertThat(memories.findById(edited.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
     }
 
 

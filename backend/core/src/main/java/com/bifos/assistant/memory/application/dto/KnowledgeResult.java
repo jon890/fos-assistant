@@ -52,7 +52,7 @@ public record KnowledgeResult(Outcome outcome, Long memoryId, List<Long> replace
         NO_SOURCE,
         /** 하루 정리의 그날 합치기와 보관이 하루 상한에 닿았다. */
         DAILY_LIMIT,
-        /** 하루 정리가 사람이 되살린 적이 있는 문서를 보관하려 했다. 그대로 둔다. */
+        /** 하루 정리가 사람이 되살린 그대로인 문서를 보관하려 했다. 그대로 둔다. */
         RESTORED_KEPT,
         /** 주인 데이터 key 를 풀지 못했다. */
         ENCRYPTION_UNAVAILABLE

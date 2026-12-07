@@ -128,8 +128,8 @@ public class KnowledgeDocuments {
             if (target.retrieval() == MemoryRetrieval.ARCHIVE) {
                 return new KnowledgeResult(Outcome.ALREADY_ARCHIVED, target.id());
             }
-            // 사람이 되살린 문서를 다음 날 하루 정리가 다시 보관하지 않는다(설계 「자동 보관(PR3)」)
-            if (organize != null && archiving.restoredBefore(target)) {
+            // 사람이 되살린 그대로인 문서를 다음 날 하루 정리가 다시 보관하지 않는다. 되살린 뒤 고쳤으면 다시 본다(설계 「자동 보관(PR3)」)
+            if (organize != null && archiving.restoredUnchanged(target)) {
                 return new KnowledgeResult(Outcome.RESTORED_KEPT, target.id());
             }
             int base = target.revision();
