@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.orchestration.domain.Handoff;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.application.BrowserTurns;
 import com.bifos.assistant.agent.application.AgentService;
@@ -24,6 +25,7 @@ import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
@@ -96,7 +98,7 @@ public class SubtaskRunner {
             AgentExecution origin = originId == null ? null : executions.findById(originId).orElse(null);
             Agent agent = startableAgent(user, grandchild.map(DelegatedAskRow::getAgentId).orElse(subtask.agentId()));
             // 맡긴 답이 없는 일(사람이 / 스킬로 맡긴 일)은 질문 메시지만 있고 부모 없이 돈다(설계 「맡기는 도구」 의 / 스킬 맡기기)
-            boolean unparented = grandchild.isEmpty() && subtask.originExecutionId() == null && subtask.questionMessageId() != null;
+            boolean unparented = subtask.promoted() || grandchild.isEmpty() && subtask.originExecutionId() == null;
             if (agent == null || origin == null && !unparented) {
                 store.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED, startedAt);
                 return;
@@ -105,7 +107,7 @@ public class SubtaskRunner {
             String input = grandchild.map(row -> grandchildInput(subtask, row)).orElseGet(() -> inputOf(subtask));
             Handoff handoff = new Handoff();
             RunSession session = grandchild
-                .map(row -> new RunSession(row.getHermesSessionId(), row.getHermesSessionId()))
+                .map(row -> new RunSession(Objects.requireNonNullElse(row.getRuntimeSessionId(), row.getHermesSessionId()), row.getHermesSessionId()))
                 .orElseGet(() -> new RunSession(subtask.runtimeSessionId(), subtask.correlationSessionId()));
             Consumer<AgentExecution> onRowCreated = onRowCreated(userId, subtask, unparented);
             // 압축으로 Hermes 가 다른 session 을 돌려주면 다음 시도가 그 session 으로 보낸다(설계 「하위 작업 줄」 의 session 두 칸). 손자 이어 가기는
@@ -117,7 +119,8 @@ public class SubtaskRunner {
             handedOff = true;
             if (unparented) {
                 delegations.runs().runUnparented(
-                    user, conversation.get(), agent, input, keyOf(subtask), null, false, session, onRowCreated, onSession, handoff);
+                    user, conversation.get(), agent, input, keyOf(subtask), null, false, session, onRowCreated, onSession, handoff,
+                    subtask.promoted(), subtask.promoted() && grandchild.isPresent() ? subtask.id() : null);
             } else {
                 delegations.runs().run(
                     user, conversation.get(), origin, agent, input, keyOf(subtask), false, session, onRowCreated, onSession, handoff);
@@ -145,7 +148,7 @@ public class SubtaskRunner {
             if (!store.attach(userId, subtask.id(), execution.id(), subtask.updatedAt())) {
                 log.warn("하위 작업에 붙지 못한 실행을 제출 전에 멈춘다 subtaskId={} executionId={}", subtask.id(), execution.id());
                 delegations.runs().markStopping(execution);
-            } else if (unparented && firstRun) {
+            } else if (unparented && firstRun && subtask.questionMessageId() != null) {
                 executionQuestions.link(execution.id(), subtask.questionMessageId());
             }
         };
@@ -200,7 +203,7 @@ public class SubtaskRunner {
 
 
     private String grandchildInput(DelegatedSubtask subtask, DelegatedAskRow row) {
-        String answer = asks.grandchildInput(row);
+        String answer = asks.grandchildInput(subtask, row);
         return browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()))
             ? BROWSER_TURN_RESUME + "\n\n" + answer
             : answer;

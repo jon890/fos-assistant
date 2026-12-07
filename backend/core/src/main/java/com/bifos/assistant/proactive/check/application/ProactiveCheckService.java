@@ -35,7 +35,6 @@ import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
@@ -83,7 +82,6 @@ public class ProactiveCheckService {
     private final CheckResultParser parser;
     private final CheckAnswerRenderer renderer;
     private final CheckReportFactory reportFactory;
-    private final ExecutionDeliveryWriter deliveryWriter;
     private final ApplicationEventPublisher events;
     private final CheckFeedback feedback;
     private final FollowUpSuggestions suggestions;
@@ -426,7 +424,6 @@ public class ProactiveCheckService {
         }
         recordQuietly(() -> feedback.ended(run.check()), conversationId);
         if (rootId != null) {
-            recordQuietly(() -> deliveryWriter.markTreeDelivered(rootId, clock.instant()), conversationId);
             recordQuietly(() -> events.publishEvent(new ProactiveCheckEnded(rootId)), conversationId);
         }
     }
