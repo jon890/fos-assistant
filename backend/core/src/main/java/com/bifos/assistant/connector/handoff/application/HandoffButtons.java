@@ -92,6 +92,12 @@ public class HandoffButtons {
         if (action.handoff().closedAt() != null) {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
+        if (action.handoff().need() == HandoffNeed.PAYMENT_AUTH) {
+            HandoffOutcome closed = outcome == HandoffCloseOutcome.DONE ? HandoffOutcome.DONE : HandoffOutcome.STOPPED;
+            // 결제 요청을 이미 보냈다. 닫은 뒤 서버가 결과만 읽고, 탭을 잃었으면 결과 불명으로 남긴다.
+            return HandoffCloseView.of(handoffs.close(action, false, closed)
+                ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED);
+        }
         if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN) {
             logins.confirmApproval(user.id(), handoffId);
         }

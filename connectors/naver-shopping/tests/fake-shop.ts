@@ -130,6 +130,8 @@ export function startFakeShop(config: ShopConfig = {}) {
   };
 
   const server = Bun.serve<{ tab: string }>({
+    // 테스트 클라이언트가 접속하는 주소에서 포트를 배정받는다.
+    hostname: "127.0.0.1",
     port: 0,
     async fetch(request, srv) {
       const url = new URL(request.url);

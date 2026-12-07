@@ -420,6 +420,9 @@ class ProviderLoginsTest {
         assertThat(state.provider()).isEqualTo(new LoginCardState.Provider("momo-id.net", "momo-id.net", "momo-id.net"));
         assertThat(state.tab()).isEqualTo(POPUP);
         assertThat(loginHold.guarded(OWNER)).contains(LOGIN_TAB, POPUP);
+        assertThat(loginHold.held(OWNER, "example.com")).isTrue();
+        assertThat(loginHold.held(OWNER, "momo-id.net")).isTrue();
+        assertThat(loginHold.held(OWNER, "other.example")).isFalse();
         // 넣기 전에 캐시와 서비스 워커를 끄고 팝업을 다시 연다
         assertThat(cdp.sent).filteredOn(sent -> sent.targetId().equals(POPUP)).extracting(FakeCdp.Sent::method)
             .contains("Network.setBypassServiceWorker", "Page.navigate");
@@ -434,6 +437,7 @@ class ProviderLoginsTest {
         assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
         assertThat(loginHold.guarded(OWNER)).isEmpty();
+        assertThat(loginHold.held(OWNER)).isFalse();
         assertThat(cdp.closed).contains(LOGIN_TAB);
     }
 

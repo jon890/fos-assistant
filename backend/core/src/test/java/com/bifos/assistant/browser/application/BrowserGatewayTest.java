@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
 
 import com.bifos.assistant.browser.application.port.BrowserGrantOwners;
+import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -68,6 +69,7 @@ class BrowserGatewayTest {
     private final Map<Long, Long> runRoots = new HashMap<>();
     private final BrowserRunTabs runTabs = new BrowserRunTabs(FakeRunCards.allRunning(), Clock.systemUTC());
     private final BrowserLoginHold loginHold = new BrowserLoginHold();
+    private final BrowserStartupCookies startupCookies = mock(BrowserStartupCookies.class);
 
 
     @BeforeEach
@@ -78,6 +80,22 @@ class BrowserGatewayTest {
         when(browsers.ensureRunning(OWNER)).thenReturn(new BrowserEndpoint(BROWSER_ID, CDP));
         when(browsers.ensureRunning(OTHER_OWNER)).thenReturn(new BrowserEndpoint(OTHER_BROWSER_ID, OTHER_CDP));
         usage = new BrowserUsage();
+    }
+
+
+    @Test
+    @DisplayName("쿠키 삭제가 남아 있으면 뒤늦게 붙는 그 사용자 중계만 닫는다")
+    void closesLateRelayWhileCookieDeletionIsPending() {
+        BrowserGateway gateway = gateway(tokens(BASE, SECRET));
+        when(startupCookies.pending(OWNER)).thenReturn(true);
+        AtomicInteger closed = new AtomicInteger();
+        AtomicInteger otherClosed = new AtomicInteger();
+
+        gateway.watchLogin(new GatewayTarget(OWNER, BROWSER_ID, CDP), closed::incrementAndGet);
+        gateway.watchLogin(new GatewayTarget(OTHER_OWNER, OTHER_BROWSER_ID, OTHER_CDP), otherClosed::incrementAndGet);
+
+        assertThat(closed.get()).isEqualTo(1);
+        assertThat(otherClosed.get()).isZero();
     }
 
 
@@ -337,7 +355,7 @@ class BrowserGatewayTest {
                     throw new IllegalStateException("db");
                 }
                 return keptTabs.contains(tab);
-            }, userId -> Optional.ofNullable(runRoots.get(userId)), runTabs, loginHold);
+            }, userId -> Optional.ofNullable(runRoots.get(userId)), runTabs, loginHold, startupCookies);
     }
 
 

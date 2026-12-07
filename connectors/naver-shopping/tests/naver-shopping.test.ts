@@ -64,15 +64,17 @@ test("중계 주소가 비면 닿지 않음, 모양이 틀리면 입력 오류�
   });
 });
 
-test("서버의 도구는 선언과 같고 채우기 말고는 읽기 전용이며 설명은 선언 그대로다", async () => {
+test("서버의 도구는 선언과 같고 채우기와 결제 말고는 읽기 전용이며 설명은 선언 그대로다", async () => {
   const client = await connect({});
   const { tools } = await client.listTools();
   expect(tools.map((tool) => tool.name).sort()).toEqual(
     Object.keys(manifest.tools).sort(),
   );
   for (const tool of tools) {
-    // 대시보드는 준비 도구가 읽기 전용일 때만 부른다. 채우기만 계정 상태를 바꾸는 도구다.
-    expect(tool.annotations?.readOnlyHint).toBe(tool.name !== "fill_checkout");
+    // 대시보드는 준비 도구가 읽기 전용일 때만 부른다. 채우기와 결제만 계정 상태를 바꾸는 도구다.
+    expect(tool.annotations?.readOnlyHint).toBe(
+      !["fill_checkout", "execute_payment"].includes(tool.name),
+    );
     expect(tool.description).toBe(
       manifest.tools[tool.name as keyof typeof manifest.tools].description,
     );
@@ -196,7 +198,7 @@ test("화면 넘기기가 아닌 실패는 그대로 isError 결과다", async (
   });
 });
 
-test("선언은 입력 칸이 없고 구매 내역 찾기 밖의 도구는 사람이 연 대화에서만 돌며 채우기만 구매 위험도다", () => {
+test("선언은 입력 칸이 없고 구매 내역 찾기 밖의 도구는 사람이 연 대화에서만 돌며 채우기와 결제가 구매 위험도다", () => {
   expect(manifest.fields).toEqual([]);
   const tools = manifest.tools as Record<
     string,
@@ -209,15 +211,18 @@ test("선언은 입력 칸이 없고 구매 내역 찾기 밖의 도구는 사�
     );
   expect(tools.find_shopping_purchases!.approval).toBeUndefined();
   for (const [name, tool] of Object.entries(tools))
-    expect(tool.risk).toBe(name === "fill_checkout" ? "PURCHASE" : "READ");
+    expect(tool.risk).toBe(
+      ["fill_checkout", "execute_payment"].includes(name) ? "PURCHASE" : "READ",
+    );
   expect(tools.fill_checkout!.approval).toBe("always");
   expect(manifest.execution_guard).toEqual({
     protocol: "approval-claim-v2",
     prepare_tool: "prepare_checkout",
     offer_tool: "prepare_offer",
+    purchase_prepare_tool: "prepare_purchase",
     scope_fields: [],
-    operations: { fill_checkout: "CREATE" },
-    kinds: { fill_checkout: "CHECKOUT" },
+    operations: { fill_checkout: "CREATE", execute_payment: "CREATE" },
+    kinds: { fill_checkout: "CHECKOUT", execute_payment: "PAYMENT" },
     navigation: {
       checkout_pages: ["https://orders.pay.naver.com/"],
       avoid_labels: ["장바구니", "선물하기", "찜"],

@@ -16,15 +16,30 @@ class TaskOutcomeJudgeTest {
 
 
     @Test
-    @DisplayName("결제 넘기기에서 사지 않기로 닫았거나 승인을 거절한 일만 그만둠이고, 그만할래요와 맡긴 일 그만두기, 시스템이 닫은 거절, 만료는 실패다")
+    @DisplayName("결제 넘기기에서 사지 않기, 최종 결제 중단, 승인 거절은 그만둠이고 시스템이 닫은 거절과 만료는 실패다")
     void abandonsOnlyByPerson() {
         assertThat(judge("SUCCEEDED", null, "PAYMENT", false, "STOPPED", false, false)).isEqualTo(TaskOutcomeKind.ABANDONED);
         assertThat(judge("REJECTED", null, null, false, null, true, true)).isEqualTo(TaskOutcomeKind.ABANDONED);
+        assertThat(judge("FAILED", "purchase_stopped", null, false, null, false, false)).isEqualTo(TaskOutcomeKind.ABANDONED);
         assertThat(judge("WAITING", null, "LOGIN", false, "STOPPED", false, false)).as("그만할래요").isEqualTo(TaskOutcomeKind.FAILED);
         assertThat(judge("REJECTED", "task_stopped", null, false, null, false, false)).as("맡긴 일 그만두기")
             .isEqualTo(TaskOutcomeKind.FAILED);
         assertThat(judge("REJECTED", "not_executable", null, false, null, false, false)).isEqualTo(TaskOutcomeKind.FAILED);
         assertThat(judge("EXPIRED", null, null, false, null, false, false)).isEqualTo(TaskOutcomeKind.FAILED);
+    }
+
+
+    @Test
+    @DisplayName("같은 주문이 확인된 시각에 일이 끝나고 인증 대기나 결과 불명은 결제 성공으로 세지 않는다")
+    void recordsOnlyConfirmedPaymentAsOneShot() {
+        assertThat(judge("PURCHASE_CONFIRMED", null, "PAYMENT_AUTH", false, "DONE", false, false)).isEqualTo(TaskOutcomeKind.ONE_SHOT);
+        assertThat(judge("PURCHASE_CONFIRMED", null, null, false, null, true, false)).isEqualTo(TaskOutcomeKind.RETRIED);
+        assertThat(judge("WAITING", null, "PAYMENT_AUTH", false, null, false, false)).isEqualTo(TaskOutcomeKind.FAILED);
+        assertThat(judge("UNKNOWN", null, "TAB_CHECK", false, null, false, false)).isEqualTo(TaskOutcomeKind.FAILED);
+        Instant closed = T.plusSeconds(60);
+        Instant confirmed = T.plusSeconds(90);
+        assertThat(TaskOutcomeJudge.endEvent(signals("WAITING", "PAYMENT_AUTH"), closed, null, null)).isEmpty();
+        assertThat(TaskOutcomeJudge.endEvent(signals("PURCHASE_CONFIRMED", "PAYMENT_AUTH"), closed, confirmed, null)).contains(confirmed);
     }
 
 

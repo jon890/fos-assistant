@@ -29,6 +29,7 @@ class OpensRunCoverageTest {
         "PendingMessageController#send",
         "ConnectorActionController#approve",
         "ProductOfferController#choose",
+        "ProductOfferController#decidePurchase",
         "ConnectorActionController#reject",
         "ConnectorActionController#acknowledge",
         "SkillDelegationController#delegate",

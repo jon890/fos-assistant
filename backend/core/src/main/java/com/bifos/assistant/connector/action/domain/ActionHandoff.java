@@ -89,21 +89,15 @@ public class ActionHandoff {
 
     /** 사람이 대화로 답해 비서가 이어 가며 열린 넘기기를 닫는다. 잠근 승인 줄의 넘기기에만 쓴다. 이미 닫혔으면 그대로다. */
     public void closeByReply(Instant now) {
-        if (need != null && closedAt == null) {
-            this.closedAt = now;
-            this.outcome = HandoffOutcome.DONE;
-        }
+        close(now, HandoffOutcome.DONE);
     }
 
 
-    /**
-     * 기다림이 이어 가지 않고 끝나 열린 넘기기를 {@code UNAVAILABLE} 로 닫는다. 끝난 줄의 카드가 열린 채 남지 않게 한다. 잠근 승인 줄의 넘기기에만 쓴다.
-     * 이미 닫혔으면 그대로다.
-     */
-    public void closeEnded(Instant now) {
+    /** 잠근 승인 줄에서 열린 넘기기를 닫는다. */
+    public void close(Instant now, HandoffOutcome reason) {
         if (need != null && closedAt == null) {
             this.closedAt = now;
-            this.outcome = HandoffOutcome.UNAVAILABLE;
+            this.outcome = reason;
         }
     }
 }

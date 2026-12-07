@@ -4128,6 +4128,7 @@ components:
           - HUMAN_BROWSER
           - CONNECTION
           - PAYMENT
+          - PAYMENT_AUTH
           - TAB_CHECK
           - HUMAN_STEP
         tab:

@@ -39,6 +39,7 @@ export function startFakeBrowser(page: FakePage = {}): FakeBrowser {
   ];
   let polls = 0;
   const server = Bun.serve({
+    hostname: "127.0.0.1",
     port: 0,
     fetch(request, srv) {
       const url = new URL(request.url);
