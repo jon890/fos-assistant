@@ -376,7 +376,7 @@ public class UserBrowserService {
     }
 
 
-    private UserBrowser halt(UserBrowser browser) {
+    UserBrowser halt(UserBrowser browser) {
         if (browser.status() == UserBrowserStatus.STOPPED) {
             return browser;
         }

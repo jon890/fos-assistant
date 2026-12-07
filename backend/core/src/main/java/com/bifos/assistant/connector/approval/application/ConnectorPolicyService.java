@@ -306,8 +306,8 @@ public class ConnectorPolicyService {
         // 허용만 통과시킨다. 승인이 필요한 호출을 통과시키면 사람의 확인 없이 쓰기가 나간다.
         boolean passed = decision.decision() == ActionDecision.ALLOWED;
         boolean needsApproval = decision.decision() == ActionDecision.NEEDS_APPROVAL;
-        // 사용자 브라우저를 쓰는 플러그인은 한 건씩 쓴다. 차례가 아니면 줄 없이 막는다(multi-task-card 설계 「브라우저 차례(PR3)」)
-        Optional<String> notTurn = passed && manifest.get().ownerBrowser() ? browserTurns.refusal(origin) : Optional.empty();
+        // 사용자 브라우저를 쓰는 플러그인은 한 건씩 쓴다. 차례가 아니면 줄 없이 막는다. 앞 turn 이 남긴 같은 사이트의 로그인 카드는 먼저 닫는다(multi-task-card 설계)
+        Optional<String> notTurn = passed && manifest.get().ownerBrowser() ? browserTurns.refusal(origin, manifest.get().ownerBrowserLoginUrl()) : Optional.empty();
         if (notTurn.isPresent()) {
             return ConnectorPolicyAnswer.blocked(notTurn.get(), BROWSER_TURN_NOTE);
         }
