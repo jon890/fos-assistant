@@ -3,7 +3,10 @@ package com.bifos.assistant.taskcatalog;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -28,6 +31,7 @@ import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.task.application.BriefingResume;
+import com.bifos.assistant.task.application.BriefingStops;
 import com.bifos.assistant.task.application.dto.ResumeAnswer;
 import com.bifos.assistant.task.application.dto.ResumeOutcome;
 import com.bifos.assistant.taskcatalog.application.ResumeCards;
@@ -117,6 +121,9 @@ class TaskCatalogResumeOutcomeTest {
     ResumeCards cards;
 
     @Autowired
+    BriefingStops stops;
+
+    @Autowired
     BriefingResume briefingResume;
 
     private FinishedWorkFixture fixture;
@@ -196,7 +203,7 @@ class TaskCatalogResumeOutcomeTest {
 
 
     @Test
-    @DisplayName("지운 대화의 선택 카드와 질문 열쇠는 그만둔 일이고, 남의 선택 카드와 질문 열쇠는 없는 열쇠와 같이 그만둔 일이며 아무것도 적지 않는다")
+    @DisplayName("지운 대화의 선택 카드와 질문 열쇠는 그만둔 일이고, 남의 선택 카드와 질문 열쇠는 멈춤을 다시 읽지 않고 없는 열쇠와 같이 그만둔 일이며 아무것도 적지 않는다")
     void deletedAndForeignAskAndQuestionKeys() {
         Conversation archive = archive();
         ChatMessage ask = askStop(archive, "가게 골라 줘");
@@ -208,6 +215,7 @@ class TaskCatalogResumeOutcomeTest {
         assertThat(cards.resume(stranger, "question:" + asked.id()).outcome()).isEqualTo(ResumeOutcome.STOPPED);
         assertThat(cards.resume(stranger, "question:987654321").outcome()).isEqualTo(ResumeOutcome.STOPPED);
         cards.hide(stranger, "ask:" + ask.id(), "r");
+        verify(stops, never()).revisit(argThat(user -> user != null && stranger.id().equals(user.id())), any(), any(), any());
         assertThat(cards.list(owner)).hasSize(2);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM decision_feedback_event WHERE user_id IN (?, ?)", Integer.class, owner.id(),
             stranger.id())).isZero();

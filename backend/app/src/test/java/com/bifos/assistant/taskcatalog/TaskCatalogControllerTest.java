@@ -118,6 +118,11 @@ class TaskCatalogControllerTest {
         assertThat(view.path("outcome").asString()).isEqualTo("LIVE");
         assertThat(view.path("conversationId").asString()).isEqualTo(room.publicId().toString());
         assertThat(view.path("target").path("kind").asString()).isEqualTo("approval");
+
+        Conversation strangerRoom = fixture.room(stranger, fixture.agent(stranger, "남의 비서"), Instant.now().minus(Duration.ofDays(3)));
+        JsonNode smuggled = body(send("/api/v1/task-catalog/resume", Map.of("id", key, "conversationId", strangerRoom.publicId().toString())),
+            200);
+        assertThat(smuggled.path("conversationId").asString()).as("본문의 대화 번호는 받지 않는다").isEqualTo(room.publicId().toString());
     }
 
 
