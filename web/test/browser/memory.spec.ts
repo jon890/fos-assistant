@@ -589,3 +589,49 @@ test("출처별 지우기가 실패하면 목록을 그대로 두고 안내를 �
   await expect(section).not.toContainText("개를 지웠어요");
   await expect(memoryRow(page, "웹에서 알게 된 기억")).toBeVisible();
 });
+
+test("출처별 지우기를 되돌렸는데 서버가 하나도 되돌리지 않으면 되돌릴 수 없다고 알린다", async ({
+  page,
+}) => {
+  let forgotten = false;
+  await showStubMemories(page, () =>
+    forgotten
+      ? []
+      : [
+          stub(986, "웹에서 알게 된 기억", {
+            provenance: [
+              {
+                kind: "EXTERNAL",
+                at: "2026-10-01T00:00:00Z",
+                conversationId: null,
+                executionId: null,
+              },
+            ],
+          }),
+        ],
+  );
+  await page.route("**/api/memories/forget-by-provenance", async (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { ids: [986], count: 1 } });
+    forgotten = true;
+    await route.fulfill({ json: { ids: [986], count: 1 } });
+  });
+  // 그사이 24시간이 지나 확정돼 서버가 아무것도 되돌리지 않는다.
+  await page.route("**/api/memories/forget-by-provenance/undo", async (route) =>
+    route.fulfill({ json: { ids: [], count: 0 } }),
+  );
+  const section = page.getByRole("region", { name: "출처별로 지우기" });
+  await section
+    .getByRole("button", { name: "메일이나 웹에서 기억한 것 지우기" })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "지우기" })
+    .click();
+  await expect(section).toContainText("1개를 지웠어요");
+  await section.getByRole("button", { name: "되돌리기", exact: true }).click();
+  await expect(section.getByRole("alert")).toContainText(
+    "이제는 되돌릴 수 없어요",
+  );
+  await expect(section).not.toContainText("되돌렸어요");
+});

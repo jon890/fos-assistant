@@ -23,6 +23,9 @@ const CHOICES: Record<ForgetProvenanceKind, { button: string; title: string }> =
     },
   };
 
+const UNDO_EXPIRED =
+  "이제는 되돌릴 수 없어요. 지운 지 하루가 지났거나 그사이 지워졌어요.";
+
 /** 아직 되돌릴 수 있는 지운 줄이다. 되돌리면 서버에 이 번호들을 보낸다. */
 export type Forgotten = { ids: readonly number[]; count: number };
 
@@ -87,6 +90,11 @@ export function ProvenanceForget({
     await onChanged();
     setBusy(false);
     setForgotten(null);
+    // 서버가 하나도 되돌리지 않았으면 24시간이 지났거나 그사이 확정된 것이다.
+    if ((result.data.count ?? 0) === 0) {
+      setError(UNDO_EXPIRED);
+      return;
+    }
     setUndone(true);
   }
 
