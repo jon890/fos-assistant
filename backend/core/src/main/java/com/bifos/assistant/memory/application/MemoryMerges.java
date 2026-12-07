@@ -1,0 +1,499 @@
+package com.bifos.assistant.memory.application;
+
+import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.application.dto.OrganizeScope;
+import com.bifos.assistant.memory.application.dto.UndoableMerge;
+import com.bifos.assistant.memory.application.port.LaterUserMessages;
+import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
+import com.bifos.assistant.memory.domain.MemoryTopics;
+import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.entity.MemoryCapture;
+import com.bifos.assistant.memory.domain.entity.MemoryRevision;
+import com.bifos.assistant.memory.domain.entity.MemoryRevisionId;
+import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
+import com.bifos.assistant.memory.domain.type.MemoryEntryType;
+import com.bifos.assistant.memory.domain.type.MemoryScope;
+import com.bifos.assistant.memory.domain.type.MemoryStatus;
+import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
+import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 합치기에서 새 문서가 옛 문서를 대신하게 한다. 옛 문서는 대체 표시로 남기지 않고 지우기 대기({@code FORGOTTEN})로 두었다가 되돌리기 시간이 끝나면 지운다.
+ * 계약은 {@code docs/features/memory/memory-capture-rules/design.md} 의 「합치기(PR2)」 가 갖는다(ADR-20261204 / memory-topic-document).
+ *
+ * <p>옛 문서가 어느 합치기의 대기인지는 그 대기 버전의 바뀐 까닭 {@code merged:<새 번호>} 로 안다. 새 문서가 옛 문서의 key 를 넘겨받았으면 까닭 끝에
+ * {@code :key} 를 붙여 되돌릴 때 돌려준다. 이 기능 전에 대체 칸({@code superseded_by_memory_id})으로 합친 옛 줄은 {@link #supersededChain} 이 찾는다.
+ *
+ * <p>대신할 수 있는 옛 문서는 요청자의 쓰는 중 주제 문서이고 새 문서와 같은 collection 이며 그 실행이 받는 collection 에 있고 새 문서 자신이 아니다. 그 밖의 번호는
+ * 까닭을 가리지 않고 건너뛴다. 볼 수 없는 문서와 없는 문서를 같은 응답으로 답한다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class MemoryMerges {
+    /** 합친 옛 문서의 대기 버전에 적는 바뀐 까닭의 앞부분이다. */
+    static final String REASON_PREFIX = "merged:";
+    /** 새 문서가 그 옛 문서의 key 를 넘겨받았다는 까닭의 끝이다. */
+    private static final String KEY_SUFFIX = ":key";
+    /** 되돌리기 시간이다. 대화의 지우기와 같다(설계 DECISION6). */
+    static final Duration UNDO_WINDOW = Duration.ofHours(24);
+    /** 메시지 뒤 확정이 훑는 기록의 나이다. 더 오래된 기록은 시간 정리가 이미 확정했다. */
+    private static final Duration SCAN_WINDOW = UNDO_WINDOW.plusHours(1);
+
+    private final MemoryRepository memories;
+    private final MemoryRevisionRepository revisions;
+    private final MemoryCaptureRepository captures;
+    private final MemoryRevisionWriter revisionWriter;
+    private final LaterUserMessages laterMessages;
+    private final TransactionTemplate transactions;
+    private final Clock clock;
+
+
+    /** 그 줄을 새 문서가 대신할 수 있는가. 새 문서를 넣기 전이면 {@code newId} 는 null 이다. */
+    public boolean replaceable(CurrentUser user, MemoryAccess access, Memory memory, String collection, Long newId) {
+        return memory.scope() == MemoryScope.USER
+            && Objects.equals(memory.ownerUserId(), user.id())
+            && (memory.entryType() == MemoryEntryType.MEMORY || memory.entryType() == MemoryEntryType.DOCUMENT)
+            && memory.status() == MemoryStatus.ACCEPTED
+            && memory.supersededByMemoryId() == null
+            && memory.readable()
+            && MemoryTopics.personal(memory)
+            && Objects.equals(memory.collection(), collection)
+            && access.allows(memory.collection())
+            && !memory.id().equals(newId);
+    }
+
+
+    /**
+     * 새 문서가 쓸 key 를 가진 옛 문서가 대신할 수 있는 번호 안에 있으면 그 key 를 비우고 번호를 낸다. 새 문서를 넣기 전에 부른다. 비우지 않으면 key 의 유일
+     * 제약에 걸린다.
+     */
+    Optional<Long> releaseKey(CurrentUser user, MemoryAccess access, Collection<Long> ids, String key, String collection) {
+        if (key == null || ids.isEmpty()) {
+            return Optional.empty();
+        }
+        return memories.findUserDocumentId(user.id(), collection, key)
+            .filter(ids::contains)
+            .flatMap(memories::findByIdForUpdate)
+            .filter(memory -> replaceable(user, access, memory, collection, null))
+            .map(memory -> {
+                memory.assignTopicKey(null);
+                memories.saveAndFlush(memory);
+                return memory.id();
+            });
+    }
+
+
+    /**
+     * 옛 문서들을 지우기 대기로 바꾸고 그 출처 표시를 새 문서로 옮긴다. 새 문서를 넣은 같은 트랜잭션에서 부른다. 실제로 대기로 바꾼 번호를 번호 순으로 낸다.
+     *
+     * @param keyHolder {@link #releaseKey} 로 key 를 넘겨준 옛 문서. 없으면 null 이다
+     */
+    List<Long> merge(CurrentUser user, MemoryAccess access, Memory created, Collection<Long> ids, Long keyHolder) {
+        Instant at = now();
+        List<Long> merged = new ArrayList<>();
+        List<Mark> inherited = new ArrayList<>();
+        for (Long id : ids.stream().distinct().sorted().toList()) {
+            Optional<Memory> found = memories.findByIdForUpdate(id)
+                .filter(memory -> replaceable(user, access, memory, created.collection(), created.id()));
+            if (found.isEmpty()) {
+                continue;
+            }
+            Memory old = found.get();
+            inherited.addAll(old.provenance().marks());
+            String reason = REASON_PREFIX + created.id() + (id.equals(keyHolder) ? KEY_SUFFIX : "");
+            revisionWriter.toPending(user.id(), old, at, reason);
+            merged.add(id);
+        }
+        // 대기로 바꿀 때 버전 쿼리가 영속성 컨텍스트를 비워 created 가 떨어져 나간다. 이어받은 표시는 새로 읽은 줄에 한 번에 저장한다
+        if (!inherited.isEmpty()) {
+            memories.findById(created.id()).ifPresent(row -> {
+                row.provenance(row.provenance().with(inherited));
+                memories.saveAndFlush(row);
+            });
+        }
+        return merged;
+    }
+
+
+    /** 그 기록이 이 기능의 합치기인가. 옛 문서를 대신한 {@code CREATED} 이고 제안을 받아들인 기록이 아니다. */
+    static boolean isMerge(MemoryCapture capture) {
+        return capture.kind() == MemoryCaptureKind.CREATED && !capture.replacedMemoryIds().isEmpty()
+            && capture.previousStatus() != MemoryStatus.PROPOSED;
+    }
+
+
+    /** 합치기 기록을 아직 되돌릴 수 있는가. 되돌리지 않았고 24시간 안이고 같은 대화에 그 뒤 사용자 메시지가 없다. */
+    public boolean undoable(MemoryCapture capture, Instant now) {
+        if (!isMerge(capture) || capture.undone() || capture.createdAt() == null || !now.isBefore(capture.createdAt().plus(UNDO_WINDOW))) {
+            return false;
+        }
+        return capture.conversationId() == null || !laterMessages.sentAfter(capture.userId(), capture.conversationId(), capture.createdAt());
+    }
+
+
+    /**
+     * 그 항목들 가운데 지금 되돌릴 수 있는 합치기로 만든 새 문서마다 그 합치기 기록과, 되돌리면 돌아올 옛 문서 수다. 하루 정리가 함께 옮긴 제안은 되돌려도 돌아오지 않아
+     * 세지 않고, 돌아올 옛 문서가 없으면 내지 않는다. {@code GET /api/v1/memories} 의 {@code merge} 칸이 쓴다.
+     */
+    public Map<Long, UndoableMerge> undoableMergesOf(CurrentUser user, Collection<Memory> rows) {
+        if (rows.isEmpty()) {
+            return Map.of();
+        }
+        Instant now = clock.instant();
+        Map<Long, MemoryCapture> latest = new HashMap<>();
+        captures.findByMemoryIdInAndUserIdAndKindAndUndoneAtIsNull(rows.stream().map(Memory::id).toList(), user.id(), MemoryCaptureKind.CREATED)
+            .stream()
+            .filter(capture -> undoable(capture, now))
+            .forEach(capture -> latest.merge(capture.memoryId(), capture, (left, right) -> left.id() > right.id() ? left : right));
+        Map<Long, UndoableMerge> found = new HashMap<>();
+        latest.forEach((memoryId, capture) -> {
+            long count = memories.findAllById(capture.replacedMemoryIds()).stream()
+                .filter(old -> mergedInto(old).filter(memoryId::equals).isPresent())
+                .count();
+            if (count > 0) {
+                found.put(memoryId, new UndoableMerge(capture.id(), (int)count, capture.createdAt().plus(UNDO_WINDOW)));
+            }
+        });
+        return found;
+    }
+
+
+    /**
+     * 합치기 기록을 되돌린다. 옛 문서를 다시 쓰는 중으로 돌리고 넘겨받은 key 를 돌려준 뒤 새 문서를 값 없는 버전으로 지운다. 부르는 쪽의 트랜잭션 안에서 돈다.
+     *
+     * @throws ApiException 되돌리기 시간이 지났거나 새 문서가 그 뒤 바뀌었으면 MEMORY_REVISION_CONFLICT
+     */
+    void undo(CurrentUser user, MemoryCapture capture) {
+        if (!undoable(capture, clock.instant())) {
+            throw conflict("the merge can no longer be undone");
+        }
+        Optional<Memory> found = memories.findByIdForUpdate(capture.memoryId());
+        if (found.isEmpty()) {
+            return;
+        }
+        Memory created = found.get();
+        if (!Objects.equals(created.ownerUserId(), user.id()) || created.scope() != MemoryScope.USER) {
+            throw new ApiException(ErrorCode.MEMORY_NOT_FOUND, "no such memory capture");
+        }
+        if (created.status() != MemoryStatus.ACCEPTED || capture.baseRevision() != null && created.revision() != capture.baseRevision()) {
+            throw conflict("the merged memory has changed after the merge");
+        }
+        String key = created.documentKey();
+        Instant at = now();
+        revisionWriter.erase(created, at, null);
+        memories.flush();
+        for (Long id : capture.replacedMemoryIds()) {
+            Optional<Memory> old = memories.findByIdForUpdate(id).filter(row -> mergedInto(row).filter(created.id()::equals).isPresent());
+            if (old.isEmpty()) {
+                continue;
+            }
+            boolean keyHolder = reasonOf(old.get()).filter(reason -> reason.endsWith(KEY_SUFFIX)).isPresent();
+            revisionWriter.restorePending(user.id(), old.get(), erasedAtOf(old.get()));
+            if (keyHolder && key != null) {
+                memories.assignDocumentKey(id, key);
+            }
+        }
+        // 이 기능 전의 대체 칸으로 합친 기록이면 옛 줄을 다시 쓰이게 풀고 넘겨받았던 key 를 돌려준다
+        if (key != null) {
+            memories.restoreDocumentKey(created.id(), key);
+        }
+        memories.clearSupersededBy(created.id());
+        log.info("memory merge undone userId={} memoryId={} replaced={}", user.id(), created.id(), capture.replacedMemoryIds());
+    }
+
+
+    /** 그 줄이 합치기 대기면 그 합치기의 새 문서 번호를 낸다. */
+    public Optional<Long> mergedInto(Memory memory) {
+        if (memory.status() != MemoryStatus.FORGOTTEN) {
+            return Optional.empty();
+        }
+        return reasonOf(memory).map(reason -> Long.valueOf(reason.substring(REASON_PREFIX.length()).replace(KEY_SUFFIX, "")));
+    }
+
+
+    /** 그 문서가 합쳐 대신한 옛 문서의 대기를 모두 확정한다. 합친 문서를 지우거나 대화에서 지울 때 옛 내용이 되살아나지 않게 한다. */
+    void settleOf(Long newId) {
+        for (MemoryCapture capture : captures.findByMemoryIdAndKindAndUndoneAtIsNull(newId, MemoryCaptureKind.CREATED)) {
+            if (isMerge(capture)) {
+                erasePending(capture);
+            }
+        }
+    }
+
+
+    /**
+     * 그 문서가 대신한 옛 줄을 모두 지운다. 이 기능의 합치기 대기와 이 기능 전의 대체 줄 모두다. 화면에서 합친 문서를 지울 때 부른다. 부르는 쪽의 트랜잭션 안에서
+     * 돈다.
+     */
+    void eraseReplacedBy(Memory memory) {
+        settleOf(memory.id());
+        Instant at = now();
+        for (Long older : supersededChain(memory.id())) {
+            memories.findByIdForUpdate(older).ifPresent(row -> revisionWriter.erase(row, at, null));
+        }
+    }
+
+
+    /** 그 대화에서 그 사용자의 되돌리지 않은 합치기 가운데 되돌리기 시간이 끝난 것을 확정한다. */
+    void settleCaptured(Long userId, Long conversationId) {
+        Instant now = clock.instant();
+        captures.findByUserIdAndConversationIdAndKindInAndUndoneAtIsNullAndCreatedAtAfter(
+            userId, conversationId, Set.of(MemoryCaptureKind.CREATED), now.minus(SCAN_WINDOW))
+            .stream()
+            .filter(MemoryMerges::isMerge)
+            .filter(capture -> !undoable(capture, now))
+            .forEach(this::settleQuietly);
+    }
+
+
+    /** 되돌리기 시간이 끝난 합치기를 모두 확정한다. 한 시간마다 도는 지우기 확정이 부른다. */
+    int settleExpired() {
+        Instant now = clock.instant();
+        Set<Long> settled = new LinkedHashSet<>();
+        captures.findByKindInAndUndoneAtIsNullAndCreatedAtAfter(Set.of(MemoryCaptureKind.CREATED), now.minus(SCAN_WINDOW)).stream()
+            .filter(MemoryMerges::isMerge)
+            .filter(capture -> !undoable(capture, now))
+            .forEach(capture -> {
+                settled.add(capture.memoryId());
+                settleQuietly(capture);
+            });
+        return settled.size();
+    }
+
+
+    /**
+     * 합치기 대기인 옛 줄 하나를 지운다. 옛 key 가 남아 있으면 같은 사용자의 다른 주제 문서 본문의 {@code [[옛 key]]} 를 새 문서의 key 로 고친다. 이 줄에 합쳐
+     * 대기 중인 더 옛 줄(A 를 B 로, B 를 C 로 합쳤을 때 B 를 지우면 A)의 key 도 C 로 고친다. 부르는 쪽의 트랜잭션 안에서 돈다.
+     */
+    void eraseMerged(Memory old) {
+        Optional<String> newKey = relinkTargetOf(old).map(Memory::documentKey);
+        List<String> oldKeys = new ArrayList<>();
+        Optional.ofNullable(old.documentKey()).ifPresent(oldKeys::add);
+        // 이 줄로 이어지는 아직 대기 중인 더 옛 줄들의 key 도 여러 단계를 거슬러 함께 넘긴다. 이 줄이 먼저 지워지면 그 줄들의 확정이 이어 갈 새 문서를 찾지 못한다
+        Set<Long> seen = new HashSet<>(Set.of(old.id()));
+        Deque<Long> next = new ArrayDeque<>(List.of(old.id()));
+        while (!next.isEmpty()) {
+            Long newer = next.poll();
+            for (MemoryCapture capture : captures.findByMemoryIdAndKindAndUndoneAtIsNull(newer, MemoryCaptureKind.CREATED)) {
+                if (!isMerge(capture)) {
+                    continue;
+                }
+                memories.findAllById(capture.replacedMemoryIds()).stream()
+                    .filter(row -> mergedInto(row).filter(newer::equals).isPresent() && seen.add(row.id()))
+                    .forEach(row -> {
+                        Optional.ofNullable(row.documentKey()).ifPresent(oldKeys::add);
+                        next.add(row.id());
+                    });
+            }
+        }
+        revisionWriter.erase(old, now(), null);
+        if (newKey.isEmpty()) {
+            return;
+        }
+        oldKeys.stream().distinct().filter(key -> !key.equals(newKey.get()))
+            .forEach(key -> relink(old.ownerUserId(), "[[" + key + "]]", "[[" + newKey.get() + "]]"));
+    }
+
+
+    /** 대기 줄의 링크를 옮길 문서다. 대신한 문서가 key 를 다음 합치기에 넘겨 비었으면 그 key 를 가진 문서까지 따라간다. 되돌리면 그 문서가 key 와 함께 돌아온다. */
+    private Optional<Memory> relinkTargetOf(Memory pending) {
+        Set<Long> seen = new HashSet<>(Set.of(pending.id()));
+        Optional<Memory> target = mergedInto(pending).flatMap(memories::findById);
+        while (target.isPresent() && target.get().documentKey() == null && mergedInto(target.get()).isPresent() && seen.add(target.get().id())) {
+            target = mergedInto(target.get()).flatMap(memories::findById);
+        }
+        return target;
+    }
+
+
+    /** 이 기억이 대체 칸으로 대신한 옛 줄을 여러 단계로 따라가 모두 낸다. 여러 번 합쳐 A 를 B 가, B 를 C 가 대신했으면 C 의 옛 줄은 B 와 A 다. */
+    List<Long> supersededChain(Long memoryId) {
+        List<Long> found = new ArrayList<>();
+        Set<Long> seen = new HashSet<>(Set.of(memoryId));
+        Deque<Long> next = new ArrayDeque<>(List.of(memoryId));
+        while (!next.isEmpty()) {
+            for (Long older : memories.findIdsSupersededByMemory(next.poll())) {
+                if (seen.add(older)) {
+                    found.add(older);
+                    next.add(older);
+                }
+            }
+        }
+        return found;
+    }
+
+
+    /**
+     * 하루 정리 쓰기의 출처 판정이다. {@code replaces} 의 줄을 처음 읽을 때 번호 순으로 잠가, 뒤의 합치기와 제안 지우기가 화면 고치기나 출처별 지우기가 커밋한 지금
+     * 상태를 보게 한다(rule-68). 부르는 쪽의 트랜잭션 안에서 주인을 잠근 뒤 부른다.
+     *
+     * @return 남은 제안 번호와 지금 합칠 수 있는 옛 문서 번호. 각각 번호 순이다
+     */
+    public OrganizeScope.Sources lockedSourcesAmong(CurrentUser user, String collection, Collection<Long> ids) {
+        MemoryAccess access = MemoryAccess.organize(collection);
+        List<Long> proposals = new ArrayList<>();
+        List<Long> olds = new ArrayList<>();
+        for (Long id : ids.stream().distinct().sorted().toList()) {
+            memories.findByIdForUpdate(id).ifPresent(memory -> {
+                if (proposal(user, collection, memory)) {
+                    proposals.add(id);
+                } else if (replaceable(user, access, memory, collection, null)) {
+                    olds.add(id);
+                }
+            });
+        }
+        return new OrganizeScope.Sources(proposals, olds);
+    }
+
+
+    /** 번호들 가운데 요청자의 그 collection 에 남은 제안(개인 범위의 {@code PROPOSED} 줄) 번호를 번호 순으로 낸다. 하루 정리 트리만 제안을 {@code replaces} 로 받는다. */
+    public List<Long> proposalsAmong(CurrentUser user, String collection, Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return memories.findAllById(ids).stream()
+            .filter(memory -> proposal(user, collection, memory))
+            .map(Memory::id)
+            .sorted()
+            .toList();
+    }
+
+
+    private static boolean proposal(CurrentUser user, String collection, Memory memory) {
+        return memory.scope() == MemoryScope.USER && Objects.equals(memory.ownerUserId(), user.id())
+            && memory.status() == MemoryStatus.PROPOSED && Objects.equals(memory.collection(), collection);
+    }
+
+
+    /** 그 제안들을 만든 기록이다. 하루 정리가 제안을 옮길 때 그 제안의 출처(바깥 글, 사람이 묻지 않은 실행)를 이어받으려고 읽는다. 기록이 없는 제안은 빠진다. */
+    public List<MemoryCapture> proposalCapturesOf(Collection<Long> proposalIds) {
+        return proposalIds.stream()
+            .flatMap(id -> captures.findFirstByMemoryIdAndKindOrderByIdDesc(id, MemoryCaptureKind.PROPOSED).stream())
+            .toList();
+    }
+
+
+    /**
+     * 하루 정리가 옮기거나 버린 제안 줄을 바로 지운다. 지우기 대기를 거치지 않고 값 없는 버전만 남긴다. 아직 제안인 줄만 지운다. 부르는 쪽의 트랜잭션 안에서
+     * 돈다(설계 「하루 정리(PR2)」 의 쓰기). 지운 수를 낸다. 번호는 엔티티를 읽지 않고 받아 여기서 처음 잠가 읽는다(rule-68).
+     */
+    int eraseProposals(Collection<Long> proposalIds, String reason) {
+        Instant at = now();
+        int erased = 0;
+        for (Long id : proposalIds) {
+            // 풀지 못한 제안은 모델이 보지 못했으므로 지우지 않고 다음 정리에 남긴다
+            Optional<Memory> row = memories.findByIdForUpdate(id).filter(found -> found.status() == MemoryStatus.PROPOSED && found.readable());
+            if (row.isPresent()) {
+                revisionWriter.erase(row.get(), at, reason);
+                erased++;
+            }
+        }
+        return erased;
+    }
+
+
+    /** 번호들 가운데 요청자가 지금 읽을 수 있고 풀리는 기억의 지금 제목을 번호 순으로 낸다. 대화의 「합쳤어요」 줄이 쓴다. */
+    public Map<Long, String> titlesOf(CurrentUser user, Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return memories.findAllById(ids).stream()
+            .filter(memory -> memory.isReadableBy(user.id(), user.groupId()) && memory.readable())
+            .collect(Collectors.toMap(Memory::id, Memory::title, (left, right) -> left, TreeMap::new));
+    }
+
+
+    private void settleQuietly(MemoryCapture capture) {
+        try {
+            transactions.executeWithoutResult(status -> erasePending(capture));
+        } catch (RuntimeException ex) {
+            log.warn("memory merge settle failed memoryId={} kind={}", capture.memoryId(), ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 그 합치기 기록이 대기로 둔 옛 줄 가운데 아직 그 합치기의 대기인 것을 지운다. 다시 불러도 결과가 같다. */
+    private void erasePending(MemoryCapture capture) {
+        for (Long id : capture.replacedMemoryIds()) {
+            memories.findByIdForUpdate(id)
+                .filter(row -> mergedInto(row).filter(capture.memoryId()::equals).isPresent())
+                .ifPresent(this::eraseMerged);
+        }
+    }
+
+
+    /** 그 사용자의 쓰는 중 개인 주제 문서 본문에서 옛 연결을 새 연결로 고친다. 버전을 남기고 출처 표시는 그대로 둔다. */
+    /** 쓰는 중 문서와, 되돌리면 돌아올 합치기 대기 문서의 링크를 고친다. 대기 문서는 합치기 까닭과 대기로 바꾼 때의 지운 표시를 새 버전에도 둔다. */
+    private void relink(Long userId, String from, String to) {
+        for (Long id : memories.findIdsByOwnerAndScope(userId, MemoryScope.USER)) {
+            Optional<Memory> found = memories.findByIdForUpdate(id).filter(row -> row.readable() && row.content().contains(from));
+            if (found.isEmpty()) {
+                continue;
+            }
+            Memory row = found.get();
+            // 합치기 대기 줄은 합칠 때 개인 주제 문서였던 것만 된다
+            Optional<String> merge = reasonOf(row).filter(reason -> row.status() == MemoryStatus.FORGOTTEN);
+            if (!MemoryTopics.personal(row) && merge.isEmpty()) {
+                continue;
+            }
+            Instant pendingAt = merge.isPresent() ? erasedAtOf(row) : null;
+            revisionWriter.revise(null, row, row.title(), row.content().replace(from, to), row.summary(), row.retrieval(), merge.orElse(null));
+            if (pendingAt != null) {
+                revisions.markErased(id, pendingAt);
+            }
+        }
+    }
+
+
+    private Optional<String> reasonOf(Memory memory) {
+        return revisions.findById(new MemoryRevisionId(memory.id(), memory.revision() - 1))
+            .map(MemoryRevision::reason)
+            .filter(reason -> reason != null && reason.startsWith(REASON_PREFIX));
+    }
+
+
+    /** 대기로 바꾼 때다. 대기로 바꾸며 남긴 버전에 적은 지운 때이고, 없으면 그 버전의 시각이다. 대기 중 링크를 고친 버전에도 같은 지운 때를 적는다. */
+    private Instant erasedAtOf(Memory pending) {
+        return revisions.findById(new MemoryRevisionId(pending.id(), pending.revision() - 1))
+            .map(revision -> revision.erasedAt() != null ? revision.erasedAt() : revision.changedAt())
+            .orElse(pending.updatedAt());
+    }
+
+
+    /** 버전 기록의 시각 칸(DATETIME(6))과 같은 정밀도다. 지운 때 표시를 시각으로 다시 찾으므로 저장 전후 값이 같아야 한다. */
+    private Instant now() {
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
+    }
+
+
+    private static ApiException conflict(String message) {
+        return new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, message);
+    }
+}

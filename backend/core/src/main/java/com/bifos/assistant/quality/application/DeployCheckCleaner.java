@@ -118,7 +118,7 @@ class DeployCheckCleaner {
     boolean forgetCaptured(CurrentUser evaluation, Long conversationId) {
         List<CapturedMemory> captured;
         try {
-            captured = captures.capturesOf(evaluation, conversationId);
+            captured = captures.capturesOf(evaluation, conversationId, true);
         } catch (RuntimeException ex) {
             log.warn("평가 대화의 기억 기록을 읽지 못했다 conversationId={}", conversationId, ex);
             return false;

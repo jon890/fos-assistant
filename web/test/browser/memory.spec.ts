@@ -1,12 +1,9 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
-import { contrast, parseRgb, readDrawnPair } from "./color.ts";
 import { expect, setSession, test } from "./fixtures.ts";
-import { clickAndWaitForResponse } from "./helpers.ts";
 import { TEST_EMAIL } from "./settings.ts";
 import {
   cleanupMemories,
   confirmDelete,
-  createDocument,
   createMemory,
   expectNoHorizontalOverflow,
   memoryRow,
@@ -265,125 +262,20 @@ test("출처 표시를 줄에 보이고 펼치면 열 수 있는 대화에만 �
   await expectNoHorizontalOverflow(page);
 });
 
-test("제안을 열어 받아들이면 목록과 머리의 미처리 수가 함께 갱신된다", async ({
+test("남은 제안이 와도 검토할 기억 절과 머리의 미처리 수, 받아들이기 단추가 없다", async ({
   page,
 }) => {
-  const proposed = stub(910, "검토할 제안", {
-    status: "PROPOSED",
-    proposedByExecutionId: 21,
-    sourceAgentName: "가족 비서",
-  });
-  let state: unknown[] = [proposed];
-  await page.route("**/api/memories/910/accept", async (route) => {
-    state = [{ ...proposed, status: "ACCEPTED" }];
-    await route.fulfill({ json: state[0] });
-  });
-  await showStubMemories(page, () => state);
-  await expect(
-    page.getByRole("heading", { name: "검토할 기억" }),
-  ).toBeVisible();
-  await expect(page.getByTestId("memory-proposal-count")).toHaveText("1");
-  const row = memoryRow(page, "검토할 제안");
-  await expect(row.getByTestId("memory-source")).toHaveText("가족 비서가 남김");
-
-  await openRow(page, "검토할 제안");
-  await expect(row.getByText("검토할 제안 내용")).toBeVisible();
-  await row.getByRole("button", { name: "받아들이기" }).click();
+  // 받아들이기와 거절은 없어졌고 남은 제안은 하루 정리가 처리한다(기억 저장 기준 스펙 REQ2)
+  await showStubMemories(page, () => [
+    stub(910, "남은 제안", { status: "PROPOSED", proposedByExecutionId: 21 }),
+    stub(911, "알고 있는 기억"),
+  ]);
+  await expect(memoryRow(page, "알고 있는 기억")).toBeVisible();
   await expect(page.getByRole("heading", { name: "검토할 기억" })).toHaveCount(
     0,
   );
   await expect(page.getByTestId("memory-proposal-count")).toHaveCount(0);
-  await expect(memoryRow(page, "검토할 제안")).toBeVisible();
-});
-
-test("보관 제안에서 대상 문서를 보고 거절한다", async ({ page }, testInfo) => {
-  const suffix = `${testInfo.project.name}-${testInfo.repeatEachIndex}`;
-  const targetTitle = `보관 대상 ${suffix}`;
-  const proposalTitle = `보관 제안 ${suffix}`;
-  try {
-    const target = await createDocument(page, {
-      collection: "knowledge", documentKey: `archive-${suffix}`, title: targetTitle, content: "아직 진행 중",
-    });
-    const proposal = stub(955, proposalTitle, {
-      status: "PROPOSED", documentProposal: "ARCHIVE", proposedDocumentTargetId: target.id,
-    });
-    let proposals = [proposal];
-    await page.route("**/api/memories/955/reject", async (route) => {
-      proposals = [];
-      await route.fulfill({ json: { ...proposal, status: "REJECTED" } });
-    });
-    await showStubMemories(page, () => proposals);
-    await openRow(page, proposalTitle);
-    const row = memoryRow(page, proposalTitle);
-    await expect(row.getByText(`받아들이면 "${targetTitle}" 문서를 보관해요.`)).toBeVisible();
-    await expectNoHorizontalOverflow(page);
-    await clickAndWaitForResponse(page, row.getByRole("button", { name: "거절" }), "POST", /^\/api\/memories\/955\/reject$/);
-    await expect(row).toHaveCount(0);
-  } finally {
-    await cleanupMemories(page, [targetTitle]);
-  }
-});
-
-test("두 밝기에서 제안 줄은 머리 줄만 accent 이고 글자가 그린 바탕과 대비 4.5 이상이다", async ({
-  page,
-}) => {
-  // 펼친 내용의 보조 글자와 오류 글자는 accent 위에서 4.5:1 에 못 미친다(docs/features/chat/warm-companion/design.md DECISION13).
-  const proposed = stub(912, "대비 볼 제안", {
-    status: "PROPOSED",
-    proposedByExecutionId: 22,
-    sourceAgentName: "가족 비서",
-  });
-  await showStubMemories(page, () => [proposed]);
-  const row = memoryRow(page, "대비 볼 제안");
-  await openRow(page, "대비 볼 제안");
-  const body = row.getByText("대비 볼 제안 내용");
-  await expect(body).toBeVisible();
-
-  for (const theme of ["light", "dark"] as const) {
-    const accent = await row.evaluate((node, dark) => {
-      document.documentElement.classList.toggle("dark", dark);
-      for (const element of [node, ...node.querySelectorAll("*")])
-        (element as HTMLElement).style.transition = "none";
-      return getComputedStyle(document.documentElement)
-        .getPropertyValue("--accent")
-        .trim();
-    }, theme === "dark");
-    const source = await readDrawnPair(row.getByTestId("memory-source"));
-    expect(parseRgb(source.background), `${theme} 제안 머리 줄 바탕`).toEqual(
-      parseRgb(accent),
-    );
-    expect(
-      contrast(source.color, source.background),
-      `${theme}: 남긴 곳 글자 ${source.color} / 바탕 ${source.background}`,
-    ).toBeGreaterThanOrEqual(4.5);
-    const content = await readDrawnPair(body);
-    expect(
-      parseRgb(content.background),
-      `${theme} 펼친 내용은 accent 위에 두지 않는다`,
-    ).not.toEqual(parseRgb(accent));
-  }
-});
-
-test("제안을 거절하면 제안 절과 머리의 미처리 수가 사라진다", async ({
-  page,
-}) => {
-  const proposed = stub(911, "거절할 제안", {
-    status: "PROPOSED",
-    proposedByExecutionId: 22,
-  });
-  let state: unknown[] = [proposed];
-  await page.route("**/api/memories/911/reject", async (route) => {
-    state = [];
-    await route.fulfill({ json: proposed });
-  });
-  await showStubMemories(page, () => state);
-  await expect(page.getByTestId("memory-proposal-count")).toHaveText("1");
-  await openRow(page, "거절할 제안");
-  await page.getByRole("button", { name: "거절", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "검토할 기억" })).toHaveCount(
-    0,
-  );
-  await expect(page.getByTestId("memory-proposal-count")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "받아들이기" })).toHaveCount(0);
 });
 
 test("기억을 고치지 못하면 닫지 않고 오류를 보인다", async ({ page }) => {

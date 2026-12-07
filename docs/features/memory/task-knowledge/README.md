@@ -8,6 +8,8 @@ covers: `docs/features/memory/task-knowledge/spec.md`
 
 개인 요령과 공용 파일 읽기, 정리 후보, 공용 파일 편집, 공용 제안 검토, 사이트별 읽기, 한 번에 끝났는지 재기의 실제 흐름은 [흐름 문서](flow.md) 가 그림과 함께 갖는다.
 
+화면을 다루는 공통 요령도 같은 공용 편집기에서 관리한다. 비서가 브라우저를 쓰기 전에 읽는 순서와 품질 집계는 [브라우저 공통 요령](../../browser/browser-playbook/README.md)에 있다.
+
 처음 볼 곳은 이렇다.
 
 - 읽기와 쓰기 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/taskknowledge/application/McpTaskKnowledgeRead.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/taskknowledge/application/McpTaskKnowledgeWrites.java`

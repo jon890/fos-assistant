@@ -79,12 +79,3 @@ export const editMemory = (
       body: input,
     },
   );
-
-export const decideMemory = (memoryId: number, action: "accept" | "reject") =>
-  memoryRequest<components["schemas"]["MemoryView"]>(
-    `/api/memories/${memoryId}/${action}`,
-    ACT_FAILED,
-    {
-      method: "POST",
-    },
-  );

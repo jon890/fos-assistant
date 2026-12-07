@@ -128,7 +128,7 @@ REQ17, REQ18 은 PR 마다 그 PR 이 더한 도구에 적용한다.
 
 ## 도메인 규칙 변경
 
-도메인 규칙 변경 없음: 이 저장소에는 여러 기능이 함께 참조하는 도메인 문서(RULE ID)가 없다. 바뀌는 현재 규칙 둘은 아래 "결정 기록 연결" 의 문서가 갖는다. 하나는 [`attention.md`](../../proactive/attention/flow.md) 의 "제안 도구"(에이전트가 만든 할 일은 제안)에 사용자가 직접 시킨 할 일은 바로 챙긴다는 예외를 더하는 것이다(DECISION5, DECISION16). 다른 하나는 [`mcp.md`](../../platform/mcp/README.md) 의 "Control Plane MCP"(먼저 살펴보기 트리는 받는 도구를 줄인다)에서 이 스펙의 새 도구를 받게 하는 것이다. 바로 바꾸는 도구는 쓰기를 켠 살펴보기에서만, 승인 카드 도구는 늘 받는다(DECISION10, DECISION32). `memory_remember` 를 받지 않는 규칙은 그대로다.
+도메인 규칙 변경 없음: 이 저장소에는 여러 기능이 함께 참조하는 도메인 문서(RULE ID)가 없다. 바뀌는 현재 규칙 둘은 아래 "결정 기록 연결" 의 문서가 갖는다. 하나는 [`attention.md`](../../proactive/attention/flow.md) 의 "제안 도구"(에이전트가 만든 할 일은 제안)에 사용자가 직접 시킨 할 일은 바로 챙긴다는 예외를 더하는 것이다(DECISION5, DECISION16). 다른 하나는 [`mcp.md`](../../platform/mcp/flow.md) 의 "Control Plane MCP"(먼저 살펴보기 트리는 받는 도구를 줄인다)에서 이 스펙의 새 도구를 받게 하는 것이다. 바로 바꾸는 도구는 쓰기를 켠 살펴보기에서만, 승인 카드 도구는 늘 받는다(DECISION10, DECISION32). `memory_remember` 를 받지 않는 규칙은 그대로다.
 
 ## 결정 기록 연결
 
