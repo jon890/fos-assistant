@@ -19,6 +19,7 @@ import java.time.Clock;
 import java.time.Year;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -102,8 +103,20 @@ public class UserProfileService {
      */
     @Transactional
     public UserProfileSnapshot change(Long userId, Map<UserProfileField, Object> changes) {
+        return change(userId, current -> changes);
+    }
+
+
+    /**
+     * 잠근 뒤 다시 읽은 지금 프로필로 바꿀 칸을 만든다. 일부 키만 주는 대화 도구가 다른 요청이 그 사이 저장한 값을 옛 값으로 덮지 않게 한다(rule-68).
+     *
+     * @param changesOf 지금 프로필을 받아 칸별 새 값을 낸다. 값이 null 인 칸은 비운다
+     */
+    @Transactional
+    public UserProfileSnapshot change(Long userId, Function<UserProfile, Map<UserProfileField, Object>> changesOf) {
         UserProfileProgress progress = lockActive(userId);
         UserProfile profile = profileOf(userId);
+        Map<UserProfileField, Object> changes = changesOf.apply(profile);
         int year = Year.now(clock.withZone(serviceTime.zone())).getValue();
         for (Map.Entry<UserProfileField, Object> change : changes.entrySet()) {
             Object value = UserProfileValues.check(change.getKey(), change.getValue(), year);

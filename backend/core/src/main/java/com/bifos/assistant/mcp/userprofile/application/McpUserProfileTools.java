@@ -91,11 +91,14 @@ public class McpUserProfileTools {
             if (question.isEmpty()) {
                 return failure(ToolFailureText.askUser(NOT_HUMAN));
             }
-            Map<UserProfileField, Object> changes = changesOf(snapshot.get().profile(), arguments);
             if (!grounded(arguments, question.get())) {
                 return failure(ToolFailureText.askUser(NOT_IN_QUESTION));
             }
-            UserProfile changed = changes.isEmpty() ? snapshot.get().profile() : profiles.change(userId, changes).profile();
+            // 일부 키만 준 칸은 잠근 뒤 다시 읽은 지금 프로필과 합친다. 동시에 바꾼 다른 칸이나 기념일을 옛 값으로 덮지 않는다(rule-68)
+            Map<UserProfileField, Object> changes = changesOf(snapshot.get().profile(), arguments);
+            UserProfile changed = changes.isEmpty()
+                ? snapshot.get().profile()
+                : profiles.change(userId, current -> changesOf(current, arguments)).profile();
             JsonNode asked = arguments.get("asked");
             if (asked != null && asked.isString()) {
                 profiles.updateProgress(userId, progress -> progress.withAsked(asked.asString()));

@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -9,6 +11,11 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.memory.userprofile.application.UserProfileService;
+import com.bifos.assistant.memory.userprofile.application.dto.UserProfileSnapshot;
+import com.bifos.assistant.memory.userprofile.domain.UserProfile;
+import com.bifos.assistant.memory.userprofile.domain.UserProfile.Formality;
+import com.bifos.assistant.memory.userprofile.domain.UserProfile.Slot;
+import com.bifos.assistant.memory.userprofile.domain.UserProfile.Tone;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Dates;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileProgress;
@@ -24,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -153,6 +161,26 @@ class McpUserProfileToolTest {
         assertThat(text(tools.update(caller, args("{\"name\":\"지수\"}")))).contains("아직 이 사람의 프로필을 쓸 수 없다");
         assertThat(text(tools.read(caller))).contains("아직 이 사람의 프로필을 쓸 수 없다");
         assertThat(McpUserProfileTools.accepts(args("{\"nickname\":\"x\"}"))).as("칸 밖의 인자는 받지 않는다").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("일부 키만 주는 말투 바꾸기는 잠근 뒤 다시 읽은 프로필과 합쳐 그 사이 다른 대화가 저장한 값을 옛 값으로 덮지 않는다")
+    @SuppressWarnings("unchecked")
+    void partialChangeMergesWithLockedProfile() {
+        UserProfileService mocked = mock(UserProfileService.class);
+        UserProfile stale = UserProfile.empty().with(UserProfileField.TONE, Slot.confirmed(new Tone(Formality.POLITE, null)));
+        UserProfile fresh = UserProfile.empty().with(UserProfileField.TONE, Slot.confirmed(new Tone(Formality.CASUAL, null)));
+        when(mocked.activeQuietly(user.id())).thenReturn(Optional.of(new UserProfileSnapshot(true, stale, UserProfileProgress.empty())));
+        when(mocked.change(eq(user.id()), any(Function.class))).thenAnswer(invocation -> {
+            Map<UserProfileField, Object> changes = ((Function<UserProfile, Map<UserProfileField, Object>>)invocation.getArgument(1)).apply(fresh);
+            return new UserProfileSnapshot(true, fresh.with(UserProfileField.TONE, Slot.confirmed(changes.get(UserProfileField.TONE))), UserProfileProgress.empty());
+        });
+        McpUserProfileTools tool = new McpUserProfileTools(mocked, questions);
+
+        Map<String, Object> result = tool.update(humanTurn("앞으로 짧게 답해"), args("{\"tone\":{\"length\":\"SHORT\"}}"));
+
+        assertThat(text(result)).contains("말투: 반말, 짧게");
     }
 
 
