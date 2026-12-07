@@ -8,7 +8,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 답 중 글 판단과 맡긴 일 구역이 읽는 맡긴 일 목록을 검사가 정하는 대역이다. 꺼 두면 실제 구현({@code DelegatedTaskStop})을 그대로 부른다
- * ({@link IntegrationTestDoubles} 의 빈, backend/docs/code-architecture.md 「검사만 쓰는 대역」). 켠 검사가 끝나면 공통 확장이 끈다.
+ * ({@link IntegrationTestDoubles} 의 빈, backend/docs/code-architecture.md 「기반 주석」). 켠 검사가 끝나면 공통 확장이 끈다.
  */
 public class SwitchableOpenWorks implements OpenWorksSource {
 
