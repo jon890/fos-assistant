@@ -109,6 +109,10 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     Optional<ChatMessage> findFirstByConversationIdAndRoleOrderByIdAsc(Long conversationId, MessageRole role);
 
 
+    /** 대화에서 그 번호 뒤에 그 역할이 처음 남긴 메시지를 읽는다. 결과 도착 알림 줄 뒤의 첫 답을 찾는다. */
+    Optional<ChatMessage> findFirstByConversationIdAndIdGreaterThanAndRoleOrderByIdAsc(Long conversationId, Long afterId, MessageRole role);
+
+
     /** 그 대화의 그 역할 줄을 최근 것부터 읽는다. 개수는 {@code pageable} 이 정한다. 대화방이 최근 알림 줄에서 요약을 찾는다. */
     List<ChatMessage> findByConversationIdAndRoleOrderByIdDesc(Long conversationId, MessageRole role, Pageable pageable);
 

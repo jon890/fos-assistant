@@ -114,8 +114,38 @@ public final class FinishedWorkFixture {
     }
 
 
-    public void answer(Conversation conversation, AgentExecution execution, String content, Instant at) {
-        messages.save(ChatMessage.fromAssistant(conversation.id(), content, execution.id(), at));
+    public ChatMessage answer(Conversation conversation, AgentExecution execution, String content, Instant at) {
+        return messages.save(ChatMessage.fromAssistant(conversation.id(), content, execution.id(), at));
+    }
+
+
+    /** 알림 줄이다. 맡긴 일의 결과 도착 알림 줄처럼 쓴다. */
+    public ChatMessage notice(Conversation conversation, String content, Instant at) {
+        return messages.save(ChatMessage.fromSystem(conversation.id(), content, at));
+    }
+
+
+    /** 사람의 글이다. */
+    public ChatMessage said(Conversation conversation, CurrentUser owner, String content, Instant at) {
+        return messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), content, at));
+    }
+
+
+    /** 답 메시지에 묶인 HTML 결과물 행이다. {@code deletedAt} 이 있으면 정리가 지운 행이다. 행 번호를 돌려준다. */
+    public Long htmlArtifact(Conversation conversation, ChatMessage answer, String path, Instant at, Instant deletedAt) {
+        jdbc.update("INSERT INTO chat_artifact (conversation_id, message_id, path, byte_size, created_at, deleted_at, auto_vault_attempts)"
+            + " VALUES (?, ?, ?, 10, ?, ?, 0)", conversation.id(), answer.id(), path, Timestamp.from(at),
+            deletedAt == null ? null : Timestamp.from(deletedAt));
+        return jdbc.queryForObject("SELECT MAX(id) FROM chat_artifact WHERE conversation_id = ?", Long.class, conversation.id());
+    }
+
+
+    /** 넣기 도구가 「내 파일」 에 넣고 그 답에 묶은 보관 뿌리 행이다. 행 번호를 돌려준다. */
+    public Long putFile(CurrentUser owner, Conversation conversation, ChatMessage answer, String path, Instant at) {
+        jdbc.update("INSERT INTO chat_artifact (conversation_id, path, byte_size, created_at, vault_user_id, vault_fingerprint,"
+            + " auto_vault_attempts, vault_message_id, vault_origin) VALUES (?, ?, 10, ?, ?, ?, 0, ?, 'PUT')", conversation.id(), path,
+            Timestamp.from(at), owner.id(), UUID.randomUUID().toString().replace("-", ""), answer.id());
+        return jdbc.queryForObject("SELECT MAX(id) FROM chat_artifact WHERE conversation_id = ?", Long.class, conversation.id());
     }
 
 
@@ -214,6 +244,7 @@ public final class FinishedWorkFixture {
             jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM result_delivery WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", userId);
             jdbc.update("DELETE FROM delegated_subtask WHERE user_id = ?", userId);
+            jdbc.update("DELETE FROM chat_artifact WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", userId);
             jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", userId);
             jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM conversation WHERE user_id = ?", userId);

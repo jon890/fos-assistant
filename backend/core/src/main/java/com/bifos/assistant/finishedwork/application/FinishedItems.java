@@ -1,5 +1,6 @@
 package com.bifos.assistant.finishedwork.application;
 
+import com.bifos.assistant.chat.artifact.application.dto.MessageFile;
 import com.bifos.assistant.chat.conversation.application.dto.ConversationFact;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.connector.action.domain.ApprovalGroupKey;
@@ -51,15 +52,17 @@ final class FinishedItems {
     private final Map<Long, ConversationFact> conversations;
     private final Map<UUID, ConversationFact> conversationsByPublicId;
     private final Map<String, String> results;
+    private final Map<String, List<MessageFile>> files;
 
 
     /**
      * @param roots 실행 번호마다 트리 루트 번호
      * @param attendedRoots 사람이 있는 루트 번호
      * @param results 끝난 맡긴 일 카드 열쇠마다 결과 답 본문
+     * @param files 끝난 맡긴 일 카드 열쇠마다 결과를 전한 답의 결과물 파일
      */
     FinishedItems(ZoneId zone, Instant from, Instant to, Map<Long, Long> roots, Set<Long> attendedRoots, Map<Long, ConversationFact> conversations,
-        Map<UUID, ConversationFact> conversationsByPublicId, Map<String, String> results) {
+        Map<UUID, ConversationFact> conversationsByPublicId, Map<String, String> results, Map<String, List<MessageFile>> files) {
         this.zone = zone;
         this.from = from;
         this.to = to;
@@ -69,6 +72,7 @@ final class FinishedItems {
         this.conversations = new HashMap<>(conversations);
         this.conversationsByPublicId = new HashMap<>(conversationsByPublicId);
         this.results = results;
+        this.files = files;
     }
 
 
@@ -226,7 +230,7 @@ final class FinishedItems {
     private FinishedItem item(String key, FinishedKind kind, FinishedState state, Instant finishedAt, String title, FinishedTaskCard card,
         FinishedDetail detail, ChatPlace chat) {
         return new FinishedItem(key, kind, state, finishedAt, LocalDate.ofInstant(finishedAt, zone), title,
-            card == null ? null : card.agent(), detail, chat);
+            card == null ? null : card.agent(), detail, chat, card == null ? List.of() : files.getOrDefault(card.key(), List.of()));
     }
 
 

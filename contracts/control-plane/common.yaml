@@ -320,6 +320,28 @@ components:
           type: integer
           nullable: true
           format: int64
+    MessageFile:
+      type: object
+      description: 답 메시지 하나에 묶인 결과물 파일이다. 맡긴 일의 결과를 전한 답의 HTML 과 그림 결과물, 넣기 도구가 넣은 파일이다
+      required: [id, path, type, deleted]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 결과물 행의 번호. 넣은 파일은 「내 파일」 보관본의 번호다
+        title:
+          type: string
+          nullable: true
+          description: 받은 제목. 없으면 경로의 파일 이름이다. 지운 넣은 파일은 null 일 수 있다
+        path:
+          type: string
+          description: 대화 결과물 폴더 안의 경로나 보관본의 경로. 지운 넣은 파일은 빈 글이다
+        type:
+          type: string
+          enum: [HTML, IMAGE, FILE]
+        deleted:
+          type: boolean
+          description: 정리나 사람이 지웠다. 화면은 링크 없이 지운 파일로 보인다
     AgentLabel:
       type: object
       properties:
