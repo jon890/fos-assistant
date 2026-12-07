@@ -418,6 +418,29 @@ test("원격 화면이 열려 있는 동안은 상태를 다시 읽지 않아, �
   expect(closes).toEqual([]);
 });
 
+test("원격 화면의 「화면 접기」 는 서버를 부르지 않고 화면만 접어 카드의 칸으로 돌아가고, 넘기기는 닫지 않는다", async ({ page }) => {
+  const fake = await fakeScreen(page);
+  const { card, closes } = await cardWithLogin(page, STATE, []);
+  const dones: string[] = [];
+  await page.route(`**/handoffs/${ID}/login/done`, (route) => {
+    dones.push(route.request().method());
+    return route.fulfill({ json: { ...STATE, step: "DONE", fields: [], tab: null } });
+  });
+  await card.getByRole("button", { name: "화면에서 직접 할게요" }).click();
+  const screen = card.getByTestId("login-card-screen");
+  await expect(screen).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(1);
+
+  await screen.getByRole("button", { name: "화면 접기" }).click();
+
+  await expect(screen).toHaveCount(0);
+  await expect(card.getByLabel("아이디")).toBeVisible();
+  await expect(card.getByLabel("비밀번호")).toBeVisible();
+  await expect(card.getByRole("button", { name: "화면에서 직접 할게요" })).toBeVisible();
+  expect(closes).toEqual([]);
+  expect(dones).toEqual([]);
+});
+
 const SETTLED = { ...STATE, step: "SETTLED", fields: [] };
 const APPROVAL = {
   guide: ["카카오톡 메시지를 확인해 주세요. <b>굵게</b> **별표**"],
