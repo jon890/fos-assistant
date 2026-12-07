@@ -77,6 +77,16 @@ export function PhotoViewer({
   const photo = photos[index];
   const zoomed = useZoomed();
   const start = useRef<{ x: number; y: number; at: number } | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  // 창의 스크롤 잠금(react-remove-scroll)은 문서에서 스크롤되지 않는 자리의 한 손가락 이동을 막는다. 키운 동안에는 사진 칸의
+  // 터치 이동이 문서까지 올라가지 않게 해 브라우저가 키운 화면 안을 움직이게 한다. 두 손가락 확대는 잠금이 이미 통과시킨다.
+  useEffect(() => {
+    const element = stage.current;
+    if (!element || !zoomed) return;
+    const keep = (event: TouchEvent) => event.stopPropagation();
+    element.addEventListener("touchmove", keep);
+    return () => element.removeEventListener("touchmove", keep);
+  }, [zoomed]);
   const [broken, setBroken] = useState<string | null>(null);
   const canPrevious = index > 0;
   const canNext = index < photos.length - 1 || (hasMore && onReachEnd);
@@ -148,6 +158,7 @@ export function PhotoViewer({
           </div>
         </header>
         <div
+          ref={stage}
           data-testid="photo-viewer-stage"
           className={`relative flex min-h-0 flex-1 items-center justify-center overflow-auto ${zoomed ? "touch-auto" : "touch-pinch-zoom"}`}
           onPointerDown={(event) => {
