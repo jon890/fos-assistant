@@ -266,7 +266,7 @@ class SteerSettleTest {
         awaitUntil("보낸 turn", () -> stub().received().size() == 2);
         awaitIdle();
 
-        assertThat(messages.findById(bubble.id()).orElseThrow().steerState()).isEqualTo(SteerState.CARRIED_OVER);
+        assertThat(messages.findById(bubble.id()).orElseThrow().steerState()).as("사람이 보내기로 보낸 확인 못 함 글").isEqualTo(SteerState.RESENT);
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .filteredOn(message -> message.role() == MessageRole.USER).hasSize(2);
     }
@@ -341,7 +341,7 @@ class SteerSettleTest {
         awaitUntil("보낸 turn", () -> stub().received().size() == 2);
         awaitIdle();
 
-        assertThat(messages.findById(stopped.get(0).id()).orElseThrow().steerState()).isEqualTo(SteerState.CARRIED_OVER);
+        assertThat(messages.findById(stopped.get(0).id()).orElseThrow().steerState()).as("사람이 보내기로 보낸 전달 안 됨 글").isEqualTo(SteerState.RESENT);
         assertThat(messages.findById(stopped.get(1).id()).orElseThrow().steerState()).isEqualTo(SteerState.NOT_DELIVERED);
         assertThat(stub().received().get(1).input()).endsWith("보낼 글");
     }

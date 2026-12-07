@@ -261,7 +261,7 @@ public class NextTurnDispatcher {
             return false;
         }
         AppUser owner = user.get();
-        List<Long> ids = queue.ids();
+        List<Long> ids = queue.batchIds();
         CurrentUser current = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
         if (!entry.writable(current, conversation)) {
             // 보관함 대화에 배포 전부터 남은 대기 줄은 보내지 않고 멈춘다(single-chat-ui design DECISION31). 사람이 그 대화에서 보고

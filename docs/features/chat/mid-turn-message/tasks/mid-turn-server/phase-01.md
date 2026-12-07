@@ -18,6 +18,8 @@
 
 ## 컨텍스트
 
+- Hermes v0.23.5(`hermes_contract.py` 의 `HERMES_COMMIT`) 소스의 `_handle_steer_run`, `terminal_run_status`, `SessionAuthority.steer_agent` 를 구현 전에 다시 읽었다. 받는 때, 거절 코드, 응답 모양, `pending_steer` 가 설계 계약 표와 같다. 새로 보인 차이는 agent 가 붙기 전에 받은 글을 붙을 때 넣는 것(그래도 200)뿐이다. 이 결과를 `hermes/docs/contract/runs-api.md` 의 steer 절에 이 phase 에서 적는다.
+
 **기능 설정을 하나로 합치고 사용자마다 켜는 길을 둔다**
 
 **요구사항**: REQ10
@@ -51,7 +53,7 @@
 
 `turn` 이 맡긴 일 구역(phase 05)에서, `nextturn` 이 판단과 넣기에서 함께 쓰므로 하위 기능 순서(`turn` < `nextturn`)에서 앞인 `chat/turn` 에 둔다.
 
-`enabledFor(Long userId)` 는 설정이 켜졌거나 포트 `MidTurnTestUsers.contains(userId)` 가 참이면 참이다. 운영 구현은 늘 거짓이다. testFixtures 에 목록 구현과 `POST/DELETE /api/v1/test-support/mid-turn/users/{userId}` 컨트롤러를 두고 `assistant.test-support.enabled` 로 막는다(기존 test-support 컨트롤러 패턴을 따른다).
+`enabledFor(Long userId)` 는 설정이 켜졌거나 포트 `MidTurnTestUsers` 빈 가운데 하나가 그 사용자를 담으면 참이다. 운영에는 구현 빈이 없어 늘 거짓이다. 백엔드 통합 테스트는 테스트 지원 경로를 켜지 않으므로 `IntegrationTestDoubles` 가 `MidTurnTestUsersList` 빈을 두고, 브라우저와 E2E 서버는 테스트 지원 컨트롤러가 구현한다. 둘이 함께 떠도 판정은 모든 빈을 본다. testFixtures 에 목록 구현과 `POST/DELETE /api/v1/test-support/mid-turn/users/{userId}` 컨트롤러를 두고 `assistant.test-support.enabled` 로 막는다(기존 test-support 컨트롤러 패턴을 따른다).
 
 #### 3. `SteerService.eligible` 이 `MidTurnSwitch` 를 쓴다
 
@@ -93,16 +95,15 @@
 
 #### 8. 테스트
 
-`PendingMessagesTest`(`nextBatch` 세 경우, 막는 판단), `PendingMessageStoreTest`(버전 3 읽고 쓰기, 판단 칸만이면 버전 1과 2 유지), `SentPartsTest`(`line` 읽고 쓰기, 앞 형식 읽기), `SteerLedgerTest`(`carryForward` 규칙), `ChatTurnRoutingTest` 또는 다시 생성 통합 테스트(마지막 행이 `STOPPED` 면 건너뜀).
+`PendingMessagesTest`(`nextBatch` 세 경우, 막는 판단), `PendingMessageStoreTest`(버전 3 읽고 쓰기, 판단 칸만이면 버전 1과 2 유지), `SentPartsTest`(`line` 읽고 쓰기, 앞 형식 읽기), `SteerSettleTest`(`carryForward` 규칙), 다시 생성과 마무리 답 통합 테스트(마지막 행이 `STOPPED` 면 건너뜀). `SteerLedgerTest`, `ChatTurnRoutingTest`, `RoomLinesTest`, `ChatTurnStopperTest` 는 없으므로 기존 통합 테스트에 사례를 더한다.
 
 ## 검증
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :core:test --tests '*MidTurnSwitch*' --tests '*Steer*' --tests '*PendingMessage*'
+cd backend && orch slot heavy -- ./gradlew :core:test --tests '*MidTurnSwitch*' --tests '*PendingMessages*' --tests '*SentParts*' :app:test --tests '*Steer*' --tests '*PendingMessage*' --tests '*Regenerat*' --tests '*StopReply*'
 ```
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :core:test --tests '*PendingMessages*' --tests '*PendingMessageStore*' --tests '*SentParts*' --tests '*SteerLedger*' --tests '*ChatTurnRouting*' --tests '*RoomLines*' --tests '*ChatTurnStopper*'
 ```
 
 ## 변경 파일
@@ -127,6 +128,10 @@ cd backend && orch slot heavy -- ./gradlew :core:test --tests '*PendingMessages*
 | `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/ChatTurnRouting.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/ChatService.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/ChatTurnStopper.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/chat/nextturn/application/NextTurnDispatcher.java` | 수정 |
+| `hermes/docs/contract/runs-api.md` | 수정 |
+| `backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/MidTurnTestUsersList.java` | 신규 |
+| `backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/IntegrationTestDoubles.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/chat/nextturn/application/SteerLedger.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java` | 수정 |
 | `backend/app/src/test/java/com/bifos/assistant/chat/SteerSettleTest.java` | 수정 |

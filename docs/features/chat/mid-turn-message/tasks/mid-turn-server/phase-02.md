@@ -35,7 +35,7 @@
 **근거 문서**: `docs/features/chat/mid-turn-message/design.md` 의 "판단 호출", "판단 기록"
 
 - 순서의 원본은 로그인 판단 `connector/handoff/application/HandoffLoginJudgeRuns.java` 와 정리 `LoginJudgePurge.java` 다. 실행 줄 만들기는 `usage/execution/application/ExecutionRecorder.startDetached`, 모델 칸은 `chat/modelchoice/application/ModelTierService.detachedChoice`, `requireRunnable`.
-- 이 길들은 모두 `Agent` 를 받는다. 판정 profile 은 에이전트 줄이 아니므로, 저장하지 않는 `Agent` 값(`Agent.of(...)`, 번호 null, `hermesProfile` 은 판정 profile, `apiBaseUrl` 과 `costMode` 는 그 사용자 기본 에이전트의 값)을 만들어 같은 길을 쓴다. 번호가 null 이라 `agent_id` 가 비고, `runtimeTarget()` 과 모델 목록은 판정 profile 로 간다.
+- 이 길들은 모두 `Agent` 를 받는다. 설계는 실행 대상과 그룹 모델 칸으로 도는 길을 따로 더한다고 했으나, 깊이 퍼진 `Agent` 인자를 모두 바꾸는 대신 아래 방식을 쓰고 그 차이를 설계 "판단 호출" 표에 적는다(phase 06). 판정 profile 은 에이전트 줄이 아니므로, 저장하지 않는 `Agent` 값(`Agent.of(...)`, 번호 null, `hermesProfile` 은 판정 profile, `apiBaseUrl` 과 `costMode` 는 그 사용자 기본 에이전트의 값)을 만들어 같은 길을 쓴다. 번호가 null 이라 `agent_id` 가 비고, `runtimeTarget()` 과 모델 목록은 판정 profile 로 간다.
 - 실행 줄 부모와 루트는 그 글의 `judgedExecutionId` 다. `ExecutionRecorder` 에 부모와 루트를 받는 대화 없는 시작을 더한다(한도 자리는 쓰지 않는다).
 - 한도 질의 `usage/execution/infra/AgentExecutionRepository.countRunningOutsideTurns` 는 판단 표시(`LoginJudgeMark.loginJudge`)가 있고 `agentId` 가 빈 줄을 뺀다. 로그인 판단 줄(에이전트 있음)은 그대로 센다.
 - 사건 종류 `usage/execution/domain/type/ExecutionEventType` 에 `INTENT_JUDGED` 를 더한다. `detail` 은 설계 "판단 기록" 의 JSON 이고 사용자 글을 넣지 않는다.
@@ -54,7 +54,7 @@
 
 #### 3. Control Plane 의 판정 profile 준비 `JudgeProfiles`
 
-`ensureReady()`: 준비 확인이 참이면 끝, 없으면 `kind: judge` 로 만들고 key 를 지금 profile key 자리에 둔 뒤 다시 확인한다. 거짓이면 `PROFILE_NOT_READY`. 같은 프로세스 안에서 한 번에 하나만 만든다.
+`ensureReady()`: 준비 확인이 참이면 끝, 없으면 `kind: judge` 로 만들고 key 를 지금 profile key 자리(`hermes/infra/HermesProfileKeyStore`)에 둔 뒤 다시 확인한다. 거짓이면 `PROFILE_NOT_READY`. 같은 프로세스 안에서 한 번에 하나만 만든다.
 
 #### 4. 테스트
 
@@ -88,7 +88,7 @@
 
 #### 7. 테스트
 
-`MidTurnVerdictTest`(정상 세 모양, 애매, 모양 틀림, 목록 밖 카드), `MidTurnJudgeRunsTest`(Stub Hermes 성공, 오류, 시간 초과, profile 준비 실패에서 줄과 사건이 남고 부모가 루트이고 `agent_id` 가 빔), `AgentExecutionRepositoryTest`(판단 줄은 세지 않고 로그인 판단 줄은 센다), 정리 테스트(에이전트 없는 줄을 지운다).
+`MidTurnVerdictTest`(정상 세 모양, 애매, 모양 틀림, 목록 밖 카드), `MidTurnJudgeRunsTest`(Stub Hermes 성공, 오류, 시간 초과, profile 준비 실패에서 줄과 사건이 남고 부모가 루트이고 `agent_id` 가 빔), `backend/app/src/test/java/com/bifos/assistant/usage/MidTurnJudgeLimitTest.java`(판단 줄은 세지 않고 로그인 판단 줄은 센다), 정리 테스트(에이전트 없는 줄을 지운다).
 
 ## 검증
 
@@ -98,7 +98,7 @@ cd backend && orch slot heavy -- ./gradlew :core:test --tests '*JudgeProfiles*'
 ```
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :core:test --tests '*MidTurnVerdict*' --tests '*MidTurnJudgeRuns*' --tests '*AgentExecutionRepository*' --tests '*LoginJudgePurge*' --tests '*ExecutionRecorder*'
+cd backend && orch slot heavy -- ./gradlew :app:test --tests '*MidTurnJudgeLimit*' --tests '*MidTurnJudgeRuns*' && orch slot heavy -- ./gradlew :core:test --tests '*MidTurnVerdict*' --tests '*MidTurnJudgeRuns*' --tests '*LoginJudgePurge*' --tests '*ExecutionRecorder*'
 ```
 
 ## 변경 파일
@@ -113,6 +113,9 @@ cd backend && orch slot heavy -- ./gradlew :core:test --tests '*MidTurnVerdict*'
 | `hermes/tests/test_dashboard_profile_api_profiles.py` | 수정 |
 | `hermes/docs/contract/profile-provisioning.md` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/chat/nextturn/application/JudgeProfiles.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/hermes/application/port/HermesDashboardClient.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/hermes/infra/HttpHermesDashboardClient.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/usage/MidTurnJudgeLimitTest.java` | 신규 |
 | `backend/core/src/test/java/com/bifos/assistant/chat/nextturn/application/JudgeProfilesTest.java` | 신규 |
 
 | `backend/core/src/main/java/com/bifos/assistant/usage/execution/application/ExecutionRecorder.java` | 수정 |

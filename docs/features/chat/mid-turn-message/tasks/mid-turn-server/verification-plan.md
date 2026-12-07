@@ -15,3 +15,9 @@
 | REQ9 | 판단 성공, 실패, Hermes 에 닿기 전 실패 | `MidTurnJudgeRunsTest` | 루트를 부모로 둔 에이전트 없는 줄과 `INTENT_JUDGED` 사건, 사용자 글 없음, 정리 작업이 지움 | backend 통합 테스트 | worker | 없음 | PR 전 |
 | REQ10 | 기능 설정 꺼짐(기본) | 지금 대기열 테스트와 `PendingMessage*` 테스트 | 판단 표시가 붙지 않고 지금 대기열 그대로 | backend 테스트 | worker | 없음 | PR 전 |
 | REQ11 | 화면 PR 까지 배포 | 스펙 "운영 확인 항목" 과 설계 "운영 확인과 켜기" | 결과 수치만 남기고 켜거나 돌아간다 | 운영(`fos-home-infra` 절차) | 코디네이터 | 배포(화면 PR 까지) | PR 뒤 |
+| REQ1, REQ2 | 판단하는 사이 취소, 지연 정리, 기동 정리가 그 글을 바꾼다 | `MidTurnJudgeServiceTest` 의 경합 사례 | 결과를 버리고 `INTENT_JUDGED` 의 `applied` 가 비며 글은 바꾼 쪽 상태로 남는다(rule-68) | backend 단위 테스트 | worker | 없음 | PR 전 |
+| REQ6 | 판단 실패, steer 응답 없음, 멈춘 줄의 `SEND_FIRST` | `MidTurnJudgeFlowIntegrationTest` 의 두 번 실행 방지 사례 | 판단 실패는 steer 한 번뿐이고 다시 판단하지 않음, 응답 없음은 멈춘 줄, `SEND_FIRST` 만 줄에서 빠지고 남은 글은 다음 질문에 다시 들어가지 않음 | backend 통합 테스트 | worker | 없음 | PR 전 |
+| REQ1, REQ9 | 판단 줄과 로그인 판단 줄이 함께 도는 사용자 | `MidTurnJudgeLimitTest` | 판단 줄은 실행 한도에 세지 않고 로그인 판단 줄은 센다 | backend 통합 테스트 | worker | 없음 | PR 전 |
+| REQ10 | 테스트 지원 경로가 꺼진 서버 | `MidTurnSwitchTest` 와 `PUT /api/v1/test-support/mid-turn/me` 가 없는지 보는 통합 테스트 | 운영 설정에는 목록 구현이 없어 누구에게도 켜지지 않고 경로가 404 | backend 테스트 | worker | 없음 | PR 전 |
+| REQ1 | 판정 profile 을 만드는 plugin | `hermes/tests/test_dashboard_profile_api_profiles.py` | 판정 틀로 만들고 도구가 열리면 지우고 500, 준비 확인 | hermes plugin 테스트 | worker | 없음 | PR 전 |
+| REQ2, REQ10 | 테스트 지원 경로로 그 사용자만 켠 E2E 와 브라우저 서버 | `test/e2e/scenarios/chat-steer.ts`, `web/test/browser/chat-steer.spec.ts` | 판단 표식으로 넣기가 되고 나머지 대기열 테스트는 끈 채 그대로 | E2E 가짜 Hermes, 로컬 브라우저 | worker | 없음 | PR 전 |

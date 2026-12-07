@@ -284,7 +284,7 @@ public class ChatService {
             }
             String text = queue.merged();
             Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
-            List<Long> ids = queue.ids();
+            List<Long> ids = queue.batchIds();
             try {
                 TurnIntent.Fresh intent = new TurnIntent.Fresh(ids, queue.carriedMessageIds(), queue.questionText(), queue.questionParts());
                 ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, intent, onEvent, true, handle);

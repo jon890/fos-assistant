@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -102,5 +103,20 @@ class SentPartsTest {
             new SentParts.PartReply(42L, "안녕"), new SentParts.PartReply(null, "가게요"));
         assertThat(parts.bubbles("안녕 가게요!")).as("구분자가 없다").isEmpty();
         assertThat(parts.bubbles("안녕\n\n가게요 더")).as("길이가 남는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("판단을 거친 글의 한 줄은 버전 그대로 조각에 쓰고, 모르는 값은 없는 것으로 읽는다")
+    void lineRoundTripsAndUnknownIsDropped() {
+        SentParts parts = new SentParts(List.of(
+            new SentParts.Part(1L, 3, Instant.parse("2026-12-07T00:00:00Z"), null, null, SteerState.CARRIED_OVER),
+            new SentParts.Part(2L, 2, Instant.parse("2026-12-07T00:00:01Z"))));
+
+        String encoded = parts.encode();
+
+        assertThat(encoded).startsWith("{\"version\":1,").contains("\"line\":\"CARRIED_OVER\"");
+        assertThat(SentParts.decode(encoded)).isEqualTo(parts);
+        assertThat(SentParts.decode(encoded.replace("CARRIED_OVER", "NEW_LINE")).parts().getFirst().line()).isNull();
     }
 }

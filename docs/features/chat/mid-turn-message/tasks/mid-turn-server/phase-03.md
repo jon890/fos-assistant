@@ -18,8 +18,8 @@
 - steer: `SteerService.steer` 에 루트 실행 번호를 받아 지금 turn 과 같을 때만 보낸다. 거절은 `SteerLedger.reject` 가 설정이 켜졌으면 `LATER` 로 둔다.
 - 중지: `ChatService.stop(CurrentUser, executionId)`(`ChatTurnStopper.stop`). 정리는 `SteerLedger.settle` 이 turn 끝에서 같은 트랜잭션으로 "멈추는 중" 글을 바꾼다(`settleRows` 의 조기 반환 앞).
 - 다음 차례: `NextTurnDispatcher.tryPending` 이 `blockedBySteering`(phase 01 에서 넓힘)으로 붙잡고, 판단을 마친 쪽이 `tryNext` 를 부른다.
-- 맡긴 일 목록과 그만두기 포트 `chat/turn/application/port/OpenWorksSource`(`openWorks(userId, conversationId)`, `stop(user, conversationId, cardKey)`)를 `connector.handoff` 가 `DelegatedTaskCards`, `DelegatedTaskStop.stop`, `SubtaskScheduler.stopWork` 로 구현한다. `connector/handoff/application` 은 클래스 상한(30)에 닿아 있어 구현체를 기존 `DelegatedTaskCards` 옆 하위 패키지나 `orchestration` 에 둘지 `PackageLayoutRules` 를 보고 정한다. 지금 turn 의 루트가 딸린 turn 에 든 카드는 목록에서 뺀다.
-- 입력의 맡긴 일 제목과 질문, 입력창이 아닌 조각은 `ExternalData.wrap` 으로 감싼다.
+- 맡긴 일 목록과 그만두기 포트 `chat/turn/application/port/OpenWorksSource`(`openWorks(userId, conversationId)`, `stop(user, conversationId, cardKey)`)를 `connector.handoff` 가 `DelegatedTaskCards`, `DelegatedTaskStop.stop`, `SubtaskScheduler.stopWork` 로 구현한다. `connector/handoff/application` 은 클래스 상한(30)에 닿아 있고 application 아래 하위 패키지는 dto 와 port 뿐이며(rule-71) `orchestration` 은 `connector.handoff` 를 부르지 못한다. 그래서 그만두기를 맡은 `DelegatedTaskStop` 이 포트를 구현한다. 지금 turn 의 루트가 딸린 turn 에 든 카드는 목록에서 뺀다.
+- 입력의 맡긴 일 제목과 질문, 입력창이 아닌 조각은 `ExternalData.wrap` 으로 감싼다. 항목마다 길이 상한: 도는 답의 요청 1000자, 앞 글과 이미 넣은 글 하나마다 500자, 맡긴 일 목록 전체 3000자, 새 글은 대기 글 상한(8000자) 그대로. 넘으면 앞부분을 남기고 자른 표시를 붙인다.
 
 ## 작업 항목
 
@@ -49,7 +49,7 @@
 
 ### 6. 테스트
 
-`MidTurnJudgeServiceTest`(판단 대상 조건마다, 대화마다 하나씩 차례, 앞 글을 입력에 넣음, 스레드가 끝나는 순간 들어온 글), 통합 테스트 `MidTurnJudgeFlowIntegrationTest`(Stub Hermes 로 steer 요청 본문이 그 글, 거절이면 `LATER`, 실패와 시간 초과는 steer, 순수 중지는 행만 남고 새 실행 없음, 이어서 할 요청은 그 글만 다음 차례이고 다른 대기 글은 멈춤, 판단 중 답이 끝나면 `CARRY` 와 조각 `line`, 판단 중 다른 turn 이 열려도 건드리지 않음, 멈추지 못하면 steer, 맡긴 일 두 종류와 딸린 카드 제외를 대역으로), 설정 꺼짐이면 지금 대기열 그대로.
+`MidTurnJudgeServiceTest`(판단 대상 조건마다, 대화마다 하나씩 차례, 앞 글을 입력에 넣음, 스레드가 끝나는 순간 들어온 글, 판단 도중 정리나 취소가 글을 바꾸면 결과를 버리고 `applied` 가 빔, 판단 실패를 다시 판단하지 않음), 통합 테스트 `MidTurnJudgeFlowIntegrationTest`(Stub Hermes 로 steer 요청 본문이 그 글, 거절이면 `LATER`, 실패와 시간 초과는 steer, 순수 중지는 행만 남고 새 실행 없음, 이어서 할 요청은 그 글만 다음 차례이고 다른 대기 글은 멈춤, 판단 중 답이 끝나면 `CARRY` 와 조각 `line`, 판단 중 다른 turn 이 열려도 건드리지 않음, 멈추지 못하면 steer, 중지 사이 답이 먼저 끝나면 `ALREADY_DONE`, 판단 중 중지 단추, `SEND_FIRST` 묶음만 줄에서 빠져 남은 글이 다시 들어가지 않음, 맡긴 일 두 종류와 딸린 카드 제외를 대역으로), 설정 꺼짐이면 지금 대기열 그대로.
 
 ## 검증
 
@@ -68,5 +68,6 @@ cd backend && orch slot heavy -- ./gradlew :app:test --tests '*MidTurn*' --tests
 | `backend/core/src/main/java/com/bifos/assistant/chat/nextturn/application/SteerLedger.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/chat/nextturn/application/NextTurnDispatcher.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/port/OpenWorksSource.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedTaskStop.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/chat/nextturn/application/MidTurnJudgeServiceTest.java` | 신규 |
 | `backend/app/src/test/java/com/bifos/assistant/chat/MidTurnJudgeFlowIntegrationTest.java` | 신규 |

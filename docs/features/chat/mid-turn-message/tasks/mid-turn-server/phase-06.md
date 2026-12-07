@@ -59,11 +59,13 @@ Control Plane 테스트 대역과 E2E 가짜 Hermes 가 판정 profile 실행에
 
 #### 5. 테스트
 
-`EvalBundlesTest` 형식 검사, 실행기 단위 테스트(`afterAnswer`, 끝난 카드면 건너뜀, 설정 꺼짐이면 건너뜀), E2E steer 시나리오 옮김.
+`EvalBundlesTest` 형식 검사, `EvalRunnerTest`(`afterAnswer`, 끝난 카드면 건너뜀, 설정 꺼짐이면 건너뜀), E2E steer 시나리오(`test/e2e/scenarios/chat-steer.ts`)와 브라우저 테스트(`web/test/browser/chat-steer.spec.ts`)를 테스트 지원 경로로 그 사용자만 켜고 판단 표식을 쓰게 옮긴다. 브라우저 테스트는 로컬에서 데스크톱과 모바일로 돌린다.
 
 ### 결정 기록과 문서 개정, 계획서 정리
 
 #### 1. 새 ADR `docs/adr/ADR-20261207-mid-turn-intent.md`(공통 층)
+
+`orch queue reserve --kind adr` 는 이 저장소 설정(`adr.dirs`)이 비어 거절한다. ADR 은 날짜와 슬러그 이름이라 `docs/adr/INDEX.md` 규칙대로 직접 만든다.
 
 "답 중 글의 의도는 Control Plane 이 판정 전용 profile 로 부른 모델이 정하고, 코드는 판단할 글과 중지의 실행, 애매하면 넣기만 정한다". 기각한 대안(비서에게만 맡김, 규칙 기반 분류, 판단 없이 모두 넣기), ADR-002 와의 관계(판정 profile 을 함께 써도 session 을 판단마다 새로 만들고 지움), run-steer 의 운영 결정과 "대기 줄이 비어 있을 때만" 조건 대체. `docs/adr/INDEX.md` 목록에 넣는다.
 
@@ -75,6 +77,7 @@ Control Plane 테스트 대역과 E2E 가짜 Hermes 가 판정 profile 실행에
 - `docs/features/agent/delegated-ask/design.md` 의 "비서 쪽에 보이는 것".
 - `hermes/docs/contract/runs-api.md` 의 steer 절(v0.23.5 다시 읽은 결과와 설정 이름).
 - `backend/docs/data-schema.md` 의 `chat_message.steer_state`, `sent_parts.line`, 대기 줄 칸과 버전 3, `agent_execution.login_judge` 의 넓힌 뜻과 에이전트 없는 판단 줄, `execution_event` 새 종류.
+- `docs/features/chat/mid-turn-message/design.md` 의 "판단 호출" 표에 판정 profile 을 저장하지 않는 `Agent` 값으로 기존 길에 태운 구현 방식과, "맡긴 일 하나 그만두기" 에 포트 구현체가 `DelegatedTaskStop` 인 까닭.
 - `docs/features/chat/mid-turn-message/README.md` 의 상태와 구현 범위, `node scripts/docs/move-features.ts`.
 
 #### 3. 계획 폴더 지우기
@@ -84,7 +87,8 @@ Control Plane 테스트 대역과 E2E 가짜 Hermes 가 판정 profile 실행에
 ## 검증
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :core:test --tests '*EvalBundles*' --tests '*EvalRun*' --tests '*Quality*'
+cd backend && orch slot heavy -- ./gradlew :core:test --tests '*EvalBundles*' --tests '*EvalRunner*'
+orch slot heavy -- pnpm --dir web test:browser chat-steer.spec.ts
 pnpm --dir test/e2e exec tsc --noEmit -p .
 ```
 
@@ -102,6 +106,14 @@ node --test test/repo/adr-index.test.ts test/repo/doc-files.test.ts
 | `test/e2e/fake-hermes/dashboard.ts` | 수정 |
 | `test/e2e/run.ts` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/quality/domain/EvalBundle.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/quality/application/EvalBundles.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/quality/application/EvalRunner.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/quality/application/EvalRunnerTest.java` | 수정 |
+| `test/e2e/scenarios/chat-steer.ts` | 수정 |
+| `test/e2e/fake-hermes/run-input.ts` | 수정 |
+| `web/test/browser/fixtures.ts` | 수정 |
+| `web/test/browser/chat-steer.spec.ts` | 수정 |
+| `docs/features/chat/mid-turn-message/design.md` | 수정 |
 | `backend/core/src/main/resources/quality/bundles/mid-turn-message.json` | 신규 |
 | `backend/core/src/test/java/com/bifos/assistant/quality/application/EvalBundlesTest.java` | 수정 |
 

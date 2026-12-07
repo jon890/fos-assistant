@@ -39,8 +39,7 @@
 ## 검증
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :app:test --tests '*PendingMessageController*' --tests '*ContractPaths*' --tests '*ChatHistory*'
-node scripts/checks/check-contracts.ts
+cd backend && orch slot heavy -- ./gradlew :app:test --tests '*PendingMessageController*' --tests '*ContractPaths*' --tests '*ChatControllerTest*'
 ```
 
 ## 변경 파일

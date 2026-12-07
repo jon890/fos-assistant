@@ -157,9 +157,21 @@ public class SteerLedger implements TurnSteerLedger {
     }
 
 
+    /**
+     * 말풍선이 이미 있는 글로 차례를 열 때 그 말풍선의 한 줄을 바꾼다(mid-turn-message 설계 「말풍선의 한 줄」, 스펙 DECISION14). 사람이 멈춘 줄에서
+     * 「보내기」 로 보낸 「전달됐는지 확인 못 함」, 「전달 안 됨」 은 「다음 차례로 넘어감」 이고, 받았던 글은 「답이 끝나서 이어서 할게요」 다. 나머지는 그대로
+     * 둔다.
+     */
     @Override
     public void carryForward(Long conversationId, List<Long> messageIds) {
-        messages.findAllById(messageIds).forEach(message -> message.changeSteerState(SteerState.CARRIED_OVER));
+        messages.findAllById(messageIds).forEach(message -> {
+            SteerState state = message.steerState();
+            if (state == SteerState.UNCONFIRMED || state == SteerState.NOT_DELIVERED) {
+                message.changeSteerState(SteerState.RESENT);
+            } else if (state == SteerState.DELIVERED) {
+                message.changeSteerState(SteerState.CARRIED_OVER);
+            }
+        });
     }
 
 

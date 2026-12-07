@@ -319,7 +319,7 @@ class ChatTurnRouting {
             return fresh.savedQuestionId();
         }
         List<Long> pendingIds = fresh.pendingIds();
-        // 이미 대화에 보인 steer 말풍선은 새 메시지로 다시 남기지 않고 「다음 차례로 넘어감」 으로 바꾼다(ADR-20261116 / run-steer).
+        // 이미 대화에 보인 steer 말풍선은 새 메시지로 다시 남기지 않고 그 한 줄만 바꾼다(ADR-20261116 / run-steer, mid-turn-message 설계).
         List<Long> carriedIds = fresh.carriedMessageIds();
         String questionText = fresh.questionText() != null ? fresh.questionText() : text;
         boolean newQuestion = !questionText.isEmpty();
@@ -394,11 +394,11 @@ class ChatTurnRouting {
 
 
     /**
-     * 다시 생성이 마지막 답과 그 질문을 찾을 메시지다. 기본 대화에 turn 잠금 없이 끼어든 옮긴 줄과 알림 줄을 뺀다. 그 줄이 답 뒤나
+     * 다시 생성이 마지막 답과 그 질문을 찾을 메시지다. 기본 대화에 turn 잠금 없이 끼어든 옮긴 줄과 알림 줄, 비서에게 보내지 않은 답 중 글을 뺀다. 그 줄이 답 뒤나
      * 질문과 답 사이에 끼어도 다시 생성이 막히지 않게 한다(single-chat-ui 설계 DECISION29).
      */
     List<ChatMessage> answerableMessages(Long conversationId) {
-        return activeMessages(conversationId).stream().filter(message -> !RoomLines.interjected(message)).toList();
+        return activeMessages(conversationId).stream().filter(message -> !RoomLines.skippedForAnswer(message)).toList();
     }
 
 
