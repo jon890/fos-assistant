@@ -1,5 +1,6 @@
 import { expect, setSession, test } from "./fixtures.ts";
-import { clickAndWaitForResponse, openAdminMenu } from "./helpers.ts";
+import { clickAndWaitForResponse, openAdminMenu, seedTaskKnowledge } from "./helpers.ts";
+import { TEST_EMAIL } from "./settings.ts";
 
 const ROOT = "/api/admin/task-knowledge/playbooks/naver-shopping";
 const FILE = `${ROOT}?path=references%2Faccess.md`;
@@ -65,4 +66,116 @@ test("일반 사용자는 공용 원문과 이력을 읽고 관리자 편집 경
   await group.getByRole("button", { name: "이력 보기" }).click();
   await expect(group.getByLabel("이전 버전")).toBeVisible();
   expect((await page.request.get(FILE)).status()).toBe(403);
+  expect((await page.request.get("/api/admin/task-knowledge/proposals")).status()).toBe(403);
+});
+
+test("기억 화면에서 개인정보를 뺀 요령을 올리고 관리자가 대상 파일에 반영한다", async ({ page }, testInfo) => {
+  const response = await page.request.post("/api/chat", {
+    data: { text: "작업 지식 제안 검사", agentCode: "browser" },
+  });
+  expect(response.ok()).toBeTruthy();
+  const { conversationId } = (await response.json()) as { conversationId: string };
+  const suffix = `${testInfo.project.name} ${testInfo.repeatEachIndex}`;
+  const title = `접근 요령 ${suffix}`;
+  const original = await (await page.request.get(FILE)).json();
+  const content = `접근 화면에서 메뉴를 확인한다. ${suffix}`;
+  const id = await seedTaskKnowledge(TEST_EMAIL, conversationId, title, "연락처 010-1234-5678로 확인한다.", {
+    site: "naver-shopping", section: "access",
+  });
+  try {
+    await page.goto("/memory?knowledge");
+    const row = page.getByRole("listitem").filter({
+      has: page.getByRole("button", { name: title, exact: true }),
+    });
+    const propose = row.getByRole("button", { name: "공용으로 제안" });
+    await row.getByRole("button", { name: title, exact: true }).click();
+    const proposePath = new RegExp(`^/api/task-knowledge/${id}/propose$`);
+    const refusal = page.waitForResponse((reply) =>
+      reply.request().method() === "POST" && proposePath.test(new URL(reply.url()).pathname));
+    await propose.click();
+    expect((await refusal).status()).toBe(422);
+    await expect(row.getByRole("alert")).toContainText("개인정보");
+    await row.getByRole("button", { name: "고치기" }).click();
+    await row.getByRole("textbox", { name: "요령 내용" }).fill(content);
+    await clickAndWaitForResponse(page, row.getByRole("button", { name: "저장", exact: true }), "PATCH",
+      new RegExp(`^/api/task-knowledge/${id}$`));
+    const submitted = await clickAndWaitForResponse(page, propose, "POST", proposePath);
+    expect(submitted.status()).toBe(204);
+    await expect(row.getByRole("status")).toContainText("관리자가 검토해요");
+
+    await page.goto("/admin/task-knowledge");
+    await page.getByRole("tab", { name: "공용 제안" }).click();
+    await page.getByRole("region", { name: "naver-shopping" }).getByRole("button", { name: /access.*1명/ }).click();
+    const review = page.getByRole("region", { name: "공용 제안 검토" });
+    await expect(review.getByText(content, { exact: true })).toBeVisible();
+    const editor = review.getByRole("textbox", { name: "Markdown 원문" });
+    await expect(editor).toHaveValue(original.content);
+    await editor.fill(`${original.content}\n${content}\n`);
+    const applied = await clickAndWaitForResponse(page, review.getByRole("button", { name: "반영하고 저장" }), "POST",
+      /^\/api\/admin\/task-knowledge\/proposals\/\d+\/accept$/);
+    expect(applied.status()).toBe(204);
+    await expect(page.getByRole("status")).toHaveText("공용 파일에 반영했어요.");
+    expect((await (await page.request.get(FILE)).json()).content).toContain(content);
+  } finally {
+    const current = await (await page.request.get(FILE)).json();
+    if (current.content !== original.content) {
+      await page.request.post(FILE, { data: { expectedRevision: current.revision, restoreRevision: original.revision } });
+    }
+    await page.request.delete(`/api/task-knowledge/${id}`);
+  }
+});
+
+test("새 사이트의 원문은 저장 충돌에도 남고 편집을 취소해야 다른 제안을 열 수 있다", async ({ page }) => {
+  const proposal = (id: number, site: string, section: string) => ({
+    id,
+    revision: 1,
+    site,
+    kind: "NEW_PLAYBOOK",
+    filePath: null,
+    section,
+    content: "사이트 메뉴를 열고 화면을 확인한다.",
+    proposerCount: 1,
+    rejectedBefore: false,
+    rejectedReason: null,
+  });
+  await page.route("**/api/admin/task-knowledge/proposals", (route) =>
+    route.fulfill({ json: [
+      proposal(471, "first-example", "first-guide"),
+      proposal(472, "second-example", "second-guide"),
+    ] }));
+  await page.route("**/api/admin/task-knowledge/proposals/471/accept", (route) =>
+    route.fulfill({
+      status: 409,
+      json: { current: { revision: 2, path: "PLAYBOOK.md", content: "다른 관리자가 먼저 저장한 원문" } },
+    }));
+
+  await page.goto("/admin/task-knowledge");
+  await page.getByRole("tab", { name: "공용 제안" }).click();
+  await page.getByRole("button", { name: /first-guide/ }).click();
+  const form = page.getByRole("region", { name: "새 사이트의 공용 파일" });
+  const main = form.getByRole("textbox", { name: "PLAYBOOK.md" });
+  const original = await main.inputValue();
+  const draft = `${original}새로 작성한 원문`;
+  await main.fill(draft);
+  const other = page.getByRole("button", { name: /second-guide/ });
+  const reload = page.getByRole("button", { name: "목록 다시 읽기" });
+  await expect(other).toBeDisabled();
+  await expect(reload).toBeDisabled();
+  for (const input of await form.getByRole("textbox").all()) {
+    if ((await input.inputValue()) === "") await input.fill("검토할 참고 파일 원문");
+  }
+
+  await form.getByRole("button", { name: "사이트 만들고 반영" }).click();
+  await expect(page.getByRole("region", { name: "저장 충돌" })).toBeVisible();
+  await expect(main).toHaveValue(draft);
+  await expect(other).toBeDisabled();
+  const confirm = page.getByRole("button", { name: "최신 버전 확인" });
+  await expect(confirm).toBeDisabled();
+
+  await form.getByRole("button", { name: "편집 취소" }).click();
+  await expect(main).toHaveValue(original);
+  await expect(confirm).toBeEnabled();
+  await expect(reload).toBeEnabled();
+  await other.click();
+  await expect(main).toHaveValue(/site: second-example/);
 });

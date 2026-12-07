@@ -170,8 +170,9 @@ export async function seedTaskKnowledge(
   conversationId: string,
   title: string,
   content: string,
+  target?: { site: string; section: string },
 ): Promise<number> {
-  const result = await testSupport(email, "POST", "task-knowledge", { conversationId, title, content });
+  const result = await testSupport(email, "POST", "task-knowledge", { conversationId, title, content, ...target });
   if (!result.ok) {
     throw new Error(`개인 요령을 준비하지 못했다: ${result.status} ${await result.text()}`);
   }

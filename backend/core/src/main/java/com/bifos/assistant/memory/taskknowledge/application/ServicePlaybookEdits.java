@@ -1,11 +1,16 @@
 package com.bifos.assistant.memory.taskknowledge.application;
 
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
+import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.entity.MemoryRevisionId;
 import com.bifos.assistant.memory.domain.type.MemoryChangeType;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
+import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
+import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookEditResult;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFileHistory;
@@ -38,6 +43,7 @@ public class ServicePlaybookEdits {
     public static final int CONTENT_MAX = 65536;
 
     private final TaskKnowledgeRepository entries;
+    private final MemoryRepository memories;
     private final MemoryRevisionRepository revisions;
     private final AppUserRepository users;
     private final Clock clock;
@@ -70,6 +76,21 @@ public class ServicePlaybookEdits {
     }
 
 
+    @Transactional
+    public void create(Long editor, String site, Map<String, String> contents) {
+        Playbook playbook = validateSite(site, contents);
+        if (playbook.domains().stream().noneMatch(host -> PlaybookFormat.siteKey(host, List.of()).filter(site::equals).isPresent())) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "제안의 사이트와 같은 등록 도메인을 PLAYBOOK.md에 넣어 주세요.");
+        }
+        Instant now = clock.instant();
+        var files = PlaybookFormat.FILES.stream().map(path -> Memory.accepted(MemoryScope.SERVICE, null, null, path,
+            contents.get(path), new MemoryPlacement(MemoryCollection.TASK_KNOWLEDGE, MemoryRetrieval.SEARCH), editor, now)
+            .asDocument(fileKey(site, path))).toList();
+        // 같은 사이트를 동시에 만들면 파일 key 의 유일 제약이 전체 트랜잭션을 되돌린다.
+        memories.saveAllAndFlush(files);
+    }
+
+
     private PlaybookEditResult edit(Long editor, String site, String path, int expectedRevision, Function<Memory, String> newContent) {
         String key = fileKey(site, path);
         Memory main = entries.lockPublicFile(fileKey(site, PlaybookFormat.MAIN)).orElseThrow(ServicePlaybookEdits::notFound);
@@ -88,16 +109,22 @@ public class ServicePlaybookEdits {
 
 
     private void validate(String site, String path, String content) {
-        if (content.isBlank() || content.length() > CONTENT_MAX) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, "파일 원문이 비었거나 글자 수 한도를 넘었습니다.");
-        }
         List<String> keys = PlaybookFormat.FILES.stream().map(candidate -> fileKey(site, candidate)).toList();
         Map<String, String> actual = new LinkedHashMap<>();
         entries.publicFilesWithKeys(keys).forEach(row -> actual.put(PlaybookFormat.pathOf(row.documentKey()), row.content()));
         actual.put(path, content);
+        validateSite(site, actual);
+    }
+
+
+    private static Playbook validateSite(String site, Map<String, String> contents) {
+        if (contents.values().stream().anyMatch(content -> content == null || content.isBlank() || content.length() > CONTENT_MAX)) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "파일 원문이 비었거나 글자 수 한도를 넘었습니다.");
+        }
         try {
-            PlaybookFormat.validateContent(site + "/" + path, content);
-            PlaybookFormat.parse(site, actual);
+            Playbook playbook = PlaybookFormat.parse(site, contents);
+            contents.forEach((path, content) -> PlaybookFormat.validateContent(site + "/" + path, content));
+            return playbook;
         } catch (IllegalArgumentException e) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, e.getMessage());
         }

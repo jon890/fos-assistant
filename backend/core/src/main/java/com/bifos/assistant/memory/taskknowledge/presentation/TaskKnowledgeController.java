@@ -7,6 +7,7 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeOrigins;
+import com.bifos.assistant.memory.taskknowledge.application.TaskProposalWriter;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybookEdits;
 import com.bifos.assistant.memory.taskknowledge.presentation.TaskKnowledgeDtos.GroupView;
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -46,6 +48,7 @@ public class TaskKnowledgeController {
     private final ServicePlaybookEdits shared;
     private final MemoryProvenanceLinks provenance;
     private final TaskKnowledgeOrigins origins;
+    private final TaskProposalWriter proposals;
 
 
     @GetMapping
@@ -102,6 +105,13 @@ public class TaskKnowledgeController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
         knowledge.delete(current.require(), id);
+    }
+
+
+    @PostMapping("/{id}/propose")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void propose(@PathVariable Long id) {
+        proposals.submitPersonal(current.require(), id);
     }
 
 

@@ -24,6 +24,11 @@ public class TaskKnowledgeTrail {
     }
 
 
+    public Set<String> visitedSites(Long rootExecutionId) {
+        return Set.copyOf(recorded.taskKnowledgeSites(trees.treeIds(rootExecutionId)));
+    }
+
+
     public void read(Long executionId, String ref, String version, String mode, String callId) {
         sources.append(executionId, new ContextSourceRef("TASK_KNOWLEDGE_READ", ref + "@" + version, mode, "UNKNOWN"), callId);
     }
