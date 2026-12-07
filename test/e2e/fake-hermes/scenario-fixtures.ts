@@ -55,6 +55,15 @@ export const ASK_GUIDE_HEADER = "# 사용자에게 물을 때";
 /** 안내의 마지막 줄 앞머리다. 안내 구역이 어디서 끝나는지 이것으로 안다. */
 export const ASK_GUIDE_LAST_LINE = "- 왜 묻는지는";
 
+/**
+ * 사람이 보낸 대화 turn 의 지시 끝(오늘 날짜 줄 앞)에 붙는 단계가 붙은 부탁의 안내 첫 줄이다. `TaskStepsGuide.GUIDE` 와 같아야 한다.
+ * 되돌리는 답에 섞이지 않게 뺀다. 안내가 붙었는지는 `lastSubmittedInstructions()` 로 따로 본다.
+ */
+export const TASK_STEPS_GUIDE_HEADER = "# 단계가 붙은 부탁";
+
+/** 단계 안내의 마지막 줄 앞머리다. */
+export const TASK_STEPS_GUIDE_LAST_LINE = "- 글에 출처";
+
 /** 이 글을 보내면 결과물 폴더에 HTML 과 그것이 부르는 사진을 쓰고 답한다. */
 export const ARTIFACT_PROBE = "결과물 파일 검사";
 
@@ -439,6 +448,19 @@ export function withoutAskGuide(instructions: string): string {
   if (last < 0) {
     // 안내의 마지막 줄이 바뀐 것이다. 끝을 짐작해 뒤에 붙은 다시 생성 지시까지 지우지 말고 곧바로 드러낸다.
     throw new Error(`묻는 형식 안내의 끝 줄 "${ASK_GUIDE_LAST_LINE}" 을 찾지 못했다. AskFormat.GUIDE 와 맞춘다`);
+  }
+  const lineEnd = instructions.indexOf("\n", last);
+  const end = lineEnd < 0 ? instructions.length : lineEnd;
+  return (instructions.slice(0, start).replace(/\n+$/, "") + instructions.slice(end)).replace(/^\n+/, "");
+}
+
+/** 단계가 붙은 부탁의 안내를 뺀다. 끝 줄이 바뀌었으면 짐작하지 않고 곧바로 드러낸다. */
+export function withoutTaskStepsGuide(instructions: string): string {
+  const start = instructions.indexOf(TASK_STEPS_GUIDE_HEADER);
+  if (start < 0) return instructions;
+  const last = instructions.indexOf(TASK_STEPS_GUIDE_LAST_LINE, start);
+  if (last < 0) {
+    throw new Error(`단계 안내의 끝 줄 "${TASK_STEPS_GUIDE_LAST_LINE}" 을 찾지 못했다. TaskStepsGuide.GUIDE 와 맞춘다`);
   }
   const lineEnd = instructions.indexOf("\n", last);
   const end = lineEnd < 0 ? instructions.length : lineEnd;

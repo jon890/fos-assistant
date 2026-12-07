@@ -10,11 +10,13 @@ from .common import logger
 
 USE_CASE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 USE_CASE_MAX = 8
-USE_CASE_KEYS = frozenset({"id", "title", "prompt", "description", "category", "icon"})
+USE_CASE_KEYS = frozenset({"id", "title", "prompt", "description", "category", "icon", "steps"})
 # 범주와 아이콘은 이름만 본다. 어느 이름을 알아보는지는 화면이 정하고, 모르는 이름은 화면이 「그 밖」 과 기본 아이콘으로 보인다.
 USE_CASE_NAME_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 # 칸마다 앞뒤 빈칸을 뺀 글자 수의 상한이다. 필수 칸은 비어 있으면 안 된다.
 USE_CASE_LIMITS = {"title": 40, "prompt": 300, "description": 80}
+# 「이렇게 할게요」 단계의 수와 하나의 글자 수 상한이다. 번호는 화면과 시작 글이 붙인다(docs/features/agent/task-catalog/design.md).
+USE_CASE_STEPS_MIN, USE_CASE_STEPS_MAX, USE_CASE_STEP_LIMIT = 2, 4, 40
 
 
 def _text(item: dict, key: str, required: bool):
@@ -30,6 +32,18 @@ def _text(item: dict, key: str, required: bool):
     if not value or len(value) > USE_CASE_LIMITS[key]:
         raise ValueError("%s 칸이 비었거나 %d자를 넘는다" % (key, USE_CASE_LIMITS[key]))
     return value
+
+
+def _steps(value) -> list[str]:
+    """`steps` 칸을 읽는다. 문자열 2개에서 4개이고 하나에 앞뒤 빈칸을 뺀 40자까지다. 틀리면 ValueError 다."""
+    if not isinstance(value, list) or not USE_CASE_STEPS_MIN <= len(value) <= USE_CASE_STEPS_MAX:
+        raise ValueError("steps 가 %d개에서 %d개의 배열이 아니다" % (USE_CASE_STEPS_MIN, USE_CASE_STEPS_MAX))
+    steps = []
+    for step in value:
+        if not isinstance(step, str) or not step.strip() or len(step.strip()) > USE_CASE_STEP_LIMIT:
+            raise ValueError("steps 의 단계가 비었거나 문자열이 아니거나 %d자를 넘는다" % USE_CASE_STEP_LIMIT)
+        steps.append(step.strip())
+    return steps
 
 
 def _use_case(item) -> dict:
@@ -50,6 +64,8 @@ def _use_case(item) -> dict:
         if not isinstance(item[key], str) or not USE_CASE_NAME_RE.fullmatch(item[key]):
             raise ValueError("%s 가 올바르지 않다" % key)
         result[key] = item[key]
+    if "steps" in item:
+        result["steps"] = _steps(item["steps"])
     return result
 
 
