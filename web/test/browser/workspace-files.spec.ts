@@ -202,7 +202,8 @@ test("설정의 「내 데이터」 묶음에서 파일 공간을 열고 에이�
   await expect(group.getByRole("link")).toHaveText([/^파일 공간/]);
   await group.getByRole("link", { name: "파일 공간" }).click();
 
-  await expect(page).toHaveURL(/\/files$/);
+  // 「내 파일」 은 처음 보일 탭을 주소의 `view` 로 정한다(스펙 workspace REQ22).
+  await expect(page).toHaveURL(/\/files\?view=photos$/);
   await expect(
     page.getByRole("heading", { name: "파일 공간", level: 1 }),
   ).toBeVisible();

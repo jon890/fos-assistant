@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.handoff.application.dto.FinishedTaskCard;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardRow;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.domain.TaskActionRow;
@@ -20,6 +21,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -34,8 +36,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 사용자의 최근 대화에서 맡긴 일 카드와 일 카드를 대화의 카드 응답과 같은 계산({@link DelegatedTaskCards})으로 읽는다. 완료한 일이 부른다
- * (docs/features/chat/todo-screen/design.md 의 「줄이 되는 것과 되지 않는 것(PR1)」).
+ * 사용자의 최근 대화에서 맡긴 일 카드와 일 카드를 대화의 카드 응답과 같은 계산({@link DelegatedTaskCards})으로 읽는다. 완료한 일
+ * (docs/features/chat/todo-screen/design.md 의 「줄이 되는 것과 되지 않는 것(PR1)」)과 작업 보드의 대기와 진행 중 열
+ * (docs/features/agent/work-tree/design.md 의 「작업이 되는 것과 열」)이 부른다. 끝나지 않은 카드도 모두 돌려준다.
  *
  * <p>카드 계산은 대화마다의 질의로 짜여 있어 대화마다 한 번 부른다. 질의 수는 후보 대화 수에 비례한다. 점검 대화는 사람이 없는 일이라 읽지 않는다.
  */
@@ -59,7 +62,7 @@ public class FinishedTaskCards {
      *
      * @param from 완료한 일 범위의 첫 순간
      * @param to 완료한 일 범위의 끝 순간(들지 않음)
-     * @param moreConversations 함께 볼 대화. 그 기간에 끝난 승인 줄의 대화를 넘긴다
+     * @param moreConversations 함께 볼 대화. 완료한 일은 그 기간에 끝난 승인 줄의 대화를, 작업 보드는 기본 대화와 기다리는 줄의 대화를 넘긴다
      */
     @Transactional(readOnly = true)
     public List<FinishedTaskCard> between(CurrentUser user, Instant from, Instant to, Collection<Long> moreConversations) {
@@ -107,7 +110,8 @@ public class FinishedTaskCards {
             : null;
         return new FinishedTaskCard("task:" + view.taskId(), view.taskId(), null, conversationId, view.state(), view.agent(), finishedAt,
             view.taskId(), view.answerExecutionId(), view.anchorMessageId(), view.resultExecutionId(), view.resultMessageId(),
-            view.state() == TaskCardState.FAILED ? errorOf(bundle) : null, ids(bundle), approvals(bundle), pendingRefusal(view, bundle));
+            view.state() == TaskCardState.FAILED ? errorOf(bundle) : null, ids(bundle), approvals(bundle), pendingRefusal(view, bundle),
+            view, startedAt(bundle), changedAt(bundle), rows(bundle));
     }
 
 
@@ -132,7 +136,45 @@ public class FinishedTaskCards {
         Long anchor = !bundle.members().isEmpty() ? bundle.members().getFirst().id() : line == null ? null : line.originExecutionId();
         return new FinishedTaskCard("work:" + view.workId(), null, view.workId(), conversationId, view.state(), view.agent(), finishedAt,
             anchor, view.answerExecutionId(), view.anchorMessageId(), view.resultExecutionId(), view.resultMessageId(), null, ids(bundle),
-            approvals(bundle), pendingRefusal(view, bundle));
+            approvals(bundle), pendingRefusal(view, bundle), view, startedAt(bundle), changedAt(bundle), rows(bundle));
+    }
+
+
+    /** 묶음 실행 가운데 가장 먼저 시작한 시각이다. */
+    private static Instant startedAt(TaskCardBundle bundle) {
+        return bundle.members().stream().map(AgentExecution::startedAt).filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null);
+    }
+
+
+    /**
+     * 카드가 마지막으로 바뀐 시각이다. 끝난 시각 계산에서 상태 조건만 뺀 것이고 큰 작업도 같은 묶음 값으로 센다(work-tree 설계 「바뀐 시각」).
+     */
+    private static Instant changedAt(TaskCardBundle bundle) {
+        return Stream.of(
+            bundle.members().stream().map(AgentExecution::startedAt),
+            bundle.members().stream().map(AgentExecution::finishedAt),
+            bundle.rows().stream().map(TaskActionRow::handoffAt),
+            bundle.rows().stream().map(TaskActionRow::closedAt),
+            bundle.rows().stream().map(TaskActionRow::decidedAt),
+            bundle.rows().stream().map(TaskActionRow::executedAt))
+            .flatMap(times -> times)
+            .filter(Objects::nonNull)
+            .max(Comparator.naturalOrder())
+            .orElse(null);
+    }
+
+
+    /** 카드에 묶인 판정 줄이다. 큰 작업은 줄을 낸 실행의 하위 작업을 붙인다. 시각 순이다. */
+    private static List<TaskCardRow> rows(TaskCardBundle bundle) {
+        Map<Long, Long> subtaskOf = new HashMap<>();
+        bundle.members().stream().filter(run -> run.subtaskId() != null).forEach(run -> subtaskOf.put(run.id(), run.subtaskId()));
+        return bundle.rows().stream()
+            .map(row -> new TaskCardRow(row.publicId(), subtaskOf.get(row.originExecutionId()), row.status(), row.need(), row.closedAt(),
+                row.errorCode(), row.acknowledgedAt(),
+                Stream.of(row.handoffAt(), row.decidedAt(), row.executedAt()).filter(Objects::nonNull).max(Comparator.naturalOrder())
+                    .orElse(null)))
+            .sorted(Comparator.comparing(TaskCardRow::at, Comparator.nullsFirst(Comparator.naturalOrder())))
+            .toList();
     }
 
 

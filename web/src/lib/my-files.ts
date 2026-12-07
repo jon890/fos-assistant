@@ -3,6 +3,24 @@
 
 export type FileKind = "IMAGE" | "DOCUMENT" | "TABLE";
 
+/** 「내 파일」 의 탭이다. 사진 탭은 그림만, 파일 탭은 그 밖의 모든 파일이다(스펙 workspace REQ22). */
+export type FilesView = "photos" | "files";
+
+/** 이 기기에서 마지막으로 고른 탭을 적는 기기 저장소 key 다(스펙 workspace DECISION39). */
+export const FILES_VIEW_STORAGE_KEY = "my-files.view";
+
+/** 주소나 저장소의 값을 탭으로 읽는다. 모르는 값이면 null 이다. */
+export function parseFilesView(
+  value: string | null | undefined,
+): FilesView | null {
+  return value === "photos" || value === "files" ? value : null;
+}
+
+/** 보관본 하나가 보이는 탭이다. 그림이면 사진 탭이고 나머지(종류가 없는 옛 보관본 포함)는 파일 탭이다. */
+export function viewOfKind(kind: FileKind | null | undefined): FilesView {
+  return kind === "IMAGE" ? "photos" : "files";
+}
+
 /** 미리보기를 그리는 방식이다. `none` 은 「미리보기가 없어요」 와 내려받기다. */
 export type FilePreview = "image" | "html" | "table" | "text" | "none";
 

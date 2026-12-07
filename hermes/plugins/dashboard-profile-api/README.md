@@ -11,7 +11,7 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 | 요청 | 쓰임 | 본문이나 query | 성공 | 실패 |
 | --- | --- | --- | --- | --- |
 | `GET /api/profiles` | 이름이 이미 있는지 본다 | 없음 | 200 | |
-| `POST /api/profiles` | profile 을 만들고 같은 요청 안에서 설정 틀과 서명 plugin 과 관리 표식을 둔다 | `name`, `no_skills`, `description` 셋을 받고 다른 키는 거절한다. Control Plane 은 `{name, no_skills: true}` 를 보낸다 | 200. 이때 안전한 도구 목록, Control Plane MCP 등록(토큰 값 없음), 서명 plugin 켜짐, 관리 표식이 모두 있다 | 400 이름 규칙, 이미 있는 이름(Hermes 는 409 가 아니라 400), 허용하지 않는 키. 500 틀 적용 실패(만든 것은 지웠다) |
+| `POST /api/profiles` | profile 을 만들고 같은 요청 안에서 설정 틀과 서명 plugin 과 관리 표식을 둔다 | `name`, `no_skills`, `description`, `kind` 를 받고 다른 키는 거절한다. Control Plane 은 `{name, no_skills: true}` 를 보내고, 답 중 글 판정 profile 은 `kind: "judge"` 를 더해 판정 틀(도구, 기억, MCP 없음)로 만든다 | 200. 이때 안전한 도구 목록, Control Plane MCP 등록(토큰 값 없음), 서명 plugin 켜짐, 관리 표식이 모두 있다 | 400 이름 규칙, 이미 있는 이름(Hermes 는 409 가 아니라 400), 허용하지 않는 키. 500 틀 적용 실패(만든 것은 지웠다) |
 | `DELETE /api/profiles/<이름>` | 관리 표식이 있는 profile 을 지운다 | 없음 | 200 | 401 관리 표식이 없는 profile. 404 없는 profile. 두 번째 호출의 404 는 「이미 지움」 으로 읽는다 |
 | `PUT /api/env` | 그 profile 의 `.env` 에 정해 둔 key 한 줄을 쓴다 | `{profile, key, value}`. key 는 `API_SERVER_KEY`, `API_SERVER_MODEL_NAME`, `MCP_FOS_ASSISTANT_API_KEY` 뿐. 운영자 env 이름은 쓰지 않고 성공으로 답한다 | 200. 운영자 env 이름은 `{profile, key, restart_required: false}` | 400 다른 key, 카탈로그 플러그인의 `fields[].env`(칸 값은 Control Plane 이 갖는다), `default`, 형식. 404 없는 profile |
 | `DELETE /api/env` | 관리 profile 의 플러그인 칸 key 만 지운다 | `{profile, key}` | `{profile, key, restart_required}` | |
@@ -45,6 +45,7 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 | `POST /api/model-provider-credentials/image-check` | 현재 profile 설정으로 Hermes 의 입력 모드와 모델의 사진 지원을 각각 판정한다 | `{profile, provider, model}`. provider 와 모델은 실행에 보낼 값이다 | 200 `{mode, supportsVision}`. `supportsVision` 은 참, 거짓 또는 `null`(모름)이다 | 400 형식, 401 토큰, 404 없는 profile, 500 판정 실패 |
 | `GET /api/profiles/<이름>/sessions/<session id>/provider` | 그 profile 의 자식 session 한 줄에서 provider 와 모델만 읽는다. 기본 profile 도 읽는다 | 없음 | 200 `{provider, model}`. 아래 「자식 session 의 provider」 가 칸을 갖는다 | 400 이름이나 session 번호 형식. 404 없는 profile, 없는 session, 자식이 아닌 session. 503 저장소를 읽지 못함 |
 | `DELETE /api/profiles/<이름>/sessions/<session id>/files` | 그 profile 의 `sessions/` 아래에서 그 session 의 기록 파일(`<id>.json`, `<id>.jsonl`, `session_<id>.json`)과 요청 덤프(`request_dump_<id>_*.json`)를 지운다. id 는 글자 그대로 맞춘다. 로그인 판단 실행의 기록을 지울 때 쓴다 | 없음 | 200 `{removed}`. 지울 파일이 없어도 200 이다 | 400 이름이나 session 번호 형식. 404 없는 profile. 503 지우지 못함 |
+| `GET /api/profiles/<이름>/judge-readiness` | 그 profile 이 답 중 글 판정 profile 조건(API 도구 없음, 기억과 MCP와 대체 provider 꺼짐)을 지키는지만 답한다. 설정 내용은 돌려주지 않는다 | 없음 | 200 `{version, ready}` | 400 이름 형식. 404 없는 profile. 503 설정을 읽지 못함 |
 
 표의 「그 profile」 은 있고 `default` 가 아닌 이름이다.
 기본 profile 은 400 이고 없는 profile 은 404 다. `model-defaults` 와 자식 session 의 provider 경로는 기본 profile 도 받는다.

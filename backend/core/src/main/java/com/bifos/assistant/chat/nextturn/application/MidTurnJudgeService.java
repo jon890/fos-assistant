@@ -1,0 +1,486 @@
+package com.bifos.assistant.chat.nextturn.application;
+
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.PendingMessage;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.nextturn.application.dto.MidTurnJudged;
+import com.bifos.assistant.chat.nextturn.application.dto.MidTurnVerdict;
+import com.bifos.assistant.chat.nextturn.application.dto.MidTurnVerdict.Action;
+import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.chat.turn.application.ConversationEventHub;
+import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.TurnHandle;
+import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
+import com.bifos.assistant.chat.turn.application.dto.OpenWork;
+import com.bifos.assistant.chat.turn.application.port.OpenWorksSource;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.application.MidTurnJudgeExecutions;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.scheduling.TaskScheduler;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 답 중 보낸 글의 의도를 대화마다 하나씩 판단하고, 결과를 도는 답에 넣기(steer), 다음 차례로 두기, 중지, 맡긴 일 그만두기로 보낸다
+ * (docs/features/chat/mid-turn-message/design.md 의 「대화마다 하나씩」, 「판단 결과를 보내기」, 「중지」).
+ *
+ * <p>판단은 요청 스레드와 turn 스레드 밖의 가상 스레드에서 돈다. 대화마다 판단 스레드 하나가 대기 줄에서 가장 앞의 판단 중 글부터 하나씩 판단한다(스펙 DECISION19).
+ * 판단 결과는 대화 줄 잠금 안에서 그 글이 아직 판단 중이고 판단을 시작한 시각이 같을 때만 반영한다(rule-68). 그 사이 정리나 취소가 글을 바꿨으면 결과를 버리고 기록의
+ * {@code applied} 를 비운다. 판단 결과는 그 글을 보낼 때 돌던 turn 에만 반영하고, 그 turn 이 끝났으면 "답이 끝났다" 쪽으로 반영한다. 같은 글을 두 번 넣지
+ * 않는다. 판단 실패는 도는 답에 한 번 넣고 다시 판단하지 않는다. 서버 한 대를 전제로 한다(ADR-048 의 turn 잠금과 같다).
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class MidTurnJudgeService {
+
+    /** 판단 상한 위에 steer 응답과 중지를 기다리는 여유다. 이 시각을 지나도 판단 스레드가 없으면 남은 표시를 정리한다. */
+    static final Duration SETTLE_SLACK = Duration.ofSeconds(45);
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    /** 멈추려다 멈추지 못해 도는 답에 넣었다. 기록에는 {@code applied: STEER}, {@code failure: STOP_FAILED} 로 적는다. */
+    private static final String STOP_FAILED_STEER = "STEER_STOP_FAILED";
+
+    private final MidTurnSwitch midTurn;
+    private final PendingMessageStore pendingMessages;
+    private final ConversationRepository conversations;
+    private final AppUserRepository users;
+    private final TurnCancellation turns;
+    private final MidTurnJudgeRuns judgeRuns;
+    private final MidTurnJudgeInput inputs;
+    private final MidTurnJudgeExecutions judgeRecords;
+    private final SteerService steer;
+    private final SteerLedger ledger;
+    private final ObjectProvider<ChatService> chat;
+    private final ObjectProvider<OpenWorksSource> works;
+    private final ObjectProvider<NextTurnDispatcher> dispatcher;
+    private final ConversationEventHub hub;
+    private final BackgroundTasks backgroundTasks;
+    private final TaskScheduler scheduler;
+    private final Clock clock;
+
+    /** 대화마다 도는 판단 스레드다. 살아 있는지는 스레드로 본다. */
+    private final Map<Long, Thread> workers = new ConcurrentHashMap<>();
+
+
+    /** 그 대화에 판단 스레드가 없으면 띄운다. 띄우지 못하면 기다리는 글을 판단 실패로 보고 도는 답에 넣는다. */
+    public void start(Long conversationId) {
+        synchronized (workers) {
+            Thread running = workers.get(conversationId);
+            if (running != null && running.isAlive()) {
+                return;
+            }
+            try {
+                Thread worker = backgroundTasks.unstarted("mid-turn-judge-" + conversationId, () -> drain(conversationId));
+                workers.put(conversationId, worker);
+                worker.start();
+                return;
+            } catch (RuntimeException | Error ex) {
+                workers.remove(conversationId);
+                log.warn("답 중 글 판단 스레드를 띄우지 못했다 conversationId={}", conversationId, ex);
+            }
+        }
+        failWaiting(conversationId);
+    }
+
+
+    /** 그 대화에 이 프로세스의 판단 스레드가 살아 있다. */
+    public boolean judging(Long conversationId) {
+        Thread running = workers.get(conversationId);
+        return running != null && running.isAlive();
+    }
+
+
+    private void drain(Long conversationId) {
+        try {
+            for (Optional<PendingMessage> next = claimNext(conversationId); next.isPresent(); next = claimNext(conversationId)) {
+                judgeOne(conversationId, next.get());
+            }
+        } finally {
+            synchronized (workers) {
+                workers.remove(conversationId, Thread.currentThread());
+            }
+        }
+        // 비운 사이에 들어온 글이 있으면 이어서 판단한다
+        if (pendingMessages.read(conversationId).items().stream().anyMatch(MidTurnJudgeService::waitingForJudge)) {
+            start(conversationId);
+        }
+    }
+
+
+    private static boolean waitingForJudge(PendingMessage item) {
+        return item.judgment() == PendingJudgment.JUDGING && item.judgedSince() == null;
+    }
+
+
+    /** 가장 앞의 판단 차례를 기다리는 글에 판단을 시작한 시각을 찍고 가져온다. */
+    private Optional<PendingMessage> claimNext(Long conversationId) {
+        Instant now = clock.instant();
+        AtomicReference<PendingMessage> claimed = new AtomicReference<>();
+        pendingMessages.change(conversationId, queue -> queue.items().stream()
+            .filter(MidTurnJudgeService::waitingForJudge)
+            .findFirst()
+            .map(item -> {
+                claimed.set(item.withJudgment(PendingJudgment.JUDGING, item.judgedExecutionId(), now));
+                return queue.withJudgment(item.id(), PendingJudgment.JUDGING, item.judgedExecutionId(), now);
+            })
+            .orElse(queue));
+        if (claimed.get() != null) {
+            scheduleSweep(conversationId, now);
+        }
+        return Optional.ofNullable(claimed.get());
+    }
+
+
+    private void judgeOne(Long conversationId, PendingMessage item) {
+        Conversation conversation = conversations.findById(conversationId).orElse(null);
+        CurrentUser owner = conversation == null ? null : ownerOf(conversation);
+        MidTurnJudged judged = null;
+        String applied = null;
+        try {
+            if (owner == null) {
+                return;
+            }
+            Long root = item.judgedExecutionId();
+            List<OpenWork> open = openWorks(owner, conversationId, root);
+            String input = inputs.build(root, pendingMessages.read(conversationId), item, open);
+            judged = judgeRuns.judge(owner, root, input, open.stream().map(OpenWork::key).collect(Collectors.toSet()));
+            applied = apply(conversation, owner, item, judged.verdict());
+        } catch (RuntimeException ex) {
+            log.warn("답 중 글 판단을 반영하지 못했다 conversationId={} pendingId={}", conversationId, item.id(), ex);
+        } finally {
+            if (applied == null && conversation != null && owner != null) {
+                // 반영하지 못하고 끝났다. 아직 그 판단의 표시가 남았으면 판단 실패와 같이 처리한다
+                applied = applyFailure(conversation, owner, item);
+            }
+            record(judged, item, applied);
+            dispatcher.getObject().tryNext(conversationId);
+        }
+    }
+
+
+    /** 판단 결과를 반영하고 실제로 한 것을 돌려준다. 그 사이 글이 바뀌었으면 null 이다. */
+    private String apply(Conversation conversation, CurrentUser owner, PendingMessage item, MidTurnVerdict verdict) {
+        Action action = verdict.action();
+        if (action == Action.STOP_WORK) {
+            return applyWorkStop(conversation, owner, item, verdict);
+        }
+        Optional<TurnHandle> live = liveTurn(conversation.id(), item.judgedExecutionId());
+        if (live.isEmpty()) {
+            return applyEnded(conversation, owner, item, action == Action.STOP_ANSWER ? verdict : null);
+        }
+        synchronized (live.get().steerLock()) {
+            if (live.get().steerSettled()) {
+                return applyEnded(conversation, owner, item, action == Action.STOP_ANSWER ? verdict : null);
+            }
+            switch (action) {
+                case LATER -> {
+                    if (!mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null))) {
+                        return null;
+                    }
+                    // 대기 글 보기가 판단 중에서 나중에로 바뀐 것을 구독 중인 창이 다시 읽게 알린다
+                    hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
+                    return "LATER";
+                }
+                case STOP_ANSWER -> {
+                    PendingJudgment stopping = verdict.followUp() ? PendingJudgment.STOPPING_THEN_SEND : PendingJudgment.STOPPING;
+                    if (!mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), stopping, item.judgedExecutionId(), clock.instant()))) {
+                        return null;
+                    }
+                }
+                default -> {
+                    if (!mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), null, null, null).withSteering(item.id(), true))) {
+                        return null;
+                    }
+                }
+            }
+        }
+        hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
+        if (action == Action.STOP_ANSWER) {
+            return stopAnswer(conversation, owner, item);
+        }
+        steer.steer(conversation, item.id(), item.content(), owner.id(), item.judgedExecutionId());
+        return "STEER";
+    }
+
+
+    /** 중지 단추와 같은 길로 그 turn 을 멈춘다. 멈추지 못하면 도는 답에 넣는다(설계 DECISION9). 끝난 turn 의 정리가 그 글을 바꾼다. */
+    private String stopAnswer(Conversation conversation, CurrentUser owner, PendingMessage item) {
+        try {
+            chat.getObject().stop(owner, item.judgedExecutionId());
+            return "STOP_ANSWER";
+        } catch (ApiException ex) {
+            if (ex.code() != ErrorCode.HERMES_UNAVAILABLE) {
+                // 그 사이 답이 먼저 끝났다. turn 끝의 정리가 그 글을 「답이 끝났다」 쪽으로 바꾼다
+                return "STOP_ANSWER";
+            }
+        } catch (RuntimeException ex) {
+            // 중지가 Hermes 연결 실패가 아닌 까닭으로 깨졌다. 멈췄는지 모르므로 Hermes 를 쓰지 못할 때와 같이 도는 답에 넣는다
+            log.warn("답 중 글의 중지 요청이 실패했다 conversationId={} kind={}", conversation.id(), ex.getClass().getSimpleName());
+        }
+        boolean steering = pendingMessages.change(conversation.id(), queue -> queue.find(item.id())
+            .filter(found -> found.judgment() == PendingJudgment.STOPPING || found.judgment() == PendingJudgment.STOPPING_THEN_SEND)
+            .map(found -> queue.withJudgment(item.id(), null, null, null).withSteering(item.id(), true))
+            .orElse(queue)).find(item.id()).map(PendingMessage::steering).orElse(false);
+        if (steering) {
+            steer.steer(conversation, item.id(), item.content(), owner.id(), item.judgedExecutionId());
+            return STOP_FAILED_STEER;
+        }
+        return "STOP_ANSWER";
+    }
+
+
+    /**
+     * 맡긴 일 하나를 그만둔다. 그만뒀고 이어서 할 요청이 없으면 그 turn 안의 「멈췄어요」 행이다. 이어서 할 요청이 있거나 그만두지 못했으면 같은 글을 도는 답에
+     * 넣는다(스펙 DECISION24, DECISION27). 답이 끝났으면 넘기고 새 차례의 비서가 맡긴 일 구역을 보고 정한다.
+     */
+    private String applyWorkStop(Conversation conversation, CurrentUser owner, PendingMessage item, MidTurnVerdict verdict) {
+        if (liveTurn(conversation.id(), item.judgedExecutionId()).filter(handle -> !handle.steerSettled()).isEmpty()) {
+            return applyEnded(conversation, owner, item, null);
+        }
+        boolean stopped;
+        try {
+            stopped = works.getObject().stop(owner, conversation.id(), verdict.card());
+        } catch (RuntimeException ex) {
+            log.warn("맡긴 일을 그만두지 못했다 conversationId={} kind={}", conversation.id(), ex.getClass().getSimpleName());
+            stopped = false;
+        }
+        if (stopped && !verdict.followUp()) {
+            return ledger.recordUnsent(conversation, item.id(), item.content(), owner.id(), item.judgedExecutionId(),
+                queue -> sameJudgment(queue, item) ? SteerState.STOPPED : null).map(state -> "STOP_WORK").orElse(null);
+        }
+        String applied = apply(conversation, owner, item, new MidTurnVerdict(MidTurnVerdict.Intent.STEER, false, null, null, false, null));
+        if (applied == null) {
+            return null;
+        }
+        return stopped ? "STOP_WORK" : STOP_FAILED_STEER;
+    }
+
+
+    /**
+     * 그 글을 보낼 때 돌던 turn 이 끝났다. 줄이 멈췄으면 보통 글로 두고, 아니면 다음 차례로 넘긴다. 순수한 중지는 보내지 않고 「멈췄어요」 나 「이미 답이
+     * 끝났어요」 행만 남긴다(스펙 DECISION26).
+     *
+     * @param stop 지금 답을 멈추라는 판단이면 그 판단. 아니면 null
+     */
+    private String applyEnded(Conversation conversation, CurrentUser owner, PendingMessage item, MidTurnVerdict stop) {
+        // 줄이 멈췄는지는 대화 줄 잠금 안에서 판단 표시와 함께 다시 읽는다(rule-68)
+        if (stop != null && !stop.followUp()) {
+            return ledger.recordUnsent(conversation, item.id(), item.content(), owner.id(), item.judgedExecutionId(),
+                queue -> !sameJudgment(queue, item) ? null : queue.held() ? SteerState.STOPPED : SteerState.ALREADY_DONE)
+                .map(state -> state == SteerState.STOPPED ? "STOP_ANSWER" : "ALREADY_DONE")
+                .orElse(null);
+        }
+        boolean marked = mark(conversation.id(), item, current -> {
+            PendingJudgment next = stop != null
+                ? (current.held() ? PendingJudgment.SEND_FIRST : PendingJudgment.CARRY)
+                : (current.held() ? null : PendingJudgment.CARRY);
+            return current.withJudgment(item.id(), next, next == null ? null : item.judgedExecutionId(), null);
+        });
+        if (marked) {
+            hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
+        }
+        return marked ? "CARRY" : null;
+    }
+
+
+    /** 반영하지 못한 판단이다. 아직 그 판단의 표시가 남았으면 판단 실패와 같이 도는 답에 넣거나 넘긴다. 같은 글을 두 번 넣지 않는다. */
+    private String applyFailure(Conversation conversation, CurrentUser owner, PendingMessage item) {
+        if (!stillJudging(conversation.id(), item)) {
+            return null;
+        }
+        try {
+            return apply(conversation, owner, item, MidTurnVerdict.failed("APPLY_FAILED"));
+        } catch (RuntimeException ex) {
+            log.warn("판단 실패도 반영하지 못해 나중에로 둔다 conversationId={}", conversation.id(), ex);
+            mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null));
+            return "LATER";
+        }
+    }
+
+
+    /** 판단 스레드를 띄우지 못했다. 판단 차례를 기다리던 글을 판단 실패로 보고 도는 답에 넣는다. */
+    private void failWaiting(Long conversationId) {
+        Conversation conversation = conversations.findById(conversationId).orElse(null);
+        CurrentUser owner = conversation == null ? null : ownerOf(conversation);
+        if (owner == null) {
+            return;
+        }
+        Instant now = clock.instant();
+        for (PendingMessage item : pendingMessages.read(conversationId).items()) {
+            if (waitingForJudge(item)) {
+                PendingMessage claimed = item.withJudgment(PendingJudgment.JUDGING, item.judgedExecutionId(), now);
+                if (mark(conversationId, item, queue -> queue.withJudgment(item.id(), PendingJudgment.JUDGING, item.judgedExecutionId(), now))) {
+                    record(null, claimed, apply(conversation, owner, claimed, MidTurnVerdict.failed("THREAD_FAILED")));
+                }
+            }
+        }
+    }
+
+
+    /**
+     * 판단 스레드가 없는데 오래 남은 판단 표시를 정리한다(mid-turn-message 설계 「오래 남은 표시의 정리」). 판단 차례를 기다리는 글은 판단을 다시 띄우고,
+     * 판단 중으로 오래 남은 글은 「나중에」, 멈추는 중으로 오래 남은 글은 멈춘 줄의 보통 글이다. {@code NextTurnDispatcher.tryPending} 과 지연 작업이 부른다.
+     */
+    public void sweepStale(Long conversationId) {
+        if (judging(conversationId)) {
+            return;
+        }
+        PendingMessages queue = pendingMessages.read(conversationId);
+        if (queue.items().stream().anyMatch(MidTurnJudgeService::waitingForJudge)) {
+            start(conversationId);
+            return;
+        }
+        Instant cutoff = clock.instant().minus(limit());
+        boolean[] changed = {false};
+        pendingMessages.change(conversationId, current -> {
+            PendingMessages next = current;
+            for (PendingMessage item : current.items()) {
+                if (item.judgedSince() == null || item.judgedSince().isAfter(cutoff)) {
+                    continue;
+                }
+                if (item.judgment() == PendingJudgment.JUDGING) {
+                    next = next.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null);
+                    changed[0] = true;
+                } else if (item.judgment() == PendingJudgment.STOPPING || item.judgment() == PendingJudgment.STOPPING_THEN_SEND) {
+                    next = next.withJudgment(item.id(), null, null, null).withHeld(true);
+                    changed[0] = true;
+                }
+            }
+            return next;
+        });
+        if (changed[0]) {
+            conversations.findById(conversationId).ifPresent(conversation -> hub.publish(conversationId, ChatEvent.pending(conversation.publicId())));
+        }
+    }
+
+
+    private Duration limit() {
+        return midTurn.properties().judgeTimeout().plus(SETTLE_SLACK);
+    }
+
+
+    /** 판단을 시작한 시각에 상한을 더한 때 한 번 정리를 본다. 판단 스레드가 살아 있으면 아무것도 하지 않는다. */
+    private void scheduleSweep(Long conversationId, Instant since) {
+        try {
+            scheduler.schedule(() -> {
+                try {
+                    sweepStale(conversationId);
+                    dispatcher.getObject().tryNext(conversationId);
+                } catch (RuntimeException ex) {
+                    log.warn("남은 판단 표시를 정리하지 못했다 conversationId={}", conversationId, ex);
+                }
+            }, since.plus(limit()).plusSeconds(1));
+        } catch (RuntimeException ex) {
+            log.warn("판단 표시 정리를 예약하지 못했다 conversationId={}", conversationId, ex);
+        }
+    }
+
+
+    /**
+     * 그 글이 아직 이 판단의 표시(판단 중이고 같은 시작 시각)를 가졌을 때만 바꾼다. 대화 줄 잠금 안에서 보고 바꾼다(rule-68).
+     *
+     * @return 바꿨다
+     */
+    private boolean mark(Long conversationId, PendingMessage item, UnaryOperator<PendingMessages> change) {
+        boolean[] done = {false};
+        pendingMessages.change(conversationId, queue -> {
+            if (!sameJudgment(queue, item)) {
+                return queue;
+            }
+            done[0] = true;
+            return change.apply(queue);
+        });
+        return done[0];
+    }
+
+
+    private boolean stillJudging(Long conversationId, PendingMessage item) {
+        return sameJudgment(pendingMessages.read(conversationId), item);
+    }
+
+
+    private static boolean sameJudgment(PendingMessages queue, PendingMessage item) {
+        return queue.find(item.id())
+            .filter(found -> found.judgment() == PendingJudgment.JUDGING && Objects.equals(found.judgedSince(), item.judgedSince()))
+            .isPresent();
+    }
+
+
+    /** 그 루트 실행이 지금 그 대화에서 도는 turn 이다. */
+    private Optional<TurnHandle> liveTurn(Long conversationId, Long rootExecutionId) {
+        return turns.findByConversation(conversationId).filter(handle -> Objects.equals(handle.getExecutionId(), rootExecutionId));
+    }
+
+
+    private List<OpenWork> openWorks(CurrentUser owner, Long conversationId, Long root) {
+        OpenWorksSource source = works.getIfAvailable();
+        if (source == null) {
+            return List.of();
+        }
+        try {
+            return source.openWorks(owner, conversationId, root);
+        } catch (RuntimeException ex) {
+            log.warn("맡긴 일 목록을 읽지 못해 빼고 판단한다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
+            return List.of();
+        }
+    }
+
+
+    private CurrentUser ownerOf(Conversation conversation) {
+        return users.findById(conversation.userId())
+            .map(user -> new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()))
+            .orElse(null);
+    }
+
+
+    /** 판단 줄에 {@code INTENT_JUDGED} 를 적는다. 줄이 없으면(판단 실행 전에 실패) 남길 곳이 없어 로그만 남긴다. 사용자 글은 넣지 않는다. */
+    private void record(MidTurnJudged judged, PendingMessage item, String applied) {
+        if (judged == null || judged.executionId() == null) {
+            log.info("mid-turn judge not recorded pendingId={} applied={}", item.id(), applied);
+            return;
+        }
+        MidTurnVerdict verdict = judged.verdict();
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("pendingId", item.id());
+        detail.put("intent", verdict.intent() == null ? null : verdict.intent().name().toLowerCase());
+        detail.put("ambiguous", verdict.ambiguous());
+        detail.put("target", verdict.target());
+        detail.put("card", verdict.card());
+        detail.put("followUp", verdict.followUp());
+        boolean stopFailed = STOP_FAILED_STEER.equals(applied);
+        detail.put("applied", stopFailed ? "STEER" : applied);
+        detail.put("failure", stopFailed ? "STOP_FAILED" : verdict.failure());
+        detail.put("elapsedMs", judged.elapsedMs());
+        try {
+            judgeRecords.recordVerdict(judged.executionId(), JSON.writeValueAsString(detail));
+        } catch (RuntimeException ex) {
+            log.warn("판단 기록을 남기지 못했다 executionId={}", judged.executionId(), ex);
+        }
+    }
+
+}

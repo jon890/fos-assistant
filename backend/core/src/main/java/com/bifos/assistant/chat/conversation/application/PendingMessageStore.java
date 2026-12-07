@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
+import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
@@ -25,7 +26,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 비워 저장한다. 글에 steer 칸({@code messageId}, {@code steering})이 하나라도 차면 {@code version} 2 로 그 칸을 함께 쓰고,
  * 없으면 버전 1 그대로 쓴다. 그래서 steer 설정을 끈 동안 저장한 값은 앞 이미지도 읽는다(ADR-20261116 / run-steer). 글이 메시지를 가리키면
  * 그 글에 {@code replyMessageId} 칸을 버전을 올리지 않고 더한다(open-ask-cards 설계). 앞 이미지는 모르는 칸을 버리고 그 글을
- * 평범한 글로 보낸다. 바꾸는 일은 모두 {@link #change} 를 지나고, 대화 줄을 잠근 뒤 읽고 쓴다. 그래서 더하기, 취소, 멈춤, 보낸 글
+ * 평범한 글로 보낸다. 답 중 글 판단 칸({@code judgment}, {@code judgedExecutionId}, {@code judgedSince})도 같은 방식으로 더하고, 멈추는 중이거나
+ * 멈춘 뒤 먼저 보낼 글이 있는 줄만 {@code version} 3 으로 쓴다(mid-turn-message 설계 「저장 버전」). 바꾸는 일은 모두 {@link #change} 를 지나고, 대화 줄을 잠근 뒤 읽고 쓴다. 그래서 더하기, 취소, 멈춤, 보낸 글
  * 빼기가 같은 대화에서 차례로 돌고 서버가 여럿이어도 서로의 변경을 덮지 않는다.
  *
  * <p>부르는 쪽의 트랜잭션이 있으면 그 안에서 바꾼다. 보낸 글을 빼는 것과 사용자 메시지 저장이 함께 남거나 함께 빠진다.
@@ -39,6 +41,12 @@ public class PendingMessageStore {
 
     /** 글에 steer 칸이 찬 줄의 버전이다. */
     static final int STEER_VERSION = 2;
+
+    /**
+     * 멈추는 중이거나 멈춘 뒤 먼저 보낼 판단 글이 있는 줄의 버전이다(mid-turn-message 설계 「저장 버전」). 앞 이미지가 순수한 중지 글을 질문으로 보내지 않게
+     * 버전을 올린다. 칸 모양은 버전 2 와 같다.
+     */
+    static final int JUDGMENT_VERSION = 3;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -123,18 +131,20 @@ public class PendingMessageStore {
             return null;
         }
         boolean steer = queue.items().stream().anyMatch(item -> item.carried() || item.steering());
-        if (!steer) {
+        boolean judgment = queue.items().stream().anyMatch(item -> item.judgment() != null && item.judgment().needsVersion3());
+        if (!steer && !judgment) {
             List<StoredItem> items = queue.items().stream()
-                .map(item -> new StoredItem(item.id(), item.content(), item.createdAt().toString(), item.replyMessageId(), item.resume()))
+                .map(item -> new StoredItem(item.id(), item.content(), item.createdAt().toString(), item.replyMessageId(), item.resume(),
+                    nameOf(item.judgment()), item.judgedExecutionId(), textOf(item.judgedSince())))
                 .toList();
             return JSON.writeValueAsString(new Stored(VERSION, queue.held(), items));
         }
         List<StoredSteerItem> items = queue.items().stream()
             .map(item -> new StoredSteerItem(
                 item.id(), item.content(), item.createdAt().toString(), item.messageId(), item.steering() ? true : null,
-                item.replyMessageId(), item.resume()))
+                item.replyMessageId(), item.resume(), nameOf(item.judgment()), item.judgedExecutionId(), textOf(item.judgedSince())))
             .toList();
-        return JSON.writeValueAsString(new StoredSteer(STEER_VERSION, queue.held(), items));
+        return JSON.writeValueAsString(new StoredSteer(judgment ? JUDGMENT_VERSION : STEER_VERSION, queue.held(), items));
     }
 
 
@@ -155,7 +165,8 @@ public class PendingMessageStore {
         if (stored == null) {
             throw new UnreadablePendingMessagesException("stored pending messages are empty");
         }
-        if (stored.version() == null || stored.version() != VERSION && stored.version() != STEER_VERSION) {
+        if (stored.version() == null
+            || stored.version() != VERSION && stored.version() != STEER_VERSION && stored.version() != JUDGMENT_VERSION) {
             throw new UnreadablePendingMessagesException("stored pending messages have an unknown version");
         }
         if (stored.held() == null || stored.items() == null || stored.items().isEmpty()
@@ -168,14 +179,40 @@ public class PendingMessageStore {
                     item.id(),
                     item.content(),
                     Instant.parse(item.createdAt()),
-                    stored.version() == STEER_VERSION ? item.messageId() : null,
-                    stored.version() == STEER_VERSION && Boolean.TRUE.equals(item.steering()),
+                    stored.version() != VERSION ? item.messageId() : null,
+                    stored.version() != VERSION && Boolean.TRUE.equals(item.steering()),
                     item.replyMessageId(),
-                    ResumeRef.readable(item.resume())))
+                    ResumeRef.readable(item.resume()),
+                    judgmentOf(item.judgment()),
+                    item.judgedExecutionId(),
+                    item.judgedSince() == null ? null : Instant.parse(item.judgedSince())))
                 .toList();
             return new PendingMessages(stored.held(), items);
         } catch (DateTimeParseException ex) {
             throw new UnreadablePendingMessagesException("stored pending messages have an unreadable time", ex);
+        }
+    }
+
+
+    private static String nameOf(PendingJudgment judgment) {
+        return judgment == null ? null : judgment.name();
+    }
+
+
+    private static String textOf(Instant at) {
+        return at == null ? null : at.toString();
+    }
+
+
+    /** @throws UnreadablePendingMessagesException 모르는 판단 값이면. 모르는 값을 보통 글로 보내면 순수한 중지 글이 질문이 될 수 있다 */
+    private static PendingJudgment judgmentOf(String value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return PendingJudgment.valueOf(value);
+        } catch (IllegalArgumentException ex) {
+            throw new UnreadablePendingMessagesException("stored pending messages have an unknown judgment", ex);
         }
     }
 
@@ -185,17 +222,20 @@ public class PendingMessageStore {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    private record StoredItem(Long id, String content, String createdAt, Long replyMessageId, ResumeRef resume) {
+    private record StoredItem(
+        Long id, String content, String createdAt, Long replyMessageId, ResumeRef resume, String judgment, Long judgedExecutionId,
+        String judgedSince) {
     }
 
-    /** 버전 2 의 모양이다. 버전 1 도 이 모양으로 읽고 steer 칸은 버린다. 비어 있는 칸은 쓰지 않는다. */
+    /** 버전 2 와 3 의 모양이다. 버전 1 도 이 모양으로 읽고 steer 칸은 버린다. 비어 있는 칸은 쓰지 않는다. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record StoredSteer(Integer version, Boolean held, List<StoredSteerItem> items) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record StoredSteerItem(
-        Long id, String content, String createdAt, Long messageId, Boolean steering, Long replyMessageId, ResumeRef resume) {
+        Long id, String content, String createdAt, Long messageId, Boolean steering, Long replyMessageId, ResumeRef resume,
+        String judgment, Long judgedExecutionId, String judgedSince) {
 
         boolean incomplete() {
             return id == null || content == null || createdAt == null;

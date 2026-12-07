@@ -6,6 +6,9 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.artifact.application.dto.MessageFile;
+import com.bifos.assistant.chat.conversation.application.AnswerTexts;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -29,6 +32,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
@@ -74,6 +78,9 @@ class FinishedWorkServiceTest {
 
     @Autowired
     FinishedWorkService service;
+
+    @Autowired
+    AnswerTexts answers;
 
     private FinishedWorkFixture fixture;
     private CurrentUser owner;
@@ -467,6 +474,46 @@ class FinishedWorkServiceTest {
         assertThat(acknowledgedAt(newUnknown)).isNull();
         assertThat(service.list(owner, null).items()).extracting(FinishedItem::key, FinishedItem::state)
             .containsExactly(tuple("approval:" + oldUnknown, FinishedState.UNKNOWN));
+    }
+
+
+    @Test
+    @DisplayName("끝난 맡긴 일 줄은 결과를 전한 답에 묶인 HTML 결과물과 넣은 파일을 files 로 갖고, 지운 결과물은 지운 표시로 남으며 다른 답의 파일은 없다")
+    void taskFilesFromResultAnswer() {
+        Instant t = FROM.plusSeconds(86400);
+        AgentExecution answer = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
+        ChatMessage result = fixture.answer(room, answer, "결과를 정리했어요.", t.plusSeconds(4));
+        AgentExecution done = fixture.delegation(answer, agent, t.plusSeconds(1), t.plusSeconds(100), ExecutionStatus.SUCCEEDED);
+        Long html = fixture.htmlArtifact(room, result, "report/summary.html", t.plusSeconds(4), null);
+        Long gone = fixture.htmlArtifact(room, result, "old.html", t.plusSeconds(4), t.plusSeconds(50));
+        Long put = fixture.putFile(owner, room, result, "files/가계부.xlsx", t.plusSeconds(4));
+        AgentExecution other = fixture.root(owner, agent, room, t.plusSeconds(200), t.plusSeconds(205), ExecutionStatus.SUCCEEDED);
+        ChatMessage otherAnswer = fixture.answer(room, other, "다른 답", t.plusSeconds(204));
+        fixture.htmlArtifact(room, otherAnswer, "other.html", t.plusSeconds(204), null);
+
+        FinishedItem task = byKey(service.list(owner, null)).get("task:" + done.id());
+
+        assertThat(task.files()).extracting(MessageFile::id, MessageFile::title, MessageFile::type, MessageFile::deleted)
+            .containsExactly(tuple(html, "summary.html", "HTML", false), tuple(gone, "old.html", "HTML", true),
+                tuple(put, "가계부.xlsx", "FILE", false));
+        assertThat(byKey(service.list(owner, null)).values()).filteredOn(item -> item.kind() != FinishedKind.TASK)
+            .allSatisfy(item -> assertThat(item.files()).isEmpty());
+    }
+
+
+    @Test
+    @DisplayName("결과 도착 알림 줄로 전한 결과는 그 알림 줄 뒤 같은 대화의 첫 답을 결과 답으로 고른다")
+    void firstAnswerAfterNotice() {
+        Instant t = FROM.plusSeconds(86400);
+        AgentExecution before = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
+        fixture.answer(room, before, "앞 답", t.plusSeconds(4));
+        ChatMessage notice = fixture.notice(room, "맡긴 일의 결과가 왔어요", t.plusSeconds(10));
+        AgentExecution after = fixture.root(owner, agent, room, t.plusSeconds(11), t.plusSeconds(20), ExecutionStatus.SUCCEEDED);
+        ChatMessage first = fixture.answer(room, after, "결과를 전해요", t.plusSeconds(19));
+        AgentExecution later = fixture.root(owner, agent, room, t.plusSeconds(30), t.plusSeconds(40), ExecutionStatus.SUCCEEDED);
+        fixture.answer(room, later, "그 뒤 답", t.plusSeconds(39));
+
+        assertThat(answers.firstAnswerIdsAfter(room.id(), List.of(notice.id()))).containsExactly(Map.entry(notice.id(), first.id()));
     }
 
 
