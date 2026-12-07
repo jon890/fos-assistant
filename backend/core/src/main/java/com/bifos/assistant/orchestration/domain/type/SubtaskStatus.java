@@ -24,12 +24,12 @@ public enum SubtaskStatus {
 
 
     /**
-     * 뒤에 이어지는 줄이 앞 줄로 보는 상태다. 로그인 넘기기의 「그만할래요」 로 그 줄만 그만뒀으면({@code keep_dependents}) 뒤 줄을 그만두지도
-     * 시작하지도 않도록 아직 끝나지 않은 {@link #WAITING} 으로 본다(docs/features/browser/in-chat-login/design.md 의 「PR8 로그인에서 기다리던 작업만
-     * 그만두기」). 뒤 줄은 앞 작업 대기로 남는다.
+     * 뒤에 이어지는 줄이 앞 줄로 보는 상태다. 로그인 넘기기의 「그만할래요」 로 그 줄만 그만뒀으면({@code continue_dependents}) 뒤 줄이 그 줄을 끝난
+     * 앞 작업으로 보고 시작하도록 {@link #SUCCEEDED} 로 본다. 뒤 줄은 그 앞 작업의 결과 없이 할 수 있는 만큼 한다
+     * (docs/features/browser/in-chat-login/design.md 의 「PR8 로그인에서 기다리던 작업만 그만두기」).
      */
-    public static SubtaskStatus forDependents(SubtaskStatus status, boolean keepDependents) {
-        return status == STOPPED && keepDependents ? WAITING : status;
+    public static SubtaskStatus forDependents(SubtaskStatus status, boolean continueDependents) {
+        return status == STOPPED && continueDependents ? SUCCEEDED : status;
     }
 
 

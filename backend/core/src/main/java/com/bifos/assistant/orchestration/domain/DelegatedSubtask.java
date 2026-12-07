@@ -122,9 +122,9 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "edit_keys", length = 1024)
     private String editKeys;
 
-    /** 로그인 넘기기의 「그만할래요」 로 이 줄만 그만뒀다. 참이면 뒤 줄이 이 줄을 그만둔 앞 줄로 보지 않는다({@link #statusForDependents()}). */
-    @Column(name = "keep_dependents", nullable = false, updatable = false)
-    private boolean keepDependents;
+    /** 로그인 넘기기의 「그만할래요」 로 이 줄만 그만뒀다. 참이면 뒤 줄이 이 줄을 끝난 앞 작업으로 보고 시작한다({@link #statusForDependents()}). */
+    @Column(name = "continue_dependents", nullable = false, updatable = false)
+    private boolean continueDependents;
 
     @Column(name = "work_stopped_at", updatable = false)
     private Instant workStoppedAt;
@@ -211,7 +211,7 @@ public class DelegatedSubtask extends CreatedAtEntity {
 
     /** 뒤에 이어지는 줄이 앞 줄로 보는 이 줄의 상태다. 규칙은 {@link SubtaskStatus#forDependents} 가 갖는다. */
     public SubtaskStatus statusForDependents() {
-        return SubtaskStatus.forDependents(status, keepDependents);
+        return SubtaskStatus.forDependents(status, continueDependents);
     }
 
 

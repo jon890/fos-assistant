@@ -3,12 +3,9 @@ package com.bifos.assistant.orchestration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
-import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
-import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
 import com.bifos.assistant.orchestration.application.dto.SubtaskStopResult;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
@@ -50,9 +47,6 @@ class SubtaskStopTest extends SubtaskTestSupport {
 
     @Autowired
     TransactionTemplate transactions;
-
-    @Autowired
-    DelegatedTaskCards cards;
 
 
     @Test
@@ -224,8 +218,8 @@ class SubtaskStopTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("하위 작업의 로그인 카드에서 그만할래요를 누르면 RESUMED 이고 그 줄만 그만두며, 뒤 줄은 시작하지도 그만두지도 않고 앞 작업 대기로 남는다")
-    void loginHandoffStopKeepsDependentsWaiting() {
+    @DisplayName("하위 작업의 로그인 카드에서 그만할래요를 누르면 RESUMED 이고 그 줄만 그만두며, 뒤 줄은 로그인을 그만둬 결과가 없다는 안내를 받고 시작하며, 모든 줄이 끝나면 일이 마무리된다")
+    void loginHandoffStopLetsDependentsRun() {
         AgentExecution origin = originTurn();
         String first = held("로그인그만");
         Long workId = create(origin, step(first), step("로그인뒤", 0));
@@ -233,22 +227,17 @@ class SubtaskStopTest extends SubtaskTestSupport {
         UUID handoff = insertAction(running.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
         release(first);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "멈춘다");
+        assertThat(submitted("로그인뒤")).as("앞 줄이 멈춘 동안 뒤 줄은 시작하지 않는다").isFalse();
 
         assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.STOP)).isEqualTo(HandoffCloseResult.RESUMED);
 
-        assertThat(statuses(workId)).containsExactly(SubtaskStatus.STOPPED, SubtaskStatus.WAITING);
+        assertThat(row(workId, 0).status()).isEqualTo(SubtaskStatus.STOPPED);
         assertThat(action(handoff)).containsEntry("HANDOFF_OUTCOME", "STOPPED");
-        // 훑기가 일을 다시 정리해도 뒤 줄은 그만둠으로 바뀌지 않고 시작하지도 않는다
-        scheduler.sweepOnce();
-        assertThat(statuses(workId)).containsExactly(SubtaskStatus.STOPPED, SubtaskStatus.WAITING);
-        assertThat(submitted("로그인뒤")).as("앞 줄이 끝남이 아니라 뒤 줄은 시작하지 않는다").isFalse();
-        assertThat(row(workId, 0).workFinishedAt()).isNull();
-        assertThat(cards.cards(dad, origin.conversationId()).cards()).singleElement()
-            .satisfies(card -> assertThat(card.subtasks()).extracting(SubtaskLineView::state)
-                .containsExactly(SubtaskLineState.STOPPED, SubtaskLineState.WAITING_PREVIOUS));
-        // 남은 뒤 줄은 사람이 일을 그만두면 끝난다
-        assertThat(scheduler.stopWork(dad.id(), origin.conversationId(), workId)).isEqualTo(SubtaskStopResult.STOPPED);
-        assertThat(statuses(workId)).containsExactly(SubtaskStatus.STOPPED, SubtaskStatus.STOPPED);
+        eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "뒤 줄이 앞 작업 결과 없이 시작해 끝난다");
+        assertThat(stub().received()).filteredOn(command -> instructionOf(command.input()).contains("로그인뒤"))
+            .singleElement().satisfies(command -> assertThat(command.input()).contains("로그인을 그만둬 결과가 없다"));
+        eventually(() -> row(workId, 0).workFinishedAt() != null, "모든 줄이 끝나 일이 마무리된다");
+        assertThat(row(workId, 0).workStoppedAt()).isNull();
     }
 
 

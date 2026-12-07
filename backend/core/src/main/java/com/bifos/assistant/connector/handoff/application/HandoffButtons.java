@@ -198,19 +198,24 @@ public class HandoffButtons {
      * 사건을 받은 쪽이 같은 하위 작업을 다시 실행한다. 읽기 전용 대화의 서버 이어 가기보다 먼저 본다.
      *
      * <p>「그만할래요」 는 넘기기를 먼저 닫지 않고 줄 그만두기를 거친다. 먼저 닫으면 닫기 사건이 그만두기보다 먼저 다시 실행을 청할 수 있다. 로그인 넘기기는 그
-     * 줄만 그만두고 뒤에 이어지는 줄은 차례 대기로 남긴다(in-chat-login 스펙 REQ32, DECISION91). 그 밖의 넘기기는 그 줄과 뒤 줄을 그만둔다(multi-task-card
+     * 줄만 그만두고, 뒤에 이어지는 줄은 그 줄을 결과 없는 끝난 앞 작업으로 보고 곧바로 시작한다(in-chat-login 스펙 REQ32, DECISION91). 그 밖의 넘기기는 그 줄과 뒤 줄을 그만둔다(multi-task-card
      * 설계 DECISION5). 그만두기의 정리가 이 넘기기를 닫고 남긴 탭도 놓는다. 승인한 실행이 돌면 아무것도 바꾸지 않고 {@code CONNECTOR_ACTION_EXECUTING} 이다.
      */
     private HandoffCloseResult closeOfSubtask(CurrentUser user, ConnectorAction action, HandoffOutcome closed, Long subtaskId) {
         if (closed != HandoffOutcome.STOPPED) {
             return handoffs.close(action, false, closed) ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED;
         }
-        if (subtasks.stopSubtask(user.id(), subtaskId, action.handoff().need() == HandoffNeed.LOGIN) == SubtaskStopResult.APPROVED_RUNNING) {
+        boolean login = action.handoff().need() == HandoffNeed.LOGIN;
+        if (subtasks.stopSubtask(user.id(), subtaskId, login) == SubtaskStopResult.APPROVED_RUNNING) {
             throw new ApiException(ErrorCode.CONNECTOR_ACTION_EXECUTING, "an approved action of this subtask is running");
         }
         // 이미 끝난 줄이라 그만두기가 정리하지 않았으면 남은 카드만 닫는다. 이어 갈 실행이 없으므로 탭도 놓는다
         handoffs.close(action, true, closed);
         stopJudges(user, action);
+        if (login) {
+            // 그 줄을 기다리던 뒤 줄이 이제 시작할 수 있다
+            subtasks.schedule(user.id());
+        }
         return HandoffCloseResult.RESUMED;
     }
 
