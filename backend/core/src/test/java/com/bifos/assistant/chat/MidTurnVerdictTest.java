@@ -34,9 +34,9 @@ class MidTurnVerdictTest {
     @Test
     @DisplayName("모델이 애매하다고 하거나 멈출 대상을 고르지 못하면 도는 답에 넣는다")
     void ambiguousGoesToSteer() {
-        assertThat(MidTurnVerdict.parse("{\"intent\":\"stop\",\"ambiguous\":true,\"stop\":{\"target\":\"answer\"}}", CARDS).action())
+        assertThat(MidTurnVerdict.parse("{\"intent\":\"stop\",\"ambiguous\":true,\"stop\":{\"target\":\"answer\"},\"followUp\":false}", CARDS).action())
             .isEqualTo(Action.STEER);
-        assertThat(MidTurnVerdict.parse("{\"intent\":\"stop\",\"ambiguous\":false,\"stop\":null}", CARDS).action())
+        assertThat(MidTurnVerdict.parse("{\"intent\":\"stop\",\"ambiguous\":false,\"stop\":null,\"followUp\":false}", CARDS).action())
             .isEqualTo(Action.STEER);
     }
 
@@ -44,7 +44,8 @@ class MidTurnVerdictTest {
     @Test
     @DisplayName("보낸 목록에 없는 카드를 고르면 목록 밖 카드로 적고 도는 답에 넣는다")
     void unlistedCardGoesToSteer() {
-        MidTurnVerdict verdict = MidTurnVerdict.parse("{\"intent\":\"stop\",\"stop\":{\"target\":\"work\",\"card\":\"work:99\"}}", CARDS);
+        MidTurnVerdict verdict = MidTurnVerdict.parse(
+            "{\"intent\":\"stop\",\"ambiguous\":false,\"stop\":{\"target\":\"work\",\"card\":\"work:99\"},\"followUp\":false}", CARDS);
 
         assertThat(verdict.action()).isEqualTo(Action.STEER);
         assertThat(verdict.failure()).isEqualTo("CARD_NOT_LISTED");
@@ -58,6 +59,20 @@ class MidTurnVerdictTest {
             MidTurnVerdict verdict = MidTurnVerdict.parse(output, CARDS);
             assertThat(verdict.failure()).as(String.valueOf(output)).isEqualTo("INVALID_OUTPUT");
             assertThat(verdict.action()).isEqualTo(Action.STEER);
+        }
+    }
+
+
+    @Test
+    @DisplayName("중지 판단의 애매 여부나 이어서 할 요청이 빠졌거나 참거짓 값이 아니면 멈추지 않고 판단 실패로 도는 답에 넣는다")
+    void stopWithoutBooleansFails() {
+        for (String output : new String[] {
+            "{\"intent\":\"stop\",\"stop\":{\"target\":\"answer\"},\"ambiguous\":null,\"followUp\":null}",
+            "{\"intent\":\"stop\",\"stop\":{\"target\":\"answer\"},\"followUp\":false}",
+            "{\"intent\":\"stop\",\"stop\":{\"target\":\"answer\"},\"ambiguous\":false,\"followUp\":\"false\"}"}) {
+            MidTurnVerdict verdict = MidTurnVerdict.parse(output, CARDS);
+            assertThat(verdict.failure()).as(output).isEqualTo("INVALID_OUTPUT");
+            assertThat(verdict.action()).as(output).isEqualTo(Action.STEER);
         }
     }
 

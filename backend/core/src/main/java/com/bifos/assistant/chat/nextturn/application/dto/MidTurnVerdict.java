@@ -62,6 +62,10 @@ public record MidTurnVerdict(Intent intent, boolean ambiguous, String target, St
         if (intent == null) {
             return failed("INVALID_OUTPUT");
         }
+        if (intent == Intent.STOP && !(root.path("ambiguous").isBoolean() && root.path("followUp").isBoolean())) {
+            // 중지는 되돌리기 어렵다. 애매 여부와 이어서 할 요청이 실제 참거짓 값으로 오지 않으면 멈추지 않고 판단 실패로 본다(설계 REQ5)
+            return failed("INVALID_OUTPUT");
+        }
         boolean ambiguous = root.path("ambiguous").asBoolean(false);
         boolean followUp = intent == Intent.STOP && root.path("followUp").asBoolean(false);
         if (intent != Intent.STOP) {
