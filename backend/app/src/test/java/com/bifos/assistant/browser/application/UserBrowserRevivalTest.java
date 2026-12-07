@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
+import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.CdpProbe;
@@ -21,9 +22,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,6 +58,7 @@ class UserBrowserRevivalTest {
     private volatile CdpProbe probe;
     private UserBrowserService service;
     private UserBrowserRevival revival;
+    private BrowserLoginHold loginHold;
 
 
     @BeforeEach
@@ -64,11 +68,15 @@ class UserBrowserRevivalTest {
         refusing.clear();
         probes.set(0);
         probe = address -> runtime.containers().keySet().stream().noneMatch(refusing::contains);
+        loginHold = new BrowserLoginHold();
         service = service();
         revival = new UserBrowserRevival(service, repository, runtime, address -> {
             probes.incrementAndGet();
             return probe.ready(address);
-        });
+        }, loginHold);
+        // 다시 확인하기 전에 쉬지 않는다
+        revival.pause = pause -> {
+        };
     }
 
 
@@ -144,6 +152,64 @@ class UserBrowserRevivalTest {
 
 
     @Test
+    @DisplayName("CDP 확인이 한 번만 실패하고 다시 확인할 때 답하면 끄지 않고 그 브라우저를 그대로 쓴다")
+    void keepsBrowserAfterOneFailedProbe() {
+        service.create(USER);
+        service.start(USER);
+        AtomicInteger calls = new AtomicInteger();
+        probe = address -> calls.incrementAndGet() > 1;
+
+        ReachableBrowser reached = revival.ensureReachable(USER);
+
+        assertThat(reached.restarted()).isFalse();
+        assertThat(probes.get()).as("처음 확인과 다시 확인").isEqualTo(2);
+        assertThat(runtime.containers()).containsOnlyKeys("c1");
+        assertThat(runtime.removed()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("CDP 를 확인하는 사이 사람이 넘겨받으면 버전이 그대로여도 끄지 않고 사람 잠금을 그대로 둔다")
+    void leavesBrowserTakenOverDuringProbe() {
+        service.create(USER);
+        service.start(USER);
+        AtomicInteger calls = new AtomicInteger();
+        // 다시 확인하는 동안 사람이 넘겨받는다. 사람 잠금은 줄의 버전을 올리지 않는다
+        probe = address -> {
+            if (calls.incrementAndGet() == 2) {
+                jdbc.update("UPDATE user_browser SET human_held_at = ? WHERE user_id = ?", Timestamp.from(Instant.now().plusSeconds(1)), USER);
+            }
+            return false;
+        };
+
+        assertThatThrownBy(() -> revival.ensureReachable(USER)).isInstanceOf(ApiException.class);
+        assertThat(runtime.containers()).containsOnlyKeys("c1");
+        assertThat(runtime.removed()).isEmpty();
+        assertThat(repository.findByUserId(USER).orElseThrow())
+            .satisfies(browser -> assertThat(browser.status()).isEqualTo(UserBrowserStatus.RUNNING))
+            .satisfies(browser -> assertThat(browser.heldByHuman()).isTrue());
+    }
+
+
+    @Test
+    @DisplayName("Control Plane 이 로그인 칸을 채우는 중이면 CDP 가 답하지 않아도 끄지 않는다")
+    void leavesBrowserDuringLoginFill() {
+        service.create(USER);
+        service.start(USER);
+        refusing.add("c1");
+        Long browserId = repository.findByUserId(USER).orElseThrow().id();
+
+        try (BrowserUsageHandle ignored = loginHold.hold(USER, browserId)) {
+            ReachableBrowser reached = revival.ensureReachable(USER);
+
+            assertThat(reached.restarted()).isFalse();
+        }
+        assertThat(runtime.containers()).containsOnlyKeys("c1");
+        assertThat(runtime.removed()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("사람이 쥔 브라우저는 CDP 가 답하지 않아도 끄지 않고 사람 잠금을 그대로 둔다")
     void leavesHumanHeldBrowser() {
         service.create(USER);
@@ -166,11 +232,10 @@ class UserBrowserRevivalTest {
         service.create(USER);
         service.start(USER);
         refusing.add("c1");
-        CountDownLatch bothProbed = new CountDownLatch(2);
-        // 두 호출이 모두 죽은 c1 을 본 뒤에야 되살리기를 시작하게 세운다
+        CyclicBarrier bothProbed = new CyclicBarrier(2);
+        // 두 호출이 모두 죽은 c1 을 두 번 확인한 뒤에야 되살리기를 시작하게 세운다
         probe = address -> {
             if (runtime.containers().containsKey("c1")) {
-                bothProbed.countDown();
                 await(bothProbed);
                 return false;
             }
@@ -239,18 +304,24 @@ class UserBrowserRevivalTest {
                 new BrowserUsage(),
                 new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), mock(BrowserHumanHold.class),
                 () -> Duration.ofMinutes(30),
-                Duration.ofSeconds(2)));
+                Duration.ofSeconds(2)),
+            mock(BrowserHumanHold.class),
+            loginHold,
+            (userId, endpoint) -> {
+            });
         // 다른 호출의 켜기를 기다릴 때 짧게 쉰다
         built.sleeper = pause -> sleep(Duration.ofMillis(10));
         return built;
     }
 
 
-    private static void await(CountDownLatch latch) {
+    private static void await(CyclicBarrier barrier) {
         try {
-            latch.await(5, TimeUnit.SECONDS);
+            barrier.await(5, TimeUnit.SECONDS);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
+        } catch (BrokenBarrierException | TimeoutException ex) {
+            // 한쪽이 먼저 지나가면 그대로 이어 간다. 뒤의 단언이 결과를 본다
         }
     }
 

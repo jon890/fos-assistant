@@ -10,8 +10,10 @@ import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.net.URI;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -22,7 +24,9 @@ import org.springframework.stereotype.Service;
  *
  * <p>되살리기는 CDP 에 닿지 못한 그 컨테이너의 줄이 아직 {@code RUNNING} 일 때만 그 줄의 버전으로 끈다. 같은 컨테이너를 본 다른 호출이 먼저
  * 끄기 시작했으면 낙관적 잠금이 걸리거나 줄이 이미 바뀌어 있어 끄지 않고, 그 호출이 켠 브라우저를 기다려 쓴다. 그래서 호출이 여럿 겹쳐도 새
- * 컨테이너는 하나다. 사람이 쥔 브라우저는 되살리지 않는다. 쥔 동안 에이전트 도구는 그 브라우저를 다루지 않는다.
+ * 컨테이너는 하나다. 사람이 쥐었거나 Control Plane 이 로그인 칸을 채우는 브라우저는 되살리지 않는다. 끄기 직전에 줄을 다시 읽어 한 번 더 본다.
+ *
+ * <p>CDP 확인이 한 번 실패했다고 바로 끄지 않는다. {@link #RECHECK_DELAY} 뒤에 한 번 더 확인하고 그때도 닿지 못하면 끈다.
  */
 @Slf4j
 @Service
@@ -35,11 +39,16 @@ public class UserBrowserRevival {
     static final String CDP_UNREACHABLE = "cdp_unreachable";
     /** 다른 갱신과 겹쳐 끄지 못했을 때 줄을 다시 읽어 끄는 횟수다. 활동 기록이 버전을 올리는 경우를 넘긴다. */
     private static final int STOP_ATTEMPTS = 3;
+    /** 처음 확인이 실패한 뒤 다시 확인하기까지 기다리는 시간이다. 잠깐 바빴던 Chrome 을 끄지 않게 한다. */
+    static final Duration RECHECK_DELAY = Duration.ofMillis(500);
 
     private final UserBrowserService browsers;
     private final UserBrowserRepository repository;
     private final BrowserRuntime runtime;
     private final CdpProbe cdp;
+    private final BrowserLoginHold loginHold;
+    /** 다시 확인하기 전에 쉬는 함수다. 테스트가 바꿔 끼운다. */
+    Consumer<Duration> pause = UserBrowserRevival::sleep;
 
 
     /**
@@ -52,6 +61,9 @@ public class UserBrowserRevival {
         ApiException startFailure = null;
         try {
             started = browsers.ensureRunning(userId);
+            if (cdp.ready(started.cdp())) {
+                return new ReachableBrowser(started, false);
+            }
         } catch (ApiException ex) {
             // 줄이 RUNNING 인데 주소가 없으면 켜기 실패로 온다. 아래에서 줄을 읽어 되살릴 대상인지 본다
             if (ex.code() != ErrorCode.BROWSER_START_FAILED) {
@@ -59,20 +71,27 @@ public class UserBrowserRevival {
             }
             startFailure = ex;
         }
-        Optional<UserBrowser> seen = repository.findByUserId(userId)
-            .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
-            .filter(browser -> !browser.heldByHuman());
+        Optional<UserBrowser> seen = revivable(userId);
         if (seen.isEmpty()) {
             if (startFailure != null) {
                 throw startFailure;
             }
             return new ReachableBrowser(started, false);
         }
+        pause.accept(RECHECK_DELAY);
         Optional<URI> address = runtime.cdpAddress(seen.get().containerId());
         if (address.isPresent() && cdp.ready(address.get())) {
             return new ReachableBrowser(new BrowserEndpoint(seen.get().id(), address.get()), false);
         }
         return revive(seen.get(), address.isEmpty() ? NO_CDP_ADDRESS : CDP_UNREACHABLE);
+    }
+
+
+    /** 켜져 있고 컨테이너가 있으며, 사람이 쥐지 않았고 로그인 칸을 채우는 중이 아닌 줄이다. */
+    private Optional<UserBrowser> revivable(Long userId) {
+        return repository.findByUserId(userId)
+            .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
+            .filter(browser -> !browser.heldByHuman() && !loginHold.held(userId));
     }
 
 
@@ -94,11 +113,14 @@ public class UserBrowserRevival {
     }
 
 
-    /** 줄이 아직 그 컨테이너로 {@code RUNNING} 이면 읽은 버전으로 끈다. 다른 호출이 이미 바꿨으면 그대로 둔다. */
+    /**
+     * 줄이 아직 그 컨테이너로 {@code RUNNING} 이면 읽은 버전으로 끈다. 다른 호출이 이미 바꿨으면 그대로 둔다. 확인하는 사이 사람이 쥐었거나 로그인 칸을
+     * 채우기 시작했으면 끄지 않는다. 사람 잠금은 버전을 올리지 않으므로 끄기 직전에 다시 읽어 본다.
+     */
     private void stopIfStill(UserBrowser dead) {
         for (int attempt = 0; attempt < STOP_ATTEMPTS; attempt++) {
-            Optional<UserBrowser> current = repository.findById(dead.id())
-                .filter(browser -> browser.status() == UserBrowserStatus.RUNNING)
+            Optional<UserBrowser> current = revivable(dead.userId())
+                .filter(browser -> Objects.equals(browser.id(), dead.id()))
                 .filter(browser -> Objects.equals(browser.containerId(), dead.containerId()));
             if (current.isEmpty()) {
                 return;
@@ -111,6 +133,16 @@ public class UserBrowserRevival {
                     throw ex;
                 }
             }
+        }
+    }
+
+
+    private static void sleep(Duration duration) {
+        try {
+            Thread.sleep(duration);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted while rechecking the browser", ex);
         }
     }
 }
