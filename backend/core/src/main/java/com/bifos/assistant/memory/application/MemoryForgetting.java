@@ -371,20 +371,16 @@ public class MemoryForgetting {
 
 
     /**
-     * 지금의 지우기 대기를 대화의 통째 지우기가 만들었는가. 그 기록의 기준 버전 다음이 줄의 지금 버전이어야 한다. 예전에 일부 지운 기록이 남아 있어도 그 뒤 출처별로
-     * 지운 대기는 여기에 들지 않는다.
-     */
-    /**
      * 출처별 지우기로 되돌릴 수 있는 요청자의 줄 번호를 낸다. 화면을 다시 열어도 24시간 안이면 「n개를 지웠어요 [되돌리기]」 를 다시 보이려는 것이다. 판정은
      * {@link #undoByProvenance} 와 같다.
      */
     @Transactional(readOnly = true)
     public List<Long> undoableByProvenance(CurrentUser user) {
         Instant now = clock.instant();
-        return memories.findAllById(memories.findIdsByOwnerAndScope(user.id(), MemoryScope.USER)).stream()
+        // 요청자의 지우기 대기 줄만 데이터베이스에서 고르고, 나머지 판정은 되돌리기와 같은 메서드로 한다
+        return memories.findByScopeAndOwnerUserIdAndStatusOrderByIdAsc(MemoryScope.USER, user.id(), MemoryStatus.FORGOTTEN).stream()
             .filter(row -> undoableByProvenance(user, row, now))
             .map(Memory::id)
-            .sorted()
             .toList();
     }
 
@@ -398,6 +394,10 @@ public class MemoryForgetting {
     }
 
 
+    /**
+     * 지금의 지우기 대기를 대화의 통째 지우기가 만들었는가. 그 기록의 기준 버전 다음이 줄의 지금 버전이어야 한다. 예전에 일부 지운 기록이 남아 있어도 그 뒤 출처별로
+     * 지운 대기는 여기에 들지 않는다.
+     */
     private boolean pendingOfCapture(Memory memory) {
         return memory.status() == MemoryStatus.FORGOTTEN
             && captures.findByMemoryIdAndKindAndUndoneAtIsNull(memory.id(), MemoryCaptureKind.FORGOTTEN).stream()
