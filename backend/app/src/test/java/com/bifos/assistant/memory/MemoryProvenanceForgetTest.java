@@ -54,6 +54,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class MemoryProvenanceForgetTest {
 
     private static final CurrentUser DAD = new CurrentUser(1L, "dad@example.com", "dad", 1L, UserRole.ADMIN);
+    private static final CurrentUser MOM = new CurrentUser(2L, "mom@example.com", "mom", 1L, UserRole.MEMBER);
     private static final String AGENT_CODE = "memory-provenance-forget-test";
     private static final Instant NOW = Instant.parse("2026-12-06T03:00:00Z");
     private static final MemoryAccess ACCESS = MemoryAccess.of(Set.of("core", MemoryCollection.KNOWLEDGE.key()));
@@ -206,6 +207,23 @@ class MemoryProvenanceForgetTest {
 
         assertThat(forgetting.undoByProvenance(DAD, List.of(mail))).isEmpty();
         assertThat(status(mail)).isEqualTo(MemoryStatus.FORGOTTEN);
+    }
+
+
+    @Test
+    @DisplayName("되돌릴 수 있는 출처별 지우기를 다시 읽으면 요청자의 대기만 나오고, 대화에서 지운 줄과 24시간 지난 줄은 빠진다")
+    void readsUndoableProvenanceForgets() {
+        Long chat = remember("병원 예약", "메일에서 본 병원 예약은 12월 11일", Kind.EXTERNAL);
+        forgetting.forget(DAD, MemoryAccess.owner(), chat, null, EXECUTIONS.incrementAndGet(), conversationId, false);
+        Long mail = remember("면접 날짜", "메일에서 본 면접은 12월 10일", Kind.EXTERNAL);
+        List<Long> ids = forgetting.forgetByProvenance(DAD, Kind.EXTERNAL);
+
+        assertThat(ids).containsExactly(mail);
+        assertThat(forgetting.undoableByProvenance(DAD)).containsExactly(mail);
+        assertThat(forgetting.undoableByProvenance(MOM)).isEmpty();
+
+        clock.set(NOW.plus(Duration.ofHours(25)));
+        assertThat(forgetting.undoableByProvenance(DAD)).isEmpty();
     }
 
 
