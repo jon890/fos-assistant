@@ -5,7 +5,7 @@
   "deferred": [
     "묶음 순번에 기대는 왕복 집계 칸, 마감 집계 작업, 탭 응답의 왕복 지표는 PR1 이 묶음을 만든 뒤에 한다"
   ],
-  "status": "in_progress",
+  "status": "completed",
   "created_at": "2026-12-08",
   "spec": "docs/features/admin/response-time-trends/spec.md",
   "design": "docs/features/admin/response-time-trends/design.md",
