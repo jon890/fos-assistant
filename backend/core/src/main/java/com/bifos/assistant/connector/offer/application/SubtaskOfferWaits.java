@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.OfferPicker;
@@ -15,12 +16,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -40,6 +45,9 @@ public class SubtaskOfferWaits {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ProductOfferRepository offers;
     private final CheckoutDrafts drafts;
+    private final ConversationRepository conversations;
+    private final ApplicationEventPublisher events;
+    private final PlatformTransactionManager transactionManager;
     private final Clock clock;
 
 
@@ -85,6 +93,31 @@ public class SubtaskOfferWaits {
                 Line::plus);
         }
         return lines;
+    }
+
+
+    /**
+     * 그만두거나 다시 하는 하위 작업의 카드를 끝낸다(docs/features/connectors/purchase-flow/design.md 의 「그만두기와 다시 하기의 카드 정리」). 열린 카드,
+     * 시간이 지난 카드, 결제 승인 전에 고른 카드를 {@code CANCELLED} 로 바꾸고 남은 준비 권한을 끝낸다. 그래야 옛 카드가 다시 하는 줄을 기다림으로 막지 않고,
+     * 카드 번호 없는 {@code approval_resume} 이 그만둔 일의 옛 고르기로 승인 줄을 열지 못한다. 고르기와 같은 순서(대화 줄, 카드 줄)로 잠근다. 트랜잭션 밖에서
+     * 부르고 카드마다 짧은 트랜잭션이다.
+     */
+    public void close(Long userId, Long subtaskId) {
+        var tx = new TransactionTemplate(transactionManager);
+        for (ProductOffer found : offers.findOfSubtask(subtaskId)) {
+            if (!Objects.equals(found.userId(), userId)) {
+                continue;
+            }
+            tx.executeWithoutResult(status -> {
+                conversations.findByIdForMessageWrite(found.conversationId());
+                offers.findByPublicIdAndUserIdForUpdate(found.publicId(), userId).ifPresent(offer -> {
+                    drafts.endForStop(offer);
+                    if (offer.closeForStop()) {
+                        ProductOfferIntakeService.publishAfterCommit(events, offer);
+                    }
+                });
+            });
+        }
     }
 
 

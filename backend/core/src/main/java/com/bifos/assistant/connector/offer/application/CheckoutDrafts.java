@@ -23,6 +23,7 @@ import com.bifos.assistant.connector.offer.application.dto.PurchasePaymentAttemp
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.PointsMode;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
+import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
@@ -292,6 +293,15 @@ class CheckoutDrafts {
         seal(offer, draft.end());
         ProductOfferIntakeService.publishAfterCommit(events, offer);
         return evidence == null ? null : new PurchasePaymentAttempt(offer.publicId(), action.publicId(), evidence);
+    }
+
+
+    /** 하위 작업 정리가 카드를 끝내기 전에 준비 권한을 끝낸다. 줄을 잠근 트랜잭션에서 부른다. 고른 카드가 아니거나 권한이 없으면 그대로 둔다. */
+    void endForStop(ProductOffer offer) {
+        if (offer.status() != OfferStatus.CHOSEN) {
+            return;
+        }
+        read(offer).filter(draft -> !draft.ended()).ifPresent(draft -> seal(offer, draft.end()));
     }
 
 

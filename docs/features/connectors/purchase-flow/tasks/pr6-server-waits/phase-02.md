@@ -64,4 +64,5 @@ cd backend && orch slot heavy -- ./gradlew :app:test --tests 'com.bifos.assistan
 | `backend/core/src/main/java/com/bifos/assistant/connector/offer/application/CheckoutDrafts.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/connector/offer/application/ProductOffers.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/ConnectorSubtaskWaits.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/orchestration/application/port/SubtaskWaits.java` | 수정 (close 설명) |
 | `backend/app/src/test/java/com/bifos/assistant/connector/approval/application/SubtaskProductOffersTest.java` | 수정 |

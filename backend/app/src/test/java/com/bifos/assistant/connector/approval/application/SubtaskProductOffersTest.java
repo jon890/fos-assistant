@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 
@@ -13,13 +14,19 @@ import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.OfferView;
 import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
+import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -50,6 +57,12 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     DelegatedTaskCards cards;
     @Autowired
     TrackingBackgroundTasks background;
+    @Autowired
+    SubtaskScheduler scheduler;
+    @Autowired
+    ConnectorApprovalResume resumes;
+    @Autowired
+    SessionOwnerResolver owners;
     ObjectNode offer;
     final AtomicInteger offerCalls = new AtomicInteger();
     Long subtaskId;
@@ -142,6 +155,74 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
             .contains("판매처: 가게A")
             .contains("예상 합계: 23,000원");
         assertThat(waits.of(subtaskId, clock.instant().plusSeconds(1)).inputs()).as("기준 실행 앞에 고른 카드는 이미 넘긴 결과다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("줄을 그만두면 그 하위 작업의 열린 카드, 수명이 지난 카드, 승인 전에 고른 카드가 모두 취소되고 다시 고를 수 없으며 카드 번호 없는 이어 가기도 승인 줄을 열지 않는다")
+    void stoppingSubtaskClosesItsOffers() throws Exception {
+        showCard(UUID.randomUUID().toString());
+        UUID expired = onlyCard().offerId();
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+        showCard(UUID.randomUUID().toString());
+        UUID chosen = offers.list(user, conversationId()).getLast().offerId();
+        offers.choose(user, chosen, new OfferChoice(0, Map.of("색상", "빨강"), 1));
+        background.awaitIdle(Duration.ofSeconds(10));
+        showCard(UUID.randomUUID().toString());
+        UUID open = offers.list(user, conversationId()).getLast().offerId();
+
+        scheduler.stopSubtask(user.id(), subtaskId, false);
+
+        assertThat(List.of(storedStatus(expired), storedStatus(chosen), storedStatus(open))).containsOnly("CANCELLED");
+        assertThatThrownBy(() -> offers.choose(user, open, new OfferChoice(0, Map.of("색상", "빨강"), 1)))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN));
+        // 최종 결제 승인이 꺼진 동안 사람이 고른 카드다. 카드 번호 없는 이어 가기가 그 옛 고르기로 주문서 채우기 승인 줄을 열지 않는다
+        resumes.resume(user, owners.resolve(profile, session, session), null, false, null);
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and status is not null", Long.class,
+            user.id())).isZero();
+    }
+
+
+    @Test
+    @DisplayName("같은 자리에서 다시 하는 정리는 시간이 지난 옛 카드를 끝내 다시 하는 줄을 기다림으로 막지 않는다")
+    void replacingClosesTimedOutOffer() {
+        Instant since = clock.instant();
+        showCard(UUID.randomUUID().toString());
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+        assertThat(waits.of(subtaskId, since).timedOut()).isTrue();
+
+        waits.close(user.id(), subtaskId);
+
+        assertThat(storedStatus(onlyCard().offerId())).isEqualTo("CANCELLED");
+        assertThat(waits.of(subtaskId, since).blocked()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("하위 작업 카드의 취소는 그 줄만 그만두고 사용자 메시지와 turn, 결과 답을 만들지 않는다")
+    void cancellingSubtaskOfferStopsOnlyThatLine() {
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        long messagesBefore = messageCount();
+
+        offers.cancel(user, offerId);
+
+        assertThat(storedStatus(offerId)).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject("select status from delegated_subtask where id = ?", String.class, subtaskId)).isEqualTo("STOPPED");
+        assertThat(messageCount()).isEqualTo(messagesBefore);
+        assertThat(jdbc.queryForObject("select count(*) from result_delivery where conversation_id = ?", Long.class, conversationId()))
+            .isZero();
+    }
+
+
+    private long messageCount() {
+        return jdbc.queryForObject("select count(*) from chat_message where conversation_id = ?", Long.class, conversationId());
+    }
+
+
+    private String storedStatus(UUID id) {
+        return jdbc.queryForObject("select status from product_offer where public_id = ?", String.class,
+            ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array());
     }
 
 
