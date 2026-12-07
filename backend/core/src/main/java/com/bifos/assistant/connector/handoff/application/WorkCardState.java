@@ -30,7 +30,9 @@ final class WorkCardState {
             case SUCCEEDED -> SubtaskLineState.SUCCEEDED;
             case FAILED -> SubtaskLineState.FAILED;
             case SKIPPED -> SubtaskLineState.SKIPPED;
-            case STOPPED -> SubtaskLineState.STOPPED;
+            case STOPPED, UNSTARTED -> SubtaskLineState.STOPPED;
+            // 계획 카드의 줄은 시작 전이다. 카드 상태는 계획 칸이 따로 정한다(docs/features/agent/plan-preview/design.md 의 「카드 응답」)
+            case PLANNED -> SubtaskLineState.QUEUED;
         };
     }
 

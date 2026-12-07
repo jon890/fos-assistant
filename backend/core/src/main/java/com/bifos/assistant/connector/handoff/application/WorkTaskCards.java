@@ -26,6 +26,8 @@ import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.DelegatedAskView;
 import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.plan.application.WorkPlans;
+import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
 import com.bifos.assistant.usage.execution.application.port.ConnectorToolNames;
@@ -60,11 +62,13 @@ class WorkTaskCards {
     private final ConnectorToolNames toolNames;
     private final BrowserTurns browserTurns;
     private final DelegatedAsks asks;
+    private final WorkPlans plans;
 
 
     /**
      * 그 대화의 일 카드다. 하위 작업이 둘 이상인 일은 늘 카드다. 하나인 일은 넘기기나 승인 줄, 열린 질문이 있거나 일을 만든 뒤 {@code cardAfter} 가 지났을 때
-     * 카드다(docs/features/agent/delegated-ask/spec.md 의 DECISION15).
+     * 카드다(docs/features/agent/delegated-ask/spec.md 의 DECISION15). 계획으로 만든 일은 저장한 즉시 카드이고, 시작하지 않았으면 상태가
+     * {@code PLAN} 이다(docs/features/agent/plan-preview/design.md 의 「카드 응답」).
      *
      * @param runs 하위 작업 실행과 그 아래 실행({@code subtask_id} 가 있다)
      * @param rows 그 실행들이 낸 판정 줄
@@ -88,6 +92,8 @@ class WorkTaskCards {
         Set<Long> agentIds = new LinkedHashSet<>(all.stream().map(WorkSubtaskView::agentId).toList());
         asksBySubtask.values().forEach(list -> list.forEach(ask -> agentIds.add(ask.agentId())));
         Map<Long, Agent> labels = agents.byIds(List.copyOf(agentIds));
+        Map<Long, WorkPlanView> planned = plans.views(userId, conversationId).stream()
+            .collect(Collectors.toMap(WorkPlanView::workId, view -> view));
         Map<Long, List<WorkSubtaskView>> grouped = all.stream()
             .collect(Collectors.groupingBy(WorkSubtaskView::workId, LinkedHashMap::new, Collectors.toList()));
         List<List<WorkSubtaskView>> shown = new ArrayList<>();
@@ -103,7 +109,7 @@ class WorkTaskCards {
             boolean quick = first.workFinishedAt() != null && first.workFinishedAt().isBefore(cardAt)
                 && work.stream().allMatch(line -> line.status() == SubtaskStatus.SUCCEEDED)
                 && (byWork.get(first.workId()) == null || !byWork.get(first.workId()).status().retryable());
-            if (work.size() < 2 && !hasRows && (now.isBefore(cardAt) || quick)) {
+            if (work.size() < 2 && !hasRows && !planned.containsKey(first.workId()) && (now.isBefore(cardAt) || quick)) {
                 if (first.workFinishedAt() == null) {
                     recheckAt = recheckAt == null || cardAt.isBefore(recheckAt) ? cardAt : recheckAt;
                 }
@@ -113,7 +119,8 @@ class WorkTaskCards {
         }
         Map<Long, Long> steps = progress.stepCounts(shown.stream().flatMap(List::stream).map(WorkSubtaskView::subtaskId).toList());
         for (List<WorkSubtaskView> work : shown) {
-            cards.add(card(userId, work, rowsBySubtask, asksBySubtask, runById, byWork.get(work.getFirst().workId()), labels, steps));
+            cards.add(card(userId, work, rowsBySubtask, asksBySubtask, runById, byWork.get(work.getFirst().workId()), labels, steps,
+                planned.get(work.getFirst().workId())));
         }
         return new WorkCardsView(cards, recheckAt);
     }
@@ -141,7 +148,8 @@ class WorkTaskCards {
         Map<Long, AgentExecution> runById,
         ResultDelivery delivery,
         Map<Long, Agent> labels,
-        Map<Long, Long> steps) {
+        Map<Long, Long> steps,
+        WorkPlanView planView) {
         WorkSubtaskView first = work.getFirst();
         // 로그인 그만두기로 그 줄만 그만둔 앞 줄은 끝난 앞 작업으로 보아 뒤 줄이 그만둠이 아니라 차례 대기로 보인다
         Map<Long, SubtaskStatus> statuses = work.stream()
@@ -161,7 +169,8 @@ class WorkTaskCards {
         boolean receivedByAnswer = answered && delivery == null && receivedInTurn(work, runById);
         boolean summarizing = answered && !receivedByAnswer
             && (delivery == null || delivery.status() == DeliveryStatus.DELIVERING);
-        TaskCardState state = WorkCardState.card(lineStates.values(), stopped, summarizing);
+        WorkPlanView.Plan plan = planView == null ? null : planView.plan();
+        TaskCardState state = plan != null ? TaskCardState.PLAN : WorkCardState.card(lineStates.values(), stopped, summarizing);
         Map<Long, TaskCardProgress> lineProgress = withBrowserWaits(userId, lineStates, progressOf(work, lineStates, runById));
         List<SubtaskLineView> lines = new ArrayList<>();
         List<UUID> handoffIds = new ArrayList<>();
@@ -207,7 +216,9 @@ class WorkTaskCards {
             null,
             cardAsks,
             work.size() < 2 ? null : first.workTitle(),
-            state == TaskCardState.SUCCEEDED && partial(work));
+            state == TaskCardState.SUCCEEDED && partial(work),
+            plan,
+            planView == null ? null : planView.conditions());
     }
 
 

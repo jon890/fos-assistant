@@ -322,6 +322,7 @@ public class SubtaskScheduler {
         Instant staleBefore = clock.instant().minus(properties.current().submitTimeout());
         for (Long userId : subtasks.findUsersWithOpenWork(TERMINAL)) {
             try {
+                store.expirePlans(userId);
                 for (DelegatedSubtask subtask : subtasks.findByUserIdAndStatus(userId, SubtaskStatus.RUNNING)) {
                     store.settleRunning(userId, subtask.id(), staleBefore);
                 }

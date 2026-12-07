@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.plan.application.McpPlanTools;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.application.DelegationWaiter;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
@@ -328,8 +329,8 @@ public class McpWorkTools {
     }
 
 
-    /** 같은 호출을 알아보는 키다. 지금 위임 키와 같은 값에서 만든다(ADR-032 「{@code delegation_key}」). */
-    private static String keyOf(McpCaller caller) {
+    /** 같은 호출을 알아보는 키다. 지금 위임 키와 같은 값에서 만든다(ADR-032 「{@code delegation_key}」). 계획 만들기도 같은 키를 쓴다. */
+    public static String keyOf(McpCaller caller) {
         return "tool:" + DelegationKey.of(caller.originExecution().profileName(), caller.context().rootSessionId(),
             caller.context().sessionId(), caller.context().toolCallId()).value();
     }
@@ -367,10 +368,10 @@ public class McpWorkTools {
 
     /**
      * 네 도구의 정의다. 설명은 스펙 DECISION4, DECISION6 의 나누는 기준과 {@code after}, {@code replaces} 쓰는 법을 담는다. 이 빈이
-     * {@link McpToolService} 를 쓰므로 목록({@link McpToolCatalog})은 빈 없이 부른다.
+     * {@link McpToolService} 를 쓰므로 목록({@link McpToolCatalog})은 빈 없이 부른다. 계획 카드를 켜면 계획 인자와 지시가 더해진다.
      */
     public static List<Map<String, Object>> definitions(DelegationProperties delegation) {
-        return List.of(
+        return McpPlanTools.withPlanPreview(List.of(
             Map.of(
                 "name", DELEGATE,
                 "description", delegateDescription(delegation),
@@ -420,7 +421,8 @@ public class McpWorkTools {
                     "additionalProperties", false,
                     "properties", Map.of(
                         "execution_id", Map.of("type", "integer"),
-                        "subtask_id", Map.of("type", "integer")))));
+                        "subtask_id", Map.of("type", "integer"))))),
+            delegation);
     }
 
 

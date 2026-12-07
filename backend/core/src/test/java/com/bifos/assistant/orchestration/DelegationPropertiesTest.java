@@ -127,6 +127,15 @@ class DelegationPropertiesTest {
     }
 
 
+    @Test
+    @DisplayName("계획 카드 설정을 적지 않으면 꺼진 채로 뜨고 true 로 적으면 켜진다")
+    void startsWithPlanPreviewOffUnlessSet() {
+        runner.run(context -> assertThat(context.getBean(DelegationProperties.class).planPreview()).isFalse());
+        runner.withPropertyValues("assistant.delegation.plan-preview=true")
+            .run(context -> assertThat(context.getBean(DelegationProperties.class).planPreview()).isTrue());
+    }
+
+
     @EnableConfigurationProperties(DelegationProperties.class)
     static class Bind {
     }
