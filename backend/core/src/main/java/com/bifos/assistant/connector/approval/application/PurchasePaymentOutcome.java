@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionExecution;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
 import com.bifos.assistant.hermes.application.dto.CallResult;
@@ -66,8 +67,10 @@ final class PurchasePaymentOutcome {
     static void endAuthentication(ConnectorAction action, ConnectorActionBodies bodies, Instant now) {
         action.resume(now);
         bodies.unknown(action, "인증 뒤 주문 결과를 확인하지 못했어요. 주문 내역을 확인해 주세요.", now);
-        if (action.handoff() != null) {
-            action.handOff(ActionHandoff.open(HandoffNeed.TAB_CHECK, action.handoff().tab(), now));
+        var auth = action.handoff();
+        if (auth != null) {
+            auth.close(now, HandoffOutcome.UNAVAILABLE);
+            action.handOff(ActionHandoff.open(HandoffNeed.TAB_CHECK, auth.tab(), now));
         }
     }
 
