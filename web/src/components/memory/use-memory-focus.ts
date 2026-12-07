@@ -1,36 +1,29 @@
 import { useEffect, useState } from "react";
 import type { MemoryFilter } from "./memory-filter";
-import type { MemoryTab } from "./memory-tabs";
 
-/** 주소가 바뀌면 해당 탭의 줄을 펼치고 스크롤한다. */
+/** 주소가 바뀌면 그 줄을 펼치고 스크롤한다. 거르기는 「전체」 로 돌려 줄이 보이게 한다. 목록에 없는 번호면 참을 돌려준다. */
 export function useMemoryFocus(
   id: number | undefined,
-  target: MemoryTab | undefined,
+  found: boolean,
   actions: {
     setOpenId(id: number): void;
-    setOpenDocumentId(id: number): void;
-    setTab(tab: MemoryTab): void;
     setFilter(filter: MemoryFilter): void;
   },
 ): boolean {
   const [seen, setSeen] = useState<number>();
   if (id !== seen) {
     setSeen(id);
-    if (id !== undefined && target === "document") {
-      actions.setOpenDocumentId(id);
-      actions.setTab("document");
-    } else if (id !== undefined && target === "memory") {
+    if (id !== undefined && found) {
       actions.setOpenId(id);
-      actions.setTab("memory");
       actions.setFilter("ALL");
     }
   }
   useEffect(() => {
-    if (id !== undefined && target) {
+    if (id !== undefined && found) {
       document
         .getElementById(`memory-${id}`)
         ?.scrollIntoView({ block: "center" });
     }
-  }, [id, target]);
-  return id !== undefined && target === undefined;
+  }, [id, found]);
+  return id !== undefined && !found;
 }

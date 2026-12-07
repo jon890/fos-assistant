@@ -12,6 +12,9 @@ import {
   withoutDelegationTargets,
   withoutResponseGuide,
   withoutTurnDate,
+  TASK_STEPS_GUIDE_HEADER,
+  TASK_STEPS_GUIDE_LAST_LINE,
+  withoutTaskStepsGuide,
 } from "../fake-hermes/scenario-fixtures.ts";
 
 const RESPONSE_GUIDE = "# 답변 형식\n\n표 형식 안내";
@@ -463,4 +466,20 @@ test("가짜 Hermes 는 질문과 관련된 기억 글을 떼고 [사용자 메�
   assert.deepEqual(splitArtifactPreamble(chat), { folder: "/tmp/a", conversationId: "c1", rest: "타이어 언제 갈았지" });
   assert.equal(splitArtifactPreamble(`${memory}\n\n[맡은 작업]\n일`).rest, "일");
   assert.equal(splitArtifactPreamble("기억 없는 작업 글").rest, "기억 없는 작업 글");
+});
+
+test("단계가 붙은 부탁의 안내는 Java 원본과 같은 첫 줄과 끝 줄이고, 되돌리는 답에서 그 구역만 빠진다", () => {
+  const source = readFileSync(
+    new URL("../../../backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TaskStepsGuide.java", import.meta.url),
+    "utf8",
+  );
+  const block = /GUIDE = """([\s\S]*?)"""/.exec(source);
+  assert.ok(block, "단계 안내 상수를 찾지 못했다");
+  const guide = block[1]!.split("\n").map((line) => line.trim()).join("\n").trim();
+  assert.ok(guide.startsWith(TASK_STEPS_GUIDE_HEADER), "안내 첫 줄이 다르다");
+  const lastLine = guide.split("\n").at(-1)!;
+  assert.ok(lastLine.startsWith(TASK_STEPS_GUIDE_LAST_LINE), "안내 끝 줄이 다르다");
+
+  assert.equal(withoutTaskStepsGuide([MEMORY_BODY, "다시 생성 지시", guide].join("\n\n")), `${MEMORY_BODY}\n\n다시 생성 지시`);
+  assert.equal(withoutTaskStepsGuide(MEMORY_BODY), MEMORY_BODY);
 });

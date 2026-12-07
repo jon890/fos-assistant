@@ -131,12 +131,13 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     long countByRootExecutionIdAndDelegationKeyIsNotNull(Long rootExecutionId);
 
 
-    /** 그 사용자의 그 상태인 실행 줄 수다. 대화 turn 의 루트 줄은 turn 자리로 세므로 빼고, 부모 없는 스킬 맡기기는 센다(ADR-069). */
+    /** 그 상태인 실행 줄 수다. turn 루트 줄과 답 중 글 판단 줄(판단 표시, 에이전트 없음)은 뺀다. 로그인 판단 줄은 센다(ADR-069, mid-turn-message). */
     @Query("""
             select count(e) from AgentExecution e
             where e.userId = :userId
               and e.status = :status
               and (e.parentExecutionId is not null or e.conversationId is null or e.delegationKey is not null)
+              and not (e.agentId is null and exists (select m.id from LoginJudgeMark m where m.id = e.id and m.loginJudge = true))
             """)
     long countRunningOutsideTurns(@Param("userId") Long userId, @Param("status") ExecutionStatus status);
 

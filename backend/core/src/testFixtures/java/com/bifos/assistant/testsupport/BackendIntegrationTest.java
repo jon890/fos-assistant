@@ -1,6 +1,7 @@
 package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
+import com.bifos.assistant.task.application.BriefingStops;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkRelease;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
@@ -119,6 +120,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
         AgentService.class,
         AppUserRepository.class,
         AttachmentService.class,
+        BriefingStops.class,
         BrowserLeftTabs.class,
         ChatMessageRepository.class,
         ChatService.class,

@@ -170,7 +170,7 @@
     }
   },
   "use_cases": [
-    {"id": "compare-products", "title": "상품 비교해서 고르기", "prompt": "네이버 쇼핑에서 3만 원 안쪽 무선 마우스를 찾아서 리뷰가 많은 것 세 개를 가격과 특징으로 비교해 줘", "description": "조건에 맞는 상품을 찾아 비교해요", "category": "shopping", "icon": "scale"},
-    {"id": "fill-order", "title": "주문서까지 채우기", "prompt": "네이버 쇼핑에서 생수 2L 12병 묶음 가운데 가장 싼 것을 찾아서 주문서까지 채워 줘. 결제는 내가 할게", "description": "승인하면 주문서까지 채우고 결제는 직접 해요", "category": "shopping", "icon": "shopping-cart"}
+    {"id": "compare-products", "title": "상품 비교해서 고르기", "prompt": "네이버 쇼핑에서 살 물건을 찾아 비교해 줘", "description": "조건에 맞는 상품을 찾아 비교해요", "category": "shopping", "icon": "scale", "steps": ["물건과 예산 정하기", "찾고 비교하기", "고를 만한 세 개 알려 드리기"]},
+    {"id": "fill-order", "title": "주문서까지 채우기", "prompt": "네이버 쇼핑에서 살 물건을 찾아 주문서까지 채워 줘. 결제는 내가 할게", "description": "승인하면 주문서까지 채우고 결제는 직접 해요", "category": "shopping", "icon": "shopping-cart", "steps": ["물건과 조건 정하기", "맞는 상품 찾기", "주문서 채우고 결제 넘겨 드리기"]}
   ]
 }
