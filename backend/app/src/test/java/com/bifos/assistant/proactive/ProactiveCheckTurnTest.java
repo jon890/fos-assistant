@@ -463,7 +463,7 @@ class ProactiveCheckTurnTest {
 
 
     @Test
-    @DisplayName("살펴보기 turn 은 최신 정보와 출처 절과 날짜 줄을 받지 않는다")
+    @DisplayName("살펴보기 turn 은 최신 정보와 출처 절과 날짜 줄, 작업 보드 구역을 받지 않는다")
     void excludesSearchInstructionsAndDateFromCheckTurn() {
         stub().willAnswer(command -> answer(block("{\"version\":1,\"outcome\":\"NOTHING_NEW\"}")));
 
@@ -471,7 +471,7 @@ class ProactiveCheckTurnTest {
 
         assertThat(stub().received().getLast().instructions())
             .contains("GFM")
-            .doesNotContain("# 최신 정보와 출처", "오늘은 ", "memory_remember");
+            .doesNotContain("# 최신 정보와 출처", "오늘은 ", "memory_remember", "# 지금 맡았거나 챙기는 일");
     }
 
 
