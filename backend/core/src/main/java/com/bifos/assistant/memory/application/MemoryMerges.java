@@ -99,7 +99,7 @@ public class MemoryMerges {
             .flatMap(memories::findByIdForUpdate)
             .filter(memory -> replaceable(user, access, memory, collection, null))
             .map(memory -> {
-                memory.clearTopicKey();
+                memory.assignTopicKey(null);
                 memories.saveAndFlush(memory);
                 return memory.id();
             });
