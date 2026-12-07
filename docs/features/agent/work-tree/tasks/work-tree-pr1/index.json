@@ -1,0 +1,29 @@
+{
+  "name": "work-tree-pr1",
+  "description": "실행하지 못한 승인의 까닭 코드와 닫기, 완료한 일의 범위 넓히기",
+  "pr_scope": "실행하지 못한 승인을 까닭 코드로 나눠 확인 API 로 닫게 하고, 완료한 일 API 가 before 로 7일씩 거슬러 읽으며 그만둔 승인과 실행하지 못한 승인을 담게 한다.",
+  "deferred": [
+    {
+      "what": "worktree 패키지의 대기와 진행 중 조립, GET /api/v1/work-tree, 완료한 맡긴 일 줄의 결과물 파일",
+      "why": "서버 PR1 이 한 PR 로 리뷰하기에 커서 설계 「PR 나누기」 가 허락한 대로 나눈다",
+      "after": "이 PR 머지"
+    },
+    {
+      "what": "비서의 매 실행 구역, MCP 도구 work_tree_list 와 work_tree_read, 기능 묶음 work-tree.json, 작업 과정 블록의 도구 문장",
+      "why": "작업 트리 조립이 있어야 구역과 도구가 읽을 것이 생긴다",
+      "after": "worktree 조립 PR 머지"
+    }
+  ],
+  "status": "in_progress",
+  "created_at": "2026-12-07",
+  "spec": "docs/features/agent/work-tree/spec.md",
+  "design": "docs/features/agent/work-tree/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": ["REQ7", "REQ10"],
+  "total_phases": 2,
+  "current_phase": 1,
+  "phases": [
+    {"number": 1, "file": "phase-01.md", "execution_profile": "standard", "requirements": ["REQ10"]},
+    {"number": 2, "file": "phase-02.md", "execution_profile": "standard", "requirements": ["REQ7", "REQ10"]}
+  ]
+}
