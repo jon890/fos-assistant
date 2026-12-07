@@ -17,6 +17,8 @@ import java.time.Instant;
  * @param total 큰 작업의 전체 하위 작업 수. 하위 작업이 둘 이상일 때만 찬다
  * @param dueAt 할 일의 기한. 없으면 null
  * @param refusal 사람이 확인하지 않은 실행하지 못한 승인의 까닭 코드. 그 승인 때문에 대기일 때만 찬다
+ * @param retry 그 승인을 다시 시도할 수 있다. 정책이 막은 것이 아니고 그 카드가 돌고 있지 않을 때 참이다. 단계 목록이 비는 승인 한 건에도 화면이 단추를 고르게 서버가
+ * 정한다
  */
 public record WorkTreeNow(
     @JsonProperty("wait") WorkTreeWait waitFor,
@@ -26,5 +28,6 @@ public record WorkTreeNow(
     Integer done,
     Integer total,
     Instant dueAt,
-    String refusal) {
+    String refusal,
+    boolean retry) {
 }

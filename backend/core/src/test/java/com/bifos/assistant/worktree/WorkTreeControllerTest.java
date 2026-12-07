@@ -48,12 +48,12 @@ class WorkTreeControllerTest {
         when(currentUser.require()).thenReturn(MEMBER);
         WorkTreeItem approval = new WorkTreeItem("approval:" + ACTION, WorkTreeKind.APPROVAL, WorkTreeColumn.WAITING, "메일 보내기", null,
             Instant.parse("2026-12-04T01:00:00Z"),
-            new WorkTreeNow(WorkTreeWait.APPROVAL, null, "메일 보내기", null, null, null, null, "not_executable"),
+            new WorkTreeNow(WorkTreeWait.APPROVAL, null, "메일 보내기", null, null, null, null, "not_executable", true),
             List.of(new WorkTreeStep(WorkTreeStepKind.APPROVAL, "a@example.com", null, "REJECTED", null, null, ACTION, "not_executable", true,
                 null, false)),
             new ChatPlace(ROOM, 41L, null, null), false, false, List.of());
         WorkTreeItem running = new WorkTreeItem("task:42", WorkTreeKind.TASK, WorkTreeColumn.RUNNING, null, null,
-            Instant.parse("2026-12-04T02:00:00Z"), new WorkTreeNow(null, null, null, null, 2, 5, null, null), List.of(), null, true, false,
+            Instant.parse("2026-12-04T02:00:00Z"), new WorkTreeNow(null, null, null, null, 2, 5, null, null, false), List.of(), null, true, false,
             List.of());
         when(service.of(MEMBER)).thenReturn(new WorkTreeView(List.of(approval), List.of(running)));
 
@@ -64,6 +64,7 @@ class WorkTreeControllerTest {
             .andExpect(jsonPath("$.waiting[0].column").value("WAITING"))
             .andExpect(jsonPath("$.waiting[0].now.wait").value("APPROVAL"))
             .andExpect(jsonPath("$.waiting[0].now.refusal").value("not_executable"))
+            .andExpect(jsonPath("$.waiting[0].now.retry").value(true))
             .andExpect(jsonPath("$.waiting[0].steps[0].actionId").value(ACTION.toString()))
             .andExpect(jsonPath("$.waiting[0].steps[0].retry").value(true))
             .andExpect(jsonPath("$.waiting[0].chat.conversationId").value(ROOM.toString()))

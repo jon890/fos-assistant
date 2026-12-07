@@ -191,11 +191,12 @@ final class WorkTreeItems {
             done = (int)view.subtasks().stream().filter(line -> !line.state().open()).count();
         }
         if (column == WorkTreeColumn.RUNNING) {
-            return new WorkTreeNow(null, null, null, view.progress(), done, total, null, null);
+            return new WorkTreeNow(null, null, null, view.progress(), done, total, null, null, false);
         }
         if (ended) {
             TaskCardRow refused = card.rows().stream().filter(TaskCardRow::pendingRefusal).findFirst().orElseThrow();
-            return new WorkTreeNow(WorkTreeWait.APPROVAL, null, rowTitle(refused.publicId()), null, done, total, null, refused.errorCode());
+            return new WorkTreeNow(WorkTreeWait.APPROVAL, null, rowTitle(refused.publicId()), null, done, total, null, refused.errorCode(),
+                retryable(refused));
         }
         String waitingLine = view.subtasks().stream()
             .filter(line -> line.state() == SubtaskLineState.NEEDS_ACTION)
@@ -206,7 +207,7 @@ final class WorkTreeItems {
         if (handoff != null) {
             WaitingApproval info = cardRows.get(handoff.publicId());
             return new WorkTreeNow(WorkTreeWait.HANDOFF, handoff.need().wire(),
-                waitingLine != null ? waitingLine : info == null ? null : info.pluginName(), null, done, total, null, null);
+                waitingLine != null ? waitingLine : info == null ? null : info.pluginName(), null, done, total, null, null, false);
         }
         TaskCardRow approval = card.rows().stream()
             .filter(row -> row.status() == ActionStatus.PENDING || row.status() == ActionStatus.UNKNOWN && row.acknowledgedAt() == null)
@@ -214,10 +215,10 @@ final class WorkTreeItems {
             .orElse(null);
         if (approval != null) {
             return new WorkTreeNow(WorkTreeWait.APPROVAL, null, waitingLine != null ? waitingLine : rowTitle(approval.publicId()), null, done,
-                total, null, null);
+                total, null, null, false);
         }
         String question = openAsks(view).stream().findFirst().map(ask -> ask.questions().getFirst().text()).orElse(null);
-        return new WorkTreeNow(WorkTreeWait.ASK, null, waitingLine != null ? waitingLine : question, null, done, total, null, null);
+        return new WorkTreeNow(WorkTreeWait.ASK, null, waitingLine != null ? waitingLine : question, null, done, total, null, null, false);
     }
 
 
@@ -301,10 +302,11 @@ final class WorkTreeItems {
             WaitingApproval handoff = group.stream().filter(WaitingApproval::openHandoff).findFirst().orElse(null);
             String refusal = group.stream().allMatch(row -> ConnectorAction.unexecuted(row.status(), row.errorCode())) ? first.errorCode() : null;
             now = handoff != null
-                ? new WorkTreeNow(WorkTreeWait.HANDOFF, handoff.need().wire(), handoff.pluginName(), null, null, null, null, null)
-                : new WorkTreeNow(WorkTreeWait.APPROVAL, null, first.title(), null, null, null, null, refusal);
+                ? new WorkTreeNow(WorkTreeWait.HANDOFF, handoff.need().wire(), handoff.pluginName(), null, null, null, null, null, false)
+                : new WorkTreeNow(WorkTreeWait.APPROVAL, null, first.title(), null, null, null, null, refusal,
+                    refusal != null && !ConnectorAction.POLICY_DENIED.equals(refusal));
         } else {
-            now = new WorkTreeNow(null, null, first.title(), null, null, null, null, null);
+            now = new WorkTreeNow(null, null, first.title(), null, null, null, null, null, false);
         }
         List<WorkTreeStep> steps = group.size() < 2 ? List.of() : group.stream()
             .sorted(Comparator.comparing(WaitingApproval::rowId))
@@ -324,14 +326,14 @@ final class WorkTreeItems {
     /** 승인 상태가 없는 넘기기 줄이다. 로그인 카드도 이 줄이다. 제목은 플러그인 이름이고 단계는 {@code now.need} 가 갖는다. */
     private WorkTreeItem handoff(WaitingApproval row, ConversationFact conversation) {
         return new WorkTreeItem("handoff:" + row.publicId(), WorkTreeKind.HANDOFF, WorkTreeColumn.WAITING, row.pluginName(), null,
-            row.handoffAt(), new WorkTreeNow(WorkTreeWait.HANDOFF, row.need().wire(), row.pluginName(), null, null, null, null, null),
+            row.handoffAt(), new WorkTreeNow(WorkTreeWait.HANDOFF, row.need().wire(), row.pluginName(), null, null, null, null, null, false),
             List.of(), place(conversation, row.originExecutionId()), elsewhere(conversation), false, List.of());
     }
 
 
     private WorkTreeItem followUp(FollowUpSnapshot followUp) {
         return new WorkTreeItem("follow-up:" + followUp.publicId(), WorkTreeKind.FOLLOW_UP, WorkTreeColumn.WAITING, followUp.title(), null,
-            followUp.updatedAt(), new WorkTreeNow(WorkTreeWait.FOLLOW_UP, null, null, null, null, null, followUp.dueAt(), null), List.of(),
+            followUp.updatedAt(), new WorkTreeNow(WorkTreeWait.FOLLOW_UP, null, null, null, null, null, followUp.dueAt(), null, false), List.of(),
             place(conversations.get(followUp.conversationId()), followUp.proposedByExecutionId()), false, false, List.of());
     }
 
@@ -344,7 +346,7 @@ final class WorkTreeItems {
                 null, false, null, false))
             .toList();
         return new WorkTreeItem("ask:" + ask.messageId(), WorkTreeKind.ASK, WorkTreeColumn.WAITING, title, null, ask.createdAt(),
-            new WorkTreeNow(WorkTreeWait.ASK, null, title, null, null, null, null, null), steps, place(room, ask.executionId()), false, false,
+            new WorkTreeNow(WorkTreeWait.ASK, null, title, null, null, null, null, null, false), steps, place(room, ask.executionId()), false, false,
             List.of());
     }
 

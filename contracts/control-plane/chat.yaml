@@ -3579,6 +3579,8 @@ components:
           nullable: true
     ChatPlace:
       type: object
+      nullable: true
+      description: 「대화에서 보기」 갈 곳이다. 갈 곳이 없으면(기본 대화 밖이거나 지운 대화) null 이다
       properties:
         conversationId:
           type: string

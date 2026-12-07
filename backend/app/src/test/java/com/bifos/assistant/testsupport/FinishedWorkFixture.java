@@ -240,6 +240,7 @@ public final class FinishedWorkFixture {
     public void cleanup() {
         for (Long userId : created) {
             jdbc.update("DELETE FROM work_log WHERE user_id = ?", userId);
+            jdbc.update("DELETE FROM notification WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM connector_action WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM result_delivery WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", userId);

@@ -10,6 +10,10 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.finishedwork.application.FinishedWorkService;
 import com.bifos.assistant.finishedwork.application.dto.FinishedItem;
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FinishedWorkFixture;
@@ -39,6 +43,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 작업 보드의 대기와 진행 중 열(docs/features/agent/work-tree/spec.md 의 REQ1, REQ2, REQ9, REQ10 서버 부분). 시계는 한국 시각 12월 4일 정오다.
@@ -75,6 +80,15 @@ class WorkTreeServiceTest {
 
     @Autowired
     FinishedWorkService finishedWork;
+
+    @Autowired
+    DelegatedSubtaskRepository subtasks;
+
+    @Autowired
+    DelegatedAsks asks;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     private FinishedWorkFixture fixture;
     private CurrentUser owner;
@@ -299,6 +313,96 @@ class WorkTreeServiceTest {
 
         assertThat(keys(service.of(owner))).isEmpty();
         assertThat(finishedWork.list(owner, null).items()).extracting(FinishedItem::key).contains("task:" + done.id());
+    }
+
+
+    @Test
+    @DisplayName("큰 작업은 하위 작업 하나가 질문을 기다리면 대기이고, 끝난 수와 전체 수, 하위 작업 줄마다 이름과 질문을 갖으며, 실행하지 못한 승인은 그 하위 작업이 끝났을 때만 다시 시도할 수 있다")
+    void workCard() {
+        AgentExecution answer = fixture.root(owner, agent, room, NOW.minusSeconds(7200), NOW.minusSeconds(7190), ExecutionStatus.SUCCEEDED);
+        DelegatedSubtask search = subtask(null, 0, answer, "검색", "SUCCEEDED");
+        // 질문을 올린 하위 작업은 사람 손 대기(PAUSED)다
+        DelegatedSubtask compare = subtask(search.id(), 1, answer, "비교", "PAUSED");
+        subtask(search.id(), 2, answer, "주문", "WAITING");
+        AgentExecution searchRun = run(answer, search, NOW.minusSeconds(7000), NOW.minusSeconds(6000), ExecutionStatus.SUCCEEDED);
+        AgentExecution compareRun = run(answer, compare, NOW.minusSeconds(5000), null, ExecutionStatus.RUNNING);
+        UUID doneRefusal = fixture.action(searchRun, "drive", "upload", "WRITE", "REJECTED", NOW.minusSeconds(6500), null);
+        fixture.refuse(doneRefusal, "not_executable", null);
+        UUID runningRefusal = fixture.action(compareRun, "drive", "rename", "WRITE", "REJECTED", NOW.minusSeconds(4500), null);
+        fixture.refuse(runningRefusal, "not_executable", null);
+        transactions.executeWithoutResult(status -> asks.open(compareRun.id(), AskContent.of(List.of(
+            new AskContent.Question("가게", "어디서 살까요?", "두 곳 값이 같아요", false, List.of(), null)))));
+
+        WorkTreeView view = service.of(owner);
+
+        assertThat(keys(view)).containsExactly("work:" + search.id());
+        WorkTreeItem work = view.waiting().getFirst();
+        assertThat(work.title()).isEqualTo("이사 준비");
+        assertThat(work.now().waitFor()).isEqualTo(WorkTreeWait.ASK);
+        assertThat(work.now().label()).isEqualTo("비교");
+        assertThat(work.now().done()).isEqualTo(1);
+        assertThat(work.now().total()).isEqualTo(3);
+        assertThat(work.steps()).extracting(WorkTreeStep::title, WorkTreeStep::actionId, WorkTreeStep::refusal, WorkTreeStep::retry,
+            WorkTreeStep::question)
+            .containsExactly(tuple("검색", doneRefusal, "not_executable", true, null),
+                tuple("비교", runningRefusal, "not_executable", false, "어디서 살까요?"),
+                tuple("주문", null, null, false, null));
+        assertThat(keys(view)).doesNotContain("approval:" + doneRefusal, "approval:" + runningRefusal);
+    }
+
+
+    @Test
+    @DisplayName("실행이 끝났어도 넘기기가 열린 카드 밖 승인은 대기의 넘기기이고 완료한 일에 없으며, 넘기기를 닫으면 대기에서 빠지고 완료한 일에 든다")
+    void succeededApprovalWithOpenHandoff() {
+        Conversation check = fixture.checkRun(owner, agent, NOW.minusSeconds(3600));
+        AgentExecution checkRun = fixture.root(owner, agent, check, NOW.minusSeconds(3600), NOW.minusSeconds(3590), ExecutionStatus.SUCCEEDED);
+        UUID paid = fixture.action(checkRun, "shop", "checkout", "WRITE", "SUCCEEDED", NOW.minusSeconds(3500), NOW.minusSeconds(3400));
+        fixture.handoffOn(paid, NOW.minusSeconds(3400), null);
+
+        WorkTreeView view = service.of(owner);
+
+        assertThat(keys(view)).containsExactly("approval:" + paid);
+        assertThat(view.waiting().getFirst().now().waitFor()).isEqualTo(WorkTreeWait.HANDOFF);
+        assertThat(view.waiting().getFirst().now().need()).isEqualTo("login");
+        assertThat(finishedWork.list(owner, null).items()).extracting(FinishedItem::key).doesNotContain("approval:" + paid);
+
+        fixture.handoffOn(paid, NOW.minusSeconds(3400), NOW.minusSeconds(60));
+
+        assertThat(keys(service.of(owner))).isEmpty();
+        assertThat(finishedWork.list(owner, null).items()).extracting(FinishedItem::key).contains("approval:" + paid);
+    }
+
+
+    @Test
+    @DisplayName("카드 밖 실행하지 못한 승인 한 건은 단계 목록이 비어도 now.retry 로 다시 시도 여부를 주고, 정책이 막은 것은 거짓이다")
+    void singleRefusalRetry() {
+        AgentExecution answer = fixture.root(owner, agent, room, NOW.minusSeconds(600), NOW.minusSeconds(590), ExecutionStatus.SUCCEEDED);
+        UUID lost = fixture.action(answer, "drive", "upload", "WRITE", "REJECTED", NOW.minusSeconds(500), null);
+        fixture.refuse(lost, "connection_changed", null);
+        UUID denied = fixture.action(answer, "drive", "delete", "WRITE", "REJECTED", NOW.minusSeconds(400), null);
+        fixture.refuse(denied, "policy_denied", null);
+
+        Map<String, WorkTreeItem> items = byKey(service.of(owner));
+
+        assertThat(items.get("approval:" + lost).steps()).isEmpty();
+        assertThat(items.get("approval:" + lost).now().retry()).isTrue();
+        assertThat(items.get("approval:" + denied).now().retry()).isFalse();
+    }
+
+
+    private DelegatedSubtask subtask(Long workId, int seq, AgentExecution origin, String name, String status) {
+        DelegatedSubtask line = subtasks.save(DelegatedSubtask.waiting(workId, seq, "work-tree-" + UUID.randomUUID(), owner.id(), room.id(),
+            origin.id(), null, agent.id(), name, name + " 해 줘", List.of(), "fos-" + UUID.randomUUID(), "이사 준비",
+            NOW.minusSeconds(7100)));
+        jdbc.update("UPDATE delegated_subtask SET work_id = ?, status = ? WHERE id = ?", workId == null ? line.id() : workId, status, line.id());
+        return line;
+    }
+
+
+    private AgentExecution run(AgentExecution origin, DelegatedSubtask line, Instant startedAt, Instant finishedAt, ExecutionStatus status) {
+        AgentExecution run = fixture.delegation(origin, agent, startedAt, finishedAt, status);
+        jdbc.update("UPDATE agent_execution SET subtask_id = ? WHERE id = ?", line.id(), run.id());
+        return run;
     }
 
 
