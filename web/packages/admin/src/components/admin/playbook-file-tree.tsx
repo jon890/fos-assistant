@@ -95,11 +95,25 @@ export function PlaybookFileTree({
   }));
   const [focused, setFocused] = useState(fileKey(selected));
   const [collapsed, setCollapsed] = useState(false);
+  const [previousSelection, setPreviousSelection] = useState(selected);
   const list = useRef<HTMLUListElement>(null);
+  const selectedKey = fileKey(selected);
+  if (selected !== previousSelection) {
+    // 정리 후보에서 고른 파일도 폴더 트리 안에서 바로 찾을 수 있게 펼친다.
+    let folder = selected.site;
+    const expanded = { ...open, [folder]: true };
+    for (const part of selected.path.split("/").slice(0, -1)) {
+      folder = `${folder}/${part}`;
+      expanded[folder] = true;
+    }
+    setPreviousSelection(selected);
+    setOpen(expanded);
+    setFocused(selectedKey);
+  }
   const rows = visibleRows(tree, open);
   const active = rows.some((row) => row.node.key === focused)
     ? focused
-    : (rows.find((row) => row.node.key === fileKey(selected))?.node.key ??
+    : (rows.find((row) => row.node.key === selectedKey)?.node.key ??
       rows[0]?.node.key);
 
   function focus(key: string | undefined) {
@@ -116,10 +130,7 @@ export function PlaybookFileTree({
 
   function choose(node: Node) {
     if (node.path === undefined) toggle(node);
-    else if (!blocked) {
-      onSelect({ site: node.site, path: node.path });
-      setOpen((current) => ({ ...current, [node.site]: true }));
-    }
+    else if (!blocked) onSelect({ site: node.site, path: node.path });
     setFocused(node.key);
   }
 
@@ -181,7 +192,7 @@ export function PlaybookFileTree({
               open={open}
               rows={rows}
               active={active}
-              selectedKey={fileKey(selected)}
+              selectedKey={selectedKey}
               blocked={blocked}
               proposalCounts={proposalCounts}
               onChoose={choose}

@@ -76,18 +76,53 @@ test("관리자가 공용 파일의 충돌을 확인한 뒤 저장하고 이전 
   }
 });
 
-test("일반 사용자는 공용 원문과 이력을 읽고 관리자 편집 경로는 거절된다", async ({ page, context }) => {
-  await setSession(context, { email: "member@example.com", name: "가족 사용자" });
+test("일반 사용자의 작업 지식과 이력에 공용 파일이 나오지 않고 관리자 경로도 거절된다", async ({ page, context, isolatedMember }) => {
+  const publicFile = await page.request.get(FILE);
+  expect(publicFile.ok()).toBeTruthy();
+  const { id } = await publicFile.json();
+  await setSession(context, isolatedMember);
   await page.goto("/memory?knowledge");
-  const group = page.getByRole("region", { name: "네이버 쇼핑", exact: true });
-  await group.getByRole("button", { name: /PLAYBOOK\.md/ }).click();
-  await expect(group.getByText(/지난 구매 찾기/)).toBeVisible();
-  await expect(group.getByRole("button", { name: "고치기" })).toHaveCount(0);
-  await expect(group.getByRole("button", { name: "지우기" })).toHaveCount(0);
-  await group.getByRole("button", { name: "이력 보기" }).click();
-  await expect(group.getByLabel("이전 버전")).toBeVisible();
+  await expect(page.getByText("남겨 둔 작업 요령이 없어요.")).toBeVisible();
+  expect((await page.request.get(`/api/task-knowledge/${id}/revisions`)).status()).toBe(404);
   expect((await page.request.get(FILE)).status()).toBe(403);
   expect((await page.request.get("/api/admin/task-knowledge/proposals")).status()).toBe(403);
+});
+
+test("공용 정리 후보에서 파일을 열고 원문을 그대로 두기로 확인한다", async ({ page }) => {
+  const original = await (await page.request.get(FILE)).json();
+  const sites = "/api/admin/task-knowledge/playbooks";
+  const review = /^\/api\/admin\/task-knowledge\/playbooks\/naver-shopping\/review$/;
+  let reviewed = false;
+  await page.route(`**${sites}/naver-shopping/review?*`, async (route) => {
+    const result = await route.fetch();
+    reviewed = result.ok();
+    await route.fulfill({ response: result });
+  });
+  await page.route(`**${sites}`, async (route) => {
+    const result = await route.fetch();
+    const options = (await result.json()) as Array<{ site: string; cleanupCandidates: unknown[] }>;
+    const json = options.map((site) => ({
+      ...site,
+      cleanupCandidates: !reviewed && site.site === "naver-shopping"
+        ? [{ path: "references/access.md", reasons: ["FAILED"] }]
+        : [],
+    }));
+    await route.fulfill({ response: result, json });
+  });
+  await page.goto("/admin/task-knowledge");
+  const folder = page.getByRole("treeitem", { name: /^네이버 쇼핑/ });
+  if ((await folder.getAttribute("aria-expanded")) === "true") await folder.click();
+  await expect(folder).toHaveAttribute("aria-expanded", "false");
+  const candidates = page.getByRole("region", { name: "정리 후보" });
+  await candidates.getByRole("button", { name: /references\/access\.md/ }).click();
+  await expect(folder.getByRole("treeitem", { name: /^access\.md/ })).toHaveAttribute("aria-selected", "true");
+  const editor = page.getByRole("textbox", { name: "Markdown 원문" });
+  await expect(editor).toHaveValue(original.content);
+  const kept = await clickAndWaitForResponse(page, page.getByRole("button", { name: "그대로 두기" }), "POST", review);
+  expect(kept.status()).toBe(204);
+  await expect(candidates).toHaveCount(0);
+  await expect(editor).toHaveValue(original.content);
+  expect((await (await page.request.get(FILE)).json()).revision).toBe(original.revision);
 });
 
 test("기억 화면에서 개인정보를 뺀 요령을 올리고 관리자가 대상 파일에 반영한다", async ({ page }, testInfo) => {
