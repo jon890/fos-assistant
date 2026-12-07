@@ -82,7 +82,7 @@ public class TaskProposalReviews {
                 throw invalid("막힘 제안은 파일 편집 없이 확인해 주세요.");
             }
         } else {
-            String path = currentPath(target, playbooks::find);
+            String path = currentPath(target, request.files() == null ? this::findSiteForEdit : playbooks::find);
             if (path == null) {
                 if (request.files() == null || request.path() != null || request.expectedRevision() != null || request.content() != null) {
                     throw invalid("새 사이트의 파일 원문을 함께 보내 주세요.");
@@ -105,6 +105,13 @@ public class TaskProposalReviews {
         // 개인 정보가 섞였을 수 있는 원문은 비우고 이력에도 쓰지 않는다.
         row.updateTaskProposal(target, MemoryStatus.ACCEPTED, "", clock.instant());
         return Optional.empty();
+    }
+
+
+    private Optional<PlaybookSite> findSiteForEdit(String site) {
+        // 편집이 공유하는 사이트 잠금 뒤에 파일을 처음 읽어 검증에도 최신 원문을 쓴다.
+        String mainKey = PlaybookFormat.documentKey(site, PlaybookFormat.MAIN);
+        return entries.lockPublicFile(mainKey).flatMap(main -> playbooks.find(site));
     }
 
 

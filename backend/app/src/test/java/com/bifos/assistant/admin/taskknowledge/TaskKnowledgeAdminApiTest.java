@@ -1,20 +1,33 @@
 package com.bifos.assistant.admin.taskknowledge;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 import com.bifos.assistant.memory.application.MemoryTextMigration;
 import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.TaskProposal;
 import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.memory.taskknowledge.application.PlaybookExecutionReads;
+import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybookEdits;
+import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
+import com.bifos.assistant.memory.taskknowledge.application.TaskProposalReviews;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookExecutionRead;
+import com.bifos.assistant.memory.taskknowledge.application.dto.TaskProposalAcceptance;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
+import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestPlaybookData;
 import com.bifos.assistant.user.domain.AppUser;
@@ -26,6 +39,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -34,12 +48,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -79,6 +95,18 @@ class TaskKnowledgeAdminApiTest {
 
     @Autowired
     MemoryRepository memories;
+
+    @Autowired
+    MemoryRevisionRepository revisions;
+
+    @Autowired
+    TaskKnowledgeRepository taskKnowledge;
+
+    @Autowired
+    ServicePlaybookEdits edits;
+
+    @Autowired
+    Clock clock;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private AppUser admin;
@@ -312,6 +340,54 @@ class TaskKnowledgeAdminApiTest {
                 .map(item -> item.path("content").asString())).containsExactlyInAnyOrderElementsOf(files.values());
         } finally {
             jdbc.update("delete from memory where id in (?, ?, ?) or (scope = 'SERVICE' and document_key like 'example-org--file--%')", id, blockId, tip);
+        }
+    }
+
+
+    @Test
+    @DisplayName("새 사이트 제안을 기존 파일에 반영할 때 먼저 저장된 다른 파일의 중복 절을 거절한다")
+    void validatesLatestSiblingFileWhenAcceptingNewSiteProposal() {
+        String site = "naver-shopping";
+        String siblingPath = "references/access.md";
+        var main = edits.read(site, PlaybookFormat.MAIN).file();
+        var sibling = edits.read(site, siblingPath).file();
+        var proposal = new TaskProposal(TaskProposal.Kind.NEW_PLAYBOOK,
+            site, null, "pending-section", List.of("c".repeat(64)), null, false);
+        long id = memories.save(Memory.proposedForService(proposal, "메뉴를 열어 확인한다.", "d".repeat(64), clock.instant())).id();
+        String duplicateSection = "\n## 다시 확인 {#concurrent-step}\n화면을 다시 열어 확인한다.\n";
+
+        var precedingEdit = new TransactionTemplate(transactions.getTransactionManager());
+        precedingEdit.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        var racingEntries = mock(TaskKnowledgeRepository.class, delegatesTo(taskKnowledge));
+        var wroteSibling = new AtomicBoolean();
+        String mainKey = PlaybookFormat.documentKey(site, PlaybookFormat.MAIN);
+        doAnswer(invocation -> {
+            // 제안 반영이 사이트 잠금을 얻기 직전에 다른 관리자의 편집을 커밋한다.
+            if (wroteSibling.compareAndSet(false, true)) {
+                precedingEdit.executeWithoutResult(status -> assertThat(edits.save(other.id(), site, siblingPath,
+                    sibling.revision(), sibling.content() + duplicateSection).conflict()).isFalse());
+            }
+            return taskKnowledge.lockPublicFile(mainKey);
+        }).when(racingEntries).lockPublicFile(mainKey);
+        var racingEdits = new ServicePlaybookEdits(racingEntries, memories, revisions, users, clock);
+        var reviews = new TaskProposalReviews(racingEntries, racingEdits, new ServicePlaybooks(racingEntries), transactions, clock);
+        var acceptance = new TaskProposalAcceptance(1, PlaybookFormat.MAIN, main.revision(), main.content() + duplicateSection, null);
+
+        try {
+            assertThatThrownBy(() -> reviews.accept(admin.id(), id, acceptance)).isInstanceOfSatisfying(ApiException.class, error -> {
+                assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+                assertThat(error.getMessage()).contains("concurrent-step");
+            });
+            assertThat(wroteSibling).isTrue();
+            assertThat(edits.read(site, siblingPath).file().content()).endsWith(duplicateSection);
+            assertThat(edits.read(site, PlaybookFormat.MAIN).file().revision()).isEqualTo(main.revision());
+            assertThat(memories.findById(id)).hasValueSatisfying(row -> assertThat(row.status()).isEqualTo(MemoryStatus.PROPOSED));
+        } finally {
+            jdbc.update("delete from memory_revision where memory_id = ? and revision >= ?", main.id(), main.revision());
+            jdbc.update("delete from memory_revision where memory_id = ? and revision >= ?", sibling.id(), sibling.revision());
+            jdbc.update("update memory set content = ?, revision = ? where id = ?", main.content(), main.revision(), main.id());
+            jdbc.update("update memory set content = ?, revision = ? where id = ?", sibling.content(), sibling.revision(), sibling.id());
+            jdbc.update("delete from memory where id = ?", id);
         }
     }
 
