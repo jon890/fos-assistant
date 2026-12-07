@@ -93,8 +93,15 @@ test("상품 고르기 카드 도구는 담당이 고른 값 pick 을 선택 칸
     "reason",
     "seller_url",
   ]);
-  expect(properties.pick.properties.reason.enum).toEqual(["delegated", "single"]);
-  expect(properties.pick.required.sort()).toEqual(["quantity", "reason", "seller_url"]);
+  expect(properties.pick.properties.reason.enum).toEqual([
+    "delegated",
+    "single",
+  ]);
+  expect(properties.pick.required.sort()).toEqual([
+    "quantity",
+    "reason",
+    "seller_url",
+  ]);
 });
 
 test("도구 오류는 코드만 싣고 중계 주소를 싣지 않는다", async () => {

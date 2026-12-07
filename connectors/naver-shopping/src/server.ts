@@ -150,7 +150,9 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
         pick: z
           .object({
             seller_url: z.string().max(URL_MAX),
-            options: z.record(z.string().max(200), z.string().max(200)).optional(),
+            options: z
+              .record(z.string().max(200), z.string().max(200))
+              .optional(),
             quantity: z.number().int().min(1).max(QUANTITY_MAX),
             reason: z.enum(["delegated", "single"]),
           })
