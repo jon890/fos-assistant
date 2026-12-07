@@ -48,7 +48,7 @@ class FinishedWorkControllerTest {
             LocalDate.parse("2026-12-04"), true, List.of(
                 new FinishedItem("task:42", FinishedKind.TASK, FinishedState.DONE, Instant.parse("2026-12-04T01:00:00Z"),
                     LocalDate.parse("2026-12-04"), null, new AgentLabel("shop", "쇼핑 도우미", null, null),
-                    FinishedDetail.task("찾았어요.", null, List.of()), new ChatPlace(ROOM, 41L, null, "task:42")))));
+                    FinishedDetail.task("찾았어요.", null, List.of()), new ChatPlace(ROOM, 41L, null, "task:42"), List.of()))));
 
         mvc.perform(get("/api/v1/finished-work"))
             .andExpect(status().isOk())

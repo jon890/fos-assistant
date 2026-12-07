@@ -25,6 +25,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.artifact.application.ArtifactService;
 import com.bifos.assistant.chat.turn.application.AskFormat;
+import com.bifos.assistant.chat.turn.application.dto.TaskStepsGuide;
 import com.bifos.assistant.chat.turn.application.dto.ActivityUse;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -439,10 +440,11 @@ class ChatServiceTest {
                     artifactService.agentPreamble(conversations
                         .findById(turn.conversationId())
                         .orElseThrow(), false) + "오늘 저녁 뭐 먹을까?");
-            // Memory 가 없어도 묻는 형식 안내는 늘 붙는다.
+            // Memory 가 없어도 묻는 형식 안내와 단계가 붙은 부탁의 안내는 늘 붙는다(맡길 일 설계 「시작 글과 비서의 지시」).
             assertThat(command.instructions())
                 .contains("GFM", "| --- | --- |")
-                .endsWith(AskFormat.GUIDE + "\n\n" + new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line());
+                .endsWith(AskFormat.GUIDE + "\n\n" + TaskStepsGuide.GUIDE + "\n\n"
+                    + new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line());
             // 새 대화도 Control Plane 이 정한 session 으로 첫 turn 을 보낸다.
             assertThat(command.sessionId()).startsWith("fos-");
         });
@@ -492,7 +494,8 @@ class ChatServiceTest {
         ChatTurn turn = chat.send(dad, null, "저녁 메뉴", "dad");
 
         String instructions = stub().received().getFirst().instructions();
-        String turnOnly = "\n\n" + AskFormat.GUIDE + "\n\n" + new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line();
+        String turnOnly = "\n\n" + AskFormat.GUIDE + "\n\n" + TaskStepsGuide.GUIDE + "\n\n"
+            + new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line();
         assertThat(instructions).contains("국수는 맵지 않게 먹는다").endsWith(turnOnly);
         // 실행 기록은 공통 지침과 Memory를 세고, turn 전용 지침은 제외한다.
         assertThat(executions.findById(turn.executionId()).orElseThrow().contextChars())
@@ -560,7 +563,7 @@ class ChatServiceTest {
 
 
     @Test
-    @DisplayName("예약 작업 turn 은 최신 정보와 출처 절과 날짜 줄을 받지 않는다")
+    @DisplayName("예약 작업 turn 은 최신 정보와 출처 절과 날짜 줄, 단계가 붙은 부탁의 안내를 받지 않는다")
     void excludesSearchInstructionsAndDateFromScheduledTurn() {
         CurrentUser dad = member("dad@example.com", "dad");
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
@@ -571,7 +574,7 @@ class ChatServiceTest {
 
         assertThat(stub().received().getLast().instructions())
             .contains("GFM", "memory_remember", TurnIntent.SCHEDULED_INSTRUCTION)
-            .doesNotContain("# 최신 정보와 출처", "오늘은 ");
+            .doesNotContain("# 최신 정보와 출처", "오늘은 ", TaskStepsGuide.GUIDE);
     }
 
 

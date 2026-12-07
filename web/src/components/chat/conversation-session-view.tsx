@@ -4,7 +4,6 @@ import { useReplyTarget } from "./use-reply-target";
 import { Composer } from "./composer";
 import { ConversationHeader } from "./conversation-header";
 import { StartScreenHeader, StarterPrompts } from "./start-screen";
-import { PendingQueueView } from "./pending-queue";
 import { queuedListProps } from "./queued-list-props";
 import { MessageList } from "./message-list";
 import { ActivityPanel } from "./activity/activity-panel";
@@ -70,6 +69,7 @@ export function ConversationSessionView({
   answerCard,
   cancelPendingMessage,
   releasePendingMessages,
+  steerPendingNow,
   retryQuestion,
   retryDeliveryTurn,
   stop,
@@ -94,12 +94,14 @@ export function ConversationSessionView({
   const settling = conversationId !== null && messagesLoading;
   const changeVersion = (slotId: number, index: number) =>
     setSelectedVersions((previous) => ({ ...previous, [slotId]: index }));
-  const { queued, boxRelease } = queuedListProps({
+  const queued = queuedListProps({
     pending,
     busy: pendingBusy,
     readOnly,
+    running: sending,
     onCancel: (pendingId) => void cancelPendingMessage(pendingId),
     onRelease: () => void releasePendingMessages(),
+    onSteerNow: (pendingId) => void steerPendingNow(pendingId),
   });
   const todo = useConversationTodo({
     conversationId,
@@ -279,13 +281,6 @@ export function ConversationSessionView({
             </div>
           ) : null}
 
-          {/* steer 글만 그린다. 읽기 전용 대화의 대기 글은 보이고 취소할 수 있게 두고, 보내기는 서버가 거절하므로 그리지 않는다. */}
-          <PendingQueueView
-            queue={pending.queue}
-            onCancel={queued.onCancel}
-            onRelease={boxRelease}
-            busy={pendingBusy}
-          />
           {readOnly ? (
             <>
               <Notice className="mx-auto mb-2 w-full max-w-3xl">

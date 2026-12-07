@@ -11,12 +11,14 @@ import com.bifos.assistant.chat.reply.domain.AskAnswers;
 import com.bifos.assistant.chat.reply.domain.AskAnswers.AskState;
 import com.bifos.assistant.chat.reply.domain.AskAnswers.Bubble;
 import com.bifos.assistant.chat.reply.domain.AskAnswers.Line;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -66,9 +68,25 @@ public class OpenAsks {
             }
             ChatMessage answer = byId.get(state.messageId());
             open.add(new OpenAsk(answer.id(), answer.executionId(), answer.createdAt(), place(state),
-                firstOpen(state), state.nextQuestionId()));
+                firstOpen(state), state.nextQuestionId(), openQuestions(state)));
         }
         return open;
+    }
+
+
+    /**
+     * 그 대화에서 그 시각 이후에 저장된 답 가운데 카드를 하나라도 답하지 않은 것이다. 작업 보드의 대기 열이 기본 대화의 최근 24시간 답을 읽는다
+     * (docs/features/agent/work-tree/design.md 의 「답의 선택 카드」). 답 번호 순이다.
+     */
+    @Transactional(readOnly = true)
+    public List<OpenAsk> since(Long conversationId, Instant since) {
+        List<Long> executionIds = messages.findByConversationIdAndRoleAndCreatedAtGreaterThanEqualOrderByIdAsc(conversationId,
+            MessageRole.ASSISTANT, since).stream()
+            .map(ChatMessage::executionId)
+            .filter(Objects::nonNull)
+            .distinct()
+            .toList();
+        return of(conversationId, executionIds).stream().filter(ask -> !ask.createdAt().isBefore(since)).toList();
     }
 
 
@@ -93,6 +111,18 @@ public class OpenAsks {
                 .toList();
         return new Line(message.id(), message.role(), message::content, message.steerState() != null,
             message.reply() == null ? null : message.reply().messageId(), bubbles);
+    }
+
+
+    /** 답하지 않은 카드의 질문이다. */
+    private static List<Question> openQuestions(AskState state) {
+        List<Question> found = new ArrayList<>();
+        for (int index = 0; index < state.asks().size(); index++) {
+            if (!state.answered().get(index)) {
+                found.addAll(state.asks().get(index).questions());
+            }
+        }
+        return found;
     }
 
 

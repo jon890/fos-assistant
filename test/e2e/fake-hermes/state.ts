@@ -26,6 +26,8 @@ export function createFakeHermesState(
     model?: string; provider?: string; observation?: ChildUsageObservation }>();
   /** 대시보드로 만든 profile 과 그 profile 의 `.env` 다. */
   const profiles = new Map<string, Record<string, string>>();
+  /** 판정 틀(`kind: judge`)로 만든 profile 이다. 준비 확인이 참으로 답한다. */
+  const judgeProfiles = new Set<string>();
   const apiServerToolsets = new Map(
     Object.entries(initialApiServerToolsets).map(([profile, toolsets]) => [profile, [...toolsets]]),
   );
@@ -70,6 +72,8 @@ export function createFakeHermesState(
   let heldRunReady: Promise<void> | undefined;
   /** steer 로 받은 글을 받은 순서대로 남긴다. 검사가 요청 본문을 본다. */
   const steerInputs: { runId: string; input: string }[] = [];
+  /** 판정 profile 실행이 받은 판단 입력이다. */
+  const judgeInputs: string[] = [];
   /** 사건 스트림이 한 번이라도 열린 run 과, 열리기를 기다리는 쪽이다. */
   const eventsOpened = new Set<string>();
   const eventsWaiters = new Map<string, (() => void)[]>();
@@ -143,6 +147,8 @@ export function createFakeHermesState(
     resolvedRuns,
     eventsWaiters,
     steerInputs,
+    judgeInputs,
+    judgeProfiles,
     longActivityGate: longActivityGate as (() => void) | undefined,
     holdNextSoul,
     heldSoul: heldSoul as { response: ServerResponse; payload: unknown } | undefined,

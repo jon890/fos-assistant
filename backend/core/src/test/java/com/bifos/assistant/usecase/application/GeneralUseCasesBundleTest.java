@@ -15,12 +15,13 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 플러그인이 필요 없는 사용 사례와 그 품질 묶음({@code single-chat-ui})이 어긋나지 않는지 본다(docs/features/chat/single-chat-ui/design.md 의
- * 「검증 전략」). 사례 글이 바뀌면 문항도 바뀌어야 한다. 묶음 파일의 형식은 {@code EvalBundlesTest} 가 본다.
+ * 「검증 전략」). 사례 글이 바뀌면 문항도 바뀌어야 한다. 사례 글은 목표만 담아 비서가 조건을 물을 수 있으므로 문항은 둘째 차례로 조건을 줄 수
+ * 있다(docs/features/agent/task-catalog/spec.md 의 DECISION3). 묶음 파일의 형식은 {@code EvalBundlesTest} 가 본다.
  */
 class GeneralUseCasesBundleTest {
 
     @Test
-    @DisplayName("플러그인이 필요 없는 사례마다 같은 글을 보내는 문항이 묶음에 있고, 묶음에는 사례 밖 문항이 없다")
+    @DisplayName("플러그인이 필요 없는 사례마다 첫 차례에 같은 글을 보내는 문항이 묶음에 있고, 묶음에는 사례 밖 문항이 없다")
     void bundleHasOneQuestionPerGeneralUseCase() throws IOException {
         List<UseCaseCard> cases = UseCases.loadGeneral();
         JsonNode bundle;
@@ -31,7 +32,7 @@ class GeneralUseCasesBundleTest {
         List<String> texts = new ArrayList<>();
         for (JsonNode question : bundle.get("questions")) {
             ids.add(question.get("id").asString());
-            assertThat(question.get("turns")).hasSize(1);
+            assertThat(question.get("turns").size()).isBetween(1, 2);
             texts.add(question.get("turns").get(0).get("text").asString());
         }
 

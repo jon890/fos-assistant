@@ -1,5 +1,6 @@
 import { describeError } from "../error-message.ts";
 import { formatDuration, subagentLabel } from "../../lib/format.ts";
+import { intentJudgmentLine } from "../../lib/intent-judgment.ts";
 import {
   isReadableDetail,
   toolLabel,
@@ -28,6 +29,7 @@ export type MergedEventRow =
       usageStatus: "WAITING" | "RECORDED" | "UNCONFIRMED" | null;
     }
   | { kind: "error"; key: number; detail: string | null }
+  | { kind: "judged"; key: number; detail: string | null }
   | { kind: "cancelled"; key: number };
 
 /**
@@ -60,6 +62,17 @@ export function ExecutionEventRow({
         data-testid="execution-event-row"
       >
         {failureText(row.detail, isAdmin)}
+      </li>
+    );
+  }
+  if (row.kind === "judged") {
+    return (
+      <li
+        className="truncate text-sm text-muted-foreground"
+        data-testid="execution-event-row"
+        data-kind="judged"
+      >
+        {intentJudgmentLine(row.detail)}
       </li>
     );
   }

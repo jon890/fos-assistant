@@ -14,6 +14,8 @@ public enum RevisitState {
     RUNNING,
     /** 만료된 승인 뒤 같은 일에 새 판정 줄이 생겼다. */
     EXPIRED_CONTINUED,
+    /** 다시 시키려고 놓은 넘기기 뒤 같은 일에 새 판정 줄이 생겼다. 다른 길로 이어 갔다(맡길 일 설계 「이어 하기(PR3)」). */
+    RELEASED_CONTINUED,
     /** 열린 넘기기 뒤 같은 일에서 같은 플러그인의 승인한 쓰기가 성공했다. 그 일은 넘기기를 지나 끝났다. */
     LATER_SUCCEEDED,
     /** 선택 카드나 질문에 답했거나 입력창의 답으로 이어졌다. */

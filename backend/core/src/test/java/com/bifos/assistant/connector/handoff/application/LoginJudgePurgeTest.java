@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HermesSessionFilesClient;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunLookup;
@@ -23,6 +24,7 @@ import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -43,7 +45,9 @@ class LoginJudgePurgeTest {
     private final AgentRuntimes runtimes = mock(AgentRuntimes.class);
     private final AgentRuntime runtime = mock(AgentRuntime.class);
     private final HermesSessionFilesClient files = mock(HermesSessionFilesClient.class);
-    private final LoginJudgePurge purge = new LoginJudgePurge(judges, executions, agents, runtimes, files, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final HermesProperties hermes = new HermesProperties("/keys", "https://hermes-dashboard.example.com", "token", "http://hermes",
+        Duration.ofMillis(10), Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1));
+    private final LoginJudgePurge purge = new LoginJudgePurge(judges, executions, agents, runtimes, files, hermes, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AgentExecution execution = mock(AgentExecution.class);
     private final Agent agent = mock(Agent.class);
 
@@ -122,5 +126,29 @@ class LoginJudgePurgeTest {
         purge.sweep();
 
         verify(judges).markPurged(90L);
+    }
+
+
+    @Test
+    @DisplayName("에이전트 없는 답 중 글 판단 줄은 그 줄의 판정 profile 에서 session 과 기록 파일을 지운다")
+    void sweepPurgesAgentlessMidTurnJudgeRows() {
+        AgentExecution judged = mock(AgentExecution.class);
+        RuntimeTarget judgeTarget = new RuntimeTarget(RuntimeKind.HERMES, "http://hermes/p/fos-mid-turn-judge", "fos-mid-turn-judge");
+        AgentRuntime judgeRuntime = mock(AgentRuntime.class);
+        when(judged.id()).thenReturn(91L);
+        when(judged.agentId()).thenReturn(null);
+        when(judged.hermesSessionId()).thenReturn("mid-turn-judge-x");
+        when(judged.runtime()).thenReturn(RuntimeKind.HERMES);
+        when(judged.profileName()).thenReturn("fos-mid-turn-judge");
+        when(runtimes.of(judgeTarget)).thenReturn(judgeRuntime);
+        when(judges.unpurged(eq(NOW.minus(LoginJudgePurge.SETTLE)), anyInt())).thenReturn(List.of(91L));
+        when(executions.findById(91L)).thenReturn(Optional.of(judged));
+        when(files.delete("fos-mid-turn-judge", "mid-turn-judge-x")).thenReturn(true);
+
+        purge.sweep();
+
+        verify(judgeRuntime).deleteSession(judgeTarget, "mid-turn-judge-x");
+        verify(judges).markPurged(91L);
+        verify(agents, never()).findById(null);
     }
 }

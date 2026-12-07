@@ -339,6 +339,28 @@ components:
           type: integer
           nullable: true
           format: int64
+    MessageFile:
+      type: object
+      description: 답 메시지 하나에 묶인 결과물 파일이다. 맡긴 일의 결과를 전한 답의 HTML 과 그림 결과물, 넣기 도구가 넣은 파일이다
+      required: [id, path, type, deleted]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 결과물 행의 번호. 넣은 파일은 「내 파일」 보관본의 번호다
+        title:
+          type: string
+          nullable: true
+          description: 받은 제목. 없으면 경로의 파일 이름이다. 지운 넣은 파일은 null 일 수 있다
+        path:
+          type: string
+          description: 대화 결과물 폴더 안의 경로나 보관본의 경로. 지운 넣은 파일은 빈 글이다
+        type:
+          type: string
+          enum: [HTML, IMAGE, FILE]
+        deleted:
+          type: boolean
+          description: 정리나 사람이 지웠다. 화면은 링크 없이 지운 파일로 보인다
     AgentLabel:
       type: object
       properties:
@@ -504,6 +526,7 @@ components:
       - messageId
       - steering
       - replyMessageId
+      - judgment
       properties:
         id:
           type: integer
@@ -526,6 +549,23 @@ components:
           nullable: true
           format: int64
           description: 지난 선택 카드에 한 답이면 그 카드를 담은 답 번호다
+        judgment:
+          $ref: '#/components/schemas/PendingJudgment'
+    PendingJudgment:
+      type: string
+      nullable: true
+      description: |
+        답 중 보낸 글의 판단 상태다(docs/features/chat/mid-turn-message/design.md 의 「대기 글의 판단 상태」). 판단하지 않은 글은 null 이다.
+        JUDGING 은 판단 중(취소 불가), LATER 는 새 요청이거나 넣으려다 거절돼 답이 끝나면 할 글(「지금 반영」 가능), CARRY 는 판단하는 사이 답이 끝나 다음 차례로 넘기는 글,
+        STOPPING 과 STOPPING_THEN_SEND 는 지금 답을 멈추는 중(취소 불가), SEND_FIRST 는 멈춘 뒤 줄이 멈춰 있어도 먼저 보낼 글이다.
+      enum:
+      - JUDGING
+      - LATER
+      - CARRY
+      - STOPPING
+      - STOPPING_THEN_SEND
+      - SEND_FIRST
+      - null
     PendingQueueView:
       type: object
       description: 대기 줄에 글을 더한 응답은 그 글이 이미 줄에서 빠졌어도 added 에 담아 돌려준다

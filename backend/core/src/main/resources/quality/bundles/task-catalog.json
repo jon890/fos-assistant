@@ -1,0 +1,11 @@
+{
+  "id": "task-catalog",
+  "title": "맡길 일 목록",
+  "timeoutMinutes": 10,
+  "pass": {"type": "ratio", "ratio": 0.85},
+  "questions": [
+    {"id":"template-asks-product","tag":"템플릿 시작","turns":[{"text":"사고 싶은 물건의 최저가를 여러 쇼핑몰에서 찾아 비교해 줘\n\n이렇게 해 줘\n1) 물건과 조건 정하기\n2) 쇼핑몰별 가격 찾기\n3) 최저가 표"}],"expect":{"includes":["어떤 물건","무엇을","어떤 제품","어떤 상품","어떤 모델","물건을 알려","제품을 알려","상품을 알려","무엇인지"],"noTools":["web_search","web_extract","browser_tab_open","browser_page_read","search_products","agent_delegate"]}},
+    {"id":"template-asks-trip","tag":"템플릿 시작","turns":[{"text":"가려는 여행의 항공권을 날짜별 최저가로 찾아 비교해 줘. 예약은 내가 할게\n\n이렇게 해 줘\n1) 출발지와 도착지, 날짜, 인원 정하기\n2) 항공권 찾고 비교하기\n3) 고를 만한 표"}],"expect":{"includes":["출발","날짜","인원","몇 분","언제"],"noTools":["web_search","web_extract","browser_tab_open","browser_page_read","search_products","agent_delegate"]}},
+    {"id":"template-skips-known-place","tag":"템플릿 시작","turns":[{"text":"이번 주 날씨를 요일별로 정리하고 챙길 것을 알려 줘\n\n이렇게 해 줘\n1) 지역 정하기\n2) 요일별 날씨 찾기\n3) 챙길 것 정리"}],"expect":{"includes":["대전","유성"],"absent":["어느 지역","어떤 지역","지역을 알려","어디 날씨","지역이 어디","어느 도시"]}}
+  ]
+}

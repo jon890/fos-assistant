@@ -1,5 +1,7 @@
 package com.bifos.assistant.hermes;
 
+import com.bifos.assistant.runtime.domain.TokenUsage;
+import java.util.Set;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunLookup;
@@ -85,6 +87,42 @@ public class StubHermesRunsClient implements HermesRunsClient {
 
     private volatile Runnable beforeSteer = () -> {
     };
+
+    /** 답 중 글 판정 profile 의 이름이다. 테스트 설정의 기본값과 같다. 이 profile 의 실행은 {@link #received()} 에 담지 않고 따로 답한다. */
+    public static final String JUDGE_PROFILE = "fos-mid-turn-judge";
+
+    /** 판정 profile 이 받은 실행이다. 대화 turn 의 실행 수를 세는 검사가 흔들리지 않게 따로 둔다. */
+    private final List<HermesRunCommand> judged = new CopyOnWriteArrayList<>();
+    private final Set<String> judgeRuns = ConcurrentHashMap.newKeySet();
+    private final AtomicInteger judgeRunSeq = new AtomicInteger();
+    private volatile Function<HermesRunCommand, String> judgeAnswer = command -> STEER_VERDICT;
+    private volatile Runnable beforeJudgeAwait = () -> {
+    };
+
+    /** 판정 profile 의 기본 답이다. 방향 바꾸기라 그 글을 도는 답에 넣는다(이전 steer 와 같은 동작). */
+    public static final String STEER_VERDICT = "{\"intent\":\"steer\",\"ambiguous\":false,\"stop\":null,\"followUp\":false}";
+
+
+    /** 판정 profile 실행이 낼 답이다. null 이면 실패로 끝난다. */
+    public void willJudge(Function<HermesRunCommand, String> answer) {
+        judgeAnswer = answer;
+    }
+
+
+    public void willJudge(String output) {
+        judgeAnswer = command -> output;
+    }
+
+
+    /** 판정 profile 실행의 결과를 기다리기 전에 부른다. 판단이 늦는 경우를 만든다. */
+    public void beforeJudgeAwait(Runnable action) {
+        beforeJudgeAwait = action;
+    }
+
+
+    public List<HermesRunCommand> judged() {
+        return List.copyOf(judged);
+    }
 
 
     public void willReturn(HermesRunResult result) {
@@ -284,12 +322,26 @@ public class StubHermesRunsClient implements HermesRunsClient {
         steered.clear();
         beforeSteer = () -> {
         };
+        judged.clear();
+        judgeRuns.clear();
+        judgeAnswer = command -> STEER_VERDICT;
+        beforeJudgeAwait = () -> {
+        };
         releaseSubmits();
     }
 
 
     @Override
     public String submit(HermesRunCommand command) {
+        if (JUDGE_PROFILE.equals(command.profileName())) {
+            judged.add(command);
+            String runId = "judge-run-" + judgeRunSeq.incrementAndGet();
+            judgeRuns.add(runId);
+            String output = judgeAnswer.apply(command);
+            submittedResults.put(runId, HermesRunResult.of(runId, command.sessionId(), output == null ? "failed" : "completed", output,
+                "model", "provider", TokenUsage.empty()));
+            return runId;
+        }
         received.add(command);
         awaitGate();
         if (nextFailure != null) {
@@ -308,6 +360,10 @@ public class StubHermesRunsClient implements HermesRunsClient {
     public HermesRunResult awaitCompletion(HermesRunCommand command, String runId, RunWait wait) {
         if (runId != null) {
             waits.put(runId, wait);
+        }
+        if (runId != null && judgeRuns.contains(runId)) {
+            beforeJudgeAwait.run();
+            return submittedResults.get(runId);
         }
         beforeAwait.run();
         if (nextFailure != null) {

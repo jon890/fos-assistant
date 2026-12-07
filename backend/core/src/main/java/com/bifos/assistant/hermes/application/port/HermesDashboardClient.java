@@ -1,5 +1,7 @@
 package com.bifos.assistant.hermes.application.port;
 
+import java.util.Optional;
+
 import com.bifos.assistant.hermes.application.dto.SoulDocument;
 
 /**
@@ -22,6 +24,21 @@ public interface HermesDashboardClient {
      * <p>번들 스킬도 심지 않는다. 그 profile 이 쓰는 스킬은 따로 붙인다.
      */
     void createProfile(String name);
+
+
+    /**
+     * 답 중 글 판정 전용 profile 을 만든다. 대시보드 plugin 이 에이전트 틀 대신 판정 틀(도구, 기억, MCP 없음)을 쓰고, 같은 요청 안에서 도구가
+     * 비었는지 확인한다(mid-turn-message 설계 「판정 profile」). 확인이 실패하면 plugin 이 지우고 오류로 끝난다.
+     */
+    void createJudgeProfile(String name);
+
+
+    /**
+     * 그 profile 이 판정 profile 조건(도구, 기억, MCP, 대체 provider 없음)을 지키는지다.
+     *
+     * @return 없는 profile 이면 빈 값
+     */
+    Optional<Boolean> judgeReadiness(String name);
 
 
     /** 그 profile 의 {@code .env} 에 값 하나를 쓴다. */

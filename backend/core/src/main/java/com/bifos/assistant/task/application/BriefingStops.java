@@ -26,13 +26,13 @@ import com.bifos.assistant.task.application.BriefingStopTypes.Found;
 import com.bifos.assistant.task.application.BriefingStopTypes.Picked;
 import com.bifos.assistant.task.application.BriefingStopTypes.Verdict;
 import com.bifos.assistant.task.application.BriefingStopTypes.WorkRun;
+import com.bifos.assistant.task.application.dto.OpenFilter;
 import com.bifos.assistant.task.application.dto.Revisit;
 import com.bifos.assistant.task.application.dto.RevisitState;
 import com.bifos.assistant.task.infra.BriefingStopQueries;
 import com.bifos.assistant.task.infra.StopActionRow;
 import com.bifos.assistant.task.infra.ToolStartRow;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -70,7 +70,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class BriefingStops {
 
-    private static final int NAME_LIMIT = 30;
     private static final Duration RECORDED_MARGIN = Duration.ofDays(1);
     private static final String ACTION = "action:";
 
@@ -95,16 +94,41 @@ public class BriefingStops {
         Instant since = now.minus(window);
         Scan scan = new Scan(owner, since);
         List<Picked> picked = read.execute(status -> scan.pick(since.minus(RECORDED_MARGIN)));
-        scan.verdicts.forEach(verdict -> log.info("브리핑 멈춘 일 후보 userId={} key={} work={} result={}",
-            owner.id(), verdict.key(), verdict.work(), verdict.result()));
+        logVerdicts("브리핑", owner, scan);
+        return stops(Objects.requireNonNull(picked), true);
+    }
+
+
+    /**
+     * 맡길 일 탭의 하다 만 일이다(docs/features/agent/task-catalog/design.md 의 「이어서 하기 원본(PR3)」). {@link #collect} 와 같은 판정이되 짚은 기록을
+     * 보지 않고 바깥에서 준 열쇠({@link OpenFilter})를 빼고 넣는다. 일의 열쇠에서 뺀 열쇠는 지우고 남는 열쇠가 없으면 그 일을 뺀다.
+     *
+     * @param places 멈춘 자리를 읽는가. 넘기기 사이트 이름은 CDP 를 부를 수 있어, 누른 카드의 일을 다시 찾을 때는 읽지 않고 빈 글로 둔다
+     */
+    public List<Stop> collectOpen(CurrentUser owner, Instant now, Duration window, OpenFilter filter, boolean places) {
+        var read = new TransactionTemplate(transactionManager);
+        read.setReadOnly(true);
+        Scan scan = new Scan(owner, now.minus(window));
+        List<Picked> picked = read.execute(status -> scan.pickOpen(filter));
+        logVerdicts("맡길 일", owner, scan);
+        return stops(Objects.requireNonNull(picked), places);
+    }
+
+
+    private List<Stop> stops(List<Picked> picked, boolean places) {
         List<Stop> stops = new ArrayList<>();
-        for (Picked work : Objects.requireNonNull(picked)) {
+        for (Picked work : picked) {
             Found lead = work.lead();
-            String place = lead.actionId() == null ? lead.place() : works.place(lead.actionId()).orElse("");
-            stops.add(new Stop("r" + (stops.size() + 1), work.name(), place, lead.at(), work.defaultChat(), work.keys(), lead.key(),
-                lead.conversationId(), lead.work()));
+            String place = !places ? "" : lead.actionId() == null ? lead.place() : works.place(lead.actionId()).orElse("");
+            stops.add(BriefingStopTypes.stop(stops.size() + 1, work, place));
         }
         return stops;
+    }
+
+
+    private static void logVerdicts(String where, CurrentUser owner, Scan scan) {
+        scan.verdicts.forEach(verdict -> log.info("{} 멈춘 일 후보 userId={} key={} work={} result={}", where, owner.id(), verdict.key(),
+            verdict.work(), verdict.result()));
     }
 
 
@@ -138,6 +162,8 @@ public class BriefingStops {
         private Set<String> wanted = Set.of();
         /** 다시 볼 때 짚은 일의 대화다. 열린 질문이 없어도 그 대화의 카드를 읽어 닫힌 질문의 까닭을 본다. */
         private Long focus;
+        /** 탭이 다시 넣을 멈춤 열쇠와 놓은 시각이다. 놓은 뒤 같은 일에 새 판정 줄이 있으면 넣지 않는다. */
+        private Map<String, Instant> released = Map.of();
         private List<StopActionRow> rows = List.of();
         private Map<Long, Conversation> active = Map.of();
         /** 답하지 않은 채 하위 작업이 끝난 질문의 열쇠와 그 까닭이다. 다시 볼 때 답함과 구분한다. */
@@ -152,7 +178,19 @@ public class BriefingStops {
 
         List<Picked> pick(Instant recordedSince) {
             scan();
-            return group(recordedSince);
+            Set<String> recorded = checks.findResumeItemsSince(owner.id(), recordedSince).stream()
+                .flatMap(items -> items.items().stream())
+                .flatMap(item -> item.stops().stream())
+                .collect(Collectors.toSet());
+            return group(recorded, false);
+        }
+
+
+        List<Picked> pickOpen(OpenFilter filter) {
+            released = filter.released();
+            wanted = filter.released().keySet();
+            scan();
+            return group(filter.hidden(), true);
         }
 
 
@@ -164,7 +202,8 @@ public class BriefingStops {
                 .filter(stop -> state(stop) == RevisitState.OPEN)
                 .toList();
             Map<String, WorkRun> workRuns = new HashMap<>();
-            open.stream().collect(Collectors.groupingBy(Found::work)).forEach((work, stops) -> workRuns.put(work, workRun(stops)));
+            open.stream().collect(Collectors.groupingBy(Found::work))
+                .forEach((work, stops) -> workRuns.put(work, BriefingStopTypes.workRun(stops, runs.values())));
             Map<String, Revisit> revisits = new LinkedHashMap<>();
             for (Found stop : found) {
                 if (!wanted.contains(stop.key()) || revisits.containsKey(stop.key())) {
@@ -183,7 +222,7 @@ public class BriefingStops {
             RevisitState unseen = gone(conversationId) ? RevisitState.CONVERSATION_GONE : RevisitState.ANSWERED;
             keys.stream().filter(key -> !revisits.containsKey(key) && !key.startsWith(ACTION))
                 .forEach(key -> revisits.put(key, new Revisit(key, unseen == RevisitState.ANSWERED ? closedQuestions.getOrDefault(key, unseen) : unseen,
-                    null, null, false, null, null, null)));
+                    null, null, false, null, null, null, null)));
             return revisits;
         }
 
@@ -203,7 +242,7 @@ public class BriefingStops {
             AgentExecution root = stop.nameRoot() == null ? null : runs.get(stop.nameRoot());
             return new Revisit(stop.key(), state, stop.at(), stop.conversationId(),
                 conversation != null && conversation.purpose() == ConversationPurpose.ROOM, stop.askIndex(),
-                root == null ? null : root.conversationId(), root == null ? null : root.questionMessageId());
+                root == null ? null : root.conversationId(), root == null ? null : root.questionMessageId(), stop.work());
         }
 
 
@@ -329,7 +368,7 @@ public class BriefingStops {
                 Long delegated = delegatedOf.get(ask.executionId());
                 Long origin = root(delegated);
                 Set<Long> roots = Stream.of(root(ask.executionId()), origin).filter(Objects::nonNull).collect(Collectors.toSet());
-                if (continued(roots, next.getOrDefault(ask.nextQuestionId(), List.of()))) {
+                if (BriefingStopTypes.continued(roots, next.getOrDefault(ask.nextQuestionId(), List.of()), plugins, browser)) {
                     verdicts.add(new Verdict("ask:" + ask.messageId(), "answer:" + (origin != null ? origin : ask.executionId()),
                         "CONTINUED"));
                     continue;
@@ -339,14 +378,6 @@ public class BriefingStops {
                 found.add(new Found("ask:" + ask.messageId(), ask.createdAt(), conversationId, work, card, roots,
                     origin != null ? origin : root(ask.executionId()), null, ask.place(), null, ask.askIndex()));
             }
-        }
-
-
-        private boolean continued(Set<Long> roots, List<AgentExecution> nextTurns) {
-            Set<String> used = roots.stream().flatMap(root -> plugins.getOrDefault(root, Set.of()).stream()).collect(Collectors.toSet());
-            boolean usedBrowser = roots.stream().anyMatch(browser::contains);
-            return nextTurns.stream().map(AgentExecution::treeRootId).anyMatch(next -> (usedBrowser && browser.contains(next))
-                || plugins.getOrDefault(next, Set.of()).stream().anyMatch(used::contains));
         }
 
 
@@ -363,13 +394,18 @@ public class BriefingStops {
             if (stop.roots().stream().map(runs::get).anyMatch(run -> run != null && run.unattended())) {
                 return RevisitState.UNATTENDED;
             }
-            if (stop.card() != null && stop.card().state() == TaskCardState.STOPPED) {
+            // 다시 시키려고 하위 작업을 그만둬 놓은 멈춤은 그 카드가 그만둠이어도 사람이 그만둔 일이 아니다
+            if (stop.card() != null && stop.card().state() == TaskCardState.STOPPED && !released.containsKey(stop.key())) {
                 return RevisitState.CARD_STOPPED;
             }
             boolean continued = stop.expiredAt() != null && rows.stream()
                 .anyMatch(row -> row.createdAt().isAfter(stop.expiredAt()) && stop.work().equals(workOf(row)));
             if (continued) {
                 return RevisitState.EXPIRED_CONTINUED;
+            }
+            Instant releasedAt = released.get(stop.key());
+            if (releasedAt != null && rows.stream().anyMatch(row -> row.createdAt().isAfter(releasedAt) && stop.work().equals(workOf(row)))) {
+                return RevisitState.RELEASED_CONTINUED;
             }
             return laterSucceeded(stop) ? RevisitState.LATER_SUCCEEDED : RevisitState.OPEN;
         }
@@ -391,11 +427,13 @@ public class BriefingStops {
         }
 
 
-        private List<Picked> group(Instant recordedSince) {
-            Set<String> recorded = checks.findResumeItemsSince(owner.id(), recordedSince).stream()
-                .flatMap(items -> items.items().stream())
-                .flatMap(item -> item.stops().stream())
-                .collect(Collectors.toSet());
+        /**
+         * 일 하나로 묶는다.
+         *
+         * @param skipped 브리핑이면 짚은 열쇠다. 일의 열쇠가 모두 짚은 것이면 그 일을 뺀다. 탭이면 뺄 열쇠다. 일의 열쇠에서 지우고 남는 열쇠가 없으면 그 일을 뺀다
+         * @param open 탭의 모음인가
+         */
+        private List<Picked> group(Set<String> skipped, boolean open) {
             Map<String, List<Found>> byWork = new LinkedHashMap<>();
             for (Found stop : found) {
                 if (!inWindow(stop)) {
@@ -412,17 +450,24 @@ public class BriefingStops {
             Comparator<Found> early = Comparator.comparing(Found::at).thenComparing(Found::key);
             List<List<Found>> works = new ArrayList<>();
             for (List<Found> stops : byWork.values()) {
-                String dropped = workRun(stops) == WorkRun.FAILED ? "WORK_FAILED" : "WORK_RUNNING";
-                List<Found> live = live(stops);
+                String dropped = BriefingStopTypes.workRun(stops, runs.values()) == WorkRun.FAILED ? "WORK_FAILED" : "WORK_RUNNING";
+                List<Found> live = BriefingStopTypes.live(stops, runs.values());
                 stops.stream().filter(stop -> !live.contains(stop)).forEach(stop -> verdict(stop, dropped));
                 if (live.isEmpty()) {
                     continue;
                 }
-                if (recorded.containsAll(live.stream().map(Found::key).toList())) {
+                List<Found> shown = live;
+                if (open) {
+                    live.stream().filter(stop -> skipped.contains(stop.key())).forEach(stop -> verdict(stop, "HIDDEN"));
+                    shown = live.stream().filter(stop -> !skipped.contains(stop.key())).toList();
+                    if (shown.isEmpty()) {
+                        continue;
+                    }
+                } else if (skipped.containsAll(live.stream().map(Found::key).toList())) {
                     live.forEach(stop -> verdict(stop, "RECORDED"));
                     continue;
                 }
-                works.add(live.stream().sorted(early).toList());
+                works.add(shown.stream().sorted(early).toList());
             }
             works.sort(Comparator.comparing(stops -> stops.getFirst(), early));
             works.stream().skip(AnswerBlocks.MAX_ITEMS).flatMap(List::stream).forEach(stop -> verdict(stop, "OVER_LIMIT"));
@@ -437,52 +482,15 @@ public class BriefingStops {
         }
 
 
-        /** 일의 마지막에 시작한 실행이 실패했으면 비운다. 아직 도는 실행이 있으면 선택 카드를 뺀다. */
-        private List<Found> live(List<Found> stops) {
-            return switch (workRun(stops)) {
-                case FAILED -> List.of();
-                case RUNNING -> stops.stream().filter(stop -> !stop.ask()).toList();
-                case IDLE -> stops;
-            };
-        }
-
-
-        private WorkRun workRun(List<Found> stops) {
-            Set<Long> roots = stops.stream().flatMap(stop -> stop.roots().stream()).collect(Collectors.toSet());
-            List<AgentExecution> workRuns = Stream.concat(
-                runs.values().stream().filter(run -> roots.contains(run.treeRootId())),
-                stops.stream().map(Found::card).filter(Objects::nonNull).flatMap(card -> card.members().stream())).toList();
-            boolean failed = workRuns.stream()
-                .max(Comparator.comparing(AgentExecution::startedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
-                    .thenComparing(AgentExecution::id))
-                .filter(run -> run.status() == ExecutionStatus.FAILED)
-                .isPresent();
-            if (failed) {
-                return WorkRun.FAILED;
-            }
-            return workRuns.stream().anyMatch(run -> run.status() == ExecutionStatus.RUNNING) ? WorkRun.RUNNING : WorkRun.IDLE;
-        }
-
-
         private Picked picked(List<Found> stops) {
             Found lead = stops.getFirst();
             Conversation conversation = active.get(lead.conversationId());
             String name = stops.stream().map(Found::card).filter(Objects::nonNull).map(Card::name)
                 .filter(text -> text != null && !text.isBlank())
                 .findFirst()
-                .or(() -> question(lead))
+                .or(() -> BriefingStopTypes.question(lead, runs, texts))
                 .orElse(conversation.title());
             return new Picked(lead, stops.stream().map(Found::key).toList(), name, conversation.purpose() == ConversationPurpose.ROOM);
-        }
-
-
-        private Optional<String> question(Found lead) {
-            AgentExecution root = lead.nameRoot() == null ? null : runs.get(lead.nameRoot());
-            if (root == null || root.questionMessageId() == null || root.conversationId() == null) {
-                return Optional.empty();
-            }
-            String text = texts.ofMessages(root.conversationId(), List.of(root.questionMessageId())).get(root.questionMessageId());
-            return Optional.ofNullable(BriefingStopTypes.firstLine(text, NAME_LIMIT));
         }
     }
 }

@@ -168,6 +168,9 @@ profile 생성 뒤의 공식 plugin hook 은 없다.
 7. 공유 gateway 에 그 profile 의 plugin 을 다시 읽게 한다. 이것이 실패해도 생성은 성공이다.
 8. 검증이 끝난 뒤 Control Plane 이 별도 `PUT /api/env` 요청으로 key 를 넣는다.
 
+본문에 `"kind": "judge"` 가 있으면 4 에서 에이전트 틀 대신 판정 틀(`judge-config.yaml.template`)을 쓰고 profile plugin 을 복사하지 않는다. 5 는 계산한 API 도구가 비었는지와 기억, MCP, 대체 provider 가 꺼졌는지를 본다. Hermes 의 생성 본문 모델은 모르는 칸을 버리므로 `kind` 는 처리기에 닿지 않는다. 답 중 글 판정 전용 profile 이 쓴다([mid-turn-message 설계](../../../docs/features/chat/mid-turn-message/design.md) 의 "판정 profile").
+`GET /api/profiles/<이름>/judge-readiness` 는 그 조건을 지키는지만 `{"version": 1, "ready": bool}` 로 답한다.
+
 **clone 없이 만드는 경우 설정 검증 중에는 key 가 없어 공유 listener 의 접두 요청이 거절된다.**
 이 순서로 생성과 설정 검증을 같은 요청 안에서 끝낸다.
 위 내부 지점이 업그레이드로 달라지면 계산이 예외를 내고 생성이 거절되므로, 넓게 열린 profile 이 남지 않는다.
