@@ -30,6 +30,16 @@ export function placeMemory(
   );
 }
 
+/** 출처별로 지운 뒤 아직 되돌릴 수 있는 줄이다. 화면을 다시 열어도 되돌리기 줄을 보이는 데 쓴다. */
+export function readUndoableForgets(): Promise<
+  MemoryApiResult<ForgetByProvenance>
+> {
+  return memoryRequest(
+    "/api/memories/forget-by-provenance",
+    "지운 기억을 읽지 못했어요.",
+  );
+}
+
 export function forgetByProvenance(
   kind: ForgetProvenanceKind,
 ): Promise<MemoryApiResult<ForgetByProvenance>> {

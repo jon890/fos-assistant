@@ -9,9 +9,12 @@ import type { components } from "@/lib/contracts/generated/control-plane";
 
 type Merge = NonNullable<components["schemas"]["MergeView"]>;
 
-/** 합친 뒤에 고친 문서는 되돌리면 고친 값이 사라지므로 서버가 거절한다. */
+/**
+ * 되돌릴 수 없을 때의 안내다. 대화에서 합쳤으면 다음 메시지를 보낸 때, 아니면 하루가 지나 옛 문서가 확정된다.
+ * 합친 뒤에 고친 문서는 되돌리면 고친 값이 사라지므로 서버가 거절한다.
+ */
 const MERGE_UNDO_CONFLICT =
-  "이제는 되돌릴 수 없어요. 하루가 지났거나 합친 뒤에 고쳤어요. 고치기로 바꿔 주세요.";
+  "이제는 되돌릴 수 없어요. 다음 메시지를 보냈거나 하루가 지났거나 합친 뒤에 고쳤어요. 고치기로 바꿔 주세요.";
 
 /** 되돌리기 시간 안의 합친 문서에 보이는 「n개를 합쳤어요 [합치기 되돌리기]」 줄이다. */
 export function MemoryMerge({

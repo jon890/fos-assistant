@@ -378,6 +378,9 @@ test("이력 보기는 고치기 전 값을 보이고 접으면 숨긴다", asyn
     await row.getByLabel("내용").fill("저녁에 달린다");
     await row.getByRole("button", { name: "저장" }).click();
     await expect(row.getByText("저녁에 달린다", { exact: true })).toBeVisible();
+    // 처음 저장한 때와 마지막으로 고친 때를 함께 보인다(스펙 REQ9).
+    await expect(row.getByTestId("memory-created-at")).toContainText("에 처음 저장");
+    await expect(row.getByTestId("memory-updated-at")).toContainText("에 바뀜");
 
     await row.getByRole("button", { name: "이력 보기" }).click();
     const revisions = row.getByTestId("memory-revision");
@@ -416,6 +419,7 @@ test("지운 버전의 이력은 값 없이 지움과 날짜만 보인다", asyn
   const erased = row.getByTestId("memory-revision");
   await expect(erased).toHaveCount(1);
   await expect(erased.first()).toContainText("지움");
+  await expect(erased.first()).toContainText("2026년 10월 2일");
   await expect(erased.first()).not.toContainText("지우기 전");
 });
 
@@ -473,62 +477,115 @@ test("합친 뒤 고친 문서의 합치기 되돌리기는 거절 안내를 보
   await expect(row.getByRole("alert")).toContainText("이제는 되돌릴 수 없어요");
 });
 
-test("출처별 지우기는 그 표시가 있을 때만 단추를 보이고 지운 뒤 되돌리기로 그 번호를 돌린다", async ({
+test("출처별 지우기는 그 표시가 있을 때만 단추를 보이고, 이어서 지운 줄까지 되돌리기로 함께 돌린다", async ({
   page,
-}) => {
-  const external = [
-    {
-      kind: "EXTERNAL",
-      at: "2026-10-01T00:00:00Z",
-      conversationId: null,
-      executionId: null,
-    },
+}, testInfo) => {
+  // 긴 단추 문구가 가장 좁은 폰 폭에서도 줄을 넘지 않는지 본다. mobile 프로젝트 폭은 390 이다
+  if (testInfo.project.name === "mobile") {
+    await page.setViewportSize({ width: 360, height: 800 });
+  }
+  const mark = (kind: string) => [
+    { kind, at: "2026-10-01T00:00:00Z", conversationId: null, executionId: null },
   ];
-  let forgotten = false;
-  await showStubMemories(page, () => [
-    ...(forgotten
-      ? []
-      : [stub(980, "웹에서 알게 된 기억", { provenance: external })]),
-    stub(981, "직접 말한 기억"),
-  ]);
+  const forgotten = new Set<number>();
+  await showStubMemories(page, () =>
+    [
+      stub(980, "웹에서 알게 된 기억", { provenance: mark("EXTERNAL") }),
+      stub(982, "알아서 남긴 기억", { provenance: mark("UNATTENDED") }),
+      stub(981, "직접 말한 기억"),
+    ].filter((row) => !forgotten.has(row.id)),
+  );
   const forgetBodies: unknown[] = [];
   const undoBodies: unknown[] = [];
+  // 서버가 갖는 되돌릴 목록을 흉내 낸다. 지울 때 더하고 되돌리면 비운다.
   await page.route("**/api/memories/forget-by-provenance", async (route) => {
-    forgetBodies.push(route.request().postDataJSON());
-    forgotten = true;
-    await route.fulfill({ json: { ids: [980], count: 1 } });
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json: { ids: [...forgotten], count: forgotten.size },
+      });
+    const body = route.request().postDataJSON() as { kind: string };
+    forgetBodies.push(body);
+    const id = body.kind === "EXTERNAL" ? 980 : 982;
+    forgotten.add(id);
+    await route.fulfill({ json: { ids: [id], count: 1 } });
   });
   await page.route(
     "**/api/memories/forget-by-provenance/undo",
     async (route) => {
       undoBodies.push(route.request().postDataJSON());
-      forgotten = false;
-      await route.fulfill({ json: { ids: [980], count: 1 } });
+      const ids = [...forgotten];
+      forgotten.clear();
+      await route.fulfill({ json: { ids, count: ids.length } });
     },
   );
 
-  const forgetExternal = page.getByRole("button", {
-    name: "메일이나 웹에서 기억한 것 지우기",
-  });
-  await expect(forgetExternal).toBeVisible();
+  const section = page.getByRole("region", { name: "출처별로 지우기" });
   await expect(
-    page.getByRole("button", {
-      name: "사람이 묻지 않은 실행에서 기억한 것 지우기",
-    }),
-  ).toHaveCount(0);
+    section.getByRole("button", { name: "메일이나 웹에서 기억한 것 지우기" }),
+  ).toBeVisible();
+  await expectNoHorizontalOverflow(page);
 
-  await forgetExternal.click();
+  await section
+    .getByRole("button", { name: "메일이나 웹에서 기억한 것 지우기" })
+    .click();
   const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("작업 지식도 함께 지워요");
   await expect(dialog).toContainText("24시간 안에는");
   await dialog.getByRole("button", { name: "지우기" }).click();
-  const status = page.getByRole("region", { name: "출처별로 지우기" });
-  await expect(status).toContainText("1개를 지웠어요");
+  await expect(section).toContainText("1개를 지웠어요");
   await expect(memoryRow(page, "웹에서 알게 된 기억")).toHaveCount(0);
-  expect(forgetBodies).toEqual([{ kind: "EXTERNAL" }]);
+  // 바깥 글 표시가 있는 줄이 없어지면 그 단추도 사라진다.
+  await expect(
+    section.getByRole("button", { name: "메일이나 웹에서 기억한 것 지우기" }),
+  ).toHaveCount(0);
 
-  await status.getByRole("button", { name: "되돌리기", exact: true }).click();
-  await expect(status).toContainText("되돌렸어요");
+  await section
+    .getByRole("button", { name: "사람이 묻지 않은 실행에서 기억한 것 지우기" })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "지우기" })
+    .click();
+  await expect(section).toContainText("2개를 지웠어요");
+  expect(forgetBodies).toEqual([{ kind: "EXTERNAL" }, { kind: "UNATTENDED" }]);
+
+  await section.getByRole("button", { name: "되돌리기", exact: true }).click();
+  await expect(section).toContainText("되돌렸어요");
   await expect(memoryRow(page, "웹에서 알게 된 기억")).toBeVisible();
-  expect(undoBodies).toEqual([{ ids: [980] }]);
+  await expect(memoryRow(page, "알아서 남긴 기억")).toBeVisible();
+  expect(undoBodies).toEqual([{ ids: [980, 982] }]);
   await expectNoHorizontalOverflow(page);
+});
+
+test("출처별 지우기가 실패하면 목록을 그대로 두고 안내를 보인다", async ({
+  page,
+}) => {
+  await showStubMemories(page, () => [
+    stub(985, "웹에서 알게 된 기억", {
+      provenance: [
+        {
+          kind: "EXTERNAL",
+          at: "2026-10-01T00:00:00Z",
+          conversationId: null,
+          executionId: null,
+        },
+      ],
+    }),
+  ]);
+  await page.route("**/api/memories/forget-by-provenance", async (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 500 })
+      : route.fallback(),
+  );
+  const section = page.getByRole("region", { name: "출처별로 지우기" });
+  await section
+    .getByRole("button", { name: "메일이나 웹에서 기억한 것 지우기" })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "지우기" })
+    .click();
+  await expect(section.getByRole("alert")).toBeVisible();
+  await expect(section).not.toContainText("개를 지웠어요");
+  await expect(memoryRow(page, "웹에서 알게 된 기억")).toBeVisible();
 });

@@ -21,7 +21,7 @@ import { MemoryForm } from "./memory-form";
 import { MemoryItem } from "./memory-item";
 import { MemoryMaintenanceSection } from "./memory-maintenance-section";
 import type { TopicLink } from "./memory-text";
-import { ProvenanceForget } from "./provenance-forget";
+import { ProvenanceForget, type Forgotten } from "./provenance-forget";
 import { useMemoryFocus } from "./use-memory-focus";
 
 export type Memory = components["schemas"]["MemoryView"];
@@ -72,6 +72,7 @@ export function MemoryList({
   currentUserId,
   readAt,
   collections,
+  initialForgotten = null,
 }: {
   initialMemories: readonly Memory[];
   /** 확인할 정비 후보다. 읽지 못했으면 빈 목록이다. */
@@ -84,6 +85,8 @@ export function MemoryList({
   readAt: string;
   /** 문서 줄의 영역 이름을 찾는다. 읽지 못했으면 빈 목록이고 영역 key 를 그대로 보인다. */
   collections: readonly MemoryCollectionOption[];
+  /** 아직 되돌릴 수 있는 출처별 지우기다. 읽지 못했으면 null 이다. */
+  initialForgotten?: Forgotten | null;
 }) {
   const [memories, setMemories] = useState(initialMemories);
   const [candidates, setCandidates] = useState(initialCandidates);
@@ -182,7 +185,11 @@ export function MemoryList({
           setCandidates((rows) => rows.filter((row) => row.id !== id))
         }
       />
-      <ProvenanceForget kinds={kinds} onChanged={reload} />
+      <ProvenanceForget
+        kinds={kinds}
+        initialForgotten={initialForgotten}
+        onChanged={reload}
+      />
       <section aria-labelledby="memory-accepted-heading">
         <h2 id="memory-accepted-heading" className="mb-3 text-lg font-semibold">
           알고 있는 것

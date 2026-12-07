@@ -14,6 +14,19 @@ import { MemoryDetails } from "./memory-details";
 import type { TopicLink } from "./memory-text";
 import type { Memory } from "./memory-list";
 
+/** 지우기 확인 창의 제목과 설명이다. */
+const DELETE_TEXT = {
+  document: {
+    title: "이 문서를 지울까요?",
+    description:
+      "지운 문서는 에이전트와 외부 서비스가 더 이상 찾지 못하고 되살릴 수 없어요.",
+  },
+  memory: {
+    title: "이 기억을 지울까요?",
+    description: "지운 기억은 다음 대화부터 쓰이지 않고 되살릴 수 없어요.",
+  },
+};
+
 /**
  * 한 목록의 한 줄이다. 기억과 문서를 함께 그린다. 누르면 펼쳐 요약과 본문, 출처, 이력을 보이고 고치거나 보관하거나 지운다.
  *
@@ -94,9 +107,13 @@ export function MemoryItem({
     exit(onChanged);
   }
 
+  async function saved() {
+    setEditing(false);
+    await onChanged();
+  }
+
   // 풀지 못한 기억은 본문이 오지 않는다. 빈 칸으로 덮어쓰지 않게 고치기를 보이지 않는다.
   const editable = canEdit && !memory.unreadable;
-  const busy = pending !== null;
   return (
     <ExpandableRow
       title={memory.title}
@@ -127,19 +144,13 @@ export function MemoryItem({
           <DocumentRowEditor
             id={memory.id}
             onCancel={() => setEditing(false)}
-            onSaved={async () => {
-              setEditing(false);
-              await onChanged();
-            }}
+            onSaved={saved}
           />
         ) : (
           <MemoryEditForm
             memory={memory}
             onCancel={() => setEditing(false)}
-            onSaved={async () => {
-              setEditing(false);
-              await onChanged();
-            }}
+            onSaved={saved}
           />
         )
       ) : (
@@ -153,56 +164,78 @@ export function MemoryItem({
             onChanged={onChanged}
           />
           {canEdit ? (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {editable ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => {
-                    setError(undefined);
-                    setEditing(true);
-                  }}
-                >
-                  고치기
-                </Button>
-              ) : null}
-              {canArchive && !memory.unreadable ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  loading={pending === "place"}
-                  onClick={() => void place()}
-                >
-                  {archived ? "되살리기" : "보관"}
-                </Button>
-              ) : null}
-              <Button
-                size="sm"
-                variant="destructive"
-                disabled={busy}
-                onClick={() => setConfirming(true)}
-              >
-                지우기
-              </Button>
-            </div>
+            <MemoryActions
+              canEditText={editable}
+              canPlace={canArchive && !memory.unreadable}
+              archived={archived}
+              pending={pending}
+              onEdit={() => {
+                setError(undefined);
+                setEditing(true);
+              }}
+              onPlace={() => void place()}
+              onRemove={() => setConfirming(true)}
+            />
           ) : null}
         </>
       )}
       {confirming ? (
         <DeleteConfirm
-          title={document ? "이 문서를 지울까요?" : "이 기억을 지울까요?"}
-          description={
-            document
-              ? "지운 문서는 에이전트와 외부 서비스가 더 이상 찾지 못하고 되살릴 수 없어요."
-              : "지운 기억은 다음 대화부터 쓰이지 않고 되살릴 수 없어요."
-          }
+          {...DELETE_TEXT[document ? "document" : "memory"]}
           busy={pending === "remove"}
           onConfirm={() => void remove()}
           onClose={() => setConfirming(false)}
         />
       ) : null}
     </ExpandableRow>
+  );
+}
+
+/** 펼친 줄 아래의 고치기, 보관이나 되살리기, 지우기 단추다. 고칠 수 있는 사람에게만 보인다. */
+function MemoryActions({
+  canEditText,
+  canPlace,
+  archived,
+  pending,
+  onEdit,
+  onPlace,
+  onRemove,
+}: {
+  canEditText: boolean;
+  canPlace: boolean;
+  archived: boolean;
+  pending: "place" | "remove" | null;
+  onEdit(): void;
+  onPlace(): void;
+  onRemove(): void;
+}) {
+  const busy = pending !== null;
+  return (
+    <div className="mt-3 flex flex-wrap gap-2">
+      {canEditText ? (
+        <Button size="sm" variant="outline" disabled={busy} onClick={onEdit}>
+          고치기
+        </Button>
+      ) : null}
+      {canPlace ? (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          loading={pending === "place"}
+          onClick={onPlace}
+        >
+          {archived ? "되살리기" : "보관"}
+        </Button>
+      ) : null}
+      <Button
+        size="sm"
+        variant="destructive"
+        disabled={busy}
+        onClick={onRemove}
+      >
+        지우기
+      </Button>
+    </div>
   );
 }

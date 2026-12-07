@@ -59,8 +59,19 @@ export function MemoryDetails({
               : "필요할 때 제목만 넣음"}
           </Badge>
         )}
-        {memory.updatedAt ? (
-          <span className="text-xs text-muted-foreground">
+        {memory.createdAt ? (
+          <span
+            className="text-xs text-muted-foreground"
+            data-testid="memory-created-at"
+          >
+            {formatFullTime(memory.createdAt)}에 처음 저장
+          </span>
+        ) : null}
+        {memory.updatedAt && memory.updatedAt !== memory.createdAt ? (
+          <span
+            className="text-xs text-muted-foreground"
+            data-testid="memory-updated-at"
+          >
             {formatFullTime(memory.updatedAt)}에 바뀜
           </span>
         ) : null}
