@@ -3,6 +3,7 @@ package com.bifos.assistant.memory.application;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.UndoableMerge;
 import com.bifos.assistant.memory.application.port.LaterUserMessages;
+import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
@@ -116,6 +117,7 @@ public class MemoryMerges {
     List<Long> merge(CurrentUser user, MemoryAccess access, Memory created, Collection<Long> ids, Long keyHolder) {
         Instant at = now();
         List<Long> merged = new ArrayList<>();
+        List<Mark> inherited = new ArrayList<>();
         for (Long id : ids.stream().distinct().sorted().toList()) {
             Optional<Memory> found = memories.findByIdForUpdate(id)
                 .filter(memory -> replaceable(user, access, memory, created.collection(), created.id()));
@@ -123,10 +125,17 @@ public class MemoryMerges {
                 continue;
             }
             Memory old = found.get();
-            created.provenance(created.provenance().with(old.provenance().marks()));
+            inherited.addAll(old.provenance().marks());
             String reason = REASON_PREFIX + created.id() + (id.equals(keyHolder) ? KEY_SUFFIX : "");
             revisionWriter.toPending(user.id(), old, at, reason);
             merged.add(id);
+        }
+        // 대기로 바꿀 때 버전 쿼리가 영속성 컨텍스트를 비워 created 가 떨어져 나간다. 이어받은 표시는 새로 읽은 줄에 한 번에 저장한다
+        if (!inherited.isEmpty()) {
+            memories.findById(created.id()).ifPresent(row -> {
+                row.provenance(row.provenance().with(inherited));
+                memories.saveAndFlush(row);
+            });
         }
         return merged;
     }

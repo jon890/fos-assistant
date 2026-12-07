@@ -150,6 +150,21 @@ class MemoryMergeTest {
 
 
     @Test
+    @DisplayName("옛 기억 셋을 합치면 두 번째 이후 옛 기억에만 있던 출처 표시도 새 기억에 남는다")
+    void mergeKeepsMarksOfEveryOldMemory() {
+        Long plain = remember("아침 산책", "아침마다 걷는다");
+        Long external = remember("저녁 산책", "저녁에도 걷는다", Kind.EXTERNAL);
+        Long unattended = remember("주말 산책", "주말에는 오래 걷는다", Kind.UNATTENDED);
+
+        MemoryRememberResult merged = merge("산책 습관", "아침, 저녁, 주말에 걷는다", plain, external, unattended);
+
+        assertThat(merged.replaced()).containsExactly(plain, external, unattended);
+        assertThat(memories.findById(merged.memoryId()).orElseThrow().provenance().marks()).extracting(Mark::kind)
+            .contains(Kind.EXTERNAL, Kind.UNATTENDED);
+    }
+
+
+    @Test
     @DisplayName("같은 대화에 메시지를 보내면 합치기를 되돌리지 못하고, 메시지 뒤 확정이 옛 기억 줄과 이력의 값을 지운다")
     void messageEndsUndoAndSettles() {
         Long old = remember("면접 날짜", "면접은 12월 10일");

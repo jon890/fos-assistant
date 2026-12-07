@@ -82,10 +82,7 @@ public class MemoryCaptureService {
     }
 
 
-    /**
-     * 하루 정리 트리의 저장이다. {@code organize} 가 null 이면 보통 저장과 같다. 하루 정리면 한 답 상한 대신 하루 상한을 보고, 출처 없는 쓰기를 거절하며,
-     * {@code replaces} 의 남은 제안을 옮긴 뒤 지운다(설계 「하루 정리(PR2)」 의 쓰기).
-     */
+    /** 하루 정리 트리의 저장이다. null 이면 보통 저장이다. 하루 상한을 보고 출처 없는 쓰기를 거절하며 남은 제안을 옮긴 뒤 지운다(설계 「하루 정리(PR2)」). */
     @Transactional
     public MemoryRememberResult remember(CurrentUser user, MemoryAccess access, MemoryRememberRequest request, OrganizeScope organize) {
         if (MemorySecrets.present(request.title(), request.content(), request.summary())) {
@@ -176,16 +173,19 @@ public class MemoryCaptureService {
     }
 
 
+    /** 대화의 기록 줄로 그릴 기록이다. 남은 제안의 기록은 그리지 않는다. 받아들이기와 거절이 없어졌고 하루 정리가 그 제안을 처리한다. */
+    public List<CapturedMemory> capturesOf(CurrentUser user, Long conversationId) {
+        return capturesOf(user, conversationId, false);
+    }
+
+
     /**
      * 한 대화에서 요청자가 남긴 기록과 그 항목을 만든 순으로 낸다. 되돌린 기록과 항목이 없어진 기록은 뺀다. 합친 기록에는 대신한 옛 기억 가운데 요청자가 지금
-     * 읽을 수 있는 것의 제목을 붙인다.
-     *
-     * @param conversationId 요청자의 대화임을 부르는 쪽이 확인한 번호
+     * 읽을 수 있는 것의 제목을 붙인다. {@code withProposals} 가 참이면 남은 제안의 기록까지 낸다. 평가 대화 정리가 그 제안도 지우려고 쓴다.
      */
-    public List<CapturedMemory> capturesOf(CurrentUser user, Long conversationId) {
-        // 남은 제안의 기록은 그리지 않는다. 받아들이기와 거절이 없어졌고 하루 정리가 그 제안을 처리한다
+    public List<CapturedMemory> capturesOf(CurrentUser user, Long conversationId, boolean withProposals) {
         List<MemoryCapture> rows = captures.findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(user.id(), conversationId).stream()
-            .filter(row -> row.kind() != MemoryCaptureKind.PROPOSED)
+            .filter(row -> withProposals || row.kind() != MemoryCaptureKind.PROPOSED)
             .toList();
         if (rows.isEmpty()) {
             return List.of();
