@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 import { isPublicId } from "@/lib/conversation-id";
 
@@ -15,8 +15,8 @@ export async function POST(
       "할 일 식별자가 올바르지 않아요.",
       400,
     );
-  const result = await callControlPlane(`/api/v1/follow-ups/${id}/drop`, {
-    method: "POST",
+  const result = await callContract("post", "/api/v1/follow-ups/{id}/drop", {
+    params: { id },
   });
   return result.ok
     ? NextResponse.json(result.data)

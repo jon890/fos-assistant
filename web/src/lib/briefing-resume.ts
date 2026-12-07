@@ -3,27 +3,12 @@
  *
  * 서버가 그 일의 멈춤을 다시 판정해 살아 있는 카드(`LIVE`), 기본 대화에 다시 시킨 대기 줄(`RESUMED`), 이미 풀린 까닭 가운데 하나로 답한다.
  */
-import type { PendingQueue, PendingResult } from "./pending-messages.ts";
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { PendingResult } from "./pending-messages.ts";
 
-export type ResumeOutcome =
-  "LIVE" | "RESUMED" | "ALREADY_RUNNING" | "STOPPED" | "FINISHED";
-
-/** 살아 있는 카드다. 종류에 맞는 칸만 찬다. `question` 의 `id` 는 물은 실행 번호다 */
-export type ResumeTarget = {
-  kind: "approval" | "handoff" | "ask" | "question";
-  id: string | null;
-  messageId: number | null;
-  askIndex: number | null;
-};
-
-/** `LIVE` 만 `conversationId`, `defaultChat`, `target` 이 차고 `RESUMED` 만 `queue` 가 찬다 */
-export type ResumeResult = {
-  outcome: ResumeOutcome;
-  conversationId?: string;
-  defaultChat?: boolean;
-  target?: ResumeTarget;
-  queue?: PendingQueue;
-};
+export type ResumeResult = components["schemas"]["ResumeView"];
+type ResumeRequest = components["schemas"]["ResumeRequest"];
+type ResumeOutcome = ResumeResult["outcome"];
 
 /** 화면이 그 줄 아래 보이는 실패 문구다. 서버의 글 대신 이 문구를 쓴다 */
 export const RESUME_FAILED = "이어 하지 못했어요. 다시 눌러 주세요";
@@ -48,7 +33,7 @@ export async function resumeBriefing(
     const response = await fetch("/api/briefing/resume", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messageId, itemId }),
+      body: JSON.stringify({ messageId, itemId } satisfies ResumeRequest),
       cache: "no-store",
     });
     const payload: unknown = await response.json().catch(() => null);
