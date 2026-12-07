@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
+import { cleanupReasonText } from "@fos/shared/lib/task-knowledge-cleanup.ts";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { formatRelative } from "@/lib/format";
@@ -9,6 +11,7 @@ import {
   deleteTaskKnowledge,
   proposeTaskKnowledge,
   readTaskKnowledgeRevisions,
+  reviewTaskKnowledge,
   updateTaskKnowledge,
   type TaskKnowledgeGroup,
   type TaskKnowledgeItem,
@@ -16,18 +19,20 @@ import {
 } from "@/lib/task-knowledge";
 import { DeleteConfirm } from "./delete-confirm";
 import { ExpandableRow } from "./expandable-row";
+import { TaskKnowledgeReviewActions } from "./task-knowledge-review-actions";
 import { ProvenanceBadges, ProvenanceList } from "./memory-provenance";
 
 export function TaskKnowledgeList({
-  initialGroups,
+  groups,
   focusId,
   readAt,
 }: {
-  initialGroups: TaskKnowledgeGroup[];
+  groups: TaskKnowledgeGroup[];
   focusId?: number;
   readAt: string;
 }) {
-  const [groups, setGroups] = useState(initialGroups);
+  const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
   const [openId, setOpenId] = useState(focusId);
   useEffect(() => {
     if (focusId != null)
@@ -36,17 +41,15 @@ export function TaskKnowledgeList({
         ?.scrollIntoView({ block: "nearest" });
   }, [focusId]);
 
-  function change(id: number, item?: TaskKnowledgeItem) {
-    setGroups((current) =>
-      current
-        .map((group) => ({
-          ...group,
-          items: group.items.flatMap((row) =>
-            row.id === id ? (item ? [item] : []) : [row],
-          ),
-        }))
-        .filter((group) => group.items.length > 0),
-    );
+  const candidates = groups
+    .flatMap((group) => group.items)
+    .filter((item) => item.cleanupReasons?.length > 0);
+
+  function openCandidate(id: number) {
+    setOpenId(id);
+    document
+      .getElementById(`task-knowledge-${id}`)
+      ?.scrollIntoView({ block: "nearest" });
   }
 
   if (groups.length === 0)
@@ -58,6 +61,30 @@ export function TaskKnowledgeList({
 
   return (
     <div className="space-y-5">
+      {candidates.length > 0 ? (
+        <section aria-label="정리 후보" className="space-y-2">
+          <h2 className="font-semibold">정리 후보</h2>
+          <ul className="space-y-1 rounded-md border border-border p-3">
+            {candidates.map((item) => (
+              <li
+                key={item.id}
+                className="flex flex-wrap items-center gap-x-2 text-sm"
+              >
+                <Button
+                  variant="link"
+                  className="h-auto max-w-full whitespace-normal px-0 text-left"
+                  onClick={() => openCandidate(item.id)}
+                >
+                  {item.title}
+                </Button>
+                <span className="text-muted-foreground">
+                  {cleanupReasonText(item.cleanupReasons)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {groups.map((group) => (
         <section key={group.site ?? ""} aria-label={group.title}>
           <h2 className="mb-2 break-words font-semibold">{group.title}</h2>
@@ -69,7 +96,7 @@ export function TaskKnowledgeList({
                 title={item.title}
                 meta={
                   <>
-                    <span>{item.shared ? "공용 파일" : "개인 요령"}</span>
+                    <span>{item.archived ? "보관됨" : "개인 요령"}</span>
                     {item.lastUsedOn ? (
                       <span>마지막으로 쓴 날 {item.lastUsedOn}</span>
                     ) : null}
@@ -83,9 +110,17 @@ export function TaskKnowledgeList({
               >
                 <TipDetails
                   item={item}
-                  canPropose={group.site !== null && !item.shared}
+                  canPropose={group.site !== null && !item.archived}
+                  mergeTargets={
+                    group.site === null
+                      ? []
+                      : group.items.filter(
+                          (other) => other.id !== item.id && !other.archived,
+                        )
+                  }
+                  refreshing={refreshing}
                   readAt={readAt}
-                  onChange={(updated) => change(item.id, updated)}
+                  onChange={() => startRefresh(() => router.refresh())}
                 />
               </ExpandableRow>
             ))}
@@ -99,18 +134,23 @@ export function TaskKnowledgeList({
 function TipDetails({
   item,
   canPropose,
+  mergeTargets,
+  refreshing,
   readAt,
   onChange,
 }: {
   item: TaskKnowledgeItem;
   canPropose: boolean;
+  mergeTargets: TaskKnowledgeItem[];
+  refreshing: boolean;
   readAt: string;
-  onChange(item?: TaskKnowledgeItem): void;
+  onChange(): void;
 }) {
   const [draft, setDraft] = useState<string>();
   const [history, setHistory] = useState<TaskKnowledgeRevision[]>();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [submitting, setBusy] = useState(false);
+  const busy = submitting || refreshing;
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
 
@@ -140,16 +180,14 @@ function TipDetails({
       <div className="mt-3 flex flex-wrap gap-2">
         {draft === undefined ? (
           <>
-            {item.shared ? null : (
-              <Button
-                size="xs"
-                variant="outline"
-                disabled={busy}
-                onClick={() => setDraft(item.content)}
-              >
-                고치기
-              </Button>
-            )}
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={busy}
+              onClick={() => setDraft(item.content)}
+            >
+              고치기
+            </Button>
             <Button
               size="xs"
               variant="outline"
@@ -182,16 +220,14 @@ function TipDetails({
                 공용으로 제안
               </Button>
             ) : null}
-            {item.shared ? null : (
-              <Button
-                size="xs"
-                variant="outline"
-                disabled={busy}
-                onClick={() => setConfirmDelete(true)}
-              >
-                지우기
-              </Button>
-            )}
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={busy}
+              onClick={() => setConfirmDelete(true)}
+            >
+              지우기
+            </Button>
           </>
         ) : (
           <>
@@ -201,8 +237,8 @@ function TipDetails({
               onClick={() =>
                 void run(
                   () => updateTaskKnowledge(item.id, item.revision, draft),
-                  (updated) => {
-                    onChange(updated);
+                  () => {
+                    onChange();
                     setDraft(undefined);
                     setHistory(undefined);
                   },
@@ -222,6 +258,23 @@ function TipDetails({
           </>
         )}
       </div>
+      {draft === undefined && item.cleanupReasons?.length > 0 ? (
+        <TaskKnowledgeReviewActions
+          options={mergeTargets}
+          busy={busy}
+          submit={(review, done) =>
+            void run(
+              () => reviewTaskKnowledge(item.id, item.revision, review),
+              () => {
+                onChange();
+                setHistory(undefined);
+                done();
+              },
+            )
+          }
+          source={item}
+        />
+      ) : null}
       {error ? (
         <p role="alert" className="mt-2 text-xs text-destructive">
           {error}

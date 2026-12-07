@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { cleanupReasonText } from "@fos/shared/lib/task-knowledge-cleanup.ts";
 import { Button } from "@fos/shared/components/ui/button.tsx";
 import { EmptyState } from "@fos/shared/components/ui/empty-state.tsx";
 import { NativeSelect } from "@fos/shared/components/ui/native-select.tsx";
@@ -12,6 +13,7 @@ import { Textarea } from "@fos/shared/components/ui/textarea.tsx";
 import { SERVICE_TIME_ZONE } from "@fos/shared/lib/service-time.ts";
 import {
   changePlaybook,
+  keepPlaybook,
   readPlaybookFile,
   readPlaybookSites,
   type PlaybookFile,
@@ -34,6 +36,7 @@ export function PlaybookEditor({ refresh = 0 }: { refresh?: number }) {
   const [blocked, setBlocked] = useState(false);
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
+  const [updates, setUpdates] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -43,6 +46,7 @@ export function PlaybookEditor({ refresh = 0 }: { refresh?: number }) {
         setError(result.message);
         return;
       }
+      setError(undefined);
       const first = result.data[0];
       setSites(result.data);
       if (first)
@@ -53,9 +57,9 @@ export function PlaybookEditor({ refresh = 0 }: { refresh?: number }) {
         );
     });
     return () => controller.abort();
-  }, [attempt, refresh]);
+  }, [attempt, refresh, updates]);
 
-  if (error)
+  if (error && !sites)
     return (
       <LoadFailure
         message={error}
@@ -75,9 +79,49 @@ export function PlaybookEditor({ refresh = 0 }: { refresh?: number }) {
     );
 
   const site = sites.find((item) => item.site === selected.site);
+  const candidates = sites.flatMap((item) =>
+    (item.cleanupCandidates ?? []).map((candidate) => ({
+      ...candidate,
+      site: item.site,
+      title: item.title,
+    })),
+  );
+  const selectedCandidate = site?.cleanupCandidates?.find(
+    (candidate) => candidate.path === selected.path,
+  );
 
   return (
     <div className="grid min-w-0 gap-5 lg:grid-cols-[14rem_minmax(0,1fr)]">
+      {candidates.length > 0 ? (
+        <section aria-label="정리 후보" className="space-y-2 lg:col-span-2">
+          <h2 className="font-semibold">정리 후보</h2>
+          <ul className="space-y-1 rounded-md border border-border p-3">
+            {candidates.map((item) => (
+              <li
+                key={`${item.site}/${item.path}`}
+                className="flex flex-wrap items-center gap-x-2 text-sm"
+              >
+                <Button
+                  variant="link"
+                  className="h-auto max-w-full whitespace-normal px-0 text-left"
+                  disabled={blocked}
+                  onClick={() =>
+                    setSelected({ site: item.site, path: item.path })
+                  }
+                >
+                  {item.title} · {item.path}
+                </Button>
+                <span className="text-muted-foreground">
+                  {cleanupReasonText(item.reasons)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {error ? (
+        <LoadFailure message={error} onRetry={() => setAttempt(attempt + 1)} />
+      ) : null}
       <aside
         className="space-y-3 lg:border-r lg:border-border lg:pr-5"
         aria-label="사이트와 파일 선택"
@@ -122,6 +166,8 @@ export function PlaybookEditor({ refresh = 0 }: { refresh?: number }) {
           key={`${selected.site}/${selected.path}`}
           {...selected}
           onBlocked={setBlocked}
+          cleanupCandidate={!!selectedCandidate}
+          onChanged={() => setUpdates((value) => value + 1)}
         />
       ) : null}
     </div>
@@ -134,6 +180,8 @@ export function FileEditor({
   onBlocked,
   applyProposal,
   reviewBusy = false,
+  cleanupCandidate = false,
+  onChanged,
 }: {
   site: string;
   path: string;
@@ -143,6 +191,8 @@ export function FileEditor({
     content: string,
   ) => Promise<ReadResult<null>>;
   reviewBusy?: boolean;
+  cleanupCandidate?: boolean;
+  onChanged?: () => void;
 }) {
   const [file, setFile] = useState<PlaybookFile>();
   const [draft, setDraft] = useState("");
@@ -196,6 +246,7 @@ export function FileEditor({
     if (result.ok) {
       setFile(result.data);
       setDraft(result.data.content);
+      onChanged?.();
       setNotice(
         restore ? "이전 원문을 새 버전으로 저장했어요." : "파일을 저장했어요.",
       );
@@ -204,6 +255,23 @@ export function FileEditor({
       if (restore) setDraft(restore.content);
     } else {
       setError(result.message);
+    }
+  }
+
+  async function keep() {
+    if (!file || busy || dirty || conflict) return;
+    setBusy(true);
+    setError(undefined);
+    setNotice(undefined);
+    const result = await keepPlaybook(site, path, file.revision);
+    setBusy(false);
+    if (result.ok) {
+      setNotice("파일을 그대로 두었어요.");
+      onChanged?.();
+    } else {
+      setError(result.message);
+      setAttempt((value) => value + 1);
+      onChanged?.();
     }
   }
 
@@ -261,6 +329,15 @@ export function FileEditor({
         >
           {applyProposal ? "반영하고 저장" : "저장"}
         </Button>
+        {cleanupCandidate ? (
+          <Button
+            variant="outline"
+            disabled={busy || dirty || !!conflict}
+            onClick={() => void keep()}
+          >
+            그대로 두기
+          </Button>
+        ) : null}
         {dirty || conflict ? (
           <Button variant="outline" disabled={busy} onClick={discard}>
             편집 취소
