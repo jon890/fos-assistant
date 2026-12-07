@@ -65,6 +65,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 대화 안의 맡긴 줄과 결과 도착 줄, 승인 카드의 요청 에이전트를 본다(docs/features/agent/agent-team/spec.md 의 REQ3, REQ4).
@@ -130,6 +131,9 @@ class DelegationLinesTest {
 
     @Autowired
     HermesRunsClient hermes;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     private CurrentUser dad;
     private Agent chief;
@@ -242,6 +246,42 @@ class DelegationLinesTest {
                 new DelegationLine(running.id(), root.id(), ExecutionStatus.RUNNING, label(shopper)),
                 new DelegationLine(failed.id(), root.id(), ExecutionStatus.FAILED, label(chief)));
         assertThat(lines).as("손자의 부모는 답 줄이 아니라 빠진다").containsOnlyKeys(root.id());
+    }
+
+
+    @Test
+    @DisplayName("하위 작업이 브라우저 차례로 멈췄다 다시 돌아 실행이 둘이어도 답 줄은 그 하위 작업의 첫 실행 자리에 한 줄이고 상태는 마지막 실행의 것이다")
+    void rerunSubtaskKeepsOneLine() {
+        AgentExecution blocked = executions.save(execution(root, shopper, ExecutionStatus.SUCCEEDED, "sub-1"));
+        AgentExecution other = executions.save(execution(root, chief, ExecutionStatus.FAILED, "key-x"));
+        AgentExecution resumed = executions.save(execution(root, shopper, ExecutionStatus.RUNNING, "sub-2"));
+        jdbc.update("UPDATE agent_execution SET subtask_id = ? WHERE id IN (?, ?)", 9001L, blocked.id(), resumed.id());
+        ChatMessage answer = messages.save(ChatMessage.fromAssistant(conversation.id(), "맡겼어요", root.id(), Instant.now()));
+
+        assertThat(chat.delegationsByAnswer(List.of(answer)).get(root.id()))
+            .as("다시 돈 실행이 맡김 줄을 하나 더 만들지 않는다")
+            .containsExactly(
+                new DelegationLine(blocked.id(), root.id(), ExecutionStatus.RUNNING, label(shopper)),
+                new DelegationLine(other.id(), root.id(), ExecutionStatus.FAILED, label(chief)));
+    }
+
+
+    @Test
+    @DisplayName("다시 돈 하위 작업 실행의 맡김 줄 사건은 그 하위 작업의 첫 실행 번호로 가 화면에 줄이 늘지 않는다")
+    void rerunSubtaskEventUsesFirstLine() {
+        List<ChatEvent> received = new CopyOnWriteArrayList<>();
+        cleanups.add(hub.subscribe(conversation.id(), received::add));
+        AgentExecution blocked = executions.save(execution(root, shopper, ExecutionStatus.SUCCEEDED, "sub-1"));
+        AgentExecution resumed = executions.save(execution(root, shopper, ExecutionStatus.RUNNING, "sub-2"));
+        jdbc.update("UPDATE agent_execution SET subtask_id = ? WHERE id IN (?, ?)", 9002L, blocked.id(), resumed.id());
+
+        publisher.publishEvent(new DelegationStarted(conversation.id(), resumed.id()));
+
+        assertThat(received)
+            .filteredOn(event -> "delegation".equals(event.type()))
+            .singleElement()
+            .satisfies(event -> assertThat(event.delegation())
+                .isEqualTo(new DelegationLine(blocked.id(), root.id(), ExecutionStatus.RUNNING, label(shopper))));
     }
 
 
