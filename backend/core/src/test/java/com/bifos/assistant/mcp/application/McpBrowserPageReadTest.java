@@ -174,7 +174,7 @@ class McpBrowserPageReadTest {
         when(open.forUser(7L)).thenReturn(url -> false);
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), open, sites, runFrames, null,
             new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), loginSignal, mock(BrowserPurchaseGrant.class), null,
-            mock(TaskKnowledgeTrail.class), ownedSites);
+            mock(TaskKnowledgeTrail.class), ownedSites, mock(EarlierLoginCards.class));
 
         Map<String, Object> opened = tools.open(caller, "https://shop.example.com/");
 
