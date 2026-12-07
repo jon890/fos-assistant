@@ -148,12 +148,16 @@ test("공통 요령 칸은 주별 실행 수, 먼저 읽은 비율, 판정 못 �
   await expect(weeks).toHaveCount(2);
   await expect(weeks.nth(0)).toContainText("2026-12-07 주");
   await expect(weeks.nth(0)).toContainText("공통 요령 변경 2026-12-08");
-  await expect(weeks.nth(0).getByRole("cell", { name: "4", exact: true })).toBeVisible();
-  await expect(weeks.nth(0).getByRole("cell", { name: "75%", exact: true })).toBeVisible();
-  await expect(weeks.nth(0).getByRole("cell", { name: "1", exact: true })).toBeVisible();
+  // 열 순서는 주, 실행 수, 먼저 읽음, 판정 못 함이다. 값이 다른 열에 들어가면 여기서 깨진다.
+  const first = weeks.nth(0).getByRole("cell");
+  await expect(first.nth(1)).toHaveText("4");
+  await expect(first.nth(2)).toHaveText("75%");
+  await expect(first.nth(3)).toHaveText("1");
   await expect(weeks.nth(1)).not.toContainText("공통 요령 변경");
-  await expect(weeks.nth(1).getByRole("cell", { name: "-", exact: true })).toBeVisible();
-  await expect(weeks.nth(1).getByRole("cell", { name: "2", exact: true })).toBeVisible();
+  const second = weeks.nth(1).getByRole("cell");
+  await expect(second.nth(1)).toHaveText("0");
+  await expect(second.nth(2)).toHaveText("-");
+  await expect(second.nth(3)).toHaveText("2");
 });
 
 test("공통 요령 칸은 서버 라우트를 거쳐 Control Plane 의 주별 값을 읽어 실패 안내 없이 표나 빈 안내를 보인다", async ({ page }) => {
