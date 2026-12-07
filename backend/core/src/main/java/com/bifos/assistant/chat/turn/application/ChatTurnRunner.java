@@ -409,7 +409,6 @@ public class ChatTurnRunner {
     }
 
 
-    /** 대화방 요약 단락 뒤에 맡김 단락을 잇는다. 요약만 있으면 그 뒤에 사용자 메시지 머리를 붙인다. 맡김 단락은 이미 그 머리로 끝난다. */
     /**
      * 입력 앞 단락과 사용자 글을 잇는다. 질문과 관련된 기억 글이 있으면 맨 앞에 두고, 사용자 글 앞에 {@code [사용자 메시지]} 표지가 오게 한다.
      * 앞 단락이 이미 그 표지로 끝나면 다시 붙이지 않는다. 기억 글이 없으면 지금까지와 같은 글이다.
@@ -422,6 +421,7 @@ public class ChatTurnRunner {
     }
 
 
+    /** 대화방 요약 단락 뒤에 맡김 단락을 잇는다. 요약만 있으면 그 뒤에 사용자 메시지 머리를 붙인다. 맡김 단락은 이미 그 머리로 끝난다. */
     static String leadOf(String roomLead, String mentionLead) {
         if (roomLead.isEmpty()) {
             return mentionLead;
