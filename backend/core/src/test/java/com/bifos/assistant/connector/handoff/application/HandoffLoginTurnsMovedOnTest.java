@@ -36,7 +36,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /** 대화가 넘어간 로그인 카드의 사이트 키 판정이다(docs/features/agent/multi-task-card/design.md 의 「대화가 넘어간 로그인 카드」). */
-class MovedOnLoginsTest {
+class HandoffLoginTurnsMovedOnTest {
 
     private static final Long USER = 7L;
     private static final Long CONVERSATION = 40L;
@@ -52,8 +52,8 @@ class MovedOnLoginsTest {
     private final BrowserTurns turns = mock(BrowserTurns.class);
     private final AgentRepository agents = mock(AgentRepository.class);
     private final ConnectorBindingRepository bindings = mock(ConnectorBindingRepository.class);
-    private final MovedOnLogins moved = new MovedOnLogins(handoffs, executions, closer, loginFinish, logins, tabs, catalog, turns, agents,
-        bindings);
+    private final HandoffLoginTurns moved = new HandoffLoginTurns(executions, turns, handoffs, closer, loginFinish, logins, tabs, catalog,
+        agents, bindings);
     private final AgentExecution later = execution(200L, null);
 
 

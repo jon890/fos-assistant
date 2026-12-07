@@ -3,7 +3,6 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.application.DelegationWaiter;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
@@ -89,14 +88,12 @@ public class McpWorkTools {
     private final LiveProperties<DelegationProperties> properties;
     private final Clock clock;
     private final DelegatedAsks asks;
-    private final EarlierLoginCards earlierLogins;
 
 
     /** 하나를 맡긴다. 일을 만드는 실행이면 하위 작업 하나인 일이고, 아니면 지금 위임이다. */
     public Map<String, Object> delegate(
         McpCaller caller, String agentCode, String task, boolean withUserMessage, boolean wait, String title) {
         AgentExecution origin = caller.originExecution();
-        earlierLogins.delegating(origin, agentCode == null ? List.of() : List.of(agentCode)); // 앞 turn 의 같은 사이트 로그인 카드를 맡기기 전에 닫는다
         if (works.kindOf(origin) != WorkOrigin.WORK) {
             return tools.delegate(caller, agentCode, task, withUserMessage, wait, title);
         }
@@ -133,7 +130,6 @@ public class McpWorkTools {
 
     /** 일 하나를 하위 작업으로 나눠 맡기거나, {@code workId} 의 일에 더하거나 고친다. 일을 만드는 실행만 받는다. */
     public Map<String, Object> delegateSteps(McpCaller caller, List<WorkStep> steps, Long workId, String title, boolean withUserMessage) {
-        earlierLogins.delegating(caller.originExecution(), steps.stream().map(WorkStep::agentCode).toList());
         Map<String, String> handovers = new HashMap<>();
         if (withUserMessage && works.kindOf(caller.originExecution()) == WorkOrigin.WORK) {
             for (WorkStep step : steps) {
