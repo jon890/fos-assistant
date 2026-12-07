@@ -67,6 +67,7 @@ public class HandoffButtons {
     private final HandoffSiteNames siteNames;
     private final HandoffStopReplies stopReplies;
     private final ConnectorConnectionService connectionService;
+    private final HandoffLoginJudgeRuns judgeRuns;
 
 
     /**
@@ -142,14 +143,21 @@ public class HandoffButtons {
         }
         String site = siteNames.of(action);
         if (closed == HandoffOutcome.STOPPED) {
-            // 이 요청이 처음 닫았으므로 마무리 답은 한 번이다. 비서가 쓰지 못하면 알림 줄이 대신 남는다
-            String stopped = stoppedNotice(site, need);
-            if (!stopReplies.start(user, conversationId, site, need, stopped)) {
-                notice(conversationId, stopped);
-            }
-            return HandoffCloseView.of(HandoffCloseResult.STOPPED);
+            return HandoffCloseView.of(stopped(user, action, site));
         }
         return new HandoffCloseView(HandoffCloseResult.CONTINUE, site);
+    }
+
+
+    /** 대화 turn 의 넘기기를 그만두고 닫았다. 이 요청이 처음 닫았으므로 마무리 답은 한 번이다. 비서가 쓰지 못하면 알림 줄이 대신 남는다. */
+    private HandoffCloseResult stopped(CurrentUser user, ConnectorAction action, String site) {
+        stopJudges(user, action);
+        HandoffNeed need = action.handoff().need();
+        String stopped = stoppedNotice(site, need);
+        if (!stopReplies.start(user, action.conversationId(), site, need, stopped)) {
+            notice(action.conversationId(), stopped);
+        }
+        return HandoffCloseResult.STOPPED;
     }
 
 
@@ -189,19 +197,43 @@ public class HandoffButtons {
      * 하위 작업 실행의 넘기기는 대화에 글을 보내지 않으므로 답이 늘 {@code RESUMED} 다(multi-task-card 설계 DECISION4, DECISION5). 「다 했어요」 는 닫기
      * 사건을 받은 쪽이 같은 하위 작업을 다시 실행한다. 읽기 전용 대화의 서버 이어 가기보다 먼저 본다.
      *
-     * <p>「그만할래요」 는 넘기기를 먼저 닫지 않고 그 줄과 뒤에 이어지는 줄의 그만두기를 거친다. 먼저 닫으면 닫기 사건이 그만두기보다 먼저 다시 실행을 청할 수
-     * 있다. 그만두기의 정리가 이 넘기기를 닫고 남긴 탭도 놓는다. 승인한 실행이 돌면 아무것도 바꾸지 않고 {@code CONNECTOR_ACTION_EXECUTING} 이다.
+     * <p>「그만할래요」 는 넘기기를 먼저 닫지 않고 줄 그만두기를 거친다. 먼저 닫으면 닫기 사건이 그만두기보다 먼저 다시 실행을 청할 수 있다. 로그인 넘기기는 그
+     * 줄만 그만두고, 뒤에 이어지는 줄은 그 줄을 결과 없는 끝난 앞 작업으로 보고 곧바로 시작한다(in-chat-login 스펙 REQ32, DECISION91). 그 밖의 넘기기는 그 줄과 뒤 줄을 그만둔다(multi-task-card
+     * 설계 DECISION5). 그만두기의 정리가 이 넘기기를 닫고 남긴 탭도 놓는다. 승인한 실행이 돌면 아무것도 바꾸지 않고 {@code CONNECTOR_ACTION_EXECUTING} 이다.
      */
     private HandoffCloseResult closeOfSubtask(CurrentUser user, ConnectorAction action, HandoffOutcome closed, Long subtaskId) {
         if (closed != HandoffOutcome.STOPPED) {
             return handoffs.close(action, false, closed) ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED;
         }
-        if (subtasks.stopSubtask(user.id(), subtaskId) == SubtaskStopResult.APPROVED_RUNNING) {
+        boolean login = action.handoff().need() == HandoffNeed.LOGIN;
+        if (subtasks.stopSubtask(user.id(), subtaskId, login) == SubtaskStopResult.APPROVED_RUNNING) {
             throw new ApiException(ErrorCode.CONNECTOR_ACTION_EXECUTING, "an approved action of this subtask is running");
         }
         // 이미 끝난 줄이라 그만두기가 정리하지 않았으면 남은 카드만 닫는다. 이어 갈 실행이 없으므로 탭도 놓는다
         handoffs.close(action, true, closed);
+        stopJudges(user, action);
+        if (login) {
+            // 그 줄을 기다리던 뒤 줄이 이제 시작할 수 있다
+            subtasks.schedule(user.id());
+        }
         return HandoffCloseResult.RESUMED;
+    }
+
+
+    /**
+     * 그만둔 로그인 넘기기를 낸 실행의 도는 화면 판단을 멈춘다(in-chat-login 설계 「PR8 로그인에서 기다리던 작업만 그만두기」). 판단은 넘기기를 낸 실행으로
+     * 찾으므로, 같은 실행의 다른 로그인 넘기기가 열려 있으면 그 카드의 판단일 수 있어 그대로 둔다. 대화의 다른 실행은 건드리지 않는다.
+     */
+    private void stopJudges(CurrentUser user, ConnectorAction action) {
+        if (action.handoff().need() != HandoffNeed.LOGIN || action.originExecutionId() == null) {
+            return;
+        }
+        boolean othersOpen = actions.findOpen(action.conversationId(), user.id()).stream()
+            .anyMatch(open -> open.handoff() != null && open.handoff().need() == HandoffNeed.LOGIN && open.handoff().closedAt() == null
+                && Objects.equals(open.originExecutionId(), action.originExecutionId()) && !Objects.equals(open.publicId(), action.publicId()));
+        if (!othersOpen) {
+            judgeRuns.stopFor(action.originExecutionId());
+        }
     }
 
 

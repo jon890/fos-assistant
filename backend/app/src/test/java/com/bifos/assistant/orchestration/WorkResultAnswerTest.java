@@ -10,7 +10,10 @@ import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
 import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -39,6 +42,9 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
     @Autowired
     ResultDeliveryRecorder recorder;
 
+    @Autowired
+    HandoffButtons buttons;
+
 
     @Test
     @DisplayName("하위 작업 셋이 차례로 끝나도 결과 답은 마지막에 하나이고 알림 줄 없이 세 결과를 external-data 로 받는다")
@@ -62,6 +68,24 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
         ResultDelivery delivery = deliveryOf(work);
         assertThat(delivery.itemsJson()).contains("\"source\":\"WORK\"").contains("\"resultKey\":\"" + work + "\"");
         assertThat(delivery.lastAttemptNoticeMessageId()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("하위 작업의 로그인 카드를 그만둬도 뒤 줄이 끝나면 결과 답이 하나 열리고, 뒤 줄의 결과가 입력에 들어간다")
+    void opensAnswerAfterLoginStoppedLine() {
+        AgentExecution origin = originTurn();
+        String login = held("[로그인 멈춤]");
+        Long work = create(origin, step(login), step("[로그인 뒤]", 0));
+        eventually(() -> row(work, 0).currentExecutionId() != null, "앞 줄이 돈다");
+        UUID handoff = insertAction(row(work, 0).currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        release(login);
+        eventually(() -> row(work, 0).status() == SubtaskStatus.PAUSED, "앞 줄이 로그인을 기다린다");
+
+        buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.STOP);
+
+        eventually(() -> answers().size() == 1 && delivered(work), "결과 답 하나가 열리고 전해진다");
+        assertThat(answers().getFirst().input()).contains("<external-data>\n다른 답\n</external-data>");
     }
 
 

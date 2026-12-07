@@ -1,11 +1,12 @@
 package com.bifos.assistant.mcp.browser.application;
 
-import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -33,7 +34,7 @@ public class BrowserToolAccess {
         AgentControlStatus.USER_OFF, "사용자가 에이전트의 브라우저 조작을 꺼 두었다. link 의 화면에서 「에이전트가 쓰게 하기」 를 켜라고 안내한다.");
 
     private final BrowserStartPolicy policy;
-    private final UserBrowserService browsers;
+    private final UserBrowserRevival browsers;
     private final BrowserRefusalNotices notices;
     private final BrowserTurnRequests turns;
 
@@ -57,22 +58,25 @@ public class BrowserToolAccess {
     }
 
 
-    public Optional<ErrorCode> start(McpCaller caller) {
+    /**
+     * 브라우저를 켜도 되는 실행이면 켜 둔다. 켜짐으로 보이지만 응답하지 않는 브라우저는 끄고 다시 켠다(user-browser flow 의 「응답하지 않는
+     * 브라우저 되살리기」).
+     */
+    public BrowserStart start(McpCaller caller) {
         if (!canStart(caller)) {
-            return Optional.empty();
+            return BrowserStart.READY;
         }
         try {
-            browsers.ensureRunning(caller.user().id());
-            return Optional.empty();
+            return browsers.ensureReachable(caller.user().id()).restarted() ? BrowserStart.RESTARTED : BrowserStart.READY;
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
                 post(caller, Reason.BROWSER_CAPACITY);
             }
             log.warn("browser start failed executionId={} kind={}", caller.executionId(), ex.code());
-            return Optional.of(ex.code());
+            return BrowserStart.failedWith(ex.code());
         } catch (RuntimeException ex) {
             log.warn("browser start failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
-            return Optional.of(ErrorCode.BROWSER_START_FAILED);
+            return BrowserStart.failedWith(ErrorCode.BROWSER_START_FAILED);
         }
     }
 
