@@ -10,7 +10,12 @@ import java.util.List;
  *
  * @param items 입력에 실은 순서의 결과 항목. 위임 결과가 먼저이고 그 뒤로 그 밖의 결과다
  */
-public record DeliveryInput(String input, List<ContextItem> items) {
+public record DeliveryInput(String input, List<ContextItem> items, boolean memoryReadOnly) {
+
+    public DeliveryInput(String input, List<ContextItem> items) {
+        this(input, items, false);
+    }
+
 
     public DeliveryInput {
         items = items == null ? List.of() : List.copyOf(items);

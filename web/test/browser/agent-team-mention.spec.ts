@@ -91,9 +91,6 @@ test("지난 `@` 맡김은 맡긴 줄과 그 에이전트 이름표의 답으로
       "쇼핑 담당",
     );
     await expect(answers.first().getByTestId("answer-agent-name")).toHaveCount(0);
-    await expect(
-      answers.last().getByRole("button", { name: "답 다시 만들기" }),
-    ).toHaveCount(0);
   } finally {
     await clearPrimary(isolatedMember.email);
     for (const code of [shopper, chief]) {

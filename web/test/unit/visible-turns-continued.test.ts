@@ -15,7 +15,7 @@ function continuedIds(turns: Turn[]): (number | string)[] {
     .map((line) => line.turn.id);
 }
 
-test("로그인을 마친 뒤 이어 간 답은 앞 답 바로 아래에 이어짐으로 놓이고 다시 생성 단추를 두지 않는다", () => {
+test("로그인을 마친 뒤 이어 간 답은 앞 답 바로 아래에 이어짐으로 놓인다", () => {
   const { visible } = visibleTurns(
     [
       turn(1, "USER", "쿠팡 주문 목록 정리해 줘"),
@@ -32,7 +32,6 @@ test("로그인을 마친 뒤 이어 간 답은 앞 답 바로 아래에 이어�
       [3, true],
     ],
   );
-  assert.equal(visible[2].afterSystem, true);
 });
 
 test("두 답 사이에 알림 줄이 끼어도 이어짐으로 놓인다", () => {

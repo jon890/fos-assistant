@@ -73,14 +73,13 @@ public class AgentExecution {
     @Column(name = "hermes_run_id", length = 128)
     private String hermesRunId;
 
-    /**
-     * 이 실행이 속한 Hermes session. 제출하기 전에 적는다.
-     * <p>대화 turn 은 그 대화의 루트 session 을 적는다. 압축 교체로 Hermes 에 보낸
-     * session 이 바뀌어도 MCP {@code agent_*} 호출이 들고 오는 서명한 루트 session 으로 이 실행을 찾게 하기 위해서다(ADR-031). 루트가 없는
-     * 옛 대화는 보낸 session 을 적는다. 흐름의 하위 실행은 Control Plane 이 정한 {@code fos-<uuid>} 이고, 과거 Memory 제안 실행은 비어 있다.
-     */
+    /** 제출 전 정한 상관 session 이다. 압축 뒤에도 MCP 가 서명한 루트 session 으로 실행을 찾는다(ADR-031). */
     @Column(name = "hermes_session_id", length = 128)
     private String hermesSessionId;
+
+    /** 맡긴 실행이 끝날 때 반환한 실제 session 이다. 상관 관계를 찾는 session 은 따로 유지한다. */
+    @Column(name = "runtime_session_id", length = 128)
+    private String runtimeSessionId;
 
     /** 다른 에이전트에게 맡겨 만든 실행만 채운다. 같은 호출이 다시 와도 실행을 하나만 만든다. */
     @Column(name = "delegation_key", unique = true, length = 64)
@@ -175,10 +174,7 @@ public class AgentExecution {
     @Column(name = "context_chars")
     private Long contextChars;
 
-    /**
-     * 자리가 없어 이 실행의 문맥에서 빠진 Memory 항목 수. 0 보다 크면 요청자가 볼 수 있는 Memory 를 전부 싣지 못한 실행이다.
-     * 이 칸이 생기기 전의 기록과 문맥을 조립하지 않은 실행은 비어 있다.
-     */
+    /** 자리가 없어 문맥에서 빠진 기억 수다. 문맥을 조립하지 않았거나 옛 실행이면 비어 있다. */
     @Column(name = "context_omitted_items")
     private Integer contextOmittedItems;
 
@@ -372,7 +368,10 @@ public class AgentExecution {
 
 
     /** 끝난 시각과 토큰과 환산액과 실제 청구액을 채우고 SUCCEEDED 로 옮긴다. */
-    public void markSucceeded(String provider, String model, TokenUsage usage, ExecutionCost cost, Instant finishedAt) {
+    public void markSucceeded(String provider, String model, TokenUsage usage, ExecutionCost cost, Instant finishedAt, String sessionId) {
+        if (delegationKey != null && sessionId != null && !sessionId.isBlank() && sessionId.length() <= 128) {
+            runtimeSessionId = sessionId;
+        }
         recordUsage(provider, model, usage, cost);
         finish(finishedAt, ExecutionStatus.SUCCEEDED);
     }

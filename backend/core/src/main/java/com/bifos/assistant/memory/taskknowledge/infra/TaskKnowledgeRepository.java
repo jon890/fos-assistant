@@ -80,6 +80,23 @@ public interface TaskKnowledgeRepository extends Repository<Memory, Long> {
     List<Memory> owned(@Param("userId") Long userId);
 
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from Memory m where " + PERSONAL + " and m.id = :id")
+    Optional<Memory> lockPersonal(@Param("userId") Long userId, @Param("id") Long id);
+
+
+    // 호출자가 먼저 파일이나 개인 요령을 잠그고 권한과 버전을 확인한다.
+    @Modifying
+    @Query("update Memory m set m.taskCleanupReviewedOn = :today, m.failureCount = 0"
+        + " where m.id = :id and m.revision = :revision")
+    int keep(@Param("id") Long id, @Param("revision") int revision, @Param("today") LocalDate today);
+
+
+    @Modifying
+    @Query("update Memory m set m.failureCount = 0 where m.id = :id and m.revision = :revision")
+    int clearFailures(@Param("id") Long id, @Param("revision") int revision);
+
+
     /** 같은 버전을 읽은 결과만 기록한다. 본문, 수정 시각, 버전 이력은 그대로다. */
     @Modifying
     @Query(USAGE + PERSONAL + SAME_REVISION

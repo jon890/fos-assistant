@@ -47,6 +47,12 @@ public class ProactiveQuietHours implements CheckNotificationPolicy {
 
 
     @Override
+    public boolean deferDelegatedQuestion(AgentExecution origin, Instant now) {
+        return quiet(now) && checks.isBriefingTree(origin);
+    }
+
+
+    @Override
     public boolean briefingPushAllowed(Long userId, Instant now) {
         return !quiet(now);
     }

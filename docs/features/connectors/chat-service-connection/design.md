@@ -193,6 +193,7 @@ PR2 의 연결 칸 카드는 카탈로그의 `oauth.ready` 로 단추를 고르�
 
 - 이 그림은 주인이 자기 브라우저를 보는 것이라 화면 사진 도구의 칸 규칙(비밀 칸이 보이면 찍지 않음)을 적용하지 않는다(스펙 DECISION41). 모델과 기록에는 가지 않는다
 - 웹은 카드가 화면에 보이고(`IntersectionObserver`) 끝나지 않았을 때만 2초마다 부른다. 끝나면 그림을 버린다(스펙 DECISION25)
+- 그림 자리(`browser-card-frame`)는 카드 폭을 꽉 채운다. 높이는 `aspect-ratio` 로 잡고, 그림이 처음 그려질 때(`onLoad`) 그 그림의 `naturalWidth / naturalHeight` 로 바꾼다. 받기 전에는 16:9 다. 비율은 실행 번호마다 모듈 안 `Map` 에 두어, 대기 줄이 답 줄로 바뀌어 카드가 다시 만들어져도 16:9 로 돌아갔다가 늘어나며 대화를 밀지 않는다(스펙 DECISION102). 그림은 폭 480 JPEG 라 넓은 화면에서는 늘려 그린다
 - 카드를 누르면 지금 화면 부품(`browser-screen.tsx`)을 그 탭으로 카드 자리(1024px 보다 좁으면 전체 화면)에 연다. 보기 전용 띠와 「직접 할게요」 는 지금 함께 보기 그대로다. 크게 보기는 다시 로그인을 막지 않는다(스펙 DECISION43)
 - 입력창 위 「에이전트 화면 보기」 단추와 그 판정(`agent-browser.ts`, `agent-browser.tsx`)은 지운다(스펙 DECISION27)
 
@@ -379,11 +380,11 @@ PR1(브라우저 준비, #1050), PR4(Gmail 단추 연결, #1058), PR5(브라우�
 
 각 PR 이 구현과 함께 고친다([rule-53](../../../code-rules/rule-53.md)). 스펙의 「다른 스펙의 결정 변경」 표가 바꿀 곳을 갖고, 아래는 지금 동작 문서의 자리다.
 
-- PR1: [에이전트의 내 브라우저 조작](../../browser/agent-browser/README.md) 의 「켜기 스위치」, [사용자 브라우저](../../browser/user-browser/README.md) 의 「요구」, [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `app_user`, `user_browser`
+- PR1: [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "켜기 스위치", [사용자 브라우저](../../browser/user-browser/flow.md) 의 "요구", [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `app_user`, `user_browser`
 - PR2: [플러그인 연결](../connector/README.md) 의 「화면」, 플러그인 README 의 「assistant.json」, [서비스 개념 설계](../../agent/service-concepts/design.md) 의 「개념 목록 지침」
 - PR3: [플러그인 연결](../connector/README.md) 의 「화면」, [대화 안 로그인](../../browser/in-chat-login/README.md)
 - PR5: [대화와 대기열](../../chat/chat/README.md), [함께 보기](../../browser/browser-cowork/README.md), [기본 대화 하나](../../chat/single-chat-ui/README.md)
-- PR6: [에이전트의 내 브라우저 조작](../../browser/agent-browser/README.md) 의 「도구」, [rule-65](../../../code-rules/rule-65.md), `data-schema.md` 의 그룹 설정 줄, 관리자 화면 문서
+- PR6: [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구", [rule-65](../../../code-rules/rule-65.md), `data-schema.md` 의 그룹 설정 줄, 관리자 화면 문서
 - PR7은 [에이전트의 내 브라우저 조작](../../browser/agent-browser/README.md)의 화면 조작 규칙과 플러그인 README 의 "assistant.json"을 맞춘다.
 - PR8: [대화 안 로그인](../../browser/in-chat-login/README.md), `data-schema.md` 의 `browser_saved_login`, [`docs/code-architecture.md`](../../../code-architecture.md) 의 「비밀값을 두는 곳」
 

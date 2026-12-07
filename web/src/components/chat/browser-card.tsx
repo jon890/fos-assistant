@@ -16,11 +16,21 @@ const FRAME_INTERVAL_MS = 2000;
 
 const noop = () => {};
 
+/** 그림을 받기 전 그림 자리의 비율이다. 받은 뒤에는 그림의 비율을 쓴다. */
+const DEFAULT_RATIO = 16 / 9;
+
 /**
- * 답 안의 브라우저 카드다. 그 답의 실행이 다룬 마지막 탭의 작은 그림과 상태 한 줄을 보인다. 동작은
+ * 실행마다 마지막으로 받은 그림의 비율이다. 대기 줄이 답 줄로 바뀌어 카드가 새로 만들어져도 그림 자리가 16:9 로 돌아갔다가
+ * 다시 늘어나며 대화를 밀지 않게 한다(rule-69).
+ */
+const frameRatios = new Map<number, number>();
+
+/**
+ * 답 안의 브라우저 카드다. 그 답의 실행이 다룬 마지막 탭의 그림과 상태 한 줄을 보인다. 동작은
  * `docs/features/connectors/chat-service-connection/design.md` 의 「PR5 브라우저 카드」 가 갖는다.
  *
- * <p>그림은 카드가 화면에 보이고 끝나지 않았을 때만 2초마다 받는다. 끝나면 그림을 버린다. 그림 자리는 그림이 있든 없든 높이가 같다.
+ * <p>그림은 카드가 화면에 보이고 끝나지 않았을 때만 2초마다 받는다. 끝나면 그림을 버린다. 그림 자리는 카드 폭을 꽉 채우고 높이는 받은
+ * 그림(브라우저 화면)의 비율로 잡는다. 그림을 받기 전에는 16:9 이고, 한 번 받은 비율은 그림이 없어져도 지킨다.
  * 누르면 그 탭을 원격 화면으로 카드 자리(좁은 화면은 전체 화면)에 연다. 끝난 카드는 감싼 요청 카드(`RequestCard`)가 접는 동안만 그려지고,
  * 그동안 상태 글 없이 빈 그림 자리만 남긴다(chat-service-connection spec DECISION99).
  */
@@ -55,6 +65,9 @@ export function BrowserCard({
   const [tab, setTab] = useState<BrowserCardTab | null>(null);
   const [frame, setFrame] = useState<string | null>(null);
   const [screenKey, setScreenKey] = useState(0);
+  const [ratio, setRatio] = useState(
+    () => frameRatios.get(executionId) ?? DEFAULT_RATIO,
+  );
   const done = state === "done";
 
   useEffect(() => {
@@ -147,7 +160,9 @@ export function BrowserCard({
             disabled={!canOpen}
             aria-label={`${title} 화면 크게 보기`}
             onClick={() => onScreenChange(true)}
-            className="flex aspect-video w-full max-w-sm items-center justify-center overflow-hidden rounded-md border border-border bg-muted"
+            // 비율은 받은 그림(브라우저 화면)마다 다른 이어지는 수라 클래스로 만들 수 없다
+            style={{ aspectRatio: ratio }}
+            className="flex w-full items-center justify-center overflow-hidden rounded-md border border-border bg-muted"
           >
             {frame && !done ? (
               // eslint-disable-next-line @next/next/no-img-element -- 저장하지 않는 blob 그림이라 이미지 최적화를 거치지 않는다
@@ -155,6 +170,13 @@ export function BrowserCard({
                 data-testid="browser-card-image"
                 src={frame}
                 alt=""
+                onLoad={(event) => {
+                  const { naturalWidth, naturalHeight } = event.currentTarget;
+                  if (naturalWidth <= 0 || naturalHeight <= 0) return;
+                  const next = naturalWidth / naturalHeight;
+                  frameRatios.set(executionId, next);
+                  setRatio(next);
+                }}
                 className="size-full object-cover object-top"
               />
             ) : (

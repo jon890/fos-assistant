@@ -113,6 +113,8 @@ public class McpTaskKnowledgeRead {
         details.record(caller.executionId(), callId, item.title());
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("source", "personal");
+        view.put("item_id", item.id());
+        view.put("revision", item.revision());
         view.put("ref", ref + "@" + version);
         view.put("site", TaskKnowledge.siteOf(item));
         view.put("section", TaskKnowledge.sectionOf(item));
