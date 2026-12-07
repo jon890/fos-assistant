@@ -272,6 +272,40 @@ class MemoryMergeTest {
 
 
     @Test
+    @DisplayName("A 를 B 로, B 를 C 로, C 를 D 로 서로 다른 대화에서 합친 뒤 C 가 먼저 확정되면 [[A]] 와 [[B]] 모두 D 의 key 로 고친다")
+    void threeStepChainRelinksEveryEarlierKey() {
+        Long first = remember("커피 취향", "아침에는 라떼를 마신다");
+        String firstKey = memories.findById(first).orElseThrow().documentKey();
+        Long second = merge("음료 취향", "아침에는 라떼", first).memoryId();
+        String secondKey = memories.findById(second).orElseThrow().documentKey();
+        Long linking = knowledgeWrite("morning", "아침 습관", "[[" + firstKey + "]] 와 [[" + secondKey + "]] 를 본다", List.of()).memoryId();
+        Long third = rememberIn(newConversation(), "음료 습관", "아침에는 라떼, 오후에는 차", second);
+        Long thirdConversation = newConversation();
+        Long last = rememberIn(thirdConversation, "음료 정리", "아침 라떼, 오후 차, 저녁 물", third);
+        String lastKey = memories.findById(last).orElseThrow().documentKey();
+
+        messages.save(ChatMessage.fromUser(thirdConversation, DAD.id(), "다음 질문", NOW.plusSeconds(60)));
+        clock.set(NOW.plusSeconds(120));
+        forgetting.settleCaptured(DAD.id(), thirdConversation);
+
+        assertThat(memories.findById(third)).isEmpty();
+        assertThat(memories.findById(linking).orElseThrow().content()).isEqualTo("[[" + lastKey + "]] 와 [[" + lastKey + "]] 를 본다");
+    }
+
+
+    private Long newConversation() {
+        return conversations.save(Conversation.startedBy(DAD.id(), "다른 합치기", agents.findByCode(AGENT_CODE).orElseThrow().id(), NOW.minusSeconds(300)))
+            .id();
+    }
+
+
+    private Long rememberIn(Long conversation, String title, String content, Long replaced) {
+        return captureService.remember(DAD, ACCESS, new MemoryRememberRequest(
+            title, content, null, null, null, EXECUTIONS.incrementAndGet(), conversation, false, false, List.of(replaced), List.of())).memoryId();
+    }
+
+
+    @Test
     @DisplayName("합친 문서를 화면에서 지우거나 대화에서 지우면 그 합치기의 옛 문서도 함께 지워져 돌아오지 않는다")
     void deletingMergedErasesOld() {
         Long screenOld = remember("옛 운동", "수영을 배운다");

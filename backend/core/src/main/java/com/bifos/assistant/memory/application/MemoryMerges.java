@@ -296,12 +296,21 @@ public class MemoryMerges {
         Optional<String> newKey = finalTargetOf(old).map(Memory::documentKey);
         List<String> oldKeys = new ArrayList<>();
         Optional.ofNullable(old.documentKey()).ifPresent(oldKeys::add);
-        // 이 줄에 합쳐 아직 대기 중인 더 옛 줄의 key 도 함께 넘긴다. 이 줄이 먼저 지워지면 그 줄의 확정이 이어 갈 새 문서를 찾지 못한다
-        for (MemoryCapture capture : captures.findByMemoryIdAndKindAndUndoneAtIsNull(old.id(), MemoryCaptureKind.CREATED)) {
-            if (isMerge(capture)) {
+        // 이 줄로 이어지는 아직 대기 중인 더 옛 줄들의 key 도 여러 단계를 거슬러 함께 넘긴다. 이 줄이 먼저 지워지면 그 줄들의 확정이 이어 갈 새 문서를 찾지 못한다
+        Set<Long> seen = new HashSet<>(Set.of(old.id()));
+        Deque<Long> next = new ArrayDeque<>(List.of(old.id()));
+        while (!next.isEmpty()) {
+            Long newer = next.poll();
+            for (MemoryCapture capture : captures.findByMemoryIdAndKindAndUndoneAtIsNull(newer, MemoryCaptureKind.CREATED)) {
+                if (!isMerge(capture)) {
+                    continue;
+                }
                 memories.findAllById(capture.replacedMemoryIds()).stream()
-                    .filter(row -> mergedInto(row).filter(old.id()::equals).isPresent() && row.documentKey() != null)
-                    .forEach(row -> oldKeys.add(row.documentKey()));
+                    .filter(row -> mergedInto(row).filter(newer::equals).isPresent() && seen.add(row.id()))
+                    .forEach(row -> {
+                        Optional.ofNullable(row.documentKey()).ifPresent(oldKeys::add);
+                        next.add(row.id());
+                    });
             }
         }
         revisionWriter.erase(old, now(), null);
