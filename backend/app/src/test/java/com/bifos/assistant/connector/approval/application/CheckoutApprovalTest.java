@@ -893,6 +893,51 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("멈춤 카드가 열린 채 일정이 비서 기다림을 수명 끝으로 끝내면 카드를 UNAVAILABLE 로 닫아 대화에 열린 카드가 남지 않는다")
+    void endedAgentWaitClosesStuckCard() {
+        Long conversation = startAgentWait();
+        resumes.resume(user, conversation, "팝업을 닫지 못했어요", false);
+        assertThat(onlyHandoff(lastAnswer).need()).isEqualTo(HandoffNeed.UNEXPECTED_PAGE);
+        clock.set(clock.instant().plus(ConnectorCheckoutOutcome.WAITING_LIFE));
+
+        assertThat(resumes.endStale(clock.instant())).isEqualTo(1);
+
+        var ended = action(lastAnswer);
+        assertThat(ended.status()).isEqualTo(ActionStatus.FAILED);
+        assertThat(ended.errorCode()).isEqualTo(ConnectorCheckoutOutcome.RESUME_ENDED);
+        assertThat(ended.handoff().closedAt()).isEqualTo(clock.instant());
+        assertThat(ended.handoff().outcome()).isEqualTo(HandoffOutcome.UNAVAILABLE);
+        assertThat(handoffs.open(user, conversation)).as("끝난 줄의 넘기기 카드는 목록에 없다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("이 수정 전에 기다림이 끝나 열린 채 남은 멈춤 카드는 기동 뒤 정리가 UNAVAILABLE 로 닫고, 로그인 넘기기는 다른 경로에 맡겨 두며 두 번 돌려도 같다")
+    void leftEndedHandoffsCloseAfterStart() {
+        Long conversation = startAgentWait();
+        resumes.resume(user, conversation, "팝업을 닫지 못했어요", false);
+        clock.set(clock.instant().plus(ConnectorCheckoutOutcome.WAITING_LIFE));
+        resumes.endStale(clock.instant());
+        // 운영에 남은 줄처럼 끝난 줄의 넘기기를 다시 연다
+        jdbc.update("update connector_action set handoff_closed_at = null, handoff_outcome = null where id = ?", action(lastAnswer).id());
+        var login = prepareOther();
+        fill = execution -> CallResult.success(resumable("login"));
+        publicApproval.approve(user, login.actionId(), null, false);
+        idle();
+        jdbc.update("update connector_action set status = 'FAILED', error_code = ? where id = ?", ConnectorCheckoutOutcome.RESUME_ENDED,
+            action(login).id());
+        assertThat(onlyHandoff(lastAnswer).need()).isEqualTo(HandoffNeed.UNEXPECTED_PAGE);
+
+        assertThat(resumes.closeLeftEndedHandoffs(clock.instant())).isEqualTo(1);
+        assertThat(resumes.closeLeftEndedHandoffs(clock.instant())).isZero();
+
+        assertThat(action(lastAnswer).handoff().outcome()).isEqualTo(HandoffOutcome.UNAVAILABLE);
+        assertThat(action(login).handoff().need()).isEqualTo(HandoffNeed.LOGIN);
+        assertThat(action(login).handoff().closedAt()).isNull();
+    }
+
+
     ConnectorPolicyAnswer lastAnswer;
 
 
