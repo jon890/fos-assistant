@@ -16,5 +16,11 @@ public enum HandoffOutcome {
     /** 같은 플러그인의 다음 호출이 넘기기 없이 끝났다. */
     PLUGIN_SUCCEEDED,
     /** Control Plane 이 저장한 로그인으로 다시 로그인해 같은 실행이 이어 갔다. 사람 손이 필요 없었다(in-chat-login 설계 「PR3 같은 실행 안에서 이어 가기」). */
-    RELOGGED
+    RELOGGED,
+    /**
+     * 대화가 넘어가 이어 가지 않고 닫았다. 같은 대화의 뒤 turn 이 같은 사이트를 다시 썼거나, 「다 했어요」 를 눌렀을 때 탭은 없지만 사람이 이미 다음 메시지를
+     * 보냈다. 실패가 아니고 카드를 낸 turn 의 상태가 카드의 끝 상태를 정한다(docs/features/agent/multi-task-card/design.md 의 「대화가 넘어간 로그인
+     * 카드」).
+     */
+    MOVED_ON
 }
