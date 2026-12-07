@@ -389,7 +389,7 @@ class McpKnowledgeToolTest {
 
             taskTrail.visitHost(run.id(), "https://example.org");
             for (String privateValue : List.of(dad.email(), dad.displayName(), "010-1234-5678",
-                "예시로 25", "주문번호: TEST-123456", "1111-2222-3333-4444")) {
+                "예시로 25", "주문번호: TEST-123456", "order #TEST-123456", "1111-2222-3333-4444")) {
                 assertThat(text(call("task_knowledge_write", arguments.deepCopy().put("proposal", "내역을 열면 " + privateValue))))
                     .contains("개인정보가 들어 있어");
             }

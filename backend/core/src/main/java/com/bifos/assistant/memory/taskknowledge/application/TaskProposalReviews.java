@@ -5,6 +5,7 @@ import com.bifos.assistant.memory.domain.TaskProposal.Kind;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFileHistory;
+import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.application.dto.TaskProposalAcceptance;
 import com.bifos.assistant.memory.taskknowledge.application.dto.TaskProposalView;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
@@ -13,9 +14,11 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -36,8 +39,10 @@ public class TaskProposalReviews {
 
     @Transactional(readOnly = true)
     public List<TaskProposalView> list(String site) {
+        var loadedSites = new HashMap<String, Optional<PlaybookSite>>();
         return entries.openProposals().stream().filter(row -> site == null || site.equals(row.taskProposal().site()))
-            .map(this::view).sorted(Comparator.comparing(TaskProposalView::site)
+            .map(row -> view(row, key -> loadedSites.computeIfAbsent(key, playbooks::find)))
+            .sorted(Comparator.comparing(TaskProposalView::site)
                 .thenComparing(Comparator.comparingInt(TaskProposalView::proposerCount).reversed())
                 .thenComparing(TaskProposalView::id))
             .toList();
@@ -77,7 +82,7 @@ public class TaskProposalReviews {
                 throw invalid("막힘 제안은 파일 편집 없이 확인해 주세요.");
             }
         } else {
-            String path = currentPath(target);
+            String path = currentPath(target, playbooks::find);
             if (path == null) {
                 if (request.files() == null || request.path() != null || request.expectedRevision() != null || request.content() != null) {
                     throw invalid("새 사이트의 파일 원문을 함께 보내 주세요.");
@@ -103,20 +108,20 @@ public class TaskProposalReviews {
     }
 
 
-    private TaskProposalView view(Memory row) {
+    private TaskProposalView view(Memory row, Function<String, Optional<PlaybookSite>> findSite) {
         TaskProposal proposal = row.taskProposal();
-        String path = currentPath(proposal);
+        String path = currentPath(proposal, findSite);
         Kind kind = proposal.kind() == Kind.NEW_PLAYBOOK && path != null ? Kind.FIX : proposal.kind();
         return new TaskProposalView(row.id(), row.revision(), proposal.site(), kind.name(), path, proposal.section(),
             row.content(), proposal.proposers().size(), proposal.rejectedBefore(), proposal.rejectedReason());
     }
 
 
-    private String currentPath(TaskProposal proposal) {
+    private String currentPath(TaskProposal proposal, Function<String, Optional<PlaybookSite>> findSite) {
         if (proposal.kind() != Kind.NEW_PLAYBOOK) {
             return proposal.filePath();
         }
-        return playbooks.find(proposal.site()).map(site -> TaskProposalWriter.pathFor(site.playbook(), proposal.section())).orElse(null);
+        return findSite.apply(proposal.site()).map(site -> TaskProposalWriter.pathFor(site.playbook(), proposal.section())).orElse(null);
     }
 
 

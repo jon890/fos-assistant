@@ -14,16 +14,13 @@ import org.springframework.stereotype.Component;
 class TaskProposalPrivacy {
     private static final Pattern CARD_SHAPE = Pattern.compile("(?<!\\d)(?:\\d{4}[- ]?){3}\\d{4}(?!\\d)");
     private static final Pattern ADDRESS = Pattern.compile("[가-힣0-9]+(?:동|읍|면|리)\\s+[0-9]+(?:-[0-9]+)?\\s*(?:번지|번길|호)");
-    private static final Pattern ORDER = Pattern.compile(
-        "(?:주문|운송장)\\s*(?:번호|번호는|번호가|#)\\s*[:=#]?\\s*(?=[A-Z0-9-]*[0-9])[A-Z0-9-]{6,}",
-        Pattern.CASE_INSENSITIVE);
     private final SavedLogins logins;
 
 
     boolean containsPrivateData(AppUser user, String content) {
         String normalized = normalize(content);
         return PlaybookFormat.containsPrivateData(normalized) || CARD_SHAPE.matcher(normalized).find()
-            || ADDRESS.matcher(normalized).find() || ORDER.matcher(normalized).find()
+            || ADDRESS.matcher(normalized).find()
             || contains(normalized, user.displayName()) || contains(normalized, user.email())
             || logins.containsAccount(user.id(), content);
     }

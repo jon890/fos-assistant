@@ -26,8 +26,12 @@ public final class PlaybookFormat {
     private static final Pattern SITE = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
     private static final Pattern KEY = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
     private static final Pattern HEADING = Pattern.compile("(?m)^## ([^\\n]+) \\{#([a-z0-9-]+)}[ \\t]*$");
-    private static final Pattern PRIVATE_REFERENCE = Pattern.compile(
-        "(?:[가-힣0-9]+(?:대로|로|길)\\s+[0-9]+(?:-[0-9]+)?(?![0-9가-힣])|(?:주문|운송장)\\s*번호\\s*[:=]?\\s*[A-Za-z0-9-]*[0-9]{5,})");
+    private static final Pattern STREET_ADDRESS = Pattern.compile(
+        "[가-힣0-9]+(?:대로|로|길)\\s+[0-9]+(?:-[0-9]+)?(?![0-9가-힣]|-[0-9]|\\s*(?:번(?!지)|단계))");
+    private static final Pattern ORDER_REFERENCE = Pattern.compile(
+        "(?:(?:주문|운송장)\\s*(?:번호[는가]?|#)|\\b(?:order|tracking)\\s*(?:no\\.?|number|id|#))"
+            + "\\s*[:=#]?\\s*(?=[A-Z0-9-]*[0-9])[A-Z0-9-]{5,}",
+        Pattern.CASE_INSENSITIVE);
     public static final List<String> FILES = List.of(MAIN, "references/access.md",
         "references/flow.md", "references/blocks.md", "references/handoff.md");
 
@@ -153,7 +157,8 @@ public final class PlaybookFormat {
 
     public static boolean containsPrivateData(String content) {
         String text = Normalizer.normalize(content, Normalizer.Form.NFKC);
-        return MemorySecrets.present(text) || PersonalDataPatterns.found(text) || PRIVATE_REFERENCE.matcher(text).find();
+        return MemorySecrets.present(text) || PersonalDataPatterns.found(text)
+            || STREET_ADDRESS.matcher(text).find() || ORDER_REFERENCE.matcher(text).find();
     }
 
 
