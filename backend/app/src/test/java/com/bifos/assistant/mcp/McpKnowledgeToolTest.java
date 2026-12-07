@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -10,7 +11,13 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
+import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
+import com.bifos.assistant.memory.taskknowledge.application.TaskProposalReviews;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
@@ -22,13 +29,17 @@ import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.people.domain.AllowedPerson;
+import com.bifos.assistant.people.infra.AllowedPersonRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
+import com.bifos.assistant.shared.auth.AuthProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.TestPlaybookData;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
@@ -37,10 +48,13 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -74,6 +88,12 @@ class McpKnowledgeToolTest {
     AppUserRepository users;
 
     @Autowired
+    AllowedPersonRepository allowedPeople;
+
+    @Autowired
+    AuthProperties auth;
+
+    @Autowired
     AgentExecutionRepository executions;
 
     @Autowired
@@ -102,6 +122,15 @@ class McpKnowledgeToolTest {
 
     @Autowired
     KnowledgeDocuments knowledge;
+
+    @Autowired
+    TaskKnowledge taskKnowledge;
+
+    @Autowired
+    TaskKnowledgeTrail taskTrail;
+
+    @Autowired
+    TaskProposalReviews proposals;
 
     @Autowired
     ProactiveCheckRepository checks;
@@ -175,7 +204,7 @@ class McpKnowledgeToolTest {
         assertThat(text(call("knowledge_write", json.createObjectNode().put("memory_id", id).put("title", "보고서 형식")
             .put("content", "보고서는 표로, 요약을 맨 위에")))).startsWith("지식 문서를 고쳤다");
         assertThat(only().provenance().marks()).extracting(Mark::kind).containsExactly(Kind.EXTERNAL);
-        assertThat(text(call("knowledge_archive", json.createObjectNode().put("memory_id", id)))).startsWith("지식 문서를 보관했다");
+        assertThat(text(call("knowledge_archive", json.createObjectNode().put("memory_id", id)))).startsWith("보관했다");
         assertThat(only().status()).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(only().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
     }
@@ -227,7 +256,7 @@ class McpKnowledgeToolTest {
         call("knowledge_write", write("moving", "이사 준비", "다음 달 이사"));
         Long id = only().id();
 
-        assertThat(text(call("knowledge_archive", json.createObjectNode().put("memory_id", id)))).startsWith("지식 문서를 보관했다");
+        assertThat(text(call("knowledge_archive", json.createObjectNode().put("memory_id", id)))).startsWith("보관했다");
         assertThat(only().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
         JsonNode read = call("memory_read", json.createObjectNode().put("id", id));
         assertThat(read.path("isError").asBoolean()).isTrue();
@@ -301,6 +330,222 @@ class McpKnowledgeToolTest {
     }
 
 
+    @Test
+    @DisplayName("작업 요령은 개인 문서로 바로 남고 일반 기억 경로에는 나오지 않는다")
+    void keepsTaskKnowledgeSeparate() throws Exception {
+        events.save(ExecutionEvent.builder().executionId(run.id()).sequence(1000).eventType(ExecutionEventType.TOOL_STARTED)
+            .toolName("mcp__gmail__read_message").occurredAt(Instant.now()).build());
+        var arguments = json.createObjectNode().put("topic", "회사 휴가").put("title", "휴가 신청").put("content", "사내 포털에서 신청");
+        assertThat(body(send(json.writeValueAsString(request("task_knowledge_write", arguments))))
+            .path("result").path("isError").asBoolean()).isTrue();
+        assertThat(text(call("task_knowledge_write", arguments))).contains("개인 요령을 남겼다");
+        Memory row = only();
+        CurrentUser owner = new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role());
+        assertThat(row.collection()).isEqualTo(MemoryCollection.TASK_KNOWLEDGE);
+        assertThat(row.status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(row.provenance().marks()).extracting(Mark::kind).containsExactlyInAnyOrder(Kind.UNATTENDED, Kind.EXTERNAL);
+        assertThat(captures.findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(dad.id(), conversation.id()))
+            .singleElement().extracting(MemoryCapture::memoryId).isEqualTo(row.id());
+        assertThat(text(call("task_knowledge_write", arguments.put("topic", " 회사  휴가 ")))).contains("같은 자리에");
+        assertThat(text(call("task_knowledge_read", json.createObjectNode().put("topic", "찾는 주제")))).contains("휴가 신청").doesNotContain("사내 포털");
+        assertThat(text(call("task_knowledge_read", json.createObjectNode().put("topic", "휴가 신청")))).contains("<external-data>", "사내 포털");
+        assertThat(memoryService.readableBy(owner)).isEmpty();
+        assertThat(memoryService.documentsOf(owner)).isEmpty();
+        assertThat(memories.findEmbeddableMemoriesByIds(List.of(row.id()))).isEmpty();
+        assertThat(call("memory_read", json.createObjectNode().put("id", row.id())).path("isError").asBoolean()).isTrue();
+        assertThat(WithheldToolContent.remembers("mcp__fos_assistant__task_knowledge_write")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("국제화 도메인에서 남긴 개인 요령을 사이트와 절로 다시 읽는다")
+    void readsTaskKnowledgeForInternationalizedDomain() throws Exception {
+        String site = "https://문서예시.com";
+        String section = "application-form";
+        var selector = json.createObjectNode().put("site", site).put("section", section);
+        var arguments = selector.deepCopy().put("title", "신청 요령").put("content", "신청서를 먼저 내려받는다");
+        assertThat(text(call("task_knowledge_write", arguments))).contains("개인 요령을 남겼다");
+        assertThat(text(call("task_knowledge_read", selector))).contains("신청서를 먼저 내려받는다");
+
+        String storedSite = TaskKnowledge.siteOf(only());
+        assertThat(storedSite).startsWith("xn--");
+        assertThat(text(call("task_knowledge_read", selector.put("site", storedSite)))).contains("신청서를 먼저 내려받는다");
+    }
+
+
+    @Test
+    @DisplayName("사이트에서 일한 실행의 개인정보 없는 제안만 저장하고 개인 요령은 그대로 남긴다")
+    void proposesOnlyFromSiteWork() throws Exception {
+        String site = "example-org";
+        var arguments = json.createObjectNode().put("site", "https://example.org").put("section", "activity")
+            .put("title", "이용 내역").put("content", "개인 기록의 상품과 주문을 확인한다.")
+            .put("proposal", "메뉴에서 이용 내역 탭을 연다.");
+        try {
+            assertThat(text(call("task_knowledge_write", arguments))).contains("개인 요령을 남겼다", "저장하지 않았다");
+            assertThat(proposals.list(site)).isEmpty();
+            taskTrail.visitHost(run.id(), "https://example.net");
+            call("task_knowledge_write", arguments);
+            assertThat(proposals.list(site)).isEmpty();
+
+            taskTrail.visitHost(run.id(), "https://example.org");
+            for (String privateValue : List.of(dad.email(), dad.displayName(), "010-1234-5678",
+                "예시로 25", "주문번호: TEST-123456", "order #TEST-123456", "1111-2222-3333-4444")) {
+                assertThat(text(call("task_knowledge_write", arguments.deepCopy().put("proposal", "내역을 열면 " + privateValue))))
+                    .contains("개인정보가 들어 있어");
+            }
+            assertThat(proposals.list(site)).isEmpty();
+            assertThat(text(call("task_knowledge_write", arguments))).contains("공용 제안을 처리했다");
+            assertThat(proposals.list(site)).singleElement().satisfies(proposal -> {
+                assertThat(proposal.kind()).isEqualTo("NEW_PLAYBOOK");
+                assertThat(proposal.content()).isEqualTo("메뉴에서 이용 내역 탭을 연다.");
+            });
+            assertThat(only().content()).contains("개인 기록");
+            assertThat(captures.findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(dad.id(), conversation.id())).hasSize(1);
+        } finally {
+            proposals.list(site).forEach(row -> jdbc.update("delete from memory where id = ?", row.id()));
+        }
+    }
+
+
+    @Test
+    @DisplayName("개인 요령이 앞서고 읽은 판에만 사용 결과를 남긴다")
+    void recordsUsageOnlyForReadRevision() throws Exception {
+        TestPlaybookData.seed(jdbc);
+        var arguments = json.createObjectNode().put("site", "naver-shopping").put("section", "past-purchases")
+            .put("title", "구매 내역 요령").put("content", "개인 메뉴에서 먼저 찾는다");
+        call("task_knowledge_write", arguments);
+        Memory row = only();
+        String ref = "memory:" + row.id() + "@r" + row.revision();
+        var outcome = json.createObjectNode().put("outcome", "failed");
+        outcome.putArray("refs").add(ref);
+        call("task_knowledge_result", outcome);
+        assertThat(only().failureCount()).isZero();
+
+        String read = text(call("task_knowledge_read", json.createObjectNode().put("site", "naver-shopping").put("section", "past-purchases")));
+        assertThat(read).contains("참고 자료", ref, "#past-purchases@r1");
+        assertThat(read.indexOf(ref)).isLessThan(read.indexOf("#past-purchases@r1"));
+        call("task_knowledge_result", outcome);
+        assertThat(only().failureCount()).isEqualTo(1);
+        call("task_knowledge_result", outcome.put("outcome", "followed"));
+        Memory used = only();
+        assertThat(used.failureCount()).isZero();
+        assertThat(used.lastUsedOn()).isNotNull();
+        assertThat(used.revision()).isEqualTo(row.revision());
+
+        CurrentUser owner = new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role());
+        CurrentUser other = new CurrentUser(-1L, "other@example.com", "다른 사용자", dad.groupId(), UserRole.ADMIN);
+        assertThatThrownBy(() -> taskKnowledge.revisions(other, row.id()))
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.MEMORY_NOT_FOUND));
+        assertThat(taskKnowledge.revise(owner, row.id(), row.revision(), "새 개인 요령").provenance().isEmpty()).isTrue();
+        call("task_knowledge_result", outcome.put("outcome", "failed"));
+        assertThat(only().failureCount()).isZero();
+        assertThat(taskKnowledge.revisions(owner, row.id())).singleElement()
+            .satisfies(revision -> assertThat(revision.content()).isEqualTo(row.content()));
+    }
+
+
+    @Test
+    @DisplayName("같은 파일의 여러 절은 한 번 기록하고 읽은 뒤 버전이 바뀌면 결과를 버린다")
+    void recordsSharedUsageOnlyForReadFileVersion() throws Exception {
+        TestPlaybookData.seed(jdbc);
+        Long id = jdbc.queryForObject("select id from memory where document_key = 'naver-shopping--file--main'", Long.class);
+        int revision = jdbc.queryForObject("select revision from memory where id = ?", Integer.class, id);
+        int failures = jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id);
+        var selector = json.createObjectNode().put("site", "naver-shopping").put("section", "past-purchases");
+        String first = "file:" + id + "#past-purchases@r" + revision;
+        String second = "file:" + id + "#compare@r" + revision;
+        var outcome = json.createObjectNode().put("outcome", "failed");
+        outcome.putArray("refs").add(first).add(second);
+
+        try {
+            call("task_knowledge_result", outcome);
+            assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures);
+            assertThat(text(call("task_knowledge_read", selector))).contains(first);
+            assertThat(text(call("task_knowledge_read", selector.put("section", "compare")))).contains(second);
+            taskTrail.visitConnector(run.id(), "naver-shopping");
+            call("task_knowledge_result", outcome);
+            assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures + 1);
+            assertThat(proposals.list("naver-shopping")).extracting(row -> row.kind() + ":" + row.section())
+                .containsExactlyInAnyOrder("BLOCKED:past-purchases", "BLOCKED:compare");
+
+            jdbc.update("update memory set revision = revision + 1 where id = ?", id);
+            for (var row : proposals.list("naver-shopping")) {
+                jdbc.update("delete from memory where id = ?", row.id());
+            }
+            call("task_knowledge_result", outcome);
+            assertThat(proposals.list("naver-shopping")).isEmpty();
+            call("task_knowledge_result", outcome.put("outcome", "followed"));
+            assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures + 1);
+        } finally {
+            jdbc.update("update memory set revision = ?, failure_count = ? where id = ?", revision, failures, id);
+            proposals.list("naver-shopping").forEach(row -> jdbc.update("delete from memory where id = ?", row.id()));
+        }
+    }
+
+
+    @Test
+    @DisplayName("개인 요령도 같은 실행에서 지식 문서와 함께 저장 한도를 센다")
+    void sharesCaptureLimitWithKnowledgeDocuments() throws Exception {
+        for (int index = 1; index < MemoryCaptureService.PER_EXECUTION_MAX; index++) {
+            assertThat(text(call("knowledge_write", write("plan-" + index, "계획 " + index, "지식 문서를 남긴다"))))
+                .contains("지식 문서를 남겼다");
+        }
+        var arguments = json.createObjectNode().put("topic", "보고서 자료").put("title", "자료 찾기").put("content", "팀 문서에서 찾는다");
+        assertThat(text(call("task_knowledge_write", arguments))).contains("개인 요령을 남겼다");
+
+        JsonNode blocked = call("task_knowledge_write", arguments.put("topic", "공유 회의록"));
+        assertThat(blocked.path("isError").asBoolean()).isTrue();
+        assertThat(text(blocked)).contains("남길 수 있는 만큼");
+        assertThat(captures.findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(dad.id(), conversation.id()))
+            .hasSize(MemoryCaptureService.PER_EXECUTION_MAX);
+    }
+
+
+    @Test
+    @DisplayName("같은 그룹의 다른 관리자도 개인 요령의 내용을 읽거나 바꾸지 못한다")
+    void restrictsTaskKnowledgeHttpToItsOwner() throws Exception {
+        TestPlaybookData.seed(jdbc);
+        String otherEmail = "mcp-task-knowledge-other-" + UUID.randomUUID() + "@example.com";
+        AppUser other = users.save(AppUser.of(otherEmail, "다른 사용자", dad.groupId(), UserRole.ADMIN));
+        AllowedPerson ownerEntry = allowedPeople.save(AllowedPerson.of(dad.email(), dad.displayName(), "knowledge-owner"));
+        AllowedPerson otherEntry = allowedPeople.save(AllowedPerson.of(other.email(), other.displayName(), "knowledge-other"));
+        try {
+            call("task_knowledge_write",
+                json.createObjectNode().put("topic", "업무 수첩").put("title", "신청 절차").put("content", "자료를 먼저 확인한다"));
+            Memory row = only();
+            String base = "/api/v1/task-knowledge";
+            String item = base + "/" + row.id();
+            String patch = json.writeValueAsString(json.createObjectNode().put("expectedRevision", row.revision()).put("content", "바뀐 내용"));
+
+            assertThat(body(userRequest(dad, "GET", base, null)).at("/0/items/0/id").asLong()).isEqualTo(row.id());
+            var otherItems = body(userRequest(other, "GET", base, null)).valueStream()
+                .flatMap(group -> group.path("items").valueStream()).toList();
+            assertThat(otherItems).isNotEmpty().allSatisfy(entry -> assertThat(entry.path("shared").asBoolean()).isTrue());
+            assertThat(userRequest(other, "GET", item + "/revisions", null).statusCode()).isEqualTo(404);
+            assertThat(userRequest(other, "PATCH", item, patch).statusCode()).isEqualTo(404);
+            assertThat(userRequest(other, "DELETE", item, null).statusCode()).isEqualTo(404);
+            assertThat(only().content()).isEqualTo(row.content());
+        } finally {
+            allowedPeople.delete(ownerEntry);
+            allowedPeople.delete(otherEntry);
+            users.delete(other);
+        }
+    }
+
+
+    private HttpResponse<String> userRequest(AppUser user, String method, String path, String content) throws Exception {
+        var key = Keys.hmacShaKeyFor(auth.jwtSecret().getBytes(StandardCharsets.UTF_8));
+        var jwt = Jwts.builder().subject(user.email()).signWith(key).compact();
+        var payload = content == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(content);
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .header("Authorization", "Bearer " + jwt)
+            .header("Content-Type", "application/json")
+            .method(method, payload)
+            .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+
     private ObjectNode write(String key, String title, String content) {
         return json.createObjectNode().put("document_key", key).put("title", title).put("content", content);
     }
@@ -314,7 +559,12 @@ class McpKnowledgeToolTest {
 
 
     private JsonNode call(String tool, ObjectNode arguments) throws Exception {
-        return body(send(McpCallSigner.withContext(json.writeValueAsString(request(tool, arguments)), token, root))).path("result");
+        // 비슷한 주제로 돌려보내지면 모델처럼 같은 호출을 한 번 더 부른다. 같은 답에서 이미 보인 문서만 걸리면 만든다.
+        // 이 클래스는 저장 규칙을 보므로 비슷한 주제 막기는 McpMemorySimilarTest 가 따로 본다
+        JsonNode result = body(send(McpCallSigner.withContext(json.writeValueAsString(request(tool, arguments)), token, root))).path("result");
+        return text(result).startsWith("status=similar_found")
+            ? body(send(McpCallSigner.withContext(json.writeValueAsString(request(tool, arguments)), token, root))).path("result")
+            : result;
     }
 
 

@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.context.annotation.Primary;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
@@ -17,6 +18,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/** 기억 엔티티의 기본 저장소다. 작업 지식의 전용 저장소도 같은 엔티티를 사용한다. */
+@Primary
 public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecificationExecutor<Memory>, MemoryEmbeddingRepository {
 
     /** 정비 규칙이 읽을 항목이다. 종류와 승인 상태가 같은 줄을 번호 순서로 낸다. */
@@ -38,6 +41,10 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
         @Param("ownerUserId") Long ownerUserId, @Param("collection") String collection, @Param("documentKey") String documentKey);
 
 
+    /** 그 주인의 그 key 를 가진 줄이다. key 는 collection 마다 유일하므로 여럿일 수 있다. {@code [[key]]} 풀이가 쓴다. */
+    List<Memory> findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope scope, Long ownerUserId, String documentKey);
+
+
     List<Memory> findByScopeAndOwnerUserIdAndEntryTypeOrderByCollectionAscDocumentKeyAsc(
         MemoryScope scope, Long ownerUserId, MemoryEntryType entryType);
 
@@ -51,22 +58,23 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
 
 
     /** 데이터 key 로 옮기지 않은 줄의 번호를 찾는다. 잠그지 않고 읽으므로 쓰기 전에 잠가 다시 읽는다(ADR-20261103 / memory-encryption). */
-    @Query("select m.id from Memory m where m.dataKeyId is null order by m.id")
+    @Query("select m.id from Memory m where m.dataKeyId is null and m.scope <> com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE order by m.id")
     List<Long> findIdsWithoutDataKey();
 
 
     /** 요약 칸이 아직 이관 전({@code NULL})인 줄의 번호다. 기동 요약 이관({@code MemorySummaryBackfill})이 쓴다. */
-    @Query("select m.id from Memory m where m.storedSummary is null order by m.id")
+    @Query("select m.id from Memory m where m.storedSummary is null" + MemoryQueries.NOT_TASK_KNOWLEDGE + " order by m.id")
     List<Long> findIdsWithPendingSummary();
 
 
     /** 요약 칸이 이관 전이고 이미 데이터 key 의 암호문인 줄의 번호다. 암호화가 켜진 설치의 요약 이관이 쓴다. */
-    @Query("select m.id from Memory m where m.storedSummary is null and m.dataKeyId is not null order by m.id")
+    @Query("select m.id from Memory m where m.storedSummary is null and m.dataKeyId is not null"
+        + MemoryQueries.NOT_TASK_KNOWLEDGE + " order by m.id")
     List<Long> findSealedIdsWithPendingSummary();
 
 
     /** 제안 중복 키가 있는 줄의 번호다. 기동할 때 그 키를 주인 key 의 HMAC 으로 바꾸는 데 쓴다(ADR-20261103 / memory-sensitivity-removal). */
-    @Query("select m.id from Memory m where m.proposalDedupKey is not null order by m.id")
+    @Query("select m.id from Memory m where m.proposalDedupKey is not null and m.scope <> com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE order by m.id")
     List<Long> findIdsWithProposalDedupKey();
 
 
@@ -98,8 +106,14 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
         + " and m.supersededByMemoryId is null"
         + " and ((m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER and m.ownerUserId = :userId)"
         + " or (m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.GROUP and m.groupId = :groupId))"
-        + " group by m.collection")
+        + MemoryQueries.NOT_TASK_KNOWLEDGE + " group by m.collection")
     List<MemoryCollectionCount> countLoadableByCollection(@Param("userId") Long userId, @Param("groupId") Long groupId);
+
+
+    /** 출처별 지우기를 되돌린 줄에 제안 중복 키를 다시 적는다. 엔티티를 거치지 않으므로 영속 문맥을 비운다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "update memory set proposal_dedup_key = :dedupKey where id = :id and proposal_dedup_key is null", nativeQuery = true)
+    int restoreProposalDedupKey(@Param("id") Long id, @Param("dedupKey") String dedupKey);
 
 
     /** 그 사용자의 개인 기억 번호다. 사용자 정리가 딸린 줄을 지우는 데 쓴다(ADR-20261101 / user-purge). */

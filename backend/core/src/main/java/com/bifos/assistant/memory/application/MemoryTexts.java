@@ -57,7 +57,7 @@ public class MemoryTexts implements MemoryTextOpener {
     public Memory insert(Memory memory) {
         if (!sealing()) {
             warnPlainOnce();
-            return memories.saveAndFlush(memory);
+            return MemoryTopicKeys.ensure(memories, memories.saveAndFlush(memory));
         }
         StoredMemoryText where = memory.stored();
         // 넣기 전에 주인 데이터 key 를 쓸 수 있는지 본다. 넣은 뒤에 거절하면 부르는 쪽이 잡았을 때 빈 줄이 남는다
@@ -65,7 +65,8 @@ public class MemoryTexts implements MemoryTextOpener {
         memory.detachForSealing();
         Memory saved = memories.saveAndFlush(memory);
         saved.seal(seal(saved.stored(), saved.title(), saved.content(), saved.summary()).orElseThrow());
-        return saved;
+        // 새 주제 문서는 번호를 얻은 같은 트랜잭션에서 key 를 받는다
+        return MemoryTopicKeys.ensure(memories, saved);
     }
 
 
@@ -142,6 +143,18 @@ public class MemoryTexts implements MemoryTextOpener {
                 .orElseGet(() -> Sha256.hex(text));
         } catch (IllegalStateException e) {
             log.warn("제안 중복 키를 만들지 못해 저장을 거절한다 ownerUserId={} reason={}", ownerUserId, e.getMessage());
+            throw new ApiException(ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE, "memory encryption key is not available");
+        }
+    }
+
+
+    /** 개인 작업 지식의 주제 key 에 쓰는 지문이다. 암호화가 꺼진 설치에서도 같은 주제를 찾을 수 있다. */
+    public String taskTopicFingerprint(Long userId, String topic) {
+        try {
+            return cipher.mac(KeyOwner.user(userId), "memory:task_topic", topic)
+                .map(HexFormat.of()::formatHex)
+                .orElseGet(() -> Sha256.hex(userId + "\u0000" + topic));
+        } catch (IllegalStateException e) {
             throw new ApiException(ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE, "memory encryption key is not available");
         }
     }

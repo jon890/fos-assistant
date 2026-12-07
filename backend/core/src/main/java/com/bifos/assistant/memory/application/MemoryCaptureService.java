@@ -22,6 +22,7 @@ import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -59,6 +60,7 @@ public class MemoryCaptureService {
     private final MemoryRepository memories;
     private final MemoryRevisionRepository revisions;
     private final MemoryCaptureRepository captures;
+    private final MemoryCaptureLimit limit;
     private final MemoryReplacements replacements;
     private final MemoryForgetting forgetting;
     private final DecisionFeedbackRecorder feedback;
@@ -75,7 +77,7 @@ public class MemoryCaptureService {
         if (MemorySecrets.present(request.title(), request.content(), request.summary())) {
             return MemoryRememberResult.of(MemoryRememberOutcome.SECRET_REFUSED);
         }
-        if (captures.countByExecutionIdAndKindNotIn(request.executionId(), MemoryForgetting.KINDS) >= PER_EXECUTION_MAX) {
+        if (limit.reached(user, request.executionId())) {
             return MemoryRememberResult.of(MemoryRememberOutcome.TOO_MANY);
         }
         if (request.memoryId() != null) {
@@ -175,8 +177,13 @@ public class MemoryCaptureService {
                     .stream()
                     .filter(titles::containsKey)
                     .map(titles::get)
-                    .toList(), true))
+                    .toList(), captureUndoable(row, byId.get(row.memoryId()))))
             .toList();
+    }
+
+
+    private static boolean captureUndoable(MemoryCapture row, Memory memory) {
+        return MemoryQueries.notTaskKnowledge(memory) || Objects.equals(row.baseRevision(), memory.revision());
     }
 
 
@@ -367,13 +374,15 @@ public class MemoryCaptureService {
             throw ex;
         }
         memory.provenance(memory.provenance().with(request.provenance()));
+        // 마이그레이션이 겹쳐 건너뛴 줄은 고칠 때 key 를 받는다
+        MemoryTopicKeys.ensure(memories, memory);
         record(memory.id(), user, request, MemoryCaptureKind.UPDATED, base);
         return new MemoryRememberResult(MemoryRememberOutcome.UPDATED, memory.id());
     }
 
 
     private static boolean updatable(CurrentUser user, MemoryAccess access, Memory memory) {
-        return memory.scope() == MemoryScope.USER
+        return MemoryQueries.notTaskKnowledge(memory) && memory.scope() == MemoryScope.USER
             && Objects.equals(memory.ownerUserId(), user.id())
             && memory.entryType() == MemoryEntryType.MEMORY
             && memory.status() == MemoryStatus.ACCEPTED

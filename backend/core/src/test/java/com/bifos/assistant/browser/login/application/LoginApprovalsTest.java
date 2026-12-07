@@ -136,6 +136,7 @@ class LoginApprovalsTest {
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));
         when(driver.progress(eq(OWNER), eq("nid.naver.com"), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
         when(driver.close(anyLong(), anyString(), anySet())).thenReturn(true);
+        when(driver.resumeWork(anyLong(), any())).thenReturn(true);
         when(saved.save(eq(OWNER), anyString(), anyString(), any())).thenReturn(SaveOutcome.SAVED);
     }
 
@@ -206,7 +207,7 @@ class LoginApprovalsTest {
         assertThat(approvals.retry(OWNER, key, STUCK).step()).isEqualTo(LoginStep.SETTLED);
 
         verify(driver, never()).reopen(anyLong(), any());
-        verify(fill, never()).card(anyLong(), any(), anyString(), any(), any());
+        verify(fill, never()).card(any(), any(), any());
     }
 
 
@@ -296,7 +297,7 @@ class LoginApprovalsTest {
 
         verify(elements, times(1)).press(anyLong(), any(), anyDouble(), any());
         verify(driver, never()).reopen(anyLong(), any());
-        verify(fill, never()).card(anyLong(), any(), anyString(), any(), any());
+        verify(fill, never()).card(any(), any(), any());
     }
 
 
@@ -329,7 +330,7 @@ class LoginApprovalsTest {
             .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), LoginForm.Progress.FRESH))
             .thenReturn(new Judged(LoginStep.CREDENTIALS, login, LoginForm.Progress.FRESH));
         when(driver.reopen(OWNER, tab)).thenReturn(true);
-        when(fill.card(OWNER, tab, "naver.com", login, LoginStep.CREDENTIALS)).thenReturn(Optional.empty());
+        when(fill.card(any(), eq(login), eq(LoginStep.CREDENTIALS))).thenReturn(Optional.empty());
         screenShows(loginDigest(10), CREDENTIALS);
 
         LoginCardState state = approvals.retry(OWNER, key, STUCK);
@@ -338,7 +339,7 @@ class LoginApprovalsTest {
         assertThat(state.fields()).containsExactly("username", "password");
         assertThat(state.approval()).isNull();
         verify(driver).reopen(OWNER, tab);
-        verify(fill).card(OWNER, tab, "naver.com", login, LoginStep.CREDENTIALS);
+        verify(fill).card(any(), eq(login), eq(LoginStep.CREDENTIALS));
         verify(saved, never()).markAttempt(anyLong(), anyString());
     }
 
@@ -352,14 +353,14 @@ class LoginApprovalsTest {
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.WRONG, login, submitted()));
         assertThat(logins.view(OWNER, key, STUCK).approval()).isEqualTo(LoginApproval.expiredOnly());
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, login, LoginForm.Progress.FRESH));
-        when(fill.card(OWNER, tab, "naver.com", login, LoginStep.CREDENTIALS))
+        when(fill.card(any(), eq(login), eq(LoginStep.CREDENTIALS)))
             .thenReturn(Optional.of(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 11), submitted(), true)));
         screenShows(approvalDigest(11), approvalAnswer());
 
         LoginCardState again = approvals.retry(OWNER, key, STUCK);
 
         assertThat(again.step()).isEqualTo(LoginStep.SETTLED);
-        assertThat(again.approval()).as("저장값을 넣은 흐름은 넣은 값을 가릴 수 없어 판단하지 않으므로 승인 패널이 없다").isNull();
+        assertThat(again.approval()).as("저장값을 넣은 흐름도 넣은 아이디를 가려 판단하므로 승인 화면의 안내가 보인다").isNotNull();
         verify(driver, never()).reopen(anyLong(), any());
         LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
         assertThat(entry.username).as("저장값으로 넣었으니 카드에 앞서 넣은 값은 저장 후보가 아니다").isNull();
@@ -372,7 +373,7 @@ class LoginApprovalsTest {
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.WRONG, login, submitted()));
         logins.view(OWNER, wrong, STUCK);
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, login, LoginForm.Progress.FRESH));
-        when(fill.card(OWNER, tab, "naver.com", login, LoginStep.CREDENTIALS))
+        when(fill.card(any(), eq(login), eq(LoginStep.CREDENTIALS)))
             .thenReturn(Optional.of(new Judged(LoginStep.WRONG, login, submitted(), true)));
         screenShows(loginDigest(12), "{\"login\": true, \"stage\": \"wrong\", \"username\": 1, \"password\": 2}");
 
@@ -393,7 +394,7 @@ class LoginApprovalsTest {
         LoginCardState state = approvals.retry(OWNER, key, STUCK);
 
         assertThat(state.step()).isEqualTo(LoginStep.SETTLED);
-        verify(fill, never()).card(anyLong(), any(), anyString(), any(), any());
+        verify(fill, never()).card(any(), any(), any());
     }
 
 

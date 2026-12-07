@@ -33,7 +33,7 @@ Control Plane API 의 요청과 응답 모양을 적은 OpenAPI 3.0.3 계약이�
 | `agents`, `workspace`, `work-log` | `agent` |
 | `agents/{}/proactive-check`, `agents/{}/event-watches`, `attention`, `briefing`, `follow-ups`, `tasks` | `proactive` |
 | `chat`, `artifact-vault`, `finished-work`, `use-cases` | `chat` |
-| `chat/conversations/{}/memory-uses`, `memories`, `memory`, `memory-captures`, `memory-collections`, `memory-documents` | `memory` |
+| `chat/conversations/{}/memory-uses`, `memories`, `memory`, `memory-captures`, `memory-collections`, `memory-documents`, `task-knowledge` | `memory` |
 | `connections`, `connector-actions`, `connector-grants`, `connectors`, `product-offers` | `connectors` |
 | `browser` | `browser` |
 | `notifications`, `push`, `signin`, `me` | `platform` |
@@ -66,6 +66,11 @@ pnpm --dir web contracts:lint
 
 Redocly 의 strict 규칙을 쓰고 경고도 실패로 본다. 서버 주소를 적지 않으므로 `no-empty-servers` 하나만 끈다.
 한정한 예외는 `.redocly.lint-ignore.yaml` 에 까닭과 함께 있다. 새 예외를 더할 때도 규칙을 끄지 않고 그 경로나 스키마만 올린다.
+
+## 응답 검사와 웹 타입 생성
+
+- 기억과 브라우저 영역의 MockMvc 테스트가 `OpenApiResponseContract` 로 상태 코드와 본문을 대조한다. 항상 오는 필드는 `required` 에 넣고, null 로 오는 필드는 `nullable: true` 로 표시한다. 계약 밖 필드는 검사 로그에 경고로 남긴다.
+- `pnpm --dir web contracts` 는 `control-plane/openapi.yaml` 에서 웹 타입, 오류 code 목록, SSE 이벤트 타입을 만든다. `CONTRACTS_DIR` 로 계약 폴더를 지정할 수 있다. 출력은 `web/src/lib/contracts/generated/` 에 생긴다.
 
 ## 버전과 변경 기록
 

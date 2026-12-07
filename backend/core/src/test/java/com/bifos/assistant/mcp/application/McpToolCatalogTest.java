@@ -7,6 +7,8 @@ import com.bifos.assistant.mcp.application.port.ApprovalResumes;
 import com.bifos.assistant.mcp.application.port.ConnectorAttachRequests;
 import com.bifos.assistant.mcp.application.port.ConnectorListing;
 import com.bifos.assistant.mcp.application.port.TaskRequests;
+import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
+import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -23,7 +25,9 @@ class McpToolCatalogTest {
     @Test
     @DisplayName("작업 지식 읽기는 외부 출처 판단에서 안쪽 도구로 보지 않는다")
     void classifiesTaskKnowledgeAsExternalReading() {
-        assertThat(McpCaptureJudge.INTERNAL_TOOLS).doesNotContain(McpTaskKnowledgeRead.NAME);
+        assertThat(McpCaptureJudge.INTERNAL_TOOLS)
+            .doesNotContain("mcp__fos_assistant__task_knowledge_read")
+            .contains("mcp__fos_assistant__task_knowledge_write", "mcp__fos_assistant__task_knowledge_result");
     }
 
 
@@ -55,23 +59,24 @@ class McpToolCatalogTest {
             new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpMemoryForgetTool(null, null, null, null),
-            new McpKnowledgeTools(null, null),
+            new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
-            new McpTaskKnowledgeRead(null, null, null));
+            new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null));
 
         var first = catalog.tools();
         assertThat(first).extracting(tool -> tool.get("name"))
             .doesNotHaveDuplicates()
             .containsExactly("memory_read", "artifact_write", "agent_list", "agent_delegate", "agent_delegate_steps", "agent_status",
-                "agent_stop", "agent_report", "follow_up_propose", McpMediaObservationTools.LIST, McpMediaObservationTools.RECORD,
+                "agent_stop", "agent_report", "ask_user", "follow_up_propose", McpMediaObservationTools.LIST, McpMediaObservationTools.RECORD,
                 McpContentDraftTools.WRITE, McpContentDraftTools.READ, McpContentDraftTools.IMAGE, McpContentDraftSnapshots.PREVIEW, McpContentDraftSnapshots.SAVE,
                 McpApprovalResumeTool.NAME, McpFileSpaceTools.PUT, McpConnectorListTool.NAME, "memory_remember",
                 "memory_search", McpTaskTools.LIST, McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE,
                 McpTaskTools.DELETE, McpFollowUpTools.LIST, McpFollowUpTools.DONE, McpMemoryForgetTool.NAME, McpConnectorAttachTool.NAME,
                 McpServiceConnectTool.NAME, McpBrowserTurnWaitTool.NAME,
                 McpBrowserTabTools.TABS, McpBrowserTabTools.READ, McpBrowserTabTools.SCREENSHOT, McpBrowserTabTools.CLOSE, McpBrowserTabTools.OPEN,
-                McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpTaskKnowledgeRead.NAME);
+                McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpTaskKnowledgeRead.NAME,
+                McpTaskKnowledgeWrites.WRITE, McpTaskKnowledgeWrites.RESULT);
         assertThat(first).contains(list, record, memory);
         assertThat(description(first, McpTaskTools.CREATE)).contains("시각은 Asia/Seoul 기준이고");
         assertThat(description(first, "agent_delegate"))
@@ -122,7 +127,7 @@ class McpToolCatalogTest {
 
     private static McpToolCatalog catalog(LiveProperties<DelegationProperties> properties) {
         return new McpToolCatalog(properties,
-            new McpMemoryRemember(null, null, null),
+            new McpMemoryRemember(null, null, null, null),
             new McpMediaObservationTools(null, null, null, null, null),
             new McpContentDraftTools(null, null, null, null, null),
             new McpContentDraftSnapshots(null, null, null, null),
@@ -132,10 +137,10 @@ class McpToolCatalogTest {
             new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpMemoryForgetTool(null, null, null, null),
-            new McpKnowledgeTools(null, null),
+            new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
-            new McpTaskKnowledgeRead(null, null, null));
+            new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null));
     }
 
 

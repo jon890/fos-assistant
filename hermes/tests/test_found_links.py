@@ -203,7 +203,7 @@ class ReportTest(FoundLinksFixture):
         args = {"url": requested}
         with patch.object(product_page, "read_html", new_callable=AsyncMock, return_value=(final, html)) as read:
             result = asyncio.run(product_page.handle(args))
-        read.assert_awaited_once_with(requested, [])
+        read.assert_awaited_once_with(requested, [], None)
         transformed = self.result("product_page_read", result, args=args)
 
         self.assertIn("<external-data>", transformed)

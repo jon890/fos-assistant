@@ -236,7 +236,7 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
             }
             if ("Page.getNavigationHistory".equals(method)) {
                 return CompletableFuture.completedFuture(
-                    JSON.readTree("{\"currentIndex\":1,\"entries\":[{\"id\":11},{\"id\":12}]}"));
+                    JSON.readTree(responses.getOrDefault(method, "{\"currentIndex\":1,\"entries\":[{\"id\":11},{\"id\":12}]}")));
             }
             // 사진 뒤 문서 주소 확인이다. 정하지 않으면 읽기 식 답과 같은 문서에 있다
             String response = "Runtime.evaluate".equals(method) && "location.href".equals(params.get("expression"))

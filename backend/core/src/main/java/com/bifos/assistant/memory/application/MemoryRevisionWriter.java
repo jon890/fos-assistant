@@ -45,13 +45,15 @@ class MemoryRevisionWriter {
     /**
      * 사람이 화면에서 고친다. 본문이 바뀌면 출처 표시를 비운다. 꺼내는 방식만 바꾸면 그대로 둔다(ADR-20261204 / memory-auto-save).
      *
-     * @param summary 새 요약. null 이면 {@link #revise(CurrentUser, Memory, String, MemoryRetrieval)} 처럼 지금 요약을 둔다
+     * @param summary 새 요약. null 이면 지금 요약을 두되, 요약 칸이 없는 화면(지식 문서)에서 본문이 바뀌면 옛 사실이 요약 구역에 남지 않게 비운다
      */
     Memory reviseOnScreen(CurrentUser user, Memory memory, String content, String summary, MemoryRetrieval retrieval) {
-        if (!content.equals(memory.content())) {
+        boolean changed = !content.equals(memory.content());
+        if (changed) {
             memory.provenance(MemoryProvenance.NONE);
         }
-        return summary == null ? revise(user, memory, content, retrieval) : revise(user, memory, content, summary, retrieval);
+        String next = summary == null && changed && !memory.summary().isEmpty() ? "" : summary;
+        return next == null ? revise(user, memory, content, retrieval) : revise(user, memory, content, next, retrieval);
     }
 
 

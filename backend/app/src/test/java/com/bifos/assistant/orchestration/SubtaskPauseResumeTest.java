@@ -330,7 +330,8 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         events.publishEvent(new ConnectorActionChanged(origin.conversationId(), waiting));
 
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "실패 결과로 이어 가 끝난다");
-        assertThat(subtaskRuns(running).get(1).input()).contains("다시 시도하지 말고");
+        assertThat(subtaskRuns(running).get(1).input())
+            .contains("같은 동작을 새 승인으로 바로 다시 시도하지 않는다", "다른 방법이나 다시 할지를 사람이 정해야 하면 ask_user 로 묻는다");
     }
 
 

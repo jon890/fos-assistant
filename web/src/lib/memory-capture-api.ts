@@ -1,4 +1,5 @@
 import { memoryRequest, type MemoryApiResult } from "@/lib/memory-api";
+import type { components } from "@/lib/contracts/generated/control-plane";
 
 /**
  * 에이전트가 대화에서 남긴 기억 기록 한 줄이다. `ChatDtos.MemoryCaptureView` 를 그대로 받는다.
@@ -29,6 +30,7 @@ export type MemoryCapture = {
   replacedTitles?: string[];
   /** 개인 지식 문서의 기록이다. 문서는 `/memory` 의 문서 편집이 고치므로 카드에 고치기를 두지 않는다. */
   document?: boolean;
+  taskKnowledge?: boolean;
   documentKey?: string | null;
   /** 그 항목이 보관(제안이면 보관 제안)이다. */
   archive?: boolean;
@@ -69,12 +71,20 @@ export const editMemory = (
   memoryId: number,
   input: { content: string; alwaysInject: boolean },
 ) =>
-  memoryRequest<unknown>(`/api/memories/${memoryId}`, ACT_FAILED, {
-    method: "PATCH",
-    body: input,
-  });
+  memoryRequest<components["schemas"]["MemoryView"]>(
+    `/api/memories/${memoryId}`,
+    ACT_FAILED,
+    {
+      method: "PATCH",
+      body: input,
+    },
+  );
 
 export const decideMemory = (memoryId: number, action: "accept" | "reject") =>
-  memoryRequest<unknown>(`/api/memories/${memoryId}/${action}`, ACT_FAILED, {
-    method: "POST",
-  });
+  memoryRequest<components["schemas"]["MemoryView"]>(
+    `/api/memories/${memoryId}/${action}`,
+    ACT_FAILED,
+    {
+      method: "POST",
+    },
+  );

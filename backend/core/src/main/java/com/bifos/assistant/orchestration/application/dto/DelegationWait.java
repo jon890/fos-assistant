@@ -10,6 +10,10 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
  * 거짓이면 결과는 지금처럼 다음 답이 전한다(ADR-040)
  * @param waited 기다림의 대상이었는가. 손자 위임, 먼저 살펴보기, 상한 0 이면 거짓이고 부르는 쪽은 지금 응답을 그대로 준다.
  * 같은 답에서 예산을 다 쓴 맡김은 기다리지 않아도 참이다
+ * @param asking 맡은 실행이나 그 아래 실행이 질문 카드에서 답을 기다리는가
  */
-public record DelegationWait(AgentExecution execution, boolean deliverable, boolean waited) {
+public record DelegationWait(AgentExecution execution, boolean deliverable, boolean waited, boolean asking) {
+
+    /** 실행이 끝나기를 기다리지 않은 경우다. */
+    public static final DelegationWait NOT_WAITED = new DelegationWait(null, false, false, false);
 }

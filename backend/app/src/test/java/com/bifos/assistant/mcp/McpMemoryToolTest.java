@@ -22,6 +22,7 @@ import com.bifos.assistant.orchestration.application.SubagentSessionRegistrar;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.TestPlaybookData;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -174,6 +175,7 @@ class McpMemoryToolTest {
                 "agent_status",
                 "agent_stop",
                 "agent_report",
+                "ask_user",
                 "follow_up_propose",
                 "list_media_observations",
                 "record_media_observation",
@@ -207,7 +209,9 @@ class McpMemoryToolTest {
                 "browser_page_act",
                 "knowledge_write",
                 "knowledge_archive",
-                "task_knowledge_read");
+                "task_knowledge_read",
+                "task_knowledge_write",
+                "task_knowledge_result");
         JsonNode search = StreamSupport.stream(listed.path("result").path("tools").spliterator(), false)
             .filter(tool -> "memory_search".equals(tool.path("name").asString()))
             .findFirst().orElseThrow();
@@ -634,7 +638,8 @@ class McpMemoryToolTest {
 
     @Test
     @DisplayName("서명한 작업 지식 읽기만 목록과 본문을 돌려주고 버전 참조를 남긴다")
-    void recordsRepoPlaybookReads() throws Exception {
+    void recordsPlaybookReads() throws Exception {
+        TestPlaybookData.seed(jdbc);
         String request = """
             {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"task_knowledge_read","arguments":%s}}
             """;
@@ -645,13 +650,13 @@ class McpMemoryToolTest {
 
         String section = "{\"site\":\"naver-shopping\",\"section\":\"blocks\"}";
         String detail = body(mcp(dadToken, request.formatted(section))).at("/result/content/0/text").asString();
-        assertThat(detail).contains("<external-data>", "repo:naver-shopping#blocks", "narrow_layout");
+        assertThat(detail).contains("<external-data>", "#blocks@r1", "narrow_layout");
         assertThat(contextSources.findByIdExecutionIdOrderByIdPositionAsc(dadRun.id()))
             .filteredOn(row -> row.source().equals("TASK_KNOWLEDGE_READ"))
             .extracting(ExecutionContextSource::sourceRef)
             .satisfiesExactly(
-                ref -> assertThat(ref).matches("repo:naver-shopping#index@[0-9a-f]{8}"),
-                ref -> assertThat(ref).matches("repo:naver-shopping#blocks@[0-9a-f]{8}"));
+                ref -> assertThat(ref).matches("file:[0-9]+#index@r1"),
+                ref -> assertThat(ref).matches("file:[0-9]+#blocks@r1"));
         assertThat(body(mcp(dadToken, request.formatted("{\"site\":\"naver-shopping\",\"topic\":\"쇼핑\"}")))
             .at("/error/code").asInt()).isEqualTo(-32602);
     }

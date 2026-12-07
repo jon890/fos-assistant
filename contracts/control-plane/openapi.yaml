@@ -257,6 +257,16 @@ paths:
     $ref: './memory.yaml#/paths/~1api~1v1~1memories'
   /api/v1/memories/{id}:
     $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}'
+  /api/v1/memories/forget-by-provenance:
+    $ref: './memory.yaml#/paths/~1api~1v1~1memories~1forget-by-provenance'
+  /api/v1/memories/forget-by-provenance/undo:
+    $ref: './memory.yaml#/paths/~1api~1v1~1memories~1forget-by-provenance~1undo'
+  /api/v1/memories/{id}/revisions:
+    $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1revisions'
+  /api/v1/memories/{id}/archive:
+    $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1archive'
+  /api/v1/memories/{id}/restore:
+    $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1restore'
   /api/v1/memories/{id}/accept:
     $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1accept'
   /api/v1/memories/{id}/reject:
@@ -265,6 +275,14 @@ paths:
     $ref: './memory.yaml#/paths/~1api~1v1~1memory-captures~1{id}~1undo'
   /api/v1/memory-collections:
     $ref: './memory.yaml#/paths/~1api~1v1~1memory-collections'
+  /api/v1/task-knowledge:
+    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge'
+  /api/v1/task-knowledge/{id}:
+    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}'
+  /api/v1/task-knowledge/{id}/revisions:
+    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1revisions'
+  /api/v1/task-knowledge/{id}/propose:
+    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1propose'
   /api/v1/memory-documents:
     $ref: './memory.yaml#/paths/~1api~1v1~1memory-documents'
   /api/v1/memory-documents/{id}:
@@ -441,6 +459,18 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1shared-instructions~1{key}~1restore'
   /api/v1/admin/toolsets:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1toolsets'
+  /api/v1/admin/task-knowledge/playbooks:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks'
+  /api/v1/admin/task-knowledge/playbooks/{site}:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}'
+  /api/v1/admin/task-knowledge/playbooks/{site}/restore:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}~1restore'
+  /api/v1/admin/task-knowledge/proposals:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1proposals'
+  /api/v1/admin/task-knowledge/proposals/{id}/accept:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1proposals~1{id}~1accept'
+  /api/v1/admin/task-knowledge/proposals/{id}/reject:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1proposals~1{id}~1reject'
   /api/v1/admin/usage/latency:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1usage~1latency'
   /api/v1/admin/workspaces:
@@ -517,6 +547,8 @@ paths:
     $ref: './internal.yaml#/paths/~1internal~1hermes~1connector-policy'
   /internal/hermes/found-links:
     $ref: './internal.yaml#/paths/~1internal~1hermes~1found-links'
+  /internal/hermes/product-page-browser:
+    $ref: './internal.yaml#/paths/~1internal~1hermes~1product-page-browser'
   /internal/hermes/generated-image:
     $ref: './internal.yaml#/paths/~1internal~1hermes~1generated-image'
   /internal/hermes/image-source:

@@ -45,6 +45,7 @@ public class AgentTokenAuthenticationFilter extends AgentTokenFilter {
         "/internal/hermes/generated-image",
         "/internal/hermes/image-source",
         "/internal/hermes/found-links",
+        "/internal/hermes/product-page-browser",
         "/internal/hermes/run-trace",
         "/internal/hermes/quality-model-calls");
 

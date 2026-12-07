@@ -35,6 +35,7 @@ public interface MemoryEmbeddingRepository {
         + " and m.retrieval = com.bifos.assistant.memory.domain.type.MemoryRetrieval.SEARCH"
         + " and m.entryType <> com.bifos.assistant.memory.domain.type.MemoryEntryType.SOURCE"
         + " and m.supersededByMemoryId is null"
+        + MemoryQueries.NOT_TASK_KNOWLEDGE
         + " order by m.id")
     List<Memory> findEmbeddableMemories();
 
@@ -53,6 +54,7 @@ public interface MemoryEmbeddingRepository {
         + " and m.retrieval = com.bifos.assistant.memory.domain.type.MemoryRetrieval.SEARCH"
         + " and m.entryType <> com.bifos.assistant.memory.domain.type.MemoryEntryType.SOURCE"
         + " and m.supersededByMemoryId is null"
+        + MemoryQueries.NOT_TASK_KNOWLEDGE
         + " order by m.id")
     List<Memory> findEmbeddableMemoriesByIds(@Param("ids") Collection<Long> ids);
 
@@ -73,7 +75,7 @@ public interface MemoryEmbeddingRepository {
 
 
     /** 벡터가 있는 줄의 번호, 모델, 지문이다. 벡터는 읽지 않는다. */
-    @Query(value = "select id, embedding_model, embedding_fingerprint from memory where" + HAS_VECTOR + " order by id",
+    @Query(value = "select id, embedding_model, embedding_fingerprint from memory where" + HAS_VECTOR + " and scope <> 'SERVICE' order by id",
         nativeQuery = true)
     List<Object[]> findStampTuples();
 

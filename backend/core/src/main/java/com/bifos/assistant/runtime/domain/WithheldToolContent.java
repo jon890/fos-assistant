@@ -42,6 +42,9 @@ public final class WithheldToolContent {
     /** 맡은 에이전트가 무엇을 바꿨는지 남기는 도구다. 정확한 이름과 {@code __} 뒤 이름만 가린다. */
     public static final List<String> REPORT_TOOLS = List.of("agent_report");
 
+    /** 맡은 에이전트가 사람에게 묻는 질문 카드 도구다. 질문과 선택지에 사람의 일정, 결제, 가족 정보가 들어 있다. 질문 칸은 암호화해 둔다. */
+    public static final List<String> ASK_TOOLS = List.of("ask_user");
+
     /**
      * 「내 브라우저」 의 탭 도구다. 결과와 인자에 탭 제목과 주소, 화면 글, 넣을 글, 화면 사진의 캐시 경로가 들어 있다(docs/features/browser/agent-browser/spec.md 의
      * REQ8). 도구 줄에는 서버가 적은 사이트 이름만 남는다({@code BrowserToolSites}). {@code browser_turn_wait} 는 탭을 다루지 않지만 같은 줄에 앞에 선
@@ -76,7 +79,7 @@ public final class WithheldToolContent {
 
 
     /**
-     * 사람에 관한 사실을 인자로 남기는 도구({@code memory_remember}, {@code memory_forget}, 지식 문서 도구, 맡은 에이전트의 보고 {@code agent_report})인가.
+     * 사람에 관한 사실을 인자로 남기는 도구({@code memory_remember}, {@code memory_forget}, 지식 문서 도구, 맡은 에이전트의 보고 {@code agent_report}, 질문 카드 {@code ask_user})인가.
      * 시작과 끝 사건 모두 내용을 남기지 않는다. {@code memory_forget} 은 남길 본문이 인자에 들어 있고, 보고의 칸 값에는 이메일이나 전화번호가 들어올 수 있다
      * (docs/features/agent/multi-task-card/spec.md 의 DECISION44).
      */
@@ -85,7 +88,9 @@ public final class WithheldToolContent {
             && (toolName.endsWith(MEMORY_REMEMBER_TOOL_SUFFIX)
                 || toolName.endsWith(MEMORY_FORGET_TOOL_SUFFIX)
                 || named(toolName, KNOWLEDGE_TOOLS)
-                || named(toolName, REPORT_TOOLS));
+                || named(toolName, List.of("task_knowledge_write"))
+                || named(toolName, REPORT_TOOLS)
+                || named(toolName, ASK_TOOLS));
     }
 
 

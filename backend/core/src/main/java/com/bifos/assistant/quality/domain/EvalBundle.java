@@ -92,7 +92,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param replyTo 이 차례의 글을 몇 번째(0부터) 앞 차례의 마지막 답을 가리키는 답장으로 보낸다. 지난 선택 카드에 답하는 동작을 본다
      * (open-ask-cards 설계). 없으면 null
      */
-    public record EvalTurn(String text, String attachment, CardAction card, boolean newConversation, Integer replyTo) {
+    public record EvalTurn(String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk) {
 
         public EvalTurn(String text, String attachment, CardAction card) {
             this(text, attachment, card, false, null);
@@ -102,6 +102,15 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         public EvalTurn(String text, String attachment, CardAction card, boolean newConversation) {
             this(text, attachment, card, newConversation, null);
         }
+
+
+        public EvalTurn(String text, String attachment, CardAction card, boolean newConversation, Integer replyTo) {
+            this(text, attachment, card, newConversation, replyTo, null);
+        }
+    }
+
+    /** 맡긴 일의 질문 대기를 허용한다. 값이 있으면 카드에서 고를 답, 예상 권장과 이유, 저장한 출처를 확인한다. */
+    public record EvalAsk(String answer, String recommended, String reasonIncludes, String memorySource) {
     }
 
     /**
@@ -114,7 +123,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * 있어도 통과라 여러 항목을 빠짐없이 골랐는지 보지 못한다
      * @param toolsSucceeded 실패하지 않고 끝난 호출이 하나 이상 있어야 하는 도구. {@code tools} 는 실패한 호출도 끝난 것으로 세므로, 도구가
      * 실제로 성공해 내용을 돌려줬는지 봐야 하는 문항이 쓴다. 비워 두면 보지 않는다
-     * @param sectionsRead 작업 지식에서 본문을 읽은 기록이 있어야 하는 절의 참조({@code repo:<사이트>#<절>}). 절 목록만 읽거나 다른 사이트의 절을
+     * @param sectionsRead 작업 지식에서 본문을 읽은 기록이 있어야 하는 절의 참조({@code playbook:<사이트>#<절>}). 절 목록만 읽거나 다른 사이트의 절을
      * 읽은 실행은 통과하지 못한다. 비워 두면 보지 않는다
      */
     public record EvalExpect(

@@ -1,7 +1,10 @@
 package com.bifos.assistant.orchestration.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
@@ -37,6 +40,7 @@ class DelegationWaiterTest {
     private final TurnCancellation turns = mock(TurnCancellation.class);
     private final ProactiveCheckGuard checkGuard = mock(ProactiveCheckGuard.class);
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
+    private final DelegatedAsks asks = mock(DelegatedAsks.class);
     private final MovableClock clock = new MovableClock(Instant.parse("2026-11-21T00:00:00Z"));
     private Duration waitMax = Duration.ofMinutes(2);
     private DelegationWaiter waiter;
@@ -47,7 +51,8 @@ class DelegationWaiterTest {
         LiveProperties<DelegationProperties> properties = LiveProperties.fixed(DelegationProperties.class,
             new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 100, Duration.ofSeconds(20), waitMax));
         waiter = new DelegationWaiter(delegations, turns, checkGuard, properties, executions, clock, mock(DelegatedSubtaskRepository.class),
-            mock(WorkViews.class), mock(WorkFinisher.class), mock(WorkResultSource.class), mock(AgentService.class));
+            mock(WorkViews.class), mock(WorkFinisher.class), mock(WorkResultSource.class), mock(AgentService.class),
+            asks);
     }
 
 
@@ -106,6 +111,24 @@ class DelegationWaiterTest {
 
         assertThat(waited.execution()).isSameAs(ended);
         assertThat(waited.deliverable()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("맡은 실행 아래에 열린 질문이 생기면 실행이 돌고 있어도 기다림을 풀고 결과는 전하지 않는다")
+    void releasesWhenChildBranchHasAnOpenQuestion() {
+        RunningDelegation running = mock(RunningDelegation.class);
+        when(running.awaitEnded(any(Duration.class))).thenReturn(true);
+        when(delegations.running(CHILD_ID)).thenReturn(running);
+        AgentExecution execution = child(ExecutionStatus.RUNNING);
+        when(asks.askingUnder(execution)).thenReturn(true);
+
+        DelegationWait waited = waiter.await(root(), CHILD_ID);
+
+        assertThat(waited.waited()).isTrue();
+        assertThat(waited.asking()).isTrue();
+        assertThat(waited.deliverable()).isFalse();
+        verify(running, never()).awaitEnded(any(Duration.class));
     }
 
 

@@ -9,7 +9,10 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -18,6 +21,9 @@ import lombok.NoArgsConstructor;
  *
  * <p>모델이 지시를 지켰으면 답은 그대로다. 모델이 멈춘 일을 뒤에 쓰거나 빠뜨리거나 번호를 틀려도 저장된 답의 첫 줄 목록 블록 맨 앞이 멈춘
  * 일이다. 값이 든 블록(영수증 모양)에는 넣지 않는다. 블록은 웹과 같은 규칙({@link AnswerBlocks})으로 읽는다.
+ *
+ * <p>모델이 이미 끝났다고 본 일은 결과 블록 밖의 {@code <resume-done ids="r2 r3"/>} 한 줄로 받는다. 그 번호의 줄은 넣지 않고, 모델이 그
+ * 번호로 쓴 줄도 지운다. 이 줄이 없는 번호를 모델이 빠뜨렸으면 지금처럼 정해 둔 줄로 채운다. 표시 줄은 저장하기 전에 늘 지운다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class BriefingStopLines {
@@ -28,6 +34,9 @@ final class BriefingStopLines {
     private static final String VALUE = "value";
     /** 블록이나 코드 펜스를 여는 줄의 앞머리다. 모양이 틀려도 화면은 그 줄부터 따로 읽는다. */
     private static final List<String> OPENERS = List.of("```", "~~~", "<result", "<ask");
+    /** 모델이 끝났다고 본 멈춘 일의 번호를 적는 줄이다. 닫는 태그가 붙어도 받는다. */
+    private static final Pattern DONE = Pattern.compile("<resume-done\\b([^>]*?)/?>(?:\\s*</resume-done>)?");
+    private static final Pattern DONE_IDS = Pattern.compile("\\bids\\s*=\\s*\"([^\"]*)\"");
 
 
     /**
@@ -36,12 +45,45 @@ final class BriefingStopLines {
      * @param pluginFallback 빈 답에 붙일 플러그인 줄 글. 없으면 빈 글이다
      */
     static String apply(String output, List<Stop> stops, String pluginFallback) {
-        String answer = output == null ? "" : output.strip();
+        Set<String> done = doneIds(output, stops);
+        List<Stop> kept = stops.stream().filter(stop -> !done.contains(stop.id())).toList();
+        String answer = withoutDone(output).strip();
         if (answer.isEmpty() || ProactiveCheckResults.SILENT.equals(answer)) {
+            if (kept.isEmpty()) {
+                // 모델이 모든 멈춘 일을 끝났다고 봤다. 채우지 않고 빈 답과 [SILENT] 를 그대로 돌려 지금 브리핑 규칙이 정하게 한다
+                return answer;
+            }
             String fallback = pluginFallback == null || pluginFallback.isBlank() ? "" : "\n\n" + pluginFallback;
-            return EMPTY_LEAD + "\n\n" + newBlock(defaultLines(stops)) + fallback;
+            return EMPTY_LEAD + "\n\n" + newBlock(defaultLines(kept)) + fallback;
         }
-        return new Rewrite(answer, stops).run();
+        return new Rewrite(answer, stops, kept).run();
+    }
+
+
+    /** 모델이 표시 줄로 끝났다고 적은 번호 가운데 입력에 준 번호다. 모르는 번호는 버린다. */
+    static Set<String> doneIds(String output, List<Stop> stops) {
+        if (output == null || output.isBlank()) {
+            return Set.of();
+        }
+        Set<String> known = stops.stream().map(Stop::id).collect(Collectors.toSet());
+        return output.lines()
+            .map(line -> DONE.matcher(AnswerBlocks.trim(line)))
+            .filter(Matcher::matches)
+            .map(done -> DONE_IDS.matcher(done.group(1)))
+            .filter(Matcher::find)
+            .flatMap(ids -> List.of(ids.group(1).split("[\\s,]+")).stream())
+            .filter(known::contains)
+            .collect(Collectors.toUnmodifiableSet());
+    }
+
+
+    /** 표시 줄을 뺀 답이다. 화면에 보이지 않게 저장하기 전에 늘 지운다. */
+    private static String withoutDone(String output) {
+        if (output == null) {
+            return "";
+        }
+        return output.lines().filter(line -> !DONE.matcher(AnswerBlocks.trim(line)).matches())
+            .collect(Collectors.joining("\n"));
     }
 
 
@@ -93,7 +135,9 @@ final class BriefingStopLines {
     /** 답 한 번을 고친다. 줄 번호는 답을 {@code \n} 으로 나눈 번호다. */
     private static final class Rewrite {
         private final List<String> lines;
+        /** 넣을 멈춘 일이다. 모델이 끝났다고 본 일은 빠졌다 */
         private final List<Stop> stops;
+        /** 입력에 준 모든 멈춘 일이다. 끝났다고 본 일의 줄도 알아보고 지운다 */
         private final Map<String, Stop> byId = new HashMap<>();
         private final List<Block> blocks;
         /** 지울 줄은 null, 바꿀 줄은 새 글이다. */
@@ -104,10 +148,10 @@ final class BriefingStopLines {
         private final Map<Block, List<Integer>> remaining = new LinkedHashMap<>();
 
 
-        private Rewrite(String answer, List<Stop> stops) {
+        private Rewrite(String answer, List<Stop> all, List<Stop> kept) {
             this.lines = List.of(answer.split("\n", -1));
-            this.stops = stops;
-            stops.forEach(stop -> byId.put(stop.id(), stop));
+            this.stops = kept;
+            all.forEach(stop -> byId.put(stop.id(), stop));
             this.blocks = AnswerBlocks.blocks(answer).stream().filter(block -> block.kind() == Kind.RESULT).toList();
         }
 
@@ -128,6 +172,9 @@ final class BriefingStopLines {
             List<String> stopLines = stops.stream()
                 .map(stop -> modelLines.getOrDefault(stop.id(), defaultLine(stop)))
                 .toList();
+            if (stopLines.isEmpty()) {
+                return render(-1, List.of(), false);
+            }
             if (target != null) {
                 trimOverflow(remaining.get(target), stopLines.size());
                 return render(target.openLine(), stopLines, false);
@@ -149,7 +196,8 @@ final class BriefingStopLines {
                 if (resume == null) {
                     items.add(index);
                 } else if (byId.containsKey(resume)) {
-                    if (!modelLines.containsKey(resume)) {
+                    // 끝났다고 본 일의 줄은 옮기지 않고 지운다
+                    if (!modelLines.containsKey(resume) && stops.contains(byId.get(resume))) {
                         attributes.remove(VALUE);
                         modelLines.put(resume, itemLine(attributes, item.group(2)));
                     }

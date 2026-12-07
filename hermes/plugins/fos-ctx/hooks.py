@@ -40,7 +40,7 @@ from .product_page import FAILURE_PREFIX as PRODUCT_PAGE_FAILURE_PREFIX, TOOL as
 TOOL_PREFIX = "mcp__fos_assistant__"
 # 서명이 없으면 막는 도구다.
 REQUIRED_PREFIX = "agent_"
-REQUIRED_TOOLS = frozenset({"memory_read", "memory_search", "task_knowledge_read", "artifact_write", "follow_up_propose", "memory_remember",
+REQUIRED_TOOLS = frozenset({"memory_read", "memory_search", "task_knowledge_read", "task_knowledge_write", "task_knowledge_result", "artifact_write", "follow_up_propose", "memory_remember",
                             "list_media_observations", "record_media_observation", "content_draft_write", "content_draft_read", "content_draft_image",
                             "content_draft_preview", "content_draft_save"})
 
@@ -101,6 +101,14 @@ def pre_tool_call(tool_name="", args=None, session_id="", tool_call_id="", task_
     decision = _pre_tool_call(tool_name, args, session_id, tool_call_id, task_id)
     if decision is None and tool_name == IMAGE_TOOL:
         return _image_generate(args, session_id or "", tool_call_id or "")
+    if decision is None and tool_name == PRODUCT_PAGE_TOOL:
+        try:
+            context = build_context(PRODUCT_PAGE_TOOL, session_id, tool_call_id)
+        except Exception as exc:
+            logger.warning("fos-ctx: 상품 페이지 호출 맥락을 만들지 못했다: %s", type(exc).__name__)
+            context = None
+        # 서명하지 못했어도 무료 읽기는 계속한다. 모델이 보낸 같은 칸은 덮어쓴다.
+        return {"action": "modify", "args": {"_fos_ctx": context}}
     return decision
 
 

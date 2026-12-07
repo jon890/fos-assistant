@@ -17,6 +17,7 @@ import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
+import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -58,25 +59,30 @@ public class KnowledgeDocuments {
     private final MemoryTexts texts;
     private final MemoryRepository memories;
     private final MemoryCaptureRepository captures;
+    private final MemoryCaptureLimit limit;
     private final MemoryForgetting forgetting;
+    private final MemoryArchiving archiving;
     private final Clock clock;
 
 
     /** 새 문서를 만들거나 {@code memoryId} 의 문서를 고친다. */
     @Transactional
     public KnowledgeResult write(CurrentUser user, KnowledgeWriteRequest request) {
-        if (MemorySecrets.present(request.title(), request.content())) {
+        if (MemorySecrets.present(request.title(), request.content(), request.summary())) {
             return KnowledgeResult.of(Outcome.SECRET_REFUSED);
         }
-        return guarded(request.executionId(), () -> request.memoryId() == null ? create(user, request) : revise(user, request));
+        return guarded(user, request.executionId(), () -> request.memoryId() == null ? create(user, request) : revise(user, request));
     }
 
 
-    /** 문서를 보관한다. 본문이 바뀌지 않으므로 출처 표시를 더하지 않는다. */
+    /**
+     * 개인 맥락 주제 문서(기억과 지식 문서)를 보관한다. 그 실행이 받는 collection 의 문서만 다룬다. 본문이 바뀌지 않으므로 출처 표시를 더하지 않고 요약도 그대로
+     * 둔다.
+     */
     @Transactional
-    public KnowledgeResult archive(CurrentUser user, KnowledgeArchiveRequest request) {
-        return guarded(request.executionId(), () -> {
-            Optional<Memory> found = ownDocument(user, request.memoryId());
+    public KnowledgeResult archive(CurrentUser user, MemoryAccess access, KnowledgeArchiveRequest request) {
+        return guarded(user, request.executionId(), () -> {
+            Optional<Memory> found = archiving.lockedTopic(user, access, request.memoryId());
             if (found.isEmpty()) {
                 return KnowledgeResult.of(Outcome.TARGET_NOT_FOUND);
             }
@@ -85,22 +91,21 @@ public class KnowledgeDocuments {
                 return new KnowledgeResult(Outcome.ALREADY_ARCHIVED, target.id());
             }
             int base = target.revision();
-            memoryService.revise(user, target, target.content(), "", MemoryRetrieval.ARCHIVE);
+            archiving.place(user, target, true);
             record(target.id(), user, request.conversationId(), request.executionId(), MemoryCaptureKind.ARCHIVED, base, request.externalRead());
             return new KnowledgeResult(Outcome.ARCHIVED, target.id());
         });
     }
 
 
-    /** 개인 지식 문서를 잠가 읽고 판이 같을 때 보관 상태를 바꾼다. */
+    /** 개인 지식 문서를 잠가 읽고 판이 같을 때 보관 상태를 바꾼다. 문서 API 가 쓰고, 보관과 되살리기는 {@link MemoryArchiving} 과 같다. */
     @Transactional
     public Memory placeKnowledgeDocument(CurrentUser user, Long id, int expectedRevision, boolean archived) {
         Memory memory = memoryService.lockedDocument(user, id, expectedRevision);
         if (!COLLECTION.equals(memory.collection())) {
             throw new ApiException(ErrorCode.MEMORY_NOT_FOUND, "memory not found");
         }
-        MemoryRetrieval retrieval = archived ? MemoryRetrieval.ARCHIVE : MemoryRetrieval.SEARCH;
-        return memory.retrieval() == retrieval ? memory : memoryService.revise(user, memory, memory.content(), "", retrieval);
+        return archiving.place(user, memory, archived);
     }
 
 
@@ -142,8 +147,11 @@ public class KnowledgeDocuments {
     private KnowledgeResult create(CurrentUser user, KnowledgeWriteRequest request) {
         Optional<Memory> sameKey = memories.findUserDocumentId(user.id(), COLLECTION, request.documentKey()).flatMap(memories::findByIdForUpdate);
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.FORGOTTEN) {
-            // 대화에서 지운 같은 key 의 문서는 지우기를 먼저 확정하고 새로 쓴다. 남겨 두면 key 의 유일 제약에 걸린다
-            forgetting.settle(sameKey.get().id());
+            // 대화에서 지운 같은 key 의 문서는 지우기를 먼저 확정하고 새로 쓴다. 남겨 두면 key 의 유일 제약에 걸린다.
+            // 출처별 지우기의 대기는 24시간 되돌리기를 지키려고 확정하지 않고 다른 key 를 쓰게 한다
+            if (!forgetting.settleIfCaptured(sameKey.get().id())) {
+                return KnowledgeResult.of(Outcome.KEY_FORGOTTEN);
+            }
             memories.flush();
             sameKey = Optional.empty();
         }
@@ -166,7 +174,8 @@ public class KnowledgeDocuments {
             memories.flush();
         }
         Memory created = Memory.remembered(user.id(), request.title(), request.content(), placement(MemoryRetrieval.SEARCH),
-            request.executionId(), null, clock.instant()).asDocument(request.documentKey());
+            request.executionId(), null, clock.instant()).asDocument(request.documentKey())
+            .fillSummary(request.summary() == null ? "" : request.summary(), null);
         created.provenance(created.provenance().with(request.provenance()));
         Memory saved = texts.insert(created);
         record(saved.id(), user, request.conversationId(), request.executionId(), MemoryCaptureKind.CREATED, saved.revision(), request.externalRead());
@@ -190,16 +199,18 @@ public class KnowledgeDocuments {
             return KnowledgeResult.of(Outcome.TARGET_NOT_FOUND);
         }
         Memory target = found.get();
-        // 고치기는 지금 제목을 그대로 둔다. 요청의 제목이 아니라 남을 제목과 새 본문을 함께 본다
-        if (MemorySecrets.present(target.title(), request.content())) {
+        // 요약을 주지 않았으면 지금 요약을 둔다. 빈 글이면 지운다
+        String summary = request.summary() == null ? target.summary() : request.summary();
+        // 고치기는 지금 제목을 그대로 둔다. 요청의 제목이 아니라 남을 제목과 새 본문, 요약을 함께 본다
+        if (MemorySecrets.present(target.title(), request.content(), summary)) {
             return KnowledgeResult.of(Outcome.SECRET_REFUSED);
         }
-        if (request.content().equals(target.content())) {
+        if (request.content().equals(target.content()) && summary.equals(target.summary())) {
             return new KnowledgeResult(Outcome.ALREADY_KNOWN, target.id());
         }
-        // 문서의 제목은 그대로 두고 본문만 고친다. 문서 API 의 고치기와 같다(ADR-057)
+        // 문서의 제목은 그대로 두고 본문과 요약만 고친다. 문서 API 의 고치기와 같다(ADR-057)
         int base = target.revision();
-        memoryService.revise(user, target, request.content(), "", target.retrieval());
+        memoryService.revise(user, target, request.content(), summary, target.retrieval());
         target.provenance(target.provenance().with(request.provenance()));
         record(target.id(), user, request.conversationId(), request.executionId(), MemoryCaptureKind.UPDATED, base, request.externalRead());
         return new KnowledgeResult(Outcome.UPDATED, target.id());
@@ -207,11 +218,11 @@ public class KnowledgeDocuments {
 
 
     /**
-     * 지식 문서면 본문 뒤에 붙일 「가리키는 문서」 줄을 낸다. key 마다 그 접근 범위의 {@code memory_read} 로 읽히는 요청자의 지식 문서면 번호와 제목을, 아니면
-     * 「없음」 을 적는다. 지식 문서가 아니거나 링크가 없으면 빈 글이다.
+     * 개인 맥락 주제 문서면 본문 뒤에 붙일 「가리키는 문서」 줄을 낸다. key 마다 그 접근 범위의 {@code memory_read} 로 읽히는 요청자의 개인 맥락 주제 문서(기억과 지식
+     * 문서)면 번호와 제목을, 아니면 「없음」 을 적는다. 이름이 바뀌어도 key 는 그대로라 연결이 유지된다. 주제 문서가 아니거나 링크가 없으면 빈 글이다.
      */
     public String appendixOf(CurrentUser user, MemoryAccess access, Memory document) {
-        if (document.entryType() != MemoryEntryType.DOCUMENT || !COLLECTION.equals(document.collection())) {
+        if (!MemoryTopics.personal(document)) {
             return "";
         }
         Set<String> keys = new LinkedHashSet<>();
@@ -224,9 +235,9 @@ public class KnowledgeDocuments {
         }
         StringBuilder text = new StringBuilder("\n\n가리키는 문서:");
         for (String key : keys) {
-            Optional<Memory> target = memories
-                .findByScopeAndOwnerUserIdAndCollectionAndDocumentKey(MemoryScope.USER, user.id(), COLLECTION, key)
-                .filter(found -> found.readable() && memoryService.readableByTool(found, access));
+            Optional<Memory> target = memories.findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope.USER, user.id(), key).stream()
+                .filter(found -> MemoryTopics.personal(found) && found.readable() && memoryService.readableByTool(found, access))
+                .findFirst();
             text.append("\n- [[").append(key).append("]] ")
                 .append(target.map(found -> "번호 " + found.id() + ": " + found.title()).orElse("없음"));
         }
@@ -244,8 +255,8 @@ public class KnowledgeDocuments {
 
 
     /** 그 실행의 기록이 상한에 닿았으면 쓰지 않고, 주인 데이터 key 를 풀지 못한 거절은 결과로 바꾼다. 다른 오류는 그대로 올린다. */
-    private KnowledgeResult guarded(Long executionId, Supplier<KnowledgeResult> action) {
-        if (captures.countByExecutionIdAndKindNotIn(executionId, MemoryForgetting.KINDS) >= MemoryCaptureService.PER_EXECUTION_MAX) {
+    private KnowledgeResult guarded(CurrentUser user, Long executionId, Supplier<KnowledgeResult> action) {
+        if (limit.reached(user, executionId)) {
             return KnowledgeResult.of(Outcome.TOO_MANY);
         }
         try {

@@ -353,7 +353,7 @@ Responses 계열끼리 오갈 때 표시가 없는 옛 조각이 남아 있으�
 
 - `message.interim`, `reasoning.available`, `subagent.start`, `subagent.complete` 가 오지 않는다. `_execute_run` 이 답 조각과 도구 시작·완료 sink 만 등록한다(`gateway/session_api_turn.py` 의 `wire_api_observers`). Control Plane 은 오는 사건만 그린다(스펙 DECISION2)
 - 안내가 오지 않으면 맡긴 실행의 `progress_line`([`backend/docs/data-schema.md`](../../../backend/docs/data-schema.md))이 비고, 맡긴 일 카드는 마지막 도구 사건으로 정한 문구로 보인다
-- `tool.started`, `tool.completed` 에 `tool_call_id` 가 붙고 `tool.completed` 의 `duration` 은 늘 0 이다. Control Plane 은 0 이면 같은 `tool_call_id` 의 시작, 완료 `timestamp` 차이로 걸린 시간을 채우고, 그래도 없으면 모름으로 둔다([실행 기록](../../../docs/features/agent/execution/README.md) 의 "도구의 걸린 시간과 실패 원인")
+- `tool.started`, `tool.completed` 에 `tool_call_id` 가 붙고 `tool.completed` 의 `duration` 은 늘 0 이다. Control Plane 은 0 이면 같은 `tool_call_id` 의 시작, 완료 `timestamp` 차이로 걸린 시간을 채우고, 그래도 없으면 모름으로 둔다([실행 기록](../../../docs/features/agent/execution/flow.md) 의 "도구의 걸린 시간과 실패 원인")
 - 대기 중 gateway 가 물러나면 끝이 아닌 `run.queued` 가 온다. 아는 사건 목록 밖이라 건너뛴다
 - gateway 가 정상 종료로 내려가면 도는 실행에 `run.interrupted` 가 오고 `pending_steer` 와 `runtime` 은 빠진다
 
@@ -410,7 +410,7 @@ v0.21.5 의 `agent/tool_executor.py` 가 도구 하나를 실행하기 전에 `t
 | `tool.started` 의 `preview` | 주요 인자 하나의 값. 도구마다 정한 인자가 있고, 모르는 도구는 `query`, `text`, `command`, `path`, `name`, `prompt`, `code`, `goal` 중 처음 있는 인자다. 그것이 없으면 null 이다. 비밀값을 가리지 않고 `tool_preview_length` 로만 자른다 |
 | `tool.completed` 의 `preview` | 비밀값을 가리고 500자로 자른 결과. 외부 서비스의 글이 실린다 |
 | 모든 사건의 `run_id`, `timestamp` | 있다 |
-| 정책 hook 이 막은 호출 | 시작도 완료도 오지 않는다. Control Plane 이 막은 호출은 Control Plane 이 대신 줄을 넣는다([실행 추적의 막힌 도구 호출](../../../docs/features/agent/run-trace/README.md#막힌-도구-호출)) |
+| 정책 hook 이 막은 호출 | 시작도 완료도 오지 않는다. Control Plane 이 막은 호출은 Control Plane 이 대신 줄을 넣는다([실행 추적의 막힌 도구 호출](../../../docs/features/agent/run-trace/flow.md#막힌-도구-호출)) |
 
 그 결과 글이 실행 기록과 화면에 남지 않게 Control Plane 이 붙은 서버의 도구 내용을 통째로 가린다([ADR-20261204 / connector-binding](../../../docs/adr/ADR-20261204-connector-binding.md)).
 도구 이름, 걸린 시간, 실패 여부만 남는다.

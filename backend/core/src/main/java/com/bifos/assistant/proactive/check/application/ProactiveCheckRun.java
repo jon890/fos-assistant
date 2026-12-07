@@ -408,11 +408,12 @@ public class ProactiveCheckRun implements CheckTurn {
         } else {
             check.succeed(results.outcome(), results.pendingReport(), limits.toolCalls(), delegations, now);
         }
-        if (stopped || results.outcome() != CheckOutcome.FINDINGS || !briefing() || briefingContext.stops().isEmpty()) {
+        if (stopped || !answered(results.outcome()) || !briefing() || briefingContext.stops().isEmpty()) {
             deps.checks().save(check);
             return;
         }
-        // 답을 남긴 브리핑만 짚은 것으로 친다. 줄 저장과 짚은 일 기록을 한 트랜잭션에서 끝낸다(resume-yesterday 스펙 REQ3).
+        // 끝까지 답한 브리핑만 짚은 것으로 친다. 모델이 끝났다고 보고 뺀 일도 적어 다음 날 다시 넣지 않는다. 줄 저장과 짚은 일 기록을 한
+        // 트랜잭션에서 끝낸다(resume-yesterday 스펙 REQ3).
         ResumeItems items = ResumeItems.of(briefingContext.stops().stream()
             .map(stop -> new ResumeItems.Item(stop.id(), stop.keys(), stop.lead(), stop.conversationId(), stop.work(),
                 stop.stoppedAt(), null, List.of()))
@@ -421,6 +422,12 @@ public class ProactiveCheckRun implements CheckTurn {
             deps.checks().save(check);
             deps.checks().recordResumeItems(check.id(), items);
         });
+    }
+
+
+    /** 멈춘 일이 든 브리핑은 답을 남겼거나, 모델이 멈춘 일을 모두 끝났다고 보고 조용히 끝났다. */
+    private static boolean answered(CheckOutcome outcome) {
+        return outcome == CheckOutcome.FINDINGS || outcome == CheckOutcome.NOTHING_NEW;
     }
 
 

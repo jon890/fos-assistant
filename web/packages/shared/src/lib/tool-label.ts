@@ -44,6 +44,14 @@ const LABELS: Record<string, Label> = {
     running: "작업 지식을 읽고 있어요",
     done: "작업 지식을 읽었어요",
   },
+  task_knowledge_write: {
+    running: "개인 요령을 정리하고 있어요",
+    done: "개인 요령을 정리했어요",
+  },
+  task_knowledge_result: {
+    running: "요령을 써 본 결과를 확인하고 있어요",
+    done: "요령을 써 본 결과를 확인했어요",
+  },
   memory_read: { running: "기억을 떠올리고 있어요", done: "기억을 떠올렸어요" },
   memory_search: { running: "기억을 찾고 있어요", done: "기억을 찾았어요" },
   memory_remember: {
@@ -222,6 +230,10 @@ const LABELS: Record<string, Label> = {
   agent_report: {
     running: "한 일을 보고하고 있어요",
     done: "한 일을 보고했어요",
+  },
+  ask_user: {
+    running: "질문 카드를 올리고 있어요",
+    done: "질문 카드를 올렸어요",
   },
   agent_status: {
     running: "맡긴 일을 확인하고 있어요",

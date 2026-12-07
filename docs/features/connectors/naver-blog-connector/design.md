@@ -40,6 +40,8 @@ PR 나눔은 스펙의 DECISION16 그대로 둘이다. PR1 은 블로그 플러�
 
 ### `propose_only`(PR2)
 
+> 개정(2026-12-06): 블로그 문체 스킬은 기억할지 결과 글에 적지 않고 `ask_user` 질문 카드로 묻는다. 기억하기를 고르면 이어 가는 실행이 카드에 보인 문체를 저장한다. 근거는 [맡은 에이전트의 질문 카드 설계](../../agent/delegated-ask/design.md) 의 "기억" 이다.
+>
 > 개정(2026-12-04): 기억 저장 기준 PR1a 가 `propose_only` 를 도구 정의에서 빼고, 오면 받고 버린다. 블로그 문체 스킬은 처음 맡았을 때 저장하지 않고 정리한 문체와 "기억할지 물어 달라" 를 결과에 적고, 비서가 선택 카드로 물어 기억하기를 고르면 다시 맡겨 저장한다. 근거는 [기억 저장 기준 설계](../../memory/memory-capture-rules/design.md) 의 "블로그 문체 스킬(PR1)" 과 [ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md) 다. 아래는 그 전의 설계 기록이다.
 
 `memory_remember` 의 선택 인자 `propose_only`(boolean, 기본 거짓)를 더한다.
@@ -165,7 +167,7 @@ Hermes 안의 하위 에이전트(`delegate_task`)는 부모의 origin 실행을
 | --- | --- | --- |
 | `memory_remember` 의 `propose_only` | [기억](../../memory/memory/README.md) 의 "도구 계약(Memory)" 과 "바로 저장 판정" 머리, [ADR-20261007 / memory-remember](../../../adr/archive/ADR-20261007-memory-remember.md) 의 개정 줄(이 설계 PR 이 단다) | PR2 |
 | 맡긴 일의 기록이 붙는 답 | [기억](../../memory/memory/README.md) 의 「대화에 보이는 것」(지금 「바뀔 예정」 줄을 규칙으로 바꾼다), `backend/docs/data-schema.md` 의 「agent_execution」 에 `result_received_by_execution_id` 를 적는다. `memory_capture` 는 칸이 바뀌지 않는다 | PR2 |
-| 맡긴 일의 기록이 대화에 보임 | [에이전트 팀](../../agent/agent-team/README.md) 의 「대화 안의 협업」 표에 결과 도착 뒤 답 아래 기억 카드를 한 줄 더한다 | PR2 |
+| 맡긴 일의 기록이 대화에 보임 | [에이전트 팀](../../agent/agent-team/flow.md) 의 "대화 안의 협업" 표에 결과 도착 뒤 답 아래 기억 카드를 한 줄 더한다 | PR2 |
 | 공개 글 목록 도구와 문체 스킬 | [네이버 블로그 플러그인](README.md) 의 「도구와 정책」, 「설정 안내」 4, 플러그인 README | PR1 |
 
 열린 PR 과 겹치는 곳:

@@ -1,8 +1,10 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
@@ -11,6 +13,7 @@ import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.util.Sha256;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -47,11 +50,11 @@ public class LoginCards {
      * 로그인을 마친 카드의 멈춘 탭과 그 사이트의 로그인을 기다리던 탭({@link LoginWaits})을 새로 고친다. 멈춘 탭에는 로그인 전 화면이 남아 있어, 그대로
      * 두면 이어 가는 실행이 옛 로그인 칸을 읽고 다시 로그인 화면으로 본다. 저장한 로그인으로 다시 로그인한 뒤의 새로 고침과 같다. 멈춘 탭이 로그인 탭을
      * 열 때의 주소({@code startUrl})에 그대로 있을 때만 새로 고친다. 그사이 사람이 그 탭에서 다른 화면(결제 등)으로 갔으면 입력을 지우지 않게 두고, 멈춘
-     * 탭을 모르거나 없어졌어도 아무것도 하지 않는다. 던지지 않는다.
+     * 탭을 모르거나 없어졌어도 아무것도 하지 않는다. 이미 작업 탭을 다시 열었으면 기다리던 다른 탭만 새로 고친다. 던지지 않는다.
      */
-    void reloadStuck(Long userId, String site, LoginTab tab) {
+    void reloadStuck(Long userId, String site, LoginTab tab, boolean reloadStuck) {
         String stuck = tab == null ? null : tab.stuckTab();
-        if (stuck != null && tab.startUrl() != null) {
+        if (reloadStuck && stuck != null && tab.startUrl() != null) {
             waits.reloadAt(userId, stuck, tab.startUrl());
         }
         waits.reload(userId, site, stuck);
@@ -144,5 +147,49 @@ public class LoginCards {
             : new LoginCardState.Provider(stage.accountSite, LoginSites.name(stage.accountSite), stage.name);
         return new LoginCardState(entry.site, LoginSites.name(entry.site), step, fields, entry.notice, tab, entry.finished ? null : approval, List.of(),
             provider, null);
+    }
+
+
+    /**
+     * 사람이 원격 화면에서 "다 했어요" 를 누른 뒤 저장할지, 다시 넣어 달라고 할지, 저장 없이 끝낼지를 정한다({@link BrowserLogins#done} 의 나머지,
+     * 설계 「PR2 저장」 의 원격 화면 예외). 진행 기록의 잠금을 쥔 쪽이 부른다. 받은 값이 있고 로그인 칸이 남지 않았으면 저장하고, 값이 없고 저장할 수 있으면 다시 넣는 칸을 보이며, 그 밖에는 저장 없이 끝낸다.
+     *
+     * @param judged 로그인 탭을 다시 판정한 것. 판정 식이 읽었거나 간편 로그인이 끝났다
+     * @param ended 간편 로그인이 끝났는가
+     * @param saveable 저장할 수 있는가
+     * @param finish 로그인을 마치고 저장하는 일
+     */
+    static LoginCardState screenDone(LoginEntry entry, Judged judged, boolean ended, boolean saveable, Consumer<LoginEntry> finish) {
+        LoginCredentials got = entry.captured.getAndSet(null);
+        // 새 비밀번호 화면(비밀번호 바꾸기, 가입)으로 끝났으면 카드 입력처럼 저장하지 않고 다시 묻지도 않는다
+        LoginForm form = judged.form();
+        entry.newPassword |= form != null && form.newPassword();
+        // 카드가 보일 칸이 없어도 비밀번호나 인증번호 칸이 남은 화면(보안문자가 더해진 화면)은 로그인이 끝나지 않은 것으로 본다
+        boolean login = !ended && (form.count("password") > 0 || form.count("code") > 0 || !form.cardFields(judged.step()).isEmpty());
+        if (entry.newPassword) {
+            Optional.ofNullable(got).ifPresent(LoginCredentials::wipe);
+            return unsaved(entry);
+        }
+        if (got != null && !login) {
+            // 아이디를 먼저 받는 사이트에서 비밀번호 단계만 화면으로 마치면 감지한 아이디가 비어 있다. 카드로 앞서 넣은 아이디를 둔다
+            if (got.username().length > 0) {
+                entry.username = LoginEntry.replace(entry.username, got.username());
+            }
+            entry.password = LoginEntry.replace(entry.password, got.password());
+            got.wipe();
+            finish.accept(entry);
+            return state(entry, null);
+        }
+        Optional.ofNullable(got).ifPresent(LoginCredentials::wipe);
+        if (!login && entry.step == LoginStep.SETTLED && entry.password != null) {
+            // 카드로 넣어 휴대폰 승인을 기다리던 로그인을 화면으로 마쳤다. 「로그인을 마쳤어요」 처럼 카드로 넣은 값을 저장한다
+            finish.accept(entry);
+            return state(entry, null);
+        }
+        if (login || !saveable) {
+            return unsaved(entry);
+        }
+        entry.reenter = true;
+        return reenter(entry);
     }
 }

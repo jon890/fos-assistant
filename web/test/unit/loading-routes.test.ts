@@ -19,7 +19,7 @@ const ROUTE_FRAMES: Record<string, string> = {
   "agents/[code]/skills/[name]": "src/components/agent/skill-editor.tsx",
   "admin/agents": "packages/admin/src/components/agent/agent-admin-panel.tsx",
   "admin/agents/[code]": "packages/shared/src/components/agent/agent-detail-body.tsx",
-  memory: "src/components/memory/memory-list.tsx",
+  memory: "src/app/memory/page.tsx",
   "admin/usage": "src/components/usage/usage-screen.tsx",
   "executions/[id]": "src/app/executions/[id]/page.tsx",
   "admin/executions/[id]": "src/app/admin/executions/[id]/page.tsx",

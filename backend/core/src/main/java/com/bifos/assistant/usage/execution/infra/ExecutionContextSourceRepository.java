@@ -51,6 +51,11 @@ public interface ExecutionContextSourceRepository
     List<String> taskKnowledgeRefs(@Param("executionIds") Collection<Long> executionIds);
 
 
+    @Query("select distinct source.sourceRef from ExecutionContextSource source"
+        + " where source.id.executionId in :executionIds and source.source = 'TASK_SITE_VISIT'")
+    List<String> taskKnowledgeSites(@Param("executionIds") Collection<Long> executionIds);
+
+
     boolean existsByIdExecutionIdAndSourceAndSourceRef(Long executionId, String source, String sourceRef);
 
 

@@ -110,6 +110,9 @@ sequenceDiagram
 - 줄에 「자동 보관 허락」 표시(`archivable`)를 보이고, 고칠 수 있는 사람이 「고치기」 에서 켜고 끈다. 목록에서 `PATCH /api/v1/memories/{id}` 의 선택 칸 `archivable` 로 보낸다. 없으면 지금 값을 그대로 둔다
 - `/memory?memory=<번호>` 로 열면 그 줄을 펼치고 스크롤한다. 「참고한 기억」 의 「틀림」 뒤 링크가 이 주소를 쓴다
 - 「기억」 탭 위에 「정비 후보」 절을 보인다. 후보가 없으면 그리지 않는다(아래 「정비 루프」)
+- 서버는 한 목록으로 그릴 API 를 갖췄다(기억 저장 기준 PR2a). `GET /api/v1/memories` 는 기억, 개인 지식 문서, 그룹 기억, 사람의 문서, 항상 넣는 항목을 줄마다 `kind`(`TOPIC`, `GROUP`, `DOCUMENT`, `ALWAYS`), `state`(`ACTIVE`, `ARCHIVED`), `key`, `summary`, `collection` 과 함께 낸다. 이 화면은 한 목록 화면(PR2c) 전까지 문서 줄(`kind` 가 `DOCUMENT` 이거나 `collection` 이 `knowledge`)을 기억 탭에서 빼 문서 탭과 겹치지 않게 한다
+- `GET /api/v1/memories/{id}/revisions` 는 버전마다 번호, 고친 때, 바뀐 까닭, 제목, 요약, 본문을 낸다. 대화의 지우기가 지운 때를 적은 버전은 값 없이 `erased` 와 지운 때만 낸다. 권한은 목록과 같다
+- `POST /api/v1/memories/{id}/archive`, `/restore` 는 주인의 개인 맥락 주제 문서(기억과 개인 지식 문서)를 보관하고 되살린다(`MemoryArchiving`). 되살리면 보관 전 꺼내는 방식(`SEARCH` 나 `ALWAYS`)으로 돌아가고, 요약과 출처 표시는 그대로다. 문서 API 의 보관과 되살리기도 같은 서비스를 부른다
 - 사람이 손으로 기억과 문서를 만드는 양식은 `web/src/lib/memory-features.ts` 의 `MEMORY_MANUAL_CREATE` 로 숨겨 두었다. 양식과 API 는 지우지 않았다
 
 관리자 에이전트 상세의 「기억 영역」 절(`components/agent/agent-memory-section.tsx`)은 collection 마다 「받음」, 실릴 수 있는 항목 수, 최근 변경을 보인다.
@@ -194,16 +197,16 @@ sequenceDiagram
 기억마다 둔 요약 한 줄을 매 실행에 넣는 구역이다(코드 `MEMORY_FACTS`). 상세(본문)는 넣지 않고, 모델이 줄의 번호로 `memory_read` 를 불러 읽는다.
 스펙은 [기억 요약과 상세 두 층](spec.md), 처음 근거는 [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md) 에 있다.
 
-- 요약은 `memory.summary` 칸이고 `USER` 범위의 `MEMORY` 만 가진다. 한 줄 200자까지다(`Memory.SUMMARY_MAX`). 비서는 `memory_remember` 의 `summary` 로 쓰고 고친다(아래 「도구 계약(Memory)」)
-- 후보는 색인 층에 오를 항목(`MemoryService.indexedFor`, 꺼내는 방식 `SEARCH`) 가운데 범위 `USER`, 종류 `MEMORY` 이고 풀리며 요약이 빈 글이 아닌 것이다. `ALWAYS` 항목은 항상 층에 본문이 들어가고, `ARCHIVE` 항목은 요약이 있어도 넣지 않는다
-- 한 줄은 `- [번호] 제목: 요약` 이다. 묶음 항목의 본문 칸에도 요약을 넣는다
+- 요약은 `memory.summary` 칸이고 `USER` 범위의 `MEMORY` 와 개인 지식 문서(`knowledge` 의 `DOCUMENT`)만 가진다. 한 줄 200자까지다(`Memory.SUMMARY_MAX`). 비서는 `memory_remember` 와 `knowledge_write` 의 `summary` 로 쓰고 고친다(아래 "도구 계약(Memory)", "지식 문서")
+- 후보는 색인 층에 오를 항목(`MemoryService.indexedFor`, 꺼내는 방식 `SEARCH`) 가운데 풀리는 개인 맥락 주제 문서(`MemoryTopics.personal`, 기억과 개인 지식 문서)다. 요약이 비어도 후보다. 다른 범위에 같은 이름의 짝이 있는 문서는 색인에 둔다. `ALWAYS` 항목은 항상 층에 본문이 들어가고, `ARCHIVE` 항목은 넣지 않는다. 그룹 기억과 사람의 다른 문서는 색인에 제목으로 있다
+- 한 줄은 요약이 있으면 `- [번호] 제목: 요약`, 없으면 `- [번호] 제목` 이다. 묶음 항목의 본문 칸에도 요약을 넣는다
 - 예산은 그룹의 요약 구역 예산이다(아래 「기억 예산 설정」). 머리 줄과 구분 줄까지 센다
 - 넘치면 요약이나 상세를 최근에 고친 것부터 고르고 들어가지 않는 항목은 건너뛴다. 잘라 넣지 않는다. 고르지 못한 후보는 색인에 제목으로 남고 선택 근거 `summary-over-budget-v1` 을 받는다. 질문 점수 근거보다 이 근거가 앞서 실행 기록에서 넘친 요약 수를 센다. 예산을 넘겼지만 질문 관련 구역에 상세로 든 항목은 색인에 없어 이 수에 들지 않는다. 빠진 항목으로는 세지 않는다
-- 고른 항목은 번호 순으로 늘어놓는다. 고른 집합이 같으면 글이 같아 지시문 지문이 바뀌지 않는다. 고른 규칙 이름은 `facts-recent-v2` 다
+- 고른 항목은 번호 순으로 늘어놓는다. 고른 집합이 같으면 글이 같아 지시문 지문이 바뀌지 않는다. 고른 규칙 이름은 `topic-recent-v1` 이다. 앞 이름 `facts-recent-v2` 는 요약이 있는 기억만 골랐다
 - 제목과 요약의 줄바꿈은 공백 하나로 바꿔 한 줄로 넣는다. 색인 줄도 같다. 모델이 정한 제목이 지시문에 머리 줄을 끼우지 못하게 하려는 것이다
 - 구역은 색인 몫을 쓰지 않는다. 그래서 색인 전체가 몫 안에 들면 이 구역이 색인을 밀어내지 못한다
 - 요약 구역에 든 항목도 질문 관련 구역의 후보다. 질문과 맞으면 상세가 그 구역에 함께 들어간다. 색인에는 다시 오르지 않는다
-- 머리 글은 요약만으로 답할 수 있으면 그 줄의 `memory_read` 를 부르지 않고(새 사실을 남기는 `memory_remember` 는 그대로 부른다), 사용자 사정이 답을 바꾸는 질문(일 맡기기, 이직과 경력, 돈과 지출, 여행과 일정)이면 답하기 전에 관련 줄의 상세를 읽고, 진행 중인 일은 `memory_search` 로 찾으라고 안내한다(`ContextAssembler.FACTS_HEADER`). 「줄마다 상세를 읽는다」 로만 쓰면 요약에 답이 있는 질문에도 `memory_read` 를 부른다(2026-11-21 운영 확인)
+- 머리 글은 요약만으로 답할 수 있으면 그 줄의 `memory_read` 를 부르지 않고(새 사실을 남기는 `memory_remember` 는 그대로 부른다), 사용자 사정이 답을 바꾸는 질문(일 맡기기, 이직과 경력, 돈과 지출, 여행과 일정)이면 답하기 전에 관련 줄의 상세를 읽고, 요약이 없는 줄은 주제만 적었으니 그 상세(진행 중인 일 등)가 필요하면 `memory_read` 로 읽으라고 안내한다(`ContextAssembler.FACTS_HEADER`). "줄마다 상세를 읽는다" 로만 쓰면 요약에 답이 있는 질문에도 `memory_read` 를 부른다(2026-11-21 운영 확인)
 - 요약 칸이 `NULL` 인 줄은 배포 전에 만든 줄이다. 기동 이관 `MemorySummaryBackfill` 이 암호화 이관(`MemoryTextMigration`) 뒤에 돌며(`@Order`), 본문 200자 이하인 승인된 개인 사실(`SEARCH`, 대체되지 않음)은 요약 = 본문으로, 나머지는 빈 글로 채운다. revision 번호와 갱신 시각은 바꾸지 않는다. 풀지 못한 줄은 건너뛰고 다음 기동에 다시 본다
 - 화면(`POST /api/v1/memories`, `PATCH /api/v1/memories/{id}`)에는 아직 요약 칸이 없다(PR2 전). 만들 때와 본문을 고칠 때 이관과 같은 규칙으로 요약을 정한다. 본문 200자 이하인 승인된 개인 사실(`SEARCH`)은 본문이 요약이고 아니면 빈 글이다. 고칠 때는 비서가 쓴 요약도 덮는다. 본문이 그대로면 요약도 그대로다
 - 이관 전(`NULL`) 줄을 다른 경로(`memory_id` 수정 등)로 고칠 때도 요약을 주지 않았으면 같은 규칙으로 정한다. 빈 글로 두면 이관 대상에서 영영 빠지기 때문이다
@@ -336,17 +339,20 @@ sequenceDiagram
 
 #### 지식 문서
 
-에이전트는 Control Plane MCP 도구 `knowledge_write` 와 `knowledge_archive` 로 사용자의 개인 지식 문서를 쓴다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). 정의와 결과 글은 `McpKnowledgeTools`, 인자 검사는 `McpKnowledgeCalls`, 저장은 `KnowledgeDocuments` 가 갖는다.
+에이전트는 Control Plane MCP 도구 `knowledge_write` 와 `knowledge_archive` 로 사용자의 개인 지식 문서를 쓴다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). 정의와 결과 글은 `McpKnowledgeTools`, 인자 검사는 `McpKnowledgeCalls`, 저장은 `KnowledgeDocuments` 가 갖는다. 일의 절차와 작업 사실은 `task_knowledge_write` 로 남기고, 기억 화면의 "작업 지식" 에서 확인한다. [작업 지식](../task-knowledge/README.md)
 
 - 주인은 origin 실행의 사용자, 범위는 `USER`, collection 은 `knowledge` 다. 인자로 받지 않고 모르는 칸은 `-32602` 라 지식 밖 문서와 그룹 지식을 쓰는 길이 없다
 - 기억과 같이 바로 쓰고 보관하며 출처 표시를 남긴다(보관은 본문이 바뀌지 않아 표시를 더하지 않는다). 옛 인자 `propose_only` 는 받고 버린다. 비밀값이 있으면 쓰지 않는다. 한 실행의 기록 상한(`PER_EXECUTION_MAX`)을 기억과 함께 센다
+- `knowledge_write` 는 `summary`(200자까지)를 받는다. 새 문서는 준 값이나 빈 글이고, 고칠 때 주지 않으면 지금 요약을 둔다. 요약은 매 실행의 요약 구역에 든다
+- `memory-` 로 시작하는 새 key 는 기억 몫이라 `knowledge_write` 와 문서 API 가 받지 않는다. 기억 항목은 저장할 때 `memory-<번호>` key 를 받는다(`MemoryTopicKeys`). 같은 주인과 collection 에 그 key 가 이미 있으면 짧은 무작위 꼬리를 붙인다
 - `knowledge_write` 는 새 문서면 `document_key`, 고치기면 `memory_id` 를 받는다. 같은 key 의 받아들인 문서가 있으면 쓰지 않고 그 번호를 `memory_id` 로 고치라고 알린다. 같은 key 의 남은 제안이 있으면 본문이 같을 때 받아들이고(되돌리면 제안으로 돌아간다), 다르면 그 제안을 지우고 이번 본문으로 새로 만든다. 두 호출이 같은 key 를 함께 넣어 유일 색인에 걸리면 같은 key 의 문서가 있다고 답한다. 고치기는 본문만 바꾸고 제목은 그대로다
-- `knowledge_archive` 는 `retrieval` 을 `ARCHIVE` 로 바꾸는 판 하나를 남긴다(`ARCHIVED` 기록)
+- `knowledge_archive` 는 그 실행이 받는 collection 의 개인 맥락 주제 문서(지식 문서와 기억)를 보관한다. `retrieval` 을 `ARCHIVE` 로 바꾸는 판 하나를 남기고(`ARCHIVED` 기록) 요약은 비우지 않는다
+- 같은 key 의 문서가 출처별 지우기로 지우기 대기 중이면 대기를 확정하지 않고 다른 key 를 쓰라고 답한다(`KEY_FORGOTTEN`). 대화에서 지운 대기는 지금처럼 먼저 확정하고 새로 쓴다. 개인 작업 지식의 쓰기도 같다
 - 이 기능 전에 남은 고치기와 보관 제안은 옛 문서를 대신할 key 없는 새 문서다. 기록에 대상 번호와 버전을 남겼고, 받아들일 때 대상이 그 사이 바뀌었으면 409 `MEMORY_REVISION_CONFLICT` 다. 받아들이면 옛 문서의 key 를 비우고 대체를 채운 뒤 새 문서가 그 key 를 넘겨받는다(`MemoryReplacements`). 대상이 지워졌거나 이미 대체됐으면 새 문서는 key 없이 받아들여진다
 - 남은 제안의 받아들이기와 거절은 기억 제안의 경로(`/api/v1/memories/{id}/accept`, `reject`)가 `knowledge` 의 문서 제안도 받는다. 거절한 새 문서 제안은 key 를 비워 같은 key 를 다시 쓸 수 있다
 - 문서 API 와 `/memory` 의 문서 목록은 받아들였고 대체되지 않은 문서만 다룬다. 남은 지식 문서 제안은 기억 화면의 검토할 기억에 나온다. 먼저 알리기가 읽는 제안 목록(`proposalsOf`)은 기억 항목을 낸다
 - 먼저 살펴보기 트리와 처음 채우기 트리는 두 도구를 받지 않는다. 처음 채우기 실행기(`KnowledgeSeedRunner`)는 예약하지 않는다
-- `memory_read` 가 지식 문서를 내 줄 때 본문의 `[[key]]` 를 20개까지 그 실행이 읽을 수 있는 요청자의 지식 문서로 풀어 "가리키는 문서:" 줄을 덧붙인다(`KnowledgeDocuments.appendixOf`). 찾지 못한 key 는 "없음" 이다
+- `memory_read` 가 개인 맥락 주제 문서(기억과 지식 문서)를 내 줄 때 본문의 `[[key]]` 를 20개까지 그 실행이 읽을 수 있는 요청자의 개인 맥락 주제 문서로 풀어 "가리키는 문서:" 줄을 덧붙인다(`KnowledgeDocuments.appendixOf`). key 는 이름을 바꿔도 그대로라 연결이 유지된다. 같은 key 가 collection 마다 여럿이면 번호가 작은 것을 고른다. 찾지 못한 key 는 "없음" 이다
 - 인자와 결과는 `memory_remember` 처럼 실행 사건에 남기지 않는다(`WithheldToolContent.remembers`)
 
 #### 출처 표시
@@ -364,9 +370,12 @@ sequenceDiagram
 - 사람이 `/memory` 에서 본문을 고치면(`PATCH /api/v1/memories/{id}`, `PUT /api/v1/memory-documents/{id}`) 비운다. 항상 넣기만 바꾸거나 보관, 되살리기를 하면 그대로다. 대화로 고치거나 되돌려도 그대로다
 - 기억 목록(`GET /api/v1/memories`)과 문서 목록(`GET /api/v1/memory-documents`)은 줄마다 `provenance` 에 표시의 종류, 때, 대화 링크를 낸다. 링크는 `memory` 의 port `ConversationRefs` 로 풀고 `chat` 이 구현한다. 요청자가 주인이고 지우지 않은 대화만 푼다. 대화 화면이 그리는 기본 대화방은 공개 식별자(`conversationId`)를, 대화 화면이 없는 지난 대화는 그 표시의 실행 번호(`executionId`)를 낸다. 남의 대화, 지운 대화, 점검 자리, 대화 밖 실행은 둘 다 비워 표시만 보인다. 한 줄만 돌려주는 응답은 링크를 풀지 않는다
 
+- 출처별 한꺼번에 지우기(`POST /api/v1/memories/forget-by-provenance`, `{kind: EXTERNAL | UNATTENDED}`)는 그 표시가 있는 요청자의 주제 문서(보관한 것과 개인 작업 지식 포함)를 지우기 대기로 바꾸고 번호와 수를 낸다(`MemoryForgetting.forgetByProvenance`). 그 문서가 합쳐 대신한 옛 줄도 같은 사실을 담으므로 함께 대기로 두고, 되돌리면 함께 돌아온다. 같은 글을 다시 기억해도 부딪히지 않게 제안 중복 키를 비운다. 기록을 남기지 않으므로 대화 메시지로 확정되지 않고 24시간 뒤 시간 정리가 확정한다. `POST /api/v1/memories/forget-by-provenance/undo` 는 받은 번호 가운데 아직 대기이고, 출처 표시가 있고 합쳐지지 않았고, 지금의 대기를 대화의 지우기가 만들지 않은 요청자의 줄만 되돌리고 에이전트가 남긴 기억의 중복 키를 다시 낸다. 다른 줄이 그 키를 가졌으면 비운 채 둔다. 화면 단추는 한 목록 화면(PR2c)이 둔다
+
 이 판정 뒤에 공통으로 본다.
 
 - 한 실행이 남긴 기록이 `MemoryCaptureService.PER_EXECUTION_MAX` 에 닿았거나, `collection` 이 그 에이전트가 받는 collection 이 아니면 저장하지 않는다
+- 새 기억(`memory_id` 와 `replaces` 없음)과 새 지식 문서는 만들기 전에 비슷한 주제를 본다(`McpSimilarTopics`, `MemoryTopicSimilarity`). 후보는 요청자의 쓰는 중(보관 아님) 개인 맥락 주제 문서 가운데 그 실행이 받는 collection 의 것이고, 두 도구 모두 기억과 지식 문서를 함께 본다. 새 글의 주제와 요약(없으면 본문 앞 200자)을 질의로 지금 검색의 관련도 점수(`MemoryRelevance`)와 기준값을 그대로 쓴다. 관련 있다고 나온 문서 가운데 그 origin 실행에 이미 보인 것(`execution_context_source` 의 `MEMORY_SIMILAR` 줄)을 빼고 남으면 만들지 않고 상위 3개의 번호, 주제, 종류와 고칠 도구(기억은 `memory_remember`, 지식 문서는 `knowledge_write`)를 `status=similar_found` 로 돌려주며 그 문서들을 `MEMORY_SIMILAR` 줄(`TITLE_ONLY`)로 남긴다. 같은 답에서 이미 보인 문서만 다시 걸리면 만든다. 제목과 본문이 똑같은 문서가 있으면 돌려보내지 않고 아래 같은 글 규칙이 답한다. 비밀값이 든 글은 보지 않는다. 기록 상한에 세지 않는다
 - 같은 사용자의 같은 제목과 본문이 있으면 새 줄을 만들지 않는다. 그 줄이 남은 제안이면 요약이 달라도 받아들이고 이번 호출의 요약과 표시를 둔다. 그 줄이 거절 줄이면 지우고 새로 만든다. 사용자가 "기억해" 라고 한 글이 옛 거절 때문에 남지 않는 일을 막는다
 - 중복 후보는 번호만 찾은 뒤 쓰기 잠금으로 처음 읽는다. 잠근 뒤에도 중복 키가 같을 때 현재 상태로 수락과 기록을 정한다. 그 사이 본문이 바뀌어 키가 달라졌으면 원래 항목은 보존하고 새 항목을 만든다
 - `memory_id` 는 요청자의 `USER` 범위 `MEMORY` 항목이고 `ACCEPTED` 이고 풀리며 대체되지 않았고 받는 collection 이어야 한다. 아니면 "고칠 기억을 찾지 못했다" 다. 맞으면 본문을 고치고 제목과 꺼내는 방식은 그대로다

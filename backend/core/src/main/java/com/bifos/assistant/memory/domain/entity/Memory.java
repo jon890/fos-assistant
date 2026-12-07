@@ -1,6 +1,7 @@
 package com.bifos.assistant.memory.domain.entity;
 
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
+import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.MemoryProvenanceConverter;
@@ -8,6 +9,7 @@ import com.bifos.assistant.memory.domain.MemoryText;
 import com.bifos.assistant.memory.domain.MemoryTextOpener;
 import com.bifos.assistant.memory.domain.SealedMemoryText;
 import com.bifos.assistant.memory.domain.StoredMemoryText;
+import com.bifos.assistant.memory.domain.TaskProposal;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
@@ -35,14 +37,9 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * Memory 한 줄이다. 칸의 뜻은 {@code backend/docs/data-schema.md} 의 「memory」 가 갖는다(ADR-052).
+ * 기억 한 줄이다. 칸의 뜻은 {@code backend/docs/data-schema.md} 의 memory 절이 갖는다.
  *
- * <p>{@code alwaysInject} 는 {@code retrieval} 로 옮겨 가는 옛 칸이다. 한 배포 동안 남기고 쓸 때마다 {@code retrieval}
- * 과 맞춘다. 읽을 때는 {@code retrieval} 만 본다.
- *
- * <p>{@code storedTitle} 과 {@code storedContent} 는 저장된 글이다. {@code dataKeyId} 가 있으면 주인 데이터 key 의
- * 암호문이다(ADR-20261103 / memory-encryption). 비어 있으면 암호화가 꺼진 설치의 평문이다.
- * 제목과 본문을 내는 곳은 {@link #title()} 과 {@link #content()} 를 쓴다. 처음 부를 때 읽어 올 때 붙인 복호화 도구로 푼다.
+ * <p>저장 필드는 주인 key 의 암호문이고, {@code dataKeyId} 가 비면 암호화가 꺼진 설치의 평문이다. 읽는 곳은 title, content, summary 메서드를 쓴다.
  */
 @Entity
 @Table(name = "memory")
@@ -132,6 +129,13 @@ public class Memory extends CreatedAtEntity {
     @Column(name = "source_date")
     private LocalDate sourceDate;
 
+    @Column(name = "last_used_on", insertable = false, updatable = false)
+    private LocalDate lastUsedOn;
+
+    @ColumnDefault("0")
+    @Column(name = "failure_count", nullable = false, insertable = false, updatable = false)
+    private int failureCount;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private MemoryStatus status;
@@ -141,6 +145,10 @@ public class Memory extends CreatedAtEntity {
 
     @Column(name = "proposal_dedup_key", unique = true, length = 64)
     private String proposalDedupKey;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "task_proposal", columnDefinition = "JSON")
+    private TaskProposal taskProposal;
 
     @Column(name = "accepted_by_user_id")
     private Long acceptedByUserId;
@@ -211,25 +219,9 @@ public class Memory extends CreatedAtEntity {
 
 
     /** 사용자가 직접 쓴 문서다. 곧 ACCEPTED 이고 꺼내는 방식은 SEARCH 로 고정한다(ADR-057). */
-    public static Memory document(
-        Long ownerUserId,
-        String collection,
-        String documentKey,
-        String title,
-        String content,
-        Instant now) {
-        Memory memory = accepted(
-            MemoryScope.USER,
-            ownerUserId,
-            null,
-            title,
-            content,
-            new MemoryPlacement(collection, MemoryRetrieval.SEARCH),
-            ownerUserId,
-            now);
-        memory.entryType = MemoryEntryType.DOCUMENT;
-        memory.documentKey = documentKey;
-        return memory;
+    public static Memory document(Long ownerUserId, String collection, String documentKey, String title, String content, Instant now) {
+        return accepted(MemoryScope.USER, ownerUserId, null, title, content,
+            new MemoryPlacement(collection, MemoryRetrieval.SEARCH), ownerUserId, now).asDocument(documentKey);
     }
 
 
@@ -243,18 +235,27 @@ public class Memory extends CreatedAtEntity {
     /** 에이전트가 {@code memory_remember} 로 제안한 개인 항목이다(ADR-20261204 / memory-auto-save). */
     public static Memory proposed(Long ownerUserId, String title, String content, MemoryPlacement placement, Long proposedByExecutionId,
         String proposalDedupKey, Instant now) {
-        Memory memory = new Memory(
-            MemoryScope.USER,
-            ownerUserId,
-            null,
-            title,
-            content,
-            placement,
-            MemoryStatus.PROPOSED,
-            proposedByExecutionId,
-            now);
+        Memory memory = new Memory(MemoryScope.USER, ownerUserId, null, title, content, placement, MemoryStatus.PROPOSED, proposedByExecutionId, now);
         memory.proposalDedupKey = proposalDedupKey;
         return memory;
+    }
+
+
+    public static Memory proposedForService(TaskProposal proposal, String content, String fingerprint, Instant now) {
+        Memory memory = new Memory(MemoryScope.SERVICE, null, null, proposal.section(), content,
+            new MemoryPlacement(MemoryCollection.TASK_KNOWLEDGE, MemoryRetrieval.SEARCH), MemoryStatus.PROPOSED, null, now).asDocument(null);
+        memory.proposalDedupKey = fingerprint;
+        memory.taskProposal = proposal;
+        return memory;
+    }
+
+
+    public void updateTaskProposal(TaskProposal proposal, MemoryStatus next, String content, Instant now) {
+        taskProposal = proposal;
+        if (status != next) {
+            status = next;
+            revise(title(), content, "", null, retrieval, proposalDedupKey, now);
+        }
     }
 
 
@@ -285,10 +286,17 @@ public class Memory extends CreatedAtEntity {
     }
 
 
-    /** 요약은 개인 범위의 사실만 가진다. 그룹 기억과 문서, 출처 원문은 빈 글만 받는다(스펙 DECISION16). null 은 빈 글이다. */
+    /** 넣은 기억 항목에 주제 key 를 준다. 이름은 {@code MemoryTopicKeys} 가 정한다. */
+    public void assignTopicKey(String key) {
+        this.documentKey = key;
+    }
+
+
+    /** 요약은 개인 범위의 사실과 개인 지식 문서만 가진다. 그룹 기억, 다른 문서, 출처 원문은 빈 글만 받는다. null 은 빈 글이다. */
     private String requireSummary(String summary) {
         String value = summary == null ? "" : summary;
-        if (!value.isEmpty() && (scope != MemoryScope.USER || entryType != MemoryEntryType.MEMORY)) {
+        boolean summarized = entryType == MemoryEntryType.MEMORY || entryType == MemoryEntryType.DOCUMENT && MemoryCollection.KNOWLEDGE.key().equals(collection);
+        if (!value.isEmpty() && (scope != MemoryScope.USER || !summarized)) {
             throw new IllegalArgumentException("only a user memory has a summary");
         }
         return value;
@@ -412,14 +420,8 @@ public class Memory extends CreatedAtEntity {
 
     /** 저장된 글과 key, 주인이다. 암호화와 풀기가 같은 AAD 를 만든다. */
     public StoredMemoryText stored() {
-        return new StoredMemoryText(
-            id,
-            scope,
-            scope == MemoryScope.USER ? ownerUserId : groupId,
-            storedTitle,
-            storedContent,
-            storedSummary,
-            dataKeyId);
+        return new StoredMemoryText(id, scope, scope == MemoryScope.USER ? ownerUserId : groupId,
+            storedTitle, storedContent, storedSummary, dataKeyId);
     }
 
 
@@ -486,7 +488,7 @@ public class Memory extends CreatedAtEntity {
     public boolean isReadableBy(Long userId, Long groupId) {
         return scope == MemoryScope.USER
             ? userId != null && Objects.equals(ownerUserId, userId)
-            : groupId != null && Objects.equals(this.groupId, groupId);
+            : scope == MemoryScope.GROUP && groupId != null && Objects.equals(this.groupId, groupId);
     }
 
 

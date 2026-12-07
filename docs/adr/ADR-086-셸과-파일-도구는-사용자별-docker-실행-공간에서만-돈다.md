@@ -1,7 +1,7 @@
 ## ADR-086: 셸과 파일 도구는 사용자별 docker 실행 공간에서만 돈다
 
 - **status**: `accepted`
-- **개정(2026-12-03, 2026-12-05)**: 실행 공간 도구가 켜진 에이전트의 주인 바꾸기 금지는 주인 바꾸기 자체를 없애는 것으로 대신했다([ADR-20261205 / no-agent-owner-change](ADR-20261205-no-agent-owner-change.md)).
+- **개정(2026-12-03, 2026-12-05)**: 실행 공간 도구가 켜진 에이전트의 주인 바꾸기 금지는 주인 바꾸기 자체를 없애는 것으로 대신했다([ADR-20261205 / no-agent-owner-change](ADR-20261205-no-agent-owner-change.md)). 매일 깨우기용 격리 준비 검사는 [ADR-20261203 / unattended-tools](ADR-20261203-unattended-tools.md) 이 없앴다. 이 ADR 의 사용자별 실행 공간 경계는 도구가 실제로 실행될 때 적용된다.
 - **대체된 부분(2026-11-20)**: 「정책에 없는 profile 은 도구 저장을 허용하고 local 로 둔다」 와 그에 딸린 local 되돌리기는 [ADR-20261120 / no-local-shell](ADR-20261120-no-local-shell.md) 이 대체한다. 정책 밖 profile 의 실행 공간 도구 저장은 409 로 거절된다
 - **대체된 부분(2026-11-21)**: 등록 profile 만 격리하는 조건은 [실행 공간 기본 정책](../../hermes/docs/adr/ADR-20261121-sandbox-default-policy.md)이 확장한다. 기본 정책이 켜지면 목록 밖 named profile 에도 공통 Docker 설정을 적용한다.
 - **결정**: 운영자가 신뢰한 정책(`FOS_ASSISTANT_SANDBOX`)의 `profiles` 에 등록한 profile 만 Hermes 의 docker terminal backend 로 보낸다.
@@ -76,4 +76,4 @@
     - 셸 도구가 이미 켜진 profile 에 남은 옛 스킬만 운영이 점검한다. 두 검사는 새 저장에서만 돌아, 그 스킬은 고치거나 지울 때까지 계속 값을 실행 공간에 넣는다.
     - Hermes 를 올릴 때 terminal backend 계약을 다시 본다. 확인 항목은 [`hermes/docs/contract/sandbox.md`](../../hermes/docs/contract/sandbox.md) 가 갖는다.
 
-- **적용 범위**: 대시보드 plugin 의 `PUT /api/config`, `HermesToolsetClient`, `HermesSkillClient`, `AgentToolService`, `AgentAdminService` 와 `AgentLifecycleService` 의 주인 변경 검사, `SkillPublisher`, `Agent` 의 실행 공간 주인 키, 올린 스킬 저장 검사, 에이전트 도구 화면의 확인 문구. 흐름은 [`docs/features/agent/agent-skill/README.md`](../features/agent/agent-skill/README.md) 의 「에이전트 도구를 고를 때」 가 갖는다.
+- **적용 범위**: 대시보드 plugin 의 `PUT /api/config`, `HermesToolsetClient`, `HermesSkillClient`, `AgentToolService`, `AgentAdminService` 와 `AgentLifecycleService` 의 주인 변경 검사, `SkillPublisher`, `Agent` 의 실행 공간 주인 키, 올린 스킬 저장 검사, 에이전트 도구 화면의 확인 문구. 흐름은 [`docs/features/agent/agent-skill/flow.md`](../features/agent/agent-skill/flow.md) 의 "에이전트 도구를 고를 때" 가 갖는다.

@@ -16,6 +16,8 @@ final class ProviderStage {
     final String label;
     /** 고른 단추에서 뗀 이름이다. 카드의 "○○ 계정으로 로그인" 에 쓴다. */
     final String name;
+    /** 판단이 고른 단추에 정한 제공자의 등록 도메인이다. 모르면 null 이다(설계 DECISION41). */
+    final String site;
     /** 누르기 직전 로그인 화면에 있던 간편 로그인 단추들이다. 끝나면 방식과 함께 목록에서 바꿀 고를 거리로 기록한다. */
     final List<LoginMethod.Option> options;
     /** 누르기 직전 로그인 탭 문서의 {@code timeOrigin} 이다. 사이트로 돌아온 새 문서를 알아본다. */
@@ -34,9 +36,10 @@ final class ProviderStage {
     boolean accountStep;
 
 
-    ProviderStage(String label, String name, List<LoginMethod.Option> options, double pressOrigin) {
-        this.label = label;
-        this.name = name;
+    ProviderStage(LoginMethod.Option chosen, List<LoginMethod.Option> options, double pressOrigin) {
+        this.label = chosen.label();
+        this.name = chosen.name();
+        this.site = chosen.site();
         this.options = List.copyOf(options);
         this.pressOrigin = pressOrigin;
     }
@@ -44,7 +47,7 @@ final class ProviderStage {
 
     /** 사이트 줄에 기록할 방식이다. 고른 단추와 고를 때 화면에 있던 단추들이다. */
     LoginMethod method() {
-        return LoginMethod.provider(label, name, options);
+        return LoginMethod.provider(label, name, site, options);
     }
 
 

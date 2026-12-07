@@ -3,10 +3,14 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.application.DelegationWaiter;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.WorkDelegations;
 import com.bifos.assistant.orchestration.application.WorkViews;
+import com.bifos.assistant.orchestration.application.dto.AskState;
+import com.bifos.assistant.orchestration.application.dto.DelegationResult;
+import com.bifos.assistant.orchestration.application.dto.DelegationWait;
 import com.bifos.assistant.orchestration.application.dto.WorkCreated;
 import com.bifos.assistant.orchestration.application.dto.WorkLine;
 import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
@@ -19,6 +23,7 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -58,6 +63,21 @@ public class McpWorkTools {
         + "끝나면 결과가 이 대화에 따로 온다. 확인할 내용을 되풀이하지 말고 카드에서 확인해 달라는 한 줄로 답을 끝낸다.";
     private static final String NO_RESULT_NOTE = "끝난 하위 작업이 없어 결과가 따로 오지 않는다. 무엇을 못 했는지 이 답에서 알린다.";
     private static final String LATER_NOTE = "결과는 이 대화의 다음 차례에 따로 온다. 결과를 짐작해 쓰지 않는다.";
+    /** 맡은 에이전트가 질문 카드를 올렸을 때의 안내다(docs/features/agent/delegated-ask/spec.md 의 DECISION16). */
+    static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. 질문을 되풀이하지 말고, 카드에서 골라 주시면 이어 간다는 한 줄로 답을 끝낸다. "
+        + "나머지 하위 작업은 계속 돌고 결과는 이 대화에 따로 온다.";
+    /** 질문의 상태마다 {@code agent_status} 가 결과 글 대신 보이는 상태 글이다. */
+    private static final String ASK_WAITING_LABEL = "질문 대기";
+    private static final Map<AskState, String> ASK_LABELS = Map.of(
+        AskState.OPEN, ASK_WAITING_LABEL, AskState.ANSWERED, "답을 받아 이어 가는 중", AskState.CLOSED, "끝남");
+    private static final String ASK_OPEN_IN_SUBTASK = "질문 대기. 사람이 카드에서 답하면 그 실행이 이어 가고, 끝난 결과는 이 session 에 다음 입력으로 온다. "
+        + "지금 단계에서 멈추고 짧게 끝낸다.";
+    private static final String ASK_OPEN_IN_ANSWER = "질문 대기. 질문을 되풀이하지 말고 카드에서 골라 주시면 이어 간다는 한 줄로 답을 끝낸다.";
+    private static final String SCHEDULED_ASK_NOTE = "사람이 카드에서 답하면 따로 이어 가고 결과는 따로 전한다. 질문을 답에 되풀이하지 말고 나머지로 답을 마친다.";
+    private static final String ASK_ANSWERED = "사람이 카드에서 답해 그 실행이 이어 간다. 결과는 끝나면 따로 온다. 결과를 짐작해 쓰지 않는다.";
+    private static final String ASK_CLOSED = "답하지 않은 채 그 일이 끝났다. 물은 실행의 정리 글은 결과가 아니다.";
+    private static final String DELEGATE_RUNNING_NOTE = "아직 끝나지 않았다. 결과는 끝나면 이 대화의 다음 차례에 자동으로 전달된다. "
+        + "이번 답은 누구에게 무엇을 맡겼는지 한 줄로 끝내고 결과를 짐작해 쓰지 않는다.";
 
     private final McpToolService tools;
     private final WorkDelegations works;
@@ -67,6 +87,7 @@ public class McpWorkTools {
     private final SentTextAttachments sentTexts;
     private final LiveProperties<DelegationProperties> properties;
     private final Clock clock;
+    private final DelegatedAsks asks;
 
 
     /** 하나를 맡긴다. 일을 만드는 실행이면 하위 작업 하나인 일이고, 아니면 지금 위임이다. */
@@ -134,9 +155,40 @@ public class McpWorkTools {
     }
 
 
-    /** {@code execution_id} 로 묻는 지금 조회다. */
+    /**
+     * {@code execution_id} 로 묻는 지금 조회다. 질문을 올린 실행이면 상태는 그대로 두고 결과 글 대신 질문의 상태 글과 안내를 준다. 물은 실행의 정리 글은 반쯤 쓴
+     * 것이라 결과로 쓰지 않는다(docs/features/agent/delegated-ask/design.md 의 「비서 쪽에 보이는 것」, 「손자의 질문」).
+     */
     public Map<String, Object> status(McpCaller caller, Long executionId, Duration wait) {
-        return tools.agentStatus(caller, executionId, wait);
+        Map<String, Object> result = tools.agentStatus(caller, executionId, wait);
+        if (Boolean.TRUE.equals(result.get("isError"))) {
+            return result;
+        }
+        return asks.stateOf(executionId).map(state -> {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("execution_id", executionId);
+            body.put("status", statusOf(result));
+            body.put("ask", ASK_LABELS.get(state));
+            body.put("note", askNote(caller, state));
+            return McpToolService.success(JSON.writeValueAsString(body));
+        }).orElse(result);
+    }
+
+
+    private static String askNote(McpCaller caller, AskState state) {
+        return switch (state) {
+            case OPEN -> caller.originExecution().subtaskId() != null ? ASK_OPEN_IN_SUBTASK : ASK_OPEN_IN_ANSWER;
+            case ANSWERED -> ASK_ANSWERED;
+            case CLOSED -> ASK_CLOSED;
+        };
+    }
+
+
+    /** 지금 조회의 JSON 글에서 상태 칸을 읽는다. 읽지 못하면 null 이다. */
+    @SuppressWarnings("unchecked")
+    private static String statusOf(Map<String, Object> result) {
+        List<Map<String, Object>> content = (List<Map<String, Object>>)result.get("content");
+        return JSON.readTree(String.valueOf(content.getFirst().get("text"))).path("status").asString(null);
     }
 
 
@@ -212,7 +264,26 @@ public class McpWorkTools {
             }
             return waited.delivered() ? Optional.empty() : Optional.of(LATER_NOTE);
         }
-        return Optional.of(waited.needsPerson() ? NEEDS_USER_NOTE : McpToolService.DELEGATE_RUNNING_NOTE);
+        if (lines.stream().anyMatch(line -> line.asking() != null)) {
+            return Optional.of(ASKED_NOTE);
+        }
+        return Optional.of(waited.needsPerson() ? NEEDS_USER_NOTE : DELEGATE_RUNNING_NOTE);
+    }
+
+
+    /** 지금 결과를 전하지 않는 실행은 상태와 다음 행동을 돌려준다. */
+    static Map<String, Object> pendingExecution(DelegationResult delegated, DelegationWait waited, boolean unattended) {
+        Map<String, Object> started = new LinkedHashMap<>();
+        started.put("execution_id", delegated.executionId());
+        ExecutionStatus status = waited.waited() && waited.execution() != null ? waited.execution().status() : delegated.status();
+        started.put("status", status.name());
+        if (waited.asking()) {
+            started.put("ask", ASK_WAITING_LABEL);
+            started.put("note", unattended ? SCHEDULED_ASK_NOTE : ASK_OPEN_IN_ANSWER);
+        } else if (waited.waited() && status == ExecutionStatus.RUNNING) {
+            started.put("note", DELEGATE_RUNNING_NOTE);
+        }
+        return McpToolService.success(JSON.writeValueAsString(started));
     }
 
 
@@ -233,6 +304,10 @@ public class McpWorkTools {
             }
             if (line.result() != null) {
                 item.put("output", line.result());
+            }
+            if (line.asking() != null) {
+                item.put("ask", ASK_LABELS.get(AskState.OPEN));
+                item.put("questions", line.asking());
             }
             subtasks.add(item);
         }
@@ -326,6 +401,7 @@ public class McpWorkTools {
                 "description", "다른 에이전트에게 맡긴 일과 실행의 지금 상태를 읽는다. 인자 없이 부르면 이 대화에서 아직 끝나지 않은 일과 그 하위 작업의 번호(work_id, subtask_id)를, "
                     + "work_id 를 주면 그 일의 하위 작업마다 상태와 끝난 결과의 앞부분을, execution_id 를 주면 그 실행의 상태와 결과를 준다. "
                     + "결과는 끝나면 자동으로 전달되므로 기다리려고 반복해서 부르지 않는다. 사용자가 진행 상황을 묻거나 맡긴 일을 고치려 할 때 한 번 부른다. "
+                    + "맡은 에이전트가 질문 카드를 올렸으면 ask 에 질문 상태가, note 에 할 일이 있다. 그때는 결과 글 대신 note 를 따른다. "
                     + "먼저 살펴보기에서는 execution_id 와 wait_seconds 로 끝나기를 기다린다(최대 " + delegation.statusWaitMax().toSeconds() + "초).",
                 "inputSchema", Map.of(
                     "type", "object",
@@ -381,7 +457,8 @@ public class McpWorkTools {
             + "사용자가 정한 예산은 카드와 주문서를 확인할 때 알려 주고, 최종 가격 판단과 결제는 사용자가 한다. "
             + LOGIN_FIRST
             + "task 에 확인받는 방법(승인 카드, 넘기기 카드)을 정해 적지 않는다. 언제 무엇으로 확인받을지는 맡은 에이전트의 스킬과 도구가 정한다. "
-            + "맡긴 일의 결과가 사용자에게 물을 것으로 끝나면 그 질문을 선택 카드로 묻고, 답을 받으면 그 답을 붙여 같은 에이전트에게 이어서 맡긴다. "
+            + "맡은 에이전트가 일 카드에 질문을 올리면 note 를 따르고 그 질문을 되풀이하지 않는다. 답은 카드에서 그 에이전트로 바로 간다. "
+            + "그 밖에 맡긴 일의 결과 글이 사용자에게 물을 것으로 끝나면 그 질문을 선택 카드로 묻고, 답을 받으면 그 답을 붙여 같은 에이전트에게 이어서 맡긴다. "
             + "바로 답해야 하는 동안 맡긴 일을 계속 진행하게 하려면 wait 를 false 로 준다. 번호만 바로 돌아온다. "
             + "title 에는 맡긴 일 카드에 보일 짧은 작업 이름(예: 구매를 맡길 때 「두유 주문」, "
             + ExecutionProgress.TITLE_LIMIT + "자까지)을 줄 수 있다. "

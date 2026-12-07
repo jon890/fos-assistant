@@ -3,6 +3,8 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
+import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.util.LinkedHashMap;
@@ -32,6 +34,7 @@ public class McpToolCatalog {
     private final McpServiceConnectTool serviceConnect;
     private final McpBrowserTurnWaitTool browserTurnWait;
     private final McpTaskKnowledgeRead taskKnowledge;
+    private final McpTaskKnowledgeWrites taskKnowledgeWrites;
 
 
     public List<Map<String, Object>> tools() {
@@ -88,7 +91,7 @@ public class McpToolCatalog {
                 "inputSchema",
                 Map.of("type", "object", "additionalProperties", false, "properties", Map.of()))),
             McpWorkTools.definitions(delegation),
-            List.of(McpReportTool.definition()),
+            List.of(McpReportTool.definition(), McpAskTool.definition()),
             List.<Map<String, Object>>of(
                 Map.of(
                     "name",
@@ -157,7 +160,7 @@ public class McpToolCatalog {
                         List.of("query")))),
             taskTools.definitions(), followUpTools.definitions(),
             List.of(memoryForget.definition(), connectorAttach.definition(), serviceConnect.definition(), browserTurnWait.definition()), McpBrowserTabDefinitions.all(),
-            knowledgeTools.definitions(), List.of(taskKnowledge.definition()))
+            knowledgeTools.definitions(), List.of(taskKnowledge.definition()), taskKnowledgeWrites.definitions())
             .flatMap(List::stream)
             .map(McpToolCatalog::allowRuntimeContext).toList();
     }

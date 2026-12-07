@@ -41,6 +41,8 @@ public class McpCaptureJudge {
         "mcp__fos_assistant__follow_up_propose",
         "mcp__fos_assistant__memory_forget",
         "mcp__fos_assistant__knowledge_write",
+        "mcp__fos_assistant__task_knowledge_write",
+        "mcp__fos_assistant__task_knowledge_result",
         "mcp__fos_assistant__knowledge_archive",
         "mcp__fos_assistant__agent_list",
         "mcp__fos_assistant__connector_list",

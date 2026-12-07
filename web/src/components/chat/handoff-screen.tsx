@@ -10,7 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import { BrowserScreen } from "@/components/browser/browser-screen";
-import type { ScreenTab } from "@/components/browser/browser-screen-toolbar";
+import type { ScreenTab } from "@/components/browser/use-screen-stream";
 import {
   handoffActions,
   handoffBrowserHref,
@@ -26,7 +26,7 @@ import {
 const NOOP = () => {};
 
 /** 넘긴 탭의 주소 바뀜을 판정하는 기준과 마지막으로 받은 탭 목록이다 */
-type WatchState = { watch: HandoffWatch; lastTabs: ScreenTab[] };
+type WatchState = { watch: HandoffWatch; lastTabs: readonly ScreenTab[] };
 
 /**
  * 넘기기 번호마다 주소 바뀜의 기준과 "화면이 바뀌었어요" 표시를 든다. 같은 넘기기 카드가 답 아래와 대화 맨 아래 사이를 옮겨
@@ -44,7 +44,7 @@ export function useHandoffWatches() {
   }, []);
   /** 넘긴 탭의 주소가 바뀌었으면 끝났는지 묻는다 */
   const onTabs = useCallback(
-    (handoff: Handoff, tabs: ScreenTab[]) => {
+    (handoff: Handoff, tabs: readonly ScreenTab[]) => {
       const before = watches.current.get(handoff.handoffId);
       const next = watchHandoffTab(
         before?.watch ?? { phase: "waiting" },
@@ -110,7 +110,7 @@ export function HandoffScreen({
   /** 주소가 바뀌어 끝났는지 묻는 중이다 */
   changed: boolean;
   /** 받은 탭 목록이다. 넘긴 탭의 주소가 바뀌었는지 hook 이 판정한다 */
-  onTabs(tabs: ScreenTab[]): void;
+  onTabs(tabs: readonly ScreenTab[]): void;
   /** 「아직이에요」 다. 지금 주소를 새 기준으로 삼는다 */
   onNotYet(): void;
   /** 화면만 접는다. 넘기기는 열린 채 둔다 */

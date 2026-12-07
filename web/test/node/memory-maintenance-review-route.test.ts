@@ -5,7 +5,11 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
 
-type Call = { path: string; init: { method?: string; body?: unknown } };
+type Call = {
+  method: string;
+  template: string;
+  options: { params: { id: number }; body: unknown };
+};
 
 /** 실제 PUT 라우트를 실행한다. Control Plane 호출만 바꾼다. */
 async function put(
@@ -19,8 +23,8 @@ async function put(
   const calls: Call[] = [];
   const dependencies: Record<string, unknown> = {
     "@/lib/control-plane": {
-      callControlPlane: async (path: string, init: Call["init"]) => {
-        calls.push({ path, init });
+      callContract: async (method: string, template: string, options: Call["options"]) => {
+        calls.push({ method, template, options });
         return status === 204
           ? { ok: true, status, data: null }
           : { ok: false, status, code: "NOT_FOUND", message: "없어요." };
@@ -72,8 +76,9 @@ test("확인 결과는 CORRECT 와 INCORRECT 만 Control Plane 에 넘긴다", a
     assert.equal(response.status, 204);
     assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
       {
-        path: "/api/v1/memory/maintenance-candidates/71/review",
-        init: { method: "PUT", body: { review } },
+        method: "put",
+        template: "/api/v1/memory/maintenance-candidates/{id}/review",
+        options: { params: { id: 71 }, body: { review } },
       },
     ]);
   }

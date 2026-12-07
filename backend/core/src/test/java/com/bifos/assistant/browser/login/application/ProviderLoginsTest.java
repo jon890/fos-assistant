@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -150,17 +151,17 @@ class ProviderLoginsTest {
         LoginElements elements = new LoginElements(driver, humans, loginHold);
         SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
-        SavedLoginFill fill = new SavedLoginFill(saved, driver, sites, workLogs);
-        steps = new ProviderSteps(tabs, cdp, cdp, loginHold, new BrowserUsage(), driver, elements, fill);
-        steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
         LoginCards cards = new LoginCards(driver, saved, sites, new LoginWaits(driver, Clock.systemUTC()));
         judgeClock.set(Instant.parse("2026-12-05T00:00:00Z"));
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             judgeInputs.add(run.input());
             return Optional.ofNullable(judgeAnswer(judged));
-        }), cards, JudgeDoubles.NOW,
-            judgeClock);
-        logins = new BrowserLogins(driver, judging, new LoginFill(driver, sites, humans, judging), watcher, saved, cards, steps, Clock.systemUTC());
+        }), cards, JudgeDoubles.NOW, JudgeDoubles.noEndCheck(), judgeClock);
+        LoginFill loginFill = new LoginFill(driver, sites, humans, judging);
+        SavedLoginFill fill = new SavedLoginFill(saved, driver, sites, workLogs, elements, judging, loginFill, JudgeDoubles.noEndCheck());
+        steps = new ProviderSteps(tabs, cdp, cdp, loginHold, new BrowserUsage(), driver, elements, fill);
+        steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
+        logins = new BrowserLogins(driver, judging, loginFill, watcher, saved, cards, steps, Clock.systemUTC());
         when(watcher.watch(eq(OWNER), any(), any())).thenAnswer(call -> {
             captured = call.getArgument(2);
             return (Runnable)() -> {
@@ -169,7 +170,7 @@ class ProviderLoginsTest {
         providers = new ProviderLogins(logins, driver, steps, cards, saved, Clock.systemUTC());
         approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, Clock.systemUTC());
         relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, new ReloginGate(), logins, fill,
-            new ProviderRelogin(driver, elements, sites, steps, logins, fill, saved, Clock.systemUTC()), Clock.systemUTC());
+            new ProviderRelogin(driver, steps, logins, fill, saved), Clock.systemUTC());
         when(saved.save(eq(OWNER), anyString(), anyString(), any())).thenAnswer(call -> {
             savedSites.add(call.getArgument(1) + "@" + call.getArgument(2));
             ((LoginCredentials)call.getArgument(3)).wipe();
@@ -656,6 +657,35 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("승인 카드의 완료 단추는 간편 로그인 팝업이 닫히고 사이트로 돌아온 뒤에만 끝낸다")
+    void approvalButtonWaitsForProviderReturn() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
+        assertThat(logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)).step()).isEqualTo(LoginStep.SETTLED);
+        CardLoginFinish finish = new CardLoginFinish(logins);
+
+        assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        assertThat(finish.loggedIn(OWNER, KEY)).isFalse();
+        assertThat(cdp.closed).doesNotContain(POPUP, LOGIN_TAB);
+        assertThat(savedSites).isEmpty();
+
+        closePopup(POPUP);
+        assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        assertThat(loginHold.held(OWNER)).isTrue();
+
+        loginTabReturns();
+        finish.confirmApproval(OWNER, KEY);
+
+        assertThat(finish.loggedIn(OWNER, KEY)).isTrue();
+        assertThat(loginHold.held(OWNER)).isFalse();
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
+    }
+
+
+    @Test
     @DisplayName("원격 화면으로 계정에 로그인하고 팝업이 스스로 닫히면 「로그인을 마쳤어요」 가 사이트로 돌아온 화면으로 끝을 보고 받은 값을 계정 사이트에 저장한다")
     void doneAfterPopupClosed() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
@@ -813,8 +843,27 @@ class ProviderLoginsTest {
         assertThat(choose(LABEL).step()).isEqualTo(LoginStep.DONE);
 
         verify(saved).rememberProvider(OWNER, "example.com", "www.shop.example.com",
-            LoginMethod.provider(LABEL, "momo-id.net", List.of(new LoginMethod.Option("momo-id.net", LABEL), new LoginMethod.Option("zeta-id.net",
-                "Continue with Zeta"))));
+            LoginMethod.provider(LABEL, "momo-id.net", "momo-id.net", List.of(new LoginMethod.Option("momo-id.net", LABEL, "momo-id.net"),
+                new LoginMethod.Option("zeta-id.net", "Continue with Zeta", "zeta-id.net"))));
+    }
+
+
+    @Test
+    @DisplayName("기억한 방식의 단추 글이 바뀌어도 판단이 같은 제공자 등록 도메인이라 한 단추를 지금 화면의 글로 누른다")
+    void rememberedMethodFollowsSiteWhenLabelChanges() {
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider("모모로 계속", "모모", "momo-id.net", List.of())));
+        onProviderPress = () -> {
+            documentRequest(LOGIN_TAB, "F1", "https://accounts.momo-id.net/authorize?state=x");
+            loginTabReturns();
+        };
+        LoginCardState remembered = card();
+
+        LoginCardState pressed = providers.method(OWNER, KEY, "STUCK", remembered.method().id());
+
+        assertThat(pressed.step()).isEqualTo(LoginStep.DONE);
+        assertThat(cdp.sent("Input.dispatchMouseEvent")).isNotEmpty();
+        verify(saved).rememberProvider(eq(OWNER), eq("example.com"), eq("www.shop.example.com"),
+            argThat(method -> "momo-id.net".equals(method.providerSite()) && LABEL.equals(method.label())));
     }
 
 
@@ -908,8 +957,11 @@ class ProviderLoginsTest {
         assertThat(result.tab().tab()).isEqualTo(LOGIN_TAB);
         verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
         logins.adopt(KEY, OWNER, result);
+        // 저장값을 넣은 흐름도 넣은 아이디를 가려 판단을 이어 간다. 새 화면은 1초 그대로인 뒤 판단한다
+        assertThat(logins.view(OWNER, KEY, "STUCK").step()).isEqualTo(LoginStep.JUDGING);
+        judgeClock.advance(Duration.ofSeconds(1));
         LoginCardState card = logins.view(OWNER, KEY, "STUCK");
-        assertThat(card.provider()).isEqualTo(new LoginCardState.Provider("momo-id.net", "momo-id.net", "모모"));
+        assertThat(card.provider()).isEqualTo(new LoginCardState.Provider("momo-id.net", "momo-id.net", "momo-id.net"));
         assertThat(card.tab()).isEqualTo(POPUP);
         assertThat(card.fields()).containsExactly("username", "password");
 

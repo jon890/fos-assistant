@@ -64,9 +64,9 @@ assistant:
     expiry-cron: "0 15 9 * * *"
   people:
     # 새로 만드는 모든 에이전트(첫 로그인의 기본 비서, 사용자가 만든 에이전트, 관리자 등록, 플러그인 전문 에이전트)에 켜는 도구다.
-    # 격리된 도구 전체이고, 운영자가 빼면 새 에이전트에 켜지지 않는다(ADR-20261203 / open-tool-tiers).
+    # 셸 계열(terminal, file, code_execution)은 설정 파일에서 빼도 서버가 목록에 채운다. 나머지 도구는 이 목록에서 뺄 수 있다.
     # 실행 공간 도구는 실행 공간 정책에 등록된 profile 에서만 켜고, 등록되지 않았으면 빼고 나머지만 켠다(ADR-20261008-default-toolsets).
-    # 기본 비서의 image_gen 은 빠졌어도 실행 공간이 준비되면 Control Plane 이 스스로 켠다(ADR-20261119 / image-gen-defaults)
+    # 첫 로그인 기본 비서에서 실행 공간이 없어 이 목록의 image_gen 이 빠지면 Control Plane 이 다시 시도한다(ADR-20261119 / image-gen-defaults).
     default-toolsets:
       - web
       - vision
@@ -526,7 +526,7 @@ hermes:
   # 사람이 답을 기다리는 실행(대화 turn, 결과 전달, 살펴보기, 배포 뒤 확인)이 끝나기를 기다리는 한도
   run-timeout: 5m
   # 맡긴 자식 실행과 예약 작업이 연 turn 의 한도. run-timeout 보다 짧으면 run-timeout 으로 올린다.
-  # 어느 실행이 어느 한도인지는 docs/features/agent/execution/README.md 의 「실행 한도」 가 갖는다
+  # 어느 실행이 어느 한도인지는 docs/features/agent/execution/flow.md 의 「실행 한도」 가 갖는다
   background-run-timeout: ${HERMES_BACKGROUND_RUN_TIMEOUT:20m}
 
 logging:

@@ -1,15 +1,23 @@
 package com.bifos.assistant.memory.presentation;
 
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
+import com.bifos.assistant.memory.application.MemoryArchiving;
+import com.bifos.assistant.memory.application.MemoryForgetting;
 import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
 import com.bifos.assistant.memory.application.port.OmittedMemories;
 import com.bifos.assistant.memory.application.dto.MemorySource;
 import com.bifos.assistant.memory.application.dto.ProvenanceLink;
+import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.presentation.MemoryDtos.CreateMemoryRequest;
+import com.bifos.assistant.memory.presentation.MemoryDtos.ForgetByProvenanceRequest;
+import com.bifos.assistant.memory.presentation.MemoryDtos.ForgetByProvenanceView;
+import com.bifos.assistant.memory.presentation.MemoryDtos.UndoForgetByProvenanceRequest;
 import com.bifos.assistant.memory.presentation.MemoryDtos.MemoryView;
+import com.bifos.assistant.memory.presentation.MemoryDtos.RevisionView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.UpdateMemoryRequest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -37,6 +45,8 @@ public class MemoryController {
     private final CurrentUserProvider currentUser;
     private final KnowledgeDocuments knowledge;
     private final MemoryProvenanceLinks provenance;
+    private final MemoryArchiving archiving;
+    private final MemoryForgetting forgetting;
 
 
     /**
@@ -80,6 +90,46 @@ public class MemoryController {
     }
 
 
+    /** 버전 기록을 오래된 것부터 낸다. 권한은 목록과 같고, 지운 버전은 값 없이 지운 때만 낸다. 작업 지식은 그 화면의 API 가 낸다. */
+    @GetMapping("/{id}/revisions")
+    public List<RevisionView> revisions(@PathVariable Long id) {
+        return memories.revisionsOf(currentUser.require(), id).stream()
+            .filter(revision -> !MemoryCollection.TASK_KNOWLEDGE.equals(revision.collection()))
+            .map(RevisionView::from)
+            .toList();
+    }
+
+
+    /** 주인의 개인 맥락 주제 문서를 보관한다. 제목, 요약, 본문과 출처 표시는 그대로다. */
+    @PostMapping("/{id}/archive")
+    public MemoryView archive(@PathVariable Long id) {
+        return MemoryView.from(archiving.archive(currentUser.require(), id));
+    }
+
+
+    /** 보관한 주제 문서를 보관 전 꺼내는 방식으로 되살린다. */
+    @PostMapping("/{id}/restore")
+    public MemoryView restore(@PathVariable Long id) {
+        return MemoryView.from(archiving.restore(currentUser.require(), id));
+    }
+
+
+    /**
+     * 그 출처 표시가 있는 요청자의 주제 문서를 한꺼번에 지우기 대기로 바꾼다. 24시간 안에는 대화 메시지를 보내도 {@link #undoForgetByProvenance} 로 되돌린다
+     * (docs/features/memory/memory-capture-rules/design.md 의 「출처별 한꺼번에 지우기(PR2)」).
+     */
+    @PostMapping("/forget-by-provenance")
+    public ForgetByProvenanceView forgetByProvenance(@Valid @RequestBody ForgetByProvenanceRequest request) {
+        return ForgetByProvenanceView.of(forgetting.forgetByProvenance(currentUser.require(), MemoryProvenance.Kind.valueOf(request.kind().name())));
+    }
+
+
+    @PostMapping("/forget-by-provenance/undo")
+    public ForgetByProvenanceView undoForgetByProvenance(@Valid @RequestBody UndoForgetByProvenanceRequest request) {
+        return ForgetByProvenanceView.of(forgetting.undoByProvenance(currentUser.require(), request.ids()));
+    }
+
+
     @PostMapping("/{id}/accept")
     public MemoryView accept(@PathVariable Long id) {
         return MemoryView.from(memories.accept(currentUser.require(), id));
@@ -94,6 +144,6 @@ public class MemoryController {
 
     @DeleteMapping("/{id}")
     public void delete(@PathVariable Long id) {
-        memories.delete(currentUser.require(), id);
+        memories.deleteFromMemoryScreen(currentUser.require(), id);
     }
 }

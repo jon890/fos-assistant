@@ -4085,6 +4085,9 @@ components:
             type: string
         document:
           type: boolean
+        taskKnowledge:
+          type: boolean
+          description: 개인 작업 지식 기록인가
         documentKey:
           type: string
           nullable: true

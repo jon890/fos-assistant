@@ -6,7 +6,8 @@
 // `pnpm build` 에는 web/Dockerfile 과 같은 자리표시자 환경 변수를 준다.
 //
 // 실행마다 $TMPDIR 아래 새 폴더에 단계별 원본 로그를 남긴다(없으면 /tmp).
-// 실패하면 마지막 40줄과 원본 로그의 절대 경로를 보인다.
+// 실패하면 마지막 40줄과 원본 로그의 절대 경로를 보이고, 출력의 마지막 줄을 `실패: <단계>` 로 끝낸다.
+// 출력을 tail 로 줄여 읽어도 마지막 줄만으로 통과와 실패를 구분하게 하려는 것이다.
 // PR 크기 단계는 경고 기준 초과와 층 섞임을 경고로만 보인다. 그 스크립트가 오류로 실패하면 기록하고 나머지 검사를 계속한다.
 // 성공한 실행의 로그만 지우고, 실패한 실행의 로그는 조사할 수 있도록 보존한다.
 // public-safe 출력에는 비공개 값이 있을 수 있어 성공·실패 모두 화면에 보인 뒤 로그를 지운다.
@@ -25,6 +26,9 @@
 //   이 검사는 추적 파일의 지금 내용만 본다. 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.
 //   SQL·Java 마이그레이션이나 purge fixture 가 바뀌면 PurgeClassificationTest 만 추가로 돌린다.
 //   평가 묶음이 바뀌면 EvalBundlesTest, profile 설치 코드나 fos-ctx 가 바뀌면 Hermes 설치 대조 테스트를 추가로 돌린다.
+//   플러그인의 버전 파일(.claude-plugin/plugin.json), CHANGELOG.md, assistant.json 이 바뀌면 인자 카탈로그 계약 자료 대조 테스트를 돌린다.
+//   그 테스트는 플러그인의 생성 entry(dist)를 읽으므로 CI 의 hermes-python job 처럼 플러그인마다 lockfile 설치와 build 를 먼저 한다.
+//   어느 경로가 어느 테스트를 부르는지는 check-local-select.ts 의 FAST_TEST_PATHS 가 갖는다.
 //   경로는 origin/main 과의 공통 조상부터 작업 트리까지 비교하고, 이름 변경 전후 경로와 추적하지 않은 파일도 포함한다.
 //   비교 기준이 없으면 모든 단계를 돌린다. 바뀐 파일이 없으면 특정 경로에 한정된 테스트만 건너뛴다.
 //   나머지 backend 테스트, MySQL, 웹 빌드, 커넥터, Hermes 는 PR CI 가 확인한다.
@@ -39,10 +43,10 @@
 // 단계의 명령은 PATH 에서 찾는다(node, pnpm, bun, git, python3). 저장소의 TypeScript 검사 스크립트만 이 프로세스의 Node 로 부른다.
 // pnpm 이 없으면 web-install 전에 멈춘다. Homebrew mise 2026.12.2 미만은 Sigstore 신뢰 루트 서버의 TLS 1.3 에 접속하지 못해 서명 확인이 실패하고, pnpm 버전을 낮춰도 깨끗한 설치는 같이 실패한다.
 import { spawnSync, type SpawnSyncOptions } from "node:child_process";
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, rmdirSync, writeSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, rmdirSync, writeSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { classify } from "../ci/ci-paths.mjs";
+import { type FastTest, fastPlan } from "./check-local-select.ts";
 
 // 저장소 root 는 이 파일의 두 단계 위다. 셸의 `cd "$(dirname "$0")/../.." && pwd` 처럼 링크를 풀지 않은 경로를 쓴다.
 const ROOT = resolve(dirname(process.argv[1] ?? fileURLToPath(import.meta.url)), "../..");
@@ -54,6 +58,7 @@ const HERMES_REQUIREMENTS = ["mcp==2.0.0", HERMES_YAML_REQUIREMENT, "Pillow==12.
 /** 단계 하나가 할 일. 출력은 받은 fd(단계 로그)로 보내고 종료 코드를 돌려준다. */
 type Action = (out: number) => number;
 
+/** 단계 실패. message 는 실패한 단계 이름이다. main 이 마지막 줄 `실패: <단계>` 로 보인다. */
 class StepFailed extends Error {}
 
 /** 명령 하나를 돌려 종료 코드를 돌려준다. out 이 있으면 표준 출력과 오류를 그 fd 로 보낸다. */
@@ -108,43 +113,6 @@ export function tail(log: string, count = 40): string {
   return lines.slice(-count).join("\n") + (ends ? "\n" : "");
 }
 
-const FAST_TEST_PATHS = {
-  "purge-classification": [
-    "backend/core/src/main/resources/db/migration/",
-    "backend/core/src/main/java/db/migration/",
-    "backend/core/src/testFixtures/resources/purge/",
-  ],
-  "eval-bundles": ["backend/core/src/main/resources/quality/bundles/"],
-  "profile-install": ["hermes/plugins/dashboard-profile-api/", "hermes/plugins/fos-ctx/"],
-};
-type FastTest = keyof typeof FAST_TEST_PATHS;
-
-/** --fast 가 바뀐 경로로 정한 단계별 실행 여부와, 건너뛴 단계의 까닭. */
-export type FastPlan = { web: boolean; gradle: boolean; quality: boolean; tests: FastTest[]; skipped: string[] };
-
-/**
- * 웹과 품질 단계는 CI 의 classify 를 쓴다. 특정 경로에 한정된 테스트는 각 입력 경로로 고른다.
- * 비교 기준이 없거나 --all 이면 경로와 관계없이 모두 돌린다.
- */
-export function fastPlan(files: string[] | null, all = false): FastPlan {
-  const targeted = Object.keys(FAST_TEST_PATHS) as FastTest[];
-  if (all || files === null) return { web: true, gradle: true, quality: true, tests: targeted, skipped: [] };
-  const result = classify(files);
-  const web = result.web.run;
-  const quality = result.quality.run;
-  const gradle = quality && result.backend.run;
-  const skipped: string[] = [];
-  if (!web) skipped.push("web-install, web-typecheck, web-test, 품질의 ESLint 와 Prettier (CI 의 web job 입력이 바뀌지 않음)");
-  if (!gradle) skipped.push("arch-test, 품질의 Gradle 검사 (CI 의 backend 와 quality job 입력이 함께 바뀌지 않음)");
-  if (!quality) skipped.push("quality (CI 의 quality job 입력이 바뀌지 않음)");
-  const tests = targeted.filter(test => {
-    const changed = FAST_TEST_PATHS[test].some(prefix => files.some(file => file.startsWith(prefix)));
-    if (!changed) skipped.push(`${test}: 변경이 없어 건너뛴다.`);
-    return changed;
-  });
-  return { web, gradle, quality, tests, skipped };
-}
-
 /** origin/main 과의 공통 조상부터 작업 트리까지 바뀐 파일과 추적하지 않은 파일. 비교 기준을 구하지 못하면 null. */
 function changedSinceBase(): string[] | null {
   const base = capture("git", ["-C", ROOT, "merge-base", "origin/main", "HEAD"]);
@@ -190,6 +158,7 @@ function main(argv: string[]): number {
   } catch (error) {
     if (!(error instanceof StepFailed)) throw error;
     status = 1;
+    console.error(`실패: ${error.message}`);
   } finally {
     if (status === 0) rmSync(logDir, { recursive: true, force: true });
     else try { rmdirSync(logDir); } catch { /* 실패 로그가 남아 있으면 지우지 않는다 */ }
@@ -299,10 +268,26 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
     }
     return run("python3", ["-m", "unittest", "discover", "-s", "hermes/tests", ...args], { cwd: ROOT }, out);
   };
+  // CI 의 hermes-python job 처럼 assistant.json 이 있는 플러그인마다 의존성과 생성 entry 를 준비한 뒤 테스트 하나만 돌린다.
+  const checkCatalog: Action = out => {
+    const connectors = join(ROOT, "connectors");
+    const prepared = (existsSync(connectors) ? readdirSync(connectors, { withFileTypes: true }) : [])
+      .filter(entry => entry.isDirectory() && existsSync(join(connectors, entry.name, "assistant.json")))
+      .map(entry => join(connectors, entry.name));
+    return chain(
+      ...prepared.flatMap(dir => [
+        () => run("bun", ["install", "--cwd", dir, "--frozen-lockfile"], {}, out),
+        () => run("bun", ["run", "--cwd", dir, "build"], {}, out),
+      ]),
+      () => checkHermes([HERMES_YAML_REQUIREMENT], "-p", "test_connector_argument_labels.py",
+        "-k", "test_consumer_fixture_matches_actual_python_producer")(out),
+    );
+  };
   const fastTests: Record<FastTest, Action> = {
     "purge-classification": cmd("./gradlew", ["test", "--tests", "*PurgeClassificationTest"], join(ROOT, "backend")),
     "eval-bundles": cmd("./gradlew", [":core:test", "--tests", "*EvalBundlesTest"], join(ROOT, "backend")),
     "profile-install": checkHermes([HERMES_YAML_REQUIREMENT], "-p", "test_dashboard_profile_api_connector_install_plugin.py"),
+    "plugin-catalog": checkCatalog,
   };
 
   const fileLength = cmd("node", [join(ROOT, "scripts/checks/check-file-length.mjs")]);
@@ -340,7 +325,7 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
     step("file-length", fileLength);
     // 품질 단계의 ESLint 와 커넥터 Prettier 가 web 의 의존성을 쓰므로 품질만 돌 때도 설치한다.
     if (plan.web || plan.quality) {
-      if (ensurePnpm() !== 0) return 1;
+      if (ensurePnpm() !== 0) throw new StepFailed("pnpm");
       step("web-install", webInstall);
     }
     step("migration-versions", cmd("node", ["scripts/checks/check-migration-versions.mjs", "--check-comments"], ROOT));
@@ -359,7 +344,7 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
     }
     if (!prSizePassed) {
       console.error("나머지 빠른 검사를 통과했다. PR 크기 단계가 오류로 실패했다.");
-      return 1;
+      throw new StepFailed("pr-size");
     }
     console.log("빠른 검사를 모두 통과했다. 나머지는 PR CI 가 확인한다.");
     return 0;
@@ -367,7 +352,7 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
   if (specs.length > 0) console.log(`브라우저 검사는 인자로 준 spec 만 돌린다: ${specs.join(" ")}`);
   // 파일 길이는 무거운 검사 전에 먼저 실패시킨다. 마지막 quality 단계에서도 독립 실행을 위해 다시 확인한다.
   step("file-length", fileLength);
-  if (ensurePnpm() !== 0) return 1;
+  if (ensurePnpm() !== 0) throw new StepFailed("pnpm");
   step("web-install", webInstall);
   if (!skipBrowser) step("playwright", cmd("pnpm", ["--dir", web, "exec", "playwright", "install", "chromium"]));
   step("bun-version", cmd("node", [join(ROOT, "scripts/dev/check-bun-version.ts")]));

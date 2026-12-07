@@ -48,6 +48,8 @@ const KINDS: Record<
     tools: [
       "memory_read",
       "task_knowledge_read",
+      "task_knowledge_write",
+      "task_knowledge_result",
       "memory_search",
       "memory_remember",
       "memory_link",
@@ -144,6 +146,7 @@ const KINDS: Record<
       "agent_delegate",
       "agent_delegate_steps",
       "agent_report",
+      "ask_user",
       "agent_status",
       "agent_stop",
     ],
