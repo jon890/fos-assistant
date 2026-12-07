@@ -1,0 +1,94 @@
+package com.bifos.assistant.task.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.chat.conversation.application.ConversationPublicIdLookup;
+import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
+import com.bifos.assistant.notification.domain.NoticeVoice;
+import com.bifos.assistant.notification.domain.type.NotificationKind;
+import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.domain.type.NotifyPolicy;
+import com.bifos.assistant.task.domain.type.TaskKind;
+import com.bifos.assistant.task.domain.type.TaskRunReason;
+import com.bifos.assistant.task.domain.type.TaskRunStatus;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+class TaskNoticesBodyTest {
+
+    private static final NoticeVoice CASUAL_JISU = new NoticeVoice(true, "지수");
+
+    private final NotificationService notifications = mock(NotificationService.class);
+    private final TaskNotices notices = new TaskNotices(notifications, mock(ConversationPublicIdLookup.class), mock(ProactiveQuietHours.class));
+
+
+    @Test
+    @DisplayName("예약 작업 실패 알림의 서버 까닭 문장은 반말과 호칭을 따른다")
+    void failedReasonIsSentence() {
+        notices.announce(task(), run(TaskRunStatus.FAILED, TaskRunReason.DAILY_LIMIT));
+
+        NoticeBody body = captured(NotificationKind.TASK_FAILED);
+        assertThat(body.kind()).isEqualTo(NoticeBody.Kind.SENTENCE);
+        assertThat(body.textFor(CASUAL_JISU)).isEqualTo("지수, 하루 실행 횟수를 다 썼어");
+        assertThat(body.textFor(NoticeVoice.DEFAULT)).isEqualTo("하루 실행 횟수를 다 썼어요");
+    }
+
+
+    @Test
+    @DisplayName("예약 작업 건너뜀 알림도 문장이라 존댓말 사용자에게는 「지수님, 」 을 붙인 존댓말로 간다")
+    void skippedReasonIsSentence() {
+        notices.announce(task(), run(TaskRunStatus.SKIPPED, TaskRunReason.BUSY));
+
+        NoticeBody body = captured(NotificationKind.TASK_SKIPPED);
+        assertThat(body.textFor(new NoticeVoice(false, "지수"))).isEqualTo("지수님, 다른 대화가 오래 돌고 있어 시작하지 못했어요");
+    }
+
+
+    @Test
+    @DisplayName("셸을 쓰지 않고 마친 성공 알림은 빈 본문이라 호칭만 있는 본문을 만들지 않는다")
+    void succeededWithoutShellIsEmpty() {
+        Task task = task();
+        when(task.notifyPolicy()).thenReturn(NotifyPolicy.ALWAYS);
+
+        notices.announce(task, run(TaskRunStatus.SUCCEEDED, null));
+
+        NoticeBody body = captured(NotificationKind.TASK_SUCCEEDED);
+        assertThat(body.kind()).isEqualTo(NoticeBody.Kind.EMPTY);
+        assertThat(body.textFor(CASUAL_JISU)).isEmpty();
+    }
+
+
+    private NoticeBody captured(NotificationKind kind) {
+        ArgumentCaptor<NoticeBody> body = ArgumentCaptor.forClass(NoticeBody.class);
+        verify(notifications).notify(eq(1L), eq(kind), any(), body.capture(), any());
+        return body.getValue();
+    }
+
+
+    private static Task task() {
+        Task task = mock(Task.class);
+        when(task.kind()).thenReturn(TaskKind.TURN);
+        when(task.notifyPolicy()).thenReturn(NotifyPolicy.ON_FAILURE);
+        when(task.ownerUserId()).thenReturn(1L);
+        when(task.title()).thenReturn("아침 정리");
+        when(task.publicId()).thenReturn(UUID.randomUUID());
+        return task;
+    }
+
+
+    private static TaskRun run(TaskRunStatus status, TaskRunReason reason) {
+        TaskRun run = mock(TaskRun.class);
+        when(run.status()).thenReturn(status);
+        when(run.reason()).thenReturn(reason);
+        return run;
+    }
+}

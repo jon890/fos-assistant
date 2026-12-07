@@ -1,7 +1,7 @@
 package com.bifos.assistant.quality.application;
 
-import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -143,7 +143,7 @@ public class DeployCheckRuns {
 
     /** 본문은 실패한 기능 이름만 담는다. 모델이 쓴 글과 대화 내용은 넣지 않는다. */
     private void notifyAdmins(QualityRun run, List<FeatureResult> failed) {
-        NoticeBody body = failed.isEmpty() ? NoticeBody.sentence("확인한 기능이 없어요.", "확인한 기능이 없어.") : NoticeBody.label(failedBody(failed));
+        NoticeBody body = failed.isEmpty() ? NoticeBody.sentence("확인한 기능이 없어요.", "확인한 기능이 없어.") : failedBody(failed);
         NotificationTarget target = new NotificationTarget(NotificationTargetType.ADMIN_QUALITY, null);
         for (AppUser admin : users.findByGroupIdAndRole(run.groupId(), UserRole.ADMIN)) {
             if (signInPolicy.revoked(admin.email())) {
@@ -158,17 +158,21 @@ public class DeployCheckRuns {
      * 실패한 기능을 규칙 미달과 환경 오류로 나눠 적는다. 환경 오류는 평가 비서의 Control Plane 연결이 없었다는 사실만 말하고 품질 문제가 아니라고 단정하지 않는다.
      * 배포가 {@code /mcp} 인증을 깬 회귀도 같은 모습이기 때문이다.
      */
-    static String failedBody(List<FeatureResult> failed) {
+    static NoticeBody failedBody(List<FeatureResult> failed) {
         Map<Boolean, List<FeatureResult>> split = failed.stream()
             .collect(Collectors.partitioningBy(result -> CheckReason.ENVIRONMENT.name().equals(result.reasonCode())));
-        List<String> sentences = new ArrayList<>();
+        List<String> polite = new ArrayList<>();
+        List<String> casual = new ArrayList<>();
         if (!split.get(false).isEmpty()) {
-            sentences.add(labels(split.get(false)) + " 확인이 통과하지 못했어요.");
+            polite.add(labels(split.get(false)) + " 확인이 통과하지 못했어요.");
+            casual.add(labels(split.get(false)) + " 확인이 통과하지 못했어.");
         }
         if (!split.get(true).isEmpty()) {
-            sentences.add(labels(split.get(true)) + " 확인은 평가 비서의 Control Plane 연결이 없었어요. 연결 문제(배포 직후라면 Control Plane 회귀일 수 있음)부터 보세요.");
+            String environment = labels(split.get(true)) + " 확인은 평가 비서의 Control Plane 연결이 없었";
+            polite.add(environment + "어요. 연결 문제(배포 직후라면 Control Plane 회귀일 수 있음)부터 보세요.");
+            casual.add(environment + "어. 연결 문제(배포 직후라면 Control Plane 회귀일 수 있음)부터 봐.");
         }
-        return String.join(" ", sentences);
+        return NoticeBody.sentence(String.join(" ", polite), String.join(" ", casual));
     }
 
 

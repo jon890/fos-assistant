@@ -1,8 +1,8 @@
 package com.bifos.assistant.task.application;
 
-import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.chat.conversation.application.ConversationPublicIdLookup;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -28,12 +28,13 @@ import org.springframework.stereotype.Component;
 public class TaskNotices {
 
     /** 알릴 까닭과 그 한 줄이다. 화면 문구라 오류 코드와 내부 원인은 넣지 않는다. 여기 없는 까닭은 알리지 않는다. */
-    private static final Map<TaskRunReason, String> REASON_LINES = Map.of(
-        TaskRunReason.BUSY, "다른 대화가 오래 돌고 있어 시작하지 못했어요",
-        TaskRunReason.DAILY_LIMIT, "하루 실행 횟수를 다 썼어요",
-        TaskRunReason.AGENT_UNAVAILABLE, "에이전트를 쓸 수 없어요. 작업의 에이전트를 확인해 주세요",
-        TaskRunReason.FAILED, "실행 중에 문제가 생겼어요",
-        TaskRunReason.INTERRUPTED, "서버가 다시 시작돼 실행이 끊겼어요");
+    private static final Map<TaskRunReason, NoticeBody> REASON_LINES = Map.of(
+        TaskRunReason.BUSY, NoticeBody.sentence("다른 대화가 오래 돌고 있어 시작하지 못했어요", "다른 대화가 오래 돌고 있어 시작하지 못했어"),
+        TaskRunReason.DAILY_LIMIT, NoticeBody.sentence("하루 실행 횟수를 다 썼어요", "하루 실행 횟수를 다 썼어"),
+        TaskRunReason.AGENT_UNAVAILABLE,
+        NoticeBody.sentence("에이전트를 쓸 수 없어요. 작업의 에이전트를 확인해 주세요", "에이전트를 쓸 수 없어. 작업의 에이전트를 확인해 줘"),
+        TaskRunReason.FAILED, NoticeBody.sentence("실행 중에 문제가 생겼어요", "실행 중에 문제가 생겼어"),
+        TaskRunReason.INTERRUPTED, NoticeBody.sentence("서버가 다시 시작돼 실행이 끊겼어요", "서버가 다시 시작돼 실행이 끊겼어"));
 
     private final NotificationService notifications;
     private final ConversationPublicIdLookup conversations;
@@ -78,29 +79,30 @@ public class TaskNotices {
                         task.ownerUserId(),
                         NotificationKind.TASK_SUCCEEDED,
                         "「" + task.title() + "」 실행을 마쳤어요",
-                        shellCalls > 0 ? NoticeBody.sentence(shellLine(shellCalls), "셸 명령 " + shellCalls + "개를 실행했어") : NoticeBody.empty(),
+                        shellCalls > 0 ? shellBody(shellCalls) : NoticeBody.empty(),
                         resultTarget(task, run, shellCalls));
                 }
             }
             case FAILED -> {
-                String line = REASON_LINES.get(run.reason());
+                NoticeBody line = REASON_LINES.get(run.reason());
                 if (line != null) {
+                    NoticeBody shell = shellBody(shellCalls);
                     notifications.notify(
                         task.ownerUserId(),
                         NotificationKind.TASK_FAILED,
                         "「" + task.title() + "」 실행이 실패했어요",
-                        NoticeBody.label(shellCalls > 0 ? line + "\n" + shellLine(shellCalls) : line),
+                        shellCalls > 0 ? NoticeBody.sentence(line.polite() + "\n" + shell.polite(), line.casual() + "\n" + shell.casual()) : line,
                         resultTarget(task, run, shellCalls));
                 }
             }
             case SKIPPED -> {
-                String line = REASON_LINES.get(run.reason());
+                NoticeBody line = REASON_LINES.get(run.reason());
                 if (line != null) {
                     notifications.notify(
                         task.ownerUserId(),
                         NotificationKind.TASK_SKIPPED,
                         "「" + task.title() + "」 실행을 건너뛰었어요",
-                        NoticeBody.label(line),
+                        line,
                         taskTarget(task));
                 }
             }
@@ -119,6 +121,12 @@ public class TaskNotices {
             case FAILED -> policy == NotifyPolicy.NEVER || !REASON_LINES.containsKey(run.reason());
             default -> false;
         };
+    }
+
+
+    /** 셸을 쓴 횟수를 알리는 문장이다. 존댓말 글은 제목에도 쓴다. */
+    private static NoticeBody shellBody(long shellCalls) {
+        return NoticeBody.sentence(shellLine(shellCalls), "셸 명령 " + shellCalls + "개를 실행했어");
     }
 
 
