@@ -61,12 +61,45 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
     private final LoginJudgePurge purge;
     private final LoginJudgeProperties properties;
     private final UserExecutionLimiter limiter;
-    /** 결과를 기다리는 판단 run 이다. 키는 판단 실행 번호다. */
+    /** 보내는 중이거나 결과를 기다리는 판단이다. 키는 판단 실행 번호다. */
     private final Map<Long, RunningJudge> running = new ConcurrentHashMap<>();
 
 
-    /** 결과를 기다리는 판단 run 하나다. */
-    private record RunningJudge(Long originExecutionId, RuntimeTarget target, String runId) {
+    /**
+     * 보내는 중이거나 결과를 기다리는 판단 하나다. 보내기 전부터 등록해, 보내는 동안 온 멈춤 요청을 남겨 두었다가 run 번호를 받는 즉시 멈춘다(rule-68).
+     */
+    private static final class RunningJudge {
+
+        private final Long originExecutionId;
+        private final RuntimeTarget target;
+        private String runId;
+        private boolean stopped;
+
+
+        private RunningJudge(Long originExecutionId, RuntimeTarget target) {
+            this.originExecutionId = originExecutionId;
+            this.target = target;
+        }
+
+
+        /** 멈춤을 남긴다. 이미 보낸 run 이면 그 번호를, 아직 보내기 전이면 null 을 준다. */
+        private synchronized String stop() {
+            stopped = true;
+            return runId;
+        }
+
+
+        /** 보내기 전에 멈춤이 왔는가. */
+        private synchronized boolean stopped() {
+            return stopped;
+        }
+
+
+        /** 받은 run 번호를 적는다. 그사이 멈춤이 왔으면 참이라 부르는 쪽이 곧바로 멈춘다. */
+        private synchronized boolean started(String id) {
+            runId = id;
+            return stopped;
+        }
     }
 
 
@@ -110,28 +143,46 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
      */
     public void stopFor(Long originExecutionId) {
         running.values().stream()
-            .filter(judge -> Objects.equals(judge.originExecutionId(), originExecutionId))
+            .filter(judge -> Objects.equals(judge.originExecutionId, originExecutionId))
             .forEach(judge -> {
-                try {
-                    runtimes.of(judge.target()).stop(judge.target(), judge.runId());
-                } catch (RuntimeException ex) {
-                    log.warn("login judge stop failed kind={}", ex.getClass().getSimpleName());
+                String runId = judge.stop();
+                if (runId != null) {
+                    stopRun(judge.target, runId);
                 }
             });
+    }
+
+
+    private void stopRun(RuntimeTarget target, String runId) {
+        try {
+            runtimes.of(target).stop(target, runId);
+        } catch (RuntimeException ex) {
+            log.warn("login judge stop failed kind={}", ex.getClass().getSimpleName());
+        }
     }
 
 
     private Optional<String> submit(ExecutionRecorder recorder, AgentExecution execution, Agent agent, CurrentUser user, ResolvedModelTier resolved, LoginJudgeRun run) {
         String runId = null;
         boolean awaited = false;
+        RunningJudge judge = new RunningJudge(run.originExecutionId(), agent.runtimeTarget());
+        running.put(execution.id(), judge);
         try {
             // 실행 줄을 먼저 만들고 숨긴 모델인지 본다. 거절해도 그 오류 코드로 실패한 줄이 남는다
             modelTiers.requireRunnable(user, agent, resolved.choice());
+            if (judge.stopped()) {
+                // 보내기 전에 사람이 로그인을 그만뒀다
+                recorder.fail(execution, "LOGIN_JUDGE_STOPPED");
+                return Optional.empty();
+            }
             RunCommand command = new RunCommand(agent.runtimeTarget(), run.input(), run.instructions(), execution.hermesSessionId(),
                 resolved.choice().provider(), resolved.choice().model(), resolved.choice().reasoningEffort());
             runId = runtimes.of(command.target()).submit(command);
+            if (judge.started(runId)) {
+                // 보내는 동안 사람이 로그인을 그만뒀다. 기다리는 쪽이 멈춘 결과를 받는다
+                stopRun(agent.runtimeTarget(), runId);
+            }
             recorder.attachRunId(execution, runId);
-            running.put(execution.id(), new RunningJudge(run.originExecutionId(), agent.runtimeTarget(), runId));
             RunResult result = runtimes.of(command.target()).awaitCompletion(command, runId, RunWait.LOGIN_JUDGMENT);
             awaited = true;
             if (!result.succeeded()) {
