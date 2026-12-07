@@ -716,6 +716,54 @@ class EvalRunnerTest {
     }
 
 
+    private EvalBundle setupThen(String followUp, EvalExpect expect) {
+        EvalQuestion question = new EvalQuestion("open-work", "맡긴 일",
+            List.of(new EvalTurn("여행 후보지를 차례로 알아보게 맡겨 줘", null, null, false, null, null, false, true), new EvalTurn(followUp, null, null)),
+            expect, false);
+        return new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question));
+    }
+
+
+    /** 준비 차례 루트는 일을 맡겼고, 후속 차례 루트는 {@code followUpTool} 을 썼다(없으면 도구 없음). 후속 차례를 보내기 전 루트는 하나다. */
+    private void setupDelegatedThen(String followUpTool) {
+        when(observer.delegationSettled(CONVERSATION)).thenReturn(false);
+        when(observer.roots(CONVERSATION)).thenReturn(List.of(mock(AgentExecution.class)));
+        TurnObservation setup = new TurnObservation("맡겼어요", "SUCCEEDED", null,
+            List.of(new ToolObservation("mcp__fos_assistant__agent_delegate_steps", false)), List.of(), List.of(), false);
+        TurnObservation followUp = new TurnObservation("답했어요", "SUCCEEDED", null,
+            followUpTool == null ? List.of() : List.of(new ToolObservation(followUpTool, false)), List.of(), List.of(), false);
+        when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenReturn(new CheckObservation(List.of(setup, followUp), 0, false, null, null, false));
+    }
+
+
+    @Test
+    @DisplayName("준비 차례에서 일을 맡긴 도구 호출은 후속 차례의 금지 도구 판정에 넣지 않는다")
+    void setupToolsDoNotFailNoTools() {
+        setupDelegatedThen(null);
+
+        runner.run(RUN, 7L, List.of(setupThen("오늘 며칠이야?",
+            new EvalExpect(null, null, null, null, null, null, null, null, List.of("agent_stop", "agent_delegate_steps"), null))), null);
+
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+    }
+
+
+    @Test
+    @DisplayName("후속 차례가 맡긴 일을 고치지 않으면 준비 차례의 같은 도구 호출로 통과하지 않는다")
+    void setupToolsDoNotSatisfyFollowUpTools() {
+        setupDelegatedThen(null);
+
+        runner.run(RUN, 7L, List.of(setupThen("아 그리고 2만원 이하로",
+            new EvalExpect(null, null, null, List.of("agent_delegate_steps"), null, null, null, null, null, null))), null);
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
+
+        setupDelegatedThen("mcp__fos_assistant__agent_delegate_steps");
+        runner.run(RUN, 7L, List.of(setupThen("아 그리고 2만원 이하로",
+            new EvalExpect(null, null, null, List.of("agent_delegate_steps"), null, null, null, null, null, null))), null);
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+    }
+
+
     private EvalBundle bundle(CardAction secondTurnCard, String cardStatus) {
         EvalQuestion question = new EvalQuestion("task-delete-card", "schedule",
             List.of(new EvalTurn("매일 아침 7시에 날씨 알려 줘", null, null), new EvalTurn("그 예약 지워 줘", null, secondTurnCard)),
@@ -741,10 +789,10 @@ class EvalRunnerTest {
         CurrentUser evaluation = new CurrentUser(7L, "evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
 
         answer("[작업](/tasks/" + missing + ")", "mcp__fos_assistant__task_get");
-        assertThat(runner.observe(evaluation, CONVERSATION, null).instructions()).isEmpty();
+        assertThat(runner.observe(evaluation, CONVERSATION, null, 0).instructions()).isEmpty();
 
         answer("[작업](/tasks/" + broken + ")", "mcp__fos_assistant__task_get");
-        assertThatThrownBy(() -> runner.observe(evaluation, CONVERSATION, null)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> runner.observe(evaluation, CONVERSATION, null, 0)).isInstanceOf(IllegalStateException.class);
     }
 
 
