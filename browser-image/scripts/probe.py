@@ -292,8 +292,10 @@ def main():
         mount_back = ["docker", "run", "--rm", *QUIET, "--user", "0", "-v", directory + ":" + args.profile_dir]
         subprocess.run([*mount_back, "--entrypoint", "find", args.image, args.profile_dir, "-mindepth", "1", "-delete"], check=False)
         subprocess.run([*mount_back, "--entrypoint", "chown", args.image, f"{os.getuid()}:{os.getgid()}", args.profile_dir], check=False)
-        Path(directory).rmdir()
-        docker("network", "rm", network)
+        try:
+            Path(directory).rmdir()
+        finally:
+            docker("network", "rm", network)
 
 
 if __name__ == "__main__":
