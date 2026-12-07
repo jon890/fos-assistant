@@ -2,8 +2,11 @@ import { describeFailure } from "@/components/error-message";
 
 /** 「내 파일」(보관함)의 서버 라우트를 부른다. 실패를 문구로 바꾸는 일은 부르는 쪽이 한다. */
 
-/** 「내 파일」 의 종류다. */
-export type VaultKind = "IMAGE" | "DOCUMENT" | "TABLE";
+/** 보관본 하나의 종류다. 받는 형식이 아닌 옛 보관본은 종류가 없다. */
+export type VaultItemKind = "IMAGE" | "DOCUMENT" | "TABLE";
+
+/** 목록 조건의 종류다. `FILE` 은 그림이 아닌 모든 보관본(종류가 없는 옛 보관본 포함)이고 파일 탭의 「전체」 다. */
+export type VaultKind = VaultItemKind | "FILE";
 
 /**
  * 「내 파일」 의 파일 하나다. `vaultedAt` 은 ISO-8601 문자열이다.
@@ -21,7 +24,7 @@ export type VaultItem = {
   /** 한 줄 설명이다. 없으면 null 이다 */
   description?: string | null;
   /** `IMAGE`, `DOCUMENT`, `TABLE` 가운데 하나다. 받는 형식이 아닌 옛 보관본이면 null 이다 */
-  kind?: VaultKind | null;
+  kind?: VaultItemKind | null;
   /** 파일이 나온 대화의 공개 식별자다. 대화를 지웠으면 null 이다 */
   conversationId?: string | null;
   /** 그 대화의 제목이다. 대화를 지웠으면 null 이다 */
@@ -161,6 +164,24 @@ export function retryAutoVault(
 
 export function deleteVaultItem(id: number): Promise<Response> {
   return fetch(`/api/artifact-vault/${id}`, { method: "DELETE" });
+}
+
+/**
+ * `POST /api/artifact-vault/bulk-delete` 의 응답이다. 이미 없거나 내 것이 아닌 번호도 `deleted` 에 든다.
+ * 용량 칸은 지운 뒤의 값이고 목록 응답의 같은 칸과 뜻이 같다.
+ */
+export type VaultBulkDeleteResult = Omit<VaultList, "items" | "nextCursor"> & {
+  deleted: number[];
+  failed: number[];
+};
+
+/** 여러 개를 한꺼번에 지운다. 서로 다른 번호 100개까지다. 성공하면 본문이 {@link VaultBulkDeleteResult} 다. */
+export function bulkDeleteVaultItems(ids: number[]): Promise<Response> {
+  return fetch("/api/artifact-vault/bulk-delete", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids }),
+  });
 }
 
 /** 보관본 뿌리 파일의 본문 주소다. `download` 면 내려받기다. */

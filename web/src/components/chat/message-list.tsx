@@ -16,7 +16,7 @@ import { isPendingAnswer, pagedVisibleTurns } from "./visible-turns";
 import { waitingContinues } from "./pending-answer";
 import { useListAskCards } from "./use-list-ask-cards";
 import type { ReplyQuote } from "./ask-replies";
-import { isSteerTurn } from "./steer";
+import { isSteerTurn, steerMessageIdOf } from "./steer";
 import { tailTurns } from "@/lib/message-pages";
 import { usePageAnchors } from "./use-page-anchors";
 import { PageGap, PageTop } from "./page-gap";
@@ -25,6 +25,8 @@ import { GeneratedImages } from "./artifact/generated-images";
 import { unboundLiveImages, withLiveImages } from "./artifact/live-images";
 import { sameRowProps, useStableHandler } from "./row-memo";
 import { QueuedBubbles } from "./queued-bubble";
+import type { HeldSteerControl } from "./steer-status";
+import type { Turn } from "./message-types";
 import { NoAnswerRow, TurnErrorRow } from "./list-notices";
 import {
   readMarkerTarget,
@@ -111,6 +113,30 @@ export function MessageList({
     queuedItems,
     { tempStarted: !sending || liveExecutionId !== null },
   );
+  // 멈춘 줄에 남은 steer 말풍선 글은 그 행 말풍선이 취소와 보내기를 그린다. 「보내기」 는 마지막 하나에만 둔다(mid-turn-message 설계).
+  const heldSteerIds = new Map(
+    (queued?.heldSteer ?? []).map((entry) => [
+      entry.messageId,
+      entry.pendingId,
+    ]),
+  );
+  // 아직 이력을 다시 읽지 않은 말풍선은 임시 id 라 메시지 번호를 꺼내 짝짓는다.
+  const lastHeldSteer = visible
+    .map(({ turn }) => steerMessageIdOf(turn))
+    .filter((id) => id !== null && heldSteerIds.has(id))
+    .at(-1);
+  const heldSteerOf = (turn: Turn): HeldSteerControl | undefined => {
+    const messageId = steerMessageIdOf(turn);
+    const pendingId =
+      messageId === null ? undefined : heldSteerIds.get(messageId);
+    if (pendingId === undefined || !queued) return undefined;
+    return {
+      pendingId,
+      busy: queued.busy,
+      onCancel: queued.onCancel,
+      onRelease: messageId === lastHeldSteer ? queued.steerRelease : undefined,
+    };
+  };
   const pendingLabel = pendingAnswerLabel(visible.map(({ turn }) => turn));
   const lastVisible = visible.at(-1)?.turn;
   // 맡긴 질문은 맡긴 일 줄에서 상태를 보인다. steer 말풍선도 다시 시도할 질문에서 뺀다.
@@ -258,6 +284,7 @@ export function MessageList({
                       onReply={reply}
                       onJump={jumpTo}
                       // 답 없음 줄이 같은 틈을 쓰면 "읽음" 은 띄우지 않는다.
+                      heldSteer={heldSteerOf(turn)}
                       readMarker={
                         marker?.kind === "turn" &&
                         marker.id === turn.id &&

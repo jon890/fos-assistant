@@ -55,6 +55,15 @@ export const ASK_GUIDE_HEADER = "# 사용자에게 물을 때";
 /** 안내의 마지막 줄 앞머리다. 안내 구역이 어디서 끝나는지 이것으로 안다. */
 export const ASK_GUIDE_LAST_LINE = "- 왜 묻는지는";
 
+/**
+ * 사람이 보낸 대화 turn 의 지시 끝(오늘 날짜 줄 앞)에 붙는 단계가 붙은 부탁의 안내 첫 줄이다. `TaskStepsGuide.GUIDE` 와 같아야 한다.
+ * 되돌리는 답에 섞이지 않게 뺀다. 안내가 붙었는지는 `lastSubmittedInstructions()` 로 따로 본다.
+ */
+export const TASK_STEPS_GUIDE_HEADER = "# 단계가 붙은 부탁";
+
+/** 단계 안내의 마지막 줄 앞머리다. */
+export const TASK_STEPS_GUIDE_LAST_LINE = "- 글에 출처";
+
 /** 이 글을 보내면 결과물 폴더에 HTML 과 그것이 부르는 사진을 쓰고 답한다. */
 export const ARTIFACT_PROBE = "결과물 파일 검사";
 
@@ -123,6 +132,25 @@ export const STEER_UNREAD_PROBE = "끼우기 못 넣음 검사";
 /** 이 입력으로 연 실행만 steer 를 받는다. */
 export function acceptsSteer(input: string): boolean {
   return input === STEER_PROBE || input === STEER_UNREAD_PROBE;
+}
+
+/** 답 중 글 판정 전용 profile 이다. Control Plane 설정 `assistant.chat.mid-turn.judge-profile` 의 기본값과 같다. */
+export const JUDGE_PROFILE = "fos-mid-turn-judge";
+
+/**
+ * 판정 profile 실행의 답이다. 판단 입력의 마지막 「## 새 글」 끝에 붙은 검사 표식으로 정한다(답 중 글 판단 설계 「검증 전략」).
+ * 표식이 없으면 새 요청(`new`)이다. `[[judge:fail]]` 이면 판단 실행이 실패한다(undefined).
+ */
+export function judgeVerdictFor(input: string): string | undefined {
+  const at = input.lastIndexOf("## 새 글");
+  const text = (at < 0 ? input : input.slice(at)).trimEnd();
+  const verdict = (intent: string, stop: object | null, followUp: boolean) =>
+    JSON.stringify({ intent, ambiguous: false, stop, followUp });
+  if (text.endsWith("[[judge:fail]]")) return undefined;
+  if (text.endsWith("[[judge:steer]]")) return verdict("steer", null, false);
+  if (text.endsWith("[[judge:stop+]]")) return verdict("stop", { target: "answer" }, true);
+  if (text.endsWith("[[judge:stop]]")) return verdict("stop", { target: "answer" }, false);
+  return verdict("new", null, false);
 }
 
 /**
@@ -420,6 +448,19 @@ export function withoutAskGuide(instructions: string): string {
   if (last < 0) {
     // 안내의 마지막 줄이 바뀐 것이다. 끝을 짐작해 뒤에 붙은 다시 생성 지시까지 지우지 말고 곧바로 드러낸다.
     throw new Error(`묻는 형식 안내의 끝 줄 "${ASK_GUIDE_LAST_LINE}" 을 찾지 못했다. AskFormat.GUIDE 와 맞춘다`);
+  }
+  const lineEnd = instructions.indexOf("\n", last);
+  const end = lineEnd < 0 ? instructions.length : lineEnd;
+  return (instructions.slice(0, start).replace(/\n+$/, "") + instructions.slice(end)).replace(/^\n+/, "");
+}
+
+/** 단계가 붙은 부탁의 안내를 뺀다. 끝 줄이 바뀌었으면 짐작하지 않고 곧바로 드러낸다. */
+export function withoutTaskStepsGuide(instructions: string): string {
+  const start = instructions.indexOf(TASK_STEPS_GUIDE_HEADER);
+  if (start < 0) return instructions;
+  const last = instructions.indexOf(TASK_STEPS_GUIDE_LAST_LINE, start);
+  if (last < 0) {
+    throw new Error(`단계 안내의 끝 줄 "${TASK_STEPS_GUIDE_LAST_LINE}" 을 찾지 못했다. TaskStepsGuide.GUIDE 와 맞춘다`);
   }
   const lineEnd = instructions.indexOf("\n", last);
   const end = lineEnd < 0 ? instructions.length : lineEnd;

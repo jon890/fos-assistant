@@ -28,6 +28,12 @@ Control Plane 이 토큰을 발급해 `PUT /api/env` 로 넣는다.
 전후 목록의 차이로 새 이름을 찾으므로, 앞의 목록이 비면 운영 profile 전부가 새 이름으로 보여
 되돌리기가 그것을 지운다.
 
+## 판정 전용 profile
+
+본문에 `"kind": "judge"` 가 있으면 위 2~6 대신 `judge-config.yaml.template` 을 쓴다.
+plugin 을 복사하지 않고, 계산한 API 도구가 비었는지와 기억, MCP, 대체 provider 가 꺼졌는지를 같은 요청 안에서 본다.
+아니면 위와 같이 지우고 500 이다. `GET /api/profiles/<이름>/judge-readiness` 는 그 조건을 지키는지만 답한다.
+
 ## 지우기
 
 `DELETE /api/profiles/<이름>` 은 그 profile 에 관리 표식이 있을 때만 토큰으로 받는다.
@@ -38,8 +44,6 @@ Control Plane 이 토큰을 발급해 `PUT /api/env` 로 넣는다.
 
 from __future__ import annotations
 
-import datetime
-import json
 import os
 import pathlib
 import re
@@ -55,8 +59,10 @@ from .common import (
     _missing_profile,
     _profile_rejection,
     _rejected,
+    _write_managed_marker,
     logger,
 )
+from .judge_profile import _apply_judge_template
 
 
 TEMPLATE_PATH = PLUGIN_DIR / "default-config.yaml.template"
@@ -73,7 +79,9 @@ PROFILE_PLUGIN_FILES = (
     "run_trace.py", "stdout_log.py", "model_calls.py", "__init__.py",
 )
 # POST /api/profiles 본문에 둘 수 있는 키다. clone_from 처럼 다른 profile 의 파일을 끌어오는 키를 막는다.
-PROFILE_CREATE_KEYS = frozenset({"name", "no_skills", "description"})
+PROFILE_CREATE_KEYS = frozenset({"name", "no_skills", "description", "kind"})
+# 만들기 본문의 kind 로 받는 값이다. 없으면 에이전트 profile 이다.
+PROFILE_KINDS = frozenset({"judge"})
 
 
 def _profile_names() -> Optional[frozenset]:
@@ -115,18 +123,6 @@ def _profile_plugin_files(name: str) -> dict[str, bytes] | None:
     if not source.is_dir() or any(not (source / file_name).is_file() for file_name in PROFILE_PLUGIN_FILES):
         return None
     return {file_name: (source / file_name).read_bytes() for file_name in PROFILE_PLUGIN_FILES}
-
-
-def _write_managed_marker(profile_dir: pathlib.Path) -> None:
-    marker = profile_dir / MANAGED_MARKER
-    marker.write_text(
-        json.dumps({
-            "created_by": "fos-assistant-control-plane",
-            "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-        }) + "\n",
-        encoding="utf-8",
-    )
-    os.chmod(marker, 0o644)
 
 
 def _apply_template(name: str) -> None:
@@ -221,12 +217,15 @@ def _remove_created(names) -> None:
             )
 
 
-def _provision(created) -> bool:
-    """만든 profile 에 틀을 쓴다. 실패하면 만든 것을 모두 지우고 False 를 돌려준다."""
+def _provision(created, kind=None) -> bool:
+    """만든 profile 에 틀을 쓴다. 실패하면 만든 것을 모두 지우고 False 를 돌려준다. kind 가 "judge" 면 판정 틀을 쓴다."""
     try:
         if len(created) != 1:
             raise ValueError("새로 생긴 profile 이 하나가 아니다: %d개" % len(created))
-        _apply_template(next(iter(created)))
+        if kind == "judge":
+            _apply_judge_template(next(iter(created)))
+        else:
+            _apply_template(next(iter(created)))
     except Exception as error:
         logger.error("dashboard-profile-api: 새 profile 에 설정 틀을 쓰지 못했다: %s", _failure_kind(error))
         _remove_created(created)
@@ -241,7 +240,9 @@ async def _check_profile_create(request):
     if body is None:
         return _rejected("JSON 객체가 필요하다")
     if not set(body) <= PROFILE_CREATE_KEYS or not isinstance(body.get("name"), str):
-        return _rejected("name, no_skills, description 만 받는다")
+        return _rejected("name, no_skills, description, kind 만 받는다")
+    if "kind" in body and body["kind"] not in PROFILE_KINDS:
+        return _rejected("kind 는 judge 만 받는다")
     if "no_skills" in body and not isinstance(body["no_skills"], bool):
         return _rejected("no_skills 는 true 나 false 다")
     if "description" in body and not isinstance(body["description"], str):

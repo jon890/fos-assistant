@@ -22,6 +22,11 @@ public enum ExecutionEventType {
      */
     PROVIDER_SWITCHED,
     /**
+     * 답 중 보낸 글을 판단한 결과다. 판단 실행 줄에 하나 적는다. {@code detail} 은 판단한 대기 글 번호, 모델이 낸 값, 실제로 한 것, 실패 사유, 걸린 시간의
+     * JSON 이고 사용자 글을 넣지 않는다(mid-turn-message 설계 「판단 기록」).
+     */
+    INTENT_JUDGED,
+    /**
      * profile 플러그인이 보낸 성공한 모델 왕복 하나다(docs/features/admin/response-time-trends/design.md).
      *
      * <p>실행 중에 늦게 도착할 수 있어 실시간 사건과 겹치지 않는 음수 {@code sequence} 를 쓴다. 작업 과정과 실행 트리 응답에는 넣지 않는다.

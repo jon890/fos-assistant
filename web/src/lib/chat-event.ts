@@ -97,6 +97,8 @@ export type SentPart = {
   sentAt: string;
   /** 그 글이 가리킨 메시지 번호다. 지난 선택 카드에 한 답이면 그 카드가 든 답이다(open-ask-cards 설계). 옛 응답에는 없다 */
   replyMessageId?: number | null;
+  /** 답 중 글 판단을 거쳐 이 차례로 온 글의 한 줄이다. `CARRIED_OVER` 나 `STOPPED`, 아니면 없다(mid-turn-message 설계) */
+  line?: "CARRIED_OVER" | "STOPPED" | null;
 };
 
 /** Hermes 내장 위임 결과 알림 줄의 상태다(ADR-20261117 / native-delegation-wake) */
@@ -104,7 +106,15 @@ export type NativeResult = { status: "SUCCEEDED" | "FAILED" };
 
 /** steer 말풍선의 상태다. `ChatDtos.MessageView.steer` 와 `steer` 사건이 같은 꼴로 싣는다 */
 export type SteerInfo = {
-  state: "DELIVERED" | "CARRIED_OVER" | "UNCONFIRMED" | "NOT_DELIVERED";
+  /** 앞으로 값이 더해질 수 있다(계약 `SteerView.state`). 모르는 값은 상태 글을 그리지 않는다 */
+  state:
+    | "DELIVERED"
+    | "CARRIED_OVER"
+    | "UNCONFIRMED"
+    | "NOT_DELIVERED"
+    | "RESENT"
+    | "STOPPED"
+    | "ALREADY_DONE";
   child: "SUBAGENT" | "DELEGATION" | null;
 };
 

@@ -1,10 +1,11 @@
 package com.bifos.assistant.finishedwork.application;
 
+import com.bifos.assistant.chat.artifact.application.dto.MessageFile;
 import com.bifos.assistant.chat.conversation.application.dto.ConversationFact;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
+import com.bifos.assistant.connector.action.domain.ApprovalGroupKey;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.approval.application.dto.FinishedApproval;
-import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.handoff.application.dto.FinishedTaskCard;
 import com.bifos.assistant.finishedwork.application.dto.ChatPlace;
 import com.bifos.assistant.finishedwork.application.dto.FinishedDetail;
@@ -51,15 +52,17 @@ final class FinishedItems {
     private final Map<Long, ConversationFact> conversations;
     private final Map<UUID, ConversationFact> conversationsByPublicId;
     private final Map<String, String> results;
+    private final Map<String, List<MessageFile>> files;
 
 
     /**
      * @param roots 실행 번호마다 트리 루트 번호
      * @param attendedRoots 사람이 있는 루트 번호
      * @param results 끝난 맡긴 일 카드 열쇠마다 결과 답 본문
+     * @param files 끝난 맡긴 일 카드 열쇠마다 결과를 전한 답의 결과물 파일
      */
     FinishedItems(ZoneId zone, Instant from, Instant to, Map<Long, Long> roots, Set<Long> attendedRoots, Map<Long, ConversationFact> conversations,
-        Map<UUID, ConversationFact> conversationsByPublicId, Map<String, String> results) {
+        Map<UUID, ConversationFact> conversationsByPublicId, Map<String, String> results, Map<String, List<MessageFile>> files) {
         this.zone = zone;
         this.from = from;
         this.to = to;
@@ -69,6 +72,7 @@ final class FinishedItems {
         this.conversations = new HashMap<>(conversations);
         this.conversationsByPublicId = new HashMap<>(conversationsByPublicId);
         this.results = results;
+        this.files = files;
     }
 
 
@@ -201,19 +205,12 @@ final class FinishedItems {
     }
 
 
-    /**
-     * 끝난 순으로 받은 승인을 묶는다. 원고 저장, 금융과 구매, 도구 이름 없는 줄은 대화의 묶음 카드에서도 한 장씩이라 한 줄씩이다(웹
-     * {@code approval-grouping.ts}). 금융 요약은 위험도 {@code FINANCIAL} 인 줄에만 붙으므로 위험도로 같은 줄을 뺀다. 실행한 줄, 그만둔 줄, 실행하지 못한
-     * 줄은 한 묶음에 섞지 않는다(work-tree 설계 「실행하지 못한 승인」 끝 문단).
-     */
+    /** 끝난 순으로 받은 승인을 묶는다. 묶는 규칙은 작업 보드의 대기 묶음과 같은 {@link ApprovalGroupKey} 다. */
     private List<List<FinishedApproval>> groups(List<FinishedApproval> approvals) {
         Map<String, List<FinishedApproval>> grouped = new LinkedHashMap<>();
         for (FinishedApproval approval : approvals) {
-            boolean single = approval.contentDraft() || approval.toolName() == null || approval.risk() == ToolRisk.FINANCIAL
-                || approval.risk() == ToolRisk.PURCHASE;
-            String key = single ? approval.publicId().toString()
-                : roots.getOrDefault(approval.originExecutionId(), approval.originExecutionId()) + "\u0000" + approval.connectorId()
-                    + "\u0000" + approval.toolName() + "\u0000" + outcomeOf(approval);
+            String key = ApprovalGroupKey.of(approval.publicId(), roots.getOrDefault(approval.originExecutionId(), approval.originExecutionId()),
+                approval.connectorId(), approval.toolName(), approval.risk(), approval.contentDraft(), outcomeOf(approval));
             grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(approval);
         }
         return List.copyOf(grouped.values());
@@ -233,7 +230,7 @@ final class FinishedItems {
     private FinishedItem item(String key, FinishedKind kind, FinishedState state, Instant finishedAt, String title, FinishedTaskCard card,
         FinishedDetail detail, ChatPlace chat) {
         return new FinishedItem(key, kind, state, finishedAt, LocalDate.ofInstant(finishedAt, zone), title,
-            card == null ? null : card.agent(), detail, chat);
+            card == null ? null : card.agent(), detail, chat, card == null ? List.of() : files.getOrDefault(card.key(), List.of()));
     }
 
 
@@ -254,12 +251,13 @@ final class FinishedItems {
     }
 
 
-    /** 묶음을 나누는 결과 갈래다. 실행한 줄, 그만둔 줄, 실행하지 못한 줄이고, 실행하지 못한 줄은 묶음이 보이는 까닭이 하나이게 까닭 코드마다 나눈다. */
+    /** 묶음을 나누는 결과 갈래다. 실행한 줄, 그만둔 줄, 실행하지 못한 줄이고, 실행하지 못한 줄은 까닭 코드마다 나눈다. */
     private static String outcomeOf(FinishedApproval approval) {
         if (approval.executed()) {
-            return "executed";
+            return ApprovalGroupKey.EXECUTED;
         }
-        return ConnectorAction.unexecuted(approval.status(), approval.errorCode()) ? "unexecuted:" + approval.errorCode() : "dropped";
+        String unexecuted = ApprovalGroupKey.unexecuted(approval.status(), approval.errorCode());
+        return unexecuted != null ? unexecuted : ApprovalGroupKey.DROPPED;
     }
 
 

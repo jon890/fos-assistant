@@ -31,6 +31,9 @@ export const USE_CASE_CATEGORIES = [
   { id: "mail", label: "메일" },
   { id: "writing", label: "글쓰기" },
   { id: "shopping", label: "쇼핑" },
+  { id: "travel", label: "여행" },
+  { id: "life", label: "생활과 서류" },
+  { id: "health", label: "건강" },
   { id: "money", label: "돈·투자" },
   { id: "other", label: "그 밖" },
 ] as const;

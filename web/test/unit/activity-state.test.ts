@@ -402,3 +402,15 @@ test("맡긴 실행에서 막힌 도구도 도우미 줄 아래에 막힘 줄로
   });
   assert.equal(state.items.find((item) => item.kind === "tool")?.state, "blocked");
 });
+
+test("답 중 글 판단 줄은 도우미가 아니라 대화의 작업 과정에 넣지 않는다(mid-turn-message 설계)", () => {
+  const judged: ExecutionEventView = {
+    ...toolStarted(5, "x"), eventType: "INTENT_JUDGED", toolName: null,
+    detail: JSON.stringify({ intent: "new", applied: "LATER", elapsedMs: 800 }),
+  };
+  const tree: ExecutionTreeResponse = {
+    truncated: false,
+    root: node(1, "SUCCEEDED", [toolStarted(1, "검색")], [node(3, "SUCCEEDED", [judged])]),
+  };
+  assert.deepEqual(states(fromTree(tree)), ["tool:검색:unfinished"]);
+});

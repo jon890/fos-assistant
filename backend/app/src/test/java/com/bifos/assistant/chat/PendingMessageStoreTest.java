@@ -309,7 +309,7 @@ class PendingMessageStoreTest {
     @Test
     @DisplayName("모르는 버전은 빈 줄로 보지 않고 오류로 올린다")
     void rejectsUnknownVersion() {
-        String stored = "{\"version\":3,\"held\":false,\"items\":[{\"id\":1,\"content\":\"글\",\"createdAt\":\"2026-09-30T00:00:00Z\"}]}";
+        String stored = "{\"version\":4,\"held\":false,\"items\":[{\"id\":1,\"content\":\"글\",\"createdAt\":\"2026-09-30T00:00:00Z\"}]}";
 
         assertThatThrownBy(() -> PendingMessageStore.decode(stored)).isInstanceOf(UnreadablePendingMessagesException.class);
     }

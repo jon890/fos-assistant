@@ -1,5 +1,6 @@
 package com.bifos.assistant.testsupport;
 
+import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.browser.domain.CdpProbe;
 import com.bifos.assistant.chat.artifact.config.LinkImageProperties;
 import com.bifos.assistant.chat.artifact.infra.LinkImageFetcher;
@@ -30,6 +31,21 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class IntegrationTestDoubles {
+
+    /** 답 중 글 판단을 자기 테스트 사용자에게만 켠다. 기능 설정은 끈 채 둔다(docs/features/chat/mid-turn-message/design.md 의 「검증 전략」). */
+    @Bean
+    MidTurnTestUsersList midTurnTestUsers() {
+        return new MidTurnTestUsersList();
+    }
+
+
+    /** 맡긴 일 목록을 검사가 정한다. 꺼 두면 실제 구현을 부른다. */
+    @Bean
+    @Primary
+    SwitchableOpenWorks switchableOpenWorks(DelegatedTaskStop real) {
+        return new SwitchableOpenWorks(real);
+    }
+
 
     /** 꺼져 있을 때는 SQL을 바꾸지 않는다. 검사마다 별도 Spring 컨텍스트를 띄우지 않는다. */
     @Bean

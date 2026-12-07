@@ -41,7 +41,7 @@ test("문서 본문을 브라우저 저장소와 쿠키에 두지 않는다", ()
 });
 
 test("브라우저 코드는 Control Plane 을 직접 부르지 않고 서버 라우트만 부른다", () => {
-  const files = [...sourcesUnder(join(WEB_SRC, "components/memory")), MEMORY_API, join(WEB_SRC, "lib/memory-document.ts")];
+  const files = [...sourcesUnder(join(WEB_SRC, "components/memory")), MEMORY_API, join(WEB_SRC, "lib/memory-document.ts"), join(WEB_SRC, "lib/memory-list-api.ts")];
   for (const file of files) {
     const source = readFileSync(file, "utf-8");
     assert.doesNotMatch(source, /CONTROL_PLANE|\/api\/v1\//, file);
@@ -51,11 +51,9 @@ test("브라우저 코드는 Control Plane 을 직접 부르지 않고 서버 �
   }
 });
 
-test("문서 목록 읽기는 본문 칸을 요구하지 않고 본문은 문서 하나를 열 때만 받는다", () => {
-  const api = readFileSync(join(WEB_SRC, "lib/memory-document.ts"), "utf-8");
-  const listBody = api.slice(api.indexOf("export function listDocuments"), api.indexOf("export function openDocument"));
-  assert.match(listBody, /\/api\/memory-documents"/);
-  assert.doesNotMatch(listBody, /content/);
-  const section = readFileSync(join(WEB_SRC, "components/memory/document-section.tsx"), "utf-8");
-  assert.doesNotMatch(section, /content/);
+test("한 목록 화면은 기억 목록 하나만 읽고 문서는 고칠 때만 따로 연다", () => {
+  const page = readFileSync(join(WEB_SRC, "app/memory/page.tsx"), "utf-8");
+  assert.doesNotMatch(page, /\/api\/v1\/memory-documents/);
+  const editor = readFileSync(join(WEB_SRC, "components/memory/document-row-editor.tsx"), "utf-8");
+  assert.match(editor, /openDocument\(/);
 });
