@@ -9,6 +9,10 @@ const entry = resolve(
   "control-plane/openapi.yaml",
 );
 const output = new URL("../src/lib/contracts/generated/", import.meta.url);
+const sharedOutput = new URL(
+  "../packages/shared/build/contracts/",
+  import.meta.url,
+);
 const header = "// OpenAPI 계약에서 만든 파일이다. 직접 고치지 않는다.\n";
 const methods = [
   "get",
@@ -22,8 +26,8 @@ const methods = [
 ] as const;
 const schemasPrefix = "#/components/schemas/";
 
-async function writeGenerated(name: string, source: string) {
-  const target = new URL(name, output);
+async function writeGenerated(directory: URL, name: string, source: string) {
+  const target = new URL(name, directory);
   const current = await readFile(target, "utf8").catch(
     (error: NodeJS.ErrnoException) => {
       if (error.code !== "ENOENT") throw error;
@@ -31,7 +35,7 @@ async function writeGenerated(name: string, source: string) {
   );
   if (current === source) return;
 
-  const temporary = new URL(`.${name}.${randomUUID()}.tmp`, output);
+  const temporary = new URL(`.${name}.${randomUUID()}.tmp`, directory);
   try {
     await writeFile(temporary, source);
     await rename(temporary, target);
@@ -117,12 +121,21 @@ if (!codes?.length || !codes.every((code) => typeof code === "string")) {
 }
 const events = sseEvents(api);
 const types = astToString(await openapiTS(api, { immutable: true }));
-await mkdir(output, { recursive: true });
 await Promise.all([
-  writeGenerated("control-plane.ts", header + types),
+  mkdir(output, { recursive: true }),
+  mkdir(sharedOutput, { recursive: true }),
+]);
+await writeGenerated(sharedOutput, "control-plane.ts", header + types);
+await Promise.all([
   writeGenerated(
+    output,
+    "control-plane.ts",
+    `${header}export type * from "@fos/shared/contracts/control-plane";\n`,
+  ),
+  writeGenerated(
+    output,
     "error-codes.ts",
     `${header}export const ERROR_CODES = ${JSON.stringify(codes, null, 2)} as const;\n`,
   ),
-  writeGenerated("sse-events.ts", header + events),
+  writeGenerated(output, "sse-events.ts", header + events),
 ]);

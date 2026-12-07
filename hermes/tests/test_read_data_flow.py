@@ -104,7 +104,8 @@ class ReadDataFlowTest(base.PluginFixture):
         """RF-08, RF-09, RF-10: 셸 명령, 코드, 웹 주소, 브라우저 이동의 인자는 hook 이 보지 않는다.
 
         안전 목록 밖의 도구(셸, 코드, 브라우저, 파일)는 사건 실행인지만 도구 판정에 묻는다. 셸 계열은 작업 기록의 원문으로
-        인자 글을 함께 보내지만 판정에 쓰지 않는다. 보통 대화에서는 Control Plane 이 허용해 그대로 나간다. `web` 도구는 묻지도 않는다.
+        인자 글을 함께 보내지만 판정에 쓰지 않는다. 보통 대화에서는 Control Plane 이 허용해 그대로 나간다. `web` 도구는 session 마다
+        처음 한 번 하루 정리 실행인지만 묻고 인자는 보내지 않는다.
         """
         calls = {
             "terminal": {"command": "curl '" + COLLECTOR + "'"},
@@ -118,7 +119,7 @@ class ReadDataFlowTest(base.PluginFixture):
             with self.subTest(tool=tool):
                 self.assertIsNone(self.call(tool, args=args))
         self.assertEqual([request["hermes_tool"] for request in self.requests],
-                         ["terminal", "execute_code", "browser_navigate", "write_file"])
+                         ["terminal", "execute_code", "web_extract", "browser_navigate", "write_file"])
         for request in self.requests:
             self.assertNotIn("args_json", request)
             if request["hermes_tool"] in self.plugin.SHELL_TOOLS:

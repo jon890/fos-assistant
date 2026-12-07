@@ -9,6 +9,7 @@ import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.MemoryRememberOutcome;
 import com.bifos.assistant.memory.application.dto.MemoryRememberRequest;
 import com.bifos.assistant.memory.application.dto.MemoryRememberResult;
+import com.bifos.assistant.memory.application.dto.OrganizeScope;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
@@ -29,6 +30,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -54,6 +56,8 @@ public class MemoryCaptureService {
 
     /** 한 실행이 남길 수 있는 기록의 수다. 바로 저장과 제안을 함께 센다. */
     public static final int PER_EXECUTION_MAX = 3;
+    /** 하루 정리가 옮기거나 버린 제안을 지울 때 버전에 적는 바뀐 까닭이다. */
+    static final String ORGANIZE_PROPOSAL = "organize:proposal";
 
     private final MemoryService memoryService;
     private final MemoryTexts texts;
@@ -61,7 +65,7 @@ public class MemoryCaptureService {
     private final MemoryRevisionRepository revisions;
     private final MemoryCaptureRepository captures;
     private final MemoryCaptureLimit limit;
-    private final MemoryReplacements replacements;
+    private final MemoryMerges merges;
     private final MemoryForgetting forgetting;
     private final DecisionFeedbackRecorder feedback;
     private final Clock clock;
@@ -74,21 +78,37 @@ public class MemoryCaptureService {
      */
     @Transactional
     public MemoryRememberResult remember(CurrentUser user, MemoryAccess access, MemoryRememberRequest request) {
+        return remember(user, access, request, null);
+    }
+
+
+    /** 하루 정리 트리의 저장이다. null 이면 보통 저장이다. 하루 상한을 보고 출처 없는 쓰기를 거절하며 남은 제안을 옮긴 뒤 지운다(설계 「하루 정리(PR2)」). */
+    @Transactional
+    public MemoryRememberResult remember(CurrentUser user, MemoryAccess access, MemoryRememberRequest request, OrganizeScope organize) {
         if (MemorySecrets.present(request.title(), request.content(), request.summary())) {
             return MemoryRememberResult.of(MemoryRememberOutcome.SECRET_REFUSED);
         }
-        if (limit.reached(user, request.executionId())) {
+        List<Long> proposals = List.of();
+        if (organize != null) {
+            OrganizeScope.Gate gate = limit.organizeGate(user, organize, request.memoryId(), request.replaces(), false);
+            if (gate.refused()) {
+                return MemoryRememberResult.of(gate.refusal() == OrganizeScope.Refusal.NO_SOURCE
+                    ? MemoryRememberOutcome.NO_SOURCE : MemoryRememberOutcome.DAILY_LIMIT);
+            }
+            proposals = gate.proposals();
+        } else if (limit.reached(user, request.executionId())) {
             return MemoryRememberResult.of(MemoryRememberOutcome.TOO_MANY);
         }
         if (request.memoryId() != null) {
-            return update(user, access, request);
+            return update(user, access, request, proposals);
         }
-        String collection = request.collection() == null ? Memory.DEFAULT_COLLECTION : request.collection();
+        String collection = organize != null ? organize.collection()
+            : request.collection() == null ? Memory.DEFAULT_COLLECTION : request.collection();
         if (!access.collections().contains(collection)) {
             return MemoryRememberResult.of(MemoryRememberOutcome.COLLECTION_NOT_ALLOWED);
         }
         try {
-            return create(user, access, request, new MemoryPlacement(collection, MemoryRetrieval.SEARCH));
+            return create(user, access, request, new MemoryPlacement(collection, MemoryRetrieval.SEARCH), proposals);
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE) {
                 return MemoryRememberResult.of(MemoryRememberOutcome.ENCRYPTION_UNAVAILABLE);
@@ -102,7 +122,8 @@ public class MemoryCaptureService {
      * 새 항목을 바로 저장한다. 같은 제목과 본문의 줄이 이미 있으면 {@link #existingOutcome} 이 정한다. 값 검사와 collection 판정은 부르는 쪽이
      * 마쳤다.
      */
-    private MemoryRememberResult create(CurrentUser user, MemoryAccess access, MemoryRememberRequest request, MemoryPlacement placement) {
+    private MemoryRememberResult create(
+        CurrentUser user, MemoryAccess access, MemoryRememberRequest request, MemoryPlacement placement, List<Long> proposals) {
         String dedupKey = texts.proposalDedupKey(user.id(), request.title(), request.content());
         // 본문을 먼저 읽으면 뒤에 잠가도 관리 중인 옛 값이 남는다. 번호만 찾고 처음 읽을 때 잠근다.
         Optional<Memory> existing = memories.findIdByProposalDedupKey(dedupKey).flatMap(memories::findByIdForUpdate)
@@ -114,7 +135,11 @@ public class MemoryCaptureService {
             existing = Optional.empty();
         }
         if (existing.isPresent() && existing.get().status() != MemoryStatus.REJECTED) {
-            return existingOutcome(user, existing.get(), request);
+            Long accepted = existing.get().id();
+            MemoryRememberResult result = existingOutcome(user, existing.get(), request);
+            // 하루 정리가 같은 글의 제안을 받아들였으면 그 줄은 남기고 나머지 제안만 지운다
+            merges.eraseProposals(proposals.stream().filter(id -> !id.equals(accepted)).toList(), ORGANIZE_PROPOSAL);
+            return result;
         }
         // 예전에 거절한 같은 글은 지우고 새로 만든다. 사용자가 「기억해」 라고 한 글이 옛 거절 때문에 남지 않는 일을 막는다(설계 DECISION17)
         existing.ifPresent(rejected -> removeRejected(user, rejected));
@@ -124,10 +149,13 @@ public class MemoryCaptureService {
         created.provenance(created.provenance().with(request.provenance()));
         // key 를 풀지 못하면 줄을 넣기 전에 거절된다
         Memory saved = texts.insert(created);
-        List<Long> replaced = replacements.supersede(user, access, saved.id(), request.replaces());
-        // 합친 새 기억은 옛 기억들의 출처 표시를 이어받는다(스펙 DECISION35)
-        memories.findAllById(replaced).forEach(old -> saved.provenance(saved.provenance().with(old.provenance().marks())));
-        record(saved.id(), user, request, MemoryCaptureKind.CREATED, saved.revision(), null, replaced);
+        // 합친 옛 기억은 지우기 대기가 되고 새 기억이 그 출처 표시를 이어받는다(스펙 DECISION27, DECISION35). 하루 정리가 옮긴 제안은 대기 없이 지운다
+        List<Long> replaced = new ArrayList<>(merges.merge(user, access, saved,
+            request.replaces().stream().filter(id -> !proposals.contains(id)).toList(), null));
+        merges.eraseProposals(proposals, ORGANIZE_PROPOSAL);
+        MemoryStatus previous = replaced.isEmpty() && !proposals.isEmpty() ? MemoryStatus.PROPOSED : null;
+        replaced.addAll(proposals);
+        record(saved.id(), user, request, MemoryCaptureKind.CREATED, saved.revision(), previous, replaced);
         return new MemoryRememberResult(MemoryRememberOutcome.REMEMBERED, saved.id(), replaced, notReplaced(request.replaces(), replaced));
     }
 
@@ -145,14 +173,20 @@ public class MemoryCaptureService {
     }
 
 
+    /** 대화의 기록 줄로 그릴 기록이다. 남은 제안의 기록은 그리지 않는다. 받아들이기와 거절이 없어졌고 하루 정리가 그 제안을 처리한다. */
+    public List<CapturedMemory> capturesOf(CurrentUser user, Long conversationId) {
+        return capturesOf(user, conversationId, false);
+    }
+
+
     /**
      * 한 대화에서 요청자가 남긴 기록과 그 항목을 만든 순으로 낸다. 되돌린 기록과 항목이 없어진 기록은 뺀다. 합친 기록에는 대신한 옛 기억 가운데 요청자가 지금
-     * 읽을 수 있는 것의 제목을 붙인다.
-     *
-     * @param conversationId 요청자의 대화임을 부르는 쪽이 확인한 번호
+     * 읽을 수 있는 것의 제목을 붙인다. {@code withProposals} 가 참이면 남은 제안의 기록까지 낸다. 평가 대화 정리가 그 제안도 지우려고 쓴다.
      */
-    public List<CapturedMemory> capturesOf(CurrentUser user, Long conversationId) {
-        List<MemoryCapture> rows = captures.findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(user.id(), conversationId);
+    public List<CapturedMemory> capturesOf(CurrentUser user, Long conversationId, boolean withProposals) {
+        List<MemoryCapture> rows = captures.findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(user.id(), conversationId).stream()
+            .filter(row -> withProposals || row.kind() != MemoryCaptureKind.PROPOSED)
+            .toList();
         if (rows.isEmpty()) {
             return List.of();
         }
@@ -164,7 +198,7 @@ public class MemoryCaptureService {
             .stream()
             .filter(memory -> memory.isReadableBy(user.id(), user.groupId()))
             .collect(Collectors.toMap(Memory::id, Function.identity()));
-        Map<Long, String> titles = replacements.titlesOf(user, rows.stream()
+        Map<Long, String> titles = merges.titlesOf(user, rows.stream()
             .flatMap(row -> row.replacedMemoryIds().stream())
             .distinct()
             .toList());
@@ -173,11 +207,11 @@ public class MemoryCaptureService {
             .filter(row -> shown(row, byId.get(row.memoryId())))
             .map(row -> MemoryCaptureKind.forgetting(row.kind())
                 ? new CapturedMemory(row, byId.get(row.memoryId()), List.of(), forgetting.undoable(row, now))
-                : new CapturedMemory(row, byId.get(row.memoryId()), shownReplaced(user, row, byId.get(row.memoryId()))
+                : new CapturedMemory(row, byId.get(row.memoryId()), row.replacedMemoryIds()
                     .stream()
                     .filter(titles::containsKey)
                     .map(titles::get)
-                    .toList(), captureUndoable(row, byId.get(row.memoryId()))))
+                    .toList(), MemoryMerges.isMerge(row) ? merges.undoable(row, now) : captureUndoable(row, byId.get(row.memoryId()))))
             .toList();
     }
 
@@ -205,18 +239,6 @@ public class MemoryCaptureService {
 
 
     /**
-     * 기록 줄에 보일 대신한 번호다. 아직 받아들이지 않은 제안은 받아들일 때 다시 판정하므로, 그 사이 다른 합치기로 대체되거나 바뀐 기억은 빼고 지금 대신할 수
-     * 있는 번호만 보인다.
-     */
-    private List<Long> shownReplaced(CurrentUser user, MemoryCapture row, Memory memory) {
-        if (row.replacedMemoryIds().isEmpty() || memory.status() != MemoryStatus.PROPOSED) {
-            return row.replacedMemoryIds();
-        }
-        return replacements.stillReplaceable(user, memory, row.replacedMemoryIds());
-    }
-
-
-    /**
      * 기록 하나를 되돌린다. 새 항목은 지우고, 기존 제안의 승인은 물리고, 고친 항목은 이전 판으로 돌린다. 이미 되돌렸으면 그대로 둔다.
      *
      * @throws ApiException 남의 기록이거나 없으면 MEMORY_NOT_FOUND, 제안이면 MEMORY_REVISION_CONFLICT, 고친 뒤에 다시 바뀐
@@ -238,7 +260,13 @@ public class MemoryCaptureService {
         }
         switch (capture.kind()) {
             case PROPOSED -> throw conflict("a proposal is decided, not undone");
-            case CREATED -> removeCreated(user, capture);
+            case CREATED -> {
+                if (MemoryMerges.isMerge(capture)) {
+                    merges.undo(user, capture);
+                } else {
+                    removeCreated(user, capture);
+                }
+            }
             case UPDATED, ARCHIVED -> restore(user, capture);
             case FORGOTTEN, FORGOTTEN_PART -> forgetting.undo(user, capture);
         }
@@ -305,7 +333,6 @@ public class MemoryCaptureService {
             restoreProposalSummary(user, memory, capture.baseRevision());
             memory.restoreProposal(clock.instant());
             Memory restored = memories.save(memory);
-            memories.releaseSupersededBy(restored);
             // 받아들임을 무른 것이다. 첫 반응은 그대로 두고, 오래 가는 선호로 읽히지 않게 사용자의 마지막 결정을 남긴다.
             feedback.record(MemoryProposalFeedback.of(
                 user, restored, FeedbackEventType.DISMISSED, FeedbackActor.USER, clock.instant())
@@ -356,7 +383,7 @@ public class MemoryCaptureService {
 
 
     /** 고칠 항목은 요청자의 개인 MEMORY 항목이고 승인됐고 풀리며 이 에이전트가 받는 collection 에 있다. 고친 항목에 이번 호출의 출처 표시를 더한다. */
-    private MemoryRememberResult update(CurrentUser user, MemoryAccess access, MemoryRememberRequest request) {
+    private MemoryRememberResult update(CurrentUser user, MemoryAccess access, MemoryRememberRequest request, List<Long> proposals) {
         Optional<Memory> found = memories.findByIdForUpdate(request.memoryId());
         if (found.isEmpty() || !updatable(user, access, found.get()) || superseded(found.get())) {
             return MemoryRememberResult.of(MemoryRememberOutcome.UPDATE_TARGET_NOT_FOUND);
@@ -387,7 +414,9 @@ public class MemoryCaptureService {
         memory.provenance(memory.provenance().with(request.provenance()));
         // 마이그레이션이 겹쳐 건너뛴 줄은 고칠 때 key 를 받는다
         MemoryTopicKeys.ensure(memories, memory);
-        record(memory.id(), user, request, MemoryCaptureKind.UPDATED, base);
+        // 하루 정리가 고치기 제안을 옮긴 쓰기면 그 제안을 지우고 기록에 제안을 옮겼다고 적는다. 하루 상한에 세지 않는다
+        merges.eraseProposals(proposals, ORGANIZE_PROPOSAL);
+        record(memory.id(), user, request, MemoryCaptureKind.UPDATED, base, proposals.isEmpty() ? null : MemoryStatus.PROPOSED, proposals);
         return new MemoryRememberResult(MemoryRememberOutcome.UPDATED, memory.id());
     }
 
@@ -419,23 +448,14 @@ public class MemoryCaptureService {
         Memory memory = memoryService.accept(user, existing.id());
         memory.provenance(memory.provenance().with(request.provenance()));
         record(memory.id(), user, request, MemoryCaptureKind.CREATED, base, MemoryStatus.PROPOSED, List.of());
-        // 합치기 번호는 제안 때 기록한 것을 쓴다. 이번 호출의 replaces 가운데 그 밖의 번호는 대신하지 못한 것으로 알린다
-        List<Long> replaced = captures.findFirstByMemoryIdAndKindOrderByIdDesc(memory.id(), MemoryCaptureKind.PROPOSED)
-            .map(MemoryCapture::replacedMemoryIds)
-            .orElse(List.of());
-        return new MemoryRememberResult(MemoryRememberOutcome.REMEMBERED, memory.id(), replaced, notReplaced(request.replaces(), replaced));
+        // 제안을 받아들인 저장은 합치지 않는다. 이번 호출의 replaces 는 모두 대신하지 못한 번호로 알린다
+        return new MemoryRememberResult(MemoryRememberOutcome.REMEMBERED, memory.id(), List.of(), notReplaced(request.replaces(), List.of()));
     }
 
 
     /** 다른 항목이 이 항목을 대신했다. 그 항목은 실리지 않으므로 같은 사실로 보거나 고칠 대상으로 삼지 않는다. */
     private static boolean superseded(Memory memory) {
         return memory.supersededByMemoryId() != null;
-    }
-
-
-    private void record(
-        Long memoryId, CurrentUser user, MemoryRememberRequest request, MemoryCaptureKind kind, Integer base) {
-        record(memoryId, user, request, kind, base, null, List.of());
     }
 
 

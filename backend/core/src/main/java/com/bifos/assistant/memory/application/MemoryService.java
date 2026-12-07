@@ -59,7 +59,7 @@ public class MemoryService {
     private final MemoryTexts texts;
     private final MemoryRevisionWriter revisionWriter;
     private final MemoryRelevanceSearch relevanceSearch;
-    private final MemoryReplacements replacements;
+    private final MemoryMerges merges;
     private final DecisionFeedbackRecorder feedback;
     private final Clock clock;
 
@@ -196,6 +196,7 @@ public class MemoryService {
             && memory.retrieval() == MemoryRetrieval.SEARCH
             && memory.entryType() != MemoryEntryType.SOURCE
             && access.allows(memory.collection())
+            && !(access.personalOnly() && memory.scope() == MemoryScope.GROUP)
             && memory.supersededByMemoryId() == null;
     }
 
@@ -258,36 +259,15 @@ public class MemoryService {
     public Memory accept(CurrentUser user, Long id) {
         Memory memory = requireDecidableForUpdate(user, id);
         boolean proposal = memory.status() == MemoryStatus.PROPOSED;
-        if (proposal) {
-            replacements.requireUnchangedTarget(id);
-        }
         Instant now = clock.instant();
         memory.accept(user.id(), now);
         Memory accepted = MemoryTopicKeys.ensure(memories, memories.save(memory));
         if (proposal) {
-            // 합치기 제안이면 받아들이는 지금 옛 기억을 대신한다(docs/features/memory/memory/spec.md 의 REQ6)
-            replacements.onProposalAccepted(user, accepted.id());
+            // 합치기 제안이어도 옛 기억을 대신하지 않는다. 남은 합치기 제안은 하루 정리가 replaces 로 처리한다
             feedback.record(
                 MemoryProposalFeedback.of(user, accepted, FeedbackEventType.ACCEPTED, FeedbackActor.USER, now));
         }
         return accepted;
-    }
-
-
-    @Transactional
-    public Memory reject(CurrentUser user, Long id) {
-        Memory memory = requireDecidableForUpdate(user, id);
-        boolean proposal = memory.status() == MemoryStatus.PROPOSED;
-        Instant now = clock.instant();
-        memory.reject(now);
-        Memory rejected = memories.save(memory);
-        // 받아들인 항목을 거절했으면 그 항목이 대신한 옛 항목을 다시 싣는다. 실리지 않는 새 항목이 옛 항목을 가리지 않게 한다
-        memories.releaseSupersededBy(rejected);
-        if (proposal) {
-            feedback.record(
-                MemoryProposalFeedback.of(user, rejected, FeedbackEventType.REJECTED, FeedbackActor.USER, now));
-        }
-        return rejected;
     }
 
 
@@ -349,6 +329,8 @@ public class MemoryService {
 
     private void deleteLocked(CurrentUser user, Memory memory) {
         revisionWriter.beforeDelete(user, memory);
+        // 합친 문서를 지우면 그 합치기의 옛 문서와 이 기능 전의 옛 대체 줄도 함께 지운다. 옛 내용이 다시 쓰이지 않게 한다
+        merges.eraseReplacedBy(memory);
         memories.delete(memory);
     }
 
@@ -380,7 +362,7 @@ public class MemoryService {
         return memories.findAll(
             MemoryQueries.injectable(
                 user.id(),
-                user.groupId(),
+                access.groupScope(user.groupId()),
                 retrieval,
                 access.unrestricted() ? null : access.collections()),
             BY_ID).stream().filter(Memory::readable).toList();

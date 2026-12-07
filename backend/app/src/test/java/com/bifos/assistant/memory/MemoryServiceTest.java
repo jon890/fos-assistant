@@ -113,8 +113,8 @@ class MemoryServiceTest {
 
 
     @Test
-    @DisplayName("대신한 새 항목을 지우면 그 항목이 대신한 옛 항목이 다시 실리고 다른 항목이 대신한 것은 그대로다")
-    void deletingSupersederRestoresOlderItem() {
+    @DisplayName("대신한 새 항목을 화면에서 지우면 그 항목이 대신한 옛 항목도 함께 지워지고 다른 항목이 대신한 것은 그대로다")
+    void deletingSupersederErasesOlderItem() {
         Memory old = memories.create(ADMIN, MemoryScope.USER, "옛", "내용", false);
         Memory other = memories.create(ADMIN, MemoryScope.USER, "다른 옛", "내용", false);
         Memory fresh = memories.create(ADMIN, MemoryScope.USER, "새", "내용", false);
@@ -124,23 +124,9 @@ class MemoryServiceTest {
 
         memories.delete(ADMIN, fresh.id());
 
-        assertThat(MemorySupersedeRows.supersededBy(jdbc, old.id())).isNull();
+        assertThat(repository.findById(old.id())).as("합친 옛 내용이 다시 쓰이지 않는다").isEmpty();
         assertThat(MemorySupersedeRows.supersededBy(jdbc, other.id())).isEqualTo(another.id());
-        assertThat(memories.indexedFor(ADMIN, CORE)).extracting(Memory::id).containsExactly(old.id(), another.id());
-    }
-
-
-    @Test
-    @DisplayName("대신한 새 항목을 거절하면 그 항목이 대신한 옛 항목이 다시 실린다")
-    void rejectingSupersederRestoresOlderItem() {
-        Memory old = memories.create(ADMIN, MemoryScope.USER, "옛", "내용", false);
-        Memory fresh = memories.create(ADMIN, MemoryScope.USER, "새", "내용", false);
-        MemorySupersedeRows.supersede(jdbc, old.id(), fresh.id());
-
-        memories.reject(ADMIN, fresh.id());
-
-        assertThat(MemorySupersedeRows.supersededBy(jdbc, old.id())).isNull();
-        assertThat(memories.indexedFor(ADMIN, CORE)).extracting(Memory::id).containsExactly(old.id());
+        assertThat(memories.indexedFor(ADMIN, CORE)).extracting(Memory::id).containsExactly(another.id());
     }
 
 

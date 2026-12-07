@@ -10,7 +10,7 @@ const RETRY_INTERVAL_MS = 2000;
 const MAX_RETRIES = 3;
 
 export type StarterSuggestions = {
-  prompts: string[];
+  prompts: readonly string[];
   /** 읽는 중이거나 다시 읽기를 기다리는 중이다. 읽기를 마쳤거나 `code` 가 null 이면 거짓이다 */
   pending: boolean;
 };
@@ -25,7 +25,7 @@ export type StarterSuggestions = {
 export function useStarterSuggestions(code: string | null): StarterSuggestions {
   const [loaded, setLoaded] = useState<{
     code: string;
-    prompts: string[];
+    prompts: readonly string[];
   } | null>(null);
   /** 마지막으로 시작한 읽기의 순번이다. 에이전트가 바뀌면 올라 옛 응답을 버린다 */
   const latestRequest = useRef(0);

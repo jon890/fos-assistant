@@ -37,7 +37,7 @@
 | --- | --- |
 | `chat` | `conversation`, `delivery`, `modelchoice`, `attachment`, `artifact`, `contentdraft`, `reply`, `starter`, `room`, `turn`, `nextturn`, `recovery`, `purge` |
 | `connector` | `connection`, `site`, `briefing`, `oauth`, `action`, `financial`, `contentdraft`, `secret`, `approval`, `offer`, `handoff`, `plan` |
-| `proactive` | `check`, `seed` |
+| `proactive` | `check`, `seed`, `organize` |
 | `usage` | `pricing`, `execution`, `subagent`, `tree`, `summary` |
 | `skill` | `usage`, `library`, `upload` |
 
@@ -70,6 +70,7 @@
 | `connector.plan` | 대화의 계획 카드 시작 API 와 로그인 확인 turn. 카드 조회와 넘기기는 `connector.handoff` 를 쓴다 |
 | `proactive.check` | 먼저 살펴보기 turn, 결과 계약의 검사, 보고와 되풀이 판정 |
 | `proactive.seed` | 배포 때 있던 사용자마다 한 번 도는 개인 지식 처음 채우기 작업(2026-12-04 개인 지식 그래프 PR1 다에서 더함. `proactive.check.application` 이 클래스 상한에 닿아 있었다) |
+| `proactive.organize` | 하루 한 번 사용자의 개인 기억 collection 마다 도는 하루 정리 실행기(2026-12-07 기억 저장 기준 PR2b 에서 더함. ADR-20261204 / memory-job-runs) |
 | `usage.pricing` | 가격표와 비용 환산 |
 | `usage.execution` | 실행 기록, 실행 사건, 실행 질문 연결, 사용자 실행 한도 |
 | `usage.subagent` | native 하위 에이전트 사용량의 재조회와 원장 |

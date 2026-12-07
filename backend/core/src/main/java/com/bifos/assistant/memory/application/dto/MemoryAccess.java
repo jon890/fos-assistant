@@ -9,11 +9,32 @@ import java.util.Set;
  *
  * @param unrestricted 참이면 collection 을 거르지 않는다. 사용자가 자기 Memory 목록을 볼 때만 쓴다
  * @param collections 받는 collection 의 key
+ * @param personalOnly 참이면 그룹 기억을 받지 않는다. 하루 정리 실행만 쓴다
  */
-public record MemoryAccess(boolean unrestricted, Set<String> collections) {
+public record MemoryAccess(boolean unrestricted, Set<String> collections, boolean personalOnly) {
 
     public MemoryAccess {
         collections = Set.copyOf(collections);
+    }
+
+
+    public MemoryAccess(boolean unrestricted, Set<String> collections) {
+        this(unrestricted, collections, false);
+    }
+
+
+    /**
+     * 하루 정리 실행의 범위다. 그 실행의 collection 하나의 요청자 개인 기억만 받는다. 그 에이전트가 받지 않는 collection 이어도 그 실행에서만 읽는다
+     * (ADR-20261204 / memory-job-runs).
+     */
+    public static MemoryAccess organize(String collection) {
+        return new MemoryAccess(false, Set.of(collection), true);
+    }
+
+
+    /** 조립과 검색이 그룹 기억을 고를 그룹 번호다. 개인 기억만 받으면 null 이다. */
+    public Long groupScope(Long groupId) {
+        return personalOnly ? null : groupId;
     }
 
 
