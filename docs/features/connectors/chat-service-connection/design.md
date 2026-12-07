@@ -379,11 +379,11 @@ PR1(브라우저 준비, #1050), PR4(Gmail 단추 연결, #1058), PR5(브라우�
 
 각 PR 이 구현과 함께 고친다([rule-53](../../../code-rules/rule-53.md)). 스펙의 「다른 스펙의 결정 변경」 표가 바꿀 곳을 갖고, 아래는 지금 동작 문서의 자리다.
 
-- PR1: [에이전트의 내 브라우저 조작](../../browser/agent-browser/README.md) 의 「켜기 스위치」, [사용자 브라우저](../../browser/user-browser/README.md) 의 「요구」, [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `app_user`, `user_browser`
+- PR1: [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "켜기 스위치", [사용자 브라우저](../../browser/user-browser/flow.md) 의 "요구", [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `app_user`, `user_browser`
 - PR2: [플러그인 연결](../connector/README.md) 의 「화면」, 플러그인 README 의 「assistant.json」, [서비스 개념 설계](../../agent/service-concepts/design.md) 의 「개념 목록 지침」
 - PR3: [플러그인 연결](../connector/README.md) 의 「화면」, [대화 안 로그인](../../browser/in-chat-login/README.md)
 - PR5: [대화와 대기열](../../chat/chat/README.md), [함께 보기](../../browser/browser-cowork/README.md), [기본 대화 하나](../../chat/single-chat-ui/README.md)
-- PR6: [에이전트의 내 브라우저 조작](../../browser/agent-browser/README.md) 의 「도구」, [rule-65](../../../code-rules/rule-65.md), `data-schema.md` 의 그룹 설정 줄, 관리자 화면 문서
+- PR6: [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구", [rule-65](../../../code-rules/rule-65.md), `data-schema.md` 의 그룹 설정 줄, 관리자 화면 문서
 - PR7은 [에이전트의 내 브라우저 조작](../../browser/agent-browser/README.md)의 화면 조작 규칙과 플러그인 README 의 "assistant.json"을 맞춘다.
 - PR8: [대화 안 로그인](../../browser/in-chat-login/README.md), `data-schema.md` 의 `browser_saved_login`, [`docs/code-architecture.md`](../../../code-architecture.md) 의 「비밀값을 두는 곳」
 

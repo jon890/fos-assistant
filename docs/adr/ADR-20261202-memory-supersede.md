@@ -5,7 +5,7 @@
 - **areas**: `data`
 - Date: 2026-12-02
 - **개정(2026-12-04, 사용자 결정)**: 합치기의 옛 기억은 대체 표시로 남기지 않는다. 되돌리기 시간(같은 대화의 다음 메시지나 24시간) 동안 지우기 대기로 두었다가 지우고 이력의 값도 지운다. 합친 문서를 지워도 옛 기억이 다시 쓰이지 않는다. 대체 칸은 새로 쓰지 않고 이미 찬 줄은 하루 기억 정리가 지운다. 저장할 때 LLM 이 이웃 기억을 덮어쓰지 않는다는 결정은 그대로다. 결정은 [ADR-20261204 / memory-topic-document](ADR-20261204-memory-topic-document.md) 가 갖는다(아직 구현하지 않았다)
-- **현재 규칙의 원본**: [`docs/features/memory/memory/README.md`](../features/memory/memory/README.md) 의 "기억의 대체" 와 "합치기", 컬럼 정의는 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 의 "memory 의 대체 칸"
+- **현재 규칙의 원본**: [`docs/features/memory/memory/flow.md`](../features/memory/memory/flow.md) 의 "기억의 대체" 와 "합치기", 컬럼 정의는 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 의 "memory 의 대체 칸"
 - **결정**: 같은 사실의 옛 값은 지우지 않고 `memory.superseded_by_memory_id` 컬럼 하나로 대체됐다고 표시한다. 그 컬럼이 찬 항목은 조립의 모든 층, `memory_search`, `memory_read`, 임베딩 대상에서 빠진다. 대체를 `memory` 의 상태로 따로 두지 않는다. 저장할 때 LLM 이 ADD, UPDATE, NOOP 를 고르지 않고 이웃 기억을 덮어쓰지 않는다. 그래프 DB 를 두지 않는다. 사용자가 대화에서 직접 정정해 모델이 옛 번호를 주면 그 항목을 고친다. 대체 표시는 같은 주인의 `USER` 항목 사이에만 둔다. `USER` 와 `GROUP` 항목 사이, 주인이 다른 `USER` 항목 사이에는 두지 않는다([ADR-071](../../backend/docs/adr/ADR-071-여러-출처의-문맥은-항목마다-출처와-권한과-신선도를-지닌-묶음으로-조립한다.md) 의 두 범위가 섞이지 않는다는 원칙). 외부 글을 읽은 대화에서 온 저장 제안에는 그 사실을 `memory_capture` 에 남기고 승인 카드에 보인다
 - **옮겨 온 곳**: [ADR-20261015 / memory-link](archive/ADR-20261015-memory-link.md) 의 결정 가운데 오래 남길 것만 옮겼다. 원본의 당시 맥락과 작업 기록은 원본에 남는다
 

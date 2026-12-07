@@ -197,6 +197,6 @@ MySQL 의 새 칸은 PR CI 의 `backend-mysql` 로 확인한다.
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 요약 구역(스펙 DECISION2, DECISION4) | 기억 조립 | [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md) 를 PR1 에서 갱신한다 | [`docs/features/memory/memory/README.md`](README.md) 「요약 구역」 |
-| 정비 루프의 LLM 제안(스펙 DECISION9) | 정비 정책 | [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md) 를 PR3 에서 갱신한다 | [`docs/features/memory/memory/README.md`](README.md) 「정비 루프」 |
+| 요약 구역(스펙 DECISION2, DECISION4) | 기억 조립 | [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md) 를 PR1 에서 갱신한다 | [`docs/features/memory/memory/flow.md`](flow.md) "요약 구역" |
+| 정비 루프의 LLM 제안(스펙 DECISION9) | 정비 정책 | [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md) 를 PR3 에서 갱신한다 | [`docs/features/memory/memory/flow.md`](flow.md) "정비 루프" |
 | 설계 DECISION1~7 | 내부 구조 | 필요 없음. 되돌리기 쉬운 배치이고 이 설계와 기능 파일이 원본이다 | 이 문서 |
