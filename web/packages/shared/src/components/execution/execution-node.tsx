@@ -8,6 +8,7 @@ import {
 } from "../../lib/format.ts";
 import { recordedTierLabel } from "../../lib/model-tiers.ts";
 import { executionProviderLabel } from "../../lib/provider-label.ts";
+import { isIntentJudgeNode } from "../../lib/intent-judgment.ts";
 
 /**
  * 서버가 여덟에서 자르지만(`ExecutionTreeService.MAX_DEPTH`), 화면도 스스로 멈춘다.
@@ -104,6 +105,13 @@ export function mergeEvents(events: ExecutionEventView[]): MergedEventRow[] {
         break;
       case "PROVIDER_SWITCHED":
         break;
+      case "INTENT_JUDGED":
+        rows.push({
+          kind: "judged",
+          key: event.sequence,
+          detail: event.detail,
+        });
+        break;
     }
   }
   return rows;
@@ -121,12 +129,17 @@ export function ExecutionNode({
   isAdmin: boolean;
   showRuntime: boolean;
 }) {
+  // 답 중 글 판단 줄은 관리자가 판단이 맞았는지 보는 기록이다(mid-turn-message 스펙 REQ9). 사용자 본인의 실행 상세에는 그리지 않는다.
+  const judge = isIntentJudgeNode(node);
+  if (judge && !isAdmin) return null;
   const stoppedByScreen = depth >= MAX_DEPTH;
   const rows = mergeEvents(node.events);
   // 에이전트 코드는 내부 값이라 관리자에게만 이름 대신 쓴다.
-  const label = isAdmin
-    ? (node.agentName ?? node.agentCode ?? `실행 #${node.executionId}`)
-    : agentLabel(node.agentName);
+  const label = judge
+    ? "답 중 글 판단"
+    : isAdmin
+      ? (node.agentName ?? node.agentCode ?? `실행 #${node.executionId}`)
+      : agentLabel(node.agentName);
   const showsTruncated =
     node.truncated || (stoppedByScreen && node.children.length > 0);
 
