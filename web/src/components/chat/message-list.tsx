@@ -51,7 +51,6 @@ export function MessageList({
   onRetry,
   selectedVersions,
   onVersionChange,
-  onRegenerate,
   onAnswer,
   onOpenArtifact,
   skillCommandChips,
@@ -92,7 +91,6 @@ export function MessageList({
   // 메시지 줄은 넘겨받은 값이 그대로면 다시 그리지 않는다(`MessageBubble`). 부모가 매번 새로 만드는 함수도 같은 참조로 넘긴다.
   const openSaved = useStableHandler(onOpenSaved)!;
   const changeVersion = useStableHandler(onVersionChange)!;
-  const regenerateLatest = useStableHandler(onRegenerate);
   const openArtifact = useStableHandler(onOpenArtifact);
   const retryDelivery = useStableHandler(onRetryDelivery);
   const reply = useStableHandler(onReply);
@@ -213,120 +211,101 @@ export function MessageList({
               {gapAfter.get(-1)?.map((gap) => (
                 <PageGap key={gap.after} {...gap} paging={paging} />
               ))}
-              {/* 끼어든 옮긴 줄과 알림 줄은 마지막 답 판정에서 뺀다. 그 뒤에 와도 다시 생성과 답하기가 남는다 */}
-              {visible.map(
-                (
-                  { turn, userVersion, answerVersion, afterSystem, afterSteer },
-                  index,
-                ) => {
-                  const pendingAssistant = isPendingAnswer(turn);
-                  const isLastRegular = lastRegularId === turn.id;
-                  return (
-                    <Fragment key={turn.id}>
-                      <MessageBubble
-                        turn={turn}
-                        continued={visible[index]?.continued}
-                        conversationId={conversationId}
-                        onOpenSaved={openSaved}
-                        initialActivityExpanded={
-                          turn.executionId === expandedOnDone?.executionId &&
-                          (expandedOnDone?.expanded ?? false)
-                        }
-                        latest={isLastRegular}
-                        streaming={pendingAssistant && sending}
-                        userVersion={userVersion}
-                        answerVersion={answerVersion}
-                        onVersionChange={changeVersion}
-                        room={room}
-                        answerAgent={answerAgentOf(
-                          turn,
-                          pendingAssistant ? pendingLabel : null,
+              {/* 끼어든 옮긴 줄과 알림 줄은 마지막 답 판정에서 뺀다. 그 뒤에 와도 답하기가 남는다 */}
+              {visible.map(({ turn, userVersion, answerVersion }, index) => {
+                const pendingAssistant = isPendingAnswer(turn);
+                const isLastRegular = lastRegularId === turn.id;
+                return (
+                  <Fragment key={turn.id}>
+                    <MessageBubble
+                      turn={turn}
+                      continued={visible[index]?.continued}
+                      conversationId={conversationId}
+                      onOpenSaved={openSaved}
+                      initialActivityExpanded={
+                        turn.executionId === expandedOnDone?.executionId &&
+                        (expandedOnDone?.expanded ?? false)
+                      }
+                      latest={isLastRegular}
+                      streaming={pendingAssistant && sending}
+                      userVersion={userVersion}
+                      answerVersion={answerVersion}
+                      onVersionChange={changeVersion}
+                      room={room}
+                      answerAgent={answerAgentOf(
+                        turn,
+                        pendingAssistant ? pendingLabel : null,
+                      )}
+                      {...cards.rowProps(turn, isLastRegular, answerVersion)}
+                      onOpenArtifact={openArtifact}
+                      skillCommandChip={skillCommandChips}
+                      onRetryDelivery={retryDelivery}
+                      deliveryRetrying={deliveryRetrying}
+                      memoryUses={memoryUses.filter(
+                        (use) => use.executionId === turn.executionId,
+                      )}
+                      delegations={
+                        turn.role === "ASSISTANT"
+                          ? mergeDelegations(
+                              turn.delegations,
+                              liveDelegations,
+                              pendingAssistant
+                                ? liveExecutionId
+                                : turn.executionId,
+                            )
+                          : undefined
+                      }
+                      onReply={reply}
+                      onJump={jumpTo}
+                      // 답 없음 줄이 같은 틈을 쓰면 "읽음" 은 띄우지 않는다.
+                      readMarker={
+                        marker?.kind === "turn" &&
+                        marker.id === turn.id &&
+                        !(isLastRegular && hasNoAnswer)
+                      }
+                      liveImages={
+                        pendingAssistant && sending ? pendingImages : undefined
+                      }
+                      answerFooter={
+                        turn.role === "ASSISTANT"
+                          ? renderLogins?.(
+                              pendingAssistant
+                                ? liveExecutionId
+                                : turn.executionId,
+                            )
+                          : null
+                      }
+                      liveActivity={
+                        pendingAssistant && hasLiveActivity
+                          ? liveActivityBlock
+                          : undefined
+                      }
+                    />
+                    {turn.role === "ASSISTANT"
+                      ? renderTasks?.(
+                          pendingAssistant ? liveExecutionId : turn.executionId,
+                        )
+                      : renderQuestionTasks?.(turn.id)}
+                    {turn.role === "ASSISTANT" &&
+                    typeof turn.executionId === "number" &&
+                    capturesChanged ? (
+                      <AnswerMemoryCaptures
+                        captures={memoryCapturesForAnswer(
+                          memoryCaptures,
+                          turn.executionId,
                         )}
-                        canRegenerate={
-                          isLastRegular &&
-                          turn.role === "ASSISTANT" &&
-                          !turn.answeredBy &&
-                          !afterSystem &&
-                          !afterSteer &&
-                          latestView &&
-                          !sending
-                        }
-                        onRegenerate={regenerateLatest}
-                        {...cards.rowProps(turn, isLastRegular, answerVersion)}
-                        onOpenArtifact={openArtifact}
-                        skillCommandChip={skillCommandChips}
-                        onRetryDelivery={retryDelivery}
-                        deliveryRetrying={deliveryRetrying}
-                        memoryUses={memoryUses.filter(
-                          (use) => use.executionId === turn.executionId,
-                        )}
-                        delegations={
-                          turn.role === "ASSISTANT"
-                            ? mergeDelegations(
-                                turn.delegations,
-                                liveDelegations,
-                                pendingAssistant
-                                  ? liveExecutionId
-                                  : turn.executionId,
-                              )
-                            : undefined
-                        }
-                        onReply={reply}
-                        onJump={jumpTo}
-                        // 답 없음 줄이 같은 틈을 쓰면 "읽음" 은 띄우지 않는다.
-                        readMarker={
-                          marker?.kind === "turn" &&
-                          marker.id === turn.id &&
-                          !(isLastRegular && hasNoAnswer)
-                        }
-                        liveImages={
-                          pendingAssistant && sending
-                            ? pendingImages
-                            : undefined
-                        }
-                        answerFooter={
-                          turn.role === "ASSISTANT"
-                            ? renderLogins?.(
-                                pendingAssistant
-                                  ? liveExecutionId
-                                  : turn.executionId,
-                              )
-                            : null
-                        }
-                        liveActivity={
-                          pendingAssistant && hasLiveActivity
-                            ? liveActivityBlock
-                            : undefined
-                        }
+                        onChanged={capturesChanged}
                       />
-                      {turn.role === "ASSISTANT"
-                        ? renderTasks?.(
-                            pendingAssistant
-                              ? liveExecutionId
-                              : turn.executionId,
-                          )
-                        : renderQuestionTasks?.(turn.id)}
-                      {turn.role === "ASSISTANT" &&
-                      typeof turn.executionId === "number" &&
-                      capturesChanged ? (
-                        <AnswerMemoryCaptures
-                          captures={memoryCapturesForAnswer(
-                            memoryCaptures,
-                            turn.executionId,
-                          )}
-                          onChanged={capturesChanged}
-                        />
-                      ) : null}
-                      {isLastRegular && hasNoAnswer ? (
-                        <NoAnswerRow onRetry={onRetry} />
-                      ) : null}
-                      {gapAfter.get(index)?.map((gap) => (
-                        <PageGap key={gap.after} {...gap} paging={paging} />
-                      ))}
-                    </Fragment>
-                  );
-                },
-              )}
+                    ) : null}
+                    {isLastRegular && hasNoAnswer ? (
+                      <NoAnswerRow onRetry={onRetry} />
+                    ) : null}
+                    {gapAfter.get(index)?.map((gap) => (
+                      <PageGap key={gap.after} {...gap} paging={paging} />
+                    ))}
+                  </Fragment>
+                );
+              })}
               {outgoing ? <OutgoingMessageView message={outgoing} /> : null}
               {pendingActivity || waiting ? (
                 <AssistantRow
@@ -361,12 +340,7 @@ export function MessageList({
                 </AssistantRow>
               ) : null}
               {looseCards?.some(Boolean) ? <li>{looseCards}</li> : null}
-              {turnError ? (
-                <TurnErrorRow
-                  message={turnError}
-                  onRetry={hasNoAnswer ? undefined : onRetry}
-                />
-              ) : null}
+              {turnError ? <TurnErrorRow message={turnError} /> : null}
               {queued && queuedItems.length > 0 ? (
                 <QueuedBubbles
                   {...queued}

@@ -226,9 +226,6 @@ test("살펴보기 결과는 에이전트 이름표를 단 메시지로 출처 �
   await expect(detail.getByRole("listitem")).toHaveCount(5);
   await expect(detail).toContainText("왜 중요한지");
 
-  // 복사, 다시 생성, 버전 넘기기는 없다
-  await expect(result.getByRole("button", { name: "답 다시 만들기" })).toHaveCount(0);
-
   // 읽지 못한 결과 메시지는 결과를 보이지 못했다는 글이다
   await expect(page.getByTestId("result-message").last()).toContainText("결과를 보이지 못했어요");
 
