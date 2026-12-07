@@ -1,44 +1,8 @@
-import {
-  describeBlocker,
-  type ProactiveCheckBlocker,
-} from "./proactive-check.ts";
+import type { components } from "../../build/contracts/control-plane.ts";
+import { describeBlocker } from "./proactive-check.ts";
 
-/**
- * 사건 감지를 막는 까닭이다. 사건 실행의 준비 판정이 낸 까닭에 연결 쪽 까닭을 더한다. 켜 둔 도구는 까닭이 아니다.
- * `toolsets` 는 toolset 이 걸린 까닭일 때만 차 있다.
- */
-export type EventWatchBlocker = {
-  code:
-    | ProactiveCheckBlocker["code"]
-    | "EVENT_TOOL_NOT_ALLOWED"
-    | "CONNECTION_NOT_READY"
-    | "TOOL_GUARD_MISSING"
-    | "EVENT_WATCH_ELSEWHERE";
-  toolsets: string[];
-};
-
-/** 마지막 확인의 결과다. 켜고 아직 확인하지 않았으면 null 이다. */
-export type EventWatchResult =
-  "NO_NEW" | "WOKE" | "BUSY" | "BLOCKED" | "DAILY_LIMIT" | "FAILED";
-
-/** 에이전트에 붙은 내 연결 하나의 사건 감지다. 계약은 `docs/features/proactive/proactive/design.md` 의 「Control Plane API(PR2)」 다. */
-export type EventWatch = {
-  connectorId: string;
-  /** 플러그인 제목이다. */
-  title: string;
-  /** 항목 이름이다. 예: 「메일」 */
-  noun: string;
-  enabled: boolean;
-  /** 막는 까닭이 없어 지금 켤 수 있다. */
-  available: boolean;
-  blockers: EventWatchBlocker[];
-  lastCheckedAt: string | null;
-  lastResult: EventWatchResult | null;
-  lastNewCount: number;
-  dailyLimitReached: boolean;
-  /** 연결 문제로 여러 번 연달아 실패해 다시 연결해야 한다. */
-  failing: boolean;
-};
+export type EventWatch = components["schemas"]["EventWatchResponse"];
+type EventWatchBlocker = EventWatch["blockers"][number];
 
 export function fetchEventWatches(code: string): Promise<Response> {
   return fetch(`/api/agents/${code}/event-watches`, { cache: "no-store" });
@@ -47,7 +11,7 @@ export function fetchEventWatches(code: string): Promise<Response> {
 export function saveEventWatch(
   code: string,
   connectorId: string,
-  input: { enabled: boolean },
+  input: components["schemas"]["EventWatchRequest"],
 ): Promise<Response> {
   return fetch(`/api/agents/${code}/event-watches/${connectorId}`, {
     method: "PUT",

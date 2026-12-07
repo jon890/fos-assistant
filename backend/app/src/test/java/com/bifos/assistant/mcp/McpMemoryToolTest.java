@@ -196,6 +196,8 @@ class McpMemoryToolTest {
                 "task_delete",
                 "follow_up_list",
                 "follow_up_done",
+                "work_tree_list",
+                "work_tree_read",
                 "memory_forget",
                 "connector_attach",
                 "service_connect",

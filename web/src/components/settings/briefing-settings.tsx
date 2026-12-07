@@ -174,7 +174,7 @@ export function BriefingSettings() {
 function BriefingConnectorSettings({
   initialConnectors,
 }: {
-  initialConnectors: BriefingConnector[] | null;
+  initialConnectors: BriefingSetting["connectors"];
 }) {
   const [connectors, setConnectors] = useState(initialConnectors);
   const [savingConnectors, setSavingConnectors] = useState<string[]>([]);

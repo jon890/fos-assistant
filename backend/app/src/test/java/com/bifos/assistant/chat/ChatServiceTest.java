@@ -75,6 +75,8 @@ import com.bifos.assistant.skill.usage.domain.ExecutionSkillUse;
 import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
 import com.bifos.assistant.skill.usage.infra.ExecutionSkillUseRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.FinishedWorkFixture;
+import com.bifos.assistant.worktree.application.WorkTreeSection;
 import com.bifos.assistant.context.application.TurnDate;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
@@ -100,6 +102,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -117,9 +120,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionTemplate;
+import java.sql.Timestamp;
 
 @BackendIntegrationTest
 class ChatServiceTest {
+    /** 작업이 없는 사용자의 turn 전용 지시에 붙는 작업 보드 구역이다(work-tree 설계 「매 실행 구역(PR1)」). */
+    private static final String EMPTY_WORK = WorkTreeSection.TITLE + "\n\n" + WorkTreeSection.EMPTY;
 
     /** turn 을 열 때 낸 사건을 본다. 화면 넘기기 카드가 이 사건으로 닫힌다. */
     @Autowired
@@ -443,7 +449,7 @@ class ChatServiceTest {
             // Memory 가 없어도 묻는 형식 안내와 단계가 붙은 부탁의 안내는 늘 붙는다(맡길 일 설계 「시작 글과 비서의 지시」).
             assertThat(command.instructions())
                 .contains("GFM", "| --- | --- |")
-                .endsWith(AskFormat.GUIDE + "\n\n" + TaskStepsGuide.GUIDE + "\n\n"
+                .endsWith(AskFormat.GUIDE + "\n\n" + TaskStepsGuide.GUIDE + "\n\n" + EMPTY_WORK + "\n\n"
                     + new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line());
             // 새 대화도 Control Plane 이 정한 session 으로 첫 turn 을 보낸다.
             assertThat(command.sessionId()).startsWith("fos-");
@@ -494,7 +500,7 @@ class ChatServiceTest {
         ChatTurn turn = chat.send(dad, null, "저녁 메뉴", "dad");
 
         String instructions = stub().received().getFirst().instructions();
-        String turnOnly = "\n\n" + AskFormat.GUIDE + "\n\n" + TaskStepsGuide.GUIDE + "\n\n"
+        String turnOnly = "\n\n" + AskFormat.GUIDE + "\n\n" + TaskStepsGuide.GUIDE + "\n\n" + EMPTY_WORK + "\n\n"
             + new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line();
         assertThat(instructions).contains("국수는 맵지 않게 먹는다").endsWith(turnOnly);
         // 실행 기록은 공통 지침과 Memory를 세고, turn 전용 지침은 제외한다.
@@ -559,6 +565,55 @@ class ChatServiceTest {
         assertThat(executions.findById(second.executionId()).orElseThrow().instructionsHash())
             .isNotNull()
             .isEqualTo(executions.findById(first.executionId()).orElseThrow().instructionsHash());
+    }
+
+
+    @Test
+    @DisplayName("대화 turn 은 날짜 줄 바로 앞에 요청자의 열린 할 일을 바깥 글로 감싼 작업 보드 구역을 받고, 작업이 생겨도 실행 기록의 지문은 같다")
+    void sendsOpenWorkSectionBeforeDate() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        CurrentUser mom = member("mom@example.com", "mom");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        clock.set(Instant.parse("2026-11-18T03:00:00Z"));
+        try {
+            ChatTurn empty = chat.send(dad, freshRoom(dad), "진행 중인 거 있어?", "dad");
+            openFollowUp(dad, "병원 예약하기");
+            openFollowUp(mom, "엄마의 할 일");
+            ChatTurn withWork = chat.send(dad, freshRoom(dad), "진행 중인 거 있어?", "dad");
+
+            List<HermesRunCommand> received = stub().received();
+            assertThat(received.get(0).instructions()).contains(EMPTY_WORK);
+            String instructions = received.get(1).instructions();
+            assertThat(instructions)
+                .contains("# 지금 맡았거나 챙기는 일", "<external-data>", "- [대기] 병원 예약하기(할 일) key=follow-up:")
+                .doesNotContain("엄마의 할 일")
+                .endsWith("</external-data>\n\n오늘은 2026년 11월 18일 수요일이다(한국 시간).");
+            assertThat(executions.findById(withWork.executionId()).orElseThrow().instructionsHash())
+                .isEqualTo(executions.findById(empty.executionId()).orElseThrow().instructionsHash());
+        } finally {
+            jdbc.update("DELETE FROM follow_up");
+        }
+    }
+
+
+    @Test
+    @DisplayName("예약 작업 turn 도 작업 보드 구역을 받는다. 예약 작업도 일을 맡길 수 있어 같은 일을 두 번 맡기지 않게 한다")
+    void sendsOpenWorkSectionToScheduledTurn() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        ChatTurn turn = chat.send(dad, null, "안녕", "dad");
+
+        chat.runScheduledTurn(dad, turn.conversationId(), null, "예약 작업", "오늘 할 일을 정리해 줘", null, event -> {
+        });
+
+        assertThat(stub().received().getLast().instructions()).contains(TurnIntent.SCHEDULED_INSTRUCTION + "\n\n# 지금 맡았거나 챙기는 일");
+    }
+
+
+    private void openFollowUp(CurrentUser owner, String title) {
+        jdbc.update("INSERT INTO follow_up (public_id, user_id, title, title_key, waiting, status, open_marker, created_at, updated_at)"
+            + " VALUES (?, ?, ?, ?, FALSE, 'OPEN', 1, ?, ?)", FinishedWorkFixture.bytes(UUID.randomUUID()), owner.id(), title,
+            UUID.randomUUID().toString().replace("-", "") + UUID.randomUUID().toString().replace("-", ""), Timestamp.from(clock.instant()), Timestamp.from(clock.instant()));
     }
 
 

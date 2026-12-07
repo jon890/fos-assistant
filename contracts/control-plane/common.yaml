@@ -224,14 +224,26 @@ components:
       enum: [READY, EXECUTING, FINISHED, EXPIRED]
     FollowUpView:
       type: object
+      required:
+      - id
+      - title
+      - status
+      - dueAt
+      - waiting
+      - conversationId
+      - proposed
+      - createdAt
+      - acceptedAt
+      - closedAt
       properties:
         id:
           type: string
           format: uuid
         title:
           type: string
+          description: 모델이 쓴 글일 수 있어 평문으로 그린다
         status:
-          type: string
+          $ref: '#/components/schemas/FollowUpStatus'
         dueAt:
           type: string
           nullable: true
@@ -507,6 +519,14 @@ components:
           type: string
     PendingMessageView:
       type: object
+      required:
+      - id
+      - text
+      - createdAt
+      - messageId
+      - steering
+      - replyMessageId
+      - judgment
       properties:
         id:
           type: integer
@@ -520,12 +540,15 @@ components:
           type: integer
           nullable: true
           format: int64
+          description: 이미 대화에 보인 끼우기 말풍선의 번호다. 보통 글이면 null 이다
         steering:
           type: boolean
+          description: 끼우기 답을 기다리는 중이다. 이때는 취소할 수 없다
         replyMessageId:
           type: integer
           nullable: true
           format: int64
+          description: 지난 선택 카드에 한 답이면 그 카드를 담은 답 번호다
         judgment:
           $ref: '#/components/schemas/PendingJudgment'
     PendingJudgment:
@@ -542,8 +565,13 @@ components:
       - STOPPING
       - STOPPING_THEN_SEND
       - SEND_FIRST
+      - null
     PendingQueueView:
       type: object
+      description: 대기 줄에 글을 더한 응답은 그 글이 이미 줄에서 빠졌어도 added 에 담아 돌려준다
+      required:
+      - held
+      - items
       properties:
         held:
           type: boolean
@@ -1108,3 +1136,12 @@ components:
     SkillSource:
       type: string
       enum: [UPLOADED, CONNECTOR, HERMES]
+    FollowUpStatus:
+      type: string
+      description: 할 일의 현재 상태다
+      enum:
+      - PROPOSED
+      - OPEN
+      - DONE
+      - DROPPED
+      - REJECTED

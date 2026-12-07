@@ -21,6 +21,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -62,6 +63,18 @@ public class WorkTreeService {
     /** 요청자 본인의 대기와 진행 중 작업이다. */
     @Transactional(readOnly = true)
     public WorkTreeView of(CurrentUser user) {
+        return of(user, Set.of());
+    }
+
+
+    /**
+     * 요청자 본인의 대기와 진행 중 작업에서 그 실행이 묶인 맡긴 일 카드를 뺀 것이다. 비서의 결과 turn 이 전하는 일을 매 turn 구역에서 빼는 데 쓴다. 그 카드에 묶인 승인과
+     * 넘기기는 카드와 함께 빠지고 따로 작업이 되지 않는다(work-tree 설계 「한 사실은 모델 입력의 한 곳에서만」).
+     *
+     * @param excludedExecutionIds 뺄 카드의 실행 번호. 비어 있으면 빼지 않는다
+     */
+    @Transactional(readOnly = true)
+    public WorkTreeView of(CurrentUser user, Set<Long> excludedExecutionIds) {
         long started = System.nanoTime();
         Instant now = clock.instant();
         List<WaitingApproval> waiting = waitingApprovals.of(user.id());
@@ -99,12 +112,25 @@ public class WorkTreeService {
         Map<UUID, WaitingApproval> cardRows = waitingApprovals.rows(user.id(), cardRowIds).stream()
             .collect(Collectors.toMap(WaitingApproval::publicId, Function.identity()));
 
-        WorkTreeView view = new WorkTreeItems(roots, executions.attendedRoots(Set.copyOf(roots.values())), facts,
+        WorkTreeView built = new WorkTreeItems(roots, executions.attendedRoots(Set.copyOf(roots.values())), facts,
             room.map(found -> facts.get(found.id())).orElse(null), cardRows)
                 .build(cards, waiting, open, asks);
+        WorkTreeView view = without(built, cards.stream()
+            .filter(card -> !Collections.disjoint(card.executionIds(), excludedExecutionIds))
+            .map(FinishedTaskCard::key)
+            .collect(Collectors.toSet()));
         log.info("work tree built userId={} waiting={} running={} tookMs={}", user.id(), view.waiting().size(), view.running().size(),
             Duration.ofNanos(System.nanoTime() - started).toMillis());
         return view;
+    }
+
+
+    private static WorkTreeView without(WorkTreeView view, Set<String> keys) {
+        if (keys.isEmpty()) {
+            return view;
+        }
+        return new WorkTreeView(view.waiting().stream().filter(item -> !keys.contains(item.key())).toList(),
+            view.running().stream().filter(item -> !keys.contains(item.key())).toList());
     }
 
 

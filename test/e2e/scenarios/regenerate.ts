@@ -1,7 +1,7 @@
 /** 마지막 답을 판으로 쌓아 다시 생성하는 경로를 검사한다. */
 import { call, expect, expectStatus, history, step, type Response, type Scenario } from "../harness.ts";
 import { readEventStream } from "../../../web/src/lib/stream.ts";
-import { TASK_STEPS_GUIDE_HEADER, withoutTaskStepsGuide } from "../fake-hermes/scenario-fixtures.ts";
+import { OPEN_WORK_HEADER, TASK_STEPS_GUIDE_HEADER, withoutTaskStepsGuide } from "../fake-hermes/scenario-fixtures.ts";
 
 type ChatEvent = {
   type: string;
@@ -60,10 +60,11 @@ export const regenerateScenario: Scenario = {
     const regenerateLine = "사용자가 바로 앞 질문에 대한 답을 다시 받기를 원한다. 앞의 답을 되풀이하지 말고 새로 답한다.";
     const submitted = context.hermes.lastSubmittedInstructions() ?? "";
     expect(
-      // 사람이 보낸 turn 은 다시 생성 지시 뒤에 단계가 붙은 부탁의 안내가, 대화 실행은 끝에 오늘 날짜 줄이 한 줄 더 붙는다
+      // 사람이 보낸 turn 은 다시 생성 지시 뒤에 단계가 붙은 부탁의 안내가, 그 뒤에 작업 보드 구역이, 대화 실행은 끝에 오늘 날짜 줄이 한 줄 더 붙는다
       submitted.includes(`${regenerateLine}\n\n${TASK_STEPS_GUIDE_HEADER}`)
-        && withoutTaskStepsGuide(submitted).includes(`${regenerateLine}\n\n오늘은 `),
-      "다시 생성 안내 문구와 단계 안내, 오늘 날짜 줄을 Hermes instructions 끝에 붙이지 않았다",
+        && withoutTaskStepsGuide(submitted).includes(`${regenerateLine}\n\n${OPEN_WORK_HEADER}`)
+        && /\n\n오늘은 [^\n]+$/.test(submitted),
+      "다시 생성 안내 문구와 단계 안내, 작업 보드 구역, 오늘 날짜 줄을 Hermes instructions 끝에 차례로 붙이지 않았다",
     );
 
     const regeneratedHistory = await history<Message>(context, original.conversationId, context.tokens.dad, "다시 생성 뒤 메시지 조회");
