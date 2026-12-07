@@ -84,6 +84,7 @@ public class ChatTurnRunner {
     private final ChatTurnStopper chatTurnStopper;
     private final DelegationTargetsInstructions delegationTargets;
     private final WaitingAsksInstructions waitingAsks;
+    private final OpenWorksInput openWorks;
     private final AssistantNameInstructions assistantName;
     private final MentionInputs mentionInputs;
     private final RoomContext roomContext;
@@ -170,7 +171,7 @@ public class ChatTurnRunner {
             String lead = leadOf(roomLead(user, routed, intent), mentionInputs.lead(conversation, intent));
             // 중지한 답이 맡긴 하위 작업처럼 자동 turn 을 열지 않은 결과를 사용자가 보낸 turn 입력 앞에 넣는다(스펙 agent-team DECISION34)
             CarriedResults carried = deliveryInput.carriedInput(conversation.id(), intent);
-            lead = carried.prependTo(lead);
+            lead = openWorks.prependTo(carried.prependTo(lead), user, conversation.id(), intent);
             Long questionId = chatTurnRouting.saveQuestion(user, conversation, text, attachmentIds, routed.reply(), intent, onEvent);
             // 폴더를 만들기 전에 잡는다. 이 시각 뒤에 바뀐 HTML 이 이 turn 의 결과물이다.
             Instant startedAt = clock.instant();
@@ -200,7 +201,8 @@ public class ChatTurnRunner {
             if (!proactiveCheck) {
                 context = delegationTargets.appendTo(context, user, routed.agent().id());
                 // 답을 기다리는 맡은 에이전트의 질문이 있으면 입력창 글이 그 답인지 비서가 판단하게 한다(delegated-ask 스펙 DECISION12)
-                context = waitingAsks.appendTo(context, user.id(), conversation.id());
+                // 답 중 글 판단이 켜진 사용자는 이 질문을 입력 앞의 맡긴 일 구역에서 받는다(mid-turn-message 설계 DECISION10)
+                context = openWorks.replacesWaitingAsks(user) ? context : waitingAsks.appendTo(context, user.id(), conversation.id());
             } else if (intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().delegates()) {
                 context = delegationTargets.appendTo(context, user, routed.agent().id(), proactive.check().delegateCodes());
             }
