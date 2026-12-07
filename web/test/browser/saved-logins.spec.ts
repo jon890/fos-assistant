@@ -101,6 +101,8 @@ async function fakeRoutes(page: Page, state: FakeSavedLogins) {
           },
         ],
       });
+    } else if (request.method() === "DELETE") {
+      found.cookieClearPending = false;
     }
     return json(route, state);
   });
@@ -210,6 +212,53 @@ test("로그인 중이라 지우기를 거절하면 이유를 보여 주고 목�
   await expect(section.getByRole("alert")).toHaveText("지금은 끊을 수 없어요. 잠시 뒤 다시 해 주세요.");
   await expect(section.getByTestId("saved-login")).toContainText("원티드");
   await expect(section.getByTestId("deleted-saved-login")).toHaveCount(0);
+});
+
+test("삭제 대기 중인 쿠키는 화면을 다시 열어도 지울 수 있고 완료하면 안내가 사라진다", async ({
+  page,
+}) => {
+  await fakeRoutes(page, {
+    available: true,
+    items: [],
+    deleted: [
+      {
+        site: "wanted.jobs",
+        siteName: "원티드",
+        enabled: true,
+        cookieClearPending: true,
+        history: [
+          {
+            day: "2026-12-01",
+            kind: "DELETED",
+            result: null,
+            count: 1,
+            lastAt: "2026-12-01T01:00:00Z",
+          },
+        ],
+      },
+    ],
+  });
+  await page.goto("/browser");
+  const section = page.getByRole("region", { name: "저장한 로그인" });
+  const deleted = section.getByTestId("deleted-saved-login");
+  await expect(deleted).toContainText(
+    "이 사이트의 쿠키 삭제가 남았어요. 브라우저를 켜면 먼저 지워요.",
+  );
+  await deleted.getByRole("button", { name: "원티드 쿠키 다시 지우기" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(
+    dialog.getByRole("heading", { name: "원티드 쿠키를 다시 지울까요?" }),
+  ).toBeVisible();
+  await clickAndWaitForResponse(
+    page,
+    dialog.getByRole("button", { name: "지우기" }),
+    "DELETE",
+    /^\/api\/browser\/saved-logins\/wanted\.jobs$/,
+  );
+  await expect(
+    deleted.getByRole("button", { name: "원티드 쿠키 다시 지우기" }),
+  ).toHaveCount(0);
+  await expect(deleted).not.toContainText("이 사이트의 쿠키 삭제가 남았어요");
 });
 
 test("기능이 꺼졌거나 key 를 쓸 수 없으면 안내를 보이고 목록은 그대로 보인다", async ({

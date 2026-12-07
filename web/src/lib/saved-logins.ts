@@ -47,6 +47,8 @@ export type DeletedSavedLogin = {
   siteName: string;
   enabled: boolean;
   history: SavedLoginHistory[];
+  /** 브라우저 쿠키 삭제가 아직 끝나지 않았는가. 참이면 다시 지우기를 보인다. */
+  cookieClearPending?: boolean;
 };
 
 export type SavedLoginList = {
