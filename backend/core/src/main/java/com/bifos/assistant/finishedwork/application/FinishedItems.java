@@ -2,7 +2,7 @@ package com.bifos.assistant.finishedwork.application;
 
 import com.bifos.assistant.chat.conversation.application.dto.ConversationFact;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
-import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.approval.application.dto.FinishedApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.handoff.application.dto.FinishedTaskCard;
@@ -45,6 +45,7 @@ final class FinishedItems {
 
     private final ZoneId zone;
     private final Instant from;
+    private final Instant to;
     private final Map<Long, Long> roots;
     private final Set<Long> attendedRoots;
     private final Map<Long, ConversationFact> conversations;
@@ -57,10 +58,11 @@ final class FinishedItems {
      * @param attendedRoots 사람이 있는 루트 번호
      * @param results 끝난 맡긴 일 카드 열쇠마다 결과 답 본문
      */
-    FinishedItems(ZoneId zone, Instant from, Map<Long, Long> roots, Set<Long> attendedRoots, Map<Long, ConversationFact> conversations,
+    FinishedItems(ZoneId zone, Instant from, Instant to, Map<Long, Long> roots, Set<Long> attendedRoots, Map<Long, ConversationFact> conversations,
         Map<UUID, ConversationFact> conversationsByPublicId, Map<String, String> results) {
         this.zone = zone;
         this.from = from;
+        this.to = to;
         // 대화 없는 줄은 null 열쇠로 찾는다. 불변 맵은 null 열쇠를 받지 않아 옮겨 담는다.
         this.roots = new HashMap<>(roots);
         this.attendedRoots = attendedRoots;
@@ -84,12 +86,13 @@ final class FinishedItems {
         for (FinishedApproval approval : approvals) {
             FinishedTaskCard card = cardOfAction.get(approval.publicId());
             if (card == null || !attended(card)) {
-                if (!approval.executedAt().isBefore(from)) {
+                if (!approval.endedAt().isBefore(from)) {
                     standalone.add(approval);
                 }
-            } else if (shown(card)) {
+            } else if (shown(card) && approval.executed()) {
+                // 카드 안의 그만둔 승인과 실행하지 못한 승인은 그 카드의 상태(그만둠, 확인 전 대기)에 든다
                 lines.computeIfAbsent(card.key(), key -> new ArrayList<>()).add(new FinishedLine(FinishedKind.APPROVAL, approval.title(),
-                    approval.pluginName(), stateOf(approval.status()), approval.executedAt()));
+                    approval.pluginName(), stateOf(approval), approval.endedAt()));
             }
         }
         for (SettledWorkLog write : writes) {
@@ -115,8 +118,10 @@ final class FinishedItems {
     }
 
 
+    /** 범위 안에 끝났고 사람이 있으며, 사람이 확인하지 않은 실행하지 못한 승인이 남지 않은 카드다. 남았으면 보드의 대기 열에 있다. */
     private boolean shown(FinishedTaskCard card) {
-        return card.finishedAt() != null && !card.finishedAt().isBefore(from) && attended(card);
+        return card.finishedAt() != null && !card.finishedAt().isBefore(from) && card.finishedAt().isBefore(to) && attended(card)
+            && !card.pendingRefusal();
     }
 
 
@@ -159,27 +164,32 @@ final class FinishedItems {
 
 
     private FinishedItem approval(FinishedApproval approval) {
-        FinishedState state = stateOf(approval.status());
+        FinishedState state = stateOf(approval);
         String notice = state != FinishedState.UNKNOWN ? null
             : approval.contentDraft() ? FinishedDetail.CONTENT_DRAFT_NOTICE : FinishedDetail.ACTION_NOTICE;
-        return item("approval:" + approval.publicId(), FinishedKind.APPROVAL, state, approval.executedAt(), approval.title(), null,
-            FinishedDetail.approval(approval.pluginName(), notice, List.of()),
+        return item("approval:" + approval.publicId(), FinishedKind.APPROVAL, state, approval.endedAt(), approval.title(), null,
+            FinishedDetail.approval(approval.pluginName(), notice, refusalOf(approval), List.of()),
             place(conversations.get(approval.conversationId()), approval.originExecutionId()));
     }
 
 
-    /** 같은 답, 같은 플러그인, 같은 도구의 승인 둘 이상이다(todo-screen 스펙 DECISION22). */
+    /**
+     * 같은 답, 같은 플러그인, 같은 도구의 승인 둘 이상이다(todo-screen 스펙 DECISION22). 열쇠는 묶음에서 가장 먼저 만든 줄(가장 작은 번호)의 공개 번호라
+     * 보드의 대기 묶음과 같다(work-tree 설계 「작업 하나의 모양」).
+     */
     private FinishedItem approvals(List<FinishedApproval> group) {
-        FinishedApproval first = group.getFirst();
-        List<FinishedState> states = group.stream().map(approval -> stateOf(approval.status())).toList();
+        FinishedApproval first = group.stream().min(Comparator.comparing(FinishedApproval::rowId)).orElseThrow();
+        List<FinishedState> states = group.stream().map(FinishedItems::stateOf).toList();
         FinishedState state = states.contains(FinishedState.FAILED) ? FinishedState.FAILED
-            : states.contains(FinishedState.UNKNOWN) ? FinishedState.UNKNOWN : FinishedState.DONE;
-        Instant finishedAt = group.stream().map(FinishedApproval::executedAt).max(Comparator.naturalOrder()).orElseThrow();
+            : states.contains(FinishedState.UNKNOWN) ? FinishedState.UNKNOWN
+                : states.contains(FinishedState.DROPPED) ? FinishedState.DROPPED : FinishedState.DONE;
+        Instant finishedAt = group.stream().map(FinishedApproval::endedAt).max(Comparator.naturalOrder()).orElseThrow();
         List<FinishedMember> members = group.stream()
-            .map(approval -> new FinishedMember(approval.publicId(), stateOf(approval.status()), approval.label()))
+            .map(approval -> new FinishedMember(approval.publicId(), stateOf(approval), approval.label()))
             .toList();
         return item("approvals:" + first.publicId(), FinishedKind.APPROVAL, state, finishedAt, first.title(), null,
-            FinishedDetail.approval(first.pluginName(), state == FinishedState.UNKNOWN ? FinishedDetail.ACTION_NOTICE : null, members),
+            FinishedDetail.approval(first.pluginName(), state == FinishedState.UNKNOWN ? FinishedDetail.ACTION_NOTICE : null,
+                refusalOf(first), members),
             place(conversations.get(first.conversationId()), first.originExecutionId()));
     }
 
@@ -192,8 +202,9 @@ final class FinishedItems {
 
 
     /**
-     * 실행 순으로 받은 승인을 묶는다. 원고 저장, 금융과 구매, 도구 이름 없는 줄은 대화의 묶음 카드에서도 한 장씩이라 한 줄씩이다(웹
-     * {@code approval-grouping.ts}). 금융 요약은 위험도 {@code FINANCIAL} 인 줄에만 붙으므로 위험도로 같은 줄을 뺀다.
+     * 끝난 순으로 받은 승인을 묶는다. 원고 저장, 금융과 구매, 도구 이름 없는 줄은 대화의 묶음 카드에서도 한 장씩이라 한 줄씩이다(웹
+     * {@code approval-grouping.ts}). 금융 요약은 위험도 {@code FINANCIAL} 인 줄에만 붙으므로 위험도로 같은 줄을 뺀다. 실행한 줄, 그만둔 줄, 실행하지 못한
+     * 줄은 한 묶음에 섞지 않는다(work-tree 설계 「실행하지 못한 승인」 끝 문단).
      */
     private List<List<FinishedApproval>> groups(List<FinishedApproval> approvals) {
         Map<String, List<FinishedApproval>> grouped = new LinkedHashMap<>();
@@ -202,7 +213,7 @@ final class FinishedItems {
                 || approval.risk() == ToolRisk.PURCHASE;
             String key = single ? approval.publicId().toString()
                 : roots.getOrDefault(approval.originExecutionId(), approval.originExecutionId()) + "\u0000" + approval.connectorId()
-                    + "\u0000" + approval.toolName();
+                    + "\u0000" + approval.toolName() + "\u0000" + outcomeOf(approval);
             grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(approval);
         }
         return List.copyOf(grouped.values());
@@ -226,11 +237,34 @@ final class FinishedItems {
     }
 
 
-    private static FinishedState stateOf(ActionStatus status) {
-        return switch (status) {
+    /**
+     * 승인 줄의 상태 표시다. 사람이 그만뒀거나 기한이 지났거나 맡긴 일을 그만둬 닫힌 줄은 그만둠, 실행하지 못한 줄은 실패다(work-tree 설계 「끝난 승인 줄의
+     * 자리」).
+     */
+    private static FinishedState stateOf(FinishedApproval approval) {
+        if (ConnectorAction.unexecuted(approval.status(), approval.errorCode())) {
+            return FinishedState.FAILED;
+        }
+        return switch (approval.status()) {
             case SUCCEEDED -> FinishedState.DONE;
             case FAILED -> FinishedState.FAILED;
+            case REJECTED, EXPIRED -> FinishedState.DROPPED;
             default -> FinishedState.UNKNOWN;
         };
+    }
+
+
+    /** 묶음을 나누는 결과 갈래다. 실행한 줄, 그만둔 줄, 실행하지 못한 줄이다. */
+    private static String outcomeOf(FinishedApproval approval) {
+        if (approval.executed()) {
+            return "executed";
+        }
+        return ConnectorAction.unexecuted(approval.status(), approval.errorCode()) ? "unexecuted" : "dropped";
+    }
+
+
+    /** 실행하지 못한 줄의 까닭 코드다. 화면이 까닭 글로 바꾼다. 그 밖은 null 이다. */
+    private static String refusalOf(FinishedApproval approval) {
+        return ConnectorAction.unexecuted(approval.status(), approval.errorCode()) ? approval.errorCode() : null;
     }
 }

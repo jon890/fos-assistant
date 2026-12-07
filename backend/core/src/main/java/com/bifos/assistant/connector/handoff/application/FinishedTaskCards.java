@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.conversation.application.ConversationFacts;
 import com.bifos.assistant.chat.conversation.application.dto.ConversationFact;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.handoff.application.dto.FinishedTaskCard;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
@@ -54,14 +55,16 @@ public class FinishedTaskCards {
 
 
     /**
-     * 후보 대화의 카드를 끝나지 않은 것까지 모두 준다.
+     * 후보 대화의 카드를 끝나지 않은 것까지 모두 준다. 범위 끝 뒤에 시작한 실행의 대화는 더 읽지 않는다.
      *
      * @param from 완료한 일 범위의 첫 순간
-     * @param moreConversations 함께 볼 대화. 그 기간에 실행한 승인 줄의 대화를 넘긴다
+     * @param to 완료한 일 범위의 끝 순간(들지 않음)
+     * @param moreConversations 함께 볼 대화. 그 기간에 끝난 승인 줄의 대화를 넘긴다
      */
     @Transactional(readOnly = true)
-    public List<FinishedTaskCard> since(CurrentUser user, Instant from, Collection<Long> moreConversations) {
-        Set<Long> candidates = new LinkedHashSet<>(executions.findConversationIdsStartedSince(user.id(), from.minus(STARTED_WINDOW)));
+    public List<FinishedTaskCard> between(CurrentUser user, Instant from, Instant to, Collection<Long> moreConversations) {
+        Set<Long> candidates = new LinkedHashSet<>(
+            executions.findConversationIdsStartedBetween(user.id(), from.minus(STARTED_WINDOW), to));
         moreConversations.stream().filter(Objects::nonNull).forEach(candidates::add);
         Map<Long, ConversationFact> facts = conversations.of(user.id(), candidates);
         List<FinishedTaskCard> found = new ArrayList<>();
@@ -95,7 +98,8 @@ public class FinishedTaskCards {
                 bundle.members().stream().map(AgentExecution::finishedAt),
                 bundle.rows().stream().map(TaskActionRow::closedAt),
                 bundle.rows().stream().map(TaskActionRow::executedAt),
-                bundle.rows().stream().map(TaskActionRow::decidedAt))
+                bundle.rows().stream().map(TaskActionRow::decidedAt),
+                acknowledgedRefusals(bundle))
                 .flatMap(times -> times)
                 .filter(Objects::nonNull)
                 .max(Comparator.naturalOrder())
@@ -103,7 +107,7 @@ public class FinishedTaskCards {
             : null;
         return new FinishedTaskCard("task:" + view.taskId(), view.taskId(), null, conversationId, view.state(), view.agent(), finishedAt,
             view.taskId(), view.answerExecutionId(), view.anchorMessageId(), view.resultExecutionId(), view.resultMessageId(),
-            view.state() == TaskCardState.FAILED ? errorOf(bundle) : null, ids(bundle), approvals(bundle));
+            view.state() == TaskCardState.FAILED ? errorOf(bundle) : null, ids(bundle), approvals(bundle), pendingRefusal(bundle));
     }
 
 
@@ -117,12 +121,33 @@ public class FinishedTaskCards {
             } else if (line != null) {
                 finishedAt = line.workStoppedAt() != null ? line.workStoppedAt() : line.workFinishedAt();
             }
+            // 실행하지 못한 승인을 사람이 확인했으면 그 확인까지 끝난 뒤다(work-tree 설계 「맡긴 일 카드 안의 실행하지 못한 승인」)
+            Instant base = finishedAt;
+            finishedAt = acknowledgedRefusals(bundle).filter(Objects::nonNull)
+                .filter(at -> base == null || at.isAfter(base))
+                .max(Comparator.naturalOrder())
+                .orElse(base);
         }
         // 실행 전에 그만두거나 시작하지 못하고 끝난 일은 하위 작업 실행이 없다. 그때는 일을 맡긴 실행으로 사람이 있는 일인지 본다.
         Long anchor = !bundle.members().isEmpty() ? bundle.members().getFirst().id() : line == null ? null : line.originExecutionId();
         return new FinishedTaskCard("work:" + view.workId(), null, view.workId(), conversationId, view.state(), view.agent(), finishedAt,
             anchor, view.answerExecutionId(), view.anchorMessageId(), view.resultExecutionId(), view.resultMessageId(), null, ids(bundle),
-            approvals(bundle));
+            approvals(bundle), pendingRefusal(bundle));
+    }
+
+
+    /** 카드 안의 실행하지 못한 승인을 사람이 확인한 시각이다. */
+    private static Stream<Instant> acknowledgedRefusals(TaskCardBundle bundle) {
+        return bundle.rows().stream()
+            .filter(row -> ConnectorAction.unexecuted(row.status(), row.errorCode()))
+            .map(TaskActionRow::acknowledgedAt);
+    }
+
+
+    /** 카드 안에 사람이 아직 확인하지 않은 실행하지 못한 승인이 남았는가. 남았으면 끝난 카드도 사람 차례라 완료한 일에 없다. */
+    private static boolean pendingRefusal(TaskCardBundle bundle) {
+        return bundle.rows().stream()
+            .anyMatch(row -> ConnectorAction.unexecuted(row.status(), row.errorCode()) && row.acknowledgedAt() == null);
     }
 
 

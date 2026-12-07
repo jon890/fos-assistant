@@ -1,6 +1,7 @@
 package com.bifos.assistant.finishedwork;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -15,6 +16,8 @@ import com.bifos.assistant.finishedwork.application.dto.FinishedWorkView;
 import com.bifos.assistant.finishedwork.domain.type.FinishedKind;
 import com.bifos.assistant.finishedwork.domain.type.FinishedState;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FinishedWorkFixture;
 import com.bifos.assistant.testsupport.TestClock;
@@ -22,6 +25,8 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Map;
@@ -33,10 +38,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 최근 7일의 완료한 일(docs/features/chat/todo-screen/spec.md 의 REQ3, REQ4, REQ5 서버 부분). 시계는 한국 시각 12월 4일 정오다.
+ * 7일 범위의 완료한 일(docs/features/chat/todo-screen/spec.md 의 REQ3, REQ4, REQ5 서버 부분, docs/features/agent/work-tree/spec.md 의 REQ7,
+ * REQ10 서버 부분). 시계는 한국 시각 12월 4일 정오다.
  */
 @BackendIntegrationTest
 class FinishedWorkServiceTest {
@@ -96,7 +103,7 @@ class FinishedWorkServiceTest {
         UUID inside = fixture.followUp(owner, null, null, "범위 첫 순간", "DONE", FROM);
         fixture.followUp(owner, null, null, "범위 앞", "DONE", FROM.minusSeconds(60));
 
-        FinishedWorkView view = service.list(owner);
+        FinishedWorkView view = service.list(owner, null);
 
         assertThat(view.today()).isEqualTo(LocalDate.parse("2026-12-04"));
         assertThat(view.from()).isEqualTo(LocalDate.parse("2026-11-28"));
@@ -120,13 +127,15 @@ class FinishedWorkServiceTest {
         UUID sent = fixture.action(answer, "gmail", "send_mail", "WRITE", "SUCCEEDED", t.plusSeconds(290), t.plusSeconds(300));
         UUID failedAction = fixture.action(answer, "notion", "write_page", "WRITE", "FAILED", t.plusSeconds(300), t.plusSeconds(310));
         UUID unknownAction = fixture.action(answer, "calendar", "add_event", "WRITE", "UNKNOWN", t.plusSeconds(310), t.plusSeconds(320));
+        // 결과 모름은 주인이 확인해야 완료한 일에 든다(work-tree 설계 「대기와 완료의 경계」)
+        fixture.acknowledge(unknownAction, t.plusSeconds(320));
         UUID wrote = fixture.workLog(answer, room.publicId(), "SEND", "hook:a", "Gmail 에서 메일 보내기를 했다", "DONE", t.plusSeconds(400));
         UUID wroteFailed = fixture.workLog(answer, room.publicId(), "WRITE", "hook:b", "Notion 에 쓰기를 했다", "FAILED", t.plusSeconds(410));
         UUID wroteUnknown = fixture.workLog(answer, room.publicId(), "BROWSER", "hook:c", "화면을 눌렀다", "UNKNOWN", t.plusSeconds(420));
 
-        Map<String, FinishedItem> items = byKey(service.list(owner));
+        Map<String, FinishedItem> items = byKey(service.list(owner, null));
 
-        assertThat(service.list(owner).items()).extracting(FinishedItem::key).containsExactly(
+        assertThat(service.list(owner, null).items()).extracting(FinishedItem::key).containsExactly(
             "log:" + wroteUnknown, "log:" + wroteFailed, "log:" + wrote, "approval:" + unknownAction, "approval:" + failedAction,
             "approval:" + sent, "follow-up:" + dropped, "follow-up:" + kept, "task:" + stopped.id(), "task:" + failed.id(),
             "task:" + done.id());
@@ -161,7 +170,7 @@ class FinishedWorkServiceTest {
 
 
     @Test
-    @DisplayName("예약 작업 아래 쓰기와 카드, 점검 대화의 쓰기, 셸과 비밀값, 확인 중, 거절과 만료, 받기 전 제안은 없다. 예약 작업 카드 안에서 사람이 승인한 줄은 승인한 일이다")
+    @DisplayName("예약 작업 아래 쓰기와 카드, 점검 대화의 쓰기, 셸과 비밀값, 확인 중, 기다리는 승인, 받기 전 제안은 없다. 예약 작업 카드 안에서 사람이 승인한 줄은 승인한 일이다")
     void excluded() {
         Instant t = FROM.plusSeconds(2 * 86400);
         AgentExecution scheduled = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
@@ -179,11 +188,10 @@ class FinishedWorkServiceTest {
         fixture.workLog(answer, room.publicId(), "SHELL", "hook:x1", "셸", "DONE", t.plusSeconds(210));
         fixture.workLog(answer, room.publicId(), "SECRET", "hook:x2", "비밀값", "DONE", t.plusSeconds(210));
         fixture.workLog(answer, room.publicId(), "WRITE", "hook:x3", "확인 중", null, null);
-        fixture.action(answer, "gmail", "send_mail", "WRITE", "REJECTED", t.plusSeconds(220), null);
-        fixture.action(answer, "gmail", "send_mail", "WRITE", "EXPIRED", null, null);
+        fixture.action(answer, "gmail", "send_mail", "WRITE", "PENDING", null, null);
         fixture.followUp(owner, room, answer, "받기 전 제안", "PROPOSED", null);
 
-        assertThat(service.list(owner).items()).extracting(FinishedItem::key).containsExactly("approval:" + approvedByPerson);
+        assertThat(service.list(owner, null).items()).extracting(FinishedItem::key).containsExactly("approval:" + approvedByPerson);
     }
 
 
@@ -198,7 +206,7 @@ class FinishedWorkServiceTest {
         UUID second = fixture.action(answer, "gmail", "send_mail", "WRITE", "FAILED", t.plusSeconds(25), t.plusSeconds(30));
         UUID other = fixture.action(answer, "gmail", "archive_mail", "WRITE", "SUCCEEDED", t.plusSeconds(35), t.plusSeconds(40));
 
-        FinishedWorkView view = service.list(owner);
+        FinishedWorkView view = service.list(owner, null);
 
         assertThat(view.items()).extracting(FinishedItem::key).containsExactly("approval:" + other, "approvals:" + first);
         FinishedItem group = byKey(view).get("approvals:" + first);
@@ -221,7 +229,7 @@ class FinishedWorkServiceTest {
         AgentExecution running = fixture.delegation(answer, agent, t.plusSeconds(2), null, ExecutionStatus.RUNNING);
         fixture.workLog(running, room.publicId(), "WRITE", "hook:in2", "진행 중에 썼다", "DONE", t.plusSeconds(60));
 
-        FinishedWorkView view = service.list(owner);
+        FinishedWorkView view = service.list(owner, null);
 
         assertThat(view.items()).extracting(FinishedItem::key).containsExactly("task:" + finished.id());
         assertThat(view.items().getFirst().detail().lines())
@@ -243,7 +251,7 @@ class FinishedWorkServiceTest {
         fixture.action(delegated, "notion", "write_page", "WRITE", "SUCCEEDED", before.plusSeconds(100), before.plusSeconds(120));
         fixture.workLog(answer, room.publicId(), "SEND", "hook:old", "범위 앞에 보냈다", "DONE", before.plusSeconds(4));
 
-        FinishedWorkView view = service.list(owner);
+        FinishedWorkView view = service.list(owner, null);
 
         assertThat(view.items()).extracting(FinishedItem::key).containsExactly("task:" + delegated.id());
         assertThat(view.items().getFirst().detail().lines()).extracting(FinishedLine::kind)
@@ -261,7 +269,7 @@ class FinishedWorkServiceTest {
         UUID write = fixture.workLog(resultTurn, room.publicId(), "SEND", "hook:r1", "Gmail 에서 메일 보내기를 했다", "DONE",
             t.plusSeconds(120));
 
-        assertThat(service.list(owner).items()).extracting(FinishedItem::key)
+        assertThat(service.list(owner, null).items()).extracting(FinishedItem::key)
             .containsExactly("log:" + write, "task:" + delegated.id());
     }
 
@@ -284,10 +292,153 @@ class FinishedWorkServiceTest {
         fixture.action(foreignAnswer, "gmail", "send_mail", "WRITE", "SUCCEEDED", t.plusSeconds(20), t.plusSeconds(30));
         fixture.workLog(foreignAnswer, foreign.publicId(), "SEND", "hook:f1", "남이 보냈다", "DONE", t.plusSeconds(40));
 
-        FinishedWorkView view = service.list(owner);
+        FinishedWorkView view = service.list(owner, null);
 
         assertThat(view.items()).extracting(FinishedItem::key).containsExactly("log:" + write, "follow-up:" + followUp);
         assertThat(view.items()).allSatisfy(item -> assertThat(item.chat()).isNull());
+    }
+
+
+    @Test
+    @DisplayName("사람이 거절한 승인과 만료 승인은 그만둠, 확인한 실행하지 못한 승인은 까닭 코드를 가진 실패이고 확인 전 줄, 새 카드가 닫은 줄, 원고 바뀜, 확인하지 않은 결과 모름은 없다")
+    void endedApprovals() {
+        Instant t = FROM.plusSeconds(86400);
+        AgentExecution answer = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
+        UUID declined = fixture.action(answer, "gmail", "send_mail", "WRITE", "REJECTED", t.plusSeconds(10), null);
+        UUID expired = fixture.action(answer, "notion", "write_page", "WRITE", "EXPIRED", t.plusSeconds(20), null);
+        UUID policy = fixture.action(answer, "calendar", "add_event", "WRITE", "REJECTED", t.plusSeconds(30), null);
+        fixture.refuse(policy, "policy_denied", t.plusSeconds(40));
+        UUID waiting = fixture.action(answer, "drive", "upload", "WRITE", "REJECTED", t.plusSeconds(30), null);
+        fixture.refuse(waiting, "hidden_args", null);
+        UUID replaced = fixture.action(answer, "drive", "rename", "WRITE", "REJECTED", t.plusSeconds(30), null);
+        fixture.refuse(replaced, "replaced", null);
+        UUID stale = fixture.action(answer, "blog", "save", "WRITE", "REJECTED", t.plusSeconds(30), null);
+        fixture.refuse(stale, "draft_stale", null);
+        fixture.action(answer, "bank", "transfer", "WRITE", "UNKNOWN", t.plusSeconds(30), t.plusSeconds(35));
+
+        Map<String, FinishedItem> items = byKey(service.list(owner, null));
+
+        assertThat(items.keySet()).containsExactlyInAnyOrder("approval:" + declined, "approval:" + expired, "approval:" + policy);
+        assertState(items.get("approval:" + declined), FinishedKind.APPROVAL, FinishedState.DROPPED);
+        assertThat(items.get("approval:" + declined).finishedAt()).isEqualTo(t.plusSeconds(10));
+        assertState(items.get("approval:" + expired), FinishedKind.APPROVAL, FinishedState.DROPPED);
+        assertState(items.get("approval:" + policy), FinishedKind.APPROVAL, FinishedState.FAILED);
+        assertThat(items.get("approval:" + policy).detail().errorCode()).isEqualTo("policy_denied");
+        assertThat(items.get("approval:" + policy).finishedAt()).isEqualTo(t.plusSeconds(40));
+        assertThat(items.get("approval:" + declined).detail().errorCode()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("같은 답의 같은 도구라도 실행한 줄, 그만둔 줄, 실행하지 못한 줄은 따로 묶고 묶음 열쇠는 가장 먼저 만든 줄의 공개 번호다")
+    void approvalGroupsByOutcome() {
+        Instant t = FROM.plusSeconds(2 * 86400);
+        AgentExecution answer = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
+        UUID firstMade = fixture.action(answer, "gmail", "send_mail", "WRITE", "SUCCEEDED", t.plusSeconds(10), t.plusSeconds(50));
+        UUID secondMade = fixture.action(answer, "gmail", "send_mail", "WRITE", "SUCCEEDED", t.plusSeconds(20), t.plusSeconds(30));
+        UUID declinedA = fixture.action(answer, "gmail", "send_mail", "WRITE", "REJECTED", t.plusSeconds(60), null);
+        fixture.action(answer, "gmail", "send_mail", "WRITE", "REJECTED", t.plusSeconds(70), null);
+        UUID refused = fixture.action(answer, "gmail", "send_mail", "WRITE", "REJECTED", t.plusSeconds(80), null);
+        fixture.refuse(refused, "not_executable", t.plusSeconds(90));
+
+        Map<String, FinishedItem> items = byKey(service.list(owner, null));
+
+        assertThat(items.keySet()).containsExactlyInAnyOrder("approvals:" + firstMade, "approvals:" + declinedA, "approval:" + refused);
+        assertThat(items.get("approvals:" + firstMade).detail().members()).extracting(member -> member.actionId())
+            .containsExactly(secondMade, firstMade);
+        assertThat(items.get("approvals:" + firstMade).state()).isEqualTo(FinishedState.DONE);
+        assertThat(items.get("approvals:" + declinedA).state()).isEqualTo(FinishedState.DROPPED);
+        assertThat(items.get("approval:" + refused).state()).isEqualTo(FinishedState.FAILED);
+    }
+
+
+    @Test
+    @DisplayName("before 를 주면 그 날 앞 7일이다. 12월 1일이면 11월 24일 0시는 들고 12월 1일 0시는 빠지며 to 는 11월 30일이다")
+    void beforeRange() {
+        Instant first = Instant.parse("2026-11-23T15:00:00Z");
+        Instant end = Instant.parse("2026-11-30T15:00:00Z");
+        UUID inside = fixture.followUp(owner, null, null, "범위 첫 순간", "DONE", first);
+        UUID last = fixture.followUp(owner, null, null, "범위 끝 바로 앞", "DONE", end.minusSeconds(60));
+        fixture.followUp(owner, null, null, "범위 끝 순간", "DONE", end);
+        fixture.followUp(owner, null, null, "범위 앞", "DONE", first.minusSeconds(60));
+
+        FinishedWorkView view = service.list(owner, LocalDate.parse("2026-12-01"));
+
+        assertThat(view.today()).isEqualTo(LocalDate.parse("2026-12-04"));
+        assertThat(view.from()).isEqualTo(LocalDate.parse("2026-11-24"));
+        assertThat(view.to()).isEqualTo(LocalDate.parse("2026-11-30"));
+        assertThat(view.items()).extracting(FinishedItem::key).containsExactly("follow-up:" + last, "follow-up:" + inside);
+    }
+
+
+    @Test
+    @DisplayName("인자가 없으면 to 는 오늘이고, 가장 이른 실행이나 할 일이 범위 첫 순간보다 앞일 때만 earlier 가 참이며, before 가 오늘이면 어제까지이고 오늘 뒤 before 는 VALIDATION_FAILED 다")
+    void earlierAndValidation() {
+        FinishedWorkView fresh = service.list(owner, null);
+        assertThat(fresh.to()).isEqualTo(LocalDate.parse("2026-12-04"));
+        assertThat(fresh.earlier()).isFalse();
+        assertThat(service.list(owner, LocalDate.parse("2026-12-04")).to()).isEqualTo(LocalDate.parse("2026-12-03"));
+
+        fixture.root(owner, agent, room, FROM.minusSeconds(1), FROM, ExecutionStatus.SUCCEEDED);
+
+        assertThat(service.list(owner, null).earlier()).isTrue();
+        assertThatThrownBy(() -> service.list(owner, LocalDate.parse("2026-12-05")))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+    }
+
+
+    @Test
+    @DisplayName("끝난 맡긴 일 안에 확인하지 않은 실행하지 못한 승인이 남으면 줄이 없고, 확인하면 확인 시각에 끝난 줄로 나온다")
+    void taskWithPendingRefusal() {
+        Instant t = FROM.plusSeconds(3 * 86400);
+        AgentExecution answer = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
+        AgentExecution delegated = fixture.delegation(answer, agent, t.plusSeconds(1), t.plusSeconds(100), ExecutionStatus.SUCCEEDED);
+        UUID refused = fixture.action(delegated, "gmail", "send_mail", "WRITE", "REJECTED", t.plusSeconds(50), null);
+        fixture.refuse(refused, "connection_changed", null);
+
+        assertThat(service.list(owner, null).items()).isEmpty();
+
+        fixture.refuse(refused, "connection_changed", t.plusSeconds(500));
+
+        assertThat(service.list(owner, null).items()).singleElement().satisfies(item -> {
+            assertThat(item.key()).isEqualTo("task:" + delegated.id());
+            assertThat(item.finishedAt()).isEqualTo(t.plusSeconds(500));
+        });
+    }
+
+
+    @Test
+    @DisplayName("옛 줄 마이그레이션 뒤 옛 실행하지 못한 승인은 대기에도 완료에도 없고, 옛 결과 모름은 실행 시각에 확인한 결과 모름으로 나온다")
+    void oldRowsMigration() throws IOException {
+        Instant t = Instant.parse("2026-11-30T00:00:00Z");
+        AgentExecution answer = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
+        UUID oldUnknown = fixture.action(answer, "gmail", "send_mail", "WRITE", "UNKNOWN", t.plusSeconds(10), t.plusSeconds(20));
+        UUID oldRefusal = fixture.action(answer, "notion", "write_page", "WRITE", "REJECTED", t.plusSeconds(30), null);
+        fixture.refuse(oldRefusal, "not_executable", null);
+        UUID newUnknown = fixture.action(answer, "calendar", "add_event", "WRITE", "UNKNOWN", NOW.minusSeconds(60), NOW.minusSeconds(30));
+        String sql = new ClassPathResource("db/migration/V20261206142743__connector_action_acknowledge_old_refusals.sql")
+            .getContentAsString(StandardCharsets.UTF_8)
+            .lines()
+            .filter(line -> !line.startsWith("--"))
+            .collect(Collectors.joining("\n"));
+
+        for (String statement : sql.split(";")) {
+            if (!statement.isBlank()) {
+                jdbc.update(statement);
+            }
+        }
+
+        assertThat(acknowledgedAt(oldUnknown)).isEqualTo(t.plusSeconds(20));
+        assertThat(acknowledgedAt(oldRefusal)).isEqualTo(t.plusSeconds(30));
+        assertThat(acknowledgedAt(newUnknown)).isNull();
+        assertThat(service.list(owner, null).items()).extracting(FinishedItem::key, FinishedItem::state)
+            .containsExactly(tuple("approval:" + oldUnknown, FinishedState.UNKNOWN));
+    }
+
+
+    private Instant acknowledgedAt(UUID actionId) {
+        return jdbc.queryForObject("SELECT acknowledged_at FROM connector_action WHERE public_id = ?",
+            (rs, row) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant(), FinishedWorkFixture.bytes(actionId));
     }
 
 

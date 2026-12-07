@@ -22,17 +22,22 @@ import org.springframework.data.repository.query.Param;
 public interface ConnectorActionRepository extends JpaRepository<ConnectorAction, Long> {
 
     /**
-     * 사람이 승인을 눌러 실행이 {@code executedFrom} 이상에 끝난 그 상태의 줄이다. 실행 시각에는 색인이 없어 만든 시각
-     * ({@code idx_connector_action_user_created})을 {@code createdFrom} 까지 넓게 읽는다. 실행 시각 순이다.
+     * 사람이 결정했거나 기한이 지나 끝난 그 상태의 줄 가운데 실행 시각, 확인 시각, 넘기기를 닫은 시각, 결정 시각 가운데 하나라도 {@code [from, to)} 인 줄이다.
+     * 끝난 시각(넷 가운데 가장 늦은 것)으로 고르는 일은 부르는 쪽이 한다. 사람이 8일째에 확인하거나 넘기기를 닫아도 고르려고 만든 시각으로 자르지 않고
+     * 사용자 색인({@code idx_connector_action_user_created} 의 앞쪽)으로 그 사용자의 판정 줄을 읽는다. {@code GREATEST} 는 MySQL 에서 칸 하나만 비어도
+     * null 이라 칸마다 {@code OR} 로 쓴다. 줄 번호 순이다.
      */
     @Query("""
         select a from ConnectorAction a
-        where a.userId = :userId and a.createdAt >= :createdFrom and a.decidedAt is not null
-          and a.status in :statuses and a.executedAt >= :executedFrom
-        order by a.executedAt, a.id
+        where a.userId = :userId and a.decidedAt is not null and a.status in :statuses
+          and ((a.executedAt >= :from and a.executedAt < :to)
+            or (a.acknowledgedAt >= :from and a.acknowledgedAt < :to)
+            or (a.handoff.closedAt >= :from and a.handoff.closedAt < :to)
+            or (a.decidedAt >= :from and a.decidedAt < :to))
+        order by a.id
         """)
-    List<ConnectorAction> findDecidedExecuted(@Param("userId") Long userId, @Param("statuses") Collection<ActionStatus> statuses,
-        @Param("createdFrom") Instant createdFrom, @Param("executedFrom") Instant executedFrom);
+    List<ConnectorAction> findDecidedEnded(@Param("userId") Long userId, @Param("statuses") Collection<ActionStatus> statuses,
+        @Param("from") Instant from, @Param("to") Instant to);
 
 
     /** 그 상태의 줄 수다. 배포가 실행 중인 승인한 호출을 셀 때 쓴다. */
