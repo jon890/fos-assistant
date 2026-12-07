@@ -1,7 +1,9 @@
 package com.bifos.assistant.memory.taskknowledge.presentation;
 
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFile;
+import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
+import com.bifos.assistant.memory.taskknowledge.application.dto.PersonalTaskKnowledgeReview.Action;
+import com.bifos.assistant.memory.taskknowledge.application.dto.TaskKnowledgeCleanupReason;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -22,18 +24,18 @@ public final class TaskKnowledgeDtos {
     }
 
     public record ItemView(Long id, String title, String content, int revision, LocalDate lastUsedOn, UUID conversationId,
-        List<ProvenanceLink> provenance, boolean shared) {
-        static ItemView from(Memory item, UUID conversationId, List<ProvenanceLink> marks) {
-            return new ItemView(item.id(), item.title(), item.readable() ? item.content() : "", item.revision(), item.lastUsedOn(), conversationId, marks, false);
-        }
-
-
-        static ItemView from(PlaybookFile file) {
-            return new ItemView(file.id(), file.path(), file.content(), file.revision(), file.lastUsedOn(), null, List.of(), true);
+        List<ProvenanceLink> provenance, boolean archived, List<TaskKnowledgeCleanupReason> cleanupReasons) {
+        static ItemView from(Memory item, UUID conversationId, List<ProvenanceLink> marks, List<TaskKnowledgeCleanupReason> reasons) {
+            return new ItemView(item.id(), item.title(), item.readable() ? item.content() : "", item.revision(), item.lastUsedOn(), conversationId, marks,
+                item.retrieval() == MemoryRetrieval.ARCHIVE, reasons);
         }
     }
 
     public record RevisionView(int revision, String content, Instant changedAt, String changedBy) {
+    }
+
+    public record ReviewRequest(@NotNull @Positive Integer expectedRevision, @NotNull Action action,
+        @Positive Long targetId, @Positive Integer targetRevision, @Size(max = TaskKnowledge.CONTENT_MAX) String content) {
     }
 
     public record ReviseRequest(@NotNull @Positive Integer expectedRevision, @NotBlank @Size(max = TaskKnowledge.CONTENT_MAX) String content) {
