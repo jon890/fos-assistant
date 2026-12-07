@@ -2432,6 +2432,14 @@ paths:
       tags:
       - chat
       operationId: list_12
+      parameters:
+      - name: before
+        in: query
+        required: false
+        description: 그 날 앞 7일(before - 7 부터 before - 1 까지, 서비스 시간대)을 준다. 없으면 오늘을 포함한 7일이다. 오늘 뒤면 VALIDATION_FAILED 다
+        schema:
+          type: string
+          format: date
       responses:
         '200':
           description: OK
@@ -3711,6 +3719,13 @@ components:
         from:
           type: string
           format: date
+        to:
+          type: string
+          format: date
+          description: 범위의 끝 날. 인자가 없으면 today 와 같다
+        earlier:
+          type: boolean
+          description: 범위 첫날 앞에 거슬러 볼 기록이 있는가. 참이어도 앞 7일이 비어 있을 수 있다
         items:
           type: array
           items:

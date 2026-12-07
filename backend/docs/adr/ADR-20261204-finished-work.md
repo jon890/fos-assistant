@@ -4,6 +4,7 @@
 - Date: 2026-12-04
 - **decision-type**: `architecture`
 - **areas**: `data`
+- **개정**: 2026-12-07, [작업 트리 설계](../../../docs/features/agent/work-tree/design.md) 의 "완료 열 넓히기(PR1)". 범위를 오늘을 포함한 7일에 더해 `before` 로 7일씩 거슬러 읽고(`to`, `earlier` 칸), 사람이 그만두거나 만료된 승인과 사람이 확인한 실행하지 못한 승인도 담는다. 확인을 기다리는 승인(확인하지 않은 결과 모름, 넘기기가 열린 줄)은 작업 보드의 대기 열 몫이라 담지 않는다. 저장하지 않는다는 결정은 그대로다
 - **현재 규칙의 원본**: [할 일 화면 스펙](../../../docs/features/chat/todo-screen/spec.md)(REQ3, REQ4, DECISION14), 구조는 같은 폴더 [`design.md`](../../../docs/features/chat/todo-screen/design.md) 의 "완료한 일 응답(PR1)" 과 "줄이 되는 것과 되지 않는 것(PR1)", 코드는 `finishedwork.application.FinishedWorkService` 와 `FinishedItems`
 
 ### 결정
@@ -14,7 +15,7 @@
 | --- | --- |
 | 닫은 할 일 | `followup.application.ClosedFollowUps` |
 | 맡긴 일 카드와 일 카드 | `connector.handoff.application.FinishedTaskCards`. 대화의 카드 응답과 같은 계산(`DelegatedTaskCards`)을 대화마다 부른다 |
-| 사람이 승인해 실행한 승인 줄 | `connector.approval.application.FinishedApprovals` |
+| 끝난 승인 줄 | `connector.approval.application.FinishedApprovals` |
 | 결과가 찬 쓰기 작업 기록 | `worklog.application.WorkLogReads` |
 
 모으고 줄로 바꾸는 일은 새 최상위 패키지 `finishedwork` 가 한다. 층 순서에서 `task` 와 `attention` 사이다. 원본 모듈은 `finishedwork` 를 모른다.

@@ -31,11 +31,11 @@ public interface WorkLogRepository extends Repository<WorkLog, Long> {
     Optional<WorkLog> findByUserIdAndSourceKey(Long userId, String sourceKey);
 
 
-    /** 그 종류의 줄 가운데 {@code occurredFrom} 이후에 일어나 결과가 {@code resultFrom} 이상에 찬 줄이다. 결과 시각 순이다. */
+    /** 그 종류의 줄 가운데 {@code occurredFrom} 이후에 일어나 결과가 {@code [resultFrom, resultTo)} 에 찬 줄이다. 결과 시각 순이다. */
     @Query("SELECT w FROM WorkLog w WHERE w.userId = :userId AND w.kind IN :kinds AND w.occurredAt >= :occurredFrom "
-        + "AND w.result IS NOT NULL AND w.resultAt >= :resultFrom ORDER BY w.resultAt, w.id")
+        + "AND w.result IS NOT NULL AND w.resultAt >= :resultFrom AND w.resultAt < :resultTo ORDER BY w.resultAt, w.id")
     List<WorkLog> findSettled(@Param("userId") Long userId, @Param("kinds") Collection<WorkLogKind> kinds,
-        @Param("occurredFrom") Instant occurredFrom, @Param("resultFrom") Instant resultFrom);
+        @Param("occurredFrom") Instant occurredFrom, @Param("resultFrom") Instant resultFrom, @Param("resultTo") Instant resultTo);
 
 
     /** 결과가 빈 줄 하나를 채운다. 이미 채운 줄은 그대로 둔다(rule-68). */
