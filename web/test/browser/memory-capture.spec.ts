@@ -113,90 +113,31 @@ test("바로 저장한 기록이 답 아래에 보이고 되돌리면 사라진�
   expect(undone[0]).toMatch(/\/api\/memory-captures\/1\/undo$/);
 });
 
-test("제안 카드를 받아들이면 기억했어요 줄로 바뀐다", async ({ page }) => {
-  const { state } = await open(page, "맡긴 기억 기록 검사", [
-    capture(0, { kind: "PROPOSED", status: "PROPOSED" }),
-  ], true);
-  const accepted: string[] = [];
-  await page.route("**/api/memories/101/accept", (route: Route) => {
-    accepted.push(route.request().method());
-    state.captures = state.captures.map((c) => ({ ...c, status: "ACCEPTED" }));
-    return route.fulfill({ json: {} });
-  });
-
-  const row = page.getByTestId("memory-capture");
-  await expect(row).toHaveAttribute("data-status", "PROPOSED");
-  await expect(row).toContainText("받아들이면 기억해요");
-  await page.getByTestId("memory-capture-accept").click();
-
-  await expect(row).toHaveAttribute("data-status", "ACCEPTED");
-  await expect(row).toContainText("기억했어요: 좋아하는 과일");
-  expect(accepted).toEqual(["POST"]);
-});
-
-test("제안 카드를 거절하면 카드가 사라진다", async ({ page }) => {
-  const { state } = await open(page, "맡긴 기억 기록 검사 셋", [
-    capture(0, { kind: "PROPOSED", status: "PROPOSED" }),
-  ], true);
-  await page.route("**/api/memories/101/reject", (route: Route) => {
-    state.captures = [];
-    return route.fulfill({ status: 204 });
-  });
-
-  await page.getByTestId("memory-capture-reject").click();
-
-  await expect(page.getByTestId("memory-captures")).toHaveCount(0);
-});
-
-test("바깥 글을 읽은 대화의 제안 카드는 그 사실을 함께 보인다", async ({
+test("남은 제안의 기록은 그리지 않고 받아들이기와 거절 단추도 없다", async ({
   page,
 }) => {
-  await open(page, "기억 기록 검사 바깥", [
+  // 받아들이기와 거절은 없어졌고 남은 제안은 하루 정리가 처리한다(기억 저장 기준 스펙 REQ2)
+  await open(page, "기억 기록 검사 남은 제안", [
     capture(0, { kind: "PROPOSED", status: "PROPOSED", externalRead: true }),
   ]);
 
-  await expect(page.getByTestId("memory-capture-external-read")).toHaveText(
-    "바깥 글을 읽은 대화에서 나온 제안이에요",
-  );
+  await expect(page.getByTestId("memory-captures")).toHaveCount(0);
+  await expect(page.getByTestId("memory-capture-accept")).toHaveCount(0);
+  await expect(page.getByTestId("memory-capture-reject")).toHaveCount(0);
 });
 
-test("바깥 글을 읽지 않은 대화의 제안 카드는 그 줄을 보이지 않는다", async ({
-  page,
-}) => {
-  await open(page, "기억 기록 검사 안쪽", [
-    capture(0, { kind: "PROPOSED", status: "PROPOSED", externalRead: false }),
-  ]);
-
-  await expect(page.getByTestId("memory-capture")).toContainText(
-    "받아들이면 기억해요",
-  );
-  await expect(page.getByTestId("memory-capture-external-read")).toHaveCount(0);
-});
-
-test("합친 기록 줄과 제안 카드는 합친 수와 옛 제목을 보인다", async ({
-  page,
-}) => {
+test("합친 기록 줄은 합친 수와 옛 제목을 보인다", async ({ page }) => {
   await open(page, "기억 기록 검사 합치기", [
     capture(0, {
       replacedTitles: ["첫째날 산책 메모", "둘째날 산책 메모"],
     }),
-    capture(0, {
-      id: 2,
-      memoryId: 102,
-      kind: "PROPOSED",
-      status: "PROPOSED",
-      title: "여행 계획",
-      replacedTitles: ["제주 여행 메모"],
-    }),
   ]);
 
   const replaced = page.getByTestId("memory-capture-replaced");
-  await expect(replaced).toHaveCount(2);
-  await expect(replaced.first()).toContainText("2개를 합쳤어요");
-  await expect(replaced.first()).toContainText("첫째날 산책 메모");
-  await expect(replaced.first()).toContainText("둘째날 산책 메모");
-  await expect(replaced.nth(1)).toContainText("받아들이면 1개를 합쳐요");
-  await expect(replaced.nth(1)).toContainText("제주 여행 메모");
+  await expect(replaced).toHaveCount(1);
+  await expect(replaced).toContainText("2개를 합쳤어요");
+  await expect(replaced).toContainText("첫째날 산책 메모");
+  await expect(replaced).toContainText("둘째날 산책 메모");
 });
 
 test("합치기가 아닌 기록 줄은 합친 제목을 보이지 않는다", async ({ page }) => {

@@ -23,7 +23,6 @@ import {
 import { MemoryForm } from "./memory-form";
 import { MemoryItem } from "./memory-item";
 import { MemoryMaintenanceSection } from "./memory-maintenance-section";
-import { MemoryReviewSection } from "./memory-review-section";
 import { MemoryTabs, type MemoryTab } from "./memory-tabs";
 import { useMemoryFocus } from "./use-memory-focus";
 
@@ -108,25 +107,13 @@ export function MemoryList({
         (await candidateResponse.json()) as readonly MaintenanceCandidate[],
       );
     if (response.ok) {
-      const next = (await response.json()) as readonly Memory[];
-      setMemories(next);
-      window.dispatchEvent(
-        new CustomEvent("memory-proposal-count", {
-          detail: next.filter((memory) => memory.status === "PROPOSED").length,
-        }),
-      );
+      setMemories((await response.json()) as readonly Memory[]);
     }
-  }
-  async function reloadAfterProposal() {
-    await Promise.all([reload(), reloadDocuments()]);
   }
 
   function toggle(id: number) {
     setOpenId((current) => (current === id ? null : id));
   }
-  const proposals = memories
-    .filter((memory) => memory.status === "PROPOSED")
-    .sort(byRecent);
   const accepted = memories
     .filter(
       (memory) => memory.status === "ACCEPTED" && !shownInDocumentsTab(memory),
@@ -140,14 +127,6 @@ export function MemoryList({
       {MEMORY_MANUAL_CREATE ? (
         <MemoryForm isAdmin={isAdmin} onCreated={reload} />
       ) : null}
-      <MemoryReviewSection
-        proposals={proposals}
-        openId={openId}
-        readAt={readAt}
-        onToggle={toggle}
-        documents={documents ?? []}
-        onChanged={reloadAfterProposal}
-      />
       <MemoryMaintenanceSection
         candidates={candidates}
         onReviewed={(id) =>
