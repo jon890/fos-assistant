@@ -47,6 +47,38 @@ public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long
     List<ProductOffer> findByActionIdIn(Collection<Long> actionIds);
 
 
+    /**
+     * 그 하위 작업의 실행(하위 작업 자신과 그 안에서 맡긴 실행)이 띄운 카드를 만든 차례로 읽는다. 하위 작업의 기다림과 정리가 쓴다
+     * (docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」). 실행의 하위 작업 인덱스에서 시작하는 join 이다.
+     */
+    @Query("""
+            select o from AgentExecution e, ProductOffer o
+            where e.subtaskId = :subtaskId and o.originExecutionId = e.id
+            order by o.id
+            """)
+    List<ProductOffer> findOfSubtask(@Param("subtaskId") Long subtaskId);
+
+
+    /** 그 하위 작업들이 띄운 카드와 그 하위 작업 번호를 만든 차례로 읽는다. 일 카드 응답이 줄마다 카드를 모은다. */
+    @Query("""
+            select o as offer, e.subtaskId as subtaskId
+            from AgentExecution e, ProductOffer o
+            where e.subtaskId in :subtaskIds and o.originExecutionId = e.id
+            order by o.id
+            """)
+    List<SubtaskOffer> findOfSubtasks(@Param("subtaskIds") Collection<Long> subtaskIds);
+
+
+    /** 하위 작업이 띄운 카드 한 장과 그 하위 작업 번호다. */
+    interface SubtaskOffer {
+
+        ProductOffer getOffer();
+
+
+        Long getSubtaskId();
+    }
+
+
     /** 그 대화의 카드를 만든 차례로 읽는다. */
     List<ProductOffer> findByConversationIdAndUserIdOrderByIdAsc(Long conversationId, Long userId);
 

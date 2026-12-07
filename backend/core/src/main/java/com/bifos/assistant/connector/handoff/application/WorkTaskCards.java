@@ -21,6 +21,7 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
 import com.bifos.assistant.connector.handoff.application.dto.WorkCardsView;
 import com.bifos.assistant.connector.handoff.domain.TaskActionRow;
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.DelegatedAskView;
@@ -63,6 +64,7 @@ class WorkTaskCards {
     private final BrowserTurns browserTurns;
     private final DelegatedAsks asks;
     private final WorkPlans plans;
+    private final SubtaskOfferWaits offerWaits;
 
 
     /**
@@ -86,6 +88,8 @@ class WorkTaskCards {
                 rowsBySubtask.computeIfAbsent(origin.subtaskId(), id -> new ArrayList<>()).add(row);
             }
         }
+        // 하위 작업이 띄운 고르기 카드와 구매 승인 카드도 그 줄의 기다림이다(docs/features/agent/multi-task-card/design.md 의 「플러그인 카드 기다림과 단계 보기(2026-12-07)」)
+        Map<Long, SubtaskOfferWaits.Line> offersBySubtask = offerWaits.lines(all.stream().map(WorkSubtaskView::subtaskId).toList());
         Map<Long, ResultDelivery> byWork = deliveries.byWork(conversationId);
         Map<Long, List<DelegatedAskView>> asksBySubtask = asks.views(runById.keySet(), all).stream()
             .collect(Collectors.groupingBy(DelegatedAskView::subtaskId));
@@ -102,6 +106,7 @@ class WorkTaskCards {
         for (List<WorkSubtaskView> work : grouped.values()) {
             WorkSubtaskView first = work.getFirst();
             boolean hasRows = work.stream().anyMatch(line -> !rowsBySubtask.getOrDefault(line.subtaskId(), List.of()).isEmpty()
+                || offersBySubtask.containsKey(line.subtaskId())
                 || asksBySubtask.getOrDefault(line.subtaskId(), List.of()).stream().anyMatch(DelegatedAskView::open));
             Instant cardAt = first.queuedAt().plus(cardAfter);
             // 하나인 일은 30초 안에 성공했으면 카드로 만들지 않는다. 지금 맡긴 일 카드의 기준(slow)과 같다(스펙 DECISION12).
@@ -119,7 +124,7 @@ class WorkTaskCards {
         }
         Map<Long, Long> steps = progress.stepCounts(shown.stream().flatMap(List::stream).map(WorkSubtaskView::subtaskId).toList());
         for (List<WorkSubtaskView> work : shown) {
-            cards.add(card(userId, work, rowsBySubtask, asksBySubtask, runById, byWork.get(work.getFirst().workId()), labels, steps,
+            cards.add(card(userId, work, rowsBySubtask, offersBySubtask, asksBySubtask, runById, byWork.get(work.getFirst().workId()), labels, steps,
                 planned.get(work.getFirst().workId())));
         }
         return new WorkCardsView(cards, recheckAt);
@@ -144,6 +149,7 @@ class WorkTaskCards {
         Long userId,
         List<WorkSubtaskView> work,
         Map<Long, List<TaskActionRow>> rowsBySubtask,
+        Map<Long, SubtaskOfferWaits.Line> offersBySubtask,
         Map<Long, List<DelegatedAskView>> asksBySubtask,
         Map<Long, AgentExecution> runById,
         ResultDelivery delivery,
@@ -158,9 +164,11 @@ class WorkTaskCards {
         for (WorkSubtaskView line : work) {
             List<SubtaskStatus> previous = line.dependsOn().stream().map(statuses::get).filter(Objects::nonNull).toList();
             // 열린 질문도 사람 손을 기다리는 것이라 멈춘 줄을 확인 필요로 보인다(docs/features/agent/delegated-ask/design.md 의 「카드 응답」)
+            SubtaskOfferWaits.Line offers = offersBySubtask.get(line.subtaskId());
             boolean needsAction = rowsBySubtask.getOrDefault(line.subtaskId(), List.of()).stream().anyMatch(TaskActionRow::needsAction)
-                || asksBySubtask.getOrDefault(line.subtaskId(), List.of()).stream().anyMatch(DelegatedAskView::open);
-            lineStates.put(line.subtaskId(), WorkCardState.line(line.status(), previous, needsAction));
+                || asksBySubtask.getOrDefault(line.subtaskId(), List.of()).stream().anyMatch(DelegatedAskView::open)
+                || offers != null && offers.human();
+            lineStates.put(line.subtaskId(), WorkCardState.line(line.status(), previous, needsAction, offers != null && offers.timedOut()));
         }
         boolean stopped = first.workStoppedAt() != null;
         boolean answered = first.workFinishedAt() != null && !stopped
@@ -192,7 +200,8 @@ class WorkTaskCards {
             approvalIds.addAll(approvals);
             cardAsks.addAll(lineAsks);
             lines.add(new SubtaskLineView(line.subtaskId(), line.name(), AgentLabel.of(labels.get(line.agentId())),
-                lineStates.get(line.subtaskId()), lineProgress.get(line.subtaskId()), handoffs, approvals, lineAsks,
+                lineStates.get(line.subtaskId()), lineProgress.get(line.subtaskId()), handoffs, approvals,
+                offersBySubtask.containsKey(line.subtaskId()) ? offersBySubtask.get(line.subtaskId()).offerIds() : List.of(), lineAsks,
                 SubtaskReportView.from(line.report()), steps.getOrDefault(line.subtaskId(), 0L)));
         }
         return new TaskCardView(

@@ -82,4 +82,4 @@ cd backend && orch slot heavy -- ./gradlew :core:test --tests 'com.bifos.assista
 | `backend/core/src/main/java/com/bifos/assistant/connector/offer/domain/type/OfferPicker.java` | 신규 |
 | `backend/core/src/test/java/com/bifos/assistant/connector/handoff/application/WorkCardStateTest.java` | 수정 |
 | `backend/app/src/test/java/com/bifos/assistant/connector/approval/application/SubtaskProductOffersTest.java` | 신규 |
-| `backend/app/src/test/java/com/bifos/assistant/connector/handoff/WorkTaskCardsTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/connector/approval/application/ProductOffersTest.java` | 수정 (카탈로그 도우미 공개 범위) |

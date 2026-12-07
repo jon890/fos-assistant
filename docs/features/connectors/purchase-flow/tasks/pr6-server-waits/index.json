@@ -19,19 +19,62 @@
       "after": "이 PR 이 머지된 뒤"
     }
   ],
-  "status": "pending",
+  "status": "in_progress",
   "created_at": "2026-12-07",
   "spec": "docs/features/connectors/purchase-flow/spec.md",
   "design": "docs/features/connectors/purchase-flow/design.md",
   "verification_plan": "verification-plan.md",
-  "requirements": ["REQ6", "REQ13", "REQ14", "REQ15"],
+  "requirements": [
+    "REQ6",
+    "REQ13",
+    "REQ14",
+    "REQ15"
+  ],
   "total_phases": 5,
-  "current_phase": 1,
+  "current_phase": 2,
   "phases": [
-    {"number": 1, "file": "phase-01.md", "execution_profile": "standard", "requirements": ["REQ14", "REQ15"]},
-    {"number": 2, "file": "phase-02.md", "execution_profile": "standard", "requirements": ["REQ6", "REQ14"]},
-    {"number": 3, "file": "phase-03.md", "execution_profile": "standard", "requirements": ["REQ14"]},
-    {"number": 4, "file": "phase-04.md", "execution_profile": "standard", "requirements": ["REQ14"]},
-    {"number": 5, "file": "phase-05.md", "execution_profile": "standard", "requirements": ["REQ13", "REQ14"]}
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ14",
+        "REQ15"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ6",
+        "REQ14"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ14"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ14"
+      ]
+    },
+    {
+      "number": 5,
+      "file": "phase-05.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ13",
+        "REQ14"
+      ]
+    }
   ]
 }
