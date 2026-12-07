@@ -437,10 +437,7 @@ public class Memory extends CreatedAtEntity {
     }
 
 
-    /**
-     * 처음 넣기 전에 저장 필드를 빈 글로 바꾼다. 푼 글은 그대로 둔다. 줄 번호가 생긴 뒤 같은 트랜잭션에서 {@link #seal} 로 암호문을
-     * 적어 데이터베이스에 평문이 쓰이지 않게 한다(ADR-20261103 / memory-encryption).
-     */
+    /** 처음 넣기 전에 저장 필드를 빈 글로 바꾼다. 푼 글은 그대로 둔다. 줄 번호가 생긴 뒤 같은 트랜잭션에서 {@link #seal} 로 암호문을 적어 데이터베이스에 평문이 쓰이지 않게 한다(ADR-20261103 / memory-encryption). */
     public void detachForSealing() {
         opened();
         this.storedTitle = "";
@@ -459,10 +456,7 @@ public class Memory extends CreatedAtEntity {
     }
 
 
-    /**
-     * 넣기 전의 새 항목이나 이관 전 줄에 요약을 적는다. revision 과 갱신 시각은 그대로다. {@code sealedSummary} 는 넣기 전이거나 암호화가 꺼지면
-     * null 이다. 넣기 전 항목은 {@code MemoryTexts.insert} 가 넣으며 암호화한다.
-     */
+    /** 넣기 전의 새 항목이나 이관 전 줄에 요약을 적는다. revision 과 갱신 시각은 그대로다. {@code sealedSummary} 는 넣기 전이거나 암호화가 꺼지면 null 이다. 넣기 전 항목은 {@code MemoryTexts.insert} 가 넣으며 암호화한다. */
     public Memory fillSummary(String summary, String sealedSummary) {
         MemoryText opened = opened().orElseThrow(() -> new IllegalStateException("an unreadable memory is not filled"));
         String value = requireSummary(summary);
