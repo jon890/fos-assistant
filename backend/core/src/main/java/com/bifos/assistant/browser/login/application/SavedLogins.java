@@ -80,6 +80,7 @@ public class SavedLogins implements BrowserStartupCookies {
     private final BrowserRuntime runtime;
     private final BrowserLoginHold loginHold;
     private final BrowserSiteCookies cookies;
+    private final SavedLoginCookieFailure failures;
 
 
     /** 저장과 다시 로그인을 할 수 있는가. 설정 값이 켜져 있고 KEK 를 쓸 수 있어야 한다(스펙 DECISION24). */
@@ -284,7 +285,7 @@ public class SavedLogins implements BrowserStartupCookies {
         List<SavedLoginList.Deleted> deleted = rows.stream()
             .filter(row -> !row.hasValues() && !row.hasMethod())
             .map(row -> new SavedLoginList.Deleted(
-                row.site(), LoginSites.name(row.site()), row.enabled(), history(row, now)))
+                row.site(), LoginSites.name(row.site()), row.enabled(), history(row, now), row.cookieClearPending()))
             .toList();
         return new SavedLoginList(available(), items, deleted);
     }
@@ -299,11 +300,7 @@ public class SavedLogins implements BrowserStartupCookies {
         change(userId, site, row -> row.changeEnabled(enabled));
     }
 
-
-    /**
-     * 사이트의 저장값과 로그인 방식을 지우고, 같은 트랜잭션에서 브라우저의 쿠키 삭제를 예약한다. 켜져 있으면 바로 처리한다. 사람이 쥐었거나
-     * 그 사이트의 로그인 탭이 열려 있으면 아무것도 지우지 않는다. 기록과 스위치는 남는다. 방식만 지우는 것은 {@link #setMethod} 다.
-     */
+    /** 사용 중이면 거절하고, 그 밖에는 저장값을 지우고 쿠키 삭제를 예약한다. */
     public void delete(Long userId, String site) {
         loginHold.exclusive(userId, () -> {
             disconnect(userId, site);
@@ -336,8 +333,8 @@ public class SavedLogins implements BrowserStartupCookies {
         try {
             clearCookies(browser.userId(), runtime.cdpAddress(browser.containerId()).orElseThrow(), site);
         } catch (RuntimeException ex) {
-            log.warn("저장한 로그인 쿠키 삭제가 대기 중이다 userId={} kind={}", browser.userId(), ex.getClass().getSimpleName());
-            throw new ApiException(ErrorCode.INTERNAL_ERROR, "쿠키를 지금 지우지 못했어요. 잠시 뒤 다시 해 주세요.");
+            loginHold.closeRelays(browser.id());
+            throw failures.pending(browser.userId(), ex);
         }
     }
 
@@ -345,6 +342,11 @@ public class SavedLogins implements BrowserStartupCookies {
     @Override
     public void clearPending(Long userId, URI endpoint) {
         repository.findByUserIdAndCookieClearPendingTrue(userId).forEach(row -> clearCookies(userId, endpoint, row.site()));
+    }
+
+    @Override
+    public boolean pending(Long userId) {
+        return repository.existsByUserIdAndCookieClearPendingTrue(userId);
     }
 
 

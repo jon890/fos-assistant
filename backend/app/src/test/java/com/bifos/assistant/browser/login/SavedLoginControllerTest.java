@@ -12,6 +12,7 @@ import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.BrowserSiteCookies;
+import com.bifos.assistant.browser.login.application.SavedLoginCookieFailure;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -246,7 +247,7 @@ class SavedLoginControllerTest {
         signIn(owner);
         MockMvc mvc = mvc(new SavedLogins(
             new SavedLoginProperties(false), cipher, repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs,
-            browsers, runtime, loginHold, cookies));
+            browsers, runtime, loginHold, cookies, new SavedLoginCookieFailure(userId -> {})));
 
         mvc.perform(get("/api/v1/browser/saved-logins"))
             .andExpect(status().isOk())

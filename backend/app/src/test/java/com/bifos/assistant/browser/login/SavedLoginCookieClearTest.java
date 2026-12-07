@@ -25,6 +25,7 @@ import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.BrowserSiteCookies;
+import com.bifos.assistant.browser.login.application.SavedLoginCookieFailure;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -49,6 +50,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -72,6 +74,14 @@ class SavedLoginCookieClearTest {
           {"name":"sid","domain":"www.wanted.co.kr","path":"/","partitionKey":{"topLevelSite":"https://wanted.co.kr","hasCrossSiteAncestor":false}},
           {"name":"sid","domain":"unwanted.jobs","path":"/"},
           {"name":"sid","domain":".example.com","path":"/"}
+        ]}
+        """;
+    private static final String COOKIES_WITH_OPAQUE = """
+        {"cookies":[
+          {"name":"sid","domain":".wanted.jobs","path":"/","value":"synthetic"},
+          {"name":"opaque","domain":".wanted.jobs","path":"/","partitionKeyOpaque":true,"value":"synthetic"},
+          {"name":"sid","domain":"id.wanted.jobs","path":"/login"},
+          {"name":"sid","domain":"unwanted.jobs","path":"/"}
         ]}
         """;
 
@@ -122,7 +132,8 @@ class SavedLoginCookieClearTest {
         doAnswer(call -> cdp(call.getArgument(0)).connect(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)))
             .when(connector).connect(any(), anyString(), any(), any());
         saved = new SavedLogins(new SavedLoginProperties(true), cipher, rows, sites, clock, new TransactionTemplate(transactions),
-            workLogs, browsers, runtime, loginHold, new BrowserSiteCookies(connector));
+            workLogs, browsers, runtime, loginHold, new BrowserSiteCookies(connector),
+            new SavedLoginCookieFailure(userId -> browserService.stop(userId)));
         browserService = UserBrowserServiceTestFactory.create(browsers, runtime, mock(BrowserProfileStore.class), endpoint -> true,
             properties, clock, mock(BrowserScreens.class), humans, loginHold, saved);
         browserService.create(owner);
@@ -199,24 +210,79 @@ class SavedLoginCookieClearTest {
 
 
     @Test
-    @DisplayName("쿠키 삭제가 실패하면 대기 표시를 보존하고 다음 기동에서도 성공할 때까지 브라우저를 열지 않는다")
+    @DisplayName("쿠키 삭제가 실패하면 브라우저를 끄고 대기 표시를 남기며 다음 기동에서 다시 지운다")
     void keepsPendingOnFailureAndRetriesOnStartup() {
         browserService.start(owner);
         ownerCdp.failMethod = DELETE_COOKIE;
-        assertThatThrownBy(() -> saved.delete(owner, SITE)).isInstanceOfSatisfying(ApiException.class,
-            error -> {
-                assertThat(error.code()).isEqualTo(ErrorCode.INTERNAL_ERROR);
-                assertThat(error.getMessage()).isEqualTo("쿠키를 지금 지우지 못했어요. 잠시 뒤 다시 해 주세요.");
-            });
+        AtomicBoolean relayClosed = new AtomicBoolean();
+        try (BrowserUsageHandle ignored = loginHold.watch(browser(owner).id(), () -> relayClosed.set(true))) {
+            assertThatThrownBy(() -> saved.delete(owner, SITE)).isInstanceOfSatisfying(ApiException.class,
+                error -> {
+                    assertThat(error.code()).isEqualTo(ErrorCode.INTERNAL_ERROR);
+                    assertThat(error.getMessage()).isEqualTo("쿠키를 지금 지우지 못했어요. 잠시 뒤 다시 해 주세요.");
+                });
+            assertThat(relayClosed).isTrue();
+        }
         assertThat(row(owner).cookieClearPending()).isTrue();
-        browserService.stop(owner);
-        assertThatThrownBy(() -> browserService.start(owner)).isInstanceOfSatisfying(ApiException.class,
+        assertThat(browser(owner).status()).isEqualTo(UserBrowserStatus.STOPPED);
+        assertThat(saved.list(owner).deleted()).singleElement().satisfies(deleted -> {
+            assertThat(deleted.site()).isEqualTo(SITE);
+            assertThat(deleted.cookieClearPending()).isTrue();
+        });
+        saved.delete(owner, SITE);
+        assertThat(row(owner).cookieClearPending()).isTrue();
+        assertThatThrownBy(() -> browserService.ensureRunning(owner)).isInstanceOfSatisfying(ApiException.class,
             error -> assertThat(error.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
+        assertThat(browser(owner).status()).isNotEqualTo(UserBrowserStatus.RUNNING);
         assertThat(row(owner).cookieClearPending()).isTrue();
 
         ownerCdp.failMethod = null;
         browserService.start(owner);
         assertThat(row(owner).cookieClearPending()).isFalse();
+        assertThat(browser(owner).status()).isEqualTo(UserBrowserStatus.RUNNING);
+    }
+
+
+    @Test
+    @DisplayName("켜진 브라우저에 쿠키 삭제 대기가 남아 있으면 중계에 넘기기 전에 다시 켜서 지운다")
+    void clearsPendingBeforeReusingAnAlreadyRunningBrowser() {
+        browserService.start(owner);
+        String oldContainer = browser(owner).containerId();
+        BrowserSavedLogin pending = row(owner);
+        pending.clearValues();
+        pending.clearMethod();
+        pending.changeCookieClearPending(true);
+        rows.saveAndFlush(pending);
+
+        ownerCdp.onSend = () -> assertThat(browser(owner).status()).isEqualTo(UserBrowserStatus.STARTING);
+        browserService.ensureRunning(owner);
+
+        assertThat(browser(owner).containerId()).isNotEqualTo(oldContainer);
+        assertThat(ownerCdp.sent(DELETE_COOKIE)).isNotEmpty();
+        assertThat(row(owner).cookieClearPending()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("파티션 키를 알 수 없는 쿠키는 건너뛰고 나머지 쿠키를 지운 뒤 브라우저를 켠다")
+    void skipsOpaquePartitionCookiesWithoutBlockingStartup() {
+        ownerCdp.responses.put(READ_COOKIES, COOKIES_WITH_OPAQUE);
+        saved.delete(owner, SITE);
+        browserService.start(owner);
+
+        assertThat(ownerCdp.sent(DELETE_COOKIE)).extracting(command -> command.params().get("name")).doesNotContain("opaque");
+        assertThat(ownerCdp.sent(DELETE_COOKIE)).extracting(command -> command.params().get("domain"))
+            .containsExactly(".wanted.jobs", "id.wanted.jobs");
+        assertThat(row(owner).cookieClearPending()).isFalse();
+        assertThat(browser(owner).status()).isEqualTo(UserBrowserStatus.RUNNING);
+
+        saved.save(owner, SITE, "id." + SITE, new LoginCredentials(
+            "synthetic-id".getBytes(StandardCharsets.UTF_8), "synthetic-password".getBytes(StandardCharsets.UTF_8)));
+        ownerCdp.sent.clear();
+        saved.delete(owner, SITE);
+        assertThat(ownerCdp.sent(DELETE_COOKIE)).extracting(command -> command.params().get("name")).doesNotContain("opaque");
+        assertThat(row(owner).cookieClearPending()).isFalse();
+        assertThat(browser(owner).status()).isEqualTo(UserBrowserStatus.RUNNING);
     }
 
 

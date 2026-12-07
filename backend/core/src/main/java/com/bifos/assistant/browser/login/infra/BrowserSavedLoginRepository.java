@@ -17,6 +17,9 @@ public interface BrowserSavedLoginRepository extends JpaRepository<BrowserSavedL
     List<BrowserSavedLogin> findByUserIdAndCookieClearPendingTrue(Long userId);
 
 
+    boolean existsByUserIdAndCookieClearPendingTrue(Long userId);
+
+
     /** 주기 정리가 훑는다. 사용자마다 사이트 몇 개라 가족 규모에서는 작다. */
     List<BrowserSavedLogin> findAllByOrderByIdAsc();
 }

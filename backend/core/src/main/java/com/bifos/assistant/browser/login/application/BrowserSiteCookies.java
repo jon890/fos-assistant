@@ -40,21 +40,28 @@ public class BrowserSiteCookies {
             throw new IllegalStateException("CDP did not return cookies");
         }
         List<Map<String, Object>> matching = new ArrayList<>();
+        int skipped = 0;
         for (JsonNode cookie : cookies) {
-            if (!LoginSites.cookieDomain(site, cookie.path("domain").asString(""))) {
+            String domain = cookie.path("domain").asString("");
+            if (!LoginSites.cookieDomain(site, domain)) {
+                continue;
+            }
+            // 파티션 키를 CDP 로 전달할 수 없으면 그 쿠키만 건너뛴다.
+            if (cookie.path("partitionKeyOpaque").asBoolean(false)) {
+                skipped++;
                 continue;
             }
             Map<String, Object> params = new HashMap<>(Map.of(
                 "name", cookie.required("name").asString(),
-                "domain", cookie.required("domain").asString(),
+                "domain", domain,
                 "path", cookie.required("path").asString()));
-            if (cookie.path("partitionKeyOpaque").asBoolean(false)) {
-                throw new IllegalStateException("CDP cannot identify the cookie partition for deletion");
-            }
             if (cookie.hasNonNull("partitionKey")) {
                 params.put("partitionKey", cookie.get("partitionKey"));
             }
             matching.add(params);
+        }
+        if (skipped > 0) {
+            log.warn("파티션 키를 알 수 없어 쿠키를 건너뛰었다 count={}", skipped);
         }
         return matching;
     }

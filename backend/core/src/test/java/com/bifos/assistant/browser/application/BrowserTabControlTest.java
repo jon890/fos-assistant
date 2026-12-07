@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.application.dto.TabCloseResult;
 import com.bifos.assistant.browser.application.dto.TabRef;
@@ -70,6 +71,7 @@ class BrowserTabControlTest {
     private final BrowserRuntime runtime = mock(BrowserRuntime.class);
     private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
     private final BrowserLoginHold loginHold = new BrowserLoginHold();
+    private final BrowserStartupCookies startupCookies = mock(BrowserStartupCookies.class);
     private final GroupSettingStore groupSettings = mock(GroupSettingStore.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final BrowserSiteBlocks siteBlocks = new BrowserSiteBlocks(groupSettings, users);
@@ -90,7 +92,7 @@ class BrowserTabControlTest {
         when(browsers.ensureRunning(OWNER)).thenReturn(new BrowserEndpoint(11L, OWNER_CDP));
         agentTabs = new BrowserAgentTabs(ownerCdp, Clock.systemUTC());
         control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
-            (userId, tab, since) -> kept.contains(tab), holds, new BrowserUsage(), siteBlocks, loginHold);
+            (userId, tab, since) -> kept.contains(tab), holds, new BrowserUsage(), siteBlocks, loginHold, startupCookies);
     }
 
 
@@ -245,12 +247,22 @@ class BrowserTabControlTest {
 
 
     @Test
+    @DisplayName("쿠키 삭제가 남아 있으면 켜진 브라우저의 탭을 도구에 넘기지 않는다")
+    void hidesTabsWhileCookieClearIsPending() {
+        when(startupCookies.pending(OWNER)).thenReturn(true);
+
+        assertThat(control.running(OWNER)).isEmpty();
+        assertThat(control.list(OWNER).running()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("지킬 탭을 판정하지 못하면 그 탭을 목록에서 빼고 닫지 않는다")
     void keepsTabWhenKeptCheckFails() {
         control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
             (userId, tab, since) -> {
                 throw new IllegalStateException("down");
-            }, holds, new BrowserUsage(), siteBlocks, loginHold);
+            }, holds, new BrowserUsage(), siteBlocks, loginHold, startupCookies);
 
         assertThat(control.list(OWNER).tabs()).isEmpty();
     }

@@ -127,21 +127,25 @@ public class UserBrowserService {
     }
 
 
-    /**
-     * 브라우저를 켠다. 이미 켜져 있으면 그대로 돌려준다.
-     *
-     * @throws ApiException 다른 전이가 진행 중이면 {@code BROWSER_BUSY}, 동시 수가 찼으면 {@code BROWSER_CAPACITY}, 켜지 못했으면
-     * {@code BROWSER_START_FAILED}, 실패한 줄에 남은 컨테이너를 지우지 못했으면 {@code BROWSER_STOP_FAILED}
-     */
+    /** 브라우저를 켠다. 이미 켜져 있으면 쿠키 삭제 대기가 없을 때 그대로 돌려준다. */
     public UserBrowserSnapshot start(Long userId) {
         requireEnabled();
-        clearFailedContainer(owned(userId));
-        UserBrowser browser;
+        UserBrowser browser = loginHold.exclusive(userId, () -> beginStart(userId));
+        return browser.status() == UserBrowserStatus.RUNNING ? UserBrowserSnapshot.of(browser) : launch(browser);
+    }
+
+
+    private UserBrowser beginStart(Long userId) {
+        UserBrowser current = owned(userId);
+        clearFailedContainer(current);
+        if (current.status() == UserBrowserStatus.RUNNING && startupCookies.pending(userId)) {
+            halt(current);
+        }
         startLock.lock();
         try {
-            browser = owned(userId);
+            UserBrowser browser = owned(userId);
             if (browser.status() == UserBrowserStatus.RUNNING) {
-                return UserBrowserSnapshot.of(browser);
+                return browser;
             }
             // 자기 줄의 다른 전이가 진행 중이다. 세기 전에 거절해야 그 줄이 동시 수를 채웠을 때 BROWSER_CAPACITY 가 아니라 기다릴 수 있는
             // BROWSER_BUSY 가 된다
@@ -155,11 +159,10 @@ public class UserBrowserService {
                 throw new ApiException(ErrorCode.BROWSER_CAPACITY, "too many browsers are running");
             }
             browser.beginStart(clock.instant());
-            browser = save(browser);
+            return save(browser);
         } finally {
             startLock.unlock();
         }
-        return launch(browser);
     }
 
 
@@ -271,13 +274,13 @@ public class UserBrowserService {
         while (true) {
             UserBrowser browser = owned(userId);
             UserBrowserStatus status = browser.status();
-            if (status == UserBrowserStatus.RUNNING) {
+            if (status == UserBrowserStatus.RUNNING && !startupCookies.pending(userId)) {
                 return browser;
             }
             if (status != UserBrowserStatus.STARTING && status != UserBrowserStatus.STOPPING) {
                 try {
                     start(userId);
-                    return owned(userId);
+                    continue;
                 } catch (ApiException ex) {
                     if (ex.code() != ErrorCode.BROWSER_BUSY) {
                         throw ex;

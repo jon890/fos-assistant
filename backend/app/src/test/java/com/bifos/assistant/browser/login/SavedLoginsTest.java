@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.application.UserBrowserPurge;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.BrowserSiteCookies;
+import com.bifos.assistant.browser.login.application.SavedLoginCookieFailure;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -223,10 +224,10 @@ class SavedLoginsTest {
     void refusesWithoutEncryptionOrSetting() {
         Long owner = user();
         SavedLogins off = new SavedLogins(
-            new SavedLoginProperties(false), cipher, repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs, browsers, runtime, loginHold, cookies);
+            new SavedLoginProperties(false), cipher, repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs, browsers, runtime, loginHold, cookies, new SavedLoginCookieFailure(userId -> {}));
         SavedLogins noKek = new SavedLogins(
             new SavedLoginProperties(true), new DisabledCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs,
-            browsers, runtime, loginHold, cookies);
+            browsers, runtime, loginHold, cookies, new SavedLoginCookieFailure(userId -> {}));
 
         assertThat(off.available()).isFalse();
         assertThat(off.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
@@ -244,7 +245,7 @@ class SavedLoginsTest {
         Long owner = user();
         SavedLogins brokenKey = new SavedLogins(
             new SavedLoginProperties(true), new BrokenKeyCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs,
-            browsers, runtime, loginHold, cookies);
+            browsers, runtime, loginHold, cookies, new SavedLoginCookieFailure(userId -> {}));
         assertThat(brokenKey.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
             .isEqualTo(SaveOutcome.UNAVAILABLE);
         assertThat(repository.findByUserIdOrderBySiteAsc(owner)).isEmpty();
@@ -253,7 +254,7 @@ class SavedLoginsTest {
         savedLogins.save(owner, "wanted.jobs", "id.wanted.jobs", credentials(USERNAME, PASSWORD));
         SavedLogins noKek = new SavedLogins(
             new SavedLoginProperties(true), new DisabledCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs,
-            browsers, runtime, loginHold, cookies);
+            browsers, runtime, loginHold, cookies, new SavedLoginCookieFailure(userId -> {}));
         SavedLoginList list = noKek.list(owner);
         assertThat(list.available()).isFalse();
         assertThat(list.items()).extracting(SavedLoginList.Item::username).containsOnly("");

@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.dto.TabCloseResult;
 import com.bifos.assistant.browser.application.dto.TabRef;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
+import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
@@ -75,6 +76,7 @@ public class BrowserTabControl {
     private final BrowserUsage usage;
     private final BrowserSiteBlocks sites;
     private final BrowserLoginHold loginHold;
+    private final BrowserStartupCookies startupCookies;
 
 
     /** 그 주소의 지문이다. 승인 카드와 실행이 같은 값을 쓴다. */
@@ -301,10 +303,11 @@ public class BrowserTabControl {
     }
 
 
-    /** 그 사용자의 켜져 있는 브라우저와 CDP 주소다. 꺼져 있으면 빈 값이다. */
+    /** 그 사용자의 켜져 있는 브라우저와 CDP 주소다. 꺼져 있거나 쿠키 삭제가 남아 있으면 빈 값이다. */
     public Optional<RunningBrowser> running(Long userId) {
         return repository.findByUserId(userId)
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
+            .filter(browser -> !startupCookies.pending(userId))
             .flatMap(browser -> runtime.cdpAddress(browser.containerId()).map(cdp -> new RunningBrowser(browser, cdp)));
     }
 

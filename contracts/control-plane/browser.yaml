@@ -336,6 +336,9 @@ components:
           type: array
           items:
             $ref: common.yaml#/components/schemas/History
+        cookieClearPending:
+          type: boolean
+          description: 비서 브라우저에서 이 사이트의 쿠키를 아직 지우지 못했으면 참이다.
     SavedLoginList:
       type: object
       properties:

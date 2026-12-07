@@ -55,13 +55,7 @@ public class BrowserLoginHold {
             next.add(protects);
             return next;
         });
-        for (Runnable close : List.copyOf(relays.getOrDefault(browserId, Set.of()))) {
-            try {
-                close.run();
-            } catch (RuntimeException ex) {
-                log.debug("browser relay close failed id={} error={}", browserId, ex.getClass().getSimpleName());
-            }
-        }
+        closeRelays(browserId);
         AtomicBoolean released = new AtomicBoolean();
         return () -> {
             if (released.compareAndSet(false, true)
@@ -72,6 +66,18 @@ public class BrowserLoginHold {
                 releaseListeners.forEach(listener -> notifyReleased(listener, userId));
             }
         };
+    }
+
+
+    /** 브라우저를 즉시 쓸 수 없게 할 때 열린 중계를 닫는다. */
+    public void closeRelays(Long browserId) {
+        for (Runnable close : List.copyOf(relays.getOrDefault(browserId, Set.of()))) {
+            try {
+                close.run();
+            } catch (RuntimeException ex) {
+                log.debug("browser relay close failed id={} error={}", browserId, ex.getClass().getSimpleName());
+            }
+        }
     }
 
 
