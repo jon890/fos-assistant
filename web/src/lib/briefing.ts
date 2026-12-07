@@ -1,19 +1,7 @@
-export type BriefingConnector = {
-  connectorId: string;
-  title: string;
-  lineSummary: string | null;
-  enabled: boolean;
-};
+import type { components } from "@fos/shared/contracts/control-plane";
 
-/** 아침 브리핑 설정이다(docs/features/chat/single-chat-ui/spec.md 의 REQ11). 서비스 시간대를 따른다. */
-export type BriefingSetting = {
-  enabled: boolean;
-  /** `HH:mm` */
-  time: string;
-  /** 다음 브리핑 시각. 꺼졌으면 `null` 이다 */
-  nextFireAt: string | null;
-  connectors: BriefingConnector[] | null;
-};
+export type BriefingConnector = components["schemas"]["Connector"];
+export type BriefingSetting = components["schemas"]["BriefingSetting"];
 
 export function fetchBriefing(): Promise<Response> {
   return fetch("/api/briefing", { cache: "no-store" });

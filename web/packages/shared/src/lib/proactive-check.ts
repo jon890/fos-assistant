@@ -1,47 +1,13 @@
+import type { components } from "@fos/shared/contracts/control-plane";
 import { toolsetText } from "./toolset-label.ts";
 
-/** 살펴보기를 시작하지 못하게 막는 까닭이다. `toolsets` 는 `TOOLSETS_NOT_ALLOWED` 일 때만 차 있다. */
-export type ProactiveCheckBlocker = {
-  code: "DISABLED" | "TOOLSETS_NOT_ALLOWED" | "READINESS_UNKNOWN";
-  toolsets: string[];
-};
-
-/** 사용자가 그 에이전트로 연 마지막 살펴보기다. 돌고 있으면 `finishedAt` 이 null 이다. */
-export type ProactiveCheckLastCheck = {
-  status: "RUNNING" | "SUCCEEDED" | "FAILED" | "STOPPED";
-  /** 성공했을 때만 있다. */
-  outcome: "FINDINGS" | "NOTHING_NEW" | "INVALID_RESULT" | null;
-  /** 결과를 읽지 못한 까닭이다. `outcome` 이 `INVALID_RESULT` 일 때만 있고, 까닭을 남기기 전에 끝난 살펴보기는 null 이다. */
-  invalidReason:
-    | "EMPTY_ANSWER"
-    | "NO_BLOCK"
-    | "NOT_JSON"
-    | "BAD_VERSION"
-    | "BAD_OUTCOME"
-    | null;
-  /** 모델을 부르지 않고 끝낸 예약 실행의 까닭이다. */
-  skippedReason?: "NO_CHANGE" | "UNREAD_REPORT" | "QUIET_HOURS" | null;
-  startedAt: string;
-  finishedAt: string | null;
-};
-
-export type ProactiveCheckStatus = {
-  available: boolean;
-  blockers: ProactiveCheckBlocker[];
-  lastCheck: ProactiveCheckLastCheck | null;
-};
-
-/** 매일 깨우기 설정이다. 시각은 해당 시간대의 `HH:mm` 형식이다. */
-export type ProactiveCheckSchedule = {
-  enabled: boolean;
-  time: string;
-  nextRunAt: string | null;
-  /** 매일 깨우기가 마지막으로 연 살펴보기다. */
-  lastCheck: ProactiveCheckLastCheck | null;
-  /** 이 에이전트가 매일 깨우기를 쓸 수 있는지다. */
-  schedulingAvailable: boolean;
-  blockers: ProactiveCheckBlocker[];
-};
+export type ProactiveCheckBlocker =
+  components["schemas"]["CheckStatusBlockerView"];
+type ProactiveCheckLastCheck = NonNullable<ProactiveCheckStatus["lastCheck"]>;
+export type ProactiveCheckStatus =
+  components["schemas"]["ProactiveCheckStatus"];
+export type ProactiveCheckSchedule =
+  components["schemas"]["ProactiveScheduleView"];
 
 export function fetchProactiveCheckStatus(code: string): Promise<Response> {
   return fetch(`/api/agents/${code}/proactive-check`, { cache: "no-store" });
@@ -64,7 +30,7 @@ export function saveProactiveCheckSchedule(
   });
 }
 
-/** 살펴보기를 시작한다. 202 면 본문에 점검 대화의 공개 식별자가 있다. */
+/** 살펴보기를 시작한다. 202 를 받으면 결과를 기본 대화에서 볼 수 있다. */
 export function startProactiveCheck(code: string): Promise<Response> {
   return fetch(`/api/agents/${code}/proactive-check/runs`, { method: "POST" });
 }

@@ -21,7 +21,7 @@ export type PendingMessage = {
  */
 export type PendingQueue = {
   held: boolean;
-  items: PendingMessage[];
+  items: readonly PendingMessage[];
   added?: PendingMessage | null;
 };
 

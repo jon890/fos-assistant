@@ -1,66 +1,15 @@
 /** 예약 작업 화면이 쓰는 모양과 시각 변환이다. 서버는 5필드 cron 과 `ONCE` 만 안다. */
 
-import type { ModelTierCode } from "../../packages/shared/src/lib/model-tiers.ts";
+import type { components } from "@fos/shared/contracts/control-plane";
 
-export type TaskState = "ACTIVE" | "PAUSED" | "ARCHIVED";
-export type ConversationMode = "NEW_PER_RUN" | "SINGLE";
-export type MissedPolicy = "RUN_ONCE" | "SKIP";
-export type NotifyPolicy = "ALWAYS" | "ON_FAILURE" | "NEVER";
-export type TaskRunStatus =
-  "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED" | "SKIPPED";
-
-export type ScheduleView = {
-  type: "CRON" | "ONCE";
-  cron: string | null;
-  /** 시간대 없는 날짜와 시각이다. 서비스 시간대로 해석한다 */
-  fireAt: string | null;
-};
-
-export type TaskView = {
-  id: string;
-  title: string;
-  agentCode: string | null;
-  agentName: string | null;
-  instruction: string;
-  state: TaskState;
-  schedule: ScheduleView;
-  nextFireAt: string | null;
-  lastFiredAt: string | null;
-  conversationMode: ConversationMode;
-  missedPolicy: MissedPolicy;
-  notify: NotifyPolicy;
-  modelTier: ModelTierCode | null;
-  createdAt: string;
-};
-
-export type TaskRunView = {
-  id: string;
-  scheduledFor: string;
-  status: TaskRunStatus;
-  reason: string | null;
-  conversationId: string | null;
-  startedAt: string | null;
-  finishedAt: string | null;
-};
-
-export type ScheduleRequest = {
-  type: "CRON" | "ONCE";
-  cron?: string;
-  fireAt?: string;
-};
-
-/**
- * 작업을 만들거나 고치는 요청이다. 에이전트는 보내지 않고 Control Plane 이 기본 비서로 정한다(스펙 assistant-hub REQ7). 대화 방식은 보내지
- * 않는다. 예약 작업은 늘 기본 대화에서 돈다(ADR-20261130 / room-results)
- */
-export type TaskRequest = {
-  title: string;
-  instruction: string;
-  schedule: ScheduleRequest;
-  missedPolicy: MissedPolicy;
-  notify: NotifyPolicy;
-  modelTier: ModelTierCode | null;
-};
+export type TaskView = components["schemas"]["TaskView"];
+type ScheduleView = TaskView["schedule"];
+export type TaskRunView = components["schemas"]["TaskRunView"];
+export type TaskRunStatus = TaskRunView["status"];
+export type MissedPolicy = TaskView["missedPolicy"];
+export type NotifyPolicy = TaskView["notify"];
+export type TaskRequest = components["schemas"]["TaskRequest"];
+export type ScheduleRequest = components["schemas"]["ScheduleRequest"];
 
 /** 화면에서 고르는 시각이다. `weekday` 는 0(일)부터 6(토)까지다 */
 export type ScheduleChoice =
@@ -123,11 +72,7 @@ export function hasSeconds(time: string): boolean {
 }
 
 /** 저장된 시각을 화면의 고르기로 되돌린다. 매일, 매주, 매달 모양이 아닌 cron 은 `cron` 이다. */
-export function choiceOf(schedule: {
-  type: "CRON" | "ONCE";
-  cron: string | null;
-  fireAt: string | null;
-}): ScheduleChoice {
+export function choiceOf(schedule: ScheduleView): ScheduleChoice {
   if (schedule.type === "ONCE" && schedule.fireAt) {
     return {
       kind: "once",
@@ -159,11 +104,7 @@ export function choiceOf(schedule: {
 }
 
 /** 시각을 사람 말로 적는다. */
-export function describeSchedule(schedule: {
-  type: "CRON" | "ONCE";
-  cron: string | null;
-  fireAt: string | null;
-}): string {
+export function describeSchedule(schedule: ScheduleView): string {
   const choice = choiceOf(schedule);
   switch (choice.kind) {
     case "daily":
