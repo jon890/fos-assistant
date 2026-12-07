@@ -166,7 +166,7 @@ export function roomResultLinkKind(
   return null;
 }
 
-/** 기본 대화에 turn 잠금 없이 끼어든 줄(옮긴 줄, 결과 메시지, 알림 줄)인가. 질문과 답 묶음과 다시 생성 판정에서 뺀다 */
+/** 기본 대화에 turn 잠금 없이 끼어든 줄(옮긴 줄, 결과 메시지, 알림 줄)인가. 질문과 답 묶음에서 뺀다 */
 export function isRoomInterjection(turn: {
   role: string;
   content: string;

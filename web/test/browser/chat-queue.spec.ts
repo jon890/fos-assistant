@@ -215,27 +215,6 @@ test("멈춘 대기 말풍선은 보내기로 다음 차례에 간다", async ({
   await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
 });
 
-test("말풍선 둘 뒤의 답을 다시 생성해도 말풍선 둘이 그대로다", async ({
-  page,
-  hermes,
-}) => {
-  await beginHeldTurn(page, hermes, "다시 생성 첫 질문");
-  await queueByButton(page, "창가로", 1);
-  await queueByButton(page, "2명", 2);
-  await releaseAndSettle(page, hermes, 2);
-
-  await page.getByRole("button", { name: "답 다시 만들기" }).click();
-  await expect(page.getByTestId("assistant-message")).toHaveCount(2, {
-    timeout: 30_000,
-  });
-  await expect(stopButton(page)).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.getByTestId("user-message").locator("p")).toHaveText([
-    "다시 생성 첫 질문",
-    "창가로",
-    "2명",
-  ]);
-});
-
 test("Enter 로도 대기시킨다", async ({ page, hermes }) => {
   await beginHeldTurn(page, hermes, "대기 Enter 첫 질문");
   await messageBox(page).fill("Enter 로 보낸 대기 글");
