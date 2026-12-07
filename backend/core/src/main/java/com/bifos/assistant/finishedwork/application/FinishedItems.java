@@ -2,9 +2,9 @@ package com.bifos.assistant.finishedwork.application;
 
 import com.bifos.assistant.chat.conversation.application.dto.ConversationFact;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
+import com.bifos.assistant.connector.action.domain.ApprovalGroupKey;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.approval.application.dto.FinishedApproval;
-import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.handoff.application.dto.FinishedTaskCard;
 import com.bifos.assistant.finishedwork.application.dto.ChatPlace;
 import com.bifos.assistant.finishedwork.application.dto.FinishedDetail;
@@ -201,19 +201,12 @@ final class FinishedItems {
     }
 
 
-    /**
-     * 끝난 순으로 받은 승인을 묶는다. 원고 저장, 금융과 구매, 도구 이름 없는 줄은 대화의 묶음 카드에서도 한 장씩이라 한 줄씩이다(웹
-     * {@code approval-grouping.ts}). 금융 요약은 위험도 {@code FINANCIAL} 인 줄에만 붙으므로 위험도로 같은 줄을 뺀다. 실행한 줄, 그만둔 줄, 실행하지 못한
-     * 줄은 한 묶음에 섞지 않는다(work-tree 설계 「실행하지 못한 승인」 끝 문단).
-     */
+    /** 끝난 순으로 받은 승인을 묶는다. 묶는 규칙은 작업 보드의 대기 묶음과 같은 {@link ApprovalGroupKey} 다. */
     private List<List<FinishedApproval>> groups(List<FinishedApproval> approvals) {
         Map<String, List<FinishedApproval>> grouped = new LinkedHashMap<>();
         for (FinishedApproval approval : approvals) {
-            boolean single = approval.contentDraft() || approval.toolName() == null || approval.risk() == ToolRisk.FINANCIAL
-                || approval.risk() == ToolRisk.PURCHASE;
-            String key = single ? approval.publicId().toString()
-                : roots.getOrDefault(approval.originExecutionId(), approval.originExecutionId()) + "\u0000" + approval.connectorId()
-                    + "\u0000" + approval.toolName() + "\u0000" + outcomeOf(approval);
+            String key = ApprovalGroupKey.of(approval.publicId(), roots.getOrDefault(approval.originExecutionId(), approval.originExecutionId()),
+                approval.connectorId(), approval.toolName(), approval.risk(), approval.contentDraft(), outcomeOf(approval));
             grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(approval);
         }
         return List.copyOf(grouped.values());
@@ -254,12 +247,13 @@ final class FinishedItems {
     }
 
 
-    /** 묶음을 나누는 결과 갈래다. 실행한 줄, 그만둔 줄, 실행하지 못한 줄이고, 실행하지 못한 줄은 묶음이 보이는 까닭이 하나이게 까닭 코드마다 나눈다. */
+    /** 묶음을 나누는 결과 갈래다. 실행한 줄, 그만둔 줄, 실행하지 못한 줄이고, 실행하지 못한 줄은 까닭 코드마다 나눈다. */
     private static String outcomeOf(FinishedApproval approval) {
         if (approval.executed()) {
-            return "executed";
+            return ApprovalGroupKey.EXECUTED;
         }
-        return ConnectorAction.unexecuted(approval.status(), approval.errorCode()) ? "unexecuted:" + approval.errorCode() : "dropped";
+        String unexecuted = ApprovalGroupKey.unexecuted(approval.status(), approval.errorCode());
+        return unexecuted != null ? unexecuted : ApprovalGroupKey.DROPPED;
     }
 
 
