@@ -23,6 +23,7 @@ import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
+import com.bifos.assistant.memory.taskknowledge.application.dto.TaskKnowledgeUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.error.ApiException;
@@ -31,6 +32,7 @@ import java.text.Normalizer;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -129,10 +131,12 @@ public class TaskKnowledge {
 
 
     @Transactional
-    public int record(CurrentUser user, Set<String> readRefs, List<String> refs, boolean followed) {
+    public TaskKnowledgeUsage record(CurrentUser user, Set<String> readRefs, List<String> refs, boolean followed) {
         LocalDate today = LocalDate.now(clock.withZone(serviceTime.zone()));
         int changed = 0;
         Set<String> files = new HashSet<>();
+        Set<String> updated = new HashSet<>();
+        List<PlaybookReadRef> blocked = new ArrayList<>();
         for (String ref : refs.stream().distinct().sorted().toList()) {
             if (!readRefs.contains(ref)) {
                 continue;
@@ -142,11 +146,27 @@ public class TaskKnowledge {
                 changed += entries.record(user.id(), Long.parseLong(match.group(1)), Integer.parseInt(match.group(2)), followed, today);
             }
             var file = PlaybookReadRef.parse(ref).filter(PlaybookReadRef::isFile);
-            if (file.isPresent() && files.add(file.get().versionTag())) {
-                changed += entries.recordPublic(file.get().fileId(), Integer.parseInt(file.get().version()), followed, today);
+            if (file.isPresent()) {
+                PlaybookReadRef reference = file.get();
+                if (files.add(reference.versionTag())) {
+                    int count = entries.recordPublic(reference.fileId(), Integer.parseInt(reference.version()), followed, today);
+                    changed += count;
+                    if (count > 0) {
+                        updated.add(reference.versionTag());
+                    }
+                }
+                if (!followed && !reference.isIndex() && updated.contains(reference.versionTag())) {
+                    blocked.add(reference);
+                }
             }
         }
-        return changed;
+        return new TaskKnowledgeUsage(changed, blocked);
+    }
+
+
+    @Transactional(readOnly = true)
+    public Memory personal(CurrentUser user, Long id) {
+        return requireOwn(user, memories.findById(id).orElseThrow(TaskKnowledge::notFound));
     }
 
 

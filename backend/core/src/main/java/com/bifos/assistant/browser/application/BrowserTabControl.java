@@ -1,6 +1,8 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
+import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
@@ -43,8 +45,9 @@ import tools.jackson.databind.JsonNode;
  * 에이전트가 그 사용자의 「내 브라우저」 에서 탭을 보고 열고 닫는다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」).
  *
  * <p>사용자 번호로만 브라우저를 고른다. 다른 사용자의 탭 번호를 받아도 그 사용자의 브라우저에서 찾지 못해 건너뛴다. 에이전트가 쥔 탭과 넘기기
- * 카드가 지키는 탭, 그룹이 막는 사이트({@link BrowserSiteBlocks})의 탭은 목록에서 빼고 닫지도 읽지도 않는다. 켜고 끄는 스위치의 판정은 부르는 쪽({@link BrowserAgentControl})이 한다. 예외 글과 결과에
- * 탭 제목과 주소를 넣지 않는다.
+ * 카드가 지키는 탭, 그룹이 막는 사이트({@link BrowserSiteBlocks})의 탭은 목록에서 빼고 닫지도 읽지도 않는다. 구매를 이어 가도록 넘긴 탭은 해당
+ * 대화와 하위 작업에서 목록에 보이고 읽힌다. 켜고 끄는 스위치의 판정은 부르는 쪽({@link BrowserAgentControl})이 한다. 실패 결과에 탭 제목과
+ * 주소를 넣지 않는다.
  */
 @Slf4j
 @Service
@@ -85,12 +88,18 @@ public class BrowserTabControl {
 
     /** 사람이 쓰는 탭 목록이다. 브라우저가 꺼져 있으면 켜지 않고 빈 목록이다. */
     public BrowserTabs list(Long userId) {
+        return list(userId, null);
+    }
+
+
+    /** 그 범위에 구매를 이어 가도록 넘긴 탭도 목록에 넣는다. */
+    public BrowserTabs list(Long userId, BrowserTabScope scope) {
         Optional<RunningBrowser> running = running(userId);
         if (running.isEmpty()) {
             return new BrowserTabs(false, List.of());
         }
         List<CdpTarget> pages = targets.list(running.get().cdp());
-        Set<String> blocked = blocked(userId, running.get(), pages);
+        Set<String> blocked = blocked(userId, running.get(), pages, scope);
         Predicate<String> blockedSite = sites.forUser(userId);
         return new BrowserTabs(true, pages.stream()
             .filter(page -> !blocked.contains(page.id()) && !blockedSite.test(page.url()))
@@ -135,7 +144,13 @@ public class BrowserTabControl {
      * @throws IllegalStateException CDP 에 닿지 못했거나 읽기 식이 실패했다
      */
     public PageRead read(Long userId, String tabId) {
-        return onPage(userId, tabId, (connection, context, url, readable) -> readOn(connection, context, url, readable));
+        return read(userId, tabId, null);
+    }
+
+
+    /** 탭을 그대로 읽되, 그 범위에 구매를 이어 가도록 넘긴 탭도 읽을 수 있다. */
+    public PageRead read(Long userId, String tabId, BrowserTabScope scope) {
+        return onPage(userId, tabId, scope, BrowserTabControl::readOn);
     }
 
 
@@ -147,7 +162,13 @@ public class BrowserTabControl {
      * @throws IllegalStateException CDP 에 닿지 못했거나 식이 실패했다
      */
     public PageRead screenshot(Long userId, String tabId) {
-        return onPage(userId, tabId, (connection, context, url, readable) -> {
+        return screenshot(userId, tabId, null);
+    }
+
+
+    /** 읽기와 같이, 그 범위에 구매를 이어 가도록 넘긴 탭도 찍을 수 있다. */
+    public PageRead screenshot(Long userId, String tabId, BrowserTabScope scope) {
+        return onPage(userId, tabId, scope, (connection, context, url, readable) -> {
             PageRead read = readOn(connection, context, url, readable);
             if (read.status() != PageReadStatus.OK) {
                 return read;
@@ -193,7 +214,7 @@ public class BrowserTabControl {
 
 
     /** 읽기와 사진이 함께 쓰는 판정과 연결이다. 붙기 전과 뒤에 탭이 읽어도 되는 탭인지 보고, 뒤에 주소가 바뀌었으면 결과를 버린다. */
-    private PageRead onPage(Long userId, String tabId, PageWork work) {
+    private PageRead onPage(Long userId, String tabId, BrowserTabScope scope, PageWork work) {
         requireNotHeld(userId);
         Optional<RunningBrowser> running = running(userId);
         if (running.isEmpty()) {
@@ -203,9 +224,13 @@ public class BrowserTabControl {
         Predicate<String> readable = readable(userId);
         try (BrowserUsageHandle ignored = usage.open(running.get().browser().id())) {
             List<CdpTarget> pages = targets.list(cdp);
-            Set<String> blocked = blocked(userId, running.get(), pages);
-            Optional<CdpTarget> page = pages.stream().filter(each -> each.id().equals(tabId) && !blocked.contains(each.id())).findFirst();
+            Set<String> busy = busyTabs(userId, running.get(), pages);
+            Optional<CdpTarget> page = pages.stream().filter(each -> each.id().equals(tabId) && !busy.contains(each.id())).findFirst();
             if (page.isEmpty()) {
+                return PageRead.failed(PageReadStatus.UNKNOWN_TAB);
+            }
+            BrowserTabProtection protection = protection(userId, running.get(), tabId, scope);
+            if (protection == BrowserTabProtection.KEPT) {
                 return PageRead.failed(PageReadStatus.UNKNOWN_TAB);
             }
             if (!readable.test(page.get().url())) {
@@ -221,6 +246,9 @@ public class BrowserTabControl {
             }
             String before = urlHash(page.get().url());
             boolean same = targets.list(cdp).stream().anyMatch(each -> each.id().equals(tabId) && urlHash(each.url()).equals(before));
+            if (protection == BrowserTabProtection.PURCHASE && protection(userId, running.get(), tabId, scope) != BrowserTabProtection.PURCHASE) {
+                return PageRead.failed(PageReadStatus.UNKNOWN_TAB);
+            }
             browsers.touch(userId);
             return same || read.status() != PageReadStatus.OK ? read : PageRead.failed(PageReadStatus.PAGE_CHANGED);
         }
@@ -342,23 +370,46 @@ public class BrowserTabControl {
 
     /** 에이전트가 쥔 탭과 지킬 탭, Control Plane 이 로그인 칸에 넣는 로그인 탭이다. 지킬 탭을 판정하지 못하면 그 탭을 지킨다. */
     Set<String> blocked(Long userId, RunningBrowser running, List<CdpTarget> pages) {
-        Set<String> blocked = new HashSet<>(agentTabs.agentTabs(running.browser().id(), running.cdp(), pages));
-        blocked.addAll(loginHold.guarded(userId));
-        blocked.addAll(openedByLoginTabs(userId, running, pages));
+        return blocked(userId, running, pages, null);
+    }
+
+
+    private Set<String> blocked(Long userId, RunningBrowser running, List<CdpTarget> pages, BrowserTabScope scope) {
+        Set<String> blocked = busyTabs(userId, running, pages);
         for (CdpTarget page : pages) {
-            if (blocked.contains(page.id())) {
-                continue;
-            }
-            try {
-                if (running.browser().startedAt() == null || keptTabs.kept(userId, page.id(), running.browser().startedAt())) {
-                    blocked.add(page.id());
-                }
-            } catch (RuntimeException ex) {
-                log.warn("browser kept tab check failed kind={}", ex.getClass().getSimpleName());
+            if (!blocked.contains(page.id()) && protection(userId, running, page.id(), scope) == BrowserTabProtection.KEPT) {
                 blocked.add(page.id());
             }
         }
         return blocked;
+    }
+
+
+    /** 구매 허락으로 조작하기 직전에도 이 범위가 이어 갈 탭인지 확인한다. */
+    Optional<CdpTarget> purchaseTarget(Long userId, RunningBrowser running, List<CdpTarget> pages, String tabId, BrowserTabScope scope) {
+        if (busyTabs(userId, running, pages).contains(tabId) || protection(userId, running, tabId, scope) != BrowserTabProtection.PURCHASE) {
+            return Optional.empty();
+        }
+        return pages.stream().filter(page -> page.id().equals(tabId)).findFirst();
+    }
+
+
+    private Set<String> busyTabs(Long userId, RunningBrowser running, List<CdpTarget> pages) {
+        Set<String> blocked = new HashSet<>(agentTabs.agentTabs(running.browser().id(), running.cdp(), pages));
+        blocked.addAll(loginHold.guarded(userId));
+        blocked.addAll(openedByLoginTabs(userId, running, pages));
+        return blocked;
+    }
+
+
+    private BrowserTabProtection protection(Long userId, RunningBrowser running, String tabId, BrowserTabScope scope) {
+        try {
+            return running.browser().startedAt() == null ? BrowserTabProtection.KEPT
+                : keptTabs.protection(userId, tabId, running.browser().startedAt(), scope);
+        } catch (RuntimeException ex) {
+            log.warn("browser kept tab check failed kind={}", ex.getClass().getSimpleName());
+            return BrowserTabProtection.KEPT;
+        }
     }
 
 

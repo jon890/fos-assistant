@@ -1,6 +1,9 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
+import com.bifos.assistant.connector.action.domain.ActionWaiting;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import java.time.Clock;
@@ -22,6 +25,18 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
 
     @Override
     public boolean kept(long userId, String tab, Instant since) {
-        return actions.existsKeptTab(userId, tab, since, clock.instant(), ActionStatus.WAITING);
+        return protection(userId, tab, since, null) != BrowserTabProtection.FREE;
+    }
+
+
+    @Override
+    public BrowserTabProtection protection(long userId, String tab, Instant since, BrowserTabScope scope) {
+        Long conversationId = scope == null ? null : scope.conversationId();
+        Long subtaskId = scope == null ? null : scope.subtaskId();
+        return switch (actions.tabProtection(userId, tab, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId)) {
+            case 0 -> BrowserTabProtection.FREE;
+            case 1 -> BrowserTabProtection.PURCHASE;
+            default -> BrowserTabProtection.KEPT;
+        };
     }
 }

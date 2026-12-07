@@ -2117,6 +2117,74 @@ paths:
           $ref: '#/components/responses/PlaybookRequestError'
         '409':
           $ref: '#/components/responses/PlaybookConflictResponse'
+  /api/v1/admin/task-knowledge/proposals:
+    get:
+      operationId: adminListTaskKnowledgeProposals
+      tags: [admin]
+      summary: 열린 공용 제안을 사이트별로 사용자 수가 많은 순서로 조회
+      parameters:
+      - name: site
+        in: query
+        schema: { type: string }
+      responses:
+        '200':
+          description: 열린 공용 제안 목록
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/TaskKnowledgeProposal' }
+        '403':
+          $ref: '#/components/responses/PlaybookRequestError'
+  /api/v1/admin/task-knowledge/proposals/{id}/accept:
+    parameters:
+    - $ref: '#/components/parameters/TaskKnowledgeProposalId'
+    post:
+      operationId: adminAcceptTaskKnowledgeProposal
+      tags: [admin]
+      summary: 공용 파일에 반영하거나 막힘 제안을 확인
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AcceptTaskKnowledgeProposal' }
+      responses:
+        '204':
+          description: 파일을 저장하거나 막힘을 확인하고 제안을 닫았다
+        '400':
+          $ref: '#/components/responses/PlaybookRequestError'
+        '403':
+          $ref: '#/components/responses/PlaybookRequestError'
+        '404':
+          $ref: '#/components/responses/PlaybookRequestError'
+        '409':
+          description: 제안이나 파일이 바뀌었다. 파일을 다시 확인해야 하면 현재 원문과 이력을 함께 돌려준다
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlaybookConflict' }
+  /api/v1/admin/task-knowledge/proposals/{id}/reject:
+    parameters:
+    - $ref: '#/components/parameters/TaskKnowledgeProposalId'
+    post:
+      operationId: adminRejectTaskKnowledgeProposal
+      tags: [admin]
+      summary: 까닭을 남기고 공용 제안을 버림
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RejectTaskKnowledgeProposal' }
+      responses:
+        '204':
+          description: 까닭을 남기고 제안을 닫았다
+        '400':
+          $ref: '#/components/responses/PlaybookRequestError'
+        '403':
+          $ref: '#/components/responses/PlaybookRequestError'
+        '404':
+          $ref: '#/components/responses/PlaybookRequestError'
+        '409':
+          $ref: '#/components/responses/PlaybookRequestError'
 components:
   responses:
     PlaybookRequestError:
@@ -2135,6 +2203,11 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/PlaybookConflict' }
   parameters:
+    TaskKnowledgeProposalId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
     PlaybookSiteKey:
       name: site
       in: path
@@ -2147,6 +2220,41 @@ components:
       description: 사이트 아래 Markdown 파일의 상대 경로
       schema: { type: string }
   schemas:
+    TaskKnowledgeProposalKind:
+      type: string
+      enum: [FIX, NEW_PLAYBOOK, BLOCKED]
+    TaskKnowledgeProposal:
+      type: object
+      required: [id, revision, site, kind, filePath, section, content, proposerCount, rejectedBefore, rejectedReason]
+      properties:
+        id: { type: integer, format: int64 }
+        revision: { type: integer, minimum: 1 }
+        site: { type: string }
+        kind: { $ref: '#/components/schemas/TaskKnowledgeProposalKind' }
+        filePath: { type: string, nullable: true }
+        section: { type: string }
+        content: { type: string }
+        proposerCount: { type: integer, minimum: 1 }
+        rejectedBefore: { type: boolean }
+        rejectedReason: { type: string, nullable: true }
+    AcceptTaskKnowledgeProposal:
+      type: object
+      required: [expectedProposalRevision]
+      description: 파일 수정은 path, expectedRevision, content를 함께 보낸다. 새 사이트는 files를 보내고 막힘 확인은 제안 버전만 보낸다
+      properties:
+        expectedProposalRevision: { type: integer, minimum: 1 }
+        path: { type: string }
+        expectedRevision: { type: integer, minimum: 1 }
+        content: { type: string, minLength: 1, maxLength: 65536 }
+        files:
+          type: object
+          additionalProperties: { type: string, minLength: 1, maxLength: 65536 }
+    RejectTaskKnowledgeProposal:
+      type: object
+      required: [expectedProposalRevision, reason]
+      properties:
+        expectedProposalRevision: { type: integer, minimum: 1 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
     AdminPlaybookSite:
       type: object
       properties:

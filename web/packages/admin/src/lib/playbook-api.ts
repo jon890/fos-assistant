@@ -20,27 +20,32 @@ export type PlaybookFile = {
   revisions: PlaybookRevision[];
 };
 
-type ReadResult<T> =
+export type ReadResult<T> =
   | { ok: true; data: T }
   | { ok: false; message: string; current?: PlaybookFile };
 
 const ROOT = "/api/admin/task-knowledge/playbooks";
 
-async function read<T>(
+export async function playbookRequest<T>(
   url: string,
   fallback: string,
   init?: RequestInit,
 ): Promise<ReadResult<T>> {
   try {
     const response = await fetch(url, init);
-    if (response.ok) return { ok: true, data: (await response.json()) as T };
+    if (response.ok) {
+      const body = await response.text();
+      return { ok: true, data: (body ? JSON.parse(body) : null) as T };
+    }
     const error = (await response.json()) as {
       message?: string;
       current?: PlaybookFile;
     };
     return {
       ok: false,
-      message: response.status === 400 ? (error.message ?? fallback) : fallback,
+      message: [400, 409].includes(response.status)
+        ? (error.message ?? fallback)
+        : fallback,
       ...(response.status === 409 && error.current
         ? { current: error.current }
         : {}),
@@ -51,9 +56,13 @@ async function read<T>(
 }
 
 export function readPlaybookSites(signal?: AbortSignal) {
-  return read<PlaybookSite[]>(ROOT, "사이트 목록을 불러오지 못했어요.", {
-    signal,
-  });
+  return playbookRequest<PlaybookSite[]>(
+    ROOT,
+    "사이트 목록을 불러오지 못했어요.",
+    {
+      signal,
+    },
+  );
 }
 
 function fileUrl(site: string, path: string) {
@@ -65,9 +74,13 @@ export function readPlaybookFile(
   path: string,
   signal?: AbortSignal,
 ) {
-  return read<PlaybookFile>(fileUrl(site, path), "파일을 불러오지 못했어요.", {
-    signal,
-  });
+  return playbookRequest<PlaybookFile>(
+    fileUrl(site, path),
+    "파일을 불러오지 못했어요.",
+    {
+      signal,
+    },
+  );
 }
 
 export function changePlaybook(
@@ -77,7 +90,7 @@ export function changePlaybook(
   change: { content: string } | { restoreRevision: number },
 ) {
   const restore = "restoreRevision" in change;
-  return read<PlaybookFile>(
+  return playbookRequest<PlaybookFile>(
     fileUrl(site, path),
     restore ? "이전 원문으로 되돌리지 못했어요." : "파일을 저장하지 못했어요.",
     {

@@ -51,3 +51,11 @@ export function deleteTaskKnowledge(id: number) {
     { method: "DELETE" },
   );
 }
+
+export function proposeTaskKnowledge(id: number) {
+  return memoryRequest<null>(
+    `/api/task-knowledge/${id}/propose`,
+    "공용 제안을 올리지 못했어요.",
+    { method: "POST" },
+  );
+}

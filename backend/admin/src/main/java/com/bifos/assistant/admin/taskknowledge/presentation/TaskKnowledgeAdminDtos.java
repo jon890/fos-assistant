@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -33,5 +34,13 @@ public final class TaskKnowledgeAdminDtos {
     }
 
     public record ConflictView(String code, String message, FileView current) {
+    }
+
+    public record AcceptProposalRequest(@NotNull @Positive Integer expectedProposalRevision, String path,
+        @Positive Integer expectedRevision, @Size(max = ServicePlaybookEdits.CONTENT_MAX) String content,
+        Map<String, @NotBlank @Size(max = ServicePlaybookEdits.CONTENT_MAX) String> files) {
+    }
+
+    public record RejectProposalRequest(@NotNull @Positive Integer expectedProposalRevision, @NotBlank @Size(max = 500) String reason) {
     }
 }

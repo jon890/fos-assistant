@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { redirectMemberHome } from "@/lib/me";
-import { PlaybookEditor } from "@fos/admin/components/admin/playbook-editor.tsx";
+import { TaskKnowledgeAdmin } from "@fos/admin/components/admin/task-knowledge-admin.tsx";
 
 export const metadata: Metadata = { title: "작업 지식" };
 
@@ -13,7 +13,7 @@ export default async function TaskKnowledgeAdminPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-5">
       <h1 className="text-xl font-semibold">작업 지식</h1>
-      <PlaybookEditor />
+      <TaskKnowledgeAdmin />
     </div>
   );
 }
