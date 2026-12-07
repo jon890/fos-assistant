@@ -5,7 +5,7 @@
 - **개정(2026-12-04)**: 결과는 요약 알림 줄 대신 [살펴보기 결과 메시지](../features/proactive/check-result-message/design.md) 로 남고, 자세히 보기에 검사를 마친 결과 블록의 렌더링을 둔다. 모델의 답 전문은 지금처럼 옮기지 않는다.
 - **decision-type**: `architecture`
 - **areas**: `proactive`, `chat`, `data`
-- **현재 규칙의 원본**: [지난 대화 화면 없애기 설계](../features/chat/history-removal/design.md) 의 "살펴보기가 도는 자리(PR1)" 부터 "매일 깨우기 건너뛰기(PR1)" 까지. 구현한 동작은 [먼저 살펴보기](../features/proactive/proactive/README.md#점검-자리) 에 있다.
+- **현재 규칙의 원본**: [지난 대화 화면 없애기 설계](../features/chat/history-removal/design.md) 의 "살펴보기가 도는 자리(PR1)" 부터 "매일 깨우기 건너뛰기(PR1)" 까지. 구현한 동작은 [먼저 살펴보기](../features/proactive/proactive/flow.md#점검-자리) 에 있다.
 - **결정**:
   - 단추, 매일 깨우기, 사건 감지로 연 살펴보기는 살펴보기마다 새 점검 자리(`conversation.purpose = CHECK_RUN` 인 대화)를 만들어 그 turn 하나를 돌린다. 도는 실행, 열린 승인, 다음 turn 에 넘기지 않은 승인 결과, 닫지 않은 넘기기가 모두 없어지면 정리기가 그 자리에 지운 시각을 적고, 본문은 지금 대화 정리 작업이 지운다. 읽기 경계는 `CHECK` 와 `CHECK_RUN` 을 같게 본다. 아침 브리핑은 지금처럼 기본 대화에서 돈다.
   - 결과는 기본 대화에 Control Plane 이 보고로 만든 요약 알림 줄 하나로만 남긴다. 답 전문을 옮기지 않는다. 제안은 기본 대화의 제안으로 저장한다.

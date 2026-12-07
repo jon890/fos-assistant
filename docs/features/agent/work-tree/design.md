@@ -428,7 +428,7 @@ PR1 은 한 층(backend)이라도 운영 코드 줄 수 경고가 날 수 있다
 | PR1 | [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) | 최상위 패키지 목록이나 층 순서를 적은 곳에 `worktree` |
 | PR2 | [할 일 화면 스펙](../../chat/todo-screen/spec.md) 의 REQ2, REQ3, DECISION6(이 스펙 DECISION10 의 7일씩 더 보기)과 [그 README](../../chat/todo-screen/README.md) | 두 절이 보드의 열이 되었다는 개정 줄과 지금 동작 |
 | PR2 | [확인할 카드는 대화 흐름에 두기](../../chat/chat-flow-only/README.md) 의 카드 자리 | 실행하지 못한 승인 카드가 흐름에 남는다는 줄 |
-| PR2 | [지금 화면과 알림, 할 일](../../proactive/attention/README.md) 의 "할 일" 절 | "할 일 더하기" 가 보드 대기 열 머리에 있다 |
+| PR2 | [지금 화면과 알림, 할 일](../../proactive/attention/flow.md) 의 "할 일" 절 | "할 일 더하기" 가 보드 대기 열 머리에 있다 |
 | PR2 | [`web/docs/code-architecture.md`](../../../../web/docs/code-architecture.md) | 화면 목록의 `/todo` 설명 |
 | PR2 | 이 기능의 README | 지금 동작, `covers:`, 상태 |
 
