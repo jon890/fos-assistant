@@ -18,12 +18,20 @@ import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import type { VaultItem, VaultKind, VaultList } from "@/lib/artifact-vault-api";
 import { withParticle } from "@/lib/korean-particle";
-import { KIND_LABELS, roundSize } from "@/lib/my-files";
+import { KIND_LABELS, roundSize, type FilesView } from "@/lib/my-files";
+
+/** 파일 탭 안의 종류다. */
+export type FileTabKind = Extract<VaultKind, "FILE" | "DOCUMENT" | "TABLE">;
+
+const VIEW_TABS: { value: FilesView; label: string }[] = [
+  { value: "photos", label: "사진" },
+  { value: "files", label: "파일" },
+];
 import { formatSize } from "@/lib/workspace-file";
 
-const KIND_CHOICES: { value: VaultKind | null; label: string }[] = [
-  { value: null, label: "전체" },
-  { value: "IMAGE", label: KIND_LABELS.IMAGE },
+/** 파일 탭의 종류 고르기다. 「그림」 은 사진 탭이 대신한다(스펙 workspace DECISION34). */
+const KIND_CHOICES: { value: FileTabKind; label: string }[] = [
+  { value: "FILE", label: "전체" },
   { value: "DOCUMENT", label: KIND_LABELS.DOCUMENT },
   { value: "TABLE", label: KIND_LABELS.TABLE },
 ];
@@ -50,7 +58,56 @@ export function UsageLine({
   );
 }
 
-/** 목록 위의 검색 칸과 종류 고르기다. 휴대폰 폭에서도 목록 위에 둔다(스펙 workspace REQ11, REQ12, REQ18). */
+/**
+ * 「사진」 과 「파일」 탭과 오른쪽의 「선택」 단추다(스펙 workspace REQ22, REQ25). 고르는 동안 「선택」 은 「취소」 로 바뀐다.
+ * 탭을 정하기 전에도 같은 자리를 차지해 목록이 밀리지 않게 한다.
+ */
+export function ViewTabs({
+  view,
+  selecting,
+  canSelect,
+  onView,
+  onSelecting,
+}: {
+  view: FilesView | null;
+  selecting: boolean;
+  canSelect: boolean;
+  onView(value: FilesView): void;
+  onSelecting(value: boolean): void;
+}) {
+  return (
+    <div className="flex items-center gap-2 border-b border-border">
+      <div
+        role="tablist"
+        aria-label="내 파일 보기"
+        className="flex flex-1 gap-1"
+      >
+        {VIEW_TABS.map((tab) => (
+          <button
+            key={tab.value}
+            type="button"
+            role="tab"
+            aria-selected={view === tab.value}
+            onClick={() => onView(tab.value)}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${view === tab.value ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={!selecting && !canSelect}
+        onClick={() => onSelecting(!selecting)}
+      >
+        {selecting ? "취소" : "선택"}
+      </Button>
+    </div>
+  );
+}
+
+/** 목록 위의 검색 칸과 파일 탭의 종류 고르기다. 휴대폰 폭에서도 목록 위에 둔다(스펙 workspace REQ11, REQ12, REQ18, REQ22). */
 export function FileFilters({
   text,
   kind,
@@ -58,9 +115,10 @@ export function FileFilters({
   onKind,
 }: {
   text: string;
-  kind: VaultKind | null;
+  /** 파일 탭의 종류다. 사진 탭이면 null 이고 종류 고르기를 그리지 않는다 */
+  kind: FileTabKind | null;
   onText(value: string): void;
-  onKind(value: VaultKind | null): void;
+  onKind(value: FileTabKind): void;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -73,19 +131,21 @@ export function FileFilters({
         maxLength={100}
         className="min-w-48 flex-1 sm:max-w-sm"
       />
-      <div role="group" aria-label="종류" className="flex shrink-0 gap-1">
-        {KIND_CHOICES.map((choice) => (
-          <Button
-            key={choice.label}
-            variant={kind === choice.value ? "default" : "outline"}
-            size="sm"
-            aria-pressed={kind === choice.value}
-            onClick={() => onKind(choice.value)}
-          >
-            {choice.label}
-          </Button>
-        ))}
-      </div>
+      {kind !== null ? (
+        <div role="group" aria-label="종류" className="flex shrink-0 gap-1">
+          {KIND_CHOICES.map((choice) => (
+            <Button
+              key={choice.label}
+              variant={kind === choice.value ? "default" : "outline"}
+              size="sm"
+              aria-pressed={kind === choice.value}
+              onClick={() => onKind(choice.value)}
+            >
+              {choice.label}
+            </Button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -180,11 +240,14 @@ export function ListState({
   failure,
   items,
   filtered,
+  photos,
   onRetry,
 }: {
   failure: string | null;
   items: VaultItem[] | null;
   filtered: boolean;
+  /** 사진 탭이다. 필터 없이 비면 「아직 사진이 없어요」 다(스펙 workspace DECISION43) */
+  photos: boolean;
   onRetry(): void;
 }) {
   if (failure)
@@ -202,10 +265,126 @@ export function ListState({
       title="찾은 파일이 없어요"
       description="다른 낱말로 찾거나 종류를 「전체」 로 바꿔 보세요."
     />
+  ) : photos ? (
+    <EmptyState
+      title="아직 사진이 없어요"
+      description="대화에서 에이전트가 만든 그림이 여기 모여요."
+    />
   ) : (
     <EmptyState
       title="아직 내 파일이 없어요"
       description="대화에서 에이전트가 만든 파일이 여기 모여요. 에이전트에게 파일 공간에 넣어 달라고 해도 들어와요."
     />
+  );
+}
+
+/** 날짜 구분의 머리다. 고르는 동안 「모두 고르기」 와, 다 골랐으면 「모두 풀기」 를 보인다(스펙 workspace REQ25). */
+export function GroupHeading({
+  label,
+  selecting,
+  allPicked,
+  onSelectAll,
+  onClearAll,
+}: {
+  label: string;
+  selecting: boolean;
+  allPicked: boolean;
+  onSelectAll(): void;
+  onClearAll(): void;
+}) {
+  return (
+    <div className="mb-2 flex min-h-8 items-center justify-between gap-2">
+      <h2 className="text-sm font-medium text-muted-foreground">{label}</h2>
+      {selecting ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={allPicked ? onClearAll : onSelectAll}
+        >
+          {allPicked ? "모두 풀기" : "모두 고르기"}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** 고르는 동안 아래에 붙는 막대다. 고른 수와 「N개 지우기」 다(스펙 workspace REQ25, REQ26). */
+export function SelectionBar({
+  count,
+  message,
+  onDelete,
+}: {
+  count: number;
+  /** 상한 안내나 지우지 못한 안내다. 막대 안에 보여 목록이 밀리지 않는다 */
+  message: string | null;
+  onDelete(): void;
+}) {
+  return (
+    <div
+      data-testid="my-files-selection-bar"
+      className="sticky bottom-0 z-10 flex items-center justify-between gap-2 border-t border-border bg-background py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+    >
+      <div className="min-w-0 flex-1">
+        <p className="text-sm">{count}개 골랐어요</p>
+        <p
+          role="status"
+          data-testid="my-files-selection-notice"
+          className="text-xs text-destructive"
+        >
+          {message}
+        </p>
+      </div>
+      <Button
+        variant="destructive"
+        size="sm"
+        disabled={count === 0}
+        onClick={onDelete}
+      >
+        {count}개 지우기
+      </Button>
+    </div>
+  );
+}
+
+/** 여러 개를 지우는 확인 창이다. 지우는 동안에는 닫히지 않는다(스펙 workspace REQ26). */
+export function BulkDeleteDialog({
+  count,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  count: number;
+  busy: boolean;
+  onCancel(): void;
+  onConfirm(): void;
+}) {
+  return (
+    <AlertDialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onCancel();
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{count}개를 지울까요?</AlertDialogTitle>
+          <AlertDialogDescription>
+            내 파일에서 지우면 다시 열 수 없어요. 대화와 에이전트 작업 폴더의
+            원본은 그대로예요.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>취소</AlertDialogCancel>
+          <Button
+            variant="destructive"
+            loading={busy}
+            loadingText="지우는 중…"
+            onClick={onConfirm}
+          >
+            지우기
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Check,
   Download,
   File,
   FileSpreadsheet,
@@ -42,10 +43,17 @@ export function MyFileRow({
   onOpen,
   onConversation,
   onDelete,
+  selecting = false,
+  picked = false,
+  onToggle,
 }: {
   item: VaultItem;
   now: Date;
   selected: boolean;
+  /** 고르는 중이다. 줄을 누르면 열지 않고 고르거나 풀며, 내려받기와 지우기 단추를 그리지 않는다(스펙 workspace REQ25) */
+  selecting?: boolean;
+  picked?: boolean;
+  onToggle?(): void;
   /** 누른 단추를 넘긴다. 시트를 닫은 뒤 그 단추로 포커스를 돌려준다. */
   onOpen(opener: HTMLElement): void;
   onConversation(id: string, title: string): void;
@@ -58,14 +66,26 @@ export function MyFileRow({
     <li
       data-testid="my-file"
       aria-current={selected ? "true" : undefined}
-      className={`flex min-w-0 items-center gap-3 rounded-md border p-2 ${selected ? "border-primary" : "border-border"}`}
+      className={`flex min-w-0 items-center gap-3 rounded-md border p-2 ${selected || picked ? "border-primary" : "border-border"}`}
     >
       <button
         type="button"
-        onClick={(event) => onOpen(event.currentTarget)}
+        onClick={(event) =>
+          selecting ? onToggle?.() : onOpen(event.currentTarget)
+        }
         className="flex min-w-0 flex-1 items-center gap-3 text-left"
-        aria-label={`${name} 미리보기`}
+        aria-label={selecting ? `${name} 고르기` : `${name} 미리보기`}
+        aria-pressed={selecting ? picked : undefined}
       >
+        {selecting ? (
+          <span
+            aria-hidden
+            data-testid="my-files-check"
+            className={`flex size-5 shrink-0 items-center justify-center rounded-sm border ${picked ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}
+          >
+            {picked ? <Check className="size-3.5" /> : null}
+          </span>
+        ) : null}
         {item.kind === "IMAGE" ? (
           // eslint-disable-next-line @next/next/no-img-element -- 보관본 주소는 next/image 최적화를 거치지 않는다
           <img
@@ -110,26 +130,28 @@ export function MyFileRow({
           {shortDate(item.vaultedAt, now)} · {formatSize(item.byteSize)}
         </span>
       </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <Button variant="ghost" size="icon-sm" asChild>
-          <a
-            href={downloadUrl(item)}
-            aria-label={`${name} 내려받기`}
-            title="내려받기"
+      {selecting ? null : (
+        <div className="flex shrink-0 items-center gap-1">
+          <Button variant="ghost" size="icon-sm" asChild>
+            <a
+              href={downloadUrl(item)}
+              aria-label={`${name} 내려받기`}
+              title="내려받기"
+            >
+              <Download aria-hidden />
+            </a>
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`${name} 지우기`}
+            title="지우기"
+            onClick={onDelete}
           >
-            <Download aria-hidden />
-          </a>
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`${name} 지우기`}
-          title="지우기"
-          onClick={onDelete}
-        >
-          <Trash2 aria-hidden />
-        </Button>
-      </div>
+            <Trash2 aria-hidden />
+          </Button>
+        </div>
+      )}
     </li>
   );
 }
