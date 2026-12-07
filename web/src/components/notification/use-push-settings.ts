@@ -15,7 +15,7 @@ import {
   registrationBody,
   subscribe,
   type PushConfig,
-  type PushDevice,
+  type PushDeviceList,
 } from "@/lib/push";
 import { PushSubscribeTimeoutError } from "@/lib/with-timeout";
 import {
@@ -33,7 +33,7 @@ export type PushSettingsView =
   | {
       phase: "ready";
       state: PushScreenState;
-      devices: PushDevice[];
+      devices: PushDeviceList;
       /** 이 브라우저 구독의 주소 해시다. 구독이 없으면 null 이다 */
       thisHash: string | null;
       /** 알림을 막았을 때 다시 켜는 곳이다 */
@@ -54,7 +54,7 @@ const REGISTRATION_REJECTED =
 export const SUBSCRIBE_TIMEOUT_MESSAGE =
   "이 브라우저에서는 알림 구독이 끝나지 않아요. Chrome·Safari·Edge 같은 브라우저나 휴대폰 홈 화면 앱에서 다시 해 주세요.";
 
-type Loaded = { config: PushConfig; devices: PushDevice[] };
+type Loaded = { config: PushConfig; devices: PushDeviceList };
 
 /** 서버 설정과 기기 목록을 읽는다. 푸시 경로가 아직 없는 서버(404)는 꺼진 것으로 본다. */
 async function loadServer(): Promise<Loaded | { failure: string }> {
@@ -67,7 +67,7 @@ async function loadServer(): Promise<Loaded | { failure: string }> {
   const devicesResponse = await fetchPushDevices();
   if (!devicesResponse.ok)
     return { failure: await describeFailure(devicesResponse) };
-  return { config, devices: (await devicesResponse.json()) as PushDevice[] };
+  return { config, devices: (await devicesResponse.json()) as PushDeviceList };
 }
 
 type ReadResult = { config: PushConfig | null; view: PushSettingsView };

@@ -131,6 +131,11 @@ export function QualityTaskOutcomes() {
                             작업 지식 {week.playbookVersions.join(", ")}
                           </div>
                         ) : null}
+                        {week.playbookChangeDates?.length ? (
+                          <div className="text-xs text-muted-foreground">
+                            공용 파일 변경 {week.playbookChangeDates.join(", ")}
+                          </div>
+                        ) : null}
                       </TableCell>
                       <TableCell className="px-3 text-right tabular-nums">
                         {NUMBER.format(week.tasks)}

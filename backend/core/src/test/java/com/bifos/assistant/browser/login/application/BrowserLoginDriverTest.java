@@ -216,7 +216,7 @@ class BrowserLoginDriverTest {
 
         assertThat(driver.inspect(OWNER, "STUCK")).get().satisfies(form -> {
             assertThat(form.url()).isEqualTo(workUrl);
-            assertThat(form.hasLoginFields()).isFalse();
+            assertThat(form.count("username") + form.count("password") + form.count("code")).isZero();
         });
         assertThat(cdp.closed).containsExactly(loginTab.tab());
         assertThat(loginHold.held(OWNER)).isFalse();

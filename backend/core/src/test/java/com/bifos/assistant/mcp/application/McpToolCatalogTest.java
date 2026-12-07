@@ -62,7 +62,7 @@ class McpToolCatalogTest {
             new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
-            new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null));
+            new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null));
 
         var first = catalog.tools();
         assertThat(first).extracting(tool -> tool.get("name"))
@@ -140,7 +140,7 @@ class McpToolCatalogTest {
             new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
-            new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null));
+            new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null));
     }
 
 

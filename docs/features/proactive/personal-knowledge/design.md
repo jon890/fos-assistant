@@ -43,7 +43,7 @@
 ### `knowledge` collection(PR1)
 
 - `MemoryCollection` 에 `KNOWLEDGE`(key `knowledge`)를 둔다. `MemoryCollectionService.collectionsOf` 가 그룹 목록 끝에 늘 붙이고, 그룹 설정 줄에 같은 key 가 있으면 한 번만 낸다. 화면 이름은 구현 계획에서 정함.
-- `grantsOf` 는 에이전트를 찾았으면 `knowledge` 를 더해 돌려준다. 에이전트를 찾지 못했거나 에이전트가 없는 실행은 지금처럼 아무것도 받지 않는다. 그래서 `memory_read`, `memory_search` 판정은 바뀌지 않는다(REQ4). 조립에서는 기억 저장 기준 PR2a 부터 지식 문서가 기억과 같은 주제 문서로 요약 구역에 주제 한 줄(요약이 없으면 제목만)로 들어간다. 그 규칙은 [기억 README](../../memory/memory/README.md) 의 "요약 구역" 이 갖는다.
+- `grantsOf` 는 에이전트를 찾았으면 `knowledge` 를 더해 돌려준다. 에이전트를 찾지 못했거나 에이전트가 없는 실행은 지금처럼 아무것도 받지 않는다. 그래서 `memory_read`, `memory_search` 판정은 바뀌지 않는다(REQ4). 조립에서는 기억 저장 기준 PR2a 부터 지식 문서가 기억과 같은 주제 문서로 요약 구역에 주제 한 줄(요약이 없으면 제목만)로 들어간다. 그 규칙은 [기억 README](../../memory/memory/flow.md) 의 "요약 구역" 이 갖는다.
 - 관리자 화면의 받는 collection 목록은 `knowledge` 를 늘 켠 채 바꿀 수 없게 보인다. `replace` 는 요청의 `knowledge` 를 무시하고 줄을 만들지 않는다. 기록 테이블에도 남기지 않는다.
 - `memory_remember` 는 `collection = knowledge` 를 "지식은 knowledge_write 로 남긴다" 는 결과 글로 거절한다. `knowledge` collection 에 `MEMORY` 줄이 생기지 않게 한다.
 

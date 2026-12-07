@@ -25,7 +25,7 @@
 
 | 자리 | 맡는 것 |
 | --- | --- |
-| `backend/core/src/main/resources/playbooks/` | PR4b 전까지 배포본 playbook. 전환 배포에서는 초기 DB 를 채우는 파일 |
+| `backend/core/src/main/resources/playbooks/<사이트 key>-seed-20261206142728/` | 전환 시점에 고정한 사이트별 Markdown 원문. Flyway 가 DB 초기값으로 읽는다 |
 | `backend` 의 `memory.taskknowledge` (새 하위 기능) | 개인과 공용 작업 지식의 읽기, 쓰기, 제안 저장, 개인 정보 검사, 마지막으로 쓴 때와 실패 표시, 사이트 key 정하기, 파일 형식 및 사이트 전체 검증, 사용자에게 보이는 목록과 개인 항목 API, 정리 후보 셈 |
 | `backend` 의 `memory`(기존) | `task-knowledge` collection 과 `SERVICE` 범위를 조립, 검색, 읽기, 문서 API, 임베딩, 기동 암호화 이관에서 빼는 조건. 공용 줄의 평문 쓰기 길 |
 | `backend` 의 `mcp` | 세 도구의 정의와 인자 검사, 호출자 확인. 저장은 `memory.taskknowledge` 를 부른다. 브라우저 화면 도구가 다룬 탭의 사이트를 실행 기록에 남긴다 |
@@ -51,7 +51,7 @@
 ### 사이트 파일 구조(PR2, PR3, PR4b)
 
 ```text
-backend/core/src/main/resources/playbooks/<사이트 key>/
+<사이트 key>/
   PLAYBOOK.md          앞머리: site, title, domains(이 사이트로 볼 호스트 목록), connector(있으면 플러그인 id)
                        본문: 하는 일마다 "## <일 이름>" 절. 절 key 는 제목 뒤의 `{#task-key}`
   references/access.md     접근과 로그인
@@ -224,19 +224,19 @@ backend/core/src/main/resources/playbooks/<사이트 key>/
 
 - 일의 turn 은 그 카드를 띄운 turn(`origin_execution_id` 의 루트. 하위 작업이 띄웠으면 그 일을 맡긴 turn 의 루트)부터 일의 끝 사이에서, 첫 turn 이거나 트리가 그 플러그인의 도구를 불렀거나 사람의 질문 없이 열린 turn(승인과 넘기기 단추, 결과 전달이 연 turn) 가운데 사람이 없는 실행이 아닌 것이다. 질문이 있는데 그 플러그인을 부르지 않은 turn 은 다른 주제로 보고 토큰 합에 넣지 않는다
 - 한 turn 에서 시작한 일이 둘이면 판정 칸이 하나라 마지막에 시작한 일 하나로 본다. 옵션을 고쳐 다시 준비한 경우가 흔하다. 새 준비가 앞 승인 줄을 대신해 닫은 줄(`replaced`)은 일로 세지 않고, 대신한 줄(같은 대화, 사용자, 플러그인에서 그 뒤 처음 만든 카드 없는 승인 줄)이 그 일을 이어받는다. 카드로 시작한 일은 카드의 시작을, 카드 없이 시작한 일은 처음 승인 줄의 시작 실행과 시각을 두고 결과는 마지막 줄로 정한다
-- 일의 끝은 결제 넘기기의 닫기, 사람 넘기기의 닫기, 승인 줄의 끝(실패, 거절, 결과 모름, 만료), 같은 대화의 다음 일 가운데 먼저 오는 것이다. 승인 줄에 끝 시각 칸이 없어 결정, 실행, 이어 가기, 넘기기 닫기 가운데 가장 늦은 시각을 쓴다. 끝 사건이 없으면 마지막 turn 뒤 24시간이 지난 때를 끝으로 본다. 결제 확인 도구의 결과는 Control Plane 에 남지 않고 결제 확인은 결제 넘기기 뒤에만 오므로 끝과 성공은 결제 넘기기로 본다
+- 일의 끝은 수동 결제 넘기기의 닫기, 비서가 막혀 연 넘기기의 닫기, 승인 줄의 끝(주문 확인, 실패, 거절, 결과 불명, 만료), 같은 대화의 다음 일 가운데 먼저 오는 것이다. 승인 줄에 끝 시각 칸이 없어 결정, 실행, 이어 가기, 넘기기 닫기 가운데 가장 늦은 시각을 쓴다. 끝 사건이 없으면 마지막 turn 뒤 24시간이 지난 때를 끝으로 본다. 최종 승인 뒤 같은 주문을 확인하면 승인 줄에 `PURCHASE_CONFIRMED` 를 기록한다. 이 경로에서 인증 화면을 닫은 뒤에도 주문이 확인될 때까지 결과는 확정되지 않는다
 - 토큰은 그 turn 들의 실행 트리 줄, 맡은 하위 작업의 실행(`subtask_id`), `subagent_usage_job` 줄을 지금 사용량 합계와 같은 규칙으로 더한다. 실행 번호의 집합으로 더해 같은 줄을 두 번 세지 않는다
 
 | 결과 | 판정(앞 줄이 먼저) |
 | --- | --- |
-| 그만둠 | 결제 넘기기 카드에서 "사지 않을래요" 를 눌렀거나 승인을 거절했다. 이 둘뿐이다(사용자 2026-12-04). 로그인, 캡차 카드의 "그만할래요" 와 맡긴 일 카드 그만두기는 비서가 막혀 넘긴 경우 사람에게 넘김이고 그 밖에는 실패다. 승인 카드가 만료된 일도 실패다 |
+| 그만둠 | 결제 넘기기 카드에서 "사지 않을래요" 를 눌렀거나, 최종 승인 카드에서 중단했거나(`purchase_stopped`), 승인을 거절했다. 로그인, 캡차 카드의 "그만할래요" 와 맡긴 일 카드 그만두기는 비서가 막혀 넘긴 경우 사람에게 넘김이고 그 밖에는 실패다. 승인 카드가 만료된 일도 실패다 |
 | 사람에게 넘김 | 비서의 `stuck` 으로 연 넘기기가 있고 그 뒤 결제 넘기기나 결제 확인에 닿지 않았다 |
 | 다시 맡김 | 스펙 DECISION28 의 두 조건 가운데 하나가 있다. 같은 대화에서 일의 끝 뒤 30분 안의 사용자 메시지가 같은 플러그인 도구를 다시 부르게 했거나, 같은 사용자가 끝 뒤 24시간 안에 새 대화에서 같은 상품 주소로 그 플러그인의 주문서 준비(구매 위험 준비 도구)를 다시 부르게 했다 |
-| 한 번에 끝남 | 결제 넘기기가 열렸고(위험도 `PURCHASE` 승인 줄이 `SUCCEEDED` 이고 넘기기가 `PAYMENT`) 위 셋이 아니다. 로그인, 캡차, 앱 승인의 넘기기는 들어가도 된다 |
+| 한 번에 끝남 | 위 결과에 해당하지 않고 결제까지 닿았다. 최종 승인 경로는 승인 줄의 주문 확인(`PURCHASE_CONFIRMED`), 기존 수동 경로는 승인 줄의 `SUCCEEDED` 와 `PAYMENT` 넘기기로 판단한다. 로그인, 캡차, 앱 승인이나 결제 인증을 사용자에게 넘긴 일이 포함될 수 있다 |
 | 실패 | 나머지. 판매처를 골랐지만 승인 줄이 생기지 않은 일도 여기 든다 |
 
 - 상품 주소는 고른 카드 `choice` 의 주소나 카드 없는 주문서 준비 승인 줄의 인자를 그 사용자의 key 로 풀어 읽고, 조각과 추적 인자(`utm_*`, `fbclid`, `gclid`)만 떼고 상품 번호가 든 나머지 인자는 이름순으로 남겨 비교한다. 비교 값은 남기지 않는다. 새 대화의 다시 맡김은 주문서 준비를 다시 불러 승인 줄이 생긴 일만 센다. 다른 대화의 같은 사용자 일이 기간 안에 없으면 주소를 읽지 못해도 다시 맡김이 아니고, 같은 상품이 없는데 이 일이나 뒤 일의 주소를 읽지 못한 것이 있으면 `UNDECIDED` 다
-- 판정은 매시간 도는 작업이 일의 끝에서 24시간이 지난 일을 한 번 판정해 일의 첫 turn 의 루트 실행 줄의 새 칸 `agent_execution.task_outcome`(JSON 글, `VARCHAR(1024)`)과 `task_ended_at` 에 전용 UPDATE 로 쓴다. 칸이 비어 있을 때만 쓰는 조건부 UPDATE 라 두 번 쓰지 않는다. 모양은 `{v: 1, connector, outcome, tokens, executionCount, toolBlocked, workaroundDone, playbook, endedAt}` 이다. `toolBlocked` 는 전용 도구 실패가 있었는지, `workaroundDone` 은 막힌 뒤 결과와 상관없이 결제 넘기기에 닿았는지, `playbook` 은 그 일이 해당 플러그인 사이트에서 읽은 playbook 버전이다. 아직 판정하지 않은 일은 화면에 "판정 대기" 수로만 보인다
+- 판정은 매시간 도는 작업이 일의 끝에서 24시간이 지난 일을 한 번 판정해 일의 첫 turn 의 루트 실행 줄의 `agent_execution.task_outcome`(JSON 글, `VARCHAR(1024)`)과 `task_ended_at` 에 전용 UPDATE 로 쓴다. 칸이 비어 있을 때만 쓰는 조건부 UPDATE 라 두 번 쓰지 않는다. 모양은 `{v, connector, outcome, tokens, executionCount, toolBlocked, workaroundDone, playbook, endedAt}` 이다. `v` 는 `TaskOutcomeJudge.VERSION` 의 판정 버전이고, 주문 확인과 최종 승인 중단을 반영한 버전은 2다. `toolBlocked` 는 전용 도구 실패가 있었는지, `workaroundDone` 은 막힌 뒤 주문을 확인했거나 수동 결제 넘기기에 닿았는지, `playbook` 은 그 일이 해당 플러그인 사이트에서 읽은 playbook 버전이다. 아직 판정하지 않은 일은 화면에 "판정 대기" 수로만 보인다
 - 판정 중 정리된 대화의 카드처럼 읽을 수 없는 줄이 있어 결과를 정하지 못하면 `outcome` 을 `UNDECIDED` 로 두고 비율에서 뺀다. 결과 값은 `ONE_SHOT`, `RETRIED`, `HANDED_OFF`, `FAILED`, `ABANDONED`, `UNDECIDED` 다
 - 판정 규칙을 바꾸면 `v` 를 올리고 화면은 같은 `v` 끼리만 비율을 낸다
 - 주별 집계는 관리자 영역(`admin.quality` 의 `TaskOutcomeReport`)이 읽을 때 이 칸으로 센다. H2 에 JSON 함수가 없어 생성 컬럼 대신 판정과 함께 적는 `task_ended_at` 에 색인을 두고 주는 서비스 시간대의 월요일로 나눈다. 비율은 한 번에 끝남 수를 전체에서 그만둠과 `UNDECIDED` 를 뺀 수로 나누고, 일당 token 은 `UNDECIDED` 를 뺀 평균이다. 판정 대기 수는 찾는 기간(14일) 안에 시작해 아직 판정하지 않은 판정 대상 일의 수이고, 상품 주소를 열지 않는 가벼운 길로 센다. 구매 승인 줄은 `(risk, created_at)` 색인으로 찾는다. 사람이 없는 실행과 평가 전용 사용자의 실행은 빼고 모든 그룹을 합친다. 그룹과 사용자로 나눈 값, 질문과 답 본문, 사용자 이름은 응답에 없다
@@ -296,7 +296,7 @@ backend/core/src/main/resources/playbooks/<사이트 key>/
 | [기억 저장 기준](../memory-capture-rules/spec.md) | 그 스펙 DECISION6 이 대화에서 말한 작업 사실의 자리를 이 기능의 개인 작업 지식으로 옮기고, DECISION32, DECISION35 가 바깥 글을 읽은 대화에서도 바로 쓰고 출처 표시를 남기게 했다(이 스펙 DECISION33). 개인 작업 지식은 그 스펙의 출처 표시와 "기억에서 지워" 규칙을 그대로 받으므로 PR4a 는 그 PR1 뒤에 온다. 그 PR2 가 `/memory` 를 한 목록으로 바꾸고 이 기능 PR4a 가 그 위에 두 갈래를 두므로, 먼저 머지된 쪽 위에서 다른 쪽이 화면을 맞춘다. 그 스펙의 비슷한 주제 찾기와 자동 보관은 `task-knowledge` collection 을 보지 않는다(그 스펙 REQ7 이 작업 맥락 층을 뺐다). 그 스펙 DECISION21 대로 PR4a 가 배포되기 전의 작업 사실은 지식 문서에 남고, 작업 사실 지시를 바꾸는 일은 이 기능의 PR4a 가 맡는다(위 "남기기") |
 | [개인 지식 그래프](../../proactive/personal-knowledge/spec.md) | 작업 사실을 지식 문서에 먼저 쓰라는 지시를 이 기능의 PR4a 가 `task_knowledge_write` 로 바꾼다. 목표, 마감, 작업 선호는 그대로 지식 문서에 남는다. 이 기능은 지식 문서의 대체 길을 쓰지 않는다 |
 | [큰 작업 카드](../../agent/multi-task-card/design.md) | 하위 작업의 실행(`subtask_id`)이 구매 일 판정과 토큰 합에 든다. 맡은 에이전트의 `task_knowledge_write` 는 origin 실행의 사용자로 남고, 대화의 한 줄은 그 결과 답에 붙는다(`answerExecutionId`) |
-| [구매 흐름](../../connectors/purchase-flow/design.md) | 판정이 상품 카드, 승인 줄, 결제 넘기기를 읽는다. 결제수단 카드(그 스펙 DECISION22)가 들어오면 성공 표시에 결제 단추 누름 뒤 결제 확인을 더하고 `v` 를 올린다 |
+| [구매 흐름](../../connectors/purchase-flow/design.md) | 판정이 상품 카드와 승인 줄에서 최종 승인 뒤 주문 확인, 결제 중단, 수동 결제 넘기기를 읽는다 |
 | [에이전트 도구 기본 열기](../../agent/open-agent-tools/spec.md) PR4 | 읽으려고 누르는 조작의 승인 카드를 없앤다. REQ7 확인은 그 뒤다(스펙 DECISION32) |
 
 ## 다른 기능의 규칙 변경
@@ -310,7 +310,7 @@ backend/core/src/main/resources/playbooks/<사이트 key>/
 | `memory` 의 새 범위와 컬럼, `agent_execution.task_outcome`, 새 문맥 출처 값 | [`data-schema.md`](../../../../backend/docs/data-schema.md) 의 `memory`, `agent_execution`, `execution_context_source` 절 | PR1, PR2, PR4a, PR4b, PR4c |
 | 공용 파일과 전환 전 배포 파일의 실행 참조, 평가용 `sectionsRead`, 구매 품질의 버전 표시 | [에이전트 품질 설계](../../admin/agent-quality/design.md), [데이터 스키마](../../../../backend/docs/data-schema.md) 의 문맥 출처 절, 평가 묶음과 판정기 | PR4b |
 | 사이트별 요령을 읽는 데이터의 예외 | [rule-65](../../../code-rules/rule-65.md) 의 리소스 파일 읽기 설명을 DB 공용 파일에 맞춘다 | PR4b |
-| 기억 화면과 기억 README 의 조립 범위 | [기억](../memory/README.md) 의 "기억 화면", "범위와 조립" | PR4a |
+| 기억 화면과 기억 README 의 조립 범위 | [기억](../memory/flow.md) 의 "기억 화면", "범위와 조립" | PR4a |
 | 작업 사실을 지식 문서에 남기라는 지시(개인 지식 그래프, 먼저 살펴보기의 처음 채우기) | [개인 지식 그래프](../../proactive/personal-knowledge/README.md) 의 지금 동작 | PR4a |
 | 네이버 쇼핑 스킬의 길과 우회, 실패 코드 | [네이버 쇼핑 기능 파일](../../connectors/naver-shopping/README.md) | PR2 |
 | 패키지 의존 규칙의 예외(`quality` 가 `connector` 를 읽는다) | [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 "`attention` 밖의 패키지는 `connector` 를 import 하지 않는다" | PR1 |

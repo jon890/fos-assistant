@@ -28,4 +28,4 @@
 
 대가로 주소가 그대로인 보안 확인은 "다 했어요" 를 직접 눌러야 한다. 같은 대화를 여러 창에서 보면 마지막에 연 창이 화면을 가지고, 밀린 창은 다른 창에서 화면을 열었다고 보인다.
 
-현재 동작은 [사람이 도와야 하는 지점](../../../../docs/features/browser/user-browser/README.md) 의 "대화 위 화면" 이 갖고, 패널 화면(`handoff-browser.tsx`, 지금은 없다) 과 `web/test/browser/handoff-card.spec.ts` 가 지킨다.
+현재 동작은 [사람이 도와야 하는 지점](../../../../docs/features/browser/user-browser/flow.md) 의 "대화 위 화면" 이 갖고, 패널 화면(`handoff-browser.tsx`, 지금은 없다) 과 `web/test/browser/handoff-card.spec.ts` 가 지킨다.

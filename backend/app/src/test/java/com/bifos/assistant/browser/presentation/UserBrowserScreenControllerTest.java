@@ -1,8 +1,11 @@
 package com.bifos.assistant.browser.presentation;
 
-import com.bifos.assistant.browser.application.BrowserHumanHold;
-import static org.mockito.Mockito.mock;
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -13,6 +16,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
+import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.FakeCdp;
@@ -35,6 +39,7 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import org.junit.jupiter.api.AfterEach;
@@ -56,7 +61,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
- * 로그인 화면 경로가 HTTP 경계에서 돌려주는 상태 코드를 본다. 계약은 {@code docs/features/browser/user-browser/README.md} 의 「로그인 화면」 이다.
+ * 로그인 화면 경로가 HTTP 경계에서 돌려주는 상태 코드를 본다. 계약은 {@code docs/features/browser/user-browser/flow.md} 의 「로그인 화면」 이다.
  *
  * <p>요청자는 인증 필터가 채우는 것과 같은 보안 문맥으로 넣는다. 서비스는 실제 DB 와 대역 proxy, 대역 CDP 로 돈다.
  */
@@ -77,6 +82,7 @@ class UserBrowserScreenControllerTest {
 
     private FakeCdp cdp;
     private BrowserScreens screens;
+    private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
 
 
     @BeforeEach
@@ -99,7 +105,7 @@ class UserBrowserScreenControllerTest {
 
 
     @Test
-    @DisplayName("화면을 열면 SSE 로 탭 목록을 먼저 보내고 입력을 받으면 204 다")
+    @DisplayName("화면 스트림은 탭, 잠금, 프레임, 확인 창과 닫힘을 계약대로 보내고 입력은 204 다")
     void opensScreenAndAcceptsInput() throws Exception {
         MockMvc mvc = mvc(true);
         mvc.perform(post("/api/v1/browser")).andExpect(status().isOk());
@@ -107,11 +113,20 @@ class UserBrowserScreenControllerTest {
         MvcResult opened = mvc.perform(get("/api/v1/browser/screen").param("url", "https://example.com/login"))
             .andExpect(request().asyncStarted())
             .andReturn();
-        input(mvc, "{\"type\":\"text\",\"text\":\"안녕\"}").andExpect(status().isNoContent());
+        input(mvc, "{\"type\":\"text\",\"text\":\"안녕\"}")
+            .andExpect(status().isNoContent())
+            .andExpect(matchesContract("browser"));
         input(mvc, "{\"type\":\"scroll\",\"action\":\"bottom\",\"text\":\"alert('secret-value')\"}")
-            .andExpect(status().isNoContent());
+            .andExpect(status().isNoContent())
+            .andExpect(matchesContract("browser"));
 
-        assertThat(opened.getResponse().getContentAsString()).contains("event:tabs");
+        cdp.frame("T1", 640, 480, 1);
+        cdp.event("T1", "Page.javascriptDialogOpening", "{\"type\":\"alert\",\"message\":\"확인\"}");
+        cdp.event("T1", "Page.javascriptDialogClosed", "{}");
+        screens.close();
+        assertThat(opened.getResponse().getContentAsString())
+            .contains("event:tabs", "event:hold", "event:frame", "event:dialog", "event:closed");
+        matchesContract("browser").match(opened);
         assertThat(cdp.sent("Page.navigate").get(0).params()).containsEntry("url", "https://example.com/login");
         assertThat(cdp.sent("Input.insertText").get(0).params()).containsEntry("text", "안녕");
         assertThat(cdp.sent("Runtime.evaluate").get(0).params())
@@ -200,6 +215,7 @@ class UserBrowserScreenControllerTest {
             MvcResult result = input(mvc, body)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(matchesContract("browser"))
                 .andReturn();
             assertThat(result.getResponse().getContentAsString())
                 .doesNotContain("secret-value")
@@ -215,7 +231,8 @@ class UserBrowserScreenControllerTest {
         mvc.perform(post("/api/v1/browser")).andExpect(status().isOk());
 
         mvc.perform(get("/api/v1/browser/screen").param("url", "file:///etc/passwd"))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            .andExpect(matchesContract("browser"));
 
         assertThat(cdp.attached).isEmpty();
     }
@@ -229,6 +246,7 @@ class UserBrowserScreenControllerTest {
         MvcResult result = input(mvc(true), body)
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+            .andExpect(matchesContract("browser"))
             .andReturn();
 
         assertThat(result.getResponse().getContentAsString()).doesNotContain("secret-value");
@@ -241,7 +259,8 @@ class UserBrowserScreenControllerTest {
         mvc(false)
             .perform(get("/api/v1/browser/screen").accept(MediaType.TEXT_EVENT_STREAM))
             .andExpect(status().isServiceUnavailable())
-            .andExpect(jsonPath("$.code").value("BROWSER_DISABLED"));
+            .andExpect(jsonPath("$.code").value("BROWSER_DISABLED"))
+            .andExpect(matchesContract("browser"));
         screens.close();
 
         mvc(true)
@@ -249,7 +268,8 @@ class UserBrowserScreenControllerTest {
                 .param("url", "file:///etc/passwd")
                 .accept(MediaType.TEXT_EVENT_STREAM))
             .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+            .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+            .andExpect(matchesContract("browser"));
     }
 
 
@@ -258,7 +278,8 @@ class UserBrowserScreenControllerTest {
     void rejectsInputWithoutScreen() throws Exception {
         input(mvc(true), "{\"type\":\"reload\"}")
             .andExpect(status().isConflict())
-            .andExpect(jsonPath("$.code").value("BROWSER_SCREEN_CLOSED"));
+            .andExpect(jsonPath("$.code").value("BROWSER_SCREEN_CLOSED"))
+            .andExpect(matchesContract("browser"));
     }
 
 
@@ -267,10 +288,13 @@ class UserBrowserScreenControllerTest {
     void rejectsWhenDisabled() throws Exception {
         MockMvc mvc = mvc(false);
 
-        mvc.perform(get("/api/v1/browser/screen")).andExpect(status().isServiceUnavailable());
+        mvc.perform(get("/api/v1/browser/screen"))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(matchesContract("browser"));
         input(mvc, "{\"type\":\"reload\"}")
             .andExpect(status().isServiceUnavailable())
-            .andExpect(jsonPath("$.code").value("BROWSER_DISABLED"));
+            .andExpect(jsonPath("$.code").value("BROWSER_DISABLED"))
+            .andExpect(matchesContract("browser"));
     }
 
 
@@ -284,7 +308,8 @@ class UserBrowserScreenControllerTest {
         signIn(OTHER);
         input(mvc, "{\"type\":\"reload\"}")
             .andExpect(status().isConflict())
-            .andExpect(jsonPath("$.code").value("BROWSER_SCREEN_CLOSED"));
+            .andExpect(jsonPath("$.code").value("BROWSER_SCREEN_CLOSED"))
+            .andExpect(matchesContract("browser"));
 
         assertThat(cdp.sent("Page.reload")).isEmpty();
     }
@@ -297,12 +322,10 @@ class UserBrowserScreenControllerTest {
     }
 
 
-    private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
-
-
     private MockMvc mvc(boolean enabled) {
+        when(holds.view(eq(OWNER.id()), anyBoolean())).thenReturn(Map.of("human", false, "approved", false));
         screens = new BrowserScreens(
-            cdp, cdp, new BrowserUsage(), new BrowserAgentTabs(cdp, Clock.systemUTC()), mock(BrowserHumanHold.class), LiveProperties.fixed(BrowserProperties.class, properties(enabled)));
+            cdp, cdp, new BrowserUsage(), new BrowserAgentTabs(cdp, Clock.systemUTC()), holds, LiveProperties.fixed(BrowserProperties.class, properties(enabled)));
         UserBrowserService service = UserBrowserServiceTestFactory.create(
             repository,
             runtime(),

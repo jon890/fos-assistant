@@ -1,67 +1,8 @@
+import type { components } from "./contracts/generated/control-plane.ts";
 import { isPublicId } from "./conversation-id.ts";
 
-export type NotificationKind =
-  | "APPROVAL_REQUESTED"
-  | "APPROVAL_EXPIRED"
-  | "TASK_SUCCEEDED"
-  | "TASK_FAILED"
-  | "TASK_SKIPPED"
-  | "CONNECTOR_REINSTALLED"
-  | "EVENT_CHECK_REPORTED"
-  | "EVENT_WATCH_FAILED"
-  | "HANDOFF_REQUESTED"
-  | "DEFAULT_TOOLS_PENDING"
-  | "CONNECTOR_RECONNECT_REQUIRED"
-  | "CONNECTOR_OAUTH_APP_REJECTED"
-  | "PUSH_DEVICES_RESET"
-  | "QUALITY_CHECK_FAILED"
-  | "MORNING_BRIEFING"
-  | "SAVED_LOGIN_BLOCKED"
-  | "DEPLOY_NOT_RELEASED"
-  | "SUBSCRIPTION_TOKEN_REJECTED"
-  | "SUBSCRIPTION_TOKEN_EXPIRING"
-  | "SUBSCRIPTION_UNAVAILABLE"
-  | "DELEGATED_QUESTION"
-  | "SHELL_USED";
-
-/** 알림을 누르면 갈 곳의 종류다. 갈 곳이 없는 알림은 `null` 이다. `ADMIN_CONNECTIONS`, `CONNECTIONS`, `ADMIN_SECRETS`, `PUSH_SETTINGS`, `ADMIN_QUALITY`, `SAVED_LOGINS`, `AI_SUBSCRIPTION`, `ADMIN_MODELS` 는 목록 화면이라 `targetId` 가 없다. `EXECUTION` 은 `targetId` 가 실행 기록의 루트 실행 번호(십진수 글)다 */
-export type NotificationTargetType =
-  | "CONVERSATION"
-  | "TASK"
-  | "ADMIN_CONNECTIONS"
-  | "CONNECTIONS"
-  | "ADMIN_SECRETS"
-  | "PUSH_SETTINGS"
-  | "ADMIN_QUALITY"
-  | "SAVED_LOGINS"
-  | "AI_SUBSCRIPTION"
-  | "ADMIN_MODELS"
-  | "EXECUTION";
-
-export type NotificationView = {
-  id: string;
-  kind: NotificationKind;
-  title: string;
-  body: string;
-  targetType: NotificationTargetType | null;
-  targetId: string | null;
-  createdAt: string;
-  /** 읽음으로 표시한 시각이다. 읽지 않았으면 null 이다 */
-  readAt: string | null;
-};
-
-export type NotificationPage = {
-  items: NotificationView[];
-  nextCursor: string | null;
-  unreadCount: number;
-};
-
-/** 사용자 단위 SSE 로 오는 사건이다. 본문 없이 읽지 않은 수만 싣는다 */
-export type NotificationEvent = {
-  type: "created" | "read";
-  notificationId?: string;
-  unreadCount: number;
-};
+export type NotificationView = components["schemas"]["NotificationView"];
+export type NotificationPage = components["schemas"]["NotificationPageView"];
 
 /**
  * 알림에서 들어와 화면 넘기기 카드로 가라는 주소 검색어다. 값은 넘기기가 생긴 대화의 번호이고, 번호를 모르는 옛 주소는 `open` 이다.

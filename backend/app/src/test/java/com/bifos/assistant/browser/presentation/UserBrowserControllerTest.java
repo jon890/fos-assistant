@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.presentation;
 
 import com.bifos.assistant.shared.error.ApiException;
 import org.springframework.http.MediaType;
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
@@ -59,7 +60,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
- * 내 브라우저 경로와 관리자 경로가 HTTP 경계에서 돌려주는 상태 코드와 응답 모양을 본다. 계약은 {@code docs/features/browser/user-browser/README.md} 의
+ * 내 브라우저 경로와 관리자 경로가 HTTP 경계에서 돌려주는 상태 코드와 응답 모양을 본다. 계약은 {@code docs/features/browser/user-browser/flow.md} 의
  * 「API(사용자 브라우저)」 다.
  *
  * <p>요청자는 인증 필터가 채우는 것과 같은 보안 문맥으로 넣는다. 서비스는 실제 DB 와 대역 proxy 로 돈다.
@@ -120,31 +121,40 @@ class UserBrowserControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.enabled").value(true))
             .andExpect(jsonPath("$.exists").value(false))
-            .andExpect(jsonPath("$.idleTimeoutSeconds").value(600));
+            .andExpect(jsonPath("$.idleTimeoutSeconds").value(600))
+            .andExpect(matchesContract("browser"));
         mvc.perform(post("/api/v1/browser"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.exists").value(true))
             .andExpect(jsonPath("$.status").value("STOPPED"))
-            .andExpect(jsonPath("$.lastError").isEmpty());
+            .andExpect(jsonPath("$.lastError").isEmpty())
+            .andExpect(matchesContract("browser"));
         mvc.perform(post("/api/v1/browser"))
             .andExpect(status().isConflict())
-            .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_EXISTS.name()));
+            .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_EXISTS.name()))
+            .andExpect(matchesContract("browser"));
         mvc.perform(post("/api/v1/browser/start"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("RUNNING"))
             .andExpect(jsonPath("$.startedAt").isNotEmpty())
-            .andExpect(jsonPath("$.lastActiveAt").isNotEmpty());
+            .andExpect(jsonPath("$.lastActiveAt").isNotEmpty())
+            .andExpect(matchesContract("browser"));
         mvc.perform(get("/api/v1/browser"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("RUNNING"));
+            .andExpect(jsonPath("$.status").value("RUNNING"))
+            .andExpect(matchesContract("browser"));
         mvc.perform(post("/api/v1/browser/stop"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("STOPPED"));
-        mvc.perform(delete("/api/v1/browser")).andExpect(status().isNoContent());
-        mvc.perform(get("/api/v1/browser")).andExpect(jsonPath("$.exists").value(false));
+            .andExpect(jsonPath("$.status").value("STOPPED"))
+            .andExpect(matchesContract("browser"));
+        mvc.perform(delete("/api/v1/browser")).andExpect(status().isNoContent())
+            .andExpect(matchesContract("browser"));
+        mvc.perform(get("/api/v1/browser")).andExpect(jsonPath("$.exists").value(false))
+            .andExpect(matchesContract("browser"));
         mvc.perform(post("/api/v1/browser/start"))
             .andExpect(status().isNotFound())
-            .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_NOT_FOUND.name()));
+            .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_NOT_FOUND.name()))
+            .andExpect(matchesContract("browser"));
     }
 
 
@@ -154,21 +164,27 @@ class UserBrowserControllerTest {
         MockMvc mvc = mvc(true);
 
         mvc.perform(post("/api/v1/browser/takeover").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"conversationId\":\"conv-1\"}")).andExpect(status().isNoContent());
+            .content("{\"conversationId\":\"conv-1\"}")).andExpect(status().isNoContent())
+            .andExpect(matchesContract("browser"));
         verify(holds).takeOver(MEMBER.id(), "conv-1");
-        mvc.perform(post("/api/v1/browser/takeover")).andExpect(status().isNoContent());
+        mvc.perform(post("/api/v1/browser/takeover")).andExpect(status().isNoContent())
+            .andExpect(matchesContract("browser"));
         verify(holds).takeOver(MEMBER.id(), null);
-        mvc.perform(post("/api/v1/browser/give-back")).andExpect(status().isNoContent());
+        mvc.perform(post("/api/v1/browser/give-back")).andExpect(status().isNoContent())
+            .andExpect(matchesContract("browser"));
         verify(holds).giveBack(MEMBER.id());
 
         mvc.perform(post("/api/v1/browser/takeover").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"conversationId\":\"../x\"}")).andExpect(status().isBadRequest());
+            .content("{\"conversationId\":\"../x\"}")).andExpect(status().isBadRequest())
+            .andExpect(matchesContract("browser"));
         doThrow(new ApiException(ErrorCode.BROWSER_APPROVAL_RUNNING, "running")).when(holds).takeOver(MEMBER.id(), "conv-2");
         mvc.perform(post("/api/v1/browser/takeover").contentType(MediaType.APPLICATION_JSON)
             .content("{\"conversationId\":\"conv-2\"}"))
             .andExpect(status().isConflict())
-            .andExpect(jsonPath("$.code").value("BROWSER_APPROVAL_RUNNING"));
-        mvc(false).perform(post("/api/v1/browser/give-back")).andExpect(status().isServiceUnavailable());
+            .andExpect(jsonPath("$.code").value("BROWSER_APPROVAL_RUNNING"))
+            .andExpect(matchesContract("browser"));
+        mvc(false).perform(post("/api/v1/browser/give-back")).andExpect(status().isServiceUnavailable())
+            .andExpect(matchesContract("browser"));
     }
 
 
@@ -181,11 +197,14 @@ class UserBrowserControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.enabled").value(false))
             .andExpect(jsonPath("$.exists").doesNotExist())
-            .andExpect(jsonPath("$.status").doesNotExist());
+            .andExpect(jsonPath("$.status").doesNotExist())
+            .andExpect(matchesContract("browser"));
         mvc.perform(post("/api/v1/browser"))
             .andExpect(status().isServiceUnavailable())
-            .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_DISABLED.name()));
-        mvc.perform(post("/api/v1/browser/start")).andExpect(status().isServiceUnavailable());
+            .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_DISABLED.name()))
+            .andExpect(matchesContract("browser"));
+        mvc.perform(post("/api/v1/browser/start")).andExpect(status().isServiceUnavailable())
+            .andExpect(matchesContract("browser"));
     }
 
 
@@ -196,16 +215,20 @@ class UserBrowserControllerTest {
         mvc.perform(put("/api/v1/browser/agent-control").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.exists").value(false))
-            .andExpect(jsonPath("$.agentControl.enabled").value(true));
+            .andExpect(jsonPath("$.agentControl.enabled").value(true))
+            .andExpect(matchesContract("browser"));
         mvc.perform(post("/api/v1/browser")).andExpect(status().isOk())
             .andExpect(jsonPath("$.agentControl.enabled").value(true))
-            .andExpect(jsonPath("$.agentControl.adminAllowed").value(true));
+            .andExpect(jsonPath("$.agentControl.adminAllowed").value(true))
+            .andExpect(matchesContract("browser"));
 
         mvc.perform(put("/api/v1/browser/agent-control").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.agentControl.enabled").value(true));
+            .andExpect(jsonPath("$.agentControl.enabled").value(true))
+            .andExpect(matchesContract("browser"));
         mvc.perform(put("/api/v1/browser/agent-control").contentType(MediaType.APPLICATION_JSON).content("{}"))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            .andExpect(matchesContract("browser"));
 
         signIn(ADMIN);
         mvc.perform(get("/api/v1/admin/browsers/agent-control")).andExpect(jsonPath("$.enabled").value(true));
@@ -216,13 +239,16 @@ class UserBrowserControllerTest {
         signIn(MEMBER);
         mvc.perform(get("/api/v1/browser"))
             .andExpect(jsonPath("$.agentControl.enabled").value(true))
-            .andExpect(jsonPath("$.agentControl.adminAllowed").value(false));
+            .andExpect(jsonPath("$.agentControl.adminAllowed").value(false))
+            .andExpect(matchesContract("browser"));
         mvc.perform(put("/api/v1/browser/agent-control").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.agentControl.enabled").value(false));
+            .andExpect(jsonPath("$.agentControl.enabled").value(false))
+            .andExpect(matchesContract("browser"));
         mvc.perform(put("/api/v1/browser/agent-control").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
             .andExpect(status().isConflict())
-            .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_AGENT_CONTROL_OFF.name()));
+            .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_AGENT_CONTROL_OFF.name()))
+            .andExpect(matchesContract("browser"));
     }
 
 

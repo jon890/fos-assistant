@@ -362,11 +362,11 @@ test("멤버십 회원이 아니거나 회원인지 모르면 멤버십 적립�
 });
 
 test("혜택 요청 응답이 오지 않으면 적립과 체감가는 null 이고 진단 줄에 그 까닭만 남긴다", async () => {
-  const { body } = await detail({
-    product: PLAIN_PRODUCT,
+  const result = await detail({ product: PLAIN_PRODUCT });
+  expect(result).toMatchObject({
+    isError: false,
+    body: { benefits: null, effective_price_krw: null },
   });
-  expect(body.benefits).toBeNull();
-  expect(body.effective_price_krw).toBeNull();
   expect(diagnostics()).toEqual([
     {
       tool: "get_product_detail",

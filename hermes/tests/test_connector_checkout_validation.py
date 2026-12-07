@@ -58,3 +58,29 @@ class ConnectorCheckoutValidationTest(ConnectorGateCase):
                 ("type", ["https://orders.pay.naver.com/"], True)):
             with self.subTest(label=label), self.assertRaises(ValueError):
                 self.guard._guard_navigation(navigation, checkout)
+
+    def test_final_payment_tools_are_control_plane_only(self):
+        from copy import deepcopy
+
+        declared = json.loads((REPO / "connectors/naver-shopping/assistant.json").read_text())
+        policies = {name: dict(spec, approval=spec.get("approval", "none")) for name, spec in declared["tools"].items()}
+        manifest = {"fields": [], "server": {"env": {}}, "tools": policies}
+        self.assertEqual(self.guard._guard_manifest(manifest, declared)["execution_guard"]["purchase_prepare_tool"],
+                         "prepare_purchase")
+        for name in ("prepare_purchase", "execute_payment"):
+            with self.subTest(tool=name), self.assertRaises(ValueError):
+                invalid = deepcopy(manifest)
+                invalid["tools"][name]["control_plane_only"] = False
+                self.guard._guard_manifest(invalid, declared)
+
+    def test_final_purchase_read_rejects_execution_and_extra_side_effect_parameters(self):
+        prepare = importlib.import_module(self.plugin.__name__ + ".connector_prepare")
+        prepare._purchase_read_args({"v": 1, "stage": "CONFIRM", "tab": "TAB1", "document": "DOC1", "checkoutRef": "DRAFT1"})
+        prepare._purchase_read_args({"v": 1, "stage": "READ", "productTab": "TAB1",
+                                     "choice": {"url": "https://example.test/product", "options": [], "quantity": 1}})
+        for args in (
+                {"v": 1, "stage": "PAYMENT", "tab": "TAB1", "document": "DOC1"},
+                {"v": 1, "stage": "START", "choice": {}, "ticket": "untrusted"},
+                {"v": 1, "stage": "CONFIRM", "tab": "TAB1", "document": "has spaces"}):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                prepare._purchase_read_args(args)

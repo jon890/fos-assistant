@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class TaskKnowledgeTrail {
-    private final RepoPlaybooks playbooks;
+    private final ServicePlaybooks playbooks;
     private final ExecutionContextSourceWriter sources;
     private final ExecutionToolOutcomes trees;
     private final ExecutionContextSourceRepository recorded;
@@ -21,6 +21,11 @@ public class TaskKnowledgeTrail {
 
     public Set<String> readsOf(Long rootExecutionId) {
         return new HashSet<>(recorded.taskKnowledgeRefs(trees.treeIds(rootExecutionId)));
+    }
+
+
+    public Set<String> visitedSites(Long rootExecutionId) {
+        return Set.copyOf(recorded.taskKnowledgeSites(trees.treeIds(rootExecutionId)));
     }
 
 

@@ -82,6 +82,7 @@ public class StoppedWorkReads {
                 case UNEXPECTED_PAGE -> "화면 확인";
                 case HUMAN_BROWSER -> "직접 쓰는 중";
                 case PAYMENT -> "결제";
+                case PAYMENT_AUTH -> "결제 인증";
                 case TAB_CHECK -> "탭 확인";
                 case HUMAN_STEP -> "마지막 단계";
             };

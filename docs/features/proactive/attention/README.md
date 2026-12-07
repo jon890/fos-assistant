@@ -171,7 +171,7 @@ sequenceDiagram
 연결한 대화를 지웠으면 그 할 일은 남고 `conversationId` 는 `null` 이며 결과 도착을 보지 않는다.
 
 `MEMORY_PROPOSED` 는 기억 메뉴의 제안 건수에 이미 센다. 지금 화면의 건수에는 세지 않는다.
-`MEMORY_SUPERSEDE_PROPOSED` 는 대체 제안을 지우기 전에 저장한 사건을 읽으려고 이름만 남겼다([`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 「기억의 대체」).
+`MEMORY_SUPERSEDE_PROPOSED` 는 대체 제안을 지우기 전에 저장한 사건을 읽으려고 이름만 남겼다([`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "기억의 대체").
 `DELIVERY_FAILED` 는 결과 전달 묶음의 상태를 읽기만 한다. 그 상태를 저장하고 다시 전달하는 일은 `chat` 의 `ResultDeliveryRecorder` 가 갖는다.
 
 ### 억제 신호
@@ -204,8 +204,8 @@ sequenceDiagram
 | `LONG_RUNNING` | 맡긴 일이 오래 돌고 있다 |
 
 「출처 이름」 은 `sources[].source` 의 글이다. 아래 표가 전부다.
-`EXECUTION_STATE` 와 `FOLLOW_UP` 은 [`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 「참여하는 source」 의 이름이고, 나머지는 판정에만 쓰는 이름이다.
-`ref` 는 문맥 묶음의 참조와 같은 형식이다([`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 「항목의 칸」).
+`EXECUTION_STATE` 와 `FOLLOW_UP` 은 [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) "참여하는 source" 의 이름이고, 나머지는 판정에만 쓰는 이름이다.
+`ref` 는 문맥 묶음의 참조와 같은 형식이다([`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "항목의 칸").
 
 | `source` | `asOf` | 쓰는 trigger |
 | --- | --- | --- |

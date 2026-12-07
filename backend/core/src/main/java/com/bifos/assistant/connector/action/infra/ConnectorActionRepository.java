@@ -94,25 +94,25 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         @Param("waiting") ActionStatus waiting);
 
 
-    /**
-     * 그 탭을 가리키는 열린 넘기기나 살아 있는 사람 기다림이 {@code since} 뒤에 생긴 것이 있는가. 중계가 그 탭 닫기를 거절할 때 쓴다
-     * (browser-cowork spec REQ9, REQ11). 열린 넘기기의 조건은 {@link #existsOpenHandoffSince} 와 같다.
-     */
+    /** 탭 보호. 0 은 없음, 1 은 호출 범위의 구매 넘김만, 2 는 그 밖. 닫기는 범위를 비운다. */
     @Query("""
-            select case when count(a) > 0 then true else false end
+            select coalesce(max(case
+                when a.risk = PURCHASE and a.status = :waiting and a.waiting.step = :agent
+                    and a.expiresAt > :now and a.waiting.since >= :since and a.conversationId = :conversationId
+                    and (a.handoff.need is null or (a.handoff.need = UNEXPECTED_PAGE and a.handoff.closedAt is not null))
+                    and ((:subtaskId is null and not exists (
+                            select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId is not null))
+                        or exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId))
+                then 1 else 2 end), 0)
             from ConnectorAction a
             where a.userId = :userId and a.handoff.tab = :tab
                 and ((a.conversationId is not null and a.handoff.need is not null and a.handoff.closedAt is null
                         and a.handoff.at >= :since)
                     or (a.status = :waiting and a.expiresAt > :now and a.waiting.since >= :since))
             """)
-    boolean existsKeptTab(@Param("userId") Long userId, @Param("tab") String tab, @Param("since") Instant since,
-        @Param("now") Instant now, @Param("waiting") ActionStatus waiting);
-
-
-    /** 그 대화에서 그 사용자의 그 상태인 가장 늦은 승인 줄이다. 이어 가기가 사람 기다림 줄을 고른다. */
-    Optional<ConnectorAction> findFirstByUserIdAndConversationIdAndStatusOrderByIdDesc(
-        Long userId, Long conversationId, ActionStatus status);
+    int tabProtection(@Param("userId") Long userId, @Param("tab") String tab, @Param("since") Instant since,
+        @Param("now") Instant now, @Param("waiting") ActionStatus waiting, @Param("agent") String agent,
+        @Param("conversationId") Long conversationId, @Param("subtaskId") Long subtaskId);
 
 
     /**
@@ -443,14 +443,14 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         @Param("statuses") Collection<ActionStatus> statuses);
 
 
-    /**
-     * 그 사용자의 그 대화에서 그 플러그인이 그 단계로 넘긴 그 상태의 줄이다. 넘긴 시각이 늦은 것부터다. 주문 확인 도구에 줄 결제 넘기기
-     * 맥락을 고를 때 쓴다({@code docs/features/connectors/connector-policy/README.md} 의 「도구 호출 판정」). 카드를 닫았는지는 보지 않는다.
-     */
+    /** 그 대화의 수동 결제 넘기기를 최근순으로 찾는다. 더 최근의 최종 결제 시도가 있으면 이전 줄을 빼고 반환한다. */
     @Query("""
             select a from ConnectorAction a
             where a.conversationId = :conversationId and a.userId = :userId and a.connectorId = :connectorId
               and a.handoff.need = :need and a.status = :status
+              and not exists (select newer.id from ConnectorAction newer where newer.conversationId = a.conversationId
+                and newer.userId = a.userId and newer.connectorId = a.connectorId and newer.toolName = :finalTool
+                and newer.status is not null and newer.id > a.id)
             order by a.handoff.at desc, a.id desc
             """)
     List<ConnectorAction> findHandedOff(
@@ -459,6 +459,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         @Param("connectorId") String connectorId,
         @Param("need") HandoffNeed need,
         @Param("status") ActionStatus status,
+        @Param("finalTool") String finalTool,
         Pageable page);
 
 

@@ -6,6 +6,8 @@ import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
@@ -22,6 +24,26 @@ class SelectedOfferApprovals implements OfferApprovals {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ProductOfferRepository offers;
     private final ConnectorActionRepository actions;
+    private final CheckoutDrafts drafts;
+
+
+    @Override
+    public Optional<String> preparePurchase(CurrentUser user, AgentExecution caller, UUID offerId, String stuck, boolean end) {
+        if (offerId == null) {
+            return Optional.empty();
+        }
+        return offers.findByPublicIdAndUserId(offerId, user.id())
+            .filter(offer -> Objects.equals(offer.conversationId(), caller.conversationId()) && CheckoutDrafts.requested(offer))
+            .map(offer -> drafts.resume(user, caller, offer, stuck, end));
+    }
+
+
+    @Override
+    public Optional<String> suggestPurchase(CurrentUser user, AgentExecution caller, UUID offerId, String pointsMode, UUID card) {
+        return offers.findByPublicIdAndUserId(offerId, user.id())
+            .filter(offer -> Objects.equals(offer.conversationId(), caller.conversationId()) && CheckoutDrafts.requested(offer))
+            .map(offer -> drafts.suggest(user, caller, offer.publicId(), pointsMode, card));
+    }
 
 
     @Override
@@ -59,6 +81,6 @@ class SelectedOfferApprovals implements OfferApprovals {
 
 
     private static boolean directApproval(ProductOffer offer) {
-        return offer.choice() != null && JSON.readTree(offer.choice()).path("chosen_at").isString();
+        return !CheckoutDrafts.requested(offer) && offer.choice() != null && JSON.readTree(offer.choice()).path("chosen_at").isString();
     }
 }

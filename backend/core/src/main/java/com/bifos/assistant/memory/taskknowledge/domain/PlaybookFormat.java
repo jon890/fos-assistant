@@ -1,78 +1,75 @@
-package com.bifos.assistant.memory.taskknowledge.application;
+package com.bifos.assistant.memory.taskknowledge.domain;
 
 import com.bifos.assistant.browser.login.domain.LoginSites;
-import com.bifos.assistant.memory.taskknowledge.application.dto.RepoPlaybook;
-import com.bifos.assistant.memory.taskknowledge.application.dto.RepoPlaybook.Section;
+import com.bifos.assistant.memory.taskknowledge.domain.Playbook.Section;
+import com.bifos.assistant.memory.domain.MemorySecrets;
+import com.bifos.assistant.runtime.domain.PersonalDataPatterns;
 import com.bifos.assistant.shared.util.Sha256;
-import java.io.IOException;
 import java.net.IDN;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.HexFormat;
+import java.text.Normalizer;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.support.ResourcePatternResolver;
-import org.springframework.stereotype.Component;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
-/** 배포 묶음의 작업 지식을 한 번 검증하고 실행에서는 검증된 절만 낸다. */
-@Component
-public class RepoPlaybooks {
+/** 파일 원문과 메타데이터의 공용 형식을 검사한다. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+public final class PlaybookFormat {
+    public static final String MAIN = "PLAYBOOK.md";
+    private static final String FILE_MARKER = "--file--";
+    private static final Pattern SITE = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
     private static final Pattern KEY = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
     private static final Pattern HEADING = Pattern.compile("(?m)^## ([^\\n]+) \\{#([a-z0-9-]+)}[ \\t]*$");
-    private static final List<String> FILES = List.of("PLAYBOOK.md", "references/access.md",
+    private static final Pattern STREET_ADDRESS = Pattern.compile(
+        "[가-힣0-9]+(?:대로|로|길)\\s+[0-9]+(?:-[0-9]+)?(?![0-9가-힣]|-[0-9]|\\s*(?:번(?!지)|단계))");
+    private static final Pattern ORDER_REFERENCE = Pattern.compile(
+        "(?:(?:주문|운송장)\\s*(?:번호[는가]?|#)|\\b(?:order|tracking)\\s*(?:no\\.?|number|id|#))"
+            + "\\s*[:=#]?\\s*(?=[A-Z0-9-]*[0-9])[A-Z0-9-]{5,}",
+        Pattern.CASE_INSENSITIVE);
+    public static final List<String> FILES = List.of(MAIN, "references/access.md",
         "references/flow.md", "references/blocks.md", "references/handoff.md");
 
-    private final List<RepoPlaybook> playbooks;
+
+    public static String documentKey(String site, String path) {
+        require(SITE.matcher(site).matches() && FILES.contains(path), "사이트와 파일 경로");
+        String file = MAIN.equals(path) ? "main" : "ref-" + path.substring("references/".length(), path.length() - ".md".length());
+        return site + FILE_MARKER + file;
+    }
 
 
-    public RepoPlaybooks(ResourcePatternResolver resources) throws IOException {
-        Map<String, Map<String, String>> sites = new LinkedHashMap<>();
-        for (Resource file : resources.getResources("classpath*:playbooks/**/*.md")) {
-            String url = file.getURL().toExternalForm();
-            String[] name = url.substring(url.lastIndexOf("/playbooks/") + "/playbooks/".length()).split("/", 2);
-            require(name.length == 2 && validKey(name[0]) && FILES.contains(name[1]), url);
-            String body = file.getContentAsString(StandardCharsets.UTF_8);
-            require(sites.computeIfAbsent(name[0], ignored -> new LinkedHashMap<>()).putIfAbsent(name[1], body) == null, url);
+    public static String siteOf(String key) {
+        int marker = key.lastIndexOf(FILE_MARKER);
+        return marker < 0 ? "" : key.substring(0, marker);
+    }
+
+
+    public static String pathOf(String key) {
+        String site = siteOf(key);
+        if (!SITE.matcher(site).matches()) {
+            return null;
         }
-        require(!sites.isEmpty(), "playbooks");
-        playbooks = sites.entrySet().stream().sorted(Map.Entry.comparingByKey())
-            .map(entry -> parse(entry.getKey(), entry.getValue())).toList();
+        return FILES.stream().filter(path -> documentKey(site, path).equals(key)).findFirst().orElse(null);
     }
 
 
-    public List<RepoPlaybook> all() {
-        return playbooks;
-    }
-
-
-    public Optional<RepoPlaybook> find(String site) {
-        return playbooks.stream().filter(playbook -> playbook.site().equals(site)).findFirst();
-    }
-
-
-    public List<String> sitesForConnector(String connector) {
-        return playbooks.stream().filter(playbook -> connector.equals(playbook.connector())).map(RepoPlaybook::site).toList();
-    }
-
-
-    public Optional<String> siteKey(String site) {
-        if (site == null || site.isBlank()) {
+    public static Optional<String> siteKey(String value, List<Playbook> playbooks) {
+        if (value == null || value.isBlank()) {
             return Optional.empty();
         }
-        var known = find(site.strip().toLowerCase(Locale.ROOT));
-        if (known.isPresent()) {
-            return known.map(RepoPlaybook::site);
+        String key = value.strip().toLowerCase(Locale.ROOT);
+        if (playbooks.stream().anyMatch(playbook -> playbook.site().equals(key))) {
+            return Optional.of(key);
         }
-        String host = host(site);
+        String host = host(value);
         String match = null;
         int longest = 0;
-        for (RepoPlaybook playbook : playbooks) {
+        for (Playbook playbook : playbooks) {
             for (String domain : playbook.domains()) {
                 if (domain.length() > longest && LoginSites.belongs(host, domain)) {
                     match = playbook.site();
@@ -80,7 +77,7 @@ public class RepoPlaybooks {
                 }
             }
         }
-        return match == null ? LoginSites.site(host).map(RepoPlaybooks::domainKey) : Optional.of(match);
+        return match == null ? LoginSites.site(host).map(PlaybookFormat::domainKey) : Optional.of(match);
     }
 
 
@@ -109,9 +106,9 @@ public class RepoPlaybooks {
     }
 
 
-    private static RepoPlaybook parse(String site, Map<String, String> files) {
-        require(files.keySet().containsAll(FILES), site);
-        String[] main = files.get(FILES.getFirst()).replace("\r\n", "\n").split("(?m)^---[ \\t]*\\n", 3);
+    public static Playbook parse(String site, Map<String, String> files) {
+        require(SITE.matcher(site).matches() && files.keySet().equals(Set.copyOf(FILES)), site);
+        String[] main = files.get(MAIN).replace("\r\n", "\n").split("(?m)^---[ \\t]*\\n", 3);
         require(main.length == 3 && main[0].isEmpty(), site);
         Map<String, String> metadata = new LinkedHashMap<>();
         for (String line : main[1].strip().split("\\R")) {
@@ -127,16 +124,12 @@ public class RepoPlaybooks {
         String connector = metadata.get("connector");
         require(connector == null || validKey(connector), site);
 
-        MessageDigest digest = Sha256.newDigest();
         Map<String, Section> sections = new LinkedHashMap<>();
         for (String file : FILES) {
             String source = files.get(file);
-            digest.update(source.getBytes(StandardCharsets.UTF_8));
-            digest.update((byte)0);
-            readSections(site, file, file.equals(FILES.getFirst()) ? main[2] : source.replace("\r\n", "\n"), sections);
+            readSections(site, file, file.equals(MAIN) ? main[2] : source.replace("\r\n", "\n"), sections);
         }
-        String version = HexFormat.of().formatHex(digest.digest(), 0, 4);
-        return new RepoPlaybook(site, metadata.get("title"), hosts, connector, version, List.copyOf(sections.values()));
+        return new Playbook(site, metadata.get("title"), hosts, connector, List.copyOf(sections.values()));
     }
 
 
@@ -157,6 +150,23 @@ public class RepoPlaybooks {
     }
 
 
+    public static void validateContent(String subject, String content) {
+        require(!containsPrivateData(content), subject + " (개인 정보가 들어 있습니다)");
+    }
+
+
+    public static boolean containsPrivateData(String content) {
+        String text = Normalizer.normalize(content, Normalizer.Form.NFKC);
+        return MemorySecrets.present(text) || PersonalDataPatterns.found(text)
+            || STREET_ADDRESS.matcher(text).find() || ORDER_REFERENCE.matcher(text).find();
+    }
+
+
+    public static boolean validSection(String section) {
+        return section != null && validKey(section) && !"index".equals(section);
+    }
+
+
     private static boolean validKey(String value) {
         return value.length() <= 32 && KEY.matcher(value).matches();
     }
@@ -164,7 +174,7 @@ public class RepoPlaybooks {
 
     private static void require(boolean valid, String subject) {
         if (!valid) {
-            throw new IllegalStateException("잘못된 작업 지식 파일: " + subject);
+            throw new IllegalArgumentException("잘못된 작업 지식 파일: " + subject);
         }
     }
 }

@@ -1,6 +1,12 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
+import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
+import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginList;
@@ -8,16 +14,19 @@ import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.SavedAccountMatcher;
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.browser.login.infra.BrowserSiteCookies;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -32,6 +41,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -41,19 +51,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 사이트마다 저장한 로그인 정보와 그 사용 기록이다(docs/features/browser/in-chat-login/design.md 의 「PR2 저장」, 「PR2 사용 기록」, 「PR2 목록 API」).
  *
- * <p>아이디와 비밀번호는 주인의 데이터 key 로 감싼 암호문만 {@code browser_saved_login} 에 둔다. 암호화를 쓸 수 없으면 줄을 만들지 않고
- * 원문으로 두는 길은 없다(스펙 DECISION6). 값은 글로 만들지 않고 바이트로만 다룬다. 목록 응답의 아이디만 예외다(스펙 DECISION8).
- *
- * <p>줄 갱신은 짧은 트랜잭션에서 새로 읽은 줄로 하고 버전으로 조건을 건다. 버전이 어긋나거나 첫 저장 둘이 유일 키에서 부딪치면 한 번 다시
- * 읽어 한다. 줄은 늘 주인 번호로 고르고, 관리자 경로는 이 서비스를 쓰지 않는다(스펙 DECISION12).
- *
- * <p>사이트의 로그인 방식({@code login_method})도 같은 줄에 둔다(설계 「PR7 로그인 방식 저장」, 스펙 DECISION56, DECISION59). 값 없이 방식만 있는
- * 줄이 있고, 스위치가 꺼진 줄은 방식을 쓰지도 새로 기록하지도 않는다(스펙 DECISION60).
+ * <p>아이디와 비밀번호는 암호문으로 저장한다. 평문은 바이트로 다루고 목록 응답의 아이디만 글로 돌려준다(스펙 DECISION6, DECISION8).
+ * 주인 번호로 고른 줄을 짧은 트랜잭션에서 갱신하며, 버전이나 유일 키가 충돌하면 한 번 다시 시도한다(스펙 DECISION12).
+ * 브라우저 기동 때도 이 빈을 쓰므로, 중지할 때에만 브라우저 서비스를 찾는다.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class SavedLogins {
+public class SavedLogins implements BrowserStartupCookies {
 
     /** 아이디와 비밀번호 한 칸의 바이트 상한이다. 넘으면 저장하지 않는다. */
     static final int MAX_VALUE_BYTES = 512;
@@ -69,6 +74,10 @@ public class SavedLogins {
     private final Clock clock;
     private final TransactionTemplate transactions;
     private final SavedLoginWorkLogs workLogs;
+    private final UserBrowserRepository browsers;
+    private final BrowserLoginHold loginHold;
+    private final BrowserSiteCookies cookies;
+    private final ObjectProvider<UserBrowserService> browserService;
 
 
     /** 저장과 다시 로그인을 할 수 있는가. 설정 값이 켜져 있고 KEK 를 쓸 수 있어야 한다(스펙 DECISION24). */
@@ -78,11 +87,7 @@ public class SavedLogins {
 
 
     /**
-     * 로그인을 마친 값을 묻지 않고 저장하고, 끝나면 넘겨받은 바이트를 지운다. 판정 순서(설정과 key, 막는 사이트, 아이디, 스위치)는 설계의
-     * 「PR2 저장」 이 갖는다. 새 비밀번호 화면을 거친 흐름은 부르는 쪽이 부르지 않는다.
-     *
-     * @param site 로그인 화면의 등록 도메인
-     * @param loginHost 로그인 화면의 최상위 호스트. 저장한 값은 이 호스트에만 넣는다
+     * 로그인을 마친 값을 저장하고 넘겨받은 바이트를 지운다. 새 비밀번호 화면은 부르는 쪽에서 거른다(설계 「PR2 저장」).
      */
     public SaveOutcome save(Long userId, String site, String loginHost, LoginCredentials credentials) {
         try {
@@ -108,10 +113,7 @@ public class SavedLogins {
     }
 
 
-    /**
-     * 다시 로그인에 쓸 수 있는 줄이다. 스위치가 켜져 있고 {@code READY} 이며 값이나 간편 로그인 방식이 있어야 한다(설계 「PR3 꺼내기 전 확인」 의 2,
-     * 「PR7 기억한 방식으로 다시 로그인」). 간편 로그인 방식이 있으면 결과에 그 방식이 든다. 값은 풀지 않는다.
-     */
+    /** 값을 풀지 않고 다시 로그인에 쓸 호스트와 기록을 읽는다(설계 「PR3 꺼내기 전 확인」, 「PR7 기억한 방식으로 다시 로그인」). */
     public Optional<SavedLoginTarget> target(Long userId, String site) {
         Instant now = clock.instant();
         return repository.findByUserIdAndSite(userId, lower(site))
@@ -120,10 +122,7 @@ public class SavedLogins {
     }
 
 
-    /**
-     * 그 사이트의 로그인 방식이다. 기록한 방식이 있으면 그것, 없고 자기 아이디 저장값이 있으면 사이트 자체 아이디, 둘 다 없거나 스위치가 꺼졌으면 빈
-     * 값이다(설계 「PR7 로그인 방식 저장」 의 판정 순서, 스펙 DECISION60). 틀린 비밀번호로 다시 확인을 기다리는 줄의 값도 든다.
-     */
+    /** 스위치가 켜진 사이트의 로그인 방식이다. 기록이 없으면 저장값으로 사이트 자체 아이디인지 확인한다(스펙 DECISION60). */
     public Optional<LoginMethod> method(Long userId, String site) {
         return repository.findByUserIdAndSite(userId, lower(site)).filter(BrowserSavedLogin::enabled)
             .flatMap(row -> LoginMethod.parse(row.loginMethod()).or(() -> row.hasValues() ? Optional.of(LoginMethod.site()) : Optional.empty()));
@@ -138,7 +137,8 @@ public class SavedLogins {
 
     /**
      * 간편 로그인을 마친 사이트의 방식을 기록한다(설계 「PR7 로그인 방식 저장」 의 언제 기록하나). 줄이 없으면 값 없이 방식만 있는 줄을 만들고, 스위치가
-     * 꺼진 줄에는 기록하지 않는다(스펙 DECISION59, DECISION60). 고른 단추가 같으면 고를 거리만 바꾸고 기록을 더하지 않는다. 단추 글은 기록에 넣지 않는다.
+     * 꺼진 줄에는 기록하지 않는다(스펙 DECISION59, DECISION60). 같은 제공자(둘 다 제공자 등록 도메인이 있으면 그것, 아니면 단추 글)면 고를 거리와
+     * 제공자 등록 도메인만 바꾸고 기록을 더하지 않는다. 단추 글은 기록에 넣지 않는다.
      *
      * @param loginHost 사이트 로그인 탭의 최상위 호스트. 다시 로그인은 이 호스트의 화면에서만 단추를 누른다
      */
@@ -158,7 +158,7 @@ public class SavedLogins {
             Optional<LoginMethod> before = found.flatMap(row -> LoginMethod.parse(row.loginMethod()));
             BrowserSavedLogin row = found.orElseGet(() -> repository.save(BrowserSavedLogin.empty(userId, siteKey, host, now)));
             row.rememberMethod(method.toJson(), host);
-            if (before.filter(old -> old.kind() == method.kind() && method.label().equals(old.label())).isEmpty()) {
+            if (before.filter(old -> old.kind() == method.kind() && old.sameProvider(method.providerSite(), method.label())).isEmpty()) {
                 row.replaceHistory(row.readHistory().add(before.isPresent() ? SavedLoginEvent.REPLACED : SavedLoginEvent.SAVED, SavedLoginReason.METHOD, now));
             }
             return null;
@@ -273,37 +273,87 @@ public class SavedLogins {
         List<SavedLoginList.Deleted> deleted = rows.stream()
             .filter(row -> !row.hasValues() && !row.hasMethod())
             .map(row -> new SavedLoginList.Deleted(
-                row.site(), LoginSites.name(row.site()), row.enabled(), history(row, now)))
+                row.site(), LoginSites.name(row.site()), row.enabled(), history(row, now), row.cookieClearPending()))
             .toList();
         return new SavedLoginList(available(), items, deleted);
     }
 
 
-    /**
-     * 사이트의 「저장과 자동 다시 로그인」 스위치를 바꾼다. 기능이 꺼져도 된다.
-     *
-     * @throws ApiException 그 사용자에게 그 사이트의 줄이 없으면 {@code SAVED_LOGIN_NOT_FOUND}
-     */
+    /** 공용 글에 저장한 계정이 들어가는지 확인한다. 일치 여부만 호출자에게 돌려준다. */
+    public boolean containsAccount(Long userId, String text) {
+        try (SavedAccountMatcher matcher = new SavedAccountMatcher(text)) {
+            return repository.findByUserIdOrderBySiteAsc(userId).stream().filter(BrowserSavedLogin::hasValues)
+                .anyMatch(row -> cipher.openBytes(row.contentKeyId(), row.userId(), aad(row, USERNAME), row.usernameSealed())
+                    .map(matcher::containsAndWipe).orElse(true));
+        }
+    }
+
+
+    /** 사이트의 「저장과 자동 다시 로그인」 스위치를 바꾼다. 기능이 꺼져도 된다. */
     public void setEnabled(Long userId, String site, boolean enabled) {
         change(userId, site, row -> row.changeEnabled(enabled));
     }
 
 
-    /**
-     * 사이트의 아이디와 비밀번호, 로그인 방식을 지운다. 줄과 스위치, 기록은 남고 기록에 지우기가 더해진다. 이미 지운 줄이면 바꾸지 않는다. 기능이 꺼져도
-     * 된다. 방식만 지우는 것은 {@link #setMethod} 다.
-     *
-     * @throws ApiException 그 사용자에게 그 사이트의 줄이 없으면 {@code SAVED_LOGIN_NOT_FOUND}
-     */
+    /** 사람이 브라우저를 쥐었거나 해당 사이트에 로그인 중이면 거절한다. 그 밖에는 저장값을 지우고 쿠키 삭제를 예약한다. */
     public void delete(Long userId, String site) {
-        Instant now = clock.instant();
-        change(userId, site, row -> {
-            if (row.hasValues() || row.hasMethod()) {
-                row.clearValues();
-                row.clearMethod();
-                row.replaceHistory(row.readHistory().add(SavedLoginEvent.DELETED, null, now));
-            }
+        loginHold.exclusive(userId, () -> {
+            disconnect(userId, site);
+            return null;
         });
+    }
+
+
+    private void disconnect(Long userId, String site) {
+        Instant now = clock.instant();
+        Optional<UserBrowser> browser = browsers.findByUserId(userId);
+        BrowserSavedLogin saved = change(userId, site, row -> {
+            if (browser.filter(UserBrowser::heldByHuman).isPresent() || loginHold.held(userId, row.site())) {
+                throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "지금은 끊을 수 없어요. 잠시 뒤 다시 해 주세요.");
+            }
+            row.disconnect(now, browser.isPresent());
+        });
+        if (saved.cookieClearPending()) {
+            browser.filter(row -> row.status() == UserBrowserStatus.RUNNING).ifPresent(row -> clearRunningCookies(row, saved.site()));
+        }
+    }
+
+
+    private void clearRunningCookies(UserBrowser browser, String site) {
+        Long userId = browser.userId();
+        try {
+            cookies.clearRunning(browser, site);
+            markCookiesCleared(userId, site);
+        } catch (RuntimeException ex) {
+            loginHold.closeRelays(browser.id());
+            try {
+                browserService.getObject().stop(userId);
+            } catch (RuntimeException stopFailure) {
+                log.warn("쿠키 삭제를 기다리는 브라우저를 끄지 못했다 userId={} kind={}", userId, stopFailure.getClass().getSimpleName());
+            }
+            log.warn("저장한 로그인 쿠키 삭제가 대기 중이다 userId={} kind={}", userId, ex.getClass().getSimpleName());
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "쿠키를 지금 지우지 못했어요. 잠시 뒤 다시 해 주세요.");
+        }
+    }
+
+
+    @Override
+    public void clearPending(Long userId, URI endpoint) {
+        for (BrowserSavedLogin row : repository.findByUserIdAndCookieClearPendingTrue(userId)) {
+            cookies.clear(endpoint, row.site());
+            markCookiesCleared(userId, row.site());
+        }
+    }
+
+
+    @Override
+    public boolean pending(Long userId) {
+        return repository.existsByUserIdAndCookieClearPendingTrue(userId);
+    }
+
+
+    private void markCookiesCleared(Long userId, String site) {
+        change(userId, site, row -> row.changeCookieClearPending(false));
     }
 
 
@@ -329,7 +379,7 @@ public class SavedLogins {
     private void prune(BrowserSavedLogin row, Instant now) {
         SavedLoginHistory history = row.readHistory();
         SavedLoginHistory pruned = history.pruned(now);
-        if (!row.hasValues() && !row.hasMethod() && row.enabled() && pruned.isEmpty()) {
+        if (!row.hasValues() && !row.hasMethod() && !row.cookieClearPending() && row.enabled() && pruned.isEmpty()) {
             repository.delete(row);
             return;
         }
@@ -361,7 +411,6 @@ public class SavedLogins {
     }
 
 
-    /** 다시 로그인에 쓸 수 있는 줄인가. */
     private static boolean ready(BrowserSavedLogin row) {
         return row.enabled() && row.status() == SavedLoginStatus.READY && (row.hasValues() || providerMethod(row).isPresent());
     }
@@ -396,12 +445,12 @@ public class SavedLogins {
     }
 
 
-    private void change(Long userId, String site, Consumer<BrowserSavedLogin> edit) {
-        retrying(() -> transactions.execute(status -> {
+    private BrowserSavedLogin change(Long userId, String site, Consumer<BrowserSavedLogin> edit) {
+        return retrying(() -> transactions.execute(status -> {
             BrowserSavedLogin row = repository.findByUserIdAndSite(userId, lower(site))
                 .orElseThrow(() -> new ApiException(ErrorCode.SAVED_LOGIN_NOT_FOUND, "saved login not found"));
             edit.accept(row);
-            return null;
+            return row;
         }));
     }
 

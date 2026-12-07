@@ -155,7 +155,7 @@ Control Plane 은 이 정확한 모양을 연결 저장 없이 `CONNECTOR_LOGIN_
 3. 브라우저가 켜져 있으면 CDP `Storage.getCookies` 로 쿠키를 읽어 지울 도메인에 드는 것만 `Network.deleteCookies` 로 지운다. 비서가 쓰는 중이어도 지운다(스펙 DECISION64)
 4. 쿠키를 지우면 삭제 대기를 해제한다. 꺼져 있으면 `UserBrowserService` 가 켠 직후 중계와 에이전트 도구를 열기 전에 삭제 대기를 처리한다(스펙 DECISION55).
 
-지울 도메인은 그 줄의 사이트(등록 도메인)와 그 아래 호스트, 그리고 이름표에 묶인 서비스 도메인이다. 이름표 `LoginSites` 의 항목에 서비스 도메인 목록 칸을 더한다(원티드 `wanted.jobs` 에 `wanted.co.kr`).
+지울 도메인은 그 줄의 사이트(등록 도메인)와 그 아래 호스트, 그리고 이름표에 묶인 서비스 도메인이다. 이름표 `LoginSites` 의 항목에 서비스 도메인 목록 칸을 더한다(원티드 `wanted.jobs` 에 `wanted.co.kr`). 파티션 키를 나타낼 수 없는 쿠키는 건너뛰고, 그 쿠키만으로 삭제 대기를 남기거나 기동을 막지 않는다.
 「켜질 때 지울 쿠키」 표시는 `browser_saved_login` 의 새 컬럼 `cookie_clear_pending`(`BOOLEAN`)이다. 브라우저와 수명이 다른 값이라 `user_browser` 에 두지 않는다.
 
 저장한 로그인 줄에는 로그인 설계 PR7b(#1128)가 더한 로그인 방식(목록의 `method`)이 있다. 목록을 옮길 때 방식과 "방식 바꾸기", "방식 지우기" 도 함께 옮기고, 값 없이 방식만 있는 줄도 "연결함" 이다(로그인 스펙 DECISION59). "끊기" 는 지금의 지우기처럼 `login_method` 도 함께 비운다. 판정은 [로그인 설계](../../browser/in-chat-login/design.md) 의 "PR7 로그인 방식 저장" 이 갖는다.
@@ -379,11 +379,11 @@ PR1(브라우저 준비, #1050), PR4(Gmail 단추 연결, #1058), PR5(브라우�
 
 각 PR 이 구현과 함께 고친다([rule-53](../../../code-rules/rule-53.md)). 스펙의 「다른 스펙의 결정 변경」 표가 바꿀 곳을 갖고, 아래는 지금 동작 문서의 자리다.
 
-- PR1: [에이전트의 내 브라우저 조작](../../browser/agent-browser/README.md) 의 「켜기 스위치」, [사용자 브라우저](../../browser/user-browser/README.md) 의 「요구」, [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `app_user`, `user_browser`
+- PR1: [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "켜기 스위치", [사용자 브라우저](../../browser/user-browser/flow.md) 의 "요구", [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `app_user`, `user_browser`
 - PR2: [플러그인 연결](../connector/README.md) 의 「화면」, 플러그인 README 의 「assistant.json」, [서비스 개념 설계](../../agent/service-concepts/design.md) 의 「개념 목록 지침」
 - PR3: [플러그인 연결](../connector/README.md) 의 「화면」, [대화 안 로그인](../../browser/in-chat-login/README.md)
 - PR5: [대화와 대기열](../../chat/chat/README.md), [함께 보기](../../browser/browser-cowork/README.md), [기본 대화 하나](../../chat/single-chat-ui/README.md)
-- PR6: [에이전트의 내 브라우저 조작](../../browser/agent-browser/README.md) 의 「도구」, [rule-65](../../../code-rules/rule-65.md), `data-schema.md` 의 그룹 설정 줄, 관리자 화면 문서
+- PR6: [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구", [rule-65](../../../code-rules/rule-65.md), `data-schema.md` 의 그룹 설정 줄, 관리자 화면 문서
 - PR7은 [에이전트의 내 브라우저 조작](../../browser/agent-browser/README.md)의 화면 조작 규칙과 플러그인 README 의 "assistant.json"을 맞춘다.
 - PR8: [대화 안 로그인](../../browser/in-chat-login/README.md), `data-schema.md` 의 `browser_saved_login`, [`docs/code-architecture.md`](../../../code-architecture.md) 의 「비밀값을 두는 곳」
 

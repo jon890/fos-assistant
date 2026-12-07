@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application.port;
 
+import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import java.time.Instant;
 
 /**
@@ -17,4 +19,10 @@ public interface BrowserKeptTabs {
      * @param since 그 브라우저가 이번에 켜진 시각. 그 전에 생긴 넘기기의 탭은 이미 없으므로 세지 않는다
      */
     boolean kept(long userId, String tab, Instant since);
+
+
+    /** 이어 가도록 넘긴 범위를 알 수 있으면 그 범위의 구매 탭과 다른 지킬 탭을 구분한다. */
+    default BrowserTabProtection protection(long userId, String tab, Instant since, BrowserTabScope scope) {
+        return kept(userId, tab, since) ? BrowserTabProtection.KEPT : BrowserTabProtection.FREE;
+    }
 }

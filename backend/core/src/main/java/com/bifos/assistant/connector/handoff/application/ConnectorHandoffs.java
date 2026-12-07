@@ -15,6 +15,7 @@ import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.approval.application.dto.PaymentHandoffResult;
+import com.bifos.assistant.connector.approval.application.PurchasePaymentExecutions;
 import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
@@ -79,6 +80,7 @@ public class ConnectorHandoffs {
     private final BrowserLogins logins;
     private final ConnectorActionRepository actionRows;
     private final ConnectorActionBodyOpener opener;
+    private final PurchasePaymentExecutions payments;
 
 
     /**
@@ -335,6 +337,10 @@ public class ConnectorHandoffs {
         if (action.handoff().need() == HandoffNeed.LOGIN) {
             // 카드 로그인의 진행 기록을 끝낸다. 칸을 비우고 로그인 탭을 닫는 CDP 일과 저장을 요청 밖에서 한다(in-chat-login 설계 「PR1 카드 API」)
             runAfterCommit(() -> scheduler.schedule(() -> logins.end(action.publicId(), outcome == HandoffOutcome.DONE), scheduler.getClock().instant()));
+        }
+        if (action.handoff().need() == HandoffNeed.PAYMENT_AUTH
+            && (outcome == HandoffOutcome.DONE || outcome == HandoffOutcome.STOPPED)) {
+            runAfterCommit(() -> scheduler.schedule(() -> payments.confirm(action.userId(), action.publicId()), scheduler.getClock().instant()));
         }
         if (releaseTab && action.handoff().tab() != null) {
             String tab = action.handoff().tab();

@@ -1,6 +1,8 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.EndCheckVerdict;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
+import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
@@ -25,8 +27,8 @@ import org.springframework.stereotype.Service;
  * 로그인 카드의 상태를 판단 결과로 채운다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」, 「PR8 단계와 카드」).
  *
  * <p>카드를 읽을 때 지금 화면의 지문에 판단이 없으면 뒤에서 판단을 시작하고 {@code JUDGING} 을 돌려준다. 같은 문서에서 앞서 보인 판단이 있으면 새 판단이 끝날
- * 때까지 그 카드를 그대로 돌려 입력하던 칸이 사라지지 않게 한다(rule-69). 판단 실패와 호출 상한은 {@code UNKNOWN} 과 큰 화면 단추다. 끝({@code DONE})은
- * 판정 식이 정하고, 판단만 끝이라고 보면 승인 패널 없는 {@code SETTLED} 다. 판단을 부를 실행을 모르거나 화면 요약을 읽지 못하면 판정 식 카드를 그대로
+ * 때까지 그 카드를 그대로 돌려 입력하던 칸이 사라지지 않게 한다(rule-69). 판단 실패와 호출 상한은 {@code UNKNOWN} 과 큰 화면 단추다. 로그인 호스트를 떠난
+ * 끝({@code DONE})은 판정 식이 정하고, 같은 호스트에서 판단이 끝이라고 보면 {@link LoginEndCheck} 를 거친다. 판단을 부를 실행을 모르거나 화면 요약을 읽지 못하면 판정 식 카드를 그대로
  * 둔다. 진행 기록의 잠금을 쥔 쪽이 부른다.
  */
 @Slf4j
@@ -41,6 +43,7 @@ public class LoginJudging {
     private final LoginJudge judge;
     private final LoginCards cards;
     private final BackgroundTasks tasks;
+    private final LoginEndCheck endCheck;
     private final Clock clock;
 
 
@@ -116,18 +119,24 @@ public class LoginJudging {
     }
 
 
-    /** 판단할 수 있는 기록인가. 판단을 부를 실행이 있고, 저장값을 넣은 흐름이면 카드로 받은 값이 있어야 한다({@link LoginEntry#savedFilled}). */
+    /** 판단할 수 있는 기록인가. 판단을 부를 실행이 있어야 한다. 저장값을 넣은 흐름도 넣은 아이디를 가려 판단한다({@link LoginEntry#savedUsername}). */
     private static boolean judgeable(LoginEntry entry) {
-        return entry.judgeOrigin != null && !entry.savedPaused();
+        return entry.judgeOrigin != null;
+    }
+
+
+    /** 카드에 보인 판단의 간편 로그인 선택지다. {@link #offered} 의 카드 선택지다. */
+    static List<LoginCardState.Choice> providers(LoginEntry entry, JudgeSlot.Result result) {
+        return offered(entry, result).stream().map(OfferedProvider::choice).toList();
     }
 
 
     /**
-     * 카드에 보인 판단의 간편 로그인 선택지다. 이름은 제공자 사이트의 이름표이고, 글이 비었거나 저장 상한을 넘는 단추는 뺀다. 번호는 그 판단을 보인 탭과 문서,
-     * 요소로 만들어 고를 때 이 목록에서만 찾는다.
+     * 판단의 간편 로그인 단추와 판단이 그 단추에 정한 제공자 등록 도메인이다. 이름은 제공자 사이트의 이름표이고, 글이 비었거나 저장 상한을 넘는 단추는
+     * 뺀다. 번호는 그 판단을 보인 탭과 문서, 요소로 만들어 고를 때 이 목록에서만 찾는다.
      */
-    static List<LoginCardState.Choice> providers(LoginEntry entry, JudgeSlot.Result result) {
-        List<LoginCardState.Choice> found = new ArrayList<>();
+    static List<OfferedProvider> offered(LoginEntry entry, JudgeSlot.Result result) {
+        List<OfferedProvider> found = new ArrayList<>();
         LoginJudgment judgment = result == null ? null : result.judgment();
         if (judgment == null || !judgment.login()) {
             return found;
@@ -135,9 +144,10 @@ public class LoginJudging {
         LoginScreenDigest digest = result.digest();
         for (LoginJudgment.Provider provider : judgment.providers()) {
             digest.element(provider.n()).map(LoginScreenDigest.Element::label)
-                .filter(label -> !label.isEmpty() && label.length() <= LoginMethod.MAX_TEXT && found.stream().noneMatch(each -> each.label().equals(label)))
-                .ifPresent(label -> found.add(new LoginCardState.Choice(entry.elementId("provider", entry.shownTab, digest.timeOrigin(), provider.n(), label),
-                    LoginSites.name(provider.site()), label)));
+                .filter(label -> !label.isEmpty() && label.length() <= LoginMethod.MAX_TEXT
+                    && found.stream().noneMatch(each -> each.choice().label().equals(label)))
+                .ifPresent(label -> found.add(new OfferedProvider(new LoginCardState.Choice(entry.elementId("provider", entry.shownTab, digest.timeOrigin(),
+                    provider.n(), label), LoginSites.name(provider.site()), label), provider.site())));
         }
         return found;
     }
@@ -163,12 +173,22 @@ public class LoginJudging {
     }
 
 
-    /** 판단의 물음과 맥락이다. 진행 기록이 쥔 아이디와 비밀번호, 이번 요청에서 넣은 한 번 쓰는 값은 요약에서 가리도록 넘긴다(스펙 REQ7, REQ34). */
+    /** 판단의 물음과 맥락이다. 물음은 제출했는지로 정한다. */
     private static LoginJudgeAsk ask(LoginEntry entry) {
+        return ask(entry, entry.progress.submitted().isPresent() ? JudgeQuestion.AFTER_SUBMIT : JudgeQuestion.FIRST);
+    }
+
+
+    /**
+     * 판단의 물음과 맥락이다. 진행 기록이 쥔 아이디와 비밀번호, 넣은 저장 아이디, 이번 요청에서 넣은 한 번 쓰는 값은 요약에서 가리도록 넘긴다(스펙 REQ7,
+     * REQ34).
+     */
+    static LoginJudgeAsk ask(LoginEntry entry, JudgeQuestion question) {
         List<String> held = new ArrayList<>();
         List<byte[]> values = new ArrayList<>(entry.oneTime);
         values.add(entry.username);
         values.add(entry.password);
+        values.add(entry.savedUsername);
         for (byte[] value : values) {
             if (value != null && value.length > 0) {
                 held.add(new String(value, StandardCharsets.UTF_8));
@@ -176,8 +196,8 @@ public class LoginJudging {
         }
         boolean submitted = entry.progress.submitted().isPresent();
         String provider = entry.provider == null ? null : entry.provider.accountSite;
-        return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, false, submitted ? JudgeQuestion.AFTER_SUBMIT : JudgeQuestion.FIRST,
-            entry.site, provider, entry.step, submitted, held);
+        return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, entry.remembered,
+            held);
     }
 
 
@@ -187,8 +207,11 @@ public class LoginJudging {
         if (judgment == null) {
             return unknown(entry, formState);
         }
-        if (!judgment.login()) {
+        if (!judgment.login() && !endCheckable(entry, tab)) {
             return step(entry, formState, LoginStep.NOT_LOGIN, List.of(), null, null).withScreen(LoginCardState.PRIMARY);
+        }
+        if (!judgment.login() || judgment.stage() == JudgeStage.DONE) {
+            return done(entry, tab, result, formState);
         }
         return switch (judgment.stage()) {
             case CREDENTIALS, WRONG -> credentials(entry, judgment, result, formState);
@@ -196,9 +219,30 @@ public class LoginJudging {
             case QUESTION -> question(entry, result, formState);
             case CAPTCHA -> captcha(entry, tab, result, step(entry, formState, LoginStep.CAPTCHA, List.of("captcha"), null, null), formState);
             case APPROVAL -> step(entry, formState, LoginStep.SETTLED, List.of(), null, entry.approval(tab, result, clock.instant()));
-            case DONE -> step(entry, formState, LoginStep.SETTLED, List.of(), null, null);
             default -> unknown(entry, formState);
         };
+    }
+
+
+    /**
+     * 판단이 끝이라고 본 화면의 카드다(설계 「PR8 로그인 끝」). 우리가 제출한 뒤 로그인 탭이면 끝 확인을 거쳐 끝이면 {@code DONE} 이고 부르는 쪽이 저장한다.
+     * 끝 확인이 도는 동안은 {@code JUDGING} 이다. 제출 전이거나 간편 로그인의 계정 단계이거나 끝을 확인하지 못하면 지금처럼 승인 패널 없는 {@code SETTLED}
+     * 로 사람이 "로그인을 마쳤어요" 를 누른다.
+     */
+    private LoginCardState done(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
+        EndCheckVerdict verdict = endCheckable(entry, tab) ? endCheck.card(entry, result) : EndCheckVerdict.NOT_DONE;
+        return switch (verdict) {
+            case DONE -> step(entry, formState, LoginStep.DONE, List.of(), null, null);
+            case PENDING -> new LoginCardState(formState.site(), formState.siteName(), LoginStep.JUDGING, List.of(), null, formState.tab(), null,
+                List.of(), formState.provider(), null, LoginCardState.SECONDARY);
+            case NOT_DONE -> step(entry, formState, LoginStep.SETTLED, List.of(), null, null);
+        };
+    }
+
+
+    /** 끝 확인을 할 수 있는 화면인가. 간편 로그인이 아닌 흐름에서 우리가 값을 제출한 뒤의 로그인 탭이다. */
+    private static boolean endCheckable(LoginEntry entry, String tab) {
+        return entry.provider == null && entry.tab != null && entry.tab.tab().equals(tab) && entry.progress.submitted().isPresent();
     }
 
 

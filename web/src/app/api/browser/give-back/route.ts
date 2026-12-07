@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 import { rejectCrossOrigin } from "@/lib/same-origin";
 
@@ -7,9 +7,7 @@ import { rejectCrossOrigin } from "@/lib/same-origin";
 export async function POST(request: Request) {
   const rejected = rejectCrossOrigin(request);
   if (rejected) return rejected;
-  const result = await callControlPlane("/api/v1/browser/give-back", {
-    method: "POST",
-  });
+  const result = await callContract("post", "/api/v1/browser/give-back");
   if (!result.ok)
     return errorResponse(result.code, result.message, result.status);
   return new NextResponse(null, { status: 204 });

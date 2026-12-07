@@ -165,8 +165,8 @@ Hermes 안의 하위 에이전트(`delegate_task`)는 부모의 origin 실행을
 
 | 변경 | 고칠 파일 | PR |
 | --- | --- | --- |
-| `memory_remember` 의 `propose_only` | [기억](../../memory/memory/README.md) 의 "도구 계약(Memory)" 과 "바로 저장 판정" 머리, [ADR-20261007 / memory-remember](../../../adr/archive/ADR-20261007-memory-remember.md) 의 개정 줄(이 설계 PR 이 단다) | PR2 |
-| 맡긴 일의 기록이 붙는 답 | [기억](../../memory/memory/README.md) 의 「대화에 보이는 것」(지금 「바뀔 예정」 줄을 규칙으로 바꾼다), `backend/docs/data-schema.md` 의 「agent_execution」 에 `result_received_by_execution_id` 를 적는다. `memory_capture` 는 칸이 바뀌지 않는다 | PR2 |
+| `memory_remember` 의 `propose_only` | [기억](../../memory/memory/flow.md) 의 "도구 계약(Memory)" 과 "바로 저장 판정" 머리, [ADR-20261007 / memory-remember](../../../adr/archive/ADR-20261007-memory-remember.md) 의 개정 줄(이 설계 PR 이 단다) | PR2 |
+| 맡긴 일의 기록이 붙는 답 | [기억](../../memory/memory/flow.md) 의 "대화에 보이는 것"(지금 "바뀔 예정" 줄을 규칙으로 바꾼다), `backend/docs/data-schema.md` 의 "agent_execution" 에 `result_received_by_execution_id` 를 적는다. `memory_capture` 는 칸이 바뀌지 않는다 | PR2 |
 | 맡긴 일의 기록이 대화에 보임 | [에이전트 팀](../../agent/agent-team/flow.md) 의 "대화 안의 협업" 표에 결과 도착 뒤 답 아래 기억 카드를 한 줄 더한다 | PR2 |
 | 공개 글 목록 도구와 문체 스킬 | [네이버 블로그 플러그인](README.md) 의 「도구와 정책」, 「설정 안내」 4, 플러그인 README | PR1 |
 
@@ -179,7 +179,7 @@ Hermes 안의 하위 에이전트(`delegate_task`)는 부모의 origin 실행을
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 기억 도구의 「제안만」 은 낮추기만 하고, 맡긴 일의 기억 기록은 결과를 받은 답에 붙인다 | domain-policy | [ADR-20261201 / memory-propose-only](../../../adr/ADR-20261201-memory-propose-only.md). 모든 플러그인과 전문 에이전트가 따르고 되돌리면 도구 계약과 화면을 함께 바꾼다 | [기억](../../memory/memory/README.md) 의 「에이전트가 기억을 남기는 길」 |
+| 기억 도구의 "제안만" 은 낮추기만 하고, 맡긴 일의 기억 기록은 결과를 받은 답에 붙인다 | domain-policy | [ADR-20261201 / memory-propose-only](../../../adr/ADR-20261201-memory-propose-only.md). 모든 플러그인과 전문 에이전트가 따르고 되돌리면 도구 계약과 화면을 함께 바꾼다 | [기억](../../memory/memory/flow.md) 의 "에이전트가 기억을 남기는 길" |
 | 공개 글을 RSS 로 읽는 도구 | architecture | 필요 없음. 스펙 DECISION5 와 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 안의 선택이다 | 이 설계와 플러그인 기능 파일 |
 
 ## 결정
