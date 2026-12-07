@@ -1,6 +1,5 @@
 package com.bifos.assistant.orchestration;
 
-import java.nio.charset.StandardCharsets;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.Mockito.mock;
@@ -10,9 +9,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.PlanChoice;
-import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
@@ -34,6 +34,7 @@ import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -390,8 +391,8 @@ class WorkPlanStartTest extends SubtaskTestSupport {
         assertThat(created.detail()).contains("비공개 에이전트");
         assertThat(edited.refusal()).isEqualTo(WorkCreated.Refusal.ORIGINAL_UNAVAILABLE);
         assertThat(row(id, 0).plannedAt()).isEqualTo(first.plannedAt());
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_attachment WHERE original_name = ?", Long.class, "보낸 글.txt"))
-            .isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_attachment WHERE conversation_id = ? AND original_name = ?",
+            Long.class, origin.conversationId(), "보낸 글.txt")).isZero();
 
         assertThat(start(origin, id, first.plannedAt(), Map.of("budget", "20만 원")).getStatus()).isEqualTo(200);
         eventually(() -> row(id, 0).status() == SubtaskStatus.FAILED, "권한이 바뀐 작업을 실행하지 않고 끝낸다");
@@ -404,10 +405,10 @@ class WorkPlanStartTest extends SubtaskTestSupport {
     @DisplayName("다른 사용자의 대화 또는 다른 대화에 속한 일 번호로 시작하면 찾을 수 없다고 답한다")
     void hidesPlansOutsideTheRequestersConversation() throws Exception {
         AgentExecution origin = originTurn();
-        AgentExecution another = originTurn();
+        Conversation another = conversations.save(Conversation.startedBy(dad.id(), "다른 대화", null, clock.instant()));
         Long id = draft(origin, null, "[OWN-PLAN]", false, false);
         Instant plannedAt = row(id, 0).plannedAt();
-        assertThat(start(another, id, plannedAt, Map.of("budget", "20만 원")).getStatus()).isEqualTo(404);
+        assertThat(start(another.publicId(), id, plannedAt, Map.of("budget", "20만 원")).getStatus()).isEqualTo(404);
 
         CurrentUser outsider = new CurrentUser(dad.id() + 1000, "outsider@example.test", "다른 사용자", dad.groupId(), dad.role());
         when(current.require()).thenReturn(outsider);
@@ -432,7 +433,11 @@ class WorkPlanStartTest extends SubtaskTestSupport {
 
 
     private MockHttpServletResponse start(AgentExecution origin, Long id, Instant plannedAt, Map<String, String> choices) throws Exception {
-        UUID conversation = access.requireOwn(dad, origin.conversationId()).publicId();
+        return start(access.requireOwn(dad, origin.conversationId()).publicId(), id, plannedAt, choices);
+    }
+
+
+    private MockHttpServletResponse start(UUID conversation, Long id, Instant plannedAt, Map<String, String> choices) throws Exception {
         return mvc.perform(post("/api/v1/chat/conversations/{conversationId}/works/{workId}/start", conversation, id)
             .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("plannedAt", plannedAt.toString(), "choices", choices))))
             .andReturn().getResponse();
