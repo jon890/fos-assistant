@@ -249,6 +249,24 @@ class McpKnowledgeToolTest {
 
 
     @Test
+    @DisplayName("비서 제안 트리는 기억 읽기와 맡기기만 받고 기억 쓰기, 할 일 제안, 질문 카드, 예약 작업 도구는 거절한다")
+    void suggestTreeAcceptsOnlyReadsAndDelegation() throws Exception {
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.TASK_SUGGEST, false, Instant.now());
+        check.attachRoot(run.id(), null);
+        checks.save(check);
+
+        for (String tool : List.of("memory_remember", "knowledge_write", "follow_up_propose", "ask_user", "task_list", "agent_list")) {
+            JsonNode result = call(tool, json.createObjectNode());
+            assertThat(result.path("isError").asBoolean()).as(tool).isTrue();
+            assertThat(text(result)).as(tool).startsWith("먼저 살펴보기에서는 쓸 수 없는 도구");
+        }
+        JsonNode search = call("memory_search", json.createObjectNode().put("query", "이사"));
+        assertThat(search.path("isError").asBoolean()).isFalse();
+        checks.delete(check);
+    }
+
+
+    @Test
     @DisplayName("먼저 살펴보기와 처음 채우기 트리는 기억과 지식을 쓰지 않는다")
     void checkTreesDoNotWriteMemory() throws Exception {
         asked("이사 끝났어");

@@ -62,6 +62,27 @@ public class ProactiveCheckGuard {
 
 
     /**
+     * 그 실행의 트리 루트가 맡길 일 탭의 비서 제안 turn 인가(ADR-20261208 / task-suggestions). 이 트리는 넘기기와 승인 줄을 만들지 않고 Hermes 내장 도구를 모두
+     * 막는다. 넘기기 줄을 만드는 입구가 이 판정 하나로 막는다.
+     */
+    public boolean isSuggestTree(AgentExecution execution) {
+        return isSuggestRoot(execution.treeRootId());
+    }
+
+
+    /** 그 루트 실행이 비서 제안 turn 인가. 실행 줄 대신 루트 번호를 든 입구(플러그인 넘기기 기록)가 쓴다. */
+    public boolean isSuggestRoot(Long rootExecutionId) {
+        return rootExecutionId != null && checks.existsByRootExecutionIdAndTrigger(rootExecutionId, CheckTrigger.TASK_SUGGEST);
+    }
+
+
+    /** 그 실행의 트리 루트가 시작할 때 고른 맡길 곳으로 맡기는 계기(아침 브리핑, 비서 제안)인가. 맡긴 자식의 중지는 종료 리스너가 맡는다. */
+    public boolean choosesDelegatesTree(AgentExecution execution) {
+        return checks.existsByRootExecutionIdAndTriggerIn(execution.treeRootId(), Set.of(CheckTrigger.BRIEFING, CheckTrigger.TASK_SUGGEST));
+    }
+
+
+    /**
      * 그 실행의 트리 루트가 기억 작업 turn(처음 채우기, 하루 정리)인가(ADR-20261203 / personal-knowledge, ADR-20261204 / memory-job-runs). 이 트리는
      * 기억 도구 밖의 도구를 모두 막는다.
      */
@@ -100,9 +121,10 @@ public class ProactiveCheckGuard {
     }
 
 
-    /** 그 profile 의 에이전트로 도는 사건 살펴보기나 아침 브리핑, 기억 작업이 있는가. 도구 판정이 풀지 못한 session 을 그동안만 막는다. */
+    /** 그 profile 의 에이전트로 도는 사건 살펴보기나 아침 브리핑, 기억 작업, 비서 제안이 있는가. 도구 판정이 풀지 못한 session 을 그동안만 막는다. */
     public boolean eventRunningOn(String profileName) {
         return checks.existsOnProfile(profileName, CheckTrigger.EVENT, CheckStatus.RUNNING)
+            || checks.existsOnProfile(profileName, CheckTrigger.TASK_SUGGEST, CheckStatus.RUNNING)
             || checks.existsOnProfile(profileName, CheckTrigger.BRIEFING, CheckStatus.RUNNING)
             || checks.existsOnProfile(profileName, CheckTrigger.KNOWLEDGE_SEED, CheckStatus.RUNNING)
             || organizeRunningOn(profileName);
@@ -116,12 +138,12 @@ public class ProactiveCheckGuard {
 
 
     /**
-     * 아침 브리핑 트리에서 그 에이전트에게 맡겨도 되는가. 요청자가 주인이고 기본 비서가 아닌(트리 루트의 에이전트와 다른) 에이전트이고 그 profile 에 판정 plugin 이 있어야
+     * 아침 브리핑이나 비서 제안 트리에서 그 에이전트에게 맡겨도 되는가. 시작할 때 고른 맡길 곳에 있고, 요청자가 주인이고 기본 비서가 아닌(트리 루트의 에이전트와 다른) 에이전트이고 그 profile 에 판정 plugin 이 있어야
      * 한다. 맡은 실행의 위험한 도구는 그 판정이 막는다. 설치 상태를 읽지 못하면 맡기지 않는다.
      */
     public boolean briefingDelegateAllowed(AgentExecution origin, Agent target) {
         Optional<ProactiveCheck> check = checkOf(origin);
-        if (check.isEmpty() || check.get().trigger() != CheckTrigger.BRIEFING || check.get().agentId().equals(target.id())
+        if (check.isEmpty() || !check.get().trigger().choosesDelegates() || check.get().agentId().equals(target.id())
             || !Objects.equals(target.ownerUserId(), check.get().userId())
             || (check.get().delegateAgentIds() != null && !check.get().delegateAgentIds().contains(target.id()))) {
             return false;
@@ -135,7 +157,7 @@ public class ProactiveCheckGuard {
 
 
     /**
-     * 살펴보기 트리에서 그 에이전트에게 맡겨도 되는가. 사건 실행과 기억 작업 트리는 맡기지 않는다. 아침 브리핑은 {@link
+     * 살펴보기 트리에서 그 에이전트에게 맡겨도 되는가. 사건 실행과 기억 작업 트리는 맡기지 않는다. 아침 브리핑과 비서 제안은 {@link
      * #briefingDelegateAllowed} 를 따른다. 단추와 매일 깨우기 트리는 그 에이전트의 profile 에 도구 판정 plugin 이 있을 때만 맡긴다. 맡은
      * 실행의 셸 기록과 되묻기 막기를 지키는 장치가 그 plugin 하나이기 때문이다. 설치 상태를 읽지 못하면 맡기지 않는다.
      */
@@ -145,7 +167,7 @@ public class ProactiveCheckGuard {
             return true;
         }
         CheckTrigger trigger = check.get().trigger();
-        if (trigger == CheckTrigger.BRIEFING) {
+        if (trigger.choosesDelegates()) {
             return briefingDelegateAllowed(origin, target);
         }
         if (trigger == CheckTrigger.EVENT || trigger.memoryJob()) {

@@ -248,6 +248,22 @@ class ToolGuardEndpointTest {
 
 
     @Test
+    @DisplayName("비서 제안 turn 과 그 트리가 맡긴 전문 에이전트의 셸, 브라우저 조작, 내장 위임은 block 이다")
+    void suggestTreeIsBlocked() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        Conversation check = checkConversation(root);
+        AgentExecution turn = running(root, check.id(), null);
+        checkRow(check.id(), CheckTrigger.TASK_SUGGEST, turn.id());
+        String child = "child-" + UUID.randomUUID();
+        bindings.saveAndFlush(HermesSessionBinding.of(PROFILE, child, turn, root, root));
+
+        assertBlocked(ask("terminal", root, root), "맡길 일 제안");
+        assertBlocked(ask("delegate_task", root, root), "맡길 일 제안");
+        assertBlocked(ask("browser_click", root, child), "맡길 일 제안");
+    }
+
+
+    @Test
     @DisplayName("로그인 판단 실행의 session 은 실행 줄이 끝난 뒤에도, 그 압축 교체 session 도 block 이다")
     void loginJudgeSessionIsBlockedEvenAfterItsRowEnds() throws Exception {
         String root = "login-judge-" + UUID.randomUUID();
