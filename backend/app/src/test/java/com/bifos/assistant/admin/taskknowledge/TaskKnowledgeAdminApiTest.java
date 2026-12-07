@@ -203,6 +203,9 @@ class TaskKnowledgeAdminApiTest {
         assertThat(sites.get(0).path("paths").valueStream().map(JsonNode::asString)).containsExactly("PLAYBOOK.md");
         assertThat(sites.valueStream().skip(1)).allSatisfy(site -> assertThat(site.path("common").asBoolean()).isFalse());
 
+        assertThatThrownBy(() -> edits.create(admin.id(), "browser", Map.of("PLAYBOOK.md", "---\nsite: browser\ntitle: 새 공통\n---\n")))
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+
         JsonNode before = body(call(admin, "GET", common, null), 200);
         long id = before.path("id").asLong();
         int revision = before.path("revision").asInt();
