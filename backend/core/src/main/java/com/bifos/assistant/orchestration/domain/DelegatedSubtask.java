@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
+import org.hibernate.annotations.ColumnDefault;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
@@ -123,6 +124,7 @@ public class DelegatedSubtask extends CreatedAtEntity {
     private String editKeys;
 
     /** 로그인 넘기기의 「그만할래요」 로 이 줄만 그만뒀다. 참이면 뒤 줄이 이 줄을 끝난 앞 작업으로 보고 시작한다({@link #statusForDependents()}). */
+    @ColumnDefault("false")
     @Column(name = "continue_dependents", nullable = false, updatable = false)
     private boolean continueDependents;
 
