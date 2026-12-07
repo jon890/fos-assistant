@@ -176,12 +176,10 @@ class MemoryMergeTest {
         MemoryRememberResult merged = merge("산책 습관", "아침과 저녁에 걷는다", first, second);
         MemoryCapture capture = mergeCapture(merged.memoryId());
 
-        Map<Long, MemoryCapture> open = merges.undoableMergesOf(DAD, memoryService.readableBy(DAD));
+        Map<Long, MemoryMerges.Undoable> open = merges.undoableMergesOf(DAD, memoryService.readableBy(DAD));
 
         assertThat(open).containsOnlyKeys(merged.memoryId());
-        assertThat(open.get(merged.memoryId()).id()).isEqualTo(capture.id());
-        assertThat(open.get(merged.memoryId()).replacedMemoryIds()).hasSize(2);
-        assertThat(MemoryMerges.undoableUntil(capture)).isEqualTo(capture.createdAt().plus(Duration.ofHours(24)));
+        assertThat(open.get(merged.memoryId())).isEqualTo(new MemoryMerges.Undoable(capture.id(), 2, capture.createdAt().plus(Duration.ofHours(24))));
         assertThat(open).doesNotContainKey(plain);
 
         messages.save(ChatMessage.fromUser(conversationId, DAD.id(), "다음 질문", NOW.plusSeconds(60)));

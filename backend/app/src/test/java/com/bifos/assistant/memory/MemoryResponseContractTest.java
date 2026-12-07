@@ -14,6 +14,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.context.application.ContextAssembler;
+import java.util.Set;
+import java.time.Duration;
+import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
+import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
+import com.bifos.assistant.memory.application.dto.MemoryRememberResult;
+import com.bifos.assistant.memory.application.dto.MemoryRememberRequest;
+import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.feedback.application.MaintenanceEventLog;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryArchiving;
@@ -64,6 +72,12 @@ class MemoryResponseContractTest {
     MemoryMerges merges;
 
     @Autowired
+    MemoryCaptureService captureService;
+
+    @Autowired
+    MemoryCaptureRepository captures;
+
+    @Autowired
     ContextAssembler context;
 
     @Autowired
@@ -110,7 +124,7 @@ class MemoryResponseContractTest {
 
 
     @Test
-    @DisplayName("기억 목록과 생성, 편집, 제안 승인·거절, 삭제 응답을 계약에 대조한다")
+    @DisplayName("기억 목록과 생성, 편집, 삭제 응답을 계약에 대조하고, 없어진 제안 받아들이기와 거절 경로는 4xx 다")
     void memoriesMatch() throws Exception {
         long id = number(mvc.perform(post(MEMORIES).contentType(APPLICATION_JSON).content("""
                 {"scope":"USER","title":"계약 검사","content":"기억 내용","alwaysInject":false}
@@ -129,6 +143,22 @@ class MemoryResponseContractTest {
         mvc.perform(post(MEMORIES + "/{id}/reject", proposed.id())).andExpect(status().is4xxClientError());
         assertThat(repository.findById(proposed.id()).orElseThrow().status()).isEqualTo(MemoryStatus.PROPOSED);
         mvc.perform(delete(MEMORIES + "/{id}", id)).andExpect(status().isOk()).andExpect(matchesContract("memory"));
+    }
+
+
+    @Test
+    @DisplayName("목록 응답의 merge 칸은 되돌릴 수 있는 합치기로 만든 새 기억에만 기록 번호, 돌아올 옛 기억 수, 24시간 뒤 마감을 내고 계약에 맞는다")
+    void listMergeMatches() throws Exception {
+        Long first = remember("계약 아침", "아침에 걷는다", List.of()).memoryId();
+        Long second = remember("계약 저녁", "저녁에 걷는다", List.of()).memoryId();
+        Long merged = remember("계약 산책", "아침과 저녁에 걷는다", List.of(first, second)).memoryId();
+        var capture = captures.findByMemoryIdAndKindAndUndoneAtIsNull(merged, MemoryCaptureKind.CREATED).getFirst();
+
+        mvc.perform(get(MEMORIES)).andExpect(status().isOk()).andExpect(matchesContract("memory"))
+            .andExpect(jsonPath("$[?(@.id == %d)].merge.captureId".formatted(merged)).value(capture.id().intValue()))
+            .andExpect(jsonPath("$[?(@.id == %d)].merge.count".formatted(merged)).value(2))
+            .andExpect(jsonPath("$[?(@.id == %d)].merge.undoableUntil".formatted(merged)).value(
+                capture.createdAt().plus(Duration.ofHours(24)).toString()));
     }
 
 
@@ -192,6 +222,12 @@ class MemoryResponseContractTest {
                 """);
         mvc.perform(review).andExpect(status().isNoContent()).andExpect(matchesContract("memory"));
         mvc.perform(review).andExpect(status().isNotFound()).andExpect(matchesContract("memory"));
+    }
+
+
+    private MemoryRememberResult remember(String title, String content, List<Long> replaces) {
+        return captureService.remember(USER, MemoryAccess.of(Set.of("core")), new MemoryRememberRequest(
+            title, content, null, null, null, 990_001L, null, false, false, replaces, List.of()));
     }
 
 

@@ -946,6 +946,7 @@ components:
         count:
           type: integer
           format: int32
+          description: 되돌리면 돌아올 옛 문서 수다. 하루 정리가 함께 옮긴 제안은 세지 않는다
         undoableUntil:
           type: string
           format: date-time

@@ -13,7 +13,6 @@ import com.bifos.assistant.memory.application.dto.ProvenanceLink;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.presentation.MemoryDtos.CreateMemoryRequest;
 import com.bifos.assistant.memory.presentation.MemoryDtos.ForgetByProvenanceRequest;
 import com.bifos.assistant.memory.presentation.MemoryDtos.ForgetByProvenanceView;
@@ -68,7 +67,7 @@ public class MemoryController {
         List<Memory> readable = memories.readableBy(user);
         Map<Long, MemorySource> bySource = sources.of(user, readable);
         Map<Long, List<ProvenanceLink>> byProvenance = provenance.of(user, readable);
-        Map<Long, MemoryCapture> byMerge = merges.undoableMergesOf(user, readable);
+        Map<Long, MemoryMerges.Undoable> byMerge = merges.undoableMergesOf(user, readable);
         return readable.stream()
             .map(memory -> MemoryView.from(
                 memory,

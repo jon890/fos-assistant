@@ -7,7 +7,6 @@ import com.bifos.assistant.memory.application.dto.MemorySource;
 import com.bifos.assistant.memory.application.dto.ProvenanceLink;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
@@ -93,7 +92,7 @@ public final class MemoryDtos {
             MemorySource source,
             KnowledgeProposal proposal,
             List<ProvenanceLink> provenance,
-            MemoryCapture merge) {
+            MemoryMerges.Undoable merge) {
             return new MemoryView(
                 memory.id(),
                 memory.scope().name(),
@@ -160,11 +159,10 @@ public final class MemoryDtos {
         }
     }
 
-    /** 되돌리기 시간 안의 합치기다. 합치기 기록 번호, 합친 수, 되돌릴 수 있는 마지막 때. */
+    /** 되돌리기 시간 안의 합치기다. 합치기 기록 번호, 되돌리면 돌아올 옛 문서 수(함께 옮긴 제안은 빼고), 되돌릴 수 있는 마지막 때. */
     public record MergeView(Long captureId, int count, Instant undoableUntil) {
-        static MergeView of(MemoryCapture capture) {
-            return capture == null ? null
-                : new MergeView(capture.id(), capture.replacedMemoryIds().size(), MemoryMerges.undoableUntil(capture));
+        static MergeView of(MemoryMerges.Undoable merge) {
+            return merge == null ? null : new MergeView(merge.captureId(), merge.count(), merge.until());
         }
     }
 
