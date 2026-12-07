@@ -50,7 +50,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 실제 HTTP 경계에서 plugin 의 모델 왕복이 서명 확인, 실행 붙이기, 중복 제거를 거쳐 실행 사건 줄로 남고 session 별 완전성이 판정되는지 본다
  * (응답 시간 추이 스펙 REQ9, 설계 「PR2에서 모델 왕복을 보낸다」).
  *
- * <p>서명은 운영 코드가 아니라 이 시험이 {@code hermes/plugins/fos-ctx/README.md} 의 「모델 왕복을 보낸다」 표대로 따로 계산한다.
+ * <p>서명은 운영 코드가 아니라 이 테스트가 {@code hermes/plugins/fos-ctx/README.md} 의 「모델 왕복을 보낸다」 표대로 따로 계산한다.
  */
 @BackendIntegrationTest
 class ModelTraceEndpointTest {
@@ -125,7 +125,7 @@ class ModelTraceEndpointTest {
 
 
     @Test
-    @DisplayName("서명 확인 값이 fos-ctx 시험과 같다")
+    @DisplayName("서명 확인 값이 fos-ctx 테스트와 같다")
     void signatureMatchesPluginVector() {
         String message = String.join("\n", "v1-model-trace", "model_call", "fos-root-1", "fos-session-1", "a".repeat(64),
             "b".repeat(64), "2", "1765000000000", "1765000001500", "1500", "1200", "80", "0", "");
