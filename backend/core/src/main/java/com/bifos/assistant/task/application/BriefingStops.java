@@ -394,7 +394,8 @@ public class BriefingStops {
             if (stop.roots().stream().map(runs::get).anyMatch(run -> run != null && run.unattended())) {
                 return RevisitState.UNATTENDED;
             }
-            if (stop.card() != null && stop.card().state() == TaskCardState.STOPPED) {
+            // 다시 시키려고 하위 작업을 그만둬 놓은 멈춤은 그 카드가 그만둠이어도 사람이 그만둔 일이 아니다
+            if (stop.card() != null && stop.card().state() == TaskCardState.STOPPED && !released.containsKey(stop.key())) {
                 return RevisitState.CARD_STOPPED;
             }
             boolean continued = stop.expiredAt() != null && rows.stream()

@@ -16,7 +16,11 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
+import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
+import com.bifos.assistant.connector.handoff.application.StoppedWorkRelease;
+import com.bifos.assistant.connector.handoff.application.dto.StopReleaseResult;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
@@ -116,6 +120,15 @@ class TaskCatalogResumeOutcomeTest {
 
     @Autowired
     StoppedWorkReads reads;
+
+    @Autowired
+    StoppedWorkRelease releases;
+
+    @Autowired
+    PendingMessageService pending;
+
+    @Autowired
+    PendingMessageStore pendingRows;
 
     @Autowired
     ResumeCards cards;
@@ -256,6 +269,38 @@ class TaskCatalogResumeOutcomeTest {
 
         assertThat(cards.list(owner)).isEmpty();
         assertThat(cards.resume(owner, "ask:" + resumedAsk.id()).outcome()).isEqualTo(ResumeOutcome.ALREADY_RUNNING);
+    }
+
+
+    @Test
+    @DisplayName("다시 시키려고 하위 작업을 그만둬 놓은 로그인 일은 대기 글을 취소하면 카드 그만둠으로 빠지지 않고 탭에 다시 들며 다시 누르면 다시 시킨다")
+    void stoppedSubtaskReleaseComesBack() {
+        AgentExecution run = workRun(turn(room, "두유 주문해 줘"), "두유 주문", "PAUSED");
+        UUID handoff = fixture.handoff(run, run.startedAt().plusSeconds(2), null, null);
+        String key = "action:" + handoff;
+        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly(key);
+        Long subtaskId = jdbc.queryForObject("SELECT subtask_id FROM agent_execution WHERE id = ?", Long.class, run.id());
+        doAnswer(invocation -> {
+            jdbc.update("UPDATE delegated_subtask SET status = 'STOPPED' WHERE id = ?", subtaskId);
+            jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'STOPPED' WHERE public_id = ?",
+                Timestamp.from(Instant.now()), FinishedWorkFixture.bytes(handoff));
+            return StopReleaseResult.SUBTASK_STOPPED;
+        }).when(releases).release(any(), any());
+        PendingQueueFixtures.queue(pendingRows, room.id(), "멈춰 둔 글", true, Instant.now());
+        ResumeAnswer first;
+        try {
+            first = cards.resume(owner, key);
+        } finally {
+            Mockito.reset(releases);
+        }
+        assertThat(first.outcome()).isEqualTo(ResumeOutcome.RESUMED);
+
+        pending.cancel(owner, room.id(), first.queue().items().getLast().id());
+
+        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly(key);
+        PendingQueueFixtures.clearAll(jdbc);
+        assertThat(cards.resume(owner, key).outcome()).isEqualTo(ResumeOutcome.RESUMED);
+        awaitIdle();
     }
 
 
