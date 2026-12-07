@@ -54,7 +54,7 @@ function stopFollowing(conversationId: string | null) {
 }
 
 /**
- * 대화의 화면 넘기기 카드와 그 카드 자리의 원격 화면을 잇는다. 동작은 `docs/features/browser/user-browser/README.md` 의 「대화 위 화면」 이 갖는다.
+ * 대화의 화면 넘기기 카드와 그 카드 자리의 원격 화면을 잇는다. 동작은 `docs/features/browser/user-browser/flow.md` 의 「대화 위 화면」 이 갖는다.
  *
  * <p>카드 목록은 `refreshKey` 가 바뀌면 다시 읽는다. 넘기기를 적거나 닫을 때 오는 대화 사건이 올린다. 처음 성공한 읽기의
  * 번호를 기억해, 그 뒤에 처음 보인 로그인과 연결 넘기기에서만 답 아래 카드로 간다. 새 넘기기가 와도 원격 화면은 펼치지 않고

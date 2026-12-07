@@ -26,7 +26,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * 모델이 개인 지식 문서를 쓰고 보관하는 Control Plane MCP 도구 {@code knowledge_write}, {@code knowledge_archive} 의 정의와 처리다
- * (ADR-20261203 / personal-knowledge). 계약은 {@code docs/features/memory/memory/README.md} 의 「지식 문서」 가 갖는다.
+ * (ADR-20261203 / personal-knowledge). 계약은 {@code docs/features/memory/memory/flow.md} 의 「지식 문서」 가 갖는다.
  *
  * <p>주인과 범위, collection 을 인자로 받지 않는다. 주인은 origin 실행의 사용자, 범위는 {@code USER}, collection 은 {@code knowledge} 다. 그래서 모델이
  * 지식 밖 문서나 그룹 지식을 쓰는 길이 없다. 출처와 상관없이 바로 쓰고, 출처 표시는 {@code memory_remember} 와 같은 {@link McpCaptureJudge} 로

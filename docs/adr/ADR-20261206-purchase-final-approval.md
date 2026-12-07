@@ -5,6 +5,7 @@
 - **decision-type**: `architecture`
 - **areas**: `security, connector, browser`
 - **현재 규칙의 원본**: [쇼핑 구매 스펙](../features/connectors/purchase-flow/spec.md)과 [기술 설계](../features/connectors/purchase-flow/design.md)
+- **개정**: 주문서 준비를 사람 단추 없이 시작하는 두 경우(고르기를 맡김, 후보 하나)는 [ADR-20261207 / purchase-agent-pick](ADR-20261207-purchase-agent-pick.md) 가 더한다
 
 ### 맥락
 

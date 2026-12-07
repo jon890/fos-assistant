@@ -209,7 +209,7 @@ sequenceDiagram
 - **답은 브리핑 하나다.** 정해진 브리핑은 하루 한 번 돈다. 브리핑 형식(결과 블록 하나에 하루 소식을 담는 것)은 브리핑 실행의 지시(`ProactiveCheckInstructions.BRIEFING_RULES`)만 갖고, 같은 기본 대화에서 그 뒤에 도는 예약 작업의 답과 그 결과를 전하는 자동 답은 브리핑을 다시 쓰지 않고 그 작업의 결과만 담는다([예약 작업](../schedule/README.md) 의 "시작")
 - **멈춘 일 줄.** 멈춘 일을 넣은 날은 모델의 답을 그대로 두지 않고, 그 일의 줄을 첫 결과 블록 맨 앞에 두고 빠진 줄을 채운다(`BriefingStopLines`). 모델이 이미 끝났다고 보고 답 밖의 `<resume-done>` 줄로 알린 일은 채우지 않고 그 줄을 지운다. 모두 끝난 일이고 다른 고를 것도 없으면 조용히 끝난다. 브리핑 줄의 `resume_items` 에 짚은 일과 뺀 일의 열쇠를 적어 다음 날 다시 넣지 않는다
 - **설정.** `assistant.task.briefing-resume.enabled`(기본 켜짐)를 끄면 멈춘 일을 모으지 않고 연결이 없는 사람은 지금처럼 건너뛴다. `assistant.task.briefing-resume.window`(기본 7일)가 모으는 기간이다
-- **기억 판정.** 기억의 출처 표시는 브리핑 루트 실행을 사람의 질문 없는 실행으로 세지 않는다. 바깥 글 조건은 브리핑을 빼지 않아, 브리핑이 메일을 읽은 날은 그날 남긴 기억에 바깥 글 표시가 붙는다. 기본 대화는 지금 session 만 보므로 다음 날은 다시 붙지 않는다([기억](../../memory/memory/README.md) 의 "출처 표시")
+- **기억 판정.** 기억의 출처 표시는 브리핑 루트 실행을 사람의 질문 없는 실행으로 세지 않는다. 바깥 글 조건은 브리핑을 빼지 않아, 브리핑이 메일을 읽은 날은 그날 남긴 기억에 바깥 글 표시가 붙는다. 기본 대화는 지금 session 만 보므로 다음 날은 다시 붙지 않는다([기억](../../memory/memory/flow.md) 의 "출처 표시")
 
 ### 시작 전 점검
 
@@ -366,7 +366,7 @@ turn 이 어떻게 끝나든 잠금을 풀기 전에 `ProactiveCheckService` 가
 ### 사건
 
 사건 종류는 `FeedbackEventType` 이 갖는다. 실제 화면과 API 흐름에 있는 것만 두는 까닭은 ADR 이 갖는다.
-「참고한 기억」 의 단추 사건은 [`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 「참고한 기억의 단추」 가 갖는다. 기억 내용을 바꾸지 않고 반응 읽기에도 들지 않는다.
+"참고한 기억" 의 단추 사건은 [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "참고한 기억의 단추" 가 갖는다. 기억 내용을 바꾸지 않고 반응 읽기에도 들지 않는다.
 각 도메인 서비스가 동작을 마친 자리에서 `DecisionFeedbackRecorder.record` 를 부른다. `feedback` 은 부르는 쪽을 모른다.
 무응답은 사건이 아니라 `SURFACED` 뒤에 사용자 사건이 없다는 사실로 읽는다. 승인 줄의 만료, 결과를 모르는 실행, 보고 열기도 사건이 아니다.
 사용자가 직접 더한 할 일과 사람이 고르는 지금 화면의 `FOLLOW_UP_OPEN` 항목은 제안이 아니라 사건을 남기지 않는다.

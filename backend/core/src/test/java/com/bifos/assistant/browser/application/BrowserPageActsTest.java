@@ -655,6 +655,32 @@ class BrowserPageActsTest {
     }
 
 
+    @Test
+    @DisplayName("새 주문서 준비는 보호된 탭과 주소가 바뀐 탭을 건드리지 않고 주문서 링크로 직접 이동한다")
+    void preparationNavigatesOnlyFromTheExpectedFreeTab() {
+        String checkout = "https://checkout.example.com/";
+        String elements = """
+            [{"ref":"e1","kind":"link","label":"주문서 열기","href":"https://checkout.example.com/sheet","free_click":true}]""";
+        readValue = read(elements);
+        List<PageStep> steps = List.of(PageStep.click("e1"));
+        String screen = screen(elements, steps);
+        when(keptTabs.protection(OWNER, "T1", NOW, null)).thenReturn(BrowserTabProtection.KEPT);
+        assertThat(acts.prepareCheckout(OWNER, "T1", screen, steps, false, URL, List.of(checkout), LOG).status())
+            .isEqualTo(PageActStatus.UNKNOWN_TAB);
+
+        when(keptTabs.protection(OWNER, "T1", NOW, null)).thenReturn(BrowserTabProtection.FREE);
+        assertThat(acts.prepareCheckout(OWNER, "T1", screen, steps, false, URL + "?moved=1", List.of(checkout), LOG).status())
+            .isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(cdp.sent("Page.navigate")).isEmpty();
+
+        assertThat(acts.prepareCheckout(OWNER, "T1", screen, steps, false, URL, List.of(checkout), LOG))
+            .isEqualTo(new PageActResult(PageActStatus.DONE, 1));
+        assertThat(cdp.sent("Page.navigate")).singleElement()
+            .satisfies(sent -> assertThat(sent.params()).containsEntry("url", checkout + "sheet"));
+        assertThat(commands()).isEmpty();
+    }
+
+
     private void allowPurchaseTab() {
         when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.PURCHASE);
     }

@@ -61,6 +61,16 @@ public class ConnectorFinancialConflicts {
     }
 
 
+    /** 같은 주문서에서 소비한 결제 권한은 결과와 관계없이 다시 발급하지 않는다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireUnsubmitted(String requestKey, Long ownActionId) {
+        if (contents.findByRequestKeyOrderByActionIdAsc(requestKey).stream()
+            .anyMatch(row -> !Objects.equals(row.actionId(), ownActionId) && row.consumedAt() != null)) {
+            throw rejected();
+        }
+    }
+
+
     private static ApiException rejected() {
         return new ApiException(ErrorCode.CONNECTOR_ACTION_NOT_PENDING, "financial intent unavailable");
     }

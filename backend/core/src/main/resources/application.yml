@@ -129,6 +129,11 @@ assistant:
     backfill: ${ASSISTANT_DATA_ENCRYPTION_BACKFILL:SEAL}
     backfill-cron: ${ASSISTANT_DATA_ENCRYPTION_BACKFILL_CRON:40 * * * * *}
     backfill-batch: ${ASSISTANT_DATA_ENCRYPTION_BACKFILL_BATCH:200}
+  task-knowledge:
+    # 목록을 열 때 오래 쓰지 않은 요령, 같은 사이트의 겹침, 이어진 실패를 확인한다.
+    stale-days: 90
+    overlap-limit: 3
+    failure-threshold: 3
   memory:
     relevance:
       # 질문 토큰 가운데 항목에 있어야 관련 있다고 보는 비율이다
@@ -223,6 +228,8 @@ assistant:
       allowed-accounts: ${ASSISTANT_FINANCIAL_ALLOWED_ACCOUNTS:}
       # 금융 줄의 DB 해시 칸을 keyed hash 하는 key 파일. 32바이트 이상을 base64 한 줄로 둔다. 없으면 금융 관문이 닫힌다
       digest-key-file: ${ASSISTANT_FINANCIAL_DIGEST_KEY_FILE:}
+      # 최종 승인 카드와 검증된 주문서가 함께 준비될 때만 연다.
+      final-purchase-enabled: ${ASSISTANT_FINAL_PURCHASE_ENABLED:false}
     binding:
       # 재시작 없이 반영될 바인딩 설치를 보낸 뒤 반영 맞추기를 스스로 돌리기까지 기다리는 시간.
       # 공유 gateway 의 MCP 설정 맞추기 주기 둘과 연결 시간이다(ADR-20261204 / connector-apply)
