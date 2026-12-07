@@ -61,7 +61,8 @@ import tools.jackson.databind.node.ObjectNode;
  * 실제 HTTP 경계에서 {@code memory_remember} 의 합치기({@code replaces})를 확인한다. 요구사항은 {@code docs/features/memory/memory/spec.md} 의 REQ6
  * 이다.
  *
- * <p>합친 옛 기억은 조립, {@code memory_read}, 검색에서 빠지고 목록에는 남는다. 새 기억을 되돌리면 옛 기억이 다시 쓰인다.
+ * <p>합친 옛 기억은 지우기 대기가 되어 조립, {@code memory_read}, 검색, 목록에서 빠진다. 새 기억을 되돌리면 옛 기억이 다시 쓰인다. 확정과 연결 고치기는
+ * {@code MemoryMergeTest} 가 본다.
  */
 @BackendIntegrationTest
 class McpMemoryReplacesToolTest {
@@ -161,7 +162,7 @@ class McpMemoryReplacesToolTest {
 
 
     @Test
-    @DisplayName("바로 저장으로 합치면 옛 기억이 조립, memory_read, 검색에서 빠지고 목록과 기록 줄의 옛 제목에는 남으며 새 기억이 옛 출처 표시를 이어받는다")
+    @DisplayName("바로 저장으로 합치면 옛 기억이 지우기 대기가 되어 조립, memory_read, 검색, 목록에서 빠지고 기록 줄의 옛 제목에는 남으며 새 기억이 옛 출처 표시를 이어받는다")
     void mergesDirectly() throws Exception {
         Memory first = fact("첫째날 산책 메모", "아침마다 공원을 걷는다");
         Memory second = fact("둘째날 산책 메모", "저녁에도 가끔 걷는다");
@@ -177,12 +178,13 @@ class McpMemoryReplacesToolTest {
             .doesNotContain("대신하지 못함");
         Long fresh = newest().id();
         assertThat(reread(fresh).provenance().marks()).as("합친 새 기억은 옛 기억의 출처 표시를 이어받는다").containsExactly(external);
-        assertThat(MemorySupersedeRows.supersededBy(jdbc, first.id())).isEqualTo(fresh);
-        assertThat(MemorySupersedeRows.supersededBy(jdbc, second.id())).isEqualTo(fresh);
+        assertThat(reread(first.id()).status()).isEqualTo(MemoryStatus.FORGOTTEN);
+        assertThat(reread(second.id()).status()).isEqualTo(MemoryStatus.FORGOTTEN);
+        assertThat(MemorySupersedeRows.supersededBy(jdbc, first.id())).as("대체 칸은 새로 쓰지 않는다").isNull();
         assertThat(instructions()).doesNotContain("첫째날 산책 메모", "둘째날 산책 메모").contains("산책 습관");
         assertThat(memoryService.readableByTool(reread(first.id()), CORE)).isFalse();
         assertThat(search("산책 메모")).doesNotContain(first.id(), second.id());
-        assertThat(memoryService.readableBy(currentDad())).extracting(Memory::id).contains(first.id(), second.id(), fresh);
+        assertThat(memoryService.readableBy(currentDad())).extracting(Memory::id).contains(fresh).doesNotContain(first.id(), second.id());
         MemoryCapture capture = onlyCapture();
         assertThat(capture.kind()).isEqualTo(MemoryCaptureKind.CREATED);
         assertThat(capture.replacedMemoryIds()).containsExactly(first.id(), second.id());
@@ -214,10 +216,9 @@ class McpMemoryReplacesToolTest {
         assertThat(text(result)).contains("옛 기억(번호 " + mine.id() + ")을 대신했다.")
             .contains("대신하지 못함: " + others.id() + ", " + group.id() + ", " + health.id() + ", " + proposed.id() + ", "
                 + superseded.id() + ", " + missing + ".");
-        Long fresh = newest().id();
-        assertThat(MemorySupersedeRows.supersededBy(jdbc, mine.id())).isEqualTo(fresh);
+        assertThat(reread(mine.id()).status()).isEqualTo(MemoryStatus.FORGOTTEN);
         for (Memory untouched : List.of(others, group, health, proposed)) {
-            assertThat(MemorySupersedeRows.supersededBy(jdbc, untouched.id())).isNull();
+            assertThat(reread(untouched.id()).status()).isNotEqualTo(MemoryStatus.FORGOTTEN);
         }
         assertThat(MemorySupersedeRows.supersededBy(jdbc, superseded.id())).as("이미 대체된 기억은 덮지 않는다").isEqualTo(mine.id());
         assertThat(onlyCapture().replacedMemoryIds()).containsExactly(mine.id());
@@ -225,36 +226,22 @@ class McpMemoryReplacesToolTest {
 
 
     @Test
-    @DisplayName("남아 있던 합치기 제안은 받아들이기 전에는 옛 기억을 그대로 두고, 받아들일 때 남은 번호만 대신하며 기록을 고친다")
-    void mergesOnAcceptance() throws Exception {
+    @DisplayName("남아 있던 합치기 제안은 대화 기록에 보이지 않고, 받아들여도 옛 기억을 대신하지 않는다")
+    void leftoverMergeProposalDoesNotMerge() throws Exception {
         Memory first = fact("첫째 여행 메모", "제주에 가고 싶다");
-        Memory second = fact("둘째 여행 메모", "부산도 가고 싶다");
+        Memory proposal = leftoverMerge("여행 계획", "제주와 부산에 가고 싶다", first.id());
 
-        Memory proposal = leftoverMerge("여행 계획", "제주와 부산에 가고 싶다", first.id(), second.id());
-
-        assertThat(proposal.status()).isEqualTo(MemoryStatus.PROPOSED);
-        assertThat(MemorySupersedeRows.supersededBy(jdbc, first.id())).isNull();
-        assertThat(instructions()).contains("첫째 여행 메모", "둘째 여행 메모");
-        assertThat(captureService.capturesOf(currentDad(), conversation.id()))
-            .singleElement()
-            .extracting(CapturedMemory::replacedTitles)
-            .isEqualTo(List.of("첫째 여행 메모", "둘째 여행 메모"));
-
-        memoryService.delete(currentDad(), second.id());
+        assertThat(captureService.capturesOf(currentDad(), conversation.id())).as("남은 제안의 기록은 그리지 않는다").isEmpty();
         memoryService.accept(currentDad(), proposal.id());
 
-        assertThat(MemorySupersedeRows.supersededBy(jdbc, first.id())).isEqualTo(proposal.id());
-        assertThat(instructions()).doesNotContain("첫째 여행 메모");
-        assertThat(onlyCapture().replacedMemoryIds()).as("지운 옛 기억은 기록에서 빠진다").containsExactly(first.id());
-        assertThat(captureService.capturesOf(currentDad(), conversation.id()))
-            .singleElement()
-            .extracting(CapturedMemory::replacedTitles)
-            .isEqualTo(List.of("첫째 여행 메모"));
+        assertThat(reread(first.id()).status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(MemorySupersedeRows.supersededBy(jdbc, first.id())).isNull();
+        assertThat(instructions()).contains("첫째 여행 메모", "여행 계획");
     }
 
 
     @Test
-    @DisplayName("같은 글의 남은 제안을 다시 받으면 그 제안의 기록 번호로 대신하고 이번 호출의 replaces 는 쓰지 않는다")
+    @DisplayName("같은 글의 남은 제안을 다시 받으면 받아들이기만 하고 합치지 않아 제안의 기록 번호도 이번 호출의 replaces 도 대신하지 않는다")
     void acceptsExistingProposalWithRecordedIds() throws Exception {
         Memory recorded = fact("기록된 취미 메모", "그림을 그린다");
         Memory other = fact("다른 취미 메모", "노래를 부른다");
@@ -264,11 +251,11 @@ class McpMemoryReplacesToolTest {
         JsonNode result = call(merge("취미", "그림을 그린다", other.id()));
 
         assertThat(text(result)).startsWith("기억했다.")
-            .contains("옛 기억(번호 " + recorded.id() + ")을 대신했다.")
+            .doesNotContain("대신했다")
             .contains("대신하지 못함: " + other.id() + ".");
         assertThat(reread(proposal.id()).status()).isEqualTo(MemoryStatus.ACCEPTED);
-        assertThat(MemorySupersedeRows.supersededBy(jdbc, recorded.id())).isEqualTo(proposal.id());
-        assertThat(MemorySupersedeRows.supersededBy(jdbc, other.id())).isNull();
+        assertThat(reread(recorded.id()).status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(reread(other.id()).status()).isEqualTo(MemoryStatus.ACCEPTED);
     }
 
 
@@ -289,41 +276,6 @@ class McpMemoryReplacesToolTest {
 
 
     @Test
-    @DisplayName("합치기 제안을 거절하면 옛 기억은 대신되지 않고 그대로 쓰인다")
-    void rejectedProposalKeepsOld() throws Exception {
-        Memory old = fact("거절 전 운동 메모", "주말에 등산한다");
-        Memory proposal = leftoverMerge("운동 정리", "주말에 등산하고 평일에 걷는다", old.id());
-
-        memoryService.reject(currentDad(), proposal.id());
-
-        assertThat(MemorySupersedeRows.supersededBy(jdbc, old.id())).isNull();
-        assertThat(instructions()).contains("거절 전 운동 메모");
-    }
-
-
-    @Test
-    @DisplayName("제안을 받아들이기 전에 옛 기억이 다른 합치기로 대체되면 제안 카드 목록에서 빠지고 받아들여도 덮지 않는다")
-    void proposalSkipsOldSupersededMeanwhile() throws Exception {
-        Memory old = fact("먼저 합쳐질 메모", "아침에 커피를 마신다");
-        Memory proposal = leftoverMerge("커피 정리 제안", "아침에 커피를 마시고 오후엔 차를 마신다", old.id());
-        askedInThisTurn();
-        call(merge("커피 정리", "아침에 커피를 마신다, 디카페인으로", old.id()));
-        Long direct = newest().id();
-
-        assertThat(captureService.capturesOf(currentDad(), conversation.id()))
-            .filteredOn(captured -> captured.memory().id().equals(proposal.id()))
-            .singleElement()
-            .extracting(CapturedMemory::replacedTitles)
-            .isEqualTo(List.of());
-        memoryService.accept(currentDad(), proposal.id());
-
-        assertThat(MemorySupersedeRows.supersededBy(jdbc, old.id())).isEqualTo(direct);
-        assertThat(captures.findFirstByMemoryIdAndKindOrderByIdDesc(proposal.id(), MemoryCaptureKind.PROPOSED).orElseThrow()
-            .replacedMemoryIds()).isEmpty();
-    }
-
-
-    @Test
     @DisplayName("합친 새 기억을 되돌리면 옛 기억이 다음 조립에 다시 든다")
     void undoRestoresReplaced() throws Exception {
         Memory old = fact("예전 직장 메모", "판교로 출근한다");
@@ -333,8 +285,9 @@ class McpMemoryReplacesToolTest {
 
         captureService.undo(currentDad(), onlyCapture().id());
 
-        assertThat(MemorySupersedeRows.supersededBy(jdbc, old.id())).isNull();
+        assertThat(reread(old.id()).status()).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(instructions()).contains("예전 직장 메모");
+        assertThat(memories.findById(newest().id())).map(Memory::title).hasValue("예전 직장 메모");
         assertThat(memoryService.readableByTool(reread(old.id()), CORE)).isTrue();
     }
 

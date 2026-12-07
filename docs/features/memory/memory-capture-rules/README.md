@@ -2,7 +2,7 @@
 
 상태: 일부 구현
 
-covers: `docs/features/memory/memory-capture-rules/spec.md`, `backend/core/src/main/java/com/bifos/assistant/memory/domain/MemoryProvenance.java`, `backend/core/src/main/java/com/bifos/assistant/memory/domain/MemorySecrets.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpCaptureJudge.java`, `backend/core/src/main/java/com/bifos/assistant/memory/domain/MemoryForgetIntent.java`, `backend/core/src/main/java/com/bifos/assistant/memory/application/MemoryForgetting.java`, `backend/core/src/main/java/com/bifos/assistant/memory/application/MemoryProvenanceLinks.java`
+covers: `docs/features/memory/memory-capture-rules/spec.md`, `backend/core/src/main/java/com/bifos/assistant/memory/domain/MemoryProvenance.java`, `backend/core/src/main/java/com/bifos/assistant/memory/domain/MemorySecrets.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpCaptureJudge.java`, `backend/core/src/main/java/com/bifos/assistant/memory/domain/MemoryForgetIntent.java`, `backend/core/src/main/java/com/bifos/assistant/memory/application/MemoryForgetting.java`, `backend/core/src/main/java/com/bifos/assistant/memory/application/MemoryProvenanceLinks.java`, `backend/core/src/main/java/com/bifos/assistant/memory/application/MemoryMerges.java`, `backend/core/src/main/java/com/bifos/assistant/memory/application/MemoryOrganizing.java`, `backend/core/src/main/java/com/bifos/assistant/proactive/organize/`
 
 비서가 대화에서 기억과 개인 지식을 남길 때 정말 다시 쓰일 것만 남기도록 저장 기준을 강화하고, 사람의 승인 없이 주제별로 저장하고 고쳐 쓰며 자동으로 정리하게 하는 기능이다. 요구와 결정은 [스펙](spec.md), 구현 구조는 [설계](design.md) 가 갖는다.
 
@@ -18,7 +18,7 @@ covers: `docs/features/memory/memory-capture-rules/spec.md`, `backend/core/src/m
 | PR1b | "기억에서 지워" 바로 지우기와 되돌리기, 이력 값 지우기, 지우기 승인 카드 없애기, 답 아래 "지웠어요" 줄 | 구현됨 |
 | PR1c | `/memory` 의 출처 표시와 대화 링크 | 구현됨 |
 | PR2a | 모든 주제 문서의 key, 요약 구역 넓히기, 한 목록과 이력과 보관 API, 출처별 지우기 API, 비슷한 주제 막기 | 구현됨 |
-| PR2b | 합치기의 옛 문서 지우기, 하루 정리 실행기, fos-ctx 의 바깥 도구 질의, 검토할 기억과 받아들이기 API 없애기 | 아직 |
+| PR2b | 합치기의 옛 문서 지우기, 하루 정리 실행기, fos-ctx 의 바깥 도구 질의, 검토할 기억과 받아들이기 API 없애기 | 구현됨 |
 | PR2c | `/memory` 한 목록, 이력, 보관과 되살리기, 합치기 되돌리기, 출처별 지우기 화면 | 아직 |
 | PR3 | 자동 보관 | 아직 |
 
@@ -30,6 +30,8 @@ covers: `docs/features/memory/memory-capture-rules/spec.md`, `backend/core/src/m
 - 모든 기억 항목이 `memory-<번호>` key 를 갖고 지식 문서처럼 `[[key]]` 로 가리켜진다. 요약 구역에는 요약이 없는 기억과 개인 지식 문서도 주제 한 줄로 든다. 규칙은 [기억](../memory/flow.md) 의 "요약 구역", "지식 문서" 가 갖는다
 - 새 기억과 새 지식 문서는 만들기 전에 비슷한 쓰는 중 주제 문서를 찾아, 있으면 만들지 않고 번호를 돌려준다. 같은 답에서 다시 부르면 만든다. 규칙은 [기억](../memory/flow.md) 의 "출처 표시" 뒤 공통 판정이 갖는다
 - 기억 목록 API 는 한 목록 칸을 내고, 이력, 보관과 되살리기, 출처별 지우기와 되돌리기 API 가 있다. 화면은 PR2c 가 만든다. 계약은 [기억](../memory/flow.md) 의 "기억 화면" 과 "출처 표시" 가 갖는다
-- 이 기능 전에 남은 제안은 `/memory` 의 검토할 기억에서 받아들이거나 거절한다(스펙 DECISION42). 같은 글을 다시 남기면 받아들여진다
+- `memory_remember` 와 `knowledge_write` 의 `replaces` 로 합친 옛 문서는 지우기 대기가 되고, 같은 대화의 다음 메시지나 24시간 뒤 지워지며 다른 문서의 `[[옛 key]]` 는 새 key 로 바뀐다. 그 전에는 답 아래 "합쳤어요" 줄에서 되돌린다. 규칙은 [기억](../memory/flow.md) 의 "합치기" 가 갖는다
+- 하루 정리 실행기가 collection 마다 하루 한 번 비밀값과 옛 줄을 치우고 기억 도구만 쓰는 모델 실행으로 합치기, 보관, 남은 제안 처리를 한다. 설정 스위치로 켜며 fos-ctx 1.29.0 배포 뒤 켠다. 규칙은 [기억](../memory/flow.md) 의 "하루 정리" 가 갖는다
+- 이 기능 전에 남은 제안은 화면에 보이지 않고 받아들이기와 거절 API 도 없다. 하루 정리가 옮기거나 지운다(스펙 DECISION42). 같은 글을 다시 남기면 받아들여진다
 - 네이버 블로그 문체 스킬은 정리한 문체를 결과에 적고 비서가 선택 카드로 물은 뒤, 기억하기를 고르면 다시 맡겨 저장한다
 - 기능 묶음은 `backend/core/src/main/resources/quality/bundles/memory-capture-rules.json` 이다. 블로그 문체 문항은 사람 계정의 블로그 연결이 있어야 해 묶음에 넣지 않고 배포 뒤 사람 계정으로 한 번 왕복시켜 본다

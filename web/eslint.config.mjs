@@ -60,6 +60,7 @@ export default defineConfig([
     "build/**",
     "next-env.d.ts",
     "src/lib/contracts/generated/**",
+    "packages/shared/build/contracts/**",
     "test/**",
   ]),
 

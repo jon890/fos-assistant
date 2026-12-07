@@ -1,0 +1,369 @@
+package com.bifos.assistant.mcp;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.context.application.ContextAssembler;
+import com.bifos.assistant.mcp.application.AgentTokenService;
+import com.bifos.assistant.memory.application.MemoryCaptureLimit;
+import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
+import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
+import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.entity.MemoryCapture;
+import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
+import com.bifos.assistant.memory.domain.type.MemoryScope;
+import com.bifos.assistant.memory.domain.type.MemoryStatus;
+import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
+import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * 하루 정리 트리의 기억 도구가 그 실행의 collection 하나의 개인 기억만 읽고 쓰며, 출처 없는 쓰기를 거절하고, 남은 제안을 옮기며, 하루 상한을 세는지 실제 HTTP
+ * 경계에서 확인한다(docs/features/memory/memory-capture-rules/design.md 의 「하루 정리(PR2)」, 「하루 정리 실행」, 스펙 REQ8).
+ */
+@BackendIntegrationTest
+class McpMemoryOrganizeWriteTest {
+    private static final String PROFILE = "mcp-memory-organize";
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    AgentTokenService tokens;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    ConversationRepository conversations;
+
+    @Autowired
+    MemoryRepository memories;
+
+    @Autowired
+    MemoryCaptureRepository captures;
+
+    @Autowired
+    MemoryService memoryService;
+
+    @Autowired
+    ContextAssembler assembler;
+
+    @Autowired
+    ProactiveCheckRepository checks;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    Clock clock;
+
+    @Autowired
+    ProactiveCheckGuard checkGuard;
+
+    private final HttpClient client = HttpClient.newHttpClient();
+    private final JsonMapper json = JsonMapper.builder().build();
+    private AppUser dad;
+    private String token;
+    private String root;
+    private Conversation conversation;
+    private AgentExecution run;
+
+
+    @BeforeEach
+    void setUp() {
+        clear();
+        dad = users.save(AppUser.of("mcp-organize-" + UUID.randomUUID() + "@example.com", "아빠", 1L, UserRole.ADMIN));
+        token = tokens.issue(PROFILE, "organize").rawToken();
+        Agent agent = McpCallSigner.agentFor(agents, PROFILE);
+        conversation = conversations.save(Conversation.startedForCheckRun(dad.id(), "하루 정리", agent.id(), Instant.now()));
+        root = McpCallSigner.newRoot();
+        run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.MEMORY_ORGANIZE, false, clock.instant());
+        check.recordTargetCollection("core");
+        check.attachRoot(run.id(), null);
+        checks.save(check);
+    }
+
+
+    @AfterEach
+    void tearDown() {
+        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", dad.id());
+        jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
+        jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
+        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
+        jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE scope = 'GROUP' AND title = ?)", "정리 그룹 기억");
+        jdbc.update("DELETE FROM memory WHERE scope = 'GROUP' AND title = ?", "정리 그룹 기억");
+        jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
+        clear();
+    }
+
+
+    @Test
+    @DisplayName("하루 정리 트리는 그 collection 의 개인 기억만 찾고 읽으며, 다른 collection 과 지식 문서, 그룹 기억은 읽지 못하고 조립에도 없다")
+    void readsOnlyTargetCollection() throws Exception {
+        Memory core = fact("고양이 기억", "고양이 둘을 키운다");
+        Memory health = fact("고양이 병원 기억", "고양이가 아파 병원에 다닌다");
+        jdbc.update("UPDATE memory SET collection = 'health' WHERE id = ?", health.id());
+        Memory group = memoryService.create(currentDad(), MemoryScope.GROUP, "정리 그룹 기억", "가족 고양이 사료는 토요일에 산다", false);
+        Memory doc = memoryService.createDocument(currentDad(), "knowledge", "cat-care", "고양이 돌봄", "고양이 사료 주기");
+
+        JsonNode found = call("memory_search", json.createObjectNode().put("query", "고양이"));
+
+        assertThat(text(found)).contains("\"id\":" + core.id()).doesNotContain("\"id\":" + health.id(), "\"id\":" + group.id(), "\"id\":" + doc.id());
+        assertThat(call("memory_read", json.createObjectNode().put("id", health.id())).path("isError").asBoolean()).isTrue();
+        assertThat(call("memory_read", json.createObjectNode().put("id", group.id())).path("isError").asBoolean()).isTrue();
+        String context = Objects.toString(assembler.assembleIn(currentDad(), MemoryAccess.organize("core"), null).instructions(), "");
+        assertThat(context).contains("고양이 기억").doesNotContain("고양이 병원 기억", "정리 그룹 기억", "고양이 돌봄");
+    }
+
+
+    @Test
+    @DisplayName("출처 없는 새 쓰기와 제안 없는 고치기는 거절하고, 지식 collection 이 아닌 정리는 knowledge_write 를 쓰지 못한다")
+    void refusesWritesWithoutSource() throws Exception {
+        Memory old = fact("운동 기억", "수영을 한다");
+
+        assertThat(text(call("memory_remember", remember("새 기억", "새로 알게 된 것")))).contains("정리에서는 새 기억을 만들지 않는다");
+        assertThat(text(call("memory_remember", remember("운동 기억", "수영과 요가를 한다").put("memory_id", old.id()))))
+            .contains("정리에서는 새 기억을 만들지 않는다");
+        JsonNode knowledge = call("knowledge_write", json.createObjectNode().put("document_key", "sport").put("title", "운동").put("content", "수영")
+            .set("replaces", json.createArrayNode().add(old.id())));
+        assertThat(knowledge.path("isError").asBoolean()).isTrue();
+        assertThat(mine()).extracting(Memory::id).containsExactly(old.id());
+    }
+
+
+    @Test
+    @DisplayName("이미 옮긴 제안, 이미 합쳐 지우기 대기인 옛 기억, 없는 번호만 replaces 로 주면 출처 없는 쓰기로 거절하고 새 기억을 만들지 않는다")
+    void refusesWritesWhoseSourcesAreGone() throws Exception {
+        Long proposal = proposal("면접 날짜", "면접은 12월 10일", true);
+        Memory first = fact("아침 커피", "아침에는 라떼");
+        Memory second = fact("오후 차", "오후에는 녹차");
+        assertThat(call("memory_remember", remember("면접 일정", "면접은 12월 10일 오후").set("replaces", ids(proposal))).path("isError").asBoolean())
+            .isFalse();
+        assertThat(call("memory_remember", remember("음료 취향", "라떼와 녹차").set("replaces", ids(first.id(), second.id()))).path("isError")
+            .asBoolean()).isFalse();
+        List<Long> before = mine().stream().map(Memory::id).toList();
+
+        for (ArrayNode gone : List.of(ids(proposal), ids(first.id()), ids(Long.MAX_VALUE))) {
+            assertThat(text(call("memory_remember", remember("다시 쓴 기억", "옮길 것이 없다").set("replaces", gone))))
+                .contains("정리에서는 새 기억을 만들지 않는다");
+        }
+        assertThat(mine()).extracting(Memory::id).containsExactlyInAnyOrderElementsOf(before);
+    }
+
+
+    @Test
+    @DisplayName("옛 기억을 합친 문서에는 CLEANUP 과 옛 문서의 표시만 붙고, 사람 질문이 없는 정리 실행 때문에 UNATTENDED 가 새로 붙지 않는다")
+    void mergeKeepsOnlyInheritedMarks() throws Exception {
+        Memory first = fact("아침 커피", "아침에는 라떼");
+        Memory second = fact("오후 차", "오후에는 녹차");
+
+        JsonNode result = call("memory_remember", remember("음료 취향", "아침에는 라떼, 오후에는 녹차").set("replaces", ids(first.id(), second.id())));
+
+        assertThat(result.path("isError").asBoolean()).as(text(result)).isFalse();
+        Memory merged = newest();
+        assertThat(merged.provenance().marks()).extracting(Mark::kind).containsExactly(Kind.CLEANUP);
+        assertThat(status(first.id())).isEqualTo(MemoryStatus.FORGOTTEN);
+    }
+
+
+    @Test
+    @DisplayName("새 문서 제안을 옮기면 제안 줄이 지워지고 제안의 바깥 글 표시를 이어받으며, 제안과 같은 글이면 받아들이는 분기로 가 그 줄이 남는다")
+    void movesNewProposals() throws Exception {
+        Long outside = proposal("면접 날짜", "면접은 12월 10일", true);
+        Long same = proposal("이사 날짜", "이사는 1월 15일", false);
+        Long dropped = proposal("버릴 제안", "이건 남기지 않는다", false);
+
+        JsonNode moved = call("memory_remember", remember("면접 일정", "면접은 12월 10일 오후 2시").set("replaces", ids(outside)));
+        JsonNode accepted = call("memory_remember", remember("이사 날짜", "이사는 1월 15일").set("replaces", ids(same, dropped)));
+
+        assertThat(moved.path("isError").asBoolean()).as(text(moved)).isFalse();
+        assertThat(memories.findById(outside)).isEmpty();
+        assertThat(newestTitled("면접 일정").provenance().marks()).extracting(Mark::kind).contains(Kind.CLEANUP, Kind.EXTERNAL, Kind.UNATTENDED);
+        assertThat(accepted.path("isError").asBoolean()).as(text(accepted)).isFalse();
+        assertThat(status(same)).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(memories.findById(dropped)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("고치기 제안은 고칠 대상을 memory_id 로, 제안 번호를 replaces 로 함께 주어 옮기고 제안 줄이 지워진다. 그 기록은 제안을 옮긴 것으로 적힌다")
+    void movesUpdateProposal() throws Exception {
+        Memory target = fact("사는 곳", "서울에 산다");
+        Long update = proposal("사는 곳 바뀜", "부산으로 이사했다", false);
+
+        JsonNode result = call("memory_remember", remember("사는 곳", "부산에 산다").put("memory_id", target.id()).set("replaces", ids(update)));
+
+        assertThat(text(result)).startsWith("기존 기억을 고쳤다");
+        assertThat(memories.findById(target.id()).orElseThrow().content()).isEqualTo("부산에 산다");
+        assertThat(memories.findById(update)).isEmpty();
+        MemoryCapture capture = captures.findByMemoryIdAndKindAndUndoneAtIsNull(target.id(), MemoryCaptureKind.UPDATED).getFirst();
+        assertThat(capture.previousStatus()).isEqualTo(MemoryStatus.PROPOSED);
+    }
+
+
+    @Test
+    @DisplayName("그날 합치기와 보관이 10개면 11번째 합치기는 상한 문구로 거절되고, 제안만 옮기는 쓰기는 상한에 세지 않아 받는다")
+    void dailyLimit() throws Exception {
+        for (int i = 0; i < MemoryCaptureLimit.ORGANIZE_DAILY_MAX; i++) {
+            Memory archived = fact("보관한 " + i, "보관 본문 " + i);
+            captures.save(MemoryCapture.of(archived.id(), dad.id(), conversation.id(), run.id(), MemoryCaptureKind.ARCHIVED, 1, null, false));
+        }
+        Memory first = fact("남은 하나", "남은 본문 하나");
+        Memory second = fact("남은 둘", "남은 본문 둘");
+        Long left = proposal("남은 제안", "제안 본문", false);
+
+        JsonNode limited = call("memory_remember", remember("합친 것", "남은 본문 하나와 둘").set("replaces", ids(first.id(), second.id())));
+        JsonNode proposalOnly = call("memory_remember", remember("옮긴 제안", "제안 본문을 고쳐 남긴다").set("replaces", ids(left)));
+
+        assertThat(text(limited)).contains("오늘 정리의 상한에 닿았다");
+        assertThat(status(first.id())).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(proposalOnly.path("isError").asBoolean()).as(text(proposalOnly)).isFalse();
+        assertThat(memories.findById(left)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("어제 시작해 자정을 넘겨 도는 정리도 자정 뒤 남긴 합치기와 보관을 하루 상한에 센다")
+    void dailyLimitCountsRunCrossingMidnight() throws Exception {
+        jdbc.update("UPDATE proactive_check SET started_at = ? WHERE root_execution_id = ?",
+            Timestamp.from(checkGuard.organizeDayStart().minusSeconds(60)), run.id());
+        for (int i = 0; i < MemoryCaptureLimit.ORGANIZE_DAILY_MAX; i++) {
+            Memory archived = fact("자정 뒤 보관 " + i, "보관 본문 " + i);
+            captures.save(MemoryCapture.of(archived.id(), dad.id(), conversation.id(), run.id(), MemoryCaptureKind.ARCHIVED, 1, null, false));
+        }
+        Memory first = fact("남은 하나", "남은 본문 하나");
+        Memory second = fact("남은 둘", "남은 본문 둘");
+
+        JsonNode limited = call("memory_remember", remember("합친 것", "남은 본문 하나와 둘").set("replaces", ids(first.id(), second.id())));
+
+        assertThat(text(limited)).contains("오늘 정리의 상한에 닿았다");
+        assertThat(status(first.id())).isEqualTo(MemoryStatus.ACCEPTED);
+    }
+
+
+    private Memory fact(String title, String content) {
+        return memoryService.create(currentDad(), MemoryScope.USER, title, content, false);
+    }
+
+
+    /** 이 기능 전에 에이전트가 남긴 제안과 그 기록을 만든다. 사람 질문이 없는 실행이 남긴 것이다. */
+    private Long proposal(String title, String content, boolean externalRead) {
+        Memory proposed = memoryService.proposeUser(currentDad(), title, content, 990_301L);
+        captures.save(MemoryCapture.of(proposed.id(), dad.id(), conversation.id(), 990_301L, MemoryCaptureKind.PROPOSED, null, null, externalRead));
+        return proposed.id();
+    }
+
+
+    private ArrayNode ids(Long... values) {
+        ArrayNode array = json.createArrayNode();
+        for (Long value : values) {
+            array.add(value);
+        }
+        return array;
+    }
+
+
+    private ObjectNode remember(String title, String content) {
+        return json.createObjectNode().put("title", title).put("content", content);
+    }
+
+
+    private MemoryStatus status(Long id) {
+        return memories.findById(id).map(Memory::status).orElse(null);
+    }
+
+
+    private List<Memory> mine() {
+        return memories.findAll().stream().filter(memory -> dad.id().equals(memory.ownerUserId())).toList();
+    }
+
+
+    private Memory newest() {
+        return mine().stream().max((left, right) -> Long.compare(left.id(), right.id())).orElseThrow();
+    }
+
+
+    private Memory newestTitled(String title) {
+        return mine().stream().filter(memory -> title.equals(memory.title())).findFirst().orElseThrow();
+    }
+
+
+    private CurrentUser currentDad() {
+        return new CurrentUser(dad.id(), dad.email(), "아빠", 1L, UserRole.ADMIN);
+    }
+
+
+    private JsonNode call(String tool, ObjectNode arguments) throws Exception {
+        ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
+        ObjectNode params = request.putObject("params");
+        params.put("name", tool);
+        params.set("arguments", arguments);
+        HttpResponse<String> response = client.send(
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + token)
+                .POST(HttpRequest.BodyPublishers.ofString(McpCallSigner.withContext(json.writeValueAsString(request), token, root)))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as("본문: %s", response.body()).isEqualTo(200);
+        JsonNode body = json.readTree(response.body());
+        assertThat(body.has("error")).as("본문: %s", response.body()).isFalse();
+        return body.path("result");
+    }
+
+
+    private static String text(JsonNode result) {
+        return result.path("content").get(0).path("text").asString();
+    }
+
+
+    private void clear() {
+        jdbc.update("DELETE FROM proactive_check WHERE root_execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
+        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
+        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
+    }
+}

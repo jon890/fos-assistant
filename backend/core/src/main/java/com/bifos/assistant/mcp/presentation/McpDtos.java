@@ -335,15 +335,17 @@ public final class McpDtos {
 
         /**
          * {@code replaces} 의 모양이 맞는가. 없거나 {@code null} 이거나, 1개부터 {@link #REPLACES_MAX} 개까지의 중복 없는 정수 배열이다.
-         * {@code memory_id} 와 함께 주면 어긋난다. 합치기는 새 기억을 만드는 길이다.
+         * {@code memory_id} 와 함께 주면 어긋난다. 합치기는 새 기억을 만드는 길이다. 하루 정리 트리만 고치기 제안을 옮기려고 둘을 함께 받는다.
+         *
+         * @param organizing 하루 정리 트리의 호출인가
          */
-        static boolean validReplaces(JsonNode arguments) {
+        static boolean validReplaces(JsonNode arguments, boolean organizing) {
             JsonNode value = arguments.get("replaces");
             if (value == null || value.isNull()) {
                 return true;
             }
             JsonNode memoryId = arguments.get("memory_id");
-            if (memoryId != null && !memoryId.isNull()) {
+            if (!organizing && memoryId != null && !memoryId.isNull()) {
                 return false;
             }
             if (!value.isArray() || value.isEmpty() || value.size() > REPLACES_MAX) {
@@ -359,7 +361,7 @@ public final class McpDtos {
         }
 
 
-        private static List<Long> replaces(JsonNode value) {
+        static List<Long> replaces(JsonNode value) {
             if (value == null || value.isNull()) {
                 return List.of();
             }

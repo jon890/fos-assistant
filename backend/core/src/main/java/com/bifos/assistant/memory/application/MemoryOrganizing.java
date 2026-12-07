@@ -1,0 +1,194 @@
+package com.bifos.assistant.memory.application;
+
+import com.bifos.assistant.memory.application.dto.KnowledgeProposal;
+import com.bifos.assistant.memory.application.dto.OrganizeChanges;
+import com.bifos.assistant.memory.application.dto.OrganizeProposal;
+import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
+import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
+import com.bifos.assistant.memory.domain.MemorySecrets;
+import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.entity.MemoryCapture;
+import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
+import com.bifos.assistant.memory.domain.type.MemoryEntryType;
+import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
+import com.bifos.assistant.memory.domain.type.MemoryScope;
+import com.bifos.assistant.memory.domain.type.MemoryStatus;
+import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
+import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 하루 정리의 기억 쪽 일을 맡는다(ADR-20261204 / memory-job-runs). 정리할 collection 고르기의 재료, 코드 단계(비밀값 치우기, 거절 줄과 옛 대체 줄 지우기),
+ * 모델 실행의 입력인 남은 제안, 성공 뒤 남은 제안 지우기, 그날 알림의 수를 낸다. 실행을 열고 알림 줄을 남기는 일은 {@code proactive} 가 한다. 규칙은
+ * {@code docs/features/memory/memory-capture-rules/design.md} 의 「하루 정리(PR2)」 가 갖는다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class MemoryOrganizing {
+    /** 코드 단계가 비밀값을 지운 버전의 바뀐 까닭이다. */
+    static final String SECRET = "organize:secret";
+    /** 코드 단계가 거절 줄을 지운 버전의 바뀐 까닭이다. */
+    static final String REJECTED = "organize:rejected";
+    /** 코드 단계가 이 기능 전의 옛 대체 줄을 지운 버전의 바뀐 까닭이다. */
+    static final String SUPERSEDED = "organize:superseded";
+    /** 성공한 정리가 보고 남긴 제안을 지운 버전의 바뀐 까닭이다. */
+    static final String DROPPED = "organize:dropped";
+    /** 하루 정리가 남긴 버전의 바뀐 까닭의 앞부분이다. */
+    private static final String PREFIX = "organize:";
+
+    private final MemoryRepository memories;
+    private final MemoryRevisionRepository revisions;
+    private final MemoryCaptureRepository captures;
+    private final MemoryRevisionWriter revisionWriter;
+    private final MemoryMerges merges;
+    private final KnowledgeDocuments knowledge;
+    private final Clock clock;
+
+
+    /** 그 사용자의 개인 맥락 collection 이다. 작업 맥락 층({@code task-knowledge})은 하루 정리에 들지 않는다. */
+    @Transactional(readOnly = true)
+    public List<String> collectionsOf(Long userId) {
+        return memories.findPersonalCollections(userId).stream()
+            .filter(collection -> !MemoryCollection.TASK_KNOWLEDGE.equals(collection))
+            .sorted()
+            .toList();
+    }
+
+
+    /** 그 collection 에 정리가 볼 수 있는 남은 제안이 있는가. 풀지 못한 제안은 모델에 줄 수 없어 정리를 열 까닭으로 보지 않는다. */
+    @Transactional(readOnly = true)
+    public boolean hasProposals(Long userId, String collection) {
+        return memories.findAllById(memories.findPersonalProposalIdsIn(userId, collection)).stream().anyMatch(Memory::readable);
+    }
+
+
+    /** 그 collection 에서 그 시각 뒤에 바뀐 받아들인 문서가 있는가. */
+    @Transactional(readOnly = true)
+    public boolean changedSince(Long userId, String collection, Instant since) {
+        return memories.existsChangedSince(userId, collection, since);
+    }
+
+
+    /** 그 collection 의 남은 제안을 번호 순으로 낸다. 풀지 못한 제안은 뺀다. */
+    @Transactional(readOnly = true)
+    public List<OrganizeProposal> proposalsOf(Long userId, String collection) {
+        return memories.findAllById(memories.findPersonalIdsIn(userId, collection)).stream()
+            .filter(memory -> memory.status() == MemoryStatus.PROPOSED && memory.readable())
+            .sorted((left, right) -> Long.compare(left.id(), right.id()))
+            .map(this::proposalOf)
+            .toList();
+    }
+
+
+    private OrganizeProposal proposalOf(Memory proposal) {
+        List<Long> targets = captures.findFirstByMemoryIdAndKindOrderByIdDesc(proposal.id(), MemoryCaptureKind.PROPOSED)
+            .map(MemoryCapture::replacedMemoryIds)
+            .orElse(List.of());
+        OrganizeProposal.Kind kind = targets.isEmpty() ? OrganizeProposal.Kind.NEW : OrganizeProposal.Kind.UPDATE;
+        if (proposal.entryType() == MemoryEntryType.DOCUMENT && proposal.retrieval() == MemoryRetrieval.ARCHIVE && !targets.isEmpty()) {
+            kind = Optional.ofNullable(knowledge.proposalOf(proposal))
+                .filter(found -> found.kind() == KnowledgeProposal.Kind.ARCHIVE)
+                .map(found -> OrganizeProposal.Kind.ARCHIVE)
+                .orElse(kind);
+        }
+        return new OrganizeProposal(proposal.id(), kind, targets, proposal.title(), proposal.content());
+    }
+
+
+    /**
+     * 코드 단계다. 그 collection 의 개인 줄에서 비밀값 자리를 {@link MemorySecrets#REDACTED} 로 바꾸고, 비밀값 밖에 남은 내용이 없으면 줄을 지운다. 거절 줄과
+     * 옛 대체 줄도 지운다. 바꾸거나 지운 줄의 모든 버전의 값을 지운다. 다시 돌려도 결과가 같다. 바꾸거나 지운 줄 수를 낸다.
+     */
+    @Transactional
+    public int clean(Long userId, String collection) {
+        int changed = 0;
+        for (Long id : memories.findPersonalIdsIn(userId, collection)) {
+            Optional<Memory> found = memories.findByIdForUpdate(id);
+            if (found.isEmpty() || found.get().status() == MemoryStatus.FORGOTTEN) {
+                continue;
+            }
+            Memory row = found.get();
+            Instant at = now();
+            if (row.status() == MemoryStatus.REJECTED) {
+                revisionWriter.erase(row, at, REJECTED);
+                changed++;
+            } else if (row.supersededByMemoryId() != null) {
+                revisionWriter.erase(row, at, SUPERSEDED);
+                changed++;
+            } else if (row.readable() && MemorySecrets.present(row.title(), row.content(), row.summary())) {
+                scrub(row, at);
+                changed++;
+            }
+        }
+        if (changed > 0) {
+            log.info("memory organize cleaned userId={} collection={} changed={}", userId, collection, changed);
+        }
+        return changed;
+    }
+
+
+    /**
+     * 비밀값 자리를 지운다. 남은 내용이 없거나, 칸마다 지운 뒤에도 칸을 이어 본 검사에 비밀값이 걸리면(제목 "비밀번호", 본문이 값만인 줄) 줄을 지운다. 남으면 지운 글로 고치고
+     * 모든 버전의 값을 지운 뒤 {@code CLEANUP} 표시를 더한다.
+     */
+    private void scrub(Memory row, Instant at) {
+        String title = MemorySecrets.redact(row.title());
+        String content = MemorySecrets.redact(row.content());
+        String summary = MemorySecrets.redact(row.summary());
+        if (MemorySecrets.present(title, content, summary)
+            || MemorySecrets.nothingLeft(title) && MemorySecrets.nothingLeft(content) && MemorySecrets.nothingLeft(summary)) {
+            revisionWriter.erase(row, at, SECRET);
+            return;
+        }
+        String summaryValue = row.scope() == MemoryScope.USER ? summary : "";
+        revisionWriter.revise(null, row, title, content, summaryValue, row.retrieval(), SECRET);
+        row.provenance(row.provenance().with(List.of(new Mark(Kind.CLEANUP, null, null, at))));
+        memories.saveAndFlush(row);
+        revisions.markErased(row.id(), at);
+        revisions.blankErased(row.id());
+    }
+
+
+    /** 성공한 정리가 보고 남긴 제안을 지운다. 그 실행이 옮기지 않은 제안은 새 기준에서 버린 것이다(스펙 DECISION42). 풀지 못해 모델에 주지 못한 제안은 남긴다. 지운 수를 낸다. */
+    @Transactional
+    public int deleteProposals(Long userId, String collection) {
+        // 번호만 읽고 상태는 eraseProposals 가 잠근 뒤 본다. 엔티티를 먼저 읽으면 그 사이 받아들인 줄을 옛 상태로 보고 지운다(rule-68)
+        return merges.eraseProposals(memories.findPersonalProposalIdsIn(userId, collection), DROPPED);
+    }
+
+
+    /**
+     * 그날 그 사용자의 하루 정리가 바꾼 것의 수다. 하루 정리 실행의 기록(합치기, 고치기, 제안 처리, 보관)과 코드 단계와 제안 지우기의 버전 기록을 센다.
+     *
+     * @param executionIds 그날의 하루 정리 실행 번호
+     * @param since 그날의 시작
+     */
+    @Transactional(readOnly = true)
+    public OrganizeChanges changesOn(Long userId, Collection<Long> executionIds, Instant since) {
+        List<MemoryCapture> rows = executionIds.isEmpty() ? List.of() : captures.findByExecutionIdIn(executionIds).stream()
+            .filter(capture -> !capture.undone() && capture.userId().equals(userId))
+            .toList();
+        long archived = rows.stream().filter(capture -> capture.kind() == MemoryCaptureKind.ARCHIVED).count();
+        long written = rows.size() - archived;
+        long cleaned = revisions.countByOwnerUserIdAndReasonStartingWithAndChangedAtGreaterThanEqual(userId, PREFIX, since);
+        return new OrganizeChanges(archived, written + cleaned);
+    }
+
+
+    /** 버전 기록의 시각 칸(DATETIME(6))과 같은 정밀도다. */
+    private Instant now() {
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
+    }
+}
