@@ -3,7 +3,9 @@ package com.bifos.assistant.quality.taskoutcome.application;
 import com.bifos.assistant.connector.offer.application.PurchaseTaskFacts;
 import com.bifos.assistant.connector.offer.application.dto.PluginCall;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseTask;
-import com.bifos.assistant.memory.taskknowledge.application.RepoPlaybooks;
+import com.bifos.assistant.memory.taskknowledge.application.PlaybookExecutionReads;
+import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookExecutionRead;
+import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.quality.taskoutcome.application.dto.TaskCandidate;
 import com.bifos.assistant.quality.taskoutcome.application.dto.TaskOutcomeScope;
 import com.bifos.assistant.quality.taskoutcome.config.TaskOutcomeProperties;
@@ -23,7 +25,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,10 +52,9 @@ public class TaskOutcomeJob {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Set<String> TRACKING = Set.of("fbclid", "gclid");
 
-    private static final Pattern VERSIONED_REPO_REF = Pattern.compile("repo:([a-z0-9-]+)#[a-z0-9-]+@([a-f0-9]{8})");
-
     private final TaskOutcomeTasks tasks;
-    private final RepoPlaybooks playbooks;
+    private final ServicePlaybooks playbooks;
+    private final PlaybookExecutionReads playbookReads;
     private final ExecutionContextSourceRepository contextSources;
     private final PurchaseTaskFacts facts;
     private final TaskOutcomeRepository executions;
@@ -152,11 +152,9 @@ public class TaskOutcomeJob {
         if (sites.isEmpty()) {
             return Optional.empty();
         }
-        return contextSources.taskKnowledgeRefs(executionIds).stream()
-            .map(VERSIONED_REPO_REF::matcher)
-            .filter(ref -> ref.matches() && sites.contains(ref.group(1)))
-            .map(ref -> ref.group(2))
-            .findFirst();
+        List<PlaybookExecutionRead> reads = playbookReads.resolve(contextSources.taskKnowledgeRefs(executionIds)).stream()
+            .filter(read -> sites.contains(read.site())).toList();
+        return reads.stream().filter(read -> !read.index()).findFirst().or(() -> reads.stream().findFirst()).map(PlaybookExecutionRead::version);
     }
 
 

@@ -332,6 +332,27 @@ class BriefingStopsTest {
 
 
     @Test
+    @DisplayName("멈춘 뒤 같은 일에서 같은 플러그인의 승인한 쓰기가 성공했으면 끝난 일로 빼고, 다른 플러그인의 성공이나 멈추기 전 성공은 빼지 않는다")
+    void skipsStopsFinishedLater() {
+        AgentExecution finished = turn(room, "두유 주문해 줘");
+        UUID finishedLogin = fixture.handoff(finished, finished.startedAt().plusSeconds(1), null, null);
+        fixture.action(finished, "naver-shopping", "order", "WRITE", "SUCCEEDED", finished.startedAt().plusSeconds(600), null);
+        AgentExecution other = turn(room, "우유 주문해 줘");
+        UUID otherLogin = fixture.handoff(other, other.startedAt().plusSeconds(1), null, null);
+        fixture.action(other, "gmail", "send_mail", "WRITE", "SUCCEEDED", other.startedAt().plusSeconds(600), null);
+        AgentExecution before = turn(room, "빵 주문해 줘");
+        fixture.action(before, "naver-shopping", "order", "WRITE", "SUCCEEDED", before.startedAt().plusSeconds(60), null);
+        UUID beforeLogin = fixture.handoff(before, before.startedAt().plusSeconds(120), null, null);
+
+        assertThat(collect()).extracting(Stop::keys)
+            .containsExactly(List.of("action:" + otherLogin), List.of("action:" + beforeLogin));
+        assertThat(briefingStops.revisit(owner, List.of("action:" + finishedLogin), NOW.minus(WINDOW), room.id()))
+            .extractingByKey("action:" + finishedLogin)
+            .satisfies(revisit -> assertThat(revisit.state()).isEqualTo(RevisitState.LATER_SUCCEEDED));
+    }
+
+
+    @Test
     @DisplayName("멈춘 일이 51건이면 이른 50건에 r1 부터 r50 까지 번호를 붙인다")
     void limitsToFifty() {
         Conversation archive = archive();

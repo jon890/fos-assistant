@@ -689,6 +689,9 @@ components:
         name:
           type: string
           nullable: true
+        site:
+          type: string
+          nullable: true
         options:
           type: array
           items:
@@ -708,6 +711,9 @@ components:
           type: string
         label:
           type: string
+        site:
+          type: string
+          nullable: true
     Tier:
       type: object
       properties:

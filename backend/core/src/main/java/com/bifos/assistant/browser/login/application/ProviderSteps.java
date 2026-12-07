@@ -95,7 +95,7 @@ public class ProviderSteps {
             if (!elements.pressLabel(userId, entry.tab, chosen.name(), chosen.label())) {
                 return Optional.empty();
             }
-            entry.provider = new ProviderStage(chosen.label(), chosen.name(), options, before.get().timeOrigin());
+            entry.provider = new ProviderStage(chosen, options, before.get().timeOrigin());
             log.info("provider login pressed site={}", entry.site);
             return Optional.of(follow(entry, browser, watch, count));
         }
@@ -197,7 +197,7 @@ public class ProviderSteps {
         }
         entry.provider = null;
         entry.progress = driver.progress(entry.userId, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
-        return press(entry, new LoginMethod.Option(stage.name, stage.label), stage.options, false);
+        return press(entry, new LoginMethod.Option(stage.name, stage.label, stage.site), stage.options, false);
     }
 
 
@@ -270,11 +270,10 @@ public class ProviderSteps {
         if (judged.form() == null || (judged.step() != LoginStep.CREDENTIALS && judged.step() != LoginStep.USERNAME)) {
             return judged;
         }
-        Optional<ProviderFill> filled = fill.provider(entry.userId, stage.account, accountSite, judged.form(), judged.step(), count, entry.originExecutionId);
+        Optional<ProviderFill> filled = fill.provider(entry, judged.form(), judged.step(), count);
         if (filled.isEmpty()) {
             return judged;
         }
-        entry.savedFilled = true;
         Judged last = null;
         try {
             // 팝업이 스스로 닫히면 넣은 직후의 판정은 알 수 없음이다. 사이트로 돌아왔는지 본 뒤에 작업 기록의 결과를 채운다

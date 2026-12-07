@@ -487,7 +487,7 @@ public class Memory extends CreatedAtEntity {
     public boolean isReadableBy(Long userId, Long groupId) {
         return scope == MemoryScope.USER
             ? userId != null && Objects.equals(ownerUserId, userId)
-            : groupId != null && Objects.equals(this.groupId, groupId);
+            : scope == MemoryScope.GROUP && groupId != null && Objects.equals(this.groupId, groupId);
     }
 
 
