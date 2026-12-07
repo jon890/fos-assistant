@@ -7,6 +7,7 @@ public interface BrowserStartupCookies {
 
     void clearPending(Long userId, URI endpoint);
 
+
     /** 그 사용자의 사이트 쿠키 삭제가 남아 있는가. 구현이 없으면 없는 것으로 본다. */
     default boolean pending(Long userId) {
         return false;
