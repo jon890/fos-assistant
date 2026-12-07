@@ -246,7 +246,7 @@ timestamp는 고유 사건 번호가 아니다. timestamp와 정규화된 원문
 `_interim_content_was_streamed`, `_fire_streamed_codex_commentary`다.
 
 run 입력 토큰에 cache read·write 를 다시 더하면 중복 합산이 된다.
-우리 backend 는 `cache_read_tokens` 를 캐시 입력으로 읽고, 입력 단가는 `input_tokens` 에서 그것을 뺀 나머지에만 매긴다. v0.21.3 의 run usage 에는 캐시 칸이 없어 그 전 실행의 캐시 입력은 비어 있다.
+우리 backend 는 `cache_read_tokens` 를 캐시 입력으로 읽고, 입력 단가는 `input_tokens` 에서 그것을 뺀 나머지에만 매긴다. v0.21.3 의 run usage 에는 캐시 칸이 없어 그 전 실행의 캐시 입력은 비어 있다. v0.23.2 부터의 session 대기열 경로도 캐시 칸을 빼고 보내 지금 실행의 캐시 입력은 비어 있다([runs-api](runs-api.md) 의 session 대기열 목록).
 session 상세의 비캐시 입력 토큰과 혼동하지 않는다.
 근거는 [v0.21.3 api_server_runs.py](https://github.com/NousResearch/hermes-agent/blob/v2026.9.14/gateway/platforms/api_server_runs.py) 와
 [v0.21.5 api_server_runs.py](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/gateway/platforms/api_server_runs.py) 의

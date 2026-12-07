@@ -50,7 +50,7 @@ class WaitingAsksInstructions {
         }
         String base = context.instructions();
         String instructions = base == null || base.isBlank() ? section : base + SEPARATOR + section;
-        return new AssembledContext(instructions, instructions.length(), context.omittedMemoryIds(), context.bundle());
+        return context.withInstructions(instructions);
     }
 
 

@@ -72,6 +72,8 @@ public class AgentRunner {
 
     /** 실행이 어떤 이유로 끝났는지 알 수 없을 때 실행 줄에 적는 값이다. */
     private static final String UNKNOWN_ERROR = "ORCHESTRATION_STEP_FAILED";
+    /** 질문과 관련된 기억 글 뒤에서 맡은 작업 글이 시작하는 곳을 알리는 표지다. 기억 글의 머리 글이 이 표지를 가리킨다. */
+    static final String TASK_LABEL = "[맡은 작업]\n";
 
     private final ContextAssembler contextAssembler;
     private final AgentRuntimes runtimes;
@@ -179,7 +181,8 @@ public class AgentRunner {
         }
         RunCommand command = new RunCommand(
             target.runtimeTarget(),
-            task,
+            // 질문마다 바뀌는 관련 기억은 지침이 아니라 작업 글 앞에 붙인다. 대화의 turn 과 같은 자리이고 작업 글 앞에 표지를 둔다
+            context.turnMemory() == null ? task : context.inputWithTurnMemory(TASK_LABEL + task),
             turnInstructions(context.instructions(), instructionAddition, scope),
             runSession.runtimeSessionId(),
             choice.provider(),
