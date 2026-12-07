@@ -49,6 +49,21 @@ test("MCP 도구는 마지막 __ 뒤의 이름으로 표를 찾는다", () => {
   );
 });
 
+test("작업 보드 조회 도구 둘은 보기만 했다는 문장이다", () => {
+  assert.equal(
+    toolLabel("mcp__fos_assistant__work_tree_list", true),
+    "작업 보드를 보고 있어요",
+  );
+  assert.equal(
+    toolLabel("mcp__fos_assistant__work_tree_list", false),
+    "작업 보드를 봤어요",
+  );
+  assert.equal(
+    toolLabel("mcp__fos_assistant__work_tree_read", false),
+    "작업 진행을 자세히 봤어요",
+  );
+});
+
 test("표에 없는 이름과 null 은 일반 문장이다", () => {
   assert.equal(toolLabel("fake-tool", true), "도구를 쓰고 있어요");
   assert.equal(toolLabel("fake-tool", false), "도구를 썼어요");

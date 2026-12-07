@@ -70,6 +70,7 @@ class ChatTurnLifecycle {
     private final ChatRunEvents chatRunEvents;
     private final AgentRuntimes runtimes;
     private final ScheduledTurnExecutions scheduledTurns;
+    private final OpenWorkInstructions openWork;
 
 
     /**
@@ -102,7 +103,7 @@ class ChatTurnLifecycle {
         RunCommand command = new RunCommand(
             agent.runtimeTarget(),
             text,
-            turnInstructions(context.instructions(), intent),
+            turnInstructions(user, context.instructions(), intent),
             session.runtimeSessionId(),
             choice.provider(),
             choice.model(),
@@ -366,13 +367,14 @@ class ChatTurnLifecycle {
 
     /**
      * turn 전용 지시다. 실행 기록의 지문을 뜬 뒤에 붙는다. 질문 카드의 형식 안내, turn 종류의 지시, 사람이 보낸 turn 이면 단계가 붙은 부탁의 안내,
-     * 대화 turn 이면 오늘 날짜 줄의 차례다.
+     * 비서의 루트 turn 이면 「지금 맡았거나 챙기는 일」 구역, 대화 turn 이면 오늘 날짜 줄의 차례다.
      */
-    private String turnInstructions(String instructions, TurnIntent intent) {
+    private String turnInstructions(CurrentUser user, String instructions, TurnIntent intent) {
         String appended = TurnIntent.appendTo(AskFormat.appendTo(instructions), intent);
         if (intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.Regenerate) {
             appended = TaskStepsGuide.appendTo(appended);
         }
+        appended = openWork.appendTo(appended, user, intent);
         return TurnIntent.scope(intent).conversation() ? turnDate.appendTo(appended) : appended;
     }
 }
