@@ -116,9 +116,9 @@ public final class McpDtos {
      * 이어 가기의 선택 인자다. {@code stuck} 은 비서가 주문서에 닿지 못한 단계를 적은 한 줄(200자까지), {@code end} 는 그 승인을 끝내는 것이다
      * (docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). 둘을 함께 받지 않는다. 모르는 키는 거절한다.
      */
-    public record ApprovalResumeArguments(String stuck, boolean end, UUID offer) {
+    public record ApprovalResumeArguments(String stuck, boolean end, UUID offer, String pointsMode, UUID cardId) {
         static ApprovalResumeArguments from(JsonNode node) {
-            if (node == null || !node.isObject() || !Set.of("stuck", "end", "offer").containsAll(node.propertyNames())) {
+            if (node == null || !node.isObject() || !Set.of("stuck", "end", "offer", "pointsMode", "cardId").containsAll(node.propertyNames())) {
                 throw invalidResume();
             }
             JsonNode stuck = node.get("stuck");
@@ -141,7 +141,19 @@ public final class McpDtos {
                     throw invalidResume();
                 }
             }
-            return new ApprovalResumeArguments(stuck == null ? null : stuck.stringValue().strip(), end != null && end.booleanValue(), offerId);
+            var points = node.get("pointsMode");
+            var card = node.get("cardId");
+            if ((points != null || card != null) && (offerId == null || stuck != null || end != null
+                || points != null && (!points.isString() || !Set.of("ALL", "NONE").contains(points.stringValue()))
+                || card != null && (!card.isString() || card.stringValue().length() != 36))) {
+                throw invalidResume();
+            }
+            try {
+                return new ApprovalResumeArguments(stuck == null ? null : stuck.stringValue().strip(), end != null && end.booleanValue(),
+                    offerId, points == null ? null : points.stringValue(), card == null ? null : UUID.fromString(card.stringValue()));
+            } catch (IllegalArgumentException ex) {
+                throw invalidResume();
+            }
         }
 
 

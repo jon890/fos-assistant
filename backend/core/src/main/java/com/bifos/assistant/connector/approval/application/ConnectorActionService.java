@@ -112,7 +112,8 @@ public class ConnectorActionService {
         Clock clock,
         ConnectorWorkLogs workLogs,
         StoppedSubtaskActions stoppedSubtasks,
-        OfferApprovals offerApprovals) {
+        OfferApprovals offerApprovals,
+        PurchasePaymentExecutions finalPayments) {
         this.actions = actions;
         this.offerApprovals = offerApprovals;
         this.approvalBrowser = approvalBrowser;
@@ -138,7 +139,7 @@ public class ConnectorActionService {
             workLogs,
             stoppedSubtasks);
         this.lifecycle = new ConnectorActionLifecycle(
-            actions, contents, users, grants, conversationGrants, conversationRows, agents, details, signals, transactions, bodies, clock, workLogs);
+            actions, contents, users, grants, conversationGrants, conversationRows, agents, details, signals, transactions, bodies, clock, workLogs, finalPayments);
     }
 
 

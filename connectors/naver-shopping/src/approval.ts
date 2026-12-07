@@ -270,8 +270,11 @@ export function verifyApproval(
     logDiagnostic(tool, `claim.${reason}`, [], code, { run });
     return reject();
   };
-  return Object.assign(claim, { run });
-  async function claim() {
+  let consumed = false;
+  return Object.assign(claim, { run, expiresAt: expires });
+  async function claim(evidence?: unknown) {
+    if (consumed) return refuse("replayed");
+    consumed = true;
     if (now() >= expires) refuse("expired");
     let response: Response;
     try {
@@ -287,6 +290,7 @@ export function verifyApproval(
           tool,
           argsSha256: digest,
           scope: SCOPE,
+          ...(evidence === undefined ? {} : { evidence }),
         }),
         signal: AbortSignal.timeout(
           Math.max(1, Math.ceil(Math.min(10000, expires - now()))),

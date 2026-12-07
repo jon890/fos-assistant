@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.application.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
@@ -15,5 +16,9 @@ import tools.jackson.databind.JsonNode;
  * @param actionId 고른 뒤 열린 승인 요청 번호. 없으면 null
  */
 public record OfferView(UUID offerId, String status, Instant expiresAt, Long rootExecutionId, JsonNode snapshot, JsonNode choice,
-    UUID actionId) {
+    UUID actionId, @JsonInclude(JsonInclude.Include.NON_NULL) PurchaseApprovalView purchaseApproval) {
+
+    public OfferView(UUID offerId, String status, Instant expiresAt, Long rootExecutionId, JsonNode snapshot, JsonNode choice, UUID actionId) {
+        this(offerId, status, expiresAt, rootExecutionId, snapshot, choice, actionId, null);
+    }
 }
