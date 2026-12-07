@@ -1,77 +1,36 @@
-package com.bifos.assistant.browser.login.application;
+package com.bifos.assistant.browser.login.infra;
 
-import com.bifos.assistant.browser.application.BrowserLoginHold;
-import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.login.domain.LoginSites;
-import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.shared.error.ErrorCode;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /** 사용자의 Chrome 프로필에서 그 사이트의 쿠키를 지운다. 쿠키 값은 저장하거나 기록하지 않는다. */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class BrowserSiteCookies {
 
     private final CdpConnector connector;
     private final BrowserRuntime runtime;
-    private final BrowserLoginHold loginHold;
-    private final Consumer<Long> stopBrowser;
 
 
-    @Autowired
-    public BrowserSiteCookies(CdpConnector connector, BrowserRuntime runtime, BrowserLoginHold loginHold,
-        ObjectProvider<UserBrowserService> browsers) {
-        // 브라우저를 켤 때도 이 빈을 쓰므로, 끌 때에만 서비스를 찾는다.
-        this(connector, runtime, loginHold, userId -> browsers.getObject().stop(userId));
+    public void clearRunning(UserBrowser browser, String site) {
+        clear(runtime.cdpAddress(browser.containerId()).orElseThrow(), site);
     }
 
 
-    public BrowserSiteCookies(CdpConnector connector, BrowserRuntime runtime, BrowserLoginHold loginHold, Consumer<Long> stopBrowser) {
-        this.connector = connector;
-        this.runtime = runtime;
-        this.loginHold = loginHold;
-        this.stopBrowser = stopBrowser;
-    }
-
-
-    /** 켜진 브라우저는 바로 지운다. 실패하면 중계와 브라우저를 닫고 다음 기동에서 다시 시도한다. */
-    void clearRunning(UserBrowser browser, String site) {
-        try {
-            clear(runtime.cdpAddress(browser.containerId()).orElseThrow(), site);
-        } catch (RuntimeException ex) {
-            Long userId = browser.userId();
-            log.warn("저장한 로그인 쿠키 삭제가 대기 중이다 userId={} kind={}", userId, ex.getClass().getSimpleName());
-            loginHold.closeRelays(browser.id());
-            stopAfterFailure(userId);
-            throw new ApiException(ErrorCode.INTERNAL_ERROR, "쿠키를 지금 지우지 못했어요. 잠시 뒤 다시 해 주세요.");
-        }
-    }
-
-
-    private void stopAfterFailure(Long userId) {
-        try {
-            stopBrowser.accept(userId);
-        } catch (RuntimeException ex) {
-            log.warn("쿠키를 지우지 못한 브라우저를 끄지 못했다 userId={} kind={}", userId, ex.getClass().getSimpleName());
-        }
-    }
-
-
-    void clear(URI endpoint, String site) {
+    public void clear(URI endpoint, String site) {
         try (CdpConnection browser = connector.connectBrowser(endpoint, event -> {
         }, () -> {
         })) {

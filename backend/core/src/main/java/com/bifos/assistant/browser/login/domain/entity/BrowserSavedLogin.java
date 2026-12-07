@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.domain.entity;
 
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -150,6 +151,17 @@ public class BrowserSavedLogin {
 
     public void changeCookieClearPending(boolean pending) {
         this.cookieClearPending = pending;
+    }
+
+
+    /** 저장값과 방식을 지우고, 브라우저가 있으면 사이트 쿠키를 지울 표시를 남긴다. */
+    public void disconnect(Instant now, boolean hasBrowser) {
+        if (hasValues() || hasMethod()) {
+            clearValues();
+            clearMethod();
+            replaceHistory(readHistory().add(SavedLoginEvent.DELETED, null, now));
+            changeCookieClearPending(hasBrowser);
+        }
     }
 
 

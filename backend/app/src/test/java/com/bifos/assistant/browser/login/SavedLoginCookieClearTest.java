@@ -24,7 +24,6 @@ import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
-import com.bifos.assistant.browser.login.application.BrowserSiteCookies;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -33,6 +32,7 @@ import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.browser.login.infra.BrowserSiteCookies;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -55,6 +55,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -130,10 +131,12 @@ class SavedLoginCookieClearTest {
             .when(connector).connectBrowser(any(), any(), any());
         doAnswer(call -> cdp(call.getArgument(0)).connect(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)))
             .when(connector).connect(any(), anyString(), any(), any());
+        StaticListableBeanFactory services = new StaticListableBeanFactory();
         saved = new SavedLogins(new SavedLoginProperties(true), cipher, rows, sites, clock, new TransactionTemplate(transactions),
-            workLogs, browsers, loginHold, new BrowserSiteCookies(connector, runtime, loginHold, userId -> browserService.stop(userId)));
+            workLogs, browsers, loginHold, new BrowserSiteCookies(connector, runtime), services.getBeanProvider(UserBrowserService.class));
         browserService = UserBrowserServiceTestFactory.create(browsers, runtime, mock(BrowserProfileStore.class), endpoint -> true,
             properties, clock, mock(BrowserScreens.class), humans, loginHold, saved);
+        services.addBean("userBrowserService", browserService);
         browserService.create(owner);
         browserService.create(other);
         saved.save(owner, SITE, "id." + SITE, new LoginCredentials(

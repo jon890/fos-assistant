@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
@@ -19,6 +20,7 @@ import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.browser.login.infra.BrowserSiteCookies;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.error.ApiException;
@@ -38,6 +40,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -47,14 +50,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 사이트마다 저장한 로그인 정보와 그 사용 기록이다(docs/features/browser/in-chat-login/design.md 의 「PR2 저장」, 「PR2 사용 기록」, 「PR2 목록 API」).
  *
- * <p>아이디와 비밀번호는 주인의 데이터 key 로 감싼 암호문만 {@code browser_saved_login} 에 둔다. 암호화를 쓸 수 없으면 줄을 만들지 않고
- * 원문으로 두는 길은 없다(스펙 DECISION6). 값은 글로 만들지 않고 바이트로만 다룬다. 목록 응답의 아이디만 예외다(스펙 DECISION8).
- *
- * <p>줄 갱신은 짧은 트랜잭션에서 새로 읽은 줄로 하고 버전으로 조건을 건다. 버전이 어긋나거나 첫 저장 둘이 유일 키에서 부딪치면 한 번 다시
- * 읽어 한다. 줄은 늘 주인 번호로 고르고, 관리자 경로는 이 서비스를 쓰지 않는다(스펙 DECISION12).
- *
- * <p>사이트의 로그인 방식({@code login_method})도 같은 줄에 둔다(설계 「PR7 로그인 방식 저장」, 스펙 DECISION56, DECISION59). 값 없이 방식만 있는
- * 줄이 있고, 스위치가 꺼진 줄은 방식을 쓰지도 새로 기록하지도 않는다(스펙 DECISION60).
+ * <p>아이디와 비밀번호는 암호문으로 저장한다. 평문은 바이트로 다루고 목록 응답의 아이디만 글로 돌려준다(스펙 DECISION6, DECISION8).
+ * 주인 번호로 고른 줄을 짧은 트랜잭션에서 갱신하며, 버전이나 유일 키가 충돌하면 한 번 다시 시도한다(스펙 DECISION12).
+ * 브라우저 기동 때도 이 빈을 쓰므로, 중지할 때에만 브라우저 서비스를 찾는다.
  */
 @Slf4j
 @Service
@@ -78,6 +76,7 @@ public class SavedLogins implements BrowserStartupCookies {
     private final UserBrowserRepository browsers;
     private final BrowserLoginHold loginHold;
     private final BrowserSiteCookies cookies;
+    private final ObjectProvider<UserBrowserService> browserService;
 
 
     /** 저장과 다시 로그인을 할 수 있는가. 설정 값이 켜져 있고 KEK 를 쓸 수 있어야 한다(스펙 DECISION24). */
@@ -311,18 +310,28 @@ public class SavedLogins implements BrowserStartupCookies {
             if (browser.filter(UserBrowser::heldByHuman).isPresent() || loginHold.held(userId, row.site())) {
                 throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "지금은 끊을 수 없어요. 잠시 뒤 다시 해 주세요.");
             }
-            if (row.hasValues() || row.hasMethod()) {
-                row.clearValues();
-                row.clearMethod();
-                row.replaceHistory(row.readHistory().add(SavedLoginEvent.DELETED, null, now));
-                row.changeCookieClearPending(browser.isPresent());
-            }
+            row.disconnect(now, browser.isPresent());
         });
         if (saved.cookieClearPending()) {
-            browser.filter(row -> row.status() == UserBrowserStatus.RUNNING).ifPresent(row -> {
-                cookies.clearRunning(row, saved.site());
-                markCookiesCleared(userId, saved.site());
-            });
+            browser.filter(row -> row.status() == UserBrowserStatus.RUNNING).ifPresent(row -> clearRunningCookies(row, saved.site()));
+        }
+    }
+
+
+    private void clearRunningCookies(UserBrowser browser, String site) {
+        Long userId = browser.userId();
+        try {
+            cookies.clearRunning(browser, site);
+            markCookiesCleared(userId, site);
+        } catch (RuntimeException ex) {
+            loginHold.closeRelays(browser.id());
+            try {
+                browserService.getObject().stop(userId);
+            } catch (RuntimeException stopFailure) {
+                log.warn("쿠키 삭제를 기다리는 브라우저를 끄지 못했다 userId={} kind={}", userId, stopFailure.getClass().getSimpleName());
+            }
+            log.warn("저장한 로그인 쿠키 삭제가 대기 중이다 userId={} kind={}", userId, ex.getClass().getSimpleName());
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "쿠키를 지금 지우지 못했어요. 잠시 뒤 다시 해 주세요.");
         }
     }
 
