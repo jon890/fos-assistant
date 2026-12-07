@@ -288,7 +288,7 @@ Hermes v0.21.6 의 `hermes_cli/codex_models.py` 는 `get_codex_model_ids` 에서
 대체 목록은 조회 시점의 최신 모델을 담지 않아 최근 추가된 모델이 빠진다.
 응답에는 이것이 대체 목록이라는 표시가 없어 한 번의 응답만으로는 구분할 수 없다.
 같은 profile 의 목록이 몇십 분 사이에 모델 하나 적은 목록이었다가 정상으로 돌아오는 것이 그 모습이다.
-그래서 Control Plane 은 목록에 없다는 사실만으로 실행을 막지 않는다. 정책은 [model-usage](../../../docs/features/admin/model-usage/README.md) 의 "실행 때 목록 대조 정책" 이 갖는다.
+그래서 Control Plane 은 목록에 없다는 사실만으로 실행을 막지 않는다. 정책은 [model-usage](../../../docs/features/admin/model-usage/flow.md) 의 "실행 때 목록 대조 정책" 이 갖는다.
 
 **v0.23.2 는 gpt-6.2 계열을 이름으로 알지 못한다.**
 고정 대체 목록(`DEFAULT_CODEX_MODELS`)에 없어서 계정의 실제 목록 조회가 줄 때만 목록에 나온다. 조회가 준 모델은 이름을 가리지 않고 올린다(`hermes_cli/codex_models.py` 의 `_ranked_slugs`).
