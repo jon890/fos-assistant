@@ -8,7 +8,6 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
-import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -31,7 +30,6 @@ class ChatTurnStopper {
     private final TurnCancellation turns;
     private final PendingMessageStore pendingMessages;
     private final ChatTurnLifecycle chatTurnLifecycle;
-    private final ProactiveCheckGuard checks;
 
 
     /**
@@ -128,7 +126,10 @@ class ChatTurnStopper {
         for (TurnRunRef run : turns.pendingStops(handle)) {
             turns.stopRun(run);
         }
-        stopTurnChildren(executionId);
+        // 브리핑 자식은 종료 리스너가 질문 저장과 같은 사용자 잠금에서 중지한다.
+        if (!(handle.getIntent() instanceof TurnIntent.ProactiveCheck proactive && proactive.check().delegates())) {
+            stopTurnChildren(executionId);
+        }
         boolean firstStopSent = hadRuns || turns.awaitFirstStop(handle);
         if (!firstStopSent && turns.isFinished(handle)) {
             throw new ApiException(ErrorCode.EXECUTION_NOT_RUNNING, "execution is not running");
@@ -150,10 +151,6 @@ class ChatTurnStopper {
 
 
     private void stopTurnChildren(Long executionId) {
-        // 브리핑 자식은 종료 리스너가 질문 저장과 같은 사용자 잠금에서 중지한다.
-        if (checks.isBriefingRoot(executionId)) {
-            return;
-        }
         for (AgentExecution child : executionRepository.findByRootExecutionId(executionId)) {
             if (child.status() != ExecutionStatus.RUNNING || child.hermesRunId() == null || child.subtaskId() != null) {
                 continue;

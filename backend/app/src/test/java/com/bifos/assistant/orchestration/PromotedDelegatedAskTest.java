@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -10,6 +11,8 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
+import com.bifos.assistant.chat.turn.application.port.CheckTurn;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
@@ -181,6 +184,9 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         });
         try {
             turns.rekey(handle, origin.id());
+            CheckTurn briefing = mock(CheckTurn.class);
+            when(briefing.delegates()).thenReturn(true);
+            turns.markIntent(handle, new TurnIntent.ProactiveCheck(briefing));
             Agent rootAgent = agents.findById(origin.agentId()).orElseThrow();
             turns.trackRootRun(origin.id(), rootAgent.runtimeTarget(), origin.hermesRunId());
             AgentExecution asking = delegate(origin, parent, "카드가 어느 것인지 확인한다");
