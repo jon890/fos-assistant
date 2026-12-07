@@ -107,7 +107,7 @@ public class FinishedTaskCards {
             : null;
         return new FinishedTaskCard("task:" + view.taskId(), view.taskId(), null, conversationId, view.state(), view.agent(), finishedAt,
             view.taskId(), view.answerExecutionId(), view.anchorMessageId(), view.resultExecutionId(), view.resultMessageId(),
-            view.state() == TaskCardState.FAILED ? errorOf(bundle) : null, ids(bundle), approvals(bundle), pendingRefusal(bundle));
+            view.state() == TaskCardState.FAILED ? errorOf(bundle) : null, ids(bundle), approvals(bundle), pendingRefusal(view, bundle));
     }
 
 
@@ -132,7 +132,7 @@ public class FinishedTaskCards {
         Long anchor = !bundle.members().isEmpty() ? bundle.members().getFirst().id() : line == null ? null : line.originExecutionId();
         return new FinishedTaskCard("work:" + view.workId(), null, view.workId(), conversationId, view.state(), view.agent(), finishedAt,
             anchor, view.answerExecutionId(), view.anchorMessageId(), view.resultExecutionId(), view.resultMessageId(), null, ids(bundle),
-            approvals(bundle), pendingRefusal(bundle));
+            approvals(bundle), pendingRefusal(view, bundle));
     }
 
 
@@ -144,9 +144,12 @@ public class FinishedTaskCards {
     }
 
 
-    /** 카드 안에 사람이 아직 확인하지 않은 실행하지 못한 승인이 남았는가. 남았으면 끝난 카드도 사람 차례라 완료한 일에 없다. */
-    private static boolean pendingRefusal(TaskCardBundle bundle) {
-        return bundle.rows().stream()
+    /**
+     * 카드 안에 사람이 아직 확인하지 않은 실행하지 못한 승인이 남았는가. 남았으면 끝난 카드도 사람 차례라 완료한 일에 없다. 그만둔 카드는 사람이 일을 접은
+     * 것이라 다시 시도할 차례가 아니어서 늘 거짓이고, 완료한 일의 그만둠에 든다(work-tree 설계 「대기에서 빠지는 길」 끝 줄).
+     */
+    private static boolean pendingRefusal(TaskCardView view, TaskCardBundle bundle) {
+        return view.state() != TaskCardState.STOPPED && bundle.rows().stream()
             .anyMatch(row -> ConnectorAction.unexecuted(row.status(), row.errorCode()) && row.acknowledgedAt() == null);
     }
 

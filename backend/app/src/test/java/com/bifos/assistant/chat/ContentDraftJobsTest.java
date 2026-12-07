@@ -334,6 +334,22 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
 
 
     @Test
+    @DisplayName("요청 뒤 원고 저장 도구가 선언에서 빠지면 정책 막음(policy_denied)으로 실행 없이 거절하고 job 오류 코드는 그대로 not_executable 이다")
+    void refusesWithPolicyDeniedWhenSaveToolIsUndeclared() {
+        UUID snapshotId = preview();
+        var request = saves.requestSave(owner, origin.id(), snapshotId);
+        catalog(true, false);
+
+        var view = contentApproval.approve(owner, request.actionId(), null);
+
+        assertThat(view.status()).isEqualTo(ActionStatus.REJECTED);
+        assertThat(view.errorCode()).isEqualTo("policy_denied");
+        assertThat(jobRows.findAll().getFirst().errorCode()).isEqualTo("not_executable");
+        assertThat(starter.started()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("catalog가 시작을 선언하지 않으면 승인 줄을 실행 없이 거절하고 snapshot은 STALE이다")
     void refusesWithoutStartWhenCapabilityIsNotDeclared() {
         catalog(false);

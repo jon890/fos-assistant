@@ -330,7 +330,7 @@ class FinishedWorkServiceTest {
 
 
     @Test
-    @DisplayName("같은 답의 같은 도구라도 실행한 줄, 그만둔 줄, 실행하지 못한 줄은 따로 묶고 묶음 열쇠는 가장 먼저 만든 줄의 공개 번호다")
+    @DisplayName("같은 답의 같은 도구라도 실행한 줄, 그만둔 줄, 실행하지 못한 줄은 따로 묶고 실행하지 못한 줄은 까닭 코드마다 나누며 묶음 열쇠는 가장 먼저 만든 줄의 공개 번호다")
     void approvalGroupsByOutcome() {
         Instant t = FROM.plusSeconds(2 * 86400);
         AgentExecution answer = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
@@ -340,15 +340,22 @@ class FinishedWorkServiceTest {
         fixture.action(answer, "gmail", "send_mail", "WRITE", "REJECTED", t.plusSeconds(70), null);
         UUID refused = fixture.action(answer, "gmail", "send_mail", "WRITE", "REJECTED", t.plusSeconds(80), null);
         fixture.refuse(refused, "not_executable", t.plusSeconds(90));
+        UUID refusedAgain = fixture.action(answer, "gmail", "send_mail", "WRITE", "REJECTED", t.plusSeconds(81), null);
+        fixture.refuse(refusedAgain, "not_executable", t.plusSeconds(91));
+        UUID policy = fixture.action(answer, "gmail", "send_mail", "WRITE", "REJECTED", t.plusSeconds(82), null);
+        fixture.refuse(policy, "policy_denied", t.plusSeconds(92));
 
         Map<String, FinishedItem> items = byKey(service.list(owner, null));
 
-        assertThat(items.keySet()).containsExactlyInAnyOrder("approvals:" + firstMade, "approvals:" + declinedA, "approval:" + refused);
+        assertThat(items.keySet()).containsExactlyInAnyOrder("approvals:" + firstMade, "approvals:" + declinedA, "approvals:" + refused,
+            "approval:" + policy);
+        assertThat(items.get("approvals:" + refused).detail().errorCode()).isEqualTo("not_executable");
+        assertThat(items.get("approval:" + policy).detail().errorCode()).isEqualTo("policy_denied");
         assertThat(items.get("approvals:" + firstMade).detail().members()).extracting(member -> member.actionId())
             .containsExactly(secondMade, firstMade);
         assertThat(items.get("approvals:" + firstMade).state()).isEqualTo(FinishedState.DONE);
         assertThat(items.get("approvals:" + declinedA).state()).isEqualTo(FinishedState.DROPPED);
-        assertThat(items.get("approval:" + refused).state()).isEqualTo(FinishedState.FAILED);
+        assertThat(items.get("approvals:" + refused).state()).isEqualTo(FinishedState.FAILED);
     }
 
 
@@ -404,6 +411,33 @@ class FinishedWorkServiceTest {
             assertThat(item.key()).isEqualTo("task:" + delegated.id());
             assertThat(item.finishedAt()).isEqualTo(t.plusSeconds(500));
         });
+    }
+
+
+    @Test
+    @DisplayName("그만둔 맡긴 일은 확인하지 않은 실행하지 못한 승인이 남아도 그만둠으로 나온다")
+    void stoppedTaskWithPendingRefusal() {
+        Instant t = FROM.plusSeconds(3 * 86400);
+        AgentExecution answer = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
+        AgentExecution stopped = fixture.delegation(answer, agent, t.plusSeconds(1), t.plusSeconds(100), ExecutionStatus.CANCELLED);
+        UUID refused = fixture.action(stopped, "gmail", "send_mail", "WRITE", "REJECTED", t.plusSeconds(50), null);
+        fixture.refuse(refused, "not_executable", null);
+
+        assertThat(service.list(owner, null).items()).extracting(FinishedItem::key, FinishedItem::state)
+            .containsExactly(tuple("task:" + stopped.id(), FinishedState.DROPPED));
+    }
+
+
+    @Test
+    @DisplayName("before 범위의 맡긴 일은 끝 순간 전에 끝난 것만 들고 끝 순간에 끝난 맡긴 일은 빠진다")
+    void taskRangeEnd() {
+        Instant end = Instant.parse("2026-11-30T15:00:00Z");
+        AgentExecution answer = fixture.root(owner, agent, room, end.minusSeconds(3600), end.minusSeconds(3595), ExecutionStatus.SUCCEEDED);
+        AgentExecution inside = fixture.delegation(answer, agent, end.minusSeconds(3590), end.minusSeconds(1), ExecutionStatus.SUCCEEDED);
+        fixture.delegation(answer, agent, end.minusSeconds(3580), end, ExecutionStatus.SUCCEEDED);
+
+        assertThat(service.list(owner, LocalDate.parse("2026-12-01")).items()).extracting(FinishedItem::key)
+            .containsExactly("task:" + inside.id());
     }
 
 

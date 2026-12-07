@@ -254,12 +254,12 @@ final class FinishedItems {
     }
 
 
-    /** 묶음을 나누는 결과 갈래다. 실행한 줄, 그만둔 줄, 실행하지 못한 줄이다. */
+    /** 묶음을 나누는 결과 갈래다. 실행한 줄, 그만둔 줄, 실행하지 못한 줄이고, 실행하지 못한 줄은 묶음이 보이는 까닭이 하나이게 까닭 코드마다 나눈다. */
     private static String outcomeOf(FinishedApproval approval) {
         if (approval.executed()) {
             return "executed";
         }
-        return ConnectorAction.unexecuted(approval.status(), approval.errorCode()) ? "unexecuted" : "dropped";
+        return ConnectorAction.unexecuted(approval.status(), approval.errorCode()) ? "unexecuted:" + approval.errorCode() : "dropped";
     }
 
 
