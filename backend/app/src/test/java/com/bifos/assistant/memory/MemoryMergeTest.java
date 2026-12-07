@@ -306,6 +306,30 @@ class MemoryMergeTest {
 
 
     @Test
+    @DisplayName("A 를 B 로, B 를 다른 대화에서 다른 key 의 C 로 합친 뒤 A 가 확정되면 [[A]] 는 B 로 옮겨, 그 뒤 B 에서 C 로의 합치기를 되돌려도 끊기지 않는다")
+    void relinkSurvivesUndoOfLaterMerge() {
+        Long first = knowledgeWrite("trip-a", "여행 메모", "부산 여행", List.of()).memoryId();
+        Long linking = knowledgeWrite("plans", "계획", "[[trip-a]] 를 본다", List.of()).memoryId();
+        Long middle = knowledgeWrite("trip-b", "여행", "부산 여행 2박", List.of(first)).memoryId();
+        Long otherConversation = newConversation();
+        Long last = knowledge.write(DAD, new KnowledgeWriteRequest(
+            "trip-c", "여행 정리", "부산 여행 2박 3일", null, EXECUTIONS.incrementAndGet(), otherConversation, false, List.of(), null, List.of(middle)))
+            .memoryId();
+
+        messages.save(ChatMessage.fromUser(conversationId, DAD.id(), "다음 질문", NOW.plusSeconds(60)));
+        clock.set(NOW.plusSeconds(120));
+        forgetting.settleCaptured(DAD.id(), conversationId);
+        assertThat(memories.findById(linking).orElseThrow().content()).isEqualTo("[[trip-b]] 를 본다");
+
+        captureService.undo(DAD, mergeCapture(last).id());
+
+        assertThat(memories.findById(middle).orElseThrow().status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(memories.findById(middle).orElseThrow().documentKey()).isEqualTo("trip-b");
+        assertThat(memories.findById(linking).orElseThrow().content()).isEqualTo("[[trip-b]] 를 본다");
+    }
+
+
+    @Test
     @DisplayName("합친 문서를 화면에서 지우거나 대화에서 지우면 그 합치기의 옛 문서도 함께 지워져 돌아오지 않는다")
     void deletingMergedErasesOld() {
         Long screenOld = remember("옛 운동", "수영을 배운다");
