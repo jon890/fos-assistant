@@ -152,11 +152,11 @@ export function SavedLogins() {
               ? `${confirming.siteName} 쿠키를 다시 지울까요?`
               : `${confirming.siteName} 로그인을 지울까요?`
           }
-          description={
+          description={`${
             confirming.retry
-              ? "비서 브라우저에서 이 사이트의 쿠키를 다시 지워요. 브라우저가 꺼져 있으면 다음에 켤 때 지워요."
-              : "저장한 로그인 정보를 지우고 비서 브라우저에서 이 사이트의 쿠키를 지워요. 브라우저가 꺼져 있으면 다음에 켤 때 쿠키를 지워요."
-          }
+              ? "비서 브라우저에서 이 사이트의 쿠키를 다시 지워요."
+              : "저장한 로그인 정보를 지우고 비서 브라우저에서 이 사이트의 쿠키를 지워요."
+          } 브라우저가 꺼져 있으면 다음에 켤 때 쿠키를 지워요. 비서 브라우저가 지울 수 없는 쿠키는 남을 수 있어요.`}
           busy={pending === confirming.site}
           onCancel={() => setConfirming(null)}
           onConfirm={() =>

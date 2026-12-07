@@ -164,6 +164,9 @@ test("스위치를 끈 사이트를 지우면 목록에서 빠지고 지운 로�
   await expect(
     dialog.getByRole("heading", { name: "네이버 로그인을 지울까요?" }),
   ).toBeVisible();
+  await expect(dialog).toContainText(
+    "비서 브라우저가 지울 수 없는 쿠키는 남을 수 있어요.",
+  );
   await clickAndWaitForResponse(
     page,
     dialog.getByRole("button", { name: "지우기" }),
@@ -249,6 +252,9 @@ test("삭제 대기 중인 쿠키는 화면을 다시 열어도 지울 수 있�
   await expect(
     dialog.getByRole("heading", { name: "원티드 쿠키를 다시 지울까요?" }),
   ).toBeVisible();
+  await expect(dialog).toContainText(
+    "비서 브라우저가 지울 수 없는 쿠키는 남을 수 있어요.",
+  );
   await clickAndWaitForResponse(
     page,
     dialog.getByRole("button", { name: "지우기" }),
