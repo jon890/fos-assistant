@@ -331,11 +331,10 @@ test("겹치는 개인 요령을 후보에서 열고 그대로 두거나 다른 
     ["저장", "save", "저장 메뉴를 연다."],
     ["이력", "history", "이력 메뉴를 연다."],
   ] as const;
-  const first = await createConversation(page, "요령 정리 첫 대화");
-  const second = await createConversation(page, "요령 정리 둘째 대화");
   try {
-    for (const [index, [title, section, content]] of entries.entries()) {
-      ids.push(await seedTaskKnowledge(TEST_EMAIL, index < 2 ? first.conversationId : second.conversationId, title, content, {
+    for (const [title, section, content] of entries) {
+      const { conversationId } = await createConversation(page, `요령 정리 ${title}`);
+      ids.push(await seedTaskKnowledge(TEST_EMAIL, conversationId, title, content, {
         site: "example-org", section,
       }));
     }
