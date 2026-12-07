@@ -125,6 +125,49 @@ class McpToolCatalogTest {
     }
 
 
+    @Test
+    @DisplayName("계획 카드 설정이 꺼지면 맡기기 도구 정의가 지금과 같고, 켜지면 preview 와 질문 칸이 생기며 단계의 agent_code 가 필수가 아니다")
+    @SuppressWarnings("unchecked")
+    void addsPlanArgumentsOnlyWhenPlanPreviewIsOn() {
+        DelegationProperties off = settings(20);
+        DelegationProperties on = new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 1000, Duration.ofSeconds(20), Duration.ZERO,
+            Duration.ofSeconds(30), 4, 20_000, true);
+        LiveProperties<DelegationProperties> properties = mock(LiveProperties.class);
+        when(properties.current()).thenReturn(off, on);
+        var catalog = catalog(properties);
+
+        List<Map<String, Object>> plain = catalog.tools();
+        List<Map<String, Object>> planned = catalog.tools();
+
+        Map<String, Object> plainSteps = schema(plain, "agent_delegate_steps");
+        assertThat((Map<String, Object>)plainSteps.get("properties")).doesNotContainKey("preview").doesNotContainKey("questions");
+        assertThat((List<String>)stepItems(plainSteps).get("required")).contains("agent_code");
+        assertThat((Map<String, Object>)schema(plain, "agent_stop").get("properties")).doesNotContainKey("work_id");
+        assertThat(description(plain, "agent_delegate_steps")).doesNotContain("계획 카드");
+
+        Map<String, Object> plannedSteps = schema(planned, "agent_delegate_steps");
+        assertThat((Map<String, Object>)plannedSteps.get("properties")).containsKeys("preview", "questions", "known", "login_check");
+        assertThat((List<String>)stepItems(plannedSteps).get("required")).doesNotContain("agent_code");
+        assertThat((Map<String, Object>)stepItems(plannedSteps).get("properties")).containsKey("summary");
+        assertThat((Map<String, Object>)schema(planned, "agent_stop").get("properties")).containsKey("work_id");
+        assertThat(description(planned, "agent_delegate_steps")).contains("계획 카드").contains("이대로 시작");
+        assertThat(description(planned, "agent_delegate")).contains("preview 로 계획을 먼저 보인다");
+    }
+
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> schema(List<Map<String, Object>> definitions, String name) {
+        return definitions.stream().filter(tool -> name.equals(tool.get("name")))
+            .map(tool -> (Map<String, Object>)tool.get("inputSchema")).findFirst().orElseThrow();
+    }
+
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> stepItems(Map<String, Object> schema) {
+        return (Map<String, Object>)((Map<String, Object>)((Map<String, Object>)schema.get("properties")).get("steps")).get("items");
+    }
+
+
     private static McpToolCatalog catalog(LiveProperties<DelegationProperties> properties) {
         return new McpToolCatalog(properties,
             new McpMemoryRemember(null, null, null, null),

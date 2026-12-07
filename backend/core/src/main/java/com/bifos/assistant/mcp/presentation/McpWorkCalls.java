@@ -35,6 +35,7 @@ public class McpWorkCalls {
     private static final String SUBTASK_ID = "subtask_id";
     private static final String WAIT_SECONDS = "wait_seconds";
     private final McpWorkTools tools;
+    private final McpPlanCalls plans;
 
 
     Map<String, Object> delegate(McpCaller caller, JsonNode id, JsonNode arguments) {
@@ -45,6 +46,10 @@ public class McpWorkCalls {
 
 
     Map<String, Object> delegateSteps(McpCaller caller, JsonNode id, JsonNode arguments) {
+        if (arguments.has("preview")) {
+            // 계획 카드다(docs/features/agent/plan-preview/design.md 의 「계획 만들기」). 설정이 꺼져 있으면 인자 오류다
+            return plans.delegateSteps(caller, id, arguments);
+        }
         JsonNode steps = arguments.get("steps");
         if (!STEPS_FIELDS.containsAll(arguments.propertyNames()) || steps == null || !steps.isArray() || steps.isEmpty()
             || steps.size() > STEPS_PARSE_MAX || !optionalLong(arguments.get(WORK_ID)) || !optionalBoolean(arguments.get("with_user_message"))
@@ -88,10 +93,13 @@ public class McpWorkCalls {
     }
 
 
-    /** 인자는 정수 {@code execution_id} 나 {@code subtask_id} 하나다. */
+    /** 인자는 정수 {@code execution_id} 나 {@code subtask_id} 하나다. 계획 카드를 켜면 {@code work_id} 도 받는다. */
     Map<String, Object> stop(McpCaller caller, JsonNode id, JsonNode arguments) {
         if (arguments.size() != 1) {
             return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        if (arguments.has(WORK_ID)) {
+            return plans.stopWork(caller, id, arguments);
         }
         JsonNode executionId = arguments.get(EXECUTION_ID);
         JsonNode subtaskId = arguments.get(SUBTASK_ID);

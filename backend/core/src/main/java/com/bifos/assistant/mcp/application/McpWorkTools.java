@@ -328,8 +328,8 @@ public class McpWorkTools {
     }
 
 
-    /** 같은 호출을 알아보는 키다. 지금 위임 키와 같은 값에서 만든다(ADR-032 「{@code delegation_key}」). */
-    private static String keyOf(McpCaller caller) {
+    /** 같은 호출을 알아보는 키다. 지금 위임 키와 같은 값에서 만든다(ADR-032 「{@code delegation_key}」). 계획 만들기도 같은 키를 쓴다. */
+    public static String keyOf(McpCaller caller) {
         return "tool:" + DelegationKey.of(caller.originExecution().profileName(), caller.context().rootSessionId(),
             caller.context().sessionId(), caller.context().toolCallId()).value();
     }
