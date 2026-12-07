@@ -29,6 +29,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -244,20 +245,31 @@ class ArtifactVaultListTest {
 
 
     @Test
-    @DisplayName("요청에 번호가 100개 넘게 있어도 서로 다른 번호가 100개면 한 번씩 처리한다")
+    @DisplayName("번호를 1000개 보내도 서로 다른 번호가 100개면 한 번씩 처리한다")
     void countsDistinctBulkDeleteIds() throws Exception {
         Long id = keep(budget, "own.txt", text("지울 파일"), null, null).item().id();
         List<Long> distinct = new ArrayList<>();
         distinct.add(id);
         LongStream.range(Long.MAX_VALUE - 99, Long.MAX_VALUE).boxed().forEach(distinct::add);
         List<Long> requested = new ArrayList<>(distinct);
-        requested.add(id);
+        requested.addAll(Collections.nCopies(900, id));
 
         JsonNode result = bulkDelete(dad, requested);
 
         assertThat(numbers(result.get("deleted"))).containsExactlyElementsOf(distinct);
         assertThat(numbers(result.get("failed"))).isEmpty();
         assertThat(ids(list(dad, ""))).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("같은 번호만 담아도 배열이 1000개를 넘으면 파일을 지우지 않는다")
+    void rejectsOversizedBulkDeleteArray() throws Exception {
+        Long id = keep(budget, "own.txt", text("남길 파일"), null, null).item().id();
+        List<Long> requested = Collections.nCopies(1001, id);
+
+        assertInvalidBulkDelete(dad, json.writeValueAsString(Map.of("ids", requested)));
+        assertThat(ids(list(dad, ""))).containsExactly(id);
     }
 
 

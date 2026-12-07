@@ -12,6 +12,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -27,8 +28,8 @@ public final class ArtifactVaultDtos {
     public record VaultRequest(@NotNull UUID conversationId, @NotBlank String path) {
     }
 
-    /** 지울 보관본 번호다. 개수는 중복을 빼고 센다. */
-    public record VaultBulkDeleteRequest(@NotNull List<@NotNull JsonNode> ids) {
+    /** 지울 보관본 번호다. 배열은 1000개까지 받고, 지울 번호는 중복을 빼고 센다. */
+    public record VaultBulkDeleteRequest(@NotNull @Size(max = 1000) List<@NotNull JsonNode> ids) {
 
         List<Long> validatedIds() {
             return ids.stream().map(VaultBulkDeleteRequest::validateId).toList();
