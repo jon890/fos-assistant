@@ -416,12 +416,12 @@ stateDiagram-v2
 
 | 때 | 하는 일 |
 | --- | --- |
-| 같은 대화에서 다른 turn 트리의 실행이 같은 사이트를 쓰기 시작한다. 브라우저 탭 열기와 읽기(`McpBrowserTabTools`), 사용자 브라우저를 쓰는 플러그인 호출의 판정(`ConnectorPolicyService` 가 부르는 `BrowserTurnRequests`), 맡기기(`agent_delegate`, `agent_delegate_steps`)다 | 비서 turn 이 띄운 열린 로그인 카드 가운데 사이트 키가 같은 것을 `MOVED_ON` 으로 닫고, 로그인 기록을 끝내 로그인 탭과 잠금을 놓고, 차례 줄을 다시 본다(`connector.handoff.MovedOnLogins`, 포트 `mcp.application.port.EarlierLoginCards`). 이어 가는 turn 은 열지 않는다 |
+| 같은 대화에서 다른 turn 트리의 실행이 같은 사이트를 쓰기 시작한다. 브라우저 탭 열기와 읽기(`McpBrowserTabTools`. 읽기, 사진, 조작, 누르기는 차례를 청하기 전에 앞 카드가 남긴 탭 번호와 같은지만 보고, 읽은 뒤 사이트로 한 번 더 본다), 사용자 브라우저를 쓰는 플러그인 호출의 판정(`ConnectorPolicyService` 가 부르는 `BrowserTurnRequests`), 맡기기(`agent_delegate`, `agent_delegate_steps`)다 | 비서 turn 이 띄운 열린 로그인 카드 가운데 사이트 키가 같은 것을 `MOVED_ON` 으로 닫고, 로그인 기록을 끝내 로그인 탭과 잠금을 놓고, 차례 줄을 다시 본다(`connector.handoff.MovedOnLogins`, 포트 `mcp.application.port.EarlierLoginCards`). 이어 가는 turn 은 열지 않는다 |
 | 탭이 닫힌 로그인 카드의 "다 했어요"(`HandoffButtons`) | 서버가 로그인 마침을 확인했으면(`CardLoginFinish.loggedIn`) 탭이 없어도 지금 "다 했어요" 처럼 이어 간다. 비서 turn 의 카드이고 카드를 띄운 뒤 주인이 대화에 메시지를 보냈으면 알림 줄 없이 `MOVED_ON` 으로 닫고 `ALREADY_CLOSED` 를 답한다. 둘 다 아니면 지금처럼 `UNAVAILABLE` 이다 |
 
 사이트 키는 로그인 화면의 등록 도메인(`LoginSites.site`)이다. 카드의 사이트는 사이트 연결 카드면 인자의 사이트, 에이전트 브라우저 도구의 카드면 카드 로그인 기록의 사이트나 남긴 탭의 지금 주소, 플러그인 카드면 그 플러그인 선언의 `owner_browser_login_url` 에서 읽는다. 맡기기는 맡을 에이전트에 붙은 플러그인의 `owner_browser_login_url` 로 사이트를 정한다. 사이트 이름이나 사이트 목록으로 나누지 않는다.
 
-닫지 않는 카드도 정한다. 하위 작업이 띄운 카드는 그 하위 작업이 같은 줄 안에서 로그인을 기다리므로 닫지 않는다. 카드를 띄운 turn 트리가 아직 돌거나 같은 트리의 실행이 쓰면 닫지 않는다. 뒤 turn 이 같은 사이트의 로그인 화면을 만나면 앞 카드를 이어받지 않고 그 turn 의 카드를 새로 띄운다. 읽기 도구는 로그인 신호를 보기 전에 앞 카드를 닫는다.
+닫지 않는 카드도 정한다. 하위 작업이 띄운 카드는 그 하위 작업이 같은 줄 안에서 로그인을 기다리므로 닫지 않는다. 승인한 주문서 채우기가 로그인에서 멈춘 줄(`WAITING`)은 닫히면 그 승인이 "다 했어요" 없이 이어 가므로 닫지 않는다. 닫을 때 남긴 탭은 뒤 turn 이 읽고 있을 수 있어 닫지 않고, 로그인 탭과 잠금만 로그인 기록을 끝내며 놓는다. 카드를 띄운 turn 트리가 아직 돌거나 같은 트리의 실행이 쓰면 닫지 않는다. 뒤 turn 이 같은 사이트의 로그인 화면을 만나면 앞 카드를 이어받지 않고 그 turn 의 카드를 새로 띄운다. 읽기 도구는 로그인 신호를 보기 전에 앞 카드를 닫는다.
 
 `MOVED_ON` 은 실패가 아니다. 맡긴 일 카드의 끝 상태는 카드를 낸 turn 의 상태가 정하고, 뒤 turn 을 그 카드에 묶지 않는다.
 

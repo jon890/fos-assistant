@@ -17,6 +17,7 @@ import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
@@ -80,7 +81,7 @@ class MovedOnLoginsTest {
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, tab, Instant.parse("2026-12-07T05:19:04Z")));
         when(executions.findById(originId)).thenReturn(Optional.of(origin));
         when(handoffs.findOpen(CONVERSATION, USER)).thenReturn(List.of(action));
-        when(closer.close(action, true, HandoffOutcome.MOVED_ON)).thenReturn(true);
+        when(closer.close(action, false, HandoffOutcome.MOVED_ON)).thenReturn(true);
         return action;
     }
 
@@ -100,7 +101,7 @@ class MovedOnLoginsTest {
 
         moved.siteUsed(later, "https://shopping.naver.com/home");
 
-        verify(closer).close(action, true, HandoffOutcome.MOVED_ON);
+        verify(closer).close(action, false, HandoffOutcome.MOVED_ON);
         verify(loginFinish).release(action.publicId(), false);
         verify(turns).refresh(USER);
         verify(tabs, never()).url(anyLong(), any(), any());
@@ -116,7 +117,7 @@ class MovedOnLoginsTest {
 
         moved.siteUsed(later, "www.naver.com");
 
-        verify(closer).close(action, true, HandoffOutcome.MOVED_ON);
+        verify(closer).close(action, false, HandoffOutcome.MOVED_ON);
     }
 
 
@@ -128,7 +129,7 @@ class MovedOnLoginsTest {
 
         moved.siteUsed(later, "https://www.naver.com/");
 
-        verify(closer).close(action, true, HandoffOutcome.MOVED_ON);
+        verify(closer).close(action, false, HandoffOutcome.MOVED_ON);
     }
 
 
@@ -149,7 +150,7 @@ class MovedOnLoginsTest {
 
         moved.delegating(later, List.of("shopper"));
 
-        verify(closer).close(action, true, HandoffOutcome.MOVED_ON);
+        verify(closer).close(action, false, HandoffOutcome.MOVED_ON);
     }
 
 
@@ -170,6 +171,36 @@ class MovedOnLoginsTest {
 
         verify(closer, never()).close(any(), anyBoolean(), any());
         verify(turns, never()).refresh(anyLong());
+    }
+
+
+    @Test
+    @DisplayName("승인한 주문서 채우기가 로그인에서 멈춘 줄은 닫으면 「다 했어요」 없이 승인이 이어 가므로 같은 사이트여도 닫지 않는다")
+    void keepsWaitingApproval() {
+        ConnectorAction action = card("naver-shopping", execution(100L, null), "T1");
+        pluginDeclares("naver-shopping", NAVER_LOGIN);
+        when(action.status()).thenReturn(ActionStatus.WAITING);
+
+        moved.siteUsed(later, "https://www.naver.com/");
+        moved.tabUsed(later, "T1");
+
+        verify(closer, never()).close(any(), anyBoolean(), any());
+    }
+
+
+    @Test
+    @DisplayName("뒤 turn 이 앞 카드가 남긴 탭을 다시 쓰면 사이트를 읽지 않고 탭 번호로 그 카드를 닫는다")
+    void closesByLeftTab() {
+        ConnectorAction action = card(ControlPlaneActions.CONNECTOR_ID, execution(100L, null), "T1");
+
+        moved.tabUsed(later, "T2");
+        verify(closer, never()).close(any(), anyBoolean(), any());
+
+        moved.tabUsed(later, "T1");
+
+        verify(closer).close(action, false, HandoffOutcome.MOVED_ON);
+        verify(turns).refresh(USER);
+        verify(tabs, never()).url(anyLong(), any(), any());
     }
 
 

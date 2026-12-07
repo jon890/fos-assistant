@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -67,6 +69,19 @@ public class MovedOnLogins implements EarlierLoginCards {
 
 
     @Override
+    public void tabUsed(AgentExecution caller, String tabId) {
+        try {
+            if (tabId == null || tabId.isBlank()) {
+                return;
+            }
+            close(caller, action -> tabId.equals(action.handoff().tab()));
+        } catch (RuntimeException ex) {
+            log.warn("남긴 탭을 다시 쓰기 전에 대화가 넘어간 로그인 카드를 닫지 못했다 kind={}", ex.getClass().getSimpleName());
+        }
+    }
+
+
+    @Override
     public void delegating(AgentExecution caller, Collection<String> agentCodes) {
         try {
             if (caller == null || caller.conversationId() == null || agentCodes.isEmpty()) {
@@ -90,16 +105,28 @@ public class MovedOnLogins implements EarlierLoginCards {
     }
 
 
-    /** 그 사이트들 가운데 하나인 앞 turn 의 열린 로그인 카드를 닫고, 닫았으면 로그인 기록과 브라우저 차례를 바로 놓는다. */
+    /** 그 사이트들 가운데 하나인 앞 turn 의 열린 로그인 카드를 닫는다. */
     private void close(AgentExecution caller, Set<String> sites) {
-        if (sites.isEmpty() || caller == null || caller.conversationId() == null) {
+        if (!sites.isEmpty()) {
+            close(caller, action -> siteOf(action).filter(sites::contains).isPresent());
+        }
+    }
+
+
+    /**
+     * 앞 turn 의 열린 로그인 카드 가운데 {@code same} 인 것을 닫고, 닫았으면 로그인 기록과 브라우저 차례를 바로 놓는다. 승인한 주문서 채우기가 로그인에서 멈춘 줄
+     * ({@code WAITING})은 닫으면 그 승인이 「다 했어요」 없이 이어 가므로 닫지 않는다. 남긴 탭은 뒤 turn 이 읽고 있을 수 있어 닫지 않는다. 로그인 탭과 잠금은
+     * 로그인 기록을 끝내며 놓는다.
+     */
+    private void close(AgentExecution caller, Predicate<ConnectorAction> same) {
+        if (caller == null || caller.conversationId() == null) {
             return;
         }
         List<ConnectorAction> closed = handoffs.findOpen(caller.conversationId(), caller.userId()).stream()
-            .filter(action -> action.handoff().need() == HandoffNeed.LOGIN)
+            .filter(action -> action.handoff().need() == HandoffNeed.LOGIN && action.status() != ActionStatus.WAITING)
             .filter(action -> earlierTurn(caller, action))
-            .filter(action -> siteOf(action).filter(sites::contains).isPresent())
-            .filter(action -> closer.close(action, true, HandoffOutcome.MOVED_ON))
+            .filter(same)
+            .filter(action -> closer.close(action, false, HandoffOutcome.MOVED_ON))
             .toList();
         if (closed.isEmpty()) {
             return;

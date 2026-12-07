@@ -18,6 +18,7 @@ import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
@@ -60,7 +61,7 @@ class HandoffButtonsLoginTabTest {
         ConnectorAction action = mock(ConnectorAction.class);
         when(action.userId()).thenReturn(7L);
         when(action.conversationId()).thenReturn(40L);
-        when(action.originExecutionId()).thenReturn(5789L);
+        when(action.originExecutionId()).thenReturn(501L);
         when(action.connectorId()).thenReturn(ControlPlaneActions.CONNECTOR_ID);
         when(action.toolName()).thenReturn(ControlPlaneActions.BROWSER_LOGIN);
         when(action.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN));
@@ -70,7 +71,7 @@ class HandoffButtonsLoginTabTest {
         when(siteNames.of(action)).thenReturn("네이버");
         when(handoffs.close(any(ConnectorAction.class), eq(false), any())).thenReturn(true);
         // 비서 turn 의 카드다. 모의 객체의 기본값 0 은 하위 작업 번호로 읽힌다
-        when(subtaskExecutions.findSubtaskId(5789L)).thenReturn(null);
+        when(subtaskExecutions.findSubtaskId(501L)).thenReturn(null);
         return id;
     }
 
@@ -105,10 +106,23 @@ class HandoffButtonsLoginTabTest {
 
 
     @Test
+    @DisplayName("승인한 주문서 채우기가 로그인에서 멈춘 줄은 대화가 넘어가도 닫으면 승인이 이어 가므로 지금처럼 이어 갈 수 없다고 닫는다")
+    void waitingApprovalKeepsUnavailable() {
+        UUID id = goneLoginCard();
+        when(repository.findByPublicId(id).orElseThrow().status()).thenReturn(ActionStatus.WAITING);
+        when(messages.existsByConversationIdAndRoleAndSenderUserIdAndCreatedAtAfter(40L, MessageRole.USER, 7L, AT)).thenReturn(true);
+
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.UNAVAILABLE);
+
+        verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.MOVED_ON));
+    }
+
+
+    @Test
     @DisplayName("하위 작업의 로그인 카드는 대화가 넘어가도 같은 줄의 일이라 지금처럼 이어 갈 수 없다고 닫는다")
     void subtaskCardKeepsUnavailable() {
         UUID id = goneLoginCard();
-        when(subtaskExecutions.findSubtaskId(5789L)).thenReturn(95L);
+        when(subtaskExecutions.findSubtaskId(501L)).thenReturn(95L);
         when(messages.existsByConversationIdAndRoleAndSenderUserIdAndCreatedAtAfter(40L, MessageRole.USER, 7L, AT)).thenReturn(true);
 
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.UNAVAILABLE);

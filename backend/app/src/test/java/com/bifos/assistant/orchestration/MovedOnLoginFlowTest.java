@@ -12,6 +12,9 @@ import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
@@ -31,8 +34,8 @@ import org.springframework.beans.factory.annotation.Autowired;
  * 비서 turn 의 로그인 카드를 두고 사람이 대화로 넘어간 뒤의 흐름을 실제 DB 와 브라우저 차례 줄로 본다(docs/features/agent/multi-task-card/design.md 의
  * 「대화가 넘어간 로그인 카드」).
  *
- * <p>운영에서 네이버 쇼핑 주문을 맡겼을 때, 첫 turn 의 로그인 카드가 열린 채 남아 브라우저 차례를 쥐었고, 나중에 그 카드의 「다 했어요」 는 탭이 닫혀 실패로
- * 남았다. 이 검사는 그 두 결함을 재현한다.
+ * <p>앞 turn 의 로그인 카드가 열린 채 남아 브라우저 차례를 쥐는 결함과, 탭이 닫힌 그 카드의 「다 했어요」 가 실패로 남는 결함을 재현한다. 운영에서는
+ * 「다 했어요」 가 사람의 다음 메시지보다 먼저 와 대화가 넘어간 갈래를 타지 않았다. 이 검사는 메시지가 먼저인 순서만 본다.
  */
 @BackendIntegrationTest
 @OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation.max-running-subtasks=3"})
@@ -52,6 +55,9 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
 
     @Autowired
     HandoffButtons buttons;
+
+    @Autowired
+    McpBrowserTabTools tabTools;
 
 
     @Test
@@ -86,6 +92,29 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("뒤 turn 이 앞 카드가 남긴 탭을 읽기 도구로 다시 읽으면, 차례를 청하기 전에 그 카드를 닫아 차례를 놓는다")
+    void readToolOnLeftTabClosesEarlierCard() {
+        AgentExecution earlier = originTurn();
+        UUID card = insertLogin(earlier, "naver.com", "LOGIN-TAB", Instant.now());
+        String earlierKey = BrowserTurnKeys.of(earlier);
+        assertThat(requests.refusal(earlier)).isEmpty();
+        turns.refresh(dad.id());
+        assertThat(holders.state(dad.id(), earlierKey)).isEqualTo(HolderState.LOGIN);
+        AgentExecution later = originTurn();
+        McpCaller caller = new McpCaller(dad, later, new McpCallContext("root-" + later.id(), "session-" + later.id(), "call_1"));
+
+        tabTools.read(caller, "OTHER-TAB");
+        assertThat(outcomeOf(card)).as("다른 탭은 사이트를 모르므로 닫지 않는다").isNull();
+
+        tabTools.read(caller, "LOGIN-TAB");
+
+        assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
+        assertThat(holders.state(dad.id(), earlierKey)).isEqualTo(HolderState.GONE);
+        assertThat(turns.ahead(dad.id(), earlierKey)).as("앞 turn 열쇠가 차례를 놓았다").isEmpty();
+    }
+
+
+    @Test
     @DisplayName("하위 작업이 띄운 로그인 카드는 뒤 turn 이 같은 사이트를 써도 닫지 않는다")
     void subtaskLoginCardStays() {
         AgentExecution origin = originTurn();
@@ -111,7 +140,7 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
         UUID movedOn = insertLogin(first, "naver.com", "TAB-GONE", Instant.now().minusSeconds(120));
         UUID waiting = insertLogin(first, "example.com", "TAB-GONE-2", Instant.now().plusSeconds(60));
         // 카드를 띄운 뒤 사람이 대화에 다음 메시지를 보냈다
-        messages.save(ChatMessage.fromUser(first.conversationId(), dad.id(), "이미 로그인 완료되어있다니깐", Instant.now()));
+        messages.save(ChatMessage.fromUser(first.conversationId(), dad.id(), "로그인은 이미 했어요", Instant.now()));
         long notices = notices(first.conversationId());
 
         HandoffCloseResult closed = buttons.close(dad, first.conversationId(), movedOn, HandoffCloseOutcome.DONE);

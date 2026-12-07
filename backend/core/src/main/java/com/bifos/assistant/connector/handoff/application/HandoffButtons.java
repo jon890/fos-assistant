@@ -8,6 +8,7 @@ import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
@@ -133,7 +134,7 @@ public class HandoffButtons {
             loginTabGone = false;
         }
         Long subtaskId = subtaskExecutions.findSubtaskId(action.originExecutionId());
-        if (loginTabGone && subtaskId == null && movedOn(user, action)) {
+        if (loginTabGone && subtaskId == null && action.status() != ActionStatus.WAITING && movedOn(user, action)) {
             // 탭은 없지만 사람이 이미 다음 메시지로 넘어갔다. 실패로 남기지 않고, 옛 답을 이어 가 같은 일을 다시 하지도 않는다
             handoffs.close(action, false, HandoffOutcome.MOVED_ON);
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);

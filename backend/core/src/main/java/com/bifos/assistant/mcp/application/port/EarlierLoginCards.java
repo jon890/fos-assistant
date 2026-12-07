@@ -20,6 +20,13 @@ public interface EarlierLoginCards {
     void siteUsed(AgentExecution caller, String address);
 
 
+    /**
+     * 그 실행이 그 탭을 다시 쓰려 한다. 그 탭이 다른 turn 트리의 비서 실행이 띄운 열린 로그인 카드가 남긴 탭이면 그 카드를 닫는다. 사이트를 읽으려고 CDP 를
+     * 부르지 않고 탭 번호만 맞춘다. 차례를 청하기 전에 부른다.
+     */
+    void tabUsed(AgentExecution caller, String tabId);
+
+
     /** 그 실행이 그 에이전트들에게 일을 맡긴다. 맡을 에이전트에 붙은 플러그인이 선언한 로그인 주소의 사이트마다 {@link #siteUsed} 와 같다. */
     void delegating(AgentExecution caller, Collection<String> agentCodes);
 }

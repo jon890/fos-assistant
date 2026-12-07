@@ -134,6 +134,7 @@ public class McpBrowserTabTools {
 
     /** 그 탭의 보이는 글과 누를 수 있는 요소를 읽는다. 화면을 바꾸지 않고 카드를 띄우지 않는다. */
     public Map<String, Object> read(McpCaller caller, String tabId) {
+        earlierLogins.tabUsed(caller.originExecution(), tabId); // 앞 turn 로그인 카드가 남긴 탭이면 차례를 청하기 전에 그 카드를 닫는다
         Optional<Map<String, Object>> off = ready(caller);
         if (off.isPresent()) {
             return off.get();
@@ -158,6 +159,7 @@ public class McpBrowserTabTools {
 
     /** 그 탭의 보이는 영역을 찍어 그림 조각으로 돌려준다(「PR4 화면 사진」). 카드를 띄우지 않는다. 사진은 저장하지 않는다. */
     public Map<String, Object> screenshot(McpCaller caller, String tabId) {
+        earlierLogins.tabUsed(caller.originExecution(), tabId); // 앞 turn 로그인 카드가 남긴 탭이면 차례를 청하기 전에 그 카드를 닫는다
         Optional<Map<String, Object>> off = ready(caller);
         if (off.isPresent()) {
             return off.get();
@@ -186,6 +188,7 @@ public class McpBrowserTabTools {
 
 
     public Map<String, Object> act(McpCaller caller, String tabId, List<PageStep> steps, boolean handoff) {
+        earlierLogins.tabUsed(caller.originExecution(), tabId); // 앞 turn 로그인 카드가 남긴 탭이면 차례를 청하기 전에 그 카드를 닫는다
         if (access.writeBlocked(caller)) {
             return McpToolService.jsonFailure(Map.of("status", "read_only_run", "message", "이 실행은 화면을 조작할 수 없다. 필요한 조작은 제안으로 남긴다."),
                 ToolFailureText.askUser("read_only_run"));
@@ -270,6 +273,7 @@ public class McpBrowserTabTools {
 
     /** 읽기용 링크와 펼치기 단추만 카드 없이 조작한다. 쓰기가 필요하면 화면 조작 도구를 안내한다. */
     public Map<String, Object> click(McpCaller caller, String tabId, String ref) {
+        earlierLogins.tabUsed(caller.originExecution(), tabId); // 앞 turn 로그인 카드가 남긴 탭이면 차례를 청하기 전에 그 카드를 닫는다
         Optional<Map<String, Object>> off = ready(caller);
         if (off.isPresent()) {
             return off.get();
