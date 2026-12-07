@@ -34,7 +34,7 @@
 | `PendingMessages`, `PendingMessageStore` | 글마다 판단 칸, 이번에 보낼 글 묶음(멈춘 줄에서 먼저 보낼 글) |
 | `ChatTurnRouting.saveQuestion`, `ChatService.runPendingMessages` | 이번에 보낼 글 묶음만으로 질문 행과 입력을 만든다. 판단 한 줄이 있는 글 조각을 `sent_parts` 에 적는다 |
 | `NextTurnDispatcher` | 지금처럼 다음 차례를 여는 하나뿐인 자리다. 판단 중이거나 멈추는 중인 글이 있으면 대기 글의 차례를 붙잡는다 |
-| `chat/turn` 의 포트(새) `OpenWorksSource` | 이 대화의 끝나지 않은 맡긴 일 목록과 그 일 하나 그만두기. `connector.handoff` 가 `DelegatedTaskCards`, `DelegatedTaskStop`, `SubtaskScheduler.stopWork` 로 구현한다. 답을 기다리는 질문은 지금처럼 `WaitingAsksSource`(`orchestration` 의 `DelegatedAsks`)가 준다 |
+| `chat/turn` 의 포트(새) `OpenWorksSource` | 이 대화의 끝나지 않은 맡긴 일 목록과 그 일 하나 그만두기. `connector.handoff` 가 `DelegatedTaskCards`, `DelegatedTaskStop`, `SubtaskScheduler.stopWork` 로 구현한다. `connector/handoff/application` 이 클래스 상한(30)에 닿아 있어 그만두기를 맡은 `DelegatedTaskStop` 이 포트를 구현한다. 답을 기다리는 질문은 지금처럼 `WaitingAsksSource`(`orchestration` 의 `DelegatedAsks`)가 준다 |
 | 판정 profile 준비 | 대시보드 plugin 의 profile 생성 감싸기에 판정 틀을 더하고, Control Plane 이 처음 쓸 때 만든다. 아래 "판정 profile" |
 | 화면(화면 PR) | `queued-bubbles.ts` 의 대기 말풍선 상태 글, `steer-status.tsx` 의 글, 행 말풍선의 조각 한 줄, "지금 반영" 단추, 관리자 실행 트리의 판단 줄 |
 
@@ -135,7 +135,7 @@
 | --- | --- |
 | profile | 판정 전용 profile(아래 "판정 profile"). 에이전트 profile 이 아니다 |
 | 실행 줄 | 대화 주인의 줄이다. `agent_id` 와 `conversation_id` 는 비우고, 부모와 루트는 그 글의 `judgedExecutionId` 다. 그래서 실행 트리에서 그 turn 의 자식으로 보이고 사용량은 그 사용자에게 센다(스펙 DECISION21). `conversation_id` 를 비우는 것은 재시작 정리와 대화 turn 을 읽는 질의가 이 줄을 turn 으로 읽지 않게 하려는 것이다 |
-| 에이전트 없이 도는 길 | 지금 `ExecutionRecorder.startDetached`, `ModelTierService.detachedChoice`, `requireRunnable`, `LoginJudgePurge.purgeNow` 는 모두 `Agent` 를 받는다. 판정 profile 의 실행 대상(`RuntimeTarget`)과 그룹의 모델 칸으로 도는 길을 더한다. 정리 작업(`LoginJudgePurge` 의 훑기)은 에이전트가 없는 판단 줄을 그 줄의 profile 이름으로 지운다. 지금처럼 에이전트를 찾지 못한 줄로 세고 넘어가면 사용자 글이 판정 profile 의 session 기록에 남는다 |
+| 에이전트 없이 도는 길 | 지금 `ExecutionRecorder.startDetached`, `ModelTierService.detachedChoice`, `requireRunnable`, `LoginJudgePurge.purgeNow` 는 모두 `Agent` 를 받는다. 판정 profile 의 실행 대상(`RuntimeTarget`)과 그룹의 모델 칸으로 도는 길을 더한다. 정리 작업(`LoginJudgePurge` 의 훑기)은 에이전트가 없는 판단 줄을 그 줄의 profile 이름으로 지운다. 지금처럼 에이전트를 찾지 못한 줄로 세고 넘어가면 사용자 글이 판정 profile 의 session 기록에 남는다. 구현(서버 PR)은 깊이 퍼진 `Agent` 인자를 바꾸지 않고, 판정 profile 을 가리키는 저장하지 않은 `Agent` 값(`JudgeProfiles.judgeAgent`, 번호 없음, 그룹 공유, 구독 비용)으로 모델 칸, 실행 기록, 비용 계산의 기존 길을 탄다. 번호가 없어 `agent_id` 가 빈다. 상한은 런타임의 기다림(20초)을 감싸 `judge-timeout` 으로 끊는다 |
 | 실행 한도 | 사용자 실행 한도(`UserExecutionLimiter`)를 거치지 않는다(스펙 DECISION21). 한도가 도는 실행을 세는 `AgentExecutionRepository.countRunningOutsideTurns` 는 turn 루트가 아닌 `RUNNING` 줄을 모두 세므로, 판단 줄이 도는 몇 초 동안 다른 실행이 `USER_BUSY` 로 거절될 수 있다. 그 질의에서 "판단 표시가 있고 `agent_id` 가 빈 줄" 을 뺀다. `login_judge` 는 `AgentExecution` 엔티티에 없는 칸(읽기 전용 `LoginJudgeMark` 만 매핑)이라 지금 JPQL 질의에 조건을 더할 수 없고, `LoginJudgeMark` 를 쓰는 하위 질의나 네이티브 질의가 필요하다. 로그인 판단 줄은 판단 표시가 있어도 에이전트가 있어 지금처럼 센다(로그인 판단은 한도 안에서 센다). 이 구분을 질의 테스트로 지킨다 |
 | 도구 | 판정 profile 에 도구가 없다. 그래도 실행 줄에 판단 실행 표시(`login_judge` 칸)를 Hermes 에 보내기 전에 적어 도구 판정이 거절하게 한다. 칸 뜻을 "Control Plane 이 부르는 판단 실행" 으로 넓히고 이름은 그대로 둔다 |
 | 모델 | 설정 `assistant.chat.mid-turn.judge-tier`(기본 `INSTANT`)의 칸. 그룹이 그 칸을 비워 두면 대화 없는 실행의 차례다 |

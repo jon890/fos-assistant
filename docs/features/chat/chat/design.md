@@ -2,6 +2,8 @@
 
 스펙: [`spec.md`](spec.md)(확인 2026-11-16). 결정과 근거는 [ADR-20261116 / run-steer](../../../adr/ADR-20261116-run-steer.md) 가 갖는다.
 
+2026-12-07: 설정(`assistant.chat.steer.enabled` 는 지우고 `assistant.chat.mid-turn.enabled` 하나로 합침), 끼우는 조건(판단을 거친 글만, 대기 줄이 비었는지 보지 않음), 말풍선 상태 글은 [답 중 글의 의도 판단 설계](../mid-turn-message/design.md) 가 대체한다. 넣은 뒤의 정리 규칙은 이 설계 그대로다.
+
 ## 요구사항 연결
 
 | ID | 해결 방법 |
