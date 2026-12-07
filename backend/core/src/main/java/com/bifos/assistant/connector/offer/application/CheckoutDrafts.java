@@ -285,8 +285,8 @@ class CheckoutDrafts {
         } else if (request.pointsMode() != null || request.cardId() != null) {
             throw new ApiException(ErrorCode.PRODUCT_OFFER_INVALID_CHOICE, "purchase choice unavailable");
         }
-        var action = evidence != null ? payments.approved(binding, origin, paymentTool, draft.expiry(), evidence)
-            : payments.ended(binding, origin, paymentTool, draft.expiry(),
+        var action = evidence != null ? payments.approved(binding, origin, paymentTool, offer.id(), draft.expiry(), evidence)
+            : payments.ended(binding, origin, paymentTool, offer.id(), draft.expiry(),
                 request.decision() == PurchaseApprovalDecision.Decision.MANUAL ? draft.sheet().tab() : null);
         offer.attach(action.id());
         seal(offer, draft.end());

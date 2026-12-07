@@ -83,12 +83,12 @@ public class PurchasePaymentExecutions {
 
     /** 사용자와 카드 행을 잠근 승인 트랜잭션에서만 부른다. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public ConnectorAction approved(ConnectorBinding binding, AgentExecution origin, String tool, Instant expiresAt,
+    public ConnectorAction approved(ConnectorBinding binding, AgentExecution origin, String tool, Long productOfferId, Instant expiresAt,
         PurchasePaymentEvidence approved) {
         financial.requireOpen();
         String raw = JSON.writeValueAsString(approved);
         Instant now = clock.instant();
-        var action = action(binding, origin, tool, expiresAt, digest.of("args_json", "{}"), now);
+        var action = action(binding, origin, tool, productOfferId, expiresAt, digest.of("args_json", "{}"), now);
         gate.requireAvailable(action);
         bodies.sealArgs(action, "{}");
         var row = ConnectorExecutionSnapshot.capture(action, binding, "CREATE", "[]", raw, SUMMARY, "{}", cipher, now, digest);
@@ -106,9 +106,9 @@ public class PurchasePaymentExecutions {
 
     /** 직접 결제나 중단은 사용자에게 보일 결과만 남긴다. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public ConnectorAction ended(ConnectorBinding binding, AgentExecution origin, String tool, Instant expiresAt, String manualTab) {
+    public ConnectorAction ended(ConnectorBinding binding, AgentExecution origin, String tool, Long productOfferId, Instant expiresAt, String manualTab) {
         Instant now = clock.instant();
-        var action = action(binding, origin, tool, expiresAt, Sha256.hex("{}"), now);
+        var action = action(binding, origin, tool, productOfferId, expiresAt, Sha256.hex("{}"), now);
         action.beginExecution(now);
         if (manualTab == null) {
             bodies.fail(action, "purchase_stopped", "주문을 그만뒀어요.", now);
@@ -138,12 +138,13 @@ public class PurchasePaymentExecutions {
     }
 
 
-    private ConnectorAction action(ConnectorBinding binding, AgentExecution origin, String tool, Instant expiresAt, String hash, Instant now) {
+    private ConnectorAction action(ConnectorBinding binding, AgentExecution origin, String tool, Long productOfferId, Instant expiresAt,
+        String hash, Instant now) {
         var action = ConnectorAction.decided(binding.connection(), binding.agent().id(), origin,
             HermesToolName.of(binding.mcpServer(), tool), tool, new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null,
                 ToolRisk.PURCHASE, ToolApproval.ALWAYS),
             false, Sha256.hex(UUID.randomUUID().toString()), hash, now);
-        action.awaitApproval(expiresAt);
+        action.awaitPurchaseApproval(productOfferId, expiresAt);
         return actions.saveAndFlush(action);
     }
 

@@ -34,7 +34,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 사 달라고 맡긴 플러그인 구매 일의 사실을 읽는다. 판정은 하지 않는다(docs/features/memory/task-knowledge/design.md 의 「구매 일 판정(PR1)」).
  *
  * <p>일 하나는 판매처를 고른 상품 카드({@code CHOSEN})나, 어느 카드에서도 열리지 않은 위험도 {@code PURCHASE} 승인 줄이다. 새 주문서 준비가
- * 앞 줄을 대신해 닫은 줄({@code replaced})은 같은 일의 다시 준비라 일로 세지 않는다. 플러그인 이름을 모른다.
+ * 앞 줄을 대신해 닫은 줄({@code replaced})은 같은 일의 다시 준비라 일로 세지 않는다. 최종 승인 뒤 금액이 바뀌어 다시 승인하는 시도도
+ * 원래 상품 카드의 구매 일에 속한다. 플러그인 이름을 모른다.
  *
  * <p>트랜잭션을 열지 않는다. 저장소 호출마다 자기 읽기 트랜잭션으로 돈다. 상품 주소를 열지 못한 예외가 감싼 트랜잭션을 롤백 전용으로
  * 만들지 않게 한다.
@@ -65,6 +66,7 @@ public class PurchaseTaskFacts {
         Map<Long, ConnectorAction> byId = purchases.stream().collect(Collectors.toMap(ConnectorAction::id, Function.identity()));
         Set<Long> fromCards = new HashSet<>();
         if (!purchases.isEmpty()) {
+            purchases.stream().filter(action -> action.productOfferId() != null).map(ConnectorAction::id).forEach(fromCards::add);
             offers.findByActionIdIn(byId.keySet()).forEach(offer -> fromCards.add(offer.actionId()));
         }
         List<PurchaseTask> tasks = new ArrayList<>();

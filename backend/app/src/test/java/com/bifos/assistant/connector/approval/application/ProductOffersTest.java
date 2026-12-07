@@ -805,6 +805,39 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("금액 변경으로 다시 승인한 주문은 이전 시도의 실패 기록을 보존하고 완료된 구매 한 건으로 집계한다")
+    void countsReapprovedPurchaseOnce() throws Exception {
+        var ready = prepareFinalPurchase();
+        doAnswer(invocation -> CallResult.success(JSON.readTree("""
+            {"status":"CHANGED","orderTotalKrw":18901,"chargeKrw":15901}
+            """))).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+
+        var first = approveAndWait(ready);
+        var revised = onlyCard();
+        assertThat(purchaseTasks.startedSince(now.minusSeconds(1), false))
+            .filteredOn(task -> task.conversationId().equals(conversationId()))
+            .singleElement().satisfies(task -> assertThat(task.actionId()).isNull());
+
+        doAnswer(invocation -> {
+            consumePayment(invocation.getArgument(3));
+            return CallResult.success(JSON.readTree("""
+                {"status":"CONFIRMED","document":"DOC1","checkoutRef":"DRAFT1","orderRef":"ORDER1"}
+                """));
+        }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+        var confirmed = approveAndWait(revised);
+
+        assertThat(first.productOfferId()).isNotNull().isEqualTo(confirmed.productOfferId());
+        assertThat(actions.findByPublicId(first.publicId()).orElseThrow().errorCode()).isEqualTo("purchase_amount_changed");
+        assertThat(purchaseTasks.startedSince(now.minusSeconds(1), false))
+            .filteredOn(task -> task.conversationId().equals(conversationId()))
+            .singleElement().satisfies(task -> {
+                assertThat(task.actionId()).isEqualTo(confirmed.id());
+                assertThat(task.status()).isEqualTo("PURCHASE_CONFIRMED");
+            });
+    }
+
+
+    @Test
     @DisplayName("결제 권한을 소비한 뒤 실행 응답이 끊기면 결과 불명으로 남기고 재요청으로 다시 제출하지 않는다")
     void doesNotResubmitWhenResponseIsLost() throws Exception {
         var ready = prepareFinalPurchase();
