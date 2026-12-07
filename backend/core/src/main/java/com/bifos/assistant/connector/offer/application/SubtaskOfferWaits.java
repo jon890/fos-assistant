@@ -2,10 +2,13 @@ package com.bifos.assistant.connector.offer.application;
 
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
+import com.bifos.assistant.connector.offer.application.dto.OfferWaitLine;
+import com.bifos.assistant.connector.offer.application.dto.OfferWaitState;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.OfferPicker;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
+import com.bifos.assistant.connector.offer.infra.SubtaskOfferRow;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.text.NumberFormat;
 import java.time.Clock;
@@ -18,7 +21,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -53,7 +55,7 @@ public class SubtaskOfferWaits {
 
     /** 그 하위 작업의 카드 기다림이다. */
     @Transactional(readOnly = true)
-    public State of(Long subtaskId, Instant since) {
+    public OfferWaitState of(Long subtaskId, Instant since) {
         Instant now = clock.instant();
         boolean human = false;
         boolean timedOut = false;
@@ -71,7 +73,7 @@ public class SubtaskOfferWaits {
                 }
             }
         }
-        return new State(human, timedOut, inputs);
+        return new OfferWaitState(human, timedOut, inputs);
     }
 
 
@@ -81,16 +83,16 @@ public class SubtaskOfferWaits {
      * @return 카드가 있는 하위 작업만 든다
      */
     @Transactional(readOnly = true)
-    public Map<Long, Line> lines(Collection<Long> subtaskIds) {
+    public Map<Long, OfferWaitLine> lines(Collection<Long> subtaskIds) {
         if (subtaskIds.isEmpty()) {
             return Map.of();
         }
         Instant now = clock.instant();
-        Map<Long, Line> lines = new LinkedHashMap<>();
-        for (ProductOfferRepository.SubtaskOffer found : offers.findOfSubtasks(subtaskIds)) {
+        Map<Long, OfferWaitLine> lines = new LinkedHashMap<>();
+        for (SubtaskOfferRow found : offers.findOfSubtasks(subtaskIds)) {
             Wait wait = waitOf(found.getOffer(), now);
-            lines.merge(found.getSubtaskId(), new Line(List.of(found.getOffer().publicId()), wait == Wait.HUMAN, wait == Wait.TIMED_OUT),
-                Line::plus);
+            lines.merge(found.getSubtaskId(), new OfferWaitLine(List.of(found.getOffer().publicId()), wait == Wait.HUMAN, wait == Wait.TIMED_OUT),
+                OfferWaitLine::plus);
         }
         return lines;
     }
@@ -194,36 +196,5 @@ public class SubtaskOfferWaits {
         TIMED_OUT,
         CHOSEN,
         NONE
-    }
-
-    /**
-     * @param human 사람이 고르거나 승인할 카드가 있다
-     * @param timedOut 수명이 지난 카드가 있다
-     * @param inputs 기준 실행 뒤에 사람이 고른 카드의 다시 실행 입력
-     */
-    public record State(boolean human, boolean timedOut, List<String> inputs) {
-
-        public State {
-            inputs = List.copyOf(inputs);
-        }
-    }
-
-    /**
-     * 한 하위 작업 줄의 카드다.
-     *
-     * @param offerIds 그 하위 작업의 실행이 띄운 카드의 공개 번호. 만든 차례다
-     */
-    public record Line(List<UUID> offerIds, boolean human, boolean timedOut) {
-
-        public Line {
-            offerIds = List.copyOf(offerIds);
-        }
-
-
-        Line plus(Line other) {
-            List<UUID> ids = new ArrayList<>(offerIds);
-            ids.addAll(other.offerIds);
-            return new Line(ids, human || other.human, timedOut || other.timedOut);
-        }
     }
 }

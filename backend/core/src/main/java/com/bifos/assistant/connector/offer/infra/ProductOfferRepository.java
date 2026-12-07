@@ -67,32 +67,12 @@ public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long
             where e.subtaskId in :subtaskIds and o.originExecutionId = e.id
             order by o.id
             """)
-    List<SubtaskOffer> findOfSubtasks(@Param("subtaskIds") Collection<Long> subtaskIds);
-
-
-    /** 하위 작업이 띄운 카드 한 장과 그 하위 작업 번호다. */
-    interface SubtaskOffer {
-
-        ProductOffer getOffer();
-
-
-        Long getSubtaskId();
-    }
+    List<SubtaskOfferRow> findOfSubtasks(@Param("subtaskIds") Collection<Long> subtaskIds);
 
 
     /** 카드 사건을 받은 쪽이 그 카드의 주인과 카드를 띄운 실행만 읽는다. 엔티티를 올리지 않는다. */
     @Query("select o.userId as userId, o.originExecutionId as originExecutionId from ProductOffer o where o.publicId = :publicId")
-    Optional<OfferOrigin> findOwnerAndOriginByPublicId(@Param("publicId") UUID publicId);
-
-
-    /** 카드의 주인과 카드를 띄운 실행이다. */
-    interface OfferOrigin {
-
-        Long getUserId();
-
-
-        Long getOriginExecutionId();
-    }
+    Optional<OfferOriginRow> findOwnerAndOriginByPublicId(@Param("publicId") UUID publicId);
 
 
     /** 그 대화의 카드를 만든 차례로 읽는다. */

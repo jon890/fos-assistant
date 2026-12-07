@@ -11,6 +11,7 @@ import com.bifos.assistant.connector.approval.application.ConnectorActionService
 import com.bifos.assistant.connector.approval.application.ConnectorApprovalResume;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
+import com.bifos.assistant.connector.offer.application.dto.OfferWaitState;
 import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import java.time.Clock;
@@ -210,7 +211,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             }
         }
         // 하위 작업이 띄운 상품 고르기 카드와 구매 승인 카드도 기다림이다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」)
-        SubtaskOfferWaits.State offers = offerWaits.of(subtaskId, since);
+        OfferWaitState offers = offerWaits.of(subtaskId, since);
         inputs.addAll(offers.inputs());
         return new Read(new SubtaskWaitState(human || offers.human(), executing, inputs, offers.timedOut()), delivered);
     }

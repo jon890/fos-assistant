@@ -22,6 +22,7 @@ import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
 import com.bifos.assistant.connector.handoff.application.dto.WorkCardsView;
 import com.bifos.assistant.connector.handoff.domain.TaskActionRow;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
+import com.bifos.assistant.connector.offer.application.dto.OfferWaitLine;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.DelegatedAskView;
@@ -89,7 +90,7 @@ class WorkTaskCards {
             }
         }
         // 하위 작업이 띄운 고르기 카드와 구매 승인 카드도 그 줄의 기다림이다(docs/features/agent/multi-task-card/design.md 의 「플러그인 카드 기다림과 단계 보기(2026-12-07)」)
-        Map<Long, SubtaskOfferWaits.Line> offersBySubtask = offerWaits.lines(all.stream().map(WorkSubtaskView::subtaskId).toList());
+        Map<Long, OfferWaitLine> offersBySubtask = offerWaits.lines(all.stream().map(WorkSubtaskView::subtaskId).toList());
         Map<Long, ResultDelivery> byWork = deliveries.byWork(conversationId);
         Map<Long, List<DelegatedAskView>> asksBySubtask = asks.views(runById.keySet(), all).stream()
             .collect(Collectors.groupingBy(DelegatedAskView::subtaskId));
@@ -149,7 +150,7 @@ class WorkTaskCards {
         Long userId,
         List<WorkSubtaskView> work,
         Map<Long, List<TaskActionRow>> rowsBySubtask,
-        Map<Long, SubtaskOfferWaits.Line> offersBySubtask,
+        Map<Long, OfferWaitLine> offersBySubtask,
         Map<Long, List<DelegatedAskView>> asksBySubtask,
         Map<Long, AgentExecution> runById,
         ResultDelivery delivery,
@@ -164,7 +165,7 @@ class WorkTaskCards {
         for (WorkSubtaskView line : work) {
             List<SubtaskStatus> previous = line.dependsOn().stream().map(statuses::get).filter(Objects::nonNull).toList();
             // 열린 질문도 사람 손을 기다리는 것이라 멈춘 줄을 확인 필요로 보인다(docs/features/agent/delegated-ask/design.md 의 「카드 응답」)
-            SubtaskOfferWaits.Line offers = offersBySubtask.get(line.subtaskId());
+            OfferWaitLine offers = offersBySubtask.get(line.subtaskId());
             boolean needsAction = rowsBySubtask.getOrDefault(line.subtaskId(), List.of()).stream().anyMatch(TaskActionRow::needsAction)
                 || asksBySubtask.getOrDefault(line.subtaskId(), List.of()).stream().anyMatch(DelegatedAskView::open)
                 || offers != null && offers.human();
