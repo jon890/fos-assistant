@@ -1,6 +1,7 @@
 package com.bifos.assistant.proactive;
 
 import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -171,6 +172,7 @@ class ProactiveCheckStartTest {
             TokenUsage.empty()));
         mvc = MockMvcBuilders.standaloneSetup(new ProactiveCheckController(service, currentUser))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(matchesContract("proactive"))
             .build();
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web", "skills", "fos-assistant"));
         when(skillClient.list(anyString())).thenReturn(List.of(new HermesSkill("proactive-check", "살펴보기", true)));

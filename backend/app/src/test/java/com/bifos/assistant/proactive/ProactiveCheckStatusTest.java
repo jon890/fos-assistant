@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
@@ -93,6 +94,7 @@ class ProactiveCheckStatusTest {
     void setUp() {
         mvc = MockMvcBuilders.standaloneSetup(new ProactiveCheckController(service, currentUser))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(matchesContract("proactive"))
             .build();
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web", "skills", "fos-assistant"));
         when(skillClient.list(anyString())).thenReturn(List.of(new HermesSkill("proactive-check", "살펴보기", true)));
