@@ -27,7 +27,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 @BackendIntegrationTest
 class BrowserAgentControlTest {
 
-    private static final CurrentUser MEMBER = new CurrentUser(301L, "kid@example.com", "아이", 1L, UserRole.MEMBER);
+    // 다른 테스트가 남긴 자동 번호 사용자와 겹치지 않게 큰 번호를 쓴다
+    private static final CurrentUser MEMBER = new CurrentUser(930_301L, "kid@example.com", "아이", 1L, UserRole.MEMBER);
 
     @Autowired
     UserBrowserRepository repository;

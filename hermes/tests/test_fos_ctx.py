@@ -229,8 +229,8 @@ class HookTest(PluginFixture):
                                  {"action": "block", "message": self.plugin.DELEGATE_IMAGE_MESSAGE})
 
     def test_safe_tools_pass_and_sessionless_unsafe_tools_block(self):
-        """안전 목록은 통과하고, 안전 목록 밖 호출에 session 이 없으면 막는다."""
-        for tool in sorted(self.plugin.SAFE_TOOLS):
+        """바깥에 닿지 않는 안전 목록은 묻지 않고 통과하고, 안전 목록 밖 호출에 session 이 없으면 막는다."""
+        for tool in sorted(self.plugin.SAFE_TOOLS - self.plugin.OUTWARD_TOOLS):
             with self.subTest(tool=tool):
                 self.assertIsNone(self.call(tool, args={"image_url": "https://images.example/a.png"}))
         for tool in ("terminal", "write_file", "mcp__other__agent_delegate"):
@@ -1210,8 +1210,8 @@ class ToolGuardTest(GuardServerFixture):
                 self.assertEqual(self.requests[0]["body"]["hermes_tool"], "delegate_task")
 
     def test_safe_tools_and_control_plane_tools_do_not_ask(self):
-        """안전 목록과 Control Plane MCP 도구는 묻지 않는다."""
-        for tool in sorted(self.plugin.SAFE_TOOLS):
+        """바깥에 닿지 않는 안전 목록과 Control Plane MCP 도구는 묻지 않는다."""
+        for tool in sorted(self.plugin.SAFE_TOOLS - self.plugin.OUTWARD_TOOLS):
             with self.subTest(tool=tool):
                 self.assertIsNone(self.call(tool, args={"image_url": "data:image/png;base64,cGhvdG8="}))
         self.assertEqual(self.call("mcp__fos_assistant__memory_read")["action"], "modify")

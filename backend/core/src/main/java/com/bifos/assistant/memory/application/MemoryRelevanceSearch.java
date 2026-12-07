@@ -47,7 +47,7 @@ class MemoryRelevanceSearch {
             return new MemorySearchPage(List.of(), null, queryVector.isEmpty() ? MemoryRelevance.SEARCH_KEYWORD : MemoryRelevance.SEARCH_HYBRID);
         }
         List<MemorySearchCandidate> found = candidates.candidatesFor(
-            user.id(), user.groupId(), access.unrestricted() ? null : access.collections());
+            user.id(), access.groupScope(user.groupId()), access.unrestricted() ? null : access.collections());
         RelevanceResult result = relevance.score(
             stripped,
             queryVector,

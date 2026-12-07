@@ -78,10 +78,3 @@ export function updateMemory(
 export function deleteMemory(id: number): Promise<Response> {
   return fetch(`/api/memories/${id}`, { method: "DELETE" });
 }
-
-export function decideMemoryProposal(
-  id: number,
-  action: "accept" | "reject",
-): Promise<Response> {
-  return fetch(`/api/memories/${id}/${action}`, { method: "POST" });
-}
