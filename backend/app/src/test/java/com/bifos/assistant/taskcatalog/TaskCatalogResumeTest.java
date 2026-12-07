@@ -1,0 +1,422 @@
+package com.bifos.assistant.taskcatalog;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
+import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.ResumeItems;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.task.application.BriefingResume;
+import com.bifos.assistant.task.application.dto.ResumeAnswer;
+import com.bifos.assistant.task.application.dto.ResumeOutcome;
+import com.bifos.assistant.taskcatalog.application.ResumeCards;
+import com.bifos.assistant.taskcatalog.application.dto.ResumeCard;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.FinishedWorkFixture;
+import com.bifos.assistant.testsupport.PendingQueueFixtures;
+import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 맡길 일 탭의 "이어서 하기" 가 브리핑과 같은 멈춘 일 판정으로 카드를 고르고, [이어 하기] 와 숨기기가 브리핑 이어 하기와 같은 결과를 내는지 본다(task-catalog 스펙
+ * REQ7, REQ8, REQ14, REQ16). 사이트 넘기기의 플러그인은 연결하지 않았으므로 이어 갈 수 없는 넘기기다.
+ */
+@BackendIntegrationTest
+class TaskCatalogResumeTest {
+    private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
+    private static final String QUESTION = "두유 주문해 줘\n저번 거랑 같은 걸로";
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    ConversationRepository conversations;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    ChatMessageRepository messages;
+
+    @Autowired
+    ProactiveCheckRepository checks;
+
+    @Autowired
+    TransactionTemplate transactions;
+
+    @Autowired
+    TestPrimaryAgents primaries;
+
+    @Autowired
+    HermesRunsClient hermes;
+
+    @Autowired
+    TurnCancellation turns;
+
+    @Autowired
+    PendingMessageService pending;
+
+    @Autowired
+    PendingMessageStore pendingRows;
+
+    @Autowired
+    StoppedWorkReads reads;
+
+    @Autowired
+    ResumeCards cards;
+
+    @Autowired
+    BriefingResume briefingResume;
+
+    private FinishedWorkFixture fixture;
+    private CurrentUser owner;
+    private Agent agent;
+    private Conversation room;
+    private Instant yesterday;
+
+
+    private StubHermesRunsClient stub() {
+        return (StubHermesRunsClient)hermes;
+    }
+
+
+    @BeforeEach
+    void setUp() {
+        PendingQueueFixtures.clearAll(jdbc);
+        stub().reset();
+        stub().willReturn(HermesRunResult.of("run", "session", "completed", "답", "model", "provider", TokenUsage.empty()));
+        fixture = new FinishedWorkFixture(jdbc, users, agents, conversations, executions, messages);
+        owner = fixture.user();
+        agent = primaries.make(owner, fixture.agent(owner, "비서"));
+        room = fixture.room(owner, agent, Instant.now().minus(Duration.ofDays(30)));
+        yesterday = Instant.now().minus(Duration.ofDays(1)).truncatedTo(ChronoUnit.SECONDS);
+    }
+
+
+    @AfterEach
+    void tearDown() {
+        stub().releaseSubmits();
+        awaitIdle();
+        PendingQueueFixtures.clearAll(jdbc);
+        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", owner.id());
+        jdbc.update("DELETE FROM notification WHERE user_id = ?", owner.id());
+        jdbc.update("DELETE FROM proactive_check WHERE user_id = ?", owner.id());
+        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE user_id = ?)", owner.id());
+        fixture.cleanup();
+    }
+
+
+    @Test
+    @DisplayName("아침 브리핑이 짚은 로그인 멈춤도 이어서 하기 카드로 들고, 제목은 내 질문의 첫 줄, 멈춘 자리는 사이트 로그인이며 8일 전에 멈춘 일은 없다")
+    void listsStopsRegardlessOfBriefing() {
+        AgentExecution turn = turn(yesterday);
+        UUID handoff = fixture.handoff(turn, turn.startedAt().plusSeconds(1), null, null);
+        briefing("action:" + handoff, turn, null);
+        AgentExecution old = turn(Instant.now().minus(Duration.ofDays(8)));
+        fixture.handoff(old, old.startedAt().plusSeconds(1), null, null);
+
+        List<ResumeCard> list = cards.list(owner);
+
+        assertThat(list).singleElement().satisfies(card -> {
+            assertThat(card.id()).isEqualTo("action:" + handoff);
+            assertThat(card.title()).isEqualTo("두유 주문해 줘");
+            assertThat(card.waitingFor()).contains("로그인");
+            assertThat(card.stoppedAt()).isEqualTo(turn.startedAt().plusSeconds(1));
+        });
+    }
+
+
+    @Test
+    @DisplayName("이어 갈 수 없는 로그인 카드를 이어 하면 넘기기를 닫고 기본 대화에 정해 둔 글을 보내며, turn 입력에 기록 구역이 들고 그 카드는 탭에서 빠진다")
+    void resumesLogin() {
+        UUID handoff = login();
+
+        ResumeAnswer answer = cards.resume(owner, "action:" + handoff);
+        awaitIdle();
+
+        assertThat(answer.outcome()).isEqualTo(ResumeOutcome.RESUMED);
+        assertThat(userTexts().getLast()).isEqualTo("어제 \"두유 주문해 줘\" 하다 naver-shopping 로그인에서 멈춘 일 이어서 해 줘");
+        assertThat(outcome(handoff)).isEqualTo("UNAVAILABLE");
+        String input = stub().received().getLast().input();
+        String record = input.substring(input.indexOf("[멈춘 일 기록]"), input.indexOf("이 일을 어디까지 했는지 위 기록으로"));
+        assertThat(record).contains("<external-data>", "일: 두유 주문해 줘", QUESTION, "멈춘 자리: naver-shopping 로그인");
+        assertThat(cards.list(owner)).isEmpty();
+        assertThat(jdbc.queryForList("SELECT subject_key FROM decision_feedback_event WHERE user_id = ?", String.class, owner.id()))
+            .isNotEmpty()
+            .allSatisfy(key -> assertThat(key).startsWith("task_catalog_stop:").doesNotContain("두유"));
+    }
+
+
+    @Test
+    @DisplayName("살아 있는 승인 카드를 이어 하면 그 카드로 가고 아무것도 적지 않아 카드가 남는다")
+    void liveApprovalStays() {
+        AgentExecution turn = turn(yesterday);
+        UUID approval = fixture.action(turn, "gmail", "send_mail", "WRITE", "PENDING", null, null);
+        jdbc.update("UPDATE connector_action SET expires_at = ? WHERE public_id = ?", Timestamp.from(Instant.now().plusSeconds(3600)),
+            FinishedWorkFixture.bytes(approval));
+
+        ResumeAnswer answer = cards.resume(owner, "action:" + approval);
+
+        assertThat(answer.outcome()).isEqualTo(ResumeOutcome.LIVE);
+        assertThat(answer.target().kind()).isEqualTo("approval");
+        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly("action:" + approval);
+        assertThat(userTexts()).containsExactly(QUESTION);
+    }
+
+
+    @Test
+    @DisplayName("숨긴 일은 탭에서 빠지고 되돌리면 돌아오며, 같은 일에 새 로그인 멈춤이 생기면 다시 든다")
+    void hideAndRestore() {
+        AgentExecution turn = turn(yesterday);
+        UUID handoff = fixture.handoff(turn, turn.startedAt().plusSeconds(1), null, null);
+        String key = "action:" + handoff;
+
+        cards.hide(owner, key, "req-1");
+        cards.hide(owner, key, "req-1");
+        assertThat(cards.list(owner)).isEmpty();
+
+        cards.restore(owner, key);
+        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly(key);
+
+        cards.hide(owner, key, "req-2");
+        UUID again = fixture.handoff(turn, turn.startedAt().plusSeconds(30), null, null);
+        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly("action:" + again);
+    }
+
+
+    @Test
+    @DisplayName("대기 글을 취소하거나 대기 줄이 가득 차 넣지 못하면 닫은 넘기기의 일이 탭에 다시 들고 다시 누르면 다시 시킨다")
+    void cancelAndFullQueueReturnCard() {
+        UUID handoff = login();
+        String key = "action:" + handoff;
+        PendingQueueFixtures.queue(pendingRows, room.id(), "멈춰 둔 글", true, Instant.now());
+
+        ResumeAnswer first = cards.resume(owner, key);
+        assertThat(cards.list(owner)).isEmpty();
+        pending.cancel(owner, room.id(), first.queue().items().getLast().id());
+
+        assertThat(outcome(handoff)).isEqualTo("UNAVAILABLE");
+        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly(key);
+
+        for (int index = 0; index < 4; index++) {
+            PendingQueueFixtures.queue(pendingRows, room.id(), "글 " + index, true, Instant.now());
+        }
+        assertThatThrownBy(() -> cards.resume(owner, key)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PENDING_QUEUE_FULL));
+        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly(key);
+
+        PendingQueueFixtures.clearAll(jdbc);
+        ResumeAnswer again = cards.resume(owner, key);
+        awaitIdle();
+        assertThat(again.outcome()).isEqualTo(ResumeOutcome.RESUMED);
+        assertThat(userTexts().getLast()).contains("naver-shopping 로그인에서 멈춘 일 이어서 해 줘");
+    }
+
+
+    @Test
+    @DisplayName("놓은 뒤 같은 일에 새 판정 줄이 생기면 그 일은 탭에 다시 들지 않고, 열린 화면에서 누르면 이미 이어 가는 중이다")
+    void releasedThenContinuedElsewhere() {
+        AgentExecution turn = turn(yesterday);
+        UUID handoff = fixture.handoff(turn, turn.startedAt().plusSeconds(1), null, null);
+        String key = "action:" + handoff;
+        PendingQueueFixtures.queue(pendingRows, room.id(), "멈춰 둔 글", true, Instant.now());
+        ResumeAnswer first = cards.resume(owner, key);
+        pending.cancel(owner, room.id(), first.queue().items().getLast().id());
+        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly(key);
+
+        UUID later = fixture.action(turn, "naver-shopping", "search_products", "READ", "SUCCEEDED", Instant.now().plusSeconds(120), null);
+        jdbc.update("UPDATE connector_action SET created_at = ? WHERE public_id = ?", Timestamp.from(Instant.now().plusSeconds(1)),
+            FinishedWorkFixture.bytes(later));
+
+        assertThat(cards.list(owner)).isEmpty();
+        assertThat(cards.resume(owner, key).outcome()).isEqualTo(ResumeOutcome.ALREADY_RUNNING);
+    }
+
+
+    @Test
+    @DisplayName("브리핑 단추로 다시 시킨 일은 탭에서 빠지고, 탭에서 다시 시킨 일을 브리핑 단추로 누르면 이미 이어 가고 있다")
+    void briefingAndTabSeeEachOther() {
+        AgentExecution turn = turn(yesterday);
+        UUID handoff = fixture.handoff(turn, turn.startedAt().plusSeconds(1), null, null);
+        Long answerId = briefing("action:" + handoff, turn, null);
+
+        assertThat(cards.resume(owner, "action:" + handoff).outcome()).isEqualTo(ResumeOutcome.RESUMED);
+        awaitIdle();
+        assertThat(briefingResume.resume(owner, answerId, "r1").outcome()).isEqualTo(ResumeOutcome.ALREADY_RUNNING);
+
+        AgentExecution other = turn(yesterday.plusSeconds(60));
+        UUID second = fixture.handoff(other, other.startedAt().plusSeconds(1), null, null);
+        Long secondAnswer = briefing("action:" + second, other, null);
+        assertThat(briefingResume.resume(owner, secondAnswer, "r1").outcome()).isEqualTo(ResumeOutcome.RESUMED);
+        awaitIdle();
+        assertThat(cards.list(owner)).isEmpty();
+        assertThat(cards.resume(owner, "action:" + second).outcome()).isEqualTo(ResumeOutcome.ALREADY_RUNNING);
+    }
+
+
+    @Test
+    @DisplayName("브리핑 단추와 탭 단추를 동시에 눌러도 메시지는 하나다")
+    void concurrentBriefingAndTabSendOnce() throws Exception {
+        AgentExecution turn = turn(yesterday);
+        UUID handoff = fixture.handoff(turn, turn.startedAt().plusSeconds(1), null, null);
+        Long answerId = briefing("action:" + handoff, turn, null);
+        CountDownLatch judged = new CountDownLatch(2);
+        doAnswer(invocation -> {
+            judged.countDown();
+            if (!judged.await(WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS)) {
+                throw new IllegalStateException("두 요청이 판정에 함께 닿지 않았다");
+            }
+            return invocation.callRealMethod();
+        }).when(reads).resumable(any());
+
+        List<ResumeOutcome> outcomes;
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Future<ResumeAnswer> tab = pool.submit(() -> cards.resume(owner, "action:" + handoff));
+            Future<ResumeAnswer> briefing = pool.submit(() -> briefingResume.resume(owner, answerId, "r1"));
+            outcomes = List.of(tab.get(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS).outcome(),
+                briefing.get(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS).outcome());
+        } finally {
+            Mockito.reset(reads);
+        }
+        awaitIdle();
+
+        assertThat(outcomes).containsExactlyInAnyOrder(ResumeOutcome.RESUMED, ResumeOutcome.ALREADY_RUNNING);
+        assertThat(userTexts()).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("없는 열쇠, 남의 열쇠, 지운 대화의 열쇠는 모두 그만둔 일이고, 남의 열쇠로 숨기거나 되돌려도 아무것도 바뀌지 않는다")
+    void foreignAndMissingKeysAreStopped() {
+        UUID handoff = login();
+        CurrentUser stranger = fixture.user();
+
+        assertThat(cards.resume(stranger, "action:" + handoff).outcome()).isEqualTo(ResumeOutcome.STOPPED);
+        assertThat(cards.resume(owner, "action:" + UUID.randomUUID()).outcome()).isEqualTo(ResumeOutcome.STOPPED);
+        assertThat(cards.resume(owner, "ask:987654321").outcome()).isEqualTo(ResumeOutcome.STOPPED);
+        cards.hide(stranger, "action:" + handoff, null);
+        cards.restore(stranger, "action:" + handoff);
+        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly("action:" + handoff);
+        assertThat(outcome(handoff)).isNull();
+        assertThat(cards.list(stranger)).isEmpty();
+
+        fixture.delete(room, Instant.now());
+        assertThat(cards.resume(owner, "action:" + handoff).outcome()).isEqualTo(ResumeOutcome.STOPPED);
+    }
+
+
+    /** 어제 사이트 로그인에서 멈춘 일이다. */
+    private UUID login() {
+        AgentExecution turn = turn(yesterday);
+        return fixture.handoff(turn, turn.startedAt().plusSeconds(1), null, null);
+    }
+
+
+    /** 기본 대화에서 내 질문으로 돈 루트 turn 이다. */
+    private AgentExecution turn(Instant at) {
+        AgentExecution run = fixture.root(owner, agent, room, at, at.plusSeconds(5), ExecutionStatus.SUCCEEDED);
+        ChatMessage question = messages.save(ChatMessage.fromUser(room.id(), owner.id(), QUESTION, at));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
+        return executions.findById(run.id()).orElseThrow();
+    }
+
+
+    /** 기본 대화에 그 멈춤 하나를 짚은 브리핑 답을 남긴다. 답 메시지 번호다. */
+    private Long briefing(String key, AgentExecution turn, Instant resumedAt) {
+        Instant at = Instant.now().minusSeconds(600);
+        AgentExecution run = fixture.root(owner, agent, room, at, at.plusSeconds(10), ExecutionStatus.SUCCEEDED);
+        ProactiveCheck check = transactions.execute(status -> checks.save(
+            ProactiveCheck.started(owner.id(), agent.id(), room.id(), CheckTrigger.BRIEFING, false, at)));
+        jdbc.update("UPDATE proactive_check SET root_execution_id = ? WHERE id = ?", run.id(), check.id());
+        transactions.executeWithoutResult(status -> checks.recordResumeItems(check.id(), ResumeItems.of(List.of(
+            new ResumeItems.Item("r1", List.of(key), key, room.id(), "answer:" + turn.id(), turn.startedAt(), resumedAt, List.of())))));
+        String content = "<result title=\"아침 브리핑\">\n<item resume=\"r1\">두유 주문</item>\n</result>";
+        return messages.save(ChatMessage.fromAssistant(room.id(), content, run.id(), at.plusSeconds(10))).id();
+    }
+
+
+    private List<String> userTexts() {
+        return messages.findByConversationIdOrderByIdAsc(room.id()).stream()
+            .filter(message -> message.role() == MessageRole.USER)
+            .map(ChatMessage::content)
+            .toList();
+    }
+
+
+    private String outcome(UUID handoff) {
+        return jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE public_id = ?", String.class,
+            FinishedWorkFixture.bytes(handoff));
+    }
+
+
+    private void awaitIdle() {
+        awaitUntil("기본 대화의 turn 종료", () -> !turns.markOf(room.id()).running());
+    }
+
+
+    private static void awaitUntil(String what, BooleanSupplier condition) {
+        long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() > deadline) {
+                fail("%s 을(를) %s 안에 보지 못했다", what, WAIT_LIMIT);
+            }
+            try {
+                Thread.sleep(10);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                fail("기다리는 중에 끊겼다");
+            }
+        }
+    }
+}
