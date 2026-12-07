@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 import { errorResponse } from "@/lib/api-response";
 import { rejectCrossOrigin } from "@/lib/same-origin";
@@ -10,8 +10,7 @@ export async function PUT(request: Request) {
   if (rejected) return rejected;
   const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;
-  const result = await callControlPlane("/api/v1/browser/agent-control", {
-    method: "PUT",
+  const result = await callContract("put", "/api/v1/browser/agent-control", {
     body: parsed.body,
   });
   return result.ok

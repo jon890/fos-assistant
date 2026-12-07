@@ -17,12 +17,14 @@ const REMEMBERED = "기억했다";
 const INVALID_CALL_CONTEXT = "호출 맥락을 확인할 수 없습니다. 새 대화에서 다시 시도해 주세요.\n사용자에게 바로 알린다.";
 
 const DIRECT_TEXT = "다른 사람은 홍길동이야. 기억해 줘";
-const DIRECT_TITLE = "기억 검사 별칭 홍길동";
+// 새 기억은 같은 사용자의 비슷한 주제가 있으면 만들어지지 않는다(memory-capture-rules 의 비슷한 주제 막기).
+// 바로 저장을 보려는 제목끼리는 낱말을 나누지 않는다.
+const DIRECT_TITLE = "별칭 홍길동";
 const NEGATED_TEXT = "우리 집 강아지는 고기를 못 먹어";
-const NEGATED_TITLE = "기억 검사 강아지 고기";
+const NEGATED_TITLE = "강아지 고기";
 const OUTSIDE_SEARCH_TEXT = "기억 검사 날씨 찾아 줘";
 const OUTSIDE_TEXT = "고모 생일은 3월 5일이야";
-const OUTSIDE_TITLE = "기억 검사 고모 생일";
+const OUTSIDE_TITLE = "고모 생일";
 
 type Turn = { conversationId: string; executionId: number; assistantText: string };
 type MemoryView = { id: number; title: string; content: string; status: string };

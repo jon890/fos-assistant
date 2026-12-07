@@ -4,10 +4,12 @@ import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
 import com.bifos.assistant.memory.application.dto.ProvenanceLink;
 import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.taskknowledge.application.RepoPlaybooks;
+import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeOrigins;
-import com.bifos.assistant.memory.taskknowledge.application.dto.RepoPlaybook;
+import com.bifos.assistant.memory.taskknowledge.application.TaskProposalWriter;
+import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
+import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybookEdits;
 import com.bifos.assistant.memory.taskknowledge.presentation.TaskKnowledgeDtos.GroupView;
 import com.bifos.assistant.memory.taskknowledge.presentation.TaskKnowledgeDtos.ItemView;
 import com.bifos.assistant.memory.taskknowledge.presentation.TaskKnowledgeDtos.ReviseRequest;
@@ -28,22 +30,25 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 현재 사용자가 남긴 개인 요령을 기억 화면에서 다룬다. */
+/** 현재 사용자의 개인 요령과 공용 파일을 기억 화면에 낸다. */
 @RestController
 @RequestMapping("/api/v1/task-knowledge")
 @RequiredArgsConstructor
 public class TaskKnowledgeController {
     private final CurrentUserProvider current;
     private final TaskKnowledge knowledge;
-    private final RepoPlaybooks playbooks;
+    private final ServicePlaybooks playbooks;
+    private final ServicePlaybookEdits shared;
     private final MemoryProvenanceLinks provenance;
     private final TaskKnowledgeOrigins origins;
+    private final TaskProposalWriter proposals;
 
 
     @GetMapping
@@ -54,20 +59,33 @@ public class TaskKnowledgeController {
             .filter(item -> filter == null || filter.equals(TaskKnowledge.siteOf(item))).toList();
         Map<Long, UUID> links = origins.of(user, items);
         Map<Long, List<ProvenanceLink>> marks = provenance.of(user, items);
-        Map<String, List<Memory>> groups = new LinkedHashMap<>();
+        Map<String, List<ItemView>> groups = new LinkedHashMap<>();
+        Map<String, String> titles = new LinkedHashMap<>();
         for (Memory item : items) {
-            groups.computeIfAbsent(TaskKnowledge.siteOf(item), unused -> new ArrayList<>()).add(item);
+            groups.computeIfAbsent(TaskKnowledge.siteOf(item), unused -> new ArrayList<>())
+                .add(ItemView.from(item, links.get(item.id()), marks.getOrDefault(item.id(), List.of())));
         }
-        return groups.entrySet().stream().map(entry -> new GroupView(entry.getKey(), groupTitle(entry.getKey(), entry.getValue()),
-            entry.getValue().stream().map(item -> ItemView.from(item, links.get(item.id()), marks.getOrDefault(item.id(), List.of()))).toList()))
-            .toList();
+        for (var siteFiles : playbooks.sites()) {
+            var playbook = siteFiles.playbook();
+            if (filter != null && !filter.equals(playbook.site())) {
+                continue;
+            }
+            titles.put(playbook.site(), playbook.title());
+            var group = groups.computeIfAbsent(playbook.site(), unused -> new ArrayList<>());
+            PlaybookFormat.FILES.forEach(path -> group.add(ItemView.from(siteFiles.files().get(path))));
+        }
+        return groups.entrySet().stream().map(entry -> new GroupView(entry.getKey(),
+            titles.computeIfAbsent(entry.getKey(), key -> groupTitle(key, entry.getValue())), entry.getValue())).toList();
     }
 
 
     @GetMapping("/{id}/revisions")
     public List<RevisionView> revisions(@PathVariable Long id) {
-        return knowledge.revisions(current.require(), id).stream()
-            .map(revision -> new RevisionView(revision.id().revision(), revision.content(), revision.changedAt())).toList();
+        CurrentUser user = current.require();
+        return shared.revisions(id)
+            .map(history -> history.stream().map(row -> new RevisionView(row.revision(), row.content(), row.changedAt(), row.changedBy())).toList())
+            .orElseGet(() -> knowledge.revisions(user, id).stream()
+                .map(row -> new RevisionView(row.id().revision(), row.content(), row.changedAt(), null)).toList());
     }
 
 
@@ -90,14 +108,18 @@ public class TaskKnowledgeController {
     }
 
 
-    private String groupTitle(String site, List<Memory> items) {
+    @PostMapping("/{id}/propose")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void propose(@PathVariable Long id) {
+        proposals.submitPersonal(current.require(), id);
+    }
+
+
+    private String groupTitle(String site, List<ItemView> items) {
         if (site == null) {
             return "사이트 없이 하는 일";
         }
-        return playbooks.find(site).map(RepoPlaybook::title).orElseGet(() -> {
-            String domain = site.replace('-', '.');
-            return playbooks.siteKey(domain).filter(site::equals).isPresent() ? domain : items.getFirst().title();
-        });
+        String domain = site.replace('-', '.');
+        return PlaybookFormat.siteKey(domain, List.of()).filter(site::equals).isPresent() ? domain : items.getFirst().title();
     }
-
 }

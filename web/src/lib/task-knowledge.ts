@@ -9,6 +9,7 @@ export type TaskKnowledgeItem = {
   lastUsedOn: string | null;
   conversationId: string | null;
   provenance: ProvenanceMark[];
+  shared?: boolean;
 };
 
 export type TaskKnowledgeGroup = {
@@ -21,6 +22,7 @@ export type TaskKnowledgeRevision = {
   revision: number;
   content: string;
   changedAt: string;
+  changedBy?: string | null;
 };
 
 export function readTaskKnowledgeRevisions(id: number) {
@@ -47,5 +49,13 @@ export function deleteTaskKnowledge(id: number) {
     `/api/task-knowledge/${id}`,
     "요령을 지우지 못했어요.",
     { method: "DELETE" },
+  );
+}
+
+export function proposeTaskKnowledge(id: number) {
+  return memoryRequest<null>(
+    `/api/task-knowledge/${id}/propose`,
+    "공용 제안을 올리지 못했어요.",
+    { method: "POST" },
   );
 }

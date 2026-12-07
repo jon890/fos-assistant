@@ -14,6 +14,8 @@ public enum RevisitState {
     RUNNING,
     /** 만료된 승인 뒤 같은 일에 새 판정 줄이 생겼다. */
     EXPIRED_CONTINUED,
+    /** 열린 넘기기 뒤 같은 일에서 같은 플러그인의 승인한 쓰기가 성공했다. 그 일은 넘기기를 지나 끝났다. */
+    LATER_SUCCEEDED,
     /** 선택 카드나 질문에 답했거나 입력창의 답으로 이어졌다. */
     ANSWERED,
     /** 사람이 없는 트리(예약 실행 같은 것)의 멈춤이다. */

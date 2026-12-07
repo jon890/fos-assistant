@@ -1,6 +1,7 @@
 package com.bifos.assistant.memory.taskknowledge.presentation;
 
 import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFile;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -21,13 +22,18 @@ public final class TaskKnowledgeDtos {
     }
 
     public record ItemView(Long id, String title, String content, int revision, LocalDate lastUsedOn, UUID conversationId,
-        List<ProvenanceLink> provenance) {
+        List<ProvenanceLink> provenance, boolean shared) {
         static ItemView from(Memory item, UUID conversationId, List<ProvenanceLink> marks) {
-            return new ItemView(item.id(), item.title(), item.readable() ? item.content() : "", item.revision(), item.lastUsedOn(), conversationId, marks);
+            return new ItemView(item.id(), item.title(), item.readable() ? item.content() : "", item.revision(), item.lastUsedOn(), conversationId, marks, false);
+        }
+
+
+        static ItemView from(PlaybookFile file) {
+            return new ItemView(file.id(), file.path(), file.content(), file.revision(), file.lastUsedOn(), null, List.of(), true);
         }
     }
 
-    public record RevisionView(int revision, String content, Instant changedAt) {
+    public record RevisionView(int revision, String content, Instant changedAt, String changedBy) {
     }
 
     public record ReviseRequest(@NotNull @Positive Integer expectedRevision, @NotBlank @Size(max = TaskKnowledge.CONTENT_MAX) String content) {

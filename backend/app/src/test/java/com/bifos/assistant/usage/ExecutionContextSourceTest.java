@@ -7,7 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.memory.taskknowledge.application.RepoPlaybooks;
+import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -38,7 +38,8 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.jdbc.core.JdbcTemplate;
+import com.bifos.assistant.testsupport.TestPlaybookData;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -148,11 +149,11 @@ class ExecutionContextSourceTest {
 
     @Test
     @DisplayName("같은 사이트 방문은 실행 기록 한 줄로 남는다")
-    void recordsDistinctSiteVisits() throws Exception {
+    void recordsDistinctSiteVisits(@Autowired ServicePlaybooks playbooks, @Autowired JdbcTemplate jdbc) {
+        TestPlaybookData.seed(jdbc);
         AgentExecution execution = recorder.start(adminUser(), conversation.executionConversation(), agent(),
             null, null, new ExecutionContextSnapshot(10L, null, null, 0));
         var writer = new ExecutionContextSourceWriter(contextSources, transactionManager);
-        var playbooks = new RepoPlaybooks(new PathMatchingResourcePatternResolver());
         var trail = new TaskKnowledgeTrail(playbooks, writer, null, null);
         trail.visitHost(execution.id(), "smartstore.naver.com");
         trail.visitConnector(execution.id(), "naver-shopping");

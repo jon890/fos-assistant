@@ -167,6 +167,47 @@ class BriefingStopLinesTest {
 
 
     @Test
+    @DisplayName("모델이 끝났다고 표시한 멈춘 일은 다시 끼우지 않고 그 줄과 표시 줄을 지우며, 표시 없이 빠뜨린 일만 채운다")
+    void skipsDoneStops() {
+        Stop third = stop("r3", "택배 반품", "반품 승인");
+        String answer = String.join("\n",
+            "좋은 아침이에요.",
+            "<result title=\"오늘\">",
+            "<item emoji=\"✅\" note=\"이미 주문했으니 다시 할 필요는 없어요\" resume=\"r1\">장보기</item>",
+            "<item note=\"오후 3시\">치과</item>",
+            "</result>",
+            "<resume-done ids=\"r1 r9\"/>");
+
+        String fixed = BriefingStopLines.apply(answer, List.of(LOGIN, ASK, third), "");
+
+        assertThat(fixed).doesNotContain("resume-done").doesNotContain("장보기");
+        assertThat(firstLines(fixed).items()).extracting(ResultItem::label).containsExactly("여행 날짜 정하기", "택배 반품", "치과");
+        assertThat(BriefingStopLines.doneIds(answer, List.of(LOGIN, ASK, third))).as("모르는 번호는 버린다").containsExactly("r1");
+    }
+
+
+    @Test
+    @DisplayName("표시 줄은 쉼표로 나눠도, 닫는 태그가 붙어도 읽는다")
+    void readsDoneMarkerForms() {
+        assertThat(BriefingStopLines.doneIds("<resume-done ids=\"r1, r2\"></resume-done>", STOPS)).containsExactlyInAnyOrder("r1", "r2");
+        assertThat(BriefingStopLines.doneIds("  <resume-done ids=\"r2\" />", STOPS)).containsExactly("r2");
+        assertThat(BriefingStopLines.doneIds("본문에 <resume-done ids=\"r2\"/> 가 섞인 줄", STOPS)).as("한 줄 전체가 표시일 때만 읽는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("모든 멈춘 일을 끝났다고 표시하면 빈 답과 [SILENT] 를 채우지 않고 그대로 돌려준다")
+    void keepsSilenceWhenAllDone() {
+        String silent = "<resume-done ids=\"r1 r2\"/>\n[SILENT]";
+
+        assertThat(BriefingStopLines.apply(silent, STOPS, "달력: 오후 3시 치과")).isEqualTo("[SILENT]");
+        assertThat(BriefingStopLines.apply("<resume-done ids=\"r1 r2\"/>", STOPS, "")).isEmpty();
+        assertThat(BriefingStopLines.apply("<resume-done ids=\"r1\"/>\n[SILENT]", STOPS, "")).as("남은 일은 채운다")
+            .startsWith(BriefingStopLines.EMPTY_LEAD).contains("resume=\"r2\"").doesNotContain("resume=\"r1\"");
+    }
+
+
+    @Test
     @DisplayName("입력의 멈춘 일 구역은 외부 자료로 감싸고 멈춘 때를 서비스 시간대로 적는다")
     void wrapsStopSection() {
         BriefingContext context = BriefingContext.EMPTY.withStops(STOPS);
