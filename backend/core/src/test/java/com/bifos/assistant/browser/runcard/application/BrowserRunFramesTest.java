@@ -98,7 +98,7 @@ class BrowserRunFramesTest {
         when(connection.send(eq("Page.captureScreenshot"), params.capture())).thenReturn(CompletableFuture.completedFuture(shot));
 
         assertThat(frames.frame(OWNER, 60L)).hasValueSatisfying(bytes -> assertThat(bytes).containsExactly(1));
-        return (double) ((Map<String, Object>) params.getValue().get("clip")).get("scale");
+        return (double)((Map<String, Object>)params.getValue().get("clip")).get("scale");
     }
 
 
