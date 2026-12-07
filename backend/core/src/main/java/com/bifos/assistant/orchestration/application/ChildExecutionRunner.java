@@ -145,7 +145,7 @@ public class ChildExecutionRunner {
         BiConsumer<AgentExecution, String> onSubmitted,
         BooleanSupplier cancelled) {
         return runUnparented(user, conversation, agent, task, delegationKey, tier, unattended, RunSession.fresh(), onStarted, onSubmitted,
-            cancelled).result();
+            cancelled, false, null).result();
     }
 
 
@@ -164,10 +164,12 @@ public class ChildExecutionRunner {
         RunSession session,
         Consumer<AgentExecution> onStarted,
         BiConsumer<AgentExecution, String> onSubmitted,
-        BooleanSupplier cancelled) {
+        BooleanSupplier cancelled,
+        boolean memoryReadOnly,
+        Long resumedGrandchildOf) {
         // tier 는 예약 작업이 고른 모델 단계다. 없으면 대화의 선택으로 돈다. 예약 작업의 실행은 공용 범주로 돈다(unattended)
         return runner.run(
             user, conversation, agent, task, null, null, session, onStarted, onSubmitted, cancelled, ASK_INSTRUCTION, delegationKey, tier,
-            unattended);
+            unattended, memoryReadOnly, resumedGrandchildOf);
     }
 }

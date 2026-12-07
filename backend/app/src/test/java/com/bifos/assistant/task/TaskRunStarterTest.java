@@ -60,6 +60,10 @@ import com.bifos.assistant.skill.library.application.SkillService;
 import com.bifos.assistant.skill.library.application.dto.SkillList;
 import com.bifos.assistant.skill.library.application.dto.SkillListItem;
 import com.bifos.assistant.skill.library.application.dto.SkillSource;
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.application.dto.AskOutcome;
+import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.task.application.TaskRunStarter;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.domain.Task;
@@ -107,7 +111,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 시작 단계가 {@code QUEUED} 발화를 작업 주인의 기본 대화 turn 으로 여는지 실제 DB 와 가짜 Hermes 로 본다. 규칙은
- * {@code docs/features/proactive/schedule/README.md} 의 「시작」 과 「알림(예약 작업)」 이다.
+ * {@code docs/features/proactive/schedule/flow.md} 의 「시작」 과 「알림(예약 작업)」 이다.
  *
  * <p>사용자 실행 한도를 2 로 두고, 자리를 채울 때는 그 사용자의 turn 자리 둘을 먼저 얻어 둔다. 시각은 검사가
  * {@link TaskRunStarter#startQueued} 에 넘기는 값이 정한다. turn 은 가상 스레드에서 돌므로 발화 줄이 끝날 때까지 기다린다.
@@ -146,6 +150,12 @@ class TaskRunStarterTest {
 
     @Autowired
     TaskRunStarter starter;
+
+    @Autowired
+    DelegatedAsks asks;
+
+    @Autowired
+    DelegatedSubtaskRepository subtasks;
 
     @Autowired
     HermesRunsClient hermes;
@@ -374,6 +384,41 @@ class TaskRunStarterTest {
         TaskRun failed = awaitFinished(missing);
         assertThat(failed.status()).isEqualTo(TaskRunStatus.FAILED);
         assertThat(failed.conversationId()).as("시작 알림 줄을 남기기 전에 실패한 스킬 예약의 대화").isNull();
+    }
+
+
+    @Test
+    @DisplayName("예약 작업의 스킬이 압축 중 질문을 남기면 새 세션을 보존하고 발화를 닫아 질문 알림만 보낸다")
+    void delegatedSkillClosesWithQuestionNotice() {
+        Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
+        Agent career = agents.save(Agent.of(
+            "career-ask", "질문하는 커리어", "career-ask-profile", "http://agent-runtime.test/p/career",
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, fixture.owner().id()));
+        doReturn(new SkillList(List.of(new SkillListItem("position-recommender", "", SkillSource.UPLOADED, true, null)), false, true, 30))
+            .when(skillService).commandList(argThat(agent -> agent != null && career.code().equals(agent.code())));
+        withInstruction(fixture, "/질문하는 커리어 · position-recommender 이번 주 공고");
+        stub().willAnswer(command -> {
+            AgentExecution running = executions.findAll().stream()
+                .filter(execution -> execution.status() == ExecutionStatus.RUNNING && career.id().equals(execution.agentId()))
+                .findFirst().orElseThrow();
+            AskContent question = AskContent.of(List.of(new AskContent.Question(
+                "근무 지역", "어느 지역 공고를 볼까요?", "공고를 볼 지역이 없어요", false, List.of(), null)));
+            assertThat(asks.ask(running.userId(), running.id(), question)).isEqualTo(AskOutcome.OPENED);
+            return HermesRunResult.of("run-career-ask", "compressed-scheduled-skill", "completed", "질문의 중간 결과", "model", "provider", TokenUsage.empty());
+        });
+        TaskRun queued = queued(fixture, SCHEDULED, NOW);
+        starter.startQueued(NOW);
+
+        TaskRun finished = awaitFinished(queued);
+        assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+        AgentExecution child = executions.findById(finished.executionId()).orElseThrow();
+        assertThat(child.runtimeSessionId()).isEqualTo("compressed-scheduled-skill");
+        assertThat(child.hermesSessionId()).isNotEqualTo(child.runtimeSessionId());
+        assertThat(subtasks.findById(child.subtaskId()).orElseThrow().promoted()).isTrue();
+        assertThat(messages.findByConversationIdOrderByIdAsc(finished.conversationId())).extracting(ChatMessage::content)
+            .contains("맡긴 일이 질문을 남겼어요").doesNotContain("질문의 중간 결과");
+        assertThat(notificationsOf(fixture.owner().id())).extracting(notification -> notification.kind())
+            .containsExactly(NotificationKind.DELEGATED_QUESTION);
     }
 
 

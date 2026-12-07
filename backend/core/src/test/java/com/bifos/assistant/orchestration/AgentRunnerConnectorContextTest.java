@@ -1,6 +1,7 @@
 package com.bifos.assistant.orchestration;
 
 import java.util.Optional;
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.testsupport.TestAgentProfileChanges;
 import com.bifos.assistant.testsupport.TestContextAssemblers;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
@@ -154,7 +155,7 @@ class AgentRunnerConnectorContextTest {
             new TurnDate(Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC), new ServiceTimeProperties("Asia/Seoul")),
             DeployIntakeTestSupport.receiving(),
             new ModelExecutionStart(TestAgentProfileChanges.lockedOn(LOCKED_AGENT), null),
-            mock(PersonalRunFailures.class));
+            mock(PersonalRunFailures.class), mock(DelegatedAsks.class));
     }
 
 
@@ -203,6 +204,21 @@ class AgentRunnerConnectorContextTest {
         String turnOnly = "\n\n" + ADDITION + "\n\n" + DATE_LINE;
         assertThat(instructions).contains("GFM", MEMORY, "# 최신 정보와 출처").endsWith(turnOnly);
         assertThat(recordedSnapshot().contextChars()).isEqualTo(instructions.length() - turnOnly.length());
+    }
+
+
+    @Test
+    @DisplayName("작업 글과 관련된 기억은 지침이 아니라 [맡은 작업] 표지를 둔 작업 글 앞에 붙여 보내고 글자 수에 센다")
+    void sendsTurnMemoryBeforeTaskNotInInstructions() {
+        String turnMemory = "[질문과 관련된 기억]\n아래는 관련 기억이다.\n\n- [7] 일정: 화요일은 바쁘다";
+        when(contextAssembler.assemble(eq(user), any(), any()))
+            .thenReturn(new AssembledContext(MEMORY, MEMORY.length(), List.of(), null, turnMemory));
+
+        run(agent(), ADDITION, null);
+
+        assertThat(submitted().input()).isEqualTo(turnMemory + "\n\n[맡은 작업]\n일");
+        assertThat(submitted().instructions()).contains(MEMORY).doesNotContain("화요일은 바쁘다");
+        assertThat(recordedSnapshot().contextChars()).isGreaterThanOrEqualTo(MEMORY.length() + turnMemory.length());
     }
 
 
@@ -380,7 +396,9 @@ class AgentRunnerConnectorContextTest {
             null,
             null,
             tier,
-            unattended);
+            unattended,
+            false,
+            null);
     }
 
 

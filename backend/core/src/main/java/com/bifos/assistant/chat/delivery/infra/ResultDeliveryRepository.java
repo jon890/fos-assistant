@@ -43,6 +43,9 @@ public interface ResultDeliveryRepository extends JpaRepository<ResultDelivery, 
     List<ResultDelivery> findByConversationIdAndLastAttemptExecutionIdIn(Long conversationId, Collection<Long> executionIds);
 
 
+    Optional<ResultDelivery> findByLastAttemptExecutionIdAndWorkIdIsNotNull(Long executionId);
+
+
     /** 그 대화에서 그 상태들 가운데 하나이고 마지막 시도에 알림 줄이 없는 묶음이다. 번호순이다. */
     List<ResultDelivery> findByConversationIdAndStatusInAndLastAttemptNoticeMessageIdIsNullOrderByIdAsc(
         Long conversationId, Collection<DeliveryStatus> statuses);

@@ -189,10 +189,11 @@ PR2 의 연결 칸 카드는 카탈로그의 `oauth.ready` 로 단추를 고르�
 | 요청 | 하는 일 |
 | --- | --- |
 | `GET /api/v1/chat/conversations/{c}/executions/{e}/browser-card` | 같은 주인 확인 뒤 `{tabId, site, live}` 를 준다. `live` 는 항목이 있고 브라우저가 켜져 있는가다. 웹은 카드를 눌러 크게 볼 때 이 `tabId` 로 화면 부품을 연다 |
-| `GET /api/v1/chat/conversations/{c}/executions/{e}/browser-frame` | 주인의 대화이고 그 실행이 그 대화의 답이며 `BrowserRunTabs` 에 항목이 있고 브라우저가 켜져 있을 때만, 그 탭의 보이는 영역을 CDP `Page.captureScreenshot`(JPEG, 폭 480, 품질 60)으로 찍어 돌려준다. `Cache-Control: no-store`. 저장하지 않고 로그에 남기지 않는다. 브라우저가 꺼져 있으면 켜지 않고 204 다 |
+| `GET /api/v1/chat/conversations/{c}/executions/{e}/browser-frame` | 주인의 대화이고 그 실행이 그 대화의 답이며 `BrowserRunTabs` 에 항목이 있고 브라우저가 켜져 있을 때만, 그 탭의 보이는 영역을 CDP `Page.captureScreenshot`(JPEG, 최대 폭 960, 품질 60. 화면이 더 좁으면 줄이지 않는다)으로 찍어 돌려준다. `Cache-Control: no-store`. 저장하지 않고 로그에 남기지 않는다. 브라우저가 꺼져 있으면 켜지 않고 204 다 |
 
 - 이 그림은 주인이 자기 브라우저를 보는 것이라 화면 사진 도구의 칸 규칙(비밀 칸이 보이면 찍지 않음)을 적용하지 않는다(스펙 DECISION41). 모델과 기록에는 가지 않는다
 - 웹은 카드가 화면에 보이고(`IntersectionObserver`) 끝나지 않았을 때만 2초마다 부른다. 끝나면 그림을 버린다(스펙 DECISION25)
+- 그림 자리(`browser-card-frame`)는 카드 폭을 꽉 채운다. 높이는 `aspect-ratio` 로 잡고, 그림이 처음 그려질 때(`onLoad`) 그 그림의 `naturalWidth / naturalHeight` 로 바꾼다. 받기 전에는 16:9 다. 비율은 실행 번호마다 모듈 안 `Map` 에 두어, 대기 줄이 답 줄로 바뀌어 카드가 다시 만들어져도 16:9 로 돌아갔다가 늘어나며 대화를 밀지 않는다(스펙 DECISION102). 그림은 최대 폭 960 JPEG 라 넓은 화면의 답 칸 폭에서도 글자를 알아볼 만큼 선명하다. 폭 480 에서 960 으로 키우며 한 장이 약 3배(글이 많은 화면 기준 20KB 에서 70KB)가 됐고, 2초마다 받으므로 보이는 카드 하나에 초당 약 35KB 다. 찍는 시간은 거의 같다
 - 카드를 누르면 지금 화면 부품(`browser-screen.tsx`)을 그 탭으로 카드 자리(1024px 보다 좁으면 전체 화면)에 연다. 보기 전용 띠와 「직접 할게요」 는 지금 함께 보기 그대로다. 크게 보기는 다시 로그인을 막지 않는다(스펙 DECISION43)
 - 입력창 위 「에이전트 화면 보기」 단추와 그 판정(`agent-browser.ts`, `agent-browser.tsx`)은 지운다(스펙 DECISION27)
 

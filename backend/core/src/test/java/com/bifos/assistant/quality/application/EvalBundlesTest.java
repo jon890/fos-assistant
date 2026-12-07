@@ -66,6 +66,20 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("브라우저 공통 요령 묶음의 화면 문항은 공통 요령을 먼저 읽기를 요구하고 채워도 유지되며, 화면 도구 없는 문항은 요구하지 않는다")
+    void browserPlaybookQuestionsRequireGuideFirst() {
+        var questions = load("classpath:quality/bundles/").find("browser-playbook").orElseThrow().questions();
+
+        assertThat(questions).filteredOn(question -> question.expect().browserGuideFirst()).hasSize(3).allSatisfy(question -> {
+            assertThat(question.expect().sectionsRead()).containsExactly("playbook:browser#all");
+            assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().browserGuideFirst()).isTrue();
+        });
+        assertThat(questions).filteredOn(question -> !question.expect().browserGuideFirst()).singleElement()
+            .satisfies(question -> assertThat(question.expect().noTools()).contains("browser_page_read"));
+    }
+
+
+    @Test
     @DisplayName("지난 선택 카드 문항은 셋째 차례가 첫 차례의 답을 가리킨다")
     void readsReplyToTurns() {
         EvalQuestion question = load("classpath:quality/bundles/").find("open-ask-cards").orElseThrow().questions().getFirst();

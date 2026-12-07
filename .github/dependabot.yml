@@ -8,6 +8,11 @@ updates:
     ignore:
       - dependency-name: "node"
         update-types: ["version-update:semver-major"]
+  # 사용자 브라우저 이미지의 기반 이미지 digest 다. 운영 저장소에서 옮겨 왔다.
+  - package-ecosystem: "docker"
+    directory: "/browser-image"
+    schedule:
+      interval: "weekly"
   # web 의 pnpm 의존은 보안 PR 만 받는다. 열린 버전 올림 PR 한도를 0 으로 두면 일반 버전 올림 PR 은 열리지 않고,
   # 보안 PR 은 별도 한도를 써서 그대로 열린다(GitHub 문서 「Configuring Dependabot security updates」).
   - package-ecosystem: "npm"

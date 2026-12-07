@@ -1,12 +1,10 @@
 "use client";
 
-import { isRoomInterjection } from "@/lib/room";
 import { useRef } from "react";
 import { emptyActivity } from "./activity/activity-state";
 import type { Turn } from "./message-bubble";
 import { createConversation, fetchRunningTurn } from "@/lib/chat-api";
 import { applyMessagePage, readMessagePage } from "./use-message-pages";
-import { foldVersions } from "@/lib/message-versions";
 import {
   RunningTurn,
   InterruptedOutcome,
@@ -43,7 +41,6 @@ type Context = Pick<
   | "liveExpandedRef"
   | "setPanelTarget"
   | "turns"
-  | "setSelectedVersions"
 > &
   Pick<ConversationSessionProps, "onConversationIdChange" | "agentCode">;
 
@@ -69,7 +66,6 @@ export function useConversationHistory({
   liveExpandedRef,
   setPanelTarget,
   turns,
-  setSelectedVersions,
   onConversationIdChange,
   agentCode,
 }: Context) {
@@ -204,7 +200,7 @@ export function useConversationHistory({
   }
 
   /**
-   * 끊긴 스트림의 결과를 보내기와 다시 생성이 같은 방식으로 마무리한다. 넘어가면 보는 창이 입력창을 풀고, 답이
+   * 끊긴 스트림의 결과를 보내기와 「다시 시도」 가 같은 방식으로 마무리한다. 넘어가면 보는 창이 입력창을 풀고, 답이
    * 저장돼 있으면 끝 사건을 받았을 때처럼 정리하며, 답이 없을 때만 호출자에게 넘긴다.
    */
   async function settleInterruptedStream(
@@ -300,27 +296,6 @@ export function useConversationHistory({
     );
   }
 
-  function latestSlots() {
-    const saved = turns
-      .filter(
-        (turn): turn is Turn & { id: number } =>
-          typeof turn.id === "number" && !isRoomInterjection(turn),
-      )
-      .map((turn) => ({
-        ...turn,
-        replacesMessageId: turn.replacesMessageId ?? null,
-      }));
-    return foldVersions(saved, {}).at(-1);
-  }
-
-  function clearSelectedSlot(slotId: number | undefined) {
-    if (slotId === undefined) return;
-    setSelectedVersions((previous) => {
-      const next = { ...previous };
-      delete next[slotId];
-      return next;
-    });
-  }
   return {
     ensureConversation,
     assignConversationId,
@@ -331,8 +306,6 @@ export function useConversationHistory({
     releaseObserving,
     refreshMessages,
     refreshAround,
-    latestSlots,
-    clearSelectedSlot,
   };
 }
 export type ConversationHistory = ReturnType<typeof useConversationHistory>;

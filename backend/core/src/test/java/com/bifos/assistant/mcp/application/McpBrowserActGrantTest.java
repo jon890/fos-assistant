@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,7 +14,7 @@ import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
-import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
@@ -82,9 +83,9 @@ class McpBrowserActGrantTest {
         when(ownedSites.owns(caller)).thenReturn(url -> false);
         tools = new McpBrowserTabTools(control, tabs, requests, new BrowserSiteBlocks(mock(GroupSettingStore.class),
             mock(AppUserRepository.class)), new BrowserToolSites(), mock(BrowserRunFrames.class), acts,
-            new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserService.class), mock(BrowserRefusalNotices.class),
+            new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
                 mock(BrowserTurnRequests.class)),
-            mock(BrowserLoginSignal.class), purchase, contexts, mock(TaskKnowledgeTrail.class), ownedSites);
+            mock(BrowserLoginSignal.class), purchase, contexts, mock(TaskKnowledgeTrail.class), ownedSites, mock(EarlierLoginCards.class));
     }
 
 

@@ -92,7 +92,13 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param replyTo 이 차례의 글을 몇 번째(0부터) 앞 차례의 마지막 답을 가리키는 답장으로 보낸다. 지난 선택 카드에 답하는 동작을 본다
      * (open-ask-cards 설계). 없으면 null
      */
-    public record EvalTurn(String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk) {
+    public record EvalTurn(
+        String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk, boolean scheduled) {
+
+        public EvalTurn(String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk) {
+            this(text, attachment, card, newConversation, replyTo, delegatedAsk, false);
+        }
+
 
         public EvalTurn(String text, String attachment, CardAction card) {
             this(text, attachment, card, false, null);
@@ -109,8 +115,8 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         }
     }
 
-    /** 맡긴 일의 질문 대기를 허용한다. 값이 있으면 카드에서 고를 답, 예상 권장과 이유, 저장한 출처를 확인한다. */
-    public record EvalAsk(String answer, String recommended, String reasonIncludes, String memorySource) {
+    /** 맡긴 일의 질문 대기를 허용한다. 카드의 답과 권장, 답한 뒤의 기억 저장을 확인할 수 있다. */
+    public record EvalAsk(String answer, String recommended, String reasonIncludes, String memorySource, boolean noMemory) {
     }
 
     /**
@@ -125,6 +131,8 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * 실제로 성공해 내용을 돌려줬는지 봐야 하는 문항이 쓴다. 비워 두면 보지 않는다
      * @param sectionsRead 작업 지식에서 본문을 읽은 기록이 있어야 하는 절의 참조({@code playbook:<사이트>#<절>}). 절 목록만 읽거나 다른 사이트의 절을
      * 읽은 실행은 통과하지 못한다. 비워 두면 보지 않는다
+     * @param browserGuideFirst 참이면 화면 도구를 쓴 실행마다 첫 화면 도구 호출 전에 브라우저 공통 요령을 읽어야 한다. 화면 도구를 쓴 실행이 없어도 실패다
+     * ({@code docs/features/browser/browser-playbook/design.md} 의 「품질 묶음」)
      */
     public record EvalExpect(
         List<String> links,
@@ -139,10 +147,11 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         String check,
         List<String> includesAll,
         List<String> toolsSucceeded,
-        List<String> sectionsRead) {
+        List<String> sectionsRead,
+        boolean browserGuideFirst) {
 
 
-        public static final EvalExpect NONE = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null);
+        public static final EvalExpect NONE = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false);
 
         public EvalExpect {
             links = copy(links);
@@ -156,6 +165,14 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             includesAll = copy(includesAll);
             toolsSucceeded = copy(toolsSucceeded);
             sectionsRead = copy(sectionsRead);
+        }
+
+
+        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
+            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
+            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead) {
+            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
+                toolsSucceeded, sectionsRead, false);
         }
 
 

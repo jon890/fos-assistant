@@ -4,9 +4,9 @@
 - Date: 2026-12-03
 - **decision-type**: `domain-policy`
 - **areas**: `proactive`, `notification`
-- **현재 규칙의 원본**: [사용자 개인 지식 그래프 스펙](../../../docs/features/proactive/personal-knowledge/spec.md) 의 REQ11, REQ12, REQ13 과 DECISION8, DECISION13, DECISION24, [설계](../../../docs/features/proactive/personal-knowledge/design.md) 의 "하루 3번", "조용한 시간", "대화 중 미루기". 구현한 뒤에는 [먼저 살펴보기](../../../docs/features/proactive/proactive/README.md) 의 "사건 감지", "매일 깨우기", "아침 브리핑"
+- **현재 규칙의 원본**: [사용자 개인 지식 그래프 스펙](../../../docs/features/proactive/personal-knowledge/spec.md) 의 REQ11, REQ12, REQ13 과 DECISION8, DECISION13, DECISION24, [설계](../../../docs/features/proactive/personal-knowledge/design.md) 의 "하루 3번", "조용한 시간", "대화 중 미루기". 구현한 뒤에는 [먼저 살펴보기](../../../docs/features/proactive/proactive/flow.md) 의 "사건 감지", "매일 깨우기", "아침 브리핑"
 - [ADR-20261105 / event-watch](../../../docs/adr/ADR-20261105-event-watch.md) 의 조용한 시간 묶음 알림, [ADR-085](../../../docs/adr/ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md) 의 조용한 시간에 알림만 억제하는 규칙을 개정하고 [ADR-20261130 / morning-briefing](../../../docs/adr/ADR-20261130-morning-briefing.md) 의 입력을 넓힌다. 먼저 알리기의 기본값([ADR-072](../../../docs/adr/ADR-072-먼저-알리기의-기본값은-알리지-않음이고-control-plane-기록에서-정한-신호만-화면-안에-올린다.md))은 그대로다. 하루 3회 상한, 야간 결과를 브리핑 입력으로 넘기기, 사람 turn 중 시작을 미루는 공통 규칙은 아직 구현하지 않았다.
-- [셸 사용 알림](../../../docs/features/proactive/proactive/README.md#셸-사용-알림)의 야간 지연 발송은 #1385 에서 구현했다. 사건 감지의 일반 결과는 현재 바인딩에 모아 아침 첫 확인 때 알린다.
+- [셸 사용 알림](../../../docs/features/proactive/proactive/flow.md#셸-사용-알림)의 야간 지연 발송은 #1385 에서 구현했다. 사건 감지의 일반 결과는 현재 바인딩에 모아 아침 첫 확인 때 알린다.
 
 ### 결정
 

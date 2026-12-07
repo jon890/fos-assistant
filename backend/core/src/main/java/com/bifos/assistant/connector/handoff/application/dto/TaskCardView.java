@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.handoff.application.dto;
 
 import com.bifos.assistant.agent.application.dto.AgentLabel;
+import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -30,6 +31,8 @@ import java.util.UUID;
  * @param workTitle 큰 작업 카드의 일 이름. {@code agent_delegate_steps} 의 {@code title} 이고 하위 작업이 둘 이상인 일 카드만 찬다
  * (docs/features/agent/multi-task-card/design.md 의 「카드 응답에 더하는 칸」). 맡긴 일 카드는 null 이다
  * @param partial 끝난 일 카드에서, 끝남인 줄의 보고에 반영하지 않은 칸이 남았다. 화면은 일부 끝남으로 보인다
+ * @param plan 시작하지 않은 계획 카드(상태 {@code PLAN})의 계획. 그 밖은 null 이다(docs/features/agent/plan-preview/design.md 의 「카드 응답」)
+ * @param conditions 계획으로 시작한 일 카드의 「조건:」 줄. 계획 없이 만든 일이나 조건이 없는 일은 null 이다
  */
 public record TaskCardView(
     Long taskId,
@@ -51,7 +54,9 @@ public record TaskCardView(
     String title,
     List<WorkAskView> asks,
     String workTitle,
-    boolean partial) {
+    boolean partial,
+    WorkPlanView.Plan plan,
+    String conditions) {
 
     public TaskCardView {
         subtasks = subtasks == null ? List.of() : List.copyOf(subtasks);
@@ -73,27 +78,27 @@ public record TaskCardView(
         Long resultExecutionId,
         TaskCardProgress progress) {
         this(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId, resultExecutionId, progress,
-            null, null, false, null, List.of(), List.of(), null, List.of(), null, false);
+            null, null, false, null, List.of(), List.of(), null, List.of(), null, false, null, null);
     }
 
 
     /** 한 줄만 바꾼 카드다. */
     public TaskCardView withProgress(TaskCardProgress line) {
         return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
-            resultExecutionId, line, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial);
+            resultExecutionId, line, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan, conditions);
     }
 
 
     /** 작업 이름만 바꾼 카드다. */
     public TaskCardView withTitle(String name) {
         return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
-            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, name, asks, workTitle, partial);
+            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, name, asks, workTitle, partial, plan, conditions);
     }
 
 
     /** 보는 맡긴 실행 번호만 바꾼 카드다. */
     public TaskCardView withDelegations(List<Long> ids) {
         return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
-            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, ids, title, asks, workTitle, partial);
+            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, ids, title, asks, workTitle, partial, plan, conditions);
     }
 }

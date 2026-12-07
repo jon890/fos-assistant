@@ -72,6 +72,8 @@ public class AgentRunner {
 
     /** 실행이 어떤 이유로 끝났는지 알 수 없을 때 실행 줄에 적는 값이다. */
     private static final String UNKNOWN_ERROR = "ORCHESTRATION_STEP_FAILED";
+    /** 질문과 관련된 기억 글 뒤에서 맡은 작업 글이 시작하는 곳을 알리는 표지다. 기억 글의 머리 글이 이 표지를 가리킨다. */
+    static final String TASK_LABEL = "[맡은 작업]\n";
 
     private final ContextAssembler contextAssembler;
     private final AgentRuntimes runtimes;
@@ -89,6 +91,7 @@ public class AgentRunner {
     private final DeployIntake intake;
     private final ModelExecutionStart modelExecutionStart;
     private final PersonalRunFailures personalFailures;
+    private final DelegatedAsks delegatedAsks;
 
 
     /**
@@ -115,7 +118,7 @@ public class AgentRunner {
         String instructionAddition,
         DelegationKey delegationKey) {
         return run(user, conversation, agent, task, parentExecutionId, rootExecutionId, session, onStarted, onSubmitted, cancelled,
-            instructionAddition, delegationKey, null, false);
+            instructionAddition, delegationKey, null, false, false, null);
     }
 
 
@@ -137,13 +140,16 @@ public class AgentRunner {
         String instructionAddition,
         DelegationKey delegationKey,
         ModelTier tier,
-        boolean unattended) {
+        boolean unattended,
+        boolean memoryReadOnly,
+        Long resumedGrandchildOf) {
         Instant requestReceivedAt = clock.instant();
         RunSession runSession = conversation == null ? session : session.inQualityRunOf(conversation.hermesRootSessionId());
         boolean proactiveTree = rootExecutionId != null && proactiveChecks.existsByRootExecutionId(rootExecutionId);
         // 살펴보기 트리 아래의 실행은 질문 없이 조립한다. 살펴보기에 질문 기반 선별을 잇는 것은 단계 4 다(ADR-20261015 / memory-hybrid-selection)
         AssembledContext context = contextAssembler.assemble(user, agent.id(), proactiveTree ? null : task);
-        InstructionScope scope = scopeOf(rootExecutionId, proactiveTree);
+        boolean promotedTree = parentExecutionId != null && delegatedAsks.memoryReadOnly(parentExecutionId, rootExecutionId);
+        InstructionScope scope = scopeOf(rootExecutionId, proactiveTree || memoryReadOnly || promotedTree);
         context = contextAssembler.withResponseInstructions(context, user, scope);
         ExecutionContextSnapshot snapshot = new ExecutionContextSnapshot(
             context.chars(),
@@ -155,23 +161,12 @@ public class AgentRunner {
         try {
             started = modelExecutionStart.start(user, agent,
                 current -> resolveModel(user, conversation, current, parentExecutionId, tier, unattended),
-                (current, resolved) -> new ChildStart(current, executions.start(
-                    user, conversation.executionConversation(), current, parentExecutionId, rootExecutionId, snapshot,
-                    resolved.choice(), null, runSession.correlationSessionId(), delegationKey, resolved.tier(), requestReceivedAt)));
+                (current, resolved) -> new ChildStart(current, startExecution(
+                    user, conversation, current, parentExecutionId, rootExecutionId, snapshot,
+                    resolved.choice(), runSession.correlationSessionId(), delegationKey, resolved.tier(), requestReceivedAt, resumedGrandchildOf)));
         } catch (ModelResolutionFailure failure) {
-            AgentExecution execution = executions.start(
-                user,
-                conversation == null ? null : conversation.executionConversation(),
-                agent,
-                parentExecutionId,
-                rootExecutionId,
-                snapshot,
-                ModelChoice.defaults(),
-                null,
-                runSession.correlationSessionId(),
-                delegationKey,
-                null,
-                requestReceivedAt);
+            AgentExecution execution = startExecution(user, conversation, agent, parentExecutionId, rootExecutionId, snapshot,
+                ModelChoice.defaults(), runSession.correlationSessionId(), delegationKey, null, requestReceivedAt, resumedGrandchildOf);
             onStarted.accept(execution);
             return fail(childRunEvents.unobserved(execution), execution, failure.failure());
         }
@@ -186,7 +181,8 @@ public class AgentRunner {
         }
         RunCommand command = new RunCommand(
             target.runtimeTarget(),
-            task,
+            // 질문마다 바뀌는 관련 기억은 지침이 아니라 작업 글 앞에 붙인다. 대화의 turn 과 같은 자리이고 작업 글 앞에 표지를 둔다
+            context.turnMemory() == null ? task : context.inputWithTurnMemory(TASK_LABEL + task),
             turnInstructions(context.instructions(), instructionAddition, scope),
             runSession.runtimeSessionId(),
             choice.provider(),
@@ -331,6 +327,20 @@ public class AgentRunner {
         }
         boolean unattended = rootExecutionId != null && executionRepository.countUnattendedIn(List.of(rootExecutionId)) > 0;
         return unattended ? InstructionScope.SCHEDULED : InstructionScope.CONVERSATION;
+    }
+
+
+    private AgentExecution startExecution(
+        CurrentUser user, Conversation conversation, Agent agent, Long parentExecutionId, Long rootExecutionId,
+        ExecutionContextSnapshot snapshot, ModelChoice choice, String session, DelegationKey key, ModelTier tier,
+        Instant receivedAt, Long resumedGrandchildOf) {
+        var target = conversation == null ? null : conversation.executionConversation();
+        if (resumedGrandchildOf != null) {
+            return executions.resumeUnparentedGrandchild(user, target, agent, snapshot, choice, session, key, tier,
+                receivedAt, resumedGrandchildOf);
+        }
+        return executions.start(user, target, agent, parentExecutionId, rootExecutionId, snapshot, choice, null, session,
+            key, tier, receivedAt);
     }
 
 

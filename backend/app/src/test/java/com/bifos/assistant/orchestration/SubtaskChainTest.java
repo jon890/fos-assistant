@@ -48,7 +48,8 @@ class SubtaskChainTest extends SubtaskTestSupport {
             .contains("<external-data>\n[쿠팡] 결과\n</external-data>")
             .contains("agent_report");
         assertThat(stub().received().stream().filter(command -> command.input().contains("[올리브영] 를 한다")).findFirst().orElseThrow().input())
-            .as("앞 결과가 없는 하위 작업도 보고 안내를 받는다").contains("agent_report");
+            .as("앞 결과가 없는 하위 작업도 보고 안내를 받는다. 바꾼 것 없는 찾아보기와 정리 일도 summary 로 부르라고 한다")
+            .contains("agent_report(mcp__fos_assistant__agent_report)", "바꾼 것이 없는 찾아보기나 정리 일도 끝내기 직전에 summary 만 넣어 부른다");
         assertThat(messages.count()).as("하위 작업이 끝나는 동안 대화 메시지 수").isEqualTo(messagesBefore);
         release("[가계부]");
         eventually(() -> row(work, 2).workFinishedAt() != null, "일이 마무리된다");

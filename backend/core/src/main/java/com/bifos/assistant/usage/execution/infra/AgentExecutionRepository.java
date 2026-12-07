@@ -159,6 +159,7 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
             update AgentExecution e set e.resultDeliveredAt = :at
             where e.rootExecutionId = :rootExecutionId
                 and e.delegationKey is not null
+                and e.subtaskId is null
                 and e.resultDeliveredAt is null
             """)
     int markTreeDelivered(@Param("rootExecutionId") Long rootExecutionId, @Param("at") Instant at);
@@ -445,6 +446,15 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     List<ExecutionSessionRef> findSessionRefs(@Param("conversationId") Long conversationId);
 
 
+    /** 압축으로 바뀐 session 도 그 대화를 지울 때 함께 지운다. */
+    @Query("""
+            select distinct new com.bifos.assistant.usage.execution.domain.ExecutionSessionRef(e.agentId, e.runtime, e.profileName, e.runtimeSessionId)
+              from AgentExecution e
+             where e.conversationId = :conversationId and e.runtimeSessionId is not null
+            """)
+    List<ExecutionSessionRef> findRuntimeSessionRefs(@Param("conversationId") Long conversationId);
+
+
     /** 그 대화 실행의 답 본문을 비운다. 토큰과 금액은 남긴다. 트랜잭션은 {@code ConversationExecutionPurge} 가 연다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
@@ -472,6 +482,10 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     /** 그 루트 실행과 그 트리의 실행 번호다. 처음 채우기가 그 트리가 남긴 지식 제안을 셀 때 쓴다. */
     @Query("select e.id from AgentExecution e where e.id = :rootId or e.rootExecutionId = :rootId")
     List<Long> findIdsInTree(@Param("rootId") Long rootId);
+
+
+    /** 그 답이 맡긴 그 하위 작업의 첫 실행이다. 하위 작업이 다시 돌아도 대화의 맡긴 줄을 하나로 둔다. */
+    Optional<AgentExecution> findFirstBySubtaskIdAndParentExecutionIdAndDelegationKeyIsNotNullOrderByIdAsc(Long subtaskId, Long parentExecutionId);
 
 
     /** 그 사용자의 그 루트 실행 트리에서 하위 작업이 아닌 실행이 돌고 있는가. 브라우저 차례 줄이 turn 열쇠를 놓을지 본다. */

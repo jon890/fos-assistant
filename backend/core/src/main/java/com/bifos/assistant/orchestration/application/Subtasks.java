@@ -8,9 +8,11 @@ import com.bifos.assistant.orchestration.application.dto.NewSubtask;
 import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
 import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
 import com.bifos.assistant.orchestration.application.dto.WorkFinished;
+import com.bifos.assistant.orchestration.application.dto.WorkStepOrder;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.WorkPlan;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
@@ -28,6 +30,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Function;
@@ -82,7 +85,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
     Long save(
         Long userId, Long conversationId, Long originExecutionId, Long questionMessageId, String createKey,
         List<NewSubtask> steps, String workTitle) {
-        requireOrdered(steps);
+        WorkStepOrder.requireOrdered(steps);
         try {
             return transactions.execute(status -> insert(
                 userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle, now()));
@@ -206,9 +209,12 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                 return false;
             }
             boolean busy = current.status() == ExecutionStatus.FAILED && ErrorCode.HERMES_BUSY.name().equals(current.errorCode());
-            boolean grandchildResume = !own(current, subtaskId);
+            boolean grandchildResume = !own(current, subtask);
             switch (current.status()) {
                 case SUCCEEDED -> {
+                    if (subtask.promoted() && !grandchildResume) {
+                        replaceRuntimeSession(subtaskId, subtask.runtimeSessionId(), current.runtimeSessionId());
+                    }
                     // 사람 손(넘기기, 승인, 맡은 실행의 질문)을 기다리면 멈추고, 실행이 끝나기 전에 사람이 끝낸 기다림이 있으면 그 결과로 바로 다시 실행한다(설계 「멈춤과 조용한 이어 가기」).
                     // 손자 이어 가기가 끝났거나 답을 받고 아직 이어 가지 않은 손자 질문이 있으면 끝내지 않고 다음 시도(남은 손자나 부모)로 다시 줄 선다
                     // (docs/features/agent/delegated-ask/design.md 의 「손자의 질문」).
@@ -266,9 +272,10 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
 
     /** 하위 작업 자신의 실행이다. 부모가 없거나 부모가 그 하위 작업 밖이다. 아니면 그 안에서 맡긴 실행(손자 이어 가기 포함)이다. */
-    private boolean own(AgentExecution execution, Long subtaskId) {
+    private boolean own(AgentExecution execution, DelegatedSubtask subtask) {
         return execution.parentExecutionId() == null
-            || !subtaskId.equals(subtaskExecutions.findSubtaskId(execution.parentExecutionId()));
+            ? !subtask.promoted() || Objects.equals(execution.hermesSessionId(), subtask.correlationSessionId())
+            : !subtask.id().equals(subtaskExecutions.findSubtaskId(execution.parentExecutionId()));
     }
 
 
@@ -313,20 +320,25 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
      * 그 일의 줄을 그만둔다. 끝나지 않은 줄만 바꾸고 일의 마무리를 본다. 넘기기와 승인 정리, 실행 멈춤은 부르는 쪽이 잠금 밖에서 한다.
      *
      * @param whole 일 전체를 그만둔다. 일의 모든 줄에 그만둔 시각을 적는다
+     * @param continueDependents 그만둔 줄 뒤에 이어지는 줄이 그 줄을 끝난 앞 작업으로 보고 시작한다({@link SubtaskStatus#forDependents})
      * @return 이 호출이 그만둔 줄과, 그 가운데 실행 중이던 줄의 지금 실행 번호
      */
-    StoppedSubtasks stop(Long userId, Long workId, Collection<Long> subtaskIds, boolean whole) {
+    StoppedSubtasks stop(Long userId, Long workId, Collection<Long> subtaskIds, boolean whole, boolean continueDependents) {
         return locked(userId, now -> {
             if (waits.lockForStop(userId, subtaskIds)) {
                 return StoppedSubtasks.APPROVED_RUNNING;
             }
             Map<Long, DelegatedSubtask> before = subtasks.findByWorkIdOrderBySeqAsc(workId).stream()
                 .collect(Collectors.toMap(DelegatedSubtask::id, Function.identity()));
+            if (before.values().stream().anyMatch(row -> row.status() == SubtaskStatus.PLANNED)) {
+                // 시작하지 않은 계획은 줄 하나만 그만두지 않고 계획 전체를 접는다(docs/features/agent/plan-preview/design.md 의 「접기」)
+                return new StoppedSubtasks(subtasks.foldPlan(workId, now) > 0 ? List.copyOf(before.keySet()) : List.of(), List.of(), false);
+            }
             List<Long> stopped = new ArrayList<>();
             List<Long> runningExecutions = new ArrayList<>();
             for (Long id : subtaskIds) {
                 DelegatedSubtask row = before.get(id);
-                if (row == null || subtasks.stopOpen(id, now) == 0) {
+                if (row == null || subtasks.stopOpen(id, continueDependents, now) == 0) {
                     continue;
                 }
                 stopped.add(id);
@@ -341,6 +353,12 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             settleWorkLocked(workId, now);
             return new StoppedSubtasks(stopped, runningExecutions, false);
         });
+    }
+
+
+    /** 기한이 지난 계획을 고치기와 같은 사용자 잠금 안에서 접는다(docs/features/agent/plan-preview/design.md 의 「기한」). */
+    void expirePlans(Long userId) {
+        locked(userId, now -> subtasks.expirePlans(userId, now.minus(WorkPlan.TTL), now));
     }
 
 
@@ -378,6 +396,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
     /**
      * 앞 하위 작업이 {@code FAILED} 나 {@code SKIPPED} 인 차례 대기 줄은 {@code SKIPPED}, {@code STOPPED} 인 줄은 {@code STOPPED} 로 바꾼다.
+     * 로그인 그만두기로 그 줄만 그만둔 앞 줄은 끝난 앞 작업으로 보아 뒤 줄이 시작한다({@link DelegatedSubtask#statusForDependents()}).
      * 바꾼 줄 뒤의 줄도 같은 규칙을 받도록 더 바꿀 줄이 없을 때까지 되풀이한다. 그 뒤 모든 줄이 끝 상태면 일의 마무리 시각을 적는다.
      *
      * @return 이 호출이 일을 마무리했다
@@ -387,7 +406,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             changed = false;
             List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
             Map<Long, SubtaskStatus> statuses = rows.stream()
-                .collect(Collectors.toMap(DelegatedSubtask::id, DelegatedSubtask::status));
+                .collect(Collectors.toMap(DelegatedSubtask::id, DelegatedSubtask::statusForDependents));
             for (DelegatedSubtask row : rows) {
                 SubtaskStatus to = row.status() == SubtaskStatus.WAITING ? afterDependencies(row, statuses) : null;
                 if (to != null && subtasks.end(row.id(), SubtaskStatus.WAITING, to, row.updatedAt(), now) == 1) {
@@ -418,8 +437,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
     }
 
 
-    /** 사용자 잠금 안에서 트랜잭션 하나로 돌리고 잠금을 놓기 전에 커밋한다. */
-    <T> T locked(Long userId, Function<Instant, T> work) {
+    /** 사용자 잠금 안에서 트랜잭션 하나로 돌리고 잠금을 놓기 전에 커밋한다. 계획 만들기와 고치기(plan-preview)도 쓴다. */
+    public <T> T locked(Long userId, Function<Instant, T> work) {
         return limiter.underUserLock(userId, () -> transactions.execute(status -> work.apply(now())));
     }
 
@@ -438,24 +457,25 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
         if (existing.isPresent()) {
             return existing.get().workId();
         }
-        return insertRows(null, 0, userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle, now)
+        return insertRows(null, 0, userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle, now, null)
             .getFirst().id();
     }
 
 
-    /** 줄을 저장한다. {@code workId} 가 비면 첫 줄의 번호가 일 번호다. 순번은 {@code firstSeq} 부터다. 일 이름은 같은 일의 줄마다 같다. */
-    List<DelegatedSubtask> insertRows(
+    /** 줄을 저장한다. {@code workId} 가 비면 첫 줄 번호가 일 번호다. 순번은 {@code firstSeq} 부터다. {@code planJson} 이 있으면 계획 줄(PLANNED)로 둔다. */
+    public List<DelegatedSubtask> insertRows(
         Long workId, int firstSeq, Long userId, Long conversationId, Long originExecutionId, Long questionMessageId,
-        String createKey, List<NewSubtask> steps, String workTitle, Instant now) {
+        String createKey, List<NewSubtask> steps, String workTitle, Instant now, String planJson) {
         List<DelegatedSubtask> saved = new ArrayList<>();
         for (int index = 0; index < steps.size(); index++) {
             NewSubtask step = steps.get(index);
             List<Long> dependsOn = new ArrayList<>(step.afterExisting());
             step.after().forEach(after -> dependsOn.add(saved.get(after).id()));
             Long rowWorkId = workId != null ? workId : saved.isEmpty() ? null : saved.getFirst().id();
-            DelegatedSubtask row = subtasks.saveAndFlush(DelegatedSubtask.waiting(
+            DelegatedSubtask fresh = DelegatedSubtask.waiting(
                 rowWorkId, firstSeq + index, keyOf(createKey, index), userId, conversationId, originExecutionId, questionMessageId,
-                step.agentId(), step.name(), step.task(), dependsOn, RunSession.newSessionId(), workTitle, now));
+                step.agentId(), step.name(), step.task(), dependsOn, RunSession.newSessionId(), workTitle, now);
+            DelegatedSubtask row = subtasks.saveAndFlush(planJson == null ? fresh : fresh.planned(planJson, now));
             if (rowWorkId == null) {
                 row.joinWork(row.id());
             }
@@ -464,20 +484,6 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
         }
         subtasks.flush();
         return saved;
-    }
-
-
-    static void requireOrdered(List<NewSubtask> steps) {
-        if (steps.isEmpty()) {
-            throw new IllegalArgumentException("a work needs at least one subtask");
-        }
-        for (int seq = 0; seq < steps.size(); seq++) {
-            for (int index : steps.get(seq).after()) {
-                if (index < 0 || index >= seq) {
-                    throw new IllegalArgumentException("after must point to an earlier step: " + index);
-                }
-            }
-        }
     }
 
 

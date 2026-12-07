@@ -238,9 +238,13 @@ class EvalRunner {
             } else if (attempt.outcome == TurnOutcome.REJECTED) {
                 status = EvalItemStatus.FAILED;
                 reason = RUN_FAILED;
-            } else if (attempt.cardFailed) {
+            } else if (attempt.approvalFailed) {
                 status = EvalItemStatus.FAILED;
                 reason = CARD_FAILED;
+            } else if (attempt.questionFailure != null) {
+                status = EvalItemStatus.FAILED;
+                reason = RULES;
+                failures = List.of(attempt.questionFailure);
             } else {
                 EvalObservation observation = observe(evaluation, opened.current(), attempt.lastCard);
                 if (bundle.pass().answerQuality()) {
@@ -373,19 +377,21 @@ class EvalRunner {
                 attempt.outcome = TurnOutcome.REJECTED;
                 return attempt;
             }
-            attempt.outcome = driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline);
+            attempt.outcome = turn.scheduled() ? driver.sendScheduled(evaluation, conversationId, turn.text(), deadline)
+                : driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline);
             EvalAsk questionAction = turn.delegatedAsk();
             if (attempt.outcome != TurnOutcome.DONE || !settle(evaluation, conversationId, deadline, attempt, questionAction != null)) {
                 return attempt;
             }
             answers.add(observer.lastAnswerId(evaluation, conversationId));
+            long captureBeforeAnswer = questionAction != null && questionAction.noMemory() ? cards.lastMemoryCaptureId(evaluation, conversationId) : 0;
             if (questionAction != null && !cards.checkQuestion(evaluation, conversationId, questionAction)) {
-                attempt.cardFailed = true;
+                attempt.questionFailure = "질문 카드의 개수, 선택지, 권장 답이나 권장 이유가 기대와 달라요";
                 return attempt;
             }
             EvalApprovalPress approval = cards.pressApprovals(evaluation, conversationId, turn.card(), seen);
             if (approval.failed()) {
-                attempt.cardFailed = true;
+                attempt.approvalFailed = true;
                 return attempt;
             }
             if (approval.lastCard() != null) {
@@ -401,8 +407,8 @@ class EvalRunner {
                 if (!settle(evaluation, conversationId, deadline, attempt, false)) {
                     return attempt;
                 }
-                if (!cards.recordedSource(evaluation, conversationId, questionAction)) {
-                    attempt.cardFailed = true;
+                attempt.questionFailure = cards.memoryFailure(evaluation, conversationId, questionAction, captureBeforeAnswer);
+                if (attempt.questionFailure != null) {
                     return attempt;
                 }
             }
@@ -445,6 +451,7 @@ class EvalRunner {
         List<String> answers = new ArrayList<>();
         List<ToolObservation> tools = new ArrayList<>();
         List<String> knowledgeRefs = new ArrayList<>();
+        List<String> guideVerdicts = new ArrayList<>();
         for (TurnObservation turn : observation.turns()) {
             if (turn.answer() != null && !turn.answer().isBlank()) {
                 answer = turn.answer();
@@ -452,6 +459,7 @@ class EvalRunner {
             }
             tools.addAll(turn.tools());
             knowledgeRefs.addAll(turn.knowledgeRefs());
+            guideVerdicts.addAll(turn.guideVerdicts());
         }
         List<String> toolNames = tools.stream().map(ToolObservation::toolName).toList();
         List<String> instructions = new ArrayList<>();
@@ -464,7 +472,7 @@ class EvalRunner {
         }
         String cardStatus = lastCard == null ? null
             : connectorActions.findByPublicId(lastCard).map(card -> card.status() == null ? null : card.status().name()).orElse(null);
-        return new EvalObservation(answer, EvalJudge.completedToolNames(toolNames), instructions, cardStatus, answers, tools, knowledgeRefs);
+        return new EvalObservation(answer, EvalJudge.completedToolNames(toolNames), instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts);
     }
 
 
@@ -484,7 +492,8 @@ class EvalRunner {
     /** 문항 하나가 도는 동안 모으는 값이다. */
     private static final class Attempt {
         private TurnOutcome outcome = TurnOutcome.DONE;
-        private boolean cardFailed;
+        private boolean approvalFailed;
+        private String questionFailure;
         private UUID lastCard;
     }
 }

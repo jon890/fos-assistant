@@ -11,6 +11,7 @@ import com.bifos.assistant.usage.execution.infra.ExecutionStepRepository;
 import com.bifos.assistant.usage.subagent.infra.SubagentUsageJobRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -52,7 +53,8 @@ public class ConversationExecutionPurge {
     /** 그 대화의 실행이 보낸 Hermes session 을 겹치지 않게 낸다. */
     @Transactional(readOnly = true)
     public List<ExecutionSessionRef> sessions(Long conversationId) {
-        return executions.findSessionRefs(conversationId);
+        return Stream.concat(executions.findSessionRefs(conversationId).stream(), executions.findRuntimeSessionRefs(conversationId).stream())
+            .distinct().toList();
     }
 
 

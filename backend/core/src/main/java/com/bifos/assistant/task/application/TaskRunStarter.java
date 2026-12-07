@@ -58,7 +58,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * {@code QUEUED} 발화를 작업 주인의 기본 대화 turn 으로 연다(ADR-076, ADR-20261130 / room-results).
  *
- * <p>규칙은 {@code docs/features/proactive/schedule/README.md} 의 「시작」 이 갖는다. 상태 판정과 건너뛰기와 대화 준비는 줄을 잠그고 다시 읽는 짧은
+ * <p>규칙은 {@code docs/features/proactive/schedule/flow.md} 의 「시작」 이 갖는다. 상태 판정과 건너뛰기와 대화 준비는 줄을 잠그고 다시 읽는 짧은
  * 트랜잭션이다. turn 은 그 밖에서 가상 스레드로 돌고, 위임 결과를 전하는 자동 turn 과 같은 모양이다
  * ({@code DelegationWakeService}). 예약 turn 을 위한 판정이나 허락을 따로 두지 않는다. 쓰기 도구는 사람이 보낸 turn 과 같은
  * 승인 경로를 탄다.
@@ -415,7 +415,7 @@ public class TaskRunStarter {
                     : skillDelegations.runScheduledOn(prepared.owner(), conversationId, notice, route.agent(), route.skill(), prepared.instruction(),
                         new SkillCommand(route.skill(), prepared.instruction().strip()).hermesInput() + suffix, prepared.tier());
                 finisher.finishSafely(runId, delegated.executionId(), delegated.output(), delegated.status() == ExecutionStatus.CANCELLED,
-                    delegated.status() == ExecutionStatus.FAILED);
+                    delegated.status() == ExecutionStatus.FAILED, delegated.asked());
                 return;
             }
             // 기본 비서에만 붙은 배포 전 연결은 사람이 보낸 스킬 커맨드와 같은 길로 선언한 스킬을 부른다

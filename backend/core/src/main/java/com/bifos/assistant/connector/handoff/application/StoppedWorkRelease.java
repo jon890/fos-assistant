@@ -48,7 +48,7 @@ public class StoppedWorkRelease {
         if (subtaskId == null) {
             return handoffs.close(action, false, HandoffOutcome.UNAVAILABLE) ? StopReleaseResult.CLOSED : StopReleaseResult.ALREADY_CLOSED;
         }
-        if (subtasks.stopSubtask(user.id(), subtaskId) == SubtaskStopResult.APPROVED_RUNNING) {
+        if (subtasks.stopSubtask(user.id(), subtaskId, false) == SubtaskStopResult.APPROVED_RUNNING) {
             return StopReleaseResult.APPROVED_RUNNING;
         }
         // 이미 끝난 줄이라 그만두기가 정리하지 않았으면 남은 카드만 닫는다. 이어 갈 실행이 없으므로 탭도 놓는다(넘기기 카드의 「그만할래요」 와 같다)

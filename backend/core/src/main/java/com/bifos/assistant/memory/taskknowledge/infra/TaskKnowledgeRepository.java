@@ -53,6 +53,11 @@ public interface TaskKnowledgeRepository extends Repository<Memory, Long> {
     List<Instant> publicFilesCreatedSince(@Param("ids") List<Long> ids, @Param("since") Instant since);
 
 
+    /** 그 파일들을 받아들이거나 배포가 넣은 시각이다. 받아들인 사람이 없는 줄도 센다. */
+    @Query("select distinct m.acceptedAt from Memory m where " + PUBLIC_FILE + " and m.id in :ids and m.acceptedAt >= :since")
+    List<Instant> publicFilesAddedSince(@Param("ids") List<Long> ids, @Param("since") Instant since);
+
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from Memory m where " + PUBLIC_FILE + " and m.documentKey = :key")
     Optional<Memory> lockPublicFile(@Param("key") String key);
@@ -78,6 +83,29 @@ public interface TaskKnowledgeRepository extends Repository<Memory, Long> {
 
     @Query("select m from Memory m where " + PERSONAL + " order by m.documentKey")
     List<Memory> owned(@Param("userId") Long userId);
+
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from Memory m where " + PERSONAL + " and m.id = :id")
+    Optional<Memory> lockPersonal(@Param("userId") Long userId, @Param("id") Long id);
+
+
+    // 호출자가 먼저 파일이나 개인 요령을 잠그고 권한과 버전을 확인한다.
+    @Modifying
+    @Query("update Memory m set m.taskCleanupReviewedOn = :today, m.failureCount = 0"
+        + " where m.id = :id and m.revision = :revision")
+    int keep(@Param("id") Long id, @Param("revision") int revision, @Param("today") LocalDate today);
+
+
+    /** 남은 겹침 표시를 지운다. 호출자가 먼저 그 파일을 잠근다. 관리자 저장과 되돌리기, 제안 반영, 그대로 두기가 같은 트랜잭션에서 부른다. */
+    @Modifying
+    @Query("update Memory m set m.taskCommonOverlap = null where m.id = :id and m.taskCommonOverlap is not null")
+    int clearCommonOverlap(@Param("id") Long id);
+
+
+    @Modifying
+    @Query("update Memory m set m.failureCount = 0 where m.id = :id and m.revision = :revision")
+    int clearFailures(@Param("id") Long id, @Param("revision") int revision);
 
 
     /** 같은 버전을 읽은 결과만 기록한다. 본문, 수정 시각, 버전 이력은 그대로다. */

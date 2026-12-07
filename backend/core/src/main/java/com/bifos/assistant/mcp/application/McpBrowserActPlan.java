@@ -239,6 +239,18 @@ final class McpBrowserActPlan {
     }
 
 
+    /** 응답하지 않던 「내 브라우저」 를 다시 켰다는 안내다. 목록과 열기 결과의 {@code browser_restarted} 칸에 넣는다. */
+    static final String RESTARTED_NOTICE = "「내 브라우저」 가 응답하지 않아 다시 켰다. 열려 있던 탭은 사라졌고 로그인은 남아 있다. 사용자에게도 이렇게 알린다.";
+
+
+    /** 탭 번호를 받는 도구가 다시 켠 브라우저를 만났다. 그 탭은 사라졌으므로 하지 않았다. */
+    static Map<String, Object> restarted() {
+        return McpToolService.jsonFailure(
+            Map.of("status", "browser_restarted", "message", RESTARTED_NOTICE + " 그 탭에서 하려던 일은 하지 않았다."),
+            ToolFailureText.alternative("browser_restarted", "browser_tab_open 으로 필요한 주소를 다시 열고 그 탭에서 이어서 한다"));
+    }
+
+
     static Map<String, Object> unavailable() {
         return McpToolService.jsonFailure(
             Map.of("status", "unavailable", "message", "지금 「내 브라우저」 에 닿지 못했다. 했다고 말하지 않고 잠시 뒤 다시 해 보겠다고 알린다."),

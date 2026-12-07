@@ -1,5 +1,7 @@
 package com.bifos.assistant.admin.quality.presentation;
 
+import com.bifos.assistant.admin.quality.application.BrowserGuideReport;
+import com.bifos.assistant.admin.quality.application.dto.BrowserGuideReportView;
 import com.bifos.assistant.admin.quality.application.TaskOutcomeReport;
 import com.bifos.assistant.admin.quality.application.dto.TaskOutcomeReportView;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.EvaluationUserView;
@@ -54,6 +56,7 @@ public class QualityAdminController {
     private final DeployCheckService checks;
     private final EvalService evals;
     private final TaskOutcomeReport taskOutcomes;
+    private final BrowserGuideReport browserGuides;
     private final CurrentUserProvider currentUser;
 
 
@@ -180,6 +183,17 @@ public class QualityAdminController {
         @RequestParam(required = false) String connector, @RequestParam(defaultValue = "8") int weeks) {
         currentUser.requireAdmin();
         return taskOutcomes.report(Math.clamp(weeks, 1, 26), connector == null || connector.isBlank() ? null : connector);
+    }
+
+
+    /**
+     * 화면 도구를 쓴 실행 가운데 브라우저 공통 요령을 먼저 읽은 실행의 주별 값이다(docs/features/browser/browser-playbook/spec.md 의 REQ7). 모든 그룹을
+     * 합치고 평가 전용 사용자의 실행은 뺀다. {@code weeks} 는 1 에서 26 사이로 맞춘다.
+     */
+    @GetMapping("/browser-guide")
+    public BrowserGuideReportView browserGuide(@RequestParam(defaultValue = "8") int weeks) {
+        currentUser.requireAdmin();
+        return browserGuides.report(Math.clamp(weeks, 1, 26));
     }
 
 

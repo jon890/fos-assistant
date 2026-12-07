@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.orchestration.domain.Handoff;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.application.BrowserTurns;
 import com.bifos.assistant.agent.application.AgentService;
@@ -24,6 +25,7 @@ import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
@@ -96,7 +98,7 @@ public class SubtaskRunner {
             AgentExecution origin = originId == null ? null : executions.findById(originId).orElse(null);
             Agent agent = startableAgent(user, grandchild.map(DelegatedAskRow::getAgentId).orElse(subtask.agentId()));
             // 맡긴 답이 없는 일(사람이 / 스킬로 맡긴 일)은 질문 메시지만 있고 부모 없이 돈다(설계 「맡기는 도구」 의 / 스킬 맡기기)
-            boolean unparented = grandchild.isEmpty() && subtask.originExecutionId() == null && subtask.questionMessageId() != null;
+            boolean unparented = subtask.promoted() || grandchild.isEmpty() && subtask.originExecutionId() == null;
             if (agent == null || origin == null && !unparented) {
                 store.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED, startedAt);
                 return;
@@ -105,7 +107,7 @@ public class SubtaskRunner {
             String input = grandchild.map(row -> grandchildInput(subtask, row)).orElseGet(() -> inputOf(subtask));
             Handoff handoff = new Handoff();
             RunSession session = grandchild
-                .map(row -> new RunSession(row.getHermesSessionId(), row.getHermesSessionId()))
+                .map(row -> new RunSession(Objects.requireNonNullElse(row.getRuntimeSessionId(), row.getHermesSessionId()), row.getHermesSessionId()))
                 .orElseGet(() -> new RunSession(subtask.runtimeSessionId(), subtask.correlationSessionId()));
             Consumer<AgentExecution> onRowCreated = onRowCreated(userId, subtask, unparented);
             // 압축으로 Hermes 가 다른 session 을 돌려주면 다음 시도가 그 session 으로 보낸다(설계 「하위 작업 줄」 의 session 두 칸). 손자 이어 가기는
@@ -117,7 +119,8 @@ public class SubtaskRunner {
             handedOff = true;
             if (unparented) {
                 delegations.runs().runUnparented(
-                    user, conversation.get(), agent, input, keyOf(subtask), null, false, session, onRowCreated, onSession, handoff);
+                    user, conversation.get(), agent, input, keyOf(subtask), null, false, session, onRowCreated, onSession, handoff,
+                    subtask.promoted(), subtask.promoted() && grandchild.isPresent() ? subtask.id() : null);
             } else {
                 delegations.runs().run(
                     user, conversation.get(), origin, agent, input, keyOf(subtask), false, session, onRowCreated, onSession, handoff);
@@ -145,7 +148,7 @@ public class SubtaskRunner {
             if (!store.attach(userId, subtask.id(), execution.id(), subtask.updatedAt())) {
                 log.warn("하위 작업에 붙지 못한 실행을 제출 전에 멈춘다 subtaskId={} executionId={}", subtask.id(), execution.id());
                 delegations.runs().markStopping(execution);
-            } else if (unparented && firstRun) {
+            } else if (unparented && firstRun && subtask.questionMessageId() != null) {
                 executionQuestions.link(execution.id(), subtask.questionMessageId());
             }
         };
@@ -194,12 +197,15 @@ public class SubtaskRunner {
     /** 브라우저 차례에 막혀 멈췄다가 차례가 와 이어 갈 때 보내는 글이다(설계 「멈춤과 조용한 이어 가기」). */
     static final String BROWSER_TURN_RESUME = "브라우저 차례가 왔다. 멈춘 단계부터 이어 간다.";
     /** 결과 보고를 부르라는 안내다(설계 「맡은 에이전트의 결과 보고(PR2)」). 이어 가는 입력에는 붙이지 않는다. 같은 session 에 남아 있다. */
-    static final String REPORT_NOTE = "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report 를 한 번 불러 무엇을 바꿨는지 남긴다. "
+    static final String REPORT_NOTE = "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report(mcp__fos_assistant__agent_report)를 한 번 불러 "
+        + "결과 한 줄(summary)과 바꾼 칸을 남긴다. 바꾼 것이 없는 찾아보기나 정리 일도 끝내기 직전에 summary 만 넣어 부른다. "
         + "비밀값이나 개인 식별 값이 든 칸은 sensitive 를 true 로 두고 전과 후를 비운다.";
+    /** 사람이 로그인 카드에서 그만둬 결과 없이 끝난 앞 작업 대신 넘긴다(in-chat-login 설계 「PR8 로그인에서 기다리던 작업만 그만두기」). */
+    static final String LOGIN_STOPPED_RESULT = "사용자가 이 앞 작업의 로그인을 그만둬 결과가 없다. 이 결과 없이 할 수 있는 만큼 한다.";
 
 
     private String grandchildInput(DelegatedSubtask subtask, DelegatedAskRow row) {
-        String answer = asks.grandchildInput(row);
+        String answer = asks.grandchildInput(subtask, row);
         return browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()))
             ? BROWSER_TURN_RESUME + "\n\n" + answer
             : answer;
@@ -244,7 +250,7 @@ public class SubtaskRunner {
     /**
      * 맡은 에이전트에게 보낼 글이다(설계 「앞 결과 넘기기」). 지시와 보고 안내 뒤에 앞 하위 작업마다 이름과 결과를 붙인다. 결과는 결과 실행의 답이고, 그 실행이
      * 끝난 뒤 끝난 그 하위 작업 안의 위임 답이 있으면 함께 넣는다. 다른 에이전트가 외부 글을 읽어 쓴 것이라 {@link ExternalData} 로 감싸고 하나마다
-     * 길이 상한에서 자른다. 저장하지 않고 시작할 때마다 만든다.
+     * 길이 상한에서 자른다. 로그인을 그만둬 결과 없이 끝난 앞 작업은 {@link #LOGIN_STOPPED_RESULT} 를 넘긴다. 저장하지 않고 시작할 때마다 만든다.
      */
     String compose(DelegatedSubtask subtask) {
         String task = texts.task(subtask) + "\n\n" + REPORT_NOTE;
@@ -259,7 +265,8 @@ public class SubtaskRunner {
             .forEach(previous -> input.append("\n\n## ")
                 .append(texts.name(previous))
                 .append('\n')
-                .append(ExternalData.wrap(WorkViews.clip(views.resultOf(previous), maxChars))));
+                .append(previous.status() == SubtaskStatus.STOPPED ? LOGIN_STOPPED_RESULT
+                    : ExternalData.wrap(WorkViews.clip(views.resultOf(previous), maxChars))));
         return input.toString();
     }
 }

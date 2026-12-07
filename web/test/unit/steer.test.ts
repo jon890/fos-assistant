@@ -99,7 +99,7 @@ test("steer 사건이 아니거나 칸이 비면 그대로 둔다", () => {
   );
 });
 
-test("이력의 steer 말풍선은 질문과 답 사이에 놓이고 그 답은 다시 생성할 수 없다", () => {
+test("이력의 steer 말풍선은 질문과 답 사이에 놓인다", () => {
   const { visible } = visibleTurns(
     [
       turn(1, "USER"),
@@ -111,14 +111,8 @@ test("이력의 steer 말풍선은 질문과 답 사이에 놓이고 그 답은 
     {},
   );
   assert.deepEqual(
-    visible.map(({ turn: line, afterSteer }) => [line.id, afterSteer === true]),
-    [
-      [1, false],
-      [2, false],
-      [3, true],
-      [4, false],
-      [5, false],
-    ],
+    visible.map(({ turn: line }) => line.id),
+    [1, 2, 3, 4, 5],
   );
 });
 
@@ -138,20 +132,4 @@ test("돌아온 글로 연 turn 의 답은 앞 답 뒤에 이어지고 말풍선
     visible.map(({ turn: line }) => line.id),
     [1, 2, 3, 5, 6],
   );
-  assert.equal(visible.at(-1)?.afterSteer, true);
-});
-
-test("도는 동안의 말풍선 뒤 흐르는 답도 다시 생성 단추를 두지 않는다", () => {
-  const { visible } = visibleTurns(
-    [
-      turn(1, "USER"),
-      turn(2, "ASSISTANT"),
-      turn("pending-1", "USER"),
-      turn("steer-9", "USER", { steer: DELIVERED }),
-      turn("assistant-1", "ASSISTANT"),
-    ],
-    {},
-  );
-  assert.equal(visible.at(-1)?.afterSteer, true);
-  assert.equal(visible[1].afterSteer, false);
 });

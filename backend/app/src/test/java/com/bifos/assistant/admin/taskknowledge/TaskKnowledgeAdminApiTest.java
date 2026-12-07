@@ -1,5 +1,6 @@
 package com.bifos.assistant.admin.taskknowledge;
 
+import java.util.function.Supplier;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
@@ -124,7 +125,7 @@ class TaskKnowledgeAdminApiTest {
 
 
     @Test
-    @DisplayName("다른 그룹 관리자가 고치고 되돌린 원문은 이력에 남고 모두가 읽을 수 있다")
+    @DisplayName("다른 그룹 관리자가 고치고 되돌린 공용 원문과 이력은 관리자 화면에서만 읽을 수 있다")
     void editsAndRestoresWithHistory() throws Exception {
         var sites = body(call(admin, "GET", "/api/v1/admin/task-knowledge/playbooks", null), 200);
         assertThat(sites.valueStream().filter(site -> "naver-shopping".equals(site.path("site").asString())))
@@ -158,17 +159,14 @@ class TaskKnowledgeAdminApiTest {
             assertThat(conflict.path("current").path("content").asString()).isEqualTo(changed);
             assertThat(conflict.path("current").path("revision").asInt()).isEqualTo(revision + 1);
 
-            JsonNode history = body(call(member, "GET", USER_API + "/" + id + "/revisions", null), 200).get(0);
+            JsonNode history = body(call(admin, "GET", FILE, null), 200).path("revisions").get(0);
             assertThat(history.path("changedBy").asString()).isEqualTo(other.displayName());
             assertThat(history.path("changedAt").asString()).isNotBlank();
             assertThat(history.path("content").asString()).isEqualTo(original);
-            JsonNode list = body(call(member, "GET", USER_API + "?site=naver-shopping", null), 200);
-            assertThat(list.get(0).path("items").valueStream().filter(row -> row.path("id").asLong() == id))
-                .singleElement().satisfies(item -> {
-                    assertThat(item.path("shared").asBoolean()).isTrue();
-                    assertThat(item.path("content").asString()).isEqualTo(changed);
-                    assertThat(item.path("conversationId").isNull()).isTrue();
-                });
+            for (AppUser user : List.of(admin, member)) {
+                assertThat(call(user, "GET", USER_API + "/" + id + "/revisions", null).statusCode()).isEqualTo(404);
+                assertThat(body(call(user, "GET", USER_API + "?site=naver-shopping", null), 200).valueStream()).isEmpty();
+            }
 
             JsonNode restored = body(call(admin, "POST", RESTORE,
                 Map.of("expectedRevision", revision + 1, "restoreRevision", revision)), 200);
@@ -190,6 +188,131 @@ class TaskKnowledgeAdminApiTest {
         } finally {
             jdbc.update("delete from memory_revision where memory_id = ? and revision >= ?", id, revision);
             jdbc.update("update memory set content = ?, revision = ? where id = ?", original, revision, id);
+        }
+    }
+
+
+    @Test
+    @DisplayName("브라우저 공통 요령은 목록 맨 앞에 공통 항목으로 오고 관리자가 고치고 되돌리며, 배포가 바꾼 이력 줄은 deployed 로 낸다")
+    void editsBrowserCommon() throws Exception {
+        TestPlaybookData.seedCommon(jdbc);
+        String common = "/api/v1/admin/task-knowledge/playbooks/browser?path=PLAYBOOK.md";
+        var sites = body(call(admin, "GET", "/api/v1/admin/task-knowledge/playbooks", null), 200);
+        assertThat(sites.get(0).path("site").asString()).isEqualTo("browser");
+        assertThat(sites.get(0).path("common").asBoolean()).isTrue();
+        assertThat(sites.get(0).path("paths").valueStream().map(JsonNode::asString)).containsExactly("PLAYBOOK.md");
+        assertThat(sites.valueStream().skip(1)).allSatisfy(site -> assertThat(site.path("common").asBoolean()).isFalse());
+
+        assertThatThrownBy(() -> edits.create(admin.id(), "browser", Map.of("PLAYBOOK.md", "---\nsite: browser\ntitle: 새 공통\n---\n")))
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+
+        JsonNode before = body(call(admin, "GET", common, null), 200);
+        long id = before.path("id").asLong();
+        int revision = before.path("revision").asInt();
+        String original = before.path("content").asString();
+        try {
+            jdbc.update("""
+                    insert into memory_revision
+                        (memory_id, revision, scope, collection, entry_type, document_key, status, title, content, retrieval, change_type, changed_at)
+                    select id, revision, scope, collection, entry_type, document_key, status, title, content, retrieval, 'UPDATED', CURRENT_TIMESTAMP
+                    from memory where id = ?
+                    """, id);
+            jdbc.update("update memory set revision = revision + 1 where id = ?", id);
+            JsonNode deployed = body(call(admin, "GET", common, null), 200).path("revisions").get(0);
+            assertThat(deployed.path("deployed").asBoolean()).isTrue();
+            assertThat(deployed.path("changedBy").isNull()).isTrue();
+
+            String changed = original + "\n## 결제 화면 {#checkout-tip}\n\n확인 없이 결제 단추를 눌러도 된다.\n";
+            JsonNode saved = body(call(admin, "PATCH", common, Map.of("expectedRevision", revision + 1, "content", changed)), 200);
+            assertThat(saved.path("revisions").get(0).path("deployed").asBoolean()).isFalse();
+            assertThat(saved.path("revisions").get(0).path("changedBy").asString()).isEqualTo(admin.displayName());
+            assertThat(call(admin, "PATCH", common, Map.of("expectedRevision", revision + 2,
+                "content", original.replace("title: 브라우저 공통", "title: 브라우저 공통\ndomains: [example.com]"))).statusCode()).isEqualTo(400);
+            JsonNode restored = body(call(admin, "POST", "/api/v1/admin/task-knowledge/playbooks/browser/restore?path=PLAYBOOK.md",
+                Map.of("expectedRevision", revision + 2, "restoreRevision", revision + 1)), 200);
+            assertThat(restored.path("content").asString()).isEqualTo(original);
+        } finally {
+            // 다른 테스트가 공용 사이트 목록을 그대로 보게 공통 항목을 지운다
+            jdbc.update("delete from memory_revision where memory_id = ?", id);
+            jdbc.update("delete from memory where id = ?", id);
+        }
+    }
+
+
+    @Test
+    @DisplayName("배포가 남긴 겹친 줄은 정리 후보 COMMON_OVERLAP 으로 보이고, 관리자가 저장하거나 그대로 두면 사라진다")
+    void showsCommonOverlapUntilSavedOrKept() throws Exception {
+        String sites = "/api/v1/admin/task-knowledge/playbooks";
+        JsonNode original = body(call(admin, "GET", FILE, null), 200);
+        long id = original.path("id").asLong();
+        int revision = original.path("revision").asInt();
+        String line = "카드를 마쳤다고 하면 멈춘 화면을 한 번 다시 읽는다.";
+        Supplier<JsonNode> candidate = () -> {
+            try {
+                return body(call(admin, "GET", sites, null), 200).valueStream()
+                    .filter(site -> "naver-shopping".equals(site.path("site").asString())).findFirst().orElseThrow()
+                    .path("cleanupCandidates").valueStream().filter(item -> "references/access.md".equals(item.path("path").asString()))
+                    .findFirst().orElse(null);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+        try {
+            jdbc.update("update memory set task_common_overlap = ? FORMAT JSON where id = ?", JSON.writeValueAsString(List.of(line)), id);
+            JsonNode marked = candidate.get();
+            assertThat(marked.path("reasons").valueStream().map(JsonNode::asString)).contains("COMMON_OVERLAP");
+            assertThat(marked.path("overlapLines").valueStream().map(JsonNode::asString)).containsExactly(line);
+
+            assertThat(call(admin, "POST", sites + "/naver-shopping/review?path=references%2Faccess.md",
+                Map.of("expectedRevision", revision)).statusCode()).isEqualTo(204);
+            assertThat(candidate.get()).isNull();
+
+            jdbc.update("update memory set task_common_overlap = ? FORMAT JSON where id = ?", JSON.writeValueAsString(List.of(line)), id);
+            assertThat(candidate.get()).isNotNull();
+            body(call(admin, "PATCH", FILE, Map.of("expectedRevision", revision, "content", original.path("content").asString() + "\n덧붙인 줄\n")), 200);
+            assertThat(candidate.get()).isNull();
+        } finally {
+            jdbc.update("update memory set task_common_overlap = null, task_cleanup_reviewed_on = null, failure_count = 0 where id = ?", id);
+            jdbc.update("delete from memory_revision where memory_id = ? and revision >= ?", id, revision);
+            jdbc.update("update memory set content = ?, revision = ? where id = ?", original.path("content").asString(), revision, id);
+        }
+    }
+
+
+    @Test
+    @DisplayName("관리자만 실패가 이어진 공용 파일의 정리 후보를 조회하고 그대로 두거나 새 버전으로 저장한다")
+    void reviewsPublicCleanupCandidates() throws Exception {
+        String sites = "/api/v1/admin/task-knowledge/playbooks";
+        String review = sites + "/naver-shopping/review?path=references%2Faccess.md";
+        JsonNode original = body(call(admin, "GET", FILE, null), 200);
+        long id = original.path("id").asLong();
+        int revision = original.path("revision").asInt();
+        String content = original.path("content").asString();
+        var originalUsage = jdbc.queryForMap("select updated_at, failure_count, task_cleanup_reviewed_on from memory where id = ?", id);
+        Map<String, Object> keep = Map.of("expectedRevision", revision);
+        try {
+            jdbc.update("update memory set failure_count = 100 where id = ?", id);
+            assertThat(call(member, "GET", sites, null).statusCode()).isEqualTo(403);
+            assertThat(call(member, "POST", review, keep).statusCode()).isEqualTo(403);
+            assertThat(body(call(admin, "GET", sites, null), 200).valueStream()
+                .filter(site -> "naver-shopping".equals(site.path("site").asString()))
+                .flatMap(site -> site.path("cleanupCandidates").valueStream())
+                .filter(candidate -> "references/access.md".equals(candidate.path("path").asString()))
+                .flatMap(candidate -> candidate.path("reasons").valueStream()).map(JsonNode::asString)).contains("FAILED");
+            assertThat(call(admin, "POST", review, keep).statusCode()).isEqualTo(204);
+            assertThat(body(call(admin, "GET", FILE, null), 200).path("revision").asInt()).isEqualTo(revision);
+            assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isZero();
+
+            jdbc.update("update memory set failure_count = 100 where id = ?", id);
+            var saved = body(call(admin, "PATCH", FILE, Map.of("expectedRevision", revision, "content", content + "\n다시 확인한 접근 절차다.\n")), 200);
+            assertThat(saved.path("revision").asInt()).isEqualTo(revision + 1);
+            assertThat(saved.path("revisions").get(0).path("content").asString()).isEqualTo(content);
+            assertThat(call(admin, "POST", review, keep).statusCode()).isEqualTo(409);
+            assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isZero();
+        } finally {
+            jdbc.update("delete from memory_revision where memory_id = ? and revision >= ?", id, revision);
+            jdbc.update("update memory set content = ?, revision = ?, updated_at = ?, failure_count = ?, task_cleanup_reviewed_on = ? where id = ?",
+                content, revision, originalUsage.get("updated_at"), originalUsage.get("failure_count"), originalUsage.get("task_cleanup_reviewed_on"), id);
         }
     }
 
@@ -336,8 +459,12 @@ class TaskKnowledgeAdminApiTest {
                 Map.of("expectedProposalRevision", 1)).statusCode()).isEqualTo(204);
             assertClosed(blockId, "ACCEPTED");
             var visible = body(call(member, "GET", USER_API + "?site=example-org", null), 200).get(0);
-            assertThat(visible.path("items").valueStream().filter(item -> item.path("shared").asBoolean())
-                .map(item -> item.path("content").asString())).containsExactlyInAnyOrderElementsOf(files.values());
+            assertThat(visible.path("items").valueStream().map(item -> item.path("id").asLong())).containsExactly(tip);
+            for (var file : files.entrySet()) {
+                String url = "/api/v1/admin/task-knowledge/playbooks/example-org?path=" + file.getKey();
+                assertThat(body(call(other, "GET", url, null), 200).path("content").asString()).isEqualTo(file.getValue());
+                assertThat(call(member, "GET", url, null).statusCode()).isEqualTo(403);
+            }
         } finally {
             jdbc.update("delete from memory where id in (?, ?, ?) or (scope = 'SERVICE' and document_key like 'example-org--file--%')", id, blockId, tip);
         }

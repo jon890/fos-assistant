@@ -36,6 +36,10 @@ public interface DelegatedAskRow {
     String getHermesSessionId();
 
 
+    /** 질문을 올린 실행이 끝나며 반환한 session 이다. 옛 기록은 비어 있다. */
+    String getRuntimeSessionId();
+
+
     String getText();
 
 
@@ -43,6 +47,9 @@ public interface DelegatedAskRow {
 
 
     Instant getAskedAt();
+
+
+    Instant getNotifiedAt();
 
 
     Instant getAnsweredAt();

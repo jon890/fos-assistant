@@ -26,6 +26,9 @@ flowchart TD
   forward[Chrome 에 넘기고 활동을 기록한다]:::cp
   sweep{점검. 유휴 시간이 지났고 쓰는 핸들이 없나}:::cp
   stop[STOPPED. 프로필 디렉터리는 남는다]:::cp
+  reach{에이전트 도구가 쓰기 전에 CDP 가 답하나}:::cp
+  tool[도구가 탭을 다룬다]:::cp
+  restart[끄고 다시 켠다. 열린 탭은 사라지고 로그인 프로필은 남는다]:::cp
 
   open --> exists
   exists -- 아니오 --> boot --> cdp
@@ -33,6 +36,9 @@ flowchart TD
   cdp -- 예 --> running
   exists -- 예 --> running
   running --> screen --> input --> running
+  running --> reach
+  reach -- 예 --> tool
+  reach -- 아니오 --> restart --> boot
   running --> relay --> gate
   gate -- 틀림, 잠김 --> refused
   gate -- 통과 --> forward --> running
@@ -52,6 +58,7 @@ flowchart TD
 | --- | --- | --- |
 | 만들기, 켜기, 끄기, 지우기 | Control Plane | [상태 전이](#상태-전이) |
 | 자동 중지와 상태 맞추기 | Control Plane | [점검과 재시작](#점검과-재시작) |
+| 응답하지 않는 브라우저 다시 켜기 | Control Plane | [응답하지 않는 브라우저 되살리기](#응답하지-않는-브라우저-되살리기) |
 | 사람이 화면으로 다루기 | 화면, Control Plane | [로그인 화면](#로그인-화면), [대화 위 화면](#대화-위-화면) |
 | 사람이 넘겨받기 | 화면, Control Plane | [사람 잠금](#사람-잠금) |
 | 플러그인의 중계 | 플러그인, Control Plane | [중계](#중계), [받는 것](#받는-것) |
@@ -59,6 +66,7 @@ flowchart TD
 ## 멈춤과 실패
 
 - 켜기가 실패하면 컨테이너를 지우고 `FAILED` 와 실패 코드를 남긴다. 다른 전이가 도는 줄에 온 요청은 `BROWSER_BUSY` 다.
+- `RUNNING` 인데 CDP 에 닿지 못하는 브라우저는 에이전트 도구가 쓰기 전에 한 번 끄고 다시 켠다. 다시 켜도 안 되면 도구는 `unavailable` 로 끝난다. 아래 [응답하지 않는 브라우저 되살리기](#응답하지-않는-브라우저-되살리기) 다.
 - 사람이 브라우저를 쥔 동안 중계는 HTTP 423 과 close code 4423 으로 에이전트를 거절한다.
 - 화면이 열려 있거나 중계 연결이 열려 있으면 자동 중지하지 않는다. 사람을 기다리는 동안은 더 긴 유휴 기준을 쓴다.
 - Control Plane 이 다시 뜨면 화면의 SSE 가 끊기고 웹이 다시 연다. 끊긴 전이는 점검이 정한다.
@@ -79,7 +87,40 @@ flowchart TD
 ## 사용자 브라우저
 
 표의 칸과 제약은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 가 갖는다.
-proxy 의 정책과 이미지, 망, 프로필 디렉터리의 위치는 운영 값이라 `fos-home-infra` 가 갖는다.
+proxy 의 정책과 이미지 태그, 망, 프로필 디렉터리의 위치는 운영 값이라 `fos-home-infra` 가 갖는다.
+이미지의 구성과 Chromium 실행 인자는 이 저장소의 `browser-image/` 가 갖는다. 아래 "브라우저 이미지" 를 본다.
+
+### 브라우저 이미지
+
+이미지를 어떻게 만들고 Chromium 을 어떻게 띄울지는 제품 동작이라 이 저장소가, 우리 환경의 값은 운영 저장소가 갖는다([ADR-20261207 / browser-image-headful](../../../adr/ADR-20261207-browser-image-headful.md)).
+
+| 무엇 | 어디 |
+| --- | --- |
+| Dockerfile, 시작 스크립트, CDP 중계, 비밀번호 관리자를 끄는 정책, 실행 인자, 글꼴 | `browser-image/` |
+| UID/GID, 컨테이너 안의 프로필 경로, CDP 포트, backend 의 고정 IP | 운영 저장소. 빌드 인자로 넘기고 기본값이 없어 빠지면 빌드가 멈춘다 |
+| 이미지 태그, 망, 프로필 루트, 자원 값, 동시 수 | 운영 저장소. proxy 정책과 Control Plane 설정 |
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart LR
+  entry["시작 스크립트"]:::image --> lock["프로필 잠금을 쥐고 Chrome 잠금 정리"]:::image
+  lock --> xvfb["Xvfb 가상 디스플레이 1920x1080"]:::image
+  xvfb --> chromium["Chromium. headless 없음, 창 1920x1080"]:::image
+  chromium --> relay["CDP 중계. backend 고정 IP 만 받음"]:::image
+  backend["Control Plane"]:::cp --> relay
+  classDef image fill:#e3f2fd,stroke:#1565c0
+  classDef cp fill:#fff3e0,stroke:#ef6c00
+```
+
+- Chromium 은 컨테이너 안의 Xvfb 에 headless 없이 뜬다. headless 로 되돌리는 설정은 없다.
+- User-Agent 를 덮어쓰지 않는다. Chromium 이 정한 Linux 표기가 그대로 나가고 `navigator.webdriver` 는 `false` 다.
+- 창은 1920x1080 이고 페이지 영역은 탭 줄과 주소 창을 뺀 1919x936 이다. headless 때도 1920x937 이었다.
+- 그래픽 장치가 없어 WebGL 은 `--enable-unsafe-swiftshader` 로 SwiftShader 가 그린다.
+- 세 자식(Xvfb, Chromium, 중계) 가운데 하나가 끝나면 모두 끈다. 끌 때는 Chromium 을 먼저 끄고 기다려 프로필을 정상 종료로 남긴다.
+- `.github/workflows/browser-image.yml` 이 합성 값으로 빌드하고 `browser-image/scripts/probe.py` 로 띄워 CDP, 화면 사진, screencast, 다른 주소의 접속 거절을 본다.
 
 ### 상태 전이
 
@@ -99,6 +140,27 @@ proxy 의 정책과 이미지, 망, 프로필 디렉터리의 위치는 운영 �
 - 사용자 끄기가 `BUSY` 이거나 proxy 호출이 실패하면 로그만 남기고, 다음 점검이 꺼진 사용자의 `RUNNING` 과 `FAILED` 를 다시 끈다.
 - 켜기 실패 코드는 `start_failed`, `start_timeout`, `start_exited` 다. `start_exited` 는 CDP 를 기다리는 동안 컨테이너가 끝난 것이다. 끝난 컨테이너는 망 주소가 없어 끝까지 기다려도 답하지 않으므로, 주소가 없으면 컨테이너 상태를 보고 바로 실패로 둔다.
 - 종료 코드는 경고 로그에만 남긴다. 화면과 응답에는 싣지 않는다.
+
+#### 응답하지 않는 브라우저 되살리기
+
+줄은 `RUNNING` 이고 컨테이너도 살아 있는데 Chrome 이 CDP 에 답하지 않는 일이 있다(2026-12-07 운영에서 탭 목록과 탭 열기가 수십 ms 만에 `unavailable` 로 되풀이됐다).
+상태 맞추기는 컨테이너가 없거나 꺼진 줄만 되돌리고, 실패한 도구 호출은 활동으로 기록되지 않아 자동 중지까지 같은 실패가 이어진다.
+그래서 에이전트 탭 도구가 브라우저를 켜 둘 때(`UserBrowserRevival`) 줄이 `RUNNING` 이면 CDP 의 `GET /json/version` 을 부른다.
+처음 확인이 실패하면 0.5초 뒤 한 번 더 확인하고, 그때도 닿지 못해야 아래처럼 한다. 잠깐 바빴던 Chrome 을 끄지 않으려는 것이다.
+
+| 본 것 | 원인 종류(로그) | 하는 것 |
+| --- | --- | --- |
+| 답한다 | 없음 | 그대로 쓴다 |
+| 컨테이너의 CDP 주소가 없다 | `no_cdp_address` | 끄고 다시 켠다 |
+| 접속이 거절되거나 시간 안에 답하지 않는다 | `cdp_unreachable` | 끄고 다시 켠다 |
+| 사람이 쥐고 있다 | 없음 | 다시 켜지 않는다. 쥔 동안 도구는 그 브라우저를 다루지 않는다 |
+| Control Plane 이 로그인 칸을 채우는 중이다 | 없음 | 다시 켜지 않는다 |
+
+- 끄기는 지금의 끄기와 같다. 열린 화면을 닫고 사람 잠금을 비우며, 프로필 디렉터리는 남아 로그인이 유지된다. 열려 있던 탭은 사라진다.
+- 끄기는 CDP 에 닿지 못한 그 컨테이너의 줄이 아직 `RUNNING` 일 때만 그 줄의 버전으로 한다. 같은 컨테이너를 본 다른 도구 호출이 먼저 끄기 시작했으면 낙관적 잠금이 걸리거나 줄이 이미 바뀌어 있어 끄지 않고, 그 호출이 켠 브라우저를 기다려 쓴다. 호출이 겹쳐도 새 컨테이너는 하나다. 활동 기록이 버전을 올려 끄지 못했으면 줄을 다시 읽어 세 번까지 끈다. 사람 잠금은 버전을 올리지 않으므로, 끄기 직전에 다시 읽은 줄에서 사람 잠금과 로그인 칸 채우기를 한 번 더 보고 그 사이 생겼으면 끄지 않는다. 다시 읽기와 끄기는 넘겨받기가 쓰는 사용자 잠금 하나 안에서 해, 넘겨받기가 그 사이에 끼지 못한다. 넘겨받기는 끄기가 끝날 때까지 기다렸다가 켜져 있지 않다고 거절된다.
+- 다시 켠 뒤 탭 목록과 탭 열기는 이어 가고 결과의 `browser_restarted` 칸에 다시 켰다는 안내를 넣는다. 탭 번호를 받는 도구(읽기, 사진, 누르기, 조작, 닫기)는 그 탭이 사라졌으므로 하지 않고 `browser_restarted` 로 끝난다. 모델은 사용자에게 알리고 탭을 다시 연다.
+- 다시 켜지 못하면 켜기의 오류(`BROWSER_START_FAILED` 등)로 끝나 도구는 `unavailable` 이다. 원인 종류와 오류 코드를 경고 로그(`user browser restart failed`)에 남긴다.
+- 사람의 화면과 중계, 먼저 살펴보기처럼 켜지 않는 트리는 되살리지 않는다.
 
 #### 한 프로필에 한 컨테이너
 
@@ -154,11 +216,11 @@ Docker proxy 는 chunked 요청을 거절한다. 그래서 Control Plane 은 작
 이미 있는 설정 파일은 Chrome 이 고쳐 쓰는 것이라 건드리지 않고, 그 자리의 링크도 따라가지 않는다.
 
 프로필을 만들거나 켤 때마다 Chrome 이 저장한 비밀번호 파일(`Default/` 의 `Login Data`, `Login Data For Account` 와 그 journal)을 지운다. 로그인 정보는 Control Plane 이 암호문으로만 갖는다([ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md)). 그 자리가 링크면 링크만 지운다.
-Chrome 의 비밀번호 관리자를 끄는 정책은 이미지의 기동 옵션이라 운영 값이고 운영 저장소가 갖는다.
+Chrome 의 비밀번호 관리자를 끄는 정책은 이미지에 넣은 관리 정책 파일이고 `browser-image/password-policy.json` 이 갖는다.
 
 QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그인의 유지는 이 설정에 기댄다.
 운영에서 QR 로그인, 끄기, 켜기를 한 번 왕복해 로그인이 남는지 확인한다. 남지 않으면 아이디와 비밀번호, 「로그인 상태 유지」 로 안내를 바꾼다.
-같은 실측에서 headless 는 QR 로그인 주소로 바로 가면 막히고 일반 로그인 화면에서 QR 로 바꾸면 통과했다. 그래서 화면의 시작 주소는 호출자가 고른다.
+같은 실측(이미지가 headless 이던 때)에서 QR 로그인 주소로 바로 가면 막히고 일반 로그인 화면에서 QR 로 바꾸면 통과했다. 그래서 화면의 시작 주소는 호출자가 고른다.
 
 ### 로그인 화면
 

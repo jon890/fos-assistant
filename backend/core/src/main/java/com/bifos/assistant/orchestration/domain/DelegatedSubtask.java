@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
+import org.hibernate.annotations.ColumnDefault;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
@@ -122,6 +123,11 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "edit_keys", length = 1024)
     private String editKeys;
 
+    /** 로그인 넘기기의 「그만할래요」 로 이 줄만 그만뒀다. 참이면 뒤 줄이 이 줄을 끝난 앞 작업으로 보고 시작한다({@link #statusForDependents()}). */
+    @ColumnDefault("false")
+    @Column(name = "continue_dependents", nullable = false, updatable = false)
+    private boolean continueDependents;
+
     @Column(name = "work_stopped_at", updatable = false)
     private Instant workStoppedAt;
 
@@ -133,6 +139,21 @@ public class DelegatedSubtask extends CreatedAtEntity {
 
     @Column(name = "ended_at", updatable = false)
     private Instant endedAt;
+
+    /**
+     * 계획 JSON 이다({@link WorkPlan}). 모델이 쓴 글이라 이름, 지시와 같은 {@link #textKeyId} 로 감싼다. 계획을 고치면 엔티티 저장으로 다시 적는다. 계획 없이
+     * 만든 일은 null 이다(docs/features/agent/plan-preview/design.md 의 「계획 저장」).
+     */
+    @Column(name = "work_plan_text", columnDefinition = "TEXT")
+    private String workPlanText;
+
+    /** 계획을 마지막으로 만들거나 고친 시각이다. 기한의 기준이고 시작한 뒤에도 남아 계획으로 시작한 일인지 알린다. */
+    @Column(name = "planned_at", updatable = false)
+    private Instant plannedAt;
+
+    /** 사람이 계획 카드의 「이대로 시작」 을 누른 시각이다. 로그인을 먼저 볼 계획은 시작하기 전까지 「시작 중」 이다. */
+    @Column(name = "start_requested_at", updatable = false)
+    private Instant startRequestedAt;
 
 
     /**
@@ -174,6 +195,23 @@ public class DelegatedSubtask extends CreatedAtEntity {
     }
 
 
+    /** 예약 작업이나 아침 브리핑에서 이미 도는 위임을 질문 카드가 있는 일로 올린다. */
+    public static DelegatedSubtask promoted(Long userId, Long conversationId, Long agentId, Long executionId,
+        String name, String task, String sessionId, Instant startedAt) {
+        DelegatedSubtask subtask = waiting(null, 0, "ask:" + executionId, userId, conversationId, null, null, agentId,
+            name, task, List.of(), sessionId, null, startedAt);
+        subtask.status = SubtaskStatus.RUNNING;
+        subtask.currentExecutionId = executionId;
+        return subtask;
+    }
+
+
+    /** 사람이 보낸 스킬 메시지나 맡긴 답 없이 질문을 계기로 올라온 일이다. */
+    public boolean promoted() {
+        return originExecutionId == null && questionMessageId == null;
+    }
+
+
     /** 저장한 뒤 이름, 지시, 일 이름을 암호문으로 바꾼다. 같은 트랜잭션 안에서만 부른다. */
     public void sealTexts(String sealedName, String sealedTask, String sealedTitle, Long keyId) {
         this.nameText = sealedName;
@@ -184,24 +222,52 @@ public class DelegatedSubtask extends CreatedAtEntity {
 
 
     /**
-     * 사람의 고침으로 다시 하는 줄의 이름, 지시, 앞 하위 작업을 평문으로 바꾸고 고친 요청의 키를 적는다. 일 이름은 그대로지만 같은 key 로 감싸 있어
-     * 평문으로 받아 함께 바꾼다. 같은 트랜잭션에서 {@link #sealTexts} 로 다시 감싼다.
+     * 사람의 고침으로 다시 하는 줄의 이름, 지시, 앞 하위 작업을 평문으로 바꾸고 고친 요청의 키를 적는다. 일 이름과 계획 JSON 은 그대로여도 같은 key 로 감싸
+     * 있어 평문으로 받아 함께 바꾼다. 감싼 칸을 남긴 채 key 만 비우면 다시 감쌀 때 두 번 암호화되기 때문이다. 같은 트랜잭션에서 {@link #sealTexts} 와
+     * {@link #sealPlan} 으로 다시 감싼다.
      */
-    public void rewrite(String name, String task, String workTitle, List<Long> dependsOn, String editKey) {
+    public void rewrite(String name, String task, String workTitle, String planJson, List<Long> dependsOn, String editKey) {
         List<String> keys = new ArrayList<>(List.of(editKey));
         editKeys().stream().limit(EDIT_KEYS_KEPT - 1).forEach(keys::add);
         this.editKeys = String.join(",", keys);
         this.nameText = name;
         this.taskText = task;
         this.workTitleText = workTitle;
+        this.workPlanText = planJson;
         this.textKeyId = null;
         this.dependsOnJson = dependsOn.stream().map(String::valueOf).collect(Collectors.joining(",", "[", "]"));
+    }
+
+
+    /**
+     * 저장하기 전의 새 줄을 시작하지 않는 계획 줄로 바꾼다. 처음부터 {@code PLANNED} 로 저장해 차례 정하기가 {@code WAITING} 으로 보는 틈이 없다
+     * (docs/features/agent/plan-preview/design.md 의 「계획 저장」).
+     *
+     * @return 이 줄
+     */
+    public DelegatedSubtask planned(String planJson, Instant now) {
+        this.status = SubtaskStatus.PLANNED;
+        this.plannedAt = now;
+        this.workPlanText = planJson;
+        return this;
+    }
+
+
+    /** 감싼 계획 JSON 을 적는다. 같은 트랜잭션 안에서만 부른다. */
+    public void sealPlan(String sealedPlan) {
+        this.workPlanText = sealedPlan;
     }
 
 
     /** 이 줄을 고친 요청의 키와 순번이다. 최근 것이 앞이다. */
     public List<String> editKeys() {
         return editKeys == null || editKeys.isBlank() ? List.of() : List.of(editKeys.split(","));
+    }
+
+
+    /** 뒤에 이어지는 줄이 앞 줄로 보는 이 줄의 상태다. 규칙은 {@link SubtaskStatus#forDependents} 가 갖는다. */
+    public SubtaskStatus statusForDependents() {
+        return SubtaskStatus.forDependents(status, continueDependents);
     }
 
 

@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -44,7 +45,8 @@ public class McpTaskKnowledgeRead {
 
     public Map<String, Object> definition() {
         return Map.of("name", NAME, "description", "사이트에서 일을 시작할 때 작업 지식을 읽는다. site 에 사이트 key, 호스트나 주소를 준다. "
-            + "사이트가 없는 일은 topic 을 쓴다. 먼저 절 목록을 읽고 필요한 절의 key 를 section 에 준다.",
+            + "사이트가 없는 일은 topic 을 쓴다. 먼저 절 목록을 읽고 필요한 절의 key 를 section 에 준다. "
+            + "사이트를 가리지 않는 브라우저 요령은 site 에 browser 를 준다. 본문 전체를 한 번에 준다.",
             "inputSchema", Map.of("type", "object", "additionalProperties", false,
                 "properties", Map.of("site", TEXT, "topic", TEXT, "section", TEXT),
                 "oneOf", List.of(Map.of("required", List.of("site")), Map.of("required", List.of("topic")))));
@@ -75,7 +77,9 @@ public class McpTaskKnowledgeRead {
         personal.stream().filter(item -> site.get().equals(TaskKnowledge.siteOf(item)))
             .filter(item -> key.isEmpty() || key.equals(TaskKnowledge.sectionOf(item)))
             .forEach(item -> items.add(personalItem(caller, item)));
-        playbooks.find(site.get()).ifPresent(playbook -> items.add(sharedItem(caller, playbook, key)));
+        playbooks.find(site.get()).ifPresent(playbook -> items.add(playbook.playbook().common()
+            ? commonItem(caller, playbook)
+            : sharedItem(caller, playbook, key)));
         return items.isEmpty() ? sites(personal) : result(Map.of("items", items));
     }
 
@@ -113,6 +117,8 @@ public class McpTaskKnowledgeRead {
         details.record(caller.executionId(), callId, item.title());
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("source", "personal");
+        view.put("item_id", item.id());
+        view.put("revision", item.revision());
         view.put("ref", ref + "@" + version);
         view.put("site", TaskKnowledge.siteOf(item));
         view.put("section", TaskKnowledge.sectionOf(item));
@@ -155,6 +161,29 @@ public class McpTaskKnowledgeRead {
                 view.put("lastUsedOn", file.lastUsedOn() == null ? null : file.lastUsedOn().toString());
                 return view;
             }).toList());
+    }
+
+
+    /**
+     * 브라우저 공통 요령은 절 목록과 한 절을 나누지 않고 본문 전체를 한 번에 준다. 절 목록만 보고 넘어가도 읽은 것으로 남지 않게 하려는 것이다
+     * ({@code docs/features/browser/browser-playbook/spec.md} 의 DECISION12). 실행 기록에는 절 key {@code all} 의 참조를 남긴다.
+     */
+    private Map<String, Object> commonItem(McpCaller caller, PlaybookSite site) {
+        var playbook = site.playbook();
+        PlaybookFile main = site.files().get(PlaybookFormat.MAIN);
+        String ref = record(caller, main, PlaybookFormat.ALL, playbook.title(), "INLINE");
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("source", "shared");
+        view.put("ref", ref);
+        view.put("site", playbook.site());
+        view.put("section", PlaybookFormat.ALL);
+        view.put("file", main.path());
+        view.put("title", playbook.title());
+        view.put("version", main.version());
+        view.put("body", playbook.sections().stream().map(section -> "## " + section.title() + "\n\n" + section.body())
+            .collect(Collectors.joining("\n\n")));
+        view.put("lastUsedOn", main.lastUsedOn() == null ? null : main.lastUsedOn().toString());
+        return view;
     }
 
 
