@@ -177,7 +177,7 @@ public class DelegatedSubtask extends CreatedAtEntity {
     /** 예약 작업이나 아침 브리핑에서 이미 도는 위임을 질문 카드가 있는 일로 올린다. */
     public static DelegatedSubtask promoted(Long userId, Long conversationId, Long agentId, Long executionId,
         String name, String task, String sessionId, Instant startedAt) {
-        DelegatedSubtask subtask = waiting(null, 1, "ask:" + executionId, userId, conversationId, null, null, agentId,
+        DelegatedSubtask subtask = waiting(null, 0, "ask:" + executionId, userId, conversationId, null, null, agentId,
             name, task, List.of(), sessionId, null, startedAt);
         subtask.status = SubtaskStatus.RUNNING;
         subtask.currentExecutionId = executionId;
