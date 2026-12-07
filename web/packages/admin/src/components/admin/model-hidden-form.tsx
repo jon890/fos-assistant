@@ -15,7 +15,7 @@ import { knownProviderLabel } from "@fos/shared/lib/provider-label.ts";
 
 type Props = {
   settings: HiddenModelSettings;
-  onSaved(entries: HiddenModelEntry[]): void;
+  onSaved(entries: readonly HiddenModelEntry[]): void;
   /** 제목 「모델 숨김」 을 그릴지다. 부모가 같은 제목을 이미 그렸으면 거짓을 준다 */
   showTitle?: boolean;
 };
@@ -40,7 +40,7 @@ function ProviderHiddenFields({
   onToggle,
 }: {
   row: ProviderRow;
-  draft: HiddenModelEntry[];
+  draft: readonly HiddenModelEntry[];
   onToggle(entry: HiddenModelEntry, hidden: boolean): void;
 }) {
   const wholeProvider = draft.some(
@@ -119,7 +119,7 @@ export function ModelHiddenForm({
 }: Props) {
   const saved = settings.hidden.entries;
   const providers = settings.catalog.providers;
-  const [draft, setDraft] = useState<HiddenModelEntry[]>(saved);
+  const [draft, setDraft] = useState<readonly HiddenModelEntry[]>(saved);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(
     null,
