@@ -11,6 +11,7 @@ import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.application.dto.PageRead;
@@ -108,7 +109,7 @@ public class McpBrowserTabTools {
             return off.get();
         }
         try {
-            BrowserTabs found = tabs.list(caller.user().id());
+            BrowserTabs found = tabs.list(caller.user().id(), caller.browserTabScope());
             List<Map<String, String>> rows = found.tabs().stream()
                 .map(tab -> {
                     Map<String, String> row = new LinkedHashMap<>();
@@ -226,12 +227,13 @@ public class McpBrowserTabTools {
 
     /** 그 탭을 읽거나 찍는다. 읽지 못하면 {@code failure} 에 도구 결과를 채우고 {@code null} 이다. 읽으면 그 사이트를 도구 줄에 적는다. */
     private PageRead readPage(McpCaller caller, String tabId, Map<String, Object> failure, boolean screenshot) {
-        if (ownedSites.refuse(caller, tabId, failure)) {
+        BrowserTabScope scope = caller.browserTabScope();
+        if (ownedSites.refuse(caller, tabId, failure, scope)) {
             return null;
         }
         PageRead read;
         try {
-            read = screenshot ? tabs.screenshot(caller.user().id(), tabId) : tabs.read(caller.user().id(), tabId);
+            read = screenshot ? tabs.screenshot(caller.user().id(), tabId, scope) : tabs.read(caller.user().id(), tabId, scope);
         } catch (ApiException ex) {
             log.info("browser page read tool stopped executionId={} kind={}", caller.executionId(), ex.code());
             failure.putAll(ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld("읽지 않았다") : unavailable());
