@@ -24,7 +24,7 @@
 
 ### 2. 받기, 붙이기, 저장
 
-`ModelTraceBatch`(서명), `ModelTraceController`, `ModelTraceIntake`(루트는 시작 시각 후보 하나, 등록 자식은 origin 실행, 판단 실행 제외), `ModelTraceWriter`(잠금, 중복 제거), session 별 완전성을 판정하는 `ModelRoundTrips`. 인증 경로 목록 세 곳. 기존 사건 목록 조회는 새 종류를 뺀다.
+`ModelTraceBatch`(서명), `ModelTraceController`, `RunTraceIntake.receiveModelTrace`(orchestration application 의 클래스 수 상한 때문에 도구 기록 수신에 합침. 루트는 시작 시각 후보 하나, 등록 자식은 origin 실행, 판단 실행 제외), `ModelTraceWriter`(잠금, 중복 제거), session 별 완전성을 판정하는 `ModelRoundTrips`. 인증 경로 목록 세 곳. 기존 사건 목록 조회는 새 종류를 뺀다.
 
 ## 검증
 
@@ -40,7 +40,8 @@ cd backend && ./gradlew :app:test --tests '*ModelTraceEndpointTest' --tests '*Ru
 | `backend/core/src/main/java/com/bifos/assistant/mcp/application/dto/ModelTraceBatch.java` | 신규 |
 | `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/AgentTokenAuthenticationFilter.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/ModelTraceController.java` | 신규 |
-| `backend/core/src/main/java/com/bifos/assistant/orchestration/application/ModelTraceIntake.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/orchestration/application/RunTraceIntake.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/orchestration/application/RunTraceIntakeTest.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/orchestration/application/dto/ModelTraceRecord.java` | 신규 |
 | `backend/core/src/main/java/com/bifos/assistant/shared/auth/ControlPlaneJwtFilter.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/shared/config/SecurityConfig.java` | 수정 |

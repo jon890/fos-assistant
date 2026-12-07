@@ -19,6 +19,7 @@ import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
+import com.bifos.assistant.usage.execution.application.ModelTraceWriter;
 import com.bifos.assistant.usage.execution.application.ToolTraceWriter;
 import com.bifos.assistant.usage.execution.application.dto.ToolTrace;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
@@ -46,7 +47,8 @@ class RunTraceIntakeTest {
     private final ToolTraceWriter writer = mock(ToolTraceWriter.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final LoginJudgeExecutions judges = mock(LoginJudgeExecutions.class);
-    private final RunTraceIntake intake = new RunTraceIntake(bindings, executions, connectorBindings, connectorCalls, writer, events, judges);
+    private final ModelTraceWriter modelTraces = mock(ModelTraceWriter.class);
+    private final RunTraceIntake intake = new RunTraceIntake(bindings, executions, connectorBindings, connectorCalls, writer, events, judges, modelTraces);
     private final AgentExecution execution = mock(AgentExecution.class);
 
 

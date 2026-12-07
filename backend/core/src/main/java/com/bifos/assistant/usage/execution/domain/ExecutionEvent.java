@@ -170,7 +170,6 @@ public class ExecutionEvent {
     @Column(name = "purpose_key_id", insertable = false, updatable = false)
     private Long purposeKeyId;
 
-
     /** 모델 왕복과 턴 종료 표식의 Hermes 턴 키다. 그 밖의 줄은 비어 있다. */
     @Column(name = "model_turn_key", length = MODEL_KEY_LIMIT)
     @Getter

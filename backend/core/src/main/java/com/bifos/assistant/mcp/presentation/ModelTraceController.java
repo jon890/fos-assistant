@@ -3,7 +3,7 @@ package com.bifos.assistant.mcp.presentation;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.application.dto.ModelTraceBatch;
 import com.bifos.assistant.mcp.presentation.McpDtos.RunTraceResponse;
-import com.bifos.assistant.orchestration.application.ModelTraceIntake;
+import com.bifos.assistant.orchestration.application.RunTraceIntake;
 import com.bifos.assistant.orchestration.application.dto.ModelTraceRecord;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -34,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class ModelTraceController {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private final ModelTraceIntake intake;
+    private final RunTraceIntake intake;
 
 
     @PostMapping("/internal/hermes/model-trace")
@@ -45,7 +45,7 @@ public class ModelTraceController {
             throw new ApiException(ErrorCode.SESSION_BINDING_REJECTED, "session binding is rejected");
         }
         List<ModelTraceRecord> records = ModelTraceBatch.verified(read(body), mcp.tokenHash());
-        int accepted = records.isEmpty() ? 0 : intake.receive(mcp.profileName(), records);
+        int accepted = records.isEmpty() ? 0 : intake.receiveModelTrace(mcp.profileName(), records);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(new RunTraceResponse(accepted));
     }
 
