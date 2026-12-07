@@ -1,7 +1,5 @@
 package com.bifos.assistant.chat.artifact.application.dto;
 
-import com.bifos.assistant.chat.artifact.domain.VaultFileType;
-
 /**
  * 「내 파일」 목록 한 쪽의 조건이다(스펙 workspace REQ10~REQ13).
  *
@@ -11,5 +9,5 @@ import com.bifos.assistant.chat.artifact.domain.VaultFileType;
  * @param before 이 번호보다 작은 보관본부터 준다. null 이면 처음부터다
  * @param limit 한 쪽의 줄 수
  */
-public record ArtifactVaultQuery(VaultFileType.Kind kind, String text, Long conversationId, Long before, int limit) {
+public record ArtifactVaultQuery(VaultListKind kind, String text, Long conversationId, Long before, int limit) {
 }

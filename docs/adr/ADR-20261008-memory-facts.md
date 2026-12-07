@@ -43,7 +43,7 @@
 
 2026-10-08 사용자는 「자동으로 나를 기억하고 다음 대화에서 알고 있어 대화를 이어 가기 편해야 한다」 고 요구했다(#310).
 [ADR-20261007 / memory-remember](archive/ADR-20261007-memory-remember.md) 로 대화에서 바로 저장하는 길은 열렸지만, 남긴 항목은 `SEARCH` 라 다음 대화에 **제목만** 들어갔다.
-「딸 이름」 이라는 제목만 보고는 이름을 모른다. 모델이 `memory_read` 를 부르면 알지만, 부르지 않는 경우가 있고 부르면 API 콜이 늘어 입력 비용과 지연이 커진다([`docs/features/platform/mcp/README.md`](../features/platform/mcp/README.md) 의 「입력 비용은 API 콜 수가 정한다」).
+"딸 이름" 이라는 제목만 보고는 이름을 모른다. 모델이 `memory_read` 를 부르면 알지만, 부르지 않는 경우가 있고 부르면 API 콜이 늘어 입력 비용과 지연이 커진다([`docs/features/platform/mcp/flow.md`](../features/platform/mcp/flow.md) 의 "입력 비용은 API 콜 수가 정한다").
 본문을 매번 싣게 하려면 사용자가 `/memory` 에서 항상 싣기를 켜야 했다. 사용자가 원한 「화면에 가지 않고 대화에서 끝나는 흐름」 과 어긋난다.
 
 [ADR-20261007 / memory-remember](archive/ADR-20261007-memory-remember.md) 가 `SEARCH` 로 고정한 까닭은 에이전트가 많이 남겨도 실행마다 넣는 양이 늘지 않게 하는 것이었다.

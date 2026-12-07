@@ -8,6 +8,7 @@ paths:
       - name: kind
         in: query
         required: false
+        description: IMAGE는 사진만, FILE은 사진을 제외한 모든 파일과 옛 형식의 보관본, DOCUMENT는 문서만, TABLE은 표만 조회한다. 비우면 전체를 조회한다.
         schema:
           type: string
       - name: q
@@ -96,6 +97,31 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/artifact-vault/auto/retry
+  /api/v1/artifact-vault/bulk-delete:
+    post:
+      tags:
+      - chat
+      operationId: bulkDeleteVaulted
+      summary: POST /api/v1/artifact-vault/bulk-delete
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VaultBulkDeleteRequest'
+        required: true
+      responses:
+        '200':
+          description: 번호별 결과와 지우기를 마친 뒤의 용량이다. 일부 번호를 지우지 못해도 지운 결과는 남는다.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VaultBulkDeleteView'
+        4XX:
+          description: 요청이 거절됐다. 전체 번호가 1000개를 넘거나 서로 다른 번호가 1~100개 범위를 벗어나면 400이다.
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
   /api/v1/artifact-vault/{id}:
     get:
       tags:
@@ -3477,6 +3503,51 @@ components:
       required:
       - conversationId
       - path
+    VaultBulkDeleteRequest:
+      type: object
+      required:
+      - ids
+      properties:
+        ids:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          description: 지울 보관본 번호다. 중복을 포함해 1000개까지, 중복을 빼고 100개까지 받는다.
+          items:
+            type: integer
+            format: int64
+    VaultBulkDeleteView:
+      type: object
+      required:
+      - deleted
+      - failed
+      - usedBytes
+      - quotaBytes
+      - full
+      properties:
+        deleted:
+          type: array
+          description: 지운 번호다. 이미 없거나 요청자의 것이 아닌 번호도 여기에 든다.
+          items:
+            type: integer
+            format: int64
+        failed:
+          type: array
+          description: 지우는 중 오류가 난 번호다.
+          items:
+            type: integer
+            format: int64
+        usedBytes:
+          type: integer
+          format: int64
+          description: 지우기를 마친 뒤 요청자가 쓰는 보관 용량이다.
+        quotaBytes:
+          type: integer
+          format: int64
+          description: 요청자의 전체 보관 용량이다.
+        full:
+          type: boolean
+          description: 남은 용량이 파일 하나 상한보다 작으면 참이다.
     VaultItemView:
       type: object
       properties:
@@ -3579,6 +3650,8 @@ components:
           nullable: true
     ChatPlace:
       type: object
+      nullable: true
+      description: 「대화에서 보기」 갈 곳이다. 갈 곳이 없으면(기본 대화 밖이거나 지운 대화) null 이다
       properties:
         conversationId:
           type: string
@@ -3670,6 +3743,11 @@ components:
           $ref: '#/components/schemas/FinishedDetail'
         chat:
           $ref: '#/components/schemas/ChatPlace'
+        files:
+          type: array
+          description: 맡긴 일의 결과를 전한 답 메시지에 묶인 결과물 파일. 지운 것도 담는다. 맡긴 일이 아니거나 없으면 빈 배열이다
+          items:
+            $ref: common.yaml#/components/schemas/MessageFile
     FinishedLine:
       type: object
       properties:

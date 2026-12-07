@@ -51,7 +51,7 @@ flowchart TD
 
 색은 층이다. 파랑은 화면, 초록은 Control Plane, 노랑은 Hermes 와 그 안의 모델, 분홍은 플러그인이다.
 
-요청 본문에는 항목 번호만 있고 사용자가 없다. 사용자는 서명한 `_fos_ctx` 로 찾은 origin 실행에서 정한다([`docs/features/platform/mcp/README.md`](../../platform/mcp/README.md) 의 「요구」).
+요청 본문에는 항목 번호만 있고 사용자가 없다. 사용자는 서명한 `_fos_ctx` 로 찾은 origin 실행에서 정한다([`docs/features/platform/mcp/flow.md`](../../platform/mcp/flow.md) 의 "요구").
 모델이 만든 JSON 에 사용자를 넣게 하면 모델이 남의 Memory 를 읽을 수 있기 때문이다.
 
 | 단계 | 맡는 층 | 자세한 절 |
