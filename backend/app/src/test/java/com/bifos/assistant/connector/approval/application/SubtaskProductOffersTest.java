@@ -180,6 +180,25 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("하위 작업이 다른 에이전트에게 맡겨 그 손자가 띄운 카드를 고르면, 다시 실행 입력이 카드를 띄운 에이전트에게 카드 번호를 넘겨 맡기라고 한다")
+    void grandchildOfferRoutesToCardAgent() throws Exception {
+        Instant since = clock.instant();
+        // 하위 작업의 에이전트를 카드를 띄운 실행의 에이전트와 다르게 둔다
+        jdbc.update("update delegated_subtask set agent_id = ? where id = ?", -1L, subtaskId);
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        offers.choose(user, offerId, new OfferChoice(0, Map.of("색상", "빨강"), 1));
+        background.awaitIdle(Duration.ofSeconds(10));
+
+        String cardAgent = jdbc.queryForObject(
+            "select a.code from agent a join agent_execution e on e.agent_id = a.id where e.hermes_session_id = ?", String.class, session);
+        assertThat(waits.of(subtaskId, since).inputs()).singleElement().asString()
+            .contains(cardAgent + " 에게 agent_delegate 로 맡긴다")
+            .contains("approval_resume 의 offer 인자로 그 번호를 쓰라는");
+    }
+
+
+    @Test
     @DisplayName("기준 실행 뒤에 사람이 고른 카드는 고른 판매처와 합계를 다시 실행 입력으로 주고, 기준 실행 앞에 고른 것은 다시 넣지 않는다")
     void chosenOfferBecomesResumeInput() throws Exception {
         Instant since = clock.instant();

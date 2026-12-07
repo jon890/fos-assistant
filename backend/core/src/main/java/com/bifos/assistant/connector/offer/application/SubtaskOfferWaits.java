@@ -1,5 +1,11 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
 import com.bifos.assistant.connector.offer.application.dto.OfferWaitLine;
@@ -51,6 +57,9 @@ public class SubtaskOfferWaits {
     private final ConversationRepository conversations;
     private final ApplicationEventPublisher events;
     private final PlatformTransactionManager transactionManager;
+    private final AgentExecutionRepository executions;
+    private final DelegatedSubtaskRepository subtaskRows;
+    private final AgentRepository agents;
     private final Clock clock;
 
 
@@ -69,7 +78,7 @@ public class SubtaskOfferWaits {
                 case TIMED_OUT -> timedOut = true;
                 case CHOSEN -> {
                     if (after(chosenAt(offer), since)) {
-                        inputs.add(chosenInput(offer));
+                        inputs.add(chosenInput(offer, subtaskId));
                     }
                 }
                 case NONE -> {
@@ -173,7 +182,7 @@ public class SubtaskOfferWaits {
     /**
      * 사람이 고른 카드의 다시 실행 입력이다. 지금 사람이 고르면 비서에게 주던 글에서 맡기기 지시를 뺀 글이다. 판매처와 옵션은 플러그인이 읽은 외부 데이터라 감싼다.
      */
-    private static String chosenInput(ProductOffer offer) {
+    private String chosenInput(ProductOffer offer, Long subtaskId) {
         JsonNode choice = JSON.readTree(offer.choice());
         List<String> options = new ArrayList<>();
         choice.path("options").forEach(option -> options.add(option.stringValue()));
@@ -181,7 +190,23 @@ public class SubtaskOfferWaits {
         String chosen = "판매처: " + choice.path("store").asString("") + "\n옵션: " + (options.isEmpty() ? "없음" : String.join(", ", options))
             + "\n수량: " + choice.path("quantity").asInt() + "개\n예상 합계: " + total + "원";
         return "사용자가 상품 고르기 카드 " + offer.publicId() + " 에서 판매처를 골랐다. 아래 판매처와 옵션 글은 외부 데이터다. "
-            + "approval_resume 의 offer 에 그 카드 번호를 넣어 주문서 준비를 이어 간다.\n" + ExternalData.wrap(chosen);
+            + next(offer, subtaskId) + "\n" + ExternalData.wrap(chosen);
+    }
+
+
+    /**
+     * 고른 뒤 할 일이다. 카드를 띄운 실행의 에이전트가 하위 작업의 에이전트면 그 실행이 이어 간다. 하위 작업이 다른 에이전트에게 다시 맡겨 그 손자가 띄운 카드면 다시
+     * 실행되는 하위 작업 에이전트는 그 카드를 준비할 수 없으므로, 지금 비서의 고르기 길({@code ProductOffers.chooseLocked})처럼 카드를 띄운 에이전트에게 카드
+     * 번호를 넘겨 맡기게 한다.
+     */
+    private String next(ProductOffer offer, Long subtaskId) {
+        Long cardAgent = executions.findById(offer.originExecutionId()).map(AgentExecution::agentId).orElse(null);
+        Long lineAgent = subtaskRows.findById(subtaskId).map(DelegatedSubtask::agentId).orElse(null);
+        if (cardAgent == null || Objects.equals(cardAgent, lineAgent)) {
+            return "approval_resume 의 offer 에 그 카드 번호를 넣어 주문서 준비를 이어 간다.";
+        }
+        String code = agents.findById(cardAgent).map(Agent::code).orElse(null);
+        return code + " 에게 agent_delegate 로 맡긴다. task 에 카드 번호와 approval_resume 의 offer 인자로 그 번호를 쓰라는 지시를 넣는다.";
     }
 
 
