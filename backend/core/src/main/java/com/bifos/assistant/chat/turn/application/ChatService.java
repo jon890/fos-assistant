@@ -267,7 +267,7 @@ public class ChatService {
      * 쌓인 대기 메시지를 합쳐 사용자 메시지 하나로 turn 을 돌린다(ADR-048).
      *
      * <p>부르는 쪽이 그 대화의 turn 잠금을 이미 잡았다. 잠금을 잡기 전에 읽은 대기 줄은 그 사이 취소되거나 멈췄을 수
-     * 있어 여기서 다시 읽는다. 비었거나 멈춘 행이 있으면 아무것도 남기지 않고 돌아간다.
+     * 있어 여기서 다시 읽는다. 비었거나 멈춘 행이 있거나 판단과 끼우기를 기다리는 글이 있으면 아무것도 남기지 않고 돌아간다.
      *
      * <p>보낸 글을 대기 줄에서 빼는 것과 사용자 메시지 저장은 한 트랜잭션이다. 읽은 뒤 저장 전에 취소된 글이 있으면 되돌리고 다시
      * 읽어 합친다. 사용자 메시지를 저장하기 전의 실패는 예외로 올라가고 대기 글은 그대로 남는다.
@@ -279,12 +279,13 @@ public class ChatService {
         CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent) {
         for (int attempt = 1;; attempt++) {
             PendingMessages queue = pendingMessages.read(conversationId);
-            if (!queue.sendable()) {
+            // 판단이나 끼우기 답을 기다리는 글이 있으면 그 결과를 받은 쪽이 다음 차례를 다시 연다(mid-turn-message 설계 DECISION7)
+            if (!queue.sendable() || queue.blockedBySteering()) {
                 return;
             }
             String text = queue.merged();
             Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
-            List<Long> ids = queue.ids();
+            List<Long> ids = queue.batchIds();
             try {
                 TurnIntent.Fresh intent = new TurnIntent.Fresh(ids, queue.carriedMessageIds(), queue.questionText(), queue.questionParts());
                 ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, intent, onEvent, true, handle);

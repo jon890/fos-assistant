@@ -11,7 +11,8 @@ import { PAGE_HEADS } from "@/lib/page-head";
 export const metadata: Metadata = { title: "파일 공간" };
 
 /**
- * 「파일 공간」 이다. 탭 없이 「내 파일」 목록을 먼저 보이고, 「에이전트 작업 폴더」 는 링크로 들어간다(스펙 workspace REQ9).
+ * 「파일 공간」 이다. 「내 파일」 을 먼저 보이고, 「에이전트 작업 폴더」 는 링크로 들어간다(스펙 workspace REQ9).
+ * 「내 파일」 은 「사진」 과 「파일」 탭으로 나뉘고 탭은 주소의 `view` 가 가리킨다(스펙 workspace REQ22).
  *
  * <p>폴더나 파일을 가리키는 옛 「실행 공간」 주소(`path`, `file`)는 작업 폴더의 같은 자리로 넘긴다. 옛 「보관한 결과물」 탭의 주소(`tab=vault`)는
  * `tab` 을 무시해 이 화면이 연다.
@@ -44,7 +45,7 @@ export default async function FilesPage({
         </Link>
       }
     >
-      {/* 주소의 `item` 을 useSearchParams 로 읽으므로 Suspense 로 감싼다. */}
+      {/* 주소의 `view` 와 `item` 을 useSearchParams 로 읽으므로 Suspense 로 감싼다. */}
       <Suspense fallback={<ListSkeleton />}>
         <MyFiles />
       </Suspense>

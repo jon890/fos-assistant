@@ -14,6 +14,8 @@ import {
 export type Usage = Omit<VaultList, "items" | "nextCursor">;
 
 export type FileListFilter = {
+  /** 거짓이면 읽지 않는다. 처음 보일 탭을 정하기 전에 목록 요청이 나가지 않게 한다 */
+  enabled?: boolean;
   kind: VaultKind | null;
   q: string;
   conversation: string | null;
@@ -28,6 +30,10 @@ const LOAD_FAILED = "내 파일을 불러오지 못했어요.";
  */
 export function useMyFiles(filter: FileListFilter) {
   const [items, setItems] = useState<VaultItem[] | null>(null);
+  // 지금 줄을 읽은 종류다. 탭을 바꾸면 새 탭의 첫 쪽이 올 때까지 옛 탭의 줄을 새 탭의 모양으로 그리지 않는다.
+  const [loadedKind, setLoadedKind] = useState<VaultKind | null | undefined>(
+    undefined,
+  );
   const [nextCursor, setNextCursor] = useState<number | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -38,8 +44,10 @@ export function useMyFiles(filter: FileListFilter) {
   // 지금 보이는 쪽을 읽은 조건의 번호다. 조건을 바꿔 첫 쪽을 다시 읽는 동안에는 옛 조건의 커서로 다음 쪽을 읽지 않는다.
   const loaded = useRef(0);
   const { kind, q, conversation } = filter;
+  const enabled = filter.enabled ?? true;
 
   useEffect(() => {
+    if (!enabled) return;
     const current = ++generation.current;
     void (async () => {
       try {
@@ -47,12 +55,14 @@ export function useMyFiles(filter: FileListFilter) {
         if (current !== generation.current) return;
         if (!response.ok) {
           setFailure(await describeFailure(response, VAULT_ERRORS));
+          setLoadedKind(kind);
           clear();
           return;
         }
         const page = (await response.json()) as VaultList;
         if (current !== generation.current) return;
         loaded.current = current;
+        setLoadedKind(kind);
         setItems(page.items);
         setNextCursor(page.nextCursor);
         setUsage(page);
@@ -61,6 +71,7 @@ export function useMyFiles(filter: FileListFilter) {
       } catch {
         if (current !== generation.current) return;
         setFailure(LOAD_FAILED);
+        setLoadedKind(kind);
         clear();
       }
     })();
@@ -70,7 +81,7 @@ export function useMyFiles(filter: FileListFilter) {
       setItems([]);
       setNextCursor(null);
     }
-  }, [kind, q, conversation, attempt]);
+  }, [enabled, kind, q, conversation, attempt]);
 
   const loadMore = useCallback(async () => {
     const current = generation.current;
@@ -113,8 +124,20 @@ export function useMyFiles(filter: FileListFilter) {
     }
   }, []);
 
+  /** 여러 개 지우기의 결과를 반영한다. 지운 줄을 빼고 용량은 응답의 값으로 바꾼다. */
+  const removedMany = useCallback((ids: readonly number[], next: Usage) => {
+    setItems(
+      (previous) => previous?.filter((item) => !ids.includes(item.id)) ?? null,
+    );
+    setUsage({
+      usedBytes: next.usedBytes,
+      quotaBytes: next.quotaBytes,
+      full: next.full,
+    });
+  }, []);
+
   return {
-    items,
+    items: loadedKind === kind ? items : null,
     usage,
     failure,
     nextCursor,
@@ -123,6 +146,7 @@ export function useMyFiles(filter: FileListFilter) {
     moreFailed,
     loadMore,
     removed,
+    removedMany,
     retry: () => setAttempt((value) => value + 1),
   };
 }

@@ -31,7 +31,7 @@ class FinishedItemsTest {
         FinishedApproval saved = draft(ActionStatus.SUCCEEDED, FROM.plusSeconds(10));
         FinishedApproval unknown = draft(ActionStatus.UNKNOWN, FROM.plusSeconds(20));
         FinishedItems items = new FinishedItems(ZoneId.of("Asia/Seoul"), FROM, FROM.plusSeconds(7 * 86400), Map.of(ANSWER, ANSWER), Set.of(ANSWER),
-            Map.of(ROOM, new ConversationFact(ROOM, UUID.randomUUID(), ConversationPurpose.ROOM, false)), Map.of(), Map.of());
+            Map.of(ROOM, new ConversationFact(ROOM, UUID.randomUUID(), ConversationPurpose.ROOM, false)), Map.of(), Map.of(), Map.of());
 
         List<FinishedItem> found = items.build(List.of(), List.of(), List.of(saved, unknown), List.of());
 
