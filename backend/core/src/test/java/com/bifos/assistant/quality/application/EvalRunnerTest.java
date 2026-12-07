@@ -281,6 +281,28 @@ class EvalRunnerTest {
 
 
     @Test
+    @DisplayName("첫 차례에 시작하지 않은 계획을 다음 차례에서 고치면 고친 계획의 첫 칩으로 시작한다")
+    void startsEditedPlanAfterLeavingItInTheFirstTurn() {
+        TaskCardView work = preparePlanCard();
+        Instant revisedAt = Instant.EPOCH.plusSeconds(1);
+        var revised = new WorkPlanView.Plan(WorkPlanView.State.PLANNED, revisedAt, revisedAt.plus(Duration.ofHours(24)),
+            List.of(new WorkPlan.Question("budget", "예산", List.of("40만 원", "50만 원"))), List.of(), List.of());
+        var first = new EvalTurn("준비할 일을 알려 줘", null, null, false, null, null, false, PlanAction.LEAVE);
+        var second = new EvalTurn("예산을 바꿔서 시작할 준비를 해 줘", null, null);
+        when(driver.send(any(), eq(CONVERSATION), eq(second.text()), anyList(), any(), any())).thenAnswer(call -> {
+            when(work.plan()).thenReturn(revised);
+            return TurnOutcome.DONE;
+        });
+        var item = new EvalQuestion("plan-edit", "계획 고치기", List.of(first, second), EvalExpect.NONE, false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(item))), null);
+
+        verify(plans).start(any(), eq(CONVERSATION), eq(42L), eq(revisedAt), eq(Map.of("budget", "40만 원")));
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+    }
+
+
+    @Test
     @DisplayName("계획에서 시작한 하위 작업이 승인 카드를 띄우면 평가는 작업 종료를 기다리지 않고 승인한다")
     void approvesCardAfterStartingPlan() {
         preparePlanCard();
@@ -300,7 +322,7 @@ class EvalRunnerTest {
     }
 
 
-    private void preparePlanCard() {
+    private TaskCardView preparePlanCard() {
         ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "id", 7L);
         TaskCardView work = mock(TaskCardView.class);
         when(work.workId()).thenReturn(42L);
@@ -309,6 +331,7 @@ class EvalRunnerTest {
         when(work.plan()).thenReturn(plan);
         when(taskCards.cards(any(), eq(CONVERSATION))).thenReturn(new TaskCardsView(List.of(work), null, List.of(), List.of()));
         when(observer.hasUnstartedPlan(CONVERSATION)).thenReturn(true);
+        return work;
     }
 
 

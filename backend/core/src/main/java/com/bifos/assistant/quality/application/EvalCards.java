@@ -50,17 +50,19 @@ class EvalCards {
 
 
     boolean pressNextPlan(CurrentUser user, Long conversationId, PlanAction action, Set<Long> seen) {
+        if (action != PlanAction.START) {
+            return false;
+        }
         for (var card : taskCards.cards(user, conversationId).cards()) {
             var plan = card.plan();
-            if (plan == null || plan.state() != State.PLANNED || !seen.add(card.workId())) {
+            if (plan == null || plan.state() != State.PLANNED || seen.contains(card.workId())) {
                 continue;
             }
-            if (action == PlanAction.START) {
-                Map<String, String> choices = new LinkedHashMap<>();
-                plan.questions().forEach(question -> choices.put(question.key(), question.chips().getFirst()));
-                plans.start(user, conversationId, card.workId(), plan.plannedAt(), choices);
-                return true;
-            }
+            Map<String, String> choices = new LinkedHashMap<>();
+            plan.questions().forEach(question -> choices.put(question.key(), question.chips().getFirst()));
+            plans.start(user, conversationId, card.workId(), plan.plannedAt(), choices);
+            seen.add(card.workId());
+            return true;
         }
         return false;
     }
