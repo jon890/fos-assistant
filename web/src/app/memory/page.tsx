@@ -31,7 +31,7 @@ export default async function MemoryPage({
         <MemoryNavigation personal={false} />
         {tips.ok ? (
           <TaskKnowledgeList
-            initialGroups={tips.data}
+            groups={tips.data}
             focusId={/^\d+$/.test(knowledge) ? Number(knowledge) : undefined}
             readAt={new Date().toISOString()}
           />

@@ -217,7 +217,18 @@ public class MemoryCaptureService {
 
 
     private static boolean captureUndoable(MemoryCapture row, Memory memory) {
-        return MemoryQueries.notTaskKnowledge(memory) || Objects.equals(row.baseRevision(), memory.revision());
+        if (MemoryQueries.notTaskKnowledge(memory)) {
+            return true;
+        }
+        return switch (row.kind()) {
+            case UPDATED, ARCHIVED -> canRestoreRevision(row, memory);
+            default -> Objects.equals(row.baseRevision(), memory.revision());
+        };
+    }
+
+
+    private static boolean canRestoreRevision(MemoryCapture capture, Memory memory) {
+        return Objects.equals(capture.baseRevision(), memory.revision() - 1);
     }
 
 
@@ -358,7 +369,7 @@ public class MemoryCaptureService {
         if (!Objects.equals(memory.ownerUserId(), user.id()) || memory.scope() != MemoryScope.USER) {
             throw notFound();
         }
-        if (memory.revision() != capture.baseRevision() + 1) {
+        if (!canRestoreRevision(capture, memory)) {
             throw conflict("the memory has changed after it was remembered");
         }
         MemoryRevision before = revisions

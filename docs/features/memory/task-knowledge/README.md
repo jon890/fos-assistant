@@ -1,12 +1,12 @@
 # 작업 지식
 
-상태: 일부 구현
+상태: 구현됨
 
 covers: `docs/features/memory/task-knowledge/spec.md`
 
 비서가 일하며 알아낸 사이트 요령과 해 본 절차를 사용자에 대한 기억과 따로 쌓아, 같은 일을 두 번째부터 다시 찾지 않게 하는 기능이다. 사이트마다 playbook 과 references 를 두고, 한 사용자가 찾은 길을 관리자가 받아들이면 모든 사용자가 쓰며, 도구가 막혀도 비서가 다른 길로 끝내 맡긴 일이 한 번에 끝나게 한다. 요구와 결정은 [스펙](spec.md) 이, 구조와 PR 나눔은 [설계](design.md) 가 갖는다. 지금은 네이버 쇼핑, 올리브영, 쿠팡, 네이버 블로그 공용 DB playbook을 읽고 구매 결과를 측정한다. 네이버 블로그 playbook 은 글쓰기 화면의 생김새와 차례, 로그인과 예상 밖 화면, 편집기에서 막혔을 때의 안내를 갖는다. 개인 요령은 실행이 바로 남기고, 다음 실행은 공용 playbook보다 먼저 읽는다.
 
-개인 요령과 공용 파일 읽기, 공용 파일 편집, 공용 제안 검토, 사이트별 읽기, 한 번에 끝났는지 재기의 실제 흐름은 [흐름 문서](flow.md) 가 그림과 함께 갖는다.
+개인 요령과 공용 파일 읽기, 정리 후보, 공용 파일 편집, 공용 제안 검토, 사이트별 읽기, 한 번에 끝났는지 재기의 실제 흐름은 [흐름 문서](flow.md) 가 그림과 함께 갖는다.
 
 처음 볼 곳은 이렇다.
 
@@ -14,3 +14,8 @@ covers: `docs/features/memory/task-knowledge/spec.md`
 - 공용 playbook 과 제안: `backend/core/src/main/java/com/bifos/assistant/memory/taskknowledge/application/ServicePlaybooks.java`, `backend/core/src/main/java/com/bifos/assistant/memory/taskknowledge/application/TaskProposalReviews.java`
 - 관리자 화면: `web/src/app/admin/task-knowledge/page.tsx`
 - 구매 일 판정: `backend/core/src/main/java/com/bifos/assistant/quality/taskoutcome/application/TaskOutcomeJob.java`
+
+## 남은 운영 확인
+
+- 배포 뒤 평가 전용 사용자로 작업 지식 품질 묶음을 돌려 개인 요령을 고치고 다시 읽는 흐름을 확인한다.
+- 대화 안 로그인이 배포되면 올리브영과 쿠팡의 실제 결제 내역 화면을 확인한다(스펙 REQ7). 네이버 쇼핑 구매의 배포 뒤 2주 집계 결과를 기준선과 대조한다(스펙 REQ12).
