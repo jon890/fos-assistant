@@ -350,8 +350,7 @@ export const memoryScenario: Scenario = {
       .map((item) => ({ collection: item.key }));
     let completed: Promise<void> | undefined;
     try {
-      // 개인 기억은 요약이 없어도 요약 구역에 주제로 들어가 색인 예산을 채우지 못한다.
-      // 그룹 항목은 색인에만 둔다. 제목만으로 조립 상한을 넘어 마지막 항목이 색인에서 빠지게 한다.
+      // 제목만으로도 조립 상한을 넘는 합성 자료를 만든다. 본문이 요약 상한(200자)보다 길어 주제 한 줄로만 든다.
       for (let i = 0; i < 50; i++) {
         created.push(
           expectStatus(
@@ -359,7 +358,7 @@ export const memoryScenario: Scenario = {
               method: "POST",
               token: context.tokens.dad,
               body: {
-                scope: "GROUP",
+                scope: "USER",
                 title: `합성 색인 ${i} ${"가".repeat(180)}`,
                 content: "나".repeat(240),
                 alwaysInject: false,
@@ -375,7 +374,7 @@ export const memoryScenario: Scenario = {
           method: "POST",
           token: context.tokens.dad,
           body: {
-            scope: "GROUP",
+            scope: "USER",
             title: "누락 검색 표식".padEnd(200, "라"),
             content: "검색 후 읽을 합성 본문 " + "다".repeat(240),
             alwaysInject: false,
@@ -385,6 +384,19 @@ export const memoryScenario: Scenario = {
         "검색할 누락 항목 생성",
       ).json<MemoryView>();
       created.push(target);
+      // 요약 구역은 최근에 고친 것부터 담고(topic-recent-v1) 색인은 번호 순으로 담는다.
+      // 합성 자료를 검색할 항목보다 나중에 고쳐 두면, 번호가 가장 크고 오래된 검색할 항목이 두 곳 모두에서 빠진다.
+      for (const filler of created.filter((memory) => memory.id !== target.id)) {
+        expectStatus(
+          await call(context, `/memories/${filler.id}`, {
+            method: "PATCH",
+            token: context.tokens.dad,
+            body: { content: "마".repeat(240), alwaysInject: false },
+          }),
+          200,
+          "색인 예산용 합성 항목 고치기",
+        );
+      }
       context.hermes.holdNextRun();
       const stream = await fetch(`${context.api}/chat/messages/stream`, {
         method: "POST",

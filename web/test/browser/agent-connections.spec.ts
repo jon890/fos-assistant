@@ -27,8 +27,6 @@ const TITLE = "검사용 메모";
 /** 셸과 파일 도구가 켜진 에이전트에 연결을 붙일 때 붙이기 확인 창이 더 알리는 글이다. */
 const SHELL_RISK_MESSAGE =
   "셸이 켜진 에이전트는 실행 공간 안에서 읽은 내용을 인터넷으로 보낼 수 있어요.";
-/** 연결 위험이 셸이 켜졌는지를 보는 도구다. 운영 기본 도구에도 들어 있다. */
-const SHELL_TOOLSETS = ["terminal", "file", "code_execution"];
 
 function ownerOf(projectName: string) {
   return {
@@ -55,25 +53,26 @@ async function createAgent(page: Page, visibility?: "GROUP"): Promise<string> {
 }
 
 /**
- * 셸 도구를 끈다.
- *
- * <p>새 에이전트는 만든 직후 기본 도구 쓰기가 셸을 켠다. 그 쓰기가 끝나기 전에 끄면 쓰기가 다시 켠다.
- * 켜진 것을 본 뒤에 주인이 끈다.
+ * 새 에이전트는 셸 계열(셸, 파일, 코드 실행)이 켜진 채 만들어진다(open-agent-tools 스펙 REQ1).
+ * 셸이 꺼진 에이전트의 붙이기 확인 창을 보려면 주인 API 로 셸 계열만 끈다.
  */
-async function turnShellOff(page: Page, code: string) {
-  const path = `/api/agents/${code}/tools`;
-  await expect.poll(async () => {
-    const response = await page.request.get(path);
-    if (!response.ok()) return false;
-    return ((await response.json()) as AgentToolsView).shellOrFileEnabled;
-  }, { timeout: 15_000 }).toBe(true);
-  const view = (await (await page.request.get(path)).json()) as AgentToolsView;
-  const enabled = view.toolsets
-    .filter((tool) => tool.enabled && !SHELL_TOOLSETS.includes(tool.name))
-    .map((tool) => tool.name);
-  expect((await page.request.put(path, { data: { enabled } })).ok()).toBeTruthy();
-  const after = (await (await page.request.get(path)).json()) as AgentToolsView;
-  expect(after.shellOrFileEnabled).toBe(false);
+async function disableShellTools(page: Page, code: string) {
+  const view = (await (
+    await page.request.get(`/api/agents/${code}/tools`)
+  ).json()) as AgentToolsView;
+  const shell = ["terminal", "file", "code_execution"];
+  const response = await page.request.put(`/api/agents/${code}/tools`, {
+    data: {
+      enabled: view.toolsets
+        .filter((tool) => tool.enabled && !shell.includes(tool.name))
+        .map((tool) => tool.name),
+    },
+  });
+  expect(response.ok(), `셸 계열을 끄지 못했다: ${response.status()}`).toBeTruthy();
+  const after = (await (
+    await page.request.get(`/api/agents/${code}/tools`)
+  ).json()) as AgentToolsView;
+  expect(after.shellOrFileEnabled, "셸 계열이 꺼지지 않았다").toBe(false);
 }
 
 function section(page: Page) {
@@ -341,6 +340,7 @@ test("도구 조회 실패에는 붙이기 위험을 알리고 다시 읽어 꺼
   hermes,
 }) => {
   const code = await createAgent(page);
+  await disableShellTools(page, code);
   await hermes.setReadinessOutage("unavailable");
   try {
     await page.goto(`/agents/${code}`);
@@ -352,8 +352,6 @@ test("도구 조회 실패에는 붙이기 위험을 알리고 다시 읽어 꺼
     await dialog.getByRole("button", { name: "취소" }).click();
 
     await hermes.setReadinessOutage(undefined);
-    // 조회가 살아난 뒤에는 기본으로 켜진 셸을 끄고, 그 꺼진 상태를 다시 읽는다.
-    await turnShellOff(page, code);
     await page.reload();
     await expect(page.getByRole("region", { name: "도구" }).getByRole("alert")).toHaveCount(0);
     await row.getByRole("button", { name: "붙이기" }).click();
@@ -378,7 +376,7 @@ test("셸 도구와 연결을 함께 쓰면 붙일 때 그 위험을 알리고, 
   await connectDemoConnector(TEST_EMAIL);
   const code = await createAgent(page);
   try {
-    await turnShellOff(page, code);
+    await disableShellTools(page, code);
     await page.goto(`/agents/${code}`);
     const row = section(page).getByTestId("agent-connection");
     const bindDialog = page.getByRole("alertdialog", {
