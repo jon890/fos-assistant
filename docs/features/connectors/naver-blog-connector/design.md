@@ -12,7 +12,7 @@ PR 나눔은 스펙의 DECISION16 그대로 둘이다. PR1 은 블로그 플러�
 | REQ3 | PR1 | `naver-blog-style` 스킬 지침. 글 고르기와 편 수는 모델이 정하고, 본문은 웹 읽기, 「내 브라우저」 읽기, 붙여 넣기 순서로 얻는다. 아래 「문체 스킬」 |
 | REQ4 | PR1, PR2 | PR2 가 `memory_remember` 에 `propose_only` 를 더하고, PR1 의 스킬이 문체를 남길 때 늘 `propose_only: true` 로 부른다. 맡긴 일에서 남긴 제안은 REQ9 의 자리에 보인다 |
 | REQ5 | PR1 | `naver-blog` 스킬의 기억 찾기 문단을 고친다. 「블로그 문체」 로 시작하는 기억과 블로그 글쓰기 기억을 찾아 `memory_read` 로 읽고, 없으면 그 대화에서 한 번 알린다 |
-| REQ6 | PR1 | 스킬 지침이 다시 뽑을 때 겹치는 옛 기억 번호를 `replaces` 로 주게 한다. 합치기와 카드의 「받아들이면 n개를 합쳐요」 는 지금 `MemoryReplacements` 와 기록 응답의 `replacedTitles` 를 그대로 쓴다 |
+| REQ6 | PR1 | 스킬 지침이 다시 뽑을 때 겹치는 옛 기억 번호를 `replaces` 로 주게 한다. 합치기와 카드의 "받아들이면 n개를 합쳐요" 는 지금 `MemoryMerges`(기억 저장 기준 PR2b 전에는 `MemoryReplacements`)와 기록 응답의 `replacedTitles` 를 그대로 쓴다 |
 | REQ7 | PR1 | 스킬 지침의 거절 문단. 코드로 막지 않는다(스펙 DECISION10) |
 | REQ8 | 없음 | 운영 저장소 `fos-home-infra` 가 한다. 이 저장소에는 코드가 없다. 아래 「기존 사본 옮기기」 는 순서 조건만 적는다 |
 | REQ9 | PR2 | 대화의 기억 기록 응답에 `answerExecutionId` 를 더하고, 맡긴 실행의 기록이면 그 결과를 받은 turn 의 실행 번호를 넣는다. 웹은 이 번호의 답 아래에 지금 카드를 그린다. 아래 「맡긴 일의 기록이 붙는 답」 |
@@ -31,7 +31,7 @@ PR 나눔은 스펙의 DECISION16 그대로 둘이다. PR1 은 블로그 플러�
 | `chat.turn`(`DelegationLines`, `MemoryCaptureController`, `ChatDtos.MemoryCaptureView`) | PR2 | 기억 기록마다 붙을 답의 실행 번호를 정하고 응답에 싣는다 |
 | `web/src/components/chat/` | PR2 | 기록을 `answerExecutionId` 의 답 아래에 그린다 |
 
-- 기억 저장과 제안, 합치기, 되돌리기는 지금처럼 `memory` 의 `MemoryCaptureService` 와 `MemoryReplacements` 가 갖는다. 바뀌지 않는다.
+- 기억 저장과 제안, 합치기, 되돌리기는 지금처럼 `memory` 의 `MemoryCaptureService` 와 `MemoryMerges` 가 갖는다. 바뀌지 않는다.
 - 붙을 답을 정하는 일은 `chat` 이 한다. 결과 전달 묶음(`result_delivery`)이 `chat.delivery` 에 있고, 층 순서(`TopLevelPackageOrder.ORDER`)에서 `chat` 이 `memory` 와 `usage` 보다 위라 `chat` 이 둘을 읽을 수 있다. `memory` 가 `chat` 을 읽으면 층이 거꾸로 된다.
 - 하위 기능 순서(`SubFeatureOrder`)에서 `chat.turn` 이 `chat.delivery` 위다. 지금 `DelegationLines` 가 `ResultDeliveryRecorder.delegationResultsByNotice` 를 부르는 것과 같은 방향이다. `chat.turn.application` 은 직하 클래스 수 상한에 닿아 있으므로 새 클래스를 만들지 않고 `DelegationLines` 에 메서드를 더한다.
 - 새 테이블은 없다. 테이블을 늘리지 않는다는 사용자 결정(2026-11-01)대로, 받은 쪽은 기존 `agent_execution` 의 컬럼 `result_received_by_execution_id` 하나로 적는다. 쓰는 곳은 `mcp` 의 `McpToolService` 이고 엔티티와 저장소는 `usage.execution` 이 갖는다. 뜻은 `backend/docs/data-schema.md` 의 「agent_execution」 에 PR2 가 적는다.

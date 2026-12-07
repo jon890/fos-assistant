@@ -85,7 +85,7 @@
 
 문서 key 의 유일 색인(`uk_memory_user_document`)은 주인, collection, key 로 걸리고 빈 key 는 걸리지 않는다. 그래서 대신할 제안은 key 를 비워 둔다.
 
-받아들일 때 한 트랜잭션에서 아래를 한다. 판정과 쓰기는 `MemoryReplacements` 를 넓힌다.
+받아들일 때 한 트랜잭션에서 아래를 한다. 판정과 쓰기는 `MemoryReplacements` 를 넓힌다. 기억 저장 기준 PR2b 부터 받아들이기 경로가 없어지고 남은 제안은 하루 정리가 옮긴다([기억](../../memory/memory/README.md) 의 "하루 정리").
 
 1. 옛 문서가 그 사이 바뀌었으면 지금처럼 409 `MEMORY_REVISION_CONFLICT` 다. 지워졌거나 이미 대체됐으면 대신할 것이 없으므로 key 없이 받아들이고, 화면은 key 를 주라고 하지 않는다. 그 경우 key 가 빈 받아들인 문서가 남는다. 이 경우의 처리 문구는 구현 계획에서 정함.
 2. 옛 문서의 key 를 비우고 `superseded_by_memory_id` 를 새 문서로 채운다.
