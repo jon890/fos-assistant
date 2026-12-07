@@ -9,6 +9,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.memory.application.MemoryCaptureLimit;
+import com.bifos.assistant.memory.application.MemoryArchiving;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
@@ -17,6 +18,7 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
+import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
@@ -102,6 +104,9 @@ class McpMemoryOrganizeWriteTest {
 
     @Autowired
     ProactiveCheckGuard checkGuard;
+
+    @Autowired
+    MemoryArchiving archiving;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -282,6 +287,24 @@ class McpMemoryOrganizeWriteTest {
 
         assertThat(text(limited)).contains("오늘 정리의 상한에 닿았다");
         assertThat(status(first.id())).isEqualTo(MemoryStatus.ACCEPTED);
+    }
+
+
+    @Test
+    @DisplayName("사람이 되살린 적이 있는 문서는 하루 정리의 knowledge_archive 가 보관하지 않고 그대로 두며, 되살린 적 없는 문서는 보관한다")
+    void keepsRestoredDocument() throws Exception {
+        Memory restored = fact("되살린 이사 일정", "이사는 지난달 15일이었다");
+        archiving.archive(currentDad(), restored.id());
+        archiving.restore(currentDad(), restored.id());
+        Memory finished = fact("끝난 이직 지원", "이직 지원은 끝났다");
+
+        JsonNode kept = call("knowledge_archive", json.createObjectNode().put("memory_id", restored.id()));
+        JsonNode archived = call("knowledge_archive", json.createObjectNode().put("memory_id", finished.id()));
+
+        assertThat(text(kept)).contains("되살린 문서라 보관하지 않았다");
+        assertThat(memories.findById(restored.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+        assertThat(archived.path("isError").asBoolean()).as(text(archived)).isFalse();
+        assertThat(memories.findById(finished.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
     }
 
 

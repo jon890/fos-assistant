@@ -1,6 +1,7 @@
 package com.bifos.assistant.memory.infra;
 
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
+import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.entity.MemoryRevisionId;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -71,6 +72,10 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
 
     /** 그 기억에 그 시각으로 지운 때가 적힌 버전이 있는가. 한 지우기가 함께 대기로 둔 옛 대체 줄을 찾는다. */
     boolean existsByIdMemoryIdAndErasedAt(Long memoryId, Instant erasedAt);
+
+
+    /** 그 문서가 그 꺼내는 방식이던 버전이 있는가. 보관했던 문서인지 본다. */
+    boolean existsByIdMemoryIdAndRetrieval(Long memoryId, MemoryRetrieval retrieval);
 
 
     /** 통째로 지운 기억의 모든 버전에서 주제 이름(document_key)을 지운다. 지식 문서의 key 도 지운 값이다. */

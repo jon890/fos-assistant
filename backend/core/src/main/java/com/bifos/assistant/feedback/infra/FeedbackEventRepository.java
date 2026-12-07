@@ -33,7 +33,8 @@ public interface FeedbackEventRepository extends JpaRepository<FeedbackEvent, Lo
         + " com.bifos.assistant.feedback.domain.type.FeedbackEventType.MARKED_WRONG,"
         + " com.bifos.assistant.feedback.domain.type.FeedbackEventType.MAINTENANCE_PROPOSED,"
         + " com.bifos.assistant.feedback.domain.type.FeedbackEventType.MAINTENANCE_CONFIRMED,"
-        + " com.bifos.assistant.feedback.domain.type.FeedbackEventType.MAINTENANCE_DENIED)")
+        + " com.bifos.assistant.feedback.domain.type.FeedbackEventType.MAINTENANCE_DENIED,"
+        + " com.bifos.assistant.feedback.domain.type.FeedbackEventType.MAINTENANCE_APPLIED)")
     List<String> findSubjectKeysOfConversation(
         @Param("userId") Long userId, @Param("conversationId") Long conversationId);
 
@@ -51,7 +52,8 @@ public interface FeedbackEventRepository extends JpaRepository<FeedbackEvent, Lo
     @Query("delete from FeedbackEvent e where e.userId = :userId and e.subjectKey in :subjectKeys"
         + " and e.eventType not in (com.bifos.assistant.feedback.domain.type.FeedbackEventType.MAINTENANCE_PROPOSED,"
         + " com.bifos.assistant.feedback.domain.type.FeedbackEventType.MAINTENANCE_CONFIRMED,"
-        + " com.bifos.assistant.feedback.domain.type.FeedbackEventType.MAINTENANCE_DENIED)")
+        + " com.bifos.assistant.feedback.domain.type.FeedbackEventType.MAINTENANCE_DENIED,"
+        + " com.bifos.assistant.feedback.domain.type.FeedbackEventType.MAINTENANCE_APPLIED)")
     int deleteOfSubjectsKeepingMaintenance(
         @Param("userId") Long userId, @Param("subjectKeys") Collection<String> subjectKeys);
 
@@ -135,13 +137,8 @@ public interface FeedbackEventRepository extends JpaRepository<FeedbackEvent, Lo
     List<FeedbackEvent> findByUserIdAndEventTypeOrderByOccurredAtAscIdAsc(Long userId, FeedbackEventType eventType);
 
 
-    /** 그 사용자들의 그 종류 사건이다. 그룹 항목의 후보를 관리자 누구든 확인한 것으로 보려고 읽는다. */
-    List<FeedbackEvent> findByUserIdInAndEventTypeIn(Collection<Long> userIds, Collection<FeedbackEventType> eventTypes);
-
-
-    /** 그 사용자가 그 항목에 그 동작의 후보를 그 판으로 이미 남겼는가. 열려 있든 확인했든 다시 만들지 않으려고 본다. */
-    boolean existsByUserIdAndSubjectKeyAndEventTypeAndReasonCodeAndSubjectVersion(
-        Long userId, String subjectKey, FeedbackEventType eventType, String reasonCode, String subjectVersion);
+    /** 그 사용자의 그때 뒤 그 종류 사건 수다. 그날 정비 작업이 보관한 수를 하루 정리 알림이 센다. */
+    long countByUserIdAndEventTypeAndOccurredAtGreaterThanEqual(Long userId, FeedbackEventType eventType, Instant since);
 
 
     /** 그 종류 사건이 있는 열쇠와 사건 수다. 정비 규칙이 부정 신호가 쌓인 항목을 찾으려고 읽는다. */

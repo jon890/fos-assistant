@@ -32,6 +32,7 @@ public class MemoryArchiving {
     private final MemoryRepository memories;
     private final MemoryRevisionRepository revisions;
     private final MemoryService memoryService;
+    private final MemoryRevisionWriter revisionWriter;
 
 
     /** 화면의 보관이다. 주인의 개인 맥락 주제 문서만 받는다. 아니면 MEMORY_NOT_FOUND 다. */
@@ -56,6 +57,29 @@ public class MemoryArchiving {
     public Optional<Memory> lockedTopic(CurrentUser user, MemoryAccess access, Long id) {
         return memories.findByIdForUpdate(id)
             .filter(memory -> ownTopic(user, memory) && memory.readable() && access.allows(memory.collection()));
+    }
+
+
+    /**
+     * 보관했다가 되살린 적이 있는 문서인가. 지금 보관하지 않았는데 보관이던 버전이 있으면 누군가 되살린 것이다. 하루 정리는 이런 문서를 다시 보관하지 않는다.
+     */
+    public boolean restoredBefore(Memory memory) {
+        return memory.retrieval() != MemoryRetrieval.ARCHIVE && revisions.existsByIdMemoryIdAndRetrieval(memory.id(), MemoryRetrieval.ARCHIVE);
+    }
+
+
+    /**
+     * 정비 작업의 규칙 보관이다. 사람 없이 잠근 문서를 보관 버전 하나로 바꾼다. 개인 맥락 주제 문서가 아니거나, 이미 보관했거나, 풀 수 없으면 바꾸지 않고 거짓이다.
+     *
+     * @param reason 보관 전 값을 남기는 버전의 바뀐 까닭
+     */
+    @Transactional
+    public boolean archiveByRule(Memory locked, String reason) {
+        if (!MemoryTopics.personal(locked) || locked.retrieval() == MemoryRetrieval.ARCHIVE || !locked.readable()) {
+            return false;
+        }
+        revisionWriter.revise(null, locked, locked.title(), locked.content(), locked.summary(), MemoryRetrieval.ARCHIVE, reason);
+        return true;
     }
 
 

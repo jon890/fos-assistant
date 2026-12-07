@@ -15,16 +15,15 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 정비 후보를 고르는 규칙이다(ADR-20261015 / memory-maintenance). 읽기만 하고 기억을 바꾸지 않는다.
+ * 바로 보관할 문서를 고르는 규칙이다(ADR-20261015 / memory-maintenance). 읽기만 하고 기억을 바꾸지 않는다. 보관은 {@link MemoryMaintenanceJob} 이 한다.
  *
- * <p>규칙이 본 신호 값은 후보 사건의 근거(JSON)에 남는다. 규칙을 바꾸면 {@link #RULE_VERSION} 을 올린다. 숫자는 제안 모드 첫 4주의 값이고
- * 확인 결과를 보고 고친다.
+ * <p>규칙이 본 신호 값은 보관 사건의 근거(JSON)에 남는다. 규칙을 바꾸면 {@link #RULE_VERSION} 을 올린다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class MemoryMaintenanceRules {
 
-    /** 규칙의 버전이다. 후보 사건의 근거에 남는다. */
-    static final int RULE_VERSION = 1;
+    /** 규칙의 버전이다. 보관 사건의 근거에 남는다. 2 는 바로 보관과 쓰는 중인 개인 맥락 주제 문서만 보는 규칙이다. */
+    static final int RULE_VERSION = 2;
 
     /** 오래 실리지 않고 부정 신호가 쌓인 항목의 보관이다. */
     static final String ARCHIVE = "ARCHIVE";
@@ -39,10 +38,9 @@ final class MemoryMaintenanceRules {
 
 
     /**
-     * {@code ARCHIVE}: 승인됐고 보관하지 않았으며 기간 전에 만든 항목 가운데 기간 안에 실리지도 읽히지도 않았고, 「관련 없음」 이나 「틀림」 이
-     * 한 번 이상 눌린 것. {@code archivable} 이 거짓이어도 후보는 만들고 근거에 그 값을 적는다. 자동 보관 여부는 단계 4 가 그 값으로 가른다.
+     * {@code ARCHIVE}: 보관하지 않았고 기간 전에 만든 문서 가운데 기간 안에 실리지도 읽히지도 않았고, 「관련 없음」 이나 「틀림」 이 한 번 이상 눌린 것.
      *
-     * @param accepted 승인된 {@code MEMORY} 항목
+     * @param accepted 쓰는 중인 개인 맥락 주제 문서
      * @param loaded 기간 안에 한 번이라도 실리거나 읽힌 기억의 번호
      * @param unwanted 부정 단추 사건의 수. 기억 번호별이다
      */
@@ -61,7 +59,6 @@ final class MemoryMaintenanceRules {
             Map<String, Object> evidence = new LinkedHashMap<>();
             evidence.put("idleDays", idleDays);
             evidence.put("unwantedMarks", marks);
-            evidence.put("archivable", memory.archivable());
             evidence.put("retrieval", memory.retrieval().name());
             proposals.add(new Proposal(memory, ARCHIVE, evidence));
         }
@@ -70,8 +67,8 @@ final class MemoryMaintenanceRules {
 
 
     /**
-     * {@code DEDUP}: 같은 주인과 같은 지문(제목과 본문의 해시)을 가진 항목이 둘 이상이면 오래된 쪽을 남기고 새 쪽을 후보로 둔다. 풀지 못한
-     * 항목은 보지 않는다.
+     * {@code DEDUP}: 같은 주인과 같은 지문(제목과 본문의 해시)을 가진 쓰는 중인 문서가 둘 이상이면 오래된 쪽을 남기고 새 쪽을 고른다. 풀지 못한
+     * 문서는 보지 않는다.
      */
     static List<Proposal> dedup(List<Memory> accepted) {
         Map<String, List<Memory>> byFingerprint = new LinkedHashMap<>();
@@ -96,7 +93,6 @@ final class MemoryMaintenanceRules {
                 Map<String, Object> evidence = new LinkedHashMap<>();
                 evidence.put("keepMemoryId", keep.id());
                 evidence.put("sameCount", ordered.size());
-                evidence.put("archivable", duplicate.archivable());
                 proposals.add(new Proposal(duplicate, DEDUP, evidence));
             }
         }
