@@ -140,6 +140,15 @@ test("합친 기록 줄은 합친 수와 옛 제목을 보인다", async ({ page
   await expect(replaced).toContainText("둘째날 산책 메모");
 });
 
+test("되돌리기 시간이 끝난 합친 기록 줄은 되돌리기를 보이지 않는다", async ({ page }) => {
+  await open(page, "기억 기록 검사 확정된 합치기", [
+    capture(0, { replacedTitles: ["첫째날 산책 메모"], undoable: false }),
+  ]);
+
+  await expect(page.getByTestId("memory-capture-replaced")).toContainText("1개를 합쳤어요");
+  await expect(page.getByTestId("memory-capture-undo")).toHaveCount(0);
+});
+
 test("합치기가 아닌 기록 줄은 합친 제목을 보이지 않는다", async ({ page }) => {
   await open(page, "기억 기록 검사 합치기 아님", [
     capture(0, { replacedTitles: [] }),

@@ -200,7 +200,11 @@ function RememberedLine({
                 고치기
               </Button>
             )}
-            {capture.taskKnowledge && !capture.undoable ? null : (
+            {(
+              capture.taskKnowledge
+                ? !capture.undoable
+                : capture.undoable === false
+            ) ? null : (
               <Button
                 size="xs"
                 variant="link"
