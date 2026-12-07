@@ -199,16 +199,18 @@ public class DelegatedSubtask extends CreatedAtEntity {
 
 
     /**
-     * 사람의 고침으로 다시 하는 줄의 이름, 지시, 앞 하위 작업을 평문으로 바꾸고 고친 요청의 키를 적는다. 일 이름은 그대로지만 같은 key 로 감싸 있어
-     * 평문으로 받아 함께 바꾼다. 같은 트랜잭션에서 {@link #sealTexts} 로 다시 감싼다.
+     * 사람의 고침으로 다시 하는 줄의 이름, 지시, 앞 하위 작업을 평문으로 바꾸고 고친 요청의 키를 적는다. 일 이름과 계획 JSON 은 그대로여도 같은 key 로 감싸
+     * 있어 평문으로 받아 함께 바꾼다. 감싼 칸을 남긴 채 key 만 비우면 다시 감쌀 때 두 번 암호화되기 때문이다. 같은 트랜잭션에서 {@link #sealTexts} 와
+     * {@link #sealPlan} 으로 다시 감싼다.
      */
-    public void rewrite(String name, String task, String workTitle, List<Long> dependsOn, String editKey) {
+    public void rewrite(String name, String task, String workTitle, String planJson, List<Long> dependsOn, String editKey) {
         List<String> keys = new ArrayList<>(List.of(editKey));
         editKeys().stream().limit(EDIT_KEYS_KEPT - 1).forEach(keys::add);
         this.editKeys = String.join(",", keys);
         this.nameText = name;
         this.taskText = task;
         this.workTitleText = workTitle;
+        this.workPlanText = planJson;
         this.textKeyId = null;
         this.dependsOnJson = dependsOn.stream().map(String::valueOf).collect(Collectors.joining(",", "[", "]"));
     }
@@ -225,12 +227,6 @@ public class DelegatedSubtask extends CreatedAtEntity {
         this.plannedAt = now;
         this.workPlanText = planJson;
         return this;
-    }
-
-
-    /** 계획 JSON 을 평문으로 바꾼다. 같은 트랜잭션에서 {@link #sealTexts} 와 {@link #sealPlan} 으로 다시 감싼다. */
-    public void replanText(String planJson) {
-        this.workPlanText = planJson;
     }
 
 

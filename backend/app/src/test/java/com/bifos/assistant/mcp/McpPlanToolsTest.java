@@ -20,6 +20,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -27,9 +28,12 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -85,6 +89,7 @@ class McpPlanToolsTest {
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
+    private final CountDownLatch release = new CountDownLatch(1);
     private AppUser user;
     private String token;
 
@@ -105,8 +110,64 @@ class McpPlanToolsTest {
 
 
     @AfterEach
-    void foldPlans() {
+    void foldPlans() throws Exception {
+        release.countDown();
+        // 하위 작업 실행은 가상 스레드에서 돈다. 다음 검사의 준비가 줄을 지우기 전에 끝나야 한다
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (executions.findAll().stream().anyMatch(row -> row.status() == ExecutionStatus.RUNNING && row.subtaskId() != null)
+            && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+        }
         jdbc.update("DELETE FROM delegated_subtask");
+    }
+
+
+    @Test
+    @DisplayName("agent_stop 의 work_id 는 preview 없이 시작한 일 전체를 그만두고 결과 답이 열리지 않게 그만둔 시각을 적는다")
+    void stopWorkStopsStartedWork() throws Exception {
+        ((StubHermesRunsClient)hermes).beforeAwait(() -> {
+            try {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        String root = McpCallSigner.newRoot();
+        turn(root);
+        ObjectNode started = json.createObjectNode();
+        started.set("steps", json.createArrayNode().add(json.createObjectNode().put("key", "a").put("name", "숙소 찾기")
+            .put("agent_code", TARGET_CODE).put("task", "숙소를 찾아 줘")));
+        long workId = result(call("agent_delegate_steps", started, root)).path("work_id").asLong();
+
+        JsonNode stopped = result(call("agent_stop", json.createObjectNode().put("work_id", workId), root));
+
+        assertThat(stopped.path("result").asString()).isEqualTo("STOPPED");
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).allSatisfy(row -> {
+            assertThat(row.status()).isEqualTo(SubtaskStatus.STOPPED);
+            assertThat(row.workStoppedAt()).as("결과 답을 열지 않는 그만둔 일이다").isNotNull();
+        });
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자의 실제 계획 번호로 agent_stop 과 고치기를 부르면 없는 번호와 같고 그 계획은 그대로다")
+    void otherUsersPlanIsNotFound() throws Exception {
+        AppUser other = users.save(AppUser.of("plan-b@example.com", "나", 1L, UserRole.MEMBER));
+        String otherRoot = McpCallSigner.newRoot();
+        Conversation otherConversation = conversations.save(Conversation.startedBy(other.id(), "남의 계획",
+            agents.findByCode(TARGET_CODE).orElseThrow().id(), Instant.now()));
+        McpCallSigner.running(executions, other.id(), otherConversation.id(), SHARED, otherRoot);
+        long otherPlan = result(call("agent_delegate_steps", plan(null, threeSteps(), questions(0)), otherRoot)).path("work_id").asLong();
+        String root = McpCallSigner.newRoot();
+        turn(root);
+
+        JsonNode stop = refusal(call("agent_stop", json.createObjectNode().put("work_id", otherPlan), root));
+        JsonNode edit = refusal(call("agent_delegate_steps", plan(otherPlan, threeSteps(), questions(0)), root));
+
+        assertThat(stop.path("code").asString()).isEqualTo("NOT_FOUND");
+        assertThat(edit.path("code").asString()).isEqualTo("NOT_FOUND");
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(otherPlan)).hasSize(3).extracting(DelegatedSubtask::status)
+            .containsOnly(SubtaskStatus.PLANNED);
     }
 
 
@@ -173,7 +234,7 @@ class McpPlanToolsTest {
 
 
     @Test
-    @DisplayName("agent_stop 의 work_id 는 시작하지 않은 계획을 접고, 다른 사용자의 번호는 없는 번호와 같다")
+    @DisplayName("agent_stop 의 work_id 는 시작하지 않은 계획을 접고, 없는 번호는 NOT_FOUND 다")
     void stopWorkFoldsPlan() throws Exception {
         String root = McpCallSigner.newRoot();
         turn(root);

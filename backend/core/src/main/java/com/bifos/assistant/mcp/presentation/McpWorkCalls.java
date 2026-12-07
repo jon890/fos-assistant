@@ -16,6 +16,7 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 맡기기 도구 넷의 인자 모양을 확인하고 {@link McpWorkTools} 로 넘긴다. 스키마를 벗어난 인자는 JSON-RPC 인자 오류다. 값의 뜻(순환, 8개 상한, 없는
@@ -33,6 +34,7 @@ public class McpWorkCalls {
     private static final String EXECUTION_ID = "execution_id";
     private static final String WORK_ID = "work_id";
     private static final String SUBTASK_ID = "subtask_id";
+    private static final String PREVIEW = "preview";
     private static final String WAIT_SECONDS = "wait_seconds";
     private final McpWorkTools tools;
     private final McpPlanCalls plans;
@@ -45,10 +47,19 @@ public class McpWorkCalls {
     }
 
 
-    Map<String, Object> delegateSteps(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (arguments.has("preview")) {
+    Map<String, Object> delegateSteps(McpCaller caller, JsonNode id, JsonNode raw) {
+        JsonNode preview = raw.get(PREVIEW);
+        boolean plainFalse = preview != null && preview.isBoolean() && !preview.asBoolean();
+        if (preview != null && !plainFalse) {
             // 계획 카드다(docs/features/agent/plan-preview/design.md 의 「계획 만들기」). 설정이 꺼져 있으면 인자 오류다
-            return plans.delegateSteps(caller, id, arguments);
+            return plans.delegateSteps(caller, id, raw);
+        }
+        // preview: false 는 지금 맡기기와 같다
+        JsonNode arguments = raw;
+        if (preview != null) {
+            ObjectNode copied = (ObjectNode)raw.deepCopy();
+            copied.remove(PREVIEW);
+            arguments = copied;
         }
         JsonNode steps = arguments.get("steps");
         if (!STEPS_FIELDS.containsAll(arguments.propertyNames()) || steps == null || !steps.isArray() || steps.isEmpty()

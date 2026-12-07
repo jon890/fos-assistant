@@ -41,6 +41,7 @@ public class WorkPlans {
 
     static final String STARTED = "이미 시작한 계획이다. 진행 중인 일은 preview 없이 work_id 로 고친다";
     static final String EXPIRED = "24시간이 지나 접힌 계획이다. work_id 없이 새 계획으로 보인다";
+    static final String FOLDED = "접힌 계획이다. work_id 없이 새 계획으로 보인다";
     static final String NOT_OPEN = "다시 만든 답의 이전 버전이거나 쓸 수 없는 대화의 계획이다. work_id 없이 새 계획으로 보인다";
 
     private final DelegatedSubtaskRepository subtasks;
@@ -79,7 +80,8 @@ public class WorkPlans {
     Optional<String> closedReason(CurrentUser user, List<DelegatedSubtask> rows, Instant now) {
         DelegatedSubtask first = rows.getFirst();
         if (first.status() == SubtaskStatus.UNSTARTED) {
-            return Optional.of(first.startRequestedAt() == null ? EXPIRED : STARTED);
+            // 접힌 까닭(말로 그만두기, 기한, 만든 답 멈추기)은 줄에 남지 않아 단정하지 않는다
+            return Optional.of(FOLDED);
         }
         if (first.status() != SubtaskStatus.PLANNED || first.startRequestedAt() != null) {
             return Optional.of(STARTED);

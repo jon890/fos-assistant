@@ -156,9 +156,8 @@ public class WorkPlanDrafts {
             }
             for (int seq = 0; seq < keep; seq++) {
                 DelegatedSubtask row = subtasks.findById(ids.get(seq)).orElseThrow();
-                row.rewrite(news.get(seq).name(), news.get(seq).task(), workTitle, news.get(seq).after().stream().map(ids::get).toList(),
+                row.rewrite(news.get(seq).name(), news.get(seq).task(), workTitle, json, news.get(seq).after().stream().map(ids::get).toList(),
                     createKey + ":" + seq);
-                row.replanText(json);
                 texts.seal(row);
             }
             subtasks.flush();

@@ -372,7 +372,7 @@ public class WorkDelegations {
                     List<Long> dependsOn = new ArrayList<>(redo.afterExisting());
                     redo.afterNew().forEach(at -> dependsOn.add(added.get(at)));
                     // 고친 줄의 순번은 이 요청이 더한 새 줄 뒤에 잇는다. 같은 요청이 다시 오면 처음과 같은 번호 목록을 돌려준다
-                    row.rewrite(redo.name(), redo.task(), texts.title(row), dependsOn, createKey + ":" + (added.size() + index));
+                    row.rewrite(redo.name(), redo.task(), texts.title(row), texts.plan(row).orElse(null), dependsOn, createKey + ":" + (added.size() + index));
                     texts.seal(row);
                 }
                 subtasks.flush();

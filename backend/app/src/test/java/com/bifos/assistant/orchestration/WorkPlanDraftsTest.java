@@ -12,6 +12,7 @@ import com.bifos.assistant.orchestration.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.WorkPlan.Question;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
 import com.bifos.assistant.orchestration.plan.application.WorkPlans;
 import com.bifos.assistant.orchestration.plan.application.dto.PlanDraft;
@@ -60,6 +61,9 @@ class WorkPlanDraftsTest extends SubtaskTestSupport {
 
     @Autowired
     TestClock clock;
+
+    @Autowired
+    SubtaskTexts texts;
 
 
     @BeforeEach
@@ -254,6 +258,9 @@ class WorkPlanDraftsTest extends SubtaskTestSupport {
 
         scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, second);
         assertThat(statuses(workId)).as("줄 하나만이 아니라 계획 전체를 접는다").containsExactly(SubtaskStatus.UNSTARTED, SubtaskStatus.UNSTARTED);
+        WorkCreated foldedEdit = save(origin, "guard-edit", draft(workId, List.of(step("a", "[GF]", List.of())), List.of()));
+        assertThat(foldedEdit.refusal()).isEqualTo(Refusal.PLAN_CLOSED);
+        assertThat(foldedEdit.detail()).as("접힌 까닭을 단정하지 않는다").startsWith("접힌 계획이다").doesNotContain("24시간");
 
         AgentExecution stoppedAnswer = originTurn();
         Long stoppedPlan = save(stoppedAnswer, "guard-2", draft(null, List.of(step("a", "[GE]", List.of())), List.of())).workId();
@@ -300,6 +307,26 @@ class WorkPlanDraftsTest extends SubtaskTestSupport {
 
         assertThat(created.accepted()).as("결과: %s", created).isTrue();
         assertThat(row(created.workId(), 0).agentId()).isEqualTo(origin.agentId());
+    }
+
+
+    @Test
+    @DisplayName("계획으로 시작한 줄을 replaces 로 고쳐도 계획 JSON 은 한 번만 감싸져 그대로 풀린다")
+    void redoKeepsPlanTextReadable() {
+        AgentExecution origin = originTurn();
+        Long workId = save(origin, "redo-plan-1", draft(null, List.of(step("a", held("[RP1]"), List.of())), List.of())).workId();
+        // 시작 API 는 PR1-2 에서 생긴다. 여기서는 줄을 차례 대기로 바꿔 시작한 일과 같은 모양을 만든다
+        jdbc.update("UPDATE delegated_subtask SET status = 'WAITING' WHERE work_id = ?", workId);
+        scheduler.schedule(dad.id());
+        eventually(() -> row(workId, 0).currentExecutionId() != null, "계획으로 시작한 줄이 돈다");
+
+        WorkCreated redone = works.create(dad, origin, "redo-plan-2", List.of(new WorkStep("a", "[RP2] 이름", WORKER, held("[RP2]") + " 를 한다",
+            List.of(), List.of(), row(workId, 0).id())), null, null, Map.of());
+
+        assertThat(redone.accepted()).as("결과: %s", redone).isTrue();
+        assertThat(texts.plan(row(workId, 0))).hasValueSatisfying(json -> assertThat(json).contains("[RP1] 를 찾는다"));
+        release("[RP1]");
+        release("[RP2]");
     }
 
 
