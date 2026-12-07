@@ -94,7 +94,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
 
     @ParameterizedTest
     @ValueSource(strings = {"예약 작업", "아침 브리핑"})
-    @DisplayName("예약 작업과 브리핑의 손자가 물으면 별도 일이 되고, 답을 받아 살펴보기 제한 밖에서 손자와 부모가 차례로 이어 간다")
+    @DisplayName("예약 작업과 브리핑의 손자가 물으면 별도 일이 되고, 답하면 손자와 부모가 압축 뒤 세션에서 차례로 이어 간다")
     void grandchildResumesOutsideOldTree(String source) {
         AgentExecution origin = originTurn();
         jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", origin.id());
@@ -103,6 +103,14 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         boolean briefing = source.equals("아침 브리핑");
         Agent parentAgent = briefing ? briefingWorker(origin, helper) : worker;
         stub().beforeAwait(() -> await(finishDelegations));
+        stub().willAnswer(command -> {
+            String session = switch (command.input()) {
+                case "가계부를 정리한다" -> "compressed-parent";
+                case "카드 내역을 확인한다" -> "compressed-grandchild";
+                default -> command.sessionId();
+            };
+            return result(session, "completed", "정리한 결과");
+        });
         AgentExecution parent = delegate(origin, parentAgent, "가계부를 정리한다");
         AgentExecution grandchild = delegate(parent, helper, "카드 내역을 확인한다");
         assertThat(checkGuard.isCheckTree(grandchild)).isEqualTo(briefing);
@@ -117,6 +125,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
 
         finishDelegations.countDown();
         eventually(() -> row(work.id(), 0).status() == SubtaskStatus.PAUSED, "답을 기다린다");
+        assertThat(row(work.id(), 0).runtimeSessionId()).isEqualTo("compressed-parent");
         answers.answer(dad.id(), work.conversationId(), work.id(), grandchild.id(), List.of(List.of("국민카드")));
 
         eventually(() -> row(work.id(), 0).status() == SubtaskStatus.SUCCEEDED, "손자와 부모가 이어 간 뒤 끝난다");
@@ -133,7 +142,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         assertThat(result.hermesSessionId()).isEqualTo(parent.hermesSessionId());
         List<HermesRunCommand> sent = stub().received();
         assertThat(sent).anySatisfy(command -> {
-            assertThat(command.sessionId()).isEqualTo(grandchild.hermesSessionId());
+            assertThat(command.sessionId()).isEqualTo("compressed-grandchild");
             assertThat(command.input()).contains("결제 카드: 국민카드").doesNotContain("앞으로도 쓸 선택");
         });
         eventually(() -> stub().received().stream().anyMatch(command -> command.input().contains(RESULT_ANSWER)),
@@ -143,7 +152,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         Long resultAttempt = deliveries.byWork(work.conversationId()).get(work.id()).lastAttemptExecutionId();
         assertThat(asks.memoryReadOnly(resultAttempt, resultAttempt)).as("비서가 결과를 전하는 동안도 기억 쓰기를 막는다").isTrue();
         assertThat(sent).anySatisfy(command -> {
-            assertThat(command.sessionId()).isEqualTo(parent.hermesSessionId());
+            assertThat(command.sessionId()).isEqualTo("compressed-parent");
             assertThat(command.input()).contains("맡긴 실행(도우미)이 답을 받아 이어 간 결과");
         });
     }

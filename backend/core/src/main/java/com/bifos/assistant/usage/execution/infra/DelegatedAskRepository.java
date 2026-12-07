@@ -60,7 +60,7 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
     @Query(value = """
             select e.id as executionId, e.userId as userId, e.conversationId as conversationId, e.subtaskId as subtaskId,
                    p.subtaskId as parentSubtaskId, e.parentExecutionId as parentExecutionId, e.agentId as agentId,
-                   e.hermesSessionId as hermesSessionId, e.ask.text as text, e.ask.keyId as keyId,
+                   e.hermesSessionId as hermesSessionId, e.runtimeSessionId as runtimeSessionId, e.ask.text as text, e.ask.keyId as keyId,
                    e.ask.askedAt as askedAt, e.ask.notifiedAt as notifiedAt, e.ask.answeredAt as answeredAt
             from AgentExecution e left join AgentExecution p on p.id = e.parentExecutionId
             where e.subtaskId = :subtaskId and e.ask.askedAt is not null
@@ -73,7 +73,7 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
     @Query(value = """
             select e.id as executionId, e.userId as userId, e.conversationId as conversationId, e.subtaskId as subtaskId,
                    p.subtaskId as parentSubtaskId, e.parentExecutionId as parentExecutionId, e.agentId as agentId,
-                   e.hermesSessionId as hermesSessionId, e.ask.text as text, e.ask.keyId as keyId,
+                   e.hermesSessionId as hermesSessionId, e.runtimeSessionId as runtimeSessionId, e.ask.text as text, e.ask.keyId as keyId,
                    e.ask.askedAt as askedAt, e.ask.notifiedAt as notifiedAt, e.ask.answeredAt as answeredAt
             from AgentExecution e left join AgentExecution p on p.id = e.parentExecutionId
             where e.id in (:ids) and e.ask.askedAt is not null

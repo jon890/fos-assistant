@@ -388,7 +388,7 @@ class TaskRunStarterTest {
 
 
     @Test
-    @DisplayName("예약 작업의 스킬이 질문을 남기면 발화를 닫고 질문 알림만 보낸다")
+    @DisplayName("예약 작업의 스킬이 압축 중 질문을 남기면 새 세션을 보존하고 발화를 닫아 질문 알림만 보낸다")
     void delegatedSkillClosesWithQuestionNotice() {
         Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
         Agent career = agents.save(Agent.of(
@@ -404,7 +404,7 @@ class TaskRunStarterTest {
             AskContent question = AskContent.of(List.of(new AskContent.Question(
                 "근무 지역", "어느 지역 공고를 볼까요?", "공고를 볼 지역이 없어요", false, List.of(), null)));
             assertThat(asks.ask(running.userId(), running.id(), question)).isEqualTo(AskOutcome.OPENED);
-            return HermesRunResult.of("run-career-ask", command.sessionId(), "completed", "질문의 중간 결과", "model", "provider", TokenUsage.empty());
+            return HermesRunResult.of("run-career-ask", "compressed-scheduled-skill", "completed", "질문의 중간 결과", "model", "provider", TokenUsage.empty());
         });
         TaskRun queued = queued(fixture, SCHEDULED, NOW);
         starter.startQueued(NOW);
@@ -412,6 +412,8 @@ class TaskRunStarterTest {
         TaskRun finished = awaitFinished(queued);
         assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
         AgentExecution child = executions.findById(finished.executionId()).orElseThrow();
+        assertThat(child.runtimeSessionId()).isEqualTo("compressed-scheduled-skill");
+        assertThat(child.hermesSessionId()).isNotEqualTo(child.runtimeSessionId());
         assertThat(subtasks.findById(child.subtaskId()).orElseThrow().promoted()).isTrue();
         assertThat(messages.findByConversationIdOrderByIdAsc(finished.conversationId())).extracting(ChatMessage::content)
             .contains("맡긴 일이 질문을 남겼어요").doesNotContain("질문의 중간 결과");

@@ -210,6 +210,9 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             boolean grandchildResume = !own(current, subtask);
             switch (current.status()) {
                 case SUCCEEDED -> {
+                    if (subtask.promoted() && !grandchildResume) {
+                        replaceRuntimeSession(subtaskId, subtask.runtimeSessionId(), current.runtimeSessionId());
+                    }
                     // 사람 손(넘기기, 승인, 맡은 실행의 질문)을 기다리면 멈추고, 실행이 끝나기 전에 사람이 끝낸 기다림이 있으면 그 결과로 바로 다시 실행한다(설계 「멈춤과 조용한 이어 가기」).
                     // 손자 이어 가기가 끝났거나 답을 받고 아직 이어 가지 않은 손자 질문이 있으면 끝내지 않고 다음 시도(남은 손자나 부모)로 다시 줄 선다
                     // (docs/features/agent/delegated-ask/design.md 의 「손자의 질문」).

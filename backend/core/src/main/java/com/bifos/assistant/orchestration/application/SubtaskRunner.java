@@ -25,6 +25,7 @@ import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
@@ -106,7 +107,7 @@ public class SubtaskRunner {
             String input = grandchild.map(row -> grandchildInput(subtask, row)).orElseGet(() -> inputOf(subtask));
             Handoff handoff = new Handoff();
             RunSession session = grandchild
-                .map(row -> new RunSession(row.getHermesSessionId(), row.getHermesSessionId()))
+                .map(row -> new RunSession(Objects.requireNonNullElse(row.getRuntimeSessionId(), row.getHermesSessionId()), row.getHermesSessionId()))
                 .orElseGet(() -> new RunSession(subtask.runtimeSessionId(), subtask.correlationSessionId()));
             Consumer<AgentExecution> onRowCreated = onRowCreated(userId, subtask, unparented);
             // 압축으로 Hermes 가 다른 session 을 돌려주면 다음 시도가 그 session 으로 보낸다(설계 「하위 작업 줄」 의 session 두 칸). 손자 이어 가기는

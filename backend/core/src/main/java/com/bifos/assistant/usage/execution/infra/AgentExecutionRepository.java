@@ -446,6 +446,15 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     List<ExecutionSessionRef> findSessionRefs(@Param("conversationId") Long conversationId);
 
 
+    /** 압축으로 바뀐 session 도 그 대화를 지울 때 함께 지운다. */
+    @Query("""
+            select distinct new com.bifos.assistant.usage.execution.domain.ExecutionSessionRef(e.agentId, e.runtime, e.profileName, e.runtimeSessionId)
+              from AgentExecution e
+             where e.conversationId = :conversationId and e.runtimeSessionId is not null
+            """)
+    List<ExecutionSessionRef> findRuntimeSessionRefs(@Param("conversationId") Long conversationId);
+
+
     /** 그 대화 실행의 답 본문을 비운다. 토큰과 금액은 남긴다. 트랜잭션은 {@code ConversationExecutionPurge} 가 연다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
