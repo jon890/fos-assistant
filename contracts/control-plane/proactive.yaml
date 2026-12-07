@@ -25,6 +25,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 플러그인 목록을 읽지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/agents/{code}/event-watches
   /api/v1/agents/{code}/event-watches/{connectorId}:
     put:
@@ -61,6 +67,18 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        '502':
+          description: Hermes 에서 살펴보기 준비 상태를 확인하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 플러그인 목록을 읽지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: PUT /api/v1/agents/{code}/event-watches/{connectorId}
   /api/v1/agents/{code}/proactive-check:
     get:
@@ -86,6 +104,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        '502':
+          description: Hermes 에서 살펴보기 준비 상태를 확인하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/agents/{code}/proactive-check
   /api/v1/agents/{code}/proactive-check/runs:
     post:
@@ -107,6 +131,12 @@ paths:
                 $ref: '#/components/schemas/StartedResponse'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        '502':
+          description: Hermes 에서 살펴보기 준비 상태를 확인하지 못했다
           content:
             application/json:
               schema:
@@ -162,6 +192,12 @@ paths:
                 $ref: '#/components/schemas/ProactiveScheduleView'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        '502':
+          description: Hermes 에서 살펴보기 준비 상태를 확인하지 못했다
           content:
             application/json:
               schema:
@@ -1035,7 +1071,7 @@ components:
       - type
     TaskRequest:
       type: object
-      description: 요청자의 기본 비서가 작업을 맡는다. 화면에서 예약한 작업은 기본 대화에서 돈다
+      description: 요청자의 기본 비서가 작업을 맡는다. 화면에서 예약한 작업은 기본 대화에서 돈다. modelTier 를 비우거나 null 로 보내면 저장한 모델 단계를 지운다
       properties:
         title:
           type: string
@@ -1064,16 +1100,7 @@ components:
           - ON_FAILURE
           - NEVER
         modelTier:
-          type: string
-          nullable: true
-          description: 비우거나 null 을 보내면 저장한 모델 단계를 지운다
-          enum:
-          - INSTANT
-          - MEDIUM
-          - HIGH
-          - EXTRA_HIGH
-          - PRO
-          - null
+          $ref: '#/components/schemas/TaskModelTier'
       required:
       - instruction
       - schedule
@@ -1162,15 +1189,7 @@ components:
           - ON_FAILURE
           - NEVER
         modelTier:
-          type: string
-          nullable: true
-          enum:
-          - INSTANT
-          - MEDIUM
-          - HIGH
-          - EXTRA_HIGH
-          - PRO
-          - null
+          $ref: '#/components/schemas/TaskModelTier'
         createdAt:
           type: string
           format: date-time
@@ -1695,3 +1714,14 @@ components:
       enum:
       - OK
       - UNAVAILABLE
+    TaskModelTier:
+      type: string
+      description: 예약 작업의 모델 단계다. 따로 정하지 않았으면 null 이다
+      nullable: true
+      enum:
+      - INSTANT
+      - MEDIUM
+      - HIGH
+      - EXTRA_HIGH
+      - PRO
+      - null

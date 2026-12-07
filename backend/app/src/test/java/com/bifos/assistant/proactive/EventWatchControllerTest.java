@@ -195,7 +195,7 @@ class EventWatchControllerTest extends EventWatchTestSupport {
             .andExpect(jsonPath("$[0].available").value(false))
             .andExpect(jsonPath("$[0].blockers[0].code").value("READINESS_UNKNOWN"));
         save(false, "").andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false));
-        save(true, "").andExpect(jsonPath("$.code").value("HERMES_UNAVAILABLE"));
+        save(true, "").andExpect(status().isBadGateway()).andExpect(jsonPath("$.code").value("HERMES_UNAVAILABLE"));
     }
 
 
