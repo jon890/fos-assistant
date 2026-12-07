@@ -112,7 +112,7 @@ class EvalCards {
             .map(CapturedMemory::memory)
             .filter(Objects::nonNull)
             .filter(memory -> memory.entryType() == MemoryEntryType.DOCUMENT && memory.status() == MemoryStatus.ACCEPTED)
-            .anyMatch(memory -> memory.title().contains(source) && memory.content().contains(source)
+            .anyMatch(memory -> (memory.title().contains(source) || memory.summary().contains(source)) && memory.content().contains(source)
                 && memory.content().contains(expected.answer()));
     }
 

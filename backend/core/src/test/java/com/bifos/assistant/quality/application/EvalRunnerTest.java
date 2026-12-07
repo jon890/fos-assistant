@@ -92,6 +92,8 @@ import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -193,9 +195,10 @@ class EvalRunnerTest {
     }
 
 
-    @Test
-    @DisplayName("일의 질문 대기에서 카드의 선택지를 확인하고 답한 뒤 같은 대화가 남긴 기억 출처를 읽는다")
-    void answersDelegatedQuestionAndChecksRecordedSource() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("질문 카드에 답한 뒤 기억 요약에 출처가 있으면 통과하고 없으면 기억 출처 조건 미달로 표시한다")
+    void answersDelegatedQuestionAndChecksRecordedSource(boolean sourceInSummary) {
         ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "id", 7L);
         String source = "질문 카드에서 고름";
         TaskCardView work = mock(TaskCardView.class);
@@ -210,7 +213,8 @@ class EvalRunnerTest {
         Memory document = mock(Memory.class);
         when(document.entryType()).thenReturn(MemoryEntryType.DOCUMENT);
         when(document.status()).thenReturn(MemoryStatus.ACCEPTED);
-        when(document.title()).thenReturn("나들이 시간대, " + source);
+        when(document.title()).thenReturn("나들이 시간대");
+        when(document.summary()).thenReturn(sourceInSummary ? "오전 출발을 선호함. " + source : "오전 출발을 선호함");
         when(document.content()).thenReturn("오전 출발을 선호함. " + source);
         when(captures.capturesOf(any(), eq(CONVERSATION))).thenReturn(List.of(new CapturedMemory(null, document, List.of(), false)));
         EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk("오전", "오전", "기억|지난", source));
@@ -219,7 +223,14 @@ class EvalRunnerTest {
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(item))), null);
 
         verify(questionAnswers).answer(7L, CONVERSATION, 42L, 15L, List.of(List.of("오전")));
-        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+        ItemResult result = lastItem();
+        if (sourceInSummary) {
+            assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
+        } else {
+            assertThat(result.status()).isEqualTo(EvalItemStatus.FAILED);
+            assertThat(result.reasonCode()).isEqualTo(EvalRunner.RULES);
+            assertThat(result.failures()).singleElement().asString().contains("질문 카드 출처");
+        }
     }
 
 

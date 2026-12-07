@@ -238,9 +238,13 @@ class EvalRunner {
             } else if (attempt.outcome == TurnOutcome.REJECTED) {
                 status = EvalItemStatus.FAILED;
                 reason = RUN_FAILED;
-            } else if (attempt.cardFailed) {
+            } else if (attempt.approvalFailed) {
                 status = EvalItemStatus.FAILED;
                 reason = CARD_FAILED;
+            } else if (attempt.questionFailure != null) {
+                status = EvalItemStatus.FAILED;
+                reason = RULES;
+                failures = List.of(attempt.questionFailure);
             } else {
                 EvalObservation observation = observe(evaluation, opened.current(), attempt.lastCard);
                 if (bundle.pass().answerQuality()) {
@@ -381,12 +385,12 @@ class EvalRunner {
             }
             answers.add(observer.lastAnswerId(evaluation, conversationId));
             if (questionAction != null && !cards.checkQuestion(evaluation, conversationId, questionAction)) {
-                attempt.cardFailed = true;
+                attempt.questionFailure = "질문 카드의 개수, 선택지, 권장 답이나 권장 이유가 기대와 달라요";
                 return attempt;
             }
             EvalApprovalPress approval = cards.pressApprovals(evaluation, conversationId, turn.card(), seen);
             if (approval.failed()) {
-                attempt.cardFailed = true;
+                attempt.approvalFailed = true;
                 return attempt;
             }
             if (approval.lastCard() != null) {
@@ -403,7 +407,7 @@ class EvalRunner {
                     return attempt;
                 }
                 if (!cards.recordedSource(evaluation, conversationId, questionAction)) {
-                    attempt.cardFailed = true;
+                    attempt.questionFailure = "질문에 답한 뒤 남긴 기억에서 고른 답이나 질문 카드 출처를 찾지 못했어요";
                     return attempt;
                 }
             }
@@ -485,7 +489,8 @@ class EvalRunner {
     /** 문항 하나가 도는 동안 모으는 값이다. */
     private static final class Attempt {
         private TurnOutcome outcome = TurnOutcome.DONE;
-        private boolean cardFailed;
+        private boolean approvalFailed;
+        private String questionFailure;
         private UUID lastCard;
     }
 }
