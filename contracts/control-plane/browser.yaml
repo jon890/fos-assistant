@@ -35,6 +35,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 브라우저 요청을 처리할 수 없다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/browser
     delete:
       tags:
@@ -45,6 +51,12 @@ paths:
           description: 본문 없이 처리했다
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 브라우저 요청을 처리할 수 없다
           content:
             application/json:
               schema:
@@ -73,6 +85,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 브라우저 요청을 처리할 수 없다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: PUT /api/v1/browser/agent-control
   /api/v1/browser/give-back:
     post:
@@ -84,6 +102,12 @@ paths:
           description: 본문 없이 처리했다
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 브라우저 요청을 처리할 수 없다
           content:
             application/json:
               schema:
@@ -199,6 +223,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 브라우저 요청을 처리할 수 없다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/browser/screen
   /api/v1/browser/screen/input:
     post:
@@ -216,6 +246,12 @@ paths:
           description: 본문 없이 처리했다
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 브라우저 요청을 처리할 수 없다
           content:
             application/json:
               schema:
@@ -239,6 +275,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 브라우저 요청을 처리할 수 없다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/browser/start
   /api/v1/browser/stop:
     post:
@@ -254,6 +296,12 @@ paths:
                 $ref: '#/components/schemas/BrowserView'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 브라우저 요청을 처리할 수 없다
           content:
             application/json:
               schema:
@@ -278,6 +326,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 브라우저 요청을 처리할 수 없다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/browser/takeover
 components:
   schemas:
@@ -288,6 +342,9 @@ components:
           type: boolean
     AgentControlView:
       type: object
+      required:
+      - enabled
+      - adminAllowed
       properties:
         enabled:
           type: boolean
@@ -295,13 +352,18 @@ components:
           type: boolean
     BrowserView:
       type: object
+      required:
+      - enabled
+      - lastError
+      - startedAt
+      - lastActiveAt
       properties:
         enabled:
           type: boolean
         exists:
           type: boolean
         status:
-          type: string
+          $ref: '#/components/schemas/UserBrowserStatus'
         lastError:
           type: string
           nullable: true
@@ -318,6 +380,14 @@ components:
           format: int64
         agentControl:
           $ref: '#/components/schemas/AgentControlView'
+    UserBrowserStatus:
+      type: string
+      enum:
+      - STOPPED
+      - STARTING
+      - RUNNING
+      - STOPPING
+      - FAILED
     TakeoverRequest:
       type: object
       properties:
@@ -325,6 +395,11 @@ components:
           type: string
     Deleted:
       type: object
+      required:
+      - site
+      - siteName
+      - enabled
+      - history
       properties:
         site:
           type: string
@@ -338,6 +413,10 @@ components:
             $ref: common.yaml#/components/schemas/History
     SavedLoginList:
       type: object
+      required:
+      - available
+      - items
+      - deleted
       properties:
         available:
           type: boolean

@@ -54,12 +54,43 @@ public class LoginJudge {
             log.warn("로그인 판단 실패: site={}, ms=0, failure=too_large", ask.site());
             return Optional.empty();
         }
-        LoginScreenDigest shown = fitted.get();
+        return call(ask, input(ask, fitted.get()), fitted.get());
+    }
+
+
+    /**
+     * 같은 호스트에 머무는 로그인의 끝 확인이다(설계 「PR8 로그인 끝」, DECISION40). 로그인 탭 화면과 다른 탭에서 다시 연 처음 주소 화면을 함께 보내고, 답의
+     * 번호는 처음 주소 화면으로 확인한다. 두 화면 모두 쥔 값을 가린다.
+     *
+     * @return 확인을 지난 처음 주소 화면의 판단. 실패하면 빈 값이다
+     */
+    public Optional<LoginJudgment> judgeEnd(LoginJudgeAsk ask, LoginScreenDigest login, LoginScreenDigest start) {
+        if (ask.originExecutionId() == null) {
+            return Optional.empty();
+        }
+        LoginScreenDigest maskedLogin = login.masked(ask.held());
+        LoginScreenDigest maskedStart = start.masked(ask.held());
+        int count = Math.max(maskedLogin.texts().size(), maskedStart.texts().size());
+        while (count > 0 && size(endInput(ask, maskedLogin.firstTexts(count), maskedStart.firstTexts(count))) > MAX_INPUT) {
+            count = Math.max(0, count - 10);
+        }
+        LoginScreenDigest fittedLogin = maskedLogin.firstTexts(count);
+        LoginScreenDigest fittedStart = maskedStart.firstTexts(count);
+        String input = endInput(ask, fittedLogin, fittedStart);
+        if (size(input) > MAX_INPUT) {
+            log.warn("로그인 끝 확인 실패: site={}, ms=0, failure=too_large", ask.site());
+            return Optional.empty();
+        }
+        return call(ask, input, fittedStart);
+    }
+
+
+    private Optional<LoginJudgment> call(LoginJudgeAsk ask, String input, LoginScreenDigest shown) {
         long started = System.nanoTime();
         Optional<LoginJudgment> judged;
         String failure = null;
         try {
-            Optional<String> answer = runs.run(new LoginJudgeRun(ask.userId(), ask.originExecutionId(), ask.child(), INSTRUCTIONS, input(ask, shown)));
+            Optional<String> answer = runs.run(new LoginJudgeRun(ask.userId(), ask.originExecutionId(), ask.child(), INSTRUCTIONS, input));
             judged = answer.flatMap(text -> LoginJudgmentReader.read(text, shown));
             if (judged.isEmpty()) {
                 failure = answer.isEmpty() ? "run" : "answer";
@@ -71,9 +102,9 @@ public class LoginJudge {
         }
         long ms = (System.nanoTime() - started) / 1_000_000;
         if (failure == null) {
-            log.info("로그인 판단: site={}, stage={}, ms={}", ask.site(), judged.map(LoginJudge::stageName).orElse(""), ms);
+            log.info("로그인 판단: site={}, question={}, stage={}, ms={}", ask.site(), ask.question(), judged.map(LoginJudge::stageName).orElse(""), ms);
         } else {
-            log.warn("로그인 판단 실패: site={}, ms={}, failure={}", ask.site(), ms, failure);
+            log.warn("로그인 판단 실패: site={}, question={}, ms={}, failure={}", ask.site(), ask.question(), ms, failure);
         }
         return judged;
     }
@@ -81,21 +112,52 @@ public class LoginJudge {
 
     /** 판단 실행에 보낼 입력이다. 물음과 맥락 뒤에 감싼 요약을 둔다. */
     static String input(LoginJudgeAsk ask, LoginScreenDigest digest) {
+        return context(ask) + "\n" + OPEN + "\n" + wrap(screen(digest)) + "\n" + CLOSE;
+    }
+
+
+    /** 끝 확인에 보낼 입력이다. 로그인 탭 화면과 처음 주소 화면을 한 감싸기 안에 둔다. */
+    static String endInput(LoginJudgeAsk ask, LoginScreenDigest login, LoginScreenDigest start) {
+        Map<String, Object> screens = new LinkedHashMap<>();
+        screens.put("loginTab", screen(login));
+        screens.put("startPage", screen(start));
+        return context(ask) + "\n" + OPEN + "\n" + wrap(screens) + "\n" + CLOSE;
+    }
+
+
+    private static String context(LoginJudgeAsk ask) {
         Map<String, Object> context = new LinkedHashMap<>();
         context.put("question", ask.question().name().toLowerCase(Locale.ROOT));
         context.put("site", ask.site());
         context.put("providerSite", ask.providerSite());
         context.put("previousStep", ask.previous() == null ? null : ask.previous().name().toLowerCase(Locale.ROOT));
         context.put("submitted", ask.submitted());
+        if (ask.remembered() != null) {
+            context.put("rememberedProvider", ask.remembered());
+        }
+        return JSON.writeValueAsString(context);
+    }
+
+
+    private static Map<String, Object> screen(LoginScreenDigest digest) {
         Map<String, Object> screen = new LinkedHashMap<>();
         screen.put("url", digest.url());
         screen.put("title", digest.title());
         screen.put("texts", digest.texts());
         screen.put("elements", digest.elements());
         screen.put("frames", digest.frames());
-        // 화면 글이 감싸기를 닫지 못하게 닫는 표시의 / 를 JSON 의 \/ 로 바꾼다.
-        String wrapped = JSON.writeValueAsString(screen).replace("</", "<\\/");
-        return JSON.writeValueAsString(context) + "\n" + OPEN + "\n" + wrapped + "\n" + CLOSE;
+        return screen;
+    }
+
+
+    /** 화면 글이 감싸기를 닫지 못하게 닫는 표시의 / 를 JSON 의 \/ 로 바꾼다. */
+    private static String wrap(Object screen) {
+        return JSON.writeValueAsString(screen).replace("</", "<\\/");
+    }
+
+
+    private static int size(String input) {
+        return input.getBytes(StandardCharsets.UTF_8).length;
     }
 
 
@@ -103,11 +165,11 @@ public class LoginJudge {
     private static Optional<LoginScreenDigest> fit(LoginJudgeAsk ask, LoginScreenDigest digest) {
         LoginScreenDigest fitted = digest;
         int count = digest.texts().size();
-        while (count > 0 && input(ask, fitted).getBytes(StandardCharsets.UTF_8).length > MAX_INPUT) {
+        while (count > 0 && size(input(ask, fitted)) > MAX_INPUT) {
             count = Math.max(0, count - 10);
             fitted = digest.firstTexts(count);
         }
-        return input(ask, fitted).getBytes(StandardCharsets.UTF_8).length > MAX_INPUT ? Optional.empty() : Optional.of(fitted);
+        return size(input(ask, fitted)) > MAX_INPUT ? Optional.empty() : Optional.of(fitted);
     }
 
 

@@ -27,6 +27,10 @@ async function loadRoutes() {
   const dependencies: Record<string, unknown> = {
     "@/auth": { auth: async () => ({ user: { email: "user@example.test" } }) },
     "@/lib/control-plane": {
+      callContract: async (_method: string, path: string) => {
+        calls.push(path);
+        return { ok: true, status: 204, data: null };
+      },
       callControlPlane: async (path: string) => {
         calls.push(path);
         return { ok: true, status: 204, data: null };

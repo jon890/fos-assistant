@@ -85,7 +85,8 @@ public class CheckoutRelogins {
         }
         Relogin result = Relogin.skipped("");
         try {
-            result = relogin.attempt(action.userId(), action.handoff().tab(), action.originExecutionId());
+            // 승인 API 가 커밋된 뒤 실행 밖에서 돈다. 판단 실행은 그 실행의 자식으로 세지 않는다
+            result = relogin.attempt(action.userId(), action.handoff().tab(), action.originExecutionId(), false);
         } finally {
             settle(action, result, redeliver);
         }

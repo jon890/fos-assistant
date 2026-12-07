@@ -19,7 +19,6 @@ import {
   savedLoginStatusView,
   setSavedLoginEnabled,
   setSavedLoginMethod,
-  type DeletedSavedLogin,
   type SavedLoginHistory,
   type SavedLoginItem,
   type SavedLoginList,
@@ -149,7 +148,7 @@ function SavedLoginItems({
   onDelete,
   onMethod,
 }: {
-  items: SavedLoginItem[];
+  items: SavedLoginList["items"];
   pending: string | null;
   onToggle(site: string, enabled: boolean): void;
   onDelete(item: SavedLoginItem): void;
@@ -190,7 +189,7 @@ function SavedLoginItems({
                 </>
               )}
               <dt className="text-muted-foreground">저장한 때</dt>
-              <dd>{formatWhen(item.savedAt)}</dd>
+              <dd>{item.savedAt ? formatWhen(item.savedAt) : "-"}</dd>
               <dt className="text-muted-foreground">마지막으로 쓴 때</dt>
               <dd>{item.lastUsedAt ? formatWhen(item.lastUsedAt) : "-"}</dd>
             </dl>
@@ -226,7 +225,7 @@ function DeletedSavedLogins({
   pending,
   onToggle,
 }: {
-  deleted: DeletedSavedLogin[];
+  deleted: SavedLoginList["deleted"];
   pending: string | null;
   onToggle(site: string, enabled: boolean): void;
 }) {
@@ -288,7 +287,7 @@ function EnabledSwitch({
   );
 }
 
-function RecentHistory({ history }: { history: SavedLoginHistory[] }) {
+function RecentHistory({ history }: { history: readonly SavedLoginHistory[] }) {
   if (history.length === 0) return null;
   return (
     <ul aria-label="최근 기록" className="space-y-0.5 text-sm">

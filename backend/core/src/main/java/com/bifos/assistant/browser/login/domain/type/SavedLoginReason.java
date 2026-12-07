@@ -17,7 +17,9 @@ public enum SavedLoginReason {
     /** 로그인 방식을 기록하거나 바꾸거나 지웠다. */
     METHOD,
     /** 기억한 간편 로그인과 같은 글의 단추를 화면에서 찾지 못했다. */
-    METHOD_MISSING;
+    METHOD_MISSING,
+    /** 경계는 맞는데 판단이 로그인 화면이 아니라고 봐 값을 풀지 않았다. 막음 알림을 내지 않는다. */
+    JUDGED_NOT_LOGIN;
 
 
     /** 기록과 응답에 쓰는 소문자 코드다. */
