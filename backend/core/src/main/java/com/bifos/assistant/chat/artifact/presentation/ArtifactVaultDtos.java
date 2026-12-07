@@ -1,11 +1,13 @@
 package com.bifos.assistant.chat.artifact.presentation;
 
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactAutoVaultStatus;
+import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultDeletionResult;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultEntry;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultItem;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultPage;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultQuery;
-import com.bifos.assistant.chat.artifact.domain.VaultFileType;
+import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultUsage;
+import com.bifos.assistant.chat.artifact.application.dto.VaultListKind;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import jakarta.validation.constraints.NotBlank;
@@ -15,6 +17,7 @@ import java.util.List;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import tools.jackson.databind.JsonNode;
 
 /** 보관한 결과물 경로의 요청과 응답 모양이다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -22,6 +25,33 @@ public final class ArtifactVaultDtos {
 
     /** 보관할 결과물이다. 대화는 공개 식별자로, 파일은 대화 폴더 안의 상대 경로로 가리킨다. */
     public record VaultRequest(@NotNull UUID conversationId, @NotBlank String path) {
+    }
+
+    /** 지울 보관본 번호다. 개수는 중복을 빼고 센다. */
+    public record VaultBulkDeleteRequest(@NotNull List<@NotNull JsonNode> ids) {
+
+        List<Long> validatedIds() {
+            return ids.stream().map(VaultBulkDeleteRequest::validateId).toList();
+        }
+
+
+        private static long validateId(JsonNode id) {
+            if (!id.isIntegralNumber() || !id.canConvertToLong()) {
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, "ids must contain only 64-bit integers");
+            }
+            return id.longValue();
+        }
+    }
+
+    /** 번호별 지우기 결과와 요청자의 보관 용량이다. */
+    public record VaultBulkDeleteView(
+        List<Long> deleted, List<Long> failed, long usedBytes, long quotaBytes, boolean full) {
+
+        static VaultBulkDeleteView of(ArtifactVaultDeletionResult result) {
+            ArtifactVaultUsage usage = result.usage();
+            return new VaultBulkDeleteView(
+                result.deleted(), result.failed(), usage.usedBytes(), usage.quotaBytes(), usage.full());
+        }
     }
 
     /**
@@ -79,12 +109,12 @@ public final class ArtifactVaultDtos {
 
         /** 요청 인자를 조건으로 바꾼다. 모르는 종류와 범위를 넘는 줄 수는 입력 오류다. */
         static ArtifactVaultQuery query(String kind, String q, Long conversationId, Long before, Integer limit) {
-            VaultFileType.Kind parsedKind = null;
+            VaultListKind parsedKind = null;
             if (kind != null && !kind.isBlank()) {
                 try {
-                    parsedKind = VaultFileType.Kind.valueOf(kind);
+                    parsedKind = VaultListKind.valueOf(kind);
                 } catch (IllegalArgumentException ex) {
-                    throw new ApiException(ErrorCode.VALIDATION_FAILED, "kind must be IMAGE, DOCUMENT or TABLE");
+                    throw new ApiException(ErrorCode.VALIDATION_FAILED, "kind must be IMAGE, FILE, DOCUMENT or TABLE");
                 }
             }
             String text = q == null ? "" : q.strip();

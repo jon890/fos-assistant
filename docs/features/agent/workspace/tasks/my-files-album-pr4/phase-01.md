@@ -25,7 +25,7 @@
 
 ### 1. 계약을 먼저 작성
 
-`chat.yaml`의 목록 조건을 설명하고 `POST /api/v1/artifact-vault/bulk-delete`와 요청 및 응답 스키마를 추가한다. minor 변경 조각을 함께 작성한다.
+`chat.yaml`의 목록 조건을 설명하고 `POST /api/v1/artifact-vault/bulk-delete`와 요청 및 응답 스키마를 추가한다. `openapi.yaml`에 경로를 연결하고 minor 변경 조각을 작성한다.
 
 ### 2. 목록과 지우기 구현
 
@@ -57,6 +57,7 @@ orch slot heavy -- node scripts/dev/check-local.ts --fast
 | 파일 | 변경 |
 | --- | --- |
 | `contracts/control-plane/chat.yaml` | 수정 |
+| `contracts/control-plane/openapi.yaml` | 수정 |
 | `contracts/changes/my-files-album-pr4.minor.md` | 신규 |
 | `backend/core/src/main/java/com/bifos/assistant/chat/artifact/application/ArtifactVaultFinder.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/chat/artifact/application/ArtifactVaultService.java` | 수정 |
