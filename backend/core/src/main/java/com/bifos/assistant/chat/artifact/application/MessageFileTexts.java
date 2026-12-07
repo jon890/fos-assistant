@@ -29,8 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class MessageFileTexts {
-    /** HTML 을 글로 바꾸기 전에 읽는 최대 바이트다. 태그가 글보다 길어 상한보다 넉넉히 읽는다. */
-    private static final int HTML_READ_BYTES = 512 * 1024;
+    /** 글로 바꾸기 전에 읽는 최대 바이트다. HTML 은 태그가 글보다 길어 돌려줄 글의 상한보다 넉넉히 읽는다. */
+    private static final int READ_BYTES = 512 * 1024;
 
     private final ArtifactService artifacts;
     private final ArtifactVaultService vault;
@@ -69,7 +69,7 @@ public class MessageFileTexts {
         }
         ArtifactFile found = artifacts.find(row.conversationId(), row.path());
         try (InputStream in = artifacts.open(found)) {
-            return HtmlText.of(new String(in.readNBytes(HTML_READ_BYTES), StandardCharsets.UTF_8));
+            return HtmlText.of(new String(in.readNBytes(READ_BYTES), StandardCharsets.UTF_8));
         } catch (IOException ex) {
             throw new UncheckedIOException("could not read an artifact of conversation " + row.conversationId(), ex);
         }
@@ -83,7 +83,8 @@ public class MessageFileTexts {
             return null;
         }
         ArtifactVaultContent content = vault.read(ownerUserId, file.id());
-        String text = new String(content.body(), StandardCharsets.UTF_8);
+        byte[] body = content.body();
+        String text = new String(body, 0, Math.min(body.length, READ_BYTES), StandardCharsets.UTF_8);
         return "text/html".equals(type) ? HtmlText.of(text) : text;
     }
 

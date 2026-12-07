@@ -22,6 +22,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.worktree.application.WorkTreeToolReads;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -166,6 +167,26 @@ class WorkTreeToolReadsTest {
         assertThat(sheet.body()).containsEntry("title", "가계부.xlsx").doesNotContainKey("text").containsKey("note");
         assertThat(reads.read(owner, key, null, "file:" + finished.deleted()).body()).containsEntry("status", "not_found");
         assertThat(reads.read(owner, key, null, "answer:1").body()).containsEntry("status", "not_found");
+    }
+
+
+    @Test
+    @DisplayName("그림 결과물 링크는 글 없이 제목만 주고, 남의 사용자는 같은 열쇠와 링크로 읽지 못한다")
+    void imageTitleOnlyAndOthersLinkNotFound() {
+        Finished finished = finishedTask(NOW.minusSeconds(2 * 86400));
+        String key = "task:" + finished.task().id();
+        jdbc.update("INSERT INTO chat_artifact (conversation_id, message_id, path, byte_size, created_at, auto_vault_attempts, generation_call_key)"
+            + " VALUES (?, ?, 'images/poster.png', 10, ?, 0, ?)", room.id(), finished.answer().id(), Timestamp.from(NOW.minusSeconds(86400)),
+            "a".repeat(64));
+        Long image = jdbc.queryForObject("SELECT MAX(id) FROM chat_artifact WHERE conversation_id = ?", Long.class, room.id());
+
+        WorkTreeToolResult picture = reads.read(owner, key, null, "file:" + image);
+
+        assertThat(picture.body()).containsEntry("type", "IMAGE").containsEntry("title", "poster.png").doesNotContainKey("text")
+            .containsEntry("note", "그림이라 제목만 준다.");
+        CurrentUser stranger = fixture.user();
+        assertThat(reads.read(stranger, key, null, "answer:" + finished.answer().id()).body()).containsEntry("status", "not_found");
+        assertThat(reads.read(stranger, key, null, "file:" + finished.html()).body()).containsEntry("status", "not_found");
     }
 
 

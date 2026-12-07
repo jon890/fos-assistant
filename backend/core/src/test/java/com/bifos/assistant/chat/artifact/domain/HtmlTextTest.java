@@ -16,4 +16,14 @@ class HtmlTextTest {
 
         assertThat(HtmlText.of(html)).isEqualTo("두유 주문\n합계 <3만 원> & 무료 배송\n내일 도착");
     }
+
+
+    @Test
+    @DisplayName("닫히지 않은 스크립트가 있으면 그 뒤를 빼고, 닫히지 않은 여는 태그가 아주 많아도 본문만 남는다")
+    void dropsUnclosedHiddenBlocks() {
+        assertThat(HtmlText.of("<p>앞 글</p><script>남은 코드 <p>뒤 글</p>")).isEqualTo("앞 글");
+        String many = "<p>본문</p>" + "<script x>".repeat(100_000);
+
+        assertThat(HtmlText.of(many)).isEqualTo("본문");
+    }
 }
