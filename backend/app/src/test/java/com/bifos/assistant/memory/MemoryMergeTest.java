@@ -223,6 +223,33 @@ class MemoryMergeTest {
 
 
     @Test
+    @DisplayName("A 를 B 로, B 를 다른 대화에서 C 로 합친 뒤 B 가 먼저 확정되면 다른 문서의 [[A]] 도 C 로 고쳐지고 A 확정 뒤에도 끊기지 않는다")
+    void chainedMergeRelinksToFinalDocument() {
+        Long first = remember("커피 취향", "아침에는 라떼를 마신다");
+        String firstKey = memories.findById(first).orElseThrow().documentKey();
+        Long linking = knowledgeWrite("morning", "아침 습관", "아침에 [[" + firstKey + "]] 를 참고한다", List.of()).memoryId();
+        Long middle = merge("음료 취향", "아침에는 라떼를 마신다", first).memoryId();
+        Long otherConversation = conversations.save(Conversation.startedBy(DAD.id(), "다른 합치기", agents.findByCode(AGENT_CODE)
+            .orElseThrow().id(), NOW.minusSeconds(300))).id();
+        Long last = captureService.remember(DAD, ACCESS, new MemoryRememberRequest(
+            "음료 습관", "아침에는 라떼, 오후에는 차를 마신다", null, null, null, EXECUTIONS.incrementAndGet(), otherConversation, false, false,
+            List.of(middle), List.of())).memoryId();
+        String lastKey = memories.findById(last).orElseThrow().documentKey();
+
+        messages.save(ChatMessage.fromUser(otherConversation, DAD.id(), "다음 질문", NOW.plusSeconds(60)));
+        clock.set(NOW.plusSeconds(120));
+        forgetting.settleCaptured(DAD.id(), otherConversation);
+
+        assertThat(memories.findById(middle)).isEmpty();
+        assertThat(memories.findById(linking).orElseThrow().content()).isEqualTo("아침에 [[" + lastKey + "]] 를 참고한다");
+        clock.set(NOW.plus(Duration.ofHours(25)));
+        forgetting.settleExpired();
+        assertThat(memories.findById(first)).isEmpty();
+        assertThat(memories.findById(linking).orElseThrow().content()).isEqualTo("아침에 [[" + lastKey + "]] 를 참고한다");
+    }
+
+
+    @Test
     @DisplayName("합친 문서를 화면에서 지우거나 대화에서 지우면 그 합치기의 옛 문서도 함께 지워져 돌아오지 않는다")
     void deletingMergedErasesOld() {
         Long screenOld = remember("옛 운동", "수영을 배운다");

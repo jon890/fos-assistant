@@ -288,21 +288,27 @@ public class MemoryMerges {
 
 
     /**
-     * 합치기 대기인 옛 줄 하나를 지운다. 옛 key 가 남아 있으면 같은 사용자의 다른 주제 문서 본문의 {@code [[옛 key]]} 를 새 문서의 key 로 고친다. 부르는 쪽의
-     * 트랜잭션 안에서 돈다.
+     * 합치기 대기인 옛 줄 하나를 지운다. 옛 key 가 남아 있으면 같은 사용자의 다른 주제 문서 본문의 {@code [[옛 key]]} 를 새 문서의 key 로 고친다. 이 줄에 합쳐
+     * 대기 중인 더 옛 줄(A 를 B 로, B 를 C 로 합쳤을 때 B 를 지우면 A)의 key 도 C 로 고친다. 부르는 쪽의 트랜잭션 안에서 돈다.
      */
     void eraseMerged(Memory old) {
-        Optional<Long> newId = mergedInto(old);
-        String oldKey = old.documentKey();
+        Optional<String> newKey = mergedInto(old).flatMap(memories::findById).map(Memory::documentKey);
+        List<String> oldKeys = new ArrayList<>();
+        Optional.ofNullable(old.documentKey()).ifPresent(oldKeys::add);
+        // 이 줄에 합쳐 아직 대기 중인 더 옛 줄의 key 도 함께 넘긴다. 이 줄이 먼저 지워지면 그 줄의 확정이 이어 갈 새 문서를 찾지 못한다
+        for (MemoryCapture capture : captures.findByMemoryIdAndKindAndUndoneAtIsNull(old.id(), MemoryCaptureKind.CREATED)) {
+            if (isMerge(capture)) {
+                memories.findAllById(capture.replacedMemoryIds()).stream()
+                    .filter(row -> mergedInto(row).filter(old.id()::equals).isPresent() && row.documentKey() != null)
+                    .forEach(row -> oldKeys.add(row.documentKey()));
+            }
+        }
         revisionWriter.erase(old, now(), null);
-        if (newId.isEmpty() || oldKey == null) {
+        if (newKey.isEmpty()) {
             return;
         }
-        Optional<String> newKey = memories.findById(newId.get()).map(Memory::documentKey);
-        if (newKey.isEmpty() || newKey.get().equals(oldKey)) {
-            return;
-        }
-        relink(old.ownerUserId(), "[[" + oldKey + "]]", "[[" + newKey.get() + "]]");
+        oldKeys.stream().distinct().filter(key -> !key.equals(newKey.get()))
+            .forEach(key -> relink(old.ownerUserId(), "[[" + key + "]]", "[[" + newKey.get() + "]]"));
     }
 
 
