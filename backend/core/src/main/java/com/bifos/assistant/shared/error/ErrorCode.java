@@ -447,6 +447,10 @@ public enum ErrorCode {
     SHARED_INSTRUCTION_VERSION_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그룹의 공통 지침 줄이 모르는 버전이거나 깨졌다. 되돌린 배포의 옛 코드가 이력을 덮지 않게 읽기와 쓰기를 막는다. */
     SHARED_INSTRUCTION_UNREADABLE(HttpStatus.INTERNAL_SERVER_ERROR),
+    /** 처음 나누기가 끝나지 않아 이 사용자의 프로필이 아직 켜지지 않았다(사용자 프로필 설계 「켜지는 때」). */
+    PROFILE_NOT_READY(HttpStatus.CONFLICT),
+    /** 확인하려는 프로필 칸이 비었다. */
+    PROFILE_FIELD_EMPTY(HttpStatus.CONFLICT),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR);
 
 
