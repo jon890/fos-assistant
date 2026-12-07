@@ -15,7 +15,7 @@
 | REQ5 | 받은 순간 그 turn 에 Hermes 안 하위 에이전트가 돌면(`subagent.start` 뒤 `subagent.complete` 전) `SUBAGENT`, 그렇지 않고 그 대화에 `agent_delegate` 로 맡긴 실행이 돌면 `DELEGATION` 을 말풍선 행에 적는다. 화면이 종류에 맞는 안내 줄을 그린다 |
 | REQ6 | 화면은 입력창에 쓴 글만 보낼 때 `steer: true` 를 싣는다(대기 경로 두 곳 모두). 서버는 그 표시가 있고, 설정이 켜져 있고, 스킬 커맨드가 아니고, 대기 줄이 비어 있고, 그 대화의 turn 이 끼울 수 있는 종류이고 루트 run 이 있을 때만 끼운다. run 과 turn 종류는 대화 번호로 `TurnCancellation` 의 handle 에서 찾는다 |
 | REQ7 | 다시 생성이 고른 질문 행에 steer 칸이 차 있으면 `MESSAGE_NOT_LATEST` 로 거절한다. 이력 응답이 말풍선에 steer 칸을 실어 화면이 그 답의 다시 생성 단추를 숨긴다 |
-| REQ8 | `assistant.chat.steer.enabled`(기본 `false`)가 꺼져 있으면 `SteerService` 가 Hermes 를 부르지 않고 지금 경로만 탄다 |
+| REQ8 | 기능 설정(기본 `false`. 2026-12-07 부터 `assistant.chat.mid-turn.enabled`, 그 전 이름은 `assistant.chat.steer.enabled`)이 꺼져 있으면 `SteerService` 가 Hermes 를 부르지 않고 지금 경로만 탄다 |
 | REQ9 | `HermesRunsClient.steer` 와 가짜 Hermes(`StubHermesRunsClient`, E2E 의 `test/e2e/fake-hermes`)의 steer 경로, `pending_steer`. `hermes/docs/contract/runs-api.md` 의 steer 절과 ADR-048 을 고친다 |
 | REQ10 | 코드가 아니라 배포 뒤 절차다. 설계는 설정 하나로 켜고 끄게 해 둔다. 확인 결과는 운영 저장소가 갖는다 |
 
@@ -176,7 +176,7 @@ enqueue(steer=true)
 | DECISION4 | steer 와 turn 끝의 순서 | handle 마다 잠금 하나로 줄 세운다 | 작성자 | 받은 응답 전에 `settle` 이 돌면 방금 받은 글을 맞추지 못한다 |
 | DECISION5 | 입력창 글인지 누가 아나 | 화면의 `steer` 표시 + 서버의 판정(설정, 스킬 커맨드, 빈 줄, run) | 작성자 | 카드 답과 입력창 글은 같은 경로로 온다. 표시는 범위를 좁힐 뿐이고 소유 판정은 지금 대기열과 같다 |
 | DECISION6 | 다시 생성 거절 코드 | 지금 `MESSAGE_NOT_LATEST` | 작성자 | 화면이 단추를 숨겨 사람이 볼 일이 드물다. 새 오류 코드를 만들 까닭이 없다 |
-| DECISION7 | 기능 설정 | `assistant.chat.steer.enabled`(기본 `false`), `assistant.chat.steer.timeout`(기본 5초) | 작성자 | 스펙 DECISION8. 서버 설정 하나로 끈다 |
+| DECISION7 | 기능 설정 | `assistant.chat.mid-turn.enabled`(기본 `false`. 2026-12-07 에 `assistant.chat.steer.enabled` 를 대신함), `assistant.chat.steer.timeout`(기본 5초) | 작성자 | 스펙 DECISION8. 서버 설정 하나로 끈다 |
 | DECISION8 | 대기 줄 JSON 버전 | 새 칸이 찬 글이 있을 때만 버전 2 로 쓴다 | 작성자 | 칸 이름이 저장되므로 버전을 올린다는 지금 규칙을 지키고, 설정을 끈 동안은 앞 이미지와 호환된다 |
 | DECISION9 | 되돌린 글과 상한 | 말풍선 번호가 붙은 글은 상한을 세지 않는다 | 작성자 | 이미 받아 보인 글을 상한 때문에 버리면 글을 잃는다. 보이지 않는 글 때문에 `PENDING_QUEUE_FULL` 을 받지 않는다 |
 | DECISION10 | 끼울 수 있는 turn | `Fresh`, `Regenerate`, `DelegationResults` | 작성자 | 스펙 REQ1 이 꼽은 네 turn 이다. 맡김은 다른 에이전트의 새 session 이라 대화 에이전트에 닿지 않는다 |

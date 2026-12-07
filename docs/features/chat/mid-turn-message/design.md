@@ -234,7 +234,7 @@
 | `pendingId` | 판단한 대기 글 번호 |
 | `intent`, `ambiguous`, `target`, `card`, `followUp` | 모델이 낸 값. 실패면 비어 있다 |
 | `applied` | 실제로 한 것. `STEER`, `LATER`, `STOP_ANSWER`, `STOP_WORK`, `CARRY`, `ALREADY_DONE` |
-| `failure` | 실패 사유. `TIMEOUT`, `HERMES_ERROR`, `INVALID_OUTPUT`, `PROFILE_NOT_READY`, `CARD_NOT_LISTED`, `STOP_FAILED` 등. 실패하지 않았으면 비어 있다 |
+| `failure` | 실패 사유. `TIMEOUT`, `HERMES_ERROR`, `INVALID_OUTPUT`, `PROFILE_NOT_READY`, `CARD_NOT_LISTED`, `STOP_FAILED`(멈추지 못해 `applied` 가 `STEER`), `APPLY_FAILED`(반영 중 예외로 판단 실패와 같이 처리), `THREAD_FAILED`(판단 스레드가 깨져 남은 글을 판단 실패와 같이 처리) 등. 실패하지 않았으면 비어 있다 |
 | `elapsedMs` | 판단 실행을 시작해 결과를 확인하기까지 |
 
 실행 트리는 부모 실행(`parent_execution_id`)을 따라 자식을 그린다(`ExecutionTreeService`). 판단 줄은 부모가 turn 루트라 그 turn 아래에 보인다. 사건을 "판단: 새 요청" 같은 한 줄로 보이는 것은 화면 PR 의 관리자 실행 트리가 맡는다. 운영 확인 2 의 일치 비율은 이 사건과 대화의 글을 대조해 센다.
@@ -250,7 +250,7 @@ ADR-002 가 사용자마다 profile 을 나누는 까닭은 session 기록, 말�
 | 만드는 곳 | 대시보드 plugin `dashboard-profile-api` 의 생성 감싸기가 본문의 종류 칸(`kind: "judge"`)을 받으면 에이전트 틀 대신 이 틀을 쓰고, 실제 API 도구가 비었는지와 위 값을 같은 요청 안에서 확인한다. 아니면 지금처럼 지우고 500 이다([`profile-provisioning.md`](../../../../hermes/docs/contract/profile-provisioning.md) 의 "profile 을 만드는 요청 안에서 도구 설정을 검증한다") |
 | 준비 확인 | plugin 의 읽기 경로 하나가 그 profile 이 위 조건을 지키는지만 답한다(지운 `decision-readiness` 와 같은 모양) |
 | 언제 | 설정이 켜진 Control Plane 이 처음 판단할 때 없으면 만들고 key 를 지금 profile key 자리에 둔다. 준비 확인이 거짓이면 판단 실패(`PROFILE_NOT_READY`)로 보고 steer 로 보낸다. 홈서버 손작업이 없다([ADR-018](../../../../backend/docs/adr/ADR-018-사용자-추가는-홈서버-작업-없이-control-plane-이-끝까지-한다.md)) |
-| 이름 | 설정 `assistant.chat.mid-turn.judge-profile`. 기본값은 plan 이 정한다 |
+| 이름 | 설정 `assistant.chat.mid-turn.judge-profile`. 기본값은 `fos-mid-turn-judge` 다 |
 
 품질 평가의 판정 profile(agent-quality 스펙 DECISION15, 아직 설계 전)도 같은 틀을 쓸 수 있다. 그 PR 이 이 profile 을 함께 쓸지 따로 둘지 정한다.
 
@@ -270,7 +270,7 @@ API 를 바꾸는 서버 PR 은 계약(`contracts/control-plane/`)을 먼저 고
 | `chat.yaml` 의 `SteerView.state` | 지금 `type: string` 이다. 새 값 셋을 설명에 적는다. enum 으로 바꾸지 않는다 |
 | 행 조각(`parts`) 스키마 | 선택 칸 `line` 을 더한다 |
 | `chat.yaml` 의 `PendingMessageRequest.steer` | 칸은 그대로 두고 설명을 "입력창에 직접 쓴 글이다. 판단 대상을 좁힌다" 로 고친다 |
-| `contracts/changes/` | `mid-turn-message-server.minor.md` 조각 |
+| `contracts/changes/` | `mid-turn-server.minor.md` 조각 |
 
 | "지금 반영" 의 경우 | 답 |
 | --- | --- |
@@ -290,7 +290,7 @@ assistant:
   chat:
     mid-turn:
       enabled: ${ASSISTANT_CHAT_MID_TURN_ENABLED:false}
-      judge-profile: <plan 이 정한다>
+      judge-profile: fos-mid-turn-judge
       judge-tier: INSTANT
       judge-timeout: 10s
     steer:
