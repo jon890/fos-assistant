@@ -1,0 +1,23 @@
+{
+  "name": "memory-capture-pr2c",
+  "description": "/memory 를 주제 문서 한 목록으로 바꾸고 이력, 보관과 되살리기, 합치기 되돌리기, 출처별 지우기 화면을 만든다",
+  "pr_scope": "기억 탭과 문서 탭을 GET /api/v1/memories 의 한 목록으로 합치고, 줄에서 이력 보기, 보관과 되살리기, 합치기 되돌리기를 하며, 목록 위에서 출처별로 한꺼번에 지우고 되돌린다.",
+  "deferred": [
+    {
+      "what": "PR3: 자동 보관(정비 규칙의 바로 보관, 하루 정리 지시의 끝난 일 보관, 정비 후보 절과 archivable 지우기)",
+      "why": "설계의 PR 나눔이 PR2 배포 뒤로 정했다",
+      "after": "PR2 배포 뒤"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-08",
+  "spec": "docs/features/memory/memory-capture-rules/spec.md",
+  "design": "docs/features/memory/memory-capture-rules/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": ["REQ5", "REQ7", "REQ8", "REQ9"],
+  "total_phases": 1,
+  "current_phase": 1,
+  "phases": [
+    {"number": 1, "file": "phase-01.md", "execution_profile": "standard", "requirements": ["REQ5", "REQ7", "REQ8", "REQ9"]}
+  ]
+}
