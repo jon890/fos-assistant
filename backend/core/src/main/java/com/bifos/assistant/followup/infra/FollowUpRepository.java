@@ -35,8 +35,14 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
     List<FollowUp> findByUserIdAndStatusInOrderByIdAsc(Long userId, Collection<FollowUpStatus> statuses);
 
 
-    /** 그 상태의 줄 가운데 닫은 시각이 {@code from} 이상인 것이다. 색인 {@code idx_follow_up_user_status} 를 탄다. */
-    List<FollowUp> findByUserIdAndStatusInAndClosedAtGreaterThanEqual(Long userId, Collection<FollowUpStatus> statuses, Instant from);
+    /** 그 상태의 줄 가운데 닫은 시각이 {@code [from, to)} 인 것이다. 색인 {@code idx_follow_up_user_status} 를 탄다. */
+    List<FollowUp> findByUserIdAndStatusInAndClosedAtGreaterThanEqualAndClosedAtLessThan(Long userId, Collection<FollowUpStatus> statuses,
+        Instant from, Instant to);
+
+
+    /** 그 사용자의 가장 이른 할 일 생성 시각이다. 줄이 없으면 null 이다. 완료한 일이 더 거슬러 볼 기록이 있는지 본다. */
+    @Query("select min(f.createdAt) from FollowUp f where f.userId = :userId")
+    Instant findFirstCreatedAt(@Param("userId") Long userId);
 
 
     /** 같은 제목의 열린 줄이다. {@code openMarker} 에 {@link FollowUp#OPEN_MARKER} 를 넘긴다. */

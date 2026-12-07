@@ -233,10 +233,18 @@ public abstract class ContentDraftJobFixture extends ContentDraftFixture {
 
 
     protected void catalog(boolean start) {
+        catalog(start, true);
+    }
+
+
+    /** {@code saveDeclared} 가 거짓이면 원고 저장이 정책을 빌려 오는 {@code save_draft} 도구를 선언에서 뺀다. */
+    protected void catalog(boolean start, boolean saveDeclared) {
         var declaration = new ConnectorSnapshotDeclaration("content-snapshot-v1", "compile_snapshot", "start_snapshot", "status_snapshot",
             Map.of("compile", true, "start", start, "status", start));
-        var tools = List.of(new ConnectorTool("verify", "READ", "none", null, null),
-            new ConnectorTool("save_draft", "WRITE", "required", "임시저장", null));
+        var tools = saveDeclared
+            ? List.of(new ConnectorTool("verify", "READ", "none", null, null),
+                new ConnectorTool("save_draft", "WRITE", "required", "임시저장", null))
+            : List.of(new ConnectorTool("verify", "READ", "none", null, null));
         when(catalog.readCatalog()).thenReturn(List.of(new ConnectorManifest(CONNECTOR, "검사", "", List.of(), "verify", CONNECTOR,
             2, tools, List.of(), null, false, false, null, null, null, declaration)));
         try {

@@ -134,7 +134,8 @@ class PlanTaskCardsTest extends SubtaskTestSupport {
         Long folded = save(origin, "skip-2", List.of(step("a", "[K2]", List.of())), List.of()).workId();
         scheduler.stopWork(dad.id(), origin.conversationId(), folded);
 
-        List<FinishedTaskCard> finishedCards = finished.since(dad, clock.instant().minus(Duration.ofDays(1)), List.of(origin.conversationId()));
+        List<FinishedTaskCard> finishedCards = finished.between(dad, clock.instant().minus(Duration.ofDays(1)),
+            clock.instant().plus(Duration.ofDays(1)), List.of(origin.conversationId()));
         List<TaskCardBundle> bundles = stoppedReads.bundles(dad, origin.conversationId());
 
         assertThat(card(origin, folded).plan().state()).isEqualTo(WorkPlanView.State.UNSTARTED);
