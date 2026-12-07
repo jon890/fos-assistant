@@ -68,8 +68,19 @@ class ContractShapeTest {
     @DisplayName("이벤트 스키마는 진입 파일 components 에도 있어 묶음에서 참조가 풀린다")
     void eventSchemasReachableFromEntry() {
         var schemas = ContractFiles.load().getComponents().getSchemas();
-        assertThat(schemas).containsKeys("ChatStreamEvent", "NotificationStreamEvent", "BrowserScreenFrame",
-            "BrowserScreenTabs", "BrowserScreenDialog", "BrowserScreenHold", "BrowserScreenClosed");
+        String schemaPrefix = "#/components/schemas/";
+        for (String key : List.of("GET /api/v1/chat/conversations/{conversationId}/events",
+            "GET /api/v1/notifications/events", "GET /api/v1/browser/screen")) {
+            var stream = operation(key).getResponses().get("200").getContent().get("text/event-stream");
+            var table = (Map<?, ?>)stream.getExtensions().get("x-sse-events");
+            var events = (Map<?, ?>)table.get("schemas");
+            assertThat(events).as(key).isNotEmpty();
+            for (var event : events.entrySet()) {
+                var reference = (String)((Map<?, ?>)event.getValue()).get("$ref");
+                assertThat(reference).as("%s %s", key, event.getKey()).startsWith(schemaPrefix);
+                assertThat(schemas).as(reference).containsKey(reference.substring(schemaPrefix.length()));
+            }
+        }
         // connector 는 객체 또는 null 이다(allOf 안의 객체 제약은 바깥 nullable 로 풀리지 않으므로 type 과 properties 를 직접 쓴다)
         var connector = (Schema<?>)schemas.get("ChatStreamEvent").getProperties().get("connector");
         assertThat(connector.getNullable()).isTrue();
