@@ -28,6 +28,7 @@ import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -59,9 +60,12 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
     @Autowired
     ResultDeliveryReads deliveries;
 
+    private final CountDownLatch finishDelegations = new CountDownLatch(1);
+
 
     @AfterEach
     void clean() {
+        finishDelegations.countDown();
         subtasks.findAll().stream().filter(row -> !row.status().terminal()).forEach(row -> scheduler.stopSubtask(dad.id(), row.conversationId(), row.workId(), row.id()));
         jdbc.update("DELETE FROM notification WHERE user_id = ?", dad.id());
     }
@@ -74,10 +78,9 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", origin.id());
         Agent helper = agents.save(Agent.of("ask-helper", "도우미", "ask-helper", "http://agent-runtime.test/p/helper",
             CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
-        String parentTask = held("가계부를 정리한다");
-        String helperTask = held("카드 내역을 확인한다");
-        AgentExecution parent = delegate(origin, worker, parentTask);
-        AgentExecution grandchild = delegate(parent, helper, helperTask);
+        stub().beforeAwait(() -> await(finishDelegations));
+        AgentExecution parent = delegate(origin, worker, "가계부를 정리한다");
+        AgentExecution grandchild = delegate(parent, helper, "카드 내역을 확인한다");
         AskContent question = AskContent.of(List.of(new AskContent.Question(
             "결제 카드", "어느 카드를 쓸까요?", "결제 내역에 카드가 둘이에요", false, List.of(), null)));
 
@@ -89,8 +92,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         assertThat(executions.findById(grandchild.id()).orElseThrow().subtaskId()).isEqualTo(work.id());
         assertThat(asks.memoryReadOnly(grandchild.id(), origin.id())).isTrue();
 
-        release(helperTask);
-        release(parentTask);
+        finishDelegations.countDown();
         eventually(() -> row(work.id(), 0).status() == SubtaskStatus.PAUSED, "답을 기다린다");
         answers.answer(dad.id(), work.conversationId(), work.id(), grandchild.id(), List.of(List.of("국민카드")));
 
@@ -125,6 +127,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
     private AgentExecution delegate(AgentExecution origin, Agent target, String task) {
         DelegationKey key = DelegationKey.of(origin.profileName(), origin.hermesSessionId(), origin.hermesSessionId(), UUID.randomUUID().toString());
         var delegated = delegations.delegate(dad, origin, key, target.code(), task);
+        assertThat(delegated.accepted()).as("위임 결과: %s", delegated).isTrue();
         assertThat(delegated.executionId()).isNotNull();
         return executions.findById(delegated.executionId()).orElseThrow();
     }
@@ -134,8 +137,8 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
     @DisplayName("자식이 잠금을 기다리는 동안 부모가 일로 올라가면 하위 작업 자리와 사용자 한도를 다시 본다")
     void childAdmissionUsesParentAfterLock() {
         AgentExecution origin = originTurn();
-        String task = held("예약 작업이 맡긴 일");
-        AgentExecution parent = delegate(origin, worker, task);
+        stub().beforeAwait(() -> await(finishDelegations));
+        AgentExecution parent = delegate(origin, worker, "예약 작업이 맡긴 일");
         var conversation = conversations.findById(origin.conversationId()).orElseThrow();
         var first = limiter.acquireRecoveredTurn(dad.id());
         var second = limiter.acquireRecoveredTurn(dad.id());
@@ -161,7 +164,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         } finally {
             first.release();
             second.release();
-            release(task);
+            finishDelegations.countDown();
         }
     }
 }
