@@ -44,6 +44,21 @@ class TaskNoticesBodyTest {
 
 
     @Test
+    @DisplayName("셸을 쓴 실패 알림은 까닭 문장과 셸 문장을 둘 다 받는 사람의 말투로 이어 붙인다")
+    void failedWithShellLine() {
+        TaskRun run = run(TaskRunStatus.FAILED, TaskRunReason.FAILED);
+        when(run.executionId()).thenReturn(42L);
+
+        notices.announce(task(), run, 2);
+
+        NoticeBody body = captured(NotificationKind.TASK_FAILED);
+        assertThat(body.kind()).isEqualTo(NoticeBody.Kind.SENTENCE);
+        assertThat(body.textFor(CASUAL_JISU)).isEqualTo("지수, 실행 중에 문제가 생겼어\n셸 명령 2개를 실행했어");
+        assertThat(body.textFor(NoticeVoice.DEFAULT)).isEqualTo("실행 중에 문제가 생겼어요\n셸 명령 2개를 실행했어요");
+    }
+
+
+    @Test
     @DisplayName("예약 작업 건너뜀 알림도 문장이라 존댓말 사용자에게는 「지수님, 」 을 붙인 존댓말로 간다")
     void skippedReasonIsSentence() {
         notices.announce(task(), run(TaskRunStatus.SKIPPED, TaskRunReason.BUSY));
