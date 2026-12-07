@@ -1,6 +1,12 @@
 package com.bifos.assistant.people;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
@@ -24,6 +30,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -52,6 +62,9 @@ class SignInControllerTest {
     @Autowired
     TestClock clock;
 
+    @Autowired
+    WebApplicationContext context;
+
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
 
@@ -61,6 +74,33 @@ class SignInControllerTest {
         people.deleteAll();
         users.deleteAll();
         people.save(AllowedPerson.of("mom@example.com", "엄마", "mom"));
+    }
+
+
+    @Test
+    @DisplayName("로그인 판정과 완료, 내 정보가 플랫폼 응답 계약을 따른다")
+    void responsesMatchPlatformContract() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context)
+            .apply(springSecurity())
+            .alwaysExpect(matchesContract("platform"))
+            .build();
+        String authorization = "Bearer " + signInToken();
+        String allowed = "{\"email\":\"mom@example.com\"}";
+        String rejected = "{\"email\":\"stranger@example.com\"}";
+
+        mvc.perform(post("/api/v1/signin/allowed").header(HttpHeaders.AUTHORIZATION, authorization)
+            .contentType(MediaType.APPLICATION_JSON).content(allowed)).andExpect(status().isOk());
+        mvc.perform(post("/api/v1/signin/allowed").header(HttpHeaders.AUTHORIZATION, authorization)
+            .contentType(MediaType.APPLICATION_JSON).content(rejected)).andExpect(status().isOk());
+        mvc.perform(post("/api/v1/signin/completed").header(HttpHeaders.AUTHORIZATION, authorization)
+            .contentType(MediaType.APPLICATION_JSON).content(allowed))
+            .andExpect(status().isNoContent())
+            .andExpect(content().string(""));
+        mvc.perform(post("/api/v1/signin/completed").header(HttpHeaders.AUTHORIZATION, authorization)
+            .contentType(MediaType.APPLICATION_JSON).content(rejected)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + conversationToken("mom@example.com")))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/me")).andExpect(status().isUnauthorized());
     }
 
 

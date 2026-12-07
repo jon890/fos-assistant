@@ -1,5 +1,7 @@
 import { PushSubscribeTimeoutError, withTimeout } from "@/lib/with-timeout";
 import { base64UrlToBytes, sameKey } from "@/lib/push-device";
+import type { ContractData } from "@/lib/control-plane-contract";
+import type { components } from "@/lib/contracts/generated/control-plane";
 
 /**
  * 이 브라우저의 웹 푸시 구독과 푸시 서버 라우트를 다룬다(docs/features/proactive/attention/design.md 의 「웹」).
@@ -7,16 +9,10 @@ import { base64UrlToBytes, sameKey } from "@/lib/push-device";
  * <p>응답을 읽고 실패를 문구로 바꾸는 일은 부르는 쪽이 한다. 판정은 `push-device.ts` 가 한다.
  */
 
-export type PushConfig = { enabled: boolean; publicKey: string | null };
+export type PushConfig = components["schemas"]["PushConfigView"];
 
-/** 내 기기 한 줄이다. 주소와 키 원문은 오지 않는다 */
-export type PushDevice = {
-  id: string;
-  name: string;
-  registeredAt: string;
-  /** 구독 주소의 SHA-256 소문자 hex. 이 브라우저 구독의 해시와 같으면 「이 기기」 다 */
-  endpointHash: string;
-};
+/** 내 기기 목록이다. 주소와 키 원문은 오지 않는다 */
+export type PushDeviceList = ContractData<"/api/v1/push/devices", "get">;
 
 /** 등록 요청 본문이다. `publicKey` 는 구독할 때 쓴 VAPID 공개 키로, 서버가 지금 키와 다르면 409 로 거절한다 */
 export type PushRegistrationBody = {

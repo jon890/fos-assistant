@@ -66,9 +66,9 @@ paths:
                 by: body-type
                 schemas:
                   created:
-                    $ref: '#/components/schemas/NotificationStreamEvent'
+                    $ref: '#/components/schemas/NotificationCreatedEvent'
                   read:
-                    $ref: '#/components/schemas/NotificationStreamEvent'
+                    $ref: '#/components/schemas/NotificationReadEvent'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -280,6 +280,7 @@ components:
           type: string
     PushDeviceView:
       type: object
+      required: [id, name, registeredAt, endpointHash]
       properties:
         id:
           type: string
@@ -291,6 +292,7 @@ components:
           format: date-time
         endpointHash:
           type: string
+          description: 구독 주소를 SHA-256 으로 해시한 소문자 16진수다
     SignInCheckRequest:
       type: object
       properties:
@@ -298,6 +300,7 @@ components:
           type: string
     SignInCheckView:
       type: object
+      required: [allowed, displayName, hermesProfile]
       properties:
         allowed:
           type: boolean
@@ -309,60 +312,67 @@ components:
           type: string
           nullable: true
           description: allowed 가 false 면 null 이다
+    NotificationKind:
+      type: string
+      enum:
+      - APPROVAL_REQUESTED
+      - APPROVAL_EXPIRED
+      - TASK_SUCCEEDED
+      - TASK_FAILED
+      - TASK_SKIPPED
+      - CONNECTOR_REINSTALLED
+      - EVENT_CHECK_REPORTED
+      - EVENT_WATCH_FAILED
+      - HANDOFF_REQUESTED
+      - DEFAULT_TOOLS_PENDING
+      - CONNECTOR_RECONNECT_REQUIRED
+      - CONNECTOR_OAUTH_APP_REJECTED
+      - PUSH_DEVICES_RESET
+      - QUALITY_CHECK_FAILED
+      - MORNING_BRIEFING
+      - SAVED_LOGIN_BLOCKED
+      - DEPLOY_NOT_RELEASED
+      - SUBSCRIPTION_TOKEN_REJECTED
+      - SUBSCRIPTION_TOKEN_EXPIRING
+      - SUBSCRIPTION_UNAVAILABLE
+      - DELEGATED_QUESTION
+      - SHELL_USED
+    NotificationTargetType:
+      type: string
+      nullable: true
+      description: 갈 곳이 없으면 null 이다
+      enum:
+      - CONVERSATION
+      - TASK
+      - ADMIN_CONNECTIONS
+      - CONNECTIONS
+      - ADMIN_SECRETS
+      - PUSH_SETTINGS
+      - ADMIN_QUALITY
+      - SAVED_LOGINS
+      - AI_SUBSCRIPTION
+      - ADMIN_MODELS
+      - EXECUTION
+      - null
     NotificationView:
       type: object
+      required: [id, kind, title, body, targetType, targetId, createdAt, readAt]
       properties:
         id:
           type: string
           format: uuid
         kind:
-          type: string
-          enum:
-          - APPROVAL_REQUESTED
-          - APPROVAL_EXPIRED
-          - TASK_SUCCEEDED
-          - TASK_FAILED
-          - TASK_SKIPPED
-          - CONNECTOR_REINSTALLED
-          - EVENT_CHECK_REPORTED
-          - EVENT_WATCH_FAILED
-          - HANDOFF_REQUESTED
-          - DEFAULT_TOOLS_PENDING
-          - CONNECTOR_RECONNECT_REQUIRED
-          - CONNECTOR_OAUTH_APP_REJECTED
-          - PUSH_DEVICES_RESET
-          - QUALITY_CHECK_FAILED
-          - MORNING_BRIEFING
-          - SAVED_LOGIN_BLOCKED
-          - DEPLOY_NOT_RELEASED
-          - SUBSCRIPTION_TOKEN_REJECTED
-          - SUBSCRIPTION_TOKEN_EXPIRING
-          - SUBSCRIPTION_UNAVAILABLE
-          - DELEGATED_QUESTION
-          - SHELL_USED
+          $ref: '#/components/schemas/NotificationKind'
         title:
           type: string
         body:
           type: string
         targetType:
-          type: string
-          nullable: true
-          enum:
-          - CONVERSATION
-          - TASK
-          - ADMIN_CONNECTIONS
-          - CONNECTIONS
-          - ADMIN_SECRETS
-          - PUSH_SETTINGS
-          - ADMIN_QUALITY
-          - SAVED_LOGINS
-          - AI_SUBSCRIPTION
-          - ADMIN_MODELS
-          - null
+          $ref: '#/components/schemas/NotificationTargetType'
         targetId:
           type: string
           nullable: true
-          format: uuid
+          description: 대화와 작업은 공개 식별자, 실행 기록은 루트 실행 번호를 십진수로 적은 문자열이다. 목록 화면이거나 갈 곳이 없으면 null 이다
         createdAt:
           type: string
           format: date-time
@@ -373,12 +383,14 @@ components:
           description: 읽음으로 표시한 시각이다. 읽지 않았으면 null 이다
     UnreadCountView:
       type: object
+      required: [unreadCount]
       properties:
         unreadCount:
           type: integer
           format: int64
     PushConfigView:
       type: object
+      required: [enabled, publicKey]
       properties:
         enabled:
           type: boolean
@@ -387,6 +399,7 @@ components:
           nullable: true
     NotificationPageView:
       type: object
+      required: [items, nextCursor, unreadCount]
       properties:
         items:
           type: array
@@ -398,8 +411,12 @@ components:
         unreadCount:
           type: integer
           format: int64
+    UserRole:
+      type: string
+      enum: [ADMIN, MEMBER]
     MeView:
       type: object
+      required: [id, email, displayName, role]
       properties:
         id:
           type: integer
@@ -409,23 +426,36 @@ components:
         displayName:
           type: string
         role:
-          type: string
+          $ref: '#/components/schemas/UserRole'
     UnregisterCurrentRequest:
       type: object
       properties:
         endpoint:
           type: string
-    NotificationStreamEvent:
+    NotificationCreatedEventType:
+      type: string
+      enum: [created]
+    NotificationReadEventType:
+      type: string
+      enum: [read]
+    NotificationCreatedEvent:
       type: object
-      required:
-      - type
-      - unreadCount
+      required: [type, notificationId, unreadCount]
       properties:
         type:
-          type: string
+          $ref: '#/components/schemas/NotificationCreatedEventType'
         notificationId:
           type: string
           format: uuid
+        unreadCount:
+          type: integer
+          format: int64
+    NotificationReadEvent:
+      type: object
+      required: [type, unreadCount]
+      properties:
+        type:
+          $ref: '#/components/schemas/NotificationReadEventType'
         unreadCount:
           type: integer
           format: int64
