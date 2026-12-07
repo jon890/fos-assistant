@@ -128,11 +128,13 @@ public class McpWorkTreeTools {
 
 
     /**
-     * 실행 트리의 루트에서 부른 호출인가. 맡긴 실행(부모가 있는 실행)과 Hermes 하위 에이전트(루트 session 과 다른 session)는 루트가 아니다.
+     * 실행 트리의 루트에서 부른 호출인가. 맡긴 실행(부모가 있는 실행, 부모 없이 맡긴 번호만 가진 실행)과 Hermes 하위 에이전트(루트 session 과 다른 session)는
+     * 루트가 아니다. 부모 없이 맡긴 번호만 가진 실행은 {@code /에이전트 · 스킬} 로 맡긴 일이다(ReconcileWait 와 같은 기준).
      */
     static boolean root(McpCaller caller) {
         AgentExecution origin = caller.originExecution();
-        return origin.parentExecutionId() == null && Objects.equals(caller.context().sessionId(), caller.context().rootSessionId());
+        return origin.parentExecutionId() == null && origin.delegationKey() == null
+            && Objects.equals(caller.context().sessionId(), caller.context().rootSessionId());
     }
 
 

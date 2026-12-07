@@ -69,13 +69,17 @@ class McpWorkTreeToolsTest {
 
 
     @Test
-    @DisplayName("맡긴 실행과 Hermes 하위 에이전트의 호출은 읽지 않고 NOT_ALLOWED 로 거절한다")
+    @DisplayName("맡긴 실행, 부모 없이 맡긴 번호만 가진 스킬 맡김 실행, Hermes 하위 에이전트의 호출은 읽지 않고 NOT_ALLOWED 로 거절한다")
     void rejectsNonRootCallers() {
         Map<String, Object> delegated = tools.read(caller(31L, "root", "root"), json("{\"key\":\"task:1\"}"));
+        McpCaller skillDelegation = caller(null, "root", "root");
+        when(skillDelegation.originExecution().delegationKey()).thenReturn("skill-delegation-1");
+        Map<String, Object> unparented = tools.read(skillDelegation, json("{\"key\":\"task:1\",\"link\":\"answer:9\"}"));
         Map<String, Object> subagent = tools.list(caller(null, "root", "child"), json("{}"));
 
         assertThat(delegated.get("isError")).isEqualTo(true);
         assertThat(text(delegated)).contains("NOT_ALLOWED");
+        assertThat(text(unparented)).contains("NOT_ALLOWED");
         assertThat(text(subagent)).contains("NOT_ALLOWED");
         verifyNoInteractions(reads);
     }
