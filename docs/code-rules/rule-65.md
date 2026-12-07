@@ -20,7 +20,7 @@ plugin은 서비스 이름을 모르고 connector만 서비스별 동작을 갖�
 
 서비스 이름이 들어가는 기능 평가 묶음은 검증 데이터다. 주문 상한 제거와 작업 지식 묶음은 검사에서 제외한다.
 
-저장소의 사이트별 playbook 도 데이터 예외다. [작업 지식](../features/memory/task-knowledge/README.md) 도구가 리소스 파일을 읽고, Java 코드에는 사이트 이름을 두지 않는다.
+[작업 지식](../features/memory/task-knowledge/README.md) 공용 playbook도 데이터 예외다. Flyway는 전환 시점에 고정한 파일을 초기값으로 쓰고 실행 도구는 DB를 읽는다. Java 코드에는 사이트 이름을 두지 않는다.
 
 브라우저에서 제출을 사람에게 넘기는 [금융 호스트 목록](../../backend/core/src/main/resources/browser/financial-domains.json)도 예외다. 사이트 이름은 이 데이터에 두고 판정 코드에서는 목록만 읽는다.
 
