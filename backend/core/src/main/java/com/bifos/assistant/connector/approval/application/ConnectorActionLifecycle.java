@@ -59,6 +59,7 @@ class ConnectorActionLifecycle {
     private final Clock clock;
     private final ConnectorActionBodies bodies;
     private final ConnectorWorkLogs workLogs;
+    private final PurchasePaymentExecutions finalPayments;
 
 
     ConnectorActionLifecycle(
@@ -74,7 +75,8 @@ class ConnectorActionLifecycle {
         TransactionTemplate transactions,
         ConnectorActionBodies bodies,
         Clock clock,
-        ConnectorWorkLogs workLogs) {
+        ConnectorWorkLogs workLogs, PurchasePaymentExecutions finalPayments) {
+        this.finalPayments = finalPayments;
         this.workLogs = workLogs;
         this.actions = actions;
         this.contents = contents;
@@ -349,12 +351,11 @@ class ConnectorActionLifecycle {
                     return actions.findByPublicIdForUpdate(candidate.publicId())
                         .filter(action -> action.status() == ActionStatus.EXECUTING)
                         .map(action -> {
-                            ConnectorFinancialOutcome.settle(
-                                action,
-                                contents.findByActionIdForUpdate(action.id()).orElse(null),
-                                null,
-                                bodies,
-                                now);
+                            var content = contents.findByActionIdForUpdate(action.id()).orElse(null);
+                            var finalPayment = finalPayments.interrupted(action, content, now);
+                            if (!finalPayment) {
+                                ConnectorFinancialOutcome.settle(action, content, null, bodies, now);
+                            }
                             action.revokeConversationGrant(now);
                             // 승인 카드 줄의 작업 기록도 같은 결과(실패나 결과 모름)로 채운다(ADR-20261203 / work-log)
                             workLogs.settleApproved(action);

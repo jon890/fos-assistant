@@ -8,7 +8,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -18,6 +21,7 @@ import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.browser.login.infra.BrowserSiteCookies;
 import com.bifos.assistant.browser.login.presentation.SavedLoginController;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -36,6 +40,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -61,6 +66,18 @@ class SavedLoginControllerTest {
 
     @Autowired
     SavedLoginWorkLogs workLogs;
+
+    @Autowired
+    UserBrowserRepository browsers;
+
+    @Autowired
+    BrowserLoginHold loginHold;
+
+    @Autowired
+    BrowserSiteCookies cookies;
+
+    @Autowired
+    ObjectProvider<UserBrowserService> browserService;
 
     @Autowired
     BrowserSavedLoginRepository repository;
@@ -241,7 +258,8 @@ class SavedLoginControllerTest {
         save(owner, "naver.com", "nid.naver.com", "kid-id");
         signIn(owner);
         MockMvc mvc = mvc(new SavedLogins(
-            new SavedLoginProperties(false), cipher, repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs));
+            new SavedLoginProperties(false), cipher, repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs,
+            browsers, loginHold, cookies, browserService));
 
         mvc.perform(get("/api/v1/browser/saved-logins"))
             .andExpect(status().isOk())

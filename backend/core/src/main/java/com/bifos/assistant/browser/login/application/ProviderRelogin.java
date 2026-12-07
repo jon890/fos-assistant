@@ -65,6 +65,11 @@ public class ProviderRelogin {
             return new Relogin(ReloginOutcome.FAILED, SavedLoginReason.TIMEOUT, false, site, LoginStep.UNKNOWN, null, null);
         }
         entry.tab = opened.get();
+        if (savedLogins.target(userId, site).map(SavedLoginTarget::method).filter(target.method()::equals).isEmpty()) {
+            // 로그인 탭이 잠금을 잡기 전에 사용자가 기억한 방식을 지웠거나 바꿨다
+            logins.discard(entry);
+            return Relogin.skipped(site);
+        }
         if (!entry.tab.loginHost().equals(target.loginHost())) {
             // 새 로그인 탭이 방식을 기록할 때의 로그인 호스트 밖으로 옮겨 갔다. 단추를 누르지 않는다
             logins.discard(entry);

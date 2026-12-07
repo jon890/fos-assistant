@@ -8,6 +8,8 @@ import com.bifos.assistant.connector.approval.application.dto.PaymentHandoffResu
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPaymentContext;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
+import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
+import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -28,15 +30,16 @@ import org.springframework.stereotype.Component;
 public class ConnectorPaymentContexts {
     private final ConnectorActionRepository actions;
     private final ConnectorFinancialSummaries summaries;
+    private final ConnectorExecutionGuard guards;
 
 
     /** 허용한 답이고 도구가 {@code payment_context} 를 선언했으면 맥락을 싣는다. 찾지 못하면 맥락 없이 그대로 허용한다. */
     public ConnectorPolicyAnswer attach(
-        ConnectorPolicyAnswer answered, Optional<ToolPolicy> declared, AgentExecution origin, String connectorId) {
-        if (!answered.allowed() || !declared.map(ToolPolicy::paymentContext).orElse(false)) {
+        ConnectorPolicyAnswer answered, Optional<ToolPolicy> declared, AgentExecution origin, Optional<ConnectorManifest> manifest) {
+        if (!answered.allowed() || !declared.map(ToolPolicy::paymentContext).orElse(false) || manifest.isEmpty()) {
             return answered;
         }
-        return of(origin, connectorId).map(answered::withPaymentContext).orElse(answered);
+        return of(origin, manifest.get()).map(answered::withPaymentContext).orElse(answered);
     }
 
 
@@ -46,13 +49,15 @@ public class ConnectorPaymentContexts {
      * <p>트랜잭션 표시를 두지 않는다. 저장소 호출이 던진 예외를 여기서 잡아도 감싼 트랜잭션이 롤백 전용이 되어 커밋에서 다시 터지면,
      * 판정 줄은 허용인데 hook 은 막는 어긋남이 생긴다. 저장소 호출마다 자기 읽기 트랜잭션으로 돈다.
      */
-    public Optional<ConnectorPaymentContext> of(AgentExecution origin, String connectorId) {
+    Optional<ConnectorPaymentContext> of(AgentExecution origin, ConnectorManifest manifest) {
         if (origin.conversationId() == null || origin.userId() == null) {
             return Optional.empty();
         }
         try {
-            return actions.findHandedOff(origin.conversationId(), origin.userId(), connectorId, HandoffNeed.PAYMENT,
-                ActionStatus.SUCCEEDED, PageRequest.of(0, 1))
+            var guard = manifest.executionGuard();
+            String finalTool = guard != null && guard.has("purchase_prepare_tool") ? guards.read(manifest).paymentTool().orElse(null) : null;
+            return actions.findHandedOff(origin.conversationId(), origin.userId(), manifest.id(), HandoffNeed.PAYMENT,
+                ActionStatus.SUCCEEDED, finalTool, PageRequest.of(0, 1))
                 .stream()
                 .findFirst()
                 .flatMap(this::contextOf);

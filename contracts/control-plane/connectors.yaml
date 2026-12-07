@@ -434,6 +434,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: X-Fos-Purchase-Approval
+        in: header
+        required: false
+        description: 최종 승인 카드를 그리는 웹은 1을 보낸다
+        schema:
+          type: string
       requestBody:
         content:
           application/json:
@@ -454,8 +460,60 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/product-offers/{offerId}/choose
+  /api/v1/product-offers/{offerId}/purchase-approval:
+    post:
+      tags:
+      - connectors
+      operationId: decidePurchaseApproval
+      summary: 주문서의 최종 결제 조건 결정
+      parameters:
+      - name: offerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseApprovalDecision'
+      responses:
+        '200':
+          description: 결정한 카드의 현재 상태
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/OfferView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
 components:
   schemas:
+    PurchaseApprovalDecision:
+      type: object
+      additionalProperties: false
+      required: [revision, decision]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        decision:
+          $ref: '#/components/schemas/PurchaseDecision'
+        pointsMode:
+          $ref: common.yaml#/components/schemas/PurchasePointsMode
+        cardId:
+          type: string
+          format: uuid
+          nullable: true
+    PurchaseDecision:
+      type: string
+      enum: [APPROVE, MANUAL, STOP]
     ConnectionValuesRequest:
       type: object
       properties:

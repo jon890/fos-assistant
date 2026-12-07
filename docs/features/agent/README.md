@@ -19,4 +19,4 @@
 | [실행 추적](run-trace/README.md) | 일부 구현 | [스펙](run-trace/spec.md), [설계](run-trace/design.md) |
 | [서비스 개념](service-concepts/README.md) | 구현됨 | [스펙](service-concepts/spec.md), [설계](service-concepts/design.md) |
 | [도구 실패 뒤 다른 방법](tool-fallback/README.md) | 일부 구현 | [스펙](tool-fallback/spec.md), [설계](tool-fallback/design.md) |
-| [파일 공간 기능](workspace/README.md) | 구현됨 | [스펙](workspace/spec.md), [설계](workspace/design.md) |
+| [파일 공간 기능](workspace/README.md) | 일부 구현 | [스펙](workspace/spec.md), [설계](workspace/design.md) |

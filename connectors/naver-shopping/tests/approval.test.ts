@@ -25,6 +25,7 @@ afterEach(() => {
 /** 응답을 바꿀 수 있는 가짜 claim 창구. 받은 요청 수를 센다. */
 function claimServer(reply: (payload: any) => Reply) {
   server = Bun.serve({
+    hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
       claims += 1;
