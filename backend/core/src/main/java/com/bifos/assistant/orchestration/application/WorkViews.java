@@ -104,6 +104,7 @@ public class WorkViews {
                 row.agentId(),
                 row.status(),
                 row.dependsOn(),
+                row.statusForDependents(),
                 row.originExecutionId(),
                 row.questionMessageId(),
                 row.currentExecutionId(),

@@ -3,6 +3,7 @@ package com.bifos.assistant.quality.application;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.dto.TurnMark;
 import com.bifos.assistant.orchestration.application.AgentDelegationService;
 import com.bifos.assistant.quality.config.QualityProperties;
@@ -58,17 +59,37 @@ class TurnDriver {
     /** {@link #send(CurrentUser, Long, String, List, Instant)} 와 같고, {@code replyTo} 가 있으면 그 메시지를 가리키는 답장으로 보낸다. */
     TurnOutcome send(
         CurrentUser evaluation, Long conversationId, String text, List<Long> attachmentIds, Long replyTo, Instant deadline) {
+        return drive(evaluation, conversationId, deadline, () -> {
+            if (replyTo == null) {
+                chat.send(evaluation, conversationId, text, null, attachmentIds);
+            } else {
+                chat.stream(evaluation, conversationId, text, null, attachmentIds, null, new ReplyPick(replyTo, null, null), event -> {
+                });
+            }
+        });
+    }
+
+
+    /** 평가 전용 대화에서 예약 작업의 turn 으로 지시를 한 번 보낸다. */
+    TurnOutcome sendScheduled(CurrentUser evaluation, Long conversationId, String text, Instant deadline) {
+        return drive(evaluation, conversationId, deadline, () -> {
+            TurnHandle handle = turns.open(evaluation.id(), conversationId);
+            try {
+                chat.runScheduledTurn(evaluation, conversationId, handle, "예약 작업을 시작했어요", text, null, event -> {
+                });
+            } finally {
+                turns.close(handle);
+            }
+        });
+    }
+
+
+    private TurnOutcome drive(CurrentUser evaluation, Long conversationId, Instant deadline, Runnable action) {
         int rootsBefore = observer.roots(conversationId).size();
         CompletableFuture<Void> sent = new CompletableFuture<>();
         background.start("quality-send-" + conversationId, () -> {
             try {
-                if (replyTo == null) {
-                    chat.send(evaluation, conversationId, text, null, attachmentIds);
-                } else {
-                    // 답장은 흐르는 경로만 받는다. 사건은 쓰지 않는다.
-                    chat.stream(evaluation, conversationId, text, null, attachmentIds, null, new ReplyPick(replyTo, null, null), event -> {
-                    });
-                }
+                action.run();
                 sent.complete(null);
             } catch (RuntimeException ex) {
                 sent.completeExceptionally(ex);

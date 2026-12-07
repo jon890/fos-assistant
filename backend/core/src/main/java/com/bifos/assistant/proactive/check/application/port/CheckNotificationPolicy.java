@@ -12,6 +12,10 @@ public interface CheckNotificationPolicy {
     boolean allows(AgentExecution origin, Instant now);
 
 
+    /** 조용한 시간에 브리핑이 맡긴 일이 물으면 알림을 아침까지 미룬다. */
+    boolean deferDelegatedQuestion(AgentExecution origin, Instant now);
+
+
     /** 지금 끝난 아침 브리핑의 푸시를 보내도 되는가. 22시부터 07시 전(서비스 시간대)이면 거짓이다. 미뤘다가 보내지 않는다(spec DECISION41). */
     boolean briefingPushAllowed(Long userId, Instant now);
 

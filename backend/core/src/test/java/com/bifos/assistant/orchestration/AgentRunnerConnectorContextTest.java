@@ -1,6 +1,7 @@
 package com.bifos.assistant.orchestration;
 
 import java.util.Optional;
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.testsupport.TestAgentProfileChanges;
 import com.bifos.assistant.testsupport.TestContextAssemblers;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
@@ -154,7 +155,7 @@ class AgentRunnerConnectorContextTest {
             new TurnDate(Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC), new ServiceTimeProperties("Asia/Seoul")),
             DeployIntakeTestSupport.receiving(),
             new ModelExecutionStart(TestAgentProfileChanges.lockedOn(LOCKED_AGENT), null),
-            mock(PersonalRunFailures.class));
+            mock(PersonalRunFailures.class), mock(DelegatedAsks.class));
     }
 
 
@@ -395,7 +396,9 @@ class AgentRunnerConnectorContextTest {
             null,
             null,
             tier,
-            unattended);
+            unattended,
+            false,
+            null);
     }
 
 

@@ -16,7 +16,12 @@ import com.bifos.assistant.context.application.dto.ContextItem;
  * @param noticeStatus 결과 도착 줄에 그릴 상태({@code SUCCEEDED}, {@code FAILED}). 비면 글만 그린다(ADR-20261117 / native-delegation-wake)
  */
 public record AutoTurnResult(
-    String key, String notice, String input, ContextItem item, boolean unattended, String noticeStatus) {
+    String key, String notice, String input, ContextItem item, boolean unattended, String noticeStatus, boolean memoryReadOnly) {
+
+    public AutoTurnResult(String key, String notice, String input, ContextItem item, boolean unattended, String noticeStatus) {
+        this(key, notice, input, item, unattended, noticeStatus, false);
+    }
+
 
     /** 문맥 항목이 없는 결과다. 실행에 참조를 남기지 않는다. */
     public AutoTurnResult(String key, String notice, String input) {

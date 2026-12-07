@@ -155,29 +155,29 @@ public class McpWorkTools {
     }
 
 
-    /**
-     * {@code execution_id} 로 묻는 지금 조회다. 질문을 올린 실행이면 상태는 그대로 두고 결과 글 대신 질문의 상태 글과 안내를 준다. 물은 실행의 정리 글은 반쯤 쓴
-     * 것이라 결과로 쓰지 않는다(docs/features/agent/delegated-ask/design.md 의 「비서 쪽에 보이는 것」, 「손자의 질문」).
-     */
+    /** 질문을 올린 실행의 상태 조회는 중간 결과 글 대신 질문 상태와 안내를 준다. */
     public Map<String, Object> status(McpCaller caller, Long executionId, Duration wait) {
         Map<String, Object> result = tools.agentStatus(caller, executionId, wait);
         if (Boolean.TRUE.equals(result.get("isError"))) {
             return result;
         }
-        return asks.stateOf(executionId).map(state -> {
+        var ask = asks.stateOf(executionId).or(() -> asks.askingUnder(executionId, caller.originExecution().treeRootId())
+            ? Optional.of(AskState.OPEN) : Optional.empty());
+        return ask.map(state -> {
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("execution_id", executionId);
             body.put("status", statusOf(result));
             body.put("ask", ASK_LABELS.get(state));
-            body.put("note", askNote(caller, state));
+            body.put("note", askNote(caller, executionId, state));
             return McpToolService.success(JSON.writeValueAsString(body));
         }).orElse(result);
     }
 
 
-    private static String askNote(McpCaller caller, AskState state) {
+    private String askNote(McpCaller caller, Long executionId, AskState state) {
         return switch (state) {
-            case OPEN -> caller.originExecution().subtaskId() != null ? ASK_OPEN_IN_SUBTASK : ASK_OPEN_IN_ANSWER;
+            case OPEN -> asks.inWork(caller.executionId()) ? ASK_OPEN_IN_SUBTASK
+                : asks.inPromotedWork(executionId) ? SCHEDULED_ASK_NOTE : ASK_OPEN_IN_ANSWER;
             case ANSWERED -> ASK_ANSWERED;
             case CLOSED -> ASK_CLOSED;
         };

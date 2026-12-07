@@ -15,7 +15,7 @@
 //
 // 사용법: node scripts/dev/check-local.ts [--fast [--all] | --skip-browser] [브라우저 spec ...]
 // --fast 는 PR 을 열기 전에 쓴다. 몇 분 안에 끝나는 단계만 돈다.
-//   공개 정보, PR 크기, 파일 길이, 마이그레이션 버전과 새 SQL 의 COMMENT, 웹 typecheck, 웹 node 테스트, 루트 test/ 와 scripts/ 의 단위 테스트, 구조 규칙(archTest), 품질(코드 규칙, 포맷) 검사다.
+//   공개 정보, PR 크기, 파일 길이, 마이그레이션 버전과 새 SQL 의 COMMENT, 웹 typecheck, 웹 node 테스트, 루트 test/ 와 scripts/, 브라우저 이미지의 단위 테스트, 구조 규칙(archTest), 품질(코드 규칙, 포맷) 검사다.
 //   바뀐 파일을 CI 의 경로 판정(scripts/ci/ci-paths.mjs 의 classify)으로 나눠, CI 가 돌리지 않을 단계는 건너뛰고 그 까닭을 출력한다.
 //     CI 의 web job 이 돌지 않을 변경이면 web-install, web-typecheck, web-test 와 품질의 ESLint, Prettier 를 건너뛴다.
 //     CI 의 backend 와 quality job 이 함께 돌지 않을 변경이면 archTest 와 품질의 Gradle 검사(Checkstyle, Spotless)를 건너뛴다.
@@ -303,7 +303,10 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
     return 1;
   };
   const webTest = cmd("pnpm", ["--dir", web, "test:node"]);
-  const unit = cmd("node", ["--test", "test/**/*.test.ts", "scripts/**/*.test.ts"], ROOT);
+  // CI 의 unit job 처럼 브라우저 이미지의 Python 테스트도 함께 돈다.
+  const unit: Action = out => chain(
+    () => cmd("node", ["--test", "test/**/*.test.ts", "scripts/**/*.test.ts"], ROOT)(out),
+    () => cmd("python3", ["-m", "unittest", "discover", "-s", "browser-image/tests"], ROOT)(out));
   // 저장소의 TypeScript 검사 스크립트는 이 프로세스의 Node 로 부른다.
   const script = (path: string, ...args: string[]): Action => cmd(process.execPath, [join(ROOT, path), ...args], ROOT);
   const publicSafe = script("scripts/checks/check-public-safe.ts");

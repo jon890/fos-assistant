@@ -263,7 +263,7 @@ class ChatDeliveryInput {
                 items.add(extra.item());
             }
         }
-        return new DeliveryInput(input.toString(), items);
+        return new DeliveryInput(input.toString(), items, extras.stream().anyMatch(AutoTurnResult::memoryReadOnly));
     }
 
 
