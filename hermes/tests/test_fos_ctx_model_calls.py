@@ -179,7 +179,7 @@ class ModelCallsTest(base.PluginFixture):
             self.assertEqual(len(self.trace_records(server, 2)), 2)
 
     def test_signature_matches_backend_vector(self):
-        """왕복 기록의 서명이 backend 시험과 같은 확인 값을 낸다."""
+        """왕복 기록의 서명이 backend 테스트와 같은 확인 값을 낸다."""
         self.assertEqual(self.model_calls.sign_record(base.POLICY_VECTOR_KEY, vector_record()), TRACE_VECTOR_SIG)
         message = "\n".join(["v1-model-trace", "model_call", base.POLICY_VECTOR_ROOT, base.POLICY_VECTOR_SESSION,
                              "a" * 64, "b" * 64, "2", "1765000000000", "1765000001500", "1500", "1200", "80", "0", ""])
