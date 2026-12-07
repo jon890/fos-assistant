@@ -47,6 +47,10 @@ public record WorkCreated(Long workId, List<Long> subtaskIds, Refusal refusal, S
         /** 바꾸려는 하위 작업에서 승인한 실행이 돈다 */
         APPROVED_RUNNING,
         /** 하위 작업 안이나 일을 만들지 않는 실행에서 불렀다 */
-        NOT_ALLOWED
+        NOT_ALLOWED,
+        /** 시작하지 않은 계획에 더하거나 다시 하려 했다. 계획은 preview 로 고친다(docs/features/agent/plan-preview/design.md 의 「계획을 지키는 검사」) */
+        PLAN_NOT_STARTED,
+        /** 고치려는 계획이 이미 시작했거나 접혔거나 열린 계획이 아니다 */
+        PLAN_CLOSED
     }
 }
