@@ -168,11 +168,18 @@ class RunTraceTest(base.PluginFixture):
     def test_failed_browser_result_uses_status_when_code_is_missing(self):
         """브라우저 도구 실패에 코드가 없으면 결과의 상태를 실행 기록에 보낸다."""
         server = self.serve()
-        result = json.dumps({"error": json.dumps({"status": "unavailable"})})
+        message = "지금 브라우저에 닿지 못했다."
+        result = json.dumps({"error": json.dumps({
+            "status": "unavailable",
+            "message": message,
+            "next": "잠시 뒤 다시 시도한다.",
+        }, ensure_ascii=False)}, ensure_ascii=False)
         self.fire(tool_name="mcp__fos_assistant__browser_page_act", result=result)
 
         self.assertTrue(server.received.wait(5))
-        self.assertEqual(server.bodies[0]["records"][0]["error_type"], "unavailable")
+        error_type = server.bodies[0]["records"][0]["error_type"]
+        self.assertEqual(error_type, "unavailable")
+        self.assertNotIn(message, error_type)
 
     def test_failed_browser_result_prefers_code_to_status(self):
         """브라우저 도구 실패에 코드와 상태가 함께 오면 코드를 기록한다."""
@@ -188,6 +195,15 @@ class RunTraceTest(base.PluginFixture):
         for status in ("1unavailable", "browser unavailable", "a" * 65, 503):
             with self.subTest(status=status):
                 result = json.dumps({"error": json.dumps({"status": status})})
+                self.assertEqual(run_trace.result_error_type(tool, "error", "tool_error", result), "tool_error")
+
+    def test_failed_browser_result_ignores_status_when_code_is_invalid(self):
+        """브라우저 도구 실패에 코드 칸이 있으면 값이 비거나 형식이 틀려도 상태를 대신 쓰지 않는다."""
+        run_trace = sys.modules[self.plugin.__name__ + ".run_trace"]
+        tool = "mcp__fos_assistant__browser_page_act"
+        for code in (None, "browser busy"):
+            with self.subTest(code=code):
+                result = json.dumps({"error": json.dumps({"code": code, "status": "unavailable"})})
                 self.assertEqual(run_trace.result_error_type(tool, "error", "tool_error", result), "tool_error")
 
     def test_successful_browser_result_ignores_status(self):
