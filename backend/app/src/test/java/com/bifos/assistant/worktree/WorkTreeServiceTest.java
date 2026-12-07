@@ -44,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import java.util.Set;
 
 /**
  * 작업 보드의 대기와 진행 중 열(docs/features/agent/work-tree/spec.md 의 REQ1, REQ2, REQ9, REQ10 서버 부분). 시계는 한국 시각 12월 4일 정오다.
@@ -387,6 +388,22 @@ class WorkTreeServiceTest {
         assertThat(items.get("approval:" + lost).steps()).isEmpty();
         assertThat(items.get("approval:" + lost).now().retry()).isTrue();
         assertThat(items.get("approval:" + denied).now().retry()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("결과를 전하는 turn 이 넘긴 실행이 묶인 맡긴 일 카드는 빠지고, 그 카드 안의 승인도 따로 작업이 되지 않는다")
+    void excludesDeliveredCards() {
+        AgentExecution first = fixture.root(owner, agent, room, NOW.minusSeconds(3600), NOW.minusSeconds(3590), ExecutionStatus.SUCCEEDED);
+        AgentExecution delivered = fixture.delegation(first, agent, NOW.minusSeconds(3000), null, ExecutionStatus.RUNNING);
+        UUID inner = fixture.action(delivered, "gmail", "send_mail", "WRITE", "PENDING", null, null);
+        AgentExecution second = fixture.root(owner, agent, room, NOW.minusSeconds(2400), NOW.minusSeconds(2390), ExecutionStatus.SUCCEEDED);
+        AgentExecution other = fixture.delegation(second, agent, NOW.minusSeconds(2000), null, ExecutionStatus.RUNNING);
+
+        WorkTreeView view = service.of(owner, Set.of(delivered.id()));
+
+        assertThat(keys(view)).containsExactly("task:" + other.id()).doesNotContain("approval:" + inner);
+        assertThat(keys(service.of(owner))).contains("task:" + delivered.id(), "task:" + other.id());
     }
 
 
