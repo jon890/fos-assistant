@@ -2,6 +2,7 @@ package com.bifos.assistant.proactive.check.application;
 
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.proactive.check.application.dto.ProactiveCheckEnded;
+import com.bifos.assistant.memory.application.MemoryOrganizing;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
@@ -48,7 +49,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 먼저 살펴보기의 진입점이다(ADR-080). 진입 경로는 {@code docs/features/proactive/proactive/README.md} 의 「진입점」 이 갖는다.
+ * 먼저 살펴보기의 진입점이다(ADR-080). 진입 경로는 {@code docs/features/proactive/proactive/flow.md} 의 「진입점」 이 갖는다.
  *
  * <p>모든 경로가 먼저 요청자가 그 에이전트로 대화를 시작할 수 있는지 본다. 아니면 {@code AGENT_NOT_FOUND} 나
  * {@code AGENT_DISABLED} 이고 Hermes 를 부르지 않는다.
@@ -91,6 +92,7 @@ public class ProactiveCheckService {
     private final TransactionTemplate transactions;
     private final BackgroundTasks backgroundTasks;
     private final ServiceTimeProperties serviceTime;
+    private final MemoryOrganizing organizing;
 
 
     /**
@@ -103,7 +105,7 @@ public class ProactiveCheckService {
         CheckReadiness checked = readiness.check(agent);
         return new CheckStatusView(
             checked,
-            checks.findFirstByUserIdAndAgentIdAndTriggerNotOrderByIdDesc(user.id(), agent.id(), CheckTrigger.KNOWLEDGE_SEED).orElse(null));
+            checks.findFirstByUserIdAndAgentIdAndTriggerNotInOrderByIdDesc(user.id(), agent.id(), CheckTrigger.MEMORY_JOBS).orElse(null));
     }
 
 
@@ -176,6 +178,15 @@ public class ProactiveCheckService {
         Agent agent = agents.requireStartable(user, primaryCode);
         requireReady(readiness.checkEvent());
         open(user, agent, CheckTrigger.KNOWLEDGE_SEED, beforeRun, null, List.of(), BriefingContext.EMPTY);
+    }
+
+
+    /** 하루 정리를 처음 채우기처럼 새 점검 자리에서 읽기 경계로 연다. collection 은 살펴보기 줄과 같은 트랜잭션에서 적는다(ADR-20261204 / memory-job-runs). */
+    public void startMemoryOrganize(CurrentUser user, String primaryCode, String collection, Consumer<ProactiveCheck> beforeRun) {
+        Agent agent = agents.requireStartable(user, primaryCode);
+        requireReady(readiness.checkEvent());
+        Consumer<ProactiveCheck> recorded = check -> check.recordTargetCollection(collection);
+        open(user, agent, CheckTrigger.MEMORY_ORGANIZE, recorded.andThen(beforeRun), null, List.of(), BriefingContext.EMPTY);
     }
 
 
@@ -291,9 +302,9 @@ public class ProactiveCheckService {
 
     private ProactiveCheck startedCheck(CurrentUser user, Agent agent, Long conversationId, CheckTrigger trigger,
         List<Delegate> delegates) {
-        // 시작 종류가 실행의 경계를 정한다. 사건 감지와 처음 채우기는 항상 읽기로 돌고, 나머지는 쓰기를 허용한다. 브리핑의 플러그인 쓰기는
+        // 시작 종류가 실행의 경계를 정한다. 사건 감지와 기억 작업은 항상 읽기로 돌고, 나머지는 쓰기를 허용한다. 브리핑의 플러그인 쓰기는
         // 플러그인 판정이 따로 막고(ConnectorPolicyService.checkBoundary) 제안으로만 남긴다.
-        boolean writesAllowed = trigger != CheckTrigger.EVENT && trigger != CheckTrigger.KNOWLEDGE_SEED;
+        boolean writesAllowed = trigger != CheckTrigger.EVENT && !trigger.memoryJob();
         ProactiveCheck check = ProactiveCheck.started(user.id(), agent.id(), conversationId, trigger, writesAllowed, clock.instant());
         if (trigger == CheckTrigger.BRIEFING) {
             check.recordBriefingDelegates(delegates.stream().map(Delegate::id).toList());
@@ -414,8 +425,8 @@ public class ProactiveCheckService {
             String code = failure instanceof ApiException api ? api.code().name() : ErrorCode.INTERNAL_ERROR.name();
             log.warn("살펴보기가 실패했다 conversationId={} code={}", conversationId, code, failure);
             recordQuietly(() -> run.recordFailure(code, delegations), conversationId);
-            // 처음 채우기는 사람이 부르지 않은 일이라 점검 대화에 실패 줄을 남기지 않는다. 처음 채우기 작업이 다시 시도한다
-            if (run.check().trigger() != CheckTrigger.KNOWLEDGE_SEED) {
+            // 기억 작업은 사람이 부르지 않은 일이라 점검 대화에 실패 줄을 남기지 않는다. 그 작업의 실행기가 다시 시도한다
+            if (!run.check().trigger().memoryJob()) {
                 String failed = run.check().trigger() == CheckTrigger.BRIEFING ? BRIEFING_FAILED_NOTICE : FAILED_NOTICE;
                 recordQuietly(() -> notices.post(conversationId, failed), conversationId);
             }
@@ -480,6 +491,7 @@ public class ProactiveCheckService {
             clock,
             backgroundTasks,
             serviceTime,
-            transactions);
+            transactions,
+            organizing);
     }
 }

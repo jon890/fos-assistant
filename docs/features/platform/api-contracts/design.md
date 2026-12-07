@@ -116,7 +116,7 @@ contracts/
 
 ### 웹 타입 생성 (REQ4)
 
-- `web/scripts/generate-contracts.mts` 가 `openapi-typescript`(7.x, `immutable: true`)로 `web/src/lib/contracts/generated/control-plane.ts` 를 만들고, `ErrorCode` 배열과 SSE 이벤트 별칭을 같은 폴더에 쓴다. 이 폴더는 `.gitignore` 에 넣는다.
+- `web/scripts/generate-contracts.mts` 가 `openapi-typescript`(7.x, `immutable: true`)로 공용 웹 패키지의 `web/packages/shared/build/contracts/control-plane.ts` 에 타입을 한 번 만든다. 같은 실행에서 `web/src/lib/contracts/generated/` 에 공용 타입을 다시 내보내는 파일과 `ErrorCode` 배열, SSE 이벤트 별칭을 쓴다. 생성 폴더는 `.gitignore` 에 넣는다.
 - `package.json` 의 `predev`, `prebuild`, `pretypecheck`, `pretest:node` 가 생성을 부른다. 브라우저 테스트와 E2E 는 `dev` 나 `build` 를 거치므로 따로 걸지 않는다.
 - 지금 `callControlPlane(path)` 는 `/api/v1/x/${id}` 처럼 값이 채워진 문자열을 받아 그 문자열로는 계약의 경로 키를 고를 수 없다. 그래서 `web/src/lib/control-plane.ts` 에 새 함수 `callContract(method, template, { params, query, body })` 를 더한다. `template` 은 계약의 경로 키(`/api/v1/x/{id}`)이고 함수가 `params` 로 주소를 채운다. 응답 타입은 `paths[template][method]` 의 2xx 응답 본문이다. 결과는 지금처럼 `ControlPlaneResult` 로 돌려준다.
 - `requestControlPlane` 과 `forwardControlPlane` 으로 응답을 그대로 넘기는 Next 경로는 서버 쪽에서 본문을 읽지 않는다. 그 응답을 읽는 브라우저 코드가 직접 쓴 타입 대신 생성된 `components["schemas"]` 타입을 쓴다. 영역 PR 이 그 영역의 브라우저 쪽 타입도 함께 바꾼다.

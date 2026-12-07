@@ -37,6 +37,7 @@ import com.bifos.assistant.chat.artifact.infra.ArtifactStore;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.AssistantNameInstructions;
 import com.bifos.assistant.context.application.ContextAssembler;
+import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -191,7 +192,11 @@ public class ChatTurnRunner {
             // 셸·파일 도구가 실행 공간에서 돌면 넣을 파일을 /workspace/ 에 만들게 한다. 결과물 폴더는 실행 공간에 붙어 있지 않다
             boolean sandboxed = agentTools.runsInSandbox(routed.agent());
             // 사용자가 보낸 글만 질문으로 넘긴다. 자동 turn 의 글은 Control Plane 이 정한 것이라 기억을 고르는 데 쓰지 않는다
-            AssembledContext context = contextAssembler.assemble(user, routed.agent().id(), questionOf(intent, text));
+            // 하루 정리 실행은 그 에이전트가 받는 collection 대신 그 실행의 collection 하나의 개인 기억만 받는다(ADR-20261204 / memory-job-runs)
+            String organizeCollection = intent instanceof TurnIntent.ProactiveCheck check ? check.check().memoryCollection() : null;
+            AssembledContext context = organizeCollection != null
+                ? contextAssembler.assembleIn(user, MemoryAccess.organize(organizeCollection), null)
+                : contextAssembler.assemble(user, routed.agent().id(), questionOf(intent, text));
             // 질문마다 바뀌는 관련 기억은 지침이 아니라 질문 글 앞에 붙인다. 지침이 대화 내내 같아야 대화 기록이 prompt cache 에 맞는다
             String input = artifacts.agentPreamble(conversation, sandboxed) + questionInput(context, lead, agentInput.text());
             // 먼저 살펴보기는 memory_remember 를 받지 않으므로 기억 지침도 싣지 않는다(ADR-080, ADR-20261204 / memory-auto-save)

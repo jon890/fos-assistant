@@ -230,6 +230,25 @@ class McpKnowledgeToolTest {
 
 
     @Test
+    @DisplayName("하루 정리 트리는 기억 도구 다섯만 받고 할 일 제안, 에이전트 목록 같은 다른 Control Plane 도구는 거절한다")
+    void organizeTreeAcceptsOnlyMemoryTools() throws Exception {
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.MEMORY_ORGANIZE, false, Instant.now());
+        check.recordTargetCollection("knowledge");
+        check.attachRoot(run.id(), null);
+        checks.save(check);
+
+        for (String tool : List.of("agent_list", "follow_up_propose", "task_list", "connector_list")) {
+            JsonNode result = call(tool, json.createObjectNode());
+            assertThat(result.path("isError").asBoolean()).as(tool).isTrue();
+            assertThat(text(result)).as(tool).startsWith("기억 정리는 기억 도구");
+        }
+        JsonNode search = call("memory_search", json.createObjectNode().put("query", "이사"));
+        assertThat(search.path("isError").asBoolean()).isFalse();
+        checks.delete(check);
+    }
+
+
+    @Test
     @DisplayName("먼저 살펴보기와 처음 채우기 트리는 기억과 지식을 쓰지 않는다")
     void checkTreesDoNotWriteMemory() throws Exception {
         asked("이사 끝났어");
@@ -447,6 +466,38 @@ class McpKnowledgeToolTest {
         assertThat(only().failureCount()).isZero();
         assertThat(taskKnowledge.revisions(owner, row.id())).singleElement()
             .satisfies(revision -> assertThat(revision.content()).isEqualTo(row.content()));
+    }
+
+
+    @Test
+    @DisplayName("브라우저 공통 요령은 개인 공통 요령 다음에 본문 전체를 한 번에 주고 #all 참조를 남기며, 화면 도구를 쓴 트리의 제안만 FIX 로 저장한다")
+    void readsAndProposesBrowserCommon() throws Exception {
+        TestPlaybookData.seed(jdbc);
+        TestPlaybookData.seedCommon(jdbc);
+        String site = "browser";
+        Long id = jdbc.queryForObject("select id from memory where document_key = 'browser--file--main'", Long.class);
+        var write = json.createObjectNode().put("site", "browser").put("section", "popups").put("title", "광고 창 닫기")
+            .put("content", "닫기 단추가 아래에 있으면 먼저 찾는다.").put("proposal", "닫기 단추가 창 아래쪽에 있을 수 있다.");
+        try {
+            assertThat(text(call("task_knowledge_write", write))).contains("개인 요령을 남겼다", "저장하지 않았다");
+            assertThat(proposals.list(site)).isEmpty();
+
+            String read = text(call("task_knowledge_read", json.createObjectNode().put("site", "browser").put("section", "popups")));
+            assertThat(read).contains("참고 자료", "닫기 단추가 아래에", "file:" + id + "#all@r1", "## 먼저 화면 읽기", "## 막혔을 때 넘기기");
+            assertThat(read.indexOf("닫기 단추가 아래에")).isLessThan(read.indexOf("file:" + id + "#all@r1"));
+            assertThat(jdbc.queryForList("select source_ref from execution_context_source where execution_id = ? and source = 'TASK_KNOWLEDGE_READ'",
+                String.class, run.id())).contains("file:" + id + "#all@r1");
+
+            taskTrail.visitScreen(run.id(), "https://www.example.com/");
+            call("task_knowledge_write", write);
+            assertThat(proposals.list(site)).singleElement().satisfies(proposal -> {
+                assertThat(proposal.kind()).isEqualTo("FIX");
+                assertThat(proposal.content()).isEqualTo("닫기 단추가 창 아래쪽에 있을 수 있다.");
+            });
+        } finally {
+            proposals.list(site).forEach(row -> jdbc.update("delete from memory where id = ?", row.id()));
+            jdbc.update("delete from memory where id = ?", id);
+        }
     }
 
 

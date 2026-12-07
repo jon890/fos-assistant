@@ -14,6 +14,8 @@ import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.FollowUpSuggestions;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
+import com.bifos.assistant.memory.application.MemoryOrganizing;
+import com.bifos.assistant.memory.application.dto.OrganizeProposal;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
@@ -33,13 +35,14 @@ import java.time.Duration;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
  * 먼저 살펴보기 한 번의 {@link CheckTurn} 이다(ADR-080, ADR-081). 살펴보기마다 새로 만들고 빈으로 두지 않는다.
  *
  * <p>{@code instructions}, {@code input}, {@code session_id} 에 싣는 것은 이 클래스가 조립한다. 지시를 고르는 규칙과 대화에
- * 남기는 때는 {@code docs/features/proactive/proactive/README.md} 의 「Control Plane 지시」 와 「대화에 남는 것」 이 갖는다.
+ * 남기는 때는 {@code docs/features/proactive/proactive/flow.md} 의 「Control Plane 지시」 와 「대화에 남는 것」 이 갖는다.
  * {@link ProactiveCheckResults} 가 결과와 셈을 들고, 이 조정자는 {@link #record} 로
  * 그 값을 살펴보기 줄에 한 번 적는다. 스트림 스레드와 turn 스레드가 같은 엔티티를 함께 고치지 않게 하기 위해서다.
  *
@@ -92,6 +95,10 @@ public class ProactiveCheckRun implements CheckTurn {
     static final String KNOWLEDGE_SEED_OPENING = "개인 지식 처음 채우기를 시작한다. Control Plane 지시대로 지식 문서 초안을 제안한다.";
     /** 처음 채우기 입력에 넣는 열린 할 일 제목의 최대 수다. 만든 순서로 앞에서부터 넣는다. */
     static final int KNOWLEDGE_SEED_FOLLOW_UPS = 30;
+    static final String MEMORY_ORGANIZE_OPENING = "하루 기억 정리를 시작한다. Control Plane 지시대로 이 영역의 기억을 정리한다.";
+    /** 하루 정리 입력에 적는 제안 종류의 이름이다. */
+    private static final Map<OrganizeProposal.Kind, String> ORGANIZE_KINDS = Map.of(
+        OrganizeProposal.Kind.NEW, "새 문서", OrganizeProposal.Kind.UPDATE, "고치기", OrganizeProposal.Kind.ARCHIVE, "보관");
     static final String BRIEFING_OPENING = "아침 브리핑을 시작한다. Control Plane 지시대로 오늘 아침에 처리하면 좋을 것을 골라 알린다.";
 
     private final ProactiveCheck check;
@@ -141,7 +148,8 @@ public class ProactiveCheckRun implements CheckTurn {
         Clock clock,
         BackgroundTasks backgroundTasks,
         ServiceTimeProperties serviceTime,
-        TransactionTemplate transactions) {
+        TransactionTemplate transactions,
+        MemoryOrganizing organizing) {
     }
 
 
@@ -192,6 +200,9 @@ public class ProactiveCheckRun implements CheckTurn {
         if (knowledgeSeed()) {
             return ProactiveCheckInstructions.KNOWLEDGE_SEED_RULES;
         }
+        if (check.trigger() == CheckTrigger.MEMORY_ORGANIZE) {
+            return ProactiveCheckInstructions.MEMORY_ORGANIZE_RULES;
+        }
         String base = instructions(check.writesAllowed());
         return event == null ? base : base + "\n" + ProactiveCheckInstructions.EVENT_RULES;
     }
@@ -202,7 +213,8 @@ public class ProactiveCheckRun implements CheckTurn {
     public synchronized String input() {
         if (input == null) {
             Instant now = deps.clock().instant();
-            input = briefing() ? briefingInput(now) : knowledgeSeed() ? knowledgeSeedInput(now) : checkInput.buildInput(now);
+            input = briefing() ? briefingInput(now) : knowledgeSeed() ? knowledgeSeedInput(now)
+                : check.trigger() == CheckTrigger.MEMORY_ORGANIZE ? organizeInput(now) : checkInput.buildInput(now);
         }
         return input;
     }
@@ -232,6 +244,29 @@ public class ProactiveCheckRun implements CheckTurn {
         return KNOWLEDGE_SEED_OPENING + "\n\n지금 시각: " + now.atZone(deps.serviceTime().zone()).toLocalDateTime().withNano(0)
             + " (" + deps.serviceTime().name() + ")\n\n열린 할 일\n"
             + (titles.isEmpty() ? "없음" : ExternalData.wrap(String.join("\n", titles)));
+    }
+
+
+    /** 하루 정리 실행이면 그 실행의 collection 이다. 조립이 이 collection 하나만 넣는다. */
+    @Override
+    public String memoryCollection() {
+        return check.trigger() == CheckTrigger.MEMORY_ORGANIZE ? check.targetCollection() : null;
+    }
+
+
+    /**
+     * 하루 정리의 입력이다. 오늘 날짜, 그 collection, 남은 제안 목록(번호, 종류, 대상 번호, 제목, 본문)을 넣는다. 제안은 바깥 글을 읽은 실행이 남겼을 수 있어
+     * {@code <external-data>} 로 감싼다(rule-57). 기억 문맥은 지시문의 Memory 구역이 그 collection 하나로 준다.
+     */
+    private String organizeInput(Instant now) {
+        List<String> lines = deps.organizing().proposalsOf(check.userId(), check.targetCollection()).stream()
+            .map(proposal -> "- 번호 " + proposal.id() + ", 종류 " + ORGANIZE_KINDS.get(proposal.kind())
+                + (proposal.targets().isEmpty() ? "" : ", 대상 번호 " + proposal.targets()) + "\n  제목: " + proposal.title()
+                + "\n  본문: " + proposal.content())
+            .toList();
+        return MEMORY_ORGANIZE_OPENING + "\n\n오늘: " + now.atZone(deps.serviceTime().zone()).toLocalDate()
+            + " (" + deps.serviceTime().name() + ")\n정리할 기억 영역: " + check.targetCollection() + "\n\n남은 제안\n"
+            + (lines.isEmpty() ? "없음" : ExternalData.wrap(String.join("\n", lines)));
     }
 
 
@@ -302,8 +337,8 @@ public class ProactiveCheckRun implements CheckTurn {
         if (briefing()) {
             return results.briefingAnswer(output, briefingContext);
         }
-        if (knowledgeSeed()) {
-            // 처음 채우기는 답과 보고, 무소식 줄을 남기지 않는다. 남긴 초안은 제안으로 기억 화면에 있다
+        if (check.trigger().memoryJob()) {
+            // 기억 작업은 답과 보고, 무소식 줄을 남기지 않는다. 바꾼 것은 기억 화면과 그날의 알림 줄에 있다
             return results.silentAnswer();
         }
         return results.answer(executionId, output);
@@ -323,7 +358,7 @@ public class ProactiveCheckRun implements CheckTurn {
     @Override
     public String stoppedNotice() {
         stopped = true;
-        if (knowledgeSeed()) {
+        if (check.trigger().memoryJob()) {
             return null;
         }
         String reason = limits.stopReason();

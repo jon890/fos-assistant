@@ -29,6 +29,7 @@ import {
   type AgentConnectionView,
 } from "../../lib/agent-connection.ts";
 
+import { AGENT_CONNECTION_BLOCK_MESSAGES } from "../../lib/agent-connections-block.ts";
 import { isAwaitingApply } from "../../lib/binding-poll.ts";
 import {
   installedSkills,
@@ -38,7 +39,7 @@ import { boundReadiness } from "../../lib/connector-onboarding.ts";
 
 type Props = {
   code: string;
-  initialConnections: AgentConnectionView[];
+  initialConnections: readonly AgentConnectionView[];
   initialBlockedReason: AgentConnectionBlock | null;
   visibility: AdminAgent["visibility"] | undefined;
   /** 실제 활성 상태다. 도구를 읽지 못했으면 null 이고 도구에 따른 안내를 하지 않는다. */
@@ -53,12 +54,6 @@ const UNBOUND = {
   applyFailed: false,
   skippedSkills: [],
 } satisfies Partial<AgentConnectionView>;
-
-const BLOCKED_MESSAGES: Record<AgentConnectionBlock, string> = {
-  AGENT_NOT_PRIVATE: "비공개 에이전트에만 붙일 수 있어요.",
-  PRIMARY_AGENT:
-    "비서에는 연결을 붙이지 않아요. 연결은 전문 에이전트에 붙이고 비서가 맡겨요. 이미 붙은 연결은 뗄 수 있어요.",
-};
 
 const RISK_MESSAGE =
   "이 에이전트가 이 서비스의 도구를 직접 써요. 명령 실행이나 파일 도구를 함께 쓰면 연결 정보에 접근할 수 있어요. 읽은 내용이 다른 도구를 통해 인터넷으로 나갈 수도 있어요.";
@@ -333,7 +328,7 @@ export function AgentConnectionsSection({
           </p>
           {blockedReason ? (
             <Notice variant="info" role="status" className="mt-4">
-              {BLOCKED_MESSAGES[blockedReason]}
+              {AGENT_CONNECTION_BLOCK_MESSAGES[blockedReason]}
             </Notice>
           ) : null}
         </>
@@ -344,7 +339,7 @@ export function AgentConnectionsSection({
           </p>
           {blockedReason ? (
             <Notice variant="info" role="status" className="mt-4">
-              {BLOCKED_MESSAGES[blockedReason]}
+              {AGENT_CONNECTION_BLOCK_MESSAGES[blockedReason]}
             </Notice>
           ) : null}
           {error && confirming === null ? (

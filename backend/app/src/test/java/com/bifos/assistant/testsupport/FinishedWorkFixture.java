@@ -155,6 +155,26 @@ public final class FinishedWorkFixture {
     }
 
 
+    /** 승인 줄의 까닭 코드와 확인 시각을 바꾼다. 시스템이 거절한 줄이나 주인이 확인한 줄을 만든다. */
+    public void refuse(UUID actionId, String errorCode, Instant acknowledgedAt) {
+        jdbc.update("UPDATE connector_action SET error_code = ?, acknowledged_at = ? WHERE public_id = ?", errorCode,
+            acknowledgedAt == null ? null : Timestamp.from(acknowledgedAt), bytes(actionId));
+    }
+
+
+    /** 승인 줄에 주인이 확인한 시각을 적는다. */
+    public void acknowledge(UUID actionId, Instant at) {
+        jdbc.update("UPDATE connector_action SET acknowledged_at = ? WHERE public_id = ?", Timestamp.from(at), bytes(actionId));
+    }
+
+
+    /** 승인 줄에 로그인 넘기기를 적는다. {@code closedAt} 이 null 이면 열린 넘기기다. */
+    public void handoffOn(UUID actionId, Instant at, Instant closedAt) {
+        jdbc.update("UPDATE connector_action SET handoff_need = 'LOGIN', handoff_at = ?, handoff_closed_at = ? WHERE public_id = ?",
+            Timestamp.from(at), closedAt == null ? null : Timestamp.from(closedAt), bytes(actionId));
+    }
+
+
     /** 플러그인이 사람에게 화면을 넘긴 줄이다. {@code closedAt} 이 있으면 {@code outcome} 으로 닫았다. */
     public UUID handoff(AgentExecution origin, Instant at, Instant closedAt, String outcome) {
         UUID publicId = UUID.randomUUID();

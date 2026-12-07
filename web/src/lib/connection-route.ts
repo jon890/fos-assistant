@@ -2,6 +2,8 @@ import { toolText } from "@/lib/connector-tool-text";
 import { NextResponse } from "next/server";
 import { callControlPlane } from "@/lib/control-plane";
 import type { ControlPlaneResult } from "@/lib/control-plane-result";
+import { isAgentConnectionBlock } from "@/lib/agent-connections-block";
+import type * as Agent from "@/lib/agent-connection";
 import {
   CONNECTION_ERROR_MESSAGES,
   CONNECTOR_ID_PATTERN,
@@ -77,12 +79,15 @@ type Kind =
 
 /** 비정상 응답 본문 때문에 Control Plane 호출 자체가 던져도 고정 오류로 돌린다. */
 export async function connectorCall<T>(
-  path: string,
+  target: string | (() => Promise<ControlPlaneResult<unknown>>),
   kind: Kind,
   init: { method?: string; body?: unknown } = {},
 ) {
   try {
-    const result = await callControlPlane<unknown>(path, init);
+    const result =
+      typeof target === "string"
+        ? await callControlPlane(target, init)
+        : await target();
     if (!result.ok) return result;
     return { ...result, data: safeData(kind, result.data) as T };
   } catch {
@@ -347,20 +352,17 @@ function safeAdmin(value: unknown) {
   };
 }
 
-const BLOCKED_REASONS = ["AGENT_NOT_PRIVATE"];
-
-function safeAgentConnections(value: unknown) {
+function safeAgentConnections(value: unknown): Agent.AgentConnectionsList {
   const item = record(value);
   const blocked = nullableText(item.blockedReason);
-  if (blocked !== null && !BLOCKED_REASONS.includes(blocked)) throw new Error();
+  if (blocked !== null && !isAgentConnectionBlock(blocked)) throw new Error();
   return {
     connections: list(item.connections).map(safeAgentConnection),
     blockedReason: blocked,
   };
 }
 
-/** 에이전트에서 본 연결 하나다. 칸 이름 밖의 값은 옮기지 않는다. */
-function safeAgentConnection(value: unknown) {
+function safeAgentConnection(value: unknown): Agent.AgentConnectionView {
   const item = record(value);
   return {
     connectorId: connectorId(item.connectorId),

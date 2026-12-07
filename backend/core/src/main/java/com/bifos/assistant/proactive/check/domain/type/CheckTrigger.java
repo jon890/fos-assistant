@@ -13,7 +13,9 @@ public enum CheckTrigger {
     /** 아침 브리핑이 기본 대화에서 열었다(ADR-20261130 / morning-briefing). */
     BRIEFING,
     /** 배포 때 있던 사용자마다 한 번, 개인 지식 문서 초안을 제안하려고 처음 채우기 작업이 열었다(ADR-20261203 / personal-knowledge). */
-    KNOWLEDGE_SEED;
+    KNOWLEDGE_SEED,
+    /** 하루 한 번 사용자의 개인 기억 collection 하나를 정리하려고 하루 정리 실행기가 열었다(ADR-20261204 / memory-job-runs). */
+    MEMORY_ORGANIZE;
 
 
     /**
@@ -24,6 +26,18 @@ public enum CheckTrigger {
 
     /** 사용자에게 알린 보고를 남기는 점검 자리의 계기다. 이미 알린 발견을 읽을 때 사건 실행의 보고도 넣는다. */
     public static final Set<CheckTrigger> SPOT_TRIGGERS = Set.of(MANUAL, SCHEDULED, EVENT);
+
+    /**
+     * 기억 작업 계기다. 사람이 보지 않고, 기억 도구만 받으며, 답과 보고와 실패 알림 줄을 남기지 않는다. 지난 살펴보기 조회와 쓰기 허용 계산, 도구 판정이 이
+     * 묶음으로 본다.
+     */
+    public static final Set<CheckTrigger> MEMORY_JOBS = Set.of(KNOWLEDGE_SEED, MEMORY_ORGANIZE);
+
+
+    /** 기억 작업 계기인가. */
+    public boolean memoryJob() {
+        return MEMORY_JOBS.contains(this);
+    }
 
 
     /** 사람이 지켜보지 않는 실행인가. 사용자 대화 한 자리를 남겨 두는 백그라운드 자리를 쓴다. */

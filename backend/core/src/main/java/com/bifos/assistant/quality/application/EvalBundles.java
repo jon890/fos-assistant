@@ -123,7 +123,8 @@ public class EvalBundles {
         EvalExpect expect = question.expect();
         EvalExpect filled = new EvalExpect(list.apply(expect.links()), list.apply(expect.linkPrefixes()), list.apply(expect.noLinkPrefixes()),
             list.apply(expect.tools()), list.apply(expect.includes()), list.apply(expect.absent()), list.apply(expect.instructionIncludes()),
-            expect.cardStatus(), list.apply(expect.noTools()), expect.check(), list.apply(expect.includesAll()), list.apply(expect.toolsSucceeded()), list.apply(expect.sectionsRead()));
+            expect.cardStatus(), list.apply(expect.noTools()), expect.check(), list.apply(expect.includesAll()), list.apply(expect.toolsSucceeded()), list.apply(expect.sectionsRead()),
+            expect.browserGuideFirst());
         if (missing[0]) {
             return Optional.empty();
         }

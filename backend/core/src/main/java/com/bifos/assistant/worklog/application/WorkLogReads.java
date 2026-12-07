@@ -27,10 +27,10 @@ public class WorkLogReads {
     private final WorkLogRepository logs;
 
 
-    /** 결과가 {@code from} 이상에 찬 쓰기, 보내기, 화면 조작 줄이다. 결과가 빈(확인 중) 줄은 들지 않는다. */
+    /** 결과가 {@code [from, to)} 에 찬 쓰기, 보내기, 화면 조작 줄이다. 결과가 빈(확인 중) 줄은 들지 않는다. */
     @Transactional(readOnly = true)
-    public List<SettledWorkLog> settledWrites(Long userId, Instant from) {
-        return logs.findSettled(userId, WRITES, from.minus(CREATED_WINDOW), from).stream()
+    public List<SettledWorkLog> settledWrites(Long userId, Instant from, Instant to) {
+        return logs.findSettled(userId, WRITES, from.minus(CREATED_WINDOW), from, to).stream()
             .map(log -> new SettledWorkLog(log.publicId(), log.executionId(), log.conversationPublicId(), log.kind(), log.target(),
                 log.summary(), log.sourceKey(), log.result(), log.resultAt()))
             .toList();

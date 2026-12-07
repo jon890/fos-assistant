@@ -61,7 +61,7 @@ function finished(key: string, kind: string, day: string, extra: Record<string, 
 
 async function routeFinished(page: Page, items: unknown[]) {
   await page.route("**/api/finished-work", (route: Route) =>
-    route.fulfill({ json: { today: "2026-12-04", from: "2026-11-28", items } }),
+    route.fulfill({ json: { today: "2026-12-04", from: "2026-11-28", to: "2026-12-04", earlier: false, items } }),
   );
 }
 
@@ -212,7 +212,9 @@ test("완료한 일은 날짜 머리로 묶이고 종류와 상태를 보이며,
   await expect(rowOf("원고 저장")).toContainText("승인한 일 · 결과 모름");
   await rowOf("원고 저장").getByRole("button").click();
   await expect(rowOf("원고 저장").getByTestId("finished-detail")).toContainText("원고 저장, 네이버 블로그");
-  await expect(rowOf("원고 저장").getByTestId("finished-detail")).toContainText("블로그의 임시저장 글에서 직접 확인");
+  // 결과 모름은 주인이 확인한 뒤에만 완료한 일에 오므로 직접 확인하라는 안내가 없다(work-tree 설계 「완료 열 넓히기(PR1)」)
+  await expect(rowOf("원고 저장").getByTestId("finished-detail")).toContainText("결과를 모르겠어요");
+  await expect(rowOf("원고 저장").getByTestId("finished-detail")).not.toContainText("직접 확인");
 
   const failed = days.nth(1).locator('[data-kind="TASK"]');
   await expect(failed).toContainText("맡긴 일 · 실패");

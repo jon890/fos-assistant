@@ -1,5 +1,6 @@
 package com.bifos.assistant.skill;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
@@ -55,6 +56,11 @@ class SkillControllerTest {
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
         new SkillController(skills, currentUser), new SkillAdminController(skills, currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
+        .alwaysExpect(result -> {
+            if (result.getRequest().getRequestURI().startsWith("/api/v1/agents/")) {
+                matchesContract("agent").match(result);
+            }
+        })
         .build();
 
 

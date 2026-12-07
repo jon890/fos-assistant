@@ -137,7 +137,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 
 줄은 플러그인이 사용자의 연결 값으로 만든 글이다. 바깥 사람이 쓴 글이 아니지만 카테고리 이름처럼 가족이 입력한 글이 섞이므로 지시가 아니라 자료로 감싼다.
 브리핑을 끈 사용자는 브리핑 줄이 `PAUSED` 라 도구를 부르지 않는다. 목표가 없거나, 넘은 항목이 없거나, 가족을 고르지 않아 목표를 읽지 못하면 도구가 빈 목록을 돌려주고, 다른 고를 것도 없으면 지금처럼 남기지 않는다(spec REQ5, DECISION20).
-이 규칙은 아침 브리핑의 「고를 것이 없으면 남기지 않는다」 와 「무엇을 넣을지 모델이 고른다」 에 예외를 둔다. [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 머리에 「꼭 넣을 줄 예외」 를 적었다. 지금 동작 문서 [`docs/features/proactive/proactive/README.md`](../proactive/README.md) 의 「아침 브리핑」 은 F1b 가 고친다.
+이 규칙은 아침 브리핑의 "고를 것이 없으면 남기지 않는다" 와 "무엇을 넣을지 모델이 고른다" 에 예외를 둔다. [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 머리에 "꼭 넣을 줄 예외" 를 적었다. 지금 동작 문서 [`docs/features/proactive/proactive/flow.md`](../proactive/flow.md) 의 "아침 브리핑" 은 F1b 가 고친다.
 
 ### 앞 카드 닫기
 
@@ -211,7 +211,7 @@ spec DECISION23 의 세 PR 이다. F1 은 운영 코드가 PR 하나의 상한�
 | A2 | fos-accountbook | 목표 도구와 브리핑 줄 도구, 스킬의 월말 리뷰 절차, 월 리포트 D23·D5 변경, 두 선언, 가족 선택 안내(AB4-AB9) | A1 이 배포됐다 | REQ1-REQ5 의 내용 |
 | F1a | fos-assistant | 대시보드의 `scheduled_tasks` 검사와 노출, `task` 컬럼 셋, `ConnectionLifecycleListener` 와 `ConnectorScheduledTasks`, 매일 돌기, 연결이 만든 작업의 발화, 연결 응답의 `scheduledTasks`, 웹의 상한 안내와 「매달 말일」, [`docs/features/proactive/schedule/README.md`](../schedule/README.md) 와 [`connectors/README.md`](../../../../connectors/README.md) 의 선언 절. 직전 실행 시각의 설정 세대(R40)도 담는다 | #954 가 머지됐다 | REQ1 의 발화, REQ6 |
 | F1a2 | fos-assistant | 묶음의 `requires` 와 자리 값 `{declaredTaskInstruction}`, `spending-review` 묶음 파일. F1a 가 운영 코드 줄 상한의 80% 를 넘어 나눴다 | F1a 가 머지됐다 | REQ1 의 배포 뒤 확인 |
-| F1b | fos-assistant | [브리핑 줄 설계](../briefing-lines/design.md) 의 PR1 이 대신한다. 옛 범위: 대시보드의 `briefing` 검사와 `call` 허용, `BriefingTargets` 의 줄 받기, 브리핑의 꼭 넣을 줄 구역과 덧붙이기, [`docs/features/proactive/proactive/README.md`](../proactive/README.md) 의 「아침 브리핑」 과 README 의 브리핑 줄 계약 | 없음 | REQ5 의 브리핑 쪽 |
+| F1b | fos-assistant | [브리핑 줄 설계](../briefing-lines/design.md) 의 PR1 이 대신한다. 옛 범위: 대시보드의 `briefing` 검사와 `call` 허용, `BriefingTargets` 의 줄 받기, 브리핑의 꼭 넣을 줄 구역과 덧붙이기, [`docs/features/proactive/proactive/flow.md`](../proactive/flow.md) 의 "아침 브리핑" 과 README 의 브리핑 줄 계약 | 없음 | REQ5 의 브리핑 쪽 |
 | F1c | fos-assistant | 도구 선언 `pending: "replace"` 의 검사와 앞 카드 닫기, [플러그인 도구 정책](../../connectors/connector-policy/README.md) 의 선언 표 | 없음 | REQ3 의 앞 카드 닫기 |
 
 세 PR 은 서로 기다리지 않는다. 합친 줄 수가 상한 안이면 합쳐 올려도 된다. fos-accountbook A2 의 저장 도구 선언(`pending`)은 F1c 가 배포된 뒤에 받는다. 그 전의 대시보드는 도구 선언에 모르는 칸이 있으면 그 플러그인을 카탈로그에서 통째로 뺀다(F1c 가 확인했다). 그래서 A2 의 `pending` 선언은 F1c 의 대시보드 plugin 이 배포된 뒤에만 낸다. 옛 Control Plane 은 모르는 칸을 읽지 않으므로 순서를 타지 않는다.

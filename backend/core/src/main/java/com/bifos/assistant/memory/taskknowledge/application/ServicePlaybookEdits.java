@@ -71,6 +71,9 @@ public class ServicePlaybookEdits {
 
     @Transactional
     public void create(Long editor, String site, Map<String, String> contents) {
+        if (PlaybookFormat.common(site)) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "브라우저 공통 요령은 사이트로 만들 수 없습니다.");
+        }
         Playbook playbook = validateSite(site, contents);
         if (playbook.domains().stream().noneMatch(host -> PlaybookFormat.siteKey(host, List.of()).filter(site::equals).isPresent())) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "제안의 사이트와 같은 등록 도메인을 PLAYBOOK.md에 넣어 주세요.");
@@ -97,6 +100,7 @@ public class ServicePlaybookEdits {
         Instant now = clock.instant();
         revisions.save(MemoryRevision.of(file, MemoryChangeType.UPDATED, editor, null, now));
         entries.clearFailures(file.id(), expectedRevision);
+        entries.clearCommonOverlap(file.id());
         file.revise(file.title(), content, "", null, file.retrieval(), null, now);
         return new PlaybookEditResult(history(file, path), false);
     }
@@ -132,7 +136,8 @@ public class ServicePlaybookEdits {
         Map<Long, String> authors = users.findAllById(authorIds).stream()
             .collect(Collectors.toMap(AppUser::id, AppUser::displayName));
         List<PlaybookRevision> views = history.stream()
-            .map(row -> new PlaybookRevision(row.id().revision(), row.content(), row.changedAt(), authors.get(row.changedByUserId())))
+            .map(row -> new PlaybookRevision(row.id().revision(), row.content(), row.changedAt(), authors.get(row.changedByUserId()),
+                row.changedByUserId() == null))
             .sorted(Comparator.comparingInt(PlaybookRevision::revision).reversed()).toList();
         return new PlaybookFileHistory(ServicePlaybooks.file(file, path), views);
     }

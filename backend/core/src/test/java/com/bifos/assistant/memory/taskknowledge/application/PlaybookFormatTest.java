@@ -95,4 +95,45 @@ class PlaybookFormatTest {
         assertThatThrownBy(() -> PlaybookFormat.parse("shop", files))
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("#products");
     }
+
+
+    @Test
+    @DisplayName("브라우저 공통 요령은 PLAYBOOK.md 하나와 site, title 만 받고 사이트 key 로는 그대로 푼다")
+    void parsesCommonFormat() {
+        String main = """
+            ---
+            site: browser
+            title: 브라우저 공통
+            ---
+
+            ## 먼저 화면 읽기 {#read-first}
+            본문
+            """;
+        Playbook common = PlaybookFormat.parse(PlaybookFormat.COMMON, Map.of(PlaybookFormat.MAIN, main));
+
+        assertThat(common.common()).isTrue();
+        assertThat(common.domains()).isEmpty();
+        assertThat(common.connector()).isNull();
+        assertThat(PlaybookFormat.siteKey(" Browser ", seed())).contains(PlaybookFormat.COMMON);
+        assertThatThrownBy(() -> PlaybookFormat.parse(PlaybookFormat.COMMON,
+            Map.of(PlaybookFormat.MAIN, main.replace("title: 브라우저 공통\n", "title: 브라우저 공통\ndomains: [example.com]\n"))))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> PlaybookFormat.parse(PlaybookFormat.COMMON,
+            Map.of(PlaybookFormat.MAIN, main, "references/access.md", "## 접근 {#access}\n본문")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+
+    @Test
+    @DisplayName("절 key all 은 공통 요령 안에서만 예약되고, 전에 저장한 사이트 파일의 all 절과 막힘 제안의 절 확인은 그대로 받는다")
+    void reservesAllSection() {
+        String main = "---\nsite: browser\ntitle: 브라우저 공통\n---\n\n## 전체 {#all}\n본문\n";
+
+        assertThatThrownBy(() -> PlaybookFormat.parse(PlaybookFormat.COMMON, Map.of(PlaybookFormat.MAIN, main)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThat(PlaybookFormat.validSection(PlaybookFormat.ALL)).isTrue();
+        Map<String, String> site = new LinkedHashMap<>(V20261206142728__SeedServicePlaybooks.originals().get("coupang"));
+        site.put("references/handoff.md", site.get("references/handoff.md") + "\n## 전체 흐름 {#all}\n\n관리자가 전에 남긴 절이다.\n");
+        assertThat(PlaybookFormat.parse("coupang", site).sections()).extracting(Playbook.Section::key).contains(PlaybookFormat.ALL);
+    }
 }

@@ -58,7 +58,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 숨기기, 미루기, 되돌리기와 지표 사건을 실제 DB 로 본다. 규칙은 {@code docs/features/proactive/attention/README.md} 의 「억제 신호」 와 「API(먼저 알리기와 지금 화면의 판정)」 다.
+ * 숨기기, 미루기, 되돌리기와 지표 사건을 실제 DB 로 본다. 규칙은 {@code docs/features/proactive/attention/flow.md} 의 「억제 신호」 와 「API(먼저 알리기와 지금 화면의 판정)」 다.
  *
  * <p>시각은 이 검사의 시계가 정한다. 사용자는 검사마다 새로 만들어 다른 검사의 줄과 섞이지 않게 하고, 끝나면 그 사용자의 줄을
  * 지운다. 커넥터 카탈로그는 대역이 답한다.
@@ -289,35 +289,14 @@ class AttentionControlServiceTest {
 
 
     @Test
-    @DisplayName("Memory 제안을 숨기면 제안한 실행의 대화를 채워 남기고, 그 대화를 지운 뒤 숨겨도 사건은 대화 없이 남는다")
-    void fillsOriginAndDetachesDeletedConversationForMemoryProposal() {
+    @DisplayName("남은 Memory 제안은 받아들이기와 거절이 없어져 나를 기다리는 카드에 나오지 않는다")
+    void leftoverMemoryProposalIsNotACard() {
         Conversation kept = conversationOf(dad, "취미 이야기");
         AgentExecution keptRun = executions.save(root(dad, kept, ExecutionStatus.SUCCEEDED, NOW.minusSeconds(60), NOW));
-        Memory keptProposal = memories.proposeUser(dad, "합성 취미", "합성 취미를 즐긴다", keptRun.id());
-        Conversation deleted = conversationOf(dad, "지울 이야기");
-        AgentExecution deletedRun = executions.save(root(dad, deleted, ExecutionStatus.SUCCEEDED, NOW.minusSeconds(60), NOW));
-        Memory deletedProposal = memories.proposeUser(dad, "합성 일정", "합성 일정이 있다", deletedRun.id());
-        jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(NOW), deleted.id());
+        Memory proposal = memories.proposeUser(dad, "합성 취미", "합성 취미를 즐긴다", keptRun.id());
 
-        for (AttentionItem item : card(attention.view(dad), CardKey.NEEDS_ME).items()) {
-            controls.hide(dad, CardKey.NEEDS_ME, item.itemKey(), item.stateKey());
-        }
-
-        assertThat(jdbc.queryForList(
-            "SELECT subject_key, conversation_id FROM decision_feedback_event"
-                + " WHERE user_id = ? AND event_type = 'DISMISSED' ORDER BY subject_key",
-            dad.id()))
-                .satisfiesExactly(
-                    row -> {
-                        assertThat(row.get("SUBJECT_KEY")).isEqualTo("memory:" + keptProposal.id());
-                        assertThat(row.get("CONVERSATION_ID")).isEqualTo(kept.id());
-                    },
-                    row -> {
-                        // 숨김은 현재값이라 지운 대화의 제안이어도 남긴다. 대화에서는 뗀다.
-                        assertThat(row.get("SUBJECT_KEY")).isEqualTo("memory:" + deletedProposal.id());
-                        assertThat(row.get("CONVERSATION_ID")).isNull();
-                    });
-        assertThat(deletedProposal.id()).isNotNull();
+        assertThat(card(attention.view(dad), CardKey.NEEDS_ME).items())
+            .noneMatch(item -> item.itemKey().equals("memory:" + proposal.id()));
     }
 
 

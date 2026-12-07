@@ -21,7 +21,7 @@ PR 나눔은 사용자가 정했다(DECISION22).
 
 | PR | 저장소 | 담는 것 | 시작 조건 | 요구사항 |
 | --- | --- | --- | --- | --- |
-| PR1 | fos-assistant | 공통 장치. 대시보드의 `briefing` 선언 검사와 `call` 허용, 브리핑 시작 전 줄 받기, 브리핑 입력의 줄 구역, 플러그인별 켜고 끄기의 저장과 API, 설정 「아침 브리핑」 화면의 플러그인 목록, `connectors/README.md` 의 선언과 계약, [먼저 살펴보기](../proactive/README.md) 의 「아침 브리핑」 | 없음 | REQ1-REQ7 |
+| PR1 | fos-assistant | 공통 장치. 대시보드의 `briefing` 선언 검사와 `call` 허용, 브리핑 시작 전 줄 받기, 브리핑 입력의 줄 구역, 플러그인별 켜고 끄기의 저장과 API, 설정 "아침 브리핑" 화면의 플러그인 목록, `connectors/README.md` 의 선언과 계약, [먼저 살펴보기](../proactive/flow.md) 의 "아침 브리핑" | 없음 | REQ1-REQ7 |
 | PR2 | fos-assistant | 토스증권 플러그인의 브리핑 줄 도구(자산 변동과 조건주문 발동)와 `briefing` 선언, 보유 종목 뉴스를 찾아 요약하라는 브리핑 지시 | PR1 이 머지됐다 | REQ8, REQ9 |
 
 PR1 은 [월말 지출 리뷰 설계](../spending-review/design.md) 의 F1b 를 대신한다. DECISION17, DECISION18, DECISION19, DECISION21 은 [월말 지출 리뷰](../spending-review/spec.md) 의 80% 줄(DECISION21, REQ5)과 [기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION14 도 바꾼다. 가계부를 켜 둔 동안만 80% 줄이 들어가고 모델이 말을 다듬을 수 있으며, 끈 플러그인은 브리핑이 보지 않는다. 지금 동작과 고칠 문서는 [기술 설계](design.md) 가 갖는다. 가계부의 줄 도구(그 스펙의 AB7)는 fos-accountbook 저장소의 일이라 그 스펙에 그대로 남는다.
@@ -92,4 +92,4 @@ PR1 은 [월말 지출 리뷰 설계](../spending-review/design.md) 의 F1b 를 
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION17, DECISION19, DECISION21 | domain-policy | 새 ADR 을 만들지 않고 technical-design 이 [ADR-20261130 / plugin-routines](../../../adr/ADR-20261130-plugin-routines.md) 와 [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 에 개정 줄을 단다 | 이 스펙과 [먼저 살펴보기](../proactive/README.md) 의 「아침 브리핑」 |
+| DECISION17, DECISION19, DECISION21 | domain-policy | 새 ADR 을 만들지 않고 technical-design 이 [ADR-20261130 / plugin-routines](../../../adr/ADR-20261130-plugin-routines.md) 와 [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 에 개정 줄을 단다 | 이 스펙과 [먼저 살펴보기](../proactive/flow.md) 의 "아침 브리핑" |
