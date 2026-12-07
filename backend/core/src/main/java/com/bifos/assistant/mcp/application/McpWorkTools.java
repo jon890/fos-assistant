@@ -96,8 +96,7 @@ public class McpWorkTools {
     public Map<String, Object> delegate(
         McpCaller caller, String agentCode, String task, boolean withUserMessage, boolean wait, String title) {
         AgentExecution origin = caller.originExecution();
-        // 맡을 에이전트가 쓰는 사이트의 로그인 카드를 앞 turn 이 남겼으면 맡기기 전에 닫아, 하위 작업이 그 카드가 쥔 브라우저 차례를 기다리지 않게 한다
-        earlierLogins.delegating(origin, agentCode == null ? List.of() : List.of(agentCode));
+        earlierLogins.delegating(origin, agentCode == null ? List.of() : List.of(agentCode)); // 앞 turn 의 같은 사이트 로그인 카드를 맡기기 전에 닫는다
         if (works.kindOf(origin) != WorkOrigin.WORK) {
             return tools.delegate(caller, agentCode, task, withUserMessage, wait, title);
         }
