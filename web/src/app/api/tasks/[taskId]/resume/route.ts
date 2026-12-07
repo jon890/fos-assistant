@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { isPublicId } from "@/lib/conversation-id";
 import { errorResponse } from "@/lib/api-response";
 
@@ -14,10 +14,9 @@ export async function POST(_request: Request, context: RouteContext) {
       400,
     );
   }
-  const result = await callControlPlane<unknown>(
-    `/api/v1/tasks/${taskId}/resume`,
-    { method: "POST" },
-  );
+  const result = await callContract("post", "/api/v1/tasks/{taskId}/resume", {
+    params: { taskId },
+  });
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);
   }

@@ -43,3 +43,6 @@
 - `backend/app/src/test/java/com/bifos/assistant/worktree/WorkTreeServiceTest.java`
 - `backend/core/src/test/java/com/bifos/assistant/worktree/WorkTreeControllerTest.java`
 - `backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRulesTest.java`(층 순서 `TopLevelPackageOrder` 의 `worktree` 자리)
+- `backend/core/src/test/java/com/bifos/assistant/worktree/application/WorkTreeSectionTest.java`, `backend/core/src/test/java/com/bifos/assistant/chat/turn/application/OpenWorkInstructionsTest.java`(매 turn 구역의 글, 순서, 상한, 자리)
+- `backend/app/src/test/java/com/bifos/assistant/worktree/WorkTreeToolReadsTest.java`, `backend/core/src/test/java/com/bifos/assistant/mcp/worktree/application/McpWorkTreeToolsTest.java`(조회 도구의 요청자, 루트 실행, 링크)
+- 품질 묶음 `backend/core/src/main/resources/quality/bundles/work-tree.json`

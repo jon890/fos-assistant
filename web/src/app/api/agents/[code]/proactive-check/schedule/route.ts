@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { AGENT_CODE_PATTERN } from "@/lib/agent";
 import { errorResponse } from "@/lib/api-response";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 
 type RouteContext = { params: Promise<{ code: string }> };
@@ -20,8 +20,10 @@ export async function GET(_request: Request, context: RouteContext) {
   const invalid = codeOf(code);
   if (invalid) return invalid;
 
-  const result = await callControlPlane(
-    `/api/v1/agents/${code}/proactive-check/schedule`,
+  const result = await callContract(
+    "get",
+    "/api/v1/agents/{code}/proactive-check/schedule",
+    { params: { code } },
   );
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);
@@ -37,9 +39,10 @@ export async function PUT(request: Request, context: RouteContext) {
   const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;
 
-  const result = await callControlPlane(
-    `/api/v1/agents/${code}/proactive-check/schedule`,
-    { method: "PUT", body: parsed.body },
+  const result = await callContract(
+    "put",
+    "/api/v1/agents/{code}/proactive-check/schedule",
+    { params: { code }, body: parsed.body },
   );
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);

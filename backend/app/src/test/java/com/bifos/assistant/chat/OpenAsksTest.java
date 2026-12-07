@@ -165,6 +165,24 @@ class OpenAsksTest {
     }
 
 
+    @Test
+    @DisplayName("시각 이후의 답만 고르는 읽기는 그 앞 답을 빼고, 번호는 뒤인데 시각이 조금 앞선 줄이 있어도 시각 이후의 답을 놓치지 않는다")
+    void sinceUsesMessageFloorWithMargin() {
+        AgentExecution old = run();
+        assistant(old, STORE);
+        Instant since = AT.plusSeconds(3600);
+        AgentExecution recent = fixture.root(owner, agent, room, since.plusSeconds(1), since.plusSeconds(2), ExecutionStatus.SUCCEEDED);
+        ChatMessage fresh = messages.save(ChatMessage.fromAssistant(room.id(), STORE, recent.id(), since.plusSeconds(1)));
+        // 같은 때 저장된 다른 답이 번호는 뒤인데 시각은 2분 앞이다. 하한을 그 시각 그대로 잡으면 앞 번호의 답이 빠진다
+        AgentExecution other = fixture.root(owner, agent, room, since.minusSeconds(130), since.minusSeconds(120), ExecutionStatus.SUCCEEDED);
+        messages.save(ChatMessage.fromAssistant(room.id(), "다른 답", other.id(), since.minusSeconds(120)));
+
+        List<OpenAsk> open = openAsks.since(room.id(), since);
+
+        assertThat(open).extracting(OpenAsk::messageId).containsExactly(fresh.id());
+    }
+
+
     private AgentExecution run() {
         Instant at = at();
         return fixture.root(owner, agent, room, at, at.plusSeconds(1), ExecutionStatus.SUCCEEDED);

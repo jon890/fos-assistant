@@ -8,11 +8,10 @@ import {
 } from "@/components/agent/agent-detail-body";
 import { Notice } from "@/components/ui/notice";
 import { PageFrame } from "@/components/ui/page-frame";
-import { callContract, callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import type { ControlPlaneResult } from "@/lib/control-plane-result";
 import type { AdminAgent, AgentToolsView } from "@/lib/agent";
 import { PAGE_HEADS } from "@/lib/page-head";
-import type { ProactiveCheckStatus } from "@/lib/proactive-check";
 import type { SkillListView } from "@/lib/skill";
 
 type AdminDetail = {
@@ -55,9 +54,9 @@ export async function loadAgentDetail(code: string, adminDetail?: AdminDetail) {
   ] = await Promise.all([
     callContract("get", "/api/v1/agents/{code}/persona", { params: { code } }),
     agentSettings,
-    callControlPlane<ProactiveCheckStatus>(
-      `/api/v1/agents/${code}/proactive-check`,
-    ),
+    callContract("get", "/api/v1/agents/{code}/proactive-check", {
+      params: { code },
+    }),
     readsConnections
       ? callContract("get", "/api/v1/agents/{code}/connections", {
           params: { code },
