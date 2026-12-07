@@ -135,7 +135,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         try {
             offerWaits.close(userId, subtaskId);
         } catch (RuntimeException ex) {
-            // 끝내지 못한 카드는 수명이 끝낸다. 그만둔 줄의 카드 고르기와 승인은 하위 작업 상태로도 거절한다
+            // 끝내지 못한 카드는 30분 수명이 끝낸다. 그만둔 줄의 카드로 하는 구매 승인은 하위 작업 상태로 따로 거절한다(ProductOffers.decidePurchase)
             log.warn("그만둔 하위 작업의 상품 고르기 카드를 끝내지 못했다 subtaskId={}", subtaskId, ex);
         }
         rows.stream().filter(action -> action.status() == ActionStatus.WAITING).forEach(action -> {
