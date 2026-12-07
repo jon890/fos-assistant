@@ -2958,6 +2958,7 @@ components:
           - SUCCEEDED
           - FAILED
           - STOPPED
+          - PLAN
         agent:
           $ref: common.yaml#/components/schemas/AgentLabel
         startedAt:
@@ -3020,6 +3021,74 @@ components:
         partial:
           type: boolean
           description: 끝난 일 카드에서 보고에 반영하지 않은 칸이 남았다. 화면은 일부 끝남으로 보인다
+        plan:
+          $ref: '#/components/schemas/WorkPlanCard'
+        conditions:
+          type: string
+          nullable: true
+          description: 계획으로 시작한 일 카드의 "조건:" 줄. 계획 없이 만든 일이나 조건이 없는 일은 null 이다
+    WorkPlanCard:
+      type: object
+      nullable: true
+      description: 시작하지 않은 계획 카드(state 가 PLAN)의 계획이다. 그 밖의 카드는 null 이다. 단계마다 줄 하나이고 조건 질문은 줄이 아니다
+      properties:
+        state:
+          $ref: '#/components/schemas/WorkPlanState'
+        plannedAt:
+          type: string
+          format: date-time
+          description: 계획을 마지막으로 만들거나 고친 시각
+        expiresAt:
+          type: string
+          format: date-time
+          description: 접히는 시각. 시작 중이면 누른 때부터, 아니면 plannedAt 부터 24시간 뒤다
+        questions:
+          type: array
+          description: 시작 전에 고를 조건 질문. 0~3개이고 화면이 1번 단계로 그린다
+          items:
+            $ref: '#/components/schemas/WorkPlanQuestion'
+        known:
+          type: array
+          description: 비서가 대화에서 읽은 조건 글
+          items:
+            type: string
+        steps:
+          type: array
+          description: 줄 순서대로의 단계. 시작하면 같은 이름과 순서의 하위 작업 줄이 된다
+          items:
+            $ref: '#/components/schemas/WorkPlanStep'
+    WorkPlanState:
+      type: string
+      description: PLANNED 시작 전, STARTING 이대로 시작을 눌러 비서가 로그인을 먼저 보는 중, EXPIRED 기한이 지났는데 아직 접지 않음, UNSTARTED 시작하지 않고 접음
+      enum:
+      - PLANNED
+      - STARTING
+      - EXPIRED
+      - UNSTARTED
+    WorkPlanQuestion:
+      type: object
+      properties:
+        key:
+          type: string
+          description: 같은 뜻의 질문이면 계획을 고쳐도 같은 값이다
+        label:
+          type: string
+        chips:
+          type: array
+          items:
+            type: string
+    WorkPlanStep:
+      type: object
+      properties:
+        subtaskId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        summary:
+          type: string
+          nullable: true
+          description: 무엇을 하는지 한 줄
     WorkAskView:
       type: object
       description: 일 카드와 하위 작업 줄 안의 질문 카드 하나다

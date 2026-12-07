@@ -43,7 +43,7 @@
 
 `PLAN` 카드를 빼서 완료한 일 목록과 그만둔 일 읽기가 계획을 세지 않게 한다.
 
-### 5. 테스트 `backend/app/src/test/java/com/bifos/assistant/connector/handoff/PlanTaskCardsTest.java`
+### 5. 테스트 `backend/app/src/test/java/com/bifos/assistant/orchestration/PlanTaskCardsTest.java`
 
 - 하위 작업 하나인 계획도 만든 즉시 카드이고 `state` 가 `PLAN`, `plan.state` 가 `PLANNED`, 단계마다 `subtaskId`, `name`, `summary` 가 단계 순서대로 있고 조건 단계는 줄이 아니라 `questions` 다(REQ1, REQ3).
 - 시계를 24시간 넘게 옮기면 훑기 전에도 `plan.state` 가 `EXPIRED` 이고, 훑기 뒤에는 `UNSTARTED` 다(REQ9).
@@ -54,7 +54,7 @@
 ## 검증
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :app:test --tests 'com.bifos.assistant.connector.handoff.PlanTaskCardsTest' --tests 'com.bifos.assistant.connector.handoff.WorkTaskCardsTest' --tests 'com.bifos.assistant.connector.handoff.FinishedTaskCardsTest'
+cd backend && orch slot heavy -- ./gradlew :app:test --tests 'com.bifos.assistant.orchestration.PlanTaskCardsTest' --tests 'com.bifos.assistant.connector.handoff.WorkTaskCardsTest' --tests 'com.bifos.assistant.connector.handoff.FinishedTaskCardsTest'
 pnpm --dir web contracts:lint
 node scripts/contracts/changes.ts check
 ```
@@ -69,4 +69,4 @@ node scripts/contracts/changes.ts check
 | `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/dto/TaskCardView.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/WorkTaskCards.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedTaskCards.java` | 수정 |
-| `backend/app/src/test/java/com/bifos/assistant/connector/handoff/PlanTaskCardsTest.java` | 신규 |
+| `backend/app/src/test/java/com/bifos/assistant/orchestration/PlanTaskCardsTest.java` | 신규 |
