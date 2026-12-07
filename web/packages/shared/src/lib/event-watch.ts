@@ -1,4 +1,4 @@
-import type { components } from "@fos/shared/contracts/control-plane";
+import type { components } from "../../build/contracts/control-plane.ts";
 import { describeBlocker } from "./proactive-check.ts";
 
 export type EventWatch = components["schemas"]["EventWatchResponse"];

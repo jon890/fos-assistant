@@ -3,7 +3,7 @@
  *
  * 서버가 그 일의 멈춤을 다시 판정해 살아 있는 카드(`LIVE`), 기본 대화에 다시 시킨 대기 줄(`RESUMED`), 이미 풀린 까닭 가운데 하나로 답한다.
  */
-import type { components } from "@fos/shared/contracts/control-plane";
+import type { components } from "@/lib/contracts/generated/control-plane";
 import type { PendingResult } from "./pending-messages.ts";
 
 export type ResumeResult = components["schemas"]["ResumeView"];

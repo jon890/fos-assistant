@@ -1,6 +1,6 @@
 /** 예약 작업 화면이 쓰는 모양과 시각 변환이다. 서버는 5필드 cron 과 `ONCE` 만 안다. */
 
-import type { components } from "@fos/shared/contracts/control-plane";
+import type { components } from "@/lib/contracts/generated/control-plane";
 
 export type TaskView = components["schemas"]["TaskView"];
 type ScheduleView = TaskView["schedule"];

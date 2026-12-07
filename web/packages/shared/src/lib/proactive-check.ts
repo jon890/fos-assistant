@@ -1,4 +1,4 @@
-import type { components } from "@fos/shared/contracts/control-plane";
+import type { components } from "../../build/contracts/control-plane.ts";
 import { toolsetText } from "./toolset-label.ts";
 
 export type ProactiveCheckBlocker =

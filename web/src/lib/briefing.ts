@@ -1,4 +1,4 @@
-import type { components } from "@fos/shared/contracts/control-plane";
+import type { components } from "@/lib/contracts/generated/control-plane";
 
 export type BriefingConnector = components["schemas"]["Connector"];
 export type BriefingSetting = components["schemas"]["BriefingSetting"];

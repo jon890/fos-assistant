@@ -1,4 +1,4 @@
-import type { components } from "@fos/shared/contracts/control-plane";
+import type { components } from "@/lib/contracts/generated/control-plane";
 import { memoryRequest, type MemoryApiResult } from "@/lib/memory-api";
 
 /**
