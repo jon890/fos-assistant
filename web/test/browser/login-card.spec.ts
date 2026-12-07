@@ -439,6 +439,19 @@ test("원격 화면의 「화면 접기」 는 서버를 부르지 않고 화면
   await expect(card.getByRole("button", { name: "화면에서 직접 할게요" })).toBeVisible();
   expect(closes).toEqual([]);
   expect(dones).toEqual([]);
+
+  // 접은 뒤 다시 펼치면 원격 화면을 새로 연다
+  await card.getByRole("button", { name: "화면에서 직접 할게요" }).click();
+  await expect(screen).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(2);
+  await screen.getByRole("button", { name: "화면 접기" }).click();
+  await expect(screen).toHaveCount(0);
+
+  // 접은 카드의 「그만할래요」 는 넘기기를 한 번만 닫는다
+  await card.getByRole("button", { name: "그만할래요" }).click();
+  await expect(page.getByTestId("login-card")).toHaveCount(0);
+  expect(closes).toEqual([{ outcome: "STOP" }]);
+  expect(dones).toEqual([]);
 });
 
 const SETTLED = { ...STATE, step: "SETTLED", fields: [] };
