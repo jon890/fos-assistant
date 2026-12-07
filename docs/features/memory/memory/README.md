@@ -4,7 +4,7 @@
 
 에이전트가 실행할 때 받는 사용자의 기억을 남기고 고르고 보이는 기능이다.
 
-부를 이름, 말투, 생일과 기념일, 사는 지역과 시간대, 직업과 회사는 [사용자 프로필](../user-profile/README.md) 이 원본이고, 기억에 같은 내용이 있으면 기억 화면이 프로필로 옮기자고 제안한다(그 스펙이 정했고 아직 구현하지 않았다).
+부를 이름, 말투, 생일과 기념일, 사는 지역과 시간대, 직업과 회사는 [사용자 프로필](../user-profile/README.md) 이 원본이고, 같은 내용의 기억은 프로필로 옮겨진 뒤 기억에서 지워진다(그 스펙이 정했고 아직 구현하지 않았다).
 
 covers: `backend/core/src/main/java/com/bifos/assistant/memory/`, `web/src/components/memory/`, `web/src/app/memory/`, `web/src/components/chat/memory-*`, `web/src/components/chat/use-memory-*`, `web/packages/shared/src/lib/memory-api.ts`, `web/src/lib/memory-capture-api.ts`, `web/src/lib/memory-use-api.ts`, `hermes/plugins/fos-ctx/`
 
