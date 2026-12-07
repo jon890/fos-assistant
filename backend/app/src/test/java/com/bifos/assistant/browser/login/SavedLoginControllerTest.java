@@ -9,10 +9,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.BrowserSiteCookies;
-import com.bifos.assistant.browser.login.application.SavedLoginCookieFailure;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -68,9 +66,6 @@ class SavedLoginControllerTest {
 
     @Autowired
     UserBrowserRepository browsers;
-
-    @Autowired
-    BrowserRuntime runtime;
 
     @Autowired
     BrowserLoginHold loginHold;
@@ -247,7 +242,7 @@ class SavedLoginControllerTest {
         signIn(owner);
         MockMvc mvc = mvc(new SavedLogins(
             new SavedLoginProperties(false), cipher, repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs,
-            browsers, runtime, loginHold, cookies, new SavedLoginCookieFailure(userId -> {})));
+            browsers, loginHold, cookies));
 
         mvc.perform(get("/api/v1/browser/saved-logins"))
             .andExpect(status().isOk())

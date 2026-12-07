@@ -25,7 +25,6 @@ import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.BrowserSiteCookies;
-import com.bifos.assistant.browser.login.application.SavedLoginCookieFailure;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -132,8 +131,7 @@ class SavedLoginCookieClearTest {
         doAnswer(call -> cdp(call.getArgument(0)).connect(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)))
             .when(connector).connect(any(), anyString(), any(), any());
         saved = new SavedLogins(new SavedLoginProperties(true), cipher, rows, sites, clock, new TransactionTemplate(transactions),
-            workLogs, browsers, runtime, loginHold, new BrowserSiteCookies(connector),
-            new SavedLoginCookieFailure(userId -> browserService.stop(userId)));
+            workLogs, browsers, loginHold, new BrowserSiteCookies(connector, runtime, loginHold, userId -> browserService.stop(userId)));
         browserService = UserBrowserServiceTestFactory.create(browsers, runtime, mock(BrowserProfileStore.class), endpoint -> true,
             properties, clock, mock(BrowserScreens.class), humans, loginHold, saved);
         browserService.create(owner);

@@ -3,7 +3,6 @@ package com.bifos.assistant.browser.login.application;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
@@ -77,10 +76,8 @@ public class SavedLogins implements BrowserStartupCookies {
     private final TransactionTemplate transactions;
     private final SavedLoginWorkLogs workLogs;
     private final UserBrowserRepository browsers;
-    private final BrowserRuntime runtime;
     private final BrowserLoginHold loginHold;
     private final BrowserSiteCookies cookies;
-    private final SavedLoginCookieFailure failures;
 
 
     /** 저장과 다시 로그인을 할 수 있는가. 설정 값이 켜져 있고 KEK 를 쓸 수 있어야 한다(스펙 DECISION24). */
@@ -322,24 +319,20 @@ public class SavedLogins implements BrowserStartupCookies {
             }
         });
         if (saved.cookieClearPending()) {
-            browser.filter(row -> row.status() == UserBrowserStatus.RUNNING).ifPresent(row -> clearRunningCookies(row, saved.site()));
-        }
-    }
-
-
-    private void clearRunningCookies(UserBrowser browser, String site) {
-        try {
-            clearCookies(browser.userId(), runtime.cdpAddress(browser.containerId()).orElseThrow(), site);
-        } catch (RuntimeException ex) {
-            loginHold.closeRelays(browser.id());
-            throw failures.pending(browser.userId(), ex);
+            browser.filter(row -> row.status() == UserBrowserStatus.RUNNING).ifPresent(row -> {
+                cookies.clearRunning(row, saved.site());
+                markCookiesCleared(userId, saved.site());
+            });
         }
     }
 
 
     @Override
     public void clearPending(Long userId, URI endpoint) {
-        repository.findByUserIdAndCookieClearPendingTrue(userId).forEach(row -> clearCookies(userId, endpoint, row.site()));
+        for (BrowserSavedLogin row : repository.findByUserIdAndCookieClearPendingTrue(userId)) {
+            cookies.clear(endpoint, row.site());
+            markCookiesCleared(userId, row.site());
+        }
     }
 
 
@@ -349,8 +342,7 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    private void clearCookies(Long userId, URI endpoint, String site) {
-        cookies.clear(endpoint, site);
+    private void markCookiesCleared(Long userId, String site) {
         change(userId, site, row -> row.changeCookieClearPending(false));
     }
 
