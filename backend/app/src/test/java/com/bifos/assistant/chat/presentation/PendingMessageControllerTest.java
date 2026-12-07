@@ -1,5 +1,9 @@
 package com.bifos.assistant.chat.presentation;
 
+import java.time.Instant;
+import com.bifos.assistant.testsupport.MidTurnTestUsersList;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.chat.nextturn.presentation.PendingMessageController;
@@ -84,6 +88,9 @@ class PendingMessageControllerTest {
 
     @Autowired
     AppUserRepository users;
+
+    @Autowired
+    MidTurnTestUsersList midTurnUsers;
 
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private final JsonMapper json = JsonMapper.builder().build();
@@ -237,6 +244,64 @@ class PendingMessageControllerTest {
 
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(bodyOf(response).path("code").asString()).isEqualTo("PENDING_MESSAGE_NOT_FOUND");
+    }
+
+
+    private Long seed(String text, PendingJudgment judgment) {
+        PendingMessages changed = pendingRows.change(conversation.id(), queue -> {
+            PendingMessages appended = queue.append(text, Instant.now());
+            return judgment == null ? appended : appended.withJudgment(appended.items().getLast().id(), judgment, 1L, null);
+        });
+        return changed.items().getLast().id();
+    }
+
+
+    private MockHttpServletResponse steerNow(UUID conversationId, Long pendingId) throws Exception {
+        return mvc.perform(post(path() + "/{pendingId}/steer", conversationId, pendingId)).andReturn().getResponse();
+    }
+
+
+    @Test
+    @DisplayName("지금 반영은 남의 대화면 404, 기능이 꺼졌으면 400, 없는 글이면 404 PENDING_MESSAGE_NOT_FOUND 다")
+    void steerNowRejectsOthersDisabledAndMissing() throws Exception {
+        Long later = seed("나중 글", PendingJudgment.LATER);
+        assertThat(bodyOf(steerNow(conversation.publicId(), later)).path("code").asString()).as("기능이 꺼진 사용자").isEqualTo("VALIDATION_FAILED");
+
+        midTurnUsers.enable(dad.id());
+        MockHttpServletResponse missing = steerNow(conversation.publicId(), Long.MAX_VALUE);
+        assertThat(missing.getStatus()).isEqualTo(404);
+        assertThat(bodyOf(missing).path("code").asString()).isEqualTo("PENDING_MESSAGE_NOT_FOUND");
+
+        UUID dadsConversation = conversation.publicId();
+        signedIn("pending-stranger-" + UUID.randomUUID());
+        assertThat(steerNow(dadsConversation, later).getStatus()).isEqualTo(404);
+    }
+
+
+    @Test
+    @DisplayName("지금 반영은 나중에가 아닌 글이면 400, 다른 글이 판단 중이면 409 CONVERSATION_BUSY 다")
+    void steerNowRejectsNotLaterAndBusy() throws Exception {
+        midTurnUsers.enable(dad.id());
+        Long plain = seed("보통 글", null);
+        assertThat(bodyOf(steerNow(conversation.publicId(), plain)).path("code").asString()).isEqualTo("VALIDATION_FAILED");
+
+        Long later = seed("나중 글", PendingJudgment.LATER);
+        seed("판단 중 글", PendingJudgment.JUDGING);
+        assertThat(bodyOf(steerNow(conversation.publicId(), later)).path("code").asString()).isEqualTo("CONVERSATION_BUSY");
+    }
+
+
+    @Test
+    @DisplayName("넣을 답이 돌지 않으면 지금 반영은 바꾸지 않고 줄을 200 으로 돌려주며 그 글은 다음 차례로 간다")
+    void steerNowWithoutRunningAnswerKeepsLater() throws Exception {
+        midTurnUsers.enable(dad.id());
+        Long later = seed("나중 글", PendingJudgment.LATER);
+
+        MockHttpServletResponse response = steerNow(conversation.publicId(), later);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(bodyOf(response).path("items").get(0).path("judgment").asString()).isEqualTo("LATER");
+        assertThat(pendingRows.read(conversation.id()).items().getFirst().judgment()).isEqualTo(PendingJudgment.LATER);
     }
 
 

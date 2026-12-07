@@ -1,10 +1,16 @@
 package com.bifos.assistant.chat;
 
+import java.util.Optional;
+import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
+import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
+import com.bifos.assistant.chat.nextturn.application.MidTurnJudgeService;
+import com.bifos.assistant.testsupport.MidTurnTestUsersList;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
-import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -24,7 +30,6 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.nextturn.application.SteerService;
-import com.bifos.assistant.chat.nextturn.config.SteerProperties;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
@@ -69,6 +74,18 @@ import org.springframework.jdbc.core.JdbcTemplate;
  */
 @BackendIntegrationTest
 class SteerServiceTest {
+
+    @Autowired
+    private MidTurnTestUsersList midTurnUsers;
+
+    @Autowired
+    private MidTurnJudgeService judges;
+
+    @Autowired
+    private HermesDashboardClient dashboard;
+
+    @Autowired
+    private SteerService steerService;
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
 
@@ -155,6 +172,8 @@ class SteerServiceTest {
         users.deleteAll();
 
         dad = signedUp("dad@example.com", "dad");
+        midTurnUsers.enable(dad.id());
+        when(dashboard.judgeReadiness(StubHermesRunsClient.JUDGE_PROFILE)).thenReturn(Optional.of(true));
         Agent chief = primaries.make(dad, agents.save(agent("dad", "비서", dad.id())));
         conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", chief.id(), Instant.now()));
         stub().willReturn(result("run", "답"));
@@ -185,6 +204,8 @@ class SteerServiceTest {
 
         pending.enqueue(dad, conversation.id(), "2만원 이하로", true);
 
+        awaitJudged();
+
         assertThat(stub().steered()).extracting(StubHermesRunsClient.SteerRequest::text).containsExactly("2만원 이하로");
         assertThat(stub().steered().getFirst().runId()).isEqualTo("run");
         assertThat(pendingRows.read(conversation.id()).isEmpty()).isTrue();
@@ -211,6 +232,8 @@ class SteerServiceTest {
 
         pending.enqueue(dad, conversation.id(), "창가로", true);
 
+        awaitJudged();
+
         PendingMessages queue = pendingRows.read(conversation.id());
         assertThat(queue.items()).extracting(PendingMessage::content).containsExactly("창가로");
         assertThat(queue.blockedBySteering()).isFalse();
@@ -230,6 +253,8 @@ class SteerServiceTest {
         Thread running = startRunningTurn("질문");
 
         pending.enqueue(dad, conversation.id(), "그거 말고 위 것", true);
+
+        awaitJudged();
 
         ChatMessage bubble = steerBubbles().getFirst();
         assertThat(bubble.steerState()).isEqualTo(SteerState.UNCONFIRMED);
@@ -256,6 +281,7 @@ class SteerServiceTest {
 
         try {
             pending.enqueue(dad, conversation.id(), "저장 실패할 글", true);
+            awaitJudged();
         } catch (RuntimeException ignored) {
             // 깨진 대기 줄을 응답으로 읽다 실패한다. 단언은 아래에서 한다.
         }
@@ -274,39 +300,57 @@ class SteerServiceTest {
 
 
     @Test
-    @DisplayName("대기 줄에 글이 있으면 새 글은 끼우지 않고 뒤에 더한다")
-    void doesNotSteerWhenQueueIsNotEmpty() throws InterruptedException {
+    @DisplayName("대기 줄에 앞 글이 있어도 새 글을 판단해 방향 바꾸기면 도는 답에 넣고 앞 글은 대기 줄에 남는다")
+    void judgesNewTextEvenWhenQueueHasItems() throws InterruptedException {
         Thread running = startRunningTurn("질문");
 
         pending.enqueue(dad, conversation.id(), "앞 글", false);
         pending.enqueue(dad, conversation.id(), "뒤 글", true);
+        awaitJudged();
 
-        assertThat(stub().steered()).isEmpty();
-        assertThat(pendingRows.read(conversation.id()).items()).extracting(PendingMessage::content)
-            .containsExactly("앞 글", "뒤 글");
+        assertThat(stub().steered()).extracting(StubHermesRunsClient.SteerRequest::text).containsExactly("뒤 글");
+        assertThat(stub().judged().getFirst().input()).as("판단 입력에 앞 대기 글이 든다").contains("앞 글");
+        assertThat(pendingRows.read(conversation.id()).items()).extracting(PendingMessage::content).containsExactly("앞 글");
         finish(running);
     }
 
 
     @Test
-    @DisplayName("두 창이 잇달아 끼우면 첫 글이 답을 기다리는 동안 둘째 글은 대기 칸에 들어가 순서대로 간다")
-    void secondWindowQueuesWhileFirstIsSteering() throws InterruptedException {
+    @DisplayName("앞 대기 글을 고치는 말이라 새 요청으로 판단하면 넣지 않고 앞 글 뒤에 나중에로 둔다")
+    void newRequestStaysBehindQueuedText() throws InterruptedException {
+        Thread running = startRunningTurn("질문");
+        stub().willJudge("{\"intent\":\"new\",\"ambiguous\":false,\"stop\":null,\"followUp\":false}");
+
+        pending.enqueue(dad, conversation.id(), "앞 글", false);
+        pending.enqueue(dad, conversation.id(), "앞 글은 빼고", true);
+        awaitJudged();
+
+        assertThat(stub().steered()).isEmpty();
+        assertThat(pendingRows.read(conversation.id()).items()).extracting(PendingMessage::content, PendingMessage::judgment)
+            .containsExactly(tuple("앞 글", null), tuple("앞 글은 빼고", PendingJudgment.LATER));
+        finish(running);
+    }
+
+
+    @Test
+    @DisplayName("두 창이 잇달아 보내면 받은 순서대로 하나씩 판단해 차례로 도는 답에 넣는다")
+    void judgesTwoWindowsInOrder() throws InterruptedException {
         Thread running = startRunningTurn("질문");
         stub().beforeSteer(() -> {
             stub().beforeSteer(() -> {
             });
+            // 첫 글을 넣는 사이 들어온 둘째 글은 판단 차례를 기다린다
             pending.enqueue(dad, conversation.id(), "둘째 창 글", true);
         });
 
         pending.enqueue(dad, conversation.id(), "첫째 창 글", true);
+        awaitUntil("두 글의 판단", () -> stub().steered().size() == 2);
+        awaitJudged();
 
-        assertThat(stub().steered()).extracting(StubHermesRunsClient.SteerRequest::text).containsExactly("첫째 창 글");
-        assertThat(steerBubbles()).extracting(ChatMessage::content).containsExactly("첫째 창 글");
-        assertThat(pendingRows.read(conversation.id()).items()).extracting(PendingMessage::content)
-            .containsExactly("둘째 창 글");
+        assertThat(stub().steered()).extracting(StubHermesRunsClient.SteerRequest::text).containsExactly("첫째 창 글", "둘째 창 글");
+        assertThat(stub().judged()).hasSize(2);
+        assertThat(stub().judged().get(1).input()).as("뒤 글의 판단 입력에 앞 글과 그 결과가 든다").contains("첫째 창 글", "DELIVERED");
         finish(running);
-        awaitUntil("둘째 글의 다음 turn", () -> stub().received().size() == 2);
-        assertThat(stub().received().get(1).input()).endsWith("둘째 창 글");
     }
 
 
@@ -320,6 +364,8 @@ class SteerServiceTest {
         pending.cancel(dad, conversation.id(), pendingRows.read(conversation.id()).items().getFirst().id());
 
         pending.enqueue(dad, conversation.id(), "/summary 이 대화", true);
+
+        awaitJudged();
         assertThat(stub().steered()).isEmpty();
         finish(running);
     }
@@ -333,6 +379,7 @@ class SteerServiceTest {
 
         turns.markIntent(handle, new TurnIntent.Scheduled("예약 작업"));
         pending.enqueue(dad, conversation.id(), "예약 중 글", true);
+        awaitJudged();
         assertThat(stub().steered()).isEmpty();
         pending.cancel(dad, conversation.id(), pendingRows.read(conversation.id()).items().getFirst().id());
 
@@ -341,6 +388,7 @@ class SteerServiceTest {
             handle.markSteerSettled();
         }
         pending.enqueue(dad, conversation.id(), "정리 뒤 글", true);
+        awaitJudged();
         assertThat(stub().steered()).isEmpty();
         finish(running);
     }
@@ -353,6 +401,8 @@ class SteerServiceTest {
         turns.markIntent(handle(), new TurnIntent.LoginContinuation(1L));
 
         pending.enqueue(dad, conversation.id(), "최근 3개월만", true);
+
+        awaitJudged();
 
         assertThat(stub().steered()).extracting(StubHermesRunsClient.SteerRequest::text).containsExactly("최근 3개월만");
         assertThat(steerBubbles()).singleElement().extracting(ChatMessage::steerState).isEqualTo(SteerState.DELIVERED);
@@ -368,10 +418,12 @@ class SteerServiceTest {
 
         turns.subagentStarted(handle);
         pending.enqueue(dad, conversation.id(), "첫 글", true);
+        awaitJudged();
         turns.subagentCompleted(handle);
         // 도는 루트 줄에 위임 키를 붙여 그 대화에 도는 맡긴 실행이 있는 것처럼 만든다.
         jdbc.update("UPDATE agent_execution SET delegation_key = 'k' WHERE id = ?", handle.getExecutionId());
         pending.enqueue(dad, conversation.id(), "둘째 글", true);
+        awaitJudged();
 
         assertThat(steerBubbles()).extracting(ChatMessage::steerChild)
             .containsExactly(SteerChild.SUBAGENT, SteerChild.DELEGATION);
@@ -399,11 +451,11 @@ class SteerServiceTest {
 
 
     @Test
-    @DisplayName("설정이 꺼져 있으면 끼울 수 없다고 본다")
+    @DisplayName("기능이 그 사용자에게 꺼져 있으면 끼울 수 없다고 본다")
     void disabledSettingNeverSteers() {
-        SteerService disabled = new SteerService(new SteerProperties(false), turns, TestAgentRuntimes.hermes(hermes), null, null);
+        midTurnUsers.clear();
 
-        assertThat(disabled.eligible(conversation, "글", true)).isFalse();
+        assertThat(steerService.judgeRoot(conversation, "글", true)).isEmpty();
     }
 
 
@@ -484,6 +536,13 @@ class SteerServiceTest {
 
     private void awaitIdle() {
         awaitUntil("turn 종료", () -> !turns.markOf(conversation.id()).running());
+    }
+
+
+    /** 판단은 요청 밖에서 돈다. 그 대화의 판단 스레드가 끝나고 판단 중 글이 남지 않을 때까지 기다린다. */
+    private void awaitJudged() {
+        awaitUntil("답 중 글 판단", () -> !judges.judging(conversation.id())
+            && pendingRows.read(conversation.id()).items().stream().noneMatch(item -> item.judgment() == PendingJudgment.JUDGING));
     }
 
 

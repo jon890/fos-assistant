@@ -125,6 +125,25 @@ export function acceptsSteer(input: string): boolean {
   return input === STEER_PROBE || input === STEER_UNREAD_PROBE;
 }
 
+/** 답 중 글 판정 전용 profile 이다. Control Plane 설정 `assistant.chat.mid-turn.judge-profile` 의 기본값과 같다. */
+export const JUDGE_PROFILE = "fos-mid-turn-judge";
+
+/**
+ * 판정 profile 실행의 답이다. 판단 입력의 마지막 「## 새 글」 끝에 붙은 검사 표식으로 정한다(답 중 글 판단 설계 「검증 전략」).
+ * 표식이 없으면 새 요청(`new`)이다. `[[judge:fail]]` 이면 판단 실행이 실패한다(undefined).
+ */
+export function judgeVerdictFor(input: string): string | undefined {
+  const at = input.lastIndexOf("## 새 글");
+  const text = (at < 0 ? input : input.slice(at)).trimEnd();
+  const verdict = (intent: string, stop: object | null, followUp: boolean) =>
+    JSON.stringify({ intent, ambiguous: false, stop, followUp });
+  if (text.endsWith("[[judge:fail]]")) return undefined;
+  if (text.endsWith("[[judge:steer]]")) return verdict("steer", null, false);
+  if (text.endsWith("[[judge:stop+]]")) return verdict("stop", { target: "answer" }, true);
+  if (text.endsWith("[[judge:stop]]")) return verdict("stop", { target: "answer" }, false);
+  return verdict("new", null, false);
+}
+
 /**
  * 허용된 플러그인 도구 호출의 완료 사건이 싣는 결과 미리보기다. 외부 서비스가 돌려준 글을 뜻하는 가짜 값이고, 실행 기록과 화면에는
  * 어디에도 남지 않아야 한다.
