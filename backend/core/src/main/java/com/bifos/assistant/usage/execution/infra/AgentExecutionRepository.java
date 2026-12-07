@@ -25,10 +25,6 @@ import org.springframework.data.repository.query.Param;
 
 public interface AgentExecutionRepository extends JpaRepository<AgentExecution, Long> {
 
-    /** 그 사용자의 가장 이른 실행 시작 시각이다. 실행이 없으면 null 이다. 색인 {@code ix_execution_user_started} 의 앞쪽만 읽는다. */
-    @Query("select min(e.startedAt) from AgentExecution e where e.userId = :userId")
-    Instant findFirstStartedAt(@Param("userId") Long userId);
-
 
     /** 엔티티 캐시를 거치지 않고 원본 조회 중 실행의 현재 상태를 확인한다. */
     boolean existsByIdAndStatus(Long id, ExecutionStatus status);

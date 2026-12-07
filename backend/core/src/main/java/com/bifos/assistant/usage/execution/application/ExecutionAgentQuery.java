@@ -2,6 +2,7 @@ package com.bifos.assistant.usage.execution.application;
 
 import com.bifos.assistant.usage.execution.domain.ExecutionAgentRef;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.UserFirstExecutions;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ExecutionAgentQuery {
 
     private final AgentExecutionRepository executions;
+    private final UserFirstExecutions firstStarts;
 
 
     /** 실행 번호별 에이전트 번호다. 행이 없거나 에이전트에 묶이지 않은 실행은 맵에 없다. */
@@ -47,7 +49,7 @@ public class ExecutionAgentQuery {
 
     /** 그 사용자의 가장 이른 실행 시작 시각이다. 실행이 없으면 비어 있다. 완료한 일이 더 거슬러 볼 기록이 있는지 본다. */
     public Optional<Instant> firstStartedAt(Long userId) {
-        return Optional.ofNullable(executions.findFirstStartedAt(userId));
+        return Optional.ofNullable(firstStarts.findFirstStartedAt(userId));
     }
 
 
