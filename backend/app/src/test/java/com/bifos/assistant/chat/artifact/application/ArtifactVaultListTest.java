@@ -29,9 +29,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -144,6 +147,23 @@ class ArtifactVaultListTest {
 
 
     @Test
+    @DisplayName("파일 탭은 옛 형식을 포함하고 사진을 빼며 검색어와 대화를 함께 적용한다")
+    void filtersFilesIncludingLegacy() throws Exception {
+        Long legacy = keep(budget, "report.txt", text("이전 파일"), null, null).item().id();
+        jdbc.update("update chat_artifact set path = ? where id = ?", "report.bin", legacy);
+        Long document = keep(budget, "report.md", text("보고서"), null, null).item().id();
+        Long table = keep(budget, "table.csv", text("종류,개수"), null, null).item().id();
+        Long photo = keep(budget, "report.png", png(), null, null).item().id();
+        Long otherConversation = keep(trip, "report.txt", text("다른 대화"), null, null).item().id();
+
+        assertThat(ids(list(dad, "kind=FILE"))).containsExactlyInAnyOrder(legacy, document, table, otherConversation);
+        assertThat(ids(list(dad, "kind=IMAGE"))).containsExactly(photo);
+        assertThat(ids(list(dad, "kind=FILE&q=report&conversation=" + budget.publicId())))
+            .containsExactly(document, legacy);
+    }
+
+
+    @Test
     @DisplayName("대화로 거르면 그 대화의 파일만 남고 지운 대화의 파일은 대화 칸이 비며 그 제목으로 찾지 못한다")
     void filtersByConversationAndShowsDeleted() throws Exception {
         Long inBudget = keep(budget, "a.txt", text("가"), null, null).item().id();
@@ -180,6 +200,98 @@ class ArtifactVaultListTest {
 
         vault.delete(dad.id(), kept.item().id());
         assertThat(list(dad, "").get("usedBytes").asLong()).isEqualTo(before);
+    }
+
+
+    @Test
+    @DisplayName("한꺼번에 지우면 내 파일만 사라지고 남의 번호와 없는 번호는 지운 것으로 응답한다")
+    void deletesOnlyOwnedFilesAndReportsUsage() throws Exception {
+        ArtifactKept first = keep(budget, "first.txt", text("처음"), null, null);
+        ArtifactKept second = keep(budget, "second.txt", text("둘째"), null, null);
+        ArtifactKept remaining = keep(trip, "remaining.txt", text("남겨 둔다"), null, null);
+        Conversation other = conversation(mom, "다른 사용자의 대화");
+        ArtifactKept foreign = keep(other, "foreign.txt", text("다른 사용자의 파일"), null, null);
+        List<Long> requested = List.of(first.item().id(), foreign.item().id(), Long.MAX_VALUE, second.item().id());
+
+        JsonNode result = bulkDelete(dad, requested);
+        JsonNode retried = bulkDelete(dad, requested);
+
+        assertThat(result).isEqualTo(retried);
+        assertThat(numbers(result.get("deleted"))).containsExactlyElementsOf(requested);
+        assertThat(numbers(result.get("failed"))).isEmpty();
+        assertThat(result.get("usedBytes").asLong()).isEqualTo(remaining.item().byteSize());
+        assertThat(result.get("quotaBytes")).isEqualTo(list(dad, "").get("quotaBytes"));
+        assertThat(result.get("full").asBoolean()).isFalse();
+        assertThat(ids(list(dad, ""))).containsExactly(remaining.item().id());
+        assertThat(get("/api/v1/artifact-vault/" + foreign.item().id() + "/content", mom).statusCode()).isEqualTo(200);
+    }
+
+
+    @Test
+    @DisplayName("번호 개수나 형식이 잘못되면 아무것도 지우지 않는다")
+    void rejectsInvalidBulkDeleteBeforeDeleting() throws Exception {
+        Long id = keep(budget, "own.txt", text("보호할 파일"), null, null).item().id();
+        List<Long> tooMany = new ArrayList<>();
+        tooMany.add(id);
+        LongStream.range(Long.MAX_VALUE - 100, Long.MAX_VALUE).boxed().forEach(tooMany::add);
+
+        assertInvalidBulkDelete(dad, json.writeValueAsString(Map.of("ids", List.of())));
+        assertInvalidBulkDelete(dad, json.writeValueAsString(Map.of("ids", tooMany)));
+        assertInvalidBulkDelete(dad, "{\"ids\":[" + id + ",null]}");
+        assertInvalidBulkDelete(dad, "{\"ids\":[" + id + ".1]}");
+        assertInvalidBulkDelete(dad, "{\"ids\":[\"" + id + "\"]}");
+        assertThat(ids(list(dad, ""))).containsExactly(id);
+    }
+
+
+    @Test
+    @DisplayName("번호를 1000개 보내도 서로 다른 번호가 100개면 한 번씩 처리한다")
+    void countsDistinctBulkDeleteIds() throws Exception {
+        Long id = keep(budget, "own.txt", text("지울 파일"), null, null).item().id();
+        List<Long> distinct = new ArrayList<>();
+        distinct.add(id);
+        LongStream.range(Long.MAX_VALUE - 99, Long.MAX_VALUE).boxed().forEach(distinct::add);
+        List<Long> requested = new ArrayList<>(distinct);
+        requested.addAll(Collections.nCopies(900, id));
+
+        JsonNode result = bulkDelete(dad, requested);
+
+        assertThat(numbers(result.get("deleted"))).containsExactlyElementsOf(distinct);
+        assertThat(numbers(result.get("failed"))).isEmpty();
+        assertThat(ids(list(dad, ""))).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("같은 번호만 담아도 배열이 1000개를 넘으면 파일을 지우지 않는다")
+    void rejectsOversizedBulkDeleteArray() throws Exception {
+        Long id = keep(budget, "own.txt", text("남길 파일"), null, null).item().id();
+        List<Long> requested = Collections.nCopies(1001, id);
+
+        assertInvalidBulkDelete(dad, json.writeValueAsString(Map.of("ids", requested)));
+        assertThat(ids(list(dad, ""))).containsExactly(id);
+    }
+
+
+    @Test
+    @DisplayName("중간 파일을 지울 때 DB 오류가 나도 앞뒤 파일은 지워지고 실패한 파일의 용량만 남는다")
+    void continuesAfterOneDeleteFails() throws Exception {
+        Long first = keep(budget, "first.txt", text("처음"), null, null).item().id();
+        ArtifactKept blocked = keep(budget, "blocked.txt", text("실패할 파일"), null, null);
+        Long last = keep(budget, "last.txt", text("마지막"), null, null).item().id();
+        Long blockedId = blocked.item().id();
+        jdbc.execute("alter table chat_artifact add constraint bulk_delete_failure check (id <> "
+            + blockedId + " or deleted_at is null)");
+        try {
+            JsonNode result = bulkDelete(dad, List.of(first, blockedId, last));
+
+            assertThat(numbers(result.get("deleted"))).containsExactly(first, last);
+            assertThat(numbers(result.get("failed"))).containsExactly(blockedId);
+            assertThat(result.get("usedBytes").asLong()).isEqualTo(blocked.item().byteSize());
+            assertThat(ids(list(dad, ""))).containsExactly(blockedId);
+        } finally {
+            jdbc.execute("alter table chat_artifact drop constraint bulk_delete_failure");
+        }
     }
 
 
@@ -264,6 +376,27 @@ class ArtifactVaultListTest {
     }
 
 
+    private static List<Long> numbers(JsonNode array) {
+        List<Long> result = new ArrayList<>();
+        array.forEach(number -> result.add(number.asLong()));
+        return result;
+    }
+
+
+    private JsonNode bulkDelete(AppUser sender, List<Long> ids) throws Exception {
+        HttpResponse<byte[]> response = postBulkDelete(sender, json.writeValueAsString(Map.of("ids", ids)));
+        assertThat(response.statusCode()).isEqualTo(200);
+        return json.readTree(response.body());
+    }
+
+
+    private void assertInvalidBulkDelete(AppUser sender, String body) throws Exception {
+        HttpResponse<byte[]> response = postBulkDelete(sender, body);
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(json.readTree(response.body()).get("code").asString()).isEqualTo("VALIDATION_FAILED");
+    }
+
+
     private Conversation conversation(AppUser owner, String title) {
         Conversation saved = conversations.save(Conversation.startedBy(owner.id(), title, null, NOW));
         made.add(saved.id());
@@ -301,6 +434,16 @@ class ArtifactVaultListTest {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Authorization", "Bearer " + jwt(sender))
             .GET()
+            .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+
+    private HttpResponse<byte[]> postBulkDelete(AppUser sender, String body) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/artifact-vault/bulk-delete"))
+            .header("Authorization", "Bearer " + jwt(sender))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
             .build();
         return client.send(request, HttpResponse.BodyHandlers.ofByteArray());
     }
