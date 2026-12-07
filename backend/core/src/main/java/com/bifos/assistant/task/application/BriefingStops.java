@@ -10,19 +10,21 @@ import com.bifos.assistant.chat.reply.domain.AnswerBlocks;
 import com.bifos.assistant.chat.turn.application.OwnConversations;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
-import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
-import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
 import com.bifos.assistant.connector.handoff.domain.TaskActionRow;
 import com.bifos.assistant.orchestration.application.dto.AskClosedReason;
 import com.bifos.assistant.orchestration.application.dto.AskState;
-import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.task.application.BriefingStopTypes.Card;
+import com.bifos.assistant.task.application.BriefingStopTypes.Found;
+import com.bifos.assistant.task.application.BriefingStopTypes.Picked;
+import com.bifos.assistant.task.application.BriefingStopTypes.Verdict;
+import com.bifos.assistant.task.application.BriefingStopTypes.WorkRun;
 import com.bifos.assistant.task.application.dto.Revisit;
 import com.bifos.assistant.task.application.dto.RevisitState;
 import com.bifos.assistant.task.infra.BriefingStopQueries;
@@ -68,7 +70,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class BriefingStops {
 
     private static final int NAME_LIMIT = 30;
-    private static final int PLACE_LIMIT = 20;
     private static final Duration RECORDED_MARGIN = Duration.ofDays(1);
     private static final String ACTION = "action:";
 
@@ -118,82 +119,6 @@ public class BriefingStops {
         return Objects.requireNonNull(read.execute(status -> new Scan(owner, since).revisit(Set.copyOf(keys), conversationId)));
     }
 
-
-    /** 이름 후보에 쓰는 글의 첫 줄을 코드 포인트 수로 자른다. */
-    static String firstLine(String text, int limit) {
-        if (text == null || text.isBlank()) {
-            return null;
-        }
-        String line = text.strip().lines().findFirst().orElse("").strip();
-        return line.codePointCount(0, line.length()) <= limit ? line : line.substring(0, line.offsetByCodePoints(0, limit));
-    }
-
-
-    private static String questionPlace(List<AskContent.Question> questions) {
-        if (questions.isEmpty()) {
-            return "";
-        }
-        AskContent.Question first = questions.getFirst();
-        return first.header() != null && !first.header().isBlank() ? first.header() : firstLine(first.text(), PLACE_LIMIT);
-    }
-
-
-    /**
-     * 카드 하나다.
-     *
-     * @param work 일 열쇠
-     * @param name 일 카드의 큰 작업 이름(없으면 첫 하위 작업 이름)이나 맡긴 일의 작업 이름. 없으면 null
-     */
-    private record Card(String work, TaskCardState state, String name, List<AgentExecution> members) {
-
-        static Card of(TaskCardBundle bundle) {
-            TaskCardView view = bundle.view();
-            String work = view.answerExecutionId() != null ? "answer:" + view.answerExecutionId()
-                : view.taskId() != null ? "task:" + view.taskId() : "work:" + view.workId();
-            String name = view.taskId() == null && view.workId() != null
-                ? Optional.ofNullable(view.workTitle()).filter(title -> !title.isBlank())
-                    .or(() -> view.subtasks().stream().map(SubtaskLineView::name).filter(Objects::nonNull).findFirst())
-                    .orElse(null)
-                : view.title();
-            return new Card(work, view.state(), name, bundle.members());
-        }
-    }
-
-    /**
-     * 멈춤 하나다.
-     *
-     * @param roots 이 멈춤을 낸 실행 트리의 루트. 결과를 전한 답이면 원래 루트도 든다
-     * @param nameRoot 이름 후보로 질문을 읽을 루트
-     * @param actionId 승인과 넘기기 줄의 공개 번호. 멈춘 자리를 트랜잭션 밖에서 읽는다
-     * @param place 선택 카드와 질문의 멈춘 자리
-     * @param expiredAt 만료 승인이 만료된 시각
-     * @param askIndex 선택 카드의 답하지 않은 첫 카드 순번. 선택 카드가 아니면 null
-     */
-    private record Found(String key, Instant at, Long conversationId, String work, Card card, Set<Long> roots, Long nameRoot, UUID actionId,
-        String place, Instant expiredAt, Integer askIndex) {
-
-        boolean ask() {
-            return askIndex != null;
-        }
-    }
-
-    private record Picked(Found lead, List<String> keys, String name, boolean defaultChat) {
-    }
-
-    /**
-     * 후보 하나를 넣었는지와 뺀 까닭이다. 로그에만 쓴다.
-     *
-     * @param result {@code KEPT}, 아니면 뺀 까닭의 분류(예: {@code HANDOFF_CLOSED_PLUGIN_SUCCEEDED}, {@code CONTINUED}, {@code WORK_FAILED})
-     */
-    private record Verdict(String key, String work, String result) {
-    }
-
-    /** 일의 마지막 실행 상태다. 실패했으면 그 일의 멈춤이 모두 풀리고, 아직 돌면 선택 카드가 풀린다. */
-    private enum WorkRun {
-        FAILED,
-        RUNNING,
-        IDLE
-    }
 
     /** 한 번 모으는 동안의 읽은 것이다. 트랜잭션 안에서만 쓴다. */
     private final class Scan {
@@ -357,7 +282,7 @@ public class BriefingStops {
                 for (WorkAskView ask : open) {
                     Long root = root(ask.askId());
                     found.add(new Found("question:" + ask.askId(), ask.askedAt(), conversation.id(), card.work(), card,
-                        root == null ? Set.of() : Set.of(root), root, null, questionPlace(ask.questions()), null, null));
+                        root == null ? Set.of() : Set.of(root), root, null, BriefingStopTypes.questionPlace(ask.questions()), null, null));
                 }
             }
         }
@@ -556,7 +481,7 @@ public class BriefingStops {
                 return Optional.empty();
             }
             String text = texts.ofMessages(root.conversationId(), List.of(root.questionMessageId())).get(root.questionMessageId());
-            return Optional.ofNullable(firstLine(text, NAME_LIMIT));
+            return Optional.ofNullable(BriefingStopTypes.firstLine(text, NAME_LIMIT));
         }
     }
 
