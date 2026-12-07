@@ -11,13 +11,34 @@ test("관리자가 공용 파일의 충돌을 확인한 뒤 저장하고 이전 
   await page.goto("/admin/quality");
   await (await openAdminMenu(page, testInfo)).getByRole("link", { name: "작업 지식", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/task-knowledge$/);
-  await page.getByRole("combobox", { name: "사이트", exact: true }).selectOption("naver-shopping");
-  await page.getByRole("combobox", { name: "파일", exact: true }).selectOption("references/access.md");
+  const tree = page.getByRole("tree", { name: "공용 파일" });
+  const site = tree.getByRole("treeitem", { name: /^네이버 쇼핑/ });
+  if ((await site.getAttribute("aria-expanded")) !== "true") await site.click();
+  await expect(site).toHaveAttribute("aria-expanded", "true");
+  const access = site.getByRole("treeitem", { name: /^access\.md/ });
+  const playbook = site.getByRole("treeitem", { name: /^PLAYBOOK\.md/ });
+  // 키보드로 PLAYBOOK.md 에서 아래로 내려가 references 폴더를 거쳐 access.md 를 고른다.
+  await playbook.click();
+  await expect(playbook).toHaveAttribute("aria-selected", "true");
+  await expect(site.getByRole("treeitem", { name: /^references/ })).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(access).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(access).toHaveAttribute("aria-selected", "true");
 
   const original = await (await page.request.get(FILE)).json();
   const main = await (await page.request.get(MAIN)).json();
   const editor = page.getByRole("textbox", { name: "Markdown 원문" });
   await expect(editor).toHaveValue(original.content);
+  // 저장하지 않은 편집이 있으면 다른 파일을 고를 수 없다.
+  await editor.fill(`${original.content}\n편집 중`);
+  await expect(playbook).toHaveAttribute("aria-disabled", "true");
+  // 막힌 항목을 눌러도 고른 파일이 바뀌지 않는지 보려고 강제로 누른다.
+  await playbook.click({ force: true });
+  await expect(access).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "편집 취소" }).click();
+  await expect(playbook).not.toHaveAttribute("aria-disabled", "true");
   const other = `${original.content}\n다른 관리자가 접근 절차를 확인했다.\n`;
   const draft = `${original.content}\n화면을 다시 열어 접근 절차를 확인한다.\n`;
   try {
