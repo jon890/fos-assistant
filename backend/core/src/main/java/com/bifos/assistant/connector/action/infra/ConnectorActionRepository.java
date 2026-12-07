@@ -346,22 +346,6 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
 
     /**
-     * 기다림이 이어 가지 않고 끝난 {@code failed} 줄({@code errorCode} 가 {@code code})에 열린 채 남은 넘기기를 {@code outcome} 으로 닫는다. {@code kept} 단계의
-     * 넘기기는 다른 경로가 닫으므로 건드리지 않는다. 기동 뒤 한 번 부른다.
-     *
-     * @return 닫은 줄 수
-     */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("""
-            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome
-            where a.status = :failed and a.errorCode = :code
-              and a.handoff.need is not null and a.handoff.need <> :kept and a.handoff.closedAt is null
-            """)
-    int closeEndedWaitHandoffs(@Param("failed") ActionStatus failed, @Param("code") String code, @Param("kept") HandoffNeed kept,
-        @Param("outcome") HandoffOutcome outcome, @Param("now") Instant now);
-
-
-    /**
      * 결과를 다시 자동 turn 으로 전하게 전한 표시를 비운다. 다시 로그인하는 동안 기다림을 전하지 않으려고 둔 표시를 카드로 넘기거나 기다림을 끝낼 때 쓴다
      * (docs/features/browser/in-chat-login/design.md 의 「PR3 승인한 주문서 채우기」). 부르는 쪽의 트랜잭션 안에서 엔티티를 바꾼 뒤에 부른다.
      */

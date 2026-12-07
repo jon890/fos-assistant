@@ -4,8 +4,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -33,12 +31,5 @@ public class ConnectorActionExpirer {
         resumes.endStale(now);
         actions.revokeClosedGrants(now);
         actions.revokeClosedConversationGrants(now);
-    }
-
-
-    /** 기동 뒤 한 번, 기다림이 끝났는데 열린 채 남은 넘기기를 닫는다. 끝낸 기다림은 끝낼 때 닫으므로 그 전에 끝난 줄만 남는다. */
-    @EventListener(ApplicationReadyEvent.class)
-    public void afterStart() {
-        resumes.closeLeftEndedHandoffs(Instant.now(clock));
     }
 }

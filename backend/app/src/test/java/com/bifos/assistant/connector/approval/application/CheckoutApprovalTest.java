@@ -34,6 +34,7 @@ import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutio
 import com.bifos.assistant.connector.approval.application.dto.ReloggedResume;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
+import com.bifos.assistant.connector.handoff.application.EndedWaitHandoffSweep;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
@@ -104,6 +105,9 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     TrackingBackgroundTasks tasks;
     @Autowired
     ConnectorHandoffRepository handoffRows;
+    @Autowired
+    EndedWaitHandoffSweep endedSweep;
+
     JsonNode base;
     long expected;
     /** 채우기 대역이 할 일이다. 실행 원문을 받아 결과를 돌려준다. */
@@ -929,8 +933,8 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
             action(login).id());
         assertThat(onlyHandoff(lastAnswer).need()).isEqualTo(HandoffNeed.UNEXPECTED_PAGE);
 
-        assertThat(resumes.closeLeftEndedHandoffs(clock.instant())).isEqualTo(1);
-        assertThat(resumes.closeLeftEndedHandoffs(clock.instant())).isZero();
+        assertThat(endedSweep.close()).isEqualTo(1);
+        assertThat(endedSweep.close()).isZero();
 
         assertThat(action(lastAnswer).handoff().outcome()).isEqualTo(HandoffOutcome.UNAVAILABLE);
         assertThat(action(login).handoff().need()).isEqualTo(HandoffNeed.LOGIN);

@@ -448,25 +448,12 @@ public class ConnectorApprovalResume implements ApprovalResumes {
 
     /**
      * 끝낸 기다림의 열린 넘기기를 닫는다. 이어 갈 승인이 없어 카드가 열린 채 대화에 남지 않게 한다. {@code LOGIN} 넘기기는 다시 로그인과 기동 점검이 끝낸 결과를
-     * 다시 전하며 닫으므로({@link com.bifos.assistant.connector.handoff.application.ConnectorHandoffs#redeliverEnded}) 여기서 닫지 않는다.
+     * 다시 전하며 닫으므로 여기서 닫지 않는다.
      */
     private static void closeEndedHandoff(ConnectorAction action, Instant now) {
         if (action.handoff() != null && action.handoff().need() != HandoffNeed.LOGIN) {
             action.handoff().closeEnded(now);
         }
-    }
-
-
-    /**
-     * 이 수정 전에 기다림이 끝나 열린 채 남은 넘기기를 닫는다({@code LOGIN} 은 빼고 {@link #closeEndedHandoff} 와 같은 까닭이다). 기동 뒤 한 번 돈다.
-     *
-     * @return 닫은 줄 수
-     */
-    public int closeLeftEndedHandoffs(Instant now) {
-        Integer closed = new TransactionTemplate(transactionManager)
-            .execute(status -> actions.closeEndedWaitHandoffs(ActionStatus.FAILED,
-                ConnectorCheckoutOutcome.RESUME_ENDED, HandoffNeed.LOGIN, HandoffOutcome.UNAVAILABLE, now));
-        return closed == null ? 0 : closed;
     }
 
 
