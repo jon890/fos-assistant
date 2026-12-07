@@ -20,31 +20,11 @@ export function NoAnswerRow({ onRetry }: { onRetry?(): void }) {
   );
 }
 
-/** 목록 끝의 턴 오류 줄이다. 답 없음 줄이 다시 시도를 보이면 여기서는 보이지 않는다 */
-export function TurnErrorRow({
-  message,
-  onRetry,
-}: {
-  message: string;
-  onRetry?(): void;
-}) {
+/** 목록 끝의 턴 오류 줄이다. 다시 돌릴 수 있는 답 없는 질문이면 그 질문 아래의 답 없음 줄이 「다시 시도」 를 보인다 */
+export function TurnErrorRow({ message }: { message: string }) {
   return (
     <li data-testid="turn-error" className="animate-fade-in">
-      <Notice variant="error">
-        {message}
-        {onRetry ? (
-          <Button
-            type="button"
-            variant="link"
-            size="xs"
-            data-testid="turn-error-retry"
-            onClick={onRetry}
-            className="ml-2"
-          >
-            다시 시도
-          </Button>
-        ) : null}
-      </Notice>
+      <Notice variant="error">{message}</Notice>
     </li>
   );
 }
