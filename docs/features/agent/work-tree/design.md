@@ -58,7 +58,7 @@ flowchart LR
 | `chat.conversation`, `chat.reply` | (PR1) 기본 대화의 열린 선택 카드는 지금 `chat.reply.application.OpenAsks` 를 쓴다(아래 "답의 선택 카드"). 링크 읽기에 쓰는 답 본문 조회는 지금 `AnswerTexts` 다 |
 | `chat.artifact` | (PR1) 메시지 번호 목록으로 결과물 행(경로, 종류, 제목, 지운 여부)을 읽는 조회(넣은 파일은 지금 `ArtifactPutFiles.byMessage`)와, 결과물 하나의 글을 상한까지 읽는 조회. 제목은 `artifact_write` 가 받아 `vault_meta` 에 암호화해 둔 것을 주인의 데이터 key 로 풀고, 없으면 경로의 파일 이름이다 |
 | `chat.turn` | (PR1) 포트 `OpenWorkSection` 을 두고 `ChatTurnLifecycle.turnInstructions` 가 비서의 루트 turn(아래 "매 실행 구역")에서 부른다 |
-| `mcp` | (PR1) `McpWorkTreeTools` 와 포트 `WorkTreeReads`, `McpController` 의 등록과 살펴보기 트리 허용 목록. `mcp.application` 이 클래스 수 상한([rule-75](../../../code-rules/rule-75.md))에 닿아 있어 도구는 하위 패키지 `mcp.worktree.application` 에 둔다 |
+| `mcp` | (PR1) `McpWorkTreeTools` 와 포트 `WorkTreeReads`, `McpController` 의 등록과 살펴보기 트리 허용 목록. `mcp.application` 이 클래스 수 상한([rule-75](../../../code-rules/rule-75.md))에 닿아 있어 도구는 하위 패키지 `mcp.worktree.application` 에 둔다. 개정(2026-12-08, 구현): 처음에는 `mcp.application` 에 두기로 했다 |
 | 웹(PR1 의 작은 연결) | (PR1) 작업 과정 블록의 도구 문장(`tool-label.ts`, `tool-kind.ts`)에 새 도구 둘, 완료한 일의 확인한 결과 모름 줄에서 확인 안내 빼기. 서버 PR 에 붙이는 작은 연결이다 |
 | `quality` | (PR1) 기능 묶음 `work-tree.json` |
 | 웹 | (PR2) `/todo` 보드, 서버 라우트 `web/src/app/api/work-tree/route.ts`, 완료 열의 "이전 7일 더 보기", 메뉴 점 provider(`TodoDotProvider`)에 열린 할 일 수 알리기 |
@@ -213,7 +213,7 @@ PR1 전에 닫힌 `not_executable` 줄은 셋을 나누지 못해 다시 시도�
 
 **기다리는 카드 종류의 화면 이름**(스펙 REQ5 가 넘긴 것)은 승인 "승인할 일", 선택 카드 "답할 질문", 넘기기는 `LOGIN` 이면 "로그인할 일", `CONNECTION` 이면 "연결할 일", 그 밖은 "내 브라우저에서 할 일" 이다. 진행 중 승인은 "승인한 일" 이다. 맡긴 일과 할 일은 완료한 일과 같은 "맡긴 일", "할 일" 이다.
 
-모델 글은 `worktree.domain.WorkTreeLine` 이 만든다(`orchestration` 의 `WorkLine` 과 이름이 겹치지 않게 했다). 예시다.
+모델 글은 `worktree.domain.WorkTreeLine` 이 만든다. 개정(2026-12-08, 구현): 처음 이름은 `WorkLine` 이었으나 `orchestration` 의 같은 이름과 겹쳐 바꿨다. 예시다.
 
 ```text
 - [대기] 병원 예약하기(할 일, 기한 12월 9일) key=follow-up:3f2a…
@@ -314,11 +314,11 @@ Control Plane MCP 에 둘을 더한다. 요청자는 MCP 요청자 판정(`McpCa
 | 도구 | 인자 | 결과 |
 | --- | --- | --- |
 | `work_tree_list` | `column`(`waiting`, `running`, `finished`, 선택), `query`(제목에 든 글, 공백과 대소문자 무시, 선택), `from`, `to`(`YYYY-MM-DD`, 완료 작업의 범위, 선택. 기본은 오늘까지 14일, 한 번에 31일까지) | 작업마다 `key`, `column`, `kind`, `title`, 지금 단계 모델 글, 상태(완료), 바뀐 날이나 끝난 날. 최근 것부터 30개와 넘친 수 |
-| `work_tree_read` | `key`, `day`(선택, 완료 작업의 끝난 날 `YYYY-MM-DD`), `link`(선택) | `link` 가 없으면 그 작업의 단계 목록, 결과 한 줄(완료한 일의 `FirstSentence`), 링크 목록(`answer:<메시지 번호>` 결과 답, `file:<결과물 번호>` 결과물 파일)이다. `link` 를 주면 그 답 본문이나 결과물의 글을 앞에서부터 4,000자까지 준다 |
+| `work_tree_read` | `key`, `day`(선택, 완료 작업의 끝난 날 `YYYY-MM-DD`), `link`(선택) | `link` 가 없으면 그 작업의 단계 목록, 결과 한 줄(완료한 일의 `FirstSentence`), 링크 목록(`answer:<메시지 번호>` 결과 답, `file:<결과물 번호>` 결과물 파일)이다. `link` 를 주면 그 답 본문이나 결과물의 글을 앞에서부터 4,000자까지 준다. 개정(2026-12-08, 구현): 처음 설계는 인자가 `key`, `link` 이고 결과 답 링크가 `answer:<실행 번호>` 였다 |
 
 - 완료 작업은 `finishedwork` 의 범위 계산을 `from` 과 `to` 로 부른다. 14일과 31일은 "지난주" 를 덮으면서 질의 수를 묶어 두는 값이다
-- `work_tree_read` 는 대기와 진행 중을 다시 만들어 열쇠를 찾고, 없으면 완료한 일의 범위 계산에서 찾는다. 범위는 `day` 를 주면 그 하루, 없으면 오늘까지 31일이다. 열쇠만으로는 끝난 날을 모르고 원본마다 따로 찾는 입구를 두지 않으려는 것이다. 목록이 완료 작업마다 `day` 를 주므로 31일보다 오래된 일도 목록에서 찾은 뒤 읽을 수 있다. 남의 열쇠와 없는 열쇠는 같은 "찾지 못했다" 결과다
-- 결과 답 링크는 실행 번호가 아니라 결과를 전한 답의 메시지 번호다. 결과 도착 알림 줄로 전한 일은 결과 답이 그 뒤 첫 답이라 실행 번호로는 바로 가리키지 못하기 때문이다. 대기와 진행 중 작업은 결과가 없어 링크가 없다
+- 개정(2026-12-08, 구현): 처음 문장은 "열쇠의 원본 한 줄을 다시 읽어 같은 규칙으로 만든다" 였다. `work_tree_read` 는 대기와 진행 중을 다시 만들어 열쇠를 찾고, 없으면 완료한 일의 범위 계산에서 찾는다. 범위는 `day` 를 주면 그 하루, 없으면 오늘까지 31일이다. 열쇠만으로는 끝난 날을 모르고 원본마다 따로 찾는 입구를 두지 않으려는 것이다. 목록이 완료 작업마다 `day` 를 주므로 31일보다 오래된 일도 목록에서 찾은 뒤 읽을 수 있다. 남의 열쇠와 없는 열쇠는 같은 "찾지 못했다" 결과다
+- 개정(2026-12-08, 구현): 결과 답 링크는 실행 번호가 아니라 결과를 전한 답의 메시지 번호다. 결과 도착 알림 줄로 전한 일은 결과 답이 그 뒤 첫 답이라 실행 번호로는 바로 가리키지 못하기 때문이다. 대기와 진행 중 작업은 결과가 없어 링크가 없다
 - 링크 글은 답 본문(`AnswerTexts`)과 결과물 파일 글이다. HTML 결과물은 태그를 뺀 글이고 그림은 제목만 준다. 링크도 그 작업의 링크 목록에 있는 것만 받는다
 - **결과는 바깥 글로 다룬다.** 제목, 결과 한 줄, 링크 글은 외부 서비스의 글을 담을 수 있어 `ExternalData.wrap` 으로 감싼다([ADR-20261008 / read-data-flow](../../../adr/ADR-20261008-read-data-flow.md)). 두 도구를 출처 판정의 내부 도구 목록(`McpCaptureJudge.INTERNAL_TOOLS`)과 할 일 바로 만들기 판정의 내부 도구 목록(`McpFollowUpTools` 의 `INTERNAL_TOOLS`)에 넣지 않는다. 그래서 두 도구를 부른 대화는 바깥 글을 읽은 대화다. `agent_status` 와 같은 처리다
 - 먼저 살펴보기 트리도 받는다(`CHECK_TREE_TOOLS`). 읽기 도구라 화면이나 기록을 바꾸지 않는다
