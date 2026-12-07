@@ -33,7 +33,7 @@ public class V20261206142748__SeedBrowserPlaybook extends BaseJavaMigration {
     private static final String VERSION = "20261206142748";
     private static final String DIRECTORY = "/playbooks/";
     private static final String SEED = "browser-seed-" + VERSION;
-    private static final String CLEANUP = "browser-cleanup-" + VERSION;
+    private static final String CLEANUP_SUFFIX = "-cleanup-" + VERSION;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Pattern LIST_MARKER = Pattern.compile("^(?:[-*+]|[0-9]+\\.)\\s+");
     private static final String FILES = """
@@ -65,7 +65,7 @@ public class V20261206142748__SeedBrowserPlaybook extends BaseJavaMigration {
     public Integer getChecksum() {
         CRC32 crc = new CRC32();
         update(crc, SEED, Map.of(PlaybookFormat.COMMON, Map.of(PlaybookFormat.MAIN, seed())));
-        update(crc, CLEANUP, cleanups());
+        update(crc, CLEANUP_SUFFIX, cleanups());
         update(crc, "originals", V20261206142728__SeedServicePlaybooks.originals());
         return (int)crc.getValue();
     }
@@ -254,37 +254,36 @@ public class V20261206142748__SeedBrowserPlaybook extends BaseJavaMigration {
     /** 공통 요령의 첫 본문이다. */
     public static String seed() {
         Map<String, String> files = resources(SEED);
-        if (!files.keySet().equals(Set.of(PlaybookFormat.MAIN))) {
+        String main = SEED + "/" + PlaybookFormat.MAIN;
+        if (!files.keySet().equals(Set.of(main))) {
             throw new IllegalStateException("브라우저 공통 요령의 첫 본문이 하나여야 합니다");
         }
-        return files.get(PlaybookFormat.MAIN);
+        return files.get(main);
     }
 
 
-    /** 사이트 key 에서 파일 경로와 정리본으로의 표다. 이번 마이그레이션의 전용 폴더만 읽는다. */
+    /** 사이트 key 에서 파일 경로와 정리본으로의 표다. 이번 마이그레이션의 전용 폴더({@code <사이트 key>-cleanup-<버전>})만 읽는다. */
     public static Map<String, Map<String, String>> cleanups() {
         Map<String, Map<String, String>> sites = new TreeMap<>();
-        resources(CLEANUP).forEach((name, content) -> {
+        resources("*" + CLEANUP_SUFFIX).forEach((name, content) -> {
             String[] parts = name.split("/", 2);
-            if (parts.length != 2) {
-                throw new IllegalStateException("정리 파일은 사이트 폴더 아래에 둡니다: " + name);
-            }
-            sites.computeIfAbsent(parts[0], unused -> new TreeMap<>()).put(parts[1], content);
+            String site = parts[0].substring(0, parts[0].length() - CLEANUP_SUFFIX.length());
+            sites.computeIfAbsent(site, unused -> new TreeMap<>()).put(parts[1], content);
         });
         return sites;
     }
 
 
-    /** 그 폴더 아래 파일을 폴더 기준 경로로 읽는다. */
-    private static Map<String, String> resources(String folder) {
+    /** 그 폴더 무늬에 맞는 폴더 아래 파일을 {@code <폴더>/<경로>} 이름으로 읽는다. */
+    private static Map<String, String> resources(String folders) {
         Map<String, String> files = new TreeMap<>();
         var resolver = new PathMatchingResourcePatternResolver(V20261206142748__SeedBrowserPlaybook.class.getClassLoader());
         try {
-            for (var resource : resolver.getResources("classpath*:playbooks/" + folder + "/**/*.md")) {
+            for (var resource : resolver.getResources("classpath*:playbooks/" + folders + "/**/*.md")) {
                 String url = resource.getURL().toExternalForm();
-                String name = url.substring(url.lastIndexOf(DIRECTORY + folder + "/") + DIRECTORY.length() + folder.length() + 1);
+                String name = url.substring(url.lastIndexOf(DIRECTORY) + DIRECTORY.length());
                 if (files.putIfAbsent(name, resource.getContentAsString(StandardCharsets.UTF_8)) != null) {
-                    throw new IllegalStateException("같은 파일이 두 개 있습니다: " + folder + "/" + name);
+                    throw new IllegalStateException("같은 파일이 두 개 있습니다: " + name);
                 }
             }
         } catch (IOException e) {

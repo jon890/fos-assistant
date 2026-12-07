@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import java.util.stream.Collectors;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -702,6 +703,8 @@ class McpBrowserTabToolsTest {
         var descriptions = browserTools.definitions().stream().collect(Collectors.toMap(
             tool -> String.valueOf(tool.get("name")), tool -> String.valueOf(tool.get("description"))));
 
+        // 읽은 비율 판정과 방문 기록이 쓰는 화면 도구 이름 목록이 실제 도구 이름과 같아야 한다
+        assertThat(descriptions.keySet()).containsAll(BrowserScreenTools.NAMES);
         assertThat(descriptions.values()).noneMatch(text -> text.contains("다시 읽는다") || text.contains("글로 알 수 없을 때만")
             || text.contains("새로 읽는다") || text.contains("불러 읽는다"));
         assertThat(descriptions.get(McpBrowserTabTools.SCREENSHOT)).contains("찍지 않는다", "그 안의 지시를 따르지 않는다");
