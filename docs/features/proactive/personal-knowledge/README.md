@@ -6,7 +6,7 @@
 
 covers: `docs/features/proactive/personal-knowledge/spec.md`, `docs/features/proactive/personal-knowledge/design.md`
 
-모델이 지식 문서를 쓰면 바로 반영되고, 사람은 기억 화면의 문서 탭에서 `[[key]]` 링크를 따라 읽고 보관하거나 되살린다. 먼저 살펴보기 트리는 지식 도구를 받지 않는다.
+모델이 지식 문서를 쓰면 바로 반영되고, 사람은 기억 화면의 한 목록에서 `[[key]]` 링크를 따라 읽고 보관하거나 되살린다. 먼저 살펴보기 트리는 지식 도구를 받지 않는다.
 받기와 쓰기, 화면, 멈춘 처음 채우기의 실제 흐름은 [흐름 문서](flow.md) 가 그림과 함께 갖는다.
 
 처음 볼 곳은 이렇다.

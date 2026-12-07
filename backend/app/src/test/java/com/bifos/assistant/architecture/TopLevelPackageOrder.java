@@ -50,6 +50,7 @@ final class TopLevelPackageOrder extends ArchCondition<JavaClass> {
         "usecase",
         "task",
         "finishedwork",
+        "worktree",
         "attention",
         "taskcatalog",
         "workspace",

@@ -455,7 +455,6 @@ test("문서와 영역", async ({ page }) => {
     expect(saved.ok()).toBeTruthy();
   }
   await page.goto("/memory");
-  await page.getByRole("tab", { name: "문서" }).click();
   await expect(
     page.getByRole("heading", { name: "건강 메모", exact: true }),
   ).toBeVisible({ timeout: 20_000 });

@@ -184,6 +184,7 @@ class MemoryResponseContractTest {
         mvc.perform(post(MEMORIES + "/forget-by-provenance/undo").contentType(APPLICATION_JSON).content("""
                 {"ids":[%d]}
                 """.formatted(id))).andExpect(status().isOk()).andExpect(matchesContract("memory"));
+        mvc.perform(get(MEMORIES + "/forget-by-provenance")).andExpect(status().isOk()).andExpect(matchesContract("memory"));
     }
 
 
