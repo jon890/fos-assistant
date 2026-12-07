@@ -1327,6 +1327,7 @@ action을 지우면 실행 내용도 지운다.
 결정과 옮기는 값, 남기는 값은 [ADR-20261120 / server-secret](../../docs/adr/ADR-20261120-server-secret.md), 읽고 쓰는 코드는 `crypto.domain.ServerSecrets` 와 그 구현 `DatabaseServerSecrets` 가 갖는다.
 
 - `name` 이 기본 키다. 지금 쓰는 이름은 `browser_gateway`(브라우저 중계 서명 비밀), `vapid`(웹 푸시 VAPID 키), 플러그인 OAuth 의 `oauth_app:*`, `connector_oauth_signing` 이다. `vapid` 의 값은 비밀 키와 공개 키, 연락처를 담은 JSON 이고 `meta_json` 에는 공개 키와 연락처만 둔다. OAuth 줄의 이름과 값은 [플러그인 OAuth 연결 설계](../../docs/features/connectors/connector-oauth/design.md) 의 「서버 비밀값 줄」 이 갖는다. 뒤 단계의 이름(profile key, provider key)은 그 단계가 더한다
+- 공용 작업 지식은 제안자 집계에 `task_knowledge_proposer`, 같은 제안 판정에 `task_knowledge_proposal` 을 쓴다. Control Plane 이 처음 쓸 때 만들고 KEK 로 감싼다. 비밀값을 바꾸면 기존 지문과 더 이상 대조할 수 없다.
 - 감쌀 때 AAD 는 `server_secret:<name>` 이다. 암호문을 다른 이름의 줄로 옮기면 풀리지 않는다
 - `kek_id`, `sealed_value`, `prefix` 가 NULL 이면 값이 비었다. 지운 값도 줄은 남긴다. 줄이 있다는 것이 「옛 설정 가져오기를 이미 했다」 는 표지다
 - `prefix` 는 화면에 보일 앞부분이다. 값이 16자 이상일 때만 앞 4자를 둔다(`SecretPrefix`)
