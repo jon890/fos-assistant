@@ -322,3 +322,47 @@ test("대화의 요령 줄에서 작업 지식을 열고 수정 이력을 확인
     await page.request.delete(`/api/task-knowledge/${id}`);
   }
 });
+
+test("겹치는 개인 요령을 후보에서 열고 그대로 두거나 다른 요령과 합친다", async ({ page }) => {
+  const ids: number[] = [];
+  const entries = [
+    ["검색", "search", "검색 메뉴를 연다."],
+    ["상세", "details", "상세 메뉴를 연다."],
+    ["저장", "save", "저장 메뉴를 연다."],
+    ["이력", "history", "이력 메뉴를 연다."],
+  ] as const;
+  const first = await createConversation(page, "요령 정리 첫 대화");
+  const second = await createConversation(page, "요령 정리 둘째 대화");
+  try {
+    for (const [index, [title, section, content]] of entries.entries()) {
+      ids.push(await seedTaskKnowledge(TEST_EMAIL, index < 2 ? first.conversationId : second.conversationId, title, content, {
+        site: "example-org", section,
+      }));
+    }
+    await page.goto("/memory?knowledge");
+    const candidates = page.getByRole("region", { name: "정리 후보", exact: true });
+    const keep = candidates.getByRole("button", { name: "검색", exact: true });
+    await keep.click();
+    const kept = await clickAndWaitForResponse(page, page.getByRole("button", { name: "그대로 두기" }), "POST",
+      new RegExp(`^/api/task-knowledge/${ids[0]}/review$`));
+    expect(kept.status()).toBe(204);
+    await expect(keep).toHaveCount(0);
+
+    await candidates.getByRole("button", { name: "상세", exact: true }).click();
+    await page.getByRole("button", { name: "다른 요령과 합치기" }).click();
+    await page.getByRole("combobox", { name: "합친 본문을 남길 요령" }).selectOption(String(ids[2]));
+    const content = "상세 화면에서 저장 메뉴를 연다.";
+    await page.getByRole("textbox", { name: "합쳐서 남길 내용" }).fill(content);
+    const merged = await clickAndWaitForResponse(page, page.getByRole("button", { name: "합치고 이 요령 보관" }), "POST",
+      new RegExp(`^/api/task-knowledge/${ids[1]}/review$`));
+    expect(merged.status()).toBe(204);
+    const archived = page.locator(`#task-knowledge-${ids[1]}`);
+    await expect(archived.getByText("보관됨", { exact: true })).toBeVisible();
+    await expect(candidates.getByRole("button", { name: "상세", exact: true })).toHaveCount(0);
+    const target = page.locator(`#task-knowledge-${ids[2]}`);
+    await target.getByRole("button", { name: "저장", exact: true }).click();
+    await expect(target.getByText(content, { exact: true })).toBeVisible();
+  } finally {
+    for (const id of ids) await page.request.delete(`/api/task-knowledge/${id}`);
+  }
+});

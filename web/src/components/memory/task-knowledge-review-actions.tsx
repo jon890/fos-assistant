@@ -18,11 +18,11 @@ export function TaskKnowledgeReviewActions({
   source: TaskKnowledgeItem;
   options: TaskKnowledgeItem[];
   busy: boolean;
-  submit(review: TaskKnowledgeReview, done: () => void): void;
+  submit(revision: number, review: TaskKnowledgeReview, done: () => void): void;
 }) {
   const [merge, setMerge] = useState<{
-    targetId: number;
-    targetRevision: number;
+    source: TaskKnowledgeItem;
+    target: TaskKnowledgeItem;
     content: string;
   }>();
 
@@ -32,13 +32,13 @@ export function TaskKnowledgeReviewActions({
         <label className="block space-y-1 text-sm">
           <span>합친 본문을 남길 요령</span>
           <NativeSelect
-            value={merge.targetId}
+            value={merge.target.id}
             disabled={busy}
             onChange={(event) => {
               const target = options.find(
                 (item) => item.id === Number(event.target.value),
               );
-              if (target) setMerge(mergeInto(source, target));
+              if (target) setMerge(mergeInto(merge.source, target));
             }}
           >
             {options.map((item) => (
@@ -68,7 +68,16 @@ export function TaskKnowledgeReviewActions({
               busy || !merge.content.trim() || merge.content.length > 2000
             }
             onClick={() =>
-              submit({ action: "MERGE", ...merge }, () => setMerge(undefined))
+              submit(
+                merge.source.revision,
+                {
+                  action: "MERGE",
+                  targetId: merge.target.id,
+                  targetRevision: merge.target.revision,
+                  content: merge.content,
+                },
+                () => setMerge(undefined),
+              )
             }
           >
             합치고 이 요령 보관
@@ -92,7 +101,7 @@ export function TaskKnowledgeReviewActions({
         size="xs"
         variant="outline"
         disabled={busy}
-        onClick={() => submit({ action: "KEEP" }, () => {})}
+        onClick={() => submit(source.revision, { action: "KEEP" }, () => {})}
       >
         그대로 두기
       </Button>
@@ -100,7 +109,7 @@ export function TaskKnowledgeReviewActions({
         size="xs"
         variant="outline"
         disabled={busy}
-        onClick={() => submit({ action: "ARCHIVE" }, () => {})}
+        onClick={() => submit(source.revision, { action: "ARCHIVE" }, () => {})}
       >
         보관
       </Button>
@@ -120,8 +129,8 @@ export function TaskKnowledgeReviewActions({
 
 function mergeInto(source: TaskKnowledgeItem, target: TaskKnowledgeItem) {
   return {
-    targetId: target.id,
-    targetRevision: target.revision,
+    source,
+    target,
     content: `${target.content}\n\n${source.content}`,
   };
 }

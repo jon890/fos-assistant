@@ -146,7 +146,7 @@ function TipDetails({
   readAt: string;
   onChange(): void;
 }) {
-  const [draft, setDraft] = useState<string>();
+  const [draft, setDraft] = useState<{ content: string; revision: number }>();
   const [history, setHistory] = useState<TaskKnowledgeRevision[]>();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [submitting, setBusy] = useState(false);
@@ -174,8 +174,10 @@ function TipDetails({
       <TipContent
         item={item}
         readAt={readAt}
-        draft={draft}
-        onChange={setDraft}
+        draft={draft?.content}
+        onChange={(content) =>
+          setDraft((current) => current && { ...current, content })
+        }
       />
       <div className="mt-3 flex flex-wrap gap-2">
         {draft === undefined ? (
@@ -184,7 +186,9 @@ function TipDetails({
               size="xs"
               variant="outline"
               disabled={busy}
-              onClick={() => setDraft(item.content)}
+              onClick={() =>
+                setDraft({ content: item.content, revision: item.revision })
+              }
             >
               고치기
             </Button>
@@ -233,10 +237,11 @@ function TipDetails({
           <>
             <Button
               size="xs"
-              disabled={busy || draft.trim().length === 0}
+              disabled={busy || draft.content.trim().length === 0}
               onClick={() =>
                 void run(
-                  () => updateTaskKnowledge(item.id, item.revision, draft),
+                  () =>
+                    updateTaskKnowledge(item.id, draft.revision, draft.content),
                   () => {
                     onChange();
                     setDraft(undefined);
@@ -262,9 +267,9 @@ function TipDetails({
         <TaskKnowledgeReviewActions
           options={mergeTargets}
           busy={busy}
-          submit={(review, done) =>
+          submit={(revision, review, done) =>
             void run(
-              () => reviewTaskKnowledge(item.id, item.revision, review),
+              () => reviewTaskKnowledge(item.id, revision, review),
               () => {
                 onChange();
                 setHistory(undefined);
