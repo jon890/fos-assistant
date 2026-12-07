@@ -47,19 +47,7 @@ test("화면 폭을 넓히고 전체 화면에서 크기를 맞춘 뒤 닫는다
   expect(initial.height).toBeLessThan(page.viewportSize()!.height);
   await page.getByRole("button", { name: "전체 화면", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "로그인 화면" })).toBeVisible();
-  await expect
-    .poll(async () => {
-      const size = await screen.evaluate((img) => ({
-        width: img.parentElement!.clientWidth,
-        height: img.parentElement!.clientHeight,
-      }));
-      const resize = ofType(fake.inputs, "resize").at(-1);
-      return (
-        resize?.width === Math.min(1600, Math.max(320, size.width)) &&
-        resize?.height === Math.min(2000, Math.max(320, size.height))
-      );
-    })
-    .toBe(true);
+  await waitForScreenSize(screen, fake);
   await page.getByRole("button", { name: "전체 화면 닫기" }).click();
   await expect(page.getByRole("dialog", { name: "로그인 화면" })).toHaveCount(
     0,
@@ -273,6 +261,23 @@ test("휠은 본문을 움직이지 않고 단추와 페이지 키도 원격으�
 
 function ofType(inputs: Input[], type: string): Input[] {
   return inputs.filter((input) => input.type === type);
+}
+
+/** 화면의 현재 크기를 원격에 보낼 때까지 기다린다. 첫 프레임이 오면 화면 높이가 달라질 수 있다. */
+async function waitForScreenSize(screen: Locator, fake: Fake) {
+  await expect
+    .poll(async () => {
+      const size = await screen.evaluate((img) => ({
+        width: img.parentElement!.clientWidth,
+        height: img.parentElement!.clientHeight,
+      }));
+      const resize = ofType(fake.inputs, "resize").at(-1);
+      return (
+        resize?.width === Math.min(1600, Math.max(320, size.width)) &&
+        resize?.height === Math.min(2000, Math.max(320, size.height))
+      );
+    })
+    .toBe(true);
 }
 
 async function openScreen(page: Page, fake: Fake, path = "/browser") {
@@ -682,6 +687,7 @@ test.describe("휴대폰에서 붙여넣기와 두 손가락 확대", () => {
       ["hold", { human: false, approved: false }],
     ]);
     await expect(page.getByRole("button", { name: "휴대폰에서 붙여넣기" })).toBeDisabled();
+    await waitForScreenSize(screen, fake);
     const before = remoteInputs(fake);
 
     await pinchOpen(screen);
@@ -693,6 +699,7 @@ test.describe("휴대폰에서 붙여넣기와 두 손가락 확대", () => {
   test("두 손가락으로 벌리면 그림만 커지고, 커진 동안 끌기는 이동이며, 옮긴 뒤 누른 자리는 변환을 푼 원격 좌표로 간다", async ({ page }) => {
     const fake = await fakeScreen(page);
     const screen = await openScreen(page, fake);
+    await waitForScreenSize(screen, fake);
     const before = remoteInputs(fake);
 
     await pinchOpen(screen);
