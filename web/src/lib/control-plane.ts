@@ -106,7 +106,10 @@ export async function isSignInAllowed(email: string): Promise<boolean> {
       return false;
     }
     stage = "parse";
-    const payload = (await response.json()) as { allowed?: boolean };
+    const payload = (await response.json()) as ContractData<
+      typeof path,
+      "post"
+    >;
     return payload.allowed === true;
   } catch (error) {
     if (stage !== "fetch")

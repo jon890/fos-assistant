@@ -1,18 +1,14 @@
 import { cache } from "react";
 import { redirect, unstable_rethrow } from "next/navigation";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
+import type { components } from "@/lib/contracts/generated/control-plane";
 
-export type Me = {
-  id: number;
-  email: string;
-  displayName: string;
-  role: "ADMIN" | "MEMBER";
-};
+type Me = components["schemas"]["MeView"];
 
 /** 한 요청 안에서는 레이아웃과 page 가 같이 불러도 `/api/v1/me` 를 한 번만 읽는다. */
 export const readMe = cache(async (): Promise<Me | null> => {
   try {
-    const result = await callControlPlane<Me>("/api/v1/me");
+    const result = await callContract("get", "/api/v1/me");
     return result.ok ? result.data : null;
   } catch (error) {
     // 꺼진 사용자를 로그인 화면으로 보내는 `redirect` 는 삼키지 않고 그대로 올려 보낸다.
