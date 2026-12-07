@@ -386,7 +386,7 @@ key 는 그 profile `.env` 의 MCP 토큰에서 나온다. terminal backend 가 
 | 도구 | 읽는 칸 |
 | --- | --- |
 | 등록 도구(Hermes 내장, fos-ctx 의 상품 페이지 읽기와 첨부 원본 조회 등) | 결과의 맨 위 `error_type` |
-| Control Plane MCP 도구(`mcp__fos_assistant__`) | 결과의 `error` 가 JSON 객체 글이면 그 `code`. 맡기기 실패(`BUSY` 등)가 이 꼴이다. 도구 판정처럼 이름 대응 파일을 먼저 보고, 그 파일의 플러그인 서버가 낸 도구이거나 파일을 읽지 못하면 읽지 않는다 |
+| Control Plane MCP 도구(`mcp__fos_assistant__`) | 결과의 `error` 가 JSON 객체 글이면 그 `code` 를 읽고, 해당 칸이 없으면 `status` 를 읽는다. 맡기기 실패는 `BUSY` 같은 코드를 주고, 브라우저 도구 실패는 `unavailable` 같은 상태를 줄 수 있다. 도구 판정처럼 이름 대응 파일을 먼저 보고, 그 파일의 플러그인 서버가 낸 도구이거나 파일을 읽지 못하면 읽지 않는다 |
 | 플러그인 도구(이름 대응 파일의 서버가 낸 MCP 도구) | 1.22.0 부터다. 결과의 `error` 글(JSON, `<external-data>` 로 감쌌으면 그 안쪽)의 `code`, 없으면 `error.code`. 이름 대응의 그 서버 항목 `errors` 에 있는 코드일 때만 쓴다. 그 칸이 없는 옛 대응 파일이면 읽지 않는다 |
 | 그 밖의 MCP 도구와 Hermes 연결 도구(`connectors__`) | 읽지 않는다. 외부 서비스의 글이고 오류 종류는 Control Plane 이 가리지 않는다 |
 
