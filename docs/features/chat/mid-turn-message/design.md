@@ -136,7 +136,7 @@
 | profile | 판정 전용 profile(아래 "판정 profile"). 에이전트 profile 이 아니다 |
 | 실행 줄 | 대화 주인의 줄이다. `agent_id` 와 `conversation_id` 는 비우고, 부모와 루트는 그 글의 `judgedExecutionId` 다. 그래서 실행 트리에서 그 turn 의 자식으로 보이고 사용량은 그 사용자에게 센다(스펙 DECISION21). `conversation_id` 를 비우는 것은 재시작 정리와 대화 turn 을 읽는 질의가 이 줄을 turn 으로 읽지 않게 하려는 것이다 |
 | 에이전트 없이 도는 길 | 지금 `ExecutionRecorder.startDetached`, `ModelTierService.detachedChoice`, `requireRunnable`, `LoginJudgePurge.purgeNow` 는 모두 `Agent` 를 받는다. 판정 profile 의 실행 대상(`RuntimeTarget`)과 그룹의 모델 칸으로 도는 길을 더한다. 정리 작업(`LoginJudgePurge` 의 훑기)은 에이전트가 없는 판단 줄을 그 줄의 profile 이름으로 지운다. 지금처럼 에이전트를 찾지 못한 줄로 세고 넘어가면 사용자 글이 판정 profile 의 session 기록에 남는다 |
-| 실행 한도 | 사용자 실행 한도(`UserExecutionLimiter`)를 거치지 않는다(스펙 DECISION21). 한도가 도는 실행을 세는 `AgentExecutionRepository.countRunningOutsideTurns` 는 turn 루트가 아닌 `RUNNING` 줄을 모두 세므로, 판단 줄이 도는 몇 초 동안 다른 실행이 `USER_BUSY` 로 거절될 수 있다. 그 질의에서 "판단 표시가 있고 `agent_id` 가 빈 줄" 을 뺀다. 로그인 판단 줄은 판단 표시가 있어도 에이전트가 있어 지금처럼 센다(로그인 판단은 한도 안에서 센다). 이 구분을 질의 테스트로 지킨다 |
+| 실행 한도 | 사용자 실행 한도(`UserExecutionLimiter`)를 거치지 않는다(스펙 DECISION21). 한도가 도는 실행을 세는 `AgentExecutionRepository.countRunningOutsideTurns` 는 turn 루트가 아닌 `RUNNING` 줄을 모두 세므로, 판단 줄이 도는 몇 초 동안 다른 실행이 `USER_BUSY` 로 거절될 수 있다. 그 질의에서 "판단 표시가 있고 `agent_id` 가 빈 줄" 을 뺀다. `login_judge` 는 `AgentExecution` 엔티티에 없는 칸(읽기 전용 `LoginJudgeMark` 만 매핑)이라 지금 JPQL 질의에 조건을 더할 수 없고, `LoginJudgeMark` 를 쓰는 하위 질의나 네이티브 질의가 필요하다. 로그인 판단 줄은 판단 표시가 있어도 에이전트가 있어 지금처럼 센다(로그인 판단은 한도 안에서 센다). 이 구분을 질의 테스트로 지킨다 |
 | 도구 | 판정 profile 에 도구가 없다. 그래도 실행 줄에 판단 실행 표시(`login_judge` 칸)를 Hermes 에 보내기 전에 적어 도구 판정이 거절하게 한다. 칸 뜻을 "Control Plane 이 부르는 판단 실행" 으로 넓히고 이름은 그대로 둔다 |
 | 모델 | 설정 `assistant.chat.mid-turn.judge-tier`(기본 `INSTANT`)의 칸. 그룹이 그 칸을 비워 두면 대화 없는 실행의 차례다 |
 | session | 판단마다 Control Plane 이 정한 새 session. 끝나면 지운다 |
@@ -173,7 +173,7 @@
 
 모양이 맞지 않거나 JSON 이 아니면 판단 실패다. 판단 실패와 애매함은 모두 `steer` 로 보낸다(REQ5).
 
-**대화마다 하나씩.** 판단 서비스는 대화 번호마다 도는 판단 하나를 메모리에 둔다. 더할 때 그 대화에 도는 판단이 없으면 가상 스레드(`BackgroundTasks`)로 하나를 띄우고, 그 스레드가 대기 줄에서 가장 앞의 `JUDGING` 글부터 하나씩 판단한다(스펙 DECISION19). 스레드는 남은 글이 없어 끝날 때 대화 번호를 빼고 줄을 한 번 더 읽어, 그 사이 들어온 `JUDGING` 글이 있으면 이어서 판단한다. 스레드를 띄우지 못하면 그 글을 판단 실패로 보고 steer 경로로 보낸다. 서버 한 대를 전제로 하는 것은 대기열과 turn 잠금(ADR-048)과 같다.
+**대화마다 하나씩.** 판단 서비스는 대화 번호마다 도는 판단 하나를 메모리에 둔다. 더할 때 그 대화에 도는 판단이 없으면 가상 스레드(`BackgroundTasks`)로 하나를 띄우고, 그 스레드가 대기 줄에서 가장 앞의 `JUDGING` 글부터 하나씩 판단한다(스펙 DECISION19). "살아 있는 판단 스레드" 는 메모리 목록에 번호가 있는지가 아니라 그 스레드가 실제로 살아 있는지(`Thread.isAlive`)로 본다. 스레드는 남은 글이 없어 끝날 때 대화 번호를 빼고 줄을 한 번 더 읽어, 그 사이 들어온 `JUDGING` 글이 있으면 이어서 판단한다. 스레드를 띄우지 못하면 그 글을 판단 실패로 보고 steer 경로로 보낸다. 서버 한 대를 전제로 하는 것은 대기열과 turn 잠금(ADR-048)과 같다.
 
 ### 판단 결과를 보내기
 
@@ -345,7 +345,7 @@ assistant:
 `PendingMessageStore` 의 버전 3 읽고 쓰기, 판단 칸만 있을 때 버전 1 과 2 를 그대로 쓰기, `nextBatch()` 의 세 경우는 단위 테스트로 본다. 판정 profile 틀과 plugin 의 생성 확인은 `hermes/tests` 의 profile API 테스트로 본다.
 E2E 가짜 Hermes(`test/e2e/fake-hermes`)는 판정 profile 실행에 새 글의 정한 표식(예: 글 끝의 테스트 표식)에 따라 세 결과와 실패를 낸다. 표식이 없는 글에는 `new`(새 요청)를 답한다. 화면 PR 의 브라우저 테스트가 이것을 쓴다.
 
-**설정을 켠 테스트와 끈 테스트를 함께 돌리기.** 브라우저 테스트와 E2E 는 서버 하나를 띄워 모든 테스트가 나눠 쓰고(`web/test/browser/fixtures.ts`, `test/e2e/run.ts`), 설정은 기동 때 읽는다. 지금은 이전 steer 설정을 켠 채 띄우고 가짜가 steer 검사 입력만 받게 해 두었다. 이 기능은 켜면 대기 말풍선의 한 줄이 바뀌어 지금 대기열 테스트가 깨진다. 그래서 두 서버 모두 기능 설정을 끈 채 띄우고, 테스트 지원 경로(`ASSISTANT_TESTSUPPORT_ENABLED` 일 때만 열림)로 **사용자마다** 기능을 켜는 길을 둔다. 판단 서비스는 설정이 켜졌거나 그 사용자가 테스트 지원 목록에 있을 때 켜진 것으로 본다. 판단 테스트는 자기 테스트 사용자만 켜고, 나머지 테스트는 끈 채로 돈다. 사용자마다 나눠 켜므로 병렬로 도는 테스트끼리 서로의 설정을 바꾸지 않는다. REQ10 은 지금 대기열 테스트가 끈 채로 그대로 통과하는 것으로 보고, backend 통합 테스트도 끈 설정으로 같은 것을 본다. 이전 steer 의 브라우저 테스트(`chat-steer.spec.ts`)와 E2E steer 시나리오는 같은 길로 그 사용자만 켜고 판단 표식을 써서 옮긴다.
+**설정을 켠 테스트와 끈 테스트를 함께 돌리기.** 브라우저 테스트와 E2E 는 서버 하나를 띄워 모든 테스트가 나눠 쓰고(`web/test/browser/fixtures.ts`, `test/e2e/run.ts`), 설정은 기동 때 읽는다. 지금은 이전 steer 설정을 켠 채 띄우고 가짜가 steer 검사 입력만 받게 해 두었다. 이 기능은 켜면 대기 말풍선의 한 줄이 바뀌어 지금 대기열 테스트가 깨진다. 그래서 두 서버 모두 기능 설정을 끈 채 띄우고, 테스트 지원 경로(`ASSISTANT_TESTSUPPORT_ENABLED` 일 때만 열림)로 **사용자마다** 기능을 켜는 길을 둔다. "이 사용자에게 켜졌나" 판정은 하나로 두고 판단, 넣기("지금 반영" 포함), 맡긴 일 구역 세 곳이 모두 그것을 쓴다(스펙 DECISION22 의 설정 하나). 그 판정은 설정이 켜졌거나 그 사용자가 테스트 지원 목록에 있으면 참이다. 목록을 바꾸는 테스트 지원 컨트롤러는 `testFixtures` 에 두고 `assistant.test-support.enabled` 로 막는다. 운영 코드에는 목록이 늘 비었다고 답하는 기본 구현만 둔다. 판단 테스트는 자기 테스트 사용자만 켜고, 나머지 테스트는 끈 채로 돈다. 사용자마다 나눠 켜므로 병렬로 도는 테스트끼리 서로의 설정을 바꾸지 않는다. REQ10 은 지금 대기열 테스트가 끈 채로 그대로 통과하는 것으로 보고, backend 통합 테스트도 끈 설정으로 같은 것을 본다. 이전 steer 의 브라우저 테스트(`chat-steer.spec.ts`)와 E2E steer 시나리오는 같은 길로 그 사용자만 켜고 판단 표식을 써서 옮긴다.
 
 **품질 묶음.** 묶음 id 는 `mid-turn-message` 다. 스펙의 문항 후보 가운데 맡긴 일 셋을 묶음에 넣는다.
 
