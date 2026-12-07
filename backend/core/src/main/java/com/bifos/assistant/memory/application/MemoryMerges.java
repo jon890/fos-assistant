@@ -322,10 +322,7 @@ public class MemoryMerges {
     }
 
 
-    /**
-     * 합치기 대기인 줄의 링크를 옮길 문서다. 대신한 문서를 먼저 보고, 그 문서도 다시 합쳐져 key 를 다음 문서에 넘겨 비었으면 그 key 를 가진 문서까지 따라간다. 대신한
-     * 문서가 key 를 아직 가지면 거기서 멈춘다. 그 뒤 합치기를 되돌려도 그 문서가 돌아와 링크가 끊기지 않고, 그 합치기가 확정되면 그때 다음 문서로 옮긴다.
-     */
+    /** 대기 줄의 링크를 옮길 문서다. 대신한 문서가 key 를 다음 합치기에 넘겨 비었으면 그 key 를 가진 문서까지 따라간다. 되돌리면 그 문서가 key 와 함께 돌아온다. */
     private Optional<Memory> relinkTargetOf(Memory pending) {
         Set<Long> seen = new HashSet<>(Set.of(pending.id()));
         Optional<Memory> target = mergedInto(pending).flatMap(memories::findById);
@@ -453,11 +450,24 @@ public class MemoryMerges {
 
 
     /** 그 사용자의 쓰는 중 개인 주제 문서 본문에서 옛 연결을 새 연결로 고친다. 버전을 남기고 출처 표시는 그대로 둔다. */
+    /** 쓰는 중 문서와, 되돌리면 돌아올 합치기 대기 문서의 링크를 고친다. 대기 문서는 합치기 까닭과 대기로 바꾼 때의 지운 표시를 새 버전에도 둔다. */
     private void relink(Long userId, String from, String to) {
         for (Long id : memories.findIdsByOwnerAndScope(userId, MemoryScope.USER)) {
-            memories.findByIdForUpdate(id)
-                .filter(row -> row.status() == MemoryStatus.ACCEPTED && row.readable() && MemoryTopics.personal(row) && row.content().contains(from))
-                .ifPresent(row -> revisionWriter.revise(null, row, row.title(), row.content().replace(from, to), row.summary(), row.retrieval(), null));
+            Optional<Memory> found = memories.findByIdForUpdate(id).filter(row -> row.readable() && row.content().contains(from));
+            if (found.isEmpty()) {
+                continue;
+            }
+            Memory row = found.get();
+            // 합치기 대기 줄은 합칠 때 개인 주제 문서였던 것만 된다
+            Optional<String> merge = reasonOf(row).filter(reason -> row.status() == MemoryStatus.FORGOTTEN);
+            if (!MemoryTopics.personal(row) && merge.isEmpty()) {
+                continue;
+            }
+            Instant pendingAt = merge.isPresent() ? erasedAtOf(row) : null;
+            revisionWriter.revise(null, row, row.title(), row.content().replace(from, to), row.summary(), row.retrieval(), merge.orElse(null));
+            if (pendingAt != null) {
+                revisions.markErased(id, pendingAt);
+            }
         }
     }
 
@@ -469,10 +479,10 @@ public class MemoryMerges {
     }
 
 
-    /** 대기로 바꾼 때다. 대기로 바꾸며 남긴 버전의 시각이다. */
+    /** 대기로 바꾼 때다. 대기로 바꾸며 남긴 버전에 적은 지운 때이고, 없으면 그 버전의 시각이다. 대기 중 링크를 고친 버전에도 같은 지운 때를 적는다. */
     private Instant erasedAtOf(Memory pending) {
         return revisions.findById(new MemoryRevisionId(pending.id(), pending.revision() - 1))
-            .map(MemoryRevision::changedAt)
+            .map(revision -> revision.erasedAt() != null ? revision.erasedAt() : revision.changedAt())
             .orElse(pending.updatedAt());
     }
 

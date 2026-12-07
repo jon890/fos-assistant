@@ -330,6 +330,31 @@ class MemoryMergeTest {
 
 
     @Test
+    @DisplayName("[[A]] 를 담은 X 를 다른 대화에서 Y 로 합친 뒤 A 를 B 로 합쳐 확정하면, 대기 중인 X 의 링크도 B 로 고쳐 X 를 되돌렸을 때 끊기지 않는다")
+    void relinksPendingDocumentRestoredByUndo() {
+        Long first = knowledgeWrite("trip-a", "여행 메모", "부산 여행", List.of()).memoryId();
+        Long linking = knowledgeWrite("plans", "계획", "[[trip-a]] 를 본다", List.of()).memoryId();
+        Long otherConversation = newConversation();
+        Long merged = knowledge.write(DAD, new KnowledgeWriteRequest(
+            "plans-all", "계획 모음", "계획을 모았다", null, EXECUTIONS.incrementAndGet(), otherConversation, false, List.of(), null, List.of(linking)))
+            .memoryId();
+        knowledgeWrite("trip-b", "여행", "부산 여행 2박", List.of(first));
+
+        messages.save(ChatMessage.fromUser(conversationId, DAD.id(), "다음 질문", NOW.plusSeconds(60)));
+        clock.set(NOW.plusSeconds(120));
+        forgetting.settleCaptured(DAD.id(), conversationId);
+        assertThat(memories.findById(first)).isEmpty();
+
+        captureService.undo(DAD, mergeCapture(merged).id());
+
+        Memory restored = memories.findById(linking).orElseThrow();
+        assertThat(restored.status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(restored.content()).isEqualTo("[[trip-b]] 를 본다");
+        assertThat(revisions.findByIdMemoryIdOrderByIdRevisionAsc(linking)).allSatisfy(revision -> assertThat(revision.erasedAt()).isNull());
+    }
+
+
+    @Test
     @DisplayName("합친 문서를 화면에서 지우거나 대화에서 지우면 그 합치기의 옛 문서도 함께 지워져 돌아오지 않는다")
     void deletingMergedErasesOld() {
         Long screenOld = remember("옛 운동", "수영을 배운다");
