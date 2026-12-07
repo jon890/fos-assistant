@@ -417,6 +417,7 @@ stateDiagram-v2
 | 때 | 하는 일 |
 | --- | --- |
 | 같은 대화에서 다른 turn 트리의 실행이 같은 사이트를 쓰기 시작한다. 브라우저 탭 열기와 읽기(`McpBrowserTabTools`), 사용자 브라우저를 쓰는 플러그인 호출의 판정(`ConnectorPolicyService`), 맡기기(`agent_delegate`, `agent_delegate_steps`)다 | 비서 turn 이 띄운 열린 로그인 카드 가운데 사이트 키가 같은 것을 `MOVED_ON` 으로 닫고, 로그인 기록을 끝내 로그인 탭과 잠금을 놓고, 차례 줄을 다시 본다(`connector.handoff.MovedOnLogins`, 포트 `mcp.application.port.EarlierLoginCards`). 이어 가는 turn 은 열지 않는다 |
+| 탭이 닫힌 로그인 카드의 "다 했어요"(`HandoffButtons`) | 서버가 로그인 마침을 확인했으면(`CardLoginFinish.loggedIn`) 탭이 없어도 지금 "다 했어요" 처럼 이어 간다. 비서 turn 의 카드이고 카드를 띄운 뒤 주인이 대화에 메시지를 보냈으면 알림 줄 없이 `MOVED_ON` 으로 닫고 `ALREADY_CLOSED` 를 답한다. 둘 다 아니면 지금처럼 `UNAVAILABLE` 이다 |
 
 사이트 키는 로그인 화면의 등록 도메인(`LoginSites.site`)이다. 카드의 사이트는 사이트 연결 카드면 인자의 사이트, 에이전트 브라우저 도구의 카드면 카드 로그인 기록의 사이트나 남긴 탭의 지금 주소, 플러그인 카드면 그 플러그인 선언의 `owner_browser_login_url` 에서 읽는다. 맡기기는 맡을 에이전트에 붙은 플러그인의 `owner_browser_login_url` 로 사이트를 정한다. 사이트 이름이나 사이트 목록으로 나누지 않는다.
 

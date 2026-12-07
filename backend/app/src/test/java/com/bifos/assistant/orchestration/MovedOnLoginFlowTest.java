@@ -5,8 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.browser.application.BrowserTurns;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
@@ -44,6 +49,9 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
 
     @Autowired
     BrowserTurnHolders holders;
+
+    @Autowired
+    HandoffButtons buttons;
 
 
     @Test
@@ -96,6 +104,29 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
     }
 
 
+    @Test
+    @DisplayName("탭이 닫힌 로그인 카드의 「다 했어요」 는 사람이 이미 다음 메시지를 보냈으면 실패 알림 없이 닫히고, 보내지 않았으면 지금처럼 이어 갈 수 없다고 알린다")
+    void doneOnGoneLoginTabAfterMovingOn() {
+        AgentExecution first = originTurn();
+        UUID movedOn = insertLogin(first, "naver.com", "TAB-GONE", Instant.now().minusSeconds(120));
+        UUID waiting = insertLogin(first, "example.com", "TAB-GONE-2", Instant.now().plusSeconds(60));
+        // 카드를 띄운 뒤 사람이 대화에 다음 메시지를 보냈다
+        messages.save(ChatMessage.fromUser(first.conversationId(), dad.id(), "이미 로그인 완료되어있다니깐", Instant.now()));
+        long notices = notices(first.conversationId());
+
+        HandoffCloseResult closed = buttons.close(dad, first.conversationId(), movedOn, HandoffCloseOutcome.DONE);
+
+        assertThat(closed).as("이어 가지 않고 닫혔다고만 답한다").isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
+        assertThat(outcomeOf(movedOn)).as("실패(UNAVAILABLE)가 아니다").isEqualTo("MOVED_ON");
+        assertThat(notices(first.conversationId())).as("화면이 닫혔다는 알림 줄을 남기지 않는다").isEqualTo(notices);
+
+        HandoffCloseResult unavailable = buttons.close(dad, first.conversationId(), waiting, HandoffCloseOutcome.DONE);
+
+        assertThat(unavailable).as("카드 뒤로 메시지가 없으면 지금처럼 이어 갈 수 없다").isEqualTo(HandoffCloseResult.UNAVAILABLE);
+        assertThat(outcomeOf(waiting)).isEqualTo("UNAVAILABLE");
+    }
+
+
     private UUID insertLogin(AgentExecution origin, String site) {
         return insertLogin(origin, site, null, Instant.now());
     }
@@ -119,6 +150,13 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
 
     private String outcomeOf(UUID card) {
         return jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE public_id = ?", String.class, bytes(card));
+    }
+
+
+    private long notices(Long conversationId) {
+        return messages.findAll().stream()
+            .filter(message -> conversationId.equals(message.conversationId()) && message.role() == MessageRole.SYSTEM)
+            .count();
     }
 
 
