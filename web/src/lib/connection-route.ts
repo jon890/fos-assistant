@@ -2,6 +2,7 @@ import { toolText } from "@/lib/connector-tool-text";
 import { NextResponse } from "next/server";
 import { callControlPlane } from "@/lib/control-plane";
 import type { ControlPlaneResult } from "@/lib/control-plane-result";
+import { isAgentConnectionBlock } from "@/lib/agent-connections-block";
 import type * as Agent from "@/lib/agent-connection";
 import {
   CONNECTION_ERROR_MESSAGES,
@@ -354,14 +355,13 @@ function safeAdmin(value: unknown) {
 function safeAgentConnections(value: unknown): Agent.AgentConnectionsList {
   const item = record(value);
   const blocked = nullableText(item.blockedReason);
-  if (blocked !== null && blocked !== "AGENT_NOT_PRIVATE") throw new Error();
+  if (blocked !== null && !isAgentConnectionBlock(blocked)) throw new Error();
   return {
     connections: list(item.connections).map(safeAgentConnection),
     blockedReason: blocked,
   };
 }
 
-/** 에이전트에서 본 연결 하나다. 칸 이름 밖의 값은 옮기지 않는다. */
 function safeAgentConnection(value: unknown): Agent.AgentConnectionView {
   const item = record(value);
   return {
