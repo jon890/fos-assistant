@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,8 +75,15 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     SessionOwnerResolver owners;
     @Autowired
     OfferApprovals offerApprovals;
+    /** 담당이 고른 값을 쓸 수 없어 카드를 열어 둔 답과 최종 결제 승인이 꺼져 버린 답이다({@code ProductOfferIntakeService}). */
+    static final String PICK_UNUSABLE = "고른 값이 카드에 없어 사람이 고르게 카드를 열어 두었다.";
+    static final String PICK_FINAL_OFF = "최종 결제 승인이 꺼져 있어 사람이 고르게 카드를 열어 두었다.";
+    static final String PICK = "{\"seller_url\":\"" + ProductOffersTest.SELLER_URL
+        + "\",\"options\":{\"색상\":\"빨강\"},\"quantity\":2,\"reason\":\"delegated\"}";
     ObjectNode offer;
     final AtomicInteger offerCalls = new AtomicInteger();
+    /** 플러그인 카드 도구와 준비 대역이 마지막으로 받은 인자다. */
+    final AtomicReference<String> offerArgs = new AtomicReference<>();
     Long subtaskId;
 
 
@@ -91,6 +99,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         doAnswer(invocation -> client.readCatalog().stream().map(ProductOffersTest::offered).toList()).when(hermes).readCatalog();
         doAnswer(invocation -> {
             offerCalls.incrementAndGet();
+            offerArgs.set(invocation.getArgument(3));
             return CallResult.success(offer);
         }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
         resetCache();
@@ -319,6 +328,59 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("최종 결제 승인이 켜져 있으면 담당의 pick 이 같은 호출에서 카드를 고르고, 승인 줄과 메시지 없이 같은 하위 작업만 그 카드로 주문서를 준비한다")
+    void agentPickChoosesInSameCall() throws Exception {
+        useFinalPurchase();
+        Instant since = clock.instant();
+        long messagesBefore = messageCount();
+
+        String answer = showCard(session, UUID.randomUUID().toString(), PICK);
+
+        var card = onlyCard();
+        assertThat(card.status()).isEqualTo("CHOSEN");
+        assertThat(card.choice().path("by").stringValue()).isEqualTo("DELEGATED");
+        assertThat(card.choice().path("total_krw").longValue()).isEqualTo(23000);
+        assertThat(answer).contains("상품 고르기 카드 " + card.offerId() + " 를 골랐다").contains("approval_resume");
+        assertThat(JSON.readTree(offerArgs.get()).has("pick")).as("pick 은 플러그인에 넘기지 않는다").isFalse();
+        assertThat(messageCount()).isEqualTo(messagesBefore);
+        assertThat(approvalRows()).isZero();
+        var state = waits.of(subtaskId, since);
+        assertThat(state.blocked()).as("담당이 고른 카드는 기다림이 아니다").isFalse();
+        assertThat(state.inputs()).isEmpty();
+
+        answerPreparation();
+        resumes.resume(user, owners.resolve(profile, session, session), null, false, null);
+        assertThat(approvalRows()).as("카드 번호 없는 이어 가기가 담당이 고른 카드로 승인 줄을 열지 않는다").isZero();
+        String otherSession = sessionIn(newSubtask());
+        assertThatThrownBy(() -> resumes.resume(user, owners.resolve(profile, otherSession, otherSession), null, false, card.offerId()))
+            .as("다른 하위 작업은 그 카드를 준비하지 못한다").isInstanceOf(ApiException.class);
+        resumes.resume(user, owners.resolve(profile, session, session), null, false, card.offerId());
+        assertThat(approvalRows()).isZero();
+        assertThat(offerArgs.get()).as("같은 하위 작업은 주문서 준비를 시작한다").contains("\"stage\":\"START\"");
+    }
+
+
+    @Test
+    @DisplayName("담당의 pick 이 원문에 없는 판매처거나 모양이 틀리면 카드를 열어 두고, 최종 결제 승인이 꺼져 있으면 버리고 열어 둔다")
+    void unusablePickLeavesOfferOpen() {
+        useFinalPurchase();
+        String missing = showCard(session, UUID.randomUUID().toString(),
+            "{\"seller_url\":\"https://smartstore.naver.com/other/products/9\",\"quantity\":1,\"reason\":\"single\"}");
+        assertThat(missing).contains(PICK_UNUSABLE);
+        String malformed = showCard(session, UUID.randomUUID().toString(), "{\"seller_url\":1}");
+        assertThat(malformed).contains(PICK_UNUSABLE);
+        assertThat(offers.list(user, conversationId())).extracting(OfferView::status).containsExactly("FOLDED", "OPEN");
+
+        var current = gate.current();
+        OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(current.allowedAccounts(), current.digestKeyFile(), false));
+        String off = showCard(session, UUID.randomUUID().toString(), PICK);
+        assertThat(off).contains(PICK_FINAL_OFF);
+        assertThat(offers.list(user, conversationId()).getLast().status()).isEqualTo("OPEN");
+        assertThat(offers.list(user, conversationId()).getLast().choice()).isNull();
+    }
+
+
     private void useFinalPurchase() {
         var current = gate.current();
         OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(current.allowedAccounts(), current.digestKeyFile(), true));
@@ -330,6 +392,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     /** 주문서 준비 대역이다. 처음은 상품 탭을, 다음은 준비한 주문서를 돌려준다. */
     private void answerPreparation() {
         doAnswer(invocation -> {
+            offerArgs.set(invocation.getArgument(3));
             var asked = JSON.readTree((String)invocation.getArgument(3));
             if (!asked.has("stage")) {
                 return CallResult.success(offer);
@@ -390,8 +453,16 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     private void showCard(String fromSession, String toolCallId) {
-        publicPolicy.decide(profile, fromSession, fromSession, toolCallId, ProductOffersTest.OFFER_HERMES_TOOL, ProductOffersTest.OFFER_TOOL,
-            "{\"v\":1,\"title\":\"두유\",\"sellers\":[\"" + ProductOffersTest.SELLER_URL + "\"]}");
+        showCard(fromSession, toolCallId, null);
+    }
+
+
+    /** @param pick 담당이 고른 값 JSON. 없으면 null */
+    private String showCard(String fromSession, String toolCallId, String pick) {
+        return publicPolicy.decide(profile, fromSession, fromSession, toolCallId, ProductOffersTest.OFFER_HERMES_TOOL,
+            ProductOffersTest.OFFER_TOOL, "{\"v\":1,\"title\":\"두유\",\"sellers\":[\"" + ProductOffersTest.SELLER_URL + "\"]"
+                + (pick == null ? "" : ",\"pick\":" + pick) + "}")
+            .message();
     }
 
 

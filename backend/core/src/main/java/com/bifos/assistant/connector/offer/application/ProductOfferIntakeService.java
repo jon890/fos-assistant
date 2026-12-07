@@ -64,9 +64,14 @@ class ProductOfferIntakeService implements ProductOfferIntake {
         "먼저 살펴보기에서는 상품 고르기 카드를 띄우지 않는다. 찾은 내용만 알린다.");
     static final ToolFailureText NOT_READY_MESSAGE = ToolFailureText.askUser(
         "연결이 준비되지 않아 상품 고르기 카드를 만들지 못했다. 사용자에게 외부 서비스 연결 화면에서 그 서비스의 연결 확인을 눌러 달라고 안내한다.");
+    /** 담당이 고른 값을 쓸 수 없어 카드를 열어 둔 답이다. 카드를 띄운 답 뒤에 붙인다. */
+    static final String PICK_UNUSABLE = "고른 값이 카드에 없어 사람이 고르게 카드를 열어 두었다.";
+    /** 최종 결제 승인이 꺼져 있어 담당의 고르기를 버린 답이다. */
+    static final String PICK_FINAL_OFF = "최종 결제 승인이 꺼져 있어 사람이 고르게 카드를 열어 두었다.";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ProductOfferRepository offers;
     private final SubtaskExecutionRepository subtaskExecutions;
+    private final CheckoutDrafts drafts;
     private final ConversationRepository conversations;
     private final HermesConnectorClient hermes;
     private final TextCipher cipher;
@@ -110,8 +115,9 @@ class ProductOfferIntakeService implements ProductOfferIntake {
             return NO_CONVERSATION_MESSAGE.text();
         }
         String key = ConnectorActionKey.of(call.profileName(), call.rootSessionId(), call.sessionId(), call.toolCallId()).value();
-        if (offers.findByDedupeKey(key).isPresent()) {
-            return OFFER_SHOWN_MESSAGE;
+        var repeated = offers.findByDedupeKey(key);
+        if (repeated.isPresent()) {
+            return answerFor(repeated.get(), OfferPicks.read(call.argsJson()));
         }
         // 카드 원문에는 지난 구매가가 있어 평문으로 저장하지 않는다. 준비 HTTP 전에 거절한다.
         if (!cipher.enabled()) {
@@ -123,7 +129,10 @@ class ProductOfferIntakeService implements ProductOfferIntake {
             || ConnectorToolPolicies.find(manifest, offerTool(manifest)).isEmpty()) {
             return NOT_READY_MESSAGE.text();
         }
-        var prepared = hermes.prepareOffer(call.profileName(), connection.connectorId(), call.hermesTool(), call.argsJson());
+        // pick 은 Control Plane 만 읽는다. 대시보드와 플러그인에는 넘기지 않는다
+        var pick = OfferPicks.read(call.argsJson());
+        var prepared = hermes.prepareOffer(call.profileName(), connection.connectorId(), call.hermesTool(),
+            OfferPicks.withoutPick(call.argsJson()));
         if (!prepared.ok()) {
             return failure(prepared.detail() == null ? null : prepared.detail().code());
         }
@@ -135,11 +144,12 @@ class ProductOfferIntakeService implements ProductOfferIntake {
         Long conversationId = origin.conversationId();
         var tx = new TransactionTemplate(transactionManager);
         try {
-            tx.executeWithoutResult(status -> {
+            return tx.execute(status -> {
                 // 고르기도 대화 줄을 먼저 잠근다. 열린 카드의 빈 자리 잠금을 대화 줄보다 먼저 잡으면 생성이 겹칠 때 교착이 난다.
                 conversations.findByIdForMessageWrite(conversationId);
-                if (offers.findByDedupeKey(key).isPresent()) {
-                    return;
+                var raced = offers.findByDedupeKey(key);
+                if (raced.isPresent()) {
+                    return answerFor(raced.get(), pick);
                 }
                 Instant now = clock.instant();
                 // 같은 하위 작업(하위 작업이 아니면 하위 작업이 아닌 실행)의 카드만 접는다. 같은 대화의 다른 일이 띄운 카드를 접으면 그 일이 끝나지 못한다
@@ -155,13 +165,52 @@ class ProductOfferIntakeService implements ProductOfferIntake {
                     .filter(found -> found.keyId() != null && found.content() != null)
                     .orElseThrow(() -> new IllegalStateException("product offer encryption unavailable"));
                 offer.seal(sealed.content(), sealed.keyId());
+                String answer = applyPick(offer, prepared.result(), pick, now);
                 publishAfterCommit(events, offer);
+                return answer;
             });
         } catch (RuntimeException ex) {
             log.warn("상품 고르기 카드를 저장하지 못했다 kind={}", ex.getClass().getSimpleName());
             return OFFER_UNAVAILABLE_MESSAGE.text();
         }
-        return OFFER_SHOWN_MESSAGE;
+    }
+
+
+    /**
+     * 담당의 {@code pick} 을 같은 트랜잭션에서 카드에 적용한다(docs/features/connectors/purchase-flow/design.md 의 「담당이 고를 때」). 최종 결제 승인을 쓸
+     * 수 없는 카드면 담당이 고른 값이 사람의 판매처 승인으로 기록되지 않게 버리고 카드를 열어 둔다. 고른 값을 계산할 수 없어도 열어 둔다.
+     */
+    private String applyPick(ProductOffer offer, JsonNode snapshot, OfferPicks.Read pick, Instant now) {
+        return switch (pick) {
+            case OfferPicks.Absent absent -> OFFER_SHOWN_MESSAGE;
+            case OfferPicks.Invalid invalid -> OFFER_SHOWN_MESSAGE + " " + PICK_UNUSABLE;
+            case OfferPicks.Pick chosen -> {
+                if (!drafts.enabled() || !drafts.supports(offer)) {
+                    yield OFFER_SHOWN_MESSAGE + " " + PICK_FINAL_OFF;
+                }
+                String written = OfferPicks.choice(snapshot, chosen, now);
+                if (written == null) {
+                    yield OFFER_SHOWN_MESSAGE + " " + PICK_UNUSABLE;
+                }
+                offer.choose(written);
+                yield picked(offer);
+            }
+        };
+    }
+
+
+    /** 같은 호출이 다시 오면 그 카드의 지금 답을 준다. 담당이 고른 카드면 고른 답이다. */
+    private static String answerFor(ProductOffer offer, OfferPicks.Read pick) {
+        if (offer.status() == OfferStatus.CHOSEN && SubtaskOfferWaits.picker(offer).agent()) {
+            return picked(offer);
+        }
+        return pick instanceof OfferPicks.Pick ? OFFER_SHOWN_MESSAGE + " " + PICK_UNUSABLE : OFFER_SHOWN_MESSAGE;
+    }
+
+
+    private static String picked(ProductOffer offer) {
+        return "[승인 대기] 오류가 아니다. 상품 고르기 카드 " + offer.publicId() + " 를 골랐다. 아직 주문서를 열지 않았고 결제는 사용자 화면의 최종 승인을 "
+            + "기다린다. approval_resume 의 offer 에 그 번호를 넣어 주문서 준비를 이어 간다.";
     }
 
 

@@ -56,9 +56,10 @@ cd connectors/naver-shopping && bun run typecheck && bun run test
 |---|---|
 | `backend/core/src/main/java/com/bifos/assistant/connector/offer/application/ProductOfferIntakeService.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/connector/offer/application/OfferPicks.java` | 신규 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/offer/domain/ProductOffer.java` | 수정 |
 | `connectors/naver-shopping/src/server.ts` | 수정 |
 | `connectors/naver-shopping/assistant.json` | 수정 |
 | `connectors/naver-shopping/skills/naver-shopping/SKILL.md` | 수정 |
 | `connectors/naver-shopping/tests/naver-shopping.test.ts` | 수정 |
+| `connectors/naver-shopping/.claude-plugin/plugin.json` | 수정 (버전 0.9.0) |
+| `connectors/naver-shopping/CHANGELOG.md` | 수정 |
 | `backend/app/src/test/java/com/bifos/assistant/connector/approval/application/SubtaskProductOffersTest.java` | 수정 |
