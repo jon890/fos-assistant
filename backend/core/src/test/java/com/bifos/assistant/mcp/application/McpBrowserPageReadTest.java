@@ -28,7 +28,9 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserTabControl;
-import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.application.UserBrowserRevival;
+import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
+import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
@@ -41,7 +43,9 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.net.URI;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletionException;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,11 +63,13 @@ class McpBrowserPageReadTest {
     private final BrowserToolSites sites = new BrowserToolSites();
     private final BrowserRunFrames runFrames = mock(BrowserRunFrames.class);
     private final BrowserStartPolicy startPolicy = mock(BrowserStartPolicy.class);
-    private final UserBrowserService browsers = mock(UserBrowserService.class);
+    private final UserBrowserRevival browsers = mock(UserBrowserRevival.class);
     private final BrowserRefusalNotices notices = mock(BrowserRefusalNotices.class);
     private final BrowserLoginSignal loginSignal = mock(BrowserLoginSignal.class);
     private final BrowserOwnedSites ownedSites = mock(BrowserOwnedSites.class);
     private McpBrowserTabTools tools;
+    /** 대역이 돌려주는 켜진 브라우저다. */
+    private static final BrowserEndpoint ENDPOINT = new BrowserEndpoint(11L, URI.create("http://192.0.2.10:9222"));
 
 
     @BeforeEach
@@ -71,6 +77,7 @@ class McpBrowserPageReadTest {
         when(control.status(user)).thenReturn(AgentControlStatus.ALLOWED);
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);
+        when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, false));
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), sites, runFrames, null, new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), loginSignal, mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), ownedSites);
     }
 
@@ -99,7 +106,7 @@ class McpBrowserPageReadTest {
         assertThat(text(tools.list(caller))).contains("\"status\":\"ok\"");
 
         var order = inOrder(browsers, tabs);
-        order.verify(browsers).ensureRunning(user.id());
+        order.verify(browsers).ensureReachable(user.id());
         order.verify(tabs).list(user.id(), caller.browserTabScope());
     }
 
@@ -110,7 +117,7 @@ class McpBrowserPageReadTest {
         when(tabs.list(user.id(), caller.browserTabScope())).thenReturn(new BrowserTabs(false, List.of()));
 
         assertThat(text(tools.list(caller))).contains("browser_stopped", "\"tabs\":[]");
-        verify(browsers, never()).ensureRunning(user.id());
+        verify(browsers, never()).ensureReachable(user.id());
     }
 
 
@@ -119,11 +126,73 @@ class McpBrowserPageReadTest {
     void reportsCapacity() {
         when(execution.conversationId()).thenReturn(12L);
         when(startPolicy.canStart(execution)).thenReturn(true);
-        when(browsers.ensureRunning(user.id())).thenThrow(new ApiException(ErrorCode.BROWSER_CAPACITY, "capacity"));
+        when(browsers.ensureReachable(user.id())).thenThrow(new ApiException(ErrorCode.BROWSER_CAPACITY, "capacity"));
 
         assertThat(text(tools.list(caller))).contains("browser_capacity");
         verify(tabs, never()).list(user.id(), caller.browserTabScope());
         verify(notices).post(31L, 12L, BrowserRefusalNotices.Reason.BROWSER_CAPACITY);
+    }
+
+
+    @Test
+    @DisplayName("응답하지 않던 브라우저를 다시 켰으면 탭 목록은 새 브라우저의 목록에 다시 켰고 탭이 사라졌다는 안내를 붙인다")
+    void listsWithRestartNotice() {
+        when(startPolicy.canStart(execution)).thenReturn(true);
+        when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, true));
+        when(tabs.list(user.id(), caller.browserTabScope())).thenReturn(new BrowserTabs(true, List.of()));
+
+        Map<String, Object> listed = tools.list(caller);
+
+        assertThat(listed.get("isError")).isEqualTo(false);
+        assertThat(text(listed)).contains("\"status\":\"ok\"", "browser_restarted", "다시 켰다", "열려 있던 탭은 사라졌고 로그인은 남아 있다");
+    }
+
+
+    @Test
+    @DisplayName("응답하지 않던 브라우저를 다시 켰으면 탭 번호를 받는 읽기는 사라진 탭을 읽지 않고 browser_restarted 로 탭을 다시 열라고 안내한다")
+    void refusesTabReadAfterRestart() {
+        when(startPolicy.canStart(execution)).thenReturn(true);
+        when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, true));
+
+        Map<String, Object> read = tools.read(caller, "A1");
+
+        assertThat(read.get("isError")).isEqualTo(true);
+        assertThat(text(read)).contains("browser_restarted", "하지 않았다", "browser_tab_open").doesNotContain("unavailable");
+        verify(tabs, never()).read(7L, "A1", caller.browserTabScope());
+    }
+
+
+    @Test
+    @DisplayName("응답하지 않던 브라우저를 다시 켰으면 탭 열기는 새 브라우저에 열고 다시 켰다는 안내를 붙인다")
+    void opensWithRestartNotice() {
+        when(startPolicy.canStart(execution)).thenReturn(true);
+        when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, true));
+        when(tabs.open(7L, "https://shop.example.com/", true)).thenReturn(Optional.of("N1"));
+        // 그룹 설정을 읽지 못하면 모든 사이트를 막으므로 막는 사이트가 없는 대역을 쓴다
+        BrowserSiteBlocks open = mock(BrowserSiteBlocks.class);
+        when(open.forUser(7L)).thenReturn(url -> false);
+        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), open, sites, runFrames, null,
+            new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), loginSignal, mock(BrowserPurchaseGrant.class), null,
+            mock(TaskKnowledgeTrail.class), ownedSites);
+
+        Map<String, Object> opened = tools.open(caller, "https://shop.example.com/");
+
+        assertThat(opened.get("isError")).as(text(opened)).isEqualTo(false);
+        assertThat(text(opened)).contains("\"tab_id\":\"N1\"", "browser_restarted", "다시 켰다");
+    }
+
+
+    @Test
+    @DisplayName("다시 켜도 켜지 못하면 탭 목록은 목록을 읽지 않고 unavailable 로 끝난다")
+    void reportsUnavailableWhenRestartFails() {
+        when(startPolicy.canStart(execution)).thenReturn(true);
+        when(browsers.ensureReachable(user.id())).thenThrow(new ApiException(ErrorCode.BROWSER_START_FAILED, "did not start"));
+
+        Map<String, Object> listed = tools.list(caller);
+
+        assertThat(listed.get("isError")).isEqualTo(true);
+        assertThat(text(listed)).contains("unavailable").doesNotContain("browser_restarted");
+        verify(tabs, never()).list(user.id(), caller.browserTabScope());
     }
 
 
