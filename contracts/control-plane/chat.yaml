@@ -2535,8 +2535,148 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/use-cases
+  /api/v1/task-catalog/resume:
+    get:
+      tags:
+      - chat
+      operationId: taskCatalogResumeCards
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskCatalogResumeCards'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/task-catalog/resume
+    post:
+      tags:
+      - chat
+      operationId: taskCatalogResume
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCatalogStopRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: proactive.yaml#/components/schemas/ResumeView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/task-catalog/resume
+  /api/v1/task-catalog/resume/hide:
+    post:
+      tags:
+      - chat
+      operationId: taskCatalogHideResume
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCatalogHideRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/task-catalog/resume/hide
+  /api/v1/task-catalog/resume/restore:
+    post:
+      tags:
+      - chat
+      operationId: taskCatalogRestoreResume
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCatalogStopRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/task-catalog/resume/restore
 components:
   schemas:
+    TaskCatalogResumeCards:
+      type: object
+      description: 맡길 일 탭 "이어서 하기" 절의 카드다. 멈춘 때 순이다
+      required:
+      - cards
+      properties:
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskCatalogResumeCard'
+    TaskCatalogResumeCard:
+      type: object
+      required:
+      - id
+      - title
+      - waitingFor
+      - stoppedAt
+      properties:
+        id:
+          type: string
+          description: 대표 멈춤 열쇠(action:<공개 번호>, ask:<메시지 번호>, question:<실행 번호>)다. 이어 하기와 숨기기가 보낸다
+        title:
+          type: string
+          description: 일 이름 후보다. 사용자 글이나 모델이 쓴 값일 수 있어 글로만 그린다
+        waitingFor:
+          type: string
+          description: 멈춘 자리다(사이트 로그인, 플러그인 승인, 선택 카드 이름표). 모르면 빈 글이다
+        stoppedAt:
+          type: string
+          format: date-time
+    TaskCatalogStopRequest:
+      type: object
+      required:
+      - id
+      properties:
+        id:
+          type: string
+          minLength: 1
+          pattern: action:[0-9a-fA-F-]{36}|ask:[0-9]{1,19}|question:[0-9]{1,19}
+          description: 카드의 멈춤 열쇠다. 대화 번호는 받지 않는다
+    TaskCatalogHideRequest:
+      type: object
+      required:
+      - id
+      properties:
+        id:
+          type: string
+          minLength: 1
+          pattern: action:[0-9a-fA-F-]{36}|ask:[0-9]{1,19}|question:[0-9]{1,19}
+          description: 숨길 카드의 멈춤 열쇠다
+        requestKey:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 재전송을 한 사건으로 합치는 열쇠다. 없으면 합치지 않는다. 빈 글과 공백만 있는 글은 400 이다. 같은 열쇠로 다시 보내면 앞 요청의 재전송으로 보고 적지 않으므로, 화면은 숨기기 동작마다 새 열쇠를 만든다
     ModelTierDefinitionRequest:
       type: object
       properties:

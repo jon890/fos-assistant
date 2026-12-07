@@ -4,6 +4,7 @@ import type {
   ExecutionTreeResponse,
 } from "@/components/execution/execution-tree";
 import { subagentLabel } from "../../../../packages/shared/src/lib/format.ts";
+import { isIntentJudgeNode } from "../../../../packages/shared/src/lib/intent-judgment.ts";
 import {
   toolLabel,
   type ConnectorToolName,
@@ -274,6 +275,8 @@ export function fromTree(
   const turnCancelled = options.cancelled || cancelled(tree.root);
   let state = emptyActivity(Date.parse(tree.root.startedAt));
   const visit = (node: ExecutionTreeNode, isRoot: boolean) => {
+    // 답 중 글 판단 줄은 도우미가 아니다. 사용자는 판단을 말풍선 한 줄로 보므로 작업 과정에 넣지 않는다(mid-turn-message 설계).
+    if (!isRoot && isIntentJudgeNode(node)) return;
     const firstItem = state.items.length;
     const nodeCancelled = turnCancelled || cancelled(node);
     // 답이 끝난 뒤에도 도는 맡긴 실행은 실패가 아니라 결과를 다음 답으로 넘긴 것이다

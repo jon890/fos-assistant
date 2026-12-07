@@ -146,6 +146,8 @@ flowchart LR
 2. 그 일의 멈춤 열쇠로 브리핑과 같은 판정(`BriefingResumeJudge`)을 한다. 살아 있는 카드가 있으면 `LIVE`, 모두 풀렸으면 까닭대로 답한다
 3. 다시 시킬 때 흐름(멈춘 자리 글 만들기, 열린 넘기기 닫기와 하위 작업 그만두기, 대기 줄 넣기, 실패 알림 줄)은 `BriefingResume` 의 것을 그대로 쓴다. 다른 것은 "누른 표시" 를 적는 곳 하나다
 
+**숨기기와 되돌리기 경로.** `POST /api/v1/task-catalog/resume/hide`(본문 `{id, requestKey}`)는 그 카드가 든 일의 멈춤 열쇠마다 숨김을 적고, `POST /api/v1/task-catalog/resume/restore`(본문 `{id}`)는 그 대표 멈춤 열쇠로 숨긴 열쇠를 되돌린다. 일의 열쇠는 숨김 사건의 `subject_version` 에 적은 대표 멈춤 열쇠로 다시 찾는다. 지금 하다 만 일에 없는 열쇠(남의 열쇠, 이미 풀린 일)면 숨기기는 아무것도 하지 않고 204 다. 탭 입구는 `BriefingStops.collectOpen(owner, now, window, filter, places)` 이고, 누른 카드의 일을 다시 찾을 때는 멈춘 자리를 읽지 않아 CDP 를 부르지 않는다.
+
 **표시 저장소를 포트로 뺀다.** `BriefingResume` 의 표시(잠금, 이미 눌렀는지, `resumedAt`, `released`, 비우기)를 포트 `ResumeMarks` 로 뺀다.
 
 | 구현 | 잠그는 줄 | 이미 눌렀는지 | 표시 | 비우기 |
@@ -342,6 +344,8 @@ flowchart LR
 | PR2 템플릿 화면 | 곳 이름과 화면 머리, 상세 창, `startText`, 연결 필요 카드의 "연결하기", 브라우저 테스트 | PR1 머지와 배포 | REQ1, REQ2, REQ3 | 450줄 |
 | PR3 맞춤 카드 서버 | 마이그레이션(`proactive_check` 의 칸 둘, DDL 만), `taskcatalog` 패키지와 층 순서, 개인화 API 셋과 계약, `BriefingStops.collectOpen`, `ResumeMarks` 포트와 두 구현, 대기 글 참조 종류, 계기 `TASK_SUGGEST` 와 입력, 지시, 결과 검사, 저장, 제안 트리의 도구 막기와 넘기기 막기, 04:00 작업, 사건 주체 두 값, 설정(꺼짐), 새 ADR, 묶음의 제안 문항 | 없음 | REQ7, REQ8, REQ9, REQ10, REQ11, REQ13 의 글과 단계, REQ14 의 기록, REQ15 의 기록, REQ16, REQ17, REQ18 의 맞춤 카드 문항 | 1,500줄 |
 | PR4 맞춤 카드 화면 | 두 절과 "더 보기", 범주 칩의 제안 카드, 상세 창의 "이어 하기" 와 "숨기기", 되돌리기 안내, 준비 중 다시 읽기, 설정 켜기(설정 한 줄), 이 기능 README 의 지금 동작 | PR2, PR3 머지와 배포 | REQ6, REQ8, REQ12, REQ13 의 화면, REQ14, REQ15 | 700줄 |
+
+**PR3 을 둘로 나눴다(plan 2026-12-08).** PR3a 가 이어서 하기, PR3b 가 제안이다. 운영 코드 어림이 1,500줄이고, 브리핑 잠금 순서를 바꾸는 일과 새 모델 실행을 한 PR 에서 검토하지 않으려는 것이다. PR3a 는 아래 앞 PR 의 범위에 사건 주체 `TASK_CATALOG_STOP`, 층 순서의 `taskcatalog`, 이어서 하기 계약을 담고, 마이그레이션과 `TASK_CATALOG_BASIS`, 설정, 새 ADR, 품질 묶음 문항은 PR3b 에 남는다.
 
 **PR3 이 크면** plan 이 둘로 나눈다. 앞 PR 은 이어서 하기(`collectOpen`, `ResumeMarks`, 이어서 하기와 이어 하기 API, 숨기기 중 하다 만 일), 뒤 PR 은 제안(계기, 실행, 04:00 작업, 제안 API, 제안 숨기기와 시작)이다. 둘 다 backend 한 층이라 웹이 기다리지 않고, 앞 PR 만 배포돼도 화면이 없어 동작이 바뀌지 않는다. PR4 는 둘 다 배포된 뒤다.
 

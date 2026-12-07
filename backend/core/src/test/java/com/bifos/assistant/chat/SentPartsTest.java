@@ -72,6 +72,20 @@ class SentPartsTest {
 
 
     @Test
+    @DisplayName("맡길 일 탭 카드에서 보낸 글의 참조는 열쇠만 저장했다 같은 값으로 읽히고, 멈춤 열쇠가 빈 탭 참조는 없는 것으로 읽는다")
+    void roundTripsCatalogResume() {
+        ResumeRef resume = ResumeRef.catalog("action:a", List.of("action:a", "ask:7"));
+        SentParts parts = new SentParts(List.of(new SentParts.Part(1L, 6, Instant.parse("2026-12-03T01:02:03Z"), null, resume)));
+
+        assertThat(parts.encode()).containsOnlyOnce("\"resume\":{\"catalog\":{\"lead\":\"action:a\",\"stops\":[\"action:a\",\"ask:7\"]}}");
+        assertThat(SentParts.decode(parts.encode()).resumes()).containsExactly(resume);
+        assertThat(SentParts.decode(parts.encode()).resumes().getFirst().briefing()).isFalse();
+        assertThat(SentParts.decode("{\"version\":1,\"parts\":[{\"pendingId\":1,\"length\":1,"
+            + "\"sentAt\":\"2026-12-03T00:00:00Z\",\"resume\":{\"catalog\":{\"lead\":\"action:a\",\"stops\":[]}}}]}").resumes()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("모르는 칸이 있어도 읽는다. 앞 이미지가 새 칸을 버리고 읽는 것과 같은 해석이다")
     void ignoresUnknownField() {
         assertThat(SentParts.decode(

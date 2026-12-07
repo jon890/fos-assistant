@@ -24,12 +24,16 @@ import com.bifos.assistant.task.application.dto.ResumeFound;
 import com.bifos.assistant.task.application.dto.ResumeOutcome;
 import com.bifos.assistant.task.application.dto.ResumeVerdict;
 import com.bifos.assistant.task.application.dto.Revisit;
+import com.bifos.assistant.task.application.port.ResumeMarks;
+import com.bifos.assistant.task.application.port.TabResumes;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -43,8 +47,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 브리핑 답의 [이어 하기] 다(docs/features/proactive/resume-yesterday/design.md 의 「이어 하기 API(PR2)」, 「다시 시키기(PR2)」, 「실패와 일관성」).
  *
- * <p>판정은 잠금 밖에서 한다(CDP 를 부를 수 있다). 다시 시킬 때만 브리핑 줄 하나를 잠그고 다시 판정해 표시({@code resumedAt}, {@code released})를 전용
- * update 로 적고 바로 커밋한다(rule-68). 같은 항목을 두 번 눌러도 잠금 안에서 표시를 본 두 번째 요청은 다시 시키지 않는다. 넘기기 닫기와 대기 줄 넣기는
+ * <p>판정은 잠금 밖에서 한다(CDP 를 부를 수 있다). 다시 시킬 때만 요청자의 사용자 줄과 브리핑 줄을 차례로 잠그고 다시 판정해 표시({@code resumedAt},
+ * {@code released})를 전용 update 로 적고 바로 커밋한다(rule-68). 누른 표시를 적는 곳은 포트 {@link ResumeMarks} 로 빼 맡길 일 탭의 [이어 하기] 도
+ * 같은 흐름을 쓴다(docs/features/agent/task-catalog/design.md 의 「이어 하기(PR3)」). 같은 항목을 두 번 눌러도 잠금 안에서 표시를 본 두 번째 요청은 다시 시키지 않는다. 넘기기 닫기와 대기 줄 넣기는
  * 커밋 뒤에 한다. 닫거나 그만두는 데 성공한 멈춤의 열쇠만 성공한 뒤 같은 방식으로 {@code released} 에 적는다. 넣기 전에 실패하거나 대기 글을 취소하면 표시를
  * 비워 다시 누를 수 있게 한다. 놓은 열쇠는 남긴다.
  *
@@ -68,6 +73,8 @@ public class BriefingResume {
     private final ConversationNotices notices;
     private final AnswerTexts texts;
     private final ChatMessageRepository messages;
+    private final AppUserRepository users;
+    private final TabResumes tabResumes;
     private final ServiceTimeProperties serviceTime;
     private final Clock clock;
     private final PlatformTransactionManager transactionManager;
@@ -80,26 +87,36 @@ public class BriefingResume {
      * 전에 실패하면 {@code INTERNAL_ERROR}
      */
     public ResumeAnswer resume(CurrentUser user, Long messageId, String itemId) {
-        return attempt(user, messageId, itemId, true);
+        return resume(user, new BriefingMarks(user, judge.find(user, messageId, itemId)));
+    }
+
+
+    /**
+     * 그 표시 저장소의 일을 이어 한다. 맡길 일 탭의 [이어 하기] 도 이 흐름을 쓴다(docs/features/agent/task-catalog/design.md 의 「이어 하기(PR3)」).
+     *
+     * @throws ApiException 대기 줄이 가득 찼으면 {@code PENDING_QUEUE_FULL}, 넣기 전에 실패하면 {@code INTERNAL_ERROR}
+     */
+    public ResumeAnswer resume(CurrentUser user, ResumeMarks marks) {
+        return attempt(user, marks, true);
     }
 
 
     /** 한 번 이어 한다. 놓으려던 넘기기가 그사이 닫혔으면 표시를 비우고 {@code retry} 일 때 한 번만 처음부터 다시 판정한다. */
-    private ResumeAnswer attempt(CurrentUser user, Long messageId, String itemId, boolean retry) {
-        ResumeFound found = judge.find(user, messageId, itemId);
-        if (found.item().resumedAt() != null) {
+    private ResumeAnswer attempt(CurrentUser user, ResumeMarks marks, boolean retry) {
+        ResumeItems.Item item = marks.item();
+        if (marks.resumed(item)) {
             return ResumeAnswer.of(ResumeOutcome.ALREADY_RUNNING);
         }
         Instant now = clock.instant();
-        Set<String> unresumable = judge.unresumable(user, found.item());
-        ResumeVerdict verdict = judge.judgeStored(user, found, now, unresumable);
+        Set<String> unresumable = judge.unresumable(user, item);
+        ResumeVerdict verdict = judge.judgeStored(user, item, now, unresumable);
         if (!verdict.resends()) {
             return ResumeAnswer.of(verdict);
         }
         // 멈춘 자리 글은 넘기기가 열려 있을 때만 사이트 이름을 붙이므로 닫기 전에 만든다
-        String text = text(found.item(), verdict, now);
+        String text = text(item, verdict, now);
         List<String> closing = openHandoffs(user, verdict.resend());
-        ResumeAnswer refused = mark(user, found, now, unresumable);
+        ResumeAnswer refused = mark(user, marks, now, unresumable);
         if (refused != null) {
             return refused;
         }
@@ -108,39 +125,42 @@ public class BriefingResume {
             for (String key : closing) {
                 StopReleaseResult result = releases.release(user, actionId(key));
                 if (result == StopReleaseResult.APPROVED_RUNNING) {
-                    settle(found.checkId(), itemId, released, true);
+                    settle(user.id(), marks, released, true);
                     return ResumeAnswer.of(ResumeOutcome.ALREADY_RUNNING);
                 }
                 if (result == StopReleaseResult.ALREADY_CLOSED) {
                     // 다른 곳에서 닫았다. 이 요청이 놓은 것이 아니므로 적지 않고 닫힌 까닭으로 다시 판정한다
-                    settle(found.checkId(), itemId, released, true);
-                    return retry ? attempt(user, messageId, itemId, false) : ResumeAnswer.of(ResumeOutcome.ALREADY_RUNNING);
+                    settle(user.id(), marks, released, true);
+                    return retry ? attempt(user, marks.reload(), false) : ResumeAnswer.of(ResumeOutcome.ALREADY_RUNNING);
                 }
                 released.add(key);
             }
-            settle(found.checkId(), itemId, released, false);
+            settle(user.id(), marks, released, false);
             // 대기 줄은 글을 넣은 뒤의 실패를 이어 하기 글에 대해 삼킨다. 여기서 나는 예외는 넣기 전의 실패다
-            PendingQueue queue = pending.enqueueResume(user, found.conversationId(), text, new ResumeRef(found.answerMessageId(), itemId));
+            PendingQueue queue = pending.enqueueResume(user, marks.conversationId(), text, marks.ref());
             return new ResumeAnswer(ResumeOutcome.RESUMED, null, queue);
         } catch (ApiException ex) {
-            settle(found.checkId(), itemId, released, true);
+            settle(user.id(), marks, released, true);
             if (ex.code() == ErrorCode.PENDING_QUEUE_FULL) {
                 throw ex;
             }
-            throw failed(found, ex);
+            throw failed(marks, ex);
         } catch (RuntimeException ex) {
-            settle(found.checkId(), itemId, released, true);
-            throw failed(found, ex);
+            settle(user.id(), marks, released, true);
+            throw failed(marks, ex);
         }
     }
 
 
-    /** 대기 줄의 이어 하기 글을 취소하면 그 항목의 표시를 비운다. 취소 API 가 실패하지 않게 예외는 로그만 남긴다. */
+    /** 대기 줄의 브리핑 이어 하기 글을 취소하면 그 항목의 표시를 비운다. 탭 글은 탭이 받는다. 취소 API 가 실패하지 않게 예외는 로그만 남긴다. */
     @EventListener
     public void onCancelled(PendingResumeCancelled event) {
+        if (!event.resume().briefing()) {
+            return;
+        }
         try {
             judge.checkIdOf(event.userId(), event.resume().messageId())
-                .ifPresent(checkId -> settle(checkId, event.resume().itemId(), List.of(), true));
+                .ifPresent(checkId -> settle(event.userId(), new BriefingMarks(event.userId(), checkId, event.resume().itemId()), List.of(), true));
         } catch (RuntimeException ex) {
             log.warn("취소한 이어 하기 글의 표시를 비우지 못했다 userId={} kind={}", event.userId(), ex.getClass().getSimpleName());
         }
@@ -148,40 +168,37 @@ public class BriefingResume {
 
 
     /**
-     * 놓기에 성공한 멈춤의 열쇠를 {@code released} 에 더하고, {@code clear} 면 다시 시킨 표시를 비운다. 브리핑 줄을 잠근 뒤 전용 update 로 적는다. 놓지 못한
-     * 열쇠는 적지 않으므로 다시 누르면 그 넘기기를 다시 닫으려 한다. 실패하면 로그만 남긴다.
+     * 놓기에 성공한 멈춤의 열쇠를 적고, {@code clear} 면 다시 시킨 표시를 비운다. 사용자 줄을 먼저 잠근 새 트랜잭션에서 적는다. 놓지 못한 열쇠는 적지 않으므로 다시
+     * 누르면 그 넘기기를 다시 닫으려 한다. 실패하면 로그만 남긴다.
      */
-    void settle(Long checkId, String itemId, List<String> released, boolean clear) {
+    public void settle(Long userId, ResumeMarks marks, List<String> released, boolean clear) {
         try {
-            transaction().executeWithoutResult(status -> checks.findLockedById(checkId)
-                .filter(check -> check.resumeItems() != null)
-                .ifPresent(check -> checks.recordResumeItems(check.id(),
-                    check.resumeItems().withItem(itemId, it -> it.resumed(clear ? null : it.resumedAt(), released)))));
+            transaction().executeWithoutResult(status -> {
+                users.findByIdForUpdate(userId);
+                marks.settle(released, clear);
+            });
         } catch (RuntimeException ex) {
-            log.warn("이어 하기 표시를 적지 못했다 checkId={} itemId={} kind={}", checkId, itemId, ex.getClass().getSimpleName());
+            log.warn("이어 하기 표시를 적지 못했다 userId={} kind={}", userId, ex.getClass().getSimpleName());
         }
     }
 
 
     /**
-     * 브리핑 줄을 잠가 다시 판정하고 표시를 적은 뒤 커밋한다. 이미 눌렀거나 그사이 풀렸거나 살아 있는 카드가 생겼으면 그 답을 돌려주고 적지 않는다. 적었으면 null 이다.
+     * 사용자 줄을 먼저 잠그고 다시 판정해 표시를 적은 뒤 커밋한다. 이미 눌렀거나 그사이 풀렸거나 살아 있는 카드가 생겼으면 그 답을 돌려주고 적지 않는다. 적었으면
+     * null 이다. 브리핑과 탭이 같은 사용자 줄을 먼저 잡아 두 곳에서 같은 일을 함께 눌러도 한쪽이 다른 쪽의 표시를 본다(rule-68).
      */
-    private ResumeAnswer mark(CurrentUser user, ResumeFound found, Instant now, Set<String> unresumable) {
+    private ResumeAnswer mark(CurrentUser user, ResumeMarks marks, Instant now, Set<String> unresumable) {
         return transaction().execute(status -> {
-            ProactiveCheck check = checks.findLockedById(found.checkId()).orElseThrow(BriefingResume::notFound);
-            ResumeItems.Item item = check.resumeItems() == null ? null : check.resumeItems().item(found.item().id()).orElse(null);
-            if (item == null) {
-                throw notFound();
-            }
-            if (item.resumedAt() != null) {
+            users.findByIdForUpdate(user.id());
+            ResumeItems.Item item = marks.lockedItem().orElseThrow(BriefingResume::notFound);
+            if (marks.resumed(item)) {
                 return ResumeAnswer.of(ResumeOutcome.ALREADY_RUNNING);
             }
-            ResumeVerdict again = judge.judgeStored(user,
-                new ResumeFound(found.checkId(), found.conversationId(), found.answerMessageId(), item), now, unresumable);
+            ResumeVerdict again = judge.judgeStored(user, item, now, unresumable);
             if (!again.resends()) {
                 return ResumeAnswer.of(again);
             }
-            checks.recordResumeItems(check.id(), check.resumeItems().withItem(item.id(), it -> it.resumed(now, List.of())));
+            marks.mark(item, now);
             return null;
         });
     }
@@ -248,14 +265,100 @@ public class BriefingResume {
 
 
     /** 넣기 전에 실패했다. 기본 대화에 다시 눌러 달라는 알림 줄을 남긴다. */
-    private ApiException failed(ResumeFound found, RuntimeException cause) {
-        log.warn("멈춘 일을 다시 시키지 못했다 checkId={} kind={}", found.checkId(), cause.getClass().getSimpleName());
+    private ApiException failed(ResumeMarks marks, RuntimeException cause) {
+        log.warn("멈춘 일을 다시 시키지 못했다 conversationId={} kind={}", marks.conversationId(), cause.getClass().getSimpleName());
         try {
-            notices.post(found.conversationId(), FAILED_NOTICE);
+            notices.post(marks.conversationId(), FAILED_NOTICE);
         } catch (RuntimeException ex) {
-            log.warn("이어 하기 실패 알림 줄을 남기지 못했다 conversationId={} kind={}", found.conversationId(), ex.getClass().getSimpleName());
+            log.warn("이어 하기 실패 알림 줄을 남기지 못했다 conversationId={} kind={}", marks.conversationId(), ex.getClass().getSimpleName());
         }
         return new ApiException(ErrorCode.INTERNAL_ERROR, "could not resume the stopped work");
+    }
+
+
+    /**
+     * 브리핑 답 항목의 표시다. 브리핑 줄의 {@code resume_items} 에 {@code resumedAt} 과 {@code released} 를 전용 update 로 적는다. 사용자 줄 다음에 브리핑 줄을
+     * 잠근다. 탭에서 다시 시킨 멈춤이 든 항목도 이미 다시 시킨 것으로 본다.
+     */
+    private final class BriefingMarks implements ResumeMarks {
+
+        private final CurrentUser user;
+        private final Long userId;
+        private final Long checkId;
+        private final String itemId;
+        private final ResumeFound found;
+        private ProactiveCheck locked;
+
+
+        BriefingMarks(CurrentUser user, ResumeFound found) {
+            this.user = user;
+            this.userId = user.id();
+            this.checkId = found.checkId();
+            this.itemId = found.item().id();
+            this.found = found;
+        }
+
+
+        /** 취소 사건처럼 찾은 답 없이 표시만 비울 때다. */
+        BriefingMarks(Long userId, Long checkId, String itemId) {
+            this.user = null;
+            this.userId = userId;
+            this.checkId = checkId;
+            this.itemId = itemId;
+            this.found = null;
+        }
+
+
+        @Override
+        public ResumeItems.Item item() {
+            return found.item();
+        }
+
+
+        @Override
+        public boolean resumed(ResumeItems.Item item) {
+            return item.resumedAt() != null || !tabResumes.resumedStops(userId, item.stops()).isEmpty();
+        }
+
+
+        @Override
+        public Optional<ResumeItems.Item> lockedItem() {
+            locked = checks.findLockedById(checkId).orElse(null);
+            return locked == null || locked.resumeItems() == null ? Optional.empty() : locked.resumeItems().item(itemId);
+        }
+
+
+        @Override
+        public void mark(ResumeItems.Item item, Instant now) {
+            checks.recordResumeItems(locked.id(), locked.resumeItems().withItem(item.id(), it -> it.resumed(now, List.of())));
+        }
+
+
+        @Override
+        public void settle(List<String> released, boolean clear) {
+            checks.findLockedById(checkId)
+                .filter(check -> check.resumeItems() != null)
+                .ifPresent(check -> checks.recordResumeItems(check.id(),
+                    check.resumeItems().withItem(itemId, it -> it.resumed(clear ? null : it.resumedAt(), released))));
+        }
+
+
+        @Override
+        public ResumeMarks reload() {
+            return new BriefingMarks(user, judge.find(user, found.answerMessageId(), itemId));
+        }
+
+
+        @Override
+        public Long conversationId() {
+            return found.conversationId();
+        }
+
+
+        @Override
+        public ResumeRef ref() {
+            return new ResumeRef(found.answerMessageId(), itemId);
+        }
     }
 
 
