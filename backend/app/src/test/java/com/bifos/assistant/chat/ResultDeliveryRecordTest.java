@@ -331,7 +331,7 @@ class ResultDeliveryRecordTest {
     @Test
     @DisplayName("기억 쓰기가 금지된 결과 답은 전달 시도와 실행을 연결하지 못하면 실행을 보내지 않고 실패를 남긴다")
     void refusesReadOnlyTurnWhenAttachingExecutionFails() {
-        doReturn(false).when(recorder).attachExecution(any(), any());
+        doReturn(false).doCallRealMethod().when(recorder).attachExecution(any(), any());
         AgentExecution done = delegated(ExecutionStatus.SUCCEEDED, "조사 결과");
         testResults.offer(conversation.id(), new AutoTurnResult("읽기 전용 결과", null, "질문 답에 맞춰 조사했다", null, false, null, true));
 
