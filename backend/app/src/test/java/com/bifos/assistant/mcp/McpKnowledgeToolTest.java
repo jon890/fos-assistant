@@ -533,8 +533,20 @@ class McpKnowledgeToolTest {
             .satisfies(revision -> assertThat(revision.content()).isEqualTo(original.content()));
         var capture = captures.findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(dad.id(), conversation.id()).getLast();
         assertThat(capture.kind()).isEqualTo(MemoryCaptureKind.UPDATED);
+        assertThat(captureService.capturesOf(owner, conversation.id())).satisfiesExactly(
+            created -> assertThat(created.undoable()).isFalse(),
+            updated -> assertThat(updated.undoable()).isTrue());
         captureService.undo(owner, capture.id());
         assertThat(only().content()).isEqualTo(original.content());
+
+        Memory reverted = only();
+        call("task_knowledge_read", selector);
+        assertThat(text(call("task_knowledge_write", editTip(reverted, "휴가 양식을 먼저 작성한다")))).contains("개인 요령을 고쳤다");
+        Memory lastEdit = only();
+        taskKnowledge.revise(owner, lastEdit.id(), lastEdit.revision(), "화면에서 직접 내용을 수정했다");
+        var outdated = captureService.capturesOf(owner, conversation.id()).getLast();
+        assertThat(outdated.capture().kind()).isEqualTo(MemoryCaptureKind.UPDATED);
+        assertThat(outdated.undoable()).isFalse();
     }
 
 
@@ -671,6 +683,7 @@ class McpKnowledgeToolTest {
             var capture = captures.findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(dad.id(), conversation.id()).getLast();
             assertThat(capture.kind()).isEqualTo(MemoryCaptureKind.UPDATED);
             assertThat(capture.baseRevision()).isEqualTo(archived.revision());
+            assertThat(captureService.capturesOf(owner, conversation.id()).getLast().undoable()).isTrue();
             captureService.undo(owner, capture.id());
             assertThat(only().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
             assertThat(only().content()).isEqualTo(original.content());
