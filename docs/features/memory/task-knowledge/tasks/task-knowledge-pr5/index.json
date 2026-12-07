@@ -1,0 +1,17 @@
+{
+  "name": "task-knowledge-pr5",
+  "description": "비서의 개인 요령 수정과 개인 및 공용 정리 후보",
+  "pr_scope": "개인 요령 고치기, 정리 후보와 확인 처리, 공용 파일의 관리자 권한",
+  "deferred": [],
+  "status": "pending",
+  "created_at": "2026-12-07",
+  "spec": "docs/features/memory/task-knowledge/spec.md",
+  "design": "docs/features/memory/task-knowledge/design.md",
+  "verification_plan": "phase-01.md",
+  "requirements": ["REQ4", "REQ6"],
+  "total_phases": 1,
+  "current_phase": 1,
+  "phases": [
+    {"number": 1, "file": "phase-01.md", "execution_profile": "standard", "requirements": ["REQ4", "REQ6"]}
+  ]
+}
