@@ -197,6 +197,8 @@ paths:
     $ref: './agent.yaml#/paths/~1api~1v1~1work-log'
   /api/v1/work-log/{publicId}/raw:
     $ref: './agent.yaml#/paths/~1api~1v1~1work-log~1{publicId}~1raw'
+  /api/v1/work-tree:
+    $ref: './agent.yaml#/paths/~1api~1v1~1work-tree'
   /api/v1/workspace:
     $ref: './agent.yaml#/paths/~1api~1v1~1workspace'
   /api/v1/workspace/entries:
