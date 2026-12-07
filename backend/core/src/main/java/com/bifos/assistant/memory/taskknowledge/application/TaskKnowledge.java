@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory.taskknowledge.application;
 
+import com.bifos.assistant.memory.taskknowledge.domain.PlaybookReadRef;
 import static com.bifos.assistant.memory.domain.MemoryCollection.TASK_KNOWLEDGE;
 
 import com.bifos.assistant.memory.application.MemoryCaptureLimit;
@@ -29,6 +30,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.text.Normalizer;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -85,7 +87,7 @@ public class TaskKnowledge {
     }
 
 
-    public Optional<String> resolveSite(CurrentUser user, RepoPlaybooks playbooks, String input) {
+    public Optional<String> resolveSite(CurrentUser user, ServicePlaybooks playbooks, String input) {
         return playbooks.siteKey(input).or(() -> {
             String key = input.strip().toLowerCase(Locale.ROOT);
             return entries.owned(user.id()).stream().map(TaskKnowledge::siteOf).filter(key::equals).findFirst();
@@ -109,7 +111,10 @@ public class TaskKnowledge {
             return KnowledgeResult.of(Outcome.TOO_MANY);
         }
         if (same.isPresent()) {
-            forgetting.settle(same.get().id());
+            // 출처별 지우기의 대기는 24시간 되돌리기를 지키려고 확정하지 않는다. 대화에서 지운 것만 먼저 확정하고 새로 쓴다
+            if (!forgetting.settleIfCaptured(same.get().id())) {
+                return KnowledgeResult.of(Outcome.KEY_FORGOTTEN);
+            }
             memories.flush();
         }
         Memory created = Memory.remembered(user.id(), request.title(), request.content(),
@@ -127,6 +132,7 @@ public class TaskKnowledge {
     public int record(CurrentUser user, Set<String> readRefs, List<String> refs, boolean followed) {
         LocalDate today = LocalDate.now(clock.withZone(serviceTime.zone()));
         int changed = 0;
+        Set<String> files = new HashSet<>();
         for (String ref : refs.stream().distinct().sorted().toList()) {
             if (!readRefs.contains(ref)) {
                 continue;
@@ -134,6 +140,10 @@ public class TaskKnowledge {
             var match = PERSONAL_REF.matcher(ref);
             if (match.matches()) {
                 changed += entries.record(user.id(), Long.parseLong(match.group(1)), Integer.parseInt(match.group(2)), followed, today);
+            }
+            var file = PlaybookReadRef.parse(ref).filter(PlaybookReadRef::isFile);
+            if (file.isPresent() && files.add(file.get().versionTag())) {
+                changed += entries.recordPublic(file.get().fileId(), Integer.parseInt(file.get().version()), followed, today);
             }
         }
         return changed;

@@ -808,10 +808,11 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 ### execution_context_source
 
 실행 하나에 실은 문맥 항목의 참조다. 어느 답에 어느 기록이 들어갔는지 나중에 찾으려고 남기고, 제목과 본문은 남기지 않는다.
-작업 지식 도구가 절 목록이나 본문을 내면 `TASK_KNOWLEDGE_READ` 줄에 `repo:<사이트>#<절>@<버전>` 을 남긴다. 절 목록의 참조는 `#index` 다.
+작업 지식 도구는 `TASK_KNOWLEDGE_READ` 줄에 개인 요령의 `memory:<번호>@r<버전>` 또는 공용 파일의 `file:<번호>#<절>@r<버전>` 을 남긴다. 공용 절 목록의 참조는 `#index` 다. 전환 전 공용 참조인 `repo:<사이트>#<절>@<해시>` 도 평가와 구매 일 판정이 읽는다.
 화면이나 플러그인 도구가 다룬 사이트는 `TASK_SITE_VISIT` 줄의 `source_ref` 에 사이트 key 만 적는다. 같은 실행의 같은 사이트는 한 줄이다.
 
 조립한 항목은 실행 줄을 만들 때 한 번에 적고, `memory_read` 가 본문을 내 준 항목은 실행 중에 `MEMORY_READ` 줄로 덧붙인다([`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/README.md) 의 「본문을 읽으면 남는 기록」).
+새 기억이나 새 지식 문서를 만들려던 쓰기가 비슷한 주제로 돌려보내지면 그 문서들을 origin 실행의 `MEMORY_SIMILAR` 줄(`TITLE_ONLY`, `memory:<번호>`)로 덧붙인다. 같은 실행에 같은 문서는 한 줄이고, 같은 답에서 이미 보인 문서인지 이 줄로 확인한다.
 `OMITTED` 줄은 자리가 없어 빠진 Memory 항목이거나 결과를 알 수 없어 본문을 싣지 않은 승인 결과다. `source` 가 `MEMORY_` 로 시작하는 `OMITTED` 줄의 수는 `agent_execution.context_omitted_items` 와 같다.
 
 선택 근거 컬럼은 Memory 항목을 어떤 규칙이 몇 번째로 골랐는지 남긴다. 근거는 [ADR-20261015 / memory-eval-gate](adr/ADR-20261015-memory-eval-gate.md) 에 있다. 모두 비어 있을 수 있고, 컬럼을 더하기 전의 줄과 Memory 가 아닌 줄은 비어 있다.
@@ -833,15 +834,17 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 사용자와 그룹에 대해 에이전트가 알아야 할 것 하나가 한 줄이다.
 지금 있는 화면과 제안이 만드는 줄은 모두 `core` collection 의 `MEMORY` 다. 문서 API 가 만드는 줄은 `USER` 범위의 `DOCUMENT` 이고 `ACCEPTED` 다. 개인 작업 지식도 같은 범위, 종류와 상태에서 `task-knowledge` collection 으로 구분한다.
 
-- `scope` 가 `USER` 면 `owner_user_id` 가, `GROUP` 이면 `group_id` 가 주인이다. `scope` 에는 기본값이 없다
+- `scope` 가 `USER` 면 `owner_user_id` 가, `GROUP` 이면 `group_id` 가 주인이다. `SERVICE` 는 서비스 공용 작업 지식 파일이며 주인 칸이 비어 있다. `scope` 에는 기본값이 없다
+- 공용 파일은 `task-knowledge` collection 에 있고 Markdown 원문과 이력을 평문으로 저장한다. `service_document_key` 생성 열의 유일 색인이 `SERVICE` 문서의 경로 중복을 막는다. 읽기와 편집은 [작업 지식 설계](../../docs/features/memory/task-knowledge/design.md) 가 설명한다
 - `title` 과 `content` 는 `data_key_id` 가 있으면 그 주인 데이터 key 의 암호문이다([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). 비어 있으면 평문이다. 기동할 때 데이터 key 로 옮기며, KEK 가 없는 설치는 평문 줄이 남는다
 - `title` 은 암호문이 들어가도록 `VARCHAR(1200)` 이다. 입력 제한 200자는 요청 검사가 지킨다
 - `summary` 는 매 실행의 요약 구역에 들어가는 요약 한 줄이고 `title`, `content` 와 같은 key 의 암호문이다(AAD 칸 이름 `summary`). `NULL` 은 이 칸 전에 만들어 기동 이관(`MemorySummaryBackfill`)이 아직 채우지 않은 줄이고, 빈 글은 요약이 없는 줄이다. 그 뒤로 쓰는 모든 경로는 빈 글이라도 적는다. 요약은 `USER` 범위의 `MEMORY` 만 가진다([기억 요약과 상세 두 층](../../docs/features/memory/memory/spec.md))
 - 옛 민감도 칸(`sensitivity`)과 옛 key 칸(`content_key_id`)은 지웠다. 기억에는 민감 구분이 없고([ADR-20261103 / memory-sensitivity-removal](../../docs/adr/ADR-20261103-memory-sensitivity-removal.md)), ADR-055 의 옛 환경 변수 key 는 읽지 않는다. `V20261103054416` 이 옛 key 로 암호화한 줄이 남았는지 먼저 보고 하나라도 있으면 아무 칸도 지우지 않고 멈춘다. `V20261103054417` 이 두 칸을 지웠다
-- `last_used_on` 과 `failure_count` 는 개인 요령을 마지막으로 쓴 날짜와 이어진 실패 수다. 실행이 읽은 버전이 그대로일 때 작업 지식 도구가 두 컬럼만 갱신한다. 성공하면 날짜를 기록하고 실패 수를 0 으로 돌린다.
+- `last_used_on` 과 `failure_count` 는 개인 요령이나 공용 파일을 마지막으로 쓴 날짜와 이어진 실패 수다. 실행이 읽은 버전이 그대로일 때 작업 지식 도구가 두 컬럼만 갱신한다. 성공하면 날짜를 기록하고 실패 수를 0 으로 돌린다.
 - `always_inject` 는 `retrieval` 로 옮긴 옛 칸이다. `retrieval` 이 `ALWAYS` 일 때만 참으로 적고 읽지 않는다. 지우는 마이그레이션은 아직 없다
 - `source_type` 과 `source_ref` 는 사람이 직접 적었으면 비어 있다. `source_type` 이 `brain` 인 줄은 예전에 기존 개인 지식에서 들인 것이고, 지금 코드에는 줄을 들이는 경로가 없다
-- `proposal_dedup_key` 는 제안하거나 바로 저장한 사용자, 제목, 본문을 그 사용자의 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 이다(`MemoryTexts.proposalDedupKey`). 평문의 해시를 두지 않는다. KEK 가 없는 설치는 SHA-256 이다. 직접 등록한 항목은 비어 있다
+- `proposal_dedup_key` 는 제안하거나 바로 저장한 사용자, 제목, 본문을 그 사용자의 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 이다(`MemoryTexts.proposalDedupKey`). 평문의 해시를 두지 않는다. KEK 가 없는 설치는 SHA-256 이다. 직접 등록한 항목은 비어 있다. 출처별 지우기로 지우기 대기가 된 줄은 비우고, 되돌리면 같은 글의 다른 줄이 없을 때 다시 낸다
+- `document_key` 는 문서의 이름이자 주제 문서의 key 다. 개인 기억 항목은 저장할 때 `memory-<번호>` 를 받고, 같은 주인과 `collection` 에 그 key 가 있으면 무작위 꼬리를 붙인다. `V20261206142726` 이 그 전의 개인 기억에 같은 key 를 넣었다(겹치는 줄은 건너뛰고 다음에 고칠 때 받는다). `memory-` 로 시작하는 새 key 는 문서가 받지 않는다([기억 저장 기준 설계](../../docs/features/memory/memory-capture-rules/design.md) 의 "주제 문서 한 꼴")
 - `embedding_model`, `embedding_fingerprint`, `embedding_vector` 는 그 항목의 의미 검색용 벡터다. 옛 `memory_embedding` 테이블은 지웠다. 벡터는 옮기지 않고 채우는 작업이 다시 계산했고 `V20261103024545` 가 테이블을 지웠다([ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md)). 세 칸은 함께 채우고 함께 비우며, 비어 있으면 벡터가 없다. 엔티티는 이 칸을 매핑하지 않고 임베딩을 채우는 작업(`MemoryEmbeddingRefresher`)과 벡터 캐시가 `MemoryEmbeddingRepository` 의 native 쿼리로 읽고 쓴다. 벡터를 쓸 때 `updated_at` 과 `revision` 은 바꾸지 않는다([ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md))
   - `embedding_model` 은 임베딩 서비스에 보낸 모델 이름, `embedding_vector` 는 float32 를 little-endian 으로 이어 붙인 값이다. 차원은 길이를 4로 나눈 값이다. 운영의 BGE-M3 는 1024차원이라 한 항목이 4KiB 다. 한 번에 한 모델만 쓰므로 모델을 바꾸면 같은 칸을 새 모델의 값으로 덮어쓴다
   - `embedding_fingerprint` 는 모델 이름과 임베딩한 글(제목과 본문)을 주인(사용자나 그룹)의 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 이다(`MemoryTexts.embeddingFingerprint`). KEK 가 없는 설치는 SHA-256 이다. 지금 글과 지금 설정의 모델로 낸 지문과 다르면 그 벡터는 낡은 것이고, 조립은 그 벡터를 쓰지 않는다
@@ -852,7 +855,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - `archivable` 은 정비 루프가 자동 보관해도 되는지의 표시이고 기본은 거짓이다. `memory_remember` 가 새 항목을 만들 때만 모델의 인자로 적는다. 항목의 종류를 나누는 칸이 아니다([ADR-20261015 / memory-maintenance](../../docs/adr/ADR-20261015-memory-maintenance.md))
 
 **`ACCEPTED` 인 항목만 주입한다.** `PROPOSED` 는 사람이 아직 보지 않은 것이고, 에이전트가 그것을 사실로 쓰면 안 된다.
-`FORGOTTEN` 은 대화에서 지운 지우기 대기다. 목록, 주입, 검색, 화면 고치기에서 없는 줄로 보고, 같은 대화의 다음 메시지나 24시간 뒤 확정해 줄을 지운다. 그 전에는 되돌리기로 `ACCEPTED` 에 돌아간다([기억 저장 기준 설계](../../docs/features/memory/memory-capture-rules/design.md) 의 "바로 지우기와 되돌리기").
+`FORGOTTEN` 은 대화에서 지웠거나 출처별로 한꺼번에 지운 지우기 대기다. 목록, 주입, 검색, 화면 고치기에서 없는 줄로 보고, 대화의 지우기는 같은 대화의 다음 메시지나 24시간 뒤, 출처별 지우기는 24시간 뒤 확정해 줄을 지운다. 그 전에는 되돌리기로 `ACCEPTED` 에 돌아간다([기억 저장 기준 설계](../../docs/features/memory/memory-capture-rules/design.md) 의 "바로 지우기와 되돌리기").
 주입할 때 요청자의 `USER` 항목과 요청자가 속한 그룹의 `GROUP` 항목 가운데, 그 실행의 에이전트가 받는 `collection` 의 항목만 고른다.
 `SOURCE` 와 `ARCHIVE` 는 고르지 않는다.
 다른 사용자의 `USER` 항목과 받지 않는 `collection` 의 항목은 고르는 단계에서 빠지므로 Hermes 로 나가는 문자열에 들어가지 않는다.

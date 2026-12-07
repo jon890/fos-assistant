@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   ArrowLeft,
   Bot,
+  BookOpen,
   Cpu,
   Globe,
   HardDrive,
@@ -48,6 +49,7 @@ const GROUPS = [
       { href: "/admin/agents", label: "에이전트", icon: Bot },
       { href: "/admin/models", label: "모델", icon: Cpu },
       { href: "/admin/tools", label: "도구", icon: Wrench },
+      { href: "/admin/task-knowledge", label: "작업 지식", icon: BookOpen },
       { href: "/admin/instructions", label: "공통 지침", icon: ScrollText },
     ],
   },

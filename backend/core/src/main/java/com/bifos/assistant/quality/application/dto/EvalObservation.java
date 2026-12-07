@@ -12,7 +12,7 @@ import java.util.Set;
  * @param cardStatus 마지막으로 누른 승인 줄의 상태. 누른 줄이 없으면 null
  * @param answers 글이 있는 답 모두. 루트 실행 차례이고 위임 결과를 전하는 자동 turn 의 답도 든다. 답변 품질 판정이 본다
  * @param tools 실행 트리 전체의 끝난 도구 사건. 이름은 Hermes 쪽 이름 그대로다
- * @param knowledgeRefs 읽은 작업 지식의 참조({@code repo:<사이트>#<절>@<버전>}). 절 목록을 읽으면 절 key 가 {@code index} 다
+ * @param knowledgeRefs 읽은 작업 지식의 참조({@code playbook:<사이트>#<절>}). 절 목록은 본문을 읽은 참조에서 뺀다
  */
 public record EvalObservation(
     String answer,

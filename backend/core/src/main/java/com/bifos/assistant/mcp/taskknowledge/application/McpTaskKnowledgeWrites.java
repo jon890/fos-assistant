@@ -5,7 +5,7 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
 import com.bifos.assistant.memory.domain.MemorySecrets;
-import com.bifos.assistant.memory.taskknowledge.application.RepoPlaybooks;
+import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.shared.error.ApiException;
@@ -37,7 +37,7 @@ public class McpTaskKnowledgeWrites {
     private static final Pattern SECTION = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
     private static final Set<String> WRITE_FIELDS = Set.of("site", "topic", "section", "title", "content");
 
-    private final RepoPlaybooks playbooks;
+    private final ServicePlaybooks playbooks;
     private final TaskKnowledge knowledge;
     private final TaskKnowledgeTrail trail;
     private final McpCaptureJudge judge;
@@ -53,7 +53,7 @@ public class McpTaskKnowledgeWrites {
                 List.of(Map.of("required", List.of("site", "section"), "not", Map.of("required", List.of("topic"))),
                     Map.of("required", List.of("topic"), "not", Map.of("anyOf",
                         List.of(Map.of("required", List.of("site")), Map.of("required", List.of("section"))))))),
-            definition(RESULT, "같은 실행 트리에서 읽은 개인 요령의 ref 를 준다. 그대로 끝냈으면 followed, 막혔으면 failed 를 쓴다.",
+            definition(RESULT, "같은 실행 트리에서 읽은 개인 요령이나 공용 파일의 ref 를 준다. 그대로 끝냈으면 followed, 막혔으면 failed 를 쓴다.",
                 Map.of("refs", Map.of("type", "array", "minItems", 1, "maxItems", MAX_REFS, "items", text(REF_MAX)),
                     "outcome", Map.of("type", "string", "enum", List.of("followed", "failed"))),
                 List.of("refs", "outcome"), List.of()));
@@ -102,6 +102,7 @@ public class McpTaskKnowledgeWrites {
                 case CREATED -> McpToolService.success("개인 요령을 남겼다. 번호는 " + saved.memoryId() + " 이다.");
                 case KEY_EXISTS -> McpToolService.success("같은 자리에 개인 요령이 있다. 번호는 " + saved.memoryId() + " 이다.");
                 case TOO_MANY -> McpToolService.failure(ToolFailureText.askUser("이번 실행에서 남길 수 있는 만큼 이미 남겼다."));
+                case KEY_FORGOTTEN -> McpToolService.failure(ToolFailureText.askUser("같은 자리의 개인 요령을 사용자가 방금 지웠다. 되돌릴 수 있게 남겨 두었으니 새로 남기지 않는다."));
                 case SECRET_REFUSED -> McpToolService.success(McpToolService.SECRET_REFUSED);
                 default -> throw new IllegalStateException("unexpected task knowledge write outcome");
             };
@@ -123,7 +124,7 @@ public class McpTaskKnowledgeWrites {
         } catch (DataAccessException e) {
             log.warn("작업 지식의 사용 결과를 남기지 못했다 executionId={}", caller.executionId(), e);
         }
-        return McpToolService.success("표시를 바꾼 개인 요령은 " + count + "개다.");
+        return McpToolService.success("표시를 바꾼 작업 지식은 " + count + "개다.");
     }
 
 

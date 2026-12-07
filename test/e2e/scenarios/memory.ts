@@ -253,10 +253,10 @@ export const memoryScenario: Scenario = {
       await call(context, "/memories", {
         method: "POST",
         token: context.tokens.dad,
-        body: { scope: "USER", title: "지원 이력", content: `색인으로만 실리는 본문 ${"가".repeat(200)}`, alwaysInject: false },
+        body: { scope: "USER", title: "지원 이력", content: `요약 없이 주제만 실리는 본문 ${"가".repeat(200)}`, alwaysInject: false },
       }),
       200,
-      "색인에만 싣는 개인 Memory 생성",
+      "요약 없이 주제만 요약 구역에 드는 개인 Memory 생성",
     ).json<MemoryView>();
     const userFact = expectStatus(
       await call(context, "/memories", {
@@ -295,12 +295,12 @@ export const memoryScenario: Scenario = {
         "아래는 이 사람에 대해 기억한 것의 요약이다. 요약만으로 답할 수 있으면 그 줄의 상세를 읽는 memory_read 는 부르지 않는다. 상세가 필요하면 줄의 번호로 memory_read 를 불러 읽는다.",
         "일 맡기기, 이직과 경력, 돈과 지출, 여행과 일정처럼 이 사람의 사정이 답을 바꾸는 질문이면 답하기 전에 관련 줄의 상세를 읽는다.",
         "여행, 행사, 구매 계획과 세금 답은 일반론보다 아래 사실(사는 곳, 가족과 아이 나이, 맞벌이 여부, 소득)을 먼저 반영하고, 반영한 사실을 답에 한 줄로 밝힌다. 아래에 없는 사실은 지어내지 않는다.",
-        "진행 중인 일(지원 현황, 예약 같은 것)은 요약에 없으니 memory_search 로 찾는다.",
+        "요약이 없는 줄은 주제만 적었다. 그 상세(지원 현황, 예약 같은 진행 중인 일)가 필요하면 memory_read 로 읽는다.",
       ].join("\n"),
+      `- [${userIndexed.id}] ${userIndexed.title}`,
       `- [${userFact.id}] ${userFact.title}: ${userFact.content}`,
       "# 더 물어볼 수 있는 것",
       "아래는 제목만 적은 것이다. 필요하면 memory_read 도구로 본문을 읽는다.",
-      `- [${userIndexed.id}] ${userIndexed.title}`,
       `- [${groupIndexed.id}] ${groupIndexed.title}`,
     ].join("\n\n");
     const shaped = context.hermes.lastSubmittedInstructions();
@@ -311,7 +311,7 @@ export const memoryScenario: Scenario = {
     );
     expect(
       !shaped.includes(userIndexed.content) && !shaped.includes(groupIndexed.content),
-      "색인에만 싣는 항목의 본문이 instructions 에 들어갔다",
+      "주제만 싣는 항목의 본문이 instructions 에 들어갔다",
     );
     for (const memory of [groupAlways, userAlways, userIndexed, userFact, groupIndexed]) {
       expectStatus(
@@ -350,7 +350,7 @@ export const memoryScenario: Scenario = {
       .map((item) => ({ collection: item.key }));
     let completed: Promise<void> | undefined;
     try {
-      // 제목만으로도 조립 상한을 넘는 합성 자료를 만든다. 본문이 요약 상한(200자)보다 길어 색인에만 있다.
+      // 제목만으로도 조립 상한을 넘는 합성 자료를 만든다. 본문이 요약 상한(200자)보다 길어 주제 한 줄로만 든다.
       for (let i = 0; i < 50; i++) {
         created.push(
           expectStatus(
@@ -384,6 +384,19 @@ export const memoryScenario: Scenario = {
         "검색할 누락 항목 생성",
       ).json<MemoryView>();
       created.push(target);
+      // 요약 구역은 최근에 고친 것부터 담고(topic-recent-v1) 색인은 번호 순으로 담는다.
+      // 합성 자료를 검색할 항목보다 나중에 고쳐 두면, 번호가 가장 크고 오래된 검색할 항목이 두 곳 모두에서 빠진다.
+      for (const filler of created.filter((memory) => memory.id !== target.id)) {
+        expectStatus(
+          await call(context, `/memories/${filler.id}`, {
+            method: "PATCH",
+            token: context.tokens.dad,
+            body: { content: "마".repeat(240), alwaysInject: false },
+          }),
+          200,
+          "색인 예산용 합성 항목 고치기",
+        );
+      }
       context.hermes.holdNextRun();
       const stream = await fetch(`${context.api}/chat/messages/stream`, {
         method: "POST",

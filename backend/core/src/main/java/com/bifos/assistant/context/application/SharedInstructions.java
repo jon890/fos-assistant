@@ -2,7 +2,7 @@ package com.bifos.assistant.context.application;
 
 import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.context.application.dto.InstructionSectionKey;
-import com.bifos.assistant.memory.taskknowledge.application.RepoPlaybooks;
+import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.domain.GroupSetting;
 import java.util.ArrayList;
@@ -25,7 +25,7 @@ import org.springframework.stereotype.Service;
 public class SharedInstructions {
 
     private final GroupSettingStore settings;
-    private final RepoPlaybooks playbooks;
+    private final ServicePlaybooks playbooks;
 
 
     /**
@@ -52,7 +52,7 @@ public class SharedInstructions {
             if (section.appliesTo(scope)) {
                 String body = currentBody(groupId, section, rows.get(section.key().settingKey()));
                 if (section.key() == InstructionSectionKey.TASK_KNOWLEDGE) {
-                    body += "\n저장소 playbook: " + playbooks.all().stream()
+                    body += "\n공용 playbook: " + playbooks.all().stream()
                         .map(playbook -> playbook.site() + " (" + String.join(", ", playbook.domains()) + ")")
                         .collect(Collectors.joining("; "));
                 }

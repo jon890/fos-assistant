@@ -12,7 +12,7 @@ import java.util.List;
  * @param children 루트의 자식 실행
  * @param artifactKinds 답 메시지에 묶인 결과물 종류의 이름. 그림은 {@code IMAGE}
  * @param approvalRequested 쓰기 도구의 승인 카드가 떴는가
- * @param knowledgeRefs 트리 전체가 읽은 작업 지식의 참조({@code repo:<사이트>#<절>@<버전>}). 절 본문을 읽은 줄과 절 목록을 읽은 줄이 모두 든다
+ * @param knowledgeRefs 트리 전체가 읽은 작업 지식의 참조({@code playbook:<사이트>#<절>}). 본문을 읽은 절만 든다
  */
 public record TurnObservation(
     String answer,
