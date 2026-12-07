@@ -14,7 +14,6 @@ import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.FinalPurchaseGate;
 import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;
@@ -315,11 +314,11 @@ class CheckoutDrafts {
         var manifest = ConnectorManifests.find(hermes, connectorId).orElseThrow(CheckoutDrafts::unavailable);
         var guard = guards.read(manifest);
         String prepare = text(manifest.executionGuard(), "purchase_prepare_tool");
-        var payment = guard.kinds().entrySet().stream().filter(entry -> ConnectorExecutionSnapshot.PAYMENT.equals(entry.getValue())).toList();
-        if (prepare == null || payment.size() != 1) {
+        var payment = guard.paymentTool().orElseThrow(CheckoutDrafts::unavailable);
+        if (prepare == null) {
             throw unavailable();
         }
-        return new Tools(prepare, payment.getFirst().getKey(), ConnectorPurchaseNavigation.read(manifest).orElseThrow(CheckoutDrafts::unavailable));
+        return new Tools(prepare, payment, ConnectorPurchaseNavigation.read(manifest).orElseThrow(CheckoutDrafts::unavailable));
     }
 
 
