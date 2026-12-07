@@ -695,6 +695,31 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+  /api/v1/task-knowledge/{id}/propose:
+    parameters:
+    - $ref: '#/components/parameters/TaskKnowledgeItemId'
+    post:
+      operationId: proposeTaskKnowledge
+      tags: [memory]
+      summary: 내 사이트 요령의 본문을 공용 작업 지식으로 제안
+      responses:
+        '204':
+          description: 공용 제안 등록을 처리했다
+        '404':
+          description: 내 요령을 찾지 못했다
+          content:
+            application/json:
+              schema: { $ref: 'common.yaml#/components/schemas/ErrorResponse' }
+        '409':
+          description: 지금은 공용 제안을 저장할 수 없다
+          content:
+            application/json:
+              schema: { $ref: 'common.yaml#/components/schemas/ErrorResponse' }
+        '422':
+          description: 개인정보가 있거나 사이트 요령의 형식에 맞지 않는다
+          content:
+            application/json:
+              schema: { $ref: 'common.yaml#/components/schemas/ErrorResponse' }
 components:
   parameters:
     TaskKnowledgeItemId:

@@ -279,6 +279,45 @@ public class SavedLogins {
     }
 
 
+    /** 공용 글에 저장한 계정이 들어가는지 확인한다. 일치 여부만 호출자에게 돌려준다. */
+    public boolean containsAccount(Long userId, String text) {
+        byte[] source = foldedAscii(text.getBytes(StandardCharsets.UTF_8));
+        try {
+            return repository.findByUserIdOrderBySiteAsc(userId).stream().filter(BrowserSavedLogin::hasValues)
+                .anyMatch(row -> containsUsername(row, source));
+        } finally {
+            Arrays.fill(source, (byte)0);
+        }
+    }
+
+
+    private boolean containsUsername(BrowserSavedLogin row, byte[] source) {
+        return cipher.openBytes(row.contentKeyId(), row.userId(), aad(row, USERNAME), row.usernameSealed()).map(bytes -> {
+            try {
+                foldedAscii(bytes);
+                for (int offset = 0; offset <= source.length - bytes.length; offset++) {
+                    if (Arrays.equals(source, offset, offset + bytes.length, bytes, 0, bytes.length)) {
+                        return true;
+                    }
+                }
+                return false;
+            } finally {
+                Arrays.fill(bytes, (byte)0);
+            }
+        }).orElse(true);
+    }
+
+
+    private static byte[] foldedAscii(byte[] bytes) {
+        for (int index = 0; index < bytes.length; index++) {
+            if (bytes[index] >= 'A' && bytes[index] <= 'Z') {
+                bytes[index] += 'a' - 'A';
+            }
+        }
+        return bytes;
+    }
+
+
     /**
      * 사이트의 「저장과 자동 다시 로그인」 스위치를 바꾼다. 기능이 꺼져도 된다.
      *

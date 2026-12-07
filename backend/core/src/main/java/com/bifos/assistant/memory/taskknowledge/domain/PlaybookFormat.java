@@ -147,9 +147,18 @@ public final class PlaybookFormat {
 
 
     public static void validateContent(String subject, String content) {
+        require(!containsPrivateData(content), subject + " (개인 정보가 들어 있습니다)");
+    }
+
+
+    public static boolean containsPrivateData(String content) {
         String text = Normalizer.normalize(content, Normalizer.Form.NFKC);
-        require(!MemorySecrets.present(text) && !PersonalDataPatterns.found(text)
-            && !PRIVATE_REFERENCE.matcher(text).find(), subject + " (개인 정보가 들어 있습니다)");
+        return MemorySecrets.present(text) || PersonalDataPatterns.found(text) || PRIVATE_REFERENCE.matcher(text).find();
+    }
+
+
+    public static boolean validSection(String section) {
+        return section != null && validKey(section) && !"index".equals(section);
     }
 
 

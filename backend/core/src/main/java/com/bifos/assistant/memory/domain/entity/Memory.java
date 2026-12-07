@@ -9,6 +9,7 @@ import com.bifos.assistant.memory.domain.MemoryText;
 import com.bifos.assistant.memory.domain.MemoryTextOpener;
 import com.bifos.assistant.memory.domain.SealedMemoryText;
 import com.bifos.assistant.memory.domain.StoredMemoryText;
+import com.bifos.assistant.memory.domain.TaskProposal;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
@@ -145,6 +146,10 @@ public class Memory extends CreatedAtEntity {
     @Column(name = "proposal_dedup_key", unique = true, length = 64)
     private String proposalDedupKey;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "task_proposal", columnDefinition = "JSON")
+    private TaskProposal taskProposal;
+
     @Column(name = "accepted_by_user_id")
     private Long acceptedByUserId;
 
@@ -214,25 +219,9 @@ public class Memory extends CreatedAtEntity {
 
 
     /** 사용자가 직접 쓴 문서다. 곧 ACCEPTED 이고 꺼내는 방식은 SEARCH 로 고정한다(ADR-057). */
-    public static Memory document(
-        Long ownerUserId,
-        String collection,
-        String documentKey,
-        String title,
-        String content,
-        Instant now) {
-        Memory memory = accepted(
-            MemoryScope.USER,
-            ownerUserId,
-            null,
-            title,
-            content,
-            new MemoryPlacement(collection, MemoryRetrieval.SEARCH),
-            ownerUserId,
-            now);
-        memory.entryType = MemoryEntryType.DOCUMENT;
-        memory.documentKey = documentKey;
-        return memory;
+    public static Memory document(Long ownerUserId, String collection, String documentKey, String title, String content, Instant now) {
+        return accepted(MemoryScope.USER, ownerUserId, null, title, content,
+            new MemoryPlacement(collection, MemoryRetrieval.SEARCH), ownerUserId, now).asDocument(documentKey);
     }
 
 
@@ -249,6 +238,24 @@ public class Memory extends CreatedAtEntity {
         Memory memory = new Memory(MemoryScope.USER, ownerUserId, null, title, content, placement, MemoryStatus.PROPOSED, proposedByExecutionId, now);
         memory.proposalDedupKey = proposalDedupKey;
         return memory;
+    }
+
+
+    public static Memory proposedForService(TaskProposal proposal, String content, String fingerprint, Instant now) {
+        Memory memory = new Memory(MemoryScope.SERVICE, null, null, proposal.section(), content,
+            new MemoryPlacement(MemoryCollection.TASK_KNOWLEDGE, MemoryRetrieval.SEARCH), MemoryStatus.PROPOSED, null, now).asDocument(null);
+        memory.proposalDedupKey = fingerprint;
+        memory.taskProposal = proposal;
+        return memory;
+    }
+
+
+    public void updateTaskProposal(TaskProposal proposal, MemoryStatus next, String content, Instant now) {
+        taskProposal = proposal;
+        if (status != next) {
+            status = next;
+            revise(title(), content, "", null, retrieval, proposalDedupKey, now);
+        }
     }
 
 
@@ -413,14 +420,8 @@ public class Memory extends CreatedAtEntity {
 
     /** 저장된 글과 key, 주인이다. 암호화와 풀기가 같은 AAD 를 만든다. */
     public StoredMemoryText stored() {
-        return new StoredMemoryText(
-            id,
-            scope,
-            scope == MemoryScope.USER ? ownerUserId : groupId,
-            storedTitle,
-            storedContent,
-            storedSummary,
-            dataKeyId);
+        return new StoredMemoryText(id, scope, scope == MemoryScope.USER ? ownerUserId : groupId,
+            storedTitle, storedContent, storedSummary, dataKeyId);
     }
 
 
