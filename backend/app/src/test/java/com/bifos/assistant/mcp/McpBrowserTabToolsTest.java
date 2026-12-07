@@ -9,18 +9,28 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
+import com.bifos.assistant.browser.application.BrowserLoginHold;
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserSweeper;
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.domain.ActionWaiting;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
@@ -46,6 +56,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -76,7 +87,7 @@ class McpBrowserTabToolsTest {
     private static final String TITLE_OF_CHAT = "브라우저 탭 대화";
     /** 구매 단추가 있는 상품 화면이다. */
     private static final String PRODUCT = """
-        {"result":{"value":{"url":"https://mail.example.com/inbox","title":"상품","text":"구매하기 장바구니","elements":[
+        {"result":{"value":{"url":"https://mail.example.com/inbox","title":"상품","text":"구매하기 장바구니","secret_filled":false,"frames":[],"frames_truncated":false,"elements":[
         {"ref":"e1","kind":"link","label":"홈"},
         {"ref":"e2","kind":"button","label":"장바구니"},
         {"ref":"e3","kind":"link","label":"구매하기","human_only":true,"reason":"payment"}]}}}""";
@@ -135,6 +146,12 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     McpBrowserTabTools browserTools;
+
+    @Autowired
+    BrowserTabControl tabControl;
+
+    @Autowired
+    BrowserLoginHold loginHold;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -214,6 +231,52 @@ class McpBrowserTabToolsTest {
         assertThat(isError(listed)).as(text(listed)).isFalse();
         assertThat(text(listed)).contains("TAB1", "받은 편지함", "https://mail.example.com/inbox", "TAB2");
         assertThat(browsers.get(dad.id())).hasValueSatisfying(browser -> assertThat(browser.status().name()).isEqualTo("RUNNING"));
+    }
+
+
+    @Test
+    @DisplayName("비서에게 넘긴 상품 탭을 같은 대화에서 보여 주고, 다른 사용자의 탭과 로그인 보호는 그대로 지킨다")
+    void exposesPurchaseHandoffTabOnlyToItsConversation() throws Exception {
+        turnOn(dad);
+        turnOn(mom);
+        cdp.pageRead = PRODUCT;
+        Instant now = Instant.now();
+        var decision = new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.PURCHASE, ToolApproval.ALWAYS);
+        var action = ConnectorAction.decided(dad.id(), "test-shop", run.agentId(), run, "mcp__test-shop__fill_checkout",
+            "fill_checkout", decision, false, UUID.randomUUID().toString(), "a".repeat(64), now);
+        action.awaitApproval(now.plusSeconds(60));
+        action.beginExecution(now);
+        action.awaitHuman(ActionWaiting.AGENT, Duration.ofMinutes(30), now);
+        action.handOff(ActionHandoff.tabOnly("TAB1", now));
+        actions.saveAndFlush(action);
+
+        assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB1", "TAB2");
+        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("구매하기").doesNotContain("unknown_tab");
+        JsonNode shot = call("browser_page_screenshot", tabId("TAB1"));
+        assertThat(isError(shot)).as(text(shot)).isFalse();
+        assertThat(shot.path("result").path("content").get(1).path("mimeType").asString()).isEqualTo("image/jpeg");
+        assertThat(text(call("browser_tab_close", tabIds("TAB1")))).contains("unknown_tab");
+        assertThat(cdp.closed).isEmpty();
+
+        for (BrowserTabScope scope : List.of(new BrowserTabScope(conversation.id() + 1, null), new BrowserTabScope(conversation.id(), 1L))) {
+            assertThat(tabControl.list(dad.id(), scope).tabs()).extracting(CdpTarget::id).containsExactly("TAB2");
+            assertThat(tabControl.read(dad.id(), "TAB1", scope).status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        }
+
+        // CDP 대역은 두 브라우저에 같은 탭 번호를 돌려준다.
+        assertThat(tabControl.list(mom.id()).tabs()).extracting(CdpTarget::id).containsExactly("TAB1", "TAB2");
+        assertThat(tabControl.read(mom.id(), "TAB1").status()).isEqualTo(PageReadStatus.OK);
+
+        try (var ignored = loginHold.guard(dad.id(), "TAB1")) {
+            assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB2").doesNotContain("TAB1");
+            assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("unknown_tab");
+        }
+        assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB1", "TAB2");
+
+        action.handOff(ActionHandoff.open(HandoffNeed.UNEXPECTED_PAGE, "TAB1", now));
+        actions.saveAndFlush(action);
+        assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB2").doesNotContain("TAB1");
+        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("unknown_tab");
     }
 
 
