@@ -8,6 +8,7 @@ import com.bifos.assistant.orchestration.application.dto.WorkCreated;
 import com.bifos.assistant.orchestration.application.dto.WorkCreated.Refusal;
 import com.bifos.assistant.orchestration.application.dto.WorkSaved;
 import com.bifos.assistant.orchestration.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.application.dto.WorkStepOrder;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.SubtaskOrder;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
@@ -53,11 +54,12 @@ public class WorkDelegations {
     /** 일 하나에서 그만두지 않은 하위 작업의 상한이다(스펙 DECISION29). */
     public static final int MAX_STEPS = 8;
     /** 줄 이름의 길이 상한이다. */
-    public static final int NAME_MAX_CHARS = 60;
+    public static final int NAME_MAX_CHARS = WorkStepOrder.NAME_MAX_CHARS;
     /** 지시의 길이 상한이다. 대화 메시지 상한과 같다. */
-    public static final int TASK_MAX_CHARS = 8000;
-    private static final String TOO_MANY = "일 하나의 하위 작업은 " + MAX_STEPS + "개까지다. 하위 작업을 더 크게 묶어 다시 나눈다";
-    private static final String CYCLE = "after 가 서로를 가리켜 순서를 정할 수 없다. 순환을 없애고 다시 부른다";
+    public static final int TASK_MAX_CHARS = WorkStepOrder.TASK_MAX_CHARS;
+    /** 일 하나의 하위 작업 상한을 넘었을 때의 거절 글이다. 계획 만들기도 쓴다. */
+    public static final String TOO_MANY = "일 하나의 하위 작업은 " + MAX_STEPS + "개까지다. 하위 작업을 더 크게 묶어 다시 나눈다";
+    private static final String PLAN_NOT_STARTED = "시작하지 않은 계획이다. preview: true 와 work_id 로 단계 목록 전체를 다시 준다";
 
     private final DelegatedSubtaskRepository subtasks;
     private final Subtasks store;
@@ -114,10 +116,13 @@ public class WorkDelegations {
             if (replayed != null) {
                 return WorkCreated.saved(replayed, store.savedIds(createKey, replayed));
             }
-            requireTexts(written);
+            WorkStepOrder checked = WorkStepOrder.of(written, true);
+            if (checked.problem() != null) {
+                throw refused(Refusal.INVALID_STEPS, checked.problem());
+            }
             List<WorkStep> steps = written.stream().map(step -> new WorkStep(step.key(), step.name(), step.agentCode(),
                 handovers.getOrDefault(step.agentCode(), "") + step.task(), step.afterKeys(), step.afterSubtasks(), step.replaces())).toList();
-            List<Integer> order = orderOf(steps);
+            List<Integer> order = checked.order();
             Target target = targetOf(user, origin, workId, steps);
             requireReferences(target, steps);
             // 열린 일에 더할 때의 개수는 저장하는 잠금 안에서 최신 줄로 본다(rule-68). 겹친 두 요청이 함께 상한을 넘지 않게 한다
@@ -141,6 +146,7 @@ public class WorkDelegations {
                         case WORK_FINISHED -> "이 일은 이미 끝났다. work_id 없이 새 일로 맡긴다";
                         case APPROVED_RUNNING -> "고치려는 하위 작업에서 사용자가 승인한 작업이 돌고 있다. 끝난 뒤 다시 부른다";
                         case TOO_MANY_STEPS -> TOO_MANY;
+                        case PLAN_NOT_STARTED -> PLAN_NOT_STARTED;
                         default -> "가리킨 하위 작업이 그만둔 줄이거나 앞뒤가 순환한다. agent_status 로 번호를 다시 읽고 고친다";
                     });
                 }
@@ -175,68 +181,6 @@ public class WorkDelegations {
     }
 
 
-    /** 이름, 에이전트, 지시가 비지 않았고 길이 안인지 본다. */
-    private static void requireTexts(List<WorkStep> steps) {
-        for (WorkStep step : steps) {
-            if (blank(step.name()) || blank(step.agentCode()) || blank(step.task())) {
-                throw refused(Refusal.INVALID_STEPS, "steps 마다 name, agent_code, task 를 비우지 않고 넣는다");
-            }
-            if (length(step.name().strip()) > NAME_MAX_CHARS || length(step.task()) > TASK_MAX_CHARS) {
-                throw refused(Refusal.INVALID_STEPS,
-                    "name 은 " + NAME_MAX_CHARS + "자, task 는 " + TASK_MAX_CHARS + "자까지다. 줄여 다시 부른다");
-            }
-        }
-    }
-
-
-    private static boolean blank(String text) {
-        return text == null || text.isBlank();
-    }
-
-
-    private static int length(String text) {
-        return text.codePointCount(0, text.length());
-    }
-
-
-    /** 같은 요청의 {@code after} 를 따라 앞 하위 작업이 먼저 오는 순서다. 같은 단계 안에서는 받은 순서를 지킨다. */
-    private static List<Integer> orderOf(List<WorkStep> steps) {
-        if (steps.isEmpty()) {
-            throw refused(Refusal.INVALID_STEPS, "steps 에 하위 작업을 하나 이상 넣는다");
-        }
-        Map<String, Integer> indexOf = new HashMap<>();
-        for (int index = 0; index < steps.size(); index++) {
-            String key = steps.get(index).key();
-            if (key == null || key.isBlank() || indexOf.putIfAbsent(key, index) != null) {
-                throw refused(Refusal.INVALID_STEPS, "steps 의 key 는 비어 있지 않고 서로 달라야 한다: " + key);
-            }
-        }
-        for (WorkStep step : steps) {
-            for (String after : step.afterKeys()) {
-                if (!indexOf.containsKey(after) || after.equals(step.key())) {
-                    throw refused(Refusal.INVALID_STEPS, "after 의 " + after + " 는 같은 요청의 다른 key 가 아니다. 앞 하위 작업의 key 를 넣는다");
-                }
-            }
-        }
-        List<Integer> order = new ArrayList<>();
-        Set<Integer> placed = new HashSet<>();
-        while (order.size() < steps.size()) {
-            boolean progressed = false;
-            for (int index = 0; index < steps.size(); index++) {
-                if (!placed.contains(index) && steps.get(index).afterKeys().stream().map(indexOf::get).allMatch(placed::contains)) {
-                    order.add(index);
-                    placed.add(index);
-                    progressed = true;
-                }
-            }
-            if (!progressed) {
-                throw refused(Refusal.INVALID_STEPS, CYCLE);
-            }
-        }
-        return order;
-    }
-
-
     /** 더할 일과 그 줄이다. 새 일이면 번호와 줄이 비어 있다. */
     private record Target(Long workId, List<DelegatedSubtask> rows) {
     }
@@ -266,6 +210,10 @@ public class WorkDelegations {
         }
         if (rows.getFirst().workFinishedAt() != null || rows.getFirst().workStoppedAt() != null) {
             throw refused(Refusal.WORK_FINISHED, "이 일은 이미 끝났다. work_id 없이 새 일로 맡긴다");
+        }
+        if (rows.getFirst().status() == SubtaskStatus.PLANNED) {
+            // 더하거나 다시 하는 줄은 WAITING 으로 서서 「이대로 시작」 없이 돈다(docs/features/agent/plan-preview/design.md 의 「계획을 지키는 검사」)
+            throw refused(Refusal.PLAN_NOT_STARTED, PLAN_NOT_STARTED);
         }
         return new Target(target, rows);
     }
@@ -372,7 +320,7 @@ public class WorkDelegations {
      */
     private WorkSaved edit(Long userId, Long workId, String createKey, List<NewSubtask> steps, List<SubtaskRedo> redoes) {
         if (!steps.isEmpty()) {
-            Subtasks.requireOrdered(steps);
+            WorkStepOrder.requireOrdered(steps);
         }
         try {
             return store.locked(userId, now -> {
@@ -384,6 +332,9 @@ public class WorkDelegations {
                 }
                 if (rows.isEmpty() || rows.getFirst().workFinishedAt() != null || rows.getFirst().workStoppedAt() != null) {
                     return WorkSaved.refused(Refusal.WORK_FINISHED);
+                }
+                if (rows.getFirst().status() == SubtaskStatus.PLANNED) {
+                    return WorkSaved.refused(Refusal.PLAN_NOT_STARTED);
                 }
                 Map<Long, DelegatedSubtask> byId = rows.stream().collect(Collectors.toMap(DelegatedSubtask::id, Function.identity()));
                 // 잠금 밖에서 본 줄은 그사이 다른 고침이 바꿨을 수 있다. 그만둔 줄과 순환을 최신 줄로 다시 본다(rule-68)
@@ -408,7 +359,7 @@ public class WorkDelegations {
                 DelegatedSubtask first = rows.getFirst();
                 List<Long> added = steps.isEmpty() ? List.of()
                     : store.insertRows(workId, rows.getLast().seq() + 1, userId, first.conversationId(), first.originExecutionId(),
-                        first.questionMessageId(), createKey, steps, texts.title(first), now).stream().map(DelegatedSubtask::id).toList();
+                        first.questionMessageId(), createKey, steps, texts.title(first), now, null).stream().map(DelegatedSubtask::id).toList();
                 touched.forEach(id -> subtasks.requeueAsNew(id, now));
                 for (SubtaskRedo redo : redoes) {
                     if (!Objects.equals(byId.get(redo.subtaskId()).agentId(), redo.agentId())) {

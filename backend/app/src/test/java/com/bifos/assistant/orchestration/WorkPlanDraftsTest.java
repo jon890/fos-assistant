@@ -1,0 +1,335 @@
+package com.bifos.assistant.orchestration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.orchestration.application.WorkDelegations;
+import com.bifos.assistant.orchestration.application.WorkViews;
+import com.bifos.assistant.orchestration.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.application.dto.WorkCreated.Refusal;
+import com.bifos.assistant.orchestration.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.WorkPlan.Question;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
+import com.bifos.assistant.orchestration.plan.application.WorkPlans;
+import com.bifos.assistant.orchestration.plan.application.dto.PlanDraft;
+import com.bifos.assistant.orchestration.plan.application.dto.PlanStep;
+import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/**
+ * 비서가 넘긴 계획을 시작하지 않는 일로 저장하고, 같은 일 번호로 고치고, 지금 길(더하기, 다시 하기, 그만두기, 훑기)이 계획을 시작시키지 못하게 하는 것을 고정한다
+ * (docs/features/agent/plan-preview/design.md 의 「계획 만들기」, 「계획 고치기」, 「계획을 지키는 검사」, 「기한」, 「열린 계획」).
+ */
+@BackendIntegrationTest
+class WorkPlanDraftsTest extends SubtaskTestSupport {
+
+    @Autowired
+    WorkPlanDrafts drafts;
+
+    @Autowired
+    WorkPlans plans;
+
+    @Autowired
+    WorkDelegations works;
+
+    @Autowired
+    WorkViews views;
+
+    @Autowired
+    ProactiveCheckRepository checks;
+
+    @Autowired
+    TestClock clock;
+
+
+    @BeforeEach
+    void fixClock() {
+        clock.set(Instant.now().truncatedTo(ChronoUnit.MILLIS));
+    }
+
+
+    /** 남은 계획 줄을 접어 공통 정리가 끝 상태를 기다리다 멈추지 않게 한다. 하위 클래스의 정리가 먼저 돈다. */
+    @AfterEach
+    void foldLeftPlans() {
+        jdbc.update("UPDATE delegated_subtask SET status = 'UNSTARTED', work_finished_at = CURRENT_TIMESTAMP WHERE status = 'PLANNED'");
+        checks.deleteAll();
+        clock.reset();
+    }
+
+
+    @Test
+    @DisplayName("셋으로 만든 계획은 줄 셋이 PLANNED 이고 차례 정하기와 훑기 뒤에도 실행이 없으며 4자리 셈에 들지 않는다")
+    void savesPlanWithoutStarting() {
+        AgentExecution origin = originTurn();
+
+        WorkCreated created = save(origin, "plan-1", draft(null,
+            List.of(step("book", "[PB]", List.of("olive")), step("olive", "[PO]", List.of()), step("pay", "[PP]", List.of("book"))),
+            List.of(new Question("budget", "예산(1박)", List.of("20만 원까지", "30만 원까지", "상관없음")))));
+
+        assertThat(created.accepted()).as("결과: %s", created).isTrue();
+        List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(created.workId());
+        assertThat(rows).extracting(DelegatedSubtask::status).containsOnly(SubtaskStatus.PLANNED).hasSize(3);
+        assertThat(rows).extracting(store::name).as("after 를 따른 순서가 줄 순번이다").containsExactly("[PO] 이름", "[PB] 이름", "[PP] 이름");
+        assertThat(created.subtaskIds()).containsExactlyElementsOf(rows.stream().map(DelegatedSubtask::id).toList());
+        assertThat(rows.get(1).dependsOn()).containsExactly(rows.get(0).id());
+        scheduler.schedule(dad.id());
+        scheduler.sweepOnce();
+        assertThat(statuses(created.workId())).containsOnly(SubtaskStatus.PLANNED);
+        assertThat(rows).allSatisfy(row -> assertThat(subtasks.findById(row.id()).orElseThrow().currentExecutionId()).isNull());
+        assertThat(subtasks.countRunningSlots(dad.id())).isZero();
+        assertThat(submitted("[PO]") || submitted("[PB]") || submitted("[PP]")).as("대역 Hermes 에 지시가 가지 않는다").isFalse();
+
+        WorkPlanView.Plan plan = planOf(origin, created.workId());
+        assertThat(plan.state()).isEqualTo(WorkPlanView.State.PLANNED);
+        assertThat(plan.questions()).extracting(Question::label).containsExactly("예산(1박)");
+        assertThat(plan.steps()).extracting(WorkPlanView.Step::summary).containsExactly("[PO] 를 찾는다", "[PB] 를 찾는다", "[PP] 를 찾는다");
+    }
+
+
+    @Test
+    @DisplayName("질문 넷, 칩 일곱, 41자 칩, 빈 단계 설명은 아무것도 저장하지 않고 고칠 칸을 담아 거절한다")
+    void refusesPlanOverLimits() {
+        AgentExecution origin = originTurn();
+        long before = subtasks.count();
+        List<PlanStep> one = List.of(step("a", "[X]", List.of()));
+        List<Question> four = IntStream.range(0, 4).mapToObj(index -> new Question("q" + index, "질문", List.of("예"))).toList();
+
+        assertRefused(origin, draft(null, one, four), Refusal.INVALID_STEPS);
+        assertRefused(origin, draft(null, one, List.of(new Question("q", "질문", List.of("1", "2", "3", "4", "5", "6", "7")))),
+            Refusal.INVALID_STEPS);
+        assertRefused(origin, draft(null, one, List.of(new Question("q", "질문", List.of("가".repeat(41))))), Refusal.INVALID_STEPS);
+        assertRefused(origin, draft(null, List.of(new PlanStep("a", "[X] 이름", " ", WORKER, "[X] 를 한다", List.of())), List.of()),
+            Refusal.INVALID_STEPS);
+        List<PlanStep> nine = IntStream.range(0, 9).mapToObj(index -> step("k" + index, "[N" + index + "]", List.of())).toList();
+        assertRefused(origin, draft(null, nine, List.of()), Refusal.TOO_MANY_STEPS);
+
+        assertThat(subtasks.count()).isEqualTo(before);
+    }
+
+
+    @Test
+    @DisplayName("같은 work_id 로 고치면 일 번호가 같고 줄이 줄거나 늘며 계획 시각이 새로 적히고, 같은 고침 요청은 한 번만 고친다")
+    void editsSameWorkInPlace() {
+        AgentExecution origin = originTurn();
+        Long workId = save(origin, "edit-1", draft(null,
+            List.of(step("a", "[E1]", List.of()), step("b", "[E2]", List.of("a")), step("c", "[E3]", List.of("b"))), List.of())).workId();
+        Instant firstPlanned = row(workId, 0).plannedAt();
+        clock.advance(Duration.ofHours(1));
+
+        WorkCreated shrunk = save(origin, "edit-2", draft(workId, List.of(step("a", "[F1]", List.of()), step("b", "[F2]", List.of("a"))), List.of()));
+        WorkCreated replay = save(origin, "edit-2", draft(workId, List.of(step("a", "[G1]", List.of())), List.of()));
+
+        assertThat(shrunk.accepted()).as("결과: %s", shrunk).isTrue();
+        assertThat(shrunk.workId()).isEqualTo(workId);
+        assertThat(replay.subtaskIds()).isEqualTo(shrunk.subtaskIds());
+        List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
+        assertThat(rows).extracting(store::name).containsExactly("[F1] 이름", "[F2] 이름");
+        assertThat(rows).allSatisfy(row -> assertThat(row.plannedAt()).isAfter(firstPlanned));
+        assertThat(rows.get(1).dependsOn()).containsExactly(workId);
+
+        WorkCreated grown = save(origin, "edit-3", draft(workId, List.of(step("a", "[H1]", List.of()), step("b", "[H2]", List.of("a")),
+            step("c", "[H3]", List.of("a")), step("d", "[H4]", List.of("b", "c"))), List.of()));
+
+        rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
+        assertThat(grown.workId()).isEqualTo(workId);
+        assertThat(rows).extracting(DelegatedSubtask::seq).containsExactly(0, 1, 2, 3);
+        assertThat(rows).extracting(store::name).containsExactly("[H1] 이름", "[H2] 이름", "[H3] 이름", "[H4] 이름");
+        assertThat(rows).extracting(DelegatedSubtask::status).containsOnly(SubtaskStatus.PLANNED);
+        assertThat(rows.get(3).dependsOn()).containsExactly(rows.get(1).id(), rows.get(2).id());
+        assertThat(planOf(origin, workId).steps()).extracting(WorkPlanView.Step::summary)
+            .containsExactly("[H1] 를 찾는다", "[H2] 를 찾는다", "[H3] 를 찾는다", "[H4] 를 찾는다");
+    }
+
+
+    @Test
+    @DisplayName("23시간째 고친 계획은 그때부터 24시간 열려 있고, 기한 뒤 고치기는 PLAN_CLOSED, 훑기 뒤 UNSTARTED 로 접혀 열린 일 목록에서 빠진다")
+    void expiresTwentyFourHoursAfterLastEdit() {
+        AgentExecution origin = originTurn();
+        Long workId = save(origin, "ttl-1", draft(null, List.of(step("a", "[T1]", List.of())), List.of())).workId();
+
+        clock.advance(Duration.ofHours(23));
+        assertThat(save(origin, "ttl-2", draft(workId, List.of(step("a", "[T2]", List.of())), List.of())).accepted()).isTrue();
+        clock.advance(Duration.ofHours(23));
+        assertThat(save(origin, "ttl-3", draft(workId, List.of(step("a", "[T3]", List.of())), List.of())).accepted())
+            .as("고친 때부터 23시간이라 아직 열려 있다").isTrue();
+        clock.advance(Duration.ofHours(25));
+        WorkCreated late = save(origin, "ttl-4", draft(workId, List.of(step("a", "[T4]", List.of())), List.of()));
+        assertThat(views.open(dad.id(), origin.conversationId())).as("기한이 지난 계획은 agent_status 목록에 없다").isEmpty();
+        assertThat(planOf(origin, workId).state()).isEqualTo(WorkPlanView.State.EXPIRED);
+
+        scheduler.sweepOnce();
+
+        assertThat(late.refusal()).isEqualTo(Refusal.PLAN_CLOSED);
+        assertThat(late.detail()).contains("24시간");
+        assertThat(statuses(workId)).containsExactly(SubtaskStatus.UNSTARTED);
+        assertThat(row(workId, 0).workFinishedAt()).isNotNull();
+        assertThat(planOf(origin, workId).state()).isEqualTo(WorkPlanView.State.UNSTARTED);
+    }
+
+
+    @Test
+    @DisplayName("같은 대화의 다른 turn 이 끝나거나 다른 답이 멈춰도 계획은 그대로다")
+    void otherTurnsLeavePlanAlone() {
+        AgentExecution origin = originTurn();
+        Long workId = save(origin, "talk-1", draft(null, List.of(step("a", "[K1]", List.of())), List.of())).workId();
+
+        AgentExecution other = originTurn();
+        assertThat(other.conversationId()).isEqualTo(origin.conversationId());
+        jdbc.update("UPDATE agent_execution SET status = 'CANCELLED' WHERE id = ?", other.id());
+        scheduler.sweepOnce();
+
+        assertThat(statuses(workId)).containsExactly(SubtaskStatus.PLANNED);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업, 먼저 살펴보기, 위임의 자식, 하위 작업 안의 실행은 계획을 만들지 못하고 줄이 생기지 않는다")
+    void refusesUnattendedOrigins() {
+        AgentExecution scheduled = originTurn();
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", scheduled.id());
+        AgentExecution check = originTurn();
+        ProactiveCheck started = ProactiveCheck.started(dad.id(), check.agentId(), check.conversationId(), CheckTrigger.MANUAL, false,
+            clock.instant());
+        started.attachRoot(check.id(), "check-root-session");
+        checks.saveAndFlush(started);
+        AgentExecution child = originTurn();
+        jdbc.update("UPDATE agent_execution SET delegation_key = ? WHERE id = ?", "tool:child-" + UUID.randomUUID(), child.id());
+        AgentExecution origin = originTurn();
+        Long running = create(origin, step(held("[IN1]")));
+        eventually(() -> row(running, 0).currentExecutionId() != null, "하위 작업 실행이 생긴다");
+        AgentExecution inside = executions.findById(row(running, 0).currentExecutionId()).orElseThrow();
+        long before = subtasks.count();
+
+        for (AgentExecution unattended : List.of(executions.findById(scheduled.id()).orElseThrow(), check,
+            executions.findById(child.id()).orElseThrow())) {
+            WorkCreated refused = save(unattended, "plain-" + unattended.id(), draft(null, List.of(step("a", "[U1]", List.of())), List.of()));
+            assertThat(refused.refusal()).as("실행 %s", unattended.id()).isEqualTo(Refusal.NOT_ALLOWED);
+        }
+        WorkCreated insideRefused = save(inside, "inside-plan", draft(null, List.of(step("a", "[U2]", List.of())), List.of()));
+
+        assertThat(insideRefused.refusal()).isEqualTo(Refusal.NOT_ALLOWED);
+        assertThat(insideRefused.detail()).contains("하위 작업 안에서는 계획 없이");
+        assertThat(subtasks.count()).isEqualTo(before);
+        release("[IN1]");
+    }
+
+
+    @Test
+    @DisplayName("계획에 work_id 더하기와 replaces 는 PLAN_NOT_STARTED 로 거절되고, 줄 그만두기와 만든 답 멈추기는 계획 전체를 접는다")
+    void guardsPlanFromCurrentPaths() {
+        AgentExecution origin = originTurn();
+        Long workId = save(origin, "guard-1", draft(null, List.of(step("a", "[GA]", List.of()), step("b", "[GB]", List.of())), List.of()))
+            .workId();
+        Long second = row(workId, 1).id();
+
+        WorkCreated added = works.create(dad, origin, "guard-add", List.of(new WorkStep("c", "[GC] 이름", WORKER, "[GC] 를 한다", List.of(),
+            List.of(), null)), workId, null, Map.of());
+        WorkCreated redone = works.create(dad, origin, "guard-redo", List.of(new WorkStep("b", "[GD] 이름", WORKER, "[GD] 를 한다", List.of(),
+            List.of(), second)), null, null, Map.of());
+
+        assertThat(added.refusal()).isEqualTo(Refusal.PLAN_NOT_STARTED);
+        assertThat(added.detail()).contains("preview");
+        assertThat(redone.refusal()).isEqualTo(Refusal.PLAN_NOT_STARTED);
+        assertThat(statuses(workId)).containsExactly(SubtaskStatus.PLANNED, SubtaskStatus.PLANNED);
+
+        scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, second);
+        assertThat(statuses(workId)).as("줄 하나만이 아니라 계획 전체를 접는다").containsExactly(SubtaskStatus.UNSTARTED, SubtaskStatus.UNSTARTED);
+
+        AgentExecution stoppedAnswer = originTurn();
+        Long stoppedPlan = save(stoppedAnswer, "guard-2", draft(null, List.of(step("a", "[GE]", List.of())), List.of())).workId();
+        jdbc.update("UPDATE agent_execution SET status = 'CANCELLED' WHERE id = ?", stoppedAnswer.id());
+        scheduler.sweepOnce();
+        assertThat(statuses(stoppedPlan)).as("계획을 만든 답을 멈추면 접힌다").containsExactly(SubtaskStatus.UNSTARTED);
+    }
+
+
+    @Test
+    @DisplayName("계획을 만든 답을 다시 만들었거나 쓸 수 없는 대화의 계획, 다른 대화의 work_id 는 고치지 못한다")
+    void refusesEditOutsideOpenPlace() {
+        AgentExecution origin = originTurn();
+        Long regenerated = save(origin, "open-1", draft(null, List.of(step("a", "[O1]", List.of())), List.of())).workId();
+        ChatMessage answer = messages.findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(origin.conversationId(), List.of(origin.id()),
+            MessageRole.ASSISTANT).getFirst();
+        messages.saveAndFlush(ChatMessage.regeneratedAnswer(origin.conversationId(), "다시 만든 답", null, answer.id(), clock.instant()));
+
+        WorkCreated stale = save(origin, "open-2", draft(regenerated, List.of(step("a", "[O2]", List.of())), List.of()));
+
+        assertThat(stale.refusal()).isEqualTo(Refusal.PLAN_CLOSED);
+        assertThat(store.name(row(regenerated, 0))).isEqualTo("[O1] 이름");
+
+        AgentExecution later = originTurn();
+        Long readOnly = save(later, "open-3", draft(null, List.of(step("a", "[O3]", List.of())), List.of())).workId();
+        jdbc.update("UPDATE conversation SET purpose = 'CHAT' WHERE id = ?", later.conversationId());
+        assertThat(save(later, "open-4", draft(readOnly, List.of(step("a", "[O4]", List.of())), List.of())).refusal())
+            .isEqualTo(Refusal.PLAN_CLOSED);
+        jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", later.conversationId());
+
+        jdbc.update("UPDATE delegated_subtask SET conversation_id = conversation_id + 1000000 WHERE work_id = ?", readOnly);
+        assertThat(save(later, "open-5", draft(readOnly, List.of(step("a", "[O5]", List.of())), List.of())).refusal())
+            .isEqualTo(Refusal.NOT_FOUND);
+    }
+
+
+    @Test
+    @DisplayName("agent_code 를 비운 단계는 계획을 만든 turn 의 에이전트가 맡는다")
+    void emptyAgentCodeMeansTurnAgent() {
+        AgentExecution origin = originTurn();
+
+        WorkCreated created = save(origin, "self-1", draft(null,
+            List.of(new PlanStep("cart", "[S1] 이름", "장바구니에 담는다", null, "[S1] 를 한다", List.of())), List.of()));
+
+        assertThat(created.accepted()).as("결과: %s", created).isTrue();
+        assertThat(row(created.workId(), 0).agentId()).isEqualTo(origin.agentId());
+    }
+
+
+    private WorkPlanView.Plan planOf(AgentExecution origin, Long workId) {
+        return plans.views(dad.id(), origin.conversationId()).stream()
+            .filter(view -> view.workId().equals(workId))
+            .findFirst()
+            .orElseThrow()
+            .plan();
+    }
+
+
+    private WorkCreated save(AgentExecution origin, String key, PlanDraft draft) {
+        return drafts.save(dad, origin, key, draft);
+    }
+
+
+    private void assertRefused(AgentExecution origin, PlanDraft draft, Refusal refusal) {
+        WorkCreated result = save(origin, "refused-" + UUID.randomUUID(), draft);
+        assertThat(result.refusal()).as("결과: %s", result).isEqualTo(refusal);
+        assertThat(result.detail()).isNotBlank();
+    }
+
+
+    private static PlanDraft draft(Long workId, List<PlanStep> steps, List<Question> questions) {
+        return new PlanDraft(steps, questions, List.of(), false, workId, null);
+    }
+
+
+    private static PlanStep step(String key, String mark, List<String> after) {
+        return new PlanStep(key, mark + " 이름", mark + " 를 찾는다", WORKER, mark + " 를 한다", after);
+    }
+}
