@@ -84,6 +84,9 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -186,6 +189,9 @@ class ConnectorHandoffEndpointTest {
 
     @Autowired
     TurnCancellation turns;
+
+    @Autowired
+    ProactiveCheckRepository checks;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private String token;
@@ -306,6 +312,36 @@ class ConnectorHandoffEndpointTest {
             assertThat(card.connectorTitle()).isEqualTo("네이버 쇼핑");
         });
         assertThat(handoffs.open(user(), other.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("비서 제안 트리의 플러그인 호출은 루트 turn 이든 맡겨진 자식이든 로그인 넘기기를 적지 않아 카드와 알림이 없고 login_card 로 답하지 않는다. 같은 호출이 단추 살펴보기 트리면 적힌다")
+    void suggestTreeRecordsNoHandoff() throws Exception {
+        AgentExecution root = running("root-60", null);
+        AgentExecution child = running("child-61", root.id());
+        ProactiveCheck check = ProactiveCheck.started(owner.id(), agent.id(), conversation.id(), CheckTrigger.TASK_SUGGEST, false, NOW);
+        check.attachRoot(root.id(), null);
+        checks.save(check);
+        insertAction("root-60", "call-60", true, conversation.id(), "naver-shopping", root.id());
+        insertAction("root-61", "call-61", true, conversation.id(), "naver-shopping", child.id());
+
+        HttpResponse<String> fromRoot = post(McpCallSigner.handoffBody(token, TOOL, "root-60", "root-60", "call-60", CODE, "login", "TAB1"));
+        HttpResponse<String> fromChild = post(McpCallSigner.handoffBody(token, TOOL, "root-61", "root-61", "call-61", CODE, "login", "TAB2"));
+
+        assertThat(fromRoot.statusCode()).isEqualTo(200);
+        assertThat(fromRoot.body()).isEqualTo("{}");
+        assertThat(fromChild.body()).isEqualTo("{}");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE handoff_need IS NOT NULL", Long.class)).isZero();
+        assertThat(notifications.findAll()).isEmpty();
+        assertThat(handoffs.open(user(), conversation.id())).isEmpty();
+
+        // 판정이 막는 것인지 본다. 같은 트리를 단추 살펴보기로 바꾸면 같은 꼴의 호출이 지금처럼 카드가 된다
+        jdbc.update("UPDATE proactive_check SET trigger_type = 'MANUAL' WHERE id = ?", check.id());
+        insertAction("root-62", "call-62", true, conversation.id(), "naver-shopping", child.id());
+        assertThat(post(McpCallSigner.handoffBody(token, TOOL, "root-62", "root-62", "call-62", CODE, "login", "TAB3")).body())
+            .isEqualTo("{\"login_card\":true}");
+        assertThat(handoffs.open(user(), conversation.id())).extracting(HandoffView::need).containsExactly(HandoffNeed.LOGIN);
     }
 
 
@@ -945,6 +981,11 @@ class ConnectorHandoffEndpointTest {
 
 
     private void insertAction(String root, String call, boolean passed, Long conversationId, String connectorId) {
+        insertAction(root, call, passed, conversationId, connectorId, 1L);
+    }
+
+
+    private void insertAction(String root, String call, boolean passed, Long conversationId, String connectorId, Long originExecutionId) {
         clock.advance(Duration.ofSeconds(1));
         UUID publicId = UUID.randomUUID();
         byte[] bytes = ByteBuffer.allocate(16)
@@ -954,7 +995,7 @@ class ConnectorHandoffEndpointTest {
         jdbc.update(
             "INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk,"
                 + " decision, passed, origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at)"
-                + " VALUES (?, ?, ?, ?, 'search_products', ?, 'READ', ?, ?, 1, ?, ?, ?, ?)",
+                + " VALUES (?, ?, ?, ?, 'search_products', ?, 'READ', ?, ?, ?, ?, ?, ?, ?)",
             bytes,
             owner.id(),
             agent.id(),
@@ -962,10 +1003,27 @@ class ConnectorHandoffEndpointTest {
             TOOL,
             passed ? "ALLOWED" : "DENIED",
             passed,
+            originExecutionId,
             conversationId,
             ConnectorActionKey.of(PROFILE, root, root, call).value(),
             "0".repeat(64),
             Timestamp.from(clock.instant()));
+    }
+
+
+    /** 이 profile 의 도는 실행 줄이다. {@code rootExecutionId} 가 있으면 그 트리에 맡겨진 자식이다. */
+    private AgentExecution running(String session, Long rootExecutionId) {
+        return executions.save(AgentExecution.builder()
+            .userId(owner.id())
+            .agentId(agent.id())
+            .conversationId(conversation.id())
+            .profileName(PROFILE)
+            .hermesSessionId(session)
+            .rootExecutionId(rootExecutionId)
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.RUNNING)
+            .startedAt(NOW)
+            .build());
     }
 
 
@@ -976,6 +1034,7 @@ class ConnectorHandoffEndpointTest {
 
     private void cleanup() {
         jdbc.update("DELETE FROM connector_action");
+        jdbc.update("DELETE FROM proactive_check WHERE user_id IN (SELECT id FROM app_user WHERE email = 'handoff-owner@example.com')");
         jdbc.update("DELETE FROM connector_connection WHERE connector_id IN ('naver-shopping', 'demo-token')");
         jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title IN ('쇼핑 대화', '다른 대화'))");
         jdbc.update("DELETE FROM user_browser");

@@ -31,6 +31,11 @@ import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -220,6 +225,32 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
         assertThat(suggestRows()).hasSize(1);
         assertThat(checks.findAll()).noneMatch(row -> row.userId().equals(evaluation.id()));
         assertThat(cards.state(user).state()).isEqualTo(SuggestionsView.State.READY);
+    }
+
+
+    @Test
+    @DisplayName("두 곳에서 동시에 열어도 여는 자리의 잠금 안에서 그날 줄을 봐 실행은 하나다")
+    void concurrentOpensRunOnce() throws Exception {
+        answers(suggestions(card(TAX, "life", "knowledge:year-end-tax@2027-01-15")));
+        CountDownLatch go = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> first = pool.submit(() -> {
+                go.await();
+                return cards.open(user);
+            });
+            Future<Boolean> second = pool.submit(() -> {
+                go.await();
+                return cards.open(user);
+            });
+            go.countDown();
+
+            assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS))).containsExactlyInAnyOrder(true, false);
+        } finally {
+            pool.shutdownNow();
+        }
+        awaitIdle();
+        assertThat(suggestRows()).hasSize(1);
     }
 
 
