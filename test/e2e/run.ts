@@ -336,8 +336,7 @@ function startControlPlane(
       ASSISTANT_PRICING_SYNC_CRON: "-",
       // 조용한 실행에서 주석 줄이 오는지 기본값 20초를 기다리지 않고 본다. 다른 시나리오의 스트림에도 섞여 흐른다.
       ASSISTANT_CHAT_STREAM_HEARTBEAT: E2E_STREAM_HEARTBEAT,
-      // 운영은 기본 꺼짐이다. 대역은 steer 검사 입력으로 연 실행만 받으므로 다른 시나리오의 대기열은 그대로다.
-      ASSISTANT_CHAT_STEER_ENABLED: "true",
+      // 답 중 글 판단(assistant.chat.mid-turn.enabled)은 끈 채 뜬다. 판단을 보는 검사만 테스트 지원 경로로 자기 사용자를 켠다.
       // 시나리오가 결과 자동 답을 기대한다. 맡긴 일 기다리기는 backend 통합 테스트가 본다
       ASSISTANT_DELEGATION_DELEGATE_WAIT_MAX: "0s",
       SPRING_FLYWAY_ENABLED: "true",

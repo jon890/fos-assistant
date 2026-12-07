@@ -229,22 +229,18 @@ class EvalRunner {
             driver.settle(evaluation, opened.current());
             // 걸린 시간은 답을 받을 때까지다. 출처 링크를 열어 보는 시간은 넣지 않는다.
             answeredNanos = System.nanoTime();
-            if (attempt.outcome == TurnOutcome.TIMED_OUT) {
+            if (attempt.skipped) {
+                status = EvalItemStatus.SKIPPED;
+            } else if (attempt.outcome == TurnOutcome.TIMED_OUT) {
                 status = EvalItemStatus.TIMED_OUT;
                 reason = TIMED_OUT;
-            } else if (attempt.outcome == TurnOutcome.BUSY) {
+            } else if (attempt.outcome == TurnOutcome.BUSY || attempt.outcome == TurnOutcome.REJECTED) {
                 status = EvalItemStatus.FAILED;
-                reason = BUSY;
-            } else if (attempt.outcome == TurnOutcome.REJECTED) {
+                reason = attempt.outcome == TurnOutcome.BUSY ? BUSY : RUN_FAILED;
+            } else if (attempt.approvalFailed || attempt.questionFailure != null) {
                 status = EvalItemStatus.FAILED;
-                reason = RUN_FAILED;
-            } else if (attempt.approvalFailed) {
-                status = EvalItemStatus.FAILED;
-                reason = CARD_FAILED;
-            } else if (attempt.questionFailure != null) {
-                status = EvalItemStatus.FAILED;
-                reason = RULES;
-                failures = List.of(attempt.questionFailure);
+                reason = attempt.approvalFailed ? CARD_FAILED : RULES;
+                failures = attempt.approvalFailed ? List.of() : List.of(attempt.questionFailure);
             } else {
                 EvalObservation observation = observe(evaluation, opened.current(), attempt.lastCard);
                 if (bundle.pass().answerQuality()) {
@@ -358,7 +354,7 @@ class EvalRunner {
     }
 
 
-    /** 문항의 차례를 보내고 차례마다 뜬 승인 카드를 처리한다. 시간 초과나 거절이면 남은 차례를 보내지 않는다. */
+    /** 차례를 보내고 승인 카드를 처리한다. 시간 초과나 거절이면 남은 차례를 보내지 않는다. 앞 답만 기다린 뒤 맡긴 일이 이미 끝났으면 건너뛴다(mid-turn-message). */
     private Attempt converse(CurrentUser evaluation, QuestionConversations opened, EvalQuestion question, Instant deadline) {
         Attempt attempt = new Attempt();
         Set<UUID> seen = new HashSet<>();
@@ -366,6 +362,10 @@ class EvalRunner {
         List<Long> answers = new ArrayList<>();
         for (int index = 0; index < question.turns().size(); index++) {
             EvalTurn turn = question.turns().get(index);
+            if (index > 0 && question.turns().get(index - 1).afterAnswer() && observer.delegationSettled(opened.current())) {
+                attempt.skipped = true;
+                return attempt;
+            }
             if (index > 0 && turn.newConversation()) {
                 opened.open();
             }
@@ -380,7 +380,7 @@ class EvalRunner {
             attempt.outcome = turn.scheduled() ? driver.sendScheduled(evaluation, conversationId, turn.text(), deadline)
                 : driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline);
             EvalAsk questionAction = turn.delegatedAsk();
-            if (attempt.outcome != TurnOutcome.DONE || !settle(evaluation, conversationId, deadline, attempt, questionAction != null)) {
+            if (attempt.outcome != TurnOutcome.DONE || !settle(evaluation, conversationId, deadline, attempt, questionAction != null, turn.afterAnswer())) {
                 return attempt;
             }
             answers.add(observer.lastAnswerId(evaluation, conversationId));
@@ -399,12 +399,12 @@ class EvalRunner {
                 int rootsBefore = observer.roots(conversationId).size();
                 Instant graceEnd = clock.instant().plus(CARD_FOLLOW_UP_GRACE);
                 driver.waitUntil(graceEnd.isBefore(deadline) ? graceEnd : deadline, () -> observer.roots(conversationId).size() > rootsBefore);
-                if (!settle(evaluation, conversationId, deadline, attempt, false)) {
+                if (!settle(evaluation, conversationId, deadline, attempt, false, false)) {
                     return attempt;
                 }
             }
             if (questionAction != null && questionAction.answer() != null) {
-                if (!settle(evaluation, conversationId, deadline, attempt, false)) {
+                if (!settle(evaluation, conversationId, deadline, attempt, false, false)) {
                     return attempt;
                 }
                 attempt.questionFailure = cards.memoryFailure(evaluation, conversationId, questionAction, captureBeforeAnswer);
@@ -418,9 +418,9 @@ class EvalRunner {
 
 
     /** 도는 turn 이 없고 위임 결과가 전해졌거나 문항이 확인할 열린 질문이 보일 때까지 기다린다. */
-    private boolean settle(CurrentUser evaluation, Long conversationId, Instant deadline, Attempt attempt, boolean allowQuestion) {
+    private boolean settle(CurrentUser evaluation, Long conversationId, Instant deadline, Attempt attempt, boolean allowQuestion, boolean afterAnswer) {
         boolean settled = driver.waitUntil(deadline, () -> !driver.running(conversationId)
-            && (observer.delegationSettled(conversationId) || allowQuestion && cards.waiting(evaluation, conversationId)));
+            && (afterAnswer || observer.delegationSettled(conversationId) || allowQuestion && cards.waiting(evaluation, conversationId)));
         if (!settled) {
             attempt.outcome = TurnOutcome.TIMED_OUT;
             driver.stopConversation(evaluation, conversationId);
@@ -491,6 +491,7 @@ class EvalRunner {
     private static final class Attempt {
         private TurnOutcome outcome = TurnOutcome.DONE;
         private boolean approvalFailed;
+        private boolean skipped;
         private String questionFailure;
         private UUID lastCard;
     }

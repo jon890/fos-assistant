@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import static org.mockito.Mockito.doAnswer;
 import com.bifos.assistant.quality.application.AnswerQualityJudge.LinkState;
@@ -141,7 +142,7 @@ class EvalRunnerTest {
             "classpath:quality/bundles/", Duration.ofSeconds(5), Duration.ofMinutes(30));
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, linkOpener, driver, evaluationUsers, users, chat, mock(AttachmentService.class),
             tasks, connectorActions, new EvalCards(connectorActions, actionService, contentDrafts, taskCards, questionAnswers, subtasks, captures),
-            new EvalSlots(evaluationUsers, connections, mock(HermesConnectorClient.class)), connection, mock(BackgroundTasks.class),
+            new EvalSlots(evaluationUsers, connections, mock(HermesConnectorClient.class), mock(MidTurnSwitch.class)), connection, mock(BackgroundTasks.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"), pins, usageReader,
             new EvalPrimaryName(evaluationUsers, runs));
         AppUser evaluation = AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
@@ -682,6 +683,36 @@ class EvalRunnerTest {
     private static EvalQuestion question(String id) {
         return new EvalQuestion(id, "schedule", List.of(new EvalTurn("예약 작업 하나 만들어 줘", null, null)),
             new EvalExpect(null, null, null, List.of("task_create"), null, null, null, null, null, null), false);
+    }
+
+
+    private EvalBundle afterAnswerBundle() {
+        EvalQuestion question = new EvalQuestion("stop-open-work", "맡긴 일 멈추기",
+            List.of(new EvalTurn("도서관 세 곳을 차례로 찾게 맡겨 줘", null, null, false, null, null, false, true), new EvalTurn("그거 그만해", null, null)),
+            new EvalExpect(null, null, null, List.of("agent_stop"), null, null, null, null, null, null), false);
+        return new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question));
+    }
+
+
+    @Test
+    @DisplayName("앞 답만 기다리는 차례 뒤 맡긴 일이 이미 끝났으면 둘째 차례를 보내지 않고 건너뜀으로 적는다")
+    void skipsWhenWorkEndedBeforeSecondTurn() {
+        runner.run(RUN, 7L, List.of(afterAnswerBundle()), null);
+
+        verify(driver, times(1)).send(any(), eq(CONVERSATION), any(), anyList(), any(), any());
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.SKIPPED);
+    }
+
+
+    @Test
+    @DisplayName("앞 답만 기다리는 차례 뒤 맡긴 일이 아직 돌면 둘째 차례를 보낸다")
+    void sendsSecondTurnWhileWorkRuns() {
+        when(observer.delegationSettled(CONVERSATION)).thenReturn(false);
+
+        runner.run(RUN, 7L, List.of(afterAnswerBundle()), null);
+
+        verify(driver, times(2)).send(any(), eq(CONVERSATION), any(), anyList(), any(), any());
+        assertThat(lastItem().status()).isNotEqualTo(EvalItemStatus.SKIPPED);
     }
 
 
