@@ -1,4 +1,4 @@
-package com.bifos.assistant.orchestration.application;
+package com.bifos.assistant.orchestration.domain;
 
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import java.time.Duration;
@@ -6,13 +6,13 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * {@link AgentDelegationService} 가 돌리는 위임 실행 하나의 중지 표시와 run 참조다.
+ * 위임 서비스 가 돌리는 위임 실행 하나의 중지 표시와 run 참조다.
  *
  * <p>「중지 표시를 켠다」 와 「run 번호를 붙인다」 는 같은 잠금 안에서 한다. 따로 하면 중지가 run 번호를 못 본 직후
  * 번호가 붙고, 붙이는 쪽도 중지 표시를 못 봐 누구도 Hermes 에 중지를 보내지 않는다. 한 잠금 안에서 하면 둘 가운데
  * 늦은 쪽이 앞의 것을 보고 한 번만 보낸다.
  */
-final class RunningDelegation {
+public final class RunningDelegation {
 
     private final RuntimeTarget target;
     /** 실행 줄이 생기면 적힌다. */
@@ -23,58 +23,58 @@ final class RunningDelegation {
     private final CountDownLatch ended = new CountDownLatch(1);
 
 
-    RunningDelegation(RuntimeTarget target) {
+    public RunningDelegation(RuntimeTarget target) {
         this.target = target;
     }
 
 
-    RuntimeTarget target() {
+    public RuntimeTarget target() {
         return target;
     }
 
 
-    Long executionId() {
+    public Long executionId() {
         return executionId;
     }
 
 
     /** 실행 줄이 생긴 직후 그 번호를 적는다. */
-    void bindExecution(Long id) {
+    public void bindExecution(Long id) {
         executionId = id;
     }
 
 
     /** 중지 표시를 켠다. 이미 붙은 run 번호가 있으면 그것을 돌려주고, 부르는 쪽이 Hermes 에 중지를 보낸다. */
-    synchronized String requestStop() {
+    public synchronized String requestStop() {
         stopRequested = true;
         return runId;
     }
 
 
     /** run 번호를 붙인다. 중지 표시가 먼저 켜졌으면 참이고, 부르는 쪽이 Hermes 에 중지를 보낸다. */
-    synchronized boolean attachRun(String submittedRunId) {
+    public synchronized boolean attachRun(String submittedRunId) {
         runId = submittedRunId;
         return stopRequested;
     }
 
 
-    synchronized boolean stopRequested() {
+    public synchronized boolean stopRequested() {
         return stopRequested;
     }
 
 
-    synchronized String runId() {
+    public synchronized String runId() {
         return runId;
     }
 
 
-    void markEnded() {
+    public void markEnded() {
         ended.countDown();
     }
 
 
     /** 실행이 끝나기를 기다린다. 끝났으면 참이다. 끊기면 기다리기를 그만두고 끊긴 표시는 되살린다. */
-    boolean awaitEnded(Duration limit) {
+    public boolean awaitEnded(Duration limit) {
         try {
             return ended.await(limit.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException ex) {

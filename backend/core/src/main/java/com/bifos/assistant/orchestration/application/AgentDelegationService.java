@@ -1,5 +1,7 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.orchestration.domain.Handoff;
+import com.bifos.assistant.orchestration.domain.RunningDelegation;
 import com.bifos.assistant.orchestration.application.dto.DelegationResult;
 import com.bifos.assistant.orchestration.application.dto.DelegationStop;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
