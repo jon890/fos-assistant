@@ -100,6 +100,7 @@ class ProfileApiRouteTest(unittest.TestCase):
         if built.returncode != 0:
             raise AssertionError("bundle.sh 가 %d 로 끝났다: %s" % (built.returncode, built.stderr.strip()))
         cls.template = bundle / "default-config.yaml.template"
+        cls.judge_template = bundle / "judge-config.yaml.template"
         cls.profile_plugins = bundle / "profile-plugins"
         auth = types.ModuleType("hermes_cli.dashboard_auth")
         seam = types.ModuleType("hermes_cli.dashboard_auth.token_auth")
@@ -232,6 +233,7 @@ class ProfileApiRouteTest(unittest.TestCase):
     def setUp(self):
         set_plugin(self.plugin, "PROFILE_WRITE_LOCK", asyncio.Lock())
         set_plugin(self.plugin, "TEMPLATE_PATH", self.template)
+        set_plugin(self.plugin, "JUDGE_TEMPLATE_PATH", self.judge_template)
         set_plugin(self.plugin, "PROFILE_PLUGIN_DIR", self.profile_plugins)
         self.tools._get_platform_tools = fake_platform_tools
         type(self).list_fails = False

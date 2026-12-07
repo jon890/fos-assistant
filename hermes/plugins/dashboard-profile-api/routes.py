@@ -91,6 +91,7 @@ from .profiles import (
     _model_defaults_response,
     _profile_names,
     _provision,
+    _judge_readiness_response,
 )
 
 from .sandbox import (
@@ -134,6 +135,7 @@ PREPARE_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/prepare$")
 EVENTS_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/events$")
 SNAPSHOT_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/snapshot$")
 MODEL_DEFAULTS_RE = re.compile(r"^/api/profiles/([^/]+)/model-defaults$")
+JUDGE_READINESS_RE = re.compile(r"^/api/profiles/([^/]+)/judge-readiness$")
 READ_ONLY_ROUTES = {GATEWAY_PATH: _gateway_response, "/api/model-providers": _model_providers_response}  # 토큰만 본다
 # native 하위 에이전트가 쓴 자식 session 의 provider 를 읽는 경로(ADR-067)와 로그인 판단 session 의 기록 파일을 지우는 경로다.
 SESSION_ROUTE_RE = re.compile(r"^/api/profiles/([^/]+)/sessions/([^/]+)/(provider|files)$")
@@ -289,7 +291,9 @@ def _install_gate() -> bool:
         if after is None:
             return _rejected("profile 을 만들었지만 목록을 읽지 못했다. 사람이 확인한다", 500)
         # 틀을 쓰고 지우는 일은 파일과 프로세스를 다뤄 오래 걸릴 수 있다. 이벤트 루프를 막지 않는다.
-        if not await asyncio.to_thread(_provision, after - before):
+        # 만들기 본문의 kind 는 처리기 앞의 검사가 이미 judge 만 남겼다. Starlette 가 본문을 들고 있어 다시 읽어도 된다
+        kind = ((await _json_object(request)) or {}).get("kind")
+        if not await asyncio.to_thread(_provision, after - before, kind):
             return _rejected("새 profile 에 안전한 설정 틀을 쓰지 못해 지웠다", 500)
         return response
 
@@ -310,6 +314,12 @@ def _install_gate() -> bool:
             if not _service_token(request):
                 return _rejected("Control Plane 토큰이 필요하다", 401)
             return await asyncio.to_thread(read_only)
+
+        judge_match = JUDGE_READINESS_RE.match(path) if method == "GET" else None
+        if judge_match is not None:
+            if not _service_token(request):
+                return _rejected("Control Plane 토큰이 필요하다", 401)
+            return await asyncio.to_thread(_judge_readiness_response, judge_match.group(1))
 
         defaults_match = MODEL_DEFAULTS_RE.match(path) if method == "GET" else None
         if defaults_match is not None:
