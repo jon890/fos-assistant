@@ -6,6 +6,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
@@ -29,7 +30,7 @@ class EvalSlotsTest {
     private final EvaluationUserService evaluationUsers = mock(EvaluationUserService.class);
     private final ConnectorConnectionService connections = mock(ConnectorConnectionService.class);
     private final HermesConnectorClient connector = mock(HermesConnectorClient.class);
-    private final EvalSlots slots = new EvalSlots(evaluationUsers, connections, connector);
+    private final EvalSlots slots = new EvalSlots(evaluationUsers, connections, connector, mock(MidTurnSwitch.class));
 
 
     @BeforeEach

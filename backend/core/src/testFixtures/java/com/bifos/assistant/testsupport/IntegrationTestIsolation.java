@@ -237,6 +237,8 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
         // 호출이 같은 번호를 받은 다음 검사의 실행에 들어가지 않게 비운다. 운영은 실행 번호를 다시 쓰지 않는다.
         attempt(failures, () -> context.getBeanProvider(LiveRunEvents.class).ifAvailable(IntegrationTestIsolation::clearLiveEvents));
         attempt(failures, () -> context.getBean(EchoCdpRelayConnector.class).reset());
+        attempt(failures, () -> context.getBeanProvider(MidTurnTestUsersList.class).ifAvailable(MidTurnTestUsersList::clear));
+        attempt(failures, () -> context.getBeanProvider(SwitchableOpenWorks.class).ifAvailable(SwitchableOpenWorks::reset));
         attempt(
             failures,
             () -> context.getBean(AttentionTestCandidates.FailingCandidates.class)

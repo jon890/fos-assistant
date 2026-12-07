@@ -1,11 +1,16 @@
 package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
+import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -99,5 +104,116 @@ class PendingMessagesTest {
         assertThat(PendingMessages.EMPTY.prependCarried(List.of(new PendingMessages.Carried(10L, "글")), NOW).questionParts())
             .as("새 질문 글이 없으면 경계도 없다")
             .isNull();
+    }
+
+
+    private static PendingMessages judged(PendingMessages queue, int index, PendingJudgment judgment) {
+        return queue.withJudgment(queue.items().get(index).id(), judgment, 7L, NOW);
+    }
+
+
+    @Test
+    @DisplayName("멈추지 않은 줄은 판단 상태와 상관없이 줄 전체를 이번에 보낸다")
+    void unheldQueueSendsEverything() {
+        PendingMessages queue = judged(PendingMessages.EMPTY.append("앞 글", NOW).append("뒤 글", NOW), 1, PendingJudgment.CARRY);
+
+        assertThat(queue.nextBatch()).hasSize(2);
+        assertThat(queue.merged()).isEqualTo("앞 글\n\n뒤 글");
+        assertThat(queue.sendable()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("멈춘 줄은 멈춘 뒤 먼저 보낼 글만 보내고 나머지는 남긴다")
+    void heldQueueSendsOnlySendFirst() {
+        PendingMessages queue = judged(PendingMessages.EMPTY.append("멈춘 글", NOW).append("그만하고 B 해 줘", NOW), 1, PendingJudgment.SEND_FIRST)
+            .withHeld(true);
+
+        assertThat(queue.batchIds()).containsExactly(queue.items().get(1).id());
+        assertThat(queue.questionText()).isEqualTo("그만하고 B 해 줘");
+        assertThat(queue.questionParts().parts().getFirst().line()).isEqualTo(SteerState.STOPPED);
+        assertThat(queue.sendable()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("멈춘 줄에 먼저 보낼 글이 없으면 보낼 것이 없다")
+    void heldQueueWithoutSendFirstSendsNothing() {
+        PendingMessages queue = judged(PendingMessages.EMPTY.append("멈춘 글", NOW), 0, PendingJudgment.LATER).withHeld(true);
+
+        assertThat(queue.nextBatch()).isEmpty();
+        assertThat(queue.sendable()).isFalse();
+        assertThat(queue.questionParts()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("판단 중이거나 멈추는 중인 글이 있으면 대기 글의 차례를 붙잡고, 나중에와 넘기기는 붙잡지 않는다")
+    void judgingAndStoppingHoldTheTurn() {
+        PendingMessages base = PendingMessages.EMPTY.append("글", NOW);
+
+        assertThat(judged(base, 0, PendingJudgment.JUDGING).blockedBySteering()).isTrue();
+        assertThat(judged(base, 0, PendingJudgment.STOPPING).blockedBySteering()).isTrue();
+        assertThat(judged(base, 0, PendingJudgment.STOPPING_THEN_SEND).blockedBySteering()).isTrue();
+        assertThat(judged(base, 0, PendingJudgment.LATER).blockedBySteering()).isFalse();
+        assertThat(judged(base, 0, PendingJudgment.CARRY).blockedBySteering()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("판단하는 사이 답이 끝나 넘긴 글은 질문 조각에 이어서 할게요 한 줄을 단다")
+    void carriedJudgmentMarksQuestionPart() {
+        PendingMessages queue = judged(PendingMessages.EMPTY.append("보통 글", NOW).append("색은 검정으로", NOW), 1, PendingJudgment.CARRY);
+
+        assertThat(queue.questionParts().parts()).extracting(SentParts.Part::line).containsExactly(null, SteerState.CARRIED_OVER);
+    }
+
+
+    @Test
+    @DisplayName("판단 칸만 있는 줄은 버전 1 그대로 칸을 더해 쓰고 같은 값으로 읽는다")
+    void judgmentOnlyKeepsVersionOne() {
+        PendingMessages queue = judged(PendingMessages.EMPTY.append("글", NOW), 0, PendingJudgment.JUDGING);
+
+        String encoded = PendingMessageStore.encode(queue);
+
+        assertThat(encoded).startsWith("{\"version\":1,").contains("\"judgment\":\"JUDGING\"").contains("\"judgedExecutionId\":7");
+        assertThat(PendingMessageStore.decode(encoded)).isEqualTo(queue);
+    }
+
+
+    @Test
+    @DisplayName("steer 칸과 나중에 판단이 함께 있는 줄은 버전 2 로 쓴다")
+    void steerWithLaterKeepsVersionTwo() {
+        PendingMessages queue = judged(PendingMessages.EMPTY.append("글", NOW), 0, PendingJudgment.LATER);
+        queue = queue.withSteering(queue.items().getFirst().id(), true);
+
+        String encoded = PendingMessageStore.encode(queue);
+
+        assertThat(encoded).startsWith("{\"version\":2,");
+        assertThat(PendingMessageStore.decode(encoded)).isEqualTo(queue);
+    }
+
+
+    @Test
+    @DisplayName("멈추는 중이거나 먼저 보낼 글이 있는 줄은 버전 3 으로 쓰고 같은 값으로 읽는다")
+    void stoppingUsesVersionThree() {
+        for (PendingJudgment judgment : List.of(PendingJudgment.STOPPING, PendingJudgment.STOPPING_THEN_SEND, PendingJudgment.SEND_FIRST)) {
+            PendingMessages queue = judged(PendingMessages.EMPTY.append("그만해", NOW), 0, judgment).withHeld(true);
+
+            String encoded = PendingMessageStore.encode(queue);
+
+            assertThat(encoded).as(judgment.name()).startsWith("{\"version\":3,");
+            assertThat(PendingMessageStore.decode(encoded)).as(judgment.name()).isEqualTo(queue);
+        }
+    }
+
+
+    @Test
+    @DisplayName("모르는 판단 값은 보통 글로 보내지 않고 읽지 못한 줄로 본다")
+    void unknownJudgmentIsUnreadable() {
+        String stored = "{\"version\":3,\"held\":false,\"items\":[{\"id\":1,\"content\":\"그만\",\"createdAt\":\"2026-11-16T00:00:00Z\","
+            + "\"judgment\":\"NEW_KIND\"}]}";
+
+        assertThatThrownBy(() -> PendingMessageStore.decode(stored)).isInstanceOf(UnreadablePendingMessagesException.class);
     }
 }

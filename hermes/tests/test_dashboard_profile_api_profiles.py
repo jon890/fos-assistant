@@ -97,6 +97,49 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
                 self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["owner"])
         self.assertEqual(self.create({"name": "alice", "no_skills": True, "description": "x"}), 200)
 
+    def test_create_judge_profile_writes_judge_template_without_plugins(self):
+        """kind 가 judge 면 판정 틀을 쓰고 plugin 없이 API 도구가 빈 profile 을 만든다."""
+        self.assertEqual(self.create({"name": "alice", "no_skills": True, "kind": "judge"}), 200)
+
+        profile = self.root / "alice"
+        config = yaml.safe_load((profile / "config.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(config["model"], {"default": "gpt-5.6-sol", "provider": "openai-codex"})
+        self.assertEqual(config["mcp_servers"], {})
+        self.assertEqual(fake_platform_tools(config, "api_server"), set())
+        self.assertFalse((profile / "plugins").exists())
+        self.assertTrue((profile / ".no-bundled-skills").is_file())
+        self.assertEqual(self.deleted, [])
+        readiness = self.request("/api/profiles/alice/judge-readiness", "GET", token="valid", full_response=True)
+        self.assertEqual(readiness.body, {"version": 1, "ready": True})
+
+    def test_create_judge_profile_removes_profile_when_tools_open(self):
+        """판정 profile 에 도구가 하나라도 열리면 만든 profile 을 지우고 500 이다."""
+        self.tools._get_platform_tools = lambda config, platform: {"web"}
+        self.assert_rolled_back(self.create({"name": "alice", "no_skills": True, "kind": "judge"}))
+
+    def test_create_rejects_unknown_kind_before_handler(self):
+        """kind 는 judge 만 받는다."""
+        self.assertEqual(self.create({"name": "alice", "kind": "agent"}), 400)
+        self.assertFalse((self.root / "alice").exists())
+
+    def test_judge_readiness_requires_token_and_reports_unsafe_profile(self):
+        """준비 확인은 Control Plane 토큰만 받고, 에이전트 profile 이나 기억이 켜진 profile 은 준비되지 않았다고 답한다."""
+        route = "/api/profiles/owner/judge-readiness"
+        self.assertEqual(self.request(route, "GET", cookie=True), 401)
+        self.assertEqual(self.request(route, "GET", token="invalid"), 401)
+        self.assertEqual(self.request(route, "GET", token="valid", full_response=True).body, {"version": 1, "ready": False})
+        self.assertEqual(self.request("/api/profiles/missing/judge-readiness", "GET", token="valid"), 404)
+        config_path = self.root / "owner/config.yaml"
+        template = yaml.safe_load(self.judge_template.read_text(encoding="utf-8"))
+        config_path.write_text(yaml.safe_dump(template), encoding="utf-8")
+        self.assertTrue(self.request(route, "GET", token="valid", full_response=True).body["ready"])
+        for section, key, unsafe in (("memory", "memory_enabled", True), ("memory", "provider", "external"),
+                                     ("platform_toolsets", "api_server", ["no_mcp", "web"])):
+            changed = json.loads(json.dumps(template))
+            changed[section][key] = unsafe
+            config_path.write_text(yaml.safe_dump(changed), encoding="utf-8")
+            self.assertFalse(self.request(route, "GET", token="valid", full_response=True).body["ready"], key)
+
     def test_create_with_two_new_names_removes_both(self):
         """새 이름 둘로 만들면 두 profile 을 모두 지운다."""
         self.created_by_handler = ["alice", "carol"]
