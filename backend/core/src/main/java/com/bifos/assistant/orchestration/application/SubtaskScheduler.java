@@ -378,10 +378,7 @@ public class SubtaskScheduler {
     }
 
 
-    /**
-     * 그 하위 작업의 줄 그만두기다. 넘기기의 「그만할래요」 처럼 하위 작업 번호만 아는 Control Plane 쪽이 부른다. 없으면 이미 끝난 것과 같다. 로그인 넘기기는
-     * {@code continueDependents} 로 그 줄만 그만두고, 뒤 줄은 그 줄을 결과 없는 끝난 앞 작업으로 보고 시작한다(in-chat-login 설계 「PR8 로그인 그만두기」).
-     */
+    /** 넘기기 「그만할래요」 의 줄 그만두기다. 로그인은 {@code continueDependents} 로 그 줄만 그만둬 뒤 줄이 결과 없이 이어 간다. 없으면 이미 끝난 것과 같다. */
     public SubtaskStopResult stopSubtask(Long userId, Long subtaskId, boolean continueDependents) {
         return subtasks.findById(subtaskId)
             .filter(row -> Objects.equals(row.userId(), userId))
