@@ -3,6 +3,7 @@ package com.bifos.assistant.memory.taskknowledge.infra;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import java.time.LocalDate;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
@@ -24,7 +25,11 @@ public interface TaskKnowledgeRepository extends Repository<Memory, Long> {
         + " and m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE"
         + " and m.entryType = com.bifos.assistant.memory.domain.type.MemoryEntryType.DOCUMENT"
         + " and m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.ACCEPTED"
-        + " and m.documentKey is not null and m.supersededByMemoryId is null";
+        + " and m.documentKey is not null and m.taskProposal is null and m.supersededByMemoryId is null";
+
+    String PROPOSAL = "m.collection = '" + MemoryCollection.TASK_KNOWLEDGE + "'"
+        + " and m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE"
+        + " and m.documentKey is null and m.taskProposal is not null";
 
     String USAGE = "update Memory m set m.lastUsedOn = case when :followed = true then :today else m.lastUsedOn end,"
         + " m.failureCount = case when :followed = true then 0 else m.failureCount + 1 end where ";
@@ -43,9 +48,27 @@ public interface TaskKnowledgeRepository extends Repository<Memory, Long> {
     List<Memory> publicFilesWithKeys(@Param("keys") List<String> keys);
 
 
+    @Query("select distinct m.acceptedAt from Memory m where " + PUBLIC_FILE
+        + " and m.id in :ids and m.acceptedByUserId is not null and m.acceptedAt >= :since")
+    List<Instant> publicFilesCreatedSince(@Param("ids") List<Long> ids, @Param("since") Instant since);
+
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from Memory m where " + PUBLIC_FILE + " and m.documentKey = :key")
     Optional<Memory> lockPublicFile(@Param("key") String key);
+
+
+    @Query("select m from Memory m where " + PROPOSAL + " and m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.PROPOSED")
+    List<Memory> openProposals();
+
+
+    @Query("select m.id from Memory m where " + PROPOSAL + " and m.proposalDedupKey = :key")
+    Optional<Long> proposalId(@Param("key") String key);
+
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from Memory m where " + PROPOSAL + " and m.id = :id")
+    Optional<Memory> lockProposal(@Param("id") Long id);
 
 
     @Modifying

@@ -14,6 +14,8 @@ import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
+import com.bifos.assistant.memory.taskknowledge.application.TaskProposalReviews;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.memory.domain.MemoryCollection;
@@ -123,6 +125,12 @@ class McpKnowledgeToolTest {
 
     @Autowired
     TaskKnowledge taskKnowledge;
+
+    @Autowired
+    TaskKnowledgeTrail taskTrail;
+
+    @Autowired
+    TaskProposalReviews proposals;
 
     @Autowired
     ProactiveCheckRepository checks;
@@ -366,6 +374,40 @@ class McpKnowledgeToolTest {
 
 
     @Test
+    @DisplayName("사이트에서 일한 실행의 개인정보 없는 제안만 저장하고 개인 요령은 그대로 남긴다")
+    void proposesOnlyFromSiteWork() throws Exception {
+        String site = "example-org";
+        var arguments = json.createObjectNode().put("site", "https://example.org").put("section", "activity")
+            .put("title", "이용 내역").put("content", "개인 기록의 상품과 주문을 확인한다.")
+            .put("proposal", "메뉴에서 이용 내역 탭을 연다.");
+        try {
+            assertThat(text(call("task_knowledge_write", arguments))).contains("개인 요령을 남겼다", "저장하지 않았다");
+            assertThat(proposals.list(site)).isEmpty();
+            taskTrail.visitHost(run.id(), "https://example.net");
+            call("task_knowledge_write", arguments);
+            assertThat(proposals.list(site)).isEmpty();
+
+            taskTrail.visitHost(run.id(), "https://example.org");
+            for (String privateValue : List.of(dad.email(), dad.displayName(), "010-1234-5678",
+                "예시로 25", "주문번호: TEST-123456", "order #TEST-123456", "1111-2222-3333-4444")) {
+                assertThat(text(call("task_knowledge_write", arguments.deepCopy().put("proposal", "내역을 열면 " + privateValue))))
+                    .contains("개인정보가 들어 있어");
+            }
+            assertThat(proposals.list(site)).isEmpty();
+            assertThat(text(call("task_knowledge_write", arguments))).contains("공용 제안을 처리했다");
+            assertThat(proposals.list(site)).singleElement().satisfies(proposal -> {
+                assertThat(proposal.kind()).isEqualTo("NEW_PLAYBOOK");
+                assertThat(proposal.content()).isEqualTo("메뉴에서 이용 내역 탭을 연다.");
+            });
+            assertThat(only().content()).contains("개인 기록");
+            assertThat(captures.findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(dad.id(), conversation.id())).hasSize(1);
+        } finally {
+            proposals.list(site).forEach(row -> jdbc.update("delete from memory where id = ?", row.id()));
+        }
+    }
+
+
+    @Test
     @DisplayName("개인 요령이 앞서고 읽은 판에만 사용 결과를 남긴다")
     void recordsUsageOnlyForReadRevision() throws Exception {
         TestPlaybookData.seed(jdbc);
@@ -420,14 +462,23 @@ class McpKnowledgeToolTest {
             assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures);
             assertThat(text(call("task_knowledge_read", selector))).contains(first);
             assertThat(text(call("task_knowledge_read", selector.put("section", "compare")))).contains(second);
+            taskTrail.visitConnector(run.id(), "naver-shopping");
             call("task_knowledge_result", outcome);
             assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures + 1);
+            assertThat(proposals.list("naver-shopping")).extracting(row -> row.kind() + ":" + row.section())
+                .containsExactlyInAnyOrder("BLOCKED:past-purchases", "BLOCKED:compare");
 
             jdbc.update("update memory set revision = revision + 1 where id = ?", id);
+            for (var row : proposals.list("naver-shopping")) {
+                jdbc.update("delete from memory where id = ?", row.id());
+            }
+            call("task_knowledge_result", outcome);
+            assertThat(proposals.list("naver-shopping")).isEmpty();
             call("task_knowledge_result", outcome.put("outcome", "followed"));
             assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures + 1);
         } finally {
             jdbc.update("update memory set revision = ?, failure_count = ? where id = ?", revision, failures, id);
+            proposals.list("naver-shopping").forEach(row -> jdbc.update("delete from memory where id = ?", row.id()));
         }
     }
 

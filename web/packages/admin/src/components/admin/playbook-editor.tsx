@@ -17,7 +17,10 @@ import {
   type PlaybookFile,
   type PlaybookRevision,
   type PlaybookSite,
+  type ReadResult,
 } from "../../lib/playbook-api.ts";
+
+import { PlaybookConflictNotice } from "./playbook-conflict-notice.tsx";
 
 const DATE = new Intl.DateTimeFormat("ko-KR", {
   dateStyle: "medium",
@@ -25,7 +28,7 @@ const DATE = new Intl.DateTimeFormat("ko-KR", {
   timeZone: SERVICE_TIME_ZONE,
 });
 
-export function PlaybookEditor() {
+export function PlaybookEditor({ refresh = 0 }: { refresh?: number }) {
   const [sites, setSites] = useState<PlaybookSite[]>();
   const [selected, setSelected] = useState({ site: "", path: "" });
   const [blocked, setBlocked] = useState(false);
@@ -42,10 +45,15 @@ export function PlaybookEditor() {
       }
       const first = result.data[0];
       setSites(result.data);
-      if (first) setSelected({ site: first.site, path: first.paths[0] ?? "" });
+      if (first)
+        setSelected((current) =>
+          result.data.some((site) => site.site === current.site)
+            ? current
+            : { site: first.site, path: first.paths[0] ?? "" },
+        );
     });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, refresh]);
 
   if (error)
     return (
@@ -120,14 +128,21 @@ export function PlaybookEditor() {
   );
 }
 
-function FileEditor({
+export function FileEditor({
   site,
   path,
   onBlocked,
+  applyProposal,
+  reviewBusy = false,
 }: {
   site: string;
   path: string;
   onBlocked: (blocked: boolean) => void;
+  applyProposal?: (
+    revision: number,
+    content: string,
+  ) => Promise<ReadResult<null>>;
+  reviewBusy?: boolean;
 }) {
   const [file, setFile] = useState<PlaybookFile>();
   const [draft, setDraft] = useState("");
@@ -158,10 +173,19 @@ function FileEditor({
   );
 
   async function save(restore?: PlaybookRevision) {
-    if (!file || busy || conflict) return;
+    if (!file || busy || reviewBusy || conflict) return;
     setBusy(true);
     setError(undefined);
     setNotice(undefined);
+    if (applyProposal) {
+      const result = await applyProposal(file.revision, draft);
+      setBusy(false);
+      if (!result.ok) {
+        if (result.current) setConflict(result.current);
+        else setError(result.message);
+      }
+      return;
+    }
     const result = await changePlaybook(
       site,
       path,
@@ -204,25 +228,18 @@ function FileEditor({
 
   return (
     <section className="min-w-0 space-y-4" aria-label="공용 파일 편집">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="break-all font-mono text-base font-semibold">{path}</h2>
-        <span className="shrink-0 text-sm text-muted-foreground">
-          버전 {file.revision}
-        </span>
-      </div>
-      {conflict ? (
-        <PlaybookConflictNotice
-          current={conflict}
-          onConfirm={() => {
-            setFile(conflict);
-            setConflict(undefined);
-          }}
-        />
-      ) : null}
+      <FileEditorHeading
+        file={file}
+        conflict={conflict}
+        onConfirm={(latest) => {
+          setFile(latest);
+          setConflict(undefined);
+        }}
+      />
       <Textarea
         aria-label="Markdown 원문"
         value={draft}
-        readOnly={busy}
+        readOnly={busy || reviewBusy}
         maxLength={65536}
         spellCheck={false}
         onChange={(event) => {
@@ -233,10 +250,16 @@ function FileEditor({
       />
       <div className="flex flex-wrap items-center gap-2">
         <Button
-          disabled={!dirty || !draft.trim() || busy || !!conflict}
+          disabled={
+            (!applyProposal && !dirty) ||
+            !draft.trim() ||
+            busy ||
+            reviewBusy ||
+            !!conflict
+          }
           onClick={() => void save()}
         >
-          저장
+          {applyProposal ? "반영하고 저장" : "저장"}
         </Button>
         {dirty || conflict ? (
           <Button variant="outline" disabled={busy} onClick={discard}>
@@ -255,7 +278,8 @@ function FileEditor({
         </p>
       ) : null}
       <FileRevisions
-        revisions={file.revisions}
+        file={file}
+        reviewing={!!applyProposal}
         disabled={busy || dirty || !!conflict}
         onRestore={(entry) => void save(entry)}
       />
@@ -263,15 +287,56 @@ function FileEditor({
   );
 }
 
+function FileEditorHeading({
+  file,
+  conflict,
+  onConfirm,
+}: {
+  file: PlaybookFile;
+  conflict?: PlaybookFile;
+  onConfirm: (latest: PlaybookFile) => void;
+}) {
+  return (
+    <>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="break-all font-mono text-base font-semibold">
+          {file.path}
+        </h2>
+        <span className="shrink-0 text-sm text-muted-foreground">
+          버전 {file.revision}
+        </span>
+      </div>
+      {conflict ? (
+        <PlaybookConflictNotice
+          current={conflict}
+          onConfirm={() => onConfirm(conflict)}
+        />
+      ) : null}
+    </>
+  );
+}
+
 function FileRevisions({
-  revisions,
+  file,
+  reviewing,
   disabled,
   onRestore,
 }: {
-  revisions: PlaybookRevision[];
+  file: PlaybookFile;
+  reviewing: boolean;
   disabled: boolean;
   onRestore: (entry: PlaybookRevision) => void;
 }) {
+  if (reviewing)
+    return (
+      <details className="text-sm">
+        <summary className="cursor-pointer">편집 전 원문</summary>
+        <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words">
+          {file.content}
+        </pre>
+      </details>
+    );
+  const { revisions } = file;
   return (
     <section
       className="space-y-2 border-t border-border pt-4"
@@ -305,36 +370,6 @@ function FileRevisions({
           </Button>
         </details>
       ))}
-    </section>
-  );
-}
-
-function PlaybookConflictNotice({
-  current,
-  onConfirm,
-}: {
-  current: PlaybookFile;
-  onConfirm: () => void;
-}) {
-  return (
-    <section
-      aria-label="저장 충돌"
-      className="space-y-2 rounded-md border border-border bg-muted p-3"
-    >
-      <p role="alert" className="text-sm font-medium">
-        다른 관리자가 먼저 저장했어요.
-      </p>
-      <details open>
-        <summary className="cursor-pointer text-sm">
-          현재 원문 (버전 {current.revision})
-        </summary>
-        <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-sm">
-          {current.content}
-        </pre>
-      </details>
-      <Button variant="outline" size="sm" onClick={onConfirm}>
-        최신 버전 확인
-      </Button>
     </section>
   );
 }

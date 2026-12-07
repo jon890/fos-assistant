@@ -36,7 +36,8 @@ public class TaskKnowledgeTestSupportController {
         Long conversationId = conversations.requireOwnId(user, request.conversationId());
         Long executionId = entityManager.createQuery("select max(e.id) from AgentExecution e where e.conversationId = :id", Long.class)
             .setParameter("id", conversationId).getSingleResult();
-        var result = knowledge.write(user, new KnowledgeWriteRequest(knowledge.topicKey(user, request.title()), request.title(),
+        String key = request.site() == null ? knowledge.topicKey(user, request.title()) : request.site() + "--" + request.section();
+        var result = knowledge.write(user, new KnowledgeWriteRequest(key, request.title(),
             request.content(), null, executionId, conversationId, false, List.of()));
         if (result.outcome() != Outcome.CREATED) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "개인 요령을 준비하지 못했다: " + result.outcome());
@@ -45,6 +46,6 @@ public class TaskKnowledgeTestSupportController {
     }
 
 
-    public record Seed(UUID conversationId, String title, String content) {
+    public record Seed(UUID conversationId, String title, String content, String site, String section) {
     }
 }

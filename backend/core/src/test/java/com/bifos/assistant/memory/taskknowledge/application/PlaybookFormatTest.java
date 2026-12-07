@@ -21,6 +21,16 @@ class PlaybookFormatTest {
 
 
     @Test
+    @DisplayName("도로명 주소와 주문번호는 거절하고 횟수와 단계가 있는 화면 안내는 받는다")
+    void separatesPrivateReferencesFromInstructions() {
+        assertThat(List.of("예시로 25", "예시길 35 번지", "Order number TEST-123456", "order #1234567", "Tracking ID TEST-123456"))
+            .allMatch(PlaybookFormat::containsPrivateData);
+        assertThat(List.of("탭으로 2 번 눌러 이동한다", "메뉴로 3 단계에서 돌아온다"))
+            .noneMatch(PlaybookFormat::containsPrivateData);
+    }
+
+
+    @Test
     @DisplayName("사이트 주소를 등록한 호스트와 등록 도메인의 key 로 푼다")
     void resolvesSite() throws Exception {
         var playbooks = seed();
