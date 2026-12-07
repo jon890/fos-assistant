@@ -8,7 +8,7 @@ import os
 import pathlib
 import re
 from .connector_guard import _guard_request_body, EXECUTION_ENV
-from .connector_prepare import _guard_offer, _guard_operation, _run_connector_prepare, _prepare_answer, _guard_result_safe
+from .connector_prepare import _guard_offer, _guard_purchase_read, _guard_operation, _run_connector_prepare, _prepare_answer, _guard_result_safe
 from .connector_guard_validation import GuardRejected, _guard_stage
 
 # 옛 기능 모듈의 import 계약을 유지하려고 이동한 이름도 다시 내보낸다.
@@ -322,7 +322,7 @@ async def _connector_execute_request(request, connector_id: str, prepare=False):
             _run_connector_execute(manifest, hermes_tool, body["args"], env, progress, CONNECTOR_EXECUTE_TIMEOUT_SECONDS,
                                    profile_dir),
             # 상품 고르기 카드는 판매처마다 상품 화면을 차례로 읽는다. fos-ctx 의 판정 대기(25초)와 Control Plane(22초) 안에 든다.
-            (CONNECTOR_OFFER_TIMEOUT_SECONDS if _guard_offer(manifest, guarded_tool) else 2) if prepare
+            (CONNECTOR_OFFER_TIMEOUT_SECONDS if _guard_offer(manifest, guarded_tool) or _guard_purchase_read(manifest, guarded_tool) else 2) if prepare
             else CONNECTOR_EXECUTE_TIMEOUT_SECONDS)
         answer = (_prepare_answer(result, body["args"], manifest, guarded_tool, env) if prepare else
                   None if result is None else _connector_execute_answer(manifest, result))

@@ -21,6 +21,7 @@ import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
@@ -135,6 +136,10 @@ public class ConnectorAction {
     /** 그 실행의 대화다. 대화 없이 돈 실행이면 비운다. */
     @Column(name = "conversation_id")
     private Long conversationId;
+
+    /** 최종 구매 승인에서 시작한 시도가 속한 상품 카드다. 카드가 새 개정으로 열려도 남긴다. */
+    @Column(name = "product_offer_id", updatable = false)
+    private Long productOfferId;
 
     @Column(name = "dedupe_key", nullable = false, length = 64)
     private String dedupeKey;
@@ -256,6 +261,14 @@ public class ConnectorAction {
         }
         this.status = ActionStatus.PENDING;
         this.expiresAt = expiresAt;
+    }
+
+
+    /** 같은 상품 카드를 다시 승인해도 각 시도가 어느 카드에 속했는지 보존한다. */
+    public void awaitPurchaseApproval(Long productOfferId, Instant expiresAt) {
+        Objects.requireNonNull(productOfferId);
+        awaitApproval(expiresAt);
+        this.productOfferId = productOfferId;
     }
 
 

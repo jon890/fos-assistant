@@ -39,10 +39,17 @@ public class McpApprovalResumeTool {
     }
 
 
+    public Map<String, Object> suggestPurchase(McpCaller caller, UUID offer, String pointsMode, UUID card) {
+        return McpToolService.success(resumes.suggestPurchase(caller.user(), caller.originExecution(), offer, pointsMode, card));
+    }
+
+
     public Map<String, Object> definition() {
         var schema = new LinkedHashMap<String, Object>(Map.of("type", "object", "additionalProperties", false, "properties",
             Map.of("stuck", Map.of("type", "string", "minLength", 1, "maxLength", MAX_STUCK), "end", Map.of("type", "boolean"),
-                "offer", Map.of("type", "string", "format", "uuid")),
+                "offer", Map.of("type", "string", "format", "uuid"),
+                "pointsMode", Map.of("type", "string", "enum", List.of("ALL", "NONE")),
+                "cardId", Map.of("type", "string", "format", "uuid")),
             "required", List.of()));
         return Map.of("name", NAME, "description",
             "승인한 주문서 채우기처럼 사용자가 승인한 작업이 멈췄을 때 새 승인 없이 같은 승인으로 멈춘 단계부터 한 번 이어 간다. 로그인 같은 사람이 해야 "
@@ -50,7 +57,8 @@ public class McpApprovalResumeTool {
                 + "주문서에 닿은 뒤 부른다. 주문서에 닿지 못하면 stuck 에 멈춘 단계를 한 줄로 적어 부르고, 그러면 사용자에게 그 탭을 넘긴다. "
                 + "사용자가 다른 판매처로 하자고 하는 등 이 승인을 그만두면 end 를 참으로 부른다. "
                 + "판매처 단추로 승인한 구매는 offer 에 상품 고르기 카드 번호를 넣어 시작하거나 이어 간다. "
-                + "결과는 승인한 작업의 결과이고, 이어 갈 승인이 없으면 그렇다고 알려 준다.",
+                + "최종 구매 승인 카드의 기본 포인트 또는 등록 카드를 사용자가 바꿔 달라고 하면 offer 와 pointsMode 또는 cardId 를 넣는다. "
+                + "카드 번호는 시스템이 돌려준 목록에서만 고른다. 결제는 사용자가 최종 카드에서 승인할 때만 시작한다.",
             "inputSchema", schema);
     }
 }

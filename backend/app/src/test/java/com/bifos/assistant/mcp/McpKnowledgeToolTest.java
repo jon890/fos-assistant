@@ -56,8 +56,11 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -119,6 +122,9 @@ class McpKnowledgeToolTest {
 
     @Autowired
     MemoryService memoryService;
+
+    @Autowired
+    MemoryCaptureService captureService;
 
     @Autowired
     KnowledgeDocuments knowledge;
@@ -502,6 +508,86 @@ class McpKnowledgeToolTest {
 
 
     @Test
+    @DisplayName("비서는 같은 실행에서 읽은 자기 요령만 고치고 이전 본문과 대화의 되돌리기를 남긴다")
+    void revisesOnlyReadPersonalTipsAndCanUndo() throws Exception {
+        var selector = json.createObjectNode().put("topic", "사내 휴가");
+        call("task_knowledge_write", selector.deepCopy().put("title", "사내 휴가").put("content", "포털에서 신청한다"));
+        Memory original = only();
+        ObjectNode edit = editTip(original, "근태 메뉴에서 신청한다");
+        assertThat(text(call("task_knowledge_write", edit))).contains("이 실행에서 읽은 개인 요령의 버전이 아니다");
+        assertThat(text(call("task_knowledge_read", selector))).contains("포털에서 신청한다", "\"item_id\"", "\"revision\"");
+
+        AppUser other = users.save(AppUser.of("other-tip-" + UUID.randomUUID() + "@example.com", "다른 사용자", dad.groupId(), UserRole.ADMIN));
+        String otherRoot = McpCallSigner.newRoot();
+        AgentExecution otherRun = McpCallSigner.running(executions, agents, other.id(), null, PROFILE, otherRoot);
+        // 읽은 기록만으로 권한을 얻을 수 있는지 보기 위해 같은 참조를 다른 트리에도 넣는다.
+        taskTrail.read(otherRun.id(), "memory:" + original.id(), "r" + original.revision(), "INLINE", "foreign-tip");
+        assertThat(text(callFrom(otherRoot, "task_knowledge_write", edit))).contains("고칠 개인 요령을 찾을 수 없다");
+        assertThat(only().content()).isEqualTo(original.content());
+
+        assertThat(text(call("task_knowledge_write", edit))).contains("개인 요령을 고쳤다");
+        assertThat(only().revision()).isEqualTo(original.revision() + 1);
+        assertThat(text(call("task_knowledge_read", selector))).contains("근태 메뉴에서 신청한다");
+        CurrentUser owner = new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role());
+        assertThat(taskKnowledge.revisions(owner, original.id())).singleElement()
+            .satisfies(revision -> assertThat(revision.content()).isEqualTo(original.content()));
+        var capture = captures.findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(dad.id(), conversation.id()).getLast();
+        assertThat(capture.kind()).isEqualTo(MemoryCaptureKind.UPDATED);
+        assertThat(captureService.capturesOf(owner, conversation.id())).satisfiesExactly(
+            created -> assertThat(created.undoable()).isFalse(),
+            updated -> assertThat(updated.undoable()).isTrue());
+        captureService.undo(owner, capture.id());
+        assertThat(only().content()).isEqualTo(original.content());
+
+        Memory reverted = only();
+        call("task_knowledge_read", selector);
+        assertThat(text(call("task_knowledge_write", editTip(reverted, "휴가 양식을 먼저 작성한다")))).contains("개인 요령을 고쳤다");
+        Memory lastEdit = only();
+        taskKnowledge.revise(owner, lastEdit.id(), lastEdit.revision(), "화면에서 직접 내용을 수정했다");
+        var outdated = captureService.capturesOf(owner, conversation.id()).getLast();
+        assertThat(outdated.capture().kind()).isEqualTo(MemoryCaptureKind.UPDATED);
+        assertThat(outdated.undoable()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("화면과 비서가 같은 요령의 같은 버전을 동시에 고치면 한 요청만 저장된다")
+    void rejectsConcurrentEditAtTheSameRevision() throws Exception {
+        var selector = json.createObjectNode().put("topic", "자료 신청");
+        call("task_knowledge_write", selector.deepCopy().put("title", "자료 신청").put("content", "자료실에서 신청한다"));
+        Memory original = only();
+        call("task_knowledge_read", selector);
+        var allowed = allowedPeople.save(AllowedPerson.of(dad.email(), dad.displayName(), "task-tip-owner"));
+        try {
+            var key = Keys.hmacShaKeyFor(auth.jwtSecret().getBytes(StandardCharsets.UTF_8));
+            var jwt = Jwts.builder().subject(dad.email()).signWith(key).compact();
+            String screenContent = "다른 자료실에서 신청한다";
+            String assistantContent = "문서 메뉴에서 신청한다";
+            var screenRequest = json.createObjectNode().put("expectedRevision", original.revision()).put("content", screenContent);
+            var patch = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/task-knowledge/" + original.id()))
+                .header("Authorization", "Bearer " + jwt).header("Content-Type", "application/json")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(json.writeValueAsString(screenRequest))).build();
+            var assistant = mcpRequest(McpCallSigner.withContext(
+                json.writeValueAsString(request("task_knowledge_write", editTip(original, assistantContent))), token, root));
+            var screen = client.sendAsync(patch, HttpResponse.BodyHandlers.ofString());
+            var model = client.sendAsync(assistant, HttpResponse.BodyHandlers.ofString());
+            CompletableFuture.allOf(screen, model).get(15, TimeUnit.SECONDS);
+            var result = body(model.join()).path("result");
+            boolean screenWon = screen.join().statusCode() == 200;
+            assertThat(screen.join().statusCode()).isEqualTo(result.path("isError").asBoolean() ? 200 : 409);
+            assertThat(text(result)).contains(screenWon ? "읽은 뒤 개인 요령이 바뀌었다" : "개인 요령을 고쳤다");
+            assertThat(only().revision()).isEqualTo(original.revision() + 1);
+            assertThat(only().content()).isEqualTo(screenWon ? screenContent : assistantContent);
+            assertThat(text(call("task_knowledge_write", editTip(original, "옛 버전으로 다시 쓰려는 내용"))))
+                .contains("읽은 뒤 개인 요령이 바뀌었다");
+            assertThat(only().revision()).isEqualTo(original.revision() + 1);
+        } finally {
+            allowedPeople.delete(allowed);
+        }
+    }
+
+
+    @Test
     @DisplayName("같은 그룹의 다른 관리자도 개인 요령의 내용을 읽거나 바꾸지 못한다")
     void restrictsTaskKnowledgeHttpToItsOwner() throws Exception {
         TestPlaybookData.seed(jdbc);
@@ -518,11 +604,11 @@ class McpKnowledgeToolTest {
             String patch = json.writeValueAsString(json.createObjectNode().put("expectedRevision", row.revision()).put("content", "바뀐 내용"));
 
             assertThat(body(userRequest(dad, "GET", base, null)).at("/0/items/0/id").asLong()).isEqualTo(row.id());
-            var otherItems = body(userRequest(other, "GET", base, null)).valueStream()
-                .flatMap(group -> group.path("items").valueStream()).toList();
-            assertThat(otherItems).isNotEmpty().allSatisfy(entry -> assertThat(entry.path("shared").asBoolean()).isTrue());
+            assertThat(body(userRequest(other, "GET", base, null)).valueStream()).isEmpty();
             assertThat(userRequest(other, "GET", item + "/revisions", null).statusCode()).isEqualTo(404);
             assertThat(userRequest(other, "PATCH", item, patch).statusCode()).isEqualTo(404);
+            String keep = json.writeValueAsString(json.createObjectNode().put("expectedRevision", row.revision()).put("action", "KEEP"));
+            assertThat(userRequest(other, "POST", item + "/review", keep).statusCode()).isEqualTo(404);
             assertThat(userRequest(other, "DELETE", item, null).statusCode()).isEqualTo(404);
             assertThat(only().content()).isEqualTo(row.content());
         } finally {
@@ -530,6 +616,133 @@ class McpKnowledgeToolTest {
             allowedPeople.delete(otherEntry);
             users.delete(other);
         }
+    }
+
+
+    @Test
+    @DisplayName("개인 정리 후보는 조회로 계산하고 그대로 두기와 보관은 확인한 버전에서만 처리한다")
+    void reviewsPersonalCleanupCandidates() throws Exception {
+        var allowed = allowedPeople.save(AllowedPerson.of(dad.email(), dad.displayName(), "cleanup-owner"));
+        try {
+            var selector = json.createObjectNode().put("topic", "정산");
+            call("task_knowledge_write", selector.put("title", "정산 절차").put("content", "양식을 먼저 열어 본다"));
+            Memory item = only();
+            int failures = 100;
+            jdbc.update("update memory set updated_at = ?, failure_count = ? where id = ?", LocalDate.of(2020, 1, 1), failures, item.id());
+            String base = "/api/v1/task-knowledge";
+            String review = base + "/" + item.id() + "/review";
+            assertThat(body(userRequest(dad, "GET", base, null)).at("/0/items/0/cleanupReasons").valueStream().map(JsonNode::asString))
+                .containsExactlyInAnyOrder("STALE", "FAILED");
+            assertThat(only().failureCount()).isEqualTo(failures);
+            assertThat(userRequest(dad, "POST", review, json.writeValueAsString(json.createObjectNode()
+                .put("action", "KEEP").put("expectedRevision", item.revision()))).statusCode()).isEqualTo(204);
+            assertThat(body(userRequest(dad, "GET", base, null)).at("/0/items/0/cleanupReasons").valueStream()).isEmpty();
+            assertThat(only().lastUsedOn()).isNull();
+            assertThat(only().revision()).isEqualTo(item.revision());
+
+            var archive = json.createObjectNode().put("action", "ARCHIVE").put("expectedRevision", item.revision());
+            assertThat(userRequest(dad, "POST", review, json.writeValueAsString(archive)).statusCode()).isEqualTo(204);
+            assertThat(userRequest(dad, "POST", review, json.writeValueAsString(archive)).statusCode()).isEqualTo(409);
+            assertThat(only().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+            assertThat(only().content()).isEqualTo(item.content());
+        } finally {
+            allowedPeople.delete(allowed);
+        }
+    }
+
+
+    @Test
+    @DisplayName("보관한 자리에 요령을 쓰면 같은 항목이 되살아나고 대화에서 이전 보관 상태로 되돌릴 수 있다")
+    void reactivatesArchivedTipAtTheSameKey() throws Exception {
+        var allowed = allowedPeople.save(AllowedPerson.of(dad.email(), dad.displayName(), "reactivate-tip-owner"));
+        try {
+            var selector = json.createObjectNode().put("site", "https://example.org").put("section", "access");
+            var write = selector.deepCopy().put("title", "접근 요령").put("content", "첫 메뉴를 연다");
+            assertThat(text(call("task_knowledge_write", write))).contains("개인 요령을 남겼다");
+            Memory original = only();
+            var archive = json.createObjectNode().put("action", "ARCHIVE").put("expectedRevision", original.revision());
+            String review = "/api/v1/task-knowledge/" + original.id() + "/review";
+            assertThat(userRequest(dad, "POST", review, json.writeValueAsString(archive)).statusCode()).isEqualTo(204);
+            Memory archived = only();
+            assertThat(text(call("task_knowledge_read", selector))).doesNotContain(original.content());
+
+            String newContent = "바뀐 화면의 상세 탭을 연다";
+            assertThat(text(call("task_knowledge_write", write.put("content", newContent))))
+                .contains("보관했던 개인 요령을 고쳤다", original.id().toString());
+            Memory restored = only();
+            assertThat(restored.id()).isEqualTo(original.id());
+            assertThat(restored.revision()).isEqualTo(archived.revision() + 1);
+            assertThat(restored.retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+            assertThat(text(call("task_knowledge_read", selector))).contains(newContent);
+            assertThat(text(call("task_knowledge_write", write))).contains("같은 자리에 개인 요령이 있다");
+
+            CurrentUser owner = new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role());
+            var previous = taskKnowledge.revisions(owner, original.id()).getLast();
+            assertThat(previous.content()).isEqualTo(original.content());
+            assertThat(previous.retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+            var capture = captures.findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(dad.id(), conversation.id()).getLast();
+            assertThat(capture.kind()).isEqualTo(MemoryCaptureKind.UPDATED);
+            assertThat(capture.baseRevision()).isEqualTo(archived.revision());
+            assertThat(captureService.capturesOf(owner, conversation.id()).getLast().undoable()).isTrue();
+            captureService.undo(owner, capture.id());
+            assertThat(only().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+            assertThat(only().content()).isEqualTo(original.content());
+        } finally {
+            allowedPeople.delete(allowed);
+        }
+    }
+
+
+    @Test
+    @DisplayName("합칠 대상은 최신 버전에서만 바꾸고, 합쳐서 보관한 원본은 같은 자리에 쓰면 되살아난다")
+    void mergesPersonalTipsOnlyAtBothReadRevisions() throws Exception {
+        var allowed = allowedPeople.save(AllowedPerson.of(dad.email(), dad.displayName(), "merge-tip-owner"));
+        try {
+            var site = json.createObjectNode().put("site", "https://example.org");
+            call("task_knowledge_write", site.deepCopy().put("section", "access").put("title", "들어가기").put("content", "첫 메뉴를 연다"));
+            call("task_knowledge_write", site.deepCopy().put("section", "history").put("title", "이력").put("content", "이력 메뉴를 연다"));
+            CurrentUser owner = new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role());
+            var tips = taskKnowledge.owned(owner);
+            Memory source = tips.getFirst();
+            Memory target = tips.getLast();
+            String base = "/api/v1/task-knowledge";
+            String review = base + "/" + source.id() + "/review";
+            var merge = json.createObjectNode().put("action", "MERGE").put("expectedRevision", source.revision())
+                .put("targetId", target.id()).put("targetRevision", target.revision()).put("content", "첫 메뉴에서 이력 메뉴를 연다");
+
+            taskKnowledge.revise(owner, target.id(), target.revision(), "상세 탭에서 사용 이력을 연다");
+            assertThat(userRequest(dad, "POST", review, json.writeValueAsString(merge)).statusCode()).isEqualTo(409);
+            assertThat(taskKnowledge.personal(owner, source.id()).revision()).isEqualTo(source.revision());
+            assertThat(taskKnowledge.personal(owner, source.id()).retrieval()).isEqualTo(source.retrieval());
+            assertThat(taskKnowledge.personal(owner, target.id()).content()).isEqualTo("상세 탭에서 사용 이력을 연다");
+
+            merge.put("targetRevision", target.revision() + 1).put("content", "첫 메뉴의 상세 탭에서 사용 이력을 연다");
+            assertThat(userRequest(dad, "POST", review, json.writeValueAsString(merge)).statusCode()).isEqualTo(204);
+            Memory archived = taskKnowledge.personal(owner, source.id());
+            assertThat(archived.retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+            assertThat(taskKnowledge.personal(owner, target.id()).content()).isEqualTo(merge.path("content").asString());
+            assertThat(taskKnowledge.revisions(owner, target.id()).getLast().content()).isEqualTo("상세 탭에서 사용 이력을 연다");
+
+            var selector = site.deepCopy().put("section", "access");
+            assertThat(text(call("task_knowledge_write", selector.deepCopy().put("title", source.title()).put("content", source.content()))))
+                .contains("보관했던 개인 요령을 고쳤다", source.id().toString());
+            assertThat(taskKnowledge.personal(owner, source.id()).revision()).isEqualTo(archived.revision() + 1);
+            assertThat(text(call("task_knowledge_read", selector))).contains(source.content());
+            assertThat(taskKnowledge.personal(owner, target.id()).content()).isEqualTo(merge.path("content").asString());
+            assertThat(taskKnowledge.revisions(owner, source.id()).getLast().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+        } finally {
+            allowedPeople.delete(allowed);
+        }
+    }
+
+
+    private ObjectNode editTip(Memory item, String content) {
+        return json.createObjectNode().put("item_id", item.id()).put("expected_revision", item.revision()).put("content", content);
+    }
+
+
+    private JsonNode callFrom(String signedRoot, String tool, ObjectNode arguments) throws Exception {
+        return body(send(McpCallSigner.withContext(json.writeValueAsString(request(tool, arguments)), token, signedRoot))).path("result");
     }
 
 
@@ -584,13 +797,16 @@ class McpKnowledgeToolTest {
 
 
     private HttpResponse<String> send(String request) throws Exception {
-        return client.send(
-            HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
-                .header("Content-Type", "application/json")
-                .header("Authorization", "Bearer " + token)
-                .POST(HttpRequest.BodyPublishers.ofString(request))
-                .build(),
-            HttpResponse.BodyHandlers.ofString());
+        return client.send(mcpRequest(request), HttpResponse.BodyHandlers.ofString());
+    }
+
+
+    private HttpRequest mcpRequest(String request) {
+        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
+            .header("Content-Type", "application/json")
+            .header("Authorization", "Bearer " + token)
+            .POST(HttpRequest.BodyPublishers.ofString(request))
+            .build();
     }
 
 

@@ -2,6 +2,7 @@ package com.bifos.assistant.admin.quality;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.quality.taskoutcome.domain.TaskOutcomeJudge;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
@@ -90,12 +91,12 @@ class TaskOutcomeApiTest {
         Instant weekStart = monday.atStartOfDay(SEOUL).toInstant();
         Instant thisWeek = weekStart.plusSeconds(1800);
         Instant lastWeek = weekStart.minusSeconds(1800);
-        outcome(admin.id(), 1, "ONE_SHOT", 100, thisWeek, "1234abcd");
-        outcome(member.id(), 1, "FAILED", 300, thisWeek);
-        outcome(member.id(), 1, "ABANDONED", 50, thisWeek);
-        outcome(member.id(), 1, "UNDECIDED", 999, thisWeek);
-        outcome(member.id(), 2, "ONE_SHOT", 1, thisWeek);
-        outcome(member.id(), 1, "RETRIED", 70, lastWeek, "1234abcd");
+        outcome(admin.id(), "ONE_SHOT", 100, thisWeek, "1234abcd");
+        outcome(member.id(), "FAILED", 300, thisWeek);
+        outcome(member.id(), "ABANDONED", 50, thisWeek);
+        outcome(member.id(), "UNDECIDED", 999, thisWeek);
+        outcome(member.id(), TaskOutcomeJudge.VERSION - 1, "ONE_SHOT", 1, thisWeek, null);
+        outcome(member.id(), "RETRIED", 70, lastWeek, "1234abcd");
 
         HttpResponse<String> response = get("/api/v1/admin/quality/task-outcomes?weeks=2&connector=" + connector, admin);
 
@@ -125,7 +126,7 @@ class TaskOutcomeApiTest {
     @Test
     @DisplayName("그만둔 일만 있는 주의 비율은 비어 있다")
     void leavesRateEmptyWithoutDenominator() throws Exception {
-        outcome(member.id(), 1, "ABANDONED", 10, NOW.minusSeconds(60));
+        outcome(member.id(), "ABANDONED", 10, NOW.minusSeconds(60));
 
         JsonNode body = json.readTree(get("/api/v1/admin/quality/task-outcomes?weeks=1&connector=" + connector, admin).body());
 
@@ -135,8 +136,13 @@ class TaskOutcomeApiTest {
     }
 
 
-    private void outcome(Long userId, int version, String kind, long tokens, Instant endedAt) {
-        outcome(userId, version, kind, tokens, endedAt, null);
+    private void outcome(Long userId, String kind, long tokens, Instant endedAt) {
+        outcome(userId, kind, tokens, endedAt, null);
+    }
+
+
+    private void outcome(Long userId, String kind, long tokens, Instant endedAt, String playbook) {
+        outcome(userId, TaskOutcomeJudge.VERSION, kind, tokens, endedAt, playbook);
     }
 
 

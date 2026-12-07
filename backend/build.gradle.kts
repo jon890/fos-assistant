@@ -289,7 +289,7 @@ subprojects {
         }
         // 검사 메서드의 순서를 바꿔 앞 검사가 남긴 상태를 찾을 때 준다. 예: -Pjunit.jupiter.testmethod.order.default=com.bifos.assistant.testsupport.ReversedMethodNameOrder
         providers.gradleProperty("junit.jupiter.testmethod.order.default").orNull?.let { systemProperty("junit.jupiter.testmethod.order.default", it) }
-        // 기억 합성 측정의 기준 파일을 다시 쓰는 속성이다. 절차는 docs/features/memory/memory/README.md 의 「기준 파일」 이 갖는다.
+        // 기억 합성 측정의 기준 파일을 다시 쓰는 속성이다. 절차는 docs/features/memory/memory/flow.md 의 「기준 파일」 이 갖는다.
         providers.gradleProperty("memoryEval.writeBaseline").orNull?.let { systemProperty("memoryEval.writeBaseline", it) }
         // 테스트가 backend 밖의 파일(hermes/, test/, connectors/ 의 원본)을 입력으로 선언하지 않고 읽는다.
         // 빌드 캐시에서 결과를 가져오면 그 파일만 바뀐 PR 이 테스트를 돌리지 않고 통과하므로 테스트는 캐시하지 않는다.
@@ -325,7 +325,7 @@ subprojects {
 
     /**
      * 합성 사례로 기억이 답에 반영되는지 모델로 판정한다. 설정 환경 변수가 없으면 그 검사를 건너뛰고 성공으로 끝난다.
-     * 방법과 설정 이름은 docs/features/memory/memory/README.md 의 「답 판정」 이 갖는다. CI 에서 돌리지 않는다.
+     * 방법과 설정 이름은 docs/features/memory/memory/flow.md 의 「답 판정」 이 갖는다. CI 에서 돌리지 않는다.
      */
     registerTaggedTest("memoryJudgeEval", "합성 사례로 기억이 답에 반영되는지 모델로 판정한다. 설정이 없으면 건너뛴다.", "model-eval") {
         maxHeapSize = "1g"

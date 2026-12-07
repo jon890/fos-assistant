@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.financial.application;
 
+import java.util.Objects;
 import static com.bifos.assistant.connector.financial.application.ConnectorExecutionCurrent.require;
 
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
@@ -60,7 +61,11 @@ public class ConnectorExecutionClaims {
                 conflicts.requireAvailable(row.requestKey(), action.id());
                 // 승인 뒤 재기동으로 key 파일 설정을 비웠거나 계좌를 목록에서 뺐으면 ticket 을 소비하지 않는다.
                 gate.requireOpen();
-                if (snapshot.expectedTotalKrw().isEmpty()) {
+                var payment = snapshot.payment();
+                require(Objects.equals(payment.orElse(null), input.evidence()));
+                if (payment.isPresent()) {
+                    conflicts.requireUnsubmitted(row.requestKey(), action.id());
+                } else if (snapshot.expectedTotalKrw().isEmpty()) {
                     gate.requireScope(payload.userId(), snapshot.scopeJson());
                 }
                 row.consumeTicket(payload.ticketId(), now.truncatedTo(ChronoUnit.MICROS));

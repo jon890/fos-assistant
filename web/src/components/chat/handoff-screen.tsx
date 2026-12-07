@@ -89,7 +89,7 @@ function escapeBelongsToScreen(target: EventTarget | null): boolean {
 
 /**
  * 화면 넘기기 카드 자리에 펼치는 원격 화면이다. 1024px 이상은 카드 바로 아래에, 그보다 좁으면 전체 화면으로 덮는다.
- * 동작은 `docs/features/browser/user-browser/README.md` 의 「대화 위 화면」 이 갖는다.
+ * 동작은 `docs/features/browser/user-browser/flow.md` 의 「대화 위 화면」 이 갖는다.
  *
  * <p>넘긴 탭의 주소가 바뀌면 끝났는지 묻기만 하고 보내지 않는다. 판정 기준은 넘기기 번호마다 hook 이 들어(`onTabs`, `onNotYet`),
  * 다른 창에 밀린 뒤 「다시 열기」 로 화면을 새로 만들거나 카드가 자리를 옮겨도 기준 주소가 남는다(rule-69). 전체 화면이면 뒤 화면을 막고(`inert`)

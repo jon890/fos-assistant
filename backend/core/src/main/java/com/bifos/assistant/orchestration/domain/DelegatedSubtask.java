@@ -189,6 +189,23 @@ public class DelegatedSubtask extends CreatedAtEntity {
     }
 
 
+    /** 예약 작업이나 아침 브리핑에서 이미 도는 위임을 질문 카드가 있는 일로 올린다. */
+    public static DelegatedSubtask promoted(Long userId, Long conversationId, Long agentId, Long executionId,
+        String name, String task, String sessionId, Instant startedAt) {
+        DelegatedSubtask subtask = waiting(null, 0, "ask:" + executionId, userId, conversationId, null, null, agentId,
+            name, task, List.of(), sessionId, null, startedAt);
+        subtask.status = SubtaskStatus.RUNNING;
+        subtask.currentExecutionId = executionId;
+        return subtask;
+    }
+
+
+    /** 사람이 보낸 스킬 메시지나 맡긴 답 없이 질문을 계기로 올라온 일이다. */
+    public boolean promoted() {
+        return originExecutionId == null && questionMessageId == null;
+    }
+
+
     /** 저장한 뒤 이름, 지시, 일 이름을 암호문으로 바꾼다. 같은 트랜잭션 안에서만 부른다. */
     public void sealTexts(String sealedName, String sealedTask, String sealedTitle, Long keyId) {
         this.nameText = sealedName;

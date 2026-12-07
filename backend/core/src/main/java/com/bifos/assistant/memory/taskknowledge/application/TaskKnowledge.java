@@ -5,6 +5,7 @@ import static com.bifos.assistant.memory.domain.MemoryCollection.TASK_KNOWLEDGE;
 
 import com.bifos.assistant.memory.application.MemoryCaptureLimit;
 import com.bifos.assistant.memory.application.MemoryForgetting;
+import com.bifos.assistant.memory.application.MemoryRevisionWriter;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
@@ -53,6 +54,7 @@ public class TaskKnowledge {
     private final TaskKnowledgeRepository entries;
     private final MemoryRepository memories;
     private final MemoryService memoryService;
+    private final MemoryRevisionWriter revisions;
     private final MemoryTexts texts;
     private final MemoryCaptureRepository captures;
     private final MemoryForgetting forgetting;
@@ -105,16 +107,19 @@ public class TaskKnowledge {
         // 두 실행이 아직 없는 같은 key 를 동시에 추가하려 해도 한 줄만 생긴다.
         boolean atLimit = limit.reached(user, request.executionId());
         var same = memories.findUserDocumentId(user.id(), TASK_KNOWLEDGE, request.documentKey())
-            .flatMap(memories::findByIdForUpdate);
-        if (same.isPresent() && same.get().status() != MemoryStatus.FORGOTTEN) {
-            return new KnowledgeResult(Outcome.KEY_EXISTS, same.get().id());
+            .flatMap(memories::findByIdForUpdate).orElse(null);
+        if (same != null && same.status() != MemoryStatus.FORGOTTEN) {
+            if (same.retrieval() == MemoryRetrieval.ARCHIVE) {
+                return updateFromExecution(user, same, request, MemoryRetrieval.SEARCH, atLimit);
+            }
+            return new KnowledgeResult(Outcome.KEY_EXISTS, same.id());
         }
         if (atLimit) {
             return KnowledgeResult.of(Outcome.TOO_MANY);
         }
-        if (same.isPresent()) {
+        if (same != null) {
             // 출처별 지우기의 대기는 24시간 되돌리기를 지키려고 확정하지 않는다. 대화에서 지운 것만 먼저 확정하고 새로 쓴다
-            if (!forgetting.settleIfCaptured(same.get().id())) {
+            if (!forgetting.settleIfCaptured(same.id())) {
                 return KnowledgeResult.of(Outcome.KEY_FORGOTTEN);
             }
             memories.flush();
@@ -127,6 +132,43 @@ public class TaskKnowledge {
         captures.save(MemoryCapture.of(saved.id(), user.id(), request.conversationId(), request.executionId(),
             MemoryCaptureKind.CREATED, saved.revision(), null, request.externalRead()));
         return new KnowledgeResult(Outcome.CREATED, saved.id());
+    }
+
+
+    @Transactional
+    public KnowledgeResult reviseFromExecution(CurrentUser user, KnowledgeWriteRequest request, int expectedRevision) {
+        // 새 요령을 남기는 경로와 같은 순서로 주인부터 잠근다.
+        boolean atLimit = limit.reached(user, request.executionId());
+        Memory item = lockPersonal(user, request.memoryId());
+        requireRevision(item, expectedRevision);
+        if (item.retrieval() == MemoryRetrieval.ARCHIVE) {
+            throw notFound();
+        }
+        return updateFromExecution(user, item, request, item.retrieval(), atLimit);
+    }
+
+
+    private KnowledgeResult updateFromExecution(CurrentUser user, Memory item, KnowledgeWriteRequest request, MemoryRetrieval retrieval,
+        boolean atLimit) {
+        if (!item.readable()) {
+            throw new ApiException(ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE, "an unreadable memory cannot be revised");
+        }
+        if (MemorySecrets.present(item.title(), request.content())) {
+            return KnowledgeResult.of(Outcome.SECRET_REFUSED);
+        }
+        if (item.retrieval() == retrieval && item.content().equals(request.content())) {
+            return new KnowledgeResult(Outcome.ALREADY_KNOWN, item.id());
+        }
+        if (atLimit) {
+            return KnowledgeResult.of(Outcome.TOO_MANY);
+        }
+        int previousRevision = item.revision();
+        entries.clearFailures(item.id(), previousRevision);
+        revisions.reviseLockedDocument(user, item, request.content(), retrieval);
+        item.provenance(item.provenance().with(request.provenance()));
+        captures.save(MemoryCapture.of(item.id(), user.id(), request.conversationId(), request.executionId(),
+            MemoryCaptureKind.UPDATED, previousRevision, null, request.externalRead()));
+        return new KnowledgeResult(Outcome.UPDATED, item.id());
     }
 
 
@@ -179,9 +221,10 @@ public class TaskKnowledge {
 
     @Transactional
     public Memory revise(CurrentUser user, Long id, int expectedRevision, String content) {
-        Memory memory = requireOwn(user, memories.findByIdForUpdate(id).orElseThrow(TaskKnowledge::notFound));
-        if (memory.revision() != expectedRevision) {
-            throw new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, "the document revision has changed");
+        Memory memory = lockPersonal(user, id);
+        requireRevision(memory, expectedRevision);
+        if (!content.equals(memory.content())) {
+            entries.clearFailures(id, expectedRevision);
         }
         return memoryService.reviseDocument(user, memory, content);
     }
@@ -191,6 +234,18 @@ public class TaskKnowledge {
     public void delete(CurrentUser user, Long id) {
         requireOwn(user, memories.findByIdForUpdate(id).orElseThrow(TaskKnowledge::notFound));
         memoryService.delete(user, id);
+    }
+
+
+    Memory lockPersonal(CurrentUser user, Long id) {
+        return entries.lockPersonal(user.id(), id).orElseThrow(TaskKnowledge::notFound);
+    }
+
+
+    static void requireRevision(Memory memory, int expectedRevision) {
+        if (memory.revision() != expectedRevision) {
+            throw new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, "the document revision has changed");
+        }
     }
 
 

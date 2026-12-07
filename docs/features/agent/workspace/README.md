@@ -1,6 +1,6 @@
 # 파일 공간 기능
 
-상태: 구현됨
+상태: 일부 구현
 
 covers: `backend/core/src/main/java/com/bifos/assistant/workspace/`, `web/src/components/workspace/`, `web/src/app/admin/workspaces/`, `web/src/app/files/`, `web/packages/shared/src/lib/workspace-api.ts`, `web/packages/shared/src/lib/workspace-file.ts`, `backend/core/src/main/java/com/bifos/assistant/chat/artifact/`, `web/src/components/files/`, `web/src/app/api/artifact-vault/`, `web/src/lib/artifact-vault-api.ts`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpFileSpaceTools.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpFileSpaceCalls.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/port/SandboxFiles.java`, `web/src/components/chat/artifact/put-files.tsx`, `web/src/lib/put-file.ts`
 
