@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -170,6 +171,58 @@ class HandoffLoginJudgeRunsTest {
         assertThat(runs.run(request(false))).isEmpty();
 
         verify(recorder, never()).startDetached(any(), any(), any(), any(), anyString(), any(ExecutionAdmission.class));
+    }
+
+
+    @Test
+    @DisplayName("로그인을 그만두면 그 넘기기를 낸 실행의 도는 판단 run 에만 멈추라고 보내고, 끝난 판단과 다른 실행의 판단에는 보내지 않는다")
+    void stopForStopsOnlyRunningJudgeOfThatOrigin() {
+        RunResult cancelled = mock(RunResult.class);
+        when(cancelled.succeeded()).thenReturn(false);
+        when(runtime.awaitCompletion(any(), eq("run-1"), eq(RunWait.LOGIN_JUDGMENT))).thenAnswer(invocation -> {
+            runs.stopFor(ORIGIN + 1);
+            verify(runtime, never()).stop(any(), anyString());
+            runs.stopFor(ORIGIN);
+            return cancelled;
+        });
+
+        assertThat(runs.run(request(false))).isEmpty();
+
+        verify(runtime).stop(HERMES, "run-1");
+        runs.stopFor(ORIGIN);
+        verify(runtime).stop(any(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("판단을 Hermes 에 보내는 동안 로그인을 그만두면 run 번호를 받자마자 그 run 에 멈추라고 보낸다")
+    void stopDuringSubmitStopsRunOnceItHasId() {
+        when(runtime.submit(any())).thenAnswer(invocation -> {
+            runs.stopFor(ORIGIN);
+            return "run-1";
+        });
+        RunResult cancelled = mock(RunResult.class);
+        when(cancelled.succeeded()).thenReturn(false);
+        when(runtime.awaitCompletion(any(), eq("run-1"), eq(RunWait.LOGIN_JUDGMENT))).thenReturn(cancelled);
+
+        assertThat(runs.run(request(false))).isEmpty();
+
+        verify(runtime).stop(HERMES, "run-1");
+    }
+
+
+    @Test
+    @DisplayName("판단을 보내기 전에 로그인을 그만두면 Hermes 에 보내지 않고 실행 줄을 그만둔 판단으로 남긴다")
+    void stopBeforeSubmitDoesNotSubmit() {
+        doAnswer(invocation -> {
+            runs.stopFor(ORIGIN);
+            return null;
+        }).when(modelTiers).requireRunnable(any(), eq(agent), eq(CHOICE));
+
+        assertThat(runs.run(request(false))).isEmpty();
+
+        verify(runtime, never()).submit(any());
+        verify(recorder).fail(judge, "LOGIN_JUDGE_STOPPED");
     }
 
 

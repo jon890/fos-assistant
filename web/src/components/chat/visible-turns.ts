@@ -11,7 +11,6 @@ import {
 } from "../../lib/room.ts";
 import type { Turn } from "./message-types";
 import { splitByRanges, type PageRange } from "../../lib/message-pages.ts";
-import { isSteerTurn } from "./steer.ts";
 
 /** 아직 저장되지 않고 흐르는 답 줄이다. 저장되기 전의 줄은 임시 문자열 id 를 갖는다 */
 export function isPendingAnswer(turn: Turn): boolean {
@@ -23,14 +22,6 @@ export type VisibleTurn = {
   turn: Turn;
   userVersion?: VersionSlot;
   answerVersion?: VersionSlot;
-  /**
-   * 사용자 질문 없이 연 자동 turn 의 답이다. 알림 줄 뒤의 답, 알림 줄 없이 다른 답 뒤에 온 결과 답, 전달 묶음(`delivery`)이 붙은 결과 답이다.
-   * 앞 사람 turn 이 답 없이 실패하면 결과 답 바로 앞이 사용자 글이라 묶음으로 가린다. 다시 만들 질문이 없어 다시 생성 단추를 두지 않는다.
-   * 서버의 `ChatTurnRouting.regenerableQuestion` 과 같은 규칙이다
-   */
-  afterSystem?: boolean;
-  /** 이 답 앞에 steer 말풍선이 있다. 서버가 다시 생성을 거절하므로 단추를 두지 않는다(ADR-20261116 / run-steer) */
-  afterSteer?: boolean;
   /** 기본 대화에 turn 잠금 없이 끼어든 옮긴 줄이나 알림 줄이다. 마지막 답 판정에서 뺀다 */
   interjected?: boolean;
   /**
@@ -44,7 +35,7 @@ export type VisibleTurn = {
  * 저장된 줄을 판으로 접고 아직 저장되지 않은 줄을 뒤에 붙여 그릴 순서를 정한다.
  *
  * <p>한 turn 안에서 steer 말풍선과 답은 행 번호로 섞는다. 답의 순서는 그 판 사슬의 마지막 행 번호로 정해 어느 판을
- * 고르든 말풍선이 같은 답 위에 남는다. 다시 생성하는 중이면 마지막 답을 숨긴다. 그 자리는 새로 흐르는 답이 채운다.
+ * 고르든 말풍선이 같은 답 위에 남는다.
  */
 export function visibleTurns(
   turns: Turn[],
@@ -67,32 +58,14 @@ export function visibleTurns(
   const unsaved = turns.filter(
     (turn): turn is Turn & { id: string } => typeof turn.id === "string",
   );
-  const regenerating = unsaved.some((turn) =>
-    turn.id.startsWith("assistant-regenerate-"),
-  );
   const foldedVisible = folded.flatMap((fold, turnIndex): VisibleTurn[] => {
-    const lastFold = turnIndex === folded.length - 1;
-    const answers = fold.answers
-      .filter(
-        (_answer, answerIndex) =>
-          !(
-            regenerating &&
-            lastFold &&
-            answerIndex === fold.answers.length - 1
-          ),
-      )
-      .map((answer, answerIndex) => ({
-        order: answer.latestId,
-        line: {
-          turn: answer.message,
-          answerVersion: answer.version,
-          afterSystem:
-            fold.user.role === "SYSTEM" ||
-            answerIndex > 0 ||
-            Boolean(answer.message.delivery),
-          afterSteer: fold.steers.some((steer) => steer.id < answer.latestId),
-        } satisfies VisibleTurn,
-      }));
+    const answers = fold.answers.map((answer) => ({
+      order: answer.latestId,
+      line: {
+        turn: answer.message,
+        answerVersion: answer.version,
+      } satisfies VisibleTurn,
+    }));
     const steers = fold.steers.map((steer) => ({
       order: steer.id,
       line: { turn: steer } satisfies VisibleTurn,
@@ -126,13 +99,7 @@ export function visibleTurns(
           interjected: true,
         }))
       : quietScheduled(foldedVisible);
-  let steeredUnsaved = false;
-  const pendingVisible = unsaved.map((turn): VisibleTurn => {
-    if (turn.role === "USER") steeredUnsaved = isSteerTurn(turn);
-    return turn.role === "ASSISTANT" && steeredUnsaved
-      ? { turn, afterSteer: true }
-      : { turn };
-  });
+  const pendingVisible = unsaved.map((turn): VisibleTurn => ({ turn }));
   return {
     // 흐르는 답도 `started` 에서 받은 이어 간 답 번호로 처음부터 앞 답에 붙인다
     visible: markContinued([...shown, ...pendingVisible]),
@@ -163,7 +130,7 @@ function markContinued(lines: VisibleTurn[]): VisibleTurn[] {
 export type PageGapEdges = { after: number; before: number };
 
 /**
- * 받은 범위마다 따로 줄을 배치해 순서대로 붙인다. 끼어든 줄의 자리와 다시 생성 판정이 빈 구간 건너편 질문을
+ * 받은 범위마다 따로 줄을 배치해 순서대로 붙인다. 끼어든 줄의 자리가 빈 구간 건너편 질문을
  * 기준으로 삼지 않게 한다(chat-paging 설계 「웹 상태」). `gapAfter` 는 빈 구간을 그릴 자리로, 키는 그 앞 줄의
  * `visible` 자리다. 앞 줄이 없으면 -1 이다.
  */

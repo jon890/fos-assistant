@@ -137,8 +137,7 @@ test("저장된 알림 줄은 버튼 없는 한 줄로 보이고 그 뒤 답은 
   await expect(answers.last()).toContainText(AUTO_ANSWER);
   // 저장된 이력을 그린 뒤라 시각이 붙는다. 그때까지 기다려야 단추가 그려진 뒤를 본다.
   await expect(answers.last().locator("time")).toHaveCount(1);
-  await expect(answers.last().getByRole("button", { name: "답 다시 만들기" })).toHaveCount(0);
-  // 동작 줄은 그려졌고 다시 생성만 빠졌는지 보려고 복사 단추가 있는지 함께 본다.
+  // 동작 줄이 그려졌는지 복사 단추로 본다.
   await expect(answers.last().getByRole("button", { name: /복사/ })).toHaveCount(1);
 
   const width = page.viewportSize()!.width;
