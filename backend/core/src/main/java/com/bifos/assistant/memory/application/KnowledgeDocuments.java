@@ -38,6 +38,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 모델이 개인 지식 문서를 쓰고 고치고 보관하는 길이다(ADR-20261203 / personal-knowledge). 계약은
@@ -320,12 +322,18 @@ public class KnowledgeDocuments {
     }
 
 
-    /** 주인 데이터 key 를 풀지 못한 거절은 결과로 바꾼다. 다른 오류는 그대로 올린다. */
+    /**
+     * 주인 데이터 key 를 풀지 못한 거절은 결과로 바꾼다. 다른 오류는 그대로 올린다. 거절 전에 한 쓰기(합치기가 비운 옛 key 등)는 트랜잭션째 되돌린다. 새 문서가 들지
+     * 않았는데 옛 문서의 key 만 사라지면 {@code [[key]]} 연결이 끊긴다.
+     */
     private static KnowledgeResult encrypted(Supplier<KnowledgeResult> action) {
         try {
             return action.get();
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE) {
+                if (TransactionSynchronizationManager.isActualTransactionActive()) {
+                    TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+                }
                 return KnowledgeResult.of(Outcome.ENCRYPTION_UNAVAILABLE);
             }
             throw ex;

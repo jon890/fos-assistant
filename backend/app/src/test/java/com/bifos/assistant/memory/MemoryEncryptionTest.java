@@ -7,6 +7,8 @@ import static org.assertj.core.api.Assertions.tuple;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
+import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
+import com.bifos.assistant.memory.application.dto.KnowledgeResult;
 import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
 import com.bifos.assistant.memory.application.MemoryMerges;
 import com.bifos.assistant.memory.application.MemoryService;
@@ -272,6 +274,28 @@ class MemoryEncryptionTest {
         assertCode(() -> memories.contentOf(reread(broken.id())), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
         memories.delete(ADMIN, broken.id());
         assertThat(repository.findById(broken.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("주인 데이터 key 를 풀지 못해 합치는 지식 문서를 넣지 못하면 같은 key 의 옛 평문 문서는 key 를 잃지 않고 그대로 쓰는 중이다")
+    void unusableDataKeyKeepsMergedKey() {
+        CurrentUser locked = new CurrentUser(4343L, "locked-merge@example.com", "locked", 43L, UserRole.ADMIN);
+        jdbc.update(
+            "INSERT INTO user_data_key (user_id, kek_id, wrapped_key, created_at) VALUES (4343, 'missing-kek', 'v1.x.y', CURRENT_TIMESTAMP(6))");
+        try {
+            Long plain = insertRow("USER", 4343L, null, "이사 준비", "다음 달 이사");
+            jdbc.update("UPDATE memory SET collection = 'knowledge', entry_type = 'DOCUMENT', document_key = 'moving' WHERE id = ?", plain);
+
+            var result = knowledge.write(locked, new KnowledgeWriteRequest(
+                "moving", "이사", "다음 달 15일 이사", null, 990_401L, null, false, List.of(), null, List.of(plain)));
+
+            assertThat(result.outcome()).isEqualTo(KnowledgeResult.Outcome.ENCRYPTION_UNAVAILABLE);
+            assertThat(jdbc.queryForObject("SELECT document_key FROM memory WHERE id = ?", String.class, plain)).isEqualTo("moving");
+            assertThat(jdbc.queryForObject("SELECT status FROM memory WHERE id = ?", String.class, plain)).isEqualTo("ACCEPTED");
+        } finally {
+            jdbc.update("DELETE FROM user_data_key WHERE user_id = 4343");
+        }
     }
 
 
