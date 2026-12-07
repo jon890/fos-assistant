@@ -122,6 +122,10 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "edit_keys", length = 1024)
     private String editKeys;
 
+    /** 로그인 넘기기의 「그만할래요」 로 이 줄만 그만뒀다. 참이면 뒤 줄이 이 줄을 그만둔 앞 줄로 보지 않는다({@link #statusForDependents()}). */
+    @Column(name = "keep_dependents", nullable = false, updatable = false)
+    private boolean keepDependents;
+
     @Column(name = "work_stopped_at", updatable = false)
     private Instant workStoppedAt;
 
@@ -202,6 +206,12 @@ public class DelegatedSubtask extends CreatedAtEntity {
     /** 이 줄을 고친 요청의 키와 순번이다. 최근 것이 앞이다. */
     public List<String> editKeys() {
         return editKeys == null || editKeys.isBlank() ? List.of() : List.of(editKeys.split(","));
+    }
+
+
+    /** 뒤에 이어지는 줄이 앞 줄로 보는 이 줄의 상태다. 규칙은 {@link SubtaskStatus#forDependents} 가 갖는다. */
+    public SubtaskStatus statusForDependents() {
+        return SubtaskStatus.forDependents(status, keepDependents);
     }
 
 

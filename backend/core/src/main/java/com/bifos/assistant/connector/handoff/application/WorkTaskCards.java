@@ -143,8 +143,9 @@ class WorkTaskCards {
         Map<Long, Agent> labels,
         Map<Long, Long> steps) {
         WorkSubtaskView first = work.getFirst();
+        // 로그인 그만두기로 그 줄만 그만둔 앞 줄은 그만둔 줄로 보지 않아 뒤 줄이 앞 작업 대기로 남는다
         Map<Long, SubtaskStatus> statuses = work.stream()
-            .collect(Collectors.toMap(WorkSubtaskView::subtaskId, WorkSubtaskView::status));
+            .collect(Collectors.toMap(WorkSubtaskView::subtaskId, WorkSubtaskView::statusForDependents));
         Map<Long, SubtaskLineState> lineStates = new LinkedHashMap<>();
         for (WorkSubtaskView line : work) {
             List<SubtaskStatus> previous = line.dependsOn().stream().map(statuses::get).filter(Objects::nonNull).toList();

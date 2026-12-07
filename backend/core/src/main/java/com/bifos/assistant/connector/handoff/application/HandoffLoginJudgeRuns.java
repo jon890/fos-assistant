@@ -11,6 +11,7 @@ import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.domain.RunWait;
+import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -21,9 +22,11 @@ import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -36,6 +39,9 @@ import org.springframework.stereotype.Service;
  * 보내기 전에 판단 표시를 커밋해, 도구 판정이 그 session 의 도구 호출을 모두 거절하게 한다. 20초 안에 끝나지 않으면 멈추라고 보내고 실패로 보며, 원격 run 이 끝날 때까지 사용자 실행 자리를 쥔다. 실행 줄과
  * 사용량만 남기고 입력과 답은 실행 줄, 사건, 로그에 넣지 않는다. 끝난 판단은 session 과 기록 파일을 바로 지우고, 점검이 1분 뒤에 한 번 더 지운다. 멈춘 판단은 점검만 지운다.
  * 트랜잭션 밖에서 부른다.
+ *
+ * <p>사람이 로그인 카드에서 「그만할래요」 를 누르면 그 넘기기의 도는 판단만 멈추라고 보낸다({@link #stopFor}). 대화의 다른 실행은 건드리지 않는다
+ * (in-chat-login 설계 「PR8 로그인에서 기다리던 작업만 그만두기」).
  */
 @Slf4j
 @Service
@@ -55,6 +61,13 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
     private final LoginJudgePurge purge;
     private final LoginJudgeProperties properties;
     private final UserExecutionLimiter limiter;
+    /** 결과를 기다리는 판단 run 이다. 키는 판단 실행 번호다. */
+    private final Map<Long, RunningJudge> running = new ConcurrentHashMap<>();
+
+
+    /** 결과를 기다리는 판단 run 하나다. */
+    private record RunningJudge(Long originExecutionId, RuntimeTarget target, String runId) {
+    }
 
 
     @Override
@@ -91,6 +104,23 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
     }
 
 
+    /**
+     * 그 실행이 낸 로그인 넘기기의 도는 판단 run 에 멈추라고 보낸다. 멈춘 run 은 결과를 기다리던 쪽이 실패로 남기고 기록을 지운다. 보내지 못하면 로그만 남긴다.
+     * 판단은 20초 상한이 있어 그대로 두어도 끝난다.
+     */
+    public void stopFor(Long originExecutionId) {
+        running.values().stream()
+            .filter(judge -> Objects.equals(judge.originExecutionId(), originExecutionId))
+            .forEach(judge -> {
+                try {
+                    runtimes.of(judge.target()).stop(judge.target(), judge.runId());
+                } catch (RuntimeException ex) {
+                    log.warn("login judge stop failed kind={}", ex.getClass().getSimpleName());
+                }
+            });
+    }
+
+
     private Optional<String> submit(ExecutionRecorder recorder, AgentExecution execution, Agent agent, CurrentUser user, ResolvedModelTier resolved, LoginJudgeRun run) {
         String runId = null;
         boolean awaited = false;
@@ -101,6 +131,7 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
                 resolved.choice().provider(), resolved.choice().model(), resolved.choice().reasoningEffort());
             runId = runtimes.of(command.target()).submit(command);
             recorder.attachRunId(execution, runId);
+            running.put(execution.id(), new RunningJudge(run.originExecutionId(), agent.runtimeTarget(), runId));
             RunResult result = runtimes.of(command.target()).awaitCompletion(command, runId, RunWait.LOGIN_JUDGMENT);
             awaited = true;
             if (!result.succeeded()) {
@@ -123,6 +154,7 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
             log.info("login judge failed executionId={} kind={}", execution.id(), ex.getClass().getSimpleName());
             return Optional.empty();
         } finally {
+            running.remove(execution.id());
             if (awaited) {
                 purge.purgeNow(execution, agent);
             }

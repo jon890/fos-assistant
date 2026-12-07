@@ -372,15 +372,19 @@ public class SubtaskScheduler {
         if (rows.stream().noneMatch(row -> row.id().equals(subtaskId))) {
             throw notFound();
         }
-        return stop(userId, workId, SubtaskOrder.withDependents(rows, subtaskId), false);
+        return stop(userId, workId, SubtaskOrder.withDependents(rows, subtaskId), false, false);
     }
 
 
-    /** 그 하위 작업의 줄 그만두기다. 넘기기의 「그만할래요」 처럼 하위 작업 번호만 아는 Control Plane 쪽이 부른다. 없으면 이미 끝난 것과 같다. */
-    public SubtaskStopResult stopSubtask(Long userId, Long subtaskId) {
+    /**
+     * 그 하위 작업의 줄 그만두기다. 넘기기의 「그만할래요」 처럼 하위 작업 번호만 아는 Control Plane 쪽이 부른다. 없으면 이미 끝난 것과 같다. 로그인 넘기기는
+     * {@code keepDependents} 로 그 줄만 그만두고 뒤 줄은 시작하지 않는 차례 대기로 남긴다(in-chat-login 설계 「PR8 로그인에서 기다리던 작업만 그만두기」).
+     */
+    public SubtaskStopResult stopSubtask(Long userId, Long subtaskId, boolean keepDependents) {
         return subtasks.findById(subtaskId)
             .filter(row -> Objects.equals(row.userId(), userId))
-            .map(row -> stopSubtask(userId, row.conversationId(), row.workId(), subtaskId))
+            .map(row -> keepDependents ? stop(userId, row.workId(), Set.of(subtaskId), false, true)
+                : stopSubtask(userId, row.conversationId(), row.workId(), subtaskId))
             .orElse(SubtaskStopResult.ALREADY_ENDED);
     }
 
@@ -400,7 +404,7 @@ public class SubtaskScheduler {
      */
     public SubtaskStopResult stopWork(Long userId, Long conversationId, Long workId) {
         List<DelegatedSubtask> rows = owned(userId, conversationId, workId);
-        return stop(userId, workId, rows.stream().map(DelegatedSubtask::id).collect(Collectors.toCollection(LinkedHashSet::new)), true);
+        return stop(userId, workId, rows.stream().map(DelegatedSubtask::id).collect(Collectors.toCollection(LinkedHashSet::new)), true, false);
     }
 
 
@@ -425,12 +429,12 @@ public class SubtaskScheduler {
     }
 
 
-    private SubtaskStopResult stop(Long userId, Long workId, Set<Long> targets, boolean whole) {
+    private SubtaskStopResult stop(Long userId, Long workId, Set<Long> targets, boolean whole, boolean keepDependents) {
         List<DelegatedSubtask> rows = subtasks.findAllById(targets);
         List<Long> open = rows.stream().filter(row -> !row.status().terminal()).map(DelegatedSubtask::id).toList();
         // 실행 취소로 먼저 그만둠이 된 줄도 남은 승인을 정리한다. 정리는 여러 번 해도 같다
         closeWaits(userId, rows.stream().filter(row -> row.status() == SubtaskStatus.STOPPED).map(DelegatedSubtask::id).toList());
-        StoppedSubtasks stopped = open.isEmpty() ? null : store.stop(userId, workId, open, whole);
+        StoppedSubtasks stopped = open.isEmpty() ? null : store.stop(userId, workId, open, whole, keepDependents);
         if (stopped != null && stopped.approvedRunning()) {
             return SubtaskStopResult.APPROVED_RUNNING;
         }

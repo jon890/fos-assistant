@@ -146,13 +146,17 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
         @Param("startedAt") Instant startedAt, @Param("now") Instant now);
 
 
-    /** 끝나지 않은 줄을 그만둔다. 이미 끝 상태면 바꾸지 않는다. */
+    /**
+     * 끝나지 않은 줄을 그만둔다. 이미 끝 상태면 바꾸지 않는다.
+     *
+     * @param keepDependents 뒤에 이어지는 줄을 그만두지 않고 차례 대기로 남길지. 로그인 넘기기의 「그만할래요」 만 참이다
+     */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update DelegatedSubtask s set s.status = 'STOPPED', s.updatedAt = :now, s.endedAt = :now
+            update DelegatedSubtask s set s.status = 'STOPPED', s.keepDependents = :keepDependents, s.updatedAt = :now, s.endedAt = :now
             where s.id = :id and s.status in ('WAITING', 'RUNNING', 'PAUSED', 'BROWSER_WAIT')
             """)
-    int stopOpen(@Param("id") Long id, @Param("now") Instant now);
+    int stopOpen(@Param("id") Long id, @Param("keepDependents") boolean keepDependents, @Param("now") Instant now);
 
 
     /** 다음에 보낼 Hermes session 을 바꾼다. 지금 값이 {@code previous} 일 때만 바꾼다. 상관 session 은 바꾸지 않는다. */

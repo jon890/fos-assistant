@@ -313,9 +313,10 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
      * 그 일의 줄을 그만둔다. 끝나지 않은 줄만 바꾸고 일의 마무리를 본다. 넘기기와 승인 정리, 실행 멈춤은 부르는 쪽이 잠금 밖에서 한다.
      *
      * @param whole 일 전체를 그만둔다. 일의 모든 줄에 그만둔 시각을 적는다
+     * @param keepDependents 그만둔 줄 뒤에 이어지는 줄을 그만두지 않고 차례 대기로 남긴다({@link SubtaskStatus#forDependents})
      * @return 이 호출이 그만둔 줄과, 그 가운데 실행 중이던 줄의 지금 실행 번호
      */
-    StoppedSubtasks stop(Long userId, Long workId, Collection<Long> subtaskIds, boolean whole) {
+    StoppedSubtasks stop(Long userId, Long workId, Collection<Long> subtaskIds, boolean whole, boolean keepDependents) {
         return locked(userId, now -> {
             if (waits.lockForStop(userId, subtaskIds)) {
                 return StoppedSubtasks.APPROVED_RUNNING;
@@ -326,7 +327,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             List<Long> runningExecutions = new ArrayList<>();
             for (Long id : subtaskIds) {
                 DelegatedSubtask row = before.get(id);
-                if (row == null || subtasks.stopOpen(id, now) == 0) {
+                if (row == null || subtasks.stopOpen(id, keepDependents, now) == 0) {
                     continue;
                 }
                 stopped.add(id);
@@ -378,6 +379,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
     /**
      * 앞 하위 작업이 {@code FAILED} 나 {@code SKIPPED} 인 차례 대기 줄은 {@code SKIPPED}, {@code STOPPED} 인 줄은 {@code STOPPED} 로 바꾼다.
+     * 로그인 그만두기로 그 줄만 그만둔 앞 줄은 그만둔 줄로 보지 않아 뒤 줄이 차례 대기로 남는다({@link DelegatedSubtask#statusForDependents()}).
      * 바꾼 줄 뒤의 줄도 같은 규칙을 받도록 더 바꿀 줄이 없을 때까지 되풀이한다. 그 뒤 모든 줄이 끝 상태면 일의 마무리 시각을 적는다.
      *
      * @return 이 호출이 일을 마무리했다
@@ -387,7 +389,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             changed = false;
             List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
             Map<Long, SubtaskStatus> statuses = rows.stream()
-                .collect(Collectors.toMap(DelegatedSubtask::id, DelegatedSubtask::status));
+                .collect(Collectors.toMap(DelegatedSubtask::id, DelegatedSubtask::statusForDependents));
             for (DelegatedSubtask row : rows) {
                 SubtaskStatus to = row.status() == SubtaskStatus.WAITING ? afterDependencies(row, statuses) : null;
                 if (to != null && subtasks.end(row.id(), SubtaskStatus.WAITING, to, row.updatedAt(), now) == 1) {

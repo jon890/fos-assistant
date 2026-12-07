@@ -173,6 +173,26 @@ class HandoffLoginJudgeRunsTest {
     }
 
 
+    @Test
+    @DisplayName("로그인을 그만두면 그 넘기기를 낸 실행의 도는 판단 run 에만 멈추라고 보내고, 끝난 판단과 다른 실행의 판단에는 보내지 않는다")
+    void stopForStopsOnlyRunningJudgeOfThatOrigin() {
+        RunResult cancelled = mock(RunResult.class);
+        when(cancelled.succeeded()).thenReturn(false);
+        when(runtime.awaitCompletion(any(), eq("run-1"), eq(RunWait.LOGIN_JUDGMENT))).thenAnswer(invocation -> {
+            runs.stopFor(ORIGIN + 1);
+            verify(runtime, never()).stop(any(), anyString());
+            runs.stopFor(ORIGIN);
+            return cancelled;
+        });
+
+        assertThat(runs.run(request(false))).isEmpty();
+
+        verify(runtime).stop(HERMES, "run-1");
+        runs.stopFor(ORIGIN);
+        verify(runtime).stop(any(), anyString());
+    }
+
+
     private static LoginJudgeRun request(boolean child) {
         return new LoginJudgeRun(USER, ORIGIN, child, "지시문", "화면 요약");
     }

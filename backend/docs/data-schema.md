@@ -795,6 +795,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 
 - `work_id` 는 그 일의 첫 줄 `id` 다. 첫 줄은 같은 트랜잭션에서 저장한 직후 적으므로 `(work_id, seq)` 는 유일 제약이 아니라 색인이다. 같은 요청이 다시 오면 `create_key`(요청 키와 순번) 유일 제약으로 먼저 저장된 일을 돌려준다
 - `depends_on` 은 먼저 `SUCCEEDED` 가 되어야 하는 같은 일의 하위 작업 번호 JSON 배열이다
+- `keep_dependents` 는 로그인 넘기기의 "그만할래요" 로 그 줄만 그만뒀는가다. 줄을 그만두는 조건부 update 가 상태와 함께 적고, 기본은 거짓이다. 참인 `STOPPED` 줄은 뒤에 이어지는 줄이 그만둔 앞 줄로 보지 않아(`SubtaskStatus.forDependents`), 뒤 줄은 `STOPPED` 로 바뀌지 않고 시작하지도 않은 채 `WAITING` 으로 남는다. 범위는 [대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) 의 "PR8 로그인에서 기다리던 작업만 그만두기" 가 갖는다
 - `name_text`, `task_text`, `work_title_text` 는 사용자 데이터 key 로 암호화하고 key 칸 `text_key_id` 하나를 함께 쓴다. AAD 는 `delegated_subtask:<id>:<name|task|title>:user:<user_id>` 다
 - `work_title_text` 는 일 이름이다. `agent_delegate_steps` 의 `title` 을 처음 저장할 때 같은 일의 줄마다 적고, 열린 일에 더하는 줄은 첫 줄의 이름을 적는다. 없으면 비어 있다
 - `report_text` 는 맡은 에이전트가 `agent_report` 로 남긴 마지막 보고 JSON 이다. 가린 뒤 적고 보고를 부른 실행 번호와 시각을 JSON 안에 둔다. 여러 번 다시 쓰므로 `text_key_id` 대신 쓸 때의 데이터 key 를 옆 칸 `report_key_id` 에 적고, AAD 는 `delegated_subtask:<id>:report:user:<user_id>` 다. 엔티티는 두 칸을 읽기만 하고 `where id = ? and current_execution_id = ? and status = 'RUNNING'` 조건의 update 로만 적는다. 대화로 고쳐 다시 줄 서는 전이(`requeueAsNew`)가 두 칸을 비우고, 멈춘 줄을 이어 갈 때는 남긴다. `agent_report` 는 실행 사건에 인자와 결과를 남기지 않는 도구다(`WithheldToolContent`)
