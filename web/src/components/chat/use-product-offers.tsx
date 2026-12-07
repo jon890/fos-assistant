@@ -67,6 +67,9 @@ export function useProductOffers({
     offer.rootExecutionId !== null && shownAnswers.has(offer.rootExecutionId)
       ? offer.rootExecutionId
       : null;
+  const looseOffer = (offer: ProductOffer) =>
+    answerOf(offer) === null &&
+    (offer.rootExecutionId === null || offer.status === "OPEN");
 
   return {
     /** 그 답 아래에 그릴 카드다 */
@@ -77,10 +80,14 @@ export function useProductOffers({
             typeof executionId === "number" && answerOf(offer) === executionId,
         )
         .map(card),
-    /** 답에 붙지 않은 카드다. 대화 맨 아래에 그린다 */
-    loose: offers.filter((offer) => answerOf(offer) === null).map(card),
+    /**
+     * 답에 붙지 않은 카드다. 대화 맨 아래에 그린다. 띄운 답이 있는데 화면에 없을 뿐인 끝난 카드(고름, 취소, 만료, 접힘)는 그리지 않는다.
+     * 그 답을 읽어 오면 답 아래에 끝난 모양으로 보인다. 끝난 카드가 새 대화 차례 뒤 맨 아래에 남아 고를 수 있는 것처럼 보이지 않게 한다.
+     */
+    loose: offers.filter(looseOffer).map(card),
     /** 그린 카드가 바뀌면 바뀌는 값이다. 맨 아래 따라가기가 카드의 높이도 본다 */
     version: offers
+      .filter((offer) => answerOf(offer) !== null || looseOffer(offer))
       .map((offer) => `${offer.offerId}:${offer.status}:${answerOf(offer)}`)
       .join(","),
   };

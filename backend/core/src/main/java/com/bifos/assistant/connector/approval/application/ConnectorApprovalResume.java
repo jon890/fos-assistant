@@ -122,6 +122,10 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         if (conversationId == null || owners.unattendedTree(caller)) {
             return NONE;
         }
+        var preparation = offers.preparePurchase(user, caller, offerId, stuck, end);
+        if (preparation != null && preparation.isPresent()) {
+            return preparation.get();
+        }
         if (offerId == null) {
             var waiting = actions.findLatestInScope(user.id(), conversationId, ActionStatus.WAITING, caller.subtaskId()).stream().findFirst();
             if (waiting.isPresent()) {
@@ -149,6 +153,15 @@ public class ConnectorApprovalResume implements ApprovalResumes {
 
 
     @Override
+    public String suggestPurchase(CurrentUser user, AgentExecution caller, UUID offerId, String pointsMode, UUID card) {
+        if (caller.conversationId() == null || owners.unattendedTree(caller)) {
+            return NONE;
+        }
+        return offers.suggestPurchase(user, caller, offerId, pointsMode, card).orElse(NONE);
+    }
+
+
+    @Override
     public String resume(CurrentUser user, Long conversationId, Long subtaskId, String stuck, boolean end) {
         require(!TransactionSynchronizationManager.isActualTransactionActive());
         // 하위 작업 실행은 같은 하위 작업의 승인만, 그 밖의 실행은 하위 작업 밖의 승인만 고른다. 남의 하위 작업이나 그만둔 일의 결제를 이어 가지 않는다
@@ -165,6 +178,9 @@ public class ConnectorApprovalResume implements ApprovalResumes {
 
 
     private String resumeWaiting(CurrentUser user, Long conversationId, String stuck, boolean end, ConnectorAction waiting) {
+        if (waiting.waiting() != null && PurchasePaymentOutcome.AUTH.equals(waiting.waiting().step())) {
+            return ToolFailureText.askUser("결제 요청을 이미 보냈어요. 열린 탭과 주문 내역에서 확인해 주세요.").text();
+        }
         UUID actionId = waiting.publicId();
         if (!waiting.expiresAt().isAfter(clock.instant())
             || !browsers.runningSince(user.id(), waiting.waiting().since())) {
@@ -435,7 +451,11 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             return actions.findByPublicIdForUpdate(actionId)
                 .filter(action -> action.status() == ActionStatus.WAITING)
                 .map(action -> {
-                    ConnectorCheckoutOutcome.endWaiting(action, bodies, now);
+                    if (action.waiting() != null && PurchasePaymentOutcome.AUTH.equals(action.waiting().step())) {
+                        PurchasePaymentOutcome.endAuthentication(action, bodies, now);
+                    } else {
+                        ConnectorCheckoutOutcome.endWaiting(action, bodies, now);
+                    }
                     workLogs.settleApproved(action);
                     settled(action, now, delivered);
                     return true;

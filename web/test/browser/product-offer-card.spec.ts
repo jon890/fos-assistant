@@ -365,3 +365,31 @@ test("이미 고르거나 끝난 카드라는 답이면 안내 없이 카드 목
   expect(state.offerReads).toBeGreaterThan(reads);
   await expect(card.getByRole("alert")).toHaveCount(0);
 });
+
+for (const width of [1280, 360]) {
+  test(`폭 ${width}px 에서 띄운 답이 화면에 없는 카드는 열려 있을 때만 맨 아래에 남고 고르면 맨 아래에서 빠진다`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    // 받지 않은 이전 쪽의 답이 띄운 카드다
+    const root = 987_654_321;
+    await openWith(page, offer({ rootExecutionId: root }));
+    const card = page.getByTestId("product-offer-card");
+    await page.route(`**/api/product-offers/${OFFER_ID}/choose`, (route) =>
+      route.fulfill({
+        json: offer({
+          status: "CHOSEN",
+          rootExecutionId: root,
+          choice: { store: "가게A", total_krw: 38800, quantity: 2 },
+        }),
+      }),
+    );
+    await clickAndWaitForResponse(
+      page,
+      card.getByTestId("product-offer-choose").first(),
+      "POST",
+      /\/choose$/,
+    );
+    await expect(card).toHaveCount(0);
+  });
+}

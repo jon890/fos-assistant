@@ -229,6 +229,8 @@ paths:
     $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1cancel'
   /api/v1/product-offers/{offerId}/choose:
     $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1choose'
+  /api/v1/product-offers/{offerId}/purchase-approval:
+    $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1purchase-approval'
   /api/v1/browser:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser'
   /api/v1/browser/agent-control:
@@ -279,6 +281,8 @@ paths:
     $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge'
   /api/v1/task-knowledge/{id}:
     $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}'
+  /api/v1/task-knowledge/{id}/review:
+    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1review'
   /api/v1/task-knowledge/{id}/revisions:
     $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1revisions'
   /api/v1/task-knowledge/{id}/propose:
@@ -463,6 +467,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks'
   /api/v1/admin/task-knowledge/playbooks/{site}:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}'
+  /api/v1/admin/task-knowledge/playbooks/{site}/review:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}~1review'
   /api/v1/admin/task-knowledge/playbooks/{site}/restore:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}~1restore'
   /api/v1/admin/task-knowledge/proposals:

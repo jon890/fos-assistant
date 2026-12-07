@@ -12,3 +12,7 @@ covers: `docs/features/agent/open-agent-tools/spec.md`, `docs/features/agent/ope
 
 - 작업 기록: `backend/core/src/main/java/com/bifos/assistant/worklog/application/WorkLogWriter.java`, 조회는 `backend/core/src/main/java/com/bifos/assistant/worklog/application/WorkLogReads.java`
 - 작업 기록 화면: `web/src/app/settings/work-log/`
+
+## 배포 뒤 확인
+
+대화로 보이는 동작은 `open-agent-tools` 평가 묶음이 본다. 묶음이 보지 못하는 사람 없는 실행의 셸 알림과 조용한 시간 미루기, 아침 브리핑의 쓰기 0건은 [시나리오 검증](../../admin/scenario-checks/spec.md)의 REQ10 시나리오로 운영 계정 없이 다시 돌린다. 그 시나리오가 들어오기 전에는 운영 왕복으로 확인한다. 그룹 공개 에이전트의 파일 격리는 그룹 기능 검토 때까지 운영 왕복으로 확인한다. 바깥 사건이 깨운 실행의 쓰기 0건은 자동 테스트가 맡는다.

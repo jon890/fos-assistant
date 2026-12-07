@@ -103,7 +103,7 @@ Control Plane 의 `agent_*` 도구는 이 값으로 부모 실행을 찾고, 서
 
 `memory_search`는 색인에서 빠진 항목도 현재 origin의 권한으로 제목과 일반 본문에서 관련도 순으로 찾는 읽기 도구다.
 필수 서명이 없으면 호출 전에 막는다. 호출된 서버의 지연·SQL 실패는 빈 결과로 처리하지 않는다.
-검색 규격과 본문을 읽는 순서는 [`docs/features/memory/memory/README.md`](../../../docs/features/memory/memory/README.md)의 「기억 검색의 구현 계약」이 갖는다.
+검색 규격과 본문을 읽는 순서는 [`docs/features/memory/memory/flow.md`](../../../docs/features/memory/memory/flow.md)의 "기억 검색의 구현 계약"이 갖는다.
 
 **v2026.9.24 는 MCP 도구를 `tool_call` 중계 도구 뒤에 둔다.** 기본 설정 `tools.tool_search` 가 켜져 있어서다.
 모델은 `tool_call` 로 `mcp__fos_assistant__<도구>` 를 부르고, Hermes 는 그때도 실제 도구 이름으로 `pre_tool_call` 을 부른다.

@@ -43,7 +43,7 @@ import org.springframework.stereotype.Service;
  * 문서에 붙는 충돌 표시를 빼면 글이 바뀌지 않아 {@code instructions_hash} 도 그대로다.
  *
  * <p>층은 그룹 항상 층, 개인 항상 층, 요약 구역, 질문과 관련된 기억 구역, 색인 층 순서다. 요약 구역은 요약 줄이 있는 개인 항목의
- * 요약만 싣는다({@code docs/features/memory/memory/README.md} 의 「요약 구역」). 질문과 관련된 기억 구역은 질문이 있을 때만 관련 있는 항목을 본문까지
+ * 요약만 싣는다({@code docs/features/memory/memory/flow.md} 의 「요약 구역」). 질문과 관련된 기억 구역은 질문이 있을 때만 관련 있는 항목을 본문까지
  * 싣고(ADR-20261015 / memory-hybrid-selection) 요약 구역에 든 항목도 후보다. 두 구역에 실은 항목은 색인에서 뺀다.
  */
 @Service
@@ -99,7 +99,7 @@ public class ContextAssembler implements OmittedMemories {
             조사를 하위 작업에 맡기면 찾은 주소를 함께 돌려받아 출처로 쓴다.
             """.stripTrailing();
     /**
-     * 요약 구역의 머리 줄과 안내 글이다. 구역을 고르는 규칙은 {@code docs/features/memory/memory/README.md} 의 「요약 구역」 이, 계획과 세금 답에 사정을 먼저 쓰라는 안내는
+     * 요약 구역의 머리 줄과 안내 글이다. 구역을 고르는 규칙은 {@code docs/features/memory/memory/flow.md} 의 「요약 구역」 이, 계획과 세금 답에 사정을 먼저 쓰라는 안내는
      * {@code docs/features/chat/answer-quality/spec.md} 의 DECISION40 이 갖는다.
      */
     private static final String FACTS_HEADER = """

@@ -199,7 +199,7 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 | `backend/docs/data-schema.md` 의 `group_setting` | `INSTRUCTION.<열쇠>` 의 모양과 뜻, `MEDIUMTEXT`, 읽지 못한 줄과 열쇠를 지울 때의 규칙 |
 | `backend/docs/data-schema.md` 의 "테이블을 추가하는 기준" | JSON 컬럼 예외 목록에 한 줄: 공통 지침의 절별 최근 20 버전 이력은 1:N 이지만 `group_setting` 의 절별 줄 JSON 에 둔다(이 설계 DECISION1) |
 | `docs/features/chat/answer-quality/README.md` 의 "지침" | 절 글의 원본이 기본값이고 그룹이 고칠 수 있다는 것 |
-| `docs/features/memory/memory/README.md` 의 "공통 실행 지침" | 같은 내용 |
+| `docs/features/memory/memory/flow.md` 의 "공통 실행 지침" | 같은 내용 |
 | `docs/features/agent/service-concepts/README.md` | `ServiceConceptsInstructions` 가 기본값이라는 것 |
 | `docs/features/agent/tool-fallback/README.md` | `ToolFailureInstructions` 가 기본값의 원본이라는 것 |
 | `docs/features/chat/warm-companion/README.md` | 결과 블록 안내 글의 원본이 기본값이라는 것 |

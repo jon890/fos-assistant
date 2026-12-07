@@ -27,7 +27,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -53,12 +52,6 @@ public class ServicePlaybookEdits {
         var file = entries.publicFilesWithKeys(List.of(fileKey(site, path))).stream().findFirst()
             .orElseThrow(ServicePlaybookEdits::notFound);
         return history(file, path);
-    }
-
-
-    public Optional<List<PlaybookRevision>> revisions(Long id) {
-        return entries.publicFile(id).filter(file -> PlaybookFormat.pathOf(file.documentKey()) != null)
-            .map(file -> history(file, PlaybookFormat.pathOf(file.documentKey())).revisions());
     }
 
 
@@ -103,6 +96,7 @@ public class ServicePlaybookEdits {
         validate(site, path, content);
         Instant now = clock.instant();
         revisions.save(MemoryRevision.of(file, MemoryChangeType.UPDATED, editor, null, now));
+        entries.clearFailures(file.id(), expectedRevision);
         file.revise(file.title(), content, "", null, file.retrieval(), null, now);
         return new PlaybookEditResult(history(file, path), false);
     }
@@ -144,7 +138,7 @@ public class ServicePlaybookEdits {
     }
 
 
-    private static String fileKey(String site, String path) {
+    static String fileKey(String site, String path) {
         try {
             return PlaybookFormat.documentKey(site, path);
         } catch (IllegalArgumentException e) {
@@ -153,7 +147,7 @@ public class ServicePlaybookEdits {
     }
 
 
-    private static ApiException notFound() {
+    static ApiException notFound() {
         return new ApiException(ErrorCode.MEMORY_NOT_FOUND, "공용 작업 지식 파일이나 버전을 찾을 수 없습니다.");
     }
 }

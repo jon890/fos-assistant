@@ -2093,6 +2093,29 @@ paths:
           $ref: '#/components/responses/PlaybookRequestError'
         '409':
           $ref: '#/components/responses/PlaybookConflictResponse'
+  /api/v1/admin/task-knowledge/playbooks/{site}/review:
+    parameters:
+    - $ref: '#/components/parameters/PlaybookSiteKey'
+    - $ref: '#/components/parameters/PlaybookFilePath'
+    post:
+      operationId: adminKeepPlaybookFile
+      tags: [admin]
+      summary: 읽은 버전을 기준으로 공용 파일을 그대로 둠
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KeepPlaybookRequest' }
+      responses:
+        '204': { description: 정리 후보의 확인을 기록했다 }
+        '400':
+          $ref: '#/components/responses/PlaybookRequestError'
+        '403':
+          $ref: '#/components/responses/PlaybookRequestError'
+        '404':
+          $ref: '#/components/responses/PlaybookRequestError'
+        '409':
+          $ref: '#/components/responses/PlaybookRequestError'
   /api/v1/admin/task-knowledge/playbooks/{site}/restore:
     parameters:
     - $ref: '#/components/parameters/PlaybookSiteKey'
@@ -2257,12 +2280,29 @@ components:
         reason: { type: string, minLength: 1, maxLength: 500 }
     AdminPlaybookSite:
       type: object
+      required: [site, title, paths, cleanupCandidates]
       properties:
         site: { type: string }
         title: { type: string }
         paths:
           type: array
           items: { type: string }
+        cleanupCandidates:
+          type: array
+          items: { $ref: '#/components/schemas/PlaybookCleanupCandidate' }
+    PlaybookCleanupCandidate:
+      type: object
+      required: [path, reasons]
+      properties:
+        path: { type: string }
+        reasons:
+          type: array
+          items: { $ref: 'memory.yaml#/components/schemas/TaskKnowledgeCleanupReason' }
+    KeepPlaybookRequest:
+      type: object
+      required: [expectedRevision]
+      properties:
+        expectedRevision: { type: integer, minimum: 1 }
     AdminPlaybookFile:
       type: object
       properties:

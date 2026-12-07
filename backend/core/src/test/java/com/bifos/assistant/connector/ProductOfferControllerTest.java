@@ -15,6 +15,8 @@ import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.OfferView;
+import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
+import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.PointsMode;
 import com.bifos.assistant.connector.offer.presentation.ProductOfferController;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -106,5 +108,25 @@ class ProductOfferControllerTest {
         mvc.perform(post("/api/v1/product-offers/{id}/cancel", OFFER))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+
+
+    @Test
+    @DisplayName("최종 승인은 카드 개정과 선택만 받고 결제 금액 입력은 거절한다")
+    void approvesWithRevisionAndChoicesOnly() throws Exception {
+        var approval = new PurchaseApprovalDecision(3, PurchaseApprovalDecision.Decision.APPROVE, PointsMode.ALL, null);
+        when(offers.decidePurchase(MEMBER, OFFER, approval)).thenReturn(OPEN);
+        var url = "/api/v1/product-offers/{id}/purchase-approval";
+        mvc.perform(post(url, OFFER).contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"revision":3,"decision":"APPROVE","pointsMode":"ALL","cardId":null}
+                """))
+            .andExpect(status().isOk());
+        mvc.perform(post(url, OFFER).contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"revision":3,"decision":"APPROVE","pointsMode":"ALL","chargeKrw":0}
+                """))
+            .andExpect(status().isBadRequest());
+        verify(offers).decidePurchase(MEMBER, OFFER, approval);
     }
 }
