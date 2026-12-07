@@ -484,6 +484,10 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     List<Long> findIdsInTree(@Param("rootId") Long rootId);
 
 
+    /** 그 답이 맡긴 그 하위 작업의 첫 실행이다. 하위 작업이 다시 돌아도 대화의 맡긴 줄을 하나로 둔다. */
+    Optional<AgentExecution> findFirstBySubtaskIdAndParentExecutionIdAndDelegationKeyIsNotNullOrderByIdAsc(Long subtaskId, Long parentExecutionId);
+
+
     /** 그 사용자의 그 루트 실행 트리에서 하위 작업이 아닌 실행이 돌고 있는가. 브라우저 차례 줄이 turn 열쇠를 놓을지 본다. */
     @Query("""
             select count(e) > 0 from AgentExecution e
