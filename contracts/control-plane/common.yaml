@@ -497,6 +497,22 @@ components:
           type: integer
           nullable: true
           format: int64
+        judgment:
+          $ref: '#/components/schemas/PendingJudgment'
+    PendingJudgment:
+      type: string
+      nullable: true
+      description: |
+        답 중 보낸 글의 판단 상태다(docs/features/chat/mid-turn-message/design.md 의 「대기 글의 판단 상태」). 판단하지 않은 글은 null 이다.
+        JUDGING 은 판단 중(취소 불가), LATER 는 새 요청이거나 넣으려다 거절돼 답이 끝나면 할 글(「지금 반영」 가능), CARRY 는 판단하는 사이 답이 끝나 다음 차례로 넘기는 글,
+        STOPPING 과 STOPPING_THEN_SEND 는 지금 답을 멈추는 중(취소 불가), SEND_FIRST 는 멈춘 뒤 줄이 멈춰 있어도 먼저 보낼 글이다.
+      enum:
+      - JUDGING
+      - LATER
+      - CARRY
+      - STOPPING
+      - STOPPING_THEN_SEND
+      - SEND_FIRST
     PendingQueueView:
       type: object
       properties:

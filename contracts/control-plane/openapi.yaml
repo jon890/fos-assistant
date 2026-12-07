@@ -121,6 +121,8 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1pending~1send'
   /api/v1/chat/conversations/{conversationId}/pending/{pendingId}:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1pending~1{pendingId}'
+  /api/v1/chat/conversations/{conversationId}/pending/{pendingId}/steer:
+    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1pending~1{pendingId}~1steer'
   /api/v1/chat/conversations/{conversationId}/product-offers:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1product-offers'
   /api/v1/chat/conversations/{conversationId}/regenerate/stream:

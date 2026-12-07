@@ -398,6 +398,23 @@ class MidTurnJudgeFlowIntegrationTest {
 
 
     @Test
+    @DisplayName("나중에로 둔 글을 지금 반영하면 그 글만 도는 답에 넣고 앞의 다른 나중 글은 그대로 둔다")
+    void steerNowSteersOnlyThatText() throws InterruptedException {
+        stub().willJudge(NEW);
+        startRunningTurn();
+        pending.enqueue(dad, conversation.id(), "앞 새 요청", true);
+        pending.enqueue(dad, conversation.id(), "뒤 새 요청", true);
+        awaitJudged();
+        Long later = pendingRows.read(conversation.id()).items().get(1).id();
+
+        pending.steerNow(dad, conversation.id(), later);
+
+        assertThat(stub().steered()).extracting(StubHermesRunsClient.SteerRequest::text).containsExactly("뒤 새 요청");
+        assertThat(pendingRows.read(conversation.id()).items()).extracting(PendingMessage::content).containsExactly("앞 새 요청");
+    }
+
+
+    @Test
     @DisplayName("기능이 꺼진 사용자의 답 중 글은 판단하지 않고 지금 대기열로 간다")
     void disabledUserKeepsCurrentQueue() throws InterruptedException {
         midTurnUsers.clear();

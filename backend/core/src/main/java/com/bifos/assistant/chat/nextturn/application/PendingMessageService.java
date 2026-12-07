@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.nextturn.application;
 
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
+import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.PendingQueue;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
@@ -49,6 +50,7 @@ public class PendingMessageService {
     private final NextTurnDispatcher dispatcher;
     private final SteerService steer;
     private final MidTurnJudgeService judge;
+    private final MidTurnSwitch midTurn;
     private final ReplyTargets replyTargets;
     private final ApplicationEventPublisher events;
 
@@ -194,6 +196,43 @@ public class PendingMessageService {
                 log.warn("이어 하기 글을 취소한 사건을 전하지 못했다 conversationId={}", conversation.id(), ex);
             }
         }
+    }
+
+
+    /**
+     * 「지금 반영」. 「답이 끝나면 할게요」(나중에)로 둔 글 하나만 지금 도는 답에 넣는다(mid-turn-message 설계 「API 와 계약」, 스펙 DECISION20). 앞에 대기 중인
+     * 다른 글은 그대로 다음 차례로 간다. 넣을 turn 이 없으면(답이 끝남) 바꾸지 않고 줄을 돌려준다. 결과는 pending, steer 사건으로 온다.
+     *
+     * @throws ApiException 그 글이 없으면 {@code PENDING_MESSAGE_NOT_FOUND}, 나중에가 아니거나 기능이 꺼졌으면 {@code VALIDATION_FAILED}, 다른 글이 판단이나
+     * steer 응답을 기다리면 {@code CONVERSATION_BUSY}
+     */
+    public PendingQueue steerNow(CurrentUser user, Long conversationId, Long pendingId) {
+        Conversation conversation = access.requireOwn(user, conversationId);
+        if (!midTurn.enabledFor(conversation.userId())) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "mid-turn steering is not enabled");
+        }
+        Long root = steer.runningRoot(conversation.id()).orElse(null);
+        AtomicReference<PendingMessage> chosen = new AtomicReference<>();
+        pendingMessages.change(conversation.id(), queue -> {
+            PendingMessage item = queue.find(pendingId)
+                .orElseThrow(() -> new ApiException(ErrorCode.PENDING_MESSAGE_NOT_FOUND, "no such pending message"));
+            if (item.judgment() != PendingJudgment.LATER) {
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, "only a message left for later can be steered now");
+            }
+            if (queue.blockedBySteering()) {
+                throw new ApiException(ErrorCode.CONVERSATION_BUSY, "another message is being judged or steered");
+            }
+            if (root == null) {
+                return queue;
+            }
+            chosen.set(item);
+            return queue.withJudgment(pendingId, null, null, null).withSteering(pendingId, true);
+        });
+        if (chosen.get() != null) {
+            hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
+            steer.steer(conversation, pendingId, chosen.get().content(), user.id(), root);
+        }
+        return queueOf(conversation.id());
     }
 
 
