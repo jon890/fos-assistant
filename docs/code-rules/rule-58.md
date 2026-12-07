@@ -33,7 +33,7 @@ Hermes, profile, API key 같은 내부 원인은 로그와 관리 화면에 남�
 - 모델 이름, 토큰 수, 금액, 오류 코드, 에이전트 코드 같은 내부 값은 관리자 영역(`/admin` 아래)에서만 그린다.
 그릴지는 `useAdminView()` 로 읽는다.
 역할이 `ADMIN` 이어도 일반 화면에서는 거짓이다
-- 관리 동작과 관리자 전용 표시는 [`docs/features/platform/users/README.md`](../features/platform/users/README.md) 의 「관리자 영역」 절을 따른다
+- 관리 동작과 관리자 전용 표시는 [`docs/features/platform/users/README.md`](../features/platform/users/flow.md) 의 "관리자 영역" 절을 따른다
 - 버튼과 제목은 명사구나 짧은 동사구로 쓰고 질문형 제목을 쓰지 않는다.
 확인 창 제목은 예외다. 「에이전트를 삭제할까요?」 처럼 묻는다
 

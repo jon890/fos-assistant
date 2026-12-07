@@ -192,7 +192,7 @@
 └────────────────────────────┘
 ```
 
-메뉴는 「살펴보기」, 「비서 설정」, 「사용자와 자원」 세 묶음이고 묶음 제목은 누를 수 없다. 묶음과 순서는 [`docs/features/platform/users/README.md`](../../docs/features/platform/users/README.md) 「관리자 영역」 의 표와 같고, 목록은 `components/shell/admin-shell.tsx` 가 갖는다.
+메뉴는 "살펴보기", "비서 설정", "사용자와 자원" 세 묶음이고 묶음 제목은 누를 수 없다. 묶음과 순서는 [`docs/features/platform/users/README.md`](../../docs/features/platform/users/flow.md) "관리자 영역" 의 표와 같고, 목록은 `components/shell/admin-shell.tsx` 가 갖는다.
 「요약」 줄은 `/admin` 과 주소가 같을 때만 골라진다. 좁은 화면의 서랍은 줄을 고르거나 바깥을 누르거나 `Esc` 로 닫힌다.
 
 머리의 「관리자」 는 배지다. 색과 부품은 일반 화면과 같은 토큰을 쓴다.
@@ -202,7 +202,7 @@
 **「사용 화면으로 돌아가기」 는 기본 대화(`/`)로 간다.**
 
 `MEMBER` 역할 사용자가 `/admin` 아래의 주소를 열면 `/` 로 넘긴다. 역할을 읽지 못했으면 넘기지 않고 읽지 못했다는 안내를 보인다.
-화면 목록과 일반 화면에서 옮겨 온 것은 [`docs/features/platform/users/README.md`](../../docs/features/platform/users/README.md) 의 「관리자 영역」 절이 갖는다.
+화면 목록과 일반 화면에서 옮겨 온 것은 [`docs/features/platform/users/README.md`](../../docs/features/platform/users/flow.md) 의 "관리자 영역" 절이 갖는다.
 
 | 너비 | 다섯 곳 | 작업 과정 패널 |
 | --- | --- | --- |

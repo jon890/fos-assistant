@@ -554,7 +554,7 @@ provider별 이미지 지원, 재시도·재생성·다음 턴 재주입, 만료
 
 에이전트가 turn 안에 만든 HTML 과 그것이 부르는 사진, 그리고 비서가 이미지 도구로 만든 그림이다. 본문은 공유 디렉터리에 두고 데이터베이스에는 HTML 과 만든 그림을 가리키는 행만 둔다.
 만든 그림이 이 폴더에 들어오는 길과 답 글의 경로 가리기는 [`generated-image.md`](../generated-image/README.md) 가 갖는다.
-`artifact_write` 도구는 [`docs/features/platform/mcp/README.md`](../../platform/mcp/README.md#결과물-쓰기-도구) 가 갖는다.
+`artifact_write` 도구는 [`docs/features/platform/mcp/README.md`](../../platform/mcp/flow.md#결과물-쓰기-도구) 가 갖는다.
 근거는 [ADR-027](../../../adr/ADR-027-에이전트가-만든-html-은-대화별-폴더에-두고-스크립트-없이-보인다.md) 에 있다.
 
 - 루트 설정은 사진 첨부와 같은 모양으로 둘이다. `assistant.artifact.root` 는 Control Plane 이 보는 경로, `assistant.artifact.agent-root` 는 같은 디렉터리를 Hermes 컨테이너에서 보는 경로다. 둘 다 기본값이 없어 비면 기동이 실패한다
@@ -652,7 +652,7 @@ skill_manage 로 스킬을 만들거나 고치지 않는다. 스킬 안내에 sk
 
 ### 결과물을 MCP 로 쓸 때
 
-도구 계약은 [`docs/features/platform/mcp/README.md`](../../platform/mcp/README.md#결과물-쓰기-도구), 권한 결정과 SSRF 방어의 까닭은 [ADR-028](../../../../backend/docs/adr/ADR-028-결과물은-사용자의-대화-폴더에-mcp-도구로-쓴다.md) 에 있다.
+도구 계약은 [`docs/features/platform/mcp/README.md`](../../platform/mcp/flow.md#결과물-쓰기-도구), 권한 결정과 SSRF 방어의 까닭은 [ADR-028](../../../../backend/docs/adr/ADR-028-결과물은-사용자의-대화-폴더에-mcp-도구로-쓴다.md) 에 있다.
 
 **주인 확인과 저장은 `chat`, MCP 응답과 도구별 인자 검사는 `mcp` 가 맡는다.** `chat` 은 MCP 프로토콜을 알지 않는다.
 요청자는 [`docs/features/platform/mcp/README.md`](../../platform/mcp/README.md) 의 `McpCallerResolver` 가 origin 실행에서 정한 `CurrentUser` 다. 토큰이 사용자를 정하지 않는다.
