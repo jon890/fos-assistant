@@ -8,6 +8,29 @@ export type ScheduledTaskState = {
   state: string;
 };
 
+const SCHEDULED_TASK_STATES: readonly ScheduledTaskState["state"][] = [
+  "ACTIVE",
+  "PAUSED",
+  "ARCHIVED",
+  "LIMIT_REACHED",
+];
+
+/**
+ * Control Plane 응답의 정기 작업 칸에서 모양이 맞는 줄만 옮긴다. 칸이 없는 옛 응답과 목록이 아닌 값은 빈 목록이다.
+ * 계약 밖 칸은 옮기지 않는다.
+ */
+export function safeScheduledTasks(value: unknown): ScheduledTaskState[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((row) => {
+    if (typeof row !== "object" || row === null) return [];
+    const { key, title, state } = row as Record<string, unknown>;
+    if (typeof key !== "string" || typeof title !== "string") return [];
+    if (!SCHEDULED_TASK_STATES.includes(state as ScheduledTaskState["state"]))
+      return [];
+    return [{ key, title, state: state as ScheduledTaskState["state"] }];
+  });
+}
+
 /** 상한에 막혀 켜지 못한 정기 작업마다 한 줄 안내다. 없으면 빈 목록이다. */
 export function scheduledTaskLimitNotices(
   tasks: readonly ScheduledTaskState[] | undefined,

@@ -6,6 +6,7 @@ import {
   connectorLinkHref,
   type AutoSpecialist,
 } from "./connection.ts";
+import { safeScheduledTasks } from "./connection-scheduled-tasks.ts";
 
 /**
  * 단추 연결(OAuth) 선언이다. `ready` 면 관리자가 앱을 설정해 단추를 쓸 수 있다.
@@ -390,11 +391,12 @@ function safeAutoSpecialist(value: unknown): AutoSpecialist | null {
   };
 }
 
-/** 연결 응답의 연결 방식, 허락 취소 결과, 저절로 붙이기 결과 칸이다. 서버 라우트가 연결 응답을 옮길 때 쓴다. */
+/** 연결 응답의 연결 방식, 허락 취소 결과, 저절로 붙이기 결과, 정기 작업 상태 칸이다. 서버 라우트가 연결 응답을 옮길 때 쓴다. */
 export function safeConnectionExtras(item: Record<string, unknown>) {
   return {
     auth: safeAuth(item.auth),
     oauthRevoke: safeRevoke(item.oauthRevoke),
     autoSpecialist: safeAutoSpecialist(item.autoSpecialist),
+    scheduledTasks: safeScheduledTasks(item.scheduledTasks),
   };
 }
