@@ -3,6 +3,7 @@ package com.bifos.assistant.memory.userprofile.application;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
+import com.bifos.assistant.memory.profilehold.application.MemoryHeldRelease;
 import com.bifos.assistant.memory.userprofile.application.dto.UserProfileSnapshot;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Slot;
@@ -44,6 +45,7 @@ public class UserProfileService {
     private final OwnedTextCipher cipher;
     private final Clock clock;
     private final ServiceTimeProperties serviceTime;
+    private final MemoryHeldRelease heldRelease;
 
 
     /**
@@ -120,6 +122,7 @@ public class UserProfileService {
         int year = Year.now(clock.withZone(serviceTime.zone())).getValue();
         for (Map.Entry<UserProfileField, Object> change : changes.entrySet()) {
             Object value = UserProfileValues.check(change.getKey(), change.getValue(), year);
+            resolve(userId, change.getKey(), profile.slot(change.getKey()));
             profile = profile.with(change.getKey(), value == null ? null : Slot.confirmed(value));
         }
         store(userId, profile);
@@ -139,6 +142,7 @@ public class UserProfileService {
         Slot slot = profile.slot(field)
             .orElseThrow(() -> new ApiException(ErrorCode.PROFILE_FIELD_EMPTY, "this profile field is empty"));
         if (slot.state() == SlotState.PENDING) {
+            resolve(userId, field, Optional.of(slot));
             profile = profile.with(field, Slot.confirmed(slot.value()));
             store(userId, profile);
         }
@@ -163,6 +167,18 @@ public class UserProfileService {
     }
 
 
+    /**
+     * 확인 전({@code PENDING}) 칸을 확인하거나 고치거나 비우면 그 칸 조각을 기억에서 지운다(설계 「확인과 고침, 지우기, 건너뛰기(PR2)」). 사용자 행을 잠근 뒤
+     * 부른다. 확인한 칸과 빈 칸은 기억을 건드리지 않는다. 지운 조각은 되살리지 않는다(스펙 DECISION14).
+     */
+    private void resolve(Long userId, UserProfileField field, Optional<Slot> before) {
+        if (before.isEmpty() || before.get().state() != SlotState.PENDING || before.get().memoryIds().isEmpty()) {
+            return;
+        }
+        heldRelease.release(userId, before.get().memoryIds(), field.key());
+    }
+
+
     private UserProfileProgress lockActive(Long userId) {
         lock(userId);
         UserProfileProgress progress = UserProfileCodec.decodeProgress(repository.findProgress(userId).orElse(null));
@@ -173,14 +189,16 @@ public class UserProfileService {
     }
 
 
-    private void lock(Long userId) {
+    /** 사용자 행을 잠근다. 처음 나누기의 적기도 이 잠금 다음 기억 줄을 잠근다. */
+    void lock(Long userId) {
         if (repository.lockUser(userId).isEmpty()) {
             throw new ApiException(ErrorCode.UNAUTHENTICATED, "the user does not exist");
         }
     }
 
 
-    private UserProfile profileOf(Long userId) {
+    /** 잠그지 않고 프로필 글을 푼다. 쓰는 쪽은 먼저 {@link #lock} 을 부른다. */
+    UserProfile profileOf(Long userId) {
         String stored = repository.findText(userId).orElse(null);
         if (stored == null) {
             return UserProfile.empty();
@@ -195,7 +213,8 @@ public class UserProfileService {
     }
 
 
-    private void store(Long userId, UserProfile profile) {
+    /** 프로필 글을 봉인해 쓴다. 부르는 쪽이 사용자 행을 잠갔다. */
+    void store(Long userId, UserProfile profile) {
         String plain = UserProfileCodec.encodeProfile(profile);
         if (plain == null || !cipher.enabled()) {
             repository.storeText(userId, plain, null);

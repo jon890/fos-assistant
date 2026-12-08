@@ -69,7 +69,7 @@
 
 ### 4. visit 의 NULL 처리와 평가 사용자
 
-### 5. 테스트 `backend/core/src/test/java/com/bifos/assistant/memory/userprofile/UserProfileSeedingTest.java` 와 실행기 테스트
+### 5. 테스트 `backend/app/src/test/java/com/bifos/assistant/memory/userprofile/UserProfileSeedingTest.java` 와 실행기 테스트 `ProfileSeedRunnerTest`
 
 가짜 Hermes 의 결과 블록으로:
 
@@ -85,22 +85,37 @@
 ## 검증
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :core:test --tests 'com.bifos.assistant.memory.userprofile.*' --tests 'com.bifos.assistant.proactive.*'
+cd backend && orch slot heavy -- ./gradlew :app:test --tests 'com.bifos.assistant.memory.userprofile.*' --tests 'com.bifos.assistant.proactive.*' --tests 'com.bifos.assistant.mcp.*'
 ```
 
 ## 변경 파일
 
 | 파일 | 변경 |
 |---|---|
-| `backend/core/src/main/java/com/bifos/assistant/proactive/check/domain/type/CheckTrigger.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckInstructions.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckRun.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckService.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/proactive/check/domain/type/CheckTrigger.java` | 수정 (`PROFILE_SEED`, 기억 작업과 배경 작업 묶음) |
+| `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckInstructions.java` | 수정 (`PROFILE_SEED_RULES`, 하루 정리 지시의 프로필 칸 줄) |
+| `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckRun.java` | 수정 (지시, 입력, 답) |
+| `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckService.java` | 수정 (`startKnowledgeSeed` 를 계기를 받는 `startMemoryJob` 으로 바꿈, 500줄 상한 때문) |
+| `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckGuard.java` | 수정 (도는 처음 나누기도 풀지 못한 session 을 막음) |
+| `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/ProfileSeedTurns.java` | 신규 (입력과 결과 넘기기, 실행 중 묶음) |
+| `backend/core/src/main/java/com/bifos/assistant/proactive/organize/application/ProfileSeedRunner.java` | 신규 (실행기와 스케줄) |
+| `backend/core/src/main/java/com/bifos/assistant/proactive/seed/application/KnowledgeSeedRunner.java` | 수정 (`startMemoryJob` 호출) |
+| `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpController.java` | 수정 (`PROFILE_SEED` 는 빈 허용 목록) |
 | `backend/core/src/main/java/com/bifos/assistant/memory/userprofile/application/UserProfileSeeding.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/memory/userprofile/application/dto/SeedBatch.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/memory/userprofile/domain/UserProfileSeedBlock.java` | 신규 (결과 블록 읽기와 구절 자르기) |
 | `backend/core/src/main/java/com/bifos/assistant/memory/userprofile/domain/UserProfileProgress.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/memory/userprofile/infra/UserProfileCodec.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/memory/userprofile/application/UserProfileService.java` | 수정 (잠금과 읽고 쓰기를 같은 패키지에 엶) |
 | `backend/core/src/main/java/com/bifos/assistant/memory/userprofile/application/UserProfileOnboarding.java` | 수정 |
-| `backend/core/src/test/java/com/bifos/assistant/memory/userprofile/UserProfileSeedingTest.java` | 신규 |
+| `backend/core/src/main/resources/application.yml` | 수정 (`assistant.memory-organize.profile-seed-cron`) |
+| `backend/core/src/testFixtures/resources/application-test.yml` | 수정 (`assistant.memory-organize.profile-seed-cron`) |
+| `docs/features/proactive/proactive/flow.md` | 수정 (진입점 이름과 계기) |
+| `backend/app/src/test/java/com/bifos/assistant/memory/userprofile/UserProfileSeedingTest.java` | 신규 |
+| `backend/app/src/test/java/com/bifos/assistant/proactive/ProfileSeedRunnerTest.java` | 신규 |
+| `backend/app/src/test/java/com/bifos/assistant/memory/userprofile/UserProfileApiTest.java` | 수정 (꺼진 사용자 시나리오에 나눌 기억을 둠) |
+| `backend/app/src/test/java/com/bifos/assistant/mcp/McpKnowledgeToolTest.java` | 수정 (`PROFILE_SEED` 빈 허용 목록) |
 | `docs/features/memory/user-profile/tasks/pr2-move-from-memory/index.json` | 수정 (current_phase) |
-
-실행기, 결과 블록 클래스, 실행기 테스트처럼 새로 만든 파일은 이 표에 더한다.
+| `backend/app/src/test/java/com/bifos/assistant/architecture/StoredEnumNamesTest.java` | 수정 (`PROFILE_SEED`) |
+| `backend/core/src/main/java/com/bifos/assistant/memory/profilehold/application/MemoryHeldRelease.java` | 신규 (칸 조각 지우기. 다시 나누기의 `resolved` 와 phase 05 의 확인이 함께 쓴다) |
+| `backend/core/src/main/java/com/bifos/assistant/memory/application/MemoryRevisionWriter.java` | 수정 (`reviseForProfile`, 바뀐 까닭 `profile:moved`) |

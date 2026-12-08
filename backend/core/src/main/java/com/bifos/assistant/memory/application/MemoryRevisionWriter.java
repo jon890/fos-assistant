@@ -29,6 +29,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class MemoryRevisionWriter {
 
+    /** 사용자 프로필로 칸 조각을 옮긴 버전의 바뀐 까닭이다. */
+    public static final String PROFILE_MOVED = "profile:moved";
+
     private final MemoryRepository memories;
     private final MemoryRevisionRepository revisions;
     private final MemoryVectorCache vectorCache;
@@ -90,6 +93,15 @@ public class MemoryRevisionWriter {
      */
     Memory revise(CurrentUser user, Memory memory, String title, String content, String summary, MemoryRetrieval retrieval) {
         return revise(user.id(), memory, title, content, summary, retrieval, null);
+    }
+
+
+    /**
+     * 사용자 프로필로 옮긴 칸 조각을 기억에서 지우거나 그 기억을 보관한다. 부르는 쪽이 줄을 잠갔다(docs/features/memory/user-profile/design.md 의
+     * 「확인과 고침, 지우기, 건너뛰기(PR2)」). 고치기 전 값을 남기는 버전의 바뀐 까닭은 {@code profile:moved} 다.
+     */
+    public Memory reviseForProfile(Long changedBy, Memory locked, String title, String content, String summary, MemoryRetrieval retrieval) {
+        return revise(changedBy, locked, title, content, summary, retrieval, PROFILE_MOVED);
     }
 
 

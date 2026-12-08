@@ -14,6 +14,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.dto.InstructionScope;
+import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.userprofile.application.UserProfileOnboarding;
 import com.bifos.assistant.memory.userprofile.application.UserProfileService;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile;
@@ -75,6 +77,9 @@ class UserProfileApiTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    MemoryService memories;
+
     private CurrentUser alice;
     private CurrentUser bob;
     private CurrentUser requester;
@@ -95,8 +100,10 @@ class UserProfileApiTest {
 
 
     @Test
-    @DisplayName("처음 나누기 전 사용자는 프로필이 꺼져 있다: 읽기는 active=false, 쓰기는 409, 접속은 띄우지도 세지도 않고, 지시문 구역이 없다")
+    @DisplayName("나눌 기억이 있어 처음 나누기 전인 사용자는 프로필이 꺼져 있다: 읽기는 active=false, 쓰기는 409, 접속은 띄우지도 세지도 않고, 지시문 구역이 없다")
     void inactiveUntilSeedDone() throws Exception {
+        // 나눌 기억이 없는 사용자는 접속에서 바로 켜지므로 기억 하나를 둔다
+        memories.create(alice, MemoryScope.USER, "호칭", "지수라고 불러 줘.", true);
         mvc.perform(get(PROFILE)).andExpect(status().isOk())
             .andExpect(jsonPath("$.active").value(false))
             .andExpect(matchesContract("platform"));
