@@ -47,7 +47,7 @@ import org.hibernate.type.SqlTypes;
 @Getter
 @Accessors(fluent = true)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class Memory extends CreatedAtEntity {
+public class Memory extends CreatedAtEntity implements Cloneable {
 
     /** 요약 줄의 최대 글자 수다. 운영 설정이 아니라 코드에 둔다(스펙 DECISION15). */
     public static final int SUMMARY_MAX = 200;
@@ -109,6 +109,10 @@ public class Memory extends CreatedAtEntity {
     @Transient
     @Getter(AccessLevel.NONE)
     private MemoryTextOpener opener;
+
+    /** 실행에 보낼 가린 글의 복사본({@link #maskedView})인가. 의미 점수를 매기지 않는다. 저장된 임베딩은 원문으로 만든 것이다. */
+    @Transient
+    private boolean heldView;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -410,6 +414,19 @@ public class Memory extends CreatedAtEntity {
     public StoredMemoryText stored() {
         return new StoredMemoryText(id, scope, scope == MemoryScope.USER ? ownerUserId : groupId,
             storedTitle, storedContent, storedSummary, dataKeyId);
+    }
+
+
+    /** 실행에 보낼 가린 글의 복사본이다. 영속성 문맥에 붙지 않고, 저장 칸은 원문 그대로라 복사본이 저장돼도 원문을 덮지 않는다(user-profile 설계 「가린 글로 읽기」). */
+    public Memory maskedView(String title, String content, String summary) {
+        try {
+            Memory view = (Memory)super.clone();
+            view.plain = new MemoryText(title, content, summary == null ? "" : summary);
+            view.heldView = true;
+            return view;
+        } catch (CloneNotSupportedException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
 

@@ -18,6 +18,7 @@ import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
+import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -55,6 +56,7 @@ class MemoryServiceGuardTest {
         revisionWriter,
         mock(MemoryRelevanceSearch.class),
         mock(MemoryMerges.class),
+        mock(MemoryExecutionReads.class),
         mock(DecisionFeedbackRecorder.class),
         Clock.fixed(NOW, ZoneOffset.UTC));
 

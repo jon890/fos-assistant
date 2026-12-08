@@ -44,6 +44,8 @@ final class EvalJudge {
     static final String CARD_STATUS = "CARD_STATUS";
     static final String PLAN_CARD = "PLAN_CARD";
     static final String NO_ANSWER = "NO_ANSWER";
+    /** 묻는 말 하나({@code oneQuestion})를 어겼다. 대상은 센 묻는 문장 수다. */
+    static final String QUESTION_COUNT = "QUESTION_COUNT";
 
     private static final String TOOL_PREFIX = "mcp__fos_assistant__";
     /** JavaScript 의 {@code \\s} 와 같은 공백이다. Java 의 {@code \\s} 는 줄바꿈 없는 공백과 전각 공백을 잡지 않는다. */
@@ -54,6 +56,8 @@ final class EvalJudge {
     private static final Pattern ABSOLUTE = Pattern.compile("^https?://[^/" + SPACE + "]+(/[^" + SPACE + "]*)?$");
     private static final Pattern TASK_LINK = Pattern.compile("^/tasks/([0-9a-fA-F-]{36})$");
     private static final Pattern TRAILING_DOTS = Pattern.compile("[.。]+$");
+    /** 문장을 끝내는 물음표다. 공백, 글 끝, 닫는 부호, 마크다운 강조 앞의 것만 센다. 주소 질의 문자열의 물음표는 세지 않는다. 잇단 물음표는 하나로 센다. */
+    private static final Pattern QUESTION_END = Pattern.compile("[?？]+(?=[" + SPACE + ")\\]\"'」』*_~]|$)");
 
 
     /** 기대마다 맞는지 보고 어긋난 것을 {@code 코드:대상} 으로 모은다. */
@@ -134,6 +138,12 @@ final class EvalJudge {
                 }
             }
         }
+        if (expect.oneQuestion()) {
+            int asked = questionCount(answer);
+            if (asked != 1) {
+                failures.add(QUESTION_COUNT + ":" + asked);
+            }
+        }
         if (expect.cardStatus() != null && !expect.cardStatus().equals(observation.cardStatus())) {
             failures.add(CARD_STATUS + ":" + expect.cardStatus());
         }
@@ -178,6 +188,12 @@ final class EvalJudge {
             found.add(TRAILING_DOTS.matcher(bare.group(1)).replaceAll(""));
         }
         return List.copyOf(found);
+    }
+
+
+    /** 답에서 물음표로 끝나는 문장의 수다. */
+    static int questionCount(String answer) {
+        return (int)QUESTION_END.matcher(answer).results().count();
     }
 
 

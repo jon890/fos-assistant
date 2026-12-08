@@ -6,6 +6,8 @@ public enum MemoryForgetOutcome {
     FORGOTTEN,
     /** 일부를 지웠다. 남길 본문과 요약으로 고쳤다. */
     FORGOTTEN_PART,
+    /** 가림이 있는 문서를 일부 지우고 가린 칸 구절을 다시 붙였다(docs/features/memory/user-profile/design.md 의 「가린 글로 읽기(PR2)」). */
+    FORGOTTEN_PART_HELD,
     /** 남길 본문과 요약이 지금과 같아 지운 것이 없다. */
     UNCHANGED,
     /** 요청자의 쓰는 중 주제 문서가 아니다. 없거나, 남의 것이거나, 이미 지우기 대기다. */

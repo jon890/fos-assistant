@@ -249,6 +249,22 @@ class McpKnowledgeToolTest {
 
 
     @Test
+    @DisplayName("프로필 처음 나누기 트리는 허용 목록이 비어 기억 읽기와 쓰기를 포함한 모든 Control Plane 도구를 거절한다")
+    void profileSeedTreeAcceptsNoTools() throws Exception {
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.PROFILE_SEED, false, Instant.now());
+        check.attachRoot(run.id(), null);
+        checks.save(check);
+
+        for (String tool : List.of("memory_search", "memory_read", "memory_remember", "knowledge_write", "knowledge_archive", "agent_list",
+            "follow_up_propose")) {
+            JsonNode result = call(tool, json.createObjectNode());
+            assertThat(result.path("isError").asBoolean()).as(tool).isTrue();
+        }
+        checks.delete(check);
+    }
+
+
+    @Test
     @DisplayName("비서 제안 트리는 기억 읽기와 맡기기만 받고 기억 쓰기, 할 일 제안, 질문 카드, 예약 작업 도구는 거절한다")
     void suggestTreeAcceptsOnlyReadsAndDelegation() throws Exception {
         ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.TASK_SUGGEST, false, Instant.now());

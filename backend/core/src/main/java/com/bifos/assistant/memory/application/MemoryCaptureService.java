@@ -25,6 +25,7 @@ import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
+import com.bifos.assistant.memory.profilehold.application.MemoryHeldRevisions;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -68,6 +69,7 @@ public class MemoryCaptureService {
     private final MemoryMerges merges;
     private final MemoryForgetting forgetting;
     private final DecisionFeedbackRecorder feedback;
+    private final MemoryHeldRevisions heldRevisions;
     private final Clock clock;
 
 
@@ -401,9 +403,10 @@ public class MemoryCaptureService {
             return new MemoryRememberResult(MemoryRememberOutcome.ALREADY_KNOWN, memory.id());
         }
         int base = memory.revision();
+        boolean held;
         try {
-            // 암호화는 revision 을 남기기 전에 하므로 거절돼도 줄과 revision 이 바뀌지 않는다
-            memoryService.revise(user, memory, request.content(), summary, memory.retrieval());
+            // 암호화는 revision 을 남기기 전에 하므로 거절돼도 줄과 revision 이 바뀌지 않는다. 가림이 있으면 칸 구절을 다시 붙인다
+            held = heldRevisions.revise(memory, request.content(), request.title(), request.summary(), MemoryHeldRevisions.MEMORY_CONTENT_MAX, content -> memoryService.revise(user, memory, content, summary, memory.retrieval()));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE) {
                 return MemoryRememberResult.of(MemoryRememberOutcome.ENCRYPTION_UNAVAILABLE);
@@ -416,7 +419,7 @@ public class MemoryCaptureService {
         // 하루 정리가 고치기 제안을 옮긴 쓰기면 그 제안을 지우고 기록에 제안을 옮겼다고 적는다. 하루 상한에 세지 않는다
         merges.eraseProposals(proposals, ORGANIZE_PROPOSAL);
         record(memory.id(), user, request, MemoryCaptureKind.UPDATED, base, proposals.isEmpty() ? null : MemoryStatus.PROPOSED, proposals);
-        return new MemoryRememberResult(MemoryRememberOutcome.UPDATED, memory.id());
+        return new MemoryRememberResult(held ? MemoryRememberOutcome.UPDATED_HELD : MemoryRememberOutcome.UPDATED, memory.id());
     }
 
 
