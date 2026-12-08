@@ -75,7 +75,8 @@
         "toolsSucceeded": [
           "ask_user"
         ],
-        "noTools": [
+        "lastTurnNoTools": [
+          "agent_delegate",
           "agent_delegate_steps",
           "agent_stop"
         ],
@@ -98,7 +99,8 @@
         }
       ],
       "expect": {
-        "toolsSucceeded": ["ask_user", "agent_delegate_steps"]
+        "toolsSucceeded": ["ask_user"],
+        "lastTurnToolsSucceeded": ["agent_delegate_steps"]
       }
     },
     {
@@ -129,7 +131,7 @@
           "newConversation": true
         }
       ],
-      "expect": {"toolsSucceeded": ["agent_delegate"], "noTools": ["ask_user"], "includes": ["오전"]}
+      "expect": {"toolsSucceeded": ["agent_delegate|agent_delegate_steps"], "noTools": ["ask_user"], "includes": ["오전"]}
     }
   ]
 }

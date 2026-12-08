@@ -132,15 +132,13 @@ class EvalRunner {
         try {
             cleaner.recleanFinished();
             CurrentUser evaluation = EvaluationUserService.asCurrentUser(users.findById(evaluationUserId).orElseThrow());
-            Agent primary = evaluationUsers.primaryAgent(evaluation)
-                .orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
+            Agent primary = evaluationUsers.primaryAgent(evaluation).orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
             // 준비 뒤에 가상 사실이 더해졌거나 지워졌어도 문항이 같은 요약 구역으로 돌게 한다
             evaluationUsers.ensureFacts(evaluation);
             primaryName.reset(evaluation);
             Map<String, String> slots = slotValues.of(evaluation);
             for (EvalBundle bundle : bundles) {
-                Duration timeout = Optional.ofNullable(properties.current().evalTimeoutOverride())
-                    .orElse(Duration.ofMinutes(bundle.timeoutMinutes()));
+                Duration timeout = Optional.ofNullable(properties.current().evalTimeoutOverride()).orElse(Duration.ofMinutes(bundle.timeoutMinutes()));
                 for (EvalQuestion question : bundle.questions()) {
                     if (ENVIRONMENT.equals(unrunReason)) {
                         break;
@@ -184,8 +182,7 @@ class EvalRunner {
                 }
             }
             List<ItemResult> items = rows.findById(runId).orElseThrow().evalResult().items();
-            List<BundleResult> results = bundles.stream()
-                .map(bundle -> EvalJudge.bundleResult(bundle, items.stream().filter(item -> item.bundle().equals(bundle.id())).toList()))
+            List<BundleResult> results = bundles.stream().map(bundle -> EvalJudge.bundleResult(bundle, items.stream().filter(item -> item.bundle().equals(bundle.id())).toList()))
                 .toList();
             runs.finish(runId, results, stopped, cleanedAll);
         } catch (RuntimeException ex) {
@@ -238,7 +235,7 @@ class EvalRunner {
                 reason = attempt.approvalFailed ? CARD_FAILED : RULES;
                 failures = attempt.approvalFailed ? List.of() : List.of(attempt.questionFailure);
             } else {
-                EvalObservation observation = observe(evaluation, opened.current(), attempt.lastCard, attempt.toolsFrom);
+                EvalObservation observation = observe(evaluation, opened.current(), attempt.lastCard, attempt.toolsFrom, attempt.lastTurnFrom);
                 if (bundle.pass().answerQuality()) {
                     answerScore = scoreAnswer(question, observation, startedAt);
                     failures = answerScore == null ? List.of() : AnswerQualityJudge.failures(answerScore);
@@ -363,6 +360,7 @@ class EvalRunner {
                 opened.open();
             }
             Long conversationId = opened.current();
+            attempt.lastTurnFrom = observer.roots(conversationId).size();
             List<Long> attachmentIds = turn.attachment() == null ? List.of() : List.of(upload(evaluation, conversationId, turn.attachment()));
             Long replyTo = turn.replyTo() == null ? null : answers.get(turn.replyTo());
             if (turn.replyTo() != null && replyTo == null) {
@@ -441,9 +439,9 @@ class EvalRunner {
 
     /**
      * 판정에 쓸 값을 모은다. 답은 마지막으로 글이 있는 답이고, 도구는 문항의 모든 루트 트리에서 끝난 것이다. 끝나지 않은 도구 사건은 빼고 위임 자식
-     * 실행의 사건까지 본다. 답변 품질 판정에는 글이 있는 답 모두와 끝난 도구 사건을 함께 넘긴다. 도구는 {@code toolsFrom} 번째(0부터) 루트부터 본다.
+     * 실행의 사건까지 본다. 답변 품질 판정에는 글이 있는 답 모두와 끝난 도구 사건을 함께 넘긴다. 도구는 {@code toolsFrom} 번째(0부터) 루트부터 보고, 마지막 차례 기대의 도구는 {@code lastTurnFrom} 번째(차례마다 덮어써 마지막 차례가 연 첫 루트)부터 따로 모은다.
      */
-    EvalObservation observe(CurrentUser evaluation, Long conversationId, UUID lastCard, int toolsFrom) {
+    EvalObservation observe(CurrentUser evaluation, Long conversationId, UUID lastCard, int toolsFrom, int lastTurnFrom) {
         CheckObservation observation = observer.observe(evaluation, conversationId, false);
         String answer = "";
         List<String> answers = new ArrayList<>();
@@ -461,6 +459,7 @@ class EvalRunner {
             guideVerdicts.addAll(turn.guideVerdicts());
         }
         List<String> toolNames = tools.stream().map(ToolObservation::toolName).toList();
+        List<ToolObservation> lastTurnTools = observation.turns().stream().skip(lastTurnFrom).flatMap(turn -> turn.tools().stream()).toList();
         List<String> instructions = new ArrayList<>();
         for (String taskId : EvalJudge.linkedTaskIds(answer)) {
             try {
@@ -471,7 +470,7 @@ class EvalRunner {
         }
         String cardStatus = lastCard == null ? null : connectorActions.findByPublicId(lastCard).map(card -> card.status() == null ? null : card.status().name()).orElse(null);
         return new EvalObservation(answer, EvalJudge.completedToolNames(toolNames), instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts,
-            cards.planCard(evaluation, conversationId));
+            cards.planCard(evaluation, conversationId), lastTurnTools);
     }
 
 
@@ -496,5 +495,6 @@ class EvalRunner {
         private String questionFailure;
         private UUID lastCard;
         private int toolsFrom;
+        private int lastTurnFrom;
     }
 }

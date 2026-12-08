@@ -360,6 +360,10 @@ Control Plane 은 작업 계획 문서를 고치지 않는다. 문서는 맡은 
 
 품질 묶음은 `backend/core/src/main/resources/quality/bundles/delegated-ask.json` 하나다(묶음 id 는 기능 폴더 id). 예약 작업이 남긴 질문에 답할 때는 답한 뒤에 생긴 기억 기록도 확인한다. 사람이 직접 계정을 연결해야 하는 확인은 없다.
 
+사람과 대화하는 turn 에서는 비서가 맡기는 일을 [계획 카드](../plan-preview/README.md)로 먼저 보일 수 있고, 평가기가 "이대로 시작" 을 눌러 이어 간다. 그래서 첫 차례에 계획 카드 도구(`agent_delegate_steps`)가 정당하게 남는다.
+둘째 차례의 동작을 보는 문항(입력창 답은 카드로 안내, 일의 범위를 바꾸면 고쳐 맡기기)은 마지막 차례의 도구만 보는 기대(`lastTurnNoTools`, `lastTurnToolsSucceeded`)를 쓴다. 맡기기를 확인하는 문항은 두 맡기기 도구 가운데 하나를 받는다.
+사용자가 맡은 에이전트가 직접 묻게 하라고 한 조건은 비서가 계획 카드의 질문으로 옮기지 않고 그 단계의 일 글에 `ask_user` 로 물으라고 적는다. 계획 카드 지시문(`PlanPreviewInstructions`)과 `agent_delegate_steps` 설명이 이를 갖는다.
+
 ## PR 나눔
 
 운영 코드 상한(`scripts/pr/pr-size.mjs`)을 넘지 않게 다섯으로 나눈다. 도구를 켜는 PR4 전까지 질문이 생기지 않아 단계마다 배포해도 지금 동작이 깨지지 않는다.
