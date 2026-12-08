@@ -135,20 +135,26 @@ public class BrowserGiveBackResumer {
 
     /**
      * 닫은 카드의 글을 넣는다. 쓸 수 있는 대화는 대기 메시지로, 읽기 전용 대화는 이어 가는 turn 으로 넣는다. 카드는 이미 닫혔으므로 대기 메시지를 넣지 못하면
-     * 이어 가는 turn 으로 넣어 멈춘 일이 이어지게 한다.
+     * 이어 가는 turn 으로 넣어 멈춘 일이 이어지게 한다. 넣은 뒤 다음 turn 을 열지 못하면 글은 대기 줄에 남아 다음 turn 이 가져가므로 다시 넣지 않는다.
      */
-    private void send(CurrentUser user, ConnectorAction card, String text) {
+    void send(CurrentUser user, ConnectorAction card, String text) {
         Conversation conversation = conversations.findById(card.conversationId()).orElse(null);
-        if (conversation != null && entry.writable(user, conversation)) {
-            try {
-                pending.enqueue(user, conversation.id(), text);
-                dispatcher.tryNext(conversation.id());
-                return;
-            } catch (RuntimeException ex) {
-                log.warn("browser give back pending message failed actionId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
-            }
+        if (conversation == null || !entry.writable(user, conversation)) {
+            buttons.continueAfterGiveBack(user, card, text);
+            return;
         }
-        buttons.continueAfterGiveBack(user, card, text);
+        try {
+            pending.enqueue(user, conversation.id(), text);
+        } catch (RuntimeException ex) {
+            log.warn("browser give back pending message failed actionId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
+            buttons.continueAfterGiveBack(user, card, text);
+            return;
+        }
+        try {
+            dispatcher.tryNext(conversation.id());
+        } catch (RuntimeException ex) {
+            log.warn("browser give back next turn failed actionId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
+        }
     }
 
 

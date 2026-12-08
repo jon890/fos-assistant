@@ -67,6 +67,7 @@ import java.util.UUID;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.BrowserGateway;
 import com.bifos.assistant.browser.application.dto.GatewayTarget;
+import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -178,6 +179,9 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     BrowserGateway gateway;
+
+    @Autowired
+    BrowserHandovers handovers;
 
     @Autowired
     ControlPlaneApprovals approvals;
@@ -407,6 +411,28 @@ class McpBrowserTabToolsTest {
         }
         assertThat(text(second)).contains("\"reused\":true");
         assertThat(cdp.closed).contains("NEW2", "PLUG1").doesNotContain("NEW1", "TAB1", "TAB2");
+    }
+
+
+    @Test
+    @DisplayName("사람이 가져가 멈춘 답을 돌려준 뒤 같은 대화의 이어 가는 답이 맡아 둔 자리와 멈춘 일의 탭을 함께 받아 그 탭에서 주소를 바꾼다")
+    void resumingAnswerTakesStoppedTab() throws Exception {
+        turnOn(dad);
+        JsonNode first = call("browser_tab_open", url("https://www.example.com/a"));
+        assertThat(text(first)).as(text(first)).contains("\"tab_id\":\"NEW1\"");
+
+        handovers.takeOver(dad.id(), null);
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", run.id());
+        handovers.giveBack(dad.id(), null);
+        browserTurns.refresh(dad.id());
+        root = McpCallSigner.newRoot();
+        McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
+
+        JsonNode resumed = call("browser_tab_open", url("https://www.example.com/b"));
+
+        assertThat(text(resumed)).as(text(resumed)).contains("\"tab_id\":\"NEW1\"", "\"reused\":true");
+        assertThat(cdp.created).containsExactly("https://www.example.com/a");
+        assertThat(cdp.closed).doesNotContain("NEW1");
     }
 
 
