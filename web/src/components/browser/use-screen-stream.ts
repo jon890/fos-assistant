@@ -28,6 +28,12 @@ export type ScreenTab = ScreenEventData<"tabs">[number];
  */
 export type ScreenHold = ScreenEventData<"hold">;
 
+/**
+ * 브라우저의 주인이다. 서버의 `owner` 사건이고, 오지 않으면(옛 서버) null 이다.
+ * 뜻은 `docs/features/browser/browser-lock/design.md` 의 「PR2 화면과 API」 가 갖는다.
+ */
+export type ScreenOwnerEvent = ScreenEventData<"owner">;
+
 const NO_HOLD: ScreenHold = { human: false, approved: false };
 
 /** 붙은 탭에 뜬 확인 창이다. 사이트가 띄운 글을 그대로 보인다. */
@@ -78,6 +84,7 @@ export function useScreenStream({
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<ScreenDialogView | null>(null);
   const [hold, setHold] = useState<ScreenHold>(NO_HOLD);
+  const [owner, setOwner] = useState<ScreenOwnerEvent | null>(null);
   /** 열린 연결이 있을 때만 참이다. 끊긴 동안의 입력은 버린다. */
   const open = useRef(false);
   /** 연결마다 하나씩 늘린다. 앞 연결에 보낸 입력의 오류는 화면을 닫지 않는다. */
@@ -160,6 +167,8 @@ export function useScreenStream({
           human: message.data.human,
           approved: message.data.approved,
         });
+      } else if (message.event === "owner") {
+        setOwner(message.data);
       } else if (message.event === "dialog") {
         setDialog(
           message.data.open
@@ -266,6 +275,7 @@ export function useScreenStream({
     setTabs([]);
     setDialog(null);
     setHold(NO_HOLD);
+    setOwner(null);
     setAttempt((value) => value + 1);
   }, []);
 
@@ -280,5 +290,7 @@ export function useScreenStream({
     dialog,
     hold,
     setHold,
+    owner,
+    setOwner,
   };
 }

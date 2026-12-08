@@ -20,7 +20,7 @@ import { cn } from "cn";
 import { ScreenFrame } from "./screen-frame";
 import { ScreenDialog } from "./screen-dialog";
 import { ScreenHoldBand, useScreenHold } from "./screen-hold-band";
-import { holdBand } from "@/lib/screen-hold";
+import { asksTakeOver, blocksInput, holdBand } from "@/lib/screen-hold";
 
 /** 조합 중 Enter 와 조합이 끝난 뒤의 Enter 가 같은 누름이라고 보는 간격이다. */
 const ENTER_DEDUP_MS = 100;
@@ -77,16 +77,34 @@ export function BrowserScreen({
   });
   const { frame, tabs, closed, notice, setNotice, send, reopen, dialog } =
     stream;
-  // 에이전트가 쥔 탭은 보기 전용이다. 서버도 입력을 버리므로 여기서 막는 것은 보이는 모양이다.
-  const viewOnly =
-    !stream.hold.human && tabs.some((tab) => tab.active && tab.agent);
+  // 사람이 쥐지 않으면 보기 전용이다(browser-lock 스펙 REQ1). 서버도 입력을 버리므로 여기서 막는 것은 보이는 모양이다.
+  // 옛 서버라 owner 사건이 없으면 지금 탭을 에이전트가 쥐었을 때만 막는다
+  const band =
+    closed === null
+      ? holdBand(
+          stream.owner,
+          stream.hold,
+          !stream.hold.human && tabs.some((tab) => tab.active && tab.agent),
+        )
+      : null;
+  const viewOnly = blocksInput(band);
   const inputOff = closed !== null || viewOnly;
+  // 보기 전용이면 서버가 시작 주소로 가지 않는다(browser-lock 스펙 DECISION27). 「직접 할게요」 뒤에 그 주소를 연다
+  const startPending = useRef(startUrl);
+  useEffect(() => {
+    if (band !== null && !viewOnly) startPending.current = null;
+  }, [band, viewOnly]);
   const holds = useScreenHold({
-    hold: stream.hold,
     setHold: stream.setHold,
-    band: closed === null ? holdBand(stream.hold, viewOnly) : null,
+    setOwner: stream.setOwner,
+    band,
     conversationId,
     onGivenBack,
+    onTakenOver: () => {
+      const url = startPending.current;
+      startPending.current = null;
+      if (url) send({ type: "navigate", url });
+    },
     setNotice,
   });
   const pointer = useScreenPointer({
@@ -104,7 +122,7 @@ export function BrowserScreen({
       aria-label="내 브라우저 크게 보기"
       onKeyDown={(event) => {
         // Esc 도 화면 누르기처럼 묻기만 한다. 넘겨받으려면 띠의 「직접 할게요」 를 눌러야 한다
-        if (event.key === "Escape" && holds.band === "agent") holds.ask();
+        if (event.key === "Escape" && asksTakeOver(holds.band)) holds.ask();
       }}
       onCancel={(event) => {
         event.preventDefault();
