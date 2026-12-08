@@ -12,6 +12,7 @@ import {
   purchaseApprovalOpen,
   type PurchaseApproval,
   type PurchaseDecisionBody,
+  type PurchasePick,
   type PurchasePointsMode,
 } from "@/lib/purchase-approval";
 
@@ -28,23 +29,31 @@ const ENDED: Record<Exclude<PurchaseApproval["status"], "READY">, string> = {
 /**
  * 상품 카드 안의 최종 구매 승인 칸이다(docs/features/connectors/purchase-flow/design.md 의 「PR4b 구매 승인 카드」).
  * 주문서에서 읽은 상품, 옵션, 수량, 금액과 포인트 두 선택지, 등록 카드를 보이고 고른 조합의 카드 청구액을 결제 단추에 쓴다.
- * 금액은 서버가 계산한 선택지 값만 쓴다. 개정이 바뀌면 부르는 쪽이 `key` 로 이 칸을 새로 그려 고른 값을 서버 기본값으로 돌린다.
+ * 금액은 서버가 계산한 선택지 값만 쓴다. 고른 값은 대화 수준(`useProductOffers`)이 카드와 개정마다 갖는다. 카드가 답 아래와 대화 맨 아래
+ * 사이를 옮겨 다시 그려져도 고른 값이 남고, 개정이 바뀌면 서버 기본값으로 돌아간다([rule-69]).
  */
 export function PurchaseApprovalSection({
   approval,
   now,
   changed,
+  pick,
+  onPick,
   onChanged,
 }: {
   approval: PurchaseApproval;
   now: number;
   /** 이 화면에서 본 개정보다 새 개정이다. 주문서나 결제 기본값이 바뀌어 다시 묻는다고 알린다 */
   changed: boolean;
+  /** 이 개정에서 사람이 고른 값이다. 아직 고르지 않았으면 `null` 이고 서버 기본값을 쓴다 */
+  pick: PurchasePick | null;
+  onPick: (next: PurchasePick) => void;
   onChanged: (next: ProductOffer | null) => void;
 }) {
-  const initial = initialPurchaseChoice(approval);
-  const [pointsMode, setPointsMode] = useState(initial.pointsMode);
-  const [cardId, setCardId] = useState(initial.cardId);
+  const { pointsMode, cardId } = pick ?? initialPurchaseChoice(approval);
+  const setPointsMode = (mode: PurchasePointsMode) =>
+    onPick({ pointsMode: mode, cardId });
+  const setCardId = (card: string | null) =>
+    onPick({ pointsMode, cardId: card });
   const [sending, setSending] = useState(false);
   /** 다시 그리기 전에 온 두 번째 누름도 막는다. 같은 개정으로 결정을 두 번 보내지 않는다 */
   const inFlight = useRef(false);

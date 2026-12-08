@@ -20,6 +20,12 @@ const CARDS_MAX = 20;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/** 승인 칸에서 고른 포인트 선택과 카드다. */
+export type PurchasePick = {
+  pointsMode: PurchasePointsMode | null;
+  cardId: string | null;
+};
+
 /** 그 포인트 선택의 금액이다. 서버가 낸 두 선택지에서 찾는다. */
 export function pointChoice(
   approval: PurchaseApproval,
@@ -32,10 +38,9 @@ export function pointChoice(
  * 처음 고른 값이다. 포인트는 서버 기본값을 쓰되 고를 수 없으면 고를 수 있는 다른 선택지를 쓴다.
  * 카드는 서버가 마지막 카드로 확인한 것만 미리 고른다. 확인하지 못했으면 사람이 고른다.
  */
-export function initialPurchaseChoice(approval: PurchaseApproval): {
-  pointsMode: PurchasePointsMode | null;
-  cardId: string | null;
-} {
+export function initialPurchaseChoice(
+  approval: PurchaseApproval,
+): PurchasePick {
   const enabled = approval.pointChoices.filter((choice) => choice.enabled);
   const pointsMode =
     enabled.find((choice) => choice.mode === approval.defaultPointsMode)

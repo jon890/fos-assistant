@@ -99,7 +99,7 @@ async function openWith(
       await new Promise(() => {});
     },
   );
-  const state: State = { offers: [card], decisions: [] };
+  const state: State = { conversationId, offers: [card], decisions: [] };
   await page.route(
     `**/api/chat/conversations/${conversationId}/product-offers`,
     (route) => route.fulfill({ json: state.offers }),
@@ -122,6 +122,7 @@ async function openWith(
 }
 
 type State = {
+  conversationId: string;
   offers: Record<string, unknown>[];
   decisions: Record<string, unknown>[];
 };
@@ -335,4 +336,37 @@ test("결제 단추를 두 번 빨리 눌러도 승인 요청은 한 번만 가�
     "이미 승인한 조건으로 결제를 진행하고 있어요. 결과는 대화로 알려 드릴게요.",
   );
   expect(approvals).toBe(1);
+});
+
+test("카드가 대화 맨 아래에서 띄운 답 아래로 자리를 옮겨 다시 그려져도 같은 개정에서 고른 포인트와 카드가 남는다", async ({
+  page,
+}) => {
+  const state = await openWith(
+    page,
+    { ...offer(approval()), rootExecutionId: 987654321 },
+    () => ({ status: 409, json: { code: "PRODUCT_OFFER_NOT_OPEN", message: "" } }),
+  );
+  const section = page.getByTestId("purchase-approval");
+  await section.getByTestId("purchase-approval-points-NONE").check();
+  await section.getByTestId("purchase-approval-card").selectOption(CARD_A);
+  // 화면에 있는 답이 띄운 카드로 다시 읽히면 카드가 맨 아래에서 그 답 아래로 옮겨 다시 그려진다.
+  const { messages } = (await (
+    await page.request.get(
+      `/api/chat/conversations/${state.conversationId}/messages/page`,
+    )
+  ).json()) as { messages: { role: string; executionId: number | null }[] };
+  const answer = messages.find((message) => message.role === "ASSISTANT")
+    ?.executionId;
+  expect(answer).toBeTruthy();
+  state.offers = [{ ...offer(approval()), rootExecutionId: answer }];
+  await section.getByTestId("purchase-approval-approve").click();
+  await expect.poll(() => state.decisions.length).toBe(1);
+
+  const moved = page.getByTestId("purchase-approval");
+  await expect(moved).toHaveCount(1);
+  await expect(moved.getByTestId("purchase-approval-points-NONE")).toBeChecked();
+  await expect(moved.getByTestId("purchase-approval-card")).toHaveValue(CARD_A);
+  await expect(moved.getByTestId("purchase-approval-approve")).toHaveText(
+    "40,800원 결제",
+  );
 });

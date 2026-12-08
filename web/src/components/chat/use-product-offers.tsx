@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { readProductOffers, type ProductOffer } from "@/lib/product-offer";
+import type { PurchasePick } from "@/lib/purchase-approval";
 import { ProductOfferCard } from "./product-offer-card";
 
 type Loaded = { conversationId: string; offers: ProductOffer[] };
@@ -21,12 +22,21 @@ export function useProductOffers({
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [reloads, setReloads] = useState(0);
+  // 승인 칸에서 고른 값과 처음 본 개정이다. 카드가 답 아래와 맨 아래 사이를 옮겨 다시 그려져도 남게 여기서 갖는다(rule-69).
+  // 고른 값은 그 개정에만 쓴다. 개정이 바뀌면 서버 기본값으로 돌아간다.
+  const [picks, setPicks] = useState<
+    Record<string, PurchasePick & { revision: number }>
+  >({});
+  const [firstRevisions, setFirstRevisions] = useState<Record<string, number>>(
+    {},
+  );
   useEffect(() => {
     if (conversationId === null) return;
     let stale = false;
     void readProductOffers(conversationId).then((result) => {
       if (stale || !result.ok) return;
       setLoaded({ conversationId, offers: result.data });
+      setFirstRevisions((current) => firstSeen(current, result.data));
     });
     return () => {
       stale = true;
@@ -40,6 +50,7 @@ export function useProductOffers({
 
   function changed(next: ProductOffer | null) {
     if (next === null) return setReloads((count) => count + 1);
+    setFirstRevisions((current) => firstSeen(current, [next]));
     setLoaded(
       (current) =>
         current && {
@@ -58,9 +69,30 @@ export function useProductOffers({
     );
   }
 
+  const approvalPick = (offer: ProductOffer) => {
+    const revision = offer.purchaseApproval?.revision ?? 0;
+    const stored = picks[offer.offerId];
+    return {
+      firstRevision: firstRevisions[offer.offerId] ?? revision,
+      pick:
+        stored && stored.revision === revision
+          ? { pointsMode: stored.pointsMode, cardId: stored.cardId }
+          : null,
+      onPick: (next: PurchasePick) =>
+        setPicks((current) => ({
+          ...current,
+          [offer.offerId]: { ...next, revision },
+        })),
+    };
+  };
+
   const card = (offer: ProductOffer) => (
     <div key={offer.offerId} data-product-offer={offer.offerId}>
-      <ProductOfferCard offer={offer} onChanged={changed} />
+      <ProductOfferCard
+        offer={offer}
+        onChanged={changed}
+        approvalPick={approvalPick(offer)}
+      />
     </div>
   );
   const answerOf = (offer: ProductOffer) =>
@@ -102,4 +134,19 @@ export function useProductOffers({
       )
       .join(","),
   };
+}
+
+/** 승인 칸이 처음 보인 개정을 적는다. 그 뒤 더 새 개정이 오면 조건이 바뀌었다고 알린다. 새로 적을 것이 없으면 같은 값을 돌려준다. */
+function firstSeen(
+  current: Record<string, number>,
+  offers: ProductOffer[],
+): Record<string, number> {
+  const fresh = offers.flatMap((offer) =>
+    offer.purchaseApproval && !Object.hasOwn(current, offer.offerId)
+      ? [[offer.offerId, offer.purchaseApproval.revision] as const]
+      : [],
+  );
+  return fresh.length === 0
+    ? current
+    : { ...current, ...Object.fromEntries(fresh) };
 }

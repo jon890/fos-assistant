@@ -20,6 +20,13 @@ import {
 import { ChatCardFrame } from "./chat-card-frame";
 import { PurchaseApprovalSection } from "./purchase-approval-section";
 import { useOfferNow } from "./use-offer-now";
+import type { PurchasePick } from "@/lib/purchase-approval";
+
+export type ApprovalPickProps = {
+  firstRevision: number;
+  pick: PurchasePick | null;
+  onPick: (next: PurchasePick) => void;
+};
 
 const WON = new Intl.NumberFormat("ko-KR");
 const won = (value: number) => `${WON.format(value)}원`;
@@ -32,9 +39,12 @@ const won = (value: number) => `${WON.format(value)}원`;
  */
 export function ProductOfferCard({
   offer,
+  approvalPick,
   onChanged,
 }: {
   offer: ProductOffer;
+  /** 승인 칸의 고른 값과 이 화면이 처음 본 개정이다. 카드가 자리를 옮겨 다시 그려져도 남게 대화 수준이 갖는다 */
+  approvalPick: ApprovalPickProps;
   /** 고르기나 취소가 카드를 바꿨다. 받은 카드로 바꿔 그리고, 고른 결과를 화면에 반영한다 */
   onChanged: (next: ProductOffer | null) => void;
 }) {
@@ -50,11 +60,6 @@ export function ProductOfferCard({
   const open = offer.status === "OPEN" && !expired;
   const groups = mergedGroups(snapshot.sellers);
   const approval = offer.purchaseApproval;
-  /** 이 화면이 처음 본 승인 개정이다. 더 새 개정이 오면 주문서 조건이 바뀌어 다시 묻는 것이다 */
-  const [firstRevision, setFirstRevision] = useState(
-    approval?.revision ?? null,
-  );
-  if (firstRevision === null && approval) setFirstRevision(approval.revision);
 
   async function send(action: () => ReturnType<typeof cancelProductOffer>) {
     if (inFlight.current) return;
@@ -175,7 +180,9 @@ export function ProductOfferCard({
         <PurchaseApprovalSection
           key={approval.revision}
           {...{ approval, now, onChanged }}
-          changed={firstRevision !== null && approval.revision > firstRevision}
+          changed={approval.revision > approvalPick.firstRevision}
+          pick={approvalPick.pick}
+          onPick={approvalPick.onPick}
         />
       ) : null}
       {error ? (
