@@ -188,6 +188,7 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 | [ADR-20261208 / browser-owner](ADR-20261208-browser-owner.md) | 브라우저는 사람 차지와 차례 줄의 쥔 쪽으로 정한 주인 하나만 조작한다 | backend, frontend, hermes | Accepted. 아직 구현하지 않았다. [ADR-20261116 / browser-lock](ADR-20261116-browser-lock.md) 의 쥔 탭, 사람이 쥔 동안의 바로 거절, 10분 풀림, [ADR-20261205 / browser-turn](../../backend/docs/adr/ADR-20261205-browser-turn.md) 의 로그인 5분, "사람은 줄 밖", 승인 실행이 차례를 청하지 않는 것을 개정한다 |
 | [ADR-20261208 / browser-work-tabs](ADR-20261208-browser-work-tabs.md) | 비서 일이 쓰는 탭은 차례 줄이 그 일에 붙여 두었다가 일이 끝나면 닫는다 | backend, hermes | Accepted. 아직 구현하지 않았다. [ADR-20261208 / browser-owner](ADR-20261208-browser-owner.md) 의 차례 줄 위에 선다 |
 | [ADR-20261208 / purchase-approval-boundary](ADR-20261208-purchase-approval-boundary.md) | 쇼핑 구매는 금액 상한 없이 최종 결제 조건 카드에서 한 번 승인하고, 그 카드가 꺼진 동안은 사람이 결제한다 | backend, frontend, hermes | Accepted. [ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md) 의 승인 관련 결정과 흩어진 구매 승인 ADR 넷을 지금 동작 기준으로 모았다 |
+| [ADR-20261209 / browser-service](ADR-20261209-browser-service.md) | 브라우저 조작은 Control Plane 의 판정을 거친 요청만 받는 컨테이너 안 서비스가 한다 | backend, hermes | Accepted. 아직 구현하지 않았다. [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md) 의 Control Plane 이 직접 CDP 를 부르는 것과 도구 정의를 두는 곳, [ADR-20261007 / user-browser](ADR-20261007-user-browser.md) 의 중계가 CDP 를 그대로 넘기는 것, [ADR-20261207 / browser-image-headful](ADR-20261207-browser-image-headful.md) 의 자식 하나가 끝나면 모두 끄는 것을 개정한다 |
 
 ## 보관
 
