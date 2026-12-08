@@ -623,4 +623,39 @@ class BrowserReloginTest {
         verify(saved, never()).record(any(), any(), any(), any());
         assertThat(judgedEntries).isEmpty();
     }
+
+
+    @Test
+    @DisplayName("기억한 간편 로그인이 실패하고 사이트 자체 아이디로 끝나면 사이트 줄의 방식을 사이트 아이디로 바꾼다")
+    void siteValuesDoneReplacesRememberedProvider() {
+        rows.put("naver.com", new ReloginOrder.Row(true, true, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()), null, 0));
+        stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
+        providerReturns(ReloginTry.Result.NEXT, LoginStep.WRONG);
+        fillReturns(LoginStep.DONE);
+
+        Relogin result = relogin.attempt(OWNER, STUCK, 11L);
+
+        assertThat(result.done()).isTrue();
+        verify(saved).setMethod(OWNER, "naver.com", "SITE");
+    }
+
+
+    @Test
+    @DisplayName("줄 없이 메모리에 센 시도는 그 뒤 간편 로그인으로 사이트 줄이 생겨도 1시간 3번 상한에 함께 센다")
+    void unsavedTriesCountAfterRowCreated() {
+        rows.clear();
+        rows.put("google.com", new ReloginOrder.Row(true, true, LoginMethod.site(), null, 0));
+        stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
+        providerReturns(ReloginTry.Result.STOP, LoginStep.SETTLED);
+        relogin.attempt(OWNER, STUCK, 41L);
+        relogin.attempt(OWNER, STUCK, 42L);
+        // 간편 로그인으로 끝나 방식만 있는 사이트 줄이 생겼다
+        rows.put("naver.com", new ReloginOrder.Row(true, false, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()), null, 0));
+
+        relogin.attempt(OWNER, STUCK, 43L);
+        relogin.attempt(OWNER, STUCK, 44L);
+
+        verify(providers, times(3)).attempt(any(), any(), any(), any());
+        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
+    }
 }

@@ -280,6 +280,9 @@ public class BrowserRelogin {
     private Relogin siteValues(LoginEntry entry, String tab, Runnable started) {
         started.run();
         Relogin result = drive(entry, tab, entry.originExecutionId);
+        if (result.done()) {
+            rememberSiteMethod(entry.userId, entry.site);
+        }
         ReloginTry.Result kind = result.done() ? ReloginTry.Result.DONE
             : result.reason() == SavedLoginReason.WRONG_PASSWORD ? ReloginTry.Result.NEXT : ReloginTry.Result.STOP;
         return result.tried(ReloginTry.siteValues(kind));
@@ -333,21 +336,38 @@ public class BrowserRelogin {
     }
 
 
+    /**
+     * 사이트 자체 아이디로 끝났는데 사이트 줄에 다른 방식(간편 로그인)을 기억하고 있으면 사이트 자체 아이디로 바꾼다. 다음 로그인이 실패한 제공자부터 하지 않게
+     * 하고 「저장한 로그인」 목록에도 마지막으로 쓴 방식이 보이게 하려는 것이다. 바꾸지 못해도 로그인 결과는 그대로다.
+     */
+    private void rememberSiteMethod(Long userId, String site) {
+        try {
+            ReloginOrder.Row row = siteRow(userId, site);
+            if (row != null && row.method() != null && row.method().kind() != LoginMethod.Kind.SITE) {
+                savedLogins.setMethod(userId, site, "SITE");
+            }
+        } catch (RuntimeException ex) {
+            log.warn("relogin site method record failed site={} kind={}", site, ex.getClass().getSimpleName());
+        }
+    }
+
+
     /** 그 사이트 줄의 요약이다. 줄이 없으면 null 이다. */
     private ReloginOrder.Row siteRow(Long userId, String site) {
         return savedLogins.rows(userId, List.of(site)).get(LoginSites.key(site));
     }
 
 
-    /** 그 사이트 쪽 최근 1시간의 시도 수다. 줄이 있으면 그 줄의 기록, 없으면 메모리의 표로 센다. */
+    /**
+     * 그 사이트 쪽 최근 1시간의 시도 수다. 줄의 기록과, 줄이 없을 때 메모리의 표에 센 시도를 더한다. 줄 없이 시도하다 간편 로그인으로 끝나 줄이 생겨도 그
+     * 앞 시도가 상한에서 빠지지 않는다.
+     */
     private int siteAttempts(Long userId, String site) {
         ReloginOrder.Row row = siteRow(userId, site);
-        if (row != null) {
-            return row.recentAttempts();
-        }
         Deque<Instant> times = unsavedTries.get(userId + ":" + site);
         Instant since = clock.instant().minus(ORIGIN_MEMORY);
-        return times == null ? 0 : (int)times.stream().filter(at -> at.isAfter(since)).count();
+        int unsaved = times == null ? 0 : (int)times.stream().filter(at -> at.isAfter(since)).count();
+        return (row == null ? 0 : row.recentAttempts()) + unsaved;
     }
 
 
