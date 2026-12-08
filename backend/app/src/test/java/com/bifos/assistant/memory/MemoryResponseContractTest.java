@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
 import com.bifos.assistant.context.application.ContextAssembler;
 import java.util.Set;
 import java.time.Duration;
@@ -61,6 +62,9 @@ class MemoryResponseContractTest {
     private static final String DOCUMENTS = "/api/v1/memory-documents";
 
     @Autowired
+    MemoryExecutionReads executionReads;
+
+    @Autowired
     MemoryService memories;
 
     @Autowired
@@ -104,7 +108,7 @@ class MemoryResponseContractTest {
         var currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenReturn(USER);
         mvc = MockMvcBuilders.standaloneSetup(
-            new MemoryController(memories, context, sources, currentUser, knowledge, provenance, archiving, forgetting, merges),
+            new MemoryController(memories, context, sources, currentUser, knowledge, provenance, archiving, forgetting, merges, executionReads),
             new MemoryDocumentController(memories, currentUser, knowledge, provenance))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();

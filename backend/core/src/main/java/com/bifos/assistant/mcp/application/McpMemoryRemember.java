@@ -14,6 +14,8 @@ import com.bifos.assistant.memory.application.dto.MemoryRememberRequest;
 import com.bifos.assistant.memory.application.dto.MemoryRememberResult;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
+import com.bifos.assistant.memory.profilehold.application.MemoryHeldRevisions;
+import com.bifos.assistant.memory.profilehold.domain.MemoryHeldEditRefused;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +34,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class McpMemoryRemember {
     /** {@code memory_remember} 의 본문 길이 상한이다. */
-    public static final int MEMORY_CONTENT_MAX = 2000;
+    public static final int MEMORY_CONTENT_MAX = MemoryHeldRevisions.MEMORY_CONTENT_MAX;
+    /** 가림이 있는 기억을 고쳐 칸 구절을 다시 붙였을 때 결과 글 끝에 붙이는 줄이다. */
+    static final String HELD_NOTICE = " 칸 구절은 프로필로 옮기는 중이라 그대로 두었다. 바꾸거나 지우려면 user_profile_update 를 쓴다.";
 
     static final int MEMORY_TITLE_MAX = 200;
     /** {@code replaces} 에 줄 수 있는 번호 수의 상한이다. 인자 모양은 {@code McpController} 가 본다. */
@@ -157,21 +161,26 @@ public class McpMemoryRemember {
         }
         // 하루 정리 트리는 그 실행이 아니라 옮기는 제안과 합치는 옛 기억의 출처를 남긴다(설계 「하루 정리(PR2)」 의 쓰기)
         CaptureOrigin source = caller.organizing() ? judge.organizeOriginOf(caller, replaces) : judge.originOf(caller, origin);
-        MemoryRememberResult remembered = memoryCaptures.remember(
-            caller.user(),
-            access,
-            new MemoryRememberRequest(
-                strippedTitle,
-                strippedContent,
-                strippedSummary,
-                collection,
-                memoryId,
-                origin.id(),
-                origin.conversationId(),
-                source.externalRead(),
-                replaces,
-                source.marks()),
-            judge.organizeScopeOf(caller));
+        MemoryRememberResult remembered;
+        try {
+            remembered = memoryCaptures.remember(
+                caller.user(),
+                access,
+                new MemoryRememberRequest(
+                    strippedTitle,
+                    strippedContent,
+                    strippedSummary,
+                    collection,
+                    memoryId,
+                    origin.id(),
+                    origin.conversationId(),
+                    source.externalRead(),
+                    replaces,
+                    source.marks()),
+                judge.organizeScopeOf(caller));
+        } catch (MemoryHeldEditRefused refused) {
+            return heldRefusal(refused);
+        }
         log.info("memory remember userId={} executionId={} outcome={}", caller.user().id(), origin.id(), remembered.outcome());
         return resultOf(remembered);
     }
@@ -184,6 +193,7 @@ public class McpMemoryRemember {
                 "기억했다. 사용자 화면에 「기억했어요」 와 되돌리기가 보인다. 답에서 무엇을 기억했는지 짧게 알린다. 새 기억의 번호는 "
                     + remembered.memoryId() + " 이다." + replacedText(remembered, "대신했다"));
             case UPDATED -> success("기존 기억을 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다.");
+            case UPDATED_HELD -> success("기존 기억을 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다." + HELD_NOTICE);
             case ALREADY_KNOWN -> success("이미 같은 내용을 기억하고 있다. 새로 남기지 않았다." + replacedText(remembered, "대신했다"));
             case SUPERSEDED_BEFORE -> failure(ToolFailureText.askUser(
                 "같은 내용의 기억이 있지만 다른 기억이 대신하고 있어 쓰이지 않는다. 새로 남기지 않았다." + replacedText(remembered, "대신했다")));
@@ -196,6 +206,20 @@ public class McpMemoryRemember {
             case NO_SOURCE -> failure(ToolFailureText.alternative(
                 "정리에서는 새 기억을 만들지 않는다.", "같은 주제의 옛 기억이나 남은 제안 번호를 replaces 에 주어 합치거나 옮긴다"));
             case DAILY_LIMIT -> failure(ToolFailureText.askUser("오늘 정리의 상한에 닿았다. 남은 합치기와 보관은 다음 날 이어서 한다."));
+        };
+    }
+
+
+    /**
+     * 비서가 가림이 있는 기억을 고치지 못한 결과 글이다. 기억과 지식 문서의 고침, 기억 지우기의 일부 지우기가 함께 쓴다
+     * (docs/features/memory/user-profile/design.md 의 「가린 글로 읽기(PR2)」).
+     */
+    static Map<String, Object> heldRefusal(MemoryHeldEditRefused refused) {
+        return switch (refused.reason()) {
+            case STALE -> failure(ToolFailureText.askUser("이 기억은 다시 나누는 중이라 잠시 뒤 고칠 수 있다. 고치지 않았다."));
+            case UNSPLIT -> failure(ToolFailureText.askUser("이 기억은 프로필 칸과 섞여 있어 고칠 수 없다. 사용자에게 기억 화면에서 이 기억을 고쳐 달라고 알린다."));
+            case TOO_LONG -> failure(ToolFailureText.alternative(
+                "프로필로 옮기는 중인 칸 구절을 다시 붙이면 본문이 상한을 넘어 고치지 않았다.", "본문을 " + refused.contentMax() + "자 안으로 줄여 다시 부른다"));
         };
     }
 

@@ -21,6 +21,8 @@ import com.bifos.assistant.memory.presentation.MemoryDtos.UndoForgetByProvenance
 import com.bifos.assistant.memory.presentation.MemoryDtos.MemoryView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.RevisionView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.UpdateMemoryRequest;
+import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
+import com.bifos.assistant.memory.profilehold.domain.MemoryProfileHold;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import jakarta.validation.Valid;
@@ -50,6 +52,7 @@ public class MemoryController {
     private final MemoryArchiving archiving;
     private final MemoryForgetting forgetting;
     private final MemoryMerges merges;
+    private final MemoryExecutionReads executionReads;
 
 
     /**
@@ -60,6 +63,8 @@ public class MemoryController {
      *
      * <p>에이전트가 남긴 항목에는 남긴 에이전트를 함께 보낸다. 사용자가 무엇을 에이전트가 기억했는지 검토하는 데 쓴다.
      * 출처 표시에는 요청자가 열 수 있는 대화의 링크를 단다.
+     *
+     * <p>사용자 프로필로 옮기는 중인 기억에는 가린 칸과 실행에서 통째로 빠지는지를 단다. 빠지는 기억은 조립에도 들지 않아 자리 표시가 붙지 않는다. 본문은 원문이다.
      */
     @GetMapping
     public List<MemoryView> readable() {
@@ -69,6 +74,7 @@ public class MemoryController {
         Map<Long, MemorySource> bySource = sources.of(user, readable);
         Map<Long, List<ProvenanceLink>> byProvenance = provenance.of(user, readable);
         Map<Long, UndoableMerge> byMerge = merges.undoableMergesOf(user, readable);
+        Map<Long, MemoryProfileHold> byHold = executionReads.holdsOf(readable);
         return readable.stream()
             .map(memory -> MemoryView.from(
                 memory,
@@ -76,7 +82,8 @@ public class MemoryController {
                 bySource.get(memory.id()),
                 knowledge.proposalOf(memory),
                 byProvenance.get(memory.id()),
-                byMerge.get(memory.id())))
+                byMerge.get(memory.id()),
+                byHold.get(memory.id())))
             .toList();
     }
 

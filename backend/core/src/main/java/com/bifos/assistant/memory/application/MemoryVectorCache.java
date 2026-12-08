@@ -29,11 +29,11 @@ public class MemoryVectorCache {
     private final Map<Long, Cached> cache = new ConcurrentHashMap<>();
 
 
-    /** 본문이 있는 후보 가운데 지금 글과 모델에 맞는 벡터가 있는 것만 낸다. 주인 key 로 지문을 만들지 못한 후보는 뺀다. */
+    /** 본문이 있는 후보 가운데 지금 글과 모델에 맞는 벡터가 있는 것만 낸다. 주인 key 로 지문을 만들지 못한 후보와 키워드 점수만 쓰는 후보는 뺀다. */
     public Map<Long, float[]> vectorsFor(List<RelevanceCandidate> candidates) {
         Map<Long, byte[]> fingerprints = new HashMap<>();
         for (RelevanceCandidate candidate : candidates) {
-            if (candidate.plainBody() != null) {
+            if (candidate.plainBody() != null && !candidate.keywordOnly()) {
                 String text = EmbeddingText.of(candidate.title(), candidate.plainBody(), properties.maxTextChars());
                 texts.embeddingFingerprint(candidate.scope(), candidate.ownerId(), properties.model(), text)
                     .ifPresent(fingerprint -> fingerprints.put(candidate.memoryId(), fingerprint));

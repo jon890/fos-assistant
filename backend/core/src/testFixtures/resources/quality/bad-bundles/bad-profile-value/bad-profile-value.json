@@ -1,0 +1,1 @@
+{"id":"bad-profile-value","title":"틀린 프로필 값","questions":[{"id":"a","tag":"묻기","setup":{"userProfile":{"values":{"dates":{"birthday":{"month":2,"day":30}}}}},"turns":[{"text":"생일 선물 골라 줘"}],"expect":{"oneQuestion":true}}]}
