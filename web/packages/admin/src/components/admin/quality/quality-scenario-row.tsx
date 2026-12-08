@@ -32,7 +32,7 @@ const STEP_STATUS: Record<
 
 const TRIGGER: Record<ScenarioRun["trigger"], string> = {
   ADMIN: "지금 돌리기",
-  SCHEDULED: "정기",
+  PIPELINE: "배포",
 };
 
 /** 통과하지 못한 까닭이다. 같은 코드도 실패와 실행 오류에서 뜻이 달라 상태와 함께 고른다. */

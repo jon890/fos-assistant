@@ -1961,6 +1961,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 비밀값 저장소를 쓸 수 없거나 암호화 키를 읽지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: PUT /api/v1/ai-subscriptions/{provider}
     delete:
       tags:
@@ -2153,7 +2159,10 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/AdminPlaybookSite' }
         '403':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
   /api/v1/admin/task-knowledge/playbooks/{site}:
     parameters:
     - $ref: '#/components/parameters/PlaybookSiteKey'
@@ -2164,11 +2173,20 @@ paths:
       summary: 공용 파일 원문과 이력을 조회
       responses:
         '200':
-          $ref: '#/components/responses/PlaybookFileResponse'
+          description: 공용 파일 원문과 이전 버전
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPlaybookFile' }
         '403':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
         '404':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
     patch:
       operationId: adminEditPlaybookFile
       tags: [admin]
@@ -2180,15 +2198,30 @@ paths:
             schema: { $ref: '#/components/schemas/EditPlaybookRequest' }
       responses:
         '200':
-          $ref: '#/components/responses/PlaybookFileResponse'
+          description: 공용 파일 원문과 이전 버전
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPlaybookFile' }
         '400':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
         '403':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
         '404':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
         '409':
-          $ref: '#/components/responses/PlaybookConflictResponse'
+          description: 읽은 뒤 버전이 바뀌어 현재 원문과 이력을 돌려준다
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlaybookConflict' }
   /api/v1/admin/task-knowledge/playbooks/{site}/review:
     parameters:
     - $ref: '#/components/parameters/PlaybookSiteKey'
@@ -2205,13 +2238,25 @@ paths:
       responses:
         '204': { description: 정리 후보의 확인을 기록했다 }
         '400':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
         '403':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
         '404':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
         '409':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
   /api/v1/admin/task-knowledge/playbooks/{site}/restore:
     parameters:
     - $ref: '#/components/parameters/PlaybookSiteKey'
@@ -2227,15 +2272,30 @@ paths:
             schema: { $ref: '#/components/schemas/RestorePlaybookRequest' }
       responses:
         '200':
-          $ref: '#/components/responses/PlaybookFileResponse'
+          description: 공용 파일 원문과 이전 버전
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPlaybookFile' }
         '400':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
         '403':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
         '404':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
         '409':
-          $ref: '#/components/responses/PlaybookConflictResponse'
+          description: 읽은 뒤 버전이 바뀌어 현재 원문과 이력을 돌려준다
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlaybookConflict' }
   /api/v1/admin/task-knowledge/proposals:
     get:
       operationId: adminListTaskKnowledgeProposals
@@ -2254,7 +2314,10 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/TaskKnowledgeProposal' }
         '403':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
   /api/v1/admin/task-knowledge/proposals/{id}/accept:
     parameters:
     - $ref: '#/components/parameters/TaskKnowledgeProposalId'
@@ -2271,11 +2334,20 @@ paths:
         '204':
           description: 파일을 저장하거나 막힘을 확인하고 제안을 닫았다
         '400':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
         '403':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
         '404':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
         '409':
           description: 제안이나 파일이 바뀌었다. 파일을 다시 확인해야 하면 현재 원문과 이력을 함께 돌려준다
           content:
@@ -2297,30 +2369,26 @@ paths:
         '204':
           description: 까닭을 남기고 제안을 닫았다
         '400':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
         '403':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
         '404':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
         '409':
-          $ref: '#/components/responses/PlaybookRequestError'
+          description: 공용 파일 또는 제안 요청이 거절됐다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
 components:
-  responses:
-    PlaybookRequestError:
-      description: 공용 파일 요청이 거절됐다
-      content:
-        application/json:
-          schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
-    PlaybookFileResponse:
-      description: 공용 파일 원문과 이전 버전
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/AdminPlaybookFile' }
-    PlaybookConflictResponse:
-      description: 읽은 뒤 버전이 바뀌어 현재 원문과 이력을 돌려준다
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/PlaybookConflict' }
   parameters:
     TaskKnowledgeProposalId:
       name: id
@@ -2434,6 +2502,7 @@ components:
         expectedRevision: { type: integer, minimum: 1 }
     AdminPlaybookFile:
       type: object
+      required: [id, path, content, revision, lastUsedOn, revisions]
       properties:
         id: { type: integer, format: int64 }
         path: { type: string }
@@ -2442,7 +2511,16 @@ components:
         lastUsedOn: { type: string, format: date, nullable: true }
         revisions:
           type: array
-          items: { $ref: 'memory.yaml#/components/schemas/TaskKnowledgeRevision' }
+          items: { $ref: '#/components/schemas/AdminPlaybookRevision' }
+    AdminPlaybookRevision:
+      type: object
+      required: [revision, content, changedAt, changedBy, deployed]
+      properties:
+        revision: { type: integer }
+        content: { type: string }
+        changedAt: { type: string, format: date-time }
+        changedBy: { type: string, nullable: true }
+        deployed: { type: boolean, description: 배포가 원문을 바꾼 줄이면 참이다 }
     EditPlaybookRequest:
       type: object
       required: [expectedRevision, content]
@@ -2457,6 +2535,7 @@ components:
         restoreRevision: { type: integer, minimum: 1 }
     PlaybookConflict:
       type: object
+      required: [code, message]
       properties:
         code: { type: string }
         message: { type: string }
@@ -2485,6 +2564,7 @@ components:
           format: int64
     PurgePreviewItem:
       type: object
+      required: [table, action, rows]
       properties:
         table:
           type: string
@@ -2498,6 +2578,7 @@ components:
           format: int64
     TaskOutcomeReportView:
       type: object
+      required: [weeks, connectors]
       properties:
         weeks:
           type: integer
@@ -2508,6 +2589,7 @@ components:
             $ref: '#/components/schemas/TaskOutcomeConnector'
     TaskOutcomeConnector:
       type: object
+      required: [connector, title, version, pending, weeks]
       properties:
         connector:
           type: string
@@ -2525,6 +2607,9 @@ components:
             $ref: '#/components/schemas/TaskOutcomeWeek'
     TaskOutcomeWeek:
       type: object
+      required:
+        [weekStart, tasks, oneShot, retried, handedOff, failed, abandoned, undecided, oneShotRate,
+         tokensPerTask, playbookVersions, playbookChangeDates]
       properties:
         weekStart:
           type: string
@@ -2568,6 +2653,7 @@ components:
           items: { type: string, format: date }
     BrowserGuideReportView:
       type: object
+      required: [weeks]
       properties:
         weeks:
           type: array
@@ -2576,6 +2662,7 @@ components:
             $ref: '#/components/schemas/BrowserGuideWeek'
     BrowserGuideWeek:
       type: object
+      required: [weekStart, runs, readFirst, undecided, rate, guideChangeDates]
       properties:
         weekStart:
           type: string
@@ -2609,6 +2696,7 @@ components:
           type: string
     AiSubscription:
       type: object
+      required: [provider, name, offered, howTo, notices, credential]
       properties:
         provider:
           type: string
@@ -2630,6 +2718,7 @@ components:
       type: object
       nullable: true
       description: 토큰을 아직 넣지 않았으면 null 이다
+      required: [prefix, savedAt, state]
       properties:
         prefix:
           type: string
@@ -2665,6 +2754,9 @@ components:
       - revision
     SectionView:
       type: object
+      required:
+        [key, title, scopes, warning, body, defaultBody, state, revision, baseDefault,
+         lastSavedByName, lastSavedAt, lastReason, qualityBundles]
       properties:
         key:
           type: string
@@ -2674,26 +2766,33 @@ components:
           type: array
           items:
             type: string
+            enum: [CONVERSATION, SCHEDULED, PROACTIVE]
         warning:
           type: string
+          nullable: true
         body:
           type: string
         defaultBody:
           type: string
         state:
           type: string
+          enum: [DEFAULT, MODIFIED, DEFAULT_CHANGED]
         revision:
           type: integer
           format: int64
         baseDefault:
           type: string
+          nullable: true
         lastSavedByName:
           type: string
+          nullable: true
         lastSavedAt:
           type: string
+          nullable: true
           format: date-time
         lastReason:
           type: string
+          nullable: true
         qualityBundles:
           type: array
           items:
@@ -2704,22 +2803,28 @@ components:
             $ref: '#/components/schemas/VersionView'
     VersionView:
       type: object
+      required: [revision, body, savedByName, savedAt, restoredFrom, reason]
       properties:
         revision:
           type: integer
           format: int64
         body:
           type: string
+          nullable: true
         savedByName:
           type: string
+          nullable: true
         savedAt:
           type: string
+          nullable: true
           format: date-time
         restoredFrom:
           type: integer
+          nullable: true
           format: int64
         reason:
           type: string
+          nullable: true
     AppRequest:
       type: object
       properties:
@@ -2731,6 +2836,7 @@ components:
           type: string
     AppView:
       type: object
+      required: [connectorId, connectorTitle, provider, clientId, appSlug, set, prefix, updatedBy, updatedAt]
       properties:
         connectorId:
           type: string
@@ -2740,25 +2846,32 @@ components:
           type: string
         clientId:
           type: string
+          nullable: true
         appSlug:
           type: string
+          nullable: true
         set:
           type: boolean
         prefix:
           type: string
+          nullable: true
         updatedBy:
           $ref: '#/components/schemas/UpdatedBy'
         updatedAt:
           type: string
+          nullable: true
           format: date-time
     UpdatedBy:
       type: object
+      nullable: true
+      required: [id, name]
       properties:
         id:
           type: integer
           format: int64
         name:
           type: string
+          nullable: true
     HiddenModelEntry:
       type: object
       required: [provider, model]
@@ -2810,6 +2923,9 @@ components:
       - summaryMaxChars
     MemoryContextSettingView:
       type: object
+      required:
+        [summaryMaxChars, maxChars, defaultSummaryMaxChars, defaultMaxChars, summaryMin,
+         summaryCeiling, maxCharsMin, maxCharsMax]
       properties:
         summaryMaxChars:
           type: integer
@@ -2844,6 +2960,7 @@ components:
             type: string
     AdminBlockedSitesView:
       type: object
+      required: [defaults, sites, readable]
       properties:
         defaults:
           type: array
@@ -2862,6 +2979,8 @@ components:
           type: boolean
     AdminAgentControlView:
       type: object
+      required:
+      - enabled
       properties:
         enabled:
           type: boolean
@@ -2887,18 +3006,22 @@ components:
       - collections
     AgentMemoryChangeView:
       type: object
+      required: [collection, changeType, changedByName, changedAt]
       properties:
         collection:
           type: string
         changeType:
           type: string
+          enum: [GRANTED, REVOKED]
         changedByName:
           type: string
+          nullable: true
         changedAt:
           type: string
           format: date-time
     AgentMemoryCollectionView:
       type: object
+      required: [key, displayName, listed, granted, entryCount]
       properties:
         key:
           type: string
@@ -2913,11 +3036,14 @@ components:
           format: int64
     AgentMemorySettingView:
       type: object
+      required: [countedFor, ownerName, collections, changes]
       properties:
         countedFor:
           type: string
+          enum: [OWNER, GROUP]
         ownerName:
           type: string
+          nullable: true
         collections:
           type: array
           items:
@@ -2949,6 +3075,7 @@ components:
           type: string
     VapidChangedView:
       type: object
+      required: [storeAvailable, vapid, releasedUsers]
       properties:
         storeAvailable:
           type: boolean
@@ -2959,23 +3086,28 @@ components:
           format: int32
     VapidView:
       type: object
+      required: [set, publicKey, subject, updatedBy, updatedAt, deviceCount]
       properties:
         set:
           type: boolean
         publicKey:
           type: string
+          nullable: true
         subject:
           type: string
+          nullable: true
         updatedBy:
           $ref: '#/components/schemas/UpdatedBy'
         updatedAt:
           type: string
+          nullable: true
           format: date-time
         deviceCount:
           type: integer
           format: int32
     RegeneratedSigningView:
       type: object
+      required: [signing, rewrite]
       properties:
         signing:
           $ref: '#/components/schemas/SigningView'
@@ -2983,6 +3115,7 @@ components:
           $ref: '#/components/schemas/RewriteView'
     RewriteView:
       type: object
+      required: [total, failed]
       properties:
         total:
           type: integer
@@ -2992,6 +3125,7 @@ components:
           format: int32
     SigningView:
       type: object
+      required: [storeAvailable, set, updatedBy, updatedAt, passageConfigured, connectionCount]
       properties:
         storeAvailable:
           type: boolean
@@ -3001,6 +3135,7 @@ components:
           $ref: '#/components/schemas/UpdatedBy'
         updatedAt:
           type: string
+          nullable: true
           format: date-time
         passageConfigured:
           type: boolean
@@ -3009,23 +3144,28 @@ components:
           format: int32
     BrowserGatewayView:
       type: object
+      required: [set, prefix, updatedBy, updatedAt, gatewayUrlConfigured, bindingCount]
       properties:
         set:
           type: boolean
         prefix:
           type: string
+          nullable: true
         updatedBy:
           $ref: '#/components/schemas/UpdatedBy'
         updatedAt:
           type: string
+          nullable: true
           format: date-time
         gatewayUrlConfigured:
           type: boolean
         bindingCount:
           type: integer
+          nullable: true
           format: int32
     RegeneratedView:
       type: object
+      required: [storeAvailable, browserGateway, reinstall]
       properties:
         storeAvailable:
           type: boolean
@@ -3035,6 +3175,7 @@ components:
           $ref: '#/components/schemas/ReinstallView'
     ReinstallView:
       type: object
+      required: [total, restartPending, failed, catalogUnavailable]
       properties:
         total:
           type: integer
@@ -3058,7 +3199,12 @@ components:
       - scenario
     ScenarioRunView:
       type: object
+      required:
+        [modelCallCount, modelCallsComplete, publicId, scenarioId, version, title, trigger, status,
+         startedAt, finishedAt, elapsedMs, interrupted, steps]
       properties:
+        modelCallCount: { type: integer, format: int32 }
+        modelCallsComplete: { type: boolean, nullable: true }
         publicId:
           type: string
           format: uuid
@@ -3070,17 +3216,20 @@ components:
         title:
           type: string
         trigger:
-          type: string
+          $ref: '#/components/schemas/QualityRunTrigger'
         status:
           type: string
+          enum: [RUNNING, PASSED, FAILED]
         startedAt:
           type: string
           format: date-time
         finishedAt:
           type: string
+          nullable: true
           format: date-time
         elapsedMs:
           type: integer
+          nullable: true
           format: int64
         interrupted:
           type: boolean
@@ -3090,16 +3239,20 @@ components:
             $ref: '#/components/schemas/StepView'
     StepView:
       type: object
+      required: [id, action, status, reason, expected, observed, startedAt, finishedAt, conversationPublicId]
       properties:
         id:
           type: string
         action:
           type: string
           description: 단계의 행동이다. send 는 말 보내기, press 는 카드 누르기, brief 는 가상 소식으로 아침 브리핑을 한 번 발화하기, task 는 평가 사용자의 예약 작업 하나를 한 번 발화하기다
+          enum: [send, press, brief, task]
         status:
           type: string
+          enum: [NOT_RUN, RUNNING, PASSED, FAILED, TIMED_OUT, ERROR, INTERRUPTED]
         reason:
           type: string
+          nullable: true
         expected:
           type: array
           items:
@@ -3110,9 +3263,11 @@ components:
             type: string
         startedAt:
           type: string
+          nullable: true
           format: date-time
         finishedAt:
           type: string
+          nullable: true
           format: date-time
         conversationPublicId:
           type: string
@@ -3129,11 +3284,13 @@ components:
       - hermesProfile
     EvaluationUserView:
       type: object
+      required: [ready, hermesProfile, missing]
       properties:
         ready:
           type: boolean
         hermesProfile:
           type: string
+          nullable: true
         missing:
           type: array
           items:
@@ -3155,17 +3312,15 @@ components:
           items:
             type: string
         tier:
-          type: string
-          enum:
-          - INSTANT
-          - MEDIUM
-          - HIGH
-          - EXTRA_HIGH
-          - PRO
+          $ref: common.yaml#/components/schemas/ModelTier
         model:
           $ref: '#/components/schemas/EvalModelPin'
     AnswerSummary:
       type: object
+      nullable: true
+      required:
+        [sourcePassed, sourceTotal, openLinks, checkedLinks, unknownLinks, datePassed,
+         formatViolations, formatChecked, sourceLinks, reasons]
       properties:
         sourcePassed:
           type: integer
@@ -3199,12 +3354,14 @@ components:
             type: string
     BundleView:
       type: object
+      required: [id, status, passed, ran, skipped, errors, answer]
       properties:
         id:
           type: string
         status:
           type: string
           nullable: true
+          enum: [PASSED, FAILED, PENDING_COMPARE, EXTERNAL, null]
         passed:
           type: integer
           format: int32
@@ -3221,14 +3378,19 @@ components:
           $ref: '#/components/schemas/AnswerSummary'
     EvalView:
       type: object
+      required:
+        [modelCallsComplete, publicId, trigger, status, tier, startedAt, finishedAt, elapsedMs,
+         itemCount, modelCallCount, cleaned, bundles, items, environmentError, model]
       properties:
+        modelCallsComplete: { type: boolean, nullable: true }
         publicId:
           type: string
           format: uuid
         trigger:
-          type: string
+          $ref: '#/components/schemas/QualityRunTrigger'
         status:
           type: string
+          enum: [RUNNING, PASSED, FAILED]
         tier:
           type: string
           nullable: true
@@ -3237,9 +3399,11 @@ components:
           format: date-time
         finishedAt:
           type: string
+          nullable: true
           format: date-time
         elapsedMs:
           type: integer
+          nullable: true
           format: int64
         itemCount:
           type: integer
@@ -3263,6 +3427,8 @@ components:
           $ref: '#/components/schemas/PinnedModel'
     PinnedModel:
       type: object
+      nullable: true
+      required: [provider, model, reasoningEffort]
       properties:
         provider:
           type: string
@@ -3271,16 +3437,23 @@ components:
         reasoningEffort:
           type: string
           nullable: true
+    QualityRunTrigger:
+      type: string
+      enum: [PIPELINE, ADMIN]
     DeployCheckView:
       type: object
+      required:
+        [publicId, trigger, status, startedAt, finishedAt, elapsedMs, itemCount, modelCallCount,
+         results, environmentError]
       properties:
         publicId:
           type: string
           format: uuid
         trigger:
-          type: string
+          $ref: '#/components/schemas/QualityRunTrigger'
         status:
           type: string
+          enum: [RUNNING, PASSED, FAILED]
         startedAt:
           type: string
           format: date-time
@@ -3306,11 +3479,13 @@ components:
           type: boolean
     FeatureResultView:
       type: object
+      required: [feature, status, reasonCode, elapsedMs, conversationPublicId, executionIds]
       properties:
         feature:
           type: string
         status:
           type: string
+          enum: [PASSED, FAILED, TIMED_OUT]
         reasonCode:
           type: string
           nullable: true
@@ -3348,6 +3523,9 @@ components:
       - hermesProfile
     PersonView:
       type: object
+      required:
+        [id, email, displayName, hermesProfile, enabled, joined, lastLoginAt, lastConversationAt,
+         purgeScheduledAt, evaluation]
       properties:
         id:
           type: integer
@@ -3364,12 +3542,15 @@ components:
           type: boolean
         lastLoginAt:
           type: string
+          nullable: true
           format: date-time
         lastConversationAt:
           type: string
+          nullable: true
           format: date-time
         purgeScheduledAt:
           type: string
+          nullable: true
           format: date-time
         evaluation:
           type: boolean
@@ -3390,6 +3571,7 @@ components:
       enum: [REFRESHED, REUSED, FAILED]
     AdminBrowserView:
       type: object
+      required: [id, userId, userName, status, lastError, startedAt, lastActiveAt]
       properties:
         id:
           type: integer
@@ -3399,15 +3581,20 @@ components:
           format: int64
         userName:
           type: string
+          nullable: true
         status:
           type: string
+          enum: [STARTING, RUNNING, STOPPING, STOPPED, FAILED]
         lastError:
           type: string
+          nullable: true
         startedAt:
           type: string
+          nullable: true
           format: date-time
         lastActiveAt:
           type: string
+          nullable: true
           format: date-time
     CreateAgentRequest:
       type: object
@@ -3452,6 +3639,9 @@ components:
       - visibility
     AdminAgentView:
       type: object
+      required:
+        [id, code, name, hermesProfile, apiBaseUrl, costMode, credentialScope, visibility,
+         ownerUserId, enabled, description, icon, color, runtime, connectorRemoved, primary]
       properties:
         id:
           type: integer
@@ -3470,8 +3660,10 @@ components:
           type: string
         visibility:
           type: string
+          enum: [PRIVATE, GROUP]
         ownerUserId:
           type: integer
+          nullable: true
           format: int64
         enabled:
           type: boolean
@@ -3514,6 +3706,7 @@ components:
       - profileName
     IssuedTokenResponse:
       type: object
+      required: [id, profileName, label, createdAt, token]
       properties:
         id:
           type: integer
@@ -3555,12 +3748,14 @@ components:
       - visibility
     MySkillUsageView:
       type: object
+      required: [agentCode, agentName, skillName, count, lastInvokedAt, lastConversationId]
       properties:
         agentCode:
           type: string
           nullable: true
         agentName:
           type: string
+          nullable: true
         skillName:
           type: string
         count:
@@ -3575,6 +3770,10 @@ components:
           format: uuid
     MonthlyCostView:
       type: object
+      required:
+        [month, currency, estimatedCostMicros, pricedExecutions, unpricedExecutions, actualCostMicros,
+         subscriptionExecutions, pricedSubagents, pendingSubagents, unconfirmedSubagents,
+         unpricedSubagents, observationIncompleteExecutions, totalExecutions]
       properties:
         month:
           type: string
@@ -3626,6 +3825,12 @@ components:
           format: int64
     ExecutionView:
       type: object
+      required:
+        [id, conversationId, agentCode, agentName, provider, providerLabel, model, reasoningEffort,
+         costMode, status, errorCode, inputTokens, cachedInputTokens, outputTokens, totalTokens,
+         latencyMs, contextChars, contextOmittedItems, runtimeFingerprint, instructionsHash,
+         estimatedCostMicros, actualCostMicros, costCurrency, pricingVersion, startedAt, hasChildren,
+         retryOfExecutionId, skillNames]
       properties:
         id:
           type: integer
@@ -3659,6 +3864,7 @@ components:
           type: string
         errorCode:
           type: string
+          nullable: true
         inputTokens:
           type: integer
           nullable: true
@@ -3677,6 +3883,7 @@ components:
           format: int64
         latencyMs:
           type: integer
+          nullable: true
           format: int64
         contextChars:
           type: integer
@@ -3721,6 +3928,7 @@ components:
             type: string
     ContextSourceRef:
       type: object
+      required: [source, ref, bodyMode, freshness, selector, selectionRank, keywordScore, semanticScore, selectionScore]
       properties:
         source:
           type: string
@@ -3751,6 +3959,7 @@ components:
           format: double
     ExecutionEventView:
       type: object
+      required: [sequence, eventType, toolName, subagentName, hermesSessionId, durationMs, failed, detail, model, inputTokens, outputTokens, occurredAt, subagentUsageStatus, connector, delegatedAgentName, errorType, errorSummary, toolCallId, calledToolName, blocked]
       properties:
         sequence:
           type: integer
@@ -3759,15 +3968,20 @@ components:
           type: string
         toolName:
           type: string
+          nullable: true
         subagentName:
           type: string
+          nullable: true
         hermesSessionId:
           type: string
+          nullable: true
         durationMs:
           type: integer
+          nullable: true
           format: int64
         failed:
           type: boolean
+          nullable: true
         detail:
           type: string
           nullable: true
@@ -3787,10 +4001,13 @@ components:
           format: date-time
         subagentUsageStatus:
           type: string
+          nullable: true
+          enum: [WAITING, RECORDED, UNCONFIRMED, null]
         connector:
           $ref: common.yaml#/components/schemas/ConnectorToolName
         delegatedAgentName:
           type: string
+          nullable: true
         errorType:
           type: string
           nullable: true
@@ -3799,12 +4016,15 @@ components:
           nullable: true
         toolCallId:
           type: string
+          nullable: true
         calledToolName:
           type: string
+          nullable: true
         blocked:
           type: boolean
     ExecutionNode:
       type: object
+      required: [truncated, executionId, agentCode, agentName, status, provider, providerLabel, model, reasoningEffort, reasoningEffortSource, modelTier, inputTokens, cachedInputTokens, outputTokens, totalTokens, estimatedCostMicros, latencyMs, requestReceivedAt, submittedAt, firstDeltaAt, startedAt, finishedAt, contextSources, events, children, delegated]
       properties:
         truncated:
           type: boolean
@@ -3813,55 +4033,72 @@ components:
           format: int64
         agentCode:
           type: string
+          nullable: true
         agentName:
           type: string
+          nullable: true
         status:
           type: string
         provider:
           type: string
+          nullable: true
         providerLabel:
           type: string
           nullable: true
         model:
           type: string
+          nullable: true
         reasoningEffort:
           type: string
+          nullable: true
         reasoningEffortSource:
           type: string
+          nullable: true
         modelTier:
           type: string
+          nullable: true
         inputTokens:
           type: integer
+          nullable: true
           format: int64
         cachedInputTokens:
           type: integer
+          nullable: true
           format: int64
         outputTokens:
           type: integer
+          nullable: true
           format: int64
         totalTokens:
           type: integer
+          nullable: true
           format: int64
         estimatedCostMicros:
           type: integer
+          nullable: true
           format: int64
         latencyMs:
           type: integer
+          nullable: true
           format: int64
         requestReceivedAt:
           type: string
+          nullable: true
           format: date-time
         submittedAt:
           type: string
+          nullable: true
           format: date-time
         firstDeltaAt:
           type: string
+          nullable: true
           format: date-time
         startedAt:
           type: string
           format: date-time
         finishedAt:
           type: string
+          nullable: true
           format: date-time
         contextSources:
           type: array
@@ -3880,6 +4117,7 @@ components:
           type: boolean
     ExecutionTree:
       type: object
+      required: [root, truncated]
       properties:
         root:
           $ref: '#/components/schemas/ExecutionNode'
@@ -3887,6 +4125,7 @@ components:
           type: boolean
     ExecutionPageView:
       type: object
+      required: [items, nextCursor]
       properties:
         items:
           type: array
@@ -3898,6 +4137,9 @@ components:
           description: 다음 페이지가 없으면 null 이다
     BreakdownRow:
       type: object
+      required:
+        [key, label, detail, executions, subagents, estimatedCostMicros, actualCostMicros,
+         inputTokens, outputTokens, avgContextChars, firstSeenAt, lastSeenAt]
       properties:
         key:
           type: string
@@ -3914,15 +4156,19 @@ components:
           format: int64
         estimatedCostMicros:
           type: integer
+          nullable: true
           format: int64
         actualCostMicros:
           type: integer
+          nullable: true
           format: int64
         inputTokens:
           type: integer
+          nullable: true
           format: int64
         outputTokens:
           type: integer
+          nullable: true
           format: int64
         avgContextChars:
           type: integer
@@ -3936,6 +4182,7 @@ components:
           format: date-time
     BreakdownView:
       type: object
+      required: [axis, month, currency, rows]
       properties:
         axis:
           type: string
@@ -3949,6 +4196,7 @@ components:
             $ref: '#/components/schemas/BreakdownRow'
     AdminSpaceView:
       type: object
+      required: [kind, id, name, bytes, entries, partial]
       properties:
         kind:
           type: string
@@ -3968,6 +4216,7 @@ components:
           type: boolean
     AdminUsageView:
       type: object
+      required: [available, spaces]
       properties:
         available:
           type: boolean
@@ -3977,6 +4226,7 @@ components:
             $ref: '#/components/schemas/AdminSpaceView'
     LatencyRowView:
       type: object
+      required: [date, modelTier, turns, firstResponse, toSubmit, toFirstDelta]
       properties:
         date:
           type: string
@@ -3995,18 +4245,22 @@ components:
           $ref: '#/components/schemas/LatencyStatView'
     LatencyStatView:
       type: object
+      required: [count, p50Ms, p90Ms]
       properties:
         count:
           type: integer
           format: int64
         p50Ms:
           type: integer
+          nullable: true
           format: int64
         p90Ms:
           type: integer
+          nullable: true
           format: int64
     LatencySummaryView:
       type: object
+      required: [days, rows]
       properties:
         days:
           type: integer
@@ -4017,6 +4271,9 @@ components:
             $ref: '#/components/schemas/LatencyRowView'
     EvalResponseTimeRow:
       type: object
+      required:
+        [publicId, startedAt, tier, model, firstDisplayMedianMs, firstAnswerMedianMs,
+         completedMedianMs, measuredItems]
       properties:
         publicId:
           type: string
@@ -4050,6 +4307,7 @@ components:
       enum: [DELEGATED, BROWSER, TOOL, CHAT]
     ResponseTimeView:
       type: object
+      required: [tier, tiers, kinds]
       properties:
         tier:
           type: string
@@ -4064,6 +4322,7 @@ components:
             $ref: '#/components/schemas/ResponseTimeKindView'
     ResponseTimeTierView:
       type: object
+      required: [tier, label]
       properties:
         tier:
           type: string
@@ -4071,6 +4330,7 @@ components:
           type: string
     ResponseTimeKindView:
       type: object
+      required: [kind, awaitingResults, bundles, nextBefore]
       properties:
         kind:
           $ref: '#/components/schemas/ResponseTimeKind'
@@ -4087,6 +4347,9 @@ components:
           nullable: true
     ResponseTimeBundleView:
       type: object
+      required:
+        [number, count, firstDate, lastDate, failed, cancelled, firstDisplay, firstAnswer, completed,
+         prepMedianMs, waitCount, waitMedianMs, roundTrips]
       properties:
         number:
           type: integer
@@ -4129,6 +4392,7 @@ components:
           $ref: '#/components/schemas/ResponseTimeRoundTripView'
     ResponseTimeMetricView:
       type: object
+      required: [medianMs, p90Ms, count]
       properties:
         medianMs:
           type: integer
@@ -4143,6 +4407,7 @@ components:
           format: int32
     ResponseTimeRoundTripView:
       type: object
+      required: [perRunMedian, durationMedianMs, cacheReadRatio, missingRuns, cacheUnknownCalls]
       properties:
         perRunMedian:
           type: integer
@@ -4164,13 +4429,16 @@ components:
           format: int32
     CatalogToolsetView:
       type: object
+      required: [name, label, description, hidden, enabledAgents]
       properties:
         name:
           type: string
         label:
           type: string
+          nullable: true
         description:
           type: string
+          nullable: true
         hidden:
           type: boolean
         enabledAgents:
@@ -4179,6 +4447,7 @@ components:
             $ref: '#/components/schemas/EnabledToolsetAgentView'
     EnabledToolsetAgentView:
       type: object
+      required: [code, name]
       properties:
         code:
           type: string
@@ -4186,6 +4455,7 @@ components:
           type: string
     PreviewView:
       type: object
+      required: [text, chars]
       properties:
         text:
           type: string
@@ -4194,6 +4464,7 @@ components:
           format: int32
     OverviewView:
       type: object
+      required: [storeAvailable, browserGateway, vapid]
       properties:
         storeAvailable:
           type: boolean
@@ -4203,6 +4474,7 @@ components:
           $ref: '#/components/schemas/VapidView'
     AppsView:
       type: object
+      required: [storeAvailable, apps]
       properties:
         storeAvailable:
           type: boolean
@@ -4212,6 +4484,7 @@ components:
             $ref: '#/components/schemas/AppView'
     ScenarioDefinitionView:
       type: object
+      required: [id, title, version, stepCount, stable]
       properties:
         id:
           type: string
@@ -4227,6 +4500,7 @@ components:
           type: boolean
     ScenarioPage:
       type: object
+      required: [items, nextCursor]
       properties:
         items:
           type: array
@@ -4237,6 +4511,7 @@ components:
           nullable: true
     EvalPage:
       type: object
+      required: [items, nextCursor]
       properties:
         items:
           type: array
@@ -4247,6 +4522,7 @@ components:
           nullable: true
     EvalBundleView:
       type: object
+      required: [id, title, questionCount, timeoutMinutes]
       properties:
         id:
           type: string
@@ -4260,19 +4536,23 @@ components:
           format: int32
     EvalMessageView:
       type: object
+      required: [role, content, executionId, createdAt]
       properties:
         role:
           type: string
         content:
           type: string
+          nullable: true
         executionId:
           type: integer
+          nullable: true
           format: int64
         createdAt:
           type: string
           format: date-time
     DeployCheckPage:
       type: object
+      required: [items, nextCursor]
       properties:
         items:
           type: array
@@ -4283,6 +4563,7 @@ components:
           nullable: true
     PurgePreview:
       type: object
+      required: [personId, items]
       properties:
         personId:
           type: integer
@@ -4294,6 +4575,7 @@ components:
     EvaluationView:
       type: object
       nullable: true
+      required: [executions, actualCostMicros, incomplete]
       properties:
         executions:
           type: integer
@@ -4305,6 +4587,9 @@ components:
           type: boolean
     MonthlyView:
       type: object
+      required:
+        [month, currency, totalExecutions, subscriptionExecutions, actualCostMicros, incomplete,
+         evaluation]
       properties:
         month:
           type: string
@@ -4325,6 +4610,7 @@ components:
           $ref: '#/components/schemas/EvaluationView'
     FailureLineView:
       type: object
+      required: [id, userName, agentName, startedAt, errorCode, mine]
       properties:
         id:
           type: integer
@@ -4333,15 +4619,18 @@ components:
           type: string
         agentName:
           type: string
+          nullable: true
         startedAt:
           type: string
           format: date-time
         errorCode:
           type: string
+          nullable: true
         mine:
           type: boolean
     FailuresView:
       type: object
+      required: [since, total, recent]
       properties:
         since:
           type: string
@@ -4363,15 +4652,7 @@ components:
           items:
             $ref: common.yaml#/components/schemas/Tier
         groupDefaultTier:
-          type: string
-          nullable: true
-          enum:
-          - INSTANT
-          - MEDIUM
-          - HIGH
-          - EXTRA_HIGH
-          - PRO
-          - null
+          $ref: common.yaml#/components/schemas/NullableModelTier
         sharedName:
           type: string
           nullable: true
@@ -4485,6 +4766,9 @@ components:
       enum: [SUPPORTED, UNSUPPORTED, UNKNOWN]
     AdminConnectionView:
       type: object
+      required:
+        [connectorId, userId, displayName, agentCode, status, restartRequired, restartRequiredSince,
+         undeclaredTools, applyFailed, waitingSince, recheckable]
       properties:
         connectorId:
           type: string
@@ -4493,14 +4777,17 @@ components:
           format: int64
         displayName:
           type: string
+          nullable: true
         agentCode:
           type: string
         status:
           type: string
+          enum: [PENDING, READY]
         restartRequired:
           type: boolean
         restartRequiredSince:
           type: string
+          nullable: true
           format: date-time
         undeclaredTools:
           type: integer
@@ -4515,6 +4802,9 @@ components:
           type: boolean
     MetricRow:
       type: object
+      required:
+        [trigger, shown, hidden, snoozed, acted, nowShown, nowHiddenWithoutAction, staleShown,
+         medianSecondsToFirstAction]
       properties:
         trigger:
           type: string
@@ -4541,9 +4831,11 @@ components:
           format: int64
         medianSecondsToFirstAction:
           type: integer
+          nullable: true
           format: int64
     MetricsResponse:
       type: object
+      required: [days, rows]
       properties:
         days:
           type: integer
@@ -4554,12 +4846,14 @@ components:
             $ref: '#/components/schemas/MetricRow'
     TokenResponse:
       type: object
+      required: [id, profileName, label, createdAt, lastUsedAt, revokedAt]
       properties:
         id:
           type: integer
           format: int64
         profileName:
           type: string
+          nullable: true
         label:
           type: string
         createdAt:
@@ -4567,7 +4861,9 @@ components:
           format: date-time
         lastUsedAt:
           type: string
+          nullable: true
           format: date-time
         revokedAt:
           type: string
+          nullable: true
           format: date-time

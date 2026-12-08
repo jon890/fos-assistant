@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 import { errorResponse } from "@/lib/api-response";
 
@@ -19,8 +19,8 @@ export async function PATCH(
   }
   const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;
-  const result = await callControlPlane(`/api/v1/admin/agents/${code}`, {
-    method: "PATCH",
+  const result = await callContract("patch", "/api/v1/admin/agents/{code}", {
+    params: { code },
     body: parsed.body,
   });
   if (!result.ok) {

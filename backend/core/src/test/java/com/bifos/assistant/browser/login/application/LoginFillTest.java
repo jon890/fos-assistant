@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -28,6 +29,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,6 +66,17 @@ class LoginFillTest {
     /** 가짜 화면의 주소다. */
     private String url = LOGIN;
     private LoginFill fill;
+    /** 끼워진 화면들이다. 비었으면 최상위 문서뿐이다. 첫 화면의 부모는 최상위(F1)다. */
+    private List<Inner> inners = List.of();
+    /** 끼워진 화면 문서가 초점을 쥐었는가. */
+    private boolean innerFocused = true;
+    private final Set<String> blockedHosts = new HashSet<>();
+    private static final double INNER_ORIGIN = 2002;
+
+
+    /** 가짜 끼워진 화면이다. {@code parent} 는 부모 frame 번호다. */
+    private record Inner(String id, String parent, String url, boolean shown, List<LoginScreenDigest.Element> elements) {
+    }
 
 
     private static LoginScreenDigest.Element input(int n, String type, String label) {
@@ -83,7 +96,7 @@ class LoginFillTest {
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
-        when(sites.loginForUser(anyLong())).thenReturn(url -> false);
+        when(sites.loginForUser(anyLong())).thenReturn(address -> blockedHosts.stream().anyMatch(address::contains));
         when(sites.forUser(anyLong())).thenReturn(url -> false);
         BrowserHumanHold humans = mock(BrowserHumanHold.class);
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, humans, new BrowserLoginHold(), sites, new BrowserUsage(),
@@ -97,9 +110,41 @@ class LoginFillTest {
     }
 
 
+    private Map<String, Object> tree(String id, String frameUrl) {
+        List<Map<String, Object>> children = inners.stream().filter(inner -> inner.parent().equals(id)).map(inner -> tree(inner.id(), inner.url()))
+            .toList();
+        return Map.of("frame", Map.of("id", id, "url", frameUrl), "childFrames", children);
+    }
+
+
+    /** 끼워진 화면의 프레임 트리, 실행 공간, 틀 요소에 답한다. 실행 공간 번호는 최상위가 7, 끼워진 화면이 그 차례 + 20 이다. */
+    private boolean answerFrames(FakeCdp.Sent last) {
+        Map<String, Object> params = last.params();
+        Object reply = switch (last.method()) {
+            case "Page.getFrameTree" -> Map.of("frameTree", tree("F1", url));
+            case "Page.createIsolatedWorld" -> Map.of("executionContextId", "F1".equals(params.get("frameId")) ? 7
+                : 20 + inners.indexOf(inners.stream().filter(inner -> inner.id().equals(params.get("frameId"))).findFirst().orElseThrow()));
+            case "DOM.getFrameOwner" -> Map.of("backendNodeId", 100 + inners.indexOf(inners.stream()
+                .filter(inner -> inner.id().equals(params.get("frameId"))).findFirst().orElseThrow()));
+            case "DOM.resolveNode" -> Map.of("object", Map.of("objectId", String.valueOf(params.get("backendNodeId"))));
+            case "DOM.getBoxModel" -> Map.of("model", Map.of("content", List.of(100, 200, 300, 200, 300, 400, 100, 400)));
+            case "Runtime.callFunctionOn" -> Map.of("result", Map.of("value", String.valueOf(params.get("functionDeclaration")).contains("elementFromPoint")
+                || inners.get(Integer.parseInt(String.valueOf(params.get("objectId"))) - 100).shown()));
+            default -> null;
+        };
+        if (reply != null) {
+            cdp.responses.put(last.method(), JSON.writeValueAsString(reply));
+        }
+        return reply != null;
+    }
+
+
     /** 화면 요약, 요소 찾기, 초점, 판정 식에 지금 요소로 답한다. */
     private void answer() {
         FakeCdp.Sent last = cdp.sent.getLast();
+        if (!inners.isEmpty() && answerFrames(last)) {
+            return;
+        }
         if (last.method().equals("Input.insertText")) {
             typed.add(String.valueOf(last.params().get("text")));
         }
@@ -112,10 +157,14 @@ class LoginFillTest {
         String expression = String.valueOf(last.params().get("expression")).strip();
         String command = expression.substring(expression.lastIndexOf("})(") + 3, expression.length() - 1);
         Map<?, ?> parsed = "null".equals(command) ? Map.of() : JSON.readValue(command, HashMap.class);
+        int context = ((Number)last.params().getOrDefault("contextId", 7)).intValue();
+        Inner inner = context >= 20 ? inners.get(context - 20) : null;
+        List<LoginScreenDigest.Element> elements = inner == null ? this.elements : inner.elements();
         Map<String, Object> state = new LinkedHashMap<>();
-        state.put("top", true);
-        state.put("timeOrigin", ORIGIN);
-        state.put("url", url);
+        state.put("top", inner == null);
+        state.put("timeOrigin", inner == null ? ORIGIN : INNER_ORIGIN);
+        state.put("url", inner == null ? url : inner.url());
+        state.put("focused", inner == null || innerFocused);
         state.put("ok", true);
         state.put("x", 10);
         state.put("y", 20);
@@ -138,9 +187,16 @@ class LoginFillTest {
     }
 
 
-    /** 지금 요소의 화면에 그 판단을 보인 진행 기록이다. */
+    /** 지금 요소의 화면에 그 판단을 보인 진행 기록이다. 끼워진 화면이 있으면 그 화면 요소를 화면 번호와 함께 더한다. */
     private LoginEntry shown(String answer) {
-        LoginScreenDigest digest = new LoginScreenDigest(url, "", ORIGIN, List.of(), elements, List.of());
+        List<LoginScreenDigest.Element> all = new ArrayList<>(elements);
+        List<LoginScreenDigest.Inner> innerDocs = new ArrayList<>();
+        for (int i = 0; i < inners.size(); i++) {
+            int index = i + 1;
+            innerDocs.add(new LoginScreenDigest.Inner(index, inners.get(i).id(), inners.get(i).url(), INNER_ORIGIN));
+            inners.get(i).elements().forEach(element -> all.add(element.in(index)));
+        }
+        LoginScreenDigest digest = new LoginScreenDigest(url, "", ORIGIN, List.of(), all, List.of(), innerDocs);
         LoginEntry entry = new LoginEntry(OWNER, Instant.now());
         entry.site = "example.com";
         entry.tab = new LoginTab("LOGIN1", "accounts.example.com", null);
@@ -378,6 +434,124 @@ class LoginFillTest {
 
             assertThat(fill.fill(entry, values()).orElseThrow().submitted()).as(other).isFalse();
         }
+        assertThat(typed).isEmpty();
+    }
+
+
+    private static final String FRAME_ANSWER = "{\"login\": true, \"stage\": \"credentials\", \"username\": 1000000, \"password\": 1000001, "
+        + "\"submit\": 1000002}";
+
+
+    private static List<LoginScreenDigest.Element> frameForm() {
+        return List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "계속", 0));
+    }
+
+
+    @Test
+    @DisplayName("최상위와 같은 등록 도메인의 끼워진 화면 칸에는 그 화면의 실행 공간에서 초점을 주고 넣으며, 제출 단추는 틀 위치를 더한 좌표로 누른다")
+    void fillsSameSiteFrame() {
+        inners = List.of(new Inner("F2", "F1", "https://idmsa.example.com/signin", true, frameForm()));
+        LoginEntry entry = shown(FRAME_ANSWER);
+
+        Judged judged = fill.fill(entry, values()).orElseThrow();
+
+        assertThat(judged.submitted()).isTrue();
+        assertThat(typed).containsExactly(USER, SECRET);
+        assertThat(cdp.sent("Runtime.evaluate")).filteredOn(sent -> String.valueOf(sent.params().get("expression")).contains("\"op\":\"focus\""))
+            .allMatch(sent -> ((Number)sent.params().get("contextId")).intValue() == 20)
+            .anyMatch(sent -> String.valueOf(sent.params().get("expression")).contains("\"n\":1,"));
+        assertThat(cdp.sent("Input.dispatchMouseEvent")).allMatch(sent -> ((Number)sent.params().get("x")).doubleValue() == 110
+            && ((Number)sent.params().get("y")).doubleValue() == 220);
+        // 다시 뜬 Control Plane 이 남은 로그인 탭을 찾도록 첫 글자를 넣기 전에 최상위 문서에 넣은 표시를 남긴다
+        List<String> order = cdp.sent.stream().filter(sent -> sent.method().equals("Input.insertText") || (sent.method().equals("Runtime.evaluate")
+            && String.valueOf(sent.params().get("expression")).contains("\"op\":\"mark\"") && ((Number)sent.params().get("contextId")).intValue() == 7))
+            .map(FakeCdp.Sent::method).toList();
+        assertThat(order).startsWith("Runtime.evaluate", "Input.insertText");
+    }
+
+
+    @Test
+    @DisplayName("끼워진 화면 문서가 초점을 쥐지 못하면 글자를 보내지 않는다")
+    void refusesFrameWithoutFocus() {
+        inners = List.of(new Inner("F2", "F1", "https://idmsa.example.com/signin", true, frameForm()));
+        innerFocused = false;
+
+        assertThat(fill.fill(shown(FRAME_ANSWER), values()).orElseThrow().submitted()).isFalse();
+        assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("등록 도메인이 다른 끼워진 화면, 부모 하나가 다른 등록 도메인인 중첩 화면, 보이지 않는 화면, http 화면의 칸에는 넣지 않는다")
+    void refusesFramesOutsideBoundary() {
+        Map<String, List<Inner>> cases = new LinkedHashMap<>();
+        cases.put("다른 등록 도메인", List.of(new Inner("F2", "F1", "https://login.example.net/frame", true, frameForm())));
+        cases.put("부모가 다른 등록 도메인", List.of(new Inner("F2", "F1", "https://ads.example.net/slot", true, List.of()),
+            new Inner("F3", "F2", "https://login.example.com/frame", true, frameForm())));
+        cases.put("보이지 않는 화면", List.of(new Inner("F2", "F1", "https://login.example.com/frame", false, frameForm())));
+        cases.put("http 화면", List.of(new Inner("F2", "F1", "http://login.example.com/frame", true, frameForm())));
+        for (Map.Entry<String, List<Inner>> each : cases.entrySet()) {
+            inners = each.getValue();
+            // 판단이 끼워진 화면 칸을 골랐다고 꾸민다. 넣을 때 다시 읽은 요약에 그 화면이 없어 칸을 찾지 못한다
+            inners = List.of(new Inner(each.getValue().getLast().id(), "F1", each.getValue().getLast().url(), true, frameForm()));
+            LoginEntry entry = shown(FRAME_ANSWER);
+            inners = each.getValue();
+
+            assertThat(fill.fill(entry, values()).orElseThrow().submitted()).as(each.getKey()).isFalse();
+        }
+        assertThat(typed).isEmpty();
+        assertThat(cdp.sent("Page.createIsolatedWorld")).allMatch(sent -> "F1".equals(sent.params().get("frameId")));
+    }
+
+
+    @Test
+    @DisplayName("칸이 든 끼워진 화면의 호스트가 로그인을 막는 사이트(같은 등록 도메인의 계정 설정)면 넣지 않는다")
+    void refusesBlockedFrameHost() {
+        inners = List.of(new Inner("F2", "F1", "https://account.example.com/frame", true, frameForm()));
+        blockedHosts.add("account.example.com");
+
+        assertThat(fill.fill(shown(FRAME_ANSWER), values()).orElseThrow().submitted()).isFalse();
+        assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("아이디는 최상위, 비밀번호는 끼워진 화면처럼 고른 칸이 두 문서에 나뉘면 넣지 않고, 두 문서의 비밀번호 칸을 함께 세어 둘이면 넣지 않는다")
+    void refusesSplitDocumentsAndCountsPasswordsAcross() {
+        elements = List.of(input(0, "text", "아이디"));
+        inners = List.of(new Inner("F2", "F1", "https://idmsa.example.com/signin", true, List.of(input(0, "password", "비밀번호"))));
+        assertThat(fill.fill(shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1000000}"), values())
+            .orElseThrow().submitted()).isFalse();
+
+        elements = List.of(input(0, "password", "비밀번호"));
+        inners = List.of(new Inner("F2", "F1", "https://idmsa.example.com/signin", true, frameForm()));
+        assertThat(fill.fill(shown(FRAME_ANSWER), values()).orElseThrow().submitted()).isFalse();
+        assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("제출 단추가 칸과 다른 문서에 있으면 누르지 않고 Enter 를 보낸다")
+    void submitInOtherDocumentSendsEnter() {
+        elements = List.of(button(0, "submit", "계속", 0));
+        inners = List.of(new Inner("F2", "F1", "https://idmsa.example.com/signin", true, List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"))));
+
+        assertThat(fill.fill(shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 1000000, \"password\": 1000001, \"submit\": 0}"),
+            values()).orElseThrow().submitted()).isTrue();
+        assertThat(cdp.sent("Input.dispatchMouseEvent")).isEmpty();
+        assertThat(sentTypes("Input.dispatchKeyEvent")).containsExactly("keyDown", "keyUp");
+    }
+
+
+    @Test
+    @DisplayName("판단 뒤 끼워진 화면이 같은 호스트의 다른 주소로 옮겨 가면 판단한 칸을 옮겨 쓰지 않고 넣지 않는다")
+    void refusesFrameThatNavigated() {
+        inners = List.of(new Inner("F2", "F1", "https://idmsa.example.com/signin", true, frameForm()));
+        LoginEntry entry = shown(FRAME_ANSWER);
+        inners = List.of(new Inner("F2", "F1", "https://idmsa.example.com/other", true, frameForm()));
+        when(judging.now(any(), any())).thenReturn(Optional.empty());
+
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isFalse();
         assertThat(typed).isEmpty();
     }
 }

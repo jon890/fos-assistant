@@ -26,7 +26,7 @@ const POLL_MS = 15_000;
 
 type Loaded = {
   scenarios: ScenarioDefinition[];
-  runs: ScenarioRun[];
+  runs: readonly ScenarioRun[];
   nextCursor: string | null;
 };
 

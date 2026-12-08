@@ -1,7 +1,6 @@
 import { AdminAgentDetail } from "@fos/admin/components/agent/admin-agent-detail.tsx";
-import { readAdminAgentDetail } from "@fos/admin/lib/agent-detail.ts";
 import { loadAgentDetail } from "@/components/agent/agent-detail-loader";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 
 export default async function AdminAgentDetailPage({
   params,
@@ -10,7 +9,16 @@ export default async function AdminAgentDetailPage({
 }) {
   const { code } = await params;
   return loadAgentDetail(code, {
-    read: (code) => readAdminAgentDetail(callControlPlane, code),
+    read: (code) =>
+      Promise.all([
+        callContract("get", "/api/v1/admin/agents"),
+        callContract("get", "/api/v1/admin/agents/{code}/tools", {
+          params: { code },
+        }),
+        callContract("get", "/api/v1/admin/agents/{code}/skills", {
+          params: { code },
+        }),
+      ]),
     render: (detail, agent) => (
       <AdminAgentDetail detail={detail} agent={agent} />
     ),

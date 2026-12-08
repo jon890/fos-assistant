@@ -290,9 +290,9 @@ public class LoginJudging {
         if (judgment.code() == null && requests.isEmpty()) {
             return unknown(entry, formState);
         }
-        if (requests.size() == 1 && judgment.codeRequests().size() == 1 && requestAllowed(entry, tab, digest)) {
+        if (requests.size() == 1 && judgment.codeRequests().size() == 1 && requestAllowed(entry, tab, digest, requests.getFirst())) {
             LoginScreenDigest.Element only = requests.getFirst();
-            if (elements.press(entry.userId, entry.working(), digest.timeOrigin(), only)) {
+            if (digest.docOf(only).map(doc -> elements.press(entry.userId, entry.working(), doc, only)).orElse(false)) {
                 entry.requestedAt = entry.submits;
                 entry.requestedLabel = only.label();
                 log.info("login code request pressed site={}", entry.site);
@@ -303,7 +303,7 @@ public class LoginJudging {
         for (LoginScreenDigest.Element element : requests) {
             boolean resend = entry.requestedAt == entry.submits && element.label().equals(entry.requestedLabel);
             String id = entry.elementId("code-request", tab, digest.timeOrigin(), element.n(), element.label());
-            entry.actions.put(id, new LoginEntry.Pick(element, digest.timeOrigin(), resend));
+            entry.actions.put(id, new LoginEntry.Pick(element, digest.docOf(element).orElseThrow(), resend));
             shown.add(new LoginCardState.CodeRequest(id, element.label(), resend));
         }
         return state.withSteps(shown, null, null);
@@ -316,15 +316,16 @@ public class LoginJudging {
      * 서버도 사람도 아직 요청 단추를 누르지 않았을 때다. 글자 칸 조건은 동의 화면을 2단계 인증으로 잘못 본 판단이 허용 단추를 누르지 않게 한다(설계
      * DECISION39). 다시 보내기는 사람이 카드에서 누를 때만이다.
      */
-    private static boolean requestAllowed(LoginEntry entry, String tab, LoginScreenDigest digest) {
+    private static boolean requestAllowed(LoginEntry entry, String tab, LoginScreenDigest digest, LoginScreenDigest.Element request) {
         if (!onWorkingTab(entry, tab) || entry.progress.submitted().isEmpty() || entry.submits == 0 || !digest.https()
             || entry.requestedAt == entry.submits) {
             return false;
         }
         Optional<String> site = LoginSites.site(digest.host());
         boolean sameSite = site.isPresent() && site.equals(LoginSites.site(entry.working().loginHost()));
+        // 글자 칸은 요청 단추와 같은 문서(최상위나 같은 끼워진 화면)에서만 센다. 다른 화면의 칸으로 동의 화면의 허용 단추가 눌리지 않게 한다
         boolean typed = digest.elements().stream().anyMatch(element -> element.tag().equals("input") && LoginFill.CODE_TYPES.contains(element.type())
-            && !element.disabled());
+            && !element.disabled() && element.frame() == request.frame());
         return sameSite && typed;
     }
 
@@ -363,7 +364,7 @@ public class LoginJudging {
         Optional<LoginScreenDigest.Element> other = digest.element(picked.refresh()).filter(element -> LoginEntry.pressable(element, digest));
         if (other.isPresent()) {
             refresh = entry.elementId("captcha-refresh", tab, digest.timeOrigin(), other.get().n(), other.get().label());
-            entry.actions.put(refresh, new LoginEntry.Pick(other.get(), digest.timeOrigin(), false));
+            entry.actions.put(refresh, new LoginEntry.Pick(other.get(), digest.docOf(other.get()).orElseThrow(), false));
         }
         return state.withSteps(List.of(), null, new LoginCardState.Captcha(image.get(), refresh));
     }

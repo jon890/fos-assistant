@@ -1,3 +1,4 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
 import { formatServiceCalendarDay } from "@/lib/service-time";
 import { Card } from "@/components/ui/card";
 import { recordedTierLabel } from "@/lib/model-tiers";
@@ -11,26 +12,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-export type LatencyStat = {
-  count: number;
-  p50Ms: number | null;
-  p90Ms: number | null;
-};
+export type LatencyStat = components["schemas"]["LatencyStatView"];
 
-export type LatencyRow = {
-  date: string;
-  /** 그때 고른 단계 이름이다. 지난 이름(FAST 등)도 그대로 온다. */
-  modelTier: string | null;
-  turns: number;
-  firstResponse: LatencyStat;
-  toSubmit: LatencyStat;
-  toFirstDelta: LatencyStat;
-};
+export type LatencyRow = components["schemas"]["LatencyRowView"];
 
-export type LatencySummary = {
-  days: number;
-  rows: LatencyRow[];
-};
+export type LatencySummary = components["schemas"]["LatencySummaryView"];
 
 /** 밀리초를 `1.8초` 처럼 초로 그린다. 값이 없으면 대시다. */
 function seconds(ms: number | null): string {
