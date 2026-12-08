@@ -3,6 +3,9 @@ package com.bifos.assistant.browser.application;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserStrain;
+import com.bifos.assistant.browser.domain.BrowserStrainedException;
+import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.domain.CdpProbe;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
@@ -10,7 +13,9 @@ import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.net.URI;
+import java.time.Clock;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -27,6 +32,9 @@ import org.springframework.stereotype.Service;
  * 컨테이너는 하나다. 사람이 쥐었거나 Control Plane 이 로그인 칸을 채우는 브라우저는 되살리지 않는다. 끄기 직전에 줄을 다시 읽어 한 번 더 본다.
  *
  * <p>CDP 확인이 한 번 실패했다고 바로 끄지 않는다. {@link #RECHECK_DELAY} 뒤에 한 번 더 확인하고 그때도 닿지 못하면 끈다.
+ *
+ * <p>짧은 시간에 되살리기나 탭 종료가 쌓이면 되살리지 않고 {@link BrowserStrainedException} 을 던진다({@link BrowserStrain}). 되살린 브라우저가 곧
+ * 다시 자원 한도에 닿아 끄고 켜기를 되풀이하지 않게 한다.
  */
 @Slf4j
 @Service
@@ -47,6 +55,9 @@ public class UserBrowserRevival {
     private final BrowserRuntime runtime;
     private final CdpProbe cdp;
     private final BrowserLoginHold loginHold;
+    private final Clock clock;
+    /** 사용자마다 자원 부족 신호다. 이 빈 하나가 갖는다. */
+    private final BrowserStrain strain = new BrowserStrain();
     /** 다시 확인하기 전에 쉬는 함수다. 테스트가 바꿔 끼운다. */
     Consumer<Duration> pause = UserBrowserRevival::sleep;
 
@@ -73,6 +84,7 @@ public class UserBrowserRevival {
         }
         Optional<UserBrowser> seen = revivable(userId);
         if (seen.isEmpty()) {
+            log.info("user browser revival skipped userId={} reason={}", userId, skipReason(userId));
             if (startFailure != null) {
                 throw startFailure;
             }
@@ -87,6 +99,46 @@ public class UserBrowserRevival {
     }
 
 
+    /**
+     * 도구가 CDP 실패로 끝났다. 탭 렌더러 종료와 연결을 붙이지 못했거나 곧바로 끊긴 것을 자원 부족 신호로 센다.
+     *
+     * @return 탭 렌더러 종료가 연달아 났으면 참이다. 도구는 새 탭으로 되풀이하지 말고 멈추라고 안내한다
+     */
+    public boolean cdpFailed(Long userId, Throwable error) {
+        Optional<CdpFailure.Kind> kind = CdpFailure.kindOf(error);
+        if (kind.isEmpty()) {
+            return false;
+        }
+        return switch (kind.get()) {
+            case CRASHED -> strain.crashed(userId, clock.instant());
+            case CLOSED, CONNECT -> {
+                strain.dropped(userId, clock.instant());
+                yield false;
+            }
+            default -> false;
+        };
+    }
+
+
+    /** 되살리지 않은 까닭의 종류다. 줄을 다시 읽으므로 {@link #revivable} 과 시각이 조금 다를 수 있다. */
+    private String skipReason(Long userId) {
+        Optional<UserBrowser> row = repository.findByUserId(userId);
+        if (row.isEmpty()) {
+            return "no_browser";
+        }
+        if (row.get().status() != UserBrowserStatus.RUNNING) {
+            return "not_running";
+        }
+        if (row.get().containerId() == null) {
+            return "no_container";
+        }
+        if (row.get().heldByHuman()) {
+            return "human_held";
+        }
+        return loginHold.held(userId) ? "login_filling" : "changed";
+    }
+
+
     /** 켜져 있고 컨테이너가 있으며, 사람이 쥐지 않았고 로그인 칸을 채우는 중이 아닌 줄이다. */
     private Optional<UserBrowser> revivable(Long userId) {
         return repository.findByUserId(userId)
@@ -98,7 +150,7 @@ public class UserBrowserRevival {
     private ReachableBrowser revive(UserBrowser dead, String cause) {
         log.warn("user browser unreachable, restarting id={} cause={}", dead.id(), cause);
         try {
-            stopIfStill(dead);
+            stopIfStill(dead, cause);
             BrowserEndpoint endpoint = browsers.ensureRunning(dead.userId());
             String container = repository.findById(endpoint.browserId()).map(UserBrowser::containerId).orElse(null);
             if (Objects.equals(container, dead.containerId())) {
@@ -119,15 +171,29 @@ public class UserBrowserRevival {
      *
      * <p>사람 잠금은 줄의 버전을 올리지 않아 낙관적 잠금이 막지 못한다. 그래서 다시 읽기와 끄기를 사람 잠금이 쓰는 사용자 잠금
      * ({@link BrowserLoginHold#exclusive}) 하나 안에서 한다. 넘겨받기는 끄기 전에 끝나 다시 읽을 때 보이거나, 끈 뒤에 와서 켜져 있지 않다고 거절된다.
+     *
+     * <p>되살리기 상한도 같은 잠금 안에서 실제로 끄는 호출만 본다. 같은 죽은 컨테이너를 본 다른 호출은 끄지 않고 켠 브라우저를 기다려 쓰므로 상한에 세지
+     * 않는다.
+     *
+     * @throws BrowserStrainedException 자원 부족 신호가 쌓여 되살리기를 멈춘 동안이다. 끄지 않는다
      */
-    private void stopIfStill(UserBrowser dead) {
+    private void stopIfStill(UserBrowser dead, String cause) {
         for (int attempt = 0; attempt < STOP_ATTEMPTS; attempt++) {
             try {
                 loginHold.exclusive(dead.userId(), () -> {
                     revivable(dead.userId())
                         .filter(browser -> Objects.equals(browser.id(), dead.id()))
                         .filter(browser -> Objects.equals(browser.containerId(), dead.containerId()))
-                        .ifPresent(browsers::halt);
+                        .ifPresent(browser -> {
+                            Optional<BrowserStrain.Refusal> refusal = strain.revivalRefusal(browser.userId(), clock.instant());
+                            if (refusal.isPresent()) {
+                                log.warn("user browser revival refused id={} cause={} reason={}", browser.id(), cause,
+                                    refusal.get().name().toLowerCase(Locale.ROOT));
+                                throw new BrowserStrainedException(refusal.get());
+                            }
+                            strain.revived(browser.userId(), clock.instant());
+                            browsers.halt(browser);
+                        });
                     return null;
                 });
                 return;
