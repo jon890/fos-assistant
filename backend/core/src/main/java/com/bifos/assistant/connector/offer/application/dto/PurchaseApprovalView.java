@@ -18,6 +18,7 @@ public record PurchaseApprovalView(UUID offerId, long revision, Instant expiresA
     int quantity, long orderTotalKrw, long usablePointsKrw, List<PointChoice> pointChoices, List<CardChoice> cards,
     UUID defaultCardId, PointsMode defaultPointsMode, Status status, List<Fact> facts, List<ChoiceGroup> choices) {
 
+
     /** 배송지 줄의 종류다. */
     public static final String SHIPPING = "shipping";
     /** 포인트나 캐시 사용 묶음의 종류다. 금액을 바꾸는 묶음은 이것 하나다 */

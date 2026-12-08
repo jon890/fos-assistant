@@ -98,6 +98,8 @@ public record CheckoutDraft(long executionId, long rootId, long connectionId, St
     public record Sheet(String tab, String document, String checkoutRef, String button, String product, String title, List<String> options, int quantity,
         long orderTotalKrw, long usablePointsKrw, boolean allAvailable, boolean noneAvailable, List<Card> cards,
         UUID defaultCardId, PointsMode defaultPointsMode, String shipping) {
+
+
         /** 배송지 줄의 숫자 상한이다. 별칭이나 받는 곳 이름만 받고 주소 본문과 연락처는 버린다(스펙 DECISION34) */
         private static final int SHIPPING_DIGITS = 4;
 
