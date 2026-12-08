@@ -28,6 +28,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -241,10 +242,25 @@ class ScenarioRunnerTest {
         assertThat(step.conversationId()).as("결과가 남는 기본 대화를 단계 대화로 적는다").isEqualTo(ROOM);
         assertThat(step.observed()).containsExactly("run=SUCCEEDED", "shellCalls=2", "notice=수 일치", "report=없음");
         assertThat(registeredAtFire.get()).as("시각을 넣지 않으면 등록하지 않는다").isNull();
-        verify(notifications).deleteOfExecutions(7L, List.of(60L));
+        verify(notifications, atLeastOnce()).deleteOfExecutions(7L, List.of(60L));
         verify(briefings).archiveEvaluationTurn(70L);
         verify(cleaner).cleanQuestion(any(), eq(ROOM), any(), any());
+        verify(runs).finishScenario(RUN, true, false);
         verify(chat, never()).startEmpty(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("작업 단계의 알림을 지우지 못하면 실행을 끝낼 때 다시 지워 보고, 그래도 실패하면 비우기 끝남을 적지 않아 다시 비우기가 지운다")
+    void unforgottenNoticeKeepsRunUncleaned() {
+        shellNotices.add(new ExecutionNotice(NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", null, 60L));
+        doThrow(new IllegalStateException("db down")).when(notifications).deleteOfExecutions(7L, List.of(60L));
+
+        runner.run(RUN, 7L, unattended(null));
+
+        assertThat(finalStep("shell").status()).as("판정은 그대로다").isEqualTo(ScenarioStepStatus.PASSED);
+        verify(notifications, times(2)).deleteOfExecutions(7L, List.of(60L));
+        verify(runs).finishScenario(RUN, false, false);
     }
 
 

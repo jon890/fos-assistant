@@ -157,17 +157,33 @@ class ScenarioUnattended {
     }
 
 
-    /** 이 단계 작업의 발화가 가리키는 알림을 지우고 작업을 보관한다. 미룬 알림이 다음 날 평가 사용자에게 나가지 않게 한다. 실패해도 재기동 정리가 다시 지운다. */
+    /**
+     * 이 단계 작업의 발화가 가리키는 알림을 지우고 작업을 보관한다. 미룬 알림이 다음 날 평가 사용자에게 나가지 않게 한다. 실패하면 실행을 끝낼 때
+     * {@link #forgetNotices} 가 다시 지우고, 그래도 실패하면 비우기 끝남을 적지 않아 다시 비우기가 지운다.
+     */
     private void forget(CurrentUser evaluation, Conversation room, Long taskId, Instant startedAt) {
-        try {
-            notifications.deleteOfExecutions(evaluation.id(), briefings.turnRoots(evaluation.id(), room.id(), startedAt, null));
-        } catch (RuntimeException ex) {
-            log.warn("시나리오 작업 단계의 알림을 지우지 못했다 taskId={}", taskId, ex);
-        }
+        forgetNotices(evaluation, room.id(), startedAt, null);
         try {
             briefings.archiveEvaluationTurn(taskId);
         } catch (RuntimeException ex) {
             log.warn("시나리오 작업 단계의 작업을 보관하지 못했다 taskId={}", taskId, ex);
+        }
+    }
+
+
+    /**
+     * 평가 사용자의 그 대화에 미리 적힌 작업 가운데 {@code [from, to)} 에 만든 작업의 발화가 가리키는 알림을 지운다. 작업 단계가 없던 대화면 지울 것이 없다.
+     *
+     * @param to 끝 시각. null 이면 끝이 없다
+     * @return 지웠거나 지울 것이 없으면 참. 지우지 못했으면 거짓이라 부르는 쪽이 비우기 끝남을 적지 않는다
+     */
+    boolean forgetNotices(CurrentUser evaluation, Long conversationId, Instant from, Instant to) {
+        try {
+            notifications.deleteOfExecutions(evaluation.id(), briefings.turnRoots(evaluation.id(), conversationId, from, to));
+            return true;
+        } catch (RuntimeException ex) {
+            log.warn("시나리오 작업 단계의 알림을 지우지 못했다 conversationId={}", conversationId, ex);
+            return false;
         }
     }
 

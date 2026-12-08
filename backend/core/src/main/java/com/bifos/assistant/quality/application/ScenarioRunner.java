@@ -143,6 +143,8 @@ class ScenarioRunner {
                 // 마감으로 이미 끝난 줄이면 끝난 시각까지만 찾아, 그 뒤 시작한 다음 실행의 대화 칸 빈 예약 작업을 보관하지 않는다
                 Instant endedAt = rows.findById(runId).filter(run -> !run.running()).map(QualityRun::finishedAt).orElse(null);
                 cleaned &= cleaner.cleanQuestion(evaluation, conversationId, startedAt, endedAt);
+                // 작업 단계의 미룬 셸 알림을 지우지 못했으면 비우기 끝남을 적지 않아 다시 비우기가 다시 지운다
+                cleaned &= unattended.forgetNotices(evaluation, conversationId, startedAt, endedAt);
             } catch (RuntimeException ex) {
                 cleaned = false;
                 log.warn("시나리오 대화를 비우지 못했다 runId={}", runId, ex);
