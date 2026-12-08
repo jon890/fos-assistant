@@ -28,7 +28,7 @@ async function read(response: Response, limits: UserProfileView["limits"]) {
 
 /**
  * 칸 하나를 저장한다. 입력이 바뀌었으면 `PATCH`, 그대로인 확인 전 칸이면 그 값으로 확인한다
- * (docs/features/memory/user-profile/design.md 의 「온보딩 진행」). 그대로인 확정 칸과 빈 칸은 부르지 않는다.
+ * (docs/features/memory/user-profile/design.md 의 「온보딩 진행(PR1)」). 그대로인 확정 칸과 빈 칸은 부르지 않는다.
  */
 export async function saveProfileField<K extends ProfileFieldKey>(
   view: UserProfileView,

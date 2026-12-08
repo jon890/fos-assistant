@@ -7,7 +7,7 @@ import {
 } from "@/lib/user-profile";
 
 /**
- * 사용자 프로필로 옮기는 중인 기억의 표시다(docs/features/memory/user-profile/design.md 의 「기억 화면 표시」).
+ * 사용자 프로필로 옮기는 중인 기억의 표시다(docs/features/memory/user-profile/design.md 의 「기억 화면 표시(PR2 서버, PR3 화면)」).
  * 칸이 정해진 표시는 「내 프로필」 의 그 칸 확인으로 가는 링크다. 줄의 펼치기 단추 안에는 링크를 둘 수 없어 단추 밖 제목 아래에 그린다.
  */
 export function ProfileMovingMarks({

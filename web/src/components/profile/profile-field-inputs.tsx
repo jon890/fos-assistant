@@ -25,7 +25,7 @@ type InputsProps<K extends ProfileFieldKey> = {
 
 /**
  * 사용자 프로필 칸 하나의 입력이다. 설정의 「내 프로필」 과 온보딩 단계가 같이 쓴다
- * (docs/features/memory/user-profile/design.md 의 「칸과 검사」). 상한은 서버 `limits` 를 따르고, 지역에는 주소 칸을 두지 않는다.
+ * (docs/features/memory/user-profile/design.md 의 「칸과 검사(PR1)」). 상한은 서버 `limits` 를 따르고, 지역에는 주소 칸을 두지 않는다.
  */
 export function ProfileFieldInputs<K extends ProfileFieldKey>(
   props: InputsProps<K>,

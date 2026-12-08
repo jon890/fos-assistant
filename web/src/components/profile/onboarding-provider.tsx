@@ -83,7 +83,7 @@ function forgetVisit() {
 }
 
 /**
- * 사용자 프로필 온보딩의 접속 판정과 창, 띠 상태다(docs/features/memory/user-profile/design.md 의 「온보딩 진행」).
+ * 사용자 프로필 온보딩의 접속 판정과 창, 띠 상태다(docs/features/memory/user-profile/design.md 의 「온보딩 진행(PR1)」).
  *
  * <p>접속 한 번에 `visit` 을 한 번 부르고 `autoOpen` 이면 남은 단계부터 창을 띄운다. 접속은 로그인하거나 앱을 새로 연 것이고,
  * 같은 탭의 새로 고침은 `sessionStorage` 표시가 남아 세지 않는다(스펙 DECISION24). 표시가 있으면 횟수를 올리지 않는 읽기로

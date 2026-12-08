@@ -855,7 +855,7 @@ export const test = base.extend<{
   },
   page: async ({ context, page, waitForShellReady, realOnboarding }, use) => {
     await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
-    // 검사마다 새 사용자는 기억이 없어 첫 접속에 프로필이 켜지고 온보딩 창이 화면을 덮는다(사용자 프로필 설계의 「켜지는 때」).
+    // 검사마다 새 사용자는 기억이 없어 첫 접속에 프로필이 켜지고 온보딩 창이 화면을 덮는다(사용자 프로필 설계의 「켜지는 때(PR1, PR2)」).
     // 다른 화면의 검사를 가리지 않게 브라우저의 온보딩 요청에는 꺼진 사용자의 응답을 준다. 서버 API 를 직접 부르는 준비는 그대로다.
     if (!realOnboarding)
       await context.route(/\/api\/me\/onboarding(\/|$)/, (route) =>

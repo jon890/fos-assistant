@@ -2,7 +2,7 @@ import type { components } from "@/lib/contracts/generated/control-plane";
 import { SERVICE_TIME_ZONE } from "../../packages/shared/src/lib/service-time.ts";
 
 /**
- * 사용자 프로필 화면의 계약 타입과 호출 도우미다(docs/features/memory/user-profile/design.md 의 「화면 API」, 「화면(PR3)」).
+ * 사용자 프로필 화면의 계약 타입과 호출 도우미다(docs/features/memory/user-profile/design.md 의 「화면 API(PR1, 기억 목록 칸은 PR2)」, 「화면(PR3)」).
  * Hermes 의 profile 과 다르다. 코드 이름은 늘 `user_profile` 이다.
  */
 export type UserProfileView = components["schemas"]["UserProfileView"];
@@ -223,7 +223,7 @@ export type ProfileMoving = { fields: readonly string[]; whole: boolean };
 export type ProfileMovingMark = { text: string; field?: ProfileFieldKey };
 
 /**
- * 프로필로 옮기는 중인 기억의 표시다(docs/features/memory/user-profile/design.md 의 「기억 화면 표시」).
+ * 프로필로 옮기는 중인 기억의 표시다(docs/features/memory/user-profile/design.md 의 「기억 화면 표시(PR2 서버, PR3 화면)」).
  * 칸 내용뿐이거나 다시 나누기 전이면 표시 하나, 다른 내용이 남으면 칸마다 하나, 나누지 못했으면 링크 없는 표시 하나다.
  */
 export function profileMovingMarks(

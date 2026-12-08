@@ -3,7 +3,7 @@ import { errorResponse } from "@/lib/api-response";
 import { callContract } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 
-/** 요청자 자신의 사용자 프로필을 읽는다(docs/features/memory/user-profile/design.md 의 「화면 API」). */
+/** 요청자 자신의 사용자 프로필을 읽는다(docs/features/memory/user-profile/design.md 의 「화면 API(PR1, 기억 목록 칸은 PR2)」). */
 export async function GET() {
   const result = await callContract("get", "/api/v1/me/profile");
   if (!result.ok) {

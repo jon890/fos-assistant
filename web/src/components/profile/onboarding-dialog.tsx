@@ -29,7 +29,7 @@ import { saveProfileField } from "./save-profile-field";
 import { PENDING_BADGE } from "./user-profile-settings";
 
 /**
- * 사용자 프로필 온보딩 창이다(docs/features/memory/user-profile/design.md 의 「온보딩 진행」). 남은 단계를 차례로 보인다.
+ * 사용자 프로필 온보딩 창이다(docs/features/memory/user-profile/design.md 의 「온보딩 진행(PR1)」). 남은 단계를 차례로 보인다.
  *
  * <p>값이 있는 칸은 채운 채 보인다(스펙 DECISION18). 그대로 두고 넘기면 확인 전 칸은 `confirm`, 고쳤으면 `PATCH` 를 부른 뒤
  * 단계를 `DONE` 으로 끝낸다. 건너뛰기는 `SKIPPED` 만 부르고 확인 전 칸은 그대로 둔다(스펙 DECISION31). 닫으면 남은 단계는
@@ -139,7 +139,7 @@ function OnboardingStep<K extends ProfileFieldKey>({
       }
       current = saved.view;
     }
-    // 값은 이미 저장됐다. 단계 끝내기가 실패하면 그 단계가 다음에 다시 보인다(design.md 의 「온보딩 진행」).
+    // 값은 이미 저장됐다. 단계 끝내기가 실패하면 그 단계가 다음에 다시 보인다(design.md 의 「온보딩 진행(PR1)」).
     const finished = await finishOnboardingStep(field, result).catch(
       () => null,
     );
