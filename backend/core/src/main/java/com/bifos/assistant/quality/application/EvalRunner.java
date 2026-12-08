@@ -132,15 +132,13 @@ class EvalRunner {
         try {
             cleaner.recleanFinished();
             CurrentUser evaluation = EvaluationUserService.asCurrentUser(users.findById(evaluationUserId).orElseThrow());
-            Agent primary = evaluationUsers.primaryAgent(evaluation)
-                .orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
+            Agent primary = evaluationUsers.primaryAgent(evaluation).orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
             // 준비 뒤에 가상 사실이 더해졌거나 지워졌어도 문항이 같은 요약 구역으로 돌게 한다
             evaluationUsers.ensureFacts(evaluation);
             primaryName.reset(evaluation);
             Map<String, String> slots = slotValues.of(evaluation);
             for (EvalBundle bundle : bundles) {
-                Duration timeout = Optional.ofNullable(properties.current().evalTimeoutOverride())
-                    .orElse(Duration.ofMinutes(bundle.timeoutMinutes()));
+                Duration timeout = Optional.ofNullable(properties.current().evalTimeoutOverride()).orElse(Duration.ofMinutes(bundle.timeoutMinutes()));
                 for (EvalQuestion question : bundle.questions()) {
                     if (ENVIRONMENT.equals(unrunReason)) {
                         break;
@@ -184,8 +182,7 @@ class EvalRunner {
                 }
             }
             List<ItemResult> items = rows.findById(runId).orElseThrow().evalResult().items();
-            List<BundleResult> results = bundles.stream()
-                .map(bundle -> EvalJudge.bundleResult(bundle, items.stream().filter(item -> item.bundle().equals(bundle.id())).toList()))
+            List<BundleResult> results = bundles.stream().map(bundle -> EvalJudge.bundleResult(bundle, items.stream().filter(item -> item.bundle().equals(bundle.id())).toList()))
                 .toList();
             runs.finish(runId, results, stopped, cleanedAll);
         } catch (RuntimeException ex) {
@@ -363,7 +360,6 @@ class EvalRunner {
                 opened.open();
             }
             Long conversationId = opened.current();
-            // 마지막 차례 기대는 이 차례부터 연 루트의 도구만 본다. 차례마다 덮어써 끝나면 마지막 차례의 값이 남는다
             attempt.lastTurnFrom = observer.roots(conversationId).size();
             List<Long> attachmentIds = turn.attachment() == null ? List.of() : List.of(upload(evaluation, conversationId, turn.attachment()));
             Long replyTo = turn.replyTo() == null ? null : answers.get(turn.replyTo());
@@ -443,15 +439,13 @@ class EvalRunner {
 
     /**
      * 판정에 쓸 값을 모은다. 답은 마지막으로 글이 있는 답이고, 도구는 문항의 모든 루트 트리에서 끝난 것이다. 끝나지 않은 도구 사건은 빼고 위임 자식
-     * 실행의 사건까지 본다. 답변 품질 판정에는 글이 있는 답 모두와 끝난 도구 사건을 함께 넘긴다. 도구는 {@code toolsFrom} 번째(0부터) 루트부터 본다.
-     * 마지막 차례 기대에 쓸 도구는 {@code lastTurnFrom} 번째 루트부터 따로 모은다.
+     * 실행의 사건까지 본다. 답변 품질 판정에는 글이 있는 답 모두와 끝난 도구 사건을 함께 넘긴다. 도구는 {@code toolsFrom} 번째(0부터) 루트부터 보고, 마지막 차례 기대의 도구는 {@code lastTurnFrom} 번째(차례마다 덮어써 마지막 차례가 연 첫 루트)부터 따로 모은다.
      */
     EvalObservation observe(CurrentUser evaluation, Long conversationId, UUID lastCard, int toolsFrom, int lastTurnFrom) {
         CheckObservation observation = observer.observe(evaluation, conversationId, false);
         String answer = "";
         List<String> answers = new ArrayList<>();
         List<ToolObservation> tools = new ArrayList<>();
-        List<ToolObservation> lastTurnTools = new ArrayList<>();
         List<String> knowledgeRefs = new ArrayList<>();
         List<String> guideVerdicts = new ArrayList<>();
         for (int index = 0; index < observation.turns().size(); index++) {
@@ -461,11 +455,11 @@ class EvalRunner {
                 answers.add(turn.answer());
             }
             tools.addAll(index >= toolsFrom ? turn.tools() : List.of());
-            lastTurnTools.addAll(index >= lastTurnFrom ? turn.tools() : List.of());
             knowledgeRefs.addAll(turn.knowledgeRefs());
             guideVerdicts.addAll(turn.guideVerdicts());
         }
         List<String> toolNames = tools.stream().map(ToolObservation::toolName).toList();
+        List<ToolObservation> lastTurnTools = observation.turns().stream().skip(lastTurnFrom).flatMap(turn -> turn.tools().stream()).toList();
         List<String> instructions = new ArrayList<>();
         for (String taskId : EvalJudge.linkedTaskIds(answer)) {
             try {
