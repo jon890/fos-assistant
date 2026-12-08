@@ -38,7 +38,6 @@ export function artifactNames(paths: string[]): Map<string, string> {
   );
 }
 
-/** 결과물 하나만 볼 때의 이름이다. */
 /** 대화 결과물 폴더 안의 파일을 웹 서버 라우트로 받는 주소다. 조각마다 따로 싼다. */
 export function conversationFileUrl(
   conversationId: string,
@@ -47,6 +46,7 @@ export function conversationFileUrl(
   return `/api/chat/conversations/${conversationId}/files/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
+/** 결과물 하나만 볼 때의 이름이다. */
 export function artifactName(path: string): string {
   return artifactNames([path]).get(path) ?? path;
 }
