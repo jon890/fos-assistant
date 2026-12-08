@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import com.bifos.assistant.chat.conversation.application.MessagePages;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
@@ -263,6 +264,7 @@ class ToolDetailStreamTest {
         mvc = MockMvcBuilders.standaloneSetup(new ChatController(
             chat, currentUser, agentService, access, new ChatEventStreams(Duration.ofSeconds(20)), mock(ModelTierService.class), List.of(), conversationEntry, new MessageHistoryViews(chat, new UserDisplayNameService(users), mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages)))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(ChatResponseContract.matches())
             .build();
         hermesStreams(
             new HermesRunEvent("tool.started", null, "terminal", COMMAND, null, null),

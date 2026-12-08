@@ -1655,6 +1655,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 관찰 본문을 암호화할 키를 쓸 수 없다(MEDIA_ENCRYPTION_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: PUT /api/v1/chat/conversations/{conversationId}/media-observations/{assetId}
   /api/v1/chat/conversations/{conversationId}/memory-captures:
     get:
@@ -2975,6 +2981,7 @@ components:
       - mode
     ConversationView:
       type: object
+      required: [id, title, agentCode, agentName, agentIcon, agentColor, updatedAt, modelSelectionMode, modelTier, purpose, taskId, taskTitle, writable]
       properties:
         id:
           type: string
@@ -2998,10 +3005,11 @@ components:
           format: date-time
         modelSelectionMode:
           type: string
+          nullable: true
           enum:
           - TIER
         modelTier:
-          $ref: common.yaml#/components/schemas/ModelTier
+          $ref: common.yaml#/components/schemas/NullableModelTier
         purpose:
           type: string
           enum:
@@ -3020,6 +3028,7 @@ components:
           type: boolean
     Claim:
       type: object
+      required: [kind, text, confidence, evidence]
       properties:
         kind:
           type: string
@@ -3033,16 +3042,21 @@ components:
             type: string
     Coverage:
       type: object
+      required: [mode, region, frame]
       properties:
         mode:
           type: string
         region:
-          $ref: '#/components/schemas/Region'
+          oneOf:
+          - $ref: '#/components/schemas/Region'
+          - {type: string, nullable: true, enum: [null]}
         frame:
           type: integer
+          nullable: true
           format: int32
     Evidence:
       type: object
+      required: [kind, reference]
       properties:
         kind:
           type: string
@@ -3054,6 +3068,7 @@ components:
           type: string
     MediaObservationInput:
       type: object
+      required: [status, summary, claims, uncertainties, coverage, evidence, errorCode]
       properties:
         status:
           type: string
@@ -3067,6 +3082,7 @@ components:
           - UNAVAILABLE
         summary:
           type: string
+          nullable: true
         claims:
           type: array
           items:
@@ -3076,13 +3092,19 @@ components:
           items:
             type: string
         coverage:
-          $ref: '#/components/schemas/Coverage'
+          oneOf:
+          - $ref: '#/components/schemas/Coverage'
+          - {type: string, nullable: true, enum: [null]}
         evidence:
-          $ref: '#/components/schemas/Evidence'
+          oneOf:
+          - $ref: '#/components/schemas/Evidence'
+          - {type: string, nullable: true, enum: [null]}
         errorCode:
           type: string
+          nullable: true
     MediaObservationResponse:
       type: object
+      required: [assetId, ordinal, sourceFingerprint, revision, status, observation, provenance, expiresAt, errorCode, sourceAssurance]
       properties:
         assetId:
           type: string
@@ -3091,8 +3113,10 @@ components:
           format: int32
         sourceFingerprint:
           type: string
+          nullable: true
         revision:
           type: integer
+          nullable: true
           format: int64
         status:
           type: string
@@ -3105,18 +3129,26 @@ components:
           - NEEDS_REVIEW
           - UNAVAILABLE
         observation:
-          $ref: '#/components/schemas/MediaObservationInput'
+          oneOf:
+          - $ref: '#/components/schemas/MediaObservationInput'
+          - {type: string, nullable: true, enum: [null]}
         provenance:
-          $ref: '#/components/schemas/ObservationProvenance'
+          oneOf:
+          - $ref: '#/components/schemas/ObservationProvenance'
+          - {type: string, nullable: true, enum: [null]}
         expiresAt:
           type: string
+          nullable: true
           format: date-time
         errorCode:
           type: string
+          nullable: true
         sourceAssurance:
           type: string
+          nullable: true
     ObservationProvenance:
       type: object
+      required: [kind, executionId, provider, providerVersion, model, modelVersion, schemaVersion, promptVersion, observedAt]
       properties:
         kind:
           type: string
@@ -3151,6 +3183,7 @@ components:
           format: date-time
     Region:
       type: object
+      required: [x, y, width, height]
       properties:
         x:
           type: number
@@ -3221,6 +3254,7 @@ components:
       - text
     SkillDelegationResponse:
       type: object
+      required: [conversationId, executionId]
       properties:
         conversationId:
           type: string
@@ -3316,6 +3350,7 @@ components:
       - text
     SendMessageResponse:
       type: object
+      required: [conversationId, executionId, assistantText]
       properties:
         conversationId:
           type: string
@@ -3327,6 +3362,7 @@ components:
           type: string
     StopResponse:
       type: object
+      required: [status]
       properties:
         status:
           type: string
@@ -3337,6 +3373,7 @@ components:
           type: string
     StartConversationResponse:
       type: object
+      required: [conversationId]
       properties:
         conversationId:
           type: string
@@ -3937,6 +3974,7 @@ components:
           nullable: true
     AttachmentView:
       type: object
+      required: [id, originalName, contentType, byteSize, visible, expiresAt]
       properties:
         id:
           type: integer
@@ -4280,6 +4318,7 @@ components:
             $ref: '#/components/schemas/FinishedItem'
     SkillDelegationTargetResponse:
       type: object
+      required: [agentCode, agentName, skills, skillDescriptions]
       properties:
         agentCode:
           type: string
@@ -4295,6 +4334,7 @@ components:
             type: string
     Category:
       type: object
+      required: [id, name, nameSource, kind, available, defaultTier, tiers]
       properties:
         id:
           type: string
@@ -4320,15 +4360,16 @@ components:
             $ref: common.yaml#/components/schemas/Tier
     ModelTierOptions:
       type: object
+      required: [tiers, userDefaultTier, groupDefaultTier, admin, categories, selectedCategory]
       properties:
         tiers:
           type: array
           items:
             $ref: common.yaml#/components/schemas/Tier
         userDefaultTier:
-          $ref: common.yaml#/components/schemas/ModelTier
+          $ref: common.yaml#/components/schemas/NullableModelTier
         groupDefaultTier:
-          $ref: common.yaml#/components/schemas/ModelTier
+          $ref: common.yaml#/components/schemas/NullableModelTier
         admin:
           type: boolean
         categories:
@@ -4373,6 +4414,7 @@ components:
             $ref: '#/components/schemas/DeliveryRef'
     RunningTurnView:
       type: object
+      required: [running, executionId, startedAt]
       properties:
         running:
           type: boolean
@@ -4386,6 +4428,7 @@ components:
           format: date-time
     ActivitySummary:
       type: object
+      required: [toolCount, subagentCount, durationMs, uses]
       properties:
         toolCount:
           type: integer
@@ -4395,6 +4438,7 @@ components:
           format: int32
         durationMs:
           type: integer
+          nullable: true
           format: int64
         uses:
           type: array
@@ -4402,6 +4446,7 @@ components:
             $ref: '#/components/schemas/ActivityUse'
     ActivityUse:
       type: object
+      required: [kind, toolName, connector, site]
       properties:
         kind:
           type: string
@@ -4415,6 +4460,7 @@ components:
           nullable: true
     ArtifactView:
       type: object
+      required: [path, byteSize, deleted, autoVault, autoVaultError, kind, prompt, vaultItemId, title, sourceLinks, foundSourceLinks]
       properties:
         path:
           type: string
@@ -4451,6 +4497,7 @@ components:
             type: string
     DelegationLine:
       type: object
+      required: [executionId, parentExecutionId, status, agent]
       properties:
         executionId:
           type: integer
@@ -4470,6 +4517,7 @@ components:
           $ref: common.yaml#/components/schemas/AgentLabel
     DeliveryView:
       type: object
+      required: [id, status]
       properties:
         id:
           type: integer
@@ -4478,6 +4526,7 @@ components:
           type: string
     MessagePageView:
       type: object
+      required: [messages, hasOlder, hasNewer]
       properties:
         messages:
           type: array
@@ -4489,6 +4538,7 @@ components:
           type: boolean
     MessageView:
       type: object
+      required: [id, role, content, senderName, executionId, hasChildren, switchedTo, replacesMessageId, createdAt, attachments, artifacts, activity, status, delivery, sourceReads, delegations, deliveredResults, answeredBy, delegatedTo, steer, nativeResult, reply, notice, parts, continuesMessageId]
       properties:
         id:
           type: integer
@@ -4499,8 +4549,10 @@ components:
           type: string
         senderName:
           type: string
+          nullable: true
         executionId:
           type: integer
+          nullable: true
           format: int64
         hasChildren:
           type: boolean
@@ -4509,6 +4561,7 @@ components:
           nullable: true
         replacesMessageId:
           type: integer
+          nullable: true
           format: int64
         createdAt:
           type: string
@@ -4522,13 +4575,20 @@ components:
           items:
             $ref: '#/components/schemas/ArtifactView'
         activity:
-          $ref: '#/components/schemas/ActivitySummary'
+          oneOf:
+          - $ref: '#/components/schemas/ActivitySummary'
+          - {type: string, nullable: true, enum: [null]}
         status:
           type: string
+          nullable: true
         delivery:
-          $ref: '#/components/schemas/DeliveryView'
+          oneOf:
+          - $ref: '#/components/schemas/DeliveryView'
+          - {type: string, nullable: true, enum: [null]}
         sourceReads:
-          $ref: '#/components/schemas/SourceReadSummary'
+          oneOf:
+          - $ref: '#/components/schemas/SourceReadSummary'
+          - {type: string, nullable: true, enum: [null]}
         delegations:
           type: array
           items:
@@ -4538,17 +4598,29 @@ components:
           items:
             $ref: '#/components/schemas/DelegationLine'
         answeredBy:
-          $ref: common.yaml#/components/schemas/AgentLabel
+          oneOf:
+          - $ref: common.yaml#/components/schemas/AgentLabel
+          - {type: string, nullable: true, enum: [null]}
         delegatedTo:
-          $ref: '#/components/schemas/DelegationLine'
+          oneOf:
+          - $ref: '#/components/schemas/DelegationLine'
+          - {type: string, nullable: true, enum: [null]}
         steer:
-          $ref: '#/components/schemas/SteerView'
+          oneOf:
+          - $ref: '#/components/schemas/SteerView'
+          - {type: string, nullable: true, enum: [null]}
         nativeResult:
-          $ref: '#/components/schemas/NativeResultView'
+          oneOf:
+          - $ref: '#/components/schemas/NativeResultView'
+          - {type: string, nullable: true, enum: [null]}
         reply:
-          $ref: '#/components/schemas/ReplyView'
+          oneOf:
+          - $ref: '#/components/schemas/ReplyView'
+          - {type: string, nullable: true, enum: [null]}
         notice:
-          $ref: '#/components/schemas/RoomNoticeLink'
+          oneOf:
+          - $ref: '#/components/schemas/RoomNoticeLink'
+          - {type: string, nullable: true, enum: [null]}
         parts:
           type: array
           nullable: true
@@ -4561,11 +4633,13 @@ components:
           description: 로그인이나 연결을 마친 뒤 사용자 메시지 없이 이어 간 답이면 잇는 앞 답의 번호다. 아니면 null 이다
     NativeResultView:
       type: object
+      required: [status]
       properties:
         status:
           type: string
     Part:
       type: object
+      required: [pendingId, length, sentAt]
       properties:
         pendingId:
           type: integer
@@ -4578,26 +4652,38 @@ components:
           format: date-time
         replyMessageId:
           type: integer
-          nullable: true
           format: int64
         resume:
           $ref: '#/components/schemas/ResumeRef'
         line:
           type: string
-          nullable: true
           description: 답 중 글 판단을 거쳐 이 차례로 온 글의 한 줄이다. CARRIED_OVER(답이 끝나서 이어서 할게요)나 STOPPED(멈췄어요), 아니면 없다
     ResumeRef:
       type: object
       nullable: true
-      description: '아침 브리핑의 [이어 하기] 로 보낸 글의 브리핑 답과 항목이다. [이어 하기] 로 보낸 글이 아니면 null 이다'
+      description: '[이어 하기] 로 보낸 글이 어디서 왔는지다. 아침 브리핑 답의 항목이면 messageId 와 itemId 가, 맡길 일 탭의 하다 만 일이면 catalog 가 찬다. 빈 칸은 보내지 않는다. [이어 하기] 로 보낸 글이 아니면 null 이다'
       properties:
         messageId:
           type: integer
           format: int64
         itemId:
           type: string
+        catalog:
+          $ref: '#/components/schemas/ResumeCatalog'
+    ResumeCatalog:
+      type: object
+      required: [lead, stops]
+      description: 맡길 일 탭의 하다 만 일이다. lead 는 대표 멈춤 열쇠, stops 는 그 일의 멈춤 열쇠다
+      properties:
+        lead:
+          type: string
+        stops:
+          type: array
+          items:
+            type: string
     ReplyImageView:
       type: object
+      required: [kind, path, attachmentId, deleted]
       properties:
         kind:
           type: string
@@ -4612,6 +4698,7 @@ components:
           type: boolean
     ReplyView:
       type: object
+      required: [messageId, role, excerpt, available, images]
       properties:
         messageId:
           type: integer
@@ -4629,6 +4716,7 @@ components:
             $ref: '#/components/schemas/ReplyImageView'
     RoomNoticeLink:
       type: object
+      required: [kind, targetType, targetId]
       properties:
         kind:
           type: string
@@ -4641,6 +4729,7 @@ components:
           nullable: true
     SourceReadSummary:
       type: object
+      required: [completedCount, urls, unresolvedCount, observationComplete, requestedUrls]
       properties:
         completedCount:
           type: integer
@@ -4660,6 +4749,7 @@ components:
             type: string
     SteerView:
       type: object
+      required: [state, child]
       properties:
         state:
           type: string
@@ -4671,6 +4761,7 @@ components:
           nullable: true
     MemoryCaptureView:
       type: object
+      required: [id, memoryId, executionId, answerExecutionId, kind, status, title, content, alwaysInject, externalRead, createdAt, replacedTitles, document, taskKnowledge, documentKey, archive, undoable]
       properties:
         id:
           type: integer
@@ -4718,6 +4809,7 @@ components:
           description: 지금 되돌릴 수 있는가. 지우기 기록은 다음 메시지 전이고 24시간 안일 때만 참이다
     MediaObservationPageResponse:
       type: object
+      required: [items, nextAfterAssetId]
       properties:
         items:
           type: array
@@ -4827,11 +4919,13 @@ components:
             type: string
     RoomFollowUpView:
       type: object
+      required: [followUp, answerExecutionId]
       properties:
         followUp:
           $ref: common.yaml#/components/schemas/FollowUpView
         answerExecutionId:
           type: integer
+          nullable: true
           format: int64
     ContentDisposition:
       type: object
@@ -4877,6 +4971,7 @@ components:
           type: string
     BrowserCardResponse:
       type: object
+      required: [tabId, site, live]
       properties:
         tabId:
           type: string
@@ -4993,6 +5088,7 @@ components:
           format: uuid
     ConversationGrantView:
       type: object
+      required: [grantId, title, expiresAt, agentName]
       properties:
         grantId:
           type: integer
@@ -5007,6 +5103,7 @@ components:
           nullable: true
     ConversationRefView:
       type: object
+      required: [id]
       properties:
         id:
           type: string
@@ -5077,8 +5174,7 @@ components:
           description: 카드 응답이 준 선택지의 글이다. 공백만 있거나 제어 문자가 있으면 거절한다
     ChatStreamEvent:
       type: object
-      required:
-      - type
+      required: [type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs, failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation, deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds]
       properties:
         type:
           type: string
@@ -5147,43 +5243,33 @@ components:
           type: string
           nullable: true
         delegation:
-          type: object
-          additionalProperties: true
-          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/DelegationLine'
+          - {type: string, nullable: true, enum: [null]}
         deliveredResults:
           type: array
+          nullable: true
           items:
-            type: object
-            additionalProperties: true
-          nullable: true
+            $ref: '#/components/schemas/DelegationLine'
         steer:
-          type: object
-          additionalProperties: true
-          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/SteerView'
+          - {type: string, nullable: true, enum: [null]}
         nativeResult:
-          type: object
-          additionalProperties: true
-          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/NativeResultView'
+          - {type: string, nullable: true, enum: [null]}
         connector:
-          type: object
-          nullable: true
-          description: 플러그인 도구가 아니면 null 이다
-          properties:
-            service:
-              type: string
-            title:
-              type: string
-              nullable: true
+          $ref: common.yaml#/components/schemas/ConnectorToolName
         notice:
-          type: object
-          additionalProperties: true
-          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/RoomNoticeLink'
+          - {type: string, nullable: true, enum: [null]}
         parts:
           type: array
-          items:
-            type: object
-            additionalProperties: true
           nullable: true
+          items:
+            $ref: '#/components/schemas/Part'
         continuesMessageId:
           type: integer
           format: int64

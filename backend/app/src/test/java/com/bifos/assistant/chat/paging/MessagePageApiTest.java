@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.paging;
 
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -92,6 +93,7 @@ class MessagePageApiTest {
         mvc = MockMvcBuilders.standaloneSetup(new ChatController(
             chat, currentUser, agents, access, new ChatEventStreams(Duration.ofSeconds(20)), mock(ModelTierService.class), List.of(), entry, views))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(ChatResponseContract.matches())
             .build();
     }
 

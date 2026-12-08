@@ -20,7 +20,7 @@ export function categoryKey(category: ModelCategory): string {
 }
 
 type Props = {
-  categories: ModelCategory[];
+  categories: readonly ModelCategory[];
   selected: string;
   disabled: boolean;
   name: string;

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { isConversationId } from "@/lib/conversation-id";
 import { errorResponse } from "@/lib/api-response";
 
@@ -18,12 +18,9 @@ export async function GET(request: Request) {
       400,
     );
   }
-  const query = new URLSearchParams({ agentCode });
-  if (conversationId !== null) query.set("conversationId", conversationId);
-
-  const result = await callControlPlane<unknown>(
-    `/api/v1/chat/model-tiers?${query.toString()}`,
-  );
+  const result = await callContract("get", "/api/v1/chat/model-tiers", {
+    query: { agentCode, conversationId: conversationId ?? undefined },
+  });
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);
   }

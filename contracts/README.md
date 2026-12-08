@@ -71,6 +71,8 @@ Redocly 의 strict 규칙을 쓰고 경고도 실패로 본다. 서버 주소를
 
 - 기억, 브라우저, 플랫폼, 에이전트, 먼저 살펴보기 영역의 MockMvc 테스트가 `OpenApiResponseContract` 로 상태 코드와 본문을 대조한다. 항상 오는 필드는 `required` 에 넣고, null 로 오는 필드는 `nullable: true` 로 표시한다. 계약 밖 필드는 검사 로그에 경고로 남긴다.
 - 관리자 영역에서는 MockMvc와 실제 HTTP 통합 테스트로 구독, 사용량을 포함한 관리자 경로의 응답을 대조한다. 웹은 계약에 적힌 경로와 메서드를 쓰고 응답을 생성 타입으로 읽는다.
+- 대화 영역은 `/api/v1/chat/conversations`, `/api/v1/chat/messages` 처럼 api/v1/chat 으로 시작하는 경로의 응답을 대조한다. 같은 테스트가 다른 영역 경로도 부르므로 `ChatResponseContract` 가 이 경로만 고르고, 그 아래의 기억 영역 경로(`memory-uses`)는 뺀다. 지금은 대화와 메시지 경로를 부르는 테스트에만 붙었고, 작업 경로(작업, 연결 넘기기, 글 초안)와 api/v1/chat 밖의 대화 영역 경로(보관함, 끝난 일, 사용 사례, 맡길 일 목록)는 다음 PR 이 붙인다.
+- `null` 일 수 있는 객체 칸은 `oneOf` 로 그 스키마와 `{type: string, nullable: true, enum: [null]}` 을 함께 적는다. OpenAPI 3.0 은 `$ref` 옆의 `nullable` 을 무시하고, 응답 검사기는 `allOf` 안의 객체 제약을 바깥 `nullable` 로 풀지 않는다.
 - `pnpm --dir web contracts` 는 `control-plane/openapi.yaml` 을 읽는다. 웹 타입은 공용 패키지의 `web/packages/shared/build/contracts/` 에 만든다. 앱의 `web/src/lib/contracts/generated/` 에서는 같은 타입을 다시 내보내고 오류 code 목록과 SSE 이벤트 타입을 함께 만든다. `CONTRACTS_DIR` 로 계약 폴더를 지정할 수 있다.
 
 ## 버전과 변경 기록
