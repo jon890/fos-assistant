@@ -3504,7 +3504,15 @@ components:
           type: integer
           format: int64
         status:
-          type: string
+          $ref: '#/components/schemas/DeliveryStatus'
+    DeliveryStatus:
+      type: string
+      description: 결과 전달 묶음의 상태다. DELIVERING 전달 중, DELIVERED 부모 turn 이 답을 남김, FAILED 부모 turn 실패, STOPPED 사용자가 부모 turn 을 중지
+      enum:
+      - DELIVERING
+      - DELIVERED
+      - FAILED
+      - STOPPED
     SubtaskLineView:
       type: object
       required: [subtaskId, name, agent, state, progress, handoffIds, approvalIds, offerIds, asks, report, stepCount]
@@ -3869,8 +3877,7 @@ components:
           type: string
           nullable: true
         state:
-          type: string
-          description: applied, waiting, not_yet 가운데 하나다
+          $ref: '#/components/schemas/SubtaskReportFieldState'
         waitLabel:
           type: string
           nullable: true
@@ -3880,6 +3887,13 @@ components:
           type: string
           nullable: true
           description: 단계 종류 코드(find, pick, options, seller, checkout, review, approve, result). 모르면 null 이다. 웹은 플러그인 카드를 놓을 단계를 고르는 데만 쓴다
+    SubtaskReportFieldState:
+      type: string
+      description: 바꾼 칸의 상태다. applied 반영함, waiting 기다림, not_yet 아직
+      enum:
+      - applied
+      - waiting
+      - not_yet
     SubtaskReportLink:
       type: object
       required: [label, url]
@@ -3908,11 +3922,25 @@ components:
           type: integer
           format: int64
         status:
-          type: string
+          $ref: '#/components/schemas/SubtaskStatus'
         text:
           type: string
           nullable: true
           description: 결과 글. 결과가 없으면 null 이다
+    SubtaskStatus:
+      type: string
+      description: 하위 작업의 저장 상태다. 화면의 줄 상태는 카드 응답의 SubtaskLineView.state 가 준다
+      enum:
+      - WAITING
+      - RUNNING
+      - PAUSED
+      - BROWSER_WAIT
+      - SUCCEEDED
+      - FAILED
+      - SKIPPED
+      - STOPPED
+      - PLANNED
+      - UNSTARTED
     SubtaskStepView:
       type: object
       required: [toolName, connector, purpose, detail, failed, blocked]
@@ -3947,8 +3975,13 @@ components:
       required: [result]
       properties:
         result:
-          type: string
-          description: CONNECTED 면 연결을 저장했고 LOGIN 이면 카드를 로그인 카드로 바꿨다
+          $ref: '#/components/schemas/ConnectionStartResult'
+    ConnectionStartResult:
+      type: string
+      description: CONNECTED 면 연결을 저장했고 LOGIN 이면 카드를 로그인 카드로 바꿨다
+      enum:
+      - CONNECTED
+      - LOGIN
     TaskStopView:
       type: object
       required: [result, card]
@@ -3996,9 +4029,18 @@ components:
         resend:
           type: boolean
         use:
-          type: string
-          nullable: true
           description: 판단이 고른 단추의 쓰임. 없으면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/LoginButtonUse'
+          - {type: string, nullable: true, enum: [null]}
+    LoginButtonUse:
+      type: string
+      description: 판단이 고른 승인 단추의 쓰임이다. 웹이 쓰임마다 한국어 이름을 정한다
+      enum:
+      - RESEND
+      - OTHER_METHOD
+      - CODE_LOGIN
+      - CANCEL
     LoginApproval:
       type: object
       required: [guide, remaining, expired, actions]
@@ -4019,6 +4061,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Action'
+    LoginScreenWeight:
+      type: string
+      description: '"화면에서 직접 할게요" 단추의 무게다. primary 면 큰 기본 단추, secondary 면 맨 아래 작은 글 단추다'
+      enum:
+      - primary
+      - secondary
     LoginCardState:
       type: object
       required: [site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha]
@@ -4068,8 +4116,7 @@ components:
           - $ref: '#/components/schemas/LoginChoice'
           - {type: string, nullable: true, enum: [null]}
         screen:
-          type: string
-          description: '"화면에서 직접 할게요" 단추의 무게다. primary 나 secondary 다'
+          $ref: '#/components/schemas/LoginScreenWeight'
         codeRequests:
           type: array
           description: 인증번호를 보내 달라는 화면의 단추다
@@ -5055,7 +5102,7 @@ components:
         connectorTitle:
           type: string
         status:
-          type: string
+          $ref: common.yaml#/components/schemas/ConnectionStatus
         saved:
           type: boolean
         available:
