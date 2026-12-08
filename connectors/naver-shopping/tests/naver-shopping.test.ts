@@ -81,6 +81,29 @@ test("서버의 도구는 선언과 같고 채우기와 결제 말고는 읽기 
   }
 });
 
+test("상품 고르기 카드 도구는 담당이 고른 값 pick 을 선택 칸으로 받고 고른 까닭은 맡김과 후보 하나뿐이다", async () => {
+  const client = await connect({ [BROWSER_URL_ENV]: "http://127.0.0.1:9/x" });
+  const { tools } = await client.listTools();
+  const offer = tools.find((tool) => tool.name === "prepare_offer");
+  const properties = offer?.inputSchema.properties as Record<string, any>;
+  expect(offer?.inputSchema.required ?? []).not.toContain("pick");
+  expect(Object.keys(properties.pick.properties).sort()).toEqual([
+    "options",
+    "quantity",
+    "reason",
+    "seller_url",
+  ]);
+  expect(properties.pick.properties.reason.enum).toEqual([
+    "delegated",
+    "single",
+  ]);
+  expect(properties.pick.required.sort()).toEqual([
+    "quantity",
+    "reason",
+    "seller_url",
+  ]);
+});
+
 test("도구 오류는 코드만 싣고 중계 주소를 싣지 않는다", async () => {
   const client = await connect({
     [BROWSER_URL_ENV]: "http://127.0.0.1:9/gateway-token-0123456789",
