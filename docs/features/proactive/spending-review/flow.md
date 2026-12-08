@@ -39,7 +39,7 @@ flowchart TD
 | --- | --- | --- |
 | 연결과 작업 수명 | Control Plane, 플러그인 | [요구](#요구), [예약 작업 흐름의 연결이 만든 작업](../schedule/flow.md#연결이-만든-작업) |
 | 발화와 리뷰 | Control Plane, Hermes | [요구](#요구) |
-| 목표 저장 | 화면, 플러그인 | [요구](#요구), [플러그인 도구 정책](../../connectors/connector-policy/README.md) |
+| 목표 저장 | 화면, 플러그인 | [요구](#요구), [플러그인 도구 정책](../../connectors/connector-policy/flow.md) |
 | 브리핑에서 비교 | 플러그인 | [브리핑 줄](../briefing-lines/README.md), [먼저 살펴보기 흐름의 아침 브리핑](../proactive/flow.md#아침-브리핑) |
 
 ## 멈춤과 실패

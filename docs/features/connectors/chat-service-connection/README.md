@@ -15,5 +15,5 @@ covers: `docs/features/connectors/chat-service-connection/spec.md`
 - 연결 칸 카드: `HandoffConnections`, `HandoffButtons`
 - 브라우저 카드의 탭과 그림: `BrowserRunTabs`, `BrowserRunFrames`, 화면은 `web/src/components/chat/request-card.tsx`
 - 상태 줄 판정: `web/src/lib/status-line.ts`
-- 지금의 연결 화면은 [플러그인 연결](../connector/README.md), 대화 안 로그인은 [로그인 정보 보관과 대화 안 로그인](../../browser/in-chat-login/README.md), 에이전트의 브라우저 조작은 [에이전트의 내 브라우저 조작](../../browser/agent-browser/README.md) 이 갖는다.
+- 지금의 연결 화면은 [플러그인 연결](../connector/flow.md), 대화 안 로그인은 [로그인 정보 보관과 대화 안 로그인](../../browser/in-chat-login/README.md), 에이전트의 브라우저 조작은 [에이전트의 내 브라우저 조작](../../browser/agent-browser/README.md) 이 갖는다.
 - 여러 기능을 거치는 여정은 [API 나 플러그인으로 안 되는 일을 내 브라우저로 끝내기까지](../../../flows/browser-fallback.md) 와 [로그인과 인증이 이어지기까지](../../../flows/login-auth.md) 가 한 장으로 보인다.

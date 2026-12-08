@@ -150,7 +150,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 | 다른 사용자의 카드 | 건드리지 않는다. 가족의 다른 사람이 띄운 카드는 그 사람의 것이다. 낡은 카드는 버전 확인이 막는다 |
 
 잠그는 순서는 지금 승인 줄 만들기와 같이 사용자 행 다음 승인 줄이다. 고친 카드를 띄우면 앞 카드가 닫히므로(spec DECISION16) 일회성 지출이 섞인 앞 카드를 늦게 승인해 잘못된 목표가 저장되는 일이 없다.
-이 칸은 도구 정책이라 [플러그인 도구 정책](../../connectors/connector-policy/README.md) 의 선언 표와 [`connectors/README.md`](../../../../connectors/README.md) 에 F1c 가 적는다.
+이 칸은 도구 정책이라 [플러그인 도구 정책](../../connectors/connector-policy/flow.md) 의 선언 표와 [`connectors/README.md`](../../../../connectors/README.md) 에 F1c 가 적는다.
 
 **그 사이 목표가 바뀐 카드.** 사용자가 승인하면 가계부 API 가 선언한 코드(복구 어휘 `recheck`)로 거절한다(AB2). 지금 승인 결과처럼 그 대화의 자동 turn 이 결과를 받고, `recheck` 안내대로 「그 사이 목표가 바뀌었어요」 와 지금 목표를 알린 뒤 다시 제안할지 묻는다. 사용자가 받으면 기본 비서가 가계부 전문 에이전트에게 다시 맡겨 새 카드를 띄운다. 자동 turn 은 기본 대화의 기본 비서가 돌리므로, 바로 다시 맡기는 범용 흐름을 새로 두지 않고 지금 `recheck` 의 「묻는다」 를 쓴다(spec DECISION16, 사용자 2026-11-30).
 
@@ -212,7 +212,7 @@ spec DECISION23 의 세 PR 이다. F1 은 운영 코드가 PR 하나의 상한�
 | F1a | fos-assistant | 대시보드의 `scheduled_tasks` 검사와 노출, `task` 컬럼 셋, `ConnectionLifecycleListener` 와 `ConnectorScheduledTasks`, 매일 돌기, 연결이 만든 작업의 발화, 연결 응답의 `scheduledTasks`, 웹의 상한 안내와 「매달 말일」, [`docs/features/proactive/schedule/README.md`](../schedule/README.md) 와 [`connectors/README.md`](../../../../connectors/README.md) 의 선언 절. 직전 실행 시각의 설정 세대(R40)도 담는다 | #954 가 머지됐다 | REQ1 의 발화, REQ6 |
 | F1a2 | fos-assistant | 묶음의 `requires` 와 자리 값 `{declaredTaskInstruction}`, `spending-review` 묶음 파일. F1a 가 운영 코드 줄 상한의 80% 를 넘어 나눴다 | F1a 가 머지됐다 | REQ1 의 배포 뒤 확인 |
 | F1b | fos-assistant | [브리핑 줄 설계](../briefing-lines/design.md) 의 PR1 이 대신한다. 옛 범위: 대시보드의 `briefing` 검사와 `call` 허용, `BriefingTargets` 의 줄 받기, 브리핑의 꼭 넣을 줄 구역과 덧붙이기, [`docs/features/proactive/proactive/flow.md`](../proactive/flow.md) 의 "아침 브리핑" 과 README 의 브리핑 줄 계약 | 없음 | REQ5 의 브리핑 쪽 |
-| F1c | fos-assistant | 도구 선언 `pending: "replace"` 의 검사와 앞 카드 닫기, [플러그인 도구 정책](../../connectors/connector-policy/README.md) 의 선언 표 | 없음 | REQ3 의 앞 카드 닫기 |
+| F1c | fos-assistant | 도구 선언 `pending: "replace"` 의 검사와 앞 카드 닫기, [플러그인 도구 정책](../../connectors/connector-policy/flow.md) 의 선언 표 | 없음 | REQ3 의 앞 카드 닫기 |
 
 세 PR 은 서로 기다리지 않는다. 합친 줄 수가 상한 안이면 합쳐 올려도 된다. fos-accountbook A2 의 저장 도구 선언(`pending`)은 F1c 가 배포된 뒤에 받는다. 그 전의 대시보드는 도구 선언에 모르는 칸이 있으면 그 플러그인을 카탈로그에서 통째로 뺀다(F1c 가 확인했다). 그래서 A2 의 `pending` 선언은 F1c 의 대시보드 plugin 이 배포된 뒤에만 낸다. 옛 Control Plane 은 모르는 칸을 읽지 않으므로 순서를 타지 않는다.
 

@@ -911,7 +911,7 @@ sequenceDiagram
 
 | 상황 | 처리 | 근거 |
 | --- | --- | --- |
-| 예약 작업, 먼저 살펴보기, 매일 깨우기가 부른다 | 허용한다. 선언에 `attended_only` 가 없고 `READ` 이며 승인이 없다 | spec DECISION38. 판정 순서는 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다 |
+| 예약 작업, 먼저 살펴보기, 매일 깨우기가 부른다 | 허용한다. 선언에 `attended_only` 가 없고 `READ` 이며 승인이 없다 | spec DECISION38. 판정 순서는 [플러그인 도구 정책](../connector-policy/flow.md) 이 갖는다 |
 | 로그인 풀림, 캡차, 기기 인증, 예상 밖 화면 | 사람이 연 대화와 같은 넘기기 결과다. 그 turn 의 대화에 카드가 뜨고 「지금 볼 것」 에 알림이 생긴다 | spec DECISION43. 사람이 없는 실행도 대화의 turn 으로 돌아 `ConnectorHandoffs.record` 가 그 대화로 알린다 |
 | 사람이 「직접 할게요」 로 브라우저를 쥐었다 | 중계가 거절해 탭을 열지 않고 `human_browser` 넘기기로 끝난다 | spec DECISION44, [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md) |
 | 사람이 쥐지 않고 쓰는 중이다 | 새 탭 하나를 열어 읽고 닫는다. 앞서 넘긴 탭은 카드가 열려 있는 동안 중계가 닫기를 거절해 남는다 | spec DECISION44, 위 「남긴 탭 정리와 최종 호스트」 |

@@ -18,7 +18,7 @@ covers: `connectors/naver-shopping/`
 - 코드: [`connectors/naver-shopping/`](../../../../connectors/naver-shopping). 도구 등록은 `connectors/naver-shopping/src/server.ts`, 주소 분류는 `src/urls.ts`, 화면에서 읽는 칸 위치는 `src/fields.ts`, 탭에서 부르는 식은 `src/expressions.ts`, 결제 실행은 `src/purchase-payment.ts`
 - 선언: `connectors/naver-shopping/assistant.json`
 - 사용자 안내: [네이버 쇼핑 플러그인 README](../../../../connectors/naver-shopping/README.md)
-- 플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md), 브라우저와 중계는 [사용자 브라우저](../../browser/user-browser/README.md), 대화의 구매 흐름은 [대화로 하는 쇼핑 구매 흐름](../purchase-flow/README.md) 이 갖는다.
+- 플러그인 공통 계약은 [플러그인 연결](../connector/flow.md) 과 [플러그인 도구 정책](../connector-policy/flow.md), 브라우저와 중계는 [사용자 브라우저](../../browser/user-browser/README.md), 대화의 구매 흐름은 [대화로 하는 쇼핑 구매 흐름](../purchase-flow/README.md) 이 갖는다.
 
 ## 주소 분류
 

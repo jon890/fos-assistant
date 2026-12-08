@@ -1,11 +1,11 @@
 # 플러그인 만들기
 
 이 저장소가 갖는 범용 플러그인을 만드는 방법과 `assistant.json` 의 형식을 갖는다.
-플러그인을 연결하고 붙이는 흐름은 [`docs/features/connectors/connector/README.md`](../docs/features/connectors/connector/README.md), 승인은 [`docs/features/connectors/connector-policy/flow.md`](../docs/features/connectors/connector-policy/flow.md) 의 "플러그인 승인" 이 갖는다.
+플러그인을 연결하고 붙이는 흐름은 [`docs/features/connectors/connector/flow.md`](../docs/features/connectors/connector/flow.md), 승인은 [`docs/features/connectors/connector-policy/flow.md`](../docs/features/connectors/connector-policy/flow.md) 의 "플러그인 승인" 이 갖는다.
 
 이 저장소가 유지보수하는 범용 플러그인을 만들고 PR 로 올리는 방법이다.
 어떤 플러그인을 여기 두는지와 그 근거는 [ADR-20261203 / general-purpose-plugins](../hermes/docs/adr/ADR-20261203-general-purpose-plugins.md) 가, 이 디렉터리를 저장소 루트에 두는 까닭은 [ADR-20261201 / connectors-root](../docs/adr/ADR-20261201-connectors-root.md) 가 갖는다.
-`assistant.json` 의 형식은 이 파일의 「assistant.json」 이, 위험도와 승인은 [플러그인 도구 정책](../docs/features/connectors/connector-policy/README.md) 이 갖는다.
+`assistant.json` 의 형식은 이 파일의 "assistant.json" 이, 위험도와 승인은 [플러그인 도구 정책](../docs/features/connectors/connector-policy/flow.md) 이 갖는다.
 따라 할 본보기는 [`connectors/gmail/`](gmail) 이고, 개발 문서는 [Gmail 플러그인](../docs/features/connectors/gmail-connector/README.md), 사용자 안내는 [Gmail README](gmail/README.md) 다.
 
 ## 여기 두는 플러그인

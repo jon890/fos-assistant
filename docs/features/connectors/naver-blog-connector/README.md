@@ -14,7 +14,7 @@ covers: `connectors/naver-blog/`, `test/model-eval/blog/`, `test/model-eval/cont
 - 코드: [`connectors/naver-blog/`](../../../../connectors/naver-blog). 선언은 `connectors/naver-blog/assistant.json`
 - 사용자 안내: [네이버 블로그 플러그인 README](../../../../connectors/naver-blog/README.md)
 - 결정과 근거: [ADR-20261007 / naver-blog-connector](../../../adr/ADR-20261007-naver-blog-connector.md), [ADR-20261204 / naver-blog-draft-reading](../../../../connectors/naver-blog/docs/adr/ADR-20261204-naver-blog-draft-reading.md), [ADR-20261204 / naver-blog-writing-style](../../../../connectors/naver-blog/docs/adr/ADR-20261204-naver-blog-writing-style.md), [ADR-20261009 / naver-blog-overwrite](../../../../connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-overwrite.md)
-- 플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다.
+- 플러그인 공통 계약은 [플러그인 연결](../connector/flow.md) 과 [플러그인 도구 정책](../connector-policy/flow.md) 이 갖는다.
 
 ## 서버와 검사
 

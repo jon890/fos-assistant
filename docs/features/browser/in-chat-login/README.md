@@ -18,7 +18,7 @@ covers: `docs/features/browser/in-chat-login/spec.md`, `docs/features/browser/in
 
 ## 남은 것
 
-스펙의 PR1 부터 PR3, PR5 부터 PR7 이 머지됐다. 아래 PR 이 남아 상태가 "일부 구현" 이다. [대화로 하는 서비스 연결](../../connectors/chat-service-connection/README.md) 의 플러그인 연결 칸 카드는 PR5 의 연결 카드 위에 붙는다.
+스펙의 PR1 부터 PR3, PR5 부터 PR7 이 머지됐다. 아래 PR 이 남아 상태가 "일부 구현" 이다. [대화로 하는 서비스 연결](../../connectors/chat-service-connection/flow.md) 의 플러그인 연결 칸 카드는 PR5 의 연결 카드 위에 붙는다.
 
 - PR4 이후: 로그인 밖의 넘기기(보안문자, 기기 확인, 봇 탐지, 결제 등)를 대화 안 카드와 그 자리의 화면으로 옮긴다(스펙 REQ16). 경계는 [설계](design.md) 의 "PR4 의 경계" 다.
 

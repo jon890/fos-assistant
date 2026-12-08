@@ -15,7 +15,7 @@ covers: `connectors/tossinvest/`
 - 사용자 안내: [토스증권 플러그인 README](../../../../connectors/tossinvest/README.md)
 - 결정: [토스증권 플러그인 ADR 목록](../../../../connectors/tossinvest/docs/adr/INDEX.md)
 - 서비스는 [토스증권 공식 사이트](https://www.tossinvest.com/) 에 있다. API 설정 근거는 [토스증권 개발자 문서](https://developers.tossinvest.com/)다.
-- 플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다.
+- 플러그인 공통 계약은 [플러그인 연결](../connector/flow.md) 과 [플러그인 도구 정책](../connector-policy/flow.md) 이 갖는다.
 
 ## 브리핑 줄
 

@@ -322,7 +322,7 @@ Hermes 를 올리기 전에 새 판의 tag 로 `node scripts/checks/check-hermes
 MCP 입력은 `{v:1,tool,args}`이며 tool은 접두사를 뺀 금융 도구 이름이다.
 실제 목록에 같은 등록 이름이 하나이고 준비 도구의 `read_only_hint`가 참이어야 한다.
 준비 결과는 `{v:1,executionArgs,summary}`이며 크기·strict 타입·표시 값은
-[플러그인 정책](../../../docs/features/connectors/connector-policy/README.md)의 저장 검증 계약을 따른다.
+[플러그인 정책](../../../docs/features/connectors/connector-policy/flow.md)의 저장 검증 계약을 따른다.
 일반 verify/options는 빈 args를 유지한다.
 
 금융 execute 본문은 기존 세 칸에 `execution`을 추가한다.

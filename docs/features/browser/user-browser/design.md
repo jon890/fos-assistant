@@ -282,7 +282,7 @@ Control Plane 과 웹 → fos-ctx 1.8.0 → 플러그인. 순서를 어겨도 �
 | `web/src/components/chat/handoff-browser.tsx`(새, 옛 `handoff-panel.tsx`) | PR1 의 `HandoffPanel` 에서 패널 껍데기를 `todo-panel.tsx` 로 넘기고 「내 브라우저」 탭 본문(`HandoffBrowser`)만 남긴다 |
 | `web/src/lib/todo.ts`(새) | `activeAsk` 와 「할 일 N건」 글 |
 | `web/src/lib/notification.ts` | `APPROVAL_REQUESTED` 의 갈 곳에 `?todo=open` |
-| `docs/features/connectors/connector-policy/README.md` | 「화면」 의 40% 규칙을 「할 일」 탭으로 바꾼다 |
+| `docs/features/connectors/connector-policy/flow.md` | "화면" 의 40% 규칙을 "할 일" 탭으로 바꾼다 |
 | `docs/features/chat/chat/README.md` | 「질문 카드가 갈리는 지점」 에 「할 일」 탭 줄 |
 | `docs/features/browser/user-browser/flow.md` | "대화 위 화면" 을 두 탭으로 고친다 |
 

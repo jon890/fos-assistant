@@ -12,7 +12,7 @@ covers: `connectors/gmail/`
 - 코드: [`connectors/gmail/`](../../../../connectors/gmail). 선언은 `connectors/gmail/assistant.json`, 전용 테스트는 [`tests/`](../../../../connectors/gmail/tests)
 - 사용자 안내: [Gmail 플러그인 README](../../../../connectors/gmail/README.md)
 - 서버 구현, 메일 삭제 차단, OAuth 권한과 필터 승인 근거: [Gmail ADR 목록](../../../../connectors/gmail/docs/adr/INDEX.md)
-- 플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md), 단추 연결은 [플러그인 계정 연결 단추](../connector-oauth/README.md) 가 갖는다.
+- 플러그인 공통 계약은 [플러그인 연결](../connector/flow.md) 과 [플러그인 도구 정책](../connector-policy/flow.md), 단추 연결은 [플러그인 계정 연결 단추](../connector-oauth/README.md) 가 갖는다.
 
 ## 서버와 검사
 

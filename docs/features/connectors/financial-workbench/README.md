@@ -18,7 +18,7 @@ covers: `hermes/tests/fixtures/valuation-ontology/`, `hermes/tests/test_connecto
 
 - 플러그인 본체: 워크벤치 저장소 [`jon890/fos-graphrag`](https://github.com/jon890/fos-graphrag) 의 `plugin/`(이름 `valuation-ontology`, 화면 제목 "금융 워크벤치"). 도구는 그 저장소의 서버가 연 원격 MCP(`/mcp`)에 있고, 도구의 입력과 결과, 오류는 그 저장소 API 계약 문서의 "원격 MCP" 절이 갖는다.
 - 이 저장소의 사본과 검사: `hermes/tests/fixtures/valuation-ontology/` 는 그 플러그인의 사본이고(`assistant.json` 과 Claude Code manifest 는 그대로이고, `.mcp.json` 의 주소는 바꿔 둔 예시 값이다. Codex manifest 와 스킬은 검사에 필요한 칸만 남겼다) `test_connector_workbench_plugin.py` 가 카탈로그와 설치, 정책을 본다. 워크벤치의 `assistant.json` 이 바뀌면 사본도 고친다.
-- 받는 규칙은 [ADR-20261026 / remote-mcp-plugin](../../../../hermes/docs/adr/ADR-20261026-remote-mcp-plugin.md) 이 갖고, 플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다.
+- 받는 규칙은 [ADR-20261026 / remote-mcp-plugin](../../../../hermes/docs/adr/ADR-20261026-remote-mcp-plugin.md) 이 갖고, 플러그인 공통 계약은 [플러그인 연결](../connector/flow.md) 과 [플러그인 도구 정책](../connector-policy/flow.md) 이 갖는다.
 
 ## 실제 계정으로 확인할 것
 

@@ -64,7 +64,7 @@ flowchart TD
 | 3, 4 단추 연결이나 칸 값 | 화면, Control Plane | 단추는 [플러그인 계정 연결 단추](../features/connectors/connector-oauth/README.md) 와 [플러그인 연결의 단추 연결(OAuth)](../features/connectors/connector/flow.md#단추-연결oauth), 칸 값은 [플러그인 연결의 연결의 등록, 확인, 해제](../features/connectors/connector/flow.md#연결의-등록-확인-해제) |
 | 5 확인과 저장 | Control Plane | [플러그인 연결의 연결의 등록, 확인, 해제](../features/connectors/connector/flow.md#연결의-등록-확인-해제), [사용자 비밀값 보관 흐름](../features/platform/user-secret-store/flow.md) |
 | 6 플러그인이 없는 사이트의 로그인 화면 | Control Plane | [대화로 하는 서비스 연결의 대화의 사이트 연결](../features/connectors/chat-service-connection/flow.md#대화의-사이트-연결) |
-| 7 실행 안의 연결 값 | Hermes, Control Plane, 플러그인 | [사용자 비밀값 보관 흐름](../features/platform/user-secret-store/flow.md), [플러그인 도구 정책과 승인](../features/connectors/connector-policy/README.md) |
+| 7 실행 안의 연결 값 | Hermes, Control Plane, 플러그인 | [사용자 비밀값 보관 흐름](../features/platform/user-secret-store/flow.md), [플러그인 도구 정책과 승인](../features/connectors/connector-policy/flow.md) |
 | 8 멈춤 알아보기 | Control Plane | 로그인 화면은 [대화 안 로그인 흐름의 에이전트 도구의 로그인 카드](../features/browser/in-chat-login/flow.md#에이전트-도구의-로그인-카드), 연결 값은 [대화 안 로그인 흐름의 플러그인 연결 카드](../features/browser/in-chat-login/flow.md#플러그인-연결-카드) |
 | 9 플러그인 연결 카드 | 화면, Control Plane | [대화 안 로그인 흐름의 플러그인 연결 카드](../features/browser/in-chat-login/flow.md#플러그인-연결-카드) |
 | 10, 11 저장한 로그인으로 다시 로그인 | Control Plane | [대화 안 로그인 흐름의 저장한 로그인으로 다시 로그인](../features/browser/in-chat-login/flow.md#저장한-로그인으로-다시-로그인), 승인한 주문서는 [승인한 주문서 채우기의 다시 로그인](../features/browser/in-chat-login/flow.md#승인한-주문서-채우기의-다시-로그인) |

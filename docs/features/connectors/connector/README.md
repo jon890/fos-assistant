@@ -15,5 +15,5 @@ covers: `connectors/`, `backend/core/src/main/java/com/bifos/assistant/connector
 - 화면: `web/src/app/connections/`, `web/src/components/connector/`, 관리자는 `web/src/app/admin/connections/`
 - 대시보드 plugin: `hermes/plugins/dashboard-profile-api/`
 - 플러그인 만드는 방법과 `assistant.json` 칸: [플러그인 만들기](../../../../connectors/README.md). 플러그인 하나의 개발 내용은 [Gmail 플러그인](../gmail-connector/README.md), [토스증권 플러그인](../tossinvest-connector/README.md) 처럼 기능 폴더마다 있다.
-- 대화 turn 안에서 붙은 도구를 부르는 판정과 승인은 [플러그인 도구 정책과 승인](../connector-policy/README.md) 이 갖는다.
+- 대화 turn 안에서 붙은 도구를 부르는 판정과 승인은 [플러그인 도구 정책과 승인](../connector-policy/flow.md) 이 갖는다.
 - 여러 기능을 거치는 여정은 [로그인과 인증이 이어지기까지](../../../flows/login-auth.md) 와 [API 나 플러그인으로 안 되는 일을 내 브라우저로 끝내기까지](../../../flows/browser-fallback.md) 가 한 장으로 보인다.

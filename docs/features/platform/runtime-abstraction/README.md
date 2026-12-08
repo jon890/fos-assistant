@@ -298,7 +298,7 @@ OpenClaw 의 ACP 다리 문서가 적은 한계는 이랬다(2026-11-21 기록).
 | 예약 작업 | Control Plane([예약 작업](../../proactive/schedule/README.md)) | 정해진 시각에 받은 turn 을 돌리기 |
 | 전문 에이전트에게 맡기기 | Control Plane([에이전트 팀](../../agent/agent-team/README.md)) | 맡기는 도구를 부르기 |
 | 승인 카드 | Control Plane | 승인이 필요할 때 멈추고 묻기 |
-| 쇼핑 같은 플러그인 도구 | Hermes 에 설치하는 플러그인([플러그인 연결](../../connectors/connector/README.md)) | Hermes 에 묶여 있다. 다른 런타임에서는 쓰지 못한다 |
+| 쇼핑 같은 플러그인 도구 | Hermes 에 설치하는 플러그인([플러그인 연결](../../connectors/connector/flow.md)) | Hermes 에 묶여 있다. 다른 런타임에서는 쓰지 못한다 |
 | 최신 정보 검색과 출처 | 런타임 | 검색 도구의 품질, 검색어를 사건으로 알려 주는지 |
 | 긴 대화에서 맥락 지키기 | 런타임 | 압축 방식 |
 | 사진 읽기 | 런타임과 모델 | 이미지 입력 |

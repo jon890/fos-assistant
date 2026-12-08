@@ -279,7 +279,7 @@ Control Plane 의 예약 작업이 10분마다 `READY` 인 OAuth 연결을 훑�
 | --- | --- |
 | [`connectors/README.md`](../../../../connectors/README.md) | 「assistant.json」 표에 `oauth`, 「비밀값과 권한」 에 토큰 통로를 쓰는 규칙 |
 | [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) | `connector-oauth` 경로, OAuth 파일, `call` 본문의 `oauth` |
-| [`docs/features/connectors/connector/README.md`](../connector/README.md) | 등록 표에 단추 흐름, 해제에 취소 |
+| [`docs/features/connectors/connector/flow.md`](../connector/flow.md) | 등록 표에 단추 흐름, 해제에 취소 |
 | [`docs/code-architecture.md`](../../../code-architecture.md) | 「플러그인 비밀값을 두는 곳」 에 OAuth 파일과 access token 의 자리 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | `connector_connection.fields` 의 `auth`, 알림의 `ADMIN_SECRETS`(목록 화면이라 공개 번호 없이 가리킨다. `NotificationTargetType.list()` 와 웹의 알림 이동이 함께 바뀐다) |
 | [ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md) | OAuth 제공자 계약 |
