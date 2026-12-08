@@ -19,6 +19,7 @@ import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.taskcatalog.application.ResumeCards;
 import com.bifos.assistant.taskcatalog.presentation.TaskCatalogController;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import com.bifos.assistant.testsupport.FinishedWorkFixture;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -91,6 +92,7 @@ class TaskCatalogControllerTest {
         doReturn(owner).when(currentUser).require();
         mvc = MockMvcBuilders.standaloneSetup(new TaskCatalogController(currentUser, cards, publicIds))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(ChatResponseContract.matches())
             .build();
     }
 

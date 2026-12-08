@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import {
   connectorActionResponse,
   invalidConnectorActionRequest,
@@ -30,9 +30,10 @@ export async function POST(request: Request, { params }: Context) {
       message: "",
     });
   try {
-    const result = await callControlPlane<unknown>(
-      `/api/v1/chat/conversations/${conversationId}/works/${workId}/stop`,
-      { method: "POST" },
+    const result = await callContract(
+      "post",
+      "/api/v1/chat/conversations/{conversationId}/works/{workId}/stop",
+      { params: { conversationId, workId } },
     );
     if (!result.ok) return connectorActionResponse(result);
     const stop = safeTaskStop(result.data);

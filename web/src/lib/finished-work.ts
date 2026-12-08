@@ -1,3 +1,5 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered } from "@/lib/contract-fields";
 import type { AgentLabel } from "./delegation.ts";
 import { taskHeadText } from "./delegation.ts";
 import { artifactName, conversationFileUrl } from "./artifact-name.ts";
@@ -276,3 +278,14 @@ export function chatHref(place: ChatPlace): string {
   const text = query.toString();
   return `/chat/${place.conversationId}${text ? `?${text}` : ""}`;
 }
+
+type S = components["schemas"];
+
+/** 위 화면 타입이 계약의 완료한 일 칸을 모두 받는지 타입 검사가 본다 */
+export const FINISHED_WORK_CONTRACT_FIELDS: [
+  ContractFieldsCovered<S["FinishedWorkView"], FinishedWorkView>,
+  ContractFieldsCovered<S["FinishedItem"], FinishedItem>,
+  ContractFieldsCovered<S["FinishedDetail"], FinishedDetail>,
+  ContractFieldsCovered<S["FinishedLine"], FinishedLine>,
+  ContractFieldsCovered<S["FinishedMember"], FinishedMember>,
+] = [{}, {}, {}, {}, {}];

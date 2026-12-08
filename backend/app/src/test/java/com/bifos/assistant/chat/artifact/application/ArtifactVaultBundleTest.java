@@ -21,6 +21,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import com.bifos.assistant.testsupport.FakeLinkImageWeb;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -327,7 +328,7 @@ class ArtifactVaultBundleTest {
                 {"conversationId":"%s","path":"page/frame.html"}
                 """.formatted(dadConversation.publicId())))
             .build();
-        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = ChatResponseContract.check(client.send(request, HttpResponse.BodyHandlers.ofString()));
         assertThat(response.statusCode()).isEqualTo(ErrorCode.ARTIFACT_VAULT_UNSUPPORTED.status().value());
         assertThat(response.body()).contains("\"reason\":\"outside_address\"", "\"reference\":\"" + source + "\"");
     }
@@ -668,7 +669,7 @@ class ArtifactVaultBundleTest {
             .header("Authorization", "Bearer " + jwt(sender))
             .GET()
             .build();
-        return client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        return ChatResponseContract.checkBytes(client.send(request, HttpResponse.BodyHandlers.ofByteArray()));
     }
 
 

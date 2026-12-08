@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-response";
-import { callControlPlane } from "@/lib/control-plane";
+import type { ControlPlaneResult } from "@/lib/control-plane-result";
 import { isPublicId } from "@/lib/conversation-id";
 
 /** 화면이 STALE·삭제·남의 것을 가려 안내하도록 그대로 넘기는 code 다. 그 밖의 code 는 `INTERNAL_ERROR` 로 바꾼다. */
@@ -21,14 +21,14 @@ const PASSED_CODES = new Set([
  * <p>경로와 cursor 의 ID 는 UUID 모양만 통과시킨다. 사용자는 세션이 정하므로 요청이 주인을 고를 수 없다.
  * Control Plane 의 오류 원문은 넘기지 않고 문구를 다시 정한다.
  */
-export async function contentDraftGet(
-  path: string,
+export async function contentDraftGet<T>(
   ids: string[],
-  pick: (body: unknown) => unknown,
+  call: () => Promise<ControlPlaneResult<T>>,
+  pick: (body: T) => unknown,
 ) {
   if (!ids.every(isPublicId))
     return errorResponse("VALIDATION_FAILED", "주소가 올바르지 않아요.", 400);
-  const result = await callControlPlane<unknown>(path);
+  const result = await call();
   if (result.ok) {
     try {
       return NextResponse.json(pick(result.data), { status: result.status });

@@ -38,6 +38,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usecase.application.UseCases;
 import com.bifos.assistant.usecase.application.dto.UseCaseBoard;
@@ -258,6 +259,7 @@ class UseCaseControllerTest {
         CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new UseCaseController(useCases, currentUser))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(ChatResponseContract.matches())
             .build();
         when(currentUser.require()).thenReturn(owner);
 

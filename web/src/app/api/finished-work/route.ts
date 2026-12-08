@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -12,11 +12,9 @@ export async function GET(request: Request) {
   const before = new URL(request.url).searchParams.get("before");
   if (before !== null && !DAY.test(before))
     return errorResponse("VALIDATION_FAILED", "날짜가 올바르지 않아요.", 400);
-  const result = await callControlPlane(
-    before === null
-      ? "/api/v1/finished-work"
-      : `/api/v1/finished-work?before=${before}`,
-  );
+  const result = await callContract("get", "/api/v1/finished-work", {
+    query: { before: before ?? undefined },
+  });
   return result.ok
     ? NextResponse.json(result.data)
     : errorResponse(result.code, result.message, result.status);

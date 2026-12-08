@@ -30,16 +30,31 @@ public final class HttpResponseContract {
      */
     public static HttpResponse<String> check(
         HttpResponse<String> response, String tag, Predicate<String> inArea, Function<String, String> pattern) throws Exception {
+        match(response, response.body().getBytes(StandardCharsets.UTF_8), tag, inArea, pattern);
+        return response;
+    }
+
+
+    /** 파일 내려받기처럼 본문을 바이트로 받는 테스트의 응답이다. */
+    public static HttpResponse<byte[]> checkBytes(
+        HttpResponse<byte[]> response, String tag, Predicate<String> inArea, Function<String, String> pattern) throws Exception {
+        match(response, response.body(), tag, inArea, pattern);
+        return response;
+    }
+
+
+    private static void match(
+        HttpResponse<?> response, byte[] body, String tag, Predicate<String> inArea, Function<String, String> pattern) throws Exception {
         var request = response.request();
         String uri = request.uri().getRawPath();
         if (!inArea.test(uri)) {
-            return response;
+            return;
         }
 
         var servletResponse = new MockHttpServletResponse();
         servletResponse.setStatus(response.statusCode());
         response.headers().map().forEach((name, values) -> values.forEach(value -> servletResponse.addHeader(name, value)));
-        servletResponse.getOutputStream().write(response.body().getBytes(StandardCharsets.UTF_8));
+        servletResponse.getOutputStream().write(body);
         var result = mock(MvcResult.class);
         var servletRequest = new MockHttpServletRequest(request.method(), uri);
         String template = pattern.apply(uri);
@@ -49,6 +64,5 @@ public final class HttpResponseContract {
         when(result.getRequest()).thenReturn(servletRequest);
         when(result.getResponse()).thenReturn(servletResponse);
         matchesContract(tag).match(result);
-        return response;
     }
 }

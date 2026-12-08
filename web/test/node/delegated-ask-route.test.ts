@@ -6,6 +6,7 @@ import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
 import * as conversationId from "../../src/lib/conversation-id.ts";
 import * as delegatedAsk from "../../src/lib/delegated-ask.ts";
+import { contractCalls } from "./contract-call.ts";
 
 /** 질문 카드의 답 라우트를 본다(docs/features/agent/delegated-ask/design.md 의 「답하기」). */
 
@@ -20,10 +21,10 @@ async function load(answer: Answer, calls: unknown[]): Promise<Handler> {
   const webRequire = createRequire(new URL("../../package.json", import.meta.url));
   const dependencies: Record<string, unknown> = {
     "@/lib/control-plane": {
-      callControlPlane: async (path: string, init: unknown) => {
+      ...contractCalls(async (path: string, init: unknown) => {
         calls.push({ path, init });
         return answer;
-      },
+      }),
     },
     "@/lib/connector-action-route": {
       connectorActionResponse: (result: { ok: false; status: number; code: string }) =>
