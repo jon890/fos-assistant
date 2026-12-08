@@ -183,6 +183,36 @@ class MainTest(unittest.TestCase):
         self.assertTrue(any(arg.startswith("--user-data-dir=") and arg != "--user-data-dir=" for arg in chrome[0]))
         self.assertIn("--enable-unsafe-swiftshader", chrome[0])
 
+    def test_chromium_caps_renderer_processes(self):
+        """복원된 탭이 많아도 렌더러 수가 상한을 넘지 않게 Chromium 에 렌더러 상한을 준다(프로세스 수 한도 512 대비)."""
+        _, started, _, _ = self.run_main(chromium_exit=0)
+
+        chrome = next(args for args in started if args[0] == "chromium")
+        limits = [arg for arg in chrome if arg.startswith("--renderer-process-limit=")]
+        self.assertEqual([f"--renderer-process-limit={entrypoint.RENDERER_PROCESS_LIMIT}"], limits)
+        self.assertTrue(1 <= entrypoint.RENDERER_PROCESS_LIMIT <= 17)
+
+    def test_relay_errors_reach_container_log(self):
+        """CDP 중계의 오류 출력을 버리지 않아 연결을 닫은 까닭이 컨테이너 로그에 남는다."""
+        kwargs_by_name = {}
+
+        def popen(args, **kwargs):
+            name = "chromium" if args[0] == "chromium" else "cdp-relay"
+            kwargs_by_name[name] = kwargs
+            return FakeChild(name, [], 0 if name == "chromium" else None)
+
+        with tempfile.TemporaryDirectory() as profile, \
+                mock.patch.dict(os.environ, {"BROWSER_PROFILE_DIR": profile, "BROWSER_CDP_PORT": "40000",
+                                             "BROWSER_BACKEND_ADDRESS": "127.0.0.1"}), \
+                mock.patch.object(entrypoint, "start_display", return_value=(FakeChild("xvfb", []), ":5")), \
+                mock.patch.object(entrypoint.subprocess, "Popen", side_effect=popen), \
+                mock.patch.object(entrypoint.signal, "signal"), \
+                contextlib.redirect_stderr(io.StringIO()):
+            entrypoint.main()
+
+        self.assertNotIn("stderr", kwargs_by_name["cdp-relay"])
+        self.assertEqual(entrypoint.subprocess.DEVNULL, kwargs_by_name["chromium"]["stderr"])
+
     def test_display_failure_stops_before_chromium(self):
         """가상 디스플레이가 준비되지 않으면 Chromium 을 띄우지 않고 실패 코드로 끝난다."""
         code, started, _, stopped = self.run_main(display=None)
