@@ -304,6 +304,7 @@ BrowserTurnGranted("action:..", "offer:..") 를 BrowserQueuedApprovals 가 듣�
 | 실행의 도구 줄 | `browser_turn_wait` 의 줄에 `detailKind`(`browser_human`, `browser_other`, `browser_gave_up`)를 더한다. `BrowserToolSites.record` 가 사유와 함께 적는다. `browser_tab_keep` 의 줄은 탭 번호를 보낸다 |
 | 맡긴 일 카드의 줄 | `progress.browserWait: {reason: "HUMAN" \| "OTHER", ahead}`, 시간 지남 줄의 `timedOut: "BROWSER"` |
 | 승인 줄 응답 | `browserQueue: {state: "QUEUED" \| "GAVE_UP", ahead}` |
+| `POST /api/v1/handoffs/{handoffId}/finish`(새 API, `connector` 의 넘기기 화면 API) | 띠의 "다 했어요". 대화 번호 없이 요청자와 카드 번호로 카드를 찾는다. 남의 카드나 없는 카드는 없는 카드와 같은 응답이다. 처리는 아래 "돌려주기와 이어 가기" 의 카드마다 1번부터 3번(넘어간 대화의 답 판정, 카드의 "다 했어요" 길로 닫기, `CONTINUE` 면 서버가 글을 넣기, 맡아 둔 자리)을 이 카드 하나에만 돌린다. `human_held_at` 은 건드리지 않는다. 돌려주기와 같은 `BrowserGiveBackResumer` 의 카드 처리 하나를 함께 쓴다 |
 | `POST /give-back` | `handoffId` 를 받는다(PR1 에서 서버가 받고, PR2 웹이 카드에서 보낸다) |
 
 **띠의 일 이름**(스펙 DECISION37). `BrowserOwnership` 이 주인과 함께 그 이름을 정한다. 이름은 `browser` 가 모르는 대화, 하위 작업, 넘기기, 승인에서 오므로 새 포트 `BrowserOwnerLabels` 를 `connector` 가 구현한다. 주인이 바뀔 때만 읽고 입력마다 읽지 않는다.
@@ -322,7 +323,7 @@ BrowserTurnGranted("action:..", "offer:..") 를 BrowserQueuedApprovals 가 듣�
 
 | 화면 | 그리는 것 |
 | --- | --- |
-| 띠(`screen-hold-band.tsx`, `/browser` 와 대화 패널이 같은 부품) | 스펙 REQ2 의 띠(DECISION37 개정 포함). `AGENT` 는 "에이전트가 쓰는 중이에요: <일 이름>" 과 "직접 할게요", `APPROVED` 는 "승인한 작업을 마무리하는 중이에요: <일 이름>", `HUMAN` 이고 `TAKEN` 이면 "직접 하는 중이에요" 와 "돌려주기", `HUMAN` 이고 `HANDED` 면 "비서가 부탁한 일을 하는 중이에요: <부탁 이름>" 과 "다 했어요"(다 했어요 뒤에 남을 부탁 카드가 있으면 " 외 N건"), `NONE` 은 "보기 전용이에요" 와 "직접 할게요". 일 이름을 누르면 `conversationId` 의 대화로 간다. 띠의 "다 했어요" 는 띠에 보이는 카드(`work` 의 넘기기 번호) 하나를 그 카드의 지금 "다 했어요" API 로 마친다. 돌려주기가 아니므로 다른 대화의 카드는 건드리지 않는다. 남은 카드가 있으면 사람 차지가 이어지고 다음 `owner` 사건이 띠를 다음 카드로 바꾼다(아래 DECISION23). 막힌 입력의 확인 띠는 `AGENT` 와 `NONE` 에서 뜨고 `APPROVED` 에서는 뜨지 않는다 |
+| 띠(`screen-hold-band.tsx`, `/browser` 와 대화 패널이 같은 부품) | 스펙 REQ2 의 띠(DECISION37 개정 포함). `AGENT` 는 "에이전트가 쓰는 중이에요: <일 이름>" 과 "직접 할게요", `APPROVED` 는 "승인한 작업을 마무리하는 중이에요: <일 이름>", `HUMAN` 이고 `TAKEN` 이면 "직접 하는 중이에요" 와 "돌려주기", `HUMAN` 이고 `HANDED` 면 "비서가 부탁한 일을 하는 중이에요: <부탁 이름>" 과 "다 했어요"(다 했어요 뒤에 남을 부탁 카드가 있으면 " 외 N건"), `NONE` 은 "보기 전용이에요" 와 "직접 할게요". 일 이름을 누르면 `conversationId` 의 대화로 간다. 띠의 "다 했어요" 는 새 API `POST /api/v1/handoffs/{handoffId}/finish` 로 띠에 보이는 카드(`work.handoffId`) 하나를 마친다. 대화 화면의 지금 "다 했어요" API 는 `CONTINUE` 카드의 글을 그 대화의 입력창이 보내므로 `/browser` 나 다른 대화의 패널에서는 쓸 수 없다. 돌려주기가 아니므로 다른 대화의 카드는 건드리지 않는다. 남은 카드가 있으면 사람 차지가 이어지고 다음 `owner` 사건이 띠를 다음 카드로 바꾼다(아래 DECISION23). 막힌 입력의 확인 띠는 `AGENT` 와 `NONE` 에서 뜨고 `APPROVED` 에서는 뜨지 않는다 |
 | `/browser` 의 로그인과 주소 열기 | 사람 차지가 아니면 주소 칸과 시작 주소를 막는다. "직접 할게요" 를 누른 뒤에 쓴다(스펙 DECISION27) |
 | 기다리는 답과 하위 작업 줄 | `browser_human` 이나 `HUMAN` 이면 "브라우저를 돌려주시면 이어 할게요" 와 "돌려주기". 그 밖은 서버 글 그대로 |
 | 멈춘 일의 카드 | `HUMAN_BROWSER` 카드의 단추를 "다 했어요" 에서 "돌려주기" 로 바꾼다. 누르면 `POST /give-back {handoffId}` 다 |
@@ -348,7 +349,7 @@ BrowserTurnGranted("action:..", "offer:..") 를 BrowserQueuedApprovals 가 듣�
 | ID | 경계와 환경 |
 | --- | --- |
 | REQ1 | `BrowserScreenSession` 단위 테스트: 주인마다 입력 종류별로 보내는지, 로그인 채우기 탭, 시작 주소. PR2 브라우저 테스트(데스크톱, 모바일): `NONE` 의 보기 전용 |
-| REQ2 | PR1 은 `tabs` 의 `agent` 와 `hold` 의 `human` 단위 테스트. PR2 는 띠의 "다 했어요" 가 보이는 카드만 마치고 다른 대화의 결제 카드가 남아 띠가 그 카드로 바뀌는 테스트, `BrowserOwnerLabels` 의 이름 고르기 통합 테스트(다른 사용자의 이름이 나오지 않음 포함)와 브라우저 테스트: 다섯 띠(사람 차지 둘), 일 이름을 눌러 대화로 가기, 2초 안의 바뀜 |
+| REQ2 | PR1 은 `tabs` 의 `agent` 와 `hold` 의 `human` 단위 테스트. PR2 는 띠의 "다 했어요" 테스트 셋(보이는 카드만 마치고 다른 대화의 결제 카드가 남아 띠가 그 카드로 바뀜, `/browser` 띠에서 `CONTINUE` 카드를 마치면 서버가 글을 넣어 이어 감, 열 수 없는 대화의 카드도 마침), `BrowserOwnerLabels` 의 이름 고르기 통합 테스트(다른 사용자의 이름이 나오지 않음 포함)와 브라우저 테스트: 다섯 띠(사람 차지 둘), 일 이름을 눌러 대화로 가기, 2초 안의 바뀜 |
 | REQ3 | `BrowserWorkTabs` 와 `browser_tab_open` 의 단위 테스트(주소 바꾸기, 사람 탭, 지킬 탭, 새 창 옮기기와 되돌아오기, 사람 차지 동안 생긴 팝업). 품질 묶음 `browser-lock` 에 "여러 사이트를 차례로 보기" 문항 |
 | REQ4 | `BrowserWorkTabs.ended` 단위 테스트(지킬 탭, 넘겨받은 탭, 남긴 탭, 맡아 둔 자리, 사람 차지 동안). 차례 줄과 함께 도는 통합 테스트에서 일이 끝나면 탭이 닫힌다. 품질 묶음에 "지도에서 강남역 열어 줘" 문항(남긴 탭) |
 | REQ5 | 넘기기 기록과 닫힘, 로그인 카드의 10분에 주인이 바뀌는 통합 테스트(`BrowserOwnership`, `ConnectorBrowserHumanCards`). 저장 로그인 다시 로그인이 주인을 바꾸지 않는 테스트 |
@@ -368,7 +369,7 @@ BrowserTurnGranted("action:..", "offer:..") 를 BrowserQueuedApprovals 가 듣�
 | PR | 담는 것 | 요구사항 |
 | --- | --- | --- |
 | PR1 | `BrowserOwnership` 과 사람 차지가 생기는 두 곳, 화면 입력 막기(비서와 승인 실행), 중계와 도구의 거절 판정, 차례 줄의 맡아 둔 자리와 승인 순서와 사유, 로그인 5분 쥐기 없애기, 가져간 일의 멈춤과 `HUMAN_BROWSER` 적기, 돌려주기 이어 가기와 `handoffId`, `BrowserWorkTabs` 와 탭 하나 규칙과 `browser_tab_keep`, 일 끝의 탭 닫기, 기다림 상한과 포기, 승인 줄 서기, 10분 풀림 없애기, 도구 안내 글. 웹은 대화 패널의 돌려주기 글 보내기를 지우는 한 곳뿐이다 | REQ1, REQ3~REQ11 |
-| PR2 | 화면 사건 `owner` 와 `GET /browser` 의 `owner`(일 이름, 사람 차지의 종류), `BrowserOwnerLabels`, `NONE` 의 보기 전용과 띠, 시작 주소 막기, 기다리는 답과 하위 작업 줄과 승인 카드의 글과 단추, 멈춘 일 카드의 "돌려주기", 열어 둔 탭 카드, 닫힌 탭 표시 | REQ2, REQ7, REQ8, REQ9, REQ11 의 화면 |
+| PR2 | 화면 사건 `owner` 와 `GET /browser` 의 `owner`(일 이름, 사람 차지의 종류), `BrowserOwnerLabels`, 띠의 "다 했어요" API, `NONE` 의 보기 전용과 띠, 시작 주소 막기, 기다리는 답과 하위 작업 줄과 승인 카드의 글과 단추, 멈춘 일 카드의 "돌려주기", 열어 둔 탭 카드, 닫힌 탭 표시 | REQ2, REQ7, REQ8, REQ9, REQ11 의 화면 |
 
 PR1 은 모델 도구 안내와 새 도구 `browser_tab_keep` 을 바꾸므로 구현 PR 에 `검사:전체` 라벨을 붙인다(저장소 규칙의 위험한 PR). PR1 은 크다. 계획은 PR1 안을 "주인 판정과 입력 막기", "차례 줄과 멈춤, 이어 가기", "승인 줄 서기와 포기", "비서 일의 탭" 단계로 나눠 커밋한다. 같은 층이라 PR 을 더 나누지 않는다(층으로 나누는 규칙).
 
@@ -391,7 +392,7 @@ PR1 은 모델 도구 안내와 새 도구 `browser_tab_keep` 을 바꾸므로 �
 | [플러그인 도구 정책](../../connectors/connector-policy/README.md) 의 "도구 호출 판정" | 차례 청하기의 사유 | PR1 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `user_browser` | `human_held_at` 이 풀리는 때 | PR1 |
 | [`contracts/control-plane/browser.yaml`](../../../../contracts/control-plane/browser.yaml) | 돌려주기의 `handoffId` | PR1 |
-| 같은 계약과 승인, 카드 계약 | `owner`, `browserQueue`, `browserWait`, `timedOut` | PR2 |
+| 같은 계약과 승인, 카드 계약 | `owner`, `browserQueue`, `browserWait`, `timedOut`, 새 API `POST /api/v1/handoffs/{handoffId}/finish` | PR2 |
 | 이 기능의 README 와 `flow.md` | 지금 동작 | PR1, PR2 |
 
 ## 결정 기록 연결
@@ -429,4 +430,4 @@ PR1 은 모델 도구 안내와 새 도구 `browser_tab_keep` 을 바꾸므로 �
 | DECISION20 | 가져간 먼저 살펴보기 | 넘기기를 만들지 않고 그 살펴보기를 그 단계에서 끝낸다. 돌려줘도 이어 가지 않는다 | 작성자 | 먼저 살펴보기는 사람 없는 읽기 실행이라 넘기기를 만들지 않는 지금 규칙이 있다. 같은 점검을 다음 살펴보기가 다시 하므로 잃는 것이 없다. 스펙 REQ7 의 예외로 이 줄에 남긴다 |
 | DECISION21 | "가져갔다" 와 돌려주기의 경합 | `TAKEN` 답과 넘기기 적기를 가져오기, 돌려주기와 같은 사용자 잠금 안에서 사람 차지를 다시 본 뒤에 한다. 이미 돌려줬으면 차례를 그대로 준다 | 작성자 | 돌려주기가 맡아 둔 열쇠까지 따로 보는 안보다 판정 자리가 하나라 단순하다. 이미 돌려줬으면 멈출 까닭이 없다 |
 | DECISION22 | 띠의 일 이름을 고르는 것 | 하위 작업은 하위 작업 이름, 대화의 답과 예약 작업은 대화 제목, 승인한 실행은 승인 카드 제목, 부탁받은 차례는 가장 최근 카드의 사이트와 단계. `connector` 가 포트로 답한다 | 작성자 | 스펙 DECISION37 이 이름을 정하라고 맡겼다. 하위 작업은 카드 줄에 보이는 이름과 같아야 사람이 같은 일로 알아보고, 대화의 답은 대화 목록의 제목과 같아야 누른 뒤 간 곳과 맞는다. 이름의 자료가 모두 `connector` 가 읽는 저장소에 있다. 부탁 카드가 여럿이면 붙이는 " 외 N건" 은 스펙에 없는 글로, "다 했어요" 뒤에 남는 부탁 카드 수를 뜻한다. 눌러도 사람 차지가 끝나지 않는 까닭을 띠에서 알 수 있게 한다 |
-| DECISION23 | 띠의 "다 했어요" 가 마치는 범위 | 띠에 보이는 부탁 카드 하나만 그 카드의 "다 했어요" 로 마친다. 돌려주기(모든 부탁 카드를 마침)와 다르다 | 작성자 | 스펙 DECISION37 의 사용자 결정을 좁게 읽었다. 돌려주기와 같게 하면 다른 대화의 결제 카드까지 "결제했어요" 로 닫혀 구매를 다시 해야 한다. 띠의 "돌려주기"(가져간 차례)는 그대로 모두를 마친다. 모두 닫기를 원하면 사용자에게 묻는다 |
+| DECISION23 | 띠의 "다 했어요" 가 마치는 범위와 길 | 띠에 보이는 부탁 카드 하나만 새 API `POST /api/v1/handoffs/{handoffId}/finish` 로 마친다. 돌려주기의 카드 처리를 그 카드에만 돌리고, 서버가 이어 갈 글을 넣는다. 돌려주기(모든 부탁 카드를 마침)와 다르다 | 작성자 | 스펙 DECISION37 의 사용자 결정을 좁게 읽었다. 돌려주기와 같게 하면 다른 대화의 결제 카드까지 "결제했어요" 로 닫혀 구매를 다시 해야 한다. 띠의 "돌려주기"(가져간 차례)는 그대로 모두를 마친다. 모두 닫기를 원하면 사용자에게 묻는다. 지금 카드의 "다 했어요" API 를 그대로 쓰면 `CONTINUE` 카드의 글을 보낼 화면이 없어(`/browser`, 다른 대화의 패널, 열 수 없는 대화) 비서가 이어 가지 않으므로 서버 쪽 길을 둔다 |
