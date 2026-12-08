@@ -101,8 +101,8 @@ class ScenarioRunnerTest {
 
     @BeforeEach
     void setUp() {
-        runner = new ScenarioRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, followUps, executions,
-            runtimes, modelTiers, mock(BackgroundTasks.class), clock);
+        runner = new ScenarioRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, followUps,
+            new ScenarioMeaningJudge(runs, executions, runtimes, modelTiers), mock(BackgroundTasks.class), clock);
         when(users.findById(7L)).thenReturn(Optional.of(AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER)));
         Agent primary = mock(Agent.class);
         when(primary.code()).thenReturn("eval-primary");
@@ -159,7 +159,7 @@ class ScenarioRunnerTest {
         verify(followUps).accept(any(CurrentUser.class), eq(CARD));
         ArgumentCaptor<RunCommand> judgeInput = ArgumentCaptor.forClass(RunCommand.class);
         verify(runtime).submit(judgeInput.capture());
-        assertThat(judgeInput.getValue().input()).startsWith(ScenarioRunner.PROMPT_MARK).contains(MEANING, "자동차 보험 갱신 서류 제출을 할 일로 잡아 두었어요");
+        assertThat(judgeInput.getValue().input()).startsWith(ScenarioMeaningJudge.PROMPT_MARK).contains(MEANING, "자동차 보험 갱신 서류 제출을 할 일로 잡아 두었어요");
         verify(executions).complete(eq(judgeExecution), any(), eq(judged), any());
         verify(runs).finishScenario(RUN, true);
     }
