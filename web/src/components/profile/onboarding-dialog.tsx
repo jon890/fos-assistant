@@ -14,6 +14,7 @@ import {
 import { Notice } from "@/components/ui/notice";
 import {
   ONBOARDING_QUESTIONS,
+  PENDING_BADGE,
   fetchUserProfile,
   finishOnboardingStep,
   type ProfileFieldKey,
@@ -26,7 +27,6 @@ import {
 } from "@/lib/user-profile-draft";
 import { ProfileFieldInputs } from "./profile-field-inputs";
 import { saveProfileField } from "./save-profile-field";
-import { PENDING_BADGE } from "./user-profile-settings";
 
 /**
  * 사용자 프로필 온보딩 창이다(docs/features/memory/user-profile/design.md 의 「온보딩 진행(PR1)」). 남은 단계를 차례로 보인다.
@@ -102,6 +102,7 @@ export function OnboardingDialog({
             field={step}
             view={view}
             onFinished={next}
+            onRefreshed={setView}
           />
         )}
       </DialogContent>
@@ -113,10 +114,12 @@ function OnboardingStep<K extends ProfileFieldKey>({
   field,
   view,
   onFinished,
+  onRefreshed,
 }: {
   field: K;
   view: UserProfileView;
   onFinished(view: UserProfileView): void;
+  onRefreshed(view: UserProfileView): void;
 }) {
   const [draft, setDraft] = useState<ProfileDrafts[K]>(() =>
     draftOf(view, field),
@@ -135,6 +138,11 @@ function OnboardingStep<K extends ProfileFieldKey>({
       if (!saved.ok) {
         setBusy(false);
         setError(saved.error);
+        // 그사이 다른 곳에서 바뀐 칸이면 바뀐 값을 채워 다시 보이게 한다.
+        if (saved.view) {
+          onRefreshed(saved.view);
+          setDraft(draftOf(saved.view, field));
+        }
         return;
       }
       current = saved.view;

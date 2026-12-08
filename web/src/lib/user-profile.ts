@@ -7,23 +7,14 @@ import { SERVICE_TIME_ZONE } from "../../packages/shared/src/lib/service-time.ts
  */
 export type UserProfileView = components["schemas"]["UserProfileView"];
 export type UserProfilePatch = components["schemas"]["UserProfilePatch"];
-export type UserProfileFieldState =
-  components["schemas"]["UserProfileFieldState"];
-export type UserProfileTone = NonNullable<
-  components["schemas"]["UserProfileTone"]
->;
-export type UserProfilePlace = NonNullable<
-  components["schemas"]["UserProfilePlace"]
->;
-export type UserProfileDates = NonNullable<
-  components["schemas"]["UserProfileDates"]
->;
-export type UserProfileAnniversary =
-  components["schemas"]["UserProfileAnniversary"];
-export type UserProfileWork = NonNullable<
-  components["schemas"]["UserProfileWork"]
->;
 export type OnboardingView = components["schemas"]["OnboardingView"];
+/** 기억 목록 항목의 `profileMoving` 이다. 가림이 없는 기억은 `null` 이다. */
+export type ProfileMoving = NonNullable<
+  components["schemas"]["ProfileMovingView"]
+>;
+
+/** 확인 전 칸의 표시다(스펙 REQ7, DECISION31). 「내 프로필」 과 온보딩이 같은 글을 쓴다. */
+export const PENDING_BADGE = "기억에서 가져온 값, 확인 전";
 
 /** 칸 키다. 온보딩 단계도 같은 다섯 키이고 이 순서다(서버 `OnboardingSteps`). */
 export const PROFILE_FIELDS = [
@@ -65,14 +56,6 @@ export const ONBOARDING_QUESTIONS: Record<ProfileFieldKey, string> = {
   dates: "생일과 기념일을 알려 주시겠어요?",
   work: "어떤 일을 하세요?",
 };
-
-/** 지금 칸의 값이 있는지다. 빈 칸은 `EMPTY` 이고 값이 없다. */
-export function fieldState(
-  view: UserProfileView,
-  field: ProfileFieldKey,
-): UserProfileFieldState {
-  return view[field].state;
-}
 
 const REASON_TEXT: Record<string, string> = {
   NAME_TOO_LONG: "부를 이름은 {name}자까지 쓸 수 있어요.",
@@ -118,7 +101,7 @@ export function profileErrorText(
   limits?: Record<string, number>,
 ): string {
   if (payload?.code === "PROFILE_NOT_READY")
-    return "아직 프로필을 고칠 수 없어요. 기억을 정리한 뒤에 다시 열어 주세요.";
+    return "아직 프로필을 고칠 수 없어요. 비서가 기억 정리를 마치면 고칠 수 있어요.";
   if (payload?.code === "PROFILE_FIELD_EMPTY")
     return "확인할 값이 없어요. 값을 적어 저장해 주세요.";
   const cause = payload?.reason?.split(":")[1];
@@ -156,11 +139,6 @@ export function timezoneOptions(): string[] {
   } catch {
     return fallback;
   }
-}
-
-/** "3월 2일" 처럼 달과 날을 적는다. */
-export function monthDayText(value: { month: number; day: number }): string {
-  return `${value.month}월 ${value.day}일`;
 }
 
 export function fetchUserProfile(): Promise<Response> {
@@ -217,14 +195,13 @@ export function remainingSteps(view: OnboardingView): ProfileFieldKey[] {
   return PROFILE_FIELDS.filter((key) => view.remaining.includes(key));
 }
 
-/** 기억 목록 항목의 `profileMoving` 이다. */
-export type ProfileMoving = { fields: readonly string[]; whole: boolean };
-/** 기억 줄에 다는 표시 하나다. `field` 가 있으면 「내 프로필」 의 그 칸 확인으로 가는 링크다. */
-export type ProfileMovingMark = { text: string; field?: ProfileFieldKey };
+/** 기억 줄에 다는 표시 하나다. `href` 가 있으면 「내 프로필」 로 가는 링크다. */
+export type ProfileMovingMark = { text: string; href?: string };
 
 /**
  * 프로필로 옮기는 중인 기억의 표시다(docs/features/memory/user-profile/design.md 의 「기억 화면 표시(PR2 서버, PR3 화면)」).
  * 칸 내용뿐이거나 다시 나누기 전이면 표시 하나, 다른 내용이 남으면 칸마다 하나, 나누지 못했으면 링크 없는 표시 하나다.
+ * 칸 하나만 가리키면 그 칸의 확인으로, 칸이 여럿인 표시 하나는 「내 프로필」 전체로 간다.
  */
 export function profileMovingMarks(
   moving: ProfileMoving | null | undefined,
@@ -237,15 +214,24 @@ export function profileMovingMarks(
     ];
   if (moving.whole)
     return [
-      { text: "프로필로 옮기는 중, 비서에게 넣지 않음", field: fields[0] },
+      {
+        text: "프로필로 옮기는 중, 비서에게 넣지 않음",
+        href:
+          fields.length === 1
+            ? profileConfirmHref(fields[0])
+            : PROFILE_SETTINGS_PATH,
+      },
     ];
   return fields.map((field) => ({
     text: `${PROFILE_FIELD_TOPICS[field]} 프로필로 옮기는 중`,
-    field,
+    href: profileConfirmHref(field),
   }));
 }
 
-/** 표시가 가리키는 「내 프로필」 의 확인 주소다. */
+/** 「내 프로필」 의 주소다. */
+export const PROFILE_SETTINGS_PATH = "/settings/profile";
+
+/** 표시가 가리키는 「내 프로필」 의 그 칸 확인 주소다. */
 export function profileConfirmHref(field: ProfileFieldKey): string {
-  return `/settings/profile?confirm=${field}`;
+  return `${PROFILE_SETTINGS_PATH}?confirm=${field}`;
 }

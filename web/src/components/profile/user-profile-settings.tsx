@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import {
+  PENDING_BADGE,
   PROFILE_FIELDS,
   PROFILE_FIELD_LABELS,
   fetchUserProfile,
@@ -23,11 +24,23 @@ import {
   clearProfileField,
   confirmProfileField,
   saveProfileField,
+  withField,
   type SaveResult,
 } from "./save-profile-field";
+import { visitSettled } from "./onboarding-visit";
 
-/** 확인 전 칸의 표시다(스펙 REQ7, DECISION31). 온보딩도 같은 글을 쓴다. */
-export const PENDING_BADGE = "기억에서 가져온 값, 확인 전";
+/** 칸 아래 한 줄 안내다. 저장하면 칸을 새 값으로 다시 그리므로 칸 밖에 둔다. */
+type FieldMessage = {
+  field: ProfileFieldKey;
+  kind: "saved" | "error";
+  text: string;
+};
+
+async function loadProfile(): Promise<UserProfileView> {
+  const response = await fetchUserProfile();
+  if (!response.ok) throw new Error(await profileErrorOf(response));
+  return (await response.json()) as UserProfileView;
+}
 
 /**
  * 설정의 「내 프로필」 이다(docs/features/memory/user-profile/design.md 의 「화면(PR3)」). 다섯 칸을 칸마다 저장하고 비우며,
@@ -40,16 +53,15 @@ export function UserProfileSettings({
 }) {
   const [view, setView] = useState<UserProfileView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** 마지막으로 저장한 칸이다. 저장하면 칸을 새 값으로 다시 그리므로 표시를 여기 둔다. */
-  const [savedField, setSavedField] = useState<ProfileFieldKey | null>(null);
+  const [message, setMessage] = useState<FieldMessage | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    fetchUserProfile()
-      .then(async (response) => {
-        if (!response.ok) throw new Error(await profileErrorOf(response));
-        return response.json() as Promise<UserProfileView>;
-      })
+    loadProfile()
+      // 새 사용자는 접속(셸의 visit)이 프로필을 켠다. 그보다 먼저 읽어 꺼져 보이면 접속이 끝난 뒤 한 번 더 읽는다.
+      .then((loaded) =>
+        loaded.active ? loaded : visitSettled().then(loadProfile),
+      )
       .then((loaded) => {
         if (!cancelled) setView(loaded);
       })
@@ -84,8 +96,8 @@ export function UserProfileSettings({
         <>
           {view.active ? null : (
             <Notice className="mb-4" data-testid="profile-not-ready">
-              비서가 지금까지의 기억을 정리하고 있어요. 정리가 끝나면 프로필을
-              고칠 수 있어요.
+              비서가 지금까지의 기억을 정리하고 있어요. 따로 하실 일은 없고,
+              정리가 끝나면 여기서 프로필을 고칠 수 있어요.
             </Notice>
           )}
           <div className="flex flex-col gap-4">
@@ -96,12 +108,24 @@ export function UserProfileSettings({
                 field={field}
                 view={view}
                 focused={confirm === field}
-                saved={savedField === field}
-                onSaved={(next) => {
-                  setSavedField(field);
-                  setView(next);
+                message={message?.field === field ? message : null}
+                onResult={(result) => {
+                  const next = result.view;
+                  if (next)
+                    setView((current) =>
+                      current ? withField(current, next, field) : next,
+                    );
+                  setMessage(
+                    result.ok
+                      ? { field, kind: "saved", text: "저장했어요" }
+                      : { field, kind: "error", text: result.error },
+                  );
                 }}
-                onEdit={() => setSavedField(null)}
+                onEdit={() =>
+                  setMessage((current) =>
+                    current?.field === field ? null : current,
+                  )
+                }
               />
             ))}
           </div>
@@ -115,22 +139,21 @@ function ProfileFieldSection<K extends ProfileFieldKey>({
   field,
   view,
   focused,
-  saved,
-  onSaved,
+  message,
+  onResult,
   onEdit,
 }: {
   field: K;
   view: UserProfileView;
   focused: boolean;
-  saved: boolean;
-  onSaved(next: UserProfileView): void;
+  message: FieldMessage | null;
+  onResult(result: SaveResult): void;
   onEdit(): void;
 }) {
   const [draft, setDraft] = useState<ProfileDrafts[K]>(() =>
     draftOf(view, field),
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLElement>(null);
   const state = view[field].state;
   const changed = draftChanged(view, field, draft);
@@ -142,15 +165,10 @@ function ProfileFieldSection<K extends ProfileFieldKey>({
 
   async function run(action: () => Promise<SaveResult>) {
     setBusy(true);
-    setError(null);
     onEdit();
     const result = await action();
     setBusy(false);
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    onSaved(result.view);
+    onResult(result);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -190,9 +208,9 @@ function ProfileFieldSection<K extends ProfileFieldKey>({
           idPrefix={`profile-${field}`}
           disabled={!view.active || busy}
         />
-        {error ? (
+        {message?.kind === "error" ? (
           <Notice variant="error" role="alert">
-            {error}
+            {message.text}
           </Notice>
         ) : null}
         {view.active ? (
@@ -220,9 +238,9 @@ function ProfileFieldSection<K extends ProfileFieldKey>({
                 비우기
               </Button>
             ) : null}
-            {saved ? (
+            {message?.kind === "saved" ? (
               <span role="status" className="text-sm text-muted-foreground">
-                저장했어요
+                {message.text}
               </span>
             ) : null}
           </div>

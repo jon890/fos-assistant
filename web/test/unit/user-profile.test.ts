@@ -10,7 +10,6 @@ import {
   draftChanged,
   draftOf,
   patchOf,
-  valueSummary,
 } from "../../src/lib/user-profile-draft.ts";
 
 const EMPTY = { value: null, state: "EMPTY" } as const;
@@ -86,19 +85,6 @@ test("서버 값과 같은 입력은 바뀌지 않은 것으로 본다", () => {
   assert.equal(draftChanged(current, "dates", draftOf(current, "dates")), false);
 });
 
-test("칸 값을 한 줄로 적는다", () => {
-  const current = view({
-    tone: { value: { formality: "CASUAL", length: "SHORT" }, state: "CONFIRMED" },
-    dates: {
-      value: { birthday: { month: 3, day: 2 }, anniversaries: [{ name: "결혼기념일", month: 5, day: 20, year: null }] },
-      state: "CONFIRMED",
-    },
-  });
-  assert.equal(valueSummary(current, "tone"), "반말, 짧게");
-  assert.equal(valueSummary(current, "dates"), "생일 3월 2일, 결혼기념일 5월 20일");
-  assert.equal(valueSummary(current, "name"), "");
-});
-
 test("온보딩 남은 단계는 아는 키만 칸 순서대로 고르고 호칭 단계는 어떻게 부를지 묻는다", () => {
   assert.deepEqual(
     remainingSteps({ active: true, remaining: ["work", "name", "unknown"], autoOpen: true, banner: false }),
@@ -109,14 +95,20 @@ test("온보딩 남은 단계는 아는 키만 칸 순서대로 고르고 호칭
 
 test("기억 화면 표시: 칸 내용뿐이면 하나, 남는 내용이 있으면 칸마다, 나누지 못했으면 링크 없는 하나", () => {
   assert.deepEqual(profileMovingMarks({ fields: ["name"], whole: true }), [
-    { text: "프로필로 옮기는 중, 비서에게 넣지 않음", field: "name" },
+    { text: "프로필로 옮기는 중, 비서에게 넣지 않음", href: "/settings/profile?confirm=name" },
   ]);
   assert.deepEqual(profileMovingMarks({ fields: ["work", "name"], whole: false }), [
-    { text: "호칭은 프로필로 옮기는 중", field: "name" },
-    { text: "직업과 회사는 프로필로 옮기는 중", field: "work" },
+    { text: "호칭은 프로필로 옮기는 중", href: "/settings/profile?confirm=name" },
+    { text: "직업과 회사는 프로필로 옮기는 중", href: "/settings/profile?confirm=work" },
   ]);
   assert.deepEqual(profileMovingMarks({ fields: [], whole: true }), [
     { text: "프로필로 옮기지 못해 비서에게 넣지 않음, 고치면 다시 나눔" },
   ]);
   assert.deepEqual(profileMovingMarks(null), []);
+});
+
+test("칸 내용뿐인 기억이 칸 여럿을 담으면 한 칸이 아니라 내 프로필 전체로 보낸다", () => {
+  assert.deepEqual(profileMovingMarks({ fields: ["work", "name"], whole: true }), [
+    { text: "프로필로 옮기는 중, 비서에게 넣지 않음", href: "/settings/profile" },
+  ]);
 });

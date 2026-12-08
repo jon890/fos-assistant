@@ -5,7 +5,7 @@ import { clickAndWaitForResponse } from "./helpers.ts";
 // 설정의 「내 프로필」 이 다섯 칸을 저장하고 다시 열어 보이며, 확인 전 칸을 확인하고, 꺼진 사용자에게는 고치지 못한다고 알린다
 // (docs/features/memory/user-profile/spec.md 의 REQ1, REQ7, design.md 의 「화면(PR3)」).
 // 저장 사례는 실제 Control Plane 을 쓴다. 기억이 없는 새 사용자는 접속 API 한 번으로 프로필이 켜진다.
-// 확인 전 칸과 꺼진 사용자는 처음 나누기(모델 실행)를 거쳐야 생기므로 프로필 응답을 route 로 대역한다.
+// 확인 전 칸은 처음 나누기(모델 실행)를 거쳐야 생기므로 프로필 응답을 route 로 대역한다.
 
 const LIMITS = { name: 20, region: 30, anniversaryName: 15, anniversaries: 10, job: 40, company: 40 };
 const EMPTY = { value: null, state: "EMPTY" };
@@ -128,23 +128,75 @@ test("기억에서 가져온 확인 전 칸은 표시와 확인 단추를 보이
   expect(confirmed).toEqual(["/api/me/profile/name/confirm"]);
 });
 
-test("처음 나누기가 끝나지 않은 사용자에게는 값만 보이고 고칠 수 없다고 알린다", async ({ page }) => {
-  await page.route("**/api/me/profile", (route) =>
-    route.fulfill({
-      json: {
-        active: false,
-        name: EMPTY,
-        tone: EMPTY,
-        place: EMPTY,
-        dates: EMPTY,
-        work: EMPTY,
-        limits: LIMITS,
-      },
-    }),
-  );
-  await page.goto("/settings/profile");
+test("처음 나누기가 끝나지 않은 사용자에게는 값만 보이고 고칠 수 없다고 알린다", async ({
+  page,
+  context,
+  isolatedMember,
+}) => {
+  await setSession(context, isolatedMember);
+  // 첫 접속 전에 기억이 있으면 처음 나누기를 기다려 프로필이 꺼진 채다. 테스트 서버는 하루 정리 실행기가 꺼져 있어
+  // 지금 운영처럼 계속 꺼진 사용자가 된다(design.md 의 「켜지는 때(PR1, PR2)」).
+  const memory = await page.request.post("/api/memories", {
+    data: { scope: "USER", title: "매운 음식", content: "나는 매운 음식을 못 먹어", alwaysInject: false },
+  });
+  expect(memory.ok()).toBe(true);
+  const visit = await page.request.post("/api/me/onboarding/visit");
+  expect(await visit.json()).toMatchObject({ active: false, autoOpen: false, banner: false });
+  const write = await page.request.patch("/api/me/profile", { data: { name: "지수" } });
+  expect(write.status()).toBe(409);
 
+  await page.goto("/settings/profile");
   await expect(page.getByTestId("profile-not-ready")).toBeVisible();
   await expect(page.getByRole("button", { name: "저장" })).toHaveCount(0);
   await expect(section(page, "부를 이름").getByLabel("부를 이름")).toBeDisabled();
+});
+
+test("화면을 연 뒤 다른 곳에서 기념일이 더해졌으면 옛 화면 값으로 덮어쓰지 않고 바뀐 값을 불러온다", async ({
+  page,
+  context,
+  isolatedMember,
+}) => {
+  await setSession(context, isolatedMember);
+  expect((await page.request.post("/api/me/onboarding/visit")).ok()).toBe(true);
+  await page.goto("/settings/profile");
+  const dates = section(page, "생일과 기념일");
+  await expect(dates.getByLabel("생일 달")).toHaveValue("");
+
+  // 화면을 연 사이 비서가 대화로 결혼기념일을 더한 것과 같다.
+  const elsewhere = await page.request.patch("/api/me/profile", {
+    data: { dates: { birthday: null, anniversaries: [{ name: "결혼기념일", month: 5, day: 20, year: null }] } },
+  });
+  expect(elsewhere.ok()).toBe(true);
+
+  await dates.getByLabel("생일 달").selectOption("3");
+  await dates.getByLabel("생일 날").selectOption("2");
+  let patches = 0;
+  page.on("request", (request) => {
+    if (request.method() === "PATCH" && new URL(request.url()).pathname === "/api/me/profile") patches += 1;
+  });
+  await dates.getByRole("button", { name: "저장" }).click();
+  await expect(dates.getByRole("alert")).toContainText("그사이 이 칸이 다른 곳에서 바뀌었어요");
+  await expect(dates.getByLabel("기념일 1 이름")).toHaveValue("결혼기념일");
+  expect(patches).toBe(0);
+
+  const saved = (await (await page.request.get("/api/me/profile")).json()) as {
+    dates: { value: { anniversaries: { name: string }[] } };
+  };
+  expect(saved.dates.value.anniversaries.map((item) => item.name)).toEqual(["결혼기념일"]);
+});
+
+test.describe("처음부터 내 프로필 주소로 들어온 새 사용자", () => {
+  test.use({ realOnboarding: true });
+
+  test("접속이 프로필을 켠 뒤 다시 읽어 고칠 수 있는 화면을 보인다", async ({ page, context, isolatedMember }) => {
+    await setSession(context, isolatedMember);
+    // 접속 호출보다 프로필 읽기가 먼저 끝나 꺼져 보이더라도 접속이 끝난 뒤 다시 읽는다.
+    await page.goto("/settings/profile");
+    const onboarding = page.getByTestId("onboarding-dialog");
+    await expect(onboarding).toBeVisible();
+    await onboarding.getByRole("button", { name: "프로필 채우기 닫기" }).click();
+    await expect(onboarding).toHaveCount(0);
+    await expect(section(page, "부를 이름").getByLabel("부를 이름")).toBeEnabled();
+    await expect(page.getByTestId("profile-not-ready")).toHaveCount(0);
+  });
 });

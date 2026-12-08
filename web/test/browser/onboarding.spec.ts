@@ -148,18 +148,26 @@ test("대화나 설정으로 이미 정한 호칭은 호칭 단계에 채워져 
   await tab.close();
 });
 
-test.describe("처음 나누기가 끝나지 않은 사용자", () => {
-  test.use({ realOnboarding: false });
-
-  test("창도 띠도 보이지 않는다", async ({ page }) => {
-    // 공용 fixture 가 온보딩 요청에 꺼진 사용자의 응답(active=false)을 준다.
-    const visited = page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === "/api/me/onboarding/visit",
-    );
-    await page.goto("/");
-    await visited;
-    await expect(dialog(page)).toHaveCount(0);
-    await expect(banner(page)).toHaveCount(0);
+test("처음 나누기가 끝나지 않은 사용자에게는 창도 띠도 보이지 않는다", async ({
+  context,
+  isolatedMember,
+  page,
+}) => {
+  await setSession(context, isolatedMember);
+  // 첫 접속 전에 기억이 있으면 처음 나누기를 기다려 프로필이 꺼진 채다. 테스트 서버는 하루 정리 실행기가 꺼져 있다.
+  const memory = await page.request.post("/api/memories", {
+    data: { scope: "USER", title: "매운 음식", content: "나는 매운 음식을 못 먹어", alwaysInject: false },
   });
+  expect(memory.ok()).toBe(true);
+
+  const tab = await context.newPage();
+  waitForStreamedContentAfterLoad(tab);
+  const visited = tab.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/me/onboarding/visit",
+  );
+  await tab.goto("/");
+  expect(await (await visited).json()).toMatchObject({ active: false, autoOpen: false, banner: false });
+  await expect(dialog(tab)).toHaveCount(0);
+  await expect(banner(tab)).toHaveCount(0);
+  await tab.close();
 });

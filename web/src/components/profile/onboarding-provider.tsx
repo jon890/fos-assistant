@@ -9,15 +9,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  ONBOARDING_VISIT_KEY,
-  readOnboarding,
-  remainingSteps,
-  visitOnboarding,
-  type OnboardingView,
-  type ProfileFieldKey,
-} from "@/lib/user-profile";
+import { remainingSteps, type ProfileFieldKey } from "@/lib/user-profile";
 import { OnboardingDialog } from "./onboarding-dialog";
+import { readOnboardingView, visitOnce } from "./onboarding-visit";
 
 type OnboardingState = {
   /** 대화 화면 위 「프로필 채우기 이어 하기」 띠를 보일지다. */
@@ -33,53 +27,6 @@ const OnboardingContext = createContext<OnboardingState>({
 
 export function useOnboarding(): OnboardingState {
   return useContext(OnboardingContext);
-}
-
-async function readView(
-  request: () => Promise<Response>,
-): Promise<OnboardingView | null> {
-  try {
-    const response = await request();
-    return response.ok ? ((await response.json()) as OnboardingView) : null;
-  } catch {
-    return null;
-  }
-}
-
-/** 이 탭에서 접속을 처음 세는지 정하고 표시를 남긴다. 저장소를 쓸 수 없으면 세지 않는다. */
-function firstVisitInTab(): boolean {
-  try {
-    if (sessionStorage.getItem(ONBOARDING_VISIT_KEY) !== null) return false;
-    sessionStorage.setItem(ONBOARDING_VISIT_KEY, "1");
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * 이 탭에서 보낸 접속 요청이다. 개발 모드에서 effect 가 두 번 돌아도 접속을 두 번 세거나 첫 결과를 버리지 않게 같은 요청을 나눠 쓴다.
- */
-let pendingVisit: Promise<OnboardingView | null> | null = null;
-
-function visitOnce(): Promise<OnboardingView | null> {
-  if (pendingVisit) return pendingVisit;
-  if (!firstVisitInTab()) return readView(readOnboarding);
-  pendingVisit = readView(visitOnboarding).then((view) => {
-    pendingVisit = null;
-    // 세지 못했으면 다음 새로 고침이 다시 세게 한다.
-    if (view === null) forgetVisit();
-    return view;
-  });
-  return pendingVisit;
-}
-
-function forgetVisit() {
-  try {
-    sessionStorage.removeItem(ONBOARDING_VISIT_KEY);
-  } catch {
-    // 표시를 지우지 못하면 다음 새 탭에서 다시 센다.
-  }
 }
 
 /**
@@ -117,7 +64,7 @@ export function OnboardingProvider({
   }, [enabled]);
 
   const resume = useCallback(() => {
-    void readView(readOnboarding).then((view) => {
+    void readOnboardingView().then((view) => {
       const remaining = view ? remainingSteps(view) : [];
       if (remaining.length > 0) setSteps(remaining);
       else setBanner(false);
@@ -127,9 +74,7 @@ export function OnboardingProvider({
   const close = useCallback(() => {
     setSteps(null);
     // 남은 단계가 있으면 띠로 이어 하게 한다. 모두 끝냈으면 띠가 사라진다.
-    void readView(readOnboarding).then((view) =>
-      setBanner(view?.banner ?? false),
-    );
+    void readOnboardingView().then((view) => setBanner(view?.banner ?? false));
   }, []);
 
   const value = useMemo(() => ({ banner, resume }), [banner, resume]);
