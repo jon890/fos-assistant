@@ -33,7 +33,7 @@ import {
 export function ExecutionTable({
   executions,
 }: {
-  executions: UsageExecution[];
+  executions: readonly UsageExecution[];
 }) {
   const router = useRouter();
   return (

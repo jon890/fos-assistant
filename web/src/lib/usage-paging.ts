@@ -1,10 +1,7 @@
-import type { UsageExecution } from "../components/usage/execution-list";
+import type { components } from "@/lib/contracts/generated/control-plane";
 
 /** 실행 기록 목록의 한 쪽이다. */
-export type UsageExecutionPage = {
-  items: UsageExecution[];
-  nextCursor: string | null;
-};
+export type UsageExecutionPage = components["schemas"]["ExecutionPageView"];
 
 /** 커서 다음 실행 기록을 읽는다. */
 export function fetchUsageExecutionPage(

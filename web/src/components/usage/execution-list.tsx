@@ -1,40 +1,11 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
 import { EmptyState } from "@/components/ui/empty-state";
 import { isRunning } from "@/lib/execution-status";
 import { formatCost, formatDurationFor } from "@/lib/format";
 import { ExecutionCard } from "./execution-card";
 import { ExecutionTable } from "./execution-table";
 
-export type UsageExecution = {
-  id: number;
-  agentCode: string | null;
-  agentName: string | null;
-  provider: string | null;
-  /** provider 가 개인 구독 선언의 것이면 선언의 이름. 아니면 null 이다 */
-  providerLabel?: string | null;
-  model: string | null;
-  /** 요청에 실은 reasoning effort. 고르지 않았거나 이 칸이 생기기 전 실행이면 null */
-  reasoningEffort: string | null;
-  /** 관리자에게만 온다. 그 밖의 사용자에게는 null */
-  costMode: string | null;
-  status: string;
-  errorCode: string | null;
-  inputTokens: number | null;
-  cachedInputTokens: number | null;
-  outputTokens: number | null;
-  latencyMs: number | null;
-  contextChars: number | null;
-  contextOmittedItems: number | null;
-  estimatedCostMicros: number | null;
-  actualCostMicros: number | null;
-  costCurrency: string | null;
-  pricingVersion: string | null;
-  startedAt: string;
-  hasChildren: boolean;
-  /** 막혀서 넘어오며 이 실행이 대신한 직전 실행. 첫 시도면 null */
-  retryOfExecutionId: number | null;
-  /** 이 실행에서 쓴 스킬 이름. 없으면 빈 목록 */
-  skillNames: string[];
-};
+export type UsageExecution = components["schemas"]["ExecutionView"];
 
 /** 같은 질문인데 문맥이 커진 실행을 눈으로 찾을 수 있게 글자 수를 적는다. */
 export function contextCharsLabel(execution: UsageExecution): string {
@@ -105,7 +76,7 @@ export function retryOfLabel(execution: UsageExecution): string {
 export function ExecutionList({
   executions,
 }: {
-  executions: UsageExecution[];
+  executions: readonly UsageExecution[];
 }) {
   if (executions.length === 0) {
     return (

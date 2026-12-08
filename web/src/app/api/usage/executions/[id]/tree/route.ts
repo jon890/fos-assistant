@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 
 function invalid() {
@@ -23,8 +23,10 @@ export async function GET(
   const { id } = await context.params;
   if (!/^\d+$/.test(id)) return invalid();
 
-  const result = await callControlPlane<unknown>(
-    `/api/v1/usage/executions/${id}/tree`,
+  const result = await callContract(
+    "get",
+    "/api/v1/usage/executions/{id}/tree",
+    { params: { id } },
   );
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);

@@ -1,42 +1,17 @@
+import type { components } from "@fos/shared/contracts/control-plane";
 /** 관리자 「서버 비밀값」 화면의 단추 연결(OAuth) 줄이 주고받는 모양이다. client secret 과 서명 비밀의 원문은 없다. */
 
-import type { SecretUpdatedBy } from "./server-secret-api.ts";
 import { providerName } from "@fos/shared/lib/connection-oauth.ts";
 
 /** OAuth 앱 한 줄이다. GitHub 은 플러그인마다, Google 은 모든 Google 플러그인이 한 줄을 함께 쓴다. */
-export type OAuthAppSecret = {
-  connectorId: string;
-  connectorTitle: string;
-  provider: string;
-  /** client ID 와 App 이름은 공개 값이라 원문이다. 설정 전이면 null 이다. */
-  clientId: string | null;
-  appSlug: string | null;
-  set: boolean;
-  prefix: string | null;
-  updatedBy: SecretUpdatedBy | null;
-  updatedAt: string | null;
-};
+export type OAuthAppSecret = components["schemas"]["AppView"];
 
-export type OAuthAppSecrets = {
-  storeAvailable: boolean;
-  apps: OAuthAppSecret[];
-};
+export type OAuthAppSecrets = components["schemas"]["AppsView"];
 
-export type OAuthSigningSecret = {
-  storeAvailable: boolean;
-  set: boolean;
-  updatedBy: SecretUpdatedBy | null;
-  updatedAt: string | null;
-  /** 토큰 통로 주소를 만들 설정이 있다. 없으면 단추 연결이 꺼져 있다. */
-  passageConfigured: boolean;
-  /** 새로 만들면 통로 주소를 다시 쓸 단추 연결 수다. */
-  connectionCount: number;
-};
+export type OAuthSigningSecret = components["schemas"]["SigningView"];
 
-export type OAuthSigningRegenerated = {
-  signing: OAuthSigningSecret;
-  rewrite: { total: number; failed: number };
-};
+export type OAuthSigningRegenerated =
+  components["schemas"]["RegeneratedSigningView"];
 
 export type OAuthAppInput = {
   clientId: string;

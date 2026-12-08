@@ -5,6 +5,7 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
 import * as accessRevoked from "../../src/lib/access-revoked.ts";
+import * as controlPlaneContract from "../../src/lib/control-plane-contract.ts";
 import * as controlPlaneLog from "../../packages/shared/src/lib/control-plane-log.ts";
 import * as controlPlaneResult from "../../packages/shared/src/lib/control-plane-result.ts";
 
@@ -20,6 +21,7 @@ type ControlPlane = {
       body?: unknown;
     },
   ) => Promise<unknown>;
+  requestContract: typeof import("../../src/lib/control-plane.ts").requestContract;
   forwardControlPlane: (
     path: string,
     init: { method: string; body?: ReadableStream<Uint8Array> | null },
@@ -48,6 +50,7 @@ async function loadControlPlane(
     },
     "next/navigation": { redirect: () => {} },
     "@/lib/access-revoked": accessRevoked,
+    "@/lib/control-plane-contract": controlPlaneContract,
     "@/lib/control-plane-log": controlPlaneLog,
     "@/lib/control-plane-result": controlPlaneResult,
   };
@@ -102,6 +105,22 @@ test("알림 첫 쪽 요청은 커서 없이 쪽 크기를 보내고 읽지 않�
 
   assert.equal(calls[0].url, "http://control-plane.test/api/v1/notifications?limit=1");
   assert.deepEqual(result, { ok: true, status: 200, data: page });
+});
+
+test("공용 작업 지식 저장이 충돌하면 계약 경로로 요청하고 현재 원문을 응답에 유지한다", async (t) => {
+  const conflict = { code: "MEMORY_REVISION_CONFLICT", current: { content: "현재 원문" } };
+  const { calls } = stubFetch(t, async () => Response.json(conflict, { status: 409 }));
+  const { requestContract } = await loadControlPlane(ENV);
+  const result = await requestContract("patch", "/api/v1/admin/task-knowledge/playbooks/{site}", {
+    params: { site: "example" },
+    query: { path: "pages/one.md" },
+    body: { expectedRevision: 1, content: "새 원문" },
+  });
+
+  assert.equal(calls[0].url, "http://control-plane.test/api/v1/admin/task-knowledge/playbooks/example?path=pages%2Fone.md");
+  assert.equal(calls[0].init?.method, "PATCH");
+  assert.equal(result.ok && result.response.status, 409);
+  assert.deepEqual(result.ok && await result.response.json(), conflict);
 });
 
 function stubFetch(

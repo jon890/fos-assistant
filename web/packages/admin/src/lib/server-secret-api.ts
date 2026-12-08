@@ -1,39 +1,15 @@
+import type { components } from "@fos/shared/contracts/control-plane";
 /** 관리자 「서버 비밀값」 화면이 주고받는 모양이다. 원문을 담는 칸은 없다(서버 비밀값 스펙 REQ2, REQ3). */
 
-export type SecretUpdatedBy = { id: number; name: string | null };
+export type SecretUpdatedBy = components["schemas"]["UpdatedBy"];
 
-export type BrowserGatewaySecret = {
-  set: boolean;
-  prefix: string | null;
-  updatedBy: SecretUpdatedBy | null;
-  updatedAt: string | null;
-  gatewayUrlConfigured: boolean;
-  /** 브라우저를 쓰는 플러그인 바인딩 수. 플러그인 목록을 읽지 못하면 null */
-  bindingCount: number | null;
-};
+export type BrowserGatewaySecret = components["schemas"]["BrowserGatewayView"];
 
-export type VapidSecret = {
-  set: boolean;
-  /** 공개 키는 비밀이 아니라 원문이다. 꺼졌으면 null */
-  publicKey: string | null;
-  subject: string | null;
-  updatedBy: SecretUpdatedBy | null;
-  updatedAt: string | null;
-  /** 지금 등록된 기기 수. 확인 창이 「등록된 기기 N대」 로 보인다 */
-  deviceCount: number;
-};
+export type VapidSecret = components["schemas"]["VapidView"];
 
-export type ServerSecretOverview = {
-  storeAvailable: boolean;
-  browserGateway: BrowserGatewaySecret;
-  vapid: VapidSecret;
-};
+export type ServerSecretOverview = components["schemas"]["OverviewView"];
 
-export type VapidChanged = {
-  storeAvailable: boolean;
-  vapid: VapidSecret;
-  releasedUsers: number;
-};
+export type VapidChanged = components["schemas"]["VapidChangedView"];
 
 /** `expectedPublicKey` 는 화면이 읽은 공개 키다. 키가 없던 화면이면 null 이고, 서버는 지금 키가 다르면 거절한다. */
 export function regenerateVapid(
@@ -59,16 +35,9 @@ export function vapidConfirmText(deviceCount: number): string {
   return `등록된 기기 ${deviceCount}대가 모두 해제되고 사용자마다 다시 등록해야 합니다.`;
 }
 
-export type BindingReinstall = {
-  total: number;
-  restartPending: number;
-  failed: number;
-  catalogUnavailable: boolean;
-};
+export type BindingReinstall = components["schemas"]["ReinstallView"];
 
-export type GatewayRegenerated = ServerSecretOverview & {
-  reinstall: BindingReinstall;
-};
+export type GatewayRegenerated = components["schemas"]["RegeneratedView"];
 
 export function fetchServerSecrets(): Promise<Response> {
   return fetch("/api/admin/secrets", { cache: "no-store" });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { components } from "@fos/shared/contracts/control-plane";
 import { Label } from "@fos/shared/components/ui/label.tsx";
 import { Switch } from "@fos/shared/components/ui/switch.tsx";
 import {
@@ -21,7 +22,9 @@ export function AdminAgentControl() {
     void fetchAdminAgentControl()
       .then(async (response) =>
         response.ok
-          ? ((await response.json()) as { enabled: boolean }).enabled
+          ? (
+              (await response.json()) as components["schemas"]["AdminAgentControlView"]
+            ).enabled
           : null,
       )
       .catch(() => null)
@@ -38,7 +41,11 @@ export function AdminAgentControl() {
     try {
       const response = await setAdminAgentControl(next);
       if (response.ok)
-        setEnabled(((await response.json()) as { enabled: boolean }).enabled);
+        setEnabled(
+          (
+            (await response.json()) as components["schemas"]["AdminAgentControlView"]
+          ).enabled,
+        );
       else setError("스위치를 바꾸지 못했어요. 잠시 뒤 다시 해 주세요.");
     } catch {
       setError("요청을 보내지 못했어요. 잠시 뒤 다시 해 주세요.");

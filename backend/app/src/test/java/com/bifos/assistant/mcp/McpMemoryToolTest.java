@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.bifos.assistant.testsupport.AdminHttpResponseContract;
 import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
@@ -713,7 +714,7 @@ class McpMemoryToolTest {
             builder.header("Content-Type", "application/json")
                 .method(method, HttpRequest.BodyPublishers.ofString(body));
         }
-        return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        return AdminHttpResponseContract.check(client.send(builder.build(), HttpResponse.BodyHandlers.ofString()));
     }
 
 
