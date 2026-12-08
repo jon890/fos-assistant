@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import com.bifos.assistant.chat.conversation.application.MessagePages;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
@@ -40,6 +41,7 @@ class ModelTierRequestValidationTest {
         chat, null, null, null, null, tiers, List.of(), mock(ConversationEntry.class), new MessageHistoryViews(chat, null, mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), mock(ResultDeliveryRecorder.class), mock(MessagePages.class))),
         new GroupModelTierController(null, groupSettings))
         .setControllerAdvice(new GlobalExceptionHandler())
+        .alwaysExpect(ChatResponseContract.matches())
         .build();
 
 

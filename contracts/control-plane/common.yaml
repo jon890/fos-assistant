@@ -127,6 +127,7 @@ components:
           type: string
     OfferView:
       type: object
+      required: [offerId, status, expiresAt, rootExecutionId, snapshot, choice, actionId]
       properties:
         offerId:
           type: string
@@ -324,6 +325,7 @@ components:
           format: date-time
     ActionView:
       type: object
+      required: [actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt, expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial, requestedBy, checkout, acknowledgedAt, display, rootExecutionId]
       properties:
         actionId:
           type: string
@@ -332,6 +334,7 @@ components:
           type: string
         toolName:
           type: string
+          nullable: true
         title:
           type: string
         risk:
@@ -356,15 +359,19 @@ components:
           - EXPIRED
         argsJson:
           type: string
+          nullable: true
         resultText:
           type: string
+          nullable: true
         errorCode:
           type: string
+          nullable: true
         createdAt:
           type: string
           format: date-time
         expiresAt:
           type: string
+          nullable: true
           format: date-time
         grantAllowed:
           type: boolean
@@ -377,11 +384,17 @@ components:
         conversationGrantAllowed:
           type: boolean
         contentDraft:
-          $ref: '#/components/schemas/ContentDraftActionSummary'
+          oneOf:
+          - $ref: '#/components/schemas/ContentDraftActionSummary'
+          - {type: string, nullable: true, enum: [null]}
         financial:
-          $ref: '#/components/schemas/FinancialActionSummary'
+          oneOf:
+          - $ref: '#/components/schemas/FinancialActionSummary'
+          - {type: string, nullable: true, enum: [null]}
         requestedBy:
-          $ref: '#/components/schemas/AgentLabel'
+          oneOf:
+          - $ref: '#/components/schemas/AgentLabel'
+          - {type: string, nullable: true, enum: [null]}
         checkout:
           $ref: '#/components/schemas/CheckoutActionSummary'
         acknowledgedAt:
@@ -418,6 +431,7 @@ components:
           description: 정리나 사람이 지웠다. 화면은 링크 없이 지운 파일로 보인다
     AgentLabel:
       type: object
+      required: [code, name, icon, color]
       properties:
         code:
           type: string
@@ -554,10 +568,13 @@ components:
       properties:
         field:
           type: string
+          nullable: true
         before:
           type: string
+          nullable: true
         after:
           type: string
+          nullable: true
     Notice:
       type: object
       properties:

@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.qos.logback.classic.Logger;
@@ -297,14 +298,14 @@ class MediaObservationControllerTest extends ObservationFixture {
             .signWith(Keys.hmacShaKeyFor(
                 "test-secret-test-secret-test-secret-test-secret".getBytes(StandardCharsets.UTF_8)))
             .compact();
-        return client.send(
+        return ChatResponseContract.check(client.send(
             HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/chat/conversations/"
                 + conversation.publicId() + "/media-observations" + suffix))
                 .header("Authorization", "Bearer " + token)
                 .header("Content-Type", "application/json")
                 .method(method, HttpRequest.BodyPublishers.ofString(body))
                 .build(),
-            HttpResponse.BodyHandlers.ofString());
+            HttpResponse.BodyHandlers.ofString()));
     }
 
 

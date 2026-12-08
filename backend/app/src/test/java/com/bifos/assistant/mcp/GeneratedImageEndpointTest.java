@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -441,7 +442,7 @@ class GeneratedImageEndpointTest {
         if (bearer != null) {
             request.header("Authorization", "Bearer " + bearer);
         }
-        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        return ChatResponseContract.check(client.send(request.build(), HttpResponse.BodyHandlers.ofString()));
     }
 
 
@@ -463,7 +464,7 @@ class GeneratedImageEndpointTest {
             .header("Authorization", "Bearer " + jwt(sender))
             .GET()
             .build();
-        return client.send(request, HttpResponse.BodyHandlers.ofString());
+        return ChatResponseContract.check(client.send(request, HttpResponse.BodyHandlers.ofString()));
     }
 
 

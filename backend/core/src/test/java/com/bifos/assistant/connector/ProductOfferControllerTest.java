@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -49,6 +50,12 @@ class ProductOfferControllerTest {
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ProductOfferController(offers, conversations, currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
+        // 대화 영역 경로의 응답만 계약과 대조한다. 나머지 경로는 플러그인 연결 영역이다.
+        .alwaysExpect(result -> {
+            if (result.getRequest().getRequestURI().startsWith("/api/v1/chat/")) {
+                matchesContract("chat").match(result);
+            }
+        })
         .build();
 
 
