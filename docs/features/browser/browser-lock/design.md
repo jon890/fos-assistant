@@ -366,12 +366,15 @@ BrowserTurnGranted("action:..", "offer:..") 를 BrowserQueuedApprovals 가 듣�
 
 ## PR 나눔
 
-스펙 DECISION20 의 두 PR 이다.
+| 번호 | 이름 | 맡는 요구사항 | 앞 PR |
+| --- | --- | --- | --- |
+| 1 | PR1 서버와 도구 안내 | REQ1, REQ3, REQ4, REQ5, REQ6, REQ7, REQ8, REQ9, REQ10, REQ11 | - |
+| 2 | PR2 화면과 API | REQ2, REQ7, REQ8, REQ9, REQ11 | 1 |
 
-| PR | 담는 것 | 요구사항 |
-| --- | --- | --- |
-| PR1 | `BrowserOwnership` 과 사람 차지가 생기는 두 곳, 화면 입력 막기(비서와 승인 실행), 중계와 도구의 거절 판정, 차례 줄의 맡아 둔 자리와 승인 순서와 사유, 로그인 5분 쥐기 없애기, 가져간 일의 멈춤과 `HUMAN_BROWSER` 적기, 돌려주기 이어 가기와 `handoffId`, `BrowserWorkTabs` 와 탭 하나 규칙과 `browser_tab_keep`, 일 끝의 탭 닫기, 기다림 상한과 포기, 승인 줄 서기, 10분 풀림 없애기, 도구 안내 글. 웹은 대화 패널의 돌려주기 글 보내기를 지우는 한 곳뿐이다 | REQ1, REQ3~REQ11 |
-| PR2 | 화면 사건 `owner` 와 `GET /browser` 의 `owner`(일 이름, 사람 차지의 종류), `BrowserOwnerLabels`, 띠의 "다 했어요" API, `NONE` 의 보기 전용과 띠, 시작 주소 막기, 기다리는 답과 하위 작업 줄과 승인 카드의 글과 단추, 멈춘 일 카드의 "돌려주기", 열어 둔 탭 카드, 닫힌 탭 표시 | REQ2, REQ7, REQ8, REQ9, REQ11 의 화면 |
+스펙 DECISION20 의 두 PR 이다. PR 마다 담는 것은 아래와 같다.
+
+- **PR1**: `BrowserOwnership` 과 사람 차지가 생기는 두 곳, 화면 입력 막기(비서와 승인 실행), 중계와 도구의 거절 판정, 차례 줄의 맡아 둔 자리와 승인 순서와 사유, 로그인 5분 쥐기 없애기, 가져간 일의 멈춤과 `HUMAN_BROWSER` 적기, 돌려주기 이어 가기와 `handoffId`, `BrowserWorkTabs` 와 탭 하나 규칙과 `browser_tab_keep`, 일 끝의 탭 닫기, 기다림 상한과 포기, 승인 줄 서기, 10분 풀림 없애기, 도구 안내 글. 웹은 대화 패널의 돌려주기 글 보내기를 지우는 한 곳뿐이다
+- **PR2**: 화면 사건 `owner` 와 `GET /browser` 의 `owner`(일 이름, 사람 차지의 종류), `BrowserOwnerLabels`, 띠의 "다 했어요" API, `NONE` 의 보기 전용과 띠, 시작 주소 막기, 기다리는 답과 하위 작업 줄과 승인 카드의 글과 단추, 멈춘 일 카드의 "돌려주기", 열어 둔 탭 카드, 닫힌 탭 표시
 
 PR1 은 모델 도구 안내와 새 도구 `browser_tab_keep` 을 바꾸므로 구현 PR 에 `검사:전체` 라벨을 붙인다(저장소 규칙의 위험한 PR). PR1 은 크다. 계획은 PR1 안을 "주인 판정과 입력 막기", "차례 줄과 멈춤, 이어 가기", "승인 줄 서기와 포기", "비서 일의 탭" 단계로 나눠 커밋한다. 같은 층이라 PR 을 더 나누지 않는다(층으로 나누는 규칙).
 
