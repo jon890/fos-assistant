@@ -2,6 +2,7 @@ import { ASK_CLOSE, ASK_OPEN } from "./ask.ts";
 import { readAttributes, unescape } from "./block-text.ts";
 import { RESULT_CLOSE, RESULT_OPEN } from "./result-block.ts";
 import { roomResultText, roomTransferOf } from "./room.ts";
+import type { PlanChoice } from "./work-plan.ts";
 
 /** 답장 상자의 작은 그림 하나다. `ChatDtos.ReplyImageView` 를 그대로 받는다 */
 export type ReplyImage = {
@@ -27,6 +28,11 @@ export type ReplyTarget = ReplyView & {
   imagePath: string | null;
   /** 지난 선택 카드의 답이다. 서버가 바쁘다고 거절하면 대기 줄로 넘긴다(open-ask-cards 설계) */
   cardAnswer?: boolean;
+  /**
+   * 계획 카드의 「고칠게요」 로 집은 답이다. 고르던 조건을 함께 보내 실행 입력에만 넣는다. 지난 선택 카드의 답처럼 답이 도는 중이면 대기 줄로
+   * 보낸다(plan-preview design 「계획 고치기」)
+   */
+  planChoices?: PlanChoice[];
 };
 
 type PickableMessage = {

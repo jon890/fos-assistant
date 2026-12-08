@@ -36,13 +36,14 @@ import { DelegatedAskCard, type AskAnswerOutcome } from "./delegated-ask-card";
 import { useDelegatedTools } from "./delegated-tools-context";
 import { DeliveryRetry } from "./delivery-retry";
 import { HandoffCard } from "./handoff-list";
+import { PlanCardView, type PlanCardActions } from "./plan-card";
 import { TaskCardMenu, type TaskStopOutcome } from "./task-card-menu";
 import { touchTarget } from "./touch-target";
 import { WorkCardView } from "./work-card";
 import { WorkReportSection } from "./work-report-view";
 
 /** 카드 안의 넘기기와 승인, 단추가 부르는 일이다. 대화 안의 카드가 쓴다. */
-export type TaskCardActions = {
+export type TaskCardActions = PlanCardActions & {
   /** 그 번호의 열린 넘기기다. 카드는 카드의 번호, 큰 작업 카드의 줄은 그 줄의 번호로 부른다 */
   handoffsOf: (handoffIds: readonly string[]) => Handoff[];
   /** 그 번호의 넘기기가 띄운 로그인과 연결 카드다. 맡긴 답 아래 따로 두지 않고 카드 안에 그린다(chat-service-connection spec DECISION100) */
@@ -101,6 +102,15 @@ type TaskCardProps = {
  * (multi-task-card spec DECISION12). 한 부품 안에서 가르면 줄이 늘어 모양이 바뀔 때 hook 순서가 바뀌어 부품을 나눈다.
  */
 export function TaskCardView(props: TaskCardProps) {
+  // 시작하지 않은 계획은 계획 카드다. 시작하면 같은 열쇠의 큰 작업 카드로 바뀐다(plan-preview spec DECISION5).
+  if (props.card.state === "PLAN" && props.card.plan !== null)
+    return (
+      <PlanCardView
+        card={props.card}
+        plan={props.card.plan}
+        actions={props.actions}
+      />
+    );
   return isMultiWork(props.card) ? (
     <WorkCardView {...props} />
   ) : (
@@ -248,6 +258,7 @@ function SingleTaskCardView({ card, actions, renderApproval }: TaskCardProps) {
           {notice.text}
         </p>
       ) : null}
+      <WorkConditions conditions={card.conditions} />
       {line ? (
         <p
           data-testid="task-card-progress"
@@ -364,6 +375,20 @@ function SingleWorkReport({
         />
       ) : null}
     </>
+  );
+}
+
+/** 계획으로 시작한 일의 「조건:」 줄이다(plan-preview spec REQ7). 비서와 사용자가 쓴 글이라 평문으로만 그린다 */
+export function WorkConditions({ conditions }: { conditions: string | null }) {
+  // 옛 서버 응답에는 칸이 없을 수 있다.
+  if (!conditions) return null;
+  return (
+    <p
+      data-testid="work-conditions"
+      className="mt-1 min-w-0 break-words text-muted-foreground"
+    >
+      조건: {conditions}
+    </p>
   );
 }
 

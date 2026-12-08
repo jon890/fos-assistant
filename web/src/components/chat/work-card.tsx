@@ -14,7 +14,11 @@ import {
 import { workCardName, workCountText, workStateText } from "@/lib/work-card";
 import { workElapsedText } from "@/lib/work-report";
 import { DeliveryRetry } from "./delivery-retry";
-import { useMinuteClock, type TaskCardActions } from "./task-card";
+import {
+  useMinuteClock,
+  WorkConditions,
+  type TaskCardActions,
+} from "./task-card";
 import { TaskCardMenu } from "./task-card-menu";
 import { touchTarget } from "./touch-target";
 import { WorkSubtaskRow } from "./work-subtask-row";
@@ -90,6 +94,7 @@ export function WorkCardView({
           {notice.text}
         </p>
       ) : null}
+      <WorkConditions conditions={card.conditions} />
       {summary ? (
         <p data-testid="task-card-progress" className="mt-1 text-foreground">
           {summary.text}

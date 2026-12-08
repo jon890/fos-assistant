@@ -1,5 +1,6 @@
 "use client";
 
+import type { PlanChoice } from "@/lib/work-plan";
 import { describePendingFailure } from "./conversation-session-helpers";
 import type { ReplyTarget } from "@/lib/reply";
 import type { ConversationSessionState } from "./use-conversation-session-state";
@@ -50,6 +51,7 @@ export function useConversationQueue({
    * @param source 글의 출처. 입력창 글만 서버에 끼워 넣기를 청한다
    * @param onAccepted 서버가 받아 대기 말풍선이 생기는 같은 렌더에서 부른다. 보통 보내기가 띄운 말풍선을 이때 뺀다
    * @param replyMessageId 지난 선택 카드의 답이면 그 카드가 든 답의 번호다(open-ask-cards 설계)
+   * @param planChoices 계획 카드의 「고칠게요」 답장이면 고르던 조건이다(plan-preview design 「계획 고치기」)
    */
   async function queueMessage(
     text: string,
@@ -57,6 +59,7 @@ export function useConversationQueue({
     source: QueueSource,
     onAccepted?: () => void,
     replyMessageId: number | null = null,
+    planChoices?: PlanChoice[],
   ): Promise<boolean> {
     // 첫 송신 전에 빈 대화 식별자를 확보한다. 아직 확보하지 못했으면 대기 메시지를 받지 않는다.
     if (
@@ -75,6 +78,7 @@ export function useConversationQueue({
         source === "composer" && replyMessageId === null,
         onAccepted,
         replyMessageId,
+        planChoices,
       );
       if (selectionVersion.current !== version) return result.ok;
       if (!result.ok) {
@@ -121,6 +125,16 @@ export function useConversationQueue({
   ): Promise<boolean> {
     if (!sending && !pending.queue.held && !hasUnsettledJudgment(pending.queue))
       return send(attachmentIds, replacementText, attachments, reply);
+    if (reply?.planChoices !== undefined)
+      // 계획 카드의 「고칠게요」 는 지난 선택 카드의 답처럼 그 계획이 붙은 답을 가리켜 대기 줄로 보낸다(plan-preview design 「계획 고치기」).
+      return queueMessage(
+        (replacementText ?? draft).trim(),
+        replacementText === undefined,
+        "other",
+        undefined,
+        reply.messageId,
+        reply.planChoices,
+      );
     if (reply) {
       // 대기 메시지는 글만 받아 집은 것을 붙일 수 없다(스펙 chat-reference DECISION18).
       setError("답이 끝나면 답장을 보낼 수 있어요.");

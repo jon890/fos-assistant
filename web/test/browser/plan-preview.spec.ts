@@ -1,0 +1,283 @@
+import { expect, test } from "./fixtures.ts";
+import type {
+  Locator,
+  Page,
+  Route,
+} from "../../node_modules/@playwright/test/index.js";
+
+/**
+ * 맡기기 전 「이렇게 할게요」 계획 카드를 본다(docs/features/agent/plan-preview/spec.md 의 REQ1, REQ3 부터 REQ9, REQ14 부터 REQ16).
+ * 카드 목록과 시작 API 는 대역하고 대화와 답은 실제로 저장한다. 휴대폰 폭은 360px 로 줄여 본다.
+ */
+
+const SHOPPING = { code: "shopping", name: "쇼핑 담당", icon: null, color: null };
+
+test.beforeEach(async ({ page }, testInfo) => {
+  if (testInfo.project.name === "mobile")
+    await page.setViewportSize({ width: 360, height: 780 });
+});
+
+/** 새 대화를 만들어 질문 하나와 답 하나를 저장하고 대화 번호와 답의 실행 번호를 돌려준다. */
+async function createConversation(page: Page, text: string) {
+  const created = await page.request.post("/api/chat", {
+    data: { text, agentCode: "browser" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const conversationId = ((await created.json()) as { conversationId: string })
+    .conversationId;
+  const { messages } = (await (
+    await page.request.get(`/api/chat/conversations/${conversationId}/messages/page`)
+  ).json()) as { messages: { id: number; role: string; executionId: number | null }[] };
+  const answer = messages.find((message) => message.role === "ASSISTANT");
+  expect(answer?.executionId).toBeTruthy();
+  return {
+    conversationId,
+    executionId: answer?.executionId as number,
+    answerId: answer?.id as number,
+  };
+}
+
+const QUESTIONS = [
+  { key: "budget", label: "예산(1박)", chips: ["20만 원까지", "30만 원까지", "상관없음"] },
+  { key: "room", label: "방", chips: ["한 방 4인", "방 둘", "상관없음"] },
+];
+
+const STEPS = [
+  { subtaskId: 88, name: "숙소 찾고 비교하기", summary: "후보 숙소를 모아 값과 위치를 비교한다" },
+  { subtaskId: 89, name: "예약 직전까지 진행", summary: "고른 숙소의 결제 화면 앞까지 간다" },
+];
+
+const HOUR = 60 * 60 * 1000;
+
+/** 서버 `TaskCardView` 모양의 계획 카드다. 기본은 방금 만든 「시작 전」 계획이다 */
+function planCard(answerExecutionId: number, plan: Record<string, unknown> = {}) {
+  const plannedAt = new Date(Date.now() - 60_000).toISOString();
+  return {
+    taskId: null,
+    workId: 88,
+    answerExecutionId,
+    anchorMessageId: null,
+    state: "PLAN",
+    agent: SHOPPING,
+    startedAt: plannedAt,
+    handoffIds: [],
+    approvalIds: [],
+    resultMessageId: null,
+    resultExecutionId: null,
+    summarizing: false,
+    resultDelivery: null,
+    workTitle: "강릉 1박 숙소",
+    subtasks: [],
+    asks: [],
+    partial: false,
+    conditions: null,
+    plan: {
+      state: "PLANNED",
+      plannedAt,
+      expiresAt: new Date(Date.parse(plannedAt) + 24 * HOUR).toISOString(),
+      questions: QUESTIONS,
+      known: ["다음 주 토요일", "가족 넷"],
+      steps: STEPS,
+      ...plan,
+    },
+  };
+}
+
+/** 시작한 뒤의 큰 작업 카드다. 같은 일 번호라 같은 자리에서 바뀐다 */
+function startedCard(answerExecutionId: number, conditions: string) {
+  const line = (subtaskId: number, name: string, state: string) => ({
+    subtaskId, name, agent: SHOPPING, state, progress: null, handoffIds: [], approvalIds: [], asks: [], report: null, stepCount: 0,
+  });
+  return {
+    ...planCard(answerExecutionId),
+    state: "RUNNING",
+    plan: null,
+    conditions,
+    subtasks: [line(88, STEPS[0].name, "RUNNING"), line(89, STEPS[1].name, "WAITING_PREVIOUS")],
+  };
+}
+
+/** 카드 목록을 대역한다 */
+async function routeTasks(page: Page, conversationId: string, cards: () => unknown[]) {
+  await page.route(`**/api/chat/conversations/${conversationId}/tasks`, (route: Route) =>
+    route.fulfill({ json: { cards: cards(), recheckAt: null } }));
+}
+
+function planOf(page: Page): Locator {
+  return page.getByTestId("plan-card");
+}
+
+test("계획 카드는 조건 정하기와 단계를 보이고, 조건을 다 골라야 시작되며, 시작하면 같은 자리에서 조건 줄이 있는 큰 작업 카드가 된다", async ({ page }, testInfo) => {
+  const { conversationId, executionId } = await createConversation(page, `숙소 계획 ${Date.now()}`);
+  let cards: unknown[] = [planCard(executionId)];
+  await routeTasks(page, conversationId, () => cards);
+  const starts: unknown[] = [];
+  await page.route(`**/api/chat/conversations/${conversationId}/works/88/start`, (route: Route) => {
+    starts.push(route.request().postDataJSON());
+    cards = [startedCard(executionId, "다음 주 토요일, 가족 넷, 예산(1박) 25만 원, 방 한 방 4인")];
+    return route.fulfill({ json: cards[0] });
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const plan = planOf(page);
+  await expect(plan.getByTestId("plan-card-head")).toHaveText("이렇게 할게요");
+  await expect(plan.getByTestId("plan-card-state")).toHaveText("시작 전");
+  await expect(plan.getByTestId("plan-card-known")).toHaveText("조건: 다음 주 토요일, 가족 넷");
+  // 조건 단계가 1번이고 그 뒤 단계가 2, 3번이다(REQ3)
+  await expect(plan.getByTestId("plan-step")).toHaveCount(3);
+  await expect(plan.getByTestId("plan-step").nth(0)).toContainText("조건 정하기");
+  await expect(plan.getByTestId("plan-step").nth(1)).toContainText("숙소 찾고 비교하기");
+  await expect(plan.getByTestId("plan-step").nth(2)).toContainText("예약 직전까지 진행");
+  await expect(plan.getByTestId("plan-question")).toHaveCount(2);
+  // 시작 전 계획은 위 막대의 맡긴 일과 확인할 일로 세지 않는다(DECISION16)
+  await expect(page.getByTestId("task-progress")).toHaveCount(0);
+  const start = plan.getByRole("button", { name: "이대로 시작" });
+  await expect(start).toBeDisabled();
+  // 360px 폭에서도 칩과 단추가 화면 밖으로 넘치지 않는다
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: testInfo.outputPath("plan-card-open.png") });
+
+  // 칩은 고른 뒤 바꿀 수 있고 마지막 값만 고른 상태다(REQ6)
+  const budget = plan.locator('[data-question-key="budget"]');
+  await budget.getByRole("button", { name: "20만 원까지" }).click();
+  await budget.getByRole("button", { name: "30만 원까지" }).click();
+  await expect(budget.getByRole("button", { name: "30만 원까지" })).toHaveAttribute("aria-pressed", "true");
+  await expect(budget.getByRole("button", { name: "20만 원까지" })).toHaveAttribute("aria-pressed", "false");
+  // 직접 입력하면 칩 고르기가 풀린다(REQ4)
+  await budget.getByRole("textbox", { name: "예산(1박) 직접 입력" }).fill("25만 원");
+  await expect(budget.getByRole("button", { name: "30만 원까지" })).toHaveAttribute("aria-pressed", "false");
+  // 방 질문을 고르지 않으면 누를 수 없다
+  await expect(start).toBeDisabled();
+  await plan.locator('[data-question-key="room"]').getByRole("button", { name: "한 방 4인" }).click();
+  await expect(start).toBeEnabled();
+
+  await start.click();
+  const work = page.locator('[data-testid="task-card"][data-task-key="work:88"]');
+  await expect(work.getByTestId("work-conditions")).toHaveText("조건: 다음 주 토요일, 가족 넷, 예산(1박) 25만 원, 방 한 방 4인");
+  await expect(work.getByTestId("work-subtask-name")).toHaveText([STEPS[0].name, STEPS[1].name]);
+  await expect(planOf(page)).toHaveCount(0);
+  expect(starts).toHaveLength(1);
+  expect(starts[0]).toMatchObject({ choices: { budget: "25만 원", room: "한 방 4인" } });
+  expect(typeof (starts[0] as { plannedAt: unknown }).plannedAt).toBe("string");
+  await page.screenshot({ path: testInfo.outputPath("plan-card-started.png") });
+});
+
+test("조건이 다 있는 계획은 조건 단계 없이 단계만 보이고 이대로 시작을 바로 누를 수 있다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `조건 다 있는 계획 ${Date.now()}`);
+  await routeTasks(page, conversationId, () => [planCard(executionId, { questions: [] })]);
+  await page.goto(`/chat/${conversationId}`);
+
+  const plan = planOf(page);
+  await expect(plan.getByTestId("plan-step")).toHaveCount(2);
+  await expect(plan.getByTestId("plan-question")).toHaveCount(0);
+  await expect(plan.getByRole("button", { name: "이대로 시작" })).toBeEnabled();
+});
+
+test("고르던 조건 값은 화면에만 있어 새로 고치면 고르지 않은 상태다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `고르던 값 ${Date.now()}`);
+  await routeTasks(page, conversationId, () => [planCard(executionId)]);
+  await page.goto(`/chat/${conversationId}`);
+  const chip = planOf(page).locator('[data-question-key="room"]').getByRole("button", { name: "방 둘" });
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(planOf(page).locator('[data-question-key="room"]').getByRole("button", { name: "방 둘" })).toHaveAttribute("aria-pressed", "false");
+});
+
+test("시작 API 가 계획이 바뀌었다고 거절하면 카드 안에 까닭을 보이고 카드를 다시 읽는다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `바뀐 계획 ${Date.now()}`);
+  let reads = 0;
+  await page.route(`**/api/chat/conversations/${conversationId}/tasks`, (route: Route) => {
+    reads += 1;
+    return route.fulfill({ json: { cards: [planCard(executionId, { questions: [] })], recheckAt: null } });
+  });
+  await page.route(`**/api/chat/conversations/${conversationId}/works/88/start`, (route: Route) =>
+    route.fulfill({ status: 409, json: { code: "PLAN_CHANGED", message: "x" } }));
+  await page.goto(`/chat/${conversationId}`);
+  await expect(planOf(page)).toBeVisible();
+  const before = reads;
+  await planOf(page).getByRole("button", { name: "이대로 시작" }).click();
+  await expect(planOf(page).getByTestId("plan-card-notice")).toHaveText("계획이 바뀌었어요. 바뀐 계획을 보고 다시 눌러 주세요.");
+  await expect.poll(() => reads).toBeGreaterThan(before);
+});
+
+test("고칠게요는 입력창에 고쳐 달라는 글을 넣고 그 답을 집으며, 보내면 고르던 조건이 함께 간다", async ({ page }) => {
+  const { conversationId, executionId, answerId } = await createConversation(page, `계획 고치기 ${Date.now()}`);
+  await routeTasks(page, conversationId, () => [planCard(executionId)]);
+  const sent: Record<string, unknown>[] = [];
+  await page.route("**/api/chat/stream", (route: Route) => {
+    sent.push(route.request().postDataJSON() as Record<string, unknown>);
+    // 실제 turn 은 열지 않는다. 보낸 본문만 본다.
+    return route.fulfill({ status: 400, json: { code: "VALIDATION_FAILED", message: "검사용 거절" } });
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const plan = planOf(page);
+  await plan.locator('[data-question-key="budget"]').getByRole("button", { name: "30만 원까지" }).click();
+  await plan.getByRole("button", { name: "고칠게요" }).click();
+  const box = page.getByRole("textbox", { name: "메시지" });
+  await expect(box).toHaveValue("계획을 이렇게 고쳐 줘: ");
+  await expect(box).toBeFocused();
+  // 커서가 글 끝에 있다(REQ8)
+  expect(await box.evaluate((element: HTMLTextAreaElement) => element.selectionStart)).toBe("계획을 이렇게 고쳐 줘: ".length);
+  await expect(page.getByTestId("reply-chip")).toContainText("강릉 1박 숙소");
+
+  await box.pressSequentially("비교는 한 곳만 해 줘");
+  await box.press("Enter");
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({
+    text: "계획을 이렇게 고쳐 줘: 비교는 한 곳만 해 줘",
+    reply: { messageId: answerId },
+    planChoices: [{ label: "예산(1박)", value: "30만 원까지" }],
+  });
+});
+
+test("24시간이 지난 계획과 접힌 계획은 시작하지 않았어요 한 줄이고 단추가 없다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `지난 계획 ${Date.now()}`);
+  const plannedAt = new Date(Date.now() - 25 * HOUR).toISOString();
+  await routeTasks(page, conversationId, () => [
+    planCard(executionId, { plannedAt, expiresAt: new Date(Date.now() - HOUR).toISOString() }),
+  ]);
+  await page.goto(`/chat/${conversationId}`);
+  const plan = planOf(page);
+  await expect(plan).toHaveAttribute("data-plan-look", "folded");
+  await expect(plan).toHaveText("시작하지 않았어요");
+  await expect(plan.getByRole("button")).toHaveCount(0);
+});
+
+test("화면을 열어 둔 채 기한이 오면 새로 고치지 않아도 접힌다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `곧 접힐 계획 ${Date.now()}`);
+  await routeTasks(page, conversationId, () => [
+    planCard(executionId, { expiresAt: new Date(Date.now() + 4_000).toISOString() }),
+  ]);
+  await page.goto(`/chat/${conversationId}`);
+  await expect(planOf(page)).toHaveAttribute("data-plan-look", "open");
+  await expect(planOf(page)).toHaveAttribute("data-plan-look", "folded", { timeout: 15_000 });
+});
+
+test("시작 중인 계획은 상태가 시작 중이고 단추가 없다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `시작 중 계획 ${Date.now()}`);
+  await routeTasks(page, conversationId, () => [planCard(executionId, { state: "STARTING", questions: [] })]);
+  await page.goto(`/chat/${conversationId}`);
+  const plan = planOf(page);
+  await expect(plan.getByTestId("plan-card-state")).toHaveText("시작 중");
+  await expect(plan.getByRole("button")).toHaveCount(0);
+});
+
+test("이어 쓸 수 없는 대화의 계획 카드는 기한이 지나도 단계만 읽기 전용으로 보인다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `읽기 전용 계획 ${Date.now()}`);
+  await page.route(`**/api/chat/conversations/${conversationId}`, async (route: Route) => {
+    const response = await route.fetch();
+    const info = (await response.json()) as Record<string, unknown>;
+    await route.fulfill({ response, json: { ...info, writable: false } });
+  });
+  await routeTasks(page, conversationId, () => [
+    planCard(executionId, { expiresAt: new Date(Date.now() - HOUR).toISOString() }),
+  ]);
+  await page.goto(`/chat/${conversationId}`);
+  const plan = planOf(page);
+  await expect(plan).toHaveAttribute("data-plan-look", "readonly");
+  await expect(plan.getByTestId("plan-step")).toHaveCount(2);
+  await expect(plan.getByTestId("plan-card-state")).toHaveCount(0);
+  await expect(plan.getByRole("button")).toHaveCount(0);
+});

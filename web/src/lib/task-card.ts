@@ -16,6 +16,7 @@ import {
   subtaskOpen,
   type SubtaskLine,
 } from "./work-card.ts";
+import { safeWorkPlan, type WorkPlan } from "./work-plan.ts";
 
 export {
   taskProgressLine,
@@ -23,8 +24,9 @@ export {
   type TaskProgressLine,
 } from "./task-progress.ts";
 
+/** `PLAN` 은 시작하지 않은 계획 카드다. 진행 중으로도 끝남으로도 세지 않는다(plan-preview design 「카드 응답」) */
 export type TaskCardState =
-  "NEEDS_ACTION" | "RUNNING" | "SUCCEEDED" | "FAILED" | "STOPPED";
+  "NEEDS_ACTION" | "RUNNING" | "SUCCEEDED" | "FAILED" | "STOPPED" | "PLAN";
 
 const STATES: readonly TaskCardState[] = [
   "NEEDS_ACTION",
@@ -32,6 +34,7 @@ const STATES: readonly TaskCardState[] = [
   "SUCCEEDED",
   "FAILED",
   "STOPPED",
+  "PLAN",
 ];
 
 /**
@@ -82,6 +85,10 @@ export type TaskCard = {
   asks?: DelegatedAsk[];
   /** 끝난 일 카드의 끝남인 줄 보고에 반영하지 않은 칸이 남았다. 머리가 「일부 끝남」 이다 */
   partial: boolean;
+  /** 시작하지 않은 계획 카드(`state` 가 `PLAN`)의 계획이다. 그 밖의 카드는 null 이다(plan-preview design 「카드 응답」) */
+  plan: WorkPlan | null;
+  /** 계획으로 시작한 일의 「조건:」 줄 글이다. 비서가 쓴 글과 사용자가 고른 값이라 평문으로만 그린다. 없으면 null 이다 */
+  conditions: string | null;
 };
 
 /** 결과 전달 묶음의 번호와 상태다. 서버의 `DeliveryRef` 와 같은 모양이다. 다시 전달 단추가 쓴다 */
@@ -249,6 +256,8 @@ export function taskStateText(state: TaskCardState): string {
       return "실패했어요";
     case "STOPPED":
       return "그만뒀어요";
+    case "PLAN":
+      return "시작 전";
   }
 }
 
@@ -336,7 +345,8 @@ function safeElsewhere(value: unknown): ElsewhereWaiting | null {
   };
 }
 
-function safeTaskCard(value: unknown): TaskCard | null {
+/** 카드 하나를 계약대로 읽는다. 모양이 틀리면 null 이다. 계획 시작 라우트가 답의 카드를 읽을 때도 쓴다 */
+export function safeTaskCard(value: unknown): TaskCard | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
   const number = (key: string) =>
@@ -359,6 +369,9 @@ function safeTaskCard(value: unknown): TaskCard | null {
     typeof row.startedAt !== "string"
   )
     return null;
+  // 계획 카드는 계획이 있어야 그린다. 계획을 읽지 못한 카드는 단추 없는 빈 카드가 되지 않게 버린다.
+  const plan = state === "PLAN" ? safeWorkPlan(row.plan) : null;
+  if (state === "PLAN" && plan === null) return null;
   const agent =
     row.agent && typeof row.agent === "object"
       ? (row.agent as AgentLabel)
@@ -389,6 +402,11 @@ function safeTaskCard(value: unknown): TaskCard | null {
         : null,
     asks: safeDelegatedAsks(row.asks),
     partial: row.partial === true,
+    plan,
+    conditions:
+      typeof row.conditions === "string" && row.conditions.trim() !== ""
+        ? row.conditions.trim()
+        : null,
     delegationIds: Array.isArray(row.delegationIds)
       ? (row.delegationIds as unknown[]).filter(
           (id): id is number => typeof id === "number",

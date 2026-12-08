@@ -25,6 +25,9 @@ import { useBrowserCards } from "./use-browser-cards";
 import type { ActivityState } from "./activity/activity-state";
 import { TaskCardView, type TaskCardActions } from "./task-card";
 import { taskStopActions } from "./task-stop-actions";
+import { planStartAction } from "./plan-actions";
+import type { PlanCardActions } from "./plan-card";
+import { planPlaceOf } from "./plan-place";
 import { taskCardNavigation } from "./task-card-navigation";
 import type { MessagePaging } from "./use-message-pages";
 import { useConversationTasks } from "./use-conversation-tasks";
@@ -68,6 +71,7 @@ export function useConversationTodo({
   onRetryDelivery,
   deliveryRetrying = false,
   approvalRetry = null,
+  onEditPlan,
 }: {
   conversationId: string | null;
   refreshKey: number;
@@ -98,6 +102,8 @@ export function useConversationTodo({
   deliveryRetrying?: boolean;
   /** 실행하지 못한 승인 카드의 「다시 시도」 다. 읽기 전용 대화는 주지 않는다 */
   approvalRetry?: ApprovalRetry | null;
+  /** 계획 카드의 「고칠게요」 다. 읽기 전용 대화는 주지 않는다 */
+  onEditPlan?: PlanCardActions["onEditPlan"];
 }) {
   const router = useRouter();
   // 옆 패널을 여는 「할 일」 단추는 메인 내비게이션의 「할 일」 곳이 대신한다(todo-screen spec REQ6, DECISION3).
@@ -120,6 +126,16 @@ export function useConversationTodo({
         sending ? liveExecutionId : null,
       ),
     [turns, selectedVersions, sending, liveExecutionId],
+  );
+  // 계획 카드가 놓인 자리다. 이전 버전의 답과 읽기 전용 대화는 읽기만 되고, 흐르는 답의 계획은 단추를 막는다(plan-preview design 「열린 계획」).
+  const planPlace = useMemo(
+    () =>
+      planPlaceOf({
+        ...visibleTurns(turns, selectedVersions),
+        writable: conversation?.writable !== false,
+        liveExecutionId: sending ? liveExecutionId : null,
+      }),
+    [turns, selectedVersions, conversation?.writable, sending, liveExecutionId],
   );
   // 할 일 카드는 보이는 결과 메시지 아래에도 붙는다(check-result-message 설계 「할 일 제안 카드(PR1)」).
   const todoAnswers = useMemo(
@@ -219,6 +235,9 @@ export function useConversationTodo({
       applyStop: tasks.applyStop,
       applyCard: tasks.applyCard,
     }),
+    ...planStartAction({ conversationId, applyCard: tasks.applyCard }),
+    planPlace: planPlace.place,
+    onEditPlan: conversation?.writable === false ? undefined : onEditPlan,
     handoffsOf: (ids) =>
       handoffs.shown.filter((handoff) => ids.includes(handoff.handoffId)),
     loginCardsOf: (ids) => handoffs.attachedLoginCards(ids),
@@ -322,7 +341,7 @@ export function useConversationTodo({
           />
         ) : null,
       ],
-      tasksVersion: `${tasks.cards.map((card) => `${taskCardKey(card)}:${card.state}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
+      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
     },
     progress,
     /** 결과 메시지 아래에 그릴 할 일 카드다 */

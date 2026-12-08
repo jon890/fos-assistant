@@ -247,7 +247,9 @@ export function useConversationSend({
       if (
         code === "CONVERSATION_BUSY" &&
         attachmentIds.length === 0 &&
-        (!reply || reply.cardAnswer === true) &&
+        (!reply ||
+          reply.cardAnswer === true ||
+          reply.planChoices !== undefined) &&
         conversationIdRef.current !== null
       ) {
         // 띄운 말풍선은 서버가 받아 대기 말풍선이 생기는 같은 렌더에서 뺀다. 말풍선이 사라졌다 다시 생기지 않는다(instant-bubble 스펙 DECISION18).
@@ -263,6 +265,7 @@ export function useConversationSend({
             queueSourceOf(replacementText),
             adopt,
             reply ? reply.messageId : null,
+            reply?.planChoices,
           )
         ) {
           queuedInstead = true;
@@ -296,6 +299,10 @@ export function useConversationSend({
           agentCode,
           attachmentIds,
           reply: reply ? replyRequestOf(reply) : null,
+          // 계획 카드의 「고칠게요」 로 고르던 조건이다. 실행 입력에만 들어가고 메시지에 남지 않는다(plan-preview spec DECISION25)
+          ...(reply?.planChoices === undefined
+            ? {}
+            : { planChoices: reply.planChoices }),
         });
       } catch {
         // fetch 예외로는 수락 전 실패와 수락 뒤 응답 유실을 구분하지 못한다. 별도 POST를 보내지 않는다.

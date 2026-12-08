@@ -19,6 +19,7 @@ import { useApprovalRetry, useRetryEntry } from "./use-approval-retry";
 import { useConversationTodo } from "./use-conversation-todo";
 import { AnswerRowContexts, useResumeBriefing } from "./briefing-resume";
 import type { Props } from "./conversation-session-view-types";
+import { planEditTarget } from "./plan-edit";
 
 export function ConversationSessionView({
   notFound,
@@ -129,6 +130,16 @@ export function ConversationSessionView({
     onRetryDelivery: readOnly ? undefined : (id) => void retryDeliveryTurn(id),
     deliveryRetrying: deliveryRetrying || sending,
     approvalRetry: readOnly ? null : approvalRetry,
+    // 「고칠게요」 는 입력창을 채우고 그 계획이 붙은 답을 답장 대상으로 정한다(plan-preview spec REQ8).
+    onEditPlan: readOnly
+      ? undefined
+      : (card, choices) => {
+          const target = planEditTarget(turns, card, choices);
+          if (target === null) return;
+          setReplyTo(target.reply);
+          setDraft(target.draft);
+          target.focus();
+        },
   });
   // 「할 일」 화면의 「대화에서 보기」 는 메시지와 카드를 처음 읽은 뒤 그 답과 카드로 간다.
   useChatPlaceEntry({ ready: !messagesLoading && todo.tasksReady, paging });
@@ -334,7 +345,11 @@ export function ConversationSessionView({
                 ensureConversation={ensureConversation}
                 running={sending}
                 // 첫 송신 전에 빈 대화 식별자를 확보한다. 답이 도는 동안에는 대기 메시지를 받는다.
-                canQueue={conversationId !== null && replyTo === null}
+                // 계획 카드의 「고칠게요」 답장은 지난 선택 카드의 답처럼 대기 줄로 보낼 수 있다(plan-preview design 「계획 고치기」).
+                canQueue={
+                  conversationId !== null &&
+                  (replyTo === null || replyTo.planChoices !== undefined)
+                }
                 canStop={executionId !== null && !stopRequested}
                 onStop={() => {
                   void stop();

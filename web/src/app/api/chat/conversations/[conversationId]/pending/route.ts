@@ -1,6 +1,7 @@
 import { isConversationId } from "@/lib/conversation-id";
 import { readJsonBody } from "@/lib/json-body";
 import { forwardPending, invalidPendingRequest } from "@/lib/pending-route";
+import { safePlanChoices } from "@/lib/work-plan";
 
 type RouteContext = {
   params: Promise<{ conversationId: string }>;
@@ -16,12 +17,17 @@ export async function GET(_request: Request, context: RouteContext) {
   );
 }
 
-/** 답이 오는 동안 보낸 글을 대기 메시지로 더한다. 글과 입력창 글인지(`steer`), 지난 선택 카드의 답이 가리킨 메시지 번호만 넘긴다. */
+/**
+ * 답이 오는 동안 보낸 글을 대기 메시지로 더한다. 글과 입력창 글인지(`steer`), 지난 선택 카드의 답이 가리킨 메시지 번호, 계획 카드의
+ * 「고칠게요」 로 고르던 조건(`planChoices`)만 넘긴다.
+ */
 export async function POST(request: Request, context: RouteContext) {
   const { conversationId } = await context.params;
   if (!isConversationId(conversationId)) return invalidPendingRequest();
   const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;
+  const planChoices = safePlanChoices(parsed.body.planChoices);
+  if (planChoices === null) return invalidPendingRequest();
   return forwardPending(
     `/api/v1/chat/conversations/${conversationId}/pending`,
     {
@@ -33,6 +39,7 @@ export async function POST(request: Request, context: RouteContext) {
         (parsed.body.replyMessageId as number) > 0
           ? { replyMessageId: parsed.body.replyMessageId }
           : {}),
+        ...(planChoices === undefined ? {} : { planChoices }),
       },
     },
   );
