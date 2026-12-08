@@ -232,7 +232,7 @@ class MemoryMergeTest {
         Long otherConversation = conversations.save(Conversation.startedBy(DAD.id(), "다른 합치기", agents.findByCode(AGENT_CODE)
             .orElseThrow().id(), NOW.minusSeconds(300))).id();
         Long last = captureService.remember(DAD, ACCESS, new MemoryRememberRequest(
-            "음료 습관", "아침에는 라떼, 오후에는 차를 마신다", null, null, null, EXECUTIONS.incrementAndGet(), otherConversation, false, false,
+            "음료 습관", "아침에는 라떼, 오후에는 차를 마신다", null, null, null, EXECUTIONS.incrementAndGet(), otherConversation, false,
             List.of(middle), List.of())).memoryId();
         String lastKey = memories.findById(last).orElseThrow().documentKey();
 
@@ -301,7 +301,7 @@ class MemoryMergeTest {
 
     private Long rememberIn(Long conversation, String title, String content, Long replaced) {
         return captureService.remember(DAD, ACCESS, new MemoryRememberRequest(
-            title, content, null, null, null, EXECUTIONS.incrementAndGet(), conversation, false, false, List.of(replaced), List.of())).memoryId();
+            title, content, null, null, null, EXECUTIONS.incrementAndGet(), conversation, false, List.of(replaced), List.of())).memoryId();
     }
 
 
@@ -438,14 +438,14 @@ class MemoryMergeTest {
     private Long remember(String title, String content, Kind... kinds) {
         List<Mark> marks = List.of(kinds).stream().map(kind -> new Mark(kind, conversationId, EXECUTIONS.get(), NOW)).toList();
         return captureService.remember(DAD, ACCESS, new MemoryRememberRequest(
-            title, content, null, null, null, EXECUTIONS.incrementAndGet(), conversationId, kinds.length > 0, false, List.of(), marks))
+            title, content, null, null, null, EXECUTIONS.incrementAndGet(), conversationId, kinds.length > 0, List.of(), marks))
             .memoryId();
     }
 
 
     private MemoryRememberResult merge(String title, String content, Long... replaces) {
         return captureService.remember(DAD, ACCESS, new MemoryRememberRequest(
-            title, content, null, null, null, EXECUTIONS.incrementAndGet(), conversationId, false, false, List.of(replaces), List.of()));
+            title, content, null, null, null, EXECUTIONS.incrementAndGet(), conversationId, false, List.of(replaces), List.of()));
     }
 
 
