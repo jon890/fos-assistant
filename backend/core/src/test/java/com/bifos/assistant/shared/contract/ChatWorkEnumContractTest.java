@@ -14,6 +14,7 @@ import com.bifos.assistant.finishedwork.domain.type.FinishedState;
 import com.bifos.assistant.orchestration.application.dto.AskClosedReason;
 import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
+import com.bifos.assistant.taskcatalog.application.dto.SuggestionsView;
 import io.swagger.v3.oas.models.media.Schema;
 import java.util.Arrays;
 import java.util.List;
@@ -39,9 +40,11 @@ class ChatWorkEnumContractTest {
             Arguments.of("ContentDraftJobView", "status", ContentDraftJobStatus.class),
             Arguments.of("FinishedItem", "kind", FinishedKind.class),
             Arguments.of("FinishedItem", "state", FinishedState.class),
+            Arguments.of("FinishedLine", "kind", FinishedKind.class),
             Arguments.of("FinishedLine", "state", FinishedState.class),
             Arguments.of("FinishedMember", "state", FinishedState.class),
-            Arguments.of("WorkAskView", "closedReason", AskClosedReason.class));
+            Arguments.of("WorkAskView", "closedReason", AskClosedReason.class),
+            Arguments.of("TaskCatalogSuggestions", "state", SuggestionsView.State.class));
     }
 
 

@@ -651,24 +651,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/JobPageResponse'
-        '409':
-          description: 원고가 바뀌어 snapshot 이 낡았다(CONTENT_DRAFT_STALE). 오류 code 만 담는다
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ContentDraftSnapshotError'
-        '410':
-          description: 원고나 snapshot 이 만료됐다(CONTENT_DRAFT_GONE). 오류 code 만 담는다
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ContentDraftSnapshotError'
-        '503':
-          description: 원고 본문을 읽을 수 없다(CONTENT_DRAFT_UNAVAILABLE). 오류 code 만 담는다
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ContentDraftSnapshotError'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -694,6 +676,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ListResponse'
+        '409':
+          description: 원고 판이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 판 번호를 담는다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '410':
+          description: 원고가 만료됐다(CONTENT_DRAFT_GONE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '503':
+          description: 원고 본문을 읽을 수 없다(CONTENT_DRAFT_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -724,6 +724,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ContentDraftView'
+        '409':
+          description: 원고 판이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 판 번호를 담는다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '410':
+          description: 원고가 만료됐다(CONTENT_DRAFT_GONE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '503':
+          description: 원고 본문을 읽을 수 없다(CONTENT_DRAFT_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -754,6 +772,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ContentDraftView'
+        '409':
+          description: 원고 판이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 판 번호를 담는다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '410':
+          description: 원고가 만료됐다(CONTENT_DRAFT_GONE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '503':
+          description: 원고 본문을 읽을 수 없다(CONTENT_DRAFT_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -801,6 +837,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ContentDraftView'
+        '409':
+          description: 원고 판이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 판 번호를 담는다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '410':
+          description: 원고가 만료됐다(CONTENT_DRAFT_GONE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '503':
+          description: 원고 본문을 읽을 수 없다(CONTENT_DRAFT_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -836,6 +890,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ContentDraftView'
+        '409':
+          description: 원고 판이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 판 번호를 담는다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '410':
+          description: 원고가 만료됐다(CONTENT_DRAFT_GONE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '503':
+          description: 원고 본문을 읽을 수 없다(CONTENT_DRAFT_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -924,24 +996,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ContentDraftJobView'
-        '409':
-          description: 원고가 바뀌어 snapshot 이 낡았다(CONTENT_DRAFT_STALE). 오류 code 만 담는다
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ContentDraftSnapshotError'
-        '410':
-          description: 원고나 snapshot 이 만료됐다(CONTENT_DRAFT_GONE). 오류 code 만 담는다
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ContentDraftSnapshotError'
         '503':
-          description: 원고 본문을 읽을 수 없다(CONTENT_DRAFT_UNAVAILABLE). 오류 code 만 담는다
+          description: 원고 저장 worker 의 상태를 읽지 못했다(CONTENT_DRAFT_JOB_UNAVAILABLE)
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ContentDraftSnapshotError'
+                $ref: common.yaml#/components/schemas/ErrorResponse
         4XX:
           description: 요청이 거절됐다
           content:
@@ -5134,6 +5194,20 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ContentDraftSummary'
+    ContentDraftError:
+      type: object
+      description: 원고를 읽고 고칠 때의 원고 오류다. 메시지는 고정 글이고 원고 본문은 담지 않는다
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        currentRevision:
+          type: integer
+          nullable: true
+          format: int64
+          description: 판 충돌일 때 지금 판 번호다. 원고 오류의 그 밖은 null 이고, 같은 상태 코드의 공용 오류 본문에는 없다
     ContentDraftSnapshotError:
       type: object
       description: 원고 snapshot 과 job 을 읽을 때의 원고 오류다. 본문, 경로, 판 번호 없이 오류 code 만 담는다
