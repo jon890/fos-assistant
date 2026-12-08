@@ -34,7 +34,7 @@ export const PAGE_HEADS = {
   },
   todo: {
     title: "할 일",
-    description: "챙기는 할 일과 최근 7일 동안 끝난 일이에요.",
+    description: "내가 할 차례인 일, 진행 중인 일, 끝난 일을 한 보드에서 봐요.",
   },
   useCases: {
     title: "사용 사례",

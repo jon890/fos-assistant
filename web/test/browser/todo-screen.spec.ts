@@ -4,11 +4,11 @@ import { messagePages, sliceMessages } from "./message-pages.ts";
 import type { Locator, Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 /**
- * 메인 내비게이션의 「할 일」 곳과 점, 「할 일」 화면의 챙기는 할 일과 완료한 일, 「대화에서 보기」 진입을 본다
- * (docs/features/chat/todo-screen/spec.md 의 REQ1-REQ5).
+ * 메인 내비게이션의 「할 일」 곳과 점, 「할 일」 보드의 대기, 진행 중, 완료 세 열, 「대화에서 보기」 진입을 본다
+ * (docs/features/chat/todo-screen/spec.md 의 REQ1-REQ5, docs/features/agent/work-tree/spec.md 의 REQ5-REQ8).
  *
- * <p>챙기는 할 일은 실제 Control Plane 에 저장한다. 완료한 일 응답은 대역으로 준다. 무엇이 줄이 되는지는 backend 통합 테스트
- * (`FinishedWorkServiceTest`)가 본다. 휴대폰 폭은 스펙대로 360px 로 줄여 본다.
+ * <p>할 일은 실제 Control Plane 에 저장한다. 작업 트리와 완료한 일 응답은 대역으로 준다. 무엇이 작업과 줄이 되는지는 backend 통합 테스트
+ * (`WorkTreeServiceTest`, `FinishedWorkServiceTest`)가 본다. 휴대폰 폭은 스펙대로 360px 로 줄여 본다.
  */
 
 test.beforeEach(async ({ page }, testInfo) => {
@@ -27,7 +27,11 @@ function todoPlace(page: Page): Locator {
 }
 
 function openSection(page: Page): Locator {
-  return page.getByTestId("todo-open");
+  return page.getByTestId("todo-waiting");
+}
+
+function runningSection(page: Page): Locator {
+  return page.getByTestId("todo-running");
 }
 
 function finishedSection(page: Page): Locator {
@@ -59,8 +63,13 @@ function finished(key: string, kind: string, day: string, extra: Record<string, 
   };
 }
 
+/** 완료한 일 읽기다. `before` 가 붙은 더 보기 요청도 같은 경로라 경로 이름으로 고른다 */
+function isFinishedWork(url: URL): boolean {
+  return url.pathname === "/api/finished-work";
+}
+
 async function routeFinished(page: Page, items: unknown[]) {
-  await page.route("**/api/finished-work", (route: Route) =>
+  await page.route(isFinishedWork, (route: Route) =>
     route.fulfill({ json: { today: "2026-12-04", from: "2026-11-28", to: "2026-12-04", earlier: false, items } }),
   );
 }
@@ -71,7 +80,7 @@ test("두 폭 모두 다섯 곳의 둘째가 할 일이고, 열린 할 일이 �
   await expect(places(page).getByRole("link")).toHaveText(PLACE_LABELS);
   await expect(todoPlace(page)).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "할 일", level: 1 })).toBeVisible();
-  await expect(openSection(page)).toContainText("챙기는 할 일이 없어요");
+  await expect(openSection(page)).toContainText("기다리는 일이 없어요");
   await expect(finishedSection(page)).toContainText("최근 7일 동안 끝난 일이 없어요");
   await expect(todoPlace(page).getByTestId("place-dot")).toHaveCount(0);
   if (testInfo.project.name === "mobile") {
@@ -89,7 +98,7 @@ test("두 폭 모두 다섯 곳의 둘째가 할 일이고, 열린 할 일이 �
   await expect(todoPlace(page)).toHaveAccessibleName("할 일, 볼 것이 있어요");
 
   await clickAndWaitForResponse(page, card.getByRole("button", { name: "끝냄" }), "POST", /\/done$/);
-  await expect(openSection(page)).toContainText("챙기는 할 일이 없어요");
+  await expect(openSection(page)).toContainText("기다리는 일이 없어요");
   await expect(todoPlace(page).getByTestId("place-dot")).toHaveCount(0);
   const today = finishedSection(page).getByTestId("finished-day").first();
   await expect(today.getByRole("heading")).toHaveText("오늘");
@@ -109,7 +118,7 @@ test("두 폭 모두 다섯 곳의 둘째가 할 일이고, 열린 할 일이 �
   await expect(openSection(page).getByTestId("follow-up-card")).toHaveText(/약 챙기기/);
 });
 
-test("챙기는 할 일은 열린 할 일만 기한 이른 순으로 보이고, 줄마다 끝냄과 그만둠과 고치기가 있으며 그만두면 오늘 묶음에 그만둠으로 옮겨진다", async ({ page, context }, testInfo) => {
+test("대기 열의 할 일은 열린 할 일만 기한 이른 순으로 보이고, 줄마다 끝냄과 그만둠과 고치기가 있으며 그만두면 오늘 묶음에 그만둠으로 옮겨진다", async ({ page, context }, testInfo) => {
   await setSession(context, isolatedUser(testInfo, "todo"));
   await addFollowUp(page, "기한 없는 일");
   await addFollowUp(page, "나중 기한", "2099-01-02T09:00:00+09:00");
@@ -346,7 +355,7 @@ test("다른 사용자의 할 일은 보이지 않고 끝냄, 그만둠, 고치�
 
   await setSession(context, isolatedUser(testInfo, "todo-other"));
   await page.goto("/todo");
-  await expect(openSection(page)).toContainText("챙기는 할 일이 없어요");
+  await expect(openSection(page)).toContainText("기다리는 일이 없어요");
   await expect(page.getByText("주인만의 할 일")).toHaveCount(0);
   for (const action of ["done", "drop"]) {
     const response = await page.request.post(`/api/follow-ups/${id}/${action}`);
@@ -358,4 +367,235 @@ test("다른 사용자의 할 일은 보이지 않고 끝냄, 그만둠, 고치�
   await setSession(context, owner);
   const rows = (await (await page.request.get("/api/follow-ups")).json()) as { id: string; title: string; status: string }[];
   expect(rows.find((row) => row.id === id)).toMatchObject({ title: "주인만의 할 일", status: "OPEN" });
+});
+
+function nowOf(extra: Record<string, unknown> = {}) {
+  return { wait: null, need: null, label: null, progress: null, done: null, total: null, dueAt: null, refusal: null, retry: false, ...extra };
+}
+
+function stepOf(extra: Record<string, unknown> = {}) {
+  return {
+    kind: "APPROVAL",
+    title: null,
+    text: null,
+    state: null,
+    need: null,
+    agent: null,
+    actionId: null,
+    refusal: null,
+    retry: false,
+    question: null,
+    answered: false,
+    ...extra,
+  };
+}
+
+function work(key: string, kind: string, column: string, extra: Record<string, unknown> = {}) {
+  return {
+    key,
+    kind,
+    column,
+    title: key,
+    agent: null,
+    changedAt: "2026-12-04T03:00:00Z",
+    now: nowOf(),
+    steps: [],
+    chat: null,
+    elsewhere: false,
+    ended: false,
+    files: [],
+    ...extra,
+  };
+}
+
+/** 작업 트리 읽기를 대역한다. `current` 가 주는 응답을 돌려주고 읽은 횟수를 센다 */
+async function routeWorkTree(page: Page, current: () => { waiting: unknown[]; running: unknown[] }) {
+  const reads = { count: 0 };
+  await page.route("**/api/work-tree", (route: Route) => {
+    reads.count += 1;
+    return route.fulfill({ json: current() });
+  });
+  return reads;
+}
+
+const FAILED_ID = "0f0e0d0c-0b0a-4908-8706-0504030201aa";
+const POLICY_ID = "0f0e0d0c-0b0a-4908-8706-0504030201bb";
+
+test("보드는 대기, 진행 중, 완료 세 열이고 넓은 화면은 나란히, 휴대폰은 위에서 아래로 놓으며 카드마다 종류와 제목, 지금 단계 한 줄을 보인다", async ({ page, context }, testInfo) => {
+  await setSession(context, isolatedUser(testInfo, "todo"));
+  await routeWorkTree(page, () => ({
+    waiting: [
+      work("approval:w1", "APPROVAL", "WAITING", { title: "장바구니 담기", now: nowOf({ wait: "APPROVAL", label: "장바구니 담기" }) }),
+      work("handoff:h1", "HANDOFF", "WAITING", { title: "쿠팡", now: nowOf({ wait: "HANDOFF", need: "login", label: "쿠팡" }), elsewhere: true }),
+    ],
+    running: [
+      work("work:7", "TASK", "RUNNING", {
+        title: "이사 준비",
+        agent: SHOPPING,
+        now: nowOf({ progress: { text: "상자를 찾고 있어요", toolName: null, connector: null }, done: 1, total: 3 }),
+        steps: [
+          stepOf({ kind: "SUBTASK", title: "상자 찾기", agent: SHOPPING, state: "RUNNING", text: "세 곳을 봤어요" }),
+          stepOf({ kind: "SUBTASK", title: "용달 예약", agent: SHOPPING, state: "SUCCEEDED" }),
+        ],
+        chat: { conversationId: "0190f5b4-0000-7000-8000-000000000001", executionId: 77, messageId: null, card: "work:7" },
+      }),
+    ],
+  }));
+  await routeFinished(page, []);
+  await page.goto("/todo");
+
+  const waiting = openSection(page);
+  const running = runningSection(page);
+  const done = finishedSection(page);
+  await expect(waiting.getByRole("heading", { level: 2 })).toHaveText("대기 2");
+  await expect(running.getByRole("heading", { level: 2 })).toHaveText("진행 중 1");
+  await expect(done.getByRole("heading", { level: 2 })).toHaveText("완료 0");
+  await expect(done).toContainText("최근 7일 동안 끝난 일이 없어요");
+
+  const boxes = await Promise.all([waiting, running, done].map(async (column) => (await column.boundingBox())!));
+  if (testInfo.project.name === "mobile") {
+    expect(boxes[1].y, "진행 중은 대기 아래").toBeGreaterThan(boxes[0].y + boxes[0].height - 1);
+    expect(boxes[2].y, "완료는 진행 중 아래").toBeGreaterThan(boxes[1].y + boxes[1].height - 1);
+  } else {
+    expect(boxes[1].x, "진행 중은 대기 오른쪽").toBeGreaterThan(boxes[0].x + boxes[0].width - 1);
+    expect(boxes[2].x, "완료는 진행 중 오른쪽").toBeGreaterThan(boxes[1].x + boxes[1].width - 1);
+  }
+
+  const approval = waiting.locator('[data-testid="work-card"][data-key="approval:w1"]');
+  await expect(approval.getByTestId("work-kind")).toHaveText("승인할 일");
+  await expect(approval).toContainText("장바구니 담기");
+  await expect(approval.getByTestId("work-now")).toHaveText("승인을 기다려요");
+  // 카드는 끌어 옮기지 않는다(work-tree 스펙 REQ8).
+  await expect(approval).not.toHaveAttribute("draggable", "true");
+  // 승인 단추는 보드에 없다. 승인은 대화 흐름의 카드에서 한다(work-tree 스펙 DECISION11).
+  await expect(approval.getByRole("button", { name: "승인", exact: true })).toHaveCount(0);
+
+  // 기본 대화 밖의 대기 작업은 「대화에서 보기」 대신 다른 대화 줄 안내다.
+  const login = waiting.locator('[data-key="handoff:h1"]');
+  await expect(login.getByTestId("work-kind")).toHaveText("로그인할 일");
+  await login.getByRole("button", { name: /쿠팡/ }).click();
+  await expect(login.getByTestId("work-elsewhere")).toHaveText("대화 맨 아래 다른 대화 줄에서 열 수 있어요");
+  await expect(login.getByRole("link", { name: "대화에서 보기" })).toHaveCount(0);
+
+  const task = running.locator('[data-key="work:7"]');
+  await expect(task.getByTestId("work-kind")).toHaveText("맡긴 일");
+  await expect(task.getByTestId("work-now")).toHaveText("3개 중 1개 끝남 · 상자를 찾고 있어요");
+  await task.getByRole("button", { name: /이사 준비/ }).click();
+  await expect(task.getByTestId("work-steps").getByRole("listitem")).toHaveText([
+    /쇼핑 담당 · 상자 찾기 · 진행 중이에요\s*세 곳을 봤어요/,
+    "쇼핑 담당 · 용달 예약 · 끝났어요",
+  ]);
+  await expect(task.getByRole("link", { name: "대화에서 보기" })).toHaveAttribute(
+    "href",
+    "/chat/0190f5b4-0000-7000-8000-000000000001?at=77&card=work%3A7",
+  );
+});
+
+test("두 응답 사이에 끝난 일은 완료 열에만 보이고, 작업 트리를 읽지 못하면 대기와 진행 중 열에만 다시 읽기 안내가 보인다", async ({ page, context }, testInfo) => {
+  await setSession(context, isolatedUser(testInfo, "todo"));
+  let broken = true;
+  await page.route("**/api/work-tree", (route: Route) =>
+    broken
+      ? route.fulfill({ status: 503, json: { code: "UNAVAILABLE", message: "잠시 뒤 다시 시도해 주세요." } })
+      : route.fulfill({ json: { waiting: [work("approval:same", "APPROVAL", "WAITING", { now: nowOf({ wait: "APPROVAL" }) })], running: [] } }),
+  );
+  await routeFinished(page, [finished("approval:same", "APPROVAL", "2026-12-04", { title: "끝난 승인" })]);
+  await page.goto("/todo");
+
+  await expect(openSection(page).getByRole("button", { name: "다시 읽기" })).toBeVisible();
+  await expect(runningSection(page).getByRole("button", { name: "다시 읽기" })).toBeVisible();
+  await expect(finishedSection(page).getByRole("button", { name: "다시 읽기" })).toHaveCount(0);
+  await expect(finishedSection(page).getByTestId("finished-row")).toHaveCount(1);
+
+  broken = false;
+  await clickAndWaitForResponse(page, runningSection(page).getByRole("button", { name: "다시 읽기" }), "GET", /^\/api\/work-tree$/);
+  await expect(openSection(page)).toContainText("기다리는 일이 없어요");
+  await expect(page.locator('[data-key="approval:same"]')).toHaveCount(0);
+  await expect(finishedSection(page).getByTestId("finished-row")).toContainText("끝난 승인");
+});
+
+test("완료 열 끝의 이전 7일 더 보기는 범위 첫날을 before 로 앞 7일을 아래에 더하고, 더 거슬러 볼 기록이 없으면 단추가 사라진다", async ({ page, context }, testInfo) => {
+  await setSession(context, isolatedUser(testInfo, "todo"));
+  await routeWorkTree(page, () => ({ waiting: [], running: [] }));
+  const befores: (string | null)[] = [];
+  await page.route(isFinishedWork, (route: Route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    befores.push(before);
+    if (before === null)
+      return route.fulfill({
+        json: { today: "2026-12-04", from: "2026-11-28", to: "2026-12-04", earlier: true, items: [finished("log:a", "AGENT", "2026-12-04", { title: "이번 주 쓰기" })] },
+      });
+    if (before === "2026-11-28")
+      return route.fulfill({ json: { today: "2026-12-04", from: "2026-11-21", to: "2026-11-27", earlier: true, items: [] } });
+    return route.fulfill({
+      json: { today: "2026-12-04", from: "2026-11-14", to: "2026-11-20", earlier: false, items: [finished("log:b", "AGENT", "2026-11-18", { title: "지난달 쓰기" })] },
+    });
+  });
+  await page.goto("/todo");
+
+  const done = finishedSection(page);
+  await expect(done.getByTestId("finished-row")).toHaveCount(1);
+  await clickAndWaitForResponse(page, done.getByRole("button", { name: "이전 7일 더 보기" }), "GET", /^\/api\/finished-work$/);
+  // 빈 7일에도 단추가 남아 더 거슬러 갈 수 있다.
+  await expect(done.getByTestId("finished-empty")).toHaveText(["이 7일에는 끝난 일이 없어요"]);
+  await done.getByRole("button", { name: "이전 7일 더 보기" }).click();
+  await expect(done.getByTestId("finished-day").getByRole("heading", { level: 3 })).toHaveText(["오늘", "11월 18일(수)"]);
+  await expect(done.getByRole("button", { name: "이전 7일 더 보기" })).toHaveCount(0);
+  expect(befores).toContain("2026-11-28");
+  expect(befores).toContain("2026-11-21");
+});
+
+test("실행하지 못한 승인은 대기 열에 실패로 남아 다시 시도와 닫기가 있고, 정책이 막은 것은 닫기만 있으며 닫으면 완료 열의 실패로 옮겨 간다", async ({ page, context }, testInfo) => {
+  await setSession(context, isolatedUser(testInfo, "todo"));
+  let closed = false;
+  await routeWorkTree(page, () => ({
+    waiting: [
+      work(`approval:${FAILED_ID}`, "APPROVAL", "WAITING", {
+        title: "장바구니 담기",
+        now: nowOf({ wait: "APPROVAL", label: "장바구니 담기", refusal: "connection_changed", retry: true }),
+      }),
+      ...(closed
+        ? []
+        : [
+            work(`approval:${POLICY_ID}`, "APPROVAL", "WAITING", {
+              title: "결제하기",
+              now: nowOf({ wait: "APPROVAL", label: "결제하기", refusal: "policy_denied", retry: false }),
+            }),
+          ]),
+    ],
+    running: [],
+  }));
+  await page.route(isFinishedWork, (route: Route) =>
+    route.fulfill({
+      json: {
+        today: "2026-12-04",
+        from: "2026-11-28",
+        to: "2026-12-04",
+        earlier: false,
+        items: closed
+          ? [finished(`approval:${POLICY_ID}`, "APPROVAL", "2026-12-04", { state: "FAILED", title: "결제하기", detail: detail({ errorCode: "policy_denied" }) })]
+          : [],
+      },
+    }),
+  );
+  await page.route(`**/api/connector-actions/${POLICY_ID}/acknowledge`, (route: Route) => {
+    closed = true;
+    return route.fulfill({ json: { actionId: POLICY_ID, status: "REJECTED", errorCode: "policy_denied", acknowledgedAt: "2026-12-04T03:00:00Z" } });
+  });
+  await page.goto("/todo");
+
+  const retryable = openSection(page).locator(`[data-key="approval:${FAILED_ID}"]`);
+  await expect(retryable.getByTestId("work-kind")).toHaveText("승인한 일 · 실패");
+  await expect(retryable.getByTestId("work-failed")).toContainText("연결이 바뀌어 실행하지 않았어요");
+  await expect(retryable.getByRole("link", { name: "다시 시도" })).toHaveAttribute("href", `/?retry=${FAILED_ID}`);
+  await expect(retryable.getByRole("button", { name: "닫기" })).toBeVisible();
+
+  const policy = openSection(page).locator(`[data-key="approval:${POLICY_ID}"]`);
+  await expect(policy.getByTestId("work-failed")).toContainText("정책상 실행할 수 없어요");
+  await expect(policy.getByRole("link", { name: "다시 시도" })).toHaveCount(0);
+  await clickAndWaitForResponse(page, policy.getByRole("button", { name: "닫기" }), "POST", /\/acknowledge$/);
+  await expect(policy).toHaveCount(0);
+  const row = finishedSection(page).getByTestId("finished-row");
+  await expect(row).toContainText("결제하기");
+  await expect(row.getByTestId("finished-state")).toHaveText("실패");
 });

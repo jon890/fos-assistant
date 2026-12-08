@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
 import {
@@ -9,51 +9,116 @@ import {
   type FinishedDay,
   type FinishedWorkView,
 } from "@/lib/finished-work";
-import { memoryRequest } from "@/lib/memory-api";
+import { memoryRequest, type MemoryApiResult } from "@/lib/memory-api";
 import { FinishedRow } from "./finished-row";
-import { useReload } from "./use-reload";
+import type { Loaded } from "./use-reload";
 
-function readFinishedWork() {
+function readFinishedPage(before: string | null) {
   return memoryRequest<FinishedWorkView>(
-    "/api/finished-work",
+    before === null
+      ? "/api/finished-work"
+      : `/api/finished-work?before=${before}`,
     "완료한 일을 읽지 못했어요.",
   );
 }
 
 /**
- * 「할 일」 화면 아래쪽 「완료한 일」 절이다(todo-screen 스펙 REQ3). 오늘을 포함한 최근 7일에 끝난 일을 날짜 머리로 묶어 최근 날짜부터 보인다.
- * 무엇이 줄이 되는지는 서버가 정한다.
+ * 완료 열이 읽은 범위들이다. 처음은 최근 7일이고 「이전 7일 더 보기」 를 누를 때마다 앞 범위의 첫날을 `before` 로 한 범위를 뒤에 더한다
+ * (work-tree 스펙 REQ7, 설계 「보드 화면(PR2)」). 다시 읽을 때도 더 읽은 범위를 모두 같은 `before` 로 다시 읽어 펼친 범위가 남는다.
  */
-export function FinishedSection() {
-  const { loaded, retry } = useReload(readFinishedWork);
-  const days =
-    loaded.status === "ready" && loaded.data !== null
-      ? groupByDay(loaded.data)
-      : [];
+export function useFinishedPages() {
+  const [befores, setBefores] = useState<(string | null)[]>([null]);
+  const read = useCallback(async (): Promise<
+    MemoryApiResult<FinishedWorkView[]>
+  > => {
+    const results = await Promise.all(befores.map(readFinishedPage));
+    const failed = results.find((result) => !result.ok);
+    if (failed && !failed.ok) return failed;
+    return {
+      ok: true,
+      data: results.flatMap((result) =>
+        result.ok && result.data !== null ? [result.data] : [],
+      ),
+    } as MemoryApiResult<FinishedWorkView[]>;
+  }, [befores]);
+  const more = useCallback((before: string) => {
+    setBefores((current) =>
+      current.includes(before) ? current : [...current, before],
+    );
+  }, []);
+  return { read, more, wanted: befores.length };
+}
 
+/**
+ * 보드의 완료 열이다. 범위마다 끝난 일을 날짜 머리로 묶어 최근 날짜부터 보이고, 끝에 거슬러 볼 기록이 있으면(`earlier`) 「이전 7일 더 보기」 를
+ * 둔다. 무엇이 줄이 되는지는 서버가 정한다.
+ */
+export function FinishedColumn({
+  loaded,
+  retry,
+  more,
+  wanted,
+}: {
+  loaded: Loaded<FinishedWorkView[]>;
+  retry: () => void;
+  more: (before: string) => void;
+  /** 읽으려는 범위 수다. 읽은 수보다 많으면 더 읽는 중이다 */
+  wanted: number;
+}) {
+  const pages = loaded.status === "ready" ? loaded.data : [];
+  const last = pages.at(-1);
+  const loadingMore = loaded.status === "ready" && pages.length < wanted;
+  const count = pages.reduce((sum, page) => sum + page.items.length, 0);
   return (
     <section
       aria-labelledby="todo-finished-heading"
       data-testid="todo-finished"
-      className="flex flex-col gap-3"
+      className="flex min-w-0 flex-col gap-3 lg:max-h-[calc(100dvh-12rem)] lg:overflow-y-auto"
     >
       <h2 id="todo-finished-heading" className="text-base font-semibold">
-        완료한 일
+        완료{" "}
+        <span className="text-muted-foreground" data-testid="column-count">
+          {loaded.status === "ready" ? count : ""}
+        </span>
       </h2>
       {loaded.status === "loading" ? <ListSkeleton rows={3} /> : null}
       {loaded.status === "failed" ? (
         <LoadFailure message={loaded.message} onRetry={retry} />
       ) : null}
-      {loaded.status === "ready" && days.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          최근 7일 동안 끝난 일이 없어요
-        </p>
-      ) : null}
-      {days.map((day) => (
-        <DayGroup key={day.day} day={day} />
+      {pages.map((page, index) => (
+        <Page key={page.from} page={page} first={index === 0} />
       ))}
+      {last?.earlier ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="self-start"
+          loading={loadingMore}
+          onClick={() => more(last.from)}
+        >
+          이전 7일 더 보기
+        </Button>
+      ) : null}
     </section>
   );
+}
+
+/** 한 범위(7일)다. 비었으면 처음 범위는 「최근 7일 동안 끝난 일이 없어요」, 더 읽은 범위는 「이 7일에는 끝난 일이 없어요」 다 */
+function Page({ page, first }: { page: FinishedWorkView; first: boolean }) {
+  const days = groupByDay(page);
+  if (days.length === 0)
+    return (
+      <p
+        data-testid="finished-empty"
+        data-from={page.from}
+        className="text-sm text-muted-foreground"
+      >
+        {first
+          ? "최근 7일 동안 끝난 일이 없어요"
+          : "이 7일에는 끝난 일이 없어요"}
+      </p>
+    );
+  return days.map((day) => <DayGroup key={day.day} day={day} />);
 }
 
 /** 한 날짜 묶음이다. 「비서가 한 일」 이 다섯 줄을 넘으면 접고 「비서가 한 일 N건 더 보기」 로 펼친다 */
