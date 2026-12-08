@@ -49,6 +49,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -95,6 +96,8 @@ public class TaskRunStarter {
     private final TaskRunFinisher finisher;
     private final ConnectorScheduledTasks routes;
     private final DeployIntake intake;
+    /** 정해 둔 간격의 시작 단계와 평가 실행의 한 줄 시작이 같은 줄을 함께 열지 않게 한다. 서버 하나를 전제로 한다. */
+    private final ReentrantLock startLock = new ReentrantLock();
 
 
     /**
@@ -103,6 +106,44 @@ public class TaskRunStarter {
      * @return turn 을 연 줄 수
      */
     public int startQueued(Instant now) {
+        startLock.lock();
+        try {
+            return startAllQueued(now);
+        } finally {
+            startLock.unlock();
+        }
+    }
+
+
+    /**
+     * 발화 줄 하나만 지금 열어 본다. 평가 실행의 즉시 발화가 정해 둔 간격을 기다리지 않게 쓴다. 판정과 시작은 {@link #startQueued} 와 같다. 바쁘거나 배포 중이면
+     * 줄을 {@code QUEUED} 로 두어 다음 간격이나 다음 부름이 다시 연다.
+     *
+     * @return turn 을 띄웠으면 true
+     */
+    public boolean startOne(Long runId, Instant now) {
+        startLock.lock();
+        try {
+            Optional<Admission> admitted = intake.admitAuto();
+            if (admitted.isEmpty()) {
+                return false;
+            }
+            try (Admission admission = admitted.get()) {
+                return start(runId, now);
+            }
+        } finally {
+            startLock.unlock();
+        }
+    }
+
+
+    /** 끝난 살펴보기의 결과를 발화 줄 하나에 회복한다. {@link #startQueued} 앞의 회복과 같고, 이미 끝났거나 살펴보기가 도는 줄은 그대로 둔다. */
+    public void recoverOne(Long runId, Instant now) {
+        transactions.executeWithoutResult(status -> recoverCheck(runId, now));
+    }
+
+
+    private int startAllQueued(Instant now) {
         recoverChecks(now);
         List<TaskRun> queued = runs.findByStatusOrderByScheduledForAscIdAsc(TaskRunStatus.QUEUED);
         int started = 0;

@@ -12,13 +12,17 @@ import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.application.dto.BriefingSetting;
+import com.bifos.assistant.task.application.dto.EvaluationBriefingRun;
 import com.bifos.assistant.task.config.TaskProperties;
 import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.MissedPolicy;
 import com.bifos.assistant.task.domain.type.TaskKind;
+import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.task.infra.TaskRepository;
+import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.user.application.port.FirstSignInListener;
 import com.bifos.assistant.user.application.port.SignInRevocation;
 import com.bifos.assistant.user.domain.AppUser;
@@ -48,6 +52,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>규칙은 {@code docs/features/proactive/proactive/flow.md} 의 「아침 브리핑」 이 갖는다. 줄이 없는 사용자에게만 켜짐 07:00(서비스 시간대) 줄을 만든다.
  * 끈 사용자({@code PAUSED})는 다시 켜지 않는다. 첫 로그인과 Control Plane 기동 직후가 줄을 만드는 때다. SQL 로 채우지 않아 다음 예정
  * 시각 계산과 기본 비서 찾기가 이 클래스 한 곳에 있다. 사용자마다 하나는 생성 열의 유일 색인이 지킨다.
+ *
+ * <p>평가 전용 사용자는 정해 둔 일정에서 빠진다. 평가 실행이 {@link #fireEvaluationNow} 로 한 번씩 발화하고, 그 줄은 예정 시각이 비어
+ * {@link TaskFiring} 이 고르지 않는다(docs/features/admin/scenario-checks/design.md 의 「외부 서비스와 브리핑」).
  */
 @Slf4j
 @Service
@@ -61,6 +68,8 @@ public class BriefingSchedules implements FirstSignInListener {
     private final BriefingConnections connections;
     private final ServiceTimeProperties serviceTime;
     private final TaskRepository tasks;
+    private final TaskRunRepository taskRuns;
+    private final TaskRunStarter starter;
     private final AppUserRepository users;
     private final SignInRevocation revocation;
     private final PrimaryAgents primaryAgents;
@@ -186,6 +195,69 @@ public class BriefingSchedules implements FirstSignInListener {
             schedule(task, localTime, clock.instant());
             task.changeCheckEnabled(enabled);
             return view(tasks.save(task));
+        });
+    }
+
+
+    /**
+     * 평가 전용 사용자의 아침 브리핑을 예정 시각을 기다리지 않고 한 번 발화한다. 그 사용자의 브리핑 줄을 켜고 예정 시각을 비운 뒤 지금 시각의 {@code QUEUED} 발화 줄을
+     * 만들고, 정해 둔 발화와 같은 {@link TaskRunStarter} 의 시작으로 연다. 바쁘거나 배포 중이면 줄이 기다림으로 남아 {@link #pollEvaluation} 이나 다음
+     * 간격이 다시 연다.
+     *
+     * @return 만든 발화 줄 번호
+     * @throws IllegalArgumentException 평가 전용 사용자가 아니다
+     */
+    public Long fireEvaluationNow(Long userId) {
+        Instant now = clock.instant();
+        Long runId = transactions.execute(status -> queueEvaluation(userId, now));
+        starter.startOne(runId, now);
+        return runId;
+    }
+
+
+    private Long queueEvaluation(Long userId, Instant now) {
+        AppUser user = users.findById(userId).filter(AppUser::evaluation)
+            .orElseThrow(() -> new IllegalArgumentException("only the evaluation user can fire a briefing now"));
+        Task task = tasks.findByOwnerUserIdAndKindForUpdate(userId, TaskKind.BRIEFING).orElse(null);
+        if (task == null) {
+            Agent primary = primaryAgents.of(owner(user)).orElseThrow(BriefingSchedules::unavailable);
+            task = Task.briefing(userId, primary.id(), TITLE);
+            task.changeMissedPolicy(MissedPolicy.SKIP);
+        }
+        // 예정 시각을 비워 정해 둔 발화가 평가 사용자의 브리핑을 고르지 않게 한다
+        task.reschedule(TriggerType.CRON, ProactiveScheduleService.cron(ProactiveScheduleService.parseTime(DEFAULT_TIME)), null, null);
+        task.changeCheckEnabled(true);
+        Task saved = tasks.saveAndFlush(task);
+        return taskRuns.saveAndFlush(TaskRun.queued(saved.id(), userId, now, now)).id();
+    }
+
+
+    /**
+     * 평가 발화 줄의 지금 상태다. 기다리는 줄은 다시 열어 보고, 도는 줄은 끝난 살펴보기의 결과를 회복해 정해 둔 간격을 기다리지 않는다. 시작과 회복은 정해 둔
+     * 간격과 같은 코드다.
+     */
+    public Optional<EvaluationBriefingRun> pollEvaluation(Long runId) {
+        Instant now = clock.instant();
+        Optional<TaskRun> found = transactions.execute(status -> taskRuns.findById(runId));
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        if (found.get().status() == TaskRunStatus.QUEUED) {
+            starter.startOne(runId, now);
+        } else if (found.get().status() == TaskRunStatus.RUNNING) {
+            starter.recoverOne(runId, now);
+        }
+        return transactions.execute(status -> taskRuns.findById(runId)).map(EvaluationBriefingRun::of);
+    }
+
+
+    /** 평가 전용 사용자의 브리핑 줄을 끈다. 남은 기다림 줄은 시작 단계가 건너뛴다. 평가 사용자가 아니거나 줄이 없으면 아무것도 하지 않는다. */
+    public void pauseEvaluation(Long userId) {
+        transactions.executeWithoutResult(status -> {
+            if (users.findById(userId).filter(AppUser::evaluation).isEmpty()) {
+                return;
+            }
+            tasks.findByOwnerUserIdAndKindForUpdate(userId, TaskKind.BRIEFING).ifPresent(task -> task.changeCheckEnabled(false));
         });
     }
 
