@@ -79,7 +79,7 @@ class McpToolCatalogTest {
             .containsExactly("memory_read", "artifact_write", "agent_list", "agent_delegate", "agent_delegate_steps", "agent_status",
                 "agent_stop", "agent_report", "ask_user", "follow_up_propose", McpMediaObservationTools.LIST, McpMediaObservationTools.RECORD,
                 McpContentDraftTools.WRITE, McpContentDraftTools.READ, McpContentDraftTools.IMAGE, McpContentDraftSnapshots.PREVIEW, McpContentDraftSnapshots.SAVE,
-                McpApprovalResumeTool.NAME, McpFileSpaceTools.PUT, McpConnectorListTool.NAME, "memory_remember",
+                McpApprovalResumeTool.NAME, McpFileSpaceTools.PUT, McpFileSpaceSearch.NAME, McpConnectorListTool.NAME, "memory_remember",
                 "memory_search", McpTaskTools.LIST, McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE,
                 McpTaskTools.DELETE, McpFollowUpTools.LIST, McpFollowUpTools.DONE, McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpMemoryForgetTool.NAME,
                 McpUserProfileTools.READ, McpUserProfileTools.UPDATE, McpConnectorAttachTool.NAME,

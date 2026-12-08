@@ -40,6 +40,7 @@ public class McpToolCatalog {
         Map.entry("task_knowledge_result", "Record whether the task knowledge you followed actually worked."),
         Map.entry("artifact_write", "Write an HTML, CSS, or image file as a conversation artifact."),
         Map.entry("file_space_put", "Put an artifact or workspace file into the user file space (my files)."),
+        Map.entry("file_space_search", "Search the user file space (my files) by words, kind, or date."),
         Map.entry("agent_list", "List agents the user can delegate work to, with their connectors and skills."),
         Map.entry("agent_delegate", "Delegate a single task that has no parts to split to another agent."),
         Map.entry("agent_delegate_steps", "Delegate one user task split into steps to other agents at once."),
@@ -200,6 +201,7 @@ public class McpToolCatalog {
                 contentSnapshots.saveDefinition(),
                 approvalResume.definition(),
                 fileSpace.definition(),
+                McpFileSpaceSearch.definition(),
                 connectorList.definition(),
                 memoryRemember.definition(),
                 Map.of(
