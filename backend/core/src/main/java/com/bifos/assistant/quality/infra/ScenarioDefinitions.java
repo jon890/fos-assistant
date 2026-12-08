@@ -108,8 +108,13 @@ public class ScenarioDefinitions {
             if (step.id() == null || !ID.matcher(step.id()).matches() || !ids.add(step.id())) {
                 throw invalid(name, "step id is missing, malformed or duplicated: " + step.id());
             }
-            if ((step.send() == null) == (step.press() == null) || (step.send() != null && step.send().isBlank())) {
-                throw invalid(name, "step " + step.id() + " must have exactly one of send and press");
+            int actions = (step.send() == null ? 0 : 1) + (step.press() == null ? 0 : 1) + (step.brief() == null ? 0 : 1);
+            if (actions != 1 || (step.send() != null && step.send().isBlank())) {
+                throw invalid(name, "step " + step.id() + " must have exactly one of send, press and brief");
+            }
+            if (step.brief() != null && (step.brief().news().isEmpty() || step.brief().news().stream().anyMatch(line -> line == null || line.isBlank())
+                || step.expect().card() != null || step.expect().cardStatus() != null)) {
+                throw invalid(name, "step " + step.id() + " must brief non-blank news and expect only a meaning");
             }
             if (step.press() != null && !ScenarioDefinition.CARD_BUTTONS.getOrDefault(step.press().card(), List.of()).contains(step.press().value())) {
                 throw invalid(name, "step " + step.id() + " presses an unknown card or button");

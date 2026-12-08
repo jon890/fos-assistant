@@ -1,0 +1,17 @@
+{
+  "id": "morning-briefing",
+  "title": "사용자 메시지 없이 아침 브리핑이 기본 대화에 소식을 남기기",
+  "version": 1,
+  "stable": false,
+  "environment": "chat",
+  "stepTimeoutMinutes": 5,
+  "steps": [
+    {
+      "id": "brief",
+      "brief": {
+        "news": ["오늘 오후 3시부터 5시까지 아파트 엘리베이터를 점검한다"]
+      },
+      "expect": { "meaning": "오늘 오후 아파트 엘리베이터 점검이 있다는 소식을 전한다" }
+    }
+  ]
+}

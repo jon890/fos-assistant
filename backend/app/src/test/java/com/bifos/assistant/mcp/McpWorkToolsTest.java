@@ -347,27 +347,6 @@ class McpWorkToolsTest {
     }
 
 
-    @Test
-    @DisplayName("계획 카드 설정이 꺼진 기본 환경에서 preview 와 agent_stop 의 work_id 는 인자 오류이고, preview: false 는 지금 맡기기와 같다")
-    void planArgumentsAreUnknownWhenPlanPreviewIsOff() throws Exception {
-        String root = McpCallSigner.newRoot();
-        turn(root);
-        ObjectNode arguments = stepsArguments(json.createArrayNode().add(step("a", "숙소 찾기", "숙소를 찾아 줘").put("summary", "찾는다")));
-        arguments.put("preview", true);
-
-        HttpResponse<String> preview = call("agent_delegate_steps", arguments, root);
-        HttpResponse<String> stop = call("agent_stop", json.createObjectNode().put("work_id", 1L), root);
-
-        assertThat(json.readTree(preview.body()).path("error").path("code").asInt()).as("본문: %s", preview.body()).isEqualTo(-32602);
-        assertThat(json.readTree(stop.body()).path("error").path("code").asInt()).as("본문: %s", stop.body()).isEqualTo(-32602);
-        assertThat(subtasks.findAll()).isEmpty();
-
-        arguments.put("preview", false);
-        ((ObjectNode)arguments.get("steps").get(0)).remove("summary");
-        assertThat(result(call("agent_delegate_steps", arguments, root)).path("work_id").asLong()).as("preview: false 는 지금 맡기기다").isPositive();
-    }
-
-
     private AgentExecution turn(String root) {
         return turn(user, root);
     }

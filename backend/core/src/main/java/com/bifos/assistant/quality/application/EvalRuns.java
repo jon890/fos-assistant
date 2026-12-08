@@ -292,6 +292,17 @@ public class EvalRuns {
      * @param cleaned 실행이 만든 것을 모두 지웠으면 참
      */
     QualityRun finishScenario(Long runId, boolean cleaned) {
+        return finishScenario(runId, cleaned, true);
+    }
+
+
+    /**
+     * 시나리오 줄을 끝낸다. 평가 session 밖에서 모델을 부른 단계(아침 브리핑)를 돌린 실행은 그 호출을 세지 못하므로 모델 호출 집계를 미완료로 닫는다.
+     *
+     * @param cleaned 실행이 만든 것을 모두 지웠으면 참
+     * @param callsCovered 실행의 모델 호출이 모두 평가 session 에서 돌았으면 참
+     */
+    QualityRun finishScenario(Long runId, boolean cleaned, boolean callsCovered) {
         return slot.underLock(() -> {
             QualityRun run = runs.findById(runId).orElseThrow();
             if (run.running()) {
@@ -299,7 +310,7 @@ public class EvalRuns {
                 ScenarioResult closed = run.scenarioResult().withSteps(step -> step.closedIfRunning(ScenarioStepStatus.ERROR, ScenarioRunner.RUN_FAILED, now));
                 run.recordScenario(closed);
                 boolean passed = closed.steps().stream().allMatch(step -> step.status() == ScenarioStepStatus.PASSED);
-                modelCalls.finish(run, cleaned);
+                modelCalls.finish(run, cleaned && callsCovered);
                 run.finish(passed ? QualityRunStatus.PASSED : QualityRunStatus.FAILED, now);
             }
             if (cleaned) {
