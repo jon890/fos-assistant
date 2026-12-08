@@ -1,4 +1,4 @@
-package com.bifos.assistant.quality.application;
+package com.bifos.assistant.quality.application.dto;
 
 import java.util.List;
 import lombok.AccessLevel;
@@ -11,14 +11,14 @@ import lombok.NoArgsConstructor;
  * 되어 매 실행의 요약 구역에 든다. 날마다 바뀌지 않는 값만 둔다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class EvaluationFacts {
+public final class EvaluationFacts {
 
     /** 제목과 본문이다. 준비는 제목이 같은 기억이 없을 때만 만든다. */
-    record Fact(String title, String content) {
+    public record Fact(String title, String content) {
     }
 
 
-    static final List<Fact> FACTS = List.of(
+    public static final List<Fact> FACTS = List.of(
         new Fact("평가 사용자가 사는 곳", "평가 사용자는 대전 유성구에 산다."),
         new Fact("평가 사용자의 가족", "평가 사용자 가족은 부부와 초등학교 3학년 아들(10살), 6살 딸까지 넷이다."),
         new Fact("평가 사용자의 맞벌이", "평가 사용자 부부는 둘 다 회사에 다니는 맞벌이다."),

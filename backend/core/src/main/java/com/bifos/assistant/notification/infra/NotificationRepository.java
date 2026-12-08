@@ -4,6 +4,7 @@ import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -109,6 +110,16 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from Notification n where n.createdAt < :before")
     int deleteByCreatedAtBefore(@Param("before") Instant before);
+
+
+    /** 그 사용자의 알림 가운데 그 루트 실행을 가리키는 줄이다. 미룬 줄도 든다. */
+    List<Notification> findByUserIdAndTargetExecutionIdOrderByIdAsc(Long userId, Long targetExecutionId);
+
+
+    /** 그 사용자의 알림 가운데 그 루트 실행들을 가리키는 줄을 지운다. 지운 행 수를 돌려준다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from Notification n where n.userId = :userId and n.targetExecutionId in :executionIds")
+    int deleteByUserIdAndTargetExecutionIdIn(@Param("userId") Long userId, @Param("executionIds") Collection<Long> executionIds);
 
 
     /** 사용자 정리 때 그 사용자의 알림을 모두 지운다(ADR-20261101 / user-purge). 지운 행 수를 돌려준다. */

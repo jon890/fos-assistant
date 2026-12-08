@@ -313,7 +313,7 @@ export type ScenarioStepStatus =
 /** 단계 하나다. `expected` 와 `observed` 는 비교한 값의 짧은 요약이고 질문과 답 본문은 없다. 대화를 지웠으면 `conversationPublicId` 는 null 이다. */
 export type ScenarioStep = {
   id: string;
-  action: "send" | "press" | "brief";
+  action: "send" | "press" | "brief" | "task";
   status: ScenarioStepStatus;
   reason: string | null;
   expected: string[];

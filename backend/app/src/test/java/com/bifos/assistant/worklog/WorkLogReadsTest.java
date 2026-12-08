@@ -21,6 +21,7 @@ import com.bifos.assistant.worklog.application.dto.SettledWorkLog;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -112,5 +113,22 @@ class WorkLogReadsTest {
                 tuple("Notion 에 쓰기를 했다", WorkLogKind.WRITE, WorkLogResult.DONE, execution.id(), room.publicId()),
                 tuple("Gmail 에서 메일 보내기를 했다", WorkLogKind.SEND, WorkLogResult.FAILED, execution.id(), room.publicId()),
                 tuple("화면을 눌렀다", WorkLogKind.BROWSER, WorkLogResult.UNKNOWN, execution.id(), room.publicId()));
+    }
+
+
+    @Test
+    @DisplayName("실행 번호로 세는 쓰기는 그 실행들의 쓰기, 보내기, 화면 조작 줄을 결과와 상관없이 세고 셸, 비밀값, 다른 실행의 줄은 빼고 센다")
+    void countsWritesOfExecutions() {
+        AgentExecution first = run(FROM.plusSeconds(10));
+        AgentExecution second = run(FROM.plusSeconds(20));
+        AgentExecution other = run(FROM.plusSeconds(30));
+        fixture.workLog(first, room.publicId(), "WRITE", "c1", "쓰기", "DONE", FROM.plusSeconds(11));
+        fixture.workLog(first, room.publicId(), "SHELL", "c2", "셸", "DONE", FROM.plusSeconds(12));
+        fixture.workLog(first, room.publicId(), "SECRET", "c3", "비밀값", "DONE", FROM.plusSeconds(13));
+        fixture.workLog(second, room.publicId(), "SEND", "c4", "확인 중인 보내기", null, null);
+        fixture.workLog(other, room.publicId(), "BROWSER", "c5", "다른 실행의 화면 조작", "DONE", FROM.plusSeconds(31));
+
+        assertThat(reads.writesOf(List.of(first.id(), second.id()))).isEqualTo(2L);
+        assertThat(reads.writesOf(List.of())).isZero();
     }
 }
