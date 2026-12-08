@@ -2,7 +2,7 @@
 
 화면의 질문이 Hermes 실행으로 넘어가고, 그 실행 안의 모델이 Control Plane MCP 도구를 부를 때 토큰으로 profile 을 증명하고 실행 줄에서 요청자를 찾아 그 사용자의 권한으로 도구를 돌릴 때까지의 흐름이다.
 
-대조: 2026-12-08 (main 9dab03e8e)
+대조: 2026-12-08 (main ee6a2f9b9)
 
 기능의 핵심과 처음 볼 곳은 [README](README.md) 가, 결정은 [ADR-032](../../../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) 와 [ADR-037](../../../../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md) 이 갖는다.
 
@@ -195,7 +195,7 @@ fos-ctx 는 Hermes 의 `image_generate` 가 만든 그림을 `POST /internal/her
 
 ### Control Plane MCP
 
-Memory 제목 검색과 본문 읽기, 기억 남기기와 지우기 청하기, 결과물 쓰기, 할 일 남기기와 끝내기, 다른 에이전트에게 맡기기, 플러그인 목록 읽기와 붙이기 청하기, 예약 작업 다루기, "내 브라우저" 다루기(`McpBrowserTabCalls.NAMES`), 멈춘 승인 이어 가기(`approval_resume`)를 Control Plane 의 MCP 서버 하나가 맡는다.
+Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기와 지우기, 작업 지식 읽고 쓰기, 사용자 프로필 읽고 바꾸기, 결과물 쓰기, 할 일 남기기와 끝내기, 다른 에이전트에게 맡기기와 맡은 일의 보고와 질문, 플러그인 목록 읽기와 붙이기 청하기, 예약 작업 다루기, "내 브라우저" 다루기(`McpBrowserTabCalls.NAMES`), 서비스 연결 카드 띄우기, 사진 관찰 읽고 남기기, 멈춘 승인 이어 가기(`approval_resume`)를 Control Plane 의 MCP 서버 하나가 맡는다.
 서버 이름, 경로, 프로토콜 버전, 도구 목록은 `McpController` 와 `McpToolService` 가 갖는다. Hermes 는 이 서버의 도구를 `mcp__fos_assistant__<도구>` 로 보인다.
 
 **먼저 살펴보기 트리에서는 받는 도구를 줄인다.** 받는 도구는 `McpController` 의 `CHECK_TREE_TOOLS`, `CHECK_TREE_WRITE_TOOLS`, `CHECK_TREE_DIRECT_TOOLS` 가 갖고, 그 밖의 도구는 `McpToolService.notAllowedInCheck()` 의 오류 결과다.
@@ -206,8 +206,9 @@ Memory 제목 검색과 본문 읽기, 기억 남기기와 지우기 청하기, 
 - `follow_up_propose` 와 챙기는 할 일을 읽는 `follow_up_list` 는 쓰기 도구 허용과 관계없이 받는다. 살펴보기의 할 일은 제안만 하고 사람이 받아들여야 챙긴다. 할 일을 끝내는 `follow_up_done` 은 쓰기 도구를 허용한 살펴보기만 받고, 받더라도 살펴보기 트리에서는 상태를 바꾸지 않는다([ADR-085](../../../adr/ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md))
 - 붙이지 않고 승인 카드만 띄우는 `connector_attach` 는 늘 받는다
 - 작업 보드를 읽기만 하는 `work_tree_list`, `work_tree_read` 는 쓰기 도구 허용과 관계없이 받는다. 화면이나 기록을 바꾸지 않는다([작업 트리 설계](../../agent/work-tree/design.md) 의 "조회 도구(PR1)")
-- "내 브라우저" 의 `browser_tabs`, `browser_page_read`, `browser_page_screenshot`, `browser_tab_close`, `browser_tab_open`, `browser_page_act` 는 쓰기 도구 허용과 관계없이 받는다. 목록, 화면 읽기, 사진은 화면을 바꾸지 않고 닫기, 열기, 화면 조작은 승인 카드만 띄운다([ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md)). 이름 목록은 `McpBrowserTabCalls.NAMES` 다
-- `memory_remember`, `knowledge_write`, `knowledge_archive`, `memory_forget` 은 쓰기 도구를 허용한 살펴보기에서도 받지 않고 "먼저 살펴보기는 기억을 쓰지 않는다." 로 거절한다. 살펴보기는 바깥 글을 사람 없이 읽는 실행이라 기억을 쓰면 프롬프트 주입의 길이 된다([ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md))
+- "내 브라우저" 의 `browser_tabs`, `browser_page_read`, `browser_page_screenshot`, `browser_page_click`, `browser_tab_close`, `browser_tab_open`, `browser_page_act`, `browser_turn_wait` 는 쓰기 도구 허용과 관계없이 받는다. 목록, 화면 읽기, 사진은 화면을 바꾸지 않는다. 쓰기가 아닌 누르기, 탭 열기와 닫기, 화면 조작은 승인 카드 없이 바로 하고, 돈이 걸린 결제와 증권 주문 단추만 넘기기 카드로 사람에게 넘긴다([ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md), [ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)). 이름 목록은 `McpBrowserTabCalls.NAMES` 다. 로그인이나 연결 카드를 띄우는 `service_connect` 는 이 목록 밖이라 살펴보기에서 받지 않는다
+- `memory_remember`, `knowledge_write`, `knowledge_archive`, `memory_forget`, `task_knowledge_write`, `task_knowledge_result`, `user_profile_update` 는 쓰기 도구를 허용한 살펴보기에서도 받지 않고 "먼저 살펴보기는 기억을 쓰지 않는다." 로 거절한다. 살펴보기는 바깥 글을 사람 없이 읽는 실행이라 기억을 쓰면 프롬프트 주입의 길이 된다([ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md))
+- 읽기인 `task_knowledge_read`, `user_profile_read` 와 맡은 일의 질문 카드를 띄우는 `ask_user` 는 늘 받는다. 보고하는 `agent_report` 와 하위 작업으로 나눠 맡기는 `agent_delegate_steps`, 계획 카드 뒤에 시작하는 `agent_plan_start` 는 받지 않는다
 
 새 도구를 더하면 살펴보기에서 받을지 함께 정한다([`docs/features/proactive/proactive/flow.md`](../../proactive/proactive/flow.md) 의 "읽기 경계").
 
@@ -228,7 +229,16 @@ Memory 제목 검색과 본문 읽기, 기억 남기기와 지우기 청하기, 
 | `connector_list` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "`connector_list`". 요청자의 플러그인마다 연결 상태, 이 에이전트에 붙은 상태, 연결 화면 링크를 준다. 결과는 바깥 글이 아니라 기억 바로 저장 판정의 내부 도구다 |
 | `connector_attach` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR4 연결 붙이기 승인 카드". 요청자의 연결을 이 실행의 에이전트에 붙이는 승인 카드만 띄운다. 결과에 플러그인의 이름이 없고 기억 바로 저장 판정의 내부 도구다 |
 | `task_list`, `task_create`, `task_update`, `task_set_state`, `task_delete` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR2 예약 작업 도구". 요청자의 일반 예약 작업만 다룬다. 지우기는 승인 카드만 띄운다. 결과는 기억 바로 저장 판정의 내부 도구다 |
-| `browser_tabs`, `browser_page_read`, `browser_page_screenshot`, `browser_tab_close`, `browser_tab_open`, `browser_page_act` | [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구". 요청자 브라우저만 쓰고 막는 사이트는 보지 않고, 닫기, 열기, 화면 조작은 승인 카드만 띄운다. 사진은 결과에 그림 조각(`image`)을 붙인다. 실행 기록에 인자와 결과를 남기지 않고 사이트 이름만 남긴다 |
+| `browser_tabs`, `browser_page_read`, `browser_page_screenshot`, `browser_page_click`, `browser_tab_close`, `browser_tab_open`, `browser_page_act` | [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구". 요청자 브라우저만 쓰고 막는 사이트는 보지 않는다. 쓰기가 아닌 누르기(`browser_page_click`), 탭 열기와 닫기, 화면 조작(`browser_page_act`)은 카드 없이 바로 하고 돈이 걸린 결제와 증권 주문 단추만 넘기기 카드로 사람에게 넘긴다. 사진은 결과에 그림 조각(`image`)을 붙인다. 실행 기록에 인자와 결과를 남기지 않고 사이트 이름만 남긴다 |
+| `browser_turn_wait` | [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구" 와 [큰 작업 카드의 흐름](../../agent/multi-task-card/flow.md#브라우저-차례) 의 "브라우저 차례". 다른 일이 브라우저를 쓰는 중일 때 차례를 20초까지 기다리고, 오지 않으면 앞에 선 수를 준다 |
+| `service_connect` | [대화로 하는 서비스 연결과 브라우저 카드의 흐름](../../connectors/chat-service-connection/flow.md#대화의-사이트-연결) 의 "대화의 사이트 연결" 과 [설계](../../connectors/chat-service-connection/design.md) 의 "PR2 연결 도구". 연결 카드나 로그인 카드를 띄우고 사람이 마친다. 사람이 볼 카드라 먼저 살펴보기는 받지 않는다 |
+| `knowledge_write`, `knowledge_archive` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md#지식-문서) 의 "지식 문서" 와 [기억 저장 기준 설계](../../memory/memory-capture-rules/design.md). 개인 지식 문서를 만들고 고치고 합치고 보관한다. 승인 카드 없이 바로 쓰고, 보관은 되살릴 수 있다 |
+| `task_knowledge_read`, `task_knowledge_write`, `task_knowledge_result` | [작업 지식 흐름](../../memory/task-knowledge/flow.md) 과 [작업 지식 설계](../../memory/task-knowledge/design.md) 의 "모델 도구". 사이트별 요령을 읽고, 개인 요령은 바로 남기고 공용은 제안으로 보내고, 읽은 요령대로 됐는지를 적는다 |
+| `user_profile_read`, `user_profile_update` | [사용자 프로필 설계](../../memory/user-profile/design.md) 의 "대화로 바꾸기: 두 도구(PR1)". 요청자의 프로필을 읽고, 이번 메시지에서 본인이 말한 칸만 카드 없이 바꾼다 |
+| `agent_report` | [큰 작업 카드의 흐름](../../agent/multi-task-card/flow.md#결과-보고) 의 "결과 보고". 하위 작업을 맡은 에이전트가 결과 한 줄과 바꾼 칸을 남긴다 |
+| `ask_user` | [맡은 에이전트의 질문 카드 흐름](../../agent/delegated-ask/flow.md). 맡은 일 도중 사람에게 질문 카드를 띄운다 |
+| `agent_plan_start` | [계획 카드 설계](../../agent/plan-preview/design.md) 의 "시작하기". 계획 카드 설정이 켜졌을 때만 도구 목록에 든다. 사람이 시작 단추를 누른 계획을 시작한다 |
+| `list_media_observations`, `record_media_observation` | [사진 첨부 계약](../../chat/attachment/flow.md#관찰-api와-mcp-연결) 의 "관찰 API와 MCP 연결". 위 "관찰과 원고 도구 연결" 절도 본다 |
 | `approval_resume` | [browser-cowork 설계](../../browser/browser-cowork/design.md) 의 "PR4 이어 가기". 호출한 대화의 사람 기다림 승인 하나를 같은 승인으로 한 번 더 실행한다 |
 
 **Hermes 는 MCP 도구 이름 앞에 서버 이름을 붙인다.** 그래서 서버 이름에 특정 기능의 이름을 넣지 않고, Control Plane 이 여는 도구는 모두 이 서버 하나에 둔다.
@@ -237,6 +247,37 @@ Memory 제목 검색과 본문 읽기, 기억 남기기와 지우기 청하기, 
 `platform_toolsets.api_server` 의 MCP 이름은 허용 목록이다. 목록에 등록되지 않은 이름만 남으면 Hermes 는 허용 목록이 없는 것으로 보고 전역 MCP 서버를 모두 켠다. 근거는 [v0.21.5 `hermes_cli/tools_config.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/hermes_cli/tools_config.py) 의 `_get_platform_tools` 다.
 그래서 대시보드 plugin 이 옛 이름과 새 이름을 함께 받는 동안 등록과 목록을 바꾸고, backend 가 새 이름을 쓰게 한 뒤 옛 이름을 막는다.
 MCP 서버를 등록하는 설정 틀은 `hermes/profile-template/` 가 갖는다. 토큰 값을 넣고 실제 연결을 확인하는 일은 비공개 저장소 `fos-home-infra` 가 맡는다.
+
+#### 기능별 동작과 경로
+
+에이전트가 한 기능의 데이터를 찾고, 읽고, 만들고, 고치고, 지울 때 어느 도구를 타는지 비서 실행 기준으로 모은 표다. 칸에는 도구 이름이나 "실행 공간의 셸"(Hermes 의 `terminal`, 파일 도구, `execute_code`. 사용자별 Docker 실행 공간에서 돈다)을 적는다.
+"길 없음(막음)" 은 막은 결정이 문서에 있어 링크를 단 것이고, "길 없음(정하지 않음)" 은 막은 근거도 만들겠다는 결정도 찾지 못한 것이다. 도구를 더하거나 바꾸는 PR 이 이 표도 함께 고친다.
+
+| 기능 | 찾기 | 읽기 | 만들기와 쓰기 | 고치기 | 지우기 |
+| --- | --- | --- | --- | --- | --- |
+| 내 파일(보관함) | 길 없음. 찾는 도구(`file_space_search`)는 [스펙](../../agent/workspace/spec.md) 의 REQ19 가 정했지만 아직 만들지 않았다 | 길 없음(막음, [workspace 스펙](../../agent/workspace/spec.md) DECISION11). 예외로 `work_tree_read` 의 `file:<번호>` 는 맡긴 일의 답에 묶인 파일의 글을 4,000자까지 읽는다. 실행 공간의 셸은 보관한 파일을 보지 못한다. 본문이 데이터베이스 행에 암호화되어 있다([ADR-20261101 / artifact-vault](../../../adr/ADR-20261101-artifact-vault.md)) | `file_space_put`. 자동 보관은 `artifact_write` 의 HTML 과 `image_generate` 의 그림이다 | 길 없음(정하지 않음). 같은 파일을 다시 넣으면 "이미 있음" 으로 답한다 | 길 없음(막음, [workspace 스펙](../../agent/workspace/spec.md) DECISION11. 사용자 화면에서만 지운다) |
+| 에이전트 작업 폴더(`/workspace`) | 실행 공간의 셸 | 실행 공간의 셸. Control Plane 은 `file_space_put` 을 받았을 때만 읽기 전용으로 읽는다([ADR-20261119 / file-space-put](../../../adr/ADR-20261119-file-space-put.md)) | 실행 공간의 셸([실행 공간 계약](../../../../hermes/docs/contract/sandbox.md)) | 실행 공간의 셸 | 실행 공간의 셸. 승인 카드는 없고 fos-ctx 가 Hermes 가 위험하다고 분류한 명령만 막는다 |
+| 대화 결과물(대화 폴더) | 길 없음(정하지 않음) | 길 없음(막음, 폴더를 셸에 붙이지 않는다. [실행 공간 계약](../../../../hermes/docs/contract/sandbox.md)). 예외로 `work_tree_read` 가 맡긴 일의 결과 HTML 을 읽는다 | `artifact_write` | `artifact_write` 로 같은 경로를 덮어쓴다 | 길 없음(정하지 않음). 보관 기간이 지나면 정리하고 사용자는 화면에서 지운다 |
+| 사진과 문서 첨부 | 실행 입력의 사진 구역과 "[이 대화의 문서 참조]". 셸은 그 사용자의 첨부 디렉터리 전체를 읽기 전용으로 본다([ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md)) | 사진은 fos-ctx 의 `attachment_inspect`(같은 대화의 사진만)와 `vision_analyze`, 문서는 실행 공간의 셸([사진 첨부 계약](../../chat/attachment/flow.md)) | 사용자가 올린 것만. `content_draft_image` 는 만든 그림의 첨부 사본을 만든다 | 길 없음(정하지 않음) | 길 없음(정하지 않음). 보낸 사진을 지우는 단추도 없다 |
+| 사진 관찰 | `list_media_observations`(현재 대화) | `list_media_observations` | `record_media_observation` | `record_media_observation` 의 `expectedRevision`. 사용자가 정정한 값은 바꾸지 못한다 | 길 없음(정하지 않음). 첨부를 지울 때 함께 지워진다 |
+| 기억 | `memory_search`, 실행 입력의 요약 구역 | `memory_read` | `memory_remember`, 승인 카드 없이 바로 | `memory_remember` 의 `memory_id`, `replaces` | `memory_forget`. 이번 사람 메시지가 지우라고 한 기억만 카드 없이 지우고 되돌릴 수 있다. `knowledge_archive` 도 기억을 보관하며 이 조건이 없다 |
+| 개인 지식 문서 | `memory_search`, 요약 구역 | `memory_read`(링크 key 를 번호로 풀어 준다) | `knowledge_write`, 승인 카드 없이 바로 | `knowledge_write` 의 `memory_id`, `replaces` | `knowledge_archive`(보관, 되살릴 수 있다). `memory_forget` 도 지식 문서 줄을 받는다 |
+| 할 일 | `follow_up_list`(열린 것만), `work_tree_list` | `follow_up_list` | `follow_up_propose`. 사용자가 시켰으면 바로 열고 아니면 제안으로 남긴다 | 길 없음(정하지 않음). 제목과 기한을 고치는 도구가 없다 | 끝내기만 `follow_up_done`. 버리기와 다시 열기는 길이 없다([서비스 개념 스펙](../../agent/service-concepts/spec.md) DECISION34) |
+| 예약 작업 | `task_list` | `task_list` | `task_create`, 바로 | `task_update`, `task_set_state`, 바로 | `task_delete`. 승인 카드만 띄운다. Hermes 의 `cronjob` 은 관리자 전용이고 막아 둔다([실행 공간 계약](../../../../hermes/docs/contract/sandbox.md)) |
+| 원고 | 길 없음(정하지 않음). 앞의 쓰기 결과에서 `draftId` 를 알아야 한다 | `content_draft_read`(현재 대화) | `content_draft_write`, `content_draft_image`, `content_draft_preview` | `content_draft_write` 의 `expectedRevision` | 길 없음(정하지 않음). 외부 임시저장은 `content_draft_save` 승인 카드 |
+| 연결 | `connector_list` | `connector_list` | `service_connect` 가 카드를 띄우고 사람이 마친다 | 길 없음(정하지 않음) | 길 없음(막음, [서비스 개념 스펙](../../agent/service-concepts/spec.md) DECISION6. 떼기와 해제는 사람이 한다) |
+| 바인딩(에이전트에 붙인 연결) | `connector_list` 의 `thisAgent` | `connector_list` | `connector_attach`. 승인하면 연결을 붙인 새 전문 에이전트를 만든다 | 길 없음(정하지 않음) | 길 없음(막음, 같은 DECISION6) |
+| 에이전트 | `agent_list` | `agent_list`, 맡긴 일은 `agent_status` | 길 없음(막음, [서비스 개념 스펙](../../agent/service-concepts/spec.md)). 예외로 `connector_attach` 를 승인하면 전문 에이전트가 생긴다 | 길 없음(막음, 같은 스펙) | 길 없음(막음, 같은 스펙) |
+| 맡기기(위임) | `work_tree_list`, `agent_status` | `agent_status`, `work_tree_read` | `agent_delegate`, `agent_delegate_steps`, `agent_plan_start`. Hermes 내장 `delegate_task` 도 있다 | `agent_report`(진행 보고) | `agent_stop` |
+| 내 브라우저 | `browser_tabs` | `browser_page_read`, `browser_page_screenshot` | `browser_tab_open`, `service_connect` | `browser_page_act`, `browser_page_click`. 돈이 걸린 단추만 사람에게 넘긴다([ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)) | `browser_tab_close`, 카드 없음 |
+| 작업 트리 | `work_tree_list` | `work_tree_read` | 길 없음(정하지 않음). 다른 도구의 결과로만 생긴다 | `agent_stop`, `agent_report` | 길 없음(정하지 않음) |
+| 맡길 일 제안 | 길 없음(막음, [ADR-20261208 / task-suggestions](../../../../backend/docs/adr/ADR-20261208-task-suggestions.md)가 새 MCP 도구를 기각했다) | 길 없음(같은 ADR) | 제안은 살펴보기 실행의 답 블록으로만 낸다 | 길 없음(같은 ADR) | 길 없음(같은 ADR) |
+| 작업 지식 | `task_knowledge_read` 의 절 목록 | `task_knowledge_read` | `task_knowledge_write`. 개인 요령은 바로, 공용은 `proposal` 로 관리자에게 제안한다 | `task_knowledge_write` 의 `item_id`, `expected_revision`. 결과는 `task_knowledge_result` 로 적는다 | 개인 요령은 `memory_forget` 과 `knowledge_archive` 가 닿는지 확인하지 못했다. 공용은 길 없음(막음, [작업 지식 스펙](../../memory/task-knowledge/spec.md) DECISION11, 관리자만 고친다) |
+| 사용자 프로필 | 해당 없음(프로필은 사용자마다 한 줄이다) | `user_profile_read`, 실행 입력의 프로필 구역 | `user_profile_update`. 이번 메시지에서 본인이 말한 칸만 카드 없이 쓴다 | `user_profile_update` | `user_profile_update` 로 칸을 비우거나 `anniversaries_remove`. 카드 없음 |
+| 알림 | 길 없음(정하지 않음) | 길 없음(정하지 않음) | 직접 쓰는 길 없음(정하지 않음). 승인 카드와 질문 카드가 알림을 부른다 | 길 없음(정하지 않음) | 길 없음(정하지 않음) |
+| 지난 대화 | 길 없음(막음, [대화 참고 스펙](../../chat/chat-reference/spec.md) DECISION4). Hermes `session_search` 는 관리자 전용 도구이고 다른 profile 의 대화까지 읽는다 | 지금 대화는 Hermes session 이력. 그 밖은 길 없음(같은 DECISION4) | 해당 없음 | 길 없음(정하지 않음) | 길 없음(정하지 않음) |
+
+같은 데이터에 길이 둘인 곳이 있다. 내 파일의 글을 `work_tree_read` 의 `file:` 로 읽는 길과, 실행 공간의 셸이 그 사용자의 모든 대화의 첨부를 읽는 길이 따로 있다. 이 둘의 정리는 별도 스펙(보드 `mcp-two-paths`)이 맡는다.
 
 #### API server 에서 MCP 도구를 여는 범위
 
