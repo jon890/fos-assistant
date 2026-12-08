@@ -55,11 +55,13 @@ export function useScreenHold({
     request: () => Promise<Response>,
     failed: string,
     after?: () => void,
+    overrides: Record<string, string> = {},
   ) {
     setBusy(true);
     try {
       const response = await request();
-      if (!response.ok) return setNotice(await describeFailure(response));
+      if (!response.ok)
+        return setNotice(await describeFailure(response, overrides));
       setAsked(false);
       after?.();
     } catch {
@@ -105,6 +107,9 @@ export function useScreenHold({
         void call(
           () => finishHandoff(handoffId),
           "마치지 못했어요. 잠시 뒤 다시 해 주세요.",
+          undefined,
+          // 다른 창이나 카드에서 먼저 마친 카드다. 다음 owner 사건이 띠를 바꾼다
+          { CONVERSATION_NOT_FOUND: "이미 마친 일이에요." },
         );
     },
   };

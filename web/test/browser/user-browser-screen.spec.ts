@@ -606,7 +606,13 @@ test("owner 사건으로 다섯 띠를 2초 안에 바꿔 그리고, 일 이름�
   const finished: string[] = [];
   await page.route("**/api/handoffs/*/finish", (route) => {
     finished.push(new URL(route.request().url()).pathname);
-    return route.fulfill({ json: { result: "CONTINUE", siteName: null } });
+    // 두 번째는 다른 곳에서 먼저 마쳐 없는 카드다
+    return finished.length > 1
+      ? route.fulfill({
+          status: 404,
+          json: { code: "CONVERSATION_NOT_FOUND", message: "" },
+        })
+      : route.fulfill({ json: { result: "CONTINUE", siteName: null } });
   });
   const screen = await openScreen(page, fake);
   const quick = { timeout: 2_000 };
@@ -662,6 +668,10 @@ test("owner 사건으로 다섯 띠를 2초 안에 바꿔 그리고, 일 이름�
   await expect(human).toHaveText(/비서가 부탁한 일을 하는 중이에요: 쿠팡 로그인 외 1건/, quick);
   await human.getByRole("button", { name: "다 했어요" }).click();
   await expect.poll(() => finished).toEqual([`/api/handoffs/${CARD}/finish`]);
+  await human.getByRole("button", { name: "다 했어요" }).click();
+  await expect(
+    page.getByRole("region", { name: "로그인 화면" }).getByRole("alert"),
+  ).toContainText("이미 마친 일이에요.");
 
   await fake.push([["owner", { owner: "HUMAN", human: "TAKEN", work: null, more: 0 }]]);
   await expect(human).toContainText("직접 하는 중이에요.", quick);
