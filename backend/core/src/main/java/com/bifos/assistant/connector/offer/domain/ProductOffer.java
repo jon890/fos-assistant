@@ -27,8 +27,9 @@ import org.hibernate.type.SqlTypes;
  * 상품 고르기 카드 한 장이다(docs/features/connectors/purchase-flow/design.md 의 「PR3 상품 고르기 카드」).
  *
  * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 의 「product_offer」 가 갖는다. 카드 원문은 사용자의 지난 구매가를 담을 수 있어 늘 봉인해
- * 둔다. 상태는 대개 {@code OPEN} 에서 한 번 바뀐다. 예외는 하위 작업을 그만두거나 다시 할 때의 정리다. 수명이 지난 {@code OPEN},
- * {@code EXPIRED}, 승인 줄이 없는 {@code CHOSEN} 도 {@code CANCELLED} 로 끝낸다({@link #closeForStop}). 바꾸는 쪽은 줄을 잠그고 읽는다.
+ * 둔다. 상태는 대개 {@code OPEN} 에서 한 번 바뀐다. 예외는 둘이다. 하위 작업을 그만두거나 다시 할 때의 정리는 수명이 지난 {@code OPEN},
+ * {@code EXPIRED}, 승인 줄이 없는 {@code CHOSEN} 도 {@code CANCELLED} 로 끝낸다({@link #closeForStop}). 다시 찾기는 수명이 지난 {@code OPEN},
+ * {@code EXPIRED}, 수명이 지난 구매 승인 카드의 {@code CHOSEN} 을 {@code RETRIED} 로 바꾼다({@link #retry}). 바꾸는 쪽은 줄을 잠그고 읽는다.
  */
 @Entity
 @Table(
@@ -194,6 +195,20 @@ public class ProductOffer extends CreatedAtEntity {
             return true;
         }
         return false;
+    }
+
+
+    /**
+     * 시간이 지난 카드의 다시 찾기를 적는다. 시간이 지났는지는 부르는 쪽이 수명과 구매 승인 개정으로 판정한다.
+     *
+     * @param choice 누른 시각 {@code retried_at} 을 더한 고른 값 JSON. 고르지 않은 카드면 그 키 하나만 있다
+     */
+    public void retry(String choice) {
+        if (status != OfferStatus.OPEN && status != OfferStatus.EXPIRED && status != OfferStatus.CHOSEN) {
+            throw new IllegalStateException("product offer cannot be retried");
+        }
+        this.status = OfferStatus.RETRIED;
+        this.choice = choice;
     }
 
 
