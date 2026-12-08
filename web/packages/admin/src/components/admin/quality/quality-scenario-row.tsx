@@ -56,7 +56,8 @@ function reasonLabel(step: ScenarioStep): string | null {
     CARD_MISMATCH: "카드가 없거나 누른 뒤 상태가 기대와 달라요",
     NO_ANSWER: "답이 없었어요",
     MEANING: "답의 뜻이 기대와 달라요",
-    USER_MESSAGE: "사용자 메시지 없이 돌아야 할 브리핑에 사용자 메시지가 생겼어요",
+    USER_MESSAGE:
+      "사용자 메시지 없이 돌아야 할 브리핑에 사용자 메시지가 생겼어요",
     JUDGE_FAILED: "뜻을 판정하는 모델이 답하지 못했어요",
     TIMED_OUT: "단계 상한 시간을 넘겼어요",
     INTERRUPTED: "서버가 다시 떠서 끊겼어요",
