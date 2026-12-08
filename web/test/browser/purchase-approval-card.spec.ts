@@ -359,9 +359,15 @@ test("카드가 대화 맨 아래에서 띄운 답 아래로 자리를 옮겨 �
     ?.executionId;
   expect(answer).toBeTruthy();
   state.offers = [{ ...offer(approval()), rootExecutionId: answer }];
+  // 옮기기 전 칸에 표시를 달아 둔다. 다시 그려진 칸에는 이 표시가 없다.
+  await section.evaluate((element) =>
+    element.setAttribute("data-before-move", ""),
+  );
   await section.getByTestId("purchase-approval-approve").click();
   await expect.poll(() => state.decisions.length).toBe(1);
 
+  // 옛 칸이 빠지고 띄운 답 아래에 새로 그려진 칸 하나만 남을 때까지 기다린 뒤 고른 값을 본다.
+  await expect(page.locator("[data-before-move]")).toHaveCount(0);
   const moved = page.getByTestId("purchase-approval");
   await expect(moved).toHaveCount(1);
   await expect(moved.getByTestId("purchase-approval-points-NONE")).toBeChecked();
