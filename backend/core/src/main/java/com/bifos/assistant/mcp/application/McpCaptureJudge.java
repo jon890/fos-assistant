@@ -40,6 +40,8 @@ public class McpCaptureJudge {
     static final Set<String> INTERNAL_TOOLS = Set.of(
         "mcp__fos_assistant__memory_read",
         "mcp__fos_assistant__memory_search",
+        "mcp__fos_assistant__user_profile_read",
+        "mcp__fos_assistant__user_profile_update",
         "mcp__fos_assistant__memory_remember",
         "mcp__fos_assistant__follow_up_propose",
         "mcp__fos_assistant__memory_forget",

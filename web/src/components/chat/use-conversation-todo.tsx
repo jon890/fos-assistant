@@ -198,7 +198,12 @@ export function useConversationTodo({
     needing: activeTasks.flatMap((card) =>
       Array<string>(cardNeedsCount(card)).fill(taskCardKey(card)),
     ),
-    loose: approvals.count + handoffs.count + elsewhereCount + (ask ? 1 : 0),
+    loose:
+      approvals.count +
+      handoffs.count +
+      offers.awaitingCount +
+      elsewhereCount +
+      (ask ? 1 : 0),
   };
   const line = progressLine(counts);
   const navigation = taskCardNavigation({

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import java.util.Optional;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
@@ -263,7 +264,8 @@ public class PurchasePaymentExecutions {
 
     private void notify(ConnectorAction action, HandoffNeed need) {
         conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(action.userId(),
-            NotificationKind.HANDOFF_REQUESTED, need.title(), "구매를 이어 가려면 열린 화면을 확인해 주세요.",
+            NotificationKind.HANDOFF_REQUESTED, need.title(),
+            NoticeBody.sentence("구매를 이어 가려면 열린 화면을 확인해 주세요.", "구매를 이어 가려면 열린 화면을 확인해 줘."),
             new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
     }
 

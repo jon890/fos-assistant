@@ -1,4 +1,8 @@
 import { callConnectorApi } from "./connector-action.ts";
+import {
+  safePurchaseApproval,
+  type PurchaseApproval,
+} from "./purchase-approval.ts";
 
 /**
  * 상품 고르기 카드다(docs/features/connectors/purchase-flow/design.md 의 「PR3 상품 고르기 카드」).
@@ -64,6 +68,8 @@ export type ProductOffer = {
   snapshot: OfferSnapshot;
   choice: OfferChosen | null;
   actionId: string | null;
+  /** 주문서를 읽은 뒤의 최종 구매 승인 카드다. 없으면 `null` 이다 */
+  purchaseApproval: PurchaseApproval | null;
 };
 
 /** 묶음 이름마다 고른 값 글이다. */
@@ -227,6 +233,10 @@ export function safeProductOffer(value: unknown): ProductOffer {
     snapshot: safeSnapshot(item.snapshot),
     choice: item.choice == null ? null : safeChosen(item.choice),
     actionId,
+    purchaseApproval:
+      item.purchaseApproval == null
+        ? null
+        : safePurchaseApproval(item.purchaseApproval),
   };
 }
 
