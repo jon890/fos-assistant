@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
@@ -9,7 +8,6 @@ import {
   chooseProductOffer,
   initialChoice,
   mergedGroups,
-  OFFER_QUANTITY_MAX,
   offerExpired,
   offerTotal,
   unknownExtra,
@@ -18,9 +16,17 @@ import {
   type ProductOffer,
 } from "@/lib/product-offer";
 import { ChatCardFrame } from "./chat-card-frame";
+import { OfferImage, Quantity } from "./product-offer-parts";
 import { PurchaseApprovalSection } from "./purchase-approval-section";
 import { useOfferNow } from "./use-offer-now";
 import type { PurchasePick } from "@/lib/purchase-approval";
+
+/** 옵션과 수량의 고른 값이다. 카드가 단계 안과 줄 아래 사이를 옮겨 다시 그려져도 남게 대화 수준이 카드마다 갖는다(rule-69) */
+export type OfferChoiceProps = {
+  /** 아직 바꾸지 않았으면 null 이고 카드가 미리 고른 값을 쓴다 */
+  value: Choice | null;
+  onChange: (next: Choice) => void;
+};
 
 export type ApprovalPickProps = {
   firstRevision: number;
@@ -40,16 +46,20 @@ const won = (value: number) => `${WON.format(value)}원`;
 export function ProductOfferCard({
   offer,
   approvalPick,
+  offerChoice,
   onChanged,
 }: {
   offer: ProductOffer;
   /** 승인 칸의 고른 값과 이 화면이 처음 본 개정이다. 카드가 자리를 옮겨 다시 그려져도 남게 대화 수준이 갖는다 */
   approvalPick: ApprovalPickProps;
+  offerChoice: OfferChoiceProps;
   /** 고르기나 취소가 카드를 바꿨다. 받은 카드로 바꿔 그리고, 고른 결과를 화면에 반영한다 */
   onChanged: (next: ProductOffer | null) => void;
 }) {
   const snapshot = offer.snapshot;
-  const [choice, setChoice] = useState(() => initialChoice(snapshot));
+  const choice = offerChoice.value ?? initialChoice(snapshot);
+  const setChoice = (update: (current: Choice) => Choice) =>
+    offerChoice.onChange(update(choice));
   const [sending, setSending] = useState(false);
   /** 다시 그리기 전에 온 두 번째 누름도 막는다. 같은 카드로 고르기를 두 번 보내지 않는다 */
   const inFlight = useRef(false);
@@ -75,15 +85,7 @@ export function ProductOfferCard({
     setError(result.message);
   }
 
-  const status = folded
-    ? "새 카드에서 골라 주세요."
-    : expired
-      ? "시간이 지나 고를 수 없어요. 다시 찾아 달라고 말씀해 주세요."
-      : offer.status === "CHOSEN" && offer.choice
-        ? `${offer.choice.store}에서 ${won(offer.choice.total_krw)}으로 주문 진행을 요청했어요.`
-        : offer.status === "CANCELLED"
-          ? "취소했어요"
-          : "옵션과 수량을 고르고 판매처를 눌러 주세요";
+  const status = offerStatusText(offer, folded, expired);
 
   return (
     <ChatCardFrame
@@ -194,7 +196,7 @@ export function ProductOfferCard({
   );
 }
 
-type Choice = ReturnType<typeof initialChoice>;
+export type Choice = ReturnType<typeof initialChoice>;
 
 /** 합친 옵션 묶음마다 고르는 칸과 수량이다. */
 function ChoiceFields({
@@ -316,67 +318,6 @@ function SellerRow({
   );
 }
 
-function Quantity({
-  value,
-  disabled,
-  onChange,
-}: {
-  value: number;
-  disabled: boolean;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <div className="min-w-0 space-y-1 text-xs">
-      <span className="block text-muted-foreground">수량</span>
-      <div className="flex items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="icon-sm"
-          aria-label="수량 줄이기"
-          disabled={disabled || value <= 1}
-          onClick={() => onChange(value - 1)}
-        >
-          <Minus aria-hidden="true" />
-        </Button>
-        <span
-          data-testid="product-offer-quantity"
-          className="min-w-6 text-center text-sm tabular-nums"
-        >
-          {value}
-        </span>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon-sm"
-          aria-label="수량 늘리기"
-          disabled={disabled || value >= OFFER_QUANTITY_MAX}
-          onClick={() => onChange(value + 1)}
-        >
-          <Plus aria-hidden="true" />
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-/** 사진은 보낸 곳을 알리지 않고 읽는다. 읽지 못하면 자리를 비운다. */
-function OfferImage({ url }: { url: string | null }) {
-  const [broken, setBroken] = useState(false);
-  if (url === null || broken) return null;
-  return (
-    // eslint-disable-next-line @next/next/no-img-element -- 판매처 사진은 바깥 주소라 이미지 최적화 경로를 거치지 않는다
-    <img
-      src={url}
-      alt=""
-      referrerPolicy="no-referrer"
-      data-testid="product-offer-image"
-      className="size-16 shrink-0 rounded-md object-cover"
-      onError={() => setBroken(true)}
-    />
-  );
-}
-
 /** 그 판매처에 있는 묶음의 고른 값만 보낸다. 그 판매처에 없는 묶음은 서버도 보지 않는다. */
 function sellerOptions(seller: OfferSeller, options: OfferOptions) {
   return Object.fromEntries(
@@ -384,4 +325,21 @@ function sellerOptions(seller: OfferSeller, options: OfferOptions) {
       .filter((group) => Object.hasOwn(options, group.name))
       .map((group) => [group.name, options[group.name]]),
   );
+}
+
+/** 카드 머리의 상태 글이다 */
+function offerStatusText(
+  offer: ProductOffer,
+  folded: boolean,
+  expired: boolean,
+): string {
+  return folded
+    ? "새 카드에서 골라 주세요."
+    : expired
+      ? "시간이 지나 고를 수 없어요. 다시 찾아 달라고 말씀해 주세요."
+      : offer.status === "CHOSEN" && offer.choice
+        ? `${offer.choice.store}에서 ${won(offer.choice.total_krw)}으로 주문 진행을 요청했어요.`
+        : offer.status === "CANCELLED"
+          ? "취소했어요"
+          : "옵션과 수량을 고르고 판매처를 눌러 주세요";
 }

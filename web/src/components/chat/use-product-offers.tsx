@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { readProductOffers, type ProductOffer } from "@/lib/product-offer";
 import type { PurchasePick } from "@/lib/purchase-approval";
-import { ProductOfferCard } from "./product-offer-card";
+import { ProductOfferCard, type Choice } from "./product-offer-card";
 
 type Loaded = { conversationId: string; offers: ProductOffer[] };
 
@@ -39,6 +39,8 @@ export function useProductOffers({
   const [picks, setPicks] = useState<
     Record<string, PurchasePick & { revision: number }>
   >({});
+  // 옵션과 수량의 고른 값이다. 카드가 단계 안과 줄 아래, 답 아래 사이를 옮겨 다시 그려져도 남게 여기서 갖는다(rule-69).
+  const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [firstRevisions, setFirstRevisions] = useState<Record<string, number>>(
     {},
   );
@@ -107,6 +109,11 @@ export function useProductOffers({
         offer={offer}
         onChanged={changed}
         approvalPick={approvalPick(offer)}
+        offerChoice={{
+          value: choices[offer.offerId] ?? null,
+          onChange: (next) =>
+            setChoices((current) => ({ ...current, [offer.offerId]: next })),
+        }}
       />
     </div>
   );

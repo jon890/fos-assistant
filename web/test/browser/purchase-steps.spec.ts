@@ -561,3 +561,31 @@ test("일 카드 목록 읽기가 실패하면 상품 카드와 구매 승인 �
   await expect(page.locator(`[data-product-offer="${OFFER_ID}"]`)).toBeVisible();
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
 });
+
+test("여러 줄 카드에서 줄을 접었다 펼쳐도 상품 카드에서 바꾼 수량이 남는다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page);
+  const single = work(
+    executionId,
+    "NEEDS_ACTION",
+    "NEEDS_ACTION",
+    report(["applied", "not_yet", "not_yet", "not_yet", "not_yet", "not_yet"]),
+    [OFFER_ID],
+  );
+  const other = { ...single.subtasks[0], subtaskId: 602, name: "휴지 가격 찾기", state: "RUNNING", offerIds: [], report: null };
+  await routeAll(page, conversationId, {
+    cards: [{ ...single, workTitle: "장보기", subtasks: [single.subtasks[0], other] }],
+    offers: [offer(executionId)],
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const row = page.locator('[data-testid="work-subtask"][data-subtask-id="601"]');
+  await step(row, "pick").getByRole("button", { name: "수량 늘리기" }).click();
+  await expect(row.getByTestId("product-offer-quantity")).toHaveText("2");
+  // 줄을 접으면 카드는 줄 아래로, 펼치면 단계 안으로 돌아온다. 그 사이 바꾼 수량은 그대로다.
+  const toggle = row.getByRole("button", { name: "두유 주문", exact: true });
+  await toggle.click();
+  await expect(row.getByTestId("work-line-offer").getByTestId("product-offer-quantity")).toHaveText("2");
+  await toggle.click();
+  await expect(step(row, "pick").getByTestId("product-offer-quantity")).toHaveText("2");
+  await expect(step(row, "pick").getByTestId("product-offer-choose")).toHaveText("37,800원 · 주문서 준비");
+});
