@@ -92,6 +92,10 @@ function answerOpener(pages: MessagePaging) {
   };
 }
 
+/** 탭이 넘긴 카드를 다시 찾는 간격과 횟수다. 10초까지 찾는다 */
+const CATALOG_SEEK_MS = 250;
+const CATALOG_SEEK_TRIES = 40;
+
 /**
  * 맡길 일 탭의 「이어 하기」 가 넘긴 살아 있는 카드로 간다(task-catalog spec REQ8). 탭 사이 저장소의 결과를 처음 읽기를 마친 뒤(`ready`) 한 번 꺼내
  * 지우고 브리핑의 [이어 하기] 와 같은 함수로 간다. 저장소를 막은 브라우저는 대화 맨 아래에 머문다.
@@ -115,10 +119,21 @@ export function useCatalogResumeEntry(ready: boolean, paging: MessagePaging) {
     } catch {
       return;
     }
+    // 승인과 넘기기 목록은 메시지보다 늦게 올 수 있다. 찾을 때까지 잠시 간격을 두고 다시 찾는다.
+    let tries = 0;
+    let timer: number | undefined;
+    const seek = () => {
+      const last = tries === CATALOG_SEEK_TRIES - 1;
+      if (goToLiveCard(result, answerOpener(paging), last)) return;
+      if (++tries < CATALOG_SEEK_TRIES)
+        timer = window.setTimeout(seek, CATALOG_SEEK_MS);
+    };
     // 목록이 맨 아래에 붙은 다음 그림에서 찾는다.
-    window.requestAnimationFrame(() =>
-      goToLiveCard(result, answerOpener(paging)),
-    );
+    const frame = window.requestAnimationFrame(seek);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
   }, [ready, paging]);
 }
 
@@ -141,32 +156,37 @@ function seekAskCard(messageId: number, askIndex: number, frames = 60) {
 }
 
 /**
- * 살아 있는 카드로 간다. 기본 대화 밖이면 "다른 대화에서 기다리는 것" 의 그 대화 줄로, 선택 카드는 받지 않은 앞 기록이어도 그 카드가 든 답을 열어
+ * 살아 있는 카드로 간다. 그 카드를 찾았으면(선택 카드는 답을 열었으면) 참이다. 기본 대화 밖이면 "다른 대화에서 기다리는 것" 의 그 대화 줄로, 선택 카드는 받지 않은 앞 기록이어도 그 카드가 든 답을 열어
  * 답하지 않은 첫 카드로, 맡은 에이전트의 질문은 그 질문 카드로 간다. 승인은 그 카드로 스크롤만 하고 결정하지 않는다(resume-yesterday 스펙 REQ6).
  */
 export function goToLiveCard(
   result: ResumeResult,
   openAnswer: (messageId: number, askIndex: number | null) => void,
-): void {
+  /** 질문 카드를 찾지 못했을 때 대화 흐름의 첫 카드로 갈지다. 다시 찾을 쪽은 마지막에만 간다 */
+  fallback = true,
+): boolean {
   // 화면에 메시지 목록은 기본 대화 하나뿐이라 대화 번호 없이 찾는다.
   const conversationId = null;
   const target = result.target;
-  if (result.outcome !== "LIVE" || !target) return;
+  if (result.outcome !== "LIVE" || !target) return true;
   if (result.defaultChat === false && result.conversationId) {
-    scrollToFlowTodo(conversationId, { elsewhere: result.conversationId });
+    return scrollToFlowTodo(conversationId, {
+      elsewhere: result.conversationId,
+    });
   } else if (target.kind === "ask" && target.messageId !== null) {
     openAnswer(target.messageId, target.askIndex);
+    return true;
   } else if (target.kind === "approval" && target.id !== null) {
-    scrollToFlowTodo(conversationId, { approval: target.id });
+    return scrollToFlowTodo(conversationId, { approval: target.id });
   } else if (target.kind === "handoff" && target.id !== null) {
-    scrollToFlowTodo(conversationId, { handoff: target.id });
+    return scrollToFlowTodo(conversationId, { handoff: target.id });
   } else if (target.kind === "question" && target.id !== null) {
     // 질문 카드가 화면에 없으면(접힌 일 카드 등) 대화 흐름의 첫 카드로 간다.
-    if (!scrollToFlowTodo(conversationId, { question: target.id }))
-      scrollToFlowTodo(conversationId);
-  } else {
-    scrollToFlowTodo(conversationId);
+    if (scrollToFlowTodo(conversationId, { question: target.id })) return true;
+    if (fallback) scrollToFlowTodo(conversationId);
+    return false;
   }
+  return scrollToFlowTodo(conversationId);
 }
 
 /** 결과에 맞는 그 줄 아래 문구다. 카드로 갔거나 다시 시켰으면 null 이다 */

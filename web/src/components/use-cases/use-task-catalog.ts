@@ -166,8 +166,16 @@ export function useTaskCatalog(): TaskCatalog {
     if (current === null) return;
     putBackCard(current);
     // 숨김이 적힌 뒤에 되돌린다. 숨기기가 실패했으면 되돌릴 것이 없다.
-    void current.request.then((ok) => {
-      if (ok) void restoreCard(current.kind, current.card.id);
+    void current.request.then(async (ok) => {
+      if (!ok || (await restoreCard(current.kind, current.card.id))) return;
+      // 되돌리지 못했으면 서버에는 숨김이 남았다. 화면도 숨긴 상태로 맞추고 안내를 다시 띄워 다시 누를 수 있게 한다.
+      const id = current.card.id;
+      if (current.kind === "resume")
+        setResume((cards) => cards?.filter((card) => card.id !== id) ?? cards);
+      else setSuggestions((cards) => cards.filter((card) => card.id !== id));
+      setHidden(current);
+      window.clearTimeout(undoTimer.current);
+      undoTimer.current = window.setTimeout(() => setHidden(null), UNDO_MS);
     });
   }, [putBackCard]);
 

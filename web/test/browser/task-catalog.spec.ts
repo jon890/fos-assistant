@@ -93,6 +93,7 @@ async function stub(
     /** 주면 이어서 하기 읽기 응답을 이 약속이 풀릴 때까지 늦춘다 */
     resumeGate = Promise.resolve() as Promise<unknown>,
     startStatus = 200,
+    restoreStatus = 204,
   } = {},
 ): Promise<Calls> {
   const calls: Calls = {
@@ -133,7 +134,12 @@ async function stub(
   await page.route("**/api/task-catalog/**/restore", (route) => {
     calls.restore.push(new URL(route.request().url()).pathname);
     calls.order.push("restore");
-    return noContent(route);
+    return restoreStatus === 204
+      ? noContent(route)
+      : route.fulfill({
+          status: restoreStatus,
+          json: { code: "INTERNAL_ERROR", message: "" },
+        });
   });
   await page.route("**/api/task-catalog/suggestions/*/start", (route) => {
     calls.start.push(new URL(route.request().url()).pathname);
@@ -456,4 +462,25 @@ test("이미 풀린 하다 만 일의 창에서는 숨기기를 누를 수 없�
     "그만둔 일이에요",
   );
   await expect(detail.getByRole("button", { name: "숨기기" })).toBeDisabled();
+});
+
+test("되돌리기 요청이 실패하면 카드를 다시 숨긴 상태로 맞추고 되돌리기를 다시 보인다", async ({
+  page,
+}) => {
+  const calls = await stub(page, { restoreStatus: 500 });
+  await page.goto("/use-cases");
+  const cards = page.getByTestId("task-suggestion");
+  await cards.first().getByRole("button").click();
+  await page.getByRole("dialog").getByRole("button", { name: "숨기기" }).click();
+  await expect(cards).toHaveText([/프린터 잉크/]);
+  await page
+    .getByTestId("task-catalog-hidden")
+    .getByRole("button", { name: "되돌리기" })
+    .click();
+  await expect.poll(() => calls.restore.length).toBe(1);
+  // 서버에 숨김이 남았으므로 화면도 숨긴 상태로 돌아가고 다시 누를 수 있다.
+  await expect(cards).toHaveText([/프린터 잉크/]);
+  await expect(
+    page.getByTestId("task-catalog-hidden").getByRole("button", { name: "되돌리기" }),
+  ).toBeVisible();
 });
