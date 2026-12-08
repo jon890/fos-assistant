@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
+import com.bifos.assistant.mcp.plan.application.McpPlanTools;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
@@ -226,14 +227,19 @@ public class McpToolCatalog {
             List.of(memoryForget.definition(), userProfileTools.readDefinition(), userProfileTools.updateDefinition(), connectorAttach.definition(), serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition()), McpBrowserTabDefinitions.all(),
             knowledgeTools.definitions(), List.of(taskKnowledge.definition()), taskKnowledgeWrites.definitions())
             .flatMap(List::stream)
-            .map(McpToolCatalog::prependEnglishLead)
+            .map(tool -> prependEnglishLead(tool, delegation.planPreview()))
             .map(McpToolCatalog::allowRuntimeContext).toList();
     }
 
 
-    /** 요지가 있으면 설명 앞에 붙인 새 정의를, 없으면 받은 정의를 그대로 돌려준다. 빠진 도구는 테스트가 잡는다. */
-    private static Map<String, Object> prependEnglishLead(Map<String, Object> tool) {
-        String lead = ENGLISH_LEADS.get(String.valueOf(tool.get("name")));
+    /**
+     * 요지가 있으면 설명 앞에 붙인 새 정의를, 없으면 받은 정의를 그대로 돌려준다. 빠진 도구는 테스트가 잡는다. 계획 카드가 켜져 있으면
+     * {@code agent_delegate_steps} 의 요지는 계획 카드를 말하는 문장으로 바꾼다. 매 실행 목록에는 이 문장만 들어가서, 맡기는 말만 있으면 비서가
+     * 스스로 할 사이트 일에서 이 도구를 읽지 않는다(docs/features/agent/plan-preview/design.md 의 「비서의 지시」).
+     */
+    private static Map<String, Object> prependEnglishLead(Map<String, Object> tool, boolean planPreview) {
+        String name = String.valueOf(tool.get("name"));
+        String lead = planPreview && McpWorkTools.DELEGATE_STEPS.equals(name) ? McpPlanTools.STEPS_LEAD : ENGLISH_LEADS.get(name);
         if (lead == null || !(tool.get("description") instanceof String description)) {
             return tool;
         }

@@ -214,6 +214,7 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 
 **도구 설명은 영어 요지 한 문장으로 시작한다.** Hermes 의 도구 검색(`tool_search`)은 영어 낱말만 색인하고 매 실행 목록에는 설명의 첫 문장만 들어가서, 한국어 설명만 있으면 이름과 인자 이름으로만 찾힌다.
 요지는 무엇을 하는지와 언제 부르는지를 80자 안에 담고, 서비스 이름과 사이트 이름은 넣지 않는다. 요지는 `McpToolCatalog` 의 `ENGLISH_LEADS` 가 갖고 목록을 만들 때 한국어 설명 앞에 붙인다.
+계획 카드가 켜져 있으면 `agent_delegate_steps` 의 요지만 계획 카드를 말하는 문장으로 바뀐다([계획 카드 설계](../../agent/plan-preview/design.md) 의 "비서의 지시").
 `McpToolCatalogTest` 가 목록의 모든 도구를 만들어 이름이 영어 낱말 둘 이상의 snake_case 인지, 이름이 겹치지 않는지, 설명이 이름의 낱말을 담은 영어 문장으로 시작하는지 본다. 플러그인 도구의 같은 규칙은 `hermes/tests/test_connectors_contract.py` 의 `tool_search_problems` 가 본다.
 
 | 도구 | 계약을 갖는 곳 |
