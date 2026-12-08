@@ -30,6 +30,9 @@ public final class MemoryProfileHoldCodec {
         root.put("revision", hold.revision());
         if (hold.unsplit()) {
             root.put("unsplit", true);
+            if (!hold.resolved().isEmpty()) {
+                root.put("resolved", hold.resolved());
+            }
             return JSON.writeValueAsString(root);
         }
         List<Map<String, Object>> segments = new ArrayList<>();
@@ -63,16 +66,16 @@ public final class MemoryProfileHoldCodec {
             throw new IllegalStateException("profile_hold has an unknown version");
         }
         int revision = root.path("revision").asInt();
+        List<String> resolved = new ArrayList<>();
+        root.path("resolved").forEach(key -> resolved.add(key.asString()));
         if (root.path("unsplit").asBoolean(false)) {
-            return MemoryProfileHold.unsplitAt(revision);
+            return new MemoryProfileHold(revision, List.of(), null, null, resolved, true);
         }
         List<Segment> segments = new ArrayList<>();
         for (JsonNode segment : root.path("segments")) {
             JsonNode field = segment.path("field");
             segments.add(new Segment(field.isString() ? field.asString() : null, segment.path("text").asString("")));
         }
-        List<String> resolved = new ArrayList<>();
-        root.path("resolved").forEach(key -> resolved.add(key.asString()));
         JsonNode summary = root.path("summary");
         return new MemoryProfileHold(revision, segments, root.path("title").asString(""),
             summary.isString() ? summary.asString() : null, resolved, false);

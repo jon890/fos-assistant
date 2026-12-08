@@ -8,6 +8,7 @@ import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.memory.application.MemoryMerges;
+import com.bifos.assistant.memory.application.MemoryRevisionWriter;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemoryTopicSimilarity;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
@@ -89,6 +90,9 @@ class MemoryProfileHoldReadsTest {
 
     @Autowired
     MemoryMerges merges;
+
+    @Autowired
+    MemoryRevisionWriter revisionWriter;
 
     @Autowired
     MemoryMaintenanceJob maintenance;
@@ -220,7 +224,7 @@ class MemoryProfileHoldReadsTest {
 
 
     @Test
-    @DisplayName("가린 글을 읽은 뒤 엔티티와 복사본을 저장해도 DB 의 제목과 본문은 원문 그대로다")
+    @DisplayName("가린 글을 읽은 뒤 엔티티와 복사본을 저장해도 DB 의 제목과 본문은 원문 그대로이고, 복사본으로 기억을 고치는 쓰기는 거절한다")
     void savingAfterReadKeepsOriginal() {
         inTransaction(() -> {
             Memory managed = repository.findById(mixed.id()).orElseThrow();
@@ -229,6 +233,8 @@ class MemoryProfileHoldReadsTest {
             assertThat(managed.content()).isEqualTo(CAT_QUOTE + CAT);
             repository.saveAndFlush(managed);
             repository.saveAndFlush(view);
+            assertThatThrownBy(() -> revisionWriter.reviseForProfile(user.id(), view, view.title(), view.content(), view.summary(),
+                view.retrieval())).isInstanceOf(IllegalStateException.class);
             return null;
         });
 

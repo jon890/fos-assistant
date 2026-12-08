@@ -221,10 +221,11 @@ class UserProfileSeedingTest {
 
 
     @Test
-    @DisplayName("다시 나누기는 앞 가림에 있던 칸만 가리고 사용자가 새로 쓴 다른 칸 구절은 나머지로 두며, 프로필 값은 바꾸지 않는다")
+    @DisplayName("다시 나누기는 앞 가림에 있던 칸만 가리고 사용자가 새로 쓴 다른 칸 구절은 나머지로 두며, 프로필 값은 바꾸지 않고 가린 칸의 memoryIds 에 기억을 더한다")
     void resplitKeepsOnlyPreviousFields() {
         done();
         Memory memory = heldMemory(List.of());
+        storeProfile(UserProfile.empty().with(UserProfileField.NAME, new Slot("지수", SlotState.PENDING, List.of(), null)));
         memoryService.update(user, memory.id(), NAME_QUOTE + " 오름회사에 다닌다. " + FOOD, MemoryRetrieval.SEARCH);
 
         SeedBatch batch = seeding.next(user.id()).orElseThrow();
@@ -237,8 +238,105 @@ class UserProfileSeedingTest {
         assertThat(hold.stale(reload(memory).revision())).isFalse();
         assertThat(hold.heldFields()).containsExactly("name");
         assertThat(hold.visibleText()).contains("오름회사에 다닌다.", FOOD).doesNotContain("지수");
-        assertThat(profiles.read(user.id()).profile().slots()).as("다시 나누기는 프로필 값을 바꾸지 않는다").isEmpty();
+        UserProfile profile = profiles.read(user.id()).profile();
+        assertThat(profile.slots()).as("다시 나누기는 프로필 값을 바꾸지 않는다").containsOnlyKeys(UserProfileField.NAME);
+        assertThat(profile.slot(UserProfileField.NAME).orElseThrow().value()).isEqualTo("지수");
+        assertThat(profile.slot(UserProfileField.NAME).orElseThrow().memoryIds()).containsExactly(memory.id());
         assertThat(seeding.next(user.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("나누지 못한(unsplit) 기억을 사용자가 고쳐 다시 나누면 확인 전이고 값이 있는 칸만 가리고 그 칸 memoryIds 에 기억을 더하며, 이어 그 칸을 확인하면 조각이 지워져 가림이 풀린다")
+    void resplitOfUnsplitHoldsPendingOnlyAndConfirmReleases() {
+        done();
+        Memory memory = memoryService.create(user, MemoryScope.USER, "호칭과 음식", NAME_QUOTE + " " + FOOD, true);
+        holds.write(memory, MemoryProfileHold.unsplitAt(memory.revision()));
+        storeProfile(UserProfile.empty()
+            .with(UserProfileField.NAME, new Slot("지수", SlotState.PENDING, List.of(), null))
+            .with(UserProfileField.WORK, Slot.confirmed(new Work("백엔드 개발자", "오름회사"))));
+        String content = NAME_QUOTE + " 오름회사에 다닌다. " + FOOD;
+        memoryService.update(user, memory.id(), content, MemoryRetrieval.SEARCH);
+
+        SeedBatch batch = seeding.next(user.id()).orElseThrow();
+        assertThat(batch.resplit()).isTrue();
+        assertThat(batch.entries().getFirst().fields()).as("확인한 칸과 빈 칸은 보지 않는다").containsExactly("name");
+        seeding.receive(batch, block(reload(memory), "{\"field\":\"name\",\"text\":\"" + NAME_QUOTE
+            + "\"},{\"field\":\"work\",\"text\":\"오름회사에 다닌다.\"}", "{}", "음식", "매운 것을 못 먹는다"));
+
+        MemoryProfileHold hold = holds.holdOf(reload(memory)).orElseThrow();
+        assertThat(hold.unsplit()).isFalse();
+        assertThat(hold.heldFields()).containsExactly("name");
+        assertThat(hold.visibleText()).contains("오름회사에 다닌다.", FOOD);
+        assertThat(profiles.read(user.id()).profile().slot(UserProfileField.NAME).orElseThrow().memoryIds()).containsExactly(memory.id());
+
+        profiles.confirm(user.id(), UserProfileField.NAME);
+
+        assertThat(holds.holdOf(reload(memory))).as("확인이 그 기억의 호칭 조각을 지워 가림이 풀린다").isEmpty();
+        assertThat(reload(memory).content()).doesNotContain("지수").contains("오름회사에 다닌다.", FOOD);
+    }
+
+
+    @Test
+    @DisplayName("다시 나누기는 이미 확인한 칸을 앞 가림에 있었어도 가리지 않고, 볼 칸이 없으면 모델 없이 가림을 지운다")
+    void resplitSkipsConfirmedField() {
+        done();
+        Memory memory = heldMemory(List.of());
+        storeProfile(UserProfile.empty().with(UserProfileField.NAME, Slot.confirmed("지수")));
+        memoryService.update(user, memory.id(), NAME_QUOTE + " " + FOOD + "!", MemoryRetrieval.SEARCH);
+
+        assertThat(seeding.next(user.id())).as("볼 칸이 없어 모델을 부르지 않는다").isEmpty();
+
+        assertThat(holds.holdOf(reload(memory))).isEmpty();
+        assertThat(reload(memory).content()).isEqualTo(NAME_QUOTE + " " + FOOD + "!");
+        assertThat(profiles.read(user.id()).profile().slot(UserProfileField.NAME).orElseThrow().state()).isEqualTo(SlotState.CONFIRMED);
+    }
+
+
+    @Test
+    @DisplayName("다시 나누기가 세 번 실패해 unsplit 으로 덮여도 낡은 동안 확인한 칸(resolved)을 이어 가서, 다시 고친 뒤 나누면 그 칸을 가리지 않고 조각을 지운다")
+    void unsplitAfterResplitKeepsResolved() {
+        done();
+        Memory memory = heldMemory(List.of("name"));
+        storeProfile(UserProfile.empty().with(UserProfileField.NAME, Slot.confirmed("지수")));
+        memoryService.update(user, memory.id(), NAME_QUOTE + " " + FOOD + "!", MemoryRetrieval.SEARCH);
+
+        for (int i = 0; i < UserProfileSeeding.TRIES_MAX; i++) {
+            SeedBatch batch = seeding.next(user.id()).orElseThrow();
+            assertThat(batch.entries().getFirst().fields()).containsExactly("name");
+            seeding.receive(batch, block(reload(memory), "{\"field\":\"name\",\"text\":\"철수라고 불러\"}", "{}"));
+        }
+        MemoryProfileHold unsplit = holds.holdOf(reload(memory)).orElseThrow();
+        assertThat(unsplit.unsplit()).isTrue();
+        assertThat(unsplit.resolved()).containsExactly("name");
+
+        memoryService.update(user, memory.id(), NAME_QUOTE + " " + FOOD + "!!", MemoryRetrieval.SEARCH);
+        SeedBatch batch = seeding.next(user.id()).orElseThrow();
+        assertThat(batch.entries().getFirst().fields()).containsExactly("name");
+        seeding.receive(batch, block(reload(memory), "{\"field\":\"name\",\"text\":\"" + NAME_QUOTE + "\"}", "{}", "음식", "매운 것"));
+
+        assertThat(holds.holdOf(reload(memory))).as("확인한 칸을 다시 가리지 않는다").isEmpty();
+        assertThat(reload(memory).content()).isEqualTo(FOOD + "!!");
+        assertThat(profiles.read(user.id()).profile().slot(UserProfileField.NAME).orElseThrow().memoryIds()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("처음 나누기에서 값이 검사를 통과하지 못한 칸의 구절을 나머지로 돌리면, 그 구절이 빠진 모델의 제목과 요약 대신 기억의 원래 제목과 요약을 가림에 적는다")
+    void releasedFieldKeepsOriginalTitle() {
+        Memory memory = memoryService.create(user, MemoryScope.USER, "호칭과 회사", NAME_QUOTE + " 오름회사에 다닌다. " + FOOD, true);
+
+        SeedBatch batch = seeding.next(user.id()).orElseThrow();
+        seeding.receive(batch, block(memory, "{\"field\":\"name\",\"text\":\"" + NAME_QUOTE + "\"},{\"field\":\"work\",\"text\":\"오름회사에 다닌다.\"}",
+            "{\"name\":\"지수\",\"work\":\"회사\"}", "음식", "매운 것을 못 먹는다"));
+
+        Memory reloaded = reload(memory);
+        MemoryProfileHold hold = holds.holdOf(reloaded).orElseThrow();
+        assertThat(hold.heldFields()).containsExactly("name");
+        assertThat(hold.visibleText()).contains("오름회사에 다닌다.");
+        assertThat(hold.title()).isEqualTo("호칭과 회사");
+        assertThat(hold.summary()).isEqualTo(reloaded.summary());
+        assertThat(profiles.read(user.id()).profile().slot(UserProfileField.WORK)).as("값이 없는 칸은 채우지 않는다").isEmpty();
     }
 
 
@@ -268,6 +366,11 @@ class UserProfileSeedingTest {
             List.of(new Segment("name", NAME_QUOTE), new Segment(null, " " + FOOD)), "음식", "매운 것을 못 먹는다");
         holds.write(memory, new MemoryProfileHold(split.revision(), split.segments(), split.title(), split.summary(), resolved, false));
         return memory;
+    }
+
+
+    private void storeProfile(UserProfile profile) {
+        profileRepository.storeText(user.id(), UserProfileCodec.encodeProfile(profile), null);
     }
 
 

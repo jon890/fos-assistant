@@ -6,7 +6,6 @@ import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryRepository;
-import com.bifos.assistant.memory.profilehold.application.MemoryHeldRelease;
 import com.bifos.assistant.memory.profilehold.application.MemoryProfileHolds;
 import com.bifos.assistant.memory.profilehold.domain.MemoryProfileHold;
 import com.bifos.assistant.memory.profilehold.domain.MemoryProfileHold.Segment;
@@ -49,7 +48,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 처음 나누기와 다시 나누기의 대상 고르기, 결과 검사, 적기다. 규칙은 {@code docs/features/memory/user-profile/design.md} 의 「처음 나누기(PR2)」 0~6단계,
- * 「다시 나누기」, 「실패와 일관성」 이 갖는다. 모델 실행은 {@code proactive} 의 실행기가 연다.
+ * 「다시 나누기」, 「실패와 일관성」 이 갖는다. 다시 나누기의 묶음과 적기는 {@link UserProfileResplit} 이 맡는다. 모델 실행은 {@code proactive} 의 실행기가 연다.
  *
  * <p>쓰는 일은 모두 사용자 행을 잠근 뒤 기억 줄을 번호 순으로 잠그고, 잠근 뒤에 가림과 revision 을 다시 읽는다. 잠그기 전에 읽은 가림으로 쓰지 않는다. 적기는 한
  * 트랜잭션이라 중간에 실패하면 그 묶음은 남지 않고 {@code cursor} 도 그대로다. 보관했거나 받아들이지 않은 기억은 가리지 않고 다시 나누기 대상도 아니다.
@@ -68,13 +67,13 @@ public class UserProfileSeeding {
     /** 가림의 제목 상한이다. 기억 제목의 상한과 같다. */
     static final int TITLE_MAX = 200;
 
-    private static final List<String> ALL_FIELDS = Arrays.stream(UserProfileField.values()).map(UserProfileField::key).toList();
+    static final List<String> ALL_FIELDS = Arrays.stream(UserProfileField.values()).map(UserProfileField::key).toList();
 
     private final UserProfileService profiles;
     private final UserProfileRepository repository;
     private final MemoryRepository memories;
     private final MemoryProfileHolds holds;
-    private final MemoryHeldRelease heldRelease;
+    private final UserProfileResplit resplits;
     private final AppUserRepository users;
     private final Clock clock;
     private final ServiceTimeProperties serviceTime;
@@ -111,7 +110,7 @@ public class UserProfileSeeding {
         profiles.lock(userId);
         UserProfileProgress progress = progressOf(userId);
         if (progress.active()) {
-            return resplitBatch(userId, progress.seed());
+            return resplits.batch(userId, progress.seed());
         }
         Optional<AppUser> user = users.findById(userId);
         if (user.isEmpty()) {
@@ -129,7 +128,7 @@ public class UserProfileSeeding {
             seed = seed == null ? started : new Seed(seed.state(), seed.attempts(), seed.cursor(), started.startedAt(), seed.retry(), null);
             store(userId, progress.withSeed(seed));
         }
-        Optional<SeedBatch> resplit = resplitBatch(userId, seed);
+        Optional<SeedBatch> resplit = resplits.batch(userId, seed);
         if (resplit.isPresent()) {
             return resplit;
         }
@@ -215,12 +214,12 @@ public class UserProfileSeeding {
             }
             List<Segment> segments = duplicated.contains(entry.memoryId()) ? null : checked(entry, memory, item, batch.resplit());
             if (segments == null) {
-                failed(memory, tries);
+                failed(memory, tries, current);
                 continue;
             }
             tries.remove(entry.memoryId());
             if (batch.resplit()) {
-                resplit(userId, memory, current.get(), segments, item);
+                resplits.apply(userId, memory, current.get(), segments, item);
             } else {
                 accepted.put(memory, new Split(segments, item));
             }
@@ -244,35 +243,6 @@ public class UserProfileSeeding {
             .filter(memory -> usable(memory, userId))
             .filter(memory -> MemoryTopics.personal(memory) || memory.retrieval() == MemoryRetrieval.ALWAYS)
             .toList();
-    }
-
-
-    /** 다시 나눌 기억의 묶음이다. 가림이 낡았거나 풀지 못한 기억이다. 풀지 못한 가림과 {@code unsplit} 은 앞 칸을 몰라 다섯 칸을 모두 본다. */
-    private Optional<SeedBatch> resplitBatch(Long userId, Seed seed) {
-        List<Memory> held = memories.findAllById(holds.heldIdsOf(userId)).stream()
-            .filter(memory -> usable(memory, userId))
-            .sorted(Comparator.comparing(Memory::id))
-            .toList();
-        Map<Long, MemoryProfileHold> found = holds.holdsOf(held);
-        List<SeedBatch.Entry> entries = new ArrayList<>();
-        int chars = 0;
-        for (Memory memory : held) {
-            MemoryProfileHold hold = found.get(memory.id());
-            if (hold == null || !MemoryProfileHolds.unreadable(hold) && !hold.stale(memory.revision())) {
-                continue;
-            }
-            List<String> fields = MemoryProfileHolds.unreadable(hold) || hold.unsplit() ? ALL_FIELDS : List.copyOf(hold.heldFields());
-            SeedBatch.Entry entry = entryOf(memory, fields);
-            chars += size(entry);
-            if (!entries.isEmpty() && (entries.size() >= BATCH_MAX || chars > BATCH_CHARS)) {
-                break;
-            }
-            entries.add(entry);
-        }
-        if (entries.isEmpty()) {
-            return Optional.empty();
-        }
-        return Optional.of(new SeedBatch(userId, true, entries, seed == null ? null : seed.cursor(), seed == null ? null : seed.recheckCursor()));
     }
 
 
@@ -330,36 +300,20 @@ public class UserProfileSeeding {
     }
 
 
-    /** 검사를 통과하지 못한 기억의 시도 수를 올린다. 상한에 닿으면 {@code unsplit} 가림을 적고 다시 보지 않는다. */
-    private void failed(Memory memory, Map<Long, Integer> tries) {
+    /**
+     * 검사를 통과하지 못한 기억의 시도 수를 올린다. 상한에 닿으면 {@code unsplit} 가림을 적고 다시 보지 않는다. 다시 나누던 가림의 {@code resolved} 는 이어 가서
+     * 사용자가 고쳐 다시 나눌 때 적용한다.
+     */
+    private void failed(Memory memory, Map<Long, Integer> tries, Optional<MemoryProfileHold> before) {
         int next = tries.getOrDefault(memory.id(), 0) + 1;
         if (next < TRIES_MAX) {
             tries.put(memory.id(), next);
             return;
         }
         tries.remove(memory.id());
-        holds.write(memory, MemoryProfileHold.unsplitAt(memory.revision()));
+        List<String> resolved = before.map(UserProfileResplit::resolvedOf).orElse(List.of());
+        holds.write(memory, new MemoryProfileHold(memory.revision(), List.of(), null, null, resolved, true));
         log.info("기억을 나누지 못해 실행에서 뺀다 memoryId={}", memory.id());
-    }
-
-
-    /**
-     * 다시 나눈 가림을 적는다. 프로필 값은 바꾸지 않는다. 가린 칸이 없으면 가림을 지운다. 앞 가림의 {@code resolved} 칸은 칸 조각 지우기와 같은 규칙으로 바로
-     * 지운다.
-     */
-    private void resplit(Long userId, Memory memory, MemoryProfileHold before, List<Segment> segments, Item item) {
-        if (segments.stream().noneMatch(segment -> segment.field() != null)) {
-            holds.clear(memory);
-            return;
-        }
-        MemoryProfileHold next = MemoryProfileHold.split(memory.revision(), segments, item.title(), item.summary());
-        holds.write(memory, next);
-        List<String> resolved = MemoryProfileHolds.unreadable(before) ? List.of() : before.resolved();
-        for (String field : resolved) {
-            if (next.heldFields().contains(field)) {
-                heldRelease.release(userId, List.of(memory.id()), field);
-            }
-        }
     }
 
 
@@ -407,7 +361,7 @@ public class UserProfileSeeding {
         accepted.forEach((memory, split) -> {
             List<Segment> kept = UserProfileSeedBlock.merged(segments.get(memory.id()));
             if (kept.stream().anyMatch(segment -> segment.field() != null)) {
-                holds.write(memory, MemoryProfileHold.split(memory.revision(), kept, split.item().title(), split.item().summary()));
+                holds.write(memory, heldSplit(memory, kept, split.item()));
             }
         });
         profiles.store(userId, profile);
@@ -427,30 +381,43 @@ public class UserProfileSeeding {
     }
 
 
+    /**
+     * 가림이다. 모델이 쓴 제목과 요약은 구절을 낸 칸을 모두 뺀 글이다. 그 가운데 가리지 않고 나머지로 돌린 칸이 있으면 그 구절이 실행에 남으므로, 그 구절이 빠진
+     * 제목과 요약 대신 기억의 원래 제목과 요약을 쓴다.
+     */
+    static MemoryProfileHold heldSplit(Memory memory, List<Segment> kept, Item item) {
+        Set<String> heldNow = kept.stream().map(Segment::field).filter(field -> field != null).collect(Collectors.toSet());
+        boolean released = item.quotes().stream().anyMatch(quote -> !heldNow.contains(quote.field()));
+        return released
+            ? MemoryProfileHold.split(memory.revision(), kept, memory.title(), memory.summary())
+            : MemoryProfileHold.split(memory.revision(), kept, item.title(), item.summary());
+    }
+
+
     private static List<Segment> released(List<Segment> segments, String field) {
         return segments.stream().map(segment -> field.equals(segment.field()) ? new Segment(null, segment.text()) : segment).toList();
     }
 
 
     /** 가림이 낡았거나 풀지 못해 다시 나눌 기억인가. */
-    private static boolean needsResplit(Optional<MemoryProfileHold> hold, Memory memory) {
+    static boolean needsResplit(Optional<MemoryProfileHold> hold, Memory memory) {
         return hold.isPresent() && (MemoryProfileHolds.unreadable(hold.get()) || hold.get().stale(memory.revision()));
     }
 
 
     /** 가릴 수 있는 기억인가. 그 사용자의 받아들인 USER 범위 기억이고 대체되지 않았고 보관하지 않았으며 풀린다. */
-    private static boolean usable(Memory memory, Long userId) {
+    static boolean usable(Memory memory, Long userId) {
         return memory.scope() == MemoryScope.USER && userId.equals(memory.ownerUserId()) && memory.status() == MemoryStatus.ACCEPTED
             && memory.supersededByMemoryId() == null && memory.retrieval() != MemoryRetrieval.ARCHIVE && memory.readable();
     }
 
 
-    private static SeedBatch.Entry entryOf(Memory memory, List<String> fields) {
+    static SeedBatch.Entry entryOf(Memory memory, List<String> fields) {
         return new SeedBatch.Entry(memory.id(), memory.revision(), memory.title(), memory.summary(), memory.content(), fields);
     }
 
 
-    private static int size(SeedBatch.Entry entry) {
+    static int size(SeedBatch.Entry entry) {
         return entry.title().length() + entry.summary().length() + entry.content().length();
     }
 

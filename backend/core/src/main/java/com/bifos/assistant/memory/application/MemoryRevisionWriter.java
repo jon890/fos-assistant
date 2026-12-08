@@ -193,9 +193,15 @@ public class MemoryRevisionWriter {
 
     /**
      * 지금 값을 revision 으로 남긴다. 지금 줄이 데이터 key 의 암호문이면 같은 AAD 라 그대로 옮긴다. 아직 이관하지 않은 줄이면 revision 은
-     * 주인 데이터 key 로 암호화해 남긴다.
+     * 주인 데이터 key 로 암호화해 남긴다. 실행에 보낸 가린 글의 복사본({@link Memory#maskedView})은 받지 않는다. 고치기, 지우기, 보관이 모두 여기를 지나므로 가린
+     * 글이 revision 이나 원문 자리에 쓰이지 않는다.
+     *
+     * @throws IllegalStateException 가린 글의 복사본일 때
      */
     private MemoryRevision saveRevision(Memory memory, MemoryChangeType changeType, Long changedBy, String reason, Instant at) {
+        if (memory.heldView()) {
+            throw new IllegalStateException("a masked memory view cannot be written");
+        }
         MemoryRevision revision = MemoryRevision.of(memory, changeType, changedBy, reason, at);
         if (memory.dataKeyId() == null && memory.readable()) {
             texts.seal(revision.stored(), memory.title(), memory.content(), memory.storedSummary() == null ? null : memory.summary())

@@ -110,26 +110,58 @@ public final class UserProfileSeedBlock {
 
     /**
      * 구절을 본문에서 앞에서부터 찾아 조각으로 자른다. 구절마다 앞 구절 뒤에서 처음 나오는 자리를 쓰므로 구간은 겹치지 않는다. 찾지 못한 구절이 있으면 null 이다.
-     * 조각을 차례대로 이으면 본문이다.
+     * 블록을 읽을 때 서식 문자(ZWJ 같은 {@code \p{Cf}})를 지우고 모델도 그 문자를 빼고 옮길 수 있어, 그대로 찾지 못하면 서식 문자를 빼고 비교해 찾는다. 조각의 글은
+     * 늘 본문에서 자르므로 조각을 차례대로 이으면 본문이다.
      */
     public static List<Segment> cut(String content, List<Quote> quotes) {
         List<Segment> segments = new ArrayList<>();
         int at = 0;
         for (Quote quote : quotes) {
-            int found = quote.text().isEmpty() ? -1 : content.indexOf(quote.text(), at);
-            if (found < 0) {
+            int[] found = find(content, quote.text(), at);
+            if (found == null) {
                 return null;
             }
-            if (found > at) {
-                segments.add(new Segment(null, content.substring(at, found)));
+            if (found[0] > at) {
+                segments.add(new Segment(null, content.substring(at, found[0])));
             }
-            segments.add(new Segment(quote.field(), quote.text()));
-            at = found + quote.text().length();
+            segments.add(new Segment(quote.field(), content.substring(found[0], found[1])));
+            at = found[1];
         }
         if (at < content.length()) {
             segments.add(new Segment(null, content.substring(at)));
         }
         return segments;
+    }
+
+
+    /** 본문의 {@code from} 뒤에서 구절이 처음 나오는 [시작, 끝) 이다. 그대로 없으면 서식 문자를 빼고 찾는다. 서식 문자뿐인 구절이거나 없으면 null 이다. */
+    private static int[] find(String content, String quote, int from) {
+        String target = FORMAT_CHARS.matcher(quote).replaceAll("");
+        if (target.isEmpty()) {
+            return null;
+        }
+        int exact = content.indexOf(quote, from);
+        if (exact >= 0) {
+            return new int[] {exact, exact + quote.length()};
+        }
+        StringBuilder bare = new StringBuilder();
+        List<Integer> origin = new ArrayList<>();
+        for (int i = from; i < content.length();) {
+            int point = content.codePointAt(i);
+            int width = Character.charCount(point);
+            if (Character.getType(point) != Character.FORMAT) {
+                for (int k = 0; k < width; k++) {
+                    bare.append(content.charAt(i + k));
+                    origin.add(i + k);
+                }
+            }
+            i += width;
+        }
+        int start = bare.indexOf(target);
+        if (start < 0) {
+            return null;
+        }
+        return new int[] {origin.get(start), origin.get(start + target.length() - 1) + 1};
     }
 
 
