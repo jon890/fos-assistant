@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration.plan.application;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.orchestration.application.ChildExecutionRunner;
 import com.bifos.assistant.orchestration.application.Subtasks;
@@ -55,6 +56,7 @@ public class WorkPlanDrafts {
     private final ChildExecutionRunner children;
     private final AgentService agents;
     private final WorkPlans plans;
+    private final SentTextAttachments sentTexts;
 
 
     /**
@@ -94,20 +96,29 @@ public class WorkPlanDrafts {
         } catch (ApiException ex) {
             return refusedAgent(ex);
         }
-        String json = plans.write(plan);
+        WorkPlan requested = draft.withUserMessage() ? plan.withOriginalMessage() : plan;
         return draft.workId() == null
-            ? create(user, origin, createKey, news, draft.title(), json)
-            : edit(user, origin, createKey, draft.workId(), news, draft.title(), json);
+            ? create(user, origin, createKey, news, draft.title(), requested)
+            : edit(user, origin, createKey, draft.workId(), news, draft.title(), requested);
     }
 
 
-    private WorkCreated create(CurrentUser user, AgentExecution origin, String createKey, List<NewSubtask> news, String title, String json) {
+    private WorkCreated create(CurrentUser user, AgentExecution origin, String createKey, List<NewSubtask> news, String title, WorkPlan plan) {
         WorkStepOrder.requireOrdered(news);
         try {
-            Long workId = store.locked(user.id(), now -> subtasks.findByCreateKey(createKey + ":0").map(DelegatedSubtask::workId)
-                .orElseGet(() -> store.insertRows(null, 0, user.id(), origin.conversationId(), origin.id(), null, createKey, news, title, now, json)
-                    .getFirst().id()));
-            return WorkCreated.saved(workId, idsBySeq(workId));
+            return store.locked(user.id(), now -> {
+                Optional<DelegatedSubtask> existing = subtasks.findByCreateKey(createKey + ":0");
+                if (existing.isPresent()) {
+                    Long workId = existing.get().workId();
+                    return WorkCreated.saved(workId, idsBySeq(workId));
+                }
+                Optional<WorkCreated> refusal = originalProblem(user, origin.conversationId(), origin.id(), news, plan);
+                if (refusal.isPresent()) {
+                    return refusal.get();
+                }
+                var rows = store.insertRows(null, 0, user.id(), origin.conversationId(), origin.id(), null, createKey, news, title, now, plans.write(plan));
+                return WorkCreated.saved(rows.getFirst().id(), rows.stream().map(DelegatedSubtask::id).toList());
+            });
         } catch (DataIntegrityViolationException ex) {
             log.info("같은 요청의 계획이 먼저 저장됐다 userId={}", user.id());
             return subtasks.findByCreateKey(createKey + ":0")
@@ -122,7 +133,7 @@ public class WorkPlanDrafts {
      * 그대로다. 일괄 update 를 먼저 하고 남는 줄을 다시 읽어 고친 뒤 한 번만 감싼다. 조건부 update 가 영속성 문맥을 비우기 때문이다.
      */
     private WorkCreated edit(
-        CurrentUser user, AgentExecution origin, String createKey, Long workId, List<NewSubtask> news, String title, String json) {
+        CurrentUser user, AgentExecution origin, String createKey, Long workId, List<NewSubtask> news, String title, WorkPlan plan) {
         String editKey = createKey + ":0";
         return store.locked(user.id(), now -> {
             List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
@@ -138,6 +149,13 @@ public class WorkPlanDrafts {
             if (closed.isPresent()) {
                 return WorkCreated.refused(Refusal.PLAN_CLOSED, closed.get());
             }
+            boolean keepOriginal = plans.read(rows.getFirst()).map(WorkPlan::withUserMessage).orElse(false);
+            WorkPlan updated = keepOriginal ? plan.withOriginalMessage() : plan;
+            Optional<WorkCreated> refusal = originalProblem(user, origin.conversationId(), rows.getFirst().originExecutionId(), news, updated);
+            if (refusal.isPresent()) {
+                return refusal.get();
+            }
+            String json = plans.write(updated);
             String workTitle = title != null ? title : texts.title(rows.getFirst());
             int keep = Math.min(rows.size(), news.size());
             List<Long> excess = rows.subList(keep, rows.size()).stream().map(DelegatedSubtask::id).toList();
@@ -195,6 +213,16 @@ public class WorkPlanDrafts {
             news.add(new NewSubtask(step.name().strip(), agent.id(), step.task(), step.afterKeys().stream().map(position::get).toList()));
         }
         return news;
+    }
+
+
+    private Optional<WorkCreated> originalProblem(CurrentUser user, Long conversationId, Long originId, List<NewSubtask> steps, WorkPlan plan) {
+        if (!plan.withUserMessage()) {
+            return Optional.empty();
+        }
+        List<Agent> targets = steps.stream().map(NewSubtask::agentId).distinct().map(agents::requireById).toList();
+        return sentTexts.planProblem(user.id(), conversationId, originId, targets)
+            .map(problem -> WorkCreated.refused(Refusal.ORIGINAL_UNAVAILABLE, problem.message() + " " + problem.next() + "."));
     }
 
 

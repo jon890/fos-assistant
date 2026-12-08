@@ -108,7 +108,7 @@ class MemoryTopicListTest {
 
     private Long remember(String title, String content, String summary) {
         return captureService.remember(DAD, ACCESS, new MemoryRememberRequest(
-            title, content, summary, null, null, EXECUTIONS.incrementAndGet(), 77L, false, false, List.of(), List.of())).memoryId();
+            title, content, summary, null, null, EXECUTIONS.incrementAndGet(), 77L, false, List.of(), List.of())).memoryId();
     }
 
 
@@ -145,7 +145,7 @@ class MemoryTopicListTest {
     void revisionsHideErasedValues() {
         Long fact = remember("음식", "매운 음식과 새우를 못 먹는다", "매운 것, 새우 못 먹음");
         captureService.remember(DAD, ACCESS, new MemoryRememberRequest("음식", "매운 음식과 새우와 땅콩을 못 먹는다", null, null, fact,
-            EXECUTIONS.incrementAndGet(), 77L, false, false, List.of(), List.of()));
+            EXECUTIONS.incrementAndGet(), 77L, false, List.of(), List.of()));
         assertThat(controller.revisions(fact)).singleElement()
             .satisfies(revision -> assertThat(revision.content()).isEqualTo("매운 음식과 새우를 못 먹는다"));
 
@@ -167,7 +167,7 @@ class MemoryTopicListTest {
     void revisionsOfOthersAreEmpty() {
         Long fact = remember("음식", "매운 음식을 못 먹는다", null);
         captureService.remember(DAD, ACCESS, new MemoryRememberRequest("음식", "매운 음식과 땅콩을 못 먹는다", null, null, fact,
-            EXECUTIONS.incrementAndGet(), 77L, false, false, List.of(), List.of()));
+            EXECUTIONS.incrementAndGet(), 77L, false, List.of(), List.of()));
         when(currentUser.require()).thenReturn(KID);
 
         assertThat(controller.revisions(fact)).isEmpty();

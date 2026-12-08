@@ -212,7 +212,7 @@ class MemoryEncryptionTest {
     void reviseAndDeleteKeepCiphertextOnly() {
         Memory memory = memories.create(ADMIN, MemoryScope.USER, TITLE, FIRST, false);
 
-        memories.update(ADMIN, memory.id(), SECOND, false, null);
+        memories.update(ADMIN, memory.id(), SECOND, false);
         assertSealed(memoryRow(memory.id()), TITLE, FIRST, SECOND);
         assertThat(reread(memory.id()).content()).isEqualTo(SECOND);
 
@@ -270,7 +270,7 @@ class MemoryEncryptionTest {
         assertThat(memories.alwaysInjectedFor(ADMIN, MemoryAccess.of(Set.of("core"))))
             .extracting(Memory::id)
             .containsExactly(readable.id());
-        assertCode(() -> memories.update(ADMIN, broken.id(), "덮어쓰기", false, null), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
+        assertCode(() -> memories.update(ADMIN, broken.id(), "덮어쓰기", false), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
         assertCode(() -> memories.contentOf(reread(broken.id())), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
         memories.delete(ADMIN, broken.id());
         assertThat(repository.findById(broken.id())).isEmpty();
@@ -315,7 +315,7 @@ class MemoryEncryptionTest {
 
         assertCode(() -> memories.create(locked, MemoryScope.USER, TITLE, FIRST, false), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
         assertCode(() -> memories.proposeUser(locked, TITLE, FIRST, 1L), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
-        assertCode(() -> memories.update(locked, plain, SECOND, false, null), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
+        assertCode(() -> memories.update(locked, plain, SECOND, false), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
         assertThat(captures.remember(locked, CORE, remember(TITLE, FIRST)).outcome())
             .isEqualTo(MemoryRememberOutcome.ENCRYPTION_UNAVAILABLE);
 
@@ -349,7 +349,7 @@ class MemoryEncryptionTest {
             assertThat(view.content()).isEqualTo(FIRST);
             assertThat(view.unreadable()).isFalse();
         });
-        memories.update(ADMIN, former, SECOND, false, null);
+        memories.update(ADMIN, former, SECOND, false);
         assertThat(reread(former).content()).isEqualTo(SECOND);
         assertThat(memories.indexedFor(ADMIN, CORE)).extracting(Memory::id).containsExactly(former);
         assertThat(memories.bodyFor(ADMIN, CORE, former).content()).isEqualTo(SECOND);
@@ -477,7 +477,7 @@ class MemoryEncryptionTest {
         assertThat(sealedSummary).startsWith("v1.").doesNotContain(SUMMARY);
         assertThat(reread(saved.id()).summary()).isEqualTo(SUMMARY);
 
-        memories.update(ADMIN, saved.id(), SECOND, false, null);
+        memories.update(ADMIN, saved.id(), SECOND, false);
 
         String revisionSummary = jdbc.queryForObject(
             "SELECT summary FROM memory_revision WHERE memory_id = ?", String.class, saved.id());
@@ -544,7 +544,7 @@ class MemoryEncryptionTest {
     private static MemoryRememberRequest remember(String title, String content) {
         // 실행마다 남기는 수에 상한이 있어 호출마다 다른 실행 번호를 쓴다
         return new MemoryRememberRequest(
-            title, content, null, null, null, EXECUTIONS.incrementAndGet(), null, false, false, List.of(), List.of());
+            title, content, null, null, null, EXECUTIONS.incrementAndGet(), null, false, List.of(), List.of());
     }
 
 

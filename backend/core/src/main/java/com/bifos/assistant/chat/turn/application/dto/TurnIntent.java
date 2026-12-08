@@ -101,7 +101,8 @@ public sealed interface TurnIntent {
      * @param questionText 새 사용자 메시지로 남길 글. null 이면 Hermes 에 보내는 글 그대로다. 빈 글이면 새 메시지를 만들지 않는다
      * @param parts {@code questionText} 의 글마다 경계. 새 사용자 메시지에 적는다. 대기 줄에서 연 turn 이 아니면 null 이다
      */
-    record Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Long savedQuestionId, String cardInstruction)
+    record Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Long savedQuestionId, String cardInstruction,
+        String planChoices)
         implements
             TurnIntent {
         public Fresh {
@@ -110,8 +111,19 @@ public sealed interface TurnIntent {
         }
 
 
+        public Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Long savedQuestionId,
+            String cardInstruction) {
+            this(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, "");
+        }
+
+
+        public Fresh withPlanChoices(String section) {
+            return new Fresh(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, section);
+        }
+
+
         public Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts) {
-            this(pendingIds, carriedMessageIds, questionText, parts, null, null);
+            this(pendingIds, carriedMessageIds, questionText, parts, null, null, "");
         }
 
 

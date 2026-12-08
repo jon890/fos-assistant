@@ -8,6 +8,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.purge.application.ConversationPurger;
 import com.bifos.assistant.chat.room.application.RoomConversations;
+import com.bifos.assistant.feedback.application.MaintenanceEventLog;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
@@ -20,6 +21,7 @@ import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
+import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
@@ -29,6 +31,7 @@ import com.bifos.assistant.memory.MemorySupersedeRows;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.proactive.organize.application.MemoryMaintenanceSchedule;
 import com.bifos.assistant.proactive.organize.application.MemoryOrganizeRunner;
 import com.bifos.assistant.proactive.organize.config.MemoryOrganizeProperties;
 import com.bifos.assistant.runtime.domain.TokenUsage;
@@ -97,6 +100,12 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
     @Autowired
     ConversationPurger purger;
 
+    @Autowired
+    MaintenanceEventLog maintenanceEvents;
+
+    @Autowired
+    MemoryMaintenanceSchedule maintenanceSchedule;
+
     private CurrentUser user;
 
 
@@ -114,6 +123,7 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
     @AfterEach
     void cleanOrganize() {
         jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", user.id());
+        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", user.id());
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", user.id());
         jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", user.id());
     }
@@ -128,6 +138,23 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
         tick();
 
         assertThat(organizeChecks()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("하루 정리 스위치가 꺼져 있으면 정비 작업은 규칙에 걸린 문서도 보관하지 않고, 켜면 보관한다. 꺼진 채 보관하면 알림 줄이 없어서다")
+    void maintenanceFollowsOrganizeSwitch() {
+        Memory older = fact("겹친 메모", "토요일마다 수영 레슨");
+        Memory newer = fact("겹친 메모", "토요일마다 수영 레슨");
+        OverridableLiveProperties.during(properties, new MemoryOrganizeProperties(false));
+
+        assertThat(maintenanceSchedule.runFor(List.of(user.id()))).isFalse();
+        assertThat(memories.findById(newer.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+
+        OverridableLiveProperties.during(properties, new MemoryOrganizeProperties(true));
+        assertThat(maintenanceSchedule.runFor(List.of(user.id()))).isTrue();
+        assertThat(memories.findById(newer.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+        assertThat(memories.findById(older.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
     }
 
 
@@ -199,7 +226,7 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("풀지 못해 모델에 주지 못한 제안은 성공한 정리 뒤에도 지우지 않고, 그 제안만 남았으면 다음 날 정리를 열 까닭이 되지 않는다")
+    @DisplayName("풀지 못해 모델에 주지 못한 제안은 성공한 정리 뒤에도 지우지 않고, 쓰는 중인 문서 없이 그 제안만 남았으면 다음 날 정리를 열 까닭이 되지 않는다")
     void keepsUnreadableProposal() throws Exception {
         Memory sealed = fact("고양이", "고양이 둘을 키운다");
         Memory readable = leftoverProposal("이사 날짜", "이사는 1월 15일");
@@ -215,6 +242,7 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
         assertThat(memories.findById(unreadable.id())).isPresent();
         assertThat(organizeChecks()).extracting(ProactiveCheck::status).containsExactly(CheckStatus.SUCCEEDED);
         assertThat(organizing.hasProposals(user.id(), "core")).as("풀지 못한 제안만 남으면 정리할 제안이 없다").isFalse();
+        archive(sealed);
         clock.set(clock.instant().plus(Duration.ofDays(1)));
         tick();
         assertThat(organizeChecks()).hasSize(1);
@@ -278,9 +306,9 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("새 기준에 맞아 바뀐 것이 없으면 알림 줄이 없고, 다음 날도 바뀐 문서가 없으면 다시 열지 않는다")
+    @DisplayName("새 기준에 맞아 바뀐 것이 없으면 알림 줄이 없다. 쓰는 중인 문서가 있으면 바뀐 것이 없어도 다음 날 다시 열어 지난 마감을 보고, 쓰는 중인 문서가 없으면 열지 않는다")
     void nothingChangedNoNotice() throws Exception {
-        fact("고양이", "고양이 둘을 키운다");
+        Memory fact = fact("고양이", "고양이 둘을 키운다");
         answerWith("바꿀 것이 없다");
 
         tick();
@@ -290,7 +318,45 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
         assertThat(roomLines()).isEmpty();
         clock.set(clock.instant().plus(Duration.ofDays(1)));
         tick();
-        assertThat(organizeChecks()).hasSize(1);
+        assertThat(organizeChecks()).as("날짜만 지나도 끝난 일과 지난 마감을 보려고 다시 연다").hasSize(2);
+
+        archive(fact);
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        tick();
+        tick();
+        assertThat(organizeChecks()).as("쓰는 중인 문서가 없는 collection 은 열지 않는다").hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("정비 작업이 규칙으로 보관만 하고 하루 정리를 열 것이 없는 사용자도 그날 「기억 n개를 보관했어요」 알림 줄 하나를 받는다")
+    void ruleArchiveAloneNotifies() throws Exception {
+        maintenanceEvents.applied(user.id(), 990_501L, "ARCHIVE", 1, null, clock.instant());
+        maintenanceEvents.applied(user.id(), 990_502L, "DEDUP", 1, null, clock.instant());
+
+        tick();
+        tick();
+
+        assertThat(organizeChecks()).isEmpty();
+        assertThat(roomLines()).containsExactly("기억 2개를 보관했어요 [정리한 기억 보기](/memory)");
+    }
+
+
+    @Test
+    @DisplayName("그날 알림 줄은 하루 정리 모델의 보관과 정비 작업의 규칙 보관을 더한 수를 알린다")
+    void noticeCountsModelAndRuleArchives() throws Exception {
+        fact("고양이", "고양이 둘을 키운다");
+        answerWith("1개를 보관했다");
+        tick();
+        ProactiveCheck check = onlyOrganizeCheck();
+        Memory archived = fact("끝난 이사", "이사는 지난달에 끝났다");
+        archive(archived);
+        captures.save(MemoryCapture.of(archived.id(), user.id(), null, check.rootExecutionId(), MemoryCaptureKind.ARCHIVED, 1, null, false));
+        maintenanceEvents.applied(user.id(), 990_503L, "ARCHIVE", 1, null, clock.instant());
+
+        tick();
+
+        assertThat(roomLines()).containsExactly("기억 2개를 보관했어요 [정리한 기억 보기](/memory)");
     }
 
 
@@ -337,6 +403,12 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
 
     private AppUser appUser() {
         return users.findById(user.id()).orElseThrow();
+    }
+
+
+    /** 꺼내는 방식만 보관으로 바꾼다. 쓰는 중인 문서에서 빠진다. */
+    private void archive(Memory memory) {
+        jdbc.update("UPDATE memory SET retrieval = 'ARCHIVE' WHERE id = ?", memory.id());
     }
 
 

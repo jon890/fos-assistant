@@ -84,11 +84,11 @@ PR1 을 운영에 배포한 뒤 코디네이터가 확인하고 결과만 남긴
 
 ## 도메인 규칙 변경
 
-도메인 규칙 변경 없음: 여러 기능이 참조하는 RULE ID 문서를 바꾸지 않는다. 역할에 따라 응답에서 빼는 값의 표([`chat.md`](../../chat/chat/README.md) 의 「역할에 따라 응답에서 빼는 값」)는 기능 문서의 계약이라 구현 PR 에서 함께 고친다.
+도메인 규칙 변경 없음: 여러 기능이 참조하는 RULE ID 문서를 바꾸지 않는다. 역할에 따라 응답에서 빼는 값의 표([`chat.md`](../../chat/chat/flow.md) 의 "역할에 따라 응답에서 빼는 값")는 기능 문서의 계약이라 구현 PR 에서 함께 고친다.
 
 ## 결정 기록 연결
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | DECISION3 | domain-policy | 새 ADR [ADR-20261119 / tier-model-names](../../../adr/ADR-20261119-tier-model-names.md) 가 [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 의 슬라이더 모양을 대체한다. 단계의 이름과 차례는 그대로다 | [`model-usage/flow.md`](flow.md) 의 "요구" 와 "모델을 고를 때" |
-| DECISION4, DECISION5 | domain-policy | 같은 ADR 이 [ADR-063](../../../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md) 에서 단계 목록의 모델과 강도를 빼던 부분을 대체한다 | [`chat.md`](../../chat/chat/README.md) 의 「역할에 따라 응답에서 빼는 값」 |
+| DECISION4, DECISION5 | domain-policy | 같은 ADR 이 [ADR-063](../../../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md) 에서 단계 목록의 모델과 강도를 빼던 부분을 대체한다 | [`chat.md`](../../chat/chat/flow.md) 의 "역할에 따라 응답에서 빼는 값" |

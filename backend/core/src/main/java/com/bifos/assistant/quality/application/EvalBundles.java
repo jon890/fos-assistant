@@ -118,7 +118,7 @@ public class EvalBundles {
         UnaryOperator<List<String>> list = items -> items.stream().map(text).toList();
         List<EvalTurn> turns = question.turns().stream()
             .map(turn -> new EvalTurn(text.apply(turn.text()), turn.attachment(), turn.card(), turn.newConversation(), turn.replyTo(),
-                turn.delegatedAsk(), turn.scheduled(), turn.afterAnswer()))
+                turn.delegatedAsk(), turn.scheduled(), turn.afterAnswer(), turn.plan()))
             .toList();
         EvalExpect expect = question.expect();
         EvalExpect filled = new EvalExpect(list.apply(expect.links()), list.apply(expect.linkPrefixes()), list.apply(expect.noLinkPrefixes()),
@@ -251,6 +251,9 @@ public class EvalBundles {
                 }
             }
             EvalExpect expect = question.expect();
+            if (!expect.instructionIncludes().isEmpty() && !expect.linkPrefixes().contains("/tasks/")) {
+                throw invalid(name, "question " + question.id() + " uses instructionIncludes without /tasks/ in linkPrefixes");
+            }
             List<List<String>> lists = List.of(expect.links(), expect.linkPrefixes(), expect.noLinkPrefixes(), expect.tools(),
                 expect.includes(), expect.absent(), expect.instructionIncludes(), expect.noTools(), expect.includesAll(), expect.toolsSucceeded(), expect.sectionsRead());
             if (expect.check() != null && (!bundle.pass().answerQuality() || !AnswerQualityJudge.CHECKS.contains(expect.check()))) {

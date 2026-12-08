@@ -29,9 +29,8 @@ public final class MemoryDtos {
         Boolean alwaysInject) {
     }
 
-    /** {@code archivable} 은 자동 보관 허락 표시다. 없으면 지금 값을 그대로 둔다. */
     public record UpdateMemoryRequest(
-        @NotBlank String content, @NotNull Boolean alwaysInject, Boolean archivable) {
+        @NotBlank String content, @NotNull Boolean alwaysInject) {
     }
 
     /**
@@ -70,7 +69,6 @@ public final class MemoryDtos {
         boolean omittedFromContext,
         String sourceAgentName,
         boolean sourceAgentDeleted,
-        boolean archivable,
         boolean unreadable,
         String documentProposal,
         Long proposedDocumentTargetId,
@@ -110,7 +108,6 @@ public final class MemoryDtos {
                 omittedFromContext,
                 source == null ? null : source.agentName(),
                 source != null && source.agentDeleted(),
-                memory.archivable(),
                 !memory.readable(),
                 proposal == null ? null : proposal.kind().name(),
                 proposal == null ? null : proposal.targetId(),

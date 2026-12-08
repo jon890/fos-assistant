@@ -33,7 +33,7 @@ public enum FeedbackEventType {
     /** 사용자가 답의 「참고한 기억」 에서 그 기억이 틀렸다고 눌렀다. 고치는 것은 사람이 기억 화면에서 한다. 기억 내용은 바뀌지 않는다. */
     MARKED_WRONG,
     /**
-     * 정비 작업이 기억 항목의 정비 후보를 만들었다. 주체는 시스템이다. 열쇠는 {@code memory:<번호>}, 동작 종류는 {@code reason_code}, 그때의
+     * 정비 작업이 기억 항목의 정비 후보를 만들었다. 지금은 더 생기지 않고 남은 사건은 보관 기간 정리가 지운다. 주체는 시스템이다. 열쇠는 {@code memory:<번호>}, 동작 종류는 {@code reason_code}, 그때의
      * 판 번호는 {@code subject_version}, 규칙 버전과 신호 값은 {@code detail} 이다. 제안 모드에서는 기억을 바꾸지 않는다.
      */
     MAINTENANCE_PROPOSED,
@@ -41,6 +41,11 @@ public enum FeedbackEventType {
     MAINTENANCE_CONFIRMED,
     /** 사람이 정비 후보를 「아님」 으로 확인했다. */
     MAINTENANCE_DENIED,
+    /**
+     * 정비 작업이 규칙에 걸린 개인 맥락 주제 문서를 바로 보관했다. 주체는 시스템이다. 열쇠는 {@code memory:<번호>}, 동작 종류는 {@code reason_code},
+     * 보관하기 전 버전은 {@code subject_version}, 규칙 버전과 신호 값은 {@code detail} 이다. 후보와 확인 사건은 더 생기지 않는다.
+     */
+    MAINTENANCE_APPLIED,
     /** 지금 화면 응답에 항목이 실렸다. 주체는 시스템이다. */
     SHOWN,
     /** 사용자가 지금 화면의 항목을 열었다. */
@@ -63,9 +68,9 @@ public enum FeedbackEventType {
     }
 
 
-    /** 정비 사건(후보, 확인)인가. */
+    /** 정비 사건(옛 후보와 확인, 바로 보관)인가. */
     public boolean marksMaintenance() {
-        return this == MAINTENANCE_PROPOSED || this == MAINTENANCE_CONFIRMED || this == MAINTENANCE_DENIED;
+        return this == MAINTENANCE_PROPOSED || this == MAINTENANCE_CONFIRMED || this == MAINTENANCE_DENIED || this == MAINTENANCE_APPLIED;
     }
 
 

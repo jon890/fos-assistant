@@ -11,6 +11,7 @@ import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.orchestration.domain.WorkPlan;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
+import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
 import com.bifos.assistant.orchestration.plan.application.dto.PlanDraft;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.util.ToolFailureText;
@@ -56,13 +57,18 @@ public class McpPlanTools {
         + "위의 맡기기 전 로그인 확인은 preview 없이 바로 맡길 때만이다. 계획을 보인 뒤에는 사용자가 카드의 「이대로 시작」 을 눌러야 시작한다. "
         + "사용자가 말로 시작하라고 하면 시작하지 않고 카드의 「이대로 시작」 을 눌러 달라고 답한다. 계획을 고쳐 달라고 하면 preview 와 그 work_id 로 "
         + "단계 목록 전체를 다시 준다. 시작하지 않은 계획은 preview 로만 고치고 preview 없는 work_id 와 replaces 를 쓰지 않는다. "
+        + "원문을 넘길 때는 with_user_message 로 요청한다. 계획을 고쳐도 최초 요청의 원문을 쓴다. "
+        + "고친 글의 원문을 넘겨야 하면 work_id 없이 새 계획을 만든다. "
         + "그만두라고 하면 agent_stop 의 work_id 로 접는다.";
     /** {@code agent_delegate} 설명 끝에 붙이는 글이다. 그대로 두면 비서가 바로 맡겨 계획 카드를 건너뛴다(스펙 DECISION1). */
     static final String DELEGATE_PLAN = "사이트를 조작하거나 돈이 드는 일은 사람과 대화하는 중이면 agent_delegate 대신 agent_delegate_steps 의 preview 로 계획을 먼저 보인다.";
     /** {@code agent_stop} 설명 끝에 붙이는 글이다. */
     static final String STOP_PLAN = "work_id 를 주면 그 일 전체를 그만두고, 시작하지 않은 계획이면 계획을 접는다.";
 
+    public static final String START = "agent_plan_start";
+
     private final WorkPlanDrafts drafts;
+    private final WorkPlanStarts starts;
     private final WorkDelegations works;
     private final SubtaskScheduler scheduler;
 
@@ -73,6 +79,7 @@ public class McpPlanTools {
         if (!created.accepted()) {
             String next = switch (created.refusal()) {
                 case AGENT_UNAVAILABLE, AGENT_DISABLED -> "agent_code 를 고치거나 비워 다시 부른다";
+                case ORIGINAL_UNAVAILABLE -> "표시된 까닭과 고칠 방법을 따른다";
                 case NOT_FOUND -> "agent_status 를 인자 없이 불러 번호를 다시 읽는다";
                 case PLAN_CLOSED, NOT_ALLOWED -> "work_id 없이 다시 부르거나 preview 없이 맡긴다";
                 default -> "고쳐서 다시 부른다";
@@ -85,6 +92,22 @@ public class McpPlanTools {
         body.put("subtasks", created.subtaskIds().stream().map(id -> Map.of("subtask_id", id)).toList());
         body.put("note", PLANNED_NOTE);
         return McpToolService.success(JSON.writeValueAsString(body));
+    }
+
+
+    /** 시작 단추를 누른 계획의 로그인 확인을 마치고 일을 시작한다. */
+    public Map<String, Object> start(McpCaller caller, Long workId) {
+        AgentExecution origin = caller.originExecution();
+        if (works.kindOf(origin) != WorkOrigin.WORK) {
+            String message = "대화 답에서만 계획을 시작할 수 있다.";
+            return McpToolService.jsonFailure(failureBody("NOT_ALLOWED", message), ToolFailureText.askUser(message));
+        }
+        try {
+            var status = starts.afterLogin(caller.user(), origin.conversationId(), workId);
+            return McpToolService.success(JSON.writeValueAsString(Map.of(WORK_ID, workId, "status", status.name())));
+        } catch (ApiException ex) {
+            return McpToolService.jsonFailure(failureBody(ex.code().name(), ex.getMessage()), ToolFailureText.askUser(ex.getMessage()));
+        }
     }
 
 
@@ -131,6 +154,12 @@ public class McpPlanTools {
             } else {
                 changed.add(tool);
             }
+        }
+        if (definitions.stream().anyMatch(tool -> McpWorkTools.DELEGATE_STEPS.equals(tool.get("name")))) {
+            changed.add(Map.of("name", START, DESCRIPTION,
+                "사용자가 계획 카드의 이대로 시작을 누르고 로그인 확인을 마친 뒤에만 호출한다. 계획의 work_id 를 준다.",
+                INPUT_SCHEMA, Map.of(TYPE, "object", PROPERTIES, Map.of(WORK_ID, Map.of(TYPE, "integer")),
+                    "required", List.of(WORK_ID), "additionalProperties", false)));
         }
         return List.copyOf(changed);
     }

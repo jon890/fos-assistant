@@ -81,6 +81,8 @@ covers: `docs/features/agent/plan-preview/spec.md`
 | `steps` | 줄 번호마다 `summary`(무엇을 하는지 한 줄, 80자까지) |
 | `loginCheck` | 시작하기 전에 비서가 로그인 상태를 볼지 |
 | `conditions` | 시작할 때 확정한 조건 줄의 글. 시작 전에는 없다 |
+| `withUserMessage` | 시작할 때 처음 계획을 만든 사용자 메시지 전체를 TXT 첨부로 넘길지 |
+| `loginExecutionId` | 로그인 확인 turn 의 실행 번호. 그 turn 이 만든 카드를 마친 뒤 같은 계획만 이어 간다 |
 
 인덱스는 더하지 않는다. 계획 줄은 일 번호와 대화로 찾고 지금 색인(`idx_delegated_subtask_work`, `idx_delegated_subtask_conversation`)이 덮는다. 지우는 길은 지금 대화 정리 그대로다. 운영 조회 권한은 `work_plan_text` 를 뺀다(운영 저장소가 갖는다).
 
@@ -116,6 +118,7 @@ stateDiagram-v2
 | 단계의 `agent_code` | `preview` 가 참이면 비울 수 있다. 비우면 이 turn 의 에이전트다(아래 "비서가 직접 하던 일") |
 
 - 일을 만드는 실행(`WorkOrigin.WORK`)만 받는다. 그 밖은 지금처럼 거절하고 `preview` 를 따로 보지 않는다
+- `preview` 에서 `with_user_message: true` 를 주면 최초 계획을 만든 실행의 사용자 메시지를 시작할 때 기존 TXT 첨부로 넘긴다. 계획을 고칠 때도 그 출처를 쓴다. 계획을 저장하거나 고칠 때는 최초 메시지가 있고 모든 단계의 에이전트가 요청자 소유의 비공개인지 확인한다. 하나라도 맞지 않으면 고칠 방법을 알려 주고 계획을 저장하지 않는다. TXT 는 만들지 않는다. 하위 작업이 실제로 실행될 때 처음 계획을 만든 실행에서 메시지를 찾아 요청자 소유의 비공개 에이전트에게만 넘긴다. 권한이 바뀌거나 원문을 준비하지 못하면 그 하위 작업을 실행하지 않고 보고에 까닭을 남긴다(스펙 DECISION31).
 - `preview` 와 `replaces` 를 함께 주면 거절한다. 계획 고치기는 단계 목록 전체를 다시 준다
 - 검사와 저장은 새 클래스(`WorkPlanDrafts`)가 한다. `WorkDelegations.create` 는 `preview` 면 그쪽으로 넘기기만 한다
 - 검사는 지금 검사(키, `after`, 순환, 8개)에 질문 수와 칩 수, 길이를 더한다. 하나라도 어기면 아무것도 저장하지 않고 고칠 방법으로 거절한다
@@ -315,13 +318,13 @@ flowchart TD
 | --- | --- | --- |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 상태 두 값, 칸 셋, 계획 JSON 의 암호화 표 | PR1 |
 | [`contracts/control-plane/chat.yaml`](../../../../contracts/control-plane/chat.yaml) | 시작 API, 카드의 `plan` 과 `conditions`, `planChoices` | PR1 |
-| [에이전트 스킬](../agent-skill/README.md) "다른 에이전트에게 맡기기" | `preview` 인자, `agent_plan_start`, `agent_stop` 의 `work_id`, 계획에 더하기와 다시 하기 거절 | PR1 |
+| [에이전트 스킬](../agent-skill/flow.md) "다른 에이전트에게 맡기기" | `preview` 인자, `agent_plan_start`, `agent_stop` 의 `work_id`, 계획에 더하기와 다시 하기 거절 | PR1 |
 | [품질 평가 설계](../../admin/agent-quality/design.md) 의 "묶음 파일" | 차례의 `plan` 칸, 시작하지 않은 계획을 끝난 일로 보기 | PR1 |
 | 이 기능의 [스펙](spec.md) REQ10 | 인수 조건을 "계획 카드 없이 지금 위임이 바로 돈다" 로 개정하고 개정 줄을 단다 | 이 설계 PR |
 | [큰 작업 카드 스펙](../multi-task-card/spec.md) REQ1, REQ2, REQ10 과 DECISION26 | 개정 줄로 이 스펙을 가리킨다. 계획 확인이 필요한 일은 계획 카드로 먼저 뜨고, 로그인은 "이대로 시작" 뒤에 받는다 | PR2 |
 | [휴대폰 기본 대화 스펙](../../chat/mobile-default-chat/spec.md) 의 30초 규칙 | 개정 줄. 계획으로 시작한 일은 30초를 기다리지 않는다 | PR2 |
 | [맡긴 일의 계획과 진행 스펙](../delegated-work/spec.md) 의 목표 표 | 맡기기 전에 단계와 조건을 보이는 부분은 이 기능이 만들었다는 줄 | PR2 |
-| [채팅 README](../../chat/chat/README.md) 의 "맡긴 일 카드" | 계획 카드와 접힌 계획 | PR2 |
+| [채팅 README](../../chat/chat/flow.md) 의 "맡긴 일 카드" | 계획 카드와 접힌 계획 | PR2 |
 | [사용자 브라우저](../../browser/user-browser/README.md) 의 위 막대 셈 | 계획 카드는 세지 않는다 | PR2 |
 | 이 기능의 `README.md` 와 흐름 그림 | 구현 뒤 위 상태 그림과 시작 흐름 그림을 기능 폴더의 `flow.md` 로 옮긴다. docs-consolidate 단계가 한다 | docs-consolidate |
 
@@ -390,3 +393,4 @@ PR1 은 경고 기준 근처로 어림한다. plan 이 넘는다고 보면 시�
 | DECISION10 | 비서가 직접 하던 일의 맡은 에이전트 | 단계의 `agent_code` 를 비우면 계획을 만든 turn 의 에이전트다. 같은 profile 이라 그동안의 비서 turn 과 도구 호출이 차례로 나가는 위험을 받아들인다 | 작성자 | 맡을 수 있는 에이전트 구역은 지금 turn 의 에이전트를 빼 모델이 자기 code 를 모른다. 지시문에 자기 code 를 넣는 안은 모든 turn 의 지시를 늘린다. 같은 에이전트가 새 session 에서 같은 도구로 일한다. 같은 profile 의 지연은 지금 같은 profile 에 맡길 때의 제약과 같고 대상이 짧은 일이라 받아들이며, 배포 뒤 왕복에서 본다 |
 | DECISION11 | 계획 고치기에서 줄을 바꾸는 방법 | `seq` 로 맞춰 고치고, 더하고, 지운다. 첫 줄은 지우지 않는다 | 작성자 | 일 번호가 첫 줄 번호라 첫 줄을 지우면 카드 자리와 API 경로가 바뀐다. `PLANNED` 줄은 실행과 넘기기가 없어 지워도 남는 기록이 없다. 옛 줄을 `UNSTARTED` 로 남기는 안은 8개 셈과 카드 줄 목록에서 따로 빼야 해 고르지 않았다 |
 | DECISION12 | 계획 보이기의 평가 | 평가 차례에 `plan` 칸(`start` 기본, `leave`)을 더하고 시작하지 않은 계획을 끝난 일로 본다 | 작성자 | 기본을 `start` 로 두면 지금 묶음 파일을 고치지 않아도 여러 단계 문항이 지금처럼 끝까지 돈다. 계획만 보는 문항은 `leave` 로 시간 초과 없이 판정한다(독립 검토) |
+| [스펙 DECISION31](spec.md#결정) | 계획에서 넘길 사용자 원문 | 최초 계획을 만든 메시지를 쓴다. 고친 글의 원문이 필요하면 `work_id` 없이 새 계획을 만든다 | 사용자 2026-12-07 | 일정이나 단계만 바꿔도 처음 제공한 글이 원문으로 남는다 |
