@@ -137,6 +137,8 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1tasks~1{taskId}~1stop'
   /api/v1/chat/conversations/{conversationId}/works/{workId}/asks/{askId}/answer:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1works~1{workId}~1asks~1{askId}~1answer'
+  /api/v1/chat/conversations/{conversationId}/works/{workId}/start:
+    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1works~1{workId}~1start'
   /api/v1/chat/conversations/{conversationId}/works/{workId}/stop:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1works~1{workId}~1stop'
   /api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/result:

@@ -40,6 +40,7 @@ public record WorkCreated(Long workId, List<Long> subtaskIds, Refusal refusal, S
         TOO_MANY_STEPS,
         AGENT_UNAVAILABLE,
         AGENT_DISABLED,
+        ORIGINAL_UNAVAILABLE,
         /** 마무리했거나 그만둔 일에 더하려 했다 */
         WORK_FINISHED,
         /** 요청자의 그 대화의 일이나 하위 작업이 아니다. 없는 번호와 같다 */

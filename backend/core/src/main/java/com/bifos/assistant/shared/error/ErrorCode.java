@@ -21,6 +21,8 @@ public enum ErrorCode {
     EXECUTION_NOT_FOUND(HttpStatus.NOT_FOUND),
     EXECUTION_NOT_RUNNING(HttpStatus.CONFLICT),
     CONVERSATION_BUSY(HttpStatus.CONFLICT),
+    PLAN_CHANGED(HttpStatus.CONFLICT),
+    PLAN_CLOSED(HttpStatus.CONFLICT),
     /** 그 사용자가 여러 대화와 위임으로 동시 실행 한도를 모두 쓰고 있다(ADR-069). */
     USER_BUSY(HttpStatus.CONFLICT),
     /** 배포 중이라 Hermes 실행을 새로 여는 요청을 잠깐 받지 않는다. 시작 전 거절이라 화면은 글을 입력창에 되돌린다(무중단 배포 설계). */

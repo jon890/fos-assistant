@@ -19,6 +19,8 @@ import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
+import com.bifos.assistant.orchestration.plan.application.dto.LoginStart;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Collection;
@@ -56,6 +58,27 @@ public class HandoffLoginTurns implements EarlierLoginCards {
     private final ConnectorCatalogCache catalog;
     private final AgentRepository agents;
     private final ConnectorBindingRepository bindings;
+    private final WorkPlanStarts plans;
+
+
+    /** 넘기기가 자식 실행에서 나왔어도 카드를 띄운 루트 turn 으로 계획을 찾는다. */
+    Optional<LoginStart> planForCard(Long userId, Long conversationId, Long originExecutionId) {
+        if (originExecutionId == null) {
+            return Optional.empty();
+        }
+        return executions.findById(originExecutionId)
+            .filter(origin -> userId.equals(origin.userId()) && conversationId.equals(origin.conversationId()))
+            .map(AgentExecution::treeRootId)
+            .flatMap(rootId -> plans.forLoginCard(userId, conversationId, rootId));
+    }
+
+
+    public void finishPlan(Long userId, LoginStart start, Long executionId) {
+        if (start != null && (executionId == null || !handoffs.existsOpenInTree(executionId, HandoffNeed.LOGIN)
+            && !handoffs.existsOpenInTree(executionId, HandoffNeed.CONNECTION))) {
+            plans.reset(userId, start);
+        }
+    }
 
 
     /** 그 로그인 넘기기를 띄운 실행의 차례 열쇠에 사람이 손댔다고 알린다. */

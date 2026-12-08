@@ -1,11 +1,9 @@
 "use client";
 
 import { cn } from "cn";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { describeFailure } from "@/components/error-message";
-import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageFrame } from "@/components/ui/page-frame";
 import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
@@ -19,10 +17,12 @@ import {
   inCategory,
   safeUseCases,
   shownCategories,
+  startText,
   type CategoryFilter,
   type UseCaseCard,
   type UseCases,
 } from "@/lib/use-cases";
+import { UseCaseDetail, type DetailTarget } from "./use-case-detail";
 import { CardIcon, CategoryIcon } from "./use-case-look";
 
 async function readUseCases(): Promise<UseCases | string> {
@@ -31,11 +31,11 @@ async function readUseCases(): Promise<UseCases | string> {
     if (!response.ok) return await describeFailure(response);
     return safeUseCases(await response.json());
   } catch {
-    return "사용 사례를 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+    return "맡길 일을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.";
   }
 }
 
-/** 아래 묶음의 카드는 플러그인 이름 대신 「<플러그인> 연결 필요」 를 보인다 */
+/** 카드 단추 안이라 글은 `span` 으로 그린다. 아래 묶음의 카드는 플러그인 이름 대신 「<플러그인> 연결 필요」 를 보인다 */
 function CardBody({
   card,
   connectable,
@@ -44,19 +44,48 @@ function CardBody({
   connectable: boolean;
 }) {
   return (
-    <div className="min-w-0 flex-1">
-      <p className="font-medium break-words">{card.title}</p>
+    <span className="block min-w-0 flex-1">
+      <span className="block font-medium break-words">{card.title}</span>
       {card.description ? (
-        <p className="mt-1 text-sm text-muted-foreground">{card.description}</p>
+        <span className="mt-1 block text-sm text-muted-foreground">
+          {card.description}
+        </span>
       ) : null}
       {card.connectorTitle ? (
-        <p className="mt-1 text-xs text-muted-foreground">
+        <span className="mt-1 block text-xs text-muted-foreground">
           {connectable
             ? `${card.connectorTitle} 연결 필요`
             : card.connectorTitle}
-        </p>
+        </span>
       ) : null}
-    </div>
+    </span>
+  );
+}
+
+/** 카드 하나다. 누르면 상세 창이 열린다(task-catalog spec DECISION2). 시작과 연결은 상세 창에서 한다 */
+function CaseCard({
+  card,
+  connectable,
+  onOpen,
+}: {
+  card: UseCaseCard;
+  connectable: boolean;
+  onOpen(target: DetailTarget): void;
+}) {
+  return (
+    <li
+      data-testid={connectable ? "use-case-connectable" : "use-case-available"}
+    >
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => onOpen({ card, connectable })}
+        className="flex h-full w-full items-center gap-3 rounded-md border border-border p-3 text-left hover:bg-accent"
+      >
+        <CardIcon card={card} />
+        <CardBody card={card} connectable={connectable} />
+      </button>
+    </li>
   );
 }
 
@@ -127,15 +156,24 @@ function SectionHead({
 }
 
 /**
- * 사용 사례 탭이다(single-chat-ui spec REQ5). 위 묶음의 「시작하기」 는 그 글을 기본 대화에서 보내고, 아래 묶음은 그 플러그인의
- * 연결 화면으로 간다. 글은 주소에 넣지 않고 탭 사이 저장소로 넘긴다(design DECISION20). 맨 위 범주 칩으로 두 묶음을 함께 거르고 처음은
- * 「전체」 다(spec DECISION55).
+ * 맡길 일 탭이다(single-chat-ui spec REQ5, task-catalog spec REQ1, REQ2, REQ3). 카드를 누르면 상세 창이 열린다. 위 묶음의
+ * 「시작하기」 는 목표 글과 번호 단계(`startText`)를 기본 대화에서 보내고, 아래 묶음의 「연결하기」 는 그 플러그인의 연결 화면으로 간다.
+ * 글은 주소에 넣지 않고 탭 사이 저장소로 넘긴다(single-chat-ui design DECISION20). 맨 위 범주 칩으로 두 묶음을 함께 거르고 처음은
+ * 「전체」 다(single-chat-ui spec DECISION55).
  */
 export function UseCaseList() {
   const router = useRouter();
   const [cases, setCases] = useState<UseCases | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<CategoryFilter>(ALL_CATEGORIES);
+  // 창이 닫히는 움직임 동안에도 내용을 그리도록 마지막 카드는 닫은 뒤에도 쥔다.
+  const [detail, setDetail] = useState<DetailTarget | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+
+  function openDetail(target: DetailTarget) {
+    setDetail(target);
+    setDetailOpen(true);
+  }
 
   const load = useCallback(() => {
     void readUseCases().then((result) => {
@@ -150,7 +188,10 @@ export function UseCaseList() {
 
   function start(card: UseCaseCard) {
     try {
-      sessionStorage.setItem(USE_CASE_PROMPT_KEY, card.prompt);
+      sessionStorage.setItem(
+        USE_CASE_PROMPT_KEY,
+        startText(card.prompt, card.steps),
+      );
     } catch {
       // 저장소를 막은 브라우저는 글을 넘기지 못한다. 대화로만 옮긴다.
     }
@@ -184,7 +225,7 @@ export function UseCaseList() {
         <ListSkeleton />
       ) : empty ? (
         <EmptyState
-          title="아직 보여 드릴 사용 사례가 없어요"
+          title="아직 보여 드릴 맡길 일이 없어요"
           description="대화에서 비서에게 하고 싶은 일을 그대로 말해 보세요."
         />
       ) : (
@@ -205,21 +246,12 @@ export function UseCaseList() {
               />
               <ul className="grid gap-2 sm:grid-cols-2">
                 {shown.available.map((card) => (
-                  <li
+                  <CaseCard
                     key={caseKey(card)}
-                    data-testid="use-case-available"
-                    className="flex items-center gap-3 rounded-md border border-border p-3"
-                  >
-                    <CardIcon card={card} />
-                    <CardBody card={card} connectable={false} />
-                    <Button
-                      size="sm"
-                      className="shrink-0"
-                      onClick={() => start(card)}
-                    >
-                      시작하기
-                    </Button>
-                  </li>
+                    card={card}
+                    connectable={false}
+                    onOpen={openDetail}
+                  />
                 ))}
               </ul>
             </section>
@@ -233,30 +265,24 @@ export function UseCaseList() {
               />
               <ul className="grid gap-2 sm:grid-cols-2">
                 {shown.connectable.map((card) => (
-                  <li
+                  <CaseCard
                     key={caseKey(card)}
-                    data-testid="use-case-connectable"
-                    className="flex items-center gap-3 rounded-md border border-border p-3"
-                  >
-                    <CardIcon card={card} />
-                    <CardBody card={card} connectable />
-                    <Link
-                      href={`/connections/${card.connectorId}`}
-                      className={buttonVariants({
-                        variant: "outline",
-                        size: "sm",
-                        className: "shrink-0",
-                      })}
-                    >
-                      연결하기
-                    </Link>
-                  </li>
+                    card={card}
+                    connectable
+                    onOpen={openDetail}
+                  />
                 ))}
               </ul>
             </section>
           ) : null}
         </div>
       )}
+      <UseCaseDetail
+        target={detail}
+        open={detailOpen}
+        onOpenChange={setDetailOpen}
+        onStart={start}
+      />
     </PageFrame>
   );
 }
