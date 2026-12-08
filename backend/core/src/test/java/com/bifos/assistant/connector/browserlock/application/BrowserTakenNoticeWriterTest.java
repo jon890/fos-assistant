@@ -37,7 +37,7 @@ class BrowserTakenNoticeWriterTest {
         AgentExecution caller = execution(null);
         when(checkGuard.isCheckTree(caller)).thenReturn(true);
 
-        writer.record(caller, "TAB1");
+        writer.record(caller);
 
         verify(actions, never()).saveAndFlush(any());
     }
@@ -51,8 +51,8 @@ class BrowserTakenNoticeWriterTest {
         when(handoffs.existsOpenInTree(30L, HandoffNeed.HUMAN_BROWSER)).thenReturn(true);
         when(handoffs.existsOpenOfSubtask(9L, HandoffNeed.HUMAN_BROWSER)).thenReturn(true);
 
-        writer.record(answer, "TAB1");
-        writer.record(subtask, "TAB1");
+        writer.record(answer);
+        writer.record(subtask);
 
         verify(actions, never()).saveAndFlush(any());
     }

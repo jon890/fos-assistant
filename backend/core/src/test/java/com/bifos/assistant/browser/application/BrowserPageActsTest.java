@@ -1,8 +1,5 @@
 package com.bifos.assistant.browser.application;
 
-import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
-import com.bifos.assistant.browser.lock.application.BrowserTurns;
-import com.bifos.assistant.browser.lock.application.BrowserWorkTabs;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.worklog.application.WorkLogResults;
 import com.bifos.assistant.worklog.application.WorkLogWriter;
@@ -125,7 +122,7 @@ class BrowserPageActsTest {
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
         BrowserTabControl tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, cdp, agentTabs,
             keptTabs, owners, new BrowserUsage(), new BrowserSiteBlocks(groupSettings, users), new BrowserLoginHold(),
-            mock(BrowserStartupCookies.class), new BrowserWorkTabs(mock(BrowserTurns.class), mock(BrowserQueuedApprovals.class)));
+            mock(BrowserStartupCookies.class));
         acts = new BrowserPageActs(tabs, cdp, cdp, agentTabs, holds, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs, workLogResults);
         when(workLogs.record(any())).thenAnswer(call -> {
             logged.add(call.getArgument(0));
