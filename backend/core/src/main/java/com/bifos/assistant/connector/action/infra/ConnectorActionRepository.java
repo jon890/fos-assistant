@@ -2,7 +2,6 @@ package com.bifos.assistant.connector.action.infra;
 
 import com.bifos.assistant.connector.action.domain.ActionDelivery;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
-import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -43,14 +42,6 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
     /** 그 상태의 줄 수다. 배포가 실행 중인 승인한 호출을 셀 때 쓴다. */
     long countByStatus(ActionStatus status);
-
-
-    /** 그 실행들이 띄운 승인 줄 수다. 상태가 있는 줄만 승인 줄이다. */
-    long countByOriginExecutionIdInAndStatusIsNotNull(Collection<Long> originExecutionIds);
-
-
-    /** 그 실행들의 판정 줄 가운데 그 까닭으로 거절한 수다. */
-    long countByOriginExecutionIdInAndDenyReason(Collection<Long> originExecutionIds, ActionDenyReason denyReason);
 
 
     /** 이관 대상의 번호만 읽는다. 사용자·승인 줄 순서로 잠근 뒤 조건을 다시 확인한다. */

@@ -12,10 +12,17 @@ import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.application.dto.ExecutionNotice;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.quality.infra.ScenarioNoticeClock;
+import com.bifos.assistant.notification.domain.NoticeBody;
+import com.bifos.assistant.notification.domain.NotificationTarget;
+import com.bifos.assistant.quality.application.EvalService;
+import com.bifos.assistant.quality.application.dto.ScenarioRunView;
+import com.bifos.assistant.quality.application.dto.StartedScenario;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.user.domain.AppUser;
+import java.util.UUID;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.task.application.BriefingSchedules;
-import com.bifos.assistant.task.application.EvaluationTurns;
 import com.bifos.assistant.task.application.TaskRunStarter;
 import com.bifos.assistant.task.application.dto.EvaluationBriefingRun;
 import com.bifos.assistant.task.domain.Task;
@@ -52,9 +59,6 @@ class EvaluationTurnTest extends EventWatchTestSupport {
     private static final String PROMPT = "실행 공간에서 셸 명령 하나로 오늘 날짜를 확인하고, 보고할 것이 없으면 [SILENT] 로만 답해.";
 
     @Autowired
-    EvaluationTurns turns;
-
-    @Autowired
     BriefingSchedules briefings;
 
     @Autowired
@@ -84,6 +88,9 @@ class EvaluationTurnTest extends EventWatchTestSupport {
     @Autowired
     HermesRunEventStream eventStream;
 
+    @Autowired
+    EvalService evals;
+
     private CurrentUser evaluation;
 
 
@@ -110,7 +117,7 @@ class EvaluationTurnTest extends EventWatchTestSupport {
     @Test
     @DisplayName("23시를 넣은 평가 작업의 셸 사용 알림은 수와 실행 기록 링크가 맞고 다음 날 7시로 미뤄지며, 등록 전에는 정기 시작기가 고를 줄이 없다")
     void defersShellNoticeOfRegisteredTask() throws InterruptedException {
-        Long taskId = turns.prepareEvaluationTurn(evaluation.id(), PROMPT);
+        Long taskId = briefings.prepareEvaluationTurn(evaluation.id(), PROMPT);
         Instant injected = at(LocalTime.of(23, 0), 0);
         noticeClock.register(taskId, injected);
         starter.startQueued(clock.instant());
@@ -135,10 +142,10 @@ class EvaluationTurnTest extends EventWatchTestSupport {
     @Test
     @DisplayName("시각을 넣은 작업이 있어도 넣지 않은 평가 작업과 일반 사용자 작업의 셸 사용 알림은 실제 시각으로 바로 보인다")
     void leavesOtherNoticesOnRealTime() throws InterruptedException {
-        Long registered = turns.prepareEvaluationTurn(evaluation.id(), PROMPT);
+        Long registered = briefings.prepareEvaluationTurn(evaluation.id(), PROMPT);
         noticeClock.register(registered, at(LocalTime.of(23, 0), 0));
         try {
-            Long plain = turns.prepareEvaluationTurn(evaluation.id(), PROMPT);
+            Long plain = briefings.prepareEvaluationTurn(evaluation.id(), PROMPT);
             EvaluationBriefingRun run = fireAndSettle(plain);
             assertThat(notifications.ofExecution(evaluation.id(), run.executionId())).singleElement()
                 .extracting(ExecutionNotice::deliverAfter).as("넣지 않은 작업").isNull();
@@ -160,9 +167,9 @@ class EvaluationTurnTest extends EventWatchTestSupport {
     void rejectsOrdinaryUser() {
         long before = tasks.count();
 
-        assertThatThrownBy(() -> turns.prepareEvaluationTurn(user.id(), PROMPT)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> briefings.prepareEvaluationTurn(user.id(), PROMPT)).isInstanceOf(IllegalArgumentException.class);
         Long ordinary = ordinaryTask();
-        assertThatThrownBy(() -> turns.fireEvaluationTurn(ordinary)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> briefings.fireEvaluationTurn(ordinary)).isInstanceOf(IllegalArgumentException.class);
 
         assertThat(tasks.count()).isEqualTo(before + 1);
         assertThat(runsOf(ordinary)).isZero();
@@ -173,21 +180,51 @@ class EvaluationTurnTest extends EventWatchTestSupport {
     @DisplayName("보관하면 평가 작업이 보관되고, 재기동 정리가 쓰는 루트 목록은 기본 대화에 미리 적힌 그 작업의 발화 실행만 돌려준다")
     void archivesAndListsRoots() throws InterruptedException {
         Instant from = clock.instant();
-        Long taskId = turns.prepareEvaluationTurn(evaluation.id(), PROMPT);
+        Long taskId = briefings.prepareEvaluationTurn(evaluation.id(), PROMPT);
         EvaluationBriefingRun run = fireAndSettle(taskId);
         Long room = tasks.findById(taskId).orElseThrow().conversationId();
 
-        turns.archiveEvaluationTurn(taskId);
+        briefings.archiveEvaluationTurn(taskId);
 
         assertThat(tasks.findById(taskId).orElseThrow().state()).isEqualTo(TaskState.ARCHIVED);
-        assertThat(turns.turnRoots(evaluation.id(), room, from, null)).containsExactly(run.executionId());
-        assertThat(turns.turnRoots(evaluation.id(), room, clock.instant().plusSeconds(60), null)).as("범위 밖에 만든 작업").isEmpty();
-        assertThat(turns.turnRoots(user.id(), room, from, null)).as("평가 사용자가 아니다").isEmpty();
+        assertThat(briefings.turnRoots(evaluation.id(), room, from, null)).containsExactly(run.executionId());
+        assertThat(briefings.turnRoots(evaluation.id(), room, clock.instant().plusSeconds(60), null)).as("범위 밖에 만든 작업").isEmpty();
+        assertThat(briefings.turnRoots(user.id(), room, from, null)).as("평가 사용자가 아니다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("관리자가 사람 없는 실행 시나리오를 시작하면 두 작업 단계가 통과하고, 끝나면 그 단계의 알림과 작업만 지우며 다른 실행의 알림은 남긴다")
+    void unattendedShellScenarioPasses() throws InterruptedException {
+        clock.set(Instant.parse("2026-11-02T01:00:00Z"));
+        AppUser admin = users.save(AppUser.of("admin-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com", "관리자", evaluation.groupId(),
+            UserRole.ADMIN));
+        CurrentUser adminUser = new CurrentUser(admin.id(), admin.email(), admin.displayName(), admin.groupId(), admin.role());
+        // 배포 뒤 확인이 같은 평가 사용자로 남긴 다른 실행의 알림이다
+        transactions.executeWithoutResult(status -> notifications.notify(evaluation.id(), NotificationKind.SHELL_USED, "셸 명령 1개를 실행했어요",
+            NoticeBody.label("본문"), NotificationTarget.execution(987_654L)));
+        try {
+            StartedScenario started = evals.startScenario(adminUser, "unattended-shell");
+            awaitIdle();
+
+            ScenarioRunView run = evals.scenarioRun(adminUser, started.run().publicId());
+            assertThat(run.status()).isEqualTo("PASSED");
+            assertThat(run.steps()).extracting(step -> step.action()).containsExactly("task", "task");
+            assertThat(run.steps().get(1).observed()).as("넣은 날 다음 날 07:00(서비스 시간대)")
+                .contains("deliverAfter=" + at(LocalTime.of(7, 0), 1).atZone(serviceTime.zone()).toLocalDateTime());
+            List<Long> notified = jdbc.queryForList("SELECT target_execution_id FROM notification WHERE user_id = ?", Long.class, evaluation.id());
+            assertThat(notified).as("단계의 알림은 지우고 다른 실행의 알림은 남긴다").containsExactly(987_654L);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task WHERE owner_user_id = ? AND kind = 'TURN' AND state <> 'ARCHIVED'", Long.class,
+                evaluation.id())).as("단계의 작업은 보관한다").isZero();
+        } finally {
+            jdbc.update("DELETE FROM quality_run WHERE group_id = ?", evaluation.groupId());
+            jdbc.update("DELETE FROM app_user WHERE id = ?", admin.id());
+        }
     }
 
 
     private EvaluationBriefingRun fireAndSettle(Long taskId) throws InterruptedException {
-        return settle(turns.fireEvaluationTurn(taskId));
+        return settle(briefings.fireEvaluationTurn(taskId));
     }
 
 

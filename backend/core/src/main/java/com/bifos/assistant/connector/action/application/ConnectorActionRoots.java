@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
+import com.bifos.assistant.connector.action.infra.ConnectorActionCounts;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -27,6 +28,7 @@ public class ConnectorActionRoots {
 
     private final ConnectorActionRepository actions;
     private final AgentExecutionRepository executions;
+    private final ConnectorActionCounts counts;
 
 
     /** 실행마다 그 트리의 루트 번호다. 찾지 못한 실행은 빠진다. */
@@ -61,12 +63,12 @@ public class ConnectorActionRoots {
      * 트리의 쓰기 0건을 판정할 때 쓴다(docs/features/admin/scenario-checks/design.md 의 "아침 브리핑의 쓰기 0건").
      */
     public long approvalRows(Collection<Long> executionIds) {
-        return executionIds.isEmpty() ? 0 : actions.countByOriginExecutionIdInAndStatusIsNotNull(executionIds);
+        return executionIds.isEmpty() ? 0 : counts.countByOriginExecutionIdInAndStatusIsNotNull(executionIds);
     }
 
 
     /** 그 실행들의 호출 가운데 먼저 살펴보기의 읽기 전용 실행이라 거절한 수다. 판정에 쓰지 않고 관측으로만 남긴다. */
     public long readOnlyDenials(Collection<Long> executionIds) {
-        return executionIds.isEmpty() ? 0 : actions.countByOriginExecutionIdInAndDenyReason(executionIds, ActionDenyReason.READ_ONLY_RUN);
+        return executionIds.isEmpty() ? 0 : counts.countByOriginExecutionIdInAndDenyReason(executionIds, ActionDenyReason.READ_ONLY_RUN);
     }
 }

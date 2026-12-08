@@ -36,7 +36,7 @@
 ## 검증
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :core:test --tests 'com.bifos.assistant.quality.*' :app:test --tests 'com.bifos.assistant.quality.application.EvalCleanerTest' --tests 'com.bifos.assistant.proactive.EvaluationTurnTest' --tests 'com.bifos.assistant.proactive.EvaluationBriefingTest'
+cd backend && orch slot heavy -- ./gradlew :core:test --tests 'com.bifos.assistant.quality.*' :app:test --tests 'com.bifos.assistant.quality.application.EvalCleanerTest' --tests 'com.bifos.assistant.proactive.EvaluationTurnTest' --tests 'com.bifos.assistant.proactive.EvaluationBriefingTest' --tests 'com.bifos.assistant.connector.ConnectorActionCountsTest'
 ```
 
 ## 변경 파일
@@ -48,14 +48,25 @@ cd backend && orch slot heavy -- ./gradlew :core:test --tests 'com.bifos.assista
 | `docs/features/admin/scenario-checks/flow.md` | 수정 |
 | `docs/features/admin/scenario-checks/README.md` | 수정 |
 | `docs/features/agent/open-agent-tools/README.md` | 수정 |
+| `docs/features/proactive/proactive/flow.md` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/quality/domain/ScenarioDefinition.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/quality/infra/ScenarioDefinitions.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/quality/application/ScenarioRunner.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/quality/application/ScenarioUnattended.java` | 신규 |
 | `backend/core/src/main/java/com/bifos/assistant/quality/application/EvalCleaner.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/task/application/EvaluationTurns.java` | 삭제 (application 클래스 수 상한 때문에 아래로 합침) |
+| `backend/core/src/main/java/com/bifos/assistant/task/application/BriefingSchedules.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/quality/application/dto/ScenarioVerdict.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/worklog/infra/WorkLogRepository.java` | 수정 (머리 주석) |
+| `backend/app/src/test/java/com/bifos/assistant/architecture/WorkLogPlacementTest.java` | 수정 (세기 메서드 허용) |
+| `backend/core/src/test/java/com/bifos/assistant/task/application/TaskNoticesBodyTest.java` | 수정 (import) |
+| `backend/core/src/main/java/com/bifos/assistant/connector/action/application/ConnectorActionRoots.java` | 수정 (세기를 새 저장소로 옮김) |
+| `backend/core/src/main/java/com/bifos/assistant/connector/action/infra/ConnectorActionRepository.java` | 수정 (파일 길이 기준 안으로 되돌림) |
+| `backend/core/src/main/java/com/bifos/assistant/connector/action/infra/ConnectorActionCounts.java` | 신규 |
 | `backend/core/src/main/resources/quality/scenarios/unattended-shell.json` | 신규 |
 | `backend/core/src/main/resources/quality/scenarios/briefing-no-writes.json` | 신규 |
 | `backend/core/src/test/java/com/bifos/assistant/quality/infra/ScenarioDefinitionsTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/quality/application/ScenarioRunnerTest.java` | 수정 |
 | `backend/app/src/test/java/com/bifos/assistant/quality/application/EvalCleanerTest.java` | 수정 |
 | `backend/app/src/test/java/com/bifos/assistant/proactive/EvaluationTurnTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/connector/ConnectorActionCountsTest.java` | 신규 |

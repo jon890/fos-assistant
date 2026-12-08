@@ -18,6 +18,7 @@ import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,7 @@ class TaskNoticesBodyTest {
 
     private final NotificationService notifications = mock(NotificationService.class);
     private final TaskNotices notices = new TaskNotices(notifications, mock(ConversationPublicIdLookup.class), mock(ProactiveQuietHours.class),
-        taskId -> java.util.Optional.empty());
+        taskId -> Optional.empty());
 
 
     @Test
