@@ -68,14 +68,14 @@ export type ConnectorAction = {
   /** 결과를 모르는 줄을 주인이 확인한 시각이다. 확인하지 않았거나 옛 서버면 없거나 null 이다 */
   acknowledgedAt?: string | null;
   rootExecutionId?: number | null; // 그 줄을 띄운 실행 트리의 루트 번호. 대화 목록에서만 온다
-  /** 승인한 실행이 브라우저 차례를 기다리는 모양이다(browser-lock 스펙 REQ11). 기다리지도 포기하지도 않았거나 옛 서버면 없거나 null 이다 */
+  /** 승인한 실행이 브라우저 차례를 기다리는 모양이다. 승인 단추의 응답에만 있고 기다리지 않으면 null 이다(browser-lock 설계 「승인한 실행의 줄 서기」) */
   browserQueue?: BrowserQueue | null;
 };
 
-/** 승인한 실행의 브라우저 차례 기다림이다. `QUEUED` 는 줄에서 기다리고, `GAVE_UP` 은 너무 오래 기다려 실행하지 않았다. */
+/** 승인한 실행의 브라우저 차례 기다림이다. `GAVE_UP` 은 너무 오래 기다려 실행하지 않았고 다시 승인하면 다시 줄에 선다 */
 export type BrowserQueue = { state: "QUEUED" | "GAVE_UP"; ahead: number };
 
-/** 승인 카드가 브라우저 차례 기다림에 보일 글이다. */
+/** 승인 카드가 브라우저 차례 기다림에 보일 글이다(browser-lock 스펙 REQ11). */
 export function browserQueueText(queue: BrowserQueue): string {
   return queue.state === "QUEUED"
     ? "다른 작업이 브라우저를 쓰는 중이에요. 끝나면 바로 실행해요"

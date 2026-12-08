@@ -65,10 +65,7 @@ export type SubtaskLine = {
   report: WorkReport | null;
   /** 이 하위 작업의 모든 실행이 마친 도구 호출 수다. 「작업 과정 보기(조작 N번)」 의 N 이다(spec DECISION58) */
   stepCount: number;
-  /**
-   * 시간 지남 줄의 까닭이다. `BROWSER` 는 브라우저 차례를 너무 오래 기다려 포기한 줄이라 상품 카드의 「다시 찾기」 를 두지 않는다
-   * (browser-lock 설계 「기다림과 포기」). 그 밖이나 옛 서버면 없거나 null 이다
-   */
+  /** 시간 지남 줄의 까닭이다. `BROWSER` 는 브라우저 차례를 너무 오래 기다려 포기한 줄이다. 그 밖과 옛 서버는 없거나 null 이다 */
   timedOut?: "BROWSER" | null;
 };
 
@@ -245,11 +242,11 @@ function safeSubtaskLine(value: unknown): SubtaskLine | null {
     offerIds: ids("offerIds"),
     asks: safeDelegatedAsks(row.asks),
     report: safeWorkReport(row.report),
-    timedOut: row.timedOut === "BROWSER" ? "BROWSER" : null,
     stepCount:
       Number.isInteger(row.stepCount) && (row.stepCount as number) > 0
         ? (row.stepCount as number)
         : 0,
+    timedOut: row.timedOut === "BROWSER" ? "BROWSER" : null,
   };
 }
 

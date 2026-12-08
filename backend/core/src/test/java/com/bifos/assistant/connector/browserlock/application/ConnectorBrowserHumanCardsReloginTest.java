@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -21,7 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 
-/** Control Plane 이 저장 로그인으로 다시 로그인하는 동안 그 로그인 카드가 사람 차지를 만들지 않는지 본다. 사람이 로그인하는 것이 아니기 때문이다. */
+/** Control Plane 이 승인 실행의 차례를 쥔 채 저장 로그인으로 다시 로그인하는 동안만 그 로그인 카드가 사람 차지를 만들지 않는지 본다. */
 class ConnectorBrowserHumanCardsReloginTest {
     private static final Long OWNER = 7L;
     private static final Instant NOW = Instant.parse("2026-12-08T03:00:00Z");
@@ -32,7 +34,7 @@ class ConnectorBrowserHumanCardsReloginTest {
 
 
     @Test
-    @DisplayName("열린 로그인 카드는 사람 차지이지만, 그 카드의 저장 로그인 다시 로그인이 도는 동안은 사람 차지가 아니다")
+    @DisplayName("열린 로그인 카드는 사람 차지이고, 다시 로그인이 돌아도 그 승인 실행이 차례를 쥐지 않으면 사람 차지이며, 차례를 쥔 채 돌 때만 사람 차지가 아니다")
     @SuppressWarnings("unchecked")
     void reloggingCardDoesNotCharge() {
         UUID id = UUID.randomUUID();
@@ -44,12 +46,18 @@ class ConnectorBrowserHumanCardsReloginTest {
         when(handoffs.findOpenHandoffsSince(OWNER, STARTED)).thenReturn(List.of(card));
         ObjectProvider<HandoffRelogins> reloginProvider = mock(ObjectProvider.class);
         when(reloginProvider.getIfAvailable()).thenReturn(relogins);
+        BrowserQueuedApprovals queue = mock(BrowserQueuedApprovals.class);
+        ObjectProvider<BrowserQueuedApprovals> queueProvider = mock(ObjectProvider.class);
+        when(queueProvider.getIfAvailable()).thenReturn(queue);
         ConnectorBrowserHumanCards cards = new ConnectorBrowserHumanCards(mock(ConnectorActionRepository.class), handoffs,
-            mock(ObjectProvider.class), reloginProvider, mock(ApplicationEventPublisher.class), Clock.fixed(NOW, ZoneOffset.UTC));
+            mock(ObjectProvider.class), reloginProvider, queueProvider, mock(ApplicationEventPublisher.class), Clock.fixed(NOW, ZoneOffset.UTC));
 
         assertThat(cards.holding(OWNER, STARTED, null)).isTrue();
 
         when(relogins.running(id)).thenReturn(true);
+        assertThat(cards.holding(OWNER, STARTED, null)).as("fos-ctx 알림 길처럼 차례 없이 도는 다시 로그인").isTrue();
+
+        when(queue.running(OWNER, BrowserTurnKeys.action(id))).thenReturn(true);
         assertThat(cards.holding(OWNER, STARTED, null)).isFalse();
     }
 }
