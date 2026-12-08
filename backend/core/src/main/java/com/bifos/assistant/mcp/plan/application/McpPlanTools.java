@@ -53,7 +53,8 @@ public class McpPlanTools {
         + WorkPlan.MAX_SUMMARY + "자까지)를 넣고, 다른 에이전트가 아니라 비서가 직접 하던 사이트 조작이나 돈이 드는 일은 agent_code 를 비운다. "
         + "결과를 바꾸는 조건이 대화에 없으면 questions 로 " + WorkPlan.MAX_QUESTIONS + "개까지 묻는다(질문마다 key, label, chips "
         + WorkPlan.MAX_CHIPS + "개까지). 상관없을 수 있는 질문에는 「상관없음」 칩을 둔다. 대화에서 읽은 조건은 known 에 쓴다. "
-        + "로그인이 필요할 수 있는 사이트를 쓰는 계획은 login_check 를 true 로 두고 계획을 보이는 turn 에서는 로그인 상태를 보지 않는다. "
+        + "로그인이 필요할 수 있고 시작 전에 확인할 사이트가 정해진 계획은 login_check 를 true 로 둔다. "
+        + "사이트를 찾거나 고르는 일부터 해야 하면 login_check 를 false 로 둔다. 계획을 보이는 turn 에서는 로그인 상태를 보지 않는다. "
         + "위의 맡기기 전 로그인 확인은 preview 없이 바로 맡길 때만이다. 계획을 보인 뒤에는 사용자가 카드의 「이대로 시작」 을 눌러야 시작한다. "
         + "사용자가 말로 시작하라고 하면 시작하지 않고 카드의 「이대로 시작」 을 눌러 달라고 답한다. 계획을 고쳐 달라고 하면 preview 와 그 work_id 로 "
         + "단계 목록 전체를 다시 준다. 시작하지 않은 계획은 preview 로만 고치고 preview 없는 work_id 와 replaces 를 쓰지 않는다. "
@@ -62,6 +63,8 @@ public class McpPlanTools {
         + "그만두라고 하면 agent_stop 의 work_id 로 접는다.";
     /** {@code agent_delegate} 설명 끝에 붙이는 글이다. 그대로 두면 비서가 바로 맡겨 계획 카드를 건너뛴다(스펙 DECISION1). */
     static final String DELEGATE_PLAN = "사이트를 조작하거나 돈이 드는 일은 사람과 대화하는 중이면 agent_delegate 대신 agent_delegate_steps 의 preview 로 계획을 먼저 보인다.";
+    /** 계획 카드가 켜져 있을 때 {@code agent_delegate_steps} 설명 맨 앞에 두는 영어 요지다. 매 실행 목록에는 이 문장만 들어간다. */
+    public static final String STEPS_LEAD = "Delegate steps to agents, or preview a plan card before site or paid work.";
     /** {@code agent_stop} 설명 끝에 붙이는 글이다. */
     static final String STOP_PLAN = "work_id 를 주면 그 일 전체를 그만두고, 시작하지 않은 계획이면 계획을 접는다.";
 
@@ -95,7 +98,7 @@ public class McpPlanTools {
     }
 
 
-    /** 시작 단추를 누른 계획의 로그인 확인을 마치고 일을 시작한다. */
+    /** 시작 단추를 누른 계획을 시작한다. 비서는 시작 전에 확인할 사이트가 있으면 로그인 상태를 먼저 본다. */
     public Map<String, Object> start(McpCaller caller, Long workId) {
         AgentExecution origin = caller.originExecution();
         if (works.kindOf(origin) != WorkOrigin.WORK) {
@@ -157,7 +160,7 @@ public class McpPlanTools {
         }
         if (definitions.stream().anyMatch(tool -> McpWorkTools.DELEGATE_STEPS.equals(tool.get("name")))) {
             changed.add(Map.of("name", START, DESCRIPTION,
-                "사용자가 계획 카드의 이대로 시작을 누르고 로그인 확인을 마친 뒤에만 호출한다. 계획의 work_id 를 준다.",
+                "사용자가 계획 카드의 이대로 시작을 누른 뒤, 시작 전에 확인할 사이트가 없거나 그 사이트의 로그인 확인을 마쳤을 때 호출한다. 계획의 work_id 를 준다.",
                 INPUT_SCHEMA, Map.of(TYPE, "object", PROPERTIES, Map.of(WORK_ID, Map.of(TYPE, "integer")),
                     "required", List.of(WORK_ID), "additionalProperties", false)));
         }

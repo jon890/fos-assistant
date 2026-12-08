@@ -1,3 +1,5 @@
+import { ONBOARDING_VISIT_KEY } from "@/lib/user-profile";
+
 /**
  * 이 브라우저의 로그인을 푼다. `app/signout/route.ts` 가 세션 쿠키를 지우면 참이다.
  *
@@ -6,7 +8,14 @@
 export async function requestSignOut(): Promise<boolean> {
   try {
     const response = await fetch("/signout", { method: "POST" });
-    return response.status === 204;
+    if (response.status !== 204) return false;
+    // 다음 로그인을 새 접속으로 세게 온보딩 접속 표시를 지운다(사용자 프로필 스펙 DECISION24).
+    try {
+      sessionStorage.removeItem(ONBOARDING_VISIT_KEY);
+    } catch {
+      // 저장소를 쓸 수 없으면 표시도 남지 않았다.
+    }
+    return true;
   } catch {
     return false;
   }

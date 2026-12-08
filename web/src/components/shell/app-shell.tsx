@@ -37,6 +37,8 @@ import { TodoDotProvider, useTodoDot } from "./todo-dot";
 import { useKeyboardViewport } from "./use-keyboard-viewport";
 import { AdminContext, isAdminArea } from "@/components/admin-view";
 import { NotificationsProvider } from "@/components/notification/notifications-provider";
+import { OnboardingBanner } from "@/components/profile/onboarding-banner";
+import { OnboardingProvider } from "@/components/profile/onboarding-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import { fetchMe, type ClientMe } from "@/lib/me-client";
@@ -129,26 +131,30 @@ function ShellBody({
               <SettingsShell ready={wide !== null}>{children}</SettingsShell>
             ) : (
               <>
-                <MobileTopBar
-                  title={title ?? appName}
-                  face={face}
-                  faceLook={faceLook}
-                  presence={presence}
-                  float={float}
-                  onSubtitleSlot={setSubtitleSlot}
-                />
-                {/* 서버의 첫 그림에는 아직 동작이 붙지 않았다. 폭을 읽은 뒤 준비 상태를 낭독기에도 알린다. */}
-                <NavPendingBody>
-                  <main
-                    aria-busy={wide === null}
-                    className={cn(
-                      "mx-auto min-h-0 w-full flex-1 overflow-y-auto px-4 py-5",
-                      floating && "pt-0",
-                    )}
-                  >
-                    <ScreenTransition>{children}</ScreenTransition>
-                  </main>
-                </NavPendingBody>
+                {/* 대화 화면 위의 「프로필 채우기 이어 하기」 띠다. 휴대폰 기본 대화의 떠 있는 비서 묶음이 덮지 않게 그 자리 위 흐름에 둔다. */}
+                {face ? <OnboardingBanner /> : null}
+                <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+                  <MobileTopBar
+                    title={title ?? appName}
+                    face={face}
+                    faceLook={faceLook}
+                    presence={presence}
+                    float={float}
+                    onSubtitleSlot={setSubtitleSlot}
+                  />
+                  {/* 서버의 첫 그림에는 아직 동작이 붙지 않았다. 폭을 읽은 뒤 준비 상태를 낭독기에도 알린다. */}
+                  <NavPendingBody>
+                    <main
+                      aria-busy={wide === null}
+                      className={cn(
+                        "mx-auto min-h-0 w-full flex-1 overflow-y-auto px-4 py-5",
+                        floating && "pt-0",
+                      )}
+                    >
+                      <ScreenTransition>{children}</ScreenTransition>
+                    </main>
+                  </NavPendingBody>
+                </div>
               </>
             )}
             <PlaceNav
@@ -251,9 +257,12 @@ export function AppShell({
               {/* 관리자 영역에서는 대화 목록을 읽지 않는다. */}
               <NotificationsProvider enabled={signedIn && !inAdminArea}>
                 <TodoDotProvider enabled={signedIn && !inAdminArea}>
-                  <ShellBody signedIn={signedIn} hasSession={hasSession}>
-                    {children}
-                  </ShellBody>
+                  {/* 사용자 프로필 온보딩의 접속 판정과 창이다. 관리자 영역에서는 세지 않는다. */}
+                  <OnboardingProvider enabled={signedIn && !inAdminArea}>
+                    <ShellBody signedIn={signedIn} hasSession={hasSession}>
+                      {children}
+                    </ShellBody>
+                  </OnboardingProvider>
                 </TodoDotProvider>
               </NotificationsProvider>
             </AppNameContext.Provider>

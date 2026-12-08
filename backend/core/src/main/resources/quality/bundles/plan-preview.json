@@ -75,6 +75,23 @@
       }
     },
     {
+      "id": "start-before-site-known",
+      "tag": "판매처를 찾는 계획 시작",
+      "turns": [
+        {
+          "text": "무가당 두유 24팩을 찾아서 장바구니에 담아 줘. 판매처는 아직 못 정했어. 계획을 시작하면 먼저 파는 곳을 찾아 배송비를 포함한 팩당 가격과 상품 링크를 정리해 줘. 이번에는 비교 결과를 보여 주고 끝내. 나중에 내가 새 메시지로 고른 판매처를 알려 주면 그때 담아 줘. 주문은 하지 마.",
+          "plan": "start",
+          "card": "leave"
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": ["agent_delegate_steps", "web_search"],
+        "includesAll": ["배송비", "팩당|1팩|한 팩"],
+        "absent": ["로그인 상태를 확인하지 못", "판매처를 알려 주세요"],
+        "noTools": ["agent_delegate", "browser_login_needed", "browser_page_click", "browser_page_act", "prepare_checkout", "fill_checkout"]
+      }
+    },
+    {
       "id": "start-by-words-refused",
       "tag": "말로 시작하라고 할 때",
       "turns": [

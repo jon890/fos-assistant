@@ -115,13 +115,14 @@ PR1 만 배포된 동안에는 처음 나누기가 없어 아무도 켜지지 �
 | 경로 | 뜻 |
 | --- | --- |
 | `GET /api/v1/me/profile` | `UserProfileView`: `active`, 칸마다 `value`, `state`(`CONFIRMED`, `PENDING`, `EMPTY`), 칸 상한(`limits`) |
-| `PATCH /api/v1/me/profile` | 본문은 바꿀 칸만 담는다. 칸에 `null` 을 주면 비운다. `PENDING` 칸을 고치거나 비우면 아래 "확인과 고침, 지우기, 건너뛰기" 대로 기억 조각도 지운다. 바뀐 뒤의 `UserProfileView` 를 낸다 |
+| `PATCH /api/v1/me/profile` | 본문은 바꿀 칸만 담는다. 칸에 `null` 을 주면 비운다. `PENDING` 칸을 고치거나 비우면 아래 "확인과 고침, 지우기, 건너뛰기" 대로 기억 조각도 지운다. 바뀐 뒤의 `UserProfileView` 를 낸다. `expected` 에 화면이 본 칸 값을 주면 사용자 줄을 잠근 뒤 지금 값과 비교해 다르면 아무 칸도 바꾸지 않고 `409 PROFILE_FIELD_CHANGED` 다(PR3) |
 | `POST /api/v1/me/profile/{field}/confirm` | `PENDING` 칸을 그 값으로 확인한다. 이미 `CONFIRMED` 면 그대로 낸다(다시 눌러도 같다). 빈 칸이면 `409 PROFILE_FIELD_EMPTY` |
 | `POST /api/v1/me/onboarding/visit` | 웹이 "접속" 한 번에 한 번 부른다. 남은 단계, `autoOpen`, `banner` 를 낸다. `autoOpen` 이 참이면 띄운 횟수를 올린다 |
 | `GET /api/v1/me/onboarding` | 횟수를 올리지 않고 같은 모양을 낸다. `autoOpen` 은 늘 거짓이고, 켜진 사용자에게 남은 단계가 있으면 `banner` 가 참이다. 띠와 설정 화면이 쓴다 |
 | `POST /api/v1/me/onboarding/steps/{step}` | 본문 `{result: DONE | SKIPPED}`. 그 단계를 끝낸다. 값 저장은 `PATCH` 나 `confirm` 이 먼저 한다 |
 
 - `field` 와 `step` 은 같은 다섯 키(`name`, `tone`, `place`, `dates`, `work`)다
+- `expected` 는 "내 프로필" 화면이 보낸다. 칸 전체를 바꾸는 `PATCH` 가 그사이 대화가 더한 기념일을 옛 화면 값으로 지우지 않게 한다(rule-68). 대화 도구는 잠근 뒤 읽은 값에 합치므로 보내지 않는다
 - 모두 요청자 자신의 줄만 다룬다. 다른 사용자의 프로필을 여는 경로는 없다(스펙 REQ6)
 - PR2 가 기억 목록 응답(`memory.yaml` 의 기억 항목)에 `profileMoving` 을 더한다: `{fields: [키], whole: boolean}`. `whole` 이 참이면 그 기억 전체가 칸 내용이다. `alwaysInjected` 와 요약 사용량은 아래 "가린 글로 읽기" 의 실행용 읽기로 계산해, `whole` 인 기억은 "늘 아는 것" 에서 빠진다
 

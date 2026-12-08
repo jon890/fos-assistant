@@ -68,14 +68,35 @@ class ExecutionToolOutcomesTest {
     }
 
 
+    @Test
+    @DisplayName("트리에 도는 자식이 있으면 도는 중이고, 자식이 끝나면 도는 중이 아니며, 루트가 없으면 도는 중이 아니다")
+    void reportsRunningTree() {
+        AgentExecution root = execution(null);
+        AgentExecution child = execution(root.id(), ExecutionStatus.RUNNING);
+
+        assertThat(outcomes.treeRunning(root.id())).as("맡긴 하위 실행이 돈다").isTrue();
+
+        child.markFailed("test", AT.plusSeconds(5));
+        executions.save(child);
+
+        assertThat(outcomes.treeRunning(root.id())).isFalse();
+        assertThat(outcomes.treeRunning(null)).isFalse();
+    }
+
+
     private AgentExecution execution(Long rootId) {
+        return execution(rootId, ExecutionStatus.SUCCEEDED);
+    }
+
+
+    private AgentExecution execution(Long rootId, ExecutionStatus status) {
         return executions.save(AgentExecution.builder()
             .userId(USER_ID)
             .parentExecutionId(rootId)
             .rootExecutionId(rootId)
             .profileName("tool-outcomes")
             .costMode(CostMode.SUBSCRIPTION)
-            .status(ExecutionStatus.SUCCEEDED)
+            .status(status)
             .startedAt(AT)
             .build());
     }
