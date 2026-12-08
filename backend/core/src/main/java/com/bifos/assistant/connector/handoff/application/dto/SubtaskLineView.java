@@ -10,6 +10,7 @@ import java.util.UUID;
  * @param progress 진행 중이거나 확인 필요인 줄의 한 줄. 없으면 null
  * @param handoffIds 이 줄의 열린 넘기기 공개 번호
  * @param approvalIds 이 줄의 승인 카드 공개 번호
+ * @param offerIds 이 줄의 하위 작업 실행이 띄운 상품 고르기 카드 공개 번호. 만든 차례다. 웹은 이 카드를 답 아래가 아니라 줄 안에 그린다
  * @param asks 이 줄의 하위 작업 실행(자신과 손자)이 올린 질문. 올린 순서다
  * @param report 맡은 에이전트가 {@code agent_report} 로 남긴 마지막 보고. 없으면 null
  * @param stepCount 이 하위 작업의 모든 실행(손자 포함)이 마친 도구 호출 수
@@ -22,6 +23,7 @@ public record SubtaskLineView(
     TaskCardProgress progress,
     List<UUID> handoffIds,
     List<UUID> approvalIds,
+    List<UUID> offerIds,
     List<WorkAskView> asks,
     SubtaskReportView report,
     long stepCount) {
@@ -29,6 +31,7 @@ public record SubtaskLineView(
     public SubtaskLineView {
         handoffIds = List.copyOf(handoffIds);
         approvalIds = List.copyOf(approvalIds);
+        offerIds = offerIds == null ? List.of() : List.copyOf(offerIds);
         asks = asks == null ? List.of() : List.copyOf(asks);
     }
 }

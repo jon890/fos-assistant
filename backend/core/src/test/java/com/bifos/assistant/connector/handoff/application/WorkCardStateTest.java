@@ -7,6 +7,7 @@ import static com.bifos.assistant.connector.handoff.application.dto.SubtaskLineS
 import static com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState.SKIPPED;
 import static com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState.STOPPED;
 import static com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState.SUCCEEDED;
+import static com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState.TIMED_OUT;
 import static com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState.WAITING_PREVIOUS;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -23,16 +24,35 @@ class WorkCardStateTest {
     @Test
     @DisplayName("저장 상태와 앞 하위 작업, 사람 손으로 줄 상태를 정한다")
     void lineStates() {
-        assertThat(WorkCardState.line(SubtaskStatus.RUNNING, List.of(), false)).isEqualTo(RUNNING);
-        assertThat(WorkCardState.line(SubtaskStatus.PAUSED, List.of(), true)).isEqualTo(NEEDS_ACTION);
-        assertThat(WorkCardState.line(SubtaskStatus.PAUSED, List.of(), false)).as("승인한 실행만 도는 멈춤").isEqualTo(RUNNING);
-        assertThat(WorkCardState.line(SubtaskStatus.BROWSER_WAIT, List.of(), false)).isEqualTo(BROWSER_WAIT);
-        assertThat(WorkCardState.line(SubtaskStatus.WAITING, List.of(SubtaskStatus.SUCCEEDED), false)).isEqualTo(QUEUED);
-        assertThat(WorkCardState.line(SubtaskStatus.WAITING, List.of(SubtaskStatus.SUCCEEDED, SubtaskStatus.RUNNING), false))
+        assertThat(WorkCardState.line(SubtaskStatus.RUNNING, List.of(), false, false)).isEqualTo(RUNNING);
+        assertThat(WorkCardState.line(SubtaskStatus.PAUSED, List.of(), true, false)).isEqualTo(NEEDS_ACTION);
+        assertThat(WorkCardState.line(SubtaskStatus.PAUSED, List.of(), false, false)).as("승인한 실행만 도는 멈춤").isEqualTo(RUNNING);
+        assertThat(WorkCardState.line(SubtaskStatus.BROWSER_WAIT, List.of(), false, false)).isEqualTo(BROWSER_WAIT);
+        assertThat(WorkCardState.line(SubtaskStatus.WAITING, List.of(SubtaskStatus.SUCCEEDED), false, false)).isEqualTo(QUEUED);
+        assertThat(WorkCardState.line(SubtaskStatus.WAITING, List.of(SubtaskStatus.SUCCEEDED, SubtaskStatus.RUNNING), false, false))
             .isEqualTo(WAITING_PREVIOUS);
-        assertThat(WorkCardState.line(SubtaskStatus.WAITING, List.of(SubtaskStatus.FAILED), false)).isEqualTo(SKIPPED);
-        assertThat(WorkCardState.line(SubtaskStatus.WAITING, List.of(SubtaskStatus.STOPPED), false)).isEqualTo(STOPPED);
-        assertThat(WorkCardState.line(SubtaskStatus.SKIPPED, List.of(), false)).isEqualTo(SKIPPED);
+        assertThat(WorkCardState.line(SubtaskStatus.WAITING, List.of(SubtaskStatus.FAILED), false, false)).isEqualTo(SKIPPED);
+        assertThat(WorkCardState.line(SubtaskStatus.WAITING, List.of(SubtaskStatus.STOPPED), false, false)).isEqualTo(STOPPED);
+        assertThat(WorkCardState.line(SubtaskStatus.SKIPPED, List.of(), false, false)).isEqualTo(SKIPPED);
+    }
+
+
+    @Test
+    @DisplayName("멈춘 줄에 수명이 지난 카드만 있으면 시간 지남이고, 사람 손이 함께 있으면 확인 필요가 먼저다")
+    void timedOutLines() {
+        assertThat(WorkCardState.line(SubtaskStatus.PAUSED, List.of(), false, true)).isEqualTo(TIMED_OUT);
+        assertThat(WorkCardState.line(SubtaskStatus.PAUSED, List.of(), true, true)).isEqualTo(NEEDS_ACTION);
+        assertThat(WorkCardState.line(SubtaskStatus.RUNNING, List.of(), false, true)).as("도는 줄은 카드 수명과 상관없이 진행 중").isEqualTo(RUNNING);
+    }
+
+
+    @Test
+    @DisplayName("시간 지남 줄은 카드를 진행 중으로 만들지 않고, 확인 필요나 진행 중인 줄이 없으면 카드가 시간 지남이다")
+    void timedOutCards() {
+        assertThat(card(List.of(SUCCEEDED, TIMED_OUT), false, false)).isEqualTo(TaskCardState.TIMED_OUT);
+        assertThat(card(List.of(TIMED_OUT, NEEDS_ACTION), false, false)).isEqualTo(TaskCardState.NEEDS_ACTION);
+        assertThat(card(List.of(TIMED_OUT, QUEUED), false, false)).isEqualTo(TaskCardState.RUNNING);
+        assertThat(card(List.of(TIMED_OUT), false, true)).as("결과 답을 쓰는 중이면 진행 중").isEqualTo(TaskCardState.RUNNING);
     }
 
 
