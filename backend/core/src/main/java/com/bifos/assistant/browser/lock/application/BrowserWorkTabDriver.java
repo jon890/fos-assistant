@@ -89,25 +89,26 @@ public class BrowserWorkTabDriver {
     }
 
 
-    /** 일이 끝났다. 그 일의 탭을 닫을 탭으로 옮기고, 차례 줄의 잠금과 도구 판정 밖에서 닫는다. */
+    /**
+     * 일이 끝났다. 차례 줄의 잠금과 도구 판정 밖에서 탭 목록을 먼저 읽어 그 일이 마지막에 연 새 창까지 붙인 뒤, 그 일의 탭을 닫을 탭으로 옮기고 닫는다. 기록을 먼저
+     * 지우면 마지막 새 창의 연 탭을 찾지 못해 그 창이 남는다.
+     */
     @EventListener
     public void onEnded(BrowserWorkEnded event) {
-        if (!workTabs.ended(event.userId(), event.key()).isEmpty()) {
-            later(event.userId());
-        }
+        later(event.userId(), event.key());
     }
 
 
     /** 주인이 바뀌었다. 탭 목록을 읽어 새 창을 붙인다. */
     @EventListener
     public void onGranted(BrowserTurnGranted event) {
-        later(event.userId());
+        later(event.userId(), null);
     }
 
 
     @EventListener
     public void onOwnerChanged(BrowserOwnerChanged event) {
-        later(event.userId());
+        later(event.userId(), null);
     }
 
 
@@ -116,7 +117,7 @@ public class BrowserWorkTabDriver {
     public void sweep() {
         for (Long userId : workTabs.users()) {
             try {
-                settle(userId);
+                settle(userId, null);
             } catch (RuntimeException ex) {
                 log.warn("browser work tabs sweep failed userId={} kind={}", userId, ex.getClass().getSimpleName());
             }
@@ -124,22 +125,27 @@ public class BrowserWorkTabDriver {
     }
 
 
-    /** 탭 목록과 연 탭을 한 번 읽어 새 창을 붙이고, 사람 차지가 아니면 닫을 탭을 닫는다. */
-    void settle(Long userId) {
-        Optional<RunningBrowser> running = tabControl.running(userId);
-        if (running.isEmpty()) {
-            return;
-        }
-        boolean human = owners.human(userId);
-        List<CdpTarget> pages = targets.list(running.get().cdp());
-        Set<String> ids = pages.stream().map(CdpTarget::id).collect(Collectors.toSet());
-        Map<String, String> openers;
+    /**
+     * 탭 목록과 연 탭을 한 번 읽어 새 창을 붙이고, 끝난 일이 있으면 그 일의 탭을 닫을 탭으로 옮긴 뒤, 사람 차지가 아니면 닫을 탭을 닫는다.
+     *
+     * @param ended 끝난 일의 열쇠. 없으면 {@code null}
+     */
+    void settle(Long userId, String ended) {
+        Optional<RunningBrowser> running;
+        boolean human;
+        // 탭 목록을 읽지 못해도 끝난 일의 소유는 지운다. 남기면 그 탭이 다른 일에서 계속 숨는다
         try {
-            openers = connector.openers(running.get().cdp());
-        } catch (RuntimeException ex) {
-            openers = Map.of();
+            running = tabControl.running(userId);
+            if (running.isEmpty()) {
+                return;
+            }
+            human = owners.human(userId);
+            learn(userId, running.get(), human);
+        } finally {
+            if (ended != null) {
+                workTabs.ended(userId, ended);
+            }
         }
-        workTabs.learn(userId, running.get().browser().startedAt(), ids, openers, human);
         if (human) {
             return;
         }
@@ -165,17 +171,33 @@ public class BrowserWorkTabDriver {
     }
 
 
-    private void later(Long userId) {
+    private void learn(Long userId, RunningBrowser running, boolean human) {
+        List<CdpTarget> pages = targets.list(running.cdp());
+        Set<String> ids = pages.stream().map(CdpTarget::id).collect(Collectors.toSet());
+        Map<String, String> openers;
+        try {
+            openers = connector.openers(running.cdp());
+        } catch (RuntimeException ex) {
+            openers = Map.of();
+        }
+        workTabs.learn(userId, running.browser().startedAt(), ids, openers, human);
+    }
+
+
+    private void later(Long userId, String ended) {
         try {
             backgroundTasks.start("browser-work-tabs", () -> {
                 try {
-                    settle(userId);
+                    settle(userId, ended);
                 } catch (RuntimeException ex) {
                     log.warn("browser work tabs settle failed userId={} kind={}", userId, ex.getClass().getSimpleName());
                 }
             });
         } catch (RuntimeException | Error ex) {
             log.warn("browser work tabs thread failed userId={} kind={}", userId, ex.getClass().getSimpleName());
+            if (ended != null) {
+                workTabs.ended(userId, ended);
+            }
         }
     }
 

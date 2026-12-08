@@ -28,6 +28,7 @@ public class BrowserWorkTabs {
     private static final int MAX_OPENER_DEPTH = 5;
 
     private final BrowserTurns turns;
+    private final BrowserQueuedApprovals approvals;
     private final Map<Long, Tabs> users = new ConcurrentHashMap<>();
 
 
@@ -100,9 +101,15 @@ public class BrowserWorkTabs {
     }
 
 
-    /** 탭 목록에서 뺄 탭이다. 차례를 쥔 일이 아닌 다른 일의 탭과 닫을 탭이다. 남긴 탭과 사람 탭은 보인다. */
+    /**
+     * 탭 목록에서 뺄 탭이다. 차례를 쥔 일이 아닌 다른 일의 탭과 닫을 탭이다. 남긴 탭과 사람 탭은 보인다. 차례를 쥔 쪽이 승인한 실행이면 빼지 않는다. 사람이 승인한
+     * 카드는 그 카드를 띄운 일의 탭(그 일이 끝나 닫을 탭이 됐어도)을 다룬다.
+     */
     public Set<String> hidden(Long userId, Instant startedAt) {
         Optional<String> key = turns.holder(userId);
+        if (key.isPresent() && approvals.active(userId, key.get())) {
+            return Set.of();
+        }
         return read(userId, startedAt, tabs -> {
             Set<String> hidden = new HashSet<>(tabs.closing);
             tabs.owners.forEach((tab, owner) -> {
