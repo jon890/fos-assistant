@@ -47,6 +47,13 @@ public record CheckoutDraft(long executionId, long rootId, long connectionId, St
     }
 
 
+    /** 다시 찾기로 끝낸다. 열린 준비 넘기기를 사건 수신기가 닫을 수 있게 그 번호를 남긴다. */
+    public CheckoutDraft endForRetry() {
+        return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
+            checkoutPages, avoidLabels, revision, sheet, true, handoffId);
+    }
+
+
     /** 막힌 준비를 처음부터 다시 한다. 시작 시각과 개정은 그대로라 같은 준비 권한(같은 30분)을 쓴다. */
     public CheckoutDraft restart() {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, null, null, checkoutPages,
@@ -166,6 +173,7 @@ public record CheckoutDraft(long executionId, long rootId, long connectionId, St
                 choice.pointsKrw(), choice.chargeKrw(), ref);
         }
     }
+
 
     public record Card(UUID id, String ref, String label) {
         public Card {

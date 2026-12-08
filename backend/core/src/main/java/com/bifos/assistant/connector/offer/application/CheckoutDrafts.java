@@ -319,12 +319,16 @@ class CheckoutDrafts {
     }
 
 
-    /** 하위 작업 정리가 카드를 끝내기 전에 준비 권한을 끝낸다. 줄을 잠근 트랜잭션에서 부른다. 고른 카드가 아니거나 권한이 없으면 그대로 둔다. */
-    void endForStop(ProductOffer offer) {
+    /**
+     * 하위 작업 정리나 다시 찾기가 카드를 끝내기 전에 준비 권한을 끝낸다. 줄을 잠근 트랜잭션에서 부른다. 고른 카드가 아니거나 권한이 없으면 그대로 둔다.
+     *
+     * @param retry 다시 찾기다. 열린 준비 넘기기의 번호를 남겨 사건 수신기가 그 넘기기를 닫게 한다
+     */
+    void endForStop(ProductOffer offer, boolean retry) {
         if (offer.status() != OfferStatus.CHOSEN) {
             return;
         }
-        read(offer).filter(draft -> !draft.ended()).ifPresent(draft -> seal(offer, draft.end()));
+        read(offer).filter(draft -> !draft.ended()).ifPresent(draft -> seal(offer, retry ? draft.endForRetry() : draft.end()));
     }
 
 

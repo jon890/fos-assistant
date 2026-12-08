@@ -12,6 +12,7 @@ import com.bifos.assistant.connector.approval.application.ConnectorApprovalResum
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.application.dto.OfferWaitState;
+import com.bifos.assistant.connector.offer.application.dto.PreparationHandoff;
 import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import java.time.Clock;
@@ -225,6 +226,14 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     }
 
 
+    /** 다시 하기 글이다. 손자 실행이 띄운 카드면 다시 실행되는 하위 작업 에이전트는 그 카드를 준비할 수 없으므로 카드를 띄운 담당에게 맡기게 한다. */
+    private static String retryInput(PreparationHandoff found) {
+        String own = RETRY + " 카드 번호: " + found.offerId();
+        return found.cardAgent() == null ? own
+            : found.cardAgent() + " 에게 agent_delegate 로 맡긴다. task 에 카드 번호와 이 지시를 넣는다: " + own;
+    }
+
+
     /** 판정 줄의 넘기기가 기준 실행 뒤에 사람이나 Control Plane 손으로 닫혔으면 넘길 글이다. */
     private Optional<String> handoffInput(ConnectorAction action, Long subtaskId, Instant since) {
         var handoff = action.handoff();
@@ -233,7 +242,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         }
         if (handoff.outcome() == HandoffOutcome.RETRY) {
             // 막힌 주문서 준비의 「다시 하기」 다. 준비를 다시 시작하면 카드가 넘기기를 잊으므로 카드 번호를 찾지 못하면 번호 없이 준다
-            return Optional.of(RETRY + offerWaits.offerOfHandoff(subtaskId, action.id()).map(found -> " 카드 번호: " + found.offerId()).orElse(""));
+            return Optional.of(offerWaits.offerOfHandoff(subtaskId, action.id()).map(ConnectorSubtaskWaits::retryInput).orElse(RETRY));
         }
         if (handoff.outcome() == HandoffOutcome.DONE) {
             return Optional.of(DONE_TEXT.getOrDefault(handoff.need(), HANDOFF_DONE));

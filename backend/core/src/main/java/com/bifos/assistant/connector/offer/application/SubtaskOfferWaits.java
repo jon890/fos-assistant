@@ -29,6 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -134,13 +135,24 @@ public class SubtaskOfferWaits {
             tx.executeWithoutResult(status -> {
                 conversations.findByIdForMessageWrite(found.conversationId());
                 offers.findByPublicIdAndUserIdForUpdate(found.publicId(), userId).ifPresent(offer -> {
-                    drafts.endForStop(offer);
+                    drafts.endForStop(offer, false);
                     if (offer.closeForStop()) {
                         ProductOfferIntakeService.publishAfterCommit(events, offer);
                     }
                 });
             });
         }
+    }
+
+
+    /**
+     * 다시 찾기를 누른 카드의 준비가 남긴 넘기기 번호(connector_action.id)다. 그 넘기기가 열려 있으면 하위 작업이 사람 손으로 멈춘 채 다시 실행되지 않으므로 사건
+     * 수신기가 닫는다. 다시 찾기 카드가 아니거나 남긴 넘기기가 없으면 비어 있다.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Long> retriedHandoff(Long userId, UUID offerId) {
+        return offers.findByPublicIdAndUserId(offerId, userId).filter(offer -> offer.status() == OfferStatus.RETRIED)
+            .flatMap(this::draft).map(CheckoutDraft::handoffId);
     }
 
 
@@ -153,7 +165,8 @@ public class SubtaskOfferWaits {
             }
             var found = draft(offer).filter(read -> Objects.equals(read.handoffId(), actionId));
             if (found.isPresent()) {
-                return Optional.of(new PreparationHandoff(offer.publicId(), clock.instant().isBefore(found.get().expiry())));
+                return Optional.of(new PreparationHandoff(offer.publicId(), clock.instant().isBefore(found.get().expiry()),
+                    cardAgentCode(offer, subtaskId).orElse(null)));
             }
         }
         return Optional.empty();

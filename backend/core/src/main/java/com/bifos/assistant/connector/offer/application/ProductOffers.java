@@ -229,7 +229,7 @@ public class ProductOffers {
             }
             var choice = offer.choice() == null ? JSON.createObjectNode() : (ObjectNode)JSON.readTree(offer.choice());
             choice.put("retried_at", clock.instant().toString());
-            drafts.endForStop(offer);
+            drafts.endForStop(offer, true);
             offer.retry(JSON.writeValueAsString(choice));
             ProductOfferIntakeService.publishAfterCommit(events, offer);
         });

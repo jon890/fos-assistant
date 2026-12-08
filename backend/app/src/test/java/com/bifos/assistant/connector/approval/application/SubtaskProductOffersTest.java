@@ -599,12 +599,48 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(jdbc.queryForObject("select handoff_closed_at from connector_action where user_id = ? and handoff_need is not null",
             Timestamp.class, user.id())).as("거절한 넘기기는 열린 채다").isNull();
 
-        // 넘기기를 사람이 닫아도(그만두기가 아닌 끝) 만료된 준비의 카드는 시간 지남이라 다시 찾기를 받는다
-        jdbc.update("update connector_action set handoff_closed_at = ?, handoff_outcome = 'UNAVAILABLE' where user_id = ? and handoff_need is not null",
-            Timestamp.from(clock.instant()), user.id());
         jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
-        assertThat(waits.of(subtaskId, since).timedOut()).isTrue();
+        assertThat(waits.of(subtaskId, since).timedOut()).as("만료된 준비의 카드는 시간 지남이다").isTrue();
         assertThat(offers.retry(user, offerId).status()).isEqualTo("RETRIED");
+        background.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(jdbc.queryForObject("select handoff_outcome from connector_action where user_id = ? and handoff_need is not null",
+            String.class, user.id())).as("다시 찾기가 열린 준비 넘기기를 대신해 닫는다").isEqualTo("SUPERSEDED");
+        var after = waits.of(subtaskId, since);
+        assertThat(after.human()).as("남은 넘기기가 다시 실행을 막지 않는다").isFalse();
+        assertThat(after.inputs()).singleElement().asString().contains("다시 찾기를 눌렀다");
+        eventually(() -> !"PAUSED".equals(subtaskStatus()), "다시 찾기 사건이 멈춘 하위 작업의 다시 실행을 청한다");
+    }
+
+
+    @Test
+    @DisplayName("손자 실행이 띄운 카드의 막힌 준비를 다시 하기로 닫으면 다시 실행 입력이 카드를 띄운 담당에게 카드 번호와 다시 하기를 맡기라고 한다")
+    void grandchildRetryHandoffRoutesToCardAgent() throws Exception {
+        useFinalPurchase();
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        offers.choose(user, offerId, new OfferChoice(0, Map.of("색상", "빨강"), 2), true);
+        background.awaitIdle(Duration.ofSeconds(10));
+        answerPreparation();
+        var caller = owners.resolve(profile, session, session);
+        resumes.resume(user, caller, null, false, offerId);
+        resumes.resume(user, caller, "옵션 팝업이 닫히지 않는다", false, offerId);
+        var raw = ByteBuffer.wrap(jdbc.queryForObject("select public_id from connector_action where user_id = ? and handoff_need is not null",
+            byte[].class, user.id()));
+        UUID handoffId = new UUID(raw.getLong(), raw.getLong());
+        // 하위 작업의 에이전트를 카드를 띄운 실행의 에이전트와 다르게 둔다
+        jdbc.update("update delegated_subtask set agent_id = ? where id = ?", -1L, subtaskId);
+        clock.set(clock.instant().plusSeconds(1));
+        Instant since = clock.instant();
+
+        assertThat(buttons.close(user, conversationId(), handoffId, HandoffCloseOutcome.RETRY)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        String cardAgent = jdbc.queryForObject(
+            "select a.code from agent a join agent_execution e on e.agent_id = a.id where e.hermes_session_id = ?", String.class, session);
+        assertThat(waits.of(subtaskId, since).inputs()).anySatisfy(input -> assertThat(input)
+            .contains(cardAgent + " 에게 agent_delegate 로 맡긴다")
+            .contains("처음부터 다시 해 달라고 했다")
+            .contains("카드 번호: " + offerId));
     }
 
 
