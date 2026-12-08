@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.BrowserWorkTabs;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.user.domain.GroupSetting;
 import com.bifos.assistant.user.domain.AppUser;
@@ -93,7 +95,7 @@ class BrowserTabControlTest {
         when(browsers.ensureRunning(OWNER)).thenReturn(new BrowserEndpoint(11L, OWNER_CDP));
         agentTabs = new BrowserAgentTabs(ownerCdp, Clock.systemUTC());
         control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
-            (userId, tab, since) -> kept.contains(tab), holds, new BrowserUsage(), siteBlocks, loginHold, startupCookies);
+            (userId, tab, since) -> kept.contains(tab), holds, new BrowserUsage(), siteBlocks, loginHold, startupCookies, new BrowserWorkTabs(mock(BrowserTurns.class)));
     }
 
 
@@ -263,7 +265,7 @@ class BrowserTabControlTest {
         control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
             (userId, tab, since) -> {
                 throw new IllegalStateException("down");
-            }, holds, new BrowserUsage(), siteBlocks, loginHold, startupCookies);
+            }, holds, new BrowserUsage(), siteBlocks, loginHold, startupCookies, new BrowserWorkTabs(mock(BrowserTurns.class)));
 
         assertThat(control.list(OWNER).tabs()).isEmpty();
     }

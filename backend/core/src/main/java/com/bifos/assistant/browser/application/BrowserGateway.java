@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.application.port.BrowserGrantOwners;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.lock.application.BrowserWorkTabs;
 import com.bifos.assistant.browser.runcard.application.BrowserRunTabs;
 import com.bifos.assistant.browser.runcard.application.port.BrowserRunOrigins;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
@@ -43,6 +44,7 @@ public class BrowserGateway {
     private final BrowserRunTabs runTabs;
     private final BrowserLoginHold loginHold;
     private final BrowserStartupCookies startupCookies;
+    private final BrowserWorkTabs workTabs;
 
 
     /**
@@ -98,6 +100,8 @@ public class BrowserGateway {
             };
         }
         recordRunTab(target, targetId);
+        // 중계 연결로 쓰는 탭은 차례를 쥔 일의 지금 탭이다. 다른 일이 만든 탭이면 넘겨받는다(browser-lock 설계 「비서 일의 탭」)
+        workTabs.used(target.userId(), Optional.empty(), targetId);
         return agentTabs.hold(target.browserId(), targetId);
     }
 
@@ -147,6 +151,7 @@ public class BrowserGateway {
             return;
         }
         agentTabs.created(target.browserId(), targetId);
+        workTabs.opened(target.userId(), null, targetId);
     }
 
 

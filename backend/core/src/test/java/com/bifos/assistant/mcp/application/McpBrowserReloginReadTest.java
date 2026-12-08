@@ -49,7 +49,7 @@ class McpBrowserReloginReadTest {
     private final BrowserLoginSignal loginSignal = mock(BrowserLoginSignal.class);
     private final BrowserToolAccess access = mock(BrowserToolAccess.class);
     private final McpBrowserTabTools tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), mock(BrowserSiteBlocks.class),
-        mock(BrowserToolSites.class), mock(BrowserRunFrames.class), mock(BrowserPageActs.class), access, loginSignal, mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), mock(BrowserOwnedSites.class), mock(EarlierLoginCards.class));
+        mock(BrowserToolSites.class), mock(BrowserRunFrames.class), mock(BrowserPageActs.class), access, loginSignal, mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), mock(BrowserOwnedSites.class), mock(EarlierLoginCards.class), TestWorkTabs.passThrough(tabs));
     private final CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
 
 

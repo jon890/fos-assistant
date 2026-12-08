@@ -8,6 +8,8 @@ import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderSta
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.lock.application.BrowserTurnLine.BrowserTurnHolder;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
+import com.bifos.assistant.browser.lock.application.dto.BrowserWorkEnded;
+import com.bifos.assistant.browser.lock.application.dto.BrowserWorkHandedOver;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.time.Clock;
@@ -86,7 +88,7 @@ public class BrowserTurns {
                 line.blocked.add(key);
             }
         }
-        granted.ifPresent(next -> publish(userId, next));
+        flush(userId, line, granted);
         return answer;
     }
 
@@ -185,7 +187,7 @@ public class BrowserTurns {
             }
             line.notifyAll();
         }
-        granted.ifPresent(next -> publish(userId, next));
+        flush(userId, line, granted);
         return result;
     }
 
@@ -223,7 +225,7 @@ public class BrowserTurns {
             }
             line.notifyAll();
         }
-        granted.ifPresent(next -> publish(userId, next));
+        flush(userId, line, granted);
     }
 
 
@@ -261,6 +263,7 @@ public class BrowserTurns {
                 line.notifyAll();
             }
         }
+        flush(userId, line, Optional.empty());
     }
 
 
@@ -331,9 +334,14 @@ public class BrowserTurns {
             }
             line.notifyAll();
             line.touched.keySet().removeIf(key -> line.touched.get(key) <= since && !line.inLine(key));
+            states.forEach((key, state) -> {
+                if (state == HolderState.GONE && !line.inLine(key)) {
+                    line.ended.add(key);
+                }
+            });
             keys.forEach(line::forget);
         }
-        granted.ifPresent(next -> publish(userId, next));
+        flush(userId, line, granted);
     }
 
 
@@ -367,6 +375,7 @@ public class BrowserTurns {
             if (!holder.grantedAt.plus(current.resumeHold()).isAfter(now)) {
                 log.info("browser turn resume seat lapsed");
                 line.holder = null;
+                line.ended.add(holder.key);
             }
             return;
         }
@@ -421,7 +430,7 @@ public class BrowserTurns {
                 }
             }
         }
-        granted.ifPresent(next -> publish(userId, next));
+        flush(userId, line, granted);
         return answer;
     }
 
@@ -458,11 +467,22 @@ public class BrowserTurns {
     }
 
 
-    private void publish(Long userId, String key) {
-        try {
-            events.publishEvent(new BrowserTurnGranted(userId, key));
-        } catch (RuntimeException ex) {
-            log.warn("browser turn granted event failed userId={} kind={}", userId, ex.getClass().getSimpleName());
+    /** 잠금 밖에서 차례를 받은 사건과 줄이 모은 비서 일의 탭 사건을 낸다. */
+    private void flush(Long userId, BrowserTurnLine line, Optional<String> granted) {
+        List<Object> pending = new ArrayList<>();
+        granted.ifPresent(next -> pending.add(new BrowserTurnGranted(userId, next)));
+        synchronized (line) {
+            line.handed.forEach(entry -> pending.add(new BrowserWorkHandedOver(userId, entry.getKey(), entry.getValue())));
+            line.ended.forEach(key -> pending.add(new BrowserWorkEnded(userId, key)));
+            line.handed.clear();
+            line.ended.clear();
+        }
+        for (Object event : pending) {
+            try {
+                events.publishEvent(event);
+            } catch (RuntimeException ex) {
+                log.warn("browser turn event failed userId={} kind={}", userId, ex.getClass().getSimpleName());
+            }
         }
     }
 

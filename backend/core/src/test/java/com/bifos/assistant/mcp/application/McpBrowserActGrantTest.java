@@ -85,7 +85,7 @@ class McpBrowserActGrantTest {
             mock(AppUserRepository.class)), new BrowserToolSites(), mock(BrowserRunFrames.class), acts,
             new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
                 mock(BrowserTurnRequests.class)),
-            mock(BrowserLoginSignal.class), purchase, contexts, mock(TaskKnowledgeTrail.class), ownedSites, mock(EarlierLoginCards.class));
+            mock(BrowserLoginSignal.class), purchase, contexts, mock(TaskKnowledgeTrail.class), ownedSites, mock(EarlierLoginCards.class), TestWorkTabs.passThrough(tabs));
     }
 
 

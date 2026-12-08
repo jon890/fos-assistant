@@ -299,7 +299,8 @@ class McpBrowserTabToolsTest {
         action.handOff(ActionHandoff.open(HandoffNeed.UNEXPECTED_PAGE, "TAB1", now));
         actions.saveAndFlush(action);
         assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB2").doesNotContain("TAB1");
-        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("unknown_tab");
+        // 열린 넘기기 카드는 사람 차지라 비서가 그 탭을 읽지 않는다(browser-lock 스펙 REQ1)
+        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("human_held").doesNotContain("\"status\":\"ok\"");
     }
 
 
@@ -335,6 +336,30 @@ class McpBrowserTabToolsTest {
         assertThat(text(opened)).contains("\"status\":\"ok\"", "\"tab_id\"", "\"site\":\"accounts.google.com\"");
         assertThat(cdp.created).containsExactly("https://accounts.google.com/");
         assertThat(actions.findAll()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("같은 일이 다른 주소를 열면 그 일의 탭에서 주소만 바꾸고, 그 탭을 남긴 뒤에 열면 새 탭이며, 사람 탭은 남기지 못한다")
+    void reusesWorkTabAndKeeps() throws Exception {
+        turnOn(dad);
+
+        JsonNode first = call("browser_tab_open", url("https://www.example.com/a"));
+        JsonNode second = call("browser_tab_open", url("https://www.example.com/b"));
+
+        assertThat(text(first)).as(text(first)).contains("\"reused\":false", "\"tab_id\":\"NEW1\"");
+        assertThat(text(second)).as(text(second)).contains("\"reused\":true", "\"tab_id\":\"NEW1\"");
+        assertThat(cdp.created).containsExactly("https://www.example.com/a");
+        assertThat(cdp.sent).contains("Page.navigate");
+
+        JsonNode human = call("browser_tab_keep", json.createObjectNode().put("tab_id", "TAB1"));
+        assertThat(isError(human)).as(text(human)).isTrue();
+        assertThat(text(human)).contains("not_work_tab");
+        JsonNode kept = call("browser_tab_keep", json.createObjectNode().put("tab_id", "NEW1"));
+        assertThat(isError(kept)).as(text(kept)).isFalse();
+
+        JsonNode third = call("browser_tab_open", url("https://www.example.com/c"));
+        assertThat(text(third)).contains("\"reused\":false", "\"tab_id\":\"NEW2\"");
     }
 
 
@@ -542,7 +567,8 @@ class McpBrowserTabToolsTest {
         });
         String unread = "SELECT COUNT(*) FROM notification WHERE kind = 'HANDOFF_REQUESTED' AND source_public_id = ? AND read_at IS NULL";
         assertThat(jdbc.queryForObject(unread, Integer.class, card.publicId())).isEqualTo(1);
-        assertThat(text(call("browser_tabs", json.createObjectNode()))).doesNotContain("TAB1").contains("TAB2");
+        // 넘기기 카드가 열린 동안은 사람 차지라 비서는 차례를 받지 못한다(browser-lock 스펙 REQ1)
+        assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("not_your_turn").doesNotContain("TAB1");
 
         cdp.pages.removeIf(page -> page.id().equals("TAB1"));
         assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))
@@ -563,7 +589,8 @@ class McpBrowserTabToolsTest {
 
         assertThat(isError(first)).as(text(first)).isFalse();
         assertThat(text(first)).contains("login_required", "로그인 카드", "화면 본문", "근거");
-        assertThat(text(again)).contains("unknown_tab").doesNotContain("화면 본문");
+        // 로그인 카드가 열린 동안은 사람 차지라 비서는 차례를 받지 못한다(browser-lock 스펙 REQ1)
+        assertThat(text(again)).contains("not_your_turn").doesNotContain("화면 본문");
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
             assertThat(open.need()).isEqualTo(HandoffNeed.LOGIN);
             assertThat(open.tab()).isEqualTo("TAB1");

@@ -201,7 +201,7 @@ public class McpController {
                 .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS))),
             Map.entry(McpBrowserTabCalls.TABS, (caller, id, args) -> browserTabs.tabs(caller, id, args)), Map.entry(McpBrowserTabCalls.READ, (caller, id, args) -> browserTabs.read(caller, id, args)), Map.entry(McpBrowserTabCalls.CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
             Map.entry(McpBrowserTabCalls.CLOSE, (caller, id, args) -> browserTabs.close(caller, id, args)), Map.entry(McpBrowserTabCalls.OPEN, (caller, id, args) -> browserTabs.open(caller, id, args)), Map.entry(McpBrowserTabCalls.ACT, (caller, id, args) -> browserTabs.act(caller, id, args)), Map.entry(McpBrowserTabCalls.SCREENSHOT, (caller, id, args) -> browserTabs.screenshot(caller, id, args)), Map.entry(McpBrowserTabCalls.CLICK, (caller, id, args) -> browserTabs.click(caller, id, args)),
-            Map.entry(McpBrowserTabCalls.TURN_WAIT, (caller, id, args) -> browserTabs.turnWait(caller, id, args)));
+            Map.entry(McpBrowserTabCalls.TURN_WAIT, (caller, id, args) -> browserTabs.turnWait(caller, id, args)), Map.entry(McpBrowserTabCalls.KEEP, (caller, id, args) -> browserTabs.keep(caller, id, args)));
     }
 
 

@@ -192,6 +192,7 @@ public class BrowserQueuedApprovals {
             }
             line.approvals.remove(slot.key());
             line.forget(slot.key());
+            line.ended.add(slot.key());
             return null;
         });
     }

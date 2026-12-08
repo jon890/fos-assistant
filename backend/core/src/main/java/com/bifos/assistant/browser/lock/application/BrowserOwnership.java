@@ -50,6 +50,12 @@ public class BrowserOwnership {
     }
 
 
+    /** 사람이 "직접 할게요" 로 가져갔는가. DB 를 읽는다. 넘기기 카드의 사람 차지는 들지 않는다. 그 카드를 닫으며 이어 가는 길이 쓴다. */
+    public boolean taken(Long userId) {
+        return charge.read(userId).taken();
+    }
+
+
     /**
      * 화면의 {@code hold} 사건 본문이다. {@code human} 은 주인이 사람(가져오기와 넘기기 카드 모두), {@code approved} 는 주인이 가져오기를 막는 승인한
      * 실행이다(설계 DECISION16).

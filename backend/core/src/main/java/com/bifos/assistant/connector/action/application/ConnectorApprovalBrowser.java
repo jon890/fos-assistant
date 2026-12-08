@@ -130,9 +130,18 @@ public class ConnectorApprovalBrowser {
     }
 
 
-    /** 사람이 「직접 할게요」 로 그 사용자의 브라우저를 쥐고 있는가. */
+    /** 사람이 그 사용자의 브라우저를 쥐고 있는가. 「직접 할게요」 와 열린 넘기기 카드 모두다. */
     public boolean held(Long userId) {
         return owners.human(userId);
+    }
+
+
+    /**
+     * 사람이 「직접 할게요」 로 가져갔는가. 그 승인이 띄운 카드(멈춤 카드, 로그인 카드)를 닫으며 이어 가는 길은 그 카드가 만든 사람 차지로 막지 않는다
+     * (docs/features/browser/browser-lock/design.md 의 「주인 판정」).
+     */
+    public boolean taken(Long userId) {
+        return owners.taken(userId);
     }
 
 

@@ -39,6 +39,10 @@ final class BrowserTurnLine {
     final Map<String, Instant> resuming = new HashMap<>();
     /** 열쇠마다 청할 때 받은 대화 번호다. 맡아 둔 자리를 같은 대화의 새 turn 이 받는다 */
     final Map<String, Long> conversations = new HashMap<>();
+    /** 끝난 열쇠다. 줄을 놓은 뒤 비서 일의 탭을 닫으라는 사건으로 낸다 */
+    final List<String> ended = new ArrayList<>();
+    /** 맡아 둔 자리를 받은 열쇠다. 앞 열쇠의 탭을 함께 넘기라는 사건으로 낸다 */
+    final List<Map.Entry<String, String>> handed = new ArrayList<>();
     /** 열쇠마다 마지막으로 청하거나 손댄 차례 번호다 */
     final Map<String, Long> touched = new HashMap<>();
     long changes;
@@ -192,6 +196,7 @@ final class BrowserTurnLine {
             return BrowserTurnAnswer.GRANTED;
         }
         if (holder.seat && conversationId != null && conversationId.equals(holder.conversationId)) {
+            handed.add(Map.entry(holder.key, key));
             waiting.remove(key);
             since.remove(key);
             holder = new BrowserTurnHolder(key, now);
@@ -208,6 +213,7 @@ final class BrowserTurnLine {
         if (!inLine(from)) {
             return false;
         }
+        handed.add(Map.entry(from, to));
         if (holds(from)) {
             waiting.remove(to);
             holder = new BrowserTurnHolder(to, now);

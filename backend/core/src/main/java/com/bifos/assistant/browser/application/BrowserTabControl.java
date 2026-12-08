@@ -21,6 +21,7 @@ import com.bifos.assistant.browser.domain.CdpTargets;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.lock.application.BrowserWorkTabs;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
@@ -81,6 +82,7 @@ public class BrowserTabControl {
     private final BrowserSiteBlocks sites;
     private final BrowserLoginHold loginHold;
     private final BrowserStartupCookies startupCookies;
+    private final BrowserWorkTabs workTabs;
 
 
     /** 그 주소의 지문이다. 승인 카드와 실행이 같은 값을 쓴다. */
@@ -403,6 +405,7 @@ public class BrowserTabControl {
         Set<String> blocked = new HashSet<>(agentTabs.agentTabs(running.browser().id(), running.cdp(), pages));
         blocked.addAll(loginHold.guarded(userId));
         blocked.addAll(openedByLoginTabs(userId, running, pages));
+        blocked.addAll(workTabs.hidden(userId, running.browser().startedAt())); // 다른 일의 탭과 닫을 탭(browser-lock 설계 「비서 일의 탭」)
         return blocked;
     }
 
