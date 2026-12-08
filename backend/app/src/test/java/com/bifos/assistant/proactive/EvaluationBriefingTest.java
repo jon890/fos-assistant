@@ -23,10 +23,12 @@ import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.TaskFiring;
 import com.bifos.assistant.task.application.dto.EvaluationBriefingRun;
 import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.task.infra.TaskRepository;
+import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import java.time.Duration;
@@ -59,6 +61,9 @@ class EvaluationBriefingTest extends EventWatchTestSupport {
 
     @Autowired
     TaskRepository tasks;
+
+    @Autowired
+    TaskRunRepository taskRuns;
 
     @Autowired
     ScenarioBriefingNews news;
@@ -157,6 +162,31 @@ class EvaluationBriefingTest extends EventWatchTestSupport {
         assertThat(runCount(evaluation.id())).isEqualTo(runs);
         briefings.pauseEvaluation(evaluation.id());
         assertThat(tasks.findFirstByOwnerUserIdAndKind(evaluation.id(), TaskKind.BRIEFING).orElseThrow().state()).isEqualTo(TaskState.PAUSED);
+    }
+
+
+    @Test
+    @DisplayName("앞 실행이 남긴 기다림 발화는 브리핑 줄을 끌 때와 다시 발화할 때 건너뜀으로 닫혀 새 가상 소식을 읽지 않는다")
+    void leftoverQueuedRunsAreClosed() throws InterruptedException {
+        news.prepare(evaluation.id(), List.of(NEWS));
+        stub().willAnswer(command -> answer(ANSWER));
+        fireAndSettle();
+        Task task = tasks.findFirstByOwnerUserIdAndKind(evaluation.id(), TaskKind.BRIEFING).orElseThrow();
+        // 배포 중이라 열리지 못하고 남은 발화 줄이다
+        TaskRun leftover = taskRuns.save(TaskRun.queued(task.id(), evaluation.id(), clock.instant().minusSeconds(30), clock.instant().minusSeconds(30)));
+
+        briefings.pauseEvaluation(evaluation.id());
+
+        assertThat(taskRuns.findById(leftover.id()).orElseThrow().status()).as("끌 때 닫는다").isEqualTo(TaskRunStatus.SKIPPED);
+        TaskRun another = taskRuns.save(TaskRun.queued(task.id(), evaluation.id(), clock.instant().minusSeconds(10), clock.instant().minusSeconds(10)));
+        int sent = stub().received().size();
+        clock.set(clock.instant().plusSeconds(60));
+
+        EvaluationBriefingRun next = fireAndSettle();
+
+        assertThat(taskRuns.findById(another.id()).orElseThrow().status()).as("다시 발화하기 전에 닫는다").isEqualTo(TaskRunStatus.SKIPPED);
+        assertThat(next.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+        assertThat(stub().received()).as("새 발화 하나만 Hermes 를 부른다").hasSize(sent + 1);
     }
 
 

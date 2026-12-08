@@ -18,6 +18,8 @@ import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.MissedPolicy;
 import com.bifos.assistant.task.domain.type.TaskKind;
+import com.bifos.assistant.task.domain.type.TaskRunReason;
+import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.task.infra.TaskRepository;
@@ -217,6 +219,8 @@ public class BriefingSchedules implements FirstSignInListener {
     private Long queueEvaluation(Long userId, Instant now) {
         AppUser user = users.findById(userId).filter(AppUser::evaluation)
             .orElseThrow(() -> new IllegalArgumentException("only the evaluation user can fire a briefing now"));
+        // 잠금은 발화 줄 다음 작업 줄 순서다(TaskRunStarter). 앞 실행이 남긴 기다림 줄이 이번 가상 소식을 읽고 브리핑을 하나 더 남기지 않게 먼저 닫는다
+        tasks.findFirstByOwnerUserIdAndKind(userId, TaskKind.BRIEFING).ifPresent(found -> skipQueued(found.id(), now));
         Task task = tasks.findByOwnerUserIdAndKindForUpdate(userId, TaskKind.BRIEFING).orElse(null);
         if (task == null) {
             Agent primary = primaryAgents.of(owner(user)).orElseThrow(BriefingSchedules::unavailable);
@@ -248,14 +252,27 @@ public class BriefingSchedules implements FirstSignInListener {
     }
 
 
-    /** 평가 전용 사용자의 브리핑 줄을 끈다. 남은 기다림 줄은 시작 단계가 건너뛴다. 평가 사용자가 아니거나 줄이 없으면 아무것도 하지 않는다. */
+    /** 평가 전용 사용자의 브리핑 줄을 끄고 남은 기다림 줄을 건너뜀으로 닫는다. 평가 사용자가 아니거나 줄이 없으면 아무것도 하지 않는다. */
     public void pauseEvaluation(Long userId) {
+        Instant now = clock.instant();
         transactions.executeWithoutResult(status -> {
             if (users.findById(userId).filter(AppUser::evaluation).isEmpty()) {
                 return;
             }
+            // 잠금은 발화 줄 다음 작업 줄 순서다(TaskRunStarter)
+            tasks.findFirstByOwnerUserIdAndKind(userId, TaskKind.BRIEFING).ifPresent(found -> skipQueued(found.id(), now));
             tasks.findByOwnerUserIdAndKindForUpdate(userId, TaskKind.BRIEFING).ifPresent(task -> task.changeCheckEnabled(false));
         });
+    }
+
+
+    /** 그 작업의 기다리는 발화 줄을 잠그고 다시 읽어 {@code PAUSED} 로 건너뛴다. 부르는 쪽의 트랜잭션 안에서 돈다. */
+    private void skipQueued(Long taskId, Instant now) {
+        taskRuns.findByStatusOrderByScheduledForAscIdAsc(TaskRunStatus.QUEUED).stream()
+            .filter(run -> taskId.equals(run.taskId()))
+            .forEach(run -> taskRuns.findByIdForUpdate(run.id())
+                .filter(locked -> locked.status() == TaskRunStatus.QUEUED)
+                .ifPresent(locked -> locked.skip(TaskRunReason.PAUSED, now)));
     }
 
 
