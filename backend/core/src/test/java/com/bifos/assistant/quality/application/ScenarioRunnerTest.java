@@ -185,7 +185,7 @@ class ScenarioRunnerTest {
             briefed.incrementAndGet();
             return 9L;
         });
-        briefingRun.set(new EvaluationBriefingRun(9L, TaskRunStatus.SUCCEEDED, null, ROOM));
+        briefingRun.set(new EvaluationBriefingRun(9L, TaskRunStatus.SUCCEEDED, null, ROOM, null));
         when(briefings.pollEvaluation(9L)).thenAnswer(invocation -> Optional.ofNullable(briefingRun.get()));
     }
 
@@ -234,7 +234,7 @@ class ScenarioRunnerTest {
     @Test
     @DisplayName("브리핑 발화가 건너뛰어 끝나면 그 까닭을 관측으로 남기고 실행 실패다")
     void skippedBriefingFailsTheStep() {
-        briefingRun.set(new EvaluationBriefingRun(9L, TaskRunStatus.SKIPPED, TaskRunReason.NO_CONNECTIONS, null));
+        briefingRun.set(new EvaluationBriefingRun(9L, TaskRunStatus.SKIPPED, TaskRunReason.NO_CONNECTIONS, null, null));
 
         runner.run(RUN, 7L, briefing());
 
@@ -248,7 +248,7 @@ class ScenarioRunnerTest {
     @Test
     @DisplayName("브리핑 발화가 단계 상한 안에 끝나지 않으면 브리핑 줄을 먼저 끈 뒤 기본 대화의 실행을 멈추고 시간 초과이며 소식은 비운다")
     void unfinishedBriefingTimesOut() {
-        briefingRun.set(new EvaluationBriefingRun(9L, TaskRunStatus.RUNNING, null, ROOM));
+        briefingRun.set(new EvaluationBriefingRun(9L, TaskRunStatus.RUNNING, null, ROOM, null));
         // 조건을 한 번 읽고 그 값을 돌려준다. 발화가 끝나지 않았으면 마감까지 기다린 것으로 본다
         doAnswer(invocation -> invocation.<BooleanSupplier>getArgument(1).getAsBoolean()).when(driver).waitUntil(any(), any());
 

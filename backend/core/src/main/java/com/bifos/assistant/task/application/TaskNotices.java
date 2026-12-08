@@ -6,6 +6,7 @@ import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
+import com.bifos.assistant.task.application.port.EvaluationNoticeClock;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
@@ -39,6 +40,7 @@ public class TaskNotices {
     private final NotificationService notifications;
     private final ConversationPublicIdLookup conversations;
     private final ProactiveQuietHours quietHours;
+    private final EvaluationNoticeClock evaluationClock;
 
 
     /**
@@ -65,7 +67,8 @@ public class TaskNotices {
                 NoticeBody.sentence("예약 작업이 실행 공간에서 명령을 실행했어요. 눌러서 실행 기록을 볼 수 있어요",
                     "예약 작업이 실행 공간에서 명령을 실행했어. 눌러서 실행 기록을 볼 수 있어"),
                 NotificationTarget.execution(run.executionId()),
-                quietHours.unattendedNoticeAt(run.finishedAt()));
+                // 평가 시나리오가 이 작업에 시각을 넣었으면 보낼 시각에만 그 시각을 쓴다(scenario-checks 설계 DECISION9)
+                quietHours.unattendedNoticeAt(evaluationClock.noticeNow(task.id()).orElse(run.finishedAt())));
             return;
         }
         if (policy == NotifyPolicy.NEVER) {

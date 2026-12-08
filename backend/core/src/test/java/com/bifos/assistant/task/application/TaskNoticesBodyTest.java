@@ -28,7 +28,8 @@ class TaskNoticesBodyTest {
     private static final NoticeVoice CASUAL_JISU = new NoticeVoice(true, "지수");
 
     private final NotificationService notifications = mock(NotificationService.class);
-    private final TaskNotices notices = new TaskNotices(notifications, mock(ConversationPublicIdLookup.class), mock(ProactiveQuietHours.class));
+    private final TaskNotices notices = new TaskNotices(notifications, mock(ConversationPublicIdLookup.class), mock(ProactiveQuietHours.class),
+        taskId -> java.util.Optional.empty());
 
 
     @Test

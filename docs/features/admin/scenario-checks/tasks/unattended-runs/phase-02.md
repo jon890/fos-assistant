@@ -50,4 +50,5 @@ cd backend && orch slot heavy -- ./gradlew :app:test --tests 'com.bifos.assistan
 | `backend/core/src/main/java/com/bifos/assistant/task/application/dto/EvaluationBriefingRun.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/task/infra/TaskRepository.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/task/application/TaskNoticesBodyTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/quality/application/ScenarioRunnerTest.java` | 수정 (발화 상태의 새 칸) |
 | `backend/app/src/test/java/com/bifos/assistant/proactive/EvaluationTurnTest.java` | 신규 |
