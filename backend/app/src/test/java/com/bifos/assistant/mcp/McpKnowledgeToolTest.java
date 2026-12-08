@@ -39,6 +39,7 @@ import com.bifos.assistant.shared.auth.AuthProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.HttpResponseContract;
 import com.bifos.assistant.testsupport.TestPlaybookData;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -80,6 +81,7 @@ import tools.jackson.databind.node.ObjectNode;
 @BackendIntegrationTest
 class McpKnowledgeToolTest {
     private static final String PROFILE = "mcp-knowledge-tool";
+    private static final String TASK_KNOWLEDGE = "/api/v1/task-knowledge";
 
     @LocalServerPort
     int port;
@@ -658,6 +660,7 @@ class McpKnowledgeToolTest {
             var model = client.sendAsync(assistant, HttpResponse.BodyHandlers.ofString());
             CompletableFuture.allOf(screen, model).get(15, TimeUnit.SECONDS);
             var result = body(model.join()).path("result");
+            taskKnowledgeContract(screen.join());
             boolean screenWon = screen.join().statusCode() == 200;
             assertThat(screen.join().statusCode()).isEqualTo(result.path("isError").asBoolean() ? 200 : 409);
             assertThat(text(result)).contains(screenWon ? "읽은 뒤 개인 요령이 바뀌었다" : "개인 요령을 고쳤다");
@@ -821,6 +824,38 @@ class McpKnowledgeToolTest {
     }
 
 
+    @Test
+    @DisplayName("화면이 부르는 개인 작업 지식 경로의 성공과 거절 응답이 계약과 맞는다")
+    void taskKnowledgeHttpMatchesContract() throws Exception {
+        var allowed = allowedPeople.save(AllowedPerson.of(dad.email(), dad.displayName(), "contract-tip-owner"));
+        try {
+            call("task_knowledge_write", json.createObjectNode().put("site", "https://example.org").put("section", "access")
+                .put("title", "접근 요령").put("content", "첫 메뉴를 연다"));
+            Memory row = only();
+            String item = TASK_KNOWLEDGE + "/" + row.id();
+
+            String site = body(userRequest(dad, "GET", TASK_KNOWLEDGE, null)).at("/0/site").asString();
+            assertThat(body(userRequest(dad, "GET", TASK_KNOWLEDGE + "?site=" + site, null)).at("/0/items/0/id").asLong()).isEqualTo(row.id());
+            String secret = json.writeValueAsString(json.createObjectNode().put("expectedRevision", row.revision()).put("content", "비밀번호: abc123!"));
+            assertThat(userRequest(dad, "PATCH", item, secret).statusCode()).isEqualTo(400);
+            String edit = json.writeValueAsString(json.createObjectNode().put("expectedRevision", row.revision()).put("content", "상세 탭을 연다"));
+            assertThat(body(userRequest(dad, "PATCH", item, edit)).path("revision").asInt()).isEqualTo(row.revision() + 1);
+            assertThat(body(userRequest(dad, "GET", item + "/revisions", null)).at("/0/content").asString()).isEqualTo("첫 메뉴를 연다");
+            assertThat(userRequest(dad, "POST", item + "/propose", null).statusCode()).isIn(204, 409);
+            assertThat(userRequest(dad, "DELETE", item, null).statusCode()).isEqualTo(204);
+            assertThat(userRequest(dad, "POST", item + "/propose", null).statusCode()).isEqualTo(404);
+            assertThat(body(userRequest(dad, "GET", TASK_KNOWLEDGE, null)).valueStream()).isEmpty();
+
+            call("task_knowledge_write", json.createObjectNode().put("topic", "정산").put("title", "정산 절차").put("content", "양식을 연다"));
+            CurrentUser owner = new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role());
+            Long siteless = taskKnowledge.owned(owner).getFirst().id();
+            assertThat(userRequest(dad, "POST", TASK_KNOWLEDGE + "/" + siteless + "/propose", null).statusCode()).isEqualTo(422);
+        } finally {
+            allowedPeople.delete(allowed);
+        }
+    }
+
+
     private ObjectNode editTip(Memory item, String content) {
         return json.createObjectNode().put("item_id", item.id()).put("expected_revision", item.revision()).put("content", content);
     }
@@ -840,7 +875,14 @@ class McpKnowledgeToolTest {
             .header("Content-Type", "application/json")
             .method(method, payload)
             .build();
-        return client.send(request, HttpResponse.BodyHandlers.ofString());
+        return taskKnowledgeContract(client.send(request, HttpResponse.BodyHandlers.ofString()));
+    }
+
+
+    /** 개인 작업 지식 경로의 응답을 기억 영역 계약과 대조한다. 이 클래스가 부르는 다른 경로는 보지 않는다. */
+    private static HttpResponse<String> taskKnowledgeContract(HttpResponse<String> response) throws Exception {
+        return HttpResponseContract.check(response, "memory",
+            uri -> uri.equals(TASK_KNOWLEDGE) || uri.startsWith(TASK_KNOWLEDGE + "/"));
     }
 
 
