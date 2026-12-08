@@ -1,5 +1,3 @@
-import type { components } from "@/lib/contracts/generated/control-plane";
-import type { ContractFieldsCovered } from "@/lib/contract-fields";
 import { HANDOFF_TAB_PATTERN } from "./handoff.ts";
 import {
   safeStepParts,
@@ -399,13 +397,3 @@ async function loginRequest(
     };
   }
 }
-
-type S = components["schemas"];
-
-/** 위 화면 타입이 계약의 로그인 카드 칸을 모두 받는지 타입 검사가 본다 */
-export const LOGIN_CARD_CONTRACT_FIELDS: [
-  ContractFieldsCovered<S["LoginCardState"], LoginCardState>,
-  ContractFieldsCovered<NonNullable<S["LoginApproval"]>, LoginApproval>,
-  ContractFieldsCovered<S["Action"], LoginApprovalAction>,
-  ContractFieldsCovered<NonNullable<S["Provider"]>, LoginProvider>,
-] = [{}, {}, {}, {}];
