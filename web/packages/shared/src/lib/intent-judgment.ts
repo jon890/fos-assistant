@@ -77,7 +77,7 @@ export function intentJudgmentLine(detail: string | null): string {
 
 /** 답 중 글 판단 실행 노드인지 본다. 판단 결과 사건이 있는 노드다 */
 export function isIntentJudgeNode(node: {
-  events: { eventType: string }[];
+  events: readonly { eventType: string }[];
 }): boolean {
   return node.events.some((event) => event.eventType === "INTENT_JUDGED");
 }
@@ -89,8 +89,8 @@ export function isIntentJudgeNode(node: {
 export function isUnrecordedAgentlessChild(node: {
   agentCode: string | null;
   agentName: string | null;
-  events: unknown[];
-  children: unknown[];
+  events: readonly unknown[];
+  children: readonly unknown[];
 }): boolean {
   return (
     node.agentCode === null &&

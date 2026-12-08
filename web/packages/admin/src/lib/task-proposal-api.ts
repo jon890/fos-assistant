@@ -1,17 +1,7 @@
+import type { components } from "@fos/shared/contracts/control-plane";
 import { playbookRequest } from "./playbook-api.ts";
 
-export type TaskProposal = {
-  id: number;
-  revision: number;
-  site: string;
-  kind: "FIX" | "NEW_PLAYBOOK" | "BLOCKED";
-  filePath: string | null;
-  section: string;
-  content: string;
-  proposerCount: number;
-  rejectedBefore: boolean;
-  rejectedReason: string | null;
-};
+export type TaskProposal = components["schemas"]["TaskKnowledgeProposal"];
 
 const ROOT = "/api/admin/task-knowledge/proposals";
 

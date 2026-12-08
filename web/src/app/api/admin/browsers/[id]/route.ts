@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 import { rejectCrossOrigin } from "@/lib/same-origin";
 
@@ -17,8 +17,8 @@ export async function DELETE(
       "브라우저 주소가 올바르지 않아요.",
       400,
     );
-  const result = await callControlPlane(`/api/v1/admin/browsers/${id}`, {
-    method: "DELETE",
+  const result = await callContract("delete", "/api/v1/admin/browsers/{id}", {
+    params: { id },
   });
   if (!result.ok)
     return errorResponse(result.code, result.message, result.status);

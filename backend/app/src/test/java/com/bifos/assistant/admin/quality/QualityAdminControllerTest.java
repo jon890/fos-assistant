@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.testsupport.AdminHttpResponseContract;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
@@ -210,7 +211,7 @@ class QualityAdminControllerTest {
         } else {
             builder.header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(body));
         }
-        return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        return AdminHttpResponseContract.check(client.send(builder.build(), HttpResponse.BodyHandlers.ofString()));
     }
 
 

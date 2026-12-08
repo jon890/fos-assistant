@@ -82,7 +82,7 @@ class LoginElementsTest {
             Function<CdpConnection, Object> work = call.getArgument(2);
             return Optional.ofNullable(work.apply(connection));
         });
-        return new LoginElements(driver, humans, new BrowserLoginHold()).capture(7L, "T1", 1000.5, PICTURE);
+        return new LoginElements(driver, humans, new BrowserLoginHold(), JudgeDoubles.openSites()).capture(7L, "T1", 1000.5, PICTURE);
     }
 
 
@@ -159,7 +159,7 @@ class LoginElementsTest {
         });
         BrowserLoginHold hold = new BrowserLoginHold();
         hold.guard(7L, "T1");
-        return new LoginElements(driver, mock(BrowserHumanHold.class), hold).pressLabel(7L, new LoginTab("T1", "login.shop.example.com", () -> {
+        return new LoginElements(driver, mock(BrowserHumanHold.class), hold, JudgeDoubles.openSites()).pressLabel(7L, new LoginTab("T1", "login.shop.example.com", () -> {
         }), "shop.example.com", "momo-id.net", "모모로 로그인");
     }
 

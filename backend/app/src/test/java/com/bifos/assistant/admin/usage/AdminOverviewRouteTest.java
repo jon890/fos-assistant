@@ -1,5 +1,6 @@
 package com.bifos.assistant.admin.usage;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -9,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bifos.assistant.admin.usage.application.AdminOverviewService;
 import com.bifos.assistant.admin.usage.application.dto.OverviewFailures;
+import com.bifos.assistant.admin.usage.application.dto.OverviewMonthly;
 import com.bifos.assistant.admin.usage.presentation.AdminOverviewController;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -33,6 +35,7 @@ class AdminOverviewRouteTest {
     private final AdminOverviewService overview = mock(AdminOverviewService.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new AdminOverviewController(new CurrentUserProvider(), overview))
         .setControllerAdvice(new GlobalExceptionHandler())
+        .alwaysExpect(matchesContract("admin"))
         .build();
 
 
@@ -75,5 +78,15 @@ class AdminOverviewRouteTest {
             .andExpect(jsonPath("$.recent[0].errorCode").value("HERMES_BUSY"))
             .andExpect(jsonPath("$.recent[0].mine").value(false))
             .andExpect(jsonPath("$.recent[0].conversationId").doesNotExist());
+    }
+
+
+    @Test
+    @DisplayName("평가 전용 사용자가 없으면 이번 달 합계의 평가 부분은 null 이다")
+    void monthlyWithoutEvaluationUser() throws Exception {
+        signIn(ADMIN);
+        when(overview.monthly(ADMIN)).thenReturn(new OverviewMonthly("2026-12", 1, 1, 0, false, null));
+
+        mvc.perform(get("/api/v1/admin/overview/monthly")).andExpect(status().isOk());
     }
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 import { readJsonBody } from "@/lib/json-body";
 import { rejectCrossOrigin } from "@/lib/same-origin";
@@ -10,8 +10,9 @@ const TIER = /^[A-Z_]{1,32}$/;
 /** 관리자. 평가를 최근 순으로 한 쪽 읽는다. */
 export async function GET(request: Request) {
   const cursor = new URL(request.url).searchParams.get("cursor");
-  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-  const result = await callControlPlane(`/api/v1/admin/quality/evals${query}`);
+  const result = await callContract("get", "/api/v1/admin/quality/evals", {
+    query: { cursor: cursor || undefined },
+  });
   return result.ok
     ? NextResponse.json(result.data)
     : errorResponse(result.code, result.message, result.status);
@@ -41,8 +42,7 @@ export async function POST(request: Request) {
       400,
     );
   }
-  const result = await callControlPlane("/api/v1/admin/quality/evals", {
-    method: "POST",
+  const result = await callContract("post", "/api/v1/admin/quality/evals", {
     body: tier === null ? { bundles } : { bundles, tier },
   });
   return result.ok

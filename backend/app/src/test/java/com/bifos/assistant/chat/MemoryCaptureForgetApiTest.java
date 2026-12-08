@@ -221,12 +221,15 @@ class MemoryCaptureForgetApiTest {
         Memory memory = forgotten("회사 이야기", "아빠는 4471 회사에 다닌다");
 
         signIn(dad);
-        mvc.perform(post("/api/v1/admin/memory/forget/settle")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/admin/memory/forget/settle"))
+            .andExpect(status().isForbidden())
+            .andExpect(matchesContract("admin"));
         assertThat(memoryRepository.findById(memory.id())).isPresent();
 
         signIn(admin);
         mvc.perform(post("/api/v1/admin/memory/forget/settle"))
             .andExpect(status().isOk())
+            .andExpect(matchesContract("admin"))
             .andExpect(jsonPath("$.settled").value(1));
         assertThat(memoryRepository.findById(memory.id())).isEmpty();
     }

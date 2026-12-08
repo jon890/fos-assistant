@@ -1,5 +1,6 @@
 package com.bifos.assistant.admin.secret;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -57,7 +58,9 @@ class ServerSecretAdminControllerTest {
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
+        mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(matchesContract("admin"))
+            .build();
         admin = user(UserRole.ADMIN, "관리자");
         member = user(UserRole.MEMBER, "아이");
         when(connector.readCatalog()).thenReturn(List.of());

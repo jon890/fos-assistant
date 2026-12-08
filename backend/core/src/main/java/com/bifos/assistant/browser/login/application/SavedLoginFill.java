@@ -248,14 +248,18 @@ public class SavedLoginFill {
     }
 
 
-    /** 옮겨 온 판단의 아이디, 비밀번호 칸이 지금 화면에 같은 서명으로 있는가. 주소가 다르거나 판단이 없으면 아니다. */
+    /**
+     * 옮겨 온 판단의 아이디, 비밀번호 칸이 지금 화면에 같은 서명으로 있는가. 주소가 다르거나 판단이 없으면 아니다. 끼워진 화면의 칸은 탭마다 화면 번호가 달라
+     * 옮기지 않고 새 탭을 다시 판단한다.
+     */
     private static boolean sameFields(JudgeSlot.Result carried, LoginScreenDigest digest) {
         LoginJudgment judgment = carried.judgment();
         if (judgment == null || !carried.digest().url().equals(digest.url())) {
             return false;
         }
         return Stream.of(judgment.username(), judgment.password()).filter(Objects::nonNull)
-            .allMatch(n -> Optional.ofNullable(carried.digest().signatures().get(n)).flatMap(digest::bySignature).isPresent());
+            .allMatch(n -> carried.digest().element(n).filter(element -> element.frame() != 0).isEmpty()
+                && Optional.ofNullable(carried.digest().signatures().get(n)).flatMap(digest::bySignature).isPresent());
     }
 
 

@@ -163,6 +163,12 @@ export function PurchaseApprovalSection({
               ? "고를 수 있는 결제 조합이 없어요. 직접 결제해 주세요."
               : `카드 청구 ${won(chosen.chargeKrw)}`}
           </p>
+          <p
+            data-testid="purchase-approval-notice"
+            className="text-muted-foreground"
+          >
+            결제는 이 카드의 결제 단추를 누를 때만 해요.
+          </p>
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"

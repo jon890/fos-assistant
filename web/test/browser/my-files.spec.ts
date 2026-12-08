@@ -19,6 +19,7 @@ type Item = {
   kind: "IMAGE" | "DOCUMENT" | "TABLE" | null;
   conversationId: string | null;
   conversationTitle: string | null;
+  fromWorkspace?: boolean;
 };
 
 const TRIP = "11111111-1111-4111-8111-111111111111";
@@ -213,6 +214,26 @@ test("대화 이름을 누르면 그 대화의 파일만 남고 대화 열기가
 
   await filter.getByRole("button", { name: "모든 대화의 파일 보기" }).click();
   await expect(rows(page)).toHaveCount(4);
+});
+
+test("작업 폴더에서 가져온 파일은 줄과 큰 사진 보기의 대화 자리에 누를 수 없는 「작업 폴더에서 가져옴」 이 보인다", async ({ page }) => {
+  await fixBrowserTime(page, NOW);
+  const imported = { conversationId: null, conversationTitle: null, fromWorkspace: true };
+  await fakeList(page, {
+    items: [item(9, { path: "out/성적.csv", kind: "TABLE", title: "성적.csv", ...imported }), photo(8, imported), ...ITEMS],
+  });
+  await page.goto("/files?view=files");
+
+  const importedRow = rows(page).filter({ hasText: "성적.csv" });
+  await expect(importedRow.getByTestId("my-file-conversation")).toHaveText("작업 폴더에서 가져옴");
+  await expect(importedRow.getByRole("button", { name: "작업 폴더에서 가져옴" })).toHaveCount(0);
+  // 대화를 지운 파일은 그대로 「지운 대화」 다.
+  await expect(rows(page).filter({ hasText: "회의록" }).getByTestId("my-file-conversation")).toHaveText("지운 대화");
+
+  await page.goto("/files?item=8");
+  const big = viewer(page);
+  await expect(big.getByTestId("photo-viewer-conversation")).toHaveText("작업 폴더에서 가져옴");
+  await expect(big.getByRole("button", { name: "작업 폴더에서 가져옴" })).toHaveCount(0);
 });
 
 test("파일이 많으면 아래로 내려가며 빠지거나 겹치는 줄 없이 이어서 읽는다", async ({ page }) => {

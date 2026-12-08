@@ -93,7 +93,11 @@ function labelOf(labels: Record<string, string | null>, value: string) {
 }
 
 /** 관리자 실행 상세에서 이 실행의 문맥에 실은 항목을 실은 순서대로 그린다. */
-function ContextSources({ sources }: { sources: ExecutionContextSource[] }) {
+function ContextSources({
+  sources,
+}: {
+  sources: readonly ExecutionContextSource[];
+}) {
   return (
     <section className="mt-5 text-sm" data-testid="execution-context-sources">
       <h2 className="mb-2 font-medium">실은 문맥</h2>

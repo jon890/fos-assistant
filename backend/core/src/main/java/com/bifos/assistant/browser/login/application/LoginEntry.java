@@ -149,7 +149,7 @@ final class LoginEntry {
 
 
     /** 카드에 올린 단추 하나다. 판단한 문서({@code origin})의 요소이고, 다시 보내는 단추인지를 함께 둔다. */
-    record Pick(LoginScreenDigest.Element element, double origin, boolean resend) {
+    record Pick(LoginScreenDigest.Element element, LoginScreenDigest.Doc doc, boolean resend) {
     }
 
 
@@ -182,7 +182,7 @@ final class LoginEntry {
             }
             boolean resend = button.use() == ButtonUse.RESEND || Integer.valueOf(button.n()).equals(judgment.resend());
             String id = elementId("approval", tab, digest.timeOrigin(), button.n(), element.get().label());
-            actions.put(id, new Pick(element.get(), digest.timeOrigin(), resend));
+            actions.put(id, new Pick(element.get(), digest.docOf(element.get()).orElseThrow(), resend));
             shown.add(new LoginApproval.Action(id, element.get().label(), resend, button.use() == null ? null : button.use().name()));
         }
         return new LoginApproval(guide, remaining, judgment.expired(), shown);
@@ -191,7 +191,8 @@ final class LoginEntry {
 
     /** 승인 화면에서 누를 수 있는 요소인가. 단추 모양이거나 같은 호스트로 가는 링크다. 다른 호스트로 가는 링크는 누르지 않는다. */
     static boolean pressable(LoginScreenDigest.Element element, LoginScreenDigest digest) {
-        return !element.disabled() && (element.button() || (element.link() && (element.href().isEmpty() || element.href().equals(digest.host()))));
+        return !element.disabled() && digest.docOf(element).isPresent()
+            && (element.button() || (element.link() && (element.href().isEmpty() || element.href().equals(digest.hostOf(element)))));
     }
 
 
@@ -202,7 +203,7 @@ final class LoginEntry {
             Integer n = judgment.resend() != null ? judgment.resend()
                 : judgment.buttons().stream().filter(button -> button.use() == ButtonUse.RESEND).map(LoginJudgment.Button::n).findFirst().orElse(null);
             return result.digest().element(n).filter(element -> pressable(element, result.digest()))
-                .map(element -> new Pick(element, result.digest().timeOrigin(), true));
+                .flatMap(element -> result.digest().docOf(element).map(doc -> new Pick(element, doc, true)));
         });
     }
 

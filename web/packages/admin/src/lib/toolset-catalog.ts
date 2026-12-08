@@ -1,10 +1,5 @@
-export type CatalogToolset = {
-  name: string;
-  label: string;
-  description: string;
-  hidden: boolean;
-  enabledAgents: { code: string; name: string }[];
-};
+import type { components } from "@fos/shared/contracts/control-plane";
+export type CatalogToolset = components["schemas"]["CatalogToolsetView"];
 
 export async function fetchToolsetCatalog(): Promise<CatalogToolset[]> {
   const response = await fetch("/api/admin/toolsets");
