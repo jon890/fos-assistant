@@ -684,3 +684,49 @@ test("memory 주소 값이 가리키는 기억을 펼치고 화면에 보인다"
     await cleanupMemories(page, titles);
   }
 });
+
+test("프로필로 옮기는 중인 기억은 표시를 달고 누르면 내 프로필의 그 칸 확인으로 간다", async ({
+  page,
+}) => {
+  // 사용자 프로필 스펙 REQ7, DECISION33, DECISION35 와 설계의 「기억 화면 표시」. 가림은 처음 나누기(모델 실행)가 만들어 목록을 대역한다.
+  await showStubMemories(page, () => [
+    stub(960, "호칭만 있는 기억", {
+      profileMoving: { fields: ["name"], whole: true },
+    }),
+    stub(961, "호칭과 음식이 섞인 기억", {
+      profileMoving: { fields: ["name"], whole: false },
+    }),
+    stub(962, "나누지 못한 기억", {
+      profileMoving: { fields: [], whole: true },
+    }),
+    stub(963, "평범한 기억", { profileMoving: null }),
+  ]);
+
+  await expect(
+    memoryRow(page, "호칭만 있는 기억").getByRole("link", {
+      name: "프로필로 옮기는 중, 비서에게 넣지 않음",
+    }),
+  ).toHaveAttribute("href", "/settings/profile?confirm=name");
+  await expect(
+    memoryRow(page, "호칭과 음식이 섞인 기억").getByRole("link", {
+      name: "호칭은 프로필로 옮기는 중",
+    }),
+  ).toBeVisible();
+  // 나누지 못한 기억은 고칠 칸을 몰라 링크 없이 알리기만 한다.
+  const unsplit = memoryRow(page, "나누지 못한 기억");
+  await expect(
+    unsplit.getByText("프로필로 옮기지 못해 비서에게 넣지 않음, 고치면 다시 나눔"),
+  ).toBeVisible();
+  await expect(unsplit.getByRole("link")).toHaveCount(0);
+  await expect(
+    memoryRow(page, "평범한 기억").getByText(/프로필로 옮기/),
+  ).toHaveCount(0);
+
+  await memoryRow(page, "호칭과 음식이 섞인 기억")
+    .getByRole("link", { name: "호칭은 프로필로 옮기는 중" })
+    .click();
+  await expect(page).toHaveURL(/\/settings\/profile\?confirm=name$/);
+  await expect(
+    page.getByRole("heading", { name: "내 프로필", level: 1 }),
+  ).toBeVisible();
+});

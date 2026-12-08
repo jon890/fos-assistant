@@ -20,7 +20,7 @@ import { HandoffCard } from "./handoff-list";
 import type { TaskCardActions } from "./task-card";
 import { touchTarget } from "./touch-target";
 import { WorkKindIcon, WorkReportSection } from "./work-report-view";
-import { LineOffers } from "./work-steps-view";
+import { handoffRetryProps, LineOffers } from "./work-steps-view";
 import { SubtaskStop } from "./work-subtask-stop";
 import { SubtaskResultBody, useSubtaskResult } from "./work-subtask-result";
 
@@ -282,6 +282,7 @@ function RowWaits({
               screen={actions.handoffScreenFor(handoff)}
               onOpen={() => actions.onOpenHandoff(handoff)}
               onDone={(action) => actions.onDoneHandoff(handoff, action)}
+              {...handoffRetryProps(handoff, line, actions)}
             />
           ))}
         </div>

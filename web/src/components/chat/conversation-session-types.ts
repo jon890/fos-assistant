@@ -6,7 +6,12 @@ import type { AgentView } from "@/lib/agent";
 import type { TurnStreamText } from "./turn-stream-text";
 import type { PendingAnswer } from "./pending-answer";
 
-export type ErrorPayload = { code: string; message: string };
+export type ErrorPayload = {
+  code: string;
+  message: string;
+  /** 하루 정리로 지워 보내지 못한 첨부 번호다. `ATTACHMENT_GONE` 거절에만 있다 */
+  goneAttachmentIds?: number[];
+};
 
 /** 옆 패널에 띄운 것이다. 작업 과정이거나, 답이 만든 결과물 파일 하나다. */
 export type SidePanelTarget =

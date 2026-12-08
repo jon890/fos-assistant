@@ -1,0 +1,52 @@
+import type { ConversationSessionProps } from "./conversation-session-types";
+import type { ConversationSessionState } from "./use-conversation-session-state";
+import type { ConversationHistory } from "./use-conversation-history";
+import type { ConversationQueue } from "./use-conversation-queue";
+import type { ConversationEvents } from "./use-conversation-events";
+import type { MessageAttachment } from "./message-types";
+import type { ReplyTarget } from "@/lib/reply";
+
+/** 보내기 hook 이 세션 상태와 다른 hook 에서 받아 쓰는 것이다. */
+export type Context = Pick<
+  ConversationSessionState,
+  | "draft"
+  | "sending"
+  | "selectionVersion"
+  | "turns"
+  | "sentTurnToken"
+  | "setSending"
+  | "setError"
+  | "setTurnError"
+  | "setUnknownSkill"
+  | "setDraft"
+  | "setActivity"
+  | "setLiveExpanded"
+  | "liveExpandedRef"
+  | "setExpandedOnDone"
+  | "currentExecutionId"
+  | "setExecutionId"
+  | "setStopRequested"
+  | "setTurns"
+  | "conversationIdRef"
+  | "refresh"
+> &
+  Pick<ConversationSessionProps, "conversationId" | "agentCode"> &
+  Pick<
+    ConversationHistory,
+    | "refreshMessages"
+    | "settleInterruptedStream"
+    | "assignConversationId"
+    | "ensureConversation"
+  > &
+  Pick<ConversationQueue, "queueMessage"> &
+  Pick<ConversationEvents, "consumeTurnStream" | "finishSentTurn">;
+
+export type ConversationSend = {
+  send(
+    attachmentIds: number[],
+    replacementText?: string,
+    attachments?: MessageAttachment[],
+    reply?: ReplyTarget,
+    onAttachmentsGone?: (ids: number[]) => void,
+  ): Promise<boolean>;
+};

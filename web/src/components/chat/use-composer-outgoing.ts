@@ -8,6 +8,7 @@ import {
   isDocumentName,
   type OutgoingMessage,
 } from "./composer-attachment-utils";
+import { GONE_ATTACHMENT_NOTICE } from "./gone-attachments";
 
 type Context = ComposerState &
   Pick<
@@ -92,6 +93,8 @@ export function useComposerOutgoing({
     // 같은 렌더에서 임시 업로드 줄을 보내기 훅의 내 메시지로 바꾼다. 답이 끝날 때까지 입력창에 남기지 않는다.
     publish(null);
     let succeeded = false;
+    /** 하루 정리로 지워 보내기에서 뺀 첨부다. 실패해 되돌릴 때도 다시 넣지 않는다(attachment 스펙 REQ7) */
+    let gone: number[] = [];
     try {
       const attachments = message.items.map((item) => ({
         id: item.attachmentId!,
@@ -109,19 +112,29 @@ export function useComposerOutgoing({
         message.text,
         attachments,
         message.reply,
+        (ids) => {
+          gone = ids;
+          if (mountedRef.current) setPickNotice(GONE_ATTACHMENT_NOTICE);
+        },
       );
     } finally {
       submitting.current = false;
       sendingItemsRef.current = [];
-      if (succeeded || !mountedRef.current) {
-        for (const item of message.items)
-          if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-      } else {
+      const kept = message.items.filter(
+        (item) => !gone.includes(item.attachmentId!),
+      );
+      for (const item of message.items)
+        if (
+          item.previewUrl &&
+          (succeeded || !mountedRef.current || !kept.includes(item))
+        )
+          URL.revokeObjectURL(item.previewUrl);
+      if (!succeeded && mountedRef.current)
         publish({
           ...message,
+          items: kept,
           errorMessage: "메시지를 보내지 못했어요. 다시 시도해 주세요.",
         });
-      }
     }
   }, [
     outgoingRef,
@@ -131,6 +144,7 @@ export function useComposerOutgoing({
     onSend,
     mountedRef,
     publish,
+    setPickNotice,
   ]);
 
   function trySend() {

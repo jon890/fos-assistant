@@ -1,0 +1,103 @@
+/**
+ * 보내기 BFF 두 경로가 하루 정리로 지운 첨부 번호(`goneAttachmentIds`)를 화면에 넘기는지 본다(attachment 설계 「화면」).
+ * 화면의 브라우저 테스트는 스트림을 직접 응답해 BFF 를 거치지 않으므로 여기서 라우트를 실제로 실행한다.
+ */
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import test from "node:test";
+import vm from "node:vm";
+import ts from "../../node_modules/typescript/lib/typescript.js";
+import * as conversationId from "../../src/lib/conversation-id.ts";
+import * as workPlan from "../../src/lib/work-plan.ts";
+
+const GONE = {
+  code: "ATTACHMENT_GONE",
+  message: "attachment gone",
+  goneAttachmentIds: [7],
+};
+
+/** 라우트를 실제로 실행한다. 인증이 필요한 Control Plane 호출만 대역한다. */
+async function loadRoute(
+  relative: string,
+  controlPlane: Record<string, unknown>,
+) {
+  const webRequire = createRequire(
+    new URL("../../package.json", import.meta.url),
+  );
+  const dependencies: Record<string, unknown> = {
+    "@/lib/control-plane": controlPlane,
+    "@/lib/conversation-id": conversationId,
+    "@/lib/work-plan": workPlan,
+    "next/server": { NextResponse: Response },
+  };
+  async function load(path: string) {
+    const source = await readFile(new URL(path, import.meta.url), "utf8");
+    const compiled = ts.transpileModule(source, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText;
+    const module = { exports: {} };
+    vm.runInNewContext(compiled, {
+      module,
+      exports: module.exports,
+      URL,
+      Response,
+      require: (name: string) => dependencies[name] ?? webRequire(name),
+    });
+    return module.exports;
+  }
+  dependencies["@/lib/api-response"] = await load(
+    "../../src/lib/api-response.ts",
+  );
+  dependencies["@/lib/json-body"] = await load("../../src/lib/json-body.ts");
+  return (await load(`../../src/app/api/chat/${relative}`)) as {
+    POST: (request: Request) => Promise<Response>;
+  };
+}
+
+const sendRequest = () =>
+  new Request("https://example.test/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "보낼 글", attachmentIds: [7, 8] }),
+  });
+
+test("스트림 없는 보내기 BFF 는 지운 첨부 거절의 번호를 오류 본문에 넘긴다", async () => {
+  const route = await loadRoute("route.ts", {
+    callControlPlane: async () => ({ ok: false, status: 410, ...GONE }),
+  });
+  const response = await route.POST(sendRequest());
+  assert.equal(response.status, 410);
+  assert.deepEqual(await response.json(), GONE);
+});
+
+test("스트림 보내기 BFF 는 HTTP 거절 본문의 번호를 그대로 넘긴다", async () => {
+  const route = await loadRoute("stream/route.ts", {
+    requestControlPlane: async () => ({
+      ok: true,
+      response: Response.json(GONE, { status: 410 }),
+    }),
+  });
+  const response = await route.POST(sendRequest());
+  assert.equal(response.status, 410);
+  assert.deepEqual(await response.json(), GONE);
+});
+
+test("스트림 보내기 BFF 는 error 사건의 번호를 SSE 그대로 넘긴다", async () => {
+  const event = `data: ${JSON.stringify({ type: "error", ...GONE })}\n\n`;
+  const route = await loadRoute("stream/route.ts", {
+    requestControlPlane: async () => ({
+      ok: true,
+      response: new Response(event, {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      }),
+    }),
+  });
+  const response = await route.POST(sendRequest());
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), event);
+});

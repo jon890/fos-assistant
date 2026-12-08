@@ -1004,6 +1004,12 @@ components:
           type: string
         reference:
           type: string
+        goneAttachmentIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: 요청자가 올렸지만 보내지 않아 하루가 지나 지운 첨부의 번호다. 그 첨부를 보내려 해 거절한 ATTACHMENT_GONE 에만 있다
     ErrorCode:
       type: string
       enum:
@@ -1186,6 +1192,7 @@ components:
       - SHARED_INSTRUCTION_UNREADABLE
       - PROFILE_NOT_READY
       - PROFILE_FIELD_EMPTY
+      - PROFILE_FIELD_CHANGED
       - INTERNAL_ERROR
     ToolsetTier:
       type: string

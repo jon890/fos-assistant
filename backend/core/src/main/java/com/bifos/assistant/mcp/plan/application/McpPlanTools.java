@@ -62,6 +62,8 @@ public class McpPlanTools {
         + "그만두라고 하면 agent_stop 의 work_id 로 접는다.";
     /** {@code agent_delegate} 설명 끝에 붙이는 글이다. 그대로 두면 비서가 바로 맡겨 계획 카드를 건너뛴다(스펙 DECISION1). */
     static final String DELEGATE_PLAN = "사이트를 조작하거나 돈이 드는 일은 사람과 대화하는 중이면 agent_delegate 대신 agent_delegate_steps 의 preview 로 계획을 먼저 보인다.";
+    /** 계획 카드가 켜져 있을 때 {@code agent_delegate_steps} 설명 맨 앞에 두는 영어 요지다. 매 실행 목록에는 이 문장만 들어간다. */
+    public static final String STEPS_LEAD = "Delegate steps to agents, or preview a plan card before site or paid work.";
     /** {@code agent_stop} 설명 끝에 붙이는 글이다. */
     static final String STOP_PLAN = "work_id 를 주면 그 일 전체를 그만두고, 시작하지 않은 계획이면 계획을 접는다.";
 

@@ -67,6 +67,7 @@ function work(
   lineReport: unknown,
   offerIds: string[],
   progress: unknown = null,
+  handoffIds: string[] = [],
 ) {
   return {
     taskId: null,
@@ -76,7 +77,8 @@ function work(
     state,
     agent: SHOPPING,
     startedAt: "2026-12-08T00:00:00Z",
-    handoffIds: [],
+    // 서버는 줄의 넘기기 번호를 카드에도 모아 준다. 카드에 묶인 넘기기는 답 아래에 따로 그리지 않는다.
+    handoffIds,
     approvalIds: [],
     resultMessageId: null,
     resultExecutionId: null,
@@ -92,7 +94,7 @@ function work(
         agent: SHOPPING,
         state: lineState,
         progress,
-        handoffIds: [],
+        handoffIds,
         approvalIds: [],
         offerIds,
         report: lineReport,
@@ -144,11 +146,15 @@ function approval(overrides: Record<string, unknown> = {}) {
     quantity: 1,
     orderTotalKrw: 18900,
     usablePointsKrw: 0,
-    pointChoices: [{ mode: "NONE", pointsKrw: 0, chargeKrw: 18900, enabled: true }],
-    cards: [],
-    defaultCardId: null,
-    defaultPointsMode: "NONE",
     status: "READY",
+    facts: [],
+    choices: [
+      {
+        kind: "points",
+        selected: "NONE",
+        options: [{ id: "NONE", label: "쓰지 않기", pointsKrw: 0, chargeKrw: 18900, enabled: true }],
+      },
+    ],
     ...overrides,
   };
 }
@@ -338,8 +344,11 @@ test("시간이 지난 줄은 카드 머리가 「시간이 지났어요」 이�
   const card = page.getByTestId("task-card");
   await expect(card.getByTestId("task-card-state")).toHaveText("시간이 지났어요");
   await expect(step(card, "pick").getByTestId("work-stage-state")).toHaveText("시간이 지났어요");
-  // 다시 찾기 API 는 아직 없어 상품 카드는 지금 문구로 다시 찾아 달라고 안내한다.
-  await expect(step(card, "pick").getByTestId("product-offer-card")).toContainText("다시 찾아 달라고 말씀해 주세요");
+  // 줄 안의 시간이 지난 카드는 머리가 「시간이 지났어요」 이고 다시 찾아 달라고 말하라는 문구 대신 「다시 찾기」 단추를 둔다.
+  const offerCard = step(card, "pick").getByTestId("product-offer-card");
+  await expect(offerCard).toContainText("시간이 지났어요");
+  await expect(offerCard).not.toContainText("다시 찾아 달라고 말씀해 주세요");
+  await expect(offerCard.getByTestId("product-offer-retry")).toBeVisible();
   await expect(progressLine(page)).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("purchase-steps-timed-out.png"), fullPage: true });
 
@@ -588,4 +597,195 @@ test("여러 줄 카드에서 줄을 접었다 펼쳐도 상품 카드에서 바
   await toggle.click();
   await expect(step(row, "pick").getByTestId("product-offer-quantity")).toHaveText("2");
   await expect(step(row, "pick").getByTestId("product-offer-choose")).toHaveText("37,800원 · 주문서 준비");
+});
+
+const HANDOFF_ID = "0190f5b4-0000-7000-8000-0000000000c1";
+
+/** 다시 찾기 요청을 대역한다. 부른 경로를 모으고 `next` 가 주는 카드를 돌려준다 */
+async function routeRetry(page: Page, next: () => unknown) {
+  const calls: string[] = [];
+  await page.route("**/api/product-offers/*/retry", (route: Route) => {
+    calls.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ json: next() });
+  });
+  return calls;
+}
+
+test("시간이 지난 줄의 상품 카드에서 「다시 찾기」 를 누르면 다시 찾기를 한 번만 청하고 대화 메시지 없이 카드가 다시 찾는 중으로 바뀐다", async ({ page }, testInfo) => {
+  const { conversationId, executionId } = await createConversation(page);
+  const steps = report(["applied", "not_yet", "not_yet", "not_yet", "not_yet", "not_yet"]);
+  const state = await routeAll(page, conversationId, {
+    cards: [work(executionId, "TIMED_OUT", "TIMED_OUT", steps, [OFFER_ID])],
+    offers: [offer(executionId, { expiresAt: PAST })],
+  });
+  const retried = offer(executionId, { expiresAt: PAST, status: "RETRIED" });
+  const calls = await routeRetry(page, () => {
+    state.offers = [retried];
+    state.cards = [work(executionId, "RUNNING", "RUNNING", steps, [OFFER_ID])];
+    return retried;
+  });
+  await page.goto(`/chat/${conversationId}`);
+  const messages = page.getByTestId("user-message");
+  await expect(messages.first()).toBeVisible();
+  const before = await messages.count();
+
+  const card = page.getByTestId("task-card");
+  const offerCard = step(card, "pick").getByTestId("product-offer-card");
+  await offerCard.getByTestId("product-offer-retry").dblclick();
+  await expect(offerCard).toContainText("다시 찾고 있어요");
+  await expect(offerCard.getByTestId("product-offer-retry")).toHaveCount(0);
+  expect(calls).toEqual([`/api/product-offers/${OFFER_ID}/retry`]);
+  await expect(messages).toHaveCount(before);
+  await page.screenshot({ path: testInfo.outputPath("purchase-steps-retried.png"), fullPage: true });
+});
+
+test("시간이 지난 줄의 구매 승인 카드는 결제 단추 대신 「다시 찾기」 를 두고, 누르면 다시 찾기를 청한다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page);
+  const steps = report(["applied", "applied", "applied", "applied", "not_yet", "not_yet"]);
+  const chosen = { status: "CHOSEN", choice: { store: "가게A", total_krw: 18900, quantity: 1, by: "USER" } };
+  const state = await routeAll(page, conversationId, {
+    cards: [work(executionId, "TIMED_OUT", "TIMED_OUT", steps, [OFFER_ID])],
+    offers: [offer(executionId, { ...chosen, purchaseApproval: approval({ expiresAt: PAST, status: "EXPIRED" }) })],
+  });
+  const retried = offer(executionId, {
+    ...chosen,
+    status: "RETRIED",
+    purchaseApproval: approval({ expiresAt: PAST, status: "EXPIRED" }),
+  });
+  const calls = await routeRetry(page, () => {
+    state.offers = [retried];
+    return retried;
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const section = step(page.getByTestId("task-card"), "approve").getByTestId("purchase-approval");
+  await expect(section).toHaveAttribute("data-status", "EXPIRED");
+  await expect(section.getByTestId("purchase-approval-approve")).toHaveCount(0);
+  await expect(section).not.toContainText("다시 찾아 달라고 말씀해 주세요");
+  await section.getByTestId("purchase-approval-retry").click();
+  await expect(section.getByTestId("purchase-approval-status")).toContainText("다시 찾기를 요청했어요");
+  await expect(section.getByTestId("purchase-approval-retry")).toHaveCount(0);
+  expect(calls).toEqual([`/api/product-offers/${OFFER_ID}/retry`]);
+});
+
+/** 주문서 준비가 막혀 넘기기가 열린 줄이다. 고른 카드와 예상하지 못한 화면 넘기기를 준다 */
+async function stuckPreparation(page: Page, offerOverrides: Record<string, unknown> = {}) {
+  const { conversationId, executionId } = await createConversation(page);
+  const state = await routeAll(page, conversationId, {
+    cards: [
+      work(
+        executionId,
+        "NEEDS_ACTION",
+        "NEEDS_ACTION",
+        report(["applied", "applied", "not_yet", "not_yet", "not_yet", "not_yet"]),
+        [OFFER_ID],
+        null,
+        [HANDOFF_ID],
+      ),
+    ],
+    offers: [
+      offer(executionId, {
+        status: "CHOSEN",
+        choice: { store: "가게A", total_krw: 18900, quantity: 1, by: "USER" },
+        ...offerOverrides,
+      }),
+    ],
+  });
+  await page.route(`**/api/chat/conversations/${conversationId}/handoffs`, (route: Route) =>
+    route.fulfill({
+      json: [
+        {
+          handoffId: HANDOFF_ID,
+          connectorId: "naver-shopping",
+          connectorTitle: "쇼핑",
+          need: "UNEXPECTED_PAGE",
+          tab: "ABCDEF0123456789",
+          createdAt: "2026-12-08T00:00:00Z",
+          originExecutionId: executionId,
+        },
+      ],
+    }),
+  );
+  return { conversationId, executionId, state };
+}
+
+test("주문서 준비가 막힌 줄의 넘기기 카드는 「다시 하기」 를 두고, 누르면 그 넘기기를 RETRY 로 닫는다", async ({ page }, testInfo) => {
+  const { conversationId } = await stuckPreparation(page);
+  const bodies: unknown[] = [];
+  await page.route("**/api/chat/conversations/*/handoffs/*/close", (route: Route) => {
+    bodies.push(route.request().postDataJSON());
+    return route.fulfill({ json: { result: "RESUMED" } });
+  });
+  await page.goto(`/chat/${conversationId}`);
+  const handoff = page.getByTestId("task-card").getByTestId("handoff-card");
+  await expect(handoff.getByTestId("handoff-retry")).toHaveText("다시 하기");
+  await page.screenshot({ path: testInfo.outputPath("purchase-steps-stuck.png"), fullPage: true });
+  await handoff.getByTestId("handoff-retry").click();
+  await expect.poll(() => bodies).toEqual([{ outcome: "RETRY" }]);
+});
+
+test("준비 시간이 지나 「다시 하기」 가 거절되면 넘기기 카드를 남기고 그 자리의 「다시 찾기」 로 고른 카드의 다시 찾기를 청한다", async ({ page }) => {
+  const { conversationId, executionId, state } = await stuckPreparation(page);
+  await page.route("**/api/chat/conversations/*/handoffs/*/close", (route: Route) =>
+    route.fulfill({ status: 409, json: { code: "PRODUCT_OFFER_NOT_OPEN", message: "checkout preparation expired" } }),
+  );
+  const retried = offer(executionId, { status: "RETRIED", choice: { store: "가게A", total_krw: 18900, quantity: 1, by: "USER" } });
+  const calls = await routeRetry(page, () => {
+    state.offers = [retried];
+    return retried;
+  });
+  await page.goto(`/chat/${conversationId}`);
+  const handoff = page.getByTestId("task-card").getByTestId("handoff-card");
+  await handoff.getByTestId("handoff-retry").click();
+  await expect(handoff.getByRole("alert")).toContainText("「다시 찾기」로 지금 가격부터 새로 시작해 주세요");
+  await expect(handoff.getByTestId("handoff-retry")).toHaveCount(0);
+  await handoff.getByTestId("handoff-search-again").click();
+  await expect.poll(() => calls).toEqual([`/api/product-offers/${OFFER_ID}/retry`]);
+});
+
+test("막힌 준비 넘기기가 아니라고 거절되면 「다시 하기」 를 숨기고 화면에서 마저 하라고 알린다", async ({ page }) => {
+  const { conversationId } = await stuckPreparation(page);
+  await page.route("**/api/chat/conversations/*/handoffs/*/close", (route: Route) =>
+    route.fulfill({ status: 400, json: { code: "VALIDATION_FAILED", message: "this handoff cannot be retried" } }),
+  );
+  await page.goto(`/chat/${conversationId}`);
+  const handoff = page.getByTestId("task-card").getByTestId("handoff-card");
+  await handoff.getByTestId("handoff-retry").click();
+  await expect(handoff.getByRole("alert")).toHaveText("이 화면은 다시 할 수 없어요. 화면에서 마저 해 주세요.");
+  await expect(handoff.getByTestId("handoff-retry")).toHaveCount(0);
+  await expect(handoff.getByTestId("handoff-search-again")).toHaveCount(0);
+});
+
+test("주문서를 읽어 승인 칸이 생긴 뒤의 예상하지 못한 화면 넘기기에는 「다시 하기」 를 두지 않는다", async ({ page }) => {
+  const { conversationId } = await stuckPreparation(page, { purchaseApproval: approval() });
+  await page.goto(`/chat/${conversationId}`);
+  const handoff = page.getByTestId("task-card").getByTestId("handoff-card");
+  await expect(handoff).toBeVisible();
+  await expect(handoff.getByTestId("handoff-retry")).toHaveCount(0);
+});
+
+test("주문서에 닿기 전에 준비 시간이 지나 멈춘 줄의 고른 카드도 「다시 찾기」 를 두고, 서버가 받지 않으면 다시 누르라고 알린다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page);
+  const chosen = offer(executionId, { status: "CHOSEN", choice: { store: "가게A", total_krw: 18900, quantity: 1, by: "USER" } });
+  await routeAll(page, conversationId, {
+    cards: [
+      work(
+        executionId,
+        "TIMED_OUT",
+        "TIMED_OUT",
+        report(["applied", "applied", "not_yet", "not_yet", "not_yet", "not_yet"]),
+        [OFFER_ID],
+      ),
+    ],
+    offers: [chosen],
+  });
+  // 서버가 다시 찾기를 받지 않으면 바뀌지 않은 카드를 준다.
+  const calls = await routeRetry(page, () => chosen);
+  await page.goto(`/chat/${conversationId}`);
+
+  const offerCard = page.getByTestId("task-card").getByTestId("product-offer-card");
+  await expect(offerCard).toContainText("시간이 지났어요");
+  await offerCard.getByTestId("product-offer-retry").click();
+  await expect(offerCard.getByRole("alert")).toHaveText("지금은 다시 찾을 수 없어요. 잠시 뒤 다시 눌러 주세요.");
+  expect(calls).toEqual([`/api/product-offers/${OFFER_ID}/retry`]);
 });
