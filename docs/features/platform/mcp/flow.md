@@ -136,7 +136,7 @@ session이 없는 실행 안에서는 사용자가 걸린 도구를 쓸 수 없�
 
 ### MCP 호출의 요청자를 정할 때
 
-`memory_read`, `memory_search`, `memory_remember`, `artifact_write`, `agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_status`, `agent_stop`, `follow_up_propose`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save`, `approval_resume`, `file_space_put`가 모두 이 길을 지난다.
+`memory_read`, `memory_search`, `memory_remember`, `artifact_write`, `agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_status`, `agent_stop`, `follow_up_propose`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save`, `approval_resume`, `file_space_put`, `file_space_search`가 모두 이 길을 지난다.
 그 호출의 session 에 하위 에이전트 등록이 있으면 등록의 origin 실행을, 없고 session 이 루트와 같으면 그 루트 session 으로 도는 실행 하나를 origin 으로 삼는다. 그 실행의 `user_id` 가 요청자다.
 
 같은 profile 에서 두 사용자의 실행이 함께 돌아도 섞이지 않는다.
@@ -200,7 +200,7 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 
 **먼저 살펴보기 트리에서는 받는 도구를 줄인다.** 받는 도구는 `McpController` 의 `CHECK_TREE_TOOLS`, `CHECK_TREE_WRITE_TOOLS`, `CHECK_TREE_DIRECT_TOOLS` 가 갖고, 그 밖의 도구는 `McpToolService.notAllowedInCheck()` 의 오류 결과다.
 
-- 제목 검색을 포함한 읽기와 위임 도구는 받는다. 플러그인 목록 읽기(`connector_list`)도 읽기라 받는다
+- 제목 검색을 포함한 읽기와 위임 도구는 받는다. 플러그인 목록 읽기(`connector_list`)와 내 파일 찾기(`file_space_search`)도 읽기라 받는다
 - 쓰기 도구를 허용한 살펴보기는 점검 대화에 쓰는 `artifact_write` 와 `file_space_put` 을 더 받는다. `file_space_put` 은 대화 인자가 없어 origin 실행의 대화가 점검 대화인지로 본다([ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md))
 - 예약 작업 목록(`task_list`)과, 지우지 않고 승인 카드만 띄우는 `task_delete` 는 늘 받는다. 바로 바꾸는 `task_create`, `task_update`, `task_set_state` 는 쓰기 도구를 허용한 살펴보기만 받고 점검 대화로 묶지 않는다(서비스 개념 스펙 DECISION32)
 - `follow_up_propose` 와 챙기는 할 일을 읽는 `follow_up_list` 는 쓰기 도구 허용과 관계없이 받는다. 살펴보기의 할 일은 제안만 하고 사람이 받아들여야 챙긴다. 할 일을 끝내는 `follow_up_done` 은 쓰기 도구를 허용한 살펴보기만 받고, 받더라도 살펴보기 트리에서는 상태를 바꾸지 않는다([ADR-085](../../../adr/ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md))
@@ -230,6 +230,7 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 | `content_draft_image` | [만든 그림을 원고에 넣기](../../chat/content-draft/flow.md#만든-그림을-원고에-넣기) |
 | `memory_remember` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "에이전트가 기억을 남기는 길" |
 | `file_space_put` | 아래 "파일 공간에 넣는 도구" |
+| `file_space_search` | 아래 "파일 공간에서 찾는 도구" |
 | `connector_list` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "`connector_list`". 요청자의 플러그인마다 연결 상태, 이 에이전트에 붙은 상태, 연결 화면 링크를 준다. 결과는 바깥 글이 아니라 기억 바로 저장 판정의 내부 도구다 |
 | `connector_attach` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR4 연결 붙이기 승인 카드". 요청자의 연결을 이 실행의 에이전트에 붙이는 승인 카드만 띄운다. 결과에 플러그인의 이름이 없고 기억 바로 저장 판정의 내부 도구다 |
 | `task_list`, `task_create`, `task_update`, `task_set_state`, `task_delete` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR2 예약 작업 도구". 요청자의 일반 예약 작업만 다룬다. 지우기는 승인 카드만 띄운다. 결과는 기억 바로 저장 판정의 내부 도구다 |
@@ -259,7 +260,7 @@ MCP 서버를 등록하는 설정 틀은 `hermes/profile-template/` 가 갖는�
 
 | 기능 | 찾기 | 읽기 | 만들기와 쓰기 | 고치기 | 지우기 |
 | --- | --- | --- | --- | --- | --- |
-| 내 파일(보관함) | 길 없음. 찾는 도구(`file_space_search`)는 [스펙](../../agent/workspace/spec.md) 의 REQ19 가 정했지만 아직 만들지 않았다 | 길 없음(막음, [workspace 스펙](../../agent/workspace/spec.md) DECISION11). 예외로 `work_tree_read` 의 `file:<번호>` 는 맡긴 일의 답에 묶인 파일의 글을 4,000자까지 읽는다. 실행 공간의 셸은 보관한 파일을 보지 못한다. 본문이 데이터베이스 행에 암호화되어 있다([ADR-20261101 / artifact-vault](../../../adr/ADR-20261101-artifact-vault.md)) | `file_space_put`. 자동 보관은 `artifact_write` 의 HTML 과 `image_generate` 의 그림이다 | 길 없음(정하지 않음). 같은 파일을 다시 넣으면 "이미 있음" 으로 답한다 | 길 없음(막음, [workspace 스펙](../../agent/workspace/spec.md) DECISION11. 사용자 화면에서만 지운다) |
+| 내 파일(보관함) | `file_space_search`. 요청자가 주인인 비공개 에이전트에서만 찾고 링크까지만 준다([workspace 스펙](../../agent/workspace/spec.md) REQ19, REQ20) | 길 없음(막음, [workspace 스펙](../../agent/workspace/spec.md) DECISION11). 예외로 `work_tree_read` 의 `file:<번호>` 는 맡긴 일의 답에 묶인 파일의 글을 4,000자까지 읽는다. 실행 공간의 셸은 보관한 파일을 보지 못한다. 본문이 데이터베이스 행에 암호화되어 있다([ADR-20261101 / artifact-vault](../../../adr/ADR-20261101-artifact-vault.md)) | `file_space_put`. 자동 보관은 `artifact_write` 의 HTML 과 `image_generate` 의 그림이다 | 길 없음(정하지 않음). 같은 파일을 다시 넣으면 "이미 있음" 으로 답한다 | 길 없음(막음, [workspace 스펙](../../agent/workspace/spec.md) DECISION11. 사용자 화면에서만 지운다) |
 | 에이전트 작업 폴더(`/workspace`) | 실행 공간의 셸 | 실행 공간의 셸. Control Plane 은 `file_space_put` 을 받았을 때만 읽기 전용으로 읽는다([ADR-20261119 / file-space-put](../../../adr/ADR-20261119-file-space-put.md)) | 실행 공간의 셸([실행 공간 계약](../../../../hermes/docs/contract/sandbox.md)) | 실행 공간의 셸 | 실행 공간의 셸. 승인 카드는 없고 fos-ctx 가 Hermes 가 위험하다고 분류한 명령만 막는다 |
 | 대화 결과물(대화 폴더) | 길 없음(정하지 않음) | 길 없음(막음, 폴더를 셸에 붙이지 않는다. [실행 공간 계약](../../../../hermes/docs/contract/sandbox.md)). 예외로 `work_tree_read` 가 맡긴 일의 결과 HTML 을 읽는다 | `artifact_write` | `artifact_write` 로 같은 경로를 덮어쓴다 | 길 없음(정하지 않음). 보관 기간이 지나면 정리하고 사용자는 화면에서 지운다 |
 | 사진과 문서 첨부 | 실행 입력의 사진 구역과 "[이 대화의 문서 참조]". 셸은 그 사용자의 첨부 디렉터리 전체를 읽기 전용으로 본다([ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md)) | 사진은 fos-ctx 의 `attachment_inspect`(같은 대화의 사진만)와 `vision_analyze`, 문서는 실행 공간의 셸([사진 첨부 계약](../../chat/attachment/flow.md)) | 사용자가 올린 것만. `content_draft_image` 는 만든 그림의 첨부 사본을 만든다 | 길 없음(정하지 않음) | 길 없음(정하지 않음). 보낸 사진을 지우는 단추도 없다 |
@@ -340,3 +341,13 @@ profile 의 도구 구성이나 대화 길이가 달라지면 손익분기도 �
 - 실행 공간은 Control Plane 이 읽기 전용으로 붙인 루트에서 링크를 따라가지 않고 읽는다. `mcp` 가 `workspace` 를 부르지 못해 `mcp.application.port.SandboxFiles` 를 `workspace` 가 구현한다
 - 결과는 성공이면 `saved`, `already`, `title`, `message` 를 담은 글이다. 실패면 `isError` 이고 "파일 공간에 넣지 못했다" 로 시작해 까닭(`UNSUPPORTED_TYPE`, `TOO_LARGE`, `QUOTA_FULL`, `NOT_FOUND`, `UNAVAILABLE`)과 "사용자에게 넣었다고 말하지 않는다" 를 담고 끝 줄로 끝난다. 호스트 경로와 내부 번호는 결과와 로그에 담지 않는다
 - 보관 자리가 차 있으면 10초까지 기다린다
+
+### 파일 공간에서 찾는 도구
+
+`file_space_search` 는 요청자의 "내 파일" 을 찾아 파일마다 제목, 설명, 종류, 넣은 날, 나온 대화의 제목, `/files?item=<번호>` 링크를 준다. 설계는 [workspace 설계](../../agent/workspace/design.md) 의 "`file_space_search` 도구(PR3a)" 가 갖는다.
+인자 검사는 `McpFileSpaceCalls`, 찾기와 결과 문구는 `McpFileSpaceSearch` 가 갖는다.
+
+- 인자는 `query`, `kind`(`image`, `document`, `table`), `from`, `to`(`YYYY-MM-DD`, 서비스 시간대, 양 끝 포함)이고 모두 선택이다. 찾는 범위는 "내 파일" 화면의 검색과 같다
+- 최신순 20개와 `more` 를 준다. 파일 본문은 주지 않는다
+- origin 실행의 에이전트가 요청자가 주인인 비공개 에이전트가 아니면 `isError` 와 `NOT_ALLOWED` 다. 사진 첨부와 같은 판정(`Agent.acceptsAttachmentsFrom`)이다
+- 결과는 바깥 글로 감싸고 출처 판정의 내부 도구가 아니다. 제목과 설명이 웹에서 읽은 글일 수 있다
