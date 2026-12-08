@@ -51,7 +51,7 @@
 ## 검증
 
 ```bash
-cd backend && ./gradlew :app:test --tests '*BrowserScreenSession*' --tests '*BrowserOwnerLabels*' --tests '*UserBrowserController*' --tests '*ContractPaths*'
+cd backend && ./gradlew :app:test --tests '*BrowserScreenSession*' --tests '*BrowserOwnership*' --tests '*BrowserOwnerLabels*' --tests '*UserBrowserController*' --tests '*ContractPaths*'
 ```
 
 ## 변경 파일
@@ -69,3 +69,4 @@ cd backend && ./gradlew :app:test --tests '*BrowserScreenSession*' --tests '*Bro
 | `backend/core/src/main/java/com/bifos/assistant/connector/browserlock/application/ConnectorBrowserOwnerLabels.java` | 신규 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/lock/application/BrowserOwnershipTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/application/BrowserScreenSessionTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/connector/browserlock/ConnectorBrowserOwnerLabelsTest.java` | 신규 |

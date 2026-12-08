@@ -32,12 +32,14 @@
 ### 3. `BrowserToolSites` 에 사유 종류와 탭 번호를 적고 `RunEvent` 나 스트림 사건으로 보낸다.
 ### 4. `TaskCardProgress.browserWait`.
 ### 5. 승인 줄 목록 응답에 `browserQueue`.
+
+대화의 승인 카드 목록이 `ConnectorActionView` 를 만드는 곳에서 `ConnectorApprovalBrowser.queue` 를 붙인다.
 ### 6. 테스트: finish 통합 테스트 셋(설계 검증 전략 REQ2 줄), `McpBrowserTurnWaitToolTest` 의 사유 종류, 탭 번호 형식, 카드 응답의 `browserWait`, 목록의 `browserQueue`.
 
 ## 검증
 
 ```bash
-cd backend && ./gradlew :app:test --tests '*BrowserGiveBack*' --tests '*McpBrowserTurnWait*' --tests '*BrowserToolSites*' --tests '*WorkTaskCards*' --tests '*ContractPaths*'
+cd backend && ./gradlew :app:test --tests '*BrowserGiveBack*' --tests '*ConnectorHandoffEndpoint*' --tests '*DelegatedTaskCards*' --tests '*McpBrowserTurnWait*' --tests '*BrowserToolSites*' --tests '*WorkTaskCards*' --tests '*ContractPaths*'
 ```
 
 ## 변경 파일
