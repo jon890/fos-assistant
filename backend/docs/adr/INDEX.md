@@ -88,7 +88,7 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261205 / browser-turn](ADR-20261205-browser-turn.md) | 브라우저를 쓰는 실행은 사용자마다 한 줄에 서서 한 건씩 쓴다 | Accepted. ADR-20261204 / subtask-scheduling 의 4자리에 브라우저 대기를 세지 않는 상태를 더한다. 로그인 5분과 "사람은 줄 밖" 은 [ADR-20261208 / browser-owner](../../../docs/adr/ADR-20261208-browser-owner.md) 가 개정한다 |
 | [ADR-20261205 / delegated-ask](ADR-20261205-delegated-ask.md) | 맡은 실행은 MCP 도구로 질문을 올리고 실행을 끝내며, 답은 같은 session 의 다시 실행으로 받는다 | Accepted. ADR-026 을 맡은 실행에서 부분 대체한다. 질문 저장과 이어 가기는 구현했고 질문을 올리는 도구는 아직 켜지 않았다 |
 | [ADR-20261206 / proactive-shell-notice](ADR-20261206-proactive-shell-notice.md) | 야간 셸 사용 알림은 아침에 보내고 실행 기록을 연결한다 | Accepted. [ADR-20261203 / unattended-tools](../../../docs/adr/ADR-20261203-unattended-tools.md) 의 셸 사용 알림을 구체화했다 |
-| [ADR-20261207 / work-tree](ADR-20261207-work-tree.md) | 작업 트리는 저장하지 않고 새 최상위 패키지 worktree 가 읽을 때마다 지금 기록에서 조립한다 | Accepted. 매 실행 구역과 조회 도구는 아직 구현하지 않았다 |
+| [ADR-20261207 / work-tree](ADR-20261207-work-tree.md) | 작업 트리는 저장하지 않고 새 최상위 패키지 worktree 가 읽을 때마다 지금 기록에서 조립한다 | Accepted |
 | [ADR-20261208 / task-suggestions](ADR-20261208-task-suggestions.md) | 맡길 일 탭의 비서 제안은 살펴보기 계기 하나의 읽기 실행이 만들어 그 줄의 봉인 칸에 두고, 숨김과 시작은 근거 해시의 판단 피드백 사건으로 둔다 | Accepted. 설정을 켜는 화면은 아직 구현하지 않았다 |
 
 ## 보관

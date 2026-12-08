@@ -3,22 +3,34 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { readProductOffers, type ProductOffer } from "@/lib/product-offer";
 import type { PurchasePick } from "@/lib/purchase-approval";
-import { ProductOfferCard } from "./product-offer-card";
+import { ProductOfferCard, type Choice } from "./product-offer-card";
 
 type Loaded = { conversationId: string; offers: ProductOffer[] };
 
 /**
- * 대화의 상품 고르기 카드다. 카드를 띄운 답(`rootExecutionId`)이 보이면 그 답 아래에, 아니면 대화 맨 아래에 그린다.
+ * 대화의 상품 고르기 카드다. 일 카드의 줄이 띄운 카드는 그 줄 안에, 그 밖은 카드를 띄운 답(`rootExecutionId`)이 보이면 그 답 아래에, 아니면 대화 맨 아래에 그린다.
  * 카드가 생기면 Control Plane 이 승인 줄과 같은 사건을 보내므로 `refreshKey` 가 바뀔 때 다시 읽는다. 읽지 못해도 앞 목록을 둔다.
  */
 export function useProductOffers({
   conversationId,
   refreshKey,
   shownAnswers,
+  inLines,
+  linesReady,
 }: {
   conversationId: string | null;
   refreshKey: number;
   shownAnswers: ReadonlySet<number>;
+  /**
+   * 대화에 그린 일 카드의 줄이 띄운 카드 번호다(`SubtaskLine.offerIds`). 이 카드는 답 아래나 맨 아래가 아니라 그 줄 안에 그리고, 확인할 일도
+   * 그 줄이 센다(purchase-flow design 「PR7 카드 한 장(웹)」)
+   */
+  inLines: ReadonlySet<string>;
+  /**
+   * 일 카드 목록 읽기가 답을 받았는가(실패 포함). 받기 전에는 어느 카드가 줄의 카드인지 몰라 답 아래와 맨 아래에 그리지 않는다. 먼저 답 아래에
+   * 보였다가 줄 안으로 옮겨지지 않게 한다(rule-69). 읽기가 실패하면 줄을 그리지 않으므로 모든 카드를 줄 밖에 그린다
+   */
+  linesReady: boolean;
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [reloads, setReloads] = useState(0);
@@ -27,6 +39,8 @@ export function useProductOffers({
   const [picks, setPicks] = useState<
     Record<string, PurchasePick & { revision: number }>
   >({});
+  // 옵션과 수량의 고른 값이다. 카드가 단계 안과 줄 아래, 답 아래 사이를 옮겨 다시 그려져도 남게 여기서 갖는다(rule-69).
+  const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [firstRevisions, setFirstRevisions] = useState<Record<string, number>>(
     {},
   );
@@ -47,6 +61,9 @@ export function useProductOffers({
     loaded !== null && loaded.conversationId === conversationId
       ? loaded.offers
       : [];
+  // 일 카드 목록을 읽기 전에는 줄 밖에 그릴 카드를 정하지 않는다.
+  const outside = (offer: ProductOffer) =>
+    linesReady && !inLines.has(offer.offerId);
 
   function changed(next: ProductOffer | null) {
     if (next === null) return setReloads((count) => count + 1);
@@ -92,11 +109,18 @@ export function useProductOffers({
         offer={offer}
         onChanged={changed}
         approvalPick={approvalPick(offer)}
+        offerChoice={{
+          value: choices[offer.offerId] ?? null,
+          onChange: (next) =>
+            setChoices((current) => ({ ...current, [offer.offerId]: next })),
+        }}
       />
     </div>
   );
   const answerOf = (offer: ProductOffer) =>
-    offer.rootExecutionId !== null && shownAnswers.has(offer.rootExecutionId)
+    outside(offer) &&
+    offer.rootExecutionId !== null &&
+    shownAnswers.has(offer.rootExecutionId)
       ? offer.rootExecutionId
       : null;
   // 승인을 기다리는 주문서는 사람이 할 일이다. 띄운 답이 화면에 없어도 대화 맨 아래에 그리고 확인할 일로 센다.
@@ -104,6 +128,7 @@ export function useProductOffers({
   const awaiting = (offer: ProductOffer) =>
     offer.purchaseApproval?.status === "READY";
   const looseOffer = (offer: ProductOffer) =>
+    outside(offer) &&
     answerOf(offer) === null &&
     (offer.rootExecutionId === null ||
       offer.status === "OPEN" ||
@@ -124,10 +149,24 @@ export function useProductOffers({
      */
     loose: offers.filter(looseOffer).map(card),
     /** 승인을 기다리는 최종 구매 승인 카드 수다. 위 막대 「확인할 일」 에 더한다 */
-    awaitingCount: offers.filter(awaiting).length,
+    awaitingCount: offers.filter((offer) => awaiting(offer) && outside(offer))
+      .length,
+    /** 그 번호의 카드다. 일 카드의 줄이 단계와 알약을 고르는 데 쓴다. 아직 읽지 못했으면 null 이다 */
+    offerOf: (offerId: string): ProductOffer | null =>
+      offers.find((offer) => offer.offerId === offerId) ?? null,
+    /** 일 카드의 줄 안에 그릴 그 번호의 카드다. 아직 읽지 못했으면 null 이다 */
+    renderInLine: (offerId: string): ReactNode => {
+      const offer = offers.find((row) => row.offerId === offerId);
+      return offer ? card(offer) : null;
+    },
     /** 그린 카드가 바뀌면 바뀌는 값이다. 맨 아래 따라가기가 카드의 높이도 본다 */
     version: offers
-      .filter((offer) => answerOf(offer) !== null || looseOffer(offer))
+      .filter(
+        (offer) =>
+          answerOf(offer) !== null ||
+          looseOffer(offer) ||
+          inLines.has(offer.offerId),
+      )
       .map(
         (offer) =>
           `${offer.offerId}:${offer.status}:${answerOf(offer)}:${offer.purchaseApproval?.revision ?? ""}${offer.purchaseApproval?.status ?? ""}`,
