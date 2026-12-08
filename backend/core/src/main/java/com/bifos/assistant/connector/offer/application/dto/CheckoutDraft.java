@@ -100,8 +100,11 @@ public record CheckoutDraft(long executionId, long rootId, long connectionId, St
         UUID defaultCardId, PointsMode defaultPointsMode, String shipping) {
 
 
-        /** 배송지 줄의 숫자 상한이다. 별칭이나 받는 곳 이름만 받고 주소 본문과 연락처는 버린다(스펙 DECISION34) */
-        private static final int SHIPPING_DIGITS = 4;
+        /**
+         * 배송지 줄의 글자 상한이다. 주소록의 배송지 이름(예: 「집 (기본 배송지)」)만 받는다(스펙 DECISION34). 주소와 연락처는 숫자를 담으므로 숫자가 하나라도
+         * 있으면 버린다
+         */
+        private static final int SHIPPING_LENGTH = 30;
 
         public Sheet {
             if (!PurchasePaymentEvidence.text(title, 200) || !PurchasePaymentEvidence.amount(usablePointsKrw)
@@ -124,7 +127,8 @@ public record CheckoutDraft(long executionId, long rootId, long connectionId, St
             new PurchasePaymentEvidence(tab, document, checkoutRef, button, product, options, quantity, "KRW", orderTotalKrw, orderTotalKrw, 0, null);
             options = List.copyOf(options);
             cards = List.copyOf(cards);
-            if (!PurchasePaymentEvidence.text(shipping, 80) || shipping.codePoints().filter(Character::isDigit).count() > SHIPPING_DIGITS) {
+            if (!PurchasePaymentEvidence.text(shipping, SHIPPING_LENGTH) || shipping.codePoints().anyMatch(Character::isDigit)
+                || shipping.contains("@")) {
                 // 확인 정보라 읽지 못해도 주문서를 막지 않는다. 결제 직전 대조에 쓰지 않는다
                 shipping = null;
             }

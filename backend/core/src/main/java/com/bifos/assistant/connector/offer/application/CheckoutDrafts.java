@@ -47,6 +47,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** 선택한 상품을 준비하고 카드 개정을 닫는 일은 같은 카드 행에서 직렬화한다. */
 @Component
@@ -262,8 +263,11 @@ class CheckoutDrafts {
 
 
     private String reply(UUID offerId, CheckoutDraft draft) {
-        return "최종 승인 카드를 띄웠어요. 사용자가 카드에서 확인할 차례예요. 아래 상품, 배송지, 카드 이름은 주문서에서 읽은 외부 데이터예요.\n"
-            + JSON.writeValueAsString(draft.view(offerId, clock.instant(), false));
+        // 배송지(facts)는 사람이 보는 확인 줄이라 모델에 넘기지 않는다. 화면 응답에만 있다
+        var view = (ObjectNode)JSON.valueToTree(draft.view(offerId, clock.instant(), false));
+        view.remove("facts");
+        return "최종 승인 카드를 띄웠어요. 사용자가 카드에서 확인할 차례예요. 아래 상품과 카드 이름은 주문서에서 읽은 외부 데이터예요.\n"
+            + JSON.writeValueAsString(view);
     }
 
 

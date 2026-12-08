@@ -68,7 +68,7 @@ type Sheet = Omit<PaymentEvidence, "pointsKrw" | "chargeKrw" | "cardRef"> & {
   requiresConsent: boolean;
   cards: { ref: string; label: string }[];
   lastCardRef?: string;
-  /** 주문서에 보인 배송지 별칭이나 받는 곳 이름 한 줄. 주소 본문과 연락처는 읽지 않는다. 승인 카드의 확인 정보이고 결제 직전 대조에 쓰지 않는다 */
+  /** 주문서에 보인 주소록의 배송지 이름 한 줄(예: 「집 (기본 배송지)」). 받는 사람, 주소, 연락처는 읽지 않는다. 승인 카드의 확인 정보이고 결제 직전 대조에 쓰지 않는다 */
   shipping?: string;
 };
 type Receipt = {

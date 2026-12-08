@@ -19,13 +19,16 @@ class CheckoutDraftShippingTest {
 
 
     @Test
-    @DisplayName("배송지 별칭 한 줄은 그대로 두고, 숫자가 넷을 넘는 글(주소 본문, 연락처)과 80자를 넘는 글과 빈 글은 버린다")
-    void keepsOnlyShortShippingLabel() {
+    @DisplayName("주소록의 배송지 이름 한 줄만 두고, 숫자가 있는 글(주소, 우편번호, 연락처)과 메일 주소, 30자를 넘는 글과 빈 글은 버린다")
+    void keepsOnlyShippingName() {
         assertThat(sheet("집 (기본 배송지)").shipping()).isEqualTo("집 (기본 배송지)");
-        assertThat(sheet("회사 3층").shipping()).isEqualTo("회사 3층");
-        assertThat(sheet("서울시 어딘가 12345").shipping()).as("숫자가 다섯").isNull();
+        assertThat(sheet("부모님 댁").shipping()).isEqualTo("부모님 댁");
+        assertThat(sheet("회사 3층").shipping()).as("짧은 주소도 숫자가 있으면 버린다").isNull();
+        assertThat(sheet("어느로 1").shipping()).as("도로명 주소").isNull();
         assertThat(sheet("010-0000-0000").shipping()).as("연락처").isNull();
-        assertThat(sheet("가".repeat(81)).shipping()).isNull();
+        assertThat(sheet("집 ０１０").shipping()).as("전각 숫자도 숫자다").isNull();
+        assertThat(sheet("someone@example.com").shipping()).as("메일 주소").isNull();
+        assertThat(sheet("가".repeat(31)).shipping()).isNull();
         assertThat(sheet(" ").shipping()).isNull();
         assertThat(sheet(null).shipping()).isNull();
     }
