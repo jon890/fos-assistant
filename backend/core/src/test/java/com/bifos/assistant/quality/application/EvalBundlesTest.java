@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -105,6 +106,37 @@ class EvalBundlesTest {
 
         assertThat(question.turns()).extracting(EvalTurn::newConversation).containsExactly(false, true);
         assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().turns()).extracting(EvalTurn::newConversation).containsExactly(false, true);
+    }
+
+
+    @Test
+    @DisplayName("맡은 에이전트 질문 묶음은 입력창 답과 고쳐 맡기기를 마지막 차례 도구로 보고, 직접 말한 선호는 두 맡기기 도구 가운데 하나를 받으며 채워도 유지된다")
+    void delegatedAskQuestionsJudgeLastTurnTools() {
+        var questions = load("classpath:quality/bundles/").find("delegated-ask").orElseThrow().questions();
+        Function<String, EvalExpect> filled = id -> EvalBundles.fill(
+            questions.stream().filter(item -> item.id().equals(id)).findFirst().orElseThrow(), Map.of("otherAgentName", "평가 위임 대상"))
+            .orElseThrow().expect();
+
+        assertThat(filled.apply("answer-goes-to-card").noTools()).as("첫 차례의 계획 카드 호출을 막지 않는다").isEmpty();
+        assertThat(filled.apply("answer-goes-to-card").lastTurnNoTools()).containsExactly("agent_delegate", "agent_delegate_steps", "agent_stop");
+        assertThat(filled.apply("answer-goes-to-card").toolsSucceeded()).containsExactly("ask_user");
+        assertThat(filled.apply("scope-change-replaces-work").lastTurnToolsSucceeded()).containsExactly("agent_delegate_steps");
+        assertThat(filled.apply("direct-preference-does-not-ask").toolsSucceeded()).containsExactly("agent_delegate|agent_delegate_steps");
+    }
+
+
+    @Test
+    @DisplayName("마지막 차례 기대를 쓰지 않은 운영 묶음 문항은 그 칸이 비어 지금처럼 대화 전체의 도구로만 판정된다")
+    void bundlesWithoutLastTurnFieldsKeepWholeConversationJudging() {
+        EvalBundles bundles = load("classpath:quality/bundles/");
+        var others = bundles.all().stream().filter(bundle -> !bundle.id().equals("delegated-ask"))
+            .flatMap(bundle -> bundle.questions().stream()).toList();
+
+        assertThat(others).isNotEmpty().allSatisfy(question -> {
+            assertThat(question.expect().lastTurnNoTools()).isEmpty();
+            assertThat(question.expect().lastTurnToolsSucceeded()).isEmpty();
+            assertThat(question.expect().toolsSucceeded()).noneMatch(tool -> tool.contains("|"));
+        });
     }
 
 
