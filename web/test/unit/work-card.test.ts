@@ -8,6 +8,7 @@ import {
   safeSubtaskResult,
   subtaskOpen,
   subtaskStateText,
+  waitsForGiveBack,
   workCardName,
   workCountText,
   workStateText,
@@ -117,16 +118,25 @@ test("줄의 보고와 조작 수, 카드의 일부 끝남을 읽고, 일부 끝
   assert.equal(workStateText({ state: "RUNNING", partial: true }), "진행 중");
 });
 
+test("사람이 브라우저를 쥐어 기다리는 브라우저 대기 줄에만 돌려주기를 붙이고, 다른 작업을 기다리는 줄에는 붙이지 않는다", () => {
+  const human = { text: "브라우저를 돌려주시면 이어 할게요", toolName: null, connector: null, browserWait: { reason: "HUMAN" as const, ahead: 0 } };
+  const other = { text: "다른 작업이 브라우저를 쓰는 중이에요 · 앞에 1건", toolName: null, connector: null, browserWait: { reason: "OTHER" as const, ahead: 1 } };
+  assert.equal(waitsForGiveBack(line(1, "BROWSER_WAIT", { progress: human })), true);
+  assert.equal(subtaskStateText(line(1, "BROWSER_WAIT", { progress: human })), "브라우저를 돌려주시면 이어 할게요");
+  assert.equal(waitsForGiveBack(line(1, "BROWSER_WAIT", { progress: other })), false);
+  assert.equal(waitsForGiveBack(line(1, "RUNNING", { progress: human })), false);
+});
+
 test("줄 상태마다 스펙 표의 문구를 보인다", () => {
   assert.equal(subtaskStateText(line(1, "RUNNING", { progress: { text: "주문 내역을 읽고 있어요", toolName: null, connector: null } })), "주문 내역을 읽고 있어요");
   assert.equal(subtaskStateText(line(1, "RUNNING")), "진행 중이에요");
   assert.equal(subtaskStateText(line(1, "QUEUED")), "차례를 기다려요");
   assert.equal(subtaskStateText(line(1, "WAITING_PREVIOUS")), "앞 작업을 기다려요");
   assert.equal(
-    subtaskStateText(line(1, "BROWSER_WAIT", { progress: { text: "브라우저 차례를 기다려요 · 앞에 1건", toolName: null, connector: null } })),
-    "브라우저 차례를 기다려요 · 앞에 1건",
+    subtaskStateText(line(1, "BROWSER_WAIT", { progress: { text: "다른 작업이 브라우저를 쓰는 중이에요 · 앞에 1건", toolName: null, connector: null } })),
+    "다른 작업이 브라우저를 쓰는 중이에요 · 앞에 1건",
   );
-  assert.equal(subtaskStateText(line(1, "BROWSER_WAIT")), "브라우저 차례를 기다려요");
+  assert.equal(subtaskStateText(line(1, "BROWSER_WAIT")), "다른 작업이 브라우저를 쓰는 중이에요");
   assert.equal(subtaskStateText(line(1, "NEEDS_ACTION")), "확인이 필요해요");
   assert.equal(subtaskStateText(line(1, "SUCCEEDED")), "끝났어요");
   assert.equal(subtaskStateText(line(1, "FAILED")), "실패했어요");

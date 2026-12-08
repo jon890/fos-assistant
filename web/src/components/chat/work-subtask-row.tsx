@@ -1,5 +1,7 @@
 "use client";
 
+import { GiveBackButton } from "@/components/browser/give-back-button";
+
 import { ChevronRight } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { AgentAvatar } from "@/components/agent/agent-avatar";
@@ -11,6 +13,7 @@ import { reportPending, type WorkReport } from "@/lib/work-report";
 import {
   subtaskOpen,
   subtaskStateText,
+  waitsForGiveBack,
   type SubtaskLine,
   type SubtaskLineState,
 } from "@/lib/work-card";
@@ -149,6 +152,7 @@ export function WorkSubtaskRow({
           {subtaskStateText(line)}
         </p>
       )}
+      {waitsForGiveBack(line) ? <GiveBackButton className="mt-1 pl-7" /> : null}
       {summary !== null ? (
         <p
           data-testid="work-subtask-summary"

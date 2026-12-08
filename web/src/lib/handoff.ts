@@ -164,6 +164,12 @@ export function handoffActions(need: HandoffNeed): HandoffAction[] {
       { label: "결제했어요", outcome: "DONE" },
       { label: "사지 않을래요", outcome: "STOP" },
     ];
+  // 사람이 가져가서 멈춘 일의 카드다. 「돌려주기」 는 서버가 그 카드로 하는 돌려주기이고 멈춘 일을 이어 간다(browser-lock 스펙 REQ7, 설계 DECISION17)
+  if (need === "HUMAN_BROWSER")
+    return [
+      { label: "돌려주기", outcome: "DONE" },
+      { label: "그만할래요", outcome: "STOP" },
+    ];
   return [
     { label: "다 했어요", outcome: "DONE" },
     { label: "그만할래요", outcome: "STOP" },
@@ -215,6 +221,8 @@ export function handoffCloseSends(result: HandoffCloseResult): boolean {
 export function handoffDoneHint(need: HandoffNeed): string {
   if (need === "PAYMENT_AUTH")
     return "인증을 마쳤으면 「인증을 마쳤어요」를, 결제하지 않을 거면 「인증하지 않을래요」를 눌러 주세요. 결제 결과는 주문 내역으로 확인해 알려 드려요.";
+  if (need === "HUMAN_BROWSER")
+    return "직접 하던 일을 마쳤으면 「돌려주기」를, 그만둘 거면 「그만할래요」를 눌러 주세요. 돌려주면 멈춘 단계부터 이어서 해요.";
   return need === "PAYMENT"
     ? "결제했으면 「결제했어요」를, 사지 않을 거면 「사지 않을래요」를 눌러 주세요."
     : "마친 뒤 「다 했어요」를, 그만둘 거면 「그만할래요」를 눌러 주세요.";

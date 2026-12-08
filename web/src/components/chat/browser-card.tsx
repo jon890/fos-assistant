@@ -179,6 +179,14 @@ export function BrowserCard({
                 }}
                 className="size-full object-cover object-top"
               />
+            ) : tab?.tabId != null && !tab.live ? (
+              // 비서가 일을 마치며 닫은 탭이다(browser-lock 스펙 REQ4)
+              <span
+                data-testid="browser-card-gone"
+                className="text-sm text-muted-foreground"
+              >
+                탭이 닫혔어요
+              </span>
             ) : (
               <Monitor aria-hidden className="size-6 text-muted-foreground" />
             )}

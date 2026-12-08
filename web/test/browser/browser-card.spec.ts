@@ -4,6 +4,7 @@ import type {
   Route,
 } from "../../node_modules/@playwright/test/index.js";
 import { asPage } from "./message-pages.ts";
+import { FRAME as SCREEN_FRAME, fakeScreen } from "./fake-screen.ts";
 
 /**
  * 답 안 요청 카드와 상태 줄을 본다(docs/features/connectors/chat-service-connection/spec.md 의 REQ9, REQ10, REQ11 과 DECISION97 부터 DECISION99).
@@ -425,4 +426,126 @@ test("비서가 브라우저를 쓰는 동안 카드의 그림은 카드 폭을 
   ]);
   // 카드 안쪽 여백(양쪽 12px)과 테두리만 빼고 폭을 꽉 채운다.
   expect(cardBox!.width - frameBox!.width).toBeLessThanOrEqual(28);
+});
+
+
+/** 그 답의 작업 과정에 보여 주려고 남긴 탭 줄을 넣는다. */
+async function routeKeptAnswer(page: Page, conversationId: string, executionId: number) {
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/messages/page*`,
+    async (route: Route) => {
+      const response = await route.fetch();
+      const turns = (await response.json()).messages as Turn[];
+      await route.fulfill({
+        response,
+        json: asPage(
+          turns.map((turn) =>
+            turn.role === "ASSISTANT" && turn.executionId === executionId
+              ? {
+                  ...turn,
+                  activity: {
+                    toolCount: 2,
+                    subagentCount: 0,
+                    durationMs: 1000,
+                    uses: [
+                      { kind: "TOOL", toolName: "mcp__fos__browser_tab_open", site: null },
+                      { kind: "TOOL", toolName: "mcp__fos__browser_tab_keep", site: "map.naver.com", tabId: TAB },
+                    ],
+                  },
+                }
+              : turn,
+          ),
+        ),
+      });
+    },
+  );
+}
+
+test("보여 주려고 남긴 탭은 끝난 답 아래 「열어 둔 탭」 카드로 남고, 누르면 그 탭을 화면으로 열며 탭이 없으면 「탭이 닫혔어요」 다", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  const { conversationId, executionId } = await createAnswer(page, "지도에서 강남역 열어 줘");
+  await routeKeptAnswer(page, conversationId, executionId);
+
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("kept-tab-card");
+  await expect(card).toContainText("열어 둔 탭: map.naver.com");
+  await card.getByRole("button", { name: "보기" }).click();
+  await expect.poll(fake.opens).toHaveLength(1);
+  await fake.push([
+    ["frame", { data: SCREEN_FRAME, width: 400, height: 600 }],
+    ["tabs", [{ id: "OTHER", title: "다른 탭", url: "https://example.com", active: true, agent: false }]],
+  ]);
+  await expect(card.getByTestId("kept-tab-gone")).toHaveText("탭이 닫혔어요");
+  await expect(card.getByTestId("kept-tab-screen")).toHaveCount(0);
+});
+
+test("남긴 탭이 그대로 있으면 「열어 둔 탭」 카드가 그 탭으로 옮겨 화면을 연다", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  const { conversationId, executionId } = await createAnswer(page, "지도에서 강남역 열어 줘");
+  await routeKeptAnswer(page, conversationId, executionId);
+
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("kept-tab-card");
+  await card.getByRole("button", { name: "보기" }).click();
+  await expect.poll(fake.opens).toHaveLength(1);
+  await fake.push([
+    ["frame", { data: SCREEN_FRAME, width: 400, height: 600 }],
+    [
+      "tabs",
+      [
+        { id: "OTHER", title: "다른 탭", url: "https://example.com", active: true, agent: false },
+        { id: TAB, title: "지도", url: "https://map.naver.com", active: false, agent: false },
+      ],
+    ],
+  ]);
+  await expect(card.getByTestId("kept-tab-screen")).toBeVisible();
+  await expect.poll(() => fake.inputs.filter((input) => input.type === "tab")).toEqual([{ type: "tab", id: TAB }]);
+  await expect(card.getByTestId("kept-tab-gone")).toHaveCount(0);
+});
+
+test("비서가 일을 마치며 닫은 탭은 답의 브라우저 카드에 「탭이 닫혔어요」 로 보인다", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createAnswer(page, "사이트에서 읽어 줘");
+  await routeBrowsingAnswers(page, conversationId, "all");
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/executions/*/browser-card`,
+    (route) => route.fulfill({ json: { tabId: TAB, site: "news.example.com", live: false } }),
+  );
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/executions/*/browser-frame`,
+    (route) => route.fulfill({ status: 404, json: { code: "NOT_FOUND", message: "" } }),
+  );
+  // 답이 끝난 뒤 승인한 화면 조작이 도는 중이라 카드가 열려 있다.
+  await page.route(`**/api/chat/conversations/${conversationId}/connector-actions`, (route) =>
+    route.fulfill({
+      json: [
+        {
+          actionId: "0190f5b4-0000-7000-8000-0000000000ae",
+          connectorId: "browser",
+          toolName: "browser_page_act",
+          title: "화면 조작",
+          risk: "WRITE",
+          status: "EXECUTING",
+          argsJson: "{}",
+          resultText: null,
+          errorCode: null,
+          createdAt: "2026-12-07T00:00:00Z",
+          expiresAt: "2026-12-08T00:00:00Z",
+          grantAllowed: false,
+          hiddenArgs: false,
+          rootExecutionId: executionId,
+        },
+      ],
+    }),
+  );
+
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("browser-card");
+  await expect(card.getByTestId("browser-card-gone")).toHaveText("탭이 닫혔어요");
+  await expect(card.getByTestId("browser-card-frame")).toBeDisabled();
 });

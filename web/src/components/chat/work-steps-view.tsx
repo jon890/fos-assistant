@@ -10,7 +10,12 @@ import {
   offerPickerText,
   type ProductOffer,
 } from "@/lib/product-offer";
-import { subtaskStateText, type SubtaskLine } from "@/lib/work-card";
+import {
+  subtaskStateText,
+  waitsForGiveBack,
+  type SubtaskLine,
+} from "@/lib/work-card";
+import { GiveBackButton } from "@/components/browser/give-back-button";
 import type { ReportField, WorkReport } from "@/lib/work-report";
 import {
   lineOffers,
@@ -238,6 +243,9 @@ function StepRow({
         >
           {subtaskStateText(line)}
         </p>
+      ) : null}
+      {place === "current" && waitsForGiveBack(line) ? (
+        <GiveBackButton className="mt-1 pl-5.5" />
       ) : null}
       {children ? <div className="pl-5.5">{children}</div> : null}
     </li>

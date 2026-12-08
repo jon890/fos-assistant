@@ -298,6 +298,29 @@ test("확인 요청은 그 줄의 확인 경로로 보내고, 확인 시각은 �
   }
 });
 
+test("승인 줄 목록의 브라우저 차례 기다림은 QUEUED 와 GAVE_UP 만 옮기고 모양이 틀리면 기다리지 않는 줄로 본다", async () => {
+  const { response } = await callRoute("list", [
+    { ...item({}), browserQueue: { state: "QUEUED", ahead: 2 } },
+  ]);
+  const [queued] = await response.json();
+  assert.deepEqual(queued.browserQueue, { state: "QUEUED", ahead: 2 });
+  assert.equal(
+    action.browserQueueText(queued.browserQueue),
+    "다른 작업이 브라우저를 쓰는 중이에요. 끝나면 바로 실행해요",
+  );
+  assert.equal(
+    action.browserQueueText({ state: "GAVE_UP", ahead: 0 }),
+    "브라우저를 쓸 수 없어 실행하지 못했어요. 다시 승인해 주세요",
+  );
+  for (const value of [undefined, null, { state: "RUNNING" }, "QUEUED"]) {
+    const { response: other } = await callRoute("list", [
+      { ...item({}), browserQueue: value },
+    ]);
+    const [listed] = await other.json();
+    assert.equal(listed.browserQueue, null);
+  }
+});
+
 test("요청한 에이전트의 이름표는 네 칸만 옮기고 없으면 null 이다", async () => {
   const { response } = await callRoute("approve", {
     ...item({}),

@@ -348,11 +348,20 @@ export function useConversationTodo({
       renderQuestionTasks: (messageId: number | string) =>
         questionTaskCards(tasks.cards, messageId).map(taskView),
       // 답 안에는 요청 카드 하나를 그린다. 로그인과 넘기기 카드는 그림 대신, 이어 간 답의 카드는 처음 요청 카드 자리에 보인다(chat-service-connection spec DECISION98).
-      renderLogins: (executionId: number | null | undefined) =>
-        browserCards.cardFor(executionId, (id) => [
+      // 보여 주려고 남긴 탭의 「열어 둔 탭」 카드는 요청 카드 아래에 두고 답이 끝나도 남긴다(browser-lock 스펙 REQ4)
+      renderLogins: (executionId: number | null | undefined) => {
+        const card = browserCards.cardFor(executionId, (id) => [
           ...handoffs.loginCardsFor(id),
           ...handoffs.othersFor(id),
-        ]),
+        ]);
+        const kept = browserCards.keptFor(executionId);
+        return card || kept ? (
+          <>
+            {card}
+            {kept}
+          </>
+        ) : null;
+      },
       // 띄운 답이 화면에 없는 카드는 대화 맨 아래에 그린다. 내부 점검에서 기다리는 카드는 그 아래에 그린다.
       looseCards: [
         ...handoffs.looseLogins,

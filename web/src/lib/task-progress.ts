@@ -15,6 +15,8 @@ export type TaskProgress = {
   text: string | null;
   toolName: string | null;
   connector: ConnectorToolName | null;
+  /** 브라우저 대기 줄의 기다리는 까닭과 앞에 선 수다(browser-lock 설계 「PR2 화면과 API」). 아니면 없다 */
+  browserWait?: { reason: "HUMAN" | "OTHER"; ahead: number } | null;
 };
 
 /** 카드에 보일 한 줄이다. 중간 안내면 화면이 「비서 안내」 라벨을 붙인다 */
@@ -59,5 +61,17 @@ export function safeProgress(value: unknown): TaskProgress | null {
         }
       : null;
   if (text === null && toolName === null) return null;
-  return { text, toolName, connector };
+  const wait = row.browserWait as Record<string, unknown> | null | undefined;
+  const browserWait =
+    wait &&
+    typeof wait === "object" &&
+    (wait.reason === "HUMAN" || wait.reason === "OTHER")
+      ? {
+          reason: wait.reason as "HUMAN" | "OTHER",
+          ahead: typeof wait.ahead === "number" ? wait.ahead : 0,
+        }
+      : null;
+  return browserWait
+    ? { text, toolName, connector, browserWait }
+    : { text, toolName, connector };
 }

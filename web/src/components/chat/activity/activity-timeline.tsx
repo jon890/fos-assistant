@@ -14,6 +14,7 @@ import { formatSeconds } from "@/lib/format";
 import type { MemoryUse } from "@/lib/memory-use-api";
 import { bareName, isReadableDetail } from "@/lib/tool-label";
 import { Markdown } from "@/components/chat/markdown";
+import { GiveBackButton } from "@/components/browser/give-back-button";
 import { ActivityKindIcon } from "./activity-icon";
 import { memoryLines } from "./activity-memory";
 import {
@@ -99,6 +100,12 @@ function MemoryUseList({
  *
  * <p>`memoryUses` 를 주면 그 답이 읽은 기억을 「기억을 떠올렸어요」 줄에 붙인다. 붙일 줄이 없는 기억은 맨 끝에 같은 문장의 줄 하나로 모은다.
  */
+/** 사람이 브라우저를 쥐어 기다리는 줄이 마지막 줄이면 그 줄이다. 그 줄에만 「돌려주기」 를 붙인다(browser-lock 스펙 REQ8). */
+function giveBackKey(items: ActivityItem[]): string | null {
+  const last = items.at(-1);
+  return last?.detailKind === "browser_human" ? last.key : null;
+}
+
 export function ActivityTimeline({
   items,
   memoryUses,
@@ -202,6 +209,7 @@ export function ActivityTimeline({
                   {item.detail}
                 </p>
               ) : null}
+              {item.key === giveBackKey(items) ? <GiveBackButton /> : null}
               {memories.byItem.has(item.key) ? (
                 <MemoryUseList
                   uses={memories.byItem.get(item.key)!}
