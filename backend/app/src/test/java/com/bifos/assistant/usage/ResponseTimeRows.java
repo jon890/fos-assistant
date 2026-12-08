@@ -124,6 +124,43 @@ final class ResponseTimeRows {
     }
 
 
+    /** 이미 묶음에 넣은 사람이 보낸 turn 이다. 시각은 시작부터의 초로 준다. 빈 시각은 음수로 준다. */
+    Long settled(Long userId, String kind, String tier, int seqAll, Integer seqTier, Instant startedAt, long displaySeconds,
+        long answerSeconds, long doneSeconds, String outcome, String prepJson) {
+        Long id = root(userId, 9_100L, "CHAT", "SUCCEEDED".equals(outcome) ? "SUCCEEDED" : outcome, tier, startedAt,
+            startedAt.plusSeconds(doneSeconds));
+        jdbc.update("""
+                UPDATE agent_execution SET response_kind = ?, response_seq_all = ?, response_seq_tier = ?, response_first_display_at = ?,
+                    response_first_answer_at = ?, response_done_at = ?, response_outcome = ?, response_prep_json = ?
+                 WHERE id = ?
+                """, kind, seqAll, seqTier, ts(displaySeconds < 0 ? null : startedAt.plusSeconds(displaySeconds)),
+            ts(answerSeconds < 0 ? null : startedAt.plusSeconds(answerSeconds)), ts(startedAt.plusSeconds(doneSeconds)), outcome, prepJson, id);
+        return id;
+    }
+
+
+    /** 그 실행의 루트 session 모델 왕복 하나다. 순번은 1 부터, 사건 번호는 0 아래로 내려간다. */
+    void modelCall(Long executionId, int sequence, long durationMs, Long inputTokens, Long cacheReadTokens, Instant receivedAt) {
+        jdbc.update("""
+                INSERT INTO execution_event (execution_id, sequence, event_type, occurred_at, hermes_session_id, model_turn_key,
+                    model_request_key, model_call_sequence, duration_ms, input_tokens, output_tokens, cache_read_tokens, model_child_session,
+                    received_at)
+                VALUES (?, ?, 'MODEL_CALL', ?, 'fos-root', 'turn', ?, ?, ?, ?, 10, ?, false, ?)
+                """, executionId, -sequence, ts(receivedAt), "request-" + sequence, sequence, durationMs, inputTokens, cacheReadTokens,
+            ts(receivedAt));
+    }
+
+
+    /** 그 실행의 루트 session 턴 종료 표식이다. */
+    void turnEnd(Long executionId, int expected, Instant receivedAt) {
+        jdbc.update("""
+                INSERT INTO execution_event (execution_id, sequence, event_type, occurred_at, hermes_session_id, model_turn_key,
+                    model_request_key, model_calls_expected, model_child_session, received_at)
+                VALUES (?, ?, 'MODEL_TURN_END', ?, 'fos-root', 'turn', 'end', ?, false, ?)
+                """, executionId, -1000, ts(receivedAt), expected, ts(receivedAt));
+    }
+
+
     String column(Long id, String name) {
         return jdbc.queryForObject("SELECT " + name + " FROM agent_execution WHERE id = ?", String.class, id);
     }

@@ -489,6 +489,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1proposals~1{id}~1reject'
   /api/v1/admin/usage/latency:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1usage~1latency'
+  /api/v1/admin/usage/response-times:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1usage~1response-times'
   /api/v1/admin/workspaces:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1workspaces'
   /api/v1/ai-subscriptions:

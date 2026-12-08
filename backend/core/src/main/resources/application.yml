@@ -410,6 +410,9 @@ assistant:
     max-items-per-run: 20
     # 다시 연결 알림을 내는 연결 문제의 연속 실패 수. 15분마다라 4 는 한 시간이다
     failure-threshold: 4
+  response-time:
+    # 결과를 기다리거나 묶음에 넣지 못한 측정 실행을 다시 보고, 마감이 지난 묶음의 왕복 집계를 적는 주기(docs/features/admin/response-time-trends/design.md)
+    settle-cron: "*/5 * * * * *"
   attention:
     # 실패한 turn 을 지금 화면에 보이는 기간
     failure-window: 7d

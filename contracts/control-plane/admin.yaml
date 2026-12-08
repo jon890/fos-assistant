@@ -1823,6 +1823,46 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/usage/latency
+  /api/v1/admin/usage/response-times:
+    get:
+      tags:
+      - admin
+      operationId: responseTimes
+      description: 요청한 관리자 자신의 사람이 보낸 대화 turn 을 일 종류마다 20건씩 묶어 가장 최근 묶음부터 10개 돌려준다. 단계를 고르면 그 단계로 돈 실행만 다시 묶는다. MEMBER 역할은 거절한다.
+      parameters:
+      - name: tier
+        in: query
+        required: false
+        description: 고른 모델 단계. 없으면 모든 단계다
+        schema:
+          type: string
+      - name: kind
+        in: query
+        required: false
+        description: 한 종류만 읽을 때. 더 보기에 쓴다
+        schema:
+          $ref: '#/components/schemas/ResponseTimeKind'
+      - name: before
+        in: query
+        required: false
+        description: 이 번호보다 앞 묶음부터 읽는다. 앞 응답의 nextBefore 다
+        schema:
+          type: integer
+          format: int32
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseTimeView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/usage/response-times
   /api/v1/admin/workspaces:
     get:
       tags:
@@ -3946,6 +3986,123 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LatencyRowView'
+    ResponseTimeKind:
+      type: string
+      enum: [DELEGATED, BROWSER, TOOL, CHAT]
+    ResponseTimeView:
+      type: object
+      properties:
+        tier:
+          type: string
+          nullable: true
+        tiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseTimeTierView'
+        kinds:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseTimeKindView'
+    ResponseTimeTierView:
+      type: object
+      properties:
+        tier:
+          type: string
+        label:
+          type: string
+    ResponseTimeKindView:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/ResponseTimeKind'
+        awaitingResults:
+          type: integer
+          format: int32
+        bundles:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseTimeBundleView'
+        nextBefore:
+          type: integer
+          format: int32
+          nullable: true
+    ResponseTimeBundleView:
+      type: object
+      properties:
+        number:
+          type: integer
+          format: int32
+        count:
+          type: integer
+          format: int32
+        firstDate:
+          type: string
+          format: date
+          nullable: true
+        lastDate:
+          type: string
+          format: date
+          nullable: true
+        failed:
+          type: integer
+          format: int32
+        cancelled:
+          type: integer
+          format: int32
+        firstDisplay:
+          $ref: '#/components/schemas/ResponseTimeMetricView'
+        firstAnswer:
+          $ref: '#/components/schemas/ResponseTimeMetricView'
+        completed:
+          $ref: '#/components/schemas/ResponseTimeMetricView'
+        prepMedianMs:
+          type: integer
+          format: int64
+          nullable: true
+        waitCount:
+          type: integer
+          format: int32
+        waitMedianMs:
+          type: integer
+          format: int64
+          nullable: true
+        roundTrips:
+          $ref: '#/components/schemas/ResponseTimeRoundTripView'
+    ResponseTimeMetricView:
+      type: object
+      properties:
+        medianMs:
+          type: integer
+          format: int64
+          nullable: true
+        p90Ms:
+          type: integer
+          format: int64
+          nullable: true
+        count:
+          type: integer
+          format: int32
+    ResponseTimeRoundTripView:
+      type: object
+      properties:
+        perRunMedian:
+          type: integer
+          format: int64
+          nullable: true
+        durationMedianMs:
+          type: integer
+          format: int64
+          nullable: true
+        cacheReadRatio:
+          type: number
+          format: double
+          nullable: true
+        missingRuns:
+          type: integer
+          format: int32
+        cacheUnknownCalls:
+          type: integer
+          format: int32
     CatalogToolsetView:
       type: object
       properties:

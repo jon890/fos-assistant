@@ -66,16 +66,22 @@ cd backend && orch slot heavy -- ./gradlew :core:test --tests '*RoundTripSummary
 | `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/application/ResponseTimeBundles.java` | 신규 |
 | `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/application/ResponseTimeRoundTripJob.java` | 신규 |
 | `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/application/dto/ResponseTimeBundle.java` | 신규 |
-| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/application/dto/ResponseTimeKindView.java` | 신규 |
-| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/domain/Percentiles.java` | 신규 |
-| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/domain/RoundTripSummary.java` | 신규 |
-| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/infra/ResponseTimeRepository.java` | 수정 (묶음 범위, 마감 대상) |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/application/dto/ResponseTimeKindBundles.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/application/dto/Percentiles.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/application/dto/RoundTripSummary.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/infra/ResponseTimeBundleQueries.java` | 신규 (묶음 범위, 결과 대기, 마감 대상) |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/infra/BundleMemberRow.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/infra/KindCountRow.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/infra/BundleEndRow.java` | 신규 |
+| `backend/core/src/main/resources/application.yml` | 수정 (마감 작업 주기) |
+| `backend/core/src/testFixtures/resources/application-test.yml` | 수정 (검사에서 작업 끔) |
 | `backend/admin/src/main/java/com/bifos/assistant/admin/usage/presentation/ResponseTimeAdminController.java` | 신규 |
 | `backend/admin/src/main/java/com/bifos/assistant/admin/usage/presentation/ResponseTimeAdminDtos.java` | 신규 |
+| `backend/core/src/test/java/com/bifos/assistant/usage/responsetime/application/dto/RoundTripSummaryTest.java` | 신규 |
+| `backend/core/src/test/java/com/bifos/assistant/usage/responsetime/application/dto/PercentilesTest.java` | 신규 |
+| `backend/app/src/test/java/com/bifos/assistant/usage/ResponseTimeRows.java` | 수정 (확정 줄과 왕복 줄) |
 | `backend/app/src/test/java/com/bifos/assistant/usage/ResponseTimeBundlesTest.java` | 신규 |
-| `backend/core/src/test/java/com/bifos/assistant/usage/responsetime/domain/RoundTripSummaryTest.java` | 신규 |
-| `backend/core/src/test/java/com/bifos/assistant/usage/responsetime/domain/PercentilesTest.java` | 신규 |
-| `docs/features/admin/response-time-trends/design.md` | 수정 (마감과 수신 커밋) |
 | `backend/app/src/test/java/com/bifos/assistant/usage/ResponseTimeRoundTripJobTest.java` | 신규 |
-| `backend/app/src/test/java/com/bifos/assistant/admin/ResponseTimeAdminControllerTest.java` | 신규 |
+| `backend/app/src/test/java/com/bifos/assistant/admin/usage/ResponseTimeAdminControllerTest.java` | 신규 |
+| `docs/features/admin/response-time-trends/design.md` | 수정 (마감과 수신 커밋, 날짜, 조회 경로) |
 | `docs/features/admin/response-time-trends/tasks/pr1-server/index.json` | 수정 (current_phase) |
