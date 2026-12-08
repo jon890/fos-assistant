@@ -57,6 +57,7 @@ import java.time.Duration;
 import java.time.Instant;
 import com.bifos.assistant.connector.connection.domain.SkippedSkill;
 import com.bifos.assistant.hermes.application.dto.ConnectorUseCase;
+import com.bifos.assistant.testsupport.ConnectorsResponseContract;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -94,6 +95,7 @@ class ConnectorConnectionControllerTest {
         new ConnectorConnectionAdminController(service, currentUser, alerts),
         new AdminAgentConnectionController(bindingService, currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
+        .alwaysExpect(ConnectorsResponseContract.matches())
         .build();
 
 

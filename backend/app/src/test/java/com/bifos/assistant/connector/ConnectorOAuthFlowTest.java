@@ -54,6 +54,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.ConnectorsResponseContract;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.user.domain.AppUser;
@@ -147,7 +148,7 @@ class ConnectorOAuthFlowTest {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.standaloneSetup(controller, connectionController, tokenController)
-            .setControllerAdvice(new GlobalExceptionHandler()).build();
+            .setControllerAdvice(new GlobalExceptionHandler()).alwaysExpect(ConnectorsResponseContract.matches()).build();
         when(hermes.readCatalog()).thenReturn(List.of(
             manifest(CONNECTOR, true, ConnectorManifest.TRANSPORT_LOCAL), manifest(PLAIN, false, ConnectorManifest.TRANSPORT_LOCAL),
             manifest(LEGACY, true, null)));

@@ -39,6 +39,7 @@ class ConnectorOAuthCompleteAutoSpecialistTest {
     private final ConnectionLifecycleListener lifecycle = mock(ConnectionLifecycleListener.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ConnectorOAuthController(flows, specialists, List.of(lifecycle), currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
+        .alwaysExpect(ConnectorsContract.matches())
         .build();
 
 
