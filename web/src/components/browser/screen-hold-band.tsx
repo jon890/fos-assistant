@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { describeFailure } from "@/components/error-message";
 import {
@@ -32,6 +32,7 @@ const NOBODY: ScreenOwnerEvent = {
 export function useScreenHold({
   setHold,
   setOwner,
+  ownerSeq,
   band,
   conversationId,
   onGivenBack,
@@ -40,6 +41,8 @@ export function useScreenHold({
 }: {
   setHold(hold: ScreenHold): void;
   setOwner(owner: ScreenOwnerEvent): void;
+  /** 받은 `owner` 사건 수. 요청을 보낸 뒤 새 사건이 왔으면 응답으로 띠를 덮지 않는다 */
+  ownerSeq: RefObject<number>;
   band: HoldBand | null;
   conversationId: string | null;
   /** 「돌려주기」 가 성공한 뒤 부른다. 대화 화면이 넘기기 목록을 다시 읽는다. */
@@ -54,16 +57,18 @@ export function useScreenHold({
   async function call(
     request: () => Promise<Response>,
     failed: string,
-    after?: () => void,
+    after?: (fresh: boolean) => void,
     overrides: Record<string, string> = {},
   ) {
     setBusy(true);
+    const seen = ownerSeq.current;
     try {
       const response = await request();
       if (!response.ok)
         return setNotice(await describeFailure(response, overrides));
       setAsked(false);
-      after?.();
+      // 요청하는 사이 서버가 더 새로운 주인을 보냈으면(예: 돌려준 뒤 이어 간 일이 바로 쥠) 띠를 덮지 않는다
+      after?.(ownerSeq.current === seen);
     } catch {
       setNotice(failed);
     } finally {
@@ -85,9 +90,11 @@ export function useScreenHold({
       void call(
         () => takeOverBrowser(conversationId),
         "넘겨받지 못했어요. 잠시 뒤 다시 해 주세요.",
-        () => {
-          setHold({ human: true, approved: false });
-          setOwner(TAKEN);
+        (fresh) => {
+          if (fresh) {
+            setHold({ human: true, approved: false });
+            setOwner(TAKEN);
+          }
           onTakenOver?.();
         },
       ),
@@ -95,9 +102,11 @@ export function useScreenHold({
       void call(
         () => giveBackBrowser(),
         "돌려주지 못했어요. 잠시 뒤 다시 해 주세요.",
-        () => {
-          setHold({ human: false, approved: false });
-          setOwner(NOBODY);
+        (fresh) => {
+          if (fresh) {
+            setHold({ human: false, approved: false });
+            setOwner(NOBODY);
+          }
           onGivenBack?.();
         },
       ),

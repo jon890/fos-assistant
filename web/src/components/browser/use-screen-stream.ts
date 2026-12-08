@@ -85,6 +85,8 @@ export function useScreenStream({
   const [dialog, setDialog] = useState<ScreenDialogView | null>(null);
   const [hold, setHold] = useState<ScreenHold>(NO_HOLD);
   const [owner, setOwner] = useState<ScreenOwnerEvent | null>(null);
+  /** 받은 `owner` 사건 수다. 「직접 할게요」, 「돌려주기」 의 응답이 그 사이 온 더 새로운 사건을 덮지 않게 한다. */
+  const ownerSeq = useRef(0);
   /** 열린 연결이 있을 때만 참이다. 끊긴 동안의 입력은 버린다. */
   const open = useRef(false);
   /** 연결마다 하나씩 늘린다. 앞 연결에 보낸 입력의 오류는 화면을 닫지 않는다. */
@@ -168,6 +170,7 @@ export function useScreenStream({
           approved: message.data.approved,
         });
       } else if (message.event === "owner") {
+        ownerSeq.current += 1;
         setOwner(message.data);
       } else if (message.event === "dialog") {
         setDialog(
@@ -292,5 +295,6 @@ export function useScreenStream({
     setHold,
     owner,
     setOwner,
+    ownerSeq,
   };
 }

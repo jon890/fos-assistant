@@ -681,6 +681,38 @@ test("owner 사건으로 다섯 띠를 2초 안에 바꿔 그리고, 일 이름�
   await expect.poll(() => ofType(fake.inputs, "mouse").length).toBeGreaterThan(0);
 });
 
+test("돌려주기 응답보다 이어 간 일의 owner 사건이 먼저 오면 그 사건의 띠를 그대로 둔다", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  let release: () => void = () => {};
+  const answered = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/browser/give-back", async (route) => {
+    await answered;
+    await route.fulfill({ status: 204 });
+  });
+  await openScreen(page, fake);
+  await fake.push([["owner", { owner: "HUMAN", human: "TAKEN", work: null, more: 0 }]]);
+  await page.getByTestId("human-band").getByRole("button", { name: "돌려주기" }).click();
+
+  await fake.push([
+    [
+      "owner",
+      {
+        owner: "AGENT",
+        human: null,
+        work: { label: "깃허브 이슈 등록", conversationId: CHAT, handoffId: null },
+        more: 0,
+      },
+    ],
+  ]);
+  await expect(page.getByTestId("agent-band")).toContainText("깃허브 이슈 등록");
+  release();
+  await expect(page.getByTestId("agent-band").getByRole("button", { name: "직접 할게요" })).toBeEnabled();
+  await expect(page.getByTestId("agent-band")).toContainText("에이전트가 쓰는 중이에요: 깃허브 이슈 등록");
+  await expect(page.getByTestId("idle-band")).toHaveCount(0);
+});
+
 test("아무도 쓰지 않아 시작 주소로 가지 못한 화면은 「직접 할게요」 뒤에 그 주소를 연다", async ({
   page,
 }) => {

@@ -97,6 +97,7 @@ export function BrowserScreen({
   const holds = useScreenHold({
     setHold: stream.setHold,
     setOwner: stream.setOwner,
+    ownerSeq: stream.ownerSeq,
     band,
     conversationId,
     onGivenBack,
