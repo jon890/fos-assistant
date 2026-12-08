@@ -89,11 +89,13 @@ public class LoginElements {
 
 
     /**
-     * 같은 글의 단추 모양 요소가 하나뿐일 때 그 요소를 누른다. 기억한 간편 로그인 단추를 다시 누를 때 쓴다. 어긋나면 누르지 않고 거짓이다.
+     * 같은 글의 단추 모양 요소가 하나뿐일 때 그 요소를 누른다. 기억한 간편 로그인 단추를 다시 누를 때 쓴다. 누르는 순간의 최상위 화면이 그 사이트(등록
+     * 도메인) 아래가 아니면 누르지 않는다. 사람 없이 누르는 간편 로그인 단추의 경계다(스펙 REQ30). 어긋나면 누르지 않고 거짓이다.
      *
+     * @param site 로그인 탭의 사이트(등록 도메인)
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
-    public boolean pressLabel(Long userId, LoginTab tab, String name, String label) {
+    public boolean pressLabel(Long userId, LoginTab tab, String site, String name, String label) {
         requireNotHeld(userId);
         if (!loginHold.guarded(userId).contains(tab.tab())) {
             return false;
@@ -102,6 +104,9 @@ public class LoginElements {
             return driver.onTab(userId, tab.tab(), connection -> {
                 LoginScreenDigest digest = LoginScreenScript.digest(
                     BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), LoginScreenScript.DIGEST));
+                if (!LoginSites.belongs(digest.host(), site)) {
+                    return false;
+                }
                 return button(digest, name, label).map(element -> click(connection, digest.timeOrigin(), element)).orElse(false);
             }).orElse(false);
         }

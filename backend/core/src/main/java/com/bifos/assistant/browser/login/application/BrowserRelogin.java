@@ -159,6 +159,10 @@ public class BrowserRelogin {
         Predicate<String> blocked = sites.loginForUser(userId);
         boolean blockedSite = blocked.test(form.url());
         if (blockedSite || !form.https() || !LoginSites.belongs(form.host(), site)) {
+            if (siteRow == null) {
+                // 저장한 적 없는 사이트다. 꺼낼 사이트 값이 없으니 막은 꺼내기로 알리지 않고 카드로 간다
+                return Relogin.skipped(site);
+            }
             // 경계가 어긋났다. 모델 판단과 상관없이 막는다
             SavedLoginReason reason = blockedSite ? SavedLoginReason.SITE_BLOCKED : SavedLoginReason.NOT_LOGIN_PAGE;
             savedLogins.record(userId, site, SavedLoginEvent.BLOCKED, reason);

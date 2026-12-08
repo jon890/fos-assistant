@@ -607,4 +607,20 @@ class BrowserReloginTest {
             assertThat(String.valueOf(each)).doesNotContain("nid.naver.com", "http");
         });
     }
+
+
+    @Test
+    @DisplayName("저장한 적 없는 사이트의 http 로그인 화면은 다른 사이트의 저장 로그인이 있어도 막은 꺼내기로 알리지 않고 기록 없이 카드로 간다")
+    void unsavedSiteBoundaryDoesNotAlert() {
+        rows.clear();
+        rows.put("google.com", new ReloginOrder.Row(true, true, LoginMethod.site(), null, 0));
+        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form("http://nid.naver.com/nidlogin.login", 1, "username", "password")));
+
+        Relogin result = relogin.attempt(OWNER, STUCK, 11L);
+
+        assertThat(result.outcome()).isEqualTo(ReloginOutcome.SKIPPED);
+        assertThat(result.alert()).isFalse();
+        verify(saved, never()).record(any(), any(), any(), any());
+        assertThat(judgedEntries).isEmpty();
+    }
 }

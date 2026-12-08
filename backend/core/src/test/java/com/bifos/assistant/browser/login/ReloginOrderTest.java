@@ -97,4 +97,13 @@ class ReloginOrderTest {
         ReloginOrder.Row old = new ReloginOrder.Row(true, false, LoginMethod.provider("카카오 로그인", "카카오", List.of()), OLD, 0);
         assertThat(names(ReloginOrder.order(old, true, List.of(KAKAO), Map.of(), NONE))).containsExactly("kakao.com");
     }
+
+
+    @Test
+    @DisplayName("판단이 정한 제공자 등록 도메인이 대문자나 끝 점이 붙어도 같은 줄을 찾는다")
+    void providerSiteIsNormalized() {
+        LoginMethod.Option upper = new LoginMethod.Option("Google", "Google로 계속", "Google.com.");
+
+        assertThat(ReloginOrder.order(null, true, List.of(upper), Map.of("google.com", values(NEW)), NONE)).hasSize(1);
+    }
 }

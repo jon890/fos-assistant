@@ -80,7 +80,7 @@ public final class ReloginOrder {
         for (LoginMethod.Option button : buttons) {
             boolean seen = candidates.stream().map(Candidate::way).filter(way -> !way.siteValues())
                 .anyMatch(way -> way.provider().sameProvider(button.site(), button.label()));
-            Row row = button.site() == null ? null : providerRows.get(button.site());
+            Row row = button.site() == null ? null : providerRows.get(LoginSites.key(button.site()));
             if (seen || (button.site() != null && blockedSite.test(button.site())) || (row != null && !row.enabled())) {
                 continue;
             }
