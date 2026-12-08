@@ -1,5 +1,8 @@
 package com.bifos.assistant.usage;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.assertj.core.api.Assertions.tuple;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
@@ -46,6 +49,8 @@ import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
@@ -118,6 +123,28 @@ class UsageControllerTest {
     /** 같은 사용자를 이 역할로 로그인한 것으로 둔다. 자료는 같고 요청자의 역할만 다르게 하기 위해서다. */
     private void signInAs(UserRole role) {
         when(currentUser.require()).thenReturn(new CurrentUser(USER_ID, "dad@example.com", "dad", 1L, role));
+    }
+
+
+    @Test
+    @DisplayName("사용량 응답은 금액이 보이는 관리자와 내부 값이 가려진 사용자 모두 계약을 따른다")
+    void checksUsageResponsesByRole() throws Exception {
+        AgentExecution execution = execution(null, null);
+        var mvc = MockMvcBuilders.standaloneSetup(controller, breakdownController)
+            .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(matchesContract("admin"))
+            .build();
+
+        mvc.perform(get("/api/v1/usage/breakdown").param("axis", "agent")).andExpect(status().isOk());
+
+        for (UserRole role : List.of(UserRole.ADMIN, UserRole.MEMBER)) {
+            signInAs(role);
+            mvc.perform(get("/api/v1/usage/executions")).andExpect(status().isOk());
+            mvc.perform(get("/api/v1/usage/executions/page")).andExpect(status().isOk());
+            mvc.perform(get("/api/v1/usage/executions/{id}/tree", execution.id())).andExpect(status().isOk());
+            mvc.perform(get("/api/v1/usage/monthly-cost")).andExpect(status().isOk());
+            mvc.perform(get("/api/v1/usage/skills")).andExpect(status().isOk());
+        }
     }
 
 

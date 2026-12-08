@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doNothing;
 
+import com.bifos.assistant.testsupport.AdminHttpResponseContract;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -308,7 +309,7 @@ class PersonActivityTest {
         } else {
             request.method(method, HttpRequest.BodyPublishers.ofString(body));
         }
-        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        return AdminHttpResponseContract.check(client.send(request.build(), HttpResponse.BodyHandlers.ofString()));
     }
 
 

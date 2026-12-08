@@ -38,7 +38,7 @@ export function QualityEvalStart({
   open: boolean;
   bundles: EvalBundle[];
   /** 처음 골라 둘 묶음 id. 없으면 모두 고른다. 목록에 없는 id 는 무시한다 */
-  initialBundles?: string[];
+  initialBundles?: readonly string[];
   busy: boolean;
   onOpenChange(open: boolean): void;
   onStart(bundles: string[], tier: string | null): void;

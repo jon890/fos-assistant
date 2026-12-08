@@ -10,7 +10,12 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { vaultContentUrl, type VaultItem } from "@/lib/artifact-vault-api";
-import { displayName, KIND_LABELS, shortDate } from "@/lib/my-files";
+import {
+  conversationPlace,
+  displayName,
+  KIND_LABELS,
+  shortDate,
+} from "@/lib/my-files";
 import { formatSize } from "@/lib/workspace-file";
 import { downloadUrl } from "@/components/files/my-file-preview";
 
@@ -124,7 +129,9 @@ export function MyFileRow({
             {conversationTitle}
           </button>
         ) : (
-          <span data-testid="my-file-conversation">지운 대화</span>
+          <span data-testid="my-file-conversation">
+            {conversationPlace(item)}
+          </span>
         )}
         <span>
           {shortDate(item.vaultedAt, now)} · {formatSize(item.byteSize)}

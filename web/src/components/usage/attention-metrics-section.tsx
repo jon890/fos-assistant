@@ -1,3 +1,4 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
 import {
   Table,
   TableBody,
@@ -9,22 +10,9 @@ import {
 import { ratioText, reasonText } from "@/lib/attention";
 import { formatDuration } from "@/lib/format";
 
-export type AttentionMetricRow = {
-  trigger: string;
-  shown: number;
-  hidden: number;
-  snoozed: number;
-  acted: number;
-  nowShown: number;
-  nowHiddenWithoutAction: number;
-  staleShown: number;
-  medianSecondsToFirstAction: number | null;
-};
+export type AttentionMetricRow = components["schemas"]["MetricRow"];
 
-export type AttentionMetrics = {
-  days: number;
-  rows: AttentionMetricRow[];
-};
+export type AttentionMetrics = components["schemas"]["MetricsResponse"];
 
 /** 종류 칸의 글이다. 이유 문구 표에서 `signals` 가 없는 줄의 문구를 쓴다. */
 function triggerLabel(trigger: string): string {

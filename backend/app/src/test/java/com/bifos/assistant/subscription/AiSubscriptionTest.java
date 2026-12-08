@@ -1,5 +1,6 @@
 package com.bifos.assistant.subscription;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -285,6 +286,7 @@ class AiSubscriptionTest {
         ProviderCredentialService service = new ProviderCredentialService(store, declarations, settings, used, CLOCK, reflector);
         return MockMvcBuilders.standaloneSetup(new AiSubscriptionController(currentUser, service))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(matchesContract("admin"))
             .build();
     }
 

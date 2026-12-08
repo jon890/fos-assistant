@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.approval.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 
@@ -19,7 +20,11 @@ import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.OfferView;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView;
+import com.bifos.assistant.connector.financial.application.ConnectorExecutionClaims;
+import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
+import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
+import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -80,6 +85,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     OfferApprovals offerApprovals;
     @Autowired
     HandoffButtons buttons;
+    @Autowired
+    ConnectorExecutionClaims claims;
     /** 담당이 고른 값을 쓸 수 없어 카드를 열어 둔 답과 최종 결제 승인이 꺼져 버린 답이다({@code ProductOfferIntakeService}). */
     static final String PICK_UNUSABLE = "고른 값이 카드에 없어 사람이 고르게 카드를 열어 두었다.";
     static final String PICK_FINAL_OFF = "최종 결제 승인이 꺼져 있어 사람이 고르게 카드를 열어 두었다.";
@@ -377,6 +384,44 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN));
         assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and status is not null", Long.class,
             user.id())).isZero();
+    }
+
+
+    @Test
+    @DisplayName("승인 뒤 새로 그려지지 않은 다른 기기 카드에서 같은 개정의 「그만두기」 를 누르면 하위 작업과 결제 줄은 그대로이고 승인한 시도를 돌려준다")
+    void staleStopAfterApprovalKeepsSubtask() throws Exception {
+        useFinalPurchase();
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        offers.choose(user, offerId, new OfferChoice(0, Map.of("색상", "빨강"), 2), true);
+        background.awaitIdle(Duration.ofSeconds(10));
+        answerPreparation();
+        var caller = owners.resolve(profile, session, session);
+        resumes.resume(user, caller, null, false, offerId);
+        resumes.resume(user, caller, null, false, offerId);
+        var approval = offers.list(user, conversationId()).getLast().purchaseApproval();
+        doAnswer(invocation -> {
+            // 결제 권한을 소비하고 인증을 기다린다. 결제 단추를 누른 뒤 휴대폰 인증 중인 상태다
+            ConnectorApprovedExecution sent = invocation.getArgument(3);
+            var evidence = JSON.readValue(sent.argsJson(), PurchasePaymentEvidence.class);
+            claims.claim(new ConnectorExecutionClaimInput(sent.ticket(), "pay_order", sent.argsSha256(), Map.of(), evidence));
+            return CallResult.success(JSON.readTree("{\"status\":\"AUTH_REQUIRED\"}"));
+        }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+
+        var approved = offers.decidePurchase(user, offerId, new PurchaseApprovalDecision(approval.revision(),
+            PurchaseApprovalDecision.Decision.APPROVE, PurchaseApprovalView.PointsMode.ALL, approval.defaultCardId()));
+        background.awaitIdle(Duration.ofSeconds(10));
+        String paymentBefore = paymentStatus();
+        String subtaskBefore = subtaskStatus();
+        assertThat(paymentBefore).as("결제가 인증을 기다리는 중이다").isEqualTo("WAITING");
+
+        var stale = offers.decidePurchase(user, offerId, new PurchaseApprovalDecision(approval.revision(),
+            PurchaseApprovalDecision.Decision.STOP, null, null));
+        background.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(stale.actionId()).as("같은 개정의 재요청은 승인한 시도의 상태만 돌려준다").isEqualTo(approved.actionId());
+        assertThat(subtaskStatus()).as("결제 중인 하위 작업을 그만두지 않는다").isNotEqualTo("STOPPED").isEqualTo(subtaskBefore);
+        assertThat(paymentStatus()).as("결제 줄을 바꾸지 않는다").isEqualTo(paymentBefore);
     }
 
 
@@ -694,6 +739,12 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
     private long approvalRows() {
         return jdbc.queryForObject("select count(*) from connector_action where user_id = ? and status is not null", Long.class, user.id());
+    }
+
+
+    /** 이 사용자의 결제 승인 줄 하나의 상태다. */
+    private String paymentStatus() {
+        return jdbc.queryForObject("select status from connector_action where user_id = ? and status is not null", String.class, user.id());
     }
 
 

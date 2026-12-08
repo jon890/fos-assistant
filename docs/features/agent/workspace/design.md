@@ -350,7 +350,7 @@ PR3a 는 마이그레이션이 없고 계약을 바꾸지 않는다. PR3b 는 PR
 | 도구 목록 | `McpToolCatalogTest` 가 영어 요지와 목록 순서를 본다. `test/repo/tool-label-coverage.test.ts` 가 이름표를 본다 |
 | 운영 | 품질 묶음 `workspace` 의 문항을 배포 뒤 돌린다 |
 | REQ21(서버) | `WorkspaceImportTest`(H2, 실제 HTTP). 가져오기와 원본 유지, 같은 바이트, `already` 와 지운 뒤 다시 가져오기, 같은 이름의 번호, 거절하는 형식과 폴더, 링크, 읽을 수 없는 파일, 빈 파일, 25MiB 초과, 다른 사용자의 공간, 목록의 거르기와 찾기, 하나 열기, 용량 초과, `importable` |
-| REQ21(화면) | PR3c 가 이 표에 더한다 |
+| REQ21(화면) | `workspace-import.spec.ts`(데스크톱과 모바일, 가짜 서버 라우트). `importable` 인 줄에만 단추, 누른 줄과 하위 폴더의 경로, 가져옴과 `already` 의 안내와 "내 파일에서 보기" 링크, 오류 코드마다의 문구와 연결 끊김, 가져오는 동안 다른 줄을 막기, 다른 폴더로 가면 안내가 사라짐. `my-files.spec.ts` 가 줄과 큰 사진 보기의 "작업 폴더에서 가져옴" 을 본다 |
 
 ## PR4, PR5: 사진 앨범과 골라 지우기
 

@@ -38,6 +38,18 @@ export function deleteWorkspaceEntry(path: string): Promise<Response> {
   });
 }
 
+/** `POST /api/workspace/import` 의 응답이다. `already` 는 같은 경로와 본문을 이미 가져와 새로 만들지 않았다는 뜻이다. */
+export type WorkspaceImport = components["schemas"]["WorkspaceImportView"];
+
+/** 작업 폴더의 파일 하나를 「내 파일」 로 가져온다. 성공하면 본문이 {@link WorkspaceImport} 다. */
+export function importWorkspaceFile(path: string): Promise<Response> {
+  return fetch("/api/workspace/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path }),
+  });
+}
+
 /** 미리보기 본문을 받는다. 글과 표처럼 화면이 직접 읽어 그리는 종류에 쓴다. */
 export function fetchWorkspaceFile(path: string): Promise<Response> {
   return fetch(fileUrl(path), { cache: "no-store" });

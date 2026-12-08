@@ -28,7 +28,7 @@ const POLL_MS = 15_000;
 
 type Loaded = {
   bundles: EvalBundle[];
-  evals: QualityEval[];
+  evals: readonly QualityEval[];
   nextCursor: string | null;
 };
 

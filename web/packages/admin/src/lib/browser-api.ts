@@ -1,14 +1,6 @@
-import type { BrowserStatus } from "@fos/shared/lib/browser-api.ts";
+import type { components } from "@fos/shared/contracts/control-plane";
 
-export type AdminBrowser = {
-  id: number;
-  userId: number;
-  userName: string;
-  status: BrowserStatus;
-  lastError: string | null;
-  startedAt: string | null;
-  lastActiveAt: string | null;
-};
+export type AdminBrowser = components["schemas"]["AdminBrowserView"];
 
 export function fetchAdminBrowsers(): Promise<Response> {
   return fetch("/api/admin/browsers", { cache: "no-store" });
@@ -41,11 +33,7 @@ export function setAdminAgentControl(enabled: boolean): Promise<Response> {
  * `sites` 는 그룹이 막는 사이트다. `defaults` 는 이전 서버 응답과 호환하는 칸이며 새 서버는 빈 목록을 돌려준다.
  * `readable` 이 거짓이면 저장한 목록을 읽지 못해 모든 사이트를 막는 중이다. 다시 저장하면 풀린다.
  */
-export type BlockedSites = {
-  defaults: string[];
-  sites: string[];
-  readable: boolean;
-};
+export type BlockedSites = components["schemas"]["AdminBlockedSitesView"];
 
 /** 관리자. 그룹이 막는 사이트 목록이다. 응답은 `BlockedSites` 다. */
 export function fetchAdminBlockedSites(): Promise<Response> {

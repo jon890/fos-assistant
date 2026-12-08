@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.connection.application.SpecialistAgentCreat
 import com.bifos.assistant.connector.connection.application.port.ConnectionLifecycleListener;
 import com.bifos.assistant.connector.connection.application.dto.ScheduledTaskState;
 import com.bifos.assistant.connector.connection.application.port.ScheduledTaskStates;
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -442,6 +443,7 @@ class ConnectorConnectionControllerTest {
             .thenThrow(new ApiException(ErrorCode.FORBIDDEN, "administrator access is required"));
 
         mvc.perform(get("/api/v1/admin/connections"))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.code").value(ErrorCode.FORBIDDEN.name()));
 
@@ -462,6 +464,7 @@ class ConnectorConnectionControllerTest {
                 new AdminConnectionSnapshot(DEMO, 7L, "사용자", "a-ready", BindingStatus.READY, false, null, 1, false, null, false)));
 
         mvc.perform(get("/api/v1/admin/connections"))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].connectorId").value(DEMO))
             .andExpect(jsonPath("$[0].userId").value(7))
@@ -494,6 +497,7 @@ class ConnectorConnectionControllerTest {
         mvc.perform(post("/api/v1/admin/agents/" + AGENT + "/connections/" + DEMO + "/confirm")
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"restartRequiredSince\":\"2026-10-01T00:00:00Z\"}"))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.connectorId").value(DEMO))
             .andExpect(jsonPath("$.bound").value(true))
@@ -516,6 +520,7 @@ class ConnectorConnectionControllerTest {
         mvc.perform(post("/api/v1/admin/agents/" + AGENT + "/connections/" + DEMO + "/confirm")
             .contentType(MediaType.APPLICATION_JSON)
             .content("{}"))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("CONNECTOR_RESTART_AGAIN"));
     }

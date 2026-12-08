@@ -1,5 +1,6 @@
 package com.bifos.assistant.admin.secret;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -86,13 +87,13 @@ class ConnectorOAuthAppAdminControllerTest {
     @DisplayName("비관리자 요청은 거절하고 목록에 없는 앱은 만들지 않는다")
     void rejectsNonAdminAndUndeclaredApps() throws Exception {
         signIn(UserRole.MEMBER);
-        mvc.perform(get(APPS)).andExpect(status().isForbidden());
-        mvc.perform(save("demo-notes", "demo-app")).andExpect(status().isForbidden());
-        mvc.perform(delete(APPS + "/demo-notes")).andExpect(status().isForbidden());
+        mvc.perform(get(APPS)).andExpect(matchesContract("admin")).andExpect(status().isForbidden());
+        mvc.perform(save("demo-notes", "demo-app")).andExpect(matchesContract("admin")).andExpect(status().isForbidden());
+        mvc.perform(delete(APPS + "/demo-notes")).andExpect(matchesContract("admin")).andExpect(status().isForbidden());
 
         signIn(UserRole.ADMIN);
-        mvc.perform(save("unknown", "demo-app")).andExpect(status().isNotFound());
-        mvc.perform(save("demo-notes", null)).andExpect(status().isBadRequest());
+        mvc.perform(save("unknown", "demo-app")).andExpect(matchesContract("admin")).andExpect(status().isNotFound());
+        mvc.perform(save("demo-notes", null)).andExpect(matchesContract("admin")).andExpect(status().isBadRequest());
         assertThat(secrets.find("oauth_app:github:demo-notes")).isEmpty();
         assertThat(secrets.find("oauth_app:github:unknown")).isEmpty();
     }
@@ -103,12 +104,12 @@ class ConnectorOAuthAppAdminControllerTest {
     void clearsStoredAppAfterPluginIsRemoved() throws Exception {
         signIn(UserRole.ADMIN);
         when(hermes.readCatalog()).thenReturn(List.of(manifest("demo-obsolete", "github", AppScope.PLUGIN)));
-        mvc.perform(save("demo-obsolete", "demo-app")).andExpect(status().isOk());
+        mvc.perform(save("demo-obsolete", "demo-app")).andExpect(matchesContract("admin")).andExpect(status().isOk());
 
         when(hermes.readCatalog()).thenReturn(List.of());
-        mvc.perform(save("demo-obsolete", "demo-app")).andExpect(status().isNotFound());
-        mvc.perform(delete(APPS + "/demo-obsolete")).andExpect(status().isNoContent());
-        mvc.perform(delete(APPS + "/demo-missing")).andExpect(status().isNotFound());
+        mvc.perform(save("demo-obsolete", "demo-app")).andExpect(matchesContract("admin")).andExpect(status().isNotFound());
+        mvc.perform(delete(APPS + "/demo-obsolete")).andExpect(matchesContract("admin")).andExpect(status().isNoContent());
+        mvc.perform(delete(APPS + "/demo-missing")).andExpect(matchesContract("admin")).andExpect(status().isNotFound());
 
         assertThat(secrets.find("oauth_app:github:demo-obsolete")).hasValueSatisfying(row -> {
             assertThat(row.set()).isFalse();
@@ -123,11 +124,13 @@ class ConnectorOAuthAppAdminControllerTest {
     void storesEncryptedAppCredentialsAndUsesDeclaredScope() throws Exception {
         signIn(UserRole.ADMIN);
         mvc.perform(get(APPS))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.storeAvailable").value(true))
             .andExpect(jsonPath("$.apps.length()").value(3))
             .andExpect(jsonPath("$.apps[0].set").value(false));
         String saved = mvc.perform(save("demo-notes", "demo-app"))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.set").value(true))
             .andExpect(jsonPath("$.prefix").value("clie"))
@@ -137,7 +140,7 @@ class ConnectorOAuthAppAdminControllerTest {
             .andReturn().getResponse().getContentAsString();
         assertThat(saved).doesNotContain(CLIENT_SECRET);
 
-        mvc.perform(save("demo-calendar", null)).andExpect(status().isOk());
+        mvc.perform(save("demo-calendar", null)).andExpect(matchesContract("admin")).andExpect(status().isOk());
         assertThat(secrets.read("oauth_app:github:demo-notes")).contains(CLIENT_SECRET);
         assertThat(secrets.read("oauth_app:google")).contains(CLIENT_SECRET);
         assertThat(secrets.find("oauth_app:github:demo-tasks")).isEmpty();
@@ -146,6 +149,7 @@ class ConnectorOAuthAppAdminControllerTest {
         assertThat(ciphertext).startsWith("v1.").doesNotContain(CLIENT_SECRET);
 
         String listed = mvc.perform(get(APPS))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.apps[1].set").value(false))
             .andExpect(jsonPath("$.apps[2].connectorId").value("demo-mail"))
@@ -153,7 +157,7 @@ class ConnectorOAuthAppAdminControllerTest {
             .andReturn().getResponse().getContentAsString();
         assertThat(listed).doesNotContain(CLIENT_SECRET);
 
-        mvc.perform(delete(APPS + "/demo-mail")).andExpect(status().isNoContent());
+        mvc.perform(delete(APPS + "/demo-mail")).andExpect(matchesContract("admin")).andExpect(status().isNoContent());
         assertThat(secrets.read("oauth_app:google")).isEmpty();
         assertThat(secrets.find("oauth_app:google").orElseThrow().meta()).isEmpty();
         assertThat(secrets.read("oauth_app:github:demo-notes")).contains(CLIENT_SECRET);

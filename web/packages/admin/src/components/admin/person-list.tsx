@@ -14,7 +14,7 @@ import type { Person } from "../../lib/people.ts";
 import { PersonActivity } from "./person-activity";
 
 type Props = {
-  people: Person[];
+  people: readonly Person[];
   /** 어느 요청이든 돌고 있다. 그동안 모든 줄의 단추를 잠근다. */
   busy: boolean;
   /** 켜고 끄는 요청이 도는 사람이다. 그 줄의 단추에만 회전 표시를 둔다. */

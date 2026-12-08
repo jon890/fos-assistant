@@ -1,7 +1,6 @@
 import { errorResponse } from "@/lib/api-response";
-import { requestControlPlane } from "@/lib/control-plane";
+import { requestContract } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
-import { CONTROL_PLANE_TIMEOUT_MS } from "@fos/shared/lib/control-plane-log.ts";
 
 type Context = { params: Promise<{ site: string }> };
 
@@ -21,12 +20,19 @@ async function forward(request: Request, context: Context) {
     if (!parsed.ok) return parsed.response;
     body = parsed.body;
   }
-  const action = request.method === "POST" ? "/restore" : "";
-  const query = new URLSearchParams({ path });
-  const opened = await requestControlPlane(
-    `/api/v1/admin/task-knowledge/playbooks/${site}${action}?${query}`,
-    { method: request.method, body, timeoutMs: CONTROL_PLANE_TIMEOUT_MS },
-  );
+  const options = { params: { site }, query: { path }, body };
+  const opened =
+    request.method === "POST"
+      ? await requestContract(
+          "post",
+          "/api/v1/admin/task-knowledge/playbooks/{site}/restore",
+          options,
+        )
+      : await requestContract(
+          request.method === "PATCH" ? "patch" : "get",
+          "/api/v1/admin/task-knowledge/playbooks/{site}",
+          options,
+        );
   if (!opened.ok)
     return errorResponse(opened.code, opened.message, opened.status);
   if (
