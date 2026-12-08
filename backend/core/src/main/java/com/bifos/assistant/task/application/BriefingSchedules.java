@@ -31,6 +31,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -266,13 +267,9 @@ public class BriefingSchedules implements FirstSignInListener {
     }
 
 
-    /** 그 작업의 기다리는 발화 줄을 잠그고 다시 읽어 {@code PAUSED} 로 건너뛴다. 부르는 쪽의 트랜잭션 안에서 돈다. */
+    /** 그 작업의 기다리는 발화 줄을 {@code PAUSED} 로 건너뛴다. 조건부 UPDATE 라 그 사이 시작된 줄은 그대로 둔다. 부르는 쪽의 트랜잭션 안에서 돈다. */
     private void skipQueued(Long taskId, Instant now) {
-        taskRuns.findByStatusOrderByScheduledForAscIdAsc(TaskRunStatus.QUEUED).stream()
-            .filter(run -> taskId.equals(run.taskId()))
-            .forEach(run -> taskRuns.findByIdForUpdate(run.id())
-                .filter(locked -> locked.status() == TaskRunStatus.QUEUED)
-                .ifPresent(locked -> locked.skip(TaskRunReason.PAUSED, now)));
+        taskRuns.skipQueuedOfTask(taskId, TaskRunStatus.QUEUED, TaskRunStatus.SKIPPED, TaskRunReason.PAUSED, now.truncatedTo(ChronoUnit.MICROS));
     }
 
 

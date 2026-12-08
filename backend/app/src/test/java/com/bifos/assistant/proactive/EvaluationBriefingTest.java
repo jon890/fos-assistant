@@ -166,7 +166,7 @@ class EvaluationBriefingTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("앞 실행이 남긴 기다림 발화는 브리핑 줄을 끌 때와 다시 발화할 때 건너뜀으로 닫혀 새 가상 소식을 읽지 않는다")
+    @DisplayName("앞 실행이 남긴 기다림 발화는 브리핑 줄을 끌 때와 다시 발화할 때 건너뜀으로 닫혀 새 가상 소식을 읽지 않고, 이미 시작된 줄은 덮어쓰지 않는다")
     void leftoverQueuedRunsAreClosed() throws InterruptedException {
         news.prepare(evaluation.id(), List.of(NEWS));
         stub().willAnswer(command -> answer(ANSWER));
@@ -174,10 +174,22 @@ class EvaluationBriefingTest extends EventWatchTestSupport {
         Task task = tasks.findFirstByOwnerUserIdAndKind(evaluation.id(), TaskKind.BRIEFING).orElseThrow();
         // 배포 중이라 열리지 못하고 남은 발화 줄이다
         TaskRun leftover = taskRuns.save(TaskRun.queued(task.id(), evaluation.id(), clock.instant().minusSeconds(30), clock.instant().minusSeconds(30)));
+        // 시작 단계가 방금 연 줄이다. 끄기는 이 줄을 건너뜀으로 바꾸지 않아야 결과를 회복할 수 있다
+        TaskRun opening = TaskRun.queued(task.id(), evaluation.id(), clock.instant().minusSeconds(20), clock.instant().minusSeconds(20));
+        opening.useProactiveCheck(99L);
+        opening.start(clock.instant().minusSeconds(20));
+        TaskRun started = taskRuns.save(opening);
 
         briefings.pauseEvaluation(evaluation.id());
 
         assertThat(taskRuns.findById(leftover.id()).orElseThrow().status()).as("끌 때 닫는다").isEqualTo(TaskRunStatus.SKIPPED);
+        assertThat(taskRuns.findById(started.id()).orElseThrow())
+            .as("그 사이 시작 단계가 연 줄은 덮어쓰지 않는다")
+            .satisfies(run -> {
+                assertThat(run.status()).isEqualTo(TaskRunStatus.RUNNING);
+                assertThat(run.proactiveCheckId()).isEqualTo(99L);
+            });
+        jdbc.update("DELETE FROM task_run WHERE id = ?", started.id());
         TaskRun another = taskRuns.save(TaskRun.queued(task.id(), evaluation.id(), clock.instant().minusSeconds(10), clock.instant().minusSeconds(10)));
         int sent = stub().received().size();
         clock.set(clock.instant().plusSeconds(60));
