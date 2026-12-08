@@ -38,7 +38,7 @@
 | 지침 | Control Plane 이 실행마다 넣는 공통 답변 지침에는 표 형식, 도구 호출, 승인 카드, 기억만 있다. 검색할 때, 출처, 오늘 날짜, 진행 알리기는 없다 | `ContextAssembler` |
 | 모델 | 질문 turn 101개가 모두 그룹 기본 칸(`Medium`)으로 돌았다 | 운영 실행 기록 |
 | 압축 | Hermes 기본값으로 켜져 있다. 압축이 일어났는지는 Control Plane 에 기록이 없다 | 운영 profile 설정 |
-| 진행 표시 | 작업 과정 블록에 도구 이름과 `web_search` 의 검색어, 모델이 쓴 중간 안내(`message.interim`)가 보인다. `web_extract` 로 읽은 주소는 답 아래 원문 열람 목록에 보이고, 작업 과정에서 그 주소는 관리자만 본다([`execution.md`](../../agent/execution/flow.md) 의 "답에서 확인할 수 있는 원문 열람", [ADR-038](../../../adr/ADR-038-도구의-명령-원문은-관리자에게만-보내고-사용자에게는-사람-말로-보인다.md)). v0.23.2 의 실행 사건 스트림은 `message.interim` 을 보내지 않는다 | [`chat.md`](../chat/README.md) 의 "실행 중 중간 안내", [`hermes-upgrade/spec.md`](../../platform/hermes-upgrade/spec.md) |
+| 진행 표시 | 작업 과정 블록에 도구 이름과 `web_search` 의 검색어, 모델이 쓴 중간 안내(`message.interim`)가 보인다. `web_extract` 로 읽은 주소는 답 아래 원문 열람 목록에 보이고, 작업 과정에서 그 주소는 관리자만 본다([`execution.md`](../../agent/execution/flow.md) 의 "답에서 확인할 수 있는 원문 열람", [ADR-038](../../../adr/ADR-038-도구의-명령-원문은-관리자에게만-보내고-사용자에게는-사람-말로-보인다.md)). v0.23.2 의 실행 사건 스트림은 `message.interim` 을 보내지 않는다 | [`chat.md`](../chat/flow.md) 의 "실행 중 중간 안내", [`hermes-upgrade/spec.md`](../../platform/hermes-upgrade/spec.md) |
 | 평가 | 답변 품질을 재는 평가는 블로그 사진 평가 하나다 | [ADR-20261020 / blog-photo-eval](../../../adr/ADR-20261020-blog-photo-eval.md) |
 | 답 모양 | 공통 "답변 형식" 지침에는 표 구분 줄 규칙만 있다. 대화 화면은 줄바꿈 한 번을 공백으로 합치고, 제목(`##`, `###`)과 인용, 구분선에 모양이 없어 본문과 같은 크기로 보인다. 글자 14px, 문단 간격 8px 이다. 답의 Mermaid 블록은 코드 글자로 보인다. 2026-11-20 운영 답(아이 발열)의 끝 "출처" 가 보통 줄과 "이름: 긴 주소" 줄로 이어져 한 문단이 됐고, 같은 출처가 본문 이름 링크와 끝의 주소 글자로 두 번 보였다 | `ContextAssembler`, `web/packages/shared/src/components/chat/markdown.tsx` |
 

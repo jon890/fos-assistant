@@ -146,7 +146,7 @@ PR5 와 PR6 이 이 둘을 고친다.
 | --- | --- | --- | --- |
 | DECISION4, DECISION5, DECISION23, DECISION31 | domain-policy | 기본 비서의 기본 도구와 이미지 서비스 자동 설정을 [ADR-029](../../../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) 에 더할지 새 ADR 로 둘지는 기술 설계가 정한다 | [`agent-skill.md`](../../agent/agent-skill/README.md) 의 도구 절 |
 | DECISION6, DECISION14 | domain-policy | 상한을 두지 않고 사람이 없는 실행을 막는 선택을 새 ADR 에 남긴다 | 이 스펙 |
-| DECISION1, DECISION20, DECISION22 | domain-policy | 답에 묶는 결과물에 그림을 더하는 선택을 [ADR-027](../../../adr/ADR-027-에이전트가-만든-html-은-대화별-폴더에-두고-스크립트-없이-보인다.md) 과 [ADR-20261101 / artifact-vault](../../../adr/ADR-20261101-artifact-vault.md) 에 이을지는 기술 설계가 정한다 | [`attachment.md`](../attachment/README.md) 의 "결과물 파일", [`workspace.md`](../../agent/workspace/flow.md) 의 "보관한 결과물" |
+| DECISION1, DECISION20, DECISION22 | domain-policy | 답에 묶는 결과물에 그림을 더하는 선택을 [ADR-027](../../../adr/ADR-027-에이전트가-만든-html-은-대화별-폴더에-두고-스크립트-없이-보인다.md) 과 [ADR-20261101 / artifact-vault](../../../adr/ADR-20261101-artifact-vault.md) 에 이을지는 기술 설계가 정한다 | [`attachment.md`](../attachment/flow.md) 의 "결과물 파일", [`workspace.md`](../../agent/workspace/flow.md) 의 "보관한 결과물" |
 | DECISION19 | domain-policy | 이미지 도구가 올린 사진을 입력으로 받는 길과 권한 확인을 PR3 의 기술 설계가 새 ADR 로 남긴다 | [`attachment.md`](../attachment/flow.md) 의 "사진 첨부" |
 | DECISION34, DECISION35, DECISION36 | domain-policy | 바깥 주소의 사진을 받는 범위와 내부망 차단을 [ADR-20261120 / image-source](../../../adr/ADR-20261120-image-source.md) 에 더할지 새 ADR 로 둘지는 PR5 의 기술 설계가 정한다 | 이 스펙 |
 

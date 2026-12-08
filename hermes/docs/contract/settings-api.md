@@ -115,7 +115,7 @@ terminal backend 가 `local` 이면 이 도구는 같은 컨테이너 안의 다
 #### 웹 검색 서비스
 
 2026-11-18 에 v0.23.2 tag 소스로 확인했다. 운영 왕복으로는 확인하지 않았다.
-`web` toolset 의 `web_search` 와 `web_extract` 가 어느 서비스로 도는지는 profile 설정의 `web` 절이 정한다. 이 저장소가 어떻게 쓰는지는 [`docs/features/chat/answer-quality/README.md`](../../../docs/features/chat/answer-quality/README.md) 의 "검색 서비스" 가 갖는다.
+`web` toolset 의 `web_search` 와 `web_extract` 가 어느 서비스로 도는지는 profile 설정의 `web` 절이 정한다. 이 저장소가 어떻게 쓰는지는 [`docs/features/chat/answer-quality/flow.md`](../../../docs/features/chat/answer-quality/flow.md) 의 "검색 서비스" 가 갖는다.
 
 | 무엇 | 동작 | 근거 |
 | --- | --- | --- |
