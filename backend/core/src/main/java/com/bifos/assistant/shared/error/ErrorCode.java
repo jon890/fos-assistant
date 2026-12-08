@@ -21,6 +21,8 @@ public enum ErrorCode {
     EXECUTION_NOT_FOUND(HttpStatus.NOT_FOUND),
     EXECUTION_NOT_RUNNING(HttpStatus.CONFLICT),
     CONVERSATION_BUSY(HttpStatus.CONFLICT),
+    PLAN_CHANGED(HttpStatus.CONFLICT),
+    PLAN_CLOSED(HttpStatus.CONFLICT),
     /** 그 사용자가 여러 대화와 위임으로 동시 실행 한도를 모두 쓰고 있다(ADR-069). */
     USER_BUSY(HttpStatus.CONFLICT),
     /** 배포 중이라 Hermes 실행을 새로 여는 요청을 잠깐 받지 않는다. 시작 전 거절이라 화면은 글을 입력창에 되돌린다(무중단 배포 설계). */
@@ -354,6 +356,8 @@ public enum ErrorCode {
     ATTENTION_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 없는 할 일과 남의 할 일을 같은 응답으로 숨긴다(ADR-073). */
     FOLLOW_UP_NOT_FOUND(HttpStatus.NOT_FOUND),
+    /** 맡길 일 탭에서 시작하려는 비서 제안이 요청자의 그날 카드에 없다. 남의 번호와 없는 번호를 같은 응답으로 숨긴다(ADR-20261208 / task-suggestions). */
+    TASK_SUGGESTION_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그 할 일의 지금 상태에서 허용하지 않는 전이이거나, 바꾼 제목이 같은 사용자의 다른 열린 할 일과 같다(ADR-073). */
     FOLLOW_UP_STATE_CONFLICT(HttpStatus.CONFLICT),
     /** 없는 작업, 남의 작업, 지운 작업을 같은 응답으로 숨긴다(ADR-076). */
@@ -447,6 +451,10 @@ public enum ErrorCode {
     SHARED_INSTRUCTION_VERSION_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그룹의 공통 지침 줄이 모르는 버전이거나 깨졌다. 되돌린 배포의 옛 코드가 이력을 덮지 않게 읽기와 쓰기를 막는다. */
     SHARED_INSTRUCTION_UNREADABLE(HttpStatus.INTERNAL_SERVER_ERROR),
+    /** 처음 나누기가 끝나지 않아 이 사용자의 프로필이 아직 켜지지 않았다(사용자 프로필 설계 「켜지는 때」). */
+    PROFILE_NOT_READY(HttpStatus.CONFLICT),
+    /** 확인하려는 프로필 칸이 비었다. */
+    PROFILE_FIELD_EMPTY(HttpStatus.CONFLICT),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR);
 
 

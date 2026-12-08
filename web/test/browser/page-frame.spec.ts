@@ -7,7 +7,7 @@ import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 const SCREENS = [
   { url: "/agents", title: "에이전트", action: true, settings: true },
   { url: "/connections", title: "외부 서비스 연결", action: true, settings: false },
-  { url: "/use-cases", title: "사용 사례", action: false, settings: false },
+  { url: "/use-cases", title: "맡길 일", action: false, settings: false },
   { url: "/browser", title: "내 브라우저", action: false, settings: true },
   { url: "/files", title: "파일 공간", action: true, settings: true },
   { url: "/dev-docs", title: "개발 문서", action: false, settings: true },
@@ -48,7 +48,7 @@ async function measure(page: Page, screen: (typeof SCREENS)[number]) {
 
 test("같은 틀의 화면을 차례로 열면 제목의 왼쪽 끝과 본문의 폭이 모두 같고 주 단추가 같은 자리에 있다", async ({ page }) => {
   test.slow();
-  // 설정 틀은 묶음 목록이 왼쪽에 더 있어 「연결」, 「사용 사례」 곳의 화면과는 왼쪽 끝이 다르다. 틀마다 첫 화면에 맞춘다.
+  // 설정 틀은 묶음 목록이 왼쪽에 더 있어 「연결」, 「맡길 일」 곳의 화면과는 왼쪽 끝이 다르다. 틀마다 첫 화면에 맞춘다.
   const firsts = {
     true: await measure(page, SCREENS[0]),
     false: await measure(page, SCREENS[1]),

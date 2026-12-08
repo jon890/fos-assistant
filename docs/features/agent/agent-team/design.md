@@ -21,7 +21,7 @@
 - `GET /api/v1/agents` 의 `AgentView` 는 `code`, `name`, `visibility`, `acceptsAttachments`, `editable`, `ownedByMe` 다(`AgentDtos`). 화면 타입은 `web/packages/shared/src/lib/agent.ts` 의 `AgentView` 다.
 - `agent_list` 는 `McpToolService.listAgents` 가 `AgentDelegationService.list` 의 에이전트를 `code`, `name` 으로만 낸다.
 - 답 말풍선 `AssistantRow`(`web/src/components/chat/message-bubble.tsx`)가 「비」 머리글자와 「비서」 이름을 고정으로 그린다. 대화 머리의 에이전트 이름은 잠긴 대화의 좁은 화면에서 숨는다(`conversation-session-view.tsx`).
-- 지금은 한 대화의 `ASSISTANT` 답을 모두 그 대화의 에이전트가 쓴다. 대화의 에이전트는 바뀌지 않는다(`docs/features/chat/chat/README.md` 「요구」).
+- 지금은 한 대화의 `ASSISTANT` 답을 모두 그 대화의 에이전트가 쓴다. 대화의 에이전트는 바뀌지 않는다(`docs/features/chat/chat/flow.md` "요구").
 - 첫 로그인의 에이전트는 `FirstAgentCreator` 가 `code` 와 profile 을 사용자의 기본 profile 이름으로, `name` 을 `allowed_person.display_name` 으로 만든다.
 - 올린 스킬 이름은 `SkillStore.readCurrent(profile)` 이 Control Plane 이 붙인 스킬 디렉터리에서 읽는다. Hermes 를 부르지 않는다. 플러그인 이름은 카탈로그(`ConnectorCatalogCache`)의 manifest 가 갖는다.
 - 최상위 패키지 순서는 `agent` 가 `skill`, `mcp`, `connector` 보다 아래다(`TopLevelPackageOrder.ORDER`). `agent` 가 위를 읽을 때는 `agent.application.port` 에 port 를 두고 위 패키지가 구현한다. 지금 `AgentConnectorBindings` 가 그 모양이다.
@@ -404,7 +404,7 @@ REQ7 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 지금 있는
 | 지시 끝 | 없음 | `TurnIntent.MENTION_INSTRUCTION` |
 
 실행 줄은 부모가 없는 루트 실행이고, 대화는 그 대화, 에이전트는 맡은 에이전트다. `delegation_key` 는 두지 않는다. 두면 자동 결과 전달이 끝난 맡김을 위임 결과로 읽어 대화의 에이전트를 깨운다. spec DECISION20 의 「비서는 끼지 않는다」 를 어긴다.
-**맡김 실행은 「대화의 실행 가운데 부모가 없고 에이전트가 대화의 에이전트와 다른 실행」 이다.** 대화의 에이전트는 바뀌지 않으므로(`docs/features/chat/chat/README.md` 「요구」) 보통 turn, 자동 turn, 예약 turn, 먼저 살펴보기는 모두 대화의 에이전트로 돈다. 판정은 `MentionLines` 가 한 질의(`findByConversationIdAndParentExecutionIdIsNullAndAgentIdNotOrderByIdAsc`)로 한다.
+**맡김 실행은 "대화의 실행 가운데 부모가 없고 에이전트가 대화의 에이전트와 다른 실행" 이다.** 대화의 에이전트는 바뀌지 않으므로(`docs/features/chat/chat/flow.md` "요구") 보통 turn, 자동 turn, 예약 turn, 먼저 살펴보기는 모두 대화의 에이전트로 돈다. 판정은 `MentionLines` 가 한 질의(`findByConversationIdAndParentExecutionIdIsNullAndAgentIdNotOrderByIdAsc`)로 한다.
 
 거절은 아무것도 저장하기 전에 한다.
 

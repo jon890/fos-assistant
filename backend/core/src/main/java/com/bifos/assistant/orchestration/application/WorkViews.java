@@ -115,8 +115,16 @@ public class WorkViews {
                 row.workFinishedAt(),
                 row.createdAt(),
                 texts.title(row),
-                report(row).orElse(null)))
+                report(row).orElse(null), row.startRequestedAt()))
             .toList();
+    }
+
+
+    /** 하위 실행이 시작되지 못한 까닭을 그 줄의 보고에 남긴다. */
+    void recordStartFailure(DelegatedSubtask row, String reason) {
+        SubtaskReport failure = new SubtaskReport(null, null, reason, List.of(), null, null, null, clock.instant());
+        SealedText sealed = texts.sealReport(row, json.writeValueAsString(failure));
+        subtasks.recordStartFailure(row.id(), sealed.content(), sealed.keyId());
     }
 
 

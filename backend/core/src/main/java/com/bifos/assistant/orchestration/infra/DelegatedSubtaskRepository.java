@@ -159,6 +159,37 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     int stopOpen(@Param("id") Long id, @Param("continueDependents") boolean continueDependents, @Param("now") Instant now);
 
 
+    /** 현재 버전의 계획에 시작 요청을 한 번만 기록한다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.startRequestedAt = :now, s.updatedAt = :now
+            where s.workId = :workId and s.status = 'PLANNED' and s.startRequestedAt is null
+              and s.plannedAt = :plannedAt and s.plannedAt > :cutoff
+            """)
+    int requestPlanStart(@Param("workId") Long workId, @Param("plannedAt") Instant plannedAt,
+        @Param("cutoff") Instant cutoff, @Param("now") Instant now);
+
+
+    /** 같은 시작 요청이 남아 있는 줄만 함께 대기 상태로 바꾼다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'WAITING', s.queuedAt = :now, s.updatedAt = :now
+            where s.workId = :workId and s.status = 'PLANNED'
+              and s.startRequestedAt = :requestedAt and s.startRequestedAt > :cutoff
+            """)
+    int queuePlan(@Param("workId") Long workId, @Param("requestedAt") Instant requestedAt,
+        @Param("cutoff") Instant cutoff, @Param("now") Instant now);
+
+
+    /** 시작한 turn 이 끝났는데 작업이 아직 시작되지 않았으면 다시 누를 수 있게 한다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.startRequestedAt = null, s.updatedAt = :now
+            where s.workId = :workId and s.status = 'PLANNED' and s.startRequestedAt = :requestedAt
+            """)
+    int resetPlanStart(@Param("workId") Long workId, @Param("requestedAt") Instant requestedAt, @Param("now") Instant now);
+
+
     /** 고친 계획의 시각을 그 일의 모든 줄에 새로 적는다. 시작을 누른 계획은 바꾸지 않는다(설계 「계획 고치기」). */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
@@ -229,6 +260,15 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
             """)
     int recordReport(@Param("id") Long id, @Param("executionId") Long executionId, @Param("text") String text,
         @Param("keyId") Long keyId);
+
+
+    /** 실행을 만들기 전에 실패한 서버 판정의 까닭을 적는다. 상태를 바꾼 트랜잭션 안에서 부른다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.reportText = :text, s.reportKeyId = :keyId
+            where s.id = :id and s.status = 'FAILED'
+            """)
+    int recordStartFailure(@Param("id") Long id, @Param("text") String text, @Param("keyId") Long keyId);
 
 
     /** 다시 하는 줄의 맡은 에이전트를 바꾼다. 다른 에이전트라 앞 session 을 이어 쓰지 않고 새 session 을 두 칸에 적는다. */

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { isPublicId } from "@/lib/conversation-id";
 import { readJsonBody } from "@/lib/json-body";
 import { errorResponse } from "@/lib/api-response";
@@ -19,7 +19,7 @@ function invalid() {
   );
 }
 
-function respond(result: Awaited<ReturnType<typeof callControlPlane>>) {
+function respond(result: Awaited<ReturnType<typeof callContract>>) {
   if (!result.ok)
     return errorResponse(result.code, result.message, result.status);
   return result.data === null
@@ -31,7 +31,11 @@ export async function GET(_request: Request, context: RouteContext) {
   const id = await idOf(context);
   return id === null
     ? invalid()
-    : respond(await callControlPlane(`/api/v1/tasks/${id}`));
+    : respond(
+        await callContract("get", "/api/v1/tasks/{taskId}", {
+          params: { taskId: id },
+        }),
+      );
 }
 
 export async function PUT(request: Request, context: RouteContext) {
@@ -40,8 +44,8 @@ export async function PUT(request: Request, context: RouteContext) {
   const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;
   return respond(
-    await callControlPlane(`/api/v1/tasks/${id}`, {
-      method: "PUT",
+    await callContract("put", "/api/v1/tasks/{taskId}", {
+      params: { taskId: id },
       body: parsed.body,
     }),
   );
@@ -52,6 +56,8 @@ export async function DELETE(_request: Request, context: RouteContext) {
   return id === null
     ? invalid()
     : respond(
-        await callControlPlane(`/api/v1/tasks/${id}`, { method: "DELETE" }),
+        await callContract("delete", "/api/v1/tasks/{taskId}", {
+          params: { taskId: id },
+        }),
       );
 }

@@ -1,5 +1,6 @@
 import type { AgentLabel } from "./delegation.ts";
 import { taskHeadText } from "./delegation.ts";
+import { artifactName, conversationFileUrl } from "./artifact-name.ts";
 import { executionStatusLabel } from "../../packages/shared/src/lib/execution-status.ts";
 
 /**
@@ -46,6 +47,15 @@ export type ChatPlace = {
   card: string | null;
 };
 
+/** 맡긴 일의 결과를 전한 답에 묶인 결과물 파일이다. 계약의 `MessageFile` 과 같다. 넣은 파일(`FILE`)의 `id` 는 「내 파일」 보관본 번호다 */
+export type FinishedFile = {
+  id: number;
+  title: string | null;
+  path: string;
+  type: "HTML" | "IMAGE" | "FILE";
+  deleted: boolean;
+};
+
 export type FinishedItem = {
   key: string;
   kind: FinishedKind;
@@ -57,6 +67,8 @@ export type FinishedItem = {
   agent: AgentLabel | null;
   detail: FinishedDetail;
   chat: ChatPlace | null;
+  /** 맡긴 일 줄만 찬다. 옛 서버 응답에는 없다 */
+  files?: FinishedFile[];
 };
 
 export type FinishedWorkView = {
@@ -230,6 +242,25 @@ export function lineText(line: FinishedLine): string {
 /** 승인 묶음 한 건의 글이다. 대상 이름이 없으면 「N번째」 다 */
 export function memberText(member: FinishedMember, index: number): string {
   return `${member.label ?? `${index + 1}번째`} · ${OUTCOME_TEXT[member.state]}`;
+}
+
+/** 결과물 파일의 이름이다. 받은 제목, 없으면 경로의 파일 이름이다 */
+export function fileTitle(file: FinishedFile): string {
+  return file.title?.trim() || (file.path ? artifactName(file.path) : "파일");
+}
+
+/**
+ * 결과물 파일을 여는 주소다(work-tree 설계 「결과물 파일」, DECISION13). 넣은 파일은 「내 파일」 화면, 대화 결과물은 그 대화의 결과물 주소다.
+ * 지운 파일과 대화를 모르는 결과물은 링크가 없어 null 이다.
+ */
+export function fileHref(
+  file: FinishedFile,
+  conversationId: string | null,
+): string | null {
+  if (file.deleted) return null;
+  if (file.type === "FILE") return `/files?item=${file.id}`;
+  if (conversationId === null || !file.path) return null;
+  return conversationFileUrl(conversationId, file.path);
 }
 
 /**

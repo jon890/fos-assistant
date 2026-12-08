@@ -30,7 +30,11 @@ public class McpReportTool {
         + "fields 는 칸마다 name, before, after 와 state(applied 반영함, waiting 기다림, not_yet 아직)이고, 기다림이면 wait_label 에 짧은 알약 글을 둔다. "
         + "비밀값이나 개인 식별 값(이메일, 전화번호, 주소, 계좌)이 든 칸은 sensitive 를 true 로 두고 before, after 를 비운다. "
         + "kind 는 일 종류로 profile, resume, shopping, ledger, schedule, research 가운데 고르고 모르면 비운다. "
-        + "next_action 은 사람이 이어서 할 단추(label, url), view 는 결과를 보러 갈 사이트(site, url)이고 url 은 https 만 쓴다. 결과 글은 따로 답으로 돌려준다.";
+        + "next_action 은 사람이 이어서 할 단추(label, url), view 는 결과를 보러 갈 사이트(site, url)이고 url 은 https 만 쓴다. "
+        + "칸이 차례로 하는 단계면 steps 를 true 로 두고, 일을 시작할 때 모든 칸을 not_yet 으로 한 번 남기고 단계가 끝날 때마다 다시 남긴다. "
+        + "단계 칸에는 stage 로 단계 종류(find 찾기와 비교, pick 후보 고르기, options 옵션과 수량, seller 판매처, checkout 주문서까지, "
+        + "review 배송지와 결제 수단 확인, approve 최종 결제 승인, result 결제와 주문 확인)를 둘 수 있고 맞는 종류가 없으면 비운다. "
+        + "단계 이름과 순서는 작업 지식을 따른다. 결과 글은 따로 답으로 돌려준다.";
 
     private final WorkViews works;
 
@@ -56,7 +60,7 @@ public class McpReportTool {
     }
 
 
-    /** 도구 정의다. {@code kind} 는 모르는 값을 비우도록 스키마의 값 목록에 두지 않고 설명에만 적는다(spec DECISION39). */
+    /** 도구 정의다. {@code kind} 와 {@code stage} 는 모르는 값을 비우도록 스키마의 값 목록에 두지 않고 설명에만 적는다(spec DECISION39). */
     public static Map<String, Object> definition() {
         Map<String, Object> link = Map.of(
             "type", "object",
@@ -72,7 +76,8 @@ public class McpReportTool {
                 "after", Map.of("type", "string"),
                 "state", Map.of("type", "string", "enum", SubtaskReport.STATES),
                 "wait_label", Map.of("type", "string"),
-                "sensitive", Map.of("type", "boolean")),
+                "sensitive", Map.of("type", "boolean"),
+                "stage", Map.of("type", "string")),
             "required", List.of("name", "state"));
         return Map.of(
             "name", NAME,
@@ -90,7 +95,8 @@ public class McpReportTool {
                         "type", "object",
                         "additionalProperties", false,
                         "properties", Map.of("site", Map.of("type", "string"), "url", Map.of("type", "string")),
-                        "required", List.of("site", "url"))),
+                        "required", List.of("site", "url")),
+                    "steps", Map.of("type", "boolean")),
                 "required", List.of("summary")));
     }
 }

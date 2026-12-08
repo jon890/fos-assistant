@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.bifos.assistant.notification.application.NotificationEventHub;
 import com.bifos.assistant.notification.config.NotificationProperties;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
@@ -206,7 +207,7 @@ class NotificationControllerTest {
         MvcResult subscribed = subscribe();
 
         Notification created = new TransactionTemplate(transactionManager)
-            .execute(status -> service.notify(USER, NotificationKind.APPROVAL_EXPIRED, "승인 요청이 만료됐어요", "", null));
+            .execute(status -> service.notify(USER, NotificationKind.APPROVAL_EXPIRED, "승인 요청이 만료됐어요", NoticeBody.empty(), null));
         service.markAllRead(currentUser.require());
 
         matchesContract("platform").match(subscribed);

@@ -27,10 +27,13 @@ import com.bifos.assistant.mcp.application.McpTaskTools;
 import com.bifos.assistant.mcp.application.McpReportTool;
 import com.bifos.assistant.mcp.application.McpAskTool;
 import com.bifos.assistant.mcp.application.McpWorkTools;
+import com.bifos.assistant.mcp.plan.application.McpPlanTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
+import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.mcp.presentation.McpDtos.FollowUpProposeArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationListArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationRecordArguments;
@@ -84,28 +87,20 @@ public class McpController {
      * 한다(ADR-20261204 / memory-auto-save).
      */
     private static final Set<String> CHECK_TREE_TOOLS = Set.of(
-        MEMORY_READ,
-        MEMORY_SEARCH,
-        McpTaskKnowledgeRead.NAME,
-        AGENT_LIST,
-        AGENT_DELEGATE,
-        AGENT_STATUS,
-        AGENT_STOP,
-        McpAskTool.NAME,
-        FOLLOW_UP_PROPOSE,
-        McpConnectorListTool.NAME,
-        McpMediaObservationTools.LIST,
+        MEMORY_READ, MEMORY_SEARCH, McpTaskKnowledgeRead.NAME, McpUserProfileTools.READ, AGENT_LIST, AGENT_DELEGATE, AGENT_STATUS, AGENT_STOP,
+        McpAskTool.NAME, FOLLOW_UP_PROPOSE, McpConnectorListTool.NAME, McpMediaObservationTools.LIST,
         // 읽기와, 바꾸지 않고 승인 카드만 띄우는 지우기와 붙이기는 늘 받는다(스펙 service-concepts DECISION32).
-        McpTaskTools.LIST,
-        McpTaskTools.DELETE,
-        McpFollowUpTools.LIST, McpConnectorAttachTool.NAME);
+        McpTaskTools.LIST, McpTaskTools.DELETE, McpFollowUpTools.LIST, McpConnectorAttachTool.NAME, McpWorkTreeTools.LIST, McpWorkTreeTools.READ);
+    /**
+     * 비서 제안 트리가 받는 도구다. 기억과 지식 문서, 작업 트리 읽기와 고른 맡길 곳에 맡기기만 받는다. 기억 쓰기, 할 일, 예약 작업, 질문 카드, 브라우저 도구는
+     * 거절한다(ADR-20261208 / task-suggestions).
+     */
+    private static final Set<String> SUGGEST_TREE_TOOLS = Set.of(
+        MEMORY_READ, MEMORY_SEARCH, AGENT_DELEGATE, AGENT_STATUS, McpWorkTreeTools.LIST, McpWorkTreeTools.READ);
     /** 기억을 쓰는 도구. 먼저 살펴보기에서는 따로 거절 문구를 낸다. */
     private static final Set<String> MEMORY_WRITE_TOOLS = Set.of(
-        MEMORY_REMEMBER, McpTaskKnowledgeWrites.WRITE, McpTaskKnowledgeWrites.RESULT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpMemoryForgetTool.NAME);
-    /**
-     * 기억 작업 트리(하루 정리)가 받는 도구다. 다른 Control Plane 도구는 모두 거절한다. 이 트리는 다른 에이전트 전용 기억을 읽으므로 바깥에 닿거나 다른 데이터를
-     * 바꾸는 길을 남기지 않는다(ADR-20261204 / memory-job-runs).
-     */
+        MEMORY_REMEMBER, McpTaskKnowledgeWrites.WRITE, McpTaskKnowledgeWrites.RESULT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpMemoryForgetTool.NAME, McpUserProfileTools.UPDATE);
+    /** 다른 에이전트의 전용 기억을 정리하는 트리는 이 도구만 받는다. 외부 접근과 다른 데이터 쓰기는 막는다(ADR-20261204 / memory-job-runs). */
     private static final Set<String> MEMORY_JOB_TOOLS = Set.of(
         MEMORY_SEARCH, MEMORY_READ, MEMORY_REMEMBER, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE);
     /** 쓰기 도구를 허용한 살펴보기가 더 받는 도구. 그 살펴보기의 점검 대화에만 쓰고 결과물은 그 폴더에 남는다(ADR-082). */
@@ -132,6 +127,7 @@ public class McpController {
     private final McpTaskCalls taskCalls;
     private final McpFollowUpTools followUpTools;
     private final McpMemoryForgetTool memoryForget;
+    private final McpUserProfileTools userProfiles;
     private final McpMemoryRemember memoryRemember;
     private final McpKnowledgeCalls knowledgeCalls;
     private final McpConnectorAttachTool connectorAttach;
@@ -139,6 +135,7 @@ public class McpController {
     private final McpWorkCalls workCalls;
     private final McpReportCalls reportCalls;
     private final McpAskCalls askCalls;
+    private final McpWorkTreeTools workTree;
     private final ProactiveCheckGuard checkGuard;
     private final BuildProperties buildProperties;
     private final Map<String, ToolHandler> handlers = handlers();
@@ -164,6 +161,7 @@ public class McpController {
             Map.entry(McpWorkTools.DELEGATE_STEPS, (caller, id, args) -> workCalls.delegateSteps(caller, id, args)),
             Map.entry(McpReportTool.NAME, (caller, id, args) -> reportCalls.report(caller, id, args)),
             Map.entry(McpAskTool.NAME, (caller, id, args) -> askCalls.ask(caller, id, args)),
+            Map.entry(McpPlanTools.START, (caller, id, args) -> workCalls.startPlan(caller, id, args)),
             Map.entry(AGENT_STOP, (caller, id, args) -> workCalls.stop(caller, id, args)),
             Map.entry(FOLLOW_UP_PROPOSE, this::proposeFollowUp),
             Map.entry(MEMORY_REMEMBER, this::remember),
@@ -191,8 +189,12 @@ public class McpController {
             Map.entry(McpTaskTools.SET_STATE, (caller, id, args) -> taskCalls.setState(caller, id, args)),
             Map.entry(McpTaskTools.DELETE, (caller, id, args) -> taskCalls.delete(caller, id, args)),
             Map.entry(McpFollowUpTools.LIST, this::listFollowUps),
+            Map.entry(McpWorkTreeTools.LIST, (caller, id, args) -> McpWorkTreeTools.acceptsList(args) ? response(id, workTree.list(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
+            Map.entry(McpWorkTreeTools.READ, (caller, id, args) -> McpWorkTreeTools.acceptsRead(args) ? response(id, workTree.read(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpFollowUpTools.DONE, this::finishFollowUp),
             Map.entry(McpMemoryForgetTool.NAME, this::forgetMemory),
+            Map.entry(McpUserProfileTools.READ, (caller, id, args) -> args.isEmpty() ? response(id, userProfiles.read(caller)) : invalidParams(id, INVALID_ARGUMENTS)),
+            Map.entry(McpUserProfileTools.UPDATE, (caller, id, args) -> McpUserProfileTools.accepts(args) ? response(id, userProfiles.update(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpKnowledgeTools.WRITE, (caller, id, args) -> knowledgeCalls.write(caller, id, args)), Map.entry(McpKnowledgeTools.ARCHIVE, (caller, id, args) -> knowledgeCalls.archive(caller, id, args)),
             Map.entry(McpConnectorAttachTool.NAME, (caller, id, args) -> McpConnectorAttachTool.connectorOf(args)
                 .map(connector -> response(id, connectorAttach.attach(caller, connector)))
@@ -279,6 +281,9 @@ public class McpController {
             return MEMORY_JOB_TOOLS.contains(toolName)
                 ? handler.handle(caller.organizing(check.get().targetCollection()), id, McpCallContext.strip(arguments))
                 : response(id, tools.notAllowedInOrganize());
+        }
+        if (check.isPresent() && check.get().trigger() == CheckTrigger.TASK_SUGGEST && !SUGGEST_TREE_TOOLS.contains(toolName)) {
+            return response(id, tools.notAllowedInCheck());
         }
         if (MEMORY_WRITE_TOOLS.contains(toolName)
             && delegatedAsks.memoryReadOnly(caller.executionId(), caller.originExecution().treeRootId())) {
@@ -477,7 +482,6 @@ public class McpController {
                 value.summary(),
                 value.memoryId(),
                 value.collection(),
-                Boolean.TRUE.equals(value.archivable()),
                 value.replaces()));
     }
 

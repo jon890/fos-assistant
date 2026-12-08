@@ -8,6 +8,7 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -32,6 +33,19 @@ public class MemoryTopicSimilarity {
 
     /** 질의에 넣는 본문 앞부분의 길이다. 요약이 없을 때만 쓴다. */
     static final int CONTENT_HEAD = 200;
+
+    /**
+     * 사용자 프로필 칸마다의 고정 설명 글이다. 새 글이 이 설명과 비슷하면 기억 대신 {@code user_profile_update} 로 쓰게 돌려보낸다
+     * (docs/features/memory/user-profile/design.md 의 「기억 저장 기준의 변경(PR1)」). 키는 프로필 칸 키다.
+     */
+    static final Map<String, String> PROFILE_FIELDS = Map.of(
+        "name", "호칭 부를 이름 나를 부르는 이름 이름으로 불러 라고 불러 라고 불러줘 님이라고 불러 사용자 호칭 별명",
+        "tone", "말투 반말 존댓말 반말로 해 존댓말로 해 짧게 답해 자세히 답해 답변 길이 말투 선호",
+        "place", "사는 곳 사는 지역 거주지 살고 있다 산다 이사했다 시간대 타임존 사는 동네 사는 도시",
+        "dates", "내 생일 나의 생일 생일은 생일 기념일 결혼기념일 우리 기념일 생년월일",
+        "work", "직업 회사 다니는 회사 직장 재직 중 지금 회사 이직했다 하는 일 직무 현재 경력");
+    /** 가상 후보의 번호 앞자리다. 실제 기억 번호와 겹치지 않게 음수를 쓴다. */
+    private static final List<String> PROFILE_KEYS = List.of("name", "tone", "place", "dates", "work");
 
     private final MemoryRepository memories;
     private final MemoryRelevance relevance;
@@ -72,6 +86,26 @@ public class MemoryTopicSimilarity {
             .map(RelevanceScore::memoryId)
             .map(byId::get)
             .map(memory -> new SimilarTopic(memory.id(), memory.title(), memory.collection()))
+            .toList();
+    }
+
+
+    /**
+     * 새 글과 비슷한 사용자 프로필 칸의 키를 점수 순으로 낸다. 점수와 기준값은 지금 검색의 키워드 점수를 쓴다. 칸 설명에는 임베딩이 없어 의미 점수를 매기지
+     * 않는다. 질의가 비면 빈 목록이다.
+     */
+    public List<String> profileFieldsLike(String title, String summary, String content) {
+        String query = queryOf(title, summary, content);
+        if (query.isBlank()) {
+            return List.of();
+        }
+        List<RelevanceCandidate> fields = new ArrayList<>();
+        for (int i = 0; i < PROFILE_KEYS.size(); i++) {
+            String key = PROFILE_KEYS.get(i);
+            fields.add(new RelevanceCandidate(-(i + 1L), key, PROFILE_FIELDS.get(key), null, null));
+        }
+        return relevance.score(query, Optional.empty(), fields).ranked().stream()
+            .map(score -> PROFILE_KEYS.get((int)(-score.memoryId() - 1)))
             .toList();
     }
 

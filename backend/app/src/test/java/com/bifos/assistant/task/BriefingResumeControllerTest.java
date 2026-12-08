@@ -1,5 +1,6 @@
 package com.bifos.assistant.task;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -104,6 +105,7 @@ class BriefingResumeControllerTest {
         when(currentUser.require()).thenReturn(owner);
         mvc = MockMvcBuilders.standaloneSetup(new BriefingResumeController(currentUser, resume, publicIds))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(matchesContract("proactive"))
             .build();
     }
 

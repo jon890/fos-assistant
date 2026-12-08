@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.context.application.UserProfileInstructions;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.testsupport.TestAgentProfileChanges;
 import com.bifos.assistant.testsupport.TestContextAssemblers;
@@ -113,6 +114,7 @@ class AgentRunnerSubmitFailureTest {
         when(contextAssembler.assemble(eq(user), any(), any())).thenReturn(new AssembledContext(null, 0));
         // 실제 조립을 쓰되 공통 지침은 줄이 없는 그룹의 기본값이다. mock 이라 생성자가 넣는 의존이 비어 있다
         ReflectionTestUtils.setField(contextAssembler, "sharedInstructions", TestContextAssemblers.sharedDefaults());
+        ReflectionTestUtils.setField(contextAssembler, "profileInstructions", UserProfileInstructions.none());
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class))).thenCallRealMethod();
         when(started.id()).thenReturn(3L);
         when(failed.id()).thenReturn(3L);

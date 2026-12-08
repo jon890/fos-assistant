@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.Collection;
+import com.bifos.assistant.chat.conversation.domain.PlanChoice;
 import java.util.List;
 import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
@@ -135,14 +136,15 @@ public class PendingMessageStore {
         if (!steer && !judgment) {
             List<StoredItem> items = queue.items().stream()
                 .map(item -> new StoredItem(item.id(), item.content(), item.createdAt().toString(), item.replyMessageId(), item.resume(),
-                    nameOf(item.judgment()), item.judgedExecutionId(), textOf(item.judgedSince())))
+                    nameOf(item.judgment()), item.judgedExecutionId(), textOf(item.judgedSince()), item.planChoices().isEmpty() ? null : item.planChoices()))
                 .toList();
             return JSON.writeValueAsString(new Stored(VERSION, queue.held(), items));
         }
         List<StoredSteerItem> items = queue.items().stream()
             .map(item -> new StoredSteerItem(
                 item.id(), item.content(), item.createdAt().toString(), item.messageId(), item.steering() ? true : null,
-                item.replyMessageId(), item.resume(), nameOf(item.judgment()), item.judgedExecutionId(), textOf(item.judgedSince())))
+                item.replyMessageId(), item.resume(), nameOf(item.judgment()), item.judgedExecutionId(), textOf(item.judgedSince()),
+                item.planChoices().isEmpty() ? null : item.planChoices()))
             .toList();
         return JSON.writeValueAsString(new StoredSteer(judgment ? JUDGMENT_VERSION : STEER_VERSION, queue.held(), items));
     }
@@ -185,7 +187,8 @@ public class PendingMessageStore {
                     ResumeRef.readable(item.resume()),
                     judgmentOf(item.judgment()),
                     item.judgedExecutionId(),
-                    item.judgedSince() == null ? null : Instant.parse(item.judgedSince())))
+                    item.judgedSince() == null ? null : Instant.parse(item.judgedSince()),
+                    item.planChoices()))
                 .toList();
             return new PendingMessages(stored.held(), items);
         } catch (DateTimeParseException ex) {
@@ -224,7 +227,7 @@ public class PendingMessageStore {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record StoredItem(
         Long id, String content, String createdAt, Long replyMessageId, ResumeRef resume, String judgment, Long judgedExecutionId,
-        String judgedSince) {
+        String judgedSince, List<PlanChoice> planChoices) {
     }
 
     /** 버전 2 와 3 의 모양이다. 버전 1 도 이 모양으로 읽고 steer 칸은 버린다. 비어 있는 칸은 쓰지 않는다. */
@@ -235,7 +238,7 @@ public class PendingMessageStore {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record StoredSteerItem(
         Long id, String content, String createdAt, Long messageId, Boolean steering, Long replyMessageId, ResumeRef resume,
-        String judgment, Long judgedExecutionId, String judgedSince) {
+        String judgment, Long judgedExecutionId, String judgedSince, List<PlanChoice> planChoices) {
 
         boolean incomplete() {
             return id == null || content == null || createdAt == null;

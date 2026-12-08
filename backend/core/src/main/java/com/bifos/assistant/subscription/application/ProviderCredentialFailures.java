@@ -1,5 +1,6 @@
 package com.bifos.assistant.subscription.application;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.subscription.application.dto.CredentialRewrite;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -98,7 +99,8 @@ public class ProviderCredentialFailures implements PersonalCredentialFailures {
     }
 
 
-    private static String rejectedBody(ModelProviderDeclaration declaration) {
-        return declaration.providerLabel() + " 토큰이 끝났거나 맞지 않아요. 설정의 AI 구독에서 다시 넣어 주세요.";
+    private static NoticeBody rejectedBody(ModelProviderDeclaration declaration) {
+        return NoticeBody.sentence(declaration.providerLabel() + " 토큰이 끝났거나 맞지 않아요. 설정의 AI 구독에서 다시 넣어 주세요.",
+            declaration.providerLabel() + " 토큰이 끝났거나 맞지 않아. 설정의 AI 구독에서 다시 넣어 줘.");
     }
 }

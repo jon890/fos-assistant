@@ -173,3 +173,33 @@ test("결제 카드는 「다 했어요」 대신 「결제했어요」 와 「�
   await expect(card).toHaveCount(0);
   await expect(page.getByTestId("user-message")).toHaveCount(sent);
 });
+
+test("결제 뒤 인증 카드는 인증을 사람에게 맡기고, 「인증을 마쳤어요」 는 서버가 결과를 읽게 닫기만 하고 글을 보내지 않는다", async ({
+  page,
+}) => {
+  await fakeScreen(page);
+  const conversationId = await createConversation(page);
+  const auth = { ...HANDOFF, need: "PAYMENT_AUTH" };
+  const state = { handoffs: [auth] as unknown[], actions: [action(0)] };
+  await routeTodo(page, conversationId, state);
+  // 실제 서버는 인증 넘기기를 닫으면 결과만 읽고 이어 가는 글을 받지 않는다(`RESUMED`).
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs/*/close`,
+    (route: Route) => route.fulfill({ json: { result: "RESUMED" } }),
+  );
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("message-scroll").getByTestId("handoff-card");
+  await expect(card).toContainText("비밀번호나 휴대폰 인증 화면이 떴어요");
+  await expect(card.getByRole("button", { name: "인증하지 않을래요" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "다 했어요" })).toHaveCount(0);
+  const sent = await page.getByTestId("user-message").count();
+  state.handoffs = [];
+  const closed = page.waitForResponse((response) =>
+    response.url().endsWith("/close"),
+  );
+  await card.getByRole("button", { name: "인증을 마쳤어요" }).click();
+
+  expect((await closed).request().postDataJSON()).toEqual({ outcome: "DONE" });
+  await expect(card).toHaveCount(0);
+  await expect(page.getByTestId("user-message")).toHaveCount(sent);
+});

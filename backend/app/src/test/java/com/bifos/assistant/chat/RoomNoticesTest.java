@@ -41,6 +41,7 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -214,7 +215,7 @@ class RoomNoticesTest {
         Instant later = Instant.now().plus(Duration.ofHours(8));
 
         transactions.executeWithoutResult(status -> notificationService.notifyAt(
-            dad.id(), NotificationKind.SHELL_USED, "셸 명령 3개를 실행했어요", "눌러서 실행 기록을 볼 수 있어요",
+            dad.id(), NotificationKind.SHELL_USED, "셸 명령 3개를 실행했어요", NoticeBody.label("눌러서 실행 기록을 볼 수 있어요"),
             NotificationTarget.execution(4242L), later));
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
         assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).as("보낼 시각 전").isEmpty();
@@ -318,7 +319,7 @@ class RoomNoticesTest {
 
     /** 알림을 만들고 알림 줄을 적는 가상 스레드가 끝나기를 기다린다. */
     private void notify(NotificationKind kind, String title, String body, NotificationTarget target) {
-        transactions.executeWithoutResult(status -> notificationService.notify(dad.id(), kind, title, body, target));
+        transactions.executeWithoutResult(status -> notificationService.notify(dad.id(), kind, title, NoticeBody.label(body), target));
         try {
             backgroundTasks.awaitIdle(Duration.ofSeconds(10));
         } catch (InterruptedException ex) {

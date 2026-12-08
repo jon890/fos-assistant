@@ -6,6 +6,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.turn.application.dto.WaitingAsk;
 import com.bifos.assistant.chat.turn.application.port.WaitingAsksSource;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.orchestration.application.dto.AskOutcome;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -270,7 +271,7 @@ public class DelegatedAsks implements WaitingAsksSource {
         if (!answered.isEmpty()) {
             inputs.add(answered);
         }
-        return new SubtaskWaitState(base.human() || open, base.executing(), inputs);
+        return new SubtaskWaitState(base.human() || open, base.executing(), inputs, base.timedOut());
     }
 
 
@@ -445,7 +446,7 @@ public class DelegatedAsks implements WaitingAsksSource {
         conversations.findById(execution.conversationId()).ifPresent(conversation -> {
             String title = agents.findById(execution.agentId()).map(Agent::name).orElse("맡은 에이전트");
             notifications.notifyOnce(execution.userId(), NotificationKind.DELEGATED_QUESTION, title,
-                content.questions().getFirst().title(), new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.publicId()),
+                NoticeBody.model(content.questions().getFirst().title()), new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.publicId()),
                 DeferredAskNotices.individualSource(execution.id()));
             asks.markNotified(execution.id(), now);
         });

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { AGENT_CODE_PATTERN } from "@/lib/agent";
 import { errorResponse } from "@/lib/api-response";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 
 type RouteContext = { params: Promise<{ code: string }> };
 
@@ -16,7 +16,11 @@ export async function GET(_request: Request, context: RouteContext) {
     );
   }
 
-  const result = await callControlPlane(`/api/v1/agents/${code}/event-watches`);
+  const result = await callContract(
+    "get",
+    "/api/v1/agents/{code}/event-watches",
+    { params: { code } },
+  );
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);
   }

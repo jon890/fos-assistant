@@ -341,7 +341,7 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 
 | 바뀌는 규칙 | 고칠 파일 | PR |
 | --- | --- | --- |
-| 모델 선택(범주와 단계, 쓸 수 없는 대화, 대화 없는 실행) | [`model-usage.md`](../model-usage/flow.md) 의 "모델 선택", [`chat.md`](../../chat/chat/README.md) 의 "역할에 따라 응답에서 빼는 값"(범주 칸) | PR1, PR2 |
+| 모델 선택(범주와 단계, 쓸 수 없는 대화, 대화 없는 실행) | [`model-usage.md`](../model-usage/flow.md) 의 "모델 선택", [`chat.md`](../../chat/chat/flow.md) 의 "역할에 따라 응답에서 빼는 값"(범주 칸) | PR1, PR2 |
 | 예약 작업의 모델 단계 | [`schedule.md`](../../proactive/schedule/README.md) 의 모델 단계 줄에 「공용 범주로 돈다」 | PR2 |
 | 서버 비밀값 스펙의 구독 로그인 규칙 | [`secret-store/spec.md`](../../platform/secret-store/spec.md) 의 그 결정 줄에 개정 줄, [`code-architecture.md`](../../../code-architecture.md) 의 「비밀값을 두는 곳」 에 사용자 구독 토큰 줄 | PR3 |
 | AI 계정을 그룹이 함께 쓰는 규칙 | [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 와 [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 의 "대체된 부분" 줄(이 PR), [`extension-points.md`](../../../../hermes/docs/contract/extension-points.md#우리가-더하는-것) 의 "우리가 더하는 것" | 이 PR, PR4 |

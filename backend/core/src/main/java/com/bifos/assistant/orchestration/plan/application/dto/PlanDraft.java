@@ -14,7 +14,12 @@ import java.util.List;
  * @param title 카드 맨 위에 보일 일 이름. 없으면 null
  */
 public record PlanDraft(
-    List<PlanStep> steps, List<WorkPlan.Question> questions, List<String> known, boolean loginCheck, Long workId, String title) {
+    List<PlanStep> steps, List<WorkPlan.Question> questions, List<String> known, boolean loginCheck, Long workId, String title, boolean withUserMessage) {
+
+    public PlanDraft(List<PlanStep> steps, List<WorkPlan.Question> questions, List<String> known, boolean loginCheck, Long workId, String title) {
+        this(steps, questions, known, loginCheck, workId, title, false);
+    }
+
 
     public PlanDraft {
         steps = steps == null ? List.of() : List.copyOf(steps);

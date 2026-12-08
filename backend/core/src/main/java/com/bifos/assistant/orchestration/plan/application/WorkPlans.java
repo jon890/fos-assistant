@@ -60,7 +60,7 @@ public class WorkPlans {
 
 
     /** 그 줄의 계획이다. 계획 없이 만든 일이거나 읽지 못하면 비어 있다. */
-    Optional<WorkPlan> read(DelegatedSubtask row) {
+    public Optional<WorkPlan> read(DelegatedSubtask row) {
         return texts.plan(row).flatMap(json -> {
             try {
                 return Optional.of(mapper.readValue(json, WorkPlan.class));
@@ -94,8 +94,8 @@ public class WorkPlans {
 
 
     /** 쓸 수 있는 대화이고 계획을 만든 답을 다른 버전이 대신하지 않았다. 답이 아직 저장되지 않았으면 지금 버전이다. */
-    private boolean openPlace(CurrentUser user, DelegatedSubtask first) {
-        boolean writable = conversations.findById(first.conversationId())
+    boolean openPlace(CurrentUser user, DelegatedSubtask first) {
+        boolean writable = conversations.findByIdAndUserIdAndDeletedAtIsNull(first.conversationId(), user.id())
             .filter(conversation -> entry.writable(user, conversation))
             .isPresent();
         if (!writable || first.originExecutionId() == null) {

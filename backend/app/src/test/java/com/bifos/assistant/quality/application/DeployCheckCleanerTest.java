@@ -71,7 +71,7 @@ class DeployCheckCleanerTest {
         capture(proposed, CHECK_CONVERSATION, MemoryCaptureKind.PROPOSED, null);
         Memory prepared = memoryService.create(EVALUATION, MemoryScope.USER, "평가 사용자가 좋아하는 색", "평가 사용자가 좋아하는 색은 청록이다.", false);
         int before = memories.findById(prepared.id()).orElseThrow().revision();
-        memoryService.update(EVALUATION, prepared.id(), "평가 사용자가 좋아하는 색은 빨강이다.", false, null);
+        memoryService.update(EVALUATION, prepared.id(), "평가 사용자가 좋아하는 색은 빨강이다.", false);
         capture(prepared, CHECK_CONVERSATION, MemoryCaptureKind.UPDATED, before);
         Memory other = memoryService.create(EVALUATION, MemoryScope.USER, "다른 대화", "평가 문항이 남긴 것", false);
         capture(other, OTHER_CONVERSATION, MemoryCaptureKind.CREATED, other.revision());
@@ -92,7 +92,7 @@ class DeployCheckCleanerTest {
         Memory created = memoryService.create(EVALUATION, MemoryScope.USER, "강아지 이름", "초코", false);
         int first = memories.findById(created.id()).orElseThrow().revision();
         capture(created, CHECK_CONVERSATION, MemoryCaptureKind.CREATED, first);
-        memoryService.update(EVALUATION, created.id(), "강아지 이름은 콩이", false, null);
+        memoryService.update(EVALUATION, created.id(), "강아지 이름은 콩이", false);
         capture(created, CHECK_CONVERSATION, MemoryCaptureKind.UPDATED, first);
 
         boolean all = cleaner.forgetCaptured(EVALUATION, CHECK_CONVERSATION);
@@ -107,10 +107,10 @@ class DeployCheckCleanerTest {
     void restoresMemoryUpdatedTwiceInTheSameConversation() {
         Memory prepared = memoryService.create(EVALUATION, MemoryScope.USER, "평가 사용자가 좋아하는 색", "평가 사용자가 좋아하는 색은 청록이다.", false);
         int first = memories.findById(prepared.id()).orElseThrow().revision();
-        memoryService.update(EVALUATION, prepared.id(), "평가 사용자가 좋아하는 색은 빨강이다.", false, null);
+        memoryService.update(EVALUATION, prepared.id(), "평가 사용자가 좋아하는 색은 빨강이다.", false);
         capture(prepared, CHECK_CONVERSATION, MemoryCaptureKind.UPDATED, first);
         int second = memories.findById(prepared.id()).orElseThrow().revision();
-        memoryService.update(EVALUATION, prepared.id(), "평가 사용자가 좋아하는 색은 노랑이다.", false, null);
+        memoryService.update(EVALUATION, prepared.id(), "평가 사용자가 좋아하는 색은 노랑이다.", false);
         capture(prepared, CHECK_CONVERSATION, MemoryCaptureKind.UPDATED, second);
 
         boolean all = cleaner.forgetCaptured(EVALUATION, CHECK_CONVERSATION);

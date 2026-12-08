@@ -801,6 +801,30 @@ class AgentDelegationServiceTest {
 
 
     @Test
+    @DisplayName("비서 제안 트리는 시작할 때 고른 맡길 곳에만 맡기고, 고르지 않은 에이전트와 살펴보기 상한을 넘는 맡기기는 거절한다")
+    void suggestTreeDelegatesOnlyToChosenAgentsWithinLimit() throws Exception {
+        Agent chosen = connectorAgent(CONNECTOR, user.id());
+        Agent other = connectorAgent(OTHER_CONNECTOR, user.id());
+        when(installs.readToolGuard(anyString())).thenReturn(true);
+        stub().willAnswer(command -> completed(command, "읽은 결과"));
+        AgentExecution suggest = attachCheck(turn("fos-" + UUID.randomUUID()), CheckTrigger.TASK_SUGGEST,
+            check -> check.recordBriefingDelegates(List.of(chosen.id())));
+
+        DelegationResult notChosen = delegateFrom(suggest, other.code(), "고르지 않은 에이전트에 맡긴다");
+        for (int i = 0; i < MAX_CHECK_DELEGATIONS; i++) {
+            String task = "메일 읽기 " + i;
+            DelegationResult accepted = acceptedWithin(Duration.ofSeconds(5), () -> delegateFrom(suggest, CONNECTOR, task));
+            assertThat(awaitFinished(accepted.executionId()).status()).isEqualTo(ExecutionStatus.SUCCEEDED);
+        }
+        DelegationResult overLimit = delegateFrom(suggest, CONNECTOR, "상한을 넘는 맡기기");
+
+        assertThat(notChosen.failure()).as("고른 맡길 곳 밖이다").isEqualTo(DelegationResult.Failure.CHECK_TARGET);
+        assertThat(overLimit.failure()).as("비서 제안은 브리핑과 달리 맡기기 수 상한을 받는다").isEqualTo(DelegationResult.Failure.CHECK_LIMIT);
+        assertThat(executions.findByRootExecutionId(suggest.id())).hasSize(MAX_CHECK_DELEGATIONS);
+    }
+
+
+    @Test
     @DisplayName("단추 살펴보기 트리는 판정 plugin 이 있는 에이전트에 맡긴다")
     void checkTreeDelegatesToGuardedAgent() throws Exception {
         Agent guarded = connectorAgent(CONNECTOR, user.id());

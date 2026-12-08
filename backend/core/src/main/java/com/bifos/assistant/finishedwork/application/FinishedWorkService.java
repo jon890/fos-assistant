@@ -9,7 +9,9 @@ import com.bifos.assistant.connector.approval.application.dto.FinishedApproval;
 import com.bifos.assistant.connector.handoff.application.FinishedTaskCards;
 import com.bifos.assistant.connector.handoff.application.dto.FinishedTaskCard;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
+import com.bifos.assistant.finishedwork.application.dto.FinishedRange;
 import com.bifos.assistant.finishedwork.application.dto.FinishedWorkView;
+import com.bifos.assistant.finishedwork.application.dto.ResultAnswer;
 import com.bifos.assistant.followup.application.ClosedFollowUps;
 import com.bifos.assistant.followup.application.dto.ClosedFollowUp;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -75,13 +77,29 @@ public class FinishedWorkService {
      */
     @Transactional(readOnly = true)
     public FinishedWorkView list(CurrentUser user, LocalDate before) {
-        ZoneId zone = serviceTime.zone();
-        LocalDate today = LocalDate.ofInstant(clock.instant(), zone);
+        LocalDate today = LocalDate.ofInstant(clock.instant(), serviceTime.zone());
         if (before != null && before.isAfter(today)) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "before must not be after today");
         }
         LocalDate end = before == null ? today.plusDays(1) : before;
-        LocalDate firstDay = end.minusDays(DAYS);
+        return range(user, today, end.minusDays(DAYS), end).view();
+    }
+
+
+    /**
+     * 끝난 날이 {@code firstDay} 부터 {@code lastDay} 까지인 완료한 일과, 끝남인 맡긴 일마다 결과를 전한 답이다. 비서의 조회 도구가 부른다
+     * (docs/features/agent/work-tree/design.md 의 「조회 도구(PR1)」). 범위의 폭과 상한은 부르는 쪽이 정한다. 줄이 되는 규칙은 {@link #list} 와 같다.
+     */
+    @Transactional(readOnly = true)
+    public FinishedRange between(CurrentUser user, LocalDate firstDay, LocalDate lastDay) {
+        LocalDate today = LocalDate.ofInstant(clock.instant(), serviceTime.zone());
+        return range(user, today, firstDay, lastDay.plusDays(1));
+    }
+
+
+    /** {@code firstDay} 0시부터 {@code end} 0시 앞까지(서비스 시간대)에 끝난 일이다. */
+    private FinishedRange range(CurrentUser user, LocalDate today, LocalDate firstDay, LocalDate end) {
+        ZoneId zone = serviceTime.zone();
         Instant from = firstDay.atStartOfDay(zone).toInstant();
         Instant to = end.atStartOfDay(zone).toInstant();
         List<ClosedFollowUp> closed = followUps.between(user.id(), from, to);
@@ -104,12 +122,14 @@ public class FinishedWorkService {
             .flatMap(ids -> ids)
             .filter(Objects::nonNull)
             .collect(Collectors.toSet());
+        Map<String, ResultAnswer> answerOf = resultAnswers(cards, from, to);
         FinishedItems items = new FinishedItems(zone, from, to, roots, executions.attendedRoots(Set.copyOf(roots.values())),
             conversations.of(user.id(), conversationIds),
             conversations.byPublicIds(user.id(), writes.stream().map(SettledWorkLog::conversationPublicId).toList()),
-            results(cards), files(user, cards, from, to));
-        return new FinishedWorkView(today, firstDay, end.minusDays(1), earlier(user, from),
+            results(cards), files(user, answerOf));
+        FinishedWorkView view = new FinishedWorkView(today, firstDay, end.minusDays(1), earlier(user, from),
             items.build(cards, closed, ended, writes));
+        return new FinishedRange(view, answerOf);
     }
 
 
@@ -148,11 +168,11 @@ public class FinishedWorkService {
 
 
     /**
-     * 끝난 카드마다 결과를 전한 답의 결과물 파일이다. 열쇠는 카드 열쇠다. 결과 답이 실행이면 그 실행의 답, 결과 도착 알림 줄이면 그 뒤 같은 대화의 첫 답이다
-     * (work-tree 설계 「결과물 파일」). 범위 안에 끝난 카드만 읽는다. 그 대화의 지난 카드까지 알림 줄마다 질의하지 않으려는 것이다. 파일이 없는 카드는 맵에 없다.
+     * 범위 안에 끝난 카드마다 결과를 전한 답이다. 열쇠는 카드 열쇠다. 결과 답이 실행이면 그 실행의 답, 결과 도착 알림 줄이면 그 뒤 같은 대화의 첫 답이다
+     * (work-tree 설계 「결과물 파일」). 범위 안에 끝난 카드만 읽는다. 그 대화의 지난 카드까지 알림 줄마다 질의하지 않으려는 것이다. 답이 없는 카드는 맵에 없다.
      */
-    private Map<String, List<MessageFile>> files(CurrentUser user, List<FinishedTaskCard> cards, Instant from, Instant to) {
-        Map<String, Long> answerOf = new HashMap<>();
+    private Map<String, ResultAnswer> resultAnswers(List<FinishedTaskCard> cards, Instant from, Instant to) {
+        Map<String, ResultAnswer> answerOf = new HashMap<>();
         cards.stream()
             .filter(card -> card.finishedAt() != null && !card.finishedAt().isBefore(from) && card.finishedAt().isBefore(to))
             .filter(card -> card.resultMessageId() != null || card.resultExecutionId() != null)
@@ -166,14 +186,20 @@ public class FinishedWorkService {
                     Long answer = card.resultMessageId() != null ? byNotice.get(card.resultMessageId())
                         : byExecution.get(card.resultExecutionId());
                     if (answer != null) {
-                        answerOf.put(card.key(), answer);
+                        answerOf.put(card.key(), new ResultAnswer(conversationId, answer));
                     }
                 });
             });
-        Map<Long, List<MessageFile>> byMessage = messageFiles.of(user.id(), answerOf.values());
+        return answerOf;
+    }
+
+
+    /** 결과를 전한 답마다 묶인 결과물 파일이다. 열쇠는 카드 열쇠다. 파일이 없는 카드는 맵에 없다. */
+    private Map<String, List<MessageFile>> files(CurrentUser user, Map<String, ResultAnswer> answerOf) {
+        Map<Long, List<MessageFile>> byMessage = messageFiles.of(user.id(), answerOf.values().stream().map(ResultAnswer::messageId).toList());
         Map<String, List<MessageFile>> found = new HashMap<>();
-        answerOf.forEach((key, messageId) -> {
-            List<MessageFile> its = byMessage.get(messageId);
+        answerOf.forEach((key, answer) -> {
+            List<MessageFile> its = byMessage.get(answer.messageId());
             if (its != null) {
                 found.put(key, its);
             }

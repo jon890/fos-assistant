@@ -8,6 +8,7 @@ import {
   handoffDoneHint,
   type Handoff,
   type HandoffAction,
+  paymentHandoff,
 } from "@/lib/handoff";
 import { touchTarget } from "./touch-target";
 import { ChatCardFrame } from "./chat-card-frame";
@@ -99,7 +100,7 @@ export function HandoffCard({
         {handoff.note ? (
           <p data-testid="handoff-note" className="break-words">
             <span className="text-muted-foreground">
-              {handoff.need === "PAYMENT" ? "확인할 것" : "비서의 설명"}:{" "}
+              {paymentHandoff(handoff.need) ? "확인할 것" : "비서의 설명"}:{" "}
             </span>
             {handoff.note}
           </p>
@@ -128,6 +129,8 @@ function handoffLead(handoff: Handoff): string {
   switch (handoff.need) {
     case "PAYMENT":
       return `「${handoff.connectorTitle}」 주문서까지 채웠고 결제 단추는 누르지 않았어요. 결제는 「내 브라우저」에서 직접 해 주세요.`;
+    case "PAYMENT_AUTH":
+      return `「${handoff.connectorTitle}」 결제 단추를 누른 뒤 비밀번호나 휴대폰 인증 화면이 떴어요. 인증은 「내 브라우저」에서 직접 해 주세요. 비서는 인증 화면을 조작하지 않아요.`;
     case "TAB_CHECK":
       return `「${handoff.connectorTitle}」 주문서를 채운 결과를 확인하지 못해 다시 보내지 않았어요. 「내 브라우저」에 열린 탭을 확인해 주세요.`;
     case "HUMAN_STEP":

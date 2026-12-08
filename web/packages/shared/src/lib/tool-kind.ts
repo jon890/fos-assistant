@@ -54,6 +54,8 @@ const KINDS: Record<
       "memory_remember",
       "memory_link",
       "memory_forget",
+      "user_profile_read",
+      "user_profile_update",
       "knowledge_write",
       "knowledge_archive",
     ],
@@ -85,7 +87,13 @@ const KINDS: Record<
   },
   "follow-up": {
     name: "할 일",
-    tools: ["follow_up_propose", "follow_up_list", "follow_up_done"],
+    tools: [
+      "follow_up_propose",
+      "follow_up_list",
+      "follow_up_done",
+      "work_tree_list",
+      "work_tree_read",
+    ],
   },
   skill: { name: "스킬", tools: ["skill_view", "skills_list", "skill_manage"] },
   draft: {
