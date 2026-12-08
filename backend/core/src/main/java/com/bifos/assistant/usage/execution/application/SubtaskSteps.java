@@ -1,6 +1,5 @@
 package com.bifos.assistant.usage.execution.application;
 
-import com.bifos.assistant.runtime.domain.KeptTabDetail;
 import com.bifos.assistant.runtime.domain.PersonalDataPatterns;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
@@ -50,7 +49,7 @@ public class SubtaskSteps {
                 row.getToolName(),
                 row.getToolName() == null ? null : connectors.get(row.getToolName()),
                 purposes.open(row.getEventId(), row.getUserId(), row.getPurpose(), row.getPurposeKeyId()).orElse(null),
-                ToolDetailPolicy.visibleTo(viewer, row.getRecordedToolName(), true) ? PersonalDataPatterns.mask(KeptTabDetail.shown(row.getToolName(), row.getDetail())) : null,
+                ToolDetailPolicy.visibleTo(viewer, row.getRecordedToolName(), true) ? PersonalDataPatterns.mask(row.getDetail()) : null,
                 Boolean.TRUE.equals(row.getFailed()),
                 ExecutionEvent.BLOCKED_ERROR_TYPE.equals(row.getErrorType())))
             .toList();

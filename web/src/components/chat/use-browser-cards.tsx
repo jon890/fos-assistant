@@ -29,8 +29,6 @@ import {
   type ResumeEvent,
 } from "@/lib/request-links";
 import { BrowserCard } from "./browser-card";
-import { KeptTabCard } from "./kept-tab-card";
-import { bareName } from "@/lib/tool-label";
 import { RequestCard } from "./request-card";
 import type { ActivityState } from "./activity/activity-state";
 import type { Turn } from "./message-types";
@@ -43,8 +41,6 @@ type ToolUse = {
   name: string | null;
   site: string | null;
   service: string | null;
-  /** `browser_tab_keep` 이면 남긴 탭 번호다 */
-  tabId: string | null;
 };
 
 /**
@@ -120,7 +116,6 @@ export function useBrowserCards({
                 name: item.calledToolName ?? item.name,
                 site: item.detail,
                 service: item.connector?.service ?? null,
-                tabId: item.tabId ?? null,
               },
             ]
           : [],
@@ -135,7 +130,6 @@ export function useBrowserCards({
               name: use.toolName,
               site: use.site ?? null,
               service: use.connector?.service ?? null,
-              tabId: use.tabId ?? null,
             },
           ]
         : [],
@@ -282,36 +276,8 @@ export function useBrowserCards({
       </button>
     );
 
-  /**
-   * 그 답이 보여 주려고 남긴 탭의 「열어 둔 탭」 카드다(browser-lock 스펙 REQ4, DECISION15). 요청 카드와 달리 답이 끝나도 남는다.
-   * 이어 간 답의 탭은 처음 요청 답 아래에 보인다. 남긴 탭이 없으면 null 이다.
-   */
-  const keptFor = (executionId: number | null | undefined): ReactNode => {
-    if (
-      typeof executionId !== "number" ||
-      follows.has(executionId) ||
-      conversationId === null
-    )
-      return null;
-    const kept = chainOf(executionId)
-      .flatMap((id) => usesOf(id))
-      .findLast(
-        (use) => bareName(use.name) === "browser_tab_keep" && use.tabId,
-      );
-    if (!kept?.tabId) return null;
-    return (
-      <KeptTabCard
-        key={`kept-tab-${executionId}`}
-        conversationId={conversationId}
-        tabId={kept.tabId}
-        site={kept.site}
-      />
-    );
-  };
-
   return {
     cardFor,
-    keptFor,
     status,
     version: `${catalog === null}:${key}:${handoffs.length}:${approvals.length}:${openScreen}:${closed.size}:${follows.size}:${waitingKey}`,
   };

@@ -4507,10 +4507,6 @@ components:
         site:
           type: string
           nullable: true
-        tabId:
-          type: string
-          nullable: true
-          description: browser_tab_keep 이면 마지막으로 남긴 탭의 번호다. 답 아래 "열어 둔 탭" 카드가 그 탭을 연다. 그 밖에는 null 이다
     ArtifactView:
       type: object
       properties:
@@ -5302,10 +5298,6 @@ components:
           - browser_other
           - browser_gave_up
           description: browser_turn_wait 의 끝 tool 사건이 담는 기다리는 까닭이다. browser_human 은 사람이 브라우저를 쥐어 기다림, browser_other 는 다른 작업을 기다림, browser_gave_up 은 너무 오래 기다려 멈춤이다
-        tabId:
-          type: string
-          nullable: true
-          description: browser_tab_keep 의 끝 tool 사건이 담는 남긴 탭의 번호다. 답 아래 "열어 둔 탭" 카드가 그 탭을 연다
       description: type 값에 따라 쓰는 칸이 다르다. 쓰지 않는 칸은 null 이거나 빠진다.
     ContentDraftInput:
       type: object

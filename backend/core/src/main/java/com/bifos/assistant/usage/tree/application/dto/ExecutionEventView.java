@@ -1,6 +1,5 @@
 package com.bifos.assistant.usage.tree.application.dto;
 
-import com.bifos.assistant.runtime.domain.KeptTabDetail;
 import com.bifos.assistant.usage.execution.domain.InternalValuePolicy;
 import com.bifos.assistant.usage.execution.domain.ToolDetailPolicy;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
@@ -88,7 +87,7 @@ public record ExecutionEventView(
             event.hermesSessionId(),
             event.durationMs(),
             event.failed(),
-            hidden ? null : KeptTabDetail.shown(event.toolName(), event.detail()),
+            hidden ? null : event.detail(),
             internal ? event.model() : null,
             internal ? event.inputTokens() : null,
             internal ? event.outputTokens() : null,

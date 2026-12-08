@@ -2,7 +2,6 @@ package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
-import com.bifos.assistant.runtime.domain.KeptTabDetail;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.PendingTurn;
@@ -229,12 +228,11 @@ class ChatRunEvents {
                 check.toolStarted(pending.execution().id());
             }
         } else if (kind == RunEventKind.TOOL_COMPLETED) {
-            // 남긴 탭 줄은 사이트만 보이고 탭 번호는 따로 싣는다. 기다림 줄은 까닭 종류를 싣는다(browser-lock 설계 「PR2 화면과 API」)
+            // 기다림 줄은 기다리는 까닭 종류를 싣는다(browser-lock 설계 「PR2 화면과 API」)
             onEvent.accept(ChatEvent.tool(
-                event.toolName(), KeptTabDetail.shown(event.toolName(), event.detail()), ChatEvent.COMPLETED, event.durationMs(), event.failed(),
+                event.toolName(), event.detail(), ChatEvent.COMPLETED, event.durationMs(), event.failed(),
                 connectorToolNames.nameOf(event.toolName()), event.blocked())
-                .withBrowserMarks(browserSites.kind(pending.execution().id(), event.toolCallId()).orElse(null),
-                    KeptTabDetail.tabId(event.toolName(), event.detail()).orElse(null)));
+                .withDetailKind(browserSites.kind(pending.execution().id(), event.toolCallId()).orElse(null)));
         } else if (kind == RunEventKind.SUBAGENT_STARTED) {
             responseTimes.shown(pending);
             onEvent.accept(ChatEvent.subagent(

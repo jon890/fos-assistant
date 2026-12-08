@@ -38,8 +38,6 @@ export type ActivityItem = {
   detail: string | null;
   /** `browser_turn_wait` 줄의 기다리는 까닭. 사람이 쥐었으면 `browser_human` 이고 줄 아래 「돌려주기」 가 붙는다 */
   detailKind?: string;
-  /** `browser_tab_keep` 줄의 남긴 탭 번호 */
-  tabId?: string;
   model: string | null;
   inputTokens: number | null;
   outputTokens: number | null;
@@ -147,7 +145,6 @@ function finish(
       toolCallId: event.toolCallId ?? undefined,
       calledToolName: event.calledToolName ?? undefined,
       detailKind: event.detailKind ?? undefined,
-      tabId: event.tabId ?? undefined,
     });
   }
   return items.map((item, position) =>
@@ -162,7 +159,6 @@ function finish(
           // 끝 사건의 빈 `detail` 은 시작 사건의 대상(검색어)을 지우지 않는다.
           detail: kind === "tool" ? event.detail || item.detail : item.detail,
           detailKind: event.detailKind ?? item.detailKind,
-          tabId: event.tabId ?? item.tabId,
           model: event.model ?? item.model,
           inputTokens: event.inputTokens ?? item.inputTokens,
           outputTokens: event.outputTokens ?? item.outputTokens,

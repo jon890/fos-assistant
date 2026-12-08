@@ -72,21 +72,6 @@ class ActivityUseTest {
     }
 
 
-    @Test
-    @DisplayName("남긴 탭 줄은 사이트만 보이고 탭 번호를 따로 담아, 뒤에 다른 사이트를 다뤄도 탭 번호는 남는다")
-    void keepsKeptTabId() {
-        Map<Long, List<ExecutionEvent>> events = Map.of(1L, List.of(
-            completed(1L, 1, "mcp__fos__browser_tab_keep", 0, "TAB7 map.naver.com"),
-            completed(1L, 2, "mcp__fos__browser_page_read", 1, "b.example.com")));
-
-        assertThat(ActivityUse.firstUses(1L, List.of(execution(1L)), events))
-            .extracting(ActivityUse::toolName, ActivityUse::site, ActivityUse::tabId)
-            .containsExactly(tuple("mcp__fos__browser_tab_keep", null, "TAB7"), tuple("mcp__fos__browser_page_read", "b.example.com", null));
-        assertThat(ActivityUse.firstUses(1L, List.of(execution(1L)), Map.of(1L, List.of(events.get(1L).getFirst()))))
-            .extracting(ActivityUse::site).containsExactly("map.naver.com");
-    }
-
-
     private static ExecutionEvent completed(Long executionId, int sequence, String name, int seconds, String detail) {
         return ExecutionEvent.builder()
             .executionId(executionId)
