@@ -6,6 +6,7 @@
 // 쓸 수 있는 입력 칸에 우리가 넣은 표시(data-fos-login)를 남기고 초점을 준다. 둘 다 같은 문서(origin)이고 같은 번호의 요소가 같은 태그,
 // 이름표(남은 시간처럼 바뀌는 숫자는 빼고 비교한다), 명령에 담긴 type, name, id, autocomplete 일 때만 다룬다. 이름표가 없는 칸 앞에 숨은 요소가 끼어
 // 번호가 밀려도 다른 칸에 넣지 않는다. clear 는 번호 목록의 입력 칸을 비운다. 칸의 값, 선택 상태, 글쓰기 칸의 안 글은 돌려주지 않는다. 누르기는 서버가 CDP 로 한다.
+// 같은 등록 도메인의 끼워진 화면에서도 그 화면의 격리된 실행 공간에서 같은 식이 돈다(설계 「PR9 같은 등록 도메인의 끼워진 화면」).
 ((command) => {
   const visible = (el) => {
     const box = el.getBoundingClientRect();
@@ -117,7 +118,8 @@
         document.documentElement.setAttribute("data-fos-login", "");
         el.focus();
         el.select();
-        return { top: window === window.top, ok: document.activeElement === el };
+        // 끼워진 화면에서는 이 문서가 초점을 쥐었는지(focused)도 서버가 본다. 다른 화면이 초점을 쥐면 글자가 그 화면으로 가기 때문이다
+        return { top: window === window.top, ok: document.activeElement === el, focused: document.hasFocus() };
       }
       const box = el.getBoundingClientRect();
       const x = box.left + box.width / 2;

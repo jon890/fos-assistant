@@ -1,14 +1,24 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletionException;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
@@ -17,6 +27,11 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 로그인 탭에서 돌릴 화면 요약 식({@code browser/login-screen.js})과 그 답의 해석이다. 답은 페이지가 만든 값이라 정한 칸만, 정한 길이까지만
  * 옮긴다(docs/features/browser/in-chat-login/design.md 의 「PR8 화면 요약」).
+ *
+ * <p>같은 등록 도메인의 끼워진 화면도 여기서 다룬다(설계 「PR9 같은 등록 도메인의 끼워진 화면」). 고르는 것은 페이지가 꾸미지 못하는 CDP 의 frame 트리
+ * 주소다. 최상위가 {@code https} 이고, 그 화면과 부모 화면이 모두 {@code https} 이며 최상위와 등록 도메인이 같고, 틀 요소가 부모 화면에서 보이는
+ * 화면만 그 화면의 격리된 실행 공간에서 요약을 읽는다. 다른 등록 도메인 화면과 그 아래 화면은 실행 공간을 만들지 않는다. 누를 좌표는 틀 요소의
+ * 내용 상자를 더해 최상위 화면 좌표로 바꾸고, 조상 화면마다 그 좌표의 맨 위 요소가 다음 화면의 틀 요소일 때만 쓴다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class LoginScreenScript {
@@ -27,6 +42,21 @@ final class LoginScreenScript {
     private static final int MAX_ELEMENTS = 220;
     private static final int ELEMENT_LABEL = 80;
     private static final int MAX_FRAMES = 10;
+    /** 요소를 더하는 끼워진 화면 수와 화면마다의 요소 수 상한이다. */
+    static final int MAX_INNER = 5;
+    static final int INNER_ELEMENTS = 60;
+    static final int INNER_TEXTS = 40;
+    /** 화면 식의 그림 번호 시작이다. 끼워진 화면에서는 이보다 작은 번호의 요소만 받는다. */
+    private static final int PICTURES = 100_000;
+    private static final String WORLD = "fos-login-form";
+    /** 틀 요소가 부모 화면에서 보이는가. 화면 식의 보이는 조건과 같다. */
+    private static final String OWNER_SHOWN = "function() { const box = this.getBoundingClientRect(); const style = getComputedStyle(this);"
+        + " return box.width > 0 && box.height > 0 && style.visibility !== \"hidden\" && style.display !== \"none\""
+        + " && !this.closest(\"[aria-hidden=true]\"); }";
+    /** 그 좌표의 맨 위 요소가 이 틀 요소이고, 틀 요소가 늘이거나 줄여 그려지지 않았는가. 배율이 있으면 화면 안 좌표를 더한 점이 어긋난다. */
+    private static final String OWNER_AT = "function(x, y) { const box = this.getBoundingClientRect();"
+        + " return Math.abs(box.width - this.offsetWidth) <= 1 && Math.abs(box.height - this.offsetHeight) <= 1"
+        + " && document.elementFromPoint(x, y) === this; }";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String TEMPLATE = load();
 
@@ -79,9 +109,12 @@ final class LoginScreenScript {
     }
 
 
-    /** 요소 하나를 다루는 명령이다. 이름표가 없어 type, name, id 로만 구분되는 칸도 번호가 밀리면 다른 칸으로 알아보게 서명의 칸을 모두 담는다. */
+    /**
+     * 요소 하나를 다루는 명령이다. 이름표가 없어 type, name, id 로만 구분되는 칸도 번호가 밀리면 다른 칸으로 알아보게 서명의 칸을 모두 담는다. 번호는 그
+     * 요소가 든 문서 안의 번호다.
+     */
     private static Map<String, Object> at(String op, double origin, LoginScreenDigest.Element element) {
-        return Map.of("op", op, "origin", origin, "n", element.n(), "tag", element.tag(), "label", element.label(), "type", element.type(), "name",
+        return Map.of("op", op, "origin", origin, "n", element.localN(), "tag", element.tag(), "label", element.label(), "type", element.type(), "name",
             element.name(), "id", element.id(), "autocomplete", element.autocomplete());
     }
 
@@ -98,8 +131,14 @@ final class LoginScreenScript {
      * @throws IllegalStateException 식이 예외로 끝났거나, 최상위 문서가 아니거나, 답의 모양이 다르다. 메시지에 페이지 글을 넣지 않는다
      */
     static LoginScreenDigest digest(JsonNode result) {
+        return parse(result, true);
+    }
+
+
+    /** {@code top} 이면 최상위 문서의 답만, 아니면 끼워진 화면의 답만 받는다. */
+    private static LoginScreenDigest parse(JsonNode result, boolean top) {
         JsonNode value = LoginFormScript.value(result);
-        if (!value.path("top").asBoolean(false) || !value.path("timeOrigin").isNumber() || !value.path("url").isString()
+        if (value.path("top").asBoolean(!top) != top || !value.path("timeOrigin").isNumber() || !value.path("url").isString()
             || !value.path("texts").isArray() || !value.path("elements").isArray()) {
             throw new IllegalStateException("login screen script answered an unexpected shape");
         }
@@ -137,8 +176,14 @@ final class LoginScreenScript {
 
     /** 요소 다루기 식의 답을 읽는다. 좌표가 없으면 {@code ok} 가 아니다. */
     static Located located(JsonNode result) {
+        return located(result, true);
+    }
+
+
+    /** {@code top} 이 거짓이면 끼워진 화면의 답이어야 한다. 좌표는 그 화면 안 좌표다. */
+    static Located located(JsonNode result, boolean top) {
         JsonNode value = LoginFormScript.value(result);
-        boolean ok = value.path("top").asBoolean(false) && value.path("ok").asBoolean(false);
+        boolean ok = value.path("top").asBoolean(!top) == top && value.path("ok").asBoolean(false);
         return new Located(ok && value.path("x").isNumber() && value.path("y").isNumber(), value.path("x").asDouble(), value.path("y").asDouble());
     }
 
@@ -166,6 +211,227 @@ final class LoginScreenScript {
     static boolean ok(JsonNode result) {
         JsonNode value = LoginFormScript.value(result);
         return value.path("top").asBoolean(false) && value.path("ok").asBoolean(false);
+    }
+
+
+    /**
+     * 최상위 문서와 같은 등록 도메인의 보이는 끼워진 화면을 읽은 화면 요약이다. 최상위는 {@code expression} 으로, 끼워진 화면은 {@link #DIGEST} 로
+     * 읽고 그 화면의 요소와 글 덩어리에 화면 번호를 붙여 더한다. 끼워진 화면 하나를 읽지 못하면 그 화면과 그 아래만 뺀다.
+     *
+     * @param skip 안을 읽지 않을 끼워진 화면 주소. 그룹이 막은 사이트다
+     * @throws IllegalStateException 최상위 문서를 읽지 못했다
+     */
+    static LoginScreenDigest read(CdpConnection connection, String expression, Predicate<String> skip) {
+        JsonNode tree = connection.send("Page.getFrameTree", Map.of()).join().path("frameTree");
+        long top = world(connection, tree.path("frame").path("id").asString(""));
+        LoginScreenDigest digest = digest(BrowserLoginDriver.evaluate(connection, top, expression));
+        Optional<String> site = LoginSites.site(digest.host());
+        if (!digest.https() || site.isEmpty()) {
+            return digest;
+        }
+        List<LoginScreenDigest.Inner> inner = new ArrayList<>();
+        Walk walk = new Walk(connection, site.get(), skip, inner, new ArrayList<>(digest.texts()), new ArrayList<>(digest.elements()));
+        walk(walk, tree, top);
+        return inner.isEmpty() ? digest
+            : new LoginScreenDigest(digest.url(), digest.title(), digest.timeOrigin(), walk.texts(), walk.elements(), digest.frames(), inner);
+    }
+
+
+    /** 끼워진 화면을 따라 내려가며 모으는 값이다. */
+    private record Walk(CdpConnection connection, String site, Predicate<String> skip, List<LoginScreenDigest.Inner> inner,
+        List<LoginScreenDigest.Text> texts, List<LoginScreenDigest.Element> elements) {
+    }
+
+
+    private static void walk(Walk walk, JsonNode node, long parentContext) {
+        CdpConnection connection = walk.connection();
+        List<LoginScreenDigest.Inner> inner = walk.inner();
+        for (JsonNode child : node.path("childFrames")) {
+            if (inner.size() >= MAX_INNER) {
+                return;
+            }
+            String frameId = child.path("frame").path("id").asString("");
+            String url = child.path("frame").path("url").asString("");
+            // 다른 등록 도메인이나 http 화면은 안을 보지 않고, 그 아래 화면도 부모가 다른 등록 도메인이라 보지 않는다. 그룹이 막은 사이트도 읽지 않는다
+            if (frameId.isEmpty() || !sameSite(url, walk.site()) || walk.skip().test(url)) {
+                continue;
+            }
+            try {
+                if (!ownerShown(connection, frameId, parentContext)) {
+                    continue;
+                }
+                long context = world(connection, frameId);
+                LoginScreenDigest read = parse(BrowserLoginDriver.evaluate(connection, context, DIGEST), false);
+                // 식이 돈 문서가 트리가 가리킨 화면과 다르면(그 사이 옮겨 감) 쓰지 않는다
+                if (!read.https() || !read.host().equals(host(url))) {
+                    continue;
+                }
+                int index = inner.size() + 1;
+                inner.add(new LoginScreenDigest.Inner(index, frameId, read.url(), read.timeOrigin()));
+                // 그림은 자르기가 최상위 좌표만 다뤄 담지 않는다. 많으면 글자 칸, 단추, 링크 차례로 남기고 문서 차례로 둔다
+                read.elements().stream().filter(element -> !element.image() && element.n() >= 0 && element.n() < PICTURES)
+                    .sorted(Comparator.comparingInt(LoginScreenScript::rank)).limit(INNER_ELEMENTS)
+                    .sorted(Comparator.comparingInt(LoginScreenDigest.Element::n)).map(element -> element.in(index)).forEach(walk.elements()::add);
+                // 끼워진 화면 안의 틀림 글과 안내도 판단이 보게 글 덩어리를 더한다. 번호는 요약 전체의 차례다
+                read.texts().stream().limit(INNER_TEXTS).forEach(text -> walk.texts().add(text.in(index,
+                    walk.texts().stream().mapToInt(LoginScreenDigest.Text::n).max().orElse(-1) + 1)));
+                walk(walk, child, context);
+            } catch (CompletionException | IllegalStateException ex) {
+                // 읽는 사이 사라진 화면이다. 그 화면과 그 아래는 빼고 이어 간다
+            }
+        }
+    }
+
+
+    /** 그 주소가 {@code https} 이고 등록 도메인이 {@code site} 인가. */
+    static boolean sameSite(String url, String site) {
+        return BrowserLoginDriver.https(url) && LoginSites.site(host(url)).filter(site::equals).isPresent();
+    }
+
+
+    private static String host(String url) {
+        return BlockedSites.host(url).toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
+    }
+
+
+    private static int rank(LoginScreenDigest.Element element) {
+        if (List.of("input", "select", "textarea").contains(element.tag())) {
+            return 0;
+        }
+        return element.button() ? 1 : element.link() ? 2 : 3;
+    }
+
+
+    /** 그 화면의 격리된 실행 공간이다. */
+    private static long world(CdpConnection connection, String frameId) {
+        long context = frameId.isEmpty() ? 0
+            : connection.send("Page.createIsolatedWorld", Map.of("frameId", frameId, "worldName", WORLD)).join().path("executionContextId").asLong(0);
+        if (context == 0) {
+            throw new IllegalStateException("login screen context missing");
+        }
+        return context;
+    }
+
+
+    /** 요소가 든 문서의 격리된 실행 공간이다. */
+    static long context(CdpConnection connection, LoginScreenDigest.Doc doc) {
+        return doc.top() ? BrowserLoginDriver.isolatedContext(connection) : world(connection, doc.frameId());
+    }
+
+
+    private static Optional<String> owner(CdpConnection connection, String frameId, long parentContext) {
+        long node = connection.send("DOM.getFrameOwner", Map.of("frameId", frameId)).join().path("backendNodeId").asLong(0);
+        if (node == 0) {
+            return Optional.empty();
+        }
+        String object = connection.send("DOM.resolveNode", Map.of("backendNodeId", node, "executionContextId", parentContext)).join()
+            .path("object").path("objectId").asString("");
+        return object.isEmpty() ? Optional.empty() : Optional.of(object);
+    }
+
+
+    private static boolean ownerShown(CdpConnection connection, String frameId, long parentContext) {
+        return owner(connection, frameId, parentContext).map(object -> call(connection, object, OWNER_SHOWN, List.of())).orElse(false);
+    }
+
+
+    private static boolean call(CdpConnection connection, String object, String function, List<Object> args) {
+        JsonNode answer = connection.send("Runtime.callFunctionOn", Map.of("objectId", object, "functionDeclaration", function, "arguments",
+            args.stream().map(arg -> Map.of("value", arg)).toList(), "returnByValue", true)).join();
+        return !answer.has("exceptionDetails") && answer.path("result").path("value").asBoolean(false);
+    }
+
+
+    /**
+     * 그 문서 요소의 누를 최상위 좌표다. 끼워진 화면이면 그 화면 안 좌표에 틀 요소의 내용 상자를 더하고, 최상위부터 조상 화면마다 그 좌표의 맨 위 요소가 다음
+     * 화면의 틀 요소일 때만 좌표를 돌려준다. 다른 화면이 덮거나 화면이 사라졌으면 {@code ok} 가 아니다.
+     */
+    static Located locate(CdpConnection connection, LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
+        long context = context(connection, doc);
+        Located local = located(BrowserLoginDriver.evaluate(connection, context, locate(doc.timeOrigin(), element)), doc.top());
+        if (!local.ok() || doc.top()) {
+            return local;
+        }
+        try {
+            return toTop(connection, doc.frameId(), local.x(), local.y());
+        } catch (CompletionException | IllegalStateException ex) {
+            return new Located(false, 0, 0);
+        }
+    }
+
+
+    private static Located toTop(CdpConnection connection, String frameId, double x, double y) {
+        List<String> chain = chain(connection.send("Page.getFrameTree", Map.of()).join().path("frameTree"), frameId);
+        if (chain.size() < 2) {
+            return new Located(false, 0, 0);
+        }
+        double[] origin = contentOrigin(connection, frameId);
+        double topX = origin[0] + x;
+        double topY = origin[1] + y;
+        for (int i = 0; i < chain.size() - 1; i++) {
+            double[] at = i == 0 ? new double[] {0, 0} : contentOrigin(connection, chain.get(i));
+            long context = world(connection, chain.get(i));
+            Optional<String> owner = owner(connection, chain.get(i + 1), context);
+            if (owner.isEmpty() || !call(connection, owner.get(), OWNER_AT, List.of(topX - at[0], topY - at[1]))) {
+                return new Located(false, 0, 0);
+            }
+        }
+        return new Located(true, topX, topY);
+    }
+
+
+    /** 그 화면 틀 요소 내용 상자의 왼쪽 위다. 최상위 화면 좌표이고 중첩된 화면도 더해져 있다(2026-12-08 실제 Chromium 으로 확인). */
+    private static double[] contentOrigin(CdpConnection connection, String frameId) {
+        long node = connection.send("DOM.getFrameOwner", Map.of("frameId", frameId)).join().path("backendNodeId").asLong(0);
+        JsonNode content = connection.send("DOM.getBoxModel", Map.of("backendNodeId", node)).join().path("model").path("content");
+        if (node == 0 || !content.path(0).isNumber() || !content.path(1).isNumber()) {
+            throw new IllegalStateException("login frame box missing");
+        }
+        return new double[] {content.path(0).asDouble(), content.path(1).asDouble()};
+    }
+
+
+    /** 최상위부터 그 화면까지의 frame 번호다. 트리에 없으면 빈 목록이다. */
+    private static List<String> chain(JsonNode node, String frameId) {
+        String id = node.path("frame").path("id").asString("");
+        if (id.equals(frameId)) {
+            return List.of(id);
+        }
+        for (JsonNode child : node.path("childFrames")) {
+            List<String> below = chain(child, frameId);
+            if (!below.isEmpty()) {
+                List<String> found = new ArrayList<>();
+                found.add(id);
+                found.addAll(below);
+                return found;
+            }
+        }
+        return List.of();
+    }
+
+
+    /**
+     * 그 문서의 입력 칸에 초점을 준다. 끼워진 화면이면 그 문서가 초점을 쥐었는지도 본다. 다른 화면이 초점을 쥔 채 글자를 보내면 그 화면 칸에 들어가기
+     * 때문이다(2026-12-08 실제 Chromium 에서 끼워진 화면의 {@code focus()} 뒤 {@code document.hasFocus()} 가 참인 것을 확인).
+     */
+    static boolean focus(CdpConnection connection, long context, LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
+        JsonNode value = LoginFormScript.value(BrowserLoginDriver.evaluate(connection, context, focus(doc.timeOrigin(), element)));
+        return value.path("top").asBoolean(!doc.top()) == doc.top() && value.path("ok").asBoolean(false)
+            && (doc.top() || value.path("focused").asBoolean(false));
+    }
+
+
+    /** 요소들을 든 문서마다 비운다. 비울 문서가 없거나 사라졌으면 건너뛴다. */
+    static void clear(CdpConnection connection, LoginScreenDigest digest, Collection<LoginScreenDigest.Element> elements) {
+        Map<Optional<LoginScreenDigest.Doc>, List<Integer>> byDoc = elements.stream().collect(Collectors.groupingBy(digest::docOf,
+            LinkedHashMap::new, Collectors.mapping(LoginScreenDigest.Element::localN, Collectors.toList())));
+        byDoc.forEach((doc, ns) -> doc.ifPresent(found -> {
+            try {
+                BrowserLoginDriver.evaluate(connection, context(connection, found), clear(ns));
+            } catch (CompletionException | IllegalStateException ex) {
+                // 문서가 바뀌었으면 비울 칸도 없다
+            }
+        }));
     }
 
 

@@ -169,6 +169,10 @@ public class LoginJudge {
         screen.put("texts", digest.texts());
         screen.put("elements", digest.elements());
         screen.put("frames", digest.frames());
+        // 같은 등록 도메인의 끼워진 화면은 번호와 호스트만 보인다. 요소의 frame 이 그 번호다
+        if (!digest.inner().isEmpty()) {
+            screen.put("innerFrames", digest.inner().stream().map(inner -> Map.of("frame", inner.index(), "host", inner.host())).toList());
+        }
         return screen;
     }
 
@@ -208,7 +212,7 @@ public class LoginJudge {
             count = Math.max(0, count - 10);
             Set<Integer> kept = ranked.subList(0, count).stream().map(LoginScreenDigest.Element::n).collect(Collectors.toSet());
             LoginScreenDigest fewer = new LoginScreenDigest(digest.url(), digest.title(), digest.timeOrigin(), digest.texts(),
-                digest.elements().stream().filter(element -> kept.contains(element.n())).toList(), digest.frames());
+                digest.elements().stream().filter(element -> kept.contains(element.n())).toList(), digest.frames(), digest.inner());
             Optional<LoginScreenDigest> fitted = fit(ask, fewer);
             if (fitted.isPresent()) {
                 return fitted;
