@@ -21,6 +21,8 @@ import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
+import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
+import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -85,6 +87,9 @@ class ServiceConnectsTest {
         when(origin.id()).thenReturn(31L);
         when(origin.conversationId()).thenReturn(40L);
         when(origin.subtaskId()).thenReturn(null);
+        when(origin.treeRootId()).thenReturn(30L);
+        // 첫 판단은 따로 정하지 않으면 실패다. 로그인 화면으로 보지 않는다
+        when(pages.screen(any(), any(), any(), any(), anyBoolean())).thenReturn(new LoginScreenCheck(ScreenVerdict.FAILED, "", true, ""));
         when(executions.findById(31L)).thenReturn(Optional.of(origin));
         when(siteBlocks.forUser(7L)).thenReturn(url -> url.contains("blocked.example"));
         when(owners.owner(eq(OWNER), anyString())).thenReturn(Optional.empty());
@@ -99,7 +104,8 @@ class ServiceConnectsTest {
     @DisplayName("로그인 화면이면 그 사이트와 then 으로 로그인 카드를 적고 탭과 사이트를 준다")
     void loginPageWritesCard() {
         UUID handoff = UUID.randomUUID();
-        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage(URL, "timetreeapp.com", true)));
+        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage(URL, "timetreeapp.com")));
+        when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, URL, true, "timetreeapp.com"));
         when(requester.requestConnect(OWNER, origin, "T1", "timetreeapp.com", true))
             .thenReturn(new ConnectRequested(ServiceConnectRequests.LOGIN_REQUESTED, handoff));
 
@@ -112,9 +118,9 @@ class ServiceConnectsTest {
 
 
     @Test
-    @DisplayName("로그인 화면이 아니면 줄 없이 탭을 남기고 연결 탭으로 기억한다")
+    @DisplayName("첫 판단이 로그인 화면이라 하지 않으면(아님, 실패) 줄 없이 탭을 남기고 연결 탭으로 기억한다")
     void notLoginPageRemembersTab() {
-        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com", false)));
+        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com")));
 
         Map<String, Object> body = connects.connect(OWNER, 31L, URL, false, true);
 
@@ -127,7 +133,7 @@ class ServiceConnectsTest {
     @Test
     @DisplayName("옮겨 간 주소를 플러그인이 맡으면 탭을 닫고 그 플러그인의 연결 카드이고, 막은 사이트면 blocked_site 이며, 판정하지 못하면 닫고 unavailable 이다")
     void movedAddressIsCheckedAgain() {
-        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://mail.google.com/", "mail.google.com", true)));
+        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://mail.google.com/", "mail.google.com")));
         SiteOwner gmail = new SiteOwner("gmail", "Gmail", false, "/connections/gmail");
         when(owners.owner(OWNER, "https://mail.google.com/")).thenReturn(Optional.of(gmail));
         when(owners.byId(OWNER, "gmail")).thenReturn(Optional.of(gmail));
@@ -139,10 +145,10 @@ class ServiceConnectsTest {
         assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.CONNECTION_REQUESTED)
             .containsEntry("connector", "gmail");
 
-        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://blocked.example/", "blocked.example", true)));
+        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://blocked.example/", "blocked.example")));
         assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.BLOCKED_SITE);
 
-        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://other.example/", "other.example", true)));
+        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://other.example/", "other.example")));
         when(owners.owner(OWNER, "https://other.example/")).thenThrow(new IllegalStateException("catalog"));
         assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.UNAVAILABLE);
 
@@ -259,7 +265,7 @@ class ServiceConnectsTest {
         when(locked.handoff()).thenReturn(closed);
         when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of(found));
         when(actions.findByPublicIdForUpdate(id)).thenReturn(Optional.of(locked));
-        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com", false)));
+        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com")));
 
         assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.NOT_LOGIN_PAGE);
         verify(tabs).open(7L, URL, true);
@@ -273,7 +279,7 @@ class ServiceConnectsTest {
         ConnectorAction elsewhere = card(UUID.randomUUID(), new ServiceConnectArgs("timetreeapp.com", false));
         when(elsewhere.conversationId()).thenReturn(41L);
         when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of(elsewhere));
-        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com", false)));
+        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com")));
 
         assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.NOT_LOGIN_PAGE);
         verify(tabs).open(7L, URL, true);
