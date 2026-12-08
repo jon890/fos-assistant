@@ -318,13 +318,13 @@ flowchart TD
 | --- | --- | --- |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 상태 두 값, 칸 셋, 계획 JSON 의 암호화 표 | PR1 |
 | [`contracts/control-plane/chat.yaml`](../../../../contracts/control-plane/chat.yaml) | 시작 API, 카드의 `plan` 과 `conditions`, `planChoices` | PR1 |
-| [에이전트 스킬](../agent-skill/README.md) "다른 에이전트에게 맡기기" | `preview` 인자, `agent_plan_start`, `agent_stop` 의 `work_id`, 계획에 더하기와 다시 하기 거절 | PR1 |
+| [에이전트 스킬](../agent-skill/flow.md) "다른 에이전트에게 맡기기" | `preview` 인자, `agent_plan_start`, `agent_stop` 의 `work_id`, 계획에 더하기와 다시 하기 거절 | PR1 |
 | [품질 평가 설계](../../admin/agent-quality/design.md) 의 "묶음 파일" | 차례의 `plan` 칸, 시작하지 않은 계획을 끝난 일로 보기 | PR1 |
 | 이 기능의 [스펙](spec.md) REQ10 | 인수 조건을 "계획 카드 없이 지금 위임이 바로 돈다" 로 개정하고 개정 줄을 단다 | 이 설계 PR |
 | [큰 작업 카드 스펙](../multi-task-card/spec.md) REQ1, REQ2, REQ10 과 DECISION26 | 개정 줄로 이 스펙을 가리킨다. 계획 확인이 필요한 일은 계획 카드로 먼저 뜨고, 로그인은 "이대로 시작" 뒤에 받는다 | PR2 |
 | [휴대폰 기본 대화 스펙](../../chat/mobile-default-chat/spec.md) 의 30초 규칙 | 개정 줄. 계획으로 시작한 일은 30초를 기다리지 않는다 | PR2 |
 | [맡긴 일의 계획과 진행 스펙](../delegated-work/spec.md) 의 목표 표 | 맡기기 전에 단계와 조건을 보이는 부분은 이 기능이 만들었다는 줄 | PR2 |
-| [채팅 README](../../chat/chat/README.md) 의 "맡긴 일 카드" | 계획 카드와 접힌 계획 | PR2 |
+| [채팅 README](../../chat/chat/flow.md) 의 "맡긴 일 카드" | 계획 카드와 접힌 계획 | PR2 |
 | [사용자 브라우저](../../browser/user-browser/README.md) 의 위 막대 셈 | 계획 카드는 세지 않는다 | PR2 |
 | 이 기능의 `README.md` 와 흐름 그림 | 구현 뒤 위 상태 그림과 시작 흐름 그림을 기능 폴더의 `flow.md` 로 옮긴다. docs-consolidate 단계가 한다 | docs-consolidate |
 
