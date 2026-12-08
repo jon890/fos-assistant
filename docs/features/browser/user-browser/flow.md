@@ -343,7 +343,7 @@ QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그�
 | 화면의 "닫기", 1024px 미만 전체 화면의 Esc, "새 창으로 열기" | 화면만 접고 넘기기와 카드는 남는다. 닫기와 Esc 는 초점을 그 카드의 "내 브라우저 열기" 로 돌려준다. 전체 화면의 Esc 는 화면이 먼저 받아 도는 답을 멈추지 않는다. 1024px 이상의 카드 자리 화면에서 누른 Esc 는 지금처럼 대화 화면이 받는다. 화면 글자 칸이나 크게 보기에서 누른 Esc 는 원격 페이지나 크게 보기가 받는다. 전체 화면이 펼친 동안 뒤 화면은 누를 수 없다. "새 창으로 열기" 는 `/browser?tab=<id>` 를 새 창으로 연다 |
 | 다른 창이 화면을 가져간다 | 한 브라우저에 화면은 하나라 지금처럼 "다른 창에서 화면을 열었어요" 와 "다시 열기" 를 보인다 |
 
-묻는 카드는 답 안에 있다([채팅](../../chat/chat/README.md) 의 "질문 카드가 갈리는 지점").
+묻는 카드는 답 안에 있다([채팅](../../chat/chat/flow.md) 의 "질문 카드가 갈리는 지점").
 
 `web/test/browser/handoff-card.spec.ts`, `web/test/browser/flow-entry.spec.ts`, `web/test/browser/task-card.spec.ts`, `web/test/unit/handoff.test.ts`, `web/test/unit/todo.test.ts`, `web/test/unit/task-card.test.ts` 가 확인한다.
 

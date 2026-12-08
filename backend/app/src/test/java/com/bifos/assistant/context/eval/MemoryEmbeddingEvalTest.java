@@ -1,5 +1,6 @@
 package com.bifos.assistant.context.eval;
 
+import com.bifos.assistant.context.application.UserProfileInstructions;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -144,7 +145,7 @@ class MemoryEmbeddingEvalTest {
             new QueryEmbedder(settings, timed));
         ContextAssembler hybrid = new ContextAssembler(
             memoryService, properties, groupId -> MemoryContextBudget.DEFAULTS, clock, hybridSection,
-            TestContextAssemblers.sharedDefaults());
+            TestContextAssemblers.sharedDefaults(), UserProfileInstructions.none());
         ContextAssembler keyword = TestContextAssemblers.of(memoryService, properties, clock);
 
         clock.set(BASE);

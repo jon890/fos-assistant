@@ -25,9 +25,9 @@ Everything shown is made-up demo data: the pictures are taken by a script agains
 
 ![Approval card for a plugin write in the side panel's delegated work tab, showing the title and body of the note with approve and reject buttons](docs/images/tour-04-approval.png)
 
-**Decide what is remembered.** A fact you state yourself in a conversation that has not read outside text is remembered right away, and you can edit or undo it under the answer. Any other memory an agent leaves stays a proposal and is used in later conversations only after you accept it.
+**See what is remembered.** The assistant saves what is worth reusing right away and shows where it learned it. You can edit or undo it under the answer, and secrets such as card numbers are never stored. Once a day finished tasks and past deadlines are archived, and you can bring any of them back.
 
-![Memory screen inside settings with two memories proposed by the home assistant waiting for review, above the accepted personal and group memories](docs/images/tour-05-memory.png)
+![Memory screen inside settings with personal and group memories under what it knows, and an archived moving plan below](docs/images/tour-05-memory.png)
 
 <details>
 <summary>More screens: phone, run tree, documents, agent settings, external service connections, tasks to hand off, usage and cost</summary>
@@ -42,7 +42,7 @@ Everything shown is made-up demo data: the pictures are taken by a script agains
 
 **Documents and collections.** Longer notes live in collections. Every document is encrypted at rest.
 
-![Documents tab of the memory screen with two documents, in the health and home collections](docs/images/tour-08-documents.png)
+![Memory screen listing two documents from the health and home collections together with memories](docs/images/tour-08-documents.png)
 
 **Agent settings.** Write the agent's persona and introduction.
 

@@ -54,10 +54,7 @@ const LABELS: Record<string, Label> = {
   },
   memory_read: { running: "기억을 떠올리고 있어요", done: "기억을 떠올렸어요" },
   memory_search: { running: "기억을 찾고 있어요", done: "기억을 찾았어요" },
-  memory_remember: {
-    running: "기억해 두고 있어요",
-    done: "기억해 뒀어요",
-  },
+  memory_remember: { running: "기억해 두고 있어요", done: "기억해 뒀어요" },
   // 바로 남기거나 제안으로 남긴다. 둘 다 맞게 읽히도록 쓴다.
   knowledge_write: {
     running: "지식을 정리하고 있어요",
@@ -77,10 +74,7 @@ const LABELS: Record<string, Label> = {
     running: "할 일을 남기고 있어요",
     done: "할 일을 남겼어요",
   },
-  follow_up_list: {
-    running: "할 일을 보고 있어요",
-    done: "할 일을 봤어요",
-  },
+  follow_up_list: { running: "할 일을 보고 있어요", done: "할 일을 봤어요" },
   // 작업 보드의 대기, 진행 중, 완료 작업을 읽기만 한다. 바꾸지 않는다.
   work_tree_list: {
     running: "작업 보드를 보고 있어요",
@@ -99,6 +93,14 @@ const LABELS: Record<string, Label> = {
   memory_forget: {
     running: "기억을 지우고 있어요",
     done: "기억 지우기를 마쳤어요",
+  },
+  user_profile_read: {
+    running: "프로필을 읽고 있어요",
+    done: "프로필을 읽었어요",
+  },
+  user_profile_update: {
+    running: "프로필을 고치고 있어요",
+    done: "프로필 고치기를 마쳤어요",
   },
   content_draft_preview: {
     running: "원고 미리보기를 만들고 있어요",
@@ -181,10 +183,7 @@ const LABELS: Record<string, Label> = {
     running: "예약 실행을 다루고 있어요",
     done: "예약 실행을 다뤘어요",
   },
-  task_list: {
-    running: "예약 작업을 보고 있어요",
-    done: "예약 작업을 봤어요",
-  },
+  task_list: { running: "예약 작업을 보고 있어요", done: "예약 작업을 봤어요" },
   task_create: {
     running: "예약 작업을 만들고 있어요",
     done: "예약 작업을 만들었어요",
@@ -309,18 +308,12 @@ const LABELS: Record<string, Label> = {
     running: "화면 조작 승인을 요청하고 있어요",
     done: "화면 조작 승인을 요청했어요",
   },
-  tool_search: {
-    running: "쓸 도구를 찾고 있어요",
-    done: "쓸 도구를 찾았어요",
-  },
+  tool_search: { running: "쓸 도구를 찾고 있어요", done: "쓸 도구를 찾았어요" },
   tool_describe: {
     running: "도구 설명을 읽고 있어요",
     done: "도구 설명을 읽었어요",
   },
-  tool_call: {
-    running: "찾은 도구를 쓰고 있어요",
-    done: "찾은 도구를 썼어요",
-  },
+  tool_call: { running: "찾은 도구를 쓰고 있어요", done: "찾은 도구를 썼어요" },
 };
 
 /** 문장 표에 있는 도구 이름이다. 등록되지 않은 이름이 표에 남지 않는지 `test/repo/tool-label-coverage.test.ts` 가 본다. */

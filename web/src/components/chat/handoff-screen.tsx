@@ -20,6 +20,7 @@ import {
   type Handoff,
   type HandoffAction,
   type HandoffWatch,
+  paymentHandoff,
 } from "@/lib/handoff";
 
 /** 카드 자리 화면은 브라우저 상태를 다시 읽을 것이 없다. 렌더마다 같은 함수여야 화면 연결이 다시 열리지 않는다. */
@@ -199,7 +200,7 @@ export function HandoffScreen({
           >
             <p>화면이 바뀌었어요. 다 마치셨나요?</p>
             <div className="flex flex-wrap gap-2">
-              {handoff.need === "PAYMENT" ? (
+              {paymentHandoff(handoff.need) ? (
                 actions.map((action) => (
                   <Button
                     key={action.label}
@@ -222,7 +223,7 @@ export function HandoffScreen({
         ) : null}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-muted-foreground">
-            {handoff.need === "PAYMENT"
+            {paymentHandoff(handoff.need)
               ? handoffDoneHint(handoff.need)
               : "마친 뒤 「다 했어요」를 누르면 이어서 해요."}
           </p>

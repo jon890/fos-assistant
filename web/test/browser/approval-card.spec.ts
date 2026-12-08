@@ -414,7 +414,7 @@ test("승인을 누르면 허락 없이 승인하고 실행이 끝난 카드는 
   expect(body).toEqual({});
 });
 
-test("승인했지만 실행하지 않고 끝난 줄도 카드가 사라진다", async ({ page }) => {
+test("승인했지만 실행하지 않고 끝난 줄은 승인 카드 대신 실행하지 못했어요 카드로 남고 까닭 코드를 그대로 보이지 않는다", async ({ page }) => {
   const { state } = await openWith(page, "승인 미실행 검사", action());
   await page.route(
     `**/api/connector-actions/${ACTION_ID}/approve`,
@@ -428,7 +428,9 @@ test("승인했지만 실행하지 않고 끝난 줄도 카드가 사라진다",
 
   await page.getByTestId("approval-approve").click();
 
-  await expect(page.getByTestId("approval-list")).toHaveCount(0);
+  // 확인할 때까지 흐름에 남는다(work-tree 스펙 DECISION17). 다시 시도와 닫기는 approval-retry.spec.ts 가 본다.
+  await expect(page.getByTestId("approval-approve")).toHaveCount(0);
+  await expect(page.getByTestId("unexecuted-approval").getByTestId("unexecuted-reason")).toHaveText("실행하지 못했어요");
   await expect(page.getByText("not_executable")).toHaveCount(0);
 });
 

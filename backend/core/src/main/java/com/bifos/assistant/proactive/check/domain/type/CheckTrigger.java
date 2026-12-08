@@ -15,7 +15,9 @@ public enum CheckTrigger {
     /** 배포 때 있던 사용자마다 한 번, 개인 지식 문서 초안을 제안하려고 처음 채우기 작업이 열었다(ADR-20261203 / personal-knowledge). */
     KNOWLEDGE_SEED,
     /** 하루 한 번 사용자의 개인 기억 collection 하나를 정리하려고 하루 정리 실행기가 열었다(ADR-20261204 / memory-job-runs). */
-    MEMORY_ORGANIZE;
+    MEMORY_ORGANIZE,
+    /** 맡길 일 탭의 비서 제안을 하루 한 번 만들려고 04:00 작업이나 탭의 준비 요청이 열었다(ADR-20261208 / task-suggestions). */
+    TASK_SUGGEST;
 
 
     /**
@@ -33,10 +35,28 @@ public enum CheckTrigger {
      */
     public static final Set<CheckTrigger> MEMORY_JOBS = Set.of(KNOWLEDGE_SEED, MEMORY_ORGANIZE);
 
+    /** 사람이 보는 살펴보기가 아니라 다른 기능이 쓰는 실행이다. 상태 조회와 다음 깨우기가 읽는 「마지막 살펴보기」 에서 뺀다. */
+    public static final Set<CheckTrigger> BACKGROUND_JOBS = Set.of(KNOWLEDGE_SEED, MEMORY_ORGANIZE, TASK_SUGGEST);
+
+    /** 도는 살펴보기 판정이 세지 않는 계기다. 아침 브리핑은 기본 대화에서 돌고, 비서 제안끼리는 그날 줄 판정이 하나로 묶는다. */
+    public static final Set<CheckTrigger> UNCOUNTED_RUNNING = Set.of(BRIEFING, TASK_SUGGEST);
+
 
     /** 기억 작업 계기인가. */
     public boolean memoryJob() {
         return MEMORY_JOBS.contains(this);
+    }
+
+
+    /** 답, 보고, 무소식 줄, 실패 알림 줄을 남기지 않는 실행인가. 기억 작업과 비서 제안이다. */
+    public boolean quiet() {
+        return memoryJob() || this == TASK_SUGGEST;
+    }
+
+
+    /** 시작할 때 고른 맡길 곳으로만 다른 에이전트에 맡기는 계기인가. 아침 브리핑과 비서 제안이다. 맡길 곳 구역, 맡기기 판정, 자식 중지가 이 판정을 따른다. */
+    public boolean choosesDelegates() {
+        return this == BRIEFING || this == TASK_SUGGEST;
     }
 
 

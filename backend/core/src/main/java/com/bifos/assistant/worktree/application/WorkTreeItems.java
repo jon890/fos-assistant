@@ -244,7 +244,8 @@ final class WorkTreeItems {
                         row.handoffClosedAt() == null ? "OPEN" : "CLOSED", row.need() == null ? null : row.need().wire(), null,
                         row.publicId(), null, false, null, false);
                 }
-                String refusal = ConnectorAction.unexecuted(row.status(), row.errorCode()) ? row.errorCode() : null;
+                // 확인한 줄은 실패로 두지 않는다. 큰 작업의 하위 작업 줄과 같은 규칙이다.
+                String refusal = row.pendingRefusal() ? row.errorCode() : null;
                 return new WorkTreeStep(WorkTreeStepKind.APPROVAL, rowTitle(row.publicId()), null, row.status().name(), null, null,
                     row.publicId(), refusal, retryable(row) && !running, null, false);
             })

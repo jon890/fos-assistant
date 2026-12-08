@@ -167,5 +167,5 @@
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1, DECISION2, DECISION3 | architecture | [ADR-048](../../../adr/ADR-048-응답-중에-보낸-메시지는-control-plane-이-쌓아-두고-다음-turn-으로-합쳐-보낸다.md) 에 개정 줄과 "말풍선 경계 개정" 절을 더한다. 결정 표의 "합치기"(행 하나)는 그대로이고, 결과의 "합쳐진 뒤에는 메시지를 따로 구분할 수 없다" 를 고친다. 읽음 판정의 근거(행 = 읽은 글)와 기각한 두 안(글마다 행, 받을 때 행)을 함께 남긴다. 구현 PR 이 코드와 함께 더한다 | [대화와 대기열의 "응답 중 대기열"](../chat/README.md#응답-중-대기열), [`data-schema.md`](../../../../backend/docs/data-schema.md) 의 "chat_message" |
+| DECISION1, DECISION2, DECISION3 | architecture | [ADR-048](../../../adr/ADR-048-응답-중에-보낸-메시지는-control-plane-이-쌓아-두고-다음-turn-으로-합쳐-보낸다.md) 에 개정 줄과 "말풍선 경계 개정" 절을 더한다. 결정 표의 "합치기"(행 하나)는 그대로이고, 결과의 "합쳐진 뒤에는 메시지를 따로 구분할 수 없다" 를 고친다. 읽음 판정의 근거(행 = 읽은 글)와 기각한 두 안(글마다 행, 받을 때 행)을 함께 남긴다. 구현 PR 이 코드와 함께 더한다 | [대화와 대기열의 "응답 중 대기열"](../chat/flow.md#응답-중-대기열), [`data-schema.md`](../../../../backend/docs/data-schema.md) 의 "chat_message" |
 | DECISION4~DECISION12 | implementation | 필요 없음. 표시 방법과 기존 칸의 쓰임이라 이 설계로 충분하고, 되돌려도 데이터가 남지 않는다 | 이 설계 |

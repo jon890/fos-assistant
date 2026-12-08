@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { readProductOffers, type ProductOffer } from "@/lib/product-offer";
+import type { PurchasePick } from "@/lib/purchase-approval";
 import { ProductOfferCard } from "./product-offer-card";
 
 type Loaded = { conversationId: string; offers: ProductOffer[] };
@@ -21,12 +22,21 @@ export function useProductOffers({
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [reloads, setReloads] = useState(0);
+  // 승인 칸에서 고른 값과 처음 본 개정이다. 카드가 답 아래와 맨 아래 사이를 옮겨 다시 그려져도 남게 여기서 갖는다(rule-69).
+  // 고른 값은 그 개정에만 쓴다. 개정이 바뀌면 서버 기본값으로 돌아간다.
+  const [picks, setPicks] = useState<
+    Record<string, PurchasePick & { revision: number }>
+  >({});
+  const [firstRevisions, setFirstRevisions] = useState<Record<string, number>>(
+    {},
+  );
   useEffect(() => {
     if (conversationId === null) return;
     let stale = false;
     void readProductOffers(conversationId).then((result) => {
       if (stale || !result.ok) return;
       setLoaded({ conversationId, offers: result.data });
+      setFirstRevisions((current) => firstSeen(current, result.data));
     });
     return () => {
       stale = true;
@@ -40,6 +50,7 @@ export function useProductOffers({
 
   function changed(next: ProductOffer | null) {
     if (next === null) return setReloads((count) => count + 1);
+    setFirstRevisions((current) => firstSeen(current, [next]));
     setLoaded(
       (current) =>
         current && {
@@ -58,18 +69,45 @@ export function useProductOffers({
     );
   }
 
+  const approvalPick = (offer: ProductOffer) => {
+    const revision = offer.purchaseApproval?.revision ?? 0;
+    const stored = picks[offer.offerId];
+    return {
+      firstRevision: firstRevisions[offer.offerId] ?? revision,
+      pick:
+        stored && stored.revision === revision
+          ? { pointsMode: stored.pointsMode, cardId: stored.cardId }
+          : null,
+      onPick: (next: PurchasePick) =>
+        setPicks((current) => ({
+          ...current,
+          [offer.offerId]: { ...next, revision },
+        })),
+    };
+  };
+
   const card = (offer: ProductOffer) => (
     <div key={offer.offerId} data-product-offer={offer.offerId}>
-      <ProductOfferCard offer={offer} onChanged={changed} />
+      <ProductOfferCard
+        offer={offer}
+        onChanged={changed}
+        approvalPick={approvalPick(offer)}
+      />
     </div>
   );
   const answerOf = (offer: ProductOffer) =>
     offer.rootExecutionId !== null && shownAnswers.has(offer.rootExecutionId)
       ? offer.rootExecutionId
       : null;
+  // 승인을 기다리는 주문서는 사람이 할 일이다. 띄운 답이 화면에 없어도 대화 맨 아래에 그리고 확인할 일로 센다.
+  // 수명이 지났는지는 서버가 읽을 때 정한다. 카드 안의 단추는 카드가 서버 시각으로 끈다.
+  const awaiting = (offer: ProductOffer) =>
+    offer.purchaseApproval?.status === "READY";
   const looseOffer = (offer: ProductOffer) =>
     answerOf(offer) === null &&
-    (offer.rootExecutionId === null || offer.status === "OPEN");
+    (offer.rootExecutionId === null ||
+      offer.status === "OPEN" ||
+      awaiting(offer));
 
   return {
     /** 그 답 아래에 그릴 카드다 */
@@ -85,10 +123,30 @@ export function useProductOffers({
      * 그 답을 읽어 오면 답 아래에 끝난 모양으로 보인다. 끝난 카드가 새 대화 차례 뒤 맨 아래에 남아 고를 수 있는 것처럼 보이지 않게 한다.
      */
     loose: offers.filter(looseOffer).map(card),
+    /** 승인을 기다리는 최종 구매 승인 카드 수다. 위 막대 「확인할 일」 에 더한다 */
+    awaitingCount: offers.filter(awaiting).length,
     /** 그린 카드가 바뀌면 바뀌는 값이다. 맨 아래 따라가기가 카드의 높이도 본다 */
     version: offers
       .filter((offer) => answerOf(offer) !== null || looseOffer(offer))
-      .map((offer) => `${offer.offerId}:${offer.status}:${answerOf(offer)}`)
+      .map(
+        (offer) =>
+          `${offer.offerId}:${offer.status}:${answerOf(offer)}:${offer.purchaseApproval?.revision ?? ""}${offer.purchaseApproval?.status ?? ""}`,
+      )
       .join(","),
   };
+}
+
+/** 승인 칸이 처음 보인 개정을 적는다. 그 뒤 더 새 개정이 오면 조건이 바뀌었다고 알린다. 새로 적을 것이 없으면 같은 값을 돌려준다. */
+function firstSeen(
+  current: Record<string, number>,
+  offers: ProductOffer[],
+): Record<string, number> {
+  const fresh = offers.flatMap((offer) =>
+    offer.purchaseApproval && !Object.hasOwn(current, offer.offerId)
+      ? [[offer.offerId, offer.purchaseApproval.revision] as const]
+      : [],
+  );
+  return fresh.length === 0
+    ? current
+    : { ...current, ...Object.fromEntries(fresh) };
 }

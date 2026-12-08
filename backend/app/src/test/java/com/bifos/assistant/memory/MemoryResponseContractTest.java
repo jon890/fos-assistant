@@ -22,7 +22,6 @@ import com.bifos.assistant.memory.application.dto.MemoryRememberResult;
 import com.bifos.assistant.memory.application.dto.MemoryRememberRequest;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
-import com.bifos.assistant.feedback.application.MaintenanceEventLog;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryArchiving;
 import com.bifos.assistant.memory.application.MemoryForgetting;
@@ -33,10 +32,7 @@ import com.bifos.assistant.memory.application.MemorySources;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
-import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.MemoryRepository;
-import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceService;
-import com.bifos.assistant.memory.maintenance.presentation.MemoryMaintenanceController;
 import com.bifos.assistant.memory.presentation.MemoryController;
 import com.bifos.assistant.memory.presentation.MemoryDocumentController;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -63,7 +59,6 @@ class MemoryResponseContractTest {
     private static final CurrentUser USER = new CurrentUser(1L, "memory-contract@example.test", "계약 검사", 1L, UserRole.ADMIN);
     private static final String MEMORIES = "/api/v1/memories";
     private static final String DOCUMENTS = "/api/v1/memory-documents";
-    private static final String CANDIDATES = "/api/v1/memory/maintenance-candidates";
 
     @Autowired
     MemoryService memories;
@@ -99,12 +94,6 @@ class MemoryResponseContractTest {
     MemoryForgetting forgetting;
 
     @Autowired
-    MemoryMaintenanceService maintenance;
-
-    @Autowired
-    MaintenanceEventLog maintenanceEvents;
-
-    @Autowired
     JsonMapper json;
 
     private MockMvc mvc;
@@ -116,8 +105,7 @@ class MemoryResponseContractTest {
         when(currentUser.require()).thenReturn(USER);
         mvc = MockMvcBuilders.standaloneSetup(
             new MemoryController(memories, context, sources, currentUser, knowledge, provenance, archiving, forgetting, merges),
-            new MemoryDocumentController(memories, currentUser, knowledge, provenance),
-            new MemoryMaintenanceController(maintenance, currentUser))
+            new MemoryDocumentController(memories, currentUser, knowledge, provenance))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     }
@@ -210,25 +198,9 @@ class MemoryResponseContractTest {
     }
 
 
-    @Test
-    @DisplayName("정비 후보 목록과 본문 없는 확인 성공 및 오류 응답을 계약에 대조한다")
-    void maintenanceMatches() throws Exception {
-        var memory = memories.create(USER, MemoryScope.USER, "정리할 기억", "내용", false);
-        var candidate = maintenanceEvents.propose(USER.id(), memory.id(), "ARCHIVE", memory.revision(),
-            null, Instant.parse("2026-12-01T00:00:00Z"));
-        mvc.perform(get(CANDIDATES)).andExpect(status().isOk()).andExpect(matchesContract("memory"))
-            .andExpect(jsonPath("$[0].id").value(candidate.id()));
-        var review = put(CANDIDATES + "/{id}/review", candidate.id()).contentType(APPLICATION_JSON).content("""
-                {"review":"CORRECT"}
-                """);
-        mvc.perform(review).andExpect(status().isNoContent()).andExpect(matchesContract("memory"));
-        mvc.perform(review).andExpect(status().isNotFound()).andExpect(matchesContract("memory"));
-    }
-
-
     private MemoryRememberResult remember(String title, String content, List<Long> replaces) {
         return captureService.remember(USER, MemoryAccess.of(Set.of("core")), new MemoryRememberRequest(
-            title, content, null, null, null, 990_001L, null, false, false, replaces, List.of()));
+            title, content, null, null, null, 990_001L, null, false, replaces, List.of()));
     }
 
 

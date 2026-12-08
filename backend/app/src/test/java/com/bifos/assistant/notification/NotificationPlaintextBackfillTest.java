@@ -6,6 +6,7 @@ import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.crypto.application.dto.BackfillDirection;
 import com.bifos.assistant.notification.application.NotificationPlaintextBackfill;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.infra.NotificationRepository;
@@ -123,7 +124,7 @@ class NotificationPlaintextBackfillTest {
     @DisplayName("이미 암호문인 알림은 건너뛰고 평문 알림만 고친다")
     void skipsAlreadySealedRows() {
         Long sealed = new TransactionTemplate(transactionManager)
-            .execute(status -> service.notify(OWNER, NotificationKind.TASK_FAILED, TITLE, BODY, null))
+            .execute(status -> service.notify(OWNER, NotificationKind.TASK_FAILED, TITLE, NoticeBody.label(BODY), null))
             .id();
         Map<String, Object> before = rowOf(sealed);
         Long plain = plainNotification("평문-표식-7205 옛 알림", BODY);
@@ -161,7 +162,7 @@ class NotificationPlaintextBackfillTest {
     /** 서비스로 만든 알림을 키를 넣기 전에 저장한 옛 줄처럼 평문과 빈 key 칸으로 돌린다. */
     private Long plainNotification(String title, String body) {
         Long id = new TransactionTemplate(transactionManager)
-            .execute(status -> service.notify(OWNER, NotificationKind.TASK_FAILED, "임시 제목", "임시 본문", null))
+            .execute(status -> service.notify(OWNER, NotificationKind.TASK_FAILED, "임시 제목", NoticeBody.label("임시 본문"), null))
             .id();
         jdbc.update("UPDATE notification SET title = ?, body = ?, content_key_id = NULL WHERE id = ?", title, body, id);
         return id;

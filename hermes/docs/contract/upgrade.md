@@ -361,10 +361,10 @@ start·status 입력은 strict stamp와 profileHash를 자식 생성 전에 대�
 worker의 고정 오류 code(`invalid_input`, `not_found`, `start_unknown`, `unavailable`)는 isError 결과의 text 하나로 오며, plugin은 이 모양만 `ok:true` 결과의 `{"error": code}`로 넘긴다. 그 밖의 isError와 깨진 결과는 본문 없는 503이다.
 adapter 자체는 오류 원문·인자·결과·ticket을 로그에 넣지 않으며 자식 stderr를 버린다. HTTP 오류 응답에도 본문을 넣지 않는다.
 세 operation의 Python MCP SDK 진단은 아래 source 계약에 따라 본문 없이 남긴다.
-입력, 출력 byte cap과 기존 renderer의 첨부 검사, golden 계약, stamp 칸과 job 결과 칸은 [원고 기능](../../../docs/features/chat/content-draft/README.md#private-snapshot-내부-transport)이 갖는다.
+입력, 출력 byte cap과 기존 renderer의 첨부 검사, golden 계약, stamp 칸과 job 결과 칸은 [원고 기능](../../../docs/features/chat/content-draft/flow.md#private-snapshot-내부-transport)이 갖는다.
 
 모델 호출 오류 때 요청 원문이 진단 파일에 남을 수 있다. 그 위험과 추적은 [본문 없는 요청 진단](runs-api.md#본문-없는-요청-진단)이 갖는다.
-배포 뒤 실제 Hermes 왕복은 [원고 기능](../../../docs/features/chat/content-draft/README.md#배포-뒤-원격-확인)의 확인 순서를 따른다.
+배포 뒤 실제 Hermes 왕복은 [원고 기능](../../../docs/features/chat/content-draft/flow.md#배포-뒤-원격-확인)의 확인 순서를 따른다.
 최초 원고 MCP 생성과 실제 네이버 접근은 이 전달 경계의 범위 밖이다.
 
 ### private snapshot SDK 진단

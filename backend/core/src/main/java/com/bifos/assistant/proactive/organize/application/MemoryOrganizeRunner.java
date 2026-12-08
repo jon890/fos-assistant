@@ -5,6 +5,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.nextturn.application.RoomNotices;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
+import com.bifos.assistant.feedback.application.MaintenanceEventLog;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.memory.application.MemoryCaptureLimit;
 import com.bifos.assistant.memory.application.MemoryOrganizing;
@@ -74,6 +75,7 @@ public class MemoryOrganizeRunner {
     private final UserExecutionLimiter limiter;
     private final AgentExecutionRepository executions;
     private final MemoryOrganizing organizing;
+    private final MaintenanceEventLog maintenanceEvents;
     private final MemoryCaptureLimit limit;
     private final RoomNotices roomNotices;
     private final DeployIntake intake;
@@ -155,11 +157,12 @@ public class MemoryOrganizeRunner {
     }
 
 
-    /** 남은 제안이 있거나, 마지막 성공 뒤 바뀐 문서가 있거나, 한 번도 정리하지 않았거나, 마지막 성공 날에 상한을 다 썼다. */
+    /** 남은 제안이나 쓰는 중인 문서가 있거나, 마지막 성공 뒤 바뀐 문서가 있거나, 한 번도 정리하지 않았거나, 마지막 성공 날에 상한을 다 썼다. */
     private boolean needsOrganizing(Long userId, String collection) {
         Optional<ProactiveCheck> last = checks.findFirstByUserIdAndTriggerAndTargetCollectionAndStatusOrderByIdDesc(
             userId, CheckTrigger.MEMORY_ORGANIZE, collection, CheckStatus.SUCCEEDED);
-        if (last.isEmpty() || organizing.hasProposals(userId, collection)) {
+        // 날짜에 따라 끝나는 일과 지난 마감을 보려고 쓰는 중인 문서가 있으면 날마다 연다(설계 「자동 보관(PR3)」)
+        if (last.isEmpty() || organizing.hasProposals(userId, collection) || organizing.hasActiveTopics(userId, collection)) {
             return true;
         }
         // 끝난 때가 아니라 시작한 때부터 본다. 코드 단계와 모델이 문서를 읽은 뒤 화면에서 바꾼 문서도 다음 정리가 다시 본다
@@ -200,16 +203,17 @@ public class MemoryOrganizeRunner {
 
 
     /**
-     * 그날 하루 정리를 연 사용자 가운데 더 열 collection 이 없는 사용자에게 그날 알림 줄을 한 번 남긴다. 바뀐 것이 없으면 남기지 않는다. 바뀐 것이 보관뿐이면 보관한 수를
-     * 알린다.
+     * 더 열 collection 이 없는 사용자에게 그날 알림 줄을 한 번 남긴다. 그날의 하루 정리와 정비 작업의 규칙 보관을 함께 센다. 하루 정리를 열지 않은 사용자도 규칙 보관이
+     * 있으면 받는다. 바뀐 것이 없으면 남기지 않는다. 바뀐 것이 보관뿐이면 보관한 수를 알린다.
      */
     private void notifyIfDone(Long userId, Instant dayStart) {
         List<ProactiveCheck> today = checks.findByUserIdAndTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(
             userId, CheckTrigger.MEMORY_ORGANIZE, dayStart);
-        if (today.isEmpty()) {
+        long ruleArchived = maintenanceEvents.appliedSince(userId, dayStart);
+        if (today.isEmpty() && ruleArchived == 0) {
             return;
         }
-        OrganizeChanges changes = organizing.changesOn(userId, roots(today), dayStart);
+        OrganizeChanges changes = organizing.changesOn(userId, roots(today), ruleArchived, dayStart);
         if (!changes.any() || roomNotices.postedSince(userId, LINK, dayStart)) {
             return;
         }

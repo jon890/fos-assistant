@@ -162,7 +162,14 @@ class ProactiveCheckResults {
 
     /** 대화와 보고를 남기지 않는 답이다. 처음 채우기가 쓴다. 결과는 무소식으로 적는다. */
     CheckAnswer silentAnswer() {
-        outcome = CheckOutcome.NOTHING_NEW;
+        return quietAnswer(CheckOutcome.NOTHING_NEW, null);
+    }
+
+
+    /** 답과 보고를 남기지 않고 결과만 정한다. 비서 제안이 받은 결과를 적는다. */
+    CheckAnswer quietAnswer(CheckOutcome result, CheckInvalidReason reason) {
+        outcome = result;
+        invalidReason = reason;
         return new CheckAnswer("", false, true);
     }
 

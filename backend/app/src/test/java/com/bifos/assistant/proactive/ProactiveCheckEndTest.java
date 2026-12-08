@@ -33,6 +33,9 @@ import com.bifos.assistant.orchestration.domain.ChildResult;
 import com.bifos.assistant.proactive.check.application.dto.ProactiveCheckEnded;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
+import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
@@ -218,6 +221,27 @@ class ProactiveCheckEndTest {
                 .isNotNull());
         assertThat(stub().stopped()).as("도는 자식에 간 중지").contains(runningRunId);
         assertNoAutoTurn("살펴봤지만 새로 알릴 것이 없어요", 1);
+    }
+
+
+    @Test
+    @DisplayName("비서 제안 실행은 turn 지시에 고른 맡길 곳 구역을 넣고 그 번호를 줄에 적으며, 끝나면 도는 맡긴 자식에 중지가 간다")
+    void suggestRunListsChosenDelegatesAndStopsChildren() {
+        String runningRunId = "run-child-" + UUID.randomUUID();
+        stub().beforeAwait(() -> child(turns.markOf(spotId()).executionId(), ExecutionStatus.RUNNING, runningRunId, null));
+        stub().willAnswer(command -> result("<task-suggestions>\n[]\n</task-suggestions>"));
+
+        service.startTaskSuggest(owner, agent.code(), List.of(new BriefingContext.Delegate(connector.id(), connector.code())),
+            new SuggestContext(Instant.now().minusSeconds(60), List.of(), List.of(), List.of(), List.of(new SuggestContext.Category("life", "생활과 서류"))));
+        awaitIdle();
+
+        ProactiveCheck check = onlyCheck();
+        assertThat(check.trigger()).isEqualTo(CheckTrigger.TASK_SUGGEST);
+        assertThat(check.outcome()).isEqualTo(CheckOutcome.NOTHING_NEW);
+        assertThat(check.delegateAgentIds()).containsExactly(connector.id());
+        assertThat(stub().received().getFirst().instructions()).contains("# 맡길 수 있는 에이전트", connector.code());
+        assertThat(stub().stopped()).as("도는 맡긴 자식에 간 중지").contains(runningRunId);
+        assertThat(messages.findByConversationIdOrderByIdAsc(check.conversationId())).as("답과 알림 줄이 없다").isEmpty();
     }
 
 

@@ -44,6 +44,7 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -267,7 +268,7 @@ class ConnectorFinancialProducer {
                 String title = ConnectorActionView.titleOf(ConnectorToolPolicies.find(manifest, toolName));
                 conversations.publicIdOf(action.conversationId()).ifPresent(id -> notifications.notify(action.userId(),
                     NotificationKind.APPROVAL_REQUESTED, ConnectorActionSignals.APPROVAL_REQUESTED_TITLE,
-                    "「" + title + "」", new NotificationTarget(NotificationTargetType.CONVERSATION, id),
+                    NoticeBody.label("「" + title + "」"), new NotificationTarget(NotificationTargetType.CONVERSATION, id),
                     action.publicId()));
             }
             new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
