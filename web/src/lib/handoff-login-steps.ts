@@ -42,6 +42,51 @@ export type LoginCaptcha = {
   refresh: string | null;
 };
 
+/** 제공자의 정보 제공 동의 안내다. `items` 는 알려 줄 정보의 화면 글, `allow` 는 "동의하고 계속" 이 보낼 허용 단추 번호이고 계정 고르기 화면이면 `null` 이다. */
+export type LoginConsent = {
+  items: string[];
+  allow: string | null;
+};
+
+/** 계정 고르기 화면의 계정 항목이다. `texts` 는 항목 안 글 덩어리(이름, 이메일 등)이고 고르면 `id` 를 보낸다. */
+export type LoginAccount = {
+  id: string;
+  texts: string[];
+};
+
+/** 글 목록이 계약 안인가. 각 글은 화면 글 덩어리 상한(200자)까지다. */
+const isTexts = (value: unknown, max: number): value is string[] =>
+  Array.isArray(value) &&
+  value.length <= max &&
+  value.every((text) => isText(text, QUESTION_LENGTH));
+
+/** 동의 안내의 모양을 본다. 없으면 `null`, 계약 밖이면 `undefined` 다. */
+function safeConsent(value: unknown): LoginConsent | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "object") return undefined;
+  const { items } = value as Record<string, unknown>;
+  const allow = (value as Record<string, unknown>).allow ?? null;
+  if (
+    !isTexts(items, 10) ||
+    (allow !== null &&
+      (typeof allow !== "string" || !CHOICE_ID_PATTERN.test(allow)))
+  )
+    return undefined;
+  return { items: [...items], allow: allow as string | null };
+}
+
+/** 계정 항목 하나가 계약 안인가. */
+function isAccount(value: unknown): value is LoginAccount {
+  if (typeof value !== "object" || value === null) return false;
+  const { id, texts } = value as Record<string, unknown>;
+  return (
+    typeof id === "string" &&
+    CHOICE_ID_PATTERN.test(id) &&
+    isTexts(texts, 3) &&
+    texts.length > 0
+  );
+}
+
 /** 간편 로그인 선택지 하나가 계약 안인가. 이름은 판단이 고른 제공자 사이트의 이름표라 단추 글 안에 없어도 된다. */
 function isLoginChoice(value: unknown): value is LoginChoice {
   if (typeof value !== "object" || value === null) return false;
@@ -89,13 +134,15 @@ const choice = ({ id, name, label }: LoginChoice): LoginChoice => ({
   label,
 });
 
-/** 카드 상태 가운데 간편 로그인 선택지와 2단계 인증, 보안 질문, 그림 글자의 칸이다. */
+/** 카드 상태 가운데 간편 로그인 선택지와 2단계 인증, 보안 질문, 그림 글자, 동의와 계정 고르기의 칸이다. */
 export type LoginStepParts = {
   providers: LoginChoice[];
   method: LoginChoice | null;
   codeRequests: LoginCodeRequest[];
   question: string | null;
   captcha: LoginCaptcha | null;
+  consent: LoginConsent | null;
+  accounts: LoginAccount[];
 };
 
 /** 응답의 그 칸들을 검사한다. 빠진 칸은 빈 목록과 `null` 이고, 하나라도 계약 밖이면 `null` 이다. */
@@ -107,8 +154,14 @@ export function safeStepParts(
   const codeRequests = row.codeRequests ?? [];
   const question = row.question ?? null;
   const captcha = safeCaptcha(row.captcha);
+  const consent = safeConsent(row.consent);
+  const accounts = row.accounts ?? [];
   if (
     captcha === undefined ||
+    consent === undefined ||
+    !Array.isArray(accounts) ||
+    accounts.length > 8 ||
+    !accounts.every(isAccount) ||
     (method !== null && !isLoginChoice(method)) ||
     !Array.isArray(providers) ||
     providers.length > 5 ||
@@ -127,5 +180,10 @@ export function safeStepParts(
     ),
     question: question as string | null,
     captcha,
+    consent,
+    accounts: (accounts as LoginAccount[]).map(({ id, texts }) => ({
+      id,
+      texts: [...texts],
+    })),
   };
 }

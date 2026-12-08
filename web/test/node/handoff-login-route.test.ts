@@ -26,6 +26,8 @@ const STATE = {
   codeRequests: [],
   question: null,
   captcha: null,
+  consent: null,
+  accounts: [],
 };
 
 type Forwarded = { path: string; body: string };

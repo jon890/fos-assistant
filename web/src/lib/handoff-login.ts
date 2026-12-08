@@ -1,7 +1,9 @@
 import { HANDOFF_TAB_PATTERN } from "./handoff.ts";
 import {
   safeStepParts,
+  type LoginAccount,
   type LoginCaptcha,
+  type LoginConsent,
   type LoginChoice,
   type LoginCodeRequest,
 } from "./handoff-login-steps.ts";
@@ -93,6 +95,9 @@ export type LoginCardState = {
   question: string | null;
   /** 그림 글자 화면의 그림이다. 없으면 `null` 이다. */
   captcha: LoginCaptcha | null;
+  /** 동의 안내와 계정 고르기 항목이다. 카드 화면은 따로 그리고, 지금은 응답 검사만 한다. */
+  consent: LoginConsent | null;
+  accounts: LoginAccount[];
 };
 
 /** 간편 로그인 단추 글과 이름의 글자 상한이다. Control Plane 의 상한과 같다. */
