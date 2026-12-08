@@ -23,12 +23,17 @@ export {
   type TaskProgressLine,
 } from "./task-progress.ts";
 
+/**
+ * 카드 상태다. `TIMED_OUT` 은 확인 필요와 진행 중인 줄이 없고 고르기 카드나 구매 승인 카드의 수명이 지난 줄이 있는 일 카드다
+ * (docs/features/agent/multi-task-card/design.md 의 「플러그인 카드 기다림과 단계 보기(2026-12-07)」)
+ */
 export type TaskCardState =
-  "NEEDS_ACTION" | "RUNNING" | "SUCCEEDED" | "FAILED" | "STOPPED";
+  "NEEDS_ACTION" | "RUNNING" | "TIMED_OUT" | "SUCCEEDED" | "FAILED" | "STOPPED";
 
 const STATES: readonly TaskCardState[] = [
   "NEEDS_ACTION",
   "RUNNING",
+  "TIMED_OUT",
   "SUCCEEDED",
   "FAILED",
   "STOPPED",
@@ -111,9 +116,17 @@ export function taskDelegationIds(card: TaskCard): number[] {
   return card.delegationIds ?? (card.taskId === null ? [] : [card.taskId]);
 }
 
-/** 「맡긴 일 N건」 에 세는 카드인가. 끝난 카드는 한 줄로 접혀 수에서 빠진다(spec DECISION5) */
-export function taskActive(card: TaskCard): boolean {
+/**
+ * 「맡긴 일 N건」 에 세는 카드인가. 끝난 카드는 한 줄로 접혀 수에서 빠진다(spec DECISION5). 시간이 지난 카드도 세지 않는다
+ * (multi-task-card design 「플러그인 카드 기다림과 단계 보기」 의 위 막대 셈)
+ */
+export function taskActive(card: Pick<TaskCard, "state">): boolean {
   return card.state === "NEEDS_ACTION" || card.state === "RUNNING";
+}
+
+/** 그만둘 수 있는 카드인가. 시간이 지난 카드는 셈에 들지 않지만 일이 끝나지 않아 그만둘 수 있다 */
+export function taskStoppable(card: Pick<TaskCard, "state">): boolean {
+  return taskActive(card) || card.state === "TIMED_OUT";
 }
 
 /** 화면 안에서 카드를 가리키는 열쇠다. 맡긴 일 카드는 `task:<번호>`, 일 카드는 `work:<번호>` 다 */
@@ -129,7 +142,7 @@ export function taskMenu(
   state: TaskCardState,
   work = false,
 ): ("history" | "stop")[] {
-  const active = state === "NEEDS_ACTION" || state === "RUNNING";
+  const active = taskStoppable({ state });
   if (work) return active ? ["stop"] : [];
   return active ? ["history", "stop"] : ["history"];
 }
@@ -175,7 +188,7 @@ export function withStopped(
   stopped: ReadonlySet<string>,
 ): TaskCard[] {
   return cards.map((card) =>
-    stopped.has(taskCardKey(card)) && taskActive(card)
+    stopped.has(taskCardKey(card)) && taskStoppable(card)
       ? {
           ...card,
           state: "STOPPED",
@@ -243,6 +256,8 @@ export function taskStateText(state: TaskCardState): string {
       return "확인 필요";
     case "RUNNING":
       return "진행 중";
+    case "TIMED_OUT":
+      return "시간이 지났어요";
     case "SUCCEEDED":
       return "끝났어요";
     case "FAILED":
