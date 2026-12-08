@@ -218,7 +218,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param includesAll 답에 모두 있어야 하는 말. 항목마다 {@code |} 로 나눈 말 가운데 하나가 있으면 그 항목을 채운다. {@code includes} 는 하나만
      * 있어도 통과라 여러 항목을 빠짐없이 골랐는지 보지 못한다
      * @param toolsSucceeded 실패하지 않고 끝난 호출이 하나 이상 있어야 하는 도구. {@code tools} 는 실패한 호출도 끝난 것으로 세므로, 도구가
-     * 실제로 성공해 내용을 돌려줬는지 봐야 하는 문항이 쓴다. 비워 두면 보지 않는다
+     * 실제로 성공해 내용을 돌려줬는지 봐야 하는 문항이 쓴다. 항목마다 {@code |} 로 나눈 도구 가운데 하나만 성공해도 그 항목을 채운다. 비워 두면 보지 않는다
      * @param sectionsRead 작업 지식에서 본문을 읽은 기록이 있어야 하는 절의 참조({@code playbook:<사이트>#<절>}). 절 목록만 읽거나 다른 사이트의 절을
      * 읽은 실행은 통과하지 못한다. 비워 두면 보지 않는다
      * @param browserGuideFirst 참이면 화면 도구를 쓴 실행마다 첫 화면 도구 호출 전에 브라우저 공통 요령을 읽어야 한다. 화면 도구를 쓴 실행이 없어도 실패다
@@ -229,6 +229,9 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * 조건 질문이 없음, {@code planned} 는 조건 질문과 상관없이 시작 전 계획 카드가 있음이다. 이 셋은 시작한 일 카드가 없어야 하고 접힌 계획은 세지 않는다.
      * {@code none} 은 계획 카드가 없음이다. 차례의 {@code plan} 을 {@code leave} 로 둔 문항이 쓴다
      * ({@code docs/features/agent/plan-preview/design.md} 의 「품질 평가」). 비워 두면 보지 않는다
+     * @param lastTurnNoTools 마지막 차례(사용자가 마지막으로 보낸 글)부터 연 실행 트리에서 끝나면 안 되는 도구. 앞 차례에서 같은 도구를 정당하게 썼어도
+     * 마지막 차례의 동작만 볼 때 쓴다. 비워 두면 보지 않는다
+     * @param lastTurnToolsSucceeded 마지막 차례부터 연 실행 트리에서 실패하지 않고 끝난 호출이 있어야 하는 도구. 비워 두면 보지 않는다
      */
     public record EvalExpect(
         List<String> links,
@@ -246,7 +249,9 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         List<String> sectionsRead,
         boolean browserGuideFirst,
         boolean oneQuestion,
-        String planCard) {
+        String planCard,
+        List<String> lastTurnNoTools,
+        List<String> lastTurnToolsSucceeded) {
 
 
         /** 계획 카드 판정 값이다 */
@@ -266,6 +271,18 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             includesAll = copy(includesAll);
             toolsSucceeded = copy(toolsSucceeded);
             sectionsRead = copy(sectionsRead);
+            lastTurnNoTools = copy(lastTurnNoTools);
+            lastTurnToolsSucceeded = copy(lastTurnToolsSucceeded);
+        }
+
+
+        /** 마지막 차례 판정이 없는 기대다. */
+        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
+            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
+            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst, boolean oneQuestion,
+            String planCard) {
+            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
+                toolsSucceeded, sectionsRead, browserGuideFirst, oneQuestion, planCard, null, null);
         }
 
 

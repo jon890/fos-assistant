@@ -104,7 +104,7 @@ public class ProviderRelogin {
         entry.progress = judged.progress();
         if (judged.step() == LoginStep.DONE) {
             // 고른 단추와 판단이 찾은 제공자 등록 도메인을 사이트 줄의 방식으로 남긴다. 줄이 없으면 방식만 있는 줄을 만든다(설계 「PR7 로그인 방식 저장」)
-            savedLogins.rememberProvider(userId, entry.site, entry.tab.loginHost(), entry.provider.method());
+            savedLogins.rememberProvider(userId, entry.site, entry.tab.loginHost(), entry.provider.method(entry.submits > 0));
             logins.discard(entry);
             fill.record(userId, entry.site, SavedLoginEvent.USED, null);
             log.info("provider relogin finished site={}", entry.site);

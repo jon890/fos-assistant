@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.ProviderFill;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -311,6 +312,8 @@ public class SavedLoginFill {
             case CODE -> LoginStep.CODE;
             case QUESTION -> LoginStep.QUESTION;
             case CAPTCHA -> LoginStep.CAPTCHA;
+            case CONSENT -> LoginStep.CONSENT;
+            case ACCOUNT -> LoginStep.ACCOUNT;
             default -> LoginStep.UNKNOWN;
         };
     }

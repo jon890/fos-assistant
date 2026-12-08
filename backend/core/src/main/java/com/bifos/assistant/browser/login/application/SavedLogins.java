@@ -171,7 +171,7 @@ public class SavedLogins implements BrowserStartupCookies {
             }
             Optional<LoginMethod> before = found.flatMap(row -> LoginMethod.parse(row.loginMethod()));
             BrowserSavedLogin row = found.orElseGet(() -> repository.save(BrowserSavedLogin.empty(userId, siteKey, host, now)));
-            row.rememberMethod(method.toJson(), host);
+            row.rememberMethod(method.keepingAccountOf(before).toJson(), host);
             if (before.filter(old -> old.kind() == method.kind() && old.sameProvider(method.providerSite(), method.label())).isEmpty()) {
                 row.replaceHistory(row.readHistory().add(before.isPresent() ? SavedLoginEvent.REPLACED : SavedLoginEvent.SAVED, SavedLoginReason.METHOD, now));
             }
@@ -282,7 +282,7 @@ public class SavedLogins implements BrowserStartupCookies {
                 blocked.test(url(row.loginHost())),
                 row.enabled(),
                 SavedLoginList.History.of(row.readHistory(), now),
-                LoginMethod.parse(row.loginMethod()).orElse(null)))
+                LoginMethod.parse(row.loginMethod()).map(LoginMethod::withoutAccount).orElse(null)))
             .toList();
         List<SavedLoginList.Deleted> deleted = rows.stream()
             .filter(row -> !row.hasValues() && !row.hasMethod())

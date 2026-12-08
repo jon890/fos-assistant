@@ -44,6 +44,17 @@ class PlanPreviewInstructionsTest {
 
 
     @Test
+    @DisplayName("사용자가 맡은 에이전트가 직접 묻게 하라고 한 조건은 계획의 질문으로 옮기지 말고 그 단계의 일 글에 ask_user 로 물으라고 적으라는 규칙을 넣는다")
+    void keepsDelegatedAskOutOfPlanQuestions() {
+        AssembledContext result = instructions(true).appendTo(new AssembledContext("공통 지침", 5), InstructionScope.CONVERSATION);
+
+        assertThat(result.instructions()).contains(
+            "맡은 에이전트가 직접 자기에게 묻고 정하게 하라고 했으면 그 조건은 계획의 questions 에 넣지 않는다",
+            "ask_user 로 사용자에게 물어 정하라고 적는다");
+    }
+
+
+    @Test
     @DisplayName("계획 카드 설정이 꺼져 있으면 대화 turn 의 지시문을 바꾸지 않는다")
     void leavesInstructionsWhenPlanPreviewIsOff() {
         AssembledContext context = new AssembledContext("공통 지침", 5);

@@ -3,9 +3,11 @@ package com.bifos.assistant.browser.login.application;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 카드에서 고른 간편 로그인의 진행이다(docs/features/browser/in-chat-login/design.md 의 「PR7 고른 단추와 새 탭, 팝업」). 진행 기록
@@ -34,6 +36,13 @@ final class ProviderStage {
     boolean lateUnchecked;
     /** 계정 단계가 있었다. 다른 등록 도메인의 최상위 문서 요청을 봤거나 팝업이 1초 안에 닫혔다(설계 「계정 쪽이 이미 로그인돼 있을 때」). */
     boolean accountStep;
+    /**
+     * 계정 고르기에서 고른 항목 안 글 덩어리의 HMAC 이다. 고르지 않았으면 빈 목록이다. 로그인이 끝날 때 방식과 함께 사이트 줄에 기억한다(설계 「PR9 동의와 계정
+     * 고르기」). 끝까지 가지 못한 고르기는 기억하지 않는다.
+     */
+    List<String> chosenAccount = List.of();
+    /** 서버가 계정 항목 고르기를 해 본 문서(탭과 {@code timeOrigin})다. 문서마다 한 번만 해 본다. */
+    final Set<String> accountTried = new HashSet<>();
 
 
     ProviderStage(LoginMethod.Option chosen, List<LoginMethod.Option> options, double pressOrigin) {
@@ -45,9 +54,15 @@ final class ProviderStage {
     }
 
 
-    /** 사이트 줄에 기록할 방식이다. 고른 단추와 고를 때 화면에 있던 단추들이다. */
-    LoginMethod method() {
-        return LoginMethod.provider(label, name, site, options);
+    /**
+     * 사이트 줄에 기록할 방식이다. 고른 단추와 고를 때 화면에 있던 단추들, 이 흐름에서 고른 계정이다. 계정 고르기 없이 아이디와 비밀번호를 넣었으면 같은
+     * 제공자의 지난 기억을 남기지 않게 표시한다(설계 「PR9 동의와 계정 고르기」).
+     *
+     * @param typed 이 흐름에서 아이디와 비밀번호를 넣어 제출했는가(카드, 원격 화면, 저장값)
+     */
+    LoginMethod method(boolean typed) {
+        LoginMethod method = LoginMethod.provider(label, name, site, options).withAccount(chosenAccount);
+        return typed && chosenAccount.isEmpty() ? method.replacingAccount() : method;
     }
 
 

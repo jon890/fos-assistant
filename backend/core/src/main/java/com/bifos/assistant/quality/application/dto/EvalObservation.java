@@ -16,6 +16,7 @@ import java.util.Set;
  * @param guideVerdicts 문항의 모든 트리에서 화면 도구를 쓴 실행마다의 브라우저 공통 요령 판정 이름
  * @param planCard 계획 카드의 모양({@code questions}, {@code noQuestions}, {@code folded}, {@code none}, 시작한 일 카드가 있으면 뒤에
  * {@code +started}). 모으지 않았으면 null
+ * @param lastTurnTools 마지막 차례(사용자가 마지막으로 보낸 글)부터 연 실행 트리의 끝난 도구 사건. 모으지 않았으면 {@code tools} 와 같다
  */
 public record EvalObservation(
     String answer,
@@ -26,7 +27,8 @@ public record EvalObservation(
     List<ToolObservation> tools,
     List<String> knowledgeRefs,
     List<String> guideVerdicts,
-    String planCard) {
+    String planCard,
+    List<ToolObservation> lastTurnTools) {
 
     public EvalObservation {
         answer = answer == null ? "" : answer;
@@ -34,8 +36,15 @@ public record EvalObservation(
         instructions = instructions == null ? List.of() : List.copyOf(instructions);
         answers = answers == null ? List.of() : List.copyOf(answers);
         tools = tools == null ? List.of() : List.copyOf(tools);
+        lastTurnTools = lastTurnTools == null ? tools : List.copyOf(lastTurnTools);
         knowledgeRefs = knowledgeRefs == null ? List.of() : List.copyOf(knowledgeRefs);
         guideVerdicts = guideVerdicts == null ? List.of() : List.copyOf(guideVerdicts);
+    }
+
+
+    public EvalObservation(String answer, Set<String> completedTools, List<String> instructions, String cardStatus, List<String> answers,
+        List<ToolObservation> tools, List<String> knowledgeRefs, List<String> guideVerdicts, String planCard) {
+        this(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, null);
     }
 
 

@@ -872,10 +872,10 @@ class EvalRunnerTest {
         CurrentUser evaluation = new CurrentUser(7L, "evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
 
         answer("[작업](/tasks/" + missing + ")", "mcp__fos_assistant__task_get");
-        assertThat(runner.observe(evaluation, CONVERSATION, null, 0).instructions()).isEmpty();
+        assertThat(runner.observe(evaluation, CONVERSATION, null, 0, 0).instructions()).isEmpty();
 
         answer("[작업](/tasks/" + broken + ")", "mcp__fos_assistant__task_get");
-        assertThatThrownBy(() -> runner.observe(evaluation, CONVERSATION, null, 0)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> runner.observe(evaluation, CONVERSATION, null, 0, 0)).isInstanceOf(IllegalStateException.class);
     }
 
 
