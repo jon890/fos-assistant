@@ -279,3 +279,14 @@ test("보안 질문, 그림 글자, 2단계 인증의 안내는 단계와 칸으
   assert.equal(loginCardText({ ...STATE, step: "CODE", fields: ["code"], codeRequests }), "받은 인증번호를 넣어 주세요.");
   assert.equal(loginCardText({ ...STATE, step: "CODE", fields: [], codeRequests }), "인증번호를 받을 곳을 골라 주세요.");
 });
+
+test("동의 카드와 계정 고르기 카드는 사람이 할 일을 해요체 안내로 알린다", () => {
+  assert.equal(
+    loginCardText({ ...STATE, step: "CONSENT", fields: [] }),
+    "알려 줄 정보를 확인해 주세요.",
+  );
+  assert.equal(
+    loginCardText({ ...STATE, step: "ACCOUNT", fields: [] }),
+    "로그인할 계정을 골라 주세요.",
+  );
+});

@@ -19,6 +19,7 @@ import {
   LoginInput,
   PasswordInput,
 } from "./login-card-parts";
+import { hasProviderPick, ProviderPick } from "./login-consent";
 import { isOneTimeOnly, StepFoot, StepHead } from "./login-steps";
 import { ServiceIcon } from "./service-icon";
 import type { useLoginCard } from "./use-login-card";
@@ -48,6 +49,7 @@ export type FormText = { text: string; tone: "error" | "info" } | null;
 /**
  * 단계에 맞는 칸과 단추다. 칸과 간편 로그인 단추를 함께 보이고(스펙 DECISION64), 원격 화면은 맨 아래 작은 「화면에서 직접 할게요」 로 연다.
  * 카드로 할 수 없는 화면(서버의 `screen` 이 `primary`)이면 그 단추가 큰 주 단추가 된다. 화면을 읽는 동안(`JUDGING`)은 도는 표시를 보인다.
+ * 제공자의 정보 제공 동의와 계정 고르기는 그 카드를 그린다(`login-consent.tsx`).
  * 로그인 화면이 아니라고 본 화면(`NOT_LOGIN`)은 사람이 이미 마쳤을 수 있어 「로그인을 마쳤어요」 도 둔다. 원격 화면은 저절로 열지 않는다. 모양은
  * `docs/features/browser/in-chat-login/design.md` 의 「로그인 카드 모양(시안 B)」 이 갖는다.
  */
@@ -76,9 +78,11 @@ export function LoginForm({
   const provider = state?.provider ?? null;
   const codeRequests = remembered ? [] : (state?.codeRequests ?? []);
   const oneTimeOnly = isOneTimeOnly(fields);
-  // 카드의 칸으로 할 수 없는 화면이다(서버의 `screen` 이 `primary`). 사람이 원격 화면에서 직접 하도록 큰 단추로 보인다
+  // 카드의 칸으로 할 수 없는 화면이다(서버의 `screen` 이 `primary`). 사람이 원격 화면에서 직접 하도록 큰 단추로 보인다.
+  // 동의와 계정 고르기는 서버가 `primary` 로 보내도 카드로 그릴 허용 단추나 계정 항목이 있으면 카드로 한다
   const cannot =
     state?.screen === "primary" &&
+    !hasProviderPick(state) &&
     fields.length === 0 &&
     options.length === 0 &&
     codeRequests.length === 0 &&
@@ -93,6 +97,11 @@ export function LoginForm({
     >
       <FormNotice text={text} />
       {state?.step === "JUDGING" ? <JudgingLine /> : null}
+      <ProviderPick
+        state={state}
+        busy={sending}
+        onPress={login.pressApproval}
+      />
       {remembered ? (
         <RememberedMethod
           option={remembered}
@@ -104,20 +113,7 @@ export function LoginForm({
           }
         />
       ) : null}
-      {provider ? (
-        <div className="flex items-center gap-2.5">
-          <ServiceIcon
-            mark={serviceMark(provider.site, provider.name)}
-            className="size-7"
-          />
-          <p
-            data-testid="login-card-provider"
-            className="text-base font-semibold"
-          >
-            {provider.name} 계정으로 로그인
-          </p>
-        </div>
-      ) : null}
+      {provider ? <ProviderHead provider={provider} /> : null}
       {fields.map((field) => (
         <div key={field} className="space-y-1.5">
           <StepHead login={login} field={field} />
@@ -201,6 +197,21 @@ export function LoginForm({
         onStop={onStop}
       />
     </form>
+  );
+}
+
+/** 고른 간편 로그인의 계정 로그인 칸 위 줄이다. 제공자 아이콘과 「<제공자> 계정으로 로그인」 을 보인다. */
+function ProviderHead({ provider }: { provider: LoginProvider }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <ServiceIcon
+        mark={serviceMark(provider.site, provider.name)}
+        className="size-7"
+      />
+      <p data-testid="login-card-provider" className="text-base font-semibold">
+        {provider.name} 계정으로 로그인
+      </p>
+    </div>
   );
 }
 

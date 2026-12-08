@@ -12,7 +12,7 @@ import {
  * 로그인 카드의 칸 API(`/api/chat/conversations/:id/handoffs/:handoffId/login`)가 돌려주는 상태다.
  * 계약은 `docs/features/browser/in-chat-login/design.md` 의 「PR1 카드 API」 가 갖는다. 값과 화면 글은 없다.
  */
-/** 카드 단계다. 동의(`CONSENT`)와 계정 고르기(`ACCOUNT`)는 카드 화면을 따로 그리기 전까지 서버의 `screen: primary` 로 큰 화면 단추다. */
+/** 카드 단계다. 동의(`CONSENT`)와 계정 고르기(`ACCOUNT`)는 허용 단추나 계정 항목이 있으면 서버의 `screen` 과 상관없이 카드로 그린다. */
 export type LoginStep = (typeof STEPS)[number];
 
 export type LoginField =
@@ -95,7 +95,7 @@ export type LoginCardState = {
   question: string | null;
   /** 그림 글자 화면의 그림이다. 없으면 `null` 이다. */
   captcha: LoginCaptcha | null;
-  /** 동의 안내와 계정 고르기 항목이다. 카드 화면은 따로 그리고, 지금은 응답 검사만 한다. */
+  /** 동의 안내와 계정 고르기 항목이다. 사람이 누르면 그 번호로 `action` 을 부른다. */
   consent: LoginConsent | null;
   accounts: LoginAccount[];
 };
@@ -319,6 +319,8 @@ export function loginCardText(state: LoginCardState): string | null {
   if (state.step === "QUESTION") return "화면의 질문에 답해 주세요.";
   if (state.step === "CAPTCHA") return "그림의 글자를 넣어 주세요.";
   if (state.step === "JUDGING") return "로그인 화면을 읽고 있어요.";
+  if (state.step === "CONSENT") return "알려 줄 정보를 확인해 주세요.";
+  if (state.step === "ACCOUNT") return "로그인할 계정을 골라 주세요.";
   if (state.step === "NOT_LOGIN")
     return "로그인 화면을 찾지 못했어요. 화면에서 직접 로그인하거나, 이미 마쳤으면 「로그인을 마쳤어요」를 눌러 주세요.";
   if (state.step === "SETTLED")
