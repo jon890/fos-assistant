@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 import { readJsonBody } from "@/lib/json-body";
 
@@ -21,10 +21,11 @@ export async function POST(request: Request) {
       "지울 파일을 확인해 주세요.",
       400,
     );
-  const result = await callControlPlane("/api/v1/artifact-vault/bulk-delete", {
-    method: "POST",
-    body: { ids },
-  });
+  const result = await callContract(
+    "post",
+    "/api/v1/artifact-vault/bulk-delete",
+    { body: { ids } },
+  );
   if (!result.ok)
     return errorResponse(result.code, result.message, result.status);
   return NextResponse.json(result.data);

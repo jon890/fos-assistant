@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-response";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { isActionId } from "@/lib/connector-action-route";
 import { isConversationId } from "@/lib/conversation-id";
 import { safeConnectionCard } from "@/lib/handoff-connection";
@@ -37,8 +37,10 @@ export async function GET(request: Request, { params }: Context) {
   if (!isConversationId(conversationId) || !isActionId(handoffId))
     return failure("VALIDATION_FAILED", 400);
   try {
-    const result = await callControlPlane<unknown>(
-      `/api/v1/chat/conversations/${conversationId}/handoffs/${handoffId}/connection`,
+    const result = await callContract(
+      "get",
+      "/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/connection",
+      { params: { conversationId, handoffId } },
     );
     if (!result.ok) return failure(result.code, result.status);
     const card = safeConnectionCard(result.data);

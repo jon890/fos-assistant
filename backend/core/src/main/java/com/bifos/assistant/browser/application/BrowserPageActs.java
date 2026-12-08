@@ -219,6 +219,9 @@ public class BrowserPageActs {
         Runnable takeOver, BooleanSupplier takenOver) {
         long context = BrowserTabControl.isolatedContext(connection);
         PageRead read = BrowserTabControl.readOn(connection, context, page.url(), guard.readable());
+        if (read.status() == PageReadStatus.PAGE_UNREACHABLE) {
+            return PageClick.Status.PAGE_UNREACHABLE;
+        }
         if (read.status() != PageReadStatus.OK) {
             return PageClick.Status.PAGE_CHANGED;
         }

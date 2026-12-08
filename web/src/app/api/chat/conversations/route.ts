@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 import { errorResponse } from "@/lib/api-response";
 
@@ -9,13 +9,9 @@ export async function POST(request: Request) {
   if (!parsed.ok) return parsed.response;
   const body = parsed.body as { agentCode?: string };
 
-  const result = await callControlPlane<{ conversationId: string }>(
-    "/api/v1/chat/conversations",
-    {
-      method: "POST",
-      body: { agentCode: body.agentCode ?? null },
-    },
-  );
+  const result = await callContract("post", "/api/v1/chat/conversations", {
+    body: { agentCode: body.agentCode ?? null },
+  });
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);
   }

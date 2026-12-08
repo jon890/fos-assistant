@@ -8,17 +8,19 @@ import type {
   ConnectorOAuth,
 } from "./connection-oauth.ts";
 
-export type ConnectionStatus = "DISCONNECTED" | "PENDING" | "READY";
+type S = components["schemas"];
+
+export type ConnectionStatus = S["ConnectionStatus"];
 
 /**
  * 에이전트에 붙인 연결의 상태다. 붙인 직후는 반영이 확인될 때까지 `PENDING` 이다.
  * 반영은 Control Plane 이 스스로 확인한다. 관리자 「다시 확인」 은 자동 반영이 실패했을 때만 쓴다.
  */
-export type BindingStatus = "PENDING" | "READY";
+export type BindingStatus = S["BoundAgentView"]["status"];
 
 /** 연결 뒤 전문 에이전트를 저절로 붙인 결과다. 등록과 「연결 다시 확인」 응답에만 있다. */
 export type AutoSpecialist = {
-  status: "ATTACHED" | "SKIPPED" | "FAILED";
+  status: S["AutoSpecialistView"]["status"];
   agentCode: string | null;
   agentName: string | null;
   reason: string | null;
@@ -50,9 +52,8 @@ export type ConnectorField = {
   autoSelectSingle: boolean;
 };
 
-export type ToolRisk =
-  "READ" | "SENSITIVE" | "WRITE" | "DESTRUCTIVE" | "FINANCIAL" | "PURCHASE";
-export type ToolApproval = "NONE" | "REQUIRED" | "ALWAYS";
+export type ToolRisk = S["ConnectorToolView"]["risk"];
+export type ToolApproval = S["ConnectorToolView"]["approval"];
 
 /**
  * 플러그인이 선언한 도구 한 개다. 화면은 `name` 을 보이지 않고 `title` 과 `summary` 만 보인다.

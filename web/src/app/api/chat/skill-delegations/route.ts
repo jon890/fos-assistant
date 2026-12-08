@@ -1,14 +1,8 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 import { isConversationId } from "@/lib/conversation-id";
 import { errorResponse } from "@/lib/api-response";
-
-type SkillDelegationResponse = {
-  conversationId: string;
-  /** 줄을 서 아직 시작하지 않았으면 null 이다. */
-  executionId: number | null;
-};
 
 /** `/` 목록에서 고른 전문 에이전트의 스킬을 맡긴다(docs/features/chat/assistant-hub/spec.md 의 REQ10). 결과는 대화에 따로 온다. */
 export async function POST(request: Request) {
@@ -29,17 +23,13 @@ export async function POST(request: Request) {
       400,
     );
   }
-  const result = await callControlPlane<SkillDelegationResponse>(
-    "/api/v1/chat/skill-delegations",
-    {
-      method: "POST",
-      body: {
-        conversationId: body.conversationId ?? null,
-        agentCode: body.agentCode,
-        text: body.text,
-      },
+  const result = await callContract("post", "/api/v1/chat/skill-delegations", {
+    body: {
+      conversationId: body.conversationId ?? null,
+      agentCode: body.agentCode,
+      text: body.text,
     },
-  );
+  });
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);
   }

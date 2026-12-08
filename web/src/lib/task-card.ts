@@ -2,6 +2,8 @@
  * 대화의 맡긴 일 카드 값이다. 상태 모델은 `docs/features/chat/mobile-default-chat/design.md` 의 「맡긴 일 카드의 상태 모델」 이 갖는다.
  * Node 테스트가 읽는 런타임 모듈이라 상대 import 를 쓴다(rule-59).
  */
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered } from "@/lib/contract-fields";
 import type { AgentLabel } from "./delegation.ts";
 import { keepValidRows } from "../../packages/shared/src/lib/control-plane-log.ts";
 import { safeElsewhere, type ElsewhereWaiting } from "./elsewhere-waiting.ts";
@@ -386,3 +388,13 @@ export function safeTaskCard(value: unknown): TaskCard | null {
         : [taskId],
   };
 }
+
+type S = components["schemas"];
+
+/** 위 화면 타입이 계약의 맡긴 일 카드 칸을 모두 받는지 타입 검사가 본다 */
+export const TASK_CARD_CONTRACT_FIELDS: [
+  ContractFieldsCovered<S["TaskCardView"], TaskCard>,
+  ContractFieldsCovered<S["TaskCardsView"], TaskCards>,
+  ContractFieldsCovered<S["TaskStopView"], TaskStop>,
+  ContractFieldsCovered<NonNullable<S["DeliveryRef"]>, DeliveryRef>,
+] = [{}, {}, {}, {}];

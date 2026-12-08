@@ -16,6 +16,7 @@ import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -134,6 +135,19 @@ class QualityModelCallsApiTest {
 
 
     @Test
+    @DisplayName("JSON 으로 읽을 수 없는 본문은 오류 본문이 있는 400 이고 계약과 맞는다")
+    void rejectsUnreadableBodyWithErrorResponse() throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + ModelCallNotice.PATH))
+            .header("Authorization", "Bearer " + token).header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString("{")).build();
+        HttpResponse<String> response = InternalResponseContract.check(client.send(request, HttpResponse.BodyHandlers.ofString()));
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(json.readTree(response.body()).path("code").asString()).isNotBlank();
+    }
+
+
+    @Test
     @DisplayName("모델 실행이 없는 확인은 0회로 집계를 마친다")
     void countsZeroWhenNoModelRuns() {
         QualityRun finished = evalRuns.finish(run.id(), List.of(), false, true);
@@ -170,6 +184,6 @@ class QualityModelCallsApiTest {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + ModelCallNotice.PATH))
             .header("Authorization", "Bearer " + bearer).header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
-        return client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+        return InternalResponseContract.check(client.send(request, HttpResponse.BodyHandlers.ofString())).statusCode();
     }
 }

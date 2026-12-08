@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -1037,7 +1038,7 @@ class ArtifactTest {
         for (int i = 0; i < headers.length; i += 2) {
             request.header(headers[i], headers[i + 1]);
         }
-        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        return ChatResponseContract.check(client.send(request.build(), HttpResponse.BodyHandlers.ofString()));
     }
 
 
@@ -1046,7 +1047,7 @@ class ArtifactTest {
             .header("Authorization", "Bearer " + jwt(dad))
             .GET()
             .build();
-        return client.send(request, HttpResponse.BodyHandlers.ofString());
+        return ChatResponseContract.check(client.send(request, HttpResponse.BodyHandlers.ofString()));
     }
 
 
@@ -1056,7 +1057,7 @@ class ArtifactTest {
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(body))
             .build();
-        return client.send(request, HttpResponse.BodyHandlers.ofString());
+        return ChatResponseContract.check(client.send(request, HttpResponse.BodyHandlers.ofString()));
     }
 
 

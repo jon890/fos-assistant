@@ -48,26 +48,10 @@ export function tierModelLine(
  * `available` 이 거짓이면 대화가 고른 범주를 토큰이 없어 쓸 수 없다. 고른 상태로만 보이고 다시 고를 수 없다.
  * `defaultTier` 는 단계가 빈 대화가 이 범주에서 도는 단계다.
  */
-export type ModelCategory = {
-  id: string | null;
-  name: string | null;
-  nameSource: string | null;
-  kind: "SHARED" | "PERSONAL";
-  available: boolean;
-  defaultTier: ModelTierCode | null;
-  tiers: ModelTier[];
-};
+export type ModelCategory = components["schemas"]["Category"];
 
-export type ModelTiers = {
-  tiers: ModelTier[];
-  userDefaultTier: ModelTierCode | null;
-  groupDefaultTier: ModelTierCode | null;
-  admin: boolean;
-  /** 그 대화에서 고를 수 있는 범주. 공용 범주가 맨 앞이다. 옛 응답에는 없어 빈 목록으로 읽는다 */
-  categories: ModelCategory[];
-  /** 그 대화가 지금 도는 범주. null 이면 공용 범주다 */
-  selectedCategory: string | null;
-};
+/** 고를 수 있는 단계와 범주다. 범주는 공용 범주가 맨 앞이고, `selectedCategory` 가 null 이면 공용 범주에서 돈다 */
+export type ModelTiers = components["schemas"]["ModelTierOptions"];
 
 type RequestResult<T> = { ok: true; data: T } | { ok: false; message: string };
 

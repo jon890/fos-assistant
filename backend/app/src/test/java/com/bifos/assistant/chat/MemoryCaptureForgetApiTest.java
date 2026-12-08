@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -123,7 +124,7 @@ class MemoryCaptureForgetApiTest {
     void setUp() {
         clean();
         ((StubHermesRunsClient)hermes).reset();
-        mvc = MockMvcBuilders.standaloneSetup(captureController, adminController).setControllerAdvice(new GlobalExceptionHandler()).build();
+        mvc = MockMvcBuilders.standaloneSetup(captureController, adminController).setControllerAdvice(new GlobalExceptionHandler()).alwaysExpect(ChatResponseContract.matches()).build();
         String code = "forget-api-" + UUID.randomUUID().toString().substring(0, 8);
         AppUser dadRow = users.save(AppUser.of(code + "-dad@example.com", "아빠", GROUP, UserRole.MEMBER));
         AppUser adminRow = users.save(AppUser.of(code + "-admin@example.com", "관리자", GROUP, UserRole.ADMIN));

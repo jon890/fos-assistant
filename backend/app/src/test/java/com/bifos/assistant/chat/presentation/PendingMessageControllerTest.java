@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.presentation;
 
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import java.time.Instant;
 import com.bifos.assistant.testsupport.MidTurnTestUsersList;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
@@ -105,6 +106,7 @@ class PendingMessageControllerTest {
         PendingQueueFixtures.clearAll(jdbc);
         mvc = MockMvcBuilders.standaloneSetup(new PendingMessageController(pending, currentUser, access, conversationEntry))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(ChatResponseContract.matches())
             .build();
         dad = signedIn("pending-dad-" + UUID.randomUUID());
         conversation = chat.openRoom(dad);

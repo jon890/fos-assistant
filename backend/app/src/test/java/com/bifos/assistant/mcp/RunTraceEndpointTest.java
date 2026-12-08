@@ -13,6 +13,7 @@ import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.usage.execution.application.ExecutionEventRecorder;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
@@ -334,7 +335,7 @@ class RunTraceEndpointTest {
         if (bearer != null) {
             request.header("Authorization", "Bearer " + bearer);
         }
-        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        return InternalResponseContract.check(client.send(request.build(), HttpResponse.BodyHandlers.ofString()));
     }
 
 

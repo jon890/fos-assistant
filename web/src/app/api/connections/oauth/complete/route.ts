@@ -1,3 +1,4 @@
+import { callContract } from "@/lib/control-plane";
 import {
   connectionResponse,
   invalidConnectionRequest,
@@ -24,8 +25,10 @@ export async function POST(request: Request) {
   }
   return connectionResponse(
     await oauthCall(
-      "/api/v1/connections/oauth/complete",
-      query,
+      () =>
+        callContract("post", "/api/v1/connections/oauth/complete", {
+          body: query,
+        }),
       safeCompletion,
     ),
   );

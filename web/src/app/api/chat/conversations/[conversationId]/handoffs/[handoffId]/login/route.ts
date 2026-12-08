@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane, forwardControlPlane } from "@/lib/control-plane";
+import { callContract, forwardControlPlane } from "@/lib/control-plane";
 import { isActionId } from "@/lib/connector-action-route";
 import { isConversationId } from "@/lib/conversation-id";
 import { LOGIN_BODY_LIMIT, safeLoginCardState } from "@/lib/handoff-login";
@@ -28,8 +28,10 @@ export async function GET(request: Request, { params }: Context) {
   if (!isConversationId(conversationId) || !isActionId(handoffId))
     return invalid();
   try {
-    const result = await callControlPlane<unknown>(
-      loginPath(conversationId, handoffId),
+    const result = await callContract(
+      "get",
+      "/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login",
+      { params: { conversationId, handoffId } },
     );
     if (!result.ok) return loginFailure(result.code, result.status);
     const state = safeLoginCardState(result.data);

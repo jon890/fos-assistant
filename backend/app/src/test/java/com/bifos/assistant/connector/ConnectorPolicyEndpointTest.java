@@ -29,6 +29,7 @@ import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
+import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -1162,7 +1163,7 @@ class ConnectorPolicyEndpointTest {
         if (bearer != null) {
             builder.header("Authorization", "Bearer " + bearer);
         }
-        return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        return InternalResponseContract.check(client.send(builder.build(), HttpResponse.BodyHandlers.ofString()));
     }
 
 

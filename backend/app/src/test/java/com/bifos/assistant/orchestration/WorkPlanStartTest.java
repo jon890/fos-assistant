@@ -32,6 +32,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.nio.charset.StandardCharsets;
@@ -96,7 +97,7 @@ class WorkPlanStartTest extends SubtaskTestSupport {
     void openApi() {
         when(current.require()).thenReturn(dad);
         mvc = MockMvcBuilders.standaloneSetup(new StartWorkPlanController(access, current, cards))
-            .setControllerAdvice(new GlobalExceptionHandler()).build();
+            .setControllerAdvice(new GlobalExceptionHandler()).alwaysExpect(ChatResponseContract.matches()).build();
     }
 
 
@@ -234,7 +235,7 @@ class WorkPlanStartTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("계획 시작 안내는 판매처가 정해지지 않았으면 판매처를 찾는 단계부터 실행하게 한다")
+    @DisplayName("계획 시작 안내는 판매처가 정해지지 않았으면 판매처를 찾는 단계부터 실행하게 하고, 사이트가 정해졌는데 화면이 열리지 않을 때만 시작하지 않고 까닭을 알리게 한다")
     void startsPlanThatDiscoversTheSite() throws Exception {
         AgentExecution origin = originTurn();
         String work = "예산에 맞는 두유 판매처를 찾고 후보를 비교한다";
@@ -242,7 +243,9 @@ class WorkPlanStartTest extends SubtaskTestSupport {
         stub().willAnswer(command -> {
             if (command.input().contains("work_id=" + id)) {
                 if (command.input().contains("사이트가 아직 정해지지 않았으면")
-                    && command.input().contains("로그인 확인 없이 그 work_id 로 agent_plan_start")) {
+                    && command.input().contains("로그인 확인 없이 그 work_id 로 agent_plan_start")
+                    && command.input().contains("사이트가 정해져 있는데 그 화면이 열리지 않거나(접속하지 못한 주소, 오류 화면) 로그인 상태를 확인하지 못하면")
+                    && command.input().contains("사이트를 되묻거나 짐작해 열지 말고 로그인 확인 없이")) {
                     starts.afterLogin(dad, origin.conversationId(), id);
                     return result(command.sessionId(), "completed", "판매처를 찾는 일부터 시작했어요.");
                 }
@@ -335,9 +338,11 @@ class WorkPlanStartTest extends SubtaskTestSupport {
         assertThat(stub().received().stream().filter(run -> instructionOf(run.input()).contains(work)))
             .singleElement().satisfies(run -> assertThat(run.input()).contains("사용자가 보낸 글의 원문 파일"));
         assertThat(row(id, 0).originExecutionId()).isEqualTo(origin.id());
-        assertThat(jdbc.queryForList("SELECT message_id FROM chat_attachment WHERE original_name = ?", Long.class, "보낸 글.txt"))
-            .containsExactly(messages.findByConversationIdOrderByIdAsc(origin.conversationId()).stream()
-                .filter(msg -> msg.role() == MessageRole.USER).findFirst().orElseThrow().id());
+        // 다른 테스트도 같은 이름의 원문 파일을 남기므로 이 대화의 메시지에 붙은 것만 본다
+        assertThat(jdbc.queryForList("SELECT a.message_id FROM chat_attachment a JOIN chat_message m ON m.id = a.message_id"
+            + " WHERE a.original_name = ? AND m.conversation_id = ?", Long.class, "보낸 글.txt", origin.conversationId()))
+                .containsExactly(messages.findByConversationIdOrderByIdAsc(origin.conversationId()).stream()
+                    .filter(msg -> msg.role() == MessageRole.USER).findFirst().orElseThrow().id());
     }
 
 

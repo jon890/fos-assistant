@@ -136,3 +136,13 @@ test("연결 응답의 저절로 붙이기 결과는 정한 모양만 옮기고,
     null,
   );
 });
+
+test("연결 부가 칸 파서는 상한에 걸린 정기 작업 줄을 옮기고, 칸이 없으면 빈 목록이다", () => {
+  assert.deepEqual(
+    safeConnectionExtras({
+      scheduledTasks: [{ key: "month-end-review", title: "말일 지출 리뷰", state: "LIMIT_REACHED" }],
+    }).scheduledTasks,
+    [{ key: "month-end-review", title: "말일 지출 리뷰", state: "LIMIT_REACHED" }],
+  );
+  assert.deepEqual(safeConnectionExtras({}).scheduledTasks, []);
+});

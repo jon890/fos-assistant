@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-response";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { isConversationId } from "@/lib/conversation-id";
 
 type Context = { params: Promise<{ conversationId: string }> };
@@ -10,8 +10,10 @@ export async function GET(_: Request, { params }: Context) {
   const { conversationId } = await params;
   if (!isConversationId(conversationId))
     return errorResponse("VALIDATION_FAILED", "", 400);
-  const result = await callControlPlane(
-    `/api/v1/chat/conversations/${conversationId}/follow-ups`,
+  const result = await callContract(
+    "get",
+    "/api/v1/chat/conversations/{conversationId}/follow-ups",
+    { params: { conversationId } },
   );
   return result.ok
     ? NextResponse.json(result.data)

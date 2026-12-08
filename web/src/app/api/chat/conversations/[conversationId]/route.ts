@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { isConversationId } from "@/lib/conversation-id";
 import { errorResponse } from "@/lib/api-response";
 
@@ -18,7 +18,25 @@ function invalid() {
   );
 }
 
-function response(result: Awaited<ReturnType<typeof callControlPlane>>) {
+function response(
+  result:
+    | Awaited<
+        ReturnType<
+          typeof callContract<
+            "/api/v1/chat/conversations/{conversationId}",
+            "get"
+          >
+        >
+      >
+    | Awaited<
+        ReturnType<
+          typeof callContract<
+            "/api/v1/chat/conversations/{conversationId}",
+            "delete"
+          >
+        >
+      >,
+) {
   if (!result.ok)
     return errorResponse(result.code, result.message, result.status);
   return result.data === null
@@ -30,7 +48,15 @@ export async function GET(_request: Request, context: RouteContext) {
   const id = await idOf(context);
   return id === null
     ? invalid()
-    : response(await callControlPlane(`/api/v1/chat/conversations/${id}`));
+    : response(
+        await callContract(
+          "get",
+          "/api/v1/chat/conversations/{conversationId}",
+          {
+            params: { conversationId: id },
+          },
+        ),
+      );
 }
 
 export async function DELETE(_request: Request, context: RouteContext) {
@@ -38,8 +64,10 @@ export async function DELETE(_request: Request, context: RouteContext) {
   return id === null
     ? invalid()
     : response(
-        await callControlPlane(`/api/v1/chat/conversations/${id}`, {
-          method: "DELETE",
-        }),
+        await callContract(
+          "delete",
+          "/api/v1/chat/conversations/{conversationId}",
+          { params: { conversationId: id } },
+        ),
       );
 }

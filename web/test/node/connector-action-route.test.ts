@@ -8,6 +8,7 @@ import * as action from "../../src/lib/connector-action.ts";
 import * as connection from "../../packages/shared/src/lib/connection.ts";
 import * as connectionOAuth from "../../packages/shared/src/lib/connection-oauth.ts";
 import * as connectionStart from "../../src/lib/connection-start.ts";
+import { contractCalls } from "./contract-call.ts";
 
 const ID = "0f0e0d0c-0b0a-4908-8706-050403020100";
 const catalogs = JSON.parse(
@@ -56,10 +57,10 @@ async function callRoute(
   const calls: { path: string; init: unknown }[] = [];
   const dependencies: Record<string, unknown> = {
     "@/lib/control-plane": {
-      callControlPlane: async (path: string, init: unknown) => {
-        calls.push({ path, init });
-        return { ok: true, status: 200, data: value };
-      },
+      ...contractCalls(async (path: string, init: unknown) => {
+          calls.push({ path, init });
+          return { ok: true, status: 200, data: value };
+        }),
     },
     "@/lib/connector-action": action,
     "@/lib/connection": connection,

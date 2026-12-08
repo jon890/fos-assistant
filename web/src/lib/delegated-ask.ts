@@ -6,6 +6,8 @@
  * 그릴 수 있는 모양인지만 다시 확인하고, 틀린 카드는 버린다. 질문 글은 맡은 에이전트가 쓴 글이라 화면은 평문으로만 그린다.
  * Node 테스트가 읽는 런타임 모듈이라 상대 import 를 쓴다(rule-59).
  */
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered } from "@/lib/contract-fields";
 import type { AgentLabel } from "./delegation.ts";
 import { keepValidRows } from "../../packages/shared/src/lib/control-plane-log.ts";
 import {
@@ -231,3 +233,10 @@ function record(value: unknown): Record<string, unknown> | null {
 function isId(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) > 0;
 }
+
+type S = components["schemas"];
+
+/** 위 화면 타입이 계약의 일 카드 질문 칸을 모두 받는지 타입 검사가 본다 */
+export const DELEGATED_ASK_CONTRACT_FIELDS: [
+  ContractFieldsCovered<S["WorkAskView"], DelegatedAsk>,
+] = [{}];

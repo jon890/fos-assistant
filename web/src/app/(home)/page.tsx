@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { ChatPanel } from "@/components/chat-panel";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { roomEntryQuery } from "@/lib/notification";
 
 type PageProps = {
@@ -20,10 +20,7 @@ export default async function HomePage({ searchParams }: PageProps) {
   if (!session?.user?.email) {
     redirect("/signin");
   }
-  const result = await callControlPlane<{ id: string }>(
-    "/api/v1/chat/conversations/room",
-    { method: "POST" },
-  );
+  const result = await callContract("post", "/api/v1/chat/conversations/room");
   if (!result.ok) {
     if (result.code === "AGENT_NOT_FOUND")
       return <ChatPanel initialConversationId={null} />;

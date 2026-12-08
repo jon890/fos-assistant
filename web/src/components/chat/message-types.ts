@@ -1,3 +1,5 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered, SameValues } from "@/lib/contract-fields";
 import type { AgentLabel, DelegationLine } from "@/lib/delegation";
 import type { MentionDelegation } from "@/lib/mention";
 import type { AutoVaultState } from "@/lib/artifact-vault-api";
@@ -11,16 +13,8 @@ import type { AnswerReveal } from "./answer-reveal";
 import type { ReplyView } from "@/lib/reply";
 import type { NotificationView } from "@/lib/notification";
 
-/** 대화에 붙은 사진 한 장이나 문서 하나다. `ChatDtos.AttachmentView` 를 그대로 받는다 */
-export type MessageAttachment = {
-  id: number;
-  originalName: string;
-  /** 저장한 형식. `image/` 로 시작하면 사진, 아니면 문서다. 옛 응답에는 없고 그때는 사진이다 */
-  contentType?: string;
-  byteSize: number;
-  visible: boolean;
-  expiresAt: string;
-};
+/** 대화에 붙은 사진 한 장이나 문서 하나다. `contentType` 이 `image/` 로 시작하면 사진, 아니면 문서다 */
+export type MessageAttachment = Schemas["AttachmentView"];
 
 /** 답의 turn 이 결과물 폴더에 만든 HTML 하나나 비서가 만든 그림 하나다. `ChatDtos.ArtifactView` 를 그대로 받는다 */
 export type MessageArtifact = {
@@ -56,14 +50,7 @@ export type MessageDelivery = {
   status: "DELIVERING" | "DELIVERED" | "FAILED" | "STOPPED";
 };
 
-export type SourceReadSummary = {
-  completedCount: number;
-  urls: string[];
-  /** 결과에서 주소를 확인하지 못한 성공 호출의 요청 주소다. 구 서버 응답에는 없다. */
-  requestedUrls?: string[];
-  unresolvedCount: number;
-  observationComplete: boolean;
-};
+export type SourceReadSummary = Schemas["SourceReadSummary"];
 
 export type Turn = {
   id: number | string;
@@ -112,3 +99,13 @@ export type Turn = {
   /** 대기 줄에서 합쳐 저장한 사용자 메시지면 글마다의 경계다. 보낸 대로 말풍선을 나눈다. 옛 서버 응답과 다른 줄에는 없다 */
   parts?: SentPart[] | null;
 };
+
+type Schemas = components["schemas"];
+
+/** 위 화면 타입이 계약의 메시지 한 줄과 그 안의 값의 칸을 모두 받는지, 결과 전달 상태가 계약 값과 같은지 타입 검사가 본다 */
+export const MESSAGE_CONTRACT_FIELDS: [
+  ContractFieldsCovered<Schemas["MessageView"], Turn>,
+  ContractFieldsCovered<Schemas["ArtifactView"], MessageArtifact>,
+  ContractFieldsCovered<Schemas["DeliveryView"], MessageDelivery>,
+  SameValues<Schemas["DeliveryStatus"], MessageDelivery["status"]>,
+] = [{}, {}, {}, true];

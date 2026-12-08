@@ -1,3 +1,5 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered } from "@/lib/contract-fields";
 import { ASK_CLOSE, ASK_OPEN } from "./ask.ts";
 import { readAttributes, unescape } from "./block-text.ts";
 import { RESULT_CLOSE, RESULT_OPEN } from "./result-block.ts";
@@ -201,3 +203,9 @@ export function versionOf(
   }
   return chain.length > 1 ? { slotId, index: chain.indexOf(messageId) } : null;
 }
+
+/** 위 화면 타입이 계약의 답장 상자 칸을 모두 받는지 타입 검사가 본다 */
+export const REPLY_CONTRACT_FIELDS: [
+  ContractFieldsCovered<components["schemas"]["ReplyView"], ReplyView>,
+  ContractFieldsCovered<components["schemas"]["ReplyImageView"], ReplyImage>,
+] = [{}, {}];

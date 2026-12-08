@@ -76,10 +76,7 @@ export function readFollowUps(): Promise<MemoryApiResult<FollowUpView[]>> {
 }
 
 /** 기본 대화가 보일 할 일 한 줄이다. `answerExecutionId` 가 있으면 그 답 아래에 카드로 보인다. */
-export type RoomFollowUp = {
-  followUp: FollowUpView;
-  answerExecutionId: number | null;
-};
+export type RoomFollowUp = components["schemas"]["RoomFollowUpView"];
 
 /** 기본 대화가 그릴 할 일과 제안을 읽는다. 기본 대화가 아니면 빈 목록이다. */
 export function readRoomFollowUps(

@@ -4,11 +4,10 @@ import { auth } from "@/auth";
 import { MemoryList } from "@/components/memory/memory-list";
 import { PageFrame } from "@/components/ui/page-frame";
 import { LoadFailure } from "@/components/ui/page-state";
-import { callContract, callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { warnControlPlane } from "@/lib/control-plane-log";
 import { readMe } from "@/lib/me";
 import { TaskKnowledgeList } from "@/components/memory/task-knowledge-list";
-import type { TaskKnowledgeGroup } from "@/lib/task-knowledge";
 import { PAGE_HEADS } from "@/lib/page-head";
 
 export default async function MemoryPage({
@@ -23,9 +22,7 @@ export default async function MemoryPage({
   if (!session?.user?.email) redirect("/signin");
   const { memory, knowledge } = await searchParams;
   if (typeof knowledge === "string") {
-    const tips = await callControlPlane<TaskKnowledgeGroup[]>(
-      "/api/v1/task-knowledge",
-    );
+    const tips = await callContract("get", "/api/v1/task-knowledge");
     return (
       <PageFrame {...PAGE_HEADS.memory}>
         <MemoryNavigation personal={false} />

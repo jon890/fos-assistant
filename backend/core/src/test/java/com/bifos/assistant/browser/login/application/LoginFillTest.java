@@ -460,7 +460,7 @@ class LoginFillTest {
         assertThat(typed).containsExactly(USER, SECRET);
         assertThat(cdp.sent("Runtime.evaluate")).filteredOn(sent -> String.valueOf(sent.params().get("expression")).contains("\"op\":\"focus\""))
             .allMatch(sent -> ((Number)sent.params().get("contextId")).intValue() == 20)
-            .anyMatch(sent -> String.valueOf(sent.params().get("expression")).contains("\"n\":1,"));
+            .anyMatch(sent -> LoginScriptCommand.of(sent.params().get("expression")).path("n").asInt(-1) == 1);
         assertThat(cdp.sent("Input.dispatchMouseEvent")).allMatch(sent -> ((Number)sent.params().get("x")).doubleValue() == 110
             && ((Number)sent.params().get("y")).doubleValue() == 220);
         // 다시 뜬 Control Plane 이 남은 로그인 탭을 찾도록 첫 글자를 넣기 전에 최상위 문서에 넣은 표시를 남긴다

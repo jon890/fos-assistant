@@ -1,31 +1,12 @@
-import type { CleanupReason } from "@fos/shared/lib/task-knowledge-cleanup.ts";
+import type { components } from "@/lib/contracts/generated/control-plane";
 import { memoryRequest } from "@/lib/memory-api";
-import type { ProvenanceMark } from "@/lib/memory-provenance";
 
-export type TaskKnowledgeItem = {
-  id: number;
-  title: string;
-  content: string;
-  revision: number;
-  lastUsedOn: string | null;
-  conversationId: string | null;
-  provenance: ProvenanceMark[];
-  archived: boolean;
-  cleanupReasons: CleanupReason[];
-};
+type S = components["schemas"];
 
-export type TaskKnowledgeGroup = {
-  site: string | null;
-  title: string;
-  items: TaskKnowledgeItem[];
-};
-
-export type TaskKnowledgeRevision = {
-  revision: number;
-  content: string;
-  changedAt: string;
-  changedBy?: string | null;
-};
+/** 개인 요령 하나다. 칸의 뜻은 계약의 `TaskKnowledgeItem` 이 갖는다 */
+export type TaskKnowledgeItem = S["TaskKnowledgeItem"];
+export type TaskKnowledgeGroup = S["TaskKnowledgeGroup"];
+export type TaskKnowledgeRevision = S["TaskKnowledgeRevision"];
 
 export function readTaskKnowledgeRevisions(id: number) {
   return memoryRequest<TaskKnowledgeRevision[]>(

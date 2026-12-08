@@ -567,6 +567,12 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TaskKnowledgeItem' }
+        '400':
+          description: 본문 형식이 잘못됐거나 비밀값이 들어 있다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
         '404':
           description: 요청자의 개인 요령이 아님
           content:
@@ -694,6 +700,7 @@ components:
           items: { $ref: '#/components/schemas/ProvenanceView' }
     TaskKnowledgeGroup:
       type: object
+      required: [site, title, items]
       properties:
         site: { type: string, nullable: true }
         title: { type: string }
@@ -724,12 +731,12 @@ components:
         content: { type: string, minLength: 1, maxLength: 2000 }
     TaskKnowledgeRevision:
       type: object
+      required: [revision, content, changedAt, changedBy]
       properties:
         revision: { type: integer }
         content: { type: string }
         changedAt: { type: string, format: date-time }
-        changedBy: { type: string, nullable: true, description: 공용 파일에서는 원문을 교체한 관리자이며 개인 요령에서는 null }
-        deployed: { type: boolean, description: 공용 파일 이력에만 온다. 배포가 원문을 바꾼 줄이면 참이고 changedBy 는 null 이다 }
+        changedBy: { type: string, nullable: true, description: 개인 요령은 본인만 고치므로 늘 null 이다 }
     UpdateDocumentRequest:
       type: object
       properties:

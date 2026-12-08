@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 
 export async function POST(
@@ -14,9 +14,11 @@ export async function POST(
       400,
     );
   }
-  const result = await callControlPlane(`/api/v1/chat/executions/${id}/stop`, {
-    method: "POST",
-  });
+  const result = await callContract(
+    "post",
+    "/api/v1/chat/executions/{executionId}/stop",
+    { params: { executionId: id } },
+  );
   return result.ok
     ? NextResponse.json(result.data, { status: 202 })
     : errorResponse(result.code, result.message, result.status);

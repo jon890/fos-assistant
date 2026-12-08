@@ -676,6 +676,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ListResponse'
+        '409':
+          description: 원고 revision 이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 revision 번호를 담는다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '410':
+          description: 원고가 만료됐다(CONTENT_DRAFT_GONE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '503':
+          description: 원고 본문을 읽을 수 없다(CONTENT_DRAFT_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -706,6 +724,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ContentDraftView'
+        '409':
+          description: 원고 revision 이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 revision 번호를 담는다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '410':
+          description: 원고가 만료됐다(CONTENT_DRAFT_GONE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '503':
+          description: 원고 본문을 읽을 수 없다(CONTENT_DRAFT_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -736,6 +772,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ContentDraftView'
+        '409':
+          description: 원고 revision 이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 revision 번호를 담는다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '410':
+          description: 원고가 만료됐다(CONTENT_DRAFT_GONE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '503':
+          description: 원고 본문을 읽을 수 없다(CONTENT_DRAFT_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -783,6 +837,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ContentDraftView'
+        '409':
+          description: 원고 revision 이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 revision 번호를 담는다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '410':
+          description: 원고가 만료됐다(CONTENT_DRAFT_GONE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '503':
+          description: 원고 본문을 읽을 수 없다(CONTENT_DRAFT_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -818,6 +890,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ContentDraftView'
+        '409':
+          description: 원고 revision 이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 revision 번호를 담는다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '410':
+          description: 원고가 만료됐다(CONTENT_DRAFT_GONE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
+        '503':
+          description: 원고 본문을 읽을 수 없다(CONTENT_DRAFT_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftError'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -853,6 +943,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ContentDraftSnapshotView'
+        '409':
+          description: 원고가 바뀌어 snapshot 이 낡았다(CONTENT_DRAFT_STALE). 오류 code 만 담는다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftSnapshotError'
+        '410':
+          description: 원고나 snapshot 이 만료됐다(CONTENT_DRAFT_GONE). 오류 code 만 담는다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftSnapshotError'
+        '503':
+          description: 원고 본문을 읽을 수 없다(CONTENT_DRAFT_UNAVAILABLE). 오류 code 만 담는다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftSnapshotError'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -888,6 +996,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ContentDraftJobView'
+        '503':
+          description: 원고 저장 worker 의 상태를 읽지 못했다(CONTENT_DRAFT_JOB_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
         4XX:
           description: 요청이 거절됐다
           content:
@@ -1651,6 +1765,12 @@ paths:
                 $ref: '#/components/schemas/MediaObservationResponse'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 관찰 본문을 암호화할 키를 쓸 수 없다(MEDIA_ENCRYPTION_UNAVAILABLE)
           content:
             application/json:
               schema:
@@ -2975,6 +3095,7 @@ components:
       - mode
     ConversationView:
       type: object
+      required: [id, title, agentCode, agentName, agentIcon, agentColor, updatedAt, modelSelectionMode, modelTier, purpose, taskId, taskTitle, writable]
       properties:
         id:
           type: string
@@ -2998,10 +3119,11 @@ components:
           format: date-time
         modelSelectionMode:
           type: string
+          nullable: true
           enum:
           - TIER
         modelTier:
-          $ref: common.yaml#/components/schemas/ModelTier
+          $ref: common.yaml#/components/schemas/NullableModelTier
         purpose:
           type: string
           enum:
@@ -3020,6 +3142,7 @@ components:
           type: boolean
     Claim:
       type: object
+      required: [kind, text, confidence, evidence]
       properties:
         kind:
           type: string
@@ -3033,16 +3156,21 @@ components:
             type: string
     Coverage:
       type: object
+      required: [mode, region, frame]
       properties:
         mode:
           type: string
         region:
-          $ref: '#/components/schemas/Region'
+          oneOf:
+          - $ref: '#/components/schemas/Region'
+          - {type: string, nullable: true, enum: [null]}
         frame:
           type: integer
+          nullable: true
           format: int32
     Evidence:
       type: object
+      required: [kind, reference]
       properties:
         kind:
           type: string
@@ -3054,6 +3182,7 @@ components:
           type: string
     MediaObservationInput:
       type: object
+      required: [status, summary, claims, uncertainties, coverage, evidence, errorCode]
       properties:
         status:
           type: string
@@ -3067,6 +3196,7 @@ components:
           - UNAVAILABLE
         summary:
           type: string
+          nullable: true
         claims:
           type: array
           items:
@@ -3076,13 +3206,19 @@ components:
           items:
             type: string
         coverage:
-          $ref: '#/components/schemas/Coverage'
+          oneOf:
+          - $ref: '#/components/schemas/Coverage'
+          - {type: string, nullable: true, enum: [null]}
         evidence:
-          $ref: '#/components/schemas/Evidence'
+          oneOf:
+          - $ref: '#/components/schemas/Evidence'
+          - {type: string, nullable: true, enum: [null]}
         errorCode:
           type: string
+          nullable: true
     MediaObservationResponse:
       type: object
+      required: [assetId, ordinal, sourceFingerprint, revision, status, observation, provenance, expiresAt, errorCode, sourceAssurance]
       properties:
         assetId:
           type: string
@@ -3091,8 +3227,10 @@ components:
           format: int32
         sourceFingerprint:
           type: string
+          nullable: true
         revision:
           type: integer
+          nullable: true
           format: int64
         status:
           type: string
@@ -3105,18 +3243,26 @@ components:
           - NEEDS_REVIEW
           - UNAVAILABLE
         observation:
-          $ref: '#/components/schemas/MediaObservationInput'
+          oneOf:
+          - $ref: '#/components/schemas/MediaObservationInput'
+          - {type: string, nullable: true, enum: [null]}
         provenance:
-          $ref: '#/components/schemas/ObservationProvenance'
+          oneOf:
+          - $ref: '#/components/schemas/ObservationProvenance'
+          - {type: string, nullable: true, enum: [null]}
         expiresAt:
           type: string
+          nullable: true
           format: date-time
         errorCode:
           type: string
+          nullable: true
         sourceAssurance:
           type: string
+          nullable: true
     ObservationProvenance:
       type: object
+      required: [kind, executionId, provider, providerVersion, model, modelVersion, schemaVersion, promptVersion, observedAt]
       properties:
         kind:
           type: string
@@ -3151,6 +3297,7 @@ components:
           format: date-time
     Region:
       type: object
+      required: [x, y, width, height]
       properties:
         x:
           type: number
@@ -3166,6 +3313,7 @@ components:
           format: double
     CanonicalDraft:
       type: object
+      required: [schemaVersion, draftId, revision, conversationId, title, category, tags, blocks]
       properties:
         schemaVersion:
           type: integer
@@ -3194,6 +3342,7 @@ components:
             additionalProperties: true
     ContentDraftView:
       type: object
+      required: [draft, status, expiresAt]
       properties:
         draft:
           $ref: '#/components/schemas/CanonicalDraft'
@@ -3221,6 +3370,7 @@ components:
       - text
     SkillDelegationResponse:
       type: object
+      required: [conversationId, executionId]
       properties:
         conversationId:
           type: string
@@ -3316,6 +3466,7 @@ components:
       - text
     SendMessageResponse:
       type: object
+      required: [conversationId, executionId, assistantText]
       properties:
         conversationId:
           type: string
@@ -3327,6 +3478,7 @@ components:
           type: string
     StopResponse:
       type: object
+      required: [status]
       properties:
         status:
           type: string
@@ -3337,12 +3489,14 @@ components:
           type: string
     StartConversationResponse:
       type: object
+      required: [conversationId]
       properties:
         conversationId:
           type: string
           format: uuid
     DeliveryRef:
       type: object
+      required: [deliveryId, status]
       nullable: true
       description: 결과 전달이 없으면 null 이다
       properties:
@@ -3350,9 +3504,18 @@ components:
           type: integer
           format: int64
         status:
-          type: string
+          $ref: '#/components/schemas/DeliveryStatus'
+    DeliveryStatus:
+      type: string
+      description: 결과 전달 묶음의 상태다. DELIVERING 전달 중, DELIVERED 부모 turn 이 답을 남김, FAILED 부모 turn 실패, STOPPED 사용자가 부모 turn 을 중지
+      enum:
+      - DELIVERING
+      - DELIVERED
+      - FAILED
+      - STOPPED
     SubtaskLineView:
       type: object
+      required: [subtaskId, name, agent, state, progress, handoffIds, approvalIds, offerIds, asks, report, stepCount]
       properties:
         subtaskId:
           type: integer
@@ -3406,6 +3569,7 @@ components:
           description: 이 하위 작업의 모든 실행(손자 포함)이 마친 도구 호출 수
     TaskCardProgress:
       type: object
+      required: [text, toolName, connector]
       nullable: true
       description: 진행 글이 없으면 null 이다
       properties:
@@ -3419,6 +3583,7 @@ components:
           $ref: common.yaml#/components/schemas/ConnectorToolName
     TaskCardView:
       type: object
+      required: [taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId, resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan, conditions]
       description: 예약 작업과 아침 브리핑의 질문으로 생긴 일 카드는 workId만으로 식별한다. answerExecutionId와 anchorMessageId가 모두 비어 있으므로 대화 끝에 표시한다.
       properties:
         taskId:
@@ -3510,6 +3675,7 @@ components:
           description: 계획으로 시작한 일 카드의 "조건:" 줄. 계획 없이 만든 일이나 조건이 없는 일은 null 이다
     WorkPlanCard:
       type: object
+      required: [state, plannedAt, expiresAt, questions, known, steps]
       nullable: true
       description: 시작하지 않은 계획 카드(state 가 PLAN)의 계획이다. 그 밖의 카드는 null 이다. 단계마다 줄 하나이고 조건 질문은 줄이 아니다
       properties:
@@ -3548,6 +3714,7 @@ components:
       - UNSTARTED
     WorkPlanQuestion:
       type: object
+      required: [key, label, chips]
       properties:
         key:
           type: string
@@ -3560,6 +3727,7 @@ components:
             type: string
     WorkPlanStep:
       type: object
+      required: [subtaskId, name, summary]
       properties:
         subtaskId:
           type: integer
@@ -3572,6 +3740,7 @@ components:
           description: 무엇을 하는지 한 줄
     WorkAskView:
       type: object
+      required: [askId, agent, questions, state, closedReason, answers, askedAt]
       description: 일 카드와 하위 작업 줄 안의 질문 카드 하나다
       properties:
         askId:
@@ -3607,9 +3776,11 @@ components:
           format: date-time
     AskQuestion:
       type: object
+      required: [header, text, why, multiple, options, reason]
       properties:
         header:
           type: string
+          nullable: true
         text:
           type: string
         why:
@@ -3626,6 +3797,7 @@ components:
           description: 권장 선택지의 이유. 선택지가 있는 질문에만 있다
     AskOption:
       type: object
+      required: [label, emoji, description, recommended]
       properties:
         label:
           type: string
@@ -3651,6 +3823,7 @@ components:
               type: string
     AskAnswerResponse:
       type: object
+      required: [askId, state, answers]
       properties:
         askId:
           type: integer
@@ -3666,6 +3839,7 @@ components:
               type: string
     SubtaskReportView:
       type: object
+      required: [kind, basis, summary, fields, nextAction, view, steps]
       nullable: true
       description: '일 카드 줄에 보이는 맡은 에이전트의 마지막 보고다. 보고가 없으면 null 이다'
       properties:
@@ -3691,6 +3865,7 @@ components:
           description: 칸이 차례로 하는 단계면 참이다. 웹은 칸 목록 대신 단계 줄로 그린다
     SubtaskReportField:
       type: object
+      required: [name, before, after, state, waitLabel, sensitive, stage]
       description: 바꾼 칸 하나다. 가린 칸은 before, after 가 null 이고 sensitive 가 참이다
       properties:
         name:
@@ -3702,8 +3877,7 @@ components:
           type: string
           nullable: true
         state:
-          type: string
-          description: applied, waiting, not_yet 가운데 하나다
+          $ref: '#/components/schemas/SubtaskReportFieldState'
         waitLabel:
           type: string
           nullable: true
@@ -3713,8 +3887,16 @@ components:
           type: string
           nullable: true
           description: 단계 종류 코드(find, pick, options, seller, checkout, review, approve, result). 모르면 null 이다. 웹은 플러그인 카드를 놓을 단계를 고르는 데만 쓴다
+    SubtaskReportFieldState:
+      type: string
+      description: 바꾼 칸의 상태다. applied 반영함, waiting 기다림, not_yet 아직
+      enum:
+      - applied
+      - waiting
+      - not_yet
     SubtaskReportLink:
       type: object
+      required: [label, url]
       nullable: true
       description: 단추가 없으면 null 이다
       properties:
@@ -3724,6 +3906,7 @@ components:
           type: string
     SubtaskReportSiteLink:
       type: object
+      required: [site, url]
       nullable: true
       description: 단추가 없으면 null 이다
       properties:
@@ -3733,31 +3916,40 @@ components:
           type: string
     SubtaskResultView:
       type: object
+      required: [subtaskId, status, text]
       properties:
         subtaskId:
           type: integer
           format: int64
         status:
-          type: string
+          $ref: '#/components/schemas/SubtaskStatus'
         text:
           type: string
           nullable: true
           description: 결과 글. 결과가 없으면 null 이다
+    SubtaskStatus:
+      type: string
+      description: 하위 작업의 저장 상태다. 화면의 줄 상태는 카드 응답의 SubtaskLineView.state 가 준다
+      enum:
+      - WAITING
+      - RUNNING
+      - PAUSED
+      - BROWSER_WAIT
+      - SUCCEEDED
+      - FAILED
+      - SKIPPED
+      - STOPPED
+      - PLANNED
+      - UNSTARTED
     SubtaskStepView:
       type: object
+      required: [toolName, connector, purpose, detail, failed, blocked]
       properties:
         toolName:
           type: string
-        connector:
-          type: object
           nullable: true
-          description: 플러그인 도구가 아니면 null 이다
-          properties:
-            service:
-              type: string
-            title:
-              type: string
-              nullable: true
+        connector:
+          $ref: common.yaml#/components/schemas/ConnectorToolName
         purpose:
           type: string
           nullable: true
@@ -3770,6 +3962,7 @@ components:
           type: boolean
     SubtaskStepsView:
       type: object
+      required: [steps, truncated]
       properties:
         steps:
           type: array
@@ -3779,12 +3972,19 @@ components:
           type: boolean
     ConnectionStartView:
       type: object
+      required: [result]
       properties:
         result:
-          type: string
-          description: CONNECTED 면 연결을 저장했고 LOGIN 이면 카드를 로그인 카드로 바꿨다
+          $ref: '#/components/schemas/ConnectionStartResult'
+    ConnectionStartResult:
+      type: string
+      description: CONNECTED 면 연결을 저장했고 LOGIN 이면 카드를 로그인 카드로 바꿨다
+      enum:
+      - CONNECTED
+      - LOGIN
     TaskStopView:
       type: object
+      required: [result, card]
       properties:
         result:
           type: string
@@ -3793,7 +3993,9 @@ components:
           - ALREADY_ENDED
           - APPROVED_RUNNING
         card:
-          $ref: '#/components/schemas/TaskCardView'
+          oneOf:
+          - $ref: '#/components/schemas/TaskCardView'
+          - {type: string, nullable: true, enum: [null]}
     PendingMessageRequest:
       type: object
       properties:
@@ -3818,6 +4020,7 @@ components:
       - text
     Action:
       type: object
+      required: [id, label, resend, use]
       properties:
         id:
           type: string
@@ -3826,11 +4029,21 @@ components:
         resend:
           type: boolean
         use:
-          type: string
-          nullable: true
           description: 판단이 고른 단추의 쓰임. 없으면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/LoginButtonUse'
+          - {type: string, nullable: true, enum: [null]}
+    LoginButtonUse:
+      type: string
+      description: 판단이 고른 승인 단추의 쓰임이다. 웹이 쓰임마다 한국어 이름을 정한다
+      enum:
+      - RESEND
+      - OTHER_METHOD
+      - CODE_LOGIN
+      - CANCEL
     LoginApproval:
       type: object
+      required: [guide, remaining, expired, actions]
       nullable: true
       description: 휴대폰 앱 승인을 기다리는 카드에만 있고 그 밖은 null 이다
       properties:
@@ -3848,8 +4061,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Action'
+    LoginScreenWeight:
+      type: string
+      description: '"화면에서 직접 할게요" 단추의 무게다. primary 면 큰 기본 단추, secondary 면 맨 아래 작은 글 단추다'
+      enum:
+      - primary
+      - secondary
     LoginCardState:
       type: object
+      required: [site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts]
       properties:
         site:
           type: string
@@ -3864,6 +4084,8 @@ components:
           - WRONG
           - DONE
           - SETTLED
+          - QUESTION
+          - CAPTCHA
           - UNKNOWN
           - JUDGING
           - NOT_LOGIN
@@ -3883,26 +4105,39 @@ components:
           description: 로그인을 마친 카드는 null 이다
         approval:
           $ref: '#/components/schemas/LoginApproval'
-        options:
+        providers:
           type: array
+          description: 로그인 화면의 간편 로그인 단추다. 고를 때 그 번호를 보낸다
           items:
-            $ref: common.yaml#/components/schemas/LoginOption
+            $ref: '#/components/schemas/LoginChoice'
         provider:
           $ref: '#/components/schemas/Provider'
         method:
-          type: object
-          nullable: true
-          description: 간편 로그인으로 고른 방법이다. 일반 계정 로그인이면 null 이다
-          properties:
-            name:
-              type: string
-            label:
-              type: string
+          description: 그 사이트에 기억한 간편 로그인이다. 없으면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/LoginChoice'
+          - {type: string, nullable: true, enum: [null]}
         screen:
+          $ref: '#/components/schemas/LoginScreenWeight'
+        codeRequests:
+          type: array
+          description: 인증번호를 보내 달라는 화면의 단추다
+          items:
+            $ref: '#/components/schemas/LoginCodeRequest'
+        question:
           type: string
-          description: '"화면에서 직접 할게요" 단추의 무게다. primary 나 secondary 다'
+          nullable: true
+          description: 보안 질문 글이다. 보안 질문 단계가 아니면 null 이다
+        captcha:
+          description: 서버가 자른 그림 글자 보안문자다. 그림 글자 단계가 아니면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/LoginCaptcha'
+          - {type: string, nullable: true, enum: [null]}
         consent:
-          $ref: '#/components/schemas/LoginConsent'
+          description: 제공자의 정보 제공 동의 안내다. 동의(CONSENT) 화면과 동의 안내가 함께 있는 계정 고르기(ACCOUNT) 화면에만 있고 그 밖은 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/LoginConsent'
+          - {type: string, nullable: true, enum: [null]}
         accounts:
           type: array
           description: 계정 고르기(ACCOUNT) 화면의 계정 항목이다. 그 밖의 단계는 빈 배열이다
@@ -3910,8 +4145,7 @@ components:
             $ref: '#/components/schemas/LoginAccount'
     LoginConsent:
       type: object
-      nullable: true
-      description: 제공자의 정보 제공 동의 안내다. 동의(CONSENT) 화면과 동의 안내가 함께 있는 계정 고르기(ACCOUNT) 화면에만 있고 그 밖은 null 이다
+      required: [items, allow]
       properties:
         items:
           type: array
@@ -3924,9 +4158,7 @@ components:
           description: 허용 단추의 번호다. 사람이 "동의하고 계속" 을 누르면 이 번호로 login/action 을 부른다. 계정 고르기 화면은 항목을 누르는 것이 동의라 null 이다
     LoginAccount:
       type: object
-      required:
-      - id
-      - texts
+      required: [id, texts]
       properties:
         id:
           type: string
@@ -3936,8 +4168,40 @@ components:
           description: 항목 안의 글 덩어리다(이름, 이메일 등). 화면 차례이고 3개까지다
           items:
             type: string
+    LoginChoice:
+      type: object
+      required: [id, name, label]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        label:
+          type: string
+    LoginCodeRequest:
+      type: object
+      required: [id, label, resend]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        resend:
+          type: boolean
+    LoginCaptcha:
+      type: object
+      required: [image, refresh]
+      properties:
+        image:
+          type: string
+          description: PNG data URL 이다
+        refresh:
+          type: string
+          nullable: true
+          description: '"다른 그림" 단추의 번호다. 없으면 null 이다'
     Provider:
       type: object
+      required: [site, siteName, name]
       nullable: true
       description: 간편 로그인 제공자다. 일반 계정 로그인이면 null 이다
       properties:
@@ -3959,6 +4223,7 @@ components:
           - RETRY
     HandoffCloseView:
       type: object
+      required: [result, siteName]
       properties:
         result:
           type: string
@@ -3974,6 +4239,7 @@ components:
           nullable: true
     AttachmentView:
       type: object
+      required: [id, originalName, contentType, byteSize, visible, expiresAt]
       properties:
         id:
           type: integer
@@ -4049,6 +4315,7 @@ components:
           description: 남은 용량이 파일 하나 상한보다 작으면 참이다.
     VaultItemView:
       type: object
+      required: [id, path, byteSize, fileCount, vaultedAt, title, description, kind, conversationId, conversationTitle, fromWorkspace]
       properties:
         id:
           type: integer
@@ -4072,6 +4339,7 @@ components:
           nullable: true
         kind:
           type: string
+          nullable: true
         conversationId:
           type: string
           nullable: true
@@ -4100,6 +4368,7 @@ components:
       - path
     AutoVaultStatusView:
       type: object
+      required: [state, error]
       properties:
         state:
           type: string
@@ -4117,6 +4386,7 @@ components:
       - title
     UseCaseBoard:
       type: object
+      required: [available, connectable]
       properties:
         available:
           type: array
@@ -4128,6 +4398,7 @@ components:
             $ref: '#/components/schemas/UseCaseCard'
     UseCaseCard:
       type: object
+      required: [connectorId, connectorTitle, id, title, prompt, description, category, icon, steps]
       properties:
         connectorId:
           type: string
@@ -4157,6 +4428,7 @@ components:
             type: string
     ChatPlace:
       type: object
+      required: [conversationId, executionId, messageId, card]
       nullable: true
       description: 「대화에서 보기」 갈 곳이다. 갈 곳이 없으면(기본 대화 밖이거나 지운 대화) null 이다
       properties:
@@ -4176,6 +4448,7 @@ components:
           nullable: true
     FinishedDetail:
       type: object
+      required: [result, errorCode, dueAt, target, acknowledgeNotice, lines, members]
       properties:
         result:
           type: string
@@ -4203,6 +4476,7 @@ components:
             $ref: '#/components/schemas/FinishedMember'
     FinishedItem:
       type: object
+      required: [key, kind, state, finishedAt, day, title, agent, detail, chat, files]
       properties:
         key:
           type: string
@@ -4230,22 +4504,10 @@ components:
           type: string
           nullable: true
         agent:
-          type: object
-          nullable: true
-          description: 맡긴 일 카드가 없으면 null 이다. 모양은 AgentLabel 과 같다
-          properties:
-            code:
-              type: string
-              nullable: true
-            name:
-              type: string
-              nullable: true
-            icon:
-              type: string
-              nullable: true
-            color:
-              type: string
-              nullable: true
+          description: 맡긴 일이 아니면 null 이다
+          oneOf:
+          - $ref: common.yaml#/components/schemas/AgentLabel
+          - {type: string, nullable: true, enum: [null]}
         detail:
           $ref: '#/components/schemas/FinishedDetail'
         chat:
@@ -4257,6 +4519,7 @@ components:
             $ref: common.yaml#/components/schemas/MessageFile
     FinishedLine:
       type: object
+      required: [kind, title, target, state, finishedAt]
       properties:
         kind:
           type: string
@@ -4281,6 +4544,7 @@ components:
           format: date-time
     FinishedMember:
       type: object
+      required: [actionId, state, label]
       properties:
         actionId:
           type: string
@@ -4297,6 +4561,7 @@ components:
           nullable: true
     FinishedWorkView:
       type: object
+      required: [today, from, to, earlier, items]
       properties:
         today:
           type: string
@@ -4317,6 +4582,7 @@ components:
             $ref: '#/components/schemas/FinishedItem'
     SkillDelegationTargetResponse:
       type: object
+      required: [agentCode, agentName, skills, skillDescriptions]
       properties:
         agentCode:
           type: string
@@ -4332,6 +4598,7 @@ components:
             type: string
     Category:
       type: object
+      required: [id, name, nameSource, kind, available, defaultTier, tiers]
       properties:
         id:
           type: string
@@ -4357,15 +4624,16 @@ components:
             $ref: common.yaml#/components/schemas/Tier
     ModelTierOptions:
       type: object
+      required: [tiers, userDefaultTier, groupDefaultTier, admin, categories, selectedCategory]
       properties:
         tiers:
           type: array
           items:
             $ref: common.yaml#/components/schemas/Tier
         userDefaultTier:
-          $ref: common.yaml#/components/schemas/ModelTier
+          $ref: common.yaml#/components/schemas/NullableModelTier
         groupDefaultTier:
-          $ref: common.yaml#/components/schemas/ModelTier
+          $ref: common.yaml#/components/schemas/NullableModelTier
         admin:
           type: boolean
         categories:
@@ -4377,6 +4645,7 @@ components:
           nullable: true
     ElsewhereWaiting:
       type: object
+      required: [conversationId, title, approvals, handoffs]
       properties:
         conversationId:
           type: string
@@ -4391,6 +4660,7 @@ components:
           format: int32
     TaskCardsView:
       type: object
+      required: [cards, recheckAt, elsewhere, failedDeliveries]
       properties:
         cards:
           type: array
@@ -4410,6 +4680,7 @@ components:
             $ref: '#/components/schemas/DeliveryRef'
     RunningTurnView:
       type: object
+      required: [running, executionId, startedAt]
       properties:
         running:
           type: boolean
@@ -4423,6 +4694,7 @@ components:
           format: date-time
     ActivitySummary:
       type: object
+      required: [toolCount, subagentCount, durationMs, uses]
       properties:
         toolCount:
           type: integer
@@ -4432,6 +4704,7 @@ components:
           format: int32
         durationMs:
           type: integer
+          nullable: true
           format: int64
         uses:
           type: array
@@ -4439,6 +4712,7 @@ components:
             $ref: '#/components/schemas/ActivityUse'
     ActivityUse:
       type: object
+      required: [kind, toolName, connector, site]
       properties:
         kind:
           type: string
@@ -4452,6 +4726,7 @@ components:
           nullable: true
     ArtifactView:
       type: object
+      required: [path, byteSize, deleted, autoVault, autoVaultError, kind, prompt, vaultItemId, title, sourceLinks, foundSourceLinks]
       properties:
         path:
           type: string
@@ -4488,6 +4763,7 @@ components:
             type: string
     DelegationLine:
       type: object
+      required: [executionId, parentExecutionId, status, agent]
       properties:
         executionId:
           type: integer
@@ -4507,14 +4783,16 @@ components:
           $ref: common.yaml#/components/schemas/AgentLabel
     DeliveryView:
       type: object
+      required: [id, status]
       properties:
         id:
           type: integer
           format: int64
         status:
-          type: string
+          $ref: '#/components/schemas/DeliveryStatus'
     MessagePageView:
       type: object
+      required: [messages, hasOlder, hasNewer]
       properties:
         messages:
           type: array
@@ -4526,6 +4804,7 @@ components:
           type: boolean
     MessageView:
       type: object
+      required: [id, role, content, senderName, executionId, hasChildren, switchedTo, replacesMessageId, createdAt, attachments, artifacts, activity, status, delivery, sourceReads, delegations, deliveredResults, answeredBy, delegatedTo, steer, nativeResult, reply, notice, parts, continuesMessageId]
       properties:
         id:
           type: integer
@@ -4536,8 +4815,10 @@ components:
           type: string
         senderName:
           type: string
+          nullable: true
         executionId:
           type: integer
+          nullable: true
           format: int64
         hasChildren:
           type: boolean
@@ -4546,6 +4827,7 @@ components:
           nullable: true
         replacesMessageId:
           type: integer
+          nullable: true
           format: int64
         createdAt:
           type: string
@@ -4559,13 +4841,20 @@ components:
           items:
             $ref: '#/components/schemas/ArtifactView'
         activity:
-          $ref: '#/components/schemas/ActivitySummary'
+          oneOf:
+          - $ref: '#/components/schemas/ActivitySummary'
+          - {type: string, nullable: true, enum: [null]}
         status:
           type: string
+          nullable: true
         delivery:
-          $ref: '#/components/schemas/DeliveryView'
+          oneOf:
+          - $ref: '#/components/schemas/DeliveryView'
+          - {type: string, nullable: true, enum: [null]}
         sourceReads:
-          $ref: '#/components/schemas/SourceReadSummary'
+          oneOf:
+          - $ref: '#/components/schemas/SourceReadSummary'
+          - {type: string, nullable: true, enum: [null]}
         delegations:
           type: array
           items:
@@ -4575,17 +4864,29 @@ components:
           items:
             $ref: '#/components/schemas/DelegationLine'
         answeredBy:
-          $ref: common.yaml#/components/schemas/AgentLabel
+          oneOf:
+          - $ref: common.yaml#/components/schemas/AgentLabel
+          - {type: string, nullable: true, enum: [null]}
         delegatedTo:
-          $ref: '#/components/schemas/DelegationLine'
+          oneOf:
+          - $ref: '#/components/schemas/DelegationLine'
+          - {type: string, nullable: true, enum: [null]}
         steer:
-          $ref: '#/components/schemas/SteerView'
+          oneOf:
+          - $ref: '#/components/schemas/SteerView'
+          - {type: string, nullable: true, enum: [null]}
         nativeResult:
-          $ref: '#/components/schemas/NativeResultView'
+          oneOf:
+          - $ref: '#/components/schemas/NativeResultView'
+          - {type: string, nullable: true, enum: [null]}
         reply:
-          $ref: '#/components/schemas/ReplyView'
+          oneOf:
+          - $ref: '#/components/schemas/ReplyView'
+          - {type: string, nullable: true, enum: [null]}
         notice:
-          $ref: '#/components/schemas/RoomNoticeLink'
+          oneOf:
+          - $ref: '#/components/schemas/RoomNoticeLink'
+          - {type: string, nullable: true, enum: [null]}
         parts:
           type: array
           nullable: true
@@ -4598,11 +4899,13 @@ components:
           description: 로그인이나 연결을 마친 뒤 사용자 메시지 없이 이어 간 답이면 잇는 앞 답의 번호다. 아니면 null 이다
     NativeResultView:
       type: object
+      required: [status]
       properties:
         status:
           type: string
     Part:
       type: object
+      required: [pendingId, length, sentAt]
       properties:
         pendingId:
           type: integer
@@ -4615,26 +4918,38 @@ components:
           format: date-time
         replyMessageId:
           type: integer
-          nullable: true
           format: int64
         resume:
           $ref: '#/components/schemas/ResumeRef'
         line:
           type: string
-          nullable: true
           description: 답 중 글 판단을 거쳐 이 차례로 온 글의 한 줄이다. CARRIED_OVER(답이 끝나서 이어서 할게요)나 STOPPED(멈췄어요), 아니면 없다
     ResumeRef:
       type: object
       nullable: true
-      description: '아침 브리핑의 [이어 하기] 로 보낸 글의 브리핑 답과 항목이다. [이어 하기] 로 보낸 글이 아니면 null 이다'
+      description: '[이어 하기] 로 보낸 글이 어디서 왔는지다. 아침 브리핑 답의 항목이면 messageId 와 itemId 가, 맡길 일 탭의 하다 만 일이면 catalog 가 찬다. 빈 칸은 보내지 않는다. [이어 하기] 로 보낸 글이 아니면 null 이다'
       properties:
         messageId:
           type: integer
           format: int64
         itemId:
           type: string
+        catalog:
+          $ref: '#/components/schemas/ResumeCatalog'
+    ResumeCatalog:
+      type: object
+      required: [lead, stops]
+      description: 맡길 일 탭의 하다 만 일이다. lead 는 대표 멈춤 열쇠, stops 는 그 일의 멈춤 열쇠다
+      properties:
+        lead:
+          type: string
+        stops:
+          type: array
+          items:
+            type: string
     ReplyImageView:
       type: object
+      required: [kind, path, attachmentId, deleted]
       properties:
         kind:
           type: string
@@ -4649,6 +4964,7 @@ components:
           type: boolean
     ReplyView:
       type: object
+      required: [messageId, role, excerpt, available, images]
       properties:
         messageId:
           type: integer
@@ -4666,6 +4982,7 @@ components:
             $ref: '#/components/schemas/ReplyImageView'
     RoomNoticeLink:
       type: object
+      required: [kind, targetType, targetId]
       properties:
         kind:
           type: string
@@ -4678,6 +4995,7 @@ components:
           nullable: true
     SourceReadSummary:
       type: object
+      required: [completedCount, urls, unresolvedCount, observationComplete, requestedUrls]
       properties:
         completedCount:
           type: integer
@@ -4697,6 +5015,7 @@ components:
             type: string
     SteerView:
       type: object
+      required: [state, child]
       properties:
         state:
           type: string
@@ -4708,6 +5027,7 @@ components:
           nullable: true
     MemoryCaptureView:
       type: object
+      required: [id, memoryId, executionId, answerExecutionId, kind, status, title, content, alwaysInject, externalRead, createdAt, replacedTitles, document, taskKnowledge, documentKey, archive, undoable]
       properties:
         id:
           type: integer
@@ -4755,6 +5075,7 @@ components:
           description: 지금 되돌릴 수 있는가. 지우기 기록은 다음 메시지 전이고 24시간 안일 때만 참이다
     MediaObservationPageResponse:
       type: object
+      required: [items, nextAfterAssetId]
       properties:
         items:
           type: array
@@ -4766,6 +5087,7 @@ components:
           description: 다음 페이지가 없으면 null 이다
     HandoffView:
       type: object
+      required: [handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note]
       properties:
         handoffId:
           type: string
@@ -4810,13 +5132,14 @@ components:
           nullable: true
     ConnectionCardView:
       type: object
+      required: [connectorId, connectorTitle, status, saved, available, oauth, fields]
       properties:
         connectorId:
           type: string
         connectorTitle:
           type: string
         status:
-          type: string
+          $ref: common.yaml#/components/schemas/ConnectionStatus
         saved:
           type: boolean
         available:
@@ -4829,6 +5152,7 @@ components:
             $ref: '#/components/schemas/Field'
     Field:
       type: object
+      required: [key, label, description, secret, required, pattern, options, guideUrl, guideText]
       properties:
         key:
           type: string
@@ -4842,6 +5166,7 @@ components:
           type: boolean
         pattern:
           type: string
+          nullable: true
         options:
           type: boolean
         guideUrl:
@@ -4852,6 +5177,7 @@ components:
           nullable: true
     OAuth:
       type: object
+      required: [provider, ready, fields]
       nullable: true
       properties:
         provider:
@@ -4864,11 +5190,13 @@ components:
             type: string
     RoomFollowUpView:
       type: object
+      required: [followUp, answerExecutionId]
       properties:
         followUp:
           $ref: common.yaml#/components/schemas/FollowUpView
         answerExecutionId:
           type: integer
+          nullable: true
           format: int64
     ContentDisposition:
       type: object
@@ -4914,6 +5242,7 @@ components:
           type: string
     BrowserCardResponse:
       type: object
+      required: [tabId, site, live]
       properties:
         tabId:
           type: string
@@ -4925,6 +5254,7 @@ components:
           type: boolean
     ContentDraftSummary:
       type: object
+      required: [draftId, revision, title, status, expiresAt]
       properties:
         draftId:
           type: string
@@ -4942,13 +5272,36 @@ components:
           format: date-time
     ListResponse:
       type: object
+      required: [items]
       properties:
         items:
           type: array
           items:
             $ref: '#/components/schemas/ContentDraftSummary'
+    ContentDraftError:
+      type: object
+      description: 원고를 읽고 고칠 때의 원고 오류다. 메시지는 고정 글이고 원고 본문은 담지 않는다
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        currentRevision:
+          type: integer
+          nullable: true
+          format: int64
+          description: revision 이 충돌할 때 지금 revision 번호다. 원고 오류의 그 밖은 null 이고, 같은 상태 코드의 공용 오류 본문에는 없다
+    ContentDraftSnapshotError:
+      type: object
+      description: 원고 snapshot 과 job 을 읽을 때의 원고 오류다. 본문, 경로, revision 없이 오류 code 만 담는다
+      required: [code]
+      properties:
+        code:
+          type: string
     ContentDraftSnapshotView:
       type: object
+      required: [snapshotId, draftId, revision, snapshotHash, preview, assetIds, omittedAssetIds, expiresAt]
       properties:
         snapshotId:
           type: string
@@ -4976,6 +5329,7 @@ components:
           format: date-time
     ContentDraftJobView:
       type: object
+      required: [snapshotId, draftId, revision, actionId, jobId, status, stage, saveClicked, lastCheckedAt, errorCode, errorReason]
       properties:
         snapshotId:
           type: string
@@ -5007,17 +5361,22 @@ components:
           - STALE
         stage:
           type: string
+          nullable: true
         saveClicked:
           type: boolean
         lastCheckedAt:
           type: string
+          nullable: true
           format: date-time
         errorCode:
           type: string
+          nullable: true
         errorReason:
           type: string
+          nullable: true
     JobPageResponse:
       type: object
+      required: [items, nextBeforeSnapshotId]
       properties:
         items:
           type: array
@@ -5030,6 +5389,7 @@ components:
           format: uuid
     ConversationGrantView:
       type: object
+      required: [grantId, title, expiresAt, agentName]
       properties:
         grantId:
           type: integer
@@ -5044,12 +5404,14 @@ components:
           nullable: true
     ConversationRefView:
       type: object
+      required: [id]
       properties:
         id:
           type: string
           format: uuid
     VaultListView:
       type: object
+      required: [items, nextCursor, usedBytes, quotaBytes, full]
       properties:
         items:
           type: array
@@ -5114,8 +5476,7 @@ components:
           description: 카드 응답이 준 선택지의 글이다. 공백만 있거나 제어 문자가 있으면 거절한다
     ChatStreamEvent:
       type: object
-      required:
-      - type
+      required: [type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs, failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation, deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds]
       properties:
         type:
           type: string
@@ -5184,43 +5545,33 @@ components:
           type: string
           nullable: true
         delegation:
-          type: object
-          additionalProperties: true
-          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/DelegationLine'
+          - {type: string, nullable: true, enum: [null]}
         deliveredResults:
           type: array
+          nullable: true
           items:
-            type: object
-            additionalProperties: true
-          nullable: true
+            $ref: '#/components/schemas/DelegationLine'
         steer:
-          type: object
-          additionalProperties: true
-          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/SteerView'
+          - {type: string, nullable: true, enum: [null]}
         nativeResult:
-          type: object
-          additionalProperties: true
-          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/NativeResultView'
+          - {type: string, nullable: true, enum: [null]}
         connector:
-          type: object
-          nullable: true
-          description: 플러그인 도구가 아니면 null 이다
-          properties:
-            service:
-              type: string
-            title:
-              type: string
-              nullable: true
+          $ref: common.yaml#/components/schemas/ConnectorToolName
         notice:
-          type: object
-          additionalProperties: true
-          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/RoomNoticeLink'
+          - {type: string, nullable: true, enum: [null]}
         parts:
           type: array
-          items:
-            type: object
-            additionalProperties: true
           nullable: true
+          items:
+            $ref: '#/components/schemas/Part'
         continuesMessageId:
           type: integer
           format: int64

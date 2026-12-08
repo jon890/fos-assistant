@@ -1,3 +1,6 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered } from "@/lib/contract-fields";
+import type { ProductOffer } from "@/lib/product-offer";
 import { callControlPlane } from "@/lib/control-plane";
 import type { ControlPlaneResult } from "@/lib/control-plane-result";
 import {
@@ -14,7 +17,7 @@ export { invalidConnectorActionRequest as invalidProductOfferRequest };
  * 오류 문구는 승인 줄과 같은 표(`connector-action-error.ts`)에서 코드로 다시 정한다.
  */
 export async function productOfferCall<T>(
-  path: string,
+  target: string | (() => Promise<ControlPlaneResult<unknown>>),
   kind: "list" | "one",
   init: {
     method?: string;
@@ -23,7 +26,10 @@ export async function productOfferCall<T>(
   } = {},
 ): Promise<ControlPlaneResult<T>> {
   try {
-    const result = await callControlPlane<unknown>(path, init);
+    const result =
+      typeof target === "string"
+        ? await callControlPlane<unknown>(target, init)
+        : await target();
     if (!result.ok) return result;
     const data =
       kind === "list"
@@ -34,3 +40,11 @@ export async function productOfferCall<T>(
     return { ok: false, status: 502, code: "INTERNAL_ERROR", message: "" };
   }
 }
+
+type S = components["schemas"];
+
+/** 상품 고르기 카드 화면 타입이 계약의 칸을 모두 받는지 타입 검사가 본다 */
+export const PRODUCT_OFFER_CONTRACT_FIELDS: ContractFieldsCovered<
+  S["OfferView"],
+  ProductOffer
+> = {};

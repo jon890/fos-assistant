@@ -3,6 +3,8 @@
  * design.md 의 「카드 응답」 과 「기한」 이 갖는다.
  * Node 테스트가 읽는 런타임 모듈이라 상대 import 를 쓴다(rule-59).
  */
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered } from "@/lib/contract-fields";
 
 /** 계획의 상태다. 서버의 `WorkPlanState` 와 같은 값이다 */
 export type WorkPlanState = "PLANNED" | "STARTING" | "EXPIRED" | "UNSTARTED";
@@ -252,3 +254,12 @@ export function safePlanChoices(
   }
   return rows;
 }
+
+type S = components["schemas"];
+
+/** 위 화면 타입이 계약의 계획 카드 칸을 모두 받는지 타입 검사가 본다 */
+export const WORK_PLAN_CONTRACT_FIELDS: [
+  ContractFieldsCovered<NonNullable<S["WorkPlanCard"]>, WorkPlan>,
+  ContractFieldsCovered<S["WorkPlanQuestion"], WorkPlanQuestion>,
+  ContractFieldsCovered<S["WorkPlanStep"], WorkPlanStep>,
+] = [{}, {}, {}];
