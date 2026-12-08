@@ -2,7 +2,7 @@
 
 상태: 구현됨
 
-covers: `docs/features/agent/work-tree/spec.md`, `backend/core/src/main/java/com/bifos/assistant/worktree/`, `web/src/components/todo/`, `web/src/lib/work-tree.ts`, `web/src/components/chat/unexecuted-approval.tsx`, `web/src/components/chat/use-approval-retry.ts`
+covers: `docs/features/agent/work-tree/spec.md`, `backend/core/src/main/java/com/bifos/assistant/worktree/`, `backend/core/src/main/java/com/bifos/assistant/mcp/worktree/`, `web/src/components/todo/`, `web/src/lib/work-tree.ts`, `web/src/components/chat/unexecuted-approval.tsx`, `web/src/components/chat/use-approval-retry.ts`
 
 사용자가 맡기거나 챙기는 일마다 항목, 단계, 상태, 연결(실행, 카드, 파일)을 담은 요약(작업 트리)을 서버가 만들고, 비서가 그 요약을 읽어 "지난주 맡긴 구매 어떻게 됐어?" 에 바로 답하며, 사용자는 "할 일" 화면을 바꾼 칸반 보드에서 대기, 진행 중, 완료로 나뉜 작업을 훑는 기능이다.
 요구와 결정은 [스펙](spec.md), 구조와 데이터, PR 나누기는 [설계](design.md) 가 갖는다. 비서 쪽 동작은 품질 묶음 `work-tree` 로 확인한다.
@@ -23,3 +23,14 @@ covers: `docs/features/agent/work-tree/spec.md`, `backend/core/src/main/java/com
 작업 카드는 종류 이름, 제목, 지금 단계 한 줄을 보이고, 누르면 단계 목록과 "대화에서 보기" 를 펼친다. 기본 대화 밖 작업은 단추 대신 "대화 맨 아래 다른 대화 줄에서 열 수 있어요" 다. 카드는 끌어 옮기지 않고, 승인과 질문의 답은 대화 흐름의 카드에서 한다. 두 응답 사이에 같은 일이 완료에도 오면 완료 열 것만 그린다.
 
 **실행하지 못한 승인.** 시스템이 실행하지 못하고 닫은 승인(연결이 바뀜, 가려진 글, 실행할 수 없음, 정책이 막음)은 확인할 때까지 보드 대기 열의 실패 카드와 대화 흐름의 "실행하지 못했어요" 카드로 남는다. 둘 다 까닭 한 줄과 "닫기" 가 있고, 서버가 다시 시도를 허락하면(정책이 막지 않았고 그 일이 돌고 있지 않음) "다시 시도" 가 있다. "다시 시도" 는 기본 대화에 다시 해 달라는 사람 글을 그 답에 대한 답장으로 보내고, 글이 저장되면 그 줄을 확인해 완료 열의 실패로 옮긴다. 비서가 답을 쓰는 중이면 대기 말풍선이 된다. 보드에서는 `/?retry=<승인 공개 번호>` 로 기본 대화에 들어가 대화 화면이 한 번 보낸다. 글 모양은 설계의 "실행하지 못한 승인" 이 갖는다.
+
+## 남은 확인
+
+인수 검증(main `2fadd70220`)은 로컬 테스트와 코드, 문서 대조로 통과했다. 아래는 운영이나 사람 계정에서만 볼 수 있거나 테스트가 아직 없는 것이라, 기능 전체 완료는 이 확인 뒤다.
+
+- 배포 뒤 품질 묶음 `work-tree` 를 평가 전용 사용자로 돌린다. 구역으로 답하는 문항은 할 일 도구만 부르고 조회 도구를 부르지 않아야 하고, 끝난 맡긴 일 문항은 새 대화에서 `work_tree_list` 를 불러야 한다
+- 맡긴 일 카드 안의 실행하지 못한 승인을 "다시 시도" 했을 때 비서가 설계대로(일이 열려 있으면 `replaces`, 끝났으면 같은 에이전트에게 새 일) 처리하는지 사람 계정으로 한 번 왕복해 본다. 묶음 문항이 없고 로컬로 볼 수 없다
+- 실제 승인 실패(연결이 바뀐 승인 등)를 보드 카드에서 "다시 시도" 와 "닫기" 로 한 번 왕복해 본다. 새 승인 카드가 대기 열에 생기고 실패 카드가 완료 열의 실패로 옮겨 가야 한다
+- 매 turn 구역의 조립 시간(정보 수준 로그의 걸린 시간과 작업 수)과 기다리는 줄 질의의 운영 실측. 느리면 설계의 30일 제한 대안으로 간다
+- 휴대폰(360px)과 넓은 화면(1280px)에서 보드 모양을 실제 화면으로 본다. 지금은 브라우저 테스트의 배치 단언으로만 확인했다
+- 구역을 넣어도 지침 지문(`instructions_hash`)이 바뀌지 않는다는 것은 코드로만 확인했다. 작업이 있을 때와 없을 때의 지문이 같은지 직접 단언하는 테스트가 아직 없다
