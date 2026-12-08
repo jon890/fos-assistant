@@ -20,9 +20,9 @@ const won = (value: number) => `${WON.format(value)}원`;
 
 const ENDED: Record<Exclude<PurchaseApproval["status"], "READY">, string> = {
   EXECUTING:
-    "승인한 조건으로 결제를 진행하고 있어요. 결과는 대화로 알려 드릴게요.",
+    "이미 승인한 조건으로 결제를 진행하고 있어요. 결과는 대화로 알려 드릴게요.",
   FINISHED: "이 주문서의 확인을 마쳤어요.",
-  EXPIRED: "시간이 지나 승인할 수 없어요. 다시 준비해 달라고 말씀해 주세요.",
+  EXPIRED: "시간이 지나 승인할 수 없어요. 다시 찾아 달라고 말씀해 주세요.",
 };
 
 /**
@@ -38,7 +38,7 @@ export function PurchaseApprovalSection({
 }: {
   approval: PurchaseApproval;
   now: number;
-  /** 이 화면에서 본 개정보다 새 개정이다. 주문서 조건이 바뀌어 다시 묻는다고 알린다 */
+  /** 이 화면에서 본 개정보다 새 개정이다. 주문서나 결제 기본값이 바뀌어 다시 묻는다고 알린다 */
   changed: boolean;
   onChanged: (next: ProductOffer | null) => void;
 }) {
@@ -95,7 +95,8 @@ export function PurchaseApprovalSection({
       <p className="text-sm font-medium">최종 결제 확인</p>
       {changed && open ? (
         <p data-testid="purchase-approval-changed" role="status">
-          주문서 조건이 바뀌어 다시 확인을 받아요. 금액과 카드를 다시 봐 주세요.
+          조건이 바뀌어 다시 확인을 받아요. 금액과 포인트, 카드를 다시 봐
+          주세요.
         </p>
       ) : null}
       <OrderSummary approval={approval} />

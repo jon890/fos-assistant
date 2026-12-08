@@ -54,7 +54,12 @@ function offer(purchaseApproval: Record<string, unknown> | null) {
           store: "가게A",
           url: "https://shop.example/a/1",
           price_krw: 18900,
-          options: [{ name: "맛", values: [{ label: "담백", extra_krw: 0, sold_out: false }] }],
+          options: [
+            {
+              name: "맛",
+              values: [{ label: "담백", extra_krw: 0, sold_out: false }],
+            },
+          ],
           options_unknown: false,
           shipping: { fee_krw: 3000, free_over_krw: null },
           regional_extra: false,
@@ -73,7 +78,10 @@ function offer(purchaseApproval: Record<string, unknown> | null) {
 async function openWith(
   page: Page,
   card: Record<string, unknown>,
-  decide: (body: Record<string, unknown>, state: State) => {
+  decide: (
+    body: Record<string, unknown>,
+    state: State,
+  ) => {
     status: number;
     json: unknown;
   },
@@ -139,7 +147,9 @@ test("주문서에서 읽은 조건과 포인트, 마지막 카드를 보이고 
   await expect(section.getByTestId("purchase-approval-total")).toHaveText(
     "40,800원",
   );
-  await expect(section.getByTestId("purchase-approval-points-ALL")).toBeChecked();
+  await expect(
+    section.getByTestId("purchase-approval-points-ALL"),
+  ).toBeChecked();
   await expect(section.getByTestId("purchase-approval-card")).toHaveValue(
     CARD_B,
   );
@@ -189,13 +199,17 @@ test("포인트로 전액을 내면 카드 칸을 숨기고 카드 없이 승인
     () => ({ status: 200, json: offer(approval({ status: "EXECUTING" })) }),
   );
   const section = page.getByTestId("purchase-approval");
-  await expect(section.getByTestId("purchase-approval-points-NONE")).toBeDisabled();
+  await expect(
+    section.getByTestId("purchase-approval-points-NONE"),
+  ).toBeDisabled();
   await expect(section.getByTestId("purchase-approval-card")).toHaveCount(0);
   await expect(section).toContainText("포인트로 모두 내서 카드는 쓰지 않아요.");
   await section.getByTestId("purchase-approval-approve").click();
-  await expect.poll(() => state.decisions).toEqual([
-    { revision: 1, decision: "APPROVE", pointsMode: "ALL", cardId: null },
-  ]);
+  await expect
+    .poll(() => state.decisions)
+    .toEqual([
+      { revision: 1, decision: "APPROVE", pointsMode: "ALL", cardId: null },
+    ]);
 });
 
 test("마지막 카드를 확인하지 못했으면 카드를 고르기 전까지 결제 단추를 끈다", async ({
@@ -242,7 +256,9 @@ test("주문서 금액이 바뀌어 개정이 오르면 옛 승인을 거절받�
   );
   await expect(section.getByTestId("purchase-approval-changed")).toBeVisible();
   // 새 개정은 고른 값을 서버 기본값으로 돌린다.
-  await expect(section.getByTestId("purchase-approval-points-ALL")).toBeChecked();
+  await expect(
+    section.getByTestId("purchase-approval-points-ALL"),
+  ).toBeChecked();
   await expect(section.getByTestId("purchase-approval-approve")).toHaveText(
     "40,300원 결제",
   );
@@ -265,7 +281,7 @@ test("직접 결제할게요와 그만두기는 포인트와 카드 없이 결�
   await expect(section.getByTestId("purchase-approval-stop")).toHaveCount(0);
 });
 
-test("수명이 지난 승인 카드는 결제 단추 없이 다시 준비해 달라고 안내한다", async ({
+test("수명이 지난 승인 카드는 결제 단추 없이 다시 찾아 달라고 안내한다", async ({
   page,
 }) => {
   await openWith(
@@ -276,7 +292,7 @@ test("수명이 지난 승인 카드는 결제 단추 없이 다시 준비해 �
   const section = page.getByTestId("purchase-approval");
   await expect(section).toHaveAttribute("data-status", "EXPIRED");
   await expect(section.getByTestId("purchase-approval-status")).toContainText(
-    "다시 준비해 달라고",
+    "다시 찾아 달라고 말씀해 주세요",
   );
   await expect(section.getByTestId("purchase-approval-approve")).toHaveCount(0);
 });
@@ -287,4 +303,36 @@ test("띄운 답이 화면에 없어도 승인을 기다리는 카드는 대화 
   const waiting = { ...offer(approval()), rootExecutionId: 987654321 };
   await openWith(page, waiting, () => ({ status: 500, json: {} }));
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
+});
+
+test("결제 단추를 두 번 빨리 눌러도 승인 요청은 한 번만 가고, 진행 중에는 이미 승인한 조건으로 진행한다고 보인다", async ({
+  page,
+}) => {
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const state = await openWith(page, offer(approval()), () => ({
+    status: 200,
+    json: offer(approval({ status: "EXECUTING" })),
+  }));
+  let approvals = 0;
+  await page.route(
+    `**/api/product-offers/${OFFER_ID}/purchase-approval`,
+    async (route) => {
+      approvals += 1;
+      await held;
+      const executing = offer(approval({ status: "EXECUTING" }));
+      state.offers = [executing];
+      return route.fulfill({ json: executing });
+    },
+  );
+  const section = page.getByTestId("purchase-approval");
+  await section.getByTestId("purchase-approval-approve").dblclick();
+  await expect.poll(() => approvals).toBe(1);
+  release();
+  await expect(section.getByTestId("purchase-approval-status")).toHaveText(
+    "이미 승인한 조건으로 결제를 진행하고 있어요. 결과는 대화로 알려 드릴게요.",
+  );
+  expect(approvals).toBe(1);
 });
