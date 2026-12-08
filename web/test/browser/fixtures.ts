@@ -808,11 +808,14 @@ export const test = base.extend<{
   hermes: FakeHermesControl;
   isolatedMember: { email: string; name: string };
   resetHermes: void;
+  /** 거짓이면 브라우저의 온보딩 요청을 꺼진 응답으로 바꾼다. 온보딩과 그 띠를 보는 검사만 참으로 둔다. */
+  realOnboarding: boolean;
   waitForShellReady: boolean;
   workspace: { ownerDir: string };
 }>({
   // 외부 스크립트를 막고 SSR 첫 그림을 검사할 때만 false로 둔다.
   waitForShellReady: [true, { option: true }],
+  realOnboarding: [false, { option: true }],
   isolatedMember: async ({}, use, testInfo) => {
     await use(isolatedUser(testInfo, "member"));
   },
@@ -850,8 +853,16 @@ export const test = base.extend<{
   hermes: async ({}, use) => {
     await use(await fakeHermesControl());
   },
-  page: async ({ context, page, waitForShellReady }, use) => {
+  page: async ({ context, page, waitForShellReady, realOnboarding }, use) => {
     await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
+    // 검사마다 새 사용자는 기억이 없어 첫 접속에 프로필이 켜지고 온보딩 창이 화면을 덮는다(사용자 프로필 설계의 「켜지는 때」).
+    // 다른 화면의 검사를 가리지 않게 브라우저의 온보딩 요청에는 꺼진 사용자의 응답을 준다. 서버 API 를 직접 부르는 준비는 그대로다.
+    if (!realOnboarding)
+      await context.route(/\/api\/me\/onboarding(\/|$)/, (route) =>
+        route.fulfill({
+          json: { active: false, remaining: [], autoOpen: false, banner: false },
+        }),
+      );
     waitForStreamedContentAfterLoad(page, waitForShellReady);
     await use(page);
   },

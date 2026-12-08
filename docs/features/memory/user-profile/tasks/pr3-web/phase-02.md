@@ -23,7 +23,9 @@
 
 ## 작업 항목
 
-### 1. `web/src/lib/user-profile.ts` 에 온보딩 호출(`visitOnboarding`, `readOnboarding`, `finishOnboardingStep`)과 접속 표시 키를 더한다. 라우트 `web/src/app/api/me/onboarding/route.ts`(GET), `visit/route.ts`, `steps/[step]/route.ts`(POST).
+### 1. 온보딩 라우트
+
+호출 도우미(`visitOnboarding`, `readOnboarding`, `finishOnboardingStep`)와 접속 표시 키는 phase 1 의 `web/src/lib/user-profile.ts` 에 함께 두었다. 라우트 `web/src/app/api/me/onboarding/route.ts`(GET), `visit/route.ts`, `steps/[step]/route.ts`(POST).
 ### 2. `web/src/components/profile/onboarding-provider.tsx`
 
 접속 판정, 창 열기, 띠 상태의 context.
@@ -41,21 +43,19 @@
 옵션 `realOnboarding`(기본 거짓). 거짓이면 `/api/me/onboarding` 요청을 꺼진 응답으로 바꾼다.
 ### 7. 테스트
 
-`web/test/unit/user-profile.test.ts` 에 단계 제목, 브라우저 `web/test/browser/onboarding.spec.ts`(첫 접속 창, 호칭 단계 뒤 닫고 다시 접속하면 다음 단계, 또 닫으면 띠, 띠로 이어 하기, 새로 고침은 세지 않음, 모두 끝내면 창과 띠 없음, 대화로 바뀐 값이 채워진 단계, 꺼진 사용자). 넓은 화면과 모바일.
+단계 제목은 phase 1 의 `web/test/unit/user-profile.test.ts` 가 본다. 브라우저 `web/test/browser/onboarding.spec.ts`(첫 접속 창, 호칭 단계 뒤 닫고 다시 접속하면 다음 단계, 또 닫으면 띠, 띠로 이어 하기, 새로 고침은 세지 않음, 모두 끝내면 창과 띠 없음, 대화로 바뀐 값이 채워진 단계, 꺼진 사용자). 넓은 화면과 모바일.
 
 ## 검증
 
 ```bash
 cd web && pnpm typecheck && pnpm lint
-cd web && node --test test/unit/user-profile.test.ts
-cd web && pnpm test:browser onboarding.spec.ts chat.spec.ts
+cd web && pnpm test:browser onboarding.spec.ts profile.spec.ts settings.spec.ts
 ```
 
 ## 변경 파일
 
 | 파일 | 변경 |
 |---|---|
-| `web/src/lib/user-profile.ts` | 수정 |
 | `web/src/app/api/me/onboarding/route.ts` | 신규 |
 | `web/src/app/api/me/onboarding/visit/route.ts` | 신규 |
 | `web/src/app/api/me/onboarding/steps/[step]/route.ts` | 신규 |
@@ -65,5 +65,4 @@ cd web && pnpm test:browser onboarding.spec.ts chat.spec.ts
 | `web/src/components/shell/app-shell.tsx` | 수정 |
 | `web/src/lib/sign-out-client.ts` | 수정 |
 | `web/test/browser/fixtures.ts` | 수정 |
-| `web/test/unit/user-profile.test.ts` | 수정 |
 | `web/test/browser/onboarding.spec.ts` | 신규 |
