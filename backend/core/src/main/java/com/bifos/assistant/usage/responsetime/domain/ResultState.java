@@ -48,7 +48,7 @@ public record ResultState(Status status, Instant at) {
 
 
     /**
-     * 결과들로 루트 turn 이 언제 어떻게 끝났는지 정한다. 기한을 넘긴 결과는 기한 시각에 닫힌다. 닫힌 결과가 하나라도 있으면 다른 결과를 기다리지 않고 가장
+     * 결과들로 루트 turn 이 언제 어떻게 끝났는지 정한다. 기한까지 전해지지 않은 결과는 뒤늦게 전해졌어도 기한 시각에 닫힌다. 닫힌 결과가 하나라도 있으면 다른 결과를 기다리지 않고 가장
      * 먼저 닫힌 때에 중지로 정한다(스펙 DECISION35). 그 turn 은 그때 이미 완료가 될 수 없다. 닫힌 결과가 없고 기다리는 결과가 있으면 아직 정하지 않는다
      * (null). 모두 전해졌으면 성공이고, 끝난 시각은 답 저장 시각과 결과 시각 가운데 늦은 것이다.
      *
@@ -61,7 +61,9 @@ public record ResultState(Status status, Instant at) {
         Instant firstClosed = null;
         boolean pending = false;
         for (ResultState result : results) {
-            ResultState state = result.status == Status.PENDING && !now.isBefore(deadline) ? closed(deadline) : result;
+            // 기한까지 전해지지 않은 결과는 뒤늦게 전해지거나 닫혀도 기한 시각에 닫힌 것이다(스펙 DECISION35)
+            boolean expired = result.status == Status.PENDING ? !now.isBefore(deadline) : result.at != null && result.at.isAfter(deadline);
+            ResultState state = expired ? closed(deadline) : result;
             if (state.status == Status.CLOSED) {
                 firstClosed = firstClosed == null || state.at.isBefore(firstClosed) ? state.at : firstClosed;
             } else if (state.status == Status.PENDING) {

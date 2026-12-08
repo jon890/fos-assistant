@@ -100,6 +100,20 @@ class DeliveredResultsTest {
     }
 
 
+    @Test
+    @DisplayName("24시간 기한 뒤에 전해진 결과는 성공이 아니라 기한 시각에 중지로 정한다")
+    void deliveryAfterDeadlineCountsAsClosed() {
+        Instant answered = T0.plusSeconds(10);
+        Instant deadline = answered.plus(ResultState.HORIZON);
+
+        ResultState.Settled settled = ResultState.settle(
+            List.of(ResultState.delivered(deadline.plusSeconds(60))), answered, deadline.plusSeconds(120));
+
+        assertThat(settled.outcome()).isEqualTo(ResultState.Outcome.CANCELLED);
+        assertThat(settled.doneAt()).isEqualTo(deadline);
+    }
+
+
     private static DeliveryRow delivery(String source, String key, String status, Instant finishedAt) {
         return new Row("{\"version\":1,\"items\":[{\"source\":\"" + source + "\",\"resultKey\":\"" + key + "\"}]}", status, finishedAt);
     }
