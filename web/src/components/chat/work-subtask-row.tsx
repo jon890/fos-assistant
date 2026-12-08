@@ -6,7 +6,7 @@ import { AgentAvatar } from "@/components/agent/agent-avatar";
 import { cn } from "cn";
 import { labelIdentity } from "@/lib/delegation";
 import { taskLook } from "@/lib/jelly-mood";
-import { taskActive, type TaskCard } from "@/lib/task-card";
+import { taskActive, taskStoppable, type TaskCard } from "@/lib/task-card";
 import { reportPending, type WorkReport } from "@/lib/work-report";
 import {
   subtaskOpen,
@@ -20,6 +20,7 @@ import { HandoffCard } from "./handoff-list";
 import type { TaskCardActions } from "./task-card";
 import { touchTarget } from "./touch-target";
 import { WorkKindIcon, WorkReportSection } from "./work-report-view";
+import { LineOffers } from "./work-steps-view";
 import { SubtaskStop } from "./work-subtask-stop";
 import { SubtaskResultBody, useSubtaskResult } from "./work-subtask-result";
 
@@ -49,9 +50,13 @@ export function WorkSubtaskRow({
   // 화면은 라우트가 읽은 값을 그대로 받으므로 칸이 없을 수 있다.
   const report = line.report ?? null;
   // 확인 필요인 줄과, 끝났는데 반영하지 않은 칸과 다음 할 일 단추가 남은 줄은 펼친 채 보인다(REQ13, DECISION53).
+  // 시간이 지난 줄도 펼친 채 보여 그 단계의 카드와 그만두기를 보인다(multi-task-card design 「플러그인 카드 기다림과 단계 보기」).
+  // 단계 보고인 끝나지 않은 줄도 펼쳐 둔다. 고른 뒤 줄이 진행 중으로 바뀌어도 접히지 않아 단계 안의 카드가 줄 아래로 옮겨지지 않는다(rule-69).
   const defaultOpen =
     report !== null &&
     ((active && line.state === "NEEDS_ACTION") ||
+      line.state === "TIMED_OUT" ||
+      (report.steps === true && subtaskOpen(line.state)) ||
       (line.state === "SUCCEEDED" &&
         reportPending(report) &&
         report.nextAction !== null));
@@ -70,7 +75,9 @@ export function WorkSubtaskRow({
   const handoffs = needs ? actions.handoffsOf(line.handoffIds) : [];
   const logins = needs ? (actions.loginCardsOf?.(line.handoffIds) ?? []) : [];
   const stoppable =
-    active && subtaskOpen(line.state) && actions.onStopSubtask !== undefined;
+    taskStoppable(card) &&
+    subtaskOpen(line.state) &&
+    actions.onStopSubtask !== undefined;
   // 보고가 있는 줄은 상태와 상관없이 펼쳐 보고를 보고, 보고가 없는 끝난 줄은 펼쳐 결과 글을 읽는다.
   const expandable =
     report !== null ||
@@ -78,7 +85,19 @@ export function WorkSubtaskRow({
   // 끝남인 줄은 결과 한 줄이 상태 문구 자리를 쓰고, 그 밖의 줄은 상태 문구 아래에 결과 한 줄을 둔다.
   const summary = report?.summary ?? null;
   const summaryFirst = line.state === "SUCCEEDED" && summary !== null;
-  const asks = line.asks ?? [];
+  // 단계 보고를 펼쳤으면 질문, 넘기기, 로그인, 승인 카드를 지금 단계 안에 그리고 고르기 카드는 단계 종류로 놓는다(purchase-flow design 「PR7 카드 한 장(웹)」).
+  const stepped = expandable && expanded && report !== null && report.steps;
+  const waits = (
+    <RowWaits
+      card={card}
+      line={line}
+      stepped={stepped}
+      logins={logins}
+      handoffs={handoffs}
+      actions={actions}
+      renderApproval={renderApproval}
+    />
+  );
 
   return (
     <li
@@ -160,33 +179,13 @@ export function WorkSubtaskRow({
               logins.length === 0
             }
             actions={actions}
+            stepWaits={stepped ? waits : null}
           />
         </div>
       ) : expandable && expanded && result !== null ? (
         <SubtaskResultBody view={result} />
       ) : null}
-      {/* 이 줄의 맡은 에이전트와 그 아래 맡긴 실행이 올린 질문 카드다. 보고 아래, 넘기기 앞에 두고 답한 카드와 닫힌 카드도 남긴다(DECISION42) */}
-      {asks.length > 0 ? (
-        <div className="pl-7">
-          {asks.map((ask) => (
-            <DelegatedAskCard
-              key={ask.askId}
-              card={card}
-              ask={ask}
-              lineAgent={line.agent}
-              actions={actions}
-            />
-          ))}
-        </div>
-      ) : null}
-      {/* 넘기기, 로그인, 승인 카드는 그때까지의 보고 아래에 둔다(DECISION42). 일 카드 안 질문 카드도 이 자리, 넘기기 앞에 온다 */}
-      <RowWaits
-        logins={logins}
-        handoffs={handoffs}
-        approvalIds={line.approvalIds}
-        actions={actions}
-        renderApproval={renderApproval}
-      />
+      {stepped ? null : waits}
     </li>
   );
 }
@@ -236,22 +235,43 @@ function RowName({
   );
 }
 
-/** 줄 안의 사람 손 카드다. 로그인과 넘기기, 그 줄의 승인 카드 순이다 */
+/**
+ * 줄 안의 사람 손 카드다. 질문, 로그인과 넘기기, 그 줄의 승인 카드, 고르기 카드 순이다. 질문 카드는 보고 아래, 넘기기 앞에 두고 답한 카드와
+ * 닫힌 카드도 남긴다(DECISION42). 단계 보기(`stepped`)는 이 묶음을 지금 단계 안에 그리고 고르기 카드는 단계 종류로 따로 놓는다
+ */
 function RowWaits({
+  card,
+  line,
+  stepped,
   logins,
   handoffs,
-  approvalIds,
   actions,
   renderApproval,
 }: {
+  card: TaskCard;
+  line: SubtaskLine;
+  stepped: boolean;
   logins: ReactNode[];
   handoffs: Handoff[];
-  approvalIds: string[];
   actions: TaskCardActions;
   renderApproval?: (actionId: string) => ReactNode;
 }) {
+  const asks = line.asks ?? [];
   return (
     <>
+      {asks.length > 0 ? (
+        <div className={stepped ? undefined : "pl-7"}>
+          {asks.map((ask) => (
+            <DelegatedAskCard
+              key={ask.askId}
+              card={card}
+              ask={ask}
+              lineAgent={line.agent}
+              actions={actions}
+            />
+          ))}
+        </div>
+      ) : null}
       {logins.length > 0 || handoffs.length > 0 ? (
         <div className="mt-2 flex flex-col gap-2">
           {logins}
@@ -266,11 +286,12 @@ function RowWaits({
           ))}
         </div>
       ) : null}
-      {approvalIds.length > 0 && renderApproval ? (
+      {line.approvalIds.length > 0 && renderApproval ? (
         <div className="mt-2 flex flex-col gap-2">
-          {approvalIds.map((id) => renderApproval(id))}
+          {line.approvalIds.map((id) => renderApproval(id))}
         </div>
       ) : null}
+      {stepped ? null : <LineOffers line={line} actions={actions} />}
     </>
   );
 }

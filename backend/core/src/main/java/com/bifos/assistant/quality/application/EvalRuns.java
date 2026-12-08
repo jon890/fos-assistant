@@ -58,6 +58,7 @@ public class EvalRuns {
     private final Clock clock;
     private final QualityModelCalls modelCalls;
     private final ConversationWriter conversationWriter;
+    private final EvalResponseTimes responseTimes;
 
 
     /** 수신과 평가 종료가 같은 잠금을 써서 이미 끝난 평가에 기록이 붙지 않는다. */
@@ -132,12 +133,13 @@ public class EvalRuns {
 
     /**
      * 문항 결과를 적는다. 같은 문항의 앞 줄(시작 때 적은 줄)을 바꾼다. 마감으로 줄을 끝내는 쪽과 덮어쓰지 않게 공통 시작 잠금 안에서 적는다(rule-68). 줄이 이미
-     * 끝났으면 {@code IllegalStateException} 이고 실행기가 멈춘다.
+     * 끝났으면 {@code IllegalStateException} 이고 실행기가 멈춘다. 끝난 문항이면 첫 차례의 응답 시간을 붙여 적는다(응답 시간 추이 스펙 REQ11).
      */
     public void record(Long runId, ItemResult item) {
+        ItemResult recorded = item.status() == EvalItemStatus.RUNNING ? item : responseTimes.attach(item);
         slot.underLock(() -> {
             QualityRun run = runs.findById(runId).orElseThrow();
-            run.recordEval(run.evalResult().withItem(item));
+            run.recordEval(run.evalResult().withItem(recorded));
             return null;
         });
     }

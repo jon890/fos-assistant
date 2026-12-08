@@ -190,6 +190,18 @@ class QualityAdminControllerTest {
     }
 
 
+    @Test
+    @DisplayName("같은 묶음 평가끼리 응답 시간 비교는 MEMBER 에게 거절되고 관리자에게는 목록으로 온다")
+    void evalResponseTimesAreAdminOnly() throws Exception {
+        String path = "/api/v1/admin/quality/eval-bundles/service-concepts/response-times";
+
+        assertThat(api("GET", path, token(member), null).statusCode()).isEqualTo(403);
+        HttpResponse<String> response = api("GET", path, token(admin), null);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(response.body()).isArray()).isTrue();
+    }
+
+
     private HttpResponse<String> api(String method, String path, String token, String body) throws Exception {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
             .header("Authorization", "Bearer " + token);

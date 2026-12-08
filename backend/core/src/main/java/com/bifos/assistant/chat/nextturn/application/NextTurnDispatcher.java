@@ -79,7 +79,7 @@ public class NextTurnDispatcher {
     /** 판단 서비스가 다음 차례를 열려고 이것을 부르므로 부를 때 꺼낸다. */
     private final ObjectProvider<MidTurnJudgeService> judges;
 
-    private final Clock clock = Clock.systemUTC();
+    private final Clock clock;
 
     /** 대기 줄을 멈추지 못한 대화와 그 시각이다. 메모리에만 두며 서버가 다시 뜨면 사라진다. */
     private final Map<Long, Instant> unheldFailures = new ConcurrentHashMap<>();
@@ -285,6 +285,7 @@ public class NextTurnDispatcher {
         TurnHandle handle;
         try {
             handle = turns.open(owner.id(), conversationId);
+            handle.markOpenedAt(clock.instant());
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.CONVERSATION_BUSY) {
                 return true;

@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.application;
 
-import static com.bifos.assistant.mcp.application.McpBrowserActPlan.cdpFailure;
 import static com.bifos.assistant.mcp.application.McpBrowserActPlan.unavailable;
 import static com.bifos.assistant.mcp.domain.BrowserToolNotices.PAGE_NOTICE;
 import static com.bifos.assistant.mcp.domain.BrowserToolNotices.SHOT_NOTICE;
@@ -115,6 +114,9 @@ public class McpBrowserTabTools {
             return off.get();
         }
         BrowserStart started = access.start(caller);
+        if (started.strained()) {
+            return McpBrowserActPlan.strained();
+        }
         if (started.failed().isPresent()) {
             return startFailure(started.failed().get());
         }
@@ -232,8 +234,9 @@ public class McpBrowserTabTools {
             return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld("하지 않았다") : unavailable();
         } catch (RuntimeException ex) {
             log.warn("browser page act tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
+            boolean repeated = access.cdpFailed(caller, ex);
             if (CdpFailure.crashed(ex)) {
-                return McpBrowserActPlan.crashed("조작을 마치지 못했다", true);
+                return McpBrowserActPlan.crashed("조작을 마치지 못했다", true, repeated);
             }
             return McpToolService.jsonFailure(Map.of("status", "act_unavailable", "message", "조작을 어디까지 했는지 화면에서 확인한다."),
                 ToolFailureText.alternative("act_unavailable", "browser_page_read 로 확인한 뒤 필요한 단계만 이어서 한다"));
@@ -256,7 +259,7 @@ public class McpBrowserTabTools {
             return null;
         } catch (RuntimeException ex) {
             log.warn("browser page read tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
-            failure.putAll(cdpFailure(ex, "읽지 못했다"));
+            failure.putAll(cdpFailure(caller, ex, "읽지 못했다"));
             return null;
         }
         if (read.status() == PageReadStatus.OK && ownedSites.refuseRead(caller, read, failure)) { // 읽은 문서의 사이트로 다시 판정한다. 맞거나 알 수 없으면 내용을 버린다
@@ -300,7 +303,7 @@ public class McpBrowserTabTools {
             return humanHeld("누르지 않았다");
         } catch (RuntimeException ex) {
             log.warn("browser page click tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
-            return cdpFailure(ex, "누르지 못했다");
+            return cdpFailure(caller, ex, "누르지 못했다");
         }
         if (!click.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), click.site());
@@ -393,6 +396,9 @@ public class McpBrowserTabTools {
             return owned.get();
         }
         BrowserStart started = access.start(caller);
+        if (started.strained()) {
+            return McpBrowserActPlan.strained();
+        }
         if (started.failed().isPresent()) {
             return startFailure(started.failed().get());
         }
@@ -448,10 +454,19 @@ public class McpBrowserTabTools {
     /** 탭 번호를 받는 도구의 준비다. 다시 켠 브라우저에는 그 탭이 없으므로 하지 않고 다시 켰다고 알린다. */
     private Optional<Map<String, Object>> start(McpCaller caller) {
         BrowserStart started = access.start(caller);
+        if (started.strained()) {
+            return Optional.of(McpBrowserActPlan.strained());
+        }
         if (started.restarted()) {
             return Optional.of(McpBrowserActPlan.restarted());
         }
         return started.failed().map(McpBrowserTabTools::startFailure);
+    }
+
+
+    /** CDP 실패를 자원 부족 신호로 센 뒤 도구 결과로 바꾼다. 탭 종료가 연달아 났으면 멈추라고 안내한다. */
+    private Map<String, Object> cdpFailure(McpCaller caller, RuntimeException ex, String done) {
+        return McpBrowserActPlan.cdpFailure(ex, done, access.cdpFailed(caller, ex));
     }
 
 

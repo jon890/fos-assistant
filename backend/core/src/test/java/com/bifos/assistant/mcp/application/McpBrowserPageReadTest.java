@@ -29,6 +29,8 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.domain.BrowserStrain;
+import com.bifos.assistant.browser.domain.BrowserStrainedException;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
@@ -281,6 +283,36 @@ class McpBrowserPageReadTest {
 
         assertThat(failed.get("isError")).isEqualTo(true);
         assertThat(text(failed)).contains("tab_crashed").contains("browser_tab_open").doesNotContain("unavailable");
+    }
+
+
+    @Test
+    @DisplayName("탭의 렌더러가 연달아 죽으면 새 탭으로 되풀이하라고 하지 않고 멈추고 사용자에게 알리라고 안내한다")
+    void stopsOnRepeatedCrash() {
+        CdpFailure crash = new CdpFailure(CdpFailure.Kind.CRASHED, "Inspector.enable");
+        when(tabs.read(7L, "A1", caller.browserTabScope())).thenThrow(new IllegalStateException("page read failed", new CompletionException(crash)));
+        when(browsers.cdpFailed(eq(7L), any())).thenReturn(true);
+
+        Map<String, Object> failed = tools.read(caller, "A1");
+
+        assertThat(failed.get("isError")).isEqualTo(true);
+        assertThat(text(failed)).contains("tab_crashed", "연달아", "멈춘다").doesNotContain("browser_tab_open");
+    }
+
+
+    @Test
+    @DisplayName("응답하지 않는 브라우저의 되살리기를 자원 부족으로 멈춘 동안 탭 목록은 목록을 읽지 않고 browser_strained 로 잠시 쓸 수 없다고 알린다")
+    void reportsStrainedBrowser() {
+        when(startPolicy.canStart(execution)).thenReturn(true);
+        when(browsers.ensureReachable(user.id())).thenThrow(new BrowserStrainedException(BrowserStrain.Refusal.REVIVAL_LIMIT));
+
+        Map<String, Object> listed = tools.list(caller);
+        Map<String, Object> read = tools.read(caller, "A1");
+
+        assertThat(text(listed)).contains("browser_strained", "자원이 부족해 잠시 쓸 수 없다").doesNotContain("unavailable");
+        assertThat(text(read)).contains("browser_strained");
+        verify(tabs, never()).list(user.id(), caller.browserTabScope());
+        verify(tabs, never()).read(7L, "A1", caller.browserTabScope());
     }
 
 

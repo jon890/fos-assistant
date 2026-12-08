@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.port.BrowserScreenSink;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
+import com.bifos.assistant.browser.application.port.BrowserStartupTabs;
 import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
@@ -35,11 +36,9 @@ import org.springframework.stereotype.Service;
 /**
  * 사용자 브라우저를 만들고 켜고 끄고 지운다. 전이 규칙은 {@link UserBrowser} 가 갖고 이 서비스는 순서와 proxy 호출을 맡는다.
  *
- * <p>상태 저장은 저장소의 짧은 트랜잭션 하나씩이다. proxy 호출과 CDP 기다리기는 트랜잭션 밖에서 한다. 같은 줄을 다른 요청이 먼저 바꿨으면 낙관적
- * 잠금이 걸려 {@code BROWSER_BUSY} 다.
+ * <p>상태 저장은 저장소의 짧은 트랜잭션 하나씩이다. proxy 호출과 CDP 기다리기는 트랜잭션 밖에서 한다. 같은 줄을 다른 요청이 먼저 바꿨으면 낙관적 잠금이 걸려 {@code BROWSER_BUSY} 다.
  *
- * <p>동시 수는 {@code STARTING} 과 {@code RUNNING} 을 센다. Control Plane 은 한 프로세스이므로 세기와 {@code STARTING} 저장을 JVM
- * 잠금 하나로 묶는다. 잠금 안에서 컨테이너를 기다리지 않는다.
+ * <p>동시 수는 {@code STARTING} 과 {@code RUNNING} 을 센다. Control Plane 은 한 프로세스이므로 세기와 {@code STARTING} 저장을 JVM 잠금 하나로 묶는다. 잠금 안에서 컨테이너를 기다리지 않는다.
  */
 @Slf4j
 @Service
@@ -70,6 +69,7 @@ public class UserBrowserService {
     private final BrowserHumanHold holds;
     private final BrowserLoginHold loginHold;
     private final BrowserStartupCookies startupCookies;
+    private final BrowserStartupTabs startupTabs;
     /** 중계가 다른 전이를 기다리는 동안 쉬는 함수다. 시험이 바꿔 끼워 그 사이에 줄을 바꾼다. */
     Consumer<Duration> sleeper = UserBrowserService::sleep;
 
@@ -211,11 +211,7 @@ public class UserBrowserService {
     }
 
 
-    /**
-     * 화면 입력이나 중계 통신이 있었다. 켜져 있을 때만 마지막 활동 시각을 1분에 한 번까지 쓴다.
-     *
-     * <p>1분 안이면 DB 를 읽지 않는다. 다른 전이와 겹쳐 저장하지 못하면 이번 기록은 버린다. 다음 활동이 다시 쓴다.
-     */
+    /** 화면 입력이나 중계 통신이 있었다. 켜져 있을 때만 마지막 활동 시각을 1분에 한 번까지 쓴다. 1분 안이면 DB 를 읽지 않고, 다른 전이와 겹쳐 저장하지 못하면 이번 기록은 버린다. */
     public void touch(Long userId) {
         activity.touch(userId);
     }
@@ -346,12 +342,13 @@ public class UserBrowserService {
     }
 
 
-    /** CDP 가 답하면 대기 쿠키를 지우고 브라우저를 열어 준다. 컨테이너가 끝났으면 시간을 다 기다리지 않는다. */
+    /** CDP 가 답하면 아직 {@code STARTING} 인 동안 복원된 탭을 닫고 대기 쿠키를 지운 뒤 열어 준다. 컨테이너가 끝났으면 다 기다리지 않는다. */
     private Optional<String> awaitReady(UserBrowser browser, String containerId) {
         Instant deadline = clock.instant().plus(properties.current().startTimeout());
         while (true) {
             Optional<URI> address = runtime.cdpAddress(containerId);
             if (address.isPresent() && cdp.ready(address.get())) {
+                startupTabs.trim(browser.id(), address.get());
                 return loginHold.exclusive(browser.userId(), () -> {
                     startupCookies.clearPending(browser.userId(), address.get());
                     browser.markRunning(containerId, clock.instant());

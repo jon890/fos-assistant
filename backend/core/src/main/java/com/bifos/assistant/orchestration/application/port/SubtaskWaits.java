@@ -39,7 +39,8 @@ public interface SubtaskWaits {
 
     /**
      * 그만둔 하위 작업의 남은 기다림을 정리한다. 열린 넘기기를 그만둠으로 닫고, {@code PENDING} 승인을 {@code task_stopped} 로 거절하고, 사람 화면에서 멈춘
-     * {@code WAITING} 승인을 끝낸다. 그만둔 일의 외부 동작이 나중에 승인이나 {@code approval_resume} 으로 실행되지 않게 한다. 트랜잭션 밖에서 부른다.
+     * {@code WAITING} 승인을 끝낸다. 그 하위 작업이 띄운 열린 고르기 카드, 시간이 지난 카드, 결제 승인 전에 고른 카드도 끝낸다. 그만둔 일의 외부 동작이 나중에
+     * 승인이나 {@code approval_resume} 으로 실행되지 않게 한다. 트랜잭션 밖에서 부른다.
      */
     void close(Long userId, Long subtaskId);
 }

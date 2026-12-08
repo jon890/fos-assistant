@@ -722,6 +722,15 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 - 대화를 정리하면 이 칸을 비운다. 값은 번호뿐이지만 정리한 대화의 메시지를 가리키지 않게 한다
 - 옛 `execution_question` 테이블은 지웠다. `V20261102053011` 이 그 줄을 이 칸으로 옮겼고, 배포를 확인한 뒤 `V20261102074318` 이 직전 이미지가 옛 테이블에만 쓴 질문을 다시 옮긴 다음 `V20261102074322` 가 테이블을 지웠다([ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md)). 다시 옮길 때 이미 정리한 대화(`conversation.purged_at` 이 있는)의 실행은 옮기지 않고 그 실행의 칸을 비운다. 직전 이미지로 되돌린 동안 옛 코드가 정리한 대화에 앞서 옮긴 값이 남아 있을 수 있어서다. 질문이 없는 실행이 있어 이 칸은 NULL 을 허용한다
 
+**`response_` 로 시작하는 칸은 사람이 보낸 대화 turn 과 평가 문항의 응답 시간이다.** 쓰는 때와 묶음의 뜻은 [응답 시간 추이 설계](../../docs/features/admin/response-time-trends/design.md) 가 갖는다. 이 칸이 생기기 전의 실행은 비어 있고 채우지 않는다.
+
+- 실행 엔티티에 두지 않고 같은 표를 보는 읽기 전용 모양 `ResponseTimeRecord` 로만 읽는다. 쓰기는 `ResponseTimeRepository` 의 조건부 UPDATE 로 칸마다 비어 있을 때 한 번만 한다. 다른 흐름의 엔티티 저장이 덮지 않는다
+- `response_scope` 는 측정을 열 때 정한다. 사람이 보낸 turn 과 답을 받지 못한 질문의 다시 시도는 `CHAT`, 실행의 사용자가 평가 전용(`app_user.evaluation`)이면 `EVAL` 이다. 비면 재지 않은 실행이다. `response_time_version` 은 측정 정의의 버전이다
+- `response_started_at` 은 사용자가 질문을 보낸 때, `response_first_display_at` 은 비서가 낸 첫 표시, `response_first_answer_at` 은 답 글의 첫 조각, `response_answered_at` 은 성공한 답을 저장한 때다. 시각이 없으면 비워 두고 0 으로 채우지 않는다
+- `response_prep_json` 은 제출까지 준비 시간 칸(`wait`, `save`, `context`, `memory`, `tier`, `other`, `total`, 밀리초)이고 칸 합이 `total` 이다. 제출하지 못한 실행은 비어 있다
+- `response_kind`, `response_outcome`, `response_done_at`, `response_seq_all`, `response_seq_tier` 는 묶음에 넣을 때 사용자 행 잠금 안에서 함께 적는다. `CHAT` 만 순번을 받는다. `(user_id, response_kind, response_seq_all)` 과 `(user_id, response_kind, model_tier, response_seq_tier)` 가 유일하다. `(response_scope, response_done_at)` 색인으로 아직 묶음에 넣지 않은 실행을 찾는다
+- `response_time_all_model_calls_json`, `response_time_tier_model_calls_json` 은 묶음의 20번째 실행에만, 마감 뒤 한 번 적는 그 묶음의 모델 왕복 집계다. 시각과 토큰 수만 담고 대화 내용은 담지 않는다. 대화를 지워도 남는다
+
 토큰 수는 실행 한 번의 **합계**다. 자식 실행의 토큰은 부모의 합계에 들어 있지 않다([`hermes/docs/contract/delegation.md`](../../hermes/docs/contract/delegation.md#자식-session-으로-결과와-토큰을-보완한다) 의 "자식 session 으로 결과와 토큰을 보완한다").
 그래서 부모와 자식을 더한 합계는 실행 트리의 줄과, 실행 줄이 없는 native 자식의 `subagent_usage_job` 줄을 더해 만든다. 어느 줄도 두 번 세지 않는다.
 **`runtime` 은 그 실행이 돈 Agent Runtime 이다.** 시작할 때 에이전트의 값을 옮겨 적고 바꾸지 않는다. `profile_name` 은 그 런타임의 격리 단위라, Hermes 가 아닌 런타임의 줄에는 profile 이름이 아니라 주인마다 다른 단위 이름이 있다. 이미 보낸 실행의 조회와 중지는 이 두 칸으로 대상을 만든다. 이 칸이 생기기 전의 줄은 `HERMES` 다. 값은 `HERMES` 와 `ACP` 다. 옛 `ZEROCLAW` 줄은 `V20261105074452` 가 `ACP` 로 바꿨다.
@@ -1126,9 +1135,9 @@ action을 지우면 실행 내용도 지운다.
 | `dedupe_key` | VARCHAR(64) NOT NULL UNIQUE. 같은 도구 호출의 다시 오기를 한 카드로 묶는다. 승인 줄의 `dedupe_key` 와 같은 식이다 |
 | `snapshot`, `snapshot_key_id` | MEDIUMTEXT, BIGINT NOT NULL. 플러그인이 낸 카드 원문 JSON 의 암호문과 그 key. 지난 구매가가 있어 늘 암호화하고, 암호화가 꺼져 있으면 카드를 만들지 않는다. AAD 는 `product_offer:<id>:column:snapshot:user:<주인>` |
 | `checkout_draft`, `checkout_draft_key_id` | 주문서 준비 시각, 실행 트리, 연결 개정, 탭과 문서, 결제 조건과 카드 개정의 암호문과 사용자 key 번호. 기존 카드는 두 칸이 비어 있다. |
-| `status` | `OPEN`, `CHOSEN`, `CANCELLED`, `EXPIRED`, `FOLDED`. 상태 이름은 `OfferStatus` 가 갖는다. 줄을 잠그고 `OPEN` 에서 한 번만 바뀐다. 수명이 지난 `OPEN` 은 읽을 때 `EXPIRED` 로 보이고, 고르기가 오면 `EXPIRED` 로 적는다. 같은 대화에 새 카드가 생기면 대화 줄을 먼저 잠그고 그 트랜잭션에서 수명 안의 `OPEN` 만 `FOLDED` 로 적는다. 고르기와 취소는 대화 줄을 쓰기 잠금으로 잠근 뒤에 다시 읽은 상태로 판단한다. 이미 고른 카드와 승인 줄은 바꾸지 않는다. 준비가 승인 카드를 열지 못하면 `CHOSEN` 을 `OPEN` 으로 되돌린다. 적용된 표 주석은 처음 네 값만 적는다. 주석만 고치려고 마이그레이션을 더하지 않는다 |
+| `status` | `OPEN`, `CHOSEN`, `CANCELLED`, `EXPIRED`, `FOLDED`. 상태 이름은 `OfferStatus` 가 갖는다. 줄을 잠그고 대개 `OPEN` 에서 한 번 바뀐다. 예외는 하위 작업을 그만두거나 `replaces` 로 다시 할 때의 정리다. 그 하위 작업이 띄운 수명이 지난 `OPEN`, `EXPIRED`, 승인 줄이 없는 `CHOSEN` 도 `CANCELLED` 로 적고 남은 준비 권한을 끝낸다. 수명이 지난 `OPEN` 은 읽을 때 `EXPIRED` 로 보이고, 고르기가 오면 `EXPIRED` 로 적는다. 같은 대화에 새 카드가 생기면 대화 줄을 먼저 잠그고 그 트랜잭션에서 같은 하위 작업(하위 작업이 아니면 하위 작업이 아닌 실행)이 띄운 수명 안의 `OPEN` 만 `FOLDED` 로 적는다. 고르기와 취소는 대화 줄을 쓰기 잠금으로 잠근 뒤에 다시 읽은 상태로 판단한다. 이미 고른 카드와 승인 줄은 바꾸지 않는다. 준비가 승인 카드를 열지 못하면 `CHOSEN` 을 `OPEN` 으로 되돌린다. 적용된 표 주석은 처음 네 값만 적는다. 주석만 고치려고 마이그레이션을 더하지 않는다 |
 | `expires_at` | 만든 때부터 30분 |
-| `choice` | VARCHAR(4096) NULL. 고른 판매처 번호와 이름, 주소, 옵션 글, 수량, 서버가 원문으로 다시 계산한 예상 합계(`total_krw`), 판매처를 누른 시각(`chosen_at`)을 담은 JSON. 최종 승인 경로를 고른 카드는 `final_purchase` 와 그 선택을 기록한 사용자 메시지 번호(`chosen_message_id`)를 저장한다. 주문서 실행을 시작할 때 이 값을 다시 대조한다 |
+| `choice` | VARCHAR(4096) NULL. 고른 판매처 번호와 이름, 주소, 옵션 글, 수량, 서버가 원문으로 다시 계산한 예상 합계(`total_krw`), 판매처를 누른 시각(`chosen_at`)을 담은 JSON. 누가 골랐는지(`by`: 사람 `USER`, 고르기를 맡긴 쇼핑 담당 `DELEGATED`, 후보가 하나라 고른 쇼핑 담당 `SINGLE`, 키가 없는 옛 카드는 사람)를 적는다. 최종 승인 경로를 고른 카드는 `final_purchase` 를 저장하고, 대화에 사용자 메시지를 남긴 고르기는 그 메시지 번호(`chosen_message_id`)도 저장한다. 하위 작업 카드의 사람 고르기와 쇼핑 담당의 고르기는 메시지 없이 고르므로 메시지 번호가 없다. 주문서 실행을 시작할 때 이 값을 다시 대조한다 |
 | `action_id` | BIGINT NULL, FK 없음. 고른 뒤 열린 승인 줄(`connector_action.id`). 하나뿐이다 |
 
 사용자 정리와 대화 정리가 줄째 지운다(`ProductOfferPurge`). 승인 줄은 카드를 가리키지 않는다.

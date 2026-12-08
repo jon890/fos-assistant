@@ -114,6 +114,14 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
     }
 
     /**
+     * 평가 문항 첫 차례의 응답 시간이다(응답 시간 추이 스펙 REQ11, DECISION32). 밀리초이고 관측하지 못한 지표는 null 이다.
+     *
+     * @param completedMs 성공했고 맡긴 결과가 모두 전해졌을 때만 있다
+     */
+    public record ItemTiming(Long firstDisplayMs, Long firstAnswerMs, Long completedMs) {
+    }
+
+    /**
      * 문항 하나가 쓴 실행의 합이다. 문항의 모든 대화(앞 대화 포함)의 루트와 자손 실행을 센다. 비교표의 시간 밖 숫자가 여기서 온다.
      *
      * @param executions 실행 줄 수(모델 호출 수)
@@ -230,6 +238,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
      * @param answer 답변 품질 기준으로 판정한 문항의 숫자. 판정까지 가지 못했거나 다른 묶음이면 null
      * @param tag 묶음 파일의 문항 분류. 비교표가 작업 유형으로 묶는다. 이 칸이 생기기 전의 기록은 null 이다
      * @param usage 문항이 쓴 실행의 합. 문항을 마칠 때 적는다. 돌지 않았거나 이 칸이 생기기 전의 기록은 null 이다
+     * @param timing 문항 첫 차례의 첫 표시, 첫 글자, 완료 시간. 실행 전에 거절됐거나 이 칸이 생기기 전의 기록은 null 이다
      */
     public record ItemResult(
         String bundle,
@@ -246,12 +255,21 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         List<Long> setupConversationIds,
         AnswerScore answer,
         String tag,
-        ItemUsage usage) {
+        ItemUsage usage,
+        ItemTiming timing) {
 
         public ItemResult {
             failures = failures == null ? List.of() : List.copyOf(failures);
             executionIds = executionIds == null ? List.of() : List.copyOf(executionIds);
             setupConversationIds = setupConversationIds == null ? List.of() : List.copyOf(setupConversationIds);
+        }
+
+
+        public ItemResult(String bundle, String question, EvalItemStatus status, String reasonCode, List<String> failures, long elapsedMs,
+            Instant startedAt, Long conversationId, UUID conversationPublicId, List<Long> executionIds, boolean keep,
+            List<Long> setupConversationIds, AnswerScore answer, String tag, ItemUsage usage) {
+            this(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId, executionIds, keep,
+                setupConversationIds, answer, tag, usage, null);
         }
 
 
@@ -293,7 +311,14 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         /** 돌다 멈춘 문항을 실패로 닫은 모양이다. 대화 번호는 남겨 비우기가 다시 찾게 한다. */
         public ItemResult closedAs(String reason) {
             return new ItemResult(bundle, question, EvalItemStatus.FAILED, reason, List.of(), elapsedMs, startedAt, conversationId,
-                conversationPublicId, executionIds, keep, setupConversationIds, null, tag, usage);
+                conversationPublicId, executionIds, keep, setupConversationIds, null, tag, usage, timing);
+        }
+
+
+        /** 문항 첫 차례의 시간을 붙인 모양이다. */
+        public ItemResult withTiming(ItemTiming value) {
+            return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId,
+                executionIds, keep, setupConversationIds, answer, tag, usage, value);
         }
 
 
@@ -302,10 +327,10 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         }
 
 
-        /** 대화를 지운 뒤 남길 모양이다. 내부 번호는 남긴다. 비우기가 끝나지 않았으면 그 번호로 대화가 만든 것을 다시 찾는다. */
+        /** 대화를 지운 뒤 남길 모양이다. 내부 번호와 응답 시간은 남긴다. 비우기가 끝나지 않았으면 그 번호로 대화가 만든 것을 다시 찾는다. */
         public ItemResult withoutLinks() {
             return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, null, List.of(), keep,
-                setupConversationIds, answer, tag, usage);
+                setupConversationIds, answer, tag, usage, timing);
         }
     }
 }

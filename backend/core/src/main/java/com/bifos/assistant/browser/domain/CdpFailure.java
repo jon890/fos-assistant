@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.domain;
 
 import java.util.Locale;
+import java.util.Optional;
 import java.util.concurrent.TimeoutException;
 
 /**
@@ -62,6 +63,12 @@ public final class CdpFailure extends IllegalStateException {
     public static boolean crashed(Throwable error) {
         CdpFailure failure = find(error);
         return failure != null && failure.kind == Kind.CRASHED;
+    }
+
+
+    /** 원인 사슬에 있는 이 실패의 종류다. 없으면 빈 값이다. */
+    public static Optional<Kind> kindOf(Throwable error) {
+        return Optional.ofNullable(find(error)).map(CdpFailure::kind);
     }
 
 

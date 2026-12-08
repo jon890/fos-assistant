@@ -1,5 +1,8 @@
 package com.bifos.assistant.quality.application;
 
+import java.util.UUID;
+import java.util.function.Consumer;
+import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -73,10 +76,28 @@ class TurnDriverTest {
 
 
     @Test
-    @DisplayName("send 가 돌아오면 끝남이다")
-    void returnsDoneWhenSendReturns() {
+    @DisplayName("답장이 없어도 실제 사용과 같은 흐르는 경로로 보내고, 돌아오면 끝남이다")
+    void returnsDoneWhenStreamReturns() {
         assertThat(driver.send(EVALUATION, CONVERSATION, "질문", List.of(), Instant.now().plusSeconds(5))).isEqualTo(TurnOutcome.DONE);
-        verify(chat).send(eq(EVALUATION), eq(CONVERSATION), eq("질문"), isNull(), anyList());
+        verify(chat).stream(eq(EVALUATION), eq(CONVERSATION), eq("질문"), isNull(), anyList(), isNull(), isNull(), any());
+    }
+
+
+    @Test
+    @DisplayName("그 대화에서 처음 시작한 실행 번호만 받아 두고, 한 번 꺼내면 비운다")
+    void remembersFirstStartedExecution() {
+        doAnswer(invocation -> {
+            Consumer<ChatEvent> onEvent = invocation.getArgument(7);
+            onEvent.accept(ChatEvent.started(UUID.randomUUID(), 501L, null));
+            onEvent.accept(ChatEvent.started(UUID.randomUUID(), 502L, null));
+            return null;
+        }).when(chat).stream(any(), anyLong(), any(), any(), anyList(), any(), any(), any());
+
+        driver.send(EVALUATION, CONVERSATION, "질문", List.of(), Instant.now().plusSeconds(5));
+        driver.send(EVALUATION, CONVERSATION, "둘째 질문", List.of(), Instant.now().plusSeconds(5));
+
+        assertThat(driver.takeFirstStarted(CONVERSATION)).isEqualTo(501L);
+        assertThat(driver.takeFirstStarted(CONVERSATION)).isNull();
     }
 
 
@@ -93,10 +114,10 @@ class TurnDriverTest {
     @Test
     @DisplayName("실행 줄이 생기기 전 사용자 한도로 거절되면 한도 거절, 다른 까닭이면 거절이다")
     void mapsRejections() {
-        doThrow(new ApiException(ErrorCode.USER_BUSY, "busy")).when(chat).send(any(), anyLong(), any(), any(), anyList());
+        doThrow(new ApiException(ErrorCode.USER_BUSY, "busy")).when(chat).stream(any(), anyLong(), any(), any(), anyList(), any(), any(), any());
         assertThat(driver.send(EVALUATION, CONVERSATION, "질문", List.of(), Instant.now().plusSeconds(5))).isEqualTo(TurnOutcome.BUSY);
 
-        doThrow(new ApiException(ErrorCode.VALIDATION_FAILED, "bad")).when(chat).send(any(), anyLong(), any(), any(), anyList());
+        doThrow(new ApiException(ErrorCode.VALIDATION_FAILED, "bad")).when(chat).stream(any(), anyLong(), any(), any(), anyList(), any(), any(), any());
         assertThat(driver.send(EVALUATION, CONVERSATION, "질문", List.of(), Instant.now().plusSeconds(5))).isEqualTo(TurnOutcome.REJECTED);
     }
 
@@ -105,12 +126,12 @@ class TurnDriverTest {
     @DisplayName("마감이 지나면 도는 turn 을 멈추고 시간 초과다")
     void timesOutAndStopsTheTurn() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
-        when(chat.send(any(), anyLong(), any(), any(), anyList())).thenAnswer(invocation -> {
+        doAnswer(invocation -> {
             release.await(5, TimeUnit.SECONDS);
             return null;
-        });
+        }).when(chat).stream(any(), anyLong(), any(), any(), anyList(), any(), any(), any());
         when(turns.markOf(CONVERSATION)).thenReturn(new TurnMark(true, 99L));
-        // 멈추면 막혀 있던 send 가 돌아온다. 실제로는 Hermes run 이 멈춰 turn 이 닫힌다.
+        // 멈추면 막혀 있던 보내기가 돌아온다. 실제로는 Hermes run 이 멈춰 turn 이 닫힌다.
         doAnswer(invocation -> {
             release.countDown();
             return null;

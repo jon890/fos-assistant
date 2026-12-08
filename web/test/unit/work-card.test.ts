@@ -26,6 +26,7 @@ function line(subtaskId: number, state: SubtaskLineState, extra: Partial<Subtask
     progress: null,
     handoffIds: [],
     approvalIds: [],
+    offerIds: [],
     report: null,
     stepCount: 0,
     ...extra,
@@ -182,4 +183,26 @@ test("줄 결과 답은 번호와 상태가 있어야 하고 글이 없으면 nu
   assert.deepEqual(safeSubtaskResult({ subtaskId: 1, status: "RUNNING", text: null }), { subtaskId: 1, status: "RUNNING", text: null });
   assert.equal(safeSubtaskResult({ subtaskId: "1", status: "SUCCEEDED" }), null);
   assert.equal(safeSubtaskResult({ subtaskId: 1, status: "SUCCEEDED", text: 3 }), null);
+});
+
+test("시간이 지난 줄을 읽고 「시간이 지났어요」 로 보이며, 그 줄은 확인할 일로 세지 않는다", () => {
+  const [timed] = safeSubtaskLines([
+    {
+      subtaskId: 4,
+      name: "두유 주문",
+      state: "TIMED_OUT",
+      offerIds: ["0f0e0d0c-0b0a-4908-8706-050403020100", 7],
+    },
+  ]);
+  assert.equal(timed.state, "TIMED_OUT");
+  assert.equal(subtaskStateText(timed), "시간이 지났어요");
+  assert.equal(subtaskOpen("TIMED_OUT"), true, "끝나지 않은 줄이라 그만둘 수 있다");
+  assert.deepEqual(timed.offerIds, ["0f0e0d0c-0b0a-4908-8706-050403020100"], "글이 아닌 번호는 버린다");
+  assert.deepEqual(safeSubtaskLines([{ subtaskId: 1, name: "옛 줄", state: "RUNNING" }])[0].offerIds, [], "옛 서버 응답은 빈 목록이다");
+  assert.equal(
+    cardNeedsCount(card("NEEDS_ACTION", [line(1, "NEEDS_ACTION"), line(2, "TIMED_OUT")])),
+    1,
+    "확인 필요 줄만 센다",
+  );
+  assert.equal(cardNeedsCount(card("TIMED_OUT", [line(1, "TIMED_OUT")])), 0);
 });
