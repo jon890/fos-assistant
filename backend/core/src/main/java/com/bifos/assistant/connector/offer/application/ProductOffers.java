@@ -50,7 +50,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>누구의 카드인지는 로그인에서만 정한다. 남의 카드는 없는 카드와 같은 응답이다. 카드 상태는 줄을 잠그고 {@code OPEN} 에서 한 번만
  * 바꾼다. 고르기는 승인한 값을 사용자 메시지로 남기고 그 메시지의 실행을 연다. 하위 작업이 띄운 카드는 메시지와 실행 없이 고른 값만 적고 그 하위 작업이
- * 이어 간다.
+ * 이어 간다. 하위 작업 카드의 다시 찾기({@link #retry})와 그만두기 정리는 {@code ProductOffer} 의 주석이 적은 예외다.
  */
 @Service
 @RequiredArgsConstructor
@@ -74,6 +74,7 @@ public class ProductOffers {
     private final SubtaskExecutionRepository subtaskExecutions;
     private final DelegatedSubtaskRepository subtaskRows;
     private final SubtaskScheduler scheduler;
+    private final SubtaskOfferWaits offerWaits;
 
 
     /**
@@ -209,6 +210,29 @@ public class ProductOffers {
             return offer.originExecutionId();
         });
         stopSubtaskOf(user, origin);
+        return viewOf(user, offerId);
+    }
+
+
+    /**
+     * 시간이 지난 하위 작업 카드의 다시 찾기다(docs/features/connectors/purchase-flow/design.md 의 「다시 찾기」). 카드가 그 하위 작업의 가장 새 카드이고
+     * 시간 지남이며 그 하위 작업이 멈췄을 때만 {@code RETRIED} 로 바꾸고 누른 시각을 적는다. 구매 승인 카드면 준비 권한도 끝낸다. 커밋 뒤 카드 사건이 그 하위
+     * 작업의 다시 실행을 청한다. 그 밖이면 바꾸지 않고 지금 카드를 준다. 카드 줄 잠금 아래에서 판정하므로 두 번 눌러도 한 번만 바뀐다.
+     */
+    public OfferView retry(CurrentUser user, UUID offerId) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var offer = locked(user, offerId);
+            Long subtaskId = subtaskExecutions.findSubtaskId(offer.originExecutionId());
+            if (subtaskId == null || subtaskRows.findById(subtaskId).filter(row -> row.status() == SubtaskStatus.PAUSED).isEmpty()
+                || !offerWaits.timedOut(offer, subtaskId, clock.instant())) {
+                return;
+            }
+            var choice = offer.choice() == null ? JSON.createObjectNode() : (ObjectNode)JSON.readTree(offer.choice());
+            choice.put("retried_at", clock.instant().toString());
+            drafts.endForStop(offer);
+            offer.retry(JSON.writeValueAsString(choice));
+            ProductOfferIntakeService.publishAfterCommit(events, offer);
+        });
         return viewOf(user, offerId);
     }
 

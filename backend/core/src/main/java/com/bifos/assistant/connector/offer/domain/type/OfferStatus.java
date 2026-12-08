@@ -14,5 +14,10 @@ public enum OfferStatus {
     /** 수명이 지난 뒤 고르기가 와 끝냈다 */
     EXPIRED,
     /** 같은 대화에 새 카드가 생겨 판매처 단추를 끈 상태다. 고르거나 취소한 카드는 여기로 바꾸지 않는다 */
-    FOLDED
+    FOLDED,
+    /**
+     * 하위 작업이 띄운 카드의 시간이 지나 사용자가 다시 찾기를 눌렀다. 누른 시각은 {@code choice.retried_at} 이다. 그 하위 작업이 같은 상품을 다시 읽어 새 카드를
+     * 띄운다(docs/features/connectors/purchase-flow/design.md 의 「다시 찾기」)
+     */
+    RETRIED
 }

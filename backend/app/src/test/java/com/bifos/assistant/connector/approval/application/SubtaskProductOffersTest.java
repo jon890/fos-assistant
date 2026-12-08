@@ -443,6 +443,79 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("시간이 지난 하위 작업 카드의 다시 찾기는 두 번 눌러도 한 번만 RETRIED 로 바꾸고, 다시 실행 입력에 다시 찾기 글과 카드 번호가 있으며 기준 실행 앞에 누른 것은 다시 넣지 않는다")
+    void retryTimedOutOfferResumesOnce() throws Exception {
+        Instant since = clock.instant();
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+
+        var retried = offers.retry(user, offerId);
+        String retriedAt = retried.choice().path("retried_at").stringValue();
+        clock.set(clock.instant().plusSeconds(5));
+        var again = offers.retry(user, offerId);
+        background.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(retried.status()).isEqualTo("RETRIED");
+        assertThat(retriedAt).isNotBlank();
+        assertThat(again.status()).isEqualTo("RETRIED");
+        assertThat(again.choice().path("retried_at").stringValue()).as("두 번째 요청은 바뀐 카드를 그대로 받는다").isEqualTo(retriedAt);
+        var state = waits.of(subtaskId, since);
+        assertThat(state.blocked()).as("다시 찾기를 누른 카드는 끝난 기다림이다").isFalse();
+        assertThat(state.inputs()).singleElement().asString()
+            .contains("상품 고르기 카드 " + offerId + " 의 시간이 지나 사용자가 다시 찾기를 눌렀다")
+            .contains("prepare_offer");
+        assertThat(waits.of(subtaskId, clock.instant()).inputs()).as("기준 실행 앞에 누른 다시 찾기는 이미 넘긴 결과다").isEmpty();
+        eventually(() -> !"PAUSED".equals(subtaskStatus()), "다시 찾기 사건이 멈춘 하위 작업의 다시 실행을 청한다");
+    }
+
+
+    @Test
+    @DisplayName("수명 안의 카드, 멈추지 않은 하위 작업의 카드, 하위 작업이 아닌 카드의 다시 찾기는 카드를 바꾸지 않고 지금 카드를 준다")
+    void retryLeavesOtherOffersUnchanged() {
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        assertThat(offers.retry(user, offerId).status()).as("수명 안의 카드").isEqualTo("OPEN");
+
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+        jdbc.update("update delegated_subtask set status = 'RUNNING' where id = ?", subtaskId);
+        assertThat(offers.retry(user, offerId).status()).as("멈추지 않은 하위 작업의 카드").isEqualTo("EXPIRED");
+
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+        jdbc.update("update agent_execution set subtask_id = null where hermes_session_id = ?", session);
+        assertThat(offers.retry(user, offerId).status()).as("하위 작업이 아닌 카드").isEqualTo("EXPIRED");
+        assertThat(storedStatus(offerId)).isEqualTo("OPEN");
+    }
+
+
+    @Test
+    @DisplayName("수명이 지난 구매 승인 카드의 다시 찾기는 CHOSEN 을 RETRIED 로 바꾸고 준비 권한을 끝내며 하위 작업을 다시 찾기 글로 이어 가게 한다")
+    void retryTimedOutPurchaseApproval() throws Exception {
+        useFinalPurchase();
+        Instant since = clock.instant();
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        offers.choose(user, offerId, new OfferChoice(0, Map.of("색상", "빨강"), 2), true);
+        background.awaitIdle(Duration.ofSeconds(10));
+        answerPreparation();
+        var caller = owners.resolve(profile, session, session);
+        resumes.resume(user, caller, null, false, offerId);
+        resumes.resume(user, caller, null, false, offerId);
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+        assertThat(waits.of(subtaskId, since).timedOut()).isTrue();
+
+        var retried = offers.retry(user, offerId);
+
+        assertThat(retried.status()).isEqualTo("RETRIED");
+        assertThat(retried.purchaseApproval().status()).as("준비 권한을 끝냈다").isEqualTo(PurchaseApprovalView.Status.FINISHED);
+        var state = waits.of(subtaskId, since);
+        assertThat(state.timedOut()).isFalse();
+        assertThat(state.inputs()).singleElement().asString().contains("다시 찾기를 눌렀다");
+    }
+
+
     private void useFinalPurchase() {
         var current = gate.current();
         OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(current.allowedAccounts(), current.digestKeyFile(), true));

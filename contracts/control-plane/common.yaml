@@ -133,6 +133,7 @@ components:
           format: uuid
         status:
           type: string
+          description: OPEN, CHOSEN, CANCELLED, EXPIRED, FOLDED, RETRIED. 수명이 지난 열린 카드는 EXPIRED 다. RETRIED 는 시간이 지난 하위 작업 카드에서 다시 찾기를 눌렀다
         expiresAt:
           type: string
           format: date-time

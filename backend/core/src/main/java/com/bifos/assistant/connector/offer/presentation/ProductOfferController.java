@@ -102,6 +102,13 @@ public class ProductOfferController {
     }
 
 
+    /** 시간이 지난 하위 작업 카드의 다시 찾기다. turn 을 열지 않는다. 그 하위 작업이 사용자 메시지 없이 다시 실행된다. */
+    @PostMapping("/product-offers/{offerId}/retry")
+    public OfferView retry(@PathVariable UUID offerId) {
+        return offers.retry(currentUser.require(), offerId);
+    }
+
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> unreadableRequest() {
         return ResponseEntity.badRequest()

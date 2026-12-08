@@ -42,8 +42,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 하위 작업의 실행이 띄운 상품 고르기 카드와 구매 승인 카드를 그 하위 작업의 기다림으로 읽는다(docs/features/connectors/purchase-flow/design.md 의
  * 「PR6 카드 한 장(서버)」 첫 표).
  *
- * <p>수명 안의 열린 카드와 승인을 기다리는 구매 승인 카드는 사람 손, 수명이 지난 것은 시간 지남이다. 사람이 기준 실행 뒤에 고른 카드는 고른 값이
- * 다시 실행의 입력이 된다. 쇼핑 담당이 고른 카드, 취소하거나 접은 카드, 구매 승인을 끝낸 카드는 기다림이 아니다. 끝낸 구매 승인은 승인 줄이 기다림을
+ * <p>수명 안의 열린 카드와 승인을 기다리는 구매 승인 카드는 사람 손, 수명이 지난 것은 시간 지남이다. 사람이 기준 실행 뒤에 고른 카드는 고른 값이,
+ * 기준 실행 뒤에 다시 찾기를 누른 카드는 다시 찾으라는 글이 다시 실행의 입력이 된다. 쇼핑 담당이 고른 카드, 취소하거나 접은 카드, 구매 승인을 끝낸 카드는 기다림이 아니다. 끝낸 구매 승인은 승인 줄이 기다림을
  * 맡는다. 시간 지남은 저장 상태가 아니라 읽을 때 수명으로 계산한다.
  */
 @Slf4j
@@ -77,8 +77,13 @@ public class SubtaskOfferWaits {
                 case HUMAN -> human = true;
                 case TIMED_OUT -> timedOut = true;
                 case CHOSEN -> {
-                    if (after(chosenAt(offer), since)) {
+                    if (after(at(offer, "chosen_at"), since)) {
                         inputs.add(chosenInput(offer, subtaskId));
+                    }
+                }
+                case RETRIED -> {
+                    if (after(at(offer, "retried_at"), since)) {
+                        inputs.add(retriedInput(offer));
                     }
                 }
                 case NONE -> {
@@ -138,6 +143,13 @@ public class SubtaskOfferWaits {
     }
 
 
+    /** 다시 찾기를 받을 카드인가. 그 하위 작업의 가장 새 카드이고 시간 지남이어야 한다. 카드 줄을 잠근 트랜잭션에서 부른다. */
+    boolean timedOut(ProductOffer offer, Long subtaskId, Instant now) {
+        List<ProductOffer> found = offers.findOfSubtask(subtaskId);
+        return !found.isEmpty() && counted(waitOf(offer, now), offer.id(), found.getLast().id()) == Wait.TIMED_OUT;
+    }
+
+
     /**
      * 시간 지남은 그 하위 작업의 가장 새 카드만 센다. 같은 하위 작업이 새 카드를 띄웠으면 수명이 지난 앞 카드는 새 카드가 대신한 것이라, 새 카드를 고르거나 승인한
      * 뒤에도 하위 작업을 멈춘 채 두지 않게 한다. 하위 작업 하나가 지금 기다리는 카드는 하나라는 전제다(새 카드가 같은 하위 작업의 열린 앞 카드를 접는다). 다시
@@ -150,6 +162,9 @@ public class SubtaskOfferWaits {
 
     private Wait waitOf(ProductOffer offer, Instant now) {
         OfferStatus status = offer.statusAt(now);
+        if (status == OfferStatus.RETRIED) {
+            return Wait.RETRIED;
+        }
         if (status == OfferStatus.OPEN) {
             return Wait.HUMAN;
         }
@@ -223,8 +238,18 @@ public class SubtaskOfferWaits {
     }
 
 
-    private static Instant chosenAt(ProductOffer offer) {
-        JsonNode at = JSON.readTree(offer.choice()).path("chosen_at");
+    /**
+     * 다시 찾기를 누른 카드의 다시 실행 입력이다. 가격이 바뀌었을 수 있어 고르기부터 다시 한다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한
+     * 장(서버)」 첫 표).
+     */
+    private static String retriedInput(ProductOffer offer) {
+        return "상품 고르기 카드 " + offer.publicId() + " 의 시간이 지나 사용자가 다시 찾기를 눌렀다. 같은 상품의 지금 판매처와 가격을 다시 읽고 prepare_offer 를 "
+            + "다시 부른다. 사용자가 고르기를 맡겼거나 후보가 하나면 pick 으로 고른다.";
+    }
+
+
+    private static Instant at(ProductOffer offer, String key) {
+        JsonNode at = JSON.readTree(offer.choice()).path(key);
         return at.isString() ? Instant.parse(at.stringValue()) : null;
     }
 
@@ -239,6 +264,8 @@ public class SubtaskOfferWaits {
         HUMAN,
         TIMED_OUT,
         CHOSEN,
+        /** 다시 찾기를 눌렀다. 기준 실행 뒤에 눌렀으면 끝난 기다림이다 */
+        RETRIED,
         NONE
     }
 }
