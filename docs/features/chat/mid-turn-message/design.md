@@ -388,7 +388,7 @@ E2E 가짜 Hermes(`test/e2e/fake-hermes`)는 판정 profile 실행에 새 글의
 | --- | --- |
 | 새 ADR(공통 층, `docs/adr/`) | "답 중 글의 의도는 Control Plane 이 판정 전용 profile 로 부른 모델이 정하고, 코드는 판단할 글과 중지의 실행, 애매하면 넣기만 정한다". 기각한 대안과 ADR-002 와의 관계를 적는다. 번호는 서버 PR 이 `orch queue reserve --kind adr` 로 받는다 |
 | [ADR-20261116 / run-steer](../../../adr/ADR-20261116-run-steer.md) | "운영 결정 대체 (2026-11-21)" 아래에 새 ADR 이 그 운영 결정과 "대기 줄이 비어 있을 때만" 조건을 대체한다는 줄. 일부 대체라 옮기지 않는다 |
-| [대화 README](../chat/README.md) 의 "응답 중 대기열", "응답 중에 보낼 때", "도는 실행에 끼워 넣기" | 이 기능을 가리키고, 설정 이름과 상태 글을 바꾼다(스펙 DECISION9) |
+| [대화 README](../chat/flow.md) 의 "응답 중 대기열", "응답 중에 보낼 때", "도는 실행에 끼워 넣기" | 이 기능을 가리키고, 설정 이름과 상태 글을 바꾼다(스펙 DECISION9) |
 | [이전 steer 설계](../chat/design.md) | 맨 위에 이 설계가 설정, 끼우는 조건, 상태 글을 대체한다는 줄 |
 | [맡은 에이전트의 질문 카드 설계](../../agent/delegated-ask/design.md) 의 "비서 쪽에 보이는 것" | 설정이 켜지면 기다리는 질문이 맡긴 일 구역 안으로 들어가고 자리가 입력 앞으로 바뀐다는 줄 |
 | [`runs-api.md`](../../../../hermes/docs/contract/runs-api.md) 의 steer 절 | 다시 읽은 결과와 설정 이름 |

@@ -134,7 +134,7 @@ Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같�
 
 **Control Plane 의 판정(`EventToolGuard.decide`).** 서명을 확인한 profile, 루트 session, session 으로 이 순서로 본다.
 사건 실행 트리의 셸 계열(`terminal`, `process_manage`, 파일 읽기와 쓰기, `execute_code`)은 open-agent-tools PR3 부터 막지 않고 통과시킨다. 아래 "막는다" 는 그 밖의 도구(위임, 되묻기, 원격 연결 등)에 해당한다.
-1 과 2 에서 실행을 찾아 통과시키기 전에 한 가지를 더 본다. 도구가 `image_generate` 이고 그 실행의 트리 루트가 사람이 없는 실행이면 막는다. 규칙은 [비서가 만든 이미지](../../chat/generated-image/README.md) 의 「사람이 없는 실행」 이 갖는다.
+1 과 2 에서 실행을 찾아 통과시키기 전에 한 가지를 더 본다. 도구가 `image_generate` 이고 그 실행의 트리 루트가 사람이 없는 실행이면 막는다. 규칙은 [비서가 만든 이미지](../../chat/generated-image/flow.md) 의 "사람이 없는 실행" 이 갖는다.
 
 1. session 의 자식 등록(`hermes_session_binding`)이 있으면 그 origin 실행의 트리 루트가 사건 살펴보기면 막고, 아니면 통과다. 등록의 루트가 서명한 루트와 다르면 막는다
 2. 등록이 없으면 루트 session 에서 그 profile 로 도는 실행을 찾는다. 하나면 그 트리 루트가 사건 살펴보기일 때 막고, 아니면 통과다. 실행 줄은 대화의 루트 session 을 적으므로 압축 교체된 session 도 여기서 풀린다. 둘 이상이면 막는다

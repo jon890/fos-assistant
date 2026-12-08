@@ -64,7 +64,7 @@ public class ContextAssembler implements OmittedMemories {
             """.stripTrailing();
     /**
      * 대화 실행에 넣는 검색과 출처 지침이다. 에이전트에 {@code web} 이 켜졌는지로 나누지 않고 한 벌의 글이 두 경우를 함께 말한다. 켜진 toolset 은 Hermes 만
-     * 알아, 나누려면 답마다 Hermes 조회가 하나 더 든다({@code docs/features/chat/answer-quality/README.md} 의 「지침」).
+     * 알아, 나누려면 답마다 Hermes 조회가 하나 더 든다({@code docs/features/chat/answer-quality/flow.md} 의 「지침」).
      */
     static final String SEARCH_INSTRUCTIONS = """
             # 최신 정보와 출처

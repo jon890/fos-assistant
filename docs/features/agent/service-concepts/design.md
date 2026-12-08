@@ -311,7 +311,7 @@ PR2 의 Control Plane 승인 줄과 같다(위 「지우기 승인 카드」). �
 | DECISION3 | 평가 결과를 남기는 때 | 스펙 DECISION33 을 따른다. 구현자는 문항 경로와 실행 인자를 코디네이터에게 넘기고 코디네이터가 운영에서 돌린다 | 작성자 | 구현자는 운영과 실제 provider 에 닿지 않는다 |
 | DECISION4 | 평가 세트의 통과 기준 | 문항의 85% 이상(올림) | 작성자 | 답변 품질 평가의 출처 기준(15/17)과 같은 크기다. 문항별 통과 여부는 보고서에 모두 남는다 |
 | DECISION5 | `connector_list` 의 모듈 경계 | `mcp.application.port.ConnectorListing` 을 두고 `connector.connection` 이 구현한다 | 작성자 | `mcp` 가 `connector` 를 부르면 순환이다([`code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 「`attention` 밖의 패키지는 `connector` 를 import 하지 않는다」). `FinancialLimitRequests` 와 같은 방식이다 |
-| DECISION6 | 스펙 DECISION11(이름만 매번, 규칙은 도구 설명)의 ADR | 남기지 않는다. 현재 원본은 [`answer-quality.md`](../../chat/answer-quality/README.md) 의 「지침」 표다 | 작성자 | 지침 글은 되돌리기 쉽고 범위마다 넣는 것의 원본이 이미 그 표다. 새 정책이 아니라 그 표에 행을 더하는 일이다 |
+| DECISION6 | 스펙 DECISION11(이름만 매번, 규칙은 도구 설명)의 ADR | 남기지 않는다. 현재 원본은 [`answer-quality.md`](../../chat/answer-quality/flow.md) 의 "지침" 표다 | 작성자 | 지침 글은 되돌리기 쉽고 범위마다 넣는 것의 원본이 이미 그 표다. 새 정책이 아니라 그 표에 행을 더하는 일이다 |
 | DECISION7 | PR1 이 함께 고칠 문서 | `answer-quality.md` 의 「지침」(모든 범위에 개념 목록), `mcp.md` 의 도구 표와 먼저 살펴보기에서 받는 도구, `backend/docs/code-architecture.md` 의 port 설명, 기능 파일 `service-concepts.md` | 작성자 | 구현이 바꾸는 규칙의 원본 문서다 |
 | DECISION8 | 지우기 승인 줄을 두는 곳 | 새 표 없이 `connector_action` 에 Control Plane 승인 줄(`connector_id` 가 `fos-assistant`)로 둔다 | 작성자 | 사용자 결정(2026-11-01, 표를 늘리지 않는다). 카드 자리, 알림, 만료, 거절 알림 줄을 지금 흐름 그대로 쓴다. 주문 상한 변경 줄과 같은 방식이고, PR3 의 기억 지우기와 PR4 의 붙이기가 같은 자리를 쓴다 |
 | DECISION9 | 승인 뒤 결과를 전하는 길 | 알림 줄만 남기고 다음 turn 으로 전하지 않는다 | 작성자 | 스펙 DECISION21. 결과가 정해진 동작이라 에이전트를 다시 돌릴 까닭이 없다 |

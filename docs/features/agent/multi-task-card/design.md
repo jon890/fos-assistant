@@ -478,7 +478,7 @@ stateDiagram-v2
 | [실행 기록과 한도](../execution/flow.md) "한도끼리의 관계" 와 [ADR-069](../../../adr/ADR-069-사용자별-동시-실행-한도는-열린-turn-과-도는-실행을-합쳐-사용자-잠금-하나-안에서-센다.md) 의 기본값 | 사용자 한도 5, 하위 작업 4자리, 하위 작업은 거절 대신 줄을 선다, 손자의 판정, 루트당 한도에서 하위 작업을 뺀다. ADR-069 는 값만 개정 줄로 적는다(rule-53) | PR1 |
 | [에이전트 스킬](../agent-skill/flow.md) "다른 에이전트에게 맡기기" | 도구 표와 일 하나에 결과 답 하나 | PR1 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 새 테이블과 두 칸 | PR1 |
-| [채팅 README](../../chat/chat/README.md) 의 "맡긴 일 카드" | 큰 작업 카드와 줄, 결과 보기, 보고가 있는 끝난 카드는 접지 않음 | PR2-2, PR2-3 |
+| [채팅 README](../../chat/chat/flow.md) 의 "맡긴 일 카드" | 큰 작업 카드와 줄, 결과 보기, 보고가 있는 끝난 카드는 접지 않음 | PR2-2, PR2-3 |
 | [맡긴 일의 계획과 진행 스펙](../delegated-work/spec.md) REQ4, DECISION7 | 개정 줄로 이 스펙을 가리킨다. 일 카드의 작업 과정은 결과 아래 접히고 조작 줄은 목적으로 보인다 | PR2-3 |
 | [질문 카드 스펙](../delegated-ask/spec.md) 의 범위 | 질문 카드가 일 카드 안에서 그때까지의 보고 아래에 뜬다 | PR2-3 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | `report_text`, `report_key_id`, `work_title_text` 와 암호화 표, `agent_report` 가 실행 기록에 내용을 남기지 않는 도구라는 것 | PR2-1 |
@@ -486,12 +486,12 @@ stateDiagram-v2
 | [에이전트 스킬](../agent-skill/flow.md) "다른 에이전트에게 맡기기" | `agent_report` 도구와 `agent_delegate_steps` 의 `title` | PR2-1 |
 | [사용자 브라우저](../../browser/user-browser/flow.md) 의 "대화 위 화면" | 위 막대 셈 | PR2 |
 | [플러그인 도구 정책](../../connectors/connector-policy/README.md) 의 "도구 호출 판정" | 브라우저 차례로 막는 단계 | PR3 |
-| [대화 안 로그인](../../browser/in-chat-login/README.md) 의 "PR1 로그인 탭과 잠금" | 로그인 탭과 잠금은 10분 그대로이고, 차례는 5분에 넘어가며 넘겨받은 쪽은 탭이 닫힐 때까지 기다린다. 사람의 원격 화면은 차례 줄 밖이다 | PR3 |
+| [대화 안 로그인 설계](../../browser/in-chat-login/design.md) 의 "PR1 로그인 탭과 잠금" | 로그인 탭과 잠금은 10분 그대로이고, 차례는 5분에 넘어가며 넘겨받은 쪽은 탭이 닫힐 때까지 기다린다. 사람의 원격 화면은 차례 줄 밖이다 | PR3 |
 | [대화 안 로그인](../../browser/in-chat-login/flow.md) 의 "요구" 와 다시 로그인 | 비서 답의 로그인을 마치면 정해 둔 글이 사용자 메시지로 가지 않고 같은 답이 이어진다. 다시 로그인의 대기 메시지가 없어진다. [대화 안 로그인 스펙](../../browser/in-chat-login/spec.md) 의 해당 결정에 개정 줄을 단다 | PR4 |
 | [에이전트 스킬](../agent-skill/flow.md) "다른 에이전트에게 맡기기" | 맡기기 전에 로그인 상태를 보는 도구 설명 | PR4 |
 | 이 기능의 [흐름 문서](flow.md) 와 README | 고르기 카드 기다림, 시간 지남, 단계 보기 | 구매 PR6, PR7 |
-| [채팅 README](../../chat/chat/README.md) 의 "맡긴 일 카드" | 단계 보기와 시간이 지났어요 카드, 하위 작업이 띄운 상품 카드의 자리 | 구매 PR7 |
-| [사용자 브라우저](../../browser/user-browser/README.md) 의 "대화 위 화면" | 위 막대 셈에서 시간 지남을 뺀다 | 구매 PR7 |
+| [채팅 README](../../chat/chat/flow.md) 의 "맡긴 일 카드" | 단계 보기와 시간이 지났어요 카드, 하위 작업이 띄운 상품 카드의 자리 | 구매 PR7 |
+| [사용자 브라우저](../../browser/user-browser/flow.md) 의 "대화 위 화면" | 위 막대 셈에서 시간 지남을 뺀다 | 구매 PR7 |
 
 ## 실패와 일관성
 
