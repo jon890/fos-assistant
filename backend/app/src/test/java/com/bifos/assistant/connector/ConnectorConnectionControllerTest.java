@@ -6,6 +6,7 @@ import com.bifos.assistant.connector.connection.application.dto.ScheduledTaskSta
 import com.bifos.assistant.connector.connection.application.port.ScheduledTaskStates;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -31,6 +32,7 @@ import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummar
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorFieldSummary;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorIconView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOAuthSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOperationFailure;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOption;
@@ -90,8 +92,9 @@ class ConnectorConnectionControllerTest {
     private final SpecialistAgentCreator specialists = mock(SpecialistAgentCreator.class);
     private final ConnectionLifecycleListener lifecycle = mock(ConnectionLifecycleListener.class);
     private final ScheduledTaskStates scheduledTasks = mock(ScheduledTaskStates.class);
+    private final ConnectorIcons icons = mock(ConnectorIcons.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-        new ConnectorConnectionController(service, mock(ConnectorIcons.class), specialists, List.of(lifecycle), scheduledTasks, currentUser),
+        new ConnectorConnectionController(service, icons, specialists, List.of(lifecycle), scheduledTasks, currentUser),
         new ConnectorConnectionAdminController(service, currentUser, alerts),
         new AdminAgentConnectionController(bindingService, currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
@@ -105,6 +108,19 @@ class ConnectorConnectionControllerTest {
         when(currentUser.requireAdmin()).thenReturn(ADMIN);
         when(alerts.staleBefore()).thenReturn(SHOWN.plus(Duration.ofHours(1)));
         when(specialists.createIfUnbound(any(), any())).thenReturn(AutoSpecialistResult.skipped(AutoSpecialistResult.NOT_READY));
+    }
+
+
+    @Test
+    @DisplayName("출처 아이콘 목록은 아이콘이 없는 플러그인을 null 로 내고 계약 모양을 지킨다")
+    void iconsKeepNullIconInContractShape() throws Exception {
+        when(icons.all()).thenReturn(List.of(new ConnectorIconView(DEMO, "메모", ICON), new ConnectorIconView("plain", "기본", null)));
+
+        mvc.perform(get("/api/v1/connectors/icons"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].icon").value(ICON))
+            .andExpect(jsonPath("$[1].id").value("plain"))
+            .andExpect(jsonPath("$[1].icon").value(nullValue()));
     }
 
 
