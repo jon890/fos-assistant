@@ -114,7 +114,7 @@ class MemoryForgettingTest {
     /** 한 번 고친 뒤의 기억을 만든다. 지우기가 지난 버전의 값까지 가리는지 보려고 버전 기록을 하나 둔다. */
     private Memory memory(String content) {
         Memory created = memoryService.create(DAD, MemoryScope.USER, "음식", "처음 적은 글", false);
-        return memoryService.update(DAD, created.id(), content, false, null);
+        return memoryService.update(DAD, created.id(), content, false);
     }
 
 
@@ -157,7 +157,7 @@ class MemoryForgettingTest {
         assertThat(forgotten.revision()).isEqualTo(memory.revision() + 1);
         assertThat(memoryService.readableBy(DAD)).extracting(Memory::id).doesNotContain(memory.id());
         assertThat(memoryService.indexedFor(DAD, MemoryAccess.owner())).extracting(Memory::id).doesNotContain(memory.id());
-        assertThatThrownBy(() -> memoryService.update(DAD, memory.id(), "다시 쓴다", false, null))
+        assertThatThrownBy(() -> memoryService.update(DAD, memory.id(), "다시 쓴다", false))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MEMORY_NOT_FOUND));
         assertThat(unerasedRevisions(memory.id())).isZero();
         MemoryCapture capture = captureOf(memory.id());

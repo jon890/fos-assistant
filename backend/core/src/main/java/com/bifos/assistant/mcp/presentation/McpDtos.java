@@ -295,7 +295,6 @@ public final class McpDtos {
      *
      * @param memoryId 고칠 항목 번호. 없거나 {@code null} 이면 null
      * @param collection 둘 collection. 없거나 {@code null} 이면 null
-     * @param archivable 자동 보관을 허락하는가. 없거나 {@code null} 이면 null
      * @param replaces 새 기억이 대신할 옛 기억 번호. 없거나 {@code null} 이면 빈 목록
      */
     public record MemoryRememberArguments(
@@ -303,7 +302,6 @@ public final class McpDtos {
         String content,
         Long memoryId,
         String collection,
-        Boolean archivable,
         String summary,
         List<Long> replaces) {
 
@@ -312,7 +310,7 @@ public final class McpDtos {
         static final int REPLACES_MAX = 10;
 
         /**
-         * 받는 인자 이름이다. 사용자와 범위를 높이는 인자는 없다. 옛 인자 {@code evidence}, {@code sensitive}, {@code propose_only} 는 받고 버린다. 옛
+         * 받는 인자 이름이다. 사용자와 범위를 높이는 인자는 없다. 옛 인자 {@code evidence}, {@code sensitive}, {@code propose_only}, {@code archivable} 은 받고 버린다. 옛
          * 스킬과 옛 도구 정의를 기억하는 모델이 인자 오류를 받지 않게 한다.
          */
         static final Set<String> FIELDS = Set.of(
@@ -321,13 +319,11 @@ public final class McpDtos {
         /** JSON 의 snake_case 이름을 Java record 의 이름으로 바꾼다. {@code null} 값은 없는 것으로 본다. */
         static MemoryRememberArguments from(JsonNode arguments) {
             JsonNode memoryId = arguments.get("memory_id");
-            JsonNode archivable = arguments.get("archivable");
             return new MemoryRememberArguments(
                 arguments.get("title").asString(),
                 arguments.get("content").asString(),
                 memoryId == null || memoryId.isNull() ? null : memoryId.longValue(),
                 optionalText(arguments, "collection"),
-                archivable == null || archivable.isNull() ? null : archivable.booleanValue(),
                 optionalText(arguments, "summary"),
                 replaces(arguments.get("replaces")));
         }
@@ -380,8 +376,7 @@ public final class McpDtos {
         /** 제목, 본문, 요약을 빼고 낸다. 로그에 남기지 않는다. */
         @Override
         public String toString() {
-            return "MemoryRememberArguments[memoryId=" + memoryId + ", collection=" + collection + ", archivable=" + archivable
-                + ", replaces=" + replaces + "]";
+            return "MemoryRememberArguments[memoryId=" + memoryId + ", collection=" + collection + ", replaces=" + replaces + "]";
         }
     }
 

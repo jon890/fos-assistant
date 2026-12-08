@@ -41,11 +41,10 @@ export default async function MemoryPage({
       </PageFrame>
     );
   }
-  const [result, collections, me, candidates, forgotten] = await Promise.all([
+  const [result, collections, me, forgotten] = await Promise.all([
     callContract("get", "/api/v1/memories"),
     callContract("get", "/api/v1/memory-collections"),
     readMe(),
-    callContract("get", "/api/v1/memory/maintenance-candidates"),
     callContract("get", "/api/v1/memories/forget-by-provenance"),
   ]);
   if (!result.ok)
@@ -56,11 +55,10 @@ export default async function MemoryPage({
       </PageFrame>
     );
   const readAt = new Date().toISOString();
-  // 영역 이름, 정리 후보, 되돌릴 출처별 지우기를 읽지 못해도 한 목록은 그대로 그린다(docs/features/memory/memory/flow.md 의 「기억 화면」).
+  // 영역 이름, 되돌릴 출처별 지우기를 읽지 못해도 한 목록은 그대로 그린다(docs/features/memory/memory/flow.md 의 「기억 화면」).
   // 화면에는 빠진 것만 보이므로 무엇을 읽지 못했는지 서버 로그에 남긴다.
   for (const [path, read] of [
     ["/api/v1/memory-collections", collections],
-    ["/api/v1/memory/maintenance-candidates", candidates],
     ["/api/v1/memories/forget-by-provenance", forgotten],
   ] as const) {
     if (!read.ok)
@@ -71,7 +69,6 @@ export default async function MemoryPage({
       <MemoryNavigation personal />
       <MemoryList
         initialMemories={result.data}
-        initialCandidates={candidates.ok ? candidates.data : []}
         focusMemoryId={
           typeof memory === "string" && /^\d+$/.test(memory)
             ? Number(memory)

@@ -65,7 +65,6 @@ export function updateMemory(
   input: {
     content: FormDataEntryValue | null;
     alwaysInject: boolean;
-    archivable?: boolean;
   },
 ): Promise<Response> {
   return fetch(`/api/memories/${id}`, {
