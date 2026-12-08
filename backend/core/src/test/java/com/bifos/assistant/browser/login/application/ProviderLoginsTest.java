@@ -31,7 +31,9 @@ import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
+import com.bifos.assistant.browser.login.domain.ReloginOrder;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
@@ -112,6 +114,8 @@ class ProviderLoginsTest {
     private BrowserLogins logins;
     private LoginApprovals approvals;
     private BrowserRelogin relogin;
+    /** 바로 로그인이 읽는 저장 줄 요약이다. 없는 사이트는 줄이 없는 것이다. */
+    private final Map<String, ReloginOrder.Row> rows = new HashMap<>();
 
 
     /** 탭 하나의 화면이다. 칸 종류와 간편 로그인 단추 글이다. */
@@ -172,6 +176,14 @@ class ProviderLoginsTest {
         approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, Clock.systemUTC());
         relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, new ReloginGate(), logins, fill,
             new ProviderRelogin(driver, steps, logins, fill, saved), Clock.systemUTC());
+        when(saved.anyReady(OWNER)).thenReturn(true);
+        when(saved.rows(eq(OWNER), any())).thenAnswer(call -> {
+            Map<String, ReloginOrder.Row> asked = new HashMap<>();
+            ((java.util.Collection<?>)call.getArgument(1)).forEach(site -> Optional.ofNullable(rows.get(String.valueOf(site)))
+                .ifPresent(row -> asked.put(String.valueOf(site), row)));
+            return asked;
+        });
+        when(saved.exists(eq(OWNER), anyString())).thenAnswer(call -> rows.containsKey(call.<String>getArgument(1)));
         when(saved.save(eq(OWNER), anyString(), anyString(), any())).thenAnswer(call -> {
             savedSites.add(call.getArgument(1) + "@" + call.getArgument(2));
             ((LoginCredentials)call.getArgument(3)).wipe();
@@ -933,14 +945,14 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("멈춘 화면에 기억한 글의 단추가 없으면 누르지 않고 시도로 세지 않으며 method_missing 을 남긴다")
+    @DisplayName("멈춘 화면에 기억한 글의 단추가 없고 저장한 다른 방식도 없으면 누르지 않고 시도로 세지 않으며 method_missing 을 남긴 뒤 카드로 간다")
     void reloginWithoutSameButtonDoesNotPress() {
         remembered("없는로 로그인");
 
         Relogin result = relogin.attempt(OWNER, "STUCK", 42L);
 
         assertThat(result.done()).isFalse();
-        assertThat(result.reason()).isEqualTo(SavedLoginReason.METHOD_MISSING);
+        assertThat(result.outcome()).isEqualTo(ReloginOutcome.SKIPPED);
         assertThat(result.tab()).isNull();
         assertThat(cdp.sent("Input.dispatchMouseEvent")).isEmpty();
         verify(saved, never()).markAttempt(anyLong(), anyString());
@@ -1021,8 +1033,7 @@ class ProviderLoginsTest {
     @DisplayName("기억한 방식의 다시 로그인도 사이트 줄의 시도 상한(1시간 3번)에 이르면 누르지 않고 상한 기록만 남긴다")
     void reloginByMethodRespectsRateLimit() {
         when(saved.available()).thenReturn(true);
-        when(saved.target(OWNER, "example.com")).thenReturn(Optional.of(new SavedLoginTarget("www.shop.example.com", 3,
-            LoginMethod.provider(LABEL, "모모", List.of()))));
+        rows.put("example.com", new ReloginOrder.Row(true, false, LoginMethod.provider(LABEL, "모모", List.of()), null, 3));
 
         Relogin result = relogin.attempt(OWNER, "STUCK", 46L);
 
@@ -1057,7 +1068,6 @@ class ProviderLoginsTest {
     /** 사이트 줄에 그 글의 간편 로그인 방식만 기억해 둔다. */
     private void remembered(String label) {
         when(saved.available()).thenReturn(true);
-        when(saved.target(OWNER, "example.com")).thenReturn(Optional.of(new SavedLoginTarget("www.shop.example.com", 0,
-            LoginMethod.provider(label, label.split("로 ")[0], List.of()))));
+        rows.put("example.com", new ReloginOrder.Row(true, false, LoginMethod.provider(label, label.split("로 ")[0], List.of()), null, 0));
     }
 }

@@ -102,6 +102,8 @@ cd backend && ./gradlew :app:test --tests 'com.bifos.assistant.browser.login.Sav
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/BrowserRelogin.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/ProviderRelogin.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/SavedLogins.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/login/domain/LoginSites.java` | 수정 (사이트 열쇠 `key` 를 SavedLogins 에서 옮김) |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/ProviderLoginsTest.java` | 수정 (줄 요약 읽기에 맞춤) |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/ReloginOrderTest.java` | 신규 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/BrowserReloginTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/ProviderReloginTest.java` | 신규 |
