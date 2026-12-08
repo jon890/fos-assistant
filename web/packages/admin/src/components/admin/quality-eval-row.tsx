@@ -48,7 +48,7 @@ const ITEM_STATUS: Record<EvalItem["status"], string> = {
 
 const TRIGGER: Record<QualityEval["trigger"], string> = {
   ADMIN: "지금 돌리기",
-  SCHEDULED: "정기",
+  PIPELINE: "배포",
 };
 
 function reasonLabel(code: string): string {

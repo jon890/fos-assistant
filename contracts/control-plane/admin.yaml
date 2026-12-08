@@ -2816,6 +2816,7 @@ components:
           nullable: true
         savedAt:
           type: string
+          nullable: true
           format: date-time
         restoredFrom:
           type: integer
@@ -3215,8 +3216,7 @@ components:
         title:
           type: string
         trigger:
-          type: string
-          enum: [ADMIN, SCHEDULED]
+          $ref: '#/components/schemas/QualityRunTrigger'
         status:
           type: string
           enum: [RUNNING, PASSED, FAILED]
@@ -3387,8 +3387,7 @@ components:
           type: string
           format: uuid
         trigger:
-          type: string
-          enum: [ADMIN, SCHEDULED]
+          $ref: '#/components/schemas/QualityRunTrigger'
         status:
           type: string
           enum: [RUNNING, PASSED, FAILED]
@@ -3438,6 +3437,9 @@ components:
         reasoningEffort:
           type: string
           nullable: true
+    QualityRunTrigger:
+      type: string
+      enum: [PIPELINE, ADMIN]
     DeployCheckView:
       type: object
       required:
@@ -3448,8 +3450,7 @@ components:
           type: string
           format: uuid
         trigger:
-          type: string
-          enum: [PIPELINE, ADMIN]
+          $ref: '#/components/schemas/QualityRunTrigger'
         status:
           type: string
           enum: [RUNNING, PASSED, FAILED]
@@ -3754,6 +3755,7 @@ components:
           nullable: true
         agentName:
           type: string
+          nullable: true
         skillName:
           type: string
         count:
@@ -4433,8 +4435,10 @@ components:
           type: string
         label:
           type: string
+          nullable: true
         description:
           type: string
+          nullable: true
         hidden:
           type: boolean
         enabledAgents:
@@ -4621,6 +4625,7 @@ components:
           format: date-time
         errorCode:
           type: string
+          nullable: true
         mine:
           type: boolean
     FailuresView:
@@ -4848,6 +4853,7 @@ components:
           format: int64
         profileName:
           type: string
+          nullable: true
         label:
           type: string
         createdAt:

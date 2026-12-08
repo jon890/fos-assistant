@@ -85,7 +85,8 @@ class AdminSettingsResponseContractTest {
         var visibility = mock(ToolsetVisibilityService.class);
         var tools = mock(AgentToolService.class);
         when(catalog.read(ADMIN)).thenReturn(List.of(
-            new ToolsetCatalogView("web", "웹", "웹 검색", false, List.of(new EnabledToolsetAgent("dad", "비서")))));
+            new ToolsetCatalogView("web", "웹", "웹 검색", false, List.of(new EnabledToolsetAgent("dad", "비서"))),
+            new ToolsetCatalogView("example", null, null, false, List.of())));
         var selection = new AgentToolsetsView(List.of(), List.of(), false, true);
         when(tools.readAsAdmin(ADMIN, "dad")).thenReturn(selection);
         when(tools.writeAsAdmin(ADMIN, "dad", List.of())).thenReturn(selection);

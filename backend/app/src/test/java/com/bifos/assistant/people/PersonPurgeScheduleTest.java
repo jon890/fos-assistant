@@ -135,6 +135,22 @@ class PersonPurgeScheduleTest {
     }
 
 
+    @Test
+    @DisplayName("정리 미리보기는 대상 번호와 정리할 항목을 계약대로 돌려준다")
+    void purgePreviewListsItems() throws Exception {
+        AppUser admin = users.save(AppUser.of("admin@example.com", "관리자", 1L, UserRole.ADMIN));
+        AllowedPerson person = disabledPerson("preview@example.com", "preview");
+        users.save(AppUser.of(person.email(), "대상", 1L, UserRole.MEMBER));
+
+        HttpResponse<String> response = api("GET", "/api/v1/admin/people/" + person.id() + "/purge-preview", token(admin));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode preview = json.readTree(response.body());
+        assertThat(preview.path("personId").asLong()).isEqualTo(person.id());
+        assertThat(preview.path("items").isEmpty()).isFalse();
+    }
+
+
     private AllowedPerson disabledPerson(String email, String profile) {
         AllowedPerson person = AllowedPerson.of(email, "대상", profile);
         person.disable();

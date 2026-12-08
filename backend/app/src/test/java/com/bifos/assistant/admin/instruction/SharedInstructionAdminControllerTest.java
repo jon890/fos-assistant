@@ -4,6 +4,7 @@ import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matche
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -136,6 +137,28 @@ class SharedInstructionAdminControllerTest {
         signIn(member);
         mvc.perform(get("/api/v1/admin/shared-instructions/preview").param("scope", "CONVERSATION"))
             .andExpect(status().isForbidden());
+    }
+
+
+    @Test
+    @DisplayName("이력 복원과 기본값 채택은 새 버전과 기본값 상태를 계약대로 돌려준다")
+    void restoreAndAdoptReturnSection() throws Exception {
+        signIn(admin);
+        String path = "/api/v1/admin/shared-instructions/SERVICE_CONCEPTS";
+
+        mvc.perform(put(path).contentType("application/json").content("{\"body\":\"첫 글\",\"revision\":0}"))
+            .andExpect(status().isOk());
+        mvc.perform(post(path + "/restore").contentType("application/json").content("{\"toRevision\":null,\"revision\":1}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("DEFAULT"))
+            .andExpect(jsonPath("$.versions[0].revision").value(2));
+
+        mvc.perform(put(path).contentType("application/json").content("{\"body\":\"다시 고친 글\",\"revision\":2}"))
+            .andExpect(status().isOk());
+        mvc.perform(post(path + "/default-change").contentType("application/json").content("{\"action\":\"ADOPT\",\"revision\":3}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("DEFAULT"))
+            .andExpect(jsonPath("$.versions[0].revision").value(4));
     }
 
 
