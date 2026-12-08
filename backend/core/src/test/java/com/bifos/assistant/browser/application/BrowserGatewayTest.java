@@ -160,10 +160,10 @@ class BrowserGatewayTest {
 
 
     @Test
-    @DisplayName("사람이 브라우저를 쥐고 있으면 BROWSER_HUMAN_HELD 이고 브라우저를 켜지 않는다")
+    @DisplayName("사람이 브라우저를 가져갔으면 BROWSER_HUMAN_HELD 이고 브라우저를 켜지 않는다")
     void rejectsWhileHeldByPerson() {
         BrowserGatewayTokens tokens = tokens(BASE, SECRET);
-        when(ownership.human(OWNER)).thenReturn(true);
+        when(ownership.taken(OWNER)).thenReturn(true);
 
         assertCode(
             () -> gateway(tokens).open(token(tokens.callAddress(OWNER).orElseThrow())),
@@ -173,11 +173,24 @@ class BrowserGatewayTest {
 
 
     @Test
+    @DisplayName("로그인 카드처럼 넘기기 카드만 열려 있고 사람이 가져가지 않았으면 중계를 연다(카드의 다 했어요가 돌리는 연결 확인)")
+    void opensWhileOnlyCardCharges() {
+        BrowserGatewayTokens tokens = tokens(BASE, SECRET);
+        when(ownership.human(OWNER)).thenReturn(true);
+        when(ownership.taken(OWNER)).thenReturn(false);
+
+        GatewayTarget target = gateway(tokens).open(token(tokens.callAddress(OWNER).orElseThrow()));
+
+        assertThat(target).isEqualTo(new GatewayTarget(OWNER, BROWSER_ID, CDP));
+    }
+
+
+    @Test
     @DisplayName("판정 뒤 사람이 넘겨받았으면 중계로 만든 탭을 에이전트가 쥔 탭으로 두지 않는다")
     void createdIsIgnoredWhileHeld() {
         BrowserGateway gateway = gateway(tokens(BASE, SECRET));
         GatewayTarget target = new GatewayTarget(OWNER, BROWSER_ID, CDP);
-        when(ownership.human(OWNER)).thenReturn(true);
+        when(ownership.taken(OWNER)).thenReturn(true);
 
         gateway.created(target, "T1");
 
@@ -192,7 +205,7 @@ class BrowserGatewayTest {
         GatewayTarget target = new GatewayTarget(OWNER, BROWSER_ID, CDP);
         BrowserUsageHandle handle = mock(BrowserUsageHandle.class);
         when(holds.watch(eq(BROWSER_ID), any())).thenReturn(handle);
-        when(ownership.human(OWNER)).thenReturn(true);
+        when(ownership.taken(OWNER)).thenReturn(true);
         AtomicInteger closed = new AtomicInteger();
 
         gateway.watchHuman(target, closed::incrementAndGet);
