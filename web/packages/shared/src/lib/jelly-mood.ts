@@ -99,7 +99,7 @@ export function faceLook({
 
 /** 맡긴 일 카드의 상태다. `TaskCardState` 와 같은 값이다 */
 type CardState =
-  "NEEDS_ACTION" | "RUNNING" | "SUCCEEDED" | "FAILED" | "STOPPED";
+  "NEEDS_ACTION" | "RUNNING" | "TIMED_OUT" | "SUCCEEDED" | "FAILED" | "STOPPED";
 
 /**
  * 맡긴 일 카드 캐릭터의 모습이다(스펙 REQ9, DECISION17, DECISION23).
@@ -125,6 +125,7 @@ export function taskLook({
       return { mood: "done", motion: sawActive ? "once" : "still" };
     case "FAILED":
       return { mood: "failed", motion: sawActive ? "once" : "still" };
+    case "TIMED_OUT":
     case "STOPPED":
       return STILL_FACE;
   }

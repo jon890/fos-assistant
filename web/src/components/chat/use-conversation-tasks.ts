@@ -39,6 +39,8 @@ export function useConversationTasks(
   refreshKey: string,
 ) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  // 답(실패 포함)을 받은 대화 번호다.
+  const [answered, setAnswered] = useState<string | null>(null);
   /** 그만두기가 멈췄다고 답한 카드의 열쇠(`taskCardKey`)다. 서버가 아직 진행 중으로 읽어도 그만둔 카드로 보인다 */
   const [stopped, setStopped] = useState<{
     conversationId: string;
@@ -65,7 +67,9 @@ export function useConversationTasks(
     let stale = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     void readTasks(conversationId).then((result) => {
-      if (stale || !result.ok) return;
+      if (stale) return;
+      setAnswered(conversationId);
+      if (!result.ok) return;
       setLoaded({
         conversationId,
         cards: result.data.cards,
@@ -157,6 +161,11 @@ export function useConversationTasks(
   const reload = useCallback(() => setTicks((count) => count + 1), []);
   const ready = loaded !== null && loaded.conversationId === conversationId;
   return {
+    /**
+     * 이 대화의 카드 읽기가 한 번이라도 답을 받았는지다(실패 포함). 상품 카드 목록이 줄의 카드를 가르기 전에 기다리고, 읽기가 실패하면 줄 밖에
+     * 그린다(purchase-flow design 「PR7 카드 한 장(웹)」)
+     */
+    answered: answered === conversationId,
     cards,
     elsewhere: ready ? loaded.elsewhere : NO_LINES,
     /** 알림 줄도 결과 답도 없어 대화 끝에 다시 전달 단추를 그릴 묶음이다 */

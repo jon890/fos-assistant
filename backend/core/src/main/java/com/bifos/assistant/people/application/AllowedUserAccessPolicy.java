@@ -35,6 +35,15 @@ public class AllowedUserAccessPolicy implements UserAccessPolicy {
 
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean revoked(Long userId) {
+        return users.findById(userId)
+            .map(user -> user.evaluation() ? signInPolicy.revoked(user.email()) : signInPolicy.admit(user.email()).isEmpty())
+            .orElse(true);
+    }
+
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean allowedForUpdate(Long userId) {
         return users.findById(userId)
