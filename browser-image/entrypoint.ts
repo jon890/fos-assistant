@@ -59,7 +59,8 @@ export const SERVICE_HEALTH_MISSES = 3;
 export const SERVICE_DEATH_WINDOW_MS = 10 * 60 * 1000;
 export const SERVICE_DEATH_LIMIT = 3;
 // 서비스의 힙 상한(MB)이다. 새는 메모리가 컨테이너 한도를 채워 렌더러를 죽이기 전에 서비스가 먼저 끝나 다시 뜨게 한다.
-// 이미지 검사(probe.ts)가 잰 가장 큰 힙의 두 배 이상으로 둔다. 측정값은 이 값을 정한 PR 본문에 있다.
+// 측정한 가장 큰 힙의 두 배로 둔다. 2026-12-09 에 두 동작을 3000번 부르는 동안 쓴 힙이 가장 컸을 때 15.9MB 였다.
+// 이미지 검사(probe.ts)가 잰 서비스의 RSS 는 약 95MB 로 렌더러 상한만큼 탭을 열어도 거의 같았다. 대부분 node 와 타입 제거 모듈의 몫이다.
 export const SERVICE_HEAP_MB = 32;
 // node 가 켤 때 만드는 V8 작업 스레드를 하나로 줄인다. 기본값이면 node 하나가 스레드 7개, 이 값이면 4개다(2026-12-08 이미지에서 측정).
 // 스레드도 컨테이너의 프로세스 수 한도를 쓴다. Dockerfile 의 ENTRYPOINT 와 HEALTHCHECK 도 같은 값을 준다.
