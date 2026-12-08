@@ -517,11 +517,47 @@ test("일 카드 목록을 읽기 전에는 줄의 상품 카드를 답 아래�
   await page.route(`**/api/chat/conversations/${conversationId}/connector-actions`, (route: Route) =>
     route.fulfill({ json: [] }),
   );
+  const offersRead = page.waitForResponse(
+    (response) =>
+      response.url().includes(`/api/chat/conversations/${conversationId}/product-offers`) && response.ok(),
+  );
   await page.goto(`/chat/${conversationId}`);
-  await expect.poll(() => offerReads).toBeGreaterThan(0);
+  // 상품 카드 목록 응답을 받은 뒤에도 일 카드 목록을 읽기 전이면 그리지 않는다.
+  await (await offersRead).finished();
+  expect(offerReads).toBeGreaterThan(0);
   await expect(page.getByTestId("user-message").first()).toBeVisible();
   await expect(page.getByTestId("product-offer-card")).toHaveCount(0);
   release();
   await expect(step(page.getByTestId("task-card"), "pick").getByTestId("product-offer-card")).toBeVisible();
   await expect(page.getByTestId("product-offer-card")).toHaveCount(1);
+});
+
+test("일 카드 목록 읽기가 실패하면 상품 카드와 구매 승인 카드를 지금처럼 답 아래에 그리고 확인할 일로 센다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page);
+  await page.route(`**/api/chat/conversations/${conversationId}/events`, async () => {
+    await new Promise(() => {});
+  });
+  await page.route(`**/api/chat/conversations/${conversationId}/tasks`, (route: Route) =>
+    route.fulfill({ status: 500, json: { code: "INTERNAL", message: "잠시 뒤 다시 시도해 주세요" } }),
+  );
+  await page.route(`**/api/chat/conversations/${conversationId}/product-offers`, (route: Route) =>
+    route.fulfill({
+      json: [
+        offer(executionId, {
+          status: "CHOSEN",
+          choice: { store: "가게A", total_krw: 18900, quantity: 1, by: "USER" },
+          purchaseApproval: approval(),
+        }),
+      ],
+    }),
+  );
+  await page.route(`**/api/chat/conversations/${conversationId}/connector-actions`, (route: Route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.goto(`/chat/${conversationId}`);
+
+  await expect(page.getByTestId("task-card")).toHaveCount(0);
+  await expect(page.getByTestId("product-offer-card")).toHaveCount(1);
+  await expect(page.locator(`[data-product-offer="${OFFER_ID}"]`)).toBeVisible();
+  await expect(progressLine(page)).toHaveText("확인할 일 1건");
 });
