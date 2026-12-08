@@ -11,6 +11,7 @@ import * as connectionRelease from "../../packages/shared/src/lib/connection-rel
 import * as connectionOAuth from "../../packages/shared/src/lib/connection-oauth.ts";
 import * as connectionStart from "../../src/lib/connection-start.ts";
 import { AGENT_CODE_PATTERN } from "../../packages/shared/src/lib/agent.ts";
+import { contractCalls } from "./contract-call.ts";
 
 type Call = { path: string; body: unknown };
 type Reply = { ok: true; status: number; data: unknown } | { ok: false; status: number; code: string; message: string };
@@ -21,10 +22,10 @@ async function routes(reply: Reply) {
   const webRequire = createRequire(new URL("../../package.json", import.meta.url));
   const dependencies: Record<string, unknown> = {
     "@/lib/control-plane": {
-      callControlPlane: async (path: string, init: { body?: unknown }) => {
-        calls.push({ path, body: init.body });
-        return reply;
-      },
+      ...contractCalls(async (path: string, init: { body?: unknown }) => {
+          calls.push({ path, body: init.body });
+          return reply;
+        }),
     },
     "@/lib/agent-connections-block": connectionBlock,
     "@/lib/connection": connection,

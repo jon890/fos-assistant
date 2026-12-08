@@ -1,3 +1,5 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered } from "@/lib/contract-fields";
 import {
   CONNECTOR_ID_PATTERN,
   connectorIconSrc,
@@ -47,3 +49,11 @@ export function readConnectorIcons(): Promise<Map<string, ConnectorIconEntry>> {
     });
   return loaded;
 }
+
+type S = components["schemas"];
+
+/** 출처 아이콘 화면 타입이 계약의 칸을 모두 받는지 타입 검사가 본다 */
+export const CONNECTOR_ICON_CONTRACT_FIELDS: ContractFieldsCovered<
+  S["ConnectorIconView"],
+  ConnectorIconEntry
+> = {};

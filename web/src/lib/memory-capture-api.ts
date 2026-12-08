@@ -1,5 +1,6 @@
 import { memoryRequest, type MemoryApiResult } from "@/lib/memory-api";
 import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered } from "@/lib/contract-fields";
 
 /**
  * 에이전트가 대화에서 남긴 기억 기록 한 줄이다. `ChatDtos.MemoryCaptureView` 를 그대로 받는다.
@@ -79,3 +80,9 @@ export const editMemory = (
       body: input,
     },
   );
+
+/** 위 화면 타입이 계약의 기억 기록 칸을 모두 받는지 타입 검사가 본다 */
+export const MEMORY_CAPTURE_CONTRACT_FIELDS: ContractFieldsCovered<
+  components["schemas"]["MemoryCaptureView"],
+  MemoryCapture
+> = {};

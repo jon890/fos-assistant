@@ -11,7 +11,7 @@
 | [브라우저 잠금: 비서와 사람 가운데 한쪽만 조작](browser-lock/README.md) | 일부 구현 | [스펙](browser-lock/spec.md), [설계](browser-lock/design.md) |
 | [브라우저 공통 요령](browser-playbook/README.md) | 구현됨 | [스펙](browser-playbook/spec.md), [설계](browser-playbook/design.md) |
 | [브라우저 서비스](browser-service/README.md) | 스펙만 | [스펙](browser-service/spec.md) |
-| [브라우저 화면 하나: 브라우저 하나에 화면 하나, 일 하나](browser-single-screen/README.md) | 스펙만 | [스펙](browser-single-screen/spec.md) |
+| [브라우저 화면 하나: 브라우저 하나에 화면 하나, 일 하나](browser-single-screen/README.md) | 설계까지 | [스펙](browser-single-screen/spec.md), [설계](browser-single-screen/design.md) |
 | [로그인 정보 보관과 대화 안 로그인](in-chat-login/README.md) | 일부 구현 | [스펙](in-chat-login/spec.md), [설계](in-chat-login/design.md) |
 | [원티드·LinkedIn 프로필 반영](profile-browser-sync/README.md) | 구현됨 | [스펙](profile-browser-sync/spec.md), [설계](profile-browser-sync/design.md) |
 | [사용자 브라우저 기능](user-browser/README.md) | 구현됨 | [스펙](user-browser/spec.md), [설계](user-browser/design.md) |

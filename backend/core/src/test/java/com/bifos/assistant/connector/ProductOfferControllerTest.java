@@ -49,6 +49,8 @@ class ProductOfferControllerTest {
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ProductOfferController(offers, conversations, currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
+        // 대화 영역 경로는 대화 계약, 나머지 경로는 플러그인 연결 계약과 대조한다.
+        .alwaysExpect(ConnectorsContract.matches())
         .build();
 
 

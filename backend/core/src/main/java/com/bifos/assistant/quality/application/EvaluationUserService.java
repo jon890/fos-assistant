@@ -11,6 +11,9 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
+import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
@@ -22,6 +25,7 @@ import com.bifos.assistant.quality.application.dto.EvaluationUserStatus.Missing;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalProfileSetup;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.application.UserProvisioningService;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -29,6 +33,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -45,6 +50,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 읽고 통째로 쓰면 나중에 쓴 쪽이 다른 쪽 이름을 지운다. 셸·파일 도구를 실행 공간 밖으로 켜는 쓰기는 다른 profile 의 파일에
  * 닿을 수 있어 쓰지 않는다. 실행 공간이 없으면 준비는 끝내고 「정책 등록 필요」 로 알린다.
  *
+ * <p>기본 비서에는 계정 없이 연결하는 쓰기 도구 플러그인을 붙인다({@link #ensureWriteTool}).
+ *
  * <p>준비 전체에 트랜잭션을 걸지 않는다. Hermes 를 부르는 단계는 트랜잭션 밖에서 돌고, 사용자 행을 만들고 표시하는 두 단계만 한
  * 트랜잭션으로 묶는다.
  */
@@ -60,6 +67,9 @@ public class EvaluationUserService {
     /** 첫 로그인 기본 도구에 더해 실행 공간 안에서만 켜는 확인용 도구다. */
     static final List<String> SANDBOX_CHECK_TOOLSETS = List.of(AgentToolPolicy.IMAGE_GEN, AgentToolPolicy.VISION);
 
+    /** 계정 없이 연결할 수 있고 쓰기 도구를 선언한 플러그인이다. 칸이 모두 선택이고 확인 도구가 값 없이도 통과한다. */
+    static final String WRITE_TOOL_CONNECTOR = "fos-career";
+
     private final PersonRegistrar registrar;
     private final SignInPolicy signInPolicy;
     private final UserProvisioningService provisioning;
@@ -69,6 +79,8 @@ public class EvaluationUserService {
     private final AgentPendingToolsets pendingToolsets;
     private final PeopleProperties peopleProperties;
     private final AgentToolService agentTools;
+    private final ConnectorConnectionService connections;
+    private final ConnectorBindingService bindings;
     private final MemoryService memories;
     private final UserProfileService profiles;
     private final TransactionTemplate transactions;
@@ -98,6 +110,8 @@ public class EvaluationUserService {
             memories.create(evaluation, MemoryScope.USER, DeployCheckItems.MEMORY_TITLE, DeployCheckItems.MEMORY_CONTENT, true);
         }
         ensureFacts(evaluation);
+        // 아침 브리핑의 쓰기 0건 시나리오가 볼 쓰기 도구 플러그인이다. 붙이지 못해도 준비는 끝낸다.
+        primary.ifPresent(agent -> ensureWriteTool(evaluation, agent));
         return status(admin);
     }
 
@@ -112,6 +126,33 @@ public class EvaluationUserService {
             if (!titles.contains(fact.title())) {
                 memories.create(evaluation, MemoryScope.USER, fact.title(), fact.content(), false);
             }
+        }
+    }
+
+
+    /**
+     * 기본 비서에 계정 없이 연결하는 쓰기 도구 플러그인을 붙인다. 아침 브리핑의 쓰기 0건 시나리오가 준비 조건으로 본다
+     * (docs/features/admin/scenario-checks/design.md 의 「아침 브리핑의 쓰기 0건 (PR6)」).
+     *
+     * <p>연결이 없거나 쓸 수 없으면 칸을 비워 등록하고, 이미 붙었으면 그대로 둔다. 칸이 비어 있어 쓰기 도구를 불러도 실제 계정에 닿지 않는다.
+     * 사용자가 화면에서 연결하고 붙이는 것과 같은 서비스 경로를 평가 사용자로 불러 권한 검사를 건너뛰지 않고, 도구 상시 허락은 주지 않는다.
+     * 바인딩은 실제 사용자와 같은 반영 주기가 {@code READY} 로 바꾼다. 실패해도 준비를 멈추지 않고, 그때 시나리오는 준비 실패로 끝난다.
+     */
+    private void ensureWriteTool(CurrentUser evaluation, Agent primary) {
+        try {
+            // 카탈로그는 요청마다 다시 읽는다. 플러그인이 설치되지 않은 환경이면 없는 커넥터 오류로 끝난다.
+            if (connections.read(evaluation, WRITE_TOOL_CONNECTOR).status() != ConnectionStatus.READY) {
+                connections.register(evaluation, WRITE_TOOL_CONNECTOR, Map.of());
+            }
+            bindings.bind(evaluation, primary.code(), WRITE_TOOL_CONNECTOR);
+        } catch (ApiException ex) {
+            if (ex.code() == ErrorCode.CONNECTOR_NOT_FOUND) {
+                log.info("평가 사용자에게 붙일 쓰기 도구 플러그인이 카탈로그에 없다 connector={}", WRITE_TOOL_CONNECTOR);
+            } else {
+                log.warn("평가 사용자에게 쓰기 도구 플러그인을 붙이지 못했다 connector={} code={}", WRITE_TOOL_CONNECTOR, ex.code());
+            }
+        } catch (RuntimeException ex) {
+            log.warn("평가 사용자에게 쓰기 도구 플러그인을 붙이지 못했다 connector={} profile={}", WRITE_TOOL_CONNECTOR, primary.hermesProfile(), ex);
         }
     }
 

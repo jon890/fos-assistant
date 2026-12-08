@@ -6,6 +6,7 @@ import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
 import * as handoffLogin from "../../src/lib/handoff-login.ts";
 import * as conversationId from "../../src/lib/conversation-id.ts";
+import { contractCalls } from "./contract-call.ts";
 
 const CONVERSATION = "0190f5b4-0000-7000-8000-000000000001";
 const HANDOFF = "0190f5b4-0000-7000-8000-0000000000aa";
@@ -66,11 +67,11 @@ async function route(answer: Response, forwarded: Forwarded[], file = "route.ts"
         forwarded.push({ path, body: await new Response(init.body).text() });
         return { ok: true, response: answer };
       },
-      callControlPlane: async (path: string, init?: { method?: string; body?: unknown }) => {
+      ...contractCalls(async (path: string, init?: { method?: string; body?: unknown }) => {
         // 본문이 있으면 넘긴 JSON 을, 없으면 메서드를 남긴다
         forwarded.push({ path, body: init?.body === undefined ? (init?.method ?? "GET") : JSON.stringify(init.body) });
         return { ok: true, status: 200, data: STATE };
-      },
+      }),
     },
     "@/lib/connector-action-route": {
       isActionId: (value: string) => /^[0-9a-f-]{36}$/.test(value),

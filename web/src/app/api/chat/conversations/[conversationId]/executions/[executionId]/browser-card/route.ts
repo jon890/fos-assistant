@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import {
   connectorActionResponse,
   invalidConnectorActionRequest,
@@ -17,8 +17,10 @@ export async function GET(_: Request, { params }: Context) {
   if (!isConversationId(conversationId) || !/^\d{1,18}$/.test(executionId))
     return invalidConnectorActionRequest();
   try {
-    const result = await callControlPlane<unknown>(
-      `/api/v1/chat/conversations/${conversationId}/executions/${executionId}/browser-card`,
+    const result = await callContract(
+      "get",
+      "/api/v1/chat/conversations/{conversationId}/executions/{executionId}/browser-card",
+      { params: { conversationId, executionId } },
     );
     if (!result.ok) return connectorActionResponse(result);
     return NextResponse.json(safeBrowserCard(result.data), {

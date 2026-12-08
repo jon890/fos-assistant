@@ -8,6 +8,7 @@ import * as taskCard from "../../src/lib/task-card.ts";
 import * as workCard from "../../src/lib/work-card.ts";
 import * as workReport from "../../src/lib/work-report.ts";
 import * as conversationId from "../../src/lib/conversation-id.ts";
+import { contractCalls } from "./contract-call.ts";
 
 /** 큰 작업 카드 줄의 그만두기와 결과 읽기 라우트를 본다(docs/features/agent/multi-task-card/design.md 의 「그만두기」, 「줄 읽기 API」). */
 
@@ -41,10 +42,10 @@ async function load(kind: "stop" | "result" | "steps", answer: unknown, calls: u
   const webRequire = createRequire(new URL("../../package.json", import.meta.url));
   const dependencies: Record<string, unknown> = {
     "@/lib/control-plane": {
-      callControlPlane: async (path: string, init: unknown) => {
+      ...contractCalls(async (path: string, init: unknown) => {
         calls.push(init === undefined ? { path } : { path, init });
         return { ok: true, status: 200, data: answer };
-      },
+      }),
     },
     "@/lib/connector-action-route": {
       connectorActionResponse: () => new Response(null, { status: 502 }),

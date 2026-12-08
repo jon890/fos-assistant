@@ -28,6 +28,7 @@ import com.bifos.assistant.connector.offer.application.PurchaseTaskFacts;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.testsupport.CapturingTaskScheduler;
+import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
@@ -1140,7 +1141,7 @@ class ProductOffersTest extends FinancialConnectorTestBase {
             .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(input)))
             .build();
         try (var client = HttpClient.newHttpClient()) {
-            return client.send(request, HttpResponse.BodyHandlers.ofString());
+            return InternalResponseContract.check(client.send(request, HttpResponse.BodyHandlers.ofString()));
         }
     }
 

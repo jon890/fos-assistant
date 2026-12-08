@@ -23,6 +23,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/connections/oauth/complete
   /api/v1/connections/{connectorId}/specialist:
     post:
@@ -54,6 +60,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/connections/{connectorId}/specialist
   /api/v1/connections/{id}:
     get:
@@ -75,6 +87,12 @@ paths:
                 $ref: '#/components/schemas/ConnectionView'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
           content:
             application/json:
               schema:
@@ -109,6 +127,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/connections/{id}
     delete:
       tags:
@@ -129,6 +153,12 @@ paths:
                 $ref: '#/components/schemas/ConnectionView'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
           content:
             application/json:
               schema:
@@ -154,6 +184,12 @@ paths:
                 $ref: '#/components/schemas/ConnectionView'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
           content:
             application/json:
               schema:
@@ -185,6 +221,12 @@ paths:
                 $ref: '#/components/schemas/StartView'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
           content:
             application/json:
               schema:
@@ -227,6 +269,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/connections/{id}/options/{fieldKey}
   /api/v1/connector-actions/{actionId}/acknowledge:
     post:
@@ -250,6 +298,12 @@ paths:
                 $ref: common.yaml#/components/schemas/ActionView
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
           content:
             application/json:
               schema:
@@ -285,6 +339,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/connector-actions/{actionId}/approve
   /api/v1/connector-actions/{actionId}/reject:
     post:
@@ -311,6 +371,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/connector-actions/{actionId}/reject
   /api/v1/connector-grants:
     get:
@@ -328,6 +394,12 @@ paths:
                   $ref: '#/components/schemas/GrantView'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
           content:
             application/json:
               schema:
@@ -354,6 +426,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: DELETE /api/v1/connector-grants/{grantId}
   /api/v1/connectors:
     get:
@@ -375,6 +453,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/connectors
   /api/v1/connectors/icons:
     get:
@@ -392,6 +476,12 @@ paths:
                   $ref: '#/components/schemas/ConnectorIconView'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
           content:
             application/json:
               schema:
@@ -418,6 +508,12 @@ paths:
                 $ref: common.yaml#/components/schemas/OfferView
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
           content:
             application/json:
               schema:
@@ -460,6 +556,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/product-offers/{offerId}/choose
   /api/v1/product-offers/{offerId}/purchase-approval:
     post:
@@ -493,6 +595,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
   /api/v1/product-offers/{offerId}/retry:
     post:
       tags:
@@ -519,6 +627,12 @@ paths:
                 $ref: common.yaml#/components/schemas/OfferView
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
           content:
             application/json:
               schema:
@@ -581,26 +695,40 @@ components:
           type: boolean
     AuthView:
       type: object
+      required: [method, provider, reconnectRequired]
       properties:
         method:
           type: string
+          enum: [oauth, manual]
         provider:
           type: string
+          nullable: true
+          description: 단추 연결의 제공자다. 직접 입력한 연결이면 null 이다
         reconnectRequired:
           type: boolean
     AutoSpecialistView:
       type: object
+      description: 연결 뒤 전문 에이전트를 저절로 붙인 결과다. 등록과 확인 응답에만 있다
+      required: [status, agentCode, agentName, reason]
       properties:
         status:
           type: string
+          enum: [ATTACHED, SKIPPED, FAILED]
         agentCode:
           type: string
+          nullable: true
+          description: ATTACHED 가 아니면 null 이다
         agentName:
           type: string
+          nullable: true
+          description: ATTACHED 가 아니면 null 이다
         reason:
           type: string
+          nullable: true
+          description: 건너뛰면 NOT_READY 나 ALREADY_BOUND, 실패하면 오류 코드 이름이다. ATTACHED 면 null 이다
     BoundAgentView:
       type: object
+      required: [agentCode, agentName, status, restartRequired, applyFailed, skippedSkills]
       properties:
         agentCode:
           type: string
@@ -608,6 +736,7 @@ components:
           type: string
         status:
           type: string
+          enum: [PENDING, READY]
         restartRequired:
           type: boolean
         applyFailed:
@@ -618,13 +747,16 @@ components:
             $ref: common.yaml#/components/schemas/SkippedSkillResponse
     ConnectionView:
       type: object
+      required: [connectorId, status, secretPrefixes, values, checkedAt, bindings, undeclaredTools, listedTools, readOnlyTools, auth,
+        oauthRevoke, autoSpecialist, scheduledTasks]
       properties:
         connectorId:
           type: string
         status:
-          type: string
+          $ref: common.yaml#/components/schemas/ConnectionStatus
         secretPrefixes:
           type: object
+          description: 비밀 칸의 앞 4자다. 값이 16자 미만인 칸은 없다
           additionalProperties:
             type: string
         values:
@@ -634,6 +766,8 @@ components:
         checkedAt:
           type: string
           format: date-time
+          nullable: true
+          description: 마지막으로 확인한 시각이다. 확인하기 전이면 null 이다
         bindings:
           type: array
           items:
@@ -644,30 +778,53 @@ components:
         listedTools:
           type: integer
           format: int32
+          nullable: true
+          description: 표준 플러그인 연결의 마지막 확인에서 받은 도구 수다. 표준 플러그인이 아니거나 확인하기 전이면 null 이다
         readOnlyTools:
           type: integer
           format: int32
+          nullable: true
+          description: listedTools 가운데 읽기 표시가 있는 수다. listedTools 와 함께 null 이다
         auth:
           $ref: '#/components/schemas/AuthView'
         oauthRevoke:
-          $ref: '#/components/schemas/OAuthRevokeView'
+          description: 단추 연결을 해제한 응답에만 있다. 그 밖에는 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/OAuthRevokeView'
+          - type: string
+            nullable: true
+            enum:
+            - null
         autoSpecialist:
-          $ref: '#/components/schemas/AutoSpecialistView'
+          description: 등록과 확인 응답에만 있다. 그 밖에는 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/AutoSpecialistView'
+          - type: string
+            nullable: true
+            enum:
+            - null
         scheduledTasks:
           type: array
           items:
             $ref: '#/components/schemas/ScheduledTaskState'
     OAuthRevokeView:
       type: object
+      required: [status, settingsUrl, installSettingsUrl]
       properties:
         status:
           type: string
+          enum: [revoked, failed]
         settingsUrl:
           type: string
+          nullable: true
+          description: failed 일 때 허락을 직접 거둘 서비스 설정 화면이다. 그 밖이거나 선언을 알 수 없으면 null 이다
         installSettingsUrl:
           type: string
+          nullable: true
+          description: 앱 설치를 지울 수 있는 화면이다. 설치가 따로 남는 서비스만 있다
     ScheduledTaskState:
       type: object
+      required: [key, title, state]
       properties:
         key:
           type: string
@@ -675,8 +832,11 @@ components:
           type: string
         state:
           type: string
+          enum: [ACTIVE, PAUSED, ARCHIVED, LIMIT_REACHED]
+          description: 그 사용자의 작업 줄 상태다. 줄이 없고 작업 수가 상한이면 LIMIT_REACHED 다
     OptionView:
       type: object
+      required: [value, label]
       properties:
         value:
           type: string
@@ -693,6 +853,7 @@ components:
             type: string
     StartView:
       type: object
+      required: [authorizeUrl]
       properties:
         authorizeUrl:
           type: string
@@ -720,6 +881,7 @@ components:
           type: boolean
     DetachedAgentResponse:
       type: object
+      required: [agentCode, agentName]
       properties:
         agentCode:
           type: string
@@ -727,6 +889,7 @@ components:
           type: string
     SpecialistAgentResponse:
       type: object
+      required: [agentCode, agentName, connection, detachedFrom]
       properties:
         agentCode:
           type: string
@@ -751,17 +914,26 @@ components:
           type: string
     CompletionView:
       type: object
+      required: [outcome, connectorId, authorizeUrl, reason]
       properties:
         outcome:
           type: string
+          enum: [CONNECTED, REAUTHORIZE, DENIED, INVALID_STATE, SCOPE_DENIED, APP_REJECTED, VERIFY_FAILED, SUPERSEDED, UNAVAILABLE]
         connectorId:
           type: string
+          nullable: true
+          description: 돌아갈 연결 화면의 플러그인이다. 상태 값을 믿을 수 없으면 null 이다
         authorizeUrl:
           type: string
+          nullable: true
+          description: REAUTHORIZE 일 때 한 번 더 보낼 로그인 주소다
         reason:
           type: string
+          nullable: true
+          description: VERIFY_FAILED 일 때 확인 도구가 낸 오류 코드다
     ConnectorChange:
       type: object
+      required: [version, date, items]
       properties:
         version:
           type: string
@@ -773,6 +945,7 @@ components:
             type: string
     ConnectorFieldView:
       type: object
+      required: [key, label, description, secret, required, pattern, hasOptions, autoSelectSingle]
       properties:
         key:
           type: string
@@ -786,12 +959,14 @@ components:
           type: boolean
         pattern:
           type: string
+          nullable: true
         hasOptions:
           type: boolean
         autoSelectSingle:
           type: boolean
     ConnectorOAuthSummary:
       type: object
+      required: [provider, ready, fields, settingsUrl, installSettingsUrl]
       properties:
         provider:
           type: string
@@ -803,27 +978,38 @@ components:
             type: string
         settingsUrl:
           type: string
+          nullable: true
         installSettingsUrl:
           type: string
+          nullable: true
     ConnectorToolView:
       type: object
+      required: [name, title, risk, approval, grant, summary, guarded]
       properties:
         name:
           type: string
         title:
           type: string
+          nullable: true
+          description: 사람에게 보일 이름이다. 선언하지 않았으면 null 이다
         risk:
           type: string
+          enum: [READ, SENSITIVE, WRITE, DESTRUCTIVE, FINANCIAL, PURCHASE]
         approval:
           type: string
+          enum: [NONE, REQUIRED, ALWAYS]
         grant:
           type: boolean
         summary:
           type: string
+          nullable: true
+          description: 화면에 보일 한두 문장의 요약이다. 선언하지 않았으면 null 이다
         guarded:
           type: boolean
     ConnectorView:
       type: object
+      required: [id, title, description, icon, link, fields, tools, myStatus, available, bindings, readmeUrl, linkKind, standardPlugin,
+        singleBinding, ownerBrowser, oauth, version, changes, changelogUrl, startUseCase, needsShell, tier]
       properties:
         id:
           type: string
@@ -831,6 +1017,8 @@ components:
           type: string
         description:
           type: string
+          nullable: true
+          description: 카탈로그가 설명을 선언하지 않았으면 null 이다. 카탈로그에서 빠진 연결은 빈 글이다
         icon:
           type: string
           nullable: true
@@ -846,7 +1034,7 @@ components:
           items:
             $ref: '#/components/schemas/ConnectorToolView'
         myStatus:
-          type: string
+          $ref: common.yaml#/components/schemas/ConnectionStatus
         available:
           type: boolean
         bindings:
@@ -855,8 +1043,10 @@ components:
             $ref: '#/components/schemas/BoundAgentView'
         readmeUrl:
           type: string
+          nullable: true
         linkKind:
           type: string
+          enum: [service, project, own]
         standardPlugin:
           type: boolean
         singleBinding:
@@ -864,7 +1054,13 @@ components:
         ownerBrowser:
           type: boolean
         oauth:
-          $ref: '#/components/schemas/ConnectorOAuthSummary'
+          description: 단추 연결을 선언하지 않았으면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/ConnectorOAuthSummary'
+          - type: string
+            nullable: true
+            enum:
+            - null
         version:
           type: string
           nullable: true
@@ -877,13 +1073,21 @@ components:
           type: string
           nullable: true
         startUseCase:
-          $ref: '#/components/schemas/StartUseCaseView'
+          description: 연결 완료 안내의 시작 단추가 쓰는 사례다. 고르지 않았으면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/StartUseCaseView'
+          - type: string
+            nullable: true
+            enum:
+            - null
         needsShell:
           type: boolean
         tier:
           type: string
+          enum: [stable, experimental]
     StartUseCaseView:
       type: object
+      required: [id, title, prompt]
       properties:
         id:
           type: string
@@ -893,6 +1097,7 @@ components:
           type: string
     ConnectorIconView:
       type: object
+      required: [id, title, icon]
       properties:
         id:
           type: string
@@ -903,6 +1108,7 @@ components:
           nullable: true
     GrantView:
       type: object
+      required: [grantId, connectorId, toolName, title, expiresAt]
       properties:
         grantId:
           type: integer

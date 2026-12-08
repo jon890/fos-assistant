@@ -1,3 +1,4 @@
+import { callContract } from "@/lib/control-plane";
 import { contentDraftGet, pickJobPage } from "@/lib/content-draft-route";
 
 type Context = { params: Promise<{ conversationId: string }> };
@@ -7,10 +8,16 @@ export async function GET(request: Request, { params }: Context) {
   const { conversationId } = await params;
   const before = new URL(request.url).searchParams.get("beforeSnapshotId");
   return contentDraftGet(
-    `/api/v1/chat/conversations/${conversationId}/content-draft-jobs${
-      before === null ? "" : `?beforeSnapshotId=${before}`
-    }`,
     before === null ? [conversationId] : [conversationId, before],
+    () =>
+      callContract(
+        "get",
+        "/api/v1/chat/conversations/{conversationId}/content-draft-jobs",
+        {
+          params: { conversationId },
+          query: { beforeSnapshotId: before ?? undefined },
+        },
+      ),
     pickJobPage,
   );
 }

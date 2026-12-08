@@ -1,6 +1,7 @@
 /**
  * 맡긴 줄과 결과 도착 줄, 승인 카드의 이름표 값이다(docs/features/agent/agent-team/design.md 의 「PR2 협업 보이기」).
  */
+import type { components } from "@/lib/contracts/generated/control-plane";
 import type { AgentIdentity } from "@/components/agent/agent-badge";
 import { agentLabel } from "../../packages/shared/src/lib/format.ts";
 import { withParticle } from "./korean-particle.ts";
@@ -8,21 +9,10 @@ import { withParticle } from "./korean-particle.ts";
 /**
  * 이름표 한 벌이다. `AgentLabel` 을 그대로 받는다. 지운 에이전트는 네 칸이 모두 null 이다.
  */
-export type AgentLabel = {
-  code: string | null;
-  name: string | null;
-  icon: string | null;
-  color: string | null;
-};
+export type AgentLabel = components["schemas"]["AgentLabel"];
 
 /** 대화의 turn 이 바로 맡긴 위임 하나다. `DelegationLine` 을 그대로 받는다 */
-export type DelegationLine = {
-  executionId: number;
-  /** 맡긴 turn 의 실행 번호다. 이 번호의 답 아래에 줄을 그린다 */
-  parentExecutionId: number;
-  status: "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
-  agent: AgentLabel;
-};
+export type DelegationLine = components["schemas"]["DelegationLine"];
 
 const STATUS_LABEL: Record<DelegationLine["status"], string> = {
   RUNNING: "진행 중",

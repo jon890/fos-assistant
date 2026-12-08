@@ -3,6 +3,8 @@
  * 결과 판정이 적는다(`docs/adr/ADR-20261113-purchase-checkout.md`). `HUMAN_STEP` 은 에이전트의 화면 조작이 사람만 할 단추 앞에서 멈춘
  * 것이다(`docs/features/browser/agent-browser/design.md`).
  */
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered } from "@/lib/contract-fields";
 export type HandoffNeed =
   | "LOGIN"
   | "CAPTCHA"
@@ -358,3 +360,10 @@ export function handoffKey(handoff: Handoff): string {
 export function paymentHandoff(need: HandoffNeed): boolean {
   return need === "PAYMENT" || need === "PAYMENT_AUTH";
 }
+
+type S = components["schemas"];
+
+/** 위 화면 타입이 계약의 넘기기 카드 칸을 모두 받는지 타입 검사가 본다 */
+export const HANDOFF_CONTRACT_FIELDS: [
+  ContractFieldsCovered<S["HandoffView"], Handoff>,
+] = [{}];

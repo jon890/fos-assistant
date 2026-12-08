@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -275,7 +276,7 @@ class AttachmentUploadLimitTest {
             .header("Content-Type", "multipart/form-data; boundary=" + boundary)
             .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()))
             .build();
-        return client.send(request, HttpResponse.BodyHandlers.ofString());
+        return ChatResponseContract.check(client.send(request, HttpResponse.BodyHandlers.ofString()));
     }
 
 

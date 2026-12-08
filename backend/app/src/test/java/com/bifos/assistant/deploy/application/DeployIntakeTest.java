@@ -10,6 +10,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -243,7 +244,7 @@ class DeployIntakeTest {
             builder.header("Authorization", authorization);
         }
         try (HttpClient client = HttpClient.newHttpClient()) {
-            return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            return InternalResponseContract.check(client.send(builder.build(), HttpResponse.BodyHandlers.ofString()));
         }
     }
 }

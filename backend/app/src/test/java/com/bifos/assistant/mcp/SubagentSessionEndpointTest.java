@@ -15,6 +15,7 @@ import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -431,7 +432,7 @@ class SubagentSessionEndpointTest {
         if (origin) {
             builder.header("Origin", "http://browser.example");
         }
-        return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        return InternalResponseContract.check(client.send(builder.build(), HttpResponse.BodyHandlers.ofString()));
     }
 
 

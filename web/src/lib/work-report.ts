@@ -3,6 +3,8 @@
  * REQ11, REQ12, DECISION40). 보고의 모양은 같은 기능 design.md 의 「카드 응답에 더하는 칸」 이 갖는다.
  * Node 테스트가 읽는 런타임 모듈이라 상대 import 를 쓴다(rule-59).
  */
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered, SameValues } from "@/lib/contract-fields";
 import {
   toolLabel,
   type ConnectorToolName,
@@ -258,3 +260,14 @@ export function workElapsedText(startedAt: string, now: number): string | null {
 export function stepText(step: SubtaskStep): string {
   return step.purpose ?? toolLabel(step.toolName, false, step.connector);
 }
+
+type S = components["schemas"];
+
+/** 위 화면 타입이 계약의 하위 작업 보고와 작업 과정 칸을 모두 받는지, 칸 상태가 계약 값과 같은지 타입 검사가 본다 */
+export const WORK_REPORT_CONTRACT_FIELDS: [
+  ContractFieldsCovered<NonNullable<S["SubtaskReportView"]>, WorkReport>,
+  ContractFieldsCovered<S["SubtaskReportField"], ReportField>,
+  ContractFieldsCovered<S["SubtaskStepsView"], SubtaskSteps>,
+  ContractFieldsCovered<S["SubtaskStepView"], SubtaskStep>,
+  SameValues<S["SubtaskReportFieldState"], ReportFieldState>,
+] = [{}, {}, {}, {}, true];

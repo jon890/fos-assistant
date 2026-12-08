@@ -14,6 +14,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import io.jsonwebtoken.Jwts;
@@ -435,7 +436,7 @@ class ArtifactVaultListTest {
             .header("Authorization", "Bearer " + jwt(sender))
             .GET()
             .build();
-        return client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        return ChatResponseContract.checkBytes(client.send(request, HttpResponse.BodyHandlers.ofByteArray()));
     }
 
 
@@ -445,7 +446,7 @@ class ArtifactVaultListTest {
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(body))
             .build();
-        return client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        return ChatResponseContract.checkBytes(client.send(request, HttpResponse.BodyHandlers.ofByteArray()));
     }
 
 

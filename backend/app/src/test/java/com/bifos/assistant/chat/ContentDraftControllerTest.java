@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.net.URI;
@@ -190,9 +191,9 @@ class ContentDraftControllerTest extends ContentDraftFixture {
         Instant now = Instant.now();
         String token = Jwts.builder().subject(user.email()).issuedAt(Date.from(now)).expiration(Date.from(now.plusSeconds(600)))
             .signWith(Keys.hmacShaKeyFor("test-secret-test-secret-test-secret-test-secret".getBytes(StandardCharsets.UTF_8))).compact();
-        return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port
+        return ChatResponseContract.check(HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port
             + "/api/v1/chat/conversations/" + conversation.publicId() + "/content-drafts" + suffix))
             .header("Authorization", "Bearer " + token).header("Content-Type", "application/json")
-            .method(method, HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+            .method(method, HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString()));
     }
 }

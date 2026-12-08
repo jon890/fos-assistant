@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import {
   connectorActionResponse,
   invalidConnectorActionRequest,
@@ -16,9 +16,13 @@ export async function GET(_: Request, { params }: Context) {
   if (!isConversationId(conversationId)) return invalidConnectorActionRequest();
   const path = `/api/v1/chat/conversations/${conversationId}/handoffs`;
   try {
-    const result = await callControlPlane<unknown>(path);
+    const result = await callContract(
+      "get",
+      "/api/v1/chat/conversations/{conversationId}/handoffs",
+      { params: { conversationId } },
+    );
     if (!result.ok) return connectorActionResponse(result);
-    const rows = Array.isArray(result.data) ? result.data : [];
+    const rows: unknown[] = Array.isArray(result.data) ? result.data : [];
     return NextResponse.json(keepValidRows(rows, safeHandoff, path));
   } catch {
     return connectorActionResponse({

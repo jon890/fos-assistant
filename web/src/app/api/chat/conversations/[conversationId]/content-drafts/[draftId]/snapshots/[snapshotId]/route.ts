@@ -1,3 +1,4 @@
+import { callContract } from "@/lib/control-plane";
 import { contentDraftGet, pickSnapshot } from "@/lib/content-draft-route";
 
 type Context = {
@@ -12,8 +13,13 @@ type Context = {
 export async function GET(_: Request, { params }: Context) {
   const { conversationId, draftId, snapshotId } = await params;
   return contentDraftGet(
-    `/api/v1/chat/conversations/${conversationId}/content-drafts/${draftId}/snapshots/${snapshotId}`,
     [conversationId, draftId, snapshotId],
+    () =>
+      callContract(
+        "get",
+        "/api/v1/chat/conversations/{conversationId}/content-drafts/{draftId}/snapshots/{snapshotId}",
+        { params: { conversationId, draftId, snapshotId } },
+      ),
     pickSnapshot,
   );
 }

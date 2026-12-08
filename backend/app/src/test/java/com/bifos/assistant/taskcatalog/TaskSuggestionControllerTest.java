@@ -17,6 +17,7 @@ import com.bifos.assistant.taskcatalog.application.SuggestionCards;
 import com.bifos.assistant.taskcatalog.application.dto.SuggestionStart;
 import com.bifos.assistant.taskcatalog.application.dto.SuggestionsView;
 import com.bifos.assistant.taskcatalog.presentation.TaskSuggestionController;
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +46,7 @@ class TaskSuggestionControllerTest {
         doReturn(user).when(currentUser).require();
         mvc = MockMvcBuilders.standaloneSetup(new TaskSuggestionController(currentUser, cards))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(ChatResponseContract.matches())
             .build();
     }
 
@@ -80,6 +82,7 @@ class TaskSuggestionControllerTest {
         SuggestionCards untouched = mock(SuggestionCards.class);
         MockMvc strict = MockMvcBuilders.standaloneSetup(new TaskSuggestionController(currentUser, untouched))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(ChatResponseContract.matches())
             .build();
         for (String bad : List.of("ABC", "0123456789ABCDEF0123456789ABCDEF")) {
             int status = strict.perform(post("/api/v1/task-catalog/suggestions/" + bad + "/hide")).andReturn().getResponse().getStatus();

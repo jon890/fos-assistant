@@ -20,6 +20,7 @@ import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -289,7 +290,7 @@ class ShellWorkLogEndpointTest {
             .header("Authorization", "Bearer " + token)
             .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
             .build();
-        return client.send(request, HttpResponse.BodyHandlers.ofString());
+        return InternalResponseContract.check(client.send(request, HttpResponse.BodyHandlers.ofString()));
     }
 
 

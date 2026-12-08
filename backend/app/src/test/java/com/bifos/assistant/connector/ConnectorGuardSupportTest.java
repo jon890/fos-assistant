@@ -32,6 +32,7 @@ import com.bifos.assistant.shared.auth.AuthProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.sun.net.httpserver.HttpServer;
@@ -405,7 +406,9 @@ class ConnectorGuardSupportTest {
             builder.header("Authorization", "Bearer " + token);
         }
         try (var client = HttpClient.newHttpClient()) {
-            return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            var response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            // 인접 경로는 계약에 없는 주소라 인증 경계만 본다
+            return uri.equals(SUPPORT) ? InternalResponseContract.check(response) : response;
         }
     }
 
