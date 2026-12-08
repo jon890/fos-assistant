@@ -4,7 +4,7 @@
 - Date: 2026-12-01
 - **decision-type**: `architecture`
 - **areas**: `chat`, `browser`
-- **현재 규칙의 원본**: [원티드·LinkedIn 프로필 반영 스펙](../../../docs/features/browser/profile-browser-sync/spec.md) 의 REQ26 과 DECISION44 부터 DECISION52, [설계](../../../docs/features/browser/profile-browser-sync/design.md) 의 「두 번째 PR 승인한 카드로 이어 가기」, [플러그인 정책](../../../docs/features/connectors/connector-policy/README.md) 의 「플러그인 승인」
+- **현재 규칙의 원본**: [원티드·LinkedIn 프로필 반영 스펙](../../../docs/features/browser/profile-browser-sync/spec.md) 의 REQ26 과 DECISION44 부터 DECISION52, [설계](../../../docs/features/browser/profile-browser-sync/design.md) 의 "두 번째 PR 승인한 카드로 이어 가기", [플러그인 정책](../../../docs/features/connectors/connector-policy/flow.md) 의 "플러그인 승인"
 - [ADR-040](ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 의 결정 표 「연속 상한」 행을 일부 대체한다. 사용자가 다시 질문할 때 새로 세는 것에, 사람이 이어 가는 브라우저 승인 카드를 승인할 때 새로 세는 것을 더한다. 상한 값과 나머지 행은 그대로다.
 - **결정**:
   - 범용 「내 브라우저」 도구의 승인 카드를 사람이 승인해 실행한 결과는, 그 카드가 사람이 연 흐름에서 떴으면 플러그인 승인 결과처럼 그 대화의 자동 turn 으로 전한다. 사람이 연 흐름은 실행 트리의 루트가 먼저 살펴보기, 매일 깨우기, 예약 작업과 그 결과를 전하는 turn 이 아닌 실행이다.

@@ -119,7 +119,7 @@ Control Plane, 웹, Hermes plugin 은 고치지 않는다. 가계부 플러그�
 ## 실패와 일관성
 
 - 읽기만 하므로 트랜잭션, 경쟁, 재시도 설계가 따로 없다. 429 와 토큰 재발급은 지금 클라이언트(`client.request`)의 한 번 재시도를 그대로 탄다.
-- **배포 순서.** 도구를 더하거나 `assistant.json` 선언을 바꾸면 보호 선언의 해시가 바뀐다([토스증권 플러그인 개발 문서](../tossinvest-connector/README.md) 의 "도구와 정책"). 배포 뒤 운영 저장소의 절차로 토스증권 연결을 다시 동기화해야 새 도구가 보이고 주문 준비가 거절되지 않는다. 기다리던 주문 승인 카드는 무효가 된다. PR1, PR2 모두 해당하며 PR 본문에 적는다.
+- **배포 순서.** 도구를 더하거나 `assistant.json` 선언을 바꾸면 보호 선언의 해시가 바뀐다([토스증권 플러그인 개발 문서](../tossinvest-connector/flow.md) 의 "도구와 정책"). 배포 뒤 운영 저장소의 절차로 토스증권 연결을 다시 동기화해야 새 도구가 보이고 주문 준비가 거절되지 않는다. 기다리던 주문 승인 카드는 무효가 된다. PR1, PR2 모두 해당하며 PR 본문에 적는다.
 - PR2 는 PR1 의 계약 갱신과 호출 한도 그룹에 기댄다. PR1 이 먼저 머지된다(spec DECISION11).
 
 ## 검증 전략
@@ -143,7 +143,7 @@ Control Plane, 웹, Hermes plugin 은 고치지 않는다. 가계부 플러그�
 
 | 문서 | PR | 고칠 것 |
 | --- | --- | --- |
-| [토스증권 플러그인 개발 문서](../tossinvest-connector/README.md) | PR1, PR2 | 도구 표와 인자, 결과 표, 계좌 조회 호출 간격 표의 `TRANSACTION`, 공식 fixture 버전과 operation 수. PR2 는 "브리핑 줄" 절 |
+| [토스증권 플러그인 개발 문서](../tossinvest-connector/README.md) 와 [흐름 문서](../tossinvest-connector/flow.md) | PR1, PR2 | 도구 표와 인자, 결과 표, 계좌 조회 호출 간격 표의 `TRANSACTION`, 공식 fixture 버전과 operation 수. PR2 는 "브리핑 줄" 절 |
 | [`connectors/tossinvest/README.md`](../../../../connectors/tossinvest/README.md) | PR1, PR2 | "할 수 있는 일" 과 도구 목록. PR2 는 브리핑 소식 줄의 설명 |
 | [브리핑 줄 기능](../../proactive/briefing-lines/README.md) | PR2 | 토스증권이 내는 줄을 적은 요구 줄 |
 | 이 기능의 [README](README.md) | PR1, PR2 | 상태 줄과 지금 동작 |

@@ -52,7 +52,7 @@
 | `web/` | 서비스를 모르는 표시 블록 카드, 상한 표시와 상한 절 삭제 | PR2, PR3a, PR3b, PR4 |
 | fos-ctx plugin | 서명 도구 목록에서 상한 도구 두 개를 뺀다 | PR3a |
 
-판정의 원본은 그대로다. 어느 summary 검증을 쓸지는 manifest `execution_guard.kinds` 가 정하고, prepare 가 낸 summary 가 정하지 못한다([토스증권 플러그인](../tossinvest-connector/README.md) 의 「조건주문 snapshot 소비 계약」).
+판정의 원본은 그대로다. 어느 summary 검증을 쓸지는 manifest `execution_guard.kinds` 가 정하고, prepare 가 낸 summary 가 정하지 못한다([토스증권 플러그인](../tossinvest-connector/flow.md) 의 "조건주문 snapshot 소비 계약").
 
 ## 인터페이스와 데이터
 
@@ -280,7 +280,7 @@ ADR 은 그 결정을 지키는 코드와 한 PR 에 넣는다. 이 설계 PR �
 
 | PR | 문서 |
 | --- | --- |
-| PR3a | [플러그인 도구 정책](../connector-policy/README.md) 의 `ConnectorFinancialGate` 문단과 보존 표, [토스증권 플러그인](../tossinvest-connector/README.md) 의 상한 행과 「주문 상한」 절, 첫 실제 호출 절차와 되돌리기의 상한 문장, [`mcp.md`](../../platform/mcp/README.md) 의 상한 도구 행, `backend/docs/data-schema.md` 의 상한 컬럼, fos-ctx README, 토스 스킬, 플러그인 README 의 상한 문장 |
+| PR3a | [플러그인 도구 정책](../connector-policy/flow.md) 의 `ConnectorFinancialGate` 문단과 보존 표, [토스증권 플러그인](../tossinvest-connector/README.md) 과 [흐름 문서](../tossinvest-connector/flow.md) 의 상한 행과 "주문 상한" 절, 첫 실제 호출 절차와 되돌리기의 상한 문장, [`mcp.md`](../../platform/mcp/README.md) 의 상한 도구 행, `backend/docs/data-schema.md` 의 상한 컬럼, fos-ctx README, 토스 스킬, 플러그인 README 의 상한 문장 |
 | PR3b | 토스증권 플러그인 문서 「오류」 의 원문 문장과 새 코드, [`prd.md`](../../../prd.md) 의 고액 확인 문장, 토스 스킬의 거절 이유와 동의 흐름 |
 | PR4 | 기능 파일 [`tossinvest-conditional-order.md`](README.md), 토스증권 플러그인 문서의 조건주문 문장과 의도 키 표기, `prd.md` 의 「조건주문 쓰기는 아직 열지 않았다」, 플러그인 README, 루트 `README.md` 와 `README.ko.md` |
 
@@ -291,8 +291,8 @@ ADR 은 그 결정을 지키는 코드와 한 PR 에 넣는다. 이 설계 PR �
 | [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) | 「0 이 아닌 상한」 을 여는 조건에서 뺀다. 금액 주문을 환율로 바꾸지 않고 USD 상한하고만 비교하는 결정 절과, 그 절의 가격이 없는 주문을 닫는 규칙을 거둔다. 결과의 「정정과 조건주문 쓰기는 이 결정으로 열리지 않는다」 를 조건주문 만들기와 취소를 연다로 바꾼다 | 사용자 2026-12-01(DECISION4, DECISION10) |
 | [ADR-20261015 / financial-user-limits](../../../adr/archive/ADR-20261015-financial-user-limits.md) | 전체를 대체한다. 상한 두 층과 상한 변경 카드, 상한 거절 이유를 거둔다 | 사용자 2026-12-01(DECISION10) |
 | [ADR-20261121 / purchase-approval](../../../adr/archive/ADR-20261121-purchase-approval.md) | "금융 주문에는 financial-user-limits 를 적용한다" 를 지운다 | 사용자 2026-12-01(DECISION10) |
-| [플러그인 도구 정책](../connector-policy/README.md) 의 `ConnectorFinancialGate` 문단 | 한 건과 하루 상한, 시장가 수량 주문과 일반 정정의 금액 거절, 조건주문 금액 규칙(사용자 결정 2026-11-12)을 거둔다. key 파일과 허용 목록만 남는다. 금융 줄 본문을 하루 상한 때문에 늦게 지우던 보존 규칙도 기술 설계가 다시 정한다. 「첫 개방은 `create_order` 와 `cancel_order` 뿐이다」 점검 줄을 고친다 | 사용자 2026-12-01(DECISION10, DECISION14) |
-| [토스증권 플러그인](../tossinvest-connector/README.md) | 머리의 「정정과 조건주문은 하지 않는다」, 「매매 개방 조건」 표의 주문 상한 행, 「주문 상한」 절 전체, 「첫 실제 호출 절차」 의 상한 단계, 「되돌리기」 의 상한 0, 「조건주문 조회」 의 「생성·수정·취소는 지원하지 않는다」 를 고친다. 「일회 실행과 HTTP 예산」 에서 409 처리 중을 `UNKNOWN` 으로 묶은 문장을, 조건주문 취소와 정정의 409 `already-processing` 은 `FAILED` 라고 고친다 | 사용자 2026-12-01(DECISION4, DECISION10), 작성자(DECISION30) |
+| [플러그인 도구 정책](../connector-policy/flow.md) 의 `ConnectorFinancialGate` 문단 | 한 건과 하루 상한, 시장가 수량 주문과 일반 정정의 금액 거절, 조건주문 금액 규칙(사용자 결정 2026-11-12)을 거둔다. key 파일과 허용 목록만 남는다. 금융 줄 본문을 하루 상한 때문에 늦게 지우던 보존 규칙도 기술 설계가 다시 정한다. "첫 개방은 `create_order` 와 `cancel_order` 뿐이다" 점검 줄을 고친다 | 사용자 2026-12-01(DECISION10, DECISION14) |
+| [토스증권 플러그인](../tossinvest-connector/README.md) 과 [흐름 문서](../tossinvest-connector/flow.md) | 머리의 "정정과 조건주문은 하지 않는다", "매매 개방 조건" 표의 주문 상한 행, "주문 상한" 절 전체, "첫 실제 호출 절차" 의 상한 단계, "되돌리기" 의 상한 0, "조건주문 조회" 의 "생성, 수정, 취소는 지원하지 않는다" 를 고친다. "일회 실행과 HTTP 예산" 에서 409 처리 중을 `UNKNOWN` 으로 묶은 문장을, 조건주문 취소와 정정의 409 `already-processing` 은 `FAILED` 라고 고친다 | 사용자 2026-12-01(DECISION4, DECISION10), 작성자(DECISION30) |
 | [`prd.md`](../../../prd.md) 의 「토스증권 REST 확장」 | 「고액 확인은 서버가 계산한 금액을 사용자가 명시적으로 확인할 때만 허용한다」 를 토스가 요구하는 동의를 사용자 확인으로 따른다는 뜻으로 고친다. 「조건주문 쓰기는 아직 열지 않았다」 를 고친다 | 사용자 2026-12-01(DECISION12) |
 | [`mcp.md`](../../platform/mcp/flow.md) 의 `order_limit_read`, `order_limit_change` 행, `backend/docs/data-schema.md` 의 "주문 상한 컬럼" 과 상한 변경 컬럼, 토스 플러그인 스킬 `connectors/tossinvest/skills/tossinvest/SKILL.md` 의 "주문 상한" 절, `hermes/plugins/fos-ctx/README.md` 의 상한 도구 서술 | 기술 설계가 정한 지우는 범위대로 고친다 | 사용자 2026-12-01(DECISION10), 작성자(DECISION11) |
 
@@ -300,7 +300,7 @@ ADR 은 그 결정을 지키는 코드와 한 PR 에 넣는다. 이 설계 PR �
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 상한 제거와 고액 동의(이 설계의 DECISION1, DECISION3, DECISION5) | domain-policy | PR3a 와 PR3b 의 `ADR-20261201-financial-no-limits` | `ConnectorFinancialGate`, [플러그인 도구 정책](../connector-policy/README.md) |
+| 상한 제거와 고액 동의(이 설계의 DECISION1, DECISION3, DECISION5) | domain-policy | PR3a 와 PR3b 의 `ADR-20261201-financial-no-limits` | `ConnectorFinancialGate`, [플러그인 도구 정책](../connector-policy/flow.md) |
 | 외부 거절 이유 전달(이 설계의 DECISION2) | architecture | PR3b 의 `ADR-20261201-connector-upstream-rejection` | `ConnectorErrorDetail`, `ConnectorActionResultSource` |
 | 조건주문 개방과 서비스 경계(이 설계의 DECISION4, DECISION12) | architecture | PR4 의 [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 개정 절 | `assistant.json` 의 `execution_guard`, `ConnectorFinancialIntake` |
 
