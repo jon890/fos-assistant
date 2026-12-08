@@ -198,6 +198,7 @@ subprojects {
 
         add("runtimeOnly", catalog.mysql.connector.j)
         add("implementation", catalog.flyway.mysql)
+        add("runtimeOnly", catalog.micrometer.registry.prometheus)
 
         add("implementation", catalog.jjwt.api)
         add("runtimeOnly", catalog.bundles.jwt)

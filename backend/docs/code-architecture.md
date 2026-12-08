@@ -437,6 +437,17 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 읽기만 하는 합계 질의에 한해 이 결합을 허용한다.
 쓰는 쪽은 그렇지 않다. 다른 도메인의 상태를 바꿀 때는 그 도메인의 서비스를 부른다.
 
+## 운영 지표와 관리 포트
+
+actuator 는 앱 포트가 아닌 관리 포트(`management.server.port`, 환경 값 `MANAGEMENT_SERVER_PORT`)에서만 답한다.
+값을 주지 않으면 0 이라 빈 포트를 고른다. 운영 값은 운영 저장소가 갖는다.
+관리 포트가 앱 포트와 같으면 `SecurityConfig` 가 기동을 멈춘다. 같으면 인증 없는 지표가 앱 포트로 나가기 때문이다.
+
+- 관리 포트의 `/actuator/prometheus` 가 JVM 메모리(힙, 비힙, 영역별), GC, 스레드, 클래스 로더, 프로세스, HTTP 요청 지표를 Prometheus 형식으로 낸다. 인증이 없으므로 운영은 이 포트를 Prometheus 가 있는 망에만 연다.
+- HTTP 요청 지표의 `uri` 라벨은 경로 템플릿(`/api/v1/memories/{id}/revisions`)이다. 경로 변수 값과 사용자 식별 정보는 라벨에 넣지 않는다. 지표에 라벨을 더할 때도 이 기준을 지킨다.
+- 컨테이너 헬스 체크가 부르는 앱 포트의 `/actuator/health` 는 남긴다. health 그룹 `app-port` 를 앱 포트의 `/health` 에 두고 `AppPortHealthConfig` 가 `/actuator/health` 를 그 경로로 넘긴다.
+- 앱 포트에서 지표가 나오지 않는 것과 위 라벨 기준은 `ActuatorExposureTest` 가 지킨다.
+
 ## 통합 검사
 
 왜 컨텍스트를 함께 쓰는지는 [ADR-20261007 / test-context-base](adr/ADR-20261007-test-context-base.md) 가 갖는다.
