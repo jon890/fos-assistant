@@ -19,11 +19,18 @@ const UNEXECUTED = new Set([
   POLICY_DENIED,
 ]);
 
-/** 대화 흐름에 「실행하지 못했어요」 카드로 그릴 줄인가. 확인한 줄은 완료 열의 실패라 그리지 않는다 */
+/**
+ * 대화 흐름에 「실행하지 못했어요」 카드로 그릴 줄인가. 확인한 줄은 완료 열의 실패라 그리지 않는다. 원고 저장 줄은 원고 카드가 그 결과를
+ * 따로 보이므로 여기 들지 않는다.
+ */
 export function awaitingUnexecuted(
-  action: Pick<ConnectorAction, "status" | "errorCode" | "acknowledgedAt">,
+  action: Pick<
+    ConnectorAction,
+    "status" | "errorCode" | "acknowledgedAt" | "contentDraft"
+  >,
 ): boolean {
   return (
+    !action.contentDraft &&
     action.status === "REJECTED" &&
     action.errorCode !== null &&
     UNEXECUTED.has(action.errorCode) &&

@@ -116,6 +116,7 @@ function Detail({ item }: { item: WorkTreeItem }) {
       {item.chat ? (
         <Link
           href={chatHref(item.chat)}
+          prefetch={false}
           className={cn(
             buttonVariants({ variant: "outline", size: "sm" }),
             "self-start",
@@ -171,6 +172,7 @@ function FailedRow({ row }: { row: FailedApproval }) {
         {row.retry ? (
           <Link
             href={retryHref(row.actionId)}
+            prefetch={false}
             className={buttonVariants({ variant: "outline", size: "sm" })}
           >
             다시 시도

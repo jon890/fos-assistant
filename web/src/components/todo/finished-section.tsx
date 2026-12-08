@@ -24,29 +24,28 @@ function readFinishedPage(before: string | null) {
 
 /**
  * 완료 열이 읽은 범위들이다. 처음은 최근 7일이고 「이전 7일 더 보기」 를 누를 때마다 앞 범위의 첫날을 `before` 로 한 범위를 뒤에 더한다
- * (work-tree 스펙 REQ7, 설계 「보드 화면(PR2)」). 다시 읽을 때도 더 읽은 범위를 모두 같은 `before` 로 다시 읽어 펼친 범위가 남는다.
+ * (work-tree 스펙 REQ7, 설계 「보드 화면(PR2)」). 다시 읽을 때는 첫 범위부터 차례로 읽어 각 범위의 `before` 를 앞 응답의 `from` 으로
+ * 다시 잇는다. 다시 읽는 사이에 서비스 날짜가 바뀌어 첫 범위가 하루 밀려도 범위 사이에 빠지는 날이 없다. 펼친 범위 수는 남는다.
  */
 export function useFinishedPages() {
-  const [befores, setBefores] = useState<(string | null)[]>([null]);
+  const [count, setCount] = useState(1);
   const read = useCallback(async (): Promise<
     MemoryApiResult<FinishedWorkView[]>
   > => {
-    const results = await Promise.all(befores.map(readFinishedPage));
-    const failed = results.find((result) => !result.ok);
-    if (failed && !failed.ok) return failed;
-    return {
-      ok: true,
-      data: results.flatMap((result) =>
-        result.ok && result.data !== null ? [result.data] : [],
-      ),
-    } as MemoryApiResult<FinishedWorkView[]>;
-  }, [befores]);
-  const more = useCallback((before: string) => {
-    setBefores((current) =>
-      current.includes(before) ? current : [...current, before],
-    );
-  }, []);
-  return { read, more, wanted: befores.length };
+    const pages: FinishedWorkView[] = [];
+    let before: string | null = null;
+    while (pages.length < count) {
+      const result = await readFinishedPage(before);
+      if (!result.ok) return result;
+      if (result.data === null) break;
+      pages.push(result.data);
+      if (!result.data.earlier) break;
+      before = result.data.from;
+    }
+    return { ok: true, data: pages };
+  }, [count]);
+  const more = useCallback(() => setCount((current) => current + 1), []);
+  return { read, more, wanted: count };
 }
 
 /**
@@ -61,13 +60,17 @@ export function FinishedColumn({
 }: {
   loaded: Loaded<FinishedWorkView[]>;
   retry: () => void;
-  more: (before: string) => void;
+  more: () => void;
   /** 읽으려는 범위 수다. 읽은 수보다 많으면 더 읽는 중이다 */
   wanted: number;
 }) {
   const pages = loaded.status === "ready" ? loaded.data : [];
   const last = pages.at(-1);
-  const loadingMore = loaded.status === "ready" && pages.length < wanted;
+  // 더 거슬러 볼 기록이 없어 멈춘 경우는 더 읽는 중이 아니다.
+  const loadingMore =
+    loaded.status === "ready" &&
+    pages.length < wanted &&
+    last?.earlier === true;
   const count = pages.reduce((sum, page) => sum + page.items.length, 0);
   return (
     <section
@@ -94,7 +97,7 @@ export function FinishedColumn({
           size="sm"
           className="self-start"
           loading={loadingMore}
-          onClick={() => more(last.from)}
+          onClick={more}
         >
           이전 7일 더 보기
         </Button>

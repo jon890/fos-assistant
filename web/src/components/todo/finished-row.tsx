@@ -95,6 +95,7 @@ function Detail({ item }: { item: FinishedItem }) {
       {item.chat ? (
         <Link
           href={chatHref(item.chat)}
+          prefetch={false}
           className={cn(
             buttonVariants({ variant: "outline", size: "sm" }),
             "self-start",
@@ -166,7 +167,11 @@ function Files({
             ) : href === null ? (
               <span>{title}</span>
             ) : file.type === "FILE" ? (
-              <Link href={href} className="underline underline-offset-4">
+              <Link
+                href={href}
+                prefetch={false}
+                className="underline underline-offset-4"
+              >
                 {title}
               </Link>
             ) : (
