@@ -605,7 +605,7 @@ kinds 는 비지 않은 객체이고, 키는 operations 의 도구, 값은 `ORDE
 주문서 준비(`CHECKOUT`)를 선언한 보호 선언은 모든 operations 도구가 `CHECKOUT` 이고 `PURCHASE/ALWAYS` 의 `CREATE` 이며 scope_fields 가 빈 배열이다. 한 선언에 `FINANCIAL` 과 `PURCHASE` 를 섞지 않는다([ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)).
 scope_fields는 위의 예약 이름과 공개 칸 검증을 그대로 사용한다. 주문서 준비가 아니면 1~8개다.
 navigation 은 주문서 준비 선언에만 두는 구매 탭 허락의 선언 `{checkout_pages, avoid_labels}` 다. `checkout_pages` 는 허락을 두지 않을 주문서 주소의 `https://` 앞부분 1~8개, `avoid_labels` 는 허락 안에서도 누르지 않을 단추 이름 낱말 0~16개(1~40자)다. 대시보드와 Control Plane 은 모양만 보고, 보호 계약(승인 줄 snapshot 비교)에는 넣지 않는다. 판정은 [구매 흐름 설계](../purchase-flow/design.md) 의 "PR1 구매 탭 허락" 이 갖는다.
-offer_tool 은 주문서 준비 선언에만 두는 상품 고르기 카드 도구의 이름이다. 그 도구는 `READ/NONE` 이고 `attended_only` 이며 prepare_tool, operations 와 다른 이름이다. 모델이 부르면 정책 판정이 Control Plane 의 상품 고르기 카드 경로로 넘기고, Control Plane 이 대시보드 준비 경로로 그 도구를 한 번 불러 결과를 카드 줄로 남긴다. 보호 계약(승인 줄 snapshot 비교)에는 넣지 않는다. 결과 모양과 카드는 [구매 흐름 설계](../purchase-flow/design.md) 의 "PR3 상품 고르기 카드" 가 갖는다.
+offer_tool 은 주문서 준비 선언에만 두는 상품 고르기 카드 도구의 이름이다. 그 도구는 `READ/NONE` 이고 `attended_only` 이며 prepare_tool, operations 와 다른 이름이다. 모델이 부르면 정책 판정이 Control Plane 의 상품 고르기 카드 경로로 넘기고, Control Plane 이 대시보드 준비 경로로 그 도구를 한 번 불러 결과를 카드 줄로 남긴다. 보호 계약(승인 줄 snapshot 비교)에는 넣지 않는다. 결과 모양과 카드는 [구매 흐름 설계](../purchase-flow/design.md) 의 "PR3 상품 고르기 카드" 가 갖는다. 카드 도구는 모델 입력에 선택 칸 `pick: {seller_url, options, quantity, reason}` 을 선언할 수 있다. 쇼핑 담당이 고른 값이고 Control Plane 만 읽어 대시보드 준비에는 빼고 넘긴다. 규칙은 같은 설계의 "담당이 고를 때" 가 갖는다.
 카탈로그 원문에서 중복 키와 뒤따르는 JSON을 먼저 거절하고, 보호 선언의 타입이나 키를 보충하지 않는다.
 이 읽기 계약은 plugin producer나 설치 지원 확인, 금융 노출의 근거가 아니다.
 

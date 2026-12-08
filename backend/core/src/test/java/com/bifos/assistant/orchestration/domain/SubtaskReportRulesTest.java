@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.orchestration.domain.SubtaskReport.Field;
 import com.bifos.assistant.orchestration.domain.SubtaskReport.Link;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -112,6 +113,21 @@ class SubtaskReportRulesTest {
         SubtaskReportRules tiny = new SubtaskReportRules(1, 1, 1, 1, 1, 1, 2048, 12);
 
         assertThat(tiny.clean(report("가나다", List.of())).summary()).isEqualTo("…");
+    }
+
+
+    @Test
+    @DisplayName("단계 보고는 steps 를 지키고 칸의 아는 단계 종류만 남기며 모르는 종류는 비운다")
+    void keepsStepsAndKnownStages() {
+        SubtaskReport cleaned = RULES.clean(new SubtaskReport(null, null, "주문서까지", List.of(
+            new Field("상품 찾기", null, "가게A", "applied", null, false, " FIND "),
+            new Field("고르기", null, null, "not_yet", null, false, "pick"),
+            new Field("다른 일", null, null, "not_yet", null, false, "travel")), null, null, null, null, true));
+
+        assertThat(cleaned.steps()).isTrue();
+        assertThat(cleaned.fields()).extracting(Field::stage).containsExactly("find", "pick", null);
+        assertThat(cleaned.recorded(7L, Instant.EPOCH).steps()).as("저장할 때도 단계 보고를 지킨다").isTrue();
+        assertThat(RULES.clean(report("끝", List.of())).steps()).as("옛 보고와 단계가 아닌 보고는 거짓이다").isFalse();
     }
 
 

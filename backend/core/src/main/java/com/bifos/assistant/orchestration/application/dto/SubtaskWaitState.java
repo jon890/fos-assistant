@@ -8,8 +8,10 @@ import java.util.List;
  * @param human 사람 손을 기다리는 것이 있다. 열린 넘기기, {@code PENDING} 승인, 주인이 확인하지 않은 {@code UNKNOWN} 승인이다
  * @param executing 승인한 실행({@code EXECUTING})이 돈다. 끝날 때까지 다시 실행하지 않는다
  * @param inputs 기준 실행 뒤에 끝나 다시 실행으로 넘길 글
+ * @param timedOut 수명이 지난 고르기 카드나 구매 승인 카드가 있다. 사람이 다시 찾기나 그만두기를 고를 때까지 멈춘다
+ * (docs/features/agent/multi-task-card/design.md 의 「플러그인 카드 기다림과 단계 보기(2026-12-07)」)
  */
-public record SubtaskWaitState(boolean human, boolean executing, List<String> inputs) {
+public record SubtaskWaitState(boolean human, boolean executing, List<String> inputs, boolean timedOut) {
 
 
     public static final SubtaskWaitState NONE = new SubtaskWaitState(false, false, List.of());
@@ -19,9 +21,14 @@ public record SubtaskWaitState(boolean human, boolean executing, List<String> in
     }
 
 
+    public SubtaskWaitState(boolean human, boolean executing, List<String> inputs) {
+        this(human, executing, inputs, false);
+    }
+
+
     /** 다시 실행하지 못하고 기다려야 한다. */
     public boolean blocked() {
-        return human || executing;
+        return human || executing || timedOut;
     }
 
 
