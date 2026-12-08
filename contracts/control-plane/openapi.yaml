@@ -315,10 +315,6 @@ paths:
     $ref: './memory.yaml#/paths/~1api~1v1~1memory-documents~1{id}~1archive'
   /api/v1/memory-documents/{id}/restore:
     $ref: './memory.yaml#/paths/~1api~1v1~1memory-documents~1{id}~1restore'
-  /api/v1/memory/maintenance-candidates:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memory~1maintenance-candidates'
-  /api/v1/memory/maintenance-candidates/{id}/review:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memory~1maintenance-candidates~1{id}~1review'
   /api/v1/agents/{code}/event-watches:
     $ref: './proactive.yaml#/paths/~1api~1v1~1agents~1{code}~1event-watches'
   /api/v1/agents/{code}/event-watches/{connectorId}:

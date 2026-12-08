@@ -134,7 +134,7 @@ class MemoryEmbeddingRefresherTest {
         refresher(ENABLED).refreshOnce();
         byte[] before = MemoryEmbeddingRows.find(jdbc, edited.id()).orElseThrow().textFingerprint();
 
-        memories.update(USER, edited.id(), "올해 3월에 다시 갈았다", false, null);
+        memories.update(USER, edited.id(), "올해 3월에 다시 갈았다", false);
         memories.update(USER, hidden.id(), "O형이다", MemoryRetrieval.ARCHIVE);
         jdbc.update("DELETE FROM memory WHERE id = ?", gone.id());
         int written = refresher(ENABLED).refreshOnce();

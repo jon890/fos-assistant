@@ -1,41 +1,33 @@
 package com.bifos.assistant.memory.maintenance.application;
 
 import com.bifos.assistant.feedback.application.MaintenanceEventLog;
-import com.bifos.assistant.feedback.domain.MaintenanceDetail;
-import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
-import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceRules.Proposal;
 import com.bifos.assistant.memory.config.MemoryMaintenanceProperties;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.domain.type.MemoryEntryType;
-import com.bifos.assistant.memory.domain.type.MemoryScope;
-import com.bifos.assistant.memory.domain.type.MemoryStatus;
+import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemoryRepository;
-import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceRules.Proposal;
 import com.bifos.assistant.usage.execution.application.ExecutionMemoryRefs;
-import com.bifos.assistant.user.domain.AppUser;
-import com.bifos.assistant.user.infra.AppUserRepository;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 하루에 한 번 정해진 규칙으로 기억의 정비 후보를 만든다(ADR-20261015 / memory-maintenance).
+ * 하루에 한 번 정해진 규칙에 걸린 개인 맥락 주제 문서를 바로 보관한다(ADR-20261015 / memory-maintenance 의 2026-12-04 개정). 규칙은
+ * {@code docs/features/memory/memory-capture-rules/design.md} 의 「자동 보관(PR3)」 이 갖는다.
  *
- * <p>처음 4주는 제안 모드다. 후보와 근거만 {@code decision_feedback_event} 의 정비 사건으로 남기고 기억을 바꾸지 않는다. 같은 항목,
- * 같은 동작, 같은 revision 의 후보가 이미 있으면(열려 있든 확인했든) 다시 만들지 않는다. 개인 항목의 후보는 주인에게, 그룹 항목의 후보는 그 그룹의
- * 관리자마다 하나씩 남긴다. 로그에는 동작별 후보 수만 남긴다.
+ * <p>보관은 꺼내는 방식을 {@code ARCHIVE} 로 바꾸는 버전 하나이고 {@code /memory} 에서 되살릴 수 있다. 보관마다 {@code decision_feedback_event} 에
+ * {@code MAINTENANCE_APPLIED} 를 남기고, 그날의 하루 정리 알림이 그 수를 센다. 그룹 기억과 작업 맥락 층은 보지 않는다. 보관했다가 사람이 되살린 문서는
+ * 다시 보관하지 않는다. 하루 한 번 여는 일은 {@code proactive} 의 {@code MemoryMaintenanceSchedule} 이 하루 정리 스위치를 보고 한다. 로그에는 동작별 수만 남긴다.
  */
 @Slf4j
 @Component
@@ -45,82 +37,53 @@ public class MemoryMaintenanceJob {
     private final MemoryRepository memories;
     private final ExecutionMemoryRefs refs;
     private final MaintenanceEventLog events;
-    private final AppUserRepository users;
+    private final MemoryMaintenanceApplier applier;
     private final MemoryMaintenanceProperties properties;
-    private final Clock clock;
 
 
-    /** 하루에 한 번 돈다. 시각은 Control Plane 의 시간대를 따르고, 검사에서는 {@code -} 로 끈다. */
-    @Scheduled(cron = "${assistant.memory.maintenance.cron}")
-    public void runScheduled() {
-        run(clock.instant());
+    /**
+     * 모든 사용자의 문서에 규칙을 돌려 보관한다.
+     *
+     * @return 동작별로 보관한 문서 수
+     */
+    public Map<String, Integer> run(Instant now) {
+        return runFor(now, null);
     }
 
 
     /**
-     * 규칙을 돌려 새 후보를 남긴다.
+     * 정한 사용자의 문서에만 규칙을 돌린다. 다른 사용자의 문서를 건드리지 않고 정비 작업을 확인하는 검사가 쓴다.
      *
-     * @return 동작별로 새로 남긴 후보 사건 수
+     * @param ownerUserIds 문서의 주인. null 이면 모든 사용자다
+     * @return 동작별로 보관한 문서 수
      */
-    @Transactional
-    public Map<String, Integer> run(Instant now) {
-        List<Memory> accepted = memories.findByEntryTypeAndStatusOrderByIdAsc(MemoryEntryType.MEMORY, MemoryStatus.ACCEPTED);
+    public Map<String, Integer> runFor(Instant now, Collection<Long> ownerUserIds) {
+        List<Memory> active = memories.findAll(MemoryQueries.activePersonalTopicsOf(ownerUserIds, null), Sort.by("id"));
         Instant idleSince = now.minus(Duration.ofDays(properties.archiveIdleDays()));
         List<Proposal> proposals = new ArrayList<>(MemoryMaintenanceRules.archive(
-            accepted, refs.loadedSince(idleSince), events.unwantedCounts(), properties.archiveIdleDays(), now));
-        proposals.addAll(MemoryMaintenanceRules.dedup(accepted));
-        Map<String, Integer> created = new LinkedHashMap<>();
-        created.put(MemoryMaintenanceRules.ARCHIVE, 0);
-        created.put(MemoryMaintenanceRules.DEDUP, 0);
-        Map<Long, List<Long>> adminsByGroup = new LinkedHashMap<>();
-        Map<Long, Set<String>> openByUser = new HashMap<>();
+            active, refs.loadedSince(idleSince), events.unwantedCounts(), properties.archiveIdleDays(), now));
+        proposals.addAll(MemoryMaintenanceRules.dedup(active));
+        Map<String, Integer> applied = new LinkedHashMap<>();
+        applied.put(MemoryMaintenanceRules.ARCHIVE, 0);
+        applied.put(MemoryMaintenanceRules.DEDUP, 0);
+        Set<Long> seen = new HashSet<>();
         for (Proposal proposal : proposals) {
-            List<Long> recipients = recipientsOf(proposal.memory(), adminsByGroup);
-            for (Long recipient : recipients) {
-                if (events.alreadyProposed(recipient, proposal.memory().id(), proposal.action(), proposal.memory().revision())
-                    || isOpen(openByUser, recipient, recipients, proposal)) {
-                    continue;
+            // 두 규칙에 함께 걸린 문서는 앞 규칙 하나로 보관한다
+            if (!seen.add(proposal.memory().id())) {
+                continue;
+            }
+            try {
+                if (applier.apply(proposal, now)) {
+                    applied.merge(proposal.action(), 1, Integer::sum);
                 }
-                events.propose(
-                    recipient,
-                    proposal.memory().id(),
-                    proposal.action(),
-                    proposal.memory().revision(),
-                    MaintenanceDetail.proposed(
-                        MemoryMaintenanceRules.RULE_VERSION, MaintenanceDetail.MODE_PROPOSE, proposal.evidence()),
-                    now);
-                created.merge(proposal.action(), 1, Integer::sum);
+            } catch (RuntimeException ex) {
+                log.warn("memory maintenance failed memoryId={} action={}", proposal.memory().id(), proposal.action(), ex);
             }
         }
         log.info(
-            "memory maintenance proposed archive={} dedup={}",
-            created.get(MemoryMaintenanceRules.ARCHIVE),
-            created.get(MemoryMaintenanceRules.DEDUP));
-        return created;
-    }
-
-
-    /**
-     * 같은 항목과 동작의 후보가 이미 열려 있는가. 열린 채로 항목을 고쳐 revision 이 올라도 같은 후보를 한 줄 더 만들지 않는다. 사용자마다 한 번만
-     * 읽는다.
-     */
-    private boolean isOpen(Map<Long, Set<String>> openByUser, Long recipient, List<Long> peers, Proposal proposal) {
-        Set<String> open = openByUser.computeIfAbsent(
-            recipient,
-            userId -> events.openCandidates(userId, peers).stream()
-                .map(event -> event.subjectKey() + "|" + event.reasonCode())
-                .collect(Collectors.toSet()));
-        return open.contains(FeedbackSubjectType.MEMORY.key(proposal.memory().id()) + "|" + proposal.action());
-    }
-
-
-    /** 개인 항목은 주인, 그룹 항목은 그 그룹의 관리자 모두다. 관리자가 없는 그룹의 항목은 후보를 받을 사람이 없다. */
-    private List<Long> recipientsOf(Memory memory, Map<Long, List<Long>> adminsByGroup) {
-        if (memory.scope() == MemoryScope.USER) {
-            return List.of(memory.ownerUserId());
-        }
-        return adminsByGroup.computeIfAbsent(
-            memory.groupId(),
-            groupId -> users.findByGroupIdAndRole(groupId, UserRole.ADMIN).stream().map(AppUser::id).toList());
+            "memory maintenance archived archive={} dedup={}",
+            applied.get(MemoryMaintenanceRules.ARCHIVE),
+            applied.get(MemoryMaintenanceRules.DEDUP));
+        return applied;
     }
 }
