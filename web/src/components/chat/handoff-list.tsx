@@ -2,7 +2,11 @@
 
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { HANDOFF_RETRY } from "@/lib/handoff-retry";
+import {
+  HANDOFF_RETRY,
+  RETRY_EXPIRED,
+  RETRY_INVALID,
+} from "@/lib/handoff-retry";
 import {
   HANDOFF_TEXT,
   handoffActions,
@@ -21,7 +25,8 @@ import { ChatCardFrame } from "./chat-card-frame";
  * 메시지로 보낸다. 결제 카드는 「결제했어요」 와 「사지 않을래요」 둘이다(`handoffActions`).
  * 다른 질문을 보내도 카드는 남는다. 같은 플러그인의 다음 호출이 넘기기 없이 끝나면 서버가 닫는다. 읽기와 상태는 `useConversationHandoffs` 가 갖는다.
  *
- * <p>`retryable` 이면 하위 작업 줄 안의 막힌 주문서 준비 넘기기라 「다시 하기」 를 더한다. 누르면 `onDone` 이 `RETRY` 로 닫는다.
+ * <p>`retryable` 이면 하위 작업 줄 안의 막힌 주문서 준비 넘기기라 「다시 하기」 를 더한다. 누르면 `onDone` 이 `RETRY` 로 닫는다. 준비 시간이
+ * 지나 거절되면 그 자리에 「다시 찾기」(`onSearchAgain`)를 두고, 막힌 준비 넘기기가 아니라고 거절되면 단추를 숨긴다.
  *
  * <p>`onStop` 을 주면 보관함 대화의 카드라 「그만할래요」 만 둔다. 보관함 대화에는 이어 가는 글을 보낼 수 없기 때문이다
  * (single-chat-ui design DECISION9).
@@ -33,11 +38,14 @@ export function HandoffCard({
   onDone,
   onStop,
   retryable = false,
+  onSearchAgain,
   error = null,
 }: {
   handoff: Handoff;
   /** 막힌 주문서 준비 넘기기라 「다시 하기」 를 둔다 */
   retryable?: boolean;
+  /** 준비 시간이 지나 「다시 하기」 가 거절된 뒤의 「다시 찾기」 다 */
+  onSearchAgain?: () => void;
   /** 단추가 거절된 까닭이다. 없으면 null 이다 */
   error?: string | null;
   /** 카드 아래에 펼친 원격 화면이다. 접혀 있으면 null 이다 */
@@ -100,7 +108,19 @@ export function HandoffCard({
                 {action.label}
               </Button>
             ))}
-            {retryable ? (
+            {retryable && error === RETRY_EXPIRED && onSearchAgain ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className={touchTarget}
+                data-testid="handoff-search-again"
+                onClick={onSearchAgain}
+              >
+                다시 찾기
+              </Button>
+            ) : retryable &&
+              error !== RETRY_EXPIRED &&
+              error !== RETRY_INVALID ? (
               <Button
                 size="sm"
                 variant="outline"

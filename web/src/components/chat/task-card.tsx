@@ -67,6 +67,8 @@ export type TaskCardActions = PlanCardActions & {
    * (purchase-flow design 「PR7 카드 한 장(웹)」). 아직 읽지 못했으면 null 이다
    */
   offerOf?: (offerId: string) => ProductOffer | null;
+  /** 시간이 지난 줄 카드의 「다시 찾기」 를 청한다. 막힌 준비 넘기기의 「다시 하기」 가 준비 시간이 지나 거절된 뒤 넘기기 카드가 부른다 */
+  retryOffer?: (offerId: string) => void;
   /** 그 번호의 상품 고르기 카드를 그린다 */
   renderOffer?: (offerId: string) => ReactNode;
 };

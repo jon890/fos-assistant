@@ -5,7 +5,12 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
 import * as handoff from "../../src/lib/handoff.ts";
-import { preparationRetryable } from "../../src/lib/handoff-retry.ts";
+import {
+  handoffCloseError,
+  RETRY_EXPIRED,
+  RETRY_INVALID,
+  stuckPreparationOffer,
+} from "../../src/lib/handoff-retry.ts";
 import * as conversationId from "../../src/lib/conversation-id.ts";
 import * as controlPlaneLog from "../../packages/shared/src/lib/control-plane-log.ts";
 
@@ -204,9 +209,22 @@ test("닫기 라우트는 정한 단추 값만 넘기고 계약 안의 답과 �
   assert.deepEqual(JSON.parse(JSON.stringify(retried))[0].init.body, { outcome: "RETRY" });
 });
 
-test("「다시 하기」 는 예상하지 못한 화면 넘기기이고 그 줄에 고른 상품 카드가 있을 때만 보인다", () => {
-  assert.equal(preparationRetryable("UNEXPECTED_PAGE", ["FOLDED", "CHOSEN"]), true);
-  assert.equal(preparationRetryable("UNEXPECTED_PAGE", ["OPEN"]), false, "아직 고르지 않음");
-  assert.equal(preparationRetryable("UNEXPECTED_PAGE", []), false, "카드 없는 줄");
-  assert.equal(preparationRetryable("CAPTCHA", ["CHOSEN"]), false, "다른 넘기기");
+test("「다시 하기」 는 예상하지 못한 화면 넘기기이고 그 줄의 가장 새 고른 카드에 승인 칸이 아직 없을 때만 그 카드 번호를 준다", () => {
+  const chosen = { offerId: "a", status: "CHOSEN", purchaseApproval: null };
+  assert.equal(stuckPreparationOffer("UNEXPECTED_PAGE", [{ ...chosen, offerId: "old", status: "FOLDED" }, chosen]), "a");
+  assert.equal(stuckPreparationOffer("UNEXPECTED_PAGE", [{ ...chosen, status: "OPEN" }]), null, "아직 고르지 않음");
+  assert.equal(stuckPreparationOffer("UNEXPECTED_PAGE", []), null, "카드 없는 줄");
+  assert.equal(stuckPreparationOffer("CAPTCHA", [chosen]), null, "다른 넘기기");
+  assert.equal(
+    stuckPreparationOffer("UNEXPECTED_PAGE", [{ ...chosen, purchaseApproval: { revision: 1 } }]),
+    null,
+    "주문서를 읽은 뒤(결제 단계)의 넘기기",
+  );
+});
+
+test("「다시 하기」 거절은 준비 시간 지남과 다시 할 수 없는 넘기기를 나눠 알리고, 다른 단추의 거절은 서버 글 그대로다", () => {
+  const retry = { label: "다시 하기", outcome: "RETRY" } as const;
+  assert.equal(handoffCloseError(retry, { code: "PRODUCT_OFFER_NOT_OPEN", message: "" }), RETRY_EXPIRED);
+  assert.equal(handoffCloseError(retry, { code: "VALIDATION_FAILED", message: "" }), RETRY_INVALID);
+  assert.equal(handoffCloseError({ label: "다 했어요", outcome: "DONE" }, { code: "X", message: "서버 글" }), "서버 글");
 });

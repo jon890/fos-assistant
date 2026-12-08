@@ -11,30 +11,41 @@ export const HANDOFF_RETRY: HandoffAction = {
   outcome: "RETRY",
 };
 
+/** 준비 시간(30분)이 지나 같은 카드로 다시 할 수 없다는 거절이다. 넘기기 카드가 「다시 하기」 대신 「다시 찾기」 를 둔다 */
+export const RETRY_EXPIRED =
+  "준비 시간이 지나 같은 카드로 다시 할 수 없어요. 「다시 찾기」로 지금 가격부터 새로 시작해 주세요.";
+/** 막힌 준비 넘기기가 아니라는 거절이다. 넘기기 카드가 「다시 하기」 를 숨긴다 */
+export const RETRY_INVALID =
+  "이 화면은 다시 할 수 없어요. 화면에서 마저 해 주세요.";
+
 /**
- * 닫기가 거절됐을 때 카드에 보일 까닭이다. 「다시 하기」 는 준비 시간(30분)이 지나 같은 카드로 다시 할 수 없으면 서버가 거절하고 넘기기를
- * 열어 둔다. 그 카드는 시간 지남이라 상품 카드의 「다시 찾기」 로 새로 시작한다.
+ * 닫기가 거절됐을 때 카드에 보일 까닭이다. 「다시 하기」 는 준비 시간이 지났으면(`PRODUCT_OFFER_NOT_OPEN`) 서버가 넘기기를 열어 두고 그 카드는
+ * 시간 지남이라 다시 찾기로 새로 시작한다. 막힌 준비 넘기기가 아니면(`VALIDATION_FAILED`) 다시 할 수 없다.
  */
 export function handoffCloseError(
   action: HandoffAction,
   failed: { code?: string; message: string },
 ): string {
   if (action.outcome !== "RETRY") return failed.message;
-  return failed.code === "PRODUCT_OFFER_NOT_OPEN"
-    ? "준비 시간이 지나 같은 카드로 다시 할 수 없어요. 상품 카드의 「다시 찾기」로 새로 시작해 주세요."
-    : failed.message || "다시 하지 못했어요. 잠시 뒤 다시 눌러 주세요.";
+  if (failed.code === "PRODUCT_OFFER_NOT_OPEN") return RETRY_EXPIRED;
+  if (failed.code === "VALIDATION_FAILED") return RETRY_INVALID;
+  return failed.message || "다시 하지 못했어요. 잠시 뒤 다시 눌러 주세요.";
 }
 
 /**
- * 하위 작업 줄 안의 넘기기가 막힌 주문서 준비 넘기기로 보이는가. 그 넘기기는 예상하지 못한 화면(`UNEXPECTED_PAGE`)이고 그 줄에 고른 상품
- * 카드가 있다. 화면은 넘기기와 카드를 잇는 칸이 없어 이 둘로 「다시 하기」 를 보이고, 맞는지는 서버가 닫기에서 다시 본다(아니면 거절한다).
+ * 하위 작업 줄 안의 넘기기가 막힌 주문서 준비 넘기기로 보이면 그 준비의 카드 번호다. 아니면 null 이다. 서버는 고른 뒤 주문서에 닿기 전에만 이
+ * 넘기기를 만드므로, 예상하지 못한 화면(`UNEXPECTED_PAGE`)이고 그 줄의 가장 새 고른(`CHOSEN`) 카드에 승인 칸이 아직 없을 때다. 화면은 넘기기와
+ * 카드를 잇는 칸이 없어 이것으로 「다시 하기」 를 보이고, 맞는지는 서버가 닫기에서 다시 본다(아니면 거절한다).
  */
-export function preparationRetryable(
+export function stuckPreparationOffer(
   need: HandoffNeed,
-  lineOfferStatuses: readonly string[],
-): boolean {
-  return (
-    need === "UNEXPECTED_PAGE" &&
-    lineOfferStatuses.some((status) => status === "CHOSEN")
-  );
+  lineOffers: readonly {
+    offerId: string;
+    status: string;
+    purchaseApproval: unknown;
+  }[],
+): string | null {
+  if (need !== "UNEXPECTED_PAGE") return null;
+  const chosen = lineOffers.findLast((offer) => offer.status === "CHOSEN");
+  return chosen && !chosen.purchaseApproval ? chosen.offerId : null;
 }

@@ -267,14 +267,18 @@ function FactRow({ fact }: { fact: PurchaseFact }) {
   const name = Object.hasOwn(FACT_NAMES, fact.kind)
     ? FACT_NAMES[fact.kind]
     : null;
+  // 이름 없는 줄도 dt 를 둔다. 없으면 스크린 리더가 앞 칸(주문 금액)의 값으로 읽는다.
   return name === null ? (
-    <dd
-      data-testid="purchase-approval-fact"
-      data-kind={fact.kind}
-      className="col-span-2 break-words text-muted-foreground"
-    >
-      {fact.text}
-    </dd>
+    <>
+      <dt className="sr-only">확인</dt>
+      <dd
+        data-testid="purchase-approval-fact"
+        data-kind={fact.kind}
+        className="col-span-2 break-words text-muted-foreground"
+      >
+        {fact.text}
+      </dd>
+    </>
   ) : (
     <>
       <dt className="text-muted-foreground">{name}</dt>
