@@ -1,5 +1,6 @@
 "use client";
 
+import { WorkConditions } from "./work-conditions";
 import { MessageCircle } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { AgentAvatar } from "@/components/agent/agent-avatar";
@@ -191,6 +192,7 @@ export function SingleTaskCardView({
           {notice.text}
         </p>
       ) : null}
+      <WorkConditions conditions={card.conditions} />
       {line ? (
         <p
           data-testid="task-card-progress"

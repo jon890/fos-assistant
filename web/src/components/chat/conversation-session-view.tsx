@@ -1,6 +1,7 @@
 "use client";
 
 import { useReplyTarget } from "./use-reply-target";
+import { queueableReply } from "@/lib/reply";
 import { Composer } from "./composer";
 import { ConversationHeader } from "./conversation-header";
 import { StartScreenHeader, StarterPrompts } from "./start-screen";
@@ -100,7 +101,7 @@ export function ConversationSessionView({
     busy: pendingBusy,
     readOnly,
     running: sending,
-    onCancel: (pendingId) => void cancelPendingMessage(pendingId),
+    onCancel: (pendingId) => void cancelPendingMessage(pendingId, setReplyTo),
     onRelease: () => void releasePendingMessages(),
     onSteerNow: (pendingId) => void steerPendingNow(pendingId),
   });
@@ -129,6 +130,7 @@ export function ConversationSessionView({
     onRetryDelivery: readOnly ? undefined : (id) => void retryDeliveryTurn(id),
     deliveryRetrying: deliveryRetrying || sending,
     approvalRetry: readOnly ? null : approvalRetry,
+    setReplyTo,
   });
   // 「할 일」 화면의 「대화에서 보기」 는 메시지와 카드를 처음 읽은 뒤 그 답과 카드로 간다.
   useChatPlaceEntry({ ready: !messagesLoading && todo.tasksReady, paging });
@@ -298,11 +300,9 @@ export function ConversationSessionView({
           ) : null}
 
           {readOnly ? (
-            <>
-              <Notice className="mx-auto mb-2 w-full max-w-3xl">
-                이 대화에 메시지를 보낼 수 없어요.
-              </Notice>
-            </>
+            <Notice className="mx-auto mb-2 w-full max-w-3xl">
+              이 대화에 메시지를 보낼 수 없어요.
+            </Notice>
           ) : (
             <>
               <Composer
@@ -334,7 +334,7 @@ export function ConversationSessionView({
                 ensureConversation={ensureConversation}
                 running={sending}
                 // 첫 송신 전에 빈 대화 식별자를 확보한다. 답이 도는 동안에는 대기 메시지를 받는다.
-                canQueue={conversationId !== null && replyTo === null}
+                canQueue={conversationId !== null && queueableReply(replyTo)}
                 canStop={executionId !== null && !stopRequested}
                 onStop={() => {
                   void stop();

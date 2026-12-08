@@ -11,6 +11,7 @@ import {
 } from "@/lib/work-card";
 import type { SubtaskSteps } from "@/lib/work-report";
 import type { AskAnswerOutcome } from "./delegated-ask-card";
+import { PlanCardView, type PlanCardActions } from "./plan-card";
 import { SingleTaskCardView } from "./single-task-card";
 import type { TaskStopOutcome } from "./task-card-menu";
 import { WorkCardView } from "./work-card";
@@ -18,7 +19,7 @@ import { WorkCardView } from "./work-card";
 export { useMinuteClock } from "./use-minute-clock";
 
 /** 카드 안의 넘기기와 승인, 단추가 부르는 일이다. 대화 안의 카드가 쓴다. */
-export type TaskCardActions = {
+export type TaskCardActions = PlanCardActions & {
   /** 그 번호의 열린 넘기기다. 카드는 카드의 번호, 큰 작업 카드의 줄은 그 줄의 번호로 부른다 */
   handoffsOf: (handoffIds: readonly string[]) => Handoff[];
   /** 그 번호의 넘기기가 띄운 로그인과 연결 카드다. 맡긴 답 아래 따로 두지 않고 카드 안에 그린다(chat-service-connection spec DECISION100) */
@@ -84,6 +85,15 @@ export type TaskCardProps = {
  * (multi-task-card spec DECISION12). 한 부품 안에서 가르면 줄이 늘어 모양이 바뀔 때 hook 순서가 바뀌어 부품을 나눈다.
  */
 export function TaskCardView(props: TaskCardProps) {
+  // 시작하지 않은 계획은 계획 카드다. 시작하면 같은 열쇠의 큰 작업 카드로 바뀐다(plan-preview spec DECISION5).
+  if (props.card.state === "PLAN" && props.card.plan !== null)
+    return (
+      <PlanCardView
+        card={props.card}
+        plan={props.card.plan}
+        actions={props.actions}
+      />
+    );
   return isMultiWork(props.card) ? (
     <WorkCardView {...props} />
   ) : (

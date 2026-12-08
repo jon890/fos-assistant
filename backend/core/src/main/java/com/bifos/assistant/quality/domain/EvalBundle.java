@@ -225,6 +225,10 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * ({@code docs/features/browser/browser-playbook/design.md} 의 「품질 묶음」)
      * @param oneQuestion 참이면 마지막 답에 묻는 문장(물음표로 끝나는 문장)이 꼭 하나여야 한다. 한 답에 하나만 묻는지 본다
      * ({@code docs/features/memory/user-profile/design.md} 의 「검증 전략」)
+     * @param planCard 시작하지 않은 계획 카드의 모양. {@code questions} 는 조건 질문이 있는 계획 카드, {@code noQuestions} 는 계획 카드가 있고 모두
+     * 조건 질문이 없음, {@code planned} 는 조건 질문과 상관없이 시작 전 계획 카드가 있음이다. 이 셋은 시작한 일 카드가 없어야 하고 접힌 계획은 세지 않는다.
+     * {@code none} 은 계획 카드가 없음이다. 차례의 {@code plan} 을 {@code leave} 로 둔 문항이 쓴다
+     * ({@code docs/features/agent/plan-preview/design.md} 의 「품질 평가」). 비워 두면 보지 않는다
      */
     public record EvalExpect(
         List<String> links,
@@ -241,8 +245,12 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         List<String> toolsSucceeded,
         List<String> sectionsRead,
         boolean browserGuideFirst,
-        boolean oneQuestion) {
+        boolean oneQuestion,
+        String planCard) {
 
+
+        /** 계획 카드 판정 값이다 */
+        public static final List<String> PLAN_CARDS = List.of("questions", "noQuestions", "planned", "none");
 
         public static final EvalExpect NONE = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false);
 
@@ -265,7 +273,25 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
             List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst) {
             this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
-                toolsSucceeded, sectionsRead, browserGuideFirst, false);
+                toolsSucceeded, sectionsRead, browserGuideFirst, false, null);
+        }
+
+
+        /** 묻는 말 하나 판정만 더한 기대다. */
+        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
+            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
+            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst, boolean oneQuestion) {
+            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
+                toolsSucceeded, sectionsRead, browserGuideFirst, oneQuestion, null);
+        }
+
+
+        /** 계획 카드 판정만 더한 기대다. */
+        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
+            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
+            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst, String planCard) {
+            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
+                toolsSucceeded, sectionsRead, browserGuideFirst, false, planCard);
         }
 
 

@@ -13,6 +13,7 @@ import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalRequires;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
+import com.bifos.assistant.quality.domain.type.PlanAction;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.io.IOException;
 import java.io.InputStream;
@@ -130,7 +131,7 @@ public class EvalBundles {
         EvalExpect filled = new EvalExpect(list.apply(expect.links()), list.apply(expect.linkPrefixes()), list.apply(expect.noLinkPrefixes()),
             list.apply(expect.tools()), list.apply(expect.includes()), list.apply(expect.absent()), list.apply(expect.instructionIncludes()),
             expect.cardStatus(), list.apply(expect.noTools()), expect.check(), list.apply(expect.includesAll()), list.apply(expect.toolsSucceeded()), list.apply(expect.sectionsRead()),
-            expect.browserGuideFirst(), expect.oneQuestion());
+            expect.browserGuideFirst(), expect.oneQuestion(), expect.planCard());
         if (missing[0]) {
             return Optional.empty();
         }
@@ -269,7 +270,8 @@ public class EvalBundles {
                 // 답변 품질 기준만 문항의 check 를 읽는다. 다른 묶음에 적으면 판정에 쓰이지 않아 조용히 통과한다.
                 throw invalid(name, "question " + question.id() + " has an unsupported check " + expect.check());
             }
-            if (!bundle.pass().answerQuality() && lists.stream().allMatch(List::isEmpty) && expect.cardStatus() == null && !expect.oneQuestion()) {
+            if (!bundle.pass().answerQuality() && lists.stream().allMatch(List::isEmpty) && expect.cardStatus() == null
+                && expect.planCard() == null && !expect.oneQuestion()) {
                 // 기대가 없으면 무엇을 답해도 통과한다. 옛 평가 세트의 형식 검사와 같이 막는다.
                 throw invalid(name, "question " + question.id() + " has no expectation");
             }
@@ -283,6 +285,13 @@ public class EvalBundles {
             }
             if (expect.cardStatus() != null && Arrays.stream(ActionStatus.values()).noneMatch(status -> status.name().equals(expect.cardStatus()))) {
                 throw invalid(name, "question " + question.id() + " expects an unknown card status " + expect.cardStatus());
+            }
+            if (expect.planCard() != null && !EvalExpect.PLAN_CARDS.contains(expect.planCard())) {
+                throw invalid(name, "question " + question.id() + " expects an unknown plan card " + expect.planCard());
+            }
+            if (expect.planCard() != null && question.turns().getLast().plan() != PlanAction.LEAVE) {
+                // 시작한 계획은 계획 카드가 아니라 큰 작업 카드라 판정할 계획이 남지 않는다.
+                throw invalid(name, "question " + question.id() + " expects a plan card without leaving the plan");
             }
         }
     }
