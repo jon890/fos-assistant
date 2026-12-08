@@ -299,6 +299,11 @@ const LABELS: Record<string, Label> = {
     running: "브라우저 차례를 기다리고 있어요",
     done: "브라우저 차례를 기다렸어요",
   },
+  // 로그인 화면을 만난 비서가 서버에 알린다. 서버가 화면을 다시 보고 로그인 카드를 띄운다(in-chat-login 「PR9 비서의 로그인 알림」).
+  browser_login_needed: {
+    running: "로그인이 필요한지 확인하고 있어요",
+    done: "로그인이 필요하다고 알렸어요",
+  },
   browser_page_click: {
     running: "내 브라우저의 화면에서 누르고 있어요",
     done: "내 브라우저의 화면에서 눌렀어요",
@@ -376,6 +381,7 @@ const BROWSER_TOOLS: readonly string[] = [
   "browser_page_click",
   "service_connect",
   "browser_turn_wait",
+  "browser_login_needed",
 ];
 
 /** 줄에 바로 보여도 되는 `detail` 인가. 검색어와 사진 질문, 브라우저 도구의 사이트 이름만 사람 말이다. */
