@@ -223,7 +223,7 @@ class UserBrowserRevivalTest {
         assertThat(bumped).as("첫 끄기가 버전 충돌을 만났다").isTrue();
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
-        // 실패한 시도를 세지 않았으면 1분 뒤 되살리기는 아직 상한(10분 안 2번) 안이다
+        // 실패한 시도를 세지 않았으면 2분 뒤 되살리기는 1분 간격과 상한(10분 안 2번)에 걸리지 않는다
         now.set(now.get().plus(Duration.ofMinutes(2)));
         refusing.add("c2");
         assertThat(revival.ensureReachable(USER).restarted()).isTrue();
