@@ -7,6 +7,7 @@ import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
+import com.bifos.assistant.testsupport.AdminHttpResponseContract;
 import com.bifos.assistant.memory.application.MemoryTextMigration;
 import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.domain.MemoryCollection;
@@ -549,7 +550,7 @@ class TaskKnowledgeAdminApiTest {
         var publisher = request == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(request));
         var http = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
             .header("Authorization", "Bearer " + token).header("Content-Type", "application/json").method(method, publisher).build();
-        return client.send(http, HttpResponse.BodyHandlers.ofString());
+        return AdminHttpResponseContract.check(client.send(http, HttpResponse.BodyHandlers.ofString()));
     }
 
 

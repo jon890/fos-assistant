@@ -2,6 +2,7 @@ package com.bifos.assistant.people;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.testsupport.AdminHttpResponseContract;
 import com.bifos.assistant.people.application.PersonAccessService;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
@@ -146,7 +147,7 @@ class PersonPurgeScheduleTest {
             .header("Authorization", "Bearer " + token)
             .method(method, HttpRequest.BodyPublishers.noBody())
             .build();
-        return client.send(request, HttpResponse.BodyHandlers.ofString());
+        return AdminHttpResponseContract.check(client.send(request, HttpResponse.BodyHandlers.ofString()));
     }
 
 

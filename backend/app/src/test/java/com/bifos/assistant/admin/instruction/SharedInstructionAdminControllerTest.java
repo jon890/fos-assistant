@@ -1,5 +1,6 @@
 package com.bifos.assistant.admin.instruction;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -54,7 +55,9 @@ class SharedInstructionAdminControllerTest {
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
+        mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(matchesContract("admin"))
+            .build();
         groupId = NEXT_GROUP.incrementAndGet();
         admin = user(UserRole.ADMIN, "관리자");
         member = user(UserRole.MEMBER, "아이");

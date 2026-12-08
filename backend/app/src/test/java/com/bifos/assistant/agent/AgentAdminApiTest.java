@@ -9,6 +9,7 @@ import java.util.Map;
 import com.bifos.assistant.agent.application.AgentRuntimeSetting;
 import com.bifos.assistant.quality.application.EvaluationUserService;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -51,6 +52,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -90,6 +92,7 @@ class AgentAdminApiTest {
             mock(EvaluationUserService.class)),
         new CurrentUserProvider()))
         .setControllerAdvice(new GlobalExceptionHandler())
+        .alwaysExpect(matchesContract("admin"))
         .build();
 
     private Agent agent;
@@ -107,7 +110,14 @@ class AgentAdminApiTest {
             AgentVisibility.PRIVATE,
             ADMIN.id());
         when(agents.findByCodeForUpdate("career")).thenAnswer(call -> Optional.of(agent));
-        when(agents.save(any(Agent.class))).thenAnswer(call -> call.getArgument(0));
+        ReflectionTestUtils.setField(agent, "id", 11L);
+        when(agents.save(any(Agent.class))).thenAnswer(call -> {
+            Agent saved = call.getArgument(0);
+            if (saved.id() == null) {
+                ReflectionTestUtils.setField(saved, "id", 12L);
+            }
+            return saved;
+        });
     }
 
 
