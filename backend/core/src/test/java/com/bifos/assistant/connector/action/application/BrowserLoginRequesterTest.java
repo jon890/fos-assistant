@@ -33,6 +33,7 @@ import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
@@ -389,6 +390,45 @@ class BrowserLoginRequesterTest {
 
         assertThat(saved.get().toolName()).isEqualTo(ControlPlaneActions.BROWSER_LOGIN);
         verify(actions, never()).touchHandoff(anyLong(), any());
+    }
+
+
+    @Test
+    @DisplayName("알림 도구가 판단 전에 보는 같은 실행과 탭의 줄은 열렸으면 login_requested, 닫혔으면 closed, 없으면 빈 값이고 requestLogin 과 같은 키로 찾는다")
+    void existingRowByRequestKey() {
+        ConnectorAction open = openCard(CONVERSATION, "TAB1");
+        ConnectorAction closed = mock(ConnectorAction.class);
+        ActionHandoff shut = ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.parse("2026-12-02T00:00:00Z"));
+        shut.close(Instant.parse("2026-12-02T00:01:00Z"), HandoffOutcome.DONE);
+        when(closed.handoff()).thenReturn(shut);
+        java.util.Map<String, ConnectorAction> rows = new java.util.HashMap<>();
+        when(actions.findByDedupeKey(anyString())).thenAnswer(call -> Optional.ofNullable(rows.get(call.<String>getArgument(0))));
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("linkedin.com"));
+        requester.requestLogin(OWNER, ORIGIN, "TAB1");
+        org.mockito.ArgumentCaptor<String> key = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(actions).findByDedupeKey(key.capture());
+        rows.put(key.getValue(), open);
+
+        assertThat(requester.existing(OWNER, ORIGIN, "TAB1")).contains(BrowserLoginRequests.REQUESTED);
+        assertThat(requester.existing(OWNER, ORIGIN + 1, "TAB1")).isEmpty();
+        rows.put(key.getValue(), closed);
+        assertThat(requester.existing(OWNER, ORIGIN, "TAB1")).contains(BrowserLoginRequests.CLOSED);
+    }
+
+
+    @Test
+    @DisplayName("열린 로그인 넘기기의 멈춘 탭만 기다리는 탭이고, 다른 탭과 조회 실패는 기다리지 않는 탭이다")
+    void waitingOnlyForOpenLoginTab() {
+        ConnectorAction card = openCard(CONVERSATION, "TAB1");
+        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN))
+            .thenReturn(List.of(card));
+
+        assertThat(requester.waiting(OWNER.id(), "TAB1")).isTrue();
+        assertThat(requester.waiting(OWNER.id(), "TAB2")).isFalse();
+
+        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN))
+            .thenThrow(new IllegalStateException("db"));
+        assertThat(requester.waiting(OWNER.id(), "TAB1")).isFalse();
     }
 
 

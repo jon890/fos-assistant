@@ -96,8 +96,39 @@ class BrowserLoginRequester implements BrowserLoginRequests {
             // 다시 로그인하려던 새 탭에 로그인 칸이 없어 탭만 새로 고쳤다. 브라우저 도구는 그 탭을 다시 읽는다
             return ServiceConnectRequests.NOT_LOGIN_PAGE.equals(status) ? REFRESHED : status;
         }
-        String target = ControlPlaneActions.BROWSER_LOGIN + ":" + user.id() + ":" + originExecutionId + ":" + tabId;
-        return request(user, origin, tabId, Sha256.hex("fos-control-plane:" + target), ControlPlaneActions.BROWSER_LOGIN, null).status();
+        return request(user, origin, tabId, loginKey(user.id(), originExecutionId, tabId), ControlPlaneActions.BROWSER_LOGIN, null).status();
+    }
+
+
+    @Override
+    public Optional<String> existing(CurrentUser user, Long originExecutionId, String tabId) {
+        try {
+            return actions.findByDedupeKey(loginKey(user.id(), originExecutionId, tabId)).map(action -> {
+                ActionHandoff handoff = action.handoff();
+                return handoff != null && handoff.closedAt() == null ? REQUESTED : CLOSED;
+            });
+        } catch (RuntimeException ex) {
+            log.warn("browser login row lookup failed kind={}", ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+
+    @Override
+    public boolean waiting(Long userId, String tabId) {
+        try {
+            return actions.findOpenHandoffsOfTool(userId, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN).stream()
+                .anyMatch(action -> action.handoff().need() == HandoffNeed.LOGIN && tabId.equals(action.handoff().tab()));
+        } catch (RuntimeException ex) {
+            log.warn("open browser login lookup failed kind={}", ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+
+    /** 에이전트 도구가 낸 로그인 넘기기 줄의 {@code dedupe_key} 다. 동작, 사용자, origin 실행, 탭의 SHA-256 이다. */
+    private static String loginKey(Long userId, Long originExecutionId, String tabId) {
+        return Sha256.hex("fos-control-plane:" + ControlPlaneActions.BROWSER_LOGIN + ":" + userId + ":" + originExecutionId + ":" + tabId);
     }
 
 

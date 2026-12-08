@@ -1,25 +1,173 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
+import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 에이전트 브라우저 도구가 이번 호출의 탭에서 로그인 화면을 만났는지 정한다(docs/features/browser/in-chat-login/design.md 의 「PR1 에이전트 도구의
- * 로그인 신호」, 설계 DECISION18). 판정 식만 돌리므로 칸의 값과 화면 글을 읽지 않는다.
+ * 에이전트 브라우저 도구가 쓰는 탭이 로그인 화면인지 정한다(docs/features/browser/in-chat-login/design.md 의 「PR9 비서의 로그인 알림」, 「PR9 비서
+ * 도구 거절」, 설계 DECISION43, DECISION44).
+ *
+ * <p>{@link #screen} 은 그 탭의 화면 요약을 모델 판단({@link LoginJudge})에 한 번 보인다. 같은 화면(사용자, 탭, 요약 지문)의 판단은 {@link #JUDGED_FOR}
+ * 동안 기억하고, 한 루트 실행과 그 자식에서 판단은 {@link #MAX_JUDGES_PER_RUN} 번까지다. 판단 실패는 기억하지 않아 다음 호출이 다시 판단한다. 같은
+ * 화면의 판단이 돌고 있으면 그 결과를 기다린다. 기억과 호출 수는 JVM 메모리에 두고, 부를 때 오래된 항목을 지운다. 화면 요약에는 입력 칸의 값이
+ * 없고, 판단은 값을 넣지 않고 카드를 낼지와 조작을 막을지만 정한다(스펙 DECISION65 의 2026-12-04 개정).
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class LoginPages {
 
+    /** 같은 화면의 판단을 기억하는 시간이다. */
+    static final Duration JUDGED_FOR = Duration.ofMinutes(10);
+    /** 한 루트 실행에서 부르는 판단의 상한이다. 한 실행의 모델 호출 비용을 묶는다. */
+    static final int MAX_JUDGES_PER_RUN = 30;
+    /** 루트 실행의 호출 수를 마지막 호출 뒤 남기는 시간이다. */
+    static final Duration RUN_KEPT_FOR = Duration.ofHours(1);
+    /** 같은 화면을 판단하는 다른 호출을 기다리는 상한이다. 판단 실행의 상한(20초)보다 조금 길다. */
+    private static final Duration WAIT = Duration.ofSeconds(25);
+
     private final BrowserLoginDriver driver;
+    private final LoginElements elements;
+    private final LoginJudge judge;
+    private final Clock clock;
+    /** 같은 화면의 판단 결과다. 실패는 넣지 않는다. */
+    private final Map<String, Remembered> judged = new ConcurrentHashMap<>();
+    /** 지금 돌고 있는 같은 화면의 판단이다. */
+    private final Map<String, CompletableFuture<ScreenVerdict>> running = new ConcurrentHashMap<>();
+    /** 루트 실행마다 부른 판단 수다. */
+    private final Map<Long, RunCalls> calls = new ConcurrentHashMap<>();
+
+
+    private record Remembered(ScreenVerdict verdict, Instant at) {
+    }
+
+    private record RunCalls(int count, Instant lastAt) {
+    }
+
+
+    /**
+     * 비서가 쓰는 탭이 로그인 화면인지 본다. 판단 실행이 Hermes 를 기다리므로 트랜잭션 밖에서 부른다.
+     *
+     * @param originExecutionId 도구를 부른 실행. 판단 실행을 이 실행 아래에 둔다
+     * @param rootExecutionId 그 실행의 루트 실행. 판단 상한을 센다. 없으면 {@code originExecutionId} 로 센다
+     * @throws ApiException 사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     */
+    public LoginScreenCheck screen(Long userId, Long originExecutionId, Long rootExecutionId, String tab) {
+        Optional<LoginScreenDigest> read;
+        try {
+            read = elements.digest(userId, tab);
+        } catch (ApiException ex) {
+            if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
+                throw ex;
+            }
+            return LoginScreenCheck.UNREADABLE;
+        } catch (RuntimeException ex) {
+            log.debug("login screen read failed kind={}", ex.getClass().getSimpleName());
+            return LoginScreenCheck.UNREADABLE;
+        }
+        if (read.isEmpty()) {
+            return LoginScreenCheck.UNREADABLE;
+        }
+        LoginScreenDigest digest = read.get();
+        String site = LoginSites.site(digest.host()).orElse(digest.host());
+        ScreenVerdict verdict = verdict(userId, originExecutionId, Objects.requireNonNullElse(rootExecutionId, originExecutionId), tab, digest, site);
+        return new LoginScreenCheck(verdict, digest.url(), digest.https(), site);
+    }
+
+
+    private ScreenVerdict verdict(Long userId, Long originExecutionId, Long rootExecutionId, String tab, LoginScreenDigest digest, String site) {
+        Instant now = clock.instant();
+        prune(now);
+        String key = userId + "\n" + tab + "\n" + digest.fingerprint();
+        Remembered known = judged.get(key);
+        if (known != null) {
+            return known.verdict();
+        }
+        CompletableFuture<ScreenVerdict> mine = new CompletableFuture<>();
+        CompletableFuture<ScreenVerdict> other = running.putIfAbsent(key, mine);
+        if (other != null) {
+            return await(other);
+        }
+        ScreenVerdict verdict = ScreenVerdict.FAILED;
+        try {
+            if (!take(rootExecutionId, now)) {
+                verdict = ScreenVerdict.LIMIT;
+            } else {
+                Optional<LoginJudgment> judgment = judge.judge(
+                    new LoginJudgeAsk(userId, originExecutionId, true, JudgeQuestion.FIRST, site, null, null, false, null, List.of()), digest);
+                if (judgment.isPresent()) {
+                    verdict = judgment.get().login() ? ScreenVerdict.LOGIN : ScreenVerdict.NOT_LOGIN;
+                    judged.put(key, new Remembered(verdict, clock.instant()));
+                }
+            }
+        } catch (RuntimeException ex) {
+            log.warn("login screen judge failed kind={}", ex.getClass().getSimpleName());
+            verdict = ScreenVerdict.FAILED;
+        } finally {
+            mine.complete(verdict);
+            running.remove(key, mine);
+        }
+        return verdict;
+    }
+
+
+    /** 그 루트 실행의 판단 하나를 센다. 상한에 닿았으면 세지 않고 거짓이다. */
+    private boolean take(Long rootExecutionId, Instant now) {
+        boolean[] taken = {false};
+        calls.compute(rootExecutionId, (id, before) -> {
+            int count = before == null ? 0 : before.count();
+            if (count >= MAX_JUDGES_PER_RUN) {
+                return new RunCalls(count, now);
+            }
+            taken[0] = true;
+            return new RunCalls(count + 1, now);
+        });
+        return taken[0];
+    }
+
+
+    private static ScreenVerdict await(CompletableFuture<ScreenVerdict> other) {
+        try {
+            return other.get(WAIT.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return ScreenVerdict.FAILED;
+        } catch (ExecutionException | TimeoutException ex) {
+            return ScreenVerdict.FAILED;
+        }
+    }
+
+
+    private void prune(Instant now) {
+        judged.values().removeIf(remembered -> !remembered.at().plus(JUDGED_FOR).isAfter(now));
+        calls.values().removeIf(run -> !run.lastAt().plus(RUN_KEPT_FOR).isAfter(now));
+    }
 
 
     /** 그 탭이 로그인 카드를 낼 화면인가. 읽지 못하면 거짓이다. 던지지 않는다. */
