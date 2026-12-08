@@ -53,7 +53,7 @@
 
 ### 1. 다시 붙이기 클래스와 세 경로 연결
 
-### 2. 테스트 `backend/core/src/test/java/com/bifos/assistant/mcp/McpHeldMemoryEditTest.java`
+### 2. 테스트 `backend/app/src/test/java/com/bifos/assistant/mcp/McpHeldMemoryEditTest.java`
 
 - `memory_remember` 로 가림이 있는 기억을 고치면 DB 본문 끝에 칸 구절이 있고, 가림이 새 revision 으로 다시 적히며, 실행용 읽기에는 비서가 쓴 새 본문만 보인다. 결과 글에 안내 줄이 있다
 - `knowledge_write` 같은 key 고침과 `memory_forget` 일부 지우기도 같다
@@ -64,17 +64,23 @@
 ## 검증
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :core:test --tests 'com.bifos.assistant.mcp.McpHeldMemoryEditTest' --tests 'com.bifos.assistant.mcp.*' --tests 'com.bifos.assistant.memory.*'
+cd backend && orch slot heavy -- ./gradlew :app:test --tests 'com.bifos.assistant.mcp.McpHeldMemoryEditTest' --tests 'com.bifos.assistant.mcp.*' --tests 'com.bifos.assistant.memory.*'
 ```
 
 ## 변경 파일
 
 | 파일 | 변경 |
 |---|---|
-| `backend/core/src/main/java/com/bifos/assistant/memory/profilehold/application/MemoryHeldRevisions.java` | 신규 |
-| `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpMemoryRemember.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/memory/profilehold/application/MemoryHeldRevisions.java` | 신규 (잠근 뒤 가림을 읽어 구절을 다시 붙이고 가림을 다시 적는다) |
+| `backend/core/src/main/java/com/bifos/assistant/memory/profilehold/domain/MemoryHeldEditRefused.java` | 신규 (낡은 가림, `unsplit`, 길이 넘침의 거절) |
+| `backend/core/src/main/java/com/bifos/assistant/memory/application/MemoryCaptureService.java` | 수정 (`memory_remember` 의 번호 고침이 다시 붙이기를 부른다) |
+| `backend/core/src/main/java/com/bifos/assistant/memory/application/KnowledgeDocuments.java` | 수정 (`knowledge_write` 의 고침이 다시 붙이기를 부른다) |
+| `backend/core/src/main/java/com/bifos/assistant/memory/application/MemoryForgetting.java` | 수정 (일부 지우기가 다시 붙이기를 부른다) |
+| `backend/core/src/main/java/com/bifos/assistant/memory/application/dto/MemoryRememberOutcome.java` | 수정 (다시 붙인 결과 값) |
+| `backend/core/src/main/java/com/bifos/assistant/memory/application/dto/KnowledgeResult.java` | 수정 (다시 붙인 결과 값) |
+| `backend/core/src/main/java/com/bifos/assistant/memory/application/dto/MemoryForgetOutcome.java` | 수정 (다시 붙인 결과 값) |
+| `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpMemoryRemember.java` | 수정 (안내 줄과 거절 글) |
 | `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpKnowledgeTools.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/memory/application/KnowledgeDocuments.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/memory/application/MemoryForgetting.java` | 수정 |
-| `backend/core/src/test/java/com/bifos/assistant/mcp/McpHeldMemoryEditTest.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpMemoryForgetTool.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/mcp/McpHeldMemoryEditTest.java` | 신규 |
 | `docs/features/memory/user-profile/tasks/pr2-move-from-memory/index.json` | 수정 (current_phase) |

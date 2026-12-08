@@ -32,6 +32,8 @@ public record KnowledgeResult(Outcome outcome, Long memoryId, List<Long> replace
         CREATED,
         /** 문서 본문을 바로 고쳤다. */
         UPDATED,
+        /** 가림이 있는 문서를 고치고 가린 칸 구절을 다시 붙였다(docs/features/memory/user-profile/design.md 의 「가린 글로 읽기(PR2)」). */
+        UPDATED_HELD,
         /** 문서를 바로 보관했다. */
         ARCHIVED,
         /** 같은 내용이 이미 있다. */
