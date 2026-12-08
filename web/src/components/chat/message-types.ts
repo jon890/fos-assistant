@@ -1,5 +1,5 @@
 import type { components } from "@/lib/contracts/generated/control-plane";
-import type { ContractFieldsCovered } from "@/lib/contract-fields";
+import type { ContractFieldsCovered, SameValues } from "@/lib/contract-fields";
 import type { AgentLabel, DelegationLine } from "@/lib/delegation";
 import type { MentionDelegation } from "@/lib/mention";
 import type { AutoVaultState } from "@/lib/artifact-vault-api";
@@ -102,9 +102,10 @@ export type Turn = {
 
 type Schemas = components["schemas"];
 
-/** 위 화면 타입이 계약의 메시지 한 줄과 그 안의 값의 칸을 모두 받는지 타입 검사가 본다 */
+/** 위 화면 타입이 계약의 메시지 한 줄과 그 안의 값의 칸을 모두 받는지, 결과 전달 상태가 계약 값과 같은지 타입 검사가 본다 */
 export const MESSAGE_CONTRACT_FIELDS: [
   ContractFieldsCovered<Schemas["MessageView"], Turn>,
   ContractFieldsCovered<Schemas["ArtifactView"], MessageArtifact>,
   ContractFieldsCovered<Schemas["DeliveryView"], MessageDelivery>,
-] = [{}, {}, {}];
+  SameValues<Schemas["DeliveryStatus"], MessageDelivery["status"]>,
+] = [{}, {}, {}, true];
