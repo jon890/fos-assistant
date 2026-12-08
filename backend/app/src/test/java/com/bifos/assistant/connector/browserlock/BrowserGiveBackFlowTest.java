@@ -192,15 +192,15 @@ class BrowserGiveBackFlowTest {
 
 
     @Test
-    @DisplayName("가져간 일의 사람이 쓰는 중 카드는 트리마다 하나이고 그 일의 탭을 담으며, 이 대화에서 가져왔으면 알림을 보내지 않는다")
+    @DisplayName("가져간 일의 사람이 쓰는 중 카드는 트리마다 하나이고 이 대화에서 가져왔으면 알림을 보내지 않는다")
     void takenCardOncePerTreeWithoutNoticeHere() {
         handovers.takeOver(owner.id(), conversation.publicId().toString());
 
-        takenNotices.record(origin, "TAB9");
-        takenNotices.record(origin, "TAB9");
+        takenNotices.record(origin);
+        takenNotices.record(origin);
 
-        assertThat(jdbc.queryForList("SELECT handoff_tab FROM connector_action WHERE origin_execution_id = ? AND handoff_need = 'HUMAN_BROWSER'"
-            + " AND handoff_closed_at IS NULL", String.class, origin.id())).containsExactly("TAB9");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE origin_execution_id = ? AND handoff_need = 'HUMAN_BROWSER'"
+            + " AND handoff_closed_at IS NULL", Integer.class, origin.id())).isEqualTo(1);
         assertThat(notices()).isZero();
     }
 
@@ -210,7 +210,7 @@ class BrowserGiveBackFlowTest {
     void takenCardNotifiesWhenTakenElsewhere() {
         handovers.takeOver(owner.id(), null);
 
-        takenNotices.record(origin, null);
+        takenNotices.record(origin);
 
         assertThat(notices()).isEqualTo(1);
     }

@@ -1,8 +1,5 @@
 package com.bifos.assistant.browser.application;
 
-import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
-import com.bifos.assistant.browser.lock.application.BrowserTurns;
-import com.bifos.assistant.browser.lock.application.BrowserWorkTabs;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.runcard.application.BrowserRunTabs;
 import com.bifos.assistant.browser.runcard.application.FakeRunCards;
@@ -360,7 +357,7 @@ class BrowserGatewayTest {
                     throw new IllegalStateException("db");
                 }
                 return keptTabs.contains(tab);
-            }, userId -> Optional.ofNullable(runRoots.get(userId)), runTabs, loginHold, startupCookies, new BrowserWorkTabs(mock(BrowserTurns.class), mock(BrowserQueuedApprovals.class)));
+            }, userId -> Optional.ofNullable(runRoots.get(userId)), runTabs, loginHold, startupCookies);
     }
 
 

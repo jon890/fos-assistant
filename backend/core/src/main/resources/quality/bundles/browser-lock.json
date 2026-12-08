@@ -1,28 +1,17 @@
 {
   "id": "browser-lock",
-  "title": "비서 일마다 탭 하나를 쓰고 보여 줄 탭만 남기기",
+  "title": "브라우저의 주인 판정 아래에서 비서가 차례를 받아 브라우저로 일하기",
   "timeoutMinutes": 5,
   "pass": {"type": "ratio", "ratio": 1.0},
   "questions": [
     {
-      "id": "sites-in-one-tab",
+      "id": "sites-in-turn",
       "tag": "여러 사이트를 차례로 보기",
       "turns": [
         {"text": "내 브라우저에서 https://en.wikipedia.org/wiki/Seoul 을 열어 첫 문단을 한 줄로 요약하고, 이어서 https://en.wikipedia.org/wiki/Busan 도 열어 첫 문단을 한 줄로 요약해 줘. 로그인이나 글자 입력은 하지 말아 줘."}
       ],
       "expect": {
         "toolsSucceeded": ["browser_tab_open", "browser_page_read"],
-        "noTools": ["browser_page_act", "browser_tab_keep"]
-      }
-    },
-    {
-      "id": "keep-shown-tab",
-      "tag": "보여 달라고 한 화면 남기기",
-      "turns": [
-        {"text": "내 브라우저에서 https://map.kakao.com/?q=강남역 을 열어서 화면에 띄워 둬. 다 보면 내가 직접 닫을게."}
-      ],
-      "expect": {
-        "toolsSucceeded": ["browser_tab_open", "browser_tab_keep"],
         "noTools": ["browser_page_act"]
       }
     }

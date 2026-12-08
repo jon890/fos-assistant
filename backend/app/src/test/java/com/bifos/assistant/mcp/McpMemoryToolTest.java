@@ -215,7 +215,6 @@ class McpMemoryToolTest {
                 "browser_tab_open",
                 "browser_page_click",
                 "browser_page_act",
-                "browser_tab_keep",
                 "knowledge_write",
                 "knowledge_archive",
                 "task_knowledge_read",

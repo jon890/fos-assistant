@@ -4,7 +4,6 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
-import com.bifos.assistant.mcp.browser.application.McpBrowserWorkTabs;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
@@ -54,8 +53,7 @@ public class McpBrowserTabCalls {
      * 먼저 살펴보기 트리에서도 쓰기 설정과 관계없이 받는 도구다. 목록, 읽기, 사진은 화면을 바꾸지 않고, 열기, 닫기, 쓰기가 아닌 누르기는 승인
      * 없이 한다(ADR-20261128 / agent-browser, ADR-20261201 / browser-write-approval). 살펴보기는 꺼진 브라우저를 켜지 않는다.
      */
-    static final String KEEP = McpBrowserWorkTabs.KEEP;
-    static final Set<String> NAMES = Set.of(TABS, READ, CLOSE, OPEN, ACT, SCREENSHOT, CLICK, TURN_WAIT, LOGIN_NEEDED, KEEP);
+    static final Set<String> NAMES = Set.of(TABS, READ, CLOSE, OPEN, ACT, SCREENSHOT, CLICK, TURN_WAIT, LOGIN_NEEDED);
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
     private static final int MAX_TAB_ID = 64;
     private final McpBrowserTabTools tools;
@@ -63,7 +61,6 @@ public class McpBrowserTabCalls {
     private final McpBrowserTurnWaitTool turnWait;
     private final McpBrowserLoginNeededTool loginNeeded;
     private final ToolPurposes purposes;
-    private final McpBrowserWorkTabs workTabs;
 
 
     Map<String, Object> tabs(McpCaller caller, JsonNode id, JsonNode arguments) {
@@ -108,11 +105,6 @@ public class McpBrowserTabCalls {
     Map<String, Object> read(McpCaller caller, JsonNode id, JsonNode arguments) {
         return withoutPurpose(caller, arguments).flatMap(McpBrowserTabCalls::tabId).map(tab -> response(id, tools.read(caller, tab)))
             .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
-    }
-
-
-    Map<String, Object> keep(McpCaller caller, JsonNode id, JsonNode arguments) {
-        return tabId(arguments).map(tab -> response(id, workTabs.keep(caller, tab))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
     }
 
 

@@ -224,12 +224,6 @@ test("로그인 알림 도구는 사람 말로 보이고 줄에 사이트 이름
   assert.equal(isReadableDetail("mcp__fos_assistant__browser_login_needed"), true);
 });
 
-test("탭 남기기 도구는 사람 말로 보이고 그 줄의 detail 을 사람 말로 읽어 그대로 보인다", () => {
-  assert.equal(toolLabel("mcp__fos_assistant__browser_tab_keep", true), "탭을 남기고 있어요");
-  assert.equal(toolLabel("browser_tab_keep", false), "탭을 남겼어요");
-  assert.equal(isReadableDetail("mcp__fos_assistant__browser_tab_keep"), true);
-});
-
 test("지식 문서 도구는 바로 남긴 것과 제안 모두에 맞는 말로 보인다", () => {
   assert.equal(toolLabel("mcp__fos_assistant__knowledge_write", true), "지식을 정리하고 있어요");
   assert.equal(toolLabel("mcp__fos_assistant__knowledge_write", false), "지식을 정리했어요");

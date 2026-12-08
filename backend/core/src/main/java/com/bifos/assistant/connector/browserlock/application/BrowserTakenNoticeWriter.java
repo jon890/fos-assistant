@@ -60,12 +60,12 @@ public class BrowserTakenNoticeWriter implements BrowserTakenNotices {
 
 
     @Override
-    public void record(AgentExecution caller, String tab) {
+    public void record(AgentExecution caller) {
         try {
             if (caller.conversationId() == null || checkGuard.isCheckTree(caller) || alreadyOpen(caller)) {
                 return;
             }
-            new TransactionTemplate(transactionManager).executeWithoutResult(status -> write(caller, tab));
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> write(caller));
         } catch (RuntimeException ex) {
             // 넘기기를 못 적어도 도구의 답이 비서를 멈춘다. 돌려주기가 이어 갈 카드만 없다
             log.warn("browser taken handoff failed executionId={} kind={}", caller.id(), ex.getClass().getSimpleName());
@@ -80,13 +80,13 @@ public class BrowserTakenNoticeWriter implements BrowserTakenNotices {
     }
 
 
-    private void write(AgentExecution caller, String tab) {
+    private void write(AgentExecution caller) {
         Instant now = clock.instant();
         String key = ControlPlaneActions.BROWSER_TAKEN + ":" + caller.id() + ":" + UUID.randomUUID();
         ConnectorAction action = ConnectorAction.decided(caller.userId(), ControlPlaneActions.CONNECTOR_ID, caller.agentId(), caller,
             ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_TAKEN), ControlPlaneActions.BROWSER_TAKEN, DECISION, true, key,
-            Sha256.hex(tab == null ? key : tab), now);
-        action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_BROWSER, tab, now));
+            Sha256.hex(key), now);
+        action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_BROWSER, null, now));
         actions.saveAndFlush(action);
         conversations.publicIdOf(action.conversationId())
             .filter(conversation -> holds.heldFrom(caller.userId()).filter(conversation.toString()::equals).isEmpty())

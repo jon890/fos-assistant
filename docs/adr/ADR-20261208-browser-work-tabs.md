@@ -4,7 +4,7 @@
 - Date: 2026-12-08
 - **decision-type**: `architecture`
 - **areas**: `operations`
-- **현재 규칙의 원본**: 설계 [`docs/features/browser/browser-lock/design.md`](../features/browser/browser-lock/design.md) 의 "비서 일의 탭", "탭을 닫는 때", 스펙 [`spec.md`](../features/browser/browser-lock/spec.md) 의 REQ3, REQ4(사용자 확인 2026-12-08). browser-lock PR1 에서 구현했다. 열어 둔 탭 카드는 PR2 다
+- **현재 규칙의 원본**: 설계 [`docs/features/browser/browser-lock/design.md`](../features/browser/browser-lock/design.md) 의 "비서 일의 탭", "탭을 닫는 때", 스펙 [`spec.md`](../features/browser/browser-lock/spec.md) 의 REQ3, REQ4(사용자 확인 2026-12-08). 아직 구현하지 않았다
 - [ADR-20261208 / browser-owner](ADR-20261208-browser-owner.md) 의 차례 줄과 맡아 둔 자리 위에 선다. 플러그인이 호출마다 자기 탭을 쓰고 닫는 지금 규칙은 그대로다
 
 ### 결정

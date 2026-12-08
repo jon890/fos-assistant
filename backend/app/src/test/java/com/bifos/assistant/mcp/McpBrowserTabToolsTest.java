@@ -64,10 +64,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import com.bifos.assistant.browser.lock.application.BrowserTurns;
-import com.bifos.assistant.browser.application.BrowserGateway;
-import com.bifos.assistant.browser.application.dto.GatewayTarget;
-import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -173,15 +169,6 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     JdbcTemplate jdbc;
-
-    @Autowired
-    BrowserTurns browserTurns;
-
-    @Autowired
-    BrowserGateway gateway;
-
-    @Autowired
-    BrowserHandovers handovers;
 
     @Autowired
     ControlPlaneApprovals approvals;
@@ -362,77 +349,6 @@ class McpBrowserTabToolsTest {
         assertThat(text(opened)).contains("\"status\":\"ok\"", "\"tab_id\"", "\"site\":\"accounts.google.com\"");
         assertThat(cdp.created).containsExactly("https://accounts.google.com/");
         assertThat(actions.findAll()).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("같은 일이 다른 주소를 열면 그 일의 탭에서 주소만 바꾸고, 그 탭을 남긴 뒤에 열면 새 탭이며, 사람 탭은 남기지 못한다")
-    void reusesWorkTabAndKeeps() throws Exception {
-        turnOn(dad);
-
-        JsonNode first = call("browser_tab_open", url("https://www.example.com/a"));
-        JsonNode second = call("browser_tab_open", url("https://www.example.com/b"));
-
-        assertThat(text(first)).as(text(first)).contains("\"reused\":false", "\"tab_id\":\"NEW1\"");
-        assertThat(text(second)).as(text(second)).contains("\"reused\":true", "\"tab_id\":\"NEW1\"");
-        assertThat(cdp.created).containsExactly("https://www.example.com/a");
-        assertThat(cdp.sent).contains("Page.navigate");
-
-        JsonNode human = call("browser_tab_keep", json.createObjectNode().put("tab_id", "TAB1"));
-        assertThat(isError(human)).as(text(human)).isTrue();
-        assertThat(text(human)).contains("not_work_tab");
-        JsonNode kept = call("browser_tab_keep", json.createObjectNode().put("tab_id", "NEW1"));
-        assertThat(isError(kept)).as(text(kept)).isFalse();
-
-        JsonNode third = call("browser_tab_open", url("https://www.example.com/c"));
-        assertThat(text(third)).contains("\"reused\":false", "\"tab_id\":\"NEW2\"");
-    }
-
-
-    @Test
-    @DisplayName("일이 끝나면 차례 줄이 그 일의 탭과 그 일 동안 플러그인이 연 탭을 닫고, 사람 탭과 남긴 탭은 그대로 둔다")
-    void endedWorkClosesItsTabs() throws Exception {
-        turnOn(dad);
-        JsonNode opened = call("browser_tab_open", url("https://www.example.com/a"));
-        assertThat(text(opened)).as(text(opened)).contains("\"tab_id\":\"NEW1\"");
-        JsonNode second = call("browser_tab_open", url("https://www.example.com/b"));
-        assertThat(isError(call("browser_tab_keep", json.createObjectNode().put("tab_id", "NEW1")))).isFalse();
-        call("browser_tab_open", url("https://www.example.com/c"));
-        Long browserId = jdbc.queryForObject("SELECT id FROM user_browser WHERE user_id = ?", Long.class, dad.id());
-        cdp.pages.add(new CdpTarget("PLUG1", "플러그인", "https://shop.example.com/"));
-        gateway.created(new GatewayTarget(dad.id(), browserId, URI.create("http://cdp.test/")), "PLUG1");
-
-        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", run.id());
-        browserTurns.refresh(dad.id());
-
-        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        while (!cdp.closed.containsAll(List.of("NEW2", "PLUG1")) && System.nanoTime() < deadline) {
-            Thread.onSpinWait();
-        }
-        assertThat(text(second)).contains("\"reused\":true");
-        assertThat(cdp.closed).contains("NEW2", "PLUG1").doesNotContain("NEW1", "TAB1", "TAB2");
-    }
-
-
-    @Test
-    @DisplayName("사람이 가져가 멈춘 답을 돌려준 뒤 같은 대화의 이어 가는 답이 맡아 둔 자리와 멈춘 일의 탭을 함께 받아 그 탭에서 주소를 바꾼다")
-    void resumingAnswerTakesStoppedTab() throws Exception {
-        turnOn(dad);
-        JsonNode first = call("browser_tab_open", url("https://www.example.com/a"));
-        assertThat(text(first)).as(text(first)).contains("\"tab_id\":\"NEW1\"");
-
-        handovers.takeOver(dad.id(), null);
-        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", run.id());
-        handovers.giveBack(dad.id(), null);
-        browserTurns.refresh(dad.id());
-        root = McpCallSigner.newRoot();
-        McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
-
-        JsonNode resumed = call("browser_tab_open", url("https://www.example.com/b"));
-
-        assertThat(text(resumed)).as(text(resumed)).contains("\"tab_id\":\"NEW1\"", "\"reused\":true");
-        assertThat(cdp.created).containsExactly("https://www.example.com/a");
-        assertThat(cdp.closed).doesNotContain("NEW1");
     }
 
 
