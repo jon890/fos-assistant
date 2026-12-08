@@ -7,6 +7,7 @@ import com.bifos.assistant.memory.application.dto.SimilarTopic;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,6 +50,7 @@ public class MemoryTopicSimilarity {
 
     private final MemoryRepository memories;
     private final MemoryRelevance relevance;
+    private final MemoryExecutionReads executionReads;
 
 
     /** 새 글의 주제와 요약(없으면 본문 앞 200자)을 이은 질의다. 질의 벡터도 이 글로 만든다. */
@@ -70,17 +72,19 @@ public class MemoryTopicSimilarity {
         if (access.isEmpty() || query.isBlank()) {
             return List.of();
         }
-        List<Memory> candidates = memories.findAll(
+        // 후보도 실행용 읽기를 지난다. 돌려보낼 때 보이는 제목에 가린 칸 조각이 나오지 않게 한다
+        List<Memory> candidates = executionReads.forExecution(memories.findAll(
             MemoryQueries.activePersonalTopics(user.id(), access.unrestricted() ? null : access.collections()), Sort.by("id"))
             .stream()
             .filter(Memory::readable)
-            .toList();
+            .toList(), access.personalOnly());
         if (candidates.isEmpty() || candidates.stream().anyMatch(memory -> memory.title().equals(title) && memory.content().equals(content))) {
             return List.of();
         }
         Map<Long, Memory> byId = candidates.stream().collect(Collectors.toMap(Memory::id, Function.identity()));
         List<RelevanceCandidate> scored = candidates.stream()
-            .map(memory -> new RelevanceCandidate(memory.id(), memory.title(), memory.content(), memory.scope(), memory.stored().ownerId()))
+            .map(memory -> new RelevanceCandidate(
+                memory.id(), memory.title(), memory.content(), memory.scope(), memory.stored().ownerId(), memory.heldView()))
             .toList();
         return relevance.score(query, queryVector, scored).ranked().stream()
             .map(RelevanceScore::memoryId)

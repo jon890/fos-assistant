@@ -26,6 +26,7 @@ token 을 사용자에게 묻거나 대화에 붙여 넣도록 요청하지 않�
 | 무엇 | 원본 | 고치는 방법 |
 | --- | --- | --- |
 | 후보자 맥락 문서 넷 | 그 사용자의 기억. 제목은 「커리어: 현재 경력」, 「커리어: 역할 선호」, 「커리어: 지원 상태」, 「커리어: 학습 관심사」 | `memory_remember` |
+| 지금의 직업과 회사 | 지시문의 `# 이 사람의 프로필` 구역. 「커리어: 현재 경력」 에 적지 않는다 | `user_profile_update`(사용자가 직접 말한 대화에서만) |
 | 프로필 원고 셋 | `<작업 폴더>/library/profiles/wanted.md`, `linkedin.md`, `github.md` | 파일 도구 |
 | GitHub 프로필 README | GitHub 프로필 저장소 | `career` 도구 `update_github_profile`(승인 카드) |
 | 원티드 이력서 | 원티드 사이트 | `career` 도구 `update_wanted_resume`(승인 카드) |

@@ -20,6 +20,8 @@ import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
+import com.bifos.assistant.memory.profilehold.application.MemoryHeldRevisions;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -68,6 +70,8 @@ public class KnowledgeDocuments {
     private final MemoryForgetting forgetting;
     private final MemoryArchiving archiving;
     private final MemoryMerges merges;
+    private final MemoryExecutionReads executionReads;
+    private final MemoryHeldRevisions heldRevisions;
     private final Clock clock;
 
 
@@ -268,15 +272,16 @@ public class KnowledgeDocuments {
         if (request.content().equals(target.content()) && summary.equals(target.summary())) {
             return new KnowledgeResult(Outcome.ALREADY_KNOWN, target.id());
         }
-        // 문서의 제목은 그대로 두고 본문과 요약만 고친다. 문서 API 의 고치기와 같다(ADR-057)
+        // 문서의 제목은 그대로 두고 본문과 요약만 고친다. 문서 API 의 고치기와 같다(ADR-057). 가림이 있으면 칸 구절을 다시 붙인다
         int base = target.revision();
-        memoryService.revise(user, target, request.content(), summary, target.retrieval());
+        boolean held = heldRevisions.revise(target, request.content(), request.title(), request.summary(), MemoryHeldRevisions.KNOWLEDGE_CONTENT_MAX,
+            content -> memoryService.revise(user, target, content, summary, target.retrieval()));
         target.provenance(target.provenance().with(request.provenance()));
         // 하루 정리가 고치기 제안을 옮긴 쓰기면 그 제안을 지우고 기록에 제안을 옮겼다고 적는다. 하루 상한에 세지 않는다
         merges.eraseProposals(proposals, MemoryCaptureService.ORGANIZE_PROPOSAL);
         captures.save(MemoryCapture.of(target.id(), user.id(), request.conversationId(), request.executionId(), MemoryCaptureKind.UPDATED, base,
             proposals.isEmpty() ? null : MemoryStatus.PROPOSED, request.externalRead()).replacing(proposals));
-        return new KnowledgeResult(Outcome.UPDATED, target.id());
+        return new KnowledgeResult(held ? Outcome.UPDATED_HELD : Outcome.UPDATED, target.id());
     }
 
 
@@ -298,9 +303,11 @@ public class KnowledgeDocuments {
         }
         StringBuilder text = new StringBuilder("\n\n가리키는 문서:");
         for (String key : keys) {
+            // 실행용 읽기를 지난다. 통째로 빠지는 기억은 「없음」, 가린 기억은 가림의 제목이다
             Optional<Memory> target = memories.findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope.USER, user.id(), key).stream()
                 .filter(found -> MemoryTopics.personal(found) && found.readable() && memoryService.readableByTool(found, access))
-                .findFirst();
+                .findFirst()
+                .flatMap(found -> executionReads.forExecution(List.of(found), access.personalOnly()).stream().findFirst());
             text.append("\n- [[").append(key).append("]] ")
                 .append(target.map(found -> "번호 " + found.id() + ": " + found.title()).orElse("없음"));
         }

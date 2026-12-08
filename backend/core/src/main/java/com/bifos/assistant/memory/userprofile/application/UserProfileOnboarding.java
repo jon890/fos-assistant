@@ -14,18 +14,23 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 온보딩의 접속 판정과 단계 끝내기다. 판정은 {@link OnboardingSteps} 가, 저장은 {@link UserProfileService#updateProgress} 가 한다.
  *
- * <p>꺼진 사용자는 띄우지 않고 띄운 횟수도 세지 않는다(설계 「켜지는 때」).
+ * <p>꺼진 사용자는 띄우지 않고 띄운 횟수도 세지 않는다(설계 「켜지는 때」). 나눌 기억이 없는 사용자는 접속에서 켠다.
  */
 @Service
 @RequiredArgsConstructor
 public class UserProfileOnboarding {
 
     private final UserProfileService profiles;
+    private final UserProfileSeeding seeding;
 
 
-    /** 웹이 「접속」 한 번에 한 번 부른다. 띄우면 띄운 횟수를 올린다. */
+    /**
+     * 웹이 「접속」 한 번에 한 번 부른다. 띄우면 띄운 횟수를 올린다. 처음 나누기를 시작하지 않은 사용자에게 나눌 기억이 없으면 그 자리에서 프로필을 켠다(설계 「처음
+     * 나누기(PR2)」 0단계). 그래서 새 사용자는 첫 접속부터 온보딩을 본다.
+     */
     @Transactional
     public Visit visit(Long userId) {
+        seeding.settleEmpty(userId);
         AtomicReference<Visit> result = new AtomicReference<>(new Visit(List.of(), false, false, null));
         profiles.updateProgress(userId, progress -> {
             if (!progress.active()) {

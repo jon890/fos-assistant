@@ -41,7 +41,7 @@ class McpProfileFieldSimilarityTest {
 
     private static final CurrentUser USER = new CurrentUser(7L, "profile-field@example.test", "사용자", 1L, UserRole.MEMBER);
 
-    private final MemoryTopicSimilarity similarity = new MemoryTopicSimilarity(null, MemoryRelevance.keywordOnly(MemoryRelevanceProperties.defaults()));
+    private final MemoryTopicSimilarity similarity = new MemoryTopicSimilarity(null, MemoryRelevance.keywordOnly(MemoryRelevanceProperties.defaults()), null);
     private final ExecutionMemoryRefs refs = mock(ExecutionMemoryRefs.class);
     private final ExecutionContextSourceWriter sources = mock(ExecutionContextSourceWriter.class);
     private final UserProfileService profiles = mock(UserProfileService.class);

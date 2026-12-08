@@ -6,6 +6,7 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceRules.Proposal;
+import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
 import com.bifos.assistant.usage.execution.application.ExecutionMemoryRefs;
 import java.time.Duration;
 import java.time.Instant;
@@ -38,6 +39,7 @@ public class MemoryMaintenanceJob {
     private final MaintenanceEventLog events;
     private final MemoryMaintenanceApplier applier;
     private final MemoryMaintenanceProperties properties;
+    private final MemoryExecutionReads executionReads;
 
 
     /**
@@ -57,7 +59,8 @@ public class MemoryMaintenanceJob {
      * @return 동작별로 보관한 문서 수
      */
     public Map<String, Integer> runFor(Instant now, Collection<Long> ownerUserIds) {
-        List<Memory> active = memories.findAll(MemoryQueries.activePersonalTopicsOf(ownerUserIds, null), Sort.by("id"));
+        // 가림이 있는 기억은 보지 않는다. 실행에서 빠진 기억이 쓰이지 않은 것으로 세어져 보관되지 않게 한다(user-profile 설계 「가린 글로 읽기」)
+        List<Memory> active = executionReads.withoutHeld(memories.findAll(MemoryQueries.activePersonalTopicsOf(ownerUserIds, null), Sort.by("id")));
         Instant idleSince = now.minus(Duration.ofDays(properties.archiveIdleDays()));
         Map<String, Integer> applied = new LinkedHashMap<>();
         applied.put(MemoryMaintenanceRules.ARCHIVE, 0);

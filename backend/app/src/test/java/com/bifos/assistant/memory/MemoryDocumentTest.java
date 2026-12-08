@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.context.application.ContextAssembler;
@@ -50,6 +51,9 @@ class MemoryDocumentTest {
     private static final CurrentUser KID = new CurrentUser(2L, "kid@example.com", "kid", 1L, UserRole.MEMBER);
     private static final String MARK = "평문-표식-7391";
     private static final String NAME = "application-profile";
+
+    @Autowired
+    MemoryExecutionReads executionReads;
 
     @Autowired
     MemoryService memories;
@@ -251,7 +255,7 @@ class MemoryDocumentTest {
     @DisplayName("사람의 문서는 한 목록에 DOCUMENT 종류로 나온다")
     void documentIsListedAsDocumentKind() {
         Long id = createDocument().id();
-        MemoryController memoryController = new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null, merges);
+        MemoryController memoryController = new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null, merges, executionReads);
 
         assertThat(memoryController.readable()).filteredOn(view -> view.id().equals(id)).singleElement()
             .satisfies(view -> assertThat(view.kind()).isEqualTo("DOCUMENT"));
