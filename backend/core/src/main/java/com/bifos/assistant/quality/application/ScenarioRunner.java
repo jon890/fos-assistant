@@ -218,6 +218,8 @@ class ScenarioRunner {
                 return last.get() == null || last.get().ended();
             });
             if (!ended) {
+                // 줄을 먼저 꺼, 멈추는 사이 정해 둔 간격이 남은 기다림 줄을 열어 브리핑이 하나 더 남지 않게 한다
+                briefings.pauseEvaluation(evaluation.id());
                 driver.stopConversation(evaluation, room.id());
                 attempt.end(ScenarioStepStatus.TIMED_OUT, TIMED_OUT);
             } else if (last.get() == null || last.get().status() != TaskRunStatus.SUCCEEDED) {

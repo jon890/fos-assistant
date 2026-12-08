@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -71,6 +72,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -243,7 +245,7 @@ class ScenarioRunnerTest {
 
 
     @Test
-    @DisplayName("브리핑 발화가 단계 상한 안에 끝나지 않으면 기본 대화의 실행을 멈추고 시간 초과이며 소식은 비운다")
+    @DisplayName("브리핑 발화가 단계 상한 안에 끝나지 않으면 브리핑 줄을 먼저 끈 뒤 기본 대화의 실행을 멈추고 시간 초과이며 소식은 비운다")
     void unfinishedBriefingTimesOut() {
         briefingRun.set(new EvaluationBriefingRun(9L, TaskRunStatus.RUNNING, null, ROOM));
         // 조건을 한 번 읽고 그 값을 돌려준다. 발화가 끝나지 않았으면 마감까지 기다린 것으로 본다
@@ -252,7 +254,9 @@ class ScenarioRunnerTest {
         runner.run(RUN, 7L, briefing());
 
         assertThat(finalStep("brief").status()).isEqualTo(ScenarioStepStatus.TIMED_OUT);
-        verify(driver, atLeastOnce()).stopConversation(any(), eq(ROOM));
+        InOrder order = inOrder(briefings, driver);
+        order.verify(briefings).pauseEvaluation(7L);
+        order.verify(driver).stopConversation(any(), eq(ROOM));
         assertThat(briefingNews.lines(7L)).isEmpty();
     }
 
