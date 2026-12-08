@@ -22,3 +22,9 @@ export const cancelProductOffer = (offerId: string) =>
   callConnectorApi<ProductOffer>(`/api/product-offers/${offerId}/cancel`, {
     method: "POST",
   });
+
+/** 시간이 지난 하위 작업 카드의 「다시 찾기」 다. 서버가 그 하위 작업을 사용자 메시지 없이 다시 실행하고, 답은 바뀐 카드(`RETRIED`)다. */
+export const retryProductOffer = (offerId: string) =>
+  callConnectorApi<ProductOffer>(`/api/product-offers/${offerId}/retry`, {
+    method: "POST",
+  });

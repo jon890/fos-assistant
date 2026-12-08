@@ -11,7 +11,9 @@ import {
   pointChoice,
   purchaseApprovalOpen,
   type PurchaseApproval,
+  type PurchaseChoiceGroup,
   type PurchaseDecisionBody,
+  type PurchaseFact,
   type PurchasePick,
   type PurchasePointsMode,
 } from "@/lib/purchase-approval";
@@ -26,9 +28,17 @@ const ENDED: Record<Exclude<PurchaseApproval["status"], "READY">, string> = {
   EXPIRED: "시간이 지나 승인할 수 없어요. 다시 찾아 달라고 말씀해 주세요.",
 };
 
+/** 확인 줄 종류마다 앞에 붙일 이름이다. 모르는 종류는 이름 없는 줄로 그린다(계약 `PurchaseFact`) */
+const FACT_NAMES: Record<string, string> = {
+  shipping: "배송지",
+  delivery: "도착 예정",
+  subscription: "정기배송",
+};
+
 /**
- * 상품 카드 안의 최종 구매 승인 칸이다(docs/features/connectors/purchase-flow/design.md 의 「PR4b 구매 승인 카드」).
- * 주문서에서 읽은 상품, 옵션, 수량, 금액과 포인트 두 선택지, 등록 카드를 보이고 고른 조합의 카드 청구액을 결제 단추에 쓴다.
+ * 상품 카드 안의 최종 구매 승인 칸이다(docs/features/connectors/purchase-flow/design.md 의 「PR4b 구매 승인 카드」, 「승인 카드의 칸
+ * 계약」). 주문서에서 읽은 상품, 옵션, 수량, 금액과 읽기 전용 확인 줄(`facts`), 고를 묶음(`choices`)을 보이고 고른 조합의 카드 청구액을
+ * 결제 단추에 쓴다. 묶음은 종류(`points`, `payment_method`)로만 그리고 사이트 이름을 모른다.
  * 금액은 서버가 계산한 선택지 값만 쓴다. 고른 값은 대화 수준(`useProductOffers`)이 카드와 개정마다 갖는다. 카드가 답 아래와 대화 맨 아래
  * 사이를 옮겨 다시 그려져도 고른 값이 남고, 개정이 바뀌면 서버 기본값으로 돌아간다([rule-69]).
  */
@@ -39,6 +49,8 @@ export function PurchaseApprovalSection({
   pick,
   onPick,
   onChanged,
+  retry = null,
+  retried = false,
 }: {
   approval: PurchaseApproval;
   now: number;
@@ -48,6 +60,10 @@ export function PurchaseApprovalSection({
   pick: PurchasePick | null;
   onPick: (next: PurchasePick) => void;
   onChanged: (next: ProductOffer | null) => void;
+  /** 하위 작업 줄 안의 시간이 지난 카드에 둘 「다시 찾기」 다. 줄 밖 카드는 null 이고 다시 찾아 달라고 말하라고 안내한다 */
+  retry?: { onRetry: () => void; disabled: boolean } | null;
+  /** 이 카드에서 이미 다시 찾기를 눌렀다(`RETRIED`) */
+  retried?: boolean;
 }) {
   const { pointsMode, cardId } = pick ?? initialPurchaseChoice(approval);
   const setPointsMode = (mode: PurchasePointsMode) =>
@@ -111,20 +127,33 @@ export function PurchaseApprovalSection({
       <OrderSummary approval={approval} />
       {open ? (
         <>
-          <PointChoices
-            approval={approval}
-            value={pointsMode}
-            disabled={sending}
-            onChange={setPointsMode}
-          />
-          {needsCard ? (
-            <CardChoice
-              approval={approval}
-              value={cardId}
-              disabled={sending}
-              onChange={setCardId}
-            />
-          ) : chosen !== null ? (
+          {approval.choices.map((group) =>
+            group.kind === "points" ? (
+              <PointChoices
+                key={group.kind}
+                group={group}
+                usablePointsKrw={approval.usablePointsKrw}
+                offerId={approval.offerId}
+                value={pointsMode}
+                disabled={sending}
+                onChange={setPointsMode}
+              />
+            ) : needsCard ? (
+              <CardChoice
+                key={group.kind}
+                group={group}
+                value={cardId}
+                disabled={sending}
+                onChange={setCardId}
+              />
+            ) : null,
+          )}
+          {needsCard && !hasMethods(approval) ? (
+            <p className="text-muted-foreground">
+              등록한 결제 카드를 읽지 못했어요. 직접 결제해 주세요.
+            </p>
+          ) : null}
+          {!needsCard && chosen !== null ? (
             <p className="text-muted-foreground">
               포인트로 모두 내서 카드는 쓰지 않아요.
             </p>
@@ -173,12 +202,29 @@ export function PurchaseApprovalSection({
           </div>
         </>
       ) : (
-        <p
-          data-testid="purchase-approval-status"
-          className="text-muted-foreground"
-        >
-          {ENDED[status as keyof typeof ENDED]}
-        </p>
+        <>
+          <p
+            data-testid="purchase-approval-status"
+            className="text-muted-foreground"
+          >
+            {retried
+              ? "다시 찾기를 요청했어요. 지금 가격으로 다시 준비해요."
+              : status === "EXPIRED" && retry !== null
+                ? "시간이 지나 승인할 수 없어요. 다시 찾으면 지금 가격으로 다시 준비해요."
+                : ENDED[status as keyof typeof ENDED]}
+          </p>
+          {retry !== null && status === "EXPIRED" && !retried ? (
+            <Button
+              type="button"
+              size="sm"
+              disabled={retry.disabled}
+              data-testid="purchase-approval-retry"
+              onClick={retry.onRetry}
+            >
+              다시 찾기
+            </Button>
+          ) : null}
+        </>
       )}
       {error ? (
         <p role="alert" className="text-destructive">
@@ -209,35 +255,74 @@ function OrderSummary({ approval }: { approval: PurchaseApproval }) {
       <dd data-testid="purchase-approval-total">
         {won(approval.orderTotalKrw)}
       </dd>
+      {approval.facts.map((fact, index) => (
+        <FactRow key={`${index}:${fact.kind}`} fact={fact} />
+      ))}
     </dl>
   );
 }
 
-/** 등록 카드 고르기다. 서버가 마지막 카드로 확인하지 못했으면 빈 값에서 시작해 사람이 고른다. */
+/** 읽기 전용 확인 줄 하나다. 모델이 아니라 주문서에서 읽은 글이지만 평문으로만 그린다(rule-57). */
+function FactRow({ fact }: { fact: PurchaseFact }) {
+  const name = Object.hasOwn(FACT_NAMES, fact.kind)
+    ? FACT_NAMES[fact.kind]
+    : null;
+  return name === null ? (
+    <dd
+      data-testid="purchase-approval-fact"
+      data-kind={fact.kind}
+      className="col-span-2 break-words text-muted-foreground"
+    >
+      {fact.text}
+    </dd>
+  ) : (
+    <>
+      <dt className="text-muted-foreground">{name}</dt>
+      <dd
+        data-testid="purchase-approval-fact"
+        data-kind={fact.kind}
+        className="break-words"
+      >
+        {fact.text}
+      </dd>
+    </>
+  );
+}
+
+/** 결제 수단 묶음이 있는가. 등록 카드가 없으면 서버가 묶음을 보내지 않는다 */
+function hasMethods(approval: PurchaseApproval) {
+  return approval.choices.some(
+    (group) => group.kind === "payment_method" && group.options.length > 0,
+  );
+}
+
+/** 결제 수단 묶음이다. 서버가 마지막 카드로 확인하지 못했으면 빈 값에서 시작해 사람이 고른다. */
 function CardChoice({
-  approval,
+  group,
   value,
   disabled,
   onChange,
 }: {
-  approval: PurchaseApproval;
+  group: Extract<PurchaseChoiceGroup, { kind: "payment_method" }>;
   value: string | null;
   disabled: boolean;
   onChange: (cardId: string | null) => void;
 }) {
   return (
     <label className="block min-w-0 space-y-1">
-      <span className="block text-muted-foreground">결제 카드</span>
+      <span className="block text-muted-foreground">결제 수단</span>
       <NativeSelect
         data-testid="purchase-approval-card"
         value={value ?? ""}
-        disabled={disabled || approval.cards.length === 0}
+        disabled={disabled || group.options.length === 0}
         onChange={(event) => onChange(event.target.value || null)}
       >
-        {value === null ? <option value="">카드를 골라 주세요</option> : null}
-        {approval.cards.map((card) => (
-          <option key={card.id} value={card.id}>
-            {card.label}
+        {value === null ? (
+          <option value="">결제 수단을 골라 주세요</option>
+        ) : null}
+        {group.options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
           </option>
         ))}
       </NativeSelect>
@@ -245,14 +330,18 @@ function CardChoice({
   );
 }
 
-/** 포인트 두 선택지다. 쓸 수 없는 조합은 고를 수 없게 그린다. */
+/** 포인트 묶음이다. 쓸 수 없는 선택지는 고를 수 없게 그린다. 선택지 글은 서버가 준 것이고 쓰는 금액을 붙인다. */
 function PointChoices({
-  approval,
+  group,
+  usablePointsKrw,
+  offerId,
   value,
   disabled,
   onChange,
 }: {
-  approval: PurchaseApproval;
+  group: Extract<PurchaseChoiceGroup, { kind: "points" }>;
+  usablePointsKrw: number;
+  offerId: string;
   value: PurchasePointsMode | null;
   disabled: boolean;
   onChange: (mode: PurchasePointsMode) => void;
@@ -260,27 +349,27 @@ function PointChoices({
   return (
     <fieldset className="space-y-1" data-testid="purchase-approval-points">
       <legend className="text-muted-foreground">
-        포인트 (사용 가능 {won(approval.usablePointsKrw)})
+        포인트 (사용 가능 {won(usablePointsKrw)})
       </legend>
-      {approval.pointChoices.map((choice) => (
+      {group.options.map((option) => (
         <label
-          key={choice.mode}
+          key={option.id}
           className="flex items-center gap-2 has-[:disabled]:text-muted-foreground"
         >
           <input
             type="radio"
-            name={`purchase-points-${approval.offerId}`}
-            value={choice.mode}
-            checked={value === choice.mode}
-            disabled={disabled || !choice.enabled}
-            data-testid={`purchase-approval-points-${choice.mode}`}
-            onChange={() => onChange(choice.mode)}
+            name={`purchase-points-${offerId}`}
+            value={option.id}
+            checked={value === option.id}
+            disabled={disabled || !option.enabled}
+            data-testid={`purchase-approval-points-${option.id}`}
+            onChange={() => onChange(option.id)}
           />
           <span>
-            {choice.mode === "ALL"
-              ? `포인트 ${won(choice.pointsKrw)} 쓰기`
-              : "포인트 쓰지 않기"}
-            {choice.enabled ? "" : " (고를 수 없어요)"}
+            {option.pointsKrw > 0
+              ? `${option.label} (${won(option.pointsKrw)})`
+              : option.label}
+            {option.enabled ? "" : " (고를 수 없어요)"}
           </span>
         </label>
       ))}

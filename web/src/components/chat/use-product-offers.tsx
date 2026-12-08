@@ -108,6 +108,7 @@ export function useProductOffers({
     <div key={offer.offerId} data-product-offer={offer.offerId}>
       <ProductOfferCard
         offer={offer}
+        inLine={inLines.has(offer.offerId)}
         onChanged={changed}
         approvalPick={approvalPick(offer)}
         offerChoice={{
