@@ -930,6 +930,54 @@ class ProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("준비 권한(30분)이 지난 구매 승인 카드는 승인과 그만두기를 모두 거절하고 결제 줄을 만들지 않는다")
+    void rejectsDecisionOnExpiredApproval() throws Exception {
+        var ready = prepareFinalPurchase();
+        var card = ready.purchaseApproval();
+        clock.set(now.plus(Duration.ofMinutes(31)));
+
+        for (var decision : List.of(approve(card),
+            new PurchaseApprovalDecision(card.revision(), PurchaseApprovalDecision.Decision.STOP, null, null))) {
+            assertThatThrownBy(() -> offers.decidePurchase(user, ready.offerId(), decision))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN));
+        }
+        assertThat(onlyCard().actionId()).isNull();
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자는 남의 구매 승인 카드를 승인하지 못하고 없는 카드와 같은 응답을 받는다")
+    void rejectsDecisionFromOtherUser() throws Exception {
+        var ready = prepareFinalPurchase();
+        var other = new CurrentUser(otherUser(), "other@example.test", "다른 사람", 1L, UserRole.MEMBER);
+
+        assertThatThrownBy(() -> offers.decidePurchase(other, ready.offerId(), approve(ready.purchaseApproval())))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_FOUND));
+        assertThat(onlyCard().actionId()).isNull();
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("「직접 결제할게요」 는 결제를 보내지 않고 준비한 주문서 탭으로 결제 넘기기를 연다")
+    void manualDecisionOpensPaymentHandoff() throws Exception {
+        var ready = prepareFinalPurchase();
+
+        var decided = offers.decidePurchase(user, ready.offerId(),
+            new PurchaseApprovalDecision(ready.purchaseApproval().revision(), PurchaseApprovalDecision.Decision.MANUAL, null, null));
+        background.awaitIdle(Duration.ofSeconds(10));
+
+        var action = actions.findByPublicId(decided.actionId()).orElseThrow();
+        assertThat(action.errorCode()).isEqualTo("purchase_manual");
+        assertThat(action.handoff().need()).isEqualTo(HandoffNeed.PAYMENT);
+        assertThat(action.handoff().tab()).as("준비한 주문서 탭을 넘긴다").isEqualTo("TAB2");
+        assertThat(action.handoff().closedAt()).isNull();
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     @DisplayName("인증 화면을 닫으면 같은 주문인지 읽기만 하고 그 주문을 확인했을 때만 완료로 저장한다")

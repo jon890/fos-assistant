@@ -212,6 +212,14 @@ test("주문서에서 읽은 조건과 포인트, 마지막 카드를 보이고 
   await section.getByTestId("purchase-approval-card").selectOption(CARD_A);
   const approve = section.getByTestId("purchase-approval-approve");
   await expect(approve).toHaveText("40,800원 결제");
+  // 결제는 이 카드의 결제 단추를 누를 때만 한다는 안내가 단추 바로 위에 있다(스펙 REQ13)
+  const notice = section.getByTestId("purchase-approval-notice");
+  await expect(notice).toHaveText(
+    "결제는 이 카드의 결제 단추를 누를 때만 해요.",
+  );
+  const noticeBox = await notice.boundingBox();
+  const approveBox = await approve.boundingBox();
+  expect(noticeBox!.y + noticeBox!.height).toBeLessThanOrEqual(approveBox!.y);
   const sent = page.waitForRequest((request) =>
     request.url().endsWith("/purchase-approval"),
   );

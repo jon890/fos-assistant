@@ -200,17 +200,37 @@ public class ProductOffers {
     /**
      * 카드를 취소한다. 승인 줄과 turn 을 만들지 않는다. 하위 작업이 띄운 카드면 그 하위 작업의 줄 그만두기를 같은 요청에서 부른다(스펙 REQ6,
      * docs/features/agent/multi-task-card/design.md 의 「플러그인 카드 기다림과 단계 보기(2026-12-07)」).
+     *
+     * <p>하위 작업 카드는 줄을 먼저 그만두고 카드를 닫는다. 카드를 먼저 닫으면 커밋 뒤 카드 사건이 기다림이 풀린 하위 작업의 다시 실행을 그만두기보다 먼저 청할
+     * 수 있다. 그만두기의 정리가 그 하위 작업의 열린 카드를 닫고, 이미 끝난 하위 작업이라 정리가 닫지 않은 카드만 여기서 닫는다.
      */
     public OfferView cancel(CurrentUser user, UUID offerId) {
-        Long origin = new TransactionTemplate(transactionManager).execute(status -> {
+        var tx = new TransactionTemplate(transactionManager);
+        Long subtaskId = tx.execute(status -> {
             var offer = locked(user, offerId);
             requireOpen(offer, clock.instant());
-            offer.cancel();
-            ProductOfferIntakeService.publishAfterCommit(events, offer);
-            return offer.originExecutionId();
+            Long found = subtaskExecutions.findSubtaskId(offer.originExecutionId());
+            if (found == null) {
+                closeCancelled(offer);
+            }
+            return found;
         });
-        stopSubtaskOf(user, origin);
+        if (subtaskId != null) {
+            scheduler.stopSubtask(user.id(), subtaskId, false);
+            tx.executeWithoutResult(status -> {
+                var offer = locked(user, offerId);
+                if (offer.openAt(clock.instant())) {
+                    closeCancelled(offer);
+                }
+            });
+        }
         return viewOf(user, offerId);
+    }
+
+
+    private void closeCancelled(ProductOffer offer) {
+        offer.cancel();
+        ProductOfferIntakeService.publishAfterCommit(events, offer);
     }
 
 
@@ -262,17 +282,19 @@ public class ProductOffers {
             throw CheckoutDrafts.unavailable();
         }
         String tool = own.actionId() == null ? drafts.paymentTool(own.connectorId()) : null;
-        var started = new TransactionTemplate(transactionManager).execute(status -> {
+        var decided = new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(user.id()).orElseThrow(CheckoutDrafts::unavailable);
             var offer = locked(user, offerId);
             requireLiveSubtask(offer);
             return drafts.decide(offer, decision, tool);
         });
+        var started = decided.started();
         if (started != null) {
             background.start("purchase-payment-" + started.actionId(), () -> drafts.execute(user.id(), started));
         }
-        if (decision != null && decision.decision() == PurchaseApprovalDecision.Decision.STOP) {
-            // 「그만두기」 는 그 하위 작업의 줄 그만두기도 부른다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」)
+        if (decided.recorded() && decision.decision() == PurchaseApprovalDecision.Decision.STOP) {
+            // 「그만두기」 는 그 하위 작업의 줄 그만두기도 부른다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」).
+            // 이번 요청이 그만두기를 기록했을 때만 한다. 이미 끝난 개정의 재요청은 그 시도의 상태만 돌려준다
             stopSubtaskOf(user, own.originExecutionId());
         }
         return viewOf(user, offerId);

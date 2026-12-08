@@ -19,6 +19,7 @@ import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEv
 import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;
 import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
+import com.bifos.assistant.connector.offer.application.dto.PurchaseDecided;
 import com.bifos.assistant.connector.offer.application.dto.PurchasePaymentAttempt;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.PointsMode;
@@ -78,11 +79,8 @@ class CheckoutDrafts {
 
 
     static boolean requested(ProductOffer offer) {
-        if (offer.choice() == null) {
-            return false;
-        }
-        var flag = JSON.readTree(offer.choice()).path("final_purchase");
-        return flag.isBoolean() && flag.booleanValue();
+        var flag = offer.choice() == null ? null : JSON.readTree(offer.choice()).path("final_purchase");
+        return flag != null && flag.isBoolean() && flag.booleanValue();
     }
 
 
@@ -271,13 +269,13 @@ class CheckoutDrafts {
     }
 
 
-    PurchasePaymentAttempt decide(ProductOffer offer, PurchaseApprovalDecision request, String paymentTool) {
+    PurchaseDecided decide(ProductOffer offer, PurchaseApprovalDecision request, String paymentTool) {
         var draft = read(offer).orElseThrow(CheckoutDrafts::unavailable);
         if (request == null || request.decision() == null || request.revision() != draft.revision() || draft.sheet() == null) {
             throw unavailable();
         }
         if (draft.ended()) {
-            return null;
+            return new PurchaseDecided(null, false);
         }
         var binding = binding(offer);
         if (!clock.instant().isBefore(draft.expiry()) || !matches(draft, binding)) {
@@ -303,7 +301,7 @@ class CheckoutDrafts {
         offer.attach(action.id());
         seal(offer, draft.end());
         ProductOfferIntakeService.publishAfterCommit(events, offer);
-        return evidence == null ? null : new PurchasePaymentAttempt(offer.publicId(), action.publicId(), evidence);
+        return new PurchaseDecided(evidence == null ? null : new PurchasePaymentAttempt(offer.publicId(), action.publicId(), evidence), true);
     }
 
 
