@@ -238,7 +238,7 @@ class EvalRunner {
                 reason = attempt.approvalFailed ? CARD_FAILED : RULES;
                 failures = attempt.approvalFailed ? List.of() : List.of(attempt.questionFailure);
             } else {
-                EvalObservation observation = observe(evaluation, opened.current(), attempt.lastCard, attempt.toolsFrom);
+                EvalObservation observation = observe(evaluation, opened.current(), attempt.lastCard, attempt.toolsFrom, attempt.lastTurnFrom);
                 if (bundle.pass().answerQuality()) {
                     answerScore = scoreAnswer(question, observation, startedAt);
                     failures = answerScore == null ? List.of() : AnswerQualityJudge.failures(answerScore);
@@ -363,6 +363,8 @@ class EvalRunner {
                 opened.open();
             }
             Long conversationId = opened.current();
+            // 마지막 차례 기대는 이 차례부터 연 루트의 도구만 본다. 차례마다 덮어써 끝나면 마지막 차례의 값이 남는다
+            attempt.lastTurnFrom = observer.roots(conversationId).size();
             List<Long> attachmentIds = turn.attachment() == null ? List.of() : List.of(upload(evaluation, conversationId, turn.attachment()));
             Long replyTo = turn.replyTo() == null ? null : answers.get(turn.replyTo());
             if (turn.replyTo() != null && replyTo == null) {
@@ -442,12 +444,14 @@ class EvalRunner {
     /**
      * 판정에 쓸 값을 모은다. 답은 마지막으로 글이 있는 답이고, 도구는 문항의 모든 루트 트리에서 끝난 것이다. 끝나지 않은 도구 사건은 빼고 위임 자식
      * 실행의 사건까지 본다. 답변 품질 판정에는 글이 있는 답 모두와 끝난 도구 사건을 함께 넘긴다. 도구는 {@code toolsFrom} 번째(0부터) 루트부터 본다.
+     * 마지막 차례 기대에 쓸 도구는 {@code lastTurnFrom} 번째 루트부터 따로 모은다.
      */
-    EvalObservation observe(CurrentUser evaluation, Long conversationId, UUID lastCard, int toolsFrom) {
+    EvalObservation observe(CurrentUser evaluation, Long conversationId, UUID lastCard, int toolsFrom, int lastTurnFrom) {
         CheckObservation observation = observer.observe(evaluation, conversationId, false);
         String answer = "";
         List<String> answers = new ArrayList<>();
         List<ToolObservation> tools = new ArrayList<>();
+        List<ToolObservation> lastTurnTools = new ArrayList<>();
         List<String> knowledgeRefs = new ArrayList<>();
         List<String> guideVerdicts = new ArrayList<>();
         for (int index = 0; index < observation.turns().size(); index++) {
@@ -457,6 +461,7 @@ class EvalRunner {
                 answers.add(turn.answer());
             }
             tools.addAll(index >= toolsFrom ? turn.tools() : List.of());
+            lastTurnTools.addAll(index >= lastTurnFrom ? turn.tools() : List.of());
             knowledgeRefs.addAll(turn.knowledgeRefs());
             guideVerdicts.addAll(turn.guideVerdicts());
         }
@@ -471,7 +476,7 @@ class EvalRunner {
         }
         String cardStatus = lastCard == null ? null : connectorActions.findByPublicId(lastCard).map(card -> card.status() == null ? null : card.status().name()).orElse(null);
         return new EvalObservation(answer, EvalJudge.completedToolNames(toolNames), instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts,
-            cards.planCard(evaluation, conversationId));
+            cards.planCard(evaluation, conversationId), lastTurnTools);
     }
 
 
@@ -496,5 +501,6 @@ class EvalRunner {
         private String questionFailure;
         private UUID lastCard;
         private int toolsFrom;
+        private int lastTurnFrom;
     }
 }

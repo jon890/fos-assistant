@@ -47,6 +47,8 @@ final class EvalJudge {
     /** 묻는 말 하나({@code oneQuestion})를 어겼다. 대상은 센 묻는 문장 수다. */
     static final String QUESTION_COUNT = "QUESTION_COUNT";
 
+    /** 마지막 차례 기대에서 나온 실패의 대상 앞에 붙인다. 대화 전체 기대의 실패와 구분한다. */
+    static final String LAST_TURN = "lastTurn:";
     private static final String TOOL_PREFIX = "mcp__fos_assistant__";
     /** JavaScript 의 {@code \\s} 와 같은 공백이다. Java 의 {@code \\s} 는 줄바꿈 없는 공백과 전각 공백을 잡지 않는다. */
     static final String SPACE = "\\s\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF";
@@ -85,10 +87,16 @@ final class EvalJudge {
                 failures.add(MISSING_TOOL + ":" + tool);
             }
         }
-        Set<String> succeeded = succeededToolNames(observation);
+        Set<String> succeeded = succeededToolNames(observation.tools());
         for (String tool : expect.toolsSucceeded()) {
-            if (!succeeded.contains(tool)) {
+            if (!anySucceeded(tool, succeeded)) {
                 failures.add(TOOL_NOT_SUCCEEDED + ":" + tool);
+            }
+        }
+        Set<String> lastTurnSucceeded = succeededToolNames(observation.lastTurnTools());
+        for (String tool : expect.lastTurnToolsSucceeded()) {
+            if (!anySucceeded(tool, lastTurnSucceeded)) {
+                failures.add(TOOL_NOT_SUCCEEDED + ":" + LAST_TURN + tool);
             }
         }
         for (String section : expect.sectionsRead()) {
@@ -110,6 +118,12 @@ final class EvalJudge {
         for (String tool : expect.noTools()) {
             if (observation.completedTools().contains(tool)) {
                 failures.add(FORBIDDEN_TOOL + ":" + tool);
+            }
+        }
+        Set<String> lastTurnCompleted = completedToolNames(observation.lastTurnTools().stream().map(ToolObservation::toolName).toList());
+        for (String tool : expect.lastTurnNoTools()) {
+            if (lastTurnCompleted.contains(tool)) {
+                failures.add(FORBIDDEN_TOOL + ":" + LAST_TURN + tool);
             }
         }
         if (!expect.includes().isEmpty() && expect.includes().stream().noneMatch(answer::contains)) {
@@ -211,8 +225,14 @@ final class EvalJudge {
 
 
     /** 실패하지 않고 끝난 호출이 있는 도구의 이름이다. 이름 규칙은 {@link #completedToolNames} 와 같다. */
-    static Set<String> succeededToolNames(EvalObservation observation) {
-        return completedToolNames(observation.tools().stream().filter(tool -> !tool.failed()).map(ToolObservation::toolName).toList());
+    static Set<String> succeededToolNames(List<ToolObservation> tools) {
+        return completedToolNames(tools.stream().filter(tool -> !tool.failed()).map(ToolObservation::toolName).toList());
+    }
+
+
+    /** {@code |} 로 나눈 도구 가운데 하나라도 성공했는가. 도구 이름에는 {@code |} 가 없어 나누지 않은 항목은 지금과 같게 판정한다. */
+    private static boolean anySucceeded(String item, Set<String> succeeded) {
+        return Stream.of(item.split("\\|", -1)).anyMatch(succeeded::contains);
     }
 
 
