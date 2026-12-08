@@ -195,6 +195,22 @@ class MemoryMaintenanceTest {
 
 
     @Test
+    @DisplayName("같은 글의 오래된 쪽이 오래 안 쓰여 보관되면 새 쪽은 같은 글로 보관하지 않고 남긴다")
+    void keepsDuplicateWhenOlderIsArchivedAsStale() {
+        Memory older = oldMemory(dad, "정비 테스트 보관된 원본", "아들은 수영을 배운다", 100);
+        marked(dad, older, FeedbackEventType.MARKED_WRONG);
+        Memory newer = oldMemory(dad, "정비 테스트 보관된 원본", "아들은 수영을 배운다", 2);
+
+        job.runFor(now, owners());
+
+        assertThat(memories.findById(older.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+        assertThat(appliedOf(dad, older)).extracting(FeedbackEvent::reasonCode).containsExactly("ARCHIVE");
+        assertThat(memories.findById(newer.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+        assertThat(appliedOf(dad, newer)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("그룹 기억은 같은 규칙에 걸려도 보관하지 않고 관리자에게 사건도 남기지 않는다")
     void skipsGroupMemory() {
         Memory shared = memoryService.create(
