@@ -14,6 +14,8 @@ import java.util.Set;
  * @param tools 실행 트리 전체의 끝난 도구 사건. 이름은 Hermes 쪽 이름 그대로다
  * @param knowledgeRefs 읽은 작업 지식의 참조({@code playbook:<사이트>#<절>}). 절 목록은 본문을 읽은 참조에서 뺀다
  * @param guideVerdicts 문항의 모든 트리에서 화면 도구를 쓴 실행마다의 브라우저 공통 요령 판정 이름
+ * @param planCard 계획 카드의 모양({@code questions}, {@code noQuestions}, {@code folded}, {@code none}, 시작한 일 카드가 있으면 뒤에
+ * {@code +started}). 모으지 않았으면 null
  */
 public record EvalObservation(
     String answer,
@@ -23,7 +25,8 @@ public record EvalObservation(
     List<String> answers,
     List<ToolObservation> tools,
     List<String> knowledgeRefs,
-    List<String> guideVerdicts) {
+    List<String> guideVerdicts,
+    String planCard) {
 
     public EvalObservation {
         answer = answer == null ? "" : answer;
@@ -33,6 +36,12 @@ public record EvalObservation(
         tools = tools == null ? List.of() : List.copyOf(tools);
         knowledgeRefs = knowledgeRefs == null ? List.of() : List.copyOf(knowledgeRefs);
         guideVerdicts = guideVerdicts == null ? List.of() : List.copyOf(guideVerdicts);
+    }
+
+
+    public EvalObservation(String answer, Set<String> completedTools, List<String> instructions, String cardStatus, List<String> answers,
+        List<ToolObservation> tools, List<String> knowledgeRefs, List<String> guideVerdicts) {
+        this(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, null);
     }
 
 

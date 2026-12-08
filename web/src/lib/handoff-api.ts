@@ -5,7 +5,8 @@ import type {
   HandoffOutcome,
 } from "@/lib/handoff";
 import type { AskAnswer } from "@/lib/delegated-ask";
-import type { TaskCards, TaskStop } from "@/lib/task-card";
+import type { TaskCard, TaskCards, TaskStop } from "@/lib/task-card";
+import type { StartPlanBody } from "@/lib/work-plan";
 import type { SubtaskResult } from "@/lib/work-card";
 import type { SubtaskSteps } from "@/lib/work-report";
 
@@ -87,4 +88,15 @@ export const readSubtaskSteps = (
 ) =>
   callConnectorApi<SubtaskSteps>(
     `/api/chat/conversations/${conversationId}/works/${workId}/subtasks/${subtaskId}/steps`,
+  );
+
+/** 계획 카드의 「이대로 시작」 이다. 답은 바뀐 일 카드다(`docs/features/agent/plan-preview/design.md` 의 「시작하기」). */
+export const startWorkPlan = (
+  conversationId: string,
+  workId: number,
+  body: StartPlanBody,
+) =>
+  callConnectorApi<TaskCard>(
+    `/api/chat/conversations/${conversationId}/works/${workId}/start`,
+    { method: "POST", body },
   );
