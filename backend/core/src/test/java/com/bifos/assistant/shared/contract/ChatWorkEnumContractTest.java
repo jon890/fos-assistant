@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -45,6 +46,7 @@ class ChatWorkEnumContractTest {
 
 
     @ParameterizedTest(name = "{0}.{1} 칸의 계약 값이 {2} 와 같다")
+    @DisplayName("작업 경로 응답의 enum 칸 값이 Java enum 과 같다")
     @MethodSource("enums")
     void propertyEnumMatchesJava(String schema, String property, Class<? extends Enum<?>> type) {
         Schema<?> owner = ContractFiles.load().getComponents().getSchemas().get(schema);
@@ -55,6 +57,7 @@ class ChatWorkEnumContractTest {
 
 
     @ParameterizedTest(name = "공용 스키마 {0} 의 계약 값이 Java enum 과 같다")
+    @DisplayName("작업 경로가 쓰는 공용 enum 스키마 값이 Java enum 과 같다")
     @MethodSource("shared")
     void sharedEnumMatchesJava(String schema, Class<? extends Enum<?>> type) {
         Schema<?> found = ContractFiles.load().getComponents().getSchemas().get(schema);
