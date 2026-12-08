@@ -35,7 +35,8 @@ public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long
     Optional<Long> findConversationIdByPublicIdAndUserId(@Param("publicId") UUID publicId, @Param("userId") Long userId);
 
 
-    Optional<ProductOffer> findFirstByUserIdAndConversationIdAndStatusAndActionIdIsNullAndExpiresAtAfterOrderByIdDesc(
+    /** 그 대화의 그 상태이고 승인 줄이 없는 수명 안의 카드를 최근 것부터 읽는다. */
+    List<ProductOffer> findByUserIdAndConversationIdAndStatusAndActionIdIsNullAndExpiresAtAfterOrderByIdDesc(
         Long userId, Long conversationId, OfferStatus status, Instant now);
 
 
@@ -45,6 +46,33 @@ public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long
 
     /** 그 승인 줄들을 낳은 카드다. 카드에서 열린 승인 줄을 카드 없는 일과 구분한다. */
     List<ProductOffer> findByActionIdIn(Collection<Long> actionIds);
+
+
+    /**
+     * 그 하위 작업의 실행(하위 작업 자신과 그 안에서 맡긴 실행)이 띄운 카드를 만든 차례로 읽는다. 하위 작업의 기다림과 정리가 쓴다
+     * (docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」). 실행의 하위 작업 인덱스에서 시작하는 join 이다.
+     */
+    @Query("""
+            select o from AgentExecution e, ProductOffer o
+            where e.subtaskId = :subtaskId and o.originExecutionId = e.id
+            order by o.id
+            """)
+    List<ProductOffer> findOfSubtask(@Param("subtaskId") Long subtaskId);
+
+
+    /** 그 하위 작업들이 띄운 카드와 그 하위 작업 번호를 만든 차례로 읽는다. 일 카드 응답이 줄마다 카드를 모은다. */
+    @Query("""
+            select o as offer, e.subtaskId as subtaskId
+            from AgentExecution e, ProductOffer o
+            where e.subtaskId in :subtaskIds and o.originExecutionId = e.id
+            order by o.id
+            """)
+    List<SubtaskOfferRow> findOfSubtasks(@Param("subtaskIds") Collection<Long> subtaskIds);
+
+
+    /** 카드 사건을 받은 쪽이 그 카드의 주인과 카드를 띄운 실행만 읽는다. 엔티티를 올리지 않는다. */
+    @Query("select o.userId as userId, o.originExecutionId as originExecutionId from ProductOffer o where o.publicId = :publicId")
+    Optional<OfferOriginRow> findOwnerAndOriginByPublicId(@Param("publicId") UUID publicId);
 
 
     /** 그 대화의 카드를 만든 차례로 읽는다. */

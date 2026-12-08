@@ -19,7 +19,13 @@ public interface OfferApprovals {
     }
 
 
-    Optional<Selected> find(Long userId, Long conversationId, UUID offerId, Instant now);
+    /**
+     * 사람이 판매처 단추로 고른 카드다. 카드 번호가 없으면 그 대화에서 가장 최근에 고른 카드다.
+     *
+     * @param subtaskId 부른 실행의 하위 작업. 그 하위 작업의 실행이 띄운 카드만 돌려준다. null 이면 하위 작업이 아닌 실행이 띄운 카드만이다. 한 대화에 여러 일의
+     * 카드가 살아 있어도 다른 일의 고르기를 잡지 않는다
+     */
+    Optional<Selected> find(Long userId, Long conversationId, UUID offerId, Long subtaskId, Instant now);
 
 
     boolean attach(Long userId, Selected selected, Long actionId, Instant now);

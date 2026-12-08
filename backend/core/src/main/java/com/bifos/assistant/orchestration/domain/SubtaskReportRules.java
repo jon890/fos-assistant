@@ -66,7 +66,8 @@ public record SubtaskReportRules(
             link(raw.nextAction()),
             link(raw.view()),
             null,
-            null);
+            null,
+            raw.steps());
     }
 
 
@@ -78,7 +79,15 @@ public record SubtaskReportRules(
             sensitive ? null : clip(trimmed(raw.after()), fieldValueMaxChars),
             raw.state(),
             hide(raw.waitLabel(), waitLabelMaxChars),
-            sensitive);
+            sensitive,
+            stage(raw.stage()));
+    }
+
+
+    /** 아는 단계 종류 코드만 남긴다. 모르는 값은 저장하지 않고 그 칸은 종류 없는 단계다. */
+    private static String stage(String raw) {
+        String stage = raw == null ? null : raw.strip().toLowerCase(Locale.ROOT);
+        return stage != null && SubtaskReport.STAGES.contains(stage) ? stage : null;
     }
 
 

@@ -145,6 +145,18 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
             quantity: z.number().int().min(1).max(QUANTITY_MAX),
           })
           .optional(),
+        // 쇼핑 담당이 고른 값이다. Control Plane 이 읽어 카드를 고르고 이 서버에는 넘기지 않는다.
+        // 선언하지 않은 키는 MCP SDK 가 지우므로 모델이 넣을 수 있게 선언만 한다.
+        pick: z
+          .object({
+            seller_url: z.string().max(URL_MAX),
+            options: z
+              .record(z.string().max(200), z.string().max(200))
+              .optional(),
+            quantity: z.number().int().min(1).max(QUANTITY_MAX),
+            reason: z.enum(["delegated", "single"]),
+          })
+          .optional(),
       },
       annotations: { readOnlyHint: true },
     },

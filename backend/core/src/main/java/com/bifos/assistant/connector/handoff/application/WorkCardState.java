@@ -19,12 +19,13 @@ final class WorkCardState {
      * 앞이 실패하거나 그만둔 {@code WAITING} 줄은 전이가 바로 바꾸므로 사건을 놓쳤을 때만 보인다.
      *
      * @param previous 앞 하위 작업들의 저장 상태
-     * @param needsAction 이 줄의 실행이 낸 판정 줄 가운데 사람 손을 기다리는 것이 있다
+     * @param needsAction 이 줄의 실행이 낸 판정 줄과 카드 가운데 사람 손을 기다리는 것이 있다
+     * @param timedOut 이 줄의 실행이 띄운 카드 가운데 수명이 지난 것이 있다. 사람 손이 함께 있으면 확인 필요가 먼저다
      */
-    static SubtaskLineState line(SubtaskStatus status, Collection<SubtaskStatus> previous, boolean needsAction) {
+    static SubtaskLineState line(SubtaskStatus status, Collection<SubtaskStatus> previous, boolean needsAction, boolean timedOut) {
         return switch (status) {
             case RUNNING -> SubtaskLineState.RUNNING;
-            case PAUSED -> needsAction ? SubtaskLineState.NEEDS_ACTION : SubtaskLineState.RUNNING;
+            case PAUSED -> needsAction ? SubtaskLineState.NEEDS_ACTION : timedOut ? SubtaskLineState.TIMED_OUT : SubtaskLineState.RUNNING;
             case BROWSER_WAIT -> SubtaskLineState.BROWSER_WAIT;
             case WAITING -> waiting(previous);
             case SUCCEEDED -> SubtaskLineState.SUCCEEDED;
@@ -38,15 +39,19 @@ final class WorkCardState {
 
 
     /**
-     * 카드 상태다. 확인 필요인 줄이 있으면 확인 필요, 끝나지 않은 줄이 있거나 결과 답을 쓰는 중이면 진행 중이다. 그 밖에 일을 그만뒀으면 그만둠, 끝남이 있으면
-     * 끝남, 실패나 못 함이 있으면 실패, 아니면 그만둠이다(스펙 REQ5, DECISION20, DECISION27).
+     * 카드 상태다. 확인 필요인 줄이 있으면 확인 필요, 진행 중이거나 기다리는 줄이 있거나 결과 답을 쓰는 중이면 진행 중, 시간 지남 줄이 있으면 시간 지남이다.
+     * 그 밖에 일을 그만뒀으면 그만둠, 끝남이 있으면 끝남, 실패나 못 함이 있으면 실패, 아니면 그만둠이다(스펙 REQ5, DECISION20, DECISION27, 구매 흐름
+     * 스펙 REQ15).
      */
     static TaskCardState card(Collection<SubtaskLineState> lines, boolean workStopped, boolean summarizing) {
         if (lines.contains(SubtaskLineState.NEEDS_ACTION)) {
             return TaskCardState.NEEDS_ACTION;
         }
-        if (summarizing || lines.stream().anyMatch(SubtaskLineState::open)) {
+        if (summarizing || lines.stream().anyMatch(SubtaskLineState::moving)) {
             return TaskCardState.RUNNING;
+        }
+        if (lines.contains(SubtaskLineState.TIMED_OUT)) {
+            return TaskCardState.TIMED_OUT;
         }
         if (workStopped) {
             return TaskCardState.STOPPED;
