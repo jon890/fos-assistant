@@ -40,7 +40,12 @@ public class SecurityConfig {
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth.dispatcherTypeMatchers(DispatcherType.ASYNC)
                 .permitAll()
-                .requestMatchers("/actuator/health", "/actuator/health/**")
+                // 앱 포트의 헬스 체크는 /actuator/health 가 /health 로 넘겨 답한다(AppPortHealthConfig)
+                .requestMatchers("/actuator/health", "/actuator/health/**", "/health")
+                .permitAll()
+                // 지표는 관리 포트에만 있다. 앱 포트에는 actuator 처리기가 없어 이 경로가 404 다(ActuatorExposureTest).
+                // 관리 포트에 닿는 망은 운영이 Prometheus 쪽으로만 연다
+                .requestMatchers(HttpMethod.GET, "/actuator/prometheus")
                 .permitAll()
                 .requestMatchers("/api/v1/me")
                 .permitAll()
