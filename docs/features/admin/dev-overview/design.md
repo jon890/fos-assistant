@@ -34,7 +34,8 @@
 함께 고치는 문서:
 
 - `web/docs/code-architecture.md`: 화면 목록에 `/dev-docs`, 사이드바 그림과 아이콘 표에 「개발 문서」, 「고급」 의 정의. `main-nav.tsx` 의 `ADVANCED_LINKS` 주석도 같은 정의로 고친다
-- `docs/features/admin/dev-overview/README.md`: 지금 동작하는 것(화면, 목록 규칙, 이미지에 담는 방식)
+- `docs/features/admin/dev-overview/README.md`: 기능의 핵심과 처음 볼 곳
+- `docs/features/admin/dev-overview/flow.md`: 지금 동작하는 것(화면, 목록 규칙, 이미지에 담는 방식)
 - `docs/prd.md`: 「로드맵」 절과 범위 표의 한 줄
 - `web/test/browser/web-server.ts`: 브라우저 테스트 서버에 `DEV_DOCS_ROOT` 를 넘긴다
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.followup.application.FollowUpService;
@@ -20,6 +21,64 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class McpToolCatalog {
+    /**
+     * 도구 설명 첫 문장에 붙이는 영어 요지다. Hermes 의 도구 검색은 영어 낱말만 색인하고 매 실행 목록에는 설명의 첫 문장만 들어가서,
+     * 무엇을 하는지와 언제 부르는지를 영어 한 문장으로 한국어 설명 앞에 둔다. 서비스 이름과 사이트 이름은 넣지 않는다.
+     * 새 도구를 더하면 여기에도 더한다. {@code McpToolCatalogTest} 가 모든 도구의 첫 문장을 검사한다.
+     */
+    static final Map<String, String> ENGLISH_LEADS = Map.ofEntries(
+        Map.entry("memory_read", "Read the full body of a saved memory item by its id."),
+        Map.entry("memory_search", "Search saved memories and knowledge documents by title and body text."),
+        Map.entry("memory_remember", "Remember a lasting fact or preference about the user as a memory."),
+        Map.entry("memory_forget", "Forget (delete) a memory the user explicitly asked to remove."),
+        Map.entry("knowledge_write", "Write, update, or merge a personal knowledge document of the user."),
+        Map.entry("knowledge_archive", "Archive a knowledge document or memory so it can be restored later."),
+        Map.entry("user_profile_read", "Read the user profile fields such as name, tone, place, and birthdays."),
+        Map.entry("user_profile_update", "Update user profile fields when the user states a change about themselves."),
+        Map.entry("task_knowledge_read", "Read site or topic task knowledge before starting work on a website."),
+        Map.entry("task_knowledge_write", "Write a personal task tip or propose a change to shared task knowledge."),
+        Map.entry("task_knowledge_result", "Record whether the task knowledge you followed actually worked."),
+        Map.entry("artifact_write", "Write an HTML, CSS, or image file as a conversation artifact."),
+        Map.entry("file_space_put", "Put an artifact or workspace file into the user file space (my files)."),
+        Map.entry("agent_list", "List agents the user can delegate work to, with their connectors and skills."),
+        Map.entry("agent_delegate", "Delegate a single task that has no parts to split to another agent."),
+        Map.entry("agent_delegate_steps", "Delegate one user task split into steps to other agents at once."),
+        Map.entry("agent_status", "Check the status of delegated work and its agent executions."),
+        Map.entry("agent_stop", "Stop delegated agent work, a subtask, or a single execution."),
+        Map.entry("agent_report", "Report the result summary and changed fields while doing delegated agent work."),
+        Map.entry("ask_user", "Ask the user with a question card while doing delegated work."),
+        Map.entry("agent_plan_start", "Start the delegated agent plan after the user accepts the plan card."),
+        Map.entry("work_tree_list", "List or search work items on the user work tree board."),
+        Map.entry("work_tree_read", "Read one work tree item with its steps, results, and linked notes."),
+        Map.entry("follow_up_propose", "Propose or record a follow-up the user must do or wait for."),
+        Map.entry("follow_up_list", "List the follow-ups currently tracked for the user."),
+        Map.entry("follow_up_done", "Mark a tracked follow-up as done."),
+        Map.entry("task_list", "List the scheduled tasks of the user."),
+        Map.entry("task_create", "Create a scheduled task that runs once or on a cron schedule."),
+        Map.entry("task_update", "Update the title, instruction, schedule, or notify setting of a scheduled task."),
+        Map.entry("task_set_state", "Pause or resume a scheduled task by setting its state."),
+        Map.entry("task_delete", "Show an approval card to delete a scheduled task."),
+        Map.entry("list_media_observations", "List the photo observations recorded in this conversation."),
+        Map.entry("record_media_observation", "Record what you observed in an attached photo."),
+        Map.entry("content_draft_write", "Write or revise the content draft of this conversation."),
+        Map.entry("content_draft_read", "Read the content draft of this conversation, optionally at a revision."),
+        Map.entry("content_draft_image", "Turn an image made in this conversation into a draft photo."),
+        Map.entry("content_draft_preview", "Compile a draft revision into a fixed preview for saving to a connected service."),
+        Map.entry("content_draft_save", "Request user approval to save a draft preview to the connected service."),
+        Map.entry("connector_list", "List plugins and their connection status when the user wants to connect one."),
+        Map.entry("connector_attach", "Show an approval card to attach a connected service via a new specialist agent."),
+        Map.entry("service_connect", "Start connecting a service by showing a connect or login card."),
+        Map.entry("browser_tabs", "List the open tabs in the user browser."),
+        Map.entry("browser_page_read", "Read the visible text and clickable elements of a browser tab page."),
+        Map.entry("browser_page_screenshot", "Take a screenshot of the visible area of a browser tab page."),
+        Map.entry("browser_tab_open", "Open a new browser tab at a URL."),
+        Map.entry("browser_tab_close", "Close browser tabs by their tab id."),
+        Map.entry("browser_page_click", "Click one element marked free to click in a browser page read result."),
+        Map.entry("browser_page_act", "Act on a browser page with a batch of click, type, and select steps."),
+        Map.entry("browser_login_needed", "Report a login screen in a browser tab so the server can log in or ask the user."),
+        Map.entry("browser_turn_wait", "Wait for the browser turn when a browser tool was blocked by another task."),
+        Map.entry("approval_resume", "Resume an approved task that stopped, using the same approval."));
+
     private final LiveProperties<DelegationProperties> delegationProperties;
     private final McpMemoryRemember memoryRemember;
     private final McpMediaObservationTools mediaObservations;
@@ -35,6 +94,7 @@ public class McpToolCatalog {
     private final McpConnectorAttachTool connectorAttach;
     private final McpServiceConnectTool serviceConnect;
     private final McpBrowserTurnWaitTool browserTurnWait;
+    private final McpBrowserLoginNeededTool browserLoginNeeded;
     private final McpTaskKnowledgeRead taskKnowledge;
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpUserProfileTools userProfileTools;
@@ -163,10 +223,23 @@ public class McpToolCatalog {
                         "required",
                         List.of("query")))),
             taskTools.definitions(), followUpTools.definitions(), workTree.definitions(),
-            List.of(memoryForget.definition(), userProfileTools.readDefinition(), userProfileTools.updateDefinition(), connectorAttach.definition(), serviceConnect.definition(), browserTurnWait.definition()), McpBrowserTabDefinitions.all(),
+            List.of(memoryForget.definition(), userProfileTools.readDefinition(), userProfileTools.updateDefinition(), connectorAttach.definition(), serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition()), McpBrowserTabDefinitions.all(),
             knowledgeTools.definitions(), List.of(taskKnowledge.definition()), taskKnowledgeWrites.definitions())
             .flatMap(List::stream)
+            .map(McpToolCatalog::prependEnglishLead)
             .map(McpToolCatalog::allowRuntimeContext).toList();
+    }
+
+
+    /** 요지가 있으면 설명 앞에 붙인 새 정의를, 없으면 받은 정의를 그대로 돌려준다. 빠진 도구는 테스트가 잡는다. */
+    private static Map<String, Object> prependEnglishLead(Map<String, Object> tool) {
+        String lead = ENGLISH_LEADS.get(String.valueOf(tool.get("name")));
+        if (lead == null || !(tool.get("description") instanceof String description)) {
+            return tool;
+        }
+        var definition = new LinkedHashMap<>(tool);
+        definition.put("description", lead + " " + description);
+        return definition;
     }
 
 

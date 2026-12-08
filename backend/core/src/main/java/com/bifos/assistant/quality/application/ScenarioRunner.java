@@ -1,15 +1,11 @@
 package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
-import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
-import com.bifos.assistant.runtime.application.AgentRuntimes;
-import com.bifos.assistant.runtime.application.dto.RunCommand;
-import com.bifos.assistant.runtime.application.dto.RunResult;
-import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
-import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
-import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
@@ -23,9 +19,12 @@ import com.bifos.assistant.quality.domain.ScenarioResult.StepResult;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.infra.ScenarioBriefingNews;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
-import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.task.application.BriefingSchedules;
+import com.bifos.assistant.task.application.dto.EvaluationBriefingRun;
+import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -37,19 +36,18 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 시나리오 한 번을 끝까지 돌린다(docs/features/admin/scenario-checks/flow.md 의 "실행 한 번의 흐름").
  *
  * <p>평가 전용 사용자의 새 대화 하나에서 단계를 정의 순서대로 돌린다. 말은 사람이 보낸 질문과 같은 {@link ChatService#send} 길로 보내고, 카드는 웹의
- * 단추가 부르는 서비스로 누른다. 답의 뜻은 도구 없는 모델 호출 한 번으로 판정한다. 단계가 통과하지 못하면 남은 단계는 보내지 않는다. 마지막 답이 맞아도 앞 단계의 실패는 실패다. 카드를 다시 누르지 않는다.
+ * 단추가 부르는 서비스로 누른다. 브리핑 단계는 가상 소식을 준비하고 정해 둔 발화와 같은 시작과 회복으로 평가 사용자의 아침 브리핑을 한 번 발화해 기본 대화를 본다.
+ * 답의 뜻은 {@link ScenarioMeaningJudge} 가 도구 없는 모델 호출 한 번으로 판정한다. 단계가 통과하지 못하면 남은 단계는 보내지 않는다. 마지막 답이 맞아도 앞 단계의 실패는 실패다. 카드를 다시 누르지 않는다.
  */
 @Slf4j
 @Component
@@ -62,10 +60,8 @@ class ScenarioRunner {
     static final String NO_ANSWER = "NO_ANSWER";
     static final String MEANING = "MEANING";
     static final String JUDGE_FAILED = "JUDGE_FAILED";
-    /** 뜻 판정 입력의 첫 줄이다. 가짜 Hermes 가 이 표지를 보고 답을 고른다. */
-    static final String PROMPT_MARK = "[시나리오 의미 판정]";
-    private static final String INVALID_OUTPUT = "SCENARIO_JUDGE_INVALID";
-    private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 사람 없이 돌아야 할 브리핑 단계에서 기본 대화에 사용자 메시지가 생겼다. */
+    static final String USER_MESSAGE = "USER_MESSAGE";
 
     private final EvalRuns runs;
     private final QualityRunRepository rows;
@@ -77,10 +73,11 @@ class ScenarioRunner {
     private final AppUserRepository users;
     private final ChatService chat;
     private final FollowUpService followUps;
-    private final ExecutionRecorder executions;
-    private final AgentRuntimes runtimes;
-    private final ModelTierService modelTiers;
+    private final ScenarioMeaningJudge judge;
     private final BackgroundTasks background;
+    private final RoomConversations rooms;
+    private final BriefingSchedules briefings;
+    private final ScenarioBriefingNews briefingNews;
     private final Clock clock;
 
 
@@ -93,15 +90,16 @@ class ScenarioRunner {
     /** 단계를 차례로 돌리고, 대화가 만든 것을 비운 뒤 줄을 끝낸다. 도중의 예외는 그 단계를 실행 오류로 닫는다. */
     void run(Long runId, Long evaluationUserId, ScenarioDefinition definition) {
         CurrentUser evaluation = null;
-        Conversation conversation = null;
+        Context context = null;
         Instant startedAt = clock.instant();
         try {
             cleaner.recleanFinished();
             evaluation = EvaluationUserService.asCurrentUser(users.findById(evaluationUserId).orElseThrow());
             Agent primary = evaluationUsers.primaryAgent(evaluation).orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
-            conversation = chat.startEmpty(evaluation, primary.code());
+            // 새 대화는 말을 보내거나 카드를 누르는 단계가 있을 때만 연다. 브리핑만 있는 시나리오는 기본 대화만 쓴다
+            Conversation conversation = definition.steps().stream().anyMatch(step -> step.brief() == null) ? chat.startEmpty(evaluation, primary.code()) : null;
             Instant runDeadline = rows.findById(runId).map(QualityRun::deadlineAt).orElse(null);
-            Context context = new Context(runId, evaluation, primary, conversation, definition, runDeadline);
+            context = new Context(runId, evaluation, primary, conversation, definition, runDeadline);
             for (Step step : definition.steps()) {
                 StepResult result = runStep(runId, step, context);
                 if (result == null || !runs.recordStep(runId, result)) {
@@ -114,37 +112,40 @@ class ScenarioRunner {
             }
         } catch (RuntimeException ex) {
             log.error("시나리오가 도중에 멈췄다 runId={}", runId, ex);
-            if (conversation == null) {
+            if (context == null) {
                 // 대화를 열기 전에 멈추면 단계가 모두 미실행으로만 남아 까닭이 보이지 않는다. 첫 단계를 실행 오류로 적는다
                 Step first = definition.steps().getFirst();
                 runs.recordStep(runId, new StepResult(first.id(), first.action(), ScenarioStepStatus.ERROR, RUN_FAILED, expected(first), List.of(), startedAt,
                     clock.instant(), null, null));
             }
         } finally {
-            finish(runId, evaluation, conversation, startedAt);
+            finish(runId, evaluation, context == null ? null : context.conversation, context == null ? null : context.room, startedAt);
         }
     }
 
 
-    /** 대화의 카드를 닫고 만든 것을 비운 뒤 줄을 끝낸다. 통과한 실행은 대화를 지우고, 실패한 실행은 보관 기간 동안 남긴다. */
-    private void finish(Long runId, CurrentUser evaluation, Conversation conversation, Instant startedAt) {
-        boolean cleaned = conversation == null;
-        try {
-            if (conversation != null) {
-                Long conversationId = conversation.id();
+    /**
+     * 대화의 카드를 닫고 만든 것을 비운 뒤 줄을 끝낸다. 통과한 실행은 새 대화를 지우고, 실패한 실행은 보관 기간 동안 남긴다. 브리핑을 돌린 기본 대화는 사용자의 대화라
+     * 비우기만 하고 지우지 않는다.
+     */
+    private void finish(Long runId, CurrentUser evaluation, Conversation conversation, Conversation room, Instant startedAt) {
+        boolean cleaned = true;
+        for (Conversation used : Stream.of(conversation, room).filter(Objects::nonNull).toList()) {
+            try {
+                Long conversationId = used.id();
                 if (!driver.waitUntil(clock.instant().plus(TurnDriver.STOP_GRACE), () -> !driver.running(conversationId))) {
                     driver.stopConversation(evaluation, conversationId);
                 }
                 // 마감으로 이미 끝난 줄이면 끝난 시각까지만 찾아, 그 뒤 시작한 다음 실행의 대화 칸 빈 예약 작업을 보관하지 않는다
                 Instant endedAt = rows.findById(runId).filter(run -> !run.running()).map(QualityRun::finishedAt).orElse(null);
-                cleaned = cleaner.cleanQuestion(evaluation, conversationId, startedAt, endedAt);
+                cleaned &= cleaner.cleanQuestion(evaluation, conversationId, startedAt, endedAt);
+            } catch (RuntimeException ex) {
+                cleaned = false;
+                log.warn("시나리오 대화를 비우지 못했다 runId={}", runId, ex);
             }
-        } catch (RuntimeException ex) {
-            cleaned = false;
-            log.warn("시나리오 대화를 비우지 못했다 runId={}", runId, ex);
         }
         try {
-            QualityRun run = runs.finishScenario(runId, cleaned);
+            QualityRun run = runs.finishScenario(runId, cleaned, room == null);
             if (conversation != null && run.status() == QualityRunStatus.PASSED && conversations.dropConversation(evaluation, conversation.id())) {
                 runs.dropScenarioLinks(runId, Set.of(conversation.publicId()));
             }
@@ -161,6 +162,9 @@ class ScenarioRunner {
      * @return 줄이 이미 끝나 시작을 적지 못했으면 null
      */
     private StepResult runStep(Long runId, Step step, Context context) {
+        if (step.brief() != null) {
+            return runBrief(runId, step, context);
+        }
         Long conversationId = context.conversation.id();
         UUID conversationPublicId = context.conversation.publicId();
         Instant startedAt = clock.instant();
@@ -172,9 +176,8 @@ class ScenarioRunner {
         if (context.conversation.hermesSessionId() == null) {
             runs.markConversation(runId, context.conversation);
         }
-        Instant stepEnd = startedAt.plus(Duration.ofMinutes(context.definition.stepTimeoutMinutes()));
-        Instant deadline = context.runDeadline != null && context.runDeadline.isBefore(stepEnd) ? context.runDeadline : stepEnd;
-        Attempt attempt = new Attempt(observer.roots(conversationId).size());
+        Instant deadline = deadline(context, startedAt);
+        Attempt attempt = new Attempt(conversationId, observer.roots(conversationId).size());
         if (step.send() != null) {
             send(step, context, attempt, deadline);
         } else {
@@ -185,6 +188,76 @@ class ScenarioRunner {
         }
         return new StepResult(step.id(), step.action(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), conversationId,
             conversationPublicId);
+    }
+
+
+    /**
+     * 가상 소식을 준비하고 평가 사용자의 아침 브리핑을 한 번 발화해 끝날 때까지 기다린다. 발화가 성공하고 기본 대화에 사용자 메시지가 생기지 않았으면 기대한 뜻을 본다.
+     * 끝나면 가상 소식을 비우고 브리핑 줄을 꺼, 남은 기다림 줄이 다음 간격에 열리지 않게 한다.
+     *
+     * @return 줄이 이미 끝나 시작을 적지 못했으면 null
+     */
+    private StepResult runBrief(Long runId, Step step, Context context) {
+        CurrentUser evaluation = context.evaluation;
+        Conversation room = rooms.findOrCreate(evaluation);
+        context.room = room;
+        Instant startedAt = clock.instant();
+        List<String> expected = expected(step);
+        if (!runs.recordStep(runId, new StepResult(step.id(), step.action(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
+            room.id(), room.publicId()))) {
+            return null;
+        }
+        Instant deadline = deadline(context, startedAt);
+        Attempt attempt = new Attempt(room.id(), observer.roots(room.id()).size());
+        long userMessagesBefore = userMessages(evaluation, room.id());
+        briefingNews.prepare(evaluation.id(), step.brief().news());
+        try {
+            Long taskRunId = briefings.fireEvaluationNow(evaluation.id());
+            AtomicReference<EvaluationBriefingRun> last = new AtomicReference<>();
+            boolean ended = driver.waitUntil(deadline, () -> {
+                last.set(briefings.pollEvaluation(taskRunId).orElse(null));
+                return last.get() == null || last.get().ended();
+            });
+            if (!ended) {
+                // 줄을 먼저 꺼, 멈추는 사이 정해 둔 간격이 남은 기다림 줄을 열어 브리핑이 하나 더 남지 않게 한다
+                briefings.pauseEvaluation(evaluation.id());
+                driver.stopConversation(evaluation, room.id());
+                attempt.end(ScenarioStepStatus.TIMED_OUT, TIMED_OUT);
+            } else if (last.get() == null || last.get().status() != TaskRunStatus.SUCCEEDED) {
+                attempt.observed.add("run=" + (last.get() == null ? "none" : last.get().status() + (last.get().reason() == null ? "" : ":" + last.get().reason())));
+                attempt.end(ScenarioStepStatus.FAILED, RUN_FAILED);
+            } else {
+                long added = userMessages(evaluation, room.id()) - userMessagesBefore;
+                attempt.observed.add("run=SUCCEEDED");
+                attempt.observed.add("userMessages=" + added);
+                if (added > 0) {
+                    attempt.end(ScenarioStepStatus.FAILED, USER_MESSAGE);
+                }
+            }
+        } finally {
+            briefingNews.clear(evaluation.id());
+            briefings.pauseEvaluation(evaluation.id());
+        }
+        if (attempt.status == ScenarioStepStatus.PASSED) {
+            check(step, context, attempt, deadline);
+        }
+        return new StepResult(step.id(), step.action(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), room.id(),
+            room.publicId());
+    }
+
+
+    private long userMessages(CurrentUser evaluation, Long conversationId) {
+        return chat.history(evaluation, conversationId, MessageCursor.ALL).messages().stream()
+            .map(ChatMessage::role)
+            .filter(role -> role == MessageRole.USER)
+            .count();
+    }
+
+
+    /** 단계 상한과 실행 마감 가운데 이른 것이다. */
+    private static Instant deadline(Context context, Instant startedAt) {
+        Instant stepEnd = startedAt.plus(Duration.ofMinutes(context.definition.stepTimeoutMinutes()));
+        return context.runDeadline != null && context.runDeadline.isBefore(stepEnd) ? context.runDeadline : stepEnd;
     }
 
 
@@ -282,28 +355,31 @@ class ScenarioRunner {
             }
         }
         if (expect.meaning() != null) {
-            List<TurnObservation> turns = observer.observe(context.evaluation, context.conversation.id(), false).turns();
+            List<TurnObservation> turns = observer.observe(context.evaluation, attempt.conversationId, false).turns();
             String answer = turns.size() > attempt.rootsBefore ? turns.getLast().answer() : "";
             if (answer.isBlank()) {
                 attempt.observed.add("answer=none");
                 attempt.end(ScenarioStepStatus.FAILED, NO_ANSWER);
                 return;
             }
-            try {
-                // 판정도 단계 상한 안에 끝나야 한다. 이미 지났으면 판정하지 않고, 판정 중에 지나면 결과와 상관없이 시간 초과다
-                Verdict verdict = clock.instant().isBefore(deadline) ? judge(context, expect.meaning(), answer) : null;
-                if (verdict == null || clock.instant().isAfter(deadline)) {
-                    attempt.end(ScenarioStepStatus.TIMED_OUT, TIMED_OUT);
-                    return;
-                }
-                // 모델의 설명은 답을 그대로 인용할 수 있어 저장하지 않는다. 결과에는 일치 여부만 남긴다
-                attempt.observed.add("meaning=" + (verdict.match() ? "일치" : "다름"));
-                if (!verdict.match()) {
-                    attempt.end(ScenarioStepStatus.FAILED, MEANING);
-                }
-            } catch (JudgeFailed ex) {
-                log.warn("시나리오 단계의 뜻을 판정하지 못했다 step={}", step.id(), ex);
+            // 판정도 단계 상한 안에 끝나야 한다. 이미 지났으면 판정하지 않고, 판정 중에 지나면 결과와 상관없이 시간 초과다
+            if (!clock.instant().isBefore(deadline)) {
+                attempt.end(ScenarioStepStatus.TIMED_OUT, TIMED_OUT);
+                return;
+            }
+            Optional<Boolean> match = judge.matches(context.runId, context.evaluation, context.primary, expect.meaning(), answer);
+            if (match.isEmpty()) {
                 attempt.end(ScenarioStepStatus.ERROR, JUDGE_FAILED);
+                return;
+            }
+            if (clock.instant().isAfter(deadline)) {
+                attempt.end(ScenarioStepStatus.TIMED_OUT, TIMED_OUT);
+                return;
+            }
+            // 모델의 설명은 답을 그대로 인용할 수 있어 저장하지 않는다. 결과에는 일치 여부만 남긴다
+            attempt.observed.add("meaning=" + (match.get() ? "일치" : "다름"));
+            if (!match.get()) {
+                attempt.end(ScenarioStepStatus.FAILED, MEANING);
             }
         }
     }
@@ -328,118 +404,12 @@ class ScenarioRunner {
     private static List<String> expected(Step step) {
         ScenarioDefinition.Expect expect = step.expect();
         return Stream.of(step.press() == null ? null : "press=" + step.press().card() + ":" + step.press().value(),
+            step.brief() == null ? null : "userMessages=0",
             expect.card() == null ? null : "card=" + expect.card(),
             expect.cardStatus() == null ? null : "status=" + expect.cardStatus(),
             expect.meaning() == null ? null : "meaning=" + expect.meaning()).filter(Objects::nonNull).toList();
     }
 
-
-    /**
-     * 답이 기대한 뜻인지 모델에 한 번 묻는다. 평가 사용자의 기본 에이전트로 대화 없는 실행 하나를 돌리고, 도구를 쓰지 말고 한 줄 JSON 만 답하게 한다. 실행 줄은
-     * 실패해도 남긴다. 판정이 실패하면 제품 실패가 아니라 실행 오류이므로 {@link JudgeFailed} 를 던진다.
-     */
-    private Verdict judge(Context context, String expectedMeaning, String answer) {
-        CurrentUser evaluation = context.evaluation;
-        Agent agent = context.primary;
-        AgentExecution execution = null;
-        String runId = null;
-        String session = null;
-        boolean awaited = false;
-        try {
-            ResolvedModelTier resolved = modelTiers.detachedChoice(evaluation, agent);
-            session = runs.newModelSession(context.runId);
-            execution = executions.startDetached(evaluation, agent, resolved.choice(), resolved.tier(), session, ExecutionAdmission.BACKGROUND);
-            // 실행 줄을 먼저 만들고 그룹이 숨긴 모델인지 본다. 거절해도 그 오류 코드로 실패한 줄이 남는다
-            modelTiers.requireRunnable(evaluation, agent, resolved.choice());
-            RunCommand command = new RunCommand(agent.runtimeTarget(), prompt(expectedMeaning, answer), null, session,
-                resolved.choice().provider(), resolved.choice().model(), resolved.choice().reasoningEffort());
-            executions.markSubmitted(execution);
-            runId = runtimes.of(command.target()).submit(command);
-            executions.attachRunId(execution, runId);
-            RunResult result = runtimes.of(command.target()).awaitCompletion(command, runId);
-            awaited = true;
-            if (!result.succeeded()) {
-                executions.fail(execution, agent, result, resolved.choice(), result.statusLabel() == null ? "UNKNOWN" : result.statusLabel().toUpperCase());
-                throw new JudgeFailed("the judge run did not succeed", null);
-            }
-            Verdict verdict = parse(result.output());
-            if (verdict == null) {
-                executions.fail(execution, agent, result, resolved.choice(), INVALID_OUTPUT);
-                throw new JudgeFailed("the judge answer is not the expected JSON", null);
-            }
-            executions.complete(execution, agent, result, resolved.choice());
-            return verdict;
-        } catch (JudgeFailed ex) {
-            throw ex;
-        } catch (RuntimeException ex) {
-            if (runId != null && !awaited) {
-                // 결과를 받지 못한 판정 실행은 대화가 없어 대화 멈추기로 멈추지 않는다. 슬롯을 놓은 뒤에도 돌지 않게 여기서 멈춘다
-                try {
-                    runtimes.of(agent.runtimeTarget()).stop(agent.runtimeTarget(), runId);
-                } catch (RuntimeException stopFailure) {
-                    log.warn("결과를 받지 못한 시나리오 판정 실행을 멈추지 못했다 runId={}", runId, stopFailure);
-                }
-            }
-            if (execution != null) {
-                try {
-                    executions.fail(execution, ex instanceof ApiException api ? api.code().name() : INVALID_OUTPUT);
-                } catch (RuntimeException failure) {
-                    log.warn("시나리오 판정 실행 줄을 실패로 남기지 못했다 executionId={}", execution.id(), failure);
-                }
-            }
-            throw new JudgeFailed("the judge run failed", ex);
-        } finally {
-            if (session != null) {
-                try {
-                    runtimes.of(agent.runtimeTarget()).deleteSession(agent.runtimeTarget(), session);
-                } catch (RuntimeException ex) {
-                    log.warn("시나리오 판정 session을 지우지 못했다 runId={}", context.runId, ex);
-                }
-            }
-        }
-    }
-
-
-    private static String prompt(String expectedMeaning, String answer) {
-        return PROMPT_MARK + "\n도구를 쓰지 말고 아래 답이 기대한 뜻과 같은지만 판정한다. 표현이 달라도 뜻이 같으면 일치다."
-            + "\n{\"match\": true 또는 false, \"reason\": \"한 문장 근거\"} 한 줄 JSON 만 답한다.\n\n기대한 뜻: " + expectedMeaning
-            + "\n\n답:\n" + answer;
-    }
-
-
-    /** 답에서 첫 JSON 객체를 읽는다. 형식이 틀리면 null 이다. */
-    private static Verdict parse(String output) {
-        if (output == null) {
-            return null;
-        }
-        int start = output.indexOf('{');
-        int end = output.lastIndexOf('}');
-        if (start < 0 || end < start) {
-            return null;
-        }
-        try {
-            JsonNode node = JSON.readTree(output.substring(start, end + 1));
-            if (!node.path("match").isBoolean()) {
-                return null;
-            }
-            return new Verdict(node.path("match").asBoolean());
-        } catch (JacksonException ex) {
-            return null;
-        }
-    }
-
-
-    /** 뜻 판정 결과다. 모델의 설명은 읽지만 저장하지 않는다. */
-    private record Verdict(boolean match) {
-    }
-
-    /** 판정 모델이 답하지 못했거나 형식이 틀렸다. */
-    private static final class JudgeFailed extends RuntimeException {
-
-        private JudgeFailed(String message, Throwable cause) {
-            super(message, cause);
-        }
-    }
 
     /** 실행 한 번이 단계 사이에 넘기는 값이다. */
     @RequiredArgsConstructor
@@ -451,6 +421,8 @@ class ScenarioRunner {
         private final ScenarioDefinition definition;
         private final Instant runDeadline;
         private final Set<UUID> seen = new HashSet<>();
+        /** 브리핑 단계가 쓴 평가 사용자의 기본 대화다. 브리핑이 없으면 null 이다. */
+        private Conversation room;
         private List<FollowUpSnapshot> shown = List.of();
         private FollowUpSnapshot pressed;
     }
@@ -458,6 +430,7 @@ class ScenarioRunner {
     /** 단계 하나가 도는 동안 모으는 값이다. */
     @RequiredArgsConstructor
     private static final class Attempt {
+        private final Long conversationId;
         private final int rootsBefore;
         private final List<String> observed = new ArrayList<>();
         private ScenarioStepStatus status = ScenarioStepStatus.PASSED;

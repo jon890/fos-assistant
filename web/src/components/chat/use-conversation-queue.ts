@@ -1,5 +1,6 @@
 "use client";
 
+import type { PlanChoice } from "@/lib/work-plan";
 import { describePendingFailure } from "./conversation-session-helpers";
 import type { ReplyTarget } from "@/lib/reply";
 import type { ConversationSessionState } from "./use-conversation-session-state";
@@ -27,6 +28,12 @@ type Context = Pick<
   Pick<ConversationSend, "send"> &
   Pick<QueuedConfirm, "confirm">;
 
+/**
+ * 「고칠게요」 로 대기 줄에 넣은 글의 번호와 답장 대상이다. 서버의 대기 줄은 계획 수정인지 알려 주지 않아 화면이 기억한다. 대기 글 번호는 서버
+ * 줄 번호라 대화가 달라도 겹치지 않고, 취소하거나 화면을 새로 고치면 사라진다.
+ */
+const planEdits = new Map<number, ReplyTarget>();
+
 export function useConversationQueue({
   conversationIdRef,
   enqueueing,
@@ -50,6 +57,8 @@ export function useConversationQueue({
    * @param source 글의 출처. 입력창 글만 서버에 끼워 넣기를 청한다
    * @param onAccepted 서버가 받아 대기 말풍선이 생기는 같은 렌더에서 부른다. 보통 보내기가 띄운 말풍선을 이때 뺀다
    * @param replyMessageId 지난 선택 카드의 답이면 그 카드가 든 답의 번호다(open-ask-cards 설계)
+   * @param planChoices 계획 카드의 「고칠게요」 답장이면 고르던 조건이다(plan-preview design 「계획 고치기」)
+   * @param planReply 계획 카드의 「고칠게요」 답장이면 그 답장 대상이다. 취소하면 글과 함께 되돌린다
    */
   async function queueMessage(
     text: string,
@@ -57,6 +66,8 @@ export function useConversationQueue({
     source: QueueSource,
     onAccepted?: () => void,
     replyMessageId: number | null = null,
+    planChoices?: PlanChoice[],
+    planReply?: ReplyTarget,
   ): Promise<boolean> {
     // 첫 송신 전에 빈 대화 식별자를 확보한다. 아직 확보하지 못했으면 대기 메시지를 받지 않는다.
     if (
@@ -75,6 +86,7 @@ export function useConversationQueue({
         source === "composer" && replyMessageId === null,
         onAccepted,
         replyMessageId,
+        planChoices,
       );
       if (selectionVersion.current !== version) return result.ok;
       if (!result.ok) {
@@ -86,6 +98,8 @@ export function useConversationQueue({
         );
         return false;
       }
+      if (planReply && result.data.added)
+        planEdits.set(result.data.added.id, planReply);
       // 기다리는 동안 다음 글을 쓰기 시작했으면 그 글은 지우지 않는다.
       if (fromDraft)
         setDraft((current) => (current.trim() === text ? "" : current));
@@ -121,6 +135,18 @@ export function useConversationQueue({
   ): Promise<boolean> {
     if (!sending && !pending.queue.held && !hasUnsettledJudgment(pending.queue))
       return send(attachmentIds, replacementText, attachments, reply);
+    // 계획 카드의 「고칠게요」 는 지난 선택 카드의 답처럼 그 계획이 붙은 답을 가리켜 대기 줄로 보낸다(plan-preview design 「계획 고치기」).
+    // 대기 줄은 글만 받으므로 사진이나 문서를 붙였으면 이 길로 보내지 않고 아래에서 거절해 첨부를 남긴다.
+    if (reply?.planChoices !== undefined && attachmentIds.length === 0)
+      return queueMessage(
+        (replacementText ?? draft).trim(),
+        replacementText === undefined,
+        "other",
+        undefined,
+        reply.messageId,
+        reply.planChoices(),
+        reply,
+      );
     if (reply) {
       // 대기 메시지는 글만 받아 집은 것을 붙일 수 없다(스펙 chat-reference DECISION18).
       setError("답이 끝나면 답장을 보낼 수 있어요.");
@@ -169,12 +195,18 @@ export function useConversationQueue({
   /**
    * 읽기 전 말풍선의 보내기를 취소하고 그 글을 입력창에 되돌린다. 쓰던 글이 있으면 그 뒤에 줄을 바꿔 붙인다.
    * 지난 선택 카드의 답은 되돌리지 않는다. 카드가 다시 열리므로 카드에서 다시 고른다(open-ask-cards 설계).
+   * 계획 카드의 「고칠게요」 로 보낸 글은 사람이 쓴 수정 문장이라 글을 되돌리고 `restoreReply` 로 답장 대상도 되돌린다.
    */
-  async function cancelPendingMessage(pendingId: number) {
+  async function cancelPendingMessage(
+    pendingId: number,
+    restoreReply?: (target: ReplyTarget) => void,
+  ) {
     const version = selectionVersion.current;
+    const planReply = planEdits.get(pendingId);
     const cardAnswer =
-      pending.known.find((item) => item.id === pendingId)?.replyMessageId !=
-        null ||
+      (planReply === undefined &&
+        pending.known.find((item) => item.id === pendingId)?.replyMessageId !=
+          null) ||
       pending.queue.items.find((item) => item.id === pendingId)
         ?.replyMessageId != null;
     setPendingBusy(true);
@@ -184,7 +216,9 @@ export function useConversationQueue({
       if (result.ok) {
         setError(null);
         // 화면이 그 줄을 모르면 되돌릴 글이 없다. 입력창에 빈 줄만 붙지 않게 그대로 둔다.
+        planEdits.delete(pendingId);
         if (result.data.length === 0 || cardAnswer) return;
+        if (planReply) restoreReply?.(planReply);
         setDraft((current) =>
           current.trim().length === 0
             ? result.data

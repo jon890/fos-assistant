@@ -71,6 +71,7 @@ class IntegrationTestIsolationTest {
         context.getBeanFactory().registerSingleton("liveEvents", liveEvents);
         context.getBeanFactory().registerSingleton("relays", new EchoCdpRelayConnector());
         context.getBeanFactory().registerSingleton("cdpTargets", new FakeCdpTargets());
+        context.getBeanFactory().registerSingleton("loginJudgeRuns", new SwitchableLoginJudgeRuns(null));
         context.getBeanFactory().registerSingleton("contentStarter", new RecordingContentDraftJobStarter());
         context.getBeanFactory().registerSingleton("webPush", new RecordingWebPushClient());
         context.getBeanFactory().registerSingleton("linkWeb", new FakeLinkImageWeb());
@@ -172,6 +173,7 @@ class IntegrationTestIsolationTest {
             broken.getBeanFactory().registerSingleton("browsers", browsers);
             broken.getBeanFactory().registerSingleton("relays", new EchoCdpRelayConnector());
             broken.getBeanFactory().registerSingleton("cdpTargets", new FakeCdpTargets());
+            broken.getBeanFactory().registerSingleton("loginJudgeRuns", new SwitchableLoginJudgeRuns(null));
             broken.getBeanFactory().registerSingleton("contentStarter", new RecordingContentDraftJobStarter());
             broken.getBeanFactory().registerSingleton("webPush", new RecordingWebPushClient());
             broken.getBeanFactory().registerSingleton("linkWeb", new FakeLinkImageWeb());

@@ -6,8 +6,8 @@ Control Plane 이 Agent Runtime 을 부르는 실행 경계를 port 로 모아, 
 
 covers: `backend/core/src/main/java/com/bifos/assistant/runtime/`, `backend/core/src/main/java/com/bifos/assistant/acp/`, `backend/core/src/main/java/com/bifos/assistant/agent/application/AgentRuntimeSetting.java`, `backend/core/src/main/java/com/bifos/assistant/hermes/infra/HermesAgentRuntime.java`, `backend/core/src/main/java/com/bifos/assistant/hermes/infra/HermesRunEventKinds.java`, `backend/core/src/main/java/com/bifos/assistant/hermes/infra/HermesRunOutcomes.java`
 
-실행 port 는 `runtime` 패키지의 중립 계약(`AgentRuntime`)이고 구현은 둘이다. Hermes 구현(`HermesAgentRuntime`)과 ACP 구현(`acp` 패키지의 `AcpAgentRuntime`, 종류 값 `ACP`)이다. ACP 구현은 어느 제품에도 묶이지 않고, 어느 런타임을 띄울지는 서버 설정의 명령이 정한다. 실행을 부르는 곳은 `AgentRuntimes` 로 대상의 런타임 구현을 골라 부르고, 런타임 종류로 분기하지 않는다(설계의 「port 규약」).
-에이전트마다 런타임 칸(`agent.runtime`)을 갖고 기본은 Hermes 다. 운영 에이전트는 모두 Hermes 이고 붙여 둔 다른 런타임은 없다(스펙 DECISION25). 관리자만 관리자 API 로 바꾸며, 관리자 자신이나 평가 전용 사용자가 주인인 비공개 에이전트만 바꿀 수 있다. ACP 런타임 전체는 서버 설정으로 켜고 기본은 꺼짐이다. 관리자 화면에는 런타임을 고르는 자리를 두지 않는다(설계 DECISION20).
+실행 port `AgentRuntime` 의 구현은 Hermes 구현(`HermesAgentRuntime`)과 ACP 구현(`AcpAgentRuntime`) 둘이고, 실행을 부르는 곳은 `AgentRuntimes` 로 에이전트의 런타임 칸에 맞는 구현을 고른다. 운영 에이전트는 모두 Hermes 이고 ACP 런타임은 서버 설정으로 켜며 기본은 꺼짐이다.
+런타임을 고르는 규칙과 런타임 칸을 바꾸는 조건은 [흐름 문서](flow.md) 가 그림과 함께 갖는다.
 ACP 구현의 계약과 배포 조건은 [설계](design.md)의 「ACP 구현」 이 갖는다. 마지막으로 구현한 변경의 요구와 결정은 스펙 [`runtime-abstraction/spec.md`](spec.md) 가 갖는다.
 지금 실행이 Hermes 로 가는 흐름은 [실행 기록과 한도](../../agent/execution/README.md)와 [Hermes 계약](../../../../hermes/docs/contract/runs-api.md)이 갖는다.
 
@@ -52,7 +52,7 @@ Codex app-server 의 동작은 2026-11-21 에 공식 문서([app-server](https:/
 PR1 전(2026-11-21)의 모양이다. 지금 port 는 설계의 「인터페이스와 데이터」 가 갖는다.
 
 실행은 `HermesRunsClient` 하나에 모여 있고 부르는 곳은 대화 turn, 중지, 글 끼워 넣기, 재기동 복구, 위임, 사용량 정리, 대화 삭제다.
-실행 조회는 이미 Hermes 의 상태 문자열을 application 에 넘기지 않는다([Hermes 버전 올리기](../hermes-upgrade/README.md) 의 「현재 실행 조회」). 끝난 결과의 상태 문자열은 application 이 읽어 취소인지 보고 실행 기록의 오류 코드로 저장한다. port 에는 그 밖에도 Hermes 에만 있는 것이 남아 있다.
+실행 조회는 이미 Hermes 의 상태 문자열을 application 에 넘기지 않는다([Hermes 버전 올리기](../hermes-upgrade/flow.md#현재-실행-조회) 의 "현재 실행 조회"). 끝난 결과의 상태 문자열은 application 이 읽어 취소인지 보고 실행 기록의 오류 코드로 저장한다. port 에는 그 밖에도 Hermes 에만 있는 것이 남아 있다.
 
 | PR1 전 port 에 남아 있던 Hermes 전용 | 어디 | 다른 런타임에서 |
 | --- | --- | --- |

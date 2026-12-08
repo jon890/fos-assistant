@@ -6,7 +6,7 @@ import java.util.Map;
 /**
  * 시나리오 정의 파일 하나다(docs/features/admin/scenario-checks/flow.md 의 "정의 파일"). 새 흐름은 파일을 더해 만들고 실행기를 고치지 않는다.
  *
- * <p>지원하는 행동은 말 보내기와 카드 누르기뿐이다. 임의 주소나 명령을 받지 않는다.
+ * <p>지원하는 행동은 말 보내기, 카드 누르기, 가상 소식으로 아침 브리핑 발화하기뿐이다. 임의 주소나 명령을 받지 않는다.
  *
  * @param id 시나리오 id. 파일 이름과 같다
  * @param version 정의를 고칠 때 올린다. 결과에 함께 남아 어느 정의로 돌았는지 보인다
@@ -32,21 +32,38 @@ public record ScenarioDefinition(
 
 
     /**
-     * 단계 하나다. {@code send} 와 {@code press} 가운데 하나만 있다.
+     * 단계 하나다. {@code send}, {@code press}, {@code brief} 가운데 하나만 있다.
      *
      * @param send 평가 대화에 보낼 말
      * @param press 앞 단계에 뜬 카드에서 누를 단추
+     * @param brief 평가 사용자의 기본 대화에서 아침 브리핑을 한 번 발화할 가상 소식
      * @param expect 이 단계 뒤에 볼 것. 없으면 행동이 끝나기만 하면 통과다
      */
-    public record Step(String id, String send, Press press, Expect expect) {
+    public record Step(String id, String send, Press press, Brief brief, Expect expect) {
 
         public Step {
             expect = expect == null ? Expect.NONE : expect;
         }
 
 
+        public Step(String id, String send, Press press, Expect expect) {
+            this(id, send, press, null, expect);
+        }
+
+
         public String action() {
+            if (brief != null) {
+                return "brief";
+            }
             return send != null ? "send" : "press";
+        }
+    }
+
+    /** 아침 브리핑이 브리핑 연결의 줄처럼 읽을 가상 소식이다. 실제 서비스의 값이 아니라 정의에 적은 합성 값이다. */
+    public record Brief(List<String> news) {
+
+        public Brief {
+            news = news == null ? List.of() : List.copyOf(news);
         }
     }
 

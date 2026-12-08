@@ -174,6 +174,8 @@ class McpMemoryToolTest {
                 "agent_delegate_steps",
                 "agent_status",
                 "agent_stop",
+                // 계획 보이기가 기본으로 켜져 있어 계획 시작 도구가 목록에 있다.
+                "agent_plan_start",
                 "agent_report",
                 "ask_user",
                 "follow_up_propose",
@@ -204,6 +206,7 @@ class McpMemoryToolTest {
                 "connector_attach",
                 "service_connect",
                 "browser_turn_wait",
+                "browser_login_needed",
                 "browser_tabs",
                 "browser_page_read",
                 "browser_page_screenshot",

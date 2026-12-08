@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.login.application.LoginPages;
+import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
@@ -243,7 +244,8 @@ class ServiceConnects implements ServiceConnectRequests {
             }
         }
         Map<String, Object> body;
-        if (page.isEmpty() || !page.get().asksLogin()) {
+        // 로그인 화면인지는 모델의 첫 판단이 정한다. 판단이 실패하면 비서가 그 탭을 읽고 로그인 화면이면 알림 도구를 부른다(in-chat-login 설계 「PR9 비서의 로그인 알림」)
+        if (page.isEmpty() || pages.screen(user.id(), origin.id(), origin.treeRootId(), tab, false).verdict() != ScreenVerdict.LOGIN) {
             connectTabs.remember(user.id(), origin.id(), tab, site, then);
             body = status(NOT_LOGIN_PAGE);
         } else {
