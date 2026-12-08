@@ -45,11 +45,9 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -96,73 +94,55 @@ public class TaskRunStarter {
     private final TaskRunFinisher finisher;
     private final ConnectorScheduledTasks routes;
     private final DeployIntake intake;
-    /** 정해 둔 간격의 시작 단계와 평가 실행의 한 줄 시작이 같은 줄을 함께 열지 않게 한다. 서버 하나를 전제로 한다. */
-    private final ReentrantLock startLock = new ReentrantLock();
 
 
     /**
      * {@code QUEUED} 줄을 예정 시각 순으로 열어 본다. 한 줄의 실패는 그 줄에서 멈추고 다음 줄로 간다.
      *
+     * <p>{@link #advanceOne} 과 같은 잠금으로 돌아 정해 둔 간격과 평가 실행이 같은 줄을 함께 열지 않는다. 서버 하나를 전제로 한다.
+     *
      * @return turn 을 연 줄 수
      */
-    public int startQueued(Instant now) {
-        startLock.lock();
-        try {
-            return startAllQueued(now);
-        } finally {
-            startLock.unlock();
+    public synchronized int startQueued(Instant now) {
+        recoverChecks(now);
+        int started = 0;
+        for (TaskRun run : runs.findByStatusOrderByScheduledForAscIdAsc(TaskRunStatus.QUEUED)) {
+            Boolean opened = admitAndStart(run.id(), now);
+            if (opened == null) {
+                break;
+            }
+            started += opened ? 1 : 0;
         }
+        return started;
     }
 
 
     /**
-     * 발화 줄 하나만 지금 열어 본다. 평가 실행의 즉시 발화가 정해 둔 간격을 기다리지 않게 쓴다. 판정과 시작은 {@link #startQueued} 와 같다. 바쁘거나 배포 중이면
-     * 줄을 {@code QUEUED} 로 두어 다음 간격이나 다음 부름이 다시 연다.
-     *
-     * @return turn 을 띄웠으면 true
+     * 발화 줄 하나만 {@link #startQueued} 와 같은 회복과 시작으로 지금 진행한다. 평가 실행의 즉시 발화가 정해 둔 간격을 기다리지 않게 쓴다. 끝난 살펴보기는 결과를
+     * 회복하고, 기다리는 줄은 열어 본다. 열지 못하면 {@code QUEUED} 로 남는다.
      */
-    public boolean startOne(Long runId, Instant now) {
-        startLock.lock();
-        try {
-            Optional<Admission> admitted = intake.admitAuto();
-            if (admitted.isEmpty()) {
-                return false;
-            }
-            try (Admission admission = admitted.get()) {
-                return start(runId, now);
-            }
-        } finally {
-            startLock.unlock();
-        }
-    }
-
-
-    /** 끝난 살펴보기의 결과를 발화 줄 하나에 회복한다. {@link #startQueued} 앞의 회복과 같고, 이미 끝났거나 살펴보기가 도는 줄은 그대로 둔다. */
-    public void recoverOne(Long runId, Instant now) {
+    public synchronized void advanceOne(Long runId, Instant now) {
         transactions.executeWithoutResult(status -> recoverCheck(runId, now));
+        admitAndStart(runId, now);
     }
 
 
-    private int startAllQueued(Instant now) {
-        recoverChecks(now);
-        List<TaskRun> queued = runs.findByStatusOrderByScheduledForAscIdAsc(TaskRunStatus.QUEUED);
-        int started = 0;
-        for (TaskRun run : queued) {
-            // 배포 중에는 발화 줄을 QUEUED 로 두고 시작만 미룬다. 풀린 뒤 지금 규칙의 시작 시한 안이면 연다(무중단 배포 스펙 REQ2).
-            // 입장권은 발화 줄을 RUNNING 으로 적거나 turn 잠금을 잡을 때까지 쥔다.
-            Optional<Admission> admitted = intake.admitAuto();
-            if (admitted.isEmpty()) {
-                break;
-            }
-            try (Admission admission = admitted.get()) {
-                if (start(run.id(), now)) {
-                    started++;
-                }
-            } catch (RuntimeException ex) {
-                log.warn("예약 작업의 발화를 열지 못했다 taskRunId={}", run.id(), ex);
-            }
+    /**
+     * 배포 중에는 줄을 QUEUED 로 두고 시작만 미룬다(무중단 배포 스펙 REQ2). 입장권은 줄을 RUNNING 으로 적거나 turn 잠금을 잡을 때까지 쥔다.
+     *
+     * @return 입장하지 못했으면 null, 열다 실패하면 로그를 남기고 false
+     */
+    private Boolean admitAndStart(Long runId, Instant now) {
+        Optional<Admission> admitted = intake.admitAuto();
+        if (admitted.isEmpty()) {
+            return null;
         }
-        return started;
+        try (Admission admission = admitted.get()) {
+            return start(runId, now);
+        } catch (RuntimeException ex) {
+            log.warn("예약 작업의 발화를 열지 못했다 taskRunId={}", runId, ex);
+            return false;
+        }
     }
 
 

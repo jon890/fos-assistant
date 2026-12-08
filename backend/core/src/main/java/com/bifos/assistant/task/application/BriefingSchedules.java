@@ -18,7 +18,6 @@ import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.MissedPolicy;
 import com.bifos.assistant.task.domain.type.TaskKind;
-import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.task.infra.TaskRepository;
@@ -210,7 +209,7 @@ public class BriefingSchedules implements FirstSignInListener {
     public Long fireEvaluationNow(Long userId) {
         Instant now = clock.instant();
         Long runId = transactions.execute(status -> queueEvaluation(userId, now));
-        starter.startOne(runId, now);
+        starter.advanceOne(runId, now);
         return runId;
     }
 
@@ -242,10 +241,8 @@ public class BriefingSchedules implements FirstSignInListener {
         if (found.isEmpty()) {
             return Optional.empty();
         }
-        if (found.get().status() == TaskRunStatus.QUEUED) {
-            starter.startOne(runId, now);
-        } else if (found.get().status() == TaskRunStatus.RUNNING) {
-            starter.recoverOne(runId, now);
+        if (!EvaluationBriefingRun.of(found.get()).ended()) {
+            starter.advanceOne(runId, now);
         }
         return transactions.execute(status -> taskRuns.findById(runId)).map(EvaluationBriefingRun::of);
     }

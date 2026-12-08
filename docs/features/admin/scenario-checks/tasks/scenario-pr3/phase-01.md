@@ -24,11 +24,11 @@
 
 ### 3. `TaskRunStarter`
 
-`startQueued` 와 새 `startOne`, `recoverOne` 이 한 잠금 아래 돈다. 둘 다 기존 `start`, `recoverCheck` 를 부른다.
+`startQueued` 와 새 `advanceOne` 이 한 잠금(`synchronized`) 아래 돈다. `advanceOne` 은 줄 하나에 기존 `recoverCheck` 와 `start` 를 부른다. 파일 길이 상한 안에 두려고 입장권과 시작을 한 도우미로 묶는다.
 
 ### 4. `BriefingSchedules`
 
-`task/application` 바로 아래 클래스가 상한(30개)이라 새 클래스 대신 브리핑 일정 클래스에 둔다. `fireEvaluationNow(평가 사용자)` 가 평가 사용자인지 확인하고, 예정 시각이 빈 켜진 `BRIEFING` 작업을 찾거나 만들고, 지금 시각의 `QUEUED` 발화 줄을 만든 뒤 `startOne` 을 부른다. `pollEvaluation(발화 줄)` 은 기다림 중이면 다시 시작하고 도는 중이면 회복을 불러 상태(`dto/EvaluationBriefingRun`)를 돌려준다. `pauseEvaluation(평가 사용자)` 는 작업을 끈다.
+`task/application` 바로 아래 클래스가 상한(30개)이라 새 클래스 대신 브리핑 일정 클래스에 둔다. `fireEvaluationNow(평가 사용자)` 가 평가 사용자인지 확인하고, 예정 시각이 빈 켜진 `BRIEFING` 작업을 찾거나 만들고, 지금 시각의 `QUEUED` 발화 줄을 만든 뒤 `advanceOne` 을 부른다. `pollEvaluation(발화 줄)` 은 끝나지 않은 줄에 `advanceOne` 을 불러 상태(`dto/EvaluationBriefingRun`)를 돌려준다. `pauseEvaluation(평가 사용자)` 는 작업을 끈다.
 
 ### 5. `quality/application/ScenarioBriefingNews` (신규)
 
