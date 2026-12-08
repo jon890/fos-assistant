@@ -300,15 +300,15 @@ class BrowserReloginTest {
 
 
     @Test
-    @DisplayName("설정이 꺼졌거나 줄이 없거나 사람이 쥐었거나 로그인 카드가 로그인 탭을 쥐면 시도하지 않고 기록도 없다")
+    @DisplayName("설정이 꺼졌거나 줄이 없거나 사람이 가져갔거나 로그인 카드가 로그인 탭을 쥐면 시도하지 않고 기록도 없다")
     void skipsWithoutRecord() {
         when(saved.available()).thenReturn(false);
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
         when(saved.available()).thenReturn(true);
 
-        when(humans.human(OWNER)).thenReturn(true);
+        when(humans.taken(OWNER)).thenReturn(true);
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
-        when(humans.human(OWNER)).thenReturn(false);
+        when(humans.taken(OWNER)).thenReturn(false);
 
         when(loginHold.held(OWNER)).thenReturn(true);
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
@@ -562,14 +562,25 @@ class BrowserReloginTest {
 
 
     @Test
-    @DisplayName("방식 사이에 사람이 브라우저를 쥐면 남은 방식을 하지 않고, 그때까지의 시도가 남은 결과를 돌려준다")
+    @DisplayName("승인한 실행이 띄운 자기 로그인 카드의 사람 차지만 있으면 저장 로그인으로 다시 해 본다")
+    void ownLoginCardDoesNotBlock() {
+        fillReturns(LoginStep.DONE);
+        when(humans.human(OWNER)).thenReturn(true);
+        when(humans.taken(OWNER)).thenReturn(false);
+
+        assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.DONE);
+    }
+
+
+    @Test
+    @DisplayName("방식 사이에 사람이 브라우저를 가져가면 남은 방식을 하지 않고, 그때까지의 시도가 남은 결과를 돌려준다")
     void personTakesBetweenWays() {
         siteRow(0, LoginMethod.site());
         rows.put("google.com", new ReloginOrder.Row(true, true, LoginMethod.site(), Instant.parse("2026-12-02T00:00:00Z"), 0));
         stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
         fillReturns(LoginStep.WRONG);
         // 시작 확인, 자리 잡기, 첫 방식 앞에서는 쥐지 않았고 둘째 방식 앞에서 쥐었다
-        when(humans.human(OWNER)).thenReturn(false, false, false, true);
+        when(humans.taken(OWNER)).thenReturn(false, false, false, true);
 
         Relogin result = relogin.attempt(OWNER, STUCK, 11L);
 
