@@ -90,7 +90,9 @@ public class StartWorkPlans {
             ChatEvent[] completion = new ChatEvent[1];
             try {
                 String instruction = "사용자가 계획 카드(work_id=" + start.workId() + ")의 이대로 시작을 눌렀다. "
-                    + "맡기기 전에 로그인 상태를 본다. 로그인이 되어 있으면 그 work_id 로 agent_plan_start 를 부른다. "
+                    + "사이트가 아직 정해지지 않았으면 사이트를 되묻지 말고 로그인 확인 없이 그 work_id 로 agent_plan_start 를 부른다. "
+                    + "이때 하위 작업 도중 로그인이 필요해지면 그 작업의 카드에서 받는다. "
+                    + "사이트가 정해져 있으면 작업 지식에 따라 로그인 상태를 본다. 로그인이 되어 있으면 그 work_id 로 agent_plan_start 를 부른다. "
                     + "로그인 화면이면 로그인을 부탁하는 짧은 답으로 마친다.";
                 chat.runContinuation(user, conversationId, reservation.handle(), instruction, start.originExecutionId(), event -> {
                     if (ChatEvent.STARTED.equals(event.type())) {
