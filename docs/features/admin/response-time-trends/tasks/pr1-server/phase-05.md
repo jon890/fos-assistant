@@ -40,13 +40,13 @@
 ### 5. 테스트
 
 - `TurnDriverTest`: 답장이 없어도 흐르는 경로로 보낸다.
-- `EvalResponseTimesTest`(app, 통합): 통과해 대화를 지운 문항도 시간이 남는다. 모델을 고정한 평가는 그 모델이 나온다. 예약 문항은 시작 알림 줄을 뺀 세 시간이 남는다. 처음과 뒤 차례 응답을 다르게 보내면 첫 차례 값만 남는다. 판정 전 실패와 시간 초과는 관측한 값만 남는다. 측정 기록이 없는 이전 평가는 비교에서 빠진다. 같은 묶음의 평가만 나온다.
-- `QualityAdminControllerTest` 에 비교 경로의 `MEMBER` 거절을 더한다.
+- `EvalResponseTimesTest`(core, 단위)와 `ResponseTimeBundlesTest` 의 평가 문항 사례: 통과해 대화를 지운 문항도 시간이 남는다. 모델을 고정한 평가는 그 모델이 나온다. 예약 문항은 시작 알림 줄을 뺀 세 시간이 남는다. 처음과 뒤 차례 응답을 다르게 보내면 첫 차례 값만 남는다. 판정 전 실패와 시간 초과는 관측한 값만 남는다. 측정 기록이 없는 이전 평가는 비교에서 빠진다. 같은 묶음의 평가만 나온다.
+- `QualityAdminControllerTest` 에 비교 경로의 `MEMBER` 거절과 관리자 응답을 더한다.
 
 ## 검증
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :app:test --tests '*TurnDriver*' --tests '*EvalResponseTimesTest' --tests '*EvalRunner*' --tests '*QualityAdmin*' --tests '*ContractPathsTest' :app:archTest
+cd backend && orch slot heavy -- ./gradlew :core:test --tests '*TurnDriverTest' --tests '*EvalResponseTimesTest' --tests '*EvalRunnerTest' :app:test --tests '*ResponseTimeBundlesTest' --tests '*QualityAdminControllerTest' --tests '*ContractPathsTest' :app:archTest
 ```
 
 ```bash
@@ -57,16 +57,22 @@ node scripts/docs/move-features.ts
 
 | 파일 | 변경 |
 |---|---|
-| `backend/core/src/main/java/com/bifos/assistant/quality/application/TurnDriver.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/quality/application/EvalRunner.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/quality/domain/EvalResult.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/quality/application/TurnDriver.java` | 수정 (흐르는 경로, 첫 실행 번호) |
+| `backend/core/src/main/java/com/bifos/assistant/quality/application/EvalRunner.java` | 수정 (문항 결과에 시간) |
+| `backend/core/src/main/java/com/bifos/assistant/quality/domain/EvalResult.java` | 수정 (ItemTiming) |
 | `backend/core/src/main/java/com/bifos/assistant/quality/application/EvalResponseTimes.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/quality/application/dto/EvalResponseTimeRow.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/application/ResponseTimeBundles.java` | 수정 (실행 하나의 세 지표) |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/application/dto/RunTiming.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/infra/ResponseTimeBundleQueries.java` | 수정 (실행 하나 읽기) |
 | `backend/admin/src/main/java/com/bifos/assistant/admin/quality/presentation/QualityAdminController.java` | 수정 |
-| `backend/admin/src/main/java/com/bifos/assistant/admin/quality/presentation/QualityAdminDtos.java` | 수정 |
 | `contracts/control-plane/admin.yaml` | 수정 |
 | `contracts/control-plane/openapi.yaml` | 수정 |
 | `contracts/changes/response-time-pr1.minor.md` | 수정 |
-| `backend/app/src/test/java/com/bifos/assistant/quality/EvalResponseTimesTest.java` | 신규 |
+| `backend/core/src/test/java/com/bifos/assistant/quality/application/EvalResponseTimesTest.java` | 신규 |
+| `backend/core/src/test/java/com/bifos/assistant/quality/application/TurnDriverTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/quality/application/EvalRunnerTest.java` | 수정 (생성자 인자) |
+| `backend/app/src/test/java/com/bifos/assistant/usage/ResponseTimeBundlesTest.java` | 수정 (평가 문항 시간) |
+| `backend/app/src/test/java/com/bifos/assistant/admin/quality/QualityAdminControllerTest.java` | 수정 (비교 경로 권한) |
 | `docs/features/admin/agent-quality/design.md` | 수정 |
 | `docs/features/admin/response-time-trends/README.md` | 수정 |
-| `docs/features/admin/response-time-trends/tasks/pr1-server/index.json` | 수정 (current_phase) |

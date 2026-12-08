@@ -425,6 +425,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1conversations~1{publicId}~1messages'
   /api/v1/admin/quality/eval-bundles:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles'
+  /api/v1/admin/quality/eval-bundles/{bundleId}/response-times:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1response-times'
   /api/v1/admin/quality/evals:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1evals'
   /api/v1/admin/quality/evals/{publicId}:

@@ -106,6 +106,7 @@ class EvalRunner {
     private final EvaluationModelPins pins;
     private final EvalUsageReader usageReader;
     private final EvalPrimaryName primaryName;
+    private final EvalResponseTimes responseTimes;
 
 
     /** 평가 줄 하나를 요청 밖에서 돌린다. 줄은 {@link EvalRuns#open} 이 먼저 만든다. */
@@ -304,9 +305,9 @@ class EvalRunner {
         } finally {
             opened.release();
         }
-        runs.record(runId, new ItemResult(bundleId, question.id(), status, reason, failures, elapsedMs, startedAt, conversationId,
-            dropped ? null : opened.currentPublicId(), dropped ? List.of() : executionIds, question.keepConversation(), opened.setupIds(),
-            answerScore, question.tag(), usage));
+        runs.record(runId, responseTimes.attach(new ItemResult(bundleId, question.id(), status, reason, failures, elapsedMs, startedAt,
+            conversationId, dropped ? null : opened.currentPublicId(), dropped ? List.of() : executionIds, question.keepConversation(),
+            opened.setupIds(), answerScore, question.tag(), usage)));
         return new QuestionEnd(cleaned, environment);
     }
 

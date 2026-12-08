@@ -1071,6 +1071,34 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/quality/eval-bundles
+  /api/v1/admin/quality/eval-bundles/{bundleId}/response-times:
+    get:
+      tags:
+      - admin
+      operationId: evalResponseTimes
+      description: 그룹의 최근 평가 가운데 그 묶음의 문항 응답 시간이 남은 평가를 최근 것부터 한 줄씩 돌려준다. 시간 기록을 남기기 전의 평가는 나오지 않는다. MEMBER 역할은 거절한다.
+      parameters:
+      - name: bundleId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EvalResponseTimeRow'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/quality/eval-bundles/{bundleId}/response-times
   /api/v1/admin/quality/evals:
     get:
       tags:
@@ -3986,6 +4014,36 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LatencyRowView'
+    EvalResponseTimeRow:
+      type: object
+      properties:
+        publicId:
+          type: string
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+        tier:
+          type: string
+          nullable: true
+        model:
+          type: string
+          nullable: true
+        firstDisplayMedianMs:
+          type: integer
+          format: int64
+          nullable: true
+        firstAnswerMedianMs:
+          type: integer
+          format: int64
+          nullable: true
+        completedMedianMs:
+          type: integer
+          format: int64
+          nullable: true
+        measuredItems:
+          type: integer
+          format: int32
     ResponseTimeKind:
       type: string
       enum: [DELEGATED, BROWSER, TOOL, CHAT]

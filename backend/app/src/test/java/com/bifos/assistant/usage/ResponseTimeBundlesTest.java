@@ -8,8 +8,10 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.responsetime.application.ResponseTimeBundles;
 import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeBundle;
 import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeKindBundles;
+import com.bifos.assistant.usage.responsetime.application.dto.RunTiming;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -193,6 +195,25 @@ class ResponseTimeBundlesTest {
         assertThat(bundle.roundTrips().durationMedianMs()).isEqualTo(3000L);
         assertThat(bundle.roundTrips().cacheReadRatio()).isEqualTo(0.5);
         assertThat(bundle.roundTrips().cacheUnknownCalls()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("평가 문항의 실행은 묶음에 넣어 보고 세 지표를 읽으며, 실패하면 시각이 있는 지표만 남고 완료는 비며 순번을 받지 않는다")
+    void evaluationTimingReadsObservedOnly() {
+        Long passed = rows.root(userId, 9_300L, "EVAL", "SUCCEEDED", null, started(1), started(1).plusSeconds(12));
+        jdbc.update("UPDATE agent_execution SET response_first_display_at = ?, response_first_answer_at = ? WHERE id = ?",
+            Timestamp.from(started(1).plusSeconds(2)), Timestamp.from(started(1).plusSeconds(5)), passed);
+        Long failed = rows.root(userId, 9_300L, "EVAL", "FAILED", null, started(2), started(2).plusSeconds(30));
+        jdbc.update("UPDATE agent_execution SET response_first_display_at = ? WHERE id = ?", Timestamp.from(started(2).plusSeconds(4)), failed);
+
+        RunTiming ok = bundles.timingOf(passed).orElseThrow();
+        RunTiming broken = bundles.timingOf(failed).orElseThrow();
+
+        assertThat(ok).isEqualTo(new RunTiming(2000L, 5000L, 12_000L));
+        assertThat(broken).isEqualTo(new RunTiming(4000L, null, null));
+        assertThat(rows.number(passed, "response_seq_all")).isNull();
+        assertThat(bundles.timingOf(rows.root(userId, 9_300L, null, "SUCCEEDED", null, started(3), started(3)))).isEmpty();
     }
 
 

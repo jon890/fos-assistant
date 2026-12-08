@@ -7,6 +7,7 @@ import com.bifos.assistant.usage.execution.application.ModelRoundTrips;
 import com.bifos.assistant.usage.execution.application.dto.ModelSessionTrace;
 import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeBundle;
 import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeKindBundles;
+import com.bifos.assistant.usage.responsetime.application.dto.RunTiming;
 import com.bifos.assistant.usage.responsetime.application.dto.Percentiles;
 import com.bifos.assistant.usage.responsetime.domain.ResponseKind;
 import com.bifos.assistant.usage.responsetime.domain.ResultState.Outcome;
@@ -24,6 +25,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -53,6 +55,7 @@ public class ResponseTimeBundles {
     private final ResponseTimeBundleQueries queries;
     private final ModelRoundTrips roundTrips;
     private final ServiceTimeProperties serviceTime;
+    private final ResponseTimeLedger ledger;
 
 
     /**
@@ -140,6 +143,21 @@ public class ResponseTimeBundles {
         }
         Instant deadline = rows.size() == BUNDLE_SIZE && lastDone != null ? lastDone.plus(ROUND_TRIP_GRACE) : null;
         return summarize(rows.stream().map(BundleMemberRow::getId).toList(), deadline);
+    }
+
+
+    /**
+     * 측정한 실행 하나의 세 지표를 읽는다. 아직 묶음에 넣지 않았으면 먼저 넣어 본다. 재지 않은 실행이면 비어 있다.
+     *
+     * <p>품질 평가가 문항 결과를 저장할 때 부른다. 완료는 성공했고 맡긴 결과가 모두 전해져 끝난 시각이 정해졌을 때만 있다.
+     */
+    @Transactional
+    public Optional<RunTiming> timingOf(Long executionId) {
+        ledger.settle(executionId);
+        return queries.findMember(executionId).map(row -> new RunTiming(
+            between(row.getStartedAt(), row.getFirstDisplayAt()),
+            between(row.getStartedAt(), row.getFirstAnswerAt()),
+            Outcome.SUCCEEDED.name().equals(row.getOutcome()) ? between(row.getStartedAt(), row.getDoneAt()) : null));
     }
 
 

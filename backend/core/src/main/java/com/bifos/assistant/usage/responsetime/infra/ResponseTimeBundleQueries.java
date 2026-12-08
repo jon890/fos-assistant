@@ -3,6 +3,7 @@ package com.bifos.assistant.usage.responsetime.infra;
 import com.bifos.assistant.usage.responsetime.domain.ResponseTimeRecord;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -58,6 +59,19 @@ public interface ResponseTimeBundleQueries extends Repository<ResponseTimeRecord
         nativeQuery = true)
     List<BundleMemberRow> membersTier(@Param("userId") Long userId, @Param("kind") String kind, @Param("tier") String tier,
         @Param("low") int low, @Param("high") int high);
+
+
+    /** 실행 하나의 응답 시간 칸이다. 평가 문항의 시간을 읽을 때 쓴다. */
+    @Query(
+        value = """
+                select id as id, response_seq_all as seq, response_started_at as startedAtValue,
+                       response_first_display_at as firstDisplayAtValue, response_first_answer_at as firstAnswerAtValue,
+                       response_done_at as doneAtValue, response_outcome as outcome, response_prep_json as prepJson,
+                       null as modelCallsJson
+                  from agent_execution where id = :id and response_scope is not null
+                """,
+        nativeQuery = true)
+    Optional<BundleMemberRow> findMember(@Param("id") Long id);
 
 
     /** 결과를 기다리는 사람이 보낸 turn 의 수다. 끝났고 종류를 정했지만 아직 묶음에 넣지 않았다. */
