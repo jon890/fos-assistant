@@ -24,7 +24,6 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

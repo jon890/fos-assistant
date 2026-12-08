@@ -1,21 +1,5 @@
 package com.bifos.assistant.connector.action.application;
 
-import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
-import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.LoginPages;
@@ -31,10 +15,12 @@ import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
-import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
+import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.notification.application.NotificationService;
@@ -45,7 +31,9 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -53,10 +41,24 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * 에이전트 도구가 로그인 화면을 만나면 넘기기 줄을 적기 전에 저장한 로그인으로 다시 로그인하는지 본다(docs/features/browser/in-chat-login/design.md 의
@@ -401,11 +403,11 @@ class BrowserLoginRequesterTest {
         ActionHandoff shut = ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.parse("2026-12-02T00:00:00Z"));
         shut.close(Instant.parse("2026-12-02T00:01:00Z"), HandoffOutcome.DONE);
         when(closed.handoff()).thenReturn(shut);
-        java.util.Map<String, ConnectorAction> rows = new java.util.HashMap<>();
+        Map<String, ConnectorAction> rows = new HashMap<>();
         when(actions.findByDedupeKey(anyString())).thenAnswer(call -> Optional.ofNullable(rows.get(call.<String>getArgument(0))));
         when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("linkedin.com"));
         requester.requestLogin(OWNER, ORIGIN, "TAB1");
-        org.mockito.ArgumentCaptor<String> key = org.mockito.ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
         verify(actions).findByDedupeKey(key.capture());
         rows.put(key.getValue(), open);
 

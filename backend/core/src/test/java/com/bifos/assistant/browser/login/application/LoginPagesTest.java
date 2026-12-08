@@ -14,9 +14,13 @@ import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TestClock;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -143,7 +147,7 @@ class LoginPagesTest {
 
         assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
         assertThat(judge.runs).singleElement().satisfies(run -> {
-            assertThat(run.input().getBytes(java.nio.charset.StandardCharsets.UTF_8).length).isLessThanOrEqualTo(LoginJudge.MAX_INPUT);
+            assertThat(run.input().getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(LoginJudge.MAX_INPUT);
             assertThat(run.input()).contains("비밀번호", "카카오로 시작하기");
         });
     }
@@ -152,9 +156,9 @@ class LoginPagesTest {
     @Test
     @DisplayName("같은 화면의 판단이 돌고 있으면 두 번째 호출은 판단을 새로 부르지 않고 그 결과를 기다린다")
     void concurrentSameScreenWaits() throws Exception {
-        java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
         LoginPages slow = new LoginPages(mock(BrowserLoginDriver.class), elements, new LoginJudge(run -> {
             calls.incrementAndGet();
             entered.countDown();
@@ -167,9 +171,9 @@ class LoginPagesTest {
         }), clock);
         when(elements.digest(USER, "T1")).thenReturn(Optional.of(screen("https://login.example.com/", "로그인")));
 
-        var first = java.util.concurrent.CompletableFuture.supplyAsync(() -> slow.screen(USER, ORIGIN, ROOT, "T1", false).verdict());
+        var first = CompletableFuture.supplyAsync(() -> slow.screen(USER, ORIGIN, ROOT, "T1", false).verdict());
         entered.await();
-        var second = java.util.concurrent.CompletableFuture.supplyAsync(() -> slow.screen(USER, ORIGIN, ROOT, "T1", false).verdict());
+        var second = CompletableFuture.supplyAsync(() -> slow.screen(USER, ORIGIN, ROOT, "T1", false).verdict());
         Thread.sleep(100);
         release.countDown();
 

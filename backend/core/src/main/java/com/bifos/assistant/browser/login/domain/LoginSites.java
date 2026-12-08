@@ -25,6 +25,7 @@ public final class LoginSites {
         "google.com", new Site("Google"),
         "kakao.com", new Site("카카오"));
 
+
     private record Site(String name, List<String> serviceDomains) {
         Site(String name) {
             this(name, List.of());
