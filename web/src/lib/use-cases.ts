@@ -73,11 +73,16 @@ const CATEGORY_IDS: ReadonlySet<string> = new Set(
 );
 const ICON_NAMES: ReadonlySet<string> = new Set(USE_CASE_ICONS);
 
+/** 범주 이름을 화면 범주로 읽는다. 없거나 모르는 이름이면 「그 밖」 이다. 비서의 제안 카드도 같은 규칙이다 */
+export function categoryOfName(name: string | null): UseCaseCategory {
+  return name !== null && CATEGORY_IDS.has(name)
+    ? (name as UseCaseCategory)
+    : "other";
+}
+
 /** 카드의 범주다. 선언하지 않았거나 모르는 이름이면 「그 밖」 이다 */
 export function categoryOf(card: UseCaseCard): UseCaseCategory {
-  return card.category !== null && CATEGORY_IDS.has(card.category)
-    ? (card.category as UseCaseCategory)
-    : "other";
+  return categoryOfName(card.category);
 }
 
 /** 카드의 아이콘이다. 선언하지 않았거나 모르는 이름이면 null 이고 화면은 기본 아이콘을 그린다 */
@@ -87,11 +92,18 @@ export function iconOf(card: UseCaseCard): UseCaseIcon | null {
     : null;
 }
 
-/** 칩으로 보일 범주다. 두 묶음 어디에든 카드가 있는 범주만 목록 순서대로 고른다. 빈 범주의 칩은 누를 까닭이 없다 */
-export function shownCategories(cases: UseCases): UseCaseCategory[] {
-  const present = new Set(
-    [...cases.available, ...cases.connectable].map(categoryOf),
-  );
+/**
+ * 칩으로 보일 범주다. 두 묶음 어디에든 카드가 있는 범주만 목록 순서대로 고른다. 빈 범주의 칩은 누를 까닭이 없다. `extra` 는 비서의 제안 카드의
+ * 범주 이름이다. 템플릿이 없는 범주의 제안도 칩으로 고를 수 있게 한다(task-catalog spec REQ12)
+ */
+export function shownCategories(
+  cases: UseCases,
+  extra: readonly string[] = [],
+): UseCaseCategory[] {
+  const present = new Set([
+    ...[...cases.available, ...cases.connectable].map(categoryOf),
+    ...extra.map(categoryOfName),
+  ]);
   return USE_CASE_CATEGORIES.map((category) => category.id).filter((id) =>
     present.has(id),
   );
