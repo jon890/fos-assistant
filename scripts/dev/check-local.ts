@@ -303,10 +303,10 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
     return 1;
   };
   const webTest = cmd("pnpm", ["--dir", web, "test:node"]);
-  // CI 의 unit job 처럼 브라우저 이미지의 Python 테스트도 함께 돈다.
+  // CI 의 unit job 처럼 브라우저 이미지의 테스트도 함께 돈다.
   const unit: Action = out => chain(
     () => cmd("node", ["--test", "test/**/*.test.ts", "scripts/**/*.test.ts"], ROOT)(out),
-    () => cmd("python3", ["-m", "unittest", "discover", "-s", "browser-image/tests"], ROOT)(out));
+    () => cmd("node", ["--test", "browser-image/**/*.test.ts"], ROOT)(out));
   // 저장소의 TypeScript 검사 스크립트는 이 프로세스의 Node 로 부른다.
   const script = (path: string, ...args: string[]): Action => cmd(process.execPath, [join(ROOT, path), ...args], ROOT);
   const publicSafe = script("scripts/checks/check-public-safe.ts");
