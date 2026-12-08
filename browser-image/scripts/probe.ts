@@ -502,6 +502,7 @@ function main(): number {
     if (trim.status !== 200 || !trim.verified || typeof trim.body?.result?.closed !== "number") problems.push("signed startup.trim did not succeed");
     const serviceAtStart = inside(identifier, "service");
     emit({ service_after_start: serviceAtStart, after_start_with_service: cgroup(identifier) });
+    if (serviceAtStart === null) problems.push("service process was not found after start");
 
     // 서로 다른 사이트의 탭을 렌더러 상한만큼 열고 프로세스 수와 서비스 메모리를 잰다(REQ15).
     tabs("open", ["-e", `PROBE_URLS=${JSON.stringify(siteUrls(tabCount))}`]);
@@ -509,6 +510,7 @@ function main(): number {
     const loaded = cgroup(identifier);
     const serviceLoaded = inside(identifier, "service");
     emit({ after_site_tabs: loaded, processes: inside(identifier, "processes"), service_after_tabs: serviceLoaded });
+    if (serviceLoaded === null) problems.push("service process was not found after opening tabs");
     if (pidsLimit !== null && loaded.pids_current >= pidsLimit) problems.push(`pids ${loaded.pids_current} reached limit ${pidsLimit}`);
 
     // 서비스가 멈춘 동안에도 중계로 새 탭이 열린다. 살아 있음 확인이 강제로 끝내기(약 6초) 전에 되돌린다.
@@ -534,6 +536,8 @@ function main(): number {
     const cookiesAfter = tabs("cookies");
     emit({ service_restart: { killed: killed !== null, answered: restarted?.status === 200, new_pid: serviceAfter?.pid !== killed },
       tabs_before: tabsBefore.length, tabs_after: tabsAfter.length, cookies: cookiesBefore.length });
+    if (killed === null) problems.push("service process was not found to kill");
+    if (serviceAfter === null || serviceAfter.pid === killed) problems.push("service did not restart as a new process");
     if (restarted?.status !== 200 || !restarted.verified) problems.push("service did not come back after it was killed");
     if (!tabsKept(tabsBefore, tabsAfter)) problems.push("tabs changed after the service restarted");
     if (cookiesBefore.length === 0 || JSON.stringify(cookiesBefore) !== JSON.stringify(cookiesAfter)) problems.push("synthetic cookie changed after the service restarted");
