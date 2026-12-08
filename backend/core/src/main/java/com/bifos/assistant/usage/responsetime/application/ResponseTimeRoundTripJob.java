@@ -72,17 +72,17 @@ public class ResponseTimeRoundTripJob {
         Instant cutoff = now.minus(ResponseTimeBundles.ROUND_TRIP_GRACE);
         Instant since = now.minus(LOOKBACK);
         for (BundleEndRow end : bundles.dueAll(since, cutoff, BATCH)) {
-            record(end, false);
+            record(end, false, now);
         }
         for (BundleEndRow end : bundles.dueTier(since, cutoff, BATCH)) {
-            record(end, true);
+            record(end, true, now);
         }
     }
 
 
-    private void record(BundleEndRow end, boolean tier) {
+    private void record(BundleEndRow end, boolean tier, Instant now) {
         try {
-            reader.recordRoundTrips(end, tier);
+            reader.recordRoundTrips(end, tier, now);
         } catch (RuntimeException ex) {
             log.warn("묶음의 왕복 집계를 적지 못했다 executionId={}", end.getId(), ex);
         }

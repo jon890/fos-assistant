@@ -17,7 +17,8 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
 import java.util.function.Consumer;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.time.Duration;
 import java.time.Instant;
@@ -43,6 +44,8 @@ class TurnDriver {
     /** 마감 뒤 멈춘 turn 이 닫히기를 기다리는 상한이다. 넘으면 다음으로 넘어간다. */
     static final Duration STOP_GRACE = Duration.ofMinutes(2);
 
+    static final int FIRST_STARTED_LIMIT = 200;
+
     private static final Set<ErrorCode> BUSY = Set.of(ErrorCode.USER_BUSY, ErrorCode.CONVERSATION_BUSY);
 
     private final ChatService chat;
@@ -52,7 +55,13 @@ class TurnDriver {
     private final BackgroundTasks background;
     private final LiveProperties<QualityProperties> properties;
     private final Clock clock;
-    private final Map<Long, Long> firstStarted = new ConcurrentHashMap<>();
+    /** 대화마다 처음 시작한 실행 번호다. 배포 뒤 확인과 시나리오는 꺼내 가지 않으므로 최근 {@value #FIRST_STARTED_LIMIT} 대화만 둔다. */
+    private final Map<Long, Long> firstStarted = Collections.synchronizedMap(new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, Long> eldest) {
+            return size() > FIRST_STARTED_LIMIT;
+        }
+    });
 
 
     /** 문항 하나를 보내고 끝나기를 기다린다. 마감이 지나면 도는 turn 을 멈추고 시간 초과다. */

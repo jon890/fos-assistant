@@ -12,6 +12,9 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
@@ -78,6 +81,8 @@ class ChatResponseTimeTest {
     PendingMessageStore pendingRows;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    ChatMessageRepository messages;
 
     private CurrentUser user;
     private String agentCode;
@@ -204,6 +209,67 @@ class ChatResponseTimeTest {
         Long id = lastExecution();
         assertThat(instant(id, "response_started_at")).isEqualTo(T0.plusSeconds(60));
         assertThat(text(id, "response_prep_json")).startsWith("{\"wait\":30000,").endsWith("\"total\":40000}");
+    }
+
+
+    @Test
+    @DisplayName("판단이 늦어 대기 줄로 돌아온 글은 대기 줄에 다시 매긴 시각이 아니라 처음 보낸 메시지의 시각부터 잰다")
+    void carriedMessageKeepsOriginalTime() {
+        Long conversationId = access.requireOwnId(user, streamLast("""
+                data: {"event":"message.delta","delta":"첫 답"}
+
+                """, "completed", "첫 답").conversationId());
+        Long carried = messages.save(ChatMessage.fromUser(conversationId, user.id(), "돌아온 글", T0.plusSeconds(50))).id();
+        jdbc.update("UPDATE chat_message SET created_at = ? WHERE id = ?", Timestamp.from(T0.plusSeconds(50)), carried);
+        clock.set(T0.plusSeconds(100));
+        PendingQueueFixtures.queue(pendingRows, conversationId, "줄에 든 글", false, T0.plusSeconds(70));
+        pendingRows.change(conversationId,
+            queue -> queue.prependCarried(List.of(new PendingMessages.Carried(carried, "돌아온 글")), T0.plusSeconds(95)));
+        wire("""
+                data: {"event":"message.delta","delta":"합친 답"}
+
+                """, "completed", "합친 답");
+        TurnHandle handle = turns.open(user.id(), conversationId);
+        handle.markOpenedAt(T0.plusSeconds(99));
+        try {
+            chat.runPendingMessages(user, conversationId, handle, event -> {
+            });
+        } finally {
+            turns.close(handle);
+        }
+
+        assertThat(instant(lastExecution(), "response_started_at")).isEqualTo(T0.plusSeconds(50));
+    }
+
+
+    @Test
+    @DisplayName("평가 전용 사용자의 예약 문항은 평가 범위로 재고, 예약 turn 의 시작 알림 줄은 첫 표시가 아니다")
+    void evaluationScheduledTurnIsMeasured() {
+        Long conversationId = access.requireOwnId(user, streamLast("""
+                data: {"event":"message.delta","delta":"첫 답"}
+
+                """, "completed", "첫 답").conversationId());
+        jdbc.update("UPDATE app_user SET evaluation = true WHERE id = ?", user.id());
+        clock.set(T0.plusSeconds(200));
+        wire("""
+                data: {"event":"tool.started","tool":"web_search","preview":"찾기"}
+
+                data: {"event":"message.delta","delta":"예약 답"}
+
+                """, "completed", "예약 답");
+        TurnHandle handle = turns.open(user.id(), conversationId);
+        try {
+            chat.runScheduledTurn(user, conversationId, handle, "예약 작업을 시작했어요", "할 일을 해 줘", null, event -> {
+            });
+        } finally {
+            turns.close(handle);
+        }
+
+        Long id = lastExecution();
+        assertThat(text(id, "response_scope")).isEqualTo("EVAL");
+        assertThat(instant(id, "response_started_at")).isEqualTo(T0.plusSeconds(200));
+        assertThat(instant(id, "response_first_display_at")).isEqualTo(T0.plusSeconds(201));
+        assertThat(text(id, "response_seq_all")).isNull();
     }
 
 

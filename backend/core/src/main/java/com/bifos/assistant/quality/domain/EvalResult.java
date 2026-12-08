@@ -114,6 +114,14 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
     }
 
     /**
+     * 평가 문항 첫 차례의 응답 시간이다(응답 시간 추이 스펙 REQ11, DECISION32). 밀리초이고 관측하지 못한 지표는 null 이다.
+     *
+     * @param completedMs 성공했고 맡긴 결과가 모두 전해졌을 때만 있다
+     */
+    public record ItemTiming(Long firstDisplayMs, Long firstAnswerMs, Long completedMs) {
+    }
+
+    /**
      * 문항 하나가 쓴 실행의 합이다. 문항의 모든 대화(앞 대화 포함)의 루트와 자손 실행을 센다. 비교표의 시간 밖 숫자가 여기서 온다.
      *
      * @param executions 실행 줄 수(모델 호출 수)
@@ -125,14 +133,6 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
      * @param served 실제로 돈 모델. 처음 나온 순서이고 겹치지 않는다
      * @param errorCodes 실패한 실행의 오류 코드. 무료 한도나 제공업체 장애를 품질 실패와 나눌 때 쓴다
      */
-    /**
-     * 평가 문항 첫 차례의 응답 시간이다(응답 시간 추이 스펙 REQ11, DECISION32). 밀리초이고 관측하지 못한 지표는 null 이다.
-     *
-     * @param completedMs 성공했고 맡긴 결과가 모두 전해졌을 때만 있다
-     */
-    public record ItemTiming(Long firstDisplayMs, Long firstAnswerMs, Long completedMs) {
-    }
-
     public record ItemUsage(
         int executions,
         int toolCalls,

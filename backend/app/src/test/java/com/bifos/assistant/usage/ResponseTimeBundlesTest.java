@@ -217,6 +217,19 @@ class ResponseTimeBundlesTest {
     }
 
 
+    @Test
+    @DisplayName("관리자 둘이 각각 실행을 남기면 각자 자기 실행만 묶음에 보인다")
+    void eachAdminSeesOwnRuns() {
+        Long other = users.save(AppUser.of("rt-bundles-other@example.com", "다른 관리자", 1L, UserRole.ADMIN)).id();
+        run("CHAT", null, 1, null, "SUCCEEDED", PREP);
+        run("CHAT", null, 2, null, "SUCCEEDED", PREP);
+        rows.settled(other, "CHAT", null, 1, null, started(3), 1, 2, 10, "SUCCEEDED", PREP);
+
+        assertThat(chat(null, null).bundles().getFirst().count()).isEqualTo(2);
+        assertThat(bundles.view(other, null, "CHAT", null).getFirst().bundles().getFirst().count()).isEqualTo(1);
+    }
+
+
     private ResponseTimeKindBundles chat(String tier, Integer before) {
         return bundles.view(userId, tier, "CHAT", before).getFirst();
     }

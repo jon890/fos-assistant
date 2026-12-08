@@ -8,6 +8,7 @@ import com.bifos.assistant.usage.responsetime.infra.ResponseTimeQueries;
 import com.bifos.assistant.usage.responsetime.infra.SettleRow;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -26,6 +27,8 @@ public class ResponseTimeLedger {
 
     static final String CHAT = "CHAT";
     private static final String RUNNING = "RUNNING";
+    /** 성공으로 끝난 뒤 답 저장 시각을 기다리는 시간이다. 넘으면 답을 저장하지 못한 실행으로 보고 실패로 넣는다. */
+    static final Duration ANSWER_GRACE = Duration.ofMinutes(2);
 
     private final ResponseTimeQueries queries;
     private final AppUserRepository users;
@@ -72,15 +75,19 @@ public class ResponseTimeLedger {
     }
 
 
-    /** 실패와 중지는 turn 이 끝난 시각, 성공은 답 저장 시각과 맡긴 결과의 시각으로 정한다. 답을 저장하지 못한 성공은 실패로 본다. */
+    /** 실패와 중지는 turn 이 끝난 시각, 성공은 답 저장 시각과 맡긴 결과의 시각으로 정한다. 유예가 지나도 답을 저장하지 못한 성공은 실패로 본다. */
     private Settled settled(Long executionId, SettleRow row, String kind) {
         Instant now = clock.instant();
         Instant finished = row.getFinishedAt() == null ? now : row.getFinishedAt();
         if ("CANCELLED".equals(row.getStatus())) {
             return new Settled(Outcome.CANCELLED, finished);
         }
-        if (!"SUCCEEDED".equals(row.getStatus()) || row.getAnsweredAt() == null) {
+        if (!"SUCCEEDED".equals(row.getStatus())) {
             return new Settled(Outcome.FAILED, finished);
+        }
+        if (row.getAnsweredAt() == null) {
+            // 성공을 먼저 커밋한 뒤 답을 저장하므로, 그 사이에 집으면 답 저장 시각이 아직 없다. 유예가 지나도 없을 때만 답 저장 실패로 본다
+            return now.isBefore(finished.plus(ANSWER_GRACE)) ? null : new Settled(Outcome.FAILED, finished);
         }
         if (!ResponseKind.DELEGATED.name().equals(kind)) {
             return new Settled(Outcome.SUCCEEDED, row.getAnsweredAt());

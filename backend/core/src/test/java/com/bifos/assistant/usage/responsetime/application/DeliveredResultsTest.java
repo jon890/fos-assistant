@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.usage.responsetime.domain.ResultState;
 import com.bifos.assistant.usage.responsetime.infra.DeliveryRow;
+import com.bifos.assistant.usage.responsetime.infra.ResultRow;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +63,19 @@ class DeliveredResultsTest {
     }
 
 
+    @Test
+    @DisplayName("같은 결과를 다음 turn 이 받아 가고 자동 전달도 성공했으면 먼저 전해진 때를 쓴다")
+    void earlierOfTwoPathsWins() {
+        Instant answered = T0.plusSeconds(10);
+        ResultRow tookByNextTurn = new Result(null, T0.plusSeconds(40), 0L, 1L);
+
+        assertThat(DeliveredResults.state(tookByNextTurn, delivery("DELEGATION", "1", "SUCCEEDED", T0.plusSeconds(60)), answered))
+            .isEqualTo(ResultState.delivered(T0.plusSeconds(40)));
+        assertThat(DeliveredResults.state(tookByNextTurn, delivery("DELEGATION", "1", "SUCCEEDED", T0.plusSeconds(30)), answered))
+            .isEqualTo(ResultState.delivered(T0.plusSeconds(30)));
+    }
+
+
     private static DeliveryRow delivery(String source, String key, String status, Instant finishedAt) {
         return new Row("{\"version\":1,\"items\":[{\"source\":\"" + source + "\",\"resultKey\":\"" + key + "\"}]}", status, finishedAt);
     }
@@ -84,6 +98,38 @@ class DeliveredResultsTest {
         @Override
         public Object getLastAttemptFinishedAtValue() {
             return lastAttemptFinishedAt;
+        }
+    }
+
+    private record Result(Instant closedAt, Instant markedAt, Long receivedByRoot, Long receivedByOther) implements ResultRow {
+
+        @Override
+        public Long getResultId() {
+            return 1L;
+        }
+
+
+        @Override
+        public Object getClosedAtValue() {
+            return closedAt;
+        }
+
+
+        @Override
+        public Object getMarkedAtValue() {
+            return markedAt;
+        }
+
+
+        @Override
+        public Long getReceivedByRoot() {
+            return receivedByRoot;
+        }
+
+
+        @Override
+        public Long getReceivedByOther() {
+            return receivedByOther;
         }
     }
 }

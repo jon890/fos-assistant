@@ -63,16 +63,22 @@ class DeliveredResults {
 
 
     static ResultState state(ResultRow row, DeliveryRow delivery, Instant answeredAt) {
+        // 같은 결과가 두 길로 전해졌으면 먼저 전해진 때다(스펙 DECISION22)
+        Instant delivered = null;
         if (positive(row.getReceivedByRoot())) {
-            return ResultState.delivered(answeredAt);
+            delivered = answeredAt;
         }
         if (positive(row.getReceivedByOther()) && row.getMarkedAt() != null) {
-            return ResultState.delivered(row.getMarkedAt());
+            delivered = earlier(delivered, row.getMarkedAt());
         }
-        if (delivery != null) {
-            if (SUCCEEDED.equals(delivery.getLastAttemptStatus()) && delivery.getLastAttemptFinishedAt() != null) {
-                return ResultState.delivered(delivery.getLastAttemptFinishedAt());
-            }
+        boolean attempted = delivery != null;
+        if (attempted && SUCCEEDED.equals(delivery.getLastAttemptStatus()) && delivery.getLastAttemptFinishedAt() != null) {
+            delivered = earlier(delivered, delivery.getLastAttemptFinishedAt());
+        }
+        if (delivered != null) {
+            return ResultState.delivered(delivered);
+        }
+        if (attempted) {
             return ResultState.pending();
         }
         if (row.getClosedAt() != null) {
@@ -82,6 +88,11 @@ class DeliveredResults {
             return ResultState.markedOnly(row.getMarkedAt(), answeredAt);
         }
         return ResultState.pending();
+    }
+
+
+    private static Instant earlier(Instant current, Instant candidate) {
+        return current == null || candidate.isBefore(current) ? candidate : current;
     }
 
 

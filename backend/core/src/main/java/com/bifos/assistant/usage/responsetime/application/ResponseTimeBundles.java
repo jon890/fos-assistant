@@ -161,16 +161,19 @@ public class ResponseTimeBundles {
     }
 
 
-    /** 마감이 지난 묶음의 왕복 집계를 그 묶음의 20번째 실행에 한 번 적는다. 단계 범위면 단계 칸에 적는다. */
+    /**
+     * 마감이 지난 묶음의 왕복 집계를 그 묶음의 20번째 실행에 한 번 적는다. 단계 범위면 단계 칸에 적는다. 마감은 조회와 같이 묶음 안에서 가장 늦게 끝난 시각에
+     * 유예를 더한 때다. 20번째 실행보다 늦게 끝난 실행이 있으면 그 실행 기준으로 아직 마감 전일 수 있다.
+     */
     @Transactional
-    public void recordRoundTrips(BundleEndRow end, boolean tier) {
+    public void recordRoundTrips(BundleEndRow end, boolean tier, Instant now) {
         int high = end.getSeq();
         int low = high - BUNDLE_SIZE + 1;
         List<BundleMemberRow> rows = tier
             ? queries.membersTier(end.getUserId(), end.getKind(), end.getTier(), low, high)
             : queries.membersAll(end.getUserId(), end.getKind(), low, high);
         Instant lastDone = rows.stream().map(BundleMemberRow::getDoneAt).filter(Objects::nonNull).max(Instant::compareTo).orElse(null);
-        if (rows.size() < BUNDLE_SIZE || lastDone == null) {
+        if (rows.size() < BUNDLE_SIZE || lastDone == null || now.isBefore(lastDone.plus(ROUND_TRIP_GRACE))) {
             return;
         }
         String json = summarize(rows.stream().map(BundleMemberRow::getId).toList(), lastDone.plus(ROUND_TRIP_GRACE)).json();

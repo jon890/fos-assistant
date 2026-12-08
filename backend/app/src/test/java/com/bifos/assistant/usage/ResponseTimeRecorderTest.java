@@ -21,6 +21,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 응답 시간 칸이 측정을 연 실행에만, 칸마다 한 번만 적히는 것을 실제 저장소에서 본다(응답 시간 추이 설계 「PR1에서 대화 실행을 기록한다」). */
 @BackendIntegrationTest
@@ -40,6 +41,9 @@ class ResponseTimeRecorderTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     private AppUser person;
     private AppUser evaluation;
@@ -119,6 +123,23 @@ class ResponseTimeRecorderTest {
         recorder.answered(id, SENT);
 
         assertThat(column(id, "response_first_display_at")).isNull();
+        assertThat(column(id, "response_answered_at")).isNull();
+    }
+
+
+    @Test
+    @DisplayName("답 저장 시각 말고는 따로 된 트랜잭션에서 적어 부른 쪽이 되돌려도 남고, 답 저장 시각은 부른 쪽과 함께 되돌아간다")
+    void onlyAnsweredJoinsCallerTransaction() {
+        Long id = execution(person).id();
+        recorder.open(id, SENT);
+
+        transactions.executeWithoutResult(status -> {
+            recorder.firstDisplay(id, SENT.plusSeconds(1));
+            recorder.answered(id, SENT.plusSeconds(5));
+            status.setRollbackOnly();
+        });
+
+        assertThat(instant(id, "response_first_display_at")).isEqualTo(SENT.plusSeconds(1));
         assertThat(column(id, "response_answered_at")).isNull();
     }
 

@@ -84,6 +84,24 @@ class ResponseTimeRoundTripJobTest {
 
 
     @Test
+    @DisplayName("20번째 실행보다 늦게 끝난 실행이 묶음에 있으면 그 실행 기준의 마감이 지나야 적는다")
+    void deadlineFollowsLatestFinish() {
+        Instant now = Instant.now();
+        Long last = null;
+        for (int seq = 1; seq <= 20; seq++) {
+            Instant started = seq == 7 ? now.minusSeconds(12) : now.minusSeconds(3600L - seq * 60L);
+            last = rows.settled(userId, "CHAT", null, seq, null, started, 1, 2, 10, "SUCCEEDED", null);
+        }
+
+        job.run(now);
+        assertThat(rows.column(last, "response_time_all_model_calls_json")).as("7번째가 2초 전에 끝나 마감 전이다").isNull();
+
+        job.run(now.plusSeconds(10));
+        assertThat(rows.column(last, "response_time_all_model_calls_json")).isNotNull();
+    }
+
+
+    @Test
     @DisplayName("turn 이 끝날 때 묶음에 넣지 못한 측정 실행을 작업이 넣는다")
     void settlesLeftoverRuns() {
         Long leftover = rows.root(userId, 9_200L, "CHAT", "FAILED", null, base, base.plusSeconds(5));

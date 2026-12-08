@@ -263,6 +263,27 @@ class ResponseTimeLedgerTest {
     }
 
 
+    @Test
+    @DisplayName("성공을 먼저 적고 답을 저장하기 전에 집으면 기다리고, 유예가 지나도 답 저장 시각이 없을 때만 실패로 넣는다")
+    void successWithoutAnswerWaitsForGrace() {
+        Long root = root("SUCCEEDED", null);
+        jdbc.update("UPDATE agent_execution SET response_answered_at = NULL WHERE id = ?", root);
+
+        ledger.settle(root);
+        assertThat(rows.instant(root, "response_done_at")).isNull();
+
+        jdbc.update("UPDATE agent_execution SET response_answered_at = ? WHERE id = ?", Timestamp.from(ANSWERED), root);
+        ledger.settle(root);
+        assertThat(rows.column(root, "response_outcome")).isEqualTo("SUCCEEDED");
+
+        Long lost = root("SUCCEEDED", null);
+        jdbc.update("UPDATE agent_execution SET response_answered_at = NULL WHERE id = ?", lost);
+        clock.set(ANSWERED.plus(Duration.ofMinutes(3)));
+        ledger.settle(lost);
+        assertThat(rows.column(lost, "response_outcome")).isEqualTo("FAILED");
+    }
+
+
     private Long root(String status, String tier) {
         return rows.root(userId, CONVERSATION, "CHAT", status, tier, T0, ANSWERED);
     }
