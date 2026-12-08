@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -86,9 +87,13 @@ class UserBrowserServiceTest {
     private volatile Runnable beforeEnsure = () -> {
     };
 
+    /** 켠 직후 탭 정리가 불렸을 때 그 줄의 상태다. */
+    private final List<UserBrowserStatus> trimmed = new CopyOnWriteArrayList<>();
+
 
     @BeforeEach
     void setUp() {
+        trimmed.clear();
         jdbc.update("DELETE FROM user_browser");
         runtime = new FakeBrowserRuntime();
         profileDirs.clear();
@@ -878,6 +883,19 @@ class UserBrowserServiceTest {
     }
 
 
+    @Test
+    @DisplayName("켤 때 CDP 가 답하면 줄을 RUNNING 으로 열어 주기 전에 복원된 탭 정리를 한 번 부른다")
+    void trimsRestoredTabsBeforeRunning() {
+        UserBrowserService browsers = service(true, 2);
+        browsers.create(101L);
+
+        browsers.start(101L);
+
+        assertThat(trimmed).containsExactly(UserBrowserStatus.STARTING);
+        assertThat(repository.findByUserId(101L).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+    }
+
+
     private UserBrowserService service(boolean enabled, int maxRunning) {
         return service(enabled, maxRunning, repository);
     }
@@ -937,7 +955,12 @@ class UserBrowserServiceTest {
                 new BrowserUsage(),
                 new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), mock(BrowserHumanHold.class),
                 () -> Duration.ofMinutes(30),
-                Duration.ofSeconds(2)));
+                Duration.ofSeconds(2)),
+            mock(BrowserHumanHold.class),
+            new BrowserLoginHold(),
+            (userId, endpoint) -> {
+            },
+            (browserId, cdp) -> trimmed.add(browsers.findById(browserId).orElseThrow().status()));
     }
 
 

@@ -136,7 +136,7 @@ assistant:
     backfill-batch: ${ASSISTANT_DATA_ENCRYPTION_BACKFILL_BATCH:200}
   task-catalog:
     suggestions:
-      # 맡길 일 탭의 비서 제안을 만들지다. 화면(PR4)이 배포될 때 켠다
+      # 맡길 일 탭의 비서 제안을 만들지다. 운영은 application-prod.yml 이 켠다. 로컬과 검사는 꺼진 채다
       enabled: ${ASSISTANT_TASK_CATALOG_SUGGESTIONS_ENABLED:false}
       # 제안 하루가 바뀌는 서비스 시간대 시각. 이때부터 3시간 동안 04:00 작업이 그날 줄이 없는 사용자를 한 명씩 연다
       day-start: "04:00"
@@ -417,6 +417,9 @@ assistant:
     max-items-per-run: 20
     # 다시 연결 알림을 내는 연결 문제의 연속 실패 수. 15분마다라 4 는 한 시간이다
     failure-threshold: 4
+  response-time:
+    # 결과를 기다리거나 묶음에 넣지 못한 측정 실행을 다시 보고, 마감이 지난 묶음의 왕복 집계를 적는 주기(docs/features/admin/response-time-trends/design.md)
+    settle-cron: "*/5 * * * * *"
   attention:
     # 실패한 turn 을 지금 화면에 보이는 기간
     failure-window: 7d

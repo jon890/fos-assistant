@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCatalogResumeEntry } from "./briefing-resume";
 import { answerOf } from "./task-card-navigation";
 import { scrollToTask } from "./task-stop-actions";
 import { FLOW_SEEK_EVENT } from "./todo-entry-focus";
@@ -40,6 +41,8 @@ export function useChatPlaceEntry({
   const card = rawCard !== null && CARD_KEY.test(rawCard) ? rawCard : null;
   const entry = PARAMS.some((name) => searchParams.has(name));
   const handled = useRef(false);
+  // 맡길 일 탭의 「이어 하기」 가 넘긴 살아 있는 카드로 가는 것도 같은 때 한다(task-catalog spec REQ8).
+  useCatalogResumeEntry(ready, paging);
 
   useEffect(() => {
     if (!entry || !ready || handled.current) return;

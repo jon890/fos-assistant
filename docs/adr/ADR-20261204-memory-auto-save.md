@@ -5,7 +5,7 @@
 - **decision-type**: `domain-policy`
 - **areas**: `memory`, `security`
 - **현재 규칙의 원본**: [기억 저장 기준 스펙](../features/memory/memory-capture-rules/spec.md) 의 DECISION1, DECISION8, DECISION37, DECISION39, DECISION40, DECISION43 과 [설계](../features/memory/memory-capture-rules/design.md) 의 "저장 판정을 출처 표시로 바꾼다", "바로 지우기와 되돌리기", "비밀값 막기". 구현한 뒤에는 [기억](../features/memory/memory/flow.md) 의 "에이전트가 기억을 남기는 길"
-- [ADR-20261204 / memory-direct-save](archive/ADR-20261204-memory-direct-save.md) 를 모두 대체한다. 그 ADR 은 이 기능의 PR1a 가 코드를 바꾸며 `archive/` 로 옮겼다. [ADR-012](../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 의 사람 승인 원칙, [ADR-20261201 / memory-propose-only](ADR-20261201-memory-propose-only.md) 의 `propose_only`, [ADR-20261203 / personal-knowledge](ADR-20261203-personal-knowledge.md) 의 짐작한 지식의 제안, [ADR-082](ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md) 의 승인 카드만 띄우는 기억 지우기 도구를 개정한다. 바로 저장, 출처 표시의 저장, 비밀값 막기, 먼저 살펴보기의 쓰기 막기는 PR1a 가 구현했다. 바로 지우기와 `/memory` 의 출처 표시는 아직 구현하지 않았다.
+- [ADR-20261204 / memory-direct-save](archive/ADR-20261204-memory-direct-save.md) 를 모두 대체한다. 그 ADR 은 이 기능의 PR1a 가 코드를 바꾸며 `archive/` 로 옮겼다. [ADR-012](../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 의 사람 승인 원칙, [ADR-20261201 / memory-propose-only](ADR-20261201-memory-propose-only.md) 의 `propose_only`, [ADR-20261203 / personal-knowledge](ADR-20261203-personal-knowledge.md) 의 짐작한 지식의 제안, [ADR-082](ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md) 의 승인 카드만 띄우는 기억 지우기 도구를 개정한다. 바로 저장, 출처 표시의 저장, 비밀값 막기, 먼저 살펴보기의 쓰기 막기는 PR1a 가, 바로 지우기는 PR1b 가, `/memory` 의 출처 표시는 PR1c 가 구현했다.
 
 ### 결정
 

@@ -95,14 +95,14 @@
 연결 전, 해제 후, 뗀 뒤에는 그 에이전트가 플러그인 도구를 부르지 못해야 한다.
 플러그인을 하나 더 붙이는 일은 plugin 에 `assistant.json` 을 두고 운영 목록에 한 줄을 더하는 것으로 끝나고, Control Plane 과 웹을 고치지 않는다.
 누구나 자기 계정으로 쓸 수 있는 서비스의 플러그인은 이 저장소의 `connectors/` 에 두고 기여를 받는다([ADR-20261203 / general-purpose-plugins](../hermes/docs/adr/ADR-20261203-general-purpose-plugins.md)).
-화면과 상태 계약은 [플러그인 연결](features/connectors/connector/README.md)이 갖는다.
+화면과 상태 계약은 [플러그인 연결](features/connectors/connector/flow.md)이 갖는다.
 
 ### 토스증권 REST 확장
 
 연결한 계좌로 공식 REST 조회와 일반주문·조건주문을 사용한다. WebSocket은 포함하지 않는다.
 조회는 공식 필드와 페이지를 보존하고 계좌번호는 마스킹한다. 금융 동작은 저장한 실행 내용과 전체 전략을 사용자가 매번 승인한다.
 토스가 고액 동의를 요구해 거절한 일반 주문은 사용자가 원하면 동의 경고가 있는 새 카드로 준비한다. 사용자가 그 카드를 승인하면 동의가 함께 간다. 조건주문은 외부 서비스가 미래에 자동 주문을 만들 수 있음을 표시한다.
-완료는 [플러그인 연결](features/connectors/connector/README.md)의 공식 41개 REST operation이 실제 도구 또는 내부 인증에 연결되고 권한·필드·페이지·오류 시험을 통과한 상태다.
+완료는 [플러그인 연결](features/connectors/connector/flow.md)의 공식 41개 REST operation이 실제 도구 또는 내부 인증에 연결되고 권한, 필드, 페이지, 오류 테스트를 통과한 상태다.
 일반 주문의 생성과 취소는 승인 카드에서 한 건씩 실행되게 열었다([ADR-20261013 / financial-order-opening](adr/ADR-20261013-financial-order-opening.md)). 조건주문의 만들기와 취소도 같은 준비 도구와 승인 카드로 열었다(같은 ADR 의 2026-12-04 개정). 일반 주문과 조건주문의 정정은 열지 않았다. 지금 도구와 operation 은 [토스증권 플러그인](features/connectors/tossinvest-connector/README.md)가 갖는다. 금융은 승인 시점 가격, 환율, 전략 기준을 해시에 묶어 실행 자식에서 재검사한다.
 
 ## 로드맵

@@ -16,10 +16,12 @@ import java.util.List;
  * @param view 결과를 보러 갈 단추. {@code label} 에 사이트 이름을 둔다
  * @param executionId 보고를 부른 실행
  * @param reportedAt 보고를 저장한 시각
+ * @param steps 칸이 차례로 하는 단계다. 화면이 칸 목록 대신 단계 줄로 그린다(docs/features/agent/multi-task-card/design.md 의 「플러그인 카드 기다림과 단계
+ * 보기(2026-12-07)」)
  */
 public record SubtaskReport(
     String kind, String basis, String summary, List<Field> fields, Link nextAction, Link view, Long executionId,
-    Instant reportedAt) {
+    Instant reportedAt, Boolean steps) {
 
 
     /** 화면이 아이콘을 고르는 일 종류 코드다(docs/features/agent/multi-task-card/spec.md 의 DECISION39). */
@@ -31,8 +33,23 @@ public record SubtaskReport(
     /** 반영한 칸의 상태다. */
     public static final String APPLIED = "applied";
 
+    /**
+     * 단계 종류 코드다. 화면이 플러그인 카드를 놓을 단계를 고르는 데만 쓴다. 뜻은 docs/features/connectors/purchase-flow/design.md 의 「구매 단계
+     * 계약」 이 갖는다. 사이트마다의 단계 이름과 순서는 작업 지식이 갖고 여기 두지 않는다.
+     */
+    public static final List<String> STAGES = List.of("find", "pick", "options", "seller", "checkout", "review", "approve", "result");
+
+    /** {@code steps} 가 없는 옛 저장 보고도 읽는다. 없으면 거짓이다. */
     public SubtaskReport {
         fields = fields == null ? List.of() : List.copyOf(fields);
+        steps = Boolean.TRUE.equals(steps);
+    }
+
+
+    /** 단계 보고가 아닌 보고다. */
+    public SubtaskReport(
+        String kind, String basis, String summary, List<Field> fields, Link nextAction, Link view, Long executionId, Instant reportedAt) {
+        this(kind, basis, summary, fields, nextAction, view, executionId, reportedAt, false);
     }
 
 
@@ -44,7 +61,7 @@ public record SubtaskReport(
 
     /** 보고를 부른 실행과 저장 시각을 적은 값이다. */
     public SubtaskReport recorded(Long byExecutionId, Instant at) {
-        return new SubtaskReport(kind, basis, summary, fields, nextAction, view, byExecutionId, at);
+        return new SubtaskReport(kind, basis, summary, fields, nextAction, view, byExecutionId, at, steps);
     }
 
 
@@ -52,8 +69,14 @@ public record SubtaskReport(
      * 바꾼 칸 하나다.
      *
      * @param sensitive 비밀값이나 개인 식별 값이 든 칸이다. 참이면 전과 후를 두지 않는다
+     * @param stage 단계 종류 코드. {@link #STAGES} 가운데 하나이거나 null 이다
      */
-    public record Field(String name, String before, String after, String state, String waitLabel, boolean sensitive) {
+    public record Field(String name, String before, String after, String state, String waitLabel, boolean sensitive, String stage) {
+
+        /** 단계 종류가 없는 칸이다. */
+        public Field(String name, String before, String after, String state, String waitLabel, boolean sensitive) {
+            this(name, before, after, state, waitLabel, sensitive, null);
+        }
     }
 
     /** 새 탭으로 여는 단추다. 주소는 {@code https} 만 둔다. */

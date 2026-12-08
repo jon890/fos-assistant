@@ -48,6 +48,8 @@ import com.bifos.assistant.skill.usage.application.SkillUseRecorder;
 import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionContextSnapshot;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
+import com.bifos.assistant.usage.responsetime.domain.PrepPart;
+import com.bifos.assistant.usage.responsetime.domain.ResponseTiming;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import java.time.Clock;
 import java.time.Instant;
@@ -96,6 +98,7 @@ public class ChatTurnRunner {
     private final PersonalRunFailures personalFailures;
     private final BackgroundTasks background;
     private final ConversationEventHub hub;
+    private final TurnResponseTimes responseTimes;
 
 
     /** 대화가 비어 있을 때만 메시지를 저장하고, 같은 차례 잠금을 실행에 넘긴다. */
@@ -166,6 +169,7 @@ public class ChatTurnRunner {
         boolean closesHandle = existingHandle == null;
         // 끝난 방식에 따라 이 turn 의 steer 말풍선을 정리하려고 실행 번호와 결과를 들고 있는다(ADR-20261116 / run-steer).
         SteerEnd steerEnd = new SteerEnd();
+        ResponseTiming timing = responseTimes.begin(routed, intent, handle);
         try {
             // 질문을 저장하기 전에 읽는다. 대화방의 요약 알림 줄은 질문 앞에 남고, 맡김의 최근 줄과 대화 에이전트가 받을 맡김은 이번 질문
             // 앞까지다.
@@ -173,7 +177,7 @@ public class ChatTurnRunner {
             // 중지한 답이 맡긴 하위 작업처럼 자동 turn 을 열지 않은 결과를 사용자가 보낸 turn 입력 앞에 넣는다(스펙 agent-team DECISION34)
             CarriedResults carried = deliveryInput.carriedInput(conversation.id(), intent);
             lead = openWorks.prependTo(carried.prependTo(lead), user, conversation.id(), intent);
-            Long questionId = chatTurnRouting.saveQuestion(user, conversation, text, attachmentIds, routed.reply(), intent, onEvent);
+            Long questionId = timing.measure(PrepPart.SAVE, () -> chatTurnRouting.saveQuestion(user, conversation, text, attachmentIds, routed.reply(), intent, onEvent));
             // 폴더를 만들기 전에 잡는다. 이 시각 뒤에 바뀐 HTML 이 이 turn 의 결과물이다.
             Instant startedAt = clock.instant();
             artifactStore.ensureFolder(conversation.id());
@@ -194,6 +198,7 @@ public class ChatTurnRunner {
             // 사용자가 보낸 글만 질문으로 넘긴다. 자동 turn 의 글은 Control Plane 이 정한 것이라 기억을 고르는 데 쓰지 않는다
             // 하루 정리 실행은 그 에이전트가 받는 collection 대신 그 실행의 collection 하나의 개인 기억만 받는다(ADR-20261204 / memory-job-runs)
             String organizeCollection = intent instanceof TurnIntent.ProactiveCheck check ? check.check().memoryCollection() : null;
+            timing.start(PrepPart.CONTEXT);
             AssembledContext context = organizeCollection != null
                 ? contextAssembler.assembleIn(user, MemoryAccess.organize(organizeCollection), null)
                 : contextAssembler.assemble(user, routed.agent().id(), questionOf(intent, text));
@@ -213,6 +218,7 @@ public class ChatTurnRunner {
             }
             // 사용자마다 다른 비서 이름은 공통 지시와 맡길 곳 뒤에 둔다. 모든 사용자에게 같은 앞부분이 바뀌지 않는다(agent-avatar spec REQ3)
             context = assistantName.appendTo(context, user, routed.agent());
+            timing.stop(PrepPart.CONTEXT);
             ExecutionContextSnapshot snapshot = new ExecutionContextSnapshot(
                 context.chars(),
                 null,
@@ -226,9 +232,9 @@ public class ChatTurnRunner {
                 AssembledContext launchContext = context;
                 started = modelExecutionStart.start(
                     user, routed.agent(),
-                    current -> TurnIntent.followsConversationModel(intent)
+                    current -> timing.measure(PrepPart.TIER, () -> TurnIntent.followsConversationModel(intent)
                         ? modelTiers.resolve(user, conversation, current)
-                        : modelTiers.resolveAutomatic(user, conversation, current, tierOf(intent)),
+                        : modelTiers.resolveAutomatic(user, conversation, current, tierOf(intent))),
                     (current, resolved) -> chatTurnLifecycle.begin(
                         user, routed.withAgent(current), input, agentInput.images(), launchContext, snapshot,
                         resolved.choice(), resolved.tier(), intent, requestReceivedAt, onEvent));
@@ -249,6 +255,7 @@ public class ChatTurnRunner {
                 String code = ex instanceof ApiException api ? api.code().name() : "MODEL_TIER_RESOLVE_FAILED";
                 // 실패한 실행에도 질문을 잇는다. 맡김이면 이 연결로 맡김 질문을 가리고 다음 turn 에 실패로 싣는다.
                 chatTurnLifecycle.recordQuestion(failed.execution().id(), questionId);
+                responseTimes.open(timing, failed.execution().id());
                 executions.fail(failed.execution(), code);
                 chatRunEvents.append(failed, ExecutionEventType.RUN_FAILED, code);
                 throw ex;
@@ -259,6 +266,7 @@ public class ChatTurnRunner {
                 skillUses.recordCommand(pending.execution().id(), command.name());
             }
             chatTurnLifecycle.recordQuestion(pending.execution().id(), questionId);
+            responseTimes.open(timing, pending.execution().id());
             turns.rekey(handle, pending.execution().id());
             steerEnd.executionId = pending.execution().id();
             turns.markIntent(handle, intent);
@@ -335,6 +343,7 @@ public class ChatTurnRunner {
             throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "the agent run did not complete");
         } finally {
             settleSteer(handle, routed.conversation().id(), steerEnd);
+            responseTimes.end(timing);
             if (closesHandle) {
                 turns.close(handle);
             }

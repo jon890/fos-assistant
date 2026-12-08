@@ -82,6 +82,6 @@ final class BrowserLoginWork {
 
 
     private static boolean workPage(LoginForm form) {
-        return BrowserLoginDriver.https(form.url()) && !form.newPassword() && form.count("password") == 0 && form.count("code") == 0 && !LoginPages.asks(form);
+        return BrowserLoginDriver.https(form.url()) && !form.newPassword() && form.count("password") == 0 && form.count("code") == 0;
     }
 }

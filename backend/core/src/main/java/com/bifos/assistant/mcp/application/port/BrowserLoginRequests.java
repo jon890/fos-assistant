@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application.port;
 
 import com.bifos.assistant.shared.auth.CurrentUser;
+import java.util.Optional;
 
 /**
  * 에이전트 브라우저 도구가 로그인 화면을 만나면 대화에 로그인 카드를 띄운다(docs/features/browser/in-chat-login/design.md 의 「PR1 에이전트 도구의 로그인
@@ -29,4 +30,20 @@ public interface BrowserLoginRequests {
      * @return {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED}, {@link #REFRESHED} 가운데 하나
      */
     String requestLogin(CurrentUser user, Long originExecutionId, String tabId);
+
+
+    /**
+     * 같은 실행과 탭으로 적은 로그인 넘기기 줄이 있으면 그 상태다. 알림 도구가 판단을 부르기 전에 이미 띄운 카드를 가리킨다(in-chat-login 설계 「PR9 비서의
+     * 로그인 알림」 의 2). 던지지 않는다.
+     *
+     * @return 열렸으면 {@link #REQUESTED}, 닫혔으면 {@link #CLOSED}. 줄이 없거나 읽지 못하면 빈 값이다
+     */
+    Optional<String> existing(CurrentUser user, Long originExecutionId, String tabId);
+
+
+    /**
+     * 그 사용자의 열린 로그인 넘기기 가운데 멈춘 탭이 그 탭인 것이 있는가. 비서 도구가 그 탭을 조작하지 못하게 한다(in-chat-login 설계 「PR9 비서 도구 거절」).
+     * 읽지 못하면 거짓이다. 던지지 않는다.
+     */
+    boolean waiting(Long userId, String tabId);
 }

@@ -6,7 +6,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * 대시보드 카탈로그가 내는 커넥터 하나의 선언이다(ADR-20261204 / connector-generic-connection).
  *
- * <p>계약은 {@code docs/features/connectors/connector/README.md} 의 「대시보드 plugin 계약」 이 갖는다.
+ * <p>계약은 {@code docs/features/connectors/connector/flow.md} 의 「대시보드 plugin 계약」 이 갖는다.
  *
  * @param verifyTool 등록 전에 후보 값으로 부르는 확인 도구. 표준 플러그인(`schema: 3`)은 확인 도구가 없어 null
  * @param mcpServer 설치가 그 profile 에 더하는 MCP 서버 이름

@@ -7,7 +7,7 @@ import type {
 import { skippedSkillMessages, type SkippedSkill } from "./skipped-skill.ts";
 
 /**
- * 연결 화면 맨 위의 안내다(docs/features/connectors/connector/README.md 의 「연결 뒤 전문 에이전트에 붙이기」).
+ * 연결 화면 맨 위의 안내다(docs/features/connectors/connector/flow.md 의 「연결 뒤 전문 에이전트에 붙이기」).
  *
  * - `attached`: 방금 등록이나 확인으로 새 전문 에이전트를 만들어 붙였다
  * - `using`: 막 연결했고 그 연결을 쓰는 전문 에이전트가 있다. 새로 붙였는지 알 수 없어 「붙였어요」 라고 하지 않는다

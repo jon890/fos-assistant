@@ -181,7 +181,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 | 문서 | 고칠 것 | PR |
 | --- | --- | --- |
 | [`attachment.md`](../../chat/attachment/README.md) | 「대화 문서 첨부」 절, 받는 형식, 입력 구역, 화면, 맡길 때 저장하는 원문 첨부 | PR2 |
-| [`connector.md`](../connector/README.md) | 「커리어 플러그인 이전 설계」 의 근거와 운영 값, 오류 코드 표의 `CAREER_CONFIG`, 「연결 뒤 전문 에이전트에 붙이기」 의 셸 안내와 시작 단추 | PR1, PR4, PR5 |
+| [`connector.md`](../connector/flow.md) | "커리어 플러그인 이전 설계" 의 근거와 운영 값, 오류 코드 표의 `CAREER_CONFIG`, "연결 뒤 전문 에이전트에 붙이기" 의 셸 안내와 시작 단추 | PR1, PR4, PR5 |
 | [`agent-team.md`](../../agent/agent-team/README.md) | 「전문 에이전트 만들기」 의 셸 켜기와 빠진 스킬 안내, 「비서에서 뗀 서비스 맡기기」 의 `with_user_message` | PR2, PR4 |
 | [`connectors/README.md`](../../../../connectors/README.md) | `start_use_case` 칸, `agent_skills.sandbox_env` 가 전문 에이전트의 셸을 정한다는 문장, `sandbox_env` 의 `CLAUDE_PLUGIN_ROOT` 를 대시보드가 준다는 문장 | PR3, PR4 |
 | [`hermes/README.md`](../../../../hermes/README.md) | 「셸 실행 공간」 표의 `connector_root`, 대시보드 env 표의 `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT` | PR3 |

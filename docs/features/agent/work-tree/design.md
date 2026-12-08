@@ -57,7 +57,7 @@ flowchart LR
 | `usage.execution` | (PR1) 사용자의 가장 이른 실행 시작 시각을 읽는 조회를 더한다(`earlier`) |
 | `chat.conversation`, `chat.reply` | (PR1) 기본 대화의 열린 선택 카드는 지금 `chat.reply.application.OpenAsks` 를 쓴다(아래 "답의 선택 카드"). 링크 읽기에 쓰는 답 본문 조회는 지금 `AnswerTexts` 다 |
 | `chat.artifact` | (PR1) 메시지 번호 목록으로 결과물 행(경로, 종류, 제목, 지운 여부)을 읽는 조회(넣은 파일은 지금 `ArtifactPutFiles.byMessage`)와, 결과물 하나의 글을 상한까지 읽는 조회. 제목은 `artifact_write` 가 받아 `vault_meta` 에 암호화해 둔 것을 주인의 데이터 key 로 풀고, 없으면 경로의 파일 이름이다 |
-| `chat.turn` | (PR1) 포트 `OpenWorkSection` 을 두고 `ChatTurnLifecycle.turnInstructions` 가 비서의 루트 turn(아래 "매 실행 구역")에서 부른다 |
+| `chat.turn` | (PR1) 포트 `OpenWorkSection` 을 두고 `ChatTurnLifecycle.turnInstructions` 가 비서의 루트 turn(아래 "매 실행 구역")에서 `OpenWorkInstructions` 를 거쳐 부른다. 살펴보기 turn 을 빼고, 조립 실패를 삼키고, 결과를 전하는 맡긴 실행 번호를 넘기는 일은 `OpenWorkInstructions` 가 한다 |
 | `mcp` | (PR1) `McpWorkTreeTools` 와 포트 `WorkTreeReads`, `McpController` 의 등록과 살펴보기 트리 허용 목록. `mcp.application` 이 클래스 수 상한([rule-75](../../../code-rules/rule-75.md))에 닿아 있어 도구는 하위 패키지 `mcp.worktree.application` 에 둔다. 개정(2026-12-08, 구현): 처음에는 `mcp.application` 에 두기로 했다 |
 | 웹(PR1 의 작은 연결) | (PR1) 작업 과정 블록의 도구 문장(`tool-label.ts`, `tool-kind.ts`)에 새 도구 둘, 완료한 일의 확인한 결과 모름 줄에서 확인 안내 빼기. 서버 PR 에 붙이는 작은 연결이다 |
 | `quality` | (PR1) 기능 묶음 `work-tree.json` |
@@ -279,7 +279,7 @@ PR1 전에 닫힌 `not_executable` 줄은 셋을 나누지 못해 다시 시도�
 
 ### 매 실행 구역(PR1)
 
-**넣는 자리.** `ChatTurnLifecycle.turnInstructions` 가 비서의 루트 turn, 곧 `TurnIntent` 의 지침 범위가 대화(`CONVERSATION`)나 예약 작업(`SCHEDULED`)인 turn 에서 포트 `OpenWorkSection` 이 낸 글을 선택 카드 형식 안내와 turn 종류 지시 뒤, 오늘 날짜 줄 앞에 붙인다. 지침 지문(`instructions_hash`)을 뜬 뒤라 지문이 바뀌지 않는다. 지시 본문은 저장하지 않는 지금 규칙 그대로다. 포트는 그 turn 이 전하는 맡긴 실행 결과의 실행 번호도 받아 그 카드를 구역에서 뺀다(아래 "한 사실은 모델 입력의 한 곳에서만").
+**넣는 자리.** `ChatTurnLifecycle.turnInstructions` 가 비서의 루트 turn, 곧 `TurnIntent` 의 지침 범위가 대화(`CONVERSATION`)나 예약 작업(`SCHEDULED`)인 turn 에서 포트 `OpenWorkSection` 이 낸 글을 선택 카드 형식 안내와 turn 종류 지시, 사람이 보낸 turn 의 단계가 붙은 부탁 안내(`TaskStepsGuide`) 뒤, 오늘 날짜 줄 앞에 붙인다. 지침 지문(`instructions_hash`)을 뜬 뒤라 지문이 바뀌지 않는다. 지시 본문은 저장하지 않는 지금 규칙 그대로다. 포트는 그 turn 이 전하는 맡긴 실행 결과의 실행 번호도 받아 그 카드를 구역에서 뺀다(아래 "한 사실은 모델 입력의 한 곳에서만").
 스펙 REQ3 의 "매 실행" 을 "비서가 도는 매 실행" 으로 읽은 해석이다. 예약 작업 turn 도 비서가 돌고 `agent_delegate` 로 일을 맡길 수 있어 같은 일을 두 번 맡기지 않게 하려는 스펙 DECISION7 의 목적이 걸리므로 넣는다. 맡긴 실행(`AgentRunner`)은 다른 에이전트가 맡은 일 하나를 하는 실행이라 넣지 않는다. 먼저 살펴보기는 자기 입력(`ProactiveCheckInput`)에 할 일과 지난 결과를 따로 받으므로 넣지 않는다.
 
 **글.**
@@ -402,8 +402,8 @@ PR1 이전에 실행하지 못하고 닫힌 승인(실행하지 못한 승인의
 | 요구사항 | 경계와 환경 | 확인할 것 |
 | --- | --- | --- |
 | REQ1, REQ2 | 서버 통합 테스트(H2, 고정 `Clock`, 가짜 Hermes 로 카드와 승인을 만드는 지금 준비 도우미) | 종류마다 작업이 되는 조건과 열. 카드 상태 `NEEDS_ACTION` 대기와 `RUNNING` 진행 중, 하위 작업 질문으로 대기가 되는 큰 작업, 카드에 묶인 승인과 넘기기가 따로 작업이 되지 않음, 묶음 승인과 묶음 열쇠, `EXECUTING` 진행 중, 넘기기가 열린 끝난 승인이 대기, 확인하지 않은 결과 모름이 대기에만 있고 완료한 일에 없음, 사람 없는 카드의 승인이 따로 작업, 플러그인 이름이 붙은 로그인 넘기기, 열린 선택 카드 여럿과 24시간과 답함, 제안 할 일과 예약 작업 쓰기가 작업이 되지 않음, 지운 대화의 기다림이 빠짐, 점검 대화의 승인이 대기에 듦. 원본을 바꾼 뒤 다시 읽으면 열이 바뀜 |
-| REQ3 | 서버 통합 테스트(가짜 Hermes 가 받은 turn 지시를 확인) | 대화 turn 과 예약 작업 turn 의 지시에 구역이 날짜 줄 앞에 있고 목록이 `<external-data>` 로 감싸였고 중간 안내 글이 없으며, `instructions_hash` 가 작업 유무로 바뀌지 않음. 11개면 대기 먼저 10개와 "외 1건", 없으면 "없다" 줄, 맡긴 실행과 살펴보기 turn 에 구역이 없음, 결과를 전하는 turn 에서 그 일이 구역에 없음, 맡긴 일의 질문 글이 질문 구역에만 있음, 조립 실패 때 turn 이 그대로 돎 |
-| REQ3, REQ4 | 기능 묶음 `work-tree.json`(배포 뒤 코디네이터가 평가 전용 사용자로 돌린다) | 할 일을 만든 뒤 "진행 중인 거 있어?" 에 조회 도구 없이 그 할 일로 답함(`noTools`). 다른 에이전트에게 일을 맡겨 끝난 뒤 새 대화로 "아까 맡긴 일 어떻게 됐어?" 에 `work_tree_list` 나 `work_tree_read` 를 부르고 결과로 답함 |
+| REQ3 | 서버 통합 테스트(가짜 Hermes 가 받은 turn 지시를 확인) | 대화 turn 과 예약 작업 turn 의 지시에 구역이 날짜 줄 앞에 있고 목록이 `<external-data>` 로 감싸였고 중간 안내 글이 없으며, `instructions_hash` 가 작업 유무로 바뀌지 않음(개정 2026-12-08, 인수 검증: 지문은 `context.instructionsHash()` 에서 오고 구역은 그 뒤의 turn 전용 지시라 바뀌지 않는 것을 코드로 확인했다. 이를 직접 단언하는 테스트는 아직 없어 기능 README 의 "남은 확인" 에 둔다). 11개면 대기 먼저 10개와 "외 1건", 없으면 "없다" 줄, 맡긴 실행과 살펴보기 turn 에 구역이 없음, 결과를 전하는 turn 에서 그 일이 구역에 없음, 맡긴 일의 질문 글이 질문 구역에만 있음, 조립 실패 때 turn 이 그대로 돎 |
+| REQ3, REQ4 | 기능 묶음 `work-tree.json`(배포 뒤 코디네이터가 평가 전용 사용자로 돌린다) | 할 일을 만든 뒤 "진행 중인 거 있어?" 에 조회 도구 없이 그 할 일로 답함(`noTools`). 다른 에이전트에게 일을 맡겨 끝난 뒤 새 대화로 "아까 맡긴 일 어떻게 됐어?" 에 `work_tree_list` 를 부르고 결과로 답함 |
 | REQ4 | MCP 도구 테스트(`McpWorkTreeToolsTest`) | 목록의 열과 검색, 맡은 에이전트가 `file_space_put` 으로 넣은 파일과 결과 답의 HTML 이 링크 목록에 보이고 지운 파일은 빠짐, 범위 상한, 열쇠 읽기의 단계와 링크, 링크 글 상한과 `<external-data>` 감싸기, 그림 결과물은 제목만, 남의 열쇠와 남의 링크가 "찾지 못했다", 살펴보기 트리에서 받음 |
 | REQ7 | 서버 통합 테스트(고정 `Clock`), 웹 node 테스트 | `before` 범위의 경계(12월 1일 0시 포함, 11월 30일 23시 59분 제외), `earlier` 참과 거짓, 오늘 뒤 `before` 가 400, 인자 없는 응답의 범위와 칸 모양이 지금과 같음, 사람이 그만둔 승인과 만료 승인의 `DROPPED`, `replaced` 와 `draft_stale` 승인이 빠짐, 확인한 실행하지 못한 승인(`not_executable`, `hidden_args`, `connection_changed`, `policy_denied`)이 실패로 나오고 확인 전에는 빠짐, 확인하지 않은 실행하지 못한 승인이 남은 끝난 맡긴 일 카드가 빠짐, 확인한 결과 모름이 확인한 날에 나옴, 원본 질의가 범위 끝 뒤 줄을 읽지 않음, 맡긴 일 줄의 결과물(결과 도착 알림 줄 뒤 첫 답에 묶인 넣은 파일 포함, 지운 파일은 지운 표시), 옛 결과 모름 줄의 마이그레이션 |
 | REQ9 | 서버 통합 테스트와 컨트롤러 테스트(합성 사용자 둘), 브라우저 테스트(`isolatedMember` 둘) | 다른 사용자의 작업이 API, 구역, 도구 어디에도 없음. 관리자도 남의 것을 보지 못함. 남의 할 일 끝냄, 그만둠, 고치기가 404 이고 그대로임 |
@@ -451,7 +451,7 @@ PR1 은 한 층(backend)이라도 운영 코드 줄 수 경고가 날 수 있다
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 작업 트리는 저장하지 않고 조회할 때 새 최상위 패키지가 지금 기록에서 조립하고, 비서에게는 루트 turn 의 turn 전용 지시(바깥 글로 감쌈)와 루트만 부르는 읽기 도구로 준다(DECISION1, DECISION8, DECISION9) | architecture, areas: data, security | PR1 이 `backend/docs/adr/` 에 새 ADR 로 남긴다. 저장하는 안(사건 테이블, 요약 칸), 공통 지침에 넣는 안, `finishedwork` 에 넣는 안을 기각한 이유를 남긴다 | 이 문서의 "작업이 되는 것과 열", "매 실행 구역(PR1)", "조회 도구(PR1)", `worktree` 코드 |
+| 작업 트리는 저장하지 않고 조회할 때 새 최상위 패키지가 지금 기록에서 조립하고, 비서에게는 루트 turn 의 turn 전용 지시(바깥 글로 감쌈)와 루트만 부르는 읽기 도구로 준다(DECISION1, DECISION8, DECISION9) | architecture, areas: data, security | [ADR-20261207 / work-tree](../../../../backend/docs/adr/ADR-20261207-work-tree.md). 저장하는 안(사건 테이블, 요약 칸), 공통 지침에 넣는 안, `finishedwork` 에 넣는 안을 기각한 이유를 남겼다 | 이 문서의 "작업이 되는 것과 열", "매 실행 구역(PR1)", "조회 도구(PR1)", `worktree` 코드 |
 | 완료 열은 완료한 일 API 를 범위 인자로 넓혀 쓴다(DECISION2) | architecture | 필요 없음. [ADR-20261204 / finished-work](../../../../backend/docs/adr/ADR-20261204-finished-work.md) 의 결정(저장하지 않는다)을 그대로 쓰고 범위만 넓히므로 그 ADR 에 개정 줄을 단다 | 이 문서의 "완료 열 넓히기(PR1)" |
 
 | ID | 결정 | 답 | 누가 | 근거 |

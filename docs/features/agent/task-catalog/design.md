@@ -214,7 +214,7 @@ flowchart LR
 
 **04:00 작업.** `taskcatalog` 의 `SuggestionMorningRunner` 가 짧은 주기(2분, 설정 `assistant.task-catalog.suggestions.cron`)로 돈다. 04:00 부터 07:00 까지만, 그날 줄이 없는 대상 하나를 골라 연다. 한 번에 하나다. 대상은 아침 브리핑 일정의 대상과 같다(기본 비서가 있고 허용 목록에서 켜졌고 평가 전용 사용자가 아니다). 사용자가 바빠 열지 못하면 다음 차례에 다시 본다. 07:00 까지 못 만든 사용자는 탭을 열 때 만든다(스펙 DECISION14). 실패한 줄을 배치가 다시 돌리지 않는다.
 
-**설정.** `assistant.task-catalog.suggestions.enabled` 가 거짓이면 04:00 작업과 열 때 만들기가 모두 돌지 않고 응답은 `NONE` 이다. PR3 은 기본값을 거짓으로 두고 PR4 가 켠다. 화면이 없는 동안 매일 모델 실행이 도는 비용을 막는다(계획 미리보기의 설정 켜기와 같은 꼴).
+**설정.** `assistant.task-catalog.suggestions.enabled` 가 거짓이면 04:00 작업과 열 때 만들기가 모두 돌지 않고 응답은 `NONE` 이다. PR3 은 기본값을 거짓으로 두고 PR4 가 켠다. 화면이 없는 동안 매일 모델 실행이 도는 비용을 막는다(계획 미리보기의 설정 켜기와 같은 꼴). 개정 2026-12-08(PR4): PR4 는 운영 profile(`application-prod.yml`)에서만 켠다. 기본값은 거짓 그대로라 로컬과 검사 환경은 꺼져 있다. 정기 검사가 한국 시간 새벽 4시 창에 돌아, 검사 환경에서 켜면 가짜 Hermes 실행이 늘어 다른 테스트가 흔들리기 때문이다.
 
 ### 제안 실행(PR3)
 
@@ -376,7 +376,7 @@ PR2 와 PR4 는 화면 흐름을 바꾸고, PR1 과 PR3 은 모델 지시(대화
 | 최상위 패키지 `taskcatalog` | [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 최상위 패키지 표 | PR3 |
 | 접두 `task-catalog` | [`contracts/README.md`](../../../../contracts/README.md) 접두 표의 `chat` 줄 | PR3 |
 | 웹 화면 목록의 `/use-cases` 설명 | [`web/docs/code-architecture.md`](../../../../web/docs/code-architecture.md) | PR2 |
-| 탭 이름을 적은 소개와 플러그인 문서 | 루트 `README.md` 와 `README.ko.md`, [플러그인](../../connectors/connector/README.md) 의 시작 단추와 목록 응답, [플러그인 단계](../../connectors/connector-tiers/README.md) | PR2 |
+| 탭 이름을 적은 소개와 플러그인 문서 | 루트 `README.md` 와 `README.ko.md`, [플러그인](../../connectors/connector/flow.md) 의 시작 단추와 목록 응답, [플러그인 단계](../../connectors/connector-tiers/README.md) | PR2 |
 
 ## 정리 후보
 

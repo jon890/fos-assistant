@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserStrainedException;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -68,6 +69,9 @@ public class BrowserToolAccess {
         }
         try {
             return browsers.ensureReachable(caller.user().id()).restarted() ? BrowserStart.RESTARTED : BrowserStart.READY;
+        } catch (BrowserStrainedException ex) {
+            log.warn("browser start strained executionId={}", caller.executionId());
+            return BrowserStart.STRAINED;
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
                 post(caller, Reason.BROWSER_CAPACITY);
@@ -78,6 +82,16 @@ public class BrowserToolAccess {
             log.warn("browser start failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return BrowserStart.failedWith(ErrorCode.BROWSER_START_FAILED);
         }
+    }
+
+
+    /**
+     * 도구가 CDP 실패로 끝났다. 탭 렌더러 종료와 끊김을 자원 부족 신호로 센다.
+     *
+     * @return 탭 렌더러 종료가 연달아 났으면 참이다
+     */
+    public boolean cdpFailed(McpCaller caller, Throwable error) {
+        return browsers.cdpFailed(caller.user().id(), error);
     }
 
 

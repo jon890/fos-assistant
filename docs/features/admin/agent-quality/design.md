@@ -6,7 +6,7 @@
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | 새 최상위 패키지 `quality` 의 실행기가 평가 전용 사용자로 기능마다 새 대화를 만들어 `ChatService.send` 로 문항을 보내고, 끝난 turn 의 실행 트리, 실행 사건, 결과물, 그 사용자의 데이터로 규칙 판정한다. 배포 파이프라인은 관리자 API `POST /api/v1/admin/quality/checks` 로 시작하고 결과를 조회한다 |
+| REQ1 | 새 최상위 패키지 `quality` 의 실행기가 평가 전용 사용자로 기능마다 새 대화를 만들어 `ChatService.stream` 으로 문항을 보내고, 끝난 turn 의 실행 트리, 실행 사건, 결과물, 그 사용자의 데이터로 규칙 판정한다. 배포 파이프라인은 관리자 API `POST /api/v1/admin/quality/checks` 로 시작하고 결과를 조회한다 |
 | REQ2 | `app_user.evaluation` 칸이 평가 전용 사용자를 표시한다. 실행기는 이 사용자의 `CurrentUser` 로만 돌고, 사용자 목록·에이전트 고르기·멘션·반응·사용량 집계의 조회가 이 사용자를 뺀다 |
 | REQ3 | 확인이 실패로 끝나면 `NotificationService` 로 그룹의 `ADMIN` 마다 새 알림 종류 `QUALITY_CHECK_FAILED` 를 남긴다. 파이프라인은 같은 조회 API 의 `status` 로 자기 알림을 보낸다 |
 | REQ4 | 웹 `/admin/quality` 첫 칸이 확인 목록 API 를 그린다. 실패 줄은 남겨 둔 평가 대화의 관리자 실행 상세로 잇고, 「다시 확인」 은 같은 기능 묶음으로 새 확인을 시작한다 |
@@ -41,7 +41,7 @@
 **실행기는 Control Plane 안에 둔다(스펙 DECISION17).** 결과를 품질 화면과 앱 안 알림에 남기려면 Control Plane 이 결과를 가져야 하고, 실행기가 서비스를 바로 부르면 평가 전용 사용자의 토큰을 만들 필요가 없다.
 답변 품질의 TypeScript 실행기는 묶음 평가로 옮긴 뒤 지웠다(#916, #929).
 
-**문항은 사람이 보낸 질문과 같은 길로 보낸다.** `ChatService.send` 가 대화 잠금, 사용자 실행 한도, 공통 답변 지침, 실행 기록을 그대로 탄다. 확인을 위한 판정이나 허락을 따로 두지 않는다. 쓰기 도구의 승인 카드가 뜨면 그 기능은 실패로 판정한다(승인을 기다리는 확인 문항은 두지 않는다).
+**문항은 사람이 보낸 질문과 같은 길로 보낸다.** 사람이 쓰는 흐르는 경로 `ChatService.stream` 으로 보내 답 글이 흐른 시각까지 남긴다(응답 시간 추이 스펙 DECISION30). 그 경로가 대화 잠금, 사용자 실행 한도, 공통 답변 지침, 실행 기록을 그대로 탄다. 확인을 위한 판정이나 허락을 따로 두지 않는다. 쓰기 도구의 승인 카드가 뜨면 그 기능은 실패로 판정한다(승인을 기다리는 확인 문항은 두지 않는다).
 
 ## 인터페이스와 데이터
 
@@ -127,7 +127,7 @@ sequenceDiagram
 
 **기능은 차례로 돈다.** 사용자 실행 한도(`assistant.user-execution.max-running`)가 평가 전용 사용자에게도 걸리고, 위임 확인은 자식 실행 자리를 하나 더 쓴다. 차례로 돌면 한도에 닿지 않는다. 한 확인의 최대 시간은 기능 수 × 10분이고, 보통은 기능마다 1~3분이다.
 
-**기능마다 10분 마감(스펙 DECISION19).** `ChatService.send` 는 끝날 때까지 막히고, 그 안의 `TurnCancellation.cancel` 은 표시만 바꿔 Hermes run 을 멈추지 않는다. 그래서 아래 순서로 한다.
+**기능마다 10분 마감(스펙 DECISION19).** `ChatService.stream` 은 끝날 때까지 막히고, 그 안의 `TurnCancellation.cancel` 은 표시만 바꿔 Hermes run 을 멈추지 않는다. 그래서 아래 순서로 한다.
 
 1. 문항은 별도 작업(`BackgroundTasks`)에서 `send` 로 보낸다. 실행기 스레드는 그 기능의 끝남 조건을 1초 남짓 간격으로 본다.
 2. 끝남 조건은 기능마다 다르다. 보통은 `send` 가 돌아온 것이다. 위임은 `send` 가 돌아오고, 자식 실행이 끝났고, 대화에 전할 결과(루트가 바로 맡긴 자식의 `SUCCEEDED`·`FAILED`)에 모두 전했다는 표시가 있고, 도는 전달 묶음(`ChatService.deliveryStates` 의 `DELIVERING`)이 없고, 대화에 도는 turn(`TurnCancellation.markOf`)이 없을 때다(`DeployCheckObserver.delegationSettled`).
@@ -345,7 +345,7 @@ PR1 의 표를 그대로 쓴다. 새 칸은 없다.
 | 칸 | `EVAL` 에서 |
 | --- | --- |
 | `kind`, `trigger_type` | `EVAL`, `ADMIN`. PR2b 가 `SCHEDULED` 를 더한다 |
-| `result_json` | `{tier, model, bundles[], items[], cleaned}`. `bundles` 는 묶음마다 `id`, `status`, `passed`, `ran`, `skipped`, `errors`(판정까지 가지 못한 문항 수: 시간 초과, 보내기 거절, 한도 거절, 카드 실패, 답 없음, 평가가 멈춰 돌지 못함(`NOT_RUN`). 이 수가 하나라도 있으면 묶음은 비율을 넘어도 통과가 아니다. 옛 평가가 보내기와 읽기 오류를 "오류" 로 따로 둔 것과 같은 뜻이고, 카드 실패도 문항이 판정까지 가지 못한 것이라 같이 센다). `model` 은 모델을 고정한 평가의 `{provider, model, reasoningEffort}` 이고 단계로 돈 평가는 null 이다. `items` 는 문항마다 `bundle`, `question`, `tag`(묶음 파일의 문항 분류), `usage`(아래 "모델을 고정한 평가" 의 문항 사용량), `status`(`RUNNING`, `PASSED`, `FAILED`, `TIMED_OUT`, `SKIPPED`), `reasonCode`(평가 환경 오류면 `ENVIRONMENT`), `failures`(규칙 미달의 고정 코드와 대상), `elapsedMs`, `startedAt`, `conversationId`(비우기용 내부 번호, 시작 때 적는다), `conversationPublicId` 와 `executionIds`(실패나 `keep` 만, 30일), `keep`. `cleaned` 는 모든 문항이 만든 것을 지웠는지다. 답변 품질 기준의 묶음에는 `answer`(출처 문항 통과 수와 전체, 열린 링크와 확인한 링크, 확인 못 한 링크, 날짜 통과, 형식을 어긴 문항 수와 형식을 본 문항 수, 출처 링크 합, 기준 미달 코드 `reasons`), 문항에는 `answer`(보는 것, 그것을 채웠는지, 출처 링크와 열림, 닫힘, 확인 못 함 수, 형식 참고 칸, 마지막 답이 보충 글인지 `supplement`. 이 칸이 생기기 전의 기록은 null)를 더한다. 답 본문과 주소는 담지 않는다 |
+| `result_json` | `{tier, model, bundles[], items[], cleaned}`. `bundles` 는 묶음마다 `id`, `status`, `passed`, `ran`, `skipped`, `errors`(판정까지 가지 못한 문항 수: 시간 초과, 보내기 거절, 한도 거절, 카드 실패, 답 없음, 평가가 멈춰 돌지 못함(`NOT_RUN`). 이 수가 하나라도 있으면 묶음은 비율을 넘어도 통과가 아니다. 옛 평가가 보내기와 읽기 오류를 "오류" 로 따로 둔 것과 같은 뜻이고, 카드 실패도 문항이 판정까지 가지 못한 것이라 같이 센다). `model` 은 모델을 고정한 평가의 `{provider, model, reasoningEffort}` 이고 단계로 돈 평가는 null 이다. `items` 는 문항마다 `bundle`, `question`, `tag`(묶음 파일의 문항 분류), `usage`(아래 "모델을 고정한 평가" 의 문항 사용량), `status`(`RUNNING`, `PASSED`, `FAILED`, `TIMED_OUT`, `SKIPPED`), `reasonCode`(평가 환경 오류면 `ENVIRONMENT`), `failures`(규칙 미달의 고정 코드와 대상), `elapsedMs`, `startedAt`, `conversationId`(비우기용 내부 번호, 시작 때 적는다), `conversationPublicId` 와 `executionIds`(실패나 `keep` 만, 30일), `keep`, `timing`(문항 첫 차례의 `firstDisplayMs`, `firstAnswerMs`, `completedMs`. 아래 "문항의 응답 시간"). `cleaned` 는 모든 문항이 만든 것을 지웠는지다. 답변 품질 기준의 묶음에는 `answer`(출처 문항 통과 수와 전체, 열린 링크와 확인한 링크, 확인 못 한 링크, 날짜 통과, 형식을 어긴 문항 수와 형식을 본 문항 수, 출처 링크 합, 기준 미달 코드 `reasons`), 문항에는 `answer`(보는 것, 그것을 채웠는지, 출처 링크와 열림, 닫힘, 확인 못 함 수, 형식 참고 칸, 마지막 답이 보충 글인지 `supplement`. 이 칸이 생기기 전의 기록은 null)를 더한다. 답 본문과 주소는 담지 않는다 |
 
 `result_json` 의 모양이 `kind` 마다 다르다. 지금 `QualityRun.results` 는 `FeatureResultsConverter` 로 `List<FeatureResult>` 에 묶여 있고 JPA 변환기는 `kind` 를 보지 못한다. 그래서 엔티티 칸을 JSON 문자열로 두고, `kind` 별 읽기·쓰기는 domain 의 codec 두 개(지금 `FeatureResultsConverter` 를 JPA 변환기에서 정적 codec 으로 바꾼 것과 새 `EvalResult` codec)가 한다. 지금 변환기처럼 codec 안의 정적 `JsonMapper` 를 쓴다. 엔티티는 `kind` 가 맞지 않는 읽기·쓰기를 거절한다. `item_count` 는 `EVAL` 에서 고른 문항 수이고 PR1 의 `record` 처럼 결과 수로 덮지 않는다. 답 본문과 질문 본문은 담지 않는다.
 
@@ -395,6 +395,7 @@ Hermes 는 `openrouter` 를 모델 카탈로그를 주는 provider 로 이미 �
 
 - 평가 시작 요청의 `model` 이 있으면 실행기가 문항 대화를 열 때마다 `chat.modelchoice` 의 `EvaluationModelPins` 에 그 대화와 모델을 넣고, 문항을 비운 뒤 뺀다. `ModelTierService` 의 `resolve`, `resolveAutomatic`, `resolveDelegated` 는 고정된 대화면 단계와 범주를 보지 않고 그 모델을 돌려준다. 그래서 사용자 turn, 카드 뒤 자동 turn, 맡긴 실행, 대화 요약이 모두 그 모델로 간다. 숨긴 모델 판정은 그대로 한다.
 - 고정은 메모리에만 둔다. 그룹 단계표와 대화의 단계 칸은 바꾸지 않아 사람의 대화와 함께 도는 배포 뒤 확인은 영향을 받지 않는다. 재기동하면 평가가 `INTERRUPTED` 로 끝나 그 대화로 다시 보내지 않으므로 잃어도 된다.
+- 문항을 마칠 때 문항이 처음 쓴 대화의 첫 실행(보내기가 받은 `started` 사건의 실행 번호)에서 첫 표시, 첫 글자, 완료 시간을 읽어 `timing` 에 적는다. 이 절이 "문항의 응답 시간" 이다. 대화를 지우기 전후와 상관없이 실행 줄에서 읽는다. 판정까지 가지 못한 문항도 관측한 값만 남기고, 완료는 성공했고 맡긴 결과가 모두 전해졌을 때만 있다. 실행 전에 거절된 문항은 비어 있다. 평가 전용 사용자의 실행은 응답 시간 범위가 `EVAL` 이라 관리자 응답 시간 묶음에 들지 않는다. 같은 묶음의 평가끼리 비교는 `GET /api/v1/admin/quality/eval-bundles/{bundleId}/response-times` 가 평가 한 번당 한 줄(평가 시각, 단계 또는 고정 모델, 세 지표 중앙값, 시간이 있는 문항 수)로 낸다. 시간 기록을 남기기 전의 평가는 나오지 않는다([응답 시간 추이 설계](../response-time-trends/design.md) 의 "품질 평가").
 - 문항을 마칠 때 문항의 모든 대화(앞 대화 포함)의 루트와 자손 실행을 세어 `usage` 에 적는다. 실행 수, 끝난 도구 사건 수, 입력과 출력 토큰, 금액(실제 청구액, 없으면 환산액), 실제로 돈 provider 와 모델과 강도(실행 줄의 값, 곧 Hermes 가 알려 준 실제 경로), 실패한 실행의 오류 코드다. 단계로 돈 평가도 같은 칸을 적어 기준 모델의 실제 경로를 남긴다.
 - 규칙 판정에서 미달이어도 판정한 대화의 마지막 루트 실행이 실패했으면 그 문항은 `FAILED`, 까닭 `RUN_FAILED` 이고 판정까지 가지 못한 문항으로 센다. 실행이 실패해도 보내기는 끝난 것으로 돌아와 규칙 판정까지 가므로, 무료 한도나 제공업체 장애가 품질 미달로 섞이지 않게 한다.
 - 고정했는데 다른 provider 나 모델로 돈 실행이 있으면 그 문항은 `FAILED`, 까닭 `MODEL_MISMATCH` 이고 판정까지 가지 못한 문항(묶음의 오류)으로 센다. 다른 모델의 답은 고정한 모델의 품질이 아니기 때문이다.

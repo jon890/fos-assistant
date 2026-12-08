@@ -4,9 +4,9 @@ import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.login.domain.OAuthRequests;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
-import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
-import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
+import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.dto.PageActLog;
@@ -67,13 +67,12 @@ final class McpBrowserActPlan {
     }
 
 
-    /**
-     * 읽으려던 탭이 로그인 화면일 때의 도구 결과다(in-chat-login 설계의 「PR1 에이전트 도구의 로그인 신호」). 카드를 띄웠으면 실패가 아닌 결과로 기다리게
-     * 하고, 못 띄웠으면 사람에게 직접 로그인해 달라고 알리게 한다.
-     */
-    static Map<String, Object> login(LoginSignal signal) {
-        return signal.requested() ? McpToolService.success(JSON.writeValueAsString(signal.body()))
-            : McpToolService.jsonFailure(signal.body(), ToolFailureText.askUser(BrowserLoginSignal.STATUS));
+    /** 누르기 단계의 링크가 OAuth 승인 요청 주소로 가면 그 결과다(in-chat-login 설계 「PR9 비서 도구 거절」 의 탭 열기). 아니면 빈 값이다. */
+    static Optional<Map<String, Object>> oauthLink(PageRead read, List<PageStep> steps) {
+        boolean authorize = steps.stream().filter(step -> step.action() == PageStep.Action.CLICK)
+            .map(step -> read.element(step.ref()).map(element -> element.get(PageRead.HREF)).orElse(null))
+            .anyMatch(href -> href instanceof String url && OAuthRequests.authorize(url));
+        return authorize ? Optional.of(LoginScreenGuard.oauthRefusal()) : Optional.empty();
     }
 
 
@@ -218,9 +217,13 @@ final class McpBrowserActPlan {
     }
 
 
-    /** 도구가 CDP 예외로 끝났을 때의 결과다. 탭 렌더러가 죽었으면 {@code tab_crashed}, 아니면 {@code unavailable} 이다. */
-    static Map<String, Object> cdpFailure(Throwable error, String done) {
-        return CdpFailure.crashed(error) ? crashed(done, false) : unavailable();
+    /**
+     * 도구가 CDP 예외로 끝났을 때의 결과다. 탭 렌더러가 죽었으면 {@code tab_crashed}, 아니면 {@code unavailable} 이다.
+     *
+     * @param repeated 탭 렌더러 종료가 연달아 났는가
+     */
+    static Map<String, Object> cdpFailure(Throwable error, String done, boolean repeated) {
+        return CdpFailure.crashed(error) ? crashed(done, false, repeated) : unavailable();
     }
 
 
@@ -230,7 +233,13 @@ final class McpBrowserActPlan {
      *
      * @param filling 조작 중이었는가. 조작이면 채우던 값이 사라졌다고 알린다. 읽기와 누르기는 채운 값이 없을 수 있어 단정하지 않는다
      */
-    static Map<String, Object> crashed(String done, boolean filling) {
+    static Map<String, Object> crashed(String done, boolean filling, boolean repeated) {
+        if (repeated) {
+            return McpToolService.jsonFailure(
+                Map.of("status", "tab_crashed", "message", "탭 화면이 연달아 멈췄다. 「내 브라우저」 의 자원이 모자란 것으로 보인다. " + done + ". "
+                    + "새 탭을 열어 같은 일을 되풀이하지 않고 여기서 멈춘다. 사용자에게 브라우저가 잠시 불안정해 하지 못했다고 알린다."),
+                ToolFailureText.askUser("tab_crashed"));
+        }
         return McpToolService.jsonFailure(
             Map.of("status", "tab_crashed", "message", "그 탭의 화면이 멈췄다(브라우저 메모리 부족 등). " + done + ". "
                 + (filling ? "그 탭에 채우던 값은 저장되지 않고 사라졌다" : "그 탭에 저장하지 않은 값이 있었다면 사라졌다") + ". 같은 탭은 다시 부르지 않는다."),
@@ -248,6 +257,15 @@ final class McpBrowserActPlan {
         return McpToolService.jsonFailure(
             Map.of("status", "browser_restarted", "message", RESTARTED_NOTICE + " 그 탭에서 하려던 일은 하지 않았다."),
             ToolFailureText.alternative("browser_restarted", "browser_tab_open 으로 필요한 주소를 다시 열고 그 탭에서 이어서 한다"));
+    }
+
+
+    /** 응답하지 않는 「내 브라우저」 를 자원 부족 신호가 쌓여 되살리지 않았다. */
+    static Map<String, Object> strained() {
+        return McpToolService.jsonFailure(
+            Map.of("status", "browser_strained", "message", "「내 브라우저」 의 자원이 부족해 잠시 쓸 수 없다. 아무것도 하지 않았다. "
+                + "새 탭을 열거나 같은 호출을 되풀이하지 않는다. 사용자에게 잠시 뒤 다시 하겠다고 알린다."),
+            ToolFailureText.askUser("browser_strained"));
     }
 
 

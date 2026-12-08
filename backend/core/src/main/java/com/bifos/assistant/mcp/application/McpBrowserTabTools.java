@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.application;
 
-import static com.bifos.assistant.mcp.application.McpBrowserActPlan.cdpFailure;
 import static com.bifos.assistant.mcp.application.McpBrowserActPlan.unavailable;
 import static com.bifos.assistant.mcp.domain.BrowserToolNotices.PAGE_NOTICE;
 import static com.bifos.assistant.mcp.domain.BrowserToolNotices.SHOT_NOTICE;
@@ -27,13 +26,12 @@ import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
-import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
-import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
+import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
@@ -47,6 +45,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -97,12 +96,12 @@ public class McpBrowserTabTools {
     private final BrowserRunFrames runFrames;
     private final BrowserPageActs acts;
     private final BrowserToolAccess access;
-    private final BrowserLoginSignal loginSignal;
     private final BrowserPurchaseGrant purchase;
     private final RunWorkLogs runWorkLogs;
     private final TaskKnowledgeTrail taskKnowledgeTrail;
     private final BrowserOwnedSites ownedSites;
     private final EarlierLoginCards earlierLogins;
+    private final LoginScreenGuard loginGuard;
 
 
     /**
@@ -115,6 +114,9 @@ public class McpBrowserTabTools {
             return off.get();
         }
         BrowserStart started = access.start(caller);
+        if (started.strained()) {
+            return McpBrowserActPlan.strained();
+        }
         if (started.failed().isPresent()) {
             return startFailure(started.failed().get());
         }
@@ -219,6 +221,11 @@ public class McpBrowserTabTools {
                 "browser_page_read 로 화면을 다시 읽고 사람만 할 일은 사용자에게 넘긴다"));
         }
         try {
+            // 로그인 화면이면 누르거나 넣지 않는다. 승인 카드 없이 도는 길이라 구매 탭 허락보다 먼저 본다(in-chat-login 설계 「PR9 비서 도구 거절」)
+            Optional<Map<String, Object>> login = McpBrowserActPlan.oauthLink(read, steps).or(() -> loginGuard.refusal(caller, tabId));
+            if (login.isPresent()) {
+                return login.get();
+            }
             // 승인한 주문서 채우기가 비서를 기다리는 탭이면 구매 탭 허락으로 카드 없이 한다(purchase-flow 설계 「PR1 구매 탭 허락」)
             String callKey = Sha256.hex(caller.context().sessionId() + "\n" + caller.context().toolCallId());
             var actLog = new PageActLog(runWorkLogs.of(caller.originExecution()), "browser:mcp:" + caller.executionId() + ":" + callKey);
@@ -232,8 +239,9 @@ public class McpBrowserTabTools {
             return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld("하지 않았다") : unavailable();
         } catch (RuntimeException ex) {
             log.warn("browser page act tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
+            boolean repeated = access.cdpFailed(caller, ex);
             if (CdpFailure.crashed(ex)) {
-                return McpBrowserActPlan.crashed("조작을 마치지 못했다", true);
+                return McpBrowserActPlan.crashed("조작을 마치지 못했다", true, repeated);
             }
             return McpToolService.jsonFailure(Map.of("status", "act_unavailable", "message", "조작을 어디까지 했는지 화면에서 확인한다."),
                 ToolFailureText.alternative("act_unavailable", "browser_page_read 로 확인한 뒤 필요한 단계만 이어서 한다"));
@@ -256,7 +264,7 @@ public class McpBrowserTabTools {
             return null;
         } catch (RuntimeException ex) {
             log.warn("browser page read tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
-            failure.putAll(cdpFailure(ex, "읽지 못했다"));
+            failure.putAll(cdpFailure(caller, ex, "읽지 못했다"));
             return null;
         }
         if (read.status() == PageReadStatus.OK && ownedSites.refuseRead(caller, read, failure)) { // 읽은 문서의 사이트로 다시 판정한다. 맞거나 알 수 없으면 내용을 버린다
@@ -266,13 +274,8 @@ public class McpBrowserTabTools {
             // 로그인 화면이면 앞 turn 의 카드를 이어받지 않고 이 turn 의 카드를 띄우게 먼저 닫는다
             earlierLogins.siteUsed(caller.originExecution(), read.site());
         }
-        Optional<LoginSignal> signal = loginSignal.check(caller, tabId, read);
-        if (signal.filter(LoginSignal::relogged).isPresent()) {
-            return readPage(caller, tabId, failure, screenshot);
-        }
-        Optional<Map<String, Object>> login = signal.map(McpBrowserActPlan::login);
-        if (login.isPresent() || read.status() != PageReadStatus.OK) {
-            failure.putAll(login.orElseGet(() -> McpBrowserActPlan.readFailure(read.status())));
+        if (read.status() != PageReadStatus.OK) {
+            failure.putAll(McpBrowserActPlan.readFailure(read.status()));
             return null;
         }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), read.site());
@@ -290,8 +293,14 @@ public class McpBrowserTabTools {
             return off.get();
         }
         PageClick click;
+        AtomicBoolean oauth = new AtomicBoolean();
         try {
-            click = acts.click(caller.user().id(), tabId, ref, ownedSites.owns(caller).or(url -> purchase.restrictFreeClick(caller, tabId, url)));
+            Optional<Map<String, Object>> login = loginGuard.refusal(caller, tabId);
+            if (login.isPresent()) {
+                return login.get();
+            }
+            click = acts.click(caller.user().id(), tabId, ref,
+                LoginScreenGuard.authorizeMarking(oauth).or(ownedSites.owns(caller)).or(url -> purchase.restrictFreeClick(caller, tabId, url)));
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.BROWSER_HUMAN_HELD) {
                 log.warn("browser page click tool failed executionId={} kind={}", caller.executionId(), ex.code());
@@ -300,7 +309,10 @@ public class McpBrowserTabTools {
             return humanHeld("누르지 않았다");
         } catch (RuntimeException ex) {
             log.warn("browser page click tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
-            return cdpFailure(ex, "누르지 못했다");
+            return cdpFailure(caller, ex, "누르지 못했다");
+        }
+        if (oauth.get() && click.status() == PageClick.Status.OWNED_SITE) {
+            return LoginScreenGuard.oauthRefusal();
         }
         if (!click.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), click.site());
@@ -388,11 +400,14 @@ public class McpBrowserTabTools {
                 Map.of("status", "blocked_site", "message", "그룹의 사이트 차단 설정으로 열지 않았다. 사용자가 직접 연다."),
                 ToolFailureText.askUser("blocked_site"));
         }
-        Optional<Map<String, Object>> owned = ownedSites.refusal(caller, url.strip());
+        Optional<Map<String, Object>> owned = LoginScreenGuard.oauth(url).or(() -> ownedSites.refusal(caller, url.strip()));
         if (owned.isPresent()) {
             return owned.get();
         }
         BrowserStart started = access.start(caller);
+        if (started.strained()) {
+            return McpBrowserActPlan.strained();
+        }
         if (started.failed().isPresent()) {
             return startFailure(started.failed().get());
         }
@@ -448,10 +463,19 @@ public class McpBrowserTabTools {
     /** 탭 번호를 받는 도구의 준비다. 다시 켠 브라우저에는 그 탭이 없으므로 하지 않고 다시 켰다고 알린다. */
     private Optional<Map<String, Object>> start(McpCaller caller) {
         BrowserStart started = access.start(caller);
+        if (started.strained()) {
+            return Optional.of(McpBrowserActPlan.strained());
+        }
         if (started.restarted()) {
             return Optional.of(McpBrowserActPlan.restarted());
         }
         return started.failed().map(McpBrowserTabTools::startFailure);
+    }
+
+
+    /** CDP 실패를 자원 부족 신호로 센 뒤 도구 결과로 바꾼다. 탭 종료가 연달아 났으면 멈추라고 안내한다. */
+    private Map<String, Object> cdpFailure(McpCaller caller, RuntimeException ex, String done) {
+        return McpBrowserActPlan.cdpFailure(ex, done, access.cdpFailed(caller, ex));
     }
 
 

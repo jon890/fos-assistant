@@ -1,6 +1,8 @@
 package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
+import com.bifos.assistant.connector.handoff.application.HandoffLoginJudgeRuns;
+import com.bifos.assistant.browser.application.port.BrowserStartupTabs;
 import com.bifos.assistant.browser.domain.CdpProbe;
 import com.bifos.assistant.chat.artifact.config.LinkImageProperties;
 import com.bifos.assistant.chat.artifact.infra.LinkImageFetcher;
@@ -198,11 +200,28 @@ public class IntegrationTestDoubles {
     }
 
 
+    /** 로그인 판단 실행이다. 답을 정하지 않으면 운영 구현에 넘긴다. */
+    @Bean
+    @Primary
+    SwitchableLoginJudgeRuns switchableLoginJudgeRuns(HandoffLoginJudgeRuns real) {
+        return new SwitchableLoginJudgeRuns(real);
+    }
+
+
     /** 메모리의 탭 창구와 탭 연결이다. 운영 코드는 브라우저 기능이 켜져 있을 때만 부른다. */
     @Bean
     @Primary
     FakeCdpTargets fakeCdpTargets() {
         return new FakeCdpTargets();
+    }
+
+
+    /** 켠 직후의 탭 정리를 하지 않는다. 검사가 켜기 전에 넣어 둔 탭을 켜기가 닫지 않게 한다. 정리 자체는 단위 테스트가 본다. */
+    @Bean
+    @Primary
+    BrowserStartupTabs keepStartupTabs() {
+        return (browserId, cdp) -> {
+        };
     }
 
 
