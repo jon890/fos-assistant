@@ -284,6 +284,20 @@ class ResponseTimeLedgerTest {
     }
 
 
+    @Test
+    @DisplayName("맡긴 결과 하나를 멈추면 다른 결과가 아직 기다려도 멈춘 때에 중지로 들어간다")
+    void stoppedResultEndsWaitingForOthers() {
+        Long root = root("SUCCEEDED", null);
+        rows.delegatedChild(userId, root, "CANCELLED", T0.plusSeconds(40));
+        rows.delegatedChild(userId, root, "RUNNING", T0.plusSeconds(300));
+
+        ledger.settle(root);
+
+        assertThat(rows.column(root, "response_outcome")).isEqualTo("CANCELLED");
+        assertThat(rows.instant(root, "response_done_at")).isEqualTo(T0.plusSeconds(40));
+    }
+
+
     private Long root(String status, String tier) {
         return rows.root(userId, CONVERSATION, "CHAT", status, tier, T0, ANSWERED);
     }

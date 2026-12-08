@@ -48,27 +48,32 @@ public record ResultState(Status status, Instant at) {
 
 
     /**
-     * 결과들로 루트 turn 이 언제 어떻게 끝났는지 정한다. 기다리는 결과가 기한 안이면 아직 정하지 않는다(null). 모두 전해졌으면 성공이고, 닫힌 결과가 하나라도
-     * 있으면 중지다. 끝난 시각은 답 저장 시각과 결과 시각 가운데 늦은 것이다.
+     * 결과들로 루트 turn 이 언제 어떻게 끝났는지 정한다. 기한을 넘긴 결과는 기한 시각에 닫힌다. 닫힌 결과가 하나라도 있으면 다른 결과를 기다리지 않고 가장
+     * 먼저 닫힌 때에 중지로 정한다(스펙 DECISION35). 그 turn 은 그때 이미 완료가 될 수 없다. 닫힌 결과가 없고 기다리는 결과가 있으면 아직 정하지 않는다
+     * (null). 모두 전해졌으면 성공이고, 끝난 시각은 답 저장 시각과 결과 시각 가운데 늦은 것이다.
      *
      * @param answeredAt 루트가 성공한 답을 저장한 시각
-     * @param now 지금. 기한을 넘긴 결과는 기한 시각에 닫힌다
+     * @param now 지금
      */
     public static Settled settle(Collection<ResultState> results, Instant answeredAt, Instant now) {
         Instant deadline = answeredAt.plus(HORIZON);
-        Instant done = answeredAt;
-        boolean closed = false;
+        Instant delivered = answeredAt;
+        Instant firstClosed = null;
+        boolean pending = false;
         for (ResultState result : results) {
             ResultState state = result.status == Status.PENDING && !now.isBefore(deadline) ? closed(deadline) : result;
-            if (state.status == Status.PENDING) {
-                return null;
-            }
-            closed |= state.status == Status.CLOSED;
-            if (state.at != null && state.at.isAfter(done)) {
-                done = state.at;
+            if (state.status == Status.CLOSED) {
+                firstClosed = firstClosed == null || state.at.isBefore(firstClosed) ? state.at : firstClosed;
+            } else if (state.status == Status.PENDING) {
+                pending = true;
+            } else if (state.at != null && state.at.isAfter(delivered)) {
+                delivered = state.at;
             }
         }
-        return new Settled(closed ? Outcome.CANCELLED : Outcome.SUCCEEDED, done);
+        if (firstClosed != null) {
+            return new Settled(Outcome.CANCELLED, firstClosed.isBefore(answeredAt) ? answeredAt : firstClosed);
+        }
+        return pending ? null : new Settled(Outcome.SUCCEEDED, delivered);
     }
 
 

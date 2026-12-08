@@ -76,6 +76,19 @@ class DeliveredResultsTest {
     }
 
 
+    @Test
+    @DisplayName("결과 하나가 닫히면 다른 결과를 기다리지 않고 가장 먼저 닫힌 때에 중지로 정한다")
+    void closedResultEndsWaiting() {
+        Instant answered = T0.plusSeconds(10);
+
+        ResultState.Settled settled = ResultState.settle(
+            List.of(ResultState.closed(T0.plusSeconds(40)), ResultState.pending(), ResultState.closed(T0.plusSeconds(30))), answered, answered);
+
+        assertThat(settled.outcome()).isEqualTo(ResultState.Outcome.CANCELLED);
+        assertThat(settled.doneAt()).isEqualTo(T0.plusSeconds(30));
+    }
+
+
     private static DeliveryRow delivery(String source, String key, String status, Instant finishedAt) {
         return new Row("{\"version\":1,\"items\":[{\"source\":\"" + source + "\",\"resultKey\":\"" + key + "\"}]}", status, finishedAt);
     }
