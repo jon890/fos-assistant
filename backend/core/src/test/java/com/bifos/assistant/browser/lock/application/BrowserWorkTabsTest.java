@@ -11,6 +11,8 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.BrowserUsage;
+import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.domain.CdpConnector;
@@ -70,7 +72,7 @@ class BrowserWorkTabsTest {
             return null;
         });
         clock.set(STARTED);
-        driver = new BrowserWorkTabDriver(workTabs, tabControl, targets, connector, keptTabs, loginHold, owners, now,
+        driver = new BrowserWorkTabDriver(workTabs, tabControl, targets, connector, keptTabs, loginHold, owners, now, mock(UserBrowserService.class), new BrowserUsage(),
             LiveProperties.fixed(BrowserTurnProperties.class, new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5),
                 Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15))),
             clock);

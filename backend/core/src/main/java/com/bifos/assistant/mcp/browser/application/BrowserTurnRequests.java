@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
+import com.bifos.assistant.browser.lock.application.BrowserWorkTabs;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.hermes.config.HermesProperties;
@@ -63,6 +64,7 @@ public class BrowserTurnRequests {
     private final BrowserLoginHold userLocks;
     private final BrowserHumanCharge charge;
     private final BrowserTurnSeats seats;
+    private final BrowserWorkTabs workTabs;
     private final LiveProperties<HermesProperties> hermes;
     private final Clock clock;
 
@@ -85,7 +87,8 @@ public class BrowserTurnRequests {
         // 잠금 순서: 사용자 잠금을 먼저 잡고 차례 줄의 잠금은 그 안에서만 잡는다
         return userLocks.exclusive(caller.userId(), () -> {
             if (charge.read(caller.userId()).taken()) {
-                takenNotices.record(caller, null);
+                // 그 일이 쓰던 탭을 카드에 적어 사람이 쓰는 동안 그 탭을 지킨다(설계 「가져오기와 멈춤」)
+                takenNotices.record(caller, workTabs.current(caller.userId(), key).orElse(null));
                 return answer;
             }
             // 그사이 돌려줬다. 멈추지 않고 차례를 다시 청한다

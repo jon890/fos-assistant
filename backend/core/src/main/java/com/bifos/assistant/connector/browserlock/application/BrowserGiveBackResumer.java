@@ -133,13 +133,20 @@ public class BrowserGiveBackResumer {
     }
 
 
-    /** 닫은 카드의 글을 넣는다. 쓸 수 있는 대화는 대기 메시지로, 읽기 전용 대화는 이어 가는 turn 으로 넣는다. */
+    /**
+     * 닫은 카드의 글을 넣는다. 쓸 수 있는 대화는 대기 메시지로, 읽기 전용 대화는 이어 가는 turn 으로 넣는다. 카드는 이미 닫혔으므로 대기 메시지를 넣지 못하면
+     * 이어 가는 turn 으로 넣어 멈춘 일이 이어지게 한다.
+     */
     private void send(CurrentUser user, ConnectorAction card, String text) {
         Conversation conversation = conversations.findById(card.conversationId()).orElse(null);
         if (conversation != null && entry.writable(user, conversation)) {
-            pending.enqueue(user, conversation.id(), text);
-            dispatcher.tryNext(conversation.id());
-            return;
+            try {
+                pending.enqueue(user, conversation.id(), text);
+                dispatcher.tryNext(conversation.id());
+                return;
+            } catch (RuntimeException ex) {
+                log.warn("browser give back pending message failed actionId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
+            }
         }
         buttons.continueAfterGiveBack(user, card, text);
     }

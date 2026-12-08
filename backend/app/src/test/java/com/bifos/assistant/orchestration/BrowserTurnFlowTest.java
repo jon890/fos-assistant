@@ -23,6 +23,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import com.bifos.assistant.browser.lock.application.BrowserHandovers;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -66,6 +68,9 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
     @Autowired
     TransactionTemplate transactions;
 
+    @Autowired
+    BrowserHandovers handovers;
+
 
     @AfterEach
     void deleteNotifications() {
@@ -105,6 +110,37 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
         turns.refresh(dad.id());
         eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "차례를 넘겨받은 하위 작업이 이어 가 끝난다");
         assertThat(subtaskRuns(behind)).extracting(HermesRunCommand::input).last().isEqualTo(TURN_RESUME);
+    }
+
+
+    @Test
+    @DisplayName("사람이 가져가면 하위 작업의 다음 호출은 TAKEN 으로 막혀 사람이 쓰는 중 카드 하나를 적고 멈추며, 돌려주면 새 글이 왔어도 메시지 없이 그 하위 작업이 먼저 차례를 받아 이어 간다")
+    void takenSubtaskPausesAndResumesOnGiveBack() {
+        runningBrowser();
+        AgentExecution origin = originTurn();
+        String mark = held("가져간일");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask subtask = running(workId, 0);
+        AgentExecution run = execution(subtask);
+        assertThat(requests.refusal(run)).isEmpty();
+
+        handovers.takeOver(dad.id(), null);
+        assertThat(requests.refusal(run)).contains(BrowserTurnRequests.TAKEN);
+        assertThat(requests.refusal(run)).isPresent();
+        String openTaken = "SELECT COUNT(*) FROM connector_action WHERE origin_execution_id = ? AND handoff_need = 'HUMAN_BROWSER'"
+            + " AND handoff_closed_at IS NULL";
+        assertThat(jdbc.queryForObject(openTaken, Integer.class, run.id())).as("하위 작업마다 카드는 하나다").isEqualTo(1);
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "가져간 하위 작업이 멈춘다");
+
+        messages.save(ChatMessage.fromUser(origin.conversationId(), dad.id(), "다른 것도 물어볼게요", Instant.now()));
+        handovers.giveBack(dad.id(), null);
+
+        assertThat(jdbc.queryForObject(openTaken, Integer.class, run.id())).as("하위 작업 카드는 새 글이 와도 넘어간 것으로 닫지 않고 이어 간다").isZero();
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "돌려받은 하위 작업이 이어 가 끝난다");
+        assertThat(subtaskRuns(subtask).getLast().input()).as("메시지 없이 같은 하위 작업으로 이어 간다").doesNotContain("다른 것도 물어볼게요");
+        assertThat(jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE origin_execution_id = ? AND handoff_need = 'HUMAN_BROWSER'",
+            String.class, run.id())).isEqualTo("DONE");
     }
 
 

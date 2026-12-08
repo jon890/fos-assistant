@@ -413,6 +413,27 @@ class BrowserTurnsTest {
 
 
     @Test
+    @DisplayName("하위 작업의 맡아 둔 자리는 같은 대화의 새 답이나 다른 하위 작업이 받지 못하고, 그 하위 작업이 다시 청하면 받는다")
+    void subtaskSeatIsNotTakenBySameConversation() {
+        assertThat(turns.request(USER, "subtask:1", 3L, true).granted()).isTrue();
+        human.set(Optional.of(taken()));
+        seats.takenOver(USER);
+        assertThat(turns.request(USER, "turn:6", 3L, false).reason()).isEqualTo(BrowserTurnReason.HUMAN);
+
+        human.set(Optional.of(HumanCharge.NOBODY));
+        seats.givingBack(USER);
+        turns.refresh(USER);
+
+        assertThat(turns.holder(USER)).contains("subtask:1");
+        assertThat(turns.request(USER, "turn:6", 3L, false).reason()).as("같은 대화의 새 답").isEqualTo(BrowserTurnReason.OTHER);
+        assertThat(turns.await(USER, "turn:6", 3L, Duration.ofMillis(50)).granted()).as("기다리는 답도 받지 못한다").isFalse();
+        assertThat(turns.request(USER, "subtask:2", 3L, true).reason()).as("같은 대화의 다른 하위 작업").isEqualTo(BrowserTurnReason.OTHER);
+        assertThat(turns.request(USER, "subtask:1", 3L, true)).as("멈췄던 하위 작업이 다시 청한다").isEqualTo(BrowserTurnAnswer.GRANTED);
+        assertThat(granted).extracting(BrowserTurnGranted::holderKey).doesNotContain("turn:6", "subtask:2");
+    }
+
+
+    @Test
     @DisplayName("받을 열쇠가 resume-hold 안에 오지 않으면 맡아 둔 자리를 놓고 다음 일에 준다")
     void seatLapsesAfterResumeHold() {
         turns.request(USER, "turn:1", 3L, false);

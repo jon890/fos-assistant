@@ -2,6 +2,9 @@ package com.bifos.assistant.browser.lock.application;
 
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.BrowserUsage;
+import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
@@ -49,6 +52,8 @@ public class BrowserWorkTabDriver {
     private final BrowserLoginHold loginHold;
     private final BrowserOwnership owners;
     private final BackgroundTasks backgroundTasks;
+    private final UserBrowserService browsers;
+    private final BrowserUsage usage;
     private final LiveProperties<BrowserTurnProperties> properties;
     private final Clock clock;
     /** 닫을 탭 가운데 지킴 때문에 닫지 못했던 탭과 마지막으로 지켜진 시각이다. 지킴이 풀린 뒤 이어 가는 일이 넘겨받을 틈을 준다 */
@@ -68,6 +73,7 @@ public class BrowserWorkTabDriver {
                 .filter(tab -> !guarded(userId, running.get(), tab))
                 .filter(tab -> navigate(running.get(), tab, url));
             if (reused.isPresent()) {
+                browsers.touch(userId);
                 return Optional.of(new BrowserTabOpened(reused.get(), true));
             }
         }
@@ -193,7 +199,8 @@ public class BrowserWorkTabDriver {
         if (targets.list(running.cdp()).stream().noneMatch(page -> page.id().equals(tab))) {
             return false;
         }
-        try (CdpConnection connection = connector.connect(running.cdp(), tab, event -> {
+        // 새 탭 열기와 같이 쓰는 동안 사용 중으로 세어 유휴 끄기가 그 사이 브라우저를 끄지 않게 한다
+        try (BrowserUsageHandle ignored = usage.open(running.browser().id()); CdpConnection connection = connector.connect(running.cdp(), tab, event -> {
         }, () -> {
         })) {
             connection.send("Page.navigate", Map.of("url", url)).join();

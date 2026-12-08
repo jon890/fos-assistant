@@ -182,7 +182,10 @@ final class BrowserTurnLine {
     }
 
 
-    /** 그 열쇠가 지금 써도 되는지 보고, 아니면 줄에 세운다. 받을 열쇠를 기다리는 맡아 둔 자리는 같은 열쇠(하위 작업)나 같은 대화의 새 turn 이 받는다. */
+    /**
+     * 그 열쇠가 지금 써도 되는지 보고, 아니면 줄에 세운다. 받을 열쇠를 기다리는 맡아 둔 자리는 같은 열쇠나 같은 대화의 새 turn 이 받는다. 하위 작업은 원 대화와
+     * 같은 대화 번호로 돌므로 대화 번호로 받는 것은 대화의 답 자리를 대화의 답이 받을 때뿐이다. 하위 작업의 자리는 같은 열쇠나 {@code handOver} 로만 받는다.
+     */
     BrowserTurnAnswer peek(String key, Long conversationId, Instant now) {
         if (gaveUp.contains(key)) {
             return BrowserTurnAnswer.refused(BrowserTurnReason.GAVE_UP, 0);
@@ -195,7 +198,8 @@ final class BrowserTurnLine {
             since.remove(key);
             return BrowserTurnAnswer.GRANTED;
         }
-        if (holder.seat && conversationId != null && conversationId.equals(holder.conversationId)) {
+        if (holder.seat && conversationId != null && conversationId.equals(holder.conversationId) && !parking.contains(holder.key)
+            && !parking.contains(key)) {
             handed.add(Map.entry(holder.key, key));
             waiting.remove(key);
             since.remove(key);

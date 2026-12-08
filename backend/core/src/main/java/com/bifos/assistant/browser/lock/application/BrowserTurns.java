@@ -93,13 +93,16 @@ public class BrowserTurns {
     }
 
 
-    /** 차례가 오거나 {@code max} 가 지날 때까지 기다린다. 쓴 것으로 적지 않으므로 받은 차례는 다음 브라우저 호출이 쓴다. 맡아 둔 열쇠면 바로 그 까닭을 답한다. */
+    /**
+     * 차례가 오거나 {@code max} 가 지날 때까지 기다린다. 쓴 것으로 적지 않으므로 받은 차례는 다음 브라우저 호출이 쓴다. 맡아 둔 열쇠면 바로 그 까닭을 답한다.
+     * 기다린 시간은 벽시계가 아니라 흐른 시간으로 센다. 시계를 멈춘 테스트에서도 상한에 끝난다.
+     */
     public BrowserTurnAnswer await(Long userId, String key, Long conversationId, Duration max) {
-        Instant deadline = clock.instant().plus(max);
+        long deadline = System.nanoTime() + max.toNanos();
         BrowserTurnLine line = line(userId);
         BrowserTurnAnswer answer = peekWaiting(userId, line, key, conversationId);
         while (!answer.granted() && answer.reason() != BrowserTurnReason.TAKEN && answer.reason() != BrowserTurnReason.HANDED) {
-            long left = Duration.between(clock.instant(), deadline).toMillis();
+            long left = (deadline - System.nanoTime()) / 1_000_000;
             if (left <= 0) {
                 return answer;
             }

@@ -35,6 +35,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import com.bifos.assistant.mcp.application.port.BrowserTakenNotices;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -77,6 +78,9 @@ class BrowserGiveBackFlowTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    BrowserTakenNotices takenNotices;
 
     private AppUser owner;
     private Agent agent;
@@ -179,8 +183,64 @@ class BrowserGiveBackFlowTest {
     }
 
 
+    @Test
+    @DisplayName("가져간 일의 사람이 쓰는 중 카드는 트리마다 하나이고 그 일의 탭을 담으며, 이 대화에서 가져왔으면 알림을 보내지 않는다")
+    void takenCardOncePerTreeWithoutNoticeHere() {
+        handovers.takeOver(owner.id(), conversation.publicId().toString());
+
+        takenNotices.record(origin, "TAB9");
+        takenNotices.record(origin, "TAB9");
+
+        assertThat(jdbc.queryForList("SELECT handoff_tab FROM connector_action WHERE origin_execution_id = ? AND handoff_need = 'HUMAN_BROWSER'"
+            + " AND handoff_closed_at IS NULL", String.class, origin.id())).containsExactly("TAB9");
+        assertThat(notices()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("다른 대화나 내 브라우저 화면에서 가져갔으면 사람이 쓰는 중 카드의 알림을 한 번 보낸다")
+    void takenCardNotifiesWhenTakenElsewhere() {
+        handovers.takeOver(owner.id(), null);
+
+        takenNotices.record(origin, null);
+
+        assertThat(notices()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("읽기 전용 대화의 멈춘 답은 돌려주면 대기 메시지를 넣지 않고 이어 가는 turn 으로 정해 둔 글을 넣는다")
+    void readOnlyConversationContinuesByTurn() {
+        Conversation readOnly = conversations.save(Conversation.startedBy(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
+        AgentExecution stopped = executions.save(AgentExecution.builder()
+            .userId(owner.id())
+            .conversationId(readOnly.id())
+            .agentId(agent.id())
+            .profileName(PROFILE)
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .timing(now.minus(Duration.ofMinutes(20)), now.minus(Duration.ofMinutes(10)))
+            .build());
+        takenAt(now.minus(Duration.ofMinutes(5)));
+        UUID card = card("HUMAN_BROWSER", now.minus(Duration.ofMinutes(4)), stopped, readOnly);
+
+        handovers.giveBack(owner.id(), null);
+
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        assertThat(PendingQueueFixtures.rows(pending, readOnly.id())).isEmpty();
+        Instant until = Instant.now().plusSeconds(5);
+        while (executions.findAll().stream().noneMatch(run -> readOnly.id().equals(run.conversationId()) && !run.id().equals(stopped.id()))
+            && Instant.now().isBefore(until)) {
+            Thread.onSpinWait();
+        }
+        assertThat(executions.findAll()).as("이어 가는 turn 이 그 대화에 열린다")
+            .anyMatch(run -> readOnly.id().equals(run.conversationId()) && !run.id().equals(stopped.id()));
+    }
+
+
     @AfterEach
     void cleanup() {
+        jdbc.update("DELETE FROM notification WHERE user_id IN (SELECT id FROM app_user WHERE email = 'give-back@example.com')");
         jdbc.update("DELETE FROM connector_action WHERE tool_name = 'browser_taken'");
         jdbc.update("DELETE FROM user_browser WHERE user_id IN (SELECT id FROM app_user WHERE email = 'give-back@example.com')");
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
@@ -212,13 +272,23 @@ class BrowserGiveBackFlowTest {
 
 
     private UUID card(String need, Instant at) {
+        return card(need, at, origin, conversation);
+    }
+
+
+    private int notices() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE user_id = ? AND kind = 'HANDOFF_REQUESTED'", Integer.class, owner.id());
+    }
+
+
+    private UUID card(String need, Instant at, AgentExecution run, Conversation where) {
         UUID publicId = UUID.randomUUID();
         jdbc.update(
             "INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision,"
                 + " passed, status, origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, handoff_need, handoff_at)"
                 + " VALUES (?, ?, ?, 'fos-assistant', 'browser_taken', 'fos_browser_taken', 'READ', 'ALLOWED', TRUE, 'SUCCEEDED', ?, ?, ?,"
                 + " ?, ?, ?, ?)",
-            bytes(publicId), owner.id(), agent.id(), origin.id(), conversation.id(), UUID.randomUUID().toString(), "0".repeat(64),
+            bytes(publicId), owner.id(), agent.id(), run.id(), where.id(), UUID.randomUUID().toString(), "0".repeat(64),
             Timestamp.from(at), need, Timestamp.from(at));
         return publicId;
     }

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserHumanHold;
+import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -73,6 +74,20 @@ class BrowserOwnershipTest {
         assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.AGENT);
         assertThat(BrowserOwner.AGENT.blocksHuman()).isTrue();
         assertThat(BrowserOwner.NONE.blocksHuman()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("저장한 로그인으로 다시 로그인하는 동안 잡는 로그인 잠금은 주인을 바꾸지 않아 사람 차지가 아니다")
+    void reloginLockDoesNotChangeOwner() throws Exception {
+        BrowserLoginHold loginHold = new BrowserLoginHold();
+        turns.request(USER, "turn:1", 3L, false);
+
+        try (var ignored = loginHold.guard(USER, "LOGIN1")) {
+            assertThat(loginHold.guarded(USER)).contains("LOGIN1");
+            assertThat(ownership.refreshed(USER)).isEqualTo(BrowserOwner.AGENT);
+            assertThat(ownership.human(USER)).isFalse();
+        }
     }
 
 

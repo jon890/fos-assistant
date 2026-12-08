@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 /**
  * 비서 일마다 쓰는 탭을 사용자의 브라우저마다 메모리에 둔다(docs/features/browser/browser-lock/design.md 의 「비서 일의 탭」). 탭의 주인 열쇠는 탭이 생기는
  * 순간 차례를 쥔 열쇠다. 사람이 만든 탭은 주인이 없다. 브라우저가 다시 켜지면 켠 시각이 바뀌므로 그 기록을 모두 지운다. CDP 를 읽고 탭을 닫는 일은
- * {@link BrowserWorkTabCloser} 가 한다.
+ * {@link BrowserWorkTabDriver} 가 한다.
  */
 @Component
 @RequiredArgsConstructor
@@ -56,6 +56,18 @@ public class BrowserWorkTabs {
                 tabs.closing.remove(tab);
             }
         }));
+    }
+
+
+    /** 그 열쇠의 일이 지금 쓰는 탭이다. 가져간 일의 넘기기 카드가 그 탭을 지킨다. */
+    public Optional<String> current(Long userId, String key) {
+        Tabs tabs = users.get(userId);
+        if (tabs == null) {
+            return Optional.empty();
+        }
+        synchronized (tabs) {
+            return Optional.ofNullable(tabs.current.get(key));
+        }
     }
 
 

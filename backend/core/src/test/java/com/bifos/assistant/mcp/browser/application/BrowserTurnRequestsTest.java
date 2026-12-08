@@ -17,6 +17,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
+import com.bifos.assistant.browser.lock.application.BrowserWorkTabs;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.hermes.config.HermesProperties;
@@ -43,11 +44,12 @@ class BrowserTurnRequestsTest {
     private final BrowserTakenNotices notices = mock(BrowserTakenNotices.class);
     private final BrowserHumanCharge charge = mock(BrowserHumanCharge.class);
     private final BrowserTurnSeats seats = mock(BrowserTurnSeats.class);
+    private final BrowserWorkTabs workTabs = mock(BrowserWorkTabs.class);
     private final LiveProperties<HermesProperties> hermes = hermes();
     private final BrowserTurnRequests requests = new BrowserTurnRequests(turns,
         LiveProperties.fixed(BrowserTurnProperties.class, new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5),
             Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15))),
-        mock(EarlierLoginCards.class), notices, new BrowserLoginHold(), charge, seats, hermes, Clock.fixed(NOW, ZoneOffset.UTC));
+        mock(EarlierLoginCards.class), notices, new BrowserLoginHold(), charge, seats, workTabs, hermes, Clock.fixed(NOW, ZoneOffset.UTC));
 
 
     @Test
@@ -62,14 +64,15 @@ class BrowserTurnRequestsTest {
 
 
     @Test
-    @DisplayName("가져간 일의 다음 호출은 가져오기가 아직 있으면 넘기기를 한 번 적고 짧게 끝내라는 글을 받는다")
+    @DisplayName("가져간 일의 다음 호출은 가져오기가 아직 있으면 그 일이 쓰던 탭을 담은 넘기기를 한 번 적고 짧게 끝내라는 글을 받는다")
     void takenRecordsNotice() {
         AgentExecution caller = execution(null);
+        when(workTabs.current(USER, "turn:30")).thenReturn(Optional.of("TAB7"));
         when(turns.request(anyLong(), anyString(), any(), anyBoolean())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.TAKEN, 0));
         when(charge.read(USER)).thenReturn(TAKEN);
 
         assertThat(requests.refusal(caller)).contains(BrowserTurnRequests.TAKEN);
-        verify(notices, times(1)).record(caller, null);
+        verify(notices, times(1)).record(caller, "TAB7");
     }
 
 
