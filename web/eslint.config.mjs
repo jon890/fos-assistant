@@ -42,6 +42,7 @@ const NODE_TEST_READ_FILES = [
   "src/lib/push-open.ts",
   "src/lib/specialist-agent.ts",
   "src/lib/status-line.ts",
+  "src/lib/task-catalog.ts",
   "src/lib/task-card.ts",
   "src/lib/task-progress.ts",
   "src/lib/task.ts",
