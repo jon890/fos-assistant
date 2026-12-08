@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -16,6 +18,7 @@ import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.mcp.McpCallSigner;
+import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -81,6 +84,9 @@ class BrowserGiveBackFlowTest {
 
     @Autowired
     BrowserTakenNotices takenNotices;
+
+    @Autowired
+    BrowserTurnRequests turnRequests;
 
     private AppUser owner;
     private Agent agent;
@@ -235,6 +241,27 @@ class BrowserGiveBackFlowTest {
         }
         assertThat(executions.findAll()).as("이어 가는 turn 이 그 대화에 열린다")
             .anyMatch(run -> readOnly.id().equals(run.conversationId()) && !run.id().equals(stopped.id()));
+    }
+
+
+    @Test
+    @DisplayName("사람이 가져가 멈춘 답을 돌려주면 같은 대화의 이어 가는 답이 도구의 차례 청하기로 맡아 둔 차례를 받고, 다른 대화의 일은 기다린다")
+    void resumingAnswerTakesReservedTurn() {
+        AgentExecution stopped = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(stopped).granted()).isTrue();
+
+        handovers.takeOver(owner.id(), conversation.publicId().toString());
+        assertThat(turnRequests.request(stopped).reason()).isEqualTo(BrowserTurnReason.TAKEN);
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", stopped.id());
+        handovers.giveBack(owner.id(), null);
+
+        Conversation elsewhere = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
+        AgentExecution other = McpCallSigner.running(executions, agents, owner.id(), elsewhere.id(), PROFILE, "fos-" + UUID.randomUUID());
+        AgentExecution resumed = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        BrowserTurnAnswer waiting = turnRequests.request(other);
+        assertThat(waiting.granted()).as("다른 대화의 일은 맡아 둔 차례 뒤에서 기다린다").isFalse();
+        assertThat(waiting.reason()).isEqualTo(BrowserTurnReason.OTHER);
+        assertThat(turnRequests.request(resumed).granted()).as("같은 대화의 이어 가는 답이 맡아 둔 차례를 받는다").isTrue();
     }
 
 
