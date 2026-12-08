@@ -1,0 +1,412 @@
+import { expect, test } from "./fixtures.ts";
+import { progressLine } from "./helpers.ts";
+import type { Locator, Page, Route } from "../../node_modules/@playwright/test/index.js";
+
+/**
+ * 구매를 맡긴 일 카드 한 장의 단계 보기를 본다(docs/features/connectors/purchase-flow/design.md 의 「PR7 카드 한 장(웹)」, 검증 전략의
+ * REQ13 부터 REQ15, docs/features/agent/multi-task-card/design.md 의 「플러그인 카드 기다림과 단계 보기(2026-12-07)」). 카드 목록, 상품
+ * 카드 목록, 고르기와 그만두기는 대역하고 대화와 답은 실제로 저장한다. 상품 이름과 금액은 합성이다. 휴대폰 폭은 360px 로 줄여 본다.
+ */
+
+const SHOPPING = { code: "shopping", name: "쇼핑", icon: null, color: null };
+const OFFER_ID = "1a2b3c4d-0000-4000-8000-0000000000c1";
+const OLD_OFFER_ID = "1a2b3c4d-0000-4000-8000-0000000000c0";
+const FAR = "2099-01-01T00:00:00Z";
+const PAST = "2026-01-01T00:00:00Z";
+
+test.beforeEach(async ({ page }, testInfo) => {
+  if (testInfo.project.name === "mobile")
+    await page.setViewportSize({ width: 360, height: 780 });
+});
+
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+type StepState = "applied" | "not_yet" | "waiting";
+
+/** 네이버 쇼핑 playbook 의 단계 여섯이다. 앞 단계부터 차례로 상태를 준다 */
+function sixSteps(states: StepState[], after: Record<number, string> = {}) {
+  return (
+    [
+      ["상품 찾기와 판매처 비교", "find"],
+      ["옵션과 수량, 판매처 고르기", "pick"],
+      ["주문서 준비", "checkout"],
+      ["배송지와 결제 수단 확인", "review"],
+      ["최종 결제 승인", "approve"],
+      ["결제와 주문 확인", "result"],
+    ] as const
+  ).map(([name, stage], index) => ({
+    name,
+    before: index === 0 ? "지난 구매 18,000원" : null,
+    after: after[index] ?? null,
+    state: states[index],
+    waitLabel: null,
+    sensitive: false,
+    stage,
+  }));
+}
+
+function report(states: StepState[], after: Record<number, string> = {}) {
+  return {
+    kind: "shopping",
+    basis: null,
+    summary: null,
+    fields: sixSteps(states, after),
+    nextAction: null,
+    view: null,
+    steps: true,
+  };
+}
+
+/** 하위 작업이 하나인 일 카드다. 그 줄의 상태와 보고, 고르기 카드 번호를 준다 */
+function work(
+  answerExecutionId: number,
+  state: string,
+  lineState: string,
+  lineReport: unknown,
+  offerIds: string[],
+  progress: unknown = null,
+) {
+  return {
+    taskId: null,
+    workId: 91,
+    answerExecutionId,
+    anchorMessageId: null,
+    state,
+    agent: SHOPPING,
+    startedAt: "2026-12-08T00:00:00Z",
+    handoffIds: [],
+    approvalIds: [],
+    resultMessageId: null,
+    resultExecutionId: null,
+    summarizing: false,
+    resultDelivery: null,
+    workTitle: null,
+    title: "두유 주문",
+    partial: false,
+    subtasks: [
+      {
+        subtaskId: 601,
+        name: "두유 주문",
+        agent: SHOPPING,
+        state: lineState,
+        progress,
+        handoffIds: [],
+        approvalIds: [],
+        offerIds,
+        report: lineReport,
+        stepCount: 9,
+      },
+    ],
+  };
+}
+
+function offer(rootExecutionId: number, overrides: Record<string, unknown> = {}) {
+  return {
+    offerId: OFFER_ID,
+    status: "OPEN",
+    expiresAt: FAR,
+    rootExecutionId,
+    snapshot: {
+      v: 1,
+      title: "합성 두유 24팩",
+      image_url: null,
+      last_purchase: null,
+      compare_url: null,
+      sellers: [
+        {
+          store: "가게A",
+          url: "https://shop.example/a/1",
+          price_krw: 18900,
+          options: [],
+          options_unknown: false,
+          shipping: { fee_krw: 0, free_over_krw: null },
+          regional_extra: false,
+        },
+      ],
+      others: [],
+      defaults: null,
+    },
+    choice: null,
+    actionId: null,
+    ...overrides,
+  };
+}
+
+function approval(overrides: Record<string, unknown> = {}) {
+  return {
+    offerId: OFFER_ID,
+    revision: 1,
+    expiresAt: FAR,
+    title: "합성 두유 24팩",
+    options: [],
+    quantity: 1,
+    orderTotalKrw: 18900,
+    usablePointsKrw: 0,
+    pointChoices: [{ mode: "NONE", pointsKrw: 0, chargeKrw: 18900, enabled: true }],
+    cards: [],
+    defaultCardId: null,
+    defaultPointsMode: "NONE",
+    status: "READY",
+    ...overrides,
+  };
+}
+
+/** 새 대화를 만들어 질문 하나와 답 하나를 저장하고 대화 번호와 답의 실행 번호를 돌려준다 */
+async function createConversation(page: Page) {
+  const created = await page.request.post("/api/chat", {
+    data: { text: `두유 주문 ${Date.now()}`, agentCode: "browser" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const conversationId = ((await created.json()) as { conversationId: string }).conversationId;
+  const { messages } = (await (
+    await page.request.get(`/api/chat/conversations/${conversationId}/messages/page`)
+  ).json()) as { messages: { role: string; executionId: number | null }[] };
+  const executionId = messages.find((message) => message.role === "ASSISTANT")?.executionId;
+  expect(executionId).toBeTruthy();
+  return { conversationId, executionId: executionId as number };
+}
+
+/** 카드 목록과 상품 카드 목록, 승인 줄 읽기를 대역한다. 바꿀 수 있게 상태를 돌려준다 */
+async function routeAll(
+  page: Page,
+  conversationId: string,
+  initial: { cards: unknown[]; offers: unknown[] },
+) {
+  const state = { ...initial };
+  await page.route(`**/api/chat/conversations/${conversationId}/events`, async () => {
+    await new Promise(() => {});
+  });
+  await page.route(`**/api/chat/conversations/${conversationId}/tasks`, (route: Route) =>
+    route.fulfill({ json: { cards: state.cards, recheckAt: null } }),
+  );
+  await page.route(`**/api/chat/conversations/${conversationId}/product-offers`, (route: Route) =>
+    route.fulfill({ json: state.offers }),
+  );
+  await page.route(`**/api/chat/conversations/${conversationId}/connector-actions`, (route: Route) =>
+    route.fulfill({ json: [] }),
+  );
+  return state;
+}
+
+const step = (card: Locator, stage: string) =>
+  card.locator(`[data-testid="work-stage"][data-stage="${stage}"]`);
+
+test("고르기를 기다리는 줄은 끝난 단계를 한 줄로 접고 지금 단계 안에 상품 카드를 그리며, 답 아래에는 같은 카드를 다시 그리지 않는다", async ({ page }, testInfo) => {
+  const { conversationId, executionId } = await createConversation(page);
+  await routeAll(page, conversationId, {
+    cards: [
+      work(
+        executionId,
+        "NEEDS_ACTION",
+        "NEEDS_ACTION",
+        report(["applied", "not_yet", "not_yet", "not_yet", "not_yet", "not_yet"], { 0: "판매처 3곳 비교" }),
+        [OFFER_ID],
+      ),
+    ],
+    offers: [offer(executionId)],
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const card = page.getByTestId("task-card");
+  await expect(card.getByTestId("task-card-state")).toHaveText("확인 필요");
+  await expect(card.getByTestId("work-stage")).toHaveCount(6);
+  // 끝난 단계는 이름과 후 값 한 줄이고, 누르면 전 값(취소선)이 펼쳐진다.
+  const found = step(card, "find");
+  await expect(found).toHaveAttribute("data-place", "done");
+  await expect(found.getByTestId("work-stage-after")).toHaveText("판매처 3곳 비교");
+  await expect(found.getByTestId("work-stage-before")).toHaveCount(0);
+  await found.getByRole("button").click();
+  await expect(found.getByTestId("work-stage-before")).toHaveText("지난 구매 18,000원");
+  // 상품 카드는 고르기 단계 안에 한 번만 있다. 답 아래와 대화 맨 아래에는 없다.
+  await expect(page.getByTestId("product-offer-card")).toHaveCount(1);
+  await expect(step(card, "pick").getByTestId("product-offer-card")).toBeVisible();
+  await expect(step(card, "pick")).toHaveAttribute("data-place", "current");
+  await expect(step(card, "checkout")).toHaveAttribute("data-place", "later");
+  // 판매처 단추는 주문서 준비를 시작한다는 글이다(스펙 DECISION38).
+  await expect(card.getByTestId("product-offer-choose")).toHaveText("18,900원 · 주문서 준비");
+  // 확인할 일은 그 줄 하나로 센다. 상품 카드를 따로 더하지 않는다.
+  await expect(progressLine(page)).toHaveText("확인할 일 1건");
+  await page.screenshot({ path: testInfo.outputPath("purchase-steps-pick.png"), fullPage: true });
+});
+
+test("고른 뒤 줄이 다시 돌면 고르기 단계에 누가 골랐는지 알약이 붙고, 지금 단계에 진행 안내가 보이며, 고른 카드는 끝난 단계에 접힌다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page);
+  const state = await routeAll(page, conversationId, {
+    cards: [
+      work(
+        executionId,
+        "RUNNING",
+        "RUNNING",
+        report(["applied", "applied", "not_yet", "not_yet", "not_yet", "not_yet"], { 1: "가게A 1개" }),
+        [OLD_OFFER_ID, OFFER_ID],
+        { text: "팝업 닫는 중", interim: true, toolName: null },
+      ),
+    ],
+    offers: [
+      offer(executionId, { offerId: OLD_OFFER_ID, status: "FOLDED" }),
+      offer(executionId, {
+        status: "CHOSEN",
+        choice: { store: "가게A", total_krw: 18900, quantity: 1, by: "DELEGATED" },
+      }),
+    ],
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const card = page.getByTestId("task-card");
+  await expect(step(card, "pick").getByTestId("work-stage-pill")).toHaveText("담당이 고름");
+  await expect(step(card, "checkout")).toHaveAttribute("data-place", "current");
+  await expect(step(card, "checkout").getByTestId("work-stage-state")).toHaveText("팝업 닫는 중");
+  await expect(page.getByTestId("product-offer-card")).toHaveCount(0);
+
+  // 사람이 고른 카드는 「내가 고름」, 후보가 하나라 담당이 고른 카드는 「후보 하나」 다.
+  for (const [by, text] of [
+    ["USER", "내가 고름"],
+    ["SINGLE", "후보 하나"],
+  ] as const) {
+    state.offers = [
+      offer(executionId, {
+        status: "CHOSEN",
+        choice: { store: "가게A", total_krw: 18900, quantity: 1, by },
+      }),
+    ];
+    await page.reload();
+    await expect(step(card, "pick").getByTestId("work-stage-pill")).toHaveText(text);
+  }
+});
+
+test("주문서를 읽은 구매 승인 카드는 승인 단계 안에 그린다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page);
+  await routeAll(page, conversationId, {
+    cards: [
+      work(
+        executionId,
+        "NEEDS_ACTION",
+        "NEEDS_ACTION",
+        report(["applied", "applied", "applied", "applied", "not_yet", "not_yet"]),
+        [OFFER_ID],
+      ),
+    ],
+    offers: [
+      offer(executionId, {
+        status: "CHOSEN",
+        choice: { store: "가게A", total_krw: 18900, quantity: 1, by: "USER" },
+        purchaseApproval: approval(),
+      }),
+    ],
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const card = page.getByTestId("task-card");
+  await expect(page.getByTestId("product-offer-card")).toHaveCount(1);
+  await expect(step(card, "approve").getByTestId("product-offer-card")).toBeVisible();
+  await expect(step(card, "pick").getByTestId("product-offer-card")).toHaveCount(0);
+  await expect(step(card, "pick").getByTestId("work-stage-pill")).toHaveText("내가 고름");
+  await expect(progressLine(page)).toHaveText("확인할 일 1건");
+});
+
+test("시간이 지난 줄은 카드 머리가 「시간이 지났어요」 이고 확인할 일로 세지 않으며, 지금 단계에서 그 줄을 그만둘 수 있다", async ({ page }, testInfo) => {
+  const { conversationId, executionId } = await createConversation(page);
+  const timedOut = () =>
+    work(
+      executionId,
+      "TIMED_OUT",
+      "TIMED_OUT",
+      report(["applied", "not_yet", "not_yet", "not_yet", "not_yet", "not_yet"]),
+      [OFFER_ID],
+    );
+  const state = await routeAll(page, conversationId, {
+    cards: [timedOut()],
+    offers: [offer(executionId, { expiresAt: PAST })],
+  });
+  const stops: string[] = [];
+  await page.route(`**/api/chat/conversations/${conversationId}/works/*/subtasks/*/stop`, (route: Route) => {
+    stops.push(new URL(route.request().url()).pathname);
+    const stopped = work(
+      executionId,
+      "STOPPED",
+      "STOPPED",
+      report(["applied", "not_yet", "not_yet", "not_yet", "not_yet", "not_yet"]),
+      [OFFER_ID],
+    );
+    state.cards = [stopped];
+    return route.fulfill({ json: { result: "STOPPED", card: stopped } });
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const card = page.getByTestId("task-card");
+  await expect(card.getByTestId("task-card-state")).toHaveText("시간이 지났어요");
+  await expect(step(card, "pick").getByTestId("work-stage-state")).toHaveText("시간이 지났어요");
+  // 다시 찾기 API 는 아직 없어 상품 카드는 지금 문구로 다시 찾아 달라고 안내한다.
+  await expect(step(card, "pick").getByTestId("product-offer-card")).toContainText("다시 찾아 달라고 말씀해 주세요");
+  await expect(progressLine(page)).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("purchase-steps-timed-out.png"), fullPage: true });
+
+  await step(card, "pick").getByRole("button", { name: "두유 주문 그만두기" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByRole("button", { name: "그만두기" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(stops).toEqual([`/api/chat/conversations/${conversationId}/works/91/subtasks/601/stop`]);
+});
+
+test("모든 단계를 반영하고 끝난 카드는 단계 보기를 한 줄로 접고 「단계 보기」 로 펼친다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page);
+  await routeAll(page, conversationId, {
+    cards: [
+      work(
+        executionId,
+        "SUCCEEDED",
+        "SUCCEEDED",
+        report(Array<StepState>(6).fill("applied"), { 5: "주문 확인" }),
+        [OFFER_ID],
+      ),
+    ],
+    offers: [
+      offer(executionId, {
+        status: "CHOSEN",
+        choice: { store: "가게A", total_krw: 18900, quantity: 1, by: "USER" },
+        purchaseApproval: approval({ status: "FINISHED" }),
+      }),
+    ],
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const card = page.getByTestId("task-card");
+  await expect(card.getByTestId("work-stage")).toHaveCount(0);
+  await expect(page.getByTestId("product-offer-card")).toHaveCount(0);
+  await card.getByRole("button", { name: "단계 보기" }).click();
+  await expect(card.getByTestId("work-stage")).toHaveCount(6);
+  await expect(step(card, "result").getByTestId("work-stage-after")).toHaveText("주문 확인");
+  await card.getByRole("button", { name: "접기" }).click();
+  await expect(card.getByTestId("work-stage")).toHaveCount(0);
+});
+
+test("여러 줄 카드에서도 하위 작업이 띄운 상품 카드는 그 줄의 지금 단계 안에 그린다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page);
+  const single = work(
+    executionId,
+    "NEEDS_ACTION",
+    "NEEDS_ACTION",
+    report(["applied", "not_yet", "not_yet", "not_yet", "not_yet", "not_yet"]),
+    [OFFER_ID],
+  );
+  const other = {
+    ...single.subtasks[0],
+    subtaskId: 602,
+    name: "휴지 가격 찾기",
+    state: "RUNNING",
+    offerIds: [],
+    report: null,
+  };
+  await routeAll(page, conversationId, {
+    cards: [{ ...single, workTitle: "장보기", subtasks: [single.subtasks[0], other] }],
+    offers: [offer(executionId)],
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const row = page.locator('[data-testid="work-subtask"][data-subtask-id="601"]');
+  await expect(page.getByTestId("product-offer-card")).toHaveCount(1);
+  await expect(step(row, "pick").getByTestId("product-offer-card")).toBeVisible();
+  await expect(progressLine(page)).toHaveText("확인할 일 1건");
+});

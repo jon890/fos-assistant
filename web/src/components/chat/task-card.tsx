@@ -9,6 +9,7 @@ import { cn } from "cn";
 import { labelIdentity } from "@/lib/delegation";
 import { taskLook } from "@/lib/jelly-mood";
 import type { Handoff, HandoffAction } from "@/lib/handoff";
+import type { ProductOffer } from "@/lib/product-offer";
 import {
   taskActive,
   taskCardKey,
@@ -40,6 +41,8 @@ import { TaskCardMenu, type TaskStopOutcome } from "./task-card-menu";
 import { touchTarget } from "./touch-target";
 import { WorkCardView } from "./work-card";
 import { WorkReportSection } from "./work-report-view";
+import { LineOffers } from "./work-steps-view";
+import { SubtaskStop } from "./work-subtask-stop";
 
 /** 카드 안의 넘기기와 승인, 단추가 부르는 일이다. 대화 안의 카드가 쓴다. */
 export type TaskCardActions = {
@@ -83,6 +86,13 @@ export type TaskCardActions = {
   /** 일 카드의 결과 답이 실패하거나 멈췄을 때 「결과 다시 전달」 이 부른다. 읽기 전용 대화는 주지 않는다 */
   onRetryDelivery?: (deliveryId: number) => void;
   deliveryRetrying?: boolean;
+  /**
+   * 하위 작업 줄이 띄운 상품 고르기 카드다(`SubtaskLine.offerIds`). 상품 카드 목록이 갖고, 이 카드는 답 아래가 아니라 줄 안에 그린다
+   * (purchase-flow design 「PR7 카드 한 장(웹)」). 아직 읽지 못했으면 null 이다
+   */
+  offerOf?: (offerId: string) => ProductOffer | null;
+  /** 그 번호의 상품 고르기 카드를 그린다 */
+  renderOffer?: (offerId: string) => ReactNode;
 };
 
 /** 큰 작업 카드 줄 그만두기의 결과다. 성공이면 그 줄 안에 보일 한 줄(없으면 null)과 그 뒤 줄의 상태, 실패면 확인 창에 보일 글이다 */
@@ -161,6 +171,19 @@ function SingleTaskCardView({ card, actions, renderApproval }: TaskCardProps) {
         card.state === "RUNNING",
         card.summarizing,
       );
+  // 단계 보고면 질문, 로그인, 넘기기, 승인 카드를 지금 단계 안에 그린다. 고르기 카드는 단계 보기가 단계 종류로 놓는다(purchase-flow design 「PR7 카드 한 장(웹)」).
+  const stepped = only !== null && report !== null && report.steps && !folded;
+  const waits = (
+    <CardWaits
+      card={card}
+      only={only}
+      offers={only !== null && !stepped && !folded}
+      handoffs={handoffs}
+      logins={logins}
+      actions={actions}
+      renderApproval={renderApproval}
+    />
+  );
   return (
     <section
       aria-label={name}
@@ -285,8 +308,104 @@ function SingleTaskCardView({ card, actions, renderApproval }: TaskCardProps) {
           report={report}
           folded={folded}
           actions={actions}
+          stepWaits={stepped ? waits : null}
+          stepStop={
+            stepped &&
+            only.state === "TIMED_OUT" &&
+            actions.onStopSubtask !== undefined ? (
+              <SubtaskStop
+                card={card}
+                line={only}
+                actions={actions}
+                // 그만두면 카드가 그만둠으로 바뀌어 단계 안의 한 줄을 보일 자리가 없다. 카드 머리의 그만두기와 같은 결과다.
+                onNotice={() => undefined}
+                focusAfter={() => null}
+              />
+            ) : null
+          }
         />
       ) : null}
+      {stepped ? null : waits}
+    </section>
+  );
+}
+
+/**
+ * 하위 작업이 하나인 일 카드의 결과 보기다. 그때까지의 보고 아래에 넘기기, 로그인, 승인 카드가 오고(multi-task-card spec DECISION42), 단추는
+ * 그 줄과 카드가 끝났을 때만 있다(DECISION54). 그만둔 카드는 접히고, 펼치면 보고 칸이 단추 없이 보인다(DECISION46).
+ */
+function SingleWorkReport({
+  card,
+  line,
+  report,
+  folded,
+  actions,
+  stepWaits,
+  stepStop,
+}: {
+  card: TaskCard;
+  line: SubtaskLine;
+  report: WorkReport;
+  folded: boolean;
+  actions: TaskCardActions;
+  stepWaits: ReactNode;
+  stepStop: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {folded ? (
+        <Button
+          type="button"
+          variant="link"
+          size="xs"
+          aria-expanded={open}
+          className={cn(touchTarget, "mt-1 px-0")}
+          onClick={() => setOpen((value) => !value)}
+        >
+          {open ? "접기" : "바뀐 내용 보기"}
+        </Button>
+      ) : null}
+      {!folded || open ? (
+        <WorkReportSection
+          card={card}
+          line={line}
+          report={report}
+          lead={line.name}
+          links={line.state === "SUCCEEDED" && card.state === "SUCCEEDED"}
+          actions={actions}
+          stepWaits={stepWaits}
+          stepStop={stepStop}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * 하나인 일 카드의 사람 손 카드다. 질문, 로그인과 넘기기, 카드에 딸린 승인, 하위 작업이 띄운 고르기 카드 순이다. 단계 보고면 이 묶음을 지금 단계
+ * 안에 그린다
+ */
+function CardWaits({
+  card,
+  only,
+  offers,
+  handoffs,
+  logins,
+  actions,
+  renderApproval,
+}: {
+  card: TaskCard;
+  only: SubtaskLine | null;
+  /** 고르기 카드를 이 묶음에 그린다. 단계 보기는 단계 종류로 따로 놓는다 */
+  offers: boolean;
+  handoffs: Handoff[];
+  logins: ReactNode[];
+  actions: TaskCardActions;
+  renderApproval?: (actionId: string) => ReactNode;
+}) {
+  return (
+    <>
       {/* 맡은 에이전트의 질문 카드다. 그때까지의 보고 아래에 둔다(multi-task-card spec DECISION42). 접힌 카드에도 그려 답한 답과 그만둔 질문을 보인다(delegated-ask 스펙 REQ4, REQ6) */}
       {(card.asks ?? []).map((ask) => (
         <DelegatedAskCard
@@ -317,51 +436,9 @@ function SingleTaskCardView({ card, actions, renderApproval }: TaskCardProps) {
           {card.approvalIds.map((id) => renderApproval(id))}
         </div>
       ) : null}
-    </section>
-  );
-}
-
-/**
- * 하위 작업이 하나인 일 카드의 결과 보기다. 그때까지의 보고 아래에 넘기기, 로그인, 승인 카드가 오고(multi-task-card spec DECISION42), 단추는
- * 그 줄과 카드가 끝났을 때만 있다(DECISION54). 그만둔 카드는 접히고, 펼치면 보고 칸이 단추 없이 보인다(DECISION46).
- */
-function SingleWorkReport({
-  card,
-  line,
-  report,
-  folded,
-  actions,
-}: {
-  card: TaskCard;
-  line: SubtaskLine;
-  report: WorkReport;
-  folded: boolean;
-  actions: TaskCardActions;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      {folded ? (
-        <Button
-          type="button"
-          variant="link"
-          size="xs"
-          aria-expanded={open}
-          className={cn(touchTarget, "mt-1 px-0")}
-          onClick={() => setOpen((value) => !value)}
-        >
-          {open ? "접기" : "바뀐 내용 보기"}
-        </Button>
-      ) : null}
-      {!folded || open ? (
-        <WorkReportSection
-          card={card}
-          line={line}
-          report={report}
-          lead={line.name}
-          links={line.state === "SUCCEEDED" && card.state === "SUCCEEDED"}
-          actions={actions}
-        />
+      {/* 하위 작업이 띄운 고르기 카드다. 단계 보기가 아니면 기다림 카드 자리에 그린다 */}
+      {offers && only !== null ? (
+        <LineOffers offerIds={only.offerIds} actions={actions} />
       ) : null}
     </>
   );

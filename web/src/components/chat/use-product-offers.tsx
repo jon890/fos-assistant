@@ -8,17 +8,23 @@ import { ProductOfferCard } from "./product-offer-card";
 type Loaded = { conversationId: string; offers: ProductOffer[] };
 
 /**
- * 대화의 상품 고르기 카드다. 카드를 띄운 답(`rootExecutionId`)이 보이면 그 답 아래에, 아니면 대화 맨 아래에 그린다.
+ * 대화의 상품 고르기 카드다. 일 카드의 줄이 띄운 카드는 그 줄 안에, 그 밖은 카드를 띄운 답(`rootExecutionId`)이 보이면 그 답 아래에, 아니면 대화 맨 아래에 그린다.
  * 카드가 생기면 Control Plane 이 승인 줄과 같은 사건을 보내므로 `refreshKey` 가 바뀔 때 다시 읽는다. 읽지 못해도 앞 목록을 둔다.
  */
 export function useProductOffers({
   conversationId,
   refreshKey,
   shownAnswers,
+  inLines,
 }: {
   conversationId: string | null;
   refreshKey: number;
   shownAnswers: ReadonlySet<number>;
+  /**
+   * 대화에 그린 일 카드의 줄이 띄운 카드 번호다(`SubtaskLine.offerIds`). 이 카드는 답 아래나 맨 아래가 아니라 그 줄 안에 그리고, 확인할 일도
+   * 그 줄이 센다(purchase-flow design 「PR7 카드 한 장(웹)」)
+   */
+  inLines: ReadonlySet<string>;
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [reloads, setReloads] = useState(0);
@@ -96,7 +102,9 @@ export function useProductOffers({
     </div>
   );
   const answerOf = (offer: ProductOffer) =>
-    offer.rootExecutionId !== null && shownAnswers.has(offer.rootExecutionId)
+    !inLines.has(offer.offerId) &&
+    offer.rootExecutionId !== null &&
+    shownAnswers.has(offer.rootExecutionId)
       ? offer.rootExecutionId
       : null;
   // 승인을 기다리는 주문서는 사람이 할 일이다. 띄운 답이 화면에 없어도 대화 맨 아래에 그리고 확인할 일로 센다.
@@ -104,6 +112,7 @@ export function useProductOffers({
   const awaiting = (offer: ProductOffer) =>
     offer.purchaseApproval?.status === "READY";
   const looseOffer = (offer: ProductOffer) =>
+    !inLines.has(offer.offerId) &&
     answerOf(offer) === null &&
     (offer.rootExecutionId === null ||
       offer.status === "OPEN" ||
@@ -124,10 +133,25 @@ export function useProductOffers({
      */
     loose: offers.filter(looseOffer).map(card),
     /** 승인을 기다리는 최종 구매 승인 카드 수다. 위 막대 「확인할 일」 에 더한다 */
-    awaitingCount: offers.filter(awaiting).length,
+    awaitingCount: offers.filter(
+      (offer) => awaiting(offer) && !inLines.has(offer.offerId),
+    ).length,
+    /** 그 번호의 카드다. 일 카드의 줄이 단계와 알약을 고르는 데 쓴다. 아직 읽지 못했으면 null 이다 */
+    offerOf: (offerId: string): ProductOffer | null =>
+      offers.find((offer) => offer.offerId === offerId) ?? null,
+    /** 일 카드의 줄 안에 그릴 그 번호의 카드다. 아직 읽지 못했으면 null 이다 */
+    renderInLine: (offerId: string): ReactNode => {
+      const offer = offers.find((row) => row.offerId === offerId);
+      return offer ? card(offer) : null;
+    },
     /** 그린 카드가 바뀌면 바뀌는 값이다. 맨 아래 따라가기가 카드의 높이도 본다 */
     version: offers
-      .filter((offer) => answerOf(offer) !== null || looseOffer(offer))
+      .filter(
+        (offer) =>
+          answerOf(offer) !== null ||
+          looseOffer(offer) ||
+          inLines.has(offer.offerId),
+      )
       .map(
         (offer) =>
           `${offer.offerId}:${offer.status}:${answerOf(offer)}:${offer.purchaseApproval?.revision ?? ""}${offer.purchaseApproval?.status ?? ""}`,

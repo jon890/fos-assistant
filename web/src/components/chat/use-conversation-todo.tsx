@@ -12,7 +12,12 @@ import { activeAskAnswer, needsCount, progressLine } from "@/lib/todo";
 import { askDeadline } from "@/lib/ask-state";
 import { useAskExpired } from "./use-ask-expired";
 import { scrollToFlowTodo, useFlowTodoSeek } from "./todo-entry-focus";
-import { taskActive, taskCardKey, type TaskCard } from "@/lib/task-card";
+import {
+  taskActive,
+  taskCardKey,
+  taskStoppable,
+  type TaskCard,
+} from "@/lib/task-card";
 import { cardNeedsCount } from "@/lib/work-card";
 import { useApprovalList } from "./approval-list";
 import { visibleTurns } from "./visible-turns";
@@ -134,7 +139,9 @@ export function useConversationTodo({
   });
   // 맡긴 일 카드는 답 아래에 모두, 답이 화면에 없으면 진행 중과 확인 필요만 대화 맨 아래에 그린다. 그 카드에 딸린 승인은 카드 안에 그린다.
   const places = useMemo(
-    () => taskCardPlaces(tasks.cards, shownAnswers, shownQuestions, taskActive),
+    // 시간이 지난 카드도 끝나지 않은 일이라 답이 화면에 없으면 맨 아래에 그린다. 셈에는 들지 않는다.
+    () =>
+      taskCardPlaces(tasks.cards, shownAnswers, shownQuestions, taskStoppable),
     [tasks.cards, shownAnswers, shownQuestions],
   );
   const flowTasks = places.flow;
@@ -142,10 +149,21 @@ export function useConversationTodo({
     () => new Set(flowTasks.flatMap((card) => card.approvalIds)),
     [flowTasks],
   );
+  // 그린 일 카드의 줄이 띄운 상품 카드는 그 줄 안에 그린다(purchase-flow design 「PR7 카드 한 장(웹)」).
+  const offersInLines = useMemo(
+    () =>
+      new Set(
+        flowTasks.flatMap((card) =>
+          card.subtasks.flatMap((line) => line.offerIds ?? []),
+        ),
+      ),
+    [flowTasks],
+  );
   const offers = useProductOffers({
     conversationId,
     refreshKey,
     shownAnswers,
+    inLines: offersInLines,
   });
   const approvals = useApprovalList({
     conversationId,
@@ -224,6 +242,8 @@ export function useConversationTodo({
     onRetry: (card) => void navigation.onRetry(card),
     onRetryDelivery,
     deliveryRetrying,
+    offerOf: offers.offerOf,
+    renderOffer: offers.renderInLine,
   };
   const goTo = (card: TaskCard) => void navigation.goTo(card);
 
