@@ -38,9 +38,19 @@ socket.onmessage = message => {
   const resolve = data.id !== undefined && waiting.get(data.id);
   if (resolve) { waiting.delete(data.id); resolve(data); } else events.push(data);
 };
+// 연결이 끊기면 기다리던 명령을 모두 실패로 끝낸다
+socket.onclose = () => { for (const resolve of waiting.values()) resolve({ error: "socket closed" }); waiting.clear(); };
+// 명령마다 응답을 기다리는 시간이다. 옮기기 전 Python 의 소켓 timeout 과 같다. 지나면 소켓을 닫고 오류로 끝내 정리 절차가 돈다
+const COMMAND_TIMEOUT_MS = 30000;
 async function send(method, params = {}) {
   const id = ++nextId;
-  const reply = await new Promise(resolve => { waiting.set(id, resolve); socket.send(JSON.stringify({ id, method, params })); });
+  let timer;
+  const reply = await new Promise(resolve => {
+    waiting.set(id, resolve);
+    timer = setTimeout(() => { waiting.delete(id); resolve({ error: "timeout " + method }); socket.close(); }, COMMAND_TIMEOUT_MS);
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+  clearTimeout(timer);
   if (reply.error) throw new Error(JSON.stringify(reply.error));
   return reply.result;
 }
