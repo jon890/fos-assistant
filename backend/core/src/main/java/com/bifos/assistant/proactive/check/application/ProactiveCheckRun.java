@@ -33,6 +33,8 @@ import java.time.Clock;
 import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Duration;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
+import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
+import com.bifos.assistant.proactive.check.application.dto.SuggestReceipt;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -51,19 +53,6 @@ import java.util.Optional;
  * {@link #close} 뒤에는 까닭을 정하지 않고 멈추기를 부르지 않는다.
  */
 public class ProactiveCheckRun implements CheckTurn {
-
-    static final String PREAMBLE = ProactiveCheckInstructions.PREAMBLE;
-    static final String READ_ONLY_RULE = ProactiveCheckInstructions.READ_ONLY_RULE;
-    static final String WRITES_RULE = ProactiveCheckInstructions.WRITES_RULE;
-    static final String DIRECT_RULE = ProactiveCheckInstructions.DIRECT_RULE;
-    static final String COMMON_RULES = ProactiveCheckInstructions.COMMON_RULES;
-
-
-    /** 경계 줄을 골라 지시를 만든다. */
-    static String instructions(boolean writesAllowed) {
-        return ProactiveCheckInstructions.instructions(writesAllowed);
-    }
-
 
     static final String START_NOTICE = "먼저 살펴보기를 시작했어요";
     static final String NOTHING_NEW_NOTICE = "살펴봤지만 새로 알릴 것이 없어요";
@@ -112,6 +101,8 @@ public class ProactiveCheckRun implements CheckTurn {
     /** 아침 브리핑이 맡길 수 있는 에이전트 code 다. 다른 계기는 비어 있다. */
     private final List<String> delegates;
     private final BriefingContext briefingContext;
+    /** 비서 제안의 입력 재료다. 다른 계기는 비어 있다. */
+    private final SuggestContext suggestContext;
 
     private volatile String input;
     /** 멈춤 알림 줄의 글을 내줬다. 그 줄은 부르는 쪽이 저장했다. */
@@ -149,7 +140,8 @@ public class ProactiveCheckRun implements CheckTurn {
         BackgroundTasks backgroundTasks,
         ServiceTimeProperties serviceTime,
         TransactionTemplate transactions,
-        MemoryOrganizing organizing) {
+        MemoryOrganizing organizing,
+        TaskSuggestResults taskSuggests) {
     }
 
 
@@ -165,11 +157,11 @@ public class ProactiveCheckRun implements CheckTurn {
         boolean renewSession,
         EventBatch event,
         Deps deps) {
-        this(owner, agentId, check, renewSession, event, List.of(), BriefingContext.EMPTY, deps);
+        this(owner, agentId, check, renewSession, event, List.of(), BriefingContext.EMPTY, SuggestContext.EMPTY, deps);
     }
 
 
-    /** @param delegates 아침 브리핑이 맡길 수 있는 에이전트 code. 다른 계기는 비어 있다 */
+    /** @param delegates 아침 브리핑과 비서 제안이 맡길 수 있는 에이전트 code. 다른 계기는 비어 있다 */
     ProactiveCheckRun(
         CurrentUser owner,
         Long agentId,
@@ -178,9 +170,11 @@ public class ProactiveCheckRun implements CheckTurn {
         EventBatch event,
         List<String> delegates,
         BriefingContext briefingContext,
+        SuggestContext suggestContext,
         Deps deps) {
         this.delegates = List.copyOf(delegates);
         this.briefingContext = briefingContext;
+        this.suggestContext = suggestContext;
         this.check = check;
         this.renewSession = renewSession;
         this.event = event;
@@ -203,7 +197,10 @@ public class ProactiveCheckRun implements CheckTurn {
         if (check.trigger() == CheckTrigger.MEMORY_ORGANIZE) {
             return ProactiveCheckInstructions.MEMORY_ORGANIZE_RULES;
         }
-        String base = instructions(check.writesAllowed());
+        if (suggest()) {
+            return ProactiveCheckInstructions.TASK_SUGGEST_RULES;
+        }
+        String base = ProactiveCheckInstructions.instructions(check.writesAllowed());
         return event == null ? base : base + "\n" + ProactiveCheckInstructions.EVENT_RULES;
     }
 
@@ -214,7 +211,9 @@ public class ProactiveCheckRun implements CheckTurn {
         if (input == null) {
             Instant now = deps.clock().instant();
             input = briefing() ? briefingInput(now) : knowledgeSeed() ? knowledgeSeedInput(now)
-                : check.trigger() == CheckTrigger.MEMORY_ORGANIZE ? organizeInput(now) : checkInput.buildInput(now);
+                : check.trigger() == CheckTrigger.MEMORY_ORGANIZE ? organizeInput(now)
+                    : suggest() ? TaskSuggestResults.input(suggestContext, now, deps.serviceTime().zone(), deps.serviceTime().name())
+                        : checkInput.buildInput(now);
         }
         return input;
     }
@@ -280,9 +279,15 @@ public class ProactiveCheckRun implements CheckTurn {
     }
 
 
+    private boolean suggest() {
+        return check.trigger() == CheckTrigger.TASK_SUGGEST;
+    }
+
+
+    /** 시작할 때 고른 맡길 곳으로 맡기는 계기(아침 브리핑, 비서 제안)만 맡길 곳 구역을 넣는다. */
     @Override
     public boolean delegates() {
-        return briefing();
+        return check.trigger().choosesDelegates();
     }
 
 
@@ -337,6 +342,11 @@ public class ProactiveCheckRun implements CheckTurn {
         if (briefing()) {
             return results.briefingAnswer(output, briefingContext);
         }
+        if (suggest()) {
+            // 비서 제안은 답 대신 그 살펴보기 줄의 봉인 칸에 카드를 남긴다(task-catalog 설계 「제안 결과 받기(PR3)」)
+            SuggestReceipt receipt = deps.taskSuggests().receive(check, output, suggestContext);
+            return results.quietAnswer(receipt.outcome(), receipt.invalid());
+        }
         if (check.trigger().memoryJob()) {
             // 기억 작업은 답과 보고, 무소식 줄을 남기지 않는다. 바꾼 것은 기억 화면과 그날의 알림 줄에 있다
             return results.silentAnswer();
@@ -358,7 +368,7 @@ public class ProactiveCheckRun implements CheckTurn {
     @Override
     public String stoppedNotice() {
         stopped = true;
-        if (check.trigger().memoryJob()) {
+        if (check.trigger().quiet()) {
             return null;
         }
         String reason = limits.stopReason();

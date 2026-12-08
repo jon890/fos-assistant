@@ -504,7 +504,7 @@ flowchart TD
 | 동작 | 보관하는 문서 | 근거에 적는 값 |
 | --- | --- | --- |
 | `ARCHIVE` | `archive-idle-days`(90일) 전에 만들었고, 그 기간 동안 `execution_context_source` 에 한 번도 실리거나 읽히지 않았고, "관련 없음" 이나 "틀림" 단추 사건이 1건 이상 | `idleDays`, `unwantedMarks`, `retrieval` |
-| `DEDUP` | 같은 주인과 같은 지문(범위, 주인, collection, 제목, 본문의 해시)을 가진 쓰는 중인 문서가 둘 이상이면 오래된 쪽을 남기고 새 쪽. 풀지 못한 문서는 보지 않는다 | `keepMemoryId`, `sameCount` |
+| `DEDUP` | 같은 주인과 같은 지문(범위, 주인, collection, 제목, 본문의 해시)을 가진 쓰는 중인 문서가 둘 이상이면 오래된 쪽을 남기고 새 쪽. `ARCHIVE` 를 먼저 적용하고 남은 문서로 센다. 남길 쪽이 이미 보관됐는데 사본까지 보관하면 쓸 사본이 남지 않기 때문이다. 풀지 못한 문서는 보지 않는다 | `keepMemoryId`, `sameCount` |
 
 - 두 규칙에 함께 걸린 문서는 `ARCHIVE` 하나로 보관한다
 

@@ -51,8 +51,11 @@ export function notificationHref(
   return null;
 }
 
+/** 「할 일」 보드 카드의 「다시 시도」 가 기본 대화에 넘기는 승인 공개 번호다(work-tree 설계 「실행하지 못한 승인」) */
+export const RETRY_ENTRY_PARAM = "retry";
+
 /**
- * `/` 가 기본 대화 주소로 넘길 때 옮길 검색어다. 탭을 여는 두 값만 옮기고 나머지는 버린다. 옮길 것이 없으면 빈 글이다.
+ * `/` 가 기본 대화 주소로 넘길 때 옮길 검색어다. 탭을 여는 두 값과 보드의 「다시 시도」 값만 옮기고 나머지는 버린다. 옮길 것이 없으면 빈 글이다.
  */
 export function roomEntryQuery(
   params: Record<string, string | string[] | undefined>,
@@ -66,6 +69,10 @@ export function roomEntryQuery(
     kept.set(HANDOFF_ENTRY_PARAM, handoff);
   if (params[TODO_ENTRY_PARAM] === HANDOFF_ENTRY_OPEN)
     kept.set(TODO_ENTRY_PARAM, HANDOFF_ENTRY_OPEN);
+  // 「할 일」 보드의 「다시 시도」 다. 기본 대화가 처음 읽기를 마친 뒤 그 승인을 다시 해 달라는 글을 보낸다(work-tree 설계 「실행하지 못한 승인」).
+  const retry = params[RETRY_ENTRY_PARAM];
+  if (typeof retry === "string" && isPublicId(retry))
+    kept.set(RETRY_ENTRY_PARAM, retry);
   const query = kept.toString();
   return query ? `?${query}` : "";
 }

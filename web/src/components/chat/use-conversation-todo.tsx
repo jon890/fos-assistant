@@ -20,6 +20,7 @@ import {
 } from "@/lib/task-card";
 import { cardNeedsCount } from "@/lib/work-card";
 import { useApprovalList } from "./approval-list";
+import type { ApprovalRetry } from "./use-approval-retry";
 import { visibleTurns } from "./visible-turns";
 import type { SidePanelTarget } from "./conversation-session-types";
 import type { Turn } from "./message-types";
@@ -71,6 +72,7 @@ export function useConversationTodo({
   messagesLoading = false,
   onRetryDelivery,
   deliveryRetrying = false,
+  approvalRetry = null,
 }: {
   conversationId: string | null;
   refreshKey: number;
@@ -99,6 +101,8 @@ export function useConversationTodo({
   /** 일 카드와 대화 끝의 「결과 다시 전달」 이 부른다. 읽기 전용 대화는 주지 않는다 */
   onRetryDelivery?: (deliveryId: number) => void;
   deliveryRetrying?: boolean;
+  /** 실행하지 못한 승인 카드의 「다시 시도」 다. 읽기 전용 대화는 주지 않는다 */
+  approvalRetry?: ApprovalRetry | null;
 }) {
   const router = useRouter();
   // 옆 패널을 여는 「할 일」 단추는 메인 내비게이션의 「할 일」 곳이 대신한다(todo-screen spec REQ6, DECISION3).
@@ -167,9 +171,10 @@ export function useConversationTodo({
   });
   const approvals = useApprovalList({
     conversationId,
-    refreshKey,
+    refreshKey: refreshKey + (approvalRetry?.version ?? 0),
     attached: attachedApprovals,
     shownAnswers,
+    retry: approvalRetry,
   });
   const handoffs = useConversationHandoffs({
     conversationId,

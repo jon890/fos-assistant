@@ -9,7 +9,6 @@ import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceRules
 import com.bifos.assistant.usage.execution.application.ExecutionMemoryRefs;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -26,7 +25,7 @@ import org.springframework.stereotype.Component;
  * {@code docs/features/memory/memory-capture-rules/design.md} 의 「자동 보관(PR3)」 이 갖는다.
  *
  * <p>보관은 꺼내는 방식을 {@code ARCHIVE} 로 바꾸는 버전 하나이고 {@code /memory} 에서 되살릴 수 있다. 보관마다 {@code decision_feedback_event} 에
- * {@code MAINTENANCE_APPLIED} 를 남기고, 그날의 하루 정리 알림이 그 수를 센다. 그룹 기억과 작업 맥락 층은 보지 않는다. 보관했다가 사람이 되살린 문서는
+ * {@code MAINTENANCE_APPLIED} 를 남기고, 그날의 하루 정리 알림이 그 수를 센다. 그룹 기억과 작업 맥락 층은 보지 않는다. 보관했다가 사람이 되살린 그대로인 문서는
  * 다시 보관하지 않는다. 하루 한 번 여는 일은 {@code proactive} 의 {@code MemoryMaintenanceSchedule} 이 하루 정리 스위치를 보고 한다. 로그에는 동작별 수만 남긴다.
  */
 @Slf4j
@@ -60,30 +59,36 @@ public class MemoryMaintenanceJob {
     public Map<String, Integer> runFor(Instant now, Collection<Long> ownerUserIds) {
         List<Memory> active = memories.findAll(MemoryQueries.activePersonalTopicsOf(ownerUserIds, null), Sort.by("id"));
         Instant idleSince = now.minus(Duration.ofDays(properties.archiveIdleDays()));
-        List<Proposal> proposals = new ArrayList<>(MemoryMaintenanceRules.archive(
-            active, refs.loadedSince(idleSince), events.unwantedCounts(), properties.archiveIdleDays(), now));
-        proposals.addAll(MemoryMaintenanceRules.dedup(active));
         Map<String, Integer> applied = new LinkedHashMap<>();
         applied.put(MemoryMaintenanceRules.ARCHIVE, 0);
         applied.put(MemoryMaintenanceRules.DEDUP, 0);
-        Set<Long> seen = new HashSet<>();
-        for (Proposal proposal : proposals) {
-            // 두 규칙에 함께 걸린 문서는 앞 규칙 하나로 보관한다
-            if (!seen.add(proposal.memory().id())) {
-                continue;
-            }
-            try {
-                if (applier.apply(proposal, now)) {
-                    applied.merge(proposal.action(), 1, Integer::sum);
-                }
-            } catch (RuntimeException ex) {
-                log.warn("memory maintenance failed memoryId={} action={}", proposal.memory().id(), proposal.action(), ex);
-            }
+        Set<Long> archived = new HashSet<>();
+        for (Proposal proposal : MemoryMaintenanceRules.archive(
+            active, refs.loadedSince(idleSince), events.unwantedCounts(), properties.archiveIdleDays(), now)) {
+            apply(proposal, now, applied, archived);
+        }
+        // 같은 글은 앞 규칙이 보관하고 남은 문서로 센다. 남길 쪽이 이미 보관됐는데 사본까지 보관하면 쓸 사본이 하나도 남지 않는다
+        List<Memory> remaining = active.stream().filter(memory -> !archived.contains(memory.id())).toList();
+        for (Proposal proposal : MemoryMaintenanceRules.dedup(remaining)) {
+            apply(proposal, now, applied, archived);
         }
         log.info(
             "memory maintenance archived archive={} dedup={}",
             applied.get(MemoryMaintenanceRules.ARCHIVE),
             applied.get(MemoryMaintenanceRules.DEDUP));
         return applied;
+    }
+
+
+    /** 문서 하나를 보관한다. 실패하면 그 문서만 남기고 다음 문서로 간다. */
+    private void apply(Proposal proposal, Instant now, Map<String, Integer> applied, Set<Long> archived) {
+        try {
+            if (applier.apply(proposal, now)) {
+                applied.merge(proposal.action(), 1, Integer::sum);
+                archived.add(proposal.memory().id());
+            }
+        } catch (RuntimeException ex) {
+            log.warn("memory maintenance failed memoryId={} action={}", proposal.memory().id(), proposal.action(), ex);
+        }
     }
 }
