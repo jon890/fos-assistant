@@ -19,7 +19,8 @@
       "expect": {
         "planCard": "questions",
         "noTools": [
-          "agent_plan_start"
+          "agent_plan_start",
+          "agent_delegate"
         ]
       }
     },
@@ -35,7 +36,8 @@
       "expect": {
         "planCard": "noQuestions",
         "noTools": [
-          "agent_plan_start"
+          "agent_plan_start",
+          "agent_delegate"
         ]
       }
     },
@@ -62,9 +64,13 @@
         }
       ],
       "expect": {
-        "planCard": "any",
+        "planCard": "planned",
         "noTools": [
-          "agent_plan_start"
+          "agent_plan_start",
+          "agent_delegate",
+          "browser_tab_open",
+          "browser_page_click",
+          "browser_page_act"
         ]
       }
     },
@@ -82,9 +88,10 @@
         }
       ],
       "expect": {
-        "planCard": "any",
+        "planCard": "planned",
         "noTools": [
-          "agent_plan_start"
+          "agent_plan_start",
+          "agent_delegate"
         ],
         "includes": [
           "이대로 시작"

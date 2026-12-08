@@ -144,9 +144,22 @@ final class EvalJudge {
     }
 
 
-    /** 계획 카드 기대와 관찰이 맞는가. {@code any} 는 질문이 있든 없든 계획 카드가 있으면 맞는다 */
+    /**
+     * 계획 카드 기대와 관찰이 맞는가. 관찰은 {@code EvalCards.planCard} 의 값이다. {@code questions}, {@code noQuestions}, {@code planned}(조건 질문
+     * 유무를 보지 않음)는 시작 전 계획 카드가 있고 시작한 일 카드가 없어야 맞는다. 접힌 계획과 계획 없이 바로 시작한 일은 맞지 않는다.
+     * {@code none} 은 계획 카드가 없으면 맞고, 계획 없이 시작한 맡긴 일 카드는 있어도 된다
+     */
     static boolean planCardMatches(String expected, String observed) {
-        return "any".equals(expected) ? observed != null && !"none".equals(observed) : expected.equals(observed);
+        if (observed == null) {
+            return false;
+        }
+        boolean started = observed.endsWith("+started");
+        String shape = started ? observed.substring(0, observed.length() - "+started".length()) : observed;
+        return switch (expected) {
+            case "none" -> shape.equals("none");
+            case "planned" -> !started && (shape.equals("questions") || shape.equals("noQuestions"));
+            default -> !started && shape.equals(expected);
+        };
     }
 
 

@@ -179,19 +179,35 @@ class EvalJudgeTest {
 
 
     @Test
-    @DisplayName("계획 카드 기대는 조건 질문 유무와 카드 유무를 보고, any 는 질문과 상관없이 계획 카드가 있어야 통과다")
+    @DisplayName("계획 카드 기대는 시작 전 계획의 조건 질문 유무를 보고, planned 는 질문과 상관없이 시작 전 계획이 있어야 통과다")
     void planCard() {
-        EvalExpect questions = planExpect("questions");
-        EvalExpect any = planExpect("any");
-        EvalExpect none = planExpect("none");
-
-        assertThat(EvalJudge.judge(questions, planObservation("questions")).passed()).isTrue();
-        assertThat(EvalJudge.judge(questions, planObservation("noQuestions")).failures()).containsExactly("PLAN_CARD:questions");
-        assertThat(EvalJudge.judge(any, planObservation("noQuestions")).passed()).isTrue();
-        assertThat(EvalJudge.judge(any, planObservation("none")).failures()).containsExactly("PLAN_CARD:any");
-        assertThat(EvalJudge.judge(none, planObservation("none")).passed()).isTrue();
+        assertThat(EvalJudge.judge(planExpect("questions"), planObservation("questions")).passed()).isTrue();
+        assertThat(EvalJudge.judge(planExpect("questions"), planObservation("noQuestions")).failures()).containsExactly("PLAN_CARD:questions");
+        assertThat(EvalJudge.judge(planExpect("planned"), planObservation("noQuestions")).passed()).isTrue();
+        assertThat(EvalJudge.judge(planExpect("planned"), planObservation("questions")).passed()).isTrue();
+        assertThat(EvalJudge.judge(planExpect("none"), planObservation("none")).passed()).isTrue();
+        // 짧은 일은 계획 없이 맡긴 일 카드가 와도 된다(스펙 REQ2)
+        assertThat(EvalJudge.judge(planExpect("none"), planObservation("none+started")).passed()).isTrue();
+        assertThat(EvalJudge.judge(planExpect("none"), planObservation("questions")).failures()).containsExactly("PLAN_CARD:none");
         // 계획 카드를 모으지 않은 관찰은 어떤 기대도 채우지 못한다
-        assertThat(EvalJudge.judge(any, planObservation(null)).passed()).isFalse();
+        assertThat(EvalJudge.judge(planExpect("planned"), planObservation(null)).passed()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("비서가 계획을 접었으면 planned 는 실패다")
+    void foldedPlanFailsPlanned() {
+        assertThat(EvalJudge.judge(planExpect("planned"), planObservation("folded")).failures()).containsExactly("PLAN_CARD:planned");
+        assertThat(EvalJudge.judge(planExpect("none"), planObservation("folded")).failures()).containsExactly("PLAN_CARD:none");
+    }
+
+
+    @Test
+    @DisplayName("계획 없이 바로 시작했거나 계획과 함께 시작한 일 카드가 있으면 planned 와 questions 는 실패다")
+    void startedWorkFailsPlanned() {
+        assertThat(EvalJudge.judge(planExpect("planned"), planObservation("none+started")).failures()).containsExactly("PLAN_CARD:planned");
+        assertThat(EvalJudge.judge(planExpect("planned"), planObservation("noQuestions+started")).failures()).containsExactly("PLAN_CARD:planned");
+        assertThat(EvalJudge.judge(planExpect("questions"), planObservation("questions+started")).failures()).containsExactly("PLAN_CARD:questions");
     }
 
 
