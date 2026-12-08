@@ -100,5 +100,5 @@ public interface AllowedPersonRepository extends JpaRepository<AllowedPerson, Lo
               from AppUser u, AllowedPerson p
              where p.email = lower(trim(u.email)) and p.enabled = true and u.id in :userIds
             """)
-    List<UserProfileRow> findProfilesOfUsers(@Param("userIds") Collection<Long> userIds);
+    List<UserHermesProfileRow> findProfilesOfUsers(@Param("userIds") Collection<Long> userIds);
 }

@@ -32,6 +32,7 @@ import com.bifos.assistant.mcp.presentation.McpTaskCalls;
 import com.bifos.assistant.mcp.presentation.McpWorkCalls;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
+import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
@@ -67,7 +68,7 @@ class McpWorkTreeCheckTreeTest {
         controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeRead.class), mock(McpTaskKnowledgeWrites.class),
             mock(McpArtifactCalls.class), mock(McpFileSpaceCalls.class), callers, mock(McpMediaObservationTools.class),
             mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
-            mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class),
+            mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
             mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpConnectorAttachTool.class), mock(McpBrowserTabCalls.class),
             mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), workTree, checks, mock(BuildProperties.class));
         AgentExecution origin = mock(AgentExecution.class);

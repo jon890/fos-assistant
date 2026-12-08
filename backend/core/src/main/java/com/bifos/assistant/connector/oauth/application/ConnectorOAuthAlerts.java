@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -59,7 +60,8 @@ public class ConnectorOAuthAlerts {
             connections.save(connection);
             notifications.notify(
                 userId, NotificationKind.CONNECTOR_RECONNECT_REQUIRED, "다시 연결이 필요해요",
-                title + " 연결이 끊겼어요. 「외부 서비스 연결」에서 다시 연결해 주세요.",
+                NoticeBody.sentence(title + " 연결이 끊겼어요. 「외부 서비스 연결」에서 다시 연결해 주세요.",
+                    title + " 연결이 끊겼어. 「외부 서비스 연결」에서 다시 연결해 줘."),
                 new NotificationTarget(NotificationTargetType.CONNECTIONS, null), connectionSource(connectionId));
         });
     }
@@ -114,7 +116,8 @@ public class ConnectorOAuthAlerts {
                 if (!access.revoked(admin.email())) {
                     notifications.notifyUnlessUnread(
                         admin.id(), NotificationKind.CONNECTOR_OAUTH_APP_REJECTED, "OAuth 앱 설정을 확인해 주세요",
-                        title + " 의 OAuth 앱 자격을 서비스가 받지 않았어요. 「서버 비밀값」에서 client ID 와 client secret 을 확인해 주세요.",
+                        NoticeBody.sentence(title + " 의 OAuth 앱 자격을 서비스가 받지 않았어요. 「서버 비밀값」에서 client ID 와 client secret 을 확인해 주세요.",
+                            title + " 의 OAuth 앱 자격을 서비스가 받지 않았어. 「서버 비밀값」에서 client ID 와 client secret 을 확인해 줘."),
                         target, appSource(secretName));
                 }
             }

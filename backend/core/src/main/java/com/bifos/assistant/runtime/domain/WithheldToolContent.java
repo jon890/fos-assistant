@@ -36,6 +36,9 @@ public final class WithheldToolContent {
     /** 지식 문서를 쓰는 도구다. 인자에 사용자의 목표와 선호가 실린다(ADR-20261203 / personal-knowledge). 정확한 이름과 {@code __} 뒤 이름만 가린다. */
     public static final List<String> KNOWLEDGE_TOOLS = List.of("knowledge_write", "knowledge_archive");
 
+    /** 사용자 프로필 도구다. 인자와 결과에 호칭, 생일, 사는 곳, 직업이 실린다(docs/features/memory/user-profile/design.md). 정확한 이름과 {@code __} 뒤 이름만 가린다. */
+    public static final List<String> USER_PROFILE_TOOLS = List.of("user_profile_read", "user_profile_update");
+
     /** 사진과 OCR 본문을 다루는 도구다. 정확한 이름과 {@code __} 뒤 이름만 가린다. */
     public static final List<String> MEDIA_OBSERVATION_TOOLS = List.of("list_media_observations", "record_media_observation");
 
@@ -79,7 +82,7 @@ public final class WithheldToolContent {
 
 
     /**
-     * 사람에 관한 사실을 인자로 남기는 도구({@code memory_remember}, {@code memory_forget}, 지식 문서 도구, 맡은 에이전트의 보고 {@code agent_report}, 질문 카드 {@code ask_user})인가.
+     * 사람에 관한 사실을 인자로 남기는 도구({@code memory_remember}, {@code memory_forget}, 지식 문서 도구, 사용자 프로필 도구, 맡은 에이전트의 보고 {@code agent_report}, 질문 카드 {@code ask_user})인가.
      * 시작과 끝 사건 모두 내용을 남기지 않는다. {@code memory_forget} 은 남길 본문이 인자에 들어 있고, 보고의 칸 값에는 이메일이나 전화번호가 들어올 수 있다
      * (docs/features/agent/multi-task-card/spec.md 의 DECISION44).
      */
@@ -88,6 +91,7 @@ public final class WithheldToolContent {
             && (toolName.endsWith(MEMORY_REMEMBER_TOOL_SUFFIX)
                 || toolName.endsWith(MEMORY_FORGET_TOOL_SUFFIX)
                 || named(toolName, KNOWLEDGE_TOOLS)
+                || named(toolName, USER_PROFILE_TOOLS)
                 || named(toolName, List.of("task_knowledge_write"))
                 || named(toolName, REPORT_TOOLS)
                 || named(toolName, ASK_TOOLS));

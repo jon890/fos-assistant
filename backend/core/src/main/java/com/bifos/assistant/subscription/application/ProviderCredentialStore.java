@@ -1,6 +1,7 @@
 package com.bifos.assistant.subscription.application;
 
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -91,7 +92,7 @@ public class ProviderCredentialStore {
      * @return 거절됨으로 바꿨는가
      */
     @Transactional
-    public boolean markRejected(Long userId, String provider, String revision, String title, String body) {
+    public boolean markRejected(Long userId, String provider, String revision, String title, NoticeBody body) {
         return replaceIf(userId, provider, revision,
             credential -> credential.state() == CredentialState.ACTIVE,
             credential -> credential.rejected(clock.instant()),
@@ -105,7 +106,7 @@ public class ProviderCredentialStore {
      * @return 알렸는가
      */
     @Transactional
-    public boolean markExpiryNoticed(Long userId, String provider, String revision, String title, String body) {
+    public boolean markExpiryNoticed(Long userId, String provider, String revision, String title, NoticeBody body) {
         return replaceIf(userId, provider, revision,
             credential -> credential.state() == CredentialState.ACTIVE && credential.expiryNoticeAt() == null,
             credential -> credential.expiryNoticed(clock.instant()),
@@ -121,7 +122,7 @@ public class ProviderCredentialStore {
         UnaryOperator<ProviderCredential> change,
         NotificationKind kind,
         String title,
-        String body) {
+        NoticeBody body) {
         List<String> rows = repository.lockAndReadJson(userId);
         if (rows.isEmpty()) {
             return false;

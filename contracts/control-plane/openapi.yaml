@@ -507,6 +507,16 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1usage~1skills'
   /api/v1/me:
     $ref: './platform.yaml#/paths/~1api~1v1~1me'
+  /api/v1/me/onboarding:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1onboarding'
+  /api/v1/me/onboarding/steps/{step}:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1onboarding~1steps~1{step}'
+  /api/v1/me/onboarding/visit:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1onboarding~1visit'
+  /api/v1/me/profile:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1profile'
+  /api/v1/me/profile/{field}/confirm:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1profile~1{field}~1confirm'
   /api/v1/notifications:
     $ref: './platform.yaml#/paths/~1api~1v1~1notifications'
   /api/v1/notifications/events:
