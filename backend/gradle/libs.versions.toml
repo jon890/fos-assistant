@@ -36,6 +36,8 @@ spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-star
 
 mysql-connector-j = { module = "com.mysql:mysql-connector-j", version.ref = "mysql-connector" }
 flyway-mysql = { module = "org.flywaydb:flyway-mysql" }
+# 버전은 Spring Boot BOM 이 정한다. Prometheus 가 관리 포트의 /actuator/prometheus 에서 JVM 과 HTTP 지표를 긁어 간다
+micrometer-registry-prometheus = { module = "io.micrometer:micrometer-registry-prometheus" }
 h2-database = { module = "com.h2database:h2", version.ref = "h2" }
 
 jjwt-api = { module = "io.jsonwebtoken:jjwt-api", version.ref = "jjwt" }
