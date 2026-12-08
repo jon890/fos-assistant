@@ -506,9 +506,9 @@ jobs:
           node-version-file: .tool-versions
           package-manager-cache: false
       - run: node --test 'test/**/*.test.ts' 'scripts/**/*.test.ts'
-      # 사용자 브라우저 이미지의 시작 스크립트와 CDP 중계다. 표준 라이브러리만 써서 runner 의 python3 로 돈다.
+      # 사용자 브라우저 이미지의 시작 스크립트와 CDP 중계다. 프로필 잠금 테스트는 runner 의 perl 을 쓴다.
       - name: 브라우저 이미지 단위 테스트
-        run: python3 -m unittest discover -s browser-image/tests -v
+        run: node --test 'browser-image/**/*.test.ts'
       - name: 로컬 검사 스크립트 회귀 테스트
         run: node --test test/e2e/financial/test_local_check.ts
       - name: 마이그레이션 버전 검사

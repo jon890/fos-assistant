@@ -43,7 +43,7 @@ test("main 에서만 도는 이미지 게시 workflow 와 묶음 조립은 무�
 });
 
 test("브라우저 이미지와 그 workflow 는 CI 의 무거운 job 을 돌리지 않는다", () => {
-  assert.deepEqual(running([".github/workflows/browser-image.yml", "browser-image/Dockerfile", "browser-image/entrypoint.py", "browser-image/tests/test_entrypoint.py"]), []);
+  assert.deepEqual(running([".github/workflows/browser-image.yml", "browser-image/Dockerfile", "browser-image/entrypoint.ts", "browser-image/tests/entrypoint.test.ts"]), []);
 });
 
 test("계약만 바뀌어도 backend, web, quality 가 돈다", () => {
