@@ -20,6 +20,8 @@ import {
   stepsFolded,
   type StepPlace,
 } from "@/lib/work-steps";
+import type { Handoff } from "@/lib/handoff";
+import { stuckPreparationOffer } from "@/lib/handoff-retry";
 import type { TaskCardActions } from "./task-card";
 import { touchTarget } from "./touch-target";
 
@@ -55,11 +57,13 @@ export function WorkStepsView({
   // 줄의 고르기 카드를 단계 종류로 정한 단계 안에 놓는다. 고른 단계의 알약은 고른 값이 있는 가장 새 카드로 정한다.
   const offers = lineOfferList(line, actions);
   const chosen = offers.findLast((offer) => offer.choice !== null) ?? null;
+  // 시간 지남인 줄의 가장 새 카드는 사람이 볼 일(다시 찾기)이 남았다. 주문서 전에 준비 시간이 지난 고른 카드도 지금 단계에 그린다.
+  const timedOut = line.state === "TIMED_OUT" ? offers.at(-1) : undefined;
   const placed = lineOffers(offers).flatMap((offer) => {
     const at = stepCardPlace(
       fields,
       offer.purchaseApproval ? "approve" : "pick",
-      offerLive(offer),
+      offerLive(offer) || offer === timedOut,
     );
     return at === null ? [] : [{ offer, at }];
   });
@@ -293,6 +297,28 @@ function lineOfferList(
     const offer = actions.offerOf?.(id) ?? null;
     return offer === null ? [] : [offer];
   });
+}
+
+/**
+ * 줄 안 넘기기 카드의 「다시 하기」 와, 준비 시간이 지나 거절된 뒤 둘 「다시 찾기」, 거절 까닭이다. 막힌 주문서 준비 넘기기인지는
+ * `stuckPreparationOffer` 가 정한다
+ */
+export function handoffRetryProps(
+  handoff: Handoff,
+  line: Pick<SubtaskLine, "offerIds"> | null,
+  actions: TaskCardActions,
+) {
+  const offerId =
+    line === null
+      ? null
+      : stuckPreparationOffer(handoff.need, lineOfferList(line, actions));
+  const retryOffer = actions.retryOffer;
+  return {
+    retryable: offerId !== null,
+    onSearchAgain:
+      offerId !== null && retryOffer ? () => retryOffer(offerId) : undefined,
+    error: actions.handoffErrorOf?.(handoff.handoffId) ?? null,
+  };
 }
 
 /** 단계 보기가 아닌 줄의 고르기 카드다. 단계 보기와 같은 기준(`lineOffers`)으로 골라 기다림 카드 자리(보고 아래)에 그린다 */
