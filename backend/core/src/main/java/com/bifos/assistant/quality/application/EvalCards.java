@@ -10,6 +10,7 @@ import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.plan.application.StartWorkPlans;
 import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView.State;
 import com.bifos.assistant.quality.domain.type.PlanAction;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
@@ -65,6 +66,23 @@ class EvalCards {
             return true;
         }
         return false;
+    }
+
+
+    /**
+     * 대화의 계획 카드 모양이다. 시작 전(PLANNED) 계획이 있으면 조건 질문이 있는 계획이 하나라도 있을 때 {@code questions}, 아니면
+     * {@code noQuestions} 다. 시작 전 계획 없이 접히거나 시작 중인 계획만 있으면 {@code folded}, 계획 카드가 없으면 {@code none} 이다. 시작한 일
+     * 카드(계획이 아닌 카드)가 하나라도 있으면 뒤에 {@code +started} 를 붙인다(docs/features/agent/plan-preview/design.md 의 「품질 평가」)
+     */
+    String planCard(CurrentUser user, Long conversationId) {
+        var cards = taskCards.cards(user, conversationId).cards();
+        boolean started = cards.stream().anyMatch(card -> card.state() != TaskCardState.PLAN);
+        var plans = cards.stream().map(card -> card.plan()).filter(Objects::nonNull).toList();
+        var planned = plans.stream().filter(plan -> plan.state() == State.PLANNED).toList();
+        String shape = !planned.isEmpty()
+            ? (planned.stream().anyMatch(plan -> !plan.questions().isEmpty()) ? "questions" : "noQuestions")
+            : plans.isEmpty() ? "none" : "folded";
+        return started ? shape + "+started" : shape;
     }
 
 

@@ -3,6 +3,7 @@ import { requestControlPlane } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 import { isConversationId } from "@/lib/conversation-id";
 import { errorResponse } from "@/lib/api-response";
+import { safePlanChoices } from "@/lib/work-plan";
 
 export async function POST(request: Request) {
   const parsed = await readJsonBody(request);
@@ -17,6 +18,7 @@ export async function POST(request: Request) {
       attachmentId?: number | null;
       imagePath?: string | null;
     } | null;
+    planChoices?: unknown;
   };
   if (!body.text || body.text.trim().length === 0) {
     return errorResponse(
@@ -33,6 +35,15 @@ export async function POST(request: Request) {
     );
   }
 
+  const planChoices = safePlanChoices(body.planChoices);
+  if (planChoices === null) {
+    return errorResponse(
+      "VALIDATION_FAILED",
+      "고르던 조건의 모양이 올바르지 않아요.",
+      400,
+    );
+  }
+
   const opened = await requestControlPlane("/api/v1/chat/messages/stream", {
     method: "POST",
     body: {
@@ -42,6 +53,8 @@ export async function POST(request: Request) {
       attachmentIds: body.attachmentIds ?? [],
       // 답장으로 집은 것(스펙 chat-reference). Control Plane 이 이 대화의 것인지 검사한다
       reply: body.reply ?? null,
+      // 계획 카드의 「고칠게요」 로 고르던 조건이다(plan-preview design 「계획 고치기」)
+      ...(planChoices === undefined ? {} : { planChoices }),
     },
   });
   if (!opened.ok) {

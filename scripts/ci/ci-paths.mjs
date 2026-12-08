@@ -48,7 +48,7 @@ export const RULES = [
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
   [/^scripts\/ci\/release-bundle\.(?:ts|Dockerfile)$/, NONE],
   [/^scripts\/ci\/wait-ci\.ts$/, NONE],
-  // 사용자 브라우저 이미지는 browser-image workflow 가 빌드하고 띄워 본다. 그 Python 테스트는 언제나 도는 unit 이 돌린다.
+  // 사용자 브라우저 이미지는 browser-image workflow 가 빌드하고 띄워 본다. 그 단위 테스트는 언제나 도는 unit 이 돌린다.
   [/^\.github\/workflows\/browser-image\.yml$/, NONE],
   [/^browser-image\//, NONE],
   // 사람이 CI 시간을 잴 때 돌리는 측정 도구다. CI job 이 부르지 않는다.

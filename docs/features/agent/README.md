@@ -15,7 +15,7 @@
 | [문제를 말하면 고치는 데까지 이어 가기](infer-and-continue/README.md) | 구현됨 | [스펙](infer-and-continue/spec.md) |
 | [일 하나를 하위 작업으로 나눠 맡기는 큰 작업 카드](multi-task-card/README.md) | 구현됨 | [스펙](multi-task-card/spec.md), [설계](multi-task-card/design.md) |
 | [에이전트 도구 기본 열기](open-agent-tools/README.md) | 일부 구현 | [스펙](open-agent-tools/spec.md), [설계](open-agent-tools/design.md) |
-| [맡기기 전에 계획 카드로 확인받기](plan-preview/README.md) | 설계까지 | [스펙](plan-preview/spec.md), [설계](plan-preview/design.md) |
+| [맡기기 전에 계획 카드로 확인받기](plan-preview/README.md) | 구현됨 | [스펙](plan-preview/spec.md), [설계](plan-preview/design.md) |
 | [실행 추적](run-trace/README.md) | 일부 구현 | [스펙](run-trace/spec.md), [설계](run-trace/design.md) |
 | [서비스 개념](service-concepts/README.md) | 구현됨 | [스펙](service-concepts/spec.md), [설계](service-concepts/design.md) |
 | [맡길 일 목록](task-catalog/README.md) | 구현됨 | [스펙](task-catalog/spec.md), [설계](task-catalog/design.md) |

@@ -29,7 +29,6 @@ import com.bifos.assistant.crypto.domain.KeyEncryptionKeys;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.McpMediaObservationTools;
-import com.bifos.assistant.mcp.plan.application.McpPlanTools;
 import com.bifos.assistant.mcp.presentation.McpController;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationRecordArguments;
 import com.bifos.assistant.people.domain.AllowedPerson;
@@ -229,10 +228,9 @@ class McpMediaObservationToolTest {
                 "content_draft_write", "content_draft_read", "content_draft_image", "content_draft_preview", "content_draft_save",
                 "memory_remember");
         var handlers = (Map<?, ?>)ReflectionTestUtils.getField(controller, "handlers");
-        // 계획 카드가 기본 설정에서 꺼져 있으므로 시작 도구는 목록에서 숨긴다.
+        // 계획 보이기가 기본으로 켜져 있어 계획 시작 도구까지 모든 도구가 목록에 있다.
         assertThat(list).extracting(item -> item.path("name").asString())
-            .containsExactlyInAnyOrderElementsOf(handlers.keySet().stream().map(Object::toString)
-                .filter(name -> !McpPlanTools.START.equals(name)).toList());
+            .containsExactlyInAnyOrderElementsOf(handlers.keySet().stream().map(Object::toString).toList());
         for (JsonNode tool : list) {
             assertThat(tool.path("inputSchema").path("type").asString()).isEqualTo("object");
             assertThat(tool.path("inputSchema").path("properties").isObject()).isTrue();

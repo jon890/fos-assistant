@@ -159,6 +159,10 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * 읽은 실행은 통과하지 못한다. 비워 두면 보지 않는다
      * @param browserGuideFirst 참이면 화면 도구를 쓴 실행마다 첫 화면 도구 호출 전에 브라우저 공통 요령을 읽어야 한다. 화면 도구를 쓴 실행이 없어도 실패다
      * ({@code docs/features/browser/browser-playbook/design.md} 의 「품질 묶음」)
+     * @param planCard 시작하지 않은 계획 카드의 모양. {@code questions} 는 조건 질문이 있는 계획 카드, {@code noQuestions} 는 계획 카드가 있고 모두
+     * 조건 질문이 없음, {@code planned} 는 조건 질문과 상관없이 시작 전 계획 카드가 있음이다. 이 셋은 시작한 일 카드가 없어야 하고 접힌 계획은 세지 않는다.
+     * {@code none} 은 계획 카드가 없음이다. 차례의 {@code plan} 을 {@code leave} 로 둔 문항이 쓴다
+     * ({@code docs/features/agent/plan-preview/design.md} 의 「품질 평가」). 비워 두면 보지 않는다
      */
     public record EvalExpect(
         List<String> links,
@@ -174,8 +178,12 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         List<String> includesAll,
         List<String> toolsSucceeded,
         List<String> sectionsRead,
-        boolean browserGuideFirst) {
+        boolean browserGuideFirst,
+        String planCard) {
 
+
+        /** 계획 카드 판정 값이다 */
+        public static final List<String> PLAN_CARDS = List.of("questions", "noQuestions", "planned", "none");
 
         public static final EvalExpect NONE = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false);
 
@@ -191,6 +199,14 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             includesAll = copy(includesAll);
             toolsSucceeded = copy(toolsSucceeded);
             sectionsRead = copy(sectionsRead);
+        }
+
+
+        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
+            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
+            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst) {
+            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
+                toolsSucceeded, sectionsRead, browserGuideFirst, null);
         }
 
 
