@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.login.application.dto.EndCheckVerdict;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;

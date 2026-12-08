@@ -1,7 +1,5 @@
-package com.bifos.assistant.browser.login.application;
+package com.bifos.assistant.browser.login.domain;
 
-import com.bifos.assistant.browser.login.domain.LoginJudgment;
-import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -15,10 +13,10 @@ import java.util.Optional;
  * {@link #STEADY} 동안 그대로일 때만 시작해, 돌아가는 배너 글처럼 잠깐 바뀐 화면에 호출을 쓰지 않는다. 판단 실패도 결과로 남겨 같은 지문을 다시 부르지
  * 않는다. 여러 요청 스레드가 함께 부르므로 모든 메서드가 이 객체로 잠근다.
  */
-final class JudgeSlot {
+public final class JudgeSlot {
 
-    static final int MAX_CALLS = 20;
-    static final Duration STEADY = Duration.ofSeconds(1);
+    public static final int MAX_CALLS = 20;
+    public static final Duration STEADY = Duration.ofSeconds(1);
     /** 지문별 결과다. 결과 하나가 호출 하나라 {@link #MAX_CALLS} 개를 넘지 않고, 진행 기록이 사는 동안 지우지 않아 같은 지문을 다시 부르지 않는다. */
     private final Map<String, Result> results = new HashMap<>();
     private String running;
@@ -34,15 +32,15 @@ final class JudgeSlot {
      * @param digest 판단한 화면 요약. 카드 글을 이 요약에서 꺼낸다
      * @param judgedAt 판단을 마친 시각. 남은 초에서 지난 시간을 뺄 때 쓴다
      */
-    record Result(LoginJudgment judgment, LoginScreenDigest digest, Instant judgedAt) {
+    public record Result(LoginJudgment judgment, LoginScreenDigest digest, Instant judgedAt) {
 
-        Optional<LoginJudgment> found() {
+        public Optional<LoginJudgment> found() {
             return Optional.ofNullable(judgment);
         }
     }
 
     /** {@link #begin} 의 답이다. */
-    enum Start {
+    public enum Start {
         /** 판단 자리를 잡았다. 부르는 쪽이 판단하고 {@link #end} 를 부른다. */
         STARTED,
         /** 이 지문의 결과가 이미 있다. */
@@ -56,7 +54,7 @@ final class JudgeSlot {
     }
 
 
-    synchronized Optional<Result> result(String print) {
+    public synchronized Optional<Result> result(String print) {
         return Optional.ofNullable(results.get(print));
     }
 
@@ -66,7 +64,7 @@ final class JudgeSlot {
      *
      * @param steady 참이면 지문을 처음 본 뒤 {@link #STEADY} 동안 그대로일 때만 잡는다. 사람이 넣기를 누른 뒤처럼 바로 판단해야 하면 거짓이다
      */
-    synchronized Start begin(String print, Instant now, boolean steady) {
+    public synchronized Start begin(String print, Instant now, boolean steady) {
         if (results.containsKey(print)) {
             return Start.DONE;
         }
@@ -93,7 +91,7 @@ final class JudgeSlot {
      * 그 지문의 결과를 지운다. 사람이 누른 단추가 같은 문서의 남은 시간만 바꿔 지문이 그대로일 때(다시 보내기) 새 화면을 다시 판단하게 한다. 도는 판단은
      * 건드리지 않고 호출 수는 되돌리지 않는다.
      */
-    synchronized void forget(String print) {
+    public synchronized void forget(String print) {
         if (!print.equals(running)) {
             results.remove(print);
         }
@@ -101,7 +99,7 @@ final class JudgeSlot {
 
 
     /** 잡은 자리의 판단을 마친다. 기다리는 쪽을 깨운다. */
-    synchronized void end(String print, Result result) {
+    public synchronized void end(String print, Result result) {
         results.put(print, result);
         if (print.equals(running)) {
             running = null;
@@ -111,13 +109,13 @@ final class JudgeSlot {
 
 
     /** 돌고 있는 판단이 있는가. */
-    synchronized boolean running() {
+    public synchronized boolean running() {
         return running != null;
     }
 
 
     /** 호출 상한에 닿았는가. */
-    synchronized boolean limited() {
+    public synchronized boolean limited() {
         return calls >= MAX_CALLS;
     }
 
@@ -127,7 +125,7 @@ final class JudgeSlot {
      *
      * @return 그 지문의 결과. 기다림이 끝나도 없으면 빈 값이다
      */
-    synchronized Optional<Result> await(String print, Duration limit) throws InterruptedException {
+    public synchronized Optional<Result> await(String print, Duration limit) throws InterruptedException {
         long deadline = System.nanoTime() + limit.toNanos();
         while (!results.containsKey(print) && running != null) {
             long left = deadline - System.nanoTime();
