@@ -394,7 +394,7 @@ Hermes 를 올릴 때 첫 두 줄을 다시 본다. `modify` 가 MCP 인자까�
 | [`code-architecture.md`](../../../code-architecture.md) | "사용자별 실행 경계" 의 로컬과 원격 플러그인 줄, "비밀값을 두는 곳", "플러그인 비밀값을 두는 곳", "경계 없음" 1번 | PR1, PR2, PR3 이 각자 바뀐 것만 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `connector_connection` | 두 칸과 `vault_stored` 의 뜻(PR1), `relay_tools`(PR3) | PR1, PR3 |
 | [스펙](spec.md) 의 DECISION23 | 원격 서버는 고치지 않고 마지막 목록으로 답한다는 개정(이 PR, 설계 DECISION11) | 이 PR |
-| [플러그인 정책](../../connectors/connector-policy/README.md) 의 "도구 호출 판정" | 응답의 `credential` | PR1 |
+| [플러그인 정책](../../connectors/connector-policy/flow.md) 의 "도구 호출 판정" | 응답의 `credential` | PR1 |
 | [`hermes/plugins/fos-ctx/README.md`](../../../../hermes/plugins/fos-ctx/README.md) 의 "플러그인 도구 호출을 묻는다" | `_fos_credential` 넣기와 이름 대응의 `credential` 표시 | PR1 |
 | [MCP 와 토큰](../mcp/flow.md) 의 "하위 에이전트 session 을 등록할 때" | 끝 소식을 모든 등록에 적는다는 것과 값 받기의 "지금 도는 실행" | PR1 |
 | [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "실행기 정의와 옛 보관 파일"(옛 "보관 파일 암호화와 실행기 설계") | 실행기 정의와 실행기 절을 이 설계를 가리키게 줄이고, 보관 파일 절은 PR3 이 지운다 | PR1, PR3 |

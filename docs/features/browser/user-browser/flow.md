@@ -409,4 +409,4 @@ Chrome 에는 `BrowserRuntime#cdpAddress` 가 준 IP 주소로 `Origin` 없이 �
 | 승인한 실행 | 싣지 않는다. 대시보드가 설치한 서버 정의의 값을 쓴다 |
 
 중계가 꺼졌으면 빈 값을 싣는다. 설치는 막지 않고, 플러그인이 브라우저에 닿지 못한다고 답해 연결 확인이 실패로 보인다.
-요청 본문의 칸과 대시보드가 값을 넣는 규칙은 [플러그인 설치](../../connectors/connector/README.md) 의 「바인딩 설치」 와 [`hermes/README.md`](../../../../hermes/README.md) 의 플러그인 경로가 갖는다.
+요청 본문의 칸과 대시보드가 값을 넣는 규칙은 [플러그인 설치](../../connectors/connector/flow.md) 의 "바인딩 설치" 와 [`hermes/README.md`](../../../../hermes/README.md) 의 플러그인 경로가 갖는다.

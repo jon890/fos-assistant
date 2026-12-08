@@ -154,7 +154,7 @@ begin 이 단추 밖 칸을 담은 대기 보관 파일 `<보관 파일 id>.pend
 
 **상태 값**은 `v1.<사용자 번호>.<플러그인 id>.<만료 epoch 초>.<무작위 16바이트>.<HMAC>` 이다. 서명할 글에 돌아오는 주소와 begin 의 `nonce` 를 넣는다. PKCE verifier 는 `HMAC(서명 비밀, "pkce" + 무작위 값)` 으로 만들어 저장하지 않는다. 시작 때 받은 begin 의 `nonce`, 단추 밖 칸의 비밀 아닌 값과 비밀 칸 앞부분을 그 무작위 값을 key 로 메모리에 10분 둔다(서버 한 대 전제). complete 는 상태 값의 서명을 그 `nonce` 와 함께 검사하고, 서명이 맞으면 그 기억을 지워 한 번만 받은 뒤 exchange·commit·discard 에 넘긴다.
 시작은 보관 파일 이름이 필요해 연결 행이 없으면 `DISCONNECTED` 상태의 행을 먼저 만든다. 로그인 주소의 방식은 앱 줄에 App 이름이 있으면 `install`, 없으면 `authorize` 다. Control Plane 은 제공자 이름으로 나누지 않는다.
-`complete` 는 실패도 HTTP 200 의 결과 값으로 답한다. 값의 목록은 [`connector.md`](../connector/README.md) 의 「단추 연결(OAuth)」 이 갖는다.
+`complete` 는 실패도 HTTP 200 의 결과 값으로 답한다. 값의 목록은 [`connector.md`](../connector/flow.md) 의 "단추 연결(OAuth)" 이 갖는다.
 
 **토큰 통로 표식**은 세 가지다. 서명할 글은 `v1`, 종류, 번호, (대기면) `nonce` 다.
 
@@ -200,7 +200,7 @@ sequenceDiagram
 
 **이미 설치된 GitHub App**: 설치 화면이 저장소 설정으로 끝나고 `setup_action=update` 에 코드가 없을 수 있다. 그때 Control Plane 은 같은 대기 `nonce` 로 상태 값을 새로 만들어 `authorize` 주소를 답하고 웹이 한 번 더 보낸다.
 
-**확인 도구**: 지금 등록의 확인 경로를 쓰되 `oauth: "pending"` 으로 부른다. 통과하면 commit, 메모리 대기 칸을 현재 칸으로 옮기기, 연결 `READY` 와 `auth.method=oauth`, 붙은 바인딩 다시 설치 순서다. 나머지는 지금 등록 표([connector.md](../connector/README.md) 「연결의 등록, 확인, 해제」)와 같다. 방식을 바꾸지 않은 다시 연결은 서버 정의가 그대로라 재시작 대기가 생기지 않는다. 붙여 넣기에서 단추로 바꾸면 보관 파일이 바뀌어 지금처럼 재시작 대기가 된다.
+**확인 도구**: 지금 등록의 확인 경로를 쓰되 `oauth: "pending"` 으로 부른다. 통과하면 commit, 메모리 대기 칸을 현재 칸으로 옮기기, 연결 `READY` 와 `auth.method=oauth`, 붙은 바인딩 다시 설치 순서다. 나머지는 지금 등록 표([connector.md](../connector/flow.md) "연결의 등록, 확인, 해제")와 같다. 방식을 바꾸지 않은 다시 연결은 서버 정의가 그대로라 재시작 대기가 생기지 않는다. 붙여 넣기에서 단추로 바꾸면 보관 파일이 바뀌어 지금처럼 재시작 대기가 된다.
 
 **「연결 다시 확인」**(OAuth 연결): 먼저 갱신을 한 번 강제로 하고, 결과에 따라 확인 도구를 부를지 정한다(스펙 DECISION19). 강제 갱신은 확인 도구를 부를 때만 한다. 보관 파일이 없거나 카탈로그에서 빠진 플러그인이면 지금 확인과 같이 끝난다.
 

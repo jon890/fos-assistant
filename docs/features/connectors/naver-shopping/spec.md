@@ -124,6 +124,6 @@ PR1 부터 PR4 까지는 2026-11-10 에, PR5(REQ15, DECISION35 부터 DECISION47
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | DECISION6, DECISION7, DECISION13 | 플러그인 정책 | PR1 이 `docs/adr/ADR-20261110-naver-shopping-connector.md` 를 새로 쓴다 | `docs/features/connectors/naver-shopping/README.md` |
-| DECISION11 | 공통 기반 | [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) | `docs/features/connectors/naver-shopping/README.md` 의 「화면 넘기기」 |
+| DECISION11 | 공통 기반 | [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) | `docs/features/connectors/naver-shopping/flow.md` 의 "화면 넘기기" |
 | DECISION35, DECISION38 | 플러그인 정책 | [ADR-20261110 / naver-shopping-connector](../../../adr/ADR-20261110-naver-shopping-connector.md) 에 개정 줄을 더한다 | `docs/features/connectors/naver-shopping/README.md` |
 | DECISION8, DECISION9, DECISION10 | 구매 경계 | [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md) | `docs/features/connectors/naver-shopping/README.md` |

@@ -59,18 +59,18 @@ flowchart TD
 
 | 단계 | 맡는 층 | 소유한 기능 |
 | --- | --- | --- |
-| 1 연결 시작 | 화면, Hermes | 화면은 [플러그인 연결의 화면](../features/connectors/connector/README.md#화면), 대화는 [대화로 하는 서비스 연결의 대화의 사이트 연결](../features/connectors/chat-service-connection/README.md#대화의-사이트-연결) |
-| 2 플러그인이 맡는 서비스 | Control Plane | [대화로 하는 서비스 연결의 플러그인 연결 칸 카드](../features/connectors/chat-service-connection/README.md#플러그인-연결-칸-카드), [ADR-20261203 / plugin-owned-sites](../adr/ADR-20261203-plugin-owned-sites.md) |
-| 3, 4 단추 연결이나 칸 값 | 화면, Control Plane | 단추는 [플러그인 계정 연결 단추](../features/connectors/connector-oauth/README.md) 와 [플러그인 연결의 단추 연결(OAuth)](../features/connectors/connector/README.md#단추-연결oauth), 칸 값은 [플러그인 연결의 연결의 등록, 확인, 해제](../features/connectors/connector/README.md#연결의-등록-확인-해제) |
-| 5 확인과 저장 | Control Plane | [플러그인 연결의 연결의 등록, 확인, 해제](../features/connectors/connector/README.md#연결의-등록-확인-해제), [사용자 비밀값 보관 흐름](../features/platform/user-secret-store/flow.md) |
-| 6 플러그인이 없는 사이트의 로그인 화면 | Control Plane | [대화로 하는 서비스 연결의 대화의 사이트 연결](../features/connectors/chat-service-connection/README.md#대화의-사이트-연결) |
+| 1 연결 시작 | 화면, Hermes | 화면은 [플러그인 연결의 화면](../features/connectors/connector/flow.md#화면), 대화는 [대화로 하는 서비스 연결의 대화의 사이트 연결](../features/connectors/chat-service-connection/flow.md#대화의-사이트-연결) |
+| 2 플러그인이 맡는 서비스 | Control Plane | [대화로 하는 서비스 연결의 플러그인 연결 칸 카드](../features/connectors/chat-service-connection/flow.md#플러그인-연결-칸-카드), [ADR-20261203 / plugin-owned-sites](../adr/ADR-20261203-plugin-owned-sites.md) |
+| 3, 4 단추 연결이나 칸 값 | 화면, Control Plane | 단추는 [플러그인 계정 연결 단추](../features/connectors/connector-oauth/README.md) 와 [플러그인 연결의 단추 연결(OAuth)](../features/connectors/connector/flow.md#단추-연결oauth), 칸 값은 [플러그인 연결의 연결의 등록, 확인, 해제](../features/connectors/connector/flow.md#연결의-등록-확인-해제) |
+| 5 확인과 저장 | Control Plane | [플러그인 연결의 연결의 등록, 확인, 해제](../features/connectors/connector/flow.md#연결의-등록-확인-해제), [사용자 비밀값 보관 흐름](../features/platform/user-secret-store/flow.md) |
+| 6 플러그인이 없는 사이트의 로그인 화면 | Control Plane | [대화로 하는 서비스 연결의 대화의 사이트 연결](../features/connectors/chat-service-connection/flow.md#대화의-사이트-연결) |
 | 7 실행 안의 연결 값 | Hermes, Control Plane, 플러그인 | [사용자 비밀값 보관 흐름](../features/platform/user-secret-store/flow.md), [플러그인 도구 정책과 승인](../features/connectors/connector-policy/README.md) |
 | 8 멈춤 알아보기 | Control Plane | 로그인 화면은 [대화 안 로그인 흐름의 에이전트 도구의 로그인 카드](../features/browser/in-chat-login/flow.md#에이전트-도구의-로그인-카드), 연결 값은 [대화 안 로그인 흐름의 플러그인 연결 카드](../features/browser/in-chat-login/flow.md#플러그인-연결-카드) |
 | 9 플러그인 연결 카드 | 화면, Control Plane | [대화 안 로그인 흐름의 플러그인 연결 카드](../features/browser/in-chat-login/flow.md#플러그인-연결-카드) |
 | 10, 11 저장한 로그인으로 다시 로그인 | Control Plane | [대화 안 로그인 흐름의 저장한 로그인으로 다시 로그인](../features/browser/in-chat-login/flow.md#저장한-로그인으로-다시-로그인), 승인한 주문서는 [승인한 주문서 채우기의 다시 로그인](../features/browser/in-chat-login/flow.md#승인한-주문서-채우기의-다시-로그인) |
 | 12 대화 안 로그인 카드 | 화면, Hermes, Control Plane | [대화 안 로그인 흐름의 카드로 넣는 로그인](../features/browser/in-chat-login/flow.md#카드로-넣는-로그인), [화면 판단](../features/browser/in-chat-login/flow.md#화면-판단), [휴대폰 앱 승인 카드](../features/browser/in-chat-login/flow.md#휴대폰-앱-승인-카드), [간편 로그인](../features/browser/in-chat-login/flow.md#간편-로그인), [원격 화면으로 하는 로그인](../features/browser/in-chat-login/flow.md#원격-화면으로-하는-로그인) |
-| 13 로그인 저장 | Control Plane | [대화 안 로그인 흐름의 저장과 기록](../features/browser/in-chat-login/flow.md#저장과-기록), [대화로 하는 서비스 연결의 저장한 로그인 꺼내기 기록](../features/connectors/chat-service-connection/README.md#저장한-로그인-꺼내기-기록) |
-| 14 이어 가기 | Control Plane | [대화 안 로그인 README](../features/browser/in-chat-login/README.md), 연결만 부탁한 때는 [대화로 하는 서비스 연결의 대화의 사이트 연결](../features/connectors/chat-service-connection/README.md#대화의-사이트-연결) |
+| 13 로그인 저장 | Control Plane | [대화 안 로그인 흐름의 저장과 기록](../features/browser/in-chat-login/flow.md#저장과-기록), [대화로 하는 서비스 연결의 저장한 로그인 꺼내기 기록](../features/connectors/chat-service-connection/flow.md#저장한-로그인-꺼내기-기록) |
+| 14 이어 가기 | Control Plane | [대화 안 로그인 README](../features/browser/in-chat-login/README.md), 연결만 부탁한 때는 [대화로 하는 서비스 연결의 대화의 사이트 연결](../features/connectors/chat-service-connection/flow.md#대화의-사이트-연결) |
 | 15 토큰 갱신과 다시 연결 | Control Plane, 화면 | [플러그인 OAuth 연결 설계의 갱신 주기](../features/connectors/connector-oauth/design.md#갱신-주기), [끊김과 알림](../features/connectors/connector-oauth/design.md#끊김과-알림) |
 
 2단계는 대화에서 모델이 플러그인 목록을 보고 고르지만, 코드가 강제하는 것도 있다. 플러그인이 맡는 사이트는 브라우저로 열지 않고 그 플러그인의 연결 칸 카드로 보낸다.
@@ -85,13 +85,13 @@ flowchart TD
 
 ## 실패와 그만두기
 
-- 확인 도구가 실패하거나 비밀값을 감쌀 key 를 쓸 수 없으면 아무것도 저장하지 않는다. 규칙은 [플러그인 연결의 연결의 등록, 확인, 해제](../features/connectors/connector/README.md#연결의-등록-확인-해제) 와 [사용자 비밀값 보관 흐름의 멈춤과 실패](../features/platform/user-secret-store/flow.md#멈춤과-실패) 가 갖는다.
+- 확인 도구가 실패하거나 비밀값을 감쌀 key 를 쓸 수 없으면 아무것도 저장하지 않는다. 규칙은 [플러그인 연결의 연결의 등록, 확인, 해제](../features/connectors/connector/flow.md#연결의-등록-확인-해제) 와 [사용자 비밀값 보관 흐름의 멈춤과 실패](../features/platform/user-secret-store/flow.md#멈춤과-실패) 가 갖는다.
 - 다시 로그인이 틀렸거나 휴대폰 승인, 인증번호를 기다리면 카드가 그 단계로 뜬다. 판단이 틀렸다는 글을 찾은 사이트는 사람이 다시 로그인할 때까지 저장한 로그인을 자동으로 쓰지 않는다.
 - 다른 호스트나 `https` 가 아닌 화면, 로그인을 막는 사이트에는 저장한 값을 넣지 않고 알린다. 규칙은 [대화 안 로그인 흐름의 멈춤과 실패](../features/browser/in-chat-login/flow.md#멈춤과-실패) 가 갖는다.
 - 카드가 화면을 알아보지 못하면 사람이 "화면에서 직접 할게요" 로 원격 화면을 열어 로그인한다.
 - "그만할래요" 를 누르면 그 카드만 닫히고 비서가 짧은 마무리 답을 쓴다. 하위 작업의 카드면 그 하위 작업만 그만둔다.
 - 단추 연결의 서비스가 허락을 거두면 연결은 다시 연결 필요가 되고 사용자에게 알림이 간다. 앱 설정이 거절되면 관리자에게 알린다.
-- 저장한 로그인을 지우면 그 사이트의 브라우저 쿠키도 지운다. 규칙은 [대화로 하는 서비스 연결의 저장한 로그인 지우기](../features/connectors/chat-service-connection/README.md#저장한-로그인-지우기) 가 갖는다.
+- 저장한 로그인을 지우면 그 사이트의 브라우저 쿠키도 지운다. 규칙은 [대화로 하는 서비스 연결의 저장한 로그인 지우기](../features/connectors/chat-service-connection/flow.md#저장한-로그인-지우기) 가 갖는다.
 
 ## 비밀값을 두는 곳
 
@@ -102,5 +102,5 @@ flowchart TD
 
 2026-12-08 대조에서 기능 문서 두 곳이 코드보다 늦었다. 이 문서는 코드를 따랐다.
 
-- [플러그인 연결의 연결의 등록, 확인, 해제](../features/connectors/connector/README.md#연결의-등록-확인-해제) 에 있는 "바뀔 예정" 단락은 대화의 플러그인 연결 카드를 아직 구현하지 않았다고 적었다. 코드(`ConnectorHandoffController` 의 연결 넘기기 경로, `HandoffConnections`)와 [대화 안 로그인 흐름의 플러그인 연결 카드](../features/browser/in-chat-login/flow.md#플러그인-연결-카드) 는 구현됐다고 한다.
+- [플러그인 연결의 연결의 등록, 확인, 해제](../features/connectors/connector/flow.md#연결의-등록-확인-해제) 에 있는 "바뀔 예정" 단락은 대화의 플러그인 연결 카드를 아직 구현하지 않았다고 적었다. 코드(`ConnectorHandoffController` 의 연결 넘기기 경로, `HandoffConnections`)와 [대화 안 로그인 흐름의 플러그인 연결 카드](../features/browser/in-chat-login/flow.md#플러그인-연결-카드) 는 구현됐다고 한다.
 - [대화 안 로그인 README](../features/browser/in-chat-login/README.md) 에 있는 "바뀔 예정" 단락은 저장한 값을 풀 때의 작업 기록과 연결만 부탁한 뒤의 "연결됐어요" 알림 줄을 앞으로 할 일로 적었다. 코드(`SavedLoginWorkLogs`, `ServiceConnects`)에는 둘 다 있다. 로그인을 막는 사이트 목록(`BlockedSites.loginBlocked`)은 아직 있다.

@@ -6,7 +6,7 @@
 
 covers: `connectors/career/plugin/src/wanted/`, `connectors/career/plugin/src/browser/`
 
-플러그인의 선언과 오류 코드는 [플러그인 연결](../../connectors/connector/README.md) 의 「커리어 플러그인 이전 설계」 와 「커리어 플러그인 오류 코드」, 브라우저와 중계는 [사용자 브라우저](../user-browser/README.md) 가 갖는다.
+플러그인의 선언과 오류 코드는 [플러그인 연결](../../connectors/connector/flow.md) 의 "커리어 플러그인 이전 설계" 와 "커리어 플러그인 오류 코드", 브라우저와 중계는 [사용자 브라우저](../user-browser/README.md) 가 갖는다.
 원티드와 LinkedIn 의 실제 흐름은 [흐름 문서](flow.md) 가 그림과 함께 갖는다.
 
 처음 볼 곳은 이렇다.

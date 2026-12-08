@@ -52,7 +52,7 @@
 | `web/` | 서비스를 모르는 표시 블록 카드, 상한 표시와 상한 절 삭제 | PR2, PR3a, PR3b, PR4 |
 | fos-ctx plugin | 서명 도구 목록에서 상한 도구 두 개를 뺀다 | PR3a |
 
-판정의 원본은 그대로다. 어느 summary 검증을 쓸지는 manifest `execution_guard.kinds` 가 정하고, prepare 가 낸 summary 가 정하지 못한다([토스증권 플러그인](../tossinvest-connector/README.md) 의 「조건주문 snapshot 소비 계약」).
+판정의 원본은 그대로다. 어느 summary 검증을 쓸지는 manifest `execution_guard.kinds` 가 정하고, prepare 가 낸 summary 가 정하지 못한다([토스증권 플러그인](../tossinvest-connector/flow.md) 의 "조건주문 snapshot 소비 계약").
 
 ## 인터페이스와 데이터
 

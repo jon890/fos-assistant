@@ -357,7 +357,7 @@ PR1~PR4a 와 PR5 의 역할은 스펙의 범위 표를 따른다. PR4b 는 아�
 
 | PR | 고칠 문서 |
 | --- | --- |
-| PR1 | `data-schema.md` 의 `connector_action.handoff_note`, [네이버 쇼핑 기능 파일](../naver-shopping/README.md) 의 "주문서 준비와 채우기", [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구"(구매 탭 허락), [함께 보기 설계](../../browser/browser-cowork/design.md) 의 "PR4 이어 가기" 에 비서 기다림 한 줄, 플러그인 선언 문서(`hermes/plugins/dashboard-profile-api/README.md`) 의 `execution_guard.navigation` |
+| PR1 | `data-schema.md` 의 `connector_action.handoff_note`, [네이버 쇼핑 기능 파일](../naver-shopping/flow.md) 의 "주문서 준비와 채우기", [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구"(구매 탭 허락), [함께 보기 설계](../../browser/browser-cowork/design.md) 의 "PR4 이어 가기" 에 비서 기다림 한 줄, 플러그인 선언 문서(`hermes/plugins/dashboard-profile-api/README.md`) 의 `execution_guard.navigation` |
 | PR2 | 네이버 쇼핑 기능 파일의 "쇼핑 담당의 탐색", "상품 정보", [네이버 쇼핑 스펙](../naver-shopping/spec.md) DECISION34 행에 이 스펙 DECISION13 이 바꿨다는 개정 줄 |
 | PR3 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `product_offer`, 플러그인 선언 문서의 `offer_tool`, [대화와 대기열](../../chat/chat/README.md) 의 카드 목록 |
 | PR4a | [플러그인 도구 정책](../connector-policy/README.md) 의 `PURCHASE` 줄, 새 도구 정책 값 `control_plane_only`(모델 호출을 거절하고 Control Plane 만 부름)의 정의, 대시보드 plugin 선언 문서의 같은 값, [에이전트 스킬](../../agent/agent-skill/README.md) 의 `agent_delegate` |

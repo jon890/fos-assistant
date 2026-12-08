@@ -88,7 +88,7 @@ flowchart TD
 
 「내 브라우저」 를 쓰는 플러그인의 승인 줄을 승인하면, 승인 트랜잭션보다 먼저 `ConnectorApprovalBrowser` 가 그 사용자의 브라우저를 켠다.
 켜지 못하면 줄을 `PENDING` 그대로 두고 409 `CONNECTOR_BROWSER_UNAVAILABLE` 로 거절한다. 승인 카드는 「브라우저를 켤 수 없어요. 잠시 뒤 다시 승인해 주세요.」 를 보이고 다시 승인할 수 있다.
-갈리는 지점은 [플러그인 정책](../../connectors/connector-policy/README.md) 의 「승인이 필요한 호출」 이 갖는다.
+갈리는 지점은 [플러그인 정책](../../connectors/connector-policy/flow.md) 의 "승인이 필요한 호출" 이 갖는다.
 
 | 경우 | 처리 |
 | --- | --- |

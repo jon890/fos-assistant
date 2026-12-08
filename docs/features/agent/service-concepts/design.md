@@ -251,7 +251,7 @@ PR2 의 Control Plane 승인 줄과 같다(위 「지우기 승인 카드」). �
 | `tool_name`, `hermes_tool` | `connector_attach`, `fos_connector_attach`. 카드 제목은 「이 에이전트에 붙이기」 다 |
 | 인자 | `{"connector","agent","tools","caution","connector_id","agent_code"}`. 카드는 이름표(`서비스`, `에이전트`, `쓸 수 있게 되는 도구`, `주의`, `서비스 번호`, `에이전트 번호`)로 그린다 |
 | `tools` | 연결 카드와 같은 한 줄이다(「도구 3개 · 조회 1 · 쓰기 2」). 위험도의 차례와 이름은 화면의 `toolRiskCounts` 와 같다 |
-| `caution` | 화면의 붙이기 확인 창과 같은 안내다. 그 에이전트에 셸, 파일, 코드 실행 도구가 켜졌거나 도구를 읽지 못했으면 그 경고를 덧붙인다([`connector.md`](../../connectors/connector/README.md) 의 「에이전트 사용 시작 안내」) |
+| `caution` | 화면의 붙이기 확인 창과 같은 안내다. 그 에이전트에 셸, 파일, 코드 실행 도구가 켜졌거나 도구를 읽지 못했으면 그 경고를 덧붙인다([`connector.md`](../../connectors/connector/flow.md) 의 "에이전트 사용 시작 안내") |
 | 같은 요청 | 사용자, origin 실행, 플러그인 번호와 에이전트 번호의 해시 |
 
 ### 승인 뒤 붙이기
