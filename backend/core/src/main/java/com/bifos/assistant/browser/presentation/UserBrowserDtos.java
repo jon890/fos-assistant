@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.presentation;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput.Kind;
 import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerView;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -25,6 +26,7 @@ public final class UserBrowserDtos {
      *
      * @param idleTimeoutSeconds 자동 중지까지의 유휴 시간(초). 화면이 안내 문구에 쓴다
      * @param agentControl 에이전트 조작 스위치. 기능이 켜져 있을 때 싣는다
+     * @param owner 지금 브라우저를 누가 조작하는지(browser-lock 설계 「PR2 화면과 API」). 기능이 켜져 있을 때 싣는다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record BrowserView(
@@ -35,19 +37,20 @@ public final class UserBrowserDtos {
         @JsonInclude(JsonInclude.Include.ALWAYS) Instant startedAt,
         @JsonInclude(JsonInclude.Include.ALWAYS) Instant lastActiveAt,
         Long idleTimeoutSeconds,
-        AgentControlView agentControl) {
+        AgentControlView agentControl,
+        BrowserOwnerView owner) {
 
         static BrowserView disabled() {
-            return new BrowserView(false, null, null, null, null, null, null, null);
+            return new BrowserView(false, null, null, null, null, null, null, null, null);
         }
 
 
         static BrowserView missing(Duration idleTimeout, AgentControlView agentControl) {
-            return new BrowserView(true, false, null, null, null, null, idleTimeout.toSeconds(), agentControl);
+            return new BrowserView(true, false, null, null, null, null, idleTimeout.toSeconds(), agentControl, BrowserOwnerView.NOBODY);
         }
 
 
-        static BrowserView of(UserBrowserSnapshot browser, Duration idleTimeout, AgentControlView agentControl) {
+        static BrowserView of(UserBrowserSnapshot browser, Duration idleTimeout, AgentControlView agentControl, BrowserOwnerView owner) {
             return new BrowserView(
                 true,
                 true,
@@ -56,7 +59,8 @@ public final class UserBrowserDtos {
                 browser.startedAt(),
                 browser.lastActiveAt(),
                 idleTimeout.toSeconds(),
-                agentControl);
+                agentControl,
+                owner);
         }
     }
 

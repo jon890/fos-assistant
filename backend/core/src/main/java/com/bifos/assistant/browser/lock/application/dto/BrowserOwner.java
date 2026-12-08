@@ -14,8 +14,14 @@ public enum BrowserOwner {
     NONE;
 
 
-    /** 사람의 원격 입력을 막는 주인인가. 아무도 쓰지 않을 때의 보기 전용은 PR2 가 띠와 함께 켠다(스펙 DECISION20). */
+    /** 사람의 원격 입력을 막는 주인인가. 사람만 입력한다. 아무도 쓰지 않을 때도 보기 전용이다(스펙 DECISION27). */
     public boolean blocksHuman() {
+        return this != HUMAN;
+    }
+
+
+    /** 옛 화면의 「에이전트가 쥔 탭」 표시({@code tabs} 의 {@code agent})를 켜는 주인인가. 옛 웹은 이 표시로 막힌 띠를 그린다. */
+    public boolean agentUses() {
         return this == AGENT || this == APPROVED;
     }
 }

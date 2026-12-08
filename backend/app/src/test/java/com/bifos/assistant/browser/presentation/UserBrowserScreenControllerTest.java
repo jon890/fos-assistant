@@ -122,7 +122,7 @@ class UserBrowserScreenControllerTest {
         cdp.event("T1", "Page.javascriptDialogClosed", "{}");
         screens.close();
         assertThat(opened.getResponse().getContentAsString())
-            .contains("event:tabs", "event:hold", "event:frame", "event:dialog", "event:closed");
+            .contains("event:tabs", "event:hold", "event:owner", "event:frame", "event:dialog", "event:closed");
         matchesContract("browser").match(opened);
         assertThat(cdp.sent("Page.navigate").get(0).params()).containsEntry("url", "https://example.com/login");
         assertThat(cdp.sent("Input.insertText").get(0).params()).containsEntry("text", "안녕");
@@ -321,7 +321,7 @@ class UserBrowserScreenControllerTest {
 
     private MockMvc mvc(boolean enabled) {
         screens = new BrowserScreens(
-            cdp, cdp, new BrowserUsage(), new BrowserAgentTabs(cdp, Clock.systemUTC()), TestBrowserOwners.nobody(), LiveProperties.fixed(BrowserProperties.class, properties(enabled)));
+            cdp, cdp, new BrowserUsage(), new BrowserAgentTabs(cdp, Clock.systemUTC()), TestBrowserOwners.human(), LiveProperties.fixed(BrowserProperties.class, properties(enabled)));
         UserBrowserService service = UserBrowserServiceTestFactory.create(
             repository,
             runtime(),
@@ -330,7 +330,7 @@ class UserBrowserScreenControllerTest {
             LiveProperties.fixed(BrowserProperties.class, properties(enabled)),
             Clock.systemUTC(),
             screens);
-        return MockMvcBuilders.standaloneSetup(new UserBrowserController(service, new CurrentUserProvider(), holds, mock(BrowserAgentControl.class), new SseShutdown()))
+        return MockMvcBuilders.standaloneSetup(new UserBrowserController(service, new CurrentUserProvider(), holds, mock(BrowserAgentControl.class), new SseShutdown(), TestBrowserOwners.nobody()))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     }

@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.presentation.UserBrowserDtos.AgentControlRequest;
 import com.bifos.assistant.browser.presentation.UserBrowserDtos.AgentControlView;
 import com.bifos.assistant.browser.presentation.UserBrowserDtos.BrowserView;
@@ -44,6 +45,7 @@ public class UserBrowserController {
     private final BrowserHandovers handovers;
     private final BrowserAgentControl agentControl;
     private final SseShutdown sseShutdown;
+    private final BrowserOwnership owners;
 
 
     /** 기능이 꺼져 있어도 200 이다. 화면이 「준비 중」 을 그릴 수 있게 한다. */
@@ -146,7 +148,8 @@ public class UserBrowserController {
 
 
     private BrowserView view(UserBrowserSnapshot browser) {
-        return BrowserView.of(browser, browsers.idleTimeout(), controlView(currentUser.require()));
+        CurrentUser user = currentUser.require();
+        return BrowserView.of(browser, browsers.idleTimeout(), controlView(user), owners.view(user.id()));
     }
 
 

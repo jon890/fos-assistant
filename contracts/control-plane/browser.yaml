@@ -222,6 +222,8 @@ paths:
                     $ref: '#/components/schemas/BrowserScreenDialog'
                   hold:
                     $ref: '#/components/schemas/BrowserScreenHold'
+                  owner:
+                    $ref: '#/components/schemas/BrowserOwnerView'
                   closed:
                     $ref: '#/components/schemas/BrowserScreenClosed'
         4XX:
@@ -387,6 +389,60 @@ components:
           format: int64
         agentControl:
           $ref: '#/components/schemas/AgentControlView'
+        owner:
+          $ref: '#/components/schemas/BrowserOwnerView'
+    BrowserOwnerView:
+      type: object
+      description: 브라우저를 지금 누가 조작하는지다. 화면 위 띠가 그린다(docs/features/browser/browser-lock/design.md 의 "PR2 화면과 API")
+      required:
+      - owner
+      - human
+      - work
+      - more
+      properties:
+        owner:
+          type: string
+          enum:
+          - AGENT
+          - APPROVED
+          - HUMAN
+          - NONE
+          description: AGENT 는 비서 일이나 가져올 수 있는 승인한 실행, APPROVED 는 가져오기를 막는 승인한 실행, HUMAN 은 사람, NONE 은 아무도 쓰지 않음이다. 사람만 원격 화면으로 입력한다
+        human:
+          type: string
+          nullable: true
+          enum:
+          - TAKEN
+          - HANDED
+          description: 사람 차지의 종류다. TAKEN 은 "직접 할게요" 로 가져온 차례, HANDED 는 비서가 넘기기 카드로 부탁해 맡긴 차례다. 사람 차지가 아니면 null 이다
+        work:
+          $ref: '#/components/schemas/BrowserOwnerWork'
+        more:
+          type: integer
+          format: int32
+          description: HANDED 일 때 띠에 보이는 카드 말고 사람 차지를 만드는 부탁 카드의 수다. 그 밖에는 0 이다
+    BrowserOwnerWork:
+      type: object
+      nullable: true
+      description: 띠에 보이는 일이다. AGENT, APPROVED, HANDED 에서만 있고 이름을 찾지 못하면 null 이다
+      required:
+      - label
+      - conversationId
+      - handoffId
+      properties:
+        label:
+          type: string
+          description: 하위 작업 이름, 대화 제목, 승인 카드 제목, 부탁 카드의 사이트와 단계(예 쿠팡 로그인)다
+        conversationId:
+          type: string
+          format: uuid
+          nullable: true
+          description: 이름을 누르면 갈 대화다. 화면에서 열 수 없는 대화나 먼저 살펴보기면 null 이다
+        handoffId:
+          type: string
+          format: uuid
+          nullable: true
+          description: HANDED 일 때 띠의 "다 했어요" 가 마칠 카드다. 그 밖에는 null 이다
     UserBrowserStatus:
       type: string
       enum:
@@ -494,6 +550,7 @@ components:
           type: string
     BrowserScreenHold:
       type: object
+      description: 옛 웹을 위한 주인 사건이다. 새 웹은 owner 사건을 쓴다. 한 배포 동안 남기고 다음 브라우저 PR 이 지운다
       required:
       - human
       - approved
