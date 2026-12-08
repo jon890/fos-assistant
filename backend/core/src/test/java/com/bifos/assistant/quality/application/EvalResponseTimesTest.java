@@ -88,6 +88,16 @@ class EvalResponseTimesTest {
     }
 
 
+    @Test
+    @DisplayName("보관 기간이 지나 대화 링크를 비워도 문항의 응답 시간은 남아 비교에 든다")
+    void timingSurvivesDroppedLinks() {
+        ItemResult kept = timed("b", 1000L, 3000L, 9000L).withoutLinks();
+
+        assertThat(kept.timing()).isEqualTo(new ItemTiming(1000L, 3000L, 9000L));
+        assertThat(kept.conversationPublicId()).isNull();
+    }
+
+
     private static QualityRun run(EvalResult.PinnedModel model, ItemResult... items) {
         EvalResult started = EvalResult.started("MEDIUM", List.of("b"));
         EvalResult result = new EvalResult(started.tier(), started.bundles(), List.of(items), false, null, model);
