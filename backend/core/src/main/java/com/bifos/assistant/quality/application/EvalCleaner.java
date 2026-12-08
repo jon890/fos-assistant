@@ -1,5 +1,7 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -60,6 +62,8 @@ class EvalCleaner {
     private final EvaluationUserService evaluationUsers;
     private final LiveProperties<QualityProperties> properties;
     private final Clock clock;
+    private final BriefingSchedules briefings;
+    private final NotificationService notifications;
 
 
     /**
@@ -199,6 +203,9 @@ class EvalCleaner {
                 if (evaluation.isPresent()) {
                     CurrentUser user = EvaluationUserService.asCurrentUser(evaluation.get());
                     for (Long conversationId : run.scenarioResult().conversationIds()) {
+                        // 작업 단계의 미룬 셸 사용 알림이 다음 날 나가지 않게, 이 실행이 그 대화에 미리 적은 작업의 발화 알림만 지운다
+                        notifications.deleteOfExecutions(user.id(),
+                            briefings.turnRoots(user.id(), conversationId, run.startedAt(), run.finishedAt()));
                         all &= cleanQuestion(user, conversationId, run.startedAt(), run.finishedAt());
                     }
                 }

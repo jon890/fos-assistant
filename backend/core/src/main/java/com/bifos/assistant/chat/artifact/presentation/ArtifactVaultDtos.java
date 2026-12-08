@@ -65,15 +65,16 @@ public final class ArtifactVaultDtos {
      * @param kind {@code IMAGE}, {@code DOCUMENT}, {@code TABLE} 가운데 하나
      * @param conversationId 파일이 나온 대화의 공개 식별자. 대화를 지웠거나 보관 직후의 응답이면 null
      * @param conversationTitle 그 대화의 제목. 대화를 지웠거나 보관 직후의 응답이면 null
+     * @param fromWorkspace 사용자가 작업 폴더에서 가져왔다. 참이면 나온 대화가 없고 화면은 대화 자리에 「작업 폴더에서 가져옴」 을 그린다
      */
     public record VaultItemView(
         Long id, String path, long byteSize, int fileCount, Instant vaultedAt, String title, String description,
-        String kind, UUID conversationId, String conversationTitle) {
+        String kind, UUID conversationId, String conversationTitle, boolean fromWorkspace) {
 
         static VaultItemView of(ArtifactVaultItem item) {
             return new VaultItemView(
                 item.id(), item.path(), item.byteSize(), item.fileCount(), item.vaultedAt(), item.title(),
-                item.description(), item.kind(), null, null);
+                item.description(), item.kind(), null, null, false);
         }
 
 
@@ -81,7 +82,7 @@ public final class ArtifactVaultDtos {
             ArtifactVaultItem item = entry.item();
             return new VaultItemView(
                 item.id(), item.path(), item.byteSize(), item.fileCount(), item.vaultedAt(), item.title(),
-                item.description(), item.kind(), entry.conversationId(), entry.conversationTitle());
+                item.description(), item.kind(), entry.conversationId(), entry.conversationTitle(), entry.fromWorkspace());
         }
     }
 

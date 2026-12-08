@@ -48,7 +48,10 @@ export async function POST(request: Request) {
   );
 
   if (!result.ok) {
-    return errorResponse(result.code, result.message, result.status);
+    // 하루 정리로 지운 첨부의 번호는 화면이 그 파일만 빼고 다시 보내는 데 쓴다(attachment 설계 「거절 응답」)
+    return errorResponse(result.code, result.message, result.status, {
+      goneAttachmentIds: result.goneAttachmentIds,
+    });
   }
   return NextResponse.json(result.data);
 }

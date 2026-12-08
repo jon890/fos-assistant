@@ -79,7 +79,7 @@ covers: `docs/features/agent/plan-preview/spec.md`
 | `questions` | 조건 질문 0~3개. 질문마다 `key`(같은 뜻이면 고쳐도 같은 값), `label`("예산(1박)"), `chips`(1~6개, 각 40자까지) |
 | `known` | 비서가 대화에서 읽은 조건 글 목록(스펙 DECISION23). 비면 빈 배열 |
 | `steps` | 줄 번호마다 `summary`(무엇을 하는지 한 줄, 80자까지) |
-| `loginCheck` | 시작하기 전에 비서가 로그인 상태를 볼지 |
+| `loginCheck` | 시작하기 전에 비서가 이미 정해진 사이트의 로그인 상태를 볼지 |
 | `conditions` | 시작할 때 확정한 조건 줄의 글. 시작 전에는 없다 |
 | `withUserMessage` | 시작할 때 처음 계획을 만든 사용자 메시지 전체를 TXT 첨부로 넘길지 |
 | `loginExecutionId` | 로그인 확인 turn 의 실행 번호. 그 turn 이 만든 카드를 마친 뒤 같은 계획만 이어 간다 |
@@ -199,8 +199,9 @@ flowchart TD
     A[비서 turn: agent_delegate_steps preview, login_check] --> B[계획 카드 시작 전]
     B -->|이대로 시작| C[시작 API: start_requested_at 적음]
     C -->|loginCheck 거짓| D[줄을 WAITING 으로, 큰 작업 카드]
-    C -->|loginCheck 참| E[이어 가는 turn: 로그인 상태 보기]
-    E -->|로그인 되어 있음| F[agent_plan_start]
+    C -->|loginCheck 참| E[이어 가는 turn: 확인할 사이트 판단]
+    E -->|사이트가 아직 정해지지 않음| F[agent_plan_start]
+    E -->|로그인 되어 있음| F
     E -->|로그인 화면| G[로그인 카드가 계획 카드 아래에 뜸]
     G -->|로그인 마침| H[지금 이어 가기 turn]
     H --> F
@@ -214,7 +215,8 @@ flowchart TD
     class C,F server
 ```
 
-- 시작 API 가 이긴 뒤 `connector` 가 지금 `ChatService.runContinuation` 길로 사용자 메시지 없는 turn(시작 turn)을 돌린다. 입력은 "사용자가 계획 카드(work_id=<번호>)의 이대로 시작을 눌렀다. 맡기기 전에 로그인 상태를 본다. 로그인이 되어 있으면 agent_plan_start 를 부른다. 로그인 화면이면 로그인을 부탁하는 짧은 답으로 마친다" 다. 답은 계획이 붙은 답(`origin_execution_id`)의 이어짐이라 로그인 카드가 계획 카드 바로 아래에 보인다
+- 시작 API 가 이긴 뒤 `connector` 가 지금 `ChatService.runContinuation` 길로 사용자 메시지 없는 turn(시작 turn)을 돌린다. 시작 안내는 계획 번호를 넘기고, 사이트가 정해져 있으면 작업 지식에 따라 로그인 상태를 보게 한다. 로그인이 되어 있으면 `agent_plan_start` 를 부르고 로그인 화면이면 로그인을 부탁하는 짧은 답으로 마친다. 답은 계획이 붙은 답(`origin_execution_id`)의 이어짐이라 로그인 카드가 계획 카드 바로 아래에 보인다
+- 이미 저장된 계획에서 `loginCheck` 가 참이어도 사이트가 아직 정해지지 않았으면, 비서는 판매처를 되묻거나 로그인 상태를 확인하는 대신 `agent_plan_start` 로 그 계획을 시작한다. 하위 작업 도중 로그인이 필요해지면 큰 작업 카드 안의 해당 단계에서 받는다
 - 대화 잠금을 못 잡으면 미루지 않고 거절한다. 사람이 방금 누른 단추라 바로 알려 다시 누르게 하는 편이 미뤘다가 서버가 다시 떠 잃는 것보다 낫다(DECISION5)
 - 로그인을 마치면 지금 `HandoffLoginContinuation` 이 같은 대화에 이어 가는 turn 을 연다. 비서는 session 에 남은 시작 turn 을 보고 `agent_plan_start` 를 부른다
 - **"시작 전" 으로 되돌리기.** 시작 turn 을 돌린 `connector` 의 새 클래스가 turn 이 끝난 자리(`finally`)에서 판정한다. 그 turn 의 실행(`started` 사건의 실행 번호)이 만든 열린 넘기기가 없고 계획이 아직 "시작 중" 이면 `WorkPlans` 의 되돌리기를 부른다. 되돌리기는 `start_requested_at = ?`(누른 시각)와 `status = 'PLANNED'` 를 조건으로 `start_requested_at` 과 `conditions` 를 비운다. 비서가 로그인 카드도 시작도 없이 끝났거나 turn 이 실패한 경우다. 로그인을 마친 뒤의 이어 가기 turn(`HandoffLoginContinuation.run`)도 끝난 자리에서 같은 판정을 한다. 이때는 그 넘기기를 만든 실행의 대화에 "시작 중" 계획이 있을 때만 본다. 사용자가 그 사이 보낸 다른 질문의 turn 은 판정하지 않는다. 그래서 로그인 카드가 열린 동안 계획이 되돌아가 `agent_plan_start` 가 거절되는 일이 없다
@@ -296,7 +298,7 @@ flowchart TD
 - 평가 차례에 새 칸 `plan` 을 더한다. 값은 `start`(질문마다 첫 칩으로 "이대로 시작" 을 누른다)와 `leave`(누르지 않는다)다. 적지 않으면 `start` 다. 지금 묶음은 파일을 고치지 않아도 계획을 시작해 지금처럼 일을 끝까지 본다
 - `EvalCards` 가 승인 카드처럼 계획 카드를 화면과 같은 길(시작 API 의 서비스)로 누른다. 로그인을 먼저 볼 계획은 평가 전용 사용자에게 로그인 카드가 뜨는 지금 길과 같다
 - `delegationSettled` 는 시작하지 않은 계획(`PLANNED` 이고 `start_requested_at` 이 빔)을 끝난 일로 본다. "시작 중" 은 끝나지 않은 일이다
-- 새 묶음 `plan-preview` 의 문항은 `leave` 로 계획 카드가 떴는지, 조건 단계가 있는지를 카드로 판정한다. 판정 칸은 문항 기대의 `planCard`(`questions`, `noQuestions`, `planned`, `none`)이고 PR2 가 더했다
+- `plan-preview` 묶음에서 `leave` 를 쓰는 문항은 계획 카드가 떴는지와 조건 단계가 있는지를 `planCard`(`questions`, `noQuestions`, `planned`, `none`)로 판정한다. 판매처를 아직 모르는 문항은 계획을 시작해 공개 검색과 결과 답까지 이어지는지 본다
 
 실행기 변경은 PR1, 판정 칸 `planCard` 와 묶음 파일 `plan-preview.json` 은 계획 보이기를 켜는 PR2 다.
 
@@ -309,13 +311,14 @@ flowchart TD
 - 지시문 구역은 설정이 켜져 있고 사람과 대화하는 turn 에만 넣는다. 사람이 없는 실행(예약 작업, 먼저 살펴보기, 그 결과를 전하는 turn)과 맡은 하위 작업에는 넣지 않는다. 공통 지침, 사용자 프로필 구역, 기억 글 뒤이고 맡길 곳 구역 앞이다. 모든 사용자에게 같은 고정 글이라 대화 안에서 바뀌지 않는다
 - 맡길 수 있는 에이전트 구역(`DelegationTargetsInstructions`)은 계획 구역보다 뒤에 온다. 지시문에 계획 구역이 들어간 turn 이면 그 구역의 바로 맡기는 기준과 맡기기 전 로그인 확인을 계획 카드를 보이지 않는 일로 좁힌 글(`PLAN_HEADER`)을 쓴다
 - 구역은 내 도구로 할 수 있는 일도 계획을 먼저 보이고, 계획을 보이기 전에는 화면 도구와 `agent_delegate` 를 쓰지 않으며, 빠진 조건은 글로 되묻지 않고 `questions` 로 묻는다고 적는다. 사이트 조작은 상태를 바꾸는 조작이고 읽기만 하는 조회 하나는 바로 한다. 작업 지식은 계획 전에 읽어도 되고, 공통 지침의 "이 답에서 먼저 한다" 와 "후보를 먼저 보인다" 보다 이 구역이 앞선다
+- 그 일에 필요한 플러그인이 비서의 도구에도 맡길 에이전트의 서비스에도 없으면 계획 카드 없이 외부 서비스 연결을 안내하고 마친다고 적는다(스펙 DECISION32). 브라우저로 할 수 있는 사이트 일은 여기에 들지 않는다. 평가 01a25548(2026-12-08)에서 연결이 없는 구매 요청에 계획 카드부터 떠 "이대로 시작" 뒤에야 막혔다
 - 설정이 켜져 있으면 `agent_delegate_steps` 설명의 영어 첫 문장도 계획 카드를 말하는 문장(`McpPlanTools.STEPS_LEAD`)으로 바꾼다
 
 아래는 도구 설명과 지시문 구역이 함께 갖는 규칙이다.
 
 - 사람과 대화하는 중에 하위 작업이 둘 이상이거나, 사이트를 조작하거나, 돈이 드는 일은 `preview: true` 로 계획을 먼저 보인다. 조회 하나로 끝나는 일은 바로 맡긴다
 - 결과를 바꾸는 조건이 대화에 없으면 `questions` 로 3개까지 묻고, 상관없을 수 있는 질문에는 "상관없음" 칩을 둔다. 대화에서 읽은 조건은 `known` 에 쓴다
-- 로그인이 필요할 수 있는 사이트를 쓰는 계획은 `login_check: true` 로 두고, 계획을 보이는 turn 에서는 로그인 상태를 보지 않는다. 지금 도구 설명의 "맡기기 전에 로그인 상태를 본다"(`LOGIN_FIRST`)는 `preview` 없이 바로 맡길 때만이다
+- 로그인이 필요할 수 있고 시작 전에 확인할 사이트가 정해진 계획은 `login_check: true` 로 둔다. 사이트를 찾거나 고르는 일부터 해야 하면 `false` 로 둔다. 계획을 보이는 turn 에서는 로그인 상태를 보지 않는다. 도구 설명의 "맡기기 전에 로그인 상태를 본다"(`LOGIN_FIRST`)는 `preview` 없이 바로 맡길 때만이다
 - 사용자가 말로 시작하라고 하면 시작하지 않고 카드의 "이대로 시작" 을 눌러 달라고 답한다
 - 계획을 고쳐 달라고 하면 같은 `work_id` 로 다시 부른다. 그만두라고 하면 `agent_stop` 의 `work_id` 로 접는다
 

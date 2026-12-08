@@ -72,6 +72,10 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskWrites<Ta
     Optional<Task> findFirstByOwnerUserIdAndKind(Long ownerUserId, TaskKind kind);
 
 
+    /** 그 사용자의 그 종류 작업 가운데 결과를 쌓을 대화가 그 대화인 줄이다. 보관한 줄도 든다. */
+    List<Task> findByOwnerUserIdAndKindAndConversationId(Long ownerUserId, TaskKind kind, Long conversationId);
+
+
     /** 사용자의 아침 브리핑 줄을 잠그고 다시 읽는다. 시각 바꾸기와 발화가 작업 줄 잠금으로 순서를 정한다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Task t where t.ownerUserId = :ownerUserId and t.kind = :kind")

@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.artifact.infra;
 
+import com.bifos.assistant.chat.artifact.domain.type.VaultOrigin;
 import java.time.Instant;
 
 /** 보관 목록의 한 줄이다. 묶음이면 뿌리 행이고 묶음 안 파일의 수와 바이트를 더해 준다. 암호화한 본문은 읽지 않는다. */
@@ -33,4 +34,8 @@ public interface ArtifactVaultRow {
 
 
     Long getVaultMetaKeyId();
+
+
+    /** 들어온 길. 자동 보관과 「보관」 단추는 null 이다. */
+    VaultOrigin getVaultOrigin();
 }

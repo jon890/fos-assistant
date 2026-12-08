@@ -26,6 +26,7 @@ import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.shared.util.SandboxedContentPolicy;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
+import com.bifos.assistant.workspace.application.WorkspaceImportService;
 import com.bifos.assistant.workspace.application.WorkspaceService;
 import com.bifos.assistant.workspace.domain.WorkspaceCursor;
 import com.bifos.assistant.workspace.domain.WorkspaceEntry;
@@ -67,6 +68,9 @@ class WorkspaceControllerTest {
 
     @TempDir
     Path root;
+
+    @Autowired
+    WorkspaceImportService importer;
 
     @Autowired
     AgentService agentService;
@@ -320,7 +324,7 @@ class WorkspaceControllerTest {
             (owner, path, maxEntries) -> {
                 throw new AssertionError("이 시험은 지우지 않는다");
             });
-        return MockMvcBuilders.standaloneSetup(new WorkspaceController(service, new CurrentUserProvider()))
+        return MockMvcBuilders.standaloneSetup(new WorkspaceController(service, importer, new CurrentUserProvider()))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("agent"))
             .build();

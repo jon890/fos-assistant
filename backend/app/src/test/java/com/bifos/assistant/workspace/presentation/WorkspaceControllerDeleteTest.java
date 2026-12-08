@@ -17,6 +17,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
+import com.bifos.assistant.workspace.application.WorkspaceImportService;
 import com.bifos.assistant.workspace.application.WorkspaceService;
 import com.bifos.assistant.workspace.domain.WorkspaceDeleter;
 import com.bifos.assistant.workspace.domain.WorkspaceDeletion;
@@ -51,6 +52,9 @@ class WorkspaceControllerDeleteTest {
 
     @TempDir
     Path root;
+
+    @Autowired
+    WorkspaceImportService importer;
 
     @Autowired
     AgentService agentService;
@@ -173,7 +177,7 @@ class WorkspaceControllerDeleteTest {
             agentService,
             limiter,
             deleter);
-        return MockMvcBuilders.standaloneSetup(new WorkspaceController(service, new CurrentUserProvider()))
+        return MockMvcBuilders.standaloneSetup(new WorkspaceController(service, importer, new CurrentUserProvider()))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("agent"))
             .build();
