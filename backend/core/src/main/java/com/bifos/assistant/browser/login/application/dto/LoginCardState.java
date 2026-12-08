@@ -13,11 +13,13 @@ import java.util.List;
  * {@code screen} 은 "화면에서 직접 할게요" 단추의 무게다. {@code primary} 면 큰 기본 단추, {@code secondary} 면 맨 아래 작은 글 단추이고, 정하지
  * 않으면 {@code UNKNOWN} 과 {@code NOT_LOGIN} 이 {@code primary} 다(설계 「PR8 단계와 카드」). {@code codeRequests} 는 인증번호를 보내 달라는
  * 화면의 단추이고 사람이 고르면 {@code action} 입구로 누른다. {@code question} 은 보안 질문 글, {@code captcha} 는 서버가 자른 그림 글자 보안문자다
- * (설계 「PR8 2단계 인증 요청」, 「PR8b 카드가 받는 단계 넓히기」). 화면 글과 그림은 이 응답에만 나간다.
+ * (설계 「PR8 2단계 인증 요청」, 「PR8b 카드가 받는 단계 넓히기」). {@code consent} 는 제공자의 정보 제공 동의 안내와 허용 단추 번호, {@code accounts}
+ * 는 계정 고르기 화면의 계정 항목이고 사람이 고르면 그 번호로 {@code action} 입구를 부른다(설계 「PR9 동의와 계정 고르기」). 화면 글과 그림은 이 응답에만 나간다.
  */
 public record LoginCardState(
     String site, String siteName, LoginStep step, List<String> fields, String notice, String tab, LoginApproval approval, List<Choice> providers,
-    Provider provider, Choice method, String screen, List<CodeRequest> codeRequests, String question, Captcha captcha) {
+    Provider provider, Choice method, String screen, List<CodeRequest> codeRequests, String question, Captcha captcha, Consent consent,
+    List<Account> accounts) {
 
 
     public static final String PRIMARY = "primary";
@@ -27,9 +29,18 @@ public record LoginCardState(
         fields = List.copyOf(fields);
         providers = List.copyOf(providers);
         codeRequests = List.copyOf(codeRequests);
+        accounts = accounts == null ? List.of() : List.copyOf(accounts);
         if (screen == null) {
             screen = step == LoginStep.UNKNOWN || step == LoginStep.NOT_LOGIN ? PRIMARY : SECONDARY;
         }
+    }
+
+
+    /** 동의 안내와 계정 항목이 없는 카드다. */
+    public LoginCardState(
+        String site, String siteName, LoginStep step, List<String> fields, String notice, String tab, LoginApproval approval, List<Choice> providers,
+        Provider provider, Choice method, String screen, List<CodeRequest> codeRequests, String question, Captcha captcha) {
+        this(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, null, List.of());
     }
 
 
@@ -63,26 +74,36 @@ public record LoginCardState(
 
     /** 간편 로그인 선택지를 더한 카드다. */
     public LoginCardState withProviders(List<Choice> found) {
-        return new LoginCardState(site, siteName, step, fields, notice, tab, approval, found, provider, method, screen, codeRequests, question, captcha);
+        return new LoginCardState(site, siteName, step, fields, notice, tab, approval, found, provider, method, screen, codeRequests, question, captcha,
+            consent, accounts);
     }
 
 
     /** 기억한 간편 로그인을 더한 카드다. 선택지는 비운다. */
     public LoginCardState withMethod(Choice remembered) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, List.of(), provider, remembered, screen, codeRequests, question,
-            captcha);
+            captcha, consent, accounts);
     }
 
 
     /** 화면 단추의 무게를 바꾼 카드다. */
     public LoginCardState withScreen(String weight) {
-        return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, weight, codeRequests, question, captcha);
+        return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, weight, codeRequests, question, captcha,
+            consent, accounts);
     }
 
 
     /** 인증번호 요청 단추, 보안 질문 글, 그림 글자를 더한 카드다. */
     public LoginCardState withSteps(List<CodeRequest> requests, String asked, Captcha picture) {
-        return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, requests, asked, picture);
+        return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, requests, asked, picture,
+            consent, accounts);
+    }
+
+
+    /** 동의 안내와 계정 항목을 더한 카드다. */
+    public LoginCardState withConsent(Consent shown, List<Account> items) {
+        return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
+            shown, items);
     }
 
 
@@ -99,6 +120,26 @@ public record LoginCardState(
 
     /** 그림 글자 보안문자다. {@code image} 는 PNG data URL, {@code refresh} 는 "다른 그림" 단추의 번호이고 없으면 null 이다. */
     public record Captcha(String image, String refresh) {
+    }
+
+
+    /**
+     * 정보 제공 동의 안내다. {@code items} 는 화면이 알려 줄 정보로 적은 항목 글, {@code allow} 는 허용 단추 번호다. 계정 고르기 화면은 항목을 누르는 것이
+     * 동의라 {@code allow} 가 null 이다.
+     */
+    public record Consent(List<String> items, String allow) {
+
+        public Consent {
+            items = List.copyOf(items);
+        }
+    }
+
+    /** 계정 고르기 화면의 계정 항목 하나다. {@code texts} 는 항목 안의 글 덩어리(이름, 이메일 등)다. */
+    public record Account(String id, List<String> texts) {
+
+        public Account {
+            texts = List.copyOf(texts);
+        }
     }
 
 

@@ -3867,6 +3867,8 @@ components:
           - UNKNOWN
           - JUDGING
           - NOT_LOGIN
+          - CONSENT
+          - ACCOUNT
         fields:
           type: array
           items:
@@ -3899,6 +3901,41 @@ components:
         screen:
           type: string
           description: '"화면에서 직접 할게요" 단추의 무게다. primary 나 secondary 다'
+        consent:
+          $ref: '#/components/schemas/LoginConsent'
+        accounts:
+          type: array
+          description: 계정 고르기(ACCOUNT) 화면의 계정 항목이다. 그 밖의 단계는 빈 배열이다
+          items:
+            $ref: '#/components/schemas/LoginAccount'
+    LoginConsent:
+      type: object
+      nullable: true
+      description: 제공자의 정보 제공 동의 안내다. 동의(CONSENT) 화면과 동의 안내가 함께 있는 계정 고르기(ACCOUNT) 화면에만 있고 그 밖은 null 이다
+      properties:
+        items:
+          type: array
+          description: 화면이 알려 줄 정보로 적은 항목 글이다
+          items:
+            type: string
+        allow:
+          type: string
+          nullable: true
+          description: 허용 단추의 번호다. 사람이 "동의하고 계속" 을 누르면 이 번호로 login/action 을 부른다. 계정 고르기 화면은 항목을 누르는 것이 동의라 null 이다
+    LoginAccount:
+      type: object
+      required:
+      - id
+      - texts
+      properties:
+        id:
+          type: string
+          description: 사람이 이 항목을 고르면 이 번호로 login/action 을 부른다
+        texts:
+          type: array
+          description: 항목 안의 글 덩어리다(이름, 이메일 등). 화면 차례이고 3개까지다
+          items:
+            type: string
     Provider:
       type: object
       nullable: true

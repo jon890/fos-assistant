@@ -44,4 +44,59 @@ class LoginMethodTest {
         assertThat(old.sameProvider("kakao.com", "카카오로 로그인")).isTrue();
         assertThat(old.sameProvider("kakao.com", "카카오 계정으로 계속")).isFalse();
     }
+
+
+    @Test
+    @DisplayName("기억한 계정은 JSON 으로 쓰고 다시 읽어도 같고, 없으면 JSON 에 account 칸이 없으며, 목록용 방식은 기억한 계정을 뺀다")
+    void roundTripsAccount() {
+        LoginMethod method = LoginMethod.provider("Google 로 계속", "Google", "google.com", List.of()).withAccount(List.of("a1", "b2"));
+
+        assertThat(LoginMethod.parse(method.toJson())).contains(method);
+        assertThat(method.withoutAccount().toJson()).doesNotContain("account");
+        assertThat(method.withoutAccount().account()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("목록에서 같은 제공자 단추를 고르면 기억한 계정이 남고, 다른 제공자를 고르면 버린다")
+    void chooseKeepsAccountOnlyForSameProvider() {
+        LoginMethod method = LoginMethod.provider("Google 로 계속", "Google", "google.com",
+            List.of(new LoginMethod.Option("네이버", "네이버로 로그인", "naver.com"))).withAccount(List.of("a1"));
+
+        assertThat(method.choose("Google 로 계속")).hasValueSatisfying(chosen -> assertThat(chosen.account()).containsExactly("a1"));
+        assertThat(method.choose("네이버로 로그인")).hasValueSatisfying(chosen -> assertThat(chosen.account()).isEmpty());
+    }
+
+
+    @Test
+    @DisplayName("새 방식에 기억한 계정이 없으면 같은 제공자의 지난 계정을 남기고, 제공자가 바뀌면 버리며, 새 계정이 있으면 새 것을 쓴다")
+    void keepsAccountOfSameProvider() {
+        LoginMethod before = LoginMethod.provider("Google 로 계속", "Google", "google.com", List.of()).withAccount(List.of("old"));
+        LoginMethod same = LoginMethod.provider("Google 계정으로 로그인", "Google", "google.com", List.of());
+        LoginMethod other = LoginMethod.provider("네이버로 로그인", "네이버", "naver.com", List.of());
+
+        assertThat(same.keepingAccountOf(java.util.Optional.of(before)).account()).containsExactly("old");
+        assertThat(other.keepingAccountOf(java.util.Optional.of(before)).account()).isEmpty();
+        assertThat(same.withAccount(List.of("new")).keepingAccountOf(java.util.Optional.of(before)).account()).containsExactly("new");
+        assertThat(same.keepingAccountOf(java.util.Optional.empty())).isEqualTo(same);
+    }
+
+
+    @Test
+    @DisplayName("칸의 글자 상한(1000자)을 넘는 JSON 이면 기억한 계정을 빼고 쓴다")
+    void dropsAccountWhenTooLong() {
+        String longText = "가".repeat(LoginMethod.MAX_TEXT);
+        String site = "p".repeat(34) + ".com";
+        List<LoginMethod.Option> options = java.util.stream.IntStream.range(0, LoginMethod.MAX_OPTIONS - 1)
+            .mapToObj(i -> new LoginMethod.Option(longText.substring(1) + i, longText.substring(1) + i, i + site)).toList();
+        LoginMethod method = LoginMethod.provider(longText, longText, site, options).withAccount(List.of("x".repeat(22), "y".repeat(22), "z".repeat(22)));
+
+        String json = method.toJson();
+
+        // 기억한 계정을 빼면 상한 안이고 넣으면 넘는 방식이다
+        assertThat(method.withoutAccount().toJson().length()).isLessThanOrEqualTo(1000);
+        assertThat(json.length()).isLessThanOrEqualTo(1000);
+        assertThat(LoginMethod.parse(json).orElseThrow().account()).isEmpty();
+        assertThat(method.withAccount(List.of("x")).toJson()).contains("account");
+    }
 }
