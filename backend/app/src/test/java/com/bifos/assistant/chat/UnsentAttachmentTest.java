@@ -206,6 +206,23 @@ class UnsentAttachmentTest {
 
 
     @Test
+    @DisplayName("정리 목록을 고른 뒤 그 첨부가 메시지에 묶였으면 잠근 뒤 다시 읽어 지우지 않는다")
+    void skipsUploadBoundAfterSelection() {
+        Long room = freshRoom(dad).id();
+        ChatAttachment selected = upload(room, "late.png");
+        clock.set(NEXT_CLEANUP);
+        attachments.attach(902L, room, List.of(selected.id()));
+
+        boolean deleted = cleaner.deleteIfStillDue(selected, NEXT_CLEANUP);
+
+        assertThat(deleted).isFalse();
+        assertThat(reload(selected).messageId()).isEqualTo(902L);
+        assertThat(reload(selected).isVisible()).isTrue();
+        assertThat(fileOf(selected)).exists();
+    }
+
+
+    @Test
     @DisplayName("하루 정리로 지운 내 첨부를 보내면 410 ATTACHMENT_GONE 과 그 번호만 알리고 메시지를 남기지 않는다")
     void sendingCleanedUploadIsGoneWithItsId() throws Exception {
         Long room = freshRoom(dad).id();

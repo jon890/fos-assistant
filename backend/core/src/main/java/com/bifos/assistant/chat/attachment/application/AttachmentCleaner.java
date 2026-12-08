@@ -57,15 +57,7 @@ public class AttachmentCleaner {
         int failed = 0;
         for (ChatAttachment attachment : expired) {
             try {
-                if (delete(
-                    attachment,
-                    now,
-                    () -> attachments
-                        .findById(attachment.id())
-                        .filter(it -> it.deletionRequestedAt() != null
-                            || !it.expiresAt().isAfter(now)
-                            || unsentPast(it, unsentBefore))
-                        .orElse(null))) {
+                if (deleteIfStillDue(attachment, now)) {
                     deleted++;
                 }
             } catch (RuntimeException ex) {
@@ -78,6 +70,22 @@ public class AttachmentCleaner {
         }
         log.info("expired attachments cleaned deleted={} failed={}", deleted, failed);
         return deleted;
+    }
+
+
+    /**
+     * 목록을 고른 뒤 잠근 행을 다시 읽어 아직 지울 대상일 때만 지운다. 그새 메시지에 묶인 보내지 않은 첨부는 남긴다.
+     *
+     * @return 지웠으면 true
+     */
+    public boolean deleteIfStillDue(ChatAttachment candidate, Instant now) {
+        Instant unsentBefore = now.minus(ChatAttachment.UNSENT_RETENTION);
+        return delete(candidate, now, () -> attachments
+            .findById(candidate.id())
+            .filter(it -> it.deletionRequestedAt() != null
+                || !it.expiresAt().isAfter(now)
+                || unsentPast(it, unsentBefore))
+            .orElse(null));
     }
 
 
