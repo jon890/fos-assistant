@@ -1,0 +1,22 @@
+{
+  "name": "attachment-unsent-web",
+  "description": "하루가 지나 지워진 첨부를 보내기에서 빼고 안내한 뒤 다시 보낸다(화면)",
+  "pr_scope": "BFF 가 goneAttachmentIds 를 넘기고, 보내기 hook 이 그 번호만 빼고 안내를 보인 뒤 한 번 다시 보낸다.",
+  "deferred": [],
+  "status": "pending",
+  "created_at": "2026-12-08",
+  "spec": "docs/features/chat/attachment/spec.md",
+  "design": "docs/features/chat/attachment/design.md",
+  "verification_plan": "phase-01.md",
+  "requirements": ["REQ7"],
+  "total_phases": 1,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": ["REQ7"]
+    }
+  ]
+}
