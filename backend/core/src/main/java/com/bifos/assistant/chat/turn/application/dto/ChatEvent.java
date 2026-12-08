@@ -76,22 +76,10 @@ public record ChatEvent(
         String phase, Long durationMs, Boolean failed, String subagentId, String goal, String model,
         Long inputTokens, Long outputTokens, Boolean alreadyStreamed, Integer streamedPrefixLength, String interimId,
         DelegationLine delegation, List<DelegationLine> deliveredResults, SteerView steer, NativeResultView nativeResult,
-        ConnectorToolName connector, RoomNoticeLink notice, List<SentParts.Part> parts, Long continuesMessageId) {
-        this(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
-            failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId,
-            delegation, deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, null, null);
-    }
-
-
-    public ChatEvent(String type, String text, String toolName, String detail, UUID conversationId,
-        Long messageId, Long executionId, String code, String message,
-        String phase, Long durationMs, Boolean failed, String subagentId, String goal, String model,
-        Long inputTokens, Long outputTokens, Boolean alreadyStreamed, Integer streamedPrefixLength, String interimId,
-        DelegationLine delegation, List<DelegationLine> deliveredResults, SteerView steer, NativeResultView nativeResult,
         ConnectorToolName connector, RoomNoticeLink notice, List<SentParts.Part> parts) {
         this(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
             failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId,
-            delegation, deliveredResults, steer, nativeResult, connector, notice, parts, null);
+            delegation, deliveredResults, steer, nativeResult, connector, notice, parts, null, null, null);
     }
 
 
@@ -165,7 +153,7 @@ public record ChatEvent(
     public static ChatEvent started(UUID conversationId, Long executionId, Long continuesMessageId) {
         return new ChatEvent("started", null, null, null, conversationId, null, executionId, null, null, null, null,
             null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-            continuesMessageId);
+            continuesMessageId, null, null);
     }
 
 
@@ -223,37 +211,9 @@ public record ChatEvent(
 
     /** 보는 사람에 따라 빼는 칸만 바꾼 새 사건이다. 나머지 칸은 그대로 옮긴다. */
     private ChatEvent redacted(String detail, String model, Long inputTokens, Long outputTokens) {
-        return new ChatEvent(
-            type,
-            text,
-            toolName,
-            detail,
-            conversationId,
-            messageId,
-            executionId,
-            code,
-            message,
-            phase,
-            durationMs,
-            failed,
-            subagentId,
-            goal,
-            model,
-            inputTokens,
-            outputTokens,
-            alreadyStreamed,
-            streamedPrefixLength,
-            interimId,
-            delegation,
-            deliveredResults,
-            steer,
-            nativeResult,
-            connector,
-            notice,
-            parts,
-            continuesMessageId,
-            detailKind,
-            tabId);
+        return new ChatEvent(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
+            failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation,
+            deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, detailKind, tabId);
     }
 
 
