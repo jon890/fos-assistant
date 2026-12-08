@@ -1,0 +1,40 @@
+{
+  "name": "stage2-memory-records",
+  "description": "계약에서 Java 응답 record 를 만드는 빌드를 만들고 기억 영역에 처음 적용한다",
+  "pr_scope": "생성 빌드, 기억 영역 응답 record 교체, 백엔드 이미지의 repo build context 를 한 PR 로 끝낸다.",
+  "deferred": [
+    {
+      "what": "나머지 영역의 2단계(응답 record 생성)",
+      "why": "설계가 영역마다 PR 하나로 나눈다",
+      "after": "이 PR 머지 뒤 영역별 PR"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-09",
+  "spec": "docs/features/platform/api-contracts/spec.md",
+  "design": "docs/features/platform/api-contracts/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ6"
+  ],
+  "total_phases": 2,
+  "current_phase": 2,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ6"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ6"
+      ]
+    }
+  ]
+}
