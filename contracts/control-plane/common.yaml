@@ -486,6 +486,7 @@ components:
           nullable: true
     ContentDraftActionSummary:
       type: object
+      required: [snapshotId, draftId, revision, conversationId, status, stage, saveClicked, errorCode, errorReason]
       properties:
         snapshotId:
           type: string
@@ -511,12 +512,15 @@ components:
           - STALE
         stage:
           type: string
+          nullable: true
         saveClicked:
           type: boolean
         errorCode:
           type: string
+          nullable: true
         errorReason:
           type: string
+          nullable: true
     FinancialActionSummary:
       type: object
       properties:
