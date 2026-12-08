@@ -2,8 +2,13 @@ package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.memory.userprofile.domain.OnboardingSteps;
+import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
+import com.bifos.assistant.memory.userprofile.domain.UserProfileRejectedException;
+import com.bifos.assistant.memory.userprofile.domain.UserProfileValues;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.domain.EvalBundle;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalProfileSetup;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalRequires;
@@ -11,6 +16,7 @@ import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Year;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -124,12 +130,12 @@ public class EvalBundles {
         EvalExpect filled = new EvalExpect(list.apply(expect.links()), list.apply(expect.linkPrefixes()), list.apply(expect.noLinkPrefixes()),
             list.apply(expect.tools()), list.apply(expect.includes()), list.apply(expect.absent()), list.apply(expect.instructionIncludes()),
             expect.cardStatus(), list.apply(expect.noTools()), expect.check(), list.apply(expect.includesAll()), list.apply(expect.toolsSucceeded()), list.apply(expect.sectionsRead()),
-            expect.browserGuideFirst());
+            expect.browserGuideFirst(), expect.oneQuestion());
         if (missing[0]) {
             return Optional.empty();
         }
         return Optional.of(new EvalQuestion(
-            question.id(), question.tag(), turns, filled, question.keepConversation(), question.requires(), question.primaryName()));
+            question.id(), question.tag(), turns, filled, question.keepConversation(), question.requires(), question.primaryName(), question.setup()));
     }
 
 
@@ -221,6 +227,9 @@ public class EvalBundles {
             if (question.primaryName() != null && !validPrimaryName(question.primaryName())) {
                 throw invalid(name, "question " + question.id() + " has a primaryName outside the agent name rule");
             }
+            if (question.setup().userProfile() != null) {
+                profileSetup(name, question.id(), question.setup().userProfile());
+            }
             if (question.turns().isEmpty()) {
                 throw invalid(name, "question " + question.id() + " has no turns");
             }
@@ -260,7 +269,7 @@ public class EvalBundles {
                 // 답변 품질 기준만 문항의 check 를 읽는다. 다른 묶음에 적으면 판정에 쓰이지 않아 조용히 통과한다.
                 throw invalid(name, "question " + question.id() + " has an unsupported check " + expect.check());
             }
-            if (!bundle.pass().answerQuality() && lists.stream().allMatch(List::isEmpty) && expect.cardStatus() == null) {
+            if (!bundle.pass().answerQuality() && lists.stream().allMatch(List::isEmpty) && expect.cardStatus() == null && !expect.oneQuestion()) {
                 // 기대가 없으면 무엇을 답해도 통과한다. 옛 평가 세트의 형식 검사와 같이 막는다.
                 throw invalid(name, "question " + question.id() + " has no expectation");
             }
@@ -274,6 +283,30 @@ public class EvalBundles {
             }
             if (expect.cardStatus() != null && Arrays.stream(ActionStatus.values()).noneMatch(status -> status.name().equals(expect.cardStatus()))) {
                 throw invalid(name, "question " + question.id() + " expects an unknown card status " + expect.cardStatus());
+            }
+        }
+    }
+
+
+    /** 준비의 단계와 칸 키는 프로필 칸 키이고, 칸 값은 화면 API 와 같은 검사를 지난다. 틀린 준비는 문항이 돌 때가 아니라 기동 때 막는다. */
+    private static void profileSetup(String name, String questionId, EvalProfileSetup setup) {
+        for (String key : setup.skipped()) {
+            if (!OnboardingSteps.STEPS.contains(key)) {
+                throw invalid(name, "question " + questionId + " skips an unknown profile step " + key);
+            }
+        }
+        for (String key : setup.asked()) {
+            if (!OnboardingSteps.STEPS.contains(key)) {
+                throw invalid(name, "question " + questionId + " marks an unknown profile field as asked " + key);
+            }
+        }
+        int year = Year.now().getValue();
+        for (var value : setup.values().byField().entrySet()) {
+            UserProfileField field = value.getKey();
+            try {
+                UserProfileValues.check(field, value.getValue(), year);
+            } catch (UserProfileRejectedException ex) {
+                throw invalid(name, "question " + questionId + " sets a profile value that fails the check " + field.key());
             }
         }
     }

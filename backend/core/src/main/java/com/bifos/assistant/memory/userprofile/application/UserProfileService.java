@@ -18,6 +18,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.time.Year;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -164,6 +165,33 @@ public class UserProfileService {
             repository.storeProgress(userId, UserProfileCodec.encodeProgress(next));
         }
         return next;
+    }
+
+
+    /**
+     * 평가 전용 사용자의 프로필과 진행 상태를 켜진 빈 상태로 되돌리고 준비 값을 적는다. 품질 묶음의 문항 앞뒤에 평가 실행기만 부른다
+     * (docs/features/admin/agent-quality/design.md 의 「묶음 파일」 의 {@code setup.userProfile}). 기억과 그 가림은 건드리지 않는다.
+     *
+     * @param skipped 건너뛴 온보딩 단계
+     * @param asked 이미 물어본 칸
+     * @param values 사용자가 정한 값({@code CONFIRMED})으로 적을 칸. 없는 칸은 빈 칸이다
+     * @throws com.bifos.assistant.memory.userprofile.domain.UserProfileRejectedException 값이 칸 검사를 지나지 못할 때
+     */
+    @Transactional
+    public void resetForEvaluation(Long userId, List<String> skipped, List<String> asked, Map<UserProfileField, Object> values) {
+        lock(userId);
+        int year = Year.now(clock.withZone(serviceTime.zone())).getValue();
+        UserProfile profile = UserProfile.empty();
+        for (Map.Entry<UserProfileField, Object> value : values.entrySet()) {
+            Object checked = UserProfileValues.check(value.getKey(), value.getValue(), year);
+            profile = profile.with(value.getKey(), checked == null ? null : Slot.confirmed(checked));
+        }
+        store(userId, profile);
+        UserProfileProgress progress = new UserProfileProgress(
+            new UserProfileProgress.Seed(UserProfileProgress.SEED_DONE, 0, null),
+            new UserProfileProgress.Onboarding(List.of(), skipped, 0, List.of()),
+            asked);
+        repository.storeProgress(userId, UserProfileCodec.encodeProgress(progress));
     }
 
 

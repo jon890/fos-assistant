@@ -54,7 +54,7 @@
 
 ### 2. 기억 목록 응답과 테스트
 
-`backend/core/src/test/java/com/bifos/assistant/memory/MemoryProfileMovingApiTest.java`: whole 기억은 `profileMoving.whole=true` 이고 "늘 아는 것" 계산에서 빠짐, 섞인 기억은 `fields=["name"]` 이고 늘 아는 것에 남음, 가림이 없는 기억은 `profileMoving` 이 없음, 목록 본문은 원문.
+`backend/app/src/test/java/com/bifos/assistant/memory/MemoryProfileMovingApiTest.java`: whole 기억은 `profileMoving.whole=true` 이고 "늘 아는 것" 계산에서 빠짐, 섞인 기억은 `fields=["name"]` 이고 늘 아는 것에 남음, 가림이 없는 기억은 `profileMoving` 이 없음, 목록 본문은 원문.
 
 ### 3. 커리어 스킬과 버전, 스킬 검사에 프로필 구역 줄 확인 더하기
 
@@ -74,9 +74,9 @@
 ## 검증
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :core:test --tests 'com.bifos.assistant.memory.MemoryProfileMovingApiTest'
+cd backend && orch slot heavy -- ./gradlew :app:test --tests 'com.bifos.assistant.memory.MemoryProfileMovingApiTest' --tests 'com.bifos.assistant.quality.application.EvalProfileSetupTest'
 cd connectors/career/plugin && node --test scripts/agent-skills.test.ts
-orch slot heavy -- sh -c 'cd backend && ./gradlew :core:test --tests "com.bifos.assistant.quality.*" --tests "com.bifos.assistant.memory.userprofile.*" --tests "com.bifos.assistant.context.*" --tests "com.bifos.assistant.mcp.*"'
+orch slot heavy -- sh -c 'cd backend && ./gradlew :core:test --tests "com.bifos.assistant.quality.*" && ./gradlew :app:test --tests "com.bifos.assistant.quality.*" --tests "com.bifos.assistant.memory.userprofile.*" --tests "com.bifos.assistant.context.*" --tests "com.bifos.assistant.mcp.*"'
 node scripts/dev/check-local.ts --fast
 ```
 
@@ -84,9 +84,17 @@ node scripts/dev/check-local.ts --fast
 
 | 파일 | 변경 |
 |---|---|
+| `contracts/control-plane/memory.yaml` | 수정 (기억 항목에 `profileMoving` 과 `ProfileMovingView`) |
 | `contracts/changes/user-profile-pr2.minor.md` | 신규 |
-| `backend/core/src/main/java/com/bifos/assistant/memory/presentation/MemoryController.java` | 수정 |
-| `backend/core/src/test/java/com/bifos/assistant/memory/MemoryProfileMovingApiTest.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/memory/presentation/MemoryController.java` | 수정 (목록에 가림을 읽어 넘김) |
+| `backend/core/src/main/java/com/bifos/assistant/memory/presentation/MemoryDtos.java` | 수정 (`MemoryView.profileMoving`, `ProfileMovingView`) |
+| `backend/core/src/main/java/com/bifos/assistant/memory/profilehold/application/MemoryExecutionReads.java` | 수정 (`holdsOf`, `dropped`) |
+| `backend/app/src/test/java/com/bifos/assistant/memory/MemoryProfileMovingApiTest.java` | 신규 |
+| `backend/app/src/test/java/com/bifos/assistant/memory/MemoryControllerTest.java` | 수정 (컨트롤러 생성자) |
+| `backend/app/src/test/java/com/bifos/assistant/memory/MemoryDocumentTest.java` | 수정 (컨트롤러 생성자) |
+| `backend/app/src/test/java/com/bifos/assistant/memory/MemoryEncryptionTest.java` | 수정 (컨트롤러 생성자) |
+| `backend/app/src/test/java/com/bifos/assistant/memory/MemoryResponseContractTest.java` | 수정 (컨트롤러 생성자) |
+| `backend/app/src/test/java/com/bifos/assistant/memory/MemoryTopicListTest.java` | 수정 (컨트롤러 생성자) |
 | `connectors/career/plugin/agent-skills/career-evidence/SKILL.md` | 수정 |
 | `connectors/career/plugin/agent-skills/career-connector/SKILL.md` | 수정 |
 | `connectors/career/plugin/agent-skills/application-package-writer/SKILL.md` | 수정 |
@@ -94,13 +102,27 @@ node scripts/dev/check-local.ts --fast
 | `connectors/career/plugin/agent-skills/interview-practice/SKILL.md` | 수정 |
 | `connectors/career/plugin/agent-skills/interview-question-prep/SKILL.md` | 수정 |
 | `connectors/career/plugin/package.json` | 수정 (버전) |
+| `connectors/career/plugin/.claude-plugin/plugin.json` | 수정 (버전) |
+| `connectors/career/plugin/src/server.ts` | 수정 (버전) |
 | `connectors/career/plugin/CHANGELOG.md` | 수정 |
 | `connectors/career/plugin/scripts/agent-skills.test.ts` | 수정 |
 | `docs/features/connectors/career-evidence/design.md` | 수정 |
 | `docs/features/memory/memory/flow.md` | 수정 |
 | `backend/docs/adr/ADR-20261015-memory-hybrid-selection.md` | 수정 |
+| `docs/adr/ADR-20261008-memory-facts.md` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/memory/userprofile/application/UserProfileService.java` | 수정 (`resetForEvaluation`) |
+| `backend/core/src/main/java/com/bifos/assistant/quality/domain/EvalBundle.java` | 수정 (준비 칸 `setup.userProfile`, 판정 `oneQuestion`) |
+| `backend/core/src/main/java/com/bifos/assistant/quality/application/EvalBundles.java` | 수정 (준비 칸 검사와 채우기) |
+| `backend/core/src/main/java/com/bifos/assistant/quality/application/EvalJudge.java` | 수정 ("묻는 말 하나" 판정) |
+| `backend/core/src/main/java/com/bifos/assistant/quality/application/EvaluationUserService.java` | 수정 (`resetProfile`) |
+| `backend/core/src/main/java/com/bifos/assistant/quality/application/EvalPrimaryName.java` | 수정 (문항 앞 준비와 문항 뒤 프로필 되돌리기) |
 | `backend/core/src/main/resources/quality/bundles/user-profile.json` | 신규 |
 | `backend/core/src/main/resources/quality/bundles/career-evidence.json` | 수정 |
+| `backend/core/src/testFixtures/resources/quality/bad-bundles/unknown-profile-step/unknown-profile-step.json` | 신규 |
+| `backend/core/src/testFixtures/resources/quality/bad-bundles/bad-profile-value/bad-profile-value.json` | 신규 |
+| `backend/core/src/test/java/com/bifos/assistant/quality/application/EvalBundlesTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/quality/application/EvalJudgeTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/quality/application/EvalProfileSetupTest.java` | 신규 |
 | `docs/features/admin/agent-quality/design.md` | 수정 |
 | `docs/features/memory/user-profile/tasks/pr2-move-from-memory/index.json` | 수정 (current_phase) |
 

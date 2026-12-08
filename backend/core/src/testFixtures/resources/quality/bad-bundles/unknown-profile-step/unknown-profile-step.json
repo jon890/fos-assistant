@@ -1,0 +1,1 @@
+{"id":"unknown-profile-step","title":"모르는 프로필 단계","questions":[{"id":"a","tag":"묻기","setup":{"userProfile":{"skipped":["birthday"]}},"turns":[{"text":"생일 선물 골라 줘"}],"expect":{"oneQuestion":true}}]}

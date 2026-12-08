@@ -1,8 +1,15 @@
 package com.bifos.assistant.quality.domain;
 
+import com.bifos.assistant.memory.userprofile.domain.UserProfile.Dates;
+import com.bifos.assistant.memory.userprofile.domain.UserProfile.Place;
+import com.bifos.assistant.memory.userprofile.domain.UserProfile.Tone;
+import com.bifos.assistant.memory.userprofile.domain.UserProfile.Work;
+import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.PlanAction;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 평가 묶음 파일 하나다(docs/features/admin/agent-quality/design.md 의 「묶음 파일」). 새 묶음은 파일을 더해 만들고 실행기를 고치지 않는다.
@@ -55,13 +62,22 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param requires 이 문항이 돌 조건. 평가 사용자에게 그 선언을 가진 준비된 연결이 없으면 「건너뜀」 이다. 없으면 null
      * @param primaryName 문항 동안 평가 사용자의 기본 비서에게 붙일 이름. 실행기가 문항 앞에서 바꾸고 끝나면 기본 이름으로 되돌린다
      * (docs/features/chat/agent-avatar/design.md 의 「품질 묶음」). 없으면 null
+     * @param setup 문항 차례 앞에 실행기가 정하는 평가 사용자의 상태. 없으면 {@link EvalSetup#NONE}
      */
     public record EvalQuestion(
-        String id, String tag, List<EvalTurn> turns, EvalExpect expect, boolean keepConversation, EvalRequires requires, String primaryName) {
+        String id, String tag, List<EvalTurn> turns, EvalExpect expect, boolean keepConversation, EvalRequires requires, String primaryName,
+        EvalSetup setup) {
 
         public EvalQuestion {
             turns = turns == null ? List.of() : List.copyOf(turns);
             expect = expect == null ? EvalExpect.NONE : expect;
+            setup = setup == null ? EvalSetup.NONE : setup;
+        }
+
+
+        public EvalQuestion(
+            String id, String tag, List<EvalTurn> turns, EvalExpect expect, boolean keepConversation, EvalRequires requires, String primaryName) {
+            this(id, tag, turns, expect, keepConversation, requires, primaryName, null);
         }
 
 
@@ -75,6 +91,54 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         }
     }
 
+
+    /**
+     * 문항 차례 앞에 실행기가 정하는 평가 사용자의 상태다(docs/features/admin/agent-quality/design.md 의 「묶음 파일」).
+     *
+     * @param userProfile 사용자 프로필의 준비. 없으면 켜진 빈 프로필로 돈다
+     */
+    public record EvalSetup(EvalProfileSetup userProfile) {
+
+        public static final EvalSetup NONE = new EvalSetup(null);
+    }
+
+    /**
+     * 사용자 프로필의 준비다. 실행기가 문항마다 프로필과 진행 상태를 켜진 빈 상태로 되돌린 뒤 이 값을 적는다.
+     *
+     * @param skipped 건너뛴 온보딩 단계의 키. 물어볼 수 있는 빈 칸을 만든다
+     * @param asked 비서가 이미 물어본 칸의 키
+     * @param values 사용자가 정한(확인한) 칸 값. 없으면 모두 빈 칸이다
+     */
+    public record EvalProfileSetup(List<String> skipped, List<String> asked, EvalProfileValues values) {
+
+        public EvalProfileSetup {
+            skipped = skipped == null ? List.of() : List.copyOf(skipped);
+            asked = asked == null ? List.of() : List.copyOf(asked);
+            values = values == null ? new EvalProfileValues(null, null, null, null, null) : values;
+        }
+    }
+
+    /** 준비할 칸 값이다. 모양은 화면 API 의 칸 값과 같다. 없는 칸은 비운다. */
+    public record EvalProfileValues(String name, Tone tone, Place place, Dates dates, Work work) {
+
+        /** 값이 있는 칸만 칸별로 낸다. */
+        public Map<UserProfileField, Object> byField() {
+            Map<UserProfileField, Object> result = new EnumMap<>(UserProfileField.class);
+            putIfPresent(result, UserProfileField.NAME, name);
+            putIfPresent(result, UserProfileField.TONE, tone);
+            putIfPresent(result, UserProfileField.PLACE, place);
+            putIfPresent(result, UserProfileField.DATES, dates);
+            putIfPresent(result, UserProfileField.WORK, work);
+            return result;
+        }
+
+
+        private static void putIfPresent(Map<UserProfileField, Object> result, UserProfileField field, Object value) {
+            if (value != null) {
+                result.put(field, value);
+            }
+        }
+    }
 
     /**
      * 문항이 돌 조건이다(docs/features/proactive/spending-review/design.md 의 「묶음 문항」). 묶음 파일은 서비스 이름을 적지 못하므로 플러그인 선언 이름으로 고른다.
@@ -159,6 +223,8 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * 읽은 실행은 통과하지 못한다. 비워 두면 보지 않는다
      * @param browserGuideFirst 참이면 화면 도구를 쓴 실행마다 첫 화면 도구 호출 전에 브라우저 공통 요령을 읽어야 한다. 화면 도구를 쓴 실행이 없어도 실패다
      * ({@code docs/features/browser/browser-playbook/design.md} 의 「품질 묶음」)
+     * @param oneQuestion 참이면 마지막 답에 묻는 문장(물음표로 끝나는 문장)이 꼭 하나여야 한다. 한 답에 하나만 묻는지 본다
+     * ({@code docs/features/memory/user-profile/design.md} 의 「검증 전략」)
      */
     public record EvalExpect(
         List<String> links,
@@ -174,7 +240,8 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         List<String> includesAll,
         List<String> toolsSucceeded,
         List<String> sectionsRead,
-        boolean browserGuideFirst) {
+        boolean browserGuideFirst,
+        boolean oneQuestion) {
 
 
         public static final EvalExpect NONE = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false);
@@ -191,6 +258,14 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             includesAll = copy(includesAll);
             toolsSucceeded = copy(toolsSucceeded);
             sectionsRead = copy(sectionsRead);
+        }
+
+
+        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
+            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
+            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst) {
+            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
+                toolsSucceeded, sectionsRead, browserGuideFirst, false);
         }
 
 

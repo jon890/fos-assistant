@@ -59,6 +59,18 @@ public class MemoryExecutionReads {
     }
 
 
+    /** 그 기억들의 가림이다. 가림이 없는 기억은 맵에 없다. 기억 화면 목록이 옮기는 중 표시를 고르는 데 쓴다. */
+    public Map<Long, MemoryProfileHold> holdsOf(List<Memory> memories) {
+        return holds.holdsOf(memories);
+    }
+
+
+    /** 그 가림 때문에 기억 전체가 실행에서 빠지는가. 기억 화면의 「늘 아는 것」 이 이 판정으로 그 기억을 뺀다. */
+    public static boolean dropped(Memory memory, MemoryProfileHold hold) {
+        return view(memory, hold).isEmpty();
+    }
+
+
     /** 유효한 가림이면 가린 글의 복사본이다. 아니면 비어 있어 기억 전체를 뺀다. */
     static Optional<Memory> view(Memory memory, MemoryProfileHold hold) {
         if (MemoryProfileHolds.unreadable(hold) || hold.whole() || hold.stale(memory.revision()) || hold.title() == null) {

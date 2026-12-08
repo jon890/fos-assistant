@@ -9,7 +9,7 @@
       "after": "이 PR 의 배포"
     }
   ],
-  "status": "in_progress",
+  "status": "implemented",
   "created_at": "2026-12-08",
   "spec": "docs/features/memory/user-profile/spec.md",
   "design": "docs/features/memory/user-profile/design.md",
