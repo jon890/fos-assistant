@@ -295,7 +295,7 @@ QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그�
 
 #### 사람 잠금
 
-사람이 「직접 할게요」 로 브라우저를 쥔 동안 중계는 에이전트의 모든 요청을 거절한다(아래 「받는 것」). 결정은 [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md), 상세는 [browser-cowork 설계](../browser-cowork/design.md) 의 「PR3 사람 잠금」 이 갖는다.
+사람이 "직접 할게요" 로 브라우저를 쥔 동안 중계는 에이전트의 모든 요청을 거절한다(아래 "받는 것"). 열린 넘기기 카드도 사람 차지라 같다. 잠금은 화면을 닫아도 풀리지 않고 "돌려주기" 나 브라우저 끄기로만 풀린다. 10분 풀림은 없어졌다. 주인 판정과 돌려준 뒤 이어 가기는 [브라우저 잠금 흐름](../browser-lock/flow.md) 이 갖는다. 결정은 [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md), 상세는 [browser-cowork 설계](../browser-cowork/design.md) 의 "PR3 사람 잠금" 이 갖는다.
 
 - 잠금은 `user_browser.human_held_at` 이고 `BrowserHumanHold` 가 조건부 갱신으로만 쓴다. 넘겨받는 순간 열린 중계 연결을 close code 4423 으로 닫는다.
 - 잠긴 동안 「내 브라우저」 를 쓰는 플러그인의 승인은 쓰지 않고 `CONNECTOR_BROWSER_HELD`(409)로 거절한다. 줄은 기다림 그대로다.
