@@ -46,7 +46,7 @@ digest 명령이 `refs`(`e<N>` 목록)를 받으면 위 규칙으로 대상 요�
 - `web/test/browser/login-screen-script.spec.ts`(실제 Chromium, phase 05 의 검증에서 돌린다): 링크 300개와 대화 상자 표시 없는 `position: absolute` 레이어 팝업 안의 링크 모양 "카카오로 로그인" 이 있는 화면에서, 대상 없이 만든 요약에는 그 링크가 없고 그 링크의 `ref` 를 준 요약에는 있다. 기본 200개 안의 링크를 대상으로 준 요약은 대상 없는 요약과 같다.
 - `LoginScreenScriptTest`: digest 명령에 `refs` 가 들어간다. 두 식의 선택자 글이 같다.
 - `LoginPagesTest`: 같은 요약 지문이면 대상이 달라도 판단을 한 번만 부른다.
-- `LoginScreenGuardTest`, `McpBrowserTabToolsTest`: 조작 도구가 그 단계의 `ref` 를 거절 확인에 넘긴다.
+- `LoginScreenGuardTest`, `McpBrowserActPlanTest`: 거절 확인이 대상 번호를 판단에 넘기고, 조작 단계에서 그 번호를 뽑는다.
 
 ## 검증
 
@@ -70,4 +70,4 @@ cd backend && ./gradlew :app:test --tests 'com.bifos.assistant.mcp.McpBrowserTab
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/LoginPagesTest.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpBrowserActPlan.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/mcp/browser/application/LoginScreenGuardTest.java` | 수정 |
-| `backend/app/src/test/java/com/bifos/assistant/mcp/McpBrowserTabToolsTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/mcp/application/McpBrowserActPlanTest.java` | 수정 |

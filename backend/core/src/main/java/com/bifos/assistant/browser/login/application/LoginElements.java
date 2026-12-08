@@ -34,8 +34,19 @@ public class LoginElements {
 
     /** 그 탭의 화면 요약이다. 읽지 못하면 빈 값이고, 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD} 다. */
     public Optional<LoginScreenDigest> digest(Long userId, String tab) {
+        return digest(userId, tab, List.of());
+    }
+
+
+    /**
+     * 조작 도구가 노리는 요소({@code refs}, 읽기 식의 요소 번호)를 꼭 담은 화면 요약이다. 보이는 요소가 많아 고를 때 그 요소가 빠지지 않는다(설계 「PR9 비서
+     * 도구 거절」). 읽지 못하면 빈 값이고, 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD} 다.
+     */
+    public Optional<LoginScreenDigest> digest(Long userId, String tab, List<String> refs) {
         requireNotHeld(userId);
-        return driver.onTab(userId, tab, LoginElements::read);
+        String expression = LoginScreenScript.digest(refs);
+        return driver.onTab(userId, tab, connection -> LoginScreenScript.digest(
+            BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), expression)));
     }
 
 
@@ -89,7 +100,8 @@ public class LoginElements {
         }
         try (BrowserUsageHandle ignored = driver.agentHold(userId, tab.tab())) {
             return driver.onTab(userId, tab.tab(), connection -> {
-                LoginScreenDigest digest = read(connection);
+                LoginScreenDigest digest = LoginScreenScript.digest(
+                    BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), LoginScreenScript.DIGEST));
                 return button(digest, name, label).map(element -> click(connection, digest.timeOrigin(), element)).orElse(false);
             }).orElse(false);
         }
@@ -115,11 +127,6 @@ public class LoginElements {
         }
         Optional<String> target = LoginSites.site(element.href());
         return target.isPresent() && (target.equals(LoginSites.site(digest.host())) || LoginSites.name(target.get()).equals(name));
-    }
-
-
-    private static LoginScreenDigest read(CdpConnection connection) {
-        return LoginScreenScript.digest(BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), LoginScreenScript.DIGEST));
     }
 
 

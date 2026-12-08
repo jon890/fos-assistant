@@ -82,4 +82,13 @@ class McpBrowserActPlanTest {
     private static String status(List<PageStep> steps) {
         return String.valueOf(McpBrowserActPlan.refusal(READ, steps).orElseThrow().get("status"));
     }
+
+
+    @Test
+    @DisplayName("조작 앞 판단에 넘길 대상은 단계들이 누르거나 글자를 넣는 요소 번호이고, 같은 번호는 한 번만 넘긴다")
+    void refsOfSteps() {
+        List<PageStep> steps = List.of(PageStep.type("e3", "x"), PageStep.click("e301"), PageStep.click("e3"));
+
+        assertThat(McpBrowserActPlan.refs(steps)).containsExactly("e3", "e301");
+    }
 }
