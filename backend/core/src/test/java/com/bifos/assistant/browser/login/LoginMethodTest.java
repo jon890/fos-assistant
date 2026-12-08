@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import java.util.List;
+import java.util.Optional;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -75,10 +77,10 @@ class LoginMethodTest {
         LoginMethod same = LoginMethod.provider("Google 계정으로 로그인", "Google", "google.com", List.of());
         LoginMethod other = LoginMethod.provider("네이버로 로그인", "네이버", "naver.com", List.of());
 
-        assertThat(same.keepingAccountOf(java.util.Optional.of(before)).account()).containsExactly("old");
-        assertThat(other.keepingAccountOf(java.util.Optional.of(before)).account()).isEmpty();
-        assertThat(same.withAccount(List.of("new")).keepingAccountOf(java.util.Optional.of(before)).account()).containsExactly("new");
-        assertThat(same.keepingAccountOf(java.util.Optional.empty())).isEqualTo(same);
+        assertThat(same.keepingAccountOf(Optional.of(before)).account()).containsExactly("old");
+        assertThat(other.keepingAccountOf(Optional.of(before)).account()).isEmpty();
+        assertThat(same.withAccount(List.of("new")).keepingAccountOf(Optional.of(before)).account()).containsExactly("new");
+        assertThat(same.keepingAccountOf(Optional.empty())).isEqualTo(same);
     }
 
 
@@ -87,7 +89,7 @@ class LoginMethodTest {
     void dropsAccountWhenTooLong() {
         String longText = "가".repeat(LoginMethod.MAX_TEXT);
         String site = "p".repeat(34) + ".com";
-        List<LoginMethod.Option> options = java.util.stream.IntStream.range(0, LoginMethod.MAX_OPTIONS - 1)
+        List<LoginMethod.Option> options = IntStream.range(0, LoginMethod.MAX_OPTIONS - 1)
             .mapToObj(i -> new LoginMethod.Option(longText.substring(1) + i, longText.substring(1) + i, i + site)).toList();
         LoginMethod method = LoginMethod.provider(longText, longText, site, options).withAccount(List.of("x".repeat(22), "y".repeat(22), "z".repeat(22)));
 

@@ -11,6 +11,8 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.IntPredicate;
 import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * 계정 고르기 화면의 계정 항목과 그 안의 글 덩어리다(docs/features/browser/in-chat-login/design.md 의 「PR9 동의와 계정 고르기」, 스펙 DECISION81).
@@ -19,6 +21,7 @@ import java.util.stream.Collectors;
  * {@link LoginScreenDigest.Text#within()})이고, 없으면 요소의 이름표다. 앞뒤 공백을 지우고 이어진 공백을 하나로 둔 뒤 빈 덩어리는 빼고, 항목마다 앞
  * {@value #MAX_CHUNKS}개만 쓴다. 맞는 항목이 둘 이상이거나 없으면 고르지 않는다. 덩어리 글은 계정 정보라 {@link #toString()} 과 로그에 내지 않는다.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class AccountItems {
 
     /** 항목마다 쓰는 덩어리 수다. 기억하는 HMAC 수도 같다. */
@@ -26,10 +29,6 @@ public final class AccountItems {
 
     private final Map<Integer, LoginScreenDigest.Element> elements = new LinkedHashMap<>();
     private final Map<Integer, List<String>> chunks = new LinkedHashMap<>();
-
-
-    private AccountItems() {
-    }
 
 
     /**

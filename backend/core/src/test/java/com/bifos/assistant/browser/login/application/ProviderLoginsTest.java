@@ -165,7 +165,7 @@ class ProviderLoginsTest {
         }), cards, JudgeDoubles.NOW, JudgeDoubles.noEndCheck(), JudgeDoubles.accountPicks(), judgeClock);
         LoginFill loginFill = new LoginFill(driver, sites, humans, judging);
         SavedLoginFill fill = new SavedLoginFill(saved, driver, sites, workLogs, elements, judging, loginFill, JudgeDoubles.noEndCheck());
-        steps = new ProviderSteps(tabs, cdp, cdp, loginHold, new BrowserUsage(), driver, elements, fill);
+        steps = new ProviderSteps(tabs, cdp, cdp, loginHold, new BrowserUsage(), driver, elements, fill, JudgeDoubles.accountPicks());
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
         logins = new BrowserLogins(driver, judging, loginFill, watcher, saved, cards, steps, Clock.systemUTC());
         when(watcher.watch(eq(OWNER), any(), any())).thenAnswer(call -> {

@@ -157,6 +157,24 @@ class SavedLoginFillTest {
 
 
     @Test
+    @DisplayName("제출 뒤 판단이 제공자의 동의 화면이면 CONSENT, 계정 고르기 화면이면 ACCOUNT 로 끝나 다른 방식으로 넘어가지 않고 카드가 묻는다")
+    void consentAndAccountStop() {
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.CONSENT, null, null));
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.CONSENT);
+
+        screens.clear();
+        LoginEntry fresh = new LoginEntry(OWNER, Instant.parse("2026-12-06T00:00:00Z"));
+        fresh.tab = tab;
+        fresh.site = "naver.com";
+        fresh.judgeOrigin = 11L;
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.ACCOUNT, null, null));
+
+        assertThat(fill.fillAll(fresh, 11L).step()).isEqualTo(LoginStep.ACCOUNT);
+    }
+
+
+    @Test
     @DisplayName("넣은 비밀번호 칸이 다시 보이면 두 번 넣지 않고, 판단이 틀렸다고 보면 틀린 비밀번호로 기록한다")
     void wrongIsJudgedAndNotRefilled() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.WRONG, 3, 4));

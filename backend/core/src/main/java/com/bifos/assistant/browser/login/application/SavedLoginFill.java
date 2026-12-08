@@ -312,6 +312,8 @@ public class SavedLoginFill {
             case CODE -> LoginStep.CODE;
             case QUESTION -> LoginStep.QUESTION;
             case CAPTCHA -> LoginStep.CAPTCHA;
+            case CONSENT -> LoginStep.CONSENT;
+            case ACCOUNT -> LoginStep.ACCOUNT;
             default -> LoginStep.UNKNOWN;
         };
     }

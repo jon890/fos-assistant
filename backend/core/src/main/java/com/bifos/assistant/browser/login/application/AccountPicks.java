@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.login.application.dto.AccountTab;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.domain.AccountItems;
@@ -74,6 +75,27 @@ public class AccountPicks {
             log.warn("login account pick failed site={} kind={}", entry.site, ex.getClass().getSimpleName());
             return false;
         }
+    }
+
+
+    /**
+     * 바로 로그인과 간편 로그인이 계정 로그인 탭을 판단한 결과로 할 일을 정한다(설계 「PR9 저장한 방식으로 바로 로그인」 의 결과 표). 계정 고르기면
+     * {@link #press} 를 해 보고, 동의 화면이면 멈춘다. 다른 방식으로 넘어가지 않는다.
+     *
+     * @param result 계정 로그인 탭의 판단. 판단할 실행이 없거나 판단이 실패했으면 빈 값이다
+     */
+    AccountTab afterAccountTab(LoginEntry entry, String tab, Optional<JudgeSlot.Result> result) {
+        LoginJudgment judgment = result.map(JudgeSlot.Result::judgment).orElse(null);
+        if (judgment == null || !judgment.login()) {
+            return AccountTab.OTHER;
+        }
+        if (judgment.stage() == JudgeStage.CONSENT) {
+            return AccountTab.CONSENT;
+        }
+        if (judgment.stage() != JudgeStage.ACCOUNT) {
+            return AccountTab.OTHER;
+        }
+        return press(entry, tab, result.get()) ? AccountTab.PRESSED : AccountTab.ACCOUNT;
     }
 
 

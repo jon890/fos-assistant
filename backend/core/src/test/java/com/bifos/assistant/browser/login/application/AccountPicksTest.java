@@ -9,6 +9,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.login.application.dto.AccountTab;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
@@ -259,5 +260,30 @@ class AccountPicksTest {
         assertThat(picks.choose(entry, ACCOUNT_TAB, accountScreen())).isEmpty();
 
         verify(saved, never()).open(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("계정 로그인 탭의 판단이 동의면 멈추고, 맞는 항목 없는 계정 고르기도 멈추며, 맞는 항목이 있으면 고르고, 판단이 없거나 다른 화면이면 그대로다")
+    void afterAccountTab() {
+        LoginScreenDigest digest = screen("https://accounts." + PROVIDER + "/choose", "b@example.com");
+        LoginJudgment consent = new LoginJudgment(true, JudgeStage.CONSENT, null, null, null, List.of(), null, List.of(), List.of(), null, false,
+            List.of(), null, null, new LoginJudgment.Consent(List.of(0), 3), List.of(), false, null, null, null);
+        LoginJudgment credentials = new LoginJudgment(true, JudgeStage.CREDENTIALS, null, null, null, List.of(), null, List.of(), List.of(), null, false,
+            List.of(), null, null, null, List.of(), false, null, null, null);
+        Instant at = Instant.parse("2026-12-08T00:00:01Z");
+
+        assertThat(picks.afterAccountTab(entry, ACCOUNT_TAB, Optional.of(new JudgeSlot.Result(consent, digest, at)))).isEqualTo(AccountTab.CONSENT);
+        assertThat(picks.afterAccountTab(entry, ACCOUNT_TAB, Optional.of(new JudgeSlot.Result(credentials, digest, at))))
+            .isEqualTo(AccountTab.OTHER);
+        assertThat(picks.afterAccountTab(entry, ACCOUNT_TAB, Optional.empty())).isEqualTo(AccountTab.OTHER);
+        assertThat(picks.afterAccountTab(entry, ACCOUNT_TAB, Optional.of(new JudgeSlot.Result(null, digest, at)))).isEqualTo(AccountTab.OTHER);
+        when(saved.method(OWNER, SITE)).thenReturn(Optional.empty());
+        assertThat(picks.afterAccountTab(entry, ACCOUNT_TAB, Optional.of(accountScreen()))).isEqualTo(AccountTab.ACCOUNT);
+        verify(elements, never()).press(anyLong(), any(), any(), any());
+
+        entry.provider.accountTried.clear();
+        loggedInBefore(macs(OWNER, "홍길동", "b@example.com"));
+        assertThat(picks.afterAccountTab(entry, ACCOUNT_TAB, Optional.of(accountScreen()))).isEqualTo(AccountTab.PRESSED);
     }
 }

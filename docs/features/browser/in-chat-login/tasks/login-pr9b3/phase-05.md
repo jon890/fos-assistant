@@ -67,6 +67,10 @@ node scripts/dev/check-local.ts --fast
 | 파일 | 변경 |
 |---|---|
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/AccountPicks.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/dto/AccountTab.java` | 신규 (서비스 안 중첩 타입은 private 이라 dto 로 둔다) |
+| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/dto/LoginCardState.java` | 수정 (포맷) |
+| `backend/core/src/main/java/com/bifos/assistant/browser/login/domain/AccountItems.java` | 수정 (checkstyle) |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/LoginMethodTest.java` | 수정 (checkstyle) |
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/ProviderSteps.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/SavedLoginFill.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/AccountPicksTest.java` | 수정 |
