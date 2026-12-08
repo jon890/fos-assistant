@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryArchiving;
@@ -57,6 +58,9 @@ class MemoryTopicListTest {
     private static final AtomicLong EXECUTIONS = new AtomicLong(980_000L);
 
     @Autowired
+    MemoryExecutionReads executionReads;
+
+    @Autowired
     MemoryService memories;
 
     @Autowired
@@ -101,7 +105,7 @@ class MemoryTopicListTest {
         captures.deleteAll();
         revisions.deleteAll();
         repository.deleteAll();
-        controller = new MemoryController(memories, assembler, sources, currentUser, knowledge, provenanceLinks, archiving, forgetting, merges);
+        controller = new MemoryController(memories, assembler, sources, currentUser, knowledge, provenanceLinks, archiving, forgetting, merges, executionReads);
         when(currentUser.require()).thenReturn(DAD);
     }
 

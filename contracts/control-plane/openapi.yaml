@@ -255,6 +255,8 @@ paths:
     $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1choose'
   /api/v1/product-offers/{offerId}/purchase-approval:
     $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1purchase-approval'
+  /api/v1/product-offers/{offerId}/retry:
+    $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1retry'
   /api/v1/browser:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser'
   /api/v1/browser/agent-control:

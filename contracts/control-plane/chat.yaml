@@ -3945,9 +3945,11 @@ components:
       properties:
         outcome:
           type: string
+          description: RETRY 는 하위 작업의 막힌 주문서 준비 넘기기만 받는다. 그 밖의 넘기기는 VALIDATION_FAILED 로 거절한다
           enum:
           - DONE
           - STOP
+          - RETRY
     HandoffCloseView:
       type: object
       properties:

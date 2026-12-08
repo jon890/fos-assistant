@@ -28,13 +28,12 @@ import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
-import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
-import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
+import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
@@ -48,6 +47,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -98,19 +98,16 @@ public class McpBrowserTabTools {
     private final BrowserRunFrames runFrames;
     private final BrowserPageActs acts;
     private final BrowserToolAccess access;
-    private final BrowserLoginSignal loginSignal;
     private final BrowserPurchaseGrant purchase;
     private final RunWorkLogs runWorkLogs;
     private final TaskKnowledgeTrail taskKnowledgeTrail;
     private final BrowserOwnedSites ownedSites;
     private final EarlierLoginCards earlierLogins;
     private final McpBrowserWorkTabs workTabs;
+    private final LoginScreenGuard loginGuard;
 
 
-    /**
-     * 탭 목록이다. 꺼져 있으면 까닭과 켤 화면이다. 시작이 허용되지 않는 트리에서 브라우저가 꺼져 있으면 빈 목록이다. 응답하지 않던 브라우저를 다시
-     * 켰으면 새 브라우저의 목록에 그 사실을 붙인다.
-     */
+    /** 탭 목록이다. 꺼져 있으면 까닭과 켤 화면이고 시작이 허용되지 않는 트리면 빈 목록이다. 브라우저를 다시 켰으면 그 사실을 붙인다. */
     public Map<String, Object> list(McpCaller caller) {
         Optional<Map<String, Object>> off = off(caller);
         if (off.isPresent()) {
@@ -224,6 +221,11 @@ public class McpBrowserTabTools {
                 "browser_page_read 로 화면을 다시 읽고 사람만 할 일은 사용자에게 넘긴다"));
         }
         try {
+            // 로그인 화면이면 누르거나 넣지 않는다. 승인 카드 없이 도는 길이라 구매 탭 허락보다 먼저 본다(in-chat-login 설계 「PR9 비서 도구 거절」)
+            Optional<Map<String, Object>> login = McpBrowserActPlan.oauthLink(read, steps).or(() -> loginGuard.refusal(caller, tabId));
+            if (login.isPresent()) {
+                return login.get();
+            }
             // 승인한 주문서 채우기가 비서를 기다리는 탭이면 구매 탭 허락으로 카드 없이 한다(purchase-flow 설계 「PR1 구매 탭 허락」)
             String callKey = Sha256.hex(caller.context().sessionId() + "\n" + caller.context().toolCallId());
             var actLog = new PageActLog(runWorkLogs.of(caller.originExecution()), "browser:mcp:" + caller.executionId() + ":" + callKey);
@@ -272,13 +274,8 @@ public class McpBrowserTabTools {
             // 로그인 화면이면 앞 turn 의 카드를 이어받지 않고 이 turn 의 카드를 띄우게 먼저 닫는다
             earlierLogins.siteUsed(caller.originExecution(), read.site());
         }
-        Optional<LoginSignal> signal = loginSignal.check(caller, tabId, read);
-        if (signal.filter(LoginSignal::relogged).isPresent()) {
-            return readPage(caller, tabId, failure, screenshot);
-        }
-        Optional<Map<String, Object>> login = signal.map(McpBrowserActPlan::login);
-        if (login.isPresent() || read.status() != PageReadStatus.OK) {
-            failure.putAll(login.orElseGet(() -> McpBrowserActPlan.readFailure(read.status())));
+        if (read.status() != PageReadStatus.OK) {
+            failure.putAll(McpBrowserActPlan.readFailure(read.status()));
             return null;
         }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), read.site());
@@ -296,8 +293,14 @@ public class McpBrowserTabTools {
             return off.get();
         }
         PageClick click;
+        AtomicBoolean oauth = new AtomicBoolean();
         try {
-            click = acts.click(caller.user().id(), tabId, ref, ownedSites.owns(caller).or(url -> purchase.restrictFreeClick(caller, tabId, url)));
+            Optional<Map<String, Object>> login = loginGuard.refusal(caller, tabId);
+            if (login.isPresent()) {
+                return login.get();
+            }
+            click = acts.click(caller.user().id(), tabId, ref,
+                LoginScreenGuard.authorizeMarking(oauth).or(ownedSites.owns(caller)).or(url -> purchase.restrictFreeClick(caller, tabId, url)));
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.BROWSER_HUMAN_HELD) {
                 log.warn("browser page click tool failed executionId={} kind={}", caller.executionId(), ex.code());
@@ -307,6 +310,9 @@ public class McpBrowserTabTools {
         } catch (RuntimeException ex) {
             log.warn("browser page click tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
             return cdpFailure(caller, ex, "누르지 못했다");
+        }
+        if (oauth.get() && click.status() == PageClick.Status.OWNED_SITE) {
+            return LoginScreenGuard.oauthRefusal();
         }
         if (!click.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), click.site());
@@ -394,7 +400,7 @@ public class McpBrowserTabTools {
                 Map.of("status", "blocked_site", "message", "그룹의 사이트 차단 설정으로 열지 않았다. 사용자가 직접 연다."),
                 ToolFailureText.askUser("blocked_site"));
         }
-        Optional<Map<String, Object>> owned = ownedSites.refusal(caller, url.strip());
+        Optional<Map<String, Object>> owned = LoginScreenGuard.oauth(url).or(() -> ownedSites.refusal(caller, url.strip()));
         if (owned.isPresent()) {
             return owned.get();
         }
@@ -490,5 +496,4 @@ public class McpBrowserTabTools {
             Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이다. " + done + "."),
             ToolFailureText.askUser("human_held"));
     }
-
 }

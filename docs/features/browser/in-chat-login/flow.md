@@ -2,7 +2,7 @@
 
 "내 브라우저" 를 쓰는 일이 로그인 화면에서 멈춘 때부터 저장한 로그인이나 대화의 로그인 카드로 로그인을 마치고 같은 일을 이어 갈 때까지의 흐름이다.
 
-대조: 2026-12-07 (main bf1f84315)
+대조: 2026-12-08 (PR9a 브랜치)
 
 기능의 핵심과 문서 자리는 [README](README.md) 가, 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md) 가 갖는다.
 
@@ -12,7 +12,10 @@ config:
   look: handDrawn
 ---
 flowchart TD
-  stop[플러그인이나 에이전트 도구가 로그인 화면에서 멈춘다]:::plugin
+  stop[플러그인이 need login 으로 멈춘다]:::plugin
+  notify[비서가 browser_login_needed 로 그 탭을 알린다]:::hermes
+  first{첫 판단이 로그인 화면이라 하나}:::cp
+  notLogin[카드 없이 not_login 을 돌려준다]:::cp
   saved{쓸 수 있는 저장한 로그인이 있나}:::cp
   relogin[BrowserRelogin 이 화면을 판단하고 새 로그인 탭에 저장값을 넣는다]:::cp
   ended{로그인을 마쳤나}:::cp
@@ -28,6 +31,9 @@ flowchart TD
   done[저장하고 내 메시지 없이 이어 가는 turn 을 연다]:::cp
 
   stop --> saved
+  notify --> first
+  first -- 아니오 --> notLogin
+  first -- 예, 또는 판단 실패 --> saved
   saved -- 예 --> relogin --> ended
   ended -- 예 --> resumed
   ended -- 아니오, 승인이나 인증번호 --> card
@@ -155,9 +161,10 @@ flowchart TD
 
 ## 에이전트 도구의 로그인 카드
 
-판정의 원본은 [설계](design.md) 의 「PR1 에이전트 도구의 로그인 신호」 다.
+알림과 거절의 원본은 [설계](design.md) 의 "PR9 비서의 로그인 알림" 과 "PR9 비서 도구 거절" 이다.
 
-- 에이전트 브라우저 도구의 읽기, 사진, 화면 조작이 가리킨 탭에서 판정 식의 단계가 `CREDENTIALS` 이거나, 계정 로그인 호스트(`LoginSites.ACCOUNT_LOGIN`)에서 `USERNAME` 이면 `login_required` 를 돌려준다(`LoginPages`, `BrowserLoginSignal`). 결과에는 읽은 화면 글을 앞 2000자까지 함께 넣어, 비서가 로그인이 필요한 근거를 화면으로 말한다. 읽은 화면은 비밀 칸이 있거나 계정 로그인 호스트일 때만, 사진은 늘 판정 식을 돌린다. 그룹이 막은 사이트는 읽기가 막혀 신호를 내지 않는다.
+- 읽기, 사진, 화면 조작은 로그인 화면을 만나도 카드를 내지 않고 결과를 그대로 준다. 비서가 읽은 화면이 로그인을 요구한다고 보면 `browser_login_needed` 에 그 탭을 알린다(`McpBrowserLoginNeededTool`). 서버는 같은 실행과 탭의 카드가 있으면 그 카드를 가리키고, 그 탭이 이 실행의 탭 목록에 있고 `https` 인지 본 뒤 첫 판단(`LoginPages.screen`)이 로그인 화면이 아니라 하면 `not_login` 을 돌려주고 카드를 내지 않는다. 그 밖에는 다시 로그인을 해 보고 안 되면 `login_required` 와 카드다. 결과에 화면 글은 없고, 화면에서 본 근거 한 문장을 덧붙여 알리라는 안내만 있다.
+- 비서의 누르기와 조작은 그 화면의 첫 판단이 로그인 화면이라 하거나, 열린 로그인 넘기기의 멈춘 탭이면 `login_screen` 으로 거절된다. 판단이 실패하거나 한 실행의 30번 상한에 닿으면 `login_check_failed` 로 거절된다(`LoginScreenGuard`). OAuth 승인 요청 주소(`response_type` 과 `client_id`)는 열거나 링크로 옮겨 가지 않는다.
 - 넘기기 줄은 Control Plane 동작 줄(`connector_id` 가 `fos-assistant`, 동작 이름 `browser_login`)에 `LOGIN` 넘기기로 적고 처음 적을 때 알림 한 건을 낸다(`BrowserLoginRequester`). 같은 실행이 같은 탭에서 다시 만나도 줄은 하나이고, 같은 대화에 같은 사이트의 열린 카드가 있으면 실행이 바뀌어도 새 줄 없이 그 카드를 다시 펼친다. 그 카드가 다른 탭의 것이면 그 카드로 로그인을 마친 뒤 지금 탭도 주소가 그대로일 때 새로 고친다. 카드는 플러그인의 `need: login` 과 같고 이름 칸은 "에이전트의 브라우저 조작" 이다.
 - 카드를 보일 대화가 없는 실행이거나 카드를 띄우지 못하면 실패 결과로 사람에게 「내 브라우저」 에서 로그인해 달라고 알리게 한다.
 

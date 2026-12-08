@@ -71,9 +71,8 @@ public class BrowserWorkTabDriver {
                 return Optional.of(new BrowserTabOpened(reused.get(), true));
             }
         }
-        Optional<String> opened = tabControl.open(userId, url, start);
-        opened.ifPresent(tab -> workTabs.opened(userId, tabControl.running(userId).map(found -> found.browser().startedAt()).orElse(null), tab));
-        return opened.map(tab -> new BrowserTabOpened(tab, false));
+        // 새 탭은 BrowserTabControl.open 이 차례를 쥔 일에 붙인다
+        return tabControl.open(userId, url, start).map(tab -> new BrowserTabOpened(tab, false));
     }
 
 

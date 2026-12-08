@@ -6,6 +6,8 @@ public enum MemoryRememberOutcome {
     REMEMBERED,
     /** 바로 저장해 기존 항목을 고쳤다. */
     UPDATED,
+    /** 가림이 있는 기존 항목을 고치고 가린 칸 구절을 다시 붙였다(docs/features/memory/user-profile/design.md 의 「가린 글로 읽기(PR2)」). */
+    UPDATED_HELD,
     /** 같은 제목과 본문이 이미 저장돼 있다. */
     ALREADY_KNOWN,
     /**

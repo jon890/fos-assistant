@@ -1,3 +1,5 @@
+import type { PlanChoice } from "./work-plan.ts";
+
 /**
  * 답 중 보낸 글의 판단 상태다(mid-turn-message 설계 「대기 글의 판단 상태」). 판단하지 않은 글은 없다.
  * 계약 `PendingJudgment` 와 같은 값이다.
@@ -119,13 +121,17 @@ export function enqueuePending(
   text: string,
   steer: boolean,
   replyMessageId: number | null = null,
+  planChoices?: PlanChoice[],
 ): Promise<PendingResult<PendingQueue>> {
   return call<PendingQueue>(pendingPath(conversationId), {
     method: "POST",
-    body:
-      replyMessageId === null
-        ? { text, steer }
-        : { text, steer, replyMessageId },
+    body: {
+      text,
+      steer,
+      ...(replyMessageId === null ? {} : { replyMessageId }),
+      // 계획 카드의 「고칠게요」 로 고르던 조건이다. 실행 입력에만 들어간다(plan-preview design 「계획 고치기」)
+      ...(planChoices === undefined ? {} : { planChoices }),
+    },
   });
 }
 

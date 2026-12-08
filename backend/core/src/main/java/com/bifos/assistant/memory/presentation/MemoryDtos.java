@@ -11,6 +11,8 @@ import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
+import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
+import com.bifos.assistant.memory.profilehold.domain.MemoryProfileHold;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -51,6 +53,9 @@ public final class MemoryDtos {
      * <p>{@code kind}, {@code state}, {@code key}, {@code summary}, {@code collection}, {@code merge} 는 한 목록으로 그리는 칸이다. 뜻은
      * {@code docs/features/memory/memory-capture-rules/design.md} 의 「목록, 이력, 보관 API」 가 갖는다. {@code merge} 는 그 항목이 아직 되돌릴 수 있는
      * 합치기로 만든 새 문서일 때만 채우고, 목록을 조회할 때만 판정한다.
+     *
+     * <p>{@code profileMoving} 은 사용자 프로필로 옮기는 중인 기억의 표시다. 목록을 조회할 때만 채우고 가림이 없으면 null 이다. 본문은 가림과 상관없이
+     * 원문이다(스펙 DECISION36).
      */
     public record MemoryView(
         Long id,
@@ -78,9 +83,10 @@ public final class MemoryDtos {
         String key,
         String summary,
         String collection,
-        MergeView merge) {
+        MergeView merge,
+        ProfileMovingView profileMoving) {
         static MemoryView from(Memory memory) {
-            return from(memory, false, null, null, MemoryProvenanceLinks.unlinked(memory), null);
+            return from(memory, false, null, null, MemoryProvenanceLinks.unlinked(memory), null, null);
         }
 
 
@@ -90,7 +96,8 @@ public final class MemoryDtos {
             MemorySource source,
             KnowledgeProposal proposal,
             List<ProvenanceLink> provenance,
-            UndoableMerge merge) {
+            UndoableMerge merge,
+            MemoryProfileHold hold) {
             return new MemoryView(
                 memory.id(),
                 memory.scope().name(),
@@ -117,7 +124,8 @@ public final class MemoryDtos {
                 memory.documentKey(),
                 memory.readable() ? memory.summary() : "",
                 memory.collection(),
-                MergeView.of(merge));
+                MergeView.of(merge),
+                ProfileMovingView.of(memory, hold));
         }
 
 
@@ -160,6 +168,18 @@ public final class MemoryDtos {
     public record MergeView(Long captureId, int count, Instant undoableUntil) {
         static MergeView of(UndoableMerge merge) {
             return merge == null ? null : new MergeView(merge.captureId(), merge.count(), merge.until());
+        }
+    }
+
+    /**
+     * 사용자 프로필로 옮기는 중인 기억의 표시다. 화면의 문구와 묶음은 {@code docs/features/memory/user-profile/design.md} 의 「기억 화면 표시(PR2 서버, PR3 화면)」 가 갖는다.
+     *
+     * <p>{@code fields} 는 가린 칸의 키다. 나누지 못했거나 가림을 풀지 못했으면 비어 있다. {@code whole} 은 실행용 읽기가 그 기억 전체를 빼는지다. 칸 내용뿐인
+     * 기억, 나눈 뒤 바뀐 기억, 나누지 못한 기억, 가림을 풀지 못한 기억이 참이고 「늘 아는 것」 에서 빠진다.
+     */
+    public record ProfileMovingView(List<String> fields, boolean whole) {
+        static ProfileMovingView of(Memory memory, MemoryProfileHold hold) {
+            return hold == null ? null : new ProfileMovingView(List.copyOf(hold.heldFields()), MemoryExecutionReads.dropped(memory, hold));
         }
     }
 

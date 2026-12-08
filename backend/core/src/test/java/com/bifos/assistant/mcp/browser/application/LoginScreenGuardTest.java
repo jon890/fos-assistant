@@ -1,0 +1,142 @@
+package com.bifos.assistant.mcp.browser.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.login.application.LoginPages;
+import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
+import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+/** 로그인 화면에서 비서의 화면 조작을 거절하는지 본다(docs/features/browser/in-chat-login/design.md 의 「PR9 비서 도구 거절」, 스펙 REQ31). */
+class LoginScreenGuardTest {
+
+    private final LoginPages pages = mock(LoginPages.class);
+    private final BrowserLoginRequests requests = mock(BrowserLoginRequests.class);
+    private final BrowserTabControl tabs = mock(BrowserTabControl.class);
+    private final LoginScreenGuard guard = new LoginScreenGuard(pages, requests, tabs);
+    private final McpCaller caller = mock(McpCaller.class);
+
+
+    @BeforeEach
+    void setUp() {
+        AgentExecution origin = mock(AgentExecution.class);
+        when(origin.id()).thenReturn(31L);
+        when(origin.treeRootId()).thenReturn(30L);
+        when(caller.user()).thenReturn(new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER));
+        when(caller.originExecution()).thenReturn(origin);
+        when(tabs.list(eq(7L), any())).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "화면", "https://login.example.com/"),
+            new CdpTarget("T2", "화면", "https://news.example.com/"))));
+    }
+
+
+    @Test
+    @DisplayName("열린 로그인 넘기기의 멈춘 탭은 판단을 부르지 않고 login_screen 으로 거절하고 알림 도구로 가라고 한다")
+    void waitingTabRefusedWithoutJudge() {
+        when(requests.waiting(7L, "T1")).thenReturn(true);
+
+        Map<String, Object> refused = guard.refusal(caller, "T1").orElseThrow();
+
+        assertThat(text(refused)).contains("login_screen", "browser_login_needed");
+        verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("판단이 로그인 화면이라 하면 거절하고, 아니라 하면 조작을 받으며, 판단은 루트 실행으로 세고 https 가 아닌 화면도 본다")
+    void judgedScreen() {
+        when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(check(ScreenVerdict.LOGIN));
+        when(pages.screen(7L, 31L, 30L, "T2", false)).thenReturn(check(ScreenVerdict.NOT_LOGIN));
+
+        assertThat(text(guard.refusal(caller, "T1").orElseThrow())).contains("login_screen", "간편 로그인 단추");
+        assertThat(guard.refusal(caller, "T2")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("이 실행의 탭 목록에 없는 탭(다른 작업, 지킬 탭, 닫힌 탭)은 화면을 판단에 보내지 않고 도구가 그 까닭을 알리게 둔다")
+    void unlistedTabNeverJudged() {
+        assertThat(guard.refusal(caller, "GONE")).isEmpty();
+        verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("탭 목록을 읽지 못하면 판단에 보내지 않고 login_check_failed 로 거절한다")
+    void listFailureRefusesWithoutJudge() {
+        when(tabs.list(eq(7L), any())).thenThrow(new IllegalStateException("cdp"));
+
+        assertThat(text(guard.refusal(caller, "T1").orElseThrow())).contains("login_check_failed");
+        verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("판단 입구가 막은 사이트라 판단에 보내지 않았으면 거절하지 않고 도구가 blocked_site 를 알리게 둔다")
+    void blockedSiteLeftToTool() {
+        when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, ""));
+
+        assertThat(guard.refusal(caller, "T1")).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = ScreenVerdict.class, names = {"FAILED", "UNREADABLE"})
+    @DisplayName("판단이 실패하거나 화면을 읽지 못하면 조작하지 않는 쪽으로 login_check_failed 를 주고 잠시 뒤 다시 하라고 한다")
+    void failClosed(ScreenVerdict verdict) {
+        when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(check(verdict));
+
+        assertThat(text(guard.refusal(caller, "T1").orElseThrow())).contains("login_check_failed", "잠시 뒤 다시");
+    }
+
+
+    @Test
+    @DisplayName("한 실행의 판단 상한에 닿으면 login_check_limit 이고, 다시 해도 같으니 알림 도구나 사람에게 넘기라고 한다")
+    void limitReached() {
+        when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(check(ScreenVerdict.LIMIT));
+
+        assertThat(text(guard.refusal(caller, "T1").orElseThrow())).contains("login_check_limit", "다시 해도 같다").doesNotContain("잠시 뒤");
+    }
+
+
+    @Test
+    @DisplayName("OAuth 승인 요청 주소는 열지 않고, 보통 주소는 받는다")
+    void oauthAddress() {
+        assertThat(LoginScreenGuard.oauth("https://accounts.example.com/authorize?client_id=a&response_type=code")).hasValueSatisfying(
+            refused -> assertThat(text(refused)).contains("login_screen", "승인 주소"));
+        assertThat(LoginScreenGuard.oauth("https://shop.example.com/login?next=/cart")).isEmpty();
+    }
+
+
+    private static LoginScreenCheck check(ScreenVerdict verdict) {
+        return new LoginScreenCheck(verdict, "https://login.example.com/", true, "example.com");
+    }
+
+
+    private static String text(Map<String, Object> result) {
+        assertThat(result.get("isError")).isEqualTo(true);
+        return String.valueOf(result.get("content"));
+    }
+}

@@ -12,6 +12,8 @@ import com.bifos.assistant.memory.application.dto.KnowledgeArchiveRequest;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
 import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.profilehold.application.MemoryHeldRevisions;
+import com.bifos.assistant.memory.profilehold.domain.MemoryHeldEditRefused;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.LinkedHashMap;
@@ -42,7 +44,7 @@ public class McpKnowledgeTools {
     public static final Pattern DOCUMENT_KEY = Pattern.compile("[a-z0-9][a-z0-9-]{0,127}");
     public static final int TITLE_MAX = 200;
     /** 본문 길이 상한이다. 문서 API 와 같다. */
-    public static final int CONTENT_MAX = 12000;
+    public static final int CONTENT_MAX = MemoryHeldRevisions.KNOWLEDGE_CONTENT_MAX;
     /** {@code replaces} 에 줄 수 있는 번호 수의 상한이다. {@code memory_remember} 와 같다. */
     public static final int REPLACES_MAX = 10;
 
@@ -123,6 +125,8 @@ public class McpKnowledgeTools {
             result = knowledge.write(caller.user(), caller.memoryAccess(memories::accessOf), new KnowledgeWriteRequest(
                 documentKey, strippedTitle, strippedContent, memoryId, origin.id(), origin.conversationId(), source.externalRead(),
                 source.marks(), strippedSummary, replaces), judge.organizeScopeOf(caller));
+        } catch (MemoryHeldEditRefused refused) {
+            return McpMemoryRemember.heldRefusal(refused);
         } catch (DataIntegrityViolationException ex) {
             // 같은 key 를 두 호출이 함께 넣으면 유일 색인이 막고 트랜잭션은 되돌려졌다. 같은 key 의 문서가 있다고 답한다
             return failure(ToolFailureText.alternative("같은 document_key 의 지식 문서가 이미 있다.", "memory_search 로 그 문서의 번호를 찾아 memory_id 로 고친다"));
@@ -149,6 +153,7 @@ public class McpKnowledgeTools {
             case CREATED -> success("지식 문서를 남겼다. 번호는 " + result.memoryId() + " 이다. 사용자 화면에 「지식에 남겼어요」 와 되돌리기가 보인다. 답에서 짧게 알린다."
                 + replacedText(result));
             case UPDATED -> success("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다.");
+            case UPDATED_HELD -> success("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다." + McpMemoryRemember.HELD_NOTICE);
             case ARCHIVED -> success("보관했다. 이제 어느 실행에도 들어가지 않는다. 사용자 화면에 「보관했어요」 와 되돌리기가 보인다. 답에서 보관했다고 알린다.");
             case ALREADY_KNOWN -> success("이미 같은 내용이 있다. 새로 남기지 않았다.");
             case ALREADY_ARCHIVED -> success("이미 보관한 것이다.");

@@ -391,7 +391,7 @@ PR1 은 모델 도구 안내와 새 도구 `browser_tab_keep` 을 바꾸므로 �
 | [에이전트 브라우저 흐름](../agent-browser/flow.md) 의 도구 | 탭 하나, `browser_tab_keep`, 기다림 글과 포기 | PR1 |
 | [큰 작업 카드 설계](../../agent/multi-task-card/design.md) 의 "브라우저 차례(PR3)" 와 [흐름](../../agent/multi-task-card/flow.md) 의 "브라우저 차례" | 개정 줄, 사람 차지와 맡아 둔 자리, 5분 없앰, 승인 줄 서기, 포기 | PR1 |
 | [대화 안 로그인 설계](../in-chat-login/design.md) 의 "PR1 로그인 탭과 잠금" 과 [흐름](../in-chat-login/flow.md) | 로그인 카드가 사람 차지이고 차례 5분이 없어짐, 카드 로그인은 사람의 조작. 중계의 409 는 그대로 | PR1 |
-| [플러그인 도구 정책](../../connectors/connector-policy/README.md) 의 "도구 호출 판정" | 차례 청하기의 사유 | PR1 |
+| [플러그인 도구 정책](../../connectors/connector-policy/flow.md#도구-호출-판정) 의 "도구 호출 판정" | 차례 청하기의 사유 | PR1 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `user_browser` | `human_held_at` 이 풀리는 때 | PR1 |
 | [`contracts/control-plane/browser.yaml`](../../../../contracts/control-plane/browser.yaml) | 돌려주기의 `handoffId` | PR1 |
 | 승인 계약(`common.yaml` 의 `ActionView.browserQueue`)과 카드 계약(`chat.yaml` 의 `SubtaskLineView.timedOut`) | 승인 단추 응답의 `browserQueue`, 시간 지남 줄의 `timedOut` | PR1 |

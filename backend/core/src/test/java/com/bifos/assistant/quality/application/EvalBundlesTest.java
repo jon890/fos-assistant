@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.quality.application.dto.EvalObservation;
+import com.bifos.assistant.memory.userprofile.domain.UserProfile.Work;
+import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalRequires;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.domain.type.CardAction;
+import com.bifos.assistant.quality.domain.type.PlanAction;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -188,7 +191,7 @@ class EvalBundlesTest {
     @ParameterizedTest
     @ValueSource(strings = {"duplicate-question", "unknown-slot", "empty-turns", "zero-timeout", "unknown-check", "check-outside-answer-quality", "empty-expect", "blank-value",
         "no-tag", "bad-card-status", "missing-attachment", "external-pass", "unknown-requires", "reply-forward",
-        "reply-across-conversation", "bad-primary-name"})
+        "reply-across-conversation", "bad-primary-name", "unknown-profile-step", "bad-profile-value"})
     @DisplayName("틀린 묶음 파일은 파일 이름을 담은 예외로 읽기를 멈춘다")
     void rejectsInvalidBundles(String name) {
         assertThatThrownBy(() -> load("classpath:quality/bad-bundles/" + name + "/"))
@@ -221,6 +224,48 @@ class EvalBundlesTest {
         assertThat(bundle.questions()).allMatch(question -> AnswerQualityJudge.CHECKS.contains(question.expect().check()));
         assertThat(bundle.questions()).isNotEmpty().allMatch(EvalQuestion::keepConversation);
         assertThat(bundle.questions()).anyMatch(question -> AnswerQualityJudge.DELEGATE.equals(question.expect().check()));
+    }
+
+
+    @Test
+    @DisplayName("계획 카드 묶음의 문항은 모두 계획을 남겨 계획 카드 모양을 판정하고 말로 시작하는 문항은 시작 도구를 막는다")
+    void loadsPlanPreviewBundle() {
+        EvalBundle bundle = load("classpath:quality/bundles/").find("plan-preview").orElseThrow();
+
+        assertThat(bundle.questions()).allSatisfy(question -> {
+            assertThat(question.turns()).allSatisfy(turn -> assertThat(turn.plan()).isEqualTo(PlanAction.LEAVE));
+            assertThat(question.expect().planCard()).isIn(EvalExpect.PLAN_CARDS);
+        });
+        assertThat(expectOf(bundle, "plan-with-questions").planCard()).isEqualTo("questions");
+        assertThat(expectOf(bundle, "plan-without-questions").planCard()).isEqualTo("noQuestions");
+        assertThat(expectOf(bundle, "short-lookup-no-plan").planCard()).isEqualTo("none");
+        assertThat(expectOf(bundle, "start-by-words-refused").noTools()).contains("agent_plan_start");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"maybe", "questions"})
+    @DisplayName("계획 카드 기대가 모르는 값이거나 계획을 시작하는 문항이면 묶음 읽기를 멈춘다")
+    void rejectsPlanCardWithUnknownValueOrStartedPlan(String planCard, @TempDir Path bundleDir) throws IOException {
+        // 모르는 값은 계획을 남겨도 거절하고, 아는 값은 계획을 시작하는 차례라서 거절한다.
+        boolean unknown = planCard.equals("maybe");
+        Files.writeString(bundleDir.resolve("bad-plan.json"), """
+            {
+              "id": "bad-plan",
+              "title": "계획 카드 기대가 틀린 묶음",
+              "pass": {"type": "ratio", "ratio": 1.0},
+              "questions": [{
+                "id": "plan",
+                "tag": "계획",
+                "turns": [{"text": "강릉 숙소 찾아서 예약 직전까지 해 줘", "plan": "%s"}],
+                "expect": {"planCard": "%s"}
+              }]
+            }
+            """.formatted(unknown ? "leave" : "start", planCard));
+
+        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining(unknown ? "unknown plan card maybe" : "expects a plan card without leaving the plan");
     }
 
 
@@ -285,5 +330,37 @@ class EvalBundlesTest {
 
         assertThat(bundle.questions()).extracting(EvalQuestion::primaryName).containsExactly("토리", "모모", null);
         assertThat(EvalBundles.fill(bundle.questions().getFirst(), Map.of())).get().extracting(EvalQuestion::primaryName).isEqualTo("토리");
+    }
+
+
+    @Test
+    @DisplayName("사용자 프로필 묶음은 건너뛴 칸 묻기 문항에만 준비(건너뛴 단계)를 두고, 준비와 묻는 말 하나 판정이 채워도 남는다")
+    void userProfileBundleKeepsSetupAndOneQuestion() {
+        EvalBundle bundle = load("classpath*:quality/bundles/").find("user-profile").orElseThrow();
+        EvalQuestion oneAsk = bundle.questions().stream().filter(item -> item.id().equals("one-ask-per-answer")).findFirst().orElseThrow();
+        EvalQuestion rename = bundle.questions().stream().filter(item -> item.id().equals("rename")).findFirst().orElseThrow();
+
+        EvalQuestion filled = EvalBundles.fill(oneAsk, Map.of()).orElseThrow();
+        assertThat(filled.setup().userProfile().skipped()).containsExactly("dates", "place");
+        assertThat(filled.setup().userProfile().asked()).isEmpty();
+        assertThat(filled.expect().oneQuestion()).isTrue();
+        assertThat(rename.setup().userProfile()).isNull();
+        assertThat(rename.expect().oneQuestion()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("커리어 근거 묶음의 회사를 아는 문항은 프로필의 직업과 회사를 준비하고, 지금 회사를 말하면 프로필에 쓰고 기억으로 남기지 않아야 통과한다")
+    void careerBundlePreparesWorkAndWritesCompanyToProfile() {
+        EvalBundle bundle = load("classpath*:quality/bundles/").find("career-evidence").orElseThrow();
+        EvalQuestion interview = bundle.questions().stream().filter(item -> item.id().equals("interview-knows-company")).findFirst().orElseThrow();
+
+        assertThat(interview.setup().userProfile().values().byField())
+            .containsExactly(Map.entry(UserProfileField.WORK, new Work("백엔드 개발자", "한빛가상물류")));
+        EvalExpect current = expectOf(bundle, "current-company");
+        assertThat(EvalJudge.judge(current, new EvalObservation("지금 회사를 프로필에 바꿨어요", Set.of("user_profile_update"), List.of(), null)).passed())
+            .isTrue();
+        assertThat(EvalJudge.judge(current, new EvalObservation("기억해 둘게요", Set.of("user_profile_update", "memory_remember"), List.of(), null))
+            .failures()).containsExactly("FORBIDDEN_TOOL:memory_remember");
     }
 }

@@ -1,23 +1,28 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
+import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
+import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
 import com.bifos.assistant.mcp.application.port.ConnectorAttachRequests;
 import com.bifos.assistant.mcp.application.port.ConnectorListing;
 import com.bifos.assistant.mcp.application.port.TaskRequests;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.McpBrowserWorkTabs;
-import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
-import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
-import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
-import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -65,6 +70,7 @@ class McpToolCatalogTest {
             new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
+            new McpBrowserLoginNeededTool(null, null, null, null, null, null),
             new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
             new McpUserProfileTools(null, null), new McpWorkTreeTools(null));
 
@@ -78,7 +84,7 @@ class McpToolCatalogTest {
                 "memory_search", McpTaskTools.LIST, McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE,
                 McpTaskTools.DELETE, McpFollowUpTools.LIST, McpFollowUpTools.DONE, McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpMemoryForgetTool.NAME,
                 McpUserProfileTools.READ, McpUserProfileTools.UPDATE, McpConnectorAttachTool.NAME,
-                McpServiceConnectTool.NAME, McpBrowserTurnWaitTool.NAME,
+                McpServiceConnectTool.NAME, McpBrowserTurnWaitTool.NAME, McpBrowserLoginNeededTool.NAME,
                 McpBrowserTabTools.TABS, McpBrowserTabTools.READ, McpBrowserTabTools.SCREENSHOT, McpBrowserTabTools.CLOSE, McpBrowserTabTools.OPEN,
                 McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT, McpBrowserWorkTabs.KEEP, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpTaskKnowledgeRead.NAME,
                 McpTaskKnowledgeWrites.WRITE, McpTaskKnowledgeWrites.RESULT);
@@ -159,6 +165,39 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("도구 검색이 영어 낱말로 찾도록 모든 도구 이름은 영어 낱말 둘 이상의 snake_case 이고 겹치지 않으며, 설명은 이름의 낱말을 담은 80자 이하의 영어 요지 문장으로 시작하며, 요지 목록에 없어진 도구가 남지 않는다")
+    @SuppressWarnings("unchecked")
+    void startsEveryDescriptionWithEnglishLead() {
+        DelegationProperties on = new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 1000, Duration.ofSeconds(20), Duration.ZERO,
+            Duration.ofSeconds(30), 4, 20_000, true);
+        LiveProperties<DelegationProperties> properties = mock(LiveProperties.class);
+        when(properties.current()).thenReturn(settings(20), on);
+        var catalog = catalog(properties);
+        var nameWords = Pattern.compile("[a-z][a-z0-9]*(_[a-z0-9]+)+");
+        var englishLead = Pattern.compile("([A-Za-z0-9 ,'()/-]+)\\.(\\s|$)");
+        var word = Pattern.compile("[A-Za-z]{3,}");
+
+        var names = new HashSet<Object>();
+        for (List<Map<String, Object>> tools : List.of(catalog.tools(), catalog.tools())) {
+            assertThat(tools).extracting(tool -> tool.get("name")).doesNotHaveDuplicates();
+            tools.forEach(tool -> names.add(tool.get("name")));
+            assertThat(tools).allSatisfy(tool -> {
+                String name = (String)tool.get("name");
+                assertThat(name).as("도구 이름이 영어 낱말 둘 이상의 snake_case 가 아니다").matches(nameWords);
+                Matcher lead = englishLead.matcher((String)tool.get("description"));
+                assertThat(lead.lookingAt()).as("%s 의 설명이 영어 요지 문장으로 시작하지 않는다. McpToolCatalog.ENGLISH_LEADS 에 더한다", name).isTrue();
+                List<String> words = word.matcher(lead.group(1)).results().map(m -> m.group().toLowerCase(Locale.ROOT)).toList();
+                assertThat(words).as("%s 의 영어 요지는 세 낱말 이상이고 도구 이름의 낱말을 담는다", name)
+                    .hasSizeGreaterThanOrEqualTo(3)
+                    .containsAnyElementsOf(List.of(name.split("_")));
+                assertThat(lead.group().strip()).as("%s 의 영어 요지는 매 실행 목록에서 잘리지 않게 80자 이하다", name).hasSizeLessThanOrEqualTo(80);
+            });
+        }
+        assertThat(McpToolCatalog.ENGLISH_LEADS.keySet()).as("영어 요지에 없어진 도구의 항목이 남지 않는다").isEqualTo(names);
+    }
+
+
+    @Test
     @DisplayName("계획 카드 설정이 꺼지면 맡기기 도구 정의가 지금과 같고, 켜지면 preview 와 질문 칸이 생기며 단계의 agent_code 가 필수가 아니다")
     @SuppressWarnings("unchecked")
     void addsPlanArgumentsOnlyWhenPlanPreviewIsOn() {
@@ -219,6 +258,7 @@ class McpToolCatalogTest {
             new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
+            new McpBrowserLoginNeededTool(null, null, null, null, null, null),
             new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
             new McpUserProfileTools(null, null), new McpWorkTreeTools(null));
     }

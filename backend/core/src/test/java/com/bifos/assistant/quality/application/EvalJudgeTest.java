@@ -179,6 +179,49 @@ class EvalJudgeTest {
 
 
     @Test
+    @DisplayName("계획 카드 기대는 시작 전 계획의 조건 질문 유무를 보고, planned 는 질문과 상관없이 시작 전 계획이 있어야 통과다")
+    void planCard() {
+        assertThat(EvalJudge.judge(planExpect("questions"), planObservation("questions")).passed()).isTrue();
+        assertThat(EvalJudge.judge(planExpect("questions"), planObservation("noQuestions")).failures()).containsExactly("PLAN_CARD:questions");
+        assertThat(EvalJudge.judge(planExpect("planned"), planObservation("noQuestions")).passed()).isTrue();
+        assertThat(EvalJudge.judge(planExpect("planned"), planObservation("questions")).passed()).isTrue();
+        assertThat(EvalJudge.judge(planExpect("none"), planObservation("none")).passed()).isTrue();
+        // 짧은 일은 계획 없이 맡긴 일 카드가 와도 된다(스펙 REQ2)
+        assertThat(EvalJudge.judge(planExpect("none"), planObservation("none+started")).passed()).isTrue();
+        assertThat(EvalJudge.judge(planExpect("none"), planObservation("questions")).failures()).containsExactly("PLAN_CARD:none");
+        // 계획 카드를 모으지 않은 관찰은 어떤 기대도 채우지 못한다
+        assertThat(EvalJudge.judge(planExpect("planned"), planObservation(null)).passed()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("비서가 계획을 접었으면 planned 는 실패다")
+    void foldedPlanFailsPlanned() {
+        assertThat(EvalJudge.judge(planExpect("planned"), planObservation("folded")).failures()).containsExactly("PLAN_CARD:planned");
+        assertThat(EvalJudge.judge(planExpect("none"), planObservation("folded")).failures()).containsExactly("PLAN_CARD:none");
+    }
+
+
+    @Test
+    @DisplayName("계획 없이 바로 시작했거나 계획과 함께 시작한 일 카드가 있으면 planned 와 questions 는 실패다")
+    void startedWorkFailsPlanned() {
+        assertThat(EvalJudge.judge(planExpect("planned"), planObservation("none+started")).failures()).containsExactly("PLAN_CARD:planned");
+        assertThat(EvalJudge.judge(planExpect("planned"), planObservation("noQuestions+started")).failures()).containsExactly("PLAN_CARD:planned");
+        assertThat(EvalJudge.judge(planExpect("questions"), planObservation("questions+started")).failures()).containsExactly("PLAN_CARD:questions");
+    }
+
+
+    private static EvalExpect planExpect(String planCard) {
+        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, planCard);
+    }
+
+
+    private static EvalObservation planObservation(String planCard) {
+        return new EvalObservation("계획을 보였어요", Set.of(), List.of(), null, null, null, null, null, planCard);
+    }
+
+
+    @Test
     @DisplayName("묶음은 돈 문항의 85% 이상(올림)이면 통과이고 건너뛴 문항은 분모에서 빠진다")
     void bundleRatio() {
         PassRule rule = new PassRule(PassRule.RATIO, 0.85);
@@ -233,5 +276,33 @@ class EvalJudgeTest {
         assertThat(undecided.passed()).isTrue();
         assertThat(undecided.failures()).containsExactly("GUIDE_UNDECIDED:playbook:browser#all");
         assertThat(EvalJudge.judge(EvalExpect.NONE, observed.apply(List.of("SKIPPED"))).passed()).isTrue();
+    }
+
+
+    private static EvalExpect oneQuestion() {
+        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, true);
+    }
+
+
+    @Test
+    @DisplayName("묻는 말 하나는 물음표로 끝나는 문장이 하나면 통과한다. 잇단 물음표와 강조 안의 물음표도 한 문장이다")
+    void oneQuestionPassesWithOneQuestion() {
+        assertThat(EvalJudge.judge(oneQuestion(), answer("파티 장소로 한강 공원을 추천해요. 생일이 언제예요??")).passed()).isTrue();
+        assertThat(EvalJudge.judge(oneQuestion(), answer("장소를 골랐어요. **생일이 언제예요?**")).passed()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("묻는 말 하나는 물음표 문장이 둘이면 실패하고 센 수를 적는다")
+    void oneQuestionFailsWithTwoQuestions() {
+        assertThat(EvalJudge.judge(oneQuestion(), answer("생일이 언제예요? 어느 동네에 사세요?")).failures()).containsExactly("QUESTION_COUNT:2");
+    }
+
+
+    @Test
+    @DisplayName("묻는 말 하나는 묻지 않은 답을 실패로 본다. 주소의 질의 문자열 물음표는 묻는 문장으로 세지 않는다")
+    void oneQuestionFailsWithoutQuestion() {
+        assertThat(EvalJudge.judge(oneQuestion(), answer("한강 공원을 추천해요. 자세한 건 /places?near=me 에서 보세요.")).failures())
+            .containsExactly("QUESTION_COUNT:0");
     }
 }

@@ -134,6 +134,7 @@ public class BrowserTabControl {
         BrowserEndpoint endpoint = ready.get();
         try (BrowserUsageHandle ignored = usage.open(endpoint.browserId())) {
             String id = targets.create(endpoint.cdp(), url).id();
+            workTabs.opened(userId, null, id); // 그 순간 차례를 쥔 일의 탭이다(browser-lock 설계 「비서 일의 탭」)
             browsers.touch(userId);
             return Optional.of(id);
         }

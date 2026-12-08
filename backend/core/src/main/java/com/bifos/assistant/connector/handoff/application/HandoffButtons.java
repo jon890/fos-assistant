@@ -20,6 +20,7 @@ import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
 import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.dto.SubtaskStopResult;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -77,6 +78,7 @@ public class HandoffButtons {
     private final ChatMessageRepository messages;
     private final HandoffLoginTurns loginTurns;
     private final BrowserHandovers handovers;
+    private final SubtaskOfferWaits offerWaits;
 
 
     /**
@@ -101,6 +103,9 @@ public class HandoffButtons {
             .orElseThrow(HandoffButtons::notFound);
         if (action.handoff().closedAt() != null) {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
+        }
+        if (outcome == HandoffCloseOutcome.RETRY) {
+            return HandoffCloseView.of(retry(action));
         }
         if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.HUMAN_BROWSER) {
             // 사람이 쓰는 중 카드의 「다 했어요」 는 그 카드로 하는 돌려주기다. 서버가 잠금을 풀고 이 카드를 닫아 이어 간다(browser-lock 설계 DECISION17)
@@ -204,6 +209,24 @@ public class HandoffButtons {
             return HandoffCloseView.of(stopped(user, action, site));
         }
         return new HandoffCloseView(HandoffCloseResult.CONTINUE, site);
+    }
+
+
+    /**
+     * 「다시 하기」 는 하위 작업의 막힌 주문서 준비 넘기기만 받는다(docs/features/connectors/purchase-flow/design.md 의 「막힌 넘기기의 다시 하기」). 닫기 사건이
+     * 그 하위 작업을 다시 실행하고, 다시 실행 입력이 같은 카드로 준비를 처음부터 다시 하라고 한다({@link ConnectorSubtaskWaits}).
+     */
+    private HandoffCloseResult retry(ConnectorAction action) {
+        Long subtaskId = subtaskExecutions.findSubtaskId(action.originExecutionId());
+        var prepared = subtaskId == null ? null : offerWaits.offerOfHandoff(subtaskId, action.id()).orElse(null);
+        if (prepared == null) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "this handoff cannot be retried");
+        }
+        if (!prepared.live()) {
+            // 준비 권한(30분)이 끝나 같은 카드로는 다시 하지 못한다. 그 카드는 시간 지남이라 화면이 다시 찾기를 안내한다
+            throw new ApiException(ErrorCode.PRODUCT_OFFER_NOT_OPEN, "checkout preparation expired");
+        }
+        return handoffs.close(action, false, HandoffOutcome.RETRY) ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED;
     }
 
 
