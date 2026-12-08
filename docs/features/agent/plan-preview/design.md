@@ -296,9 +296,9 @@ flowchart TD
 - 평가 차례에 새 칸 `plan` 을 더한다. 값은 `start`(질문마다 첫 칩으로 "이대로 시작" 을 누른다)와 `leave`(누르지 않는다)다. 적지 않으면 `start` 다. 지금 묶음은 파일을 고치지 않아도 계획을 시작해 지금처럼 일을 끝까지 본다
 - `EvalCards` 가 승인 카드처럼 계획 카드를 화면과 같은 길(시작 API 의 서비스)로 누른다. 로그인을 먼저 볼 계획은 평가 전용 사용자에게 로그인 카드가 뜨는 지금 길과 같다
 - `delegationSettled` 는 시작하지 않은 계획(`PLANNED` 이고 `start_requested_at` 이 빔)을 끝난 일로 본다. "시작 중" 은 끝나지 않은 일이다
-- 새 묶음 `plan-preview` 의 문항은 `leave` 로 계획 카드가 떴는지, 조건 단계가 있는지를 카드로 판정한다
+- 새 묶음 `plan-preview` 의 문항은 `leave` 로 계획 카드가 떴는지, 조건 단계가 있는지를 카드로 판정한다. 판정 칸은 문항 기대의 `planCard`(`questions`, `noQuestions`, `any`, `none`)이고 PR2 가 더했다
 
-실행기 변경은 PR1, 묶음 파일 `plan-preview.json` 은 계획 보이기를 켜는 PR2 다.
+실행기 변경은 PR1, 판정 칸 `planCard` 와 묶음 파일 `plan-preview.json` 은 계획 보이기를 켜는 PR2 다.
 
 ### 비서의 지시
 
