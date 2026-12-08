@@ -41,6 +41,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class McpFollowUpTools {
     public static final String LIST = "follow_up_list";
     public static final String DONE = "follow_up_done";
+    /** 작업 보드 구역과 조회 도구가 할 일 줄에 붙이는 key 의 앞머리다. 뒤가 할 일의 공개 번호다(WorkTreeItem 의 key). */
+    static final String WORK_TREE_KEY = "follow-up:";
     static final String NOT_DIRECTED = "이 실행은 할 일을 끝내지 못한다. 바꾸지 않았다. 끝냈다고 말하지 않고, 사용자에게 끝났는지 묻고 /now 에서 끝낼 수 있다고 안내한다.";
     static final String UNAVAILABLE = "할 일을 지금 다루지 못했다. 했다고 말하지 않고, 잠시 뒤 다시 부탁하거나 /now 화면에서 하라고 안내한다.";
     /**
@@ -114,13 +116,13 @@ public class McpFollowUpTools {
     }
 
 
-    /** @param ref {@code follow_up_list} 의 id 나 제목 */
+    /** @param ref {@code follow_up_list} 의 id, 작업 보드 구역의 key({@code follow-up:<id>}), 제목 */
     public Map<String, Object> done(McpCaller caller, String ref) {
         try {
             if (!userDirected(caller)) {
                 return failed("not_directed", NOT_DIRECTED, List.of());
             }
-            FollowUpFinish finished = requests.finish(caller.user(), ref);
+            FollowUpFinish finished = requests.finish(caller.user(), withoutWorkTreeKey(ref));
             return switch (finished.status()) {
                 case DONE -> {
                     Map<String, Object> body = new LinkedHashMap<>();
@@ -143,15 +145,23 @@ public class McpFollowUpTools {
     }
 
 
+    /** 구역의 key 를 공개 번호로 바꾼다. 구역의 제목은 80자에서 잘려 제목으로는 긴 할 일을 찾지 못한다. */
+    static String withoutWorkTreeKey(String ref) {
+        String stripped = ref.strip();
+        return stripped.startsWith(WORK_TREE_KEY) ? stripped.substring(WORK_TREE_KEY.length()) : ref;
+    }
+
+
     public List<Map<String, Object>> definitions() {
         return List.of(
             definition(LIST,
                 "요청자가 챙기는 할 일(「지금 볼 것」 /now 의 「할 것」)을 읽는다. 할 일마다 id, title, due_at, waiting 을 준다. "
-                    + "사용자가 무엇을 끝냈다고 했는데 어느 할 일인지 모르면 먼저 이것을 부른다. 받아들이지 않은 제안은 나오지 않는다.",
+                    + "사용자가 무엇을 끝냈다고 했는데 지시의 「지금 맡았거나 챙기는 일」 에서도 어느 할 일인지 모르면 이것을 부른다. "
+                    + "그 구역에 있는 할 일을 묻거나 끝낼 때와 방금 follow_up_propose 로 남긴 것을 확인할 때는 부르지 않는다. 받아들이지 않은 제안은 나오지 않는다.",
                 Map.of(), List.of()),
             definition(DONE,
                 "사용자가 할 일을 끝냈다고 말하면(「그거 끝냈어」, 「병원 예약했어」) 그 할 일을 바로 끝낸다. 사용자가 끝냈다고 하지 않았는데 "
-                    + "스스로 판단해 부르지 않는다. follow_up 에는 follow_up_list 의 id 나 제목을 준다. 맞는 할 일이 여럿이면 status ambiguous 와 "
+                    + "스스로 판단해 부르지 않는다. follow_up 에는 지시의 「지금 맡았거나 챙기는 일」 에 있는 그 할 일 줄의 key(follow-up:…)를 그대로 준다. 구역에 없으면 follow_up_list 의 id 나 대화에 나온 제목을 준다. 맞는 할 일이 여럿이면 status ambiguous 와 "
                     + "후보만 돌려주고 바꾸지 않으므로 사용자에게 어느 것인지 되묻는다. 끝낸 뒤 답에 무엇을 끝냈는지 적고 /now 링크를 붙인다. "
                     + "끝낸 할 일은 화면에서 되돌리지 못한다. 잘못 끝냈다고 하면 결과의 제목과 기한으로 다시 적는다. "
                     + "isError 면 끝내지 못한 것이다. 끝냈다고 말하지 않고 message 대로 한다.",
