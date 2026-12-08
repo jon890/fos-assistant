@@ -12,6 +12,7 @@ export type HandoffNeed =
   | "HUMAN_BROWSER"
   | "CONNECTION"
   | "PAYMENT"
+  | "PAYMENT_AUTH"
   | "TAB_CHECK"
   | "HUMAN_STEP";
 
@@ -24,6 +25,7 @@ export const HANDOFF_NEEDS: readonly HandoffNeed[] = [
   "HUMAN_BROWSER",
   "CONNECTION",
   "PAYMENT",
+  "PAYMENT_AUTH",
   "TAB_CHECK",
   "HUMAN_STEP",
 ];
@@ -97,6 +99,10 @@ export const HANDOFF_TEXT: Record<
     title: "「내 브라우저」에서 결제해 주세요",
     done: "「내 브라우저」에서 결제를 마쳤어요. 주문을 확인해 주세요.",
   },
+  PAYMENT_AUTH: {
+    title: "「내 브라우저」에서 결제 인증을 마쳐 주세요",
+    done: "「내 브라우저」에서 결제 인증을 마쳤어요. 주문을 확인해 주세요.",
+  },
   TAB_CHECK: {
     title: "「내 브라우저」에 열린 탭을 확인해 주세요",
     done: "「내 브라우저」에서 탭을 확인했어요.",
@@ -147,6 +153,12 @@ export type HandoffAction = {
  * 동작은 `docs/features/browser/user-browser/flow.md` 의 「대화 위 화면」 이 갖는다.
  */
 export function handoffActions(need: HandoffNeed): HandoffAction[] {
+  // 결제 단추를 누른 뒤의 인증이다. 어느 단추든 서버가 같은 주문을 읽어 결과를 정하고 이어 가는 글은 보내지 않는다.
+  if (need === "PAYMENT_AUTH")
+    return [
+      { label: "인증을 마쳤어요", outcome: "DONE" },
+      { label: "인증하지 않을래요", outcome: "STOP" },
+    ];
   if (need === "PAYMENT")
     return [
       { label: "결제했어요", outcome: "DONE" },
@@ -201,6 +213,8 @@ export function handoffCloseSends(result: HandoffCloseResult): boolean {
 
 /** 카드 본문 끝의 안내다. 단추 이름을 그대로 쓴다. */
 export function handoffDoneHint(need: HandoffNeed): string {
+  if (need === "PAYMENT_AUTH")
+    return "인증을 마쳤으면 「인증을 마쳤어요」를, 결제하지 않을 거면 「인증하지 않을래요」를 눌러 주세요. 결제 결과는 주문 내역으로 확인해 알려 드려요.";
   return need === "PAYMENT"
     ? "결제했으면 「결제했어요」를, 사지 않을 거면 「사지 않을래요」를 눌러 주세요."
     : "마친 뒤 「다 했어요」를, 그만둘 거면 「그만할래요」를 눌러 주세요.";
@@ -344,5 +358,10 @@ export function handoffKey(handoff: Handoff): string {
  * 사람이 고르는 일이라 이어 가라는 글이 맞지 않다(설계의 「PR3 사람 잠금」).
  */
 export function giveBackSends(handoffs: readonly Handoff[]): boolean {
-  return handoffs.some((handoff) => handoff.need !== "PAYMENT");
+  return handoffs.some((handoff) => !paymentHandoff(handoff.need));
+}
+
+/** 결제 넘기기와 결제 뒤 인증 넘기기다. 사람이 두 단추 가운데 고르고, 이어 가라는 글이 맞지 않다. */
+export function paymentHandoff(need: HandoffNeed): boolean {
+  return need === "PAYMENT" || need === "PAYMENT_AUTH";
 }

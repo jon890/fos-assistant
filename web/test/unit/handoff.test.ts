@@ -93,7 +93,12 @@ test("단계마다 카드 제목과 「다 했어요」 글이 있고 사람 화
     // 연결 카드는 「내 브라우저」 를 쓰지 않는다
     if (need !== "CONNECTION")
       assert.ok(HANDOFF_TEXT[need].title.startsWith("「내 브라우저」"));
-    if (need === "PAYMENT" || need === "TAB_CHECK" || need === "HUMAN_STEP")
+    if (
+      need === "PAYMENT" ||
+      need === "PAYMENT_AUTH" ||
+      need === "TAB_CHECK" ||
+      need === "HUMAN_STEP"
+    )
       continue;
     assert.ok(
       HANDOFF_TEXT[need].done.endsWith("멈춘 단계부터 이어서 해 주세요."),
@@ -156,12 +161,19 @@ test("같은 카드라도 넘긴 시각이 새로 적히면 다시 펼칠 새 �
   assert.deepEqual(newHandoffs(new Set([handoffKey(card)]), [again]), [again]);
 });
 
-test("결제 카드는 「결제했어요」 와 「사지 않을래요」, 다른 카드는 「다 했어요」 와 「그만할래요」 이고 단추마다 닫는 뜻이 있다", () => {
+test("결제 카드는 「결제했어요」 와 「사지 않을래요」, 결제 인증 카드는 「인증을 마쳤어요」 와 「인증하지 않을래요」, 다른 카드는 「다 했어요」 와 「그만할래요」 이고 단추마다 닫는 뜻이 있다", () => {
   assert.deepEqual(handoffActions("PAYMENT"), [
     { label: "결제했어요", outcome: "DONE" },
     { label: "사지 않을래요", outcome: "STOP" },
   ]);
-  for (const need of HANDOFF_NEEDS.filter((value) => value !== "PAYMENT")) {
+  assert.deepEqual(handoffActions("PAYMENT_AUTH"), [
+    { label: "인증을 마쳤어요", outcome: "DONE" },
+    { label: "인증하지 않을래요", outcome: "STOP" },
+  ]);
+  assert.ok(handoffDoneHint("PAYMENT_AUTH").includes("「인증하지 않을래요」"));
+  for (const need of HANDOFF_NEEDS.filter(
+    (value) => value !== "PAYMENT" && value !== "PAYMENT_AUTH",
+  )) {
     assert.deepEqual(handoffActions(need), [
       { label: "다 했어요", outcome: "DONE" },
       { label: "그만할래요", outcome: "STOP" },
@@ -221,6 +233,7 @@ test("돌려주기는 결제 밖의 열린 넘기기가 있을 때만 글을 보
   const card = (need: string) => safeHandoff({ ...row, need })!;
   assert.equal(giveBackSends([]), false);
   assert.equal(giveBackSends([card("PAYMENT")]), false);
+  assert.equal(giveBackSends([card("PAYMENT_AUTH")]), false);
   assert.equal(giveBackSends([card("PAYMENT"), card("HUMAN_BROWSER")]), true);
   assert.equal(giveBackSends([card("LOGIN")]), true);
 });
