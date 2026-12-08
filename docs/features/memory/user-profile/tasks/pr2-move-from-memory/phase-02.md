@@ -94,9 +94,17 @@ cd backend && orch slot heavy -- ./gradlew :core:test --tests 'com.bifos.assista
 | `backend/core/src/main/java/com/bifos/assistant/memory/application/MemoryTopicSimilarity.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/memory/application/MemoryOrganizing.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/memory/application/MemoryMerges.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/memory/maintenance/application/MemoryMaintenanceRules.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/memory/maintenance/application/MemoryMaintenanceJob.java` | 수정 (규칙 대신 후보를 읽는 자리에서 가림이 있는 기억을 뺀다) |
 | `backend/core/src/main/java/com/bifos/assistant/memory/domain/entity/Memory.java` | 수정 (읽기 전용 복사본) |
-| `backend/core/src/test/java/com/bifos/assistant/memory/MemoryProfileHoldReadsTest.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/memory/domain/MemorySearchCandidate.java` | 수정 (가린 복사본 표시) |
+| `backend/core/src/main/java/com/bifos/assistant/memory/application/dto/RelevanceCandidate.java` | 수정 (키워드 점수만 쓰는 후보) |
+| `backend/core/src/main/java/com/bifos/assistant/memory/application/MemoryVectorCache.java` | 수정 (키워드만 쓰는 후보의 벡터를 읽지 않는다) |
+| `backend/core/src/main/java/com/bifos/assistant/context/application/MemorySearchSection.java` | 수정 (질문 관련 구역의 가린 기억은 키워드 점수만) |
+| `backend/app/src/test/java/com/bifos/assistant/memory/MemoryProfileHoldReadsTest.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/memory/profilehold/application/MemoryProfileHolds.java` | 수정 (포맷만) |
+| `backend/core/src/test/java/com/bifos/assistant/memory/application/MemoryServiceGuardTest.java` | 수정 (생성자 인자) |
+| `backend/app/src/test/java/com/bifos/assistant/mcp/McpProfileFieldSimilarityTest.java` | 수정 (생성자 인자) |
+| `backend/app/src/test/java/com/bifos/assistant/RepositoryQueryMysqlTest.java` | 수정 (`candidatesFor` 인자) |
 | `docs/features/memory/user-profile/tasks/pr2-move-from-memory/index.json` | 수정 (current_phase) |
 
 실제로 고친 호출처가 표와 다르면(예: `ContextAssembler`, `WakeMemoryRead`, `McpSimilarTopics`) 이 표에 더한다.

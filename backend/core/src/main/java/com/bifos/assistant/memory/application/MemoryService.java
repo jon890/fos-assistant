@@ -20,6 +20,7 @@ import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
+import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -60,6 +61,7 @@ public class MemoryService {
     private final MemoryRevisionWriter revisionWriter;
     private final MemoryRelevanceSearch relevanceSearch;
     private final MemoryMerges merges;
+    private final MemoryExecutionReads executionReads;
     private final DecisionFeedbackRecorder feedback;
     private final Clock clock;
 
@@ -187,7 +189,8 @@ public class MemoryService {
         if (!readableByTool(memory, access)) {
             throw notFound();
         }
-        return memory;
+        // 가린 기억은 가린 글의 복사본으로 낸다. 실행에서 통째로 빠지는 기억은 없는 항목과 같다
+        return executionReads.forExecution(List.of(memory), access.personalOnly()).stream().findFirst().orElseThrow(MemoryService::notFound);
     }
 
 
@@ -358,14 +361,14 @@ public class MemoryService {
         if (access.isEmpty()) {
             return List.of();
         }
-        // 풀지 못한 줄은 싣지 않는다. 제목 자리의 「읽지 못함」 이 실행으로 나가지 않게 한다
-        return memories.findAll(
+        // 풀지 못한 줄은 싣지 않는다. 제목 자리의 「읽지 못함」 이 실행으로 나가지 않게 한다. 가린 기억은 실행용 읽기가 바꾸거나 뺀다
+        return executionReads.forExecution(memories.findAll(
             MemoryQueries.injectable(
                 user.id(),
                 access.groupScope(user.groupId()),
                 retrieval,
                 access.unrestricted() ? null : access.collections()),
-            BY_ID).stream().filter(Memory::readable).toList();
+            BY_ID).stream().filter(Memory::readable).toList(), access.personalOnly());
     }
 
 

@@ -123,9 +123,10 @@ public class MemorySearchSection {
     }
 
 
-    /** 풀린 줄만 본문을 점수에 넘긴다. */
+    /** 풀린 줄만 본문을 점수에 넘긴다. 가린 글의 복사본은 저장된 임베딩이 원문으로 만든 것이라 키워드 점수만 쓴다. */
     private static RelevanceCandidate candidateOf(Memory memory) {
         return new RelevanceCandidate(
-            memory.id(), memory.title(), memory.readable() ? memory.content() : null, memory.scope(), memory.stored().ownerId());
+            memory.id(), memory.title(), memory.readable() ? memory.content() : null, memory.scope(), memory.stored().ownerId(),
+            memory.heldView());
     }
 }

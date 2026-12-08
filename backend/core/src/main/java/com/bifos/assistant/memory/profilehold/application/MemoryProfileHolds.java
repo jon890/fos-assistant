@@ -55,8 +55,8 @@ public class MemoryProfileHolds {
         Map<Long, Memory> byId = memories.stream().collect(Collectors.toMap(Memory::id, Function.identity(), (a, b) -> a));
         Map<Long, MemoryProfileHold> result = new HashMap<>();
         for (Object[] row : holds.findHolds(byId.keySet())) {
-            Long id = ((Number) row[0]).longValue();
-            result.put(id, open(byId.get(id), (String) row[1]));
+            Long id = ((Number)row[0]).longValue();
+            result.put(id, open(byId.get(id), (String)row[1]));
         }
         return result;
     }
