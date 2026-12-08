@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -35,7 +36,8 @@ public class SavedLoginAlerts {
         UUID source = UUID.nameUUIDFromBytes(("saved-login:" + userId + ":" + result.site()).getBytes(StandardCharsets.UTF_8));
         try {
             transactions.executeWithoutResult(status -> notifications.notifyUnlessUnread(userId, NotificationKind.SAVED_LOGIN_BLOCKED,
-                "저장한 " + LoginSites.name(result.site()) + " 로그인을 쓰려는 것을 막았어요", "「내 브라우저」의 「저장한 로그인」에서 기록을 확인해 주세요.",
+                "저장한 " + LoginSites.name(result.site()) + " 로그인을 쓰려는 것을 막았어요", NoticeBody.sentence("「내 브라우저」의 「저장한 로그인」에서 기록을 확인해 주세요.",
+                    "「내 브라우저」의 「저장한 로그인」에서 기록을 확인해 줘."),
                 new NotificationTarget(NotificationTargetType.SAVED_LOGINS, null), source));
         } catch (RuntimeException ex) {
             log.warn("saved login block alert failed kind={}", ex.getClass().getSimpleName());

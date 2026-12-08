@@ -31,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class ExecutionMemoryRefs {
 
     private static final String MEMORY_REF_PREFIX = "memory:";
+    /** 비슷한 주제 막기가 돌려보낸 사용자 프로필 칸의 참조 앞자리다. 뒤에 칸 키가 온다. */
+    public static final String PROFILE_FIELD_REF_PREFIX = "profile_field:";
     private static final String INLINE = "INLINE";
     private static final Set<String> READ_SOURCES = Set.of("MEMORY_READ");
     /** 비슷한 주제 막기가 돌려보내며 보인 문서의 줄이다. {@code ContextSource.MEMORY_SIMILAR} 와 같은 이름이다. */
@@ -83,6 +85,19 @@ public class ExecutionMemoryRefs {
             .filter(source -> SIMILAR_SOURCE.equals(source.source()))
             .map(source -> memoryIdOf(source.sourceRef()))
             .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+    }
+
+
+    /**
+     * 그 실행에서 비슷한 사용자 프로필 칸으로 이미 돌려보낸 칸 키다. 같은 답의 두 번째 호출은 모델이 칸이 아니라고 본 것으로 보고 만들게 둔다
+     * (docs/features/memory/user-profile/design.md 의 「기억 저장 기준의 변경(PR1)」).
+     */
+    @Transactional(readOnly = true)
+    public Set<String> similarProfileFieldsShown(Long executionId) {
+        return contextSources.findByIdExecutionIdOrderByIdPositionAsc(executionId).stream()
+            .filter(source -> SIMILAR_SOURCE.equals(source.source()) && source.sourceRef().startsWith(PROFILE_FIELD_REF_PREFIX))
+            .map(source -> source.sourceRef().substring(PROFILE_FIELD_REF_PREFIX.length()))
             .collect(Collectors.toSet());
     }
 

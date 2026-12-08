@@ -1,0 +1,220 @@
+package com.bifos.assistant.memory.userprofile.application;
+
+import com.bifos.assistant.crypto.domain.KeyOwner;
+import com.bifos.assistant.crypto.domain.OwnedTextCipher;
+import com.bifos.assistant.crypto.domain.SealedText;
+import com.bifos.assistant.memory.userprofile.application.dto.UserProfileSnapshot;
+import com.bifos.assistant.memory.userprofile.domain.UserProfile;
+import com.bifos.assistant.memory.userprofile.domain.UserProfile.Slot;
+import com.bifos.assistant.memory.userprofile.domain.UserProfile.SlotState;
+import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
+import com.bifos.assistant.memory.userprofile.domain.UserProfileProgress;
+import com.bifos.assistant.memory.userprofile.domain.UserProfileValues;
+import com.bifos.assistant.memory.userprofile.infra.UserProfileCodec;
+import com.bifos.assistant.memory.userprofile.infra.UserProfileRepository;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import java.time.Clock;
+import java.time.Year;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 사용자 프로필을 읽고 고친다. 화면 API, 대화 도구, 지시문 구역, 알림 본문이 모두 이 클래스를 지난다. 규칙은
+ * {@code docs/features/memory/user-profile/design.md} 의 「저장(PR1)」, 「칸과 검사(PR1)」, 「켜지는 때(PR1, PR2)」 가 갖는다.
+ *
+ * <p>모든 쓰기는 사용자 행을 잠그고 다시 읽은 뒤 칸 전체를 쓴다. 처음 나누기가 끝나지 않은 사용자(꺼진 사용자)의 프로필 쓰기는
+ * {@code PROFILE_NOT_READY} 로 거절한다.
+ *
+ * <p>프로필 글은 사용자 데이터 key 로 암호화한다. KEK 가 없는 설치는 평문이다. 켜져 있는데 봉인하지 못하면 평문으로 내려 저장하지 않는다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class UserProfileService {
+
+    private final UserProfileRepository repository;
+    private final OwnedTextCipher cipher;
+    private final Clock clock;
+    private final ServiceTimeProperties serviceTime;
+
+
+    /**
+     * 잠그지 않고 지금 프로필과 진행 상태를 읽는다.
+     *
+     * @throws IllegalStateException 글이 깨졌거나 암호문을 풀지 못할 때
+     */
+    @Transactional(readOnly = true)
+    public UserProfileSnapshot read(Long userId) {
+        UserProfileProgress progress = UserProfileCodec.decodeProgress(repository.findProgress(userId).orElse(null));
+        return new UserProfileSnapshot(progress.active(), profileOf(userId), progress);
+    }
+
+
+    /** 진행 상태만 읽는다. 프로필 글을 풀지 않으므로 복호화 실패와 상관없이 온보딩 판정을 낸다. */
+    @Transactional(readOnly = true)
+    public UserProfileProgress progress(Long userId) {
+        return UserProfileCodec.decodeProgress(repository.findProgress(userId).orElse(null));
+    }
+
+
+    /** 그 사용자의 프로필이 켜졌는가. 진행 상태만 읽는다. 읽지 못하면 꺼진 것으로 본다. */
+    @Transactional(readOnly = true)
+    public boolean active(Long userId) {
+        try {
+            return UserProfileCodec.decodeProgress(repository.findProgress(userId).orElse(null)).active();
+        } catch (RuntimeException ex) {
+            log.warn("사용자 프로필 진행 상태를 읽지 못해 꺼진 것으로 본다 userId={} kind={}", userId, ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+
+    /**
+     * 실행 지시문과 알림처럼 실패해도 막지 않을 읽기다. 꺼진 사용자, 깨진 글, 풀지 못한 암호문은 빈 값이다. 까닭은 식별자만 경고 로그로 남긴다.
+     */
+    @Transactional(readOnly = true)
+    public Optional<UserProfileSnapshot> activeQuietly(Long userId) {
+        try {
+            UserProfileProgress progress = UserProfileCodec.decodeProgress(repository.findProgress(userId).orElse(null));
+            if (!progress.active()) {
+                return Optional.empty();
+            }
+            return Optional.of(new UserProfileSnapshot(true, profileOf(userId), progress));
+        } catch (RuntimeException ex) {
+            log.warn("사용자 프로필을 읽지 못해 없는 것으로 본다 userId={} kind={}", userId, ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+
+    /**
+     * 칸을 바꾼다. 값이 null 인 칸은 비운다. 바꾼 칸은 사용자가 정한 값({@code CONFIRMED})이 된다.
+     *
+     * @throws ApiException 꺼진 사용자면 {@code PROFILE_NOT_READY}, 값이 어긋나면 {@code VALIDATION_FAILED}, 봉인하지 못하면
+     * {@code MEMORY_ENCRYPTION_UNAVAILABLE}
+     */
+    @Transactional
+    public UserProfileSnapshot change(Long userId, Map<UserProfileField, Object> changes) {
+        return change(userId, current -> changes);
+    }
+
+
+    /**
+     * 잠근 뒤 다시 읽은 지금 프로필로 바꿀 칸을 만든다. 일부 키만 주는 대화 도구가 다른 요청이 그 사이 저장한 값을 옛 값으로 덮지 않게 한다(rule-68).
+     *
+     * @param changesOf 지금 프로필을 받아 칸별 새 값을 낸다. 값이 null 인 칸은 비운다
+     */
+    @Transactional
+    public UserProfileSnapshot change(Long userId, Function<UserProfile, Map<UserProfileField, Object>> changesOf) {
+        UserProfileProgress progress = lockActive(userId);
+        UserProfile profile = profileOf(userId);
+        Map<UserProfileField, Object> changes = changesOf.apply(profile);
+        int year = Year.now(clock.withZone(serviceTime.zone())).getValue();
+        for (Map.Entry<UserProfileField, Object> change : changes.entrySet()) {
+            Object value = UserProfileValues.check(change.getKey(), change.getValue(), year);
+            profile = profile.with(change.getKey(), value == null ? null : Slot.confirmed(value));
+        }
+        store(userId, profile);
+        return new UserProfileSnapshot(true, profile, progress);
+    }
+
+
+    /**
+     * 확인 전({@code PENDING}) 칸을 그 값으로 확인한다. 이미 확인한 칸이면 그대로 낸다.
+     *
+     * @throws ApiException 빈 칸이면 {@code PROFILE_FIELD_EMPTY}
+     */
+    @Transactional
+    public UserProfileSnapshot confirm(Long userId, UserProfileField field) {
+        UserProfileProgress progress = lockActive(userId);
+        UserProfile profile = profileOf(userId);
+        Slot slot = profile.slot(field)
+            .orElseThrow(() -> new ApiException(ErrorCode.PROFILE_FIELD_EMPTY, "this profile field is empty"));
+        if (slot.state() == SlotState.PENDING) {
+            profile = profile.with(field, Slot.confirmed(slot.value()));
+            store(userId, profile);
+        }
+        return new UserProfileSnapshot(true, profile, progress);
+    }
+
+
+    /**
+     * 진행 상태를 잠그고 바꾼다. 꺼진 사용자도 바꾼다. 꺼짐 판정은 부르는 쪽이 한다.
+     *
+     * @return 바꾼 뒤의 진행 상태
+     */
+    @Transactional
+    public UserProfileProgress updateProgress(Long userId, UnaryOperator<UserProfileProgress> update) {
+        lock(userId);
+        UserProfileProgress current = UserProfileCodec.decodeProgress(repository.findProgress(userId).orElse(null));
+        UserProfileProgress next = update.apply(current);
+        if (!next.equals(current)) {
+            repository.storeProgress(userId, UserProfileCodec.encodeProgress(next));
+        }
+        return next;
+    }
+
+
+    private UserProfileProgress lockActive(Long userId) {
+        lock(userId);
+        UserProfileProgress progress = UserProfileCodec.decodeProgress(repository.findProgress(userId).orElse(null));
+        if (!progress.active()) {
+            throw new ApiException(ErrorCode.PROFILE_NOT_READY, "the user profile is not ready yet");
+        }
+        return progress;
+    }
+
+
+    private void lock(Long userId) {
+        if (repository.lockUser(userId).isEmpty()) {
+            throw new ApiException(ErrorCode.UNAUTHENTICATED, "the user does not exist");
+        }
+    }
+
+
+    private UserProfile profileOf(Long userId) {
+        String stored = repository.findText(userId).orElse(null);
+        if (stored == null) {
+            return UserProfile.empty();
+        }
+        Optional<Long> keyId = repository.findKeyId(userId);
+        if (keyId.isEmpty()) {
+            return UserProfileCodec.decodeProfile(stored);
+        }
+        String plain = cipher.open(keyId.get(), KeyOwner.user(userId), aad(userId), stored)
+            .orElseThrow(() -> new IllegalStateException("user_profile_text cannot be opened"));
+        return UserProfileCodec.decodeProfile(plain);
+    }
+
+
+    private void store(Long userId, UserProfile profile) {
+        String plain = UserProfileCodec.encodeProfile(profile);
+        if (plain == null || !cipher.enabled()) {
+            repository.storeText(userId, plain, null);
+            return;
+        }
+        SealedText sealed;
+        try {
+            sealed = cipher.seal(KeyOwner.user(userId), aad(userId), plain)
+                .orElseThrow(() -> new IllegalStateException("encryption is off"));
+        } catch (IllegalStateException ex) {
+            log.warn("사용자 프로필을 감싸지 못해 저장하지 않는다 userId={} kind={}", userId, ex.getClass().getSimpleName());
+            throw new ApiException(ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE, "the user profile cannot be sealed now");
+        }
+        repository.storeText(userId, sealed.content(), sealed.keyId());
+    }
+
+
+    /** 암호문의 AAD 다. 다른 사용자의 줄로 옮긴 암호문은 풀리지 않는다. */
+    static String aad(Long userId) {
+        return "app_user:" + userId + ":user_profile:user:" + userId;
+    }
+}

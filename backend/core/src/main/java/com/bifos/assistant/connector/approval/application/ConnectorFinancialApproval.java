@@ -39,6 +39,7 @@ import com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -264,7 +265,7 @@ class ConnectorFinancialApproval {
             return;
         }
         conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(action.userId(),
-            NotificationKind.HANDOFF_REQUESTED, need.title(), "「" + connectorTitle + "」",
+            NotificationKind.HANDOFF_REQUESTED, need.title(), NoticeBody.label("「" + connectorTitle + "」"),
             new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
     }
 

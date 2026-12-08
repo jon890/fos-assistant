@@ -16,7 +16,11 @@ export { invalidConnectorActionRequest as invalidProductOfferRequest };
 export async function productOfferCall<T>(
   path: string,
   kind: "list" | "one",
-  init: { method?: string; body?: unknown } = {},
+  init: {
+    method?: string;
+    body?: unknown;
+    headers?: Record<string, string>;
+  } = {},
 ): Promise<ControlPlaneResult<T>> {
   try {
     const result = await callControlPlane<unknown>(path, init);
