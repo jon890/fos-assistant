@@ -229,6 +229,21 @@ class McpHeldMemoryEditTest {
 
 
     @Test
+    @DisplayName("가림을 풀지 못한 기억을 memory_forget 로 일부 지우면 HTTP 오류 없이 지금은 고칠 수 없다는 도구 오류를 내고 본문이 그대로다")
+    void forgetPartOnUnreadableHoldReturnsToolError() throws Exception {
+        Memory memory = heldMemory("호칭과 음식", NAME_QUOTE + FOOD, List.of(new Segment("name", NAME_QUOTE), new Segment(null, FOOD)));
+        jdbc.update("UPDATE memory SET profile_hold = ? WHERE id = ?", "v1.깨진-암호문", memory.id());
+        asked("매운 음식 얘기는 기억에서 빼 줘");
+
+        JsonNode result = send("memory_forget", json.createObjectNode().put("memory_id", memory.id()).put("remaining_content", "해산물을 좋아한다"));
+
+        assertThat(isError(result)).as(text(result)).isTrue();
+        assertThat(text(result)).contains("지금은 기억을 고칠 수 없다");
+        assertThat(memoryRepository.findById(memory.id()).orElseThrow().content()).isEqualTo(NAME_QUOTE + FOOD);
+    }
+
+
+    @Test
     @DisplayName("가림이 낡았거나 나누지 못한 기억은 고치지 않고 까닭을 알리며 본문이 그대로다")
     void refusesStaleAndUnsplit() throws Exception {
         Memory stale = inTransaction(() -> {

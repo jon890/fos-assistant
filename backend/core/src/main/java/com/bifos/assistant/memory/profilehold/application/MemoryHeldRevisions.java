@@ -13,8 +13,6 @@ import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 비서가 가림이 있는 기억을 고치면 가려 둔 칸 구절을 새 본문 뒤에 다시 붙이고 가림을 다시 적는다. 규칙은
@@ -52,7 +50,6 @@ public class MemoryHeldRevisions {
      * @throws MemoryHeldEditRefused 가림이 낡았거나 나누지 못했거나 붙이면 상한을 넘을 때. 고치지 않는다
      * @throws ApiException 가림을 풀지 못해 붙일 구절을 모를 때 {@code MEMORY_ENCRYPTION_UNAVAILABLE}
      */
-    @Transactional(propagation = Propagation.MANDATORY)
     public boolean revise(Memory locked, String content, String title, String summary, int contentMax, Consumer<String> write) {
         Optional<MemoryProfileHold> found = holds.holdOf(locked);
         if (found.isEmpty()) {

@@ -205,6 +205,10 @@ public class UserProfileSeeding {
             }
             Item item = items.get(entry.memoryId());
             if (item == null) {
+                if (memory.revision() != entry.revision()) {
+                    // 모델이 본 뒤 기억이 바뀌었다. 옛 본문의 판단으로 가림을 지우지 않고 다음 차례가 새 본문을 다시 본다(rule-68)
+                    continue;
+                }
                 // 결과에 없는 기억은 칸 내용이 없다
                 tries.remove(entry.memoryId());
                 if (batch.resplit()) {

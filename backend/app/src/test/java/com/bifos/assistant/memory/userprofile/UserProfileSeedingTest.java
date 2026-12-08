@@ -248,6 +248,26 @@ class UserProfileSeedingTest {
 
 
     @Test
+    @DisplayName("다시 나누는 동안 사용자가 기억을 또 고치고 모델이 결과에서 그 기억을 빼면 옛 본문의 판단으로 가림을 지우지 않고 다음 차례가 새 본문을 다시 본다")
+    void omittedResplitKeepsHoldWhenMemoryChanged() {
+        done();
+        Memory memory = heldMemory(List.of());
+        storeProfile(UserProfile.empty().with(UserProfileField.NAME, new Slot("지수", SlotState.PENDING, List.of(), null)));
+        memoryService.update(user, memory.id(), FOOD + " 그리고 단 것도.", MemoryRetrieval.SEARCH);
+
+        SeedBatch batch = seeding.next(user.id()).orElseThrow();
+        assertThat(batch.resplit()).isTrue();
+        memoryService.update(user, memory.id(), NAME_QUOTE + " " + FOOD, MemoryRetrieval.SEARCH);
+        seeding.receive(batch, "<profile-seed>[]</profile-seed>");
+
+        Memory after = reload(memory);
+        MemoryProfileHold hold = holds.holdOf(after).orElseThrow();
+        assertThat(hold.stale(after.revision())).as("가림이 남아 실행에서 그 기억 전체가 빠진다").isTrue();
+        assertThat(seeding.next(user.id())).as("다음 차례가 새 본문을 다시 나눈다").isPresent();
+    }
+
+
+    @Test
     @DisplayName("나누지 못한(unsplit) 기억을 사용자가 고쳐 다시 나누면 확인 전이고 값이 있는 칸만 가리고 그 칸 memoryIds 에 기억을 더하며, 이어 그 칸을 확인하면 조각이 지워져 가림이 풀린다")
     void resplitOfUnsplitHoldsPendingOnlyAndConfirmReleases() {
         done();
