@@ -31,6 +31,13 @@ DISPLAY_TIMEOUT_SECONDS = 10
 # 끌 때 Chromium 이 프로필을 정상 종료로 남길 시간이다. 그 뒤에 중계와 가상 디스플레이를 끈다.
 # 가상 디스플레이를 먼저 끄면 Chromium 이 X 연결을 잃고 비정상 종료해 「이전 세션 이어서 열기」 가 흔들린다.
 CHROMIUM_STOP_SECONDS = 8
+# 렌더러 프로세스 수의 상한이다. 운영 컨테이너는 프로세스(스레드 포함) 수 한도 512 를 받는다(값은 운영 저장소가 갖는다).
+# 2026-12-08 운영에서 한도에 닿았을 때 렌더러 20개가 스레드 407개(하나에 약 20개)를 썼고, 렌더러 밖 Chromium 프로세스가 약 100개를 썼다.
+# 그 100개와 중계(연결마다 스레드 2개), 시작 스크립트, Xvfb 를 빼면 렌더러에 남는 자리는 약 17개다.
+# 무거운 페이지에서 렌더러 하나의 스레드가 두 배로 느는 것을 감안해 그 절반인 8 로 둔다.
+# 이 값은 느슨한 상한이다. 넘으면 Chromium 이 같은 사이트의 탭끼리만 렌더러를 함께 쓰고, 사이트 격리 때문에 서로 다른 사이트의 탭은
+# 여전히 렌더러를 따로 띄운다. 그래서 다른 사이트 탭이 많으면 8개를 넘을 수 있고, 켤 때 복원된 탭을 닫는 정리와 되살리기 상한이 함께 막는다.
+RENDERER_PROCESS_LIMIT = 8
 
 
 def hold_profile(profile):
@@ -101,6 +108,7 @@ def chromium_command(profile, port):
         # 그래픽 장치가 없는 가상 디스플레이에서는 WebGL 이 꺼진다. WebGL 만 headless 때처럼 SwiftShader 로 그린다.
         # --use-angle=swiftshader 는 화면 합성까지 SwiftShader 로 돌려 같은 페이지에서 CPU 를 약 5배 썼다(2026-12-07 측정)
         "--enable-unsafe-swiftshader",
+        f"--renderer-process-limit={RENDERER_PROCESS_LIMIT}",
         "--remote-debugging-address=127.0.0.1", f"--remote-debugging-port={port + 1}",
         "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
         "--disable-sync", "--disable-component-update", "--password-store=basic",
@@ -150,10 +158,11 @@ def main():
         named.append(("chromium", subprocess.Popen(
             chromium_command(profile, port), env={**os.environ, "DISPLAY": display},
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
+        # 중계의 오류 출력은 그대로 컨테이너 로그로 둔다. 연결을 닫은 까닭의 종류만 적고 내용은 적지 않는다
         named.append(("cdp-relay", subprocess.Popen([
             "python3", "/usr/local/bin/cdp-relay.py", "--port", str(port),
             "--allow", os.environ["BROWSER_BACKEND_ADDRESS"],
-        ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
+        ], stdout=subprocess.DEVNULL)))
         while not stopping and all(child.poll() is None for _, child in named):
             time.sleep(0.2)
         if stopping:
