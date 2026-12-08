@@ -14,6 +14,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
@@ -43,6 +44,11 @@ public class ConnectorApprovalBrowser {
         ErrorCode.BROWSER_BUSY,
         ErrorCode.BROWSER_STOP_FAILED,
         ErrorCode.BROWSER_NOT_FOUND);
+
+    /** 요청 밖에서 계속 실행하는 승인이 차례를 쥐는 상한이다. 원고 저장 worker 의 저장보다 길다 */
+    static final Duration HOLD_MAX = Duration.ofMinutes(15);
+    /** 그 실행이 끝났는지 다시 보는 간격이다 */
+    static final Duration HOLD_POLL = Duration.ofSeconds(2);
 
     private final ConnectorActionRepository actions;
     private final ConnectorCatalogCache catalog;
@@ -112,6 +118,35 @@ public class ConnectorApprovalBrowser {
         return inTurn(user.id(), actionId, run).orElseGet(() -> new ConnectorActionDetails(actions, catalog, clock)
             .view(actions.findByPublicId(actionId).orElseThrow(ConnectorActionDetails::notFound))
             .withBrowserQueue(queue(user.id(), actionId).orElse(null)));
+    }
+
+
+    /**
+     * 차례를 쥐고 도는 승인 실행 안에서 부른다. 승인 줄이 요청 밖에서 계속 실행(원고 저장 worker)하는 동안 차례를 쥐고, 줄이 {@code EXECUTING} 에서 벗어나거나
+     * {@link #HOLD_MAX} 가 지나면 놓는다. 기다림은 흐른 시간으로 센다.
+     */
+    public void holdWhileExecuting(Long userId, UUID actionId) {
+        queue.handOff(userId, BrowserTurnKeys.action(actionId), "browser-approval-hold", () -> {
+            long until = System.nanoTime() + HOLD_MAX.toNanos();
+            while (executing(actionId) && System.nanoTime() < until) {
+                try {
+                    Thread.sleep(HOLD_POLL.toMillis());
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+        });
+    }
+
+
+    private boolean executing(UUID actionId) {
+        try {
+            return actions.findByPublicId(actionId).map(action -> action.status() == ActionStatus.EXECUTING).orElse(false);
+        } catch (RuntimeException ex) {
+            log.warn("approval execution state read failed actionId={} kind={}", actionId, ex.getClass().getSimpleName());
+            return false;
+        }
     }
 
 
