@@ -57,7 +57,7 @@ class ContentDraftSaveApprovalFailureLogTest {
             mock(ContentDraftBindingAccess.class), mock(ConnectorCatalogCache.class), mutations, mock(ContentDraftJobLocks.class), tickets,
             mock(ObjectProvider.class), mock(DecisionFeedbackRecorder.class), mock(ApplicationEventPublisher.class),
             mock(NotificationService.class), mock(ConversationNotices.class), mock(PlatformTransactionManager.class),
-            mock(ConnectorApprovalBrowser.class), Clock.fixed(Instant.parse("2026-11-30T00:00:00Z"), ZoneOffset.UTC),
+            mock(ConnectorApprovalBrowser.class), mock(ObjectProvider.class), Clock.fixed(Instant.parse("2026-11-30T00:00:00Z"), ZoneOffset.UTC),
             mock(ConnectorWorkLogs.class), mock(StoppedSubtaskActions.class));
         UUID actionId = UUID.randomUUID();
         when(mutations.run(any(), any(), any())).thenReturn(reserved());

@@ -48,7 +48,7 @@ public class ConnectorApprovalBrowser {
     /** 요청 밖에서 계속 실행하는 승인이 차례를 쥐는 상한이다. 원고 저장 worker 의 저장보다 길다 */
     static final Duration HOLD_MAX = Duration.ofMinutes(15);
     /** 그 실행이 끝났는지 다시 보는 간격이다 */
-    static final Duration HOLD_POLL = Duration.ofSeconds(2);
+    static final Duration HOLD_POLL = Duration.ofSeconds(5);
 
     private final ConnectorActionRepository actions;
     private final ConnectorCatalogCache catalog;
@@ -124,11 +124,14 @@ public class ConnectorApprovalBrowser {
     /**
      * 차례를 쥐고 도는 승인 실행 안에서 부른다. 승인 줄이 요청 밖에서 계속 실행(원고 저장 worker)하는 동안 차례를 쥐고, 줄이 {@code EXECUTING} 에서 벗어나거나
      * {@link #HOLD_MAX} 가 지나면 놓는다. 기다림은 흐른 시간으로 센다.
+     *
+     * @param refresh 줄 상태를 보기 전마다 부른다. 실행의 결과를 받아 줄을 끝내는 길이다(원고 저장은 worker 에게 묻는다). 화면이 결과를 묻지 않아도 줄이 끝나게 한다.
+     * 실패해도 다음 간격에 다시 부른다
      */
-    public void holdWhileExecuting(Long userId, UUID actionId) {
+    public void holdWhileExecuting(Long userId, UUID actionId, Runnable refresh) {
         queue.handOff(userId, BrowserTurnKeys.action(actionId), "browser-approval-hold", () -> {
             long until = System.nanoTime() + HOLD_MAX.toNanos();
-            while (executing(actionId) && System.nanoTime() < until) {
+            while (System.nanoTime() < until && refreshed(actionId, refresh) && executing(actionId)) {
                 try {
                     Thread.sleep(HOLD_POLL.toMillis());
                 } catch (InterruptedException ex) {
@@ -137,6 +140,17 @@ public class ConnectorApprovalBrowser {
                 }
             }
         });
+    }
+
+
+    /** 결과를 받아 본다. 실패는 경고만 남기고 상태 확인으로 넘어간다. 늘 참이다. */
+    private static boolean refreshed(UUID actionId, Runnable refresh) {
+        try {
+            refresh.run();
+        } catch (RuntimeException ex) {
+            log.warn("approval execution refresh failed actionId={} kind={}", actionId, ex.getClass().getSimpleName());
+        }
+        return true;
     }
 
 

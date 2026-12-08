@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -18,6 +19,7 @@ import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -40,22 +42,27 @@ class ConnectorApprovalBrowserHoldTest {
         when(action.status()).thenReturn(ActionStatus.EXECUTING, ActionStatus.SUCCEEDED);
         when(actions.findByPublicId(actionId)).thenReturn(Optional.of(action));
 
-        browser.holdWhileExecuting(OWNER, actionId);
+        AtomicInteger refreshes = new AtomicInteger();
+
+        browser.holdWhileExecuting(OWNER, actionId, refreshes::incrementAndGet);
 
         ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
         verify(queue).handOff(eq(OWNER), eq(BrowserTurnKeys.action(actionId)), any(), task.capture());
         task.getValue().run();
         verify(actions, times(2)).findByPublicId(actionId);
+        assertThat(refreshes).as("줄 상태를 볼 때마다 먼저 결과를 받아 본다").hasValue(2);
     }
 
 
     @Test
-    @DisplayName("줄을 읽지 못하면 차례를 쥐고 기다리지 않고 바로 놓는다")
+    @DisplayName("결과 묻기가 실패하고 줄을 읽지 못하면 차례를 쥐고 기다리지 않고 바로 놓는다")
     void releasesWhenRowMissing() {
         UUID actionId = UUID.randomUUID();
         when(actions.findByPublicId(actionId)).thenReturn(Optional.empty());
 
-        browser.holdWhileExecuting(OWNER, actionId);
+        browser.holdWhileExecuting(OWNER, actionId, () -> {
+            throw new IllegalStateException("worker");
+        });
 
         ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
         verify(queue).handOff(eq(OWNER), eq(BrowserTurnKeys.action(actionId)), any(), task.capture());
