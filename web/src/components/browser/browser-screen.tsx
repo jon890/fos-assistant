@@ -90,10 +90,14 @@ export function BrowserScreen({
   const viewOnly = blocksInput(band);
   const inputOff = closed !== null || viewOnly;
   // 보기 전용이면 서버가 시작 주소로 가지 않는다(browser-lock 스펙 DECISION27). 「직접 할게요」 뒤에 그 주소를 연다
+  // 처음 받은 owner 사건만 본다. 그때 사람이 쥐었으면 서버가 이미 그 주소로 갔다. 가져오기 도중 사람 차지가 된 것은 응답 뒤에 연다
   const startPending = useRef(startUrl);
+  const firstOwner = useRef(true);
   useEffect(() => {
-    if (band !== null && !viewOnly) startPending.current = null;
-  }, [band, viewOnly]);
+    if (stream.owner === null || !firstOwner.current) return;
+    firstOwner.current = false;
+    if (stream.owner.owner === "HUMAN") startPending.current = null;
+  }, [stream.owner]);
   const holds = useScreenHold({
     setHold: stream.setHold,
     setOwner: stream.setOwner,

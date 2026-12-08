@@ -681,6 +681,29 @@ test("owner 사건으로 다섯 띠를 2초 안에 바꿔 그리고, 일 이름�
   await expect.poll(() => ofType(fake.inputs, "mouse").length).toBeGreaterThan(0);
 });
 
+test("가져오기 응답보다 사람 차지 owner 사건이 먼저 와도 보기 전용이라 열지 못한 시작 주소를 응답 뒤에 연다", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  let release: () => void = () => {};
+  const answered = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/browser/takeover", async (route) => {
+    await answered;
+    await route.fulfill({ status: 204 });
+  });
+  await openScreen(page, fake, "/browser?url=https%3A%2F%2Fexample.com%2Flogin");
+  await fake.push([["owner", { owner: "NONE", human: null, work: null, more: 0 }]]);
+  await page.getByTestId("idle-band").getByRole("button", { name: "직접 할게요" }).click();
+
+  await fake.push([["owner", { owner: "HUMAN", human: "TAKEN", work: null, more: 0 }]]);
+  await expect(page.getByTestId("human-band")).toContainText("직접 하는 중이에요.");
+  release();
+
+  await expect
+    .poll(() => ofType(fake.inputs, "navigate"))
+    .toEqual([{ type: "navigate", url: "https://example.com/login" }]);
+});
+
 test("돌려주기 응답보다 이어 간 일의 owner 사건이 먼저 오면 그 사건의 띠를 그대로 둔다", async ({
   page,
 }) => {
