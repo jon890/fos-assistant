@@ -108,7 +108,7 @@ class McpProfileFieldSimilarityTest {
         MemoryCaptureService captures = mock(MemoryCaptureService.class);
         McpMemoryRemember remember = new McpMemoryRemember(memories, captures, mock(McpCaptureJudge.class), topics);
 
-        Map<String, Object> result = remember.remember(caller, "호칭", "앞으로 지수라고 불러 달라고 했다", "앞으로 지수라고 불러 달라고 했다", 12L, null, false, List.of());
+        Map<String, Object> result = remember.remember(caller, "호칭", "앞으로 지수라고 불러 달라고 했다", "앞으로 지수라고 불러 달라고 했다", 12L, null, List.of());
 
         assertThat(textOf(result)).contains("status=profile_field");
         verify(captures, never()).remember(any(), any(), any());
