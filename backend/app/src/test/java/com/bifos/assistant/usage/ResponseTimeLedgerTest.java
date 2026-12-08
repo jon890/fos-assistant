@@ -2,6 +2,8 @@ package com.bifos.assistant.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
@@ -43,6 +45,8 @@ class ResponseTimeLedgerTest {
     TestClock clock;
     @Autowired
     TransactionTemplate transactions;
+    @Autowired
+    ConversationRepository conversations;
 
     private ResponseTimeRows rows;
     private Long userId;
@@ -295,6 +299,26 @@ class ResponseTimeLedgerTest {
 
         assertThat(rows.column(root, "response_outcome")).isEqualTo("CANCELLED");
         assertThat(rows.instant(root, "response_done_at")).isEqualTo(T0.plusSeconds(40));
+    }
+
+
+    @Test
+    @DisplayName("결과를 기다리던 중 대화를 지우고 정리해 하위 작업 줄이 사라져도 성공이 아니라 지운 시각에 중지로 들어간다")
+    void deletedConversationClosesWaitingResults() {
+        Long conversationId = conversations.save(Conversation.startedBy(userId, "지울 대화", null, T0)).id();
+        Long root = rows.root(userId, conversationId, "CHAT", "SUCCEEDED", null, T0, ANSWERED);
+        Long work = rows.work(userId, conversationId, root);
+
+        ledger.settle(root);
+        assertThat(rows.instant(root, "response_done_at")).isNull();
+
+        Instant deletedAt = T0.plusSeconds(300);
+        jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(deletedAt), conversationId);
+        jdbc.update("DELETE FROM delegated_subtask WHERE id = ?", work);
+        ledger.settle(root);
+
+        assertThat(rows.column(root, "response_outcome")).isEqualTo("CANCELLED");
+        assertThat(rows.instant(root, "response_done_at")).isEqualTo(deletedAt);
     }
 
 

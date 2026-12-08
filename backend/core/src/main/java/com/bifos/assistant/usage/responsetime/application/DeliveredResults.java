@@ -4,6 +4,7 @@ import com.bifos.assistant.usage.responsetime.domain.ResultState;
 import com.bifos.assistant.usage.responsetime.infra.DeliveryRow;
 import com.bifos.assistant.usage.responsetime.infra.ResponseTimeQueries;
 import com.bifos.assistant.usage.responsetime.infra.ResultRow;
+import com.bifos.assistant.usage.responsetime.infra.SqlInstants;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -50,6 +51,39 @@ class DeliveredResults {
         List<ResultRow> delegated = queries.findDelegatedResults(rootId);
         List<ResultRow> natives = queries.findNativeResults(rootId);
         List<ResultRow> works = queries.findWorkResults(rootId);
+        Instant deletedAt = deletedAt(conversationId);
+        if (deletedAt != null) {
+            return afterDeletion(stateOf(delegated, natives, works, conversationId, answeredAt), deletedAt);
+        }
+        return stateOf(delegated, natives, works, conversationId, answeredAt);
+    }
+
+
+    /**
+     * 대화를 지웠으면 그때까지 전해지지 않은 결과는 지운 시각에 닫힌 것이다(스펙 DECISION35). 대화 정리가 하위 작업 줄을 지워 결과 목록이 비었을 수 있다. 맡긴
+     * turn 이 묶음에 들기 전에 대화를 지웠다면 결과를 기다리던 중이었으므로, 목록이 비어도 지운 시각에 닫힌 것으로 본다.
+     */
+    static List<ResultState> afterDeletion(List<ResultState> states, Instant deletedAt) {
+        if (states.isEmpty()) {
+            return List.of(ResultState.closed(deletedAt));
+        }
+        return states.stream()
+            .map(state -> state.status() == ResultState.Status.PENDING ? ResultState.closed(deletedAt) : state)
+            .toList();
+    }
+
+
+    private Instant deletedAt(Long conversationId) {
+        if (conversationId == null) {
+            return null;
+        }
+        List<Object> found = queries.findConversationDeletedAt(conversationId);
+        return found.isEmpty() ? null : SqlInstants.of(found.getFirst());
+    }
+
+
+    private List<ResultState> stateOf(
+        List<ResultRow> delegated, List<ResultRow> natives, List<ResultRow> works, Long conversationId, Instant answeredAt) {
         if (delegated.isEmpty() && natives.isEmpty() && works.isEmpty()) {
             return List.of();
         }

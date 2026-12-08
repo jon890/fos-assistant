@@ -108,6 +108,11 @@ public interface ResponseTimeQueries extends Repository<ResponseTimeRecord, Long
     List<DeliveryRow> findDeliveries(@Param("conversationId") Long conversationId);
 
 
+    /** 대화를 지운 시각이다. 지우지 않았거나 대화가 없으면 비어 있다. 시각 값은 {@link SqlInstants#of} 로 읽는다. */
+    @Query(value = "select deleted_at from conversation where id = :conversationId", nativeQuery = true)
+    List<Object> findConversationDeletedAt(@Param("conversationId") Long conversationId);
+
+
     @Query(
         value = "select coalesce(max(response_seq_all), 0) from agent_execution where user_id = :userId and response_kind = :kind",
         nativeQuery = true)

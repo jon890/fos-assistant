@@ -89,6 +89,17 @@ class DeliveredResultsTest {
     }
 
 
+    @Test
+    @DisplayName("지운 대화에서는 기다리던 결과가 지운 시각에 닫히고, 정리로 결과 목록이 비어도 닫힌 것으로 본다")
+    void deletionClosesPendingResults() {
+        Instant deletedAt = T0.plusSeconds(300);
+
+        assertThat(DeliveredResults.afterDeletion(List.of(ResultState.delivered(T0.plusSeconds(20)), ResultState.pending()), deletedAt))
+            .containsExactly(ResultState.delivered(T0.plusSeconds(20)), ResultState.closed(deletedAt));
+        assertThat(DeliveredResults.afterDeletion(List.of(), deletedAt)).containsExactly(ResultState.closed(deletedAt));
+    }
+
+
     private static DeliveryRow delivery(String source, String key, String status, Instant finishedAt) {
         return new Row("{\"version\":1,\"items\":[{\"source\":\"" + source + "\",\"resultKey\":\"" + key + "\"}]}", status, finishedAt);
     }
