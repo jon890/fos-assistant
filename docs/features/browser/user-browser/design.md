@@ -33,7 +33,7 @@ PR1 은 웹만 바꾼다. Control Plane, fos-ctx, 플러그인과 넘기기 계�
 | `web/src/lib/handoff.ts` | 주소 변화 판정 `watchHandoffTab` 과 새 카드 판정 같은 순수 함수 |
 | `web/src/lib/notification.ts` | `HANDOFF_REQUESTED` 의 갈 곳에 `?handoff=open` |
 | `conversation-session-view.tsx` | 훅을 부르고 `HandoffList` 와 `HandoffPanel` 을 잇는다 |
-| `docs/features/browser/user-browser/flow.md` | "대화 위 화면" 절을 새로 쓰고, "로그인 화면" 의 `/browser?tab=` 줄을 "새 창으로 열기" 로 고친다. `docs/features/connectors/naver-shopping/README.md` 의 "화면 넘기기" 와 `HandoffList` 주석의 "새 창" 도 고친다 |
+| `docs/features/browser/user-browser/flow.md` | "대화 위 화면" 절을 새로 쓰고, "로그인 화면" 의 `/browser?tab=` 줄을 "새 창으로 열기" 로 고친다. `docs/features/connectors/naver-shopping/flow.md` 의 "화면 넘기기" 와 `HandoffList` 주석의 "새 창" 도 고친다 |
 
 화면 중계, 입력, 탭 옮기기는 `BrowserScreen` 과 `useScreenStream` 을 그대로 쓴다. 한 브라우저에 화면이 하나인 규칙과 `replaced` 안내([사용자 브라우저](flow.md) "로그인 화면")도 그대로라 패널이 따로 만들지 않는다.
 
@@ -282,7 +282,7 @@ Control Plane 과 웹 → fos-ctx 1.8.0 → 플러그인. 순서를 어겨도 �
 | `web/src/components/chat/handoff-browser.tsx`(새, 옛 `handoff-panel.tsx`) | PR1 의 `HandoffPanel` 에서 패널 껍데기를 `todo-panel.tsx` 로 넘기고 「내 브라우저」 탭 본문(`HandoffBrowser`)만 남긴다 |
 | `web/src/lib/todo.ts`(새) | `activeAsk` 와 「할 일 N건」 글 |
 | `web/src/lib/notification.ts` | `APPROVAL_REQUESTED` 의 갈 곳에 `?todo=open` |
-| `docs/features/connectors/connector-policy/README.md` | 「화면」 의 40% 규칙을 「할 일」 탭으로 바꾼다 |
+| `docs/features/connectors/connector-policy/flow.md` | "화면" 의 40% 규칙을 "할 일" 탭으로 바꾼다 |
 | `docs/features/chat/chat/README.md` | 「질문 카드가 갈리는 지점」 에 「할 일」 탭 줄 |
 | `docs/features/browser/user-browser/flow.md` | "대화 위 화면" 을 두 탭으로 고친다 |
 
@@ -321,4 +321,4 @@ Control Plane 과 웹 → fos-ctx 1.8.0 → 플러그인. 순서를 어겨도 �
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 승인 카드를 입력창 위에서 옆 패널 "할 일" 탭으로 옮긴다 | architecture | [ADR-20261113 / todo-tab](../../../../web/docs/adr/archive/ADR-20261113-todo-tab.md). `connector-policy.md` 의 40% 규칙을 대체한다 | 이 절, `docs/features/connectors/connector-policy/README.md` 의 "화면" |
+| 승인 카드를 입력창 위에서 옆 패널 "할 일" 탭으로 옮긴다 | architecture | [ADR-20261113 / todo-tab](../../../../web/docs/adr/archive/ADR-20261113-todo-tab.md). `connector-policy.md` 의 40% 규칙을 대체한다 | 이 절, `docs/features/connectors/connector-policy/flow.md` 의 "화면" |

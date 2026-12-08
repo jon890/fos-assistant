@@ -5,7 +5,7 @@
 - Date: 2026-11-20
 - **decision-type**: `architecture`
 - **areas**: `operations`
-- **현재 규칙의 원본**: [연결 반영 자동화 설계](../../features/connectors/connector/design.md), [플러그인 연결](../../features/connectors/connector/README.md) 의 "바인딩의 반영 맞추기", [`dashboard-profile-api/README.md`](../../../hermes/plugins/dashboard-profile-api/README.md) 의 플러그인 절
+- **현재 규칙의 원본**: [연결 반영 자동화 설계](../../features/connectors/connector/design.md), [플러그인 연결](../../features/connectors/connector/flow.md) 의 "바인딩의 반영 맞추기", [`dashboard-profile-api/README.md`](../../../hermes/plugins/dashboard-profile-api/README.md) 의 플러그인 절
 - **결정**:
   - 이미 있던 서버의 정의나 값이 바뀐 설치와 뗀 이름을 다시 붙인 설치는 공유 gateway 를 재시작하지 않는다. Control Plane 이 그 profile 의 실행이 비기를 최대 10분 기다린 뒤 대시보드 plugin 에 설정의 그 서버 항목만 `enabled: false` 로 쓰게 하고(소유 기록은 그대로 둔다), 두 맞추기 주기 뒤 다시 켜게 한다. 다시 켠 설치는 [ADR-20261007 / connector-live-reload](ADR-20261007-connector-live-reload.md) 의 반영 예정 확인이 맡는다.
   - `fos-ctx` plugin 파일이 바뀐 설치만 재시작을 기다린다. 대시보드 plugin 이 Hermes 의 `gateway.status` 로 gateway 프로세스의 시작 시각을 답하고, Control Plane 이 그 시각보다 앞서 대기가 된 바인딩을 스스로 반영 맞추기 한다.

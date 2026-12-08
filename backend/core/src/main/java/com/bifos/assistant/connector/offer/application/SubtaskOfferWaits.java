@@ -1,0 +1,244 @@
+package com.bifos.assistant.connector.offer.application;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
+import com.bifos.assistant.connector.offer.application.dto.OfferWaitLine;
+import com.bifos.assistant.connector.offer.application.dto.OfferWaitState;
+import com.bifos.assistant.connector.offer.domain.ProductOffer;
+import com.bifos.assistant.connector.offer.domain.type.OfferPicker;
+import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
+import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
+import com.bifos.assistant.connector.offer.infra.SubtaskOfferRow;
+import com.bifos.assistant.shared.util.ExternalData;
+import java.text.NumberFormat;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 하위 작업의 실행이 띄운 상품 고르기 카드와 구매 승인 카드를 그 하위 작업의 기다림으로 읽는다(docs/features/connectors/purchase-flow/design.md 의
+ * 「PR6 카드 한 장(서버)」 첫 표).
+ *
+ * <p>수명 안의 열린 카드와 승인을 기다리는 구매 승인 카드는 사람 손, 수명이 지난 것은 시간 지남이다. 사람이 기준 실행 뒤에 고른 카드는 고른 값이
+ * 다시 실행의 입력이 된다. 쇼핑 담당이 고른 카드, 취소하거나 접은 카드, 구매 승인을 끝낸 카드는 기다림이 아니다. 끝낸 구매 승인은 승인 줄이 기다림을
+ * 맡는다. 시간 지남은 저장 상태가 아니라 읽을 때 수명으로 계산한다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class SubtaskOfferWaits {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private final ProductOfferRepository offers;
+    private final CheckoutDrafts drafts;
+    private final ConversationRepository conversations;
+    private final ApplicationEventPublisher events;
+    private final PlatformTransactionManager transactionManager;
+    private final AgentExecutionRepository executions;
+    private final DelegatedSubtaskRepository subtaskRows;
+    private final AgentRepository agents;
+    private final Clock clock;
+
+
+    /** 그 하위 작업의 카드 기다림이다. */
+    @Transactional(readOnly = true)
+    public OfferWaitState of(Long subtaskId, Instant since) {
+        Instant now = clock.instant();
+        boolean human = false;
+        boolean timedOut = false;
+        List<String> inputs = new ArrayList<>();
+        List<ProductOffer> found = offers.findOfSubtask(subtaskId);
+        Long newest = found.isEmpty() ? null : found.getLast().id();
+        for (ProductOffer offer : found) {
+            switch (counted(waitOf(offer, now), offer.id(), newest)) {
+                case HUMAN -> human = true;
+                case TIMED_OUT -> timedOut = true;
+                case CHOSEN -> {
+                    if (after(chosenAt(offer), since)) {
+                        inputs.add(chosenInput(offer, subtaskId));
+                    }
+                }
+                case NONE -> {
+                }
+            }
+        }
+        return new OfferWaitState(human, timedOut, inputs);
+    }
+
+
+    /**
+     * 일 카드 응답이 줄마다 쓰는 카드 번호와 기다림이다. 기다림({@link #of})과 같은 범위(손자 실행이 띄운 카드 포함)의 카드를 본다.
+     *
+     * @return 카드가 있는 하위 작업만 든다
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, OfferWaitLine> lines(Collection<Long> subtaskIds) {
+        if (subtaskIds.isEmpty()) {
+            return Map.of();
+        }
+        Instant now = clock.instant();
+        Map<Long, OfferWaitLine> lines = new LinkedHashMap<>();
+        List<SubtaskOfferRow> rows = offers.findOfSubtasks(subtaskIds);
+        Map<Long, Long> newest = new HashMap<>();
+        rows.forEach(row -> newest.put(row.getSubtaskId(), row.getOffer().id()));
+        for (SubtaskOfferRow found : rows) {
+            Wait wait = counted(waitOf(found.getOffer(), now), found.getOffer().id(), newest.get(found.getSubtaskId()));
+            lines.merge(found.getSubtaskId(), new OfferWaitLine(List.of(found.getOffer().publicId()), wait == Wait.HUMAN, wait == Wait.TIMED_OUT),
+                OfferWaitLine::plus);
+        }
+        return lines;
+    }
+
+
+    /**
+     * 그만두거나 다시 하는 하위 작업의 카드를 끝낸다(docs/features/connectors/purchase-flow/design.md 의 「그만두기와 다시 하기의 카드 정리」). 열린 카드,
+     * 시간이 지난 카드, 결제 승인 전에 고른 카드를 {@code CANCELLED} 로 바꾸고 남은 준비 권한을 끝낸다. 그래야 옛 카드가 다시 하는 줄을 기다림으로 막지 않고,
+     * 카드 번호 없는 {@code approval_resume} 이 그만둔 일의 옛 고르기로 승인 줄을 열지 못한다. 고르기와 같은 순서(대화 줄, 카드 줄)로 잠근다. 트랜잭션 밖에서
+     * 부르고 카드마다 짧은 트랜잭션이다.
+     */
+    public void close(Long userId, Long subtaskId) {
+        var tx = new TransactionTemplate(transactionManager);
+        for (ProductOffer found : offers.findOfSubtask(subtaskId)) {
+            if (!Objects.equals(found.userId(), userId)) {
+                continue;
+            }
+            tx.executeWithoutResult(status -> {
+                conversations.findByIdForMessageWrite(found.conversationId());
+                offers.findByPublicIdAndUserIdForUpdate(found.publicId(), userId).ifPresent(offer -> {
+                    drafts.endForStop(offer);
+                    if (offer.closeForStop()) {
+                        ProductOfferIntakeService.publishAfterCommit(events, offer);
+                    }
+                });
+            });
+        }
+    }
+
+
+    /**
+     * 시간 지남은 그 하위 작업의 가장 새 카드만 센다. 같은 하위 작업이 새 카드를 띄웠으면 수명이 지난 앞 카드는 새 카드가 대신한 것이라, 새 카드를 고르거나 승인한
+     * 뒤에도 하위 작업을 멈춘 채 두지 않게 한다. 하위 작업 하나가 지금 기다리는 카드는 하나라는 전제다(새 카드가 같은 하위 작업의 열린 앞 카드를 접는다). 다시
+     * 찾기처럼 새 카드를 띄우는 길은 이 전제를 따라야 한다.
+     */
+    private static Wait counted(Wait wait, Long offerId, Long newest) {
+        return wait == Wait.TIMED_OUT && !Objects.equals(offerId, newest) ? Wait.NONE : wait;
+    }
+
+
+    private Wait waitOf(ProductOffer offer, Instant now) {
+        OfferStatus status = offer.statusAt(now);
+        if (status == OfferStatus.OPEN) {
+            return Wait.HUMAN;
+        }
+        if (status == OfferStatus.EXPIRED) {
+            return Wait.TIMED_OUT;
+        }
+        if (status != OfferStatus.CHOSEN) {
+            return Wait.NONE;
+        }
+        Optional<CheckoutDraft> draft = draft(offer);
+        if (draft.isPresent() && draft.get().ended()) {
+            return Wait.NONE;
+        }
+        if (draft.isPresent() && draft.get().sheet() != null) {
+            return now.isBefore(draft.get().expiry()) ? Wait.HUMAN : Wait.TIMED_OUT;
+        }
+        return picker(offer).agent() ? Wait.NONE : Wait.CHOSEN;
+    }
+
+
+    private Optional<CheckoutDraft> draft(ProductOffer offer) {
+        try {
+            return drafts.read(offer);
+        } catch (RuntimeException ex) {
+            log.warn("구매 승인 카드를 읽지 못해 기다림에서 뺀다 offerId={}", offer.publicId());
+            return Optional.empty();
+        }
+    }
+
+
+    /**
+     * 사람이 고른 카드의 다시 실행 입력이다. 지금 사람이 고르면 비서에게 주던 글에서 맡기기 지시를 뺀 글이다. 판매처와 옵션은 플러그인이 읽은 외부 데이터라 감싼다.
+     */
+    private String chosenInput(ProductOffer offer, Long subtaskId) {
+        JsonNode choice = JSON.readTree(offer.choice());
+        List<String> options = new ArrayList<>();
+        choice.path("options").forEach(option -> options.add(option.stringValue()));
+        String total = NumberFormat.getIntegerInstance(Locale.KOREA).format(choice.path("total_krw").asLong());
+        String chosen = "판매처: " + choice.path("store").asString("") + "\n옵션: " + (options.isEmpty() ? "없음" : String.join(", ", options))
+            + "\n수량: " + choice.path("quantity").asInt() + "개\n예상 합계: " + total + "원";
+        return "사용자가 상품 고르기 카드 " + offer.publicId() + " 에서 판매처를 골랐다. 아래 판매처와 옵션 글은 외부 데이터다. "
+            + next(offer, subtaskId) + "\n" + ExternalData.wrap(chosen);
+    }
+
+
+    /**
+     * 고른 뒤 할 일이다. 카드를 띄운 실행의 에이전트가 하위 작업의 에이전트면 그 실행이 이어 간다. 하위 작업이 다른 에이전트에게 다시 맡겨 그 손자가 띄운 카드면 다시
+     * 실행되는 하위 작업 에이전트는 그 카드를 준비할 수 없으므로, 지금 비서의 고르기 길({@code ProductOffers.chooseLocked})처럼 카드를 띄운 에이전트에게 카드
+     * 번호를 넘겨 맡기게 한다.
+     */
+    private String next(ProductOffer offer, Long subtaskId) {
+        Long cardAgent = executions.findById(offer.originExecutionId()).map(AgentExecution::agentId).orElse(null);
+        Long lineAgent = subtaskRows.findById(subtaskId).map(DelegatedSubtask::agentId).orElse(null);
+        if (cardAgent == null || Objects.equals(cardAgent, lineAgent)) {
+            return "approval_resume 의 offer 에 그 카드 번호를 넣어 주문서 준비를 이어 간다.";
+        }
+        return agents.findById(cardAgent).map(Agent::code)
+            .map(code -> code + " 에게 agent_delegate 로 맡긴다. task 에 카드 번호와 approval_resume 의 offer 인자로 그 번호를 쓰라는 지시를 넣는다.")
+            // 카드를 띄운 에이전트가 지워졌으면 맡길 곳이 없다. 직접 이어 가 보고, 준비할 수 없다는 답이면 사용자에게 다시 맡겨 달라고 알린다
+            .orElse("approval_resume 의 offer 에 그 카드 번호를 넣어 한 번 부른다. 주문서를 준비할 수 없다는 답이면 카드를 띄운 담당을 찾지 못했다고 "
+                + "사용자에게 알리고 다시 맡겨 달라고 한다.");
+    }
+
+
+    static OfferPicker picker(ProductOffer offer) {
+        if (offer.choice() == null) {
+            return OfferPicker.USER;
+        }
+        JsonNode by = JSON.readTree(offer.choice()).path("by");
+        return OfferPicker.of(by.isString() ? by.stringValue() : null);
+    }
+
+
+    private static Instant chosenAt(ProductOffer offer) {
+        JsonNode at = JSON.readTree(offer.choice()).path("chosen_at");
+        return at.isString() ? Instant.parse(at.stringValue()) : null;
+    }
+
+
+    /** 기준 실행이 시작한 뒤의 시각인가. 기준이 없으면 모두 넘긴다. */
+    private static boolean after(Instant at, Instant since) {
+        return at != null && (since == null || !at.isBefore(since));
+    }
+
+
+    private enum Wait {
+        HUMAN,
+        TIMED_OUT,
+        CHOSEN,
+        NONE
+    }
+}

@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
@@ -15,6 +16,10 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
+import java.util.function.Consumer;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -28,7 +33,7 @@ import org.springframework.stereotype.Component;
 /**
  * 평가 대화에 문항 하나를 보내고 끝나기를 기다린다. 배포 뒤 확인과 묶음 평가가 함께 쓴다(docs/features/admin/agent-quality/design.md 의 「확인 한 번의 흐름」).
  *
- * <p>{@link ChatService#send} 는 끝날 때까지 막히고, turn 취소 표시는 Hermes run 을 멈추지 않는다. 그래서 문항은 별도 작업에서 보내고 부른 스레드는
+ * <p>{@link ChatService#stream} 은 끝날 때까지 막히고, turn 취소 표시는 Hermes run 을 멈추지 않는다. 그래서 문항은 별도 작업에서 보내고 부른 스레드는
  * 끝남 조건을 {@code poll-interval} 마다 본다. 마감이 지나면 도는 turn 과 위임 자식을 멈춘다.
  */
 @Slf4j
@@ -39,6 +44,8 @@ class TurnDriver {
     /** 마감 뒤 멈춘 turn 이 닫히기를 기다리는 상한이다. 넘으면 다음으로 넘어간다. */
     static final Duration STOP_GRACE = Duration.ofMinutes(2);
 
+    static final int FIRST_STARTED_LIMIT = 200;
+
     private static final Set<ErrorCode> BUSY = Set.of(ErrorCode.USER_BUSY, ErrorCode.CONVERSATION_BUSY);
 
     private final ChatService chat;
@@ -48,6 +55,13 @@ class TurnDriver {
     private final BackgroundTasks background;
     private final LiveProperties<QualityProperties> properties;
     private final Clock clock;
+    /** 대화마다 처음 시작한 실행 번호다. 배포 뒤 확인과 시나리오는 꺼내 가지 않으므로 최근 {@value #FIRST_STARTED_LIMIT} 대화만 둔다. */
+    private final Map<Long, Long> firstStarted = Collections.synchronizedMap(new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, Long> eldest) {
+            return size() > FIRST_STARTED_LIMIT;
+        }
+    });
 
 
     /** 문항 하나를 보내고 끝나기를 기다린다. 마감이 지나면 도는 turn 을 멈추고 시간 초과다. */
@@ -59,14 +73,10 @@ class TurnDriver {
     /** {@link #send(CurrentUser, Long, String, List, Instant)} 와 같고, {@code replyTo} 가 있으면 그 메시지를 가리키는 답장으로 보낸다. */
     TurnOutcome send(
         CurrentUser evaluation, Long conversationId, String text, List<Long> attachmentIds, Long replyTo, Instant deadline) {
-        return drive(evaluation, conversationId, deadline, () -> {
-            if (replyTo == null) {
-                chat.send(evaluation, conversationId, text, null, attachmentIds);
-            } else {
-                chat.stream(evaluation, conversationId, text, null, attachmentIds, null, new ReplyPick(replyTo, null, null), event -> {
-                });
-            }
-        });
+        // 실제 사용과 같은 흐르는 경로로 보내야 답 글이 흐른 시각이 남는다(응답 시간 추이 스펙 DECISION30)
+        ReplyPick reply = replyTo == null ? null : new ReplyPick(replyTo, null, null);
+        return drive(evaluation, conversationId, deadline,
+            () -> chat.stream(evaluation, conversationId, text, null, attachmentIds, null, reply, started(conversationId)));
     }
 
 
@@ -75,8 +85,7 @@ class TurnDriver {
         return drive(evaluation, conversationId, deadline, () -> {
             TurnHandle handle = turns.open(evaluation.id(), conversationId);
             try {
-                chat.runScheduledTurn(evaluation, conversationId, handle, "예약 작업을 시작했어요", text, null, event -> {
-                });
+                chat.runScheduledTurn(evaluation, conversationId, handle, "예약 작업을 시작했어요", text, null, started(conversationId));
             } finally {
                 turns.close(handle);
             }
@@ -154,6 +163,22 @@ class TurnDriver {
             log.warn("평가 대화에 turn 이 아직 돈다 conversationId={}", conversationId);
             stopConversation(evaluation, conversationId);
         }
+    }
+
+
+    /** 그 대화에서 처음 시작한 실행 번호를 한 번 꺼낸다. 문항 첫 차례의 응답 시간을 읽는 데 쓴다. 실행 전에 거절됐으면 null 이다. */
+    Long takeFirstStarted(Long conversationId) {
+        return conversationId == null ? null : firstStarted.remove(conversationId);
+    }
+
+
+    /** {@code started} 사건에서 그 대화의 첫 실행 번호를 받아 둔다. 뒤 차례와 자동 turn 의 번호는 덮지 않는다. */
+    private Consumer<ChatEvent> started(Long conversationId) {
+        return event -> {
+            if (conversationId != null && ChatEvent.STARTED.equals(event.type()) && event.executionId() != null) {
+                firstStarted.putIfAbsent(conversationId, event.executionId());
+            }
+        };
     }
 
 

@@ -38,6 +38,7 @@ import com.bifos.assistant.usage.execution.application.dto.ExecutionContextSnaps
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
+import com.bifos.assistant.usage.responsetime.application.ResponseTimeRecorder;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import java.time.Clock;
@@ -47,6 +48,7 @@ import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** turn 의 명령과 실행 줄을 만들고 답과 종료 상태를 남긴다. */
 @Component
@@ -71,6 +73,8 @@ class ChatTurnLifecycle {
     private final AgentRuntimes runtimes;
     private final ScheduledTurnExecutions scheduledTurns;
     private final OpenWorkInstructions openWork;
+    private final ResponseTimeRecorder responseTimes;
+    private final TransactionTemplate transactions;
 
 
     /**
@@ -208,7 +212,13 @@ class ChatTurnLifecycle {
             return finishCheck(pending, proactive.check(), execution.id(), answer);
         }
         answer = reportShellUse(pending.intent(), execution.id(), answer);
-        ChatMessage message = messages.save(answerMessage(pending, answer, execution.id()));
+        String saved = answer;
+        // 답 저장과 응답 시간의 답 저장 시각을 한 트랜잭션에 둔다. 답 저장이 실패한 실행을 완료로 세지 않는다(응답 시간 추이 설계)
+        ChatMessage message = transactions.execute(status -> {
+            ChatMessage line = messages.save(answerMessage(pending, saved, execution.id()));
+            responseTimes.answered(execution.id(), clock.instant());
+            return line;
+        });
         starterSuggestions.refreshIfStale(pending.user(), pending.agent());
         return new ChatTurn(
             pending.conversation().id(),

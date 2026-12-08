@@ -62,6 +62,7 @@ test("모르는 일 종류는 기본 아이콘(null)이고, 가린 칸은 값이
     state: "applied",
     waitLabel: null,
     sensitive: true,
+    stage: null,
   });
 });
 

@@ -132,7 +132,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
                 return resumeWaiting(user, conversationId, stuck, end, waiting.get());
             }
         }
-        var selected = offers.find(user.id(), conversationId, offerId, clock.instant());
+        var selected = offers.find(user.id(), conversationId, offerId, caller.subtaskId(), clock.instant());
         if (selected.isEmpty()) {
             return offerId == null ? resume(user, conversationId, caller.subtaskId(), stuck, end) : NONE;
         }

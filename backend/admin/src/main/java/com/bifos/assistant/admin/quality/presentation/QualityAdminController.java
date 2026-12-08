@@ -1,5 +1,7 @@
 package com.bifos.assistant.admin.quality.presentation;
 
+import com.bifos.assistant.quality.application.EvalResponseTimes;
+import com.bifos.assistant.quality.application.dto.EvalResponseTimeRow;
 import com.bifos.assistant.admin.quality.application.BrowserGuideReport;
 import com.bifos.assistant.admin.quality.application.dto.BrowserGuideReportView;
 import com.bifos.assistant.admin.quality.application.TaskOutcomeReport;
@@ -58,6 +60,7 @@ public class QualityAdminController {
     private final TaskOutcomeReport taskOutcomes;
     private final BrowserGuideReport browserGuides;
     private final CurrentUserProvider currentUser;
+    private final EvalResponseTimes evalResponseTimes;
 
 
     /** 확인을 시작한다. 새로 시작하면 202, 이미 도는 확인을 돌려주면 200 이다. */
@@ -105,6 +108,14 @@ public class QualityAdminController {
     public List<EvalBundleView> evalBundles() {
         CurrentUser admin = currentUser.requireAdmin();
         return evals.bundles(admin);
+    }
+
+
+    /** 같은 묶음의 평가끼리 문항 응답 시간의 중앙값을 최근 것부터 비교한다(응답 시간 추이 스펙 REQ11). */
+    @GetMapping("/eval-bundles/{bundleId}/response-times")
+    public List<EvalResponseTimeRow> evalResponseTimes(@PathVariable String bundleId) {
+        CurrentUser admin = currentUser.requireAdmin();
+        return evalResponseTimes.compare(admin, bundleId);
     }
 
 

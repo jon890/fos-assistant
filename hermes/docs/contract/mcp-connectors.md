@@ -24,7 +24,7 @@ MCP 서버 설정의 `env`에 명시한 값이 자식 프로세스에 전달된�
 MCP 서버의 `env`에 그 이름의 `${이름}` 참조가 있어야 한다. 가계부라면 `env.ACCOUNTBOOK_API_TOKEN`에 `${ACCOUNTBOOK_API_TOKEN}` 이다.
 토큰 원문을 `.mcp.json`이나 `config.yaml`에 쓰지 않는다.
 사용자가 넣는 다른 칸(`assistant.json` 의 `fields[].env`)도 같은 방식으로 전달한다.
-운영자가 주는 값(`operator_env`)은 profile `.env` 를 거치지 않는다. 대시보드 plugin 이 설치할 때 운영 목록의 값을 서버 정의의 `env` 에 직접 넣는다([플러그인 설치](../../../docs/features/connectors/connector/README.md)).
+운영자가 주는 값(`operator_env`)은 profile `.env` 를 거치지 않는다. 대시보드 plugin 이 설치할 때 운영 목록의 값을 서버 정의의 `env` 에 직접 넣는다([플러그인 설치](../../../docs/features/connectors/connector/flow.md)).
 운영자가 주는 비밀은 이 방식으로 넘기지 못한다. `${이름}` 은 그 profile 의 secret scope 에서만 풀리고, 공유 gateway 는 scope 에 없는 이름을 프로세스 env 에서 찾지 않는다(v0.21.5 의 `agent/secret_scope.py` `get_secret`). 그래서 `operator_secrets` 는 지원하지 않는다([ADR-046](../../../backend/docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)).
 선택 값을 쓰지 않을 때에는 MCP 설정의 해당 env 항목을 빼거나 값으로 빈 문자열을 직접 쓴다.
 profile `.env`의 빈 값을 참조하면 보간 함수가 `${VAR}` 원문을 남긴다.
@@ -124,7 +124,7 @@ scheme, host, port 가운데 하나라도 다른 곳으로 가면 `Authorization
 
 ## 토스증권 REST 전체 지원의 호출 한도
 
-서비스별 계약은 [토스증권 플러그인](../../../docs/features/connectors/tossinvest-connector/README.md)의 "토스증권 REST 전체 지원"이 갖는다.
+서비스별 계약은 [토스증권 플러그인](../../../docs/features/connectors/tossinvest-connector/flow.md)의 "토스증권 REST 전체 지원"이 갖는다.
 Hermes core에는 서비스 이름이나 주문 기능을 더하지 않는다. Bun 플러그인의 기존 client와 범용 승인 plugin 경계를 사용한다.
 Bun client는 저장소가 고정한 [공식 OpenAPI 원문](../../../connectors/tossinvest/tests/fixtures/openapi-1.2.32.json)의 operation 계약과 그룹 예산을 갖는다. 인증과 조회 operation의 정본은 [api-contract.ts](../../../connectors/tossinvest/src/api-contract.ts)의 `CURRENT_OPERATIONS`이며, 여기에 선언한 operation이 이 큐를 사용한다. 그 밖의 operation(금융 producer 등)은 이 큐에 등록하지 않았다. 새 조회 도구의 운영 반영은 배포 뒤 확인해야 한다.
 
@@ -166,7 +166,7 @@ GET은 429 재시도 최대 1회, expired-token/token-revoked 재발급 최대 1
 
 ## 카탈로그의 도구 상세 설명과 요약
 
-`/api/connectors/catalog`의 schema 2 `tools.<이름>.description`과 `tools.<이름>.summary`는 선택 평문이다. 원문 선언에서 별도 `tool_descriptions`와 `tool_summaries`로 정규화한 뒤 응답에만 합친다. 정책 dict에는 넣지 않으며, 누락하거나 표시 계약을 어긴 값은 응답에서 생략한다. 표시 문자, 길이 계약과 SDK 정본 연결은 [플러그인 연결](../../../docs/features/connectors/connector/README.md)의 "도구 이름과 요약"이 갖는다.
+`/api/connectors/catalog`의 schema 2 `tools.<이름>.description`과 `tools.<이름>.summary`는 선택 평문이다. 원문 선언에서 별도 `tool_descriptions`와 `tool_summaries`로 정규화한 뒤 응답에만 합친다. 정책 dict에는 넣지 않으며, 누락하거나 표시 계약을 어긴 값은 응답에서 생략한다. 표시 문자, 길이 계약과 SDK 정본 연결은 [플러그인 연결](../../../docs/features/connectors/connector/flow.md)의 "도구 이름과 요약"이 갖는다.
 `/api/connectors/catalog` 의 `transport` 는 MCP 서버 정의의 `type`(없으면 `stdio`, 원격은 `http`)을 그대로 낸다. Hermes 는 [stdio 서버를 자식으로 띄우고](#mcp-프로세스의-환경-값) [http 서버에는 직접 연결한다](tool-hooks.md#원격-mcp-연결의-keepalive-와-쉬기). 이에 따라 Control Plane 은 로컬 플러그인에는 값 받기 주소를, 칸 있는 원격 플러그인에는 그 바인딩의 Control Plane 중계 주소(`bind.relay_url`)를 설치 본문에 넣는다. 칸 없는 원격 플러그인과 마지막 목록이 없는 옛 원격 연결은 지금처럼 값을 넣는다. 칸의 뜻은 [`dashboard-profile-api/README.md`](../../plugins/dashboard-profile-api/README.md) 의 "카탈로그 응답" 이 갖는다.
 
-원문 전체 canonical SHA와 호환 순서는 [플러그인 도구 정책](../../../docs/features/connectors/connector-policy/README.md)의 "표시 메타데이터와 보호 해시"가 갖는다. 카탈로그 읽기는 MCP 프로세스나 서비스 API를 시작하지 않는다.
+원문 전체 canonical SHA와 호환 순서는 [플러그인 도구 정책](../../../docs/features/connectors/connector-policy/flow.md)의 "표시 메타데이터와 보호 해시"가 갖는다. 카탈로그 읽기는 MCP 프로세스나 서비스 API를 시작하지 않는다.

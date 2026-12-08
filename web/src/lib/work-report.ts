@@ -30,6 +30,31 @@ const FIELD_STATES: readonly ReportFieldState[] = [
   "not_yet",
 ];
 
+/**
+ * 단계 종류 코드다. 값과 뜻은 docs/features/connectors/purchase-flow/design.md 의 「구매 단계 계약」 이 갖는다. 화면은 플러그인 카드를 놓을
+ * 단계를 고르는 데만 쓴다. 모르는 값은 서버가 null 로 준다
+ */
+export type StageKind =
+  | "find"
+  | "pick"
+  | "options"
+  | "seller"
+  | "checkout"
+  | "review"
+  | "approve"
+  | "result";
+
+const STAGES: readonly StageKind[] = [
+  "find",
+  "pick",
+  "options",
+  "seller",
+  "checkout",
+  "review",
+  "approve",
+  "result",
+];
+
 /** 바꾼 칸 하나다. 가린 칸은 `before`, `after` 가 null 이고 `sensitive` 가 참이다(spec DECISION44) */
 export type ReportField = {
   name: string;
@@ -38,6 +63,8 @@ export type ReportField = {
   state: ReportFieldState;
   waitLabel: string | null;
   sensitive: boolean;
+  /** 이 칸의 단계 종류다. 단계 보고가 아니거나 모르는 값이면 null 이다 */
+  stage: StageKind | null;
 };
 
 /** 줄의 마지막 보고다. 모든 글은 모델이 쓴 것이라 평문으로만 그린다 */
@@ -48,6 +75,8 @@ export type WorkReport = {
   fields: ReportField[];
   nextAction: { label: string; url: string } | null;
   view: { site: string | null; url: string } | null;
+  /** 칸이 차례로 하는 단계다. 참이면 칸 목록 대신 단계 보기로 그린다(multi-task-card design 「플러그인 카드 기다림과 단계 보기」) */
+  steps: boolean;
 };
 
 /** 작업 과정의 줄 하나다. 서버의 `SubtaskStepView` 와 같다 */
@@ -116,6 +145,7 @@ export function safeWorkReport(value: unknown): WorkReport | null {
         ? { label: nextLabel, url: nextUrl }
         : null,
     view: viewUrl !== null ? { site: text(view?.site), url: viewUrl } : null,
+    steps: row.steps === true,
   };
 }
 
@@ -133,6 +163,9 @@ function safeField(value: unknown): ReportField | null {
     state,
     waitLabel: text(row.waitLabel),
     sensitive,
+    stage: STAGES.includes(row.stage as StageKind)
+      ? (row.stage as StageKind)
+      : null,
   };
 }
 

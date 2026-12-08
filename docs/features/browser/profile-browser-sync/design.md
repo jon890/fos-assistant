@@ -94,7 +94,7 @@ LinkedIn 반영은 커리어 플러그인이 붙은 전문 에이전트(커리�
 
 - `owner_browser_env: "CAREER_BROWSER_URL"`. 비서 웹 설치가 값을 준다. 설치본 선언 `.mcp.json` 에는 `"CAREER_BROWSER_URL": "${CAREER_BROWSER_URL}"` 로 넣는다. 서버 env 와 선언이 맞지 않는 플러그인은 카탈로그에서 빠진다([플러그인 만들기](../../../../connectors/README.md)). 노트북 Claude Code 는 변수가 없어도 서버를 띄우고 `${CAREER_BROWSER_URL}` 글자를 그대로 넘긴다(2026-11-20 실측). 서버는 `${` 로 시작하는 값을 없는 값으로 보아 두 도구가 `CAREER_BROWSER_UNREACHABLE` 로 끝난다.
 - `owner_browser_login_url: "https://www.wanted.co.kr/cv/list"`. 로그인돼 있지 않으면 원티드가 로그인 화면으로 보낸다. 로그인 화면 주소를 직접 적지 않아 원티드가 로그인 주소를 바꿔도 링크가 깨지지 않는다(스펙 DECISION10).
-- 오류 코드와 공통 어휘의 원본 표는 [플러그인 연결](../../connectors/connector/README.md) 의 「커리어 플러그인 오류 코드」 다. 이 기능이 더한 코드는 `CAREER_BROWSER_UNREACHABLE`, `CAREER_BROWSER_IN_USE`, `CAREER_WANTED_LOGIN_REQUIRED`, `CAREER_WANTED_PAGE_CHANGED`, `CAREER_WANTED_RESUME_NOT_FOUND` 다.
+- 오류 코드와 공통 어휘의 원본 표는 [플러그인 연결](../../connectors/connector/flow.md) 의 "커리어 플러그인 오류 코드" 다. 이 기능이 더한 코드는 `CAREER_BROWSER_UNREACHABLE`, `CAREER_BROWSER_IN_USE`, `CAREER_WANTED_LOGIN_REQUIRED`, `CAREER_WANTED_PAGE_CHANGED`, `CAREER_WANTED_RESUME_NOT_FOUND` 다.
 
 ### 칸 id
 
@@ -261,7 +261,7 @@ flowchart TD
 | 깨우기 설정(`assistant.delegation-wake.enabled`)이 켜져 있다 | 끄면 지금 동작으로 돌아간다(스펙 DECISION48) |
 
 - 줄만 보는 조건(도구, 상태, 넘기기, 오류 코드)은 도메인 `ControlPlaneActions` 가, 트리와 깨우기 설정은 애플리케이션 층 `ConnectorActionDetails` 가 본다. 판정은 `ConnectorActionDetails` 의 두 목록이 함께 쓴다. `undeliveredResults` 와 `resultsFor` 는 Control Plane 줄 가운데 이어 가는 줄만 더하고, `undeliveredClosures` 는 이어 가는 줄을 뺀다. 한 줄은 두 목록 가운데 하나에만 든다. 다시 전달에 쓰는 `resultsFor` 는 깨우기 설정을 보지 않는다. 자동 turn 으로 전한 뒤 깨우기를 꺼도 사용자가 고른 다시 전달에서 그 결과가 빠지지 않게 하려는 것이다.
-- `ConnectorActionListener` 는 이어 가는 줄이 끝나면 플러그인 줄처럼 깨우기를 부른다. 그 뒤의 잠금, 전했다는 표시, 알림 줄 저장은 [플러그인 정책](../../connectors/connector-policy/README.md) 의 「플러그인 승인」 그대로다.
+- `ConnectorActionListener` 는 이어 가는 줄이 끝나면 플러그인 줄처럼 깨우기를 부른다. 그 뒤의 잠금, 전했다는 표시, 알림 줄 저장은 [플러그인 정책](../../connectors/connector-policy/flow.md) 의 "플러그인 승인" 그대로다.
 - 알림 줄은 지금 Control Plane 줄이 남기던 결과 글(「조작 3개를 했어요」 같은)을 그대로 쓴다. 모델 입력은 동작 이름, 상태, 오류 코드, 그 결과 글이다. 결과 글은 Control Plane 이 정한 글이라 `FAILED` 여도 넣는다. 화면 글과 넣은 글은 결과 글에 없다(스펙 DECISION46).
 - 그 카드를 요청한 실행의 에이전트가 대화의 에이전트와 다르면 모델 입력에 「요청한 에이전트: 그 이름」 과 「그 일을 이어 가려면 그 에이전트에게 이 결과를 넘겨 이어서 맡긴다」 한 줄을 더한다(DECISION18). 맡은 에이전트가 이어 갈 상태(무엇을 승인받았고 무엇이 남았는지)는 그 에이전트의 지침이 작업 폴더 같은 자기 자리에 남긴다. Control Plane 은 일의 내용을 모른다.
 
@@ -407,14 +407,14 @@ fos-agents 이력의 `sync-profile/references/linkedin.md` 와 `linkedin_set_par
 | 바꿀 곳 | 바꿀 내용 | 확정 근거 | 고치는 PR |
 | --- | --- | --- | --- |
 | [에이전트의 내 브라우저 조작 설계](../agent-browser/design.md) 의 "PR1 도구" 와 "PR3 화면 묶음 조작", [기능 파일](../agent-browser/flow.md) 의 "도구" | "승인 결과는 알림 줄로만 남고 에이전트를 깨우지 않는다" 를 REQ26 대로 바꾼다 | 사용자 2026-12-01(DECISION44) | 이어 가기 PR |
-| [플러그인 정책](../../connectors/connector-policy/README.md) 의 「플러그인 승인」 | 「Control Plane 동작의 줄은 자동 turn 을 열지 않는다」 에 범용 「내 브라우저」 도구 카드의 예외를 둔다 | 사용자 2026-12-01(DECISION44), 작성자(DECISION45) | 이어 가기 PR |
+| [플러그인 정책](../../connectors/connector-policy/flow.md) 의 "플러그인 승인" | "Control Plane 동작의 줄은 자동 turn 을 열지 않는다" 에 범용 "내 브라우저" 도구 카드의 예외를 둔다 | 사용자 2026-12-01(DECISION44), 작성자(DECISION45) | 이어 가기 PR |
 | [에이전트의 내 브라우저 조작 스펙](../agent-browser/spec.md) 의 REQ3 과 DECISION8 | 「승인 전이나 거절 뒤에는 조작하지 않는다」 와 「같은 화면에서 할 조작을 묶어 승인받는다」 를 쓰기 단계에만 적용한다. 쓰기가 아닌 누르기와 탭 열기·닫기는 승인 없이 한다. 사람 몫 판정(REQ5, DECISION2)과 막는 사이트(REQ7)는 바꾸지 않는다 | 사용자 2026-12-01(DECISION60, DECISION61, DECISION63, DECISION64), 작성자(DECISION62) | 두 번째 PR |
 | 같은 스펙의 REQ6 과 DECISION10 | 사람이 없는 실행에서도 쓰기가 아닌 누르기와 탭 열기·닫기는 승인 없이 한다. 쓰기 단계는 지금처럼 승인받거나 할 일로 남긴다 | 사용자 2026-12-01(DECISION60, DECISION64) | 두 번째 PR |
 | 같은 스펙의 REQ4, DECISION1, DECISION13 | 사람 탭을 닫거나 다른 페이지로 옮기는 것을 화면 묶음 승인 없이 한다. 그래서 탭 정리(목록, 열기, 닫기)도 승인 없이 하고, 작성 중인 글이 사라지는 것을 승인 없이 감수한다. 입력값을 덮어쓰는 글자 넣기는 쓰기라 지금처럼 카드를 받는다 | 사용자 2026-12-01(DECISION63, DECISION64) | 두 번째 PR |
 | [기능 파일](../agent-browser/flow.md) 의 "도구" | `browser_page_read` 가 체크 칸과 스위치의 켜짐 상태와 고른 선택지를 돌려주고, 쓰기가 아닌 누르기와 `browser_tab_open`, `browser_tab_close` 를 카드 없이 하는 동작을 옮긴다 | 사용자 2026-12-01(DECISION60, DECISION63), 작성자(DECISION67) | 두 번째 PR |
 | [ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md) 이 정한 「탭이나 화면을 바꾸는 동작은 늘 승인 카드로 한다」, [ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 에 둔 브라우저 예외 | 같은 방향이 아니다. 화면만 바꾸는 누르기와 탭 열기·닫기를 승인 없이 하므로 두 번째 PR 의 기술 설계가 이 부분을 대체하는 ADR 을 쓴다. 데이터를 바꾸는 동작은 사람이 승인해야만 일어난다는 부분은 그대로다 | 사용자 2026-12-01(DECISION60, DECISION63) | 두 번째 PR |
 | [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 의 결정 표 「연속 상한」 행 | 「사용자가 다시 질문하면 새로 센다」 에 「사람이 범용 「내 브라우저」 카드를 승인해 연 자동 turn 에서도 새로 센다」 를 더한다 | 사용자 2026-12-01(DECISION44), 작성자(DECISION47) | 이어 가기 PR |
-| [플러그인 정책](../../connectors/connector-policy/README.md) 의 「플러그인 승인」 | 승인 결과의 자동 turn 이 「위임 결과와 같은 잠금과 같은 연속 상한을 쓴다」 는 문장에, 범용 「내 브라우저」 카드를 승인해 연 자동 turn 은 연속 상한을 새로 센다는 예외를 더한다 | 사용자 2026-12-01(DECISION44), 작성자(DECISION47) | 이어 가기 PR |
+| [플러그인 정책](../../connectors/connector-policy/flow.md) 의 "플러그인 승인" | 승인 결과의 자동 turn 이 "위임 결과와 같은 잠금과 같은 연속 상한을 쓴다" 는 문장에, 범용 "내 브라우저" 카드를 승인해 연 자동 turn 은 연속 상한을 새로 센다는 예외를 더한다 | 사용자 2026-12-01(DECISION44), 작성자(DECISION47) | 이어 가기 PR |
 | [ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 의 「브라우저 예외(2026-11-28)」 | 살펴보기 트리에서 실행되는 것을 「승인 카드로 승인한 탭과 화면 동작」 에서, 승인 없는 누르기(펼치기, 화면 옮기기)와 탭 열기·닫기까지 넓힌다. 쓰기 단계는 지금처럼 승인 카드로 승인한 것만 실행된다 | 사용자 2026-12-01(DECISION60, DECISION63, DECISION64) | 두 번째 PR |
 
 두 번째 PR 이 구현과 함께 고친다. 지금 동작을 적은 문서가 구현과 어긋나지 않게 하려는 것이다([rule-53](../../../code-rules/rule-53.md)).
@@ -424,7 +424,7 @@ fos-agents 이력의 `sync-profile/references/linkedin.md` 와 `linkedin_set_par
 이어 가기 PR 이 구현과 함께 고쳤다.
 
 - 위 표의 「이어 가기 PR」 줄과 기능 파일 「도구」 의 「승인 결과는 알림 줄로 남는다」 줄
-- [플러그인 정책](../../connectors/connector-policy/README.md) 의 「플러그인 승인」 의 Control Plane 동작 줄과 연속 상한 문장
+- [플러그인 정책](../../connectors/connector-policy/flow.md) 의 "플러그인 승인" 의 Control Plane 동작 줄과 연속 상한 문장
 - [서비스 개념 스펙](../../agent/service-concepts/spec.md) DECISION21 의 「Control Plane 동작의 결과는 알림 줄로만」 에 브라우저 승인 카드 예외
 - `ControlPlaneApprovals`, `ControlPlaneActions`, `BrowserPageActRunner` 의 클래스 주석에 있는 「승인 결과는 알림 줄로만 남고 에이전트를 깨우지 않는다」
 
@@ -504,5 +504,5 @@ fos-agents 이력의 `sync-profile/references/linkedin.md` 와 `linkedin_set_par
 | --- | --- | --- | --- |
 | 비서 웹의 사이트 반영은 MCP 서버가 「내 브라우저」 중계로 한다 | architecture | 옮기기 전 fos-agents 의 ADR-145 가 남겼고 이 저장소로는 옮기지 않았다. 지금 방향은 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 가 갖는다. 그 ADR 은 화면 탐색을 범용 도구로 옮기고 플러그인에는 안전 경계만 두기로 했다 | 이 설계와 `connectors/career/plugin/src/wanted/` |
 | 스펙 DECISION60 부터 DECISION64, 이 설계의 DECISION7 부터 DECISION11 | architecture | 새 ADR [ADR-20261201 / browser-write-approval](../../../../backend/docs/adr/ADR-20261201-browser-write-approval.md). [ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md) 이 정한 "탭이나 화면을 바꾸는 동작은 늘 승인 카드로 한다" 와 [ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 에 둔 브라우저 예외를 일부 대체하고, 두 ADR 의 "대체된 부분" 에 적는다 | 이 설계의 "두 번째 PR 쓰기 판정과 승인 없는 동작", 구현한 뒤에는 [에이전트의 내 브라우저 조작](../agent-browser/flow.md) 의 "도구" |
-| 스펙 DECISION44, DECISION47, 이 설계의 DECISION15, DECISION16 | architecture | 새 ADR [ADR-20261201 / browser-approval-wake](../../../../backend/docs/adr/ADR-20261201-browser-approval-wake.md). [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 결정 표의 연속 상한 행을 일부 대체하고 그 ADR 의 「대체된 부분」 에 적는다 | 이 설계의 「두 번째 PR 승인한 카드로 이어 가기」, 구현한 뒤에는 [플러그인 정책](../../connectors/connector-policy/README.md) 의 「플러그인 승인」 |
+| 스펙 DECISION44, DECISION47, 이 설계의 DECISION15, DECISION16 | architecture | 새 ADR [ADR-20261201 / browser-approval-wake](../../../../backend/docs/adr/ADR-20261201-browser-approval-wake.md). [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 결정 표의 연속 상한 행을 일부 대체하고 그 ADR 의 "대체된 부분" 에 적는다 | 이 설계의 "두 번째 PR 승인한 카드로 이어 가기", 구현한 뒤에는 [플러그인 정책](../../connectors/connector-policy/flow.md) 의 "플러그인 승인" |
 | DECISION12 부터 DECISION14, DECISION17 부터 DECISION25 | 필요 없음 | 범용 조작의 동작 방법과 지침의 자리라 이 설계와 기능 파일이 갖는다. 되돌릴 때 데이터나 외부 계약을 바꾸지 않는다 | 이 설계, 구현한 뒤에는 [에이전트의 내 브라우저 조작](../agent-browser/README.md) 과 [기능 파일](README.md) |
