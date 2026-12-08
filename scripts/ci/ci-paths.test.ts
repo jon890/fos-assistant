@@ -46,6 +46,11 @@ test("브라우저 이미지와 그 workflow 는 CI 의 무거운 job 을 돌리
   assert.deepEqual(running([".github/workflows/browser-image.yml", "browser-image/Dockerfile", "browser-image/entrypoint.ts", "browser-image/tests/entrypoint.test.ts"]), []);
 });
 
+test("브라우저 서비스의 응답 견본이 바뀌면 그 견본을 읽는 backend 테스트가 돈다", () => {
+  assert.deepEqual(running(["browser-image/tests/fixtures/service/responses.json"]), ["backend"]);
+  assert.deepEqual(running(["browser-image/service/server.ts", "browser-image/tests/service.test.ts"]), []);
+});
+
 test("계약만 바뀌어도 backend, web, quality 가 돈다", () => {
   assert.deepEqual(running(["contracts/control-plane/chat.yaml"]), ["backend", "web", "quality"]);
   assert.deepEqual(running(["contracts/changes/add-field.minor.md"]), ["backend", "web", "quality"]);
