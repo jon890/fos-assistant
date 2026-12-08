@@ -43,7 +43,7 @@ public class McpFileSpaceSearch {
     /** 한 번에 주는 파일 수다. 더 있으면 {@code more} 가 참이다. 넘기는 cursor 는 두지 않는다(설계 DECISION19). */
     static final int LIMIT = 20;
     static final String LINK_PREFIX = "/files?item=";
-    static final String NOT_ALLOWED = "이 에이전트에서는 사용자의 파일 공간을 찾을 수 없다. 여러 사람이 함께 쓰거나 사용자 혼자 쓰는 에이전트가 아니다. "
+    static final String NOT_ALLOWED = "여러 사람이 함께 쓰는 에이전트라서 사용자의 파일 공간을 찾을 수 없다. 사용자 혼자 쓰는 에이전트에서만 찾을 수 있다. "
         + "찾았다고 말하지 않는다.";
     static final String UNAVAILABLE = "파일 공간을 지금 찾지 못했다. 찾았다고 말하지 않는다.";
     static final String EMPTY = "찾은 파일이 없다. 사용자에게 없다고 답하고 파일이나 링크를 지어내지 않는다.";

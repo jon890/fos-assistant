@@ -30,7 +30,8 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class McpFileSpaceCalls {
     private static final Set<String> FIELDS = Set.of("path", "title", "description");
-    /** 찾기 도구의 이름이다. {@link McpController} 가 import 없이 쓴다. */
+    /** 넣기와 찾기 도구의 이름이다. {@link McpController} 가 import 없이 쓴다. */
+    static final String PUT = McpFileSpaceTools.PUT;
     static final String SEARCH = McpFileSpaceSearch.NAME;
     private static final Set<String> SEARCH_FIELDS = Set.of("query", "kind", "from", "to");
     private static final int QUERY_MAX = 100;

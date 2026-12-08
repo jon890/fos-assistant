@@ -230,6 +230,40 @@ class McpFileSpaceSearchToolTest {
 
 
     @Test
+    @DisplayName("21개를 넣으면 최신 20개와 more 가 오고, 내 파일에서 지운 파일은 결과에 없다")
+    void returnsNewestTwentyWithMoreAndSkipsDeleted() throws Exception {
+        long first = keep(dad, dadChat, "note-0.txt", "0".getBytes(StandardCharsets.UTF_8), "메모 0", null);
+        for (int i = 1; i <= 20; i++) {
+            keep(dad, dadChat, "note-" + i + ".txt", String.valueOf(i).getBytes(StandardCharsets.UTF_8), "메모 " + i, null);
+        }
+        long removed = keep(dad, dadChat, "gone.txt", "gone".getBytes(StandardCharsets.UTF_8), "지운 메모", null);
+        vault.delete(dad.id(), removed);
+
+        JsonNode body = body(search(json.createObjectNode().put("query", "메모")));
+
+        assertThat(body.path("files")).hasSize(20);
+        assertThat(body.path("more").asBoolean()).isTrue();
+        assertThat(body.path("files").get(0).path("title").asString()).isEqualTo("메모 20");
+        assertThat(body.path("files")).extracting(file -> file.path("link").asString())
+            .doesNotContain("/files?item=" + first, "/files?item=" + removed);
+        assertThat(body.path("files")).extracting(file -> file.path("title").asString()).doesNotContain("지운 메모");
+    }
+
+
+    @Test
+    @DisplayName("에이전트가 없는 실행에서는 찾지 못한다")
+    void refusesRunWithoutAgent() throws Exception {
+        keep(dad, dadChat, "cat.png", png(), "고양이 그림", null);
+        jdbc.update("UPDATE agent_execution SET agent_id = NULL WHERE hermes_session_id = ?", root);
+
+        JsonNode result = search(json.createObjectNode().put("query", "고양이"));
+
+        assertThat(isError(result)).isTrue();
+        assertThat(text(result)).contains("NOT_ALLOWED").doesNotContain("고양이 그림");
+    }
+
+
+    @Test
     @DisplayName("지운 에이전트의 실행에서는 찾지 못한다")
     void refusesDeletedAgent() throws Exception {
         keep(dad, dadChat, "cat.png", png(), "고양이 그림", null);
