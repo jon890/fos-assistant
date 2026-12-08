@@ -9,9 +9,10 @@ import java.time.Instant;
  *
  * @param plainContent 푼 본문
  * @param ownerId {@code USER} 면 주인 사용자 번호, {@code GROUP} 이면 그룹 번호
+ * @param held 가린 글의 복사본이다. 저장된 임베딩이 원문으로 만든 것이라 의미 점수를 매기지 않는다
  */
 public record MemorySearchCandidate(
-    Long id, String title, String plainContent, int revision, Instant updatedAt, MemoryScope scope, Long ownerId) {
+    Long id, String title, String plainContent, int revision, Instant updatedAt, MemoryScope scope, Long ownerId, boolean held) {
 
     /** 제목과 본문을 로그에 남기지 않는다. */
     @Override

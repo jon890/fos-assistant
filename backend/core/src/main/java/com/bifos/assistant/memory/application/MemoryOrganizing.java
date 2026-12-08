@@ -18,6 +18,7 @@ import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
+import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -56,6 +57,7 @@ public class MemoryOrganizing {
     private final MemoryRevisionWriter revisionWriter;
     private final MemoryMerges merges;
     private final KnowledgeDocuments knowledge;
+    private final MemoryExecutionReads executionReads;
     private final Clock clock;
 
 
@@ -90,11 +92,15 @@ public class MemoryOrganizing {
     }
 
 
-    /** 그 collection 의 남은 제안을 번호 순으로 낸다. 풀지 못한 제안은 뺀다. */
+    /**
+     * 그 collection 의 남은 제안을 번호 순으로 낸다. 풀지 못한 제안과 가림이 있는 줄은 뺀다. 기억 문맥은 {@code MemoryAccess.organize} 의 조립이 가림이 있는 기억을
+     * 통째로 빼고 준다(user-profile 설계 「가린 글로 읽기」).
+     */
     @Transactional(readOnly = true)
     public List<OrganizeProposal> proposalsOf(Long userId, String collection) {
-        return memories.findAllById(memories.findPersonalIdsIn(userId, collection)).stream()
+        return executionReads.withoutHeld(memories.findAllById(memories.findPersonalIdsIn(userId, collection)).stream()
             .filter(memory -> memory.status() == MemoryStatus.PROPOSED && memory.readable())
+            .toList()).stream()
             .sorted((left, right) -> Long.compare(left.id(), right.id()))
             .map(this::proposalOf)
             .toList();

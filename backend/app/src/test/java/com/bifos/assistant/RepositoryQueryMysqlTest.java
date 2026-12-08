@@ -36,6 +36,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -180,9 +181,9 @@ class RepositoryQueryMysqlTest {
                 .as("%d번째 조건", i + 1)
                 .doesNotThrowAnyException();
         }
-        assertThatCode(() -> searchCandidates.candidatesFor(1L, 1L, Set.of("core")))
+        assertThatCode(() -> searchCandidates.candidatesFor(1L, 1L, Set.of("core"), UnaryOperator.identity()))
             .doesNotThrowAnyException();
-        assertThatCode(() -> searchCandidates.candidatesFor(1L, null, null))
+        assertThatCode(() -> searchCandidates.candidatesFor(1L, null, null, UnaryOperator.identity()))
             .doesNotThrowAnyException();
     }
 

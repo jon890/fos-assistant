@@ -83,7 +83,7 @@ public class ProactiveCheckGuard {
 
 
     /**
-     * 그 실행의 트리 루트가 기억 작업 turn(처음 채우기, 하루 정리)인가(ADR-20261203 / personal-knowledge, ADR-20261204 / memory-job-runs). 이 트리는
+     * 그 실행의 트리 루트가 기억 작업 turn(처음 채우기, 하루 정리, 프로필 처음 나누기)인가(ADR-20261203 / personal-knowledge, ADR-20261204 / memory-job-runs). 이 트리는
      * 기억 도구 밖의 도구를 모두 막는다.
      */
     public boolean memoryJobTree(AgentExecution execution) {
@@ -127,6 +127,7 @@ public class ProactiveCheckGuard {
             || suggestRunningOn(profileName)
             || checks.existsOnProfile(profileName, CheckTrigger.BRIEFING, CheckStatus.RUNNING)
             || checks.existsOnProfile(profileName, CheckTrigger.KNOWLEDGE_SEED, CheckStatus.RUNNING)
+            || checks.existsOnProfile(profileName, CheckTrigger.PROFILE_SEED, CheckStatus.RUNNING)
             || organizeRunningOn(profileName);
     }
 

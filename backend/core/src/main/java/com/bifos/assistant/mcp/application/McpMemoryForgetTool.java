@@ -11,6 +11,7 @@ import com.bifos.assistant.memory.application.dto.MemoryForgetOutcome;
 import com.bifos.assistant.memory.application.dto.MemoryRemainder;
 import com.bifos.assistant.memory.domain.MemoryForgetIntent;
 import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.profilehold.domain.MemoryHeldEditRefused;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.LinkedHashMap;
@@ -76,6 +77,8 @@ public class McpMemoryForgetTool {
                 origin.id(), origin.conversationId(), judge.originOf(caller, origin).externalRead());
             log.info("memory forget userId={} executionId={} outcome={}", caller.user().id(), origin.id(), outcome);
             return resultOf(outcome);
+        } catch (MemoryHeldEditRefused refused) {
+            return McpMemoryRemember.heldRefusal(refused);
         } catch (RuntimeException ex) {
             log.warn("memory forget tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return failure(ToolFailureText.alternative(UNAVAILABLE, "다른 방법이 없으니 /memory 화면에서 지우라고 안내하고 잠시 뒤 다시 해 달라고 알린다"));
@@ -97,6 +100,8 @@ public class McpMemoryForgetTool {
                 + "승인을 기다린다고 말하지 않고 지웠다고 짧게 알린다.");
             case FORGOTTEN_PART -> success("지울 부분만 지우고 남길 본문으로 고쳤다. 사용자 화면의 답 아래에 「기억 일부를 지웠어요」 와 되돌리기가 보인다. "
                 + "무엇을 지웠는지 짧게 알린다.");
+            case FORGOTTEN_PART_HELD -> success("지울 부분만 지우고 남길 본문으로 고쳤다. 사용자 화면의 답 아래에 「기억 일부를 지웠어요」 와 되돌리기가 보인다. "
+                + "무엇을 지웠는지 짧게 알린다." + McpMemoryRemember.HELD_NOTICE);
             case UNCHANGED -> success("남길 본문이 지금과 같아 바뀐 것이 없다. 지운 것이 없다.");
             case NOT_FOUND -> failure(ToolFailureText.alternative("지울 기억을 찾지 못했다.", "memory_search 로 지울 기억의 번호를 찾아 다시 부르고, 없으면 사용자에게 되묻는다"));
             case GROUP -> failure(ToolFailureText.askUser("그룹 기억은 대화에서 지우지 않는다. /memory 화면에서 그룹 관리자가 지운다고 안내한다."));

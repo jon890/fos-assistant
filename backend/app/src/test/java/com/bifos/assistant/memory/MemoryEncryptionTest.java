@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
@@ -73,6 +74,9 @@ class MemoryEncryptionTest {
     private static final String SUMMARY = "요약-표식-4417";
     private static final MemoryAccess CORE = MemoryAccess.of(Set.of("core"));
     private static final AtomicLong EXECUTIONS = new AtomicLong(980_000L);
+
+    @Autowired
+    MemoryExecutionReads executionReads;
 
     @Autowired
     MemoryService memories;
@@ -155,7 +159,7 @@ class MemoryEncryptionTest {
     private List<MemoryView> listOf(CurrentUser user) {
         CurrentUserProvider currentUser = Mockito.mock(CurrentUserProvider.class);
         Mockito.when(currentUser.require()).thenReturn(user);
-        return new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null, merges).readable();
+        return new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null, merges, executionReads).readable();
     }
 
 

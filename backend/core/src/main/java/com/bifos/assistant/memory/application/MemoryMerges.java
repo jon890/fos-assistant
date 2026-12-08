@@ -17,6 +17,7 @@ import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
+import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -72,10 +73,11 @@ public class MemoryMerges {
     private final MemoryRevisionWriter revisionWriter;
     private final LaterUserMessages laterMessages;
     private final TransactionTemplate transactions;
+    private final MemoryExecutionReads executionReads;
     private final Clock clock;
 
 
-    /** 그 줄을 새 문서가 대신할 수 있는가. 새 문서를 넣기 전이면 {@code newId} 는 null 이다. */
+    /** 그 줄을 새 문서가 대신할 수 있는가. 가림이 있는 기억은 대신하지 못한다(user-profile 설계 「합치기」). 새 문서를 넣기 전이면 {@code newId} 는 null 이다. */
     public boolean replaceable(CurrentUser user, MemoryAccess access, Memory memory, String collection, Long newId) {
         return memory.scope() == MemoryScope.USER
             && Objects.equals(memory.ownerUserId(), user.id())
@@ -86,14 +88,11 @@ public class MemoryMerges {
             && MemoryTopics.personal(memory)
             && Objects.equals(memory.collection(), collection)
             && access.allows(memory.collection())
-            && !memory.id().equals(newId);
+            && !memory.id().equals(newId) && !executionReads.held(memory);
     }
 
 
-    /**
-     * 새 문서가 쓸 key 를 가진 옛 문서가 대신할 수 있는 번호 안에 있으면 그 key 를 비우고 번호를 낸다. 새 문서를 넣기 전에 부른다. 비우지 않으면 key 의 유일
-     * 제약에 걸린다.
-     */
+    /** 새 문서가 쓸 key 를 가진 옛 문서가 대신할 수 있는 번호 안에 있으면 그 key 를 비우고 번호를 낸다. 새 문서를 넣기 전에 부른다. 비우지 않으면 key 의 유일 제약에 걸린다. */
     Optional<Long> releaseKey(CurrentUser user, MemoryAccess access, Collection<Long> ids, String key, String collection) {
         if (key == null || ids.isEmpty()) {
             return Optional.empty();
@@ -248,10 +247,7 @@ public class MemoryMerges {
     }
 
 
-    /**
-     * 그 문서가 대신한 옛 줄을 모두 지운다. 이 기능의 합치기 대기와 이 기능 전의 대체 줄 모두다. 화면에서 합친 문서를 지울 때 부른다. 부르는 쪽의 트랜잭션 안에서
-     * 돈다.
-     */
+    /** 그 문서가 대신한 옛 줄을 모두 지운다. 이 기능의 합치기 대기와 이 기능 전의 대체 줄 모두다. 화면에서 합친 문서를 지울 때 부른다. 부르는 쪽의 트랜잭션 안에서 돈다. */
     void eraseReplacedBy(Memory memory) {
         settleOf(memory.id());
         Instant at = now();
