@@ -841,7 +841,7 @@ class McpKnowledgeToolTest {
             String edit = json.writeValueAsString(json.createObjectNode().put("expectedRevision", row.revision()).put("content", "상세 탭을 연다"));
             assertThat(body(userRequest(dad, "PATCH", item, edit)).path("revision").asInt()).isEqualTo(row.revision() + 1);
             assertThat(body(userRequest(dad, "GET", item + "/revisions", null)).at("/0/content").asString()).isEqualTo("첫 메뉴를 연다");
-            assertThat(userRequest(dad, "POST", item + "/propose", null).statusCode()).isIn(204, 409);
+            assertThat(userRequest(dad, "POST", item + "/propose", null).statusCode()).isEqualTo(204);
             assertThat(userRequest(dad, "DELETE", item, null).statusCode()).isEqualTo(204);
             assertThat(userRequest(dad, "POST", item + "/propose", null).statusCode()).isEqualTo(404);
             assertThat(body(userRequest(dad, "GET", TASK_KNOWLEDGE, null)).valueStream()).isEmpty();
@@ -852,6 +852,42 @@ class McpKnowledgeToolTest {
             assertThat(userRequest(dad, "POST", TASK_KNOWLEDGE + "/" + siteless + "/propose", null).statusCode()).isEqualTo(422);
         } finally {
             allowedPeople.delete(allowed);
+        }
+    }
+
+
+    @Test
+    @DisplayName("작업 지식 목록의 출처 표시는 요청자 대화방이면 그 공개 번호를 conversationId 로 내고 다른 사용자 대화면 링크 없이 낸다")
+    void taskKnowledgeProvenanceLinksToOwnRoom() throws Exception {
+        var allowed = allowedPeople.save(AllowedPerson.of(dad.email(), dad.displayName(), "provenance-tip-owner"));
+        AppUser other = users.save(AppUser.of("tip-provenance-other-" + UUID.randomUUID() + "@example.com", "다른 사용자", dad.groupId(), UserRole.ADMIN));
+        Conversation room = conversations.save(Conversation.startedForRoom(dad.id(), "대화방", run.agentId(), Instant.now()));
+        try {
+            String roomRoot = McpCallSigner.newRoot();
+            AgentExecution roomRun = McpCallSigner.running(executions, agents, dad.id(), room.id(), PROFILE, roomRoot);
+            events.save(ExecutionEvent.builder().executionId(roomRun.id()).sequence(1000).eventType(ExecutionEventType.TOOL_STARTED)
+                .toolName("mcp__gmail__read_message").occurredAt(Instant.now()).build());
+            callFrom(roomRoot, "task_knowledge_write", json.createObjectNode().put("topic", "메일 정리").put("title", "메일 정리").put("content", "받은편지함을 연다"));
+            // 사람이 묻지 않은 실행이라 바깥 글 표시와 함께 묻지 않은 실행 표시도 남는다. 둘 다 같은 대화방에서 왔다.
+            assertThat(only().provenance().marks()).extracting(Mark::kind).contains(Kind.EXTERNAL);
+
+            JsonNode marks = body(userRequest(dad, "GET", TASK_KNOWLEDGE, null)).at("/0/items/0/provenance");
+            assertThat(marks.valueStream().map(mark -> mark.path("kind").asString())).contains("EXTERNAL");
+            assertThat(marks.valueStream()).allSatisfy(mark -> {
+                assertThat(mark.path("conversationId").asString()).isEqualTo(room.publicId().toString());
+                assertThat(mark.path("executionId").isNull()).isTrue();
+            });
+
+            jdbc.update("update conversation set user_id = ? where id = ?", other.id(), room.id());
+            JsonNode foreign = body(userRequest(dad, "GET", TASK_KNOWLEDGE, null)).at("/0/items/0/provenance");
+            assertThat(foreign.valueStream()).isNotEmpty().allSatisfy(mark -> {
+                assertThat(mark.path("conversationId").isNull()).isTrue();
+                assertThat(mark.path("executionId").isNull()).isTrue();
+            });
+        } finally {
+            jdbc.update("DELETE FROM conversation WHERE id = ?", room.id());
+            allowedPeople.delete(allowed);
+            users.delete(other);
         }
     }
 
