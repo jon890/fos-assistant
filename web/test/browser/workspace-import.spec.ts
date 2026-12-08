@@ -32,7 +32,8 @@ const ROOT_ENTRIES = [
   entry("바로가기", { kind: "LINK", size: null, importable: false }),
 ];
 
-type Answer = { status: number; body: unknown };
+/** 가져오기의 답이다. `"abort"` 면 연결을 끊는다. */
+type Answer = { status: number; body: unknown } | "abort";
 
 function json(route: Route, body: unknown, status = 200) {
   return route.fulfill({
@@ -76,8 +77,9 @@ async function fakeRoutes(
     async (route) => {
       const body = route.request().postDataJSON() as { path: string };
       imports.push(body);
-      const { status, body: reply } = await answer(body.path);
-      return json(route, reply, status);
+      const reply = await answer(body.path);
+      if (reply === "abort") return route.abort("internetdisconnected");
+      return json(route, reply.body, reply.status);
     },
   );
   return imports;
@@ -95,7 +97,10 @@ function importButton(page: Page, name: string) {
   });
 }
 
-function imported(path: string, already = false): Answer {
+function imported(
+  path: string,
+  already = false,
+): Exclude<Answer, "abort"> {
   return {
     status: 200,
     body: {
@@ -221,13 +226,30 @@ test("가져오는 동안 다른 줄의 가져오기를 누를 수 없고 끝나
   ).toHaveCount(0);
 });
 
-test("연결이 끊기면 가져오지 못했다는 안내가 보인다", async ({ page }) => {
-  await fakeRoutes(page, () => ({ status: 200, body: null }));
-  await page.unroute((url) => url.pathname === "/api/workspace/import");
-  await page.route(
-    (url) => url.pathname === "/api/workspace/import",
-    (route) => route.abort("internetdisconnected"),
+test("같은 단추를 두 번 빠르게 눌러도 가져오기 요청은 한 번만 간다", async ({
+  page,
+}) => {
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const imports = await fakeRoutes(page, async (path) => {
+    await held;
+    return imported(path);
+  });
+  await page.goto("/files/workspace");
+
+  await importButton(page, "성적.csv").dblclick();
+  await expect(importButton(page, "성적.csv")).toHaveText("가져오는 중…");
+  release();
+  await expect(page.getByRole("main").getByRole("status")).toContainText(
+    "가져왔어요",
   );
+  expect(imports).toHaveLength(1);
+});
+
+test("연결이 끊기면 가져오지 못했다는 안내가 보인다", async ({ page }) => {
+  await fakeRoutes(page, () => "abort");
   await page.goto("/files/workspace");
 
   await importButton(page, "성적.csv").click();
