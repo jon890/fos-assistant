@@ -48,6 +48,7 @@ public class LoginJudging {
     private final LoginCards cards;
     private final BackgroundTasks tasks;
     private final LoginEndCheck endCheck;
+    private final AccountPicks picks;
     private final Clock clock;
 
 
@@ -398,13 +399,21 @@ public class LoginJudging {
 
 
     /**
-     * 제공자의 계정 고르기 화면의 카드다(설계 「PR9 동의와 계정 고르기」). 화면의 계정 항목을 보이고 사람이 고른 항목을 {@code action} 입구로 누른다. 동의
+     * 제공자의 계정 고르기 화면의 카드다(설계 「PR9 동의와 계정 고르기」). 로그인한 적 있는 조합에서 맞는 항목 하나가 있으면 서버가 고르고({@link AccountPicks})
+     * 바뀐 화면을 기다리는 {@code JUDGING} 이다. 아니면 화면의 계정 항목을 보이고 사람이 고른 항목을 {@code action} 입구로 누른다. 동의
      * 안내가 함께 있으면 항목을 누르는 것이 곧 동의라 그 안내도 보인다. 허용 단추 번호는 항목에서 뺀다. 값을 넣을 탭이 아니거나 누를 수 있는 항목이 없으면
      * 카드로 할 수 없는 화면이다. 화면 단추는 동의 카드와 같은 까닭으로 {@code primary} 다.
      */
     private LoginCardState account(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
         LoginJudgment judgment = result.judgment();
         LoginScreenDigest digest = result.digest();
+        if (picks.press(entry, tab, result)) {
+            // 로그인한 적 있는 조합에서 서버가 저장 아이디나 기억한 계정의 항목을 골랐다. 바뀐 화면을 다시 판단하도록 이 판단을 지운다
+            entry.judges.forget(digest.fingerprint());
+            entry.shown = null;
+            return new LoginCardState(formState.site(), formState.siteName(), LoginStep.JUDGING, List.of(), null, formState.tab(), null, List.of(),
+                formState.provider(), null, LoginCardState.SECONDARY);
+        }
         LoginJudgment.Consent consent = judgment.consent();
         AccountItems items = AccountItems.of(digest, judgment.accounts(), consent == null ? null : consent.allow());
         List<LoginScreenDigest.Element> pressable = items.items().stream().filter(element -> LoginEntry.pressable(element, digest)).toList();

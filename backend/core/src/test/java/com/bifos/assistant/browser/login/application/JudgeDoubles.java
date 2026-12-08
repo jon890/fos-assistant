@@ -51,7 +51,7 @@ final class JudgeDoubles {
 
 
     LoginJudging judging(LoginElements elements, LoginCards cards, Clock clock) {
-        return new LoginJudging(elements, new LoginJudge(port), cards, NOW, noEndCheck(), clock);
+        return new LoginJudging(elements, new LoginJudge(port), cards, NOW, noEndCheck(), JudgeDoubles.accountPicks(), clock);
     }
 
 
@@ -82,7 +82,7 @@ final class JudgeDoubles {
 
     /** 계정 고르기 기억을 실제 HMAC 대역으로 만드는 부품이다. */
     static AccountPicks accountPicks() {
-        return new AccountPicks(userMacs());
+        return new AccountPicks(userMacs(), mock(SavedLogins.class), mock(SavedLoginWorkLogs.class), mock(LoginElements.class), openSites());
     }
 
 

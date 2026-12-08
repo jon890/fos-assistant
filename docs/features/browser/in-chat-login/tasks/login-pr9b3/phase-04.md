@@ -67,6 +67,7 @@ cd backend && ./gradlew :core:test --tests 'com.bifos.assistant.browser.login.*'
 |---|---|
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/AccountPicks.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginJudging.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/ProviderStage.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/AccountPicksTest.java` | 신규 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/LoginJudgingTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/JudgeDoubles.java` | 수정 (AccountPicks 대역 의존) |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/ProviderLoginsTest.java` | 수정 (생성자 인자) |

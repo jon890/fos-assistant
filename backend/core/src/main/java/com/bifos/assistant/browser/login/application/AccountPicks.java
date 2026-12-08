@@ -1,18 +1,34 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
+import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
+import com.bifos.assistant.browser.login.domain.AccountItems;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 제공자의 계정 고르기 화면에서 고른 계정을 기억하는 값이다(docs/features/browser/in-chat-login/design.md 의 「PR9 동의와 계정 고르기」, 설계 DECISION47).
+ * 제공자의 계정 고르기 화면에서 서버가 계정 항목을 고르고, 고른 계정을 기억하는 값을 만든다(docs/features/browser/in-chat-login/design.md 의 「PR9 동의와
+ * 계정 고르기」, 「PR8 값 넣기와 제출의 경계」 의 서버가 누르는 다섯 행, 설계 DECISION47, 스펙 REQ30, DECISION80, DECISION81).
+ *
+ * <p>서버가 사람 없이 고르는 것은 그 사이트에 그 제공자로 로그인한 적이 있는 조합(사이트 줄의 방식)이고 동의 안내가 없는 계정 고르기 화면에서, 저장 아이디와
+ * 글자가 같은 항목 하나나 기억한 계정을 모두 품은 항목 하나뿐이다. 처음 쓰는 조합의 계정 항목과 동의 허용 단추는 누르지 않는다. 문서마다 한 번만 해 본다.
  *
  * <p>고른 계정 항목 안의 글 덩어리마다 주인의 데이터 key 에서 이 쓰임({@value #PURPOSE})만의 key 를 뽑아 HMAC-SHA256 을 내고, 앞 16바이트를 base64url 로
  * 둔다. 원문은 두지 않는다. key 가 사용자마다 달라 다른 사용자의 기억은 맞지 않는다. 덩어리 글은 로그에 넣지 않는다.
@@ -30,6 +46,101 @@ public class AccountPicks {
     private static final int MAC_BYTES = 16;
 
     private final OwnedTextCipher cipher;
+    private final SavedLogins savedLogins;
+    private final SavedLoginWorkLogs workLogs;
+    private final LoginElements elements;
+    private final BrowserSiteBlocks sites;
+
+
+    /**
+     * 조건이 맞으면 계정 항목 하나를 누르고 고른 계정의 HMAC 을 간편 로그인 진행에 둔다. 누르지 않았거나 누르지 못하면 거짓이다. 던지지 않는다. 진행 기록의
+     * 잠금을 쥔 쪽이 트랜잭션 밖에서 부른다.
+     *
+     * @param tab 판단한 탭
+     */
+    boolean press(LoginEntry entry, String tab, JudgeSlot.Result result) {
+        try {
+            Optional<LoginScreenDigest.Element> chosen = choose(entry, tab, result);
+            Optional<LoginScreenDigest.Doc> doc = chosen.flatMap(result.digest()::docOf);
+            if (doc.isEmpty() || !elements.press(entry.userId, entry.working(), doc.get(), chosen.get())) {
+                return false;
+            }
+            LoginJudgment judgment = result.judgment();
+            List<String> chunks = AccountItems.of(result.digest(), judgment.accounts(), null).chunks(chosen.get().n());
+            macs(entry.userId, chunks).ifPresent(macs -> entry.provider.chosenAccount = macs);
+            log.info("login account picked site={}", entry.site);
+            return true;
+        } catch (RuntimeException ex) {
+            log.warn("login account pick failed site={} kind={}", entry.site, ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+
+    /**
+     * 서버가 고를 계정 항목이다. 아래가 모두 맞을 때만 고르고, 저장 아이디로 맞는 항목이 하나면 그것, 아니면 기억한 계정으로 맞는 항목이 하나면 그것이다.
+     *
+     * <ul>
+     * <li>판단이 계정 고르기이고 동의 안내({@code consent})가 없다. 허용 단추만 있어도 고르지 않는다</li>
+     * <li>간편 로그인 진행이 있고 같은 사이트 팝업이 아니며, 판단한 탭이 그 계정 로그인 탭이다</li>
+     * <li>그 화면이 {@code https} 이고 등록 도메인이 그 제공자 사이트이며 로그인을 막는 사이트가 아니다</li>
+     * <li>그 문서에서 아직 해 보지 않았다</li>
+     * <li>사이트 줄의 방식이 이 진행의 제공자다(로그인한 적이 있는 조합)</li>
+     * </ul>
+     */
+    Optional<LoginScreenDigest.Element> choose(LoginEntry entry, String tab, JudgeSlot.Result result) {
+        LoginJudgment judgment = result.judgment();
+        LoginScreenDigest digest = result.digest();
+        ProviderStage stage = entry.provider;
+        if (judgment == null || !judgment.login() || judgment.stage() != JudgeStage.ACCOUNT || judgment.consent() != null || stage == null
+            || stage.sameSite || stage.account == null || !stage.account.tab().equals(tab)) {
+            return Optional.empty();
+        }
+        boolean providerScreen = digest.https() && LoginSites.site(digest.host()).filter(site -> site.equals(stage.accountSite)).isPresent();
+        if (!providerScreen || sites.loginForUser(entry.userId).test(digest.url()) || !stage.accountTried.add(tab + "\n" + digest.timeOrigin())) {
+            return Optional.empty();
+        }
+        Optional<LoginMethod> method = savedLogins.method(entry.userId, entry.site).filter(known -> known.kind() == LoginMethod.Kind.PROVIDER
+            && known.sameProvider(stage.site, stage.label) && (known.providerSite() == null || known.providerSite().equals(stage.accountSite)));
+        if (method.isEmpty()) {
+            return Optional.empty();
+        }
+        AccountItems items = AccountItems.of(digest, judgment.accounts(), null);
+        return byUsername(entry, stage.accountSite, items).or(() -> items.byRemembered(method.get().account(), chunk -> mac(entry.userId, chunk)))
+            .filter(element -> LoginEntry.pressable(element, digest));
+    }
+
+
+    /**
+     * 제공자 줄의 저장 아이디와 글자가 같은 항목이다. 쓸 수 있는 저장값이 있을 때만 풀고, 풀기 전에 작업 기록을 남기며 남기지 못하면 풀지 않는다. 푼 아이디
+     * 바이트는 비교한 뒤 지운다.
+     */
+    private Optional<LoginScreenDigest.Element> byUsername(LoginEntry entry, String accountSite, AccountItems items) {
+        if (!savedLogins.available() || savedLogins.target(entry.userId, accountSite).filter(SavedLoginTarget::hasValues).isEmpty()) {
+            return Optional.empty();
+        }
+        Long workLog;
+        try {
+            workLog = workLogs.opening(entry.userId, entry.originExecutionId, accountSite);
+        } catch (RuntimeException ex) {
+            log.warn("login account opening was not logged site={} kind={}", accountSite, ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+        Optional<LoginScreenDigest.Element> found = Optional.empty();
+        try {
+            Optional<LoginCredentials> opened = savedLogins.open(entry.userId, accountSite, Set.of("username"));
+            if (opened.isPresent()) {
+                try {
+                    found = items.byUsername(opened.get().username());
+                } finally {
+                    opened.get().wipe();
+                }
+            }
+            return found;
+        } finally {
+            workLogs.finished(workLog, found.isPresent() ? WorkLogResult.DONE : WorkLogResult.FAILED);
+        }
+    }
 
 
     /**

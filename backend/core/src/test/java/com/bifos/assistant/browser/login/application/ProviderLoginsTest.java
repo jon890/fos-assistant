@@ -162,7 +162,7 @@ class ProviderLoginsTest {
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             judgeInputs.add(run.input());
             return Optional.ofNullable(judgeAnswer(judged));
-        }), cards, JudgeDoubles.NOW, JudgeDoubles.noEndCheck(), judgeClock);
+        }), cards, JudgeDoubles.NOW, JudgeDoubles.noEndCheck(), JudgeDoubles.accountPicks(), judgeClock);
         LoginFill loginFill = new LoginFill(driver, sites, humans, judging);
         SavedLoginFill fill = new SavedLoginFill(saved, driver, sites, workLogs, elements, judging, loginFill, JudgeDoubles.noEndCheck());
         steps = new ProviderSteps(tabs, cdp, cdp, loginHold, new BrowserUsage(), driver, elements, fill);
