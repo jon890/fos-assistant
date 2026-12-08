@@ -21,7 +21,6 @@ import com.bifos.assistant.browser.application.dto.TabRef;
 import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.domain.CdpTarget;
-import com.bifos.assistant.browser.login.domain.OAuthRequests;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
@@ -48,7 +47,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -301,15 +299,8 @@ public class McpBrowserTabTools {
             if (login.isPresent()) {
                 return login.get();
             }
-            // 승인 주소로 가는 링크는 맡는 사이트처럼 멈추고 표시를 남긴다
-            Predicate<String> authorize = url -> {
-                boolean found = OAuthRequests.authorize(url);
-                if (found) {
-                    oauth.set(true);
-                }
-                return found;
-            };
-            click = acts.click(caller.user().id(), tabId, ref, authorize.or(ownedSites.owns(caller)).or(url -> purchase.restrictFreeClick(caller, tabId, url)));
+            click = acts.click(caller.user().id(), tabId, ref,
+                LoginScreenGuard.authorizeMarking(oauth).or(ownedSites.owns(caller)).or(url -> purchase.restrictFreeClick(caller, tabId, url)));
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.BROWSER_HUMAN_HELD) {
                 log.warn("browser page click tool failed executionId={} kind={}", caller.executionId(), ex.code());
@@ -402,10 +393,6 @@ public class McpBrowserTabTools {
                 Map.of("status", "invalid_url", "message", "http 나 https 의 공개 웹 주소만 열 수 있다. 내부 주소와 파일 주소는 열지 않는다."),
                 ToolFailureText.askUser("invalid_url"));
         }
-        Optional<Map<String, Object>> oauth = LoginScreenGuard.oauth(url);
-        if (oauth.isPresent()) {
-            return oauth.get();
-        }
         String site = BlockedSites.host(url);
         toolSites.record(caller.executionId(), caller.context().toolCallId(), site);
         if (sites.forUser(caller.user().id()).test(url)) {
@@ -413,7 +400,7 @@ public class McpBrowserTabTools {
                 Map.of("status", "blocked_site", "message", "그룹의 사이트 차단 설정으로 열지 않았다. 사용자가 직접 연다."),
                 ToolFailureText.askUser("blocked_site"));
         }
-        Optional<Map<String, Object>> owned = ownedSites.refusal(caller, url.strip());
+        Optional<Map<String, Object>> owned = LoginScreenGuard.oauth(url).or(() -> ownedSites.refusal(caller, url.strip()));
         if (owned.isPresent()) {
             return owned.get();
         }
