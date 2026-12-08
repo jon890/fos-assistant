@@ -358,7 +358,7 @@ function CardWaits({
       ) : null}
       {/* 하위 작업이 띄운 고르기 카드다. 단계 보기가 아니면 기다림 카드 자리에 그린다 */}
       {offers && only !== null ? (
-        <LineOffers offerIds={only.offerIds} actions={actions} />
+        <LineOffers line={only} actions={actions} />
       ) : null}
     </>
   );

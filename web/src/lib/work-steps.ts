@@ -6,6 +6,7 @@
  */
 import type { SubtaskLineState } from "./work-card.ts";
 import type { ReportField, StageKind, WorkReport } from "./work-report.ts";
+import type { ProductOffer } from "./product-offer.ts";
 
 /** 단계 하나의 자리다. 반영한 단계, 지금 단계(반영하지 않은 첫 칸), 나머지 단계다 */
 export type StepPlace = "done" | "current" | "later";
@@ -77,4 +78,20 @@ export function stepCardPlace(
 /** 고르기 단계인 칸인가. 그 칸에 누가 골랐는지 알약을 단다 */
 export function pickStage(field: Pick<ReportField, "stage">): boolean {
   return field.stage !== null && PICK_STAGES.includes(field.stage);
+}
+
+/**
+ * 줄 안에 그릴 고르기 카드를 만든 차례로 낸다. 가장 새 카드는 접히거나 취소되지 않았으면 그리고, 앞 카드는 구매 승인을 기다리는 것만 그린다. 서버는 새
+ * 카드가 생기면 열린 앞 카드만 접으므로 승인을 기다리는 앞 카드가 남을 수 있고, 그 카드도 화면에서 사라지지 않게 한다. 수명이 지난 앞 카드는 새 카드가
+ * 대신한 것이라 그리지 않는다(purchase-flow design 「PR6 카드 한 장(서버)」, 「PR7 카드 한 장(웹)」). 단계 보기와 기다림 카드 자리가 같은 기준을 쓴다
+ */
+export function lineOffers<
+  T extends Pick<ProductOffer, "offerId" | "status" | "purchaseApproval">,
+>(offers: readonly T[]): T[] {
+  const latest = offers.at(-1);
+  return offers.filter((offer) =>
+    offer === latest
+      ? offer.status !== "FOLDED" && offer.status !== "CANCELLED"
+      : offer.purchaseApproval?.status === "READY",
+  );
 }

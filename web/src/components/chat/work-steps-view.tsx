@@ -13,6 +13,7 @@ import {
 import { subtaskStateText, type SubtaskLine } from "@/lib/work-card";
 import type { ReportField, WorkReport } from "@/lib/work-report";
 import {
+  lineOffers,
   pickStage,
   stepCardPlace,
   stepPlaces,
@@ -51,24 +52,29 @@ export function WorkStepsView({
   const folded = stepsFolded(line.state, report);
   const [open, setOpen] = useState(false);
   const places = stepPlaces(fields);
-  // 줄의 고르기 카드는 가장 새 카드 하나만 단계 안에 놓는다. 같은 하위 작업이 새 카드를 띄우면 앞 카드는 접히거나 대신된다.
-  // 화면은 라우트가 읽은 값을 그대로 받으므로 칸이 없을 수 있다(TaskCard 의 delegationIds 와 같다).
-  const lastId = (line.offerIds ?? []).at(-1) ?? null;
-  const offer = lastId !== null ? (actions.offerOf?.(lastId) ?? null) : null;
-  const offerAt =
-    offer === null || offer.status === "FOLDED" || offer.status === "CANCELLED"
-      ? null
-      : stepCardPlace(
-          fields,
-          offer.purchaseApproval ? "approve" : "pick",
-          offerLive(offer),
-        );
-  const offerNode =
-    offer !== null && offerAt !== null ? (
-      <div data-testid="work-stage-offer" className="mt-2">
-        {actions.renderOffer?.(offer.offerId)}
-      </div>
-    ) : null;
+  // 줄의 고르기 카드를 단계 종류로 정한 단계 안에 놓는다. 고른 단계의 알약은 고른 값이 있는 가장 새 카드로 정한다.
+  const offers = lineOfferList(line, actions);
+  const chosen = offers.findLast((offer) => offer.choice !== null) ?? null;
+  const placed = lineOffers(offers).flatMap((offer) => {
+    const at = stepCardPlace(
+      fields,
+      offer.purchaseApproval ? "approve" : "pick",
+      offerLive(offer),
+    );
+    return at === null ? [] : [{ offer, at }];
+  });
+  const offerNodes = (at: number) =>
+    placed
+      .filter((row) => row.at === at)
+      .map(({ offer }) => (
+        <div
+          key={offer.offerId}
+          data-testid="work-stage-offer"
+          className="mt-2"
+        >
+          {actions.renderOffer?.(offer.offerId)}
+        </div>
+      ));
   const current = places.indexOf("current");
 
   if (folded && !open)
@@ -98,8 +104,8 @@ export function WorkStepsView({
             pill={
               places[index] === "done" &&
               pickStage(field) &&
-              offer?.choice != null
-                ? offerPickerText(offer.choice.by)
+              chosen?.choice != null
+                ? offerPickerText(chosen.choice.by)
                 : null
             }
           >
@@ -109,12 +115,12 @@ export function WorkStepsView({
                 {waits}
               </>
             ) : null}
-            {offerAt === index ? offerNode : null}
+            {offerNodes(index)}
           </StepRow>
         ))}
       </ol>
       {current === -1 ? waits : null}
-      {offerAt === fields.length ? offerNode : null}
+      {offerNodes(fields.length)}
       {folded ? (
         <Button
           type="button"
@@ -278,25 +284,32 @@ function StepIcon({
   );
 }
 
-/** 단계 보기가 아닌 줄의 고르기 카드다. 접힌 카드를 빼고 만든 차례로 기다림 카드 자리(보고 아래)에 그린다 */
+/** 줄의 고르기 카드를 만든 차례로 읽는다. 아직 읽지 못한 카드는 뺀다. 화면은 라우트가 읽은 값을 그대로 받으므로 번호 칸이 없을 수 있다 */
+function lineOfferList(
+  line: Pick<SubtaskLine, "offerIds">,
+  actions: TaskCardActions,
+): ProductOffer[] {
+  return (line.offerIds ?? []).flatMap((id) => {
+    const offer = actions.offerOf?.(id) ?? null;
+    return offer === null ? [] : [offer];
+  });
+}
+
+/** 단계 보기가 아닌 줄의 고르기 카드다. 단계 보기와 같은 기준(`lineOffers`)으로 골라 기다림 카드 자리(보고 아래)에 그린다 */
 export function LineOffers({
-  offerIds,
+  line,
   actions,
 }: {
-  /** 화면은 라우트가 읽은 값을 그대로 받으므로 없을 수 있다 */
-  offerIds: readonly string[] | undefined;
+  line: Pick<SubtaskLine, "offerIds">;
   actions: TaskCardActions;
 }) {
-  const shown = (offerIds ?? []).filter((id) => {
-    const offer: ProductOffer | null = actions.offerOf?.(id) ?? null;
-    return offer !== null && offer.status !== "FOLDED";
-  });
+  const shown = lineOffers(lineOfferList(line, actions));
   if (shown.length === 0 || !actions.renderOffer) return null;
   return (
     <div className="mt-2 flex flex-col gap-2">
-      {shown.map((id) => (
-        <div key={id} data-testid="work-line-offer">
-          {actions.renderOffer?.(id)}
+      {shown.map((offer) => (
+        <div key={offer.offerId} data-testid="work-line-offer">
+          {actions.renderOffer?.(offer.offerId)}
         </div>
       ))}
     </div>

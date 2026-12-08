@@ -16,6 +16,7 @@ export function useProductOffers({
   refreshKey,
   shownAnswers,
   inLines,
+  linesReady,
 }: {
   conversationId: string | null;
   refreshKey: number;
@@ -25,6 +26,11 @@ export function useProductOffers({
    * 그 줄이 센다(purchase-flow design 「PR7 카드 한 장(웹)」)
    */
   inLines: ReadonlySet<string>;
+  /**
+   * 일 카드 목록을 읽었는가. 읽기 전에는 어느 카드가 줄의 카드인지 몰라 답 아래와 맨 아래에 그리지 않는다. 먼저 답 아래에 보였다가 줄 안으로
+   * 옮겨지지 않게 한다(rule-69)
+   */
+  linesReady: boolean;
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [reloads, setReloads] = useState(0);
@@ -53,6 +59,9 @@ export function useProductOffers({
     loaded !== null && loaded.conversationId === conversationId
       ? loaded.offers
       : [];
+  // 일 카드 목록을 읽기 전에는 줄 밖에 그릴 카드를 정하지 않는다.
+  const outside = (offer: ProductOffer) =>
+    linesReady && !inLines.has(offer.offerId);
 
   function changed(next: ProductOffer | null) {
     if (next === null) return setReloads((count) => count + 1);
@@ -102,7 +111,7 @@ export function useProductOffers({
     </div>
   );
   const answerOf = (offer: ProductOffer) =>
-    !inLines.has(offer.offerId) &&
+    outside(offer) &&
     offer.rootExecutionId !== null &&
     shownAnswers.has(offer.rootExecutionId)
       ? offer.rootExecutionId
@@ -112,7 +121,7 @@ export function useProductOffers({
   const awaiting = (offer: ProductOffer) =>
     offer.purchaseApproval?.status === "READY";
   const looseOffer = (offer: ProductOffer) =>
-    !inLines.has(offer.offerId) &&
+    outside(offer) &&
     answerOf(offer) === null &&
     (offer.rootExecutionId === null ||
       offer.status === "OPEN" ||
@@ -133,9 +142,8 @@ export function useProductOffers({
      */
     loose: offers.filter(looseOffer).map(card),
     /** 승인을 기다리는 최종 구매 승인 카드 수다. 위 막대 「확인할 일」 에 더한다 */
-    awaitingCount: offers.filter(
-      (offer) => awaiting(offer) && !inLines.has(offer.offerId),
-    ).length,
+    awaitingCount: offers.filter((offer) => awaiting(offer) && outside(offer))
+      .length,
     /** 그 번호의 카드다. 일 카드의 줄이 단계와 알약을 고르는 데 쓴다. 아직 읽지 못했으면 null 이다 */
     offerOf: (offerId: string): ProductOffer | null =>
       offers.find((offer) => offer.offerId === offerId) ?? null,

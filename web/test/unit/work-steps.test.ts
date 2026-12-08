@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { safeWorkReport, type ReportField } from "../../src/lib/work-report.ts";
 import {
   currentStep,
+  lineOffers,
   pickStage,
   stepCardPlace,
   stepPlaces,
@@ -112,4 +113,28 @@ test("고르기 종류 단계에만 누가 골랐는지 알약을 단다", () =>
   assert.equal(pickStage(field("판매자", "applied", "seller")), true);
   assert.equal(pickStage(field("승인", "applied", "approve")), false);
   assert.equal(pickStage(field("종류 없음", "applied")), false);
+});
+
+test("줄 안에는 가장 새 카드와 구매 승인을 기다리는 앞 카드만 그리고, 접히거나 취소된 새 카드와 수명이 지난 앞 카드는 그리지 않는다", () => {
+  const offer = (
+    offerId: string,
+    status: "OPEN" | "CHOSEN" | "CANCELLED" | "EXPIRED" | "FOLDED",
+    approval: "READY" | "EXPIRED" | null = null,
+  ) => ({
+    offerId,
+    status,
+    purchaseApproval: approval === null ? null : ({ status: approval } as never),
+  });
+  const ids = (rows: { offerId: string }[]) => rows.map((row) => row.offerId);
+  assert.deepEqual(ids(lineOffers([offer("a", "FOLDED"), offer("b", "OPEN")])), ["b"]);
+  assert.deepEqual(
+    ids(lineOffers([offer("a", "CHOSEN", "READY"), offer("b", "OPEN")])),
+    ["a", "b"],
+    "승인을 기다리는 앞 카드가 새 카드 때문에 사라지지 않는다",
+  );
+  assert.deepEqual(ids(lineOffers([offer("a", "EXPIRED"), offer("b", "OPEN")])), ["b"], "수명이 지난 앞 카드는 새 카드가 대신한다");
+  assert.deepEqual(ids(lineOffers([offer("a", "CHOSEN", "EXPIRED"), offer("b", "OPEN")])), ["b"]);
+  assert.deepEqual(ids(lineOffers([offer("a", "CANCELLED")])), []);
+  assert.deepEqual(ids(lineOffers([offer("a", "CHOSEN")])), ["a"], "고른 새 카드는 그 단계에 남는다");
+  assert.deepEqual(lineOffers([]), []);
 });

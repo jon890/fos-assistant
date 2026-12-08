@@ -168,6 +168,7 @@ export function useConversationTodo({
     refreshKey,
     shownAnswers,
     inLines: offersInLines,
+    linesReady: tasks.ready,
   });
   const approvals = useApprovalList({
     conversationId,

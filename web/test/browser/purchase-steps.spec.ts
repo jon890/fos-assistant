@@ -410,3 +410,118 @@ test("여러 줄 카드에서도 하위 작업이 띄운 상품 카드는 그 �
   await expect(step(row, "pick").getByTestId("product-offer-card")).toBeVisible();
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
 });
+
+test("승인을 기다리는 앞 카드가 남은 채 새 상품 카드가 떠도 두 카드가 각자 승인 단계와 고르기 단계 안에 보인다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page);
+  await routeAll(page, conversationId, {
+    cards: [
+      work(
+        executionId,
+        "NEEDS_ACTION",
+        "NEEDS_ACTION",
+        report(["applied", "not_yet", "not_yet", "not_yet", "not_yet", "not_yet"]),
+        [OLD_OFFER_ID, OFFER_ID],
+      ),
+    ],
+    offers: [
+      offer(executionId, {
+        offerId: OLD_OFFER_ID,
+        status: "CHOSEN",
+        choice: { store: "가게A", total_krw: 18900, quantity: 1, by: "USER" },
+        purchaseApproval: approval({ offerId: OLD_OFFER_ID }),
+      }),
+      offer(executionId),
+    ],
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const card = page.getByTestId("task-card");
+  await expect(page.getByTestId("product-offer-card")).toHaveCount(2);
+  await expect(step(card, "approve").locator(`[data-product-offer="${OLD_OFFER_ID}"]`)).toBeVisible();
+  await expect(step(card, "pick").locator(`[data-product-offer="${OFFER_ID}"]`)).toBeVisible();
+});
+
+test("단계 안의 판매처 단추를 누르면 대화 메시지가 늘지 않고, 줄이 다시 돌아도 고른 카드가 그 단계에 남는다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page);
+  const lineReport = report(["applied", "not_yet", "not_yet", "not_yet", "not_yet", "not_yet"]);
+  const single = work(executionId, "NEEDS_ACTION", "NEEDS_ACTION", lineReport, [OFFER_ID]);
+  const other = { ...single.subtasks[0], subtaskId: 602, name: "휴지 가격 찾기", state: "RUNNING", offerIds: [], report: null };
+  const multi = (lineState: string, state: string) => ({
+    ...single,
+    state,
+    workTitle: "장보기",
+    subtasks: [{ ...single.subtasks[0], state: lineState }, other],
+  });
+  const state = await routeAll(page, conversationId, {
+    cards: [multi("NEEDS_ACTION", "NEEDS_ACTION")],
+    offers: [offer(executionId)],
+  });
+  const chosen = offer(executionId, {
+    status: "CHOSEN",
+    choice: { store: "가게A", total_krw: 18900, quantity: 1, by: "USER" },
+  });
+  await page.route(`**/api/product-offers/${OFFER_ID}/choose`, (route: Route) => {
+    // 하위 작업의 카드는 고르면 사용자 메시지 없이 같은 하위 작업이 이어 간다(PR6). 이어 가는 줄은 진행 중이다.
+    state.offers = [chosen];
+    state.cards = [multi("RUNNING", "RUNNING")];
+    return route.fulfill({ json: chosen });
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const row = page.locator('[data-testid="work-subtask"][data-subtask-id="601"]');
+  const messages = page.getByTestId("user-message");
+  await expect(step(row, "pick").getByTestId("product-offer-card")).toBeVisible();
+  await expect(messages.first()).toBeVisible();
+  const before = await messages.count();
+  await step(row, "pick").getByTestId("product-offer-choose").click();
+  await expect(step(row, "pick").getByTestId("product-offer-card")).toContainText("주문 진행을 요청했어요");
+  // 다음 카드 목록 읽기로 줄이 진행 중이 되어도 줄을 접지 않아 카드가 줄 아래로 옮겨지지 않는다.
+  await page.reload();
+  await expect(row).toHaveAttribute("data-state", "RUNNING");
+  await expect(step(row, "pick").getByTestId("product-offer-card")).toContainText("주문 진행을 요청했어요");
+  await expect(row.getByTestId("work-line-offer")).toHaveCount(0);
+  await expect(messages).toHaveCount(before);
+});
+
+test("일 카드 목록을 읽기 전에는 줄의 상품 카드를 답 아래에 먼저 그리지 않는다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page);
+  let release: () => void = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let offerReads = 0;
+  await page.route(`**/api/chat/conversations/${conversationId}/events`, async () => {
+    await new Promise(() => {});
+  });
+  await page.route(`**/api/chat/conversations/${conversationId}/tasks`, async (route: Route) => {
+    await released;
+    await route.fulfill({
+      json: {
+        cards: [
+          work(
+            executionId,
+            "NEEDS_ACTION",
+            "NEEDS_ACTION",
+            report(["applied", "not_yet", "not_yet", "not_yet", "not_yet", "not_yet"]),
+            [OFFER_ID],
+          ),
+        ],
+        recheckAt: null,
+      },
+    });
+  });
+  await page.route(`**/api/chat/conversations/${conversationId}/product-offers`, (route: Route) => {
+    offerReads += 1;
+    return route.fulfill({ json: [offer(executionId)] });
+  });
+  await page.route(`**/api/chat/conversations/${conversationId}/connector-actions`, (route: Route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.goto(`/chat/${conversationId}`);
+  await expect.poll(() => offerReads).toBeGreaterThan(0);
+  await expect(page.getByTestId("user-message").first()).toBeVisible();
+  await expect(page.getByTestId("product-offer-card")).toHaveCount(0);
+  release();
+  await expect(step(page.getByTestId("task-card"), "pick").getByTestId("product-offer-card")).toBeVisible();
+  await expect(page.getByTestId("product-offer-card")).toHaveCount(1);
+});
