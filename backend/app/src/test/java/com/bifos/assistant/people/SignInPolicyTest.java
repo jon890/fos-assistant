@@ -6,6 +6,7 @@ import com.bifos.assistant.people.application.SignInPolicy;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.shared.auth.UserAccessPolicy;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -23,6 +24,9 @@ class SignInPolicyTest {
 
     @Autowired
     SignInPolicy policy;
+
+    @Autowired
+    UserAccessPolicy access;
 
     @Autowired
     AllowedPersonRepository people;
@@ -118,5 +122,34 @@ class SignInPolicyTest {
         assertThat(policy.recordCompletion(email)).isFalse();
         // 예약 작업 발화가 이 판정으로 주인을 확인하므로 평가 사용자를 막지 않는다.
         assertThat(policy.revoked(email)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("사용자 접근 판정은 평가 전용 사용자를 들여보내지 않지만 자격을 잃은 사용자로도 보지 않아 브라우저 점검이 멈추지 않는다")
+    void evaluationUserIsNotAllowedButNotRevoked() {
+        String email = "evaluation@quality.invalid";
+        people.save(AllowedPerson.of(email, "평가 사용자", "eval-check"));
+        AppUser saved = users.save(AppUser.of(email, "평가 사용자", 1L, UserRole.MEMBER));
+        transactions.executeWithoutResult(status -> users.markEvaluation(saved.id(), Instant.now()));
+
+        assertThat(access.allowed(saved.id())).isFalse();
+        assertThat(access.revoked(saved.id())).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("사용자 접근 판정은 꺼진 사용자와 없는 사용자를 자격을 잃은 사용자로 보고 켜진 사용자는 아니다")
+    void disabledAndMissingUsersAreRevoked() {
+        people.save(AllowedPerson.of("mom@example.com", "엄마", "mom"));
+        AllowedPerson left = people.save(AllowedPerson.of("dad@example.com", "아빠", "dad"));
+        left.disable();
+        people.save(left);
+        AppUser mom = users.save(AppUser.of("mom@example.com", "엄마", 1L, UserRole.MEMBER));
+        AppUser dad = users.save(AppUser.of("dad@example.com", "아빠", 1L, UserRole.MEMBER));
+
+        assertThat(access.revoked(mom.id())).isFalse();
+        assertThat(access.revoked(dad.id())).isTrue();
+        assertThat(access.revoked(dad.id() + 1000)).isTrue();
     }
 }
