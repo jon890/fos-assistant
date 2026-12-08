@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.application.PushDeviceService;
 import com.bifos.assistant.notification.application.dto.PushRegistration;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.PushDevice;
 import com.bifos.assistant.notification.domain.PushDevices;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
@@ -140,7 +141,7 @@ class PushDispatcherTest {
         Instant later = Instant.now().plus(Duration.ofHours(8));
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> notifications.notifyAt(
-            alice.id(), NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", "본문", null, later));
+            alice.id(), NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", NoticeBody.label("본문"), null, later));
         background.awaitIdle(WAIT);
         assertThat(client.sent()).as("보낼 시각 전").isEmpty();
 
@@ -227,7 +228,7 @@ class PushDispatcherTest {
         devices.register(alice, Browser.create("https://fcm.googleapis.com/fcm/send/rollback-1").registration(keys.publicKeyBase64Url()));
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            notifications.notify(alice.id(), NotificationKind.TASK_SUCCEEDED, "제목", "본문", null);
+            notifications.notify(alice.id(), NotificationKind.TASK_SUCCEEDED, "제목", NoticeBody.label("본문"), null);
             status.setRollbackOnly();
         });
         background.awaitIdle(WAIT);
@@ -276,7 +277,7 @@ class PushDispatcherTest {
         devices.register(alice, Browser.create("https://fcm.googleapis.com/fcm/send/reset-1").registration(keys.publicKeyBase64Url()));
 
         new TransactionTemplate(transactionManager).execute(status -> notifications.notify(
-            alice.id(), NotificationKind.PUSH_DEVICES_RESET, "알림 받기가 해제됐어요", "본문", null));
+            alice.id(), NotificationKind.PUSH_DEVICES_RESET, "알림 받기가 해제됐어요", NoticeBody.label("본문"), null));
         background.awaitIdle(WAIT);
 
         assertThat(client.sent()).isEmpty();
@@ -284,7 +285,7 @@ class PushDispatcherTest {
 
 
     private Notification notify(CurrentUser user, String title, String body) {
-        return new TransactionTemplate(transactionManager).execute(status -> notifications.notify(user.id(), NotificationKind.TASK_SUCCEEDED, title, body, null));
+        return new TransactionTemplate(transactionManager).execute(status -> notifications.notify(user.id(), NotificationKind.TASK_SUCCEEDED, title, NoticeBody.label(body), null));
     }
 
 

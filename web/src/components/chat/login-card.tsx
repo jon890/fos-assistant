@@ -243,7 +243,10 @@ function formText(state: LoginCardState | null, reenter: boolean): FormText {
   return null;
 }
 
-/** 카드 안에서 연 원격 화면이다. 1024px 보다 좁으면 전체 화면으로 덮는다. 「다 했어요」 는 사람이 로그인을 마쳤다는 뜻이다. */
+/**
+ * 카드 안에서 연 원격 화면이다. 1024px 보다 좁으면 전체 화면으로 덮는다. 「다 했어요」 는 사람이 로그인을 마쳤다는 뜻이다. 「화면 접기」 는 서버를
+ * 부르지 않고 원격 화면만 접어 카드의 칸과 단계로 돌아간다(설계 DECISION42, 스펙 DECISION90).
+ */
 function LoginScreen({
   conversationId,
   tab,
@@ -290,7 +293,8 @@ function LoginScreen({
       >
         {doneLabel}
       </Button>
-      <div className="flex justify-end">
+      <div className="flex items-center justify-between gap-2">
+        <FootLink onClick={onClose}>화면 접기</FootLink>
         <FootLink onClick={onStop}>{stopLabel}</FootLink>
       </div>
     </div>

@@ -49,7 +49,7 @@ flowchart TD
 
 ## 개념 목록
 
-기본값의 원본은 `ServiceConceptsInstructions` 다. 그룹 관리자가 이 절을 고치면 그 그룹의 실행에는 고친 글이 들어간다([공통 지침](../../admin/shared-instructions/README.md)). 모든 범위의 공통 지시문에서 답변 형식과 도구 호출 지침 바로 뒤에 든다([`answer-quality.md`](../../chat/answer-quality/README.md) 의 "지침"). 대화 turn 입력의 파일 공간 단락(`ArtifactService.FILE_SPACE_RULES`)은 그대로 둔다.
+기본값의 원본은 `ServiceConceptsInstructions` 다. 그룹 관리자가 이 절을 고치면 그 그룹의 실행에는 고친 글이 들어간다([공통 지침](../../admin/shared-instructions/README.md)). 모든 범위의 공통 지시문에서 답변 형식과 도구 호출 지침 바로 뒤에 든다([`answer-quality.md`](../../chat/answer-quality/flow.md) 의 "지침"). 대화 turn 입력의 파일 공간 단락(`ArtifactService.FILE_SPACE_RULES`)은 그대로 둔다.
 
 ## 연결 안내
 

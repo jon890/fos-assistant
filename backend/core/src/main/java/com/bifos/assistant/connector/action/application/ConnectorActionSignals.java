@@ -8,6 +8,7 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -65,7 +66,7 @@ public class ConnectorActionSignals {
                 action.userId(),
                 NotificationKind.APPROVAL_REQUESTED,
                 APPROVAL_REQUESTED_TITLE,
-                "「" + toolTitle + "」",
+                NoticeBody.label("「" + toolTitle + "」"),
                 new NotificationTarget(NotificationTargetType.CONVERSATION, conversationId),
                 action.publicId()));
     }
@@ -92,7 +93,7 @@ public class ConnectorActionSignals {
                 action.userId(),
                 NotificationKind.APPROVAL_EXPIRED,
                 APPROVAL_EXPIRED_TITLE,
-                "「" + toolTitle + "」",
+                NoticeBody.label("「" + toolTitle + "」"),
                 new NotificationTarget(NotificationTargetType.CONVERSATION, conversationId)));
     }
 

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.infra.NotificationRepository;
@@ -139,7 +140,7 @@ class NotificationContentEncryptionTest {
 
     private Notification notify(long userId, String title, String body) {
         return new TransactionTemplate(transactionManager)
-            .execute(status -> service.notify(userId, NotificationKind.TASK_FAILED, title, body, null));
+            .execute(status -> service.notify(userId, NotificationKind.TASK_FAILED, title, NoticeBody.label(body), null));
     }
 
 

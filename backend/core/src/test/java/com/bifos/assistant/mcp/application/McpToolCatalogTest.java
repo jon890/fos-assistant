@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
@@ -64,7 +65,7 @@ class McpToolCatalogTest {
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
             new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
-            new McpWorkTreeTools(null));
+            new McpUserProfileTools(null, null), new McpWorkTreeTools(null));
 
         var first = catalog.tools();
         assertThat(first).extracting(tool -> tool.get("name"))
@@ -74,7 +75,8 @@ class McpToolCatalogTest {
                 McpContentDraftTools.WRITE, McpContentDraftTools.READ, McpContentDraftTools.IMAGE, McpContentDraftSnapshots.PREVIEW, McpContentDraftSnapshots.SAVE,
                 McpApprovalResumeTool.NAME, McpFileSpaceTools.PUT, McpConnectorListTool.NAME, "memory_remember",
                 "memory_search", McpTaskTools.LIST, McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE,
-                McpTaskTools.DELETE, McpFollowUpTools.LIST, McpFollowUpTools.DONE, McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpMemoryForgetTool.NAME, McpConnectorAttachTool.NAME,
+                McpTaskTools.DELETE, McpFollowUpTools.LIST, McpFollowUpTools.DONE, McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpMemoryForgetTool.NAME,
+                McpUserProfileTools.READ, McpUserProfileTools.UPDATE, McpConnectorAttachTool.NAME,
                 McpServiceConnectTool.NAME, McpBrowserTurnWaitTool.NAME,
                 McpBrowserTabTools.TABS, McpBrowserTabTools.READ, McpBrowserTabTools.SCREENSHOT, McpBrowserTabTools.CLOSE, McpBrowserTabTools.OPEN,
                 McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpTaskKnowledgeRead.NAME,
@@ -169,6 +171,8 @@ class McpToolCatalogTest {
         List<Map<String, Object>> plain = catalog.tools();
         List<Map<String, Object>> planned = catalog.tools();
 
+        assertThat(plain).extracting(tool -> tool.get("name")).doesNotContain("agent_plan_start");
+        assertThat(schema(planned, "agent_plan_start").get("required")).isEqualTo(List.of("work_id"));
         Map<String, Object> plainSteps = schema(plain, "agent_delegate_steps");
         assertThat((Map<String, Object>)plainSteps.get("properties")).doesNotContainKey("preview").doesNotContainKey("questions");
         assertThat((List<String>)stepItems(plainSteps).get("required")).contains("agent_code");
@@ -181,6 +185,7 @@ class McpToolCatalogTest {
         assertThat((Map<String, Object>)stepItems(plannedSteps).get("properties")).containsKey("summary");
         assertThat((Map<String, Object>)schema(planned, "agent_stop").get("properties")).containsKey("work_id");
         assertThat(description(planned, "agent_delegate_steps")).contains("계획 카드").contains("이대로 시작");
+        assertThat(description(planned, "agent_delegate_steps")).contains("고친 글의 원문을 넘겨야 하면 work_id 없이 새 계획을 만든다");
         assertThat(description(planned, "agent_delegate")).contains("preview 로 계획을 먼저 보인다");
     }
 
@@ -214,7 +219,7 @@ class McpToolCatalogTest {
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
             new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
-            new McpWorkTreeTools(null));
+            new McpUserProfileTools(null, null), new McpWorkTreeTools(null));
     }
 
 

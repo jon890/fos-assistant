@@ -31,7 +31,13 @@ public enum FeedbackSubjectType {
      * 맡길 일 탭의 하다 만 일 카드에서 숨기거나 다시 시킨 멈춤 하나다(docs/features/agent/task-catalog/design.md 의 「숨기기와 시작 기록(PR3)」). 열쇠는
      * {@code task_catalog_stop:<멈춤 열쇠>} 이고 카드 열쇠는 {@code TASK_CATALOG} 다. 제안의 흐름이 아니라 replay 읽기 모델에서 뺀다.
      */
-    TASK_CATALOG_STOP("task_catalog_stop");
+    TASK_CATALOG_STOP("task_catalog_stop"),
+    /**
+     * 맡길 일 탭의 비서 제안 하나를 숨기거나 시작한 근거다(docs/features/agent/task-catalog/design.md 의 「숨기기와 시작 기록(PR3)」). 열쇠는
+     * {@code task_catalog_basis:<근거 해시 앞 32자>} 이고 카드 열쇠는 {@code TASK_CATALOG} 다. 근거 글은 담지 않는다. 제안의 흐름(할 일과 기억 제안)이 아니라
+     * replay 읽기 모델에서 뺀다.
+     */
+    TASK_CATALOG_BASIS("task_catalog_basis");
 
 
     private final String prefix;

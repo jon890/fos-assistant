@@ -122,6 +122,17 @@ public class ProactiveCheck {
     @Column(name = "target_collection", length = 64)
     private String targetCollection;
 
+    /**
+     * 비서 제안 실행(계기 {@code TASK_SUGGEST})이 받은 카드 목록이다. 사용자 데이터 key 로 봉인한 글이고 KEK 가 없는 설치는 평문이다. 엔티티 저장이 덮지 않게 읽기만 하고 저장소의
+     * 전용 조건부 갱신으로 한 번 적는다(rule-68, docs/features/agent/task-catalog/design.md 의 「제안 결과 받기(PR3)」).
+     */
+    @Column(name = "result_text", columnDefinition = "TEXT", insertable = false, updatable = false)
+    private String resultText;
+
+    /** {@link #resultText} 를 봉인한 데이터 key 번호다. 평문이면 비어 있다. */
+    @Column(name = "result_key_id", insertable = false, updatable = false)
+    private Long resultKeyId;
+
     /** 사용자가 보고 카드를 연 시각이다. */
     @Column(name = "report_opened_at")
     private Instant reportOpenedAt;
@@ -160,6 +171,7 @@ public class ProactiveCheck {
     }
 
 
+    /** 시작할 때 고른 맡길 곳이다. 아침 브리핑과 비서 제안이 적는다. */
     public void recordBriefingDelegates(List<Long> agentIds) {
         delegateAgentIds = List.copyOf(agentIds);
     }

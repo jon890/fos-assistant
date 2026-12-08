@@ -10,12 +10,16 @@ import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalRequires;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.domain.type.CardAction;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -36,6 +40,41 @@ class EvalBundlesTest {
         assertThat(bundle.timeoutMinutes()).isEqualTo(10);
         assertThat(bundle.pass().ratio()).isEqualTo(0.85);
         assertThat(bundle.questions()).isNotEmpty().allSatisfy(question -> assertThat(question.turns()).isNotEmpty());
+    }
+
+
+    @Test
+    @DisplayName("예약 작업의 지시문을 판정하는 문항에 예약 작업 링크 기대가 없으면 묶음 읽기를 멈춘다")
+    void rejectsInstructionExpectationWithoutTaskLink(@TempDir Path bundleDir) throws IOException {
+        Files.writeString(bundleDir.resolve("missing-task-link.json"), """
+            {
+              "id": "missing-task-link",
+              "title": "예약 작업 링크 기대가 빠진 묶음",
+              "timeoutMinutes": 5,
+              "pass": {"type": "ratio", "ratio": 1.0},
+              "questions": [{
+                "id": "schedule-weather",
+                "tag": "예약 작업",
+                "turns": [{"text": "매일 서울 날씨를 알려 줘"}],
+                "expect": {"linkPrefixes": ["/files"], "instructionIncludes": ["서울"]}
+              }]
+            }
+            """);
+
+        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("question schedule-weather uses instructionIncludes without /tasks/ in linkPrefixes");
+    }
+
+
+    @Test
+    @DisplayName("예약 작업 링크를 기대하는 문항은 예약 작업 지시문 판정과 함께 읽힌다")
+    void loadsInstructionExpectationWithTaskLink() {
+        EvalBundle bundle = load("classpath:quality/bundles/").find("service-concepts").orElseThrow();
+        EvalExpect expect = expectOf(bundle, "schedule-watch");
+
+        assertThat(expect.linkPrefixes()).contains("/tasks/");
+        assertThat(expect.instructionIncludes()).isNotEmpty();
     }
 
 

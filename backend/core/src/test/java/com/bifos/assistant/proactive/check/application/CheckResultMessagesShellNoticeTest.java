@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.chat.nextturn.application.RoomNotices;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
@@ -66,7 +67,7 @@ class CheckResultMessagesShellNoticeTest {
 
         messages.notifyShellUseOnly(run);
 
-        verify(notifications).notifyAt(eq(1L), eq(NotificationKind.SHELL_USED), contains("2"), anyString(),
+        verify(notifications).notifyAt(eq(1L), eq(NotificationKind.SHELL_USED), contains("2"), any(NoticeBody.class),
             eq(NotificationTarget.execution(7L)), eq(NOW));
     }
 
@@ -78,7 +79,7 @@ class CheckResultMessagesShellNoticeTest {
 
         messages.notifyShellUseOnly(run);
 
-        verify(notifications, never()).notifyAt(anyLong(), any(), anyString(), anyString(), any(), any());
+        verify(notifications, never()).notifyAt(anyLong(), any(), anyString(), any(NoticeBody.class), any(), any());
     }
 
 
@@ -90,7 +91,7 @@ class CheckResultMessagesShellNoticeTest {
 
         messages.notifyShellUseOnly(run);
 
-        verify(notifications).notifyAt(eq(1L), eq(NotificationKind.SHELL_USED), contains("3"), anyString(),
+        verify(notifications).notifyAt(eq(1L), eq(NotificationKind.SHELL_USED), contains("3"), any(NoticeBody.class),
             eq(NotificationTarget.execution(7L)), eq(morning));
     }
 
@@ -102,6 +103,6 @@ class CheckResultMessagesShellNoticeTest {
 
         messages.notifyShellUseOnly(run);
 
-        verify(notifications, never()).notifyAt(anyLong(), any(), anyString(), anyString(), any(), any());
+        verify(notifications, never()).notifyAt(anyLong(), any(), anyString(), any(NoticeBody.class), any(), any());
     }
 }

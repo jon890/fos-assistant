@@ -145,7 +145,6 @@ public class MemoryCaptureService {
         existing.ifPresent(rejected -> removeRejected(user, rejected));
         Memory created = Memory.remembered(user.id(), request.title(), request.content(), placement, request.executionId(), dedupKey, clock.instant())
             .fillSummary(request.summary() == null ? "" : request.summary(), null);
-        created.allowArchive(request.archivable());
         created.provenance(created.provenance().with(request.provenance()));
         // key 를 풀지 못하면 줄을 넣기 전에 거절된다
         Memory saved = texts.insert(created);

@@ -1,5 +1,5 @@
 /**
- * 사용 사례 탭의 카드다(single-chat-ui design 「사용 사례」). 묶음을 정하는 API 는 Control Plane 의 `GET /api/v1/use-cases`
+ * 맡길 일 탭의 템플릿 카드다(single-chat-ui design 「사용 사례」, task-catalog design 「시작 글과 비서의 지시」). 묶음을 정하는 API 는 Control Plane 의 `GET /api/v1/use-cases`
  * 다. Node 테스트가 읽는 런타임 모듈이라 다른 모듈을 import 하지 않는다(rule-59).
  */
 
@@ -15,6 +15,8 @@ export type UseCaseCard = {
   category: string | null;
   /** 선언한 아이콘 이름이다. 화면이 모르는 이름은 `iconOf` 가 null(기본 아이콘)로 읽는다 */
   icon: string | null;
+  /** 상세 창의 「이렇게 할게요」 단계다. 번호 없이 오고, 선언하지 않은 사례는 빈 배열이다 */
+  steps: string[];
 };
 
 /** 위 묶음은 지금 쓸 수 있는 사례, 아래 묶음은 연결하면 쓸 수 있는 사례다 */
@@ -112,6 +114,23 @@ function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? value : null;
 }
 
+function texts(value: unknown): string[] {
+  return (Array.isArray(value) ? value : [])
+    .map(text)
+    .filter((item): item is string => item !== null)
+    .map((item) => item.trim());
+}
+
+/**
+ * 「시작하기」 가 보내는 글이다(task-catalog design 「시작 글과 비서의 지시」). 목표 글 아래 번호 단계를 붙여 사용자 메시지 그대로가
+ * 된다. 단계가 없으면 목표 글만 보낸다. 템플릿과 비서의 제안이 같은 함수를 쓴다.
+ */
+export function startText(goal: string, steps: readonly string[]): string {
+  if (steps.length === 0) return goal;
+  const lines = steps.map((step, index) => `${index + 1}) ${step}`);
+  return `${goal}\n\n이렇게 해 줘\n${lines.join("\n")}`;
+}
+
 function safeCard(value: unknown): UseCaseCard | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
@@ -128,6 +147,7 @@ function safeCard(value: unknown): UseCaseCard | null {
     description: text(row.description),
     category: text(row.category),
     icon: text(row.icon),
+    steps: texts(row.steps),
   };
 }
 

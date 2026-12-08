@@ -233,7 +233,7 @@ Hermes 가 스트림으로 보내는 사건을 우리 이름으로 옮겨 `execu
 #### 실행의 시작과 끝은 Hermes 사건을 기다리지 않는다
 
 `RUN_STARTED` 와 `RUN_COMPLETED` 와 `RUN_FAILED` 는 Control Plane 이 직접 적는다. Hermes 의 `run.completed` 는 옮겨 적지 않는다.
-그 까닭과 사건 저장이 실패해도 대화가 이어지는 규칙은 [`docs/features/chat/chat/README.md`](../../chat/chat/README.md) 의 "대화 한 번" 이 갖는다.
+그 까닭과 사건 저장이 실패해도 대화가 이어지는 규칙은 [`docs/features/chat/chat/flow.md`](../../chat/chat/flow.md) 의 "대화 한 번" 이 갖는다.
 옮기지 못한 사건과 저장에 실패한 사건은 순서를 소비하지 않아, 번호가 1부터 빈틈없이 이어진다.
 
 #### 트리는 메모리에서 연결한다
@@ -426,7 +426,7 @@ Control Plane 이 제출하지 않는 실행(Hermes native 하위 에이전트, 
 
 #### 기동 정리와의 관계
 
-기동 정리([`docs/features/chat/chat/README.md`](../../chat/chat/README.md) 의 "기동할 때 남은 실행 정리")가 다시 붙는 실행도 한도에 든다.
+기동 정리([`docs/features/chat/chat/flow.md`](../../chat/chat/flow.md) 의 "기동할 때 남은 실행 정리")가 다시 붙는 실행도 한도에 든다.
 
 | 기동 정리가 다루는 실행 | 세는 방법 |
 | --- | --- |

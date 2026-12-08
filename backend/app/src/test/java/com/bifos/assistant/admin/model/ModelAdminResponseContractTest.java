@@ -1,0 +1,187 @@
+package com.bifos.assistant.admin.model;
+
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
+import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.bifos.assistant.admin.model.application.GroupModelSettingService;
+import com.bifos.assistant.admin.model.presentation.ModelAdminController;
+import com.bifos.assistant.chat.modelchoice.application.GroupModelCatalogService;
+import com.bifos.assistant.chat.modelchoice.application.ModelVisibilityService;
+import com.bifos.assistant.chat.modelchoice.application.dto.CatalogRefresh;
+import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog;
+import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelTiers;
+import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
+import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
+import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
+import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
+import com.bifos.assistant.model.domain.type.ModelTier;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+class ModelAdminResponseContractTest {
+
+    private static final CurrentUser MEMBER = new CurrentUser(1L, "kid@example.com", "아이", 10L, UserRole.MEMBER);
+    private static final CurrentUser ADMIN = new CurrentUser(2L, "dad@example.com", "아빠", 10L, UserRole.ADMIN);
+    private static final String CATALOG = "/api/v1/admin/model-catalog";
+    private static final String HIDDEN = "/api/v1/admin/model-hidden";
+
+    private final GroupModelCatalogService groupCatalog = mock(GroupModelCatalogService.class);
+    private final ModelVisibilityService visibility = mock(ModelVisibilityService.class);
+    private final GroupModelSettingService groupSettings = mock(GroupModelSettingService.class);
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ModelAdminController(
+        new CurrentUserProvider(),
+        visibility,
+        groupSettings,
+        groupCatalog))
+        .setControllerAdvice(new GlobalExceptionHandler())
+        .alwaysExpect(matchesContract("admin"))
+        .build();
+
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
+
+    private static void signIn(CurrentUser user) {
+        SecurityContextHolder.getContext()
+            .setAuthentication(new UsernamePasswordAuthenticationToken(user, null, List.of()));
+    }
+
+
+    @Test
+    @DisplayName("MEMBER 역할의 다시 읽기는 403 이고 Hermes 에 묻는 서비스를 부르지 않는다")
+    void forbidsMemberBeforeAskingHermes() throws Exception {
+        signIn(MEMBER);
+
+        mvc.perform(post(CATALOG + "/refresh"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        verifyNoInteractions(groupCatalog);
+    }
+
+
+    @Test
+    @DisplayName("관리자는 다시 읽은 결과와 마지막으로 다시 읽은 시각을 받는다")
+    void adminGetsStatusAndRefreshedAt() throws Exception {
+        signIn(ADMIN);
+        when(groupCatalog.refreshAll())
+            .thenReturn(new CatalogRefresh(CatalogRefresh.Status.REUSED, Instant.parse("2026-01-01T00:00:00Z")));
+
+        mvc.perform(post(CATALOG + "/refresh"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("REUSED"))
+            .andExpect(jsonPath("$.refreshedAt").value("2026-01-01T00:00:00Z"));
+    }
+
+
+    @Test
+    @DisplayName("다시 읽지 못해도 200 으로 FAILED 를 답하고 성공한 적이 없으면 시각이 null 이다")
+    void failureIsAnsweredAsStatusNotError() throws Exception {
+        signIn(ADMIN);
+        when(groupCatalog.refreshAll()).thenReturn(new CatalogRefresh(CatalogRefresh.Status.FAILED, null));
+
+        mvc.perform(post(CATALOG + "/refresh"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("FAILED"))
+            .andExpect(jsonPath("$.refreshedAt").value(nullValue()));
+    }
+
+
+    @Test
+    @DisplayName("관리자는 그룹 카탈로그와 숨김 후보에서 모델별 reasoning 지원을 받는다")
+    void readsCatalogAndHiddenCandidates() throws Exception {
+        signIn(ADMIN);
+        var provider = new HermesModelCatalog.Provider("example", "Example", List.of("model-a"), Map.of());
+        var catalog = new GroupModelCatalog(List.of(provider), List.of("low"));
+        when(groupCatalog.catalogFor(ADMIN.groupId())).thenReturn(catalog);
+        when(groupCatalog.hideCandidates()).thenReturn(catalog);
+
+        mvc.perform(get(CATALOG))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.catalog.providers[0].reasoning['model-a'].support").value("UNKNOWN"));
+        mvc.perform(get(HIDDEN + "/candidates"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.catalog.providers[0].reasoningCapable['model-a']").value(true));
+    }
+
+
+    @Test
+    @DisplayName("카탈로그와 숨김 후보를 읽지 못하면 200 응답에 catalog null 을 담는다")
+    void returnsNullCatalogWhenUnavailable() throws Exception {
+        signIn(ADMIN);
+        var unavailable = new ApiException(ErrorCode.HERMES_UNAVAILABLE, "목록을 읽지 못했다");
+        when(groupCatalog.catalogFor(ADMIN.groupId())).thenThrow(unavailable);
+        when(groupCatalog.hideCandidates()).thenThrow(unavailable);
+
+        mvc.perform(get(CATALOG)).andExpect(status().isOk()).andExpect(jsonPath("$.catalog").value(nullValue()));
+        mvc.perform(get(HIDDEN + "/candidates"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.catalog").value(nullValue()));
+    }
+
+
+    @Test
+    @DisplayName("provider 전체를 숨기면 조회에는 model null 이 오고 저장에서 model 을 생략해도 204 로 답한다")
+    void readsAndReplacesHiddenModels() throws Exception {
+        signIn(ADMIN);
+        var provider = new HiddenModels.Entry("example", null);
+        when(visibility.hiddenFor(ADMIN.groupId())).thenReturn(new HiddenModels(List.of(provider)));
+
+        mvc.perform(get(HIDDEN))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.entries[0].model").value(nullValue()));
+        mvc.perform(put(HIDDEN)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"entries\":[{\"provider\":\"example\"}]}"))
+            .andExpect(status().isNoContent())
+            .andExpect(content().string(""));
+
+        verify(visibility).save(ADMIN, List.of(provider));
+    }
+
+
+    @Test
+    @DisplayName("그룹 단계 조회는 비어 있는 공용 단계와 개인 구독 범주의 모델을 함께 돌려준다")
+    void readsGroupTiersAndPersonalModels() throws Exception {
+        signIn(ADMIN);
+        var emptyTier = new ModelTierOptions.Tier(ModelTier.INSTANT, "Instant", null, null, null);
+        var model = new ModelProviderDeclaration.Model("model-a", "Model A", List.of("low"));
+        var personal = new GroupModelTiers.PersonalCategoryView(
+            "personal", "개인 구독", true, true, false, List.of(emptyTier), List.of(model), List.of("example"));
+        when(groupSettings.read(ADMIN))
+            .thenReturn(new GroupModelTiers(List.of(emptyTier), null, null, null, true, List.of(personal)));
+
+        mvc.perform(get("/api/v1/admin/model-tiers"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.tiers[0].provider").value(nullValue()))
+            .andExpect(jsonPath("$.personal[0].models[0].id").value("model-a"));
+    }
+}

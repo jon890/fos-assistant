@@ -294,6 +294,11 @@ public record ChatEvent(
     }
 
 
+    public boolean completesTurn() {
+        return "done".equals(type) || "stopped".equals(type);
+    }
+
+
     public static ChatEvent done(UUID conversationId, Long messageId, Long executionId) {
         return new ChatEvent(
             "done",

@@ -23,6 +23,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -43,6 +44,10 @@ import com.bifos.assistant.connector.connection.application.ConnectorConnectionS
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
+import com.bifos.assistant.connector.plan.application.StartWorkPlans;
+import com.bifos.assistant.orchestration.domain.WorkPlan;
+import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
+import com.bifos.assistant.quality.domain.type.PlanAction;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
@@ -124,6 +129,7 @@ class EvalRunnerTest {
     private final ConnectorActionService actionService = mock(ConnectorActionService.class);
     private final ContentDraftSaveApproval contentDrafts = mock(ContentDraftSaveApproval.class);
     private final DelegatedTaskCards taskCards = mock(DelegatedTaskCards.class);
+    private final StartWorkPlans plans = mock(StartWorkPlans.class);
     private final DelegatedAskAnswers questionAnswers = mock(DelegatedAskAnswers.class);
     private final SubtaskScheduler subtasks = mock(SubtaskScheduler.class);
     private final MemoryCaptureService captures = mock(MemoryCaptureService.class);
@@ -141,7 +147,8 @@ class EvalRunnerTest {
         QualityProperties properties = new QualityProperties(Duration.ofMinutes(10), Duration.ofMillis(10), Duration.ofDays(30), "0 15 5 * * *",
             "classpath:quality/bundles/", Duration.ofSeconds(5), Duration.ofMinutes(30));
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, linkOpener, driver, evaluationUsers, users, chat, mock(AttachmentService.class),
-            tasks, connectorActions, new EvalCards(connectorActions, actionService, contentDrafts, taskCards, questionAnswers, subtasks, captures),
+            tasks, connectorActions, new EvalCards(connectorActions, actionService, contentDrafts, taskCards,
+                plans, questionAnswers, subtasks, captures),
             new EvalSlots(evaluationUsers, connections, mock(HermesConnectorClient.class), mock(MidTurnSwitch.class)), connection, mock(BackgroundTasks.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"), pins, usageReader,
             new EvalPrimaryName(evaluationUsers, runs));
@@ -252,6 +259,80 @@ class EvalRunnerTest {
         if (recordedAfterAnswer) {
             assertThat(lastItem().failures()).singleElement().asString().contains("새 기억 기록");
         }
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("평가는 plan 을 생략하면 첫 칩으로 시작하고 leave 를 주면 시작하지 않은 카드를 둔다")
+    void followsPlanAction(boolean leave) {
+        preparePlanCard();
+        var turn = new EvalTurn("준비할 일을 알려 줘", null, null, false, null, null, false, false, leave ? PlanAction.LEAVE : null);
+        var item = new EvalQuestion("plan", "계획", List.of(turn), EvalExpect.NONE, false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(item))), null);
+
+        if (leave) {
+            verifyNoInteractions(plans);
+        } else {
+            verify(plans).start(any(), eq(CONVERSATION), eq(42L), eq(Instant.EPOCH), eq(Map.of("budget", "20만 원")));
+        }
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+    }
+
+
+    @Test
+    @DisplayName("첫 차례에 시작하지 않은 계획을 다음 차례에서 고치면 고친 계획의 첫 칩으로 시작한다")
+    void startsEditedPlanAfterLeavingItInTheFirstTurn() {
+        TaskCardView work = preparePlanCard();
+        Instant revisedAt = Instant.EPOCH.plusSeconds(1);
+        var revised = new WorkPlanView.Plan(WorkPlanView.State.PLANNED, revisedAt, revisedAt.plus(Duration.ofHours(24)),
+            List.of(new WorkPlan.Question("budget", "예산", List.of("40만 원", "50만 원"))), List.of(), List.of());
+        var first = new EvalTurn("준비할 일을 알려 줘", null, null, false, null, null, false, false, PlanAction.LEAVE);
+        var second = new EvalTurn("예산을 바꿔서 시작할 준비를 해 줘", null, null);
+        when(driver.send(any(), eq(CONVERSATION), eq(second.text()), anyList(), any(), any())).thenAnswer(call -> {
+            when(work.plan()).thenReturn(revised);
+            return TurnOutcome.DONE;
+        });
+        var item = new EvalQuestion("plan-edit", "계획 고치기", List.of(first, second), EvalExpect.NONE, false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(item))), null);
+
+        verify(plans).start(any(), eq(CONVERSATION), eq(42L), eq(revisedAt), eq(Map.of("budget", "40만 원")));
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+    }
+
+
+    @Test
+    @DisplayName("계획에서 시작한 하위 작업이 승인 카드를 띄우면 평가는 작업 종료를 기다리지 않고 승인한다")
+    void approvesCardAfterStartingPlan() {
+        preparePlanCard();
+        when(observer.delegationSettled(CONVERSATION)).thenReturn(true, false, true);
+        when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
+        when(connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(eq(CONVERSATION), any(), eq(ActionStatus.PENDING)))
+            .thenReturn(List.of(card));
+        var turn = new EvalTurn("승인이 필요한 일을 해 줘", null, CardAction.APPROVE);
+        var item = new EvalQuestion("plan", "계획", List.of(turn), EvalExpect.NONE, false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(item))), null);
+
+        var ordered = inOrder(plans, actionService);
+        ordered.verify(plans).start(any(), eq(CONVERSATION), eq(42L), eq(Instant.EPOCH), eq(Map.of("budget", "20만 원")));
+        ordered.verify(actionService).approve(any(), eq(CARD), eq(null), eq(false));
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+    }
+
+
+    private TaskCardView preparePlanCard() {
+        ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "id", 7L);
+        TaskCardView work = mock(TaskCardView.class);
+        when(work.workId()).thenReturn(42L);
+        var plan = new WorkPlanView.Plan(WorkPlanView.State.PLANNED, Instant.EPOCH, Instant.EPOCH.plus(Duration.ofHours(24)),
+            List.of(new WorkPlan.Question("budget", "예산", List.of("20만 원", "30만 원"))), List.of(), List.of());
+        when(work.plan()).thenReturn(plan);
+        when(taskCards.cards(any(), eq(CONVERSATION))).thenReturn(new TaskCardsView(List.of(work), null, List.of(), List.of()));
+        when(observer.hasUnstartedPlan(CONVERSATION)).thenReturn(true);
+        return work;
     }
 
 

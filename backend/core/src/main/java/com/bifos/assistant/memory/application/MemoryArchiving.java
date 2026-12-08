@@ -32,6 +32,7 @@ public class MemoryArchiving {
     private final MemoryRepository memories;
     private final MemoryRevisionRepository revisions;
     private final MemoryService memoryService;
+    private final MemoryRevisionWriter revisionWriter;
 
 
     /** 화면의 보관이다. 주인의 개인 맥락 주제 문서만 받는다. 아니면 MEMORY_NOT_FOUND 다. */
@@ -56,6 +57,42 @@ public class MemoryArchiving {
     public Optional<Memory> lockedTopic(CurrentUser user, MemoryAccess access, Long id) {
         return memories.findByIdForUpdate(id)
             .filter(memory -> ownTopic(user, memory) && memory.readable() && access.allows(memory.collection()));
+    }
+
+
+    /**
+     * 사람이 되살린 그대로인 문서인가. 지금 보관이 아니고, 마지막으로 보관이던 버전의 제목과 본문이 지금과 같으면 참이다. 되살리기와 보관 직후의 되돌리기가 모두
+     * 여기 든다. 정비 규칙과 하루 정리는 이런 문서를 다시 보관하지 않는다. 되살린 뒤 제목이나 본문을 고쳤으면(새 마감이 생긴 것 포함) 거짓이라 다시 자동 보관
+     * 대상이다(설계 DECISION24). 그 보관 버전을 풀지 못하거나 지우기로 값이 빈 글로 확정됐으면 바뀌었는지 모르므로 참이다.
+     */
+    public boolean restoredUnchanged(Memory memory) {
+        if (memory.retrieval() == MemoryRetrieval.ARCHIVE) {
+            return false;
+        }
+        List<MemoryRevision> history = revisions.findByIdMemoryIdOrderByIdRevisionAsc(memory.id());
+        for (int i = history.size() - 1; i >= 0; i--) {
+            MemoryRevision revision = history.get(i);
+            if (revision.retrieval() == MemoryRetrieval.ARCHIVE) {
+                return !revision.readable() || revision.blanked()
+                    || revision.title().equals(memory.title()) && revision.content().equals(memory.content());
+            }
+        }
+        return false;
+    }
+
+
+    /**
+     * 정비 작업의 규칙 보관이다. 사람 없이 잠근 문서를 보관 버전 하나로 바꾼다. 개인 맥락 주제 문서가 아니거나, 이미 보관했거나, 풀 수 없으면 바꾸지 않고 거짓이다.
+     *
+     * @param reason 보관 전 값을 남기는 버전의 바뀐 까닭
+     */
+    @Transactional
+    public boolean archiveByRule(Memory locked, String reason) {
+        if (!MemoryTopics.personal(locked) || locked.retrieval() == MemoryRetrieval.ARCHIVE || !locked.readable()) {
+            return false;
+        }
+        revisionWriter.revise(null, locked, locked.title(), locked.content(), locked.summary(), MemoryRetrieval.ARCHIVE, reason);
+        return true;
     }
 
 

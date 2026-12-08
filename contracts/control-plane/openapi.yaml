@@ -137,6 +137,8 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1tasks~1{taskId}~1stop'
   /api/v1/chat/conversations/{conversationId}/works/{workId}/asks/{askId}/answer:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1works~1{workId}~1asks~1{askId}~1answer'
+  /api/v1/chat/conversations/{conversationId}/works/{workId}/start:
+    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1works~1{workId}~1start'
   /api/v1/chat/conversations/{conversationId}/works/{workId}/stop:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1works~1{workId}~1stop'
   /api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/result:
@@ -169,6 +171,16 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1resume~1hide'
   /api/v1/task-catalog/resume/restore:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1resume~1restore'
+  /api/v1/task-catalog/suggestions:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions'
+  /api/v1/task-catalog/suggestions/prepare:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1prepare'
+  /api/v1/task-catalog/suggestions/{id}/start:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1start'
+  /api/v1/task-catalog/suggestions/{id}/hide:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1hide'
+  /api/v1/task-catalog/suggestions/{id}/restore:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1restore'
   /api/v1/agents:
     $ref: './agent.yaml#/paths/~1api~1v1~1agents'
   /api/v1/agents/{code}:
@@ -303,10 +315,6 @@ paths:
     $ref: './memory.yaml#/paths/~1api~1v1~1memory-documents~1{id}~1archive'
   /api/v1/memory-documents/{id}/restore:
     $ref: './memory.yaml#/paths/~1api~1v1~1memory-documents~1{id}~1restore'
-  /api/v1/memory/maintenance-candidates:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memory~1maintenance-candidates'
-  /api/v1/memory/maintenance-candidates/{id}/review:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memory~1maintenance-candidates~1{id}~1review'
   /api/v1/agents/{code}/event-watches:
     $ref: './proactive.yaml#/paths/~1api~1v1~1agents~1{code}~1event-watches'
   /api/v1/agents/{code}/event-watches/{connectorId}:
@@ -509,6 +517,16 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1usage~1skills'
   /api/v1/me:
     $ref: './platform.yaml#/paths/~1api~1v1~1me'
+  /api/v1/me/onboarding:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1onboarding'
+  /api/v1/me/onboarding/steps/{step}:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1onboarding~1steps~1{step}'
+  /api/v1/me/onboarding/visit:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1onboarding~1visit'
+  /api/v1/me/profile:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1profile'
+  /api/v1/me/profile/{field}/confirm:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1profile~1{field}~1confirm'
   /api/v1/notifications:
     $ref: './platform.yaml#/paths/~1api~1v1~1notifications'
   /api/v1/notifications/events:
