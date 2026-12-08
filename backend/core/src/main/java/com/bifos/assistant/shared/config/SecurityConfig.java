@@ -3,9 +3,11 @@ package com.bifos.assistant.shared.config;
 import com.bifos.assistant.shared.auth.AgentTokenFilter;
 import com.bifos.assistant.shared.auth.ControlPlaneJwtFilter;
 import jakarta.servlet.DispatcherType;
+import org.springframework.boot.actuate.autoconfigure.web.server.ManagementPortType;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -35,12 +37,19 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(
-        HttpSecurity http, ControlPlaneJwtFilter jwtFilter, AgentTokenFilter agentTokenFilter) throws Exception {
+        HttpSecurity http, ControlPlaneJwtFilter jwtFilter, AgentTokenFilter agentTokenFilter, Environment environment)
+        throws Exception {
+        requireSeparateManagementPort(environment);
         return http.csrf(csrf -> csrf.disable())
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth.dispatcherTypeMatchers(DispatcherType.ASYNC)
                 .permitAll()
-                .requestMatchers("/actuator/health", "/actuator/health/**")
+                // 앱 포트의 헬스 체크는 /actuator/health 가 /health 로 넘겨 답한다(AppPortHealthConfig)
+                .requestMatchers("/actuator/health", "/actuator/health/**", "/health")
+                .permitAll()
+                // 지표는 관리 포트에만 있다. 앱 포트에는 actuator 처리기가 없어 이 경로가 404 다(ActuatorExposureTest).
+                // 두 포트가 같으면 requireSeparateManagementPort 가 기동을 멈춘다. 관리 포트에 닿는 망은 운영이 Prometheus 쪽으로만 연다
+                .requestMatchers(HttpMethod.GET, "/actuator/prometheus")
                 .permitAll()
                 .requestMatchers("/api/v1/me")
                 .permitAll()
@@ -94,5 +103,17 @@ public class SecurityConfig {
             .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(agentTokenFilter, ControlPlaneJwtFilter.class)
             .build();
+    }
+
+
+    /**
+     * 관리 포트가 앱 포트와 같으면 기동을 멈춘다. 같으면 actuator 가 앱 포트에 붙어, 인증 없이 받는 지표 경로가 Hermes, 플러그인,
+     * 브라우저 망이 닿는 앱 포트로 나간다. 관리 포트를 끈 경우(음수)는 지표가 나가지 않으므로 받는다.
+     */
+    static void requireSeparateManagementPort(Environment environment) {
+        if (ManagementPortType.get(environment) == ManagementPortType.SAME) {
+            throw new IllegalStateException(
+                "management.server.port 는 server.port 와 달라야 한다. 같으면 인증 없는 지표가 앱 포트로 나간다");
+        }
     }
 }
