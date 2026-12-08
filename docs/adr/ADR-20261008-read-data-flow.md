@@ -2,6 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-10-08
+- **개정(2026-12-08)**: 맥락의 "`fos-ctx` 의 `pre_tool_call` 은 커넥터 서버의 도구만 Control Plane 에 묻는다. 셸 명령, 웹 주소, 파일 쓰기, `execute_code` 는 보지 않는다" 는 지금 동작과 다르다. `fos-ctx` 는 안전 목록 밖의 도구를 모두 `tool-guard` 로 묻고, 셸 계열(`terminal`, 파일 도구, `execute_code`)은 인자 원문을 함께 보내 작업 기록에 남긴다. 그러나 이 판정이 막는 것은 사건 살펴보기 트리와 Hermes 가 위험하다고 분류한 명령뿐이다. 읽은 글이 셸이나 웹으로 가는 흐름을 판정하지 못한다는 이 ADR 의 결정과 "통제 없음" 으로 적은 흐름은 그대로다. 지금 동작은 [MCP 와 토큰 흐름](../features/platform/mcp/flow.md#도구-판정에-답할-때) 의 "도구 판정에 답할 때" 와 [`hermes/plugins/fos-ctx/README.md`](../../hermes/plugins/fos-ctx/README.md#도구-판정) 의 "도구 판정" 이 갖는다
 - [ADR-20261204 / connector-binding](ADR-20261204-connector-binding.md) 과 [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 "감당할 것" 을 흐름마다 나눠 적는다. 두 결정은 바꾸지 않는다.
 
 ### 결정
