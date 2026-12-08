@@ -45,6 +45,7 @@ class BrowserTurnsTest {
     private final Map<String, HolderState> states = new ConcurrentHashMap<>();
     private final List<BrowserTurnGranted> granted = new CopyOnWriteArrayList<>();
     private BrowserTurns turns;
+    private BrowserTurnSeats seats;
 
 
     @BeforeEach
@@ -55,10 +56,11 @@ class BrowserTurnsTest {
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
         Mockito.doAnswer(call -> granted.add(call.getArgument(0))).when(events).publishEvent(any(Object.class));
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1),
-            Duration.ofMinutes(3), Duration.ofSeconds(15));
+            Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15));
         when(charge.known(anyLong())).thenAnswer(call -> human.get());
         when(charge.read(anyLong())).thenAnswer(call -> human.get().orElseThrow());
         turns = new BrowserTurns(charge, holders, events, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock);
+        seats = new BrowserTurnSeats(turns);
     }
 
 
@@ -299,7 +301,7 @@ class BrowserTurnsTest {
             return HolderState.ACTIVE;
         });
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1),
-            Duration.ofMinutes(3), Duration.ofSeconds(15));
+            Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15));
         BrowserTurns paused = new BrowserTurns(charge, holders, mock(ApplicationEventPublisher.class),
             LiveProperties.fixed(BrowserTurnProperties.class, properties), clock);
         paused.request(USER, "subtask:1", null, true);
@@ -375,7 +377,7 @@ class BrowserTurnsTest {
     void takenAndHandedReasons() {
         turns.request(USER, "turn:1", 3L, false);
         human.set(Optional.of(taken()));
-        turns.takenOver(USER);
+        seats.takenOver(USER);
 
         assertThat(turns.request(USER, "turn:1", 3L, false)).isEqualTo(BrowserTurnAnswer.refused(BrowserTurnReason.TAKEN, 0));
         assertThat(turns.known(USER, "turn:1")).isTrue();
@@ -395,12 +397,12 @@ class BrowserTurnsTest {
     void reservedSeatsComeFirstAndPassByConversation() {
         turns.request(USER, "turn:1", 3L, false);
         human.set(Optional.of(taken()));
-        turns.takenOver(USER);
+        seats.takenOver(USER);
         turns.request(USER, "subtask:2", 8L, true);
         assertThat(turns.request(USER, "turn:6", 9L, false).reason()).isEqualTo(BrowserTurnReason.HUMAN);
 
         human.set(Optional.of(HumanCharge.NOBODY));
-        turns.givingBack(USER);
+        seats.givingBack(USER);
         turns.refresh(USER);
 
         assertThat(turns.holder(USER)).as("받을 열쇠가 아직 없는 자리가 쥔 쪽이다").contains("turn:1");
@@ -415,10 +417,10 @@ class BrowserTurnsTest {
     void seatLapsesAfterResumeHold() {
         turns.request(USER, "turn:1", 3L, false);
         human.set(Optional.of(taken()));
-        turns.takenOver(USER);
+        seats.takenOver(USER);
         turns.request(USER, "subtask:2", 8L, true);
         human.set(Optional.of(HumanCharge.NOBODY));
-        turns.givingBack(USER);
+        seats.givingBack(USER);
         turns.refresh(USER);
         assertThat(turns.holder(USER)).contains("turn:1");
 
@@ -438,7 +440,7 @@ class BrowserTurnsTest {
         turns.refresh(USER);
         turns.request(USER, "subtask:2", 3L, true);
 
-        assertThat(turns.givingBack(USER)).containsExactly("subtask:1");
+        assertThat(seats.givingBack(USER)).containsExactly("subtask:1");
         states.put("subtask:1", HolderState.GONE);
         turns.refresh(USER);
         assertThat(turns.known(USER, "subtask:1")).isTrue();
@@ -456,8 +458,8 @@ class BrowserTurnsTest {
         turns.request(USER, "turn:1", 3L, false);
         turns.request(USER, "turn:2", 4L, false);
         human.set(Optional.of(taken()));
-        turns.takenOver(USER);
-        turns.givingBack(USER);
+        seats.takenOver(USER);
+        seats.givingBack(USER);
         turns.holdForHandOver(USER, "turn:1", false);
         states.put("turn:1", HolderState.GONE);
         states.put("turn:2", HolderState.PARKED);
@@ -496,7 +498,7 @@ class BrowserTurnsTest {
         turns.request(USER, "turn:1", 3L, false);
         turns.request(USER, "subtask:2", 8L, true);
 
-        turns.release(USER, "turn:1");
+        seats.release(USER, "turn:1");
 
         assertThat(turns.holder(USER)).contains("subtask:2");
         assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "subtask:2"));
@@ -509,7 +511,7 @@ class BrowserTurnsTest {
         human.set(Optional.of(card()));
         turns.request(USER, "subtask:3", 8L, true);
 
-        turns.resuming(USER, "turn:9", 3L);
+        seats.resuming(USER, "turn:9", 3L);
         human.set(Optional.of(HumanCharge.NOBODY));
         turns.refresh(USER);
 

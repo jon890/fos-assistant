@@ -27,6 +27,12 @@ final class BrowserTurnLine {
     final Set<String> parking = new HashSet<>();
     /** 그 가운데 막힌 뒤 브라우저 호출이 통과한 적이 없는 열쇠다 */
     final Set<String> blocked = new HashSet<>();
+    /** 기다리는 승인한 실행이다. 맡아 둔 자리 다음, 기다리는 비서 일보다 앞이다(스펙 DECISION28) */
+    final LinkedHashSet<String> approvals = new LinkedHashSet<>();
+    /** 열쇠마다 처음 기다리기 시작한 시각이다. 기다림 상한을 센다. 사람 차지 동안에도 멈추지 않는다(스펙 DECISION33) */
+    final Map<String, Instant> since = new HashMap<>();
+    /** 너무 오래 기다려 포기한 열쇠다. 그 일의 뒤 청하기는 {@code GAVE_UP} 이다 */
+    final Set<String> gaveUp = new HashSet<>();
     /** 맡아 둔 자리다. 사람 차지 때문에 브라우저를 놓은 일이고, 맡은 순서다 */
     final LinkedHashMap<String, BrowserTurnReason> reserved = new LinkedHashMap<>();
     /** 이어 가는 길로 카드를 닫는 중이라 표시한 열쇠와 그 시각이다. 표시한 자리는 카드 상태와 상관없이 지킨다 */
@@ -65,7 +71,8 @@ final class BrowserTurnLine {
 
     /** 그 열쇠가 줄의 어느 칸에든 남았는가. */
     boolean inLine(String key) {
-        return holds(key) || waiting.contains(key) || parking.contains(key) || blocked.contains(key) || reserved.containsKey(key);
+        return holds(key) || waiting.contains(key) || parking.contains(key) || blocked.contains(key) || reserved.containsKey(key)
+            || approvals.contains(key);
     }
 
 
@@ -88,13 +95,60 @@ final class BrowserTurnLine {
 
 
     /** 사람 차지 동안의 답이다. 맡아 둔 열쇠면 그 까닭이고, 아니면 기다리는 줄에 선다. 앞에 선 수는 세지 않는다. */
-    BrowserTurnAnswer whileHuman(String key) {
+    BrowserTurnAnswer whileHuman(String key, Instant now) {
+        if (gaveUp.contains(key)) {
+            return BrowserTurnAnswer.refused(BrowserTurnReason.GAVE_UP, 0);
+        }
         BrowserTurnReason reason = reserved.get(key);
         if (reason != null) {
             return BrowserTurnAnswer.refused(reason, 0);
         }
         waiting.add(key);
+        since.putIfAbsent(key, now);
         return BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
+    }
+
+
+    /**
+     * 승인한 실행이 차례를 청한다. 쥔 쪽이 없으면 받고, 아니면 승인 줄에 선다. 사람 차지 동안에도 줄에 남는다(스펙 DECISION33).
+     *
+     * @param human 사람 차지 동안인가
+     */
+    BrowserTurnAnswer peekApproval(String key, boolean human, Instant now) {
+        if (gaveUp.contains(key)) {
+            return BrowserTurnAnswer.refused(BrowserTurnReason.GAVE_UP, 0);
+        }
+        // 맡아 둔 자리와 앞에 선 승인이 없을 때만 바로 받는다. 그 밖에는 줄에 서고 차례를 주는 순서를 따른다
+        boolean first = approvals.isEmpty() || approvals.getFirst().equals(key);
+        if (!human && holder == null && reserved.isEmpty() && first) {
+            approvals.remove(key);
+            holder = new BrowserTurnHolder(key, now);
+        }
+        if (holds(key)) {
+            holder.seat = false;
+            since.remove(key);
+            return BrowserTurnAnswer.GRANTED;
+        }
+        approvals.add(key);
+        since.putIfAbsent(key, now);
+        if (human) {
+            return BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
+        }
+        return BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, new ArrayList<>(approvals).indexOf(key) + 1);
+    }
+
+
+    /** 너무 오래 기다린 열쇠를 줄에서 빼고 포기한 것으로 적는다. 쥔 쪽이면 놓는다. */
+    void giveUp(String key) {
+        if (holds(key)) {
+            holder = null;
+        }
+        waiting.remove(key);
+        approvals.remove(key);
+        parking.remove(key);
+        blocked.remove(key);
+        since.remove(key);
+        gaveUp.add(key);
     }
 
 
@@ -113,31 +167,39 @@ final class BrowserTurnLine {
             holder = BrowserTurnHolder.seat(first.getKey(), first.getValue(), conversations.get(first.getKey()), now);
             return Optional.of(first.getKey());
         }
-        if (waiting.isEmpty()) {
+        LinkedHashSet<String> next = approvals.isEmpty() ? waiting : approvals;
+        if (next.isEmpty()) {
             return Optional.empty();
         }
-        String next = waiting.removeFirst();
-        holder = new BrowserTurnHolder(next, now);
-        return Optional.of(next);
+        String key = next.removeFirst();
+        since.remove(key);
+        holder = new BrowserTurnHolder(key, now);
+        return Optional.of(key);
     }
 
 
     /** 그 열쇠가 지금 써도 되는지 보고, 아니면 줄에 세운다. 받을 열쇠를 기다리는 맡아 둔 자리는 같은 열쇠(하위 작업)나 같은 대화의 새 turn 이 받는다. */
     BrowserTurnAnswer peek(String key, Long conversationId, Instant now) {
+        if (gaveUp.contains(key)) {
+            return BrowserTurnAnswer.refused(BrowserTurnReason.GAVE_UP, 0);
+        }
         if (holder == null) {
             holder = new BrowserTurnHolder(key, now);
         }
         if (holder.key.equals(key)) {
             holder.seat = false;
+            since.remove(key);
             return BrowserTurnAnswer.GRANTED;
         }
         if (holder.seat && conversationId != null && conversationId.equals(holder.conversationId)) {
             waiting.remove(key);
+            since.remove(key);
             holder = new BrowserTurnHolder(key, now);
             return BrowserTurnAnswer.GRANTED;
         }
         waiting.add(key);
-        return BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, new ArrayList<>(waiting).indexOf(key) + 1);
+        since.putIfAbsent(key, now);
+        return BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, approvals.size() + new ArrayList<>(waiting).indexOf(key) + 1);
     }
 
 
@@ -190,6 +252,7 @@ final class BrowserTurnLine {
         if (!inLine(key)) {
             conversations.remove(key);
             resuming.remove(key);
+            since.remove(key);
         }
     }
 

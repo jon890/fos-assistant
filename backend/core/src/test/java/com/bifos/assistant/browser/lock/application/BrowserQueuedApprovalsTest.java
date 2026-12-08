@@ -1,0 +1,189 @@
+package com.bifos.assistant.browser.lock.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
+import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
+import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
+import com.bifos.assistant.browser.config.BrowserTurnProperties;
+import com.bifos.assistant.browser.lock.application.dto.BrowserQueueView;
+import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
+import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.context.ApplicationEventPublisher;
+
+/** 승인한 실행이 브라우저 차례 줄에 서는 것을 본다. 규칙은 {@code docs/features/browser/browser-lock/design.md} 의 「승인한 실행의 줄 서기」 다. */
+class BrowserQueuedApprovalsTest {
+
+    private static final Long USER = 7L;
+    private static final String ACTION = "action:11111111-1111-1111-1111-111111111111";
+    private final TestClock clock = new TestClock();
+    private final AtomicReference<HumanCharge> human = new AtomicReference<>(HumanCharge.NOBODY);
+    private final Map<String, HolderState> states = new ConcurrentHashMap<>();
+    private final List<BrowserTurnGranted> granted = new CopyOnWriteArrayList<>();
+    private final TrackingBackgroundTasks tasks = new TrackingBackgroundTasks();
+    private BrowserTurns turns;
+    private BrowserQueuedApprovals approvals;
+
+
+    @BeforeEach
+    void setUp() {
+        clock.set(Instant.parse("2026-12-08T00:00:00Z"));
+        BrowserHumanCharge charge = mock(BrowserHumanCharge.class);
+        when(charge.known(anyLong())).thenAnswer(call -> Optional.of(human.get()));
+        when(charge.read(anyLong())).thenAnswer(call -> human.get());
+        BrowserTurnHolders holders = mock(BrowserTurnHolders.class);
+        when(holders.state(anyLong(), anyString(), any())).thenAnswer(call -> {
+            String key = call.getArgument(1);
+            if (key.startsWith("action:")) {
+                return approvals.active(USER, key) ? HolderState.ACTIVE : HolderState.GONE;
+            }
+            return states.getOrDefault(key, HolderState.ACTIVE);
+        });
+        ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+        Mockito.doAnswer(call -> granted.add(call.getArgument(0))).when(events).publishEvent(any(Object.class));
+        var properties = LiveProperties.fixed(BrowserTurnProperties.class, new BrowserTurnProperties(Duration.ofMillis(300),
+            Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15)));
+        turns = new BrowserTurns(charge, holders, events, properties, clock);
+        approvals = new BrowserQueuedApprovals(turns, new BrowserTurnSeats(turns), tasks, properties, clock);
+    }
+
+
+    @Test
+    @DisplayName("아무도 쓰지 않으면 승인한 실행은 바로 돌고, 끝나면 차례를 놓는다")
+    void runsNowWhenFree() {
+        Optional<String> result = approvals.enter(USER, ACTION, () -> turns.holder(USER).orElseThrow(), () -> {
+        });
+
+        assertThat(result).contains(ACTION);
+        assertThat(turns.holder(USER)).isEmpty();
+        assertThat(approvals.state(USER, ACTION)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 일이 쓰는 중에 승인하면 줄에 서고, 앞 일이 놓으면 기다리던 비서 일보다 먼저 한 번만 돈다")
+    void queuedRunsOnceBeforeWaitingAgents() throws InterruptedException {
+        turns.request(USER, "turn:1", null, false);
+        turns.request(USER, "turn:2", null, false);
+        AtomicInteger runs = new AtomicInteger();
+        AtomicReference<Optional<String>> holderWhileRunning = new AtomicReference<>();
+
+        Optional<Integer> now = approvals.enter(USER, ACTION, () -> {
+            holderWhileRunning.set(turns.holder(USER));
+            return runs.incrementAndGet();
+        }, () -> {
+        });
+
+        assertThat(now).isEmpty();
+        assertThat(approvals.state(USER, ACTION)).contains(BrowserQueueView.queued(1));
+        assertThat(turns.ahead(USER, "turn:2")).contains(2);
+        states.put("turn:1", HolderState.GONE);
+        turns.refresh(USER);
+        granted.forEach(approvals::onGranted);
+        tasks.awaitIdle(Duration.ofSeconds(5));
+
+        assertThat(runs).hasValue(1);
+        assertThat(holderWhileRunning.get()).contains(ACTION);
+        assertThat(granted).extracting(BrowserTurnGranted::holderKey).startsWith(ACTION);
+        assertThat(turns.holder(USER)).contains("turn:2");
+        approvals.onGranted(new BrowserTurnGranted(USER, ACTION));
+        tasks.awaitIdle(Duration.ofSeconds(5));
+        assertThat(runs).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("차례를 받아 실행하는 동안 줄을 다시 보아도 받은 차례를 놓지 않는다")
+    void sweepKeepsGrantedApproval() throws InterruptedException {
+        turns.request(USER, "turn:1", null, false);
+        CountDownLatch running = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        approvals.enter(USER, ACTION, () -> {
+            running.countDown();
+            return await(release);
+        }, () -> {
+        });
+        states.put("turn:1", HolderState.GONE);
+        turns.refresh(USER);
+        granted.forEach(approvals::onGranted);
+        assertThat(running.await(5, TimeUnit.SECONDS)).isTrue();
+
+        clock.advance(Duration.ofMinutes(2));
+        turns.refresh(USER);
+
+        assertThat(turns.holder(USER)).contains(ACTION);
+        release.countDown();
+        tasks.awaitIdle(Duration.ofSeconds(5));
+        assertThat(turns.holder(USER)).isEmpty();
+    }
+
+
+    private static boolean await(CountDownLatch latch) {
+        try {
+            return latch.await(5, TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+
+    @Test
+    @DisplayName("청한 때부터 상한이 지나면 실행하지 않고 포기를 알리며 응답은 GAVE_UP 이다")
+    void givesUpAfterLimit() {
+        turns.request(USER, "turn:1", null, false);
+        AtomicInteger runs = new AtomicInteger();
+        AtomicInteger gaveUp = new AtomicInteger();
+        approvals.enter(USER, ACTION, runs::incrementAndGet, gaveUp::incrementAndGet);
+
+        clock.advance(Duration.ofMinutes(9));
+        approvals.sweep();
+        assertThat(gaveUp).hasValue(0);
+        clock.advance(Duration.ofMinutes(1));
+        approvals.sweep();
+
+        assertThat(gaveUp).hasValue(1);
+        assertThat(approvals.state(USER, ACTION)).contains(BrowserQueueView.gaveUp());
+        assertThat(turns.ahead(USER, ACTION)).isEmpty();
+        approvals.onGranted(new BrowserTurnGranted(USER, ACTION));
+        assertThat(runs).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("사람이 브라우저를 쥔 동안에도 승인은 줄에 남고 시계는 가며, 돌려주면 차례가 온다")
+    void staysQueuedWhileHuman() {
+        human.set(new HumanCharge(true, false, clock.instant(), clock.instant(), null));
+        approvals.enter(USER, ACTION, () -> true, () -> {
+        });
+        assertThat(approvals.state(USER, ACTION)).isPresent();
+
+        human.set(HumanCharge.NOBODY);
+        turns.refresh(USER);
+
+        assertThat(turns.holder(USER)).contains(ACTION);
+        assertThat(granted).extracting(BrowserTurnGranted::holderKey).contains(ACTION);
+    }
+}

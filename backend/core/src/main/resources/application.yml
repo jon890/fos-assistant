@@ -449,6 +449,8 @@ assistant:
     grant-hold: 1m
     # 사람이 돌려줬거나 카드를 마친 일의 자리를 이어 가는 turn 이 받기를 기다리는 시간
     resume-hold: 3m
+    # 차례를 기다리는 일이 처음 막힌 때부터 이만큼 지나면 포기한다. 대화의 답은 실행의 남은 시간이 1분 아래면 먼저 포기한다
+    give-up-after: 10m
     # 차례를 쥔 쪽과 기다리는 쪽이 아직 살아 있는지 다시 보는 간격
     sweep-delay: 15s
   browser:

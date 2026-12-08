@@ -362,6 +362,28 @@ class WorkTaskCardsTest {
     }
 
 
+    @Test
+    @DisplayName("브라우저 대기가 된 때부터 10분이 지나 줄에서 뺀 줄은 시간 지남이고 까닭이 BROWSER 다")
+    void browserWaitTimesOut() {
+        List<DelegatedSubtask> rows = work(2, List.of(List.of(), List.of()));
+        AgentExecution run = execution(answer, rows.getFirst(), NOW.minusSeconds(60), null, ExecutionStatus.RUNNING);
+        running(rows.getFirst(), run);
+        jdbc.update("UPDATE delegated_subtask SET status = 'BROWSER_WAIT', paused_at = ? WHERE id = ?", Timestamp.from(NOW), rows.get(1).id());
+        browserTurns.request(owner.id(), BrowserTurnKeys.subtask(rows.getFirst().id()), conversation.id(), true);
+        String waitingKey = BrowserTurnKeys.subtask(rows.get(1).id());
+        browserTurns.keepBlocked(owner.id(), waitingKey, NOW);
+        assertThat(onlyCard().subtasks().get(1).timedOut()).isNull();
+
+        clock.advance(Duration.ofMinutes(10));
+        browserTurns.keepBlocked(owner.id(), waitingKey, NOW);
+
+        SubtaskLineView line = onlyCard().subtasks().get(1);
+        assertThat(line.state()).isEqualTo(SubtaskLineState.TIMED_OUT);
+        assertThat(line.timedOut()).isEqualTo(SubtaskLineView.TIMED_OUT_BROWSER);
+        assertThat(browserTurns.known(owner.id(), waitingKey)).isFalse();
+    }
+
+
     /** 맡긴 답 아래 일 하나를 저장한다. {@code after} 는 줄마다 앞 줄의 순번이다. */
     private List<DelegatedSubtask> work(int size, List<List<Integer>> after) {
         return work(size, after, null);

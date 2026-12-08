@@ -26,8 +26,8 @@
 
 | 모듈 | 갖는 것 |
 | --- | --- |
-| `browser` | 주인 판정(`BrowserOwnership`), 차례 줄(`BrowserTurns`), 사람 잠금 칸(`BrowserHumanHold`), 로그인 잠금(`BrowserLoginHold`), 비서 일의 탭(`BrowserWorkTabs`), 화면의 입력 막기, 중계의 거절. 사건 `BrowserOwnerChanged`, `BrowserGivenBack` |
-| `connector` | 넘기기 카드와 승인 줄. 열린 브라우저 넘기기 카드를 `browser` 의 포트로 답한다. 돌려주기 사건을 듣고 이어 간다(`BrowserGiveBackResumer`). 승인한 실행의 줄 서기(`BrowserQueuedApprovals`). 가져간 일의 `HUMAN_BROWSER` 넘기기 적기 |
+| `browser` | 주인 판정(`BrowserOwnership`), 차례 줄(`BrowserTurns`), 기다리는 승인(`BrowserQueuedApprovals`), 사람 잠금 칸(`BrowserHumanHold`), 로그인 잠금(`BrowserLoginHold`), 비서 일의 탭(`BrowserWorkTabs`), 화면의 입력 막기, 중계의 거절. 사건 `BrowserOwnerChanged`, `BrowserGivenBack`. 줄과 주인 판정은 하위 패키지 `browser.lock` 에 둔다 |
+| `connector` | 넘기기 카드와 승인 줄. 열린 브라우저 넘기기 카드를 `browser` 의 포트로 답한다. 돌려주기 사건을 듣고 이어 간다(`BrowserGiveBackResumer`). 승인한 실행의 길마다 `BrowserQueuedApprovals` 에 "차례가 오면 다시 부를 길" 을 넘긴다. 가져간 일의 `HUMAN_BROWSER` 넘기기 적기 |
 | `mcp` | 비서 도구의 차례 청하기(`BrowserTurnRequests`, `BrowserToolAccess`), `browser_turn_wait` 의 포기, 탭 하나 규칙과 `browser_tab_keep`. `HUMAN_BROWSER` 를 적을 때는 `mcp` 의 새 포트 `BrowserTakenNotices` 를 부르고 `connector` 가 구현한다(지금 `EarlierLoginCards` 와 같은 방향) |
 | `orchestration` | 하위 작업의 브라우저 대기와 이어 가기. 포기한 브라우저 대기는 다시 세우지 않는다 |
 | `chat` | 돌려주기의 글을 대기 메시지(`PendingMessageService.enqueue`, `NextTurnDispatcher.tryNext`)나 읽기 전용 대화의 이어 가는 turn(`ChatService.runContinuation`)으로 받는다 |
@@ -130,7 +130,7 @@ BrowserOwnership.owner(userId) =
 | `IDLE` | 하위 작업이 질문이나 승인을 기다리며 `PAUSED` 다 | 쥔 쪽이면 놓는다. 그 일의 탭은 닫지 않는다 |
 | `GONE` | 끝났다(답이 끝남, 실패, 중지, 하위 작업의 끝 상태, 승인 실행의 끝, 포기한 브라우저 대기) | 놓고 줄에서 뺀다. 이어 가는 길로 알린 맡아 둔 자리면 `resume-hold` 동안 남고, 그 밖에는 `BrowserWorkTabs.ended` 를 부른다 |
 
-`ConnectorBrowserTurnHolders` 가 지금처럼 저장소만 읽어 답한다. 승인 열쇠는 그 줄이 `EXECUTING` 이거나, `PENDING`, `WAITING` 이면서 `BrowserQueuedApprovals` 에 차례를 받았거나 기다리는 기록이 있으면 `ACTIVE` 다. 차례를 받은 뒤 브라우저를 켜고 줄을 실행으로 바꾸기까지의 틈에 훑기가 그 열쇠를 놓지 않게 한다. 기다리는 승인은 이 판정으로 빼지 않고 수명과 상한으로만 뺀다. 상품 카드 열쇠(`offer:`)는 그 기록이 있는 동안 `ACTIVE` 이고 결정 뒤에는 만들어진 승인 줄의 상태를 따른다.
+`ConnectorBrowserTurnHolders` 가 지금처럼 저장소만 읽어 답한다. 승인 열쇠(`action:`, `offer:`)는 `BrowserQueuedApprovals` 가 그 길을 기다리거나 실행하는 동안 `ACTIVE` 이고, 그 밖에는 `GONE` 이다. 차례를 받은 뒤 브라우저를 켜고 줄을 실행으로 바꾸기까지의 틈에 훑기가 그 열쇠를 놓지 않게 한다. 기다리는 승인은 이 판정으로 빼지 않고 상한으로만 뺀다. 상품 카드의 결제처럼 결정은 요청 안에서 하고 실행은 요청 밖에서 하는 길은 차례를 쥔 채 실행을 새 스레드로 넘기고(`BrowserQueuedApprovals.handOff`), 그 스레드가 끝날 때 놓는다.
 
 ### 가져오기와 멈춤
 
@@ -250,9 +250,9 @@ ended(열쇠)
 | 하위 작업(`BROWSER_WAIT`) | 브라우저 대기가 된 때(`paused_at`)부터 10분 | 1분 훑기(`SubtaskScheduler`)가 줄에서 뺀다. 저장 상태는 `BROWSER_WAIT` 그대로이고 카드 응답이 시간 지남으로 계산한다 |
 | 승인한 실행 | 차례를 청한 때부터 10분 | 아래 "승인한 실행의 줄 서기" |
 
-- **값**: 설정 `assistant.browser-turn.give-up-after`(기본 10분)이다. 로그인 카드의 10분과 앞 일의 브라우저 작업 몇 건을 기다릴 수 있고, 오래된 일이 뒤늦게 돌지 않게 하는 길이다. 대화의 답은 Hermes 실행 한도(지금 5분)가 먼저 오므로 남은 시간 기준이 실제 상한이다. 남은 시간은 그 실행의 시작 시각과 그 실행 종류의 한도(`hermes.run-timeout`, `hermes.background-run-timeout`, 살펴보기의 `max-duration`)로 계산한다. 실행 줄에 한도가 저장돼 있으면 그 값을 쓴다. 계획 단계에서 어느 쪽인지 확인한다.
+- **값**: 설정 `assistant.browser-turn.give-up-after`(기본 10분)이다. 로그인 카드의 10분과 앞 일의 브라우저 작업 몇 건을 기다릴 수 있고, 오래된 일이 뒤늦게 돌지 않게 하는 길이다. 대화의 답은 Hermes 실행 한도(지금 5분)가 먼저 오므로 남은 시간 기준이 실제 상한이다. 남은 시간은 그 실행의 시작 시각과 그 실행 종류의 한도로 계산한다. 실행 줄은 한도를 저장하지 않으므로 기동 정리(`ReconcileWait`)와 같은 규칙으로 고른다. 맡긴 실행과 사람이 없는 루트(먼저 살펴보기 포함)는 `hermes.background-run-timeout`, 나머지는 `hermes.run-timeout` 이다.
 - **기다림 시계**: 줄이 열쇠마다 처음 기다리기 시작한 시각을 둔다. 사람 차지 동안에도 멈추지 않는다(스펙 DECISION33). 하위 작업은 저장된 `paused_at` 을 쓰므로 서버가 다시 떠도 같다.
-- **하위 작업의 시간 지남**(스펙 DECISION13): `SubtaskWaitState` 에 브라우저 포기를 더해, 상한이 지난 `BROWSER_WAIT` 를 줄 상태 `TIMED_OUT` 으로 계산한다. 다시 시도하지 않는다. 기동 뒤 줄 다시 세우기가 건너뛰고, 차례 줄 상태는 `GONE` 이다. 카드 응답의 줄에 `timedOut: "BROWSER"` 를 더한다. 시간 지남을 그리는 웹(구매 PR7, 이 기능 PR2)은 이 값이면 "다시 찾기" 대신 그만두기만 보인다. 지금 main 의 웹은 `TIMED_OUT` 을 그리지 않는다.
+- **하위 작업의 시간 지남**(스펙 DECISION13): 1분 훑기가 `paused_at` 으로 상한을 보고 그 열쇠를 차례 줄의 포기 목록으로 옮긴다(`BrowserTurns.keepBlocked`). 카드 응답(`WorkTaskCards`)은 포기 목록에 있는 `BROWSER_WAIT` 를 줄 상태 `TIMED_OUT` 으로 계산한다. 다시 시도하지 않는다. 기동 뒤 줄 다시 세우기는 `paused_at` 으로 다시 포기하므로 서버가 다시 떠도 같다. 카드 응답의 줄에 `timedOut: "BROWSER"` 를 더한다. 시간 지남을 그리는 웹(구매 PR7, 이 기능 PR2)은 이 값이면 "다시 찾기" 대신 그만두기만 보인다. 지금 main 의 웹은 `TIMED_OUT` 을 그리지 않는다.
 
 ### 승인한 실행의 줄 서기
 
@@ -336,7 +336,7 @@ BrowserTurnGranted("action:..", "offer:..") 를 BrowserQueuedApprovals 가 듣�
 ## 실패와 일관성
 
 - **가져오기와 차례 주기의 경합**: 가져오기는 `human_held_at` 을 커밋한 뒤 `BrowserTurns.takenOver` 를 부르고, 줄은 차례를 주기 직전에 사람 차지를 다시 본다. 사이에 차례를 받은 일은 다음 브라우저 호출에서 `TAKEN` 이고, 이미 연 중계 연결은 4423 으로 닫힌다. 지금 회수와 같은 방식이다.
-- **승인 실행의 차례와 실행 사이**: 차례를 받은 승인 열쇠는 브라우저를 켜고 줄을 실행으로 바꾸기까지 시간이 걸린다. 그동안 `BrowserQueuedApprovals` 의 기록이 열쇠를 `ACTIVE` 로 지켜 다음 일이 차례를 받지 않는다. 길이 실패로 끝나면 기록을 지워 놓는다.
+- **승인 실행의 차례와 실행 사이**: 차례를 받은 승인 열쇠는 브라우저를 켜고 줄을 실행으로 바꾸기까지 시간이 걸린다. 그동안 `BrowserQueuedApprovals` 의 기록이 열쇠를 `ACTIVE` 로 지키고, 실행을 시작할 때 쓴 것으로 적어 다음 일이 차례를 받지 않는다. 길이 실패로 끝나도 기록을 지워 놓는다. 차례와 실행 사이에 사람이 가져가 맡아 둔 자리로 갔으면 실행하지 않고 다시 기다린다.
 - **주인 판정의 메모리 값이 낡았을 때**: 사건, 화면의 탭 확인(2초), 줄 훑기(15초)가 다시 읽는다. 사건을 놓쳐도 15초 안에 맞는다. 판정을 읽지 못하면 PR2 는 입력을 버리는 쪽이고, PR1 은 차례 줄(메모리)만 보므로 놓칠 것이 없다. 줄은 판정을 읽지 못하면 사람 차지로 보고 차례를 주지 않는다. 다음 훑기에서 다시 본다.
 - **서버가 다시 뜨면**: 차례 줄, 맡아 둔 자리, 기다리는 승인, 비서 일의 탭이 사라진다. 가져오기(`human_held_at`)와 넘기기 카드는 남아 사람 차지는 그대로다. 도는 비서 일은 끝나고(지금 기동 정리), 하위 작업의 브라우저 대기는 지금처럼 다시 선다. 돌려주기는 DB 의 카드로 이어 갈 일을 고르고 맡아 둔 자리를 다시 만든다. 끝난 일의 탭은 닫지 못하고 브라우저가 꺼질 때 사라진다.
 - **브라우저가 꺼지거나 다시 켜지면**: 끄기가 `human_held_at` 을 비우고(지금) 줄은 사람 차지가 끝난 것을 본다. 멈춘 일은 돌려주기 없이 이어 가지 않는다(스펙 DECISION30). 가져오기가 풀렸으므로 남은 `HUMAN_BROWSER` 넘기기의 일은 `PARKED` 가 되어 맡아 둔 자리에서 빠지고 탭은 지킨다. 카드의 단추로 이어 가면 다시 맡는다.
@@ -394,7 +394,8 @@ PR1 은 모델 도구 안내와 새 도구 `browser_tab_keep` 을 바꾸므로 �
 | [플러그인 도구 정책](../../connectors/connector-policy/README.md) 의 "도구 호출 판정" | 차례 청하기의 사유 | PR1 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `user_browser` | `human_held_at` 이 풀리는 때 | PR1 |
 | [`contracts/control-plane/browser.yaml`](../../../../contracts/control-plane/browser.yaml) | 돌려주기의 `handoffId` | PR1 |
-| 같은 계약과 승인, 카드 계약 | `owner`, `browserQueue`, `browserWait`, `timedOut`, 새 API `POST /api/v1/handoffs/{handoffId}/finish` | PR2 |
+| 승인 계약(`common.yaml` 의 `ActionView.browserQueue`)과 카드 계약(`chat.yaml` 의 `SubtaskLineView.timedOut`) | 승인 단추 응답의 `browserQueue`, 시간 지남 줄의 `timedOut` | PR1 |
+| 같은 계약과 승인, 카드 계약 | `owner`, `browserWait`, 승인 줄 목록의 `browserQueue`, 새 API `POST /api/v1/handoffs/{handoffId}/finish` | PR2 |
 | 이 기능의 README 와 `flow.md` | 지금 동작 | PR1, PR2 |
 
 ## 결정 기록 연결

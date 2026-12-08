@@ -1,0 +1,91 @@
+package com.bifos.assistant.browser.lock.application;
+
+import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/**
+ * 차례 줄의 맡아 둔 자리와 포기를 다룬다(docs/features/browser/browser-lock/design.md 의 「차례 줄의 바뀜」, 「기다림과 포기」). 줄은
+ * {@link BrowserTurns} 가 갖고, 이 부품은 그 줄을 잠그고 손댄다. 잠금 순서는 사용자 잠금이 먼저이고 줄의 잠금은 그 안에서만 잡는다.
+ */
+@Component
+@RequiredArgsConstructor
+public class BrowserTurnSeats {
+
+    private final BrowserTurns turns;
+
+
+    /** 사람이 가져왔다. 쥔 쪽이 있으면 까닭 {@code TAKEN} 으로 맡아 둔 자리에 둔다. 가져오기를 커밋한 뒤 부른다. */
+    public void takenOver(Long userId) {
+        turns.change(userId, line -> {
+            line.reserveHolder(BrowserTurnReason.TAKEN);
+            return null;
+        });
+    }
+
+
+    /**
+     * 돌려주기가 시작됐다. 맡아 둔 자리를 모두 "돌려주는 중" 으로 표시한다. 사용자 잠금 안에서 사람 차지를 비우기 전에 부른다.
+     *
+     * @return 표시한 열쇠. 이어 가지 않은 열쇠는 돌려주기 처리가 끝난 뒤 {@link BrowserTurns#holdForHandOver} 로 표시를 푼다
+     */
+    public Set<String> givingBack(Long userId) {
+        return turns.change(userId, line -> {
+            Instant now = turns.now();
+            line.reserved.keySet().forEach(key -> line.resuming.put(key, now));
+            return Set.copyOf(line.reserved.keySet());
+        });
+    }
+
+
+    /**
+     * 돌려주기가 그 일의 카드를 닫아 이어 간다. 그 열쇠를 "돌려주는 중" 으로 표시하고, 줄에 없으면(서버가 다시 떴다) 맡아 둔 자리를 다시 만든다(설계의 「돌려주기와
+     * 이어 가기」 3번).
+     */
+    public void resuming(Long userId, String key, Long conversationId) {
+        turns.change(userId, line -> {
+            line.touch(key);
+            line.remember(key, conversationId);
+            if (!line.inLine(key)) {
+                line.reserved.put(key, BrowserTurnReason.HANDED);
+            }
+            line.resuming.put(key, turns.now());
+            return null;
+        });
+    }
+
+
+    /** 그 열쇠가 승인 카드를 띄워 브라우저를 넘겼다. 쥔 쪽이면 놓고 다음에 차례를 준다(스펙 DECISION22). */
+    public void release(Long userId, String key) {
+        turns.change(userId, line -> {
+            if (line.holds(key)) {
+                line.holder = null;
+            }
+            return null;
+        });
+    }
+
+
+    /** 너무 오래 기다려 포기한 열쇠인가. */
+    public boolean gaveUp(Long userId, String key) {
+        return turns.read(userId, false, line -> line.gaveUp.contains(key));
+    }
+
+
+    /** 그 열쇠가 처음 기다리기 시작한 시각이다. 기다리지 않으면 비어 있다. */
+    public Optional<Instant> waitingSince(Long userId, String key) {
+        return turns.read(userId, Optional.empty(), line -> Optional.ofNullable(line.since.get(key)));
+    }
+
+
+    /** 너무 오래 기다린 열쇠를 줄에서 빼고 포기한 것으로 적는다. 그 일의 뒤 청하기는 {@code GAVE_UP} 이다(스펙 REQ10, DECISION13). */
+    public void giveUp(Long userId, String key) {
+        turns.change(userId, line -> {
+            line.giveUp(key);
+            return null;
+        });
+    }
+}

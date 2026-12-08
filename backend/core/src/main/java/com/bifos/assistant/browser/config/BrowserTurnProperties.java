@@ -14,6 +14,7 @@ import org.springframework.validation.annotation.Validated;
  * @param grantHold 차례를 넘겨받은 대화 쪽 실행이 이 안에 브라우저를 쓰지 않으면 놓는다
  * @param resumeHold 사람이 돌려줬거나 카드를 마쳐 이어 갈 일의 맡아 둔 자리를, 이어 가는 turn 이 받기를 기다리는 시간
  * (docs/features/browser/browser-lock/design.md 의 「차례 줄의 바뀜」)
+ * @param giveUpAfter 차례를 기다리는 일이 처음 막힌 때부터 이만큼 지나면 포기한다. 사람 차지 동안에도 센다(browser-lock 스펙 REQ10, 설계 DECISION13)
  * @param sweepDelay 차례를 쥔 쪽과 기다리는 쪽이 아직 살아 있는지 다시 보는 간격
  */
 @Validated
@@ -23,6 +24,7 @@ public record BrowserTurnProperties(
     @DefaultValue("5m") Duration subtaskStartHold,
     @DefaultValue("1m") Duration grantHold,
     @DefaultValue("3m") Duration resumeHold,
+    @DefaultValue("10m") Duration giveUpAfter,
     @DefaultValue("15s") Duration sweepDelay) {
 
     /** 0 이하이면 기동을 멈춘다. 0 이면 차례를 받자마자 놓아 아무도 브라우저를 쓰지 못한다. */
@@ -32,6 +34,7 @@ public record BrowserTurnProperties(
         requirePositive("subtask-start-hold", subtaskStartHold);
         requirePositive("grant-hold", grantHold);
         requirePositive("resume-hold", resumeHold);
+        requirePositive("give-up-after", giveUpAfter);
         requirePositive("sweep-delay", sweepDelay);
     }
 

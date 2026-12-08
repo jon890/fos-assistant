@@ -39,7 +39,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 하위 작업 상태, 실행, 열린 넘기기를 저장소 쿼리로 읽어 정한다. 줄의 단위 동작은 {@code BrowserTurnsTest} 가 본다.
  */
 @BackendIntegrationTest
-@OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation.max-running-subtasks=3"})
+// 차례를 기다리는 도구는 실행 한도가 1분 아래로 남으면 포기한다(browser-lock 설계 「기다림과 포기」). 기본 1초 한도면 기다리자마자 포기하므로 늘린다
+@OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation.max-running-subtasks=3", "hermes.run-timeout=3m"})
 class BrowserTurnFlowTest extends SubtaskTestSupport {
 
     private static final String TURN_RESUME = "브라우저 차례가 왔다. 멈춘 단계부터 이어 간다.";
@@ -178,7 +179,7 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
         CompletableFuture<BrowserTurnAnswer> waited = CompletableFuture.supplyAsync(() -> requests.await(turn));
         release(sub);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "차례를 쥔 하위 작업이 끝난다");
-        assertThat(waited.join().granted()).as("기다리던 도구가 상한 안에 차례를 받는다").isTrue();
+        assertThat(waited.join()).as("기다리던 도구가 상한 안에 차례를 받는다").isEqualTo(BrowserTurnAnswer.GRANTED);
         assertThat(requests.refusal(turn)).as("받은 차례로 다음 브라우저 호출이 통과한다").isEmpty();
 
         release(mark);

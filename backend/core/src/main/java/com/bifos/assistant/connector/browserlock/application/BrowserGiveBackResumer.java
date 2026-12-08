@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.browserlock.application;
 
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
+import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.BrowserGivenBack;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
@@ -65,6 +66,7 @@ public class BrowserGiveBackResumer {
     private final HandoffButtons buttons;
     private final BrowserHumanCharge charge;
     private final BrowserTurns turns;
+    private final BrowserTurnSeats seats;
     private final AgentExecutionRepository executions;
     private final AppUserRepository users;
     private final ConversationRepository conversations;
@@ -117,7 +119,7 @@ public class BrowserGiveBackResumer {
             .filter(execution -> Objects.equals(execution.userId(), user.id()))
             .map(BrowserTurnKeys::of);
         try {
-            key.ifPresent(held -> turns.resuming(user.id(), held, card.conversationId()));
+            key.ifPresent(held -> seats.resuming(user.id(), held, card.conversationId()));
             HandoffCloseView closed = buttons.closeForGiveBack(user, card);
             if (closed.result() == HandoffCloseResult.CONTINUE) {
                 send(user, card, doneText(closed.siteName(), card.handoff().need()));

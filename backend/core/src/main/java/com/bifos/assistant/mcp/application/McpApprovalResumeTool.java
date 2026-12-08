@@ -2,9 +2,11 @@ package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
+import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,6 +24,7 @@ public class McpApprovalResumeTool {
     /** 비서가 멈춘 단계를 적는 한 줄의 글자 수 상한이다. */
     public static final int MAX_STUCK = 200;
     private final ApprovalResumes resumes;
+    private final BrowserToolAccess access;
 
 
     public Map<String, Object> resume(McpCaller caller) {
@@ -35,6 +38,14 @@ public class McpApprovalResumeTool {
 
 
     public Map<String, Object> resume(McpCaller caller, String stuck, boolean end, UUID offer) {
+        if (stuck == null && !end) {
+            // 이어 가는 실행은 브라우저를 쓴다. 승인 열쇠가 아니라 부른 일의 열쇠로 차례를 청해, 그 일이 쥔 채로 실행한다
+            // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
+            Optional<Map<String, Object>> refused = access.turn(caller);
+            if (refused.isPresent()) {
+                return refused.get();
+            }
+        }
         return McpToolService.success(resumes.resume(caller.user(), caller.originExecution(), stuck, end, offer));
     }
 

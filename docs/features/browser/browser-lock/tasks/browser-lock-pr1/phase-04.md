@@ -33,15 +33,15 @@
 
 - `BrowserTurnProperties` 에 `give-up-after`(10분)를 더한다. 줄은 열쇠마다 처음 기다린 시각(`since`)을 둔다.
 - `browser_turn_wait` 가 상한이나 남은 시간 1분에서 `gave_up` 을 답하고 줄에서 뺀다. 그 실행의 뒤 호출도 `GAVE_UP` 이다.
-- 하위 작업: `SubtaskWaitState` 가 상한이 지난 `BROWSER_WAIT` 를 `TIMED_OUT` 으로 계산하고, `SubtaskScheduler` 가 줄에서 빼고 다시 세우지 않는다. 카드 응답의 줄에 `timedOut: "BROWSER"`.
+- 하위 작업: `SubtaskScheduler` 의 1분 훑기가 `BrowserTurns.keepBlocked` 로 `paused_at` 부터 상한이 지난 `BROWSER_WAIT` 를 포기 목록으로 옮기고 다시 세우지 않는다. `WorkTaskCards` 가 포기한 줄을 `TIMED_OUT` 으로 계산하고 카드 응답의 줄에 `timedOut: "BROWSER"`.
 
 ### 2. 승인 줄 서기
 
-- `browser/lock/application/BrowserQueuedApprovals.java`: `enter(userId, key, run, gaveUp)`. 차례면 바로 `run`, 아니면 줄에 세우고 `BrowserTurnGranted` 에서 `run`, 상한이 지나면 `gaveUp`.
+- `browser/lock/application/BrowserQueuedApprovals.java`: `enter(userId, key, run, gaveUp)`. 차례면 바로 `run`, 아니면 줄에 세우고 `BrowserTurnGranted` 에서 `run`, 상한이 지나면 `gaveUp`. 결정은 요청 안에서, 실행은 요청 밖에서 하는 길은 `handOff` 로 차례를 쥔 채 실행을 넘긴다.
 - 승인 단추(`ConnectorActionService.approve` 의 브라우저 플러그인 실행, `ContentDraftSaveApproval.approve`, `ControlPlaneApprovals` 와 `BrowserPageActRunner` 의 화면 조작), 상품 카드의 결제 결정(`ProductOffers`), 다시 로그인 뒤 주문서 채우기 이어 가기(`CheckoutRelogins`), 결제 확인 읽기(`ConnectorHandoffs` 의 결제 확인), `approval_resume`(`McpApprovalResumeTool`)이 그 길에서 줄에 선다. 호출 자리가 표와 같은지 보는 테스트를 둔다.
 - 승인 줄 응답의 `browserQueue` 와 맡긴 일 카드 줄의 `timedOut` 은 계약(`contracts/`)을 먼저 고친다.
 - 승인 줄 응답에 `browserQueue {state, ahead}`.
-- `ConnectorBrowserTurnHolders`: 승인 열쇠는 `EXECUTING` 이거나 기다림 기록이 있으면 `ACTIVE`.
+- `ConnectorBrowserTurnHolders`: 승인 열쇠는 `BrowserQueuedApprovals` 가 기다리거나 실행 중이면 `ACTIVE`, 아니면 `GONE`.
 - 주인 판정: 가져오기를 막는 승인 실행(`BrowserApprovedRuns`)만 `APPROVED`, 그 밖의 승인 열쇠는 `AGENT`.
 
 ### 3. 테스트
@@ -62,19 +62,46 @@ cd backend && ./gradlew :app:test --tests '*BrowserApprovalQueueFlowTest' --test
 
 | 파일 | 변경 |
 |---|---|
-| `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserQueuedApprovals.java` | 신규 |
-| `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserTurns.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/browser/config/BrowserTurnProperties.java` | 수정 |
-| `backend/core/src/main/resources/application.yml` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/McpBrowserTurnWaitTool.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/BrowserTurnRequests.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/orchestration/application/dto/SubtaskWaitState.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/orchestration/application/SubtaskScheduler.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/ConnectorBrowserTurnHolders.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/approval/application/ConnectorActionService.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/contentdraft/application/ContentDraftSaveApproval.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/action/application/ControlPlaneApprovals.java` | 수정 |
-| `backend/core/src/test/java/com/bifos/assistant/browser/lock/application/BrowserQueuedApprovalsTest.java` | 신규 |
-| `backend/core/src/test/java/com/bifos/assistant/mcp/McpBrowserTurnWaitToolTest.java` | 수정 |
 | `backend/app/src/test/java/com/bifos/assistant/connector/browserlock/BrowserApprovalQueueFlowTest.java` | 신규 |
 | `backend/app/src/test/java/com/bifos/assistant/connector/handoff/WorkTaskCardsTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/orchestration/BrowserTurnFlowTest.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/config/BrowserTurnProperties.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserHandovers.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserQueuedApprovals.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserTurnLine.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserTurnSeats.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserTurns.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/dto/BrowserQueueView.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/action/application/ConnectorApprovalBrowser.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/action/application/ControlPlaneApprovals.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/action/application/dto/ConnectorActionView.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/approval/application/ConnectorActionService.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/approval/application/PurchasePaymentExecutions.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/approval/presentation/ConnectorActionDtos.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/browserlock/application/BrowserApprovalCards.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/browserlock/application/BrowserGiveBackResumer.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/browserlock/application/ConnectorBrowserTurnHolders.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/contentdraft/application/ContentDraftSaveApproval.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/CheckoutRelogins.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/WorkTaskCards.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/dto/SubtaskLineView.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/offer/application/ProductOffers.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpApprovalResumeTool.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/BrowserTurnRequests.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/McpBrowserTurnWaitTool.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/orchestration/application/SubtaskScheduler.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/orchestration/domain/BrowserTurnKeys.java` | 수정 |
+| `backend/core/src/main/resources/application.yml` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/lock/application/BrowserOwnershipTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/lock/application/BrowserQueuedApprovalsTest.java` | 신규 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/lock/application/BrowserTurnsTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/BrowserLoginDriverTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/connector/ConnectorApprovalBrowserTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/connector/handoff/application/CheckoutReloginsTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/mcp/McpBrowserTurnWaitToolTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/mcp/application/McpToolCatalogTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/mcp/browser/application/BrowserTurnRequestsTest.java` | 수정 |
+| `contracts/control-plane/chat.yaml` | 수정 |
+| `contracts/control-plane/common.yaml` | 수정 |
+| `docs/features/browser/browser-lock/design.md` | 수정 |
+| `test/resources/connector-argument-masked-action.json` | 수정 |

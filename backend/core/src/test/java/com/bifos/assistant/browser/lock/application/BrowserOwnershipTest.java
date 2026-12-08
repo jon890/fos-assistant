@@ -56,7 +56,7 @@ class BrowserOwnershipTest {
         when(browsers.findByUserId(USER)).thenReturn(Optional.of(browser));
         BrowserHumanCharge charge = new BrowserHumanCharge(browsers, cards, userId -> approvedRun.get(), holds, clock);
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5), Duration.ofMinutes(1),
-            Duration.ofMinutes(3), Duration.ofSeconds(15));
+            Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15));
         turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.ACTIVE, event -> {
         }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock);
         ownership = new BrowserOwnership(charge, turns);

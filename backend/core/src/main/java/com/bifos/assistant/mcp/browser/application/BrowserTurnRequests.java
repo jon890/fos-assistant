@@ -4,13 +4,18 @@ import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
+import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
+import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.mcp.application.port.BrowserTakenNotices;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -43,6 +48,11 @@ public class BrowserTurnRequests {
     /** 사람이 이 일에게서 브라우저를 가져갔을 때의 글이다. */
     public static final String TAKEN = "사용자가 브라우저를 가져갔다. 돌려줄 때까지 브라우저 도구를 다시 부르지 않고 지금 단계에서 짧게 끝낸다. 사용자가 브라우저를 "
         + "직접 쓰는 중이라 멈췄고, 「돌려주기」 를 누르면 멈춘 단계부터 이어 한다고 알린다.";
+    /** 너무 오래 기다려 포기했을 때의 글이다(browser-lock 스펙 REQ10). */
+    public static final String GAVE_UP = "브라우저를 오래 쓸 수 없어 포기했다. 브라우저 도구를 다시 부르지 않는다. 사용자에게 「브라우저를 오래 쓸 수 없어 멈췄어요. "
+        + "다시 말씀해 주시면 이어 할게요」 처럼 까닭을 알리고 끝낸다.";
+    /** 답 안에서 기다리는 실행은 실행 한도가 이만큼 남으면 먼저 포기한다. 까닭을 알리고 끝낼 시간이다. */
+    static final Duration RUN_MARGIN = Duration.ofMinutes(1);
     /** 이 일이 사람에게 넘긴 카드가 열려 있을 때의 글이다. */
     public static final String HANDED = "사용자에게 넘긴 카드가 열려 있다. 브라우저 도구를 다시 부르지 않고 지금 단계에서 짧게 끝낸다. 사용자가 카드를 마치면 이어 간다.";
 
@@ -52,6 +62,9 @@ public class BrowserTurnRequests {
     private final BrowserTakenNotices takenNotices;
     private final BrowserLoginHold userLocks;
     private final BrowserHumanCharge charge;
+    private final BrowserTurnSeats seats;
+    private final LiveProperties<HermesProperties> hermes;
+    private final Clock clock;
 
 
     /** 차례를 청한다. 차례이면 비어 있고, 아니면 모델에게 줄 글이다. */
@@ -87,7 +100,8 @@ public class BrowserTurnRequests {
             case HUMAN -> subtask ? SUBTASK_HUMAN : TURN_HUMAN;
             case TAKEN -> TAKEN;
             case HANDED -> HANDED;
-            case GRANTED, OTHER, GAVE_UP -> subtask ? SUBTASK_BLOCKED : TURN_BLOCKED;
+            case GAVE_UP -> GAVE_UP;
+            case GRANTED, OTHER -> subtask ? SUBTASK_BLOCKED : TURN_BLOCKED;
         };
     }
 
@@ -105,9 +119,40 @@ public class BrowserTurnRequests {
 
     /** 하위 작업이 아닌 실행이 차례를 기다린다. 상한까지 기다리고 그때의 답을 준다. 받은 차례는 다음 브라우저 호출이 쓴다. */
     public BrowserTurnAnswer await(AgentExecution caller) {
-        BrowserTurnAnswer answer = turns.await(caller.userId(), BrowserTurnKeys.of(caller), caller.conversationId(), properties.current().waitMax());
-        // 기다리는 사이 받은 차례를 사람이 가져갔다. 청하기와 같은 길로 넘기기를 적는다
-        return answer.reason() == BrowserTurnReason.TAKEN ? request(caller) : answer;
+        String key = BrowserTurnKeys.of(caller);
+        if (expired(caller, key)) {
+            return giveUp(caller, key);
+        }
+        BrowserTurnAnswer answer = turns.await(caller.userId(), key, caller.conversationId(), properties.current().waitMax());
+        if (answer.reason() == BrowserTurnReason.TAKEN) {
+            // 기다리는 사이 받은 차례를 사람이 가져갔다. 청하기와 같은 길로 넘기기를 적는다
+            return request(caller);
+        }
+        return !answer.granted() && answer.reason() != BrowserTurnReason.HANDED && expired(caller, key) ? giveUp(caller, key) : answer;
+    }
+
+
+    /**
+     * 기다림 상한이 지났는가. 처음 막힌 때부터 {@code give-up-after} 이거나, 그 실행의 한도가 1분 아래로 남았을 때다(설계 DECISION13). 한도는 실행 줄이
+     * 저장하지 않으므로 기동 정리와 같은 규칙으로 고른다. 맡긴 실행과 사람이 없는 루트는 {@code hermes.background-run-timeout}, 나머지는
+     * {@code hermes.run-timeout} 이다.
+     */
+    private boolean expired(AgentExecution caller, String key) {
+        Instant now = clock.instant();
+        Instant limit = seats.waitingSince(caller.userId(), key).orElse(now).plus(properties.current().giveUpAfter());
+        if (caller.startedAt() != null) {
+            boolean background = caller.parentExecutionId() != null || caller.delegationKey() != null || caller.unattended();
+            HermesProperties limits = hermes.current();
+            Instant runEnd = caller.startedAt().plus(background ? limits.backgroundRunTimeout() : limits.runTimeout()).minus(RUN_MARGIN);
+            limit = runEnd.isBefore(limit) ? runEnd : limit;
+        }
+        return !now.isBefore(limit);
+    }
+
+
+    private BrowserTurnAnswer giveUp(AgentExecution caller, String key) {
+        seats.giveUp(caller.userId(), key);
+        return BrowserTurnAnswer.refused(BrowserTurnReason.GAVE_UP, 0);
     }
 
 

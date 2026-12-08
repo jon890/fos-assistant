@@ -46,6 +46,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -290,8 +291,17 @@ public class ConnectorActionService {
             }
             return controlPlane.approve(user, actionId);
         }
-        // 「내 브라우저」 를 쓰는 줄이면 승인 트랜잭션 전에 켠다.
-        approvalBrowser.require(user, actionId);
+        // 「내 브라우저」 를 쓰는 줄이면 승인 트랜잭션 전에 켜고 브라우저 차례 줄에 선다. 차례가 아니면 줄 그대로 기다림을 알린다
+        // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
+        if (approvalBrowser.require(user, actionId) && grant == null && !conversationGrant) {
+            return approvalBrowser.approveInTurn(user, actionId, () -> approveNow(user, actionId, stored, null, false));
+        }
+        return approveNow(user, actionId, stored, grant, conversationGrant);
+    }
+
+
+    private ConnectorActionView approveNow(CurrentUser user, UUID actionId, Optional<ConnectorAction> stored, GrantPeriod grant,
+        boolean conversationGrant) {
         // 구매 줄(PURCHASE)도 같은 금융 승인으로 보낸다(ADR-20261113 / purchase-checkout). 허락을 받지 않는다.
         if (stored.isPresent() && ConnectorFinancialIntake.owns(stored.get())) {
             if (!user.id().equals(stored.get().userId())) {

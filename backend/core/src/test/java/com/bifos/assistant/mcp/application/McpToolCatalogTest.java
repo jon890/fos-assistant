@@ -1,27 +1,27 @@
 package com.bifos.assistant.mcp.application;
 
-import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
-import com.bifos.assistant.shared.config.ServiceTimeProperties;
-import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
-import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
 import com.bifos.assistant.mcp.application.port.ConnectorAttachRequests;
 import com.bifos.assistant.mcp.application.port.ConnectorListing;
 import com.bifos.assistant.mcp.application.port.TaskRequests;
+import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
+import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
+import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
+import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class McpToolCatalogTest {
     @Test
@@ -55,7 +55,7 @@ class McpToolCatalogTest {
         when(remember.definition()).thenReturn(memory);
         when(properties.current()).thenReturn(settings(20), settings(40));
         var catalog = new McpToolCatalog(properties, remember, observations, drafts, snapshots,
-            new McpApprovalResumeTool(mock(ApprovalResumes.class)),
+            new McpApprovalResumeTool(mock(ApprovalResumes.class), mock(BrowserToolAccess.class)),
             new McpFileSpaceTools(null, null, null),
             new McpConnectorListTool(mock(ConnectorListing.class)),
             new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
@@ -209,7 +209,7 @@ class McpToolCatalogTest {
             new McpMediaObservationTools(null, null, null, null, null),
             new McpContentDraftTools(null, null, null, null, null),
             new McpContentDraftSnapshots(null, null, null, null),
-            new McpApprovalResumeTool(mock(ApprovalResumes.class)),
+            new McpApprovalResumeTool(mock(ApprovalResumes.class), mock(BrowserToolAccess.class)),
             new McpFileSpaceTools(null, null, null),
             new McpConnectorListTool(mock(ConnectorListing.class)),
             new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),

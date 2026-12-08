@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.browserlock.application;
 
-import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -29,7 +29,7 @@ public class BrowserApprovalCards {
     private final ConnectorActionRepository actions;
     private final AgentExecutionRepository executions;
     private final ConnectorCatalogCache catalog;
-    private final BrowserTurns turns;
+    private final BrowserTurnSeats seats;
 
 
     @EventListener
@@ -48,7 +48,7 @@ public class BrowserApprovalCards {
     private void release(ConnectorAction card) {
         executions.findById(card.originExecutionId())
             .filter(execution -> Objects.equals(execution.userId(), card.userId()))
-            .ifPresent(execution -> turns.release(card.userId(), BrowserTurnKeys.of(execution)));
+            .ifPresent(execution -> seats.release(card.userId(), BrowserTurnKeys.of(execution)));
     }
 
 

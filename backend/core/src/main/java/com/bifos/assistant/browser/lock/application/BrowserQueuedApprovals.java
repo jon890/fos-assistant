@@ -1,0 +1,205 @@
+package com.bifos.assistant.browser.lock.application;
+
+import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
+import com.bifos.assistant.browser.config.BrowserTurnProperties;
+import com.bifos.assistant.browser.lock.application.dto.BrowserQueueView;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.shared.config.LiveProperties;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/**
+ * 승인한 실행이 브라우저를 쓰기 전에 차례 줄에 선다(docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」). 차례면 바로 실행하고, 아니면
+ * "차례가 오면 다시 부를 길" 을 메모리에 두었다가 {@link BrowserTurnGranted} 를 받으면 새 스레드에서 부른다. 승인 길은 이 부품보다 위의 하위 기능에 흩어져
+ * 있어 길을 함수로 받는다.
+ *
+ * <p>기다리는 동안 승인 줄의 상태를 바꾸지 않고 저장하지 않는다. 서버가 다시 뜨면 기다리던 승인을 잃고 카드는 평범한 승인 대기로 돌아간다(스펙 DECISION21).
+ * 차례를 청한 때부터 {@code give-up-after} 가 지나면 그 길을 부르지 않고 포기를 알린다. 다시 부른 길은 그 승인이 아직 시작할 수 있는지 스스로 다시 본다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class BrowserQueuedApprovals {
+
+    private final BrowserTurns turns;
+    private final BrowserTurnSeats seats;
+    private final BackgroundTasks backgroundTasks;
+    private final LiveProperties<BrowserTurnProperties> properties;
+    private final Clock clock;
+    private final Map<Slot, Waiting> waiting = new ConcurrentHashMap<>();
+    private final Set<Slot> running = ConcurrentHashMap.newKeySet();
+    private final Set<Slot> gaveUp = ConcurrentHashMap.newKeySet();
+    /** 실행 중에 남은 일을 새 스레드로 넘긴 열쇠다. 그 스레드가 끝날 때 차례를 놓는다 */
+    private final Set<Slot> handed = ConcurrentHashMap.newKeySet();
+
+
+    /**
+     * 승인 열쇠로 차례를 청한다. 차례면 지금 스레드에서 {@code run} 을 부르고 그 결과를 낸다. 아니면 줄에 세우고 비어 있다. 줄에 선 길은 차례가 오면 새
+     * 스레드에서 한 번 부르고, 상한이 지나면 부르지 않고 {@code onGaveUp} 을 부른다. 사람 차지 동안에도 줄에 남는다(스펙 DECISION33).
+     */
+    public <T> Optional<T> enter(Long userId, String key, Supplier<T> run, Runnable onGaveUp) {
+        Slot slot = new Slot(userId, key);
+        gaveUp.remove(slot);
+        // 줄에 선 뒤 다른 스레드가 바로 차례를 주어도 놓치지 않게 먼저 둔다
+        Waiting entry = new Waiting(run::get, onGaveUp, clock.instant());
+        waiting.put(slot, entry);
+        boolean human = turns.humanNow(userId);
+        BrowserTurnAnswer answer = turns.change(userId, line -> {
+            line.touch(key);
+            line.gaveUp.remove(key);
+            BrowserTurnAnswer peeked = line.peekApproval(key, human, turns.now());
+            if (peeked.granted()) {
+                line.holder.used = true;
+            }
+            return peeked;
+        });
+        if (!answer.granted() || !waiting.remove(slot, entry)) {
+            return Optional.empty();
+        }
+        running.add(slot);
+        try {
+            return Optional.of(run.get());
+        } finally {
+            if (!handed.remove(slot)) {
+                finish(slot);
+            }
+        }
+    }
+
+
+    /**
+     * 차례를 쥐고 도는 {@code enter} 의 길 안에서 남은 일을 새 스레드로 넘긴다. 차례는 그 스레드가 끝날 때 놓는다. 결정은 요청 안에서 하고 오래 걸리는 실행만
+     * 요청 밖에서 하는 길(상품 카드의 결제)이 쓴다.
+     */
+    public void handOff(Long userId, String key, String name, Runnable task) {
+        Slot slot = new Slot(userId, key);
+        handed.add(slot);
+        try {
+            backgroundTasks.start(name, () -> {
+                try {
+                    task.run();
+                } finally {
+                    finish(slot);
+                }
+            });
+        } catch (RuntimeException | Error ex) {
+            handed.remove(slot);
+            throw ex;
+        }
+    }
+
+
+    /** 그 승인 열쇠가 줄에서 기다리거나 실행 중인가. 차례 줄이 열쇠의 상태를 물을 때 쓴다. */
+    public boolean active(Long userId, String key) {
+        Slot slot = new Slot(userId, key);
+        return waiting.containsKey(slot) || running.contains(slot);
+    }
+
+
+    /** 승인 줄 응답의 {@code browserQueue} 다. 기다리지도 포기하지도 않았으면 비어 있다. */
+    public Optional<BrowserQueueView> state(Long userId, String key) {
+        Slot slot = new Slot(userId, key);
+        if (waiting.containsKey(slot)) {
+            return Optional.of(BrowserQueueView.queued(turns.ahead(userId, key).orElse(0)));
+        }
+        return gaveUp.contains(slot) ? Optional.of(BrowserQueueView.gaveUp()) : Optional.empty();
+    }
+
+
+    /** 차례가 기다리던 승인에 왔으면 새 스레드에서 그 길을 부른다. 차례를 넘긴 쪽의 잠금과 트랜잭션 밖에서 하려는 것이다. */
+    @EventListener
+    public void onGranted(BrowserTurnGranted granted) {
+        Slot slot = new Slot(granted.userId(), granted.holderKey());
+        Waiting entry = waiting.remove(slot);
+        if (entry == null) {
+            return;
+        }
+        running.add(slot);
+        try {
+            backgroundTasks.start("browser-approval", () -> runQueued(slot, entry));
+        } catch (RuntimeException | Error ex) {
+            log.warn("브라우저 차례가 온 승인을 실행할 스레드를 띄우지 못했다 kind={}", ex.getClass().getSimpleName());
+            finish(slot);
+        }
+    }
+
+
+    /** 상한이 지난 기다리는 승인을 줄에서 빼고 포기를 알린다. */
+    @Scheduled(fixedDelayString = "${assistant.browser-turn.sweep-delay:15s}", initialDelayString = "${assistant.browser-turn.sweep-delay:15s}")
+    public void sweep() {
+        Instant limit = clock.instant().minus(properties.current().giveUpAfter());
+        for (Map.Entry<Slot, Waiting> found : List.copyOf(waiting.entrySet())) {
+            Slot slot = found.getKey();
+            if (found.getValue().at().isAfter(limit) || !waiting.remove(slot, found.getValue())) {
+                continue;
+            }
+            seats.giveUp(slot.userId(), slot.key());
+            gaveUp.add(slot);
+            try {
+                found.getValue().onGaveUp().run();
+            } catch (RuntimeException ex) {
+                log.warn("브라우저 차례를 포기한 승인의 알림이 실패했다 kind={}", ex.getClass().getSimpleName());
+            }
+        }
+    }
+
+
+    private void runQueued(Slot slot, Waiting entry) {
+        try {
+            boolean held = turns.change(slot.userId(), line -> {
+                if (!line.holds(slot.key())) {
+                    return false;
+                }
+                line.holder.seat = false;
+                line.holder.used = true;
+                return true;
+            });
+            if (!held) {
+                // 차례와 실행 사이에 사람이 가져가 맡아 둔 자리로 갔다. 다시 차례가 오기를 기다린다
+                running.remove(slot);
+                waiting.putIfAbsent(slot, entry);
+                return;
+            }
+            entry.run().run();
+        } catch (RuntimeException ex) {
+            log.warn("브라우저 차례가 온 승인의 실행이 실패했다 kind={}", ex.getClass().getSimpleName());
+        } finally {
+            if (running.contains(slot) && !handed.remove(slot)) {
+                finish(slot);
+            }
+        }
+    }
+
+
+    /** 실행이 끝났다. 쥔 차례를 놓고 줄에서 뺀다. */
+    private void finish(Slot slot) {
+        running.remove(slot);
+        turns.change(slot.userId(), line -> {
+            if (line.holds(slot.key())) {
+                line.holder = null;
+            }
+            line.approvals.remove(slot.key());
+            line.forget(slot.key());
+            return null;
+        });
+    }
+
+
+    private record Slot(Long userId, String key) {
+    }
+
+    private record Waiting(Runnable run, Runnable onGaveUp, Instant at) {
+    }
+}

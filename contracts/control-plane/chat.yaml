@@ -3398,7 +3398,7 @@ components:
           - FAILED
           - SKIPPED
           - STOPPED
-          description: TIMED_OUT 은 멈췄고 사람 손은 없고 수명이 지난 상품 고르기 카드나 구매 승인 카드가 있는 줄이다
+          description: TIMED_OUT 은 멈췄고 사람 손은 없고 수명이 지난 상품 고르기 카드나 구매 승인 카드가 있는 줄이거나, 브라우저 차례를 너무 오래 기다려 포기한 줄(timedOut 이 BROWSER)이다
         progress:
           $ref: '#/components/schemas/TaskCardProgress'
         handoffIds:
@@ -3428,6 +3428,12 @@ components:
           type: integer
           format: int64
           description: 이 하위 작업의 모든 실행(손자 포함)이 마친 도구 호출 수
+        timedOut:
+          type: string
+          nullable: true
+          enum:
+          - BROWSER
+          description: 시간 지남 줄의 까닭이다. BROWSER 는 브라우저 차례를 너무 오래 기다려 포기한 줄이다. 그 밖에는 null 이다
     TaskCardProgress:
       type: object
       nullable: true

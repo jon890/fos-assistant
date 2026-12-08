@@ -2,10 +2,14 @@ package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
+import com.bifos.assistant.browser.lock.application.dto.BrowserQueueView;
+import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -15,6 +19,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -43,6 +48,7 @@ public class ConnectorApprovalBrowser {
     private final ConnectorCatalogCache catalog;
     private final UserBrowserService browsers;
     private final BrowserOwnership owners;
+    private final BrowserQueuedApprovals queue;
     private final Clock clock;
 
 
@@ -52,16 +58,17 @@ public class ConnectorApprovalBrowser {
      * <p>줄이 없거나 남의 것이거나 기다림이 아니거나 시간이 지났으면 아무것도 하지 않는다. 뒤의 승인 판정이 지금 응답을 그대로 낸다.
      * 남의 줄로 브라우저를 켜지 않는다.
      *
+     * @return 브라우저를 켠 요청자의 브라우저 플러그인 승인인가. 참이면 실행 전에 {@link #inTurn} 으로 차례 줄에 선다
      * @throws ApiException 사람이 그 브라우저를 쥐고 있으면 {@code CONNECTOR_BROWSER_HELD}(spec DECISION26), 켜지 못했으면
      * {@code CONNECTOR_BROWSER_UNAVAILABLE}, 기능이 꺼졌으면 {@code BROWSER_DISABLED}
      */
-    public void require(CurrentUser user, UUID actionId) {
+    public boolean require(CurrentUser user, UUID actionId) {
         Optional<ConnectorAction> waiting = actions.findByPublicId(actionId)
             .filter(action -> Objects.equals(action.userId(), user.id()))
             .filter(action -> action.status() == ActionStatus.PENDING)
             .filter(action -> action.expiresAt() != null && action.expiresAt().isAfter(clock.instant()));
         if (waiting.isEmpty() || !usesBrowser(waiting.get().connectorId())) {
-            return;
+            return false;
         }
         // 돈이 걸린 승인이 사람의 조작과 엉키지 않게 승인을 쓰지 않는다. 줄은 기다림 그대로라 돌려준 뒤 다시 승인한다
         if (owners.human(user.id())) {
@@ -81,6 +88,36 @@ public class ConnectorApprovalBrowser {
             throw unavailable(ex);
         }
         browsers.touch(user.id());
+        return true;
+    }
+
+
+    /**
+     * 승인 줄의 열쇠로 브라우저 차례를 청한다. 차례면 {@code run} 의 결과이고, 아니면 줄에 세워 차례가 올 때 새 스레드에서 {@code run} 을 부르고 비어
+     * 있다(docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」). {@code run} 은 그 줄이 아직 기다림인지 스스로 다시 본다.
+     */
+    public <T> Optional<T> inTurn(Long userId, UUID actionId, Supplier<T> run) {
+        return inTurn(userId, actionId, run, () -> log.info("browser turn wait gave up for approval actionId={}", actionId));
+    }
+
+
+    /** 위와 같고, 너무 오래 기다려 포기하면 {@code onGaveUp} 을 부른다. 그 길의 "브라우저를 쓸 수 없음" 처리다. */
+    public <T> Optional<T> inTurn(Long userId, UUID actionId, Supplier<T> run, Runnable onGaveUp) {
+        return queue.enter(userId, BrowserTurnKeys.action(actionId), run, onGaveUp);
+    }
+
+
+    /** {@link #inTurn} 과 같고, 줄에 섰으면 지금 승인 줄에 기다리는 모양을 붙여 낸다. 승인 단추의 응답이다. */
+    public ConnectorActionView approveInTurn(CurrentUser user, UUID actionId, Supplier<ConnectorActionView> run) {
+        return inTurn(user.id(), actionId, run).orElseGet(() -> new ConnectorActionDetails(actions, catalog, clock)
+            .view(actions.findByPublicId(actionId).orElseThrow(ConnectorActionDetails::notFound))
+            .withBrowserQueue(queue(user.id(), actionId).orElse(null)));
+    }
+
+
+    /** 그 승인 줄이 브라우저 차례를 기다리는 모양이다. */
+    public Optional<BrowserQueueView> queue(Long userId, UUID actionId) {
+        return queue.state(userId, BrowserTurnKeys.action(actionId));
     }
 
 

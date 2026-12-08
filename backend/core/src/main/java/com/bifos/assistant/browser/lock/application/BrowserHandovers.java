@@ -28,7 +28,7 @@ public class BrowserHandovers {
 
     private final BrowserHumanHold holds;
     private final BrowserLoginHold userLocks;
-    private final BrowserTurns turns;
+    private final BrowserTurnSeats seats;
     private final ApplicationEventPublisher events;
 
 
@@ -40,7 +40,7 @@ public class BrowserHandovers {
     public void takeOver(Long userId, String origin) {
         userLocks.exclusive(userId, () -> {
             holds.takeOver(userId, origin);
-            turns.takenOver(userId);
+            seats.takenOver(userId);
             return null;
         });
     }
@@ -54,7 +54,7 @@ public class BrowserHandovers {
     public void giveBack(Long userId, UUID handoffId) {
         Set<String> marked = new HashSet<>();
         Optional<Instant> heldAt = userLocks.exclusive(userId, () -> {
-            marked.addAll(turns.givingBack(userId));
+            marked.addAll(seats.givingBack(userId));
             return holds.giveBack(userId);
         });
         try {

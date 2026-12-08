@@ -181,7 +181,7 @@ class BrowserLoginDriverTest {
         TestClock clock = new TestClock();
         clock.set(Instant.parse("2026-12-06T00:00:00Z"));
         Duration hold = Duration.ofMinutes(5);
-        BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), hold, Duration.ofMinutes(1), Duration.ofMinutes(3),
+        BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), hold, Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10),
             Duration.ofSeconds(15));
         // 로그인 카드가 10분을 넘겨 사람 차지를 만들지 않는 일이다. 줄은 그 일을 빼지만 로그인 탭은 지킨다
         BrowserHumanCharge charge = mock(BrowserHumanCharge.class);

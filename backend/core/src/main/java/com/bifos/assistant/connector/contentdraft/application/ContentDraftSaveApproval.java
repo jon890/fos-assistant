@@ -117,8 +117,16 @@ public class ContentDraftSaveApproval {
         if (grant != null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "this tool cannot be granted standing approval");
         }
-        // 원고 저장 플러그인이 「내 브라우저」 를 쓰면 승인 트랜잭션 전에 켠다.
-        approvalBrowser.require(user, actionId);
+        // 원고 저장 플러그인이 「내 브라우저」 를 쓰면 승인 트랜잭션 전에 켜고 브라우저 차례 줄에 선다
+        // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
+        if (approvalBrowser.require(user, actionId)) {
+            return approvalBrowser.approveInTurn(user, actionId, () -> approveNow(user, actionId));
+        }
+        return approveNow(user, actionId);
+    }
+
+
+    private ConnectorActionView approveNow(CurrentUser user, UUID actionId) {
         ConnectorAction finished = approvePrepared(user, prepare(user, actionId));
         feedback.record(FeedbackEntry.of(finished.userId(), FeedbackSubjectType.CONNECTOR_ACTION, finished.publicId(),
             FeedbackEventType.APPROVED, FeedbackActor.USER, now()).conversation(finished.conversationId())

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -43,7 +44,7 @@ class ConnectorApprovalBrowserTest {
     private final ConnectorCatalogCache catalog = mock(ConnectorCatalogCache.class);
     private final UserBrowserService browsers = mock(UserBrowserService.class);
     private final BrowserOwnership holds = mock(BrowserOwnership.class);
-    private final ConnectorApprovalBrowser approvalBrowser = new ConnectorApprovalBrowser(actions, catalog, browsers, holds, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final ConnectorApprovalBrowser approvalBrowser = new ConnectorApprovalBrowser(actions, catalog, browsers, holds, mock(BrowserQueuedApprovals.class), Clock.fixed(NOW, ZoneOffset.UTC));
 
 
     @BeforeEach

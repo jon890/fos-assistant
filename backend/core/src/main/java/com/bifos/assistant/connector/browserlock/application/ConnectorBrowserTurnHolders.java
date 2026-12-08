@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.browserlock.application;
 
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
+import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,7 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>하위 작업은 실행 중, 차례 대기, 브라우저 대기면 쓰는 중이다. 멈췄으면 그 하위 작업의 열린 카드를 보고, 사람 차지를 만드는 카드면 {@code HANDED},
  * 사람 차지를 만들지 않는 카드만 있으면 {@code PARKED}, 카드가 없으면(질문이나 승인을 기다린다) {@code IDLE} 이다. 하위 작업이 아닌 실행은 트리에서
  * 하위 작업 밖의 실행이 돌면 쓰는 중이고, 끝났으면 같은 규칙으로 그 트리의 열린 카드를 보며 카드가 없으면 끝났다. 서비스를 부르지 않고 저장소만 읽어 넘기기와
- * 다시 실행 쪽 빈과 서로 기대지 않는다.
+ * 다시 실행 쪽 빈과 서로 기대지 않는다. 승인한 실행의 열쇠는 그 승인이 줄에서 기다리거나 실행 중이면 쓰는 중이고 아니면 끝났다. 승인 줄은 차례 줄에 기대므로 늦게
+ * 받는다.
  */
 @Component
 @RequiredArgsConstructor
@@ -33,11 +36,15 @@ public class ConnectorBrowserTurnHolders implements BrowserTurnHolders {
     private final AgentExecutionRepository executions;
     private final ConnectorHandoffRepository handoffs;
     private final ConnectorBrowserHumanCards humanCards;
+    private final ObjectProvider<BrowserQueuedApprovals> approvals;
 
 
     @Override
     @Transactional(readOnly = true)
     public HolderState state(Long userId, String key, HumanCharge charge) {
+        if (BrowserTurnKeys.approval(key)) {
+            return approvals.getObject().active(userId, key) ? HolderState.ACTIVE : HolderState.GONE;
+        }
         Optional<Long> subtaskId = BrowserTurnKeys.subtaskId(key);
         if (subtaskId.isPresent()) {
             return subtaskState(userId, subtaskId.get(), charge);

@@ -58,6 +58,19 @@ class McpBrowserTurnWaitToolTest {
 
 
     @Test
+    @DisplayName("너무 오래 기다려 포기하면 gave_up 실패로 답하고 브라우저를 다시 부르지 말라고 안내한다")
+    void gaveUpAnswer() {
+        McpCaller caller = caller(null);
+        when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.GAVE_UP, 0));
+
+        Map<String, Object> result = tool.await(caller);
+
+        assertThat(result.get("isError")).isEqualTo(true);
+        assertThat(text(result)).contains("\"status\":\"gave_up\"", "다시 말씀해 주시면");
+    }
+
+
+    @Test
     @DisplayName("맡긴 하위 작업은 기다리지 않고 멈추라는 실패로 답한다")
     void subtaskDoesNotWait() {
         McpCaller caller = caller(5L);

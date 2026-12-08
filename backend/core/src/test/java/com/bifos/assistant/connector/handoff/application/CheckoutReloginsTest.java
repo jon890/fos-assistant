@@ -20,14 +20,15 @@ import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.approval.application.ConnectorApprovalResume;
-import com.bifos.assistant.connector.approval.application.dto.ReloggedResume;
 import com.bifos.assistant.connector.approval.application.dto.CheckoutLoginStopped;
+import com.bifos.assistant.connector.approval.application.dto.ReloggedResume;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
@@ -65,7 +66,7 @@ class CheckoutReloginsTest {
     private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, notices,
         mock(HandoffLoginContinuation.class), mock(AppUserRepository.class),
         nonSubtask(), tasks, Clock.systemUTC());
-    private final CheckoutRelogins checkout = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, notices, resumes, tasks);
+    private final CheckoutRelogins checkout = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, notices, resumes, tasks, heldBrowser());
     private ConnectorAction action;
 
 
@@ -290,5 +291,13 @@ class CheckoutReloginsTest {
 
         verify(handoffs).announceCheckout(action, true);
         assertThat(relogins.running(ACTION)).isFalse();
+    }
+
+
+    /** 이 테스트는 다시 로그인 뒤 이어 가기의 결과만 본다. 브라우저 차례 줄을 거치지 않도록 사람이 쥔 것으로 둔다. */
+    private static ConnectorApprovalBrowser heldBrowser() {
+        ConnectorApprovalBrowser browser = mock(ConnectorApprovalBrowser.class);
+        when(browser.held(any())).thenReturn(true);
+        return browser;
     }
 }

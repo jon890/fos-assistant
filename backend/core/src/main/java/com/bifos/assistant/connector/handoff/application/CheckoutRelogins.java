@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -44,6 +45,7 @@ public class CheckoutRelogins {
     private final ConversationNotices notices;
     private final ConnectorApprovalResume resumes;
     private final BackgroundTasks tasks;
+    private final ConnectorApprovalBrowser approvalBrowser;
 
 
     /** 기다림 줄을 커밋한 뒤 뒤에서 다시 로그인한다. 카드가 먼저 읽어도 안내가 보이게 띄우기 전에 진행 중으로 둔다. */
@@ -111,7 +113,11 @@ public class CheckoutRelogins {
             if (result.done()) {
                 handed = true;
                 post(action, "저장한 로그인으로 " + LoginSites.name(result.site()) + "에 다시 로그인했어요.");
-                if (resumes.resumeRelogged(action.userId(), key) == ReloggedResume.KEPT) {
+                // 이어 가기는 브라우저 차례 줄에 선다. 줄에 섰으면 차례가 올 때 이어 가고 카드는 다시 로그인 안내를 그대로 보인다
+                // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
+                ReloggedResume resumed = approvalBrowser.held(action.userId()) ? resumes.resumeRelogged(action.userId(), key)
+                    : approvalBrowser.inTurn(action.userId(), key, () -> resumes.resumeRelogged(action.userId(), key)).orElse(ReloggedResume.STARTED);
+                if (resumed == ReloggedResume.KEPT) {
                     // 사람이 브라우저를 쓰고 있거나 플러그인 상태를 읽지 못해 이어 가지 않았다. 카드로 사람이 "다 했어요" 를 눌러 이어 가게 한다.
                     // 위 조회와 이어 가기 사이에 일정이 기다림을 끝냈으면 끝낸 결과를 다시 전한다
                     Optional<ConnectorAction> kept = waiting(key);
