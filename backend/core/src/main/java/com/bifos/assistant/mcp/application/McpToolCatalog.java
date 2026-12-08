@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.followup.application.FollowUpService;
@@ -35,6 +36,7 @@ public class McpToolCatalog {
     private final McpConnectorAttachTool connectorAttach;
     private final McpServiceConnectTool serviceConnect;
     private final McpBrowserTurnWaitTool browserTurnWait;
+    private final McpBrowserLoginNeededTool browserLoginNeeded;
     private final McpTaskKnowledgeRead taskKnowledge;
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpUserProfileTools userProfileTools;
@@ -163,7 +165,7 @@ public class McpToolCatalog {
                         "required",
                         List.of("query")))),
             taskTools.definitions(), followUpTools.definitions(), workTree.definitions(),
-            List.of(memoryForget.definition(), userProfileTools.readDefinition(), userProfileTools.updateDefinition(), connectorAttach.definition(), serviceConnect.definition(), browserTurnWait.definition()), McpBrowserTabDefinitions.all(),
+            List.of(memoryForget.definition(), userProfileTools.readDefinition(), userProfileTools.updateDefinition(), connectorAttach.definition(), serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition()), McpBrowserTabDefinitions.all(),
             knowledgeTools.definitions(), List.of(taskKnowledge.definition()), taskKnowledgeWrites.definitions())
             .flatMap(List::stream)
             .map(McpToolCatalog::allowRuntimeContext).toList();
