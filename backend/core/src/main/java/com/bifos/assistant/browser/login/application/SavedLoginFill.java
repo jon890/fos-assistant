@@ -194,7 +194,8 @@ public class SavedLoginFill {
             List<String> fields = shown.map(JudgeSlot.Result::judgment).filter(found -> found.login() && found.captcha() == null
                 && (found.stage() == JudgeStage.CREDENTIALS || (first && found.stage() == JudgeStage.WRONG))).map(SavedLoginFill::fields).orElse(List.of());
             boolean fillable = !fields.isEmpty() && (fields.contains("username") || usernameFilled) && !(passwordFilled && fields.contains("password"));
-            if (!fillable) {
+            // 비서의 다시 로그인이면 넣기마다 사람이 가져갔는지 다시 본다. 가져갔으면 사람 차지가 된 브라우저에 더 넣지 않는다
+            if (!fillable || entry.taken.getAsBoolean()) {
                 break;
             }
             openLog(entry.userId, site, executionId, workLog);

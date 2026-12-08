@@ -176,6 +176,8 @@ public class BrowserRelogin {
         base.judgeOrigin = origin;
         base.originExecutionId = origin;
         base.child = inRun;
+        // 방식 안의 단계 사이(아이디를 넣고 다음 화면을 보는 동안)에 사람이 가져가면 다음 입력과 제출을 멈춘다
+        base.taken = () -> owners.taken(userId);
         base.progress = driver.progress(userId, form.host(), Optional.empty(), 0, Set.of());
         LoginMethod known = siteRow == null ? null : siteRow.method();
         if (known != null && known.kind() == LoginMethod.Kind.PROVIDER && known.providerSite() == null) {
@@ -271,6 +273,7 @@ public class BrowserRelogin {
         entry.judgeOrigin = base.judgeOrigin;
         entry.originExecutionId = base.originExecutionId;
         entry.child = base.child;
+        entry.taken = base.taken;
         entry.progress = base.progress;
         entry.remembered = base.remembered;
         entry.shown = base.shown;
