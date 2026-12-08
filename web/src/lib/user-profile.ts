@@ -1,4 +1,5 @@
 import type { components } from "@/lib/contracts/generated/control-plane";
+import { SERVICE_TIME_ZONE } from "../../packages/shared/src/lib/service-time.ts";
 
 /**
  * 사용자 프로필 화면의 계약 타입과 호출 도우미다(docs/features/memory/user-profile/design.md 의 「화면 API」, 「화면(PR3)」).
@@ -140,10 +141,10 @@ export async function profileErrorOf(
   return profileErrorText(payload, limits);
 }
 
-/** 시간대 고르기의 기본 목록이다. 브라우저가 아는 모든 IANA 이름을 쓰고, 모르면 흔한 몇 개만 둔다. */
+/** 시간대 고르기의 기본 목록이다. 브라우저가 아는 모든 IANA 이름을 쓰고, 모르면 서비스 시간대와 흔한 몇 개만 둔다. */
 export function timezoneOptions(): string[] {
   const fallback = [
-    "Asia/Seoul",
+    SERVICE_TIME_ZONE,
     "Asia/Tokyo",
     "America/New_York",
     "America/Los_Angeles",
