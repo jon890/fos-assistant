@@ -83,8 +83,6 @@ public class McpMemoryRemember {
                     Map.of("type", "integer"),
                     "collection",
                     Map.of("type", "string"),
-                    "archivable",
-                    Map.of("type", "boolean"),
                     "replaces",
                     Map.of(
                         "type",
@@ -107,12 +105,11 @@ public class McpMemoryRemember {
      * 메서드 끝의 {@code switch} 가 갖는다.
      *
      * <p>주인은 origin 실행의 사용자다. 출처와 상관없이 저장하고, 실행 기록으로 정한 출처 표시를 남긴다. 옛 인자 {@code sensitive}, {@code evidence},
-     * {@code propose_only} 는 부르는 쪽이 받고 버린다.
+     * {@code propose_only}, {@code archivable} 은 부르는 쪽이 받고 버린다.
      *
      * @param summary 매 실행의 요약 구역에 들 한 줄 요약. 주지 않았으면 null 이고, 빈 글이면 요약이 없다
      * @param memoryId 고칠 기존 항목 번호. 없으면 null
      * @param collection 둘 collection. 없으면 null
-     * @param archivable 모델이 자동 보관을 허락했는가. 새 항목에만 적고 기존 항목을 고칠 때는 쓰지 않는다
      * @param replaces 새 항목이 대신할 옛 항목 번호. 합치기가 아니면 빈 목록이다(docs/features/memory/memory/spec.md 의 REQ6)
      */
     public Map<String, Object> remember(
@@ -122,7 +119,6 @@ public class McpMemoryRemember {
         String summary,
         Long memoryId,
         String collection,
-        boolean archivable,
         List<Long> replaces) {
         AgentExecution origin = caller.originExecution();
         MemoryAccess access = caller.memoryAccess(memories::accessOf);
@@ -173,7 +169,6 @@ public class McpMemoryRemember {
                 origin.id(),
                 origin.conversationId(),
                 source.externalRead(),
-                archivable,
                 replaces,
                 source.marks()),
             judge.organizeScopeOf(caller));

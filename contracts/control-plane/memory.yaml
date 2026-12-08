@@ -524,55 +524,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/memory-documents/{id}/restore
-  /api/v1/memory/maintenance-candidates:
-    get:
-      tags:
-      - memory
-      operationId: candidates
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/MaintenanceCandidateView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: GET /api/v1/memory/maintenance-candidates
-  /api/v1/memory/maintenance-candidates/{id}/review:
-    put:
-      tags:
-      - memory
-      operationId: review
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/MaintenanceReviewRequest'
-        required: true
-      responses:
-        '204':
-          description: No Content
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: PUT /api/v1/memory/maintenance-candidates/{id}/review
   /api/v1/task-knowledge:
     get:
       operationId: listTaskKnowledge
@@ -779,16 +730,6 @@ components:
         changedAt: { type: string, format: date-time }
         changedBy: { type: string, nullable: true, description: 공용 파일에서는 원문을 교체한 관리자이며 개인 요령에서는 null }
         deployed: { type: boolean, description: 공용 파일 이력에만 온다. 배포가 원문을 바꾼 줄이면 참이고 changedBy 는 null 이다 }
-    MaintenanceReviewRequest:
-      type: object
-      properties:
-        review:
-          type: string
-          enum:
-          - CORRECT
-          - INCORRECT
-      required:
-      - review
     UpdateDocumentRequest:
       type: object
       properties:
@@ -935,7 +876,6 @@ components:
       - omittedFromContext
       - sourceAgentName
       - sourceAgentDeleted
-      - archivable
       - unreadable
       - documentProposal
       - proposedDocumentTargetId
@@ -986,8 +926,6 @@ components:
           type: string
           nullable: true
         sourceAgentDeleted:
-          type: boolean
-        archivable:
           type: boolean
         unreadable:
           type: boolean
@@ -1160,42 +1098,9 @@ components:
           minLength: 1
         alwaysInject:
           type: boolean
-        archivable:
-          type: boolean
       required:
       - alwaysInject
       - content
-    MaintenanceCandidateView:
-      type: object
-      required:
-      - id
-      - memoryId
-      - scope
-      - title
-      - action
-      - summary
-      - archivable
-      - proposedAt
-      properties:
-        id:
-          type: integer
-          format: int64
-        memoryId:
-          type: integer
-          format: int64
-        scope:
-          $ref: '#/components/schemas/MemoryScope'
-        title:
-          type: string
-        action:
-          type: string
-        summary:
-          type: string
-        archivable:
-          type: boolean
-        proposedAt:
-          type: string
-          format: date-time
     CollectionView:
       type: object
       required:

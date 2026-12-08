@@ -1,7 +1,6 @@
 package com.bifos.assistant.memory;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -14,19 +13,17 @@ import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import com.bifos.assistant.feedback.infra.FeedbackEventRepository;
 import com.bifos.assistant.mcp.McpCallSigner;
-import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceJob;
-import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceService;
+import com.bifos.assistant.memory.application.MemoryArchiving;
 import com.bifos.assistant.memory.application.MemoryService;
-import com.bifos.assistant.memory.maintenance.application.dto.MaintenanceCandidate;
-import com.bifos.assistant.memory.maintenance.application.dto.MaintenanceReview;
 import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.entity.MemoryRevision;
+import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
+import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceJob;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
@@ -47,8 +44,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 기억 정비 루프의 제안 모드를 확인한다(ADR-20261015 / memory-maintenance). 후보와 근거만 사건으로 남고 기억과 연결은 바뀌지 않는다.
- * 계약은 {@code docs/features/memory/memory/flow.md} 의 「정비 루프」 가 갖는다.
+ * 기억 정비 작업의 바로 보관을 확인한다(ADR-20261015 / memory-maintenance 의 2026-12-04 개정). 규칙에 걸린 개인 맥락 주제 문서는 보관되고
+ * {@code MAINTENANCE_APPLIED} 사건이 남는다. 계약은 {@code docs/features/memory/memory/flow.md} 의 「정비 루프」 가 갖는다.
  */
 @BackendIntegrationTest
 class MemoryMaintenanceTest {
@@ -57,7 +54,10 @@ class MemoryMaintenanceTest {
     MemoryMaintenanceJob job;
 
     @Autowired
-    MemoryMaintenanceService maintenance;
+    MemoryArchiving archiving;
+
+    @Autowired
+    MemoryRevisionRepository revisions;
 
     @Autowired
     MemoryService memoryService;
@@ -118,34 +118,40 @@ class MemoryMaintenanceTest {
 
 
     @Test
-    @DisplayName("오래 실리지 않고 부정 단추가 눌린 항목은 ARCHIVE 후보가 되고, 자동 보관을 허락하지 않은 항목도 근거에 그 값을 남기며 기억은 바뀌지 않는다")
-    void proposesArchiveCandidateWithoutChangingMemory() {
+    @DisplayName("오래 실리지 않고 부정 단추가 눌린 개인 기억은 바로 보관되고, 보관 전 버전과 근거를 담은 MAINTENANCE_APPLIED 사건이 남는다")
+    void archivesStaleMemoryAndRecordsEvent() {
         Memory stale = oldMemory(dad, "정비 테스트 오래된 상태", "이번 달 출장 중이다", 100);
         marked(dad, stale, FeedbackEventType.MARKED_WRONG);
-        Memory before = memories.findById(stale.id()).orElseThrow();
-        long supersededBefore = supersededCount();
 
-        job.run(now);
+        job.runFor(now, owners());
 
-        List<FeedbackEvent> proposed = proposedOf(dad, stale);
-        assertThat(proposed).hasSize(1);
-        FeedbackEvent event = proposed.get(0);
+        Memory after = memories.findById(stale.id()).orElseThrow();
+        assertThat(after.retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+        assertThat(after).extracting(Memory::title, Memory::content).containsExactly(stale.title(), stale.content());
+        assertThat(revisions.findByIdMemoryIdOrderByIdRevisionAsc(stale.id()))
+            .extracting(MemoryRevision::reason)
+            .as("보관 전 값을 남긴 버전에 규칙의 까닭이 적힌다")
+            .contains("maintenance:archive");
+        List<FeedbackEvent> applied = appliedOf(dad, stale);
+        assertThat(applied).hasSize(1);
+        FeedbackEvent event = applied.get(0);
         assertThat(event.reasonCode()).isEqualTo("ARCHIVE");
         assertThat(event.actor()).isEqualTo(FeedbackActor.SYSTEM);
         assertThat(event.subjectVersion()).isEqualTo("1");
-        assertThat(event.detail().mode()).isEqualTo("PROPOSE");
-        assertThat(event.detail().ruleVersion()).isEqualTo(1);
+        assertThat(event.detail().mode()).isEqualTo("APPLY");
+        assertThat(event.detail().ruleVersion()).isEqualTo(2);
         assertThat(event.detail().evidence())
-            .containsEntry("archivable", false)
             .containsEntry("idleDays", 90)
-            .containsEntry("unwantedMarks", 1);
-        assertUnchanged(before);
-        assertThat(supersededCount()).isEqualTo(supersededBefore);
+            .containsEntry("unwantedMarks", 1)
+            .doesNotContainKey("archivable");
+        assertThat(events.findByUserIdAndEventTypeOrderByOccurredAtAscIdAsc(dad.id(), FeedbackEventType.MAINTENANCE_PROPOSED))
+            .as("후보 사건은 더 만들지 않는다")
+            .isEmpty();
     }
 
 
     @Test
-    @DisplayName("최근에 만들었거나 기간 안에 실렸거나 부정 단추가 없는 항목은 ARCHIVE 후보가 아니다")
+    @DisplayName("최근에 만들었거나 기간 안에 실렸거나 부정 단추가 없는 기억은 보관하지 않는다")
     void skipsMemoriesThatDoNotMeetTheRule() {
         Memory fresh = oldMemory(dad, "정비 테스트 최근", "최근 항목", 10);
         marked(dad, fresh, FeedbackEventType.MARKED_IRRELEVANT);
@@ -157,11 +163,12 @@ class MemoryMaintenanceTest {
         contextSources.save(ExecutionContextSource.of(run.id(), 0, "MEMORY_INDEX", "memory:" + loaded.id(), "TITLE", "FRESH"));
         Memory quiet = oldMemory(dad, "정비 테스트 단추 없음", "단추가 없는 항목", 100);
 
-        job.run(now);
+        job.runFor(now, owners());
 
-        assertThat(proposedOf(dad, fresh)).isEmpty();
-        assertThat(proposedOf(dad, loaded)).isEmpty();
-        assertThat(proposedOf(dad, quiet)).isEmpty();
+        for (Memory memory : List.of(fresh, loaded, quiet)) {
+            assertThat(memories.findById(memory.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+            assertThat(appliedOf(dad, memory)).isEmpty();
+        }
         jdbc.update("DELETE FROM execution_context_source WHERE execution_id = ?", run.id());
         jdbc.update("DELETE FROM agent_execution WHERE id = ?", run.id());
         jdbc.update("DELETE FROM conversation WHERE id = ?", conversation.id());
@@ -169,121 +176,68 @@ class MemoryMaintenanceTest {
 
 
     @Test
-    @DisplayName("같은 제목과 본문의 항목이 둘이면 오래된 쪽을 남기고 새 쪽만 DEDUP 후보가 된다")
-    void proposesDedupForNewerDuplicate() {
+    @DisplayName("같은 제목과 본문의 기억이 둘이면 오래된 쪽을 남기고 새 쪽만 DEDUP 으로 보관한다")
+    void archivesNewerDuplicate() {
         Memory older = oldMemory(dad, "정비 테스트 중복", "딸은 땅콩을 먹지 않는다", 5);
         Memory newer = oldMemory(dad, "정비 테스트 중복", "딸은 땅콩을 먹지 않는다", 2);
         Memory other = oldMemory(dad, "정비 테스트 중복", "다른 글", 1);
 
-        job.run(now);
+        job.runFor(now, owners());
 
-        assertThat(proposedOf(dad, older)).isEmpty();
-        assertThat(proposedOf(dad, other)).isEmpty();
-        List<FeedbackEvent> proposed = proposedOf(dad, newer);
-        assertThat(proposed).hasSize(1);
-        assertThat(proposed.get(0).reasonCode()).isEqualTo("DEDUP");
-        assertThat(proposed.get(0).detail().evidence()).containsEntry("keepMemoryId", older.id().intValue());
+        assertThat(memories.findById(older.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+        assertThat(memories.findById(other.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+        assertThat(memories.findById(newer.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+        List<FeedbackEvent> applied = appliedOf(dad, newer);
+        assertThat(applied).hasSize(1);
+        assertThat(applied.get(0).reasonCode()).isEqualTo("DEDUP");
+        assertThat(applied.get(0).detail().evidence()).containsEntry("keepMemoryId", older.id().intValue());
     }
 
 
     @Test
-    @DisplayName("같은 항목과 동작의 후보가 있으면 두 번째 실행은 새 줄을 만들지 않는다")
-    void secondRunDoesNotCreateDuplicateCandidates() {
-        Memory stale = oldMemory(dad, "정비 테스트 반복", "오래된 상태", 100);
-        marked(dad, stale, FeedbackEventType.MARKED_WRONG);
-
-        job.run(now);
-        job.run(now.plusSeconds(60));
-
-        assertThat(proposedOf(dad, stale)).hasSize(1);
-    }
-
-
-    @Test
-    @DisplayName("후보는 항목을 고칠 수 있는 사람만 읽고 확인하며, 남의 후보와 없는 후보는 같은 404 이고, 확인해도 기억은 바뀌지 않는다")
-    void onlyEditorReadsAndReviewsCandidates() {
-        Memory stale = oldMemory(dad, "정비 테스트 확인", "오래된 상태", 100);
-        marked(dad, stale, FeedbackEventType.MARKED_WRONG);
-        job.run(now);
-        Memory before = memories.findById(stale.id()).orElseThrow();
-
-        List<MaintenanceCandidate> mine = maintenance.candidatesFor(dad);
-        assertThat(mine).extracting(MaintenanceCandidate::memoryId).containsExactly(stale.id());
-        assertThat(mine.get(0).title()).isEqualTo("정비 테스트 확인");
-        assertThat(mine.get(0).archivable()).isFalse();
-        assertThat(maintenance.candidatesFor(kid)).isEmpty();
-        assertThat(maintenance.candidatesFor(mom))
-            .as("같은 그룹의 관리자도 남의 개인 기억 후보와 그 제목을 보지 않는다")
-            .extracting(MaintenanceCandidate::title)
-            .doesNotContain("정비 테스트 확인");
-        Long candidateId = mine.get(0).id();
-
-        assertNotFound(() -> maintenance.review(kid, candidateId, MaintenanceReview.CORRECT));
-        assertNotFound(() -> maintenance.review(dad, candidateId + 1_000_000L, MaintenanceReview.CORRECT));
-        assertNotFound(() -> maintenance.review(mom, candidateId, MaintenanceReview.CORRECT));
-
-        maintenance.review(dad, candidateId, MaintenanceReview.CORRECT);
-
-        assertThat(maintenance.candidatesFor(dad)).isEmpty();
-        List<FeedbackEvent> reviews = events.findByUserIdAndEventTypeOrderByOccurredAtAscIdAsc(
-            dad.id(), FeedbackEventType.MAINTENANCE_CONFIRMED);
-        assertThat(reviews).hasSize(1);
-        assertThat(reviews.get(0).actor()).isEqualTo(FeedbackActor.USER);
-        assertThat(reviews.get(0).reasonCode()).isEqualTo("ARCHIVE");
-        assertThat(reviews.get(0).detail().candidateId()).isEqualTo(candidateId);
-        assertUnchanged(before);
-        job.run(now.plusSeconds(60));
-        assertThat(maintenance.candidatesFor(dad)).as("확인한 후보는 같은 판으로 다시 열리지 않는다").isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("「아님」 도 확인 결과로 남고 후보가 닫힌다")
-    void deniedReviewClosesCandidate() {
-        Memory stale = oldMemory(dad, "정비 테스트 아님", "오래된 상태", 100);
-        marked(dad, stale, FeedbackEventType.MARKED_IRRELEVANT);
-        job.run(now);
-        Long candidateId = maintenance.candidatesFor(dad).get(0).id();
-
-        maintenance.review(dad, candidateId, MaintenanceReview.INCORRECT);
-
-        assertThat(maintenance.candidatesFor(dad)).isEmpty();
-        assertThat(events.findByUserIdAndEventTypeOrderByOccurredAtAscIdAsc(dad.id(), FeedbackEventType.MAINTENANCE_DENIED))
-            .hasSize(1);
-    }
-
-
-    @Test
-    @DisplayName("그룹 항목의 후보는 그룹 관리자마다 하나씩 남고 한 사람이 확인하면 다른 관리자의 후보도 닫힌다")
-    void groupCandidateIsSharedByAdmins() {
-        Memory group = memoryService.create(
+    @DisplayName("그룹 기억은 같은 규칙에 걸려도 보관하지 않고 관리자에게 사건도 남기지 않는다")
+    void skipsGroupMemory() {
+        Memory shared = memoryService.create(
             dad, MemoryScope.GROUP, "정비 테스트 그룹", "오래된 그룹 상태", "core", MemoryRetrieval.SEARCH);
-        jdbc.update("UPDATE memory SET created_at = ? WHERE id = ?", Timestamp.from(now.minus(Duration.ofDays(100))), group.id());
-        marked(dad, group, FeedbackEventType.MARKED_WRONG);
+        jdbc.update("UPDATE memory SET created_at = ? WHERE id = ?", Timestamp.from(now.minus(Duration.ofDays(100))), shared.id());
+        marked(dad, shared, FeedbackEventType.MARKED_WRONG);
 
-        job.run(now);
+        job.runFor(now, owners());
 
-        assertThat(proposedOf(dad, group)).hasSize(1);
-        assertThat(proposedOf(mom, group)).hasSize(1);
-        assertThat(maintenance.candidatesFor(kid)).as("MEMBER 는 그룹 항목을 고칠 수 없다").isEmpty();
-        maintenance.review(mom, maintenance.candidatesFor(mom).get(0).id(), MaintenanceReview.CORRECT);
-        assertThat(maintenance.candidatesFor(dad)).isEmpty();
-        assertThat(maintenance.candidatesFor(mom)).isEmpty();
+        assertThat(memories.findById(shared.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+        assertThat(appliedOf(dad, shared)).isEmpty();
+        assertThat(appliedOf(mom, shared)).isEmpty();
     }
 
 
     @Test
-    @DisplayName("열린 채로 항목을 고쳐 revision 이 올라도 같은 항목과 동작의 후보를 한 줄 더 만들지 않는다")
-    void editedMemoryDoesNotGetSecondOpenCandidate() {
-        Memory stale = oldMemory(dad, "정비 테스트 고침", "오래된 상태", 100);
+    @DisplayName("한 번 보관한 문서를 사람이 되살린 그대로 두면 다음 날 같은 규칙이 다시 보관하지 않는다")
+    void restoredMemoryIsNotArchivedAgain() {
+        Memory stale = oldMemory(dad, "정비 테스트 되살림", "오래된 상태", 100);
         marked(dad, stale, FeedbackEventType.MARKED_WRONG);
-        job.run(now);
+        job.runFor(now, owners());
+        archiving.restore(dad, stale.id());
 
-        memoryService.update(dad, stale.id(), "고친 글", false, true);
-        job.run(now.plusSeconds(60));
+        job.runFor(now.plus(Duration.ofDays(1)), owners());
 
-        assertThat(proposedOf(dad, stale)).hasSize(1);
-        assertThat(maintenance.candidatesFor(dad)).hasSize(1);
+        assertThat(memories.findById(stale.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+        assertThat(appliedOf(dad, stale)).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("되살린 뒤 본문을 고친 문서는 다음 날 같은 규칙이 다시 보관한다")
+    void restoredThenEditedMemoryIsArchivedAgain() {
+        Memory stale = oldMemory(dad, "정비 테스트 되살린 뒤 고침", "오래된 상태", 100);
+        marked(dad, stale, FeedbackEventType.MARKED_WRONG);
+        job.runFor(now, owners());
+        archiving.restore(dad, stale.id());
+        memoryService.update(dad, stale.id(), "새 마감은 다음 달 20일이다", false);
+
+        job.runFor(now.plus(Duration.ofDays(1)), owners());
+
+        assertThat(memories.findById(stale.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+        assertThat(appliedOf(dad, stale)).hasSize(2);
     }
 
 
@@ -292,8 +246,7 @@ class MemoryMaintenanceTest {
     void forgettingConversationKeepsMaintenanceEvents() {
         Memory stale = oldMemory(dad, "정비 테스트 대화 삭제", "오래된 상태", 100);
         marked(dad, stale, FeedbackEventType.MARKED_WRONG);
-        job.run(now);
-        maintenance.review(dad, maintenance.candidatesFor(dad).get(0).id(), MaintenanceReview.INCORRECT);
+        job.runFor(now, owners());
         Conversation conversation = conversations.save(Conversation.startedBy(dad.id(), "정비 테스트 제안 대화", null, Instant.now()));
         recorder.record(FeedbackEntry.of(
             dad.id(), FeedbackSubjectType.MEMORY, stale.id(), FeedbackEventType.ACCEPTED, FeedbackActor.USER, now)
@@ -304,23 +257,9 @@ class MemoryMaintenanceTest {
         assertThat(events.findByUserIdAndSubjectKeyInOrderByOccurredAtAscIdAsc(dad.id(), List.of("memory:" + stale.id())))
             .extracting(FeedbackEvent::eventType)
             .as("제안 사건은 지우고 정비 사건은 남긴다")
-            .contains(FeedbackEventType.MAINTENANCE_PROPOSED, FeedbackEventType.MAINTENANCE_DENIED)
+            .contains(FeedbackEventType.MAINTENANCE_APPLIED)
             .doesNotContain(FeedbackEventType.ACCEPTED);
-        job.run(now.plusSeconds(60));
-        assertThat(maintenance.candidatesFor(dad)).as("아님 으로 닫은 후보가 다시 열리지 않는다").isEmpty();
         jdbc.update("DELETE FROM conversation WHERE id = ?", conversation.id());
-    }
-
-
-    @Test
-    @DisplayName("화면의 수정은 자동 보관 허락을 켜고 끄며, 값을 보내지 않으면 지금 값을 그대로 둔다")
-    void updateTogglesArchivableOnlyWhenGiven() {
-        Memory memory = oldMemory(dad, "정비 테스트 허락", "기간이 있는 상태", 1);
-
-        assertThat(memoryService.update(dad, memory.id(), "고친 글", false, true).archivable()).isTrue();
-        assertThat(memoryService.update(dad, memory.id(), "또 고친 글", false, null).archivable()).isTrue();
-        assertThat(memoryService.update(dad, memory.id(), "마지막 글", false, false).archivable()).isFalse();
-        assertThat(memories.findById(memory.id()).orElseThrow().archivable()).isFalse();
     }
 
 
@@ -343,29 +282,14 @@ class MemoryMaintenanceTest {
     }
 
 
-    private List<FeedbackEvent> proposedOf(CurrentUser user, Memory memory) {
-        return events.findByUserIdAndEventTypeOrderByOccurredAtAscIdAsc(user.id(), FeedbackEventType.MAINTENANCE_PROPOSED).stream()
+    private List<Long> owners() {
+        return List.of(dad.id(), mom.id(), kid.id());
+    }
+
+
+    private List<FeedbackEvent> appliedOf(CurrentUser user, Memory memory) {
+        return events.findByUserIdAndEventTypeOrderByOccurredAtAscIdAsc(user.id(), FeedbackEventType.MAINTENANCE_APPLIED).stream()
             .filter(event -> event.subjectKey().equals("memory:" + memory.id()))
             .toList();
-    }
-
-
-    private void assertUnchanged(Memory before) {
-        Memory after = memories.findById(before.id()).orElseThrow();
-        assertThat(after)
-            .extracting(Memory::title, Memory::content, Memory::revision, Memory::status, Memory::archivable, Memory::retrieval)
-            .containsExactly(before.title(), before.content(), before.revision(), before.status(), before.archivable(), before.retrieval());
-        assertThat(after.updatedAt()).isEqualTo(before.updatedAt());
-    }
-
-
-    private long supersededCount() {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM memory WHERE superseded_by_memory_id IS NOT NULL", Long.class);
-    }
-
-
-    private static void assertNotFound(Runnable call) {
-        assertThatThrownBy(call::run)
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MEMORY_NOT_FOUND));
     }
 }

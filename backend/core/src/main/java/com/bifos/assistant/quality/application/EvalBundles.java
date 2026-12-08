@@ -251,6 +251,9 @@ public class EvalBundles {
                 }
             }
             EvalExpect expect = question.expect();
+            if (!expect.instructionIncludes().isEmpty() && !expect.linkPrefixes().contains("/tasks/")) {
+                throw invalid(name, "question " + question.id() + " uses instructionIncludes without /tasks/ in linkPrefixes");
+            }
             List<List<String>> lists = List.of(expect.links(), expect.linkPrefixes(), expect.noLinkPrefixes(), expect.tools(),
                 expect.includes(), expect.absent(), expect.instructionIncludes(), expect.noTools(), expect.includesAll(), expect.toolsSucceeded(), expect.sectionsRead());
             if (expect.check() != null && (!bundle.pass().answerQuality() || !AnswerQualityJudge.CHECKS.contains(expect.check()))) {

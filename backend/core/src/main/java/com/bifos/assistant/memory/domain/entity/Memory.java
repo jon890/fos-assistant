@@ -172,11 +172,6 @@ public class Memory extends CreatedAtEntity {
     @Column(name = "superseded_by_memory_id", insertable = false, updatable = false)
     private Long supersededByMemoryId;
 
-    /** 정비 루프가 이 항목을 자동 보관해도 되는가(ADR-20261015 / memory-maintenance). 기본은 거짓이고 항목의 종류를 나누는 칸이 아니다. */
-    @Column(nullable = false)
-    @ColumnDefault("false")
-    private boolean archivable;
-
     /** 어디서 알았는지의 표시다. 실행에 넣지 않는다. 더하고 비우는 규칙은 부르는 쪽이 {@link MemoryProvenance} 로 정한다. */
     @Convert(converter = MemoryProvenanceConverter.class)
     @JdbcTypeCode(SqlTypes.JSON)
@@ -306,19 +301,6 @@ public class Memory extends CreatedAtEntity {
             throw new IllegalArgumentException("only a user memory has a summary");
         }
         return value;
-    }
-
-
-    /** 자동 보관 허락 표시를 정한다. {@code memory_remember} 가 새 항목을 만들 때 모델의 인자로 부른다. */
-    public void allowArchive(boolean value) {
-        archivable = value;
-    }
-
-
-    /** 사람이 화면에서 정한 자동 보관 허락 표시를 적는다. null 이면 지금 값을 그대로 둔다. */
-    public Memory withArchivable(Boolean value) {
-        archivable = value == null ? archivable : value;
-        return this;
     }
 
 

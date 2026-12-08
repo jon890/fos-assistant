@@ -9,6 +9,8 @@ import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
+import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -90,10 +92,21 @@ public final class MemoryQueries {
      * @param collections 받는 collection. null 이면 거르지 않는다
      */
     public static Specification<Memory> activePersonalTopics(Long userId, Set<String> collections) {
+        return activePersonalTopicsOf(List.of(userId), collections);
+    }
+
+
+    /**
+     * 그 사용자들의 쓰는 중인 개인 맥락 주제 문서다. 정비 작업이 규칙을 돌릴 문서를 고른다.
+     *
+     * @param userIds 주인. null 이면 모든 사용자다
+     * @param collections 받는 collection. null 이면 거르지 않는다
+     */
+    public static Specification<Memory> activePersonalTopicsOf(Collection<Long> userIds, Set<String> collections) {
         return (root, query, builder) -> builder.and(
             collections == null ? builder.conjunction() : root.get("collection").in(collections),
             builder.equal(root.get("scope"), MemoryScope.USER),
-            builder.equal(root.get("ownerUserId"), userId),
+            userIds == null ? builder.isNotNull(root.get("ownerUserId")) : root.get("ownerUserId").in(userIds),
             builder.equal(root.get("status"), MemoryStatus.ACCEPTED),
             builder.isNull(root.get("supersededByMemoryId")),
             builder.notEqual(root.get("retrieval"), MemoryRetrieval.ARCHIVE),
