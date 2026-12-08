@@ -1,0 +1,240 @@
+package com.bifos.assistant.connector.browserlock;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.browser.lock.application.BrowserHandovers;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.mcp.McpCallSigner;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.PendingQueueFixtures;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.nio.ByteBuffer;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * 「돌려주기」 가 멈춘 일을 이어 가는지 실제 DB 로 본다. 규칙은 {@code docs/features/browser/browser-lock/design.md} 의 「돌려주기와 이어 가기」 와 스펙
+ * REQ7, DECISION31, DECISION32 다. 서버가 넣은 글은 대기 줄에 있거나, 이미 다음 turn 이 열려 사람 메시지로 저장됐다.
+ */
+@BackendIntegrationTest
+class BrowserGiveBackFlowTest {
+
+    private static final String PROFILE = "give-back-test";
+    private static final String TITLE = "돌려주기 대화";
+    private static final String GIVEN_BACK = "「내 브라우저」를 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.";
+
+    @Autowired
+    BrowserHandovers handovers;
+
+    @Autowired
+    HandoffButtons buttons;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    ConversationRepository conversations;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    ChatMessageRepository messages;
+
+    @Autowired
+    PendingMessageStore pending;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    private AppUser owner;
+    private Agent agent;
+    private Conversation conversation;
+    private AgentExecution origin;
+    private Instant now;
+    private Long browserId;
+
+
+    @BeforeEach
+    void setUp() {
+        cleanup();
+        now = Instant.now();
+        owner = users.save(AppUser.of("give-back@example.com", "주인", 1L, UserRole.MEMBER));
+        agent = McpCallSigner.agentFor(agents, PROFILE);
+        // 사람이 이어 쓸 수 있는 기본 대화다. 서버가 넣은 글은 대기 메시지로 간다
+        conversation = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(2))));
+        origin = executions.save(AgentExecution.builder()
+            .userId(owner.id())
+            .conversationId(conversation.id())
+            .agentId(agent.id())
+            .profileName(PROFILE)
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .timing(now.minus(Duration.ofMinutes(20)), now.minus(Duration.ofMinutes(10)))
+            .build());
+        Timestamp started = Timestamp.from(now.minus(Duration.ofHours(1)));
+        jdbc.update("INSERT INTO user_browser (user_id, status, profile_key, last_active_at, started_at, created_at, updated_at, version)"
+            + " VALUES (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", owner.id(), "c".repeat(64), started, started, started, started);
+        browserId = jdbc.queryForObject("SELECT id FROM user_browser WHERE user_id = ?", Long.class, owner.id());
+    }
+
+
+    @Test
+    @DisplayName("가져가서 멈춘 대화의 답은 돌려주면 사람이 쓰는 중 카드가 닫히고 정해 둔 글이 그 대화의 다음 메시지로 한 번 가며 가져오기가 풀린다")
+    void givesBackConversationAnswer() {
+        takenAt(now.minus(Duration.ofMinutes(5)));
+        UUID card = card("HUMAN_BROWSER", now.minus(Duration.ofMinutes(4)));
+
+        handovers.giveBack(owner.id(), null);
+
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        assertThat(sent()).filteredOn(text -> text.contains(GIVEN_BACK)).hasSize(1);
+        assertThat(jdbc.queryForObject("SELECT human_held_at FROM user_browser WHERE id = ?", Timestamp.class, browserId)).isNull();
+    }
+
+
+    @Test
+    @DisplayName("멈춘 뒤 같은 대화에 사람이 새 글을 보냈으면 멈춘 답은 이어 가지 않고 넘어간 것으로 닫는다")
+    void movedOnAnswerIsNotContinued() {
+        takenAt(now.minus(Duration.ofMinutes(5)));
+        UUID card = card("HUMAN_BROWSER", now.minus(Duration.ofMinutes(4)));
+        messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "다른 걸 부탁할게요", now.minus(Duration.ofMinutes(2))));
+
+        handovers.giveBack(owner.id(), null);
+
+        assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
+        assertThat(sent()).noneMatch(text -> text.contains(GIVEN_BACK));
+    }
+
+
+    @Test
+    @DisplayName("이번 가져오기 전에 생긴 옛 사람이 쓰는 중 카드는 화면의 돌려주기가 건드리지 않고, 그 카드의 단추로 돌려주면 이어 간다")
+    void oldCardOnlyByItsButton() {
+        UUID old = card("HUMAN_BROWSER", now.minus(Duration.ofMinutes(30)));
+        takenAt(now.minus(Duration.ofMinutes(5)));
+
+        handovers.giveBack(owner.id(), null);
+        assertThat(outcomeOf(old)).isNull();
+
+        handovers.giveBack(owner.id(), old);
+        assertThat(outcomeOf(old)).isEqualTo("DONE");
+        assertThat(sent()).filteredOn(text -> text.contains(GIVEN_BACK)).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("사람이 쓰는 중 카드의 「다 했어요」 는 그 카드로 하는 돌려주기라 RESUMED 이고 서버가 글을 한 번 넣는다")
+    void cardDoneIsGiveBack() {
+        takenAt(now.minus(Duration.ofMinutes(5)));
+        UUID card = card("HUMAN_BROWSER", now.minus(Duration.ofMinutes(4)));
+
+        HandoffCloseResult result = buttons.close(user(), conversation.id(), card, HandoffCloseOutcome.DONE);
+
+        assertThat(result).isEqualTo(HandoffCloseResult.RESUMED);
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        assertThat(sent()).filteredOn(text -> text.contains(GIVEN_BACK)).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("결제 카드가 열린 동안 누른 돌려주기는 결제했어요와 같은 길로 닫고 주문을 확인해 달라는 글을 넣는다")
+    void paymentCardClosesAsPaid() {
+        UUID card = card("PAYMENT", now.minus(Duration.ofMinutes(4)));
+
+        handovers.giveBack(owner.id(), null);
+
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        assertThat(sent()).filteredOn(text -> text.contains("결제를 마쳤어요")).hasSize(1);
+    }
+
+
+    @AfterEach
+    void cleanup() {
+        jdbc.update("DELETE FROM connector_action WHERE tool_name = 'browser_taken'");
+        jdbc.update("DELETE FROM user_browser WHERE user_id IN (SELECT id FROM app_user WHERE email = 'give-back@example.com')");
+        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
+        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
+        jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);
+        jdbc.update("DELETE FROM app_user WHERE email = 'give-back@example.com'");
+    }
+
+
+    /** 서버가 이 대화에 넣은 글이다. 대기 줄의 글이 다음 turn 으로 나가 사람 메시지로 저장되기를 잠시 기다린 뒤, 남은 대기 글과 사람 메시지를 모은다. */
+    private List<String> sent() {
+        Instant until = Instant.now().plusSeconds(5);
+        while (!PendingQueueFixtures.rows(pending, conversation.id()).isEmpty() && Instant.now().isBefore(until)) {
+            Thread.onSpinWait();
+        }
+        List<String> texts = new ArrayList<>();
+        PendingQueueFixtures.rows(pending, conversation.id()).forEach(row -> texts.add(row.content()));
+        messages.findByConversationIdOrderByIdAsc(conversation.id()).stream()
+            .filter(message -> message.role() == MessageRole.USER)
+            .map(ChatMessage::content)
+            .forEach(texts::add);
+        return texts.stream().flatMap(text -> Stream.ofNullable(text)).toList();
+    }
+
+
+    private void takenAt(Instant at) {
+        jdbc.update("UPDATE user_browser SET human_held_at = ? WHERE id = ?", Timestamp.from(at), browserId);
+    }
+
+
+    private UUID card(String need, Instant at) {
+        UUID publicId = UUID.randomUUID();
+        jdbc.update(
+            "INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision,"
+                + " passed, status, origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, handoff_need, handoff_at)"
+                + " VALUES (?, ?, ?, 'fos-assistant', 'browser_taken', 'fos_browser_taken', 'READ', 'ALLOWED', TRUE, 'SUCCEEDED', ?, ?, ?,"
+                + " ?, ?, ?, ?)",
+            bytes(publicId), owner.id(), agent.id(), origin.id(), conversation.id(), UUID.randomUUID().toString(), "0".repeat(64),
+            Timestamp.from(at), need, Timestamp.from(at));
+        return publicId;
+    }
+
+
+    private String outcomeOf(UUID card) {
+        return jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE public_id = ?", String.class, bytes(card));
+    }
+
+
+    private CurrentUser user() {
+        return new CurrentUser(owner.id(), owner.email(), "주인", 1L, UserRole.MEMBER);
+    }
+
+
+    private static byte[] bytes(UUID id) {
+        return ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
+    }
+}

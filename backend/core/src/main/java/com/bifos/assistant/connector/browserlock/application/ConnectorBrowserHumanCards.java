@@ -56,6 +56,13 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
     }
 
 
+    /** 그 열린 카드 하나가 사람 차지를 만드는가. 대화가 있고 이번 켜기({@code since}) 뒤에 생겼으며 위 규칙을 지키는 카드다. 차례 줄의 열쇠 상태가 쓴다. */
+    public boolean charges(ConnectorAction card, Instant since, Instant humanActiveAt) {
+        return card.conversationId() != null && card.handoff().closedAt() == null && card.handoff().at() != null
+            && !card.handoff().at().isBefore(since) && holds(card, clock.instant().minus(LOGIN_HOLD), humanActiveAt);
+    }
+
+
     /** 넘기기 줄이 바뀌었다. 그 사용자의 주인을 다시 읽게 한다. 실패해도 탭 확인과 훑기가 다시 읽는다. */
     @EventListener
     public void onActionChanged(ConnectorActionChanged event) {

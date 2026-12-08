@@ -223,4 +223,26 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
             order by a.handoff.at desc
             """)
     List<ConnectorAction> findOpenHandoffsSince(@Param("userId") Long userId, @Param("since") Instant since);
+
+
+    /** 그 하위 작업의 실행이 띄운 열린 넘기기다. 브라우저 차례 줄이 멈춘 하위 작업의 자리를 정한다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.handoff.need is not null and a.handoff.closedAt is null
+              and exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId)
+            """)
+    List<ConnectorAction> findOpenOfSubtask(@Param("subtaskId") Long subtaskId);
+
+
+    /** 그 루트 실행 트리의 하위 작업이 아닌 실행이 띄운 열린 넘기기다. 브라우저 차례 줄이 닫힌 turn 의 자리를 정한다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.handoff.need is not null and a.handoff.closedAt is null
+              and exists (
+                select e.id from AgentExecution e
+                where e.id = a.originExecutionId and e.userId = a.userId and e.subtaskId is null
+                  and (e.id = :rootId or e.rootExecutionId = :rootId)
+              )
+            """)
+    List<ConnectorAction> findOpenInTree(@Param("rootId") Long rootId);
 }

@@ -353,14 +353,6 @@ export function handoffKey(handoff: Handoff): string {
   return `${handoff.handoffId}@${handoff.createdAt}`;
 }
 
-/**
- * 「돌려주기」 가 글을 보낼지다. 결제 밖의 열린 넘기기가 하나라도 있을 때만 보낸다. 결제는 「결제했어요」 와 「사지 않을래요」 가운데
- * 사람이 고르는 일이라 이어 가라는 글이 맞지 않다(설계의 「PR3 사람 잠금」).
- */
-export function giveBackSends(handoffs: readonly Handoff[]): boolean {
-  return handoffs.some((handoff) => !paymentHandoff(handoff.need));
-}
-
 /** 결제 넘기기와 결제 뒤 인증 넘기기다. 사람이 두 단추 가운데 고르고, 이어 가라는 글이 맞지 않다. */
 export function paymentHandoff(need: HandoffNeed): boolean {
   return need === "PAYMENT" || need === "PAYMENT_AUTH";

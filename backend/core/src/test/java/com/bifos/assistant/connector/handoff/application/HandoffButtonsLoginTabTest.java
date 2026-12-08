@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
+import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -52,7 +53,8 @@ class HandoffButtonsLoginTabTest {
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, mock(ConnectorConnectionRepository.class), tabs,
         conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class), siteNames, mock(HandoffStopReplies.class),
-        mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), messages);
+        mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), messages, mock(HandoffLoginTurns.class),
+        mock(BrowserHandovers.class));
 
 
     /** 비서 turn 의 에이전트 브라우저 로그인 카드다. 남긴 탭은 이미 닫혔다. */

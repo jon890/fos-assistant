@@ -1,14 +1,15 @@
 package com.bifos.assistant.browser.lock.application;
 
-import com.bifos.assistant.browser.application.BrowserLoginHold;
-import com.bifos.assistant.browser.lock.application.BrowserTurnLine.BrowserTurnHolder;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
+import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
+import com.bifos.assistant.browser.lock.application.BrowserTurnLine.BrowserTurnHolder;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
+import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.shared.config.LiveProperties;
-import jakarta.annotation.PostConstruct;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -23,25 +24,27 @@ import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 사용자마다 브라우저를 한 건씩 쓰게 하는 차례 줄이다(docs/features/agent/multi-task-card/design.md 의 「브라우저 차례(PR3)」, 스펙 DECISION8,
- * DECISION22, DECISION28, DECISION36). 사용자마다 브라우저가 하나라 모든 실행이 같은 줄에 선다.
+ * 사용자마다 브라우저를 한 건씩 쓰게 하는 차례 줄이다(docs/features/browser/browser-lock/design.md 의 「차례 줄의 바뀜」, ADR-20261208 /
+ * browser-owner). 사용자마다 브라우저가 하나라 모든 실행이 같은 줄에 선다.
  *
- * <p>차례를 쥔 쪽 하나와 기다리는 줄 하나를 JVM 메모리에 둔다. 쥔 쪽과 기다리는 쪽은 뜻을 모르는 열쇠 글이다. 놓으면 줄의 맨 앞에 차례를 넘기고
+ * <p>차례를 쥔 쪽 하나, 맡아 둔 자리, 기다리는 줄을 JVM 메모리에 둔다. 열쇠는 뜻을 모르는 글이다. 놓으면 맡아 둔 자리, 기다리는 줄 순서로 차례를 넘기고
  * {@link BrowserTurnGranted} 를 낸다. 열쇠의 일이 끝났는지는 {@link BrowserTurnHolders} 에 묻는다. 서버가 다시 뜨면 줄이 사라지고, 하위 작업 쪽은
  * {@code orchestration} 이 브라우저 대기 줄로 다시 세운다.
  *
- * <p>로그인을 기다리는 쪽은 {@link BrowserTurnProperties#loginHold()} 동안 차례를 쥔다. 로그인 잠금({@link BrowserLoginHold})이 남은 동안은 받은 쪽도 기다린다.
+ * <p>사람 차지 동안은 차례를 주지 않는다. 쥔 쪽은 맡아 둔 자리로 옮기고(가져오기면 {@code TAKEN}, 넘기기 카드면 {@code HANDED}), 청한 다른 일은
+ * {@code HUMAN} 으로 줄에 선다. 사람 차지를 읽지 못하면 사람 차지로 본다. 잠금 순서는 사용자 잠금이 먼저이고 이 줄의 잠금은 그 안에서만 잡는다.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class BrowserTurns {
 
-    private final BrowserLoginHold loginHold;
+    private final BrowserHumanCharge charge;
     private final BrowserTurnHolders holders;
     private final ApplicationEventPublisher events;
     private final LiveProperties<BrowserTurnProperties> properties;
@@ -49,34 +52,36 @@ public class BrowserTurns {
     private final Map<Long, BrowserTurnLine> lines = new ConcurrentHashMap<>();
 
 
-    @PostConstruct
-    void listenToLoginRelease() {
-        loginHold.onReleased(this::afterLoginReleased);
-    }
-
-
     /**
-     * 브라우저를 쓰기 직전에 차례를 청한다. 차례이면 쓴 것으로 적고, 아니면 줄 끝에 세운다. 도구 판정의 제한 시간 안에 답하도록 메모리만 본다.
+     * 브라우저를 쓰기 직전에 차례를 청한다. 차례이면 쓴 것으로 적고, 아니면 줄에 세운다. 도구 판정의 제한 시간 안에 답하도록 메모리만 본다.
      *
-     * @param parks 차례가 아니면 실행을 멈췄다가 차례가 오면 다시 실행하는 쪽(하위 작업)인가. 그렇다면 막혔다고 적고, 받은 차례를 쓰지 못한 때의 시간을
-     * 로그인 시간으로 센다
+     * @param conversationId 그 일의 대화. 맡아 둔 자리를 같은 대화의 새 turn 이 받는다. 없으면 {@code null}
+     * @param parks 차례가 아니면 실행을 멈췄다가 차례가 오면 다시 실행하는 쪽(하위 작업)인가. 그렇다면 막혔다고 적는다
      */
-    public BrowserTurnAnswer request(Long userId, String key, boolean parks) {
+    public BrowserTurnAnswer request(Long userId, String key, Long conversationId, boolean parks) {
+        Optional<HumanCharge> human = charge.known(userId);
         BrowserTurnLine line = line(userId);
         Optional<String> granted;
         BrowserTurnAnswer answer;
         synchronized (line) {
-            touch(line, key);
+            line.touch(key);
+            line.remember(key, conversationId);
             if (parks) {
                 line.parking.add(key);
             }
-            granted = promote(line);
-            answer = peek(userId, line, key);
+            granted = Optional.empty();
+            if (humanHolds(human)) {
+                line.reserveHolder(reasonOf(human));
+                answer = line.whileHuman(key);
+            } else {
+                granted = line.promote(clock.instant());
+                answer = line.peek(key, conversationId, clock.instant());
+            }
             if (answer.granted()) {
                 line.holder.used = true;
-                line.holder.loginSince = null;
                 line.blocked.remove(key);
-            } else if (parks) {
+                line.resuming.remove(key);
+            } else if (parks && (answer.reason() == BrowserTurnReason.OTHER || answer.reason() == BrowserTurnReason.HUMAN)) {
                 line.blocked.add(key);
             }
         }
@@ -85,19 +90,12 @@ public class BrowserTurns {
     }
 
 
-    /** 차례가 오거나 {@code max} 가 지날 때까지 기다린다. 쓴 것으로 적지 않으므로 받은 차례는 다음 브라우저 호출이 쓴다. 줄에 없으면 끝에 세운다. */
-    public BrowserTurnAnswer await(Long userId, String key, Duration max) {
+    /** 차례가 오거나 {@code max} 가 지날 때까지 기다린다. 쓴 것으로 적지 않으므로 받은 차례는 다음 브라우저 호출이 쓴다. 맡아 둔 열쇠면 바로 그 까닭을 답한다. */
+    public BrowserTurnAnswer await(Long userId, String key, Long conversationId, Duration max) {
         Instant deadline = clock.instant().plus(max);
         BrowserTurnLine line = line(userId);
-        Optional<String> granted;
-        BrowserTurnAnswer answer;
-        synchronized (line) {
-            touch(line, key);
-            granted = promote(line);
-            answer = peek(userId, line, key);
-        }
-        granted.ifPresent(next -> publish(userId, next));
-        while (!answer.granted()) {
+        BrowserTurnAnswer answer = peekWaiting(userId, line, key, conversationId);
+        while (!answer.granted() && answer.reason() != BrowserTurnReason.TAKEN && answer.reason() != BrowserTurnReason.HANDED) {
             long left = Duration.between(clock.instant(), deadline).toMillis();
             if (left <= 0) {
                 return answer;
@@ -109,26 +107,14 @@ public class BrowserTurns {
                     Thread.currentThread().interrupt();
                     return answer;
                 }
-                answer = peek(userId, line, key);
             }
+            answer = peekWaiting(userId, line, key, conversationId);
         }
         return answer;
     }
 
 
-    /** 그 열쇠가 차례를 쥐었고 다른 로그인 탭에 막히지 않았는가. 쥔 것으로 적지 않는다. */
-    public boolean usable(Long userId, String key) {
-        BrowserTurnLine line = lines.get(userId);
-        if (line == null) {
-            return false;
-        }
-        synchronized (line) {
-            return line.holder != null && line.holder.key.equals(key) && !lockedByOtherLogin(userId, line);
-        }
-    }
-
-
-    /** 차례를 쥔 열쇠다. 아무도 쥐지 않았으면 비어 있다. 주인 판정이 원격 입력마다 읽는다. */
+    /** 차례를 쥔 열쇠다. 받을 열쇠를 기다리는 맡아 둔 자리도 쥔 쪽이다. 아무도 쥐지 않았으면 비어 있다. 주인 판정이 원격 입력마다 읽는다. */
     public Optional<String> holder(Long userId) {
         BrowserTurnLine line = line(userId);
         synchronized (line) {
@@ -137,14 +123,26 @@ public class BrowserTurns {
     }
 
 
-    /** 그 열쇠가 차례를 쥐었거나 줄에 섰는가. */
+    /** 그 열쇠가 차례를 쥐었는가. 쥔 것으로 적지 않는다. */
+    public boolean usable(Long userId, String key) {
+        BrowserTurnLine line = lines.get(userId);
+        if (line == null) {
+            return false;
+        }
+        synchronized (line) {
+            return line.holds(key);
+        }
+    }
+
+
+    /** 그 열쇠가 차례를 쥐었거나 줄에 섰거나 맡아 둔 자리에 있는가. */
     public boolean known(Long userId, String key) {
         BrowserTurnLine line = lines.get(userId);
         if (line == null) {
             return false;
         }
         synchronized (line) {
-            return line.holder != null && line.holder.key.equals(key) || line.waiting.contains(key);
+            return line.holds(key) || line.waiting.contains(key) || line.reserved.containsKey(key);
         }
     }
 
@@ -161,7 +159,7 @@ public class BrowserTurns {
     }
 
 
-    /** 막혔다는 표시를 지우고 막혔었는지 답한다. 브라우저 대기에서 이어 가는 실행이 시작할 때 부른다. 이어 간 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 한다. */
+    /** 막혔다는 표시를 지우고 막혔었는지 답한다. 브라우저 대기에서 이어 가는 실행이 시작할 때 부른다. */
     public boolean takeBlocked(Long userId, String key) {
         BrowserTurnLine line = lines.get(userId);
         if (line == null) {
@@ -173,14 +171,14 @@ public class BrowserTurns {
     }
 
 
-    /** 앞에 선 수다. 차례를 쥐었으면 0, 줄에 없으면 비어 있다. */
+    /** 앞에 선 수다. 차례를 쥐었거나 맡아 둔 자리면 0, 줄에 없으면 비어 있다. */
     public Optional<Integer> ahead(Long userId, String key) {
         BrowserTurnLine line = lines.get(userId);
         if (line == null) {
             return Optional.empty();
         }
         synchronized (line) {
-            if (line.holder != null && line.holder.key.equals(key)) {
+            if (line.holds(key) || line.reserved.containsKey(key)) {
                 return Optional.of(0);
             }
             int index = new ArrayList<>(line.waiting).indexOf(key);
@@ -192,34 +190,113 @@ public class BrowserTurns {
     /** 막힌 채 서버가 다시 떴거나 줄에서 빠진 브라우저 대기 하위 작업을 줄 끝에 다시 세운다. 이미 쥐었거나 섰으면 그대로다. 멈춘 순서로 부른다. */
     public void enqueueBlocked(Long userId, String key) {
         BrowserTurnLine line = line(userId);
-        Optional<String> granted;
+        Optional<String> granted = Optional.empty();
         synchronized (line) {
-            touch(line, key);
+            line.touch(key);
             line.parking.add(key);
             line.blocked.add(key);
-            if (!(line.holder != null && line.holder.key.equals(key))) {
+            if (!line.holds(key) && !line.reserved.containsKey(key)) {
                 line.waiting.add(key);
             }
-            granted = promote(line);
+            if (!humanHolds(charge.known(userId))) {
+                granted = line.promote(clock.instant());
+            }
             line.notifyAll();
         }
         granted.ifPresent(next -> publish(userId, next));
     }
 
 
-    /** 사람이 로그인 카드에서 요청을 보냈다. 그 열쇠가 로그인을 기다리며 차례를 쥐었으면 쥐는 시간을 다시 센다. 로그인 시간이 지나 차례를 놓았던 열쇠면 기다리는 줄의 맨 앞(쥔 쪽 뒤)에 세운다. 쥔 쪽을 밀어내지 않는다(스펙 DECISION22, DECISION36). */
-    public void loginActivity(Long userId, String key) {
+    /**
+     * 앞 열쇠의 자리를 새 열쇠가 물려받는다. 로그인을 마치고 같은 답을 이어 가는 turn 이 카드를 띄운 turn 의 자리를 잇게 한다. 쥔 쪽, 기다리는 줄, 맡아 둔
+     * 자리 어디에 있든 그 자리를 그대로 받는다. 앞 열쇠가 줄에 없으면 아무것도 하지 않는다.
+     */
+    public void handOver(Long userId, String from, String to) {
+        BrowserTurnLine line = lines.get(userId);
+        if (line == null || from.equals(to)) {
+            return;
+        }
+        synchronized (line) {
+            line.touch(from);
+            line.touch(to);
+            if (line.replace(from, to, clock.instant())) {
+                line.notifyAll();
+            }
+        }
+    }
+
+
+    /**
+     * 카드를 닫기 전에 그 일의 자리를 "돌려주는 중" 으로 표시하거나 푼다. 표시한 자리는 카드가 닫혀도 {@link #refresh} 가 빼지 않는다. 이어 가는 turn 이
+     * {@link #handOver} 나 같은 대화로 받으면 풀리고, 처리가 죽어도 {@code resume-hold} 가 지나면 풀린다(설계의 「카드를 닫기 전의 표시」).
+     */
+    public void holdForHandOver(Long userId, String key, boolean held) {
         BrowserTurnLine line = line(userId);
+        synchronized (line) {
+            if (!held) {
+                line.resuming.remove(key);
+            } else if (line.inLine(key)) {
+                line.resuming.put(key, clock.instant());
+            }
+        }
+    }
+
+
+    /** 사람이 가져왔다. 쥔 쪽이 있으면 까닭 {@code TAKEN} 으로 맡아 둔 자리에 둔다. 가져오기를 커밋한 뒤 부른다. */
+    public void takenOver(Long userId) {
+        BrowserTurnLine line = line(userId);
+        synchronized (line) {
+            line.reserveHolder(BrowserTurnReason.TAKEN);
+            line.notifyAll();
+        }
+    }
+
+
+    /**
+     * 돌려주기가 시작됐다. 맡아 둔 자리를 모두 "돌려주는 중" 으로 표시한다. 사용자 잠금 안에서 사람 차지를 비우기 전에 부른다.
+     *
+     * @return 표시한 열쇠. 이어 가지 않은 열쇠는 돌려주기 처리가 끝난 뒤 {@link #holdForHandOver} 로 표시를 푼다
+     */
+    public Set<String> givingBack(Long userId) {
+        BrowserTurnLine line = line(userId);
+        synchronized (line) {
+            Instant now = clock.instant();
+            line.reserved.keySet().forEach(key -> line.resuming.put(key, now));
+            return Set.copyOf(line.reserved.keySet());
+        }
+    }
+
+
+    /**
+     * 돌려주기가 그 일의 카드를 닫아 이어 간다. 그 열쇠를 "돌려주는 중" 으로 표시하고, 줄에 없으면(서버가 다시 떴다) 맡아 둔 자리를 다시 만든다(설계의 「돌려주기와
+     * 이어 가기」 3번).
+     */
+    public void resuming(Long userId, String key, Long conversationId) {
+        BrowserTurnLine line = line(userId);
+        synchronized (line) {
+            line.touch(key);
+            line.remember(key, conversationId);
+            if (!line.inLine(key)) {
+                line.reserved.put(key, BrowserTurnReason.HANDED);
+            }
+            line.resuming.put(key, clock.instant());
+        }
+    }
+
+
+    /** 그 열쇠가 승인 카드를 띄워 브라우저를 넘겼다. 쥔 쪽이면 놓고 다음에 차례를 준다(스펙 DECISION22). */
+    public void release(Long userId, String key) {
+        BrowserTurnLine line = lines.get(userId);
+        if (line == null) {
+            return;
+        }
         Optional<String> granted = Optional.empty();
         synchronized (line) {
-            touch(line, key);
-            if (line.holder != null && line.holder.key.equals(key)) {
-                if (line.holder.loginSince != null) {
-                    line.holder.loginSince = clock.instant();
+            if (line.holds(key)) {
+                line.holder = null;
+                if (!humanHolds(charge.known(userId))) {
+                    granted = line.promote(clock.instant());
                 }
-            } else if (line.lapsed.remove(key)) {
-                toFront(line, key);
-                granted = promote(line);
                 line.notifyAll();
             }
         }
@@ -228,95 +305,53 @@ public class BrowserTurns {
 
 
     /**
-     * 앞 열쇠의 자리를 새 열쇠가 물려받는다. 로그인을 마치고 같은 답을 이어 가는 turn 이 카드를 띄운 turn 의 차례를 잇게 한다(multi-task-card 설계
-     * 「비서의 먼저 로그인(PR4)」). 앞 열쇠가 차례를 쥐었으면 새 열쇠가 받은 차례처럼 쥐고, 기다리는 줄에 섰으면 그 자리에 서고, 로그인 시간이 지나 놓았던
-     * 열쇠면 줄 맨 앞에 선다(스펙 DECISION36). 앞 열쇠가 줄에 없으면 아무것도 하지 않는다.
+     * 그 사용자의 줄을 다시 본다. 사람 차지와 열쇠의 상태를 읽고, 끝난 것을 빼고, 사람 차지가 끝났으면 맡아 둔 자리부터 차례를 준다. turn 이 닫히거나 하위
+     * 작업이 멈춘 뒤, 주인이 바뀐 뒤와 주기마다 부른다. 상태를 묻는 동안은 줄을 잠그지 않는다.
      */
-    public void handOver(Long userId, String from, String to) {
-        BrowserTurnLine line = lines.get(userId);
-        if (line == null || from.equals(to)) {
-            return;
-        }
-        Optional<String> granted = Optional.empty();
-        synchronized (line) {
-            if (!inLine(line, from)) {
-                return;
-            }
-            touch(line, from);
-            touch(line, to);
-            if (line.holder != null && line.holder.key.equals(from)) {
-                line.waiting.remove(to);
-                line.holder = new BrowserTurnHolder(to, clock.instant());
-            } else if (line.waiting.contains(from)) {
-                List<String> order = new ArrayList<>(line.waiting);
-                order.remove(to);
-                order.set(order.indexOf(from), to);
-                line.waiting.clear();
-                line.waiting.addAll(order);
-            } else if (line.lapsed.contains(from)) {
-                toFront(line, to);
-                granted = promote(line);
-            }
-            line.lapsed.remove(from);
-            line.parking.remove(from);
-            line.blocked.remove(from);
-            line.handingOver.remove(from);
-            line.notifyAll();
-        }
-        granted.ifPresent(next -> publish(userId, next));
-    }
-
-
-    /** 로그인 카드를 닫고 이어 가는 turn 이 {@link #handOver} 로 물려받을 때까지 자리를 붙잡거나 놓는다. 붙잡은 열쇠는 {@link #refresh} 가 빼지 않는다. */
-    public void holdForHandOver(Long userId, String key, boolean held) {
-        BrowserTurnLine line = line(userId);
-        synchronized (line) {
-            if (!held) {
-                line.handingOver.remove(key);
-            } else if (inLine(line, key)) {
-                line.handingOver.add(key);
-            }
-        }
-    }
-
-
-    /** 그 사용자의 쥔 쪽과 기다리는 쪽이 아직 살아 있는지 묻고 끝난 것을 뺀다. 로그인을 기다리는 쪽은 로그인 시간을, 차례를 받고 쓰지 않은 쪽은 받은 뒤 시간을 본다. turn 이 닫히거나 하위 작업이 멈춘 뒤와 주기마다 부른다. 상태를 묻는 동안은 줄을 잠그지 않는다. */
     public void refresh(Long userId) {
         BrowserTurnLine line = lines.get(userId);
         if (line == null) {
             return;
         }
+        Optional<HumanCharge> human = readCharge(userId);
         Set<String> keys = new LinkedHashSet<>();
         long since;
         synchronized (line) {
             since = line.changes;
-            if (line.holder != null) {
+            if (line.holder != null && !line.holder.seat) {
                 keys.add(line.holder.key);
             }
             keys.addAll(line.waiting);
-            keys.addAll(line.lapsed);
             keys.addAll(line.parking);
+            keys.addAll(line.reserved.keySet());
         }
         Map<String, HolderState> states = new HashMap<>();
-        keys.forEach(key -> states.put(key, stateOf(userId, key)));
-        Optional<String> granted;
+        HumanCharge known = human.orElse(HumanCharge.NOBODY);
+        keys.forEach(key -> states.put(key, stateOf(userId, key, known)));
+        Optional<String> granted = Optional.empty();
         synchronized (line) {
-            // 묻는 동안 다시 청하거나 손댄 열쇠의 답은 그 전 상태라 버린다. 이어 가 브라우저를 쓰는 열쇠를 옛 GONE 으로 놓지 않는다. 넘기기를 기다리는 열쇠도 둔다
-            states.keySet().removeIf(key -> line.touched.getOrDefault(key, 0L) > since || line.handingOver.contains(key));
+            // 묻는 동안 다시 청하거나 손댄 열쇠의 답은 그 전 상태라 버린다. 이어 가 브라우저를 쓰는 열쇠를 옛 상태로 놓지 않는다
+            states.keySet().removeIf(key -> line.touched.getOrDefault(key, 0L) > since);
             Instant now = clock.instant();
-            line.waiting.removeIf(key -> states.get(key) == HolderState.GONE);
-            List<String> loggedIn = line.lapsed.stream().filter(key -> states.get(key) == HolderState.ACTIVE).toList();
-            line.lapsed.removeIf(key -> states.containsKey(key) && states.get(key) != HolderState.LOGIN);
-            // 차례를 놓은 뒤 사람이 원격 화면에서 로그인을 마쳤다. 카드에서 손댄 것과 같이 줄 맨 앞에 선다(스펙 REQ8, DECISION22)
-            loggedIn.reversed().forEach(key -> toFront(line, key));
-            line.blocked.removeIf(key -> states.get(key) == HolderState.GONE);
+            Duration resumeHold = properties.current().resumeHold();
+            line.resuming.values().removeIf(at -> !at.plus(resumeHold).isAfter(now));
+            states.keySet().removeIf(line.resuming::containsKey);
+            line.waiting.removeIf(key -> BrowserTurnLine.leaves(states.get(key)));
             line.parking.removeIf(key -> states.get(key) == HolderState.GONE);
-            if (line.holder != null && states.containsKey(line.holder.key)) {
-                settleHolder(userId, line, states.get(line.holder.key), now);
+            line.blocked.removeIf(key -> states.get(key) == HolderState.GONE);
+            line.reserved.keySet().removeIf(key -> states.containsKey(key) && states.get(key) != HolderState.HANDED
+                && states.get(key) != HolderState.ACTIVE);
+            if (line.holder != null) {
+                settleHolder(line, states.get(line.holder.key), now);
             }
-            granted = promote(line);
+            if (humanHolds(human)) {
+                line.reserveHolder(reasonOf(human));
+            } else {
+                granted = line.promote(now);
+            }
             line.notifyAll();
-            line.touched.keySet().removeIf(key -> line.touched.get(key) <= since && !inLine(line, key));
+            line.touched.keySet().removeIf(key -> line.touched.get(key) <= since && !line.inLine(key));
+            keys.forEach(line::forget);
         }
         granted.ifPresent(next -> publish(userId, next));
     }
@@ -335,48 +370,50 @@ public class BrowserTurns {
     }
 
 
-    /** 줄을 잠근 채 부른다. 쥔 쪽의 상태로 놓을지, 로그인 시간을 셀지 정한다. */
-    private void settleHolder(Long userId, BrowserTurnLine line, HolderState state, Instant now) {
+    /** 가져오기, 돌려주기, 넘기기 카드의 열고 닫힘 뒤에 줄을 다시 본다. 사람 차지가 끝났으면 맡아 둔 자리부터 차례를 준다. */
+    @EventListener
+    public void onOwnerChanged(BrowserOwnerChanged event) {
+        if (lines.containsKey(event.userId())) {
+            refresh(event.userId());
+        }
+    }
+
+
+    /** 줄을 잠근 채 부른다. 쥔 쪽의 상태로 놓을지, 맡아 둔 자리로 옮길지 정한다. 받을 열쇠를 기다리는 자리는 시간만 본다. */
+    private void settleHolder(BrowserTurnLine line, HolderState state, Instant now) {
         BrowserTurnHolder holder = line.holder;
         BrowserTurnProperties current = properties.current();
-        switch (state) {
-            case GONE -> release(line);
-            case LOGIN -> {
-                if (holder.loginSince == null) {
-                    holder.loginSince = now;
-                } else if (!holder.loginSince.plus(current.loginHold()).isAfter(now)) {
-                    // 로그인 시간이 지났다. 차례를 넘기고, 사람이 그 카드에서 다시 손대면 줄 맨 앞에 서게 기억한다(스펙 DECISION22)
-                    log.info("browser turn login hold lapsed userId={}", userId);
-                    line.lapsed.add(holder.key);
-                    release(line);
-                }
+        if (holder.seat) {
+            if (!holder.grantedAt.plus(current.resumeHold()).isAfter(now)) {
+                log.info("browser turn resume seat lapsed");
+                line.holder = null;
             }
+            return;
+        }
+        if (state == null) {
+            return;
+        }
+        switch (state) {
+            case GONE, PARKED, IDLE -> line.holder = null;
+            case HANDED -> line.reserveHolder(BrowserTurnReason.HANDED);
             case ACTIVE -> {
-                if (holder.loginSince != null) {
-                    // 로그인을 마치고 다시 움직인다. 받은 차례처럼 쓰기를 기다린다
-                    holder.loginSince = null;
-                    holder.used = false;
-                    holder.grantedAt = now;
-                }
-                if (holder.used || lockedByOtherLogin(userId, line)) {
+                if (holder.used) {
                     return;
                 }
                 boolean parks = line.parking.contains(holder.key);
-                Duration hold = parks ? current.loginHold() : current.grantHold();
+                Duration hold = parks ? current.subtaskStartHold() : current.grantHold();
                 if (holder.grantedAt.plus(hold).isAfter(now)) {
                     return;
                 }
                 if (!parks) {
-                    release(line);
+                    line.holder = null;
                 } else if (!line.waiting.isEmpty()) {
-                    // 받은 차례를 자리가 없어 쓰지 못한 하위 작업이다. 놓고 줄의 맨 앞에 다시 선다
+                    // 받은 차례를 자리가 없어 쓰지 못한 하위 작업이다. 놓고 줄의 맨 앞 다음에 다시 선다
                     String key = holder.key;
-                    release(line);
-                    List<String> rest = new ArrayList<>(line.waiting);
-                    line.waiting.clear();
-                    line.waiting.add(rest.removeFirst());
-                    line.waiting.add(key);
-                    line.waiting.addAll(rest);
+                    line.holder = null;
+                    String first = line.waiting.removeFirst();
+                    line.toFront(key);
+                    line.toFront(first);
                 } else {
                     holder.grantedAt = now;
                 }
@@ -385,90 +422,55 @@ public class BrowserTurns {
     }
 
 
-    /** 줄을 잠근 채 부른다. 그 열쇠에 손댄 차례 번호를 적는다. 훑기가 묻는 동안 손댄 열쇠의 답을 버리는 데 쓴다. */
-    private static void touch(BrowserTurnLine line, String key) {
-        line.touched.put(key, ++line.changes);
-    }
-
-
-    /** 줄을 잠근 채 부른다. 그 열쇠가 줄의 어느 칸에든 남았는가. */
-    private static boolean inLine(BrowserTurnLine line, String key) {
-        return line.holder != null && line.holder.key.equals(key) || line.waiting.contains(key) || line.parking.contains(key)
-            || line.blocked.contains(key) || line.lapsed.contains(key);
-    }
-
-
-    /** 줄을 잠근 채 부른다. 그 열쇠를 기다리는 줄의 맨 앞(쥔 쪽 뒤)에 세운다. 이미 쥐었으면 그대로다. */
-    private static void toFront(BrowserTurnLine line, String key) {
-        if (line.holder != null && line.holder.key.equals(key)) {
-            return;
+    /** 사람 차지 동안이 아니면 차례를 주고 그 열쇠의 답을 본다. {@link #await} 가 되풀이해 부른다. */
+    private BrowserTurnAnswer peekWaiting(Long userId, BrowserTurnLine line, String key, Long conversationId) {
+        Optional<HumanCharge> human = charge.known(userId);
+        Optional<String> granted = Optional.empty();
+        BrowserTurnAnswer answer;
+        synchronized (line) {
+            line.touch(key);
+            line.remember(key, conversationId);
+            if (humanHolds(human)) {
+                line.reserveHolder(reasonOf(human));
+                answer = line.whileHuman(key);
+            } else {
+                granted = line.promote(clock.instant());
+                answer = line.peek(key, conversationId, clock.instant());
+                if (answer.granted()) {
+                    line.resuming.remove(key);
+                }
+            }
         }
-        List<String> rest = new ArrayList<>(line.waiting);
-        rest.remove(key);
-        line.waiting.clear();
-        line.waiting.add(key);
-        line.waiting.addAll(rest);
+        granted.ifPresent(next -> publish(userId, next));
+        return answer;
     }
 
 
-    /** 줄을 잠근 채 부른다. 차례를 쥔 쪽을 비운다. 넘기기는 {@link #promote} 가 한다. */
-    private static void release(BrowserTurnLine line) {
-        line.holder = null;
+    /** 사람 차지인가. 읽지 못했으면 사람 차지로 보고 차례를 주지 않는다. */
+    private static boolean humanHolds(Optional<HumanCharge> human) {
+        return human.map(HumanCharge::human).orElse(true);
     }
 
 
-    /** 줄을 잠근 채 부른다. 쥔 쪽이 비었으면 줄 맨 앞에 차례를 넘기고 그 열쇠를 준다. 사건은 잠금 밖에서 낸다. */
-    private Optional<String> promote(BrowserTurnLine line) {
-        if (line.holder != null || line.waiting.isEmpty()) {
+    private static BrowserTurnReason reasonOf(Optional<HumanCharge> human) {
+        return human.filter(HumanCharge::taken).isPresent() ? BrowserTurnReason.TAKEN : BrowserTurnReason.HANDED;
+    }
+
+
+    /** 훑기가 쓰는 지금 사람 차지다. 읽지 못하면 비어 있다. */
+    private Optional<HumanCharge> readCharge(Long userId) {
+        try {
+            return Optional.of(charge.read(userId));
+        } catch (RuntimeException ex) {
+            log.warn("browser turn human charge read failed userId={} kind={}", userId, ex.getClass().getSimpleName());
             return Optional.empty();
         }
-        String next = line.waiting.removeFirst();
-        line.holder = new BrowserTurnHolder(next, clock.instant());
-        return Optional.of(next);
     }
 
 
-    /** 줄을 잠근 채 부른다. 그 열쇠가 지금 써도 되는지 보고, 아니면 줄에 세운다. */
-    private BrowserTurnAnswer peek(Long userId, BrowserTurnLine line, String key) {
-        if (line.holder == null) {
-            line.holder = new BrowserTurnHolder(key, clock.instant());
-        }
-        if (line.holder.key.equals(key)) {
-            return lockedByOtherLogin(userId, line) ? new BrowserTurnAnswer(false, 0) : BrowserTurnAnswer.GRANTED;
-        }
-        line.waiting.add(key);
-        return new BrowserTurnAnswer(false, new ArrayList<>(line.waiting).indexOf(key) + 1);
-    }
-
-
-    /** 쥔 쪽이 자기 로그인을 기다리는 것이 아닌데 로그인 탭이 브라우저를 잠갔는가. 넘겨받은 쪽은 탭이 닫힐 때까지 기다린다(스펙 DECISION36). */
-    private boolean lockedByOtherLogin(Long userId, BrowserTurnLine line) {
-        return line.holder.loginSince == null && loginHold.held(userId);
-    }
-
-
-    private void afterLoginReleased(Long userId) {
-        BrowserTurnLine line = lines.get(userId);
-        if (line == null) {
-            return;
-        }
-        String holderKey;
-        synchronized (line) {
-            if (line.holder == null || line.holder.loginSince != null) {
-                return;
-            }
-            // 잠금이 남은 동안 쓰지 못했으므로 받은 뒤 시간을 다시 센다
-            line.holder.grantedAt = clock.instant();
-            holderKey = line.holder.key;
-            line.notifyAll();
-        }
-        publish(userId, holderKey);
-    }
-
-
-    private HolderState stateOf(Long userId, String key) {
+    private HolderState stateOf(Long userId, String key, HumanCharge human) {
         try {
-            return holders.state(userId, key);
+            return holders.state(userId, key, human);
         } catch (RuntimeException ex) {
             log.warn("browser turn holder state failed userId={} kind={}", userId, ex.getClass().getSimpleName());
             return HolderState.ACTIVE;
@@ -485,7 +487,10 @@ public class BrowserTurns {
     }
 
 
-    /** 그 사용자의 줄이다. 비어도 맵에서 지우지 않는다. 지우면 줄을 받아 잠그기 전의 실행과 새 줄을 받은 실행이 서로 다른 줄에서 함께 차례를 쥔다. 줄은 사용자마다 하나라 메모리가 늘지 않는다. */
+    /**
+     * 그 사용자의 줄이다. 비어도 맵에서 지우지 않는다. 지우면 줄을 받아 잠그기 전의 실행과 새 줄을 받은 실행이 서로 다른 줄에서 함께 차례를 쥔다. 줄은 사용자마다
+     * 하나라 메모리가 늘지 않는다.
+     */
     private BrowserTurnLine line(Long userId) {
         return lines.computeIfAbsent(userId, id -> new BrowserTurnLine());
     }

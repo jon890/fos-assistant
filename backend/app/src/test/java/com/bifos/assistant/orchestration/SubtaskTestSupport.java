@@ -124,6 +124,7 @@ abstract class SubtaskTestSupport {
     void setUpSubtasks() {
         stub().reset();
         jdbc.update("DELETE FROM connector_action");
+        jdbc.update("DELETE FROM user_browser WHERE user_id IN (SELECT id FROM app_user WHERE email = 'subtask-dad@example.com')");
         jdbc.update("DELETE FROM result_delivery");
         subtasks.deleteAll();
         executionEvents.deleteAll();
@@ -301,5 +302,13 @@ abstract class SubtaskTestSupport {
 
     static byte[] bytes(UUID id) {
         return ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
+    }
+
+
+    /** 아빠의 브라우저가 한 시간 전에 켜져 있다. 켠 뒤에 생긴 넘기기 카드가 사람 차지를 만든다(browser-lock 설계의 「주인 판정」). */
+    protected void runningBrowser() {
+        Timestamp started = Timestamp.from(Instant.now().minus(Duration.ofHours(1)));
+        jdbc.update("INSERT INTO user_browser (user_id, status, profile_key, last_active_at, started_at, created_at, updated_at, version)"
+            + " VALUES (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", dad.id(), "b".repeat(64), started, started, started, started);
     }
 }

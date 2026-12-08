@@ -1,8 +1,12 @@
 package com.bifos.assistant.mcp.browser.application;
 
-import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
+import com.bifos.assistant.mcp.application.port.BrowserTakenNotices;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -17,6 +21,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>하위 작업은 막는 글을 받고 짧게 끝난 뒤 브라우저 대기로 멈췄다가 차례가 오면 같은 session 으로 이어 간다. 그 밖의 실행(사람의 turn, 예약 작업, 먼저
  * 살펴보기)은 {@code browser_turn_wait} 를 되풀이해 그 답 안에서 기다린다.
+ *
+ * <p>사람이 이 일에게서 브라우저를 가져갔으면({@code TAKEN}) 사용자 잠금 안에서 가져오기가 아직 있는지 다시 보고 「사람이 브라우저를 쓰는 중」 넘기기를
+ * 적는다. 그사이 돌려줬으면 넘기기를 적지 않고 차례를 다시 청한다(docs/features/browser/browser-lock/design.md 의 「멈춤과 돌려주기의 경합」).
  */
 @Component
 @RequiredArgsConstructor
@@ -28,20 +35,60 @@ public class BrowserTurnRequests {
     /** 하위 작업이 아닌 실행이 차례가 아닐 때 받는 글이다. */
     public static final String TURN_BLOCKED = "브라우저 차례가 아니다. 다른 일이 사용자의 브라우저를 쓰고 있다. browser_turn_wait 도구를 불러 차례를 "
         + "기다린 뒤 같은 호출을 다시 한다.";
+    /** 사람이 브라우저를 쥔 동안 하위 작업이 받는 글이다. */
+    public static final String SUBTASK_HUMAN = "사용자가 브라우저를 쓰는 중이다. 지금 단계에서 멈추고 짧게 끝낸다. 사용자가 브라우저를 돌려주면 이어 간다.";
+    /** 사람이 브라우저를 쥔 동안 하위 작업이 아닌 실행이 받는 글이다. */
+    public static final String TURN_HUMAN = "사용자가 브라우저를 쓰는 중이다. browser_turn_wait 도구로 기다린 뒤 같은 호출을 다시 한다. 사용자가 그만 기다리라고 하면 "
+        + "멈춘다.";
+    /** 사람이 이 일에게서 브라우저를 가져갔을 때의 글이다. */
+    public static final String TAKEN = "사용자가 브라우저를 가져갔다. 돌려줄 때까지 브라우저 도구를 다시 부르지 않고 지금 단계에서 짧게 끝낸다. 사용자가 브라우저를 "
+        + "직접 쓰는 중이라 멈췄고, 「돌려주기」 를 누르면 멈춘 단계부터 이어 한다고 알린다.";
+    /** 이 일이 사람에게 넘긴 카드가 열려 있을 때의 글이다. */
+    public static final String HANDED = "사용자에게 넘긴 카드가 열려 있다. 브라우저 도구를 다시 부르지 않고 지금 단계에서 짧게 끝낸다. 사용자가 카드를 마치면 이어 간다.";
 
     private final BrowserTurns turns;
     private final LiveProperties<BrowserTurnProperties> properties;
     private final EarlierLoginCards earlierLogins;
+    private final BrowserTakenNotices takenNotices;
+    private final BrowserLoginHold userLocks;
+    private final BrowserHumanCharge charge;
 
 
     /** 차례를 청한다. 차례이면 비어 있고, 아니면 모델에게 줄 글이다. */
     public Optional<String> refusal(AgentExecution caller) {
+        BrowserTurnAnswer answer = request(caller);
+        return answer.granted() ? Optional.empty() : Optional.of(text(answer.reason(), caller.subtaskId() != null));
+    }
+
+
+    /** 차례를 청한 답이다. 가져가서 멈춘 일이면 사용자 잠금 안에서 다시 보고 넘기기를 적는다. */
+    public BrowserTurnAnswer request(AgentExecution caller) {
+        String key = BrowserTurnKeys.of(caller);
         boolean subtask = caller.subtaskId() != null;
-        BrowserTurnAnswer answer = turns.request(caller.userId(), BrowserTurnKeys.of(caller), subtask);
-        if (answer.granted()) {
-            return Optional.empty();
+        BrowserTurnAnswer answer = turns.request(caller.userId(), key, caller.conversationId(), subtask);
+        if (answer.reason() != BrowserTurnReason.TAKEN) {
+            return answer;
         }
-        return Optional.of(subtask ? SUBTASK_BLOCKED : TURN_BLOCKED);
+        // 잠금 순서: 사용자 잠금을 먼저 잡고 차례 줄의 잠금은 그 안에서만 잡는다
+        return userLocks.exclusive(caller.userId(), () -> {
+            if (charge.read(caller.userId()).taken()) {
+                takenNotices.record(caller, null);
+                return answer;
+            }
+            // 그사이 돌려줬다. 멈추지 않고 차례를 다시 청한다
+            return turns.request(caller.userId(), key, caller.conversationId(), subtask);
+        });
+    }
+
+
+    /** 사유마다 모델에게 줄 글이다. */
+    public static String text(BrowserTurnReason reason, boolean subtask) {
+        return switch (reason) {
+            case HUMAN -> subtask ? SUBTASK_HUMAN : TURN_HUMAN;
+            case TAKEN -> TAKEN;
+            case HANDED -> HANDED;
+            case GRANTED, OTHER, GAVE_UP -> subtask ? SUBTASK_BLOCKED : TURN_BLOCKED;
+        };
     }
 
 
@@ -58,12 +105,20 @@ public class BrowserTurnRequests {
 
     /** 하위 작업이 아닌 실행이 차례를 기다린다. 상한까지 기다리고 그때의 답을 준다. 받은 차례는 다음 브라우저 호출이 쓴다. */
     public BrowserTurnAnswer await(AgentExecution caller) {
-        return turns.await(caller.userId(), BrowserTurnKeys.of(caller), properties.current().waitMax());
+        BrowserTurnAnswer answer = turns.await(caller.userId(), BrowserTurnKeys.of(caller), caller.conversationId(), properties.current().waitMax());
+        // 기다리는 사이 받은 차례를 사람이 가져갔다. 청하기와 같은 길로 넘기기를 적는다
+        return answer.reason() == BrowserTurnReason.TAKEN ? request(caller) : answer;
     }
 
 
-    /** 기다리는 줄과 작업 과정에 보일 글이다. 앞에 선 일이 없으면(로그인 탭이 브라우저를 잠갔다) 건수를 붙이지 않는다(스펙 REQ8). */
-    public static String waitingText(int ahead) {
-        return ahead > 0 ? "브라우저 차례를 기다려요 · 앞에 " + ahead + "건" : "브라우저 차례를 기다려요";
+    /**
+     * 기다리는 줄과 작업 과정에 보일 글이다(browser-lock 스펙 REQ8, REQ9, DECISION12). 사람이 쥐었으면 돌려달라는 글이고, 다른 일이 쓰면 앞에 선 수를
+     * 붙인다. 앞에 선 일이 없으면 건수를 붙이지 않는다.
+     */
+    public static String waitingText(int ahead, boolean human) {
+        if (human) {
+            return "브라우저를 돌려주시면 이어 할게요";
+        }
+        return ahead > 0 ? "다른 작업이 브라우저를 쓰는 중이에요 · 앞에 " + ahead + "건" : "다른 작업이 브라우저를 쓰는 중이에요";
     }
 }

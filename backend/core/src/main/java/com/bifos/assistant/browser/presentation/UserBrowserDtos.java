@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -97,6 +98,15 @@ public final class UserBrowserDtos {
                 throw new ApiException(ErrorCode.VALIDATION_FAILED, "conversationId is not valid");
             }
             return body.conversationId();
+        }
+    }
+
+    /** 「돌려주기」 의 본문이다. 멈춘 일의 카드에서 눌렀으면 그 넘기기 번호를 준다. */
+    public record GiveBackRequest(UUID handoffId) {
+
+        /** 본문이 없거나 번호가 없으면 {@code null} 이다. */
+        static UUID handoff(GiveBackRequest body) {
+            return body == null ? null : body.handoffId();
         }
     }
 

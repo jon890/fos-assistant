@@ -8,7 +8,6 @@ import {
   handoffDoneText,
   handoffBrowserHref,
   handoffDoneHint,
-  giveBackSends,
   inChatHandoff,
   HUMAN_BROWSER_DONE,
   handoffKey,
@@ -227,15 +226,6 @@ test("사람이 브라우저를 쓰는 중 넘기기는 탭 없이도 카드로 
   assert.equal(safeHandoff({ ...row, need: "LOGIN", tab: null }), null);
   assert.equal(HANDOFF_TEXT.HUMAN_BROWSER.done, HUMAN_BROWSER_DONE);
   assert.equal(handoffBrowserHref(held!), "/browser");
-});
-
-test("돌려주기는 결제 밖의 열린 넘기기가 있을 때만 글을 보낸다", () => {
-  const card = (need: string) => safeHandoff({ ...row, need })!;
-  assert.equal(giveBackSends([]), false);
-  assert.equal(giveBackSends([card("PAYMENT")]), false);
-  assert.equal(giveBackSends([card("PAYMENT_AUTH")]), false);
-  assert.equal(giveBackSends([card("PAYMENT"), card("HUMAN_BROWSER")]), true);
-  assert.equal(giveBackSends([card("LOGIN")]), true);
 });
 
 test("화면 조작이 멈춘 카드의 「다 했어요」 는 사람이 마지막 단추를 눌렀다고 알려 다시 누르지 않게 한다", () => {

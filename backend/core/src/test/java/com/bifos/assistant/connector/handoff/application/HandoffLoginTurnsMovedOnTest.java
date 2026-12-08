@@ -35,6 +35,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 
 /** 대화가 넘어간 로그인 카드의 사이트 키 판정이다(docs/features/agent/multi-task-card/design.md 의 「대화가 넘어간 로그인 카드」). */
 class HandoffLoginTurnsMovedOnTest {
@@ -54,7 +55,7 @@ class HandoffLoginTurnsMovedOnTest {
     private final AgentRepository agents = mock(AgentRepository.class);
     private final ConnectorBindingRepository bindings = mock(ConnectorBindingRepository.class);
     private final HandoffLoginTurns moved = new HandoffLoginTurns(executions, turns, handoffs, closer, loginFinish, logins, tabs, catalog,
-        agents, bindings, mock(WorkPlanStarts.class));
+        agents, bindings, mock(WorkPlanStarts.class), mock(ApplicationEventPublisher.class));
     private final AgentExecution later = execution(200L, null);
 
 

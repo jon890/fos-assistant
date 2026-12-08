@@ -64,13 +64,15 @@
 - `BrowserTurnsTest`: 사람 차지 동안 차례를 주지 않고 맡은 순서와 기다리는 일 순서로 줌, `TAKEN`, `HANDED`, 대화 번호로 받기, `handOver` 로 받기, `resume-hold`, `PARKED` 를 올리지 않음, 돌려주는 중 표시가 훑기에 빠지지 않음.
 - `BrowserTurnRequestsTest`: 사유마다의 글, `TAKEN` 에서 넘기기를 한 번 적음, 돌려준 뒤면 차례를 줌.
 - `BrowserGiveBackFlowTest`(통합): 대화의 답은 대기 메시지 하나, 하위 작업은 메시지 없이 진행, 넘어간 대화의 답은 `MOVED_ON`, 새 글이 온 하위 작업 카드는 이어 감, 옛 `HUMAN_BROWSER` 카드는 화면의 돌려주기가 건드리지 않음, 카드의 "다 했어요" 가 돌려주기, 결제 카드가 열린 동안 누른 돌려주기는 "결제했어요" 길로 닫힘, 가져가기와 돌려주기의 경합에서 이어 가지 못하는 일이 없음, 읽기 전용 대화는 이어 가는 turn.
-- `ApprovalCardReleaseTest`: 차례를 쥔 일이 승인 카드를 띄우면 차례를 놓는다.
+- `BrowserTurnsTest` 의 승인 카드 사례: 차례를 쥔 일이 승인 카드를 띄우면 차례를 놓는다(`BrowserApprovalCards` 가 `release` 를 부른다).
+- 읽기 전용 대화의 이어 가는 turn 은 테스트 환경에서 Hermes 실행이 없어 통합 테스트로 보지 않는다. 사람 계정 왕복에서 본다.
 
 ## 검증
 
 ```bash
 cd backend && ./gradlew :core:test --tests '*BrowserTurnsTest' --tests '*BrowserTurnRequestsTest' --tests '*McpBrowserTurnWaitToolTest'
-cd backend && ./gradlew :app:test --tests '*BrowserGiveBackFlowTest' --tests '*BrowserTurnFlowTest' --tests '*MovedOnLoginFlowTest' --tests '*ContractPathsTest' --tests '*ArchitectureRulesTest'
+cd backend && ./gradlew :core:test --tests '*BrowserOwnershipTest' --tests '*HandoffButtons*' --tests '*HandoffLoginTurnsMovedOnTest' --tests '*BrowserLoginDriverTest'
+cd backend && ./gradlew :app:test --tests '*BrowserGiveBackFlowTest' --tests '*BrowserTurnFlowTest' --tests '*MovedOnLoginFlowTest' --tests '*WorkTaskCardsTest' --tests '*UserBrowserControllerTest' --tests '*ContractPathsTest' --tests '*ArchitectureRulesTest'
 cd web && node --test test/unit/handoff.test.ts
 ```
 
@@ -78,32 +80,52 @@ cd web && node --test test/unit/handoff.test.ts
 
 | 파일 | 변경 |
 |---|---|
-| `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserTurns.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserTurnLine.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserTurnSeats.java` | 신규 |
-| `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/dto/BrowserGivenBack.java` | 신규 |
+| `backend/app/src/test/java/com/bifos/assistant/browser/presentation/UserBrowserControllerTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/browser/presentation/UserBrowserScreenControllerTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/connector/browserlock/BrowserGiveBackFlowTest.java` | 신규 |
+| `backend/app/src/test/java/com/bifos/assistant/connector/handoff/WorkTaskCardsTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/orchestration/BrowserTurnFlowTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/orchestration/MovedOnLoginFlowTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/orchestration/SubtaskTestSupport.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/application/BrowserHumanHold.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/application/dto/BrowserTurnAnswer.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/application/dto/BrowserTurnReason.java` | 신규 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/application/port/BrowserTurnHolders.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/config/BrowserTurnProperties.java` | 수정 |
-| `backend/core/src/main/resources/application.yml` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/browser/application/BrowserHumanHold.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/infra/UserBrowserRepository.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserHandovers.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserHumanCharge.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserTurnLine.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserTurns.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/dto/BrowserGivenBack.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/dto/HumanCharge.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/presentation/UserBrowserController.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/presentation/UserBrowserDtos.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/action/domain/ControlPlaneActions.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/browserlock/application/BrowserApprovalCards.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/browserlock/application/BrowserGiveBackResumer.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/browserlock/application/BrowserTakenNoticeWriter.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/browserlock/application/ConnectorBrowserHumanCards.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/browserlock/application/ConnectorBrowserTurnHolders.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/ConnectorBrowserTurnHolders.java` | 삭제 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/HandoffButtons.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/HandoffLoginContinuation.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/HandoffLoginTurns.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/WorkTaskCards.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/handoff/infra/ConnectorHandoffRepository.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/mcp/application/port/BrowserTakenNotices.java` | 신규 |
 | `backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/BrowserTurnRequests.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/McpBrowserTurnWaitTool.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/browserlock/application/BrowserTakenNoticeWriter.java` | 신규 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/browserlock/application/BrowserGiveBackResumer.java` | 신규 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/ConnectorBrowserTurnHolders.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/HandoffButtons.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/HandoffLoginTurns.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/orchestration/application/Subtasks.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/orchestration/application/SubtaskScheduler.java` | 수정 |
+| `backend/core/src/main/resources/application.yml` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/lock/application/BrowserOwnershipTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/lock/application/BrowserTurnsTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/BrowserLoginDriverTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/connector/handoff/application/HandoffButtonsConnectTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/connector/handoff/application/HandoffButtonsLoginTabTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/connector/handoff/application/HandoffLoginTurnsMovedOnTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/mcp/McpBrowserTurnWaitToolTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/mcp/browser/application/BrowserTurnRequestsTest.java` | 신규 |
 | `contracts/control-plane/browser.yaml` | 수정 |
 | `web/src/components/chat/use-conversation-handoffs.tsx` | 수정 |
 | `web/src/lib/handoff.ts` | 수정 |
-| `backend/core/src/test/java/com/bifos/assistant/browser/lock/application/BrowserTurnsTest.java` | 수정 |
-| `backend/core/src/test/java/com/bifos/assistant/mcp/browser/application/BrowserTurnRequestsTest.java` | 신규 |
-| `backend/app/src/test/java/com/bifos/assistant/connector/browserlock/BrowserGiveBackFlowTest.java` | 신규 |
 | `web/test/unit/handoff.test.ts` | 수정 |

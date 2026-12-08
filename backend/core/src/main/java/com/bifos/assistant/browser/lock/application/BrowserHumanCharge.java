@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.lock.application.port.BrowserHumanCards;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,29 +41,41 @@ public class BrowserHumanCharge {
 
     /** 지금 사람이 브라우저를 쥐었는가. DB 를 읽는다. 읽지 못하면 런타임 예외다. 중계와 Control Plane 브라우저 도구의 거절이 쓴다. */
     public boolean human(Long userId) {
-        return read(userId).human();
+        return load(userId).human();
+    }
+
+
+    /** 지금 판정이다. DB 를 읽는다. 읽지 못하면 런타임 예외다. 차례 줄의 훑기가 쓴다. */
+    public HumanCharge read(Long userId) {
+        return load(userId);
+    }
+
+
+    /** 마지막 판정이다. 없으면 읽는다. 읽지 못하면 비어 있다. 차례 줄은 비어 있으면 사람 차지로 보고 차례를 주지 않는다(설계의 「실패와 일관성」). */
+    public Optional<HumanCharge> known(Long userId) {
+        HumanCharge known = last.get(userId);
+        if (known != null) {
+            return Optional.of(known);
+        }
+        try {
+            return Optional.of(load(userId));
+        } catch (RuntimeException ex) {
+            log.debug("browser human charge read failed userId={} kind={}", userId, ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
     }
 
 
     /** 마지막 판정이다. 없으면 읽는다. 읽지 못하면 아무도 쥐지 않은 것으로 본다(PR1 은 차례 줄만으로 비서의 쓰는 중을 안다). */
     public HumanCharge cached(Long userId) {
-        HumanCharge known = last.get(userId);
-        if (known != null) {
-            return known;
-        }
-        try {
-            return read(userId);
-        } catch (RuntimeException ex) {
-            log.debug("browser human charge read failed userId={} kind={}", userId, ex.getClass().getSimpleName());
-            return HumanCharge.NOBODY;
-        }
+        return known(userId).orElse(HumanCharge.NOBODY);
     }
 
 
     /** 다시 읽어 마지막 판정을 바꾼다. 실패하면 앞 판정을 그대로 둔다. */
     public void refresh(Long userId) {
         try {
-            read(userId);
+            load(userId);
         } catch (RuntimeException ex) {
             log.debug("browser human charge refresh failed userId={} kind={}", userId, ex.getClass().getSimpleName());
         }
@@ -75,7 +88,7 @@ public class BrowserHumanCharge {
     }
 
 
-    private HumanCharge read(Long userId) {
+    private HumanCharge load(Long userId) {
         UserBrowser browser = browsers.findByUserId(userId).orElse(null);
         HumanCharge now = browser == null || browser.status() != UserBrowserStatus.RUNNING ? HumanCharge.NOBODY : chargeOf(userId, browser);
         if (!now.human()) {
@@ -91,9 +104,10 @@ public class BrowserHumanCharge {
 
 
     private HumanCharge chargeOf(Long userId, UserBrowser browser) {
-        boolean human = browser.heldByHuman()
-            || browser.startedAt() != null && cards.holding(userId, browser.startedAt(), humanInputs.get(userId));
-        return new HumanCharge(human, !human && approvedRuns.running(userId));
+        Instant activeAt = humanInputs.get(userId);
+        Instant takenAt = browser.heldByHuman() ? browser.humanHeldAt() : null;
+        boolean human = takenAt != null || browser.startedAt() != null && cards.holding(userId, browser.startedAt(), activeAt);
+        return new HumanCharge(human, !human && approvedRuns.running(userId), browser.startedAt(), takenAt, activeAt);
     }
 
 }

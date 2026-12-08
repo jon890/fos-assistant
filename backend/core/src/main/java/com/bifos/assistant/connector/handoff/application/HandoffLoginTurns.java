@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
@@ -32,12 +33,13 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /**
- * 사람이 로그인 카드에서 요청을 보낸 것을 브라우저 차례 줄에 알린다(docs/features/agent/multi-task-card/design.md 의 「브라우저 차례(PR3)」). 로그인을
- * 기다리며 차례를 쥔 쪽은 쥐는 시간을 다시 세고, 시간이 지나 차례를 놓은 쪽은 기다리는 줄의 맨 앞에 선다(스펙 DECISION22). 카드가 되풀이해 부르는 상태
- * 읽기는 사람이 손댄 것이 아니라 알리지 않는다. 실패해도 카드 요청은 그대로 한다.
+ * 로그인 카드와 브라우저 차례 줄을 연결한다. 사람이 로그인 카드에서 요청을 보내면 주인을 다시 읽게 하고, 카드를 닫고 이어 가는 turn 이 카드를 띄운 일의
+ * 자리를 물려받게 한다(docs/features/browser/browser-lock/design.md 의 「차례 줄의 바뀜」). 카드가 되풀이해 부르는 상태 읽기는 사람이 손댄 것이
+ * 아니라 알리지 않는다.
  *
  * <p>대화가 넘어간 로그인 카드도 닫는다(같은 설계의 「대화가 넘어간 로그인 카드」). 비서 turn 이 로그인 카드를 띄운 뒤 사람이 대화로 넘어가 뒤 turn 이 같은
  * 사이트를 쓰기 시작하면, 앞 카드는 이어 가지 않고 {@link HandoffOutcome#MOVED_ON} 으로 닫고 그 카드가 쥔 브라우저 차례와 로그인 탭, 로그인 잠금을 그 자리에서
@@ -59,6 +61,7 @@ public class HandoffLoginTurns implements EarlierLoginCards {
     private final AgentRepository agents;
     private final ConnectorBindingRepository bindings;
     private final WorkPlanStarts plans;
+    private final ApplicationEventPublisher events;
 
 
     /** 넘기기가 자식 실행에서 나왔어도 카드를 띄운 루트 turn 으로 계획을 찾는다. */
@@ -81,17 +84,15 @@ public class HandoffLoginTurns implements EarlierLoginCards {
     }
 
 
-    /** 그 로그인 넘기기를 띄운 실행의 차례 열쇠에 사람이 손댔다고 알린다. */
+    /**
+     * 사람이 그 로그인 카드에서 요청을 보냈다. 로그인 카드의 사람 차지(마지막 요청부터 10분)가 이어지거나 다시 시작될 수 있어 주인을 다시 읽게 한다
+     * (docs/features/browser/browser-lock/design.md 의 「주인 판정」). 실패해도 카드 요청은 그대로 한다.
+     */
     public void touched(ConnectorAction handoff) {
         try {
-            if (handoff.originExecutionId() == null) {
-                return;
-            }
-            executions.findById(handoff.originExecutionId())
-                .filter(execution -> handoff.userId().equals(execution.userId()))
-                .ifPresent(execution -> turns.loginActivity(execution.userId(), BrowserTurnKeys.of(execution)));
+            events.publishEvent(new BrowserOwnerChanged(handoff.userId()));
         } catch (RuntimeException ex) {
-            log.warn("로그인 카드 요청을 브라우저 차례 줄에 알리지 못했다 kind={}", ex.getClass().getSimpleName());
+            log.warn("로그인 카드 요청 뒤 브라우저 주인을 다시 읽게 하지 못했다 kind={}", ex.getClass().getSimpleName());
         }
     }
 

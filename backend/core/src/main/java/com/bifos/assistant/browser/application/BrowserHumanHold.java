@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -96,9 +97,23 @@ public class BrowserHumanHold {
     }
 
 
-    /** 사람이 쥔 것을 놓는다. 쥐지 않았거나 브라우저가 없어도 성공이다. */
-    public void giveBack(Long userId) {
-        browsers.findByUserId(userId).ifPresent(browser -> release(browser.id(), userId));
+    /**
+     * 사람이 쥔 것을 놓는다. 읽은 쥔 시각과 같을 때만 비운다. 부르는 쪽({@code BrowserHandovers})이 사용자 잠금 안에서 부른다.
+     *
+     * @return 놓은 가져오기의 쥔 시각. 쥐지 않았거나 브라우저가 없으면 비어 있다
+     */
+    public Optional<Instant> giveBack(Long userId) {
+        UserBrowser browser = browsers.findByUserId(userId).filter(UserBrowser::heldByHuman).orElse(null);
+        if (browser == null) {
+            return Optional.empty();
+        }
+        Instant heldAt = browser.humanHeldAt();
+        origins.remove(userId);
+        if (write(() -> browsers.releaseHumanHoldAt(browser.id(), heldAt)) > 0) {
+            log.info("user browser given back id={}", browser.id());
+        }
+        changed(userId);
+        return Optional.of(heldAt);
     }
 
 

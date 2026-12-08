@@ -12,7 +12,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserHumanHold;
-import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -57,8 +56,8 @@ class BrowserOwnershipTest {
         when(browsers.findByUserId(USER)).thenReturn(Optional.of(browser));
         BrowserHumanCharge charge = new BrowserHumanCharge(browsers, cards, userId -> approvedRun.get(), holds, clock);
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5), Duration.ofMinutes(1),
-            Duration.ofSeconds(15));
-        turns = new BrowserTurns(new BrowserLoginHold(), (userId, key) -> HolderState.ACTIVE, event -> {
+            Duration.ofMinutes(3), Duration.ofSeconds(15));
+        turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.ACTIVE, event -> {
         }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock);
         ownership = new BrowserOwnership(charge, turns);
     }
@@ -69,7 +68,7 @@ class BrowserOwnershipTest {
     void agentOwnsWhileHoldingTurn() {
         assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.NONE);
 
-        turns.request(USER, "turn:1", false);
+        turns.request(USER, "turn:1", 3L, false);
 
         assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.AGENT);
         assertThat(BrowserOwner.AGENT.blocksHuman()).isTrue();
@@ -81,7 +80,7 @@ class BrowserOwnershipTest {
     @DisplayName("가져오기를 막는 승인한 실행이 돌면 주인이 승인한 실행이고, hold 사건의 approved 가 참이다")
     void approvedRunOwns() {
         approvedRun.set(true);
-        turns.request(USER, "turn:1", false);
+        turns.request(USER, "turn:1", 3L, false);
 
         assertThat(ownership.refreshed(USER)).isEqualTo(BrowserOwner.APPROVED);
         assertThat(BrowserOwnership.view(BrowserOwner.APPROVED)).isEqualTo(Map.of("human", false, "approved", true));
@@ -91,7 +90,7 @@ class BrowserOwnershipTest {
     @Test
     @DisplayName("사람이 가져오면 비서가 차례를 쥐었어도 주인이 사람이고, 사건을 받기 전에는 마지막 판정을 쓴다")
     void humanTakeOverWinsOverAgent() {
-        turns.request(USER, "turn:1", false);
+        turns.request(USER, "turn:1", 3L, false);
         assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.AGENT);
 
         ReflectionTestUtils.setField(browser, "humanHeldAt", clock.instant());

@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
@@ -56,6 +57,9 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
     BrowserTurnHolders holders;
 
     @Autowired
+    BrowserHumanCharge charge;
+
+    @Autowired
     DelegatedAsks asks;
 
     @Autowired
@@ -69,8 +73,9 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("로그인 넘기기를 열고 멈춘 하위 작업은 차례를 쥐어 뒤 하위 작업이 브라우저 대기로 남고, 그 줄을 그만두면 뒤 하위 작업이 이어 간다")
+    @DisplayName("로그인 카드를 열고 멈춘 하위 작업은 사람 차지 동안 맡아 둔 자리를 지켜 뒤 하위 작업이 브라우저 대기로 남고, 그 줄을 그만두면 뒤 하위 작업이 이어 간다")
     void loginPauseKeepsTurn() {
+        runningBrowser();
         AgentExecution origin = originTurn();
         String first = held("로그인먼저");
         String second = held("로그인뒤");
@@ -81,7 +86,7 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
 
         assertThat(requests.refusal(execution(ahead))).isEmpty();
         assertThat(requests.refusal(execution(behind))).contains(BrowserTurnRequests.SUBTASK_BLOCKED);
-        assertThat(holders.state(dad.id(), aheadKey)).as("실행 중인 하위 작업은 쓰는 중이다").isEqualTo(HolderState.ACTIVE);
+        assertThat(holders.state(dad.id(), aheadKey, charge.read(dad.id()))).as("실행 중인 하위 작업은 쓰는 중이다").isEqualTo(HolderState.ACTIVE);
 
         insertAction(ahead.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
         release(first);
@@ -89,10 +94,10 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
         release(second);
         eventually(() -> row(workId, 1).status() == SubtaskStatus.BROWSER_WAIT, "막힌 하위 작업이 브라우저 대기로 멈춘다");
 
-        assertThat(holders.state(dad.id(), aheadKey)).as("열린 로그인 넘기기를 쿼리가 찾는다").isEqualTo(HolderState.LOGIN);
+        assertThat(holders.state(dad.id(), aheadKey, charge.read(dad.id()))).as("사람 차지를 만드는 로그인 카드를 쿼리가 찾는다").isEqualTo(HolderState.HANDED);
         turns.refresh(dad.id());
-        assertThat(turns.ahead(dad.id(), aheadKey)).as("로그인을 기다리는 쪽이 차례를 쥔다").contains(0);
-        assertThat(turns.ahead(dad.id(), BrowserTurnKeys.subtask(behind.id()))).contains(1);
+        assertThat(turns.ahead(dad.id(), aheadKey)).as("카드를 띄운 쪽이 맡아 둔 자리를 지킨다").contains(0);
+        assertThat(turns.holder(dad.id())).as("사람 차지 동안은 아무에게도 차례를 주지 않는다").isEmpty();
         assertThat(row(workId, 1).status()).isEqualTo(SubtaskStatus.BROWSER_WAIT);
 
         scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, ahead.id());
@@ -119,7 +124,7 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
         assertThat(opened).isTrue();
         release(first);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "질문을 연 하위 작업이 멈춘다");
-        assertThat(holders.state(dad.id(), BrowserTurnKeys.subtask(ahead.id()))).as("질문 대기는 로그인 대기가 아니다").isEqualTo(HolderState.GONE);
+        assertThat(holders.state(dad.id(), BrowserTurnKeys.subtask(ahead.id()), charge.read(dad.id()))).as("질문 대기는 카드가 없어 놓는다").isEqualTo(HolderState.IDLE);
 
         release(second);
         eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "막혔던 하위 작업이 차례를 받아 이어 가 끝난다");
@@ -131,24 +136,25 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("하위 작업이 아닌 실행은 트리에 도는 실행이 있으면 쓰는 중, 끝났어도 열린 로그인 넘기기가 있으면 로그인 대기, 넘기기가 닫히면 끝남이다")
+    @DisplayName("하위 작업이 아닌 실행은 트리에 도는 실행이 있으면 쓰는 중, 끝났어도 사람 차지를 만드는 로그인 카드가 있으면 HANDED, 카드가 닫히면 끝남이다")
     void turnHolderState() {
+        runningBrowser();
         String mark = held("대화답");
         CompletableFuture<Void> answer = CompletableFuture.runAsync(() -> chat.send(dad, null, mark + " 를 한다", "subtask-chief"));
         AgentExecution turn = runningTurn();
         String key = BrowserTurnKeys.of(turn);
 
-        assertThat(holders.state(dad.id(), key)).isEqualTo(HolderState.ACTIVE);
+        assertThat(holders.state(dad.id(), key, charge.read(dad.id()))).isEqualTo(HolderState.ACTIVE);
 
         UUID handoff = insertAction(turn.id(), turn.conversationId(), null, "LOGIN", null, null);
         release(mark);
         answer.join();
         eventually(() -> !executions.findById(turn.id()).orElseThrow().status().name().equals("RUNNING"), "대화 답의 실행이 끝난다");
-        assertThat(holders.state(dad.id(), key)).isEqualTo(HolderState.LOGIN);
+        assertThat(holders.state(dad.id(), key, charge.read(dad.id()))).isEqualTo(HolderState.HANDED);
 
         jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?",
             Timestamp.from(Instant.now()), bytes(handoff));
-        assertThat(holders.state(dad.id(), key)).isEqualTo(HolderState.GONE);
+        assertThat(holders.state(dad.id(), key, charge.read(dad.id()))).isEqualTo(HolderState.GONE);
     }
 
 

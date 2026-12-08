@@ -97,6 +97,13 @@ paths:
       tags:
       - browser
       operationId: giveBack
+      description: 사람이 쥔 브라우저를 비서에게 돌려준다. 사람이 가져가서 멈춘 일과 열린 브라우저 넘기기 카드의 일이 서버에서 이어 간다. handoffId 를 주면
+        그 카드(오래된 카드여도)의 일을 이어 간다.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GiveBackRequest'
       responses:
         '204':
           description: 본문 없이 처리했다
@@ -393,6 +400,13 @@ components:
       properties:
         conversationId:
           type: string
+    GiveBackRequest:
+      type: object
+      properties:
+        handoffId:
+          type: string
+          format: uuid
+          description: 멈춘 일의 카드에서 눌렀으면 그 넘기기 번호
     Deleted:
       type: object
       required:

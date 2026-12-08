@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
@@ -47,7 +48,7 @@ class McpBrowserTurnWaitToolTest {
     @DisplayName("상한까지 차례가 오지 않으면 앞에 선 수와 함께 다시 부르라고 답하고 도구 줄에 건수를 적는다")
     void waitingAnswer() {
         McpCaller caller = caller(null);
-        when(turns.await(caller.originExecution())).thenReturn(new BrowserTurnAnswer(false, 2));
+        when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, 2));
 
         Map<String, Object> result = tool.await(caller);
 

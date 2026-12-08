@@ -1,6 +1,8 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.agent.application.AgentService;
@@ -63,6 +65,7 @@ class WorkTaskCards {
     private final ExecutionProgress progress;
     private final ConnectorToolNames toolNames;
     private final BrowserTurns browserTurns;
+    private final BrowserOwnership owners;
     private final DelegatedAsks asks;
     private final WorkPlans plans;
     private final SubtaskOfferWaits offerWaits;
@@ -136,10 +139,11 @@ class WorkTaskCards {
     private Map<Long, TaskCardProgress> withBrowserWaits(Long userId, Map<Long, SubtaskLineState> lineStates,
         Map<Long, TaskCardProgress> progress) {
         Map<Long, TaskCardProgress> lines = new LinkedHashMap<>(progress);
+        boolean human = lineStates.containsValue(SubtaskLineState.BROWSER_WAIT) && owners.owner(userId) == BrowserOwner.HUMAN;
         lineStates.forEach((subtaskId, lineState) -> {
             if (lineState == SubtaskLineState.BROWSER_WAIT) {
                 int ahead = browserTurns.ahead(userId, BrowserTurnKeys.subtask(subtaskId)).orElse(0);
-                lines.put(subtaskId, new TaskCardProgress(BrowserTurnRequests.waitingText(ahead), null, null));
+                lines.put(subtaskId, new TaskCardProgress(BrowserTurnRequests.waitingText(ahead, human), null, null));
             }
         });
         return lines;

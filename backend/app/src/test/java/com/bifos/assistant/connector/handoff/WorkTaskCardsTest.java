@@ -350,7 +350,7 @@ class WorkTaskCardsTest {
         AgentExecution run = execution(answer, rows.getFirst(), NOW.minusSeconds(60), null, ExecutionStatus.RUNNING);
         running(rows.getFirst(), run);
         jdbc.update("UPDATE delegated_subtask SET status = 'BROWSER_WAIT', paused_at = ? WHERE id = ?", Timestamp.from(NOW), rows.get(1).id());
-        browserTurns.request(owner.id(), BrowserTurnKeys.subtask(rows.getFirst().id()), true);
+        browserTurns.request(owner.id(), BrowserTurnKeys.subtask(rows.getFirst().id()), conversation.id(), true);
         browserTurns.enqueueBlocked(owner.id(), BrowserTurnKeys.subtask(rows.get(1).id()));
 
         TaskCardView card = onlyCard();
@@ -358,7 +358,7 @@ class WorkTaskCardsTest {
         assertThat(card.state()).isEqualTo(TaskCardState.RUNNING);
         SubtaskLineView waiting = card.subtasks().get(1);
         assertThat(waiting.state()).isEqualTo(SubtaskLineState.BROWSER_WAIT);
-        assertThat(waiting.progress().text()).isEqualTo("브라우저 차례를 기다려요 · 앞에 1건");
+        assertThat(waiting.progress().text()).isEqualTo("다른 작업이 브라우저를 쓰는 중이에요 · 앞에 1건");
     }
 
 
