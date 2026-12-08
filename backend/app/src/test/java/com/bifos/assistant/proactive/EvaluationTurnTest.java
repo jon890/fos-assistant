@@ -97,7 +97,11 @@ class EvaluationTurnTest extends EventWatchTestSupport {
     @BeforeEach
     void prepareUsers() {
         primaries.make(user, agent);
-        evaluation = newUser();
+        // 시나리오 시작은 그룹의 첫 평가 사용자를 고른다. 다른 테스트가 남긴 평가 사용자와 겹치지 않게 새 그룹에 둔다
+        CurrentUser created = newUser();
+        Long group = 1_000L + Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 1_000_000_000L);
+        jdbc.update("UPDATE app_user SET group_id = ? WHERE id = ?", group, created.id());
+        evaluation = new CurrentUser(created.id(), created.email(), created.displayName(), group, created.role());
         transactions.executeWithoutResult(status -> users.markEvaluation(evaluation.id(), clock.instant()));
         primaries.make(evaluation, newAgent(evaluation));
         stub().willAnswer(command -> answer("[SILENT]"));
