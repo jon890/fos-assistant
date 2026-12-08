@@ -4,6 +4,7 @@ import com.bifos.assistant.usage.execution.application.dto.ToolOutcome;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.util.ArrayList;
@@ -61,6 +62,16 @@ public class ExecutionToolOutcomes {
             .filter(id -> !rootExecutionId.equals(id))
             .forEach(ids::add);
         return ids;
+    }
+
+
+    /**
+     * 그 트리에 아직 도는 실행이 있는가. 맡긴 하위 실행은 루트보다 늦게 끝날 수 있어, 평가 시나리오가 트리 전체를 판정하기 전에 기다린다.
+     */
+    @Transactional(readOnly = true)
+    public boolean treeRunning(Long rootExecutionId) {
+        List<Long> ids = treeIds(rootExecutionId);
+        return !ids.isEmpty() && executions.findAllById(ids).stream().anyMatch(execution -> execution.status() == ExecutionStatus.RUNNING);
     }
 
 

@@ -66,3 +66,20 @@ test("본문을 JSON 으로 읽지 못했을 때만 읽기 실패를 한 번 알
   readControlPlaneResult(500, "", onUnreadable);
   assert.equal(unreadable, 1);
 });
+
+test("하루 정리로 지운 첨부 거절은 그 번호 목록을 옮긴다", () => {
+  const body = JSON.stringify({ code: "ATTACHMENT_GONE", message: "gone", goneAttachmentIds: [3, 5] });
+  assert.deepEqual(readControlPlaneResult(410, body), {
+    ok: false,
+    status: 410,
+    code: "ATTACHMENT_GONE",
+    message: "gone",
+    goneAttachmentIds: [3, 5],
+  });
+});
+
+test("번호 목록이 숫자 목록이 아니면 옮기지 않는다", () => {
+  const body = JSON.stringify({ code: "ATTACHMENT_GONE", message: "gone", goneAttachmentIds: ["3"] });
+  const result = readControlPlaneResult(410, body);
+  assert.equal("goneAttachmentIds" in result, false);
+});

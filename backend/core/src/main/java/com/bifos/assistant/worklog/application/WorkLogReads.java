@@ -5,6 +5,7 @@ import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.infra.WorkLogRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -34,5 +35,15 @@ public class WorkLogReads {
             .map(log -> new SettledWorkLog(log.publicId(), log.executionId(), log.conversationPublicId(), log.kind(), log.target(),
                 log.summary(), log.sourceKey(), log.result(), log.resultAt()))
             .toList();
+    }
+
+
+    /**
+     * 그 실행들이 남긴 쓰기, 보내기, 화면 조작 줄 수다. 작업 기록은 쓰기를 실행하기 직전에 커밋되므로 실행된 쓰기는 이 수에 든다. 평가 시나리오가 아침 브리핑
+     * 트리의 쓰기 0건을 판정할 때 쓴다(docs/features/admin/scenario-checks/design.md 의 "아침 브리핑의 쓰기 0건").
+     */
+    @Transactional(readOnly = true)
+    public long writesOf(Collection<Long> executionIds) {
+        return executionIds.isEmpty() ? 0 : logs.countByExecutionIdInAndKindIn(executionIds, WRITES);
     }
 }
