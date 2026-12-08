@@ -4752,7 +4752,7 @@ components:
           type: integer
           format: int64
         status:
-          type: string
+          $ref: '#/components/schemas/DeliveryStatus'
     MessagePageView:
       type: object
       required: [messages, hasOlder, hasNewer]
