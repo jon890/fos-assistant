@@ -234,7 +234,7 @@ class WorkPlanStartTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("판매처를 찾는 계획은 로그인 확인을 위해 판매처를 되묻지 않고 시작한다")
+    @DisplayName("계획 시작 안내는 판매처가 정해지지 않았으면 판매처를 찾는 단계부터 실행하게 한다")
     void startsPlanThatDiscoversTheSite() throws Exception {
         AgentExecution origin = originTurn();
         String work = "예산에 맞는 두유 판매처를 찾고 후보를 비교한다";

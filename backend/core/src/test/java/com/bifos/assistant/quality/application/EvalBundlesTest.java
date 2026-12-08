@@ -243,6 +243,7 @@ class EvalBundlesTest {
         assertThat(bundle.questions()).filteredOn(question -> question.id().equals("start-before-site-known"))
             .singleElement().satisfies(question -> {
                 assertThat(question.turns()).extracting(EvalTurn::plan).containsExactly(PlanAction.START);
+                assertThat(question.turns()).extracting(EvalTurn::card).containsExactly(CardAction.LEAVE);
                 assertThat(question.expect().toolsSucceeded()).contains("agent_delegate_steps", "web_search");
             });
     }
