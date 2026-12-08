@@ -250,4 +250,21 @@ class UserProfileResolveTest {
         profiles.confirm(user.id(), UserProfileField.NAME);
         assertThat(profiles.read(user.id()).profile().stateOf(UserProfileField.NAME)).isEqualTo("CONFIRMED");
     }
+
+
+    @Test
+    @DisplayName("나누지 못한 기억이 있는 동안 칸을 확인하면 본문은 그대로이고 그 칸을 지우기로 정해 다시 나누기가 다시 가리지 않게 한다")
+    void unsplitHoldRecordsResolved() {
+        Memory memory = memories.create(user, MemoryScope.USER, "호칭", NAME_QUOTE + " " + FOOD, true);
+        holds.write(memory, MemoryProfileHold.unsplitAt(memory.revision()));
+        pending(UserProfileField.NAME, "지수", memory.id());
+
+        profiles.confirm(user.id(), UserProfileField.NAME);
+
+        Memory after = reload(memory);
+        assertThat(after.content()).isEqualTo(NAME_QUOTE + " " + FOOD);
+        MemoryProfileHold hold = holds.holdOf(after).orElseThrow();
+        assertThat(hold.unsplit()).isTrue();
+        assertThat(hold.resolved()).containsExactly("name");
+    }
 }

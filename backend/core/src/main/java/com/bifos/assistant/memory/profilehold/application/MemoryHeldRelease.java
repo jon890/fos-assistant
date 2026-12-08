@@ -65,6 +65,11 @@ public class MemoryHeldRelease {
             log.warn("가림을 풀지 못해 칸 조각을 지우지 못한다 memoryId={}", locked.id());
             throw new ApiException(ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE, "the profile hold cannot be opened now");
         }
+        if (hold.unsplit()) {
+            // 나누지 못한 동안 정한 칸이다. 사용자가 고쳐 다시 나누면 그 칸을 가리지 않고 구절을 지운다
+            holds.write(locked, hold.withResolved(field));
+            return;
+        }
         if (!hold.heldFields().contains(field)) {
             // 이미 지웠거나 다시 나누기에서 빠진 칸이다
             return;

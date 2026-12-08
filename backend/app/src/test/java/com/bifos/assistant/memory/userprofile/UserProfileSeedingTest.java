@@ -322,9 +322,9 @@ class UserProfileSeedingTest {
 
 
     @Test
-    @DisplayName("처음 나누기에서 값이 검사를 통과하지 못한 칸의 구절을 나머지로 돌리면, 그 구절이 빠진 모델의 제목과 요약 대신 기억의 원래 제목과 요약을 가림에 적는다")
-    void releasedFieldKeepsOriginalTitle() {
-        Memory memory = memoryService.create(user, MemoryScope.USER, "호칭과 회사", NAME_QUOTE + " 오름회사에 다닌다. " + FOOD, true);
+    @DisplayName("값 검사로 회사 칸을 풀어도 가림의 제목과 요약은 모델 값이라 원래 제목의 호칭이 실행에 나가지 않고, 호칭을 고친 뒤에도 옛 호칭이 남지 않는다")
+    void releasedFieldKeepsModelTitle() {
+        Memory memory = memoryService.create(user, MemoryScope.USER, "호칭 지수, 회사 오름", NAME_QUOTE + " 오름회사에 다닌다. " + FOOD, true);
 
         SeedBatch batch = seeding.next(user.id()).orElseThrow();
         seeding.receive(batch, block(memory, "{\"field\":\"name\",\"text\":\"" + NAME_QUOTE + "\"},{\"field\":\"work\",\"text\":\"오름회사에 다닌다.\"}",
@@ -334,9 +334,20 @@ class UserProfileSeedingTest {
         MemoryProfileHold hold = holds.holdOf(reloaded).orElseThrow();
         assertThat(hold.heldFields()).containsExactly("name");
         assertThat(hold.visibleText()).contains("오름회사에 다닌다.");
-        assertThat(hold.title()).isEqualTo("호칭과 회사");
-        assertThat(hold.summary()).isEqualTo(reloaded.summary());
+        assertThat(hold.title()).isEqualTo("음식");
         assertThat(profiles.read(user.id()).profile().slot(UserProfileField.WORK)).as("값이 없는 칸은 채우지 않는다").isEmpty();
+        done();
+        assertThat(executionReads.forExecution(List.of(reloaded), false)).allSatisfy(view -> {
+            assertThat(view.title()).doesNotContain("지수");
+            assertThat(view.content()).doesNotContain("지수");
+        });
+
+        profiles.change(user.id(), java.util.Map.of(UserProfileField.NAME, "철수"));
+
+        Memory after = reload(memory);
+        assertThat(after.title()).doesNotContain("지수").isEqualTo("음식");
+        assertThat(after.content()).doesNotContain("지수").contains("오름회사에 다닌다.");
+        assertThat(holds.holdOf(after)).isEmpty();
     }
 
 

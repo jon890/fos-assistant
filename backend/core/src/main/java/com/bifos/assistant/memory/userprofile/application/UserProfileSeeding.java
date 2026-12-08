@@ -382,15 +382,11 @@ public class UserProfileSeeding {
 
 
     /**
-     * 가림이다. 모델이 쓴 제목과 요약은 구절을 낸 칸을 모두 뺀 글이다. 그 가운데 가리지 않고 나머지로 돌린 칸이 있으면 그 구절이 실행에 남으므로, 그 구절이 빠진
-     * 제목과 요약 대신 기억의 원래 제목과 요약을 쓴다.
+     * 가림이다. 제목과 요약은 늘 모델이 칸 구절을 모두 빼고 쓴 값이다. 원래 제목과 요약에는 아직 가린 칸의 값이 있을 수 있어 쓰지 않는다(재검증 2026-12-08).
+     * 나머지로 돌린 칸의 구절은 본문에 남으므로 제목과 요약에 없어도 실행에 들어간다.
      */
     static MemoryProfileHold heldSplit(Memory memory, List<Segment> kept, Item item) {
-        Set<String> heldNow = kept.stream().map(Segment::field).filter(field -> field != null).collect(Collectors.toSet());
-        boolean released = item.quotes().stream().anyMatch(quote -> !heldNow.contains(quote.field()));
-        return released
-            ? MemoryProfileHold.split(memory.revision(), kept, memory.title(), memory.summary())
-            : MemoryProfileHold.split(memory.revision(), kept, item.title(), item.summary());
+        return MemoryProfileHold.split(memory.revision(), kept, item.title(), item.summary());
     }
 
 
