@@ -35,6 +35,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -342,7 +343,7 @@ class UserProfileSeedingTest {
             assertThat(view.content()).doesNotContain("지수");
         });
 
-        profiles.change(user.id(), java.util.Map.of(UserProfileField.NAME, "철수"));
+        profiles.change(user.id(), Map.of(UserProfileField.NAME, "철수"));
 
         Memory after = reload(memory);
         assertThat(after.title()).doesNotContain("지수").isEqualTo("음식");
