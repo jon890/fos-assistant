@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import {
   connectorActionResponse,
   invalidConnectorActionRequest,
@@ -37,8 +37,10 @@ export async function GET(_: Request, { params }: Context) {
       message: "",
     });
   try {
-    const result = await callControlPlane<unknown>(
-      `/api/v1/chat/conversations/${conversationId}/works/${workId}/subtasks/${subtaskId}/steps`,
+    const result = await callContract(
+      "get",
+      "/api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/steps",
+      { params: { conversationId, workId, subtaskId } },
     );
     if (!result.ok) return connectorActionResponse(result);
     const read = safeSubtaskSteps(result.data);

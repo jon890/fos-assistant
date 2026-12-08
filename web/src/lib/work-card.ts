@@ -3,6 +3,8 @@
  * 줄의 상태」 표, 카드 응답의 모양은 같은 기능 design.md 의 「카드 응답」 이 갖는다.
  * Node 테스트가 읽는 런타임 모듈이라 상대 import 를 쓴다(rule-59).
  */
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered } from "@/lib/contract-fields";
 import type { AgentLabel } from "./delegation.ts";
 import { safeDelegatedAsks, type DelegatedAsk } from "./delegated-ask.ts";
 import { keepValidRows } from "../../packages/shared/src/lib/control-plane-log.ts";
@@ -232,3 +234,11 @@ function safeSubtaskLine(value: unknown): SubtaskLine | null {
         : 0,
   };
 }
+
+type S = components["schemas"];
+
+/** 위 화면 타입이 계약의 하위 작업 줄과 결과 글 칸을 모두 받는지 타입 검사가 본다 */
+export const SUBTASK_LINE_CONTRACT_FIELDS: [
+  ContractFieldsCovered<S["SubtaskLineView"], SubtaskLine>,
+  ContractFieldsCovered<S["SubtaskResultView"], SubtaskResult>,
+] = [{}, {}];

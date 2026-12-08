@@ -2,6 +2,8 @@
  * 맡길 일 탭의 템플릿 카드다(single-chat-ui design 「사용 사례」, task-catalog design 「시작 글과 비서의 지시」). 묶음을 정하는 API 는 Control Plane 의 `GET /api/v1/use-cases`
  * 다. Node 테스트가 읽는 런타임 모듈이라 다른 모듈을 import 하지 않는다(rule-59).
  */
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered } from "@/lib/contract-fields";
 
 /** 카드 하나다. 플러그인이 필요 없는 사례는 `connectorId` 와 `connectorTitle` 이 null 이다 */
 export type UseCaseCard = {
@@ -189,3 +191,11 @@ export function safeUseCases(value: unknown): UseCases {
 export function caseKey(card: UseCaseCard): string {
   return `${card.connectorId ?? "general"}:${card.id}`;
 }
+
+type S = components["schemas"];
+
+/** 위 화면 타입이 계약의 사용 사례 칸을 모두 받는지 타입 검사가 본다 */
+export const USE_CASE_CONTRACT_FIELDS: [
+  ContractFieldsCovered<S["UseCaseBoard"], UseCases>,
+  ContractFieldsCovered<S["UseCaseCard"], UseCaseCard>,
+] = [{}, {}];
