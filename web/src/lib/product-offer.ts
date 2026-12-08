@@ -212,7 +212,11 @@ export function safeProductOffer(value: unknown): ProductOffer {
     rootExecutionId:
       typeof root === "number" && Number.isSafeInteger(root) ? root : null,
     snapshot: safeSnapshot(item.snapshot),
-    choice: item.choice == null ? null : safeChosen(item.choice),
+    // 고르기 전에 시간이 지난 카드의 다시 찾기는 choice 에 누른 시각(`retried_at`)만 적는다. 고른 값이 아니므로 고르지 않은 카드로 읽는다.
+    choice:
+      item.choice == null || retriedOnly(item.status, item.choice)
+        ? null
+        : safeChosen(item.choice),
     actionId,
     purchaseApproval:
       item.purchaseApproval == null
@@ -312,6 +316,12 @@ function safeSeller(value: unknown): OfferSeller {
     },
     regional_extra: item.regional_extra,
   };
+}
+
+/** 다시 찾기의 누른 시각만 든 choice 다. 판매처를 고른 뒤의 다시 찾기는 고른 값을 함께 두므로 그대로 읽는다 */
+function retriedOnly(status: unknown, choice: unknown): boolean {
+  const row = object(choice);
+  return status === "RETRIED" && row !== null && !Object.hasOwn(row, "store");
 }
 
 function safeChosen(value: unknown): OfferChosen {

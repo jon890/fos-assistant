@@ -268,6 +268,15 @@ test("상품 카드는 승인 칸이 없으면 null 로, 틀린 승인 칸이면
     approval(),
   );
   assert.equal(
+    safeProductOffer({
+      ...offer,
+      status: "RETRIED",
+      choice: { retried_at: "2026-12-08T10:31:00Z" },
+    }).choice,
+    null,
+    "고르기 전 다시 찾기는 누른 시각만 있어 고르지 않은 카드로 읽는다",
+  );
+  assert.equal(
     safeProductOffer({ ...offer, status: "RETRIED" }).status,
     "RETRIED",
     "다시 찾기를 누른 카드도 목록에 남는다",
