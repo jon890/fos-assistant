@@ -17,7 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>제목은 대화 내용을 드러낼 수 있어 보관 본문과 같은 key 로 암호화한다. <b>평문으로 두는 길은 없다.</b> 암호화를 쓸 수 없으면
  * 빈 값을 주고 부르는 쪽이 제목을 버린다.
  *
- * <p>암호문의 자리는 사용자, 대화 번호, 경로로 묶는다. 다른 행으로 옮기면 풀리지 않는다.
+ * <p>암호문의 자리는 사용자, 대화 번호, 경로로 묶는다. 대화가 없는 가져온 행은 대화 번호 대신 가져온 길을 쓴다. 다른 행으로 옮기면 풀리지 않는다.
  */
 @Component
 @Slf4j
@@ -70,6 +70,6 @@ public class ArtifactVaultMeta {
 
 
     private static String aad(Long ownerUserId, Long conversationId, String path) {
-        return "chat_artifact_meta:user:" + ownerUserId + ":conversation:" + conversationId + ":path:" + path;
+        return "chat_artifact_meta:user:" + ownerUserId + ":" + ArtifactVaultBodies.scope(conversationId) + ":path:" + path;
     }
 }

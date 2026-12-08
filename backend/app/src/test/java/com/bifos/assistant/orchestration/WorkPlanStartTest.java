@@ -234,6 +234,35 @@ class WorkPlanStartTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("계획 시작 안내는 판매처가 정해지지 않았으면 판매처를 찾는 단계부터 실행하게 한다")
+    void startsPlanThatDiscoversTheSite() throws Exception {
+        AgentExecution origin = originTurn();
+        String work = "예산에 맞는 두유 판매처를 찾고 후보를 비교한다";
+        Long id = draft(origin, null, work, true, false);
+        stub().willAnswer(command -> {
+            if (command.input().contains("work_id=" + id)) {
+                if (command.input().contains("사이트가 아직 정해지지 않았으면")
+                    && command.input().contains("로그인 확인 없이 그 work_id 로 agent_plan_start")) {
+                    starts.afterLogin(dad, origin.conversationId(), id);
+                    return result(command.sessionId(), "completed", "판매처를 찾는 일부터 시작했어요.");
+                }
+                return result(command.sessionId(), "completed", "판매처가 확인되지 않아 로그인 상태를 확인하지 못했어요.");
+            }
+            return result(command.sessionId(), "completed", "후보를 찾았어요.");
+        });
+
+        assertThat(start(origin, id, row(id, 0).plannedAt(), Map.of("budget", "20만 원")).getStatus()).isEqualTo(200);
+        eventually(() -> !turns.markOf(origin.conversationId()).running(), "계획 시작 답이 끝난다");
+
+        assertThat(messages.findByConversationIdOrderByIdAsc(origin.conversationId())).extracting(ChatMessage::content)
+            .doesNotContain("판매처가 확인되지 않아 로그인 상태를 확인하지 못했어요.")
+            .contains("판매처를 찾는 일부터 시작했어요.");
+        assertThat(statuses(id)).doesNotContain(SubtaskStatus.PLANNED);
+        eventually(() -> submitted(work), "판매처를 찾는 하위 작업이 실행된다");
+    }
+
+
+    @Test
     @DisplayName("turn 을 예약하는 사이 기한이 지나면 시작 요청을 기록하지 않는다")
     void refusesPlanThatExpiresWhileReservingTurn() {
         AgentExecution origin = originTurn();
