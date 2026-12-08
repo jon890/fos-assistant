@@ -493,6 +493,36 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+  /api/v1/product-offers/{offerId}/retry:
+    post:
+      tags:
+      - connectors
+      operationId: retryOffer
+      summary: 시간이 지난 하위 작업 카드의 다시 찾기
+      description: |
+        하위 작업이 띄운 카드가 시간 지남(수명이 지난 열린 카드, EXPIRED, 수명이 지난 구매 승인 카드)이고 그 하위 작업이 멈췄을 때만
+        카드를 RETRIED 로 바꾸고 choice.retried_at 을 적은 뒤 그 하위 작업의 다시 실행을 청한다. 그 밖이면 바꾸지 않고 지금 카드를 준다.
+        두 번 눌러도 한 번만 바뀐다.
+      parameters:
+      - name: offerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 다시 찾기 뒤 카드의 현재 상태
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/OfferView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
 components:
   schemas:
     PurchaseApprovalDecision:

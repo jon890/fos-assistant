@@ -26,6 +26,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorConnectionReposit
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -52,7 +53,8 @@ class HandoffButtonsLoginTabTest {
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, mock(ConnectorConnectionRepository.class), tabs,
         conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class), siteNames, mock(HandoffStopReplies.class),
-        mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), messages);
+        mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), messages,
+        mock(SubtaskOfferWaits.class));
 
 
     /** 비서 turn 의 에이전트 브라우저 로그인 카드다. 남긴 탭은 이미 닫혔다. */

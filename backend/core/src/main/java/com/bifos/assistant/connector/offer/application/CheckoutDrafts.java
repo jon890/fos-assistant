@@ -47,6 +47,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** 선택한 상품을 준비하고 카드 개정을 닫는 일은 같은 카드 행에서 직렬화한다. */
 @Component
@@ -174,6 +175,12 @@ class CheckoutDrafts {
         }
         if (draft.handoffId() != null) {
             var handoff = actions.findById(draft.handoffId()).map(action -> action.handoff()).orElse(null);
+            if (handoff != null && handoff.outcome() == HandoffOutcome.RETRY) {
+                // 사람이 막힌 준비를 처음부터 다시 하라고 했다. 새 권한을 만들지 않고 같은 초안을 비워 상품 탭부터 다시 연다
+                draft = draft.restart();
+                seal(row, draft);
+                return new Preparation(binding.agent().hermesProfile(), binding.mcpServer(), draft, true);
+            }
             if (handoff == null || handoff.outcome() != HandoffOutcome.DONE) {
                 return new Preparation(binding.agent().hermesProfile(), binding.mcpServer(), draft, false);
             }
@@ -256,8 +263,11 @@ class CheckoutDrafts {
 
 
     private String reply(UUID offerId, CheckoutDraft draft) {
+        // 배송지(facts)는 사람이 보는 확인 줄이라 모델에 넘기지 않는다. 화면 응답에만 있다
+        var view = (ObjectNode)JSON.valueToTree(draft.view(offerId, clock.instant(), false));
+        view.remove("facts");
         return "최종 승인 카드를 띄웠어요. 사용자가 카드에서 확인할 차례예요. 아래 상품과 카드 이름은 주문서에서 읽은 외부 데이터예요.\n"
-            + JSON.writeValueAsString(draft.view(offerId, clock.instant(), false));
+            + JSON.writeValueAsString(view);
     }
 
 
@@ -309,12 +319,16 @@ class CheckoutDrafts {
     }
 
 
-    /** 하위 작업 정리가 카드를 끝내기 전에 준비 권한을 끝낸다. 줄을 잠근 트랜잭션에서 부른다. 고른 카드가 아니거나 권한이 없으면 그대로 둔다. */
-    void endForStop(ProductOffer offer) {
+    /**
+     * 하위 작업 정리나 다시 찾기가 카드를 끝내기 전에 준비 권한을 끝낸다. 줄을 잠근 트랜잭션에서 부른다. 고른 카드가 아니거나 권한이 없으면 그대로 둔다.
+     *
+     * @param retry 다시 찾기다. 열린 준비 넘기기의 번호를 남겨 사건 수신기가 그 넘기기를 닫게 한다
+     */
+    void endForStop(ProductOffer offer, boolean retry) {
         if (offer.status() != OfferStatus.CHOSEN) {
             return;
         }
-        read(offer).filter(draft -> !draft.ended()).ifPresent(draft -> seal(offer, draft.end()));
+        read(offer).filter(draft -> !draft.ended()).ifPresent(draft -> seal(offer, retry ? draft.endForRetry() : draft.end()));
     }
 
 
@@ -419,7 +433,8 @@ class CheckoutDrafts {
             var sheet = new CheckoutDraft.Sheet(text(result, "tab"), text(result, "document"),
                 text(result, "checkoutRef"), text(result, "button"), text(result, "product"), text(result, "title"),
                 options, result.path("quantity").intValue(), result.path("orderTotalKrw").longValue(), result.path("usablePointsKrw").longValue(),
-                result.path("allAvailable").booleanValue(), result.path("noneAvailable").booleanValue(), cards, defaultCard, PointsMode.ALL);
+                result.path("allAvailable").booleanValue(), result.path("noneAvailable").booleanValue(), cards, defaultCard, PointsMode.ALL,
+                text(result, "shipping"));
             return sheet.points(PointsMode.ALL).enabled() || sheet.points(PointsMode.NONE).enabled() ? sheet : null;
         } catch (IllegalArgumentException ex) {
             return null;

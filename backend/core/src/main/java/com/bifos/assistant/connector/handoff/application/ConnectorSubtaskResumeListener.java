@@ -1,11 +1,15 @@
 package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
@@ -29,14 +33,32 @@ class ConnectorSubtaskResumeListener {
     private final SubtaskExecutionRepository subtaskExecutions;
     private final SubtaskScheduler scheduler;
     private final BackgroundTasks tasks;
+    private final SubtaskOfferWaits offerWaits;
+    private final ConnectorActionRepository actionRows;
+    private final ConnectorHandoffs handoffs;
 
 
-    private void request(Long userId, Long originExecutionId) {
+    private void request(Long userId, Long originExecutionId, Runnable before) {
         Long subtaskId = subtaskExecutions.findSubtaskId(originExecutionId);
         if (subtaskId != null) {
             // 사건은 다른 트랜잭션이 커밋한 직후의 콜백에서도 온다. 그 자리의 끝난 트랜잭션에 참여하면 전이가 저장되지 않으므로 새 스레드에서 한다.
-            tasks.start("subtask-resume-" + subtaskId, () -> scheduler.requestResume(userId, subtaskId));
+            tasks.start("subtask-resume-" + subtaskId, () -> {
+                before.run();
+                scheduler.requestResume(userId, subtaskId);
+            });
         }
+    }
+
+
+    /**
+     * 다시 찾기를 누른 카드의 준비가 남긴 열린 넘기기를 닫는다. 열린 채면 하위 작업이 사람 손으로 멈춰 다시 실행되지 않는다. 새 카드가 그 넘기기를 대신하므로
+     * {@code SUPERSEDED} 로 닫아 넘길 글을 만들지 않고, 이어 갈 실행이 없으니 남긴 탭도 놓는다(docs/features/connectors/purchase-flow/design.md 의
+     * 「다시 찾기」).
+     */
+    private void closeRetriedHandoff(Long userId, UUID offerId) {
+        offerWaits.retriedHandoff(userId, offerId).flatMap(actionRows::findById)
+            .filter(action -> action.handoff() != null && action.handoff().need() != null && action.handoff().closedAt() == null)
+            .ifPresent(action -> handoffs.close(action, true, HandoffOutcome.SUPERSEDED));
     }
 
 
@@ -45,12 +67,14 @@ class ConnectorSubtaskResumeListener {
         try {
             var action = actions.findByPublicId(event.actionId());
             if (action.isPresent()) {
-                request(action.get().userId(), action.get().originExecutionId());
+                request(action.get().userId(), action.get().originExecutionId(), () -> {
+                });
                 return;
             }
             // 상품 고르기 카드도 바뀔 때 같은 사건을 낸다(카드 번호). 사람이 고르거나 다시 찾기를 누르면 그 하위 작업이 이어 간다
             // (docs/features/connectors/purchase-flow/design.md 의 「사람이 고를 때」)
-            offers.findOwnerAndOriginByPublicId(event.actionId()).ifPresent(found -> request(found.getUserId(), found.getOriginExecutionId()));
+            offers.findOwnerAndOriginByPublicId(event.actionId()).ifPresent(found -> request(found.getUserId(), found.getOriginExecutionId(),
+                () -> closeRetriedHandoff(found.getUserId(), event.actionId())));
         } catch (RuntimeException ex) {
             log.warn("바뀐 줄의 하위 작업을 다시 실행하도록 청하지 못했다 actionId={}", event.actionId(), ex);
         }
