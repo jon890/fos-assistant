@@ -18,7 +18,8 @@ import java.util.Set;
  * @param loginCheck 시작하기 전에 비서가 로그인 상태를 볼지
  * @param conditions 시작할 때 확정한 조건 줄의 글. 시작 전에는 null
  */
-public record WorkPlan(int v, List<Question> questions, List<String> known, List<Step> steps, boolean loginCheck, String conditions) {
+public record WorkPlan(int v, List<Question> questions, List<String> known, List<Step> steps, boolean loginCheck, String conditions,
+    boolean withUserMessage, Long loginExecutionId) {
 
 
     public static final int VERSION = 1;
@@ -42,7 +43,17 @@ public record WorkPlan(int v, List<Question> questions, List<String> known, List
 
     /** 시작하기 전의 계획이다. */
     public static WorkPlan of(List<Question> questions, List<String> known, List<Step> steps, boolean loginCheck) {
-        return new WorkPlan(VERSION, questions, known, steps, loginCheck, null);
+        return new WorkPlan(VERSION, questions, known, steps, loginCheck, null, false, null);
+    }
+
+
+    public WorkPlan withStart(String confirmedConditions, Long executionId) {
+        return new WorkPlan(v, questions, known, steps, loginCheck, confirmedConditions, withUserMessage, executionId);
+    }
+
+
+    public WorkPlan withOriginalMessage() {
+        return new WorkPlan(v, questions, known, steps, loginCheck, conditions, true, loginExecutionId);
     }
 
 
