@@ -42,9 +42,13 @@ jobs:
             echo "빌드 인자 없이 빌드가 통과했다" >&2
             exit 1
           fi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
       - name: 띄워서 확인
         run: |
-          python3 browser-image/scripts/probe.py --image browser-image-probe:ci \
+          node browser-image/scripts/probe.ts --image browser-image-probe:ci \
             --subnet 198.18.100.0/24 --backend-address 198.18.100.2 --cdp-port 47311 --shm-mb 320 \
             --profile-dir /srv/probe-profile
 
