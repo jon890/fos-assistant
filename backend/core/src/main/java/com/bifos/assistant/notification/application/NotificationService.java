@@ -1,5 +1,6 @@
 package com.bifos.assistant.notification.application;
 
+import com.bifos.assistant.notification.application.dto.ExecutionNotice;
 import com.bifos.assistant.notification.application.dto.NotificationCreated;
 import com.bifos.assistant.notification.application.dto.NotificationCursor;
 import com.bifos.assistant.notification.application.dto.NotificationEvent;
@@ -306,6 +307,37 @@ public class NotificationService {
             return Map.of();
         }
         return notifications.findAllById(ids).stream().collect(Collectors.toMap(Notification::id, it -> it));
+    }
+
+
+    /**
+     * 그 사용자의 알림 가운데 그 루트 실행의 실행 기록을 가리키는 줄이다. 미룬 줄도 돌려준다. 평가 시나리오가 셸 사용 알림을 판정할 때 쓴다
+     * (docs/features/admin/scenario-checks/design.md 의 "사람 없는 실행의 셸 알림과 조용한 시간").
+     */
+    @Transactional(readOnly = true)
+    public List<ExecutionNotice> ofExecution(Long userId, Long rootExecutionId) {
+        if (rootExecutionId == null) {
+            return List.of();
+        }
+        return notifications.findByUserIdAndTargetExecutionIdOrderByIdAsc(userId, rootExecutionId).stream()
+            .map(notification -> new ExecutionNotice(notification.kind(), notification.title(), notification.deliverAfter(),
+                notification.targetExecutionId()))
+            .toList();
+    }
+
+
+    /**
+     * 그 사용자의 알림 가운데 그 루트 실행들의 실행 기록을 가리키는 줄을 지운다. 평가 시나리오가 단계 뒤에 미룬 알림을 남기지 않게 쓴다. 다른 사용자의 줄과
+     * 다른 실행의 줄은 지우지 않는다.
+     *
+     * @return 지운 줄 수
+     */
+    @Transactional
+    public int deleteOfExecutions(Long userId, Collection<Long> rootExecutionIds) {
+        if (rootExecutionIds.isEmpty()) {
+            return 0;
+        }
+        return notifications.deleteByUserIdAndTargetExecutionIdIn(userId, rootExecutionIds);
     }
 
 

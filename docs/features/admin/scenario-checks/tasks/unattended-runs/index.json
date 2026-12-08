@@ -1,0 +1,42 @@
+{
+  "name": "unattended-runs",
+  "description": "시나리오 PR6: 사람 없는 실행의 셸 알림, 조용한 시간, 아침 브리핑의 쓰기 0건",
+  "pr_scope": "평가 사용자의 예약 작업 즉시 발화와 셸 알림 판정, 넣은 시각의 보낼 시각 판정, 브리핑 트리의 쓰기 0건 판정을 시나리오로 더한다.",
+  "deferred": [],
+  "status": "pending",
+  "created_at": "2026-12-08",
+  "spec": "docs/features/admin/scenario-checks/spec.md",
+  "design": "docs/features/admin/scenario-checks/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ10"
+  ],
+  "total_phases": 3,
+  "current_phase": 2,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ10"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ10"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ10"
+      ]
+    }
+  ]
+}

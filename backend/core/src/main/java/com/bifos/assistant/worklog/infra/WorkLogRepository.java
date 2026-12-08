@@ -31,6 +31,10 @@ public interface WorkLogRepository extends Repository<WorkLog, Long> {
     Optional<WorkLog> findByUserIdAndSourceKey(Long userId, String sourceKey);
 
 
+    /** 그 실행들이 남긴 그 종류의 줄 수다. */
+    long countByExecutionIdInAndKindIn(Collection<Long> executionIds, Collection<WorkLogKind> kinds);
+
+
     /** 그 종류의 줄 가운데 {@code occurredFrom} 이후에 일어나 결과가 {@code [resultFrom, resultTo)} 에 찬 줄이다. 결과 시각 순이다. */
     @Query("SELECT w FROM WorkLog w WHERE w.userId = :userId AND w.kind IN :kinds AND w.occurredAt >= :occurredFrom "
         + "AND w.result IS NOT NULL AND w.resultAt >= :resultFrom AND w.resultAt < :resultTo ORDER BY w.resultAt, w.id")
