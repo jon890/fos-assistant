@@ -1,26 +1,24 @@
+import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-response";
-import { requestControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 
-/** 관리자가 도구 목록을 읽고 그룹의 숨김 목록을 저장한다. */
-async function forward(request: Request) {
-  let body: unknown;
-  if (request.method === "PUT") {
-    const parsed = await readJsonBody(request);
-    if (!parsed.ok) return parsed.response;
-    body = parsed.body;
-  }
-  const opened = await requestControlPlane("/api/v1/admin/toolsets", {
-    method: request.method,
-    ...(body === undefined ? {} : { body }),
-  });
-  if (!opened.ok)
-    return errorResponse(opened.code, opened.message, opened.status);
-  return new Response(opened.response.body, {
-    status: opened.response.status,
-    headers: { "Content-Type": "application/json" },
-  });
+/** 관리자가 그룹 도구 목록을 읽는다. */
+export async function GET() {
+  const result = await callContract("get", "/api/v1/admin/toolsets");
+  return result.ok
+    ? NextResponse.json(result.data)
+    : errorResponse(result.code, result.message, result.status);
 }
 
-export const GET = forward;
-export const PUT = forward;
+/** 관리자가 그룹에서 숨길 도구 목록을 저장한다. */
+export async function PUT(request: Request) {
+  const parsed = await readJsonBody(request);
+  if (!parsed.ok) return parsed.response;
+  const result = await callContract("put", "/api/v1/admin/toolsets", {
+    body: parsed.body,
+  });
+  return result.ok
+    ? new NextResponse(null, { status: result.status })
+    : errorResponse(result.code, result.message, result.status);
+}

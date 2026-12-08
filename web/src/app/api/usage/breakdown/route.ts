@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 
 /**
@@ -10,13 +10,12 @@ import { errorResponse } from "@/lib/api-response";
  */
 export async function GET(request: Request) {
   const asked = new URL(request.url).searchParams;
-  const query = new URLSearchParams({ axis: asked.get("axis") ?? "" });
-  const month = asked.get("month");
-  if (month) query.set("month", month);
+  const axis = asked.get("axis") ?? "";
+  const month = asked.get("month") || undefined;
 
-  const result = await callControlPlane<unknown>(
-    `/api/v1/usage/breakdown?${query.toString()}`,
-  );
+  const result = await callContract("get", "/api/v1/usage/breakdown", {
+    query: { axis, month },
+  });
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);
   }

@@ -1,27 +1,5 @@
 import type { components } from "../../build/contracts/control-plane.ts";
-export type AdminAgent = {
-  id: number;
-  code: string;
-  name: string;
-  hermesProfile: string;
-  apiBaseUrl: string;
-  costMode: string;
-  credentialScope: string;
-  visibility: "PRIVATE" | "GROUP";
-  ownerUserId: number | null;
-  enabled: boolean;
-  /** 한 줄 소개, 아이콘, 색. 관리자 영역 상세가 남의 비공개 에이전트의 소개를 이 값으로 그린다 */
-  description?: string | null;
-  icon?: string | null;
-  color?: string | null;
-  /** 붙은 플러그인이 모두 없어져 쓸 수 없다. 목록에서만 온다. 옛 응답에는 없을 수 있다 */
-  connectorRemoved?: boolean;
-  /**
-   * 이 에이전트가 주인의 기본 비서다. 사용자 목록의 `primary`(요청자의 기본 비서)와 달리 주인을 기준으로 한다.
-   * 관리자 영역이 다른 사용자의 비서를 살구빛으로 그리는 데 쓴다. 옛 응답에는 없을 수 있어 없으면 거짓이다
-   */
-  primary?: boolean;
-};
+export type AdminAgent = components["schemas"]["AdminAgentView"];
 
 /** 에이전트가 할 수 있는 일이다. 붙어 쓸 수 있는 플러그인 이름과 올린 스킬 이름이다(docs/features/agent/agent-team/flow.md 「소개와 할 수 있는 일」). */
 export type AgentCapabilities = components["schemas"]["CapabilitiesView"];

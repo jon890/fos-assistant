@@ -31,7 +31,7 @@ const POLL_MS = 10_000;
 
 type Loaded = {
   evaluation: EvaluationUserStatus;
-  checks: QualityCheck[];
+  checks: readonly QualityCheck[];
   nextCursor: string | null;
 };
 

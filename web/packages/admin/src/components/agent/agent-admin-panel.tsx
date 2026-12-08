@@ -11,7 +11,7 @@ import { PRIVATE_VISIBILITY, type AdminAgent } from "@fos/shared/lib/agent.ts";
 export type { AdminAgent } from "@fos/shared/lib/agent.ts";
 
 type Props = {
-  initialAgents: AdminAgent[];
+  initialAgents: readonly AdminAgent[];
   ownerEmail: string;
   currentUserId: number;
 };

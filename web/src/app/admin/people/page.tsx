@@ -1,14 +1,13 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { PeopleAdminPanel } from "@fos/admin/components/people-admin-panel.tsx";
-import { callControlPlane } from "@/lib/control-plane";
-import type { Person } from "@fos/admin/lib/people.ts";
+import { callContract } from "@/lib/control-plane";
 
 export default async function PeopleAdminPage() {
   const session = await auth();
   if (!session?.user?.email) redirect("/signin");
 
-  const result = await callControlPlane<Person[]>("/api/v1/admin/people");
+  const result = await callContract("get", "/api/v1/admin/people");
   if (!result.ok) {
     if (result.status === 403) redirect("/");
     return <p className="text-sm">{result.message}</p>;

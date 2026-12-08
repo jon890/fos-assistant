@@ -1,29 +1,13 @@
+import type { components } from "@fos/shared/contracts/control-plane";
 /** 에이전트가 받는 Memory 영역의 관리 화면 값이다. 칸의 뜻은 `docs/features/memory/memory/README.md` 가 갖는다. */
 
-export type AgentMemoryCollection = {
-  key: string;
-  displayName: string;
-  /** 그룹의 영역 목록에 있는 영역이다. 거짓이면 목록에서 빠졌지만 아직 받고 있는 영역이다. */
-  listed: boolean;
-  granted: boolean;
-  /** 그 영역에서 실릴 수 있는 항목 수다. */
-  entryCount: number;
-};
+export type AgentMemoryCollection =
+  components["schemas"]["AgentMemoryCollectionView"];
 
-export type AgentMemoryChange = {
-  collection: string;
-  changeType: "GRANTED" | "REVOKED";
-  changedByName: string | null;
-  changedAt: string;
-};
+export type AgentMemoryChange = components["schemas"]["AgentMemoryChangeView"];
 
-export type AgentMemorySetting = {
-  /** 수를 센 대상이다. `OWNER` 는 주인의 기억과 그룹 기억, `GROUP` 은 그룹 기억만이다. */
-  countedFor: "OWNER" | "GROUP";
-  ownerName: string | null;
-  collections: AgentMemoryCollection[];
-  changes: AgentMemoryChange[];
-};
+export type AgentMemorySetting =
+  components["schemas"]["AgentMemorySettingView"];
 
 /** 관리자가 고르는 중인 값이다. 영역의 key 마다 받음을 갖는다. */
 export type AgentMemoryDraft = Record<string, { granted: boolean }>;

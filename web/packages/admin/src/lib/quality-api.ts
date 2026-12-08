@@ -1,3 +1,4 @@
+import type { components } from "@fos/shared/contracts/control-plane";
 /** 관리자 「품질」 화면이 주고받는 모양과 서버 라우트 호출이다. 칸의 뜻은 `docs/features/admin/agent-quality/design.md` 의 「관리자 API」 가 갖는다. */
 
 /** 확인 줄의 공개 식별자 형식이다. 서버 라우트가 경로에 넣기 전에 본다. */
@@ -5,43 +6,18 @@ export const PUBLIC_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** 기능 하나의 결과다. 대화와 실행 번호는 실패한 기능에만 30일 동안 있다. */
-export type QualityFeatureResult = {
-  feature: string;
-  status: "PASSED" | "FAILED" | "TIMED_OUT";
-  reasonCode: string | null;
-  elapsedMs: number;
-  conversationPublicId: string | null;
-  executionIds: number[];
-};
+export type QualityFeatureResult = components["schemas"]["FeatureResultView"];
 
 /**
  * 배포 뒤 확인 한 번이다. 도는 동안 `finishedAt` 과 `elapsedMs` 는 null 이다.
  * `environmentError` 는 통과하지 못한 기능이 모두 평가 비서의 Control Plane 연결이 없던 환경 오류라는 뜻이다. 규칙 미달과 섞이면 거짓이다.
  */
-export type QualityCheck = {
-  publicId: string;
-  trigger: "PIPELINE" | "ADMIN";
-  status: "RUNNING" | "PASSED" | "FAILED";
-  startedAt: string;
-  finishedAt: string | null;
-  elapsedMs: number | null;
-  itemCount: number;
-  modelCallCount: number;
-  results: QualityFeatureResult[];
-  environmentError: boolean;
-};
+export type QualityCheck = components["schemas"]["DeployCheckView"];
 
-export type QualityCheckPage = {
-  items: QualityCheck[];
-  nextCursor: string | null;
-};
+export type QualityCheckPage = components["schemas"]["DeployCheckPage"];
 
 /** 평가 전용 사용자의 준비 상태다. `missing` 이 비었으면 준비됐다. */
-export type EvaluationUserStatus = {
-  ready: boolean;
-  hermesProfile: string | null;
-  missing: string[];
-};
+export type EvaluationUserStatus = components["schemas"]["EvaluationUserView"];
 
 /** 기능 이름이다. 알림 본문(`DeployCheckRuns.featureLabel`)과 같은 이름을 쓴다. */
 export const FEATURE_LABELS: Record<string, string> = {
@@ -131,32 +107,10 @@ export function fetchQualityExecutionTree(
 }
 
 /** 한 주(서비스 시간대 월요일 시작)에 끝난 구매 일의 값이다. 비율은 그만둠과 판정하지 못한 일을 뺀 분모가 0 이면 null 이다. */
-export type TaskOutcomeWeek = {
-  weekStart: string;
-  tasks: number;
-  oneShot: number;
-  retried: number;
-  handedOff: number;
-  failed: number;
-  abandoned: number;
-  undecided: number;
-  oneShotRate: number | null;
-  tokensPerTask: number | null;
-  playbookVersions?: string[];
-  playbookChangeDates?: string[];
-};
+export type TaskOutcomeWeek = components["schemas"]["TaskOutcomeWeek"];
 
 /** 사 달라고 맡긴 구매 일의 플러그인별 주간 판정이다. 모든 그룹을 합친 값이고 사용자와 본문은 없다. */
-export type TaskOutcomeReport = {
-  weeks: number;
-  connectors: {
-    connector: string;
-    title: string;
-    version: number;
-    pending: number;
-    weeks: TaskOutcomeWeek[];
-  }[];
-};
+export type TaskOutcomeReport = components["schemas"]["TaskOutcomeReportView"];
 
 export function fetchTaskOutcomes(weeks = 8): Promise<Response> {
   return fetch(`/api/admin/quality/task-outcomes?weeks=${weeks}`, {
@@ -168,19 +122,11 @@ export function fetchTaskOutcomes(weeks = 8): Promise<Response> {
  * 한 주(서비스 시간대 월요일 시작)에 시작한 실행 가운데 화면 도구를 쓴 실행의 값이다.
  * `undecided` 는 이름을 모르는 중계 호출 때문에 판정하지 못한 실행 수이고 `runs` 에 들지 않는다. `rate` 는 `runs` 가 0 이면 null 이다.
  */
-export type BrowserGuideWeek = {
-  weekStart: string;
-  runs: number;
-  readFirst: number;
-  undecided: number;
-  rate: number | null;
-  guideChangeDates: string[];
-};
+export type BrowserGuideWeek = components["schemas"]["BrowserGuideWeek"];
 
 /** 브라우저 공통 요령을 먼저 읽은 비율이다. 모든 그룹을 합친 값이고 실행이 없는 주도 최근 주부터 든다. */
-export type BrowserGuideReport = {
-  weeks: BrowserGuideWeek[];
-};
+export type BrowserGuideReport =
+  components["schemas"]["BrowserGuideReportView"];
 
 export function fetchBrowserGuide(weeks = 8): Promise<Response> {
   return fetch(`/api/admin/quality/browser-guide?weeks=${weeks}`, {
@@ -189,70 +135,24 @@ export function fetchBrowserGuide(weeks = 8): Promise<Response> {
 }
 
 /** 평가 묶음 하나다. 「지금 돌리기」 가 고를 목록이다. */
-export type EvalBundle = {
-  id: string;
-  title: string;
-  questionCount: number;
-  timeoutMinutes: number;
-};
+export type EvalBundle = components["schemas"]["EvalBundleView"];
 
 /**
  * 평가 한 번의 묶음 결과다. 끝나기 전이면 `status` 가 null 이다.
  * `PENDING_COMPARE` 는 규칙 기준을 넘고 사람 비교만 남은 답변 품질 묶음, `EXTERNAL` 은 옛 채점기를 지우기 전에 끝난 줄의 밖에서 채점한 묶음이다.
  */
-export type EvalBundleResult = {
-  id: string;
-  status: "PASSED" | "FAILED" | "PENDING_COMPARE" | "EXTERNAL" | null;
-  passed: number;
-  ran: number;
-  skipped: number;
-  errors: number;
-  answer: { reasons: string[] } | null;
-};
+export type EvalBundleResult = components["schemas"]["BundleView"];
 
 /** 평가 문항 하나의 결과다. 대화와 실행 번호는 실패한 문항과 사람 비교 문항(`keep`)에만 30일 동안 있다. */
-export type EvalItem = {
-  bundle: string;
-  question: string;
-  status: "RUNNING" | "PASSED" | "FAILED" | "TIMED_OUT" | "SKIPPED";
-  reasonCode: string | null;
-  failures: string[];
-  elapsedMs: number;
-  conversationPublicId: string | null;
-  executionIds: number[];
-  keep: boolean;
-};
+export type EvalItem = components["schemas"]["ItemView"];
 
 /** 평가 한 번이다. 도는 동안 `finishedAt` 과 `elapsedMs` 는 null 이다. `bundles` 는 고른 묶음이고 끝나야 결과가 찬다. */
-export type QualityEval = {
-  publicId: string;
-  trigger: "ADMIN" | "SCHEDULED";
-  status: "RUNNING" | "PASSED" | "FAILED";
-  tier: string | null;
-  startedAt: string;
-  finishedAt: string | null;
-  elapsedMs: number | null;
-  itemCount: number;
-  modelCallCount?: number;
-  modelCallsComplete?: boolean | null;
-  cleaned: boolean;
-  bundles: EvalBundleResult[];
-  items: EvalItem[];
-  environmentError: boolean;
-};
+export type QualityEval = components["schemas"]["EvalView"];
 
-export type QualityEvalPage = {
-  items: QualityEval[];
-  nextCursor: string | null;
-};
+export type QualityEvalPage = components["schemas"]["EvalPage"];
 
 /** 남겨 둔 평가 대화의 메시지 하나다. */
-export type EvalMessage = {
-  role: string;
-  content: string | null;
-  executionId: number | null;
-  createdAt: string;
-};
+export type EvalMessage = components["schemas"]["EvalMessageView"];
 
 /** 평가 문항의 까닭이다. 배포 뒤 확인과 같은 코드는 {@link REASON_LABELS} 를 쓴다. */
 export const EVAL_REASON_LABELS: Record<string, string> = {
@@ -292,53 +192,17 @@ export function fetchEvalConversation(publicId: string): Promise<Response> {
 }
 
 /** 관리자가 고를 시나리오 하나다. `stable` 은 하루 한 번 자동 실행의 대상인가이고, 아니면 관리자가 골라야만 돈다. */
-export type ScenarioDefinition = {
-  id: string;
-  title: string;
-  version: number;
-  stepCount: number;
-  stable: boolean;
-};
+export type ScenarioDefinition =
+  components["schemas"]["ScenarioDefinitionView"];
 
 /** 시나리오 단계 하나의 상태다. `FAILED` 만 제품이 기대와 다르게 동작한 것이고 `ERROR` 와 `INTERRUPTED` 는 아니다. */
-export type ScenarioStepStatus =
-  | "NOT_RUN"
-  | "RUNNING"
-  | "PASSED"
-  | "FAILED"
-  | "TIMED_OUT"
-  | "ERROR"
-  | "INTERRUPTED";
+export type ScenarioStepStatus = components["schemas"]["StepView"]["status"];
 
 /** 단계 하나다. `expected` 와 `observed` 는 비교한 값의 짧은 요약이고 질문과 답 본문은 없다. 대화를 지웠으면 `conversationPublicId` 는 null 이다. */
-export type ScenarioStep = {
-  id: string;
-  action: "send" | "press" | "brief";
-  status: ScenarioStepStatus;
-  reason: string | null;
-  expected: string[];
-  observed: string[];
-  startedAt: string | null;
-  finishedAt: string | null;
-  conversationPublicId: string | null;
-};
+export type ScenarioStep = components["schemas"]["StepView"];
 
 /** 시나리오 실행 한 번이다. `interrupted` 는 재기동이나 실행 마감으로 끊긴 단계가 있다는 뜻이고 제품 실패와 나눠 본다. */
-export type ScenarioRun = {
-  publicId: string;
-  scenarioId: string;
-  version: number;
-  title: string;
-  trigger: "ADMIN" | "SCHEDULED";
-  status: "RUNNING" | "PASSED" | "FAILED";
-  startedAt: string;
-  finishedAt: string | null;
-  elapsedMs: number | null;
-  modelCallCount?: number;
-  modelCallsComplete?: boolean | null;
-  interrupted: boolean;
-  steps: ScenarioStep[];
-};
+export type ScenarioRun = components["schemas"]["ScenarioRunView"];
 
 /** 옛 실행의 추정값은 숨기고 수집한 호출의 범위를 함께 보여 준다. */
 export function modelCallLabel(run: QualityEval | ScenarioRun): string {
@@ -349,10 +213,7 @@ export function modelCallLabel(run: QualityEval | ScenarioRun): string {
   return run.modelCallsComplete ? count : `${count} 확인 · 집계 미완료`;
 }
 
-export type ScenarioRunPage = {
-  items: ScenarioRun[];
-  nextCursor: string | null;
-};
+export type ScenarioRunPage = components["schemas"]["ScenarioPage"];
 
 export function fetchScenarios(): Promise<Response> {
   return fetch("/api/admin/quality/scenarios", { cache: "no-store" });

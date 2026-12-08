@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { AGENT_CODE_PATTERN } from "@/lib/agent";
 import { errorResponse } from "@/lib/api-response";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 
 type RouteContext = { params: Promise<{ code: string }> };
@@ -18,8 +18,10 @@ function invalidCode() {
 export async function GET(_request: Request, context: RouteContext) {
   const { code } = await context.params;
   if (!AGENT_CODE_PATTERN.test(code)) return invalidCode();
-  const result = await callControlPlane<unknown>(
-    `/api/v1/admin/agents/${code}/memory-collections`,
+  const result = await callContract(
+    "get",
+    "/api/v1/admin/agents/{code}/memory-collections",
+    { params: { code } },
   );
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);
@@ -33,9 +35,10 @@ export async function PUT(request: Request, context: RouteContext) {
   if (!AGENT_CODE_PATTERN.test(code)) return invalidCode();
   const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;
-  const result = await callControlPlane<unknown>(
-    `/api/v1/admin/agents/${code}/memory-collections`,
-    { method: "PUT", body: parsed.body },
+  const result = await callContract(
+    "put",
+    "/api/v1/admin/agents/{code}/memory-collections",
+    { params: { code }, body: parsed.body },
   );
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);

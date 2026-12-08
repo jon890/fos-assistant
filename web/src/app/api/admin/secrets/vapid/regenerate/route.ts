@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 import { readJsonBody } from "@/lib/json-body";
 import { rejectCrossOrigin } from "@/lib/same-origin";
@@ -11,10 +11,10 @@ export async function POST(request: Request) {
   const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;
   const { subject, expectedPublicKey } = parsed.body;
-  const result = await callControlPlane(
+  const result = await callContract(
+    "post",
     "/api/v1/admin/secrets/vapid/regenerate",
     {
-      method: "POST",
       body: {
         subject: typeof subject === "string" ? subject : undefined,
         expectedPublicKey:
