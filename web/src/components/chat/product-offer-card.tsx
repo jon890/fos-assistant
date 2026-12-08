@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -18,6 +18,8 @@ import {
   type ProductOffer,
 } from "@/lib/product-offer";
 import { ChatCardFrame } from "./chat-card-frame";
+import { PurchaseApprovalSection } from "./purchase-approval-section";
+import { useOfferNow } from "./use-offer-now";
 
 const WON = new Intl.NumberFormat("ko-KR");
 const won = (value: number) => `${WON.format(value)}원`;
@@ -42,11 +44,17 @@ export function ProductOfferCard({
   /** 다시 그리기 전에 온 두 번째 누름도 막는다. 같은 카드로 고르기를 두 번 보내지 않는다 */
   const inFlight = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  const now = useNow(offer);
+  const now = useOfferNow(offer);
   const folded = offer.status === "FOLDED";
   const expired = offerExpired(offer, now);
   const open = offer.status === "OPEN" && !expired;
   const groups = mergedGroups(snapshot.sellers);
+  const approval = offer.purchaseApproval;
+  /** 이 화면이 처음 본 승인 개정이다. 더 새 개정이 오면 주문서 조건이 바뀌어 다시 묻는 것이다 */
+  const [firstRevision, setFirstRevision] = useState(
+    approval?.revision ?? null,
+  );
+  if (firstRevision === null && approval) setFirstRevision(approval.revision);
 
   async function send(action: () => ReturnType<typeof cancelProductOffer>) {
     if (inFlight.current) return;
@@ -163,6 +171,13 @@ export function ProductOfferCard({
           </li>
         ))}
       </ul>
+      {approval ? (
+        <PurchaseApprovalSection
+          key={approval.revision}
+          {...{ approval, now, onChanged }}
+          changed={firstRevision !== null && approval.revision > firstRevision}
+        />
+      ) : null}
       {error ? (
         <p role="alert" className="text-xs text-destructive">
           {error}
@@ -362,20 +377,4 @@ function sellerOptions(seller: OfferSeller, options: OfferOptions) {
       .filter((group) => Object.hasOwn(options, group.name))
       .map((group) => [group.name, options[group.name]]),
   );
-}
-
-/** 열린 카드는 수명이 끝나는 순간 한 번 다시 그린다. 서버를 부르지 않는다. */
-function useNow(offer: ProductOffer) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (offer.status !== "OPEN") return;
-    const left = Date.parse(offer.expiresAt) - Date.now();
-    if (left <= 0) return;
-    const timer = window.setTimeout(
-      () => setNow(Date.now()),
-      Math.min(left + 50, 2_147_000_000),
-    );
-    return () => window.clearTimeout(timer);
-  }, [offer.status, offer.expiresAt]);
-  return now;
 }
