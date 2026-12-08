@@ -101,6 +101,7 @@ class StoredEnumNamesTest {
                 "MAINTENANCE_PROPOSED",
                 "MAINTENANCE_CONFIRMED",
                 "MAINTENANCE_DENIED",
+                "MAINTENANCE_APPLIED",
                 "SHOWN",
                 "OPENED",
                 "ACTED",

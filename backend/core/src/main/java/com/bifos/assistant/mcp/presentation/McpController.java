@@ -480,7 +480,6 @@ public class McpController {
                 value.summary(),
                 value.memoryId(),
                 value.collection(),
-                Boolean.TRUE.equals(value.archivable()),
                 value.replaces()));
     }
 

@@ -15,6 +15,7 @@ import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
+import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
 import java.time.Clock;
@@ -23,6 +24,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -71,6 +73,13 @@ public class MemoryOrganizing {
     @Transactional(readOnly = true)
     public boolean hasProposals(Long userId, String collection) {
         return memories.findAllById(memories.findPersonalProposalIdsIn(userId, collection)).stream().anyMatch(Memory::readable);
+    }
+
+
+    /** 그 collection 에 쓰는 중인 개인 맥락 주제 문서가 있는가. 날짜에 따라 끝나는 일이 있어 이런 collection 은 날마다 정리한다(설계 「자동 보관(PR3)」). */
+    @Transactional(readOnly = true)
+    public boolean hasActiveTopics(Long userId, String collection) {
+        return memories.exists(MemoryQueries.activePersonalTopics(userId, Set.of(collection)));
     }
 
 
@@ -170,20 +179,22 @@ public class MemoryOrganizing {
 
 
     /**
-     * 그날 그 사용자의 하루 정리가 바꾼 것의 수다. 하루 정리 실행의 기록(합치기, 고치기, 제안 처리, 보관)과 코드 단계와 제안 지우기의 버전 기록을 센다.
+     * 그날 그 사용자의 하루 정리가 바꾼 것의 수다. 하루 정리 실행의 기록(합치기, 고치기, 제안 처리, 보관)과 코드 단계와 제안 지우기의 버전 기록에 정비 작업의
+     * 규칙 보관을 더한다.
      *
      * @param executionIds 그날의 하루 정리 실행 번호
+     * @param ruleArchived 그날 정비 작업이 보관한 수({@code MAINTENANCE_APPLIED} 사건)
      * @param since 그날의 시작
      */
     @Transactional(readOnly = true)
-    public OrganizeChanges changesOn(Long userId, Collection<Long> executionIds, Instant since) {
+    public OrganizeChanges changesOn(Long userId, Collection<Long> executionIds, long ruleArchived, Instant since) {
         List<MemoryCapture> rows = executionIds.isEmpty() ? List.of() : captures.findByExecutionIdIn(executionIds).stream()
             .filter(capture -> !capture.undone() && capture.userId().equals(userId))
             .toList();
         long archived = rows.stream().filter(capture -> capture.kind() == MemoryCaptureKind.ARCHIVED).count();
         long written = rows.size() - archived;
         long cleaned = revisions.countByOwnerUserIdAndReasonStartingWithAndChangedAtGreaterThanEqual(userId, PREFIX, since);
-        return new OrganizeChanges(archived, written + cleaned);
+        return new OrganizeChanges(archived + ruleArchived, written + cleaned);
     }
 
 
