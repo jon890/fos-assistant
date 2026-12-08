@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.application;
 
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.when;
 import static com.bifos.assistant.browser.application.RecordingScreenSink.await;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -253,6 +254,11 @@ class BrowserScreenSessionAgentTabTest {
     }
 
 
+    private long refreshes() {
+        return mockingDetails(owners).getInvocations().stream().filter(call -> call.getMethod().getName().equals("refreshed")).count();
+    }
+
+
     @Test
     @DisplayName("owner 사건은 처음 붙을 때 보내고 주인이 바뀔 때만 다시 보낸다")
     void sendsOwnerOnStartAndOnChange() throws InterruptedException {
@@ -262,7 +268,9 @@ class BrowserScreenSessionAgentTabTest {
 
         owner.set(BrowserOwner.HUMAN);
         await(() -> sink.data("owner").size() >= 2);
-        Thread.sleep(100);
+        // 탭 확인이 두 번 더 돈 뒤에도 같은 주인이면 다시 보내지 않는다. 시간 대신 판정을 다시 읽은 횟수로 기다린다
+        long checks = refreshes();
+        await(() -> refreshes() >= checks + 2);
 
         assertThat(sink.data("owner")).containsExactly(BrowserOwnerView.NOBODY,
             new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.TAKEN, null, 0));
