@@ -76,7 +76,6 @@ public interface TaskRunRepository extends JpaRepository<TaskRun, Long> {
     List<Long> findUserTaskExecutionIds(@Param("executionIds") Collection<Long> executionIds, @Param("kind") TaskKind kind);
 
 
-    /** 사용자 정리 때 그 사용자의 예약 작업 실행 이력을 모두 지운다(ADR-20261101 / user-purge). 지운 행 수를 돌려준다. */
     /**
      * 그 작업의 기다리는 발화 줄을 한 문장으로 건너뜀으로 닫는다. 지금 {@code QUEUED} 인 줄만 바꿔, 그 사이 시작 단계가 {@code RUNNING} 으로 바꾼 줄은
      * 덮어쓰지 않는다(rule-68). 평가 사용자의 브리핑 줄을 끄거나 다시 발화하기 전에 쓴다.
@@ -88,6 +87,7 @@ public interface TaskRunRepository extends JpaRepository<TaskRun, Long> {
         @Param("reason") TaskRunReason reason, @Param("now") Instant now);
 
 
+    /** 사용자 정리 때 그 사용자의 예약 작업 실행 이력을 모두 지운다(ADR-20261101 / user-purge). 지운 행 수를 돌려준다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from TaskRun r where r.ownerUserId = :userId")
     int deleteAllOfOwner(@Param("userId") Long userId);
