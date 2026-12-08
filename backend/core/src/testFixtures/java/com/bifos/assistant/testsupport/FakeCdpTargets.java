@@ -42,6 +42,8 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
     public volatile String pageRead;
     /** 로그인 판정 식({@code browser/login-form.js})의 답이다. 없으면 읽기 식과 같은 {@link #pageRead} 다. */
     public volatile String loginForm;
+    /** 로그인 화면 요약 식의 답(JSON 글)이다. 없으면 {@link #pageRead} 의 주소로 빈 요약을 만든다. */
+    public volatile String loginScreen;
 
 
     @Override
@@ -74,6 +76,20 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
     }
 
 
+    /**
+     * 로그인 화면 요약 식({@code browser/login-screen.js} 의 {@code digest})에 답한다. {@link #loginScreen} 이 없으면 읽기 식 답의 주소로 글과 요소가 빈
+     * 최상위 요약이다. 조작 앞 판단의 답은 판단 실행 대역({@link SwitchableLoginJudgeRuns})이 정한다.
+     */
+    private String loginScreen() {
+        if (loginScreen != null) {
+            return loginScreen;
+        }
+        String url = pageRead == null ? "" : JSON.readTree(pageRead).path("result").path("value").path("url").asString("");
+        return "{\"result\":{\"value\":{\"top\":true,\"timeOrigin\":1,\"url\":" + JSON.writeValueAsString(url)
+            + ",\"title\":\"\",\"texts\":[],\"elements\":[],\"frames\":[]}}}";
+    }
+
+
     /** 사진 뒤 문서 주소 확인에 답한다. 읽기 식 답이 보고한 주소와 같은 문서에 있다고 본다. */
     private String documentUrl() {
         String url = pageRead == null ? "" : JSON.readTree(pageRead).path("result").path("value").path("url").asString("");
@@ -88,13 +104,15 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
             public CompletableFuture<JsonNode> send(String method, Map<String, Object> params) {
                 sent.add(method);
                 String expression = String.valueOf(params.get("expression"));
-                if ("Runtime.evaluate".equals(method) && expression.contains("\"op\":")) {
+                boolean digest = expression.contains("\"op\":\"digest\"");
+                if ("Runtime.evaluate".equals(method) && expression.contains("\"op\":") && !digest) {
                     commands.add(expression.substring(expression.lastIndexOf("})(") + 3));
                 }
                 String answer = switch (method) {
                     case "Page.getFrameTree" -> "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}";
                     case "Page.createIsolatedWorld" -> "{\"executionContextId\":7}";
                     case "Runtime.evaluate" -> "location.href".equals(expression) ? documentUrl()
+                        : digest ? loginScreen()
                         : expression.contains("\"op\":") ? "{\"result\":{\"value\":{\"ok\":true}}}"
                             : loginForm != null && expression.contains("USERNAME_AUTOCOMPLETE") ? loginForm : pageRead == null ? "{}" : pageRead;
                     case "Page.captureScreenshot" -> "{\"data\":\"/9j/AAA=\"}";
@@ -137,5 +155,6 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
         commands.clear();
         pageRead = null;
         loginForm = null;
+        loginScreen = null;
     }
 }

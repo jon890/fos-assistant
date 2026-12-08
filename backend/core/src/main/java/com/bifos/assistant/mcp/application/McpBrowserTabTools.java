@@ -22,6 +22,7 @@ import com.bifos.assistant.browser.application.dto.TabRef;
 import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.login.domain.OAuthRequests;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
@@ -34,6 +35,7 @@ import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
+import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
@@ -47,7 +49,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -103,6 +107,7 @@ public class McpBrowserTabTools {
     private final TaskKnowledgeTrail taskKnowledgeTrail;
     private final BrowserOwnedSites ownedSites;
     private final EarlierLoginCards earlierLogins;
+    private final LoginScreenGuard loginGuard;
 
 
     /**
@@ -219,6 +224,11 @@ public class McpBrowserTabTools {
                 "browser_page_read 로 화면을 다시 읽고 사람만 할 일은 사용자에게 넘긴다"));
         }
         try {
+            // 로그인 화면이면 누르거나 넣지 않는다. 승인 카드 없이 도는 길이라 구매 탭 허락보다 먼저 본다(in-chat-login 설계 「PR9 비서 도구 거절」)
+            Optional<Map<String, Object>> login = McpBrowserActPlan.oauthLink(read, steps).or(() -> loginGuard.refusal(caller, tabId));
+            if (login.isPresent()) {
+                return login.get();
+            }
             // 승인한 주문서 채우기가 비서를 기다리는 탭이면 구매 탭 허락으로 카드 없이 한다(purchase-flow 설계 「PR1 구매 탭 허락」)
             String callKey = Sha256.hex(caller.context().sessionId() + "\n" + caller.context().toolCallId());
             var actLog = new PageActLog(runWorkLogs.of(caller.originExecution()), "browser:mcp:" + caller.executionId() + ":" + callKey);
@@ -290,8 +300,21 @@ public class McpBrowserTabTools {
             return off.get();
         }
         PageClick click;
+        AtomicBoolean oauth = new AtomicBoolean();
         try {
-            click = acts.click(caller.user().id(), tabId, ref, ownedSites.owns(caller).or(url -> purchase.restrictFreeClick(caller, tabId, url)));
+            Optional<Map<String, Object>> login = loginGuard.refusal(caller, tabId);
+            if (login.isPresent()) {
+                return login.get();
+            }
+            // 승인 주소로 가는 링크는 맡는 사이트처럼 멈추고 표시를 남긴다
+            Predicate<String> authorize = url -> {
+                boolean found = OAuthRequests.authorize(url);
+                if (found) {
+                    oauth.set(true);
+                }
+                return found;
+            };
+            click = acts.click(caller.user().id(), tabId, ref, authorize.or(ownedSites.owns(caller)).or(url -> purchase.restrictFreeClick(caller, tabId, url)));
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.BROWSER_HUMAN_HELD) {
                 log.warn("browser page click tool failed executionId={} kind={}", caller.executionId(), ex.code());
@@ -301,6 +324,9 @@ public class McpBrowserTabTools {
         } catch (RuntimeException ex) {
             log.warn("browser page click tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
             return cdpFailure(ex, "누르지 못했다");
+        }
+        if (oauth.get() && click.status() == PageClick.Status.OWNED_SITE) {
+            return LoginScreenGuard.oauthRefusal();
         }
         if (!click.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), click.site());
@@ -380,6 +406,10 @@ public class McpBrowserTabTools {
             return McpToolService.jsonFailure(
                 Map.of("status", "invalid_url", "message", "http 나 https 의 공개 웹 주소만 열 수 있다. 내부 주소와 파일 주소는 열지 않는다."),
                 ToolFailureText.askUser("invalid_url"));
+        }
+        Optional<Map<String, Object>> oauth = LoginScreenGuard.oauth(url);
+        if (oauth.isPresent()) {
+            return oauth.get();
         }
         String site = BlockedSites.host(url);
         toolSites.record(caller.executionId(), caller.context().toolCallId(), site);

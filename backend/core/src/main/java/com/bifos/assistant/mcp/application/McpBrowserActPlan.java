@@ -4,7 +4,9 @@ import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.login.domain.OAuthRequests;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
+import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
 import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
 import com.bifos.assistant.shared.util.ToolFailureText;
@@ -74,6 +76,15 @@ final class McpBrowserActPlan {
     static Map<String, Object> login(LoginSignal signal) {
         return signal.requested() ? McpToolService.success(JSON.writeValueAsString(signal.body()))
             : McpToolService.jsonFailure(signal.body(), ToolFailureText.askUser(BrowserLoginSignal.STATUS));
+    }
+
+
+    /** 누르기 단계의 링크가 OAuth 승인 요청 주소로 가면 그 결과다(in-chat-login 설계 「PR9 비서 도구 거절」 의 탭 열기). 아니면 빈 값이다. */
+    static Optional<Map<String, Object>> oauthLink(PageRead read, List<PageStep> steps) {
+        boolean authorize = steps.stream().filter(step -> step.action() == PageStep.Action.CLICK)
+            .map(step -> read.element(step.ref()).map(element -> element.get(PageRead.HREF)).orElse(null))
+            .anyMatch(href -> href instanceof String url && OAuthRequests.authorize(url));
+        return authorize ? Optional.of(LoginScreenGuard.oauthRefusal()) : Optional.empty();
     }
 
 

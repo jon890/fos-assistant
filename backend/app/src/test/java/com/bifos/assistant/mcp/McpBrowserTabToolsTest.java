@@ -50,6 +50,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
 import com.bifos.assistant.testsupport.FakeCdpTargets;
+import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -94,6 +95,13 @@ class McpBrowserTabToolsTest {
         {"ref":"e1","kind":"link","label":"홈"},
         {"ref":"e2","kind":"button","label":"장바구니"},
         {"ref":"e3","kind":"link","label":"구매하기","human_only":true,"reason":"payment"}]}}}""";
+    /** 로그인 화면 판단의 답이다. */
+    private static final String LOGIN = "{\"login\": true, \"stage\": \"credentials\"}";
+    private static final String NOT_LOGIN = "{\"login\": false}";
+    /** 로그인 제공자의 OAuth 승인 요청 주소로 가는 링크가 있는 화면이다. */
+    private static final String OAUTH_LINK = """
+        {"result":{"value":{"url":"https://mail.example.com/login","title":"로그인","text":"로그인","elements":[
+        {"ref":"e1","kind":"link","label":"카카오로 시작하기","href":"https://kauth.example.com/oauth/authorize?client_id=abc&response_type=code","free_click":true}]}}}""";
     /** 쓰기가 아닌 누르기 요소가 있는 화면이다. */
     private static final String FREE = """
         {"result":{"value":{"url":"https://mail.example.com/inbox","title":"받은 편지함","text":"메일","elements":[
@@ -171,6 +179,9 @@ class McpBrowserTabToolsTest {
     @Autowired
     HandoffButtons buttons;
 
+    @Autowired
+    SwitchableLoginJudgeRuns judgeRuns;
+
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
     private AppUser dad;
@@ -197,6 +208,8 @@ class McpBrowserTabToolsTest {
         run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
         cdp.pages.add(new CdpTarget("TAB1", "받은 편지함", "https://mail.example.com/inbox"));
         cdp.pages.add(new CdpTarget("TAB2", "오늘의 뉴스", "https://news.example.com/today"));
+        // 조작 앞 판단은 따로 정하지 않으면 로그인 화면이 아니다(in-chat-login 설계 「PR9 비서 도구 거절」)
+        judgeRuns.answer(NOT_LOGIN);
     }
 
 
@@ -392,6 +405,46 @@ class McpBrowserTabToolsTest {
         assertThat(actions.findAll()).isEmpty();
         // 도구 줄은 원래 인자와 결과를 버리고 MCP 도구가 적은 사이트 이름만 남긴다(BrowserToolSites)
         assertThat(WithheldToolContent.browser(McpBrowserTabTools.CLICK)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("판단이 로그인 화면이라 하면 누르기와 글자 넣기를 login_screen 으로 거절하고 알림 도구로 가라고 하며, CDP 에 조작 명령이 가지 않는다")
+    void refusesActionsOnLoginScreen() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = FREE;
+        judgeRuns.answer(LOGIN);
+
+        JsonNode clicked = call("browser_page_click", click("TAB1", "e2"));
+        JsonNode typed = call("browser_page_act", act("TAB1", "e3", "type", "검색어"));
+
+        assertThat(isError(clicked)).isTrue();
+        assertThat(text(clicked)).contains("login_screen", "browser_login_needed");
+        assertThat(text(typed)).contains("login_screen", "browser_login_needed");
+        assertThat(cdp.commands).isEmpty();
+        assertThat(cdp.inserted).isEmpty();
+        assertThat(cdp.sent).doesNotContain("Page.navigate");
+        assertThat(actions.findAll()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("로그인 화면이 아니어도 OAuth 승인 요청 주소로 가는 링크는 누르거나 조작으로 옮겨 가지 않고, 그 주소로 탭을 열지도 않는다")
+    void refusesOAuthAuthorizeAddresses() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = OAUTH_LINK;
+        int tabs = cdp.pages.size();
+
+        JsonNode clicked = call("browser_page_click", click("TAB1", "e1"));
+        JsonNode acted = call("browser_page_act", act("TAB1", "e1", "click", null));
+        JsonNode opened = call("browser_tab_open", url("https://kauth.example.com/oauth/authorize?client_id=abc&response_type=code"));
+
+        assertThat(text(clicked)).contains("login_screen", "승인 주소");
+        assertThat(text(acted)).contains("login_screen", "승인 주소");
+        assertThat(text(opened)).contains("login_screen", "승인 주소");
+        assertThat(cdp.sent).doesNotContain("Page.navigate");
+        assertThat(cdp.commands).isEmpty();
+        assertThat(cdp.pages).hasSize(tabs);
     }
 
 

@@ -1,0 +1,93 @@
+package com.bifos.assistant.mcp.browser.application;
+
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.login.application.LoginPages;
+import com.bifos.assistant.browser.login.domain.OAuthRequests;
+import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
+import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.shared.util.ToolFailureText;
+import java.util.Map;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+/**
+ * 로그인 화면에서 비서의 화면 조작을 거절한다(docs/features/browser/in-chat-login/design.md 의 「PR9 비서 도구 거절」, 스펙 REQ31, 설계 DECISION44).
+ *
+ * <p>화면 조작 도구는 승인 카드 없이 바로 도는 길이라 이 거절이 마지막 경계다. 열린 로그인 넘기기의 멈춘 탭은 판단 없이 거절하고, 그 밖의 탭은 그 화면의
+ * 첫 판단({@link LoginPages#screen})이 로그인 화면이라 하면 거절한다. 판단이 실패하거나 상한에 닿았거나 화면을 읽지 못하면 조작하지 않는 쪽으로 실패한다.
+ * OAuth 승인 요청 주소는 열지도 옮겨 가지도 않는다. 거절은 도구 결과의 실패라 그 도구 호출의 실행 사건에 남는다.
+ */
+@Service
+@RequiredArgsConstructor
+public class LoginScreenGuard {
+
+    /** 로그인 화면이라 거절한 결과의 {@code status} 다. */
+    public static final String LOGIN_SCREEN = "login_screen";
+    /** 로그인 화면인지 확인하지 못해 거절한 결과의 {@code status} 다. */
+    public static final String CHECK_FAILED = "login_check_failed";
+    private static final String NEXT = "browser_login_needed 로 그 탭을 알린다";
+    private static final String LOGIN_MESSAGE = "로그인 화면이라 누르거나 글자를 넣지 않았다. 간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않는다. "
+        + "browser_login_needed 로 이 탭을 알린다.";
+    private static final String CHECK_MESSAGE = "이 화면이 로그인 화면인지 확인하지 못해 하지 않았다. 잠시 뒤 다시 하고, 로그인 화면이면 browser_login_needed 로 "
+        + "알린다.";
+    private static final String OAUTH_MESSAGE = "로그인 제공자의 승인 주소라 열거나 옮겨 가지 않았다. 승인 주소를 직접 열지 않는다. 로그인이 필요한 화면이면 "
+        + "browser_login_needed 로 그 탭을 알린다.";
+
+    private final LoginPages pages;
+    private final BrowserLoginRequests requests;
+    private final BrowserTabControl tabs;
+
+
+    /**
+     * 그 탭을 조작하기 전의 거절이다. 조작해도 되면 빈 값이다. 판단 실행이 Hermes 를 기다리므로 트랜잭션 밖에서 부른다.
+     *
+     * @throws com.bifos.assistant.shared.error.ApiException 사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     */
+    public Optional<Map<String, Object>> refusal(McpCaller caller, String tabId) {
+        if (requests.waiting(caller.user().id(), tabId)) {
+            return Optional.of(refuse(LOGIN_SCREEN, LOGIN_MESSAGE));
+        }
+        ScreenVerdict verdict = pages.screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false).verdict();
+        return switch (verdict) {
+            case NOT_LOGIN -> Optional.empty();
+            case LOGIN -> Optional.of(refuse(LOGIN_SCREEN, LOGIN_MESSAGE));
+            case UNREADABLE -> listed(caller, tabId) ? Optional.of(refuse(CHECK_FAILED, CHECK_MESSAGE)) : Optional.empty();
+            case FAILED, LIMIT, NOT_HTTPS -> Optional.of(refuse(CHECK_FAILED, CHECK_MESSAGE));
+        };
+    }
+
+
+    /**
+     * 화면을 읽지 못한 탭이 그 실행의 탭 목록에 있는가. 없으면(꺼진 브라우저, 닫힌 탭, 다른 작업의 탭) 도구가 조작하지 못하고 그 까닭을 그대로 알리게 거절하지
+     * 않는다. 목록을 읽지 못하면 있는 것으로 보아 거절한다.
+     */
+    private boolean listed(McpCaller caller, String tabId) {
+        try {
+            BrowserTabs found = tabs.list(caller.user().id(), caller.browserTabScope());
+            return found.running() && found.tabs().stream().anyMatch(tab -> tab.id().equals(tabId));
+        } catch (RuntimeException ex) {
+            return true;
+        }
+    }
+
+
+    /** 그 주소가 OAuth 승인 요청이면 열지 않는 결과다. 아니면 빈 값이다. */
+    public static Optional<Map<String, Object>> oauth(String url) {
+        return OAuthRequests.authorize(url) ? Optional.of(oauthRefusal()) : Optional.empty();
+    }
+
+
+    /** OAuth 승인 요청 주소라 열거나 옮겨 가지 않았다는 결과다. */
+    public static Map<String, Object> oauthRefusal() {
+        return refuse(LOGIN_SCREEN, OAUTH_MESSAGE);
+    }
+
+
+    private static Map<String, Object> refuse(String status, String message) {
+        return McpToolService.jsonFailure(Map.of("status", status, "message", message), ToolFailureText.alternative(status, NEXT));
+    }
+}

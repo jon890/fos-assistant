@@ -1,6 +1,7 @@
 package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
+import com.bifos.assistant.connector.handoff.application.HandoffLoginJudgeRuns;
 import com.bifos.assistant.browser.domain.CdpProbe;
 import com.bifos.assistant.chat.artifact.config.LinkImageProperties;
 import com.bifos.assistant.chat.artifact.infra.LinkImageFetcher;
@@ -195,6 +196,14 @@ public class IntegrationTestDoubles {
     @Primary
     FakeBrowserRuntime fakeBrowserRuntime() {
         return new FakeBrowserRuntime();
+    }
+
+
+    /** 로그인 판단 실행이다. 답을 정하지 않으면 운영 구현에 넘긴다. */
+    @Bean
+    @Primary
+    SwitchableLoginJudgeRuns switchableLoginJudgeRuns(HandoffLoginJudgeRuns real) {
+        return new SwitchableLoginJudgeRuns(real);
     }
 
 
