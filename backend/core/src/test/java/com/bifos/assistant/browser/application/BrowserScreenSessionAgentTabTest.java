@@ -227,6 +227,20 @@ class BrowserScreenSessionAgentTabTest {
 
 
     @Test
+    @DisplayName("로그인 카드처럼 주인이 사람이어도 Control Plane 이 값을 넣으려고 첫 탭을 쥐었으면 시작 주소로 가지 않고 붙기만 한다")
+    void keepsControlPlaneTabOnStartUrl() {
+        owner.set(BrowserOwner.HUMAN);
+        BrowserUsageHandle fill = agentTabs.hold(BROWSER_ID, "T1");
+
+        open(SLOW, "https://example.com/login");
+
+        assertThat(cdp.attached).containsExactly("T1");
+        assertThat(cdp.sent("Page.navigate")).isEmpty();
+        fill.close();
+    }
+
+
+    @Test
     @DisplayName("쥔 탭에는 화면 크기 덮어쓰기를 보내지 않고, 놓이면 기억한 크기를 보낸다")
     void withholdsResizeOnAgentTab() throws InterruptedException {
         BrowserUsageHandle relay = agentTabs.hold(BROWSER_ID, "T1");
