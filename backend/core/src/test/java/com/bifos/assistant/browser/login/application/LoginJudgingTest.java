@@ -151,14 +151,14 @@ class LoginJudgingTest {
     void pressesTheOnlyCodeRequestOnce() {
         LoginElements elements = mock(LoginElements.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
-        when(elements.press(anyLong(), any(), anyDouble(), any())).thenReturn(true);
+        when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
         LoginJudging judging = judging(elements, "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2]}");
         LoginEntry entry = entry(true);
 
         LoginCardState card = judging.card(entry, "T1", form(), true);
         judging.card(entry, "T1", form(), false);
 
-        verify(elements, times(1)).press(eq(7L), any(), eq(5.0), argThat(element -> element.n() == 2));
+        verify(elements, times(1)).press(eq(7L), any(), eq(new LoginScreenDigest.Doc(null, 5.0)), argThat(element -> element.n() == 2));
         assertThat(card.step()).isEqualTo(LoginStep.CODE);
         assertThat(card.fields()).containsExactly("code");
         assertThat(card.codeRequests()).singleElement().satisfies(request -> {
@@ -169,12 +169,41 @@ class LoginJudgingTest {
     }
 
 
+    /** 요청 단추가 같은 등록 도메인의 끼워진 화면 안에 있는 화면이다. {@code fieldInFrame} 이면 글자 칸도 그 화면 안, 아니면 최상위에 있다. */
+    private static LoginScreenDigest frameCodeScreen(boolean fieldInFrame) {
+        LoginScreenDigest.Element field = new LoginScreenDigest.Element(1, "input", "text", "", "인증번호");
+        LoginScreenDigest.Element request = new LoginScreenDigest.Element(2, "button", "", "", "문자로 받기").in(1);
+        return new LoginScreenDigest("https://login.example.com/verify", "인증", 5, List.of(new LoginScreenDigest.Text(0, "인증번호를 받을 곳을 고르세요")),
+            List.of(fieldInFrame ? field.in(1) : field, request), List.of(),
+            List.of(new LoginScreenDigest.Inner(1, "F2", "https://idmsa.example.com/verify", 8)));
+    }
+
+
+    @Test
+    @DisplayName("끼워진 화면의 요청 단추는 같은 화면에 글자 칸이 있을 때만 그 화면 문서로 누르고, 칸이 다른 문서(최상위)에만 있으면 누르지 않는다")
+    void codeRequestNeedsFieldInSameDocument() {
+        String answer = "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [1000002]}";
+        LoginElements apart = mock(LoginElements.class);
+        when(apart.digest(7L, "T1")).thenReturn(Optional.of(frameCodeScreen(false)));
+        when(apart.press(anyLong(), any(), any(), any())).thenReturn(true);
+        judging(apart, answer).card(entry(true), "T1", form(), true);
+        verify(apart, never()).press(anyLong(), any(), any(), any());
+
+        LoginElements together = mock(LoginElements.class);
+        when(together.digest(7L, "T1")).thenReturn(Optional.of(frameCodeScreen(true)));
+        when(together.press(anyLong(), any(), any(), any())).thenReturn(true);
+        judging(together, "{\"login\": true, \"stage\": \"code\", \"code\": 1000001, \"codeRequests\": [1000002]}")
+            .card(entry(true), "T1", form(), true);
+        verify(together, times(1)).press(eq(7L), any(), eq(new LoginScreenDigest.Doc("F2", 8.0)), argThat(element -> element.n() == 1_000_002));
+    }
+
+
     @Test
     @DisplayName("누른 뒤 새 문서가 열려도 다시 제출하기 전에는 누르지 않고, 다른 등록 도메인의 화면에서도 누르지 않는다")
     void noRepeatOrForeignCodeRequest() {
         String answer = "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2]}";
         LoginElements elements = mock(LoginElements.class);
-        when(elements.press(anyLong(), any(), anyDouble(), any())).thenReturn(true);
+        when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
         LoginJudging judging = judging(elements, answer);
         LoginEntry entry = entry(true);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
@@ -182,13 +211,13 @@ class LoginJudgingTest {
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true, "https://login.example.com/verify2", 9)));
         LoginCardState next = judging.card(entry, "T1", form(), true);
 
-        verify(elements, times(1)).press(anyLong(), any(), anyDouble(), any());
+        verify(elements, times(1)).press(anyLong(), any(), any(), any());
         assertThat(next.codeRequests()).singleElement().satisfies(request -> assertThat(request.resend()).isTrue());
 
         LoginElements foreign = mock(LoginElements.class);
         when(foreign.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true, "https://verify.other.net/code", 5)));
         judging(foreign, answer).card(entry(true), "T1", form(), true);
-        verify(foreign, never()).press(anyLong(), any(), anyDouble(), any());
+        verify(foreign, never()).press(anyLong(), any(), any(), any());
     }
 
 
@@ -300,7 +329,7 @@ class LoginJudgingTest {
 
         LoginCardState card = judging.card(entry, "T1", form(), true);
 
-        verify(elements, never()).press(anyLong(), any(), anyDouble(), any());
+        verify(elements, never()).press(anyLong(), any(), any(), any());
         assertThat(card.codeRequests()).extracting(LoginCardState.CodeRequest::label).containsExactly("문자로 받기", "메일로 받기");
         assertThat(card.codeRequests()).noneMatch(LoginCardState.CodeRequest::resend);
         assertThat(entry.actions).hasSize(2);
@@ -314,12 +343,12 @@ class LoginJudgingTest {
         LoginElements before = mock(LoginElements.class);
         when(before.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
         judging(before, answer).card(entry(false), "T1", form(), true);
-        verify(before, never()).press(anyLong(), any(), anyDouble(), any());
+        verify(before, never()).press(anyLong(), any(), any(), any());
 
         LoginElements noField = mock(LoginElements.class);
         when(noField.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(false)));
         LoginCardState card = judging(noField, answer).card(entry(true), "T1", form(), true);
-        verify(noField, never()).press(anyLong(), any(), anyDouble(), any());
+        verify(noField, never()).press(anyLong(), any(), any(), any());
         assertThat(card.codeRequests()).singleElement().satisfies(request -> assertThat(request.resend()).isFalse());
     }
 

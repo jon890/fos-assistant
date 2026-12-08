@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
+import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -12,6 +13,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -30,6 +32,7 @@ public class LoginElements {
     private final BrowserLoginDriver driver;
     private final BrowserHumanHold humans;
     private final BrowserLoginHold loginHold;
+    private final BrowserSiteBlocks sites;
 
 
     /** 그 탭의 화면 요약이다. 읽지 못하면 빈 값이고, 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD} 다. */
@@ -45,23 +48,24 @@ public class LoginElements {
     public Optional<LoginScreenDigest> digest(Long userId, String tab, List<String> refs) {
         requireNotHeld(userId);
         String expression = LoginScreenScript.digest(refs);
-        return driver.onTab(userId, tab, connection -> LoginScreenScript.digest(
-            BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), expression)));
+        Predicate<String> blocked = sites.forUser(userId);
+        return driver.onTab(userId, tab, connection -> LoginScreenScript.read(connection, expression, blocked));
     }
 
 
     /**
-     * 그 문서({@code origin})의 요소를 누른다. 로그인 잠금이 지키는 탭이 아니거나, 문서가 바뀌었거나, 요소가 가려졌으면 누르지 않고 거짓이다.
+     * 그 문서({@code doc})의 요소를 누른다. 로그인 잠금이 지키는 탭이 아니거나, 문서가 바뀌었거나, 요소가 가려졌으면 누르지 않고 거짓이다. 같은 등록 도메인의
+     * 끼워진 화면 요소는 그 화면 위치를 더한 좌표를 누른다.
      *
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
-    public boolean press(Long userId, LoginTab tab, double origin, LoginScreenDigest.Element element) {
+    public boolean press(Long userId, LoginTab tab, LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
         requireNotHeld(userId);
         if (!loginHold.guarded(userId).contains(tab.tab())) {
             return false;
         }
         try (BrowserUsageHandle ignored = driver.agentHold(userId, tab.tab())) {
-            return driver.onTab(userId, tab.tab(), connection -> click(connection, origin, element)).orElse(false);
+            return driver.onTab(userId, tab.tab(), connection -> click(connection, doc, element)).orElse(false);
         }
     }
 
@@ -74,6 +78,10 @@ public class LoginElements {
      */
     public Optional<String> capture(Long userId, String tab, double origin, LoginScreenDigest.Element element) {
         requireNotHeld(userId);
+        // 그림 자르기는 최상위 좌표만 다룬다. 끼워진 화면의 그림은 요약에 담지 않는다
+        if (element.frame() != 0) {
+            return Optional.empty();
+        }
         return driver.onTab(userId, tab, connection -> {
             LoginScreenScript.Box box = LoginScreenScript.box(
                 BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), LoginScreenScript.box(origin, element)));
@@ -100,14 +108,14 @@ public class LoginElements {
         if (!loginHold.guarded(userId).contains(tab.tab())) {
             return false;
         }
+        Predicate<String> blocked = sites.forUser(userId);
         try (BrowserUsageHandle ignored = driver.agentHold(userId, tab.tab())) {
             return driver.onTab(userId, tab.tab(), connection -> {
-                LoginScreenDigest digest = LoginScreenScript.digest(
-                    BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), LoginScreenScript.DIGEST));
+                LoginScreenDigest digest = LoginScreenScript.read(connection, LoginScreenScript.DIGEST, blocked);
                 if (!LoginSites.belongs(digest.host(), site)) {
                     return false;
                 }
-                return button(digest, name, label).map(element -> click(connection, digest.timeOrigin(), element)).orElse(false);
+                return button(digest, name, label).flatMap(element -> digest.docOf(element).map(doc -> click(connection, doc, element))).orElse(false);
             }).orElse(false);
         }
     }
@@ -131,13 +139,12 @@ public class LoginElements {
             return true;
         }
         Optional<String> target = LoginSites.site(element.href());
-        return target.isPresent() && (target.equals(LoginSites.site(digest.host())) || LoginSites.name(target.get()).equals(name));
+        return target.isPresent() && (target.equals(LoginSites.site(digest.hostOf(element))) || LoginSites.name(target.get()).equals(name));
     }
 
 
-    private static boolean click(CdpConnection connection, double origin, LoginScreenDigest.Element element) {
-        LoginScreenScript.Located located = LoginScreenScript.located(
-            BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), LoginScreenScript.locate(origin, element)));
+    private static boolean click(CdpConnection connection, LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
+        LoginScreenScript.Located located = LoginScreenScript.locate(connection, doc, element);
         if (!located.ok()) {
             return false;
         }
