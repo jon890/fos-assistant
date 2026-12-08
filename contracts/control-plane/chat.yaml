@@ -4042,6 +4042,9 @@ components:
         conversationTitle:
           type: string
           nullable: true
+        fromWorkspace:
+          type: boolean
+          description: 사용자가 작업 폴더에서 가져왔다. 참이면 나온 대화가 없다
     AutoVaultRetryRequest:
       type: object
       properties:

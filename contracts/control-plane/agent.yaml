@@ -787,6 +787,38 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: DELETE /api/v1/workspace/entries
+  /api/v1/workspace/import:
+    post:
+      tags:
+      - agent
+      operationId: importFile
+      description: 작업 폴더의 파일 하나를 내 파일로 가져온다. 원본은 작업 폴더에 남는다. 받지 않는 형식은 422 ARTIFACT_VAULT_UNSUPPORTED, 없거나 폴더, 링크, 읽을 수 없는 파일은 404 WORKSPACE_ENTRY_NOT_FOUND, 파일 하나의 상한을 넘으면 413 WORKSPACE_IMPORT_TOO_LARGE, 용량이 차면 409 ARTIFACT_VAULT_FULL 이다
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceImportRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceImportView'
+        '503':
+          description: 작업 폴더나 보관함을 지금 쓸 수 없다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/workspace/import
   /api/v1/workspace/files/{path}:
     get:
       tags:
@@ -1095,7 +1127,7 @@ components:
             $ref: '#/components/schemas/WorkspaceAgentView'
     EntryView:
       type: object
-      required: [name, kind, size, modifiedAt, readable, openable]
+      required: [name, kind, size, modifiedAt, readable, openable, importable]
       properties:
         name:
           type: string
@@ -1112,6 +1144,38 @@ components:
           type: boolean
         openable:
           type: boolean
+        importable:
+          type: boolean
+          description: 내 파일로 가져올 수 있다. 비어 있지 않고 읽을 수 있는 파일이고 내 파일이 받는 확장자일 때만 참이다
+    WorkspaceImportRequest:
+      type: object
+      required: [path]
+      properties:
+        path:
+          type: string
+          minLength: 1
+          description: 작업 폴더 안의 상대 경로
+    WorkspaceImportView:
+      type: object
+      required: [id, title, kind, byteSize, already]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 내 파일의 번호
+        title:
+          type: string
+          nullable: true
+          description: 제목. 파일 이름이고 같은 이름의 가져온 파일이 있으면 뒤에 번호가 붙는다
+        kind:
+          type: string
+          description: IMAGE, DOCUMENT, TABLE 가운데 하나다
+        byteSize:
+          type: integer
+          format: int64
+        already:
+          type: boolean
+          description: 같은 경로와 본문을 이미 가져와 새로 만들지 않았다
     ListingView:
       type: object
       required: [path, entries, truncated, nextCursor]

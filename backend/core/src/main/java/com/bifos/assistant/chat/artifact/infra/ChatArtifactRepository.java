@@ -251,6 +251,7 @@ public interface ChatArtifactRepository extends JpaRepository<ChatArtifact, Long
     @Query("""
             select a.id as id, a.path as path, a.byteSize as byteSize, a.createdAt as createdAt,
                    a.conversationId as conversationId, a.vaultMeta as vaultMeta, a.vaultMetaKeyId as vaultMetaKeyId,
+                   a.vaultOrigin as vaultOrigin,
                    (select count(p.id) from ChatArtifact p where p.vaultBundleId = a.id) as partCount,
                    (select coalesce(sum(p.byteSize), 0) from ChatArtifact p where p.vaultBundleId = a.id) as partBytes
               from ChatArtifact a
@@ -266,6 +267,7 @@ public interface ChatArtifactRepository extends JpaRepository<ChatArtifact, Long
     @Query("""
             select a.id as id, a.path as path, a.byteSize as byteSize, a.createdAt as createdAt,
                    a.conversationId as conversationId, a.vaultMeta as vaultMeta, a.vaultMetaKeyId as vaultMetaKeyId,
+                   a.vaultOrigin as vaultOrigin,
                    (select count(p.id) from ChatArtifact p where p.vaultBundleId = a.id) as partCount,
                    (select coalesce(sum(p.byteSize), 0) from ChatArtifact p where p.vaultBundleId = a.id) as partBytes
               from ChatArtifact a
