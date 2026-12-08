@@ -2,11 +2,15 @@ package com.bifos.assistant.workspace.presentation;
 
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.util.SandboxedContentPolicy;
+import com.bifos.assistant.workspace.application.WorkspaceImportService;
 import com.bifos.assistant.workspace.application.WorkspaceService;
 import com.bifos.assistant.workspace.application.dto.WorkspaceFile;
 import com.bifos.assistant.workspace.presentation.WorkspaceDtos.DeletionView;
+import com.bifos.assistant.workspace.presentation.WorkspaceDtos.WorkspaceImportRequest;
+import com.bifos.assistant.workspace.presentation.WorkspaceDtos.WorkspaceImportView;
 import com.bifos.assistant.workspace.presentation.WorkspaceDtos.ListingView;
 import com.bifos.assistant.workspace.presentation.WorkspaceDtos.StatusView;
+import jakarta.validation.Valid;
 import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.InputStreamResource;
@@ -17,6 +21,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -31,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class WorkspaceController {
     private final WorkspaceService workspace;
+    private final WorkspaceImportService importer;
     private final CurrentUserProvider currentUser;
 
 
@@ -45,6 +52,16 @@ public class WorkspaceController {
     public ListingView entries(
         @RequestParam(required = false) String path, @RequestParam(required = false) String cursor) {
         return ListingView.of(workspace.list(currentUser.require(), path, cursor));
+    }
+
+
+    /**
+     * 파일 하나를 「내 파일」 로 가져온다(스펙 workspace REQ21). 원본은 작업 폴더에 남는다. 같은 경로와 본문을 다시 가져오면
+     * 새로 만들지 않고 {@code already} 가 참이다.
+     */
+    @PostMapping("/import")
+    public WorkspaceImportView importFile(@Valid @RequestBody WorkspaceImportRequest request) {
+        return WorkspaceImportView.of(importer.importFile(currentUser.require(), request.path()));
     }
 
 

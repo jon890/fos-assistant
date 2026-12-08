@@ -221,6 +221,8 @@ paths:
     $ref: './agent.yaml#/paths/~1api~1v1~1workspace'
   /api/v1/workspace/entries:
     $ref: './agent.yaml#/paths/~1api~1v1~1workspace~1entries'
+  /api/v1/workspace/import:
+    $ref: './agent.yaml#/paths/~1api~1v1~1workspace~1import'
   /api/v1/workspace/files/{path}:
     $ref: './agent.yaml#/paths/~1api~1v1~1workspace~1files~1{path}'
   /api/v1/connections/oauth/complete:
