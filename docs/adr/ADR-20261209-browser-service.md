@@ -6,7 +6,7 @@
 - **areas**: `security`, `browser`
 - **현재 규칙의 원본**: [브라우저 서비스 스펙](../features/browser/browser-service/spec.md)(사용자 결정 2026-12-08). 아직 구현하지 않았다. 구조와 계약은 기술 설계가 정한다
 - 아래 결정을 개정한다. 구현하기 전까지 지금 동작은 각 ADR 그대로다.
-  - [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md) 의 "Control Plane 이 직접 CDP 를 부른다" 와 도구 정의를 두는 곳. 내장 도구라는 것, 요청자의 브라우저만 쓰는 것, 승인과 기록의 규칙은 그대로다
+  - [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md) 의 "Control Plane 이 직접 CDP 를 부른다" 와 도구 정의를 두는 곳. 내장 도구라는 것, 요청자의 브라우저만 쓰는 것, 승인 규칙, Control Plane 의 실행 기록과 가림 규칙은 그대로다
   - [ADR-20261007 / user-browser](ADR-20261007-user-browser.md) 의 "중계". 플러그인은 여전히 Control Plane 을 거치지만 CDP 명령을 그대로 넘기는 대신 서비스의 동작을 부른다. 접근 표식([ADR-20261008 / browser-gateway-token](../../backend/docs/adr/ADR-20261008-browser-gateway-token.md))은 그대로다
   - [ADR-20261207 / browser-image-headful](ADR-20261207-browser-image-headful.md) 의 "끄는 순서" 와 시작 스크립트가 자식 하나가 끝나면 모두 끄는 동작([사용자 브라우저 흐름](../features/browser/user-browser/flow.md) 의 "브라우저 이미지"). 서비스는 따로 다시 띄운다. 브라우저를 띄우는 방식은 그대로다
   - [ADR-20261007 / user-browser](ADR-20261007-user-browser.md) 의 "로그인 화면". 화면 그림을 받고 사람의 입력을 넣는 일을 서비스가 한다. 웹이 받는 화면과 보내는 입력은 그대로다
@@ -24,7 +24,7 @@
 | 서비스를 부르는 쪽 | Control Plane 하나다. 비서 실행(Hermes)과 플러그인은 서비스에 직접 닿지 않는다 |
 | 서비스의 바탕 | Playwright 위에 만든다. 화면 읽기는 지금의 읽기 식을 그대로 옮겨 결과를 같게 두고, 접근성 스냅샷으로 바꾸는 일은 평가 묶음으로 비교하는 별도 PR 로 한다. 사람만 할 요소 표시와 입력값 가림은 그 위에 우리가 둔다 |
 | 막는 사이트와 플러그인이 맡는 사이트 | 요청이 주소를 받으면 Control Plane 이 보내기 전에 판정한다. 탭 번호를 받는 동작(읽기, 사진, 닫기, 누르기, 묶음 조작)은 Control Plane 이 목록을 붙이고 서비스가 하기 전에 거절하며, Control Plane 이 결과의 주소를 다시 확인해 걸리면 버린다 |
-| 로그인 값 | Control Plane 이 넣어도 되는 조건(등록 도메인, `https` 최상위 화면, 막는 사이트, 칸 조건)을 붙여 암호화해 보내고, 서비스가 넣기 직전에 확인해 어긋나면 넣지 않는다 |
+| 로그인 값 | Control Plane 이 넣어도 되는 조건(등록 도메인, `https` 최상위 화면, 막는 사이트, 칸 조건, 끼워진 화면의 등록 도메인)을 붙여 암호화해 보내고, 서비스가 넣기 직전에 확인해 어긋나면 넣지 않는다 |
 | 승인한 묶음 조작 | Control Plane 이 승인 때의 화면 지문, 막는 사이트, 멈출 단추를 붙여 요청 한 번으로 보낸다. 서비스가 단계마다 비교해 다르면 멈추고, Control Plane 이 돌아온 결과를 다시 확인한 뒤 기록한다 |
 | 도구 정의 | 이름, 인자, 설명, 결과 글의 원본은 TypeScript 한 곳이고 빌드할 때 Control Plane 과 서비스가 같은 원본을 가져간다. Control Plane 은 도구별 안전 표를 갖고 표에 없는 도구를 거절한다 |
 | 플러그인 | 서비스의 정해진 동작과 자기가 보낸 식의 실행을 쓴다. CDP 명령을 그대로 넘기는 길은 플러그인을 모두 옮긴 뒤 닫는다 |
