@@ -156,7 +156,7 @@ components:
       enum: [ALL, NONE]
     PurchaseApprovalView:
       type: object
-      required: [offerId, revision, expiresAt, title, options, quantity, orderTotalKrw, usablePointsKrw, pointChoices, cards, defaultPointsMode, status, facts, choices]
+      required: [offerId, revision, expiresAt, title, options, quantity, orderTotalKrw, usablePointsKrw, pointChoices, cards, defaultPointsMode, status]
       properties:
         offerId:
           type: string
@@ -199,7 +199,7 @@ components:
           $ref: '#/components/schemas/PurchaseApprovalStatus'
         facts:
           type: array
-          description: 읽기 전용 확인 줄. 결제 직전 대조에 쓰지 않는다
+          description: 읽기 전용 확인 줄. 결제 직전 대조에 쓰지 않는다. 서버는 늘 보내지만 이 칸을 모르는 웹이 깨지지 않게 필수로 두지 않는다
           items:
             $ref: '#/components/schemas/PurchaseFact'
         choices:
