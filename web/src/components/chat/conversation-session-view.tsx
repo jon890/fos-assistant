@@ -101,7 +101,7 @@ export function ConversationSessionView({
     busy: pendingBusy,
     readOnly,
     running: sending,
-    onCancel: (pendingId) => void cancelPendingMessage(pendingId),
+    onCancel: (pendingId) => void cancelPendingMessage(pendingId, setReplyTo),
     onRelease: () => void releasePendingMessages(),
     onSteerNow: (pendingId) => void steerPendingNow(pendingId),
   });

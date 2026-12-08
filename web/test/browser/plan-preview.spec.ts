@@ -312,3 +312,49 @@ test("이어 쓸 수 없는 대화의 계획 카드는 기한이 지나도 단�
   await expect(plan.getByTestId("plan-card-state")).toHaveCount(0);
   await expect(plan.getByRole("button")).toHaveCount(0);
 });
+
+test("답이 도는 동안 대기 줄로 보낸 고칠게요를 취소하면 쓴 글과 그 답장 대상이 입력창에 돌아온다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `대기 계획 수정 ${Date.now()}`);
+  // 다른 turn 이 도는 중이라 보낸 글이 대기 줄로 간다. 계획은 저장된 앞 답에 붙어 누를 수 있다.
+  let served = false;
+  await page.route(`**/api/chat/conversations/${conversationId}/events`, async (route: Route) => {
+    if (served) return new Promise(() => {});
+    served = true;
+    await route.fulfill({
+      status: 200,
+      headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" },
+      body: `data: ${JSON.stringify({ type: "started", conversationId, executionId: 990_002 })}\n\n`,
+    });
+  });
+  await routeTasks(page, conversationId, () => [planCard(executionId)]);
+  const text = "계획을 이렇게 고쳐 줘: 비교는 한 곳만 해 줘";
+  const item = { id: 7_001, text, createdAt: new Date().toISOString(), messageId: null, replyMessageId: null };
+  let queued: (typeof item)[] = [];
+  const posted: Record<string, unknown>[] = [];
+  await page.route(`**/api/chat/conversations/${conversationId}/pending`, async (route: Route) => {
+    if (route.request().method() === "POST") {
+      posted.push(route.request().postDataJSON() as Record<string, unknown>);
+      queued = [item];
+      return route.fulfill({ json: { held: false, items: queued, added: item } });
+    }
+    return route.fulfill({ json: { held: false, items: queued } });
+  });
+  await page.route(`**/api/chat/conversations/${conversationId}/pending/${item.id}`, (route: Route) => {
+    queued = [];
+    return route.fulfill({ status: 204, body: "" });
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  await expect(page.getByTestId("pending-assistant")).toBeVisible();
+  await planOf(page).getByRole("button", { name: "고칠게요" }).click();
+  const box = page.getByRole("textbox", { name: "메시지" });
+  await box.pressSequentially("비교는 한 곳만 해 줘");
+  await box.press("Enter");
+  await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]).toMatchObject({ text, planChoices: [] });
+  await expect(box).toHaveValue("");
+
+  await page.getByRole("button", { name: "보내기 취소" }).first().dispatchEvent("click");
+  await expect(box).toHaveValue(text);
+  await expect(page.getByTestId("reply-chip")).toContainText("강릉 1박 숙소");
+});
