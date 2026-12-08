@@ -4116,6 +4116,9 @@ components:
         conversationTitle:
           type: string
           nullable: true
+        fromWorkspace:
+          type: boolean
+          description: 사용자가 작업 폴더에서 가져왔다. 참이면 나온 대화가 없다
     AutoVaultRetryRequest:
       type: object
       properties:
@@ -5284,6 +5287,13 @@ components:
           format: int64
           nullable: true
           description: 로그인을 마치고 이어 가는 turn 의 started 사건이 담는 이어 간 답의 번호다
+        goneAttachmentIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+          nullable: true
+          description: 요청자가 올렸지만 보내지 않아 하루가 지나 지운 첨부의 번호다. 그 첨부를 보내려 해 거절한 ATTACHMENT_GONE 의 error 사건에만 있다
         detailKind:
           type: string
           nullable: true

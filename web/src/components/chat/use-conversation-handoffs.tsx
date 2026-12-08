@@ -18,6 +18,7 @@ import {
   type HandoffAction,
 } from "@/lib/handoff";
 import { closeHandoff, readHandoffs } from "@/lib/handoff-api";
+import { handoffCloseError } from "@/lib/handoff-retry";
 import { HANDOFF_ENTRY_PARAM, handoffEntry } from "@/lib/notification";
 import { HandoffCard } from "./handoff-list";
 import { HandoffScreen, useHandoffWatches } from "./handoff-screen";
@@ -79,6 +80,7 @@ export function useConversationHandoffs({
   writable: boolean;
 }) {
   const [loginScreen, setLoginScreen] = useState<string | null>(null);
+  // 로그인 카드와 「다시 하기」 의 거절 까닭이다. 넘기기 번호로 그 카드에만 보인다.
   const [loginError, setLoginError] = useState<{
     id: string;
     message: string;
@@ -235,7 +237,8 @@ export function useConversationHandoffs({
     (handoff: Handoff, action: HandoffAction) => {
       if (conversationId === null) return;
       const id = handoff.handoffId;
-      if (inChatHandoff(handoff.need)) setLoginError(null);
+      const shows = inChatHandoff(handoff.need) || action.outcome === "RETRY";
+      if (shows) setLoginError(null);
       setHidden((previous) => ({
         conversationId,
         ids: new Set([...idsFor(previous, conversationId), id]),
@@ -246,8 +249,8 @@ export function useConversationHandoffs({
       void closeHandoff(conversationId, id, action.outcome).then((result) => {
         if (!result.ok) {
           cancelResume(handoff);
-          if (inChatHandoff(handoff.need))
-            setLoginError({ id, message: result.message });
+          if (shows)
+            setLoginError({ id, message: handoffCloseError(action, result) });
           setHidden((previous) => {
             const ids = idsFor(previous, conversationId);
             ids.delete(id);
@@ -359,6 +362,9 @@ export function useConversationHandoffs({
     resumes: resumes.resumes,
     open,
     done,
+    /** 그 넘기기의 「다시 하기」 가 거절된 까닭이다. 없으면 null 이다 */
+    retryErrorOf: (id: string) =>
+      loginError?.id === id ? loginError.message : null,
     /** 그 답 아래에 그릴, 맡긴 일 카드에 묶이지 않은 로그인과 연결 밖의 넘기기 카드다 */
     othersFor: (executionId: number | null | undefined) =>
       loose

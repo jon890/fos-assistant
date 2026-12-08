@@ -120,7 +120,14 @@ public class ContentDraftSaveApproval {
         // 원고 저장 플러그인이 「내 브라우저」 를 쓰면 승인 트랜잭션 전에 켜고 브라우저 차례 줄에 선다
         // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
         if (approvalBrowser.require(user, actionId)) {
-            return approvalBrowser.approveInTurn(user, actionId, () -> approveNow(user, actionId));
+            return approvalBrowser.approveInTurn(user, actionId, () -> {
+                ConnectorActionView view = approveNow(user, actionId);
+                // 접수한 원고 저장 worker 는 요청 밖에서 브라우저로 저장한다. 저장 결과를 확인할 때까지 차례를 쥔다
+                if (view.status() == ActionStatus.EXECUTING) {
+                    approvalBrowser.holdWhileExecuting(user.id(), actionId);
+                }
+                return view;
+            });
         }
         return approveNow(user, actionId);
     }

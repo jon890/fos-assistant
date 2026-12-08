@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -30,7 +31,9 @@ import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
+import com.bifos.assistant.browser.login.domain.ReloginOrder;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
@@ -42,6 +45,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -111,6 +115,8 @@ class ProviderLoginsTest {
     private BrowserLogins logins;
     private LoginApprovals approvals;
     private BrowserRelogin relogin;
+    /** 바로 로그인이 읽는 저장 줄 요약이다. 없는 사이트는 줄이 없는 것이다. */
+    private final Map<String, ReloginOrder.Row> rows = new HashMap<>();
 
 
     /** 탭 하나의 화면이다. 칸 종류와 간편 로그인 단추 글이다. */
@@ -171,6 +177,14 @@ class ProviderLoginsTest {
         approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, Clock.systemUTC());
         relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, new ReloginGate(), logins, fill,
             new ProviderRelogin(driver, steps, logins, fill, saved), Clock.systemUTC());
+        when(saved.anyReady(OWNER)).thenReturn(true);
+        when(saved.rows(eq(OWNER), any())).thenAnswer(call -> {
+            Map<String, ReloginOrder.Row> asked = new HashMap<>();
+            ((Collection<?>)call.getArgument(1)).forEach(site -> Optional.ofNullable(rows.get(String.valueOf(site)))
+                .ifPresent(row -> asked.put(String.valueOf(site), row)));
+            return asked;
+        });
+        when(saved.exists(eq(OWNER), anyString())).thenAnswer(call -> rows.containsKey(call.<String>getArgument(1)));
         when(saved.save(eq(OWNER), anyString(), anyString(), any())).thenAnswer(call -> {
             savedSites.add(call.getArgument(1) + "@" + call.getArgument(2));
             ((LoginCredentials)call.getArgument(3)).wipe();
@@ -468,18 +482,16 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("계정 로그인 호스트가 저장값의 호스트가 아니면 넣지 않고 카드가 칸을 보이며 막음 기록과 시도를 남기지 않는다")
-    void otherHostIsNotFilled() {
+    @DisplayName("계정 로그인 호스트가 저장할 때의 호스트와 달라도 그 계정 사이트(등록 도메인) 아래면 계정 사이트 줄의 값을 꺼내고 시도로 센다")
+    void otherHostInAccountSiteIsFilled() {
         when(saved.available()).thenReturn(true);
         when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("login.momo-id.net", 0, null)));
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
 
-        LoginCardState state = choose(LABEL);
+        choose(LABEL);
 
-        assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
-        assertThat(typed).isEmpty();
-        verify(saved, never()).open(anyLong(), anyString(), anySet());
-        verify(saved, never()).markAttempt(anyLong(), anyString());
+        verify(saved).markAttempt(OWNER, "momo-id.net");
+        verify(saved).open(eq(OWNER), eq("momo-id.net"), anySet());
         verify(saved, never()).record(anyLong(), anyString(), eq(SavedLoginEvent.BLOCKED), any());
     }
 
@@ -640,7 +652,8 @@ class ProviderLoginsTest {
         assertThat(providerPresses()).isEqualTo(2);
         assertThat(cdp.closed).contains(POPUP);
         assertThat(loginHold.guarded(OWNER)).containsExactlyInAnyOrder(LOGIN_TAB, "POP2");
-        verify(saved, never()).markAttempt(anyLong(), anyString());
+        // 처음 고른 간편 로그인의 꺼내기만 시도로 세고, 다시 요청으로 다시 누른 것은 세지 않는다
+        verify(saved, times(1)).markAttempt(OWNER, "momo-id.net");
     }
 
 
@@ -933,14 +946,14 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("멈춘 화면에 기억한 글의 단추가 없으면 누르지 않고 시도로 세지 않으며 method_missing 을 남긴다")
+    @DisplayName("멈춘 화면에 기억한 글의 단추가 없고 저장한 다른 방식도 없으면 누르지 않고 시도로 세지 않으며 method_missing 을 남긴 뒤 카드로 간다")
     void reloginWithoutSameButtonDoesNotPress() {
         remembered("없는로 로그인");
 
         Relogin result = relogin.attempt(OWNER, "STUCK", 42L);
 
         assertThat(result.done()).isFalse();
-        assertThat(result.reason()).isEqualTo(SavedLoginReason.METHOD_MISSING);
+        assertThat(result.outcome()).isEqualTo(ReloginOutcome.SKIPPED);
         assertThat(result.tab()).isNull();
         assertThat(cdp.sent("Input.dispatchMouseEvent")).isEmpty();
         verify(saved, never()).markAttempt(anyLong(), anyString());
@@ -1021,8 +1034,7 @@ class ProviderLoginsTest {
     @DisplayName("기억한 방식의 다시 로그인도 사이트 줄의 시도 상한(1시간 3번)에 이르면 누르지 않고 상한 기록만 남긴다")
     void reloginByMethodRespectsRateLimit() {
         when(saved.available()).thenReturn(true);
-        when(saved.target(OWNER, "example.com")).thenReturn(Optional.of(new SavedLoginTarget("www.shop.example.com", 3,
-            LoginMethod.provider(LABEL, "모모", List.of()))));
+        rows.put("example.com", new ReloginOrder.Row(true, false, LoginMethod.provider(LABEL, "모모", List.of()), null, 3));
 
         Relogin result = relogin.attempt(OWNER, "STUCK", 46L);
 
@@ -1057,7 +1069,6 @@ class ProviderLoginsTest {
     /** 사이트 줄에 그 글의 간편 로그인 방식만 기억해 둔다. */
     private void remembered(String label) {
         when(saved.available()).thenReturn(true);
-        when(saved.target(OWNER, "example.com")).thenReturn(Optional.of(new SavedLoginTarget("www.shop.example.com", 0,
-            LoginMethod.provider(label, label.split("로 ")[0], List.of()))));
+        rows.put("example.com", new ReloginOrder.Row(true, false, LoginMethod.provider(label, label.split("로 ")[0], List.of()), null, 0));
     }
 }

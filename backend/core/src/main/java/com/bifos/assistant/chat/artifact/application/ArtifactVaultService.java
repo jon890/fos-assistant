@@ -119,7 +119,8 @@ public class ArtifactVaultService {
      *
      * <p>받는 형식은 {@link VaultFileType} 이 정한다. 한 번 읽은 바이트로 지문을 만들고 그대로 암호화하므로 다시 읽지 않는다.
      *
-     * @param origin 읽은 곳. {@link VaultOrigin#PUT_WORKSPACE} 면 경로는 실행 공간 안의 상대 경로다
+     * @param conversationId 나온 대화. {@link VaultOrigin#IMPORT_WORKSPACE} 만 null 이다
+     * @param origin 읽은 곳. {@link VaultOrigin#PUT_WORKSPACE} 와 {@link VaultOrigin#IMPORT_WORKSPACE} 면 경로는 실행 공간 안의 상대 경로다
      * @throws ApiException {@link ErrorCode#ARTIFACT_VAULT_UNSUPPORTED} 는 받지 않는 형식이거나 본문이 형식과 맞지 않거나 상한을 넘을 때,
      * {@link ErrorCode#ARTIFACT_VAULT_FULL} 은 용량을 넘을 때다
      */
@@ -137,9 +138,9 @@ public class ArtifactVaultService {
         if (!type.matches(bytes)) {
             throw unsupported("this file does not match its kind");
         }
-        // 실행 공간과 대화 폴더의 같은 상대 경로가 한 건으로 묶이지 않게 지문의 경로를 나눈다.
+        // 실행 공간과 대화 폴더의 같은 상대 경로가 한 건으로 묶이지 않게 지문의 경로를 나눈다. 가져온 행은 대화 번호가 null 이다.
         String fingerprint = ArtifactVaultBodies.fingerprint(
-            conversationId, origin == VaultOrigin.PUT_WORKSPACE ? "/workspace/" + normalized : normalized, bytes);
+            conversationId, origin == VaultOrigin.PUT ? normalized : "/workspace/" + normalized, bytes);
         return withSlot(wait, () -> locked(ownerUserId, fingerprint, true, true, existing -> {
             if (rows.sumVaultBytes(ownerUserId) + bytes.length > properties.userQuotaBytes()) {
                 throw new ApiException(ErrorCode.ARTIFACT_VAULT_FULL, "the vault of this user is full");

@@ -115,9 +115,10 @@ export const HANDOFF_TEXT: Record<
 
 /**
  * 카드의 단추가 서버에 알리는 것이다. `DONE` 은 마쳤으니 이어 가라는 것이고 `STOP` 은 그만둔다는 것이다. 동작은
- * `docs/features/chat/mobile-default-chat/design.md` 의 「단추 닫기 API」 가 갖는다.
+ * `docs/features/chat/mobile-default-chat/design.md` 의 「단추 닫기 API」 가 갖는다. `RETRY` 는 하위 작업의 막힌 주문서 준비 넘기기만
+ * 받는 「다시 하기」 다(purchase-flow design 「막힌 넘기기의 다시 하기」).
  */
-export type HandoffOutcome = "DONE" | "STOP";
+export type HandoffOutcome = "DONE" | "STOP" | "RETRY";
 
 /** 닫기 API 의 답이다. `CONTINUE` 에서만 이어 가는 글을 보낸다. */
 export type HandoffCloseResult =

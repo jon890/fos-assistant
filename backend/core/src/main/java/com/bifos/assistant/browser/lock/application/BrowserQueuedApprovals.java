@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,6 +44,8 @@ public class BrowserQueuedApprovals {
     private final Set<Slot> gaveUp = ConcurrentHashMap.newKeySet();
     /** 실행 중에 남은 일을 새 스레드로 넘긴 열쇠다. 그 스레드가 끝날 때 차례를 놓는다 */
     private final Set<Slot> handed = ConcurrentHashMap.newKeySet();
+    /** 같은 승인 열쇠로 들어오는 요청을 차례로 세우는 잠금이다 */
+    private final Map<Slot, ReentrantLock> entering = new ConcurrentHashMap<>();
 
 
     /**
@@ -51,10 +54,32 @@ public class BrowserQueuedApprovals {
      */
     public <T> Optional<T> enter(Long userId, String key, Supplier<T> run, Runnable onGaveUp) {
         Slot slot = new Slot(userId, key);
+        // 같은 승인을 동시에 여러 번 누르면 차례대로 들어온다. 앞 요청이 바로 실행하는 동안 뒤 요청은 기다렸다가 그 결과(이미 결정된 줄)를 본다
+        ReentrantLock lock = entering.computeIfAbsent(slot, found -> new ReentrantLock());
+        lock.lock();
+        try {
+            return enterLocked(slot, run, onGaveUp);
+        } finally {
+            lock.unlock();
+            if (!lock.hasQueuedThreads()) {
+                entering.remove(slot, lock);
+            }
+        }
+    }
+
+
+    private <T> Optional<T> enterLocked(Slot slot, Supplier<T> run, Runnable onGaveUp) {
+        Long userId = slot.userId();
+        String key = slot.key();
         gaveUp.remove(slot);
-        // 줄에 선 뒤 다른 스레드가 바로 차례를 주어도 놓치지 않게 먼저 둔다
+        // 줄에 선 뒤 다른 스레드가 바로 차례를 주어도 놓치지 않게 먼저 둔다. 같은 승인이 이미 돌고 있으면 그 실행의 차례를 건드리지 않는다
         Waiting entry = new Waiting(run::get, onGaveUp, clock.instant());
-        waiting.put(slot, entry);
+        synchronized (running) {
+            if (running.contains(slot)) {
+                return Optional.empty();
+            }
+            waiting.put(slot, entry);
+        }
         boolean human = turns.humanNow(userId);
         BrowserTurnAnswer answer = turns.change(userId, line -> {
             line.touch(key);
@@ -65,10 +90,12 @@ public class BrowserQueuedApprovals {
             }
             return peeked;
         });
-        if (!answer.granted() || !waiting.remove(slot, entry)) {
-            return Optional.empty();
+        synchronized (running) {
+            if (!answer.granted() || !waiting.remove(slot, entry)) {
+                return Optional.empty();
+            }
+            running.add(slot);
         }
-        running.add(slot);
         try {
             return Optional.of(run.get());
         } finally {
@@ -122,11 +149,14 @@ public class BrowserQueuedApprovals {
     @EventListener
     public void onGranted(BrowserTurnGranted granted) {
         Slot slot = new Slot(granted.userId(), granted.holderKey());
-        Waiting entry = waiting.remove(slot);
-        if (entry == null) {
-            return;
+        Waiting entry;
+        synchronized (running) {
+            entry = waiting.remove(slot);
+            if (entry == null) {
+                return;
+            }
+            running.add(slot);
         }
-        running.add(slot);
         try {
             backgroundTasks.start("browser-approval", () -> runQueued(slot, entry));
         } catch (RuntimeException | Error ex) {
@@ -168,8 +198,10 @@ public class BrowserQueuedApprovals {
             });
             if (!held) {
                 // 차례와 실행 사이에 사람이 가져가 맡아 둔 자리로 갔다. 다시 차례가 오기를 기다린다
-                running.remove(slot);
-                waiting.putIfAbsent(slot, entry);
+                synchronized (running) {
+                    running.remove(slot);
+                    waiting.putIfAbsent(slot, entry);
+                }
                 return;
             }
             entry.run().run();
@@ -185,7 +217,9 @@ public class BrowserQueuedApprovals {
 
     /** 실행이 끝났다. 쥔 차례를 놓고 줄에서 뺀다. */
     private void finish(Slot slot) {
-        running.remove(slot);
+        synchronized (running) {
+            running.remove(slot);
+        }
         turns.change(slot.userId(), line -> {
             if (line.holds(slot.key())) {
                 line.holder = null;

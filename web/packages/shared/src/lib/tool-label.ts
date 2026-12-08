@@ -1,6 +1,5 @@
 /**
  * 도구 이름을 사람 말 문장으로 옮긴다.
- *
  * <p>도는 줄과 끝난 줄의 말이 다르다. 표에 없는 도구와 이름이 없는 도구는 일반 문장으로 보인다.
  * 플러그인 도구는 Control Plane 이 붙여 보낸 서비스 이름과 도구 제목(`connector`)으로 「서비스 이름 · 도구 제목」 이다.
  * `agent_delegate` 는 Control Plane 이 맡김 대상에서 정한 에이전트 이름이 있으면 「이름에게 맡기고 있어요」 다. 모델이 준 인자는 쓰지 않는다.
@@ -39,6 +38,10 @@ const LABELS: Record<string, Label> = {
   file_space_put: {
     running: "파일 공간에 넣고 있어요",
     done: "파일 공간에 넣었어요",
+  },
+  file_space_search: {
+    running: "파일 공간에서 찾고 있어요",
+    done: "파일 공간에서 찾았어요",
   },
   task_knowledge_read: {
     running: "작업 지식을 읽고 있어요",
@@ -115,8 +118,7 @@ const LABELS: Record<string, Label> = {
     running: "승인한 작업을 이어 가고 있어요",
     done: "승인한 작업을 이어 갔어요",
   },
-  // 아래부터는 켜는 도구 묶음(toolset)과 Control Plane MCP 의 나머지 도구다.
-  // 빠진 도구는 `test/repo/tool-label-coverage.test.ts` 가 도구를 등록하는 곳과 대조해 잡는다.
+  // 아래부터는 켜는 도구 묶음(toolset)과 Control Plane MCP 의 나머지 도구다. 빠진 도구는 `test/repo/tool-label-coverage.test.ts` 가 잡는다.
   process_manage: {
     running: "실행 중인 작업을 살피고 있어요",
     done: "실행 중인 작업을 살폈어요",

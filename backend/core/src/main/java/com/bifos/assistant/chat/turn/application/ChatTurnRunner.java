@@ -37,6 +37,7 @@ import com.bifos.assistant.chat.artifact.infra.ArtifactStore;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.AssistantNameInstructions;
 import com.bifos.assistant.context.application.ContextAssembler;
+import com.bifos.assistant.context.application.PlanPreviewInstructions;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -85,6 +86,7 @@ public class ChatTurnRunner {
     private final ChatRunEvents chatRunEvents;
     private final AgentToolService agentTools;
     private final ChatTurnStopper chatTurnStopper;
+    private final PlanPreviewInstructions planPreview;
     private final DelegationTargetsInstructions delegationTargets;
     private final WaitingAsksInstructions waitingAsks;
     private final OpenWorksInput openWorks;
@@ -171,8 +173,7 @@ public class ChatTurnRunner {
         SteerEnd steerEnd = new SteerEnd();
         ResponseTiming timing = responseTimes.begin(routed, intent, handle);
         try {
-            // 질문을 저장하기 전에 읽는다. 대화방의 요약 알림 줄은 질문 앞에 남고, 맡김의 최근 줄과 대화 에이전트가 받을 맡김은 이번 질문
-            // 앞까지다.
+            // 질문을 저장하기 전에 읽는다. 대화방의 요약 알림 줄은 질문 앞에 남고, 맡김의 최근 줄과 대화 에이전트가 받을 맡김은 이번 질문 앞까지다.
             String lead = leadOf(roomLead(user, routed, intent), mentionInputs.lead(conversation, intent));
             // 중지한 답이 맡긴 하위 작업처럼 자동 turn 을 열지 않은 결과를 사용자가 보낸 turn 입력 앞에 넣는다(스펙 agent-team DECISION34)
             CarriedResults carried = deliveryInput.carriedInput(conversation.id(), intent);
@@ -209,6 +210,7 @@ public class ChatTurnRunner {
             context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent));
             // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다
             if (!proactiveCheck) {
+                context = planPreview.appendTo(context, TurnIntent.scope(intent));
                 context = delegationTargets.appendTo(context, user, routed.agent().id());
                 // 답을 기다리는 맡은 에이전트의 질문이 있으면 입력창 글이 그 답인지 비서가 판단하게 한다(delegated-ask 스펙 DECISION12)
                 // 답 중 글 판단이 켜진 사용자는 이 질문을 입력 앞의 맡긴 일 구역에서 받는다(mid-turn-message 설계 DECISION10)

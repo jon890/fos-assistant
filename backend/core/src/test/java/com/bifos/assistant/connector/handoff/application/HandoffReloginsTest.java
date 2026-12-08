@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -14,6 +15,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
+import java.util.List;
+import org.mockito.InOrder;
+import com.bifos.assistant.browser.login.application.dto.ReloginTry;
+import com.bifos.assistant.connector.action.application.ReloginNotices;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -70,7 +75,7 @@ class HandoffReloginsTest {
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final SubtaskExecutionRepository subtaskExecutions = mock(SubtaskExecutionRepository.class);
     private final TrackingBackgroundTasks tasks = new TrackingBackgroundTasks();
-    private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, notices, continuation, users,
+    private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, notices, new ReloginNotices(), continuation, users,
         subtaskExecutions, tasks, Clock.systemUTC());
     private ConnectorAction action;
 
@@ -111,6 +116,26 @@ class HandoffReloginsTest {
         verify(continuation, never()).resumeWhenIdle(any(), any());
         assertThat(relogins.hidden(HANDOFF)).isFalse();
         assertThat(relogins.running(HANDOFF)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("저장한 제공자로 바로 로그인하면 그 제공자 계정으로 로그인했다는 줄을, 넘어간 뒤 카드로 가면 넘어간 줄을 남긴 뒤 카드를 띄운다")
+    void directLoginNotices() {
+        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null,
+            List.of(new ReloginTry("google.com", "Google", ReloginTry.Result.DONE))));
+        assertThat(relogins.run(action, true, Instant.now())).isTrue();
+        verify(notices).post(CONVERSATION, "Google 계정으로 네이버에 로그인했어요.");
+
+        Relogin stopped = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.SETTLED, null, null,
+            List.of(new ReloginTry("google.com", "Google", ReloginTry.Result.NEXT), ReloginTry.siteValues(ReloginTry.Result.STOP)));
+        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(stopped);
+        when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
+        relogins.run(action, true, Instant.now());
+
+        InOrder order = inOrder(notices, handoffs);
+        order.verify(notices).post(CONVERSATION, "Google로 로그인하지 못해 네이버 아이디로 다시 해 볼게요.");
+        order.verify(handoffs).announce(action);
     }
 
 

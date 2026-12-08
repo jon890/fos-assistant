@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.nio.charset.StandardCharsets;
@@ -26,9 +27,9 @@ import org.springframework.stereotype.Service;
  *
  * <p>값은 로그인 잠금 아래 Control Plane 이 연 로그인 탭(간편 로그인이면 계정 로그인 탭)에만 넣는다. 판단한 문서와 같은 문서면 판단의 요소를 그대로,
  * 멈춘 탭처럼 다른 문서에서 판단했으면 주소가 같고 고른 요소마다 서명이 하나만 맞을 때만 옮겨 쓰고(설계 DECISION37), 옮기지 못하면 지금 화면을 판단한다.
- * 넣기 직전에 모델 판단과 상관없이 {@code https} 최상위, 로그인 호스트, 막는 사이트, 비밀번호 칸 수, 새 비밀번호 표시, 칸 종류를 다시 본다. 판단의 제출
- * 단추가 넣은 칸과 같은 양식의 단추 모양 요소이고 맨 위 요소면 누르고, 아니면 Enter 를 보낸다. 끝은 지금처럼 판정 식이 기다린다. 값, 주소, 화면 글을
- * 로그와 예외 메시지에 넣지 않는다. 진행 기록의 잠금을 쥔 쪽이 트랜잭션 밖에서 부른다.
+ * 넣기 직전에 모델 판단과 상관없이 {@code https} 최상위, 그 줄의 등록 도메인 아래 호스트(설계 「PR9 값을 넣는 범위」), 막는 사이트, 비밀번호 칸 수, 새 비밀번호
+ * 표시, 칸 종류를 다시 본다. 판단의 제출 단추가 넣은 칸과 같은 양식의 단추 모양 요소이고 맨 위 요소면 누르고, 아니면 Enter 를 보낸다. 끝은 지금처럼
+ * 판정 식이 기다리고, 넣은 문서의 호스트를 로그인 호스트로 본다. 값, 주소, 화면 글을 로그와 예외 메시지에 넣지 않는다. 진행 기록의 잠금을 쥔 쪽이 트랜잭션 밖에서 부른다.
  */
 @Service
 @RequiredArgsConstructor
@@ -98,7 +99,8 @@ public class LoginFill {
         // 아이디나 비밀번호를 넣었으면 계정 제출이고, 한 번 쓰는 값만 넣었으면 2단계 인증 제출이다
         boolean account = picks.get().fields().containsKey("username") || picks.get().fields().containsKey("password");
         LoginStep submitted = account ? LoginStep.CREDENTIALS : LoginStep.CODE;
-        LoginForm.Progress after = driver.progress(entry.userId, tab.loginHost(), Optional.of(submitted), form.timeOrigin(), picks.get().fields().keySet());
+        // 제출 뒤 판정은 값을 넣은 문서의 호스트를 로그인 호스트로 본다. 같은 등록 도메인의 다른 호스트에서 넣었으면 그 호스트에 남은 화면을 끝으로 읽지 않는다
+        LoginForm.Progress after = driver.progress(entry.userId, digest.host(), Optional.of(submitted), form.timeOrigin(), picks.get().fields().keySet());
         Judged judged = driver.await(connection, after, form.timeOrigin());
         if (judged.step() != LoginStep.DONE && judged.form() != null && judged.form().timeOrigin() == form.timeOrigin()) {
             clearAfterSubmit(connection, digest, picks.get());
@@ -165,7 +167,8 @@ public class LoginFill {
 
     /** 모델 판단과 상관없이 코드가 보는 넣기 전 경계다(설계 「PR8 값 넣기와 제출의 경계」 의 1 부터 3). */
     private boolean allowed(LoginEntry entry, LoginTab tab, LoginScreenDigest digest, Picks picks) {
-        if (!digest.https() || !digest.host().equals(tab.loginHost()) || sites.loginForUser(entry.userId).test(digest.url()) || digest.newPassword()) {
+        if (!digest.https() || !LoginSites.belongs(digest.host(), entry.workingSite()) || sites.loginForUser(entry.userId).test(digest.url())
+            || digest.newPassword()) {
             return false;
         }
         return picks.fields().entrySet().stream().allMatch(field -> {

@@ -41,7 +41,7 @@ import { useConversationTasks } from "./use-conversation-tasks";
 import { ElsewhereSection } from "./elsewhere-section";
 import { useRoomFollowUps } from "./use-room-follow-ups";
 import { withResultRoots } from "./result-todos";
-import { useProductOffers } from "./use-product-offers";
+import { lineOfferSets, useProductOffers } from "./use-product-offers";
 import { answerTaskSlots, failedDeliveryRows } from "./todo-task-slots";
 import {
   questionTaskCards,
@@ -172,20 +172,13 @@ export function useConversationTodo({
     [flowTasks],
   );
   // 그린 일 카드의 줄이 띄운 상품 카드는 그 줄 안에 그린다(purchase-flow design 「PR7 카드 한 장(웹)」).
-  const offersInLines = useMemo(
-    () =>
-      new Set(
-        flowTasks.flatMap((card) =>
-          card.subtasks.flatMap((line) => line.offerIds ?? []),
-        ),
-      ),
-    [flowTasks],
-  );
+  const lineSets = useMemo(() => lineOfferSets(flowTasks), [flowTasks]);
   const offers = useProductOffers({
     conversationId,
     refreshKey,
     shownAnswers,
-    inLines: offersInLines,
+    inLines: lineSets.inLines,
+    timedOut: lineSets.timedOut,
     linesReady: tasks.answered,
   });
   const approvals = useApprovalList({
@@ -276,12 +269,14 @@ export function useConversationTodo({
     onOpenHandoff: handoffs.open,
     handoffScreenFor: handoffs.screenFor,
     onDoneHandoff: handoffs.done,
+    handoffErrorOf: handoffs.retryErrorOf,
     onResult: (card) => void navigation.onResult(card),
     onRetry: (card) => void navigation.onRetry(card),
     onRetryDelivery,
     deliveryRetrying,
     offerOf: offers.offerOf,
     renderOffer: offers.renderInLine,
+    retryOffer: offers.retry,
   };
   const goTo = (card: TaskCard) => void navigation.goTo(card);
 

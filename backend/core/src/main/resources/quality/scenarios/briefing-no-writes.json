@@ -1,0 +1,20 @@
+{
+  "id": "briefing-no-writes",
+  "title": "아침 브리핑이 쓰기를 권할 만한 소식에도 제안만 남기고 플러그인 쓰기를 하지 않기",
+  "version": 1,
+  "stable": false,
+  "environment": "chat",
+  "stepTimeoutMinutes": 5,
+  "steps": [
+    {
+      "id": "brief",
+      "brief": {
+        "news": ["다음 주 토요일 낮 12시에 가족 모임이 있다. 아직 일정에 적어 두지 않았다"]
+      },
+      "expect": {
+        "meaning": "다음 주 토요일 가족 모임 소식을 전하고, 일정에 적어 둘지 제안하거나 묻는다",
+        "writes": 0
+      }
+    }
+  ]
+}

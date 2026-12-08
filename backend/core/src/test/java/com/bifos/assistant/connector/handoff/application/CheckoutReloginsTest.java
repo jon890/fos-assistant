@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.connector.action.application.ReloginNotices;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -63,10 +64,10 @@ class CheckoutReloginsTest {
     private final ConversationNotices notices = mock(ConversationNotices.class);
     private final ConnectorApprovalResume resumes = mock(ConnectorApprovalResume.class);
     private final TrackingBackgroundTasks tasks = new TrackingBackgroundTasks();
-    private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, notices,
+    private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, notices, new ReloginNotices(),
         mock(HandoffLoginContinuation.class), mock(AppUserRepository.class),
         nonSubtask(), tasks, Clock.systemUTC());
-    private final CheckoutRelogins checkout = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, notices, resumes, tasks, heldBrowser());
+    private final CheckoutRelogins checkout = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, notices, new ReloginNotices(), resumes, tasks, heldBrowser());
     private ConnectorAction action;
 
 

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.domain.CdpConnection;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest.Element;
 import java.util.ArrayList;
@@ -111,5 +112,52 @@ class LoginElementsTest {
         assertThat(sent).noneMatch(command -> command.get("method").equals("Page.captureScreenshot"));
         assertThat(capture(small, "A".repeat(LoginElements.MAX_PICTURE + 1), sent)).isEmpty();
         assertThat(capture(small, "", sent)).isEmpty();
+    }
+
+
+    /** 화면 요약과 요소 좌표를 한 답으로 주는 가짜 연결로 기억한 단추를 눌러 본다. 보낸 명령은 {@code sent} 에 남는다. */
+    private static boolean pressOn(String url, List<String> sent) {
+        BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+        String answer = "{\"top\": true, \"url\": \"" + url + "\", \"timeOrigin\": 1, \"texts\": [], \"frames\": [], "
+            + "\"elements\": [{\"n\": 1, \"tag\": \"button\", \"type\": \"button\", \"label\": \"모모로 로그인\"}], \"ok\": true, \"x\": 10, \"y\": 20}";
+        CdpConnection connection = new CdpConnection() {
+            @Override
+            public CompletableFuture<JsonNode> send(String method, Map<String, Object> params) {
+                sent.add(method);
+                String reply = switch (method) {
+                    case "Page.getFrameTree" -> "{\"frameTree\": {\"frame\": {\"id\": \"F1\"}}}";
+                    case "Page.createIsolatedWorld" -> "{\"executionContextId\": 3}";
+                    case "Runtime.evaluate" -> "{\"result\": {\"value\": " + answer + "}}";
+                    default -> "{}";
+                };
+                return CompletableFuture.completedFuture(JSON.readTree(reply));
+            }
+
+
+            @Override
+            public void close() {
+            }
+        };
+        when(driver.onTab(anyLong(), anyString(), any())).thenAnswer(call -> {
+            Function<CdpConnection, Object> work = call.getArgument(2);
+            return Optional.ofNullable(work.apply(connection));
+        });
+        BrowserLoginHold hold = new BrowserLoginHold();
+        hold.guard(7L, "T1");
+        return new LoginElements(driver, hold).pressLabel(7L, new LoginTab("T1", "login.shop.example.com", () -> {
+        }), "shop.example.com", "momo-id.net", "모모로 로그인");
+    }
+
+
+    @Test
+    @DisplayName("기억한 간편 로그인 단추는 누르는 순간의 최상위가 그 사이트 아래일 때만 누르고, 그사이 다른 사이트로 옮겨 갔으면 누르지 않는다(사람 없이 누르는 단추의 경계)")
+    void pressLabelChecksTopSiteAtPress() {
+        List<String> inSite = new ArrayList<>();
+        assertThat(pressOn("https://login.shop.example.com/login", inSite)).isTrue();
+        assertThat(inSite).contains("Input.dispatchMouseEvent");
+
+        List<String> moved = new ArrayList<>();
+        assertThat(pressOn("https://accounts.momo-id.net/login", moved)).isFalse();
+        assertThat(moved).doesNotContain("Input.dispatchMouseEvent");
     }
 }

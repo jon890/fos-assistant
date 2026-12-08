@@ -6,6 +6,9 @@ import { NativeSelect } from "@/components/ui/native-select";
 import {
   cancelProductOffer,
   chooseProductOffer,
+  retryProductOffer,
+} from "@/lib/product-offer-api";
+import {
   initialChoice,
   mergedGroups,
   offerExpired,
@@ -16,10 +19,13 @@ import {
   type ProductOffer,
 } from "@/lib/product-offer";
 import { ChatCardFrame } from "./chat-card-frame";
-import { OfferImage, Quantity } from "./product-offer-parts";
+import { OfferImage, offerStatusText, Quantity } from "./product-offer-parts";
 import { PurchaseApprovalSection } from "./purchase-approval-section";
 import { useOfferNow } from "./use-offer-now";
-import type { PurchasePick } from "@/lib/purchase-approval";
+import {
+  purchaseApprovalOpen,
+  type PurchasePick,
+} from "@/lib/purchase-approval";
 
 /** 옵션과 수량의 고른 값이다. 카드가 단계 안과 줄 아래 사이를 옮겨 다시 그려져도 남게 대화 수준이 카드마다 갖는다(rule-69) */
 export type OfferChoiceProps = {
@@ -42,14 +48,23 @@ const won = (value: number) => `${WON.format(value)}원`;
  * 서비스 이름을 모른다. 옵션과 수량을 바꾸면 판매처 단추의 예상 합계가 바뀌고, 판매처 단추를 누르면 서버가 다시 계산해
  * 그 판매처의 주문 진행을 시작한다. 수명은 서버 시각(`expiresAt`)으로 정한다. 접힌 카드는 판매처 단추를 끄고 새 카드에서
  * 고르라고 안내한다. 카드가 떠도 옆 패널을 열지 않는다.
+ *
+ * <p>하위 작업 줄 안의 카드(`inLine`)는 시간이 지나면 머리가 「시간이 지났어요」 이고 「다시 찾기」 를 둔다. 누르면 서버가 카드를 `RETRIED` 로
+ * 바꾸고 그 하위 작업을 메시지 없이 다시 실행한다(purchase-flow design 「다시 찾기」). 줄 밖 카드는 다시 찾아 달라고 말하라는 지금 문구다.
  */
 export function ProductOfferCard({
   offer,
   approvalPick,
   offerChoice,
+  inLine = false,
+  lineTimedOut = false,
   onChanged,
 }: {
   offer: ProductOffer;
+  /** 하위 작업 줄의 카드다(`SubtaskLine.offerIds`). 시간이 지나면 「다시 찾기」 를 둔다 */
+  inLine?: boolean;
+  /** 시간 지남 줄의 가장 새 카드다. 주문서 전에 준비 시간이 지난 고른 카드도 다시 찾는다 */
+  lineTimedOut?: boolean;
   /** 승인 칸의 고른 값과 이 화면이 처음 본 개정이다. 카드가 자리를 옮겨 다시 그려져도 남게 대화 수준이 갖는다 */
   approvalPick: ApprovalPickProps;
   offerChoice: OfferChoiceProps;
@@ -71,6 +86,8 @@ export function ProductOfferCard({
   const groups = mergedGroups(snapshot.sellers);
   const approval = offer.purchaseApproval;
 
+  const retry = () => retryProductOffer(offer.offerId);
+
   async function send(action: () => ReturnType<typeof cancelProductOffer>) {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -79,13 +96,31 @@ export function ProductOfferCard({
     const result = await action();
     inFlight.current = false;
     setSending(false);
-    if (result.ok) return onChanged(result.data);
+    if (result.ok) {
+      // 다시 찾기를 서버가 받지 않으면(줄이 멈추지 않음, 기기와 서버 시각 차이) 바뀌지 않은 카드가 온다. 단추만 남지 않게 알린다.
+      if (action === retry && result.data.status !== "RETRIED")
+        setError("지금은 다시 찾을 수 없어요. 잠시 뒤 다시 눌러 주세요.");
+      return onChanged(result.data);
+    }
     // 이미 고르거나 끝난 카드면 문구 없이 지금 상태를 다시 읽는다.
     if (result.code === "PRODUCT_OFFER_NOT_OPEN") return onChanged(null);
     setError(result.message);
   }
 
-  const status = offerStatusText(offer, folded, expired);
+  // 줄 밖에서 바로 받은 카드에는 승인 칸이 아예 없을 수 있어 null 과 함께 본다.
+  const approvalExpired =
+    !!approval &&
+    offer.status === "CHOSEN" &&
+    !purchaseApprovalOpen(approval, now) &&
+    (approval.status === "READY" || approval.status === "EXPIRED");
+  const canRetry =
+    inLine &&
+    (expired ||
+      approvalExpired ||
+      (lineTimedOut && offer.status === "CHOSEN" && !approval));
+  const status = canRetry
+    ? "시간이 지났어요"
+    : offerStatusText(offer, folded, expired);
 
   return (
     <ChatCardFrame
@@ -94,7 +129,17 @@ export function ProductOfferCard({
       label="상품 고르기"
       testId="product-offer-card"
       actions={
-        open ? (
+        canRetry && !approval ? (
+          <Button
+            type="button"
+            size="sm"
+            disabled={sending}
+            data-testid="product-offer-retry"
+            onClick={() => void send(retry)}
+          >
+            다시 찾기
+          </Button>
+        ) : open ? (
           <Button
             type="button"
             variant="outline"
@@ -185,6 +230,15 @@ export function ProductOfferCard({
           changed={approval.revision > approvalPick.firstRevision}
           pick={approvalPick.pick}
           onPick={approvalPick.onPick}
+          retry={
+            canRetry
+              ? {
+                  onRetry: () => void send(retry),
+                  disabled: sending,
+                }
+              : null
+          }
+          retried={offer.status === "RETRIED"}
         />
       ) : null}
       {error ? (
@@ -325,21 +379,4 @@ function sellerOptions(seller: OfferSeller, options: OfferOptions) {
       .filter((group) => Object.hasOwn(options, group.name))
       .map((group) => [group.name, options[group.name]]),
   );
-}
-
-/** 카드 머리의 상태 글이다 */
-function offerStatusText(
-  offer: ProductOffer,
-  folded: boolean,
-  expired: boolean,
-): string {
-  return folded
-    ? "새 카드에서 골라 주세요."
-    : expired
-      ? "시간이 지나 고를 수 없어요. 다시 찾아 달라고 말씀해 주세요."
-      : offer.status === "CHOSEN" && offer.choice
-        ? `${offer.choice.store}에서 ${won(offer.choice.total_krw)}으로 주문 진행을 요청했어요.`
-        : offer.status === "CANCELLED"
-          ? "취소했어요"
-          : "옵션과 수량을 고르고 판매처를 눌러 주세요";
 }

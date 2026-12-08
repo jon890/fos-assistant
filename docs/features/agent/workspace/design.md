@@ -1,6 +1,6 @@
 # 파일 공간 기술 설계
 
-스펙 [`spec.md`](spec.md) 의 PR1(REQ1 부터 REQ8 까지)과 PR2(REQ9 부터 REQ18 까지)를 설계한다. PR2 는 아래 "PR2: 내 파일 화면" 절이 갖는다. PR3 의 요구사항은 그 PR 을 시작할 때 이 문서에 절을 더한다. PR4 와 PR5(REQ22 부터 REQ27 까지)는 아래 "PR4, PR5: 사진 앨범과 골라 지우기" 절이 갖는다.
+스펙 [`spec.md`](spec.md) 의 PR1(REQ1 부터 REQ8 까지)과 PR2(REQ9 부터 REQ18 까지)를 설계한다. PR2 는 아래 "PR2: 내 파일 화면" 절이 갖는다. PR3(REQ19 부터 REQ21 까지)은 아래 "PR3: 찾기 도구와 작업 폴더에서 가져오기" 절이 갖는다. PR4 와 PR5(REQ22 부터 REQ27 까지)는 아래 "PR4, PR5: 사진 앨범과 골라 지우기" 절이 갖는다.
 
 ## 요구사항 연결
 
@@ -24,9 +24,9 @@
 | REQ16 | 자동 보관 설정과 그 API 를 없애고 완료한 turn 은 늘 자동 보관 차례에 둔다 |
 | REQ17 | 목록 응답에 쓴 용량, 전체 용량, 가득 찼는지를 담는다 |
 | REQ18 | 화면이 미리보기 시트와 세 가지 빈 안내를 그린다 |
-| REQ19 | PR3 이 설계한다. 방향은 MCP 도구 `file_space_search` 다 |
-| REQ20 | PR3 이 설계한다 |
-| REQ21 | PR3 이 설계한다. 이 PR 의 실행 공간 읽기와 `vault_origin` 을 다시 쓴다 |
+| REQ19 | Control Plane MCP 서버에 `file_space_search` 도구를 더한다. 목록 API 와 같은 `ArtifactVaultFinder` 로 찾고, 파일마다 제목, 설명, 종류, 넣은 날, 대화 제목, `/files?item=<번호>` 링크를 준다. 본문은 주지 않는다 |
+| REQ20 | origin 실행의 에이전트가 요청자가 주인인 비공개 에이전트일 때만 찾는다(`Agent.acceptsAttachmentsFrom`). 아니면 `NOT_ALLOWED` 실패다 |
+| REQ21 | 새 API 가 실행 공간의 파일 하나를 `SandboxFiles` 로 읽어 `vault_origin` 의 새 값 `IMPORT_WORKSPACE` 로 넣는다. 목록 항목의 새 칸이 "작업 폴더에서 가져옴" 을 알린다 |
 | REQ22 | 목록 API 의 `kind` 에 `FILE`(그림이 아닌 모든 보관본, 옛 형식 포함)을 더한다. 화면이 탭을 `view` 주소 인자와 기기 저장소로 고른다 |
 | REQ23 | 화면의 사진 격자가 `kind=IMAGE` 목록을 원본 주소의 `loading="lazy"` 그림으로 그린다. 썸네일을 새로 만들지 않는다 |
 | REQ24 | 공용 큰 사진 보기 컴포넌트가 밀기, 화살표, 끝에서 다음 쪽 읽기, 하나 지우기(기존 API)를 맡는다 |
@@ -282,6 +282,76 @@ REQ9~REQ18 을 설계한다. 저장 구조는 바꾸지 않는다. 마이그레�
 | REQ9, REQ10, REQ13, REQ15, REQ18 | 브라우저 테스트(넓은 폭, 360px). 탭 없음, 작업 폴더 링크와 옛 주소, 날짜 구분, 이어 읽기, 대화 필터와 대화 열기, 확인 뒤 지우기, 세 가지 안내 |
 | 날짜 구분 | `web/test/unit/my-files.test.ts` 가 월요일 시작, 달 경계, 한 줄 한 구분을 본다 |
 
+## PR3: 찾기 도구와 작업 폴더에서 가져오기
+
+REQ19~REQ21 을 설계한다. 저장소 규칙대로 층과 관심사로 PR 을 나눈다.
+
+| PR | 담는 것 | 요구사항 |
+| --- | --- | --- |
+| PR3a | MCP 도구 `file_space_search`, 품질 묶음 문항, 도구 이름표 한 줄 | REQ19, REQ20 |
+| PR3b | 가져오기 API, `vault_origin` 의 새 값, 대화 없는 보관 행, 목록 항목의 새 칸 | REQ21 의 서버 쪽 |
+| PR3c | 작업 폴더 줄의 "내 파일로 가져오기" 단추와 목록의 "작업 폴더에서 가져옴" | REQ21 의 화면 쪽 |
+
+PR3a 는 마이그레이션이 없고 계약을 바꾸지 않는다. PR3b 는 PR3a 와 상관없이 시작할 수 있고, PR3c 는 PR3b 가 머지된 뒤 시작한다.
+
+### `file_space_search` 도구(PR3a)
+
+| 인자 | 뜻 |
+| --- | --- |
+| `query` | 선택. 찾을 낱말. 1~100자. 목록 API 의 `q` 와 같이 제목, 설명, 파일 경로, 대화 제목에서 영문 대소문자를 가리지 않고 일부만 맞아도 찾는다 |
+| `kind` | 선택. `image`, `document`, `table`. 목록 API 의 `IMAGE`, `DOCUMENT`, `TABLE` 과 같다 |
+| `from`, `to` | 선택. `YYYY-MM-DD`. 넣은 날의 범위이고 양 끝을 포함한다. 날은 서비스 시간대(`ServiceTimeProperties`)로 나눈다. `from` 이 `to` 보다 뒤면 인자 오류다 |
+
+- 결과는 넣은 차례의 최신순 20개(`files`)와 더 있는지(`more`)다. 더 넘기는 cursor 는 두지 않는다. 모자라면 낱말이나 기간으로 좁혀 다시 부르게 설명에 적는다
+- 파일마다 `title`, `description`, `kind`, `savedOn`(서비스 시간대의 날), `conversation`(나온 대화의 제목. 지운 대화면 null), `link`(`/files?item=<번호>`)다. 제목이 없으면 화면의 `displayName` 과 같은 규칙(파일 이름, `index.html` 이면 폴더 이름, 만든 그림은 확장자를 뗀 이름)으로 채운다. 본문, 크기, 경로, 대화 식별자는 주지 않는다
+- 링크는 PR5 의 `/files?item=` 이다. 누르면 종류에 맞는 탭과 그 파일의 미리보기나 큰 사진 보기가 열린다. 화면을 바꾸지 않는다
+- 찾는 일은 `ArtifactVaultFinder.page` 를 그대로 쓴다. `ArtifactVaultQuery` 에 넣은 시각의 범위(`since` 포함, `until` 제외)를 더하고, 목록 API 는 범위 없이 부른다
+- 찾은 것이 없으면 성공 결과에 빈 `files` 와 "찾은 파일이 없다. 없다고 답하고 지어내지 않는다" 를 담는다
+- 결과 전체를 바깥 글(`ExternalData.wrap`)로 감싼다. 제목과 설명은 에이전트가 웹에서 읽은 글로 붙였을 수 있다. 같은 까닭으로 출처 판정의 내부 도구(`McpCaptureJudge.INTERNAL_TOOLS`)에 넣지 않는다
+
+**쓸 수 있는 에이전트.** origin 실행의 에이전트를 읽어 지워지지 않았고 `acceptsAttachmentsFrom(요청자)` 일 때만 찾는다(스펙 DECISION22). 그룹 공개 에이전트, 주인이 다른 에이전트, 에이전트가 없는 실행은 `isError` 와 `NOT_ALLOWED` 이고 글에 "이 에이전트에서는 사용자의 파일 공간을 찾을 수 없다" 와 사용자가 혼자 쓰는 에이전트에서 찾거나 "내 파일" 화면에서 찾으라는 안내를 담는다. 판정은 호출마다 한다. 실행 도중 에이전트를 그룹에 공개하면 그 뒤의 호출부터 거절된다.
+맡긴 실행과 하위 에이전트도 그 실행의 에이전트로 같은 판정을 한다. 대화가 없는 실행에서도 찾는다. 찾기는 대화에 묶이지 않는다.
+
+**먼저 살펴보기.** 읽기 도구이므로 `CHECK_TREE_TOOLS` 에 넣는다(스펙 DECISION21). 비서 제안 트리와 하루 정리 트리는 받지 않는다.
+
+**실행 입력.** `agentPreamble` 의 "파일 공간" 단락은 고치지 않는다. 언제 부르고 결과를 어떻게 쓰는지는 도구 설명이 갖는다. 매 실행 입력을 늘리지 않으려는 것이다.
+
+**설명의 영어 요지.** `McpToolCatalog.ENGLISH_LEADS` 에 "Search the user file space (my files) by words, kind, or date." 를 더한다.
+
+**실패.** 그 밖의 예외는 `UNAVAILABLE` 이고 "파일 공간을 지금 찾지 못했다. 찾았다고 말하지 않는다" 를 담는다. 로그에 낱말과 제목을 남기지 않는다.
+
+### 작업 폴더에서 가져오기(PR3b, PR3c)
+
+- `POST /api/v1/workspace/import` 가 `path`(작업 폴더 안의 상대 경로)를 받는다. 주인은 웹 토큰의 사용자이고 그 사용자의 실행 공간(`u<사용자 번호>`)에서만 읽는다. 읽기는 PR1 의 `WorkspaceSandboxFiles` 와 같은 링크 규칙과 상한을 쓴다
+- 응답은 `id`, `title`, `kind`, `byteSize`, `already` 다. 받지 않는 형식과 빈 파일은 `ARTIFACT_VAULT_UNSUPPORTED`(422), 없거나 폴더, 링크, 읽을 수 없는 파일은 `WORKSPACE_ENTRY_NOT_FOUND`(404), 25MiB 를 넘으면 `WORKSPACE_IMPORT_TOO_LARGE`(413), 용량이 차면 `ARTIFACT_VAULT_FULL`(409)이다. 크기 오류를 따로 두는 것은 화면이 크기 안내를 고르게 하려는 것이다. 가져오기는 파일을 읽기 전에 자리 하나를 잡아 한 번에 하나만 돈다. 25MiB 파일을 여러 요청이 동시에 메모리에 올리지 않게 하려는 것이다. 자리나 동시에 도는 보관의 자리가 없으면 "보관" 단추처럼 기다리지 않고 `ARTIFACT_VAULT_UNAVAILABLE`(503)이다
+- 넣기는 `ArtifactVaultService.keep` 을 `VaultOrigin.IMPORT_WORKSPACE` 로 부른다. 받는 형식과 25MiB, 5GiB 는 같다(스펙 DECISION27). 제목은 파일 이름이다(스펙 DECISION24)
+- 가져온 행에는 대화가 없다. `chat_artifact.conversation_id` 를 NULL 허용으로 바꾸고, 비어 있는 행은 `IMPORT_WORKSPACE` 행뿐이다. 대화 정리 쿼리는 대화 번호로 고르므로 이 행을 건드리지 않는다
+- 본문과 제목 암호문의 자리는 대화 부분에 `conversation:<번호>` 대신 `workspace-import` 를 쓴다(`ArtifactVaultBodies.scope`). 대화가 있는 행의 자리는 그대로라 이미 넣은 암호문이 계속 풀린다
+- 지문은 대화 번호 자리에 null, 경로에 `/workspace/` 를 붙여 만든다. 넣기 도구가 같은 파일을 `PUT_WORKSPACE` 로 넣은 행과는 대화 번호가 달라 다른 건이다
+- 제목 겹침은 그 사용자가 가져온 살아 있는 행끼리 본다. 다른 폴더의 같은 이름 파일은 "이름 2" 가 되고, 같은 경로를 고쳐 다시 가져오면 번호가 늘지 않는다
+- 가져온 행을 지우면 지우기 이력이 바로 지워진다(대화가 없는 행이라 `deleteForgottenOfGoneConversation` 이 고른다). 가져오기는 늘 사용자가 고른 것이라 이력이 필요 없다
+- 같은 경로와 본문은 한 건이고 `already` 를 돌려준다. 지운 뒤 다시 가져오면 새로 만든다(스펙 DECISION25)
+- 목록 항목(`VaultItemView`)에 `fromWorkspace`(참이면 작업 폴더에서 가져옴)를 더한다. 화면은 대화 자리에 누를 수 없는 "작업 폴더에서 가져옴" 을 그린다(스펙 REQ13)
+- 작업 폴더 목록의 줄에 가져올 수 있는지(`importable`)를 더한다. 비어 있지 않고 읽을 수 있는 파일이고 `VaultFileType` 이 받는 확장자이며 경로가 500자(`chat_artifact.path` 의 상한) 안일 때만 참이다. 경로가 더 길면 가져오기도 422 로 거절한다. 화면은 참인 줄에만 단추를 그린다. HTML 은 한 파일만 들어가고 부르는 그림과 스타일은 따라오지 않는다
+- 계약 `contracts/control-plane/` 을 먼저 고치고 변경 조각을 더한다(`contracts/README.md` 의 "API 를 바꾸는 순서")
+
+### PR3 의 실패와 일관성
+
+- **찾는 사이 지운 파일.** 결과의 링크를 눌렀을 때 이미 지웠으면 "내 파일" 이 지금처럼 없는 파일 안내를 보인다
+- **배포 순서.** PR3a 는 backend 하나로 나간다. 도구 목록은 Hermes 가 서버에서 읽으므로 profile 을 바꾸지 않는다. 운영에서 "파일 공간에서 찾아 줘" 를 한 번 왕복한다
+- **용량.** 찾기는 목록 API 와 같이 그 사용자의 살아 있는 보관 뿌리 행을 본문 없이 읽는다(PR2 의 "찾기는 메모리에서 한다")
+
+### PR3 검증
+
+| 요구사항 | 경계와 환경 |
+| --- | --- |
+| REQ19 | `/mcp` 를 서명한 호출로 부르는 통합 테스트(H2). 낱말, 종류, 기간으로 찾기, 결과에 본문이 없음, 링크 모양, 제목 없는 파일의 이름, 빈 결과 |
+| REQ20 | 같은 통합 테스트. 그룹 공개 에이전트의 `NOT_ALLOWED`, 다른 사용자의 파일이 어느 결과에도 없음 |
+| 도구 목록 | `McpToolCatalogTest` 가 영어 요지와 목록 순서를 본다. `test/repo/tool-label-coverage.test.ts` 가 이름표를 본다 |
+| 운영 | 품질 묶음 `workspace` 의 문항을 배포 뒤 돌린다 |
+| REQ21(서버) | `WorkspaceImportTest`(H2, 실제 HTTP). 가져오기와 원본 유지, 같은 바이트, `already` 와 지운 뒤 다시 가져오기, 같은 이름의 번호, 거절하는 형식과 폴더, 링크, 읽을 수 없는 파일, 빈 파일, 25MiB 초과, 다른 사용자의 공간, 목록의 거르기와 찾기, 하나 열기, 용량 초과, `importable` |
+| REQ21(화면) | PR3c 가 이 표에 더한다 |
+
 ## PR4, PR5: 사진 앨범과 골라 지우기
 
 REQ22~REQ27 을 설계한다. 저장 구조는 바꾸지 않는다. 마이그레이션과 새 테이블이 없다.
@@ -430,3 +500,7 @@ API 를 바꾸는 PR4 는 [`contracts/README.md`](../../../../contracts/README.m
 | DECISION15 | 큰 사진 보기의 자리 | `web/src/components/media/` 의 공용 컴포넌트 하나를 "내 파일" 과 대화가 쓴다 | 작성자 | 스펙 REQ27 이 같은 보기를 요구한다. 단추만 다르므로 `actions` 로 받는다 |
 | DECISION16 | 밀기 구현 | pointer 이벤트로 직접 한다. 라이브러리를 들이지 않는다 | 작성자 | 좌우 넘기기 하나라 의존성을 늘릴 만큼 크지 않다 |
 | DECISION17 | 링크로 연 사진이 읽은 목록에 없을 때 | 그 사진 한 장으로 열고 넘기지 않는다 | 작성자 | 스펙 DECISION47(사용자 2026-12-07)을 화면에서 구현하는 방법이다. 목록과 떼어 사진 하나짜리 `photos` 로 연다 |
+| DECISION18 | PR3 을 나누는 선 | PR3a 찾기 도구, PR3b 가져오기 서버, PR3c 가져오기 화면 | 작성자 | 저장소 규칙이 backend 와 web 을 나눈다. 가져오기는 대화 없는 보관 행이라는 저장 변경이 따로 있어 찾기와 묶으면 한 PR 의 관심사가 둘이 된다 |
+| DECISION19 | 찾기 결과의 양 | 최신순 20개와 `more`. cursor 는 두지 않는다 | 작성자 | 에이전트는 링크 몇 개를 붙이면 되고, 많이 받으면 실행 입력만 길어진다. 좁혀 다시 부르면 된다 |
+| DECISION20 | 찾기 지침을 두는 곳 | 도구 설명 | 작성자 | 실행 입력의 "파일 공간" 단락을 늘리면 도구를 받지 않는 실행까지 길어진다. 도구 설명은 도구가 있을 때만 모델이 읽는다 |
+| DECISION21 | 찾기 결과를 다루는 방식 | 바깥 글로 감싸고 출처 판정의 내부 도구에 넣지 않는다 | 작성자 | 제목과 설명이 웹에서 읽은 글일 수 있다. `follow_up_list` 를 내부 도구에서 뺀 까닭과 같다 |

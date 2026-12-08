@@ -113,6 +113,35 @@ test("시나리오 절은 실행을 최근 순으로 보이고 실패 단계의 
   await expect(runs.nth(1).getByText("모델 호출 0회")).toBeVisible();
 });
 
+test("사람 없는 실행의 작업 단계는 행동 이름과 조용한 시간 실패의 까닭을 문구로 보인다", async ({ page }) => {
+  const unattended = {
+    ...PRODUCT_FAILED,
+    publicId: "0195f1aa-0000-7000-8000-0000000000a4",
+    scenarioId: "unattended-shell",
+    title: "사람 없는 예약 작업의 셸 알림",
+    steps: [
+      { ...STEP, id: "shell-notice", action: "task", status: "PASSED", reason: null, expected: ["shellNotice=셸 명령 수와 실행 기록 링크"], observed: ["shellCalls=1"] },
+      {
+        ...STEP,
+        id: "quiet-hours",
+        action: "task",
+        status: "FAILED",
+        reason: "NOT_DEFERRED",
+        expected: ["deliverAfter=다음 날 07:00"],
+        observed: ["deliverAfter=none"],
+      },
+    ],
+  };
+  await fakeScenarios(page, () => [unattended]);
+  await page.goto("/admin/quality");
+
+  const steps = page.getByRole("region", { name: "시나리오" }).getByTestId("quality-scenario-step");
+  await expect(steps).toHaveCount(2);
+  await expect(steps.nth(0)).toContainText("예약 작업 시작");
+  await expect(steps.nth(0)).not.toContainText("undefined");
+  await expect(steps.nth(1)).toContainText("까닭: 조용한 시간의 셸 알림이 다음 날 7시로 미뤄지지 않았어요");
+});
+
 test("배포로 끊긴 실행은 제품 실패와 다르게 「끊김」 으로 보이고 다시 돌리라고 안내한다", async ({ page }) => {
   await fakeScenarios(page, () => [INTERRUPTED]);
   await page.goto("/admin/quality");

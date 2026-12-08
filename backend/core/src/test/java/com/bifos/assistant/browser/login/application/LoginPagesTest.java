@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -44,7 +45,7 @@ class LoginPagesTest {
     @Test
     @DisplayName("판단이 로그인 화면이라 하면 LOGIN 과 주소, https, 등록 도메인을 주고, 판단은 도구를 부른 실행 아래 첫 화면 물음으로 쥔 값 없이 간다")
     void loginScreen() {
-        when(elements.digest(USER, "T1")).thenReturn(Optional.of(screen("https://nid.naver.com/nidlogin.login", "로그인")));
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://nid.naver.com/nidlogin.login", "로그인")));
         judge.answer.set("{\"login\": true, \"stage\": \"credentials\"}");
 
         LoginScreenCheck check = pages.screen(USER, ORIGIN, ROOT, "T1", false);
@@ -59,9 +60,27 @@ class LoginPagesTest {
 
 
     @Test
+    @DisplayName("조작 대상이 기본 요약에 이미 들어 있어 요약이 같으면 대상이 달라도 같은 화면의 판단을 다시 쓰고, 대상을 넣어 요약이 달라지면 새로 판단한다")
+    void refsReuseSameScreen() {
+        LoginScreenDigest base = screen("https://news.example.com/", "기사");
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(base));
+        when(elements.digest(USER, "T1", List.of("e5"))).thenReturn(Optional.of(base));
+        when(elements.digest(USER, "T1", List.of("e900"))).thenReturn(Optional.of(screen("https://news.example.com/", "카카오로 로그인")));
+        judge.answer.set("{\"login\": false}");
+
+        pages.screen(USER, ORIGIN, ROOT, "T1", false);
+        pages.screen(USER, ORIGIN, ROOT, "T1", false, List.of("e5"));
+        assertThat(judge.runs).hasSize(1);
+
+        pages.screen(USER, ORIGIN, ROOT, "T1", false, List.of("e900"));
+        assertThat(judge.runs).hasSize(2);
+    }
+
+
+    @Test
     @DisplayName("같은 화면은 10분 동안 판단을 다시 부르지 않고, 10분이 지나거나 화면 글이 바뀌면 다시 부른다")
     void sameScreenJudgedOnceForTenMinutes() {
-        when(elements.digest(USER, "T1")).thenReturn(Optional.of(screen("https://news.example.com/", "기사")));
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://news.example.com/", "기사")));
         judge.answer.set("{\"login\": false}");
 
         assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
@@ -72,7 +91,7 @@ class LoginPagesTest {
         pages.screen(USER, ORIGIN, ROOT, "T1", false);
         assertThat(judge.runs).hasSize(2);
 
-        when(elements.digest(USER, "T1")).thenReturn(Optional.of(screen("https://news.example.com/", "다른 기사")));
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://news.example.com/", "다른 기사")));
         pages.screen(USER, ORIGIN, ROOT, "T1", false);
         assertThat(judge.runs).hasSize(3);
     }
@@ -81,7 +100,7 @@ class LoginPagesTest {
     @Test
     @DisplayName("판단 실패는 FAILED 이고 기억하지 않아 다음 호출이 다시 판단한다")
     void failureNotRemembered() {
-        when(elements.digest(USER, "T1")).thenReturn(Optional.of(screen("https://news.example.com/", "기사")));
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://news.example.com/", "기사")));
 
         assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.FAILED);
         judge.answer.set("{\"login\": false}");
@@ -95,10 +114,10 @@ class LoginPagesTest {
     void limitPerRootExecution() {
         judge.answer.set("{\"login\": false}");
         for (int i = 0; i < LoginPages.MAX_JUDGES_PER_RUN; i++) {
-            when(elements.digest(USER, "T1")).thenReturn(Optional.of(screen("https://news.example.com/" + i, "기사")));
+            when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://news.example.com/" + i, "기사")));
             assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
         }
-        when(elements.digest(USER, "T1")).thenReturn(Optional.of(screen("https://news.example.com/last", "기사")));
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://news.example.com/last", "기사")));
 
         assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.LIMIT);
         assertThat(judge.runs).hasSize(LoginPages.MAX_JUDGES_PER_RUN);
@@ -111,8 +130,8 @@ class LoginPagesTest {
     void blockedSiteNeverJudged() {
         when(sites.forUser(USER)).thenReturn(url -> url.contains("blocked.example"));
         judge.answer.set("{\"login\": true, \"stage\": \"credentials\"}");
-        when(elements.digest(USER, "T1")).thenReturn(Optional.of(screen("https://www.blocked.example/login", "로그인")));
-        when(elements.digest(USER, "T2")).thenReturn(Optional.of(screen("http://127.0.0.1/login", "로그인")));
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://www.blocked.example/login", "로그인")));
+        when(elements.digest(USER, "T2", List.of())).thenReturn(Optional.of(screen("http://127.0.0.1/login", "로그인")));
 
         assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false)).isEqualTo(new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, ""));
         assertThat(pages.screen(USER, ORIGIN, ROOT, "T2", false).verdict()).isEqualTo(ScreenVerdict.BLOCKED);
@@ -123,13 +142,13 @@ class LoginPagesTest {
     @Test
     @DisplayName("화면 요약을 읽지 못하면 판단 없이 UNREADABLE 이고, 사람이 브라우저를 쥐었으면 그대로 던진다")
     void unreadableAndHumanHeld() {
-        when(elements.digest(USER, "T1")).thenReturn(Optional.empty());
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.empty());
         assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false)).isEqualTo(LoginScreenCheck.UNREADABLE);
 
-        when(elements.digest(USER, "T2")).thenThrow(new IllegalStateException("cdp"));
+        when(elements.digest(USER, "T2", List.of())).thenThrow(new IllegalStateException("cdp"));
         assertThat(pages.screen(USER, ORIGIN, ROOT, "T2", false).verdict()).isEqualTo(ScreenVerdict.UNREADABLE);
 
-        when(elements.digest(anyLong(), anyString())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+        when(elements.digest(anyLong(), anyString(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
         assertThatThrownBy(() -> pages.screen(USER, ORIGIN, ROOT, "T3", false)).isInstanceOf(ApiException.class);
         assertThat(judge.runs).isEmpty();
     }
@@ -138,7 +157,7 @@ class LoginPagesTest {
     @Test
     @DisplayName("알림 도구처럼 https 만 받으면 http 화면은 판단 없이 NOT_HTTPS 이고, 조작 거절처럼 받지 않으면 http 화면도 판단한다")
     void httpsOnlySkipsJudge() {
-        when(elements.digest(USER, "T1")).thenReturn(Optional.of(screen("http://old.example.com/login", "로그인")));
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("http://old.example.com/login", "로그인")));
         judge.answer.set("{\"login\": true, \"stage\": \"credentials\"}");
 
         assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.NOT_HTTPS);
@@ -157,7 +176,7 @@ class LoginPagesTest {
             many.add(new LoginScreenDigest.Element(i, "a", "", "", "상품 " + i + " " + "가".repeat(60), "", "", "", 0,
                 "https://shop.example.com/products/" + i + "?ref=" + "x".repeat(40), false));
         }
-        when(elements.digest(USER, "T1")).thenReturn(Optional.of(new LoginScreenDigest("https://shop.example.com/", "쇼핑", 1,
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(new LoginScreenDigest("https://shop.example.com/", "쇼핑", 1,
             List.of(new LoginScreenDigest.Text(0, "오늘의 특가")), many, List.of())));
         judge.answer.set("{\"login\": false}");
 
@@ -185,7 +204,7 @@ class LoginPagesTest {
             }
             return Optional.of("{\"login\": true, \"stage\": \"credentials\"}");
         }), clock, sites);
-        when(elements.digest(USER, "T1")).thenReturn(Optional.of(screen("https://login.example.com/", "로그인")));
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://login.example.com/", "로그인")));
 
         var first = CompletableFuture.supplyAsync(() -> slow.screen(USER, ORIGIN, ROOT, "T1", false).verdict());
         entered.await();

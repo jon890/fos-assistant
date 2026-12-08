@@ -52,6 +52,7 @@ class BrowserWorkTabsTest {
     private final BrowserLoginHold loginHold = mock(BrowserLoginHold.class);
     private final BrowserOwnership owners = mock(BrowserOwnership.class);
     private final BrowserTabControl tabControl = mock(BrowserTabControl.class);
+    private final BrowserQueuedApprovals approvals = mock(BrowserQueuedApprovals.class);
     private final TestClock clock = new TestClock();
     private BrowserWorkTabs workTabs;
     private BrowserWorkTabDriver driver;
@@ -65,7 +66,7 @@ class BrowserWorkTabsTest {
         when(tabControl.running(USER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         when(targets.list(CDP)).thenAnswer(call -> List.copyOf(pages));
         when(loginHold.guarded(anyLong())).thenReturn(Set.of());
-        workTabs = new BrowserWorkTabs(turns);
+        workTabs = new BrowserWorkTabs(turns, approvals);
         BackgroundTasks now = mock(BackgroundTasks.class);
         when(now.start(anyString(), any())).thenAnswer(call -> {
             ((Runnable)call.getArgument(1)).run();
@@ -107,6 +108,51 @@ class BrowserWorkTabsTest {
         assertThat(workTabs.hidden(USER, STARTED)).isEmpty();
         assertThat(workTabs.ended(USER, "turn:1")).isEmpty();
         assertThat(workTabs.ended(USER, "subtask:2")).containsExactly("A");
+    }
+
+
+    @Test
+    @DisplayName("차례를 쥔 쪽이 승인한 실행이면 카드를 띄운 일의 탭도 목록에서 빼지 않는다")
+    void approvedRunSeesWorkTabs() {
+        holder.set("turn:1");
+        workTabs.opened(USER, STARTED, "A");
+        holder.set("action:9");
+        when(approvals.active(USER, "action:9")).thenReturn(true);
+
+        assertThat(workTabs.hidden(USER, STARTED)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("일이 끝나기 직전에 연 새 창도 탭 목록을 먼저 읽어 그 일의 탭으로 붙인 뒤 함께 닫는다")
+    void endedClosesLastPopup() {
+        holder.set("turn:1");
+        pages.add(new CdpTarget("A", "a", "https://a.example/"));
+        workTabs.opened(USER, STARTED, "A");
+        workTabs.learn(USER, STARTED, Set.of("A"), Map.of(), false);
+        pages.add(new CdpTarget("P", "p", "https://p.example/"));
+        when(connector.openers(CDP)).thenReturn(Map.of("P", "A"));
+        holder.set(null);
+
+        driver.onEnded(new BrowserWorkEnded(USER, "turn:1"));
+
+        verify(targets).close(CDP, "A");
+        verify(targets).close(CDP, "P");
+    }
+
+
+    @Test
+    @DisplayName("일이 끝났을 때 탭 목록을 읽지 못해도 그 일의 탭 소유는 지워 닫을 탭으로 옮긴다")
+    void endedClearsOwnerWhenListFails() {
+        holder.set("turn:1");
+        workTabs.opened(USER, STARTED, "A");
+        holder.set(null);
+        when(targets.list(CDP)).thenThrow(new IllegalStateException("tabs"));
+
+        driver.onEnded(new BrowserWorkEnded(USER, "turn:1"));
+
+        assertThat(workTabs.ended(USER, "turn:1")).isEmpty();
+        assertThat(workTabs.closing(USER)).containsExactly("A");
     }
 
 

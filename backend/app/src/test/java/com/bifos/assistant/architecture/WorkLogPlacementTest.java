@@ -28,7 +28,7 @@ import org.springframework.data.jpa.repository.Modifying;
 class WorkLogPlacementTest {
 
     private static final Set<String> MODIFYING = Set.of("settle", "settleBySource", "settleExecution", "eraseRaw", "deleteByUser");
-    private static final Set<String> READS_AND_INSERT = Set.of("saveAndFlush", "findByUserIdAndSourceKey", "findSettled");
+    private static final Set<String> READS_AND_INSERT = Set.of("saveAndFlush", "findByUserIdAndSourceKey", "findSettled", "countByExecutionIdInAndKindIn");
 
 
     @Test
@@ -46,7 +46,7 @@ class WorkLogPlacementTest {
 
 
     @Test
-    @DisplayName("저장소가 여는 메서드는 넣기와 키 조회, 정한 조건부 갱신과 삭제뿐이다")
+    @DisplayName("저장소가 여는 메서드는 넣기와 키 조회, 정한 읽기와 세기, 조건부 갱신과 삭제뿐이다")
     void repositoryOpensOnlyAgreedPaths() {
         Set<String> declared = Arrays.stream(WorkLogRepository.class.getDeclaredMethods())
             .filter(method -> !method.isSynthetic() && !Modifier.isStatic(method.getModifiers()))

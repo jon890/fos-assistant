@@ -1021,6 +1021,12 @@ components:
           type: string
         reference:
           type: string
+        goneAttachmentIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: 요청자가 올렸지만 보내지 않아 하루가 지나 지운 첨부의 번호다. 그 첨부를 보내려 해 거절한 ATTACHMENT_GONE 에만 있다
     ErrorCode:
       type: string
       enum:
@@ -1179,6 +1185,7 @@ components:
       - WORKSPACE_ENTRY_NOT_FOUND
       - WORKSPACE_ENTRY_UNREADABLE
       - WORKSPACE_PREVIEW_TOO_LARGE
+      - WORKSPACE_IMPORT_TOO_LARGE
       - WORKSPACE_PREVIEW_UNSUPPORTED
       - WORKSPACE_DELETE_UNAVAILABLE
       - WORKSPACE_DELETE_TOO_MANY
@@ -1202,6 +1209,7 @@ components:
       - SHARED_INSTRUCTION_UNREADABLE
       - PROFILE_NOT_READY
       - PROFILE_FIELD_EMPTY
+      - PROFILE_FIELD_CHANGED
       - INTERNAL_ERROR
     ToolsetTier:
       type: string

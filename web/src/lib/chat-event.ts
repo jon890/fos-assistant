@@ -67,6 +67,8 @@ export type ChatEvent = {
   /** `error` 사건의 오류 코드다. 도구 끝 사건이면 Control Plane 이 막아 실행하지 않은 호출일 때만 `blocked` 다 */
   code?: string | null;
   message?: string | null;
+  /** 하루 정리로 지워 보내지 못한 첨부 번호다. `ATTACHMENT_GONE` 의 `error` 사건에만 있다 */
+  goneAttachmentIds?: number[] | null;
   phase?: "started" | "completed" | null;
   durationMs?: number | null;
   failed?: boolean | null;
