@@ -191,8 +191,9 @@ public class UserBrowserRevival {
                                     refusal.get().name().toLowerCase(Locale.ROOT));
                                 throw new BrowserStrainedException(refusal.get());
                             }
-                            strain.revived(browser.userId(), clock.instant());
+                            // 끄기가 버전 충돌로 실패하면 다시 시도한다. 성공한 끄기만 세야 다시 시도가 방금 남긴 기록에 막히지 않는다
                             browsers.halt(browser);
+                            strain.revived(browser.userId(), clock.instant());
                         });
                     return null;
                 });

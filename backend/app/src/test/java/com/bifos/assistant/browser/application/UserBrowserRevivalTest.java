@@ -204,6 +204,34 @@ class UserBrowserRevivalTest {
 
 
     @Test
+    @DisplayName("첫 끄기가 버전 충돌로 실패해 다시 끄면 방금 실패한 시도에 막히지 않고 되살리며 상한에는 한 번만 센다")
+    void retriesStopWithoutSelfRefusal() {
+        service.create(USER);
+        service.start(USER);
+        refusing.add("c1");
+        AtomicBoolean bumped = new AtomicBoolean();
+        // 첫 끄기가 화면을 닫는 사이 다른 전이가 줄의 버전을 올린 것처럼 만든다. 끄기의 저장이 BROWSER_BUSY 로 실패한다
+        doAnswer(invocation -> {
+            if (bumped.compareAndSet(false, true)) {
+                jdbc.update("UPDATE user_browser SET version = version + 1 WHERE user_id = ?", USER);
+            }
+            return null;
+        }).when(screens).close(anyLong());
+
+        ReachableBrowser reached = revival.ensureReachable(USER);
+
+        assertThat(bumped).as("첫 끄기가 버전 충돌을 만났다").isTrue();
+        assertThat(reached.restarted()).isTrue();
+        assertThat(runtime.containers()).containsOnlyKeys("c2");
+        // 실패한 시도를 세지 않았으면 1분 뒤 되살리기는 아직 상한(10분 안 2번) 안이다
+        now.set(now.get().plus(Duration.ofMinutes(2)));
+        refusing.add("c2");
+        assertThat(revival.ensureReachable(USER).restarted()).isTrue();
+        assertThat(runtime.containers()).containsOnlyKeys("c3");
+    }
+
+
+    @Test
     @DisplayName("다시 켜기가 실패하면 켜기 실패 오류를 그대로 던지고 줄은 FAILED 로 남는다")
     void throwsStartFailureWhenRestartFails() {
         service.create(USER);
