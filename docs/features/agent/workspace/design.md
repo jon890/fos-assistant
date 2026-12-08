@@ -316,7 +316,7 @@ PR3a 는 마이그레이션이 없고 계약을 바꾸지 않는다. PR3b 는 PR
 
 **실행 입력.** `agentPreamble` 의 "파일 공간" 단락은 고치지 않는다. 언제 부르고 결과를 어떻게 쓰는지는 도구 설명이 갖는다. 매 실행 입력을 늘리지 않으려는 것이다.
 
-**설명의 영어 요지.** `McpToolCatalog.ENGLISH_LEADS` 에 "Search the user file space (my files) by words, kind, or date and get links to the files." 를 더한다.
+**설명의 영어 요지.** `McpToolCatalog.ENGLISH_LEADS` 에 "Search the user file space (my files) by words, kind, or date." 를 더한다.
 
 **실패.** 그 밖의 예외는 `UNAVAILABLE` 이고 "파일 공간을 지금 찾지 못했다. 찾았다고 말하지 않는다" 를 담는다. 로그에 낱말과 제목을 남기지 않는다.
 

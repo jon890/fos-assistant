@@ -2,7 +2,7 @@
 
 상태: 일부 구현
 
-covers: `backend/core/src/main/java/com/bifos/assistant/workspace/`, `web/src/components/workspace/`, `web/src/app/admin/workspaces/`, `web/src/app/files/`, `web/packages/shared/src/lib/workspace-api.ts`, `web/packages/shared/src/lib/workspace-file.ts`, `backend/core/src/main/java/com/bifos/assistant/chat/artifact/`, `web/src/components/files/`, `web/src/components/media/`, `web/src/app/api/artifact-vault/`, `web/src/lib/artifact-vault-api.ts`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpFileSpaceTools.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpFileSpaceCalls.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/port/SandboxFiles.java`, `web/src/components/chat/artifact/put-files.tsx`, `web/src/lib/put-file.ts`
+covers: `backend/core/src/main/java/com/bifos/assistant/workspace/`, `web/src/components/workspace/`, `web/src/app/admin/workspaces/`, `web/src/app/files/`, `web/packages/shared/src/lib/workspace-api.ts`, `web/packages/shared/src/lib/workspace-file.ts`, `backend/core/src/main/java/com/bifos/assistant/chat/artifact/`, `web/src/components/files/`, `web/src/components/media/`, `web/src/app/api/artifact-vault/`, `web/src/lib/artifact-vault-api.ts`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpFileSpaceTools.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpFileSpaceSearch.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpFileSpaceCalls.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/port/SandboxFiles.java`, `web/src/components/chat/artifact/put-files.tsx`, `web/src/lib/put-file.ts`
 
 사용자가 비서가 내준 파일을 "내 파일" 에서 찾고, 에이전트의 실행 공간("에이전트 작업 폴더")에 있는 파일을 열어 보는 기능이다.
 `/files` 는 "내 파일" 이고 위의 "사진" 과 "파일" 탭으로 나뉜다. 사진은 날짜별 격자와 화면을 채운 큰 사진 보기로 보고, "선택" 으로 여러 개를 골라 한꺼번에 지운다. 작업 폴더는 그 머리의 링크로 들어가는 `/files/workspace` 다. 폴더나 파일을 가리키는 옛 `/files?path=…` 주소는 작업 폴더의 같은 자리로 넘어간다.
@@ -12,5 +12,5 @@ covers: `backend/core/src/main/java/com/bifos/assistant/workspace/`, `web/src/co
 
 - 작업 폴더 읽기와 지우기: `backend/core/src/main/java/com/bifos/assistant/workspace/application/WorkspaceService.java`, `backend/core/src/main/java/com/bifos/assistant/workspace/application/WorkspaceSandboxFiles.java`
 - 보관함("내 파일"): `backend/core/src/main/java/com/bifos/assistant/chat/artifact/`
-- 에이전트가 보관함에 넣는 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpFileSpaceTools.java`
+- 에이전트가 보관함에 넣고 찾는 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpFileSpaceTools.java`, `McpFileSpaceSearch.java`
 - 화면: 작업 폴더는 `web/src/components/workspace/`, 내 파일은 `web/src/components/files/`
