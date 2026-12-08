@@ -139,7 +139,7 @@ public class BrowserRelogin {
             return Relogin.skipped(site);
         }
         boolean blockedSite = sites.loginForUser(userId).test(form.url());
-        if (blockedSite || !form.https() || !form.host().equals(target.loginHost())) {
+        if (blockedSite || !form.https() || !LoginSites.belongs(form.host(), site)) {
             // 경계가 어긋났다. 모델 판단과 상관없이 막는다
             SavedLoginReason reason = blockedSite ? SavedLoginReason.SITE_BLOCKED : SavedLoginReason.NOT_LOGIN_PAGE;
             savedLogins.record(userId, site, SavedLoginEvent.BLOCKED, reason);
@@ -150,7 +150,7 @@ public class BrowserRelogin {
         entry.judgeOrigin = origin;
         entry.originExecutionId = origin;
         entry.child = inRun;
-        entry.progress = driver.progress(userId, target.loginHost(), Optional.empty(), 0, Set.of());
+        entry.progress = driver.progress(userId, form.host(), Optional.empty(), 0, Set.of());
         if (target.method() != null && target.method().providerSite() == null) {
             // 제공자 등록 도메인 없이 기억한 옛 방식이다. 판단이 같은 제공자 단추를 찾게 그 글을 맥락으로 준다(설계 DECISION41)
             entry.remembered = target.method().label();
@@ -184,12 +184,12 @@ public class BrowserRelogin {
         }
         started.run();
         savedLogins.markAttempt(userId, site);
-        return drive(entry, tab, target.loginHost(), origin);
+        return drive(entry, tab, origin);
     }
 
 
     /** 새 로그인 탭을 열어 판단이 고른 칸에 저장한 값을 넣고 결과 표대로 기록한다. 카드가 이어받을 결과면 진행 기록을 맡긴다. */
-    private Relogin drive(LoginEntry entry, String tab, String loginHost, Long origin) {
+    private Relogin drive(LoginEntry entry, String tab, Long origin) {
         Long userId = entry.userId;
         String site = entry.site;
         Optional<LoginTab> opened = driver.open(userId, tab);
@@ -198,8 +198,8 @@ public class BrowserRelogin {
             return new Relogin(ReloginOutcome.FAILED, SavedLoginReason.TIMEOUT, false, site, LoginStep.UNKNOWN, null, null);
         }
         entry.tab = opened.get();
-        if (!entry.tab.loginHost().equals(loginHost)) {
-            // 새 로그인 탭이 저장한 로그인 호스트 밖으로 옮겨 갔다. 값을 풀지 않는다(설계 DECISION20)
+        if (!LoginSites.belongs(entry.tab.loginHost(), site)) {
+            // 새 로그인 탭이 그 사이트(등록 도메인) 밖으로 옮겨 갔다. 값을 풀지 않는다(설계 DECISION45)
             logins.discard(entry);
             record(userId, site, SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
             return Relogin.blocked(site, SavedLoginReason.NOT_LOGIN_PAGE, true);

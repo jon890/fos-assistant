@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
@@ -54,8 +55,8 @@ public class SavedLoginFill {
 
 
     /**
-     * 사람이 카드에서 다시 요청해 로그인 화면으로 돌아온 로그인 탭에 저장값을 넣는다(스펙 DECISION58). 설정과 key, 쓸 수 있는 줄, 저장한 로그인 호스트의
-     * {@code https} 로그인 화면인지를 보고, 시도 상한은 세지 않는다. 칸은 판단이 고른다. 쓸 수 있는 저장값이 없거나 넣지 않으면 빈 값이고 카드가 칸을 다시
+     * 사람이 카드에서 다시 요청해 로그인 화면으로 돌아온 로그인 탭에 저장값을 넣는다(스펙 DECISION58). 설정과 key, 쓸 수 있는 줄, 그 줄의 등록 도메인 아래
+     * {@code https} 로그인 화면인지를 보고(설계 「PR9 값을 넣는 범위」), 시도 상한은 세지 않는다. 칸은 판단이 고른다. 쓸 수 있는 저장값이 없거나 넣지 않으면 빈 값이고 카드가 칸을 다시
      * 보인다.
      */
     public Optional<Judged> card(LoginEntry entry, LoginForm form, LoginStep step) {
@@ -70,8 +71,7 @@ public class SavedLoginFill {
             return Optional.empty();
         }
         boolean blockedSite = sites.loginForUser(userId).test(form.url());
-        if (blockedSite || !form.https() || !form.host().equals(target.get().loginHost())
-            || (step != LoginStep.CREDENTIALS && step != LoginStep.USERNAME)) {
+        if (blockedSite || !form.https() || !LoginSites.belongs(form.host(), site) || (step != LoginStep.CREDENTIALS && step != LoginStep.USERNAME)) {
             record(userId, site, SavedLoginEvent.BLOCKED, blockedSite ? SavedLoginReason.SITE_BLOCKED : SavedLoginReason.NOT_LOGIN_PAGE);
             return Optional.empty();
         }
@@ -83,7 +83,7 @@ public class SavedLoginFill {
 
     /**
      * 사람이 카드에서 고른 간편 로그인 단추로 넘어간 계정 로그인 탭({@link LoginEntry#working()})에 계정 사이트 줄의 저장값을 넣는다(설계 「PR7 고른 단추와
-     * 새 탭, 팝업」, 스펙 DECISION58). 계정 로그인 호스트가 그 줄의 로그인 호스트이고 {@code https} 로그인 화면일 때만 넣는다. 넣지 않을 때는 그 실행의
+     * 새 탭, 팝업」, 스펙 DECISION58). 계정 로그인 탭 화면이 그 줄의 등록 도메인 아래 {@code https} 로그인 화면일 때만 넣는다. 넣지 않을 때는 그 실행의
      * 로그인 화면이라 {@code BLOCKED} 를 기록하지 않고 막음 알림도 내지 않는다. {@code count} 면 시도를 계정 사이트 줄에 세고 그 줄의 상한(1시간
      * 3번)을 본다. 사람이 「다시 요청」 으로 다시 넣을 때는 세지 않는다. 넣지 않으면 빈 값이고 카드가 계정 로그인 칸을 보인다. 팝업이 닫히는 것까지 보아야
      * 끝을 알므로 결과 기록은 부르는 쪽이 끝을 본 뒤 {@link #result} 로 한다.
@@ -91,13 +91,12 @@ public class SavedLoginFill {
     public Optional<ProviderFill> provider(LoginEntry entry, LoginForm form, LoginStep step, boolean count) {
         Long userId = entry.userId;
         String accountSite = entry.workingSite();
-        LoginTab account = entry.working();
         if (!savedLogins.available()) {
             return Optional.empty();
         }
         Optional<SavedLoginTarget> target = savedLogins.target(userId, accountSite).filter(found -> found.method() == null);
-        if (target.isEmpty() || sites.loginForUser(userId).test(form.url()) || !form.https() || !form.host().equals(target.get().loginHost())
-            || !form.host().equals(account.loginHost()) || (step != LoginStep.CREDENTIALS && step != LoginStep.USERNAME)) {
+        if (target.isEmpty() || sites.loginForUser(userId).test(form.url()) || !form.https() || !LoginSites.belongs(form.host(), accountSite)
+            || (step != LoginStep.CREDENTIALS && step != LoginStep.USERNAME)) {
             return Optional.empty();
         }
         if (count) {

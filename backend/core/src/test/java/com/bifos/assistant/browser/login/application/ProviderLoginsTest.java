@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -468,18 +469,16 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("계정 로그인 호스트가 저장값의 호스트가 아니면 넣지 않고 카드가 칸을 보이며 막음 기록과 시도를 남기지 않는다")
-    void otherHostIsNotFilled() {
+    @DisplayName("계정 로그인 호스트가 저장할 때의 호스트와 달라도 그 계정 사이트(등록 도메인) 아래면 계정 사이트 줄의 값을 꺼내고 시도로 센다")
+    void otherHostInAccountSiteIsFilled() {
         when(saved.available()).thenReturn(true);
         when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("login.momo-id.net", 0, null)));
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
 
-        LoginCardState state = choose(LABEL);
+        choose(LABEL);
 
-        assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
-        assertThat(typed).isEmpty();
-        verify(saved, never()).open(anyLong(), anyString(), anySet());
-        verify(saved, never()).markAttempt(anyLong(), anyString());
+        verify(saved).markAttempt(OWNER, "momo-id.net");
+        verify(saved).open(eq(OWNER), eq("momo-id.net"), anySet());
         verify(saved, never()).record(anyLong(), anyString(), eq(SavedLoginEvent.BLOCKED), any());
     }
 
@@ -640,7 +639,8 @@ class ProviderLoginsTest {
         assertThat(providerPresses()).isEqualTo(2);
         assertThat(cdp.closed).contains(POPUP);
         assertThat(loginHold.guarded(OWNER)).containsExactlyInAnyOrder(LOGIN_TAB, "POP2");
-        verify(saved, never()).markAttempt(anyLong(), anyString());
+        // 처음 고른 간편 로그인의 꺼내기만 시도로 세고, 다시 요청으로 다시 누른 것은 세지 않는다
+        verify(saved, times(1)).markAttempt(OWNER, "momo-id.net");
     }
 
 

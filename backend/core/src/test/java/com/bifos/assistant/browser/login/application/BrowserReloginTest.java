@@ -47,6 +47,7 @@ import java.util.function.Predicate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 /**
  * 저장한 로그인으로 다시 로그인할 때 꺼내기 전 확인의 순서와 판단, 결과 표대로 줄 상태와 기록, 남는 로그인 탭이 맞는지 본다(docs/features/browser/in-chat-login/
@@ -303,16 +304,21 @@ class BrowserReloginTest {
 
 
     @Test
-    @DisplayName("https 가 아니거나 저장한 로그인 호스트가 아니면 판단과 상관없이 막고 알리고, 로그인을 막는 사이트는 막되 알리지 않는다")
+    @DisplayName("https 가 아니면 판단과 상관없이 막고 알리고, 로그인을 막는 사이트는 막되 알리지 않으며, 같은 등록 도메인의 다른 호스트는 막지 않는다")
     void blocksAndAlerts() {
-        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form("https://pay.naver.com/login", 1, "username", "password")));
-        Relogin other = relogin.attempt(OWNER, STUCK, 11L);
-        assertThat(other.outcome()).isEqualTo(ReloginOutcome.BLOCKED);
-        assertThat(other.alert()).isTrue();
-        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
+        fillReturns(LoginStep.DONE);
+        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form("https://m.naver.com/login", 1, "username", "password")));
+        assertThat(relogin.attempt(OWNER, STUCK, 10L).done()).isTrue();
+        verify(saved, never()).record(anyLong(), anyString(), eq(SavedLoginEvent.BLOCKED), any());
+        judgedEntries.clear();
+        Mockito.clearInvocations(driver);
 
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form("http://nid.naver.com/nidlogin.login", 1, "username", "password")));
-        assertThat(relogin.attempt(OWNER, STUCK, 12L).reason()).isEqualTo(SavedLoginReason.NOT_LOGIN_PAGE);
+        Relogin other = relogin.attempt(OWNER, STUCK, 12L);
+        assertThat(other.outcome()).isEqualTo(ReloginOutcome.BLOCKED);
+        assertThat(other.alert()).isTrue();
+        assertThat(other.reason()).isEqualTo(SavedLoginReason.NOT_LOGIN_PAGE);
+        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
 
         Predicate<String> blocked = url -> true;
         when(sites.loginForUser(OWNER)).thenReturn(blocked);
@@ -367,9 +373,9 @@ class BrowserReloginTest {
 
 
     @Test
-    @DisplayName("새 로그인 탭이 저장한 로그인 호스트 밖으로 옮겨 가면 값을 풀지 않고 진행 기록을 닫은 뒤 막고 알린다")
+    @DisplayName("새 로그인 탭이 그 사이트의 등록 도메인 밖으로 옮겨 가면 값을 풀지 않고 진행 기록을 닫은 뒤 막고 알린다")
     void openedTabOnOtherHostIsBlocked() {
-        LoginTab moved = new LoginTab("LOGIN", "evil.naver.com", () -> {
+        LoginTab moved = new LoginTab("LOGIN", "login.naver.example.com", () -> {
         });
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(moved));
 

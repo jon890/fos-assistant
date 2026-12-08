@@ -84,3 +84,4 @@ cd backend && ./gradlew :core:test --tests 'com.bifos.assistant.browser.login.ap
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/SavedLoginFillTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/BrowserReloginTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/BrowserLoginDriverTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/ProviderLoginsTest.java` | 수정 (계정 사이트 아래 다른 호스트에도 넣음) |

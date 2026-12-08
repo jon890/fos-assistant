@@ -70,8 +70,8 @@ public class ProviderRelogin {
             logins.discard(entry);
             return Relogin.skipped(site);
         }
-        if (!entry.tab.loginHost().equals(target.loginHost())) {
-            // 새 로그인 탭이 방식을 기록할 때의 로그인 호스트 밖으로 옮겨 갔다. 단추를 누르지 않는다
+        if (!LoginSites.belongs(entry.tab.loginHost(), site)) {
+            // 새 로그인 탭이 그 사이트(등록 도메인) 밖으로 옮겨 갔다. 단추를 누르지 않는다
             logins.discard(entry);
             fill.record(userId, site, SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
             return Relogin.blocked(site, SavedLoginReason.NOT_LOGIN_PAGE, true);

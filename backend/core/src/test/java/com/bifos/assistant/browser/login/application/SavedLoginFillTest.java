@@ -317,10 +317,10 @@ class SavedLoginFillTest {
 
 
     @Test
-    @DisplayName("저장한 로그인 호스트 밖이나 막는 사이트의 화면에는 넣지 않고 BLOCKED 를 기록하며, 쓸 수 있는 저장값이 없으면 기록 없이 넣지 않는다")
+    @DisplayName("그 줄의 등록 도메인 밖이나 막는 사이트의 화면에는 넣지 않고 BLOCKED 를 기록하며, 쓸 수 있는 저장값이 없으면 기록 없이 넣지 않는다")
     void refusesOtherHostsAndMissingValues() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4));
-        LoginForm other = new LoginForm("https://evil.naver.com/login", 1, false, form.fields());
+        LoginForm other = new LoginForm("https://login.naver.example.com/login", 1, false, form.fields());
         assertThat(fill.card(entry, other, LoginStep.CREDENTIALS)).isEmpty();
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
 
@@ -348,5 +348,19 @@ class SavedLoginFillTest {
         verify(saved, never()).open(anyLong(), anyString(), anySet());
         verify(saved, never()).markAttempt(anyLong(), anyString());
         verify(saved, never()).record(anyLong(), anyString(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("저장할 때의 로그인 호스트가 아니어도 그 줄의 등록 도메인 아래 https 로그인 화면이면 다시 요청에도 계정 로그인에도 저장값을 넣는다")
+    void fillsOtherHostInSameRegisteredDomain() {
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4));
+        LoginForm mobile = new LoginForm("https://m.naver.com/login", 1, false, form.fields());
+
+        assertThat(fill.card(entry, mobile, LoginStep.CREDENTIALS)).isPresent();
+        assertThat(fill.provider(entry, mobile, LoginStep.CREDENTIALS, false)).isPresent();
+
+        assertThat(filled).contains("password=" + SECRET, "username=" + USER);
+        verify(saved, never()).record(anyLong(), anyString(), eq(SavedLoginEvent.BLOCKED), any());
     }
 }
