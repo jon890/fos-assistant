@@ -90,6 +90,8 @@ async function stub(
     resumeAnswer = { outcome: "RESUMED" } as unknown,
     /** 주면 숨기기 응답을 이 약속이 풀릴 때까지 늦춘다 */
     hideGate = Promise.resolve() as Promise<unknown>,
+    /** 주면 이어서 하기 읽기 응답을 이 약속이 풀릴 때까지 늦춘다 */
+    resumeGate = Promise.resolve() as Promise<unknown>,
     startStatus = 200,
   } = {},
 ): Promise<Calls> {
@@ -104,11 +106,12 @@ async function stub(
   await page.route("**/api/use-cases", (route) =>
     route.fulfill({ json: BOARD }),
   );
-  await page.route("**/api/task-catalog/resume", (route) =>
-    route.request().method() === "GET"
-      ? route.fulfill({ json: { cards: resume } })
-      : route.fulfill({ json: resumeAnswer }),
-  );
+  await page.route("**/api/task-catalog/resume", async (route) => {
+    if (route.request().method() !== "GET")
+      return route.fulfill({ json: resumeAnswer });
+    await resumeGate;
+    return route.fulfill({ json: { cards: resume } });
+  });
   await page.route("**/api/task-catalog/suggestions/prepare", (route) => {
     calls.prepare++;
     return route.fulfill({ json: prepare });
@@ -414,10 +417,43 @@ test("그날 카드에 없는 제안을 시작하면 메시지를 보내지 않�
     "지금은 없는 제안이에요. 탭을 다시 열면 새 제안을 볼 수 있어요",
   );
   await expect(detail.getByRole("button", { name: "시작하기" })).toBeDisabled();
+  await expect(detail.getByRole("button", { name: "숨기기" })).toBeDisabled();
   await expect(page).toHaveURL(/\/use-cases$/);
   expect(calls.start).toHaveLength(1);
   await detail.getByRole("button", { name: "상세 창 닫기" }).click();
   await expect(page.getByTestId("task-suggestion")).toHaveText([
     /프린터 잉크/,
   ]);
+});
+
+test("이어서 하기 응답이 1.5초보다 늦으면 템플릿부터 그리고, 늦게 온 절은 그 뒤에 나타난다", async ({
+  page,
+}) => {
+  let release!: () => void;
+  await page.clock.install();
+  await stub(page, {
+    resumeGate: new Promise<void>((resolve) => (release = resolve)),
+  });
+  await page.goto("/use-cases");
+  // 기다리는 동안에는 뼈대만 있고 템플릿이 먼저 끼지 않는다.
+  await expect(page.getByTestId("use-case-available")).toHaveCount(0);
+  await page.clock.runFor(1_600);
+  await expect(page.getByTestId("use-case-available")).toHaveCount(2);
+  await expect(page.getByTestId("task-resume")).toHaveCount(0);
+  release();
+  await expect(page.getByTestId("task-resume")).toHaveCount(3);
+});
+
+test("이미 풀린 하다 만 일의 창에서는 숨기기를 누를 수 없다", async ({
+  page,
+}) => {
+  await stub(page, { resumeAnswer: { outcome: "STOPPED" } });
+  await page.goto("/use-cases");
+  await page.getByTestId("task-resume").first().getByRole("button").click();
+  const detail = page.getByRole("dialog");
+  await detail.getByRole("button", { name: "이어 하기" }).click();
+  await expect(detail.getByTestId("task-catalog-notice")).toHaveText(
+    "그만둔 일이에요",
+  );
+  await expect(detail.getByRole("button", { name: "숨기기" })).toBeDisabled();
 });

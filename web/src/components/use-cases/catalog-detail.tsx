@@ -113,7 +113,7 @@ export function ResumeDetail({
         <Button
           variant="outline"
           className="flex-1"
-          disabled={busy}
+          disabled={busy || settled}
           onClick={() => actions.hide({ kind: "resume", card })}
         >
           숨기기
@@ -174,7 +174,7 @@ export function SuggestionDetail({
         <Button
           variant="outline"
           className="flex-1"
-          disabled={busy}
+          disabled={busy || failed === "gone"}
           onClick={() => actions.hide({ kind: "suggestion", card })}
         >
           숨기기

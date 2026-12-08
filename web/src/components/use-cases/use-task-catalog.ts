@@ -127,6 +127,12 @@ export function useTaskCatalog(): TaskCatalog {
   const hide = useCallback(
     (target: HideTarget) => {
       const id = target.card.id;
+      // 목록에서 이미 빠진 카드(풀린 일, 그날 없는 제안)는 숨길 것도 되돌릴 자리도 없다.
+      const listed =
+        target.kind === "resume"
+          ? (latest.current.resume ?? []).some((card) => card.id === id)
+          : latest.current.suggestions.some((card) => card.id === id);
+      if (!listed) return;
       const request = hideCard(target.kind, id, crypto.randomUUID());
       let entry: Hidden;
       if (target.kind === "resume") {
