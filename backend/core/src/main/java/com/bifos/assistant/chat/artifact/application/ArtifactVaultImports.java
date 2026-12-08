@@ -4,6 +4,8 @@ import com.bifos.assistant.chat.artifact.application.dto.ArtifactKept;
 import com.bifos.assistant.chat.artifact.config.ArtifactVaultProperties;
 import com.bifos.assistant.chat.artifact.domain.ArtifactReferences;
 import com.bifos.assistant.chat.artifact.domain.type.VaultOrigin;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -17,6 +19,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ArtifactVaultImports {
 
+    /** {@code chat_artifact.path} 의 상한({@code VARCHAR(500)}, 글자 수)이다. 작업 폴더 경로는 더 길 수 있어 가져오기가 먼저 본다. */
+    private static final int MAX_PATH_CHARS = 500;
+
     private final ArtifactVaultService vault;
     private final ArtifactVaultProperties properties;
 
@@ -27,9 +32,18 @@ public class ArtifactVaultImports {
      * @param path 작업 폴더 안의 상대 경로. 읽기와 주인 확인은 부르는 쪽이 한다
      */
     public ArtifactKept importFromWorkspace(Long ownerUserId, String path, byte[] bytes) {
+        if (!fitsPath(path)) {
+            throw new ApiException(ErrorCode.ARTIFACT_VAULT_UNSUPPORTED, "the path of this file is too long");
+        }
         String normalized = ArtifactReferences.normalize(path);
         String name = normalized == null ? null : normalized.substring(normalized.lastIndexOf('/') + 1);
         return vault.keep(ownerUserId, null, VaultOrigin.IMPORT_WORKSPACE, path, bytes, name, null, null);
+    }
+
+
+    /** 보관 행의 경로 칸에 들어가는 길이인가. 작업 폴더 목록이 가져오기 단추를 그릴지 정할 때도 쓴다. */
+    public static boolean fitsPath(String path) {
+        return path != null && path.codePointCount(0, path.length()) <= MAX_PATH_CHARS;
     }
 
 

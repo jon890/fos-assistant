@@ -1,5 +1,6 @@
 package com.bifos.assistant.workspace.presentation;
 
+import com.bifos.assistant.chat.artifact.application.ArtifactVaultImports;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactKept;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultItem;
 import com.bifos.assistant.chat.artifact.domain.VaultFileType;
@@ -43,7 +44,7 @@ public final class WorkspaceDtos {
         static ListingView of(WorkspaceListing listing) {
             return new ListingView(
                 listing.path(),
-                listing.entries().stream().map(EntryView::of).toList(),
+                listing.entries().stream().map(entry -> EntryView.of(listing.path(), entry)).toList(),
                 listing.truncated(),
                 listing.nextCursor());
         }
@@ -54,12 +55,13 @@ public final class WorkspaceDtos {
      *
      * @param size {@code FILE} 만 채운다
      * @param modifiedAt ISO-8601 문자열
-     * @param importable 「내 파일로 가져오기」 를 할 수 있다. 비어 있지 않고 읽을 수 있는 파일이고 「내 파일」 이 받는 확장자일 때만 참이다(스펙 workspace REQ21)
+     * @param importable 「내 파일로 가져오기」 를 할 수 있다. 비어 있지 않고 읽을 수 있는 파일이고 「내 파일」 이 받는 확장자이며 경로가
+     * 보관 행의 경로 상한 안일 때만 참이다(스펙 workspace REQ21)
      */
     public record EntryView(
         String name, String kind, Long size, String modifiedAt, boolean readable, boolean openable, boolean importable) {
 
-        static EntryView of(WorkspaceEntry entry) {
+        static EntryView of(String parent, WorkspaceEntry entry) {
             return new EntryView(
                 entry.name(),
                 entry.kind().name(),
@@ -67,14 +69,15 @@ public final class WorkspaceDtos {
                 entry.modifiedAt().toString(),
                 entry.readable(),
                 entry.openable(),
-                importable(entry));
+                importable(parent, entry));
         }
 
 
-        /** 빈 파일은 「내 파일」 이 받지 않아 단추를 그리지 않는다. */
-        private static boolean importable(WorkspaceEntry entry) {
+        /** 빈 파일과 경로가 너무 긴 파일은 「내 파일」 이 받지 않아 단추를 그리지 않는다. */
+        private static boolean importable(String parent, WorkspaceEntry entry) {
+            String path = parent == null || parent.isEmpty() ? entry.name() : parent + "/" + entry.name();
             return entry.kind() == WorkspaceEntryKind.FILE && entry.readable() && entry.size() != null && entry.size() > 0
-                && VaultFileType.of(entry.name()).isPresent();
+                && VaultFileType.of(entry.name()).isPresent() && ArtifactVaultImports.fitsPath(path);
         }
     }
 

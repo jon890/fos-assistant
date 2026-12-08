@@ -203,6 +203,29 @@ class WorkspaceImportTest {
 
 
     @Test
+    @DisplayName("경로가 500자를 넘는 파일은 보관 행의 경로 칸에 들어가지 않아 422 로 거절되고 목록에서도 가져올 수 없다")
+    void refusesPathsLongerThanTheVaultColumn() throws Exception {
+        // 한 폴더 이름은 255바이트까지라 영문으로 나눠 500자를 넘긴다.
+        String folder = "a".repeat(200) + "/" + "b".repeat(200) + "/" + "c".repeat(100);
+        Path deep = Files.createDirectories(momSpace.resolve(folder));
+        Files.writeString(deep.resolve("long.csv"), "a,1\n");
+        Files.writeString(deep.getParent().resolve("ok.csv"), "a,1\n");
+
+        assertError(importFile(mom, folder + "/long.csv"), 422, "ARTIFACT_VAULT_UNSUPPORTED");
+        assertThat(ids(list(mom, ""))).isEmpty();
+        JsonNode listing = json.readTree(get("/api/v1/workspace/entries?path=" + encode(folder), mom).body());
+        assertThat(listing.get("entries").get(0).get("importable").asBoolean()).isFalse();
+        String shorter = folder.substring(0, folder.lastIndexOf('/'));
+        JsonNode parent = json.readTree(get("/api/v1/workspace/entries?path=" + encode(shorter), mom).body());
+        Map<String, Boolean> importable = new TreeMap<>();
+        parent.get("entries")
+            .forEach(entry -> importable.put(entry.get("name").asString(), entry.get("importable").asBoolean()));
+        assertThat(importable).containsEntry("ok.csv", true);
+        assertThat(importFile(mom, shorter + "/ok.csv").statusCode()).isEqualTo(200);
+    }
+
+
+    @Test
     @DisplayName("작업 폴더 목록은 비어 있지 않고 읽을 수 있는 받는 형식의 파일에만 importable 이 참이다")
     void marksImportableEntries() throws Exception {
         Files.writeString(momSpace.resolve("table.csv"), "a,b\n");

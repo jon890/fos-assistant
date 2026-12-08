@@ -323,7 +323,7 @@ PR3a 는 마이그레이션이 없고 계약을 바꾸지 않는다. PR3b 는 PR
 ### 작업 폴더에서 가져오기(PR3b, PR3c)
 
 - `POST /api/v1/workspace/import` 가 `path`(작업 폴더 안의 상대 경로)를 받는다. 주인은 웹 토큰의 사용자이고 그 사용자의 실행 공간(`u<사용자 번호>`)에서만 읽는다. 읽기는 PR1 의 `WorkspaceSandboxFiles` 와 같은 링크 규칙과 상한을 쓴다
-- 응답은 `id`, `title`, `kind`, `byteSize`, `already` 다. 받지 않는 형식과 빈 파일은 `ARTIFACT_VAULT_UNSUPPORTED`(422), 없거나 폴더, 링크, 읽을 수 없는 파일은 `WORKSPACE_ENTRY_NOT_FOUND`(404), 25MiB 를 넘으면 `WORKSPACE_IMPORT_TOO_LARGE`(413), 용량이 차면 `ARTIFACT_VAULT_FULL`(409)이다. 크기 오류를 따로 두는 것은 화면이 크기 안내를 고르게 하려는 것이다. 동시에 도는 보관의 자리가 없으면 "보관" 단추처럼 기다리지 않고 `ARTIFACT_VAULT_UNAVAILABLE`(503)이다
+- 응답은 `id`, `title`, `kind`, `byteSize`, `already` 다. 받지 않는 형식과 빈 파일은 `ARTIFACT_VAULT_UNSUPPORTED`(422), 없거나 폴더, 링크, 읽을 수 없는 파일은 `WORKSPACE_ENTRY_NOT_FOUND`(404), 25MiB 를 넘으면 `WORKSPACE_IMPORT_TOO_LARGE`(413), 용량이 차면 `ARTIFACT_VAULT_FULL`(409)이다. 크기 오류를 따로 두는 것은 화면이 크기 안내를 고르게 하려는 것이다. 가져오기는 파일을 읽기 전에 자리 하나를 잡아 한 번에 하나만 돈다. 25MiB 파일을 여러 요청이 동시에 메모리에 올리지 않게 하려는 것이다. 자리나 동시에 도는 보관의 자리가 없으면 "보관" 단추처럼 기다리지 않고 `ARTIFACT_VAULT_UNAVAILABLE`(503)이다
 - 넣기는 `ArtifactVaultService.keep` 을 `VaultOrigin.IMPORT_WORKSPACE` 로 부른다. 받는 형식과 25MiB, 5GiB 는 같다(스펙 DECISION27). 제목은 파일 이름이다(스펙 DECISION24)
 - 가져온 행에는 대화가 없다. `chat_artifact.conversation_id` 를 NULL 허용으로 바꾸고, 비어 있는 행은 `IMPORT_WORKSPACE` 행뿐이다. 대화 정리 쿼리는 대화 번호로 고르므로 이 행을 건드리지 않는다
 - 본문과 제목 암호문의 자리는 대화 부분에 `conversation:<번호>` 대신 `workspace-import` 를 쓴다(`ArtifactVaultBodies.scope`). 대화가 있는 행의 자리는 그대로라 이미 넣은 암호문이 계속 풀린다
@@ -332,7 +332,7 @@ PR3a 는 마이그레이션이 없고 계약을 바꾸지 않는다. PR3b 는 PR
 - 가져온 행을 지우면 지우기 이력이 바로 지워진다(대화가 없는 행이라 `deleteForgottenOfGoneConversation` 이 고른다). 가져오기는 늘 사용자가 고른 것이라 이력이 필요 없다
 - 같은 경로와 본문은 한 건이고 `already` 를 돌려준다. 지운 뒤 다시 가져오면 새로 만든다(스펙 DECISION25)
 - 목록 항목(`VaultItemView`)에 `fromWorkspace`(참이면 작업 폴더에서 가져옴)를 더한다. 화면은 대화 자리에 누를 수 없는 "작업 폴더에서 가져옴" 을 그린다(스펙 REQ13)
-- 작업 폴더 목록의 줄에 가져올 수 있는지(`importable`)를 더한다. 비어 있지 않고 읽을 수 있는 파일이고 `VaultFileType` 이 받는 확장자일 때만 참이다. 화면은 참인 줄에만 단추를 그린다. HTML 은 한 파일만 들어가고 부르는 그림과 스타일은 따라오지 않는다
+- 작업 폴더 목록의 줄에 가져올 수 있는지(`importable`)를 더한다. 비어 있지 않고 읽을 수 있는 파일이고 `VaultFileType` 이 받는 확장자이며 경로가 500자(`chat_artifact.path` 의 상한) 안일 때만 참이다. 경로가 더 길면 가져오기도 422 로 거절한다. 화면은 참인 줄에만 단추를 그린다. HTML 은 한 파일만 들어가고 부르는 그림과 스타일은 따라오지 않는다
 - 계약 `contracts/control-plane/` 을 먼저 고치고 변경 조각을 더한다(`contracts/README.md` 의 "API 를 바꾸는 순서")
 
 ### PR3 의 실패와 일관성
