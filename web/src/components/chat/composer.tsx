@@ -113,8 +113,8 @@ export function Composer(props: Props) {
             conversationId={props.conversationId}
             onClear={reply.onClear}
           />
-          {running ? (
-            // 대기 줄은 글만 받아 집은 것을 붙일 수 없다(스펙 chat-reference DECISION18)
+          {running && reply.target.planChoices === undefined ? (
+            // 대기 줄은 글만 받아 집은 것을 붙일 수 없다(스펙 chat-reference DECISION18). 계획 카드의 「고칠게요」 답장은 대기 줄로 간다
             <p
               data-testid="reply-wait"
               className="mt-1 text-xs text-muted-foreground"

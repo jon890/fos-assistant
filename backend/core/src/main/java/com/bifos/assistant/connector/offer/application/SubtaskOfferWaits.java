@@ -10,6 +10,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
 import com.bifos.assistant.connector.offer.application.dto.OfferWaitLine;
 import com.bifos.assistant.connector.offer.application.dto.OfferWaitState;
+import com.bifos.assistant.connector.offer.application.dto.PreparationHandoff;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.OfferPicker;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
@@ -28,6 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -42,8 +44,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 하위 작업의 실행이 띄운 상품 고르기 카드와 구매 승인 카드를 그 하위 작업의 기다림으로 읽는다(docs/features/connectors/purchase-flow/design.md 의
  * 「PR6 카드 한 장(서버)」 첫 표).
  *
- * <p>수명 안의 열린 카드와 승인을 기다리는 구매 승인 카드는 사람 손, 수명이 지난 것은 시간 지남이다. 사람이 기준 실행 뒤에 고른 카드는 고른 값이
- * 다시 실행의 입력이 된다. 쇼핑 담당이 고른 카드, 취소하거나 접은 카드, 구매 승인을 끝낸 카드는 기다림이 아니다. 끝낸 구매 승인은 승인 줄이 기다림을
+ * <p>수명 안의 열린 카드와 승인을 기다리는 구매 승인 카드는 사람 손, 수명이 지난 것은 시간 지남이다. 사람이 기준 실행 뒤에 고른 카드는 고른 값이,
+ * 기준 실행 뒤에 다시 찾기를 누른 카드는 다시 찾으라는 글이 다시 실행의 입력이 된다. 쇼핑 담당이 고른 카드, 취소하거나 접은 카드, 구매 승인을 끝낸 카드는 기다림이 아니다. 끝낸 구매 승인은 승인 줄이 기다림을
  * 맡는다. 시간 지남은 저장 상태가 아니라 읽을 때 수명으로 계산한다.
  */
 @Slf4j
@@ -77,8 +79,13 @@ public class SubtaskOfferWaits {
                 case HUMAN -> human = true;
                 case TIMED_OUT -> timedOut = true;
                 case CHOSEN -> {
-                    if (after(chosenAt(offer), since)) {
+                    if (after(at(offer, "chosen_at"), since)) {
                         inputs.add(chosenInput(offer, subtaskId));
+                    }
+                }
+                case RETRIED -> {
+                    if (after(at(offer, "retried_at"), since)) {
+                        inputs.add(retriedInput(offer, subtaskId));
                     }
                 }
                 case NONE -> {
@@ -128,13 +135,48 @@ public class SubtaskOfferWaits {
             tx.executeWithoutResult(status -> {
                 conversations.findByIdForMessageWrite(found.conversationId());
                 offers.findByPublicIdAndUserIdForUpdate(found.publicId(), userId).ifPresent(offer -> {
-                    drafts.endForStop(offer);
+                    drafts.endForStop(offer, false);
                     if (offer.closeForStop()) {
                         ProductOfferIntakeService.publishAfterCommit(events, offer);
                     }
                 });
             });
         }
+    }
+
+
+    /**
+     * 다시 찾기를 누른 카드의 준비가 남긴 넘기기 번호(connector_action.id)다. 그 넘기기가 열려 있으면 하위 작업이 사람 손으로 멈춘 채 다시 실행되지 않으므로 사건
+     * 수신기가 닫는다. 다시 찾기 카드가 아니거나 남긴 넘기기가 없으면 비어 있다.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Long> retriedHandoff(Long userId, UUID offerId) {
+        return offers.findByPublicIdAndUserId(offerId, userId).filter(offer -> offer.status() == OfferStatus.RETRIED)
+            .flatMap(this::draft).map(CheckoutDraft::handoffId);
+    }
+
+
+    /** 그 하위 작업의 고른 카드 가운데 주문서 준비가 그 넘기기를 기억한 카드다. 막힌 준비 넘기기가 아니면 비어 있다. */
+    @Transactional(readOnly = true)
+    public Optional<PreparationHandoff> offerOfHandoff(Long subtaskId, Long actionId) {
+        for (ProductOffer offer : offers.findOfSubtask(subtaskId)) {
+            if (offer.status() != OfferStatus.CHOSEN) {
+                continue;
+            }
+            var found = draft(offer).filter(read -> Objects.equals(read.handoffId(), actionId));
+            if (found.isPresent()) {
+                return Optional.of(new PreparationHandoff(offer.publicId(), clock.instant().isBefore(found.get().expiry()),
+                    cardAgentCode(offer, subtaskId).orElse(null)));
+            }
+        }
+        return Optional.empty();
+    }
+
+
+    /** 다시 찾기를 받을 카드인가. 그 하위 작업의 가장 새 카드이고 시간 지남이어야 한다. 카드 줄을 잠근 트랜잭션에서 부른다. */
+    boolean timedOut(ProductOffer offer, Long subtaskId, Instant now) {
+        List<ProductOffer> found = offers.findOfSubtask(subtaskId);
+        return !found.isEmpty() && counted(waitOf(offer, now), offer.id(), found.getLast().id()) == Wait.TIMED_OUT;
     }
 
 
@@ -150,6 +192,9 @@ public class SubtaskOfferWaits {
 
     private Wait waitOf(ProductOffer offer, Instant now) {
         OfferStatus status = offer.statusAt(now);
+        if (status == OfferStatus.RETRIED) {
+            return Wait.RETRIED;
+        }
         if (status == OfferStatus.OPEN) {
             return Wait.HUMAN;
         }
@@ -165,6 +210,10 @@ public class SubtaskOfferWaits {
         }
         if (draft.isPresent() && draft.get().sheet() != null) {
             return now.isBefore(draft.get().expiry()) ? Wait.HUMAN : Wait.TIMED_OUT;
+        }
+        if (draft.isPresent() && !now.isBefore(draft.get().expiry())) {
+            // 주문서에 닿기 전에 준비 권한(30분)이 끝났다. 같은 카드로는 이어 가지도 다시 하지도 못하므로 시간 지남으로 보아 다시 찾기를 연다
+            return Wait.TIMED_OUT;
         }
         return picker(offer).agent() ? Wait.NONE : Wait.CHOSEN;
     }
@@ -223,8 +272,32 @@ public class SubtaskOfferWaits {
     }
 
 
-    private static Instant chosenAt(ProductOffer offer) {
-        JsonNode at = JSON.readTree(offer.choice()).path("chosen_at");
+    /**
+     * 다시 찾기를 누른 카드의 다시 실행 입력이다. 가격이 바뀌었을 수 있어 고르기부터 다시 한다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한
+     * 장(서버)」 첫 표).
+     */
+    private String retriedInput(ProductOffer offer, Long subtaskId) {
+        String again = "같은 상품의 지금 판매처와 가격을 다시 읽고 prepare_offer 를 다시 부른다. 사용자가 고르기를 맡겼거나 후보가 하나면 pick 으로 고른다.";
+        String head = "상품 고르기 카드 " + offer.publicId() + " 의 시간이 지나 사용자가 다시 찾기를 눌렀다. ";
+        return head + cardAgentCode(offer, subtaskId)
+            .map(code -> code + " 에게 agent_delegate 로 맡긴다. task 에 카드 번호와 이 지시를 넣는다: " + again)
+            .orElse(again);
+    }
+
+
+    /** 카드를 띄운 에이전트가 하위 작업의 에이전트와 다르면(손자 실행이 띄운 카드) 그 에이전트의 code 다. 같거나 찾지 못하면 비어 있다. */
+    private Optional<String> cardAgentCode(ProductOffer offer, Long subtaskId) {
+        Long cardAgent = executions.findById(offer.originExecutionId()).map(AgentExecution::agentId).orElse(null);
+        Long lineAgent = subtaskRows.findById(subtaskId).map(DelegatedSubtask::agentId).orElse(null);
+        if (cardAgent == null || Objects.equals(cardAgent, lineAgent)) {
+            return Optional.empty();
+        }
+        return agents.findById(cardAgent).map(Agent::code);
+    }
+
+
+    private static Instant at(ProductOffer offer, String key) {
+        JsonNode at = JSON.readTree(offer.choice()).path(key);
         return at.isString() ? Instant.parse(at.stringValue()) : null;
     }
 
@@ -239,6 +312,8 @@ public class SubtaskOfferWaits {
         HUMAN,
         TIMED_OUT,
         CHOSEN,
+        /** 다시 찾기를 눌렀다. 기준 실행 뒤에 눌렀으면 끝난 기다림이다 */
+        RETRIED,
         NONE
     }
 }

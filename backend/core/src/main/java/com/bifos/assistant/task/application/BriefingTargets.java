@@ -21,6 +21,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.task.application.port.EvaluationBriefingNews;
 import com.bifos.assistant.task.config.BriefingResumeProperties;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
 import java.time.Clock;
@@ -63,6 +64,8 @@ class BriefingTargets {
 
     private static final int MAX_CHARS = 2_000;
     private static final Pattern NEWLINES = Pattern.compile("\\R+");
+    /** 평가 실행이 준비한 가상 소식을 묶는 플러그인 줄의 이름이다. */
+    static final String EVALUATION_NEWS = "평가 소식";
 
     private final PrimaryAgents primaryAgents;
     private final AgentService agents;
@@ -70,6 +73,7 @@ class BriefingTargets {
     private final HermesConnectorClient installs;
     private final ProactiveCheckService proactiveChecks;
     private final BriefingStops briefingStops;
+    private final EvaluationBriefingNews evaluationNews;
     private final LiveProperties<BriefingResumeProperties> resume;
     private final Clock clock;
 
@@ -96,7 +100,9 @@ class BriefingTargets {
             .flatMap(binding -> binding.agentIds().stream())
             .collect(Collectors.toSet());
         List<Delegate> delegates = delegates(owner, primary.get(), enabledAgentIds);
-        boolean connected = !delegates.isEmpty() || enabledAgentIds.contains(primary.get().id());
+        // 평가 실행이 준비한 가상 소식은 기본 비서에 붙은 켜진 연결의 줄처럼 읽는다. 준비하지 않은 사용자는 늘 비어 있다
+        List<Line> news = evaluationNews(owner);
+        boolean connected = !delegates.isEmpty() || enabledAgentIds.contains(primary.get().id()) || !news.isEmpty();
         BriefingResumeProperties settings = resume.current();
         if (!connected && !settings.enabled()) {
             skip.accept(TaskRunReason.NO_CONNECTIONS);
@@ -107,7 +113,7 @@ class BriefingTargets {
                 return false;
             }
             // 켜진 연결이 없어도 끈 서비스 목록은 남겨, 멈춘 일만 짚는 날에도 모델이 그 서비스를 읽지 않게 한다.
-            BriefingContext context = context(bindings, primary.get().id(), delegates);
+            BriefingContext context = context(bindings, primary.get().id(), delegates, news);
             List<Stop> stops = settings.enabled() ? stops(owner, settings) : List.of();
             if (delegates.isEmpty() && context.lines().isEmpty() && stops.isEmpty()) {
                 skip.accept(TaskRunReason.NO_CONNECTIONS);
@@ -163,9 +169,12 @@ class BriefingTargets {
     }
 
 
-    private BriefingContext context(List<BoundConnection> bindings, Long primaryId, List<Delegate> delegates) {
+    private BriefingContext context(List<BoundConnection> bindings, Long primaryId, List<Delegate> delegates, List<Line> news) {
         Map<String, ConnectorManifest> catalog = connections.catalog().orElseGet(Map::of);
         List<PluginLines> lines = new ArrayList<>();
+        if (!news.isEmpty()) {
+            lines.add(new PluginLines(EVALUATION_NEWS, List.of(), news));
+        }
         List<Guide> guides = new ArrayList<>();
         List<String> excluded = new ArrayList<>();
         for (BoundConnection binding : bindings) {
@@ -212,6 +221,15 @@ class BriefingTargets {
             log.warn("아침 브리핑 줄을 읽지 못했다 connectorId={} reason={}", manifest.id(), DashboardCallFailed.describe(ex));
             return List.of();
         }
+    }
+
+
+    /** 평가 실행이 준비한 가상 소식을 줄 도구 결과와 같은 규칙으로 다듬는다. 빈 줄은 뺀다. */
+    private List<Line> evaluationNews(CurrentUser owner) {
+        return evaluationNews.lines(owner.id()).stream()
+            .map(text -> new Line(normalize(text), false))
+            .filter(line -> !line.text().isEmpty())
+            .toList();
     }
 
 

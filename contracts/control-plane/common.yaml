@@ -133,6 +133,7 @@ components:
           format: uuid
         status:
           type: string
+          description: OPEN, CHOSEN, CANCELLED, EXPIRED, FOLDED, RETRIED. 수명이 지난 열린 카드는 EXPIRED 다. RETRIED 는 시간이 지난 하위 작업 카드에서 다시 찾기를 눌렀다
         expiresAt:
           type: string
           format: date-time
@@ -196,6 +197,60 @@ components:
           $ref: '#/components/schemas/PurchasePointsMode'
         status:
           $ref: '#/components/schemas/PurchaseApprovalStatus'
+        facts:
+          type: array
+          description: 읽기 전용 확인 줄. 결제 직전 대조에 쓰지 않는다. 서버는 늘 보내지만 이 칸을 모르는 웹이 깨지지 않게 필수로 두지 않는다
+          items:
+            $ref: '#/components/schemas/PurchaseFact'
+        choices:
+          type: array
+          description: 고를 묶음. pointChoices, cards 와 같은 값을 사이트와 무관한 모양으로 준다. 선택지 id 는 승인 요청의 pointsMode, cardId 에 그대로 쓴다
+          items:
+            $ref: '#/components/schemas/PurchaseChoiceGroup'
+    PurchaseFact:
+      type: object
+      required: [kind, text]
+      properties:
+        kind:
+          type: string
+          description: shipping, delivery, subscription, note 가운데 하나. 모르는 값은 종류 없는 줄로 그린다
+        text:
+          type: string
+    PurchaseChoiceGroup:
+      type: object
+      required: [kind, options]
+      properties:
+        kind:
+          type: string
+          description: points(금액을 바꾸는 유일한 묶음) 나 payment_method(금액을 바꾸지 않는 선택지만 연다)
+        selected:
+          type: string
+          nullable: true
+          description: 기본으로 고른 선택지 id
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseChoiceOption'
+    PurchaseChoiceOption:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          description: points 는 ALL, NONE. payment_method 는 서버가 부여한 카드 번호
+        label:
+          type: string
+        pointsKrw:
+          type: integer
+          format: int64
+          description: points 묶음만 있다
+        chargeKrw:
+          type: integer
+          format: int64
+          description: points 묶음만 있다
+        enabled:
+          type: boolean
+          description: points 묶음만 있다
     PurchasePointChoice:
       type: object
       required: [mode, pointsKrw, chargeKrw, enabled]

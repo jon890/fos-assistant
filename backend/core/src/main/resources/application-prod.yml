@@ -5,3 +5,8 @@ logging:
       # 표준 출력 한 줄을 JSON 한 항목으로 낸다. level, logger_name, MDC 의 request_id 가 칸이 되고
       # 예외의 스택 트레이스는 stack_trace 칸 하나에 들어가 로그 수집기가 줄마다 나누지 않는다
       console: logstash
+assistant:
+  task-catalog:
+    suggestions:
+      # 맡길 일 탭의 비서 제안을 만든다. 매일 사용자마다 모델 실행이 한 번 돈다. 로컬과 검사는 꺼진 채라 정기 검사가 04:00 창에 겹쳐도 가짜 Hermes 실행이 늘지 않는다. 같은 환경 변수로 끌 수 있다
+      enabled: ${ASSISTANT_TASK_CATALOG_SUGGESTIONS_ENABLED:true}
