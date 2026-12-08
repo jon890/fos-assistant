@@ -363,4 +363,17 @@ class SavedLoginFillTest {
         assertThat(filled).contains("password=" + SECRET, "username=" + USER);
         verify(saved, never()).record(anyLong(), anyString(), eq(SavedLoginEvent.BLOCKED), any());
     }
+
+
+    @Test
+    @DisplayName("간편 로그인 방식을 기억했어도 자기 아이디와 비밀번호가 남은 줄은 계정 로그인에 그 값을 넣는다(바로 로그인 후보와 같은 조건)")
+    void methodRowWithValuesIsFilled() {
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4));
+        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0,
+            LoginMethod.provider("카카오로 로그인", "카카오", List.of()), true)));
+
+        assertThat(fill.provider(entry, form, LoginStep.CREDENTIALS, false)).isPresent();
+
+        assertThat(filled).contains("password=" + SECRET, "username=" + USER);
+    }
 }

@@ -121,7 +121,7 @@ public class SavedLogins implements BrowserStartupCookies {
         Instant now = clock.instant();
         return repository.findByUserIdAndSite(userId, LoginSites.key(site))
             .filter(SavedLogins::ready)
-            .map(row -> new SavedLoginTarget(row.loginHost(), row.readHistory().recentAttempts(now), providerMethod(row).orElse(null)));
+            .map(row -> new SavedLoginTarget(row.loginHost(), row.readHistory().recentAttempts(now), providerMethod(row).orElse(null), row.hasValues()));
     }
 
 

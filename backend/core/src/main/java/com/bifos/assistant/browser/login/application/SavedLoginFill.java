@@ -65,8 +65,8 @@ public class SavedLoginFill {
         if (!savedLogins.available()) {
             return Optional.empty();
         }
-        // 간편 로그인 방식만 있는 줄은 넣을 값이 없다
-        Optional<SavedLoginTarget> target = savedLogins.target(userId, site).filter(found -> found.method() == null);
+        // 간편 로그인 방식만 있는 줄은 넣을 값이 없다. 방식을 기억한 줄도 자기 값이 남아 있으면 넣는다
+        Optional<SavedLoginTarget> target = savedLogins.target(userId, site).filter(SavedLoginTarget::hasValues);
         if (target.isEmpty()) {
             return Optional.empty();
         }
@@ -94,7 +94,7 @@ public class SavedLoginFill {
         if (!savedLogins.available()) {
             return Optional.empty();
         }
-        Optional<SavedLoginTarget> target = savedLogins.target(userId, accountSite).filter(found -> found.method() == null);
+        Optional<SavedLoginTarget> target = savedLogins.target(userId, accountSite).filter(SavedLoginTarget::hasValues);
         if (target.isEmpty() || sites.loginForUser(userId).test(form.url()) || !form.https() || !LoginSites.belongs(form.host(), accountSite)
             || (step != LoginStep.CREDENTIALS && step != LoginStep.USERNAME)) {
             return Optional.empty();
