@@ -164,6 +164,21 @@ public class ConnectorApprovalBrowser {
     }
 
 
+    /**
+     * 그 승인 실행이 차례를 쥐고 도는 길 안이면 차례를 쥔 채 {@code task} 를 새 스레드로 넘기고 참이다. 아니면 아무것도 하지 않고 거짓이라 부른 쪽이 차례 없이
+     * 돌린다.
+     */
+    public boolean continueInTurn(Long userId, UUID actionId, String name, Runnable task) {
+        return queue.handOffIfRunning(userId, BrowserTurnKeys.action(actionId), name, task);
+    }
+
+
+    /** 그 승인 실행이 지금 차례를 쥐고 도는가. {@link #continueInTurn} 으로 넘긴 일 안에서도 참이다. */
+    public boolean inOwnTurn(Long userId, UUID actionId) {
+        return queue.running(userId, BrowserTurnKeys.action(actionId));
+    }
+
+
     /** 그 승인 줄이 브라우저 차례를 기다리는 모양이다. */
     public Optional<BrowserQueueView> queue(Long userId, UUID actionId) {
         return queue.state(userId, BrowserTurnKeys.action(actionId));

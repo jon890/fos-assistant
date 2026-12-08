@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -95,7 +96,7 @@ class CheckoutReloginsTest {
 
 
     private void stop() throws InterruptedException {
-        checkout.onStopped(new CheckoutLoginStopped(ACTION, true));
+        checkout.onStopped(new CheckoutLoginStopped(ACTION, OWNER, true));
         tasks.awaitIdle(Duration.ofSeconds(5));
     }
 
@@ -132,7 +133,7 @@ class CheckoutReloginsTest {
     void toolDeliveredWaitingIsNotRedelivered() throws InterruptedException {
         when(relogin.possible(OWNER)).thenReturn(false);
 
-        checkout.onStopped(new CheckoutLoginStopped(ACTION, false));
+        checkout.onStopped(new CheckoutLoginStopped(ACTION, OWNER, false));
         tasks.awaitIdle(Duration.ofSeconds(5));
 
         verify(handoffs).announceCheckout(action, false);
@@ -148,12 +149,34 @@ class CheckoutReloginsTest {
             return done();
         });
 
-        checkout.onStopped(new CheckoutLoginStopped(ACTION, true));
+        checkout.onStopped(new CheckoutLoginStopped(ACTION, OWNER, true));
 
         assertThat(relogins.running(ACTION)).isTrue();
         release.countDown();
         tasks.awaitIdle(Duration.ofSeconds(5));
         assertThat(relogins.running(ACTION)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("승인 실행이 차례를 쥔 채 멈췄으면 다시 로그인을 그 차례 안으로 넘기고, 차례 안이 아니면 이어 가기는 줄에 서서 한다")
+    void reloginKeepsApprovalTurn() throws InterruptedException {
+        ConnectorApprovalBrowser browser = mock(ConnectorApprovalBrowser.class);
+        when(browser.continueInTurn(eq(OWNER), eq(ACTION), anyString(), any())).thenAnswer(call -> {
+            tasks.start("in-turn", (Runnable)call.getArgument(3));
+            return true;
+        });
+        when(browser.inTurn(eq(OWNER), eq(ACTION), any())).thenReturn(Optional.empty());
+        CheckoutRelogins inTurn = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, notices, new ReloginNotices(), resumes,
+            tasks, browser);
+        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenReturn(done());
+
+        inTurn.onStopped(new CheckoutLoginStopped(ACTION, OWNER, true));
+        tasks.awaitIdle(Duration.ofSeconds(5));
+
+        verify(browser).continueInTurn(eq(OWNER), eq(ACTION), anyString(), any());
+        verify(browser).inTurn(eq(OWNER), eq(ACTION), any());
+        verify(resumes, never()).resumeRelogged(OWNER, ACTION);
     }
 
 
@@ -258,7 +281,7 @@ class CheckoutReloginsTest {
         verify(handoffs, never()).announceCheckout(any(), anyBoolean());
 
         when(actions.findByPublicId(ACTION)).thenReturn(Optional.of(ended));
-        checkout.onStopped(new CheckoutLoginStopped(ACTION, false));
+        checkout.onStopped(new CheckoutLoginStopped(ACTION, OWNER, false));
         tasks.awaitIdle(Duration.ofSeconds(5));
         verify(handoffs, times(1)).redeliverEnded(any());
     }
@@ -296,9 +319,10 @@ class CheckoutReloginsTest {
 
 
     /** 이 테스트는 다시 로그인 뒤 이어 가기의 결과만 본다. 브라우저 차례 줄을 거치지 않도록 사람이 쥔 것으로 둔다. */
+    /** 다시 로그인과 이어 가기가 승인 실행의 차례 안에서 도는 승인 브라우저다. 이어 가기를 그대로 부른다. */
     private static ConnectorApprovalBrowser heldBrowser() {
         ConnectorApprovalBrowser browser = mock(ConnectorApprovalBrowser.class);
-        when(browser.held(any())).thenReturn(true);
+        when(browser.inOwnTurn(any(), any())).thenReturn(true);
         return browser;
     }
 }

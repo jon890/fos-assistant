@@ -83,6 +83,30 @@ class BrowserQueuedApprovalsTest {
 
 
     @Test
+    @DisplayName("승인 실행 안에서 넘긴 일은 차례를 쥔 채 돌고 끝나야 놓으며, 그 일 안에서는 다시 넘기지 않고 실행 밖에서는 넘기지 않는다")
+    void continuesInTurnOnlyFromRunningApproval() throws InterruptedException {
+        CountDownLatch release = new CountDownLatch(1);
+        List<Boolean> nested = new CopyOnWriteArrayList<>();
+
+        approvals.enter(USER, ACTION, () -> approvals.handOffIfRunning(USER, ACTION, "test-continue", () -> {
+            nested.add(approvals.handOffIfRunning(USER, ACTION, "test-nested", () -> {
+            }));
+            nested.add(approvals.running(USER, ACTION));
+            await(release);
+        }), () -> {
+        });
+
+        assertThat(turns.holder(USER)).as("넘긴 일이 도는 동안 승인 열쇠가 차례를 쥔다").contains(ACTION);
+        release.countDown();
+        tasks.awaitIdle(Duration.ofSeconds(5));
+        assertThat(nested).containsExactly(false, true);
+        assertThat(turns.holder(USER)).isEmpty();
+        assertThat(approvals.handOffIfRunning(USER, ACTION, "test-outside", () -> {
+        })).isFalse();
+    }
+
+
+    @Test
     @DisplayName("다른 일이 쓰는 중에 승인하면 줄에 서고, 앞 일이 놓으면 기다리던 비서 일보다 먼저 한 번만 돈다")
     void queuedRunsOnceBeforeWaitingAgents() throws InterruptedException {
         turns.request(USER, "turn:1", null, false);
