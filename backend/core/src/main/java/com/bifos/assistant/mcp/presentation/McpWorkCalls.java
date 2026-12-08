@@ -111,6 +111,11 @@ public class McpWorkCalls {
     }
 
 
+    Map<String, Object> startPlan(McpCaller caller, JsonNode id, JsonNode arguments) {
+        return plans.start(caller, id, arguments);
+    }
+
+
     /** 인자는 정수 {@code execution_id} 나 {@code subtask_id} 하나다. 계획 카드를 켜면 {@code work_id} 도 받는다. */
     Map<String, Object> stop(McpCaller caller, JsonNode id, JsonNode arguments) {
         if (arguments.size() != 1) {

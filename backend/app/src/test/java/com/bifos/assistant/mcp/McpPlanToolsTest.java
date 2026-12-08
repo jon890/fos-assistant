@@ -1,5 +1,8 @@
 package com.bifos.assistant.mcp;
 
+import java.util.Map;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -240,6 +243,34 @@ class McpPlanToolsTest {
     }
 
 
+    @Autowired
+    WorkPlanStarts starts;
+
+
+    @Test
+    @DisplayName("agent_plan_start 는 단추를 누르기 전에는 거절하고 누른 뒤에는 두 번 불러도 한 번만 시작한다")
+    void startsOnlyAfterUserRequest() throws Exception {
+        String root = McpCallSigner.newRoot();
+        AgentExecution origin = turn(root);
+        jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", origin.conversationId());
+        var planned = plan(null, threeSteps(), questions(0)).put("login_check", true);
+        long workId = result(call("agent_delegate_steps", planned, root)).path("work_id").asLong();
+        var request = json.createObjectNode().put("work_id", workId);
+
+        var refused = refusal(call("agent_plan_start", request, root));
+        assertThat(refused.path("code").asString()).isEqualTo("PLAN_CLOSED");
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).extracting(DelegatedSubtask::status).containsOnly(SubtaskStatus.PLANNED);
+
+        var owner = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
+        var plannedAt = subtasks.findById(workId).orElseThrow().plannedAt();
+        starts.request(owner, origin.conversationId(), workId, plannedAt, Map.of(), () -> {
+        });
+        assertThat(result(call("agent_plan_start", request, root)).path("work_id").asLong()).isEqualTo(workId);
+        assertThat(result(call("agent_plan_start", request, root)).path("work_id").asLong()).isEqualTo(workId);
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).noneMatch(row -> row.status() == SubtaskStatus.PLANNED);
+    }
+
+
     @Test
     @DisplayName("agent_stop 의 work_id 는 시작하지 않은 계획을 접고, 없는 번호는 NOT_FOUND 다")
     void stopWorkFoldsPlan() throws Exception {
@@ -272,6 +303,24 @@ class McpPlanToolsTest {
 
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).singleElement()
             .satisfies(row -> assertThat(row.agentId()).isEqualTo(agentId));
+    }
+
+
+    @Test
+    @DisplayName("사용자 메시지가 없는 실행에서 원문을 요청하면 계획을 저장하지 않고 고칠 방법을 준다")
+    void refusesOriginalWithoutUserMessage() throws Exception {
+        var target = agents.findByCode(TARGET_CODE).orElseThrow();
+        target.changeAccess(true, AgentVisibility.PRIVATE, user.id());
+        agents.saveAndFlush(target);
+        String root = McpCallSigner.newRoot();
+        turn(root);
+
+        var requested = plan(null, threeSteps(), questions(0)).put("with_user_message", true);
+        JsonNode refusal = refusal(call("agent_delegate_steps", requested, root));
+
+        assertThat(refusal.path("code").asString()).isEqualTo("ORIGINAL_UNAVAILABLE");
+        assertThat(refusal.path("message").asString()).contains("사용자가 보낸 글", "with_user_message 없이");
+        assertThat(subtasks.findAll()).isEmpty();
     }
 
 

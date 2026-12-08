@@ -2132,6 +2132,56 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/chat/conversations/{conversationId}/works/{workId}/asks/{askId}/answer
+  /api/v1/chat/conversations/{conversationId}/works/{workId}/start:
+    post:
+      tags:
+      - chat
+      operationId: startWorkPlan
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: workId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartWorkPlanRequest"
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskCardView'
+        "409":
+          description: 계획이 바뀌거나 접혔으면 현재 일 카드를 함께 준다. 로그인 확인 turn을 열 수 없는 CONVERSATION_BUSY 응답에는 카드가 없다
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StartWorkPlanConflict"
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        "503":
+          description: 배포 중에는 로그인 확인 turn 을 열 수 없다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/works/{workId}/start
   /api/v1/chat/conversations/{conversationId}/works/{workId}/stop:
     post:
       tags:
@@ -3029,6 +3079,44 @@ components:
           minLength: 0
       required:
       - messageId
+    StartWorkPlanRequest:
+      type: object
+      required:
+      - plannedAt
+      properties:
+        plannedAt:
+          type: string
+          format: date-time
+        choices:
+          type: object
+          maxProperties: 3
+          additionalProperties:
+            type: string
+            maxLength: 100
+    StartWorkPlanConflict:
+      type: object
+      required:
+      - code
+      - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        card:
+          $ref: "#/components/schemas/TaskCardView"
+    PlanChoice:
+      type: object
+      required:
+      - label
+      - value
+      properties:
+        label:
+          type: string
+          maxLength: 40
+        value:
+          type: string
+          maxLength: 100
     SendMessageRequest:
       type: object
       properties:
@@ -3052,6 +3140,12 @@ components:
           minLength: 0
         reply:
           $ref: '#/components/schemas/ReplyRequest'
+        planChoices:
+          type: array
+          maxItems: 3
+          description: 사용자가 계획 카드에서 고르던 조건. 실행 입력에만 넣는다
+          items:
+            $ref: "#/components/schemas/PlanChoice"
       required:
       - text
     SendMessageResponse:
@@ -3548,6 +3642,12 @@ components:
           type: integer
           nullable: true
           format: int64
+        planChoices:
+          type: array
+          maxItems: 3
+          description: 사용자가 계획 카드에서 고르던 조건. 실행 입력에만 넣는다
+          items:
+            $ref: "#/components/schemas/PlanChoice"
       required:
       - text
     Action:
