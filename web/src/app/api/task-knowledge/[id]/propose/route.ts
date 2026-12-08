@@ -1,5 +1,5 @@
 import { errorResponse } from "@/lib/api-response";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -12,11 +12,10 @@ export async function POST(_request: Request, context: Context) {
       400,
     );
   }
-  const result = await callControlPlane(
-    `/api/v1/task-knowledge/${id}/propose`,
-    {
-      method: "POST",
-    },
+  const result = await callContract(
+    "post",
+    "/api/v1/task-knowledge/{id}/propose",
+    { params: { id } },
   );
   return result.ok
     ? new Response(null, { status: 204 })

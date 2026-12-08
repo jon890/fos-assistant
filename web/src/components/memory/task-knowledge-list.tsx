@@ -27,7 +27,7 @@ export function TaskKnowledgeList({
   focusId,
   readAt,
 }: {
-  groups: TaskKnowledgeGroup[];
+  groups: readonly TaskKnowledgeGroup[];
   focusId?: number;
   readAt: string;
 }) {
@@ -141,7 +141,7 @@ function TipDetails({
 }: {
   item: TaskKnowledgeItem;
   canPropose: boolean;
-  mergeTargets: TaskKnowledgeItem[];
+  mergeTargets: readonly TaskKnowledgeItem[];
   refreshing: boolean;
   readAt: string;
   onChange(): void;
@@ -352,7 +352,7 @@ function TipHistory({
   history,
   readAt,
 }: {
-  history: TaskKnowledgeRevision[];
+  history: readonly TaskKnowledgeRevision[];
   readAt: string;
 }) {
   return (
