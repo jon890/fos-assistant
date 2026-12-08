@@ -1,11 +1,13 @@
-// 가상 디스플레이에 Chromium 을 headless 없이 띄우고, loopback CDP 를 브라우저 망으로 연결한다.
+// 가상 디스플레이에 Chromium 을 headless 없이 띄우고, loopback CDP 를 브라우저 망으로 연결하며, 브라우저 서비스를 띄운다.
 //
 // 세 자식(가상 디스플레이, Chromium, CDP 중계) 가운데 하나가 끝나면 모두 멈춘다.
+// 네 번째 자식인 브라우저 서비스는 이 규칙에서 빼고 따로 다시 띄운다. 10분 안에 3번 죽으면 SERVICE_FAILED 로 끝난다.
+// 서비스의 열쇠 파일은 Chromium 을 띄우기 전에 읽고 지운다. 결정과 근거는 docs/features/browser/browser-service/design.md 가 갖는다.
 // headless 로 되돌리는 설정은 두지 않는다(ADR-20261207 / browser-image-headful).
 // 이미지의 node 가 타입 제거로 바로 실행한다. 그래서 enum 처럼 타입 제거로 지울 수 없는 문법을 쓰지 않는다.
 
 import { spawn, spawnSync, type ChildProcess, type StdioOptions } from "node:child_process";
-import { closeSync, constants, openSync, unlinkSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, unlinkSync } from "node:fs";
 import { constants as osConstants } from "node:os";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
@@ -20,6 +22,8 @@ export const PROFILE_LOCK = ".container-lock";
 export const PROFILE_BUSY = 75;
 // 가상 디스플레이가 정한 시간 안에 준비되지 않았다.
 export const DISPLAY_FAILED = 70;
+// 브라우저 서비스가 10분 안에 3번 죽어 다시 띄우기를 멈췄다. Control Plane 이 이 종료 코드를 보고 줄을 FAILED 로 둔다.
+export const SERVICE_FAILED = 76;
 // 화면과 창의 크기다. 크기를 정하지 않으면 새 탭이 좁은(모바일) 배치로 열려 구매 단추 같은 요소를 찾지 못했다.
 export const SCREEN_WIDTH = 1920;
 export const SCREEN_HEIGHT = 1080;
@@ -31,12 +35,32 @@ export const CHROMIUM_STOP_MS = 8_000;
 // 렌더러 프로세스 수의 상한이다. 운영 컨테이너는 프로세스(스레드 포함) 수 한도 512 를 받는다(값은 운영 저장소가 갖는다).
 // 2026-12-08 운영에서 한도에 닿았을 때 렌더러 20개가 스레드 407개(하나에 약 20개)를 썼고, 렌더러 밖 Chromium 프로세스가 약 100개를 썼다.
 // 그 100개와 중계, 시작 스크립트, Xvfb 를 빼면 렌더러에 남는 자리는 약 17개다(중계와 시작 스크립트는 node 하나에 스레드 4개로 고정이다).
+// 브라우저 서비스도 node 하나이고 같은 인자와 libuv 스레드 하나로 스레드 약 5개를 쓴다. 남는 자리가 한 개 줄 뿐이라 상한은 그대로 둔다.
 // 무거운 페이지에서 렌더러 하나의 스레드가 두 배로 느는 것을 감안해 그 절반인 8 로 둔다.
 // 이 값은 느슨한 상한이다. 넘으면 Chromium 이 같은 사이트의 탭끼리만 렌더러를 함께 쓰고, 사이트 격리 때문에 서로 다른 사이트의 탭은
 // 여전히 렌더러를 따로 띄운다. 그래서 다른 사이트 탭이 많으면 8개를 넘을 수 있고, 켤 때 복원된 탭을 닫는 정리와 되살리기 상한이 함께 막는다.
 export const RENDERER_PROCESS_LIMIT = 8;
 // CDP 중계 스크립트의 이미지 안 경로다. Dockerfile 이 이 자리에 둔다.
 const RELAY_SCRIPT = "/usr/local/bin/cdp-relay.ts";
+// 브라우저 서비스의 이미지 안 경로다. Dockerfile 이 service/ 폴더를 이 자리에 둔다.
+const SERVICE_SCRIPT = "/usr/local/lib/browser-service/server.ts";
+// Control Plane 이 켜기 전에 프로필 폴더에 쓰는 열쇠 파일의 자리다.
+export const SERVICE_DIR = ".fos-service";
+export const SERVICE_KEY_FILE = "key";
+// 열쇠 파일의 크기 상한이다. 열쇠는 32바이트의 base64 한 줄이라 이보다 훨씬 작다.
+const SERVICE_KEY_LIMIT = 1024;
+// 서비스가 끝나면 다시 띄우기 전에 기다리는 시간이다. 앞에서부터 쓰고 마지막 값을 되풀이한다.
+export const SERVICE_RESTART_DELAYS_MS = [500, 1_000, 2_000];
+// 살아 있음 확인의 간격, 기다리는 시간, 강제로 끝내기까지 연달아 답이 없는 횟수다.
+export const SERVICE_HEALTH_INTERVAL_MS = 2_000;
+export const SERVICE_HEALTH_TIMEOUT_MS = 2_000;
+export const SERVICE_HEALTH_MISSES = 3;
+// 이 시간 안에 이만큼 죽으면 다시 띄우기를 멈춘다. 답이 없어 강제로 끝낸 것도 센다.
+export const SERVICE_DEATH_WINDOW_MS = 10 * 60 * 1000;
+export const SERVICE_DEATH_LIMIT = 3;
+// 서비스의 힙 상한(MB)이다. 새는 메모리가 컨테이너 한도를 채워 렌더러를 죽이기 전에 서비스가 먼저 끝나 다시 뜨게 한다.
+// 이미지 검사(probe.ts)가 잰 가장 큰 힙의 두 배 이상으로 둔다. 측정값은 이 값을 정한 PR 본문에 있다.
+export const SERVICE_HEAP_MB = 32;
 // node 가 켤 때 만드는 V8 작업 스레드를 하나로 줄인다. 기본값이면 node 하나가 스레드 7개, 이 값이면 4개다(2026-12-08 이미지에서 측정).
 // 스레드도 컨테이너의 프로세스 수 한도를 쓴다. Dockerfile 의 ENTRYPOINT 와 HEALTHCHECK 도 같은 값을 준다.
 export const NODE_FLAGS = ["--v8-pool-size=1"];
@@ -103,6 +127,54 @@ export function clearSingletons(profile: string): void {
       console.error(`singleton cleanup failed: ${name} ${code ?? (error as Error).name}`);
     }
   }
+}
+
+/**
+ * 프로필 잠금을 쥔 뒤, Chromium 을 띄우기 전에 부른다. 열쇠 파일을 링크를 따라가지 않고 읽어 지우고 그 글을 돌려준다.
+ * 파일이 없거나, .fos-service 가 링크이거나, 일반 파일이 아니면 null 이다. 모양은 서비스가 확인한다.
+ * 열쇠 글은 로그에 남기지 않는다.
+ */
+export function readServiceKey(profile: string): string | null {
+  const directory = join(profile, SERVICE_DIR);
+  try {
+    if (!lstatSync(directory).isDirectory()) {
+      console.error("browser service key skipped kind=not_directory");
+      return null;
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    console.error(`browser service key skipped kind=${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
+    return null;
+  }
+  const file = join(directory, SERVICE_KEY_FILE);
+  let text: string | null = null;
+  try {
+    const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const stat = fstatSync(fd);
+      if (stat.isFile() && stat.size <= SERVICE_KEY_LIMIT) {
+        const buffer = Buffer.alloc(SERVICE_KEY_LIMIT);
+        const length = readSync(fd, buffer, 0, SERVICE_KEY_LIMIT, 0);
+        text = buffer.subarray(0, length).toString("latin1");
+      } else {
+        console.error("browser service key skipped kind=not_file");
+      }
+    } finally {
+      closeSync(fd);
+    }
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return null;
+    console.error(`browser service key read failed kind=${code ?? (error as Error).name}`);
+  }
+  // 읽었든 못 읽었든 지운다. 링크이면 링크만 지운다
+  try {
+    unlinkSync(file);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== "ENOENT") console.error(`browser service key cleanup failed kind=${code ?? (error as Error).name}`);
+  }
+  return text;
 }
 
 /** 가상 디스플레이 명령. 번호는 Xvfb 가 빈 것을 골라 준비가 끝나면 readyFd 에 적는다. TCP 로는 받지 않는다. */
@@ -176,6 +248,81 @@ async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boo
   }
 }
 
+/** 브라우저 서비스의 실행 명령이다. 열쇠는 인자와 환경 변수에 넣지 않고 fd 3 의 파이프로 넘긴다. */
+export function serviceCommand(profile: string, port: number, allowed: string): string[] {
+  return [
+    process.execPath, ...NODE_FLAGS, `--max-old-space-size=${SERVICE_HEAP_MB}`, SERVICE_SCRIPT,
+    "--port", String(port + 2), "--cdp-port", String(port + 1), "--allow", allowed, "--profile", profile,
+  ];
+}
+
+/** 서비스의 환경 변수다. 파일 작업에 쓰는 libuv 스레드를 하나로 줄인다. */
+export function serviceEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return { ...env, UV_THREADPOOL_SIZE: "1" };
+}
+
+/** 브라우저 서비스를 띄우고, 끝나거나 답하지 않으면 다시 띄운다. 거듭 죽으면 failed 가 끝난다. */
+export class ServiceSupervisor {
+  private readonly host: EntrypointHost;
+  private readonly command: string[];
+  private readonly key: string | null;
+  private readonly port: number;
+  private child: Child | null = null;
+  private stopped = false;
+  private deaths: number[] = [];
+  /** 10분 안에 3번 죽어 다시 띄우기를 멈추면 끝난다. 끄면 끝나지 않는다. */
+  readonly failed: Promise<void>;
+
+  constructor(host: EntrypointHost, command: string[], key: string | null, servicePort: number) {
+    this.host = host;
+    this.command = command;
+    this.key = key;
+    this.port = servicePort;
+    this.failed = this.loop();
+  }
+
+  private async loop(): Promise<void> {
+    while (!this.stopped) {
+      const child = this.host.spawnService(this.command, { env: serviceEnv(this.host.env) }, this.key);
+      this.child = child;
+      void this.watch(child);
+      const code = await child.exited;
+      if (this.stopped) break;
+      console.error(`browser child exited: browser-service code=${code}`);
+      const now = this.host.now();
+      this.deaths = [...this.deaths, now].filter(at => now - at < SERVICE_DEATH_WINDOW_MS);
+      if (this.deaths.length >= SERVICE_DEATH_LIMIT) {
+        console.error(`browser service failed repeatedly count=${this.deaths.length}`);
+        return;
+      }
+      await this.host.sleep(SERVICE_RESTART_DELAYS_MS[Math.min(this.deaths.length, SERVICE_RESTART_DELAYS_MS.length) - 1]);
+    }
+    // 끈 경우에는 끝나지 않는다
+    await new Promise(() => {});
+  }
+
+  /** 살아 있음 확인이 연달아 답하지 않으면 강제로 끝낸다. 그 종료도 죽은 것으로 센다. */
+  private async watch(child: Child): Promise<void> {
+    let misses = 0;
+    while (!this.stopped && child.exitCode === null) {
+      await this.host.sleep(SERVICE_HEALTH_INTERVAL_MS);
+      if (this.stopped || child.exitCode !== null) return;
+      misses = (await this.host.serviceHealthy(this.port, SERVICE_HEALTH_TIMEOUT_MS)) ? 0 : misses + 1;
+      if (misses >= SERVICE_HEALTH_MISSES && child.exitCode === null && !this.stopped) {
+        console.error(`browser service unresponsive misses=${misses}`);
+        child.kill();
+        return;
+      }
+    }
+  }
+
+  /** 다시 띄우기를 멈추고 지금 서비스를 끈다. */
+  async stop(): Promise<void> {
+    this.stopped = true;
+    if (this.child !== null) await stopChildren([["browser-service", this.child]]);
+  }
+}
+
 /** Chromium 을 먼저 끄고 기다린 뒤 나머지를 끈다. 끝나지 않으면 강제로 끝낸다. */
 export async function stopChildren(named: NamedChild[], stopMs = CHROMIUM_STOP_MS): Promise<void> {
   const order = [...named.filter(([name]) => name === "chromium"), ...named.filter(([name]) => name !== "chromium")];
@@ -194,6 +341,12 @@ export interface EntrypointHost {
   env: NodeJS.ProcessEnv;
   startDisplay(): Promise<{ child: Child; display: string | null }>;
   spawn(command: string[], options: { env?: NodeJS.ProcessEnv; stdio: StdioOptions }): Child;
+  /** 서비스를 띄우고 열쇠 글을 fd 3 의 파이프로 넘긴 뒤 닫는다. 열쇠가 없으면 바로 닫는다. */
+  spawnService(command: string[], options: { env: NodeJS.ProcessEnv }, key: string | null): Child;
+  /** loopback 의 살아 있음 확인이 시간 안에 답하면 true 다. */
+  serviceHealthy(port: number, timeoutMs: number): Promise<boolean>;
+  now(): number;
+  sleep(ms: number): Promise<void>;
   holdProfile(profile: string): number | null;
   onStopSignal(handler: () => void): void;
 }
@@ -203,6 +356,26 @@ export const nodeHost: EntrypointHost = {
   startDisplay,
   holdProfile,
   spawn: (command, options) => wrapChild(spawn(command[0], command.slice(1), options)),
+  spawnService: (command, options, key) => {
+    // 서비스의 오류 출력은 컨테이너 로그로 둔다. 거절과 실패의 종류만 적고 내용은 적지 않는다
+    const service = spawn(command[0], command.slice(1), { env: options.env, stdio: ["ignore", "ignore", "inherit", "pipe"] });
+    const pipe = service.stdio[3] as NodeJS.WritableStream & { on(event: "error", listener: () => void): void };
+    // 서비스가 먼저 끝나 파이프가 닫혀도 시작 스크립트는 멈추지 않는다
+    pipe.on("error", () => {});
+    pipe.end(key ?? "");
+    return wrapChild(service);
+  },
+  serviceHealthy: async (port, timeoutMs) => {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(timeoutMs) });
+      await response.arrayBuffer();
+      return response.ok;
+    } catch {
+      return false;
+    }
+  },
+  now: () => Date.now(),
+  sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
   onStopSignal: handler => {
     process.on("SIGTERM", handler);
     process.on("SIGINT", handler);
@@ -224,11 +397,14 @@ export async function main(host: EntrypointHost = nodeHost): Promise<number> {
     return PROFILE_BUSY;
   }
   clearSingletons(profile);
+  // 열쇠 파일은 Chromium 이 뜨기 전에 지운다. 그 뒤 열쇠는 이 프로세스와 서비스의 메모리에만 있다
+  const serviceKey = readServiceKey(profile);
   // 옮기기 전 Python 의 int() 처럼 빈 값과 숫자가 아닌 값은 거절한다. Number("") 는 0 이라 따로 본다
   const portText = requiredEnv(host.env, "BROWSER_CDP_PORT").trim();
   if (!/^\d+$/.test(portText)) throw new Error("BROWSER_CDP_PORT 가 정수가 아니다");
   const port = Number(portText);
   const named: NamedChild[] = [];
+  let supervisor: ServiceSupervisor | null = null;
   let stopping = false;
   let stopRequested = () => {};
   const stopSignal = new Promise<void>(resolve => {
@@ -255,15 +431,24 @@ export async function main(host: EntrypointHost = nodeHost): Promise<number> {
       process.execPath, ...NODE_FLAGS, RELAY_SCRIPT, "--port", String(port),
       "--allow", requiredEnv(host.env, "BROWSER_BACKEND_ADDRESS"),
     ], { stdio: ["ignore", "ignore", "inherit"] })]);
-    await Promise.race([stopSignal, ...named.map(([, child]) => child.exited)]);
+    const backend = requiredEnv(host.env, "BROWSER_BACKEND_ADDRESS");
+    supervisor = new ServiceSupervisor(host, serviceCommand(profile, port, backend), serviceKey, port + 2);
+    let serviceFailed = false;
+    await Promise.race([stopSignal, ...named.map(([, child]) => child.exited), supervisor.failed.then(() => {
+      serviceFailed = true;
+    })]);
     if (stopping) return 0;
+    if (serviceFailed) return SERVICE_FAILED;
     // 끝난 자식의 이름과 종료 코드만 남긴다. Chrome 출력은 남기지 않는다
     for (const [name, child] of named) {
       if (child.exitCode !== null) console.error(`browser child exited: ${name} code=${child.exitCode}`);
     }
     return named.map(([, child]) => child.exitCode).find(code => code !== null && code !== 0) ?? 0;
   } finally {
-    await stopChildren(named);
+    // Chromium 을 먼저 끄고, 서비스, 나머지 순서로 끈다
+    await stopChildren(named.filter(([name]) => name === "chromium"));
+    await supervisor?.stop();
+    await stopChildren(named.filter(([name]) => name !== "chromium"));
   }
 }
 
