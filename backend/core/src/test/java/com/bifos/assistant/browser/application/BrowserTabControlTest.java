@@ -341,6 +341,29 @@ class BrowserTabControlTest {
 
 
     @Test
+    @DisplayName("주소에 접속하지 못해 Chrome 오류 화면이 뜬 탭을 읽으면 화면이 바뀌었다가 아니라 접속하지 못했다(page_unreachable)로 알린다")
+    void readReportsUnreachableOnChromeErrorPage() {
+        // 탭 목록에는 연 주소가 그대로 남고, 문서 주소만 Chrome 오류 화면이다(DNS 실패, 연결 거부, 인증서 오류)
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("https://mail.example.com/inbox", "chrome-error://chromewebdata/"));
+
+        PageRead read = control.read(OWNER, "A1");
+
+        assertThat(read.status()).isEqualTo(PageReadStatus.PAGE_UNREACHABLE);
+        assertThat(read.text()).isEmpty();
+        assertThat(read.elements()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("Chrome 오류 화면이 뜬 탭은 사진도 찍지 않고 접속하지 못했다(page_unreachable)로 알린다")
+    void screenshotReportsUnreachableOnChromeErrorPage() {
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("https://mail.example.com/inbox", "chrome-error://chromewebdata/"));
+
+        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.PAGE_UNREACHABLE);
+    }
+
+
+    @Test
     @DisplayName("식이 돈 페이지의 주소가 막는 사이트면 탭 목록의 주소가 그대로여도 읽은 것을 버린다")
     void readDiscardsWhenScriptRanOnBlockedSite() {
         groupBlocks("{\"version\":1,\"sites\":[\"kbstar.com\"]}");

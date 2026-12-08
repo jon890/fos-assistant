@@ -334,7 +334,7 @@ public class McpBrowserTabTools {
                 "그 요소가 지금 화면에 없거나 읽는 사이 화면이 바뀌어 누르지 않았다."),
                 ToolFailureText.alternative(status, "browser_page_read 로 다시 읽고 그 ref 로 다시 부른다"));
             case OWNED_SITE -> ownedSites.refusal(caller, "https://" + click.site() + "/").orElseGet(McpBrowserActPlan::unavailable);
-            case BROWSER_STOPPED, UNKNOWN_TAB, BLOCKED_SITE -> McpBrowserActPlan.readFailure(PageReadStatus.valueOf(click.status().name()));
+            case BROWSER_STOPPED, UNKNOWN_TAB, BLOCKED_SITE, PAGE_UNREACHABLE -> McpBrowserActPlan.readFailure(PageReadStatus.valueOf(click.status().name()));
             case TAKEN_OVER -> humanHeld("누르지 않았다");
         };
     }

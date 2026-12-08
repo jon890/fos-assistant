@@ -31,6 +31,15 @@ class McpBrowserActPlanTest {
 
 
     @Test
+    @DisplayName("접속하지 못한 화면(page_unreachable)은 같은 주소를 다시 열지 말고 사용자에게 알리라고 안내한다")
+    void unreachableAsksUserWithoutReopening() {
+        String text = String.valueOf(McpBrowserActPlan.readFailure(PageReadStatus.PAGE_UNREACHABLE));
+
+        assertThat(text).contains("page_unreachable", "접속하지 못했다", "되풀이해 열지 않는다", "사용자에게").doesNotContain("browser_tabs 로 목록을 다시 읽고");
+    }
+
+
+    @Test
     @DisplayName("비밀번호 칸 넣기, 마지막이 아닌 사람 몫 단추, 없는 요소, 글을 못 넣는 칸과 읽기 전용 칸은 거절한다")
     void refusesHumanOnlyAndInvalid() {
         assertThat(status(List.of(PageStep.type("e2", "1234")))).isEqualTo("human_only");

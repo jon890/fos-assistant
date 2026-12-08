@@ -194,6 +194,18 @@ class PageReadScriptTest {
     }
 
 
+    @Test
+    @DisplayName("식이 돈 문서가 Chrome 오류 화면이면 화면이 바뀌었다가 아니라 접속하지 못했다(page_unreachable)로 버린다")
+    void reportsUnreachableOnChromeErrorPage() {
+        PageRead read = PageReadScript.parse(JSON.readTree(
+            "{\"result\":{\"value\":{\"url\":\"chrome-error://chromewebdata/\",\"text\":\"사이트에 연결할 수 없음\",\"elements\":[]}}}"),
+            "shop.example.test", url -> url.startsWith("https://"));
+
+        assertThat(read.status()).isEqualTo(PageReadStatus.PAGE_UNREACHABLE);
+        assertThat(read.text()).isEmpty();
+    }
+
+
     private static PageRead read(String answer) {
         return PageReadScript.parse(JSON.readTree(answer), "a.example.com");
     }
