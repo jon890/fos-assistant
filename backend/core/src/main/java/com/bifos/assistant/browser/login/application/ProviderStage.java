@@ -54,9 +54,15 @@ final class ProviderStage {
     }
 
 
-    /** 사이트 줄에 기록할 방식이다. 고른 단추와 고를 때 화면에 있던 단추들, 이 흐름에서 고른 계정이다. */
-    LoginMethod method() {
-        return LoginMethod.provider(label, name, site, options).withAccount(chosenAccount);
+    /**
+     * 사이트 줄에 기록할 방식이다. 고른 단추와 고를 때 화면에 있던 단추들, 이 흐름에서 고른 계정이다. 계정 고르기 없이 아이디와 비밀번호를 넣었으면 같은
+     * 제공자의 지난 기억을 남기지 않게 표시한다(설계 「PR9 동의와 계정 고르기」).
+     *
+     * @param typed 이 흐름에서 아이디와 비밀번호를 넣어 제출했는가(카드, 원격 화면, 저장값)
+     */
+    LoginMethod method(boolean typed) {
+        LoginMethod method = LoginMethod.provider(label, name, site, options).withAccount(chosenAccount);
+        return typed && chosenAccount.isEmpty() ? method.replacingAccount() : method;
     }
 
 

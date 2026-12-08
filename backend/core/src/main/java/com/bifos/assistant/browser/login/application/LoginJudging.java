@@ -411,6 +411,8 @@ public class LoginJudging {
             // 로그인한 적 있는 조합에서 서버가 저장 아이디나 기억한 계정의 항목을 골랐다. 바뀐 화면을 다시 판단하도록 이 판단을 지운다
             entry.judges.forget(digest.fingerprint());
             entry.shown = null;
+            // 앞서 사람에게 보인 계정 목록의 번호가 남지 않게 한다
+            entry.actions.clear();
             return new LoginCardState(formState.site(), formState.siteName(), LoginStep.JUDGING, List.of(), null, formState.tab(), null, List.of(),
                 formState.provider(), null, LoginCardState.SECONDARY);
         }

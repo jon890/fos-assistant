@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.login.domain;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.ArrayList;
@@ -19,11 +21,12 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>{@code account} 는 그 제공자의 계정 고르기에서 고른 계정 항목 안 글 덩어리(앞 3개)마다의 HMAC 이다. 주인의 데이터 key 에서 이 쓰임만의 key 를 뽑아
  * 만들고 원문은 두지 않는다. 다음 계정 고르기에서 이 값을 모두 품은 항목이 하나뿐이면 서버가 고른다(설계 「PR9 동의와 계정 고르기」, DECISION47). 목록
- * 응답에는 내보내지 않는다({@link #withoutAccount}).
+ * 응답에는 내보내지 않는다({@link #withoutAccount}). {@code replacesAccount} 는 칸에 넣지 않는 기록 때의 표시다. 참이면 이번 로그인이 아이디와 비밀번호로
+ * 계정을 새로 정해 같은 제공자의 지난 기억을 남기지 않는다({@link #keepingAccountOf}).
  */
 public record LoginMethod(
     Kind kind, String label, String name, @JsonProperty("site") String providerSite, List<Option> options,
-    @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> account) {
+    @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> account, @JsonIgnore boolean replacesAccount) {
 
 
     /** 단추 글과 이름의 글자 상한이다. 화면 읽기 식의 상한과 같다. */
@@ -70,6 +73,20 @@ public record LoginMethod(
     }
 
 
+    /** 칸의 JSON 에서 읽는다. 기록 때의 표시는 칸에 없어 늘 거짓이다. */
+    @JsonCreator
+    static LoginMethod read(@JsonProperty("kind") Kind kind, @JsonProperty("label") String label, @JsonProperty("name") String name,
+        @JsonProperty("site") String providerSite, @JsonProperty("options") List<Option> options, @JsonProperty("account") List<String> account) {
+        return new LoginMethod(kind, label, name, providerSite, options, account);
+    }
+
+
+    /** 기록 때의 표시가 없는 방식이다. */
+    public LoginMethod(Kind kind, String label, String name, String providerSite, List<Option> options, List<String> account) {
+        this(kind, label, name, providerSite, options, account, false);
+    }
+
+
     /** 제공자를 모르는 고른 간편 로그인이다. */
     public static LoginMethod provider(String label, String name, List<Option> options) {
         return provider(label, name, null, options);
@@ -104,7 +121,16 @@ public record LoginMethod(
 
     /** 기억한 계정을 바꾼 방식이다. */
     public LoginMethod withAccount(List<String> remembered) {
-        return new LoginMethod(kind, label, name, providerSite, options, remembered);
+        return new LoginMethod(kind, label, name, providerSite, options, remembered, replacesAccount);
+    }
+
+
+    /**
+     * 계정 고르기 없이 아이디와 비밀번호를 넣어 로그인한 방식이다. 넣은 계정이 지난 기억과 다를 수 있어 같은 제공자의 지난 기억을 남기지 않는다. 고른 계정이
+     * 있으면 그것이 새 기억이라 이 표시와 상관없다.
+     */
+    public LoginMethod replacingAccount() {
+        return new LoginMethod(kind, label, name, providerSite, options, account, true);
     }
 
 
@@ -115,11 +141,11 @@ public record LoginMethod(
 
 
     /**
-     * 새로 기록할 방식에 기억한 계정이 없고 지난 방식이 같은 제공자의 간편 로그인이면 지난 계정을 남긴 방식이다. 이번 로그인에 계정 고르기가 없었어도 전에 고른
-     * 계정을 잊지 않는다. 제공자가 바뀌면 지난 계정을 버린다.
+     * 새로 기록할 방식에 기억한 계정이 없고 지난 방식이 같은 제공자의 간편 로그인이면 지난 계정을 남긴 방식이다. 제공자 세션으로 바로 돌아와 계정 고르기가
+     * 없었던 로그인은 전에 고른 계정을 잊지 않는다. 아이디와 비밀번호를 넣어 로그인했거나({@link #replacingAccount}) 제공자가 바뀌면 지난 계정을 버린다.
      */
     public LoginMethod keepingAccountOf(Optional<LoginMethod> before) {
-        if (!account.isEmpty() || kind != Kind.PROVIDER) {
+        if (!account.isEmpty() || replacesAccount || kind != Kind.PROVIDER) {
             return this;
         }
         return before.filter(old -> old.kind() == Kind.PROVIDER && old.sameProvider(providerSite, label)).map(old -> withAccount(old.account()))

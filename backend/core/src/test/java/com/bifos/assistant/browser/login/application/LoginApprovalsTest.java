@@ -238,7 +238,9 @@ class LoginApprovalsTest {
         verify(elements).press(OWNER, tab, new LoginScreenDigest.Doc(null, 8), SECOND_ACCOUNT);
         assertThat(entry.provider.chosenAccount).hasSize(2).isEqualTo(JudgeDoubles.accountPicks().macs(OWNER, List.of("홍길동", "b@example.com")).orElseThrow())
             .doesNotContain("b@example.com");
-        assertThat(entry.provider.method().account()).isEqualTo(entry.provider.chosenAccount);
+        assertThat(entry.provider.method(false).account()).isEqualTo(entry.provider.chosenAccount);
+        // 고른 계정이 있으면 값을 넣었어도 그 계정이 새 기억이다
+        assertThat(entry.provider.method(true).account()).isEqualTo(entry.provider.chosenAccount);
     }
 
 

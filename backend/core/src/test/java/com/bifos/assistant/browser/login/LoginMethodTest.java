@@ -85,6 +85,18 @@ class LoginMethodTest {
 
 
     @Test
+    @DisplayName("계정 고르기 없이 아이디와 비밀번호를 넣어 로그인한 방식은 같은 제공자의 지난 기억을 남기지 않고, 그 표시는 칸의 JSON 에 들어가지 않는다")
+    void typedLoginReplacesAccount() {
+        LoginMethod before = LoginMethod.provider("Google 로 계속", "Google", "google.com", List.of()).withAccount(List.of("old"));
+        LoginMethod typed = LoginMethod.provider("Google 로 계속", "Google", "google.com", List.of()).replacingAccount();
+
+        assertThat(typed.keepingAccountOf(Optional.of(before)).account()).isEmpty();
+        assertThat(typed.toJson()).doesNotContain("replaces").doesNotContain("account");
+        assertThat(LoginMethod.parse(typed.toJson()).orElseThrow().replacesAccount()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("칸의 글자 상한(1000자)을 넘는 JSON 이면 기억한 계정을 빼고 쓴다")
     void dropsAccountWhenTooLong() {
         String longText = "가".repeat(LoginMethod.MAX_TEXT);

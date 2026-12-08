@@ -518,6 +518,8 @@ class LoginJudgingTest {
         stage.account = new LoginTab("ACC1", "accounts.idp-example.com", null);
         stage.accountSite = "idp-example.com";
         entry.provider = stage;
+        // 앞서 사람에게 보인 계정 목록의 번호다. 서버가 고른 뒤에는 남지 않는다
+        entry.actions.put("old", new LoginEntry.Pick(new LoginScreenDigest.Element(1, "div", "", "link", "홍길동"), new LoginScreenDigest.Doc(null, 8), false));
 
         LoginCardState card = judging.card(entry, "ACC1", new LoginCardState("shop-example.com", "shop", LoginStep.SETTLED, List.of(), null, "ACC1"), true);
 
@@ -526,5 +528,6 @@ class LoginJudgingTest {
         assertThat(entry.shown).isNull();
         assertThat(entry.judges.result(digest.fingerprint())).isEmpty();
         assertThat(stage.chosenAccount).isEqualTo(remembered);
+        assertThat(entry.actions).isEmpty();
     }
 }
