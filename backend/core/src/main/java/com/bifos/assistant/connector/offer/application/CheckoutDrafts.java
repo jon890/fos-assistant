@@ -19,6 +19,7 @@ import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEv
 import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;
 import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
+import com.bifos.assistant.connector.offer.application.dto.PurchaseDecided;
 import com.bifos.assistant.connector.offer.application.dto.PurchasePaymentAttempt;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.PointsMode;
@@ -78,11 +79,8 @@ class CheckoutDrafts {
 
 
     static boolean requested(ProductOffer offer) {
-        if (offer.choice() == null) {
-            return false;
-        }
-        var flag = JSON.readTree(offer.choice()).path("final_purchase");
-        return flag.isBoolean() && flag.booleanValue();
+        var flag = offer.choice() == null ? null : JSON.readTree(offer.choice()).path("final_purchase");
+        return flag != null && flag.isBoolean() && flag.booleanValue();
     }
 
 
@@ -271,17 +269,13 @@ class CheckoutDrafts {
     }
 
 
-    /**
-     * 같은 개정의 결정을 한 번만 기록한다. 이미 끝난 개정의 재요청은 바꾸지 않고 {@link Decided#recorded()} 가 거짓이다. 부르는 쪽은 이 값으로 「그만두기」 의
-     * 하위 작업 그만두기를 할지 정한다. 승인 뒤 새로 그려지지 않은 다른 기기의 「그만두기」 가 결제 중인 하위 작업을 멈추지 않게 한다.
-     */
-    Decided decide(ProductOffer offer, PurchaseApprovalDecision request, String paymentTool) {
+    PurchaseDecided decide(ProductOffer offer, PurchaseApprovalDecision request, String paymentTool) {
         var draft = read(offer).orElseThrow(CheckoutDrafts::unavailable);
         if (request == null || request.decision() == null || request.revision() != draft.revision() || draft.sheet() == null) {
             throw unavailable();
         }
         if (draft.ended()) {
-            return new Decided(null, false);
+            return new PurchaseDecided(null, false);
         }
         var binding = binding(offer);
         if (!clock.instant().isBefore(draft.expiry()) || !matches(draft, binding)) {
@@ -307,7 +301,7 @@ class CheckoutDrafts {
         offer.attach(action.id());
         seal(offer, draft.end());
         ProductOfferIntakeService.publishAfterCommit(events, offer);
-        return new Decided(evidence == null ? null : new PurchasePaymentAttempt(offer.publicId(), action.publicId(), evidence), true);
+        return new PurchaseDecided(evidence == null ? null : new PurchasePaymentAttempt(offer.publicId(), action.publicId(), evidence), true);
     }
 
 
@@ -492,13 +486,6 @@ class CheckoutDrafts {
         return new ApiException(ErrorCode.PRODUCT_OFFER_NOT_OPEN, "purchase approval unavailable");
     }
 
-
-    /**
-     * @param started 커밋 뒤 한 번 실행할 결제. 승인이 아니거나 이미 끝난 개정이면 null
-     * @param recorded 이번 호출이 그 개정의 결정을 기록했다
-     */
-    record Decided(PurchasePaymentAttempt started, boolean recorded) {
-    }
 
     private record Tools(String prepare, String payment, ConnectorPurchaseNavigation navigation) {
     }
