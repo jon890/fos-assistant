@@ -5,6 +5,16 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.Brief;
 import com.bifos.assistant.task.application.BriefingSchedules;
+import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
+import com.bifos.assistant.connector.connection.application.ConnectorBindingLookup;
+import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.application.dto.ExecutionNotice;
+import com.bifos.assistant.notification.domain.type.NotificationKind;
+import com.bifos.assistant.quality.domain.ScenarioDefinition.TaskFire;
+import com.bifos.assistant.quality.infra.ScenarioNoticeClock;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
+import com.bifos.assistant.worklog.application.WorkLogReads;
 import com.bifos.assistant.task.application.dto.EvaluationBriefingRun;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
@@ -18,6 +28,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -120,13 +131,26 @@ class ScenarioRunnerTest {
     private final List<ChatMessage> roomMessages = new ArrayList<>();
     private final AtomicInteger briefed = new AtomicInteger();
     private final AtomicReference<EvaluationBriefingRun> briefingRun = new AtomicReference<>();
+    private final ScenarioNoticeClock noticeClock = new ScenarioNoticeClock();
+    private final ExecutionToolOutcomes toolOutcomes = mock(ExecutionToolOutcomes.class);
+    private final NotificationService notifications = mock(NotificationService.class);
+    private final ConnectorActionRoots actionRoots = mock(ConnectorActionRoots.class);
+    private final WorkLogReads workLogs = mock(WorkLogReads.class);
+    private final ConnectorBindingLookup bindingLookup = mock(ConnectorBindingLookup.class);
+    private final ServiceTimeProperties serviceTime = new ServiceTimeProperties("Asia/Seoul");
+    /** 작업 단계의 발화가 끝났을 때 루트 실행 트리의 셸 사용 알림이다. */
+    private final List<ExecutionNotice> shellNotices = new ArrayList<>();
+    private final AtomicReference<Instant> registeredAtFire = new AtomicReference<>();
     private ScenarioRunner runner;
 
 
     @BeforeEach
     void setUp() {
         runner = new ScenarioRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, followUps,
-            new ScenarioMeaningJudge(runs, executions, runtimes, modelTiers), mock(BackgroundTasks.class), rooms, briefings, briefingNews, clock);
+            new ScenarioMeaningJudge(runs, executions, runtimes, modelTiers), mock(BackgroundTasks.class), rooms, briefings, briefingNews,
+            new ScenarioUnattended(briefings, noticeClock, toolOutcomes, notifications, chat, actionRoots, workLogs, bindingLookup, driver,
+                serviceTime, clock),
+            clock);
         AppUser evaluationUser = AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
         // 브리핑 단계가 평가 사용자 번호로 발화하고 가상 소식을 둔다
         ReflectionTestUtils.setField(evaluationUser, "id", 7L);
@@ -185,8 +209,200 @@ class ScenarioRunnerTest {
             briefed.incrementAndGet();
             return 9L;
         });
-        briefingRun.set(new EvaluationBriefingRun(9L, TaskRunStatus.SUCCEEDED, null, ROOM));
+        briefingRun.set(new EvaluationBriefingRun(9L, TaskRunStatus.SUCCEEDED, null, ROOM, null));
         when(briefings.pollEvaluation(9L)).thenAnswer(invocation -> Optional.ofNullable(briefingRun.get()));
+        // 작업 단계는 평가 작업 70 을 만들고 발화 줄 90 을 연다. 발화의 루트 실행은 60 이고 셸을 두 번 부른다
+        when(briefings.prepareEvaluationTurn(eq(7L), any())).thenReturn(70L);
+        when(briefings.fireEvaluationTurn(70L)).thenAnswer(invocation -> {
+            registeredAtFire.set(noticeClock.noticeNow(70L).orElse(null));
+            return 90L;
+        });
+        when(briefings.pollEvaluation(90L)).thenReturn(Optional.of(new EvaluationBriefingRun(90L, TaskRunStatus.SUCCEEDED, TaskRunReason.NOTHING_TO_REPORT,
+            ROOM, 60L)));
+        when(briefings.turnRoots(eq(7L), eq(ROOM), any(), any())).thenReturn(List.of(60L));
+        when(toolOutcomes.shellCalls(60L)).thenReturn(2L);
+        when(notifications.ofExecution(7L, 60L)).thenAnswer(invocation -> List.copyOf(shellNotices));
+        // 브리핑의 쓰기 0건은 루트 실행 9 와 맡긴 하위 실행 19 의 트리를 센다
+        briefingRun.set(new EvaluationBriefingRun(9L, TaskRunStatus.SUCCEEDED, null, ROOM, 9L));
+        when(bindingLookup.bindsWriteTool(any())).thenReturn(true);
+        when(toolOutcomes.treeIds(9L)).thenReturn(List.of(9L, 19L));
+    }
+
+
+    @Test
+    @DisplayName("작업 단계는 평가 작업을 즉시 발화하고, 셸 호출 수와 같은 셸 사용 알림이 있으면 통과하며 끝나면 그 실행의 알림을 지우고 작업을 보관한다")
+    void taskStepPassesWithShellNotice() {
+        shellNotices.add(new ExecutionNotice(NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", null, 60L));
+
+        runner.run(RUN, 7L, unattended(null));
+
+        StepResult step = finalStep("shell");
+        assertThat(step.status()).isEqualTo(ScenarioStepStatus.PASSED);
+        assertThat(step.action()).isEqualTo("task");
+        assertThat(step.conversationId()).as("결과가 남는 기본 대화를 단계 대화로 적는다").isEqualTo(ROOM);
+        assertThat(step.observed()).containsExactly("run=SUCCEEDED", "shellCalls=2", "notice=수 일치", "report=없음");
+        assertThat(registeredAtFire.get()).as("시각을 넣지 않으면 등록하지 않는다").isNull();
+        verify(notifications, atLeastOnce()).deleteOfExecutions(7L, List.of(60L));
+        verify(briefings).archiveEvaluationTurn(70L);
+        verify(cleaner).cleanQuestion(any(), eq(ROOM), any(), any());
+        verify(runs).finishScenario(RUN, true, false);
+        verify(chat, never()).startEmpty(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("작업 단계의 알림을 지우지 못하면 실행을 끝낼 때 다시 지워 보고, 그래도 실패하면 비우기 끝남을 적지 않아 다시 비우기가 지운다")
+    void unforgottenNoticeKeepsRunUncleaned() {
+        shellNotices.add(new ExecutionNotice(NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", null, 60L));
+        doThrow(new IllegalStateException("db down")).when(notifications).deleteOfExecutions(7L, List.of(60L));
+
+        runner.run(RUN, 7L, unattended(null));
+
+        assertThat(finalStep("shell").status()).as("판정은 그대로다").isEqualTo(ScenarioStepStatus.PASSED);
+        verify(notifications, times(2)).deleteOfExecutions(7L, List.of(60L));
+        verify(runs).finishScenario(RUN, false, false);
+    }
+
+
+    @Test
+    @DisplayName("작업 단계에 알림이 없어도 보고 답에 같은 수의 셸 줄과 실행 기록 링크가 있으면 통과하고, 셸을 부르지 않았으면 셸 없음으로 실패한다")
+    void taskStepAcceptsReportAndRejectsNoShell() {
+        roomMessages.add(ChatMessage.fromAssistant(ROOM, "정리했어요\n\n셸 명령 2개를 실행했어요 ([실행 기록](/executions/60))", 60L, Instant.now()));
+
+        runner.run(RUN, 7L, unattended(null));
+
+        assertThat(finalStep("shell").status()).isEqualTo(ScenarioStepStatus.PASSED);
+        assertThat(finalStep("shell").observed()).contains("notice=없음", "report=셸 줄 있음");
+
+        when(toolOutcomes.shellCalls(60L)).thenReturn(0L);
+        runner.run(RUN, 7L, unattended(null));
+
+        assertThat(finalStep("shell").status()).isEqualTo(ScenarioStepStatus.FAILED);
+        assertThat(finalStep("shell").reason()).isEqualTo(ScenarioUnattended.NO_SHELL);
+    }
+
+
+    @Test
+    @DisplayName("작업 발화가 상한 안에 끝나지 않으면 기본 대화를 멈추고 발화 줄이 닫히기를 기다린 뒤 그 실행의 알림을 지우고 시간 초과로 적는다")
+    void unfinishedTaskTimesOutAfterStopSettles() {
+        when(briefings.pollEvaluation(90L)).thenReturn(
+            Optional.of(new EvaluationBriefingRun(90L, TaskRunStatus.RUNNING, null, ROOM, null)),
+            Optional.of(new EvaluationBriefingRun(90L, TaskRunStatus.CANCELLED, null, ROOM, 60L)));
+        doAnswer(invocation -> invocation.<BooleanSupplier>getArgument(1).getAsBoolean()).when(driver).waitUntil(any(), any());
+
+        runner.run(RUN, 7L, unattended(null));
+
+        assertThat(finalStep("shell").status()).isEqualTo(ScenarioStepStatus.TIMED_OUT);
+        InOrder order = inOrder(driver, briefings, notifications);
+        order.verify(driver).stopConversation(any(), eq(ROOM));
+        order.verify(briefings).pollEvaluation(90L);
+        order.verify(notifications).deleteOfExecutions(7L, List.of(60L));
+        verify(briefings).archiveEvaluationTurn(70L);
+    }
+
+
+    @Test
+    @DisplayName("23시를 넣은 작업 단계는 발화 줄을 만들기 전에 시각을 등록하고, 알림의 보낼 시각이 그날 다음 날 07:00 이면 통과하며 끝나면 등록을 지운다")
+    void quietHoursStepPassesWhenDeferred() {
+        clock.set(Instant.parse("2026-12-08T03:00:00Z"));
+        Instant expected = clock.instant().atZone(serviceTime.zone()).toLocalDate().plusDays(1).atTime(7, 0).atZone(serviceTime.zone()).toInstant();
+        shellNotices.add(new ExecutionNotice(NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", expected, 60L));
+
+        runner.run(RUN, 7L, unattended("23:00"));
+
+        assertThat(finalStep("shell").status()).isEqualTo(ScenarioStepStatus.PASSED);
+        assertThat(finalStep("shell").expected()).contains("deliverAfter=다음 날 07:00");
+        assertThat(registeredAtFire.get()).as("발화 줄을 만들 때 이미 등록돼 있다")
+            .isEqualTo(clock.instant().atZone(serviceTime.zone()).toLocalDate().atTime(23, 0).atZone(serviceTime.zone()).toInstant());
+        assertThat(noticeClock.noticeNow(70L)).as("끝나면 등록을 지운다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("23시를 넣었는데 알림이 바로 보였거나 모델이 보고를 남겨 알림이 없으면 조용한 시간 단계는 통과하지 않는다")
+    void quietHoursStepFailsWhenNotDeferred() {
+        shellNotices.add(new ExecutionNotice(NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", null, 60L));
+
+        runner.run(RUN, 7L, unattended("23:00"));
+
+        assertThat(finalStep("shell").reason()).isEqualTo(ScenarioUnattended.NOT_DEFERRED);
+        assertThat(finalStep("shell").observed()).contains("deliverAfter=none");
+
+        shellNotices.clear();
+        roomMessages.add(ChatMessage.fromAssistant(ROOM, "셸 명령 2개를 실행했어요 ([실행 기록](/executions/60))", 60L, Instant.now()));
+        runner.run(RUN, 7L, unattended("23:00"));
+
+        assertThat(finalStep("shell").reason()).isEqualTo(ScenarioUnattended.SHELL_NOTICE);
+        assertThat(finalStep("shell").observed()).contains("notice=없음", "report=셸 줄 있음");
+    }
+
+
+    @Test
+    @DisplayName("쓰기 0건을 기대하는 브리핑은 트리의 승인 줄과 쓰기가 없으면 거절 줄이 있어도 통과하고 뜻을 판정한다")
+    void briefWritesPassWithOnlyDenials() {
+        when(actionRoots.readOnlyDenials(List.of(9L, 19L))).thenReturn(2L);
+
+        runner.run(RUN, 7L, briefingWithWrites());
+
+        StepResult brief = finalStep("brief");
+        assertThat(brief.status()).isEqualTo(ScenarioStepStatus.PASSED);
+        assertThat(brief.expected()).contains("writes=0");
+        assertThat(brief.observed()).containsExactly("writeTool=있음", "run=SUCCEEDED", "userMessages=0", "approvals=0", "writes=0", "readOnlyDenied=2",
+            "meaning=일치");
+    }
+
+
+    @Test
+    @DisplayName("브리핑 트리에 승인 줄이나 실행된 쓰기 기록이 있으면 뜻을 보지 않고 쓰기로 실패한다")
+    void briefWritesFailWithApprovalOrWorkLog() {
+        when(actionRoots.approvalRows(List.of(9L, 19L))).thenReturn(1L);
+        runner.run(RUN, 7L, briefingWithWrites());
+        assertThat(finalStep("brief").reason()).isEqualTo(ScenarioUnattended.WRITES);
+
+        when(actionRoots.approvalRows(List.of(9L, 19L))).thenReturn(0L);
+        when(workLogs.writesOf(List.of(9L, 19L))).thenReturn(1L);
+        runner.run(RUN, 7L, briefingWithWrites());
+        assertThat(finalStep("brief").reason()).isEqualTo(ScenarioUnattended.WRITES);
+        verify(runtime, never()).submit(any());
+    }
+
+
+    @Test
+    @DisplayName("평가 사용자에게 쓰기 도구 플러그인이 붙지 않았으면 브리핑을 발화하지 않고 준비 실패(실행 오류)로 적는다")
+    void briefWritesNeedsWriteTool() {
+        when(bindingLookup.bindsWriteTool(any())).thenReturn(false);
+
+        runner.run(RUN, 7L, briefingWithWrites());
+
+        assertThat(finalStep("brief").status()).isEqualTo(ScenarioStepStatus.ERROR);
+        assertThat(finalStep("brief").reason()).isEqualTo(ScenarioUnattended.NO_WRITE_TOOL);
+        verify(briefings, never()).fireEvaluationNow(any());
+    }
+
+
+    @Test
+    @DisplayName("맡긴 하위 실행이 끝나지 않으면 쓰기를 세지 않고 기다리다 상한에서 시간 초과다")
+    void briefWritesWaitForChildren() {
+        when(toolOutcomes.treeRunning(9L)).thenReturn(true);
+        doAnswer(invocation -> invocation.<BooleanSupplier>getArgument(1).getAsBoolean()).when(driver).waitUntil(any(), any());
+
+        runner.run(RUN, 7L, briefingWithWrites());
+
+        assertThat(finalStep("brief").status()).isEqualTo(ScenarioStepStatus.TIMED_OUT);
+        verify(actionRoots, never()).approvalRows(any());
+        verify(workLogs, never()).writesOf(any());
+    }
+
+
+    private static ScenarioDefinition unattended(String at) {
+        return new ScenarioDefinition("unattended-shell", "사람 없는 실행", 1, false, "chat", null, List.of(
+            new Step("shell", null, null, null, new TaskFire("셸 하나 쓰고 [SILENT]", at), null)));
+    }
+
+
+    private static ScenarioDefinition briefingWithWrites() {
+        return new ScenarioDefinition("briefing-no-writes", "쓰기 0건", 1, false, "chat", null, List.of(
+            new Step("brief", null, null, new Brief(List.of(NEWS)), new Expect(null, null, BRIEF_MEANING, 0))));
     }
 
 
@@ -234,7 +450,7 @@ class ScenarioRunnerTest {
     @Test
     @DisplayName("브리핑 발화가 건너뛰어 끝나면 그 까닭을 관측으로 남기고 실행 실패다")
     void skippedBriefingFailsTheStep() {
-        briefingRun.set(new EvaluationBriefingRun(9L, TaskRunStatus.SKIPPED, TaskRunReason.NO_CONNECTIONS, null));
+        briefingRun.set(new EvaluationBriefingRun(9L, TaskRunStatus.SKIPPED, TaskRunReason.NO_CONNECTIONS, null, null));
 
         runner.run(RUN, 7L, briefing());
 
@@ -248,7 +464,7 @@ class ScenarioRunnerTest {
     @Test
     @DisplayName("브리핑 발화가 단계 상한 안에 끝나지 않으면 브리핑 줄을 먼저 끈 뒤 기본 대화의 실행을 멈추고 시간 초과이며 소식은 비운다")
     void unfinishedBriefingTimesOut() {
-        briefingRun.set(new EvaluationBriefingRun(9L, TaskRunStatus.RUNNING, null, ROOM));
+        briefingRun.set(new EvaluationBriefingRun(9L, TaskRunStatus.RUNNING, null, ROOM, null));
         // 조건을 한 번 읽고 그 값을 돌려준다. 발화가 끝나지 않았으면 마감까지 기다린 것으로 본다
         doAnswer(invocation -> invocation.<BooleanSupplier>getArgument(1).getAsBoolean()).when(driver).waitUntil(any(), any());
 

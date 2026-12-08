@@ -14,6 +14,14 @@ import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.connector.connection.application.ConnectorBindingLookup;
+import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import java.util.List;
+import org.springframework.test.util.ReflectionTestUtils;
+import static org.mockito.Mockito.when;
+
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.domain.AppUser;
@@ -47,6 +55,12 @@ class ConnectorBindingLookupTest {
 
     @Autowired
     HermesConnectorClient connector;
+
+    @Autowired
+    ConnectorBindingLookup bindingLookup;
+
+    @Autowired
+    ConnectorCatalogCache catalogCache;
 
 
     @AfterEach
@@ -100,6 +114,42 @@ class ConnectorBindingLookupTest {
         bind(agent, connection(owner, "demo-long"), server);
 
         assertThat(lookup.connectorToolPrefixes(agent.id())).containsExactly(("mcp__" + server).substring(0, 55));
+    }
+
+
+    @Test
+    @DisplayName("준비된 연결과 바인딩으로 붙은 플러그인이 읽기가 아닌 도구를 선언했을 때만 쓰기 도구가 붙었다고 답한다")
+    void answersWhetherWriteToolIsBound() {
+        when(connector.readCatalog()).thenReturn(List.of(
+            manifest("demo-read", new ConnectorTool("list", "READ", "none", null, null)),
+            manifest("demo-write", new ConnectorTool("list", "READ", "none", null, null), new ConnectorTool("save", "WRITE", "required", "저장", null))));
+        ReflectionTestUtils.setField(catalogCache, "readAt", null);
+        AppUser owner = user();
+        Agent readOnly = agent(owner);
+        bindReady(readOnly, connection(owner, "demo-read"));
+        Agent writer = agent(owner);
+        bindReady(writer, connection(owner, "demo-write"));
+        AppUser other = user();
+        Agent pending = agent(other);
+        bind(pending, connection(other, "demo-write"), "demo-write");
+
+        assertThat(bindingLookup.bindsWriteTool(readOnly.id())).as("읽기 도구만 선언한 플러그인").isFalse();
+        assertThat(bindingLookup.bindsWriteTool(writer.id())).isTrue();
+        assertThat(bindingLookup.bindsWriteTool(pending.id())).as("준비되지 않은 바인딩").isFalse();
+    }
+
+
+    private void bindReady(Agent agent, ConnectorConnection connection) {
+        connection.ready(NOW);
+        connections.save(connection);
+        ConnectorBinding binding = ConnectorBinding.pending(agent, connection, connection.connectorId(), NOW);
+        binding.ready(NOW);
+        bindings.save(binding);
+    }
+
+
+    private static ConnectorManifest manifest(String id, ConnectorTool... tools) {
+        return new ConnectorManifest(id, id, "", List.of(), "list", id, 2, List.of(tools), List.of(), null, false, false, null, null, null);
     }
 
 

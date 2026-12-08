@@ -409,6 +409,8 @@ public enum ErrorCode {
     WORKSPACE_ENTRY_UNREADABLE(HttpStatus.FORBIDDEN),
     /** 미리보기 크기 상한을 넘는다. 내려받기는 상한이 없다. */
     WORKSPACE_PREVIEW_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
+    /** 「내 파일로 가져오기」 의 파일이 파일 하나의 상한(25MiB)을 넘는다. 아무것도 넣지 않았다(스펙 workspace REQ21). */
+    WORKSPACE_IMPORT_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
     /** 미리보기를 정하지 않은 확장자다. 내려받기는 받는다. */
     WORKSPACE_PREVIEW_UNSUPPORTED(HttpStatus.UNSUPPORTED_MEDIA_TYPE),
     /** 지우기 도우미의 socket 이 설정되지 않았다. 상태 조회의 {@code deletable} 이 거짓이다. */
@@ -455,6 +457,8 @@ public enum ErrorCode {
     PROFILE_NOT_READY(HttpStatus.CONFLICT),
     /** 확인하려는 프로필 칸이 비었다. */
     PROFILE_FIELD_EMPTY(HttpStatus.CONFLICT),
+    /** 화면이 본 프로필 칸 값이 잠근 뒤 읽은 지금 값과 다르다. 그사이 대화나 다른 탭이 바꾼 값을 옛 화면 값으로 덮지 않는다. */
+    PROFILE_FIELD_CHANGED(HttpStatus.CONFLICT),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR);
 
 

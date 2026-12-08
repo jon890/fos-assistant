@@ -593,7 +593,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 | `vault_user_id` | 보관 주인(대화 요청자). 비어 있으면 대화 결과물 행이다 |
 | `vault_key_id` | 본문을 암호화한 `user_data_key.id` |
 | `vault_body` | 암호화한 본문(`v1.<IV>.<암호문과 태그>`). 평문은 두지 않는다 |
-| `vault_fingerprint` | 대화 번호, 경로, 본문 바이트의 SHA-256 16진수. `(vault_user_id, vault_fingerprint)` 에 유일 제약이 있어 같은 보관 요청은 한 건이다 |
+| `vault_fingerprint` | 대화 번호, 경로, 본문 바이트의 SHA-256 16진수. `(vault_user_id, vault_fingerprint)` 에 유일 제약이 있어 같은 보관 요청은 한 건이다. 실행 공간에서 읽은 행은 경로 앞에 `/workspace/` 를 붙이고, 작업 폴더에서 가져온 행은 대화 번호 자리가 비어 있다 |
 | `vault_bundle_id` | 이 행이 든 묶음의 뿌리 행 `id`. 뿌리 행과 묶음이 아닌 보관 사본, 대화 결과물 행은 비어 있다. `(vault_bundle_id, path)` 에 색인이 있다 |
 
 보관 사본 행의 `byte_size` 는 평문 바이트 수이고 사용자당 용량을 셀 때 쓴다. 대화를 정리할 때와 만료 표시 작업은 `vault_user_id` 가 빈 행만 건드린다. 사용자 정리는 데이터 key 를 지우기 전에 그 사용자의 보관 행(묶음 안 파일과 지우기 이력 포함)을 모두 지운다([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md)).
@@ -619,12 +619,14 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 
 | 컬럼 | 뜻 |
 | --- | --- |
-| `vault_meta` | 제목과 설명의 JSON 을 주인의 데이터 key 로 암호화한 글. 보관 뿌리 행과, `artifact_write` 가 제목을 받은 결과물 행에 있다. 암호문의 자리는 사용자, 대화 번호, 경로로 묶는다. 평문으로 두지 않는다. 보관본을 지우면 비운다 |
+| `vault_meta` | 제목과 설명의 JSON 을 주인의 데이터 key 로 암호화한 글. 보관 뿌리 행과, `artifact_write` 가 제목을 받은 결과물 행에 있다. 암호문의 자리는 사용자, 대화 번호, 경로로 묶는다. 대화가 없는 가져온 행은 대화 번호 대신 `workspace-import` 를 쓰고, 본문(`vault_body`)의 자리도 같다. 평문으로 두지 않는다. 보관본을 지우면 비운다 |
 | `vault_meta_key_id` | 제목과 설명을 암호화한 `user_data_key.id` |
-| `vault_origin` | 보관 행이 들어온 길. `PUT` 은 넣기 도구가 대화 폴더에서, `PUT_WORKSPACE` 는 넣기 도구가 실행 공간에서 넣었다. 비어 있으면 자동 보관이나 「보관」 단추다. `PUT_WORKSPACE` 행의 `path` 는 실행 공간 안의 상대 경로라 대화 폴더의 같은 경로와 다른 파일이다 |
+| `vault_origin` | 보관 행이 들어온 길. `PUT` 은 넣기 도구가 대화 폴더에서, `PUT_WORKSPACE` 는 넣기 도구가 실행 공간에서, `IMPORT_WORKSPACE` 는 사용자가 작업 폴더에서 가져와 넣었다. 비어 있으면 자동 보관이나 "보관" 단추다. `PUT_WORKSPACE` 와 `IMPORT_WORKSPACE` 행의 `path` 는 실행 공간 안의 상대 경로라 대화 폴더의 같은 경로와 다른 파일이다 |
 | `vault_message_id` | 넣기 도구가 넣은 보관 뿌리 행을 내준 답 메시지. turn 이 끝날 때 채운다. 지우기 이력에도 남아 답 아래 줄이 지운 파일이라고 보인다 |
 
 컬럼은 `V20261105074419__chat_artifact_file_space.sql` 이 갖는다.
+
+**작업 폴더에서 가져온 보관 행은 `conversation_id` 가 비어 있다**(스펙 [workspace](../../docs/features/agent/workspace/spec.md) REQ21). 나온 대화가 없어서다. `conversation_id` 가 빈 행은 `vault_origin` 이 `IMPORT_WORKSPACE` 인 보관 뿌리 행뿐이다. 대화 정리 쿼리는 대화 번호로 고르므로 이 행을 건드리지 않고, 사용자 정리는 `vault_user_id` 로 지운다. 이 행을 지우면 지우기 이력을 남기지 않는다. 칸은 `V20261206142803__chat_artifact_workspace_import.sql` 이 바꾼다.
 
 **자동 보관의 작업 기록은 결과물 행 자신의 칸이다**(#530 PR 3). 새 표를 두지 않는다. 보관 사본 행은 이 칸이 비어 있다.
 

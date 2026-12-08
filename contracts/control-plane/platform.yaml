@@ -113,7 +113,7 @@ paths:
       tags:
       - platform
       operationId: changeUserProfile
-      description: 본문에 있는 칸만 바꾼다. 칸에 null 을 주면 비운다. 값이 어긋나면 VALIDATION_FAILED 이고 reason 이 칸 키와 까닭(name:NAME_TOO_LONG)이다. 꺼진 사용자는 PROFILE_NOT_READY 다
+      description: 본문에 있는 칸만 바꾼다. 칸에 null 을 주면 비운다. 값이 어긋나면 VALIDATION_FAILED 이고 reason 이 칸 키와 까닭(name:NAME_TOO_LONG)이다. 꺼진 사용자는 PROFILE_NOT_READY 다. expected 에 적은 칸이 잠근 뒤 읽은 지금 값과 다르면 아무 칸도 바꾸지 않고 PROFILE_FIELD_CHANGED 다
       requestBody:
         content:
           application/json:
@@ -701,6 +701,23 @@ components:
     UserProfilePatch:
       type: object
       description: 바꿀 칸만 담는다. 칸에 null 을 주면 비운다
+      properties:
+        name:
+          type: string
+          nullable: true
+        tone:
+          $ref: '#/components/schemas/UserProfileTone'
+        place:
+          $ref: '#/components/schemas/UserProfilePlace'
+        dates:
+          $ref: '#/components/schemas/UserProfileDates'
+        work:
+          $ref: '#/components/schemas/UserProfileWork'
+        expected:
+          $ref: '#/components/schemas/UserProfileExpected'
+    UserProfileExpected:
+      type: object
+      description: 화면이 읽어 보인 칸의 값이다. 키가 있는 칸만 서버가 사용자 줄을 잠근 뒤 지금 값과 비교한다. null 은 빈 칸을 본 것이다. 칸 전체를 바꾸는 PATCH 가 그사이 대화나 다른 탭이 바꾼 값을 옛 화면 값으로 덮지 않게 한다
       properties:
         name:
           type: string

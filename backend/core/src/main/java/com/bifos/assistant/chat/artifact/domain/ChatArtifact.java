@@ -37,8 +37,8 @@ public class ChatArtifact extends CreatedAtEntity {
     @Getter
     private Long id;
 
-    /** 어느 대화의 폴더인가. 폴더 이름이기도 하다. */
-    @Column(name = "conversation_id", nullable = false)
+    /** 어느 대화의 폴더인가. 폴더 이름이기도 하다. 작업 폴더에서 가져온 보관 행({@link VaultOrigin#IMPORT_WORKSPACE})만 비어 있다. */
+    @Column(name = "conversation_id")
     @Getter
     private Long conversationId;
 

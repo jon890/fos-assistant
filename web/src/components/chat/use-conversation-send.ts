@@ -10,53 +10,17 @@ import { adoptQueued } from "./queued-bubbles";
 import {
   TurnStreamState,
   ErrorPayload,
-  ConversationSessionProps,
+  type TurnStreamCallbacks,
 } from "./conversation-session-types";
+import type { Context } from "./use-conversation-send-types";
 import {
   savedIdsOf,
   lastQuestionIsNew,
   readPayload,
 } from "./conversation-session-helpers";
-import type { ConversationSessionState } from "./use-conversation-session-state";
-import type { ConversationHistory } from "./use-conversation-history";
-import type { ConversationQueue } from "./use-conversation-queue";
-import type { ConversationEvents } from "./use-conversation-events";
 import type { MessageAttachment } from "./message-types";
 import { replyRequestOf, type ReplyTarget } from "@/lib/reply";
-
-type Context = Pick<
-  ConversationSessionState,
-  | "draft"
-  | "sending"
-  | "selectionVersion"
-  | "turns"
-  | "sentTurnToken"
-  | "setSending"
-  | "setError"
-  | "setTurnError"
-  | "setUnknownSkill"
-  | "setDraft"
-  | "setActivity"
-  | "setLiveExpanded"
-  | "liveExpandedRef"
-  | "setExpandedOnDone"
-  | "currentExecutionId"
-  | "setExecutionId"
-  | "setStopRequested"
-  | "setTurns"
-  | "conversationIdRef"
-  | "refresh"
-> &
-  Pick<ConversationSessionProps, "conversationId" | "agentCode"> &
-  Pick<
-    ConversationHistory,
-    | "refreshMessages"
-    | "settleInterruptedStream"
-    | "assignConversationId"
-    | "ensureConversation"
-  > &
-  Pick<ConversationQueue, "queueMessage"> &
-  Pick<ConversationEvents, "consumeTurnStream" | "finishSentTurn">;
+import { createGoneDropper, withoutGoneAttachments } from "./gone-attachments";
 
 export function useConversationSend({
   draft,
@@ -89,12 +53,17 @@ export function useConversationSend({
   consumeTurnStream,
   finishSentTurn,
 }: Context) {
-  /** 메시지가 받아들여졌는지 돌려준다. 거절된 사진 메시지는 말풍선에서 다시 보낼 수 있게 남긴다. */
+  /**
+   * 메시지가 받아들여졌는지 돌려준다. 거절된 사진 메시지는 말풍선에서 다시 보낼 수 있게 남긴다.
+   *
+   * @param onAttachmentsGone 하루 정리로 지운 첨부를 빼고 다시 보낼 때 뺀 번호로 부른다. 입력창이 안내를 보이고 되돌릴 첨부에서 뺀다
+   */
   async function send(
     attachmentIds: number[],
     replacementText?: string,
     attachments?: MessageAttachment[],
     reply?: ReplyTarget,
+    onAttachmentsGone?: (ids: number[]) => void,
   ): Promise<boolean> {
     const text = (replacementText ?? draft).trim();
     if (
@@ -233,6 +202,13 @@ export function useConversationSend({
       }
     };
 
+    const goneDropper = createGoneDropper(attachmentIds, (gone) => {
+      onAttachmentsGone?.(gone);
+      setTurns((previous) => withoutGoneAttachments(previous, pendingId, gone));
+      setActivity(emptyActivity(Date.now()));
+    });
+    const dropGone = goneDropper.drop;
+
     /** `started` 전에 거절된 글을 대기 메시지로 넣었다. 전송이 끝난 것으로 알린다. */
     let queuedInstead = false;
     /**
@@ -246,7 +222,7 @@ export function useConversationSend({
     ): Promise<boolean> => {
       if (
         code === "CONVERSATION_BUSY" &&
-        attachmentIds.length === 0 &&
+        goneDropper.ids().length === 0 &&
         (!reply ||
           reply.cardAnswer === true ||
           reply.planChoices !== undefined) &&
@@ -279,6 +255,48 @@ export function useConversationSend({
       reportRejected(code, message);
       return false;
     };
+    /** 하루 정리로 지운 첨부를 뺐으니 같은 보내기에서 한 번 더 요청한다. */
+    let retryWithoutGone = false;
+    const callbacks: TurnStreamCallbacks = {
+      onStarted: (event) => {
+        if (!event.conversationId) return;
+        if (conversationIdRef.current === null)
+          window.history.replaceState(
+            null,
+            "",
+            `/chat/${event.conversationId}`,
+          );
+        assignConversationId(event.conversationId);
+        needsCreationRefresh = false;
+        void refresh();
+      },
+      onDelta: answer.onDelta,
+      onReset: answer.onReset,
+      onReplace: answer.onReplace,
+      onDone: async (event) => {
+        await answer.finish();
+        assignConversationId(event.conversationId!);
+        needsCreationRefresh = false;
+        await Promise.all([
+          refresh(),
+          refreshMessages(event.conversationId!, version),
+        ]);
+      },
+      onError: async (event) => {
+        const code = event.code ?? "INTERNAL_ERROR";
+        const fallback = event.message ?? "요청을 처리하지 못했어요.";
+        if (stream.started && conversationIdRef.current !== null) {
+          const refreshed = await refreshAfterStartedFailure();
+          setTurnError(
+            startedFailureMessage(describeError(code, fallback), refreshed),
+          );
+        } else if (dropGone(code, event.goneAttachmentIds)) {
+          retryWithoutGone = true;
+        } else {
+          await rejectBeforeStart(code, fallback);
+        }
+      },
+    };
     try {
       // 송신 응답을 잃어도 실행 상태를 물을 주소가 있도록 먼저 대화를 확보한다.
       let targetConversationId: string | null;
@@ -291,81 +309,55 @@ export function useConversationSend({
       }
       if (targetConversationId === null || selectionVersion.current !== version)
         return false;
-      let response: Response;
-      try {
-        response = await startChatStream({
-          conversationId: targetConversationId,
-          text,
-          agentCode,
-          attachmentIds,
-          reply: reply ? replyRequestOf(reply) : null,
-          // 계획 카드의 「고칠게요」 로 고르던 조건이다. 실행 입력에만 들어가고 메시지에 남지 않는다(plan-preview spec DECISION25)
-          ...(reply?.planChoices === undefined
-            ? {}
-            : { planChoices: reply.planChoices() }),
-        });
-      } catch {
-        // fetch 예외로는 수락 전 실패와 수락 뒤 응답 유실을 구분하지 못한다. 별도 POST를 보내지 않는다.
-        return await finishInterrupted();
-      }
-      if (selectionVersion.current !== version) return false;
-      if (!response.ok) {
-        const payload = await readPayload<ErrorPayload>(response).catch(
-          () => null,
-        );
-        // 중계나 서버의 5xx는 오류 코드가 있어도 수락 전 거절이라는 증거가 아니다.
-        if (response.status >= 500 || !payload?.code)
-          return await finishInterrupted(payload ?? undefined);
-        return await rejectBeforeStart(payload.code, payload.message);
-      }
+      // 하루 정리로 지운 첨부만 거절되면 그 번호를 빼고 한 번 더 돈다. `dropGone` 이 두 번째부터 거짓이라 많아야 두 번이다.
+      for (;;) {
+        let response: Response;
+        try {
+          response = await startChatStream({
+            conversationId: targetConversationId,
+            text,
+            agentCode,
+            attachmentIds: goneDropper.ids(),
+            reply: reply ? replyRequestOf(reply) : null,
+            // 계획 카드의 「고칠게요」 로 고르던 조건이다. 실행 입력에만 들어가고 메시지에 남지 않는다(plan-preview spec DECISION25)
+            ...(reply?.planChoices === undefined
+              ? {}
+              : { planChoices: reply.planChoices() }),
+          });
+        } catch {
+          // fetch 예외로는 수락 전 실패와 수락 뒤 응답 유실을 구분하지 못한다. 별도 POST를 보내지 않는다.
+          return await finishInterrupted();
+        }
+        if (selectionVersion.current !== version) return false;
+        if (!response.ok) {
+          const payload = await readPayload<ErrorPayload>(response).catch(
+            () => null,
+          );
+          // 중계나 서버의 5xx는 오류 코드가 있어도 수락 전 거절이라는 증거가 아니다.
+          if (response.status >= 500 || !payload?.code)
+            return await finishInterrupted(payload ?? undefined);
+          if (dropGone(payload.code, payload.goneAttachmentIds)) continue;
+          return await rejectBeforeStart(payload.code, payload.message);
+        }
 
-      try {
-        await consumeTurnStream(response, version, stream, {
-          onStarted: (event) => {
-            if (!event.conversationId) return;
-            if (conversationIdRef.current === null)
-              window.history.replaceState(
-                null,
-                "",
-                `/chat/${event.conversationId}`,
-              );
-            assignConversationId(event.conversationId);
-            needsCreationRefresh = false;
-            void refresh();
-          },
-          onDelta: answer.onDelta,
-          onReset: answer.onReset,
-          onReplace: answer.onReplace,
-          onDone: async (event) => {
-            await answer.finish();
-            assignConversationId(event.conversationId!);
-            needsCreationRefresh = false;
-            await Promise.all([
-              refresh(),
-              refreshMessages(event.conversationId!, version),
-            ]);
-          },
-          onError: async (event) => {
-            const code = event.code ?? "INTERNAL_ERROR";
-            const fallback = event.message ?? "요청을 처리하지 못했어요.";
-            if (stream.started && conversationIdRef.current !== null) {
-              const refreshed = await refreshAfterStartedFailure();
-              setTurnError(
-                startedFailureMessage(describeError(code, fallback), refreshed),
-              );
-            } else {
-              await rejectBeforeStart(code, fallback);
-            }
-          },
-        });
-      } catch {
+        retryWithoutGone = false;
+        try {
+          await consumeTurnStream(response, version, stream, callbacks);
+        } catch {
+          if (!retryWithoutGone) {
+            if (!stream.done && !stream.reportedError)
+              return await finishInterrupted();
+            return queuedInstead || stream.started || stream.done;
+          }
+        }
+        if (retryWithoutGone) {
+          stream.reportedError = false;
+          continue;
+        }
         if (!stream.done && !stream.reportedError)
           return await finishInterrupted();
         return queuedInstead || stream.started || stream.done;
       }
-      if (!stream.done && !stream.reportedError)
-        return await finishInterrupted();
-      return queuedInstead || stream.started || stream.done;
     } catch (reason) {
       finishFailedActivity();
       restoreFailedMessage();
@@ -388,11 +380,4 @@ export function useConversationSend({
   }
   return { send };
 }
-export type ConversationSend = {
-  send(
-    attachmentIds: number[],
-    replacementText?: string,
-    attachments?: MessageAttachment[],
-    reply?: ReplyTarget,
-  ): Promise<boolean>;
-};
+export type { ConversationSend } from "./use-conversation-send-types";

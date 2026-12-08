@@ -5,6 +5,7 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorConnect
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import java.time.Instant;
@@ -39,6 +40,7 @@ public class ConnectorBindingLookup implements AgentConnectorBindings {
 
     private final ConnectorBindingRepository bindings;
     private final ConnectorConnectionRepository connections;
+    private final ConnectorCatalogCache catalog;
 
 
     @Override
@@ -61,6 +63,28 @@ public class ConnectorBindingLookup implements AgentConnectorBindings {
         return Collections.unmodifiableSortedSet(new TreeSet<>(connectorServers(agentId).stream()
             .map(ConnectorBindingLookup::toolPrefix)
             .toList()));
+    }
+
+
+    /**
+     * 그 에이전트에 쓰기 도구(위험도가 읽기가 아닌 도구)를 선언한 플러그인이 {@code READY} 연결과 바인딩으로 붙어 있는가. 평가 시나리오가 아침 브리핑의
+     * 쓰기 0건을 판정하기 전에 준비 조건으로 본다(docs/features/admin/scenario-checks/design.md 의 "아침 브리핑의 쓰기 0건"). 카탈로그를 읽지 못하면
+     * 예외가 그대로 나간다.
+     */
+    @Transactional(readOnly = true)
+    public boolean bindsWriteTool(Long agentId) {
+        List<String> connectorIds = bindings.findByAgentId(agentId).stream()
+            .filter(binding -> binding.status() == BindingStatus.READY && binding.connection().status() == ConnectionStatus.READY)
+            .map(binding -> binding.connection().connectorId())
+            .distinct()
+            .toList();
+        return connectorIds.stream()
+            .map(catalog::find)
+            .flatMap(Optional::stream)
+            .anyMatch(manifest -> manifest.tools().stream()
+                .map(tool -> ConnectorToolPolicies.find(manifest, tool.name()))
+                .flatMap(Optional::stream)
+                .anyMatch(policy -> policy.risk() != ToolRisk.READ));
     }
 
 

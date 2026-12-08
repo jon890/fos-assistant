@@ -8,12 +8,16 @@ export type Props = {
   value: string;
   disabled: boolean;
   onChange(value: string): void;
-  /** 메시지가 받아들여졌는지 돌려준다. 거절되면 내 메시지에서 다시 보낼 수 있게 남긴다. */
+  /**
+   * 메시지가 받아들여졌는지 돌려준다. 거절되면 내 메시지에서 다시 보낼 수 있게 남긴다.
+   * 하루 정리로 지운 첨부를 빼고 보냈으면 뺀 번호로 `onAttachmentsGone` 을 부른다.
+   */
   onSend(
     attachmentIds: number[],
     text?: string,
     attachments?: MessageAttachment[],
     reply?: ReplyTarget,
+    onAttachmentsGone?: (ids: number[]) => void,
   ): Promise<boolean>;
   onOutgoingChange(message: OutgoingMessage | null): void;
   /** 대화가 아직 없으면 null. 사진을 고르면 이 값이 없는 채로 첫 사진을 올릴 수 없다 */

@@ -1,4 +1,3 @@
-import { callConnectorApi } from "./connector-action.ts";
 import { PICKERS, type OfferPicker } from "./offer-state.ts";
 import {
   safePurchaseApproval,
@@ -26,6 +25,7 @@ export const OFFER_STATUSES = [
   "CANCELLED",
   "EXPIRED",
   "FOLDED",
+  "RETRIED",
 ] as const;
 export type OfferStatus = (typeof OFFER_STATUSES)[number];
 export const OFFER_QUANTITY_MAX = 99;
@@ -160,26 +160,6 @@ export function initialChoice(snapshot: OfferSnapshot) {
   return { options, quantity: snapshot.defaults?.quantity ?? 1 };
 }
 
-export const readProductOffers = (conversationId: string) =>
-  callConnectorApi<ProductOffer[]>(
-    `/api/chat/conversations/${conversationId}/product-offers`,
-  );
-
-/** 금액은 보내지 않는다. 서버가 카드 원문으로 다시 계산한다. */
-export const chooseProductOffer = (
-  offerId: string,
-  choice: { seller: number; options: OfferOptions; quantity: number },
-) =>
-  callConnectorApi<ProductOffer>(`/api/product-offers/${offerId}/choose`, {
-    method: "POST",
-    body: choice,
-  });
-
-export const cancelProductOffer = (offerId: string) =>
-  callConnectorApi<ProductOffer>(`/api/product-offers/${offerId}/cancel`, {
-    method: "POST",
-  });
-
 export function isOfferId(value: string) {
   return UUID_PATTERN.test(value);
 }
@@ -232,7 +212,11 @@ export function safeProductOffer(value: unknown): ProductOffer {
     rootExecutionId:
       typeof root === "number" && Number.isSafeInteger(root) ? root : null,
     snapshot: safeSnapshot(item.snapshot),
-    choice: item.choice == null ? null : safeChosen(item.choice),
+    // 고르기 전에 시간이 지난 카드의 다시 찾기는 choice 에 누른 시각(`retried_at`)만 적는다. 고른 값이 아니므로 고르지 않은 카드로 읽는다.
+    choice:
+      item.choice == null || retriedOnly(item.status, item.choice)
+        ? null
+        : safeChosen(item.choice),
     actionId,
     purchaseApproval:
       item.purchaseApproval == null
@@ -332,6 +316,12 @@ function safeSeller(value: unknown): OfferSeller {
     },
     regional_extra: item.regional_extra,
   };
+}
+
+/** 다시 찾기의 누른 시각만 든 choice 다. 판매처를 고른 뒤의 다시 찾기는 고른 값을 함께 두므로 그대로 읽는다 */
+function retriedOnly(status: unknown, choice: unknown): boolean {
+  const row = object(choice);
+  return status === "RETRIED" && row !== null && !Object.hasOwn(row, "store");
 }
 
 function safeChosen(value: unknown): OfferChosen {

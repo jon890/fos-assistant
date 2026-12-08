@@ -3,6 +3,7 @@
 - **status**: `accepted`
 - **개정(2026-12-03)**: 꺼내기마다의 줄은 작업 기록이 갖고 사용 기록을 90일로 자르지 않는다([ADR-20261203 / work-log](ADR-20261203-work-log.md)).
 - **개정(2026-12-04)**: 넣는 곳을 줄의 등록 도메인과 같은 등록 도메인의 끼워진 화면으로 넓히고, 저장한 제공자로 묻지 않고 로그인한다(결정 아래 2026-12-04 개정 줄). 로그인 화면인지의 판단은 [ADR-20261204 / login-model-judgment](ADR-20261204-login-model-judgment.md) 가 갖는다.
+- **바뀔 부분**: 아래 "넣는 곳" 의 "Control Plane 만 칸에 넣는다" 는 [ADR-20261209 / browser-service](ADR-20261209-browser-service.md) 가 개정한다. 값을 꺼내 보낼지는 Control Plane 이 정하고, 칸에 넣는 일은 브라우저 컨테이너 안의 서비스가 암호화해 받은 값으로 한다. 아직 구현하지 않았다
 - Date: 2026-12-01
 - **decision-type**: `architecture`
 - **areas**: `security, browser`

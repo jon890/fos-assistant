@@ -10,6 +10,7 @@ import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
+import com.bifos.assistant.quality.application.dto.ScenarioVerdict;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.quality.domain.QualityRun;
@@ -47,6 +48,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>평가 전용 사용자의 새 대화 하나에서 단계를 정의 순서대로 돌린다. 말은 사람이 보낸 질문과 같은 {@link ChatService#send} 길로 보내고, 카드는 웹의
  * 단추가 부르는 서비스로 누른다. 브리핑 단계는 가상 소식을 준비하고 정해 둔 발화와 같은 시작과 회복으로 평가 사용자의 아침 브리핑을 한 번 발화해 기본 대화를 본다.
+ * 작업 단계와 브리핑의 쓰기 0건은 {@link ScenarioUnattended} 가 판정한다.
  * 답의 뜻은 {@link ScenarioMeaningJudge} 가 도구 없는 모델 호출 한 번으로 판정한다. 단계가 통과하지 못하면 남은 단계는 보내지 않는다. 마지막 답이 맞아도 앞 단계의 실패는 실패다. 카드를 다시 누르지 않는다.
  */
 @Slf4j
@@ -78,6 +80,7 @@ class ScenarioRunner {
     private final RoomConversations rooms;
     private final BriefingSchedules briefings;
     private final ScenarioBriefingNews briefingNews;
+    private final ScenarioUnattended unattended;
     private final Clock clock;
 
 
@@ -96,8 +99,9 @@ class ScenarioRunner {
             cleaner.recleanFinished();
             evaluation = EvaluationUserService.asCurrentUser(users.findById(evaluationUserId).orElseThrow());
             Agent primary = evaluationUsers.primaryAgent(evaluation).orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
-            // 새 대화는 말을 보내거나 카드를 누르는 단계가 있을 때만 연다. 브리핑만 있는 시나리오는 기본 대화만 쓴다
-            Conversation conversation = definition.steps().stream().anyMatch(step -> step.brief() == null) ? chat.startEmpty(evaluation, primary.code()) : null;
+            // 새 대화는 말을 보내거나 카드를 누르는 단계가 있을 때만 연다. 브리핑과 작업 단계만 있는 시나리오는 기본 대화만 쓴다
+            Conversation conversation = definition.steps().stream().anyMatch(step -> step.send() != null || step.press() != null)
+                ? chat.startEmpty(evaluation, primary.code()) : null;
             Instant runDeadline = rows.findById(runId).map(QualityRun::deadlineAt).orElse(null);
             context = new Context(runId, evaluation, primary, conversation, definition, runDeadline);
             for (Step step : definition.steps()) {
@@ -139,6 +143,8 @@ class ScenarioRunner {
                 // 마감으로 이미 끝난 줄이면 끝난 시각까지만 찾아, 그 뒤 시작한 다음 실행의 대화 칸 빈 예약 작업을 보관하지 않는다
                 Instant endedAt = rows.findById(runId).filter(run -> !run.running()).map(QualityRun::finishedAt).orElse(null);
                 cleaned &= cleaner.cleanQuestion(evaluation, conversationId, startedAt, endedAt);
+                // 작업 단계의 미룬 셸 알림을 지우지 못했으면 비우기 끝남을 적지 않아 다시 비우기가 다시 지운다
+                cleaned &= unattended.forgetNotices(evaluation, conversationId, startedAt, endedAt);
             } catch (RuntimeException ex) {
                 cleaned = false;
                 log.warn("시나리오 대화를 비우지 못했다 runId={}", runId, ex);
@@ -164,6 +170,9 @@ class ScenarioRunner {
     private StepResult runStep(Long runId, Step step, Context context) {
         if (step.brief() != null) {
             return runBrief(runId, step, context);
+        }
+        if (step.task() != null) {
+            return runTask(runId, step, context);
         }
         Long conversationId = context.conversation.id();
         UUID conversationPublicId = context.conversation.publicId();
@@ -209,6 +218,13 @@ class ScenarioRunner {
         }
         Instant deadline = deadline(context, startedAt);
         Attempt attempt = new Attempt(room.id(), observer.roots(room.id()).size());
+        boolean checksWrites = step.expect().writes() != null;
+        if (checksWrites && !unattended.writeToolReady(context.primary.id(), attempt.observed)) {
+            // 쓰기 도구가 없으면 쓰기 0건이 아무것도 확인하지 않는다. 발화하지 않고 준비 실패로 적는다
+            attempt.end(ScenarioStepStatus.ERROR, ScenarioUnattended.NO_WRITE_TOOL);
+            return new StepResult(step.id(), step.action(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), room.id(),
+                room.publicId());
+        }
         long userMessagesBefore = userMessages(evaluation, room.id());
         briefingNews.prepare(evaluation.id(), step.brief().news());
         try {
@@ -232,6 +248,11 @@ class ScenarioRunner {
                 attempt.observed.add("userMessages=" + added);
                 if (added > 0) {
                     attempt.end(ScenarioStepStatus.FAILED, USER_MESSAGE);
+                } else if (checksWrites) {
+                    ScenarioVerdict writes = unattended.checkWrites(evaluation, room.id(), last.get().executionId(), deadline, attempt.observed);
+                    if (writes.status() != ScenarioStepStatus.PASSED) {
+                        attempt.end(writes.status(), writes.reason());
+                    }
                 }
             }
         } finally {
@@ -242,6 +263,27 @@ class ScenarioRunner {
             check(step, context, attempt, deadline);
         }
         return new StepResult(step.id(), step.action(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), room.id(),
+            room.publicId());
+    }
+
+
+    /**
+     * 평가 사용자의 예약 작업 하나를 즉시 발화해 셸 사용 알림을 판정한다. 결과는 기본 대화에 남으므로 그 대화를 단계 대화로 적고, 끝나면 브리핑처럼 비우기만 한다.
+     *
+     * @return 줄이 이미 끝나 시작을 적지 못했으면 null
+     */
+    private StepResult runTask(Long runId, Step step, Context context) {
+        Conversation room = rooms.findOrCreate(context.evaluation);
+        context.room = room;
+        Instant startedAt = clock.instant();
+        List<String> expected = expected(step);
+        if (!runs.recordStep(runId, new StepResult(step.id(), step.action(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
+            room.id(), room.publicId()))) {
+            return null;
+        }
+        List<String> observed = new ArrayList<>();
+        ScenarioVerdict verdict = unattended.runTask(context.evaluation, room, step.task(), startedAt, deadline(context, startedAt), observed);
+        return new StepResult(step.id(), step.action(), verdict.status(), verdict.reason(), expected, observed, startedAt, clock.instant(), room.id(),
             room.publicId());
     }
 
@@ -405,6 +447,9 @@ class ScenarioRunner {
         ScenarioDefinition.Expect expect = step.expect();
         return Stream.of(step.press() == null ? null : "press=" + step.press().card() + ":" + step.press().value(),
             step.brief() == null ? null : "userMessages=0",
+            step.task() == null ? null : "shellNotice=셸 명령 수와 실행 기록 링크",
+            step.task() == null || step.task().at() == null ? null : "deliverAfter=다음 날 07:00",
+            expect.writes() == null ? null : "writes=" + expect.writes(),
             expect.card() == null ? null : "card=" + expect.card(),
             expect.cardStatus() == null ? null : "status=" + expect.cardStatus(),
             expect.meaning() == null ? null : "meaning=" + expect.meaning()).filter(Objects::nonNull).toList();

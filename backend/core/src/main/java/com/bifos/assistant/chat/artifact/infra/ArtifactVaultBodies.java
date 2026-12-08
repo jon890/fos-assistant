@@ -105,11 +105,23 @@ public class ArtifactVaultBodies {
     }
 
 
-    /** 암호문의 자리다. 묶음 안 파일은 뿌리 행 번호까지 묶어 다른 묶음으로 옮기면 풀리지 않는다. */
+    /**
+     * 암호문의 자리다. 묶음 안 파일은 뿌리 행 번호까지 묶어 다른 묶음으로 옮기면 풀리지 않는다. 대화가 없는 행(작업 폴더에서 가져온 것)은
+     * 대화 번호 대신 {@link #scope} 의 가져온 길을 쓴다.
+     */
     private static String aad(Long ownerUserId, Long conversationId, String path, String fingerprint, Long bundleId) {
-        String base = "chat_artifact_vault:user:" + ownerUserId + ":conversation:" + conversationId + ":path:" + path
+        String base = "chat_artifact_vault:user:" + ownerUserId + ":" + scope(conversationId) + ":path:" + path
             + ":fingerprint:" + fingerprint;
         return bundleId == null ? base : base + ":bundle:" + bundleId;
+    }
+
+
+    /**
+     * 암호문 자리의 대화 부분이다. 대화가 있으면 {@code conversation:<번호>}, 없으면 작업 폴더에서 가져온 길 {@code workspace-import} 다.
+     * 대화가 없는 보관 행은 가져온 것뿐이다.
+     */
+    public static String scope(Long conversationId) {
+        return conversationId == null ? "workspace-import" : "conversation:" + conversationId;
     }
 
 
