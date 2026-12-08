@@ -8,6 +8,7 @@ import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultUsage;
 import com.bifos.assistant.chat.artifact.application.dto.VaultListKind;
 import com.bifos.assistant.chat.artifact.config.ArtifactVaultProperties;
 import com.bifos.assistant.chat.artifact.domain.VaultFileType;
+import com.bifos.assistant.chat.artifact.domain.type.VaultOrigin;
 import com.bifos.assistant.chat.artifact.domain.VaultLabel;
 import com.bifos.assistant.chat.artifact.infra.ArtifactPutVaultIds;
 import com.bifos.assistant.chat.artifact.infra.ArtifactVaultMeta;
@@ -18,6 +19,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -94,7 +96,8 @@ public class ArtifactVaultFinder {
         Lookup lookup = new Lookup(ownerUserId);
         ArtifactVaultRow row = rows.findVaulted(id, ownerUserId)
             .orElseThrow(() -> new ApiException(ErrorCode.ARTIFACT_NOT_FOUND, "this kept file does not exist"));
-        lookup.loadConversations(List.of(row.getConversationId()));
+        // 작업 폴더에서 가져온 행은 대화 번호가 없다. List.of 는 null 을 받지 않는다.
+        lookup.loadConversations(Collections.singletonList(row.getConversationId()));
         return lookup.entry(row);
     }
 
@@ -159,7 +162,8 @@ public class ArtifactVaultFinder {
                 Math.toIntExact(row.getPartCount() + 1), row.getCreatedAt(), label.map(VaultLabel::title).orElse(null),
                 label.map(VaultLabel::description).orElse(null));
             return new ArtifactVaultEntry(
-                item, ref.map(ConversationRef::publicId).orElse(null), ref.map(ConversationRef::title).orElse(null));
+                item, ref.map(ConversationRef::publicId).orElse(null), ref.map(ConversationRef::title).orElse(null),
+                row.getVaultOrigin() == VaultOrigin.IMPORT_WORKSPACE);
         }
 
 
