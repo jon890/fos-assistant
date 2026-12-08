@@ -10,6 +10,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
+import com.bifos.assistant.runtime.domain.KeptTabDetail;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.Map;
 import java.util.Optional;
@@ -67,7 +68,7 @@ public class McpBrowserWorkTabs {
             return McpToolService.jsonFailure(Map.of("status", "not_work_tab", "message", "이 작업에서 연 탭이 아니라 남기지 않았다. 사용자의 탭은 그대로 열려 있다."),
                 ToolFailureText.alternative("not_work_tab", "이 작업에서 연 탭의 tab_id 로 다시 부르거나 남기지 않고 끝낸다"));
         }
-        toolSites.record(caller.executionId(), caller.context().toolCallId(), site);
+        toolSites.record(caller.executionId(), caller.context().toolCallId(), KeptTabDetail.format(tabId, site));
         return McpToolService.success("{\"status\":\"ok\",\"tab_id\":\"" + tabId.replace("\"", "") + "\"}");
     }
 }

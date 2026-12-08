@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.nextturn.application;
 
+import com.bifos.assistant.runtime.domain.KeptTabDetail;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegatedRunActivity;
@@ -52,7 +53,7 @@ public class DelegationActivityNotifier {
                             publicId,
                             line,
                             event.toolName(),
-                            event.detail(),
+                            KeptTabDetail.shown(event.toolName(), event.detail()),
                             phase,
                             started ? null : event.durationMs(),
                             started ? null : event.failed(),

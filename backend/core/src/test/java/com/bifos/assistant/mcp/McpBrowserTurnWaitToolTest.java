@@ -45,7 +45,7 @@ class McpBrowserTurnWaitToolTest {
 
 
     @Test
-    @DisplayName("상한까지 차례가 오지 않으면 앞에 선 수와 함께 다시 부르라고 답하고 도구 줄에 건수를 적는다")
+    @DisplayName("상한까지 차례가 오지 않으면 앞에 선 수와 함께 다시 부르라고 답하고 도구 줄에 기다림 글과 다른 작업 종류를 적는다")
     void waitingAnswer() {
         McpCaller caller = caller(null);
         when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, 2));
@@ -53,7 +53,7 @@ class McpBrowserTurnWaitToolTest {
         Map<String, Object> result = tool.await(caller);
 
         assertThat(text(result)).contains("\"status\":\"waiting\"", "\"ahead\":2", "다시 부른다");
-        verify(toolSites).record(31L, "call_1", "앞에 2건");
+        verify(toolSites).record(31L, "call_1", "다른 작업이 브라우저를 쓰는 중이에요 · 앞에 2건", BrowserToolSites.OTHER);
     }
 
 
@@ -67,6 +67,20 @@ class McpBrowserTurnWaitToolTest {
 
         assertThat(result.get("isError")).isEqualTo(true);
         assertThat(text(result)).contains("\"status\":\"gave_up\"", "다시 말씀해 주시면");
+        verify(toolSites).record(31L, "call_1", "브라우저를 오래 쓸 수 없어 멈췄어요", BrowserToolSites.GAVE_UP);
+    }
+
+
+    @Test
+    @DisplayName("사람이 쥔 동안이면 다시 부르라고 답하고 도구 줄에 돌려주기를 부탁하는 글과 사람 종류를 적는다")
+    void humanAnswer() {
+        McpCaller caller = caller(null);
+        when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0));
+
+        Map<String, Object> result = tool.await(caller);
+
+        assertThat(text(result)).contains("\"status\":\"waiting\"");
+        verify(toolSites).record(31L, "call_1", "브라우저를 돌려주시면 이어 할게요", BrowserToolSites.HUMAN);
     }
 
 

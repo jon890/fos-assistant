@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application.dto;
 
+import com.bifos.assistant.runtime.domain.KeptTabDetail;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -19,12 +20,19 @@ import java.util.Map;
  * @param toolName 도구의 등록 이름. 도우미는 null
  * @param connector 플러그인 도구의 서비스 이름과 도구 제목. 플러그인 도구가 아니거나 찾지 못했으면 null
  * @param site 「내 브라우저」 도구면 그 도구가 마지막으로 다룬 사이트 이름. 끝난 브라우저 카드가 이름을 보인다. 그 밖이면 null
+ * @param tabId {@code browser_tab_keep} 이면 마지막으로 남긴 탭의 번호. 답 아래 「열어 둔 탭」 카드가 그 탭을 연다(browser-lock 설계 「PR2 화면과 API」). 그 밖이면
+ * null
  */
-public record ActivityUse(String kind, String toolName, ConnectorToolName connector, String site) {
+public record ActivityUse(String kind, String toolName, ConnectorToolName connector, String site, String tabId) {
+
+    public ActivityUse(String kind, String toolName, ConnectorToolName connector, String site) {
+        this(kind, toolName, connector, site, null);
+    }
 
 
     public static final String TOOL = "TOOL";
     public static final String SUBAGENT = "SUBAGENT";
+
 
     private record Mark(Instant at, long executionId, int sequence, ActivityUse use) {
     }
@@ -45,7 +53,7 @@ public record ActivityUse(String kind, String toolName, ConnectorToolName connec
             }
             for (ExecutionEvent event : events) {
                 ActivityUse use = event.eventType().isTool()
-                    ? new ActivityUse(TOOL, nameOf(event), null, siteOf(event))
+                    ? new ActivityUse(TOOL, nameOf(event), null, siteOf(event), KeptTabDetail.tabId(nameOf(event), event.detail()).orElse(null))
                     : event.eventType() == ExecutionEventType.SUBAGENT_STARTED ? subagent() : null;
                 if (use != null) {
                     marks.add(new Mark(event.occurredAt(), execution.id(), event.sequence(), use));
@@ -65,6 +73,9 @@ public record ActivityUse(String kind, String toolName, ConnectorToolName connec
                 ActivityUse base = first == null ? mark.use() : first;
                 distinct.put(key, base.withSite(mark.use().site()));
             }
+            if (mark.use().tabId() != null) {
+                distinct.put(key, distinct.get(key).withTabId(mark.use().tabId()));
+            }
         }
         return List.copyOf(distinct.values());
     }
@@ -78,18 +89,24 @@ public record ActivityUse(String kind, String toolName, ConnectorToolName connec
 
     /** 그 도구 사건이 적은 사이트 이름이다. 「내 브라우저」 도구의 끝 사건만 {@code detail} 에 사이트를 둔다. */
     private static String siteOf(ExecutionEvent event) {
-        return WithheldToolContent.browser(nameOf(event)) && event.detail() != null && !event.detail().isBlank() ? event.detail() : null;
+        return WithheldToolContent.browser(nameOf(event)) && event.detail() != null && !event.detail().isBlank()
+            ? KeptTabDetail.shown(nameOf(event), event.detail()) : null;
     }
 
 
     private ActivityUse withSite(String value) {
-        return new ActivityUse(kind, toolName, connector, value);
+        return new ActivityUse(kind, toolName, connector, value, tabId);
+    }
+
+
+    private ActivityUse withTabId(String value) {
+        return new ActivityUse(kind, toolName, connector, site, value);
     }
 
 
     /** 플러그인 서비스 이름과 도구 제목을 붙인다. */
     public ActivityUse withConnector(ConnectorToolName name) {
-        return new ActivityUse(kind, toolName, name, site);
+        return new ActivityUse(kind, toolName, name, site, tabId);
     }
 
 
