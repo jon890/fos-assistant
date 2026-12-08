@@ -1,8 +1,16 @@
 import { callConnectorApi } from "./connector-action.ts";
+import { PICKERS, type OfferPicker } from "./offer-state.ts";
 import {
   safePurchaseApproval,
   type PurchaseApproval,
 } from "./purchase-approval.ts";
+
+export {
+  offerExpired,
+  offerLive,
+  offerPickerText,
+  type OfferPicker,
+} from "./offer-state.ts";
 
 /**
  * 상품 고르기 카드다(docs/features/connectors/purchase-flow/design.md 의 「PR3 상품 고르기 카드」).
@@ -59,6 +67,7 @@ export type OfferChosen = {
   store: string;
   total_krw: number;
   quantity: number;
+  by: OfferPicker;
 };
 export type ProductOffer = {
   offerId: string;
@@ -149,14 +158,6 @@ export function initialChoice(snapshot: OfferSnapshot) {
     options[group.name] =
       group.labels.find((label) => defaults.includes(label)) ?? group.labels[0];
   return { options, quantity: snapshot.defaults?.quantity ?? 1 };
-}
-
-/** 서버 시각으로 수명이 지났으면 판매처 단추를 끈다. */
-export function offerExpired(offer: ProductOffer, now: number) {
-  return (
-    offer.status === "EXPIRED" ||
-    (offer.status === "OPEN" && Date.parse(offer.expiresAt) <= now)
-  );
 }
 
 export const readProductOffers = (conversationId: string) =>
@@ -339,6 +340,9 @@ function safeChosen(value: unknown): OfferChosen {
     store: need(text(item.store, 100)),
     total_krw: need(amount(item.total_krw)),
     quantity: need(quantity(item.quantity)),
+    by: PICKERS.includes(item.by as OfferPicker)
+      ? (item.by as OfferPicker)
+      : "USER",
   };
 }
 

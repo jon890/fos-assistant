@@ -1104,7 +1104,7 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
 
     /** 대역 토스의 보호 해시는 연결 상태와 맞도록 그대로 쓰고 최종 승인 도구를 추가한다. */
-    private static ConnectorManifest withFinalPurchase(ConnectorManifest original) {
+    static ConnectorManifest withFinalPurchase(ConnectorManifest original) {
         var manifest = offered(original);
         var tools = new ArrayList<>(manifest.tools());
         tools.add(new ConnectorTool("read_purchase", "READ", "none", "주문서 읽기", false, List.of(),
@@ -1125,7 +1125,7 @@ class ProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
-    private static ConnectorManifest offered(ConnectorManifest manifest) {
+    static ConnectorManifest offered(ConnectorManifest manifest) {
         var tools = manifest.tools().stream().map(tool -> switch (tool.name()) {
             case "create_order" -> new ConnectorTool(tool.name(), "PURCHASE", "always", tool.title(), tool.grant(), List.of(),
                 tool.description(), tool.argLabels(), tool.summary(), tool.outbound(), tool.conversationGrant(), tool.attendedOnly());

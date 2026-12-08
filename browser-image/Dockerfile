@@ -2,7 +2,7 @@
 # 이미지 구성과 Chromium 실행 인자는 이 저장소가, 우리 환경의 값은 운영 저장소가 갖는다.
 # 그 값은 빌드 인자로만 받고 기본값을 두지 않는다. proxy 가 생성 본문의 Env 를 비워 두게 강제하므로 실행할 때 넘길 길이 없다.
 # 결정과 근거는 docs/adr/ADR-20261207-browser-image-headful.md 가 갖는다.
-FROM python:3.15-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+FROM python:3.15-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 
 # 브라우저 사용자의 UID/GID. 프로필 디렉터리를 만드는 backend 의 실행 사용자와 같아야 한다.
 ARG BROWSER_UID

@@ -1,10 +1,11 @@
 ## ADR-20261207 / purchase-agent-pick: 쇼핑 담당이 사람 단추 없이 판매처를 골라 주문서 준비를 시작할 수 있다
 
-- **status**: `accepted`
+- **status**: `superseded`
 - Date: 2026-12-07
+- **대체됨(2026-12-08)**: 이 결정 전체를 [ADR-20261208 / purchase-approval-boundary](../ADR-20261208-purchase-approval-boundary.md) 가 대체한다. 흩어진 구매 승인 결정을 한곳에 모으며 보관했다. 아래는 당시 결정과 근거다
 - **decision-type**: `architecture`
 - **areas**: `security, connector, browser`
-- **현재 규칙의 원본**: [쇼핑 구매 스펙](../features/connectors/purchase-flow/spec.md)의 DECISION31, DECISION32 와 [기술 설계](../features/connectors/purchase-flow/design.md)의 "PR6 카드 한 장"
+- **현재 규칙의 원본**: [쇼핑 구매 스펙](../../features/connectors/purchase-flow/spec.md)의 DECISION31, DECISION32 와 [기술 설계](../../features/connectors/purchase-flow/design.md)의 "PR6 카드 한 장"
 
 ### 맥락
 

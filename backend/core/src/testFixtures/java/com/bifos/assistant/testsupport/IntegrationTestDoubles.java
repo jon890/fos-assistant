@@ -2,6 +2,7 @@ package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginJudgeRuns;
+import com.bifos.assistant.browser.application.port.BrowserStartupTabs;
 import com.bifos.assistant.browser.domain.CdpProbe;
 import com.bifos.assistant.chat.artifact.config.LinkImageProperties;
 import com.bifos.assistant.chat.artifact.infra.LinkImageFetcher;
@@ -212,6 +213,15 @@ public class IntegrationTestDoubles {
     @Primary
     FakeCdpTargets fakeCdpTargets() {
         return new FakeCdpTargets();
+    }
+
+
+    /** 켠 직후의 탭 정리를 하지 않는다. 검사가 켜기 전에 넣어 둔 탭을 켜기가 닫지 않게 한다. 정리 자체는 단위 테스트가 본다. */
+    @Bean
+    @Primary
+    BrowserStartupTabs keepStartupTabs() {
+        return (browserId, cdp) -> {
+        };
     }
 
 

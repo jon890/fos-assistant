@@ -10,6 +10,7 @@ import {
   taskCardName,
   taskElapsedText,
   taskMenu,
+  taskStoppable,
   taskProgressLine,
   taskStateText,
   taskStopNotice,
@@ -336,4 +337,16 @@ test("줄 그만두기 답이 늦게 와도 화면에서 이미 끝난 줄은 �
   );
   // 줄이 아닌 칸은 답을 따른다.
   assert.equal(kept.summarizing, false);
+});
+
+test("시간이 지난 카드는 「맡긴 일 N건」 에 세지 않지만 「⋯」 에서 그만둘 수 있고 머리 글은 「시간이 지났어요」 다", () => {
+  const { cards } = safeTaskCards({
+    cards: [{ workId: 3, state: "TIMED_OUT", startedAt: "2026-12-08T00:00:00Z", subtasks: [] }],
+  });
+  assert.equal(cards.length, 1, "시간 지남 카드를 버리지 않는다");
+  assert.equal(taskActive(cards[0]), false);
+  assert.equal(taskStoppable(cards[0]), true);
+  assert.deepEqual(taskMenu("TIMED_OUT", true), ["stop"]);
+  assert.deepEqual(taskMenu("TIMED_OUT"), ["history", "stop"]);
+  assert.equal(taskStateText("TIMED_OUT"), "시간이 지났어요");
 });

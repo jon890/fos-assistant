@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
+import com.bifos.assistant.browser.domain.BrowserStrainedException;
 import com.bifos.assistant.browser.domain.CdpProbe;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
@@ -22,6 +23,8 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.BrokenBarrierException;
@@ -31,6 +34,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -64,6 +68,9 @@ class UserBrowserRevivalTest {
     private BrowserLoginHold loginHold;
     /** 끄기가 먼저 닫는 화면이다. 끄는 도중을 붙잡으려고 대역을 쓴다. */
     private BrowserScreens screens;
+    /** 되살리기 상한이 보는 시각이다. 검사가 옮긴다. */
+    private final AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-08T00:00:00Z"));
+    private Clock clock;
 
 
     @BeforeEach
@@ -75,11 +82,29 @@ class UserBrowserRevivalTest {
         probe = address -> runtime.containers().keySet().stream().noneMatch(refusing::contains);
         loginHold = new BrowserLoginHold();
         screens = mock(BrowserScreens.class);
+        clock = new Clock() {
+            @Override
+            public ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                return this;
+            }
+
+
+            @Override
+            public Instant instant() {
+                return now.get();
+            }
+        };
         service = service();
         revival = new UserBrowserRevival(service, repository, runtime, address -> {
             probes.incrementAndGet();
             return probe.ready(address);
-        }, loginHold);
+        }, loginHold, clock);
         // 다시 확인하기 전에 쉬지 않는다
         revival.pause = pause -> {
         };
@@ -139,6 +164,70 @@ class UserBrowserRevivalTest {
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
         assertThat(repository.findByUserId(USER).orElseThrow().containerId()).isEqualTo("c2");
+    }
+
+
+    @Test
+    @DisplayName("짧은 시간에 두 번 되살린 브라우저가 또 응답하지 않으면 끄지 않고 자원 부족으로 멈춘다")
+    void refusesThirdRevivalWithinWindow() {
+        service.create(USER);
+        service.start(USER);
+        refusing.add("c1");
+        assertThat(revival.ensureReachable(USER).restarted()).isTrue();
+        now.set(now.get().plus(Duration.ofMinutes(2)));
+        refusing.add("c2");
+        assertThat(revival.ensureReachable(USER).restarted()).isTrue();
+        now.set(now.get().plus(Duration.ofMinutes(2)));
+        refusing.add("c3");
+
+        assertThatThrownBy(() -> revival.ensureReachable(USER)).isInstanceOf(BrowserStrainedException.class);
+
+        assertThat(runtime.containers()).containsOnlyKeys("c3");
+        assertThat(repository.findByUserId(USER).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+    }
+
+
+    @Test
+    @DisplayName("방금 되살린 브라우저가 1분 안에 또 응답하지 않으면 바로 다시 켜지 않고 자원 부족으로 멈춘다")
+    void refusesRevivalTooSoon() {
+        service.create(USER);
+        service.start(USER);
+        refusing.add("c1");
+        assertThat(revival.ensureReachable(USER).restarted()).isTrue();
+        now.set(now.get().plusSeconds(20));
+        refusing.add("c2");
+
+        assertThatThrownBy(() -> revival.ensureReachable(USER)).isInstanceOf(BrowserStrainedException.class);
+
+        assertThat(runtime.containers()).containsOnlyKeys("c2");
+    }
+
+
+    @Test
+    @DisplayName("첫 끄기가 버전 충돌로 실패해 다시 끄면 방금 실패한 시도에 막히지 않고 되살리며 상한에는 한 번만 센다")
+    void retriesStopWithoutSelfRefusal() {
+        service.create(USER);
+        service.start(USER);
+        refusing.add("c1");
+        AtomicBoolean bumped = new AtomicBoolean();
+        // 첫 끄기가 화면을 닫는 사이 다른 전이가 줄의 버전을 올린 것처럼 만든다. 끄기의 저장이 BROWSER_BUSY 로 실패한다
+        doAnswer(invocation -> {
+            if (bumped.compareAndSet(false, true)) {
+                jdbc.update("UPDATE user_browser SET version = version + 1 WHERE user_id = ?", USER);
+            }
+            return null;
+        }).when(screens).close(anyLong());
+
+        ReachableBrowser reached = revival.ensureReachable(USER);
+
+        assertThat(bumped).as("첫 끄기가 버전 충돌을 만났다").isTrue();
+        assertThat(reached.restarted()).isTrue();
+        assertThat(runtime.containers()).containsOnlyKeys("c2");
+        // 실패한 시도를 세지 않았으면 2분 뒤 되살리기는 1분 간격과 상한(10분 안 2번)에 걸리지 않는다
+        now.set(now.get().plus(Duration.ofMinutes(2)));
+        refusing.add("c2");
+        assertThat(revival.ensureReachable(USER).restarted()).isTrue();
+        assertThat(runtime.containers()).containsOnlyKeys("c3");
     }
 
 

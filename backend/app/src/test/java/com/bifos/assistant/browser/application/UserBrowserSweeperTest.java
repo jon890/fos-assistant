@@ -11,6 +11,7 @@ import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.shared.auth.UserAccessPolicy;
 import com.bifos.assistant.shared.auth.UserAccessRevoked;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -276,6 +277,32 @@ class UserBrowserSweeperTest {
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.STOPPED);
         assertThat(status(202L)).isEqualTo(UserBrowserStatus.RUNNING);
         assertThat(runtime.removed()).contains("c-late");
+    }
+
+
+    @Test
+    @DisplayName("로그인은 막혀도 자격을 잃지 않은 평가 전용 사용자의 브라우저는 점검이 멈추지 않는다(1분마다 켜고 끄기 되풀이 방지)")
+    void keepsEvaluationUserBrowser() {
+        running(203L);
+        UserAccessPolicy evaluation = new UserAccessPolicy() {
+            @Override
+            public boolean allowed(Long userId) {
+                return false;
+            }
+
+
+            @Override
+            public boolean revoked(Long userId) {
+                return false;
+            }
+        };
+        UserBrowserSweeper evaluating = new UserBrowserSweeper(
+            service, screens(), repository, runtime, usage, evaluation, this::waiting, mock(BrowserHumanHold.class),
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC());
+
+        evaluating.sweep();
+
+        assertThat(status(203L)).isEqualTo(UserBrowserStatus.RUNNING);
     }
 
 

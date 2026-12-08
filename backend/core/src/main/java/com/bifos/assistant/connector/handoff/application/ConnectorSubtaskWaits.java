@@ -10,6 +10,8 @@ import com.bifos.assistant.connector.approval.application.ConnectorActionResultS
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.approval.application.ConnectorApprovalResume;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
+import com.bifos.assistant.connector.offer.application.dto.OfferWaitState;
 import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import java.time.Clock;
@@ -35,7 +37,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 하위 작업의 넘기기와 승인 줄을 읽어 멈출지, 다시 실행할지, 무엇을 넘길지 정한다(docs/features/agent/multi-task-card/design.md 의 「멈춤과 조용한
  * 이어 가기」).
  *
- * <p>사람 손을 기다리는 것은 열린 넘기기, {@code PENDING} 승인, 주인이 확인하지 않은 {@code UNKNOWN} 승인이다. 넘기기가 닫힌 {@code WAITING} 승인은
+ * <p>사람 손을 기다리는 것은 열린 넘기기, {@code PENDING} 승인, 주인이 확인하지 않은 {@code UNKNOWN} 승인, 하위 작업이 띄운 고르기 카드와 구매 승인
+ * 카드({@link SubtaskOfferWaits})다. 넘기기가 닫힌 {@code WAITING} 승인은
  * 기준 실행 뒤에 닫혔으면 {@code approval_resume} 으로 이어 갈 글이 되고, 이미 넘긴 것이면(이어 가기가 되지 않았다) 수명이 끝낼 때까지 사람 손으로 본다.
  * 같은 실행 안에서 이어 간 넘기기({@code PLUGIN_SUCCEEDED}, {@code SUPERSEDED}, {@code RELOGGED})는 넘길 글이 아니다.
  *
@@ -83,6 +86,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     private final ConnectorApprovalResume waitingApprovals;
     private final TransactionTemplate transactions;
     private final AppUserRepository users;
+    private final SubtaskOfferWaits offerWaits;
     private final Clock clock;
 
 
@@ -127,6 +131,12 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         List<UUID> pending = rows.stream().filter(action -> action.status() == ActionStatus.PENDING).map(ConnectorAction::publicId).toList();
         if (!pending.isEmpty()) {
             transactions.executeWithoutResult(status -> approvals.refusePendingOfTask(userId, pending, false, clock.instant()));
+        }
+        try {
+            offerWaits.close(userId, subtaskId);
+        } catch (RuntimeException ex) {
+            // 끝내지 못한 카드는 30분 수명이 끝낸다. 그만둔 줄의 카드로 하는 구매 승인은 하위 작업 상태로 따로 거절한다(ProductOffers.decidePurchase)
+            log.warn("그만둔 하위 작업의 상품 고르기 카드를 끝내지 못했다 subtaskId={}", subtaskId, ex);
         }
         rows.stream().filter(action -> action.status() == ActionStatus.WAITING).forEach(action -> {
             try {
@@ -200,7 +210,10 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
                 handoffInput(action, since).ifPresent(inputs::add);
             }
         }
-        return new Read(new SubtaskWaitState(human, executing, inputs), delivered);
+        // 하위 작업이 띄운 상품 고르기 카드와 구매 승인 카드도 기다림이다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」)
+        OfferWaitState offers = offerWaits.of(subtaskId, since);
+        inputs.addAll(offers.inputs());
+        return new Read(new SubtaskWaitState(human || offers.human(), executing, inputs, offers.timedOut()), delivered);
     }
 
 

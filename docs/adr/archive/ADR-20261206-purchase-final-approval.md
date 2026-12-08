@@ -1,10 +1,11 @@
 ## ADR-20261206 / purchase-final-approval: 최종 결제 조건을 담은 카드에서 쇼핑 구매를 한 번 승인한다
 
-- **status**: `accepted`
+- **status**: `superseded`
 - Date: 2026-12-06
+- **대체됨(2026-12-08)**: 이 결정 전체를 [ADR-20261208 / purchase-approval-boundary](../ADR-20261208-purchase-approval-boundary.md) 가 대체한다. 흩어진 구매 승인 결정을 한곳에 모으며 보관했다. 아래는 당시 결정과 근거다
 - **decision-type**: `architecture`
 - **areas**: `security, connector, browser`
-- **현재 규칙의 원본**: [쇼핑 구매 스펙](../features/connectors/purchase-flow/spec.md)과 [기술 설계](../features/connectors/purchase-flow/design.md)
+- **현재 규칙의 원본**: [쇼핑 구매 스펙](../../features/connectors/purchase-flow/spec.md)과 [기술 설계](../../features/connectors/purchase-flow/design.md)
 - **개정**: 주문서 준비를 사람 단추 없이 시작하는 두 경우(고르기를 맡김, 후보 하나)는 [ADR-20261207 / purchase-agent-pick](ADR-20261207-purchase-agent-pick.md) 가 더한다
 
 ### 맥락
@@ -20,7 +21,7 @@ Control Plane 은 승인한 조건과 결제 직전의 실제 값을 대조하�
 ### 대체하는 부분
 
 - [ADR-20261202 / purchase-one-approval](ADR-20261202-purchase-one-approval.md)의 판매처 단추 승인, 별도 결제수단 허락, 금액 증가만 막는 비교, 포인트 전액에서 수동으로 결제하는 예외를 대체한다.
-- [ADR-20261121 / purchase-approval](ADR-20261121-purchase-approval.md)의 채우기 전 구매 승인, 예상 합계보다 큰 금액만 중단, 결제 단추는 사람이 누르는 결정과 [ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md)의 해당 결정을 대체한다. 상한을 없앤 결정과 기존 실행 기록 및 권한 틀은 유지한다.
+- [ADR-20261121 / purchase-approval](ADR-20261121-purchase-approval.md)의 채우기 전 구매 승인, 예상 합계보다 큰 금액만 중단, 결제 단추는 사람이 누르는 결정과 [ADR-20261113 / purchase-checkout](../ADR-20261113-purchase-checkout.md)의 해당 결정을 대체한다. 상한을 없앤 결정과 기존 실행 기록 및 권한 틀은 유지한다.
 
 ### 대안 기각
 
