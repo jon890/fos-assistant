@@ -87,8 +87,14 @@ cd backend && orch slot heavy -- ./gradlew :app:test --tests '*ChatResponseTimeT
 | `backend/core/src/main/java/com/bifos/assistant/chat/nextturn/application/NextTurnDispatcher.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/context/application/MemorySearchSection.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/ChatRunEvents.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/PendingTurn.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/chat/nextturn/application/DelegationLineNotifier.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/ChatTurnLifecycle.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/TurnResponseTimes.java` | 신규 (turn 측정 상태를 실행 번호별로 든다) |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/domain/ResponseTimeMode.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/domain/ResponseTiming.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/domain/PrepTimer.java` | 수정 (람다로 감쌀 수 없는 구간) |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/application/ResponseTimeRecorder.java` | 수정 (카드 첫 공개) |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/infra/ResponseTimeRepository.java` | 수정 (부모 실행 번호) |
+| `backend/core/src/test/java/com/bifos/assistant/chat/turn/application/ChatRunEventsBlockedToolTest.java` | 수정 (생성자 인자) |
 | `backend/app/src/test/java/com/bifos/assistant/chat/ChatResponseTimeTest.java` | 신규 |
 | `docs/features/admin/response-time-trends/tasks/pr1-server/index.json` | 수정 (current_phase) |

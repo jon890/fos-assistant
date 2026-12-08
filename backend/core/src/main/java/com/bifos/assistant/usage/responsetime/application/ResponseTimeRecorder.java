@@ -46,6 +46,14 @@ public class ResponseTimeRecorder {
     }
 
 
+    /** 맡긴 실행의 카드를 처음 화면에 낸 때를 그 일을 맡긴 부모 실행의 첫 표시 후보로 적는다. */
+    @Transactional
+    public void firstDisplayOfParent(Long delegatedExecutionId, Instant at) {
+        write("firstDisplayOfParent", delegatedExecutionId,
+            () -> records.findParentId(delegatedExecutionId).map(parent -> records.markFirstDisplay(parent, at)).orElse(0));
+    }
+
+
     @Transactional
     public void firstAnswer(Long executionId, Instant at) {
         write("firstAnswer", executionId, () -> records.markFirstAnswer(executionId, at));

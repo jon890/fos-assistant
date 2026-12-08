@@ -21,6 +21,7 @@ public final class PrepTimer implements AutoCloseable {
 
     private final LongSupplier nanos;
     private final Map<PrepPart, Long> measured = new EnumMap<>(PrepPart.class);
+    private final Map<PrepPart, Long> opened = new EnumMap<>(PrepPart.class);
     private final PrepTimer previous;
 
 
@@ -74,6 +75,21 @@ public final class PrepTimer implements AutoCloseable {
             work.run();
             return null;
         });
+    }
+
+
+    /** 람다로 감쌀 수 없는 구간의 시작이다. {@link #stop} 과 짝이다. */
+    public synchronized void start(PrepPart part) {
+        opened.put(part, nanos.getAsLong());
+    }
+
+
+    /** {@link #start} 로 연 구간을 닫아 그 칸에 더한다. 열지 않은 구간이면 아무것도 하지 않는다. */
+    public synchronized void stop(PrepPart part) {
+        Long from = opened.remove(part);
+        if (from != null) {
+            add(part, nanos.getAsLong() - from);
+        }
     }
 
 

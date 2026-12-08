@@ -57,6 +57,15 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
 
 
     /**
+     * 이번에 보낼 글 가운데 가장 먼저 보낸 글의 대기 줄 시각이다. 응답 시간의 시작이다(응답 시간 추이 스펙 DECISION27). 흘려 넣으려다 돌아온 글은
+     * {@link #prependCarried} 가 시각을 다시 매기므로 부르는 쪽이 그 메시지의 시각과 비교한다. 보낼 글이 없으면 null 이다.
+     */
+    public Instant firstSentAt() {
+        return nextBatch().stream().map(PendingMessage::createdAt).min(Instant::compareTo).orElse(null);
+    }
+
+
+    /**
      * 끼워 넣기, 판단, 멈춤을 기다리는 글이 있다. 그 답이 올 때까지 다음 turn 을 열지 않는다. 그 사이 위임 결과 turn 이 사용자 글을 앞지르면
      * 안 된다(ADR-048, ADR-20261116 / run-steer, mid-turn-message 설계).
      */

@@ -2,6 +2,7 @@ package com.bifos.assistant.usage.responsetime.infra;
 
 import com.bifos.assistant.usage.responsetime.domain.ResponseTimeRecord;
 import java.time.Instant;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -81,4 +82,9 @@ public interface ResponseTimeRepository extends Repository<ResponseTimeRecord, L
                 """,
         nativeQuery = true)
     int recordPrep(@Param("id") Long id, @Param("json") String json);
+
+
+    /** 그 실행을 맡긴 부모 실행의 번호다. 맡긴 일 카드의 첫 공개를 부모의 첫 표시로 적을 때 쓴다. */
+    @Query(value = "select parent_execution_id from agent_execution where id = :id", nativeQuery = true)
+    Optional<Long> findParentId(@Param("id") Long id);
 }

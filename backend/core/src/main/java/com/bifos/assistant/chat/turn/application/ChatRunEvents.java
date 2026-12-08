@@ -57,6 +57,7 @@ class ChatRunEvents {
     private final UserExecutionLimiter limiter;
     private final BackgroundTasks backgroundTasks;
     private final DeployIntake intake;
+    private final TurnResponseTimes responseTimes;
 
 
     String submit(PendingTurn pending) {
@@ -64,6 +65,7 @@ class ChatRunEvents {
             // 마지막 그물이다. 끊길 일이 없다고 답한 뒤의 제출은 세 갈래에서 빠진 자리다(무중단 배포 설계).
             intake.checkSubmit("chat-turn");
             executions.markSubmitted(pending.execution());
+            responseTimes.submitted(pending);
             executions.beginEventObservation(pending.execution());
             lostRunRelease.beforeSubmit(pending.command());
             String runId = runtimes.of(pending.command().target()).submit(pending.command());
@@ -194,6 +196,9 @@ class ChatRunEvents {
                 // 살펴보기의 답은 결과 블록의 JSON 이 섞인 글이라 흘리지 않는다. 검사해 그린 글만 남긴다.
                 if (check == null) {
                     onEvent.accept(ChatEvent.delta(event.text()));
+                    if (!event.text().isBlank()) {
+                        responseTimes.streamed(pending);
+                    }
                 }
             }
         } else if (kind == RunEventKind.MESSAGE_INTERIM) {
@@ -208,11 +213,17 @@ class ChatRunEvents {
                 }
                 if (check == null && (length > 0 || (event.text() != null && !event.text().isBlank()))) {
                     onEvent.accept(ChatEvent.interim(event.text(), event.alreadyStreamed(), length, event.interimId()));
+                    responseTimes.shown(pending);
+                }
+                // 흐른 답 글이 모두 안내로 옮겨졌으면 첫 글자는 다음 답 조각에서 다시 잡는다(응답 시간 추이 설계)
+                if (length > 0 && pending.streamed().isEmpty()) {
+                    responseTimes.streamedMovedToInterim(pending);
                 }
             }
         } else if (kind == RunEventKind.TOOL_STARTED) {
             onEvent.accept(ChatEvent.tool(event.toolName(), event.detail(), ChatEvent.STARTED, null, null,
                 connectorToolNames.nameOf(event.toolName()), false));
+            responseTimes.shown(pending);
             if (check != null) {
                 check.toolStarted(pending.execution().id());
             }
@@ -221,6 +232,7 @@ class ChatRunEvents {
                 event.toolName(), event.detail(), ChatEvent.COMPLETED, event.durationMs(), event.failed(),
                 connectorToolNames.nameOf(event.toolName()), event.blocked()));
         } else if (kind == RunEventKind.SUBAGENT_STARTED) {
+            responseTimes.shown(pending);
             onEvent.accept(ChatEvent.subagent(
                 event.subagentId(),
                 event.goal() == null ? event.detail() : event.goal(),

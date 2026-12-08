@@ -6,6 +6,7 @@ import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationStarted;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.DelegationLines;
+import com.bifos.assistant.chat.turn.application.TurnResponseTimes;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,11 +29,14 @@ public class DelegationLineNotifier {
     private final DelegationLines lines;
     private final ConversationRepository conversations;
     private final ConversationEventHub hub;
+    private final TurnResponseTimes responseTimes;
 
 
     @EventListener
     public void onStarted(DelegationStarted event) {
         publish(event.conversationId(), event.executionId());
+        // 맡긴 일 카드가 처음 뜬 때는 그 일을 맡긴 turn 의 첫 표시 후보다(응답 시간 추이 스펙 DECISION29)
+        responseTimes.cardShown(event.executionId());
     }
 
 
