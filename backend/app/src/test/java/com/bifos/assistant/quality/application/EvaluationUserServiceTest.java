@@ -5,19 +5,39 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.connector.connection.application.ConnectorBindingApplier;
+import com.bifos.assistant.connector.connection.application.ConnectorBindingLookup;
+import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
+import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
+import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.application.dto.ConnectorField;
+import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ProbeResult;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient.ToolsetCatalogEntry;
@@ -37,7 +57,9 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +72,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 평가 전용 사용자 준비가 사용자, 두 에이전트, 미리 넣는 기억을 하나씩 만들고, 기본 도구와 그림·사진 도구를 실행 공간 안에서만
@@ -61,6 +86,20 @@ import org.springframework.beans.factory.annotation.Autowired;
 class EvaluationUserServiceTest {
 
     private static final String PROFILE = "eval-check";
+
+    /** 커리어 플러그인처럼 칸이 모두 선택이고 쓰기 도구를 선언한 플러그인이다. */
+    private static final ConnectorManifest CAREER = new ConnectorManifest(
+        EvaluationUserService.WRITE_TOOL_CONNECTOR,
+        "커리어",
+        "",
+        List.of(new ConnectorField("github_token", "CAREER_GITHUB_TOKEN", "GitHub token", "", true, false, null, null)),
+        "check_connection",
+        "career",
+        2,
+        List.of(
+            new ConnectorTool("check_connection", "READ", "none", null, null),
+            new ConnectorTool("update_github_profile", "WRITE", "required", null, null)),
+        List.of());
 
     @Autowired
     EvaluationUserService service;
@@ -95,6 +134,27 @@ class EvaluationUserServiceTest {
     @Autowired
     TrackingBackgroundTasks backgroundTasks;
 
+    @Autowired
+    HermesConnectorClient connector;
+
+    @Autowired
+    ConnectorConnectionRepository connections;
+
+    @Autowired
+    ConnectorBindingRepository bindings;
+
+    @Autowired
+    ConnectorBindingLookup bindingLookup;
+
+    @Autowired
+    ConnectorCatalogCache catalogCache;
+
+    @Autowired
+    ConnectorBindingApplier applier;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
     /** 대역이 기억하는 profile 마다 켜진 도구다. 실행 공간 쓰기만 그림·사진 도구를 켠다. */
     private final Map<String, List<String>> enabled = new ConcurrentHashMap<>();
 
@@ -110,6 +170,8 @@ class EvaluationUserServiceTest {
 
     @BeforeEach
     void setUp() {
+        bindings.deleteAll();
+        connections.deleteAll();
         agents.deleteAll();
         users.deleteAll();
         people.deleteAll();
@@ -145,6 +207,8 @@ class EvaluationUserServiceTest {
 
     @AfterEach
     void tearDown() {
+        bindings.deleteAll();
+        connections.deleteAll();
         // 위임 대상 에이전트는 자기 profile 의 key 파일을 실제 디렉터리에 쓴다.
         agents.findAll().stream().map(Agent::hermesProfile).filter(profile -> !PROFILE.equals(profile)).forEach(keyStore::delete);
     }
@@ -289,5 +353,78 @@ class EvaluationUserServiceTest {
         assertThat(listed).filteredOn(entry -> entry.person().email().equals(EvaluationUserService.EMAIL))
             .singleElement()
             .matches(PersonAccess::evaluation);
+    }
+
+
+    /** 카탈로그에 커리어 플러그인을 두고, 대시보드가 확인 도구를 통과시키고 붙이기를 gateway 의 다음 맞추기에 반영하겠다고 답하게 한다. */
+    private void careerInstalled() {
+        when(connector.readCatalog()).thenReturn(List.of(CAREER));
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+            .thenReturn(CallResult.success(JsonMapper.builder().build().readTree("{\"ok\":true}")));
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+            .thenReturn(new InstallResult(false, false, true));
+        when(connector.readConnector(anyString(), anyString()))
+            .thenReturn(new ConnectorState("p", true, true, false, true, HermesConnectorClient.MODE_BIND));
+        when(connector.probe(anyString(), anyString()))
+            .thenReturn(new ProbeResult(true, List.of("check_connection", "update_github_profile")));
+        ReflectionTestUtils.setField(catalogCache, "readAt", null);
+    }
+
+
+    @Test
+    @DisplayName("커리어 플러그인이 있으면 준비가 칸을 비운 연결을 만들어 기본 비서에 붙이고 쓰기 도구가 붙었다고 답한다")
+    void prepareBindsWriteToolPlugin() throws InterruptedException {
+        careerInstalled();
+
+        service.prepare(admin, PROFILE);
+        awaitBackground();
+
+        AppUser evaluation = evaluationUser();
+        Agent primary = service.primaryAgent(EvaluationUserService.asCurrentUser(evaluation)).orElseThrow();
+        assertThat(bindingLookup.bindsWriteTool(primary.id())).as("gateway 가 반영하기 전").isFalse();
+        // 실제 사용자의 바인딩과 같은 반영 주기가 예정 시각에 다시 확인해 READY 로 바꾼다.
+        jdbc.update("UPDATE agent_connector_binding SET apply_due_at = ?", Timestamp.from(Instant.parse("2020-01-01T00:00:00Z")));
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+            .thenReturn(new InstallResult(false, false));
+        assertThat(applier.applyDue()).isEqualTo(1);
+
+        ConnectorConnection connection = connections.findByUserIdAndConnectorId(evaluation.id(), EvaluationUserService.WRITE_TOOL_CONNECTOR).orElseThrow();
+        assertThat(connection.status()).isEqualTo(ConnectionStatus.READY);
+        assertThat(connection.fields().values()).isEmpty();
+        assertThat(bindings.findByAgentId(primary.id())).singleElement().extracting(ConnectorBinding::status).isEqualTo(BindingStatus.READY);
+        assertThat(bindingLookup.bindsWriteTool(primary.id())).isTrue();
+        assertThat(service.status(admin).ready()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("두 번 준비해도 커리어 연결과 바인딩이 하나씩이고 붙이기를 다시 보내지 않는다")
+    void prepareTwiceKeepsOneConnection() throws InterruptedException {
+        careerInstalled();
+
+        service.prepare(admin, PROFILE);
+        awaitBackground();
+        service.prepare(admin, PROFILE);
+
+        AppUser evaluation = evaluationUser();
+        assertThat(connections.findAll()).filteredOn(connection -> evaluation.id().equals(connection.userId())).hasSize(1);
+        assertThat(bindings.findAll()).hasSize(1);
+        verify(connector, times(1))
+            .bindConnector(anyString(), eq(EvaluationUserService.WRITE_TOOL_CONNECTOR), anyString(), anyString(), nullable(String.class));
+    }
+
+
+    @Test
+    @DisplayName("커리어 플러그인이 카탈로그에 없으면 준비는 끝나고 연결을 만들지 않는다")
+    void prepareWithoutCareerStillSucceeds() throws InterruptedException {
+        when(connector.readCatalog()).thenReturn(List.of());
+        ReflectionTestUtils.setField(catalogCache, "readAt", null);
+
+        service.prepare(admin, PROFILE);
+        awaitBackground();
+
+        assertThat(connections.findAll()).isEmpty();
+        assertThat(bindings.findAll()).isEmpty();
+        assertThat(service.status(admin).ready()).isTrue();
     }
 }
