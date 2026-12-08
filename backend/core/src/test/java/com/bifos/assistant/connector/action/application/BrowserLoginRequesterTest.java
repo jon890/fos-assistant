@@ -419,6 +419,20 @@ class BrowserLoginRequesterTest {
 
 
     @Test
+    @DisplayName("사이트 연결이 연 탭에서 알려 service_connect 키로 적힌 같은 실행과 탭의 열린 로그인 카드도 이미 띄운 카드로 찾고, 다른 실행이나 다른 탭의 카드는 아니다")
+    void existingFindsServiceConnectCard() {
+        ConnectorAction card = openCard(CONVERSATION, "TAB1");
+        when(card.originExecutionId()).thenReturn(ORIGIN);
+        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT))
+            .thenReturn(List.of(card));
+
+        assertThat(requester.existing(OWNER, ORIGIN, "TAB1")).contains(BrowserLoginRequests.REQUESTED);
+        assertThat(requester.existing(OWNER, ORIGIN, "TAB2")).isEmpty();
+        assertThat(requester.existing(OWNER, ORIGIN + 1, "TAB1")).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("열린 로그인 넘기기의 멈춘 탭만 기다리는 탭이고, 다른 탭과 조회 실패는 기다리지 않는 탭이다")
     void waitingOnlyForOpenLoginTab() {
         ConnectorAction card = openCard(CONVERSATION, "TAB1");

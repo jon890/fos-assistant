@@ -100,13 +100,25 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     }
 
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>사이트 연결이 연 탭에서 알리면 줄이 {@code service_connect} 키로 적히므로, 같은 실행과 탭의 열린 {@code service_connect} 로그인 카드도 찾는다.
+     */
     @Override
     public Optional<String> existing(CurrentUser user, Long originExecutionId, String tabId) {
         try {
-            return actions.findByDedupeKey(loginKey(user.id(), originExecutionId, tabId)).map(action -> {
+            Optional<String> own = actions.findByDedupeKey(loginKey(user.id(), originExecutionId, tabId)).map(action -> {
                 ActionHandoff handoff = action.handoff();
                 return handoff != null && handoff.closedAt() == null ? REQUESTED : CLOSED;
             });
+            if (own.isPresent()) {
+                return own;
+            }
+            boolean connecting = actions.findOpenHandoffsOfTool(user.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT).stream()
+                .anyMatch(action -> Objects.equals(action.originExecutionId(), originExecutionId) && action.handoff().need() == HandoffNeed.LOGIN
+                    && tabId.equals(action.handoff().tab()));
+            return connecting ? Optional.of(REQUESTED) : Optional.empty();
         } catch (RuntimeException ex) {
             log.warn("browser login row lookup failed kind={}", ex.getClass().getSimpleName());
             return Optional.empty();
