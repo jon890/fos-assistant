@@ -312,6 +312,21 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
+    @DisplayName("작업 보드 구역의 key 로 부르면 잘린 제목 대신 그 번호의 할 일을 끝낸다")
+    void finishesByWorkTreeKey() throws Exception {
+        askedByHuman();
+        String longTitle = "병원 예약 4471 " + "가".repeat(100);
+        call(PROPOSE, requested(longTitle));
+        UUID id = onlyRow().publicId();
+
+        JsonNode done = call(DONE, json.createObjectNode().put("follow_up", " follow-up:" + id + " "));
+
+        assertThat(isError(done)).as(text(done)).isFalse();
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
+    }
+
+
+    @Test
     @DisplayName("다른 사용자의 할 일 번호는 없는 할 일과 같은 결과이고 그 할 일은 그대로다")
     void treatsOthersFollowUpAsMissing() throws Exception {
         askedByHuman();
