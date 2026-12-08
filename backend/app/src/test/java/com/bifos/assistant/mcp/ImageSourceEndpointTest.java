@@ -19,6 +19,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeLinkImageWeb;
+import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -373,13 +374,13 @@ class ImageSourceEndpointTest {
 
 
     private HttpResponse<byte[]> post(ObjectNode body) throws Exception {
-        return client.send(
+        return InternalResponseContract.checkBytes(client.send(
             HttpRequest.newBuilder(URI.create("http://localhost:" + port + PATH))
                 .header("Authorization", "Bearer " + token)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
                 .build(),
-            HttpResponse.BodyHandlers.ofByteArray());
+            HttpResponse.BodyHandlers.ofByteArray()));
     }
 
 

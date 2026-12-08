@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.testsupport.MysqlCase;
 import org.mockito.Mockito;
 
@@ -668,7 +669,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
     private HttpResponse<String> post(String body) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/internal/content-draft-jobs/authorize"))
             .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build();
-        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        return InternalResponseContract.check(HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()));
     }
 
 

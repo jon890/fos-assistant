@@ -3,6 +3,7 @@ package com.bifos.assistant.connector;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.shared.auth.AuthProperties;
+import com.bifos.assistant.testsupport.InternalResponseContract;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.io.ByteArrayInputStream;
@@ -155,7 +156,9 @@ class ConnectorExecutionClaimMvcTest extends ConnectorExecutionClaimBase {
             builder.header("Authorization", "Bearer " + token);
         }
         try (var client = HttpClient.newHttpClient()) {
-            return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            var response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            // 인접 경로는 계약에 없는 주소라 인증 경계만 본다
+            return uri.equals(CLAIM) ? InternalResponseContract.check(response) : response;
         }
     }
 }

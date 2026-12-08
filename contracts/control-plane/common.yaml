@@ -101,12 +101,13 @@ components:
             type: string
     StatusResponse:
       type: object
+      required: [pauseId, state, work, remainingSeconds]
       properties:
         pauseId:
           type: integer
           format: int64
         state:
-          type: string
+          $ref: '#/components/schemas/DeployIntakeState'
         work:
           type: object
           additionalProperties:
@@ -116,6 +117,9 @@ components:
           type: integer
           nullable: true
           format: int64
+    DeployIntakeState:
+      type: string
+      enum: [WAITING, DRAINED, ABORTED, RELEASED]
     ValuesRequest:
       type: object
       properties:

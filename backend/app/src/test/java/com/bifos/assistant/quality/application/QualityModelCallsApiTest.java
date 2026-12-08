@@ -16,6 +16,7 @@ import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -170,6 +171,6 @@ class QualityModelCallsApiTest {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + ModelCallNotice.PATH))
             .header("Authorization", "Bearer " + bearer).header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
-        return client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+        return InternalResponseContract.check(client.send(request, HttpResponse.BodyHandlers.ofString())).statusCode();
     }
 }
