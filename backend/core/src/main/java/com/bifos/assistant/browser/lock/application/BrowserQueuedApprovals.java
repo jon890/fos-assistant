@@ -123,9 +123,10 @@ public class BrowserQueuedApprovals {
     public void handOff(Long userId, String key, String name, Runnable task) {
         Slot slot = new Slot(userId, key);
         handed.add(slot);
+        // 넘긴 때는 넘기는 쪽에서 적는다. 스레드가 늦게 떠도 상한을 넘긴 때부터 센다
+        handing.put(slot, clock.instant());
         try {
             backgroundTasks.start(name, () -> {
-                handing.put(slot, clock.instant());
                 try {
                     task.run();
                 } finally {
@@ -136,6 +137,7 @@ public class BrowserQueuedApprovals {
             });
         } catch (RuntimeException | Error ex) {
             handed.remove(slot);
+            handing.remove(slot);
             throw ex;
         }
     }
@@ -253,6 +255,7 @@ public class BrowserQueuedApprovals {
 
 
     private void runQueued(Slot slot, Waiting entry) {
+        boolean requeued = false;
         try {
             boolean held = turns.change(slot.userId(), line -> {
                 if (!line.holds(slot.key())) {
@@ -263,10 +266,16 @@ public class BrowserQueuedApprovals {
                 return true;
             });
             if (!held) {
-                // 차례와 실행 사이에 사람이 가져가 맡아 둔 자리로 갔다. 다시 차례가 오기를 기다린다
+                // 차례와 실행 사이에 사람이 가져가 맡아 둔 자리로 갔다. 다시 차례가 오기를 기다린다. 이 호출은 더 실행하지 않으므로 끝에서 정리하지 않는다.
+                // 정리하면 그사이 다시 차례를 받아 시작한 실행의 차례를 놓는다
+                requeued = true;
                 synchronized (running) {
                     running.remove(slot);
                     waiting.putIfAbsent(slot, entry);
+                }
+                // 다시 줄에 넣기 전에 돌려주기로 차례가 다시 왔으면 그 사건을 놓쳤다. 이미 쥐었으면 지금 시작한다
+                if (turns.holder(slot.userId()).filter(slot.key()::equals).isPresent()) {
+                    onGranted(new BrowserTurnGranted(slot.userId(), slot.key()));
                 }
                 return;
             }
@@ -274,7 +283,7 @@ public class BrowserQueuedApprovals {
         } catch (RuntimeException ex) {
             log.warn("브라우저 차례가 온 승인의 실행이 실패했다 kind={}", ex.getClass().getSimpleName());
         } finally {
-            if (running.contains(slot) && !handed.remove(slot)) {
+            if (!requeued && running.contains(slot) && !handed.remove(slot)) {
                 finish(slot);
             }
         }
