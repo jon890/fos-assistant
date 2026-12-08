@@ -192,7 +192,7 @@ public class McpBrowserLoginNeededTool {
         schema.put("properties", Map.of("tab_id", Map.of("type", "string", "minLength", 1, "maxLength", MAX_TAB_ID)));
         schema.put("required", List.of("tab_id"));
         return Map.of("name", NAME, "description",
-            "「내 브라우저」 에서 읽은 화면이 로그인을 요구하면(로그인 칸, 「카카오로 시작하기」 같은 간편 로그인 단추만 있는 화면 포함) 그 tab_id 로 부른다. "
+            "「내 브라우저」 에서 읽은 화면이 로그인을 요구하면(로그인 칸이 있는 화면, 간편 로그인 단추만 있는 화면 포함) 그 tab_id 로 부른다. "
                 + "간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않고 이 도구로 알린다. 서버가 그 화면을 다시 보고 로그인 화면이면 저장한 로그인으로 다시 로그인하거나 "
                 + "대화에 로그인 카드를 띄운다(login_required). 다시 로그인했으면(relogged, refreshed) 같은 탭을 다시 읽고 이어 간다. "
                 + "로그인 화면이 아니면 not_login 이고 카드를 띄우지 않는다. 카드가 떴으면 사용자가 카드에서 로그인할 때까지 그 탭을 다루지 않는다. "

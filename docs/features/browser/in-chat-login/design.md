@@ -610,7 +610,7 @@ PR6, PR7 이 함께 고칠 다른 문서다. 그 기능의 PR 이 먼저 머지�
 
 | 지금 코드 | PR8, PR9 뒤 |
 | --- | --- |
-| `login-form.js` 와 `LoginForm` 의 단계 표(칸 종류와 개수로 `CREDENTIALS` 부터 `UNKNOWN` 을 정함), 인증번호 칸 이름 규칙 | 단계는 판단 호출이 정한다. `login-form.js` 에는 넣기, 비우기, 넣은 표시(`data-fos-login`), 제출 감지와 경계에 쓰는 사실(최상위 주소, `https`, 문서 시작 시각, 보이는 비밀번호 칸 수, 새 비밀번호 표시, 칸의 종류)만 남는다. PR8 에서 카드와 다시 로그인 길이 `LoginForm.step` 과 `sureWrong` 을 쓰지 않게 되고, 남은 쓰임인 비서 신호(`LoginPages.asks`)를 PR9 가 지운다 |
+| `login-form.js` 와 `LoginForm` 의 단계 표(칸 종류와 개수로 `CREDENTIALS` 부터 `UNKNOWN` 을 정함), 인증번호 칸 이름 규칙 | 단계는 판단 호출이 정한다. `login-form.js` 에는 넣기, 비우기, 넣은 표시(`data-fos-login`), 제출 감지와 경계에 쓰는 사실(최상위 주소, `https`, 문서 시작 시각, 보이는 비밀번호 칸 수, 새 비밀번호 표시, 칸의 종류)만 남는다. PR8 에서 카드와 다시 로그인 길의 단계는 판단이 정하고, 비서 신호(`LoginPages.asks`)는 PR9a 가 지웠다. `LoginForm.step` 은 판단 전 기본 카드와 제출 뒤 기다림에 남는다(설계 DECISION55) |
 | `login-screen.js` 의 `approval` 명령과 `ApprovalScreen`(승인 낱말, 남은 시간 모양, 누를 수 있는 요소 40개 조건) | PR8 에서 지운다. 승인 화면인지, 안내 글, 남은 시간, 카드에 올릴 단추는 판단 결과다 |
 | `login-screen.js` 의 `providers` 명령과 `ProviderButton`(단추 글 모양, 일반 낱말 목록) | PR8 에서 지운다. 간편 로그인 단추와 그 제공자는 판단 결과다 |
 | `login-screen.js` 의 단추 누르기와 단추 번호(PR6 의 `actions[].id`) | 남는다. 번호는 화면 요약의 요소 번호로 만든다 |
@@ -880,11 +880,15 @@ LinkedIn 처럼 같은 주소에 머무는 사이트의 다시 로그인이 끝 
 - 로그인 화면이면 위처럼 거절한다
 - 판단이 실패하면(시간 초과, 한도 거절, 모양 오류) 조작하지 않고 "이 화면이 로그인 화면인지 확인하지 못해 하지 않았다. 잠시 뒤 다시 하고, 로그인 화면이면 `browser_login_needed` 로 알린다" 를 돌려준다. 막는 쪽으로 실패한다
 - 한 실행(루트 실행과 그 자식)에서 이 판단은 30번까지다. 넘으면 판단 없는 화면의 조작을 같은 글로 거절한다. 같은 화면은 다시 부르지 않는다. 같은 화면의 판단이 돌고 있으면 그 결과를 기다린다. 호출 수는 루트 실행의 마지막 판단 뒤 1시간 남긴다
+- 화면 요약(`login-screen.js`)은 보이는 요소가 200개를 넘으면 떠 있는 창(대화 상자, 고정 위치)의 요소, 글자 칸, 단추, 링크, 그 밖의 차례로 200개를 골라 문서 차례로 담는다. 링크가 수백 개인 화면 끝에 붙은 로그인 창도 판단에 보이게 하려는 것이다
+- 한 실행의 판단 상한에 닿은 뒤의 거절은 `login_check_limit` 이고, 그 실행에서는 판단 없는 화면을 더 조작하지 못한다고 알린다
 - 요소가 많은 보통 화면은 글을 다 덜어도 판단 입력 상한(16KB)을 넘는다. 이 판단은 글을 덜어도 넘으면 요소를 글자 칸, 단추, 링크, 그 밖, 그림 차례로 남기며 덜어 맞춘다(`LoginJudge.judgeScreen`, 설계 DECISION56). 값을 넣는 카드 판단은 덜지 않는다
 
 **탭 열기.** `browser_tab_open` 과 `service_connect` 의 주소, 화면 조작이 옮겨 가는 링크 주소에 OAuth 승인 요청의 인자(`response_type` 과 `client_id`)가 함께 있으면 열지 않고 같은 글을 돌려준다(`OAuthRequests`). 비서가 제공자의 승인 주소를 직접 열어 남은 제공자 세션으로 로그인을 끝내는 길을 막는다. OAuth 표준의 인자라 사이트 규칙이 아니다. 연 뒤의 화면은 조작할 때 위 판단을 받는다.
 
-남는 위험이 둘 있다. 사이트 안의 경로(`/oauth2/authorization/kakao` 같은)가 302 로 승인 주소에 가는 것은 열기 검사를 지난다. 그 뒤 제공자 화면을 조작하려 하면 판단이 막는다. 또 판단 실행은 사용자 실행 수 한도(`CHILD` 자리) 안에서 돌아, 여러 일이 함께 돌아 한도가 차면 판단이 거절되고 조작도 `login_check_failed` 로 거절된다. 브라우저는 한 번에 한 일이 쓰므로 드문 경우로 본다.
+주소는 URI 문법으로 읽지 않고 첫 `?` 뒤를 `&` 로 나눠 보므로, 브라우저가 여는 `|`, `{}`, 깨진 `%` 가 든 주소도 잡는다. PAR 승인 요청(`client_id` 와 `request_uri`)과, 다른 인자 값 안에 한 번 인코딩해 넣은 승인 주소(로그인 뒤 돌아갈 주소)도 한 겹 풀어 잡는다.
+
+남는 위험이 둘 있다. 사이트 안의 경로(`/oauth2/authorization/kakao` 같은)가 302 로 승인 주소에 가는 것과 두 겹 이상 인코딩해 넣은 승인 주소는 열기 검사를 지난다. 그 뒤 제공자 화면을 조작하려 하면 판단이 막는다. 또 판단 실행은 사용자 실행 수 한도(`CHILD` 자리) 안에서 돌아, 여러 일이 함께 돌아 한도가 차면 판단이 거절되고 조작도 `login_check_failed` 로 거절된다. 브라우저는 한 번에 한 일이 쓰므로 드문 경우로 본다.
 
 ### PR9 제공자 도메인 흐름
 
@@ -1134,6 +1138,7 @@ PR8 은 배포 뒤 사람 계정 확인에서 LinkedIn(칸과 "Apple로 로그�
 | DECISION54 | 알림 도구에서 판단이 실패하거나 상한일 때(PR9a) | 카드를 띄운다 | 작성자 2026-12-08 | 비서가 이미 로그인이 필요하다고 봤다. 카드는 자기 판단을 다시 하고 칸을 찾지 못하면 "화면에서 직접 할게요" 를 보인다(스펙 DECISION76). 값을 넣는 일은 카드 흐름의 경계가 막는다 |
 | DECISION55 | `LoginForm.step` 을 남김(PR9a) | 판정 식 신호만 지우고 단계 표는 남긴다 | 작성자 2026-12-08 | 카드 흐름(`BrowserLoginDriver`, `LoginFill`, `LoginCards`)이 판단 전 기본 카드와 제출 뒤 기다림에 쓴다. 지우려면 카드 흐름을 판단만으로 다시 짜야 해 PR9a 범위를 넘는다 |
 | DECISION56 | 조작 앞 판단의 입력을 맞추는 법(PR9a) | 글을 다 덜어도 16KB 를 넘으면 요소를 글자 칸, 단추, 링크, 그 밖, 그림 차례로 남기며 덜어 낸다 | 작성자 2026-12-08 | 계획 검토가 찾았다. 요소 200개짜리 쇼핑 화면은 늘 넘어 판단이 실패하고, 실패하면 막는 쪽이라 보통 사이트의 누르기가 모두 거절된다. 로그인 칸과 간편 로그인 단추는 앞 차례라 남는다 |
+| DECISION57 | 알림 도구가 받는 탭의 범위(PR9a) | 그 실행이 볼 수 있는 탭 목록(`BrowserTabControl.list` 의 대화와 하위 작업 범위). 설계 본문의 "그 실행이 쓴 탭(`BrowserAgentTabs`)" 보다 넓다 | 작성자 2026-12-08 | `BrowserAgentTabs` 는 실행별 기록이 아니라 브라우저의 비서 탭 기록이다. 읽기와 조작이 쓰는 경계와 같게 두어 비서가 읽은 탭이면 알릴 수 있다. 값을 넣는 일은 카드 흐름의 경계가 따로 막는다 |
 
 ## 결정 기록 연결
 
@@ -1147,4 +1152,4 @@ PR8 은 배포 뒤 사람 계정 확인에서 LinkedIn(칸과 "Apple로 로그�
 | 설계 DECISION23~DECISION26, DECISION28~DECISION30 과 스펙 DECISION50~DECISION57, DECISION59~DECISION62 | architecture | 필요 없음. 로그인 카드와 운전기, 저장 줄 안의 배치와 값이다. 화면 글을 읽는 범위는 설계 DECISION3 의 개정 줄과 DECISION23 이 갖는다 | 이 문서의 "PR6 승인 화면 읽기" 부터 "PR6, PR7 나눔과 순서" |
 | 설계 DECISION31 부터 DECISION36, DECISION40 과 스펙 DECISION53, DECISION62, DECISION74, DECISION75, DECISION76, DECISION77 | architecture | 새 [ADR-20261204 / login-model-judgment](../../../adr/ADR-20261204-login-model-judgment.md) 를 이 설계 PR 에서 쓴다. 로그인 판단을 화면 글 규칙에서 Control Plane 이 부르는 모델로 옮기고 Control Plane 에는 넣는 곳과 누르는 단추의 경계만 남기는 결정이다. [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 은 보관과 넣는 곳의 결정이라 개정 줄로 섞지 않는다 | 이 문서의 "2026-12-04 개정" 아래 PR8 절 |
 | 설계 DECISION45, DECISION46 과 스펙 DECISION70, DECISION73, DECISION78, DECISION79, DECISION82, DECISION88 | architecture, domain-policy | 이 설계 PR 에서 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 "넣는 곳" 에 개정 줄을 더한다. 넣는 범위를 줄의 등록 도메인과 같은 등록 도메인의 끼워진 화면으로 넓히고, 저장한 제공자로 묻지 않고 로그인하며 다른 방식으로 3번까지 다시 해 보는 것이다 | 이 문서의 PR9 절 |
-| 설계 DECISION37 부터 DECISION39, DECISION41 부터 DECISION44, DECISION47 부터 DECISION49, DECISION53 부터 DECISION56 | architecture | 필요 없음. 위 두 결정 안의 배치와 값이다 | 이 문서의 PR8, PR9 절 |
+| 설계 DECISION37 부터 DECISION39, DECISION41 부터 DECISION44, DECISION47 부터 DECISION49, DECISION53 부터 DECISION57 | architecture | 필요 없음. 위 두 결정 안의 배치와 값이다 | 이 문서의 PR8, PR9 절 |

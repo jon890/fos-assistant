@@ -84,12 +84,21 @@ class LoginScreenGuardTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = ScreenVerdict.class, names = {"FAILED", "LIMIT", "UNREADABLE"})
-    @DisplayName("판단이 실패하거나 상한이거나 화면을 읽지 못하면 조작하지 않는 쪽으로 login_check_failed 를 준다")
+    @EnumSource(value = ScreenVerdict.class, names = {"FAILED", "UNREADABLE"})
+    @DisplayName("판단이 실패하거나 화면을 읽지 못하면 조작하지 않는 쪽으로 login_check_failed 를 주고 잠시 뒤 다시 하라고 한다")
     void failClosed(ScreenVerdict verdict) {
         when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(check(verdict));
 
         assertThat(text(guard.refusal(caller, "T1").orElseThrow())).contains("login_check_failed", "잠시 뒤 다시");
+    }
+
+
+    @Test
+    @DisplayName("한 실행의 판단 상한에 닿으면 login_check_limit 이고, 다시 해도 같으니 알림 도구나 사람에게 넘기라고 한다")
+    void limitReached() {
+        when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(check(ScreenVerdict.LIMIT));
+
+        assertThat(text(guard.refusal(caller, "T1").orElseThrow())).contains("login_check_limit", "다시 해도 같다").doesNotContain("잠시 뒤");
     }
 
 

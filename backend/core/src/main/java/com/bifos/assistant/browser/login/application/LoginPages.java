@@ -140,6 +140,13 @@ public class LoginPages {
     }
 
 
+    /** 기억한 판단과 호출 수를 모두 비운다. 통합 테스트가 테스트마다 앞 테스트의 기억을 지우려고 부른다. */
+    public void clear() {
+        judged.clear();
+        calls.clear();
+    }
+
+
     /** 그 루트 실행의 판단 하나를 센다. 상한에 닿았으면 세지 않고 거짓이다. */
     private boolean take(Long rootExecutionId, Instant now) {
         boolean[] taken = {false};

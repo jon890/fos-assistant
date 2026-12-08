@@ -173,8 +173,13 @@ class LoginPagesTest {
 
         var first = CompletableFuture.supplyAsync(() -> slow.screen(USER, ORIGIN, ROOT, "T1", false).verdict());
         entered.await();
-        var second = CompletableFuture.supplyAsync(() -> slow.screen(USER, ORIGIN, ROOT, "T1", false).verdict());
-        Thread.sleep(100);
+        CompletableFuture<ScreenVerdict> second = new CompletableFuture<>();
+        Thread waiter = Thread.ofPlatform().start(() -> second.complete(slow.screen(USER, ORIGIN, ROOT, "T1", false).verdict()));
+        // 두 번째 호출이 앞 판단의 결과를 기다리는 상태(시간 상한이 있는 기다림)에 들어간 뒤에 앞 판단을 끝낸다
+        while (waiter.getState() != Thread.State.TIMED_WAITING) {
+            assertThat(waiter.isAlive()).isTrue();
+            Thread.onSpinWait();
+        }
         release.countDown();
 
         assertThat(first.get()).isEqualTo(ScreenVerdict.LOGIN);
