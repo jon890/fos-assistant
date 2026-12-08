@@ -7,12 +7,15 @@ import com.bifos.assistant.browser.lock.application.dto.BrowserQueueView;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +37,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class BrowserQueuedApprovals {
 
+    /** 넘긴 일이 차례를 쥐는 상한이다. 원고 저장의 차례 쥐기 상한과 같다. 지나면 일은 그대로 두고 차례만 놓는다 */
+    static final Duration HAND_OFF_MAX = Duration.ofMinutes(15);
+
     private final BrowserTurns turns;
     private final BrowserTurnSeats seats;
     private final BackgroundTasks backgroundTasks;
@@ -44,8 +50,10 @@ public class BrowserQueuedApprovals {
     private final Set<Slot> gaveUp = ConcurrentHashMap.newKeySet();
     /** 실행 중에 남은 일을 새 스레드로 넘긴 열쇠다. 그 스레드가 끝날 때 차례를 놓는다 */
     private final Set<Slot> handed = ConcurrentHashMap.newKeySet();
-    /** 넘긴 일이 지금 도는 열쇠다. 그 일 안에서 다시 넘기지 않게 한다 */
-    private final Set<Slot> handing = ConcurrentHashMap.newKeySet();
+    /** 넘긴 일이 지금 도는 열쇠와 시작한 때(흐른 시간)다. 그 일 안에서 다시 넘기면 이어서 할 일로 모은다 */
+    private final Map<Slot, Long> handing = new ConcurrentHashMap<>();
+    /** 넘긴 일 안에서 다시 넘긴 일이다. 넘긴 일이 끝난 뒤 같은 스레드에서 차례를 쥔 채 차례로 한다 */
+    private final Map<Slot, Queue<Runnable>> followUps = new ConcurrentHashMap<>();
     /** 같은 승인 열쇠로 들어오는 요청을 차례로 세우는 잠금이다 */
     private final Map<Slot, ReentrantLock> entering = new ConcurrentHashMap<>();
 
@@ -117,10 +125,11 @@ public class BrowserQueuedApprovals {
         handed.add(slot);
         try {
             backgroundTasks.start(name, () -> {
-                handing.add(slot);
+                handing.put(slot, System.nanoTime());
                 try {
                     task.run();
                 } finally {
+                    runFollowUps(slot);
                     handing.remove(slot);
                     finish(slot);
                 }
@@ -133,16 +142,42 @@ public class BrowserQueuedApprovals {
 
 
     /**
-     * 지금 차례를 쥐고 도는 {@code enter} 의 길 안이면 {@link #handOff} 로 남은 일을 넘기고 참이다. 그 열쇠가 돌지 않거나 이미 넘긴 길이면 아무것도 하지 않고
-     * 거짓이다. 승인 실행이 커밋한 뒤 이어서 할 일(저장 로그인으로 다시 로그인한 뒤 이어 가기)이 차례를 놓지 않게 한다.
+     * 지금 차례를 쥐고 도는 {@code enter} 의 길 안이면 {@link #handOff} 로 남은 일을 넘기고 참이다. 넘긴 일 안에서 부르면 그 일이 끝난 뒤 같은 스레드에서
+     * 이어서 하도록 모으고 참이다. 그 열쇠가 돌지 않으면 아무것도 하지 않고 거짓이다. 승인 실행이 커밋한 뒤 이어서 할 일(저장 로그인으로 다시 로그인한 뒤 이어
+     * 가기)이 차례를 놓지 않게 한다.
+     *
+     * <p>{@code running} 은 {@code enter} 가 실행을 시작할 때 넣고 그 길이 끝나거나 넘긴 일이 끝날 때 빼므로, 참이면 이 열쇠의 길이 지금 차례를 쥐고 있다. 확인과
+     * 넘기기 사이에 그 길이 끝나는 일은 없다. 이 메서드는 그 길의 스레드(커밋 뒤 사건)나 넘긴 일의 스레드에서만 불린다.
      */
     public boolean handOffIfRunning(Long userId, String key, String name, Runnable task) {
         Slot slot = new Slot(userId, key);
-        if (!running.contains(slot) || handed.contains(slot) || handing.contains(slot)) {
+        if (!running.contains(slot)) {
+            return false;
+        }
+        if (handing.containsKey(slot)) {
+            followUps.computeIfAbsent(slot, ignored -> new ConcurrentLinkedQueue<>()).add(task);
+            return true;
+        }
+        if (handed.contains(slot)) {
             return false;
         }
         handOff(userId, key, name, task);
         return true;
+    }
+
+
+    /** 넘긴 일 안에서 모은 일을 차례로 한다. 하나가 실패해도 나머지를 한다. */
+    private void runFollowUps(Slot slot) {
+        Queue<Runnable> queued = followUps.get(slot);
+        Runnable next;
+        while (queued != null && (next = queued.poll()) != null) {
+            try {
+                next.run();
+            } catch (RuntimeException ex) {
+                log.warn("넘긴 승인 실행의 이어서 할 일이 실패했다 kind={}", ex.getClass().getSimpleName());
+            }
+        }
+        followUps.remove(slot);
     }
 
 
@@ -190,9 +225,16 @@ public class BrowserQueuedApprovals {
     }
 
 
-    /** 상한이 지난 기다리는 승인을 줄에서 빼고 포기를 알린다. */
+    /** 상한이 지난 기다리는 승인을 줄에서 빼고 포기를 알린다. 넘긴 일이 {@link #HAND_OFF_MAX} 를 넘겨 돌면 차례를 놓는다. */
     @Scheduled(fixedDelayString = "${assistant.browser-turn.sweep-delay:15s}", initialDelayString = "${assistant.browser-turn.sweep-delay:15s}")
     public void sweep() {
+        long now = System.nanoTime();
+        handing.forEach((slot, since) -> {
+            if (now - since > HAND_OFF_MAX.toNanos() && running.contains(slot)) {
+                log.warn("넘긴 승인 실행이 상한을 넘겨 브라우저 차례를 놓는다");
+                finish(slot);
+            }
+        });
         Instant limit = clock.instant().minus(properties.current().giveUpAfter());
         for (Map.Entry<Slot, Waiting> found : List.copyOf(waiting.entrySet())) {
             Slot slot = found.getKey();

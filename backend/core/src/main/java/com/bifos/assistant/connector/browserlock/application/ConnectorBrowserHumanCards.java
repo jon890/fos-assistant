@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.browserlock.application;
 
+import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.lock.application.port.BrowserHumanCards;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
@@ -9,6 +10,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -28,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>대화가 있고 이번 켜기 뒤에 생긴 열린 넘기기 가운데 단계가 {@code HUMAN_BROWSER}, {@code CONNECTION} 이 아닌 것이다. {@code HUMAN_BROWSER} 는
  * 가져오기의 결과라 가져오기 칸이 갖고, {@code CONNECTION} 은 브라우저를 넘기지 않는다. 로그인 카드는 카드를 띄운 때, 카드에서 마지막으로 보낸 요청, 사람
- * 차지 동안의 마지막 원격 입력 가운데 늦은 때부터 10분 안만 센다(설계 DECISION3). Control Plane 이 저장 로그인으로 다시 로그인하는 동안은 세지 않는다.
+ * 차지 동안의 마지막 원격 입력 가운데 늦은 때부터 10분 안만 센다(설계 DECISION3). 그 승인 실행의 차례를 쥔 채 Control Plane 이 저장 로그인으로 다시 로그인하는 동안은 세지 않는다.
  *
  * <p>넘기기가 바뀔 때 내는 변경 사건 하나를 듣고 {@link BrowserOwnerChanged} 를 낸다. 넘기기를 열고 닫는 길이 많아 길마다 내지 않는다. 카드 로그인 기록은
  * 로그인 쪽 빈이 브라우저 도구를 거쳐 이 판정을 다시 부르므로 쓸 때 찾는다.
@@ -45,6 +47,7 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
     private final ConnectorHandoffRepository handoffs;
     private final ObjectProvider<BrowserLogins> logins;
     private final ObjectProvider<HandoffRelogins> relogins;
+    private final ObjectProvider<BrowserQueuedApprovals> approvals;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -86,15 +89,26 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
         if (need != HandoffNeed.LOGIN) {
             return true;
         }
-        // Control Plane 이 저장 로그인으로 다시 로그인하는 동안(카드가 relogging 안내)은 사람이 로그인하지 않는다. 그 일이 차례를 쥔 채 로그인하고 이어 간다
-        HandoffRelogins found = relogins.getIfAvailable();
-        if (found != null && found.running(card.publicId())) {
+        if (reloggingInTurn(card)) {
             return false;
         }
         Optional<Instant> touched = touchedAt(card);
         return Stream.of(Optional.ofNullable(card.handoff().at()), touched, Optional.ofNullable(humanActiveAt))
             .flatMap(Optional::stream)
             .anyMatch(at -> at.isAfter(cutoff));
+    }
+
+
+    /**
+     * Control Plane 이 그 승인 실행의 차례를 쥔 채 저장 로그인으로 다시 로그인하는 중인가(카드는 relogging 안내). 그동안 사람은 로그인하지 않고, 승인 열쇠가 차례를
+     * 쥐어 다른 일은 그대로 기다린다(스펙 DECISION16 의 뜻). 차례 없이 도는 다시 로그인(fos-ctx 알림 길, 차례를 넘겨받지 못한 길)은 빼지 않아 카드가 사람
+     * 차지로 남고 차례 줄이 다른 일을 막는다.
+     */
+    private boolean reloggingInTurn(ConnectorAction card) {
+        HandoffRelogins relogging = relogins.getIfAvailable();
+        BrowserQueuedApprovals queue = approvals.getIfAvailable();
+        return relogging != null && queue != null && relogging.running(card.publicId())
+            && queue.running(card.userId(), BrowserTurnKeys.action(card.publicId()));
     }
 
 

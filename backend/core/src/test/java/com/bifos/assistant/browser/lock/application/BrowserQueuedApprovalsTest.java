@@ -83,15 +83,14 @@ class BrowserQueuedApprovalsTest {
 
 
     @Test
-    @DisplayName("승인 실행 안에서 넘긴 일은 차례를 쥔 채 돌고 끝나야 놓으며, 그 일 안에서는 다시 넘기지 않고 실행 밖에서는 넘기지 않는다")
+    @DisplayName("승인 실행 안에서 넘긴 일은 차례를 쥔 채 돌고, 그 일 안에서 다시 넘긴 일은 그 뒤에 같은 차례로 돌며, 모두 끝나야 놓고 실행 밖에서는 넘기지 않는다")
     void continuesInTurnOnlyFromRunningApproval() throws InterruptedException {
         CountDownLatch release = new CountDownLatch(1);
-        List<Boolean> nested = new CopyOnWriteArrayList<>();
+        List<String> order = new CopyOnWriteArrayList<>();
 
         approvals.enter(USER, ACTION, () -> approvals.handOffIfRunning(USER, ACTION, "test-continue", () -> {
-            nested.add(approvals.handOffIfRunning(USER, ACTION, "test-nested", () -> {
-            }));
-            nested.add(approvals.running(USER, ACTION));
+            boolean queued = approvals.handOffIfRunning(USER, ACTION, "test-nested", () -> order.add("다시 넘긴 일 " + turns.holder(USER).orElse("")));
+            order.add("넘긴 일 " + queued);
             await(release);
         }), () -> {
         });
@@ -99,7 +98,7 @@ class BrowserQueuedApprovalsTest {
         assertThat(turns.holder(USER)).as("넘긴 일이 도는 동안 승인 열쇠가 차례를 쥔다").contains(ACTION);
         release.countDown();
         tasks.awaitIdle(Duration.ofSeconds(5));
-        assertThat(nested).containsExactly(false, true);
+        assertThat(order).containsExactly("넘긴 일 true", "다시 넘긴 일 " + ACTION);
         assertThat(turns.holder(USER)).isEmpty();
         assertThat(approvals.handOffIfRunning(USER, ACTION, "test-outside", () -> {
         })).isFalse();

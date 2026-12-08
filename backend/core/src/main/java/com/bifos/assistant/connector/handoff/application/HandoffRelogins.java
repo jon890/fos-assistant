@@ -18,6 +18,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -60,6 +61,8 @@ public class HandoffRelogins {
     private final Set<UUID> hidden = ConcurrentHashMap.newKeySet();
     /** 다시 로그인이 도는 넘기기다. 카드 상태가 {@code relogging} 이다. */
     private final Set<UUID> running = ConcurrentHashMap.newKeySet();
+    /** 다른 경로가 시작한 다시 로그인이 도는 넘기기와 그 수다. 넘긴 일 안에서 다시 멈추면 겹친다 */
+    private final Map<UUID, Integer> tracked = new ConcurrentHashMap<>();
 
 
     /** 한 번의 다시 로그인을 요청 쪽과 뒤에서 도는 쪽이 나눠 맡는 자리다. {@link #waiting} 이 참인 동안 결과는 요청 쪽이 처리한다. */
@@ -146,19 +149,19 @@ public class HandoffRelogins {
 
     /** 그 넘기기의 다시 로그인이 도는 중인가. */
     public boolean running(UUID handoffId) {
-        return running.contains(handoffId);
+        return running.contains(handoffId) || tracked.containsKey(handoffId);
     }
 
 
-    /** 다른 경로(승인한 주문서 채우기)가 그 넘기기의 다시 로그인을 시작했다. 카드가 {@code relogging} 안내를 보인다. */
+    /** 다른 경로(승인한 주문서 채우기)가 그 넘기기의 다시 로그인을 시작했다. 카드가 {@code relogging} 안내를 보인다. 겹쳐 시작하면 그 수를 센다. */
     void track(UUID handoffId) {
-        running.add(handoffId);
+        tracked.merge(handoffId, 1, Integer::sum);
     }
 
 
-    /** 다른 경로가 시작한 다시 로그인이 끝났다. */
+    /** 다른 경로가 시작한 다시 로그인 하나가 끝났다. 겹쳐 시작한 것이 모두 끝나야 도는 중이 아니다. */
     void untrack(UUID handoffId) {
-        running.remove(handoffId);
+        tracked.computeIfPresent(handoffId, (id, count) -> count > 1 ? count - 1 : null);
     }
 
 
