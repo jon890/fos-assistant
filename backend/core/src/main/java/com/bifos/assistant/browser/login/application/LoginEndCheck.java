@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.domain.CdpTargets;
 import com.bifos.assistant.browser.login.application.dto.EndCheckVerdict;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;

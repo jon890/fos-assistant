@@ -50,6 +50,7 @@ public class ProviderSteps {
     private final BrowserLoginDriver driver;
     private final LoginElements elements;
     private final SavedLoginFill fill;
+    private final AccountPicks picks;
     /** 기다리는 시간이다. 테스트가 줄인다. */
     private volatile Timing timing = Timing.DEFAULT;
 
@@ -271,9 +272,41 @@ public class ProviderSteps {
         }
         Judged judged = driver.judge(entry.userId, stage.account, entry.progress);
         log.info("provider login account tab site={} step={}", accountSite, judged.step());
-        if (judged.form() == null || (judged.step() != LoginStep.CREDENTIALS && judged.step() != LoginStep.USERNAME)) {
-            return judged;
+        if (!fields(judged)) {
+            return judged.step() == LoginStep.DONE ? judged : pickAccount(entry, judged, count);
         }
+        return fillAccount(entry, judged, count);
+    }
+
+
+    /** 판정이 계정 로그인 칸(아이디와 비밀번호나 아이디)의 화면인가. */
+    private static boolean fields(Judged judged) {
+        return judged.form() != null && (judged.step() == LoginStep.CREDENTIALS || judged.step() == LoginStep.USERNAME);
+    }
+
+
+    /**
+     * 계정 로그인 칸이 아닌 계정 로그인 탭을 판단해, 로그인한 적 있는 조합의 계정 고르기면 서버가 맞는 항목을 고르고({@link AccountPicks}) 끝을 기다린다. 고른
+     * 뒤 계정 로그인 칸이 나오면(로그아웃된 계정) 저장값으로 넣는다. 고르지 않은 계정 고르기와 동의 화면은 그 단계로 멈춘다. 다른 방식으로 넘어가지 않는다(설계
+     * 「PR9 저장한 방식으로 바로 로그인」 의 결과 표). 판단이 없으면 지금 판정 그대로다.
+     */
+    private Judged pickAccount(LoginEntry entry, Judged judged, boolean count) {
+        LoginTab account = entry.provider.account;
+        return switch (picks.afterAccountTab(entry, account.tab(), fill.judgeNow(entry, account.tab()))) {
+            case CONSENT -> new Judged(LoginStep.CONSENT, judged.form(), entry.progress);
+            case ACCOUNT -> new Judged(LoginStep.ACCOUNT, judged.form(), entry.progress);
+            case OTHER -> judged;
+            case PRESSED -> {
+                Judged after = driver.settle(entry.userId, account, entry.progress);
+                yield fields(after) ? fillAccount(entry, after, count) : afterFill(entry, after);
+            }
+        };
+    }
+
+
+    /** 계정 로그인 칸에 넣을 수 있는 계정 사이트 저장값이 있으면 넣고 끝을 본다. 넣지 않으면 그 판정 그대로이고 카드가 칸을 보인다. */
+    private Judged fillAccount(LoginEntry entry, Judged judged, boolean count) {
+        String accountSite = entry.provider.accountSite;
         Optional<ProviderFill> filled = fill.provider(entry, judged.form(), judged.step(), count);
         if (filled.isEmpty()) {
             return judged;
