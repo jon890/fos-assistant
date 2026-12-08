@@ -11,6 +11,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -37,9 +38,21 @@ class ScenarioMeaningJudge {
 
     /**
      * 답이 기대한 뜻인지 모델에 한 번 묻는다. 평가 사용자의 기본 에이전트로 대화 없는 실행 하나를 돌리고, 도구를 쓰지 말고 한 줄 JSON 만 답하게 한다. 실행 줄은
-     * 실패해도 남긴다. 판정이 실패하면 제품 실패가 아니라 실행 오류이므로 {@link JudgeFailed} 를 던진다.
+     * 실패해도 남긴다.
+     *
+     * @return 일치하면 참. 판정 모델이 답하지 못했거나 형식이 틀렸으면 비어 있다. 제품 실패가 아니라 실행 오류다
      */
-    Verdict judge(Long qualityRunId, CurrentUser evaluation, Agent agent, String expectedMeaning, String answer) {
+    Optional<Boolean> matches(Long qualityRunId, CurrentUser evaluation, Agent agent, String expectedMeaning, String answer) {
+        try {
+            return Optional.of(judge(qualityRunId, evaluation, agent, expectedMeaning, answer).match());
+        } catch (JudgeFailed ex) {
+            log.warn("시나리오 단계의 뜻을 판정하지 못했다 runId={}", qualityRunId, ex);
+            return Optional.empty();
+        }
+    }
+
+
+    private Verdict judge(Long qualityRunId, CurrentUser evaluation, Agent agent, String expectedMeaning, String answer) {
         AgentExecution execution = null;
         String runId = null;
         String session = null;
@@ -129,11 +142,11 @@ class ScenarioMeaningJudge {
 
 
     /** 뜻 판정 결과다. 모델의 설명은 읽지만 저장하지 않는다. */
-    record Verdict(boolean match) {
+    private record Verdict(boolean match) {
     }
 
     /** 판정 모델이 답하지 못했거나 형식이 틀렸다. */
-    static final class JudgeFailed extends RuntimeException {
+    private static final class JudgeFailed extends RuntimeException {
 
         private JudgeFailed(String message, Throwable cause) {
             super(message, cause);

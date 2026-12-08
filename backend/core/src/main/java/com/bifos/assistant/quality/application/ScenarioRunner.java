@@ -359,23 +359,24 @@ class ScenarioRunner {
                 attempt.end(ScenarioStepStatus.FAILED, NO_ANSWER);
                 return;
             }
-            try {
-                // 판정도 단계 상한 안에 끝나야 한다. 이미 지났으면 판정하지 않고, 판정 중에 지나면 결과와 상관없이 시간 초과다
-                ScenarioMeaningJudge.Verdict verdict = clock.instant().isBefore(deadline)
-                    ? judge.judge(context.runId, context.evaluation, context.primary, expect.meaning(), answer)
-                    : null;
-                if (verdict == null || clock.instant().isAfter(deadline)) {
-                    attempt.end(ScenarioStepStatus.TIMED_OUT, TIMED_OUT);
-                    return;
-                }
-                // 모델의 설명은 답을 그대로 인용할 수 있어 저장하지 않는다. 결과에는 일치 여부만 남긴다
-                attempt.observed.add("meaning=" + (verdict.match() ? "일치" : "다름"));
-                if (!verdict.match()) {
-                    attempt.end(ScenarioStepStatus.FAILED, MEANING);
-                }
-            } catch (ScenarioMeaningJudge.JudgeFailed ex) {
-                log.warn("시나리오 단계의 뜻을 판정하지 못했다 step={}", step.id(), ex);
+            // 판정도 단계 상한 안에 끝나야 한다. 이미 지났으면 판정하지 않고, 판정 중에 지나면 결과와 상관없이 시간 초과다
+            if (!clock.instant().isBefore(deadline)) {
+                attempt.end(ScenarioStepStatus.TIMED_OUT, TIMED_OUT);
+                return;
+            }
+            Optional<Boolean> match = judge.matches(context.runId, context.evaluation, context.primary, expect.meaning(), answer);
+            if (match.isEmpty()) {
                 attempt.end(ScenarioStepStatus.ERROR, JUDGE_FAILED);
+                return;
+            }
+            if (clock.instant().isAfter(deadline)) {
+                attempt.end(ScenarioStepStatus.TIMED_OUT, TIMED_OUT);
+                return;
+            }
+            // 모델의 설명은 답을 그대로 인용할 수 있어 저장하지 않는다. 결과에는 일치 여부만 남긴다
+            attempt.observed.add("meaning=" + (match.get() ? "일치" : "다름"));
+            if (!match.get()) {
+                attempt.end(ScenarioStepStatus.FAILED, MEANING);
             }
         }
     }
