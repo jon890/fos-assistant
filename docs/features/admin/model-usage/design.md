@@ -84,7 +84,7 @@ Hermes 가 답하지 않은 것, profile key 가 없는 것처럼 읽기에서 �
 ### 단계 목록 응답
 
 `GET /api/v1/chat/model-tiers` 의 단계 한 줄에서 `MEMBER` 역할에게 빼는 값이 `provider`, `model`, `reasoningEffort` 에서 `provider` 하나로 줄어든다.
-표의 원본은 [`chat.md`](../../chat/chat/README.md) 의 「역할에 따라 응답에서 빼는 값」 이고 같은 PR 에서 고친다.
+표의 원본은 [`chat.md`](../../chat/chat/flow.md) 의 "역할에 따라 응답에서 빼는 값" 이고 같은 PR 에서 고친다.
 `ADMIN` 응답은 바뀌지 않는다. `ADMIN` 응답에서 provider 를 비운 옛 정의를 에이전트 기본 provider 로 채우는 동작도 그대로다.
 
 ### 세로 목록
