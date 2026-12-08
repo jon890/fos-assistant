@@ -7,6 +7,7 @@ import {
   categoryOfName,
   type CategoryFilter,
 } from "./use-cases.ts";
+import { serviceLocalDateTime } from "../../packages/shared/src/lib/service-time.ts";
 
 /** 「이어서 하기」 카드다. 글은 사용자 글이나 모델이 쓴 값일 수 있어 화면은 글로만 그린다 */
 export type ResumeCard = {
@@ -39,14 +40,6 @@ export const SUGGESTION_POLL_MS = 5_000;
 export const SUGGESTION_POLL_LIMIT_MS = 5 * 60_000;
 /** 숨긴 뒤 「되돌리기」 를 보이는 시간이다(스펙 DECISION15) */
 export const UNDO_MS = 6_000;
-
-const SERVICE_TIME_ZONE = "Asia/Seoul";
-const serviceDate = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: SERVICE_TIME_ZONE,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
 
 function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? value : null;
@@ -122,14 +115,16 @@ export function safeSuggestions(value: unknown): Suggestions {
  * (`BriefingResume.day`).
  */
 export function stopDay(stoppedAt: string, now: number): string {
-  const day = (at: number) => Date.parse(`${serviceDate.format(at)}T00:00:00Z`);
+  // 서비스 시간대의 날짜(YYYY-MM-DD)만 잘라 달력 날짜끼리 비교한다.
+  const date = (at: number) => serviceLocalDateTime(new Date(at)).slice(0, 10);
+  const day = (at: number) => Date.parse(`${date(at)}T00:00:00Z`);
   const stopped = Date.parse(stoppedAt);
   const days = Math.round((day(now) - day(stopped)) / 86_400_000);
   if (days <= 0) return "오늘";
   if (days === 1) return "어제";
   if (days === 2) return "그저께";
-  const [, month, date] = serviceDate.format(stopped).split("-").map(Number);
-  return `${month}월 ${date}일에`;
+  const [, month, dayOfMonth] = date(stopped).split("-").map(Number);
+  return `${month}월 ${dayOfMonth}일에`;
 }
 
 function hasFinalConsonant(word: string): boolean {
