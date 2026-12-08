@@ -137,8 +137,8 @@ final class DelegationRuns {
                 handoff.markCheckEnded();
                 return;
             }
-            // 브리핑 자식의 중지는 종료 리스너가 질문 저장과 같은 사용자 잠금에서 정한다.
-            boolean briefing = checkTree && checkGuard.isBriefingTree(origin);
+            // 브리핑과 비서 제안 자식의 중지는 종료 리스너가 질문 저장과 같은 사용자 잠금에서 정한다.
+            boolean briefing = checkTree && checkGuard.choosesDelegatesTree(origin);
             AgentRun ran = children.delegate(
                 user,
                 conversation,

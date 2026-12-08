@@ -7,6 +7,8 @@ import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   chatHref,
+  fileHref,
+  fileTitle,
   FOLD_LIMIT,
   itemTitle,
   kindText,
@@ -14,6 +16,7 @@ import {
   memberText,
   resultLines,
   stateText,
+  type FinishedFile,
   type FinishedItem,
 } from "@/lib/finished-work";
 import { formatWhen } from "@/lib/format";
@@ -83,9 +86,16 @@ function Detail({ item }: { item: FinishedItem }) {
         </p>
       ))}
       {inner.length > 0 ? <InnerLines lines={inner} /> : null}
+      {item.files && item.files.length > 0 ? (
+        <Files
+          files={item.files}
+          conversationId={item.chat?.conversationId ?? null}
+        />
+      ) : null}
       {item.chat ? (
         <Link
           href={chatHref(item.chat)}
+          prefetch={false}
           className={cn(
             buttonVariants({ variant: "outline", size: "sm" }),
             "self-start",
@@ -126,5 +136,57 @@ function InnerLines({ lines }: { lines: string[] }) {
         </Button>
       ) : null}
     </>
+  );
+}
+
+/**
+ * 맡긴 일의 결과물 파일이다(work-tree 스펙 REQ6, 설계 DECISION13). 넣은 파일은 「내 파일」 화면, 대화 결과물은 새 탭으로 연다. 지운 파일은
+ * 링크 없이 「지운 파일」 과 제목만 보인다. 제목은 모델이 쓴 글일 수 있어 평문으로만 그린다.
+ */
+function Files({
+  files,
+  conversationId,
+}: {
+  files: FinishedFile[];
+  conversationId: string | null;
+}) {
+  return (
+    <ul data-testid="finished-files" className="flex flex-col gap-1">
+      {files.map((file) => {
+        const href = fileHref(file, conversationId);
+        const title = fileTitle(file);
+        return (
+          <li
+            key={`${file.type}:${file.id}`}
+            data-testid="finished-file"
+            data-deleted={file.deleted ? "true" : undefined}
+            className="break-words"
+          >
+            {file.deleted ? (
+              <span className="text-muted-foreground">지운 파일 · {title}</span>
+            ) : href === null ? (
+              <span>{title}</span>
+            ) : file.type === "FILE" ? (
+              <Link
+                href={href}
+                prefetch={false}
+                className="underline underline-offset-4"
+              >
+                {title}
+              </Link>
+            ) : (
+              <a
+                href={href}
+                target="_blank"
+                rel="noreferrer"
+                className="underline underline-offset-4"
+              >
+                {title}
+              </a>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

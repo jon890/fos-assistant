@@ -186,5 +186,5 @@ enqueue(steer=true)
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 스펙 DECISION1, DECISION2, DECISION4, DECISION6, 이 설계 DECISION2 | architecture | [ADR-20261116 / run-steer](../../../adr/ADR-20261116-run-steer.md). ADR-048 의 「적용 범위」 를 개정한다 | 이 설계와 [`chat.md`](README.md) 의 「대기열과 중지」 |
+| 스펙 DECISION1, DECISION2, DECISION4, DECISION6, 이 설계 DECISION2 | architecture | [ADR-20261116 / run-steer](../../../adr/ADR-20261116-run-steer.md). ADR-048 의 "적용 범위" 를 개정한다 | 이 설계와 [`chat.md`](flow.md) 의 "대기열과 중지" |
 | 이 설계 DECISION1 | architecture | ADR 에 함께 적는다. 칸 정의는 `backend/docs/data-schema.md` | `backend/docs/data-schema.md` 의 `chat_message` |

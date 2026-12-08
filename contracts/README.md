@@ -69,7 +69,8 @@ Redocly 의 strict 규칙을 쓰고 경고도 실패로 본다. 서버 주소를
 
 ## 응답 검사와 웹 타입 생성
 
-- 기억, 브라우저, 플랫폼, 에이전트 영역의 MockMvc 테스트가 `OpenApiResponseContract` 로 상태 코드와 본문을 대조한다. 항상 오는 필드는 `required` 에 넣고, null 로 오는 필드는 `nullable: true` 로 표시한다. 계약 밖 필드는 검사 로그에 경고로 남긴다.
+- 기억, 브라우저, 플랫폼, 에이전트, 먼저 살펴보기 영역의 MockMvc 테스트가 `OpenApiResponseContract` 로 상태 코드와 본문을 대조한다. 항상 오는 필드는 `required` 에 넣고, null 로 오는 필드는 `nullable: true` 로 표시한다. 계약 밖 필드는 검사 로그에 경고로 남긴다.
+- 관리자 영역에서는 모델 카탈로그 조회와 갱신, 모델 숨김, 그룹 모델 단계 조회의 응답을 대조한다.
 - `pnpm --dir web contracts` 는 `control-plane/openapi.yaml` 을 읽는다. 웹 타입은 공용 패키지의 `web/packages/shared/build/contracts/` 에 만든다. 앱의 `web/src/lib/contracts/generated/` 에서는 같은 타입을 다시 내보내고 오류 code 목록과 SSE 이벤트 타입을 함께 만든다. `CONTRACTS_DIR` 로 계약 폴더를 지정할 수 있다.
 
 ## 버전과 변경 기록

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.PlanChoice;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
@@ -133,6 +134,22 @@ class PendingMessagesTest {
         assertThat(queue.questionText()).isEqualTo("그만하고 B 해 줘");
         assertThat(queue.questionParts().parts().getFirst().line()).isEqualTo(SteerState.STOPPED);
         assertThat(queue.sendable()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("멈춰 둔 글의 계획 조건은 저장해 두고 먼저 보낼 다른 글의 입력에는 넣지 않는다")
+    void heldPlanChoicesStayWithTheirMessage() {
+        PendingMessages queue = PendingMessages.EMPTY.append("계획 고치기", NOW, null, null, List.of(new PlanChoice("예산", "40만 원")))
+            .append("이 일부터 해 줘", NOW);
+        PendingMessages held = judged(queue, 1, PendingJudgment.SEND_FIRST).withHeld(true);
+
+        PendingMessages restored = PendingMessageStore.decode(PendingMessageStore.encode(held));
+
+        assertThat(restored).isEqualTo(held);
+        assertThat(restored.questionText()).isEqualTo("이 일부터 해 줘");
+        assertThat(restored.planChoicesSection()).isEmpty();
+        assertThat(restored.withHeld(false).planChoicesSection()).contains("예산: 40만 원");
     }
 
 

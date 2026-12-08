@@ -33,7 +33,8 @@ public record WorkSubtaskView(
     Instant workFinishedAt,
     Instant createdAt,
     String workTitle,
-    SubtaskReport report) {
+    SubtaskReport report,
+    Instant startRequestedAt) {
 
     public WorkSubtaskView {
         dependsOn = List.copyOf(dependsOn);

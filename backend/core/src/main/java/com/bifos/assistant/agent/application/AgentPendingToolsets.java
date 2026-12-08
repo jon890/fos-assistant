@@ -5,6 +5,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.user.application.port.SignInRevocation;
 import com.bifos.assistant.user.domain.AppUser;
@@ -209,7 +210,8 @@ public class AgentPendingToolsets {
         if (owner == null || owner.evaluation()) {
             return;
         }
-        String body = owner.displayName() + " 님의 「" + agent.name() + "」 에 " + labels(names) + " 를 켜지 못했어요. " + cause.reason;
+        String target = owner.displayName() + " 님의 「" + agent.name() + "」 에 " + labels(names) + " 를 켜지 못했";
+        NoticeBody body = NoticeBody.sentence(target + "어요. " + cause.reason, target + "어. " + cause.casualReason);
         for (AppUser admin : admins(owner)) {
             notifications.notifyOnce(
                 admin.id(), NotificationKind.DEFAULT_TOOLS_PENDING, TITLE, body, null, source(agent, cause));
@@ -269,17 +271,21 @@ public class AgentPendingToolsets {
 
     /** 켜지 못한 까닭과 관리자에게 보일 글이다. 이름은 알림의 원인 식별자에 들어가므로 바꾸지 않는다. */
     private enum Cause {
-        SANDBOX("실행 공간이 아직 준비되지 않았어요. 운영에서 그 profile 을 실행 공간 정책에 등록하면 스스로 켜요."),
+        SANDBOX("실행 공간이 아직 준비되지 않았어요. 운영에서 그 profile 을 실행 공간 정책에 등록하면 스스로 켜요.",
+            "실행 공간이 아직 준비되지 않았어. 운영에서 그 profile 을 실행 공간 정책에 등록하면 스스로 켜."),
         /** 더는 남기지 않는다. 배포 전에 남긴 알림을 읽음으로 바꾸려고 이름을 둔다. */
-        SKILL("비밀값을 요청하는 올린 스킬이 있어요. 그 스킬을 지우면 스스로 켜요."),
-        FAILED("Hermes 가 도구 설정을 받지 않았어요. Hermes 와 대시보드 plugin 의 상태를 확인해 주세요. 계속 다시 시도해요.");
+        SKILL("비밀값을 요청하는 올린 스킬이 있어요. 그 스킬을 지우면 스스로 켜요.", "비밀값을 요청하는 올린 스킬이 있어. 그 스킬을 지우면 스스로 켜."),
+        FAILED("Hermes 가 도구 설정을 받지 않았어요. Hermes 와 대시보드 plugin 의 상태를 확인해 주세요. 계속 다시 시도해요.",
+            "Hermes 가 도구 설정을 받지 않았어. Hermes 와 대시보드 plugin 의 상태를 확인해 줘. 계속 다시 시도해.");
 
 
         private final String reason;
+        private final String casualReason;
 
 
-        Cause(String reason) {
+        Cause(String reason, String casualReason) {
             this.reason = reason;
+            this.casualReason = casualReason;
         }
     }
 }

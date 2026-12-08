@@ -32,7 +32,10 @@ import lombok.experimental.Accessors;
     uniqueConstraints = {
         @UniqueConstraint(
             name = "uk_execution_completed_child",
-            columnNames = {"execution_id", "completed_child_session_id"})
+            columnNames = {"execution_id", "completed_child_session_id"}),
+        @UniqueConstraint(
+            name = "uk_execution_model_trace",
+            columnNames = {"execution_id", "hermes_session_id", "model_turn_key", "model_request_key"})
     })
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Accessors(fluent = true)
@@ -61,6 +64,12 @@ public class ExecutionEvent {
      * 않는 이름이다.
      */
     public static final String BLOCKED_ERROR_TYPE = "policy_blocked";
+
+    /** 모델 왕복 줄의 턴과 요청 키 칸 길이다. SHA-256 소문자 16진수가 들어간다. */
+    public static final int MODEL_KEY_LIMIT = 64;
+
+    /** 턴 종료 표식 줄의 요청 키다. SHA-256 16진수와 겹치지 않는다. */
+    public static final String MODEL_TURN_END_KEY = "end";
 
     /** 조작 목적 칸의 길이다. 평문 80자를 4바이트 글자로만 채워도 암호문이 이 안에 든다. */
     public static final int PURPOSE_COLUMN_LIMIT = 512;
@@ -160,6 +169,70 @@ public class ExecutionEvent {
     private String purposeText;
     @Column(name = "purpose_key_id", insertable = false, updatable = false)
     private Long purposeKeyId;
+
+    /** 모델 왕복과 턴 종료 표식의 Hermes 턴 키다. 그 밖의 줄은 비어 있다. */
+    @Column(name = "model_turn_key", length = MODEL_KEY_LIMIT)
+    @Getter
+    private String modelTurnKey;
+
+    /** 모델 왕복의 요청 키다. 종료 표식은 {@link #MODEL_TURN_END_KEY} 다. */
+    @Column(name = "model_request_key", length = MODEL_KEY_LIMIT)
+    @Getter
+    private String modelRequestKey;
+
+    /** 턴 안의 왕복 순번이다. 1부터 센다. */
+    @Column(name = "model_call_sequence")
+    @Getter
+    private Integer modelCallSequence;
+
+    /** 종료 표식이 알린 그 턴의 고유 응답 수다. */
+    @Column(name = "model_calls_expected")
+    @Getter
+    private Integer modelCallsExpected;
+
+    /** 왕복의 캐시 읽기 토큰이다. null 은 모름이다. */
+    @Column(name = "cache_read_tokens")
+    @Getter
+    private Long cacheReadTokens;
+
+    /** 등록된 Hermes 하위 에이전트 session 의 줄이면 참, 실행의 루트 session 이면 거짓이다. */
+    @Column(name = "model_child_session")
+    @Getter
+    private Boolean modelChildSession;
+
+    /** Control Plane 이 왕복이나 종료 표식을 받은 시각이다. 묶음 마감과 비교한다. */
+    @Column(name = "received_at")
+    @Getter
+    private Instant receivedAt;
+
+
+    /**
+     * 모델 왕복이나 턴 종료 표식 줄을 만든다. {@code sequence} 는 실시간 사건과 겹치지 않는 음수다.
+     *
+     * @param trace 서명을 확인한 기록
+     * @param childSession 등록된 하위 에이전트 session 인가
+     */
+    public static ExecutionEvent modelTrace(Long executionId, int sequence, ModelTraceFacts trace, boolean childSession,
+        Instant receivedAt) {
+        ExecutionEvent event = builder()
+            .executionId(executionId)
+            .sequence(sequence)
+            .eventType(trace.turnEnd() ? ExecutionEventType.MODEL_TURN_END : ExecutionEventType.MODEL_CALL)
+            .hermesSessionId(trace.sessionId())
+            .durationMs(trace.durationMs())
+            .inputTokens(trace.inputTokens())
+            .outputTokens(trace.outputTokens())
+            .occurredAt(trace.occurredAt())
+            .build();
+        event.modelTurnKey = trace.turnKey();
+        event.modelRequestKey = trace.turnEnd() ? MODEL_TURN_END_KEY : trace.requestKey();
+        event.modelCallSequence = trace.callSequence();
+        event.modelCallsExpected = trace.expected();
+        event.cacheReadTokens = trace.cacheReadTokens();
+        event.modelChildSession = childSession;
+        event.receivedAt = receivedAt;
+        return event;
+    }
 
 
     private ExecutionEvent(Builder builder) {

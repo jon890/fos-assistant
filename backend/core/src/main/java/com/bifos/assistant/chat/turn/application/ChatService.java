@@ -31,6 +31,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Clock;
 import java.time.Instant;
+import com.bifos.assistant.chat.conversation.domain.PlanChoice;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -87,13 +88,8 @@ public class ChatService {
     }
 
 
-    /**
-     * 메시지 하나를 보낸다. 첨부 번호가 있으면 그 메시지에 묶고 사진이 놓인 자리를 Hermes 입력에 알린다.
-     *
-     * <p>첨부가 하나라도 거절되면 메시지를 저장하지 않고 대화도 새로 만들지 않는다.
-     */
-    public ChatTurn send(
-        CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds) {
+    /** 첨부가 거절되면 메시지나 대화를 저장하지 않는다. */
+    public ChatTurn send(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds) {
         return send(user, conversationId, text, agentCode, attachmentIds, null);
     }
 
@@ -101,8 +97,14 @@ public class ChatService {
     /** {@code delegateTo} 가 있으면 거절한다. {@code @} 맡기기는 없앴다(비서 중심 대화 스펙 REQ6). */
     public ChatTurn send(
         CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo) {
+        return send(user, conversationId, text, agentCode, attachmentIds, delegateTo, List.of());
+    }
+
+
+    public ChatTurn send(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
+        List<PlanChoice> planChoices) {
         Routed routed = chatTurnRouting.routeSend(user, conversationId, text, agentCode, attachmentIds, delegateTo, null);
-        return chatTurnRunner.runTurn(user, routed, text, new TurnIntent.Fresh(), event -> {
+        return chatTurnRunner.runTurn(user, routed, text, new TurnIntent.Fresh().withPlanChoices(PlanChoice.section(planChoices, "")), event -> {
         }, false, null);
     }
 
@@ -121,8 +123,14 @@ public class ChatService {
         String agentCode,
         List<Long> attachmentIds, String delegateTo, ReplyPick reply,
         Consumer<ChatEvent> onEvent) {
+        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, List.of(), onEvent);
+    }
+
+
+    public void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
+        ReplyPick reply, List<PlanChoice> planChoices, Consumer<ChatEvent> onEvent) {
         Routed routed = chatTurnRouting.routeSend(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply);
-        TurnIntent intent = new TurnIntent.Fresh();
+        TurnIntent intent = new TurnIntent.Fresh().withPlanChoices(PlanChoice.section(planChoices, ""));
         // 잠금을 닫으면 닫기 리스너가 맡긴 일의 결과로 자동 turn 을 연다. 이 turn 의 done 이나 stopped 를 보낸 뒤에
         // 닫아야 클라이언트가 이 turn 의 끝을 자동 turn 의 시작보다 먼저 받는다.
         TurnHandle handle = chatTurnRouting.openTurn(user, routed);
@@ -136,18 +144,10 @@ public class ChatService {
 
 
     /**
-     * 아직 전하지 않은 끝난 위임 결과와 승인한 동작의 결과를 모아 사용자의 질문 없이 turn 하나를 돌린다(ADR-040,
-     * ADR-050).
-     *
-     * <p>부르는 쪽이 그 대화의 turn 잠금을 이미 잡았다. 잠금을 잡기 전에 읽은 목록은 다른 자동 turn 이 이미 전했을 수
-     * 있어 여기서 다시 읽는다. 비었으면 아무것도 남기지 않고 돌아간다.
-     *
-     * <p>알림 줄은 위임 결과에 한 줄, 그 밖의 결과마다 한 줄이다. 알림 줄 저장, 결과마다 전했다는 표시, 자동 turn 수
-     * 증가, 전달 묶음과 항목과 첫 시도 저장은 한 트랜잭션이다(ADR-075). 그 뒤 Hermes 가 실패해도 같은
-     * 결과로 다시 깨우지 않는다. 같은 실패를 되풀이하지 않기 위해서다. 실패는 시도에 남기고 예외로 올라간다.
-     *
-     * @param owner 대화 주인. 요청이 없으므로 부르는 쪽이 사용자 행으로 만든다
-     * @param onEvent 알림 줄, {@code started}, 답 조각, {@code done} 이나 {@code stopped} 를 받는다
+     * 끝난 위임과 승인 결과를 사용자 메시지 없이 전한다(ADR-040, ADR-050, ADR-075).
+     * 대화 잠금은 부르는 쪽에서 잡고, 잠금 전에 본 목록은 여기서 다시 읽는다.
+     * 알림 줄과 전달 표시, 자동 turn 수, 전달 묶음과 첫 시도는 한 트랜잭션에 적는다.
+     * Hermes 가 실패하면 시도에 남기고 같은 결과로 다시 깨우지 않는다.
      */
     public Optional<ChatTurn> runDelegationResults(
         CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent) {
@@ -287,7 +287,8 @@ public class ChatService {
             Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
             List<Long> ids = queue.batchIds();
             try {
-                TurnIntent.Fresh intent = new TurnIntent.Fresh(ids, queue.carriedMessageIds(), queue.questionText(), queue.questionParts());
+                TurnIntent.Fresh intent = new TurnIntent.Fresh(ids, queue.carriedMessageIds(), queue.questionText(), queue.questionParts())
+                    .withPlanChoices(queue.planChoicesSection());
                 ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, intent, onEvent, true, handle);
                 onEvent.accept(ChatTurnCompletion.eventOf(turn));
                 return;

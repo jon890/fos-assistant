@@ -42,6 +42,21 @@ public class SubtaskTexts {
     }
 
 
+    /** 이름과 지시는 그대로 두고 계획 JSON 만 같은 key 로 갱신한다. */
+    public void replacePlan(DelegatedSubtask subtask, String json) {
+        if (subtask.textKeyId() == null) {
+            subtask.sealPlan(json);
+            seal(subtask);
+            return;
+        }
+        SealedText sealed = sealOne(subtask, PLAN, json);
+        if (!subtask.textKeyId().equals(sealed.keyId())) {
+            throw new IllegalStateException("subtask text key changed");
+        }
+        subtask.sealPlan(sealed.content());
+    }
+
+
     /** 계획 JSON 평문이다. 계획 없이 만든 일이거나 풀지 못하면 비어 있다(docs/features/agent/plan-preview/design.md 의 「계획 저장」). */
     public Optional<String> plan(DelegatedSubtask subtask) {
         String stored = subtask.workPlanText();

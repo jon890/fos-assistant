@@ -7,6 +7,7 @@ import com.bifos.assistant.connector.connection.domain.DueBinding;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -88,7 +89,7 @@ public class ConnectorBindingAlerts {
         }
         binding.adminNotified(now);
         bindings.save(binding);
-        String body = body(binding);
+        NoticeBody body = body(binding);
         NotificationTarget target = new NotificationTarget(NotificationTargetType.ADMIN_CONNECTIONS, null);
         for (AppUser admin : users.findByGroupIdAndRole(owner.groupId(), UserRole.ADMIN)) {
             if (!access.revoked(admin.email())) {
@@ -110,11 +111,11 @@ public class ConnectorBindingAlerts {
 
 
     /** 에이전트 code 와 플러그인 번호로 줄을 가리킨다. 둘 다 관리자 목록에 보이는 값이다. */
-    private static String body(ConnectorBinding binding) {
+    private static NoticeBody body(ConnectorBinding binding) {
         String target = "에이전트 " + binding.agent().code() + " 의 " + binding.connection().connectorId() + " 연결";
-        String reason = binding.applyFailedAt() != null
-            ? "을 자동으로 반영하지 못했어요."
-            : "이 하루 넘게 자동 반영을 기다리고 있어요.";
-        return target + reason + " 「연결 반영 확인」에서 「다시 확인」을 눌러 주세요.";
+        boolean failed = binding.applyFailedAt() != null;
+        return NoticeBody.sentence(
+            target + (failed ? "을 자동으로 반영하지 못했어요." : "이 하루 넘게 자동 반영을 기다리고 있어요.") + " 「연결 반영 확인」에서 「다시 확인」을 눌러 주세요.",
+            target + (failed ? "을 자동으로 반영하지 못했어." : "이 하루 넘게 자동 반영을 기다리고 있어.") + " 「연결 반영 확인」에서 「다시 확인」을 눌러 줘.");
     }
 }

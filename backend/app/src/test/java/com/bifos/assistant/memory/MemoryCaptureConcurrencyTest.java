@@ -85,7 +85,7 @@ class MemoryCaptureConcurrencyTest {
         captureService.undo(USER, capture.id());
         assertCurrent(proposal.id(), ORIGINAL, MemoryStatus.PROPOSED, 2);
         assertThat(captures.findById(capture.id()).orElseThrow().undone()).isTrue();
-        service.update(USER, proposal.id(), CHANGED, true, null);
+        service.update(USER, proposal.id(), CHANGED, true);
         assertCurrent(proposal.id(), CHANGED, MemoryStatus.PROPOSED, 3);
         assertHistory(proposal.id(), ORIGINAL, ORIGINAL);
     }
@@ -110,7 +110,7 @@ class MemoryCaptureConcurrencyTest {
         captureService.undo(USER, capture.id());
         assertThat(memories.findById(result.memoryId())).isEmpty();
         assertCurrent(proposal.id(), CHANGED, MemoryStatus.PROPOSED, 2);
-        service.update(USER, proposal.id(), "산책은 점심에 한다", true, null);
+        service.update(USER, proposal.id(), "산책은 점심에 한다", true);
         assertCurrent(proposal.id(), "산책은 점심에 한다", MemoryStatus.PROPOSED, 3);
         assertHistory(proposal.id(), ORIGINAL, CHANGED);
     }
@@ -133,13 +133,13 @@ class MemoryCaptureConcurrencyTest {
         try {
             Future<MemoryRememberResult> remembering = pool.submit(() -> captureService.remember(
                 USER, CORE, new MemoryRememberRequest("산책 시간", ORIGINAL, null, null,
-                    null, 903L, null, false, false, List.of(), List.of())));
+                    null, 903L, null, false, List.of(), List.of())));
             if (!read.await(20, TimeUnit.SECONDS)) {
                 remembering.get(1, TimeUnit.SECONDS);
                 throw new AssertionError("중복 후보 조회에 도달하지 않았다");
             }
             // 이 서비스 호출이 반환하면 별도 트랜잭션의 수정이 커밋된 상태다.
-            service.update(USER, proposal.id(), editedContent, true, null);
+            service.update(USER, proposal.id(), editedContent, true);
             committed.countDown();
             return remembering.get(20, TimeUnit.SECONDS);
         } finally {

@@ -84,7 +84,7 @@ Hermes 가 답하지 않은 것, profile key 가 없는 것처럼 읽기에서 �
 ### 단계 목록 응답
 
 `GET /api/v1/chat/model-tiers` 의 단계 한 줄에서 `MEMBER` 역할에게 빼는 값이 `provider`, `model`, `reasoningEffort` 에서 `provider` 하나로 줄어든다.
-표의 원본은 [`chat.md`](../../chat/chat/README.md) 의 「역할에 따라 응답에서 빼는 값」 이고 같은 PR 에서 고친다.
+표의 원본은 [`chat.md`](../../chat/chat/flow.md) 의 "역할에 따라 응답에서 빼는 값" 이고 같은 PR 에서 고친다.
 `ADMIN` 응답은 바뀌지 않는다. `ADMIN` 응답에서 provider 를 비운 옛 정의를 에이전트 기본 provider 로 채우는 동작도 그대로다.
 
 ### 세로 목록
@@ -150,5 +150,5 @@ Hermes 가 답하지 않은 것, profile key 가 없는 것처럼 읽기에서 �
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 단계를 고르는 곳의 모델과 강도 표시, 세로 목록 | domain-policy | [ADR-20261119 / tier-model-names](../../../adr/ADR-20261119-tier-model-names.md) | [`chat.md`](../../chat/chat/README.md) 의 "역할에 따라 응답에서 빼는 값", [`model-usage/flow.md`](flow.md) 의 "모델을 고를 때" |
+| 단계를 고르는 곳의 모델과 강도 표시, 세로 목록 | domain-policy | [ADR-20261119 / tier-model-names](../../../adr/ADR-20261119-tier-model-names.md) | [`chat.md`](../../chat/chat/flow.md) 의 "역할에 따라 응답에서 빼는 값", [`model-usage/flow.md`](flow.md) 의 "모델을 고를 때" |
 | 관리자 화면의 목록 다시 읽기 | 필요 없음 | 기존 다시 읽기를 관리자 화면에서 부르는 길을 더한 것이고 되돌릴 때 함께 바꿀 데이터나 계약이 없다 | [`model-usage/flow.md`](flow.md) 의 "그룹 모델 목록" |

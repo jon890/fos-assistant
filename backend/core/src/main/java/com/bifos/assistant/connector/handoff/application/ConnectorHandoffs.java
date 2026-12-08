@@ -24,6 +24,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -31,6 +32,7 @@ import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.time.Clock;
 import java.time.Duration;
+import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -81,6 +83,7 @@ public class ConnectorHandoffs {
     private final ConnectorActionRepository actionRows;
     private final ConnectorActionBodyOpener opener;
     private final PurchasePaymentExecutions payments;
+    private final ProactiveCheckGuard checkGuard;
 
 
     /**
@@ -104,6 +107,11 @@ public class ConnectorHandoffs {
             .orElseThrow(() -> ConnectorHandoffRequest.reject("같은 호출의 판정 줄이 없다"));
         if (!action.passed() || !action.hermesTool().equals(request.hermesTool())) {
             throw ConnectorHandoffRequest.reject("통과한 같은 도구의 판정 줄이 아니다");
+        }
+        if (action.originExecutionId() != null && checkGuard.isSuggestRoot(actionRoots.ofExecutions(List.of(action.originExecutionId())).get(action.originExecutionId()))) {
+            // 비서 제안 트리는 넘기기 줄을 만들지 않는다. 모델은 플러그인 결과를 보고 그 서비스를 건너뛴다(ADR-20261208 / task-suggestions)
+            log.info("비서 제안 트리의 넘기기를 적지 않았다 actionId={}", action.id());
+            return Optional.empty();
         }
         if (handoffs.record(action.id(), request.need(), request.tab(), clock.instant()) == 0) {
             return Optional.empty();
@@ -150,7 +158,7 @@ public class ConnectorHandoffs {
             return true;
         }
         notifications.notify(action.userId(), NotificationKind.HANDOFF_REQUESTED, HandoffNeed.LOGIN.title(),
-            "「" + titleOf(action.connectorId()) + "」", new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.get()),
+            NoticeBody.label("「" + titleOf(action.connectorId()) + "」"), new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.get()),
             action.publicId());
         if (action.status() == ActionStatus.WAITING) {
             // 주문서 채우기의 기다림은 다시 로그인 동안 전한 것으로 두었다. 이어 가기 도구가 이미 전한 줄이면 한 번 더 전해지지만 빠지는 것보다 낫다
@@ -217,7 +225,7 @@ public class ConnectorHandoffs {
                 action.userId(),
                 NotificationKind.HANDOFF_REQUESTED,
                 need.title(),
-                "「" + titleOf(action.connectorId()) + "」",
+                NoticeBody.label("「" + titleOf(action.connectorId()) + "」"),
                 new NotificationTarget(NotificationTargetType.CONVERSATION, conversation),
                 action.publicId()));
         afterCommit(action);

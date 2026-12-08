@@ -1,5 +1,6 @@
 package com.bifos.assistant.task;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -99,6 +100,7 @@ class TaskControllerTest {
             user.id())));
         mvc = MockMvcBuilders.standaloneSetup(new TaskController(new ServiceTimeProperties("Asia/Seoul"), currentUser, service))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(matchesContract("proactive"))
             .build();
     }
 

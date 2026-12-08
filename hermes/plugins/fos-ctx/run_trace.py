@@ -231,12 +231,28 @@ def post_tool_call(tool_name=None, session_id="", tool_call_id="", duration_ms=0
             return
         record = build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status,
                                    result_error_type(tool_name, status, error_type, result), error_message, time.time())
-        _ensure_worker()
-        _queue.put_nowait((url, token, str(_state_db_path()), record))
-    except queue.Full:
-        _log_once("queue_full", "fos-ctx: 실행 기록 대기열이 가득 차 기록을 버렸다")
+        _put(url, token, str(_state_db_path()), record)
     except Exception as exc:  # noqa: BLE001 - hook 은 도구 루프를 막지 않는다
         _log_once("hook:" + type(exc).__name__, "fos-ctx: 실행 기록을 만들지 못했다: %s" % type(exc).__name__)
+
+
+def enqueue(url: str, token: str, record: dict):
+    """서명까지 마친 다른 종류의 기록(모델 왕복)을 같은 대기열로 보낸다. 주소가 달라 도구 기록과 다른 요청으로 간다.
+
+    hook 안에서 부르고 바로 돌아간다. 무엇이 잘못돼도 로그만 남긴다.
+    """
+    try:
+        _put(url, token, "", record)
+    except Exception as exc:  # noqa: BLE001 - hook 은 모델 루프를 막지 않는다
+        _log_once("hook:" + type(exc).__name__, "fos-ctx: 실행 기록을 만들지 못했다: %s" % type(exc).__name__)
+
+
+def _put(url: str, token: str, db_path: str, record: dict):
+    try:
+        _ensure_worker()
+        _queue.put_nowait((url, token, db_path, record))
+    except queue.Full:
+        _log_once("queue_full", "fos-ctx: 실행 기록 대기열이 가득 차 기록을 버렸다")
 
 
 def _ensure_worker():
@@ -283,6 +299,9 @@ def _send_all(items):
 
 
 def _signed(key: str, db_path: str, record: dict, roots: dict) -> dict:
+    if record.get("kind") != TOOL_KIND:
+        # 도구가 아닌 기록은 hook 안에서 루트를 정하고 서명했다.
+        return record
     session = record["session_id"]
     cache_key = (db_path, session)
     if cache_key not in roots:

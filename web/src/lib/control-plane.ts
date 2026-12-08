@@ -236,6 +236,7 @@ export async function requestControlPlane(
      * 끝나지 않는 스트림을 옮기므로 기본값을 두지 않는다. `callControlPlane` 이 준다.
      */
     timeoutMs?: number;
+    headers?: Record<string, string>; // 더 보낼 머리글. 인증과 본문 종류는 이 함수 값이 이긴다
   } = {},
 ): Promise<ControlPlaneResponse> {
   const authorized = await authorize();
@@ -250,6 +251,7 @@ export async function requestControlPlane(
       {
         method: init.method ?? "GET",
         headers: {
+          ...init.headers,
           Authorization: `Bearer ${authorized.token}`,
           ...(init.body === undefined
             ? {}
@@ -342,7 +344,7 @@ export async function forwardControlPlane(
  */
 export async function callControlPlane<T>(
   path: string,
-  init: { method?: string; body?: unknown } = {},
+  init: Parameters<typeof requestControlPlane>[1] = {},
 ): Promise<ControlPlaneResult<T>> {
   const opened = await requestControlPlane(path, {
     ...init,

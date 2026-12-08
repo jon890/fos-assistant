@@ -13,6 +13,7 @@ import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -160,7 +161,7 @@ class ServiceConnects implements ServiceConnectRequests {
             actions.saveAndFlush(action);
             bodies.sealArgs(action, args.json());
             conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(user.id(),
-                NotificationKind.HANDOFF_REQUESTED, HandoffNeed.CONNECTION.title(), "「" + owner.title() + "」",
+                NotificationKind.HANDOFF_REQUESTED, HandoffNeed.CONNECTION.title(), NoticeBody.label("「" + owner.title() + "」"),
                 new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
             new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
             return action;

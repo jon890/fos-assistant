@@ -253,7 +253,7 @@ PR1 은 API, 사건, 저장 데이터를 바꾸지 않는다. 바뀌는 것은 �
 | [에이전트 아바타 설계](../agent-avatar/design.md) 의 "캐릭터 색과 배지(PR3)" | 첫 글자 배지 줄과 "움직이지 않는 자리는 `AgentBadge` 그대로" 문단의 개정 줄 | PR2 |
 | `web/docs/code-architecture.md` 색 표와 부품 자리 | `AgentBadge` 를 지우고 이름표 자리가 `AgentAvatar` 다 | PR2 |
 | [할 일 화면 설계](../todo-screen/design.md) 의 "옆 패널 지우기(PR2)" | 묶음이 좌우 64px 를 비운 `absolute` 자리라 "할 일" 단추를 지워도 가운데에 남는다는 개정 줄 | PR1, 겹쳐 띄우기 고침 |
-| [에이전트 팀 스펙](../../agent/agent-team/spec.md) DECISION3, [에이전트 팀 설계](../../agent/agent-team/design.md) 의 REQ2 줄과 화면 자리 표, 내장 위임 결과 줄의 이름표 문단, 기본 비서 판정 문단(관리자 목록에도 주인 기준 `primary` 가 있다), [에이전트 팀 README](../../agent/agent-team/README.md) 의 이름표 표와 목록 응답 `primary` 문단, [에이전트 아바타 README](../agent-avatar/README.md) 의 "맡김 줄, 승인 카드의 요청자, 에이전트 목록, 답 옆 이름표는 지금 이모지 이름표 그대로다" 줄, [대화 README](../chat/README.md) 의 답 이름표 줄, [에이전트 아바타 README](../agent-avatar/README.md) 의 전문 에이전트 배지 줄 | 이름표가 원 배지가 아니라 젤리이고, 이모지를 고르지 않으면 배지 없는 색 젤리라는 개정 줄과 지금 동작 | PR2 |
+| [에이전트 팀 스펙](../../agent/agent-team/spec.md) DECISION3, [에이전트 팀 설계](../../agent/agent-team/design.md) 의 REQ2 줄과 화면 자리 표, 내장 위임 결과 줄의 이름표 문단, 기본 비서 판정 문단(관리자 목록에도 주인 기준 `primary` 가 있다), [에이전트 팀 README](../../agent/agent-team/README.md) 의 이름표 표와 목록 응답 `primary` 문단, [에이전트 아바타 README](../agent-avatar/README.md) 의 문장 "맡김 줄, 승인 카드의 요청자, 에이전트 목록, 답 옆 이름표는 지금 이모지 이름표 그대로다" 줄, [대화 README](../chat/README.md) 의 답 이름표 줄, [에이전트 아바타 README](../agent-avatar/README.md) 의 전문 에이전트 배지 줄 | 이름표가 원 배지가 아니라 젤리이고, 이모지를 고르지 않으면 배지 없는 색 젤리라는 개정 줄과 지금 동작 | PR2 |
 | 이 기능의 README | 지금 동작과 상태 줄 | PR1, PR2 |
 
 새 ADR 은 만들지 않는다. 스펙의 "결정 기록 연결" 이 정한 대로 원본마다 개정 줄을 단다.

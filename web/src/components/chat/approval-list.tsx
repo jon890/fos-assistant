@@ -15,6 +15,11 @@ import { useBulkApproval } from "@/components/chat/approval-bulk";
 import { awaitingAcknowledge } from "@/components/chat/unknown-acknowledge";
 import { useContentDraftJobs } from "@/components/chat/use-content-draft-jobs";
 import {
+  UnexecutedApprovalCard,
+  awaitingUnexecuted,
+} from "@/components/chat/unexecuted-approval";
+import type { ApprovalRetry } from "@/components/chat/use-approval-retry";
+import {
   isContentDraftTerminal,
   type ContentDraftJobStatus,
 } from "@/lib/content-draft-snapshot";
@@ -46,6 +51,7 @@ export function useApprovalList({
   attached = NONE,
   shownAnswers = NO_ANSWERS,
   onChanged,
+  retry = null,
 }: {
   conversationId: string | null;
   refreshKey: number;
@@ -54,6 +60,8 @@ export function useApprovalList({
   shownAnswers?: ReadonlySet<number>;
   /** 승인이나 거절이 성공해 줄이 바뀌면 부른다. 기본 대화가 다른 대화의 기다리는 수를 다시 읽는다 */
   onChanged?: () => void;
+  /** 실행하지 못한 승인의 「다시 시도」 다. 없으면 그 카드에 「닫기」 만 둔다 */
+  retry?: ApprovalRetry | null;
 }): {
   /** 답에도 맡긴 일 카드에도 붙지 않은 줄이다. 대화 맨 아래에 그린다 */
   view: ReactNode;
@@ -175,6 +183,8 @@ export function useApprovalList({
             !(action.acknowledgedAt && !action.contentDraft) &&
             (SHOWN.includes(action.status) ||
               action.contentDraft ||
+              // 시스템이 실행하지 못한 승인은 확인할 때까지 흐름에 남는다(work-tree 스펙 DECISION17).
+              awaitingUnexecuted(action) ||
               // 그만둔 맡긴 일 카드는 거절된 승인을 그 카드 안에 남긴다(single-chat-ui spec REQ9).
               (action.status === "REJECTED" &&
                 attached.has(action.actionId))) &&
@@ -233,7 +243,10 @@ export function useApprovalList({
   );
   const ready =
     loaded !== null && loaded.conversationId === conversationId && loaded.ok;
-  const count = flowActions.length + flowJobs.length;
+  // 위 막대 한 줄의 셈은 바꾸지 않는다(work-tree 설계 「대화의 승인 카드」). 실행하지 못한 카드는 세지 않는다.
+  const count =
+    flowActions.filter((action) => !awaitingUnexecuted(action)).length +
+    flowJobs.length;
   const executing = all.flatMap((a) =>
     a.status === "EXECUTING" && !a.contentDraft ? [a.connectorId] : [],
   );
@@ -246,6 +259,15 @@ export function useApprovalList({
   const cards = (place: string, rows: ConnectorAction[]) =>
     grouped(rows).map(({ key: groupKey, actions: group }) => {
       const key = `${place}:${groupKey}`;
+      if (group.length === 1 && awaitingUnexecuted(group[0]))
+        return (
+          <UnexecutedApprovalCard
+            key={group[0].actionId}
+            action={group[0]}
+            retry={retry}
+            onChanged={changed}
+          />
+        );
       return group.length === 1 ? (
         <ApprovalCard
           key={group[0].actionId}

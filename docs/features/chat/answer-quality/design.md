@@ -140,7 +140,7 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
 | DECISION1 | 검색 도구가 꺼진 실행의 지침 | 스펙 DECISION14(사용자 2026-11-18)를 따른다. 절을 나눠 넣지 않고 한 벌의 글이 「도구가 있으면」 과 「없으면」 을 함께 말한다 | 작성자 | 제품 결정은 스펙이 갖는다. 켜진 toolset 은 Hermes 만 알고, turn 마다 읽으면 모든 답이 Hermes 왕복 하나만큼 늦어지며 그 조회가 실패하면 답도 막힌다 |
-| DECISION2 | 날짜를 넣는 자리 | turn 전용 지시 | 작성자 | 공통 지침에 넣으면 `instructions_hash` 가 날마다 바뀌어 지문으로 지침 변경을 찾지 못한다. 질문 카드의 형식 안내가 같은 자리를 쓴다([`chat.md`](../chat/README.md) 의 「에이전트가 물을 때」) |
+| DECISION2 | 날짜를 넣는 자리 | turn 전용 지시 | 작성자 | 공통 지침에 넣으면 `instructions_hash` 가 날마다 바뀌어 지문으로 지침 변경을 찾지 못한다. 질문 카드의 형식 안내가 같은 자리를 쓴다([`chat.md`](../chat/flow.md) 의 "에이전트가 물을 때") |
 | DECISION3 | 절과 날짜를 넣는 실행 | 실행 종류 「대화」 만. 위 「실행 종류」 표가 갖는다 | 작성자 | 스펙 DECISION14. 사람이 없는 트리의 결과를 전하는 turn 은 예약으로 본다. 그 트리의 지침을 바꾸지 않기로 했다 |
 | DECISION4 | 검색 서비스 값의 자리 | profile 설정. Control Plane 설정이나 화면을 만들지 않는다 | 작성자 | Hermes 가 profile 설정에서 읽는다. 값 하나를 평가 뒤 한 번 정하는 일이라 화면이 필요 없다 |
 | DECISION5 | 평가 클라이언트 | `blog/api.ts` 를 `test/model-eval/control-plane.ts` 로 옮겨 함께 쓴다 | 작성자 | 두 평가가 같은 Control Plane API 를 부른다. 복사하면 한쪽만 고쳐진다. 옮겨서 바뀌는 import 는 `blog/run.ts` 하나다 |

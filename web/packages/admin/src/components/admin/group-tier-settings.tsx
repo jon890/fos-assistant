@@ -169,7 +169,7 @@ function GroupDefaultTierField({
   value,
   onChange,
 }: {
-  tiers: ModelTier[];
+  tiers: readonly ModelTier[];
   value: ModelTierCode | null;
   onChange(tier: ModelTierCode | null): void;
 }) {
@@ -214,7 +214,7 @@ type Props = {
  */
 export function GroupTierSettings({ refreshedCatalog = null }: Props) {
   const [load, setLoad] = useState<Load>({ status: "loading" });
-  const [draftTiers, setDraftTiers] = useState<ModelTier[]>([]);
+  const [draftTiers, setDraftTiers] = useState<readonly ModelTier[]>([]);
   const [groupDefaultTier, setGroupDefaultTier] =
     useState<ModelTierCode | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);

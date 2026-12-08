@@ -25,6 +25,7 @@ import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -261,7 +262,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
             bodies.sealArgs(action, argsJson);
         }
         conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(user.id(),
-            NotificationKind.HANDOFF_REQUESTED, HandoffNeed.LOGIN.title(), "「" + ControlPlaneActions.TITLE + "」",
+            NotificationKind.HANDOFF_REQUESTED, HandoffNeed.LOGIN.title(), NoticeBody.label("「" + ControlPlaneActions.TITLE + "」"),
             new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
         new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
         return action;

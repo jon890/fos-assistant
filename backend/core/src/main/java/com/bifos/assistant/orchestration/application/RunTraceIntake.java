@@ -1,12 +1,14 @@
 package com.bifos.assistant.orchestration.application;
 
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
+import com.bifos.assistant.orchestration.application.dto.ModelTraceRecord;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
 import com.bifos.assistant.orchestration.application.dto.ToolTraceRecord;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
+import com.bifos.assistant.usage.execution.application.ModelTraceWriter;
 import com.bifos.assistant.usage.execution.application.ToolTraceWriter;
 import com.bifos.assistant.usage.execution.application.dto.ToolTrace;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
@@ -14,7 +16,9 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.infra.RunningExecutionRepository;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +41,10 @@ import org.springframework.stereotype.Service;
  *
  * <p>호출 번호가 있는 기록은 실행을 찾기 전에 {@link PluginCallEnded} 사건으로도 낸다. 하위 에이전트 session 의 기록도 낸다. 화면 넘기기가
  * 그 플러그인의 다음 호출이 끝났는지 본다(docs/features/chat/mobile-default-chat/design.md 「플러그인 성공으로 닫기」).
+ *
+ * <p>모델 왕복({@link #receiveModelTrace})도 같은 규칙으로 실행을 푼다(docs/features/admin/response-time-trends/design.md
+ * 「PR2에서 모델 왕복을 보낸다」). 다만 등록된 하위 에이전트 session 의 기록은 버리지 않고, 등록의 루트가 서명한 루트와 같을 때 그 origin
+ * 실행에 자식 session 의 줄로 남긴다. 등록이 없으면 루트의 보고로 되돌려 붙이지 않는다.
  */
 @Service
 @Slf4j
@@ -50,6 +58,7 @@ public class RunTraceIntake {
     private final ToolTraceWriter toolTraces;
     private final ApplicationEventPublisher events;
     private final LoginJudgeExecutions judges;
+    private final ModelTraceWriter modelTraces;
 
     /**
      * Hermes 와 Control Plane 의 시계 차이를 감안하는 폭이다. turn 경계에 걸린 기록은 후보가 둘이 되어 버려진다.
@@ -93,12 +102,55 @@ public class RunTraceIntake {
             || bindings.findByProfileNameAndSessionId(profileName, record.sessionId()).isPresent()) {
             return false;
         }
-        Optional<AgentExecution> execution = runningAt(profileName, record);
+        Optional<AgentExecution> execution = runningAt(profileName, record.rootSessionId(), record.startedAt());
         if (execution.isEmpty()) {
             return false;
         }
         toolTraces.receive(execution.get().id(), record.toolCallId(), trace(execution.get(), record));
         return true;
+    }
+
+
+    /**
+     * 모델 왕복과 턴 종료 표식을 실행 사건 줄로 남긴다.
+     *
+     * @param profileName 토큰이 증명한 profile
+     * @return 새로 저장한 기록의 수
+     */
+    public int receiveModelTrace(String profileName, List<ModelTraceRecord> records) {
+        int accepted = 0;
+        int dropped = 0;
+        for (ModelTraceRecord record : records) {
+            try {
+                if (receiveModelTrace(profileName, record)) {
+                    accepted++;
+                } else {
+                    dropped++;
+                }
+            } catch (RuntimeException ex) {
+                dropped++;
+                log.warn("모델 왕복 하나를 옮기지 못했다 profile={} reason={}", profileName, ex.getClass().getSimpleName());
+            }
+        }
+        if (dropped > 0) {
+            log.info("실행에 붙이지 않은 모델 왕복이 있다 profile={} dropped={}", profileName, dropped);
+        }
+        return accepted;
+    }
+
+
+    private boolean receiveModelTrace(String profileName, ModelTraceRecord record) {
+        if (judges.judgeSession(profileName, record.rootSessionId(), record.sessionId())) {
+            return false;
+        }
+        if (!record.rootSessionId().equals(record.sessionId())) {
+            return bindings.findByProfileNameAndSessionId(profileName, record.sessionId())
+                .filter(binding -> Objects.equals(binding.rootSessionId(), record.rootSessionId()))
+                .map(binding -> modelTraces.receive(binding.originExecutionId(), record.facts(), true))
+                .orElse(false);
+        }
+        Optional<AgentExecution> execution = runningAt(profileName, record.rootSessionId(), record.startedAt());
+        return execution.isPresent() && modelTraces.receive(execution.get().id(), record.facts(), false);
     }
 
 
@@ -113,15 +165,15 @@ public class RunTraceIntake {
     }
 
 
-    private Optional<AgentExecution> runningAt(String profileName, ToolTraceRecord record) {
-        if (record.startedAt() == null) {
+    private Optional<AgentExecution> runningAt(String profileName, String rootSessionId, Instant startedAt) {
+        if (startedAt == null) {
             return Optional.empty();
         }
         List<AgentExecution> candidates = executions.findRunningAt(
             profileName,
-            record.rootSessionId(),
-            record.startedAt().plus(CLOCK_TOLERANCE),
-            record.startedAt().minus(CLOCK_TOLERANCE),
+            rootSessionId,
+            startedAt.plus(CLOCK_TOLERANCE),
+            startedAt.minus(CLOCK_TOLERANCE),
             PageRequest.of(0, 2));
         return candidates.size() == 1 ? Optional.of(candidates.get(0)) : Optional.empty();
     }
