@@ -215,12 +215,12 @@ class AttachmentServiceTest {
             ids.add(upload(OWNER, mine, "image/png", IMAGE).id());
         }
 
-        service.requireAttachable(mine, ids);
+        service.requireAttachable(OWNER.id(), mine, ids);
         assertCode(() -> upload(OWNER, mine, "image/png", IMAGE), ErrorCode.VALIDATION_FAILED);
 
         List<Long> tooMany = new ArrayList<>(ids);
         tooMany.add(Long.MAX_VALUE);
-        assertCode(() -> service.requireAttachable(mine, tooMany), ErrorCode.VALIDATION_FAILED);
+        assertCode(() -> service.requireAttachable(OWNER.id(), mine, tooMany), ErrorCode.VALIDATION_FAILED);
 
         assertThat(attachments.findByConversationIdOrderByIdAsc(mine)).hasSize(30);
     }
@@ -354,10 +354,10 @@ class AttachmentServiceTest {
         Long free = upload(OWNER, mine, "image/png", IMAGE).id();
 
         for (Long id : List.of(others, bound, deleted, 987654321L)) {
-            assertCode(() -> service.requireAttachable(mine, List.of(free, id)), ErrorCode.VALIDATION_FAILED);
+            assertCode(() -> service.requireAttachable(OWNER.id(), mine, List.of(free, id)), ErrorCode.VALIDATION_FAILED);
         }
-        assertCode(() -> service.requireAttachable(mine, List.of(free, free)), ErrorCode.VALIDATION_FAILED);
-        service.requireAttachable(mine, List.of(free));
+        assertCode(() -> service.requireAttachable(OWNER.id(), mine, List.of(free, free)), ErrorCode.VALIDATION_FAILED);
+        service.requireAttachable(OWNER.id(), mine, List.of(free));
     }
 
 
@@ -440,7 +440,7 @@ class AttachmentServiceTest {
         assertThat(failed.deletedAt()).isNull();
         assertThat(failed.deletionRequestedAt()).isNotNull();
         assertCode(() -> service.read(OWNER, mine, saved.id()), ErrorCode.ATTACHMENT_GONE);
-        assertCode(() -> service.requireAttachable(mine, List.of(saved.id())), ErrorCode.VALIDATION_FAILED);
+        assertCode(() -> service.requireAttachable(OWNER.id(), mine, List.of(saved.id())), ErrorCode.VALIDATION_FAILED);
         assertCode(() -> service.attach(1001L, mine, List.of(saved.id())), ErrorCode.VALIDATION_FAILED);
         assertThat(attachments.countByConversationIdAndMessageIdIsNullAndDeletedAtIsNull(mine))
             .isZero();

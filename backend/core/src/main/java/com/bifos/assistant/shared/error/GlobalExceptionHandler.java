@@ -30,7 +30,8 @@ public class GlobalExceptionHandler {
         ApiExceptionLog.log(log, "api error", ex);
         return ResponseEntity.status(ex.code().status())
             .contentType(MediaType.APPLICATION_JSON)
-            .body(new ErrorResponse(ex.code().name(), ex.getMessage(), ex.missingToolsets(), ex.responseReason(), ex.responseReference()));
+            .body(new ErrorResponse(ex.code().name(), ex.getMessage(), ex.missingToolsets(), ex.responseReason(), ex.responseReference(),
+                ex.goneAttachmentIds()));
     }
 
 

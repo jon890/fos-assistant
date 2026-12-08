@@ -9,6 +9,7 @@ import com.bifos.assistant.chat.attachment.application.dto.InspectedImage;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.attachment.domain.AttachmentDocuments;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
+import com.bifos.assistant.chat.attachment.domain.UnsentAttachmentsGoneException;
 import com.bifos.assistant.chat.attachment.config.AttachmentProperties;
 import com.bifos.assistant.chat.attachment.infra.AttachmentStore;
 import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
@@ -231,11 +232,12 @@ public class AttachmentService {
      * 이 첨부들을 이 대화의 메시지에 묶을 수 있는지 메시지를 저장하기 전에 판정한다.
      *
      * <p>어느 까닭으로 거절했는지 갈라 알리지 않는다. 남의 번호와 없는 번호가 같은 응답이어야 번호를
-     * 훑어 남의 것을 알아낼 수 없다.
+     * 훑어 남의 것을 알아낼 수 없다. 하나 예외로, 통과하지 못한 것이 모두 요청자가 올렸지만 하루 정리로 지운 첨부이면
+     * 그 번호를 담아 {@code ATTACHMENT_GONE} 으로 알린다(첨부 스펙 REQ7). 다른 까닭이 하나라도 섞이면 지금의 거절이다.
      *
      * @return 판정을 통과한 첨부들. 요청한 번호 순서다. 목록이 비었으면 빈 목록이다
      */
-    public List<ChatAttachment> requireAttachable(Long conversationId, List<Long> attachmentIds) {
+    public List<ChatAttachment> requireAttachable(Long requesterId, Long conversationId, List<Long> attachmentIds) {
         if (attachmentIds == null || attachmentIds.isEmpty()) {
             return List.of();
         }
@@ -244,13 +246,18 @@ public class AttachmentService {
             throw notAttachable();
         }
         List<ChatAttachment> found = attachments.findByConversationIdAndIdIn(conversationId, attachmentIds);
-        boolean allFree = found.size() == attachmentIds.size()
-            && found.stream()
-                .allMatch(it -> it.messageId() == null
-                    && !it.isDraftImageCopy()
-                    && it.isVisible()
-                    && readable(it.id(), conversationId, it.uploadedByUserId()));
-        if (!allFree) {
+        if (found.size() != attachmentIds.size()) {
+            throw notAttachable();
+        }
+        List<ChatAttachment> blocked = found.stream()
+            .filter(it -> it.messageId() != null || it.isDraftImageCopy() || !it.isVisible()
+                || !readable(it.id(), conversationId, it.uploadedByUserId()))
+            .toList();
+        if (!blocked.isEmpty()) {
+            if (blocked.stream().allMatch(it -> it.isUnsentCleanedFor(requesterId))) {
+                throw new UnsentAttachmentsGoneException(blocked.stream()
+                    .sorted(Comparator.comparingInt(it -> attachmentIds.indexOf(it.id()))).map(ChatAttachment::id).toList());
+            }
             throw notAttachable();
         }
         return found.stream()

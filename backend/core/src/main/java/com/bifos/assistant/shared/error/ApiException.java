@@ -47,4 +47,10 @@ public class ApiException extends RuntimeException {
     public List<String> missingToolsets() {
         return missingToolsets;
     }
+
+
+    /** 요청자가 올렸지만 보내지 않아 하루 정리로 지운 첨부의 번호다. 그 거절에만 있고 다른 오류는 null 이다. */
+    public List<Long> goneAttachmentIds() {
+        return null;
+    }
 }
