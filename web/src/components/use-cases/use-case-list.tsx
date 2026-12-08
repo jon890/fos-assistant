@@ -22,8 +22,16 @@ import {
   type UseCaseCard,
   type UseCases,
 } from "@/lib/use-cases";
+import { suggestionsIn } from "@/lib/task-catalog";
+import {
+  CatalogSections,
+  HiddenNotice,
+  PickedSuggestions,
+} from "./catalog-sections";
+import { catalogActions } from "./catalog-actions";
 import { UseCaseDetail, type DetailTarget } from "./use-case-detail";
 import { CardIcon, CategoryIcon } from "./use-case-look";
+import { useTaskCatalog } from "./use-task-catalog";
 
 async function readUseCases(): Promise<UseCases | string> {
   try {
@@ -79,7 +87,7 @@ function CaseCard({
       <button
         type="button"
         aria-haspopup="dialog"
-        onClick={() => onOpen({ card, connectable })}
+        onClick={() => onOpen({ kind: "template", card, connectable })}
         className="flex h-full w-full items-center gap-3 rounded-md border border-border p-3 text-left hover:bg-accent"
       >
         <CardIcon card={card} />
@@ -160,6 +168,9 @@ function SectionHead({
  * 「시작하기」 는 목표 글과 번호 단계(`startText`)를 기본 대화에서 보내고, 아래 묶음의 「연결하기」 는 그 플러그인의 연결 화면으로 간다.
  * 글은 주소에 넣지 않고 탭 사이 저장소로 넘긴다(single-chat-ui design DECISION20). 맨 위 범주 칩으로 두 묶음을 함께 거르고 처음은
  * 「전체」 다(single-chat-ui spec DECISION55).
+ *
+ * <p>「전체」 에서는 칩 위에 맞춤 카드 두 절(「이어서 하기」, 「비서의 제안」)을 둔다. 범주를 고르면 두 절이 없고 그 범주의 제안 카드가 템플릿 위에
+ * 온다(task-catalog spec REQ6, REQ12). 맞춤 카드 읽기가 실패해도 템플릿은 그대로 쓴다(스펙 REQ17).
  */
 export function UseCaseList() {
   const router = useRouter();
@@ -186,29 +197,54 @@ export function UseCaseList() {
   }, []);
   useEffect(load, [load]);
 
-  function start(card: UseCaseCard) {
+  /** 보낼 글을 탭 사이 저장소에 두고 기본 대화로 간다. 저장소를 막은 브라우저는 글을 넘기지 못하고 대화로만 옮긴다 */
+  function sendInChat(text: string) {
     try {
-      sessionStorage.setItem(
-        USE_CASE_PROMPT_KEY,
-        startText(card.prompt, card.steps),
-      );
+      sessionStorage.setItem(USE_CASE_PROMPT_KEY, text);
     } catch {
-      // 저장소를 막은 브라우저는 글을 넘기지 못한다. 대화로만 옮긴다.
+      // 위 설명대로 대화로만 옮긴다.
     }
     router.push("/");
   }
 
+  function start(card: UseCaseCard) {
+    sendInChat(startText(card.prompt, card.steps));
+  }
+
+  const catalog = useTaskCatalog();
+  const actions = catalogActions({
+    catalog,
+    sendInChat,
+    goToChat: () => router.push("/"),
+    closeDetail: () => setDetailOpen(false),
+  });
+
+  const resumeCards = catalog.resume ?? [];
   const empty =
     cases !== null &&
     cases.available.length === 0 &&
-    cases.connectable.length === 0;
-  const categories = cases === null ? [] : shownCategories(cases);
+    cases.connectable.length === 0 &&
+    resumeCards.length === 0 &&
+    catalog.suggestions.length === 0 &&
+    catalog.suggestionState !== "PREPARING";
+  const categories =
+    cases === null
+      ? []
+      : shownCategories(
+          cases,
+          catalog.suggestions.map((card) => card.category),
+        );
   // 다시 읽은 뒤 고른 범주의 카드가 없어졌으면 「전체」 로 본다.
   const selected =
     filter !== ALL_CATEGORIES && categories.includes(filter)
       ? filter
       : ALL_CATEGORIES;
   const shown = cases === null ? null : inCategory(cases, selected);
+  // 범주를 고르면 두 절이 없고 그 범주의 제안 카드가 템플릿 위에 온다(task-catalog spec REQ12, DECISION17).
+  const pickedSuggestions =
+    selected === ALL_CATEGORIES
+      ? []
+      : suggestionsIn(catalog.suggestions, selected);
 
   return (
     <PageFrame {...PAGE_HEADS.useCases}>
@@ -230,6 +266,14 @@ export function UseCaseList() {
         />
       ) : (
         <div className="flex flex-col gap-6">
+          {selected === ALL_CATEGORIES ? (
+            <CatalogSections
+              resume={resumeCards}
+              suggestions={catalog.suggestions}
+              preparing={catalog.suggestionState === "PREPARING"}
+              onOpen={openDetail}
+            />
+          ) : null}
           {categories.length > 1 ? (
             <CategoryChips
               categories={[ALL_CATEGORIES, ...categories]}
@@ -237,6 +281,7 @@ export function UseCaseList() {
               onSelect={setFilter}
             />
           ) : null}
+          <PickedSuggestions cards={pickedSuggestions} onOpen={openDetail} />
           {shown && shown.available.length > 0 ? (
             <section aria-labelledby="use-cases-available">
               <SectionHead
@@ -282,7 +327,9 @@ export function UseCaseList() {
         open={detailOpen}
         onOpenChange={setDetailOpen}
         onStart={start}
+        actions={actions}
       />
+      <HiddenNotice shown={catalog.hidden !== null} onUndo={catalog.undo} />
     </PageFrame>
   );
 }

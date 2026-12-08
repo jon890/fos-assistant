@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useInsertionEffect,
   useRef,
   useState,
@@ -18,6 +19,7 @@ import {
   type ResumeResult,
 } from "@/lib/briefing-resume";
 import type { PendingResult } from "@/lib/pending-messages";
+import { CATALOG_RESUME_KEY } from "@/lib/task-catalog";
 import { ResultTodosProvider } from "./result-todos";
 import { scrollToFlowTodo } from "./todo-entry-focus";
 import type { PendingQueueControl } from "./use-pending-queue";
@@ -73,17 +75,51 @@ export function useResumeBriefing(
       (data) => data.queue,
     );
     if (result.ok)
-      goToLiveCard(result.data, (id, askIndex) => {
-        const pages = latest.current.paging;
-        void pages.openMessage({ messageId: id }).then((loaded) => {
-          if (!loaded) return;
-          pages.jumpTo(id);
-          if (askIndex !== null) seekAskCard(id, askIndex);
-        });
-      });
+      goToLiveCard(result.data, answerOpener(latest.current.paging));
     return result;
   }, []);
   return enabled ? run : null;
+}
+
+/** 선택 카드가 든 답을 받지 않았으면 주변을 받아 열고 그 답과 카드로 간다 */
+function answerOpener(pages: MessagePaging) {
+  return (id: number, askIndex: number | null) => {
+    void pages.openMessage({ messageId: id }).then((loaded) => {
+      if (!loaded) return;
+      pages.jumpTo(id);
+      if (askIndex !== null) seekAskCard(id, askIndex);
+    });
+  };
+}
+
+/**
+ * 맡길 일 탭의 「이어 하기」 가 넘긴 살아 있는 카드로 간다(task-catalog spec REQ8). 탭 사이 저장소의 결과를 처음 읽기를 마친 뒤(`ready`) 한 번 꺼내
+ * 지우고 브리핑의 [이어 하기] 와 같은 함수로 간다. 저장소를 막은 브라우저는 대화 맨 아래에 머문다.
+ */
+export function useCatalogResumeEntry(ready: boolean, paging: MessagePaging) {
+  const taken = useRef(false);
+  useEffect(() => {
+    if (!ready || taken.current) return;
+    taken.current = true;
+    let saved: string | null = null;
+    try {
+      saved = sessionStorage.getItem(CATALOG_RESUME_KEY);
+      if (saved !== null) sessionStorage.removeItem(CATALOG_RESUME_KEY);
+    } catch {
+      return;
+    }
+    if (saved === null) return;
+    let result: ResumeResult;
+    try {
+      result = JSON.parse(saved) as ResumeResult;
+    } catch {
+      return;
+    }
+    // 목록이 맨 아래에 붙은 다음 그림에서 찾는다.
+    window.requestAnimationFrame(() =>
+      goToLiveCard(result, answerOpener(paging)),
+    );
+  }, [ready, paging]);
 }
 
 /**
