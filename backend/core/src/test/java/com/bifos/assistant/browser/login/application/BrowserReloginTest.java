@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -483,7 +484,7 @@ class BrowserReloginTest {
         Relogin result = relogin.attempt(OWNER, STUCK, 11L);
 
         assertThat(result.done()).isTrue();
-        assertThat(result.tries()).extracting(ReloginTry::provider, ReloginTry::result).containsExactly(org.assertj.core.groups.Tuple.tuple("google.com",
+        assertThat(result.tries()).extracting(ReloginTry::provider, ReloginTry::result).containsExactly(tuple("google.com",
             ReloginTry.Result.DONE));
         verify(providers).attempt(any(), eq(STUCK), argThat(option -> "google.com".equals(option.site())), any());
         verify(saved, never()).markAttempt(any(), any());
@@ -503,7 +504,7 @@ class BrowserReloginTest {
 
         assertThat(result.done()).isTrue();
         assertThat(result.tries()).extracting(ReloginTry::provider, ReloginTry::result).containsExactly(
-            org.assertj.core.groups.Tuple.tuple(null, ReloginTry.Result.NEXT), org.assertj.core.groups.Tuple.tuple("google.com", ReloginTry.Result.DONE));
+            tuple(null, ReloginTry.Result.NEXT), tuple("google.com", ReloginTry.Result.DONE));
         verify(logins).dispose(OWNER, tab);
         verify(saved, times(2)).markAttempt(OWNER, "naver.com");
     }

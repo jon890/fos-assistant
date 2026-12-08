@@ -45,6 +45,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -179,7 +180,7 @@ class ProviderLoginsTest {
         when(saved.anyReady(OWNER)).thenReturn(true);
         when(saved.rows(eq(OWNER), any())).thenAnswer(call -> {
             Map<String, ReloginOrder.Row> asked = new HashMap<>();
-            ((java.util.Collection<?>)call.getArgument(1)).forEach(site -> Optional.ofNullable(rows.get(String.valueOf(site)))
+            ((Collection<?>)call.getArgument(1)).forEach(site -> Optional.ofNullable(rows.get(String.valueOf(site)))
                 .ifPresent(row -> asked.put(String.valueOf(site), row)));
             return asked;
         });
