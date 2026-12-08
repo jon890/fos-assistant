@@ -38,7 +38,7 @@
 | `chat` | `conversation`, `delivery`, `modelchoice`, `attachment`, `artifact`, `contentdraft`, `reply`, `starter`, `room`, `turn`, `nextturn`, `recovery`, `purge` |
 | `connector` | `connection`, `site`, `briefing`, `oauth`, `action`, `financial`, `contentdraft`, `secret`, `approval`, `offer`, `handoff`, `plan` |
 | `proactive` | `check`, `seed`, `organize` |
-| `usage` | `pricing`, `execution`, `subagent`, `tree`, `summary` |
+| `usage` | `pricing`, `execution`, `responsetime`, `subagent`, `tree`, `summary` |
 | `skill` | `usage`, `library`, `upload` |
 
 하위 기능이 맡는 일은 아래와 같다.
@@ -73,6 +73,7 @@
 | `proactive.organize` | 하루 한 번 사용자의 개인 기억 collection 마다 도는 하루 정리 실행기(2026-12-07 기억 저장 기준 PR2b 에서 더함. ADR-20261204 / memory-job-runs) |
 | `usage.pricing` | 가격표와 비용 환산 |
 | `usage.execution` | 실행 기록, 실행 사건, 실행 질문 연결, 사용자 실행 한도 |
+| `usage.responsetime` | 대화 실행의 응답 시간 기록, 종류별 순번과 묶음 집계 |
 | `usage.subagent` | native 하위 에이전트 사용량의 재조회와 원장 |
 | `usage.tree` | 실행 트리와 루트 실행 목록 |
 | `usage.summary` | 월 합계와 축별 집계 |

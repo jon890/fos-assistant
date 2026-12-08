@@ -6,6 +6,7 @@ import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;
@@ -25,6 +26,7 @@ class SelectedOfferApprovals implements OfferApprovals {
     private final ProductOfferRepository offers;
     private final ConnectorActionRepository actions;
     private final CheckoutDrafts drafts;
+    private final SubtaskExecutionRepository subtaskExecutions;
 
 
     @Override
@@ -47,12 +49,16 @@ class SelectedOfferApprovals implements OfferApprovals {
 
 
     @Override
-    public Optional<Selected> find(Long userId, Long conversationId, UUID offerId, Instant now) {
-        var found = offerId == null
-            ? offers.findFirstByUserIdAndConversationIdAndStatusAndActionIdIsNullAndExpiresAtAfterOrderByIdDesc(
+    public Optional<Selected> find(Long userId, Long conversationId, UUID offerId, Long subtaskId, Instant now) {
+        var candidates = offerId == null
+            ? offers.findByUserIdAndConversationIdAndStatusAndActionIdIsNullAndExpiresAtAfterOrderByIdDesc(
                 userId, conversationId, OfferStatus.CHOSEN, now)
-            : offers.findByPublicIdAndUserId(offerId, userId).filter(offer -> conversationId.equals(offer.conversationId()));
-        return found.filter(offer -> offer.status() == OfferStatus.CHOSEN).filter(SelectedOfferApprovals::directApproval)
+            : offers.findByPublicIdAndUserId(offerId, userId).filter(offer -> conversationId.equals(offer.conversationId())).stream().toList();
+        return candidates.stream()
+            .filter(offer -> offer.status() == OfferStatus.CHOSEN)
+            .filter(SelectedOfferApprovals::directApproval)
+            .filter(offer -> Objects.equals(subtaskExecutions.findSubtaskId(offer.originExecutionId()), subtaskId))
+            .findFirst()
             .map(offer -> new Selected(offer.publicId(), offer.conversationId(), offer.bindingId(), offer.actionId(),
                 offer.choice(), offer.expiresAt()));
     }
@@ -80,7 +86,9 @@ class SelectedOfferApprovals implements OfferApprovals {
     }
 
 
+    /** 사람이 판매처 단추로 고른 카드다. 쇼핑 담당이 고른 카드({@code by} 가 {@code DELEGATED}, {@code SINGLE})는 사람의 승인이 아니다. */
     private static boolean directApproval(ProductOffer offer) {
-        return !CheckoutDrafts.requested(offer) && offer.choice() != null && JSON.readTree(offer.choice()).path("chosen_at").isString();
+        return !CheckoutDrafts.requested(offer) && offer.choice() != null && JSON.readTree(offer.choice()).path("chosen_at").isString()
+            && !SubtaskOfferWaits.picker(offer).agent();
     }
 }

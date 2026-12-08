@@ -34,5 +34,6 @@ covers: `docs/features/memory/memory-capture-rules/spec.md`, `backend/core/src/m
 - 하루 정리 실행기가 collection 마다 하루 한 번 비밀값과 옛 줄을 치우고 기억 도구만 쓰는 모델 실행으로 합치기, 보관, 남은 제안 처리를 한다. 설정 스위치로 켜며 fos-ctx 1.29.0 배포 뒤 켠다. 규칙은 [기억](../memory/flow.md) 의 "하루 정리" 가 갖는다
 - 정비 작업이 하루 한 번(서비스 시간대 00:05) 정비 규칙에 걸린 개인 맥락 주제 문서를 바로 보관하고 `MAINTENANCE_APPLIED` 사건을 남긴다. 하루 정리 모델은 끝난 진행 중인 일과 지난 마감도 보관하고, 반복하는 일과 진행 중인 일은 남긴다. 사람이 되살린 문서는 둘 다 다시 보관하지 않는다. 그날의 알림 줄이 규칙 보관과 모델 보관을 더해 "기억 n개를 보관했어요" 를 남긴다. `/memory` 에 정비 후보 절과 자동 보관 허락 표시는 없다. 규칙은 [기억](../memory/flow.md) 의 "정비 루프" 와 "하루 정리" 가 갖는다
 - 이 기능 전에 남은 제안은 화면에 보이지 않고 받아들이기와 거절 API 도 없다. 하루 정리가 옮기거나 지운다(스펙 DECISION42). 같은 글을 다시 남기면 받아들여진다
-- 네이버 블로그 문체 스킬은 정리한 문체를 결과에 적고 비서가 선택 카드로 물은 뒤, 기억하기를 고르면 다시 맡겨 저장한다
-- 기능 묶음은 `backend/core/src/main/resources/quality/bundles/memory-capture-rules.json` 이다. 블로그 문체 문항은 사람 계정의 블로그 연결이 있어야 해 묶음에 넣지 않고 배포 뒤 사람 계정으로 한 번 왕복시켜 본다
+- 네이버 블로그 문체 스킬은 정리한 문체를 보이고 블로그 담당이 질문 카드(`ask_user`)로 기억할지 직접 묻는다. 기억하기를 고르면 같은 실행에서 이어 가며 카드에 보인 문체를 `memory_remember` 로 저장한다. 이 흐름은 [맡은 에이전트의 질문 카드](../../agent/delegated-ask/README.md) 가 바꿨다(스펙 머리의 고침 줄)
+- 처음 채우기 지시(`ProactiveCheckInstructions.KNOWLEDGE_SEED_RULES`)는 `ProactiveCheckRun.instructions()` 가 아직 가리키지만, 처음 채우기 실행기를 예약하지 않아 쓰이지 않는다. 이 상수를 지울지는 `knowledge_seed` 테이블을 지우는 PR 에서 함께 정한다
+- 기능 묶음은 `backend/core/src/main/resources/quality/bundles/memory-capture-rules.json` 이다. 블로그 문체 문항은 사람 계정의 블로그 연결이 있어야 해 묶음에 넣지 않고 배포 뒤 사람 계정으로 한 번 왕복시켜 본다. 받지 않는 에이전트의 지시문에 커리어 기억이 없다는 REQ6 문항도 평가 전용 사용자의 기본 에이전트로는 만들 수 없어 묶음에 넣지 않고 `ContextAssemblerTest` 가 지킨다

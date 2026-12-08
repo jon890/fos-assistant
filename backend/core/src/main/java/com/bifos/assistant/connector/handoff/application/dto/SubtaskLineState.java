@@ -12,6 +12,8 @@ public enum SubtaskLineState {
     BROWSER_WAIT,
     /** 확인 필요 */
     NEEDS_ACTION,
+    /** 시간 지남. 멈췄고 사람 손은 없고 수명이 지난 고르기 카드나 구매 승인 카드가 있다. 다시 찾기나 그만두기를 기다린다 */
+    TIMED_OUT,
     /** 끝남 */
     SUCCEEDED,
     /** 실패 */
@@ -22,8 +24,14 @@ public enum SubtaskLineState {
     STOPPED;
 
 
-    /** 끝나지 않은 줄인가. */
+    /** 끝나지 않은 줄인가. 시간 지남은 사람이 다시 찾기를 누를 때까지 서 있으므로 끝나지 않은 줄이지만 진행 중으로 세지 않는다. */
     public boolean open() {
         return this != SUCCEEDED && this != FAILED && this != SKIPPED && this != STOPPED;
+    }
+
+
+    /** 진행 중이거나 차례를 기다리는 줄인가. 카드를 진행 중으로 만든다. */
+    public boolean moving() {
+        return open() && this != TIMED_OUT;
     }
 }

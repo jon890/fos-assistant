@@ -31,7 +31,7 @@
 | 결과의 신뢰 경계 | 직접 부른 플러그인 도구의 결과는 `fos-ctx` 의 `transform_tool_result` hook 이 Control Plane 과 같은 모양의 `<external-data>` 로 감싼다. Hermes 는 그 위에 MCP 결과를 `<untrusted_tool_result>` 로 한 번 더 감싼다. 승인한 호출의 결과를 전하는 자동 turn 은 Control Plane 이 감싼다. 실행 기록의 도구 내용은 플러그인 도구의 것만 가린다 |
 | 바인딩 상태와 에이전트 | 바인딩은 `PENDING` 과 `READY` 를 갖는다. 바인딩 상태가 에이전트를 켜거나 끄지 않는다. `READY` 가 아닌 바인딩의 도구는 판정이 막고, 에이전트의 다른 도구는 그대로 돈다. `PENDING` 이 `READY` 가 되는 길은 [ADR-20261204 / connector-apply](ADR-20261204-connector-apply.md) 가 갖는다 |
 | 떼기 | 도구 목록에서 이름을 빼므로 다음 실행부터 막힌다. 떼기 전에 시작한 실행이 그 서버를 쥐고 있어도 대응 파일에 남은 서버로 그 호출을 판정이 막는다 |
-| 붙일 수 있는 profile | 대시보드 plugin 이 플러그인을 받는다고 표시한 profile 이고 `fos-ctx` 가 켜져 있으며 `platform_toolsets.api_server` 목록에 Control Plane MCP 가 있어야 한다. Control Plane 이 만든 profile 은 처음부터 받고, 사람이 만든 profile 은 운영자가 표식과 `fos-ctx` 와 Control Plane MCP 를 넣은 뒤에 받는다. 조건의 정확한 모양은 [플러그인 연결](../features/connectors/connector/README.md) 이 갖는다 |
+| 붙일 수 있는 profile | 대시보드 plugin 이 플러그인을 받는다고 표시한 profile 이고 `fos-ctx` 가 켜져 있으며 `platform_toolsets.api_server` 목록에 Control Plane MCP 가 있어야 한다. Control Plane 이 만든 profile 은 처음부터 받고, 사람이 만든 profile 은 운영자가 표식과 `fos-ctx` 와 Control Plane MCP 를 넣은 뒤에 받는다. 조건의 정확한 모양은 [플러그인 연결](../features/connectors/connector/flow.md) 이 갖는다 |
 | 먼저 살펴보기 | 살펴보기 turn 은 그 에이전트에 붙은 연결의 도구를 직접 부르고, 플러그인 도구 판정의 살펴보기 경계가 그 호출에 그대로 걸린다. 살펴보기 트리는 다른 에이전트에 맡기지 않는다. 다른 에이전트는 셸이나 브라우저를 가질 수 있어 읽기 경계 밖이기 때문이다. [ADR-080](ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 과 [ADR-082](ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md) 의 "맡길 수 있는 곳은 요청자의 커넥터 에이전트뿐" 을 대체한다 |
 | 이름 겹침 | 한 에이전트에 붙인 플러그인끼리 서버 이름, env 이름, 스킬 이름이 겹치거나, 플러그인 스킬 이름이 그 에이전트의 다른 스킬과 겹치면 붙이지 못한다 |
 
@@ -77,4 +77,4 @@
   - 플러그인의 지침은 스킬이라 모델이 읽을 때만 들어가고, `skills` 도구가 꺼진 에이전트는 받지 못한다.
   - 도구 목록을 두 곳(설치와 도구 저장)이 나눠 쓴다. 도구 저장이 플러그인 서버 이름을 빠뜨리면 대시보드 plugin 이 거절해 저장이 실패한다. 조용히 지워지는 쪽보다 낫다.
 
-- **적용 범위**: `connector` 와 `agent` 패키지, `ConnectorPolicyService`, `McpCallerResolver`, 먼저 살펴보기의 시작 전 점검, 대시보드 plugin 의 플러그인 설치, `fos-ctx` 의 판정, "연결" 화면과 에이전트 상세의 "연결" 절. 흐름과 계약은 [플러그인 연결](../features/connectors/connector/README.md) 이 갖는다.
+- **적용 범위**: `connector` 와 `agent` 패키지, `ConnectorPolicyService`, `McpCallerResolver`, 먼저 살펴보기의 시작 전 점검, 대시보드 plugin 의 플러그인 설치, `fos-ctx` 의 판정, "연결" 화면과 에이전트 상세의 "연결" 절. 흐름과 계약은 [플러그인 연결](../features/connectors/connector/flow.md) 이 갖는다.

@@ -7,6 +7,7 @@ import { cn } from "cn";
 import {
   taskActive,
   taskCardKey,
+  taskStoppable,
   taskProgressLine,
   type TaskCard,
   type TaskCardState,
@@ -55,7 +56,9 @@ export function WorkCardView({
   const keepOpen =
     card.state === "SUCCEEDED" &&
     card.subtasks.some((line) => (line.report ?? null) !== null);
-  const rowsShown = active || keepOpen || open;
+  // 시간이 지난 카드는 셈에 들지 않지만 끝나지 않은 일이라 줄을 늘 보인다(multi-task-card design 「플러그인 카드 기다림과 단계 보기」).
+  const live = taskStoppable(card);
+  const rowsShown = live || keepOpen || open;
   const inRows = new Set(
     rowsShown ? card.subtasks.flatMap((line) => line.approvalIds) : [],
   );
@@ -72,7 +75,7 @@ export function WorkCardView({
       data-flow-todo={active ? "true" : undefined}
       className={cn(
         "mt-2 rounded-lg border border-border text-sm",
-        active || keepOpen ? "bg-card p-3" : "px-3 py-2",
+        live || keepOpen ? "bg-card p-3" : "px-3 py-2",
       )}
     >
       <WorkCardHead
@@ -106,7 +109,7 @@ export function WorkCardView({
           className="mt-1"
         />
       ) : null}
-      {active || keepOpen ? null : (
+      {live || keepOpen ? null : (
         <Button
           type="button"
           variant="link"

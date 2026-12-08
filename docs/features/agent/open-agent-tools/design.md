@@ -228,7 +228,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 | 그룹 공개 전용 공간 | [`hermes/README.md`](../../../../hermes/README.md) 의 "셸 실행 공간" | PR2 |
 | 먼저 살펴보기의 쓰기 설정, 위임, 되묻기, 제안 | [먼저 살펴보기](../../proactive/proactive/flow.md) 의 "시작 전 점검" 과 사건 실행 절 | PR3 |
 | 아침 브리핑의 쓰기 카드 | [단일 대화 화면 스펙](../../chat/single-chat-ui/spec.md) REQ12 의 개정 줄 | PR3 |
-| 플러그인 판정 표와 허락 | [플러그인 정책](../../connectors/connector-policy/README.md) 의 "도구 호출 판정" 과 허락 절 | PR4 |
+| 플러그인 판정 표와 허락 | [플러그인 정책](../../connectors/connector-policy/flow.md) 의 "도구 호출 판정" 과 허락 절 | PR4 |
 | 화면 조작의 사람 몫 | [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "사람 몫 자동 멈춤" | PR4 |
 | 저장한 로그인 사용 기록 | [대화 안 로그인](../../browser/in-chat-login/README.md) 의 사용 기록 절, [서비스 연결 설계](../../connectors/chat-service-connection/design.md) 의 "PR2 저장한 로그인 꺼내기 기록" 은 PR5 가 먼저 머지되면 처음부터 작업 기록을 쓴다 | PR5 |
 | 작업 기록 표 | [`data-schema.md`](../../../../backend/docs/data-schema.md) | PR5 |

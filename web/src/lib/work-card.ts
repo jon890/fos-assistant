@@ -21,6 +21,7 @@ export type SubtaskLineState =
   | "WAITING_PREVIOUS"
   | "BROWSER_WAIT"
   | "NEEDS_ACTION"
+  | "TIMED_OUT"
   | "SUCCEEDED"
   | "FAILED"
   | "SKIPPED"
@@ -32,6 +33,7 @@ const LINE_STATES: readonly SubtaskLineState[] = [
   "WAITING_PREVIOUS",
   "BROWSER_WAIT",
   "NEEDS_ACTION",
+  "TIMED_OUT",
   "SUCCEEDED",
   "FAILED",
   "SKIPPED",
@@ -49,6 +51,12 @@ export type SubtaskLine = {
   progress: TaskProgress | null;
   handoffIds: string[];
   approvalIds: string[];
+  /**
+   * 이 줄의 하위 작업 실행이 띄운 상품 고르기 카드 번호다. 만든 차례다. 화면은 이 카드를 답 아래가 아니라 줄 안에 그린다
+   * (docs/features/connectors/purchase-flow/design.md 의 「PR7 카드 한 장(웹)」). 옛 서버 응답과 라우트를 거치지 않은 값에는 없을 수 있어
+   * 화면은 `?? []` 로 꺼낸다
+   */
+  offerIds?: string[];
   /** 이 줄의 맡은 에이전트와 그 아래 맡긴 실행이 올린 질문 카드다(delegated-ask design 「카드 응답」). 없을 수 있다(`TaskCard.asks`) */
   asks?: DelegatedAsk[];
   /** 맡은 에이전트가 남긴 마지막 보고다. 없으면 null 이고 지금처럼 상태 문구와 결과 글만 보인다(spec DECISION45) */
@@ -110,6 +118,8 @@ export function subtaskStateText(
       return line.progress?.text?.trim() || "브라우저 차례를 기다려요";
     case "NEEDS_ACTION":
       return "확인이 필요해요";
+    case "TIMED_OUT":
+      return "시간이 지났어요";
     case "SUCCEEDED":
       return "끝났어요";
     case "FAILED":
@@ -213,6 +223,7 @@ function safeSubtaskLine(value: unknown): SubtaskLine | null {
     progress: safeProgress(row.progress),
     handoffIds: ids("handoffIds"),
     approvalIds: ids("approvalIds"),
+    offerIds: ids("offerIds"),
     asks: safeDelegatedAsks(row.asks),
     report: safeWorkReport(row.report),
     stepCount:

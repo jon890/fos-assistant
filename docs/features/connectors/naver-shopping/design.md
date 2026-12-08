@@ -15,7 +15,7 @@
 | REQ6 | PR1 | 도구 선언에 범용 칸 `attended_only` 를 더한다. turn 을 열 때 실행 줄에 「사람이 없는 실행」 표식을 남기고, Control Plane 의 도구 판정이 그 트리의 호출을 거절한다 |
 | REQ7 | PR2 | 플러그인 결과의 `handoff` 칸을 fos-ctx `transform_tool_result` hook 이 Control Plane 에 알리고, 판정 줄에 적은 넘기기로 웹이 카드를 그린다. 알림은 `HANDOFF_REQUESTED`. 아래 「PR2 화면 넘기기」 |
 | REQ8 | PR2 | 「다 했어요」 가 정해 둔 글을 다음 메시지로 보내고, 사람이 보낸 turn 의 시작이 열린 넘기기를 닫는다. 플러그인은 다음 호출에서 남긴 탭을 닫는다. 닫는 때는 [휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 「넘기기의 상태」 가 바꿨다(2026-11-28) |
-| REQ9 | PR3a | 사용자 결정 2026-11-21 로 없앰. [ADR-20261121 / purchase-approval](../../../adr/ADR-20261121-purchase-approval.md) |
+| REQ9 | PR3a | 사용자 결정 2026-11-21 로 없앰. [ADR-20261121 / purchase-approval](../../../adr/archive/ADR-20261121-purchase-approval.md) |
 | REQ10 | PR3b, PR3c | 금융 준비 틀에 주문서 종류(`CHECKOUT`)를 더한 서버 요약 카드. 아래 「PR3 승인 카드와 주문서」 |
 | REQ11 | PR3c | 승인 뒤 ticket 을 한 번 소비하고 주문서까지 가는 `fill_checkout`. 결제 단추 경로가 없다 |
 | REQ12 | PR3b, PR3c | 주문서 최종 금액을 결과 판정이 승인한 예상 합계에 견주고 `payment` 넘기기를 적는다 |
@@ -70,7 +70,7 @@ connector 가 `task` 의 저장소를 읽지 않는 까닭은 `task` 가 이미 
 | 도구 | 위험도 | `attended_only` | 인자 | 결과 |
 | --- | --- | --- | --- | --- |
 | `check_shopping_login` | `READ` | 참 | 없음 | `{browser: "connected", logged_in: true}`. 쿠키가 없으면 `NAVER_SHOPPING_LOGIN_REQUIRED` |
-| `search_products` | `READ` | 참 | `query`(1~100자, 한 줄), 선택 `sort`(값은 [기능 문서](README.md#도구와-정책)) | `{query, count, products: [...]}` |
+| `search_products` | `READ` | 참 | `query`(1~100자, 한 줄), 선택 `sort`(값은 [기능 문서](flow.md#도구와-정책)) | `{query, count, products: [...]}` |
 | `get_product_detail` | `READ` | 참 | `url`(검색 결과의 상품 주소, 2,048자까지) | 종류별 결과(아래) |
 
 확인 도구도 `attended_only` 다. 에이전트에게도 MCP 도구로 보여 예약 작업이 부르면 꺼진 브라우저를 켠다. 연결 확인은 도구 판정을 거치지 않는 대시보드 직접 호출이라 칸이 있어도 막히지 않는다.
@@ -201,7 +201,7 @@ Hermes v0.21.6 의 도구 검색은 등록 이름(`mcp__naver_shopping__search_p
 | 이름 중복 | 이 저장소의 플러그인 사이에 같은 도구 이름이 없다 | 모든 플러그인. 지금 중복이 없다. 플러그인 하나를 보는 `check_connector` 밖에 디렉터리 목록을 받는 교차 검사 함수를 따로 둔다 |
 
 기존 세 플러그인을 예외로 두는 까닭은 플러그인마다 다르다.
-토스증권은 `execution_guard` 가 있어 설명을 바꾸면 manifest SHA 가 바뀌고 열린 금융 ticket 과 승인이 무효가 된다([플러그인 도구 정책](../connector-policy/README.md)의 「표시 메타데이터와 보호 해시」).
+토스증권은 `execution_guard` 가 있어 설명을 바꾸면 manifest SHA 가 바뀌고 열린 금융 ticket 과 승인이 무효가 된다([플러그인 도구 정책](../connector-policy/flow.md)의 "표시 메타데이터와 보호 해시").
 Gmail 과 네이버 블로그는 SHA 문제는 없지만, 설명은 모델이 도구를 고르는 지시문이라 바꾸면 그 플러그인의 동작 확인(블로그의 모델 평가 등)을 다시 돌아야 한다. 이 PR 의 관심사가 아니다.
 예외 목록은 늘리지 않는다는 주석과 함께 검사 파일에 두고, 기존 플러그인의 설명을 고치는 PR 에서 목록에서 뺀다.
 이름 중복을 막는 까닭은 도구 검색이 서버 이름 없이 도구 낱말로 걸릴 때 두 플러그인의 같은 이름이 함께 나와 모델이 엉뚱한 서버를 고르기 때문이다. 확인 도구 이름을 블로그의 `session_status` 와 다르게 지은 것도 그래서다.
@@ -453,7 +453,7 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 
 ### 채우기(REQ11, PR3c)
 
-> 2026-12-05 바뀜: 아래 4, 6, 7 단계(구매 단추 대기, "구매하기" 와 상품 구매 층의 옵션, 수량, "바로구매" 누르기)와 그 진단은 지웠다. 그 길은 사이트마다 다른 화면 조작이라 코드에 두지 않고, 에이전트가 화면을 읽고 작업 지식 playbook 의 화면에서 주문서까지 절(`screen-flow`)을 따라 한다(docs/code-architecture.md 의 "모델 판단을 구조로 정하는 범위", 사용자 결정 2026-12-05). 채우기는 [구매 흐름 설계](../purchase-flow/design.md) 의 "PR1 주문서 채우기를 둘로 나눈다" 대로 `start` 와 `sheet` 로만 돌고, `NAVER_SHOPPING_CHECKOUT_FAILED` 는 더 내지 않는다. 지금 동작은 [기능 README](README.md) 의 "주문서 준비와 채우기" 가 갖는다. 아래는 그때의 설계 기록이다.
+> 2026-12-05 바뀜: 아래 4, 6, 7 단계(구매 단추 대기, "구매하기" 와 상품 구매 층의 옵션, 수량, "바로구매" 누르기)와 그 진단은 지웠다. 그 길은 사이트마다 다른 화면 조작이라 코드에 두지 않고, 에이전트가 화면을 읽고 작업 지식 playbook 의 화면에서 주문서까지 절(`screen-flow`)을 따라 한다(docs/code-architecture.md 의 "모델 판단을 구조로 정하는 범위", 사용자 결정 2026-12-05). 채우기는 [구매 흐름 설계](../purchase-flow/design.md) 의 "PR1 주문서 채우기를 둘로 나눈다" 대로 `start` 와 `sheet` 로만 돌고, `NAVER_SHOPPING_CHECKOUT_FAILED` 는 더 내지 않는다. 지금 동작은 [기능 README](flow.md) 의 "주문서 준비와 채우기" 가 갖는다. 아래는 그때의 설계 기록이다.
 
 승인하면 금융 승인이 지금처럼 ticket 을 발급하고 `executeApproved` 를 한 번 부른다. 다시 보내지 않는다. 플러그인의 `fill_checkout` 은 이 순서로 돈다.
 
@@ -911,7 +911,7 @@ sequenceDiagram
 
 | 상황 | 처리 | 근거 |
 | --- | --- | --- |
-| 예약 작업, 먼저 살펴보기, 매일 깨우기가 부른다 | 허용한다. 선언에 `attended_only` 가 없고 `READ` 이며 승인이 없다 | spec DECISION38. 판정 순서는 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다 |
+| 예약 작업, 먼저 살펴보기, 매일 깨우기가 부른다 | 허용한다. 선언에 `attended_only` 가 없고 `READ` 이며 승인이 없다 | spec DECISION38. 판정 순서는 [플러그인 도구 정책](../connector-policy/flow.md) 이 갖는다 |
 | 로그인 풀림, 캡차, 기기 인증, 예상 밖 화면 | 사람이 연 대화와 같은 넘기기 결과다. 그 turn 의 대화에 카드가 뜨고 「지금 볼 것」 에 알림이 생긴다 | spec DECISION43. 사람이 없는 실행도 대화의 turn 으로 돌아 `ConnectorHandoffs.record` 가 그 대화로 알린다 |
 | 사람이 「직접 할게요」 로 브라우저를 쥐었다 | 중계가 거절해 탭을 열지 않고 `human_browser` 넘기기로 끝난다 | spec DECISION44, [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md) |
 | 사람이 쥐지 않고 쓰는 중이다 | 새 탭 하나를 열어 읽고 닫는다. 앞서 넘긴 탭은 카드가 열려 있는 동안 중계가 닫기를 거절해 남는다 | spec DECISION44, 위 「남긴 탭 정리와 최종 호스트」 |
@@ -963,7 +963,7 @@ sequenceDiagram
 | DECISION20 | 결제 직전 다시 판정의 자리 | 플러그인이 최종 금액을 결과로 내고 Control Plane 의 결과 판정이 승인한 예상 합계에 견준다 | 작성자 | Control Plane 은 승인 때 저장한 예상 합계를 쓴다 |
 | DECISION21 | 옵션 드롭다운을 닫는 식 | 두지 않는다. 읽기 탭은 정상으로 끝나면 탭째 닫는다 | 작성자 | 닫기 식을 더하면 누르기 식이 둘이 된다. 연 상태는 탭과 함께 사라진다 |
 | DECISION22 | 주문서 준비의 개방 조건 | 플러그인을 붙이고 금융 관문의 keyed hash key 를 읽을 수 있으면 열린다. 계좌 허용 목록과 운영 스위치는 없다 | 사용자 2026-11-21(처음 결정 2026-11-13) | 사용자가 주문서 준비를 매번 승인하고 결제도 직접 한다 |
-| DECISION23 | 결정 기록 | [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md) 과 [ADR-20261121 / purchase-approval](../../../adr/ADR-20261121-purchase-approval.md). 승인 카드, 결제 직전 금액 비교, 위험도 `PURCHASE`, 개방 조건, 옵션 드롭다운 열기 예외를 다룬다 | 작성자 | backend, hermes, 웹에 걸쳐 루트에 둔다 |
+| DECISION23 | 결정 기록 | [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md) 과 [ADR-20261121 / purchase-approval](../../../adr/archive/ADR-20261121-purchase-approval.md). 승인 카드, 결제 직전 금액 비교, 위험도 `PURCHASE`, 개방 조건, 옵션 드롭다운 열기 예외를 다룬다 | 작성자 | backend, hermes, 웹에 걸쳐 루트에 둔다 |
 | DECISION24 | 주문 확인에 넘긴 시각과 금액을 주는 길 | 도구 선언 `payment_context` 를 보고 Control Plane 이 판정 응답에 그 대화의 마지막 결제 넘기기 맥락을 싣고, fos-ctx 가 `action=modify` 로 인자 `_fos_payment` 에 넣는다 | 작성자 | 모델 인자로 받으면 지어낸 시각으로 예전 주문을 맞출 수 있다(spec DECISION27). 플러그인은 Control Plane 에 닿지 못한다([ADR-20261203 / general-purpose-plugins](../../../../hermes/docs/adr/ADR-20261203-general-purpose-plugins.md)). 판정과 hook 은 이미 같은 호출마다 오가므로 새 경로가 없다 |
 | DECISION25 | 맥락을 찾지 못했을 때 | 판정은 허용 그대로이고 플러그인이 `NO_PAYMENT_HANDOFF` 로 답한다 | 작성자 | 판정 줄의 통과 여부와 hook 의 답을 어긋나게 두지 않는다. 화면을 열지 않으므로 잃는 것이 없다 |
 | DECISION26 | 결제 금액과 주문 시각 칸 | 금액 후보 둘 가운데 하나가 최종 금액과 같으면 맞다고 보고, `date` 가 넘긴 시각 이후인 주문만 본다. 칸의 뜻은 둘 다 가설이다 | 작성자 | 실제 결제가 없어 재지 못했다(2026-11-16). 둘 다 다르면 맞다고 하지 않고 금액이 다르다고 알려 거짓 확인은 없다. 사람이 결제한 뒤 진단 줄로 맞춘다 |

@@ -3,6 +3,7 @@ package com.bifos.assistant.chat.turn.application;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.usage.execution.application.TurnSlot;
 import java.io.Closeable;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -39,6 +40,9 @@ public final class TurnHandle {
     /** steer 호출과 turn 끝의 정리를 차례로 돌리는 잠금이다. */
     final Object steerLock = new Object();
 
+    /** 대기 글 turn 이 대화 자리를 잡은 시각이다. 응답 시간의 앞 turn 대기가 여기서 끝난다. 다른 turn 은 비어 있다. */
+    volatile Instant openedAt;
+
     /** 이 turn 이 쥔 사용자 자리. 잠금을 풀 때 돌려준다. 여는 스레드와 닫는 스레드가 달라 {@code volatile} 이다. */
     @Getter(AccessLevel.NONE)
     volatile TurnSlot slot;
@@ -63,6 +67,17 @@ public final class TurnHandle {
     /** steer 호출과 turn 끝의 정리가 함께 잡는 잠금이다. */
     public Object steerLock() {
         return steerLock;
+    }
+
+
+    public Instant openedAt() {
+        return openedAt;
+    }
+
+
+    /** 대기 글 turn 을 연 쪽이 자리를 잡은 직후 적는다. */
+    public void markOpenedAt(Instant at) {
+        openedAt = at;
     }
 
 

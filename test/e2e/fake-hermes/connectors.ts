@@ -149,7 +149,7 @@ export function createBindings(state: FakeHermesState) {
       && ![...value].some((ch) => ch.charCodeAt(0) < 0x21 || ch.charCodeAt(0) === 0x7f);
 
   /**
-   * `PUT /api/connectors` 의 바인딩 설치와 그 떼기다. 받는 조건과 바꾸는 것은 `docs/features/connectors/connector/README.md` 의
+   * `PUT /api/connectors` 의 바인딩 설치와 그 떼기다. 받는 조건과 바꾸는 것은 `docs/features/connectors/connector/flow.md` 의
    * 「바인딩 설치」 를 따른다.
    *
    * <p>`bind` 는 실제 plugin 의 `BIND_SHAPES` 처럼 `vault` 와, `values_url`, `values`, `relay_url` 가운데 많아야 하나를 받는다.
