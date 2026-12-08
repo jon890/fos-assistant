@@ -66,16 +66,15 @@
 ## 검증
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :core:test --tests 'com.bifos.assistant.memory.userprofile.*'
+cd backend && orch slot heavy -- ./gradlew :app:test --tests 'com.bifos.assistant.memory.userprofile.*'
 ```
 
 ## 변경 파일
 
+칸 조각 지우기(`MemoryHeldRelease`)와 `UserProfileService` 의 resolve 연결은 phase 04 의 다시 나누기가 함께 써서 phase 04 커밋에 들어갔다.
+
 | 파일 | 변경 |
 |---|---|
-| `backend/core/src/main/java/com/bifos/assistant/memory/userprofile/application/UserProfileService.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/memory/userprofile/application/UserProfileMemoryRelease.java` | 신규 |
-| `backend/core/src/test/java/com/bifos/assistant/memory/userprofile/UserProfileResolveTest.java` | 신규 |
+| `backend/app/src/test/java/com/bifos/assistant/memory/userprofile/UserProfileResolveTest.java` | 신규 |
 | `backend/docs/data-schema.md` | 수정 (바뀐 까닭 `profile:moved`) |
-| `backend/core/src/main/java/com/bifos/assistant/memory/userprofile/application/UserProfileSeeding.java` | 수정 (`resolved` 연결) |
 | `docs/features/memory/user-profile/tasks/pr2-move-from-memory/index.json` | 수정 (current_phase) |
