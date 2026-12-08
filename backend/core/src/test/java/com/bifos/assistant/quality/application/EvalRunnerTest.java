@@ -151,7 +151,7 @@ class EvalRunnerTest {
                 plans, questionAnswers, subtasks, captures),
             new EvalSlots(evaluationUsers, connections, mock(HermesConnectorClient.class), mock(MidTurnSwitch.class)), connection, mock(BackgroundTasks.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"), pins, usageReader,
-            new EvalPrimaryName(evaluationUsers, runs), passThroughTimes());
+            new EvalPrimaryName(evaluationUsers, runs));
         AppUser evaluation = AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
         when(users.findById(7L)).thenReturn(Optional.of(evaluation));
         Agent primary = mock(Agent.class);
@@ -888,13 +888,5 @@ class EvalRunnerTest {
         ArgumentCaptor<ItemResult> items = ArgumentCaptor.forClass(ItemResult.class);
         verify(runs, atLeastOnce()).record(eq(RUN), items.capture());
         return items.getValue();
-    }
-
-
-    /** 문항 결과를 그대로 돌려주는 응답 시간 대역이다. 이 테스트는 시간을 보지 않는다. */
-    private static EvalResponseTimes passThroughTimes() {
-        EvalResponseTimes times = mock(EvalResponseTimes.class);
-        when(times.attach(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        return times;
     }
 }
