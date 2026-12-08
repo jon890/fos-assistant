@@ -13,6 +13,8 @@ public enum ScreenVerdict {
     FAILED,
     /** 그 루트 실행의 판단 상한에 닿아 부르지 않았다. */
     LIMIT,
+    /** 최상위 화면이 {@code https} 가 아니라 판단하지 않았다. 알림 도구만 이 값을 받는다. */
+    NOT_HTTPS,
     /** 그 탭의 화면 요약을 읽지 못했다(탭이 없거나 꺼졌거나 화면 식이 실패). */
     UNREADABLE
 }

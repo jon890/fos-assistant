@@ -76,9 +76,10 @@ public class LoginPages {
      *
      * @param originExecutionId 도구를 부른 실행. 판단 실행을 이 실행 아래에 둔다
      * @param rootExecutionId 그 실행의 루트 실행. 판단 상한을 센다. 없으면 {@code originExecutionId} 로 센다
+     * @param httpsOnly 참이면 최상위 화면이 {@code https} 가 아닐 때 판단하지 않고 {@link ScreenVerdict#NOT_HTTPS} 다. 알림 도구가 쓴다
      * @throws ApiException 사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
-    public LoginScreenCheck screen(Long userId, Long originExecutionId, Long rootExecutionId, String tab) {
+    public LoginScreenCheck screen(Long userId, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly) {
         Optional<LoginScreenDigest> read;
         try {
             read = elements.digest(userId, tab);
@@ -96,6 +97,9 @@ public class LoginPages {
         }
         LoginScreenDigest digest = read.get();
         String site = LoginSites.site(digest.host()).orElse(digest.host());
+        if (httpsOnly && !digest.https()) {
+            return new LoginScreenCheck(ScreenVerdict.NOT_HTTPS, digest.url(), false, site);
+        }
         ScreenVerdict verdict = verdict(userId, originExecutionId, Objects.requireNonNullElse(rootExecutionId, originExecutionId), tab, digest, site);
         return new LoginScreenCheck(verdict, digest.url(), digest.https(), site);
     }
@@ -119,7 +123,7 @@ public class LoginPages {
             if (!take(rootExecutionId, now)) {
                 verdict = ScreenVerdict.LIMIT;
             } else {
-                Optional<LoginJudgment> judgment = judge.judge(
+                Optional<LoginJudgment> judgment = judge.judgeScreen(
                     new LoginJudgeAsk(userId, originExecutionId, true, JudgeQuestion.FIRST, site, null, null, false, null, List.of()), digest);
                 if (judgment.isPresent()) {
                     verdict = judgment.get().login() ? ScreenVerdict.LOGIN : ScreenVerdict.NOT_LOGIN;
