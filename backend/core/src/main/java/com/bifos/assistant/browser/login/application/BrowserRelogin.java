@@ -5,36 +5,48 @@ import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
-import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
+import com.bifos.assistant.browser.login.application.dto.ReloginTry;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.ReloginOrder;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 끊긴 로그인을 저장한 값으로 다시 한다(docs/features/browser/in-chat-login/design.md 의 「PR3 꺼내기 전 확인」, 스펙 REQ4, REQ5).
+ * 끊긴 로그인을 저장한 방식으로 다시 한다(docs/features/browser/in-chat-login/design.md 의 「PR3 꺼내기 전 확인」, 「PR9 저장한 방식으로 바로 로그인」,
+ * 스펙 REQ4, REQ5, REQ26).
  *
- * <p>값을 풀기 전에 설계 표의 순서(설정과 key, 쓸 수 있는 줄, 사람 잠금과 진행 중인 카드, 시도 상한, 로그인 화면)로 확인하고, 모두 지나면 카드와 같은
- * 운전기로 Control Plane 이 새로 연 로그인 탭에 넣는다. 로그인 화면인지와 넣을 칸, 끝은 판단 호출이 정하고 경계는 코드가 본다(설계 「PR8 다시 로그인과
- * 기억한 방식」). 간편 로그인 방식을 기억한 사이트는 {@link ProviderRelogin} 이 같은 제공자의 단추를 누른다. 결과에 따라 줄의 상태와 기록을 바꾸고 결과만 돌려준다. 넘기기 닫기, 알림, 대화의 알림 줄은
- * 부르는 쪽({@code connector})이 한다. 트랜잭션 밖에서 부른다. 값과 주소를 로그에 남기지 않는다.
+ * <p>값을 풀기 전에 설계 표의 순서(설정과 key, 사람 잠금과 진행 중인 카드, 시도 상한, 로그인 화면)로 확인하고, 멈춘 탭의 판단이 찾은 방식 가운데 저장한
+ * 로그인이 있는 것을 {@link ReloginOrder} 의 차례로 해 본다. 사이트 자체 아이디는 카드와 같은 운전기로 Control Plane 이 새로 연 로그인 탭에 넣고, 간편
+ * 로그인은 {@link ProviderRelogin} 이 그 제공자의 단추를 누른다. 틀림, 제공자의 막힘, 단추 없음이면 그 탭을 닫고 새 로그인 탭에서 다음 방식으로 가고,
+ * 사람이 할 단계나 끝을 확인하지 못한 화면이면 멈춰 카드에 넘긴다. 결과에 따라 줄의 상태와 기록을 바꾸고 결과와 시도 목록만 돌려준다. 넘기기 닫기, 알림,
+ * 대화의 알림 줄은 부르는 쪽({@code connector})이 한다. 트랜잭션 밖에서 부른다. 값과 주소를 로그에 남기지 않는다.
  */
 @Slf4j
 @Service
@@ -43,7 +55,7 @@ public class BrowserRelogin {
 
     /** 최근 1시간에 실제로 시도할 수 있는 횟수다(스펙 DECISION9). */
     static final int MAX_ATTEMPTS = 3;
-    /** 같은 실행의 시도를 기억하는 시간이다. 시도 상한의 창과 같다. */
+    /** 같은 실행의 시도와 줄 없는 사이트의 시도를 기억하는 시간이다. 시도 상한의 창과 같다. */
     private static final Duration ORIGIN_MEMORY = Duration.ofHours(1);
 
     private final SavedLogins savedLogins;
@@ -58,6 +70,8 @@ public class BrowserRelogin {
     private final Clock clock;
     /** 다시 로그인을 시도한 사용자, 사이트, 실행과 그 시각이다. 같은 실행의 두 번째 로그인 화면은 시도하지 않는다(설계 「PR3 꺼내기 전 확인」 의 4). */
     private final Map<String, Instant> origins = new ConcurrentHashMap<>();
+    /** 저장 줄이 없는 사이트의 시도 시각이다. 그 사이트에도 1시간 3번 상한을 지킨다(설계 「PR9 저장한 방식으로 바로 로그인」). */
+    private final Map<String, Deque<Instant>> unsavedTries = new ConcurrentHashMap<>();
 
 
     /** 다시 로그인을 해 볼 수 있는 사용자인가. 기능이 꺼졌거나 쓸 수 있는 저장한 로그인이 없으면 거짓이다. DB 만 본다. */
@@ -67,7 +81,7 @@ public class BrowserRelogin {
 
 
     /**
-     * 그 탭의 로그인을 저장한 값으로 다시 한다. 같은 사용자와 사이트의 시도가 돌고 있으면 새로 돌지 않고 그 결과를 기다린다. 결과의 {@code tab} 이
+     * 그 탭의 로그인을 저장한 방식으로 다시 한다. 같은 사용자와 사이트의 시도가 돌고 있으면 새로 돌지 않고 그 결과를 기다린다. 결과의 {@code tab} 이
      * 있으면 부르는 쪽이 {@link BrowserLogins#adopt} 로 카드에 넘기거나 {@link #discard} 로 닫는다. 던지지 않는다.
      *
      * @param tab 넘기기가 남긴 탭. 부르는 쪽이 그 실행의 탭인지 이미 확인했다
@@ -103,8 +117,9 @@ public class BrowserRelogin {
         }
         LoginForm form = read.get();
         String site = LoginSites.site(form.host()).orElse(form.host());
-        Optional<SavedLoginTarget> target = savedLogins.target(userId, site);
-        if (target.isEmpty()) {
+        ReloginOrder.Row siteRow = siteRow(userId, site);
+        // 그 사이트의 스위치를 껐으면 바로 로그인하지 않는다. 사이트 줄이 없으면 화면의 제공자 가운데 저장한 것이 있을 수 있어 판단까지 간다
+        if ((siteRow != null && !siteRow.enabled()) || !savedLogins.anyReady(userId)) {
             return Relogin.skipped(site);
         }
         CompletableFuture<Relogin> mine = new CompletableFuture<>();
@@ -118,10 +133,7 @@ public class BrowserRelogin {
         Relogin result = Relogin.skipped(site);
         try {
             // 자리를 잡기 전에 읽은 줄은 그사이 다른 실행의 시도로 바뀌었을 수 있다. 자리를 잡은 뒤 다시 읽어 상한과 상태를 판정한다(rule-68)
-            Optional<SavedLoginTarget> seatedTarget = savedLogins.target(userId, site);
-            if (seatedTarget.isPresent()) {
-                result = seated(userId, tab, originExecutionId, inRun, form, site, seatedTarget.get());
-            }
+            result = seated(userId, tab, originExecutionId, inRun, form, site);
             return result;
         } finally {
             mine.complete(result);
@@ -130,37 +142,52 @@ public class BrowserRelogin {
     }
 
 
-    private Relogin seated(Long userId, String tab, Long origin, boolean inRun, LoginForm form, String site, SavedLoginTarget target) {
+    private Relogin seated(Long userId, String tab, Long origin, boolean inRun, LoginForm form, String site) {
         Instant now = clock.instant();
         origins.values().removeIf(at -> at.isBefore(now.minus(ORIGIN_MEMORY)));
+        unsavedTries.values().forEach(times -> times.removeIf(at -> at.isBefore(now.minus(ORIGIN_MEMORY))));
+        unsavedTries.values().removeIf(Deque::isEmpty);
+        ReloginOrder.Row siteRow = siteRow(userId, site);
+        if (siteRow != null && !siteRow.enabled()) {
+            return Relogin.skipped(site);
+        }
         String originKey = origin == null ? null : userId + ":" + site + ":" + origin;
-        if ((originKey != null && origins.containsKey(originKey)) || target.recentAttempts() >= MAX_ATTEMPTS) {
+        if ((originKey != null && origins.containsKey(originKey)) || siteAttempts(userId, site) >= MAX_ATTEMPTS) {
             savedLogins.record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
             return Relogin.skipped(site);
         }
-        boolean blockedSite = sites.loginForUser(userId).test(form.url());
-        if (blockedSite || !form.https() || !form.host().equals(target.loginHost())) {
+        Predicate<String> blocked = sites.loginForUser(userId);
+        boolean blockedSite = blocked.test(form.url());
+        if (blockedSite || !form.https() || !LoginSites.belongs(form.host(), site)) {
+            if (siteRow == null) {
+                // 저장한 적 없는 사이트다. 꺼낼 사이트 값이 없으니 막은 꺼내기로 알리지 않고 카드로 간다
+                return Relogin.skipped(site);
+            }
             // 경계가 어긋났다. 모델 판단과 상관없이 막는다
             SavedLoginReason reason = blockedSite ? SavedLoginReason.SITE_BLOCKED : SavedLoginReason.NOT_LOGIN_PAGE;
             savedLogins.record(userId, site, SavedLoginEvent.BLOCKED, reason);
             return Relogin.blocked(site, reason, !blockedSite);
         }
-        LoginEntry entry = new LoginEntry(userId, now);
-        entry.site = site;
-        entry.judgeOrigin = origin;
-        entry.originExecutionId = origin;
-        entry.child = inRun;
-        entry.progress = driver.progress(userId, target.loginHost(), Optional.empty(), 0, Set.of());
-        if (target.method() != null && target.method().providerSite() == null) {
+        LoginEntry base = new LoginEntry(userId, now);
+        base.site = site;
+        base.judgeOrigin = origin;
+        base.originExecutionId = origin;
+        base.child = inRun;
+        base.progress = driver.progress(userId, form.host(), Optional.empty(), 0, Set.of());
+        LoginMethod known = siteRow == null ? null : siteRow.method();
+        if (known != null && known.kind() == LoginMethod.Kind.PROVIDER && known.providerSite() == null) {
             // 제공자 등록 도메인 없이 기억한 옛 방식이다. 판단이 같은 제공자 단추를 찾게 그 글을 맥락으로 준다(설계 DECISION41)
-            entry.remembered = target.method().label();
+            base.remembered = known.label();
         }
         // 값을 풀기 전에 멈춘 탭이 로그인 화면인지 판단한다(설계 「PR8 다시 로그인과 기억한 방식」)
-        Optional<JudgeSlot.Result> judged = fill.judgeNow(entry, tab);
+        Optional<JudgeSlot.Result> judged = fill.judgeNow(base, tab);
         LoginJudgment judgment = judged.map(JudgeSlot.Result::judgment).orElse(null);
         if (judgment == null) {
             return Relogin.skipped(site);
         }
+        // 방식마다 새로 여는 진행 기록이 멈춘 탭의 판단을 옮겨 쓰게 쥔다(설계 DECISION37)
+        base.shown = judged.get();
+        base.shownTab = tab;
         if (!judgment.login()) {
             // 경계는 맞는데 판단만 로그인 화면이 아니라고 본다. 모델이 틀릴 때마다 보안 알림이 쌓이지 않게 알리지 않는다
             savedLogins.record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.JUDGED_NOT_LOGIN);
@@ -170,26 +197,100 @@ public class BrowserRelogin {
             // 인증번호, 승인, 보안문자처럼 사람이 풀어야 하는 로그인 화면이다. 아이디 칸과 함께 보안문자가 있어도 같다(스펙 REQ5). 꺼내지 않고 카드로 간다
             return Relogin.skipped(site);
         }
+        List<LoginMethod.Option> buttons = LoginJudging.offered(base, judged.get()).stream().map(OfferedProvider::option).toList();
+        if (known != null && known.kind() == LoginMethod.Kind.PROVIDER && buttons.stream().noneMatch(button -> ReloginOrder.remembers(known, button))) {
+            // 기억한 방식의 단추가 이 화면에 없다. 다른 방식이 있으면 그것으로 하고, 없으면 카드가 선택지를 보인다
+            savedLogins.record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
+        }
+        List<String> providerSites = buttons.stream().map(LoginMethod.Option::site).filter(each -> each != null).toList();
+        List<ReloginOrder.Way> ways = ReloginOrder.order(siteRow, judgment.username() != null || judgment.password() != null, buttons,
+            savedLogins.rows(userId, providerSites), provider -> blocked.test("https://" + provider + "/"));
+        if (ways.isEmpty()) {
+            return Relogin.skipped(site);
+        }
         Runnable started = () -> {
             if (originKey != null) {
                 origins.put(originKey, now);
             }
+            countAttempt(userId, site);
         };
-        if (target.method() != null) {
-            // 기억한 간편 로그인 방식으로 같은 제공자의 단추를 누른다(설계 「PR8 다시 로그인과 기억한 방식」)
-            return providers.attempt(entry, tab, target, judged.get(), started);
+        return tryWays(base, tab, ways, started);
+    }
+
+
+    /**
+     * 방식을 차례로 해 본다. 다음 방식으로 넘어가는 실패면 그 시도의 로그인 탭을 닫고 새 로그인 탭에서 다음 방식을 한다. 방식마다 시작 전에 사람이 쥐었는지와
+     * 사이트 쪽 1시간 상한을 다시 본다. 사람이 그사이 브라우저를 쥐면 남은 방식을 하지 않는다. 마지막 시도의 결과에 모든 시도 목록을 담아 돌려준다.
+     */
+    private Relogin tryWays(LoginEntry base, String tab, List<ReloginOrder.Way> ways, Runnable started) {
+        Long userId = base.userId;
+        String site = base.site;
+        List<ReloginTry> tries = new ArrayList<>();
+        Relogin last = Relogin.skipped(site);
+        for (ReloginOrder.Way way : ways) {
+            if (!tries.isEmpty()) {
+                // 앞 방식이 확실히 실패했다. 그 로그인 탭을 닫고 새 로그인 탭에서 다음 방식을 한다(설계 「PR9 저장한 방식으로 바로 로그인」)
+                discard(userId, last);
+                last = last.withoutTab();
+            }
+            if (humans.held(userId)) {
+                break;
+            }
+            if (siteAttempts(userId, site) >= MAX_ATTEMPTS) {
+                savedLogins.record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
+                break;
+            }
+            Relogin one;
+            try {
+                one = way.siteValues() ? siteValues(copy(base), tab, started) : providers.attempt(copy(base), tab, way.provider(), started);
+            } catch (ApiException ex) {
+                if (ex.code() != ErrorCode.BROWSER_HUMAN_HELD) {
+                    throw ex;
+                }
+                // 방식 사이에 사람이 브라우저를 쥐었다. 남은 방식을 하지 않는다
+                log.info("relogin stopped for a person site={}", site);
+                break;
+            }
+            tries.addAll(one.tries());
+            last = one;
+            if (!one.next()) {
+                break;
+            }
         }
-        if (judgment.username() == null && judgment.password() == null) {
-            return Relogin.skipped(site);
-        }
+        return last.withTries(tries);
+    }
+
+
+    /** 멈춘 탭의 판단과 맥락을 그대로 쥔 새 진행 기록이다. 방식마다 판단 자리와 간편 로그인 진행이 새로 시작한다. */
+    private LoginEntry copy(LoginEntry base) {
+        LoginEntry entry = new LoginEntry(base.userId, clock.instant());
+        entry.site = base.site;
+        entry.judgeOrigin = base.judgeOrigin;
+        entry.originExecutionId = base.originExecutionId;
+        entry.child = base.child;
+        entry.progress = base.progress;
+        entry.remembered = base.remembered;
+        entry.shown = base.shown;
+        entry.shownTab = base.shownTab;
+        return entry;
+    }
+
+
+    /** 사이트 자체 아이디의 저장값으로 한 번 해 본다. 틀렸다는 화면이면 다음 방식이고, 그 밖의 끝나지 않은 결과는 멈춘다. */
+    private Relogin siteValues(LoginEntry entry, String tab, Runnable started) {
         started.run();
-        savedLogins.markAttempt(userId, site);
-        return drive(entry, tab, target.loginHost(), origin);
+        Relogin result = drive(entry, tab, entry.originExecutionId);
+        if (result.done()) {
+            rememberSiteMethod(entry.userId, entry.site);
+        }
+        ReloginTry.Result kind = result.done() ? ReloginTry.Result.DONE
+            : result.reason() == SavedLoginReason.WRONG_PASSWORD ? ReloginTry.Result.NEXT : ReloginTry.Result.STOP;
+        return result.tried(ReloginTry.siteValues(kind));
     }
 
 
     /** 새 로그인 탭을 열어 판단이 고른 칸에 저장한 값을 넣고 결과 표대로 기록한다. 카드가 이어받을 결과면 진행 기록을 맡긴다. */
-    private Relogin drive(LoginEntry entry, String tab, String loginHost, Long origin) {
+    private Relogin drive(LoginEntry entry, String tab, Long origin) {
         Long userId = entry.userId;
         String site = entry.site;
         Optional<LoginTab> opened = driver.open(userId, tab);
@@ -198,8 +299,8 @@ public class BrowserRelogin {
             return new Relogin(ReloginOutcome.FAILED, SavedLoginReason.TIMEOUT, false, site, LoginStep.UNKNOWN, null, null);
         }
         entry.tab = opened.get();
-        if (!entry.tab.loginHost().equals(loginHost)) {
-            // 새 로그인 탭이 저장한 로그인 호스트 밖으로 옮겨 갔다. 값을 풀지 않는다(설계 DECISION20)
+        if (!LoginSites.belongs(entry.tab.loginHost(), site)) {
+            // 새 로그인 탭이 그 사이트(등록 도메인) 밖으로 옮겨 갔다. 값을 풀지 않는다(설계 DECISION45)
             logins.discard(entry);
             record(userId, site, SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
             return Relogin.blocked(site, SavedLoginReason.NOT_LOGIN_PAGE, true);
@@ -232,6 +333,51 @@ public class BrowserRelogin {
         log.info("relogin needs a person site={} step={} reason={}", site, last.step(), reason.code());
         logins.park(entry);
         return new Relogin(ReloginOutcome.FAILED, reason, false, site, last.step(), last.progress(), entry.tab);
+    }
+
+
+    /**
+     * 사이트 자체 아이디로 끝났는데 사이트 줄에 다른 방식(간편 로그인)을 기억하고 있으면 사이트 자체 아이디로 바꾼다. 다음 로그인이 실패한 제공자부터 하지 않게
+     * 하고 「저장한 로그인」 목록에도 마지막으로 쓴 방식이 보이게 하려는 것이다. 바꾸지 못해도 로그인 결과는 그대로다.
+     */
+    private void rememberSiteMethod(Long userId, String site) {
+        try {
+            ReloginOrder.Row row = siteRow(userId, site);
+            if (row != null && row.method() != null && row.method().kind() != LoginMethod.Kind.SITE) {
+                savedLogins.setMethod(userId, site, "SITE");
+            }
+        } catch (RuntimeException ex) {
+            log.warn("relogin site method record failed site={} kind={}", site, ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 그 사이트 줄의 요약이다. 줄이 없으면 null 이다. */
+    private ReloginOrder.Row siteRow(Long userId, String site) {
+        return savedLogins.rows(userId, List.of(site)).get(LoginSites.key(site));
+    }
+
+
+    /**
+     * 그 사이트 쪽 최근 1시간의 시도 수다. 줄의 기록과, 줄이 없을 때 메모리의 표에 센 시도를 더한다. 줄 없이 시도하다 간편 로그인으로 끝나 줄이 생겨도 그
+     * 앞 시도가 상한에서 빠지지 않는다.
+     */
+    private int siteAttempts(Long userId, String site) {
+        ReloginOrder.Row row = siteRow(userId, site);
+        Deque<Instant> times = unsavedTries.get(userId + ":" + site);
+        Instant since = clock.instant().minus(ORIGIN_MEMORY);
+        int unsaved = times == null ? 0 : (int)times.stream().filter(at -> at.isAfter(since)).count();
+        return (row == null ? 0 : row.recentAttempts()) + unsaved;
+    }
+
+
+    /** 실제로 시도하기 직전에 사이트 쪽 시도를 센다. 줄이 있으면 줄에, 없으면 메모리의 표에 더한다. */
+    private void countAttempt(Long userId, String site) {
+        if (savedLogins.exists(userId, site)) {
+            savedLogins.markAttempt(userId, site);
+            return;
+        }
+        unsavedTries.computeIfAbsent(userId + ":" + site, key -> new ConcurrentLinkedDeque<>()).add(clock.instant());
     }
 
 

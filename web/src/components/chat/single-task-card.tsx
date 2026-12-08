@@ -32,7 +32,7 @@ import type { TaskCardActions, TaskCardProps } from "./task-card";
 import { useMinuteClock } from "./use-minute-clock";
 import { touchTarget } from "./touch-target";
 import { WorkReportSection } from "./work-report-view";
-import { LineOffers } from "./work-steps-view";
+import { handoffRetryProps, LineOffers } from "./work-steps-view";
 import { SubtaskStop } from "./work-subtask-stop";
 
 /**
@@ -348,6 +348,7 @@ function CardWaits({
               screen={actions.handoffScreenFor(handoff)}
               onOpen={() => actions.onOpenHandoff(handoff)}
               onDone={(action) => actions.onDoneHandoff(handoff, action)}
+              {...handoffRetryProps(handoff, only, actions)}
             />
           ))}
         </div>

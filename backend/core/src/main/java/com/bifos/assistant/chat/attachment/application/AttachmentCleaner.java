@@ -20,7 +20,8 @@ import org.springframework.stereotype.Component;
  * 보관 기간이 지난 첨부의 파일을 지운다.
  *
  * <p>파일 작업 전에 요청 시각을 커밋하고 완료 뒤 {@code deleted_at}을 적는다. 행은 남기며 실패한 요청도 재시도한다.
- * 메시지에 묶이지 않은 첨부도 같은 기간으로 함께 지운다.
+ * 사용자가 올렸지만 보내지 않은 첨부는 올린 지 {@link ChatAttachment#UNSENT_RETENTION} 이 지나면 같은 정리 때 지운다.
+ * 보내지 않은 원고용 그림 사본은 보관 기간만 따른다.
  * 한 건이 실패해도 나머지를 계속한다. 하나 때문에 그날 치가 통째로 멈추면 디스크가 계속 찬다.
  */
 @Component
@@ -45,24 +46,18 @@ public class AttachmentCleaner {
 
 
     /**
-     * {@code now} 에 기간이 지났고 아직 지우지 않은 첨부를 지운다.
+     * {@code now} 에 기간이 지났거나 보내지 않은 채 하루가 지났고 아직 지우지 않은 첨부를 지운다.
      *
      * @return 지운 건수
      */
     public int cleanExpired(Instant now) {
-        List<ChatAttachment> expired = attachments.findByExpiresAtBeforeAndDeletedAtIsNullOrderByIdAsc(now);
+        Instant unsentBefore = now.minus(ChatAttachment.UNSENT_RETENTION);
+        List<ChatAttachment> expired = attachments.findCleanable(now, unsentBefore);
         int deleted = 0;
         int failed = 0;
         for (ChatAttachment attachment : expired) {
             try {
-                if (delete(
-                    attachment,
-                    now,
-                    () -> attachments
-                        .findById(attachment.id())
-                        .filter(it -> it.deletionRequestedAt() != null
-                            || !it.expiresAt().isAfter(now))
-                        .orElse(null))) {
+                if (deleteIfStillDue(attachment, now)) {
                     deleted++;
                 }
             } catch (RuntimeException ex) {
@@ -75,6 +70,28 @@ public class AttachmentCleaner {
         }
         log.info("expired attachments cleaned deleted={} failed={}", deleted, failed);
         return deleted;
+    }
+
+
+    /**
+     * 목록을 고른 뒤 잠근 행을 다시 읽어 아직 지울 대상일 때만 지운다. 그새 메시지에 묶인 보내지 않은 첨부는 남긴다.
+     *
+     * @return 지웠으면 true
+     */
+    public boolean deleteIfStillDue(ChatAttachment candidate, Instant now) {
+        Instant unsentBefore = now.minus(ChatAttachment.UNSENT_RETENTION);
+        return delete(candidate, now, () -> attachments
+            .findById(candidate.id())
+            .filter(it -> it.deletionRequestedAt() != null
+                || !it.expiresAt().isAfter(now)
+                || unsentPast(it, unsentBefore))
+            .orElse(null));
+    }
+
+
+    /** 잠근 뒤 다시 읽은 행이 아직 보내지 않은 사용자의 첨부이고 하루가 지났는가. 그새 메시지에 묶였으면 지우지 않는다. */
+    private static boolean unsentPast(ChatAttachment row, Instant unsentBefore) {
+        return row.messageId() == null && !row.isDraftImageCopy() && !row.createdAt().isAfter(unsentBefore);
     }
 
 

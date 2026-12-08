@@ -172,11 +172,14 @@ public class BrowserLoginDriver {
         return onTab(userId, tab.tab(), connection -> {
             long context = isolatedContext(connection);
             LoginForm form = LoginFormScript.parse(evaluate(connection, context, LoginFormScript.EXPRESSION));
-            LoginForm.Progress progress = progress(userId, tab.loginHost(), before.submitted(), before.submittedOrigin(), before.filled());
+            // 값은 로그인 탭 사이트(등록 도메인) 아래 화면에 넣고, 넣은 화면의 호스트를 제출 뒤 판정의 기준으로 삼는다(설계 「PR9 값을 넣는 범위」)
+            boolean inSite = LoginSites.belongs(form.host(), LoginSites.site(tab.loginHost()).orElse(tab.loginHost()));
+            String host = inSite ? form.host() : tab.loginHost();
+            LoginForm.Progress progress = progress(userId, host, before.submitted(), before.submittedOrigin(), before.filled());
             LoginStep step = form.step(progress);
             List<String> fields = form.cardFields(step);
-            if (fields.isEmpty() || !Set.copyOf(fields).equals(values.fields()) || !form.https()
-                || !form.host().equals(tab.loginHost()) || sites.loginForUser(userId).test(form.url()) || form.count("password") > 1) {
+            if (fields.isEmpty() || !Set.copyOf(fields).equals(values.fields()) || !form.https() || !inSite || sites.loginForUser(userId).test(form.url())
+                || form.count("password") > 1) {
                 return new Judged(step, form, progress);
             }
             try {
@@ -196,7 +199,7 @@ public class BrowserLoginDriver {
                 throw ex;
             }
             LoginStep submitted = step == LoginStep.WRONG ? LoginStep.CREDENTIALS : step;
-            LoginForm.Progress after = progress(userId, tab.loginHost(), Optional.of(submitted), form.timeOrigin(), new LinkedHashSet<>(fields));
+            LoginForm.Progress after = progress(userId, host, Optional.of(submitted), form.timeOrigin(), new LinkedHashSet<>(fields));
             Judged judged = await(connection, after, form.timeOrigin());
             if (judged.step() != LoginStep.DONE && judged.form() != null && judged.form().timeOrigin() == form.timeOrigin()) {
                 clear(connection, after.filled());

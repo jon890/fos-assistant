@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.filespace.application.McpFileSpaceSearch;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
@@ -79,7 +80,7 @@ class McpToolCatalogTest {
             .containsExactly("memory_read", "artifact_write", "agent_list", "agent_delegate", "agent_delegate_steps", "agent_status",
                 "agent_stop", "agent_report", "ask_user", "follow_up_propose", McpMediaObservationTools.LIST, McpMediaObservationTools.RECORD,
                 McpContentDraftTools.WRITE, McpContentDraftTools.READ, McpContentDraftTools.IMAGE, McpContentDraftSnapshots.PREVIEW, McpContentDraftSnapshots.SAVE,
-                McpApprovalResumeTool.NAME, McpFileSpaceTools.PUT, McpConnectorListTool.NAME, "memory_remember",
+                McpApprovalResumeTool.NAME, McpFileSpaceTools.PUT, McpFileSpaceSearch.NAME, McpConnectorListTool.NAME, "memory_remember",
                 "memory_search", McpTaskTools.LIST, McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE,
                 McpTaskTools.DELETE, McpFollowUpTools.LIST, McpFollowUpTools.DONE, McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpMemoryForgetTool.NAME,
                 McpUserProfileTools.READ, McpUserProfileTools.UPDATE, McpConnectorAttachTool.NAME,
@@ -224,6 +225,9 @@ class McpToolCatalogTest {
         assertThat((Map<String, Object>)stepItems(plannedSteps).get("properties")).containsKey("summary");
         assertThat((Map<String, Object>)schema(planned, "agent_stop").get("properties")).containsKey("work_id");
         assertThat(description(planned, "agent_delegate_steps")).contains("계획 카드").contains("이대로 시작");
+        assertThat(description(planned, "agent_delegate_steps")).as("매 실행 목록에 들어가는 첫 문장이 계획 카드를 말한다")
+            .startsWith("Delegate steps to agents, or preview a plan card before site or paid work. ");
+        assertThat(description(plain, "agent_delegate_steps")).startsWith("Delegate one user task split into steps to other agents at once. ");
         assertThat(description(planned, "agent_delegate_steps")).contains("고친 글의 원문을 넘겨야 하면 work_id 없이 새 계획을 만든다");
         assertThat(description(planned, "agent_delegate")).contains("preview 로 계획을 먼저 보인다");
     }

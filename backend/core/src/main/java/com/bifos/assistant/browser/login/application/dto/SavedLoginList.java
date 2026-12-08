@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application.dto;
 
 import com.bifos.assistant.browser.login.domain.LoginMethod;
+import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -50,5 +51,12 @@ public record SavedLoginList(boolean available, List<Item> items, List<Deleted> 
      * @param result 고정 까닭 코드(소문자). 까닭이 없는 종류는 비어 있다
      */
     public record History(LocalDate day, String kind, String result, int count, Instant lastAt) {
+
+        /** 목록에 보일 기록이다. 마지막 사건이 늦은 것부터다. */
+        public static List<History> of(SavedLoginHistory history, Instant now) {
+            return history.pruned(now).days().stream()
+                .map(day -> new History(day.day(), day.kind().name(), day.result() == null ? null : day.result().code(), day.count(), day.lastAt()))
+                .toList();
+        }
     }
 }

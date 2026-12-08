@@ -68,9 +68,14 @@ public interface ChatAttachmentRepository extends JpaRepository<ChatAttachment, 
     long countByConversationIdAndMessageIdIsNullAndDeletedAtIsNull(Long conversationId);
 
 
+    /**
+     * 지울 첨부. 삭제를 요청했거나 보관 기간이 지났거나, 사용자가 올렸지만 {@code unsentBefore} 전에 올리고 보내지 않은 것이다.
+     * 원고용 그림 사본은 보내지 않는 것이 정상이라 보관 기간만 따른다.
+     */
     @Query("select a from ChatAttachment a where a.deletedAt is null"
-        + " and (a.deletionRequestedAt is not null or a.expiresAt <= :now) order by a.id")
-    List<ChatAttachment> findByExpiresAtBeforeAndDeletedAtIsNullOrderByIdAsc(Instant now);
+        + " and (a.deletionRequestedAt is not null or a.expiresAt <= :now"
+        + " or (a.messageId is null and a.sourceArtifactId is null and a.createdAt <= :unsentBefore)) order by a.id")
+    List<ChatAttachment> findCleanable(Instant now, Instant unsentBefore);
 
 
     /** 아직 묶이지 않았고 지워지지 않은 첨부 하나를 지정한 자리로 묶는다. 원고용 그림 사본은 메시지에 묶지 않는다. */

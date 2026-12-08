@@ -9,6 +9,7 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.shared.util.ToolFailureText;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -54,6 +55,17 @@ public class LoginScreenGuard {
      * @throws com.bifos.assistant.shared.error.ApiException 사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
     public Optional<Map<String, Object>> refusal(McpCaller caller, String tabId) {
+        return refusal(caller, tabId, List.of());
+    }
+
+
+    /**
+     * {@link #refusal(McpCaller, String)} 와 같고, 조작이 누르거나 글자를 넣으려는 요소({@code refs}, 읽기 결과의 요소 번호)를 판단 입력에 꼭 담는다. 링크가
+     * 많은 화면의 레이어 팝업 안 간편 로그인 단추가 판단 입력에서 빠져 로그인 화면을 놓치지 않게 한다.
+     *
+     * @throws com.bifos.assistant.shared.error.ApiException 사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     */
+    public Optional<Map<String, Object>> refusal(McpCaller caller, String tabId, List<String> refs) {
         if (requests.waiting(caller.user().id(), tabId)) {
             return Optional.of(refuse(LOGIN_SCREEN, LOGIN_MESSAGE));
         }
@@ -65,7 +77,8 @@ public class LoginScreenGuard {
             // 이 실행이 볼 수 없는 탭(다른 작업, 지킬 탭, 닫힌 탭)은 화면을 판단에 보내지 않는다. 도구가 그 까닭을 알린다
             return Optional.empty();
         }
-        ScreenVerdict verdict = pages.screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false).verdict();
+        ScreenVerdict verdict = pages.screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false, refs)
+            .verdict();
         return switch (verdict) {
             case NOT_LOGIN -> Optional.empty();
             case LOGIN -> Optional.of(refuse(LOGIN_SCREEN, LOGIN_MESSAGE));
