@@ -221,7 +221,7 @@ flowchart LR
 | PR1 | [지금 화면과 알림, 할 일](../../proactive/attention/flow.md) 의 "할 일" 절 | "할 일 더하기" 가 "할 일" 화면에도 있다. 사용자의 닫은 할 일을 완료한 일이 읽는다 |
 | PR1 | 이 기능의 README | 지금 동작과 `covers:` |
 | PR2 | [기본 대화 하나 스펙](../single-chat-ui/spec.md) 의 DECISION53, DECISION19 와 [그 설계](../single-chat-ui/design.md) 의 DECISION36 | "할 일" 단추와 옆 패널 시트가 없어졌다는 개정 줄 |
-| PR2 | [확인할 카드는 대화 흐름에 두기](../chat-flow-only/spec.md) 의 REQ6 과 [그 README](../chat-flow-only/README.md) 의 "옆 패널 할 일 탭" 절, 카드 자리 표의 옆 패널 칸 | 개정 줄과 지금 동작 |
+| PR2 | [확인할 카드는 대화 흐름에 두기](../chat-flow-only/spec.md) 의 REQ6 과 [그 README](../chat-flow-only/README.md) 의 옛 "옆 패널 할 일 탭" 절, 카드 자리 표의 옆 패널 칸 | 개정 줄과 지금 동작 |
 | PR2 | [사람이 도와야 하는 지점](../../browser/user-browser/flow.md) 의 "대화 위 화면" | 카드 자리의 원격 화면으로 다시 쓴다 |
 | PR2 | [지금 화면과 알림, 할 일](../../proactive/attention/README.md) 의 알림 갈 곳 | 넘기기 알림이 그 카드로 간다 |
 | PR2 | [대화 안 로그인 설계](../../browser/in-chat-login/design.md) 의 "PR1 카드의 자리(웹)" 개정 줄 | 옆 패널이 없어졌다는 개정 줄 |

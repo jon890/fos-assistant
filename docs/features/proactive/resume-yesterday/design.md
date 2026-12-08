@@ -338,7 +338,7 @@ PR1 은 상한에 가깝다. 넘칠 것 같으면 `AnswerBlocks` 와 선택 카�
 | [기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) REQ12 의 "연결이 없으면 대화와 푸시를 남기지 않는다" | 스펙이 이미 "대신한다(DECISION5)" 로 적었다. 그 스펙은 고치지 않는다. 지금 동작은 먼저 살펴보기 README 가 갖는다 | 없음 |
 | 답 글의 블록 해석을 서버도 가진다 | 웹 `answer-blocks.ts`, `result-block.ts`, `ask.ts`, `ask-state.ts` 머리 주석에 서버 짝(`AnswerBlocks`)과 함께 읽는 예시 파일을 적는다 | PR1 |
 | 결과 블록 항목의 `resume` 속성 | [따뜻한 동반자 설계](../../chat/warm-companion/design.md) 의 "결과 블록(PR3)" 칸 표 | PR2 |
-| 대화 흐름의 카드로 가기에 대상 카드 | [확인할 카드는 대화 흐름에 두기](../../chat/chat-flow-only/README.md) 의 "대화 흐름의 카드로 가기" | PR2 |
+| 대화 흐름의 카드로 가기에 대상 카드 | [확인할 카드는 대화 흐름에 두기](../../chat/chat-flow-only/flow.md) 의 "대화 흐름의 카드로 가기" | PR2 |
 | 질문 출처 | [질문 카드 설계](../../agent/delegated-ask/design.md) 의 "함께 고치는 문서"(이 설계 PR 에서 줄을 더했다) | 질문 카드 PR4 또는 이 기능 PR1 |
 
 ## 결정

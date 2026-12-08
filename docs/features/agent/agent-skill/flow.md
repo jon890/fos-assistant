@@ -166,7 +166,7 @@ flowchart TD
 첫 로그인의 기본 도구는 [`docs/features/platform/users/flow.md`](../../platform/users/flow.md) 의 "첫 에이전트의 기본 도구" 가 갖는다.
 기존 비공개 에이전트에는 PR1 배포 때 마이그레이션이 다시 시도 칸(`pending_default_toolsets`)에 셸, 파일, 코드 실행, 그림 만들기, 동영상 만들기를 한 번 더하고 5분 주기 작업이 켠다. 비밀값 요청 스킬이 있으면 셸 계열만 알리지 않고 건너뛴다.
 기존 그룹 공개 에이전트(주인이 없는 것 포함)에는 PR2 배포 때 같은 칸에 셸, 파일, 코드 실행만 한 번 더한다. 다시 시도 작업은 그룹 공개 에이전트에서 기다리는 사진 계열은 켜지 않고 버린다.
-기본 비서의 "그림 만들기" 를 Control Plane 이 스스로 켜고 다시 시도하는 규칙은 [비서가 만든 이미지](../../chat/generated-image/README.md) 의 "기본 비서에 켜기" 가 갖는다.
+기본 비서의 "그림 만들기" 를 Control Plane 이 스스로 켜고 다시 시도하는 규칙은 [비서가 만든 이미지](../../chat/generated-image/flow.md) 의 "기본 비서에 켜기" 가 갖는다.
 
 - 쓸 때는 켤 toolset 과 Control Plane MCP `fos-assistant`, 그 에이전트에 붙은 플러그인 서버 이름으로 `platform_toolsets.api_server` 를 통째로 쓴다. 대시보드 plugin 은 허용 목록 밖의 이름과 플러그인 서버 이름이 빠진 목록을 거절한다([ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md)). `agent.disabled_toolsets` 는 모든 platform 에 적용되므로 보내지 않는다
 - 쓴 뒤 공유 listener 로 내장 도구를 다시 읽어 요청과 비교한다. 이 응답에는 MCP 서버 이름이 없어 Control Plane MCP 는 비교하지 않는다. 대시보드 목록의 `enabled` 는 CLI 기준이라 쓰지 않는다
@@ -311,11 +311,11 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 | 멈춘 실행이 다시 맡긴 실행이 있다 | 그 실행은 멈추지 않는다. 멈춘 실행이 origin 인 Hermes 하위 에이전트의 MCP 호출은 거절된다([ADR-037](../../../../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md)) |
 | 사용자가 그 turn 을 중지한다 | turn 이 도는 동안 맡긴 자식은 run 번호가 붙을 때 그 turn 에 붙어 함께 멈춘다. turn 이 끝난 뒤 맡긴 자식은 `agent_stop` 으로만 멈춘다. 자식은 Hermes 가 turn 의 중지를 받아 확정된 뒤에만 `CANCELLED` 로 적힌다 |
 | 먼저 살펴보기가 끝난다 | 그 트리의 위임 결과를 전했다고 적고 도는 위임 자식을 멈춘다([`docs/features/proactive/proactive/flow.md`](../../proactive/proactive/flow.md) 의 "끝날 때") |
-| 서버가 다시 뜬다 | 도는 위임 실행은 기동 정리가 Hermes 에 물어 정하고, 아직 돌면 다시 붙어 결과를 적는다([`docs/features/chat/chat/README.md`](../../chat/chat/README.md) 의 "기동할 때 남은 실행 정리") |
+| 서버가 다시 뜬다 | 도는 위임 실행은 기동 정리가 Hermes 에 물어 정하고, 아직 돌면 다시 붙어 결과를 적는다([`docs/features/chat/chat/flow.md`](../../chat/chat/flow.md) 의 "기동할 때 남은 실행 정리") |
 
 ### 위임 결과로 부모 대화를 깨우기
 
-결정은 [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 에 있다. 코드는 `NextTurnDispatcher` 와 `DelegationWakeService` 가 갖는다. 대기 메시지를 먼저 보는 쪽은 [`docs/features/chat/chat/README.md`](../../chat/chat/README.md) 의 "응답 중 대기열" 이 갖는다.
+결정은 [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 에 있다. 코드는 `NextTurnDispatcher` 와 `DelegationWakeService` 가 갖는다. 대기 메시지를 먼저 보는 쪽은 [`docs/features/chat/chat/flow.md`](../../chat/chat/flow.md) 의 "응답 중 대기열" 이 갖는다.
 
 **`orchestration` 은 깨우기 서비스를 직접 부르지 않고 Spring 사건 `DelegationFinished` 만 낸다.** 사건은 `chat` 이 갖고, `chat` 은 `orchestration` 을 import 하지 않는다. 위임 서비스가 `ChatService` 를 부르면 위임이 turn 실행에 얽힌다.
 위임 결과 말고 자동 turn 에 넣을 결과는 `AutoTurnResultSource` 의 구현이 낸다. 지금 구현은 승인해 실행한 플러그인 호출의 결과다([ADR-050](../../../../backend/docs/adr/ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md)).
@@ -394,7 +394,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 | 경우 | 결과 |
 | --- | --- |
 | 알림 줄을 저장한 뒤 부모 실행 줄이 생기기 전에 프로세스가 내려갔다 | 기동할 때 시도를 `FAILED`(`INTERRUPTED`)로, 묶음을 `FAILED` 로 닫는다. 결과는 전한 것으로 남아 기동 훑기가 다시 열지 않는다 |
-| 부모 실행 줄이 `RUNNING` 인 채, 또는 끝났는데 시도를 닫기 전에 내려갔다 | 앞의 것은 기동 정리([`docs/features/chat/chat/README.md`](../../chat/chat/README.md) 의 "기동할 때 남은 실행 정리")가 그 줄을 정하는 트랜잭션에서, 뒤의 것은 기동할 때 실행 줄의 끝을 따라 닫는다. `CANCELLED` 는 `STOPPED` 다 |
+| 부모 실행 줄이 `RUNNING` 인 채, 또는 끝났는데 시도를 닫기 전에 내려갔다 | 앞의 것은 기동 정리([`docs/features/chat/chat/flow.md`](../../chat/chat/flow.md) 의 "기동할 때 남은 실행 정리")가 그 줄을 정하는 트랜잭션에서, 뒤의 것은 기동할 때 실행 줄의 끝을 따라 닫는다. `CANCELLED` 는 `STOPPED` 다 |
 | 시도를 닫는 쓰기가 실패했다 | 경고 로그만 남긴다. 다음 기동까지 `DELIVERING` 으로 보인다 |
 | 중지를 확정한 뒤 제출이나 기다리기가 예외로 끝났다 | 시도는 `STOPPED` 다. 실행 줄은 `ApiException` 이면 그 코드의 `FAILED`, 그 밖의 예외면 `CANCELLED` 다 |
 | 자동 turn 이 사용자 실행 한도로 미뤄졌다 | 대화 잠금을 잡기 전의 일이라 알림 줄도 묶음도 없다. [`docs/features/agent/execution/flow.md`](../execution/flow.md) 의 "한도에 닿을 때" 의 재시도가 전한다. 전달 실패로 세지 않는다 |
@@ -439,7 +439,7 @@ Hermes 가 스킬을 읽는 방식은 [`hermes/docs/contract/skills.md`](../../.
 - 입력창의 `/` 목록은 스킬 도구가 켜져 있을 때, 이름 규칙에 맞는 켜진 업로드, 플러그인 스킬을 보여 준다. 줄마다 `/이름` 아래에 `SKILL.md` 의 설명을 한 줄로 줄여 보이고, 설명이 없으면 이름만 보인다([비서 중심 대화 스펙](../../chat/assistant-hub/spec.md) DECISION29). 기본 스킬도 이름 규칙에 맞고 켜져 있으면 직접 입력해 부를 수 있다
 - 켜진 스킬 목록은 `SkillCommandCatalog` 가 에이전트마다 잠시 캐시하고, 스킬 저장, 지우기, 켜고 끄기가 반영되면 `SkillsChanged` 로 비운다. `skills` toolset 변경은 캐시를 비우지 않아 캐시가 끝난 뒤에 반영된다
 - 이름은 대화를 만들기 전에 확인한다. 거절한 커맨드는 대화도 메시지도 실행도 남기지 않는다. 목록을 읽다 Hermes 가 실패하면 그 오류로 거절하고 캐시에 두지 않는다
-- 비서 대화의 `/` 목록에는 맡길 수 있는 전문 에이전트의 스킬도 `에이전트 이름 · 스킬` 로 보이고, 고르면 `/<에이전트 이름> · <스킬>` 이 들어가 대화 turn 없이 그 에이전트에게 맡긴다. 계약은 [비서 중심 대화](../../chat/assistant-hub/README.md) 의 "스킬 맡기기" 가 갖는다
+- 비서 대화의 `/` 목록에는 맡길 수 있는 전문 에이전트의 스킬도 `에이전트 이름 · 스킬` 로 보이고, 고르면 `/<에이전트 이름> · <스킬>` 이 들어가 대화 turn 없이 그 에이전트에게 맡긴다. 계약은 [비서 중심 대화](../../chat/assistant-hub/flow.md) 의 "스킬 맡기기" 가 갖는다
 
 #### 이름이 정해진 스킬
 

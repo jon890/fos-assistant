@@ -4,7 +4,7 @@
 
 ## 관찰 도구 연결
 
-구현한 관찰 도구의 계약은 [사진 첨부의 관찰 연결](../../../docs/features/chat/attachment/README.md#관찰-api와-mcp-연결)이 갖는다.
+구현한 관찰 도구의 계약은 [사진 첨부의 관찰 연결](../../../docs/features/chat/attachment/flow.md#관찰-api와-mcp-연결)이 갖는다.
 fos-ctx는 기존 pre_tool_call로 두 관찰 도구의 _fos_ctx를 덮어쓰고 서명이 없으면 막는다.
 새 hook이나 Hermes 내부 지점을 추가하지 않는다.
 기존 attachment_inspect, 최초 native 이미지 입력과 delegate_task의 이미지 전달을 유지한다.
@@ -204,7 +204,7 @@ v0.23.2 는 그림 조각을 그 profile 의 미디어 캐시(`cache/images`)에
 [session 준비 시 초기화](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/tools/mcp_tool_transport.py#L248-L262)다.
 
 Control Plane이 반환한 `isError` 결과와 JSON-RPC `-32602` 인자 오류는 서로 다른 경로로 이 횟수에 들어간다.
-각 오류의 응답 모양은 [결과물을 MCP로 쓸 때](../../../docs/features/chat/attachment/README.md#결과물을-mcp-로-쓸-때)의 표가 갖는다.
+각 오류의 응답 모양은 [결과물을 MCP로 쓸 때](../../../docs/features/chat/attachment/flow.md#결과물을-mcp-로-쓸-때)의 표가 갖는다.
 따라서 스킬은 같은 서버의 도구를 연달아 실패시키지 않게 해야 한다. 사람이 해야 하는 화면에서 멈춘 플러그인은 실패가 아닌 결과로 돌려줘 이 횟수에 넣지 않는다.
 `artifact_write`가 반복 실패하면 같은 `fos-assistant` 연결의 미리보기 HTML 저장도 막히므로,
 필수 결과물을 먼저 저장하고 선택 항목이 실패하면 나머지 호출을 멈춘다.

@@ -55,4 +55,4 @@
   - 커넥터 호출 뒤 하위 에이전트 목표와 일반 도구 내용은 실행 트리 전체에서 길이만 기록한다(RF-16). 연결이 붙은 에이전트의 위임 결과는 그 뒤 고쳐 돌아올 때 감싼다(RF-15).
   - `vision_analyze`는 모델이 준 HTTP(S) 주소를 내려받으므로 RF-09와 같은 반출 길이다. 주소 안전성과 사이트 정책 검사는 READ 본문의 반출을 판정하지 않는다. 2026-10-08 Hermes v0.21.5 소스로 확인했고, 근거는 판정 표의 RF-21에 둔다.
 
-- **적용 범위**: [`docs/features/connectors/connector-policy/README.md`](../features/connectors/connector-policy/README.md) 의 「커넥터 READ 데이터의 흐름」, `hermes/tests/test_read_data_flow.py`, 판정 표가 가리키는 backend 시험. 코드의 판정은 바꾸지 않는다.
+- **적용 범위**: [`docs/features/connectors/connector-policy/README.md`](../features/connectors/connector-policy/README.md) 의 "플러그인 READ 데이터의 흐름", `hermes/tests/test_read_data_flow.py`, 판정 표가 가리키는 backend 테스트. 코드의 판정은 바꾸지 않는다.

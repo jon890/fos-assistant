@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 import test from "node:test";
-import { headingTexts, normalizeHeading, sectionNames } from "./markdown.ts";
+import { headingTexts, normalizeHeading, QUOTED_SECTION_TARGET, sectionNames } from "./markdown.ts";
 import { trackedWorktreeFiles } from "./worktree-files.ts";
 
 const REPO_ROOT = join(import.meta.dirname, "../../");
@@ -11,6 +11,7 @@ const REPO_ROOT = join(import.meta.dirname, "../../");
 /** 문서 경로를 예시 문자열로만 쓰는 시험 파일이다. 그 경로는 실제 문서를 가리키지 않는다. */
 const PATH_FIXTURE_FILES = new Set([
   "test/repo/doc-references.test.ts",
+  "test/repo/doc-links.test.ts",
   "test/repo/doc-files.test.ts",
   "scripts/checks/file-length.test.ts",
   "test/repo/doc-code-references.test.ts",
@@ -46,14 +47,15 @@ const CODE_EXTENSIONS = [
 
 /**
  * 문서 경로(루트와 모듈의 `docs/…`)와 루트, 모듈의 `AGENTS.md`, `hermes/` 와 `connectors/` 아래의 `README.md` 다.
- * 뒤에 절 이름 「…」 이 바로 올 수 있다. 경로에 한글이 들어가도 읽는다.
+ * 뒤에 절 이름 「…」 이 바로 올 수 있다. Markdown 파일에서 기능 README 와 flow.md 를 가리키면 "…" 도 절 이름으로 읽는다.
+ * 코드의 큰따옴표는 문자열이라 읽지 않는다. 경로에 한글이 들어가도 읽는다.
  * 왼쪽 경계가 있어 `backend/docs/flow.md` 를 루트 `docs/flow.md` 로 읽지 않는다. `../docs/…` 의 `../` 는 경계로 본다.
  */
 const REFERENCE =
-  /(?<![\w.-]|[\w-]\/)((?:(?:backend|web|hermes)\/)?docs\/[^\s`'"()[\]{}<>」,]+?\.md|(?:(?:backend|web|hermes|connectors)\/)?AGENTS\.md|(?:hermes|connectors)\/(?:[\w.-]+\/)*README\.md)(?:[`})]{0,2} ?(?:의)? ?「([^」]+)」)?/g;
+  /(?<![\w.-]|[\w-]\/)((?:(?:backend|web|hermes)\/)?docs\/[^\s`'"()[\]{}<>」,]+?\.md|(?:(?:backend|web|hermes|connectors)\/)?AGENTS\.md|(?:hermes|connectors)\/(?:[\w.-]+\/)*README\.md)(?:[`})]{0,2} ?(?:의)? ?(?:「([^」]+)」|"([^"]+)"))?/g;
 
-/** 첫 절 뒤에 쉼표나 「와」, 「과」 로 이어 적은 절이다. */
-const MORE_SECTION = /^\s*(?:,|와|과|및)\s*「([^」]+)」/;
+/** 첫 절 뒤에 쉼표나 「와」, 「과」 로 이어 적은 절이다. 큰따옴표 절은 첫 절과 같은 조건에서만 읽는다. */
+const MORE_SECTION = /^\s*(?:,|와|과|및)\s*(?:「([^」]+)」|"([^"]+)")/;
 
 /** Markdown 링크의 대상 앞부분이다. 링크 안의 경로는 그 파일 자리 기준으로 푼다. */
 const LINK_PREFIX = /\]\(((?:\.\.\/)*)$/;
@@ -80,12 +82,15 @@ export function findDocReferences(text: string, file = "README.md"): DocReferenc
         ? posix.normalize(posix.join(posix.dirname(file), link[1] + match[1]))
         : match[1];
       if (path.includes("NNN") || path.includes("%") || path.includes("*")) continue;
-      found.push({ path, section: match[2], line: index + 1 });
-      if (match[2] === undefined) continue;
+      const quotedOk = file.endsWith(".md") && QUOTED_SECTION_TARGET.test(path);
+      const section = match[2] ?? (quotedOk ? match[3] : undefined);
+      found.push({ path, section, line: index + 1 });
+      if (section === undefined) continue;
       // 「A」, 「B」 와 「C」 처럼 이어 적은 절도 같은 문서의 절로 읽는다
       let rest = lineText.slice((match.index ?? 0) + match[0].length);
       for (let more = MORE_SECTION.exec(rest); more; more = MORE_SECTION.exec(rest)) {
-        found.push({ path, section: more[1], line: index + 1 });
+        if (more[1] === undefined && !quotedOk) break;
+        found.push({ path, section: more[1] ?? more[2], line: index + 1 });
         rest = rest.slice(more[0].length);
       }
     }
@@ -219,6 +224,18 @@ test("AGENTS.md 는 하위 경로와 절 이름까지 읽는다", () => {
   const [reference] = findDocReferences("{@code backend/AGENTS.md} 「패키지 배치」");
   assert.equal(reference.path, "backend/AGENTS.md");
   assert.equal(reference.section, "패키지 배치");
+});
+
+test("Markdown 에서 기능 README 와 flow.md 뒤의 큰따옴표는 절로 읽고 코드의 큰따옴표는 읽지 않는다", () => {
+  const text = '{@code docs/features/chat/chat/flow.md} 의 "대기열과 중지" 와 "중지"';
+  assert.deepEqual(
+    findDocReferences(text, "hermes/docs/x.md").map((reference) => reference.section),
+    ["대기열과 중지", "중지"],
+  );
+  assert.deepEqual(
+    findDocReferences(text, "backend/X.java").map((reference) => reference.section),
+    [undefined],
+  );
 });
 
 test("쉼표와 「와」 로 이어 적은 절도 같은 문서의 절로 읽는다", () => {
