@@ -35,6 +35,7 @@ import java.util.UUID;
  * @param parts 대기 글로 연 turn 의 {@code user} 사건이 싣는 글마다의 경계(instant-bubble 설계). 다른 사건은 null
  * @param continuesMessageId 로그인을 마치고 이어 가는 turn 의 {@code started} 사건이 담는 이어 간 답의 번호(multi-task-card 설계 「비서의 먼저 로그인(PR4)」).
  * 다른 사건은 null
+ * @param goneAttachmentIds 하루 정리로 지워 보내지 못한 첨부 번호. {@code ATTACHMENT_GONE} 의 {@code error} 사건만 담는다
  */
 public record ChatEvent(
     String type,
@@ -64,7 +65,20 @@ public record ChatEvent(
     ConnectorToolName connector,
     RoomNoticeLink notice,
     List<SentParts.Part> parts,
-    Long continuesMessageId) {
+    Long continuesMessageId,
+    List<Long> goneAttachmentIds) {
+
+    public ChatEvent(String type, String text, String toolName, String detail, UUID conversationId,
+        Long messageId, Long executionId, String code, String message,
+        String phase, Long durationMs, Boolean failed, String subagentId, String goal, String model,
+        Long inputTokens, Long outputTokens, Boolean alreadyStreamed, Integer streamedPrefixLength, String interimId,
+        DelegationLine delegation, List<DelegationLine> deliveredResults, SteerView steer, NativeResultView nativeResult,
+        ConnectorToolName connector, RoomNoticeLink notice, List<SentParts.Part> parts, Long continuesMessageId) {
+        this(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
+            failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId,
+            delegation, deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, null);
+    }
+
 
     public ChatEvent(String type, String text, String toolName, String detail, UUID conversationId,
         Long messageId, Long executionId, String code, String message,
@@ -262,23 +276,7 @@ public record ChatEvent(
      */
     public static ChatEvent switched(String label) {
         return new ChatEvent(
-            "switched",
-            label,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null);
+            "switched", label, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
 
@@ -288,9 +286,7 @@ public record ChatEvent(
      * <p>실패한 시도의 조각이 화면에 남으면 읽는 사람이 그것을 답으로 읽는다.
      */
     public static ChatEvent reset() {
-        return new ChatEvent(
-            "reset", null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-            null, null);
+        return new ChatEvent("reset", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
 
@@ -491,8 +487,13 @@ public record ChatEvent(
 
 
     public static ChatEvent error(String code, String message) {
-        return new ChatEvent(
-            "error", null, null, null, null, null, null, code, message, null, null, null, null, null,
-            null, null, null);
+        return error(code, message, null);
+    }
+
+
+    /** {@code goneAttachmentIds} 는 하루 정리로 지운 첨부를 보내려 한 거절에만 있다. */
+    public static ChatEvent error(String code, String message, List<Long> goneAttachmentIds) {
+        return new ChatEvent("error", null, null, null, null, null, null, code, message, null, null, null, null, null,
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, goneAttachmentIds);
     }
 }

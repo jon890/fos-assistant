@@ -119,7 +119,7 @@ class ChatTurnRouting {
         Conversation conversation = existing != null
             ? existing
             : conversations.save(Conversation.startedBy(user.id(), titleFrom(text), agent.id(), clock.instant()));
-        List<ChatAttachment> attached = attachments.requireAttachable(conversation.id(), attachmentIds);
+        List<ChatAttachment> attached = attachments.requireAttachable(user.id(), conversation.id(), attachmentIds);
         return new Routed(conversation, agent, attached, command, requestReceivedAt, existing == null, replyRef);
     }
 

@@ -34,8 +34,19 @@ public class LoginElements {
 
     /** 그 탭의 화면 요약이다. 읽지 못하면 빈 값이고, 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD} 다. */
     public Optional<LoginScreenDigest> digest(Long userId, String tab) {
+        return digest(userId, tab, List.of());
+    }
+
+
+    /**
+     * 조작 도구가 노리는 요소({@code refs}, 읽기 식의 요소 번호)를 꼭 담은 화면 요약이다. 보이는 요소가 많아 고를 때 그 요소가 빠지지 않는다(설계 「PR9 비서
+     * 도구 거절」). 읽지 못하면 빈 값이고, 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD} 다.
+     */
+    public Optional<LoginScreenDigest> digest(Long userId, String tab, List<String> refs) {
         requireNotHeld(userId);
-        return driver.onTab(userId, tab, LoginElements::read);
+        String expression = LoginScreenScript.digest(refs);
+        return driver.onTab(userId, tab, connection -> LoginScreenScript.digest(
+            BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), expression)));
     }
 
 
@@ -78,18 +89,24 @@ public class LoginElements {
 
 
     /**
-     * 같은 글의 단추 모양 요소가 하나뿐일 때 그 요소를 누른다. 기억한 간편 로그인 단추를 다시 누를 때 쓴다. 어긋나면 누르지 않고 거짓이다.
+     * 같은 글의 단추 모양 요소가 하나뿐일 때 그 요소를 누른다. 기억한 간편 로그인 단추를 다시 누를 때 쓴다. 누르는 순간의 최상위 화면이 그 사이트(등록
+     * 도메인) 아래가 아니면 누르지 않는다. 사람 없이 누르는 간편 로그인 단추의 경계다(스펙 REQ30). 어긋나면 누르지 않고 거짓이다.
      *
+     * @param site 로그인 탭의 사이트(등록 도메인)
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
-    public boolean pressLabel(Long userId, LoginTab tab, String name, String label) {
+    public boolean pressLabel(Long userId, LoginTab tab, String site, String name, String label) {
         requireNotHeld(userId);
         if (!loginHold.guarded(userId).contains(tab.tab())) {
             return false;
         }
         try (BrowserUsageHandle ignored = driver.agentHold(userId, tab.tab())) {
             return driver.onTab(userId, tab.tab(), connection -> {
-                LoginScreenDigest digest = read(connection);
+                LoginScreenDigest digest = LoginScreenScript.digest(
+                    BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), LoginScreenScript.DIGEST));
+                if (!LoginSites.belongs(digest.host(), site)) {
+                    return false;
+                }
                 return button(digest, name, label).map(element -> click(connection, digest.timeOrigin(), element)).orElse(false);
             }).orElse(false);
         }
@@ -115,11 +132,6 @@ public class LoginElements {
         }
         Optional<String> target = LoginSites.site(element.href());
         return target.isPresent() && (target.equals(LoginSites.site(digest.host())) || LoginSites.name(target.get()).equals(name));
-    }
-
-
-    private static LoginScreenDigest read(CdpConnection connection) {
-        return LoginScreenScript.digest(BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), LoginScreenScript.DIGEST));
     }
 
 

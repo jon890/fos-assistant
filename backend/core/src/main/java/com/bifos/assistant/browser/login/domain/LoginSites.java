@@ -74,6 +74,12 @@ public final class LoginSites {
     }
 
 
+    /** 저장 줄의 사이트 열쇠다. 소문자로 바꾸고 끝의 점을 뗀다. null 은 빈 글이다. */
+    public static String key(String site) {
+        return site == null ? "" : normalize(site);
+    }
+
+
     private static String normalize(String value) {
         return value.strip().toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
     }

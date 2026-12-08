@@ -7,6 +7,7 @@
 covers: `backend/core/src/main/java/com/bifos/assistant/mcp/application/AttachmentInspectService.java`, `test/support/media-pipeline-log.ts`, `backend/core/src/main/java/com/bifos/assistant/chat/**/Artifact*`, `backend/core/src/main/java/com/bifos/assistant/chat/**/*Attachment*`, `backend/core/src/main/java/com/bifos/assistant/chat/**/ChatContentMutation*`, `backend/core/src/main/java/com/bifos/assistant/chat/**/MediaObservation*`, `backend/core/src/main/java/com/bifos/assistant/chat/**/MediaPipeline*`, `backend/core/src/main/java/com/bifos/assistant/chat/**/Observation*`, `web/src/components/chat/artifact/`, `web/src/components/chat/use-composer-attachments.ts`, `web/src/components/chat/composer-attachment-utils.ts`, `web/src/components/chat/document-chip.tsx`, `web/src/components/chat/attachment-previews.tsx`, `web/src/components/chat/use-agent-reads-documents.ts`, `web/src/lib/artifact-name.ts`, `web/src/app/files/`
 
 요구와 결정은 [스펙](spec.md) 이 갖는다.
+보내지 않은 첨부의 하루 정리와 그 거절 응답은 [기술 설계](design.md) 가 갖는다.
 올리기부터 실행 입력, 결과물 묶기와 지우기까지의 실제 흐름과 규칙은 [흐름 문서](flow.md) 가 그림과 함께 갖는다.
 
 처음 볼 곳은 이렇다.

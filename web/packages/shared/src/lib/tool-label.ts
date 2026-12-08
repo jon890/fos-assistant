@@ -40,6 +40,10 @@ const LABELS: Record<string, Label> = {
     running: "파일 공간에 넣고 있어요",
     done: "파일 공간에 넣었어요",
   },
+  file_space_search: {
+    running: "파일 공간에서 찾고 있어요",
+    done: "파일 공간에서 찾았어요",
+  },
   task_knowledge_read: {
     running: "작업 지식을 읽고 있어요",
     done: "작업 지식을 읽었어요",

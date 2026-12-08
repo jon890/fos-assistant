@@ -58,7 +58,7 @@ public class ChatEventStreams {
                 work.accept(channel::send);
             } catch (ApiException ex) {
                 ApiExceptionLog.log(log, "chat stream api error", ex);
-                channel.send(ChatEvent.error(ex.code().name(), ex.getMessage()));
+                channel.send(ChatEvent.error(ex.code().name(), ex.getMessage(), ex.goneAttachmentIds()));
             } catch (Exception ex) {
                 log.error("chat stream failed", ex);
                 channel.send(ChatEvent.error("INTERNAL_ERROR", "internal error"));

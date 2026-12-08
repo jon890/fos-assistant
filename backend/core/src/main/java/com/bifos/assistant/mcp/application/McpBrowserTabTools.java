@@ -222,7 +222,7 @@ public class McpBrowserTabTools {
         }
         try {
             // 로그인 화면이면 누르거나 넣지 않는다. 승인 카드 없이 도는 길이라 구매 탭 허락보다 먼저 본다(in-chat-login 설계 「PR9 비서 도구 거절」)
-            Optional<Map<String, Object>> login = McpBrowserActPlan.oauthLink(read, steps).or(() -> loginGuard.refusal(caller, tabId));
+            Optional<Map<String, Object>> login = McpBrowserActPlan.oauthLink(read, steps).or(() -> loginGuard.refusal(caller, tabId, McpBrowserActPlan.refs(steps)));
             if (login.isPresent()) {
                 return login.get();
             }
@@ -295,7 +295,7 @@ public class McpBrowserTabTools {
         PageClick click;
         AtomicBoolean oauth = new AtomicBoolean();
         try {
-            Optional<Map<String, Object>> login = loginGuard.refusal(caller, tabId);
+            Optional<Map<String, Object>> login = loginGuard.refusal(caller, tabId, List.of(ref));
             if (login.isPresent()) {
                 return login.get();
             }

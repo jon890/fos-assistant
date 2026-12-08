@@ -808,7 +808,7 @@ class ChatAttachmentTurnTest {
         chat.send(dad, conversationId, "첫째", null, List.of(photo.id()));
         // 둘째 요청이 판정할 때는 아직 묶이지 않았던 것처럼 만든다. 묶는 갱신만 실패한다.
         ChatAttachment reloaded = attachmentRows.findById(photo.id()).orElseThrow();
-        doReturn(List.of(reloaded)).when(attachments).requireAttachable(any(), anyList());
+        doReturn(List.of(reloaded)).when(attachments).requireAttachable(any(), any(), anyList());
 
         assertRejected(() -> chat.send(dad, conversationId, "둘째", null, List.of(photo.id())));
 
@@ -825,7 +825,7 @@ class ChatAttachmentTurnTest {
         // 판정을 통과한 뒤 다른 요청이 먼저 묶은 것처럼 만든다.
         ChatAttachment free = attachmentRows.findById(photo.id()).orElseThrow();
         attachments.attach(9_999L, conversationId, List.of(photo.id()));
-        doReturn(List.of(free)).when(attachments).requireAttachable(any(), anyList());
+        doReturn(List.of(free)).when(attachments).requireAttachable(any(), any(), anyList());
 
         assertRejected(() -> chat.send(dad, conversationId, "첫 메시지", null, List.of(photo.id())));
 
