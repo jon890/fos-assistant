@@ -12,7 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 측정한 실행을 종류별 묶음에 넣는다(응답 시간 추이 설계 「종류, 결과 전달과 묶음」, 스펙 REQ4, REQ5, DECISION21, DECISION33~35).
@@ -35,16 +35,26 @@ public class ResponseTimeLedger {
     private final ResponseKinds kinds;
     private final DeliveredResults results;
     private final Clock clock;
+    private final TransactionTemplate transactions;
 
 
-    /** 넣을 수 있으면 넣는다. 재지 않았거나 이미 넣었거나 아직 도는 실행, 결과를 기다리는 실행은 그대로 둔다. */
-    @Transactional
+    /**
+     * 넣을 수 있으면 넣는다. 재지 않았거나 이미 넣었거나 아직 도는 실행, 결과를 기다리는 실행은 그대로 둔다.
+     *
+     * <p>넣을지 미리 보는 읽기는 트랜잭션 밖에서 한다. 확정 트랜잭션의 첫 읽기가 사용자 행의 잠금 읽기여야 MySQL 의 REPEATABLE READ 에서도 잠근 뒤의
+     * 다시 읽기와 마지막 순번 조회가 다른 확정이 커밋한 최신 내용을 본다. 잠금 전에 일반 읽기를 하면 그 시점의 내용으로 순번을 매겨 같은 순번이 나온다.
+     */
     public void settle(Long executionId) {
         SettleRow seen = queries.findSettleRow(executionId).orElse(null);
         if (!open(seen)) {
             return;
         }
-        users.findByIdForUpdate(seen.getUserId());
+        transactions.executeWithoutResult(status -> settleLocked(executionId, seen.getUserId()));
+    }
+
+
+    private void settleLocked(Long executionId, Long userId) {
+        users.findByIdForUpdate(userId);
         SettleRow row = queries.findSettleRow(executionId).orElse(null);
         if (!open(row)) {
             return;

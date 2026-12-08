@@ -149,9 +149,9 @@ public class ResponseTimeBundles {
     /**
      * 측정한 실행 하나의 세 지표를 읽는다. 아직 묶음에 넣지 않았으면 먼저 넣어 본다. 재지 않은 실행이면 비어 있다.
      *
-     * <p>품질 평가가 문항 결과를 저장할 때 부른다. 완료는 성공했고 맡긴 결과가 모두 전해져 끝난 시각이 정해졌을 때만 있다.
+     * <p>품질 평가가 문항 결과를 저장할 때 부른다. 완료는 성공했고 맡긴 결과가 모두 전해져 끝난 시각이 정해졌을 때만 있다. 묶음에 넣는 확정이 자기
+     * 트랜잭션을 사용자 행 잠금으로 시작해야 해서 이 메서드는 트랜잭션을 열지 않는다.
      */
-    @Transactional
     public Optional<RunTiming> timingOf(Long executionId) {
         ledger.settle(executionId);
         return queries.findMember(executionId).map(row -> new RunTiming(
