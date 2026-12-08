@@ -234,7 +234,7 @@ class WorkPlanStartTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("계획 시작 안내는 판매처가 정해지지 않았으면 판매처를 찾는 단계부터 실행하게 한다")
+    @DisplayName("계획 시작 안내는 판매처가 정해지지 않았으면 판매처를 찾는 단계부터 실행하게 하고, 화면이 열리지 않으면 시작하지 않고 까닭을 알리게 한다")
     void startsPlanThatDiscoversTheSite() throws Exception {
         AgentExecution origin = originTurn();
         String work = "예산에 맞는 두유 판매처를 찾고 후보를 비교한다";
@@ -242,7 +242,8 @@ class WorkPlanStartTest extends SubtaskTestSupport {
         stub().willAnswer(command -> {
             if (command.input().contains("work_id=" + id)) {
                 if (command.input().contains("사이트가 아직 정해지지 않았으면")
-                    && command.input().contains("로그인 확인 없이 그 work_id 로 agent_plan_start")) {
+                    && command.input().contains("로그인 확인 없이 그 work_id 로 agent_plan_start")
+                    && command.input().contains("화면이 열리지 않거나(접속하지 못한 주소, 오류 화면) 로그인 상태를 확인하지 못하면 agent_plan_start 를 부르지 않고")) {
                     starts.afterLogin(dad, origin.conversationId(), id);
                     return result(command.sessionId(), "completed", "판매처를 찾는 일부터 시작했어요.");
                 }
