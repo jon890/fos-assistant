@@ -135,7 +135,7 @@ for (const width of [1280, 360]) {
 
     const choose = card.getByTestId("product-offer-choose");
     // 가게A: (18900 + 500) × 2 = 38800, 30000 이상이라 배송비 0. 가게B 의 달콤은 품절이다.
-    await expect(choose).toHaveText(["38,800원 사기", "고를 수 없어요"]);
+    await expect(choose).toHaveText(["38,800원 · 주문서 준비", "고를 수 없어요"]);
     await expect(choose.nth(1)).toBeDisabled();
     // 옵션을 모르는 판매처와 바로 살 수 없는 판매처는 가격과 링크만 보인다.
     const sellers = card.getByTestId("product-offer-seller");
@@ -150,9 +150,9 @@ for (const width of [1280, 360]) {
     await card.getByLabel("맛").selectOption("담백");
     await card.getByRole("button", { name: "수량 줄이기" }).click();
     // 가게A: 18900 + 3000, 가게B: 17900 + 0
-    await expect(choose).toHaveText(["21,900원 사기", "17,900원 사기"]);
+    await expect(choose).toHaveText(["21,900원 · 주문서 준비", "17,900원 · 주문서 준비"]);
     await card.getByLabel("맛").selectOption("초코");
-    await expect(choose.first()).toHaveText("21,900원 사기");
+    await expect(choose.first()).toHaveText("21,900원 · 주문서 준비");
     await expect(sellers.first()).toContainText(
       "옵션 추가 금액은 주문서에서 확인돼요",
     );
@@ -210,7 +210,7 @@ for (const width of [1280, 360]) {
     expect((await refused).status()).toBe(409);
     await expect(card.getByRole("alert")).toHaveText("답변이 끝나면 다시 눌러 주세요.");
     await expect(card.getByLabel("맛")).toHaveValue("달콤");
-    await expect(seller).toHaveText("38,800원 사기");
+    await expect(seller).toHaveText("38,800원 · 주문서 준비");
     await expect(seller).toBeEnabled();
   });
 }
