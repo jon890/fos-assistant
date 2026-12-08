@@ -265,7 +265,7 @@ export function useConversationSend({
             queueSourceOf(replacementText),
             adopt,
             reply ? reply.messageId : null,
-            reply?.planChoices,
+            reply?.planChoices?.(),
           )
         ) {
           queuedInstead = true;
@@ -302,7 +302,7 @@ export function useConversationSend({
           // 계획 카드의 「고칠게요」 로 고르던 조건이다. 실행 입력에만 들어가고 메시지에 남지 않는다(plan-preview spec DECISION25)
           ...(reply?.planChoices === undefined
             ? {}
-            : { planChoices: reply.planChoices }),
+            : { planChoices: reply.planChoices() }),
         });
       } catch {
         // fetch 예외로는 수락 전 실패와 수락 뒤 응답 유실을 구분하지 못한다. 별도 POST를 보내지 않는다.

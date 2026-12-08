@@ -133,7 +133,7 @@ export function useConversationQueue({
         "other",
         undefined,
         reply.messageId,
-        reply.planChoices,
+        reply.planChoices(),
       );
     if (reply) {
       // 대기 메시지는 글만 받아 집은 것을 붙일 수 없다(스펙 chat-reference DECISION18).

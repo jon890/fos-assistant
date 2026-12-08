@@ -29,10 +29,10 @@ export type ReplyTarget = ReplyView & {
   /** 지난 선택 카드의 답이다. 서버가 바쁘다고 거절하면 대기 줄로 넘긴다(open-ask-cards 설계) */
   cardAnswer?: boolean;
   /**
-   * 계획 카드의 「고칠게요」 로 집은 답이다. 고르던 조건을 함께 보내 실행 입력에만 넣는다. 지난 선택 카드의 답처럼 답이 도는 중이면 대기 줄로
-   * 보낸다(plan-preview design 「계획 고치기」)
+   * 계획 카드의 「고칠게요」 로 집은 답이다. 보낼 때 카드에서 고르던 조건을 읽어 실행 입력에만 넣는다. 누른 뒤 칩을 바꿔도 보낼 때의 값이 간다.
+   * 지난 선택 카드의 답처럼 답이 도는 중이면 대기 줄로 보낸다(plan-preview design 「계획 고치기」)
    */
-  planChoices?: PlanChoice[];
+  planChoices?: () => PlanChoice[];
 };
 
 type PickableMessage = {

@@ -201,7 +201,7 @@ test("시작 API 가 계획이 바뀌었다고 거절하면 카드 안에 까닭
   await expect.poll(() => reads).toBeGreaterThan(before);
 });
 
-test("고칠게요는 입력창에 고쳐 달라는 글을 넣고 그 답을 집으며, 보내면 고르던 조건이 함께 간다", async ({ page }) => {
+test("고칠게요는 입력창에 고쳐 달라는 글을 넣고 그 답을 집으며, 보내면 보낼 때 고르던 조건이 함께 간다", async ({ page }) => {
   const { conversationId, executionId, answerId } = await createConversation(page, `계획 고치기 ${Date.now()}`);
   await routeTasks(page, conversationId, () => [planCard(executionId)]);
   const sent: Record<string, unknown>[] = [];
@@ -222,13 +222,17 @@ test("고칠게요는 입력창에 고쳐 달라는 글을 넣고 그 답을 집
   expect(await box.evaluate((element: HTMLTextAreaElement) => element.selectionStart)).toBe("계획을 이렇게 고쳐 줘: ".length);
   await expect(page.getByTestId("reply-chip")).toContainText("강릉 1박 숙소");
 
+  // 누른 뒤 칩을 바꾸면 보낼 때의 값이 간다
+  await plan.locator('[data-question-key="budget"]').getByRole("button", { name: "20만 원까지" }).click();
+  await box.click();
+  await box.press("End");
   await box.pressSequentially("비교는 한 곳만 해 줘");
   await box.press("Enter");
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).toMatchObject({
     text: "계획을 이렇게 고쳐 줘: 비교는 한 곳만 해 줘",
     reply: { messageId: answerId },
-    planChoices: [{ label: "예산(1박)", value: "30만 원까지" }],
+    planChoices: [{ label: "예산(1박)", value: "20만 원까지" }],
   });
 });
 
@@ -247,12 +251,39 @@ test("24시간이 지난 계획과 접힌 계획은 시작하지 않았어요 �
 
 test("화면을 열어 둔 채 기한이 오면 새로 고치지 않아도 접힌다", async ({ page }) => {
   const { conversationId, executionId } = await createConversation(page, `곧 접힐 계획 ${Date.now()}`);
+  // 실제 시간을 기다리지 않고 시계를 넘긴다(rule-60).
+  const now = Date.now();
+  await page.clock.install({ time: now });
   await routeTasks(page, conversationId, () => [
-    planCard(executionId, { expiresAt: new Date(Date.now() + 4_000).toISOString() }),
+    planCard(executionId, { expiresAt: new Date(now + 10 * 60_000).toISOString() }),
   ]);
   await page.goto(`/chat/${conversationId}`);
   await expect(planOf(page)).toHaveAttribute("data-plan-look", "open");
-  await expect(planOf(page)).toHaveAttribute("data-plan-look", "folded", { timeout: 15_000 });
+  await page.clock.runFor(11 * 60_000);
+  await expect(planOf(page)).toHaveAttribute("data-plan-look", "folded");
+});
+
+test("계획이 붙은 답이 아직 흐르는 동안에는 이대로 시작과 고칠게요를 누를 수 없다", async ({ page }) => {
+  const { conversationId } = await createConversation(page, `흐르는 계획 ${Date.now()}`);
+  // 대화 사건으로 새 turn 이 열려 답이 흐르는 중이다. 계획 카드는 그 흐르는 답에 붙는다.
+  const live = 990_001;
+  let served = false;
+  await page.route(`**/api/chat/conversations/${conversationId}/events`, async (route: Route) => {
+    if (served) return new Promise(() => {});
+    served = true;
+    await route.fulfill({
+      status: 200,
+      headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" },
+      body: `data: ${JSON.stringify({ type: "started", conversationId, executionId: live })}\n\n`,
+    });
+  });
+  await routeTasks(page, conversationId, () => [planCard(live, { questions: [] })]);
+  await page.goto(`/chat/${conversationId}`);
+
+  const plan = page.getByTestId("pending-assistant").getByTestId("plan-card");
+  await expect(plan.getByTestId("plan-card-state")).toHaveText("시작 전");
+  await expect(plan.getByRole("button", { name: "이대로 시작" })).toBeDisabled();
+  await expect(plan.getByRole("button", { name: "고칠게요" })).toBeDisabled();
 });
 
 test("시작 중인 계획은 상태가 시작 중이고 단추가 없다", async ({ page }) => {

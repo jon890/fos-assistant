@@ -1,7 +1,7 @@
 "use client";
 
 import { ListChecks } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import { taskCardKey, type TaskCard } from "@/lib/task-card";
@@ -40,8 +40,8 @@ export type PlanCardActions = {
     card: TaskCard,
     choices: Record<string, string>,
   ) => Promise<PlanStartOutcome>;
-  /** 「고칠게요」 다. 입력창을 채우고 그 계획이 붙은 답을 답장 대상으로 정한다. 고르던 조건을 함께 넘긴다 */
-  onEditPlan?: (card: TaskCard, choices: PlanChoice[]) => void;
+  /** 「고칠게요」 다. 입력창을 채우고 그 계획이 붙은 답을 답장 대상으로 정한다. 보낼 때 고르던 조건을 읽는 함수를 함께 넘긴다 */
+  onEditPlan?: (card: TaskCard, choices: () => PlanChoice[]) => void;
 };
 
 /**
@@ -75,6 +75,11 @@ export function PlanCardView({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const inFlight = useRef(false);
+  // 「고칠게요」 를 누른 뒤 칩을 바꿔도 보낼 때의 값이 가게 마지막 질문과 값을 둔다.
+  const latest = useRef({ questions: plan.questions, choices });
+  useEffect(() => {
+    latest.current = { questions: plan.questions, choices };
+  }, [plan.questions, choices]);
   const name = card.workTitle ?? card.title ?? "이렇게 할게요";
   const open = look === "open";
   const blocked = !open || place === "streaming" || busy;
@@ -163,9 +168,11 @@ export function PlanCardView({
             className={touchTarget}
             disabled={blocked || !actions.onEditPlan}
             onClick={() =>
-              actions.onEditPlan?.(
-                card,
-                planChoiceList(plan.questions, choices),
+              actions.onEditPlan?.(card, () =>
+                planChoiceList(
+                  latest.current.questions,
+                  latest.current.choices,
+                ),
               )
             }
           >

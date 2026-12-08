@@ -5,14 +5,14 @@ import type { Turn } from "./message-types";
 
 /**
  * 「고칠게요」 가 정할 답장 대상과 입력창 글이다(plan-preview spec REQ8, DECISION18). 답장 대상은 그 계획이 붙은 답이고 인용 상자의 글은
- * 계획 카드의 일 이름이다. 고르던 조건은 답장에 붙여 보낼 때 함께 간다. 그 답이 아직 저장되지 않았으면 null 이다.
+ * 계획 카드의 일 이름이다. 고르던 조건은 보낼 때 카드에서 읽어 함께 간다. 그 답이 아직 저장되지 않았으면 null 이다.
  *
  * <p>`focus` 는 입력창에 커서를 두고 글 끝으로 옮긴다. 입력창이 그 글로 다시 그려진 뒤 옮기도록 다음 그리기에서 한다.
  */
 export function planEditTarget(
   turns: readonly Turn[],
   card: Pick<TaskCard, "answerExecutionId" | "workTitle" | "title">,
-  choices: PlanChoice[],
+  choices: () => PlanChoice[],
 ): { reply: ReplyTarget; draft: string; focus: () => void } | null {
   const answer = turns.find(
     (turn) =>
