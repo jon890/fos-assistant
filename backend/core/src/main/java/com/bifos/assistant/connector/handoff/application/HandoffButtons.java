@@ -177,8 +177,13 @@ public class HandoffButtons {
      */
     private HandoffCloseResult retry(ConnectorAction action) {
         Long subtaskId = subtaskExecutions.findSubtaskId(action.originExecutionId());
-        if (subtaskId == null || offerWaits.offerOfHandoff(subtaskId, action.id()).isEmpty()) {
+        var prepared = subtaskId == null ? null : offerWaits.offerOfHandoff(subtaskId, action.id()).orElse(null);
+        if (prepared == null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "this handoff cannot be retried");
+        }
+        if (!prepared.live()) {
+            // 준비 권한(30분)이 끝나 같은 카드로는 다시 하지 못한다. 그 카드는 시간 지남이라 화면이 다시 찾기를 안내한다
+            throw new ApiException(ErrorCode.PRODUCT_OFFER_NOT_OPEN, "checkout preparation expired");
         }
         return handoffs.close(action, false, HandoffOutcome.RETRY) ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED;
     }

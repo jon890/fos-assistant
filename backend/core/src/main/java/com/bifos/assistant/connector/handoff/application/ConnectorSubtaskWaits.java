@@ -233,7 +233,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         }
         if (handoff.outcome() == HandoffOutcome.RETRY) {
             // 막힌 주문서 준비의 「다시 하기」 다. 준비를 다시 시작하면 카드가 넘기기를 잊으므로 카드 번호를 찾지 못하면 번호 없이 준다
-            return Optional.of(RETRY + offerWaits.offerOfHandoff(subtaskId, action.id()).map(id -> " 카드 번호: " + id).orElse(""));
+            return Optional.of(RETRY + offerWaits.offerOfHandoff(subtaskId, action.id()).map(found -> " 카드 번호: " + found.offerId()).orElse(""));
         }
         if (handoff.outcome() == HandoffOutcome.DONE) {
             return Optional.of(DONE_TEXT.getOrDefault(handoff.need(), HANDOFF_DONE));

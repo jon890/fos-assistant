@@ -341,7 +341,9 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
         var caller = owners.resolve(profile, session, session);
         resumes.resume(user, caller, null, false, offerId);
-        resumes.resume(user, caller, null, false, offerId);
+        String toModel = resumes.resume(user, caller, null, false, offerId);
+        assertThat(toModel).as("배송지는 사람이 보는 확인 줄이라 모델에 넘기지 않는다").contains("choices").doesNotContain("기본 배송지")
+            .doesNotContain("facts");
         var ready = offers.list(user, conversationId()).getLast();
         assertThat(ready.purchaseApproval()).isNotNull();
         var approval = ready.purchaseApproval();
@@ -571,6 +573,58 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
         resumes.resume(user, caller, null, false, offerId);
         assertThat(offerArgs.get()).as("같은 카드의 이어 가기가 상품 탭부터 다시 연다").contains("\"stage\":\"START\"");
+    }
+
+
+    @Test
+    @DisplayName("준비 권한(30분)이 끝난 막힌 준비 넘기기의 다시 하기는 거절하고 넘기기를 열어 두며, 그 카드는 시간 지남이라 다시 찾기가 열린다")
+    void retryAfterPreparationExpiredOpensRetrySearch() throws Exception {
+        useFinalPurchase();
+        Instant since = clock.instant();
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        offers.choose(user, offerId, new OfferChoice(0, Map.of("색상", "빨강"), 2), true);
+        background.awaitIdle(Duration.ofSeconds(10));
+        answerPreparation();
+        var caller = owners.resolve(profile, session, session);
+        resumes.resume(user, caller, null, false, offerId);
+        resumes.resume(user, caller, "옵션 팝업이 닫히지 않는다", false, offerId);
+        var raw = ByteBuffer.wrap(jdbc.queryForObject("select public_id from connector_action where user_id = ? and handoff_need is not null",
+            byte[].class, user.id()));
+        UUID handoffId = new UUID(raw.getLong(), raw.getLong());
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+
+        assertThatThrownBy(() -> buttons.close(user, conversationId(), handoffId, HandoffCloseOutcome.RETRY))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN));
+        assertThat(jdbc.queryForObject("select handoff_closed_at from connector_action where user_id = ? and handoff_need is not null",
+            Timestamp.class, user.id())).as("거절한 넘기기는 열린 채다").isNull();
+
+        // 넘기기를 사람이 닫아도(그만두기가 아닌 끝) 만료된 준비의 카드는 시간 지남이라 다시 찾기를 받는다
+        jdbc.update("update connector_action set handoff_closed_at = ?, handoff_outcome = 'UNAVAILABLE' where user_id = ? and handoff_need is not null",
+            Timestamp.from(clock.instant()), user.id());
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+        assertThat(waits.of(subtaskId, since).timedOut()).isTrue();
+        assertThat(offers.retry(user, offerId).status()).isEqualTo("RETRIED");
+    }
+
+
+    @Test
+    @DisplayName("손자 실행이 띄운 카드에 다시 찾기를 누르면 다시 실행 입력이 카드를 띄운 담당에게 다시 찾기를 맡기라고 한다")
+    void grandchildRetryRoutesToCardAgent() {
+        Instant since = clock.instant();
+        jdbc.update("update delegated_subtask set agent_id = ? where id = ?", -1L, subtaskId);
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+
+        assertThat(offers.retry(user, offerId).status()).isEqualTo("RETRIED");
+
+        String cardAgent = jdbc.queryForObject(
+            "select a.code from agent a join agent_execution e on e.agent_id = a.id where e.hermes_session_id = ?", String.class, session);
+        assertThat(waits.of(subtaskId, since).inputs()).singleElement().asString()
+            .contains("다시 찾기를 눌렀다")
+            .contains(cardAgent + " 에게 agent_delegate 로 맡긴다")
+            .contains("prepare_offer 를 다시 부른다");
     }
 
 

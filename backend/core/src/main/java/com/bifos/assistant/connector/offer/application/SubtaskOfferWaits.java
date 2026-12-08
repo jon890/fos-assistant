@@ -10,6 +10,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
 import com.bifos.assistant.connector.offer.application.dto.OfferWaitLine;
 import com.bifos.assistant.connector.offer.application.dto.OfferWaitState;
+import com.bifos.assistant.connector.offer.application.dto.PreparationHandoff;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.OfferPicker;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
@@ -28,7 +29,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -84,7 +84,7 @@ public class SubtaskOfferWaits {
                 }
                 case RETRIED -> {
                     if (after(at(offer, "retried_at"), since)) {
-                        inputs.add(retriedInput(offer));
+                        inputs.add(retriedInput(offer, subtaskId));
                     }
                 }
                 case NONE -> {
@@ -144,14 +144,19 @@ public class SubtaskOfferWaits {
     }
 
 
-    /** 그 하위 작업의 고른 카드 가운데 주문서 준비가 그 넘기기를 기억한 카드 번호다. 막힌 준비 넘기기가 아니면 비어 있다. */
+    /** 그 하위 작업의 고른 카드 가운데 주문서 준비가 그 넘기기를 기억한 카드다. 막힌 준비 넘기기가 아니면 비어 있다. */
     @Transactional(readOnly = true)
-    public Optional<UUID> offerOfHandoff(Long subtaskId, Long actionId) {
-        return offers.findOfSubtask(subtaskId).stream()
-            .filter(offer -> offer.status() == OfferStatus.CHOSEN
-                && draft(offer).filter(found -> Objects.equals(found.handoffId(), actionId)).isPresent())
-            .map(ProductOffer::publicId)
-            .findFirst();
+    public Optional<PreparationHandoff> offerOfHandoff(Long subtaskId, Long actionId) {
+        for (ProductOffer offer : offers.findOfSubtask(subtaskId)) {
+            if (offer.status() != OfferStatus.CHOSEN) {
+                continue;
+            }
+            var found = draft(offer).filter(read -> Objects.equals(read.handoffId(), actionId));
+            if (found.isPresent()) {
+                return Optional.of(new PreparationHandoff(offer.publicId(), clock.instant().isBefore(found.get().expiry())));
+            }
+        }
+        return Optional.empty();
     }
 
 
@@ -192,6 +197,10 @@ public class SubtaskOfferWaits {
         }
         if (draft.isPresent() && draft.get().sheet() != null) {
             return now.isBefore(draft.get().expiry()) ? Wait.HUMAN : Wait.TIMED_OUT;
+        }
+        if (draft.isPresent() && !now.isBefore(draft.get().expiry())) {
+            // 주문서에 닿기 전에 준비 권한(30분)이 끝났다. 같은 카드로는 이어 가지도 다시 하지도 못하므로 시간 지남으로 보아 다시 찾기를 연다
+            return Wait.TIMED_OUT;
         }
         return picker(offer).agent() ? Wait.NONE : Wait.CHOSEN;
     }
@@ -254,9 +263,23 @@ public class SubtaskOfferWaits {
      * 다시 찾기를 누른 카드의 다시 실행 입력이다. 가격이 바뀌었을 수 있어 고르기부터 다시 한다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한
      * 장(서버)」 첫 표).
      */
-    private static String retriedInput(ProductOffer offer) {
-        return "상품 고르기 카드 " + offer.publicId() + " 의 시간이 지나 사용자가 다시 찾기를 눌렀다. 같은 상품의 지금 판매처와 가격을 다시 읽고 prepare_offer 를 "
-            + "다시 부른다. 사용자가 고르기를 맡겼거나 후보가 하나면 pick 으로 고른다.";
+    private String retriedInput(ProductOffer offer, Long subtaskId) {
+        String again = "같은 상품의 지금 판매처와 가격을 다시 읽고 prepare_offer 를 다시 부른다. 사용자가 고르기를 맡겼거나 후보가 하나면 pick 으로 고른다.";
+        String head = "상품 고르기 카드 " + offer.publicId() + " 의 시간이 지나 사용자가 다시 찾기를 눌렀다. ";
+        return head + cardAgentCode(offer, subtaskId)
+            .map(code -> code + " 에게 agent_delegate 로 맡긴다. task 에 카드 번호와 이 지시를 넣는다: " + again)
+            .orElse(again);
+    }
+
+
+    /** 카드를 띄운 에이전트가 하위 작업의 에이전트와 다르면(손자 실행이 띄운 카드) 그 에이전트의 code 다. 같거나 찾지 못하면 비어 있다. */
+    private Optional<String> cardAgentCode(ProductOffer offer, Long subtaskId) {
+        Long cardAgent = executions.findById(offer.originExecutionId()).map(AgentExecution::agentId).orElse(null);
+        Long lineAgent = subtaskRows.findById(subtaskId).map(DelegatedSubtask::agentId).orElse(null);
+        if (cardAgent == null || Objects.equals(cardAgent, lineAgent)) {
+            return Optional.empty();
+        }
+        return agents.findById(cardAgent).map(Agent::code);
     }
 
 
