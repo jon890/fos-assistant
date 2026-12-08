@@ -124,10 +124,16 @@ public class ProactiveCheckGuard {
     /** 그 profile 의 에이전트로 도는 사건 살펴보기나 아침 브리핑, 기억 작업, 비서 제안이 있는가. 도구 판정이 풀지 못한 session 을 그동안만 막는다. */
     public boolean eventRunningOn(String profileName) {
         return checks.existsOnProfile(profileName, CheckTrigger.EVENT, CheckStatus.RUNNING)
-            || checks.existsOnProfile(profileName, CheckTrigger.TASK_SUGGEST, CheckStatus.RUNNING)
+            || suggestRunningOn(profileName)
             || checks.existsOnProfile(profileName, CheckTrigger.BRIEFING, CheckStatus.RUNNING)
             || checks.existsOnProfile(profileName, CheckTrigger.KNOWLEDGE_SEED, CheckStatus.RUNNING)
             || organizeRunningOn(profileName);
+    }
+
+
+    /** 그 profile 의 에이전트로 도는 비서 제안이 있는가. 바깥에 닿는 안전 목록 도구의 질의가 풀지 못한 session 을 그동안 막는다. */
+    public boolean suggestRunningOn(String profileName) {
+        return checks.existsOnProfile(profileName, CheckTrigger.TASK_SUGGEST, CheckStatus.RUNNING);
     }
 
 

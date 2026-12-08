@@ -148,7 +148,7 @@ public class EventToolGuard {
 
 
     /**
-     * 바깥에 닿는 안전 목록 도구의 질의다. 풀린 실행이 기억 작업 트리면 막는다. 실행을 풀지 못했으면 그 profile 에서 하루 정리가 도는 동안만 막는다. 그 밖은
+     * 바깥에 닿는 안전 목록 도구의 질의다. 풀린 실행이 기억 작업 트리나 비서 제안 트리면 막는다. 실행을 풀지 못했으면 그 profile 에서 하루 정리나 비서 제안이 도는 동안만 막는다. 그 밖은
      * 모두 허용한다. 작업 기록에 남기지 않는다.
      */
     private ToolGuardAnswer outward(String profileName, String rootSessionId, String sessionId) {
@@ -161,12 +161,16 @@ public class EventToolGuard {
                 return running.size() == 1 ? Optional.of(running.get(0)) : Optional.empty();
             });
         if (execution.isPresent()) {
-            return checks.memoryJobTree(execution.get())
-                ? blocked(profileName, MEMORY_JOB_MESSAGE, "바깥 도구를 부른 실행이 기억 작업 트리다")
+            if (checks.memoryJobTree(execution.get())) {
+                return blocked(profileName, MEMORY_JOB_MESSAGE, "바깥 도구를 부른 실행이 기억 작업 트리다");
+            }
+            // 비서 제안은 기억과 붙은 플러그인만 읽는다. 웹 검색과 바깥 페이지 읽기도 막는다(ADR-20261208 / task-suggestions)
+            return checks.isSuggestTree(execution.get())
+                ? blocked(profileName, SUGGEST_MESSAGE, "바깥 도구를 부른 실행이 비서 제안 트리다")
                 : ToolGuardAnswer.allow();
         }
-        if (checks.organizeRunningOn(profileName)) {
-            return blocked(profileName, UNRESOLVED_MESSAGE, "모르는 session 의 바깥 도구이고 그 profile 에서 하루 정리가 돈다");
+        if (checks.organizeRunningOn(profileName) || checks.suggestRunningOn(profileName)) {
+            return blocked(profileName, UNRESOLVED_MESSAGE, "모르는 session 의 바깥 도구이고 그 profile 에서 하루 정리나 비서 제안이 돈다");
         }
         return ToolGuardAnswer.allow();
     }
