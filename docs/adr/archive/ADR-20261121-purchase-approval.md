@@ -1,10 +1,11 @@
 ## ADR-20261121 / purchase-approval: 구매는 매번 승인받고 결제 직전에 승인 금액을 확인한다
 
-- **status**: `accepted`
+- **status**: `superseded`
 - Date: 2026-11-21
+- **대체됨(2026-12-08)**: 이 결정 전체를 [ADR-20261208 / purchase-approval-boundary](../ADR-20261208-purchase-approval-boundary.md) 가 대체한다. 흩어진 구매 승인 결정을 한곳에 모으며 보관했다. 아래는 당시 결정과 근거다
 - **decision-type**: `domain-policy`
 - **areas**: `connector`
-- [ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md) 의 구매 상한, 설정, 금액 검사 시점 가운데 상한과 관련된 결정을 대체한다. 동작의 상세는 [네이버 쇼핑 스펙](../features/connectors/naver-shopping/spec.md)과 [설계](../features/connectors/naver-shopping/design.md)가 갖는다
+- [ADR-20261113 / purchase-checkout](../ADR-20261113-purchase-checkout.md) 의 구매 상한, 설정, 금액 검사 시점 가운데 상한과 관련된 결정을 대체한다. 동작의 상세는 [네이버 쇼핑 스펙](../../features/connectors/naver-shopping/spec.md)과 [설계](../../features/connectors/naver-shopping/design.md)가 갖는다
 
 ### 맥락
 
@@ -16,7 +17,7 @@
 
 사람이 연 대화에서 주문서 준비가 성공하면 상품과 예상 합계를 담은 승인 카드를 띄운다. 사용자가 매번 승인하면 플러그인이 주문서를 한 번 채운다. 최종 결제 금액이 승인한 예상 합계보다 1원이라도 크면 멈추고 두 금액을 알린다. 같거나 작으면 결제 화면을 넘기고 사용자가 직접 결제한다.
 
-사람이 해야 하는 화면을 만나면 기존과 같이 `WAITING` 으로 두고 같은 승인으로 이어 간다. 금융 주문의 금액에 관한 결정은 [ADR-20261201 / financial-no-limits](ADR-20261201-financial-no-limits.md)가 갖는다.
+사람이 해야 하는 화면을 만나면 기존과 같이 `WAITING` 으로 두고 같은 승인으로 이어 간다. 금융 주문의 금액에 관한 결정은 [ADR-20261201 / financial-no-limits](../ADR-20261201-financial-no-limits.md)가 갖는다.
 
 ### 결과
 
