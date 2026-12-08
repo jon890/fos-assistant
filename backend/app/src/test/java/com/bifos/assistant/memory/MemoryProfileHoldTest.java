@@ -19,7 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 기억의 가림 칸이 데이터 key 의 암호문으로 남고 그 기억의 줄에서만 풀리는지 본다(docs/features/memory/user-profile/design.md 의 「저장」). */
+/** 기억의 가림 칸이 데이터 key 의 암호문으로 남고 그 기억의 줄에서만 풀리는지 본다(docs/features/memory/user-profile/design.md 의 「저장(PR1)」). */
 @BackendIntegrationTest
 @Transactional
 class MemoryProfileHoldTest {

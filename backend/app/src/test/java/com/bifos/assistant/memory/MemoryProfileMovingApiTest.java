@@ -40,7 +40,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 기억 목록 응답의 옮기는 중 표시({@code profileMoving})를 확인한다(docs/features/memory/user-profile/design.md 의 「기억 화면 표시」, REQ7).
+ * 기억 목록 응답의 옮기는 중 표시({@code profileMoving})를 확인한다(docs/features/memory/user-profile/design.md 의 「기억 화면 표시(PR2 서버, PR3 화면)」, REQ7).
  *
  * <p>「늘 아는 것」 은 실제로 매 실행에 들어가는 기억이다. 그래서 통째로 빠지는 기억이 조립된 지시문에 없고 자리 표시도 받지 않는지를 함께 본다.
  */

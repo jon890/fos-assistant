@@ -10,7 +10,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /**
- * {@code memory.profile_hold} 를 읽고 쓰는 전용 쿼리다(docs/features/memory/user-profile/design.md 의 「저장」). {@link Memory} 엔티티는 이 칸을
+ * {@code memory.profile_hold} 를 읽고 쓰는 전용 쿼리다(docs/features/memory/user-profile/design.md 의 「저장(PR1)」). {@link Memory} 엔티티는 이 칸을
  * 매핑하지 않는다. 엔티티 저장이 먼저 읽어 둔 옛 값으로 가림을 덮지 않게 하려는 것이다. 쓰는 쪽이 먼저 기억 줄을 잠근다.
  */
 public interface MemoryProfileHoldRepository extends Repository<Memory, Long> {

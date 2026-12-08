@@ -172,7 +172,7 @@ public final class MemoryDtos {
     }
 
     /**
-     * 사용자 프로필로 옮기는 중인 기억의 표시다. 화면의 문구와 묶음은 {@code docs/features/memory/user-profile/design.md} 의 「기억 화면 표시」 가 갖는다.
+     * 사용자 프로필로 옮기는 중인 기억의 표시다. 화면의 문구와 묶음은 {@code docs/features/memory/user-profile/design.md} 의 「기억 화면 표시(PR2 서버, PR3 화면)」 가 갖는다.
      *
      * <p>{@code fields} 는 가린 칸의 키다. 나누지 못했거나 가림을 풀지 못했으면 비어 있다. {@code whole} 은 실행용 읽기가 그 기억 전체를 빼는지다. 칸 내용뿐인
      * 기억, 나눈 뒤 바뀐 기억, 나누지 못한 기억, 가림을 풀지 못한 기억이 참이고 「늘 아는 것」 에서 빠진다.

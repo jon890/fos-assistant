@@ -23,7 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 기억의 가림({@code memory.profile_hold})을 읽고 쓴다(docs/features/memory/user-profile/design.md 의 「저장」, 「실패와 일관성」).
+ * 기억의 가림({@code memory.profile_hold})을 읽고 쓴다(docs/features/memory/user-profile/design.md 의 「저장(PR1)」, 「실패와 일관성」).
  *
  * <p>가림은 그 기억의 데이터 key 로 봉인한다. AAD 는 {@code memory:<id>:profile_hold:<범위>:<주인>} 이다. 평문 기억(데이터 key 가 없는 줄)의 가림은
  * 평문이다. 봉인하지 못하면 저장을 거절하고 평문으로 내려 저장하지 않는다. 풀지 못하거나 깨진 가림은 {@link #UNREADABLE} 로 읽어 그 기억 전체를 실행에서

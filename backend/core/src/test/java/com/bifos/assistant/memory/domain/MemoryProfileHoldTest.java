@@ -10,7 +10,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 가림 값의 판정과 JSON 모양을 본다(docs/features/memory/user-profile/design.md 의 「가린 글로 읽기」). */
+/** 가림 값의 판정과 JSON 모양을 본다(docs/features/memory/user-profile/design.md 의 「가린 글로 읽기(PR2)」). */
 class MemoryProfileHoldTest {
 
     private static final MemoryProfileHold MIXED = MemoryProfileHold.split(3,
