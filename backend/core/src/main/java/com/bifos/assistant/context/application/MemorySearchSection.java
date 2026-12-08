@@ -1,5 +1,7 @@
 package com.bifos.assistant.context.application;
 
+import com.bifos.assistant.usage.responsetime.domain.PrepPart;
+import com.bifos.assistant.usage.responsetime.domain.PrepTimer;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.dto.ContextBodyMode;
 import com.bifos.assistant.context.application.dto.ContextFreshness;
@@ -62,6 +64,16 @@ public class MemorySearchSection {
      * @param freshness 항목의 신선도
      */
     MemorySearchPlacement place(
+        String question,
+        List<Memory> candidates,
+        Set<Long> indexOnly,
+        Function<Memory, ContextFreshness> freshness) {
+        // 대화 turn 의 준비 시간에서 기억 검색 칸으로 센다. 문맥 조립 칸에서는 빠진다(응답 시간 추이 스펙 DECISION31)
+        return PrepTimer.timed(PrepPart.MEMORY, () -> search(question, candidates, indexOnly, freshness));
+    }
+
+
+    private MemorySearchPlacement search(
         String question,
         List<Memory> candidates,
         Set<Long> indexOnly,
