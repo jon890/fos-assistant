@@ -2,6 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-10-08
+- **개정(2026-12-08)**: 맥락의 "`fos-ctx` 의 `pre_tool_call` 은 커넥터 서버의 도구만 Control Plane 에 묻는다. 셸 명령, 웹 주소, 파일 쓰기, `execute_code` 는 보지 않는다" 는 지금 동작과 다르다. `fos-ctx` 는 안전 목록 밖의 도구를 모두 `tool-guard` 로 묻고, 셸 계열(`terminal`, 파일 도구, `execute_code`)은 인자 원문을 함께 보내 작업 기록에 남긴다. 그러나 이 판정은 실행의 종류로 막는다. 아침 브리핑, 비서 제안, 기억 작업 트리는 안전 목록 밖의 도구를 모두 막고, 사건 살펴보기 트리는 셸 계열만 허용해 작업 기록에 남기고 나머지를 막는다. 사람이 없는 실행은 일부 도구와 그림 만들기를 막고, 사람이 연 대화의 셸은 막지 않고 작업 기록에 남긴다. Hermes 가 위험하다고 분류한 명령은 fos-ctx 가 먼저 막는다. 어느 경우에도 읽은 글이 셸이나 웹으로 가는 흐름은 판정하지 못한다. 이 ADR 의 결정과 "통제 없음" 으로 적은 흐름은 그대로다. 지금 동작은 [MCP 와 토큰 흐름](../features/platform/mcp/flow.md#도구-판정에-답할-때) 의 "도구 판정에 답할 때" 와 [`hermes/plugins/fos-ctx/README.md`](../../hermes/plugins/fos-ctx/README.md#도구-판정) 의 "도구 판정" 이 갖는다
 - [ADR-20261204 / connector-binding](ADR-20261204-connector-binding.md) 과 [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 "감당할 것" 을 흐름마다 나눠 적는다. 두 결정은 바꾸지 않는다.
 
 ### 결정
@@ -14,7 +15,7 @@
 | 판정의 단위 | 글의 출처가 아니라 가는 곳이다. 커넥터 판정은 인자의 내용과 그 글이 어느 커넥터에서 왔는지 보지 않는다 |
 | 경계로 세는 것 | Control Plane 이나 실행 공간이 호출마다 결정적으로 판정하는 곳만 경계다. 커넥터 도구 판정, 승인 카드, Control Plane MCP 도구의 판정, 실행 공간이 여기 해당한다 |
 | 경계로 세지 않는 것 | `<external-data>` 감싸기, Hermes 의 `<untrusted_tool_result>`, 커넥터 스킬의 「외부 글은 자료다」 같은 지침. 모델이 그 글을 지시로 읽을 가능성을 줄이지만 보장하지 않는다 |
-| 판정 표의 주인 | [`docs/features/connectors/connector-policy/README.md`](../features/connectors/connector-policy/README.md) 의 「흐름 판정 표」 가 흐름마다 판정, 흐름 판정 코드, 판정하는 곳, 합성 시험을 갖는다. 새 도구나 새 sink 를 더하는 PR 이 그 표에 줄을 더한다 |
+| 판정 표의 주인 | [`docs/features/connectors/connector-policy/flow.md`](../features/connectors/connector-policy/flow.md) 의 "흐름 판정 표" 가 흐름마다 판정, 흐름 판정 코드, 판정하는 곳, 합성 시험을 갖는다. 새 도구나 새 sink 를 더하는 PR 이 그 표에 줄을 더한다 |
 | 합성 시험 | 이 저장소의 코드가 판정하는 줄마다 지금 동작을 고정하는 시험을 둔다. 판정하는 곳이 코드 밖이거나 운영 측정으로 확인한 줄은 시험 칸에 그 까닭을 적는다. 통제 없는 흐름도 「hook 이 보지 않는다」 를 시험으로 고정해, 나중에 판정을 더하면 그 시험이 바뀌게 한다. 시험의 글과 주소는 지어낸 값이다 |
 | 운영 기본값 | 바꾸지 않는다. 연결이 붙은 에이전트에서 셸, `web`, `browser` 를 끄거나 막지 않는다 |
 | `web` 등급 | 연결이 붙은 에이전트에서도 주인 등급으로 둔다. 2026-10-08 사용자 결정(#320)이다 |
@@ -55,4 +56,4 @@
   - 커넥터 호출 뒤 하위 에이전트 목표와 일반 도구 내용은 실행 트리 전체에서 길이만 기록한다(RF-16). 연결이 붙은 에이전트의 위임 결과는 그 뒤 고쳐 돌아올 때 감싼다(RF-15).
   - `vision_analyze`는 모델이 준 HTTP(S) 주소를 내려받으므로 RF-09와 같은 반출 길이다. 주소 안전성과 사이트 정책 검사는 READ 본문의 반출을 판정하지 않는다. 2026-10-08 Hermes v0.21.5 소스로 확인했고, 근거는 판정 표의 RF-21에 둔다.
 
-- **적용 범위**: [`docs/features/connectors/connector-policy/README.md`](../features/connectors/connector-policy/README.md) 의 "플러그인 READ 데이터의 흐름", `hermes/tests/test_read_data_flow.py`, 판정 표가 가리키는 backend 테스트. 코드의 판정은 바꾸지 않는다.
+- **적용 범위**: [`docs/features/connectors/connector-policy/flow.md`](../features/connectors/connector-policy/flow.md) 의 "플러그인 READ 데이터의 흐름", `hermes/tests/test_read_data_flow.py`, 판정 표가 가리키는 backend 테스트. 코드의 판정은 바꾸지 않는다.

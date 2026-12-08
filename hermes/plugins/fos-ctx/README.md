@@ -150,7 +150,7 @@ Hermes 는 부모의 마무리 잠금 안에서 자식마다 이 hook 을 잇달
 ### 플러그인 도구 호출을 묻는다
 
 profile 디렉터리에 이름 대응 파일 `.fos-connector-tools.json` 이 있으면 fos-ctx 는 그 profile 의 플러그인 MCP 도구 호출마다 Control Plane 에 묻고 답대로 한다.
-경로와 인증, 서명할 글, Control Plane 이 판정하는 단계는 [`docs/features/connectors/connector-policy/README.md`](../../../docs/features/connectors/connector-policy/README.md) 의 「도구 호출 판정」 이 소유한다.
+경로와 인증, 서명할 글, Control Plane 이 판정하는 단계는 [`docs/features/connectors/connector-policy/flow.md`](../../../docs/features/connectors/connector-policy/flow.md) 의 "도구 호출 판정" 이 소유한다.
 요청 칸은 Control Plane 의 `ConnectorPolicyRequest` 가, 응답 칸은 `ConnectionDtos.ConnectorPolicyResponse` 가, 판정 조건과 순서는 `ToolPolicyDecision` 이 갖는다.
 대응 파일이 없는 profile 에서는 아래 처리를 하지 않는다.
 
@@ -755,7 +755,7 @@ Hermes 를 올릴 때도 이 표를 다시 돌린다. `subagent_start` 가 사�
 
 일반 에이전트의 profile 에 플러그인을 붙이면 그 profile 에서 `fos-ctx` 가 두 가지 일을 함께 한다([ADR-20261204 / connector-binding](../../../docs/adr/ADR-20261204-connector-binding.md)).
 Control Plane MCP 호출에는 지금처럼 `_fos_ctx` 를 붙이고, 플러그인 MCP 도구 호출은 Control Plane 에 판정을 묻는다.
-이름 대응 파일의 `isolated` 가 `false` 인 profile 이 바인딩 profile 이다. 칸의 뜻은 [`docs/features/connectors/connector-policy/README.md`](../../../docs/features/connectors/connector-policy/README.md) 의 「이름 대응」 이 갖는다.
+이름 대응 파일의 `isolated` 가 `false` 인 profile 이 바인딩 profile 이다. 칸의 뜻은 [`docs/features/connectors/connector-policy/flow.md`](../../../docs/features/connectors/connector-policy/flow.md) 의 "이름 대응" 이 갖는다.
 
 | 도구 | 바인딩 profile 에서 하는 것 |
 | --- | --- |

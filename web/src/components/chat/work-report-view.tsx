@@ -12,6 +12,7 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
@@ -29,6 +30,7 @@ import type { SubtaskLine } from "@/lib/work-card";
 import type { TaskCardActions } from "./task-card";
 import { touchTarget } from "./touch-target";
 import { WorkSteps } from "./work-steps";
+import { WorkStepsView } from "./work-steps-view";
 
 /**
  * 일 카드 결과 보기의 부품이다(multi-task-card spec REQ11, DECISION37). 맡은 에이전트가 남긴 보고로만 그리고, 보고의 글은 모델이 쓴 것이라
@@ -237,6 +239,8 @@ export function WorkReportSection({
   lead,
   links,
   actions,
+  stepWaits = null,
+  stepStop = null,
 }: {
   card: TaskCard;
   line: SubtaskLine;
@@ -245,6 +249,10 @@ export function WorkReportSection({
   lead: string | null;
   links: boolean;
   actions: TaskCardActions;
+  /** 단계 보기의 지금 단계 안에 그릴 사람 손 카드다. 단계 보고가 아니면 쓰지 않고 부르는 쪽이 보고 아래에 그린다 */
+  stepWaits?: ReactNode;
+  /** 단계 보기에서 시간이 지난 지금 단계에 둘 「그만두기」 다 */
+  stepStop?: ReactNode;
 }) {
   return (
     <div data-testid="work-report" className="mt-2">
@@ -253,7 +261,17 @@ export function WorkReportSection({
       ) : (
         <WorkReportBasis report={report} />
       )}
-      <WorkReportFields report={report} />
+      {report.steps ? (
+        <WorkStepsView
+          line={line}
+          report={report}
+          waits={stepWaits}
+          stop={stepStop}
+          actions={actions}
+        />
+      ) : (
+        <WorkReportFields report={report} />
+      )}
       {links ? <WorkReportLinks report={report} /> : null}
       <WorkSteps
         card={card}

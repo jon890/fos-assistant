@@ -38,7 +38,7 @@ type Loaded = {
 };
 
 /**
- * 그 대화의 승인 카드를 읽고 대화 흐름에 그릴 영역을 만든다. 동작은 `docs/features/connectors/connector-policy/README.md` 의 「화면」 이 갖는다.
+ * 그 대화의 승인 카드를 읽고 대화 흐름에 그릴 영역을 만든다. 동작은 `docs/features/connectors/connector-policy/flow.md` 의 「화면」 이 갖는다.
  *
  * <p>상태(읽은 줄, 펼친 묶음, 「모두 승인」 진행, 닫은 카드, 원고 저장)는 대화 화면이 이 훅으로 든다. 카드가 다시 그려져도 「모두 승인」 이 끝까지 돌고 펼친 묶음이 남는다. 같은 도구로 기다리는 줄이 여럿이면 `ApprovalGroup` 한 묶음으로 보인다.
  * <p>승인 카드는 늘 대화 흐름에 보인다(사용자 2026-12-03). `attached` 의 줄은 맡긴 일 카드 안에 `renderAttached` 로, 그 줄을 띄운 답(`rootExecutionId`)이 `shownAnswers` 에 있으면 그 답 아래에 `renderForAnswer` 로, 나머지는 대화 맨 아래 `view` 로 그린다.

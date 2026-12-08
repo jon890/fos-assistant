@@ -55,15 +55,15 @@ flowchart TD
 | 단계 | 맡는 층 | 소유한 기능 |
 | --- | --- | --- |
 | 1 부탁 | 화면 | [대화](../features/chat/chat/README.md) |
-| 2 플러그인 먼저 고르기 | Hermes | [대화로 하는 서비스 연결의 대화의 사이트 연결](../features/connectors/chat-service-connection/README.md#대화의-사이트-연결) |
-| 3 플러그인 도구와 화면 탐색 넘기기 | 플러그인 | [플러그인 연결의 플러그인 코드의 범위](../features/connectors/connector/README.md#플러그인-코드의-범위), [ADR-20261129 / plugin-safety-boundary](../adr/ADR-20261129-plugin-safety-boundary.md) |
-| 4 플러그인이 맡는 사이트 | Control Plane, 화면 | [대화로 하는 서비스 연결의 플러그인 연결 칸 카드](../features/connectors/chat-service-connection/README.md#플러그인-연결-칸-카드), [ADR-20261203 / plugin-owned-sites](../adr/ADR-20261203-plugin-owned-sites.md) |
+| 2 플러그인 먼저 고르기 | Hermes | [대화로 하는 서비스 연결의 대화의 사이트 연결](../features/connectors/chat-service-connection/flow.md#대화의-사이트-연결) |
+| 3 플러그인 도구와 화면 탐색 넘기기 | 플러그인 | [플러그인 연결의 플러그인 코드의 범위](../features/connectors/connector/flow.md#플러그인-코드의-범위), [ADR-20261129 / plugin-safety-boundary](../adr/ADR-20261129-plugin-safety-boundary.md) |
+| 4 플러그인이 맡는 사이트 | Control Plane, 화면 | [대화로 하는 서비스 연결의 플러그인 연결 칸 카드](../features/connectors/chat-service-connection/flow.md#플러그인-연결-칸-카드), [ADR-20261203 / plugin-owned-sites](../adr/ADR-20261203-plugin-owned-sites.md) |
 | 5 내 브라우저 도구 | Hermes, Control Plane | [에이전트의 내 브라우저 조작 흐름의 도구](../features/browser/agent-browser/flow.md#도구), [ADR-20261128 / agent-browser](../adr/ADR-20261128-agent-browser.md) |
 | 6 스위치, 차례, 켜기 | Control Plane | [에이전트의 내 브라우저 조작 흐름의 켜기 스위치](../features/browser/agent-browser/flow.md#켜기-스위치), [사용자 브라우저 흐름](../features/browser/user-browser/flow.md), [ADR-20261007 / user-browser](../adr/ADR-20261007-user-browser.md) |
 | 7 읽기와 조작 | Control Plane | [에이전트의 내 브라우저 조작 흐름의 도구](../features/browser/agent-browser/flow.md#도구) |
 | 8 로그인 | Control Plane, 화면 | [대화 안 로그인 흐름의 에이전트 도구의 로그인 카드](../features/browser/in-chat-login/flow.md#에이전트-도구의-로그인-카드), [저장한 로그인으로 다시 로그인](../features/browser/in-chat-login/flow.md#저장한-로그인으로-다시-로그인) |
 | 9 사람 몫에서 멈춤 | Control Plane, 화면 | [에이전트의 내 브라우저 조작 흐름의 사람 몫 자동 멈춤](../features/browser/agent-browser/flow.md#사람-몫-자동-멈춤) |
-| 10 함께 보기와 넘겨받기 | 화면, Control Plane | [실행 중 브라우저 함께 보기 흐름의 함께 보기의 입구](../features/browser/browser-cowork/flow.md#함께-보기의-입구), [사용자 브라우저 흐름의 사람 잠금](../features/browser/user-browser/flow.md#사람-잠금), [대화로 하는 서비스 연결의 브라우저 카드](../features/connectors/chat-service-connection/README.md#브라우저-카드) |
+| 10 함께 보기와 넘겨받기 | 화면, Control Plane | [실행 중 브라우저 함께 보기 흐름의 함께 보기의 입구](../features/browser/browser-cowork/flow.md#함께-보기의-입구), [사용자 브라우저 흐름의 사람 잠금](../features/browser/user-browser/flow.md#사람-잠금), [대화로 하는 서비스 연결의 브라우저 카드](../features/connectors/chat-service-connection/flow.md#브라우저-카드) |
 | 11 결과 | Hermes | [에이전트의 내 브라우저 조작 흐름의 도구](../features/browser/agent-browser/flow.md#도구) 의 결과 글 |
 
 2단계에서 플러그인을 먼저 쓸지는 모델이 실행 지시문과 플러그인 목록을 보고 정한다. 코드가 강제하는 것은 4단계 하나다. 플러그인이 맡는 사이트는 브라우저 도구가 열거나 읽지 않고 그 플러그인으로 보낸다.

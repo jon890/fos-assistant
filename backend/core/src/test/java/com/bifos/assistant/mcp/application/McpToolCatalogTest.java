@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
@@ -64,6 +65,7 @@ class McpToolCatalogTest {
             new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
+            new McpBrowserLoginNeededTool(null, null, null, null, null, null),
             new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
             new McpUserProfileTools(null, null), new McpWorkTreeTools(null));
 
@@ -77,7 +79,7 @@ class McpToolCatalogTest {
                 "memory_search", McpTaskTools.LIST, McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE,
                 McpTaskTools.DELETE, McpFollowUpTools.LIST, McpFollowUpTools.DONE, McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpMemoryForgetTool.NAME,
                 McpUserProfileTools.READ, McpUserProfileTools.UPDATE, McpConnectorAttachTool.NAME,
-                McpServiceConnectTool.NAME, McpBrowserTurnWaitTool.NAME,
+                McpServiceConnectTool.NAME, McpBrowserTurnWaitTool.NAME, McpBrowserLoginNeededTool.NAME,
                 McpBrowserTabTools.TABS, McpBrowserTabTools.READ, McpBrowserTabTools.SCREENSHOT, McpBrowserTabTools.CLOSE, McpBrowserTabTools.OPEN,
                 McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpTaskKnowledgeRead.NAME,
                 McpTaskKnowledgeWrites.WRITE, McpTaskKnowledgeWrites.RESULT);
@@ -218,6 +220,7 @@ class McpToolCatalogTest {
             new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
+            new McpBrowserLoginNeededTool(null, null, null, null, null, null),
             new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
             new McpUserProfileTools(null, null), new McpWorkTreeTools(null));
     }

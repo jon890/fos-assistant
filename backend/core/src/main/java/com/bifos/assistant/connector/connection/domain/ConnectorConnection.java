@@ -159,7 +159,7 @@ public class ConnectorConnection extends CreatedAtEntity {
     /**
      * 보관 파일의 이름이다. 연결 번호 앞에 {@code c} 를 붙인다. 저장한 뒤에만 부른다.
      *
-     * <p>형식은 {@code docs/features/connectors/connector/README.md} 의 「연결 값을 두는 곳」 이 가리키는 대시보드 plugin 계약이 갖는다. 값 받기의
+     * <p>형식은 {@code docs/features/connectors/connector/flow.md} 의 「연결 값을 두는 곳」 이 가리키는 대시보드 plugin 계약이 갖는다. 값 받기의
      * 연결 이름({@code connection})도 같은 글이다.
      */
     public String vault() {

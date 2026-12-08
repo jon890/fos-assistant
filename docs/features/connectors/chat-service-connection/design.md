@@ -109,7 +109,7 @@
 
 1. Control Plane 은 브라우저 사용자와 그룹 스위치, 공개 웹 주소, 관리자 차단을 기존 브라우저 열기와 같은 경계로 확인한다. 계정 로그인 화면 예외는 로그인 코드의 규칙을 따른다. 사이트가 공식 플러그인의 것이면 브라우저를 열지 않는다. 사용자별 끄기 정책이 생기기 전에는 카탈로그에 있는 플러그인만 맡으므로(코디네이터 대리 2026-12-03 개정), 맡는 플러그인은 현재 연결 상태와 기존 연결 화면 경로를 돌려준다. PR6 이 관리자 목록만 걷는다.
 2. 같은 대화에 같은 사이트의 열린 연결 카드가 없으면 그 실행의 탭으로 주소를 연다(`BrowserTabControl.open`). 기존 탭 열기에서 쓰는 실행 기록과 마지막 탭 기록을 남겨 브라우저 카드가 붙는다. 열린 카드를 재사용할 때는 새 탭을 열지 않는다. 이동한 주소도 공개 웹과 플러그인 소유 경계를 통과해야 로그인 카드로 보낼 수 있다.
-3. `LoginPages` 의 판정에서 로그인 화면이면 Control Plane 동작 `service_connect` 줄에 `need: login` 과 그 탭을 적는다. 기존 `BrowserLoginRequester` 의 저장값 재시도와 로그인 넘기기 기록 경로를 재사용한다. 카드의 사이트 이름은 `LoginSites` 에서 정한다. 비밀값은 기존 로그인 카드 API 와 잠금 아래의 로그인 탭으로만 간다. 첫 화면이 로그인 화면이 아니면 `not_login_page` 와 탭 번호를 준다. 비서는 그 탭을 읽고 공식 로그인 주소를 찾으면 확인한 로그인 주소로 다시 연결을 요청한다. 기존 탭에서 자동 로그인 신호가 먼저 나오면 같은 사용자와 실행의 연결 탭에 저장한 `then` 을 이어받아 닫기 규칙을 정한다. 연결을 마쳤거나 실행이 끝나면 탭과 요청의 연결을 정리한다. 로그인 상태를 확인하지 못하면 연결됐다고 말하지 않는다.
+3. `LoginPages` 의 판정(2026-12-08 개정: 첫 판단 `LoginPages.screen`, 실패하면 로그인 화면이 아닌 것으로 본다)에서 로그인 화면이면 Control Plane 동작 `service_connect` 줄에 `need: login` 과 그 탭을 적는다. 기존 `BrowserLoginRequester` 의 저장값 재시도와 로그인 넘기기 기록 경로를 재사용한다. 카드의 사이트 이름은 `LoginSites` 에서 정한다. 비밀값은 기존 로그인 카드 API 와 잠금 아래의 로그인 탭으로만 간다. 첫 화면이 로그인 화면이 아니면 `not_login_page` 와 탭 번호를 준다. 비서는 그 탭을 읽고 공식 로그인 주소를 찾으면 확인한 로그인 주소로 다시 연결을 요청한다. 기존 탭에서 비서의 로그인 알림(`browser_login_needed`)이 먼저 오면 같은 사용자와 실행의 연결 탭에 저장한 `then` 을 이어받아 닫기 규칙을 정한다. 연결을 마쳤거나 실행이 끝나면 탭과 요청의 연결을 정리한다. 로그인 상태를 확인하지 못하면 연결됐다고 말하지 않는다.
 4. 같은 사용자와 등록 도메인의 열린 연결은 한 줄로 유지한다. 열린 줄 확인과 새 탭 예약은 사용자와 대상 단위로 직렬화한다. 탭 열기에 실패하면 예약을 풀어 다시 요청할 수 있게 한다. 열린 줄은 서버 소유의 대상과 닫힘 상태로 찾는다. 뒤의 부탁이 `then` 참이면 그 줄의 행 잠금 아래에서 인자의 `then` 과 `args_sha256` 을 함께 갱신한다. 결과의 넘기기 번호와 변경 사건(`ConnectorActionChanged`)으로 웹이 기존 카드로 옮겨 펼친다. 닫힌 뒤 새 실행에서 다시 부탁하면 새 줄을 만들 수 있다. 동작, 사용자, 실행, 대상을 해시한 기존 중복 키를 사용한다.
 
 **후반은 플러그인 연결.** [대화 안 로그인 PR5](../../browser/in-chat-login/design.md#pr5-연결-칸을-대화에서-받기)의 카드 API 가 나온 뒤 `service_connect` 에 `connector_id` 를 추가한다. 주소 또는 번호 하나만 받는다. 번호로 지정한 플러그인이나 주소를 맡는 플러그인은 이 경로로 보낸다. 관리자 정책으로 쓰지 못하면 거절하고, `READY` 면 카드 없이 "이미 연결돼 있어요" 알림 줄을 남긴다. 확인을 기다리거나 다시 연결해야 하면 `need: connection` 과 대상 플러그인 번호를 같은 동작 줄에 적는다. 연결 칸 카드 API 는 이 줄의 인자에서 대상 번호를 읽는다. 카드에 보일 칸과 단추, 저장 검사는 로그인 설계 PR5 를 재사용한다. 브라우저 스위치는 사이트 경로에서만 본다. 같은 플러그인의 열린 카드에도 전반의 중복 방지와 `then` 갱신을 적용한다. 이때 플러그인 연결의 기존 화면 링크 안내를 내린다.
@@ -263,6 +263,8 @@ PR2 의 연결 칸 카드는 카탈로그의 `oauth.ready` 로 단추를 고르�
 
 ### PR6 비서가 요청하는 로그인 카드
 
+개정(2026-12-08): 대화 안 로그인 PR9a 의 알림 도구 `browser_login_needed(tab_id)` 가 이 자리를 맡는다. 판정 식 대신 모델의 첫 판단이 로그인 화면인지 정하고, 판정 식의 자동 로그인 신호는 지웠다([대화 안 로그인 설계](../../browser/in-chat-login/design.md) 의 "PR9 비서의 로그인 알림"). 아래는 그 전의 설계다.
+
 새 도구 `browser_login_request(tab_id, sensitive)` 다. 판정 식이 `CREDENTIALS` 나 `USERNAME` 이면 로그인 설계의 `LOGIN` 넘기기 줄을 그대로 적는다. 아니면 `not_login_page` 다.
 자동 로그인 신호는 `CREDENTIALS` 에서만 낸다. 아이디만 받는 화면은 이 도구로만 카드가 된다(스펙 DECISION79).
 PR2 의 사이트 연결에서 첫 화면이 로그인이 아니면 모델이 로그인 화면으로 옮긴 뒤 이 도구를 부른다. 기존 연결 요청의 `then` 은 이어받는다.
@@ -381,8 +383,8 @@ PR1(브라우저 준비, #1050), PR4(Gmail 단추 연결, #1058), PR5(브라우�
 각 PR 이 구현과 함께 고친다([rule-53](../../../code-rules/rule-53.md)). 스펙의 「다른 스펙의 결정 변경」 표가 바꿀 곳을 갖고, 아래는 지금 동작 문서의 자리다.
 
 - PR1: [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "켜기 스위치", [사용자 브라우저](../../browser/user-browser/flow.md) 의 "요구", [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `app_user`, `user_browser`
-- PR2: [플러그인 연결](../connector/README.md) 의 「화면」, 플러그인 README 의 「assistant.json」, [서비스 개념 설계](../../agent/service-concepts/design.md) 의 「개념 목록 지침」
-- PR3: [플러그인 연결](../connector/README.md) 의 「화면」, [대화 안 로그인](../../browser/in-chat-login/README.md)
+- PR2: [플러그인 연결](../connector/flow.md) 의 "화면", 플러그인 README 의 "assistant.json", [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "개념 목록 지침"
+- PR3: [플러그인 연결](../connector/flow.md) 의 "화면", [대화 안 로그인](../../browser/in-chat-login/README.md)
 - PR5: [대화와 대기열](../../chat/chat/README.md), [함께 보기](../../browser/browser-cowork/README.md), [기본 대화 하나](../../chat/single-chat-ui/README.md)
 - PR6: [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구", [rule-65](../../../code-rules/rule-65.md), `data-schema.md` 의 그룹 설정 줄, 관리자 화면 문서
 - PR7은 [에이전트의 내 브라우저 조작](../../browser/agent-browser/README.md)의 화면 조작 규칙과 플러그인 README 의 "assistant.json"을 맞춘다.

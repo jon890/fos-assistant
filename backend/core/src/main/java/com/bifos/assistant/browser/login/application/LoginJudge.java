@@ -9,10 +9,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -50,6 +54,25 @@ public class LoginJudge {
             return Optional.empty();
         }
         Optional<LoginScreenDigest> fitted = fit(ask, digest.masked(ask.held()));
+        if (fitted.isEmpty()) {
+            log.warn("로그인 판단 실패: site={}, ms=0, failure=too_large", ask.site());
+            return Optional.empty();
+        }
+        return call(ask, input(ask, fitted.get()), fitted.get());
+    }
+
+
+    /**
+     * 비서가 쓰는 탭이 로그인 화면인지 본다(설계 「PR9 비서의 로그인 알림」, 「PR9 비서 도구 거절」). {@link #judge} 와 같되, 글 덩어리를 다 덜어도 입력이 상한을
+     * 넘으면 요소도 덜어 맞춘다. 쇼핑몰처럼 요소가 많은 보통 화면에서 판단이 늘 실패해 비서의 조작이 모두 거절되지 않게 하려는 것이다. 글자 칸, 단추, 링크,
+     * 그 밖, 그림 차례로 남겨 로그인 칸과 간편 로그인 단추가 먼저 남는다. 값을 넣는 카드 판단은 덜지 않는다.
+     */
+    public Optional<LoginJudgment> judgeScreen(LoginJudgeAsk ask, LoginScreenDigest digest) {
+        if (ask.originExecutionId() == null) {
+            return Optional.empty();
+        }
+        LoginScreenDigest masked = digest.masked(ask.held());
+        Optional<LoginScreenDigest> fitted = fit(ask, masked).or(() -> fitElements(ask, masked));
         if (fitted.isEmpty()) {
             log.warn("로그인 판단 실패: site={}, ms=0, failure=too_large", ask.site());
             return Optional.empty();
@@ -170,6 +193,43 @@ public class LoginJudge {
             fitted = digest.firstTexts(count);
         }
         return size(input(ask, fitted)) > MAX_INPUT ? Optional.empty() : Optional.of(fitted);
+    }
+
+
+    /**
+     * 요소를 {@link #rank} 차례로 남기며 10개씩 덜어, 남은 요소에 글 덩어리를 다시 채워 상한 안에 드는 가장 많은 요소의 요약이다. 남은 요소는 화면 차례를
+     * 지킨다. 요소를 다 덜어도 넘으면 빈 값이다.
+     */
+    static Optional<LoginScreenDigest> fitElements(LoginJudgeAsk ask, LoginScreenDigest digest) {
+        List<LoginScreenDigest.Element> ranked = digest.elements().stream()
+            .sorted(Comparator.comparingInt(LoginJudge::rank)).toList();
+        int count = ranked.size();
+        while (count > 0) {
+            count = Math.max(0, count - 10);
+            Set<Integer> kept = ranked.subList(0, count).stream().map(LoginScreenDigest.Element::n).collect(Collectors.toSet());
+            LoginScreenDigest fewer = new LoginScreenDigest(digest.url(), digest.title(), digest.timeOrigin(), digest.texts(),
+                digest.elements().stream().filter(element -> kept.contains(element.n())).toList(), digest.frames());
+            Optional<LoginScreenDigest> fitted = fit(ask, fewer);
+            if (fitted.isPresent()) {
+                return fitted;
+            }
+        }
+        return Optional.empty();
+    }
+
+
+    /** 요소를 남기는 차례다. 작을수록 먼저 남는다. */
+    private static int rank(LoginScreenDigest.Element element) {
+        if (element.textInput() || element.password()) {
+            return 0;
+        }
+        if (element.button()) {
+            return 1;
+        }
+        if (element.link()) {
+            return 2;
+        }
+        return element.image() ? 4 : 3;
     }
 
 

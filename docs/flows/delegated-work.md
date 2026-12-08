@@ -54,9 +54,9 @@ flowchart TD
 | 3 계획 미리보기 | 화면, Control Plane | 아직 구현 전이다. 아래 "계획 미리보기 자리" 를 본다 |
 | 4 맡기기 | Hermes | [큰 작업 카드 흐름의 맡기기](../features/agent/multi-task-card/flow.md#맡기기) |
 | 5 저장과 차례 | Control Plane | [큰 작업 카드 흐름의 차례와 실행](../features/agent/multi-task-card/flow.md#차례와-실행) |
-| 6 맡은 에이전트의 실행 | Hermes, 플러그인 | [에이전트의 내 브라우저 조작](../features/browser/agent-browser/README.md), [플러그인 도구 정책과 승인](../features/connectors/connector-policy/README.md) |
+| 6 맡은 에이전트의 실행 | Hermes, 플러그인 | [에이전트의 내 브라우저 조작](../features/browser/agent-browser/README.md), [플러그인 도구 정책과 승인](../features/connectors/connector-policy/flow.md) |
 | 7 기다림 판정 | Control Plane | [큰 작업 카드 흐름의 브라우저 차례](../features/agent/multi-task-card/flow.md#브라우저-차례), [큰 작업 카드 흐름의 맡긴 답의 기다림](../features/agent/multi-task-card/flow.md#맡긴-답의-기다림) |
-| 8 사람 손 | 화면 | 승인은 [플러그인 도구 정책과 승인](../features/connectors/connector-policy/README.md), 넘기기는 [실행 중 브라우저 함께 보기](../features/browser/browser-cowork/README.md), 로그인은 [대화 안 로그인](../features/browser/in-chat-login/README.md), 질문은 [질문 카드 흐름](../features/agent/delegated-ask/flow.md) |
+| 8 사람 손 | 화면 | 승인은 [플러그인 도구 정책과 승인](../features/connectors/connector-policy/flow.md), 넘기기는 [실행 중 브라우저 함께 보기](../features/browser/browser-cowork/README.md), 로그인은 [대화 안 로그인](../features/browser/in-chat-login/README.md), 질문은 [질문 카드 흐름](../features/agent/delegated-ask/flow.md) |
 | 9 이어 가기 | Control Plane | [큰 작업 카드 흐름의 멈춤과 이어 가기](../features/agent/multi-task-card/flow.md#멈춤과-이어-가기) |
 | 10 결과 보고 | Hermes | [큰 작업 카드 흐름의 결과 보고](../features/agent/multi-task-card/flow.md#결과-보고) |
 | 11 마무리와 결과 답 | Control Plane, Hermes | [큰 작업 카드 흐름의 일의 마무리와 결과 답](../features/agent/multi-task-card/flow.md#일의-마무리와-결과-답) |

@@ -347,7 +347,7 @@ OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connec
 
 웹은 `components/connector`와 `app/connections`, `app/connections/[id]`, 대응 서버 라우트가 맡는다. 입력 칸은 manifest 의 `fields` 로 그린다.
 특정 서비스 이름이 코드에 들어왔는지는 `test/repo/connector-neutral.test.ts` 가 보고, 예외도 그 시험이 갖는다.
-계약은 [플러그인 연결](../../docs/features/connectors/connector/README.md)에 있다.
+계약은 [플러그인 연결](../../docs/features/connectors/connector/flow.md)에 있다.
 
 `connector` 는 플러그인 도구 호출의 판정과 그 기록도 소유한다([ADR-049](adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md)).
 

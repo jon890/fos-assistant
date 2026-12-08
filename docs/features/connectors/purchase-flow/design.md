@@ -1,9 +1,9 @@
 # 대화로 하는 쇼핑 구매 기술 설계
 
 스펙은 [`spec.md`](spec.md)(사용자 확인 2026-12-07)다. 이 문서는 스펙을 지금 코드와 맞춰 본 구조, 모듈 책임, PR 나눔과 검증 전략을 갖는다.
-현재 결제 승인 경계의 근거는 [ADR-20261206 / purchase-final-approval](../../../adr/ADR-20261206-purchase-final-approval.md)가 갖는다.
+현재 결제 승인 경계의 근거는 [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)가 갖는다.
 
-2026-12-07 개정(스펙 REQ13 부터 REQ15, DECISION29 부터 DECISION40): 로그인 뒤 구매 흐름을 맡긴 일 카드 한 장으로 만든다. 상품 고르기 카드를 하위 작업의 기다림으로 삼고, 담당이 고르는 길과 시간 지남, 다시 찾기를 더한다. 이 개정이 닿는 곳은 아래 "PR6 카드 한 장(서버)", "PR7 카드 한 장(웹)" 과 각 표의 PR6, PR7 줄이다. 하위 작업과 카드의 일반 규칙(고르기 카드 기다림, 시간 지남, 단계 보기)은 [큰 작업 카드 설계](../../agent/multi-task-card/design.md) 의 "플러그인 카드 기다림과 단계 보기(2026-12-07)" 가 갖는다. 사람 단추 없이 주문서 준비를 시작하는 근거는 [ADR-20261207 / purchase-agent-pick](../../../adr/ADR-20261207-purchase-agent-pick.md) 가 갖는다.
+2026-12-07 개정(스펙 REQ13 부터 REQ15, DECISION29 부터 DECISION40): 로그인 뒤 구매 흐름을 맡긴 일 카드 한 장으로 만든다. 상품 고르기 카드를 하위 작업의 기다림으로 삼고, 담당이 고르는 길과 시간 지남, 다시 찾기를 더한다. 이 개정이 닿는 곳은 아래 "PR6 카드 한 장(서버)", "PR7 카드 한 장(웹)" 과 각 표의 PR6, PR7 줄이다. 하위 작업과 카드의 일반 규칙(고르기 카드 기다림, 시간 지남, 단계 보기)은 [큰 작업 카드 설계](../../agent/multi-task-card/design.md) 의 "플러그인 카드 기다림과 단계 보기(2026-12-07)" 가 갖는다. 사람 단추 없이 주문서 준비를 시작하는 근거도 [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md) 가 갖는다.
 
 ## 요구사항 연결
 
@@ -240,7 +240,7 @@ PR4a 에서 `ConnectorApprovalResume` 이 채우기를 시작할 때 열던 승�
 
 **사람이 고를 때.** `POST /api/v1/product-offers/{offerId}/choose` 가 카드 줄을 잠근 뒤 그 카드의 실행에 `subtask_id` 가 있으면 사용자 메시지와 turn 을 만들지 않는다. `choice` 에 `by: USER` 를 적고 `CHOSEN` 으로 바꾼 뒤 카드가 바뀔 때마다 내던 커밋 뒤 사건(`ConnectorActionChanged`, 카드 번호)을 그대로 낸다. 새 사건 종류는 만들지 않는다. `ConnectorSubtaskResumeListener` 가 그 번호로 승인 줄을 찾지 못하면 카드를 찾아 그 실행의 하위 작업에 `SubtaskScheduler.requestResume` 을 부른다. 하위 작업이 아직 `RUNNING` 이면 지금 규칙대로 사건을 버리고 실행 끝의 전이가 끝난 기다림으로 다시 줄 세운다. `subtask_id` 가 없는 카드(비서가 직접 띄운 카드)는 지금 길(사용자 메시지와 맡김) 그대로다.
 
-**담당이 고를 때.** `prepare_offer` 의 모델 입력에 선택 칸 `pick: {seller_url, options, quantity, reason}` 을 더한다. `reason` 은 `delegated`(사용자가 고르기를 맡김)와 `single`(후보가 하나) 둘이다. `pick` 은 최종 결제 승인을 쓸 수 있는 카드일 때만 받는다. 조건은 사람이 고를 때의 `ProductOffers.choose` 의 `useFinal` 과 같다(`CheckoutDrafts.enabled` 이고 `drafts.supports(offer)`, 고른 값에 `final_purchase` 를 적는 길). 꺼져 있으면 지금 판매처 단추가 주문서 채우기 승인 줄을 여는 길(`SelectedOfferApprovals` 의 사람 승인)이라, 담당이 고른 값이 사람의 승인으로 기록되지 않게 `pick` 을 버리고 카드를 `OPEN` 으로 두어 사람이 고르게 한다. 모델에는 "최종 결제 승인이 꺼져 있어 사람이 고르게 카드를 열어 두었다" 를 준다. 켜져 있으면 Control Plane 은 지금처럼 판매처를 다시 읽어 카드를 봉인한 뒤, 같은 트랜잭션에서 `pick` 의 판매처가 봉인한 바로 사는 판매처 가운데 있고 옵션과 수량으로 예상 합계를 계산할 수 있으면 `CHOSEN`(`by` 는 `DELEGATED` 나 `SINGLE`, `final_purchase` 참)으로 바꾼다. 담당이 고른 카드는 사람의 판매처 승인(`directApproval`)이 되지 않는다. 사용자가 직접 고르겠다고 했으면 후보 수와 상관없이 `pick` 을 넣지 않는다(스펙 DECISION43). 그 판단은 담당이 대화로 한다. 모델에는 고른 때 "카드 <번호> 를 골랐다. `approval_resume` 의 `offer` 에 그 번호를 넣어 주문서 준비를 이어 간다" 를 준다. 계산할 수 없으면 카드를 `OPEN` 으로 두고 "고른 값이 카드에 없어 사람이 고르게 카드를 열어 두었다" 를 준다. 사용자 메시지와 turn 은 만들지 않는다. 고르기를 맡겼는지와 후보가 하나인지는 담당이 정하고 Control Plane 은 낱말이나 사이트로 판단하지 않는다([ADR-20261207 / purchase-agent-pick](../../../adr/ADR-20261207-purchase-agent-pick.md)). 담당이 고른 카드도 결제 권한은 없다. `approval_resume` 은 지금처럼 `CHOSEN` 이고 승인 줄이 없는 카드로 주문서 준비만 한다.
+**담당이 고를 때.** `prepare_offer` 의 모델 입력에 선택 칸 `pick: {seller_url, options, quantity, reason}` 을 더한다. `reason` 은 `delegated`(사용자가 고르기를 맡김)와 `single`(후보가 하나) 둘이다. `pick` 은 최종 결제 승인을 쓸 수 있는 카드일 때만 받는다. 조건은 사람이 고를 때의 `ProductOffers.choose` 의 `useFinal` 과 같다(`CheckoutDrafts.enabled` 이고 `drafts.supports(offer)`, 고른 값에 `final_purchase` 를 적는 길). 꺼져 있으면 지금 판매처 단추가 주문서 채우기 승인 줄을 여는 길(`SelectedOfferApprovals` 의 사람 승인)이라, 담당이 고른 값이 사람의 승인으로 기록되지 않게 `pick` 을 버리고 카드를 `OPEN` 으로 두어 사람이 고르게 한다. 모델에는 "최종 결제 승인이 꺼져 있어 사람이 고르게 카드를 열어 두었다" 를 준다. 켜져 있으면 Control Plane 은 지금처럼 판매처를 다시 읽어 카드를 봉인한 뒤, 같은 트랜잭션에서 `pick` 의 판매처가 봉인한 바로 사는 판매처 가운데 있고 옵션과 수량으로 예상 합계를 계산할 수 있으면 `CHOSEN`(`by` 는 `DELEGATED` 나 `SINGLE`, `final_purchase` 참)으로 바꾼다. 담당이 고른 카드는 사람의 판매처 승인(`directApproval`)이 되지 않는다. 사용자가 직접 고르겠다고 했으면 후보 수와 상관없이 `pick` 을 넣지 않는다(스펙 DECISION43). 그 판단은 담당이 대화로 한다. 모델에는 고른 때 "카드 <번호> 를 골랐다. `approval_resume` 의 `offer` 에 그 번호를 넣어 주문서 준비를 이어 간다" 를 준다. 계산할 수 없으면 카드를 `OPEN` 으로 두고 "고른 값이 카드에 없어 사람이 고르게 카드를 열어 두었다" 를 준다. 사용자 메시지와 turn 은 만들지 않는다. 고르기를 맡겼는지와 후보가 하나인지는 담당이 정하고 Control Plane 은 낱말이나 사이트로 판단하지 않는다([ADR-20261207 / purchase-agent-pick](../../../adr/archive/ADR-20261207-purchase-agent-pick.md)). 담당이 고른 카드도 결제 권한은 없다. `approval_resume` 은 지금처럼 `CHOSEN` 이고 승인 줄이 없는 카드로 주문서 준비만 한다.
 
 **다시 찾기.** `POST /api/v1/product-offers/{id}/retry` 를 더한다. 주인과 대화를 보고 대화 줄과 카드 줄을 잠근 뒤, 카드가 시간 지남(수명이 지난 `OPEN`, `EXPIRED`, 수명이 지난 구매 승인 개정)이고 그 카드의 하위 작업이 `PAUSED` 일 때만 `RETRIED` 로 바꾸고, 누른 시각을 `choice` JSON 의 `retried_at` 키로 적는다. 고르지 않은 카드면 그 키 하나만 있는 JSON 이다. 그 밖이면 지금 상태의 카드를 돌려주고 바꾸지 않는다. 커밋 뒤 위 사건으로 다시 실행을 청한다. 하위 작업이 아닌 카드에는 이 API 를 쓰지 않고 지금처럼 "다시 찾아 달라고 말씀해 주세요" 를 보인다. 새 상태 값 `RETRIED` 는 지금 `status` 칸에 넣고 칸을 늘리지 않는다. 지금 카드 상태는 `OPEN` 에서 한 번만 바뀐다는 불변식(`ProductOffer`, `OfferStatus` 의 주석)이 있는데, 수명이 지난 구매 승인 카드는 `CHOSEN` 에서 `RETRIED` 로 바뀌고, 정리는 `EXPIRED`, 수명이 지난 `OPEN`, 승인 전 `CHOSEN` 에서 `CANCELLED` 로 바꾼다. 그 주석과 상태 전이 검사를 함께 고친다.
 
@@ -305,6 +305,8 @@ PR4a 에서 `ConnectorApprovalResume` 이 채우기를 시작할 때 열던 승�
 
 ### PR7 카드 한 장(웹)
 
+2026-12-08 개정: PR6 서버가 계획의 앞(기다림과 고르기)만 맡아 다시 찾기 API 와 `RETRIED`, 넘기기 닫기의 `RETRY`, 승인 카드의 `facts` 와 `choices` 가 아직 계약에 없다. 그래서 PR7 은 PR6 계약이 있는 것(단계 보기, 줄 안의 고르기 카드와 구매 승인 카드 놓기, 판매처 단추 글, `choice.by` 알약, 시간 지남 줄과 카드와 위 막대 셈, 시간 지남의 "그만두기")만 만들고, 시간이 지난 상품 카드는 지금 문구("다시 찾아 달라고 말씀해 주세요")를 남긴다(코디네이터 확인). 아래 목록의 "다시 찾기" 단추, 승인 카드의 `facts` 와 `choices`, 막힌 넘기기의 "다시 하기" 는 아래 표의 PR6b 서버와 PR7b 웹이 한다.
+
 - 큰 작업 카드의 단계 보기(`steps` 가 참인 보고)를 그린다. 모양과 줄 상태별 표시는 [큰 작업 카드 설계](../../agent/multi-task-card/design.md) 의 같은 절이 갖는다
 - 상품 카드 목록(`use-product-offers.tsx`)은 카드 응답의 `subtasks[].offerIds` 에 든 카드를 답 아래에 그리지 않고, 그 줄의 지금 단계 안에 그린다. 구매 승인 카드도 같다
 - 판매처 단추 글을 `18,900원 · 주문서 준비` 로 바꾼다(스펙 DECISION38). 하위 작업 카드의 시간 지남은 "다시 찾아 달라고 말씀해 주세요" 대신 "다시 찾기" 와 "그만두기" 다. "그만두기" 는 그 줄의 그만두기 API 다
@@ -349,7 +351,9 @@ PR1~PR4a 와 PR5 의 역할은 스펙의 범위 표를 따른다. PR4b 는 아�
 | PR4b 서버 | Control Plane 승인 계약과 초안 저장, 준비, 결제 권한, 금액 비교와 결과 기록. 대시보드 및 쇼핑 플러그인의 보호 계약과 결제 실행기, 작업 지식 갱신 | 합성 주문서로 조건 대조와 일회성 실행, 인증 넘기기, 결과 불명을 검증한다. 새 카드가 배포되기 전 실제 결제 실행 권한은 닫아 둔다 |
 | PR4b 웹 | 대화와 맡긴 일에서 승인 카드, 포인트, 카드 변경, 금액 불일치와 새 카드, 인증, 결과 표시 | 데스크톱과 모바일의 카드부터 결과까지 가짜 Hermes 로 확인한다. 웹과 플러그인 배포 및 주문서 확인 근거가 모이면 새 구매 흐름을 연다 |
 | PR6 서버(2026-12-07) | 상품 카드와 구매 승인 카드의 하위 작업 기다림, 사람 고르기의 조용한 이어 가기, `pick`, 다시 찾기 API 와 `RETRIED`, 접기 범위, 넘기기 `RETRY`, 승인 카드의 `facts` 와 `choices` 와 배송지, `agent_report` 의 `steps` 와 단계 종류 `stage`, playbook 과 품질 묶음. 붙이는 사이트는 네이버 쇼핑 하나다 | REQ14, REQ15 의 서버 판정. PR4b 서버 뒤. 운영 코드 어림 1,200줄이라 plan 이 넘으면 기다림과 고르기(앞)와 다시 찾기, 넘기기, 배송지(뒤)로 나눈다 |
-| PR7 웹(2026-12-07) | 단계 보기, 단계 종류로 놓는 상품 카드와 승인 카드, 승인 카드의 `facts` 와 `choices`, 판매처 단추 글, 다시 찾기와 다시 하기 단추 | REQ13 부터 REQ15 의 브라우저 테스트. PR4b 웹과 PR6 뒤. PR6 과 함께 배포한다 |
+| PR7 웹(2026-12-07, 2026-12-08 개정) | 단계 보기, 단계 종류로 놓는 상품 카드와 승인 카드, 판매처 단추 글, `choice.by` 알약, 시간 지남 줄과 카드, 시간 지남의 "그만두기" | REQ13 과 REQ14, REQ15 가운데 PR6 계약이 있는 것의 브라우저 테스트. PR4b 웹과 PR6 뒤. PR6 과 함께 배포한다 |
+| PR6b 서버(2026-12-08) | 다시 찾기 API 와 `RETRIED`, 넘기기 닫기 `RETRY`, 승인 카드의 `facts` 와 `choices`, 배송지 | REQ15 의 다시 찾기와 다시 하기, REQ11 의 배송지 서버 판정. PR6 뒤 |
+| PR7b 웹(2026-12-08) | 시간 지남의 "다시 찾기" 단추, 막힌 넘기기의 "다시 하기", 승인 카드를 `facts` 와 `choices` 로 그리기 | REQ15 와 승인 카드의 브라우저 테스트. PR6b 와 함께 배포한다 |
 
 ## 다른 기능의 규칙 변경
 
@@ -357,11 +361,11 @@ PR1~PR4a 와 PR5 의 역할은 스펙의 범위 표를 따른다. PR4b 는 아�
 
 | PR | 고칠 문서 |
 | --- | --- |
-| PR1 | `data-schema.md` 의 `connector_action.handoff_note`, [네이버 쇼핑 기능 파일](../naver-shopping/README.md) 의 "주문서 준비와 채우기", [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구"(구매 탭 허락), [함께 보기 설계](../../browser/browser-cowork/design.md) 의 "PR4 이어 가기" 에 비서 기다림 한 줄, 플러그인 선언 문서(`hermes/plugins/dashboard-profile-api/README.md`) 의 `execution_guard.navigation` |
+| PR1 | `data-schema.md` 의 `connector_action.handoff_note`, [네이버 쇼핑 기능 파일](../naver-shopping/flow.md) 의 "주문서 준비와 채우기", [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구"(구매 탭 허락), [함께 보기 설계](../../browser/browser-cowork/design.md) 의 "PR4 이어 가기" 에 비서 기다림 한 줄, 플러그인 선언 문서(`hermes/plugins/dashboard-profile-api/README.md`) 의 `execution_guard.navigation` |
 | PR2 | 네이버 쇼핑 기능 파일의 "쇼핑 담당의 탐색", "상품 정보", [네이버 쇼핑 스펙](../naver-shopping/spec.md) DECISION34 행에 이 스펙 DECISION13 이 바꿨다는 개정 줄 |
 | PR3 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `product_offer`, 플러그인 선언 문서의 `offer_tool`, [대화와 대기열](../../chat/chat/README.md) 의 카드 목록 |
-| PR4a | [플러그인 도구 정책](../connector-policy/README.md) 의 `PURCHASE` 줄, 새 도구 정책 값 `control_plane_only`(모델 호출을 거절하고 Control Plane 만 부름)의 정의, 대시보드 plugin 선언 문서의 같은 값, [에이전트 스킬](../../agent/agent-skill/README.md) 의 `agent_delegate` |
-| PR4b 서버 | [Control Plane API 계약](../../../../contracts/README.md), [네이버 쇼핑 기능 파일](../naver-shopping/README.md)과 [스펙](../naver-shopping/spec.md)의 DECISION22, [플러그인 도구 정책](../connector-policy/README.md)의 구매 실행과 `payment_context`, [데이터 스키마](../../../../backend/docs/data-schema.md)의 주문서 초안과 결제 결과, [작업 지식](../../memory/task-knowledge/README.md)의 주문서 준비와 인증 넘기기, [작업 지식 설계](../../memory/task-knowledge/design.md)의 구매 성공 표시 |
+| PR4a | [플러그인 도구 정책](../connector-policy/flow.md) 의 `PURCHASE` 줄, 새 도구 정책 값 `control_plane_only`(모델 호출을 거절하고 Control Plane 만 부름)의 정의, 대시보드 plugin 선언 문서의 같은 값, [에이전트 스킬](../../agent/agent-skill/README.md) 의 `agent_delegate` |
+| PR4b 서버 | [Control Plane API 계약](../../../../contracts/README.md), [네이버 쇼핑 기능 파일](../naver-shopping/README.md)과 [스펙](../naver-shopping/spec.md)의 DECISION22, [플러그인 도구 정책](../connector-policy/flow.md)의 구매 실행과 `payment_context`, [데이터 스키마](../../../../backend/docs/data-schema.md)의 주문서 초안과 결제 결과, [작업 지식](../../memory/task-knowledge/README.md)의 주문서 준비와 인증 넘기기, [작업 지식 설계](../../memory/task-knowledge/design.md)의 구매 성공 표시 |
 | PR4b 웹 | [휴대폰 기본 대화](../../chat/mobile-default-chat/README.md)와 [대화에서 서비스 연결](../chat-service-connection/README.md)의 카드와 넘기기 |
 | PR5 | [휴대폰 기본 대화](../../chat/mobile-default-chat/README.md) 의 맡긴 일 카드, `data-schema.md` 의 `agent_execution.task_title`, 에이전트 스킬 문서의 `agent_delegate` |
 | PR6 | [Control Plane API 계약](../../../../contracts/README.md) 과 `contracts/control-plane/chat.yaml` 의 `TaskCardsView`(줄의 `offerIds`, 보고의 `steps`, 칸의 `stage`, 줄과 카드 상태 `TIMED_OUT`), `ProductOffer` 와 `OfferStatus` 의 상태 전이 주석(`RETRIED`), 다시 찾기, 넘기기 `RETRY`, 승인 카드의 `facts` 와 `choices`, [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `product_offer.status` 값 `RETRIED` 와 `choice` 의 `by`, `retried_at`, 플러그인 선언 문서의 `prepare_offer` 입력 `pick`, [네이버 쇼핑 기능 파일](../naver-shopping/README.md) 의 상품 고르기, [에이전트 스킬](../../agent/agent-skill/flow.md) 의 `agent_report` `steps`, 이 기능 README |
@@ -373,8 +377,8 @@ PR1~PR4a 와 PR5 의 역할은 스펙의 범위 표를 따른다. PR4b 는 아�
 
 | 결정 | 종류 | ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 주문서 준비 뒤 최종 조건을 한 카드에서 승인하고 Control Plane 이 승인과 결제 직전 대조를 강제한다 | architecture | [ADR-20261206 / purchase-final-approval](../../../adr/ADR-20261206-purchase-final-approval.md) | [스펙](spec.md) DECISION3, DECISION9, DECISION22, DECISION26, DECISION28 |
-| 고르기를 맡겼거나 후보가 하나면 담당이 사람 단추 없이 주문서 준비를 시작한다. 결제 권한은 최종 승인만 연다 | architecture | [ADR-20261207 / purchase-agent-pick](../../../adr/ADR-20261207-purchase-agent-pick.md) | [스펙](spec.md) DECISION31, DECISION32 |
+| 주문서 준비 뒤 최종 조건을 한 카드에서 승인하고 Control Plane 이 승인과 결제 직전 대조를 강제한다 | architecture | [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)(처음 기록은 [ADR-20261206 / purchase-final-approval](../../../adr/archive/ADR-20261206-purchase-final-approval.md)) | [스펙](spec.md) DECISION3, DECISION9, DECISION22, DECISION26, DECISION28 |
+| 고르기를 맡겼거나 후보가 하나면 담당이 사람 단추 없이 주문서 준비를 시작한다. 결제 권한은 최종 승인만 연다 | architecture | [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)(처음 기록은 [ADR-20261207 / purchase-agent-pick](../../../adr/archive/ADR-20261207-purchase-agent-pick.md)) | [스펙](spec.md) DECISION31, DECISION32 |
 | 안전 판정은 코드, 화면 탐색과 사이트 요령은 모델과 작업 지식에 둔다 | architecture | [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) | [코드 아키텍처](../../../code-architecture.md#모델-판단을-구조로-정하는-범위) |
 
 ## 결정

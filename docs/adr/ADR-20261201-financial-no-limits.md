@@ -15,7 +15,7 @@
 
 [ADR-20261015 / financial-user-limits](archive/ADR-20261015-financial-user-limits.md)를 대체한다. [ADR-20261013 / financial-order-opening](ADR-20261013-financial-order-opening.md)에서 상한을 개방 조건으로 둔 부분과 USD 상한 비교, 가격 없는 시장가 수량 주문을 닫던 결정을 대체한다.
 
-이전 key 로 만든 줄을 하루 합계에 포함하던 [금융 해시 key 교체 결정](../../backend/docs/adr/ADR-20261013-financial-digest-key-rotation.md)의 예외도 함께 끝났다. 열린 줄이 남은 동안 실행을 닫는 검사는 적용한다. [금융 실행 내용의 저장과 검증](../features/connectors/connector-policy/README.md#금융-실행-내용의-저장과-검증)이 승인과 claim 의 현재 계약을 갖는다.
+이전 key 로 만든 줄을 하루 합계에 포함하던 [금융 해시 key 교체 결정](../../backend/docs/adr/ADR-20261013-financial-digest-key-rotation.md)의 예외도 함께 끝났다. 열린 줄이 남은 동안 실행을 닫는 검사는 적용한다. [금융 실행 내용의 저장과 검증](../features/connectors/connector-policy/flow.md#금융-실행-내용의-저장과-검증)이 승인과 claim 의 현재 계약을 갖는다.
 
 ### 결과
 
