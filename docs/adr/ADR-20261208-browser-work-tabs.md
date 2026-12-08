@@ -6,6 +6,7 @@
 - **areas**: `operations`
 - **현재 규칙의 원본**: 설계 [`docs/features/browser/browser-lock/design.md`](../features/browser/browser-lock/design.md) 의 "비서 일의 탭", "탭을 닫는 때", 스펙 [`spec.md`](../features/browser/browser-lock/spec.md) 의 REQ3, REQ4(사용자 확인 2026-12-08). 아직 구현하지 않았다
 - [ADR-20261208 / browser-owner](ADR-20261208-browser-owner.md) 의 차례 줄과 맡아 둔 자리 위에 선다. 플러그인이 호출마다 자기 탭을 쓰고 닫는 지금 규칙은 그대로다
+- 2026-12-10 개정: [ADR-20261210 / browser-single-screen](ADR-20261210-browser-single-screen.md) 이 "닫는 때", "탭 하나", 남길 탭을 표시하는 새 도구를 바꾼다. 브라우저에는 화면 하나만 있고 일이 끝나면 딸린 창만 닫는다. 탭이 생긴 순간 차례를 쥔 일에 붙이는 방법은 딸린 창과 아직 옮기지 않은 플러그인의 탭에 남는다. 아직 구현하지 않았다
 
 ### 결정
 
