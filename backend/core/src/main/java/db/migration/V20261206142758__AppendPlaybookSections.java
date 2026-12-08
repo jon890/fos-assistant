@@ -20,16 +20,16 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
  * 공용 playbook 본 파일에 절 하나씩을 한 번 덧붙인다. 첫 사용처는 쇼핑 구매 흐름의 단계 보고와 담당의 고르기 절이다
  * (docs/features/connectors/purchase-flow/design.md 의 「작업 지식」).
  *
- * <p>덧붙일 절은 {@code playbooks/<사이트 key>-append-20261206142755/PLAYBOOK.md} 리소스가 갖는다. 사이트 이름을 코드에 두지 않는다(rule-65).
+ * <p>덧붙일 절은 {@code playbooks/<사이트 key>-append-20261206142758/PLAYBOOK.md} 리소스가 갖는다. 사이트 이름을 코드에 두지 않는다(rule-65).
  * 시드 마이그레이션의 입력 파일은 그 체크섬에 들어가 고칠 수 없어, 운영의 공용 파일에 이 마이그레이션이 덧붙인다. 사이트의 어느 파일에든 이미 그 절의 표지가
  * 있거나(관리자가 먼저 넣음) 관리자가 본 파일을 보관했으면 아무것도 하지 않는다. 덧붙인 결과가 작업 지식 파일 형식에 맞지 않으면(관리자가 고친 본문과 겹침)
  * 덧붙이지 않고 로그를 남긴다. 운영 기동을 멈추지 않는다. 덧붙이기 전 본문은 관리자 편집과 같게 {@code memory_revision} 에 버전으로 남긴다.
  */
 @Slf4j
-public class V20261206142755__AppendPlaybookSections extends BaseJavaMigration {
+public class V20261206142758__AppendPlaybookSections extends BaseJavaMigration {
 
     private static final String DIRECTORY = "/playbooks/";
-    private static final String SUFFIX = "-append-20261206142755";
+    private static final String SUFFIX = "-append-20261206142758";
     private static final String RESOURCES = "classpath*:playbooks/*" + SUFFIX + "/" + PlaybookFormat.MAIN;
     /** 절의 첫 제목 줄의 표지다. */
     private static final Pattern ANCHOR = Pattern.compile("\\A## [^\\n]*(\\{#[a-z0-9-]+})");
@@ -121,7 +121,7 @@ public class V20261206142755__AppendPlaybookSections extends BaseJavaMigration {
     /** 이번 마이그레이션의 전용 폴더만 읽는다. 사이트 key 와 덧붙일 절이다. */
     private static Map<String, String> sections() {
         Map<String, String> sections = new TreeMap<>();
-        var resources = new PathMatchingResourcePatternResolver(V20261206142755__AppendPlaybookSections.class.getClassLoader());
+        var resources = new PathMatchingResourcePatternResolver(V20261206142758__AppendPlaybookSections.class.getClassLoader());
         try {
             for (var resource : resources.getResources(RESOURCES)) {
                 String url = resource.getURL().toExternalForm();

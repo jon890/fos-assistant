@@ -16,7 +16,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
  */
 class AppendPlaybookSectionsTest {
     /** 이 마이그레이션 바로 앞 버전이다. */
-    private static final String BEFORE = "20261206142753";
+    private static final String BEFORE = "20261206142756";
     private static final String MAIN = PlaybookFormat.documentKey("naver-shopping", PlaybookFormat.MAIN);
 
 
