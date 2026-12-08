@@ -20,6 +20,7 @@ import java.time.Clock;
 import java.time.Year;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -107,6 +108,28 @@ public class UserProfileService {
     @Transactional
     public UserProfileSnapshot change(Long userId, Map<UserProfileField, Object> changes) {
         return change(userId, current -> changes);
+    }
+
+
+    /**
+     * 화면이 본 값과 지금 값을 잠금 안에서 비교한 뒤 칸을 바꾼다. 「내 프로필」 은 칸 전체를 보내므로, 화면을 연 뒤 대화가 기념일을 더했는데
+     * 옛 화면 값으로 저장하면 새 기념일이 사라진다(rule-68). 다르면 아무 칸도 바꾸지 않는다.
+     *
+     * @param expected 화면이 본 칸 값이다. 키가 있는 칸만 비교하고 값 null 은 빈 칸이다
+     * @throws ApiException 다르면 {@code PROFILE_FIELD_CHANGED}
+     */
+    @Transactional
+    public UserProfileSnapshot change(Long userId, Map<UserProfileField, Object> changes, Map<UserProfileField, Object> expected) {
+        return change(userId, current -> {
+            for (Map.Entry<UserProfileField, Object> seen : expected.entrySet()) {
+                Object now = current.slot(seen.getKey()).map(Slot::value).orElse(null);
+                if (!Objects.equals(now, seen.getValue())) {
+                    throw new ApiException(ErrorCode.PROFILE_FIELD_CHANGED,
+                        "user profile " + seen.getKey().key() + " changed since it was read");
+                }
+            }
+            return changes;
+        });
     }
 
 

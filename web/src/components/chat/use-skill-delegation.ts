@@ -130,9 +130,16 @@ export function useSkillDelegation({
     replacementText,
     attachments,
     reply,
+    onAttachmentsGone,
   ) =>
     (await delegate(attachmentIds, replacementText, reply)) ??
-    submit(attachmentIds, replacementText, attachments, reply);
+    submit(
+      attachmentIds,
+      replacementText,
+      attachments,
+      reply,
+      onAttachmentsGone,
+    );
 
   return {
     delegationTargets: primary ? targets : [],
