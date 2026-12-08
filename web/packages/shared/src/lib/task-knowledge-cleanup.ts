@@ -1,4 +1,6 @@
-export type CleanupReason = "STALE" | "OVERLAP" | "FAILED" | "COMMON_OVERLAP";
+import type { components } from "../../build/contracts/control-plane.ts";
+
+export type CleanupReason = components["schemas"]["TaskKnowledgeCleanupReason"];
 
 const LABELS: Record<CleanupReason, string> = {
   STALE: "오래 쓰지 않음",
