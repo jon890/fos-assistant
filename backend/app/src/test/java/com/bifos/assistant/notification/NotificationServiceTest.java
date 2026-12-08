@@ -96,6 +96,33 @@ class NotificationServiceTest {
 
 
     @Test
+    @DisplayName("실행 기록으로 찾는 읽기는 미룬 줄까지 돌려주고, 지우기는 그 사용자의 그 실행 줄만 지운다")
+    void readsAndDeletesNoticesOfExecution() {
+        Instant due = Instant.now().plusSeconds(3600);
+        transactions.executeWithoutResult(status -> {
+            service.notifyAt(ALICE, NotificationKind.SHELL_USED, "셸 명령 1개를 실행했어요", NoticeBody.label("본문"), NotificationTarget.execution(77L), due);
+            service.notify(ALICE, NotificationKind.SHELL_USED, "셸 명령 3개를 실행했어요", NoticeBody.label("본문"), NotificationTarget.execution(78L));
+            service.notify(BOB, NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", NoticeBody.label("본문"), NotificationTarget.execution(77L));
+        });
+
+        assertThat(service.ofExecution(ALICE, 77L)).as("미룬 줄도 읽는다").singleElement().satisfies(notice -> {
+            assertThat(notice.kind()).isEqualTo(NotificationKind.SHELL_USED);
+            assertThat(notice.title()).isEqualTo("셸 명령 1개를 실행했어요");
+            assertThat(notice.deliverAfter()).isNotNull();
+            assertThat(notice.targetExecutionId()).isEqualTo(77L);
+        });
+        assertThat(service.ofExecution(ALICE, null)).isEmpty();
+
+        assertThat(service.deleteOfExecutions(ALICE, List.of(77L))).isEqualTo(1);
+
+        assertThat(service.ofExecution(ALICE, 77L)).isEmpty();
+        assertThat(service.ofExecution(ALICE, 78L)).as("다른 실행의 줄은 남는다").hasSize(1);
+        assertThat(service.ofExecution(BOB, 77L)).as("다른 사용자의 줄은 남는다").hasSize(1);
+        assertThat(service.deleteOfExecutions(ALICE, List.of())).isZero();
+    }
+
+
+    @Test
     @DisplayName("미룬 알림은 보낼 시각까지 목록과 읽지 않은 수와 사건에 나오지 않고, 낸 뒤에 한 번 나온다")
     void deferredNotificationAppearsOnlyAfterRelease() {
         Instant due = Instant.now().plusSeconds(3600);

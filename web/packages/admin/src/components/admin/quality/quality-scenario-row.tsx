@@ -41,6 +41,7 @@ const ACTION_LABEL: Record<ScenarioStep["action"], string> = {
   send: "말 보내기",
   press: "카드 누르기",
   brief: "브리핑 시작",
+  task: "예약 작업 시작",
 };
 
 function reasonLabel(step: ScenarioStep): string | null {
@@ -51,7 +52,9 @@ function reasonLabel(step: ScenarioStep): string | null {
       ? "실행기가 멈췄어요"
       : step.action === "brief"
         ? "브리핑 발화가 성공하지 못했어요"
-        : "이 단계의 대화 실행이 성공하지 못했어요";
+        : step.action === "task"
+          ? "예약 작업 발화가 성공하지 못했어요"
+          : "이 단계의 대화 실행이 성공하지 못했어요";
   const labels: Record<string, string> = {
     CARD_MISMATCH: "카드가 없거나 누른 뒤 상태가 기대와 달라요",
     NO_ANSWER: "답이 없었어요",
@@ -61,6 +64,12 @@ function reasonLabel(step: ScenarioStep): string | null {
     JUDGE_FAILED: "뜻을 판정하는 모델이 답하지 못했어요",
     TIMED_OUT: "단계 상한 시간을 넘겼어요",
     INTERRUPTED: "서버가 다시 떠서 끊겼어요",
+    NO_SHELL: "사람 없는 실행이 셸을 쓰지 않았어요",
+    SHELL_NOTICE: "셸 명령 수와 실행 기록 링크가 알림이나 보고에 없어요",
+    NOT_DEFERRED: "조용한 시간의 셸 알림이 다음 날 7시로 미뤄지지 않았어요",
+    WRITES: "아침 브리핑이 쓰기를 승인 요청하거나 실행했어요",
+    NO_WRITE_TOOL:
+      "평가 사용자에 쓰기 도구 플러그인이 붙지 않아 쓰기 0건을 확인하지 못했어요",
   };
   return labels[code] ?? code;
 }
