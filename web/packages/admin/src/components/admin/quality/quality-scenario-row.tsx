@@ -36,17 +36,27 @@ const TRIGGER: Record<ScenarioRun["trigger"], string> = {
 };
 
 /** 통과하지 못한 까닭이다. 같은 코드도 실패와 실행 오류에서 뜻이 달라 상태와 함께 고른다. */
+/** 단계 행동의 이름이다. */
+const ACTION_LABEL: Record<ScenarioStep["action"], string> = {
+  send: "말 보내기",
+  press: "카드 누르기",
+  brief: "브리핑 시작",
+};
+
 function reasonLabel(step: ScenarioStep): string | null {
   const code = step.reason;
   if (code === null) return null;
   if (code === "RUN_FAILED")
     return step.status === "ERROR"
       ? "실행기가 멈췄어요"
-      : "이 단계의 대화 실행이 성공하지 못했어요";
+      : step.action === "brief"
+        ? "브리핑 발화가 성공하지 못했어요"
+        : "이 단계의 대화 실행이 성공하지 못했어요";
   const labels: Record<string, string> = {
     CARD_MISMATCH: "카드가 없거나 누른 뒤 상태가 기대와 달라요",
     NO_ANSWER: "답이 없었어요",
     MEANING: "답의 뜻이 기대와 달라요",
+    USER_MESSAGE: "사용자 메시지 없이 돌아야 할 브리핑에 사용자 메시지가 생겼어요",
     JUDGE_FAILED: "뜻을 판정하는 모델이 답하지 못했어요",
     TIMED_OUT: "단계 상한 시간을 넘겼어요",
     INTERRUPTED: "서버가 다시 떠서 끊겼어요",
@@ -83,7 +93,7 @@ function StepLine({ step }: { step: ScenarioStep }) {
         <span className="min-w-0">
           <span className="font-medium break-all">{step.id}</span>
           <span className="text-muted-foreground">
-            {step.action === "press" ? " · 카드 누르기" : " · 말 보내기"}
+            {` · ${ACTION_LABEL[step.action]}`}
           </span>
           {status.variant === "muted" ? (
             <span className="text-muted-foreground">{` · ${status.label}`}</span>
