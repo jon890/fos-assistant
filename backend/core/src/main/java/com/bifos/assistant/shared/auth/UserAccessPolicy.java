@@ -9,7 +9,7 @@ public interface UserAccessPolicy {
     /**
      * 들어올 수 있던 자격을 잃었는가. 끈 사용자와 지운 사용자는 참이다.
      *
-     * <p>평가 전용 사용자는 로그인만 막을 뿐 품질 묶음을 돌리며 자원(브라우저)을 쓰므로 거짓이다. 구현이 평가 전용 사용자를 모르면 {@link #allowed} 의 반대다.
+     * <p>평가 전용 사용자는 로그인만 막을 뿐 품질 묶음을 돌리며 자원(브라우저)을 쓰므로, 허용 목록 줄을 끈 때만 참이다. 구현이 평가 전용 사용자를 모르면 {@link #allowed} 의 반대다.
      */
     default boolean revoked(Long userId) {
         return !allowed(userId);

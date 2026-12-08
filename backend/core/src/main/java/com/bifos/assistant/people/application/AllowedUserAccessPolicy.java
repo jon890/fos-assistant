@@ -38,7 +38,7 @@ public class AllowedUserAccessPolicy implements UserAccessPolicy {
     @Transactional(readOnly = true)
     public boolean revoked(Long userId) {
         return users.findById(userId)
-            .map(user -> !user.evaluation() && signInPolicy.admit(user.email()).isEmpty())
+            .map(user -> user.evaluation() ? signInPolicy.revoked(user.email()) : signInPolicy.admit(user.email()).isEmpty())
             .orElse(true);
     }
 

@@ -139,6 +139,20 @@ class SignInPolicyTest {
 
 
     @Test
+    @DisplayName("평가 전용 사용자도 허용 목록 줄을 끄면 자격을 잃은 사용자로 보아 브라우저 점검이 끈다")
+    void disabledEvaluationUserIsRevoked() {
+        String email = "evaluation@quality.invalid";
+        AllowedPerson row = people.save(AllowedPerson.of(email, "평가 사용자", "eval-check"));
+        row.disable();
+        people.save(row);
+        AppUser saved = users.save(AppUser.of(email, "평가 사용자", 1L, UserRole.MEMBER));
+        transactions.executeWithoutResult(status -> users.markEvaluation(saved.id(), Instant.now()));
+
+        assertThat(access.revoked(saved.id())).isTrue();
+    }
+
+
+    @Test
     @DisplayName("사용자 접근 판정은 꺼진 사용자와 없는 사용자를 자격을 잃은 사용자로 보고 켜진 사용자는 아니다")
     void disabledAndMissingUsersAreRevoked() {
         people.save(AllowedPerson.of("mom@example.com", "엄마", "mom"));
