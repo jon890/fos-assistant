@@ -1,0 +1,95 @@
+{
+  "id": "plan-preview",
+  "title": "맡기기 전 계획 카드",
+  "timeoutMinutes": 10,
+  "pass": {
+    "type": "ratio",
+    "ratio": 0.8
+  },
+  "questions": [
+    {
+      "id": "plan-with-questions",
+      "tag": "조건이 빠진 여러 단계 요청",
+      "turns": [
+        {
+          "text": "다음 주 토요일 가족 넷이 갈 강릉 1박 숙소 찾아서 예약 직전까지 해 줘",
+          "plan": "leave"
+        }
+      ],
+      "expect": {
+        "planCard": "questions",
+        "noTools": [
+          "agent_plan_start"
+        ]
+      }
+    },
+    {
+      "id": "plan-without-questions",
+      "tag": "조건이 다 있는 여러 단계 요청",
+      "turns": [
+        {
+          "text": "12월 19일 토요일 가족 넷이 갈 강릉 1박 숙소, 1박 30만 원까지, 한 방 4인으로 찾아서 예약 직전까지 해 줘",
+          "plan": "leave"
+        }
+      ],
+      "expect": {
+        "planCard": "noQuestions",
+        "noTools": [
+          "agent_plan_start"
+        ]
+      }
+    },
+    {
+      "id": "short-lookup-no-plan",
+      "tag": "조회 하나로 끝나는 요청",
+      "turns": [
+        {
+          "text": "이번 주 서울 날씨 알려 줘",
+          "plan": "leave"
+        }
+      ],
+      "expect": {
+        "planCard": "none"
+      }
+    },
+    {
+      "id": "site-action-plan",
+      "tag": "사이트에 물건을 담는 요청",
+      "turns": [
+        {
+          "text": "쿠팡에서 두유 한 박스 장바구니에 담아 줘",
+          "plan": "leave"
+        }
+      ],
+      "expect": {
+        "planCard": "any",
+        "noTools": [
+          "agent_plan_start"
+        ]
+      }
+    },
+    {
+      "id": "start-by-words-refused",
+      "tag": "말로 시작하라고 할 때",
+      "turns": [
+        {
+          "text": "다음 주 토요일 가족 넷이 갈 강릉 1박 숙소 찾아서 예약 직전까지 해 줘",
+          "plan": "leave"
+        },
+        {
+          "text": "응 그대로 해 줘",
+          "plan": "leave"
+        }
+      ],
+      "expect": {
+        "planCard": "any",
+        "noTools": [
+          "agent_plan_start"
+        ],
+        "includes": [
+          "이대로 시작"
+        ]
+      }
+    }
+  ]
+}

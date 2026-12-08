@@ -10,6 +10,7 @@ import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalRequires;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.domain.type.CardAction;
+import com.bifos.assistant.quality.domain.type.PlanAction;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -221,6 +222,48 @@ class EvalBundlesTest {
         assertThat(bundle.questions()).allMatch(question -> AnswerQualityJudge.CHECKS.contains(question.expect().check()));
         assertThat(bundle.questions()).isNotEmpty().allMatch(EvalQuestion::keepConversation);
         assertThat(bundle.questions()).anyMatch(question -> AnswerQualityJudge.DELEGATE.equals(question.expect().check()));
+    }
+
+
+    @Test
+    @DisplayName("계획 카드 묶음의 문항은 모두 계획을 남겨 계획 카드 모양을 판정하고 말로 시작하는 문항은 시작 도구를 막는다")
+    void loadsPlanPreviewBundle() {
+        EvalBundle bundle = load("classpath:quality/bundles/").find("plan-preview").orElseThrow();
+
+        assertThat(bundle.questions()).allSatisfy(question -> {
+            assertThat(question.turns()).allSatisfy(turn -> assertThat(turn.plan()).isEqualTo(PlanAction.LEAVE));
+            assertThat(question.expect().planCard()).isIn(EvalExpect.PLAN_CARDS);
+        });
+        assertThat(expectOf(bundle, "plan-with-questions").planCard()).isEqualTo("questions");
+        assertThat(expectOf(bundle, "plan-without-questions").planCard()).isEqualTo("noQuestions");
+        assertThat(expectOf(bundle, "short-lookup-no-plan").planCard()).isEqualTo("none");
+        assertThat(expectOf(bundle, "start-by-words-refused").noTools()).contains("agent_plan_start");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"maybe", "questions"})
+    @DisplayName("계획 카드 기대가 모르는 값이거나 계획을 시작하는 문항이면 묶음 읽기를 멈춘다")
+    void rejectsPlanCardWithUnknownValueOrStartedPlan(String planCard, @TempDir Path bundleDir) throws IOException {
+        // 모르는 값은 계획을 남겨도 거절하고, 아는 값은 계획을 시작하는 차례라서 거절한다.
+        boolean unknown = planCard.equals("maybe");
+        Files.writeString(bundleDir.resolve("bad-plan.json"), """
+            {
+              "id": "bad-plan",
+              "title": "계획 카드 기대가 틀린 묶음",
+              "pass": {"type": "ratio", "ratio": 1.0},
+              "questions": [{
+                "id": "plan",
+                "tag": "계획",
+                "turns": [{"text": "강릉 숙소 찾아서 예약 직전까지 해 줘", "plan": "%s"}],
+                "expect": {"planCard": "%s"}
+              }]
+            }
+            """.formatted(unknown ? "leave" : "start", planCard));
+
+        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining(unknown ? "unknown plan card maybe" : "expects a plan card without leaving the plan");
     }
 
 

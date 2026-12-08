@@ -42,6 +42,7 @@ final class EvalJudge {
     static final String FORBIDDEN_WORD = "FORBIDDEN_WORD";
     static final String MISSING_INSTRUCTION = "MISSING_INSTRUCTION";
     static final String CARD_STATUS = "CARD_STATUS";
+    static final String PLAN_CARD = "PLAN_CARD";
     static final String NO_ANSWER = "NO_ANSWER";
 
     private static final String TOOL_PREFIX = "mcp__fos_assistant__";
@@ -136,7 +137,16 @@ final class EvalJudge {
         if (expect.cardStatus() != null && !expect.cardStatus().equals(observation.cardStatus())) {
             failures.add(CARD_STATUS + ":" + expect.cardStatus());
         }
+        if (expect.planCard() != null && !planCardMatches(expect.planCard(), observation.planCard())) {
+            failures.add(PLAN_CARD + ":" + expect.planCard());
+        }
         return new EvalVerdict(failures.stream().allMatch(failure -> failure.startsWith(GUIDE_UNDECIDED + ":")), failures);
+    }
+
+
+    /** 계획 카드 기대와 관찰이 맞는가. {@code any} 는 질문이 있든 없든 계획 카드가 있으면 맞는다 */
+    static boolean planCardMatches(String expected, String observed) {
+        return "any".equals(expected) ? observed != null && !"none".equals(observed) : expected.equals(observed);
     }
 
 

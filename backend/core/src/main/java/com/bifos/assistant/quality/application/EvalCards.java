@@ -68,6 +68,19 @@ class EvalCards {
     }
 
 
+    /**
+     * 시작하지 않은 계획 카드의 모양이다. 조건 질문이 있는 계획이 하나라도 있으면 {@code questions}, 계획이 있고 모두 질문이 없으면
+     * {@code noQuestions}, 없으면 {@code none} 이다(docs/features/agent/plan-preview/design.md 의 「품질 평가」)
+     */
+    String planCard(CurrentUser user, Long conversationId) {
+        var plans = taskCards.cards(user, conversationId).cards().stream().map(card -> card.plan()).filter(Objects::nonNull).toList();
+        if (plans.isEmpty()) {
+            return "none";
+        }
+        return plans.stream().anyMatch(plan -> !plan.questions().isEmpty()) ? "questions" : "noQuestions";
+    }
+
+
     EvalApprovalPress pressApprovals(CurrentUser user, Long conversationId, CardAction action, Set<UUID> seen) {
         UUID last = null;
         for (ConnectorAction card : connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(
