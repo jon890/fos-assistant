@@ -3,8 +3,8 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
-import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.application.ReloginNotices;
 import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -42,6 +42,7 @@ public class CheckoutRelogins {
     private final BrowserLogins logins;
     private final SavedLoginAlerts alerts;
     private final ConversationNotices notices;
+    private final ReloginNotices reloginNotices;
     private final ConnectorApprovalResume resumes;
     private final BackgroundTasks tasks;
 
@@ -110,7 +111,7 @@ public class CheckoutRelogins {
             }
             if (result.done()) {
                 handed = true;
-                post(action, "저장한 로그인으로 " + LoginSites.name(result.site()) + "에 다시 로그인했어요.");
+                reloginNotices.lines(result).forEach(line -> post(action, line));
                 if (resumes.resumeRelogged(action.userId(), key) == ReloggedResume.KEPT) {
                     // 사람이 브라우저를 쓰고 있거나 플러그인 상태를 읽지 못해 이어 가지 않았다. 카드로 사람이 "다 했어요" 를 눌러 이어 가게 한다.
                     // 위 조회와 이어 가기 사이에 일정이 기다림을 끝냈으면 끝낸 결과를 다시 전한다
@@ -124,6 +125,7 @@ public class CheckoutRelogins {
                 return;
             }
             handed = true;
+            reloginNotices.lines(result).forEach(line -> post(action, line));
             logins.adopt(key, action.userId(), result);
             alerts.blocked(action.userId(), result);
             announce(current.get(), redeliver);
