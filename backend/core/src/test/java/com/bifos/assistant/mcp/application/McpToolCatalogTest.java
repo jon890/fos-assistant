@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -161,7 +162,7 @@ class McpToolCatalogTest {
 
 
     @Test
-    @DisplayName("도구 검색이 영어 낱말로 찾도록 모든 도구 이름은 영어 낱말 둘 이상의 snake_case 이고 겹치지 않으며, 설명은 이름의 낱말을 담은 영어 요지 문장으로 시작한다")
+    @DisplayName("도구 검색이 영어 낱말로 찾도록 모든 도구 이름은 영어 낱말 둘 이상의 snake_case 이고 겹치지 않으며, 설명은 이름의 낱말을 담은 80자 이하의 영어 요지 문장으로 시작하며, 요지 목록에 없어진 도구가 남지 않는다")
     @SuppressWarnings("unchecked")
     void startsEveryDescriptionWithEnglishLead() {
         DelegationProperties on = new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 1000, Duration.ofSeconds(20), Duration.ZERO,
@@ -173,8 +174,10 @@ class McpToolCatalogTest {
         var englishLead = Pattern.compile("([A-Za-z0-9 ,'()/-]+)\\.(\\s|$)");
         var word = Pattern.compile("[A-Za-z]{3,}");
 
+        var names = new HashSet<Object>();
         for (List<Map<String, Object>> tools : List.of(catalog.tools(), catalog.tools())) {
             assertThat(tools).extracting(tool -> tool.get("name")).doesNotHaveDuplicates();
+            tools.forEach(tool -> names.add(tool.get("name")));
             assertThat(tools).allSatisfy(tool -> {
                 String name = (String)tool.get("name");
                 assertThat(name).as("도구 이름이 영어 낱말 둘 이상의 snake_case 가 아니다").matches(nameWords);
@@ -184,8 +187,10 @@ class McpToolCatalogTest {
                 assertThat(words).as("%s 의 영어 요지는 세 낱말 이상이고 도구 이름의 낱말을 담는다", name)
                     .hasSizeGreaterThanOrEqualTo(3)
                     .containsAnyElementsOf(List.of(name.split("_")));
+                assertThat(lead.group().strip()).as("%s 의 영어 요지는 매 실행 목록에서 잘리지 않게 80자 이하다", name).hasSizeLessThanOrEqualTo(80);
             });
         }
+        assertThat(McpToolCatalog.ENGLISH_LEADS.keySet()).as("영어 요지에 없어진 도구의 항목이 남지 않는다").isEqualTo(names);
     }
 
 

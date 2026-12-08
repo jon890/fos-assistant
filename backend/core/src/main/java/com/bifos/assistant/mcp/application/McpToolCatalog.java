@@ -25,10 +25,10 @@ public class McpToolCatalog {
      * 무엇을 하는지와 언제 부르는지를 영어 한 문장으로 한국어 설명 앞에 둔다. 서비스 이름과 사이트 이름은 넣지 않는다.
      * 새 도구를 더하면 여기에도 더한다. {@code McpToolCatalogTest} 가 모든 도구의 첫 문장을 검사한다.
      */
-    private static final Map<String, String> ENGLISH_LEADS = Map.ofEntries(
+    static final Map<String, String> ENGLISH_LEADS = Map.ofEntries(
         Map.entry("memory_read", "Read the full body of a saved memory item by its id."),
         Map.entry("memory_search", "Search saved memories and knowledge documents by title and body text."),
-        Map.entry("memory_remember", "Remember a new memory or update an existing one when the user asks."),
+        Map.entry("memory_remember", "Remember a lasting fact or preference about the user as a memory."),
         Map.entry("memory_forget", "Forget (delete) a memory the user explicitly asked to remove."),
         Map.entry("knowledge_write", "Write, update, or merge a personal knowledge document of the user."),
         Map.entry("knowledge_archive", "Archive a knowledge document or memory so it can be restored later."),
@@ -72,7 +72,7 @@ public class McpToolCatalog {
         Map.entry("browser_page_screenshot", "Take a screenshot of the visible area of a browser tab page."),
         Map.entry("browser_tab_open", "Open a new browser tab at a URL."),
         Map.entry("browser_tab_close", "Close browser tabs by their tab id."),
-        Map.entry("browser_page_click", "Click one safe, non-submitting element on a browser page without approval."),
+        Map.entry("browser_page_click", "Click one element marked free to click in a browser page read result."),
         Map.entry("browser_page_act", "Act on a browser page with a batch of click, type, and select steps."),
         Map.entry("browser_turn_wait", "Wait for the browser turn when a browser tool was blocked by another task."),
         Map.entry("approval_resume", "Resume an approved task that stopped, using the same approval."));
