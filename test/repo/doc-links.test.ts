@@ -3,12 +3,16 @@ import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import test from "node:test";
-import { blankFences, normalizeHeading, sectionNames } from "./markdown.ts";
+import { blankFences, normalizeHeading, QUOTED_SECTION_TARGET, sectionNames } from "./markdown.ts";
 
 const REPO_ROOT = join(import.meta.dirname, "../../");
 
-/** Markdown 링크와, 링크 바로 뒤에 붙은 절 이름 「…」 이다. 코드가 문서를 가리키는 방향은 `doc-references.test.ts` 가 본다. */
-const LINK = /\[[^\]]*\]\(([^)\s]+)\)(?:[`})]{0,2} ?(?:의)? ?「([^」]+)」)?/g;
+/** Markdown 링크와, 링크 바로 뒤에 붙은 절 이름 「…」 나 "…" 다. 코드가 문서를 가리키는 방향은 `doc-references.test.ts` 가 본다. */
+const LINK = /\[[^\]]*\]\(([^)\s]+)\)(?:[`})]{0,2} ?(?:의)? ?(?:「([^」]+)」|"([^"]+)"))?/dg;
+
+
+/** 링크가 아닌 저장소 경로(백틱으로 감쌌거나 그대로 적은 것)와 그 바로 뒤의 절 이름이다. */
+const CODE_PATH = /(?<![\w/.-]|\]\()`?(docs\/features\/[^`\s()]+?\.md)`? ?(?:의)? ?(?:「([^」]+)」|"([^"]+)")/g;
 
 export interface DocLink {
   /** 저장소 root 기준으로 푼 대상 경로다. 앵커는 뺐다. */
@@ -26,8 +30,15 @@ export function findLinks(markdown: string, file: string): DocLink[] {
       const [path] = match[1].split("#");
       if (path === "" || /^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith("<")) continue;
       const target = posix.normalize(posix.join(posix.dirname(file), decodeURI(path)));
-      const section = match[2] === undefined ? undefined : lineText.slice(match.index).match(/「([^」]+)」/)?.[1];
+      // 절 이름은 백틱을 지우기 전 원문에서 읽는다. 절 이름 안의 `@` 같은 백틱 글을 잃지 않게 한다
+      const quoted = match.indices?.[2] ?? (QUOTED_SECTION_TARGET.test(target) ? match.indices?.[3] : undefined);
+      const section = quoted === undefined ? undefined : lineText.slice(quoted[0], quoted[1]);
       links.push({ target, section, line: index + 1 });
+    }
+    // 링크 없이 백틱 경로 뒤에 적은 절 이름도 기능 README 와 flow.md 를 가리키면 읽는다. 절이 flow.md 로 옮겨 가도 남기 쉬운 꼴이다
+    for (const match of lineText.matchAll(CODE_PATH)) {
+      if (!QUOTED_SECTION_TARGET.test(match[1])) continue;
+      links.push({ target: match[1], section: match[2] ?? match[3], line: index + 1 });
     }
   });
   return links;
@@ -49,9 +60,10 @@ function read(path: string): string {
   return readFileSync(join(REPO_ROOT, path), "utf8");
 }
 
-/** ADR 은 「」 로 다른 결정의 문장을 인용한다. 절 이름이 아니라서 ADR 디렉터리 안의 「」 는 확인하지 않는다. */
-function quotesClaims(file: string): boolean {
-  return /(^|\/)adr\//.test(file);
+/** ADR 은 「」 로 다른 결정의 문장을 인용한다. 절 이름이 아니라서 ADR 을 가리키는 참조의 「」 는 확인하지 않는다.
+ * ADR 안의 참조는 절이 옮겨 다니는 기능 README 와 flow.md 를 가리킬 때만 확인한다. 다른 문서 뒤의 「」 는 그 문서의 문장 인용이 많다. */
+function quotesClaims(target: string): boolean {
+  return /(^|\/)adr\//.test(target);
 }
 
 test("문서의 상대 링크가 가리키는 파일이 있고 「」 로 적은 절이 그 문서에 있다", () => {
@@ -64,7 +76,7 @@ test("문서의 상대 링크가 가리키는 파일이 있고 「」 로 적은
         problems.push(`${where}  ${link.target}`);
         continue;
       }
-      if (link.section === undefined || !link.target.endsWith(".md") || quotesClaims(file)) continue;
+      if (link.section === undefined || !link.target.endsWith(".md") || quotesClaims(link.target) || (quotesClaims(file) && !QUOTED_SECTION_TARGET.test(link.target))) continue;
       let set = headings.get(link.target);
       if (!set) {
         set = sectionNames(read(link.target));
@@ -82,6 +94,26 @@ test("링크는 그 문서 자리 기준으로 풀고 앵커는 뺀다", () => {
   assert.deepEqual(findLinks("[a](../adr/ADR-001-x.md#결정) 의 「결정」", "guide/backend/x.md"), [
     { target: "guide/adr/ADR-001-x.md", section: "결정", line: 1 },
   ]);
+});
+
+test("기능 README 와 flow.md 뒤의 큰따옴표 절 이름도 읽고 다른 문서 뒤의 큰따옴표는 절로 읽지 않는다", () => {
+  assert.deepEqual(
+    findLinks('[a](../chat/flow.md) 의 "지난 `@` 맡김" 과 [b](../../../adr/ADR-001-x.md) 의 "인용한 문장"', "docs/features/agent/x/spec.md"),
+    [
+      { target: "docs/features/agent/chat/flow.md", section: "지난 `@` 맡김", line: 1 },
+      { target: "docs/adr/ADR-001-x.md", section: undefined, line: 1 },
+    ],
+  );
+});
+
+test("링크 없이 적은 기능 문서 경로 뒤의 절 이름도 백틱과 상관없이 읽는다", () => {
+  assert.deepEqual(
+    findLinks('`docs/features/chat/chat/flow.md` 의 "중지", docs/features/chat/chat/README.md 「요구」, `docs/adr/INDEX.md` 의 「규칙」', "docs/features/agent/x/design.md"),
+    [
+      { target: "docs/features/chat/chat/flow.md", section: "중지", line: 1 },
+      { target: "docs/features/chat/chat/README.md", section: "요구", line: 1 },
+    ],
+  );
 });
 
 test("헤딩과 굵은 항목 이름을 절로 읽는다", () => {

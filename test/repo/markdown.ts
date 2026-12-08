@@ -39,3 +39,9 @@ export function sectionNames(markdown: string): Set<string> {
   }
   return new Set(names);
 }
+
+/**
+ * 큰따옴표 절 이름을 믿는 대상이다. 기능 README 와 flow.md 는 절을 서로 옮기므로 낫표 대신 큰따옴표로 적은 참조도 본다.
+ * 다른 문서 뒤의 큰따옴표는 ADR 문장이나 화면 문구를 인용하는 일이 많아 절 이름으로 읽지 않는다.
+ */
+export const QUOTED_SECTION_TARGET = /^docs\/features\/[^/]+\/[^/]+\/(?:README|flow)\.md$/;

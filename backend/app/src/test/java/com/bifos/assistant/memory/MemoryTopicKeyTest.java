@@ -72,7 +72,7 @@ class MemoryTopicKeyTest {
 
     private Long remember(String title, String content) {
         return captureService.remember(DAD, ACCESS, new MemoryRememberRequest(
-            title, content, null, null, null, EXECUTIONS.incrementAndGet(), 77L, false, false, List.of(), List.of())).memoryId();
+            title, content, null, null, null, EXECUTIONS.incrementAndGet(), 77L, false, List.of(), List.of())).memoryId();
     }
 
 
@@ -122,7 +122,7 @@ class MemoryTopicKeyTest {
         jdbc.update("update memory set document_key = ? where id = ?", "memory-" + id, holder.id());
 
         captureService.remember(DAD, ACCESS, new MemoryRememberRequest(
-            "산책", "저녁마다 한 시간 산책한다", null, null, id, EXECUTIONS.incrementAndGet(), 77L, false, false, List.of(), List.of()));
+            "산책", "저녁마다 한 시간 산책한다", null, null, id, EXECUTIONS.incrementAndGet(), 77L, false, List.of(), List.of()));
 
         assertThat(memory(id).documentKey()).startsWith("memory-" + id + "-").hasSize(("memory-" + id + "-").length() + 6);
     }

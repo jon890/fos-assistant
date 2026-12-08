@@ -120,7 +120,7 @@ class MemoryProvenanceForgetTest {
 
     private Long remember(String title, String content, Kind... kinds) {
         return captureService.remember(DAD, ACCESS, new MemoryRememberRequest(
-            title, content, null, null, null, EXECUTIONS.incrementAndGet(), conversationId, kinds.length > 0, false, List.of(), marks(kinds)))
+            title, content, null, null, null, EXECUTIONS.incrementAndGet(), conversationId, kinds.length > 0, List.of(), marks(kinds)))
             .memoryId();
     }
 
