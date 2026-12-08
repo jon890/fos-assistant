@@ -853,6 +853,10 @@ paths:
           description: 기록했거나 같은 기록이 이미 있다
         '400':
           description: 요청 본문을 읽을 수 없다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
         '401':
           description: 유효한 profile 토큰이 없다
         '403':
