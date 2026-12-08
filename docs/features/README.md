@@ -13,6 +13,6 @@
 | [플러그인과 연결](connectors/README.md) | 16 |
 | [내 브라우저](browser/README.md) | 8 |
 | [기억](memory/README.md) | 4 |
-| [예약과 먼저 살펴보기, 브리핑](proactive/README.md) | 8 |
+| [예약과 먼저 살펴보기, 브리핑](proactive/README.md) | 9 |
 | [관리와 품질, 사용량](admin/README.md) | 9 |
 | [실행 기반과 비밀값, 사용자](platform/README.md) | 9 |
