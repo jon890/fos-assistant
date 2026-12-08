@@ -54,8 +54,9 @@ public class AccountPicks {
 
 
     /**
-     * 조건이 맞으면 계정 항목 하나를 누르고 고른 계정의 HMAC 을 간편 로그인 진행에 둔다. 누르지 않았거나 누르지 못하면 거짓이다. 던지지 않는다. 진행 기록의
-     * 잠금을 쥔 쪽이 트랜잭션 밖에서 부른다.
+     * 조건이 맞으면 계정 항목 하나를 누르고 고른 계정의 HMAC 을 간편 로그인 진행에 둔다. 누르기 직전에 그 탭을 다시 읽어 같은 문서의 그 항목 글 덩어리가
+     * 판단 때와 글자 그대로(숫자 포함) 같을 때만 누른다. 화면 지문과 누르기 확인은 숫자를 빼고 보므로, 판단이 도는 사이 숫자만 다른 계정으로 바뀐 항목을
+     * 고르지 않게 하려는 것이다. 누르지 않았거나 누르지 못하면 거짓이다. 던지지 않는다. 진행 기록의 잠금을 쥔 쪽이 트랜잭션 밖에서 부른다.
      *
      * @param tab 판단한 탭
      */
@@ -63,11 +64,20 @@ public class AccountPicks {
         try {
             Optional<LoginScreenDigest.Element> chosen = choose(entry, tab, result);
             Optional<LoginScreenDigest.Doc> doc = chosen.flatMap(result.digest()::docOf);
-            if (doc.isEmpty() || !elements.press(entry.userId, entry.working(), doc.get(), chosen.get())) {
+            if (doc.isEmpty()) {
                 return false;
             }
-            LoginJudgment judgment = result.judgment();
-            List<String> chunks = AccountItems.of(result.digest(), judgment.accounts(), null).chunks(chosen.get().n());
+            int n = chosen.get().n();
+            List<String> chunks = AccountItems.of(result.digest(), result.judgment().accounts(), null).chunks(n);
+            boolean unchanged = elements.digest(entry.userId, tab).filter(now -> now.timeOrigin() == result.digest().timeOrigin())
+                .map(now -> AccountItems.of(now, List.of(n), null).chunks(n)).filter(chunks::equals).isPresent();
+            if (!unchanged) {
+                log.info("login account changed before pick site={}", entry.site);
+                return false;
+            }
+            if (!elements.press(entry.userId, entry.working(), doc.get(), chosen.get())) {
+                return false;
+            }
             macs(entry.userId, chunks).ifPresent(macs -> entry.provider.chosenAccount = macs);
             log.info("login account picked site={}", entry.site);
             return true;

@@ -113,12 +113,27 @@ class AccountPicksTest {
     void picksSavedUsername() {
         loggedInBefore(List.of());
         savedUsername("b@example.com");
+        when(elements.digest(OWNER, ACCOUNT_TAB)).thenReturn(Optional.of(accountScreen().digest()));
 
         assertThat(picks.press(entry, ACCOUNT_TAB, accountScreen())).isTrue();
 
         verify(elements).press(OWNER, entry.provider.account, new LoginScreenDigest.Doc(null, 4), SECOND);
         assertThat(entry.provider.chosenAccount).isEqualTo(macs(OWNER, "홍길동", "b@example.com"));
         verify(workLogs).finished(31L, WorkLogResult.DONE);
+    }
+
+
+    @Test
+    @DisplayName("판단이 도는 사이 같은 문서의 고를 항목이 숫자만 다른 계정으로 바뀌었으면 누르지 않고, 다시 읽은 화면이 같으면 누른다")
+    void changedAccountIsNotPressed() {
+        loggedInBefore(List.of());
+        savedUsername("b@example.com");
+        when(elements.digest(OWNER, ACCOUNT_TAB)).thenReturn(Optional.of(screen("https://accounts." + PROVIDER + "/choose", "b2@example.com")));
+
+        assertThat(picks.press(entry, ACCOUNT_TAB, accountScreen())).isFalse();
+
+        verify(elements, never()).press(anyLong(), any(), any(), any());
+        assertThat(entry.provider.chosenAccount).isEmpty();
     }
 
 
@@ -284,6 +299,7 @@ class AccountPicksTest {
 
         entry.provider.accountTried.clear();
         loggedInBefore(macs(OWNER, "홍길동", "b@example.com"));
+        when(elements.digest(OWNER, ACCOUNT_TAB)).thenReturn(Optional.of(accountScreen().digest()));
         assertThat(picks.afterAccountTab(entry, ACCOUNT_TAB, Optional.of(accountScreen()))).isEqualTo(AccountTab.PRESSED);
     }
 }
