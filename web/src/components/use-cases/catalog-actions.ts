@@ -51,10 +51,12 @@ export function catalogActions({
     },
     async start(card) {
       const started = await startSuggestion(card.id);
-      if (started === null) return false;
+      if (started === null) return "failed";
+      // 그날 카드에 없는 제안은 목록에서 빼고 창에 알린다.
       catalog.drop(card.id);
+      if (started === "gone") return "gone";
       sendInChat(startText(started.goal, started.steps));
-      return true;
+      return "started";
     },
     hide(target) {
       catalog.hide(target);

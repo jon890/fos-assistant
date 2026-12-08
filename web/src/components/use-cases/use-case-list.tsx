@@ -257,7 +257,7 @@ export function UseCaseList() {
             load();
           }}
         />
-      ) : cases === null ? (
+      ) : cases === null || !catalog.settled ? (
         <ListSkeleton />
       ) : empty ? (
         <EmptyState

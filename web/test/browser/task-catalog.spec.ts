@@ -70,7 +70,15 @@ const SUGGESTIONS = [
   suggestion(2, "프린터 잉크 다시 찾아 드릴게요", "shopping"),
 ];
 
-type Calls = { hide: unknown[]; restore: string[]; start: string[] };
+type Calls = {
+  hide: unknown[];
+  restore: string[];
+  start: string[];
+  prepare: number;
+  polls: number;
+  /** 숨기기 응답과 되돌리기 요청이 서버에 닿은 순서다 */
+  order: string[];
+};
 
 /** 탭이 부르는 경로를 정한 응답으로 막고 숨기기, 되돌리기, 시작 요청을 모은다 */
 async function stub(
@@ -80,9 +88,19 @@ async function stub(
     prepare = { state: "READY", cards: SUGGESTIONS } as unknown,
     poll = prepare,
     resumeAnswer = { outcome: "RESUMED" } as unknown,
+    /** 주면 숨기기 응답을 이 약속이 풀릴 때까지 늦춘다 */
+    hideGate = Promise.resolve() as Promise<unknown>,
+    startStatus = 200,
   } = {},
 ): Promise<Calls> {
-  const calls: Calls = { hide: [], restore: [], start: [] };
+  const calls: Calls = {
+    hide: [],
+    restore: [],
+    start: [],
+    prepare: 0,
+    polls: 0,
+    order: [],
+  };
   await page.route("**/api/use-cases", (route) =>
     route.fulfill({ json: BOARD }),
   );
@@ -91,26 +109,36 @@ async function stub(
       ? route.fulfill({ json: { cards: resume } })
       : route.fulfill({ json: resumeAnswer }),
   );
-  await page.route("**/api/task-catalog/suggestions/prepare", (route) =>
-    route.fulfill({ json: prepare }),
-  );
-  await page.route("**/api/task-catalog/suggestions", (route) =>
-    route.fulfill({ json: poll }),
-  );
+  await page.route("**/api/task-catalog/suggestions/prepare", (route) => {
+    calls.prepare++;
+    return route.fulfill({ json: prepare });
+  });
+  await page.route("**/api/task-catalog/suggestions", (route) => {
+    calls.polls++;
+    return route.fulfill({ json: poll });
+  });
   const noContent = (route: Route) => route.fulfill({ status: 204 });
-  await page.route("**/api/task-catalog/**/hide", (route) => {
+  await page.route("**/api/task-catalog/**/hide", async (route) => {
     calls.hide.push({
       url: new URL(route.request().url()).pathname,
       body: route.request().postDataJSON(),
     });
+    await hideGate;
+    calls.order.push("hide");
     return noContent(route);
   });
   await page.route("**/api/task-catalog/**/restore", (route) => {
     calls.restore.push(new URL(route.request().url()).pathname);
+    calls.order.push("restore");
     return noContent(route);
   });
   await page.route("**/api/task-catalog/suggestions/*/start", (route) => {
     calls.start.push(new URL(route.request().url()).pathname);
+    if (startStatus !== 200)
+      return route.fulfill({
+        status: startStatus,
+        json: { code: "TASK_SUGGESTION_NOT_FOUND", message: "" },
+      });
     const card = SUGGESTIONS.find((item) =>
       route.request().url().includes(item.id),
     )!;
@@ -215,7 +243,7 @@ test("범주 칩을 고르면 두 절이 사라지고 그 범주의 제안 카�
 test("제안을 고르는 중이면 그 자리에 한 줄을 보이고, 다시 읽어 다 만들면 다시 열지 않아도 제안이 나타난다", async ({
   page,
 }) => {
-  await stub(page, {
+  const calls = await stub(page, {
     prepare: { state: "PREPARING", cards: [] },
     poll: { state: "READY", cards: SUGGESTIONS },
   });
@@ -229,6 +257,9 @@ test("제안을 고르는 중이면 그 자리에 한 줄을 보이고, 다시 �
     timeout: 15_000,
   });
   await expect(preparing).toHaveCount(0);
+  // 다시 읽기는 상태만 읽고 준비 요청(실행을 여는 요청)을 다시 보내지 않는다.
+  expect(calls.prepare).toBe(1);
+  expect(calls.polls).toBeGreaterThanOrEqual(1);
 });
 
 test("제안을 숨기면 카드가 사라지고, 화면 아래 되돌리기를 누르면 제자리로 돌아온다", async ({
@@ -344,4 +375,49 @@ test("다시 시킨 이어 하기는 기본 대화로 옮기고, 살아 있는 �
     .toBeNull();
   // 대화로 옮겼을 뿐 메시지를 보내지 않는다.
   await expect(page.getByTestId("user-message")).toHaveCount(0);
+});
+
+test("숨기기 응답이 늦을 때 바로 되돌리기를 눌러도 되돌리기 요청은 숨기기가 끝난 뒤에 간다", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const calls = await stub(page, {
+    hideGate: new Promise<void>((resolve) => (release = resolve)),
+  });
+  await page.goto("/use-cases");
+  await page.getByTestId("task-resume").first().getByRole("button").click();
+  await page.getByRole("dialog").getByRole("button", { name: "숨기기" }).click();
+  await expect.poll(() => calls.hide.length).toBe(1);
+  await page
+    .getByTestId("task-catalog-hidden")
+    .getByRole("button", { name: "되돌리기" })
+    .click();
+  // 화면에는 바로 돌아오지만, 숨기기가 끝나기 전에는 되돌리기를 보내지 않는다.
+  await expect(page.getByTestId("task-resume").first()).toContainText(
+    "연말정산 서류 모으기",
+  );
+  expect(calls.restore).toEqual([]);
+  release();
+  await expect.poll(() => calls.order).toEqual(["hide", "restore"]);
+  expect(calls.restore).toEqual(["/api/task-catalog/resume/restore"]);
+});
+
+test("그날 카드에 없는 제안을 시작하면 메시지를 보내지 않고 창에 알리며 목록에서 뺀다", async ({
+  page,
+}) => {
+  const calls = await stub(page, { startStatus: 404 });
+  await page.goto("/use-cases");
+  await page.getByTestId("task-suggestion").first().getByRole("button").click();
+  const detail = page.getByRole("dialog");
+  await detail.getByRole("button", { name: "시작하기" }).click();
+  await expect(detail.getByTestId("task-catalog-notice")).toHaveText(
+    "지금은 없는 제안이에요. 탭을 다시 열면 새 제안을 볼 수 있어요",
+  );
+  await expect(detail.getByRole("button", { name: "시작하기" })).toBeDisabled();
+  await expect(page).toHaveURL(/\/use-cases$/);
+  expect(calls.start).toHaveLength(1);
+  await detail.getByRole("button", { name: "상세 창 닫기" }).click();
+  await expect(page.getByTestId("task-suggestion")).toHaveText([
+    /프린터 잉크/,
+  ]);
 });

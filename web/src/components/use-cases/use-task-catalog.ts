@@ -23,8 +23,11 @@ export type HideTarget =
   | { kind: "resume"; card: ResumeCard }
   | { kind: "suggestion"; card: SuggestionCard };
 
-/** 숨긴 카드 하나와 그 자리다. 화면 아래 안내가 「되돌리기」 로 제자리에 돌린다 */
-export type Hidden = HideTarget & { index: number };
+/**
+ * 숨긴 카드 하나와 그 자리, 보낸 숨기기 요청이다. 화면 아래 안내가 「되돌리기」 로 제자리에 돌린다. 서버의 되돌리기는 숨김 기록이 있을 때만
+ * 적으므로, 되돌리기 요청은 숨기기 요청이 끝난 뒤에 보낸다
+ */
+export type Hidden = HideTarget & { index: number; request: Promise<boolean> };
 
 export type TaskCatalog = {
   /** 읽기 전이면 null 이다. 읽지 못했으면 빈 목록이라 절이 없다(스펙 REQ17) */
@@ -38,7 +41,15 @@ export type TaskCatalog = {
   /** 시작한 제안을 목록에서 뺀다. 서버도 시작 사건으로 뺀다(스펙 REQ15) */
   drop(id: string): void;
   reloadResume(): void;
+  /**
+   * 처음 그릴 준비가 됐다. 이어서 하기와 첫 준비 응답이 왔거나 잠시 기다렸다. 템플릿이 먼저 그려지고 절이 늦게 끼어 목록이 밀리지 않게 한다
+   * (rule-69). 늦은 응답은 기다리지 않아 템플릿이 막히지 않는다(스펙 REQ17)
+   */
+  settled: boolean;
 };
+
+/** 처음 그릴 때 맞춤 카드 응답을 기다리는 상한이다 */
+const SETTLE_LIMIT_MS = 1_500;
 
 /**
  * 맡길 일 탭의 맞춤 카드 상태다(task-catalog design 「제안의 하루와 상태(PR3)」, 「숨기기와 시작 기록(PR3)」).
@@ -54,6 +65,13 @@ export function useTaskCatalog(): TaskCatalog {
   const [suggestions, setSuggestions] = useState<SuggestionCard[]>([]);
   const [hidden, setHidden] = useState<Hidden | null>(null);
   const undoTimer = useRef<number | undefined>(undefined);
+  const [prepared, setPrepared] = useState(false);
+  const [waited, setWaited] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setWaited(true), SETTLE_LIMIT_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const reloadResume = useCallback(() => {
     void fetchResumeCards().then(setResume);
@@ -81,7 +99,10 @@ export function useTaskCatalog(): TaskCatalog {
         void fetchSuggestions().then((next) => apply(next.state, next.cards));
       }, SUGGESTION_POLL_MS);
     };
-    void prepareSuggestions().then((first) => apply(first.state, first.cards));
+    void prepareSuggestions().then((first) => {
+      setPrepared(true);
+      apply(first.state, first.cards);
+    });
     return () => {
       stopped = true;
       window.clearTimeout(timer);
@@ -96,34 +117,53 @@ export function useTaskCatalog(): TaskCatalog {
     latest.current = { resume, suggestions, hidden };
   });
 
-  const hide = useCallback((target: HideTarget) => {
-    const id = target.card.id;
-    let entry: Hidden;
-    if (target.kind === "resume") {
-      const cards = latest.current.resume ?? [];
-      entry = { ...target, index: cards.findIndex((card) => card.id === id) };
-      setResume(cards.filter((card) => card.id !== id));
-    } else {
-      const cards = latest.current.suggestions;
-      entry = { ...target, index: cards.findIndex((card) => card.id === id) };
-      setSuggestions(cards.filter((card) => card.id !== id));
-    }
-    void hideCard(target.kind, id, crypto.randomUUID());
-    setHidden(entry);
-    window.clearTimeout(undoTimer.current);
-    undoTimer.current = window.setTimeout(() => setHidden(null), UNDO_MS);
+  /** 숨긴 카드를 제자리에 돌린다. 이미 있으면 그대로다 */
+  const putBackCard = useCallback((entry: Hidden) => {
+    if (entry.kind === "resume")
+      setResume((cards) => putBack(cards ?? [], entry.card, entry.index));
+    else setSuggestions((cards) => putBack(cards, entry.card, entry.index));
   }, []);
+
+  const hide = useCallback(
+    (target: HideTarget) => {
+      const id = target.card.id;
+      const request = hideCard(target.kind, id, crypto.randomUUID());
+      let entry: Hidden;
+      if (target.kind === "resume") {
+        const cards = latest.current.resume ?? [];
+        const index = cards.findIndex((card) => card.id === id);
+        entry = { ...target, index, request };
+        setResume(cards.filter((card) => card.id !== id));
+      } else {
+        const cards = latest.current.suggestions;
+        const index = cards.findIndex((card) => card.id === id);
+        entry = { ...target, index, request };
+        setSuggestions(cards.filter((card) => card.id !== id));
+      }
+      setHidden(entry);
+      window.clearTimeout(undoTimer.current);
+      undoTimer.current = window.setTimeout(() => setHidden(null), UNDO_MS);
+      // 숨기지 못했으면 카드를 제자리에 돌리고 안내를 지운다. 서버에는 숨김이 없어 다음에 열어도 보인다.
+      void request.then((ok) => {
+        if (ok) return;
+        putBackCard(entry);
+        setHidden((current) => (current === entry ? null : current));
+      });
+    },
+    [putBackCard],
+  );
 
   const undo = useCallback(() => {
     const current = latest.current.hidden;
     window.clearTimeout(undoTimer.current);
     setHidden(null);
     if (current === null) return;
-    if (current.kind === "resume")
-      setResume((cards) => putBack(cards ?? [], current.card, current.index));
-    else setSuggestions((cards) => putBack(cards, current.card, current.index));
-    void restoreCard(current.kind, current.card.id);
-  }, []);
+    putBackCard(current);
+    // 숨김이 적힌 뒤에 되돌린다. 숨기기가 실패했으면 되돌릴 것이 없다.
+    void current.request.then((ok) => {
+      if (ok) void restoreCard(current.kind, current.card.id);
+    });
+  }, [putBackCard]);
 
   const drop = useCallback((id: string) => {
     setSuggestions((cards) => cards.filter((card) => card.id !== id));
@@ -138,5 +178,6 @@ export function useTaskCatalog(): TaskCatalog {
     undo,
     drop,
     reloadResume,
+    settled: waited || (resume !== null && prepared),
   };
 }

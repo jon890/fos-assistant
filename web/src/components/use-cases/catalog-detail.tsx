@@ -23,12 +23,15 @@ export type CatalogActions = {
   resume(
     card: ResumeCard,
   ): Promise<{ notice: string; settled: boolean } | null>;
-  /** 「시작하기」 다. 시작 기록을 적지 못했으면 거짓이다 */
-  start(card: SuggestionCard): Promise<boolean>;
+  /** 「시작하기」 다. 그날 카드에 없는 제안이면 `gone`, 시작 기록을 적지 못했으면 `failed` 다 */
+  start(card: SuggestionCard): Promise<"started" | "gone" | "failed">;
   hide(target: HideTarget): void;
 };
 
-const START_FAILED = "시작하지 못했어요. 다시 눌러 주세요";
+const START_NOTICES = {
+  failed: "시작하지 못했어요. 다시 눌러 주세요",
+  gone: "지금은 없는 제안이에요. 탭을 다시 열면 새 제안을 볼 수 있어요",
+} as const;
 
 function Head({
   icon,
@@ -140,15 +143,16 @@ export function SuggestionDetail({
 }) {
   const pressing = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"gone" | "failed" | null>(null);
 
   async function press() {
     if (pressing.current) return;
     pressing.current = true;
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     try {
-      if (!(await actions.start(card))) setFailed(true);
+      const result = await actions.start(card);
+      if (result !== "started") setFailed(result);
     } finally {
       pressing.current = false;
       setBusy(false);
@@ -165,7 +169,7 @@ export function SuggestionDetail({
       <div className="flex flex-col gap-4 px-4">
         <StepList steps={card.steps} />
       </div>
-      <Notice text={failed ? START_FAILED : null} />
+      <Notice text={failed === null ? null : START_NOTICES[failed]} />
       <SheetFooter className="flex-row gap-2">
         <Button
           variant="outline"
@@ -175,7 +179,11 @@ export function SuggestionDetail({
         >
           숨기기
         </Button>
-        <Button className="flex-1" disabled={busy} onClick={() => void press()}>
+        <Button
+          className="flex-1"
+          disabled={busy || failed === "gone"}
+          onClick={() => void press()}
+        >
           시작하기
         </Button>
       </SheetFooter>

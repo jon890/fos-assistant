@@ -55,14 +55,24 @@ export async function fetchSuggestions(): Promise<Suggestions> {
   return payload === null ? NO_SUGGESTIONS : safeSuggestions(payload);
 }
 
-/** 제안을 시작했다고 적고 보낼 목표 글과 단계를 받는다. 실패하면 null 이다 */
+/**
+ * 제안을 시작했다고 적고 보낼 목표 글과 단계를 받는다. 그날 카드에 없는 제안(제안 하루가 바뀐 뒤 등)이면 `gone`, 그 밖의 실패는 null 이다
+ */
 export async function startSuggestion(
   id: string,
-): Promise<{ goal: string; steps: string[] } | null> {
-  const payload = await readJson(
-    `/api/task-catalog/suggestions/${encodeURIComponent(id)}/start`,
-    post(),
-  );
+): Promise<{ goal: string; steps: string[] } | "gone" | null> {
+  let payload: unknown;
+  try {
+    const response = await fetch(
+      `/api/task-catalog/suggestions/${encodeURIComponent(id)}/start`,
+      { cache: "no-store", method: "POST" },
+    );
+    if (response.status === 404) return "gone";
+    if (!response.ok) return null;
+    payload = await response.json();
+  } catch {
+    return null;
+  }
   const row = payload as { goal?: unknown; steps?: unknown } | null;
   if (typeof row?.goal !== "string" || row.goal.trim() === "") return null;
   const steps = Array.isArray(row.steps)
