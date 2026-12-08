@@ -14,6 +14,7 @@ import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.ReloginOrder;
 import com.bifos.assistant.browser.login.domain.SavedAccountMatcher;
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
@@ -31,14 +32,16 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -94,8 +97,8 @@ public class SavedLogins implements BrowserStartupCookies {
             if (!available()) {
                 return SaveOutcome.UNAVAILABLE;
             }
-            String siteKey = lower(site);
-            String host = lower(loginHost);
+            String siteKey = LoginSites.key(site);
+            String host = LoginSites.key(loginHost);
             if (!LoginSites.belongs(host, siteKey) || siteBlocks.loginForUser(userId).test(url(host))) {
                 return SaveOutcome.BLOCKED;
             }
@@ -116,16 +119,27 @@ public class SavedLogins implements BrowserStartupCookies {
     /** 값을 풀지 않고 다시 로그인에 쓸 호스트와 기록을 읽는다(설계 「PR3 꺼내기 전 확인」, 「PR7 기억한 방식으로 다시 로그인」). */
     public Optional<SavedLoginTarget> target(Long userId, String site) {
         Instant now = clock.instant();
-        return repository.findByUserIdAndSite(userId, lower(site))
+        return repository.findByUserIdAndSite(userId, LoginSites.key(site))
             .filter(SavedLogins::ready)
-            .map(row -> new SavedLoginTarget(row.loginHost(), row.readHistory().recentAttempts(now), providerMethod(row).orElse(null)));
+            .map(row -> new SavedLoginTarget(row.loginHost(), row.readHistory().recentAttempts(now), providerMethod(row).orElse(null), row.hasValues()));
     }
 
 
     /** 스위치가 켜진 사이트의 로그인 방식이다. 기록이 없으면 저장값으로 사이트 자체 아이디인지 확인한다(스펙 DECISION60). */
     public Optional<LoginMethod> method(Long userId, String site) {
-        return repository.findByUserIdAndSite(userId, lower(site)).filter(BrowserSavedLogin::enabled)
+        return repository.findByUserIdAndSite(userId, LoginSites.key(site)).filter(BrowserSavedLogin::enabled)
             .flatMap(row -> LoginMethod.parse(row.loginMethod()).or(() -> row.hasValues() ? Optional.of(LoginMethod.site()) : Optional.empty()));
+    }
+
+
+    /** 바로 로그인의 방식 차례에 쓸 줄 요약이다. 값을 풀지 않고, 줄이 없는 사이트는 빠진다(설계 「PR9 저장한 방식으로 바로 로그인」). */
+    public Map<String, ReloginOrder.Row> rows(Long userId, Collection<String> sites) {
+        Instant now = clock.instant();
+        return sites.stream().map(LoginSites::key).distinct().flatMap(site -> repository.findByUserIdAndSite(userId, site).stream())
+            .collect(Collectors.toMap(BrowserSavedLogin::site, row -> new ReloginOrder.Row(row.enabled(),
+                ready(row) && row.hasValues() && row.readHistory().recentAttempts(now) < BrowserRelogin.MAX_ATTEMPTS,
+                LoginMethod.parse(row.loginMethod()).orElse(row.hasValues() ? LoginMethod.site() : null), row.lastUsedAt(),
+                row.readHistory().recentAttempts(now))));
     }
 
 
@@ -143,8 +157,8 @@ public class SavedLogins implements BrowserStartupCookies {
      * @param loginHost 사이트 로그인 탭의 최상위 호스트. 다시 로그인은 이 호스트의 화면에서만 단추를 누른다
      */
     public void rememberProvider(Long userId, String site, String loginHost, LoginMethod method) {
-        String siteKey = lower(site);
-        String host = lower(loginHost);
+        String siteKey = LoginSites.key(site);
+        String host = LoginSites.key(loginHost);
         if (!available() || method.kind() != LoginMethod.Kind.PROVIDER || !LoginSites.belongs(host, siteKey)
             || siteBlocks.loginForUser(userId).test(url(host))) {
             return;
@@ -197,13 +211,13 @@ public class SavedLogins implements BrowserStartupCookies {
 
     /** 그 사이트의 줄이 있는가. 줄이 없는 사이트의 막은 꺼내기는 기록하지 않는다. */
     public boolean exists(Long userId, String site) {
-        return repository.findByUserIdAndSite(userId, lower(site)).isPresent();
+        return repository.findByUserIdAndSite(userId, LoginSites.key(site)).isPresent();
     }
 
 
     /** 다시 로그인 화면에서 필요한 칸만 바이트로 푼다. 풀지 못하면 빈 값이다. 받은 쪽이 넣은 뒤 바로 지운다. */
     public Optional<LoginCredentials> open(Long userId, String site, Set<String> fields) {
-        Optional<BrowserSavedLogin> found = repository.findByUserIdAndSite(userId, lower(site))
+        Optional<BrowserSavedLogin> found = repository.findByUserIdAndSite(userId, LoginSites.key(site))
             .filter(row -> row.hasValues() && row.enabled() && row.status() == SavedLoginStatus.READY);
         if (found.isEmpty()) {
             return Optional.empty();
@@ -267,13 +281,13 @@ public class SavedLogins implements BrowserStartupCookies {
                 row.status(),
                 blocked.test(url(row.loginHost())),
                 row.enabled(),
-                history(row, now),
+                SavedLoginList.History.of(row.readHistory(), now),
                 LoginMethod.parse(row.loginMethod()).orElse(null)))
             .toList();
         List<SavedLoginList.Deleted> deleted = rows.stream()
             .filter(row -> !row.hasValues() && !row.hasMethod())
             .map(row -> new SavedLoginList.Deleted(
-                row.site(), LoginSites.name(row.site()), row.enabled(), history(row, now), row.cookieClearPending()))
+                row.site(), LoginSites.name(row.site()), row.enabled(), SavedLoginList.History.of(row.readHistory(), now), row.cookieClearPending()))
             .toList();
         return new SavedLoginList(available(), items, deleted);
     }
@@ -428,15 +442,6 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    /** 목록에 보일 기록이다. 마지막 사건이 늦은 것부터다. */
-    private static List<SavedLoginList.History> history(BrowserSavedLogin row, Instant now) {
-        return row.readHistory().pruned(now).days().stream()
-            .map(day -> new SavedLoginList.History(
-                day.day(), day.kind().name(), day.result() == null ? null : day.result().code(), day.count(), day.lastAt()))
-            .toList();
-    }
-
-
     /** 목록에 보일 아이디다. 풀지 못하면 빈 글이다. */
     private String username(BrowserSavedLogin row) {
         return cipher.openBytes(row.contentKeyId(), row.userId(), aad(row, USERNAME), row.usernameSealed())
@@ -447,7 +452,7 @@ public class SavedLogins implements BrowserStartupCookies {
 
     private BrowserSavedLogin change(Long userId, String site, Consumer<BrowserSavedLogin> edit) {
         return retrying(() -> transactions.execute(status -> {
-            BrowserSavedLogin row = repository.findByUserIdAndSite(userId, lower(site))
+            BrowserSavedLogin row = repository.findByUserIdAndSite(userId, LoginSites.key(site))
                 .orElseThrow(() -> new ApiException(ErrorCode.SAVED_LOGIN_NOT_FOUND, "saved login not found"));
             edit.accept(row);
             return row;
@@ -458,7 +463,7 @@ public class SavedLogins implements BrowserStartupCookies {
     /** 줄이 있으면 바꾼다. 없으면 아무것도 하지 않는다. */
     private void edit(Long userId, String site, Consumer<BrowserSavedLogin> work) {
         retrying(() -> transactions.execute(status -> {
-            repository.findByUserIdAndSite(userId, lower(site)).ifPresent(work);
+            repository.findByUserIdAndSite(userId, LoginSites.key(site)).ifPresent(work);
             return null;
         }));
     }
@@ -486,11 +491,6 @@ public class SavedLogins implements BrowserStartupCookies {
 
     private static boolean fits(byte[] value) {
         return value.length > 0 && value.length <= MAX_VALUE_BYTES;
-    }
-
-
-    private static String lower(String value) {
-        return value == null ? "" : value.strip().toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
     }
 
 

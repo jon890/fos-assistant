@@ -83,7 +83,7 @@ const KINDS: Record<
   },
   artifact: {
     name: "결과물 저장",
-    tools: ["artifact_write", "file_space_put"],
+    tools: ["artifact_write", "file_space_put", "file_space_search"],
   },
   "follow-up": {
     name: "할 일",

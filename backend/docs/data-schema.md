@@ -102,6 +102,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 | `proactive_check` | `report_json` | 아직 |
 | `proactive_check` | `result_text` | 함. 옆 칸 `result_key_id`. AAD 는 `proactive_check:<id>:result:user:<user_id>` 다. KEK 가 없는 설치의 줄은 평문이다. 운영 조회 계정의 칸 권한에서 빼는 일은 운영 저장소가 한다 |
 | `memory`, `memory_revision` | `title`, `content` | 함. 옆 칸 `data_key_id`([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). 옮기기 전의 줄과 KEK 가 없는 설치의 줄은 평문이다 |
+| `memory` | `profile_hold` | 함. 기억의 `data_key_id` 로 봉인하고 AAD 는 `memory:<id>:profile_hold:<범위>:<주인>` 이다. 평문 기억과 KEK 가 없는 설치의 줄은 평문이다. 봉인하지 못하면 저장하지 않는다. 호칭, 생일, 직업 같은 칸 구절이 있어 운영 조회 계정에서 뺀다([사용자 프로필 설계](../../docs/features/memory/user-profile/design.md) "저장", "가린 글로 읽기") |
 | `browser_saved_login` | `username_sealed`, `password_sealed` | 함. 두 칸이 같은 `content_key_id` 를 쓴다. KEK 를 쓸 수 없으면 줄을 만들지 않아 평문 줄이 없다([ADR-20261201 / saved-login](../../docs/adr/ADR-20261201-saved-login.md)) |
 | `app_user` | `provider_credentials` | 함. 항목마다 `keyId` 와 `sealed` 를 둔다. KEK 나 데이터 key 를 쓸 수 없으면 저장하지 않아 평문 항목이 없다. 토큰 앞부분이 있어 운영 조회 계정에서도 뺀다([Claude 구독 설계](../../docs/features/admin/claude-subscription/design.md) "토큰 보관") |
 | `app_user` | `push_devices` | 안 함. 모델이 만든 글은 아니지만 웹 푸시 기기의 주소와 인증 값이 있어 운영 조회 계정에서 뺀다. 이 값만으로는 보낼 수 없고 VAPID 비밀 키는 데이터베이스 밖에 있다([ADR-20261120 / web-push](../../docs/adr/ADR-20261120-web-push.md)) |
@@ -500,7 +501,7 @@ AAD 에 줄 번호와 대화, 대화 주인이 들어가 암호문을 다른 줄
 
 `content_type` 은 사진이면 `image/jpeg`, `image/png`, `image/gif`, `image/webp` 이고, 문서면 `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `application/vnd.openxmlformats-officedocument.presentationml.presentation`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `text/markdown`, `text/plain`, `text/csv` 이다. 문서 형식은 올린 이름의 확장자로 정해 적는다. `agent_delegate` 의 `with_user_message` 가 만든 원문 첨부도 `text/plain` 이고 올린 이름은 "보낸 글.txt" 다. 규칙은 [사진 첨부](../../docs/features/chat/attachment/flow.md) 의 "대화 문서 첨부" 가 갖는다.
 
-`message_id` 가 비어 있으면 올렸지만 보내지 않은 것이고, 그 행도 `expires_at` 이 지나면 함께 지운다.
+`message_id` 가 비어 있으면 올렸지만 보내지 않은 것이다. 원고용 그림 사본(`source_artifact_id` 가 있는 행)이 아니면 `created_at` 에서 하루가 지난 뒤 그다음 정리 때 파일을 지운다. 사본은 `expires_at` 까지 둔다. 규칙은 [사진 첨부 흐름](../../docs/features/chat/attachment/flow.md) 의 "갈리는 지점(사진 첨부)" 과 [기술 설계](../../docs/features/chat/attachment/design.md) 가 갖는다.
 `position` 은 같은 메시지에 붙인 사진의 고른 순서다. 화면, Hermes 입력, 사용자가 보는 사진 순번에 함께 쓰고, 지운 사진도 그 자리를 차지한다.
 **보관 기간으로는 행을 지우지 않는다.** 파일을 지우고 `deleted_at` 만 적는다. 그래야 지난 대화를 열었을 때 화면이 「보관 기간이 지나 볼 수 없습니다」를 보일 수 있다.
 사용자가 대화를 지우면 정리 작업이 첨부 파일과 행을 함께 지운다. 지운 대화는 다시 열 수 없어 자리를 남길 까닭이 없다.
@@ -873,6 +874,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - `title` 과 `content` 는 `data_key_id` 가 있으면 그 주인 데이터 key 의 암호문이다([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). 비어 있으면 평문이다. 기동할 때 데이터 key 로 옮기며, KEK 가 없는 설치는 평문 줄이 남는다
 - `title` 은 암호문이 들어가도록 `VARCHAR(1200)` 이다. 입력 제한 200자는 요청 검사가 지킨다
 - `summary` 는 매 실행의 요약 구역에 들어가는 요약 한 줄이고 `title`, `content` 와 같은 key 의 암호문이다(AAD 칸 이름 `summary`). `NULL` 은 이 칸 전에 만들어 기동 이관(`MemorySummaryBackfill`)이 아직 채우지 않은 줄이고, 빈 글은 요약이 없는 줄이다. 그 뒤로 쓰는 모든 경로는 빈 글이라도 적는다. 요약은 `USER` 범위의 `MEMORY` 만 가진다([기억 요약과 상세 두 층](../../docs/features/memory/memory/spec.md))
+- `profile_hold` 는 TEXT NULL 이고 이 기억을 사용자 프로필 칸 조각과 나머지 조각으로 나눈 결과(가림) JSON 이다. 엔티티는 매핑하지 않고 `MemoryProfileHoldRepository` 의 전용 쿼리로만 읽고 쓴다. 가림의 `revision` 이 기억의 지금 값과 다르면 낡은 가림이다. 실행에 들어가는 기억 글은 이 칸으로 칸 조각을 뺀 글이다. 가림이 없으면 `NULL` 이다([사용자 프로필 설계](../../docs/features/memory/user-profile/design.md) "처음 나누기", "가린 글로 읽기")
 - 옛 민감도 칸(`sensitivity`)과 옛 key 칸(`content_key_id`)은 지웠다. 기억에는 민감 구분이 없고([ADR-20261103 / memory-sensitivity-removal](../../docs/adr/ADR-20261103-memory-sensitivity-removal.md)), ADR-055 의 옛 환경 변수 key 는 읽지 않는다. `V20261103054416` 이 옛 key 로 암호화한 줄이 남았는지 먼저 보고 하나라도 있으면 아무 칸도 지우지 않고 멈춘다. `V20261103054417` 이 두 칸을 지웠다
 - `last_used_on` 과 `failure_count` 는 개인 요령이나 공용 파일을 마지막으로 쓴 날짜와 이어진 실패 수다. 실행이 읽은 버전이 그대로일 때 작업 지식 도구가 두 컬럼만 갱신한다. 성공하면 날짜를 기록하고 실패 수를 0 으로 돌린다.
 - `task_cleanup_reviewed_on` 은 개인 요령이나 공용 파일의 정리 후보를 그대로 두기로 확인한 날짜다. 사용 날짜는 보존하고 확인일과 실패 수만 갱신한다.
@@ -928,7 +930,7 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 - 출처 칸은 판에 남기지 않는다. 고칠 때 바뀌지 않는 값이다
 - 고치거나 지울 때 그 항목을 쓰기 잠금으로 읽는다. 두 요청이 같은 판 번호로 판을 남기려 하지 않게 한 번에 하나씩 돈다
 - `change_type` 의 `FORGOTTEN` 은 대화의 기억 지우기가 줄을 지우기 대기로 바꾸기 전의 값이다
-- `reason` 은 바뀐 까닭이다. 합친 옛 문서의 지우기 대기 판은 `merged:<새 번호>`(새 문서가 key 를 넘겨받았으면 끝에 `:key`)이고, 하루 정리가 남긴 판은 `organize:secret`, `organize:rejected`, `organize:superseded`, `organize:proposal`, `organize:dropped` 다. 다른 판은 `NULL` 이다
+- `reason` 은 바뀐 까닭이다. 합친 옛 문서의 지우기 대기 판은 `merged:<새 번호>`(새 문서가 key 를 넘겨받았으면 끝에 `:key`)이고, 하루 정리가 남긴 판은 `organize:secret`, `organize:rejected`, `organize:superseded`, `organize:proposal`, `organize:dropped` 다. 사용자 프로필 확인이 칸 조각을 지우거나 그 기억을 보관한 버전은 `profile:moved` 다. 다른 판은 `NULL` 이다
 - `erased_at` 은 대화의 기억 지우기가 이 판의 값을 지운 때다. 어느 판에 지운 값이 있었는지 코드가 알 수 없어 그 기억의 모든 판에 적는다. 되돌리면 그 지우기가 적은 표시만 비우고, 확정하면 `title` 과 `content` 를 빈 글로, `summary` 와 `data_key_id` 를 비운다. 지우지 않은 판은 `NULL` 이다
 
 ### agent_memory_collection
@@ -1262,7 +1264,7 @@ action을 지우면 실행 내용도 지운다.
 살펴보기 한 번이다. 실행별 토큰과 금액은 `agent_execution` 이 갖는다. 살펴보기 한 번의 비용은 `root_execution_id` 로 그 트리의 실행 줄을 합쳐 얻는다.
 
 - `root_execution_id` 는 유일하다. 살펴보기 트리를 나누는 기준이라 실행 줄 하나가 두 살펴보기에 속하지 않게 한다. 실행 줄을 만들기 전에 실패하면 비어 있다
-- `writes_allowed` 는 시작할 때 시작 종류로 정해 옮겨 적는다(`EVENT`, `KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`, `TASK_SUGGEST` 만 거짓). 에이전트 설정 컬럼 `agent.proactive_check_writes_allowed` 는 코드가 읽지 않는다. 이 이미지가 배포된 것을 확인한 뒤 다음 마이그레이션이 지운다(ADR-20261203)
+- `writes_allowed` 는 시작할 때 시작 종류로 정해 옮겨 적는다(`EVENT`, `KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`, `PROFILE_SEED`, `TASK_SUGGEST` 만 거짓). 에이전트 설정 컬럼 `agent.proactive_check_writes_allowed` 는 코드가 읽지 않는다. 이 이미지가 배포된 것을 확인한 뒤 다음 마이그레이션이 지운다(ADR-20261203)
 - `delegate_agent_ids` 는 브리핑과 비서 제안(`TASK_SUGGEST`) 시작 때 고른 전문 에이전트의 번호 배열이다. 도중 서비스 설정이 바뀌어도 이 목록으로 맡기기를 판정한다. 맡길 곳이 없으면 빈 배열이고, 이 컬럼을 두기 전의 브리핑과 다른 계기의 살펴보기는 NULL이다
 - `resume_items` 는 아침 브리핑이 답 맨 앞에 짚은 멈춘 일이다(`{"version":1,"items":[{"id":"r1","stops":[...],"lead","conversationId","work","stoppedAt","resumedAt","released":[]}]}`). 답을 남긴 브리핑 줄에만 있고 번호와 열쇠, 시각만 담아 사용자 글이 없다. `resumedAt` 은 [이어 하기] 로 다시 시킨 때이고 대기 글을 취소하거나 넣기 전에 실패하면 비운다. `released` 는 다시 시키려고 닫거나 그만둔 멈춤의 열쇠로, 다시 눌러도 그만둔 일로 세지 않는다. 엔티티 저장이 덮지 않게 줄을 잠근 뒤 전용 `UPDATE` 로만 적는다. 다른 줄과 이 컬럼을 두기 전의 브리핑은 NULL이다
 - `report_opened_at` 은 요청자가 「보고 열기」 를 누르거나, 점검 대화를 처음 읽거나, 그 대화에 메시지를 보낸 때 채운다
@@ -1270,7 +1272,7 @@ action을 지우면 실행 내용도 지운다.
 - `trigger` 는 MySQL 의 예약어라 칸 이름을 `trigger_type` 으로 둔다
 - `report_json` 은 다섯 칸 보고에 더해 다음 살펴보기의 되풀이 판정 재료를 담는다. `announced` 는 「새로 알릴 것」 으로 알린 발견 가운데 주제 키가 있는 것의 `topicKey`, `sourceUrl`, `title` 이고, `acceptedProblemKeys` 는 받아들인 문제 후보의 정규화한 문제 키다. 화면에는 다섯 칸만 보낸다. 두 칸이 없는 옛 보고는 `V20261105040320` 이 옛 발견·문제 후보 표에서 채웠다
 - `new_findings`, `reference_findings`, `tree_input_tokens`, `tree_cached_input_tokens`, `tree_output_tokens` 는 읽는 곳이 없어 지웠다(`V20261105040324`). 비용은 `root_execution_id` 로 실행 줄을 합쳐 얻는다([`docs/features/proactive/proactive/design.md`](../../docs/features/proactive/proactive/design.md))
-- `trigger_type` 은 `MANUAL`, `SCHEDULED`, `EVENT`, `BRIEFING`, `KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`, `TASK_SUGGEST` 다. `BRIEFING` 줄은 기본 대화(`conversation.purpose = ROOM`)를 가리키고 `writes_allowed` 가 참이며 보고(`report_json`)가 비어 있다. `KNOWLEDGE_SEED` 줄은 점검 자리를 가리키고 `writes_allowed` 가 거짓이며 보고가 비어 있다. 옛 자동 실행(`AUTONOMY`)이 연 줄은 `V20261105040321` 이 지웠고 값도 지웠다. `MEMORY_ORGANIZE` 줄은 하루 정리 실행 하나이고 점검 자리를 가리키며 `writes_allowed` 가 거짓이고 보고가 비어 있다. "마지막 살펴보기" 조회는 기억 작업 계기(`KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`)와 `TASK_SUGGEST` 를 뺀다. `TASK_SUGGEST` 줄은 맡길 일 탭의 비서 제안 실행 하나이고 점검 자리를 가리키며 `writes_allowed` 가 거짓이고 보고가 비어 있다
+- `trigger_type` 은 `MANUAL`, `SCHEDULED`, `EVENT`, `BRIEFING`, `KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`, `PROFILE_SEED`, `TASK_SUGGEST` 다. `BRIEFING` 줄은 기본 대화(`conversation.purpose = ROOM`)를 가리키고 `writes_allowed` 가 참이며 보고(`report_json`)가 비어 있다. `KNOWLEDGE_SEED` 줄은 점검 자리를 가리키고 `writes_allowed` 가 거짓이며 보고가 비어 있다. 옛 자동 실행(`AUTONOMY`)이 연 줄은 `V20261105040321` 이 지웠고 값도 지웠다. `MEMORY_ORGANIZE` 줄은 하루 정리 실행 하나이고 점검 자리를 가리키며 `writes_allowed` 가 거짓이고 보고가 비어 있다. `PROFILE_SEED` 줄은 사용자 프로필 처음 나누기나 다시 나누기 실행 하나이고 점검 자리를 가리키며 `writes_allowed` 가 거짓이고 보고가 비어 있다. "마지막 살펴보기" 조회는 기억 작업 계기(`KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`, `PROFILE_SEED`)와 `TASK_SUGGEST` 를 뺀다. `TASK_SUGGEST` 줄은 맡길 일 탭의 비서 제안 실행 하나이고 점검 자리를 가리키며 `writes_allowed` 가 거짓이고 보고가 비어 있다
 - `result_text` 는 비서 제안 실행(`TASK_SUGGEST`)이 받은 카드 목록(`{"version":1,"cards":[{"id","title","description","goal","steps","category","basis"}]}`)이고 사용자 데이터 key 로 봉인한다. `result_key_id` 가 봉인한 key 번호다. 다른 계기의 줄은 둘 다 NULL 이다. 살펴보기 한 번에 목록 하나라 본체 컬럼에 둔다. 엔티티 저장이 덮지 않게 결과를 받은 뒤 비어 있을 때만 전용 조건부 `UPDATE` 로 한 번 적고, 결과(`FINDINGS`)를 적는 끝 처리보다 먼저 적는다. 실행 줄의 `output_text` 에 두지 않는 것은 다 쓴 점검 자리의 대화 정리가 그 칸을 비우기 때문이다([ADR-20261208 / task-suggestions](adr/ADR-20261208-task-suggestions.md))
 - `target_collection` 은 하루 정리 실행(`MEMORY_ORGANIZE`)이 읽고 쓰는 collection 이다. 다른 계기의 줄은 `NULL` 이다. 1:1 값이라 컬럼으로 둔다. 동작은 [기억](../../docs/features/memory/memory/flow.md) 의 "하루 정리" 가 갖는다
 

@@ -76,6 +76,12 @@ final class McpBrowserActPlan {
     }
 
 
+    /** 단계들이 누르거나 글자를 넣으려는 요소 번호다. 조작 앞 판단이 그 요소를 화면 요약에 꼭 담는다(in-chat-login 설계 「PR9 비서 도구 거절」). */
+    static List<String> refs(List<PageStep> steps) {
+        return steps.stream().map(PageStep::ref).filter(ref -> ref != null && !ref.isBlank()).distinct().toList();
+    }
+
+
     static Optional<Map<String, Object>> refusal(PageRead read, List<PageStep> steps) {
         return refusal(read, steps, false);
     }

@@ -11,6 +11,7 @@ import com.bifos.assistant.proactive.seed.domain.KnowledgeSeed;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.seed.domain.type.KnowledgeSeedState;
 import com.bifos.assistant.proactive.seed.infra.KnowledgeSeedRepository;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
@@ -178,7 +179,7 @@ public class KnowledgeSeedRunner {
             return false;
         }
         try {
-            proactiveChecks.startKnowledgeSeed(owner, primary.get().code(), check -> {
+            proactiveChecks.startMemoryJob(owner, primary.get().code(), CheckTrigger.KNOWLEDGE_SEED, check -> {
                 if (seeds.markRunning(owner.id(), check.id(), clock.instant()) != 1) {
                     throw new IllegalStateException("knowledge seed row is no longer pending");
                 }

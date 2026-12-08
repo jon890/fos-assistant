@@ -8,6 +8,7 @@ import com.bifos.assistant.memory.application.dto.RelevanceCandidate;
 import com.bifos.assistant.memory.application.dto.RelevanceResult;
 import com.bifos.assistant.memory.domain.MemorySearchCandidate;
 import com.bifos.assistant.memory.infra.MemorySearchCandidates;
+import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -30,6 +31,7 @@ class MemoryRelevanceSearch {
 
     private final MemorySearchCandidates candidates;
     private final MemoryRelevance relevance;
+    private final MemoryExecutionReads executionReads;
 
 
     MemorySearchPage searchFor(
@@ -47,12 +49,13 @@ class MemoryRelevanceSearch {
             return new MemorySearchPage(List.of(), null, queryVector.isEmpty() ? MemoryRelevance.SEARCH_KEYWORD : MemoryRelevance.SEARCH_HYBRID);
         }
         List<MemorySearchCandidate> found = candidates.candidatesFor(
-            user.id(), access.groupScope(user.groupId()), access.unrestricted() ? null : access.collections());
+            user.id(), access.groupScope(user.groupId()), access.unrestricted() ? null : access.collections(),
+            memories -> executionReads.forExecution(memories, access.personalOnly()));
         RelevanceResult result = relevance.score(
             stripped,
             queryVector,
             found.stream()
-                .map(each -> new RelevanceCandidate(each.id(), each.title(), each.plainContent(), each.scope(), each.ownerId()))
+                .map(each -> new RelevanceCandidate(each.id(), each.title(), each.plainContent(), each.scope(), each.ownerId(), each.held()))
                 .toList());
         Map<Long, MemorySearchCandidate> byId = found.stream()
             .collect(Collectors.toMap(MemorySearchCandidate::id, Function.identity()));

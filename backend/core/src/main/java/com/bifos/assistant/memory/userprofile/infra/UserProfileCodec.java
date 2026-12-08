@@ -98,11 +98,30 @@ public final class UserProfileCodec {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("version", VERSION);
         if (progress.seed() != null) {
-            root.put("seed", progress.seed());
+            root.put("seed", seedOf(progress.seed()));
         }
         root.put("onboarding", progress.onboarding());
         root.put("asked", progress.asked());
         return JSON.writeValueAsString(root);
+    }
+
+
+    /** 처음 나누기 상태다. 비었거나 없는 칸은 적지 않는다. */
+    private static Map<String, Object> seedOf(UserProfileProgress.Seed seed) {
+        Map<String, Object> stored = new LinkedHashMap<>();
+        stored.put("state", seed.state());
+        stored.put("attempts", seed.attempts());
+        stored.put("cursor", seed.cursor());
+        if (seed.startedAt() != null) {
+            stored.put("startedAt", seed.startedAt().toString());
+        }
+        if (!seed.retry().isEmpty()) {
+            stored.put("retry", seed.retry());
+        }
+        if (seed.recheckCursor() != null) {
+            stored.put("recheckCursor", seed.recheckCursor());
+        }
+        return stored;
     }
 
 

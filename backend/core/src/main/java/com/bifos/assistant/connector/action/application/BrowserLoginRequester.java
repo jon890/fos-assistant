@@ -73,6 +73,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     private final ServiceConnectTabs connectTabs;
     private final LoginPages pages;
     private final LoginWaits waits;
+    private final ReloginNotices reloginNotices;
 
 
     /**
@@ -162,8 +163,9 @@ class BrowserLoginRequester implements BrowserLoginRequests {
             return new ConnectRequested(handoff != null && handoff.closedAt() == null ? REQUESTED : CLOSED, existing.get().publicId());
         }
         Relogin result = relogin.attempt(user.id(), tabId, origin.id());
+        // 다시 해 본 방식과 끝을 대화의 알림 줄로 남긴다(in-chat-login 설계 「PR9 저장한 방식으로 바로 로그인」)
+        reloginNotices.lines(result).forEach(line -> notice(origin, line));
         if (result.done()) {
-            notice(origin, "저장한 로그인으로 " + LoginSites.name(result.site()) + "에 다시 로그인했어요.");
             if (connect != null && !connect.then()) {
                 notice(origin, ServiceConnectArgs.connectedNotice(connect.site()));
             }

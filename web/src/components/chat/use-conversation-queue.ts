@@ -132,9 +132,16 @@ export function useConversationQueue({
     replacementText?: string,
     attachments?: MessageAttachment[],
     reply?: ReplyTarget,
+    onAttachmentsGone?: (ids: number[]) => void,
   ): Promise<boolean> {
     if (!sending && !pending.queue.held && !hasUnsettledJudgment(pending.queue))
-      return send(attachmentIds, replacementText, attachments, reply);
+      return send(
+        attachmentIds,
+        replacementText,
+        attachments,
+        reply,
+        onAttachmentsGone,
+      );
     // 계획 카드의 「고칠게요」 는 지난 선택 카드의 답처럼 그 계획이 붙은 답을 가리켜 대기 줄로 보낸다(plan-preview design 「계획 고치기」).
     // 대기 줄은 글만 받으므로 사진이나 문서를 붙였으면 이 길로 보내지 않고 아래에서 거절해 첨부를 남긴다.
     if (reply?.planChoices !== undefined && attachmentIds.length === 0)

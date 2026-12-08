@@ -82,9 +82,18 @@ public class LoginPages {
      * @throws ApiException 사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
     public LoginScreenCheck screen(Long userId, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly) {
+        return screen(userId, originExecutionId, rootExecutionId, tab, httpsOnly, List.of());
+    }
+
+
+    /**
+     * {@link #screen(Long, Long, Long, String, boolean)} 와 같고, 화면 조작 도구가 노리는 요소({@code refs}, 읽기 식의 요소 번호)를 화면 요약에 꼭 담는다.
+     * 대상이 기본 요약에 이미 들어 있으면 요약이 같아 같은 화면의 판단을 다시 쓴다(설계 「PR9 비서 도구 거절」).
+     */
+    public LoginScreenCheck screen(Long userId, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly, List<String> refs) {
         Optional<LoginScreenDigest> read;
         try {
-            read = elements.digest(userId, tab);
+            read = elements.digest(userId, tab, refs);
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 throw ex;

@@ -14,10 +14,12 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
+import com.bifos.assistant.memory.userprofile.application.UserProfileService;
 import com.bifos.assistant.people.application.PersonRegistrar;
 import com.bifos.assistant.people.application.SignInPolicy;
 import com.bifos.assistant.quality.application.dto.EvaluationUserStatus;
 import com.bifos.assistant.quality.application.dto.EvaluationUserStatus.Missing;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalProfileSetup;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.user.application.UserProvisioningService;
@@ -68,6 +70,7 @@ public class EvaluationUserService {
     private final PeopleProperties peopleProperties;
     private final AgentToolService agentTools;
     private final MemoryService memories;
+    private final UserProfileService profiles;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
@@ -224,6 +227,18 @@ public class EvaluationUserService {
         }
         agentLifecycle.changeIntroduction(evaluation, primary.code(),
             AgentIntroduction.of(next, primary.description(), primary.icon(), primary.color()));
+    }
+
+
+    /**
+     * 평가 사용자의 사용자 프로필과 진행 상태를 켜진 빈 상태로 되돌리고 문항의 준비를 적는다. 문항 앞과 뒤에 부른다. 앞 문항이 바꾼 호칭과 말투가 다음 문항에 남지
+     * 않게 한다(docs/features/memory/user-profile/design.md 의 「검증 전략」).
+     *
+     * @param setup 문항의 {@code setup.userProfile}. 없으면 되돌리기만 한다
+     */
+    void resetProfile(CurrentUser evaluation, EvalProfileSetup setup) {
+        EvalProfileSetup applied = setup == null ? new EvalProfileSetup(null, null, null) : setup;
+        profiles.resetForEvaluation(evaluation.id(), applied.skipped(), applied.asked(), applied.values().byField());
     }
 
 

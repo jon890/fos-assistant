@@ -12,7 +12,56 @@ const CARD_A = "2a2b3c4d-0000-4000-8000-0000000000a1";
 const CARD_B = "2a2b3c4d-0000-4000-8000-0000000000b2";
 const FAR = "2099-01-01T00:00:00Z";
 
-function approval(overrides: Record<string, unknown> = {}) {
+type Points = {
+  mode: "ALL" | "NONE";
+  pointsKrw: number;
+  chargeKrw: number;
+  enabled: boolean;
+};
+
+const POINTS: Points[] = [
+  { mode: "ALL", pointsKrw: 1500, chargeKrw: 39300, enabled: true },
+  { mode: "NONE", pointsKrw: 0, chargeKrw: 40800, enabled: true },
+];
+
+/**
+ * 승인 카드다. 화면이 옛 칸(`pointChoices`, `cards`)을 읽지 않는 것을 보려고 `facts` 와 `choices` 만 준다.
+ * 포인트와 카드, 기본값은 묶음의 선택지와 `selected` 로 바꾼다.
+ */
+function approval({
+  points = POINTS,
+  cards = [
+    { id: CARD_A, label: "합성 카드 가" },
+    { id: CARD_B, label: "합성 카드 나" },
+  ],
+  defaultCardId = CARD_B as string | null,
+  defaultPointsMode = "ALL",
+  facts = [{ kind: "shipping", text: "집 (기본 배송지)" }] as unknown[],
+  ...overrides
+}: Record<string, unknown> & {
+  points?: Points[];
+  cards?: { id: string; label: string }[];
+  defaultCardId?: string | null;
+  defaultPointsMode?: string;
+  facts?: unknown[];
+} = {}) {
+  const choices: unknown[] = [
+    {
+      kind: "points",
+      selected: defaultPointsMode,
+      options: points.map(({ mode, ...amounts }) => ({
+        id: mode,
+        label: mode === "ALL" ? "모두 쓰기" : "쓰지 않기",
+        ...amounts,
+      })),
+    },
+  ];
+  if (cards.length > 0)
+    choices.push({
+      kind: "payment_method",
+      selected: defaultCardId,
+      options: cards,
+    });
   return {
     offerId: OFFER_ID,
     revision: 1,
@@ -22,17 +71,9 @@ function approval(overrides: Record<string, unknown> = {}) {
     quantity: 2,
     orderTotalKrw: 40800,
     usablePointsKrw: 1500,
-    pointChoices: [
-      { mode: "ALL", pointsKrw: 1500, chargeKrw: 39300, enabled: true },
-      { mode: "NONE", pointsKrw: 0, chargeKrw: 40800, enabled: true },
-    ],
-    cards: [
-      { id: CARD_A, label: "합성 카드 가" },
-      { id: CARD_B, label: "합성 카드 나" },
-    ],
-    defaultCardId: CARD_B,
-    defaultPointsMode: "ALL",
     status: "READY",
+    facts,
+    choices,
     ...overrides,
   };
 }
@@ -148,9 +189,15 @@ test("주문서에서 읽은 조건과 포인트, 마지막 카드를 보이고 
   await expect(section.getByTestId("purchase-approval-total")).toHaveText(
     "40,800원",
   );
+  // 배송지는 주문서에서 읽은 이름 한 줄이고 바꿀 수 없다(스펙 REQ11, DECISION34).
+  const shipping = section.getByTestId("purchase-approval-fact");
+  await expect(shipping).toHaveText("집 (기본 배송지)");
+  await expect(shipping).toHaveAttribute("data-kind", "shipping");
+  await expect(section.getByText("배송지", { exact: true })).toBeVisible();
   await expect(
     section.getByTestId("purchase-approval-points-ALL"),
   ).toBeChecked();
+  await expect(section).toContainText("모두 쓰기 (1,500원)");
   await expect(section.getByTestId("purchase-approval-card")).toHaveValue(
     CARD_B,
   );
@@ -191,7 +238,7 @@ test("포인트로 전액을 내면 카드 칸을 숨기고 카드 없이 승인
       approval({
         usablePointsKrw: 50000,
         defaultCardId: null,
-        pointChoices: [
+        points: [
           { mode: "ALL", pointsKrw: 40800, chargeKrw: 0, enabled: true },
           { mode: "NONE", pointsKrw: 0, chargeKrw: 40800, enabled: false },
         ],
@@ -236,7 +283,7 @@ test("주문서 금액이 바뀌어 개정이 오르면 옛 승인을 거절받�
         approval({
           revision: 2,
           orderTotalKrw: 41800,
-          pointChoices: [
+          points: [
             { mode: "ALL", pointsKrw: 1500, chargeKrw: 40300, enabled: true },
             { mode: "NONE", pointsKrw: 0, chargeKrw: 41800, enabled: true },
           ],

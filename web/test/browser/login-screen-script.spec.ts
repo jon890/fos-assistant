@@ -172,6 +172,28 @@ test("보이는 요소가 200개를 넘으면 문서 끝에 붙은 로그인 창
 });
 
 
+test("링크가 300개인 화면의 레이어 팝업 안 링크 모양 간편 로그인 단추는 조작 대상(읽기 식의 요소 번호)으로 주면 요약에 들고, 기본 200개 안의 대상은 요약을 바꾸지 않는다", async ({ page }) => {
+  const links = Array.from({ length: 300 }, (_, i) => `<a href="/goods/${i}">상품 ${i}</a>`).join("");
+  await page.route("https://shop.example.com/**", (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: `<main>${links}</main>
+        <div style="position:absolute;top:10px;left:10px;background:#fff"><a href="/oauth/kakao">카카오로 로그인</a></div>`,
+    }),
+  );
+  await page.goto("https://shop.example.com/");
+  const plain = (await page.evaluate(command({ op: "digest" }))) as Digest;
+  // 읽기 식은 보이는 요소를 1 부터 센다. 링크 300개 뒤의 레이어 링크가 e301 이다
+  const targeted = (await page.evaluate(command({ op: "digest", refs: ["e301"] }))) as Digest;
+  const inside = (await page.evaluate(command({ op: "digest", refs: ["e1"] }))) as Digest;
+
+  expect(plain.elements.map((each) => each.label)).not.toContain("카카오로 로그인");
+  expect(targeted.elements).toHaveLength(200);
+  expect(targeted.elements.map((each) => each.label)).toContain("카카오로 로그인");
+  expect(inside.elements).toEqual(plain.elements);
+});
+
+
 test("그림은 알맞은 크기만 20개까지 담고 data:, blob: 주소를 이름으로 쓰지 않으며, box 는 같은 문서의 같은 그림에만 문서 기준 좌표를 준다", async ({ page }) => {
   const small = Array.from({ length: 22 }, (_, i) => `<img src="/img/p${i}.png?v=1" width="80" height="30">`).join("");
   await page.route("https://login.example.com/**", (route) =>

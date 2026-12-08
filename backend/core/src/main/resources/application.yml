@@ -146,6 +146,8 @@ assistant:
     enabled: ${ASSISTANT_MEMORY_ORGANIZE_ENABLED:false}
     # 한 시간마다 정리가 필요한 사용자의 collection 하나를 연다
     cron: ${ASSISTANT_MEMORY_ORGANIZE_CRON:0 41 * * * *}
+    # 같은 스위치로 켜지는 사용자 프로필 처음 나누기와 다시 나누기 실행기다. 도는 실행이 없으면 묶음 하나를 연다
+    profile-seed-cron: ${ASSISTANT_PROFILE_SEED_CRON:0 */10 * * * *}
   task-knowledge:
     # 목록을 열 때 오래 쓰지 않은 요령, 같은 사이트의 겹침, 이어진 실패를 확인한다.
     stale-days: 90
@@ -325,7 +327,7 @@ assistant:
     max-files: 30
     max-bytes: 20971520
     retention-days: 30
-    # 보관 기간이 지난 사진을 지우는 시각. Control Plane 의 시간대를 따른다
+    # 보관 기간이 지난 첨부와, 올린 지 하루가 지나도록 보내지 않은 첨부를 지우는 시각. Control Plane 의 시간대를 따른다
     cleanup-cron: "0 0 4 * * *"
   artifact:
     # 에이전트가 대화마다 결과물 파일을 두는 공유 디렉터리. 기본값을 두지 않아 없으면 기동에 실패한다.

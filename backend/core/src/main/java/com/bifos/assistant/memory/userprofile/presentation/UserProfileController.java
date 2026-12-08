@@ -39,6 +39,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class UserProfileController {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 본문에서 칸이 아니라 화면이 본 값을 담는 키다. */
+    private static final String EXPECTED = "expected";
 
     private final CurrentUserProvider currentUser;
     private final UserProfileService profiles;
@@ -51,11 +53,14 @@ public class UserProfileController {
     }
 
 
-    /** 본문에 있는 칸만 바꾼다. 칸에 null 을 주면 비운다. 칸 키와 값 모양이 어긋나면 {@code VALIDATION_FAILED} 다. */
+    /**
+     * 본문에 있는 칸만 바꾼다. 칸에 null 을 주면 비운다. 칸 키와 값 모양이 어긋나면 {@code VALIDATION_FAILED} 다. {@code expected} 의
+     * 칸이 잠근 뒤 읽은 지금 값과 다르면 {@code PROFILE_FIELD_CHANGED} 다.
+     */
     @PatchMapping("/profile")
     public UserProfileView change(@RequestBody JsonNode body) {
         CurrentUser user = currentUser.require();
-        return UserProfileView.from(profiles.change(user.id(), changesOf(body)));
+        return UserProfileView.from(profiles.change(user.id(), changesOf(body), expectedOf(body)));
     }
 
 
@@ -99,11 +104,37 @@ public class UserProfileController {
         Iterator<Map.Entry<String, JsonNode>> entries = body.properties().iterator();
         while (entries.hasNext()) {
             Map.Entry<String, JsonNode> entry = entries.next();
+            if (EXPECTED.equals(entry.getKey())) {
+                continue;
+            }
             UserProfileField field = UserProfileField.ofKey(entry.getKey())
                 .orElseThrow(() -> new ApiException(ErrorCode.VALIDATION_FAILED, "unknown profile field"));
             changes.put(field, valueOf(field, entry.getValue()));
         }
         return changes;
+    }
+
+
+    /**
+     * 화면이 본 칸 값을 읽는다. 키가 있는 칸만 비교하고, 값 null 은 빈 칸을 본 것이다. {@code expected} 가 없으면 비교하지 않는다.
+     */
+    static Map<UserProfileField, Object> expectedOf(JsonNode body) {
+        JsonNode node = body == null ? null : body.get(EXPECTED);
+        if (node == null || node.isNull()) {
+            return Map.of();
+        }
+        if (!node.isObject()) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "expected must be a JSON object");
+        }
+        Map<UserProfileField, Object> expected = new EnumMap<>(UserProfileField.class);
+        Iterator<Map.Entry<String, JsonNode>> entries = node.properties().iterator();
+        while (entries.hasNext()) {
+            Map.Entry<String, JsonNode> entry = entries.next();
+            UserProfileField field = UserProfileField.ofKey(entry.getKey())
+                .orElseThrow(() -> new ApiException(ErrorCode.VALIDATION_FAILED, "unknown profile field"));
+            expected.put(field, valueOf(field, entry.getValue()));
+        }
+        return expected;
     }
 
 

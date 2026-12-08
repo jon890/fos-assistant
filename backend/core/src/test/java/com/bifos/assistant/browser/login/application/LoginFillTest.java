@@ -61,6 +61,8 @@ class LoginFillTest {
     private List<LoginScreenDigest.Element> elements = List.of();
     /** 단추를 눌렀을 때 바뀔 화면이다. null 이면 그대로다. */
     private List<LoginScreenDigest.Element> afterClick;
+    /** 가짜 화면의 주소다. */
+    private String url = LOGIN;
     private LoginFill fill;
 
 
@@ -113,7 +115,7 @@ class LoginFillTest {
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("top", true);
         state.put("timeOrigin", ORIGIN);
-        state.put("url", LOGIN);
+        state.put("url", url);
         state.put("ok", true);
         state.put("x", 10);
         state.put("y", 20);
@@ -138,8 +140,9 @@ class LoginFillTest {
 
     /** 지금 요소의 화면에 그 판단을 보인 진행 기록이다. */
     private LoginEntry shown(String answer) {
-        LoginScreenDigest digest = new LoginScreenDigest(LOGIN, "", ORIGIN, List.of(), elements, List.of());
+        LoginScreenDigest digest = new LoginScreenDigest(url, "", ORIGIN, List.of(), elements, List.of());
         LoginEntry entry = new LoginEntry(OWNER, Instant.now());
+        entry.site = "example.com";
         entry.tab = new LoginTab("LOGIN1", "accounts.example.com", null);
         entry.shown = new JudgeSlot.Result(LoginJudgmentReader.read(answer, digest).orElse(null), digest, Instant.now());
         return entry;
@@ -344,5 +347,37 @@ class LoginFillTest {
         typed.clear();
         assertThat(fill.fill(shown(answer), values()).orElseThrow().submitted()).isTrue();
         assertThat(typed).containsExactly(USER, SECRET);
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭의 처음 호스트가 아니어도 같은 등록 도메인 아래 로그인 화면이면 넣고, 그 호스트에 남은 승인 기다림 화면을 끝으로 보지 않는다")
+    void fillsSameSiteOtherHostAndKeepsItAsLoginHost() {
+        url = "https://login.example.com/signin";
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        LoginEntry entry = shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2}");
+        entry.tab = new LoginTab("LOGIN1", "www.example.com", null);
+        afterClick = List.of();
+
+        Judged judged = fill.fill(entry, values()).orElseThrow();
+
+        assertThat(typed).containsExactly(USER, SECRET);
+        assertThat(judged.submitted()).isTrue();
+        assertThat(judged.step()).isNotEqualTo(LoginStep.DONE);
+        assertThat(judged.progress().loginHost()).isEqualTo("login.example.com");
+    }
+
+
+    @Test
+    @DisplayName("판단이 칸을 골라도 그 줄의 등록 도메인 밖이거나 https 가 아닌 화면에는 넣지 않는다")
+    void refusesOutsideRegisteredDomain() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        for (String other : List.of("https://login.example.net/signin", "http://login.example.com/signin")) {
+            url = other;
+            LoginEntry entry = shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2}");
+
+            assertThat(fill.fill(entry, values()).orElseThrow().submitted()).as(other).isFalse();
+        }
+        assertThat(typed).isEmpty();
     }
 }

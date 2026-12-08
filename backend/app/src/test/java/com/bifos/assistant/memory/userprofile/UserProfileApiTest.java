@@ -14,6 +14,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.dto.InstructionScope;
+import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.userprofile.application.UserProfileOnboarding;
 import com.bifos.assistant.memory.userprofile.application.UserProfileService;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile;
@@ -75,6 +77,9 @@ class UserProfileApiTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    MemoryService memories;
+
     private CurrentUser alice;
     private CurrentUser bob;
     private CurrentUser requester;
@@ -95,8 +100,10 @@ class UserProfileApiTest {
 
 
     @Test
-    @DisplayName("처음 나누기 전 사용자는 프로필이 꺼져 있다: 읽기는 active=false, 쓰기는 409, 접속은 띄우지도 세지도 않고, 지시문 구역이 없다")
+    @DisplayName("나눌 기억이 있어 처음 나누기 전인 사용자는 프로필이 꺼져 있다: 읽기는 active=false, 쓰기는 409, 접속은 띄우지도 세지도 않고, 지시문 구역이 없다")
     void inactiveUntilSeedDone() throws Exception {
+        // 나눌 기억이 없는 사용자는 접속에서 바로 켜지므로 기억 하나를 둔다
+        memories.create(alice, MemoryScope.USER, "호칭", "지수라고 불러 줘.", true);
         mvc.perform(get(PROFILE)).andExpect(status().isOk())
             .andExpect(jsonPath("$.active").value(false))
             .andExpect(matchesContract("platform"));
@@ -163,6 +170,38 @@ class UserProfileApiTest {
 
         assertThat(profiles.read(alice.id()).profile().slot(UserProfileField.NAME)).isEmpty();
         assertThat(profiles.read(alice.id()).profile().slot(UserProfileField.DATES)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("화면이 본 값(expected)이 잠근 뒤 읽은 지금 값과 다르면 PROFILE_FIELD_CHANGED 로 거절해 그사이 대화가 더한 기념일을 옛 화면 값으로 지우지 않고, 같으면 저장한다")
+    void rejectsStaleScreenValue() throws Exception {
+        activate(alice);
+        // 화면이 「내 프로필」 을 열 때 생일과 기념일은 빈 칸이었다. 그 사이 비서가 대화로 결혼기념일을 더한다.
+        profiles.change(alice.id(), Map.of(UserProfileField.DATES,
+            new UserProfile.Dates(null, List.of(new UserProfile.Anniversary("결혼기념일", 5, 20, null)))));
+
+        mvc.perform(patch(PROFILE).contentType(APPLICATION_JSON)
+            .content("{\"dates\":{\"birthday\":{\"month\":3,\"day\":2},\"anniversaries\":[]},\"expected\":{\"dates\":null}}"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("PROFILE_FIELD_CHANGED"))
+            .andExpect(matchesContract("platform"));
+        UserProfile.Dates kept = (UserProfile.Dates)profiles.read(alice.id()).profile().slot(UserProfileField.DATES).orElseThrow().value();
+        assertThat(kept.anniversaries()).as("옛 화면 값으로 덮지 않아 대화가 더한 기념일이 남는다")
+            .extracting(UserProfile.Anniversary::name).containsExactly("결혼기념일");
+        assertThat(kept.birthday()).isNull();
+
+        // 바뀐 값을 다시 읽어 본 화면은 저장할 수 있다. 화면이 본 칸만 비교하고 다른 칸은 보지 않는다.
+        mvc.perform(patch(PROFILE).contentType(APPLICATION_JSON)
+            .content("{\"dates\":{\"birthday\":{\"month\":3,\"day\":2},\"anniversaries\":[{\"name\":\"결혼기념일\",\"month\":5,\"day\":20,\"year\":null}]},"
+                + "\"expected\":{\"dates\":{\"birthday\":null,\"anniversaries\":[{\"name\":\"결혼기념일\",\"month\":5,\"day\":20,\"year\":null}]}}}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.dates.value.birthday.month").value(3))
+            .andExpect(jsonPath("$.dates.value.anniversaries[0].name").value("결혼기념일"));
+        // expected 가 없는 요청(대화 도구와 옛 화면)은 지금처럼 비교 없이 바꾼다.
+        mvc.perform(patch(PROFILE).contentType(APPLICATION_JSON).content("{\"name\":\"지수\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.name.value").value("지수"));
     }
 
 

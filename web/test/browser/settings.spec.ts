@@ -15,7 +15,7 @@ test.describe("넓은 화면", () => {
     await page.goto("/settings");
     const menu = settingsMenu(page);
     for (const [group, links] of [
-      ["비서", ["에이전트"]],
+      ["비서", ["내 프로필", "에이전트"]],
       ["대화", ["작업 기록", "예약 작업", "기억"]],
       ["알림", ["알림", "아침 브리핑"]],
       ["연결", ["내 브라우저"]],

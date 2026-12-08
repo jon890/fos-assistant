@@ -1,6 +1,8 @@
 package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
+import org.mockito.InOrder;
+import com.bifos.assistant.browser.login.application.dto.ReloginTry;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.LoginWaits;
@@ -85,7 +87,7 @@ class BrowserLoginRequesterTest {
     private final LoginPages pages = mock(LoginPages.class);
     private final LoginWaits waits = mock(LoginWaits.class);
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, notifications, conversations, events,
-        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages, waits);
+        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages, waits, new ReloginNotices());
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
 
@@ -125,6 +127,28 @@ class BrowserLoginRequesterTest {
         verify(relogin).reload(OWNER.id(), "TAB1");
         verify(actions, never()).saveAndFlush(any());
         verify(logins, never()).adopt(any(), anyLong(), any());
+    }
+
+
+    @Test
+    @DisplayName("저장한 제공자로 바로 로그인하면 넘어간 방식의 줄 다음에 그 제공자 계정으로 로그인했다는 줄을 남기고, 카드로 간 결과도 넘어간 줄은 남긴다")
+    void directLoginNotices() {
+        Relogin direct = new Relogin(ReloginOutcome.DONE, null, false, "linkedin.com", LoginStep.DONE, null, null,
+            List.of(ReloginTry.siteValues(ReloginTry.Result.NEXT), new ReloginTry("google.com", "Google", ReloginTry.Result.DONE)));
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(direct);
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.RELOGGED);
+
+        InOrder order = inOrder(conversations);
+        order.verify(conversations).post(CONVERSATION, "LinkedIn 아이디로 로그인하지 못해 Google로 다시 해 볼게요.");
+        order.verify(conversations).post(CONVERSATION, "Google 계정으로 LinkedIn에 로그인했어요.");
+
+        Relogin stopped = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "linkedin.com", LoginStep.SETTLED, null, null,
+            List.of(new ReloginTry("google.com", "Google", ReloginTry.Result.NEXT), new ReloginTry("kakao.com", "카카오", ReloginTry.Result.STOP)));
+        when(relogin.attempt(OWNER.id(), "TAB2", ORIGIN)).thenReturn(stopped);
+        requester.requestLogin(OWNER, ORIGIN, "TAB2");
+
+        verify(conversations).post(CONVERSATION, "Google로 로그인하지 못해 카카오로 다시 해 볼게요.");
     }
 
 
