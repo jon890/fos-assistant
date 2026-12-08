@@ -5,7 +5,11 @@ export function errorResponse(
   code: string,
   message: string,
   status: number,
-  details?: { reason?: string; reference?: string },
+  details?: {
+    reason?: string;
+    reference?: string;
+    goneAttachmentIds?: number[];
+  },
 ): NextResponse {
   return NextResponse.json({ code, message, ...details }, { status });
 }
