@@ -206,3 +206,14 @@ test("시간이 지난 줄을 읽고 「시간이 지났어요」 로 보이며,
   );
   assert.equal(cardNeedsCount(card("TIMED_OUT", [line(1, "TIMED_OUT")])), 0);
 });
+
+test("시간 지남 줄의 까닭은 브라우저 차례 포기만 읽고, 없거나 모르는 값이면 null 이다", () => {
+  const [browser, unknown, old] = safeSubtaskLines([
+    { subtaskId: 1, name: "브라우저 포기", state: "TIMED_OUT", timedOut: "BROWSER" },
+    { subtaskId: 2, name: "모르는 까닭", state: "TIMED_OUT", timedOut: "OTHER" },
+    { subtaskId: 3, name: "옛 줄", state: "TIMED_OUT" },
+  ]);
+  assert.equal(browser.timedOut, "BROWSER");
+  assert.equal(unknown.timedOut, null);
+  assert.equal(old.timedOut, null);
+});

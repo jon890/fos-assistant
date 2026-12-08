@@ -12,6 +12,7 @@ import {
   CONNECTOR_ACTION_STATUSES,
   connectorActionErrorMessage,
   visibleApprovalArgLabels,
+  type BrowserQueue,
   type ConnectorAction,
   type ConnectorActionStatus,
   type ConnectorGrant,
@@ -176,7 +177,20 @@ function safeAction(value: unknown): ConnectorAction {
     // 확인 시각은 단추를 숨길지만 정한다. 모양이 틀려도 카드를 버리지 않고 확인하지 않은 것으로 본다.
     acknowledgedAt:
       typeof item.acknowledgedAt === "string" ? item.acknowledgedAt : null,
+    browserQueue: safeBrowserQueue(item.browserQueue),
   };
+}
+
+/** 승인한 실행의 브라우저 차례 기다림이다. 모양이 틀리면 기다리지 않는 것으로 본다. */
+function safeBrowserQueue(value: unknown): BrowserQueue | null {
+  if (value == null || typeof value !== "object") return null;
+  const queue = value as Record<string, unknown>;
+  if (queue.state !== "QUEUED" && queue.state !== "GAVE_UP") return null;
+  const ahead =
+    Number.isInteger(queue.ahead) && (queue.ahead as number) > 0
+      ? (queue.ahead as number)
+      : 0;
+  return { state: queue.state, ahead };
 }
 
 /** 요청한 에이전트의 이름표다. 네 칸이 모두 비면 지운 에이전트다. */
