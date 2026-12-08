@@ -10,4 +10,4 @@
 | REQ15 | 하위 작업의 주문서 준비가 막혀 생긴 넘기기 | `SubtaskProductOffersTest` 의 다시 하기 사례. 넘기기 닫기에 `RETRY` 를 보내고 기다림 port 와 `approval_resume` 을 부른다 | 넘기기가 `RETRY` 로 닫히고 다시 실행 입력에 처음부터 다시 하라는 글과 카드 번호가 있다. 같은 카드 번호의 `approval_resume` 이 같은 준비 권한으로 `START` 부터 다시 한다 | Gradle H2 테스트 | worker | 없음 | PR 전 |
 | REQ15 | 하위 작업이 아닌 넘기기 | 넘기기 닫기에 `RETRY` 를 보낸다 | `VALIDATION_FAILED` 로 거절하고 넘기기는 열린 채다 | Gradle H2 테스트 | worker | 없음 | PR 전 |
 | REQ11 | 플러그인이 주문서에서 배송지 한 줄을 읽음 | `SubtaskProductOffersTest` 의 승인 카드 사례. 준비 대역이 `shipping` 을 주고 카드 응답을 읽는다 | `purchaseApproval.facts` 에 `shipping` 줄이 있고 `choices` 에 `points`(ALL, NONE)와 `payment_method`(등록 카드) 묶음이 있다. 옛 칸 `pointChoices`, `cards` 도 그대로다. 숫자가 많은 배송지 글은 빠진다 | Gradle H2 테스트 | worker | 없음 | PR 전 |
-| REQ11 | 쇼핑 플러그인 | `connectors/naver-shopping` 의 `purchase-payment.test.ts` | 주문서 읽기 결과가 `shipping` 을 그대로 돌려준다 | node 테스트 | worker | 없음 | PR 전 |
+| REQ11 | 숫자가 많은 배송지 글 | `CheckoutDraftShippingTest` | 별칭 한 줄은 남고 주소 본문, 연락처, 긴 글은 버린다. 배송지가 없어도 승인 카드가 뜬다 | Gradle 단위 테스트 | worker | 없음 | PR 전 |

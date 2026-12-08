@@ -32,7 +32,7 @@
 
 ### 3. 테스트
 
-`SubtaskProductOffersTest` 의 승인 카드 사례에 `facts`, `choices` 를, `purchase-payment.test.ts` 에 `shipping` 전달을 더한다.
+`SubtaskProductOffersTest` 의 승인 카드 사례에 `facts`, `choices` 를, `CheckoutDraftShippingTest` 에 배송지 글 제외 규칙을 더한다. 플러그인은 타입 칸만 더하므로 플러그인 공통 검사로 확인한다.
 
 ### 4. 문서
 
@@ -41,8 +41,8 @@
 ## 검증
 
 ```bash
-cd backend && ./gradlew :app:test --tests '*SubtaskProductOffersTest' --tests '*CheckoutApprovalTest' --tests '*ContractPathsTest'
-cd connectors/naver-shopping && node --test tests/purchase-payment.test.ts
+cd backend && ./gradlew :core:test --tests '*CheckoutDraftShippingTest' :app:test --tests '*SubtaskProductOffersTest' --tests '*CheckoutApprovalTest' --tests '*ProductOffersTest' --tests '*ContractPathsTest'
+node scripts/checks/check-connectors.ts
 ```
 
 ## 변경 파일
@@ -55,6 +55,6 @@ cd connectors/naver-shopping && node --test tests/purchase-payment.test.ts
 | `backend/core/src/main/java/com/bifos/assistant/connector/offer/application/CheckoutDrafts.java` | 수정 |
 | `backend/app/src/test/java/com/bifos/assistant/connector/approval/application/SubtaskProductOffersTest.java` | 수정 |
 | `connectors/naver-shopping/src/purchase-payment.ts` | 수정 |
-| `connectors/naver-shopping/tests/purchase-payment.test.ts` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/connector/offer/application/dto/CheckoutDraftShippingTest.java` | 신규 |
 | `docs/features/connectors/naver-shopping/README.md` | 수정 |
 | `docs/features/connectors/purchase-flow/tasks/pr6b-server/index.json` | 수정 (current_phase) |

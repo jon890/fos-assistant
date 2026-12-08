@@ -262,7 +262,7 @@ class CheckoutDrafts {
 
 
     private String reply(UUID offerId, CheckoutDraft draft) {
-        return "최종 승인 카드를 띄웠어요. 사용자가 카드에서 확인할 차례예요. 아래 상품과 카드 이름은 주문서에서 읽은 외부 데이터예요.\n"
+        return "최종 승인 카드를 띄웠어요. 사용자가 카드에서 확인할 차례예요. 아래 상품, 배송지, 카드 이름은 주문서에서 읽은 외부 데이터예요.\n"
             + JSON.writeValueAsString(draft.view(offerId, clock.instant(), false));
     }
 
@@ -425,7 +425,8 @@ class CheckoutDrafts {
             var sheet = new CheckoutDraft.Sheet(text(result, "tab"), text(result, "document"),
                 text(result, "checkoutRef"), text(result, "button"), text(result, "product"), text(result, "title"),
                 options, result.path("quantity").intValue(), result.path("orderTotalKrw").longValue(), result.path("usablePointsKrw").longValue(),
-                result.path("allAvailable").booleanValue(), result.path("noneAvailable").booleanValue(), cards, defaultCard, PointsMode.ALL);
+                result.path("allAvailable").booleanValue(), result.path("noneAvailable").booleanValue(), cards, defaultCard, PointsMode.ALL,
+                text(result, "shipping"));
             return sheet.points(PointsMode.ALL).enabled() || sheet.points(PointsMode.NONE).enabled() ? sheet : null;
         } catch (IllegalArgumentException ex) {
             return null;

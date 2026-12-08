@@ -344,6 +344,23 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         resumes.resume(user, caller, null, false, offerId);
         var ready = offers.list(user, conversationId()).getLast();
         assertThat(ready.purchaseApproval()).isNotNull();
+        var approval = ready.purchaseApproval();
+        assertThat(approval.facts()).as("배송지는 읽기 전용 확인 줄이다")
+            .containsExactly(new PurchaseApprovalView.Fact("shipping", "집 (기본 배송지)"));
+        assertThat(approval.choices()).extracting(PurchaseApprovalView.ChoiceGroup::kind).containsExactly("points", "payment_method");
+        var points = approval.choices().getFirst();
+        assertThat(points.selected()).isEqualTo("ALL");
+        assertThat(points.options()).extracting(PurchaseApprovalView.ChoiceOption::id).containsExactly("ALL", "NONE");
+        assertThat(points.options().getFirst().pointsKrw()).isEqualTo(3000L);
+        assertThat(points.options().getFirst().chargeKrw()).isEqualTo(20000L);
+        var cardsGroup = approval.choices().getLast();
+        assertThat(cardsGroup.selected()).as("결제 수단 선택지 id 는 승인 요청의 cardId 와 같다").isEqualTo(approval.defaultCardId().toString());
+        assertThat(cardsGroup.options()).singleElement().satisfies(option -> {
+            assertThat(option.label()).isEqualTo("카드 ••12");
+            assertThat(option.pointsKrw()).isNull();
+        });
+        assertThat(approval.pointChoices()).as("옛 웹의 칸도 그대로 준다").hasSize(2);
+        assertThat(JSON.writeValueAsString(approval)).doesNotContain("ONLYINSERVER");
         assertThat(waits.of(subtaskId, since).human()).as("승인을 기다리는 구매 승인 카드는 사람 손").isTrue();
 
         clock.set(clock.instant().plus(Duration.ofMinutes(31)));
@@ -579,7 +596,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
                     {"status":"READY","tab":"TAB2","document":"DOC1","checkoutRef":"DRAFT1","button":"BUTTON1","product":"1234567",
                      "title":"두유","options":["빨강"],"quantity":2,"currency":"KRW","orderTotalKrw":23000,
                      "usablePointsKrw":3000,"allAvailable":true,"noneAvailable":true,"requiresConsent":false,
-                     "cards":[{"ref":"ONLYINSERVER","label":"카드 ••12"}],"lastCardRef":"ONLYINSERVER"}
+                     "cards":[{"ref":"ONLYINSERVER","label":"카드 ••12"}],"lastCardRef":"ONLYINSERVER","shipping":"집 (기본 배송지)"}
                     """));
         }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
     }

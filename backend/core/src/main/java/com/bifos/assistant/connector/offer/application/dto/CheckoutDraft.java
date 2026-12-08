@@ -2,6 +2,9 @@ package com.bifos.assistant.connector.offer.application.dto;
 
 import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.CardChoice;
+import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.ChoiceGroup;
+import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.ChoiceOption;
+import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.Fact;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.PointChoice;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.PointsMode;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.Status;
@@ -69,16 +72,35 @@ public record CheckoutDraft(long executionId, long rootId, long connectionId, St
 
     public PurchaseApprovalView view(UUID offerId, Instant now, boolean executing) {
         Status status = ended ? (executing ? Status.EXECUTING : Status.FINISHED) : now.isBefore(expiry()) ? Status.READY : Status.EXPIRED;
+        List<PointChoice> points = List.of(sheet.points(PointsMode.ALL), sheet.points(PointsMode.NONE));
         return new PurchaseApprovalView(offerId, revision, expiry(), sheet.title(), sheet.options(), sheet.quantity(), sheet.orderTotalKrw(),
-            sheet.usablePointsKrw(), List.of(sheet.points(PointsMode.ALL), sheet.points(PointsMode.NONE)),
-            sheet.cards().stream().map(card -> new CardChoice(card.id(), card.label())).toList(), sheet.defaultCardId(),
-            sheet.defaultPointsMode(), status);
+            sheet.usablePointsKrw(), points, sheet.cards().stream().map(card -> new CardChoice(card.id(), card.label())).toList(),
+            sheet.defaultCardId(), sheet.defaultPointsMode(), status,
+            sheet.shipping() == null ? List.of() : List.of(new Fact(PurchaseApprovalView.SHIPPING, sheet.shipping())), choices(points));
+    }
+
+
+    /** 승인 카드의 고를 묶음이다. 포인트 묶음은 늘 있고, 결제 수단 묶음은 등록 카드가 있을 때만 있다. */
+    private List<ChoiceGroup> choices(List<PointChoice> points) {
+        var pointGroup = new ChoiceGroup(PurchaseApprovalView.POINTS, sheet.defaultPointsMode().name(), points.stream()
+            .map(point -> new ChoiceOption(point.mode().name(), point.mode() == PointsMode.ALL ? "모두 쓰기" : "쓰지 않기", point.pointsKrw(),
+                point.chargeKrw(), point.enabled()))
+            .toList());
+        if (sheet.cards().isEmpty()) {
+            return List.of(pointGroup);
+        }
+        return List.of(pointGroup, new ChoiceGroup(PurchaseApprovalView.PAYMENT_METHOD,
+            sheet.defaultCardId() == null ? null : sheet.defaultCardId().toString(),
+            sheet.cards().stream().map(card -> new ChoiceOption(card.id().toString(), card.label(), null, null, null)).toList()));
     }
 
 
     public record Sheet(String tab, String document, String checkoutRef, String button, String product, String title, List<String> options, int quantity,
         long orderTotalKrw, long usablePointsKrw, boolean allAvailable, boolean noneAvailable, List<Card> cards,
-        UUID defaultCardId, PointsMode defaultPointsMode) {
+        UUID defaultCardId, PointsMode defaultPointsMode, String shipping) {
+        /** 배송지 줄의 숫자 상한이다. 별칭이나 받는 곳 이름만 받고 주소 본문과 연락처는 버린다(스펙 DECISION34) */
+        private static final int SHIPPING_DIGITS = 4;
+
         public Sheet {
             if (!PurchasePaymentEvidence.text(title, 200) || !PurchasePaymentEvidence.amount(usablePointsKrw)
                 || !PurchasePaymentEvidence.amount(orderTotalKrw) || cards == null || cards.size() > 20
@@ -100,6 +122,10 @@ public record CheckoutDraft(long executionId, long rootId, long connectionId, St
             new PurchasePaymentEvidence(tab, document, checkoutRef, button, product, options, quantity, "KRW", orderTotalKrw, orderTotalKrw, 0, null);
             options = List.copyOf(options);
             cards = List.copyOf(cards);
+            if (!PurchasePaymentEvidence.text(shipping, 80) || shipping.codePoints().filter(Character::isDigit).count() > SHIPPING_DIGITS) {
+                // 확인 정보라 읽지 못해도 주문서를 막지 않는다. 결제 직전 대조에 쓰지 않는다
+                shipping = null;
+            }
         }
 
 
@@ -108,7 +134,7 @@ public record CheckoutDraft(long executionId, long rootId, long connectionId, St
                 throw new IllegalArgumentException("purchase choice unavailable");
             }
             return new Sheet(tab, document, checkoutRef, button, product, title, options, quantity, orderTotalKrw, usablePointsKrw,
-                allAvailable, noneAvailable, cards, card, mode);
+                allAvailable, noneAvailable, cards, card, mode, shipping);
         }
 
 
