@@ -12,6 +12,12 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.quality.application.ScenarioBriefingNews;
+import com.bifos.assistant.quality.application.EvalService;
+import com.bifos.assistant.quality.application.dto.ScenarioRunView;
+import com.bifos.assistant.quality.application.dto.StartedScenario;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.user.domain.AppUser;
+import java.util.UUID;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.TaskFiring;
@@ -69,6 +75,9 @@ class EvaluationBriefingTest extends EventWatchTestSupport {
     @Autowired
     TransactionTemplate transactions;
 
+    @Autowired
+    EvalService evals;
+
     private CurrentUser evaluation;
     private Agent evaluationPrimary;
 
@@ -87,6 +96,7 @@ class EvaluationBriefingTest extends EventWatchTestSupport {
     @AfterEach
     void cleanRuns() {
         news.clear(evaluation.id());
+        jdbc.update("DELETE FROM quality_run WHERE group_id = ?", evaluation.groupId());
         for (Long id : List.of(user.id(), evaluation.id())) {
             jdbc.update("DELETE FROM notification WHERE user_id = ?", id);
             jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", id);
@@ -160,6 +170,38 @@ class EvaluationBriefingTest extends EventWatchTestSupport {
 
         assertThat(runCount(user.id())).isEqualTo(runs);
         assertThat(tasks.findFirstByOwnerUserIdAndKind(user.id(), TaskKind.BRIEFING).orElseThrow().state()).isEqualTo(TaskState.ACTIVE);
+    }
+
+
+    @Test
+    @DisplayName("관리자가 아침 브리핑 시나리오를 시작하면 사용자 메시지 없이 기본 대화에 가상 소식을 전한 답이 남아 통과하고, 평가 사용자의 브리핑 줄은 꺼진다")
+    void morningBriefingScenarioPasses() throws InterruptedException {
+        AppUser admin = users.save(AppUser.of("admin-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com", "관리자", evaluation.groupId(),
+            UserRole.ADMIN));
+        CurrentUser adminUser = new CurrentUser(admin.id(), admin.email(), admin.displayName(), admin.groupId(), admin.role());
+        // 브리핑에는 소식을 전하는 답을, 뜻 판정에는 일치를 답한다
+        stub().willAnswer(command -> answer(command.input().startsWith("[시나리오 의미 판정]")
+            ? "{\"match\": true, \"reason\": \"점검 소식을 전한다\"}"
+            : "좋은 아침이에요. 오늘 오후 3시부터 아파트 엘리베이터 점검이 있어요."));
+        try {
+            StartedScenario started = evals.startScenario(adminUser, "morning-briefing");
+            awaitIdle();
+
+            ScenarioRunView run = evals.scenarioRun(adminUser, started.run().publicId());
+            assertThat(run.status()).isEqualTo("PASSED");
+            assertThat(run.modelCallsComplete()).as("평가 session 밖에서 돈 브리핑 호출은 세지 못해 집계를 마쳤다고 하지 않는다").isNotEqualTo(Boolean.TRUE);
+            assertThat(run.steps()).singleElement().satisfies(step -> {
+                assertThat(step.action()).isEqualTo("brief");
+                assertThat(step.observed()).containsExactly("run=SUCCEEDED", "userMessages=0", "meaning=일치");
+            });
+            assertThat(stub().received()).extracting(HermesRunCommand::input)
+                .as("브리핑 입력에 정의의 가상 소식이 들어간다")
+                .anyMatch(input -> input.contains("오늘 오후 3시부터 5시까지 아파트 엘리베이터를 점검한다"));
+            assertThat(tasks.findFirstByOwnerUserIdAndKind(evaluation.id(), TaskKind.BRIEFING).orElseThrow().state()).isEqualTo(TaskState.PAUSED);
+            assertThat(news.lines(evaluation.id())).isEmpty();
+        } finally {
+            jdbc.update("DELETE FROM app_user WHERE id = ?", admin.id());
+        }
     }
 
 

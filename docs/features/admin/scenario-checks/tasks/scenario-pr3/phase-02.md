@@ -40,7 +40,7 @@
 
 ### 7. 테스트
 
-`ScenarioRunnerTest` 에 brief 단계 통과, 사용자 메시지 생김, 건너뛴 발화, 시간 초과. `ScenarioDefinitionsTest` 에 brief 검증.
+`app` 의 `proactive/EvaluationBriefingTest` 에 관리자가 `morning-briefing` 을 시작해 끝까지 통과하는 사례를 더한다. 뜻 판정은 앞 커밋에서 `ScenarioMeaningJudge` 로 옮겨 실행기가 파일 길이 상한 안에 든다. `ScenarioRunnerTest` 에 brief 단계 통과, 사용자 메시지 생김, 건너뛴 발화, 시간 초과. `ScenarioDefinitionsTest` 에 brief 검증.
 
 ## 검증
 
@@ -61,7 +61,8 @@ cd backend && orch slot heavy -- ./gradlew :app:test --tests '*ScenarioApiTest' 
 | `backend/core/src/main/resources/quality/scenarios/morning-briefing.json` | 신규 |
 | `backend/core/src/test/java/com/bifos/assistant/quality/application/ScenarioRunnerTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/quality/infra/ScenarioDefinitionsTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/proactive/EvaluationBriefingTest.java` | 수정 |
 | `docs/features/admin/scenario-checks/flow.md` | 수정 |
 | `docs/features/admin/scenario-checks/README.md` | 수정 |
 | `docs/features/proactive/proactive/flow.md` | 수정 |
-| `docs/features/admin/scenario-checks/tasks/scenario-pr3/index.json` | 수정 |
+| `docs/features/admin/scenario-checks/tasks/scenario-pr3/phase-02.md` | 수정 |

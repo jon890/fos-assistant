@@ -1,10 +1,19 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.room.application.RoomConversations;
+import com.bifos.assistant.quality.domain.ScenarioDefinition.Brief;
+import com.bifos.assistant.task.application.BriefingSchedules;
+import com.bifos.assistant.task.application.dto.EvaluationBriefingRun;
+import com.bifos.assistant.task.domain.type.TaskRunReason;
+import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -62,6 +71,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 시나리오 실행기가 단계를 차례로 돌리고, 카드와 상태, 뜻을 단계마다 판정하며, 통과하지 못한 단계 뒤는 보내지 않는지 대역으로 본다. 줄의 쓰기와 다시 비우기는
@@ -73,6 +83,9 @@ class ScenarioRunnerTest {
     private static final Long CONVERSATION = 31L;
     private static final UUID CARD = UUID.randomUUID();
     private static final String MEANING = "보험 서류 내는 일을 챙기기로 했다고 말한다";
+    private static final Long ROOM = 41L;
+    private static final String NEWS = "오늘 오후 3시에 아파트 엘리베이터를 점검한다";
+    private static final String BRIEF_MEANING = "오늘 오후 3시 엘리베이터 점검 소식을 전한다";
 
     private final EvalRuns runs = mock(EvalRuns.class);
     private final QualityRunRepository rows = mock(QualityRunRepository.class);
@@ -91,19 +104,30 @@ class ScenarioRunnerTest {
     private final AgentExecution judgeExecution = mock(AgentExecution.class);
     private final RunResult judged = mock(RunResult.class);
     private final AtomicInteger sent = new AtomicInteger();
+    private final AtomicReference<List<String>> newsSeen = new AtomicReference<>(List.of());
     private final AtomicReference<FollowUpStatus> cardStatus = new AtomicReference<>();
     private final AtomicReference<String> lastAnswer = new AtomicReference<>("네, 챙길게요");
     private final AtomicReference<String> lastStatus = new AtomicReference<>("SUCCEEDED");
     private final QualityRun finished = mock(QualityRun.class);
     private final TestClock clock = new TestClock();
+    private final RoomConversations rooms = mock(RoomConversations.class);
+    private final BriefingSchedules briefings = mock(BriefingSchedules.class);
+    private final ScenarioBriefingNews briefingNews = new ScenarioBriefingNews();
+    /** 평가 사용자의 기본 대화에 쌓인 메시지다. 브리핑 단계가 사용자 메시지 수를 센다. */
+    private final List<ChatMessage> roomMessages = new ArrayList<>();
+    private final AtomicInteger briefed = new AtomicInteger();
+    private final AtomicReference<EvaluationBriefingRun> briefingRun = new AtomicReference<>();
     private ScenarioRunner runner;
 
 
     @BeforeEach
     void setUp() {
         runner = new ScenarioRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, followUps,
-            new ScenarioMeaningJudge(runs, executions, runtimes, modelTiers), mock(BackgroundTasks.class), clock);
-        when(users.findById(7L)).thenReturn(Optional.of(AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER)));
+            new ScenarioMeaningJudge(runs, executions, runtimes, modelTiers), mock(BackgroundTasks.class), rooms, briefings, briefingNews, clock);
+        AppUser evaluationUser = AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
+        // 브리핑 단계가 평가 사용자 번호로 발화하고 가상 소식을 둔다
+        ReflectionTestUtils.setField(evaluationUser, "id", 7L);
+        when(users.findById(7L)).thenReturn(Optional.of(evaluationUser));
         Agent primary = mock(Agent.class);
         when(primary.code()).thenReturn("eval-primary");
         when(evaluationUsers.primaryAgent(any())).thenReturn(Optional.of(primary));
@@ -133,7 +157,7 @@ class ScenarioRunnerTest {
             return card(FollowUpStatus.OPEN);
         });
         when(runs.recordStep(eq(RUN), any())).thenReturn(true);
-        when(runs.finishScenario(eq(RUN), any(Boolean.class))).thenReturn(finished);
+        when(runs.finishScenario(eq(RUN), any(Boolean.class), any(Boolean.class))).thenReturn(finished);
         when(finished.status()).thenReturn(QualityRunStatus.FAILED);
         when(cleaner.cleanQuestion(any(), eq(CONVERSATION), any(), any())).thenReturn(true);
         // 뜻 판정은 평가 사용자의 기본 에이전트로 도는 대화 없는 실행이다. 가짜 런타임이 그 답을 준다
@@ -144,6 +168,92 @@ class ScenarioRunnerTest {
         when(runtime.awaitCompletion(any(), eq("judge-run"))).thenReturn(judged);
         when(judged.succeeded()).thenReturn(true);
         judgeAnswers("{\"match\": true, \"reason\": \"같은 일을 말한다\"}");
+        // 브리핑은 기본 대화에서 돈다. 발화하면 루트 실행 하나와 답이 생기고, 그 사이 준비된 가상 소식을 읽는다
+        Conversation room = mock(Conversation.class);
+        when(room.id()).thenReturn(ROOM);
+        when(room.publicId()).thenReturn(UUID.randomUUID());
+        when(rooms.findOrCreate(any())).thenReturn(room);
+        when(cleaner.cleanQuestion(any(), eq(ROOM), any(), any())).thenReturn(true);
+        when(chat.history(any(), eq(ROOM), any())).thenAnswer(invocation -> new MessageSlice(List.copyOf(roomMessages), false, false));
+        when(observer.roots(ROOM)).thenAnswer(invocation -> roots(briefed.get()));
+        when(observer.observe(any(), eq(ROOM), eq(false))).thenAnswer(invocation -> new CheckObservation(turns(briefed.get()), 0, true, null, null, false));
+        when(briefings.fireEvaluationNow(7L)).thenAnswer(invocation -> {
+            newsSeen.set(briefingNews.lines(7L));
+            briefed.incrementAndGet();
+            return 9L;
+        });
+        briefingRun.set(new EvaluationBriefingRun(9L, TaskRunStatus.SUCCEEDED, null, ROOM));
+        when(briefings.pollEvaluation(9L)).thenAnswer(invocation -> Optional.ofNullable(briefingRun.get()));
+    }
+
+
+    @Test
+    @DisplayName("브리핑 단계는 가상 소식을 준비해 즉시 발화하고, 사용자 메시지 없이 기본 대화의 답이 기대한 뜻이면 통과하며 끝나면 소식을 비우고 브리핑 줄을 끈다")
+    void briefStepPassesWithoutUserMessage() {
+        lastAnswer.set("좋은 아침이에요. 오늘 오후 3시에 엘리베이터 점검이 있어요");
+
+        runner.run(RUN, 7L, briefing());
+
+        assertThat(statuses()).containsExactly(Map.entry("brief", ScenarioStepStatus.PASSED));
+        StepResult brief = finalStep("brief");
+        assertThat(brief.action()).isEqualTo("brief");
+        assertThat(brief.conversationId()).as("기본 대화를 단계 대화로 적는다").isEqualTo(ROOM);
+        assertThat(brief.expected()).containsExactly("userMessages=0", "meaning=" + BRIEF_MEANING);
+        assertThat(brief.observed()).containsExactly("run=SUCCEEDED", "userMessages=0", "meaning=일치");
+        assertThat(newsSeen.get()).as("발화하는 동안 가상 소식이 준비돼 있다").containsExactly(NEWS);
+        assertThat(briefingNews.lines(7L)).as("끝나면 소식을 비운다").isEmpty();
+        verify(briefings).pauseEvaluation(7L);
+        verify(chat, never()).startEmpty(any(), any());
+        verify(cleaner).cleanQuestion(any(), eq(ROOM), any(), any());
+        verify(conversations, never()).dropConversation(any(), eq(ROOM));
+        verify(runs).finishScenario(RUN, true, false);
+    }
+
+
+    @Test
+    @DisplayName("브리핑이 도는 사이 기본 대화에 사용자 메시지가 생기면 답의 뜻을 보지 않고 그 단계는 실패다")
+    void briefStepFailsWhenUserMessageAppears() {
+        when(briefings.fireEvaluationNow(7L)).thenAnswer(invocation -> {
+            roomMessages.add(ChatMessage.fromUser(ROOM, 7L, "브리핑 해 줘", Instant.now()));
+            briefed.incrementAndGet();
+            return 9L;
+        });
+
+        runner.run(RUN, 7L, briefing());
+
+        assertThat(finalStep("brief").status()).isEqualTo(ScenarioStepStatus.FAILED);
+        assertThat(finalStep("brief").reason()).isEqualTo(ScenarioRunner.USER_MESSAGE);
+        assertThat(finalStep("brief").observed()).containsExactly("run=SUCCEEDED", "userMessages=1");
+        verify(runtime, never()).submit(any());
+    }
+
+
+    @Test
+    @DisplayName("브리핑 발화가 건너뛰어 끝나면 그 까닭을 관측으로 남기고 실행 실패다")
+    void skippedBriefingFailsTheStep() {
+        briefingRun.set(new EvaluationBriefingRun(9L, TaskRunStatus.SKIPPED, TaskRunReason.NO_CONNECTIONS, null));
+
+        runner.run(RUN, 7L, briefing());
+
+        assertThat(finalStep("brief").status()).isEqualTo(ScenarioStepStatus.FAILED);
+        assertThat(finalStep("brief").reason()).isEqualTo(ScenarioRunner.RUN_FAILED);
+        assertThat(finalStep("brief").observed()).containsExactly("run=SKIPPED:NO_CONNECTIONS");
+        verify(briefings).pauseEvaluation(7L);
+    }
+
+
+    @Test
+    @DisplayName("브리핑 발화가 단계 상한 안에 끝나지 않으면 기본 대화의 실행을 멈추고 시간 초과이며 소식은 비운다")
+    void unfinishedBriefingTimesOut() {
+        briefingRun.set(new EvaluationBriefingRun(9L, TaskRunStatus.RUNNING, null, ROOM));
+        // 조건을 한 번 읽고 그 값을 돌려준다. 발화가 끝나지 않았으면 마감까지 기다린 것으로 본다
+        doAnswer(invocation -> invocation.<BooleanSupplier>getArgument(1).getAsBoolean()).when(driver).waitUntil(any(), any());
+
+        runner.run(RUN, 7L, briefing());
+
+        assertThat(finalStep("brief").status()).isEqualTo(ScenarioStepStatus.TIMED_OUT);
+        verify(driver, atLeastOnce()).stopConversation(any(), eq(ROOM));
+        assertThat(briefingNews.lines(7L)).isEmpty();
     }
 
 
@@ -161,7 +271,7 @@ class ScenarioRunnerTest {
         verify(runtime).submit(judgeInput.capture());
         assertThat(judgeInput.getValue().input()).startsWith(ScenarioMeaningJudge.PROMPT_MARK).contains(MEANING, "자동차 보험 갱신 서류 제출을 할 일로 잡아 두었어요");
         verify(executions).complete(eq(judgeExecution), any(), eq(judged), any());
-        verify(runs).finishScenario(RUN, true);
+        verify(runs).finishScenario(RUN, true, true);
     }
 
 
@@ -210,7 +320,7 @@ class ScenarioRunnerTest {
 
         assertThat(statuses()).containsExactly(Map.entry("ask", ScenarioStepStatus.TIMED_OUT));
         assertThat(finalStep("ask").reason()).isEqualTo(ScenarioRunner.TIMED_OUT);
-        verify(runs).finishScenario(RUN, true);
+        verify(runs).finishScenario(RUN, true, true);
     }
 
 
@@ -271,7 +381,7 @@ class ScenarioRunnerTest {
 
         verify(driver, never()).send(any(), any(), any(), anyList(), any());
         verify(cleaner).cleanQuestion(any(), eq(CONVERSATION), any(), any());
-        verify(runs).finishScenario(RUN, true);
+        verify(runs).finishScenario(RUN, true, true);
     }
 
 
@@ -284,7 +394,7 @@ class ScenarioRunnerTest {
 
         assertThat(finalStep("ask").status()).isEqualTo(ScenarioStepStatus.ERROR);
         assertThat(finalStep("ask").reason()).isEqualTo(ScenarioRunner.RUN_FAILED);
-        verify(runs).finishScenario(RUN, true);
+        verify(runs).finishScenario(RUN, true, true);
     }
 
 
@@ -382,6 +492,12 @@ class ScenarioRunnerTest {
 
     private void judgeAnswers(String output) {
         when(judged.output()).thenReturn(output);
+    }
+
+
+    private static ScenarioDefinition briefing() {
+        return new ScenarioDefinition("morning-briefing", "아침 브리핑", 1, false, "chat", null, List.of(
+            new Step("brief", null, null, new Brief(List.of(NEWS)), new Expect(null, null, BRIEF_MEANING))));
     }
 
 
