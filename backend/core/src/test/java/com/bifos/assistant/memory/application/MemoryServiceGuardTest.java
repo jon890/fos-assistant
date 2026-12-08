@@ -88,7 +88,7 @@ class MemoryServiceGuardTest {
         when(memories.findByIdForUpdate(7L)).thenReturn(Optional.of(group));
 
         assertCode(() -> service.create(MEMBER, MemoryScope.GROUP, "새 그룹", "내용", false), ErrorCode.FORBIDDEN);
-        assertCode(() -> service.update(MEMBER, 7L, "수정", true, null), ErrorCode.FORBIDDEN);
+        assertCode(() -> service.update(MEMBER, 7L, "수정", true), ErrorCode.FORBIDDEN);
         assertCode(() -> service.delete(MEMBER, 7L), ErrorCode.FORBIDDEN);
 
         verifyNoInteractions(texts, revisionWriter);

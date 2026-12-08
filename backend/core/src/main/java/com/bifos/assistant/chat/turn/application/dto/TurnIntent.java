@@ -105,7 +105,7 @@ public sealed interface TurnIntent {
      * @param firstSentAt 합친 대기 글 가운데 가장 먼저 보낸 글의 시각. 응답 시간의 시작이다. 대기 줄에서 연 turn 이 아니면 null 이다
      */
     record Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Long savedQuestionId, String cardInstruction,
-        Instant firstSentAt)
+        String planChoices, Instant firstSentAt)
         implements
             TurnIntent {
         public Fresh {
@@ -116,12 +116,17 @@ public sealed interface TurnIntent {
 
         public Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Long savedQuestionId,
             String cardInstruction) {
-            this(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, null);
+            this(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, "", null);
         }
 
 
         public Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Instant firstSentAt) {
-            this(pendingIds, carriedMessageIds, questionText, parts, null, null, firstSentAt);
+            this(pendingIds, carriedMessageIds, questionText, parts, null, null, "", firstSentAt);
+        }
+
+
+        public Fresh withPlanChoices(String section) {
+            return new Fresh(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, section, firstSentAt);
         }
 
 

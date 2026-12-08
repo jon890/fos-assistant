@@ -2,10 +2,6 @@
 
 import { useState } from "react";
 import { fetchMemories } from "@/lib/memory-api";
-import {
-  fetchMaintenanceCandidates,
-  type MaintenanceCandidate,
-} from "@/lib/memory-maintenance-api";
 import type { MemoryCollectionOption } from "@/lib/memory-document";
 import { MEMORY_MANUAL_CREATE } from "@/lib/memory-features";
 import type { ForgetProvenanceKind } from "@/lib/memory-list-api";
@@ -19,7 +15,6 @@ import {
 } from "./memory-filter";
 import { MemoryForm } from "./memory-form";
 import { MemoryItem } from "./memory-item";
-import { MemoryMaintenanceSection } from "./memory-maintenance-section";
 import type { TopicLink } from "./memory-text";
 import { ProvenanceForget, type Forgotten } from "./provenance-forget";
 import { useMemoryFocus } from "./use-memory-focus";
@@ -69,7 +64,6 @@ function forgetKinds(own: readonly Memory[]): ForgetProvenanceKind[] {
  */
 export function MemoryList({
   initialMemories,
-  initialCandidates = [],
   focusMemoryId,
   isAdmin,
   currentUserId,
@@ -78,8 +72,6 @@ export function MemoryList({
   initialForgotten = null,
 }: {
   initialMemories: readonly Memory[];
-  /** 확인할 정비 후보다. 읽지 못했으면 빈 목록이다. */
-  initialCandidates?: readonly MaintenanceCandidate[];
   /** 주소의 `memory` 값이다. 그 줄을 펼치고 스크롤한다. */
   focusMemoryId?: number;
   isAdmin: boolean;
@@ -92,7 +84,6 @@ export function MemoryList({
   initialForgotten?: Forgotten | null;
 }) {
   const [memories, setMemories] = useState(initialMemories);
-  const [candidates, setCandidates] = useState(initialCandidates);
   const [filter, setFilter] = useState<MemoryFilter>("ALL");
   /** 펼친 줄이다. 한 번에 하나만 펼친다. */
   const [openId, setOpenId] = useState<number | null>(null);
@@ -108,14 +99,7 @@ export function MemoryList({
   );
 
   async function reload() {
-    const [response, candidateResponse] = await Promise.all([
-      fetchMemories(),
-      fetchMaintenanceCandidates().catch(() => null),
-    ]);
-    if (candidateResponse?.ok)
-      setCandidates(
-        (await candidateResponse.json()) as readonly MaintenanceCandidate[],
-      );
+    const response = await fetchMemories();
     if (response.ok) {
       setMemories((await response.json()) as readonly Memory[]);
     }
@@ -182,12 +166,6 @@ export function MemoryList({
           <DocumentForm collections={collections} onCreated={reload} />
         </>
       ) : null}
-      <MemoryMaintenanceSection
-        candidates={candidates}
-        onReviewed={(id) =>
-          setCandidates((rows) => rows.filter((row) => row.id !== id))
-        }
-      />
       <ProvenanceForget
         kinds={kinds}
         initialForgotten={initialForgotten}

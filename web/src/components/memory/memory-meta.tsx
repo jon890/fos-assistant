@@ -33,11 +33,6 @@ export function MemoryMeta({
         </span>
       ) : null}
       <ProvenanceBadges marks={memory.provenance} />
-      {memory.archivable ? (
-        <Badge variant="outline" data-testid="memory-archivable">
-          자동 보관 허락
-        </Badge>
-      ) : null}
       {memory.omittedFromContext ? (
         <Badge variant="destructive" data-testid="memory-omitted">
           길어서 답에 포함되지 않음

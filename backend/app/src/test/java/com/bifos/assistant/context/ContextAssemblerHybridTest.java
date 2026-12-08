@@ -1,5 +1,6 @@
 package com.bifos.assistant.context;
 
+import com.bifos.assistant.context.application.UserProfileInstructions;
 import com.bifos.assistant.testsupport.TestContextAssemblers;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
 import com.bifos.assistant.memory.MemoryEmbeddingRows;
@@ -182,7 +183,8 @@ class ContextAssemblerHybridTest {
         MemorySearchSection section = new MemorySearchSection(
             relevance, MemorySearchSectionProperties.defaults(), new QueryEmbedder(embedding, client));
         return new ContextAssembler(
-            memories, properties, groupId -> MemoryContextBudget.DEFAULTS, clock, section, TestContextAssemblers.sharedDefaults());
+            memories, properties, groupId -> MemoryContextBudget.DEFAULTS, clock, section, TestContextAssemblers.sharedDefaults(),
+            UserProfileInstructions.none());
     }
 
 

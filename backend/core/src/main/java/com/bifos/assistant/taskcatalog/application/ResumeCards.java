@@ -86,6 +86,13 @@ public class ResumeCards {
     }
 
 
+    /** 지금 하다 만 일의 이름 후보다. 비서 제안의 입력이 같은 일을 다시 내지 않게 쓴다. 멈춘 자리를 읽지 않아 CDP 를 부르지 않는다. */
+    public List<String> names(CurrentUser user) {
+        Instant now = clock.instant();
+        return stops.collectOpen(user, now, WINDOW, filter(user.id(), now), false).stream().map(Stop::name).toList();
+    }
+
+
     /**
      * 그 카드의 일을 이어 한다. 지금 하다 만 일에 그 열쇠가 있으면 브리핑 [이어 하기] 와 같은 판정과 흐름을 쓴다. 없으면 요청자의 기록에서 그 열쇠의 대화를 찾아
      * 풀린 까닭으로 답한다. 찾지 못하면 남의 열쇠와 없는 열쇠가 같게 {@code STOPPED} 다.

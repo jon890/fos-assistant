@@ -17,7 +17,7 @@
 
 | 경로 | 화면 |
 | --- | --- |
-| `/` | 기본 대화를 열어 `/chat/{id}` 로 넘긴다. 기본 비서가 없으면 그 자리에서 안내와 잠긴 입력창. 알림이 붙인 `?todo=open`, `?handoff=<대화 번호 또는 open>` 은 넘길 주소에 옮긴다 |
+| `/` | 기본 대화를 열어 `/chat/{id}` 로 넘긴다. 기본 비서가 없으면 그 자리에서 안내와 잠긴 입력창. 알림이 붙인 `?todo=open`, `?handoff=<대화 번호 또는 open>` 과 보드의 `?retry=<승인 공개 번호>` 는 넘길 주소에 옮긴다 |
 | `/settings` | 「설정」. 묶음 목록과, 넓은 화면에서 처음 골라진 「에이전트」 화면. 아래 「설정 틀」 |
 | `/settings/notifications` | 설정의 "알림". 이 기기에서 웹 푸시를 받을지와 내 기기 목록([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "웹 푸시") |
 | `/settings/briefing` | 설정의 "아침 브리핑". 켜짐과 시각(한국 시간)을 바꾼다([`docs/features/proactive/proactive/flow.md`](../../docs/features/proactive/proactive/flow.md) 의 "아침 브리핑") |
@@ -29,8 +29,8 @@
 | `/privacy` | 데이터 보관 안내. 로그인 없이 열리며 로그인 화면에서 안내 링크로 간다. [`docs/privacy.md`](../../docs/privacy.md)의 대화 보관·암호화 한계·모델 제공사 전달·삭제와 연결 해제 안내를 다섯 절로 요약한다. 공개 화면 틀을 쓰며 로그인 없는 렌더는 Control Plane을 부르지 않는다. 로그인한 사용자가 열면 설정 틀 안에 보이고 로그인 안내와 「로그인 화면으로」 를 그리지 않는다 |
 | `/memory` | 에이전트가 남긴 기억의 검토와 고치기, 개인 문서. 구성은 [`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/README.md) |
 | `/new` | 전의 새 대화 주소. `/` 로 넘긴다 |
-| `/todo` | "할 일" 곳. 위쪽 챙기는 할 일과 아래쪽 최근 7일의 완료한 일. 완료한 일 줄의 "대화에서 보기" 는 `/chat/{id}?at=<실행 번호>&card=<카드 열쇠>`(질문 메시지 아래 카드면 `atMessage=<메시지 번호>`)로 가고 대화 화면이 한 번 읽고 지운다([`docs/features/chat/todo-screen/README.md`](../../docs/features/chat/todo-screen/README.md)) |
-| `/use-cases` | 「사용 사례」 곳. 지금 맡길 사례와 연결하면 맡길 사례의 카드([`docs/features/chat/single-chat-ui/README.md`](../../docs/features/chat/single-chat-ui/README.md) 의 「사용 사례 탭」) |
+| `/todo` | "할 일" 곳. 대기, 진행 중, 완료 세 열의 작업 보드(1024px 미만은 위에서 아래로). 대기와 진행 중은 `/api/work-tree`, 완료는 `/api/finished-work` 를 읽는다([`docs/features/agent/work-tree/README.md`](../../docs/features/agent/work-tree/README.md)). 실행하지 못한 승인의 "다시 시도" 는 `/?retry=<승인 공개 번호>` 로 기본 대화에 들어가 대화 화면이 한 번 보낸다. 카드와 완료 줄의 "대화에서 보기" 는 `/chat/{id}?at=<실행 번호>&card=<카드 열쇠>`(질문 메시지 아래 카드면 `atMessage=<메시지 번호>`)로 가고 대화 화면이 한 번 읽고 지운다([`docs/features/chat/todo-screen/README.md`](../../docs/features/chat/todo-screen/README.md)) |
+| `/use-cases` | "맡길 일" 곳. 지금 맡길 사례와 연결하면 맡길 사례의 카드, 누르면 단계를 보이는 상세 창([`docs/features/chat/single-chat-ui/README.md`](../../docs/features/chat/single-chat-ui/README.md) 의 "맡길 일 탭", [`docs/features/agent/task-catalog/`](../../docs/features/agent/task-catalog/README.md)) |
 | `/settings/history` | 지난 대화의 옛 주소다. `/settings` 로 넘긴다 |
 | `/executions/{id}` | 실행 하나의 도구와 하위 에이전트 실행 트리 |
 | `/agents` | 내가 쓸 수 있는 에이전트 목록과 「새 에이전트」. `?new=1` 이면 「새 에이전트」 창이 열린 채로 보이고, 뒤로 가기나 새로 고침에 다시 열리지 않게 주소에서 `new=1` 을 지운다 |
@@ -70,7 +70,7 @@
 
 ## 화면 틀
 
-위쪽 가로 메뉴를 두지 않는다. 다섯 곳(대화, 할 일, 사용 사례, 연결, 설정)을 휴대폰(`md` 미만)은 아래 탭 바, 넓은 화면은 왼쪽 옆 막대로 보인다([`docs/features/chat/single-chat-ui/spec.md`](../../docs/features/chat/single-chat-ui/spec.md) 의 REQ3, DECISION4, DECISION34, [`docs/features/chat/todo-screen/spec.md`](../../docs/features/chat/todo-screen/spec.md) 의 REQ1, DECISION3).
+위쪽 가로 메뉴를 두지 않는다. 다섯 곳(대화, 할 일, 맡길 일, 연결, 설정)을 휴대폰(`md` 미만)은 아래 탭 바, 넓은 화면은 왼쪽 옆 막대로 보인다([`docs/features/chat/single-chat-ui/spec.md`](../../docs/features/chat/single-chat-ui/spec.md) 의 REQ3, DECISION4, DECISION34, [`docs/features/chat/todo-screen/spec.md`](../../docs/features/chat/todo-screen/spec.md) 의 REQ1, DECISION3).
 화면 높이를 채우고 그 안에서 메시지 영역만 스크롤한다. 입력창은 늘 아래(휴대폰은 탭 바 바로 위)에 붙어 있다.
 
 ```
@@ -94,7 +94,7 @@
 ├────────────────────────────┤
 │ 입력창                ■ / ↑ │
 ├─────┬─────┬─────┬────┬────┤
-│(대화)│할 일•│사용 사례│연결│설정│  ← 아래 탭 바. 골라진 탭의 아이콘 뒤에 알약, • 은 할 일 점
+│(대화)│할 일•│맡길 일│연결│설정│  ← 아래 탭 바. 골라진 탭의 아이콘 뒤에 알약, • 은 할 일 점
 └─────┴─────┴─────┴────┴────┘
 ```
 
@@ -106,7 +106,7 @@
 | --- | --- | --- |
 | 대화 | `/` | `/`, `/chat/` 아래의 기본 대화. 대화 화면이 목적을 알리기 전에는 「대화」 로 본다 |
 | 할 일 | `/todo` | 그 아래 |
-| 사용 사례 | `/use-cases` | 그 아래 |
+| 맡길 일 | `/use-cases` | 그 아래 |
 | 연결 | `/connections` | 그 아래 |
 | 설정 | `/settings` | 설정 틀의 나머지 주소와 보관함 대화(`/chat/` 아래의 기본 대화가 아닌 것) |
 
@@ -123,7 +123,7 @@
 | 항목 | 아이콘 |
 | --- | --- |
 | 대화 | `MessageSquare`. 설정 틀의 「대화로」 와 같다 |
-| 사용 사례 | `Lightbulb` |
+| 맡길 일 | `Lightbulb` |
 | 연결 | `Plug`. 플러그인 아이콘이 없는 서비스의 카드도 같다 |
 | 설정 | `Settings` |
 | 할 일 | `ListTodo` |
@@ -149,7 +149,7 @@
 - 넓은 화면은 왼쪽에 묶음 목록, 오른쪽에 본문이다. `/settings` 자체는 「에이전트」 가 골라진 것으로 치고, 그 아래 주소(`/settings/notifications`)는 자기 줄이 골라진다. 실행 하나의 화면은 설정 틀 밖에서 보인다.
 - 좁은 화면은 `/settings` 에서 묶음 목록만, 다른 주소에서는 본문만 보이고 머리 왼쪽의 뒤로 가기가 목록으로 돌아간다. 넓이는 CSS 로만 나눈다.
 - 대화 목록과 알림 구독은 끄지 않는다. 「대화로」 로 돌아갈 때 다시 읽지 않는다.
-- 묶음 목록이 왼쪽에 더 있어 「연결」, 「사용 사례」 곳의 화면과는 제목의 왼쪽 끝이 다르다. 본문 폭은 같다.
+- 묶음 목록이 왼쪽에 더 있어 "연결", "맡길 일" 곳의 화면과는 제목의 왼쪽 끝이 다르다. 본문 폭은 같다.
 
 ### 화면 머리 틀과 세 안내
 

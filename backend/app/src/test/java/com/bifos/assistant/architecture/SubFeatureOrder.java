@@ -20,7 +20,7 @@ final class SubFeatureOrder {
         "chat", List.of(
             "conversation", "delivery", "modelchoice", "attachment", "artifact", "contentdraft", "reply",
             "starter", "room", "turn", "nextturn", "recovery", "purge"),
-        "connector", List.of("connection", "site", "briefing", "oauth", "action", "financial", "contentdraft", "secret", "approval", "offer", "handoff"),
+        "connector", List.of("connection", "site", "briefing", "oauth", "action", "financial", "contentdraft", "secret", "approval", "offer", "handoff", "plan"),
         "proactive", List.of("check", "seed", "organize"),
         "usage", List.of("pricing", "execution", "responsetime", "subagent", "tree", "summary"),
         "skill", List.of("usage", "library", "upload"));

@@ -32,6 +32,7 @@ import com.bifos.assistant.quality.browserguide.application.BrowserGuideReads;
 import com.bifos.assistant.quality.browserguide.domain.type.BrowserGuideVerdict;
 import java.util.Collection;
 import java.util.HashMap;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -83,6 +84,12 @@ class DeployCheckObserver {
     }
 
 
+    boolean hasUnstartedPlan(Long conversationId) {
+        return works.ofConversation(conversationId).stream()
+            .anyMatch(line -> line.status() == SubtaskStatus.PLANNED && line.startRequestedAt() == null);
+    }
+
+
     /**
      * 위임 기능이 끝났는지다. 루트의 위임 자식이 모두 끝났고, 대화에 전할 결과를 모두 전했고, 도는 전달 묶음이 없는 상태다. 도는 turn 이
      * 없는지는 부르는 쪽이 본다.
@@ -101,7 +108,8 @@ class DeployCheckObserver {
             return true;
         }
         // 줄만 서고 실행이 아직 없는 하위 작업도 있으므로 마무리하지 않은 일이 있으면 끝나지 않았다
-        if (lines.stream().anyMatch(line -> line.workFinishedAt() == null && line.workStoppedAt() == null)) {
+        if (lines.stream().anyMatch(line -> line.workFinishedAt() == null && line.workStoppedAt() == null
+            && (line.status() != SubtaskStatus.PLANNED || line.startRequestedAt() != null))) {
             return false;
         }
         if (delegated.stream().anyMatch(execution -> execution.status() == ExecutionStatus.RUNNING)) {

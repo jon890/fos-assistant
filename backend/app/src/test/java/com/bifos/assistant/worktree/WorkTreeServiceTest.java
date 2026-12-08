@@ -318,6 +318,34 @@ class WorkTreeServiceTest {
 
 
     @Test
+    @DisplayName("돌고 있는 맡긴 일 카드 안의 실행하지 못한 승인은 확인 전에는 다시 시도 없는 실패 단계이고, 확인하면 실패가 아닌 단계로 남는다")
+    void runningCardAcknowledgedRefusal() {
+        AgentExecution answer = fixture.root(owner, agent, room, NOW.minusSeconds(3600), NOW.minusSeconds(3590), ExecutionStatus.SUCCEEDED);
+        AgentExecution running = fixture.delegation(answer, agent, NOW.minusSeconds(3500), null, ExecutionStatus.RUNNING);
+        UUID refused = fixture.action(running, "gmail", "send_mail", "WRITE", "REJECTED", NOW.minusSeconds(3200), null);
+        fixture.refuse(refused, "not_executable", null);
+
+        assertThat(steps(running)).extracting(WorkTreeStep::actionId, WorkTreeStep::refusal, WorkTreeStep::retry)
+            .containsExactly(tuple(refused, "not_executable", false));
+
+        fixture.refuse(refused, "not_executable", NOW.minusSeconds(10));
+
+        assertThat(steps(running)).extracting(WorkTreeStep::actionId, WorkTreeStep::refusal, WorkTreeStep::retry)
+            .containsExactly(tuple(refused, null, false));
+    }
+
+
+    private List<WorkTreeStep> steps(AgentExecution card) {
+        WorkTreeView view = service.of(owner);
+        return Stream.concat(view.waiting().stream(), view.running().stream())
+            .filter(item -> item.key().equals("task:" + card.id()))
+            .findFirst()
+            .orElseThrow()
+            .steps();
+    }
+
+
+    @Test
     @DisplayName("큰 작업은 하위 작업 하나가 질문을 기다리면 대기이고, 끝난 수와 전체 수, 하위 작업 줄마다 이름과 질문을 갖으며, 실행하지 못한 승인은 그 하위 작업이 끝났을 때만 다시 시도할 수 있다")
     void workCard() {
         AgentExecution answer = fixture.root(owner, agent, room, NOW.minusSeconds(7200), NOW.minusSeconds(7190), ExecutionStatus.SUCCEEDED);

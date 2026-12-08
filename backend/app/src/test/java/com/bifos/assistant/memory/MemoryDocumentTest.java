@@ -267,7 +267,7 @@ class MemoryDocumentTest {
             .id();
 
         for (Long id : List.of(firstId, plainId)) {
-            assertCode(() -> memories.update(DAD, id, "x", true, null), ErrorCode.MEMORY_NOT_FOUND);
+            assertCode(() -> memories.update(DAD, id, "x", true), ErrorCode.MEMORY_NOT_FOUND);
             assertCode(() -> memories.accept(DAD, id), ErrorCode.MEMORY_NOT_FOUND);
             Map<String, Object> stored = row(id);
             assertThat(stored.get("RETRIEVAL")).isEqualTo("SEARCH");

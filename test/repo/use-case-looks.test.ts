@@ -70,3 +70,11 @@ test("서버의 범주 목록과 화면의 범주 표가 같은 순서의 같은
   const server = [...listed[1].matchAll(/"([^"]+)"/g)].map((found) => found[1]);
   assert.deepEqual(server, USE_CASE_CATEGORIES.map((category) => category.id));
 });
+
+test("서버의 범주 이름이 화면 범주 표의 이름과 같은 순서로 같다", () => {
+  const source = readFileSync(join(ROOT, SERVER_CATEGORIES), "utf8");
+  const listed = source.match(/LABELS = List\.of\(([^)]*)\)/);
+  assert.ok(listed, `${SERVER_CATEGORIES} 에서 LABELS 목록을 찾지 못했다`);
+  const server = [...listed[1].matchAll(/"([^"]+)"/g)].map((found) => found[1]);
+  assert.deepEqual(server, USE_CASE_CATEGORIES.map((category) => category.label));
+});

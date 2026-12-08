@@ -36,6 +36,10 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
     boolean existsByUserIdAndAgentIdAndStatusAndTriggerNot(Long userId, Long agentId, CheckStatus status, CheckTrigger trigger);
 
 
+    /** 그 사용자와 에이전트의 그 상태이고 그 계기들이 아닌 살펴보기가 있는가. 겹친 시작을 막을 때 아침 브리핑과 비서 제안을 세지 않는다. */
+    boolean existsByUserIdAndAgentIdAndStatusAndTriggerNotIn(Long userId, Long agentId, CheckStatus status, Collection<CheckTrigger> triggers);
+
+
     /** 그 루트 실행의 살펴보기가 그 계기인가. 도구 판정이 사건 실행 트리를 가린다(ADR-20261105 / event-watch). */
     boolean existsByRootExecutionIdAndTrigger(Long rootExecutionId, CheckTrigger trigger);
 
@@ -152,6 +156,16 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update ProactiveCheck c set c.resumeItems = :items where c.id = :id")
     int recordResumeItems(@Param("id") Long id, @Param("items") ResumeItems items);
+
+
+    /**
+     * 비서 제안 실행이 받은 카드 목록을 적는다. 아직 비어 있을 때만 한 번 적고, 엔티티 저장이 이 칸을 덮지 않는다(rule-68). 적은 줄 수를 돌려준다.
+     *
+     * @param keyId 봉인한 데이터 key 번호. 평문이면 null
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ProactiveCheck c set c.resultText = :text, c.resultKeyId = :keyId where c.id = :id and c.resultText is null")
+    int recordResult(@Param("id") Long id, @Param("text") String text, @Param("keyId") Long keyId);
 
 
     /** 그 사용자의 브리핑 줄 가운데 {@code after} 뒤에 시작해 짚은 일을 적은 것이다. 짚었는지 볼 때 그 열쇠를 모은다. */

@@ -48,6 +48,7 @@ public class McpMemoryRemember {
         + "summary 에는 매 대화에 늘 보일 한 줄 요약을 200자까지 쓴다(예: 「아들 홍길동, 초등학생」). summary 를 빈 글로 주면 요약을 지운다. "
         + "이미 기억한 사실이 바뀌었으면 지시문에 있는 번호를 memory_id 로 주어 그 항목을 고치고 summary 도 새 사실에 맞게 준다. "
         + "새로 남기려는데 비슷한 주제가 이미 있으면 status=similar_found 와 그 번호가 돌아온다. 같은 주제면 그 번호로 고치고, 다른 주제면 같은 호출을 다시 부른다. "
+        + "부를 이름, 말투, 사는 곳과 시간대, 본인의 생일과 기념일, 지금의 직업과 회사는 남기지 않고 user_profile_update 로 쓴다. 그런 글이면 status=profile_field 가 돌아온다. "
         + "사용자가 기억 정리를 부탁하면 같은 주제의 기억을 하나로 합쳐 새로 남기고 replaces 에 대신할 옛 번호를 준다. replaces 는 memory_id 와 함께 주지 않는다. "
         + "한 번의 답에서 3개까지 남긴다. 결과 글대로 사용자에게 알린다.";
 
@@ -82,8 +83,6 @@ public class McpMemoryRemember {
                     Map.of("type", "integer"),
                     "collection",
                     Map.of("type", "string"),
-                    "archivable",
-                    Map.of("type", "boolean"),
                     "replaces",
                     Map.of(
                         "type",
@@ -106,12 +105,11 @@ public class McpMemoryRemember {
      * 메서드 끝의 {@code switch} 가 갖는다.
      *
      * <p>주인은 origin 실행의 사용자다. 출처와 상관없이 저장하고, 실행 기록으로 정한 출처 표시를 남긴다. 옛 인자 {@code sensitive}, {@code evidence},
-     * {@code propose_only} 는 부르는 쪽이 받고 버린다.
+     * {@code propose_only}, {@code archivable} 은 부르는 쪽이 받고 버린다.
      *
      * @param summary 매 실행의 요약 구역에 들 한 줄 요약. 주지 않았으면 null 이고, 빈 글이면 요약이 없다
      * @param memoryId 고칠 기존 항목 번호. 없으면 null
      * @param collection 둘 collection. 없으면 null
-     * @param archivable 모델이 자동 보관을 허락했는가. 새 항목에만 적고 기존 항목을 고칠 때는 쓰지 않는다
      * @param replaces 새 항목이 대신할 옛 항목 번호. 합치기가 아니면 빈 목록이다(docs/features/memory/memory/spec.md 의 REQ6)
      */
     public Map<String, Object> remember(
@@ -121,7 +119,6 @@ public class McpMemoryRemember {
         String summary,
         Long memoryId,
         String collection,
-        boolean archivable,
         List<Long> replaces) {
         AgentExecution origin = caller.originExecution();
         MemoryAccess access = caller.memoryAccess(memories::accessOf);
@@ -148,8 +145,12 @@ public class McpMemoryRemember {
             return failure(ToolFailureText.alternative("지식은 이 도구로 남기지 않는다.", "knowledge_write 로 지식 문서를 남긴다"));
         }
         // 새 기억이면 비슷한 주제가 있는지 먼저 본다. 고치기와 합치기는 이미 대상을 골랐으므로 보지 않는다(스펙 DECISION15)
-        if (!caller.organizing() && memoryId == null && (replaces == null || replaces.isEmpty())) {
-            Optional<Map<String, Object>> similar = similarTopics.refuse(caller, access, strippedTitle, strippedSummary, strippedContent);
+        // 번호로 고치기는 사용자 프로필 칸과만 본다(사용자 프로필 설계 「기억 저장 기준의 변경(PR1)」)
+        if (!caller.organizing()) {
+            boolean merging = replaces != null && !replaces.isEmpty();
+            Optional<Map<String, Object>> similar = memoryId == null && !merging
+                ? similarTopics.refuse(caller, access, strippedTitle, strippedSummary, strippedContent)
+                : memoryId != null ? similarTopics.refuseProfileField(caller, strippedTitle, strippedSummary, strippedContent) : Optional.empty();
             if (similar.isPresent()) {
                 return similar.get();
             }
@@ -168,7 +169,6 @@ public class McpMemoryRemember {
                 origin.id(),
                 origin.conversationId(),
                 source.externalRead(),
-                archivable,
                 replaces,
                 source.marks()),
             judge.organizeScopeOf(caller));

@@ -50,6 +50,9 @@ public class EventToolGuard {
     /** 아침 브리핑 트리에서 막을 때 모델이 받는 글이다. 맡은 전문 에이전트의 셸과 브라우저 조작도 여기서 막힌다(ADR-20261130 / morning-briefing). */
     static final ToolFailureText BRIEFING_MESSAGE = ToolFailureText.alternative(
         "이번 실행은 사람이 보지 않는 아침 브리핑이라 이 도구를 쓸 수 없다. 다시 부르지 않는다.", "붙은 플러그인의 읽기 도구로 살펴본다");
+    /** 맡길 일 탭의 비서 제안 트리에서 막을 때 모델이 받는 글이다. 맡은 전문 에이전트의 셸과 브라우저 조작도 여기서 막힌다(ADR-20261208 / task-suggestions). */
+    static final ToolFailureText SUGGEST_MESSAGE = ToolFailureText.alternative(
+        "이번 실행은 사람이 보지 않는 맡길 일 제안 고르기라 이 도구를 쓸 수 없다. 다시 부르지 않는다.", "기억 도구와 붙은 플러그인의 읽기 도구로 살펴본다");
     /** 기억 작업(처음 채우기, 하루 정리) 트리에서 막을 때 모델이 받는 글이다(ADR-20261203 / personal-knowledge, ADR-20261204 / memory-job-runs). */
     static final ToolFailureText MEMORY_JOB_MESSAGE = ToolFailureText.alternative(
         "이번 실행은 사람이 보지 않는 기억 정리라 이 도구를 쓸 수 없다. 다시 부르지 않는다.", "기억 도구(memory_search, memory_read)로 살펴본다");
@@ -145,7 +148,7 @@ public class EventToolGuard {
 
 
     /**
-     * 바깥에 닿는 안전 목록 도구의 질의다. 풀린 실행이 기억 작업 트리면 막는다. 실행을 풀지 못했으면 그 profile 에서 하루 정리가 도는 동안만 막는다. 그 밖은
+     * 바깥에 닿는 안전 목록 도구의 질의다. 풀린 실행이 기억 작업 트리나 비서 제안 트리면 막는다. 실행을 풀지 못했으면 그 profile 에서 하루 정리나 비서 제안이 도는 동안만 막는다. 그 밖은
      * 모두 허용한다. 작업 기록에 남기지 않는다.
      */
     private ToolGuardAnswer outward(String profileName, String rootSessionId, String sessionId) {
@@ -158,12 +161,16 @@ public class EventToolGuard {
                 return running.size() == 1 ? Optional.of(running.get(0)) : Optional.empty();
             });
         if (execution.isPresent()) {
-            return checks.memoryJobTree(execution.get())
-                ? blocked(profileName, MEMORY_JOB_MESSAGE, "바깥 도구를 부른 실행이 기억 작업 트리다")
+            if (checks.memoryJobTree(execution.get())) {
+                return blocked(profileName, MEMORY_JOB_MESSAGE, "바깥 도구를 부른 실행이 기억 작업 트리다");
+            }
+            // 비서 제안은 기억과 붙은 플러그인만 읽는다. 웹 검색과 바깥 페이지 읽기도 막는다(ADR-20261208 / task-suggestions)
+            return checks.isSuggestTree(execution.get())
+                ? blocked(profileName, SUGGEST_MESSAGE, "바깥 도구를 부른 실행이 비서 제안 트리다")
                 : ToolGuardAnswer.allow();
         }
-        if (checks.organizeRunningOn(profileName)) {
-            return blocked(profileName, UNRESOLVED_MESSAGE, "모르는 session 의 바깥 도구이고 그 profile 에서 하루 정리가 돈다");
+        if (checks.organizeRunningOn(profileName) || checks.suggestRunningOn(profileName)) {
+            return blocked(profileName, UNRESOLVED_MESSAGE, "모르는 session 의 바깥 도구이고 그 profile 에서 하루 정리나 비서 제안이 돈다");
         }
         return ToolGuardAnswer.allow();
     }
@@ -199,6 +206,9 @@ public class EventToolGuard {
         }
         if (checks.isBriefingTree(execution)) {
             return blocked(profileName, BRIEFING_MESSAGE, via + "가 아침 브리핑 트리다");
+        }
+        if (checks.isSuggestTree(execution)) {
+            return blocked(profileName, SUGGEST_MESSAGE, via + "가 비서 제안 트리다");
         }
         if (checks.memoryJobTree(execution)) {
             return blocked(profileName, MEMORY_JOB_MESSAGE, via + "가 기억 작업 트리다");

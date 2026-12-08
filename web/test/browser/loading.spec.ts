@@ -111,7 +111,7 @@ test("다섯 곳 사이를 옮기는 동안 단추는 그대로이고 본문 자
   const status = sidebarStatus(page);
   const pendingBody = page.getByTestId("nav-pending-body");
   try {
-    const link = mainNavLink(page, "사용 사례");
+    const link = mainNavLink(page, "맡길 일");
     await expect(link).toBeVisible();
     const before = await link.boundingBox();
     const mainBox = await page.locator("main").boundingBox();
@@ -128,7 +128,7 @@ test("다섯 곳 사이를 옮기는 동안 단추는 그대로이고 본문 자
     await expect(link.locator("svg")).toHaveCount(1);
 
     releaseRequest();
-    await expect(page.getByRole("heading", { name: "사용 사례", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "맡길 일", exact: true })).toBeVisible();
     await expect(pendingBody).toHaveCount(0);
     await expect(status).toHaveText("");
   } finally {
@@ -191,7 +191,7 @@ test("기본 대화에서 「대화」 를 다시 누르면 옮기지 않는다"
     const nextRequest = page.waitForRequest(
       (request) => isRscNavigationRequest(request) && new URL(request.url()).pathname === "/use-cases",
     );
-    await mainNavLink(page, "사용 사례").click();
+    await mainNavLink(page, "맡길 일").click();
     await nextRequest;
 
     expect(rscPaths).not.toContain(`/chat/${conversationId}`);
@@ -204,7 +204,7 @@ test("기본 대화에서 「대화」 를 다시 누르면 옮기지 않는다"
 test("다섯 곳 링크의 이름이 그대로 맞는다", async ({ page }) => {
   await page.goto("/");
   // 링크 안에는 아이콘과 이름만 있다. 지금 검사들이 쓰는 이름이 그대로 맞아야 한다.
-  for (const name of ["대화", "사용 사례", "연결", "설정"]) await expect(mainNavLink(page, name)).toBeVisible();
+  for (const name of ["대화", "맡길 일", "연결", "설정"]) await expect(mainNavLink(page, name)).toBeVisible();
   // 「할 일」 은 열린 할 일이 있으면 점과 함께 이름에도 알린다(todo-screen spec DECISION9).
   await expect(
     page.getByRole("navigation", { name: "주요 화면" }).getByRole("link", { name: /^할 일(, 볼 것이 있어요)?$/ }),

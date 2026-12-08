@@ -15,6 +15,7 @@ import { cn } from "cn";
 import { assistantNameOf, primaryCode } from "@/lib/agent";
 import { useJellyFace } from "./use-jelly-face";
 import { useChatPlaceEntry } from "./use-chat-place-entry";
+import { useApprovalRetry, useRetryEntry } from "./use-approval-retry";
 import { useConversationTodo } from "./use-conversation-todo";
 import { AnswerRowContexts, useResumeBriefing } from "./briefing-resume";
 import type { Props } from "./conversation-session-view-types";
@@ -103,6 +104,13 @@ export function ConversationSessionView({
     onRelease: () => void releasePendingMessages(),
     onSteerNow: (pendingId) => void steerPendingNow(pendingId),
   });
+  // 실행하지 못한 승인의 「다시 시도」 다. 대화 카드와 보드에서 들어온 주소(`useRetryEntry`)가 같은 동작을 쓴다.
+  const approvalRetry = useApprovalRetry({
+    conversationId,
+    refreshKey: approvalRefresh,
+    paging,
+    answerCard,
+  });
   const todo = useConversationTodo({
     conversationId,
     refreshKey: approvalRefresh,
@@ -120,9 +128,17 @@ export function ConversationSessionView({
     messagesLoading,
     onRetryDelivery: readOnly ? undefined : (id) => void retryDeliveryTurn(id),
     deliveryRetrying: deliveryRetrying || sending,
+    approvalRetry: readOnly ? null : approvalRetry,
   });
   // 「할 일」 화면의 「대화에서 보기」 는 메시지와 카드를 처음 읽은 뒤 그 답과 카드로 간다.
   useChatPlaceEntry({ ready: !messagesLoading && todo.tasksReady, paging });
+  const retryError = useRetryEntry({
+    conversationId,
+    room,
+    writable: !readOnly,
+    ready: !messagesLoading && todo.tasksReady,
+    retry: approvalRetry,
+  });
   const face = useJellyFace({ currentAgent, room, sending, activity, todo });
   const resume = useResumeBriefing(room && !readOnly, pending, paging);
   // 빈 기본 대화라도 대화 맨 아래에 볼 카드(다른 대화 줄, 할 일 제안)가 있으면 시작 화면 대신 대화 흐름을 그린다(chat-flow-only spec REQ3).
@@ -259,12 +275,12 @@ export function ConversationSessionView({
               onRetryAgents={onRetryAgents}
             />
           ) : null}
-          {error || observing?.sentHere ? (
+          {error || retryError || observing?.sentHere ? (
             <div className="px-1">
               <div className="mx-auto w-full max-w-3xl">
-                {error ? (
+                {error || retryError ? (
                   <Notice variant="error" className="mb-2">
-                    {error}
+                    {error ?? retryError}
                   </Notice>
                 ) : null}
                 {/* 다른 창이 보낸 turn 을 보는 중이면 안내 없이 기다리는 표시만 보인다(사용자 결정 2026-12-03). */}

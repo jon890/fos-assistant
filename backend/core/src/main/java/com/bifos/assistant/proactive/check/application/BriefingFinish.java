@@ -2,6 +2,7 @@ package com.bifos.assistant.proactive.check.application;
 
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -29,6 +30,7 @@ class BriefingFinish {
     static final String FIRST_NOTICE = "아침 브리핑은 설정의 「아침 브리핑」 에서 시각을 바꾸거나 끌 수 있어요";
     static final String PUSH_TITLE = "아침 브리핑";
     static final String PUSH_BODY = "오늘 아침 브리핑이 도착했어요";
+    static final String PUSH_BODY_CASUAL = "오늘 아침 브리핑 왔어";
 
     private final ProactiveCheckRepository checks;
     private final ConversationNotices notices;
@@ -56,7 +58,7 @@ class BriefingFinish {
                 check.userId(),
                 NotificationKind.MORNING_BRIEFING,
                 PUSH_TITLE,
-                PUSH_BODY,
+                NoticeBody.sentence(PUSH_BODY, PUSH_BODY_CASUAL),
                 new NotificationTarget(NotificationTargetType.CONVERSATION, publicId))));
     }
 }

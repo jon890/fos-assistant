@@ -81,10 +81,9 @@ public class SentTextAttachments {
         if (target.isEmpty() || !target.get().acceptsAttachmentsFrom(userId)) {
             return SentTextHandover.rejected("NOT_ALLOWED", NOT_PRIVATE, "원문을 넘기지 않았다고 사용자에게 알린다");
         }
-        Optional<Long> messageId = questions.messageIdOf(rootExecutionId);
-        if (conversationId == null || messageId.isEmpty()
-            || conversations.findByIdAndUserIdAndDeletedAtIsNull(conversationId, userId).isEmpty()) {
-            return SentTextHandover.rejected("INVALID_INPUT", NO_USER_MESSAGE, "with_user_message 없이 맡긴다");
+        Optional<Long> messageId = sourceMessageId(userId, conversationId, rootExecutionId);
+        if (messageId.isEmpty()) {
+            return missingSource();
         }
         try {
             String file = pathOf(userId, conversationId, messageId.get());
@@ -94,6 +93,29 @@ public class SentTextAttachments {
             log.warn("could not store the sent text rootExecutionId={} code={}", rootExecutionId, ex.code());
             return SentTextHandover.rejected("NOT_SAVED", NOT_SAVED, serverFailureNext);
         }
+    }
+
+
+    /** 첨부를 만들지 않고 원문을 넘길 수 있는지 확인한다. */
+    public Optional<SentTextHandover> planProblem(Long userId, Long conversationId, Long rootExecutionId, List<Agent> targets) {
+        if (targets.stream().anyMatch(agent -> agent.isDeleted() || !agent.acceptsAttachmentsFrom(userId))) {
+            return Optional.of(SentTextHandover.rejected("NOT_ALLOWED", NOT_PRIVATE, "모든 단계를 요청자 소유의 비공개 에이전트에게 맡긴다"));
+        }
+        return sourceMessageId(userId, conversationId, rootExecutionId).isEmpty() ? Optional.of(missingSource()) : Optional.empty();
+    }
+
+
+    private Optional<Long> sourceMessageId(Long userId, Long conversationId, Long rootExecutionId) {
+        if (conversationId == null || rootExecutionId == null
+            || conversations.findByIdAndUserIdAndDeletedAtIsNull(conversationId, userId).isEmpty()) {
+            return Optional.empty();
+        }
+        return questions.messageIdOf(rootExecutionId).flatMap(id -> userMessage(userId, conversationId, id)).map(ChatMessage::id);
+    }
+
+
+    private static SentTextHandover missingSource() {
+        return SentTextHandover.rejected("INVALID_INPUT", NO_USER_MESSAGE, "with_user_message 없이 맡긴다");
     }
 
 
@@ -109,14 +131,18 @@ public class SentTextAttachments {
      * @throws ApiException 그 대화의 그 사용자 메시지가 아니면 {@code VALIDATION_FAILED}, 저장하지 못하면 {@code INTERNAL_ERROR}
      */
     public synchronized String pathOf(Long ownerUserId, Long conversationId, Long messageId) {
-        ChatMessage message = messages.findById(messageId)
-            .filter(it -> conversationId.equals(it.conversationId()) && it.role() == MessageRole.USER)
-            .filter(it -> ownerUserId.equals(it.senderUserId()))
-            .orElseThrow(() -> new ApiException(ErrorCode.VALIDATION_FAILED, "there is no user message to pass"));
+        ChatMessage message = userMessage(ownerUserId, conversationId, messageId).orElseThrow(() -> new ApiException(ErrorCode.VALIDATION_FAILED, "there is no user message to pass"));
         byte[] body = message.content().getBytes(StandardCharsets.UTF_8);
         ChatAttachment saved = existing(conversationId, messageId, body).orElseGet(() -> save(message, ownerUserId, body));
         return AttachmentStore.agentConversationDirectory(properties.agentRoot(), ownerUserId, conversationId)
             + "/" + saved.storedName();
+    }
+
+
+    private Optional<ChatMessage> userMessage(Long userId, Long conversationId, Long messageId) {
+        return messages.findById(messageId)
+            .filter(it -> conversationId.equals(it.conversationId()) && it.role() == MessageRole.USER)
+            .filter(it -> userId.equals(it.senderUserId()));
     }
 
 

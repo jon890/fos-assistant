@@ -191,7 +191,9 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 
 경로는 `ProactiveCheckController`, `ProactiveScheduleController`, `ProactiveCheckReportController` 가 갖는다.
 상태 조회와 수동 시작, 일정 켜기는 요청자가 그 에이전트로 대화를 시작할 수 있어야 한다(`AgentService.requireStartable`). 일정 조회와 끄기는 읽기 권한만 본다. 다른 사용자의 보고를 열면 404 다.
-시작 계기는 단추의 `MANUAL`, 매일 깨우기의 `SCHEDULED`(`ProactiveCheckService.startScheduled`), 사건 감지의 `EVENT`(`ProactiveCheckService.startEvent`), 아침 브리핑의 `BRIEFING`(`ProactiveCheckService.startBriefing`), 개인 지식 처음 채우기의 `KNOWLEDGE_SEED`(`ProactiveCheckService.startKnowledgeSeed`, [개인 지식 그래프](../personal-knowledge/README.md))다. 옛 자동 실행의 `AUTONOMY` 계기와 그 줄은 지웠다. 상태 조회와 일정 응답의 "마지막 살펴보기" 는 `KNOWLEDGE_SEED` 를 뺀 마지막 줄이다.
+시작 계기는 단추의 `MANUAL`, 매일 깨우기의 `SCHEDULED`(`ProactiveCheckService.startScheduled`), 사건 감지의 `EVENT`(`ProactiveCheckService.startEvent`), 아침 브리핑의 `BRIEFING`(`ProactiveCheckService.startBriefing`), 개인 지식 처음 채우기의 `KNOWLEDGE_SEED`(`ProactiveCheckService.startKnowledgeSeed`, [개인 지식 그래프](../personal-knowledge/README.md)), 하루 기억 정리의 `MEMORY_ORGANIZE`(`ProactiveCheckService.startMemoryOrganize`), 맡길 일 탭 비서 제안의 `TASK_SUGGEST`(`ProactiveCheckService.startTaskSuggest`, [맡길 일 목록 설계](../../agent/task-catalog/design.md) 의 "제안 실행(PR3)")다. 옛 자동 실행의 `AUTONOMY` 계기와 그 줄은 지웠다. 상태 조회와 일정 응답의 "마지막 살펴보기" 는 `KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`, `TASK_SUGGEST`(`CheckTrigger.BACKGROUND_JOBS`)를 뺀 마지막 줄이다.
+
+`TASK_SUGGEST` 는 읽기 경계로 새 점검 자리에서 돌고 답, 보고, 무소식 줄, 실패 알림 줄을 남기지 않는다. 결과는 마지막 답의 `<task-suggestions>` 블록을 그 줄의 봉인 칸(`result_text`)에 남긴다. 시작할 때 고른 맡길 곳에만 맡기고(아침 브리핑과 같은 갈래, 맡기기 수 상한은 받는다), Hermes 내장 도구는 모두 막히며, Control Plane MCP 는 기억 읽기와 `agent_delegate`, `agent_status` 만 받는다. 이 트리에서는 플러그인 넘기기 줄을 적지 않고 승인 줄은 읽기 경계가 막는다. 도는 살펴보기 판정에서 브리핑처럼 세지 않는다.
 점검 저장과 `task_run.proactive_check_id` 연결은 Hermes 호출 전 같은 짧은 트랜잭션에서 끝낸다.
 
 | 경우 | 응답 |
@@ -306,7 +308,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 
 **남긴 `ASSISTANT` 답 대신 결과 메시지 하나가 기본 대화에 남는다.** 살펴보기가 끝나 turn 잠금을 푼 뒤, 점검 자리를 정리하기 전에 `CheckResultMessages` 가 `RoomNotices.result` 로 새 트랜잭션에서 기본 대화에 `SYSTEM` 줄 하나를 적는다. 본문은 `[결과 메시지]` 머리 뒤의 JSON 이다.
 바로 보이는 줄은 Control Plane 이 기록한 사실(그 실행 트리의 도구 사건, 사건 묶음, 그 트리가 낸 제안 수, 사람을 기다리는 승인 수)과 검사를 마친 결과 블록 칸으로 만든다(`CheckResultLines`). 모델의 답 글은 줄에 넣지 않고, 자세히 보기는 점검 답의 렌더링이다.
-새 발견, 질문, 확인하지 못한 출처, 제안, 승인 다섯 칸이 모두 비면 남기지 않는다. 그래서 이미 알린 발견만 다시 본 단추 살펴보기는 남기지 않고, 무소식이어도 제안이나 승인이 있으면 남긴다. 블록을 읽지 못했거나 멈춘 살펴보기, 아침 브리핑, 처음 채우기는 남기지 않는다.
+새 발견, 질문, 확인하지 못한 출처, 제안, 승인 다섯 칸이 모두 비면 남기지 않는다. 그래서 이미 알린 발견만 다시 본 단추 살펴보기는 남기지 않고, 무소식이어도 제안이나 승인이 있으면 남긴다. 블록을 읽지 못했거나 멈춘 살펴보기, 아침 브리핑, 처음 채우기, 하루 정리, 비서 제안은 남기지 않는다.
 사실 하나를 읽지 못하면 그 사실 없이 만들고, 쓰지 못하면 로그만 남긴다. 결과 메시지는 Hermes session 에 들어가지 않는다. 이어 물으려면 사람이 그 줄을 답장으로 집는다.
 승인을 처리한 뒤 점검 자리에서 이어진 turn 의 답도 옮긴 줄 대신 결과 메시지로 남는다. 블록이 있으면 같은 판정과 줄 규칙이고 블록의 제안도 저장한다. 블록이 없으면 답의 앞부분 세 줄을 보인다. 보고는 새로 만들지 않는다.
 줄 규칙과 저장 모양은 [살펴보기 결과 메시지 설계](../check-result-message/design.md) 가, 기본 대화에 끼어드는 줄의 자리는 [기본 대화 하나 설계](../../chat/single-chat-ui/design.md) 의 "사람이 없을 때 생긴 결과의 자리(PR1)" 가 갖는다.
@@ -352,7 +354,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 
 **서버가 다시 뜨면 남은 살펴보기를 닫는다.**
 `ProactiveCheckRecovery` 가 `RUNNING` 줄을 `FAILED`, `INTERRUPTED` 로 적고 그 트리의 위임 결과를 전했다고 적는다. 대화에는 알림 줄을 남기지 않는다.
-이 복구는 기동 정리([`docs/features/chat/chat/README.md`](../../chat/chat/README.md) 의 "기동할 때 남은 실행 정리")보다 먼저 돈다. 그래야 기동 정리가 끝낸 위임 자식이 점검 자리에 읽기 경계 밖의 자동 turn 을 열지 않는다.
+이 복구는 기동 정리([`docs/features/chat/chat/flow.md`](../../chat/chat/flow.md) 의 "기동할 때 남은 실행 정리")보다 먼저 돈다. 그래야 기동 정리가 끝낸 위임 자식이 점검 자리에 읽기 경계 밖의 자동 turn 을 열지 않는다.
 기동 정리가 다시 붙어 끝낸 살펴보기 turn 의 답은 검사하지 않은 글이라 남기지 않고 알림 줄 하나만 남긴다.
 기동 때는 이 서버가 돌리는 위임이 없으므로 run 번호가 있는 자식에 Hermes 중지를 보낸다. 다시 붙는 루트 turn 은 멈추지 않으며 기동 정리가 사람이 없는 루트에 쓰는 상한(`hermes.background-run-timeout`)까지 돌 수 있다([`docs/features/agent/execution/flow.md`](../../agent/execution/flow.md) 의 "실행 한도").
 

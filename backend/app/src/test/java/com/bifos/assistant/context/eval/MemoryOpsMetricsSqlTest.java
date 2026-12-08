@@ -50,7 +50,7 @@ class MemoryOpsMetricsSqlTest {
         "undo_rate",
         "regenerate_by_memory",
         "context_size",
-        "maintenance_precision");
+        "maintenance_applied");
 
     /** 이 검사가 넣는 줄의 번호는 여기서 시작한다. 다른 검사가 쓰는 번호와 겹치지 않게 크게 잡는다. */
     private static final long BASE = 880_000_000L;
@@ -133,12 +133,9 @@ class MemoryOpsMetricsSqlTest {
         assertThat(delta(before, after, "context_size", "", "executions")).isEqualTo(2);
         assertThat(delta(before, after, "context_size", "", "omitted_items")).isEqualTo(2);
 
-        // 기간 안에 ARCHIVE 확인이 셋(맞음 둘, 아님 하나), DEDUP 확인이 서른(모두 맞음)이다. 기간 밖과 후보 사건은 세지 않는다
-        assertThat(delta(before, after, "maintenance_precision", "ARCHIVE", "reviewed")).isEqualTo(3);
-        assertThat(delta(before, after, "maintenance_precision", "ARCHIVE", "correct")).isEqualTo(2);
-        assertThat(delta(before, after, "maintenance_precision", "DEDUP", "reviewed")).isEqualTo(30);
-        assertThat(delta(before, after, "maintenance_precision", "DEDUP", "correct")).isEqualTo(30);
-        assertThat(valueOf(after.get("maintenance_precision"), "ARCHIVE", "meets_threshold")).isZero();
+        // 기간 안에 ARCHIVE 보관이 둘, DEDUP 보관이 셋이다. 기간 밖과 옛 후보, 확인 사건은 세지 않는다
+        assertThat(delta(before, after, "maintenance_applied", "ARCHIVE", "archived")).isEqualTo(2);
+        assertThat(delta(before, after, "maintenance_applied", "DEDUP", "archived")).isEqualTo(3);
     }
 
 
@@ -222,11 +219,11 @@ class MemoryOpsMetricsSqlTest {
         long id = BASE + 71;
         feedback(id++, "MAINTENANCE_PROPOSED", "ARCHIVE", in);
         feedback(id++, "MAINTENANCE_CONFIRMED", "ARCHIVE", in);
-        feedback(id++, "MAINTENANCE_CONFIRMED", "ARCHIVE", in);
-        feedback(id++, "MAINTENANCE_DENIED", "ARCHIVE", in);
-        feedback(id++, "MAINTENANCE_CONFIRMED", "ARCHIVE", out);
-        for (int i = 0; i < 30; i++) {
-            feedback(id++, "MAINTENANCE_CONFIRMED", "DEDUP", in);
+        feedback(id++, "MAINTENANCE_APPLIED", "ARCHIVE", in);
+        feedback(id++, "MAINTENANCE_APPLIED", "ARCHIVE", in);
+        feedback(id++, "MAINTENANCE_APPLIED", "ARCHIVE", out);
+        for (int i = 0; i < 3; i++) {
+            feedback(id++, "MAINTENANCE_APPLIED", "DEDUP", in);
         }
     }
 

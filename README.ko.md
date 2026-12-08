@@ -15,7 +15,7 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 아래 화면에 보이는 값은 모두 지어낸 데모 데이터다.
 브라우저 검사와 같은 로컬 구성에서 스크립트가 찍었고, 실제 운영 화면은 찍지 않았다.
 
-**비서와 대화한다.** 대화는 기본 비서와의 대화 하나다. 넓은 화면은 옆 막대, 휴대폰은 아래 탭 바로 대화, 사용 사례, 연결, 설정 네 곳을 오간다. 글을 쓰거나 추천 질문을 누르고, 모델 단계는 Instant 부터 Pro 까지에서 고른다.
+**비서와 대화한다.** 대화는 기본 비서와의 대화 하나다. 넓은 화면은 옆 막대, 휴대폰은 아래 탭 바로 대화, 할 일, 맡길 일, 연결, 설정 다섯 곳을 오간다. 글을 쓰거나 추천 질문을 누르고, 모델 단계는 Instant 부터 Pro 까지에서 고른다.
 
 ![옆 막대의 네 곳과, 입력창 위에 Instant 부터 Pro 까지 다섯 단계를 펼친 목록, 추천 질문 넷이 있는 대화 첫 화면](docs/images/tour-01-conversation.png)
 
@@ -27,12 +27,12 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 
 ![옆 패널의 맡긴 일 탭에 메모의 제목과 본문, 승인과 거절 단추가 있는 플러그인 쓰기 승인 카드](docs/images/tour-04-approval.png)
 
-**무엇을 기억할지 정한다.** 바깥 글을 읽지 않은 대화에서 직접 말한 사실은 에이전트가 바로 기억하고, 답 아래에서 고치거나 되돌릴 수 있다. 그 밖에 에이전트가 남기는 기억은 제안으로 남고, 사용자가 받아들인 뒤에야 다음 대화에 쓰인다.
+**무엇을 기억했는지 본다.** 비서는 다시 쓸 만한 것을 바로 기억하고 어디서 알았는지 함께 보인다. 답 아래에서 고치거나 되돌릴 수 있고, 카드 번호 같은 비밀값은 저장하지 않는다. 끝난 일과 지난 마감은 하루 한 번 보관되고, 보관한 것은 되살릴 수 있다.
 
-![설정 안의 기억 화면에, 생활 비서가 남긴 검토할 기억 둘과 그 아래 받아들인 개인 기억과 그룹 기억이 있다](docs/images/tour-05-memory.png)
+![설정 안의 기억 화면에, 알고 있는 것으로 개인 기억과 그룹 기억이 있고 그 아래 보관한 이사 준비가 있다](docs/images/tour-05-memory.png)
 
 <details>
-<summary>화면 더 보기: 휴대폰, 실행 트리, 문서, 에이전트 설정, 외부 서비스 연결, 사용 사례, 사용량과 비용</summary>
+<summary>화면 더 보기: 휴대폰, 실행 트리, 문서, 에이전트 설정, 외부 서비스 연결, 맡길 일, 사용량과 비용</summary>
 
 **휴대폰.** 휴대폰에서는 네 곳이 아래 탭 바에 있다.
 
@@ -44,7 +44,7 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 
 **문서와 collection.** 긴 글은 collection 에 속한 문서로 둔다. 모든 문서는 암호화해 저장한다.
 
-![기억 화면의 문서 탭에 건강과 집 collection 에 속한 문서 둘이 있다](docs/images/tour-08-documents.png)
+![기억 화면의 한 목록에 건강과 집 collection 에 속한 문서 둘이 기억과 함께 있다](docs/images/tour-08-documents.png)
 
 **에이전트 설정.** 에이전트의 성격과 소개를 쓴다.
 
@@ -54,9 +54,9 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 
 ![연결할 수 있는 서비스로 메모와 가족 일정 카드 둘이 있고 각각 연결하기 단추가 있는 연결 화면](docs/images/tour-10-connections.png)
 
-**사용 사례.** 지금 맡길 수 있는 일을 카드로 보고, 고르면 비서에게 바로 맡긴다.
+**맡길 일.** 지금 맡길 수 있는 일을 카드로 보고, 고른 카드에서 비서가 할 단계를 본 뒤 시작하기로 맡긴다.
 
-![날씨 정리, 저녁 메뉴, 나들이 코스 같은 카드마다 시작하기 단추가 있는 사용 사례 화면](docs/images/tour-11-use-cases.png)
+![날씨 정리, 저녁 메뉴, 나들이 코스 같은 카드가 범주별로 있는 맡길 일 화면](docs/images/tour-11-use-cases.png)
 
 **사용량과 비용.** 관리자는 에이전트별 실행 수를 보고, 구독제로 돌린 실행은 API 가격으로 환산한 금액으로 본다.
 
@@ -129,7 +129,7 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 
 ### 대화와 에이전트
 
-- **비서와의 대화 하나.** PC 와 휴대폰 모두 기본 비서와의 기본 대화 하나로 쓴다. 휴대폰은 아래 탭 바, 넓은 화면은 옆 막대에 같은 네 곳(대화, 사용 사례, 연결, 설정)을 둔다. 지난 대화는 설정의 보관함에서 읽기만 한다([`docs/features/chat/single-chat-ui/README.md`](docs/features/chat/single-chat-ui/README.md), [`docs/features/chat/chat/README.md`](docs/features/chat/chat/README.md)).
+- **비서와의 대화 하나.** PC 와 휴대폰 모두 기본 비서와의 기본 대화 하나로 쓴다. 휴대폰은 아래 탭 바, 넓은 화면은 옆 막대에 같은 다섯 곳(대화, 할 일, 맡길 일, 연결, 설정)을 둔다. 지난 대화는 설정의 보관함에서 읽기만 한다([`docs/features/chat/single-chat-ui/README.md`](docs/features/chat/single-chat-ui/README.md), [`docs/features/chat/chat/README.md`](docs/features/chat/chat/README.md)).
 - **비서가 전문 에이전트에게 맡긴다.** 사용자는 늘 기본 비서와 대화한다. 직접 만든 전문 에이전트와 서비스를 연결할 때 생긴 전문 에이전트는 비서가 일을 맡긴다. 비서는 맡긴 결과를 정한 시간까지 기다려 같은 답에 넣고, 그 시간을 넘기면 다음 답으로 전한다. 오래 걸리거나 사람이 봐야 하는 맡긴 일은 카드로 보이고, 비서 이름 아래 한 줄이 진행 중인 일과 확인할 일을 센다([`docs/features/chat/assistant-hub/README.md`](docs/features/chat/assistant-hub/README.md), [`docs/features/agent/agent-team/README.md`](docs/features/agent/agent-team/README.md), [`docs/features/chat/mobile-default-chat/README.md`](docs/features/chat/mobile-default-chat/README.md)).
 - **직접 만드는 에이전트.** 화면에서 에이전트를 만들고 성격을 쓰고 도구와 스킬을 고른다. 맡긴 실행도 요청자의 권한으로만 돌고, 각자의 기억과 대화는 서로 보이지 않는다([`docs/features/agent/agent-skill/README.md`](docs/features/agent/agent-skill/README.md)).
 - **스킬과 `/커맨드`.** 에이전트에 스킬을 올린다. 입력창에 `/` 를 치면 내 스킬과 함께 비서가 맡길 수 있는 전문 에이전트의 스킬이 보인다([`docs/features/agent/agent-skill/README.md`](docs/features/agent/agent-skill/README.md)).
@@ -156,7 +156,7 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 - **문맥 조립.** Memory, 맡긴 일의 결과, 승인한 플러그인 호출의 결과, 실행 상태, 할 일에서 모은 문맥을 항목마다 출처와 권한과 신선도를 지닌 묶음으로 조립한다([`docs/features/memory/memory/README.md`](docs/features/memory/memory/README.md)).
 - **한곳에 모인다.** 사람이 없을 때 생긴 결과, 브리핑, 할 일 제안, 알림이 기본 대화 하나에 모이고, 「할 일」 단추가 옆 패널을 연다. 사용자가 묻지 않았는데 먼저 알리는 것(먼저 알리기)은 기본값이 알리지 않음이고, Control Plane 기록에서 정한 신호만 보인다([`docs/features/chat/single-chat-ui/README.md`](docs/features/chat/single-chat-ui/README.md), [`docs/features/proactive/attention/README.md`](docs/features/proactive/attention/README.md)).
 - **할 일.** 에이전트가 사용자가 해야 하거나 끝나기를 기다리는 일을 제안하고, 사람이 받아들인 것만 챙긴다([`docs/features/proactive/attention/README.md`](docs/features/proactive/attention/README.md)).
-- **사용 사례.** 사용 사례 탭이 지금 비서에게 맡길 수 있는 일을 위에, 서비스를 연결하면 맡길 수 있는 일을 아래에 보인다([`docs/features/chat/single-chat-ui/README.md`](docs/features/chat/single-chat-ui/README.md)).
+- **맡길 일.** 맡길 일 탭이 지금 비서에게 맡길 수 있는 일을 위에, 서비스를 연결하면 맡길 수 있는 일을 아래에 보인다. 카드를 누르면 상세 창이 목표 글과 단계를 보이고, 시작하면 목표 글과 번호 단계가 기본 대화로 간다([`docs/features/chat/single-chat-ui/README.md`](docs/features/chat/single-chat-ui/README.md)).
 - **웹 푸시와 홈 화면 앱.** 승인 요청 같은 알림은 등록한 기기마다 웹 푸시로 간다. 휴대폰 홈 화면에 추가한 앱도 받는다([`docs/features/proactive/attention/README.md`](docs/features/proactive/attention/README.md), [ADR-20261120 / web-push](docs/adr/ADR-20261120-web-push.md)).
 
 ### Memory

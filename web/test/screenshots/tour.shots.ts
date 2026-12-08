@@ -18,7 +18,6 @@ import {
   JWT_SECRET,
   TEST_EMAIL,
 } from "../browser/settings.ts";
-import { reloadMemoryListBySaving } from "../browser/memory-page.ts";
 import {
   saveGroupModelTiers,
   usePrimary,
@@ -29,7 +28,7 @@ import {
  *
  * <p>화면에 보이는 값은 모두 이 파일이 넣은 지어낸 데이터다. 사람 이름은 `Alex` 이고 대화는 주간 일정과 장보기
  * 같은 흔한 예시다. 답과 작업 과정은 가짜 Hermes 에 대본으로 넣어 실제 흐름으로 만들고, 실제 흐름으로 만들 수 없는
- * 승인 카드와 기억 제안만 브라우저 검사와 같이 응답을 정해 준다.
+ * 승인 카드만 브라우저 검사와 같이 응답을 정해 준다.
  */
 
 const IMAGE_DIR = join(import.meta.dirname, "../../../docs/images");
@@ -348,6 +347,7 @@ test("플러그인 쓰기 승인 카드", async ({ page }) => {
 });
 
 test("Memory", async ({ page }) => {
+  const ids = new Map<string, number>();
   for (const memory of [
     {
       scope: "GROUP",
@@ -361,70 +361,39 @@ test("Memory", async ({ page }) => {
       content: "매운 음식을 잘 먹지 못한다.",
       alwaysInject: false,
     },
+    {
+      scope: "USER",
+      title: "운동 시간",
+      content: "월요일 저녁 7시에 요가 수업을 듣는다.",
+      alwaysInject: false,
+    },
+    {
+      scope: "USER",
+      title: "봄 이사 준비",
+      content: "3월 말까지 이삿짐을 정리한다.",
+      alwaysInject: false,
+    },
   ]) {
     const saved = await page.request.post("/api/memories", { data: memory });
     expect(saved.ok()).toBeTruthy();
+    ids.set(memory.title, ((await saved.json()) as { id: number }).id);
   }
-  // 제안은 에이전트가 MCP 도구로 만든다. 가짜 Hermes 로는 그 호출을 만들 수 없어 목록 응답에 제안 둘을 더한다.
-  await page.route("**/api/memories", async (route) => {
-    if (route.request().method() !== "GET") return route.continue();
-    const response = await route.fetch();
-    const saved = (await response.json()) as unknown[];
-    await route.fulfill({
-      response,
-      json: [
-        ...saved,
-        {
-          id: 9001,
-          scope: "USER",
-          ownerUserId: 1,
-          title: "운동 시간",
-          content: "월요일 저녁 7시에 요가 수업을 듣는다.",
-          alwaysInject: false,
-          status: "PROPOSED",
-          proposedByExecutionId: 1,
-          sourceAgentName: "생활 비서",
-          sourceAgentDeleted: false,
-          omittedFromContext: false,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
-        {
-          id: 9002,
-          scope: "USER",
-          ownerUserId: 1,
-          title: "나들이 취향",
-          content: "걷기 좋은 공원과 수목원을 좋아한다.",
-          alwaysInject: false,
-          status: "PROPOSED",
-          proposedByExecutionId: 1,
-          sourceAgentName: "생활 비서",
-          sourceAgentDeleted: false,
-          omittedFromContext: false,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
-      ],
-    });
-  });
+  // 마감이 지난 일은 하루 정리가 보관한다. 정리 실행은 가짜 Hermes 로 만들 수 없어 같은 보관 API 로 옮긴다.
+  const archived = await page.request.post(
+    `/api/memories/${ids.get("봄 이사 준비")}/archive`,
+  );
+  expect(archived.ok()).toBeTruthy();
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.goto("/memory");
-  // 첫 목록은 서버가 그려 route 로 바꿀 수 없다. 기억 하나를 다시 저장해 화면이 목록을 다시 읽게 하고 그 줄을 접는다.
-  await reloadMemoryListBySaving(page, "음식 취향");
-  const toggle = page.getByRole("button", { name: "음식 취향", exact: true });
-  if ((await toggle.getAttribute("aria-expanded")) === "true")
-    await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  // 제안 둘과 받아들인 기억 둘이 한 화면에 들어온다.
+  // 알고 있는 것과 보관한 것이 한 화면에 들어온다.
   await expect(
-    page.getByRole("heading", { name: "나들이 취향", exact: true }),
+    page.getByRole("heading", { name: "보관한 것", exact: true }),
   ).toBeVisible({ timeout: 20_000 });
   await expect(
-    page.getByRole("heading", { name: "음식 취향", exact: true }),
+    page.getByRole("button", { name: "음식 취향", exact: true }),
   ).toBeVisible();
   await page.mouse.move(0, 0);
   await shot(page, "tour-05-memory");
-  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("문서와 영역", async ({ page }) => {
@@ -598,7 +567,7 @@ test("외부 서비스 연결", async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("사용 사례", async ({ page }) => {
+test("맡길 일", async ({ page }) => {
   await page.goto("/use-cases");
   await expect(
     page

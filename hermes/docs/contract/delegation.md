@@ -277,6 +277,9 @@ Hermes 는 그 도구가 자기를 다시 부른다는 것을 알지 못한다.
 실행 번호를 바로 돌려주고 진행은 따로 묻는 형태여야 한다.
 예외는 상한을 둔 기다림이다. 대화 turn 의 `agent_delegate` 와 `agent_delegate_steps` 는 제한 시간(300초)보다 짧은 상한(기본 2분)까지만 기다리고 넘으면 번호를 돌려준다([ADR-20261121 / delegate-wait](../../../backend/docs/adr/ADR-20261121-delegate-wait.md)).
 
+계획 카드가 켜져 있을 때 `agent_delegate_steps` 의 `preview: true` 는 계획을 저장하고 바로 돌려준다. `with_user_message: true` 를 함께 주면 하위 작업을 실행할 때 그 계획을 최초로 만든 사용자 메시지 전체를 기존 TXT 첨부로 넘긴다. 계획을 고쳐도 최초 메시지를 쓰며 요청자 소유의 비공개 에이전트만 원문을 받는다. 고친 글의 원문을 넘겨야 하면 `work_id` 없이 새 계획을 만든다([사용자 결정 DECISION31](../../../docs/features/agent/plan-preview/spec.md#결정)). `agent_plan_start` 는 `work_id` 하나를 받고, 사용자가 시작 단추를 누른 계획만 시작한다. 같은 계획을 두 번 시작해도 하위 작업은 한 번만 대기 줄에 들어간다.
+
+
 #### 취소가 아래로 내려가지 않는다
 
 `POST /v1/runs/{run_id}/stop` 은 동작한다.
