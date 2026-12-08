@@ -1,0 +1,189 @@
+package com.bifos.assistant.browser.login.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.login.application.dto.Judged;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.Relogin;
+import com.bifos.assistant.browser.login.application.dto.ReloginTry;
+import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.ReloginOrder;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 저장한 간편 로그인 제공자 하나로 한 시도가 사람 없이 누르는 단추의 경계를 지키고, 결과를 다음 방식으로 넘어갈지 멈출지로 나누는지 본다(docs/features/
+ * browser/in-chat-login/design.md 의 「PR9 저장한 방식으로 바로 로그인」, 「PR9 동의와 계정 고르기」, 스펙 REQ26, REQ30). 운전기와 단추 누르기는 대역이다.
+ */
+@DisplayName("저장한 제공자로 한 번 해 보기")
+class ProviderReloginTest {
+
+    private static final Long OWNER = 7L;
+    private static final String STUCK = "STUCK";
+    private static final LoginMethod.Option GOOGLE = new LoginMethod.Option("Google", "Google로 계속", "google.com");
+
+    private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+    private final ProviderSteps steps = mock(ProviderSteps.class);
+    private final BrowserLogins logins = mock(BrowserLogins.class);
+    private final SavedLoginFill fill = mock(SavedLoginFill.class);
+    private final SavedLogins saved = mock(SavedLogins.class);
+    private final ProviderRelogin relogin = new ProviderRelogin(driver, steps, logins, fill, saved);
+    private final AtomicInteger started = new AtomicInteger();
+    private final LoginTab loginTab = new LoginTab("LOGIN", "www.linkedin.com", () -> {
+    });
+    private LoginEntry entry;
+
+
+    @BeforeEach
+    void setUp() {
+        entry = new LoginEntry(OWNER, Instant.parse("2026-12-08T00:00:00Z"));
+        entry.site = "linkedin.com";
+        when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(loginTab));
+        when(driver.progress(any(), anyString(), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
+        when(saved.rows(eq(OWNER), any())).thenReturn(Map.of());
+    }
+
+
+    private Relogin attempt() {
+        return relogin.attempt(entry, STUCK, GOOGLE, started::incrementAndGet);
+    }
+
+
+    /** 단추를 누른 뒤의 판정이다. 계정 로그인 탭에 저장값을 넣은 뒤의 판단이 막힘이면 {@code blocked} 다. */
+    private void pressed(LoginStep step, boolean blocked) {
+        doAnswer(call -> {
+            LoginEntry seen = call.getArgument(0);
+            seen.provider = new ProviderStage(GOOGLE, List.of(GOOGLE), 1);
+            seen.provider.account = new LoginTab("POPUP", "accounts.google.com", () -> {
+            });
+            LoginJudgment judgment = mock(LoginJudgment.class);
+            when(judgment.blocked()).thenReturn(blocked);
+            seen.shown = new JudgeSlot.Result(judgment, mock(LoginScreenDigest.class), Instant.parse("2026-12-08T00:00:00Z"));
+            seen.shownTab = "POPUP";
+            return Optional.of(new Judged(step, null, LoginForm.Progress.FRESH));
+        }).when(steps).press(any(), eq(GOOGLE), any(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("새 로그인 탭의 최상위가 그 사이트의 등록 도메인 밖이면 제공자 단추를 누르지 않고 막는다")
+    void otherTopDomainIsNotPressed() {
+        when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(new LoginTab("LOGIN", "accounts.google.com", () -> {
+        })));
+
+        Relogin result = attempt();
+
+        assertThat(result.outcome()).isEqualTo(ReloginOutcome.BLOCKED);
+        assertThat(result.tries()).singleElement().extracting(ReloginTry::result).isEqualTo(ReloginTry.Result.STOP);
+        verify(steps, never()).press(any(), any(), any(), anyBoolean());
+        verify(logins).discard(entry);
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭을 여는 사이 사이트 스위치가 꺼졌으면 누르지 않는다")
+    void siteSwitchTurnedOff() {
+        when(saved.rows(eq(OWNER), any())).thenReturn(Map.of("linkedin.com", new ReloginOrder.Row(false, false, null, null, 0)));
+
+        Relogin result = attempt();
+
+        assertThat(result.outcome()).isEqualTo(ReloginOutcome.SKIPPED);
+        verify(steps, never()).press(any(), any(), any(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("그 방식의 단추를 찾지 못하면 다음 방식으로 넘어가고 method_missing 을 남긴다")
+    void missingButtonGoesNext() {
+        when(steps.press(any(), eq(GOOGLE), any(), anyBoolean())).thenReturn(Optional.empty());
+
+        Relogin result = attempt();
+
+        assertThat(result.next()).isTrue();
+        assertThat(result.tab()).isNull();
+        assertThat(started).hasValue(1);
+        verify(fill).record(OWNER, "linkedin.com", SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
+    }
+
+
+    @Test
+    @DisplayName("끝나면 사이트 줄에 그 제공자 방식을 남기고(처음 쓰는 조합이어도) 사용을 기록하며 탭을 닫는다")
+    void doneRemembersProvider() {
+        pressed(LoginStep.DONE, false);
+
+        Relogin result = attempt();
+
+        assertThat(result.done()).isTrue();
+        assertThat(result.tries()).singleElement().satisfies(each -> {
+            assertThat(each.provider()).isEqualTo("google.com");
+            assertThat(each.providerName()).isEqualTo("Google");
+            assertThat(each.result()).isEqualTo(ReloginTry.Result.DONE);
+        });
+        verify(saved).rememberProvider(eq(OWNER), eq("linkedin.com"), eq("www.linkedin.com"), any());
+        verify(fill).record(OWNER, "linkedin.com", SavedLoginEvent.USED, null);
+        verify(logins).discard(entry);
+    }
+
+
+    @Test
+    @DisplayName("제공자 쪽이 틀렸다는 화면이거나 값을 넣은 뒤 판단이 제공자의 막힘이면 다음 방식이고, 그 밖의 끝나지 않은 화면(동의, 계정 고르기, 승인)은 멈춘다")
+    void wrongOrBlockedGoesNextOthersStop() {
+        pressed(LoginStep.WRONG, false);
+        assertThat(attempt().next()).isTrue();
+
+        pressed(LoginStep.UNKNOWN, true);
+        assertThat(attempt().next()).isTrue();
+
+        pressed(LoginStep.UNKNOWN, false);
+        Relogin stopped = attempt();
+        assertThat(stopped.next()).isFalse();
+        assertThat(stopped.tab()).isSameAs(loginTab);
+        assertThat(stopped.tries()).singleElement().extracting(ReloginTry::result).isEqualTo(ReloginTry.Result.STOP);
+
+        verify(saved, never()).rememberProvider(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("값을 넣지 않은 계정 탭의 판단은 멈춘 탭의 옛 판단이라 막힘으로 보지 않고 멈춘다")
+    void staleJudgmentIsNotBlocked() {
+        pressed(LoginStep.CREDENTIALS, true);
+        doAnswer(call -> {
+            LoginEntry seen = call.getArgument(0);
+            seen.provider = new ProviderStage(GOOGLE, List.of(GOOGLE), 1);
+            seen.provider.account = new LoginTab("POPUP", "accounts.google.com", () -> {
+            });
+            LoginJudgment judgment = mock(LoginJudgment.class);
+            when(judgment.blocked()).thenReturn(true);
+            seen.shown = new JudgeSlot.Result(judgment, mock(LoginScreenDigest.class), Instant.parse("2026-12-08T00:00:00Z"));
+            seen.shownTab = STUCK;
+            return Optional.of(new Judged(LoginStep.CREDENTIALS, null, LoginForm.Progress.FRESH));
+        }).when(steps).press(any(), eq(GOOGLE), any(), anyBoolean());
+
+        assertThat(attempt().next()).isFalse();
+    }
+}

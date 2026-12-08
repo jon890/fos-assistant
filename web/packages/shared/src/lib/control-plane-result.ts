@@ -7,6 +7,8 @@ export type ControlPlaneResult<T> =
       message: string;
       reason?: string;
       reference?: string;
+      /** 하루 정리로 지워 보내지 못한 첨부 번호다. `ATTACHMENT_GONE` 거절에만 있다 */
+      goneAttachmentIds?: number[];
     };
 
 const FALLBACK_CODE = "INTERNAL_ERROR";
@@ -33,6 +35,7 @@ export function readControlPlaneResult<T>(
     message?: string;
     reason?: string;
     reference?: string;
+    goneAttachmentIds?: unknown;
   } | null = null;
   if (text.length > 0) {
     try {
@@ -57,7 +60,14 @@ export function readControlPlaneResult<T>(
       ...(typeof payload?.reference === "string" && {
         reference: payload.reference,
       }),
+      ...(isIdList(payload?.goneAttachmentIds) && {
+        goneAttachmentIds: payload.goneAttachmentIds,
+      }),
     };
   }
   return { ok: true, status, data: payload as T };
+}
+
+function isIdList(value: unknown): value is number[] {
+  return Array.isArray(value) && value.every((item) => Number.isInteger(item));
 }

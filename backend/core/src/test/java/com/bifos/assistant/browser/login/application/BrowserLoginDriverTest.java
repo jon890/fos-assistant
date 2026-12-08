@@ -494,12 +494,11 @@ class BrowserLoginDriverTest {
 
 
     @Test
-    @DisplayName("넣기 직전에 다른 호스트로 갔거나, 같은 등록 도메인의 다른 호스트이거나, 비밀번호 칸이 둘이거나, 받은 칸이 다르면 넣지 않는다")
+    @DisplayName("넣기 직전에 다른 등록 도메인으로 갔거나, https 가 아니거나, 비밀번호 칸이 둘이거나, 받은 칸이 다르면 넣지 않고, 같은 등록 도메인의 다른 호스트에는 넣는다")
     void refusesToFillChangedPages() {
         LoginTab tab = open();
         Map<String, Page> cases = new LinkedHashMap<>();
         cases.put("다른 사이트", page("https://evil.example.com/login", "username", "password"));
-        cases.put("같은 등록 도메인의 다른 호스트", page("https://pay.naver.com/login", "username", "password"));
         cases.put("http", page("http://nid.naver.com/login", "username", "password"));
         cases.put("비밀번호 칸 둘", page(LOGIN, "password", "password"));
         cases.put("끼워진 화면 안의 칸(최상위에 칸 없음)", page(LOGIN));
@@ -516,5 +515,11 @@ class BrowserLoginDriverTest {
         pages.put(tab.tab(), page(LOGIN, "username", "password"));
         driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("password", SECRET));
         assertThat(typed).as("받은 칸이 화면 칸과 다름").isEmpty();
+
+        pages.put(tab.tab(), page("https://m.naver.com/login", "username", "password"));
+        Judged sameSite = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        assertThat(typed.get(tab.tab())).as("같은 등록 도메인의 다른 호스트").containsExactly(USER, SECRET);
+        assertThat(sameSite.submitted()).isTrue();
+        assertThat(sameSite.progress().loginHost()).isEqualTo("m.naver.com");
     }
 }

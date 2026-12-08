@@ -22,6 +22,7 @@ import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
@@ -210,6 +211,20 @@ class LoginEndCheckTest {
 
         verify(targets, never()).create(any(), anyString());
         verify(judge, never()).judgeEnd(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("값을 넣고 제출한 호스트가 처음 로그인 호스트와 다르면 그 호스트에 머문 화면은 떠난 것으로 보지 않고 끝을 확인하며, 그 호스트를 떠나면 끝이다")
+    void submittedHostIsTheLoginHost() {
+        LoginJudgment waiting = stage(true, JudgeStage.APPROVAL);
+        when(judge.judgeEnd(any(), any(), any())).thenReturn(Optional.of(waiting));
+        entry.progress = new LoginForm.Progress("login.linkedin.example", Optional.empty(), 0, Set.of(), false);
+
+        assertThat(check.confirm(entry, done("https://login.linkedin.example/approve"))).isFalse();
+        verify(judge).judgeEnd(any(), any(), any());
+
+        assertThat(check.confirm(entry, done("https://www.linkedin.example/feed"))).isTrue();
     }
 
 

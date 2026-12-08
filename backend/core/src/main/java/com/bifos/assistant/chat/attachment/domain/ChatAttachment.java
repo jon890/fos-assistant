@@ -7,6 +7,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.Duration;
 import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -24,6 +25,12 @@ import lombok.experimental.Accessors;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Accessors(fluent = true)
 public class ChatAttachment extends CreatedAtEntity {
+
+    /**
+     * 사용자가 올렸지만 메시지에 묶지 않은 첨부를 두는 기간이다. 지나면 그다음 정리 때 지운다(첨부 스펙 DECISION6).
+     * 원고용 그림 사본은 이 규칙을 받지 않는다(DECISION7).
+     */
+    public static final Duration UNSENT_RETENTION = Duration.ofDays(1);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -169,6 +176,17 @@ public class ChatAttachment extends CreatedAtEntity {
 
     public boolean isVisible() {
         return deletedAt == null && deletionRequestedAt == null;
+    }
+
+
+    /**
+     * 요청자가 올렸지만 보내지 않아 하루 정리로 지운 첨부인가. 삭제 요청이 올린 뒤 하루가 지나서 들어왔으면 하루 정리다.
+     * 입력창에서 바로 뺀 첨부는 하루 안에 요청이 들어와 여기 들지 않는다.
+     */
+    public boolean isUnsentCleanedFor(Long requesterId) {
+        return requesterId != null && requesterId.equals(uploadedByUserId) && messageId == null && !isDraftImageCopy()
+            && deletionRequestedAt != null && createdAt() != null
+            && !deletionRequestedAt.isBefore(createdAt().plus(UNSENT_RETENTION));
     }
 
 

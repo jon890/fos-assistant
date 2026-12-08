@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { readProductOffers, type ProductOffer } from "@/lib/product-offer";
+import type { ProductOffer } from "@/lib/product-offer";
+import { readProductOffers, retryProductOffer } from "@/lib/product-offer-api";
 import type { PurchasePick } from "@/lib/purchase-approval";
+import type { TaskCard } from "@/lib/task-card";
 import { ProductOfferCard, type Choice } from "./product-offer-card";
 
 type Loaded = { conversationId: string; offers: ProductOffer[] };
@@ -16,6 +18,7 @@ export function useProductOffers({
   refreshKey,
   shownAnswers,
   inLines,
+  timedOut,
   linesReady,
 }: {
   conversationId: string | null;
@@ -26,6 +29,8 @@ export function useProductOffers({
    * 그 줄이 센다(purchase-flow design 「PR7 카드 한 장(웹)」)
    */
   inLines: ReadonlySet<string>;
+  /** 시간 지남(`TIMED_OUT`)인 줄의 가장 새 카드 번호다. 주문서 전에 준비 시간이 지난 고른 카드도 이 표시로 「다시 찾기」 를 둔다 */
+  timedOut: ReadonlySet<string>;
   /**
    * 일 카드 목록 읽기가 답을 받았는가(실패 포함). 받기 전에는 어느 카드가 줄의 카드인지 몰라 답 아래와 맨 아래에 그리지 않는다. 먼저 답 아래에
    * 보였다가 줄 안으로 옮겨지지 않게 한다(rule-69). 읽기가 실패하면 줄을 그리지 않으므로 모든 카드를 줄 밖에 그린다
@@ -107,6 +112,8 @@ export function useProductOffers({
     <div key={offer.offerId} data-product-offer={offer.offerId}>
       <ProductOfferCard
         offer={offer}
+        inLine={inLines.has(offer.offerId)}
+        lineTimedOut={timedOut.has(offer.offerId)}
         onChanged={changed}
         approvalPick={approvalPick(offer)}
         offerChoice={{
@@ -151,6 +158,11 @@ export function useProductOffers({
     /** 승인을 기다리는 최종 구매 승인 카드 수다. 위 막대 「확인할 일」 에 더한다 */
     awaitingCount: offers.filter((offer) => awaiting(offer) && outside(offer))
       .length,
+    /** 그 번호의 카드에 다시 찾기를 청하고 받은 카드로 바꾼다. 막힌 준비 넘기기 카드가 부른다 */
+    retry: (offerId: string) =>
+      void retryProductOffer(offerId).then((result) =>
+        changed(result.ok ? result.data : null),
+      ),
     /** 그 번호의 카드다. 일 카드의 줄이 단계와 알약을 고르는 데 쓴다. 아직 읽지 못했으면 null 이다 */
     offerOf: (offerId: string): ProductOffer | null =>
       offers.find((offer) => offer.offerId === offerId) ?? null,
@@ -172,6 +184,23 @@ export function useProductOffers({
           `${offer.offerId}:${offer.status}:${answerOf(offer)}:${offer.purchaseApproval?.revision ?? ""}${offer.purchaseApproval?.status ?? ""}`,
       )
       .join(","),
+  };
+}
+
+/**
+ * 대화에 그린 일 카드의 줄이 띄운 카드 번호(`inLines`)와, 시간 지남인 줄의 가장 새 카드 번호(`timedOut`)다. 하위 작업 하나가 기다리는 카드는
+ * 가장 새 카드 하나다(purchase-flow design 「다시 찾기」).
+ */
+export function lineOfferSets(cards: readonly TaskCard[]) {
+  const lines = cards.flatMap((card) => card.subtasks);
+  return {
+    inLines: new Set(lines.flatMap((line) => line.offerIds ?? [])),
+    timedOut: new Set(
+      lines.flatMap((line) => {
+        const latest = line.offerIds?.at(-1);
+        return line.state === "TIMED_OUT" && latest ? [latest] : [];
+      }),
+    ),
   };
 }
 

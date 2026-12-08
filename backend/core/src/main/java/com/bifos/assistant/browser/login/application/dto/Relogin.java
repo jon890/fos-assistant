@@ -4,6 +4,8 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 다시 로그인 한 번의 결과다. 값은 담지 않는다.
@@ -15,9 +17,23 @@ import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
  * @param step 끝난 단계. 카드가 이어받을 때 보인다
  * @param progress 카드가 이어받을 때 다음 판정에 넘길 진행
  * @param tab 카드가 이어받을 로그인 탭. 없으면 null 이고, 있으면 부르는 쪽이 카드에 넘기거나 닫아야 한다
+ * @param tries 해 본 방식들의 차례와 결과(설계 「PR9 저장한 방식으로 바로 로그인」). 부르는 쪽이 대화의 알림 줄을 남긴다
  */
 public record Relogin(
-    ReloginOutcome outcome, SavedLoginReason reason, boolean alert, String site, LoginStep step, LoginForm.Progress progress, LoginTab tab) {
+    ReloginOutcome outcome, SavedLoginReason reason, boolean alert, String site, LoginStep step, LoginForm.Progress progress, LoginTab tab,
+    List<ReloginTry> tries) {
+
+    public Relogin {
+        tries = tries == null ? List.of() : List.copyOf(tries);
+    }
+
+
+    /** 방식을 하나도 해 보지 않은 결과다. */
+    public Relogin(ReloginOutcome outcome, SavedLoginReason reason, boolean alert, String site, LoginStep step, LoginForm.Progress progress,
+        LoginTab tab) {
+        this(outcome, reason, alert, site, step, progress, tab, List.of());
+    }
+
 
     /** 시도하지 않은 결과다. */
     public static Relogin skipped(String site) {
@@ -38,6 +54,26 @@ public record Relogin(
 
     /** 남은 로그인 탭을 뺀 결과다. 같은 시도를 기다린 다른 부르는 쪽에 준다. */
     public Relogin withoutTab() {
-        return new Relogin(outcome, reason, false, site, step, progress, null);
+        return new Relogin(outcome, reason, false, site, step, progress, null, tries);
+    }
+
+
+    /** 이 시도 하나를 결과 목록에 단 결과다. */
+    public Relogin tried(ReloginTry one) {
+        List<ReloginTry> all = new ArrayList<>(tries);
+        all.add(one);
+        return withTries(all);
+    }
+
+
+    /** 해 본 방식들을 바꾼 결과다. */
+    public Relogin withTries(List<ReloginTry> all) {
+        return new Relogin(outcome, reason, alert, site, step, progress, tab, all);
+    }
+
+
+    /** 마지막 시도가 다음 방식으로 넘어가는 실패인가. */
+    public boolean next() {
+        return !tries.isEmpty() && tries.getLast().result() == ReloginTry.Result.NEXT;
     }
 }

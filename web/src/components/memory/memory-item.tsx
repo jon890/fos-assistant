@@ -10,6 +10,7 @@ import { DocumentRowEditor } from "./document-row-editor";
 import { ExpandableRow } from "./expandable-row";
 import { MemoryEditForm } from "./memory-edit-form";
 import { MemoryMeta } from "./memory-meta";
+import { ProfileMovingMarks } from "./profile-moving";
 import { MemoryDetails } from "./memory-details";
 import type { TopicLink } from "./memory-text";
 import type { Memory } from "./memory-list";
@@ -133,6 +134,7 @@ export function MemoryItem({
     <ExpandableRow
       title={memory.title}
       anchorId={`memory-${memory.id}`}
+      marks={<ProfileMovingMarks moving={memory.profileMoving} />}
       meta={
         <MemoryMeta
           memory={memory}

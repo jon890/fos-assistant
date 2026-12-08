@@ -92,7 +92,7 @@ public class ProviderSteps {
             })) {
             events.send("Target.setDiscoverTargets", Map.of("discover", true)).join();
             watch.listen(connector, browser.cdp(), entry.tab.tab());
-            if (!elements.pressLabel(userId, entry.tab, chosen.name(), chosen.label())) {
+            if (!elements.pressLabel(userId, entry.tab, entry.site, chosen.name(), chosen.label())) {
                 return Optional.empty();
             }
             entry.provider = new ProviderStage(chosen, options, before.get().timeOrigin());

@@ -3,9 +3,9 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
-import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
+import com.bifos.assistant.connector.action.application.ReloginNotices;
 import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -43,6 +43,7 @@ public class CheckoutRelogins {
     private final BrowserLogins logins;
     private final SavedLoginAlerts alerts;
     private final ConversationNotices notices;
+    private final ReloginNotices reloginNotices;
     private final ConnectorApprovalResume resumes;
     private final BackgroundTasks tasks;
     private final ConnectorApprovalBrowser approvalBrowser;
@@ -112,7 +113,7 @@ public class CheckoutRelogins {
             }
             if (result.done()) {
                 handed = true;
-                post(action, "저장한 로그인으로 " + LoginSites.name(result.site()) + "에 다시 로그인했어요.");
+                reloginNotices.lines(result).forEach(line -> post(action, line));
                 // 이어 가기는 브라우저 차례 줄에 선다. 줄에 섰으면 차례가 올 때 이어 가고 카드는 다시 로그인 안내를 그대로 보인다
                 // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
                 ReloggedResume resumed = approvalBrowser.held(action.userId()) ? resumes.resumeRelogged(action.userId(), key)
@@ -130,6 +131,7 @@ public class CheckoutRelogins {
                 return;
             }
             handed = true;
+            reloginNotices.lines(result).forEach(line -> post(action, line));
             logins.adopt(key, action.userId(), result);
             alerts.blocked(action.userId(), result);
             announce(current.get(), redeliver);

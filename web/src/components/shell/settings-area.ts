@@ -10,6 +10,7 @@ import {
   ListChecks,
   ShieldQuestion,
   Sunrise,
+  UserRound,
   type LucideIcon,
 } from "lucide-react";
 
@@ -38,6 +39,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   {
     label: "비서",
     links: [
+      { href: "/settings/profile", label: "내 프로필", icon: UserRound },
       { href: "/agents", label: "에이전트", icon: Bot },
       {
         href: AI_SUBSCRIPTION_PATH,

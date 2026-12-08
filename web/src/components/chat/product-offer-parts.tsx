@@ -3,7 +3,10 @@
 import { useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { OFFER_QUANTITY_MAX } from "@/lib/product-offer";
+import { OFFER_QUANTITY_MAX, type ProductOffer } from "@/lib/product-offer";
+
+const WON = new Intl.NumberFormat("ko-KR");
+const won = (value: number) => `${WON.format(value)}원`;
 
 /** 상품 고르기 카드의 수량 칸과 상품 사진이다. `product-offer-card.tsx` 가 쓴다 */
 
@@ -66,4 +69,23 @@ export function OfferImage({ url }: { url: string | null }) {
       onError={() => setBroken(true)}
     />
   );
+}
+
+/** 카드 머리의 상태 글이다 */
+export function offerStatusText(
+  offer: ProductOffer,
+  folded: boolean,
+  expired: boolean,
+): string {
+  return folded
+    ? "새 카드에서 골라 주세요."
+    : expired
+      ? "시간이 지나 고를 수 없어요. 다시 찾아 달라고 말씀해 주세요."
+      : offer.status === "RETRIED"
+        ? "다시 찾고 있어요. 새 카드가 이 자리에 떠요."
+        : offer.status === "CHOSEN" && offer.choice
+          ? `${offer.choice.store}에서 ${won(offer.choice.total_krw)}으로 주문 진행을 요청했어요.`
+          : offer.status === "CANCELLED"
+            ? "취소했어요"
+            : "옵션과 수량을 고르고 판매처를 눌러 주세요";
 }

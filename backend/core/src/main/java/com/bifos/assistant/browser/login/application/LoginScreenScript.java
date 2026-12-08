@@ -52,6 +52,15 @@ final class LoginScreenScript {
     static final String DIGEST = command(Map.of("op", "digest"));
 
 
+    /**
+     * 조작 도구가 노리는 요소를 꼭 담는 화면 요약 식이다. {@code refs} 는 읽기 식의 요소 번호({@code e<N>})이고, 비었으면 {@link #DIGEST} 와 같다(설계
+     * 「PR9 비서 도구 거절」).
+     */
+    static String digest(List<String> refs) {
+        return refs.isEmpty() ? DIGEST : command(Map.of("op", "digest", "refs", List.copyOf(refs)));
+    }
+
+
     /** 같은 문서의 같은 번호와 서명인 요소를 화면 안으로 옮기고, 그 가운데가 맨 위 요소일 때 좌표를 돌려주는 식이다. */
     static String locate(double origin, LoginScreenDigest.Element element) {
         return command(at("locate", origin, element));

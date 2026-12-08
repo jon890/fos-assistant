@@ -3095,7 +3095,7 @@ components:
           type: string
         action:
           type: string
-          description: 단계의 행동이다. send 는 말 보내기, press 는 카드 누르기, brief 는 가상 소식으로 아침 브리핑을 한 번 발화하기다
+          description: 단계의 행동이다. send 는 말 보내기, press 는 카드 누르기, brief 는 가상 소식으로 아침 브리핑을 한 번 발화하기, task 는 평가 사용자의 예약 작업 하나를 한 번 발화하기다
         status:
           type: string
         reason:

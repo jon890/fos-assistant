@@ -62,6 +62,8 @@ public class ArtifactVaultFinder {
             .filter(row -> query.before() == null || row.getId() < query.before())
             .filter(row -> query.kind() == null || isKind(row, query.kind()))
             .filter(row -> query.conversationId() == null || query.conversationId().equals(row.getConversationId()))
+            .filter(row -> query.since() == null || !row.getCreatedAt().isBefore(query.since()))
+            .filter(row -> query.until() == null || row.getCreatedAt().isBefore(query.until()))
             .toList();
         if (query.text() != null) {
             lookup.loadConversations(matched.stream().map(ArtifactVaultRow::getConversationId).toList());
