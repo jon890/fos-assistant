@@ -15,7 +15,7 @@
 | REQ6 | PR1 | 도구 선언에 범용 칸 `attended_only` 를 더한다. turn 을 열 때 실행 줄에 「사람이 없는 실행」 표식을 남기고, Control Plane 의 도구 판정이 그 트리의 호출을 거절한다 |
 | REQ7 | PR2 | 플러그인 결과의 `handoff` 칸을 fos-ctx `transform_tool_result` hook 이 Control Plane 에 알리고, 판정 줄에 적은 넘기기로 웹이 카드를 그린다. 알림은 `HANDOFF_REQUESTED`. 아래 「PR2 화면 넘기기」 |
 | REQ8 | PR2 | 「다 했어요」 가 정해 둔 글을 다음 메시지로 보내고, 사람이 보낸 turn 의 시작이 열린 넘기기를 닫는다. 플러그인은 다음 호출에서 남긴 탭을 닫는다. 닫는 때는 [휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 「넘기기의 상태」 가 바꿨다(2026-11-28) |
-| REQ9 | PR3a | 사용자 결정 2026-11-21 로 없앰. [ADR-20261121 / purchase-approval](../../../adr/ADR-20261121-purchase-approval.md) |
+| REQ9 | PR3a | 사용자 결정 2026-11-21 로 없앰. [ADR-20261121 / purchase-approval](../../../adr/archive/ADR-20261121-purchase-approval.md) |
 | REQ10 | PR3b, PR3c | 금융 준비 틀에 주문서 종류(`CHECKOUT`)를 더한 서버 요약 카드. 아래 「PR3 승인 카드와 주문서」 |
 | REQ11 | PR3c | 승인 뒤 ticket 을 한 번 소비하고 주문서까지 가는 `fill_checkout`. 결제 단추 경로가 없다 |
 | REQ12 | PR3b, PR3c | 주문서 최종 금액을 결과 판정이 승인한 예상 합계에 견주고 `payment` 넘기기를 적는다 |
@@ -963,7 +963,7 @@ sequenceDiagram
 | DECISION20 | 결제 직전 다시 판정의 자리 | 플러그인이 최종 금액을 결과로 내고 Control Plane 의 결과 판정이 승인한 예상 합계에 견준다 | 작성자 | Control Plane 은 승인 때 저장한 예상 합계를 쓴다 |
 | DECISION21 | 옵션 드롭다운을 닫는 식 | 두지 않는다. 읽기 탭은 정상으로 끝나면 탭째 닫는다 | 작성자 | 닫기 식을 더하면 누르기 식이 둘이 된다. 연 상태는 탭과 함께 사라진다 |
 | DECISION22 | 주문서 준비의 개방 조건 | 플러그인을 붙이고 금융 관문의 keyed hash key 를 읽을 수 있으면 열린다. 계좌 허용 목록과 운영 스위치는 없다 | 사용자 2026-11-21(처음 결정 2026-11-13) | 사용자가 주문서 준비를 매번 승인하고 결제도 직접 한다 |
-| DECISION23 | 결정 기록 | [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md) 과 [ADR-20261121 / purchase-approval](../../../adr/ADR-20261121-purchase-approval.md). 승인 카드, 결제 직전 금액 비교, 위험도 `PURCHASE`, 개방 조건, 옵션 드롭다운 열기 예외를 다룬다 | 작성자 | backend, hermes, 웹에 걸쳐 루트에 둔다 |
+| DECISION23 | 결정 기록 | [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md) 과 [ADR-20261121 / purchase-approval](../../../adr/archive/ADR-20261121-purchase-approval.md). 승인 카드, 결제 직전 금액 비교, 위험도 `PURCHASE`, 개방 조건, 옵션 드롭다운 열기 예외를 다룬다 | 작성자 | backend, hermes, 웹에 걸쳐 루트에 둔다 |
 | DECISION24 | 주문 확인에 넘긴 시각과 금액을 주는 길 | 도구 선언 `payment_context` 를 보고 Control Plane 이 판정 응답에 그 대화의 마지막 결제 넘기기 맥락을 싣고, fos-ctx 가 `action=modify` 로 인자 `_fos_payment` 에 넣는다 | 작성자 | 모델 인자로 받으면 지어낸 시각으로 예전 주문을 맞출 수 있다(spec DECISION27). 플러그인은 Control Plane 에 닿지 못한다([ADR-20261203 / general-purpose-plugins](../../../../hermes/docs/adr/ADR-20261203-general-purpose-plugins.md)). 판정과 hook 은 이미 같은 호출마다 오가므로 새 경로가 없다 |
 | DECISION25 | 맥락을 찾지 못했을 때 | 판정은 허용 그대로이고 플러그인이 `NO_PAYMENT_HANDOFF` 로 답한다 | 작성자 | 판정 줄의 통과 여부와 hook 의 답을 어긋나게 두지 않는다. 화면을 열지 않으므로 잃는 것이 없다 |
 | DECISION26 | 결제 금액과 주문 시각 칸 | 금액 후보 둘 가운데 하나가 최종 금액과 같으면 맞다고 보고, `date` 가 넘긴 시각 이후인 주문만 본다. 칸의 뜻은 둘 다 가설이다 | 작성자 | 실제 결제가 없어 재지 못했다(2026-11-16). 둘 다 다르면 맞다고 하지 않고 금액이 다르다고 알려 거짓 확인은 없다. 사람이 결제한 뒤 진단 줄로 맞춘다 |

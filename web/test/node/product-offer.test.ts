@@ -5,6 +5,8 @@ import {
   initialChoice,
   mergedGroups,
   offerExpired,
+  offerLive,
+  offerPickerText,
   offerTotal,
   safeOfferChoice,
   safeProductOffers,
@@ -133,4 +135,47 @@ test("카드 화면 코드는 서비스 이름을 모른다", async () => {
     const source = await readFile(new URL(file, import.meta.url), "utf8");
     assert.doesNotMatch(source, /naver|네이버|smartstore|스마트스토어/i, file);
   }
+});
+
+test("고른 값의 by 로 고르기 단계의 알약을 정하고, by 가 없거나 모르는 옛 카드는 사람이 고른 것으로 본다", () => {
+  const payload = snapshots.cases.find(
+    (sample: { valid: boolean }) => sample.valid,
+  ).payload;
+  const base = {
+    offerId: ID,
+    status: "CHOSEN",
+    expiresAt: "2026-12-04T01:00:00Z",
+    rootExecutionId: 7,
+    snapshot: payload,
+    actionId: null,
+  };
+  const chosen = (by: unknown) =>
+    safeProductOffers([
+      { ...base, choice: { store: "가게", total_krw: 18900, quantity: 1, by } },
+    ])[0].choice?.by;
+  assert.equal(chosen("DELEGATED"), "DELEGATED");
+  assert.equal(chosen("SINGLE"), "SINGLE");
+  assert.equal(chosen(undefined), "USER");
+  assert.equal(chosen("ROBOT"), "USER");
+  assert.equal(offerPickerText("USER"), "내가 고름");
+  assert.equal(offerPickerText("DELEGATED"), "담당이 고름");
+  assert.equal(offerPickerText("SINGLE"), "후보 하나");
+});
+
+test("열린 카드와 수명이 지난 카드, 승인을 기다리거나 수명이 지난 구매 승인 카드는 사람이 볼 일이 남은 카드다", () => {
+  const offer = (
+    status: ProductOffer["status"],
+    approval: string | null = null,
+  ) =>
+    ({
+      status,
+      purchaseApproval: approval === null ? null : { status: approval },
+    }) as unknown as ProductOffer;
+  assert.equal(offerLive(offer("OPEN")), true);
+  assert.equal(offerLive(offer("EXPIRED")), true);
+  assert.equal(offerLive(offer("CHOSEN", "READY")), true);
+  assert.equal(offerLive(offer("CHOSEN", "EXPIRED")), true);
+  assert.equal(offerLive(offer("CHOSEN")), false, "고른 뒤 주문서 준비 중인 카드는 끝난 고르기다");
+  assert.equal(offerLive(offer("CHOSEN", "FINISHED")), false);
+  assert.equal(offerLive(offer("CANCELLED")), false);
 });

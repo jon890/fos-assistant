@@ -9,9 +9,7 @@
 
 ### 결정
 
-**대체된 부분** 구매 상한을 없앤 결정은 [ADR-20261121 / purchase-approval](ADR-20261121-purchase-approval.md)이 갖는다. 판매처 선택으로 주문서를 준비하고 최종 카드 한 번으로 결제를 승인하는 현재 설계는 [ADR-20261206 / purchase-final-approval](ADR-20261206-purchase-final-approval.md)가 갖는다. 아래의 주문서까지만 채우기, 예상 금액 상한을 넘을 때만 중단, 승인 뒤에만 주문서 열기 규칙은 그 결정이 대체한다. 위험도, 사람이 연 대화, 실행 원문 대조와 결과 불명 처리는 이어서 쓴다.
-
-[ADR-20261121 / purchase-approval](ADR-20261121-purchase-approval.md) 이 구매 상한과 관련한 아래 결정을 대체한다. 상한을 적용한 규칙은 당시 결정으로 기록한다.
+**대체된 부분** 지금 유효한 구매 승인 규칙은 [ADR-20261208 / purchase-approval-boundary](ADR-20261208-purchase-approval-boundary.md) 한 곳이 갖는다. 아래의 승인 카드, 구매 상한과 하루 합계, 상한을 보는 때, 결제 직전 금액 판정, "주문서까지만 채우고 결제 단추는 누르지 않는다" 는 그 결정이 대체했고 당시 결정으로 남긴다. 위험도 `PURCHASE` 와 주문서 종류 `CHECKOUT`, 사람이 연 대화에서만 시작, 실행 원문 대조, 결과 불명, ticket 과 claim 규칙, 옵션 드롭다운 열기 예외는 지금도 유효하다. 그 사이의 바뀜은 보관한 [ADR-20261121 / purchase-approval](archive/ADR-20261121-purchase-approval.md), [ADR-20261202 / purchase-one-approval](archive/ADR-20261202-purchase-one-approval.md), [ADR-20261206 / purchase-final-approval](archive/ADR-20261206-purchase-final-approval.md) 이 갖는다.
 
 **에이전트는 사용자가 정한 구매 상한 안에서, 사람이 매번 승인한 주문서까지만 채운다. 결제 단추는 누르지 않는다.**
 
