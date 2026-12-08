@@ -133,7 +133,8 @@ public class TaskNotices {
     }
 
 
-    private static String shellLine(long shellCalls) {
+    /** 셸 사용 알림의 제목 줄이다. 평가 시나리오도 이 줄로 알림의 셸 호출 수를 대조한다. */
+    public static String shellLine(long shellCalls) {
         return "셸 명령 " + shellCalls + "개를 실행했어요";
     }
 

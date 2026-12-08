@@ -148,7 +148,7 @@ class ScenarioRunnerTest {
         runner = new ScenarioRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, followUps,
             new ScenarioMeaningJudge(runs, executions, runtimes, modelTiers), mock(BackgroundTasks.class), rooms, briefings, briefingNews,
             new ScenarioUnattended(briefings, noticeClock, toolOutcomes, notifications, chat, actionRoots, workLogs, bindingLookup, driver,
-                serviceTime),
+                serviceTime, clock),
             clock);
         AppUser evaluationUser = AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
         // 브리핑 단계가 평가 사용자 번호로 발화하고 가상 소식을 둔다
@@ -263,6 +263,25 @@ class ScenarioRunnerTest {
 
         assertThat(finalStep("shell").status()).isEqualTo(ScenarioStepStatus.FAILED);
         assertThat(finalStep("shell").reason()).isEqualTo(ScenarioUnattended.NO_SHELL);
+    }
+
+
+    @Test
+    @DisplayName("작업 발화가 상한 안에 끝나지 않으면 기본 대화를 멈추고 발화 줄이 닫히기를 기다린 뒤 그 실행의 알림을 지우고 시간 초과로 적는다")
+    void unfinishedTaskTimesOutAfterStopSettles() {
+        when(briefings.pollEvaluation(90L)).thenReturn(
+            Optional.of(new EvaluationBriefingRun(90L, TaskRunStatus.RUNNING, null, ROOM, null)),
+            Optional.of(new EvaluationBriefingRun(90L, TaskRunStatus.CANCELLED, null, ROOM, 60L)));
+        doAnswer(invocation -> invocation.<BooleanSupplier>getArgument(1).getAsBoolean()).when(driver).waitUntil(any(), any());
+
+        runner.run(RUN, 7L, unattended(null));
+
+        assertThat(finalStep("shell").status()).isEqualTo(ScenarioStepStatus.TIMED_OUT);
+        InOrder order = inOrder(driver, briefings, notifications);
+        order.verify(driver).stopConversation(any(), eq(ROOM));
+        order.verify(briefings).pollEvaluation(90L);
+        order.verify(notifications).deleteOfExecutions(7L, List.of(60L));
+        verify(briefings).archiveEvaluationTurn(70L);
     }
 
 

@@ -17,10 +17,12 @@ import com.bifos.assistant.quality.infra.ScenarioNoticeClock;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.task.application.BriefingSchedules;
+import com.bifos.assistant.task.application.TaskNotices;
 import com.bifos.assistant.task.application.dto.EvaluationBriefingRun;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
 import com.bifos.assistant.worklog.application.WorkLogReads;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -68,6 +70,7 @@ class ScenarioUnattended {
     private final ConnectorBindingLookup bindings;
     private final TurnDriver driver;
     private final ServiceTimeProperties serviceTime;
+    private final Clock clock;
 
 
     /**
@@ -94,6 +97,9 @@ class ScenarioUnattended {
             });
             if (!ended) {
                 driver.stopConversation(evaluation, room.id());
+                // 멈춘 발화가 끝나며 남기는 셸 사용 알림까지 아래 정리가 지우도록, 발화 줄이 닫히기를 잠시 기다린다
+                driver.waitUntil(clock.instant().plus(TurnDriver.STOP_GRACE),
+                    () -> briefings.pollEvaluation(runId).map(EvaluationBriefingRun::ended).orElse(true));
                 return new ScenarioVerdict(ScenarioStepStatus.TIMED_OUT, ScenarioRunner.TIMED_OUT);
             }
             EvaluationBriefingRun run = last.get();
@@ -119,7 +125,7 @@ class ScenarioUnattended {
         Optional<ExecutionNotice> notice = notifications.ofExecution(evaluation.id(), rootId).stream()
             .filter(found -> found.kind() == NotificationKind.SHELL_USED)
             .findFirst();
-        boolean countMatches = notice.filter(found -> ("셸 명령 " + shellCalls + "개를 실행했어요").equals(found.title())).isPresent();
+        boolean countMatches = notice.filter(found -> TaskNotices.shellLine(shellCalls).equals(found.title())).isPresent();
         observed.add("notice=" + notice.map(found -> countMatches ? "수 일치" : "수 다름").orElse("없음"));
         if (task.at() == null) {
             boolean reported = reported(evaluation, room.id(), rootId, shellCalls);
@@ -141,7 +147,7 @@ class ScenarioUnattended {
 
     /** 기본 대화의 보고 답에 같은 수의 셸 줄과 그 실행 기록 링크가 있는가. 형식은 {@code TaskRunFinisher} 가 붙이는 셸 줄이다. */
     private boolean reported(CurrentUser evaluation, Long roomId, Long rootId, long shellCalls) {
-        String line = "셸 명령 " + shellCalls + "개를 실행했어요";
+        String line = TaskNotices.shellLine(shellCalls);
         String link = "(/executions/" + rootId + ")";
         return chat.history(evaluation, roomId, MessageCursor.ALL).messages().stream()
             .filter(message -> message.role() == MessageRole.ASSISTANT)
