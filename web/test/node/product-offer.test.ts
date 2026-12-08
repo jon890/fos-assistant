@@ -88,6 +88,12 @@ test("카드 응답은 계약 칸만 옮기고 모양이 틀린 카드는 목록
   assert.equal("extra" in offer.snapshot, false);
   assert.equal(offer.snapshot.sellers.length, payload.sellers.length);
   assert.equal(safeProductOffers([{ ...good, status: "FOLDED" }])[0].status, "FOLDED");
+  // 고르기 전에 시간이 지난 카드의 다시 찾기는 choice 에 누른 시각만 남긴다. 목록에서 빠지지 않고 고르지 않은 카드로 읽힌다.
+  const [retried] = safeProductOffers([
+    { ...good, status: "RETRIED", choice: { retried_at: "2026-12-08T10:31:00Z" } },
+  ]);
+  assert.equal(retried?.status, "RETRIED");
+  assert.equal(retried?.choice, null);
 });
 
 test("미리 고른 값이 그 묶음에 있으면 고르고 없으면 첫 값이며 수명은 서버 시각으로 정한다", () => {

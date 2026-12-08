@@ -11,6 +11,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
@@ -115,9 +116,18 @@ public class LoginEndCheck {
     }
 
 
-    /** 로그인 탭이 처음 로그인 호스트를 떠났는가. 떠났으면 끝 확인 없이 끝이다. */
+    /**
+     * 로그인 탭이 로그인 호스트를 떠났는가. 떠났으면 끝 확인 없이 끝이다. 로그인 호스트는 진행이 기록한 호스트(값을 넣고 제출한 문서의 호스트)가 그 사이트
+     * 아래면 그것이고, 아니면(제출 전, 간편 로그인의 계정 사이트) 로그인 탭의 처음 호스트다. 같은 등록 도메인의 다른 호스트에서 넣었으면 그 호스트에 남은
+     * 화면을 끝으로 보지 않는다(설계 「PR9 값을 넣는 범위」).
+     */
     private static boolean left(LoginEntry entry, JudgeSlot.Result login) {
-        return entry.tab != null && !login.digest().host().equals(entry.tab.loginHost());
+        if (entry.tab == null) {
+            return false;
+        }
+        String recorded = entry.progress.loginHost();
+        String loginHost = recorded != null && LoginSites.belongs(recorded, entry.site) ? recorded : entry.tab.loginHost();
+        return !login.digest().host().equals(loginHost);
     }
 
 

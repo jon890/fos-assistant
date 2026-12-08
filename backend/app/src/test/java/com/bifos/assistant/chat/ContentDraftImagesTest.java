@@ -82,7 +82,7 @@ class ContentDraftImagesTest extends ContentDraftFixture {
             .contains(photo.storedName())
             .doesNotContain(view.fileName());
         assertThat(attachments.countByConversationIdAndMessageIdIsNullAndDeletedAtIsNull(conversation.id())).isZero();
-        assertThatThrownBy(() -> attachmentService.requireAttachable(conversation.id(), List.of(copyId)))
+        assertThatThrownBy(() -> attachmentService.requireAttachable(owner.id(), conversation.id(), List.of(copyId)))
             .isInstanceOf(ApiException.class);
         assertThatThrownBy(() -> attachmentService.attach(999L, conversation.id(), List.of(copyId)))
             .as("묶기 쿼리가 사본을 바꾸지 않는다")
