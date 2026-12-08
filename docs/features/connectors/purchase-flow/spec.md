@@ -127,6 +127,6 @@ Control Plane 과 웹은 공통 승인 계약을 쓴다. 화면을 보고 다음
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION3, DECISION9, DECISION22, DECISION26, DECISION28 | 구매 경계 | [ADR-20261206 / purchase-final-approval](../../../adr/ADR-20261206-purchase-final-approval.md) | 이 문서와 [기술 설계](design.md) |
-| DECISION31, DECISION32 | 구매 경계(사람 단추 없이 주문서 준비 시작) | [ADR-20261207 / purchase-agent-pick](../../../adr/ADR-20261207-purchase-agent-pick.md) | 이 문서와 [기술 설계](design.md) |
+| DECISION3, DECISION9, DECISION22, DECISION26, DECISION28 | 구매 경계 | [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md) | 이 문서와 [기술 설계](design.md) |
+| DECISION31, DECISION32 | 구매 경계(사람 단추 없이 주문서 준비 시작) | [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md) | 이 문서와 [기술 설계](design.md) |
 | DECISION5, DECISION11 | 플러그인 안전 경계 | [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md)에 맞는지 기술 설계가 본다 | `docs/features/connectors/naver-shopping/README.md` |

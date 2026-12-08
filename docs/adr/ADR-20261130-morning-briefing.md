@@ -1,7 +1,7 @@
 ## ADR-20261130 / morning-briefing: 아침 브리핑은 기본으로 켜고 기본 대화에서 도는 살펴보기 계기 하나로 둔다
 
 - **status**: `accepted`
-- **멈춘 일 예외(2026-12-05, 사용자 결정)**: 아래 "고를 것이 없거나 연결이 없으면 대화와 푸시를 남기지 않는다" 와 "무엇을 넣을지 모델이 고른다" 에 예외를 둔다. 사람을 기다리다 멈춘 지 7일이 안 된, 아직 짚지 않은 일이 있으면 연결이 없어도 브리핑이 돌고, 그 일의 줄은 답의 결과 블록 맨 앞에 Control Plane 이 두며 모델이 빠뜨리거나 답이 비면 정해 둔 줄로 채운다. 결정은 [어제 멈춘 일 짚기 스펙](../features/proactive/resume-yesterday/spec.md) DECISION5, DECISION8, DECISION11 과 [설계](../features/proactive/resume-yesterday/design.md) 가 갖는다(아직 구현하지 않았다)
+- **멈춘 일 예외(2026-12-05, 사용자 결정)**: 아래 "고를 것이 없거나 연결이 없으면 대화와 푸시를 남기지 않는다" 와 "무엇을 넣을지 모델이 고른다" 에 예외를 둔다. 사람을 기다리다 멈춘 지 7일이 안 된, 아직 짚지 않은 일이 있으면 연결이 없어도 브리핑이 돌고, 그 일의 줄은 답의 결과 블록 맨 앞에 Control Plane 이 두며 모델이 빠뜨리거나 답이 비면 정해 둔 줄로 채운다. 결정은 [어제 멈춘 일 짚기 스펙](../features/proactive/resume-yesterday/spec.md) DECISION5, DECISION8, DECISION11 과 [설계](../features/proactive/resume-yesterday/design.md) 가 갖는다. 구현했다([어제 멈춘 일 짚기](../features/proactive/resume-yesterday/README.md))
 - **개정(2026-12-03, 사용자 결정)**: 브리핑 입력에 그 사용자의 지식 문서 목록, 최근 30일 제안 반응, 직전 조용한 시간에 미뤄 둔 무인 살펴보기 결과를 더한다. 브리핑 자신의 "조용한 시간에 미뤘다 보내지 않는다" 는 그대로다. 결정은 [ADR-20261203 / unattended-check-pacing](../../backend/docs/adr/ADR-20261203-unattended-check-pacing.md) 와 [사용자 개인 지식 그래프 설계](../features/proactive/personal-knowledge/design.md) 가 갖는다(아직 구현하지 않았다)
 - **개정(2026-12-03)**: 아침 브리핑은 쓰기를 승인 카드로 받지 않고 결과에 제안만 남긴다([ADR-20261203 / unattended-tools](ADR-20261203-unattended-tools.md)).
 - **꼭 넣을 줄 예외(2026-11-30, 2026-12-01 개정)**: 아래 「무엇을 넣을지 모델이 고른다」 와 「고를 것이 없으면 대화와 푸시를 남기지 않는다」 에 예외를 둔다. 플러그인이 브리핑 줄 도구로 돌려준 줄은 모델이 말을 다듬어 답에 넣고, 답이 비었거나 `[SILENT]` 면 참고 줄이 아닌 줄로 답과 푸시를 만든다. 참고 줄만 있으면 지금처럼 남기지 않는다. 사용자가 「아침 브리핑」 화면에서 끈 플러그인은 브리핑이 보지 않고, 켜 둔 서비스 안에서는 지금처럼 모델이 고른다. 결정은 [ADR-20261130 / plugin-routines](ADR-20261130-plugin-routines.md) 의 「브리핑 줄 개정」 과 [브리핑 줄 스펙](../features/proactive/briefing-lines/spec.md) DECISION17, DECISION19, DECISION21 이 갖는다
@@ -11,7 +11,7 @@
 - **현재 규칙의 원본**: [기본 대화 하나 설계](../features/chat/single-chat-ui/design.md) 의 "아침 브리핑", [`docs/features/proactive/proactive/flow.md`](../features/proactive/proactive/flow.md) 의 "아침 브리핑"
 - **결정**:
   - 아침 브리핑은 새 사용자와 기존 사용자 모두 켜짐, 매일 07:00(Asia/Seoul)이 기본이다. 사용자가 설정에서 시각을 바꾸거나 끈다. 첫 브리핑 뒤에 끄는 길을 한 줄 알린다(사용자 결정 2026-11-29, 2026-11-30, [기본 대화 하나 스펙](../features/chat/single-chat-ui/spec.md) DECISION13, DECISION40).
-  - 브리핑은 먼저 살펴보기의 계기 `BRIEFING` 이다. 기본 대화에서 기본 비서의 turn 하나로 돌고, 연결한 서비스의 일은 전문 에이전트에게 읽기만 맡긴다. 안전 목록 밖의 도구는 사건 실행처럼 tool-guard 로 막고, 플러그인 쓰기는 쓰기 허용을 켠 살펴보기처럼 늘 승인 카드로 보낸다.
+  - 브리핑은 먼저 살펴보기의 계기 `BRIEFING` 이다. 기본 대화에서 기본 비서의 turn 하나로 돌고, 연결한 서비스의 일은 전문 에이전트에게 읽기만 맡긴다. 안전 목록 밖의 도구는 사건 실행처럼 tool-guard 로 막고, 플러그인 쓰기는 쓰기 허용을 켠 살펴보기처럼 늘 승인 카드로 보낸다(대체됨: 2026-12-03 부터 쓰기를 승인 카드로 받지 않고 결과에 제안만 남긴다. [ADR-20261203 / unattended-tools](ADR-20261203-unattended-tools.md)).
   - 결과는 보통 답 하나다. 고를 것이 없거나 연결이 없으면 대화와 푸시를 남기지 않는다. 22시~07시에 끝난 브리핑은 푸시를 보내지 않는다. 지난 브리핑을 읽지 않았어도 건너뛰지 않는다(spec DECISION41, DECISION42).
   - 브리핑에는 비용 상한도, 살펴보기의 시간·도구 호출·맡기기 상한도 두지 않고 사용자의 하루 발화 상한에 세지 않는다. 사람이 없는 실행의 Hermes 시간 한도만 걸린다(사용자 결정 2026-11-30, spec DECISION39).
   - 브리핑 turn 은 기억 바로 저장 판정의 「사람의 질문 없이 보낸 루트 실행」 에서 뺀다. 바깥 도구 사건의 판정은 그대로라, 브리핑이 메일 같은 바깥 글을 읽은 날은 그 뒤 기억이 제안 카드로 남는다(사용자 결정 2026-11-30, spec DECISION50). 기본 대화에서 그 판정은 지금 Hermes session(날마다 새로 시작한다)의 도구 사건만 본다. 사람이 「메일 읽어 줘」 한 날도 같다(사용자 결정 2026-11-30).
