@@ -249,7 +249,7 @@ class WorkResponseContractTest {
             new SubtaskReportView.Link("주문 보기", "https://example.com/order"), new SubtaskReportView.SiteLink("쇼핑몰", "https://example.com"), true);
         var ask = new WorkAskView(9L, AGENT, List.of(question()), AskState.CLOSED, AskClosedReason.ENDED, null, NOW);
         var line = new SubtaskLineView(8L, "주문", AGENT, SubtaskLineState.RUNNING, progress, List.of(HANDOFF), List.of(UUID.randomUUID()),
-            List.of(UUID.randomUUID()), List.of(ask), report, 3L);
+            List.of(UUID.randomUUID()), List.of(ask), report, 3L, null);
         var plan = new WorkPlanView.Plan(WorkPlanView.State.PLANNED, NOW, NOW.plusSeconds(60),
             List.of(new WorkPlan.Question("budget", "예산", List.of("1만 원"))), List.of("주소"),
             List.of(new WorkPlanView.Step(8L, "주문", "두유를 주문한다"), new WorkPlanView.Step(9L, "확인", null)));
@@ -259,7 +259,7 @@ class WorkResponseContractTest {
 
 
     private static SubtaskLineView emptyLine() {
-        return new SubtaskLineView(9L, "다음", AgentLabel.of(null), SubtaskLineState.QUEUED, null, List.of(), List.of(), null, null, null, 0L);
+        return new SubtaskLineView(9L, "다음", AgentLabel.of(null), SubtaskLineState.QUEUED, null, List.of(), List.of(), null, null, null, 0L, null);
     }
 
 
