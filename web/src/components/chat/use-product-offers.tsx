@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { readProductOffers, type ProductOffer } from "@/lib/product-offer";
+import type { ProductOffer } from "@/lib/product-offer";
+import { readProductOffers } from "@/lib/product-offer-api";
 import type { PurchasePick } from "@/lib/purchase-approval";
 import { ProductOfferCard, type Choice } from "./product-offer-card";
 

@@ -1,4 +1,3 @@
-import { callConnectorApi } from "./connector-action.ts";
 import { PICKERS, type OfferPicker } from "./offer-state.ts";
 import {
   safePurchaseApproval,
@@ -159,26 +158,6 @@ export function initialChoice(snapshot: OfferSnapshot) {
       group.labels.find((label) => defaults.includes(label)) ?? group.labels[0];
   return { options, quantity: snapshot.defaults?.quantity ?? 1 };
 }
-
-export const readProductOffers = (conversationId: string) =>
-  callConnectorApi<ProductOffer[]>(
-    `/api/chat/conversations/${conversationId}/product-offers`,
-  );
-
-/** 금액은 보내지 않는다. 서버가 카드 원문으로 다시 계산한다. */
-export const chooseProductOffer = (
-  offerId: string,
-  choice: { seller: number; options: OfferOptions; quantity: number },
-) =>
-  callConnectorApi<ProductOffer>(`/api/product-offers/${offerId}/choose`, {
-    method: "POST",
-    body: choice,
-  });
-
-export const cancelProductOffer = (offerId: string) =>
-  callConnectorApi<ProductOffer>(`/api/product-offers/${offerId}/cancel`, {
-    method: "POST",
-  });
 
 export function isOfferId(value: string) {
   return UUID_PATTERN.test(value);
