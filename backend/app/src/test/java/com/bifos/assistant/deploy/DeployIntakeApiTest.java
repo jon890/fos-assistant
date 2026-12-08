@@ -1,6 +1,7 @@
 package com.bifos.assistant.deploy;
 
 import com.bifos.assistant.testsupport.ChatResponseContract;
+import com.bifos.assistant.testsupport.ConnectorsResponseContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.atLeastOnce;
@@ -68,7 +69,8 @@ class DeployIntakeApiTest {
     @BeforeEach
     void setUp() {
         DeployIntakeTestSupport.settleLeftoverWork(jdbc);
-        mvc = MockMvcBuilders.webAppContextSetup(context).alwaysExpect(ChatResponseContract.matches()).build();
+        mvc = MockMvcBuilders.webAppContextSetup(context).alwaysExpect(ChatResponseContract.matches())
+            .alwaysExpect(ConnectorsResponseContract.matches()).build();
     }
 
 

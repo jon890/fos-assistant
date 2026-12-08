@@ -1,3 +1,4 @@
+import { callContract } from "@/lib/control-plane";
 import { rejectCrossOrigin } from "@/lib/same-origin";
 import {
   connectorActionCall,
@@ -26,9 +27,12 @@ export async function POST(request: Request, { params }: Context) {
   }
   return connectorActionResponse(
     await connectorActionCall<ConnectorAction>(
-      `/api/v1/connector-actions/${actionId}/approve`,
+      () =>
+        callContract("post", "/api/v1/connector-actions/{actionId}/approve", {
+          params: { actionId },
+          body: {},
+        }),
       "action",
-      { method: "POST", body: {} },
     ),
   );
 }

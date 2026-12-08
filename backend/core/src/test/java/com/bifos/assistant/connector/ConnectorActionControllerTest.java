@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector;
 
-import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doThrow;
@@ -78,12 +77,8 @@ class ConnectorActionControllerTest {
         new ConnectorActionController(service, contentDrafts, contentDraftJobs, financialSummaries, conversations, currentUser,
             mock(ConnectorActionRoots.class)))
         .setControllerAdvice(new GlobalExceptionHandler())
-        // 대화 영역 경로의 응답만 계약과 대조한다. 나머지 경로는 플러그인 연결 영역이다.
-        .alwaysExpect(result -> {
-            if (result.getRequest().getRequestURI().startsWith("/api/v1/chat/")) {
-                matchesContract("chat").match(result);
-            }
-        })
+        // 대화 영역 경로는 대화 계약, 나머지 경로는 플러그인 연결 계약과 대조한다.
+        .alwaysExpect(ConnectorsContract.matches())
         .build();
 
 

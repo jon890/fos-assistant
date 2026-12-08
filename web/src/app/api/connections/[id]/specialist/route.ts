@@ -1,3 +1,4 @@
+import { callContract } from "@/lib/control-plane";
 import {
   connectionResponse,
   connectorCall,
@@ -37,12 +38,12 @@ export async function POST(
     return invalidConnectionRequest();
   return connectionResponse(
     await connectorCall<SpecialistAgentResult>(
-      `/api/v1/connections/${id}/specialist`,
+      () =>
+        callContract("post", "/api/v1/connections/{connectorId}/specialist", {
+          params: { connectorId: id },
+          body: { name, description, icon, color, detach: body.detach },
+        }),
       "specialist",
-      {
-        method: "POST",
-        body: { name, description, icon, color, detach: body.detach },
-      },
     ),
   );
 }

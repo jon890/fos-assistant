@@ -1,3 +1,4 @@
+import { callContract } from "@/lib/control-plane";
 import {
   connectionResponse,
   invalidConnectionRequest,
@@ -21,8 +22,11 @@ export async function POST(
   if (!values) return invalidConnectionRequest();
   return connectionResponse(
     await oauthCall(
-      `/api/v1/connections/${id}/oauth/start`,
-      { redirectUri: oauthCallbackUrl(request), values },
+      () =>
+        callContract("post", "/api/v1/connections/{id}/oauth/start", {
+          params: { id },
+          body: { redirectUri: oauthCallbackUrl(request), values },
+        }),
       safeStart,
     ),
   );

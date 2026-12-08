@@ -1,3 +1,4 @@
+import { callContract } from "@/lib/control-plane";
 import { rejectCrossOrigin } from "@/lib/same-origin";
 import { readJsonBody } from "@/lib/json-body";
 import { isOfferId, type ProductOffer } from "@/lib/product-offer";
@@ -24,9 +25,13 @@ export async function POST(request: Request, { params }: Context) {
   if (!decision) return invalidProductOfferRequest();
   return productOfferResponse(
     await productOfferCall<ProductOffer>(
-      `/api/v1/product-offers/${offerId}/purchase-approval`,
+      () =>
+        callContract(
+          "post",
+          "/api/v1/product-offers/{offerId}/purchase-approval",
+          { params: { offerId }, body: decision },
+        ),
       "one",
-      { method: "POST", body: decision },
     ),
   );
 }

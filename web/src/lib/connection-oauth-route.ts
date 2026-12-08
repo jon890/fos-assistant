@@ -1,4 +1,3 @@
-import { callControlPlane } from "@/lib/control-plane";
 import type { ControlPlaneResult } from "@/lib/control-plane-result";
 
 /** 서비스 화면이 돌려보낼 이 웹의 주소 경로다. 관리자가 OAuth 앱에 등록하는 주소의 경로와 같다. */
@@ -25,15 +24,11 @@ export function oauthCallbackUrl(request: Request): string {
 
 /** Control Plane 을 부르고 응답에서 계약의 칸만 옮긴다. 모양이 틀리면 연결 실패로 바꾼다. */
 export async function oauthCall<T>(
-  path: string,
-  body: unknown,
+  call: () => Promise<ControlPlaneResult<unknown>>,
   parse: (value: unknown) => T,
 ): Promise<ControlPlaneResult<T>> {
   try {
-    const result = await callControlPlane<unknown>(path, {
-      method: "POST",
-      body,
-    });
+    const result = await call();
     return result.ok ? { ...result, data: parse(result.data) } : result;
   } catch {
     return {
