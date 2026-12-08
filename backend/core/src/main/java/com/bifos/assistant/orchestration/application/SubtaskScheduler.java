@@ -1,7 +1,7 @@
 package com.bifos.assistant.orchestration.application;
 
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
-import com.bifos.assistant.browser.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;

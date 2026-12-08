@@ -12,7 +12,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
-import com.bifos.assistant.browser.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;

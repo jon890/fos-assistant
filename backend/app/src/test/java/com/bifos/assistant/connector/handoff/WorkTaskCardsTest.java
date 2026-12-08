@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.browser.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;

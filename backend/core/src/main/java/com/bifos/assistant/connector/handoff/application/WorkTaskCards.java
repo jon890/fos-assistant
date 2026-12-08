@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
-import com.bifos.assistant.browser.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.agent.application.AgentService;

@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.application;
+package com.bifos.assistant.browser.lock.application;
 
 import java.time.Instant;
 import java.util.HashMap;

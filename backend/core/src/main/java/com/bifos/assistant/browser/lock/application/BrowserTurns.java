@@ -1,6 +1,7 @@
-package com.bifos.assistant.browser.application;
+package com.bifos.assistant.browser.lock.application;
 
-import com.bifos.assistant.browser.application.BrowserTurnLine.BrowserTurnHolder;
+import com.bifos.assistant.browser.application.BrowserLoginHold;
+import com.bifos.assistant.browser.lock.application.BrowserTurnLine.BrowserTurnHolder;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
