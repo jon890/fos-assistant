@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
@@ -46,6 +47,8 @@ final class LoginScreenScript {
     static final int MAX_INNER = 5;
     static final int INNER_ELEMENTS = 60;
     static final int INNER_TEXTS = 40;
+    /** 안을 볼지 CDP 로 확인하는 끼워진 화면 수의 상한이다. 숨은 화면도 센다. 같은 사이트의 숨은 화면이 많아도 CDP 왕복이 이 수에 묶인다. */
+    static final int MAX_VISITS = 20;
     /** 화면 식의 그림 번호 시작이다. 끼워진 화면에서는 이보다 작은 번호의 요소만 받는다. */
     private static final int PICTURES = 100_000;
     private static final String WORLD = "fos-login-form";
@@ -230,7 +233,8 @@ final class LoginScreenScript {
             return digest;
         }
         List<LoginScreenDigest.Inner> inner = new ArrayList<>();
-        Walk walk = new Walk(connection, site.get(), skip, inner, new ArrayList<>(digest.texts()), new ArrayList<>(digest.elements()));
+        Walk walk = new Walk(connection, site.get(), skip, inner, new ArrayList<>(digest.texts()), new ArrayList<>(digest.elements()),
+            new AtomicInteger());
         walk(walk, tree, top);
         return inner.isEmpty() ? digest
             : new LoginScreenDigest(digest.url(), digest.title(), digest.timeOrigin(), walk.texts(), walk.elements(), digest.frames(), inner);
@@ -239,7 +243,7 @@ final class LoginScreenScript {
 
     /** 끼워진 화면을 따라 내려가며 모으는 값이다. */
     private record Walk(CdpConnection connection, String site, Predicate<String> skip, List<LoginScreenDigest.Inner> inner,
-        List<LoginScreenDigest.Text> texts, List<LoginScreenDigest.Element> elements) {
+        List<LoginScreenDigest.Text> texts, List<LoginScreenDigest.Element> elements, AtomicInteger visits) {
     }
 
 
@@ -247,7 +251,7 @@ final class LoginScreenScript {
         CdpConnection connection = walk.connection();
         List<LoginScreenDigest.Inner> inner = walk.inner();
         for (JsonNode child : node.path("childFrames")) {
-            if (inner.size() >= MAX_INNER) {
+            if (inner.size() >= MAX_INNER || walk.visits().get() >= MAX_VISITS) {
                 return;
             }
             String frameId = child.path("frame").path("id").asString("");
@@ -256,6 +260,7 @@ final class LoginScreenScript {
             if (frameId.isEmpty() || !sameSite(url, walk.site()) || walk.skip().test(url)) {
                 continue;
             }
+            walk.visits().incrementAndGet();
             try {
                 if (!ownerShown(connection, frameId, parentContext)) {
                     continue;

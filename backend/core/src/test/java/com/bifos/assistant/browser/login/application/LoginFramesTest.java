@@ -41,6 +41,8 @@ class LoginFramesTest {
         final Map<String, String> answeredUrl = new LinkedHashMap<>();
         boolean focused = true;
         boolean ownerOnTop = true;
+        /** 화면마다 돌려줄 글 덩어리 수다. */
+        int texts = 1;
         private final Map<Long, String> contexts = new LinkedHashMap<>();
 
 
@@ -95,7 +97,11 @@ class LoginFramesTest {
             value.put("url", answeredUrl.getOrDefault(frameId, frame.url()));
             value.put("title", "");
             value.put("timeOrigin", frame.parent() == null ? 1000.0 : 2000.0 + frames.indexOf(frame));
-            value.put("texts", List.of(Map.of("n", 0, "text", "글 " + frameId, "within", -1)));
+            List<Map<String, Object>> rows = new ArrayList<>();
+            for (int i = 0; i < texts; i++) {
+                rows.add(Map.of("n", i, "text", "글 " + frameId + " " + i, "within", -1));
+            }
+            value.put("texts", rows);
             value.put("elements", frame.elements());
             value.put("frames", List.of());
             value.put("ok", true);
@@ -263,5 +269,59 @@ class LoginFramesTest {
         assertThat(JSON.writeValueAsString(top)).doesNotContain("frame").contains("\"disabled\":false");
         assertThat(JSON.writeValueAsString(top.in(2))).contains("\"frame\":2", "\"n\":2000000");
         assertThat(JSON.writeValueAsString(new LoginScreenDigest.Text(0, "글"))).doesNotContain("frame");
+    }
+
+
+    @Test
+    @DisplayName("끼워진 화면은 5개까지만 읽고, 숨은 같은 사이트 화면이 많아도 안을 볼지 확인하는 화면은 20개에서 멈춘다")
+    void capsFramesAndVisits() {
+        Screen shownFrames = new Screen().frame("F1", null, TOP, true);
+        for (int i = 0; i < 7; i++) {
+            shownFrames.frame("S" + i, "F1", "https://login" + i + ".example.com/frame", true, input(0, "text", "아이디"));
+        }
+        assertThat(read(shownFrames).inner()).hasSize(LoginScreenScript.MAX_INNER);
+
+        Screen hidden = new Screen().frame("F1", null, TOP, true);
+        for (int i = 0; i < 30; i++) {
+            hidden.frame("H" + i, "F1", "https://hidden" + i + ".example.com/frame", false);
+        }
+        read(hidden);
+        assertThat(hidden.sent).filteredOn(sent -> "DOM.getFrameOwner".equals(sent.get("method"))).hasSize(LoginScreenScript.MAX_VISITS);
+    }
+
+
+    @Test
+    @DisplayName("끼워진 화면 하나에서 요소는 글자 칸을 먼저 남겨 60개, 글 덩어리는 40개까지 더한다")
+    void capsElementsAndTextsPerFrame() {
+        List<Map<String, Object>> many = new ArrayList<>();
+        for (int i = 0; i < 80; i++) {
+            many.add(Map.of("n", i, "tag", "a", "type", "", "label", "링크 " + i, "form", -1));
+        }
+        many.add(input(80, "password", "비밀번호"));
+        Screen screen = new Screen().frame("F1", null, TOP, true);
+        screen.frames.add(new Frame("F2", "F1", "https://login.example.com/frame", many, true));
+        screen.texts = 50;
+
+        LoginScreenDigest digest = read(screen);
+
+        assertThat(digest.elements()).filteredOn(element -> element.frame() == 1).hasSize(LoginScreenScript.INNER_ELEMENTS)
+            .anyMatch(LoginScreenDigest.Element::password);
+        assertThat(digest.texts()).filteredOn(text -> text.frame() == 1).hasSize(LoginScreenScript.INNER_TEXTS);
+    }
+
+
+    @Test
+    @DisplayName("끼워진 화면의 글과 요소 이름표도 넣은 값과 같은 글자를 가린다")
+    void masksFrameTexts() {
+        LoginScreenDigest digest = new LoginScreenDigest(TOP, "", 1, List.of(new LoginScreenDigest.Text(0, "fos-test-user 님", -1).in(1, 0)),
+            List.of(new LoginScreenDigest.Element(0, "button", "", "", "fos-test-user 계속").in(1)), List.of(),
+            List.of(new LoginScreenDigest.Inner(1, "F2", "https://login.example.com/frame", 2)));
+
+        LoginScreenDigest masked = digest.masked(List.of("fos-test-user"));
+
+        assertThat(masked.texts().getFirst().text()).isEqualTo(LoginScreenDigest.MASK + " 님");
+        assertThat(masked.texts().getFirst().frame()).isEqualTo(1);
+        assertThat(masked.elements().getFirst().label()).isEqualTo(LoginScreenDigest.MASK + " 계속");
+        assertThat(masked.inner()).hasSize(1);
     }
 }
