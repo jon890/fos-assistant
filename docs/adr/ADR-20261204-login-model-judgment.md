@@ -6,6 +6,7 @@
 - **areas**: `security, browser`
 - **현재 규칙의 원본**: 설계 [`in-chat-login/design.md`](../features/browser/in-chat-login/design.md) 의 "2026-12-04 개정: 판단은 모델, 경계는 코드" 아래 PR8, PR9 절
 - 스펙 [`in-chat-login/spec.md`](../features/browser/in-chat-login/spec.md) 의 DECISION53, DECISION62, DECISION74, DECISION75, DECISION76, DECISION77 과 설계 DECISION31 부터 DECISION36, DECISION40 을 옮긴다. 저장값을 넣는 범위는 [ADR-20261201 / saved-login](ADR-20261201-saved-login.md) 이 갖는다.
+- **개정(2026-12-10)**: [ADR-20261210 / browser-single-screen](ADR-20261210-browser-single-screen.md) 이 "Control Plane 이 잠금 아래 연 로그인 탭" 을 바꾼다. 값은 넣기 전에 새 문서로 다시 연 그 일의 화면(과 그 화면이 띄운 계정 로그인 창)에 넣는다. 그 밖의 경계는 그대로다. 아직 구현하지 않았다
 
 ### 결정
 
