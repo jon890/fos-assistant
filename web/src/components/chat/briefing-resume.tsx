@@ -102,6 +102,20 @@ const CATALOG_SEEK_TRIES = 40;
  */
 export function useCatalogResumeEntry(ready: boolean, paging: MessagePaging) {
   const taken = useRef(false);
+  // 메시지 페이지는 그릴 때마다 새 객체라, 찾는 동안 다시 그려져도 타이머가 끊기지 않게 마지막 값을 ref 로 읽는다.
+  const latestPaging = useRef(paging);
+  useInsertionEffect(() => {
+    latestPaging.current = paging;
+  });
+  const pending = useRef<{ frame: number; timer?: number }>({ frame: 0 });
+  // 찾기의 수명은 화면의 수명이다. 다시 그리기나 `ready` 가 바뀌어도 멈추지 않고 화면을 떠날 때만 멈춘다.
+  useEffect(() => {
+    const current = pending.current;
+    return () => {
+      window.cancelAnimationFrame(current.frame);
+      window.clearTimeout(current.timer);
+    };
+  }, []);
   useEffect(() => {
     if (!ready || taken.current) return;
     taken.current = true;
@@ -121,20 +135,16 @@ export function useCatalogResumeEntry(ready: boolean, paging: MessagePaging) {
     }
     // 승인과 넘기기 목록은 메시지보다 늦게 올 수 있다. 찾을 때까지 잠시 간격을 두고 다시 찾는다.
     let tries = 0;
-    let timer: number | undefined;
     const seek = () => {
       const last = tries === CATALOG_SEEK_TRIES - 1;
-      if (goToLiveCard(result, answerOpener(paging), last)) return;
+      if (goToLiveCard(result, answerOpener(latestPaging.current), last))
+        return;
       if (++tries < CATALOG_SEEK_TRIES)
-        timer = window.setTimeout(seek, CATALOG_SEEK_MS);
+        pending.current.timer = window.setTimeout(seek, CATALOG_SEEK_MS);
     };
     // 목록이 맨 아래에 붙은 다음 그림에서 찾는다.
-    const frame = window.requestAnimationFrame(seek);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.clearTimeout(timer);
-    };
-  }, [ready, paging]);
+    pending.current.frame = window.requestAnimationFrame(seek);
+  }, [ready]);
 }
 
 /**
