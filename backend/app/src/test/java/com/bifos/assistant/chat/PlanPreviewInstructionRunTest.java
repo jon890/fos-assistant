@@ -81,9 +81,7 @@ class PlanPreviewInstructionRunTest {
     @DisplayName("사람이 사이트 일을 시키면 맡길 에이전트가 없어도 그 turn 의 실행 지시문에 계획 카드를 먼저 보이라는 구역이 공통 지침 뒤에 들어간다")
     void conversationRunCarriesPlanFirstSection() {
         AppUser saved = users.save(AppUser.of("plan-rule@example.com", "plan-rule@example.com", 1L, UserRole.MEMBER));
-        primaries.make(saved, agents.save(Agent.of(
-            "plan-rule", "plan-rule", "plan-rule", "http://agent-runtime.test/p/plan-rule", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, saved.id())));
+        primaries.make(saved, agents.save(agent("plan-rule", saved.id())));
         CurrentUser user = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
         stub().willReturnInOrder(HermesRunResult.of("run-1", "session", "completed", "계획을 보였어요.", "model", "provider", TokenUsage.empty()));
 
@@ -93,7 +91,32 @@ class PlanPreviewInstructionRunTest {
         assertThat(received).hasSize(1);
         assertThat(received.get(0).instructions())
             .containsSubsequence("# 작업 지식", "# 맡기기 전 계획 카드", "agent_delegate_steps(mcp__fos_assistant__agent_delegate_steps)를 preview: true 로",
-                "계획 카드를 보이기 전에는 화면 도구", "「이대로 시작」 을 눌러 달라고 답한다")
+                "계획 카드를 보이기 전에는 화면 도구", "읽은 뒤에도 화면 도구를 쓰기 전에 계획 카드를 먼저 보인다", "「이대로 시작」 을 눌러 달라고 답한다")
             .doesNotContain("# 맡길 수 있는 에이전트");
+    }
+
+
+    @Test
+    @DisplayName("맡길 에이전트가 있는 사용자의 실행 지시문은 계획 카드 구역 뒤의 맡길 곳 구역에서도 바로 맡기기와 맡기기 전 로그인 확인을 계획 카드를 보이지 않는 일로 좁힌다")
+    void delegationTargetsDoNotOverridePlanFirstSection() {
+        AppUser saved = users.save(AppUser.of("plan-team@example.com", "plan-team@example.com", 1L, UserRole.MEMBER));
+        primaries.make(saved, agents.save(agent("plan-team", saved.id())));
+        agents.save(agent("plan-shop", saved.id()));
+        CurrentUser user = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
+        stub().willReturnInOrder(HermesRunResult.of("run-1", "session", "completed", "계획을 보였어요.", "model", "provider", TokenUsage.empty()));
+
+        chat.send(user, null, "쿠팡에서 두유 한 박스 장바구니에 담아 줘", "plan-team");
+
+        assertThat(stub().received()).singleElement().satisfies(run -> assertThat(run.instructions())
+            .containsSubsequence(
+                "# 맡기기 전 계획 카드", "# 맡길 수 있는 에이전트",
+                "위 맡기는 기준은 계획 카드를 먼저 보일 일이 아닐 때만이다.",
+                "계획 카드 없이 바로 맡길 때만이다. 로그인해야 보이는 내 계정 화면", "[plan-shop]"));
+    }
+
+
+    private static Agent agent(String code, Long ownerId) {
+        return Agent.of(code, code, code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, ownerId);
     }
 }

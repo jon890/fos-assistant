@@ -29,7 +29,8 @@ class PlanPreviewInstructionsTest {
             .startsWith("공통 지침\n\n# 맡기기 전 계획 카드")
             .contains(
                 "agent_delegate_steps(mcp__fos_assistant__agent_delegate_steps)를 preview: true 로",
-                "따로 할 부분이 둘 이상인 일", "사이트를 조작하는 일", "돈이 드는 일",
+                "따로 할 부분이 둘 이상인 일", "사이트의 상태를 바꾸는 조작", "읽기만 하는 사이트 조회 하나는 계획 없이 바로 한다", "돈이 드는 일",
+                "읽은 뒤에도 화면 도구를 쓰기 전에 계획 카드를 먼저 보인다", "보다 이 구역을 따른다",
                 "내 도구로 할 수 있는 일이어도 같다", "agent_code 를 비운다",
                 "계획 카드를 보이기 전에는 화면 도구(탭 열기, 화면 읽기, 누르기, 화면 조작)와 agent_delegate 를 쓰지 않고 로그인 상태도 보지 않는다",
                 "글로 되묻지 말고 계획의 questions 로 묻는다",

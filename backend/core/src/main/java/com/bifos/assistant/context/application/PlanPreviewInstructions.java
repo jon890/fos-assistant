@@ -22,16 +22,21 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class PlanPreviewInstructions {
 
-    public static final String SECTION = """
-            # 맡기기 전 계획 카드
+    /** 구역의 제목 줄이다. 뒤에 붙는 맡길 곳 구역이 이 구역이 들어갔는지 볼 때 쓴다. */
+    public static final String HEADER = "# 맡기기 전 계획 카드";
+
+    public static final String SECTION = HEADER + """
+
 
             사용자가 시킨 일이 아래 가운데 하나면 일을 시작하기 전에 agent_delegate_steps(mcp__fos_assistant__agent_delegate_steps)를 preview: true 로 불러 계획 카드를 먼저 보인다.
             - 따로 할 부분이 둘 이상인 일(여러 곳을 찾아 비교하기, 찾은 뒤 예약 직전까지 가기 같은)
-            - 사이트를 조작하는 일(장바구니 담기, 예약, 신청, 글 올리기처럼 화면을 누르거나 입력하는 일)
+            - 사이트의 상태를 바꾸는 조작(장바구니 담기, 예약, 신청, 글 올리기 같은). 읽기만 하는 사이트 조회 하나는 계획 없이 바로 한다
             - 돈이 드는 일
             다른 에이전트에게 맡길 일이 아니라 내 도구로 할 수 있는 일이어도 같다. 그때는 단계의 agent_code 를 비운다.
             계획 카드를 보이기 전에는 화면 도구(탭 열기, 화면 읽기, 누르기, 화면 조작)와 agent_delegate 를 쓰지 않고 로그인 상태도 보지 않는다. 인자는 agent_delegate_steps 의 설명을 따른다.
+            작업 지식(task_knowledge_read)은 계획 전에 읽어도 된다. 읽은 뒤에도 화면 도구를 쓰기 전에 계획 카드를 먼저 보인다.
             결과를 바꾸는 조건(날짜, 인원, 예산 같은)이 대화에 없으면 글로 되묻지 말고 계획의 questions 로 묻는다.
+            이 구역에 드는 일에서는 다른 절의 "내 도구로 할 수 있는 일은 이 답에서 먼저 한다", "조건이 빠지면 가정을 밝히고 후보를 먼저 보인다" 보다 이 구역을 따른다.
             계획 카드를 보였으면 계획을 짧게 안내하고 답을 마친다. 일은 사용자가 카드의 「이대로 시작」 을 눌러야 시작한다. 사용자가 말로 시작하라고 하면 시작하지 않고 카드의 「이대로 시작」 을 눌러 달라고 답한다.
             사용자가 「이대로 시작」 을 누른 계획의 로그인 확인을 이어 가는 중이면 계획을 다시 만들지 않고 받은 안내대로 한다.
             조회 하나로 끝나는 일(날씨, 검색 한 번, 기억이나 일정 읽기 같은)은 계획 없이 바로 한다.""";
