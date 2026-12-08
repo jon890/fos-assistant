@@ -2,7 +2,11 @@
 # 이미지 구성과 Chromium 실행 인자는 이 저장소가, 우리 환경의 값은 운영 저장소가 갖는다.
 # 그 값은 빌드 인자로만 받고 기본값을 두지 않는다. proxy 가 생성 본문의 Env 를 비워 두게 강제하므로 실행할 때 넘길 길이 없다.
 # 결정과 근거는 docs/adr/ADR-20261207-browser-image-headful.md 가 갖는다.
-FROM python:3.15-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
+# 시작 스크립트와 CDP 중계는 TypeScript 이고 node 가 타입 제거로 바로 실행한다. node 버전은 저장소의 .tool-versions 와 같다.
+# node 이미지를 기반으로 쓰지 않고 실행 파일만 복사한다. 그 이미지의 npm 과 UID 1000 의 node 사용자를 들이지 않으려는 것이다.
+FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS node
+
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 # 브라우저 사용자의 UID/GID. 프로필 디렉터리를 만드는 backend 의 실행 사용자와 같아야 한다.
 ARG BROWSER_UID
@@ -19,8 +23,9 @@ RUN for name in BROWSER_UID BROWSER_GID BROWSER_PROFILE_DIR BROWSER_CDP_PORT BRO
     done
 
 # xvfb 는 Chromium 을 headless 없이 띄울 가상 디스플레이다. /tmp/.X11-unix 는 root 소유의 sticky 디렉터리로 미리 만든다.
+# libstdc++6 은 아래에서 복사하는 node 실행 파일이 기대는 라이브러리다. chromium 도 깔지만 그 의존에 기대지 않으려고 적는다.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends chromium fonts-noto-cjk xvfb \
+    && apt-get install -y --no-install-recommends chromium fonts-noto-cjk libstdc++6 xvfb \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g "$BROWSER_GID" browser \
     && useradd -u "$BROWSER_UID" -g browser -m browser \
@@ -29,10 +34,12 @@ RUN apt-get update \
 ENV BROWSER_PROFILE_DIR=${BROWSER_PROFILE_DIR}
 ENV BROWSER_CDP_PORT=${BROWSER_CDP_PORT}
 ENV BROWSER_BACKEND_ADDRESS=${BROWSER_BACKEND_ADDRESS}
-COPY entrypoint.py /usr/local/bin/browser-entrypoint.py
-COPY cdp-relay.py /usr/local/bin/cdp-relay.py
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY entrypoint.ts /usr/local/bin/browser-entrypoint.ts
+COPY cdp-relay.ts /usr/local/bin/cdp-relay.ts
 RUN install -d -m 0755 /etc/chromium/policies /etc/chromium/policies/managed
 COPY --chown=0:0 --chmod=0444 password-policy.json /etc/chromium/policies/managed/password-policy.json
 USER browser
-ENTRYPOINT ["python3", "/usr/local/bin/browser-entrypoint.py"]
-HEALTHCHECK --interval=5s --timeout=3s --start-period=30s CMD python3 -c "import os,urllib.request; urllib.request.urlopen('http://localhost:'+str(int(os.environ['BROWSER_CDP_PORT'])+1)+'/json/version',timeout=2).read()"
+# --v8-pool-size=1 은 node 의 스레드 수를 줄인다. 까닭은 entrypoint.ts 의 NODE_FLAGS 가 갖는다.
+ENTRYPOINT ["node", "--v8-pool-size=1", "/usr/local/bin/browser-entrypoint.ts"]
+HEALTHCHECK --interval=5s --timeout=3s --start-period=30s CMD ["node", "--v8-pool-size=1", "-e", "fetch('http://127.0.0.1:'+(Number(process.env.BROWSER_CDP_PORT)+1)+'/json/version',{signal:AbortSignal.timeout(2000)}).then(r=>r.text().then(()=>process.exit(r.ok?0:1)),()=>process.exit(1))"]
