@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { describeFailure } from "@/components/error-message";
 import { Notice } from "@/components/ui/notice";
-import { withParticle } from "@/lib/korean-particle";
 import { importWorkspaceFile, type WorkspaceImport } from "@/lib/workspace-api";
 
 /**
@@ -78,9 +77,10 @@ export function ImportNotice({ outcome }: { outcome: Outcome | null }) {
   return (
     <Notice variant="success" role="status">
       <p className="break-all">
+        {/* 영문으로 끝나는 이름은 조사를 정하기 어려워 「파일」 을 붙여 조사를 고정한다. */}
         {outcome.data.already
-          ? `${withParticle(outcome.name, "은", "는")} 이미 내 파일에 있어요.`
-          : `${withParticle(outcome.name, "을", "를")} 내 파일로 가져왔어요.`}
+          ? `${outcome.name} 파일은 이미 내 파일에 있어요.`
+          : `${outcome.name} 파일을 내 파일로 가져왔어요.`}
       </p>
       <Link
         href={`/files?item=${outcome.data.id}`}

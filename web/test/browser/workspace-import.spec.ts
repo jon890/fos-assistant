@@ -123,8 +123,8 @@ test("가져올 수 있는 줄에만 「내 파일로 가져오기」 가 있고
     ).toHaveCount(0);
 
   await importButton(page, "성적.csv").click();
-  const notice = page.getByRole("status").filter({ hasText: "가져왔어요" });
-  await expect(notice).toHaveText(/성적\.csv를 내 파일로 가져왔어요\./);
+  const notice = page.getByRole("main").getByRole("status").filter({ hasText: "가져왔어요" });
+  await expect(notice).toHaveText(/성적\.csv 파일을 내 파일로 가져왔어요\./);
   await expect(
     notice.getByRole("link", { name: "내 파일에서 보기" }),
   ).toHaveAttribute("href", "/files?item=41");
@@ -140,8 +140,8 @@ test("하위 폴더의 파일은 폴더 경로를 붙여 보내고 이미 가져
   await page.goto("/files/workspace?path=reports");
 
   await importButton(page, "1월.csv").click();
-  await expect(page.getByRole("status")).toContainText(
-    "1월.csv는 이미 내 파일에 있어요.",
+  await expect(page.getByRole("main").getByRole("status")).toContainText(
+    "1월.csv 파일은 이미 내 파일에 있어요.",
   );
   expect(imports).toEqual([{ path: "reports/1월.csv" }]);
 });
@@ -185,7 +185,7 @@ for (const failure of FAILURES) {
     await page.goto("/files/workspace");
 
     await importButton(page, "성적.csv").click();
-    const alert = page.getByRole("alert");
+    const alert = page.getByRole("main").getByRole("alert");
     await expect(alert).toHaveText(failure.text);
     await expect(alert).not.toContainText(failure.code);
     // 거절된 뒤에도 다시 누를 수 있다.
@@ -210,14 +210,14 @@ test("가져오는 동안 다른 줄의 가져오기를 누를 수 없고 끝나
   await expect(importButton(page, "성적.csv")).toHaveText("가져오는 중…");
   await expect(importButton(page, "메모.txt")).toBeDisabled();
   release();
-  await expect(page.getByRole("status")).toContainText("가져왔어요");
+  await expect(page.getByRole("main").getByRole("status")).toContainText("가져왔어요");
   await expect(importButton(page, "메모.txt")).toBeEnabled();
   expect(imports).toHaveLength(1);
 
   await row(page, "reports").getByRole("link", { name: "reports" }).click();
   await expect(row(page, "1월.csv")).toBeVisible();
   await expect(
-    page.getByRole("status").filter({ hasText: "가져왔어요" }),
+    page.getByRole("main").getByRole("status").filter({ hasText: "가져왔어요" }),
   ).toHaveCount(0);
 });
 
@@ -231,5 +231,5 @@ test("연결이 끊기면 가져오지 못했다는 안내가 보인다", async 
   await page.goto("/files/workspace");
 
   await importButton(page, "성적.csv").click();
-  await expect(page.getByRole("alert")).toHaveText("가져오지 못했어요.");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("가져오지 못했어요.");
 });
