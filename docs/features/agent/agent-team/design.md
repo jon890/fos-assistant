@@ -150,7 +150,7 @@ DML 은 이미 있는 첫 에이전트를 바꾼다. 아래 조건을 모두 만
 - 소개 쓰기는 잠근 한 행 갱신이고 Hermes 를 부르지 않는다. 동시에 고치면 나중 쓰기가 남고, 다른 칸은 덮지 않는다
 - 할 수 있는 일 모으기의 부분 실패는 위 「할 수 있는 일을 모으기」 대로 빼고 답한다
 - 배포 순서: 마이그레이션이 컬럼을 더한 뒤 새 이미지가 뜬다. 옛 이미지는 새 컬럼을 모르므로 되돌려도 동작한다. 이름을 「비서」 로 바꾼 것은 되돌리지 않는다. 되돌린 이미지에서도 이름은 「비서」 로 보인다
-- `agent_list` 에 실리는 소개는 그 에이전트 주인이 쓴 글이다. 그룹 공개 에이전트의 소개는 다른 사용자가 쓴 글이 모델 입력에 들어간다. 지금도 이름이 같은 길로 들어가고, 소개는 60자로 묶여 있어 감싸지 않는다. 바꾸지 않는 까닭을 [`connector-policy.md`](../../connectors/connector-policy/README.md) 의 읽기 흐름 표와 대조해 PR 본문에 적는다
+- `agent_list` 가 보여 주는 소개는 그 에이전트 주인이 쓴 글이다. 그룹 공개 에이전트의 소개는 다른 사용자가 쓴 글이 모델 입력에 들어간다. 지금도 이름이 같은 길로 들어가고, 소개는 60자로 묶여 있어 감싸지 않는다. 바꾸지 않는 까닭을 [`connector-policy.md`](../../connectors/connector-policy/flow.md) 의 읽기 흐름 표와 대조해 PR 본문에 적는다
 
 ## 검증 전략
 
@@ -294,7 +294,7 @@ REQ5, REQ6 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 지금 
 | `ConnectorSummary`, `ConnectionDtos.ConnectorView` | `singleBinding` 칸. 화면이 떼기 칸을 잠그는 데 쓴다 |
 | `web/src/lib/specialist-agent.ts` | 제안을 띄울지, 미리 채울 이름·소개·아이콘, 떼기 칸의 글과 잠금, 요청 함수 |
 | `web/src/components/agent/specialist-agent-form.tsx` | 미리 채운 이름·소개·아이콘·색과 떼기 칸, 만들기 단추. 연결 화면과 에이전트 목록이 같은 부품을 쓴다 |
-| `web/src/components/agent/specialist-agent-offer.tsx` | 연결 화면의 제안. 받으면 위 부품. 연결 뒤 고르기는 기본 대화 하나 PR2 에서 저절로 붙이기로 바뀌었다([플러그인 연결](../../connectors/connector/README.md) 의 「연결 뒤 전문 에이전트에 붙이기」) |
+| `web/src/components/agent/specialist-agent-offer.tsx` | 연결 화면의 제안. 받으면 위 부품. 연결 뒤 고르기는 기본 대화 하나 PR2 에서 저절로 붙이기로 바뀌었다([플러그인 연결](../../connectors/connector/flow.md) 의 "연결 뒤 전문 에이전트에 붙이기") |
 | `web/src/components/agent/specialist-agent-dialog.tsx` | 에이전트 목록의 「전문 에이전트 만들기」. 준비된 연결을 고른 뒤 같은 부품 |
 
 ### API

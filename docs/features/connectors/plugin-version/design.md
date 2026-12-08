@@ -1,6 +1,6 @@
 # 플러그인 버전과 바뀐 점 기술 설계
 
-스펙: [`spec.md`](spec.md)(확인 2026-12-01). 지금 동작은 [플러그인 연결](../connector/README.md) 과 [`connectors/README.md`](../../../../connectors/README.md) 가 갖고, 이 설계는 바뀌는 곳만 적는다.
+스펙: [`spec.md`](spec.md)(확인 2026-12-01). 지금 동작은 [플러그인 연결](../connector/flow.md) 과 [`connectors/README.md`](../../../../connectors/README.md) 가 갖고, 이 설계는 바뀌는 곳만 적는다.
 PR 은 스펙 DECISION10 대로 하나다. 운영 코드 변경은 대시보드 plugin, Control Plane, 웹, 검사 스크립트를 합쳐 600줄 안팎으로 보고, 상한(`scripts/pr/pr-size.mjs`)을 넘지 않아 나누지 않는다.
 경로는 지금 main 기준이다. 플러그인 폴더를 루트 `connectors/` 로 모으는 #1001 이 먼저 머지되면 구현 PR 이 그 PR 의 경로로 맞춘다.
 
@@ -178,7 +178,7 @@ CI 의 `unit` job 에서 PR 일 때 `github.event.pull_request.base.sha` 로 돌
 | 정의 파일의 버전, `CHANGELOG.md` 꼴, `changelog_url`, 버전 올림 규칙 | [`connectors/README.md`](../../../../connectors/README.md) 의 「디렉터리」, 「PR 에 필요한 것」, 「assistant.json」 과 새 「버전과 바뀐 점」 절 |
 | 카드 칸 `changelog_url` | [ADR-20261008 / connector-card](../../../adr/ADR-20261008-connector-card.md) 의 칸 표에 `readme_url` 과 같은 규칙의 한 줄을 더한다. 새 ADR 은 만들지 않는다 |
 | 카탈로그 응답의 세 칸 | [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) |
-| 연결 화면에 보이는 것 | 이 기능의 [`README.md`](README.md). [플러그인 연결](../connector/README.md) 의 화면 설명에는 이 기능을 가리키는 한 줄만 더한다 |
+| 연결 화면에 보이는 것 | 이 기능의 [`README.md`](README.md). [플러그인 연결](../connector/flow.md) 의 화면 설명에는 이 기능을 가리키는 한 줄만 더한다 |
 
 열린 PR 과 겹치는 곳: #1001 이 `hermes/connectors/` 와 `connectors/career/` 를 루트 `connectors/` 로 옮긴다. 먼저 머지되면 검사 스크립트의 대상 경로, `ci-paths.mjs` 규칙, `changelog_url` 주소를 그 경로로 맞춘다.
 
