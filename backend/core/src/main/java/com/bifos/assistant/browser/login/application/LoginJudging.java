@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.domain.AccountItems;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -37,6 +38,8 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class LoginJudging {
 
+    /** 동의 카드에 보일 항목 글의 상한이다. */
+    private static final int MAX_CONSENT_ITEMS = 10;
     /** 넣기 직전에 판단을 기다리는 상한이다. 판단 실행의 상한(20초)보다 조금 길다. */
     private static final Duration WAIT = Duration.ofSeconds(25);
 
@@ -220,6 +223,8 @@ public class LoginJudging {
             case QUESTION -> question(entry, result, formState);
             case CAPTCHA -> captcha(entry, tab, result, step(entry, formState, LoginStep.CAPTCHA, List.of("captcha"), null, null), formState);
             case APPROVAL -> step(entry, formState, LoginStep.SETTLED, List.of(), null, entry.approval(tab, result, clock.instant()));
+            case CONSENT -> consent(entry, tab, result, formState);
+            case ACCOUNT -> account(entry, tab, result, formState);
             default -> unknown(entry, formState);
         };
     }
@@ -368,6 +373,61 @@ public class LoginJudging {
             entry.actions.put(refresh, new LoginEntry.Pick(other.get(), digest.docOf(other.get()).orElseThrow(), false));
         }
         return state.withSteps(List.of(), null, new LoginCardState.Captcha(image.get(), refresh));
+    }
+
+
+    /**
+     * 제공자의 정보 제공 동의 화면의 카드다(설계 「PR9 동의와 계정 고르기」). 항목 글과 허용 단추 번호를 보이고, 허용 단추는 사람이 "동의하고 계속" 을 누를 때
+     * {@code action} 입구로만 누른다. 서버가 저절로 누르는 길은 없다. 값을 넣을 탭이 아니거나 누를 수 있는 허용 단추가 없으면 카드로 할 수 없는 화면이다.
+     * 웹이 동의 카드를 그리기 전까지 "화면에서 직접 할게요" 를 크게 보이도록 화면 단추는 {@code primary} 다.
+     */
+    private LoginCardState consent(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
+        LoginJudgment.Consent consent = result.judgment().consent();
+        LoginScreenDigest digest = result.digest();
+        Optional<LoginScreenDigest.Element> allow = consent == null ? Optional.empty()
+            : digest.element(consent.allow()).filter(element -> LoginEntry.pressable(element, digest) && !element.label().isEmpty());
+        if (allow.isEmpty() || !onWorkingTab(entry, tab)) {
+            return unknown(entry, formState);
+        }
+        LoginCardState state = step(entry, formState, LoginStep.CONSENT, List.of(), null, null).withScreen(LoginCardState.PRIMARY);
+        LoginScreenDigest.Element button = allow.get();
+        String id = entry.elementId("consent-allow", tab, digest.timeOrigin(), button.n(), button.label());
+        entry.actions.put(id, new LoginEntry.Pick(button, digest.docOf(button).orElseThrow(), false));
+        return state.withConsent(new LoginCardState.Consent(consentItems(digest, consent), id), List.of());
+    }
+
+
+    /**
+     * 제공자의 계정 고르기 화면의 카드다(설계 「PR9 동의와 계정 고르기」). 화면의 계정 항목을 보이고 사람이 고른 항목을 {@code action} 입구로 누른다. 동의
+     * 안내가 함께 있으면 항목을 누르는 것이 곧 동의라 그 안내도 보인다. 허용 단추 번호는 항목에서 뺀다. 값을 넣을 탭이 아니거나 누를 수 있는 항목이 없으면
+     * 카드로 할 수 없는 화면이다. 화면 단추는 동의 카드와 같은 까닭으로 {@code primary} 다.
+     */
+    private LoginCardState account(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
+        LoginJudgment judgment = result.judgment();
+        LoginScreenDigest digest = result.digest();
+        LoginJudgment.Consent consent = judgment.consent();
+        AccountItems items = AccountItems.of(digest, judgment.accounts(), consent == null ? null : consent.allow());
+        List<LoginScreenDigest.Element> pressable = items.items().stream().filter(element -> LoginEntry.pressable(element, digest)).toList();
+        if (pressable.isEmpty() || !onWorkingTab(entry, tab)) {
+            return unknown(entry, formState);
+        }
+        LoginCardState state = step(entry, formState, LoginStep.ACCOUNT, List.of(), null, null).withScreen(LoginCardState.PRIMARY);
+        List<LoginCardState.Account> shown = new ArrayList<>();
+        for (LoginScreenDigest.Element element : pressable) {
+            List<String> chunks = items.chunks(element.n());
+            String id = entry.elementId("account", tab, digest.timeOrigin(), element.n(), element.label());
+            entry.actions.put(id, new LoginEntry.Pick(element, digest.docOf(element).orElseThrow(), false, chunks));
+            shown.add(new LoginCardState.Account(id, chunks));
+        }
+        boolean informed = consent != null && !consent.items().isEmpty();
+        return state.withConsent(informed ? new LoginCardState.Consent(consentItems(digest, consent), null) : null, shown);
+    }
+
+
+    /** 동의 안내의 항목 글이다. 판단이 고른 글 덩어리 번호의 화면 글이고 {@value #MAX_CONSENT_ITEMS}개까지다. */
+    private static List<String> consentItems(LoginScreenDigest digest, LoginJudgment.Consent consent) {
+        return consent.items().stream().flatMap(n -> digest.texts().stream().filter(text -> text.n() == n).findFirst().stream())
+            .map(LoginScreenDigest.Text::text).limit(MAX_CONSENT_ITEMS).toList();
     }
 
 

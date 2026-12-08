@@ -88,6 +88,7 @@ cd web && node --test test/unit/handoff-login.test.ts
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/LoginJudgingTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/LoginApprovalsTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/JudgeDoubles.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/ProviderLoginsTest.java` | 수정 (생성자 인자) |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/LoginJudgeNoSiteRulesTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/LoginMethodTest.java` | 수정 |
 | `web/src/lib/handoff-login.ts` | 수정 |

@@ -97,6 +97,14 @@ test("새 단계와 화면 단추 자리를 받고, 옛 서버가 자리를 주�
   assert.equal(safeLoginCardState({ ...STATE, screen: "big" }), null);
 });
 
+test("동의와 계정 고르기 단계를 받고, 서버가 큰 화면 단추로 보내면 그대로 큰 화면 단추다", () => {
+  for (const step of ["CONSENT", "ACCOUNT"]) {
+    const state = safeLoginCardState({ ...STATE, step, fields: [], screen: "primary" });
+    assert.equal(state?.step, step);
+    assert.equal(state?.screen, "primary");
+  }
+});
+
 test("승인 단추는 쓰임이 있으면 그 한국어 이름을, 없으면 80자까지의 화면 글을 자르지 않고 보인다", () => {
   const long = "등록한 휴대폰으로 인증 요청을 다시 보내고 앱에서 확인하기";
   const settled = {

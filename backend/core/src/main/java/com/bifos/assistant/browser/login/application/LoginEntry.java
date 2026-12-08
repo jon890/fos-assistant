@@ -149,8 +149,27 @@ final class LoginEntry {
     }
 
 
-    /** 카드에 올린 단추 하나다. 판단한 문서({@code origin})의 요소이고, 다시 보내는 단추인지를 함께 둔다. */
-    record Pick(LoginScreenDigest.Element element, LoginScreenDigest.Doc doc, boolean resend) {
+    /**
+     * 카드에 올린 단추 하나다. 판단한 문서({@code origin})의 요소이고, 다시 보내는 단추인지를 함께 둔다. {@code account} 는 계정 고르기 항목이면 그 안의 글
+     * 덩어리이고 아니면 빈 목록이다. 사람이 그 항목을 누르면 기억할 HMAC 을 만든다. 덩어리는 {@link #toString()} 에 내지 않는다.
+     */
+    record Pick(LoginScreenDigest.Element element, LoginScreenDigest.Doc doc, boolean resend, List<String> account) {
+
+        Pick {
+            account = List.copyOf(account);
+        }
+
+
+        /** 계정 항목이 아닌 단추다. */
+        Pick(LoginScreenDigest.Element element, LoginScreenDigest.Doc doc, boolean resend) {
+            this(element, doc, resend, List.of());
+        }
+
+
+        @Override
+        public String toString() {
+            return "Pick[" + element.n() + ", 글 숨김]";
+        }
     }
 
 

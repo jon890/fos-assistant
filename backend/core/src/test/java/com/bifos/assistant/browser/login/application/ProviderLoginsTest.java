@@ -174,7 +174,7 @@ class ProviderLoginsTest {
             };
         });
         providers = new ProviderLogins(logins, driver, steps, cards, saved, Clock.systemUTC());
-        approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, Clock.systemUTC());
+        approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, JudgeDoubles.accountPicks(), Clock.systemUTC());
         relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, new ReloginGate(), logins, fill,
             new ProviderRelogin(driver, steps, logins, fill, saved), Clock.systemUTC());
         when(saved.anyReady(OWNER)).thenReturn(true);

@@ -430,4 +430,66 @@ class LoginJudgingTest {
         return new LoginScreenDigest("https://login.example.com/step" + "abcdefghijklmnopqrstuvwxyz".charAt(n), "로그인", 1, List.of(),
             List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호")), List.of());
     }
+
+
+    /** 계정 고르기 화면이다. 항목 1, 2 와 동의 안내 글 5, 허용 단추 3 이 있다. */
+    private static LoginScreenDigest accountScreen() {
+        return new LoginScreenDigest("https://accounts.example.com/choose", "계정 선택", 9,
+            List.of(new LoginScreenDigest.Text(0, "홍길동", 1), new LoginScreenDigest.Text(1, "a@example.com", 1), new LoginScreenDigest.Text(2, "김철수", 2),
+                new LoginScreenDigest.Text(5, "이름과 이메일을 공유합니다")),
+            List.of(new LoginScreenDigest.Element(1, "div", "", "link", "홍길동"), new LoginScreenDigest.Element(2, "div", "", "link", "김철수"),
+                new LoginScreenDigest.Element(3, "button", "", "", "계속")),
+            List.of());
+    }
+
+
+    @Test
+    @DisplayName("동의 안내가 함께 있는 계정 고르기는 항목 목록과 안내 글을 보이고 허용 단추는 항목에서 빼며, 서버는 아무것도 누르지 않는다")
+    void accountCardWithConsentNotice() {
+        LoginElements elements = mock(LoginElements.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(accountScreen()));
+        LoginJudging judging = judging(elements, "{\"login\": true, \"stage\": \"account\", \"accounts\": [1, 2, 3], "
+            + "\"consent\": {\"items\": [5], \"allow\": 3}}");
+        LoginEntry entry = entry(true);
+
+        LoginCardState card = judging.card(entry, "T1", new LoginCardState("example.com", "example.com", LoginStep.SETTLED, List.of(), null, "T1"), true);
+
+        assertThat(card.step()).isEqualTo(LoginStep.ACCOUNT);
+        assertThat(card.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(card.accounts()).extracting(LoginCardState.Account::texts).containsExactly(List.of("홍길동", "a@example.com"), List.of("김철수"));
+        assertThat(card.consent().items()).containsExactly("이름과 이메일을 공유합니다");
+        assertThat(card.consent().allow()).isNull();
+        verify(elements, never()).press(anyLong(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("멈춘 탭에서 본 동의와 계정 고르기 화면은 누를 곳이 없어 큰 화면 단추의 UNKNOWN 카드다")
+    void consentOnStuckTabIsUnknown() {
+        LoginElements elements = mock(LoginElements.class);
+        when(elements.digest(7L, "STUCK")).thenReturn(Optional.of(accountScreen()));
+        LoginEntry entry = entry(false);
+        LoginCardState form = new LoginCardState("example.com", "example.com", LoginStep.SETTLED, List.of(), null, "STUCK");
+
+        LoginCardState account = judging(elements, "{\"login\": true, \"stage\": \"account\", \"accounts\": [1, 2]}").card(entry, "STUCK", form, true);
+        LoginCardState consent = judging(elements, "{\"login\": true, \"stage\": \"consent\", \"consent\": {\"items\": [5], \"allow\": 3}}")
+            .card(entry(false), "STUCK", form, true);
+
+        assertThat(account.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(consent.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(consent.screen()).isEqualTo(LoginCardState.PRIMARY);
+    }
+
+
+    @Test
+    @DisplayName("동의 화면에 누를 수 있는 허용 단추가 없으면 카드로 할 수 없는 화면이다")
+    void consentWithoutAllowIsUnknown() {
+        LoginElements elements = mock(LoginElements.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(accountScreen()));
+
+        LoginCardState card = judging(elements, "{\"login\": true, \"stage\": \"consent\", \"consent\": {\"items\": [5]}}")
+            .card(entry(true), "T1", new LoginCardState("example.com", "example.com", LoginStep.SETTLED, List.of(), null, "T1"), true);
+
+        assertThat(card.step()).isEqualTo(LoginStep.UNKNOWN);
+    }
 }

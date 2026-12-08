@@ -10,18 +10,8 @@ import {
  * 로그인 카드의 칸 API(`/api/chat/conversations/:id/handoffs/:handoffId/login`)가 돌려주는 상태다.
  * 계약은 `docs/features/browser/in-chat-login/design.md` 의 「PR1 카드 API」 가 갖는다. 값과 화면 글은 없다.
  */
-export type LoginStep =
-  | "CREDENTIALS"
-  | "USERNAME"
-  | "CODE"
-  | "QUESTION"
-  | "CAPTCHA"
-  | "WRONG"
-  | "DONE"
-  | "SETTLED"
-  | "UNKNOWN"
-  | "JUDGING"
-  | "NOT_LOGIN";
+/** 카드 단계다. 동의(`CONSENT`)와 계정 고르기(`ACCOUNT`)는 카드 화면을 따로 그리기 전까지 서버의 `screen: primary` 로 큰 화면 단추다. */
+export type LoginStep = (typeof STEPS)[number];
 
 export type LoginField =
   "username" | "password" | "code" | "answer" | "captcha";
@@ -111,7 +101,7 @@ export const LOGIN_OPTION_LENGTH = 40;
 /** 승인 카드 단추 번호의 모양이다. */
 export const LOGIN_ACTION_ID_PATTERN = /^[0-9a-f]{8,64}$/;
 
-const STEPS: readonly LoginStep[] = [
+const STEPS = [
   "CREDENTIALS",
   "USERNAME",
   "CODE",
@@ -123,7 +113,9 @@ const STEPS: readonly LoginStep[] = [
   "UNKNOWN",
   "JUDGING",
   "NOT_LOGIN",
-];
+  "CONSENT",
+  "ACCOUNT",
+] as const;
 const USES = Object.keys(BUTTON_USE_NAMES) as LoginButtonUse[];
 /** 승인 단추 글의 글자 상한이다. Control Plane 이 요소 글을 자르는 길이와 같다. */
 const ACTION_LABEL_LENGTH = 80;

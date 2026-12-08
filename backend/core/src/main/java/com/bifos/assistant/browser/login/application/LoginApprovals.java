@@ -33,9 +33,12 @@ public class LoginApprovals {
 
     /** 2초마다 오는 상태 읽기와 부딪힐 때 잠금을 기다리는 시간이다. */
     private static final Duration LOCK_WAIT = Duration.ofSeconds(3);
-    /** 카드 단추를 누를 수 있는 단계다. 승인 기다림, 2단계 인증, 그림 글자(로그인 칸과 함께인 그림 글자 포함)다. 누르는 단추는 카드에 올린 번호뿐이다. */
+    /**
+     * 카드 단추를 누를 수 있는 단계다. 승인 기다림, 2단계 인증, 그림 글자(로그인 칸과 함께인 그림 글자 포함), 정보 제공 동의, 계정 고르기다. 누르는 단추는
+     * 카드에 올린 번호뿐이다.
+     */
     private static final Set<LoginStep> PRESSABLE_STEPS = Set.of(LoginStep.SETTLED, LoginStep.CODE, LoginStep.CAPTCHA, LoginStep.CREDENTIALS,
-        LoginStep.WRONG);
+        LoginStep.WRONG, LoginStep.CONSENT, LoginStep.ACCOUNT);
     /** 같은 진행 기록의 다시 요청 사이의 최소 간격이다. 두 번 누른 것으로 승인 요청이 두 번 가지 않게 한다. */
     static final Duration RETRY_GAP = Duration.ofSeconds(10);
 
@@ -46,6 +49,7 @@ public class LoginApprovals {
     private final SavedLoginFill fill;
     private final ProviderSteps steps;
     private final LoginCards cards;
+    private final AccountPicks picks;
     private final Clock clock;
 
 
@@ -63,7 +67,7 @@ public class LoginApprovals {
         LoginEntry entry = waitLocked(found.get());
         try {
             LoginEntry.Pick pick = entry.actions.get(actionId);
-            // 승인 화면의 단추, 2단계 인증 요청 단추, 그림 글자의 "다른 그림" 단추만 누른다
+            // 카드에 올린 단추(승인 화면, 2단계 인증 요청, 그림 글자의 "다른 그림", 동의 허용, 계정 항목)만 누른다
             if (entry.finished || entry.tab == null || !PRESSABLE_STEPS.contains(entry.step) || pick == null) {
                 return LoginCards.state(entry, null);
             }
@@ -168,6 +172,10 @@ public class LoginApprovals {
             return judging.card(entry, tab.tab(), LoginCards.state(entry, null), true);
         }
         log.info("card approval pressed site={}", entry.site);
+        if (!pick.account().isEmpty() && entry.provider != null) {
+            // 사람이 고른 계정 항목이다. 로그인이 끝나면 방식과 함께 이 계정을 기억한다(설계 「PR9 동의와 계정 고르기」)
+            picks.macs(entry.userId, pick.account()).ifPresent(macs -> entry.provider.chosenAccount = macs);
+        }
         if (entry.step == LoginStep.CODE) {
             // 사람이 고른 인증번호 요청이다. 다음 아이디나 비밀번호 제출까지 서버가 바뀐 화면의 요청 단추를 스스로 누르지 않는다(스펙 DECISION54)
             entry.requestedAt = entry.submits;
