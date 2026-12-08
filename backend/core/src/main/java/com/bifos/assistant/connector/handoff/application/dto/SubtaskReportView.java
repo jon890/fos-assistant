@@ -10,8 +10,10 @@ import java.util.List;
  * @param kind 일 종류 코드. 모르면 null 이다
  * @param fields 바꾼 칸. 가린 칸은 {@code before}, {@code after} 가 null 이고 {@code sensitive} 가 참이다
  * @param view 결과를 보러 갈 사이트의 단추
+ * @param steps 칸이 차례로 하는 단계다. 웹은 단계 줄로 그린다
  */
-public record SubtaskReportView(String kind, String basis, String summary, List<Field> fields, Link nextAction, SiteLink view) {
+public record SubtaskReportView(String kind, String basis, String summary, List<Field> fields, Link nextAction, SiteLink view,
+    boolean steps) {
 
     public SubtaskReportView {
         fields = List.copyOf(fields);
@@ -28,15 +30,20 @@ public record SubtaskReportView(String kind, String basis, String summary, List<
             report.basis(),
             report.summary(),
             report.fields().stream()
-                .map(field -> new Field(field.name(), field.before(), field.after(), field.state(), field.waitLabel(), field.sensitive()))
+                .map(field -> new Field(field.name(), field.before(), field.after(), field.state(), field.waitLabel(), field.sensitive(),
+                    field.stage()))
                 .toList(),
             report.nextAction() == null ? null : new Link(report.nextAction().label(), report.nextAction().url()),
-            report.view() == null ? null : new SiteLink(report.view().label(), report.view().url()));
+            report.view() == null ? null : new SiteLink(report.view().label(), report.view().url()),
+            report.steps());
     }
 
 
-    /** 바꾼 칸 하나다. {@code state} 는 {@code applied}, {@code waiting}, {@code not_yet} 가운데 하나다. */
-    public record Field(String name, String before, String after, String state, String waitLabel, boolean sensitive) {
+    /**
+     * 바꾼 칸 하나다. {@code state} 는 {@code applied}, {@code waiting}, {@code not_yet} 가운데 하나다. {@code stage} 는 단계 종류 코드이고 모르면
+     * null 이다.
+     */
+    public record Field(String name, String before, String after, String state, String waitLabel, boolean sensitive, String stage) {
     }
 
     /** 사람이 이어서 할 단추다. */

@@ -27,7 +27,8 @@ import org.hibernate.type.SqlTypes;
  * 상품 고르기 카드 한 장이다(docs/features/connectors/purchase-flow/design.md 의 「PR3 상품 고르기 카드」).
  *
  * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 의 「product_offer」 가 갖는다. 카드 원문은 사용자의 지난 구매가를 담을 수 있어 늘 봉인해
- * 둔다. 상태는 {@code OPEN} 에서 한 번만 바뀐다. 바꾸는 쪽은 줄을 잠그고 읽는다.
+ * 둔다. 상태는 대개 {@code OPEN} 에서 한 번 바뀐다. 예외는 하위 작업을 그만두거나 다시 할 때의 정리다. 수명이 지난 {@code OPEN},
+ * {@code EXPIRED}, 승인 줄이 없는 {@code CHOSEN} 도 {@code CANCELLED} 로 끝낸다({@link #closeForStop}). 바꾸는 쪽은 줄을 잠그고 읽는다.
  */
 @Entity
 @Table(
@@ -177,6 +178,22 @@ public class ProductOffer extends CreatedAtEntity {
     public void cancel() {
         requireOpen();
         this.status = OfferStatus.CANCELLED;
+    }
+
+
+    /**
+     * 하위 작업을 그만두거나 다시 할 때 그 하위 작업의 카드를 끝낸다(docs/features/connectors/purchase-flow/design.md 의 「그만두기와 다시 하기의 카드
+     * 정리」). 열린 카드(수명과 상관없이), 시간이 지난 카드, 고른 뒤 승인 줄이 없는 카드를 {@code CANCELLED} 로 바꾼다. 이미 끝난 카드와 승인 줄이 있는 카드는
+     * 그대로 둔다. 승인 줄은 하위 작업 정리가 따로 끝낸다.
+     *
+     * @return 바꿨다
+     */
+    public boolean closeForStop() {
+        if (status == OfferStatus.OPEN || status == OfferStatus.EXPIRED || awaitingCheckout()) {
+            this.status = OfferStatus.CANCELLED;
+            return true;
+        }
+        return false;
     }
 
 
