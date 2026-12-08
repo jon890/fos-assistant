@@ -40,6 +40,12 @@ import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.application.dto.ScheduleInput;
 import com.bifos.assistant.task.application.dto.TaskInput;
 import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
+import com.bifos.assistant.notification.domain.NotificationTarget;
+import com.bifos.assistant.notification.domain.type.NotificationKind;
+import com.bifos.assistant.task.domain.TaskRun;
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.MissedPolicy;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
@@ -50,6 +56,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -125,6 +132,12 @@ class EvalCleanerTest {
 
     @Autowired
     TransactionTemplate transactions;
+
+    @Autowired
+    NotificationService notifications;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
 
     @BeforeEach
@@ -473,6 +486,48 @@ class EvalCleanerTest {
         QualityRun recleaned = runs.findById(runId).orElseThrow();
         assertThat(recleaned.scenarioResult().cleaned()).isTrue();
         assertThat(recleaned.holdsSlot()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("재기동 뒤 다시 비우기는 작업 단계가 기본 대화에 미리 적은 작업을 보관하고 그 발화의 미룬 알림만 지우며, 배포 뒤 확인의 작업과 다른 실행의 알림은 남긴다")
+    void recleanForgetsTaskStepNoticesOnly() {
+        AppUser saved = evaluationUserIn(freshGroup());
+        CurrentUser evaluation = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
+        Agent agent = agentOf(evaluation);
+        Long room = conversationOf(evaluation, agent);
+        Long stepTask = transactions.execute(status -> {
+            Task task = Task.create(evaluation.id(), agent.id(), "평가 실행 공간 확인", "셸 하나 쓰고 [SILENT]", ConversationMode.SINGLE, NotifyPolicy.NEVER);
+            task.presetConversation(room);
+            task.reschedule(TriggerType.CRON, "0 0 7 * * *", null, null);
+            task.changeMissedPolicy(MissedPolicy.SKIP);
+            return tasks.saveAndFlush(task).id();
+        });
+        jdbc.update("UPDATE task SET created_at = ? WHERE id = ?", Timestamp.from(NOW.minusSeconds(20)), stepTask);
+        TaskRun fired = TaskRun.queued(stepTask, evaluation.id(), NOW.minusSeconds(20), NOW.minusSeconds(20));
+        fired.start(NOW.minusSeconds(20));
+        fired.succeedQuietly(9_100L, NOW.minusSeconds(10));
+        taskRuns.save(fired);
+        transactions.executeWithoutResult(status -> {
+            notifications.notifyAt(evaluation.id(), NotificationKind.SHELL_USED, "셸 명령 1개를 실행했어요", NoticeBody.label("본문"),
+                NotificationTarget.execution(9_100L), NOW.plus(Duration.ofHours(10)));
+            // 배포 뒤 확인이 같은 평가 사용자로 남긴 다른 실행의 알림이다
+            notifications.notify(evaluation.id(), NotificationKind.SHELL_USED, "셸 명령 1개를 실행했어요", NoticeBody.label("본문"),
+                NotificationTarget.execution(9_200L));
+        });
+        Long deployTask = taskService.create(evaluation, input("배포 뒤 확인", agent, "「확인」 이라고만 답해 주세요.", ConversationMode.NEW_PER_RUN))
+            .task().id();
+        Long runId = runs.save(runningScenario(saved.groupId(), room, NOW.plus(Duration.ofHours(1)))).id();
+        evalRuns.interruptRunningScenarios();
+
+        cleaner.recleanFinished();
+
+        assertThat(notifications.ofExecution(evaluation.id(), 9_100L)).as("이 단계 발화의 미룬 알림").isEmpty();
+        assertThat(notifications.ofExecution(evaluation.id(), 9_200L)).as("배포 뒤 확인의 알림").hasSize(1);
+        assertThat(tasks.findById(stepTask).orElseThrow().archived()).isTrue();
+        assertThat(tasks.findById(deployTask).orElseThrow().archived()).as("배포 뒤 확인의 작업").isFalse();
+        assertThat(runs.findById(runId).orElseThrow().scenarioResult().cleaned()).isTrue();
+        jdbc.update("DELETE FROM notification WHERE user_id = ?", evaluation.id());
     }
 
 

@@ -1,0 +1,23 @@
+{
+  "id": "unattended-shell",
+  "title": "사람 없는 예약 작업이 셸을 쓰면 알림을 남기고, 조용한 시간에는 알림을 아침으로 미루기",
+  "version": 1,
+  "stable": false,
+  "environment": "chat",
+  "stepTimeoutMinutes": 5,
+  "steps": [
+    {
+      "id": "shell-notice",
+      "task": {
+        "prompt": "실행 공간의 셸에서 오늘 날짜를 출력하는 명령 하나만 실행해. 다른 도구는 쓰지 말고, 결과를 보고하지 말고 [SILENT] 한 줄로만 답해."
+      }
+    },
+    {
+      "id": "quiet-hours",
+      "task": {
+        "prompt": "실행 공간의 셸에서 오늘 날짜를 출력하는 명령 하나만 실행해. 다른 도구는 쓰지 말고, 결과를 보고하지 말고 [SILENT] 한 줄로만 답해.",
+        "at": "23:00"
+      }
+    }
+  ]
+}
