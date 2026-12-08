@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration.application;
 
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -46,7 +47,7 @@ class DeferredAskNotices {
                 long claimed = pending.stream().filter(id -> asks.markNotified(id, notifiedAt) == 1).count();
                 if (claimed > 0) {
                     notifications.notifyOnce(userId, NotificationKind.DELEGATED_QUESTION, "맡긴 일에 답이 필요해요",
-                        "밤사이 맡긴 일이 물어볼 게 " + claimed + "건 있어요",
+                        NoticeBody.sentence("밤사이 맡긴 일이 물어볼 게 " + claimed + "건 있어요", "밤사이 맡긴 일이 물어볼 게 " + claimed + "건 있어"),
                         new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.publicId()),
                         sourceOf(userId, notifiedAt));
                 }

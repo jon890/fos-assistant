@@ -67,6 +67,17 @@ public class AppUser extends AuditedEntity {
     @Column(name = "provider_credentials", columnDefinition = "TEXT", insertable = false, updatable = false)
     private String providerCredentials;
 
+    // 사용자 프로필과 그 진행 상태다(docs/features/memory/user-profile/design.md 의 「저장(PR1)」). 같은 까닭으로 넣기와 고치기에서 빼고 getter 를 두지 않는다.
+    // 읽기와 쓰기는 UserProfileRepository 의 전용 쿼리로만 한다. 검사의 create-drop 스키마가 같은 칸을 갖도록 매핑한다.
+    @Column(name = "user_profile_text", columnDefinition = "TEXT", insertable = false, updatable = false)
+    private String userProfileText;
+
+    @Column(name = "user_profile_key_id", insertable = false, updatable = false)
+    private Long userProfileKeyId;
+
+    @Column(name = "user_profile_progress", columnDefinition = "TEXT", insertable = false, updatable = false)
+    private String userProfileProgress;
+
     // 옛 「결과물 자동 보관」 설정이다(#530). 스위치를 없애 더 읽거나 쓰지 않는다(스펙 workspace REQ16).
     // 칸은 마이그레이션에 남아 있어 검사의 create-drop 스키마가 같은 칸을 갖도록 매핑만 둔다. 넣기와 고치기에서 뺀다.
     @ColumnDefault("true")

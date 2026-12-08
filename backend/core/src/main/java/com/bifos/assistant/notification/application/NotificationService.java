@@ -4,6 +4,9 @@ import com.bifos.assistant.notification.application.dto.NotificationCreated;
 import com.bifos.assistant.notification.application.dto.NotificationCursor;
 import com.bifos.assistant.notification.application.dto.NotificationEvent;
 import com.bifos.assistant.notification.application.dto.NotificationPage;
+import com.bifos.assistant.notification.application.port.NoticeVoices;
+import com.bifos.assistant.notification.domain.NoticeBody;
+import com.bifos.assistant.notification.domain.NoticeVoice;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
@@ -63,6 +66,7 @@ public class NotificationService {
     private final Clock clock;
     private final PlatformTransactionManager transactionManager;
     private final ApplicationEventPublisher events;
+    private final NoticeVoices voices;
 
 
     /**
@@ -70,12 +74,13 @@ public class NotificationService {
      *
      * <p>저장이 실패하면 예외가 그대로 나가 원인의 저장도 되돌아간다. 사건은 커밋한 뒤에 보낸다.
      *
-     * @param body 사람이 읽는 짧은 본문. 도구 인자 원문, 비밀값, 모델 답 전문을 넣지 않는다
+     * @param body 사람이 읽는 짧은 본문과 그 성격. 문장이면 받는 사람의 말투로 고르고 부를 이름을 붙여 저장한다. 도구 인자 원문, 비밀값, 모델 답 전문을
+     * 넣지 않는다
      * @param target 누르면 갈 곳. 없으면 null
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Notification notify(
-        Long userId, NotificationKind kind, String title, String body, NotificationTarget target) {
+        Long userId, NotificationKind kind, String title, NoticeBody body, NotificationTarget target) {
         return notify(userId, kind, title, body, target, null);
     }
 
@@ -90,11 +95,11 @@ public class NotificationService {
         Long userId,
         NotificationKind kind,
         String title,
-        String body,
+        NoticeBody body,
         NotificationTarget target,
         UUID sourcePublicId) {
         Notification saved = notifications.saveAndFlush(
-            Notification.of(userId, kind, title, body, target).caused(sourcePublicId));
+            Notification.of(userId, kind, title, textFor(userId, body), target).caused(sourcePublicId));
         announce(saved);
         return saved;
     }
@@ -106,11 +111,11 @@ public class NotificationService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Notification notifyAt(
-        Long userId, NotificationKind kind, String title, String body, NotificationTarget target, Instant deliverAfter) {
+        Long userId, NotificationKind kind, String title, NoticeBody body, NotificationTarget target, Instant deliverAfter) {
         if (!deliverAfter.isAfter(clock.instant())) {
             return notify(userId, kind, title, body, target);
         }
-        return notifications.saveAndFlush(Notification.of(userId, kind, title, body, target).deferredUntil(deliverAfter));
+        return notifications.saveAndFlush(Notification.of(userId, kind, title, textFor(userId, body), target).deferredUntil(deliverAfter));
     }
 
 
@@ -144,6 +149,12 @@ public class NotificationService {
     }
 
 
+    /** 받는 사람에게 보일 본문이다. 문장일 때만 말투와 부를 이름을 읽는다(사용자 프로필 설계 「알림 본문의 호칭과 말투」). 저장한 뒤 프로필이 바뀌어도 고치지 않는다. */
+    private String textFor(Long userId, NoticeBody body) {
+        return body.textFor(body.kind() == NoticeBody.Kind.SENTENCE ? voices.voiceOf(userId) : NoticeVoice.DEFAULT);
+    }
+
+
     /** 저장한(또는 낸) 알림을 사용자에게 알린다. 부르는 쪽의 트랜잭션이 커밋한 뒤에 나간다. */
     private void announce(Notification saved) {
         afterCommit(saved.userId(), unread -> NotificationEvent.created(saved.publicId(), unread));
@@ -165,7 +176,7 @@ public class NotificationService {
         Long userId,
         NotificationKind kind,
         String title,
-        String body,
+        NoticeBody body,
         NotificationTarget target,
         UUID sourcePublicId) {
         if (notifications.existsByUserIdAndKindAndSourcePublicId(userId, kind, sourcePublicId)) {
@@ -193,7 +204,7 @@ public class NotificationService {
         Long userId,
         NotificationKind kind,
         String title,
-        String body,
+        NoticeBody body,
         NotificationTarget target,
         UUID sourcePublicId) {
         if (notifications.existsByUserIdAndKindAndSourcePublicIdAndReadAtIsNull(userId, kind, sourcePublicId)) {

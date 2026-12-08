@@ -18,6 +18,148 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/me
+  /api/v1/me/onboarding:
+    get:
+      tags:
+      - platform
+      operationId: readOnboarding
+      description: 띄운 횟수를 올리지 않고 지금 온보딩 진행을 낸다. autoOpen 은 늘 거짓이고, 켜진 사용자에게 남은 단계가 있으면 banner 가 참이다
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/me/onboarding
+  /api/v1/me/onboarding/steps/{step}:
+    post:
+      tags:
+      - platform
+      operationId: finishOnboardingStep
+      description: 그 단계를 끝내거나 건너뛴다. 값 저장은 PATCH 나 confirm 이 먼저 한다. 꺼진 사용자는 PROFILE_NOT_READY 다
+      parameters:
+      - name: step
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OnboardingStepRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/me/onboarding/steps/{step}
+  /api/v1/me/onboarding/visit:
+    post:
+      tags:
+      - platform
+      operationId: visitOnboarding
+      description: 웹이 접속 한 번에 한 번 부른다. autoOpen 이 참이면 띄운 횟수를 올린다. 꺼진 사용자는 띄우지 않고 세지 않는다
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/me/onboarding/visit
+  /api/v1/me/profile:
+    get:
+      tags:
+      - platform
+      operationId: readUserProfile
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/me/profile
+    patch:
+      tags:
+      - platform
+      operationId: changeUserProfile
+      description: 본문에 있는 칸만 바꾼다. 칸에 null 을 주면 비운다. 값이 어긋나면 VALIDATION_FAILED 이고 reason 이 칸 키와 까닭(name:NAME_TOO_LONG)이다. 꺼진 사용자는 PROFILE_NOT_READY 다
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserProfilePatch'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PATCH /api/v1/me/profile
+  /api/v1/me/profile/{field}/confirm:
+    post:
+      tags:
+      - platform
+      operationId: confirmUserProfileField
+      description: 확인 전(PENDING) 칸을 그 값으로 확인한다. 이미 확인한 칸이면 그대로 낸다. 빈 칸이면 PROFILE_FIELD_EMPTY 다
+      parameters:
+      - name: field
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/me/profile/{field}/confirm
   /api/v1/notifications:
     get:
       tags:
@@ -414,6 +556,187 @@ components:
     UserRole:
       type: string
       enum: [ADMIN, MEMBER]
+    UserProfileView:
+      type: object
+      required: [active, name, tone, place, dates, work, limits]
+      properties:
+        active:
+          type: boolean
+          description: 처음 나누기가 끝나 프로필이 켜졌는가. 거짓이면 쓰기가 PROFILE_NOT_READY 다
+        name:
+          $ref: '#/components/schemas/UserProfileNameField'
+        tone:
+          $ref: '#/components/schemas/UserProfileToneField'
+        place:
+          $ref: '#/components/schemas/UserProfilePlaceField'
+        dates:
+          $ref: '#/components/schemas/UserProfileDatesField'
+        work:
+          $ref: '#/components/schemas/UserProfileWorkField'
+        limits:
+          type: object
+          description: 칸 상한. 키는 name, region, anniversaryName, anniversaries, job, company 다
+          additionalProperties:
+            type: integer
+            format: int32
+    UserProfileFieldState:
+      type: string
+      enum: [CONFIRMED, PENDING, EMPTY]
+    UserProfileNameField:
+      type: object
+      required: [value, state]
+      properties:
+        value:
+          type: string
+          nullable: true
+        state:
+          $ref: '#/components/schemas/UserProfileFieldState'
+    UserProfileToneField:
+      type: object
+      required: [value, state]
+      properties:
+        value:
+          $ref: '#/components/schemas/UserProfileTone'
+        state:
+          $ref: '#/components/schemas/UserProfileFieldState'
+    UserProfilePlaceField:
+      type: object
+      required: [value, state]
+      properties:
+        value:
+          $ref: '#/components/schemas/UserProfilePlace'
+        state:
+          $ref: '#/components/schemas/UserProfileFieldState'
+    UserProfileDatesField:
+      type: object
+      required: [value, state]
+      properties:
+        value:
+          $ref: '#/components/schemas/UserProfileDates'
+        state:
+          $ref: '#/components/schemas/UserProfileFieldState'
+    UserProfileWorkField:
+      type: object
+      required: [value, state]
+      properties:
+        value:
+          $ref: '#/components/schemas/UserProfileWork'
+        state:
+          $ref: '#/components/schemas/UserProfileFieldState'
+    UserProfileFormality:
+      type: string
+      nullable: true
+      enum: [POLITE, CASUAL]
+    UserProfileLength:
+      type: string
+      nullable: true
+      enum: [SHORT, DETAILED]
+    UserProfileTone:
+      type: object
+      nullable: true
+      properties:
+        formality:
+          $ref: '#/components/schemas/UserProfileFormality'
+        length:
+          $ref: '#/components/schemas/UserProfileLength'
+    UserProfilePlace:
+      type: object
+      nullable: true
+      properties:
+        region:
+          type: string
+          nullable: true
+        timezone:
+          type: string
+          nullable: true
+          description: IANA 시간대 이름. 적기만 하고 예약 작업 시각은 한국 시간이다
+    UserProfileMonthDay:
+      type: object
+      nullable: true
+      required: [month, day]
+      properties:
+        month:
+          type: integer
+          format: int32
+        day:
+          type: integer
+          format: int32
+    UserProfileAnniversary:
+      type: object
+      required: [name, month, day]
+      properties:
+        name:
+          type: string
+        month:
+          type: integer
+          format: int32
+        day:
+          type: integer
+          format: int32
+        year:
+          type: integer
+          format: int32
+          nullable: true
+    UserProfileDates:
+      type: object
+      nullable: true
+      required: [anniversaries]
+      properties:
+        birthday:
+          $ref: '#/components/schemas/UserProfileMonthDay'
+        anniversaries:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserProfileAnniversary'
+    UserProfileWork:
+      type: object
+      nullable: true
+      properties:
+        job:
+          type: string
+          nullable: true
+        company:
+          type: string
+          nullable: true
+    UserProfilePatch:
+      type: object
+      description: 바꿀 칸만 담는다. 칸에 null 을 주면 비운다
+      properties:
+        name:
+          type: string
+          nullable: true
+        tone:
+          $ref: '#/components/schemas/UserProfileTone'
+        place:
+          $ref: '#/components/schemas/UserProfilePlace'
+        dates:
+          $ref: '#/components/schemas/UserProfileDates'
+        work:
+          $ref: '#/components/schemas/UserProfileWork'
+    OnboardingView:
+      type: object
+      required: [active, remaining, autoOpen, banner]
+      properties:
+        active:
+          type: boolean
+        remaining:
+          type: array
+          description: 남은 단계 키. name, tone, place, dates, work 의 순서다
+          items:
+            type: string
+        autoOpen:
+          type: boolean
+        banner:
+          type: boolean
+    OnboardingStepResult:
+      type: string
+      enum: [DONE, SKIPPED]
+    OnboardingStepRequest:
+      type: object
+      required: [result]
+      properties:
+        result:
+          $ref: '#/components/schemas/OnboardingStepResult'
     MeView:
       type: object
       required: [id, email, displayName, role]

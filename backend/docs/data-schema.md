@@ -105,6 +105,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 | `browser_saved_login` | `username_sealed`, `password_sealed` | 함. 두 칸이 같은 `content_key_id` 를 쓴다. KEK 를 쓸 수 없으면 줄을 만들지 않아 평문 줄이 없다([ADR-20261201 / saved-login](../../docs/adr/ADR-20261201-saved-login.md)) |
 | `app_user` | `provider_credentials` | 함. 항목마다 `keyId` 와 `sealed` 를 둔다. KEK 나 데이터 key 를 쓸 수 없으면 저장하지 않아 평문 항목이 없다. 토큰 앞부분이 있어 운영 조회 계정에서도 뺀다([Claude 구독 설계](../../docs/features/admin/claude-subscription/design.md) "토큰 보관") |
 | `app_user` | `push_devices` | 안 함. 모델이 만든 글은 아니지만 웹 푸시 기기의 주소와 인증 값이 있어 운영 조회 계정에서 뺀다. 이 값만으로는 보낼 수 없고 VAPID 비밀 키는 데이터베이스 밖에 있다([ADR-20261120 / web-push](../../docs/adr/ADR-20261120-web-push.md)) |
+| `app_user` | `user_profile_text` | 함. 옆 칸 `user_profile_key_id`. AAD 는 `app_user:<id>:user_profile:user:<id>` 다. KEK 가 없는 설치는 평문이다. 켜져 있는데 봉인하지 못하면 저장하지 않는다. 호칭, 생일, 사는 곳, 직업이 있어 운영 조회 계정에서 뺀다([사용자 프로필 설계](../../docs/features/memory/user-profile/design.md) "저장(PR1)") |
 
 **운영 조회 계정의 계약.** 운영자가 데이터베이스를 살피는 계정에는 위 칸의 SELECT 를 주지 않는다.
 MySQL 의 칸 단위 권한(`GRANT SELECT (칸, ...) ON 표`)으로 위 칸을 뺀 칸만 준다.
@@ -351,6 +352,17 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 - 이 칸만 바꾸는 쓰기는 일반 감사 `updated_at` 을 바꾸지 않는다. 백그라운드의 끊긴 구독 정리가 사용자의 마지막 변경 시각을 바꾸지 않게 한다
 - 모르는 버전이거나 깨진 글은 기기 없음으로 보지 않고 오류로 올린다. 없음으로 보면 다음 쓰기가 기기를 지운다
 - 관리자가 접근을 끄면 비운다. 사용자 정리는 줄째 지우므로 함께 사라진다
+
+#### 사용자 프로필 컬럼
+
+`user_profile_text` 는 TEXT NULL 이고 사용자 프로필 다섯 칸(부를 이름, 말투, 지역과 시간대, 생일과 기념일, 직업과 회사)의 값과 칸마다의 상태 JSON 이다. 비면 모든 칸이 비었다. `user_profile_key_id` 는 그 글을 암호화한 `user_data_key` 번호이고 평문이면 비어 있다.
+`user_profile_progress` 는 TEXT NULL 이고 처음 나누기, 온보딩, 물어본 칸의 진행 상태 JSON 이다. 개인 사실이 없어 평문이다. 비면 처음 나누기를 아직 시작하지 않았고, `seed.state` 가 `DONE` 이어야 그 사용자의 프로필이 켜진다.
+두 모양과 칸의 뜻은 [사용자 프로필 설계](../../docs/features/memory/user-profile/design.md) 의 "저장(PR1)" 과 "켜지는 때(PR1, PR2)" 가 갖고, 읽고 쓰는 일은 `UserProfileCodec` 과 `UserProfileRepository` 가 한다.
+
+- 푸시 기기 컬럼처럼 `AppUser` 의 넣기와 고치기에서 빼고 전용 쿼리로만 읽고 쓴다. 쓰는 쪽은 사용자 줄을 잠그고 다시 읽은 뒤 칸 전체를 쓴다
+- 이 칸만 바꾸는 쓰기는 일반 감사 `updated_at` 을 바꾸지 않는다
+- 모르는 버전이거나 깨진 글은 빈 값으로 보지 않고 오류로 올린다. 실행 지시문과 알림은 그 사용자의 프로필이 없는 것으로 보고 이어 간다
+- 사용자 정리는 줄째 지우므로 함께 사라진다
 
 ### allowed_person
 

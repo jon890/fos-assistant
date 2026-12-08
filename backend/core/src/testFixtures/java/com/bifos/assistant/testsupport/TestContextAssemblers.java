@@ -1,5 +1,6 @@
 package com.bifos.assistant.testsupport;
 
+import com.bifos.assistant.context.application.UserProfileInstructions;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
 import com.bifos.assistant.context.application.ContextAssembler;
@@ -60,6 +61,6 @@ public final class TestContextAssemblers {
         MemorySearchSectionProperties search) {
         MemorySearchSection section = new MemorySearchSection(
             MemoryRelevance.keywordOnly(MemoryRelevanceProperties.defaults()), search, QueryEmbedder.disabled());
-        return new ContextAssembler(memories, properties, groupId -> budget, clock, section, sharedDefaults());
+        return new ContextAssembler(memories, properties, groupId -> budget, clock, section, sharedDefaults(), UserProfileInstructions.none());
     }
 }

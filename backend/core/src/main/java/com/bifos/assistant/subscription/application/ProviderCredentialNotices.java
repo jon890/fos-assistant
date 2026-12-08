@@ -2,6 +2,7 @@ package com.bifos.assistant.subscription.application;
 
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -37,7 +38,7 @@ class ProviderCredentialNotices {
         }
         UUID source = UUID.nameUUIDFromBytes(("model-provider:" + declaration.id()).getBytes(StandardCharsets.UTF_8));
         String title = declaration.providerLabel() + "을 지금 쓸 수 없어요";
-        String body = "Hermes 의 provider 플러그인과 실행 파일을 확인해 주세요.";
+        NoticeBody body = NoticeBody.sentence("Hermes 의 provider 플러그인과 실행 파일을 확인해 주세요.", "Hermes 의 provider 플러그인과 실행 파일을 확인해 줘.");
         List<AppUser> admins = users.findByGroupIdAndRole(owner.groupId(), UserRole.ADMIN);
         for (AppUser admin : admins) {
             notifications.notifyUnlessUnread(
