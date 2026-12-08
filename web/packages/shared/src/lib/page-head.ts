@@ -37,7 +37,8 @@ export const PAGE_HEADS = {
     description: "챙기는 할 일과 최근 7일 동안 끝난 일이에요.",
   },
   useCases: {
-    title: "사용 사례",
-    description: "이런 일을 맡길 수 있어요. 고르면 비서에게 바로 맡겨요.",
+    title: "맡길 일",
+    description:
+      "이런 일을 맡길 수 있어요. 고르면 어떻게 할지 보고 비서에게 맡겨요.",
   },
 } as const;
