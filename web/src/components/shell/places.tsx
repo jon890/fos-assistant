@@ -23,7 +23,7 @@ type Place = { key: PlaceKey; href: string; label: string; icon: LucideIcon };
 export const PLACES: readonly Place[] = [
   { key: "chat", href: "/", label: "대화", icon: MessageSquare },
   { key: "todo", href: "/todo", label: "할 일", icon: ListTodo },
-  { key: "use-cases", href: "/use-cases", label: "사용 사례", icon: Lightbulb },
+  { key: "use-cases", href: "/use-cases", label: "맡길 일", icon: Lightbulb },
   { key: "connections", href: "/connections", label: "연결", icon: Plug },
   { key: "settings", href: "/settings", label: "설정", icon: Settings },
 ];
