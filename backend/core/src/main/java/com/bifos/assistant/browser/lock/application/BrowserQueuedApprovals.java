@@ -50,8 +50,8 @@ public class BrowserQueuedApprovals {
     private final Set<Slot> gaveUp = ConcurrentHashMap.newKeySet();
     /** 실행 중에 남은 일을 새 스레드로 넘긴 열쇠다. 그 스레드가 끝날 때 차례를 놓는다 */
     private final Set<Slot> handed = ConcurrentHashMap.newKeySet();
-    /** 넘긴 일이 지금 도는 열쇠와 시작한 때(흐른 시간)다. 그 일 안에서 다시 넘기면 이어서 할 일로 모은다 */
-    private final Map<Slot, Long> handing = new ConcurrentHashMap<>();
+    /** 넘긴 일이 지금 도는 열쇠와 시작한 때다. 그 일 안에서 다시 넘기면 이어서 할 일로 모은다 */
+    private final Map<Slot, Instant> handing = new ConcurrentHashMap<>();
     /** 넘긴 일 안에서 다시 넘긴 일이다. 넘긴 일이 끝난 뒤 같은 스레드에서 차례를 쥔 채 차례로 한다 */
     private final Map<Slot, Queue<Runnable>> followUps = new ConcurrentHashMap<>();
     /** 같은 승인 열쇠로 들어오는 요청을 차례로 세우는 잠금이다 */
@@ -125,7 +125,7 @@ public class BrowserQueuedApprovals {
         handed.add(slot);
         try {
             backgroundTasks.start(name, () -> {
-                handing.put(slot, System.nanoTime());
+                handing.put(slot, clock.instant());
                 try {
                     task.run();
                 } finally {
@@ -228,9 +228,9 @@ public class BrowserQueuedApprovals {
     /** 상한이 지난 기다리는 승인을 줄에서 빼고 포기를 알린다. 넘긴 일이 {@link #HAND_OFF_MAX} 를 넘겨 돌면 차례를 놓는다. */
     @Scheduled(fixedDelayString = "${assistant.browser-turn.sweep-delay:15s}", initialDelayString = "${assistant.browser-turn.sweep-delay:15s}")
     public void sweep() {
-        long now = System.nanoTime();
+        Instant handOffLimit = clock.instant().minus(HAND_OFF_MAX);
         handing.forEach((slot, since) -> {
-            if (now - since > HAND_OFF_MAX.toNanos() && running.contains(slot)) {
+            if (since.isBefore(handOffLimit) && running.contains(slot)) {
                 log.warn("넘긴 승인 실행이 상한을 넘겨 브라우저 차례를 놓는다");
                 finish(slot);
             }

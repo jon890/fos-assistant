@@ -70,6 +70,7 @@ class CheckoutReloginTurnTest {
     private final BrowserRelogin relogin = mock(BrowserRelogin.class);
     private final ConnectorApprovalResume resumes = mock(ConnectorApprovalResume.class);
     private BrowserQueuedApprovals approvals;
+    private HandoffRelogins relogins;
 
 
     @Test
@@ -107,6 +108,40 @@ class CheckoutReloginTurnTest {
     }
 
 
+    @Test
+    @DisplayName("이어 가던 일이 다시 로그인 화면에서 멈추면 두 번째 다시 로그인과 이어 가기도 같은 차례 안에서 돌고, 끝나면 진행 중 표시가 남지 않는다")
+    void secondStopStaysInTurn() throws InterruptedException {
+        BrowserTurns turns = turns();
+        CheckoutRelogins checkout = checkout(turns);
+        List<String> attempts = new CopyOnWriteArrayList<>();
+        List<String> resumed = new CopyOnWriteArrayList<>();
+        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenAnswer(call -> {
+            attempts.add(turns.holder(OWNER).orElse(""));
+            return new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null);
+        });
+        when(resumes.resumeRelogged(OWNER, ACTION)).thenAnswer(call -> {
+            resumed.add(turns.holder(OWNER).orElse(""));
+            if (resumed.size() == 1) {
+                // 이어 간 실행이 다시 로그인 화면에서 멈춰 커밋 뒤 사건이 다시 온다
+                checkout.onStopped(new CheckoutLoginStopped(ACTION, OWNER, true));
+            }
+            return ReloggedResume.STARTED;
+        });
+
+        approvals.enter(OWNER, KEY, () -> {
+            checkout.onStopped(new CheckoutLoginStopped(ACTION, OWNER, true));
+            return true;
+        }, () -> {
+        });
+        tasks.awaitIdle(Duration.ofSeconds(5));
+
+        assertThat(attempts).containsExactly(KEY, KEY);
+        assertThat(resumed).containsExactly(KEY, KEY);
+        assertThat(relogins.running(ACTION)).isFalse();
+        assertThat(turns.holder(OWNER)).isNotEqualTo(Optional.of(KEY));
+    }
+
+
     private BrowserTurns turns() {
         clock.set(Instant.parse("2026-12-08T00:00:00Z"));
         BrowserHumanCharge charge = mock(BrowserHumanCharge.class);
@@ -137,7 +172,7 @@ class CheckoutReloginTurnTest {
         when(relogin.possible(OWNER)).thenReturn(true);
         SubtaskExecutionRepository subtasks = mock(SubtaskExecutionRepository.class);
         when(subtasks.findSubtaskId(anyLong())).thenReturn(null);
-        HandoffRelogins relogins = new HandoffRelogins(actions, mock(ConnectorHandoffs.class), relogin, mock(BrowserLogins.class),
+        relogins = new HandoffRelogins(actions, mock(ConnectorHandoffs.class), relogin, mock(BrowserLogins.class),
             mock(SavedLoginAlerts.class), mock(ConversationNotices.class), new ReloginNotices(), mock(HandoffLoginContinuation.class),
             mock(AppUserRepository.class), subtasks, tasks, Clock.systemUTC());
         ConnectorApprovalBrowser browser = new ConnectorApprovalBrowser(mock(ConnectorActionRepository.class), mock(ConnectorCatalogCache.class),

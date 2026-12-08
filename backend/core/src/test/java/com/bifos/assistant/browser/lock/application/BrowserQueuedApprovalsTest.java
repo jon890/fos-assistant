@@ -106,6 +106,29 @@ class BrowserQueuedApprovalsTest {
 
 
     @Test
+    @DisplayName("넘긴 일이 15분을 넘겨 돌면 훑기가 차례만 놓아 다른 일이 차례를 받고, 그 일은 끝까지 돈다")
+    void sweepReleasesLongHandOff() throws InterruptedException {
+        CountDownLatch release = new CountDownLatch(1);
+        approvals.enter(USER, ACTION, () -> approvals.handOffIfRunning(USER, ACTION, "test-long", () -> await(release)), () -> {
+        });
+        assertThat(turns.holder(USER)).contains(ACTION);
+
+        Instant start = clock.instant();
+        clock.set(start.plus(BrowserQueuedApprovals.HAND_OFF_MAX).minusSeconds(1));
+        approvals.sweep();
+        assertThat(turns.holder(USER)).as("상한 전에는 쥔다").contains(ACTION);
+        clock.set(start.plus(BrowserQueuedApprovals.HAND_OFF_MAX).plusSeconds(1));
+        approvals.sweep();
+
+        assertThat(turns.holder(USER)).isEmpty();
+        assertThat(turns.request(USER, "turn:after", null, false).granted()).isTrue();
+        release.countDown();
+        tasks.awaitIdle(Duration.ofSeconds(5));
+        assertThat(turns.holder(USER)).as("뒤늦게 끝난 넘긴 일은 다른 일의 차례를 놓지 않는다").contains("turn:after");
+    }
+
+
+    @Test
     @DisplayName("다른 일이 쓰는 중에 승인하면 줄에 서고, 앞 일이 놓으면 기다리던 비서 일보다 먼저 한 번만 돈다")
     void queuedRunsOnceBeforeWaitingAgents() throws InterruptedException {
         turns.request(USER, "turn:1", null, false);
