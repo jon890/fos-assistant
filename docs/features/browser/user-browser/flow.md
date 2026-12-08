@@ -119,10 +119,10 @@ flowchart LR
 - User-Agent 를 덮어쓰지 않는다. Chromium 이 정한 Linux 표기가 그대로 나가고 `navigator.webdriver` 는 `false` 다.
 - 창은 1920x1080 이고 페이지 영역은 탭 줄과 주소 창을 뺀 1919x936 이다. headless 때도 1920x937 이었다.
 - 그래픽 장치가 없어 WebGL 은 `--enable-unsafe-swiftshader` 로 SwiftShader 가 그린다.
-- 렌더러 프로세스 수에 `--renderer-process-limit=8` 로 느슨한 상한을 준다. 운영 컨테이너의 프로세스 수 한도(스레드 포함)에 닿지 않게 하려는 것이고, 값의 근거는 `browser-image/entrypoint.py` 의 주석이 갖는다. 상한을 넘으면 Chromium 이 같은 사이트의 탭끼리만 렌더러를 함께 쓴다. 사이트 격리 때문에 서로 다른 사이트의 탭은 렌더러를 따로 띄워 8개를 넘을 수 있다.
-- 중계는 연결마다 스레드를 띄운다. 스레드를 만들지 못하거나 Chrome 에 붙지 못해 연결을 닫으면 그 까닭의 종류(`thread_start_failed`, `chrome_connect_failed`)만 컨테이너 로그에 남긴다. 같은 까닭은 10초에 한 줄로 묶는다.
+- 렌더러 프로세스 수에 `--renderer-process-limit=8` 로 느슨한 상한을 준다. 운영 컨테이너의 프로세스 수 한도(스레드 포함)에 닿지 않게 하려는 것이고, 값의 근거는 `browser-image/entrypoint.ts` 의 주석이 갖는다. 상한을 넘으면 Chromium 이 같은 사이트의 탭끼리만 렌더러를 함께 쓴다. 사이트 격리 때문에 서로 다른 사이트의 탭은 렌더러를 따로 띄워 8개를 넘을 수 있다.
+- 시작 스크립트와 중계는 TypeScript 이고 이미지 안의 node 가 실행한다. 중계는 이벤트 루프 하나로 모든 연결을 받아, 연결이 늘어도 컨테이너의 프로세스 수를 쓰지 않는다. Chrome 에 붙지 못해 연결을 닫으면 그 까닭과 오류 코드(`reason=chrome_connect_failed kind=ECONNREFUSED`)만 컨테이너 로그에 남긴다. 같은 까닭은 10초에 한 줄로 묶는다.
 - 세 자식(Xvfb, Chromium, 중계) 가운데 하나가 끝나면 모두 끈다. 끌 때는 Chromium 을 먼저 끄고 기다려 프로필을 정상 종료로 남긴다.
-- `.github/workflows/browser-image.yml` 이 합성 값으로 빌드하고 `browser-image/scripts/probe.py` 로 띄워 CDP, 화면 사진, screencast, 다른 주소의 접속 거절을 본다.
+- `.github/workflows/browser-image.yml` 이 합성 값으로 빌드하고 `browser-image/scripts/probe.ts` 로 띄워 CDP, 화면 사진, screencast, 다른 주소의 접속 거절을 본다.
 
 ### 상태 전이
 
