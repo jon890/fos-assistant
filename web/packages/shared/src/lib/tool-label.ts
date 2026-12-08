@@ -281,7 +281,7 @@ const LABELS: Record<string, Label> = {
     running: "내 브라우저의 화면을 사진으로 보고 있어요",
     done: "내 브라우저의 화면을 사진으로 봤어요",
   },
-  // 닫기, 열기, 쓰기가 아닌 누르기는 승인 없이 바로 한다(profile-browser-sync 「두 번째 PR 쓰기 판정과 승인 없는 동작」).
+  // 닫기, 열기, 남기기, 쓰기가 아닌 누르기는 승인 없이 바로 한다(profile-browser-sync 「두 번째 PR 쓰기 판정과 승인 없는 동작」, browser-lock 「비서 일의 탭」).
   browser_tab_close: {
     running: "내 브라우저의 탭을 닫고 있어요",
     done: "내 브라우저의 탭을 닫았어요",
@@ -304,6 +304,7 @@ const LABELS: Record<string, Label> = {
     running: "로그인이 필요한지 확인하고 있어요",
     done: "로그인이 필요하다고 알렸어요",
   },
+  browser_tab_keep: { running: "탭을 남기고 있어요", done: "탭을 남겼어요" },
   browser_page_click: {
     running: "내 브라우저의 화면에서 누르고 있어요",
     done: "내 브라우저의 화면에서 눌렀어요",
@@ -382,6 +383,7 @@ const BROWSER_TOOLS: readonly string[] = [
   "service_connect",
   "browser_turn_wait",
   "browser_login_needed",
+  "browser_tab_keep",
 ];
 
 /** 줄에 바로 보여도 되는 `detail` 인가. 검색어와 사진 질문, 브라우저 도구의 사이트 이름만 사람 말이다. */
