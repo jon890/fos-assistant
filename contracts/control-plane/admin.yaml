@@ -4826,6 +4826,7 @@ components:
           format: int64
         medianSecondsToFirstAction:
           type: integer
+          nullable: true
           format: int64
     MetricsResponse:
       type: object
@@ -4854,7 +4855,9 @@ components:
           format: date-time
         lastUsedAt:
           type: string
+          nullable: true
           format: date-time
         revokedAt:
           type: string
+          nullable: true
           format: date-time
