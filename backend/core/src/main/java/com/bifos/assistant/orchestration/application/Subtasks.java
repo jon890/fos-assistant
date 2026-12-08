@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -73,15 +74,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
     private final Clock clock;
 
 
-    /**
-     * 일 하나를 저장한다. 차례 정하기는 부르는 쪽({@link SubtaskScheduler#create})이 부른다.
-     *
-     * @param createKey 만든 요청의 키. 줄마다 뒤에 {@code :<순번>} 을 붙여 적는다
-     * @param originExecutionId 일을 맡긴 답의 실행. 하위 작업 실행의 부모다
-     * @param workTitle 비서가 붙인 일 이름. 없으면 null
-     * @return 일 번호
-     * @throws IllegalArgumentException 줄이 없거나, 자기 순번 이상을 가리키는 {@code after} 가 있다
-     */
+    /** 일 하나를 저장한다. 차례 정하기는 {@link SubtaskScheduler#create} 가 한다. */
     Long save(
         Long userId, Long conversationId, Long originExecutionId, Long questionMessageId, String createKey,
         List<NewSubtask> steps, String workTitle) {
@@ -376,9 +369,17 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
     /** 실행 줄을 만들기 전에 끝난 하위 작업을 끝 상태로 바꾸고 일을 정리한다. 대화가 지워졌으면 그만둠, 에이전트를 쓸 수 없으면 실패다. */
     void endBeforeRun(Long userId, Long subtaskId, SubtaskStatus to, Instant startedAt) {
+        endBeforeRun(userId, subtaskId, to, startedAt, ignored -> {
+        });
+    }
+
+
+    void endBeforeRun(Long userId, Long subtaskId, SubtaskStatus to, Instant startedAt, Consumer<DelegatedSubtask> onEnded) {
         locked(userId, now -> {
             if (subtasks.end(subtaskId, SubtaskStatus.RUNNING, to, startedAt, now) == 1) {
-                subtasks.findById(subtaskId).ifPresent(subtask -> settleWorkLocked(subtask.workId(), now));
+                DelegatedSubtask subtask = subtasks.findById(subtaskId).orElseThrow();
+                onEnded.accept(subtask);
+                settleWorkLocked(subtask.workId(), now);
             }
             return null;
         });

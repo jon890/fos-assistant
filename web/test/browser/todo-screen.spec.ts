@@ -15,7 +15,7 @@ test.beforeEach(async ({ page }, testInfo) => {
   if (testInfo.project.name === "mobile") await page.setViewportSize({ width: 360, height: 780 });
 });
 
-const PLACE_LABELS = ["대화", "할 일", "사용 사례", "연결", "설정"];
+const PLACE_LABELS = ["대화", "할 일", "맡길 일", "연결", "설정"];
 const SHOPPING = { code: "shopping", name: "쇼핑 담당", icon: null, color: null };
 
 function places(page: Page): Locator {

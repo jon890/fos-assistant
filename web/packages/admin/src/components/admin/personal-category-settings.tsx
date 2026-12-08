@@ -15,7 +15,7 @@ import { sharedCategoryName } from "@fos/shared/lib/provider-label.ts";
 export type CategoryDraft = {
   sharedName: string;
   providersRead: boolean;
-  personal: PersonalCategory[];
+  personal: readonly PersonalCategory[];
 };
 
 /**

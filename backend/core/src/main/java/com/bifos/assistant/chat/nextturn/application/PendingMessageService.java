@@ -21,6 +21,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.time.Instant;
+import com.bifos.assistant.chat.conversation.domain.PlanChoice;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
@@ -100,7 +101,13 @@ public class PendingMessageService {
      */
     public PendingQueue enqueue(
         CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId) {
-        return enqueue(user, conversationId, text, steerRequested, replyMessageId, null);
+        return enqueue(user, conversationId, text, steerRequested, replyMessageId, List.of());
+    }
+
+
+    public PendingQueue enqueue(CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId,
+        List<PlanChoice> planChoices) {
+        return enqueue(user, conversationId, text, steerRequested, replyMessageId, null, planChoices);
     }
 
 
@@ -111,24 +118,26 @@ public class PendingMessageService {
      * @throws ApiException 줄이 가득 차면 {@code PENDING_QUEUE_FULL}
      */
     public PendingQueue enqueueResume(CurrentUser user, Long conversationId, String text, ResumeRef resume) {
-        return enqueue(user, conversationId, text, false, null, resume);
+        return enqueue(user, conversationId, text, false, null, resume, List.of());
     }
 
 
     private PendingQueue enqueue(
-        CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume) {
+        CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume,
+        List<PlanChoice> planChoices) {
         Conversation conversation = access.requireOwn(user, conversationId);
         requireQueueable(conversation);
         if (replyMessageId != null) {
             replyTargets.resolve(conversation, new ReplyPick(replyMessageId, null, null));
         }
-        Long judgeRoot = replyMessageId == null && resume == null ? steer.judgeRoot(conversation, text, steerRequested).orElse(null) : null;
+        Long judgeRoot = replyMessageId == null && resume == null && (planChoices == null || planChoices.isEmpty())
+            ? steer.judgeRoot(conversation, text, steerRequested).orElse(null) : null;
         AtomicReference<Long> judgedId = new AtomicReference<>();
         PendingMessages changed = pendingMessages.change(conversation.id(), queue -> {
             if (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS) {
                 throw new ApiException(ErrorCode.PENDING_QUEUE_FULL, "the pending queue is full");
             }
-            PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId, resume);
+            PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId, resume, planChoices);
             judgedId.set(null);
             if (judgeRoot != null && !queue.held()) {
                 // 판단 표시는 글을 더하는 같은 잠금 안에서 붙인다. 따로 붙이면 그 사이 다른 turn 이 그 글을 꺼내 간다(스펙 DECISION11)
