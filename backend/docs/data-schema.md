@@ -709,6 +709,15 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 - 대화를 정리하면 이 칸을 비운다. 값은 번호뿐이지만 정리한 대화의 메시지를 가리키지 않게 한다
 - 옛 `execution_question` 테이블은 지웠다. `V20261102053011` 이 그 줄을 이 칸으로 옮겼고, 배포를 확인한 뒤 `V20261102074318` 이 직전 이미지가 옛 테이블에만 쓴 질문을 다시 옮긴 다음 `V20261102074322` 가 테이블을 지웠다([ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md)). 다시 옮길 때 이미 정리한 대화(`conversation.purged_at` 이 있는)의 실행은 옮기지 않고 그 실행의 칸을 비운다. 직전 이미지로 되돌린 동안 옛 코드가 정리한 대화에 앞서 옮긴 값이 남아 있을 수 있어서다. 질문이 없는 실행이 있어 이 칸은 NULL 을 허용한다
 
+**`response_` 로 시작하는 칸은 사람이 보낸 대화 turn 과 평가 문항의 응답 시간이다.** 쓰는 때와 묶음의 뜻은 [응답 시간 추이 설계](../../docs/features/admin/response-time-trends/design.md) 가 갖는다. 이 칸이 생기기 전의 실행은 비어 있고 채우지 않는다.
+
+- 실행 엔티티에 두지 않고 같은 표를 보는 읽기 전용 모양 `ResponseTimeRecord` 로만 읽는다. 쓰기는 `ResponseTimeRepository` 의 조건부 UPDATE 로 칸마다 비어 있을 때 한 번만 한다. 다른 흐름의 엔티티 저장이 덮지 않는다
+- `response_scope` 는 측정을 열 때 정한다. 사람이 보낸 turn 과 답을 받지 못한 질문의 다시 시도는 `CHAT`, 실행의 사용자가 평가 전용(`app_user.evaluation`)이면 `EVAL` 이다. 비면 재지 않은 실행이다. `response_time_version` 은 측정 정의의 버전이다
+- `response_started_at` 은 사용자가 질문을 보낸 때, `response_first_display_at` 은 비서가 낸 첫 표시, `response_first_answer_at` 은 답 글의 첫 조각, `response_answered_at` 은 성공한 답을 저장한 때다. 시각이 없으면 비워 두고 0 으로 채우지 않는다
+- `response_prep_json` 은 제출까지 준비 시간 칸(`wait`, `save`, `context`, `memory`, `tier`, `other`, `total`, 밀리초)이고 칸 합이 `total` 이다. 제출하지 못한 실행은 비어 있다
+- `response_kind`, `response_outcome`, `response_done_at`, `response_seq_all`, `response_seq_tier` 는 묶음에 넣을 때 사용자 행 잠금 안에서 함께 적는다. `CHAT` 만 순번을 받는다. `(user_id, response_kind, response_seq_all)` 과 `(user_id, response_kind, model_tier, response_seq_tier)` 가 유일하다. `(response_scope, response_seq_all, response_answered_at)` 색인으로 아직 묶음에 넣지 않은 실행을 찾는다
+- `response_time_all_model_calls_json`, `response_time_tier_model_calls_json` 은 묶음의 20번째 실행에만, 마감 뒤 한 번 적는 그 묶음의 모델 왕복 집계다. 시각과 토큰 수만 담고 대화 내용은 담지 않는다. 대화를 지워도 남는다
+
 토큰 수는 실행 한 번의 **합계**다. 자식 실행의 토큰은 부모의 합계에 들어 있지 않다([`hermes/docs/contract/delegation.md`](../../hermes/docs/contract/delegation.md#자식-session-으로-결과와-토큰을-보완한다) 의 "자식 session 으로 결과와 토큰을 보완한다").
 그래서 부모와 자식을 더한 합계는 실행 트리의 줄과, 실행 줄이 없는 native 자식의 `subagent_usage_job` 줄을 더해 만든다. 어느 줄도 두 번 세지 않는다.
 **`runtime` 은 그 실행이 돈 Agent Runtime 이다.** 시작할 때 에이전트의 값을 옮겨 적고 바꾸지 않는다. `profile_name` 은 그 런타임의 격리 단위라, Hermes 가 아닌 런타임의 줄에는 profile 이름이 아니라 주인마다 다른 단위 이름이 있다. 이미 보낸 실행의 조회와 중지는 이 두 칸으로 대상을 만든다. 이 칸이 생기기 전의 줄은 `HERMES` 다. 값은 `HERMES` 와 `ACP` 다. 옛 `ZEROCLAW` 줄은 `V20261105074452` 가 `ACP` 로 바꿨다.
