@@ -6,7 +6,7 @@
 - **areas**: `security, operations`
 - **현재 규칙의 원본**: [`AGENTS.md`](../../AGENTS.md) 「지켜야 할 것」, [`docs/code-architecture.md`](../code-architecture.md) 「비밀값을 두는 곳」, 스펙 [`secret-store/spec.md`](../features/platform/secret-store/spec.md), 설계 [`secret-store/design.md`](../features/platform/secret-store/design.md)
 - [ADR-20261008 / data-encryption](../../backend/docs/adr/ADR-20261008-data-encryption.md) 의 KEK 를 그대로 쓰고, KEK 교체 때 다시 감싸는 대상에 `server_secret` 줄을 더한다.
-- 2026-12-09 개정(사용자 확인 대기): [브라우저 서비스 설계](../features/browser/browser-service/design.md) 의 DECISION1 이 아래 표의 "KEK 가 없을 때" 에 예외 하나를 제안한다. 브라우저 서비스의 서명 비밀(`browser_service`)은 KEK 가 없으면 저장하지 않되, 값을 쓰는 기능을 끄지 않고 Control Plane 의 메모리에만 둔다. KEK 가 없는 설치에서 지금 되는 "내 브라우저" 를 막지 않으려는 것이다. 사용자가 다른 쪽을 고르면 이 줄을 지운다. 아직 구현하지 않았다
+- 2026-12-09 개정(사용자 결정 2026-12-09): [브라우저 서비스 설계](../features/browser/browser-service/design.md) 의 DECISION1 이 아래 표의 "KEK 가 없을 때" 에 예외 하나를 둔다. 브라우저 서비스의 서명 비밀(`browser_service`)은 KEK 가 없으면 저장하지 않되, 값을 쓰는 기능을 끄지 않고 Control Plane 의 메모리에만 둔다. KEK 가 없는 설치에서 지금 되는 "내 브라우저" 를 막지 않으려는 것이다. 아직 구현하지 않았다
 
 ### 결정
 
