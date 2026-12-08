@@ -3,12 +3,13 @@ import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import test from "node:test";
-import { blankFences, normalizeHeading, sectionNames } from "./markdown.ts";
+import { blankFences, normalizeHeading, QUOTED_SECTION_TARGET, sectionNames } from "./markdown.ts";
 
 const REPO_ROOT = join(import.meta.dirname, "../../");
 
-/** Markdown 링크와, 링크 바로 뒤에 붙은 절 이름 「…」 이다. 코드가 문서를 가리키는 방향은 `doc-references.test.ts` 가 본다. */
-const LINK = /\[[^\]]*\]\(([^)\s]+)\)(?:[`})]{0,2} ?(?:의)? ?「([^」]+)」)?/g;
+/** Markdown 링크와, 링크 바로 뒤에 붙은 절 이름 「…」 나 "…" 다. 코드가 문서를 가리키는 방향은 `doc-references.test.ts` 가 본다. */
+const LINK = /\[[^\]]*\]\(([^)\s]+)\)(?:[`})]{0,2} ?(?:의)? ?(?:「([^」]+)」|"([^"]+)"))?/dg;
+
 
 export interface DocLink {
   /** 저장소 root 기준으로 푼 대상 경로다. 앵커는 뺐다. */
@@ -26,7 +27,9 @@ export function findLinks(markdown: string, file: string): DocLink[] {
       const [path] = match[1].split("#");
       if (path === "" || /^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith("<")) continue;
       const target = posix.normalize(posix.join(posix.dirname(file), decodeURI(path)));
-      const section = match[2] === undefined ? undefined : lineText.slice(match.index).match(/「([^」]+)」/)?.[1];
+      // 절 이름은 백틱을 지우기 전 원문에서 읽는다. 절 이름 안의 `@` 같은 백틱 글을 잃지 않게 한다
+      const quoted = match.indices?.[2] ?? (QUOTED_SECTION_TARGET.test(target) ? match.indices?.[3] : undefined);
+      const section = quoted === undefined ? undefined : lineText.slice(quoted[0], quoted[1]);
       links.push({ target, section, line: index + 1 });
     }
   });
@@ -82,6 +85,16 @@ test("링크는 그 문서 자리 기준으로 풀고 앵커는 뺀다", () => {
   assert.deepEqual(findLinks("[a](../adr/ADR-001-x.md#결정) 의 「결정」", "guide/backend/x.md"), [
     { target: "guide/adr/ADR-001-x.md", section: "결정", line: 1 },
   ]);
+});
+
+test("기능 README 와 flow.md 뒤의 큰따옴표 절 이름도 읽고 다른 문서 뒤의 큰따옴표는 절로 읽지 않는다", () => {
+  assert.deepEqual(
+    findLinks('[a](../chat/flow.md) 의 "지난 `@` 맡김" 과 [b](../../../adr/ADR-001-x.md) 의 "인용한 문장"', "docs/features/agent/x/spec.md"),
+    [
+      { target: "docs/features/agent/chat/flow.md", section: "지난 `@` 맡김", line: 1 },
+      { target: "docs/adr/ADR-001-x.md", section: undefined, line: 1 },
+    ],
+  );
 });
 
 test("헤딩과 굵은 항목 이름을 절로 읽는다", () => {
