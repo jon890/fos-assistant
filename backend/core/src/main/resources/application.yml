@@ -203,8 +203,8 @@ assistant:
     max-running-subtasks: 4
     # 하위 작업에 넘기는 앞 하위 작업 결과 하나의 길이 상한
     step-input-max-chars: 20000
-    # 비서가 맡기기 전에 계획 카드를 보일 수 있다. 웹이 계획 카드를 그리는 PR 이 켠다(plan-preview design DECISION8)
-    plan-preview: false
+    # 비서가 맡기기 전에 계획 카드를 보일 수 있다. 웹이 계획 카드를 그리는 PR 에서 켰다(plan-preview design DECISION8)
+    plan-preview: true
     # 맡은 에이전트의 보고(agent_report)에 두는 글 길이 상한. 넘는 글은 자르고, 칸 수를 넘으면 거절한다(multi-task-card design 「맡은 에이전트의 결과 보고」)
     report:
       summary-max-chars: 200
