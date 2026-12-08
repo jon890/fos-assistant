@@ -20,7 +20,9 @@ import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -79,9 +81,18 @@ public class BrowserGiveBackResumer {
     public void onGivenBack(BrowserGivenBack event) {
         Set<String> resumed = new HashSet<>();
         try {
+            // 카드를 모두 닫은 뒤에 글을 넣는다. 앞 카드의 글이 연 turn 이 사람 메시지로 저장되면 뒤 카드의 닫기가 그 글을 사람이 넘어간 것으로 보기 때문이다
+            List<Runnable> sends = new ArrayList<>();
             users.findById(event.userId())
                 .map(user -> new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()))
-                .ifPresent(user -> cards(event).values().forEach(card -> resume(user, card).ifPresent(resumed::add)));
+                .ifPresent(user -> cards(event).values().forEach(card -> resume(user, card, sends).ifPresent(resumed::add)));
+            sends.forEach(send -> {
+                try {
+                    send.run();
+                } catch (RuntimeException ex) {
+                    log.warn("browser give back send failed userId={} kind={}", event.userId(), ex.getClass().getSimpleName());
+                }
+            });
         } catch (RuntimeException ex) {
             log.warn("browser give back resume failed userId={} kind={}", event.userId(), ex.getClass().getSimpleName());
         } finally {
@@ -113,8 +124,11 @@ public class BrowserGiveBackResumer {
     }
 
 
-    /** 카드 하나를 닫고 이어 간다. 이어 간 일의 차례 열쇠를 돌려준다. 실패하면 비어 있고 그 카드는 열린 채 남아 카드의 단추로 다시 할 수 있다. */
-    private Optional<String> resume(CurrentUser user, ConnectorAction card) {
+    /**
+     * 카드 하나를 닫고 이어 간다. 넣을 글은 {@code sends} 에 모아 모든 카드를 닫은 뒤 넣는다. 이어 간 일의 차례 열쇠를 돌려준다. 실패하면 비어 있고 그 카드는
+     * 열린 채 남아 카드의 단추로 다시 할 수 있다.
+     */
+    private Optional<String> resume(CurrentUser user, ConnectorAction card, List<Runnable> sends) {
         Optional<String> key = executions.findById(card.originExecutionId())
             .filter(execution -> Objects.equals(execution.userId(), user.id()))
             .map(BrowserTurnKeys::of);
@@ -122,7 +136,8 @@ public class BrowserGiveBackResumer {
             key.ifPresent(held -> seats.resuming(user.id(), held, card.conversationId()));
             HandoffCloseView closed = buttons.closeForGiveBack(user, card);
             if (closed.result() == HandoffCloseResult.CONTINUE) {
-                send(user, card, doneText(closed.siteName(), card.handoff().need()));
+                String text = doneText(closed.siteName(), card.handoff().need());
+                sends.add(() -> send(user, card, text));
                 return key;
             }
             return closed.result() == HandoffCloseResult.RESUMED ? key : Optional.empty();

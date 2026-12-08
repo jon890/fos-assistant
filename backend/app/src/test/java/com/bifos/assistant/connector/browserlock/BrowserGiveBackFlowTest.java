@@ -135,6 +135,30 @@ class BrowserGiveBackFlowTest {
 
 
     @Test
+    @DisplayName("같은 대화에 멈춘 답이 둘이면 돌려주기가 두 카드를 모두 이어 가고, 앞 카드의 글을 사람이 넘어간 것으로 보지 않는다")
+    void givesBackTwoCardsInOneConversation() {
+        takenAt(now.minus(Duration.ofMinutes(5)));
+        AgentExecution second = executions.save(AgentExecution.builder()
+            .userId(owner.id())
+            .conversationId(conversation.id())
+            .agentId(agent.id())
+            .profileName(PROFILE)
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .timing(now.minus(Duration.ofMinutes(9)), now.minus(Duration.ofMinutes(8)))
+            .build());
+        UUID first = card("HUMAN_BROWSER", now.minus(Duration.ofMinutes(4)));
+        UUID other = card("HUMAN_BROWSER", now.minus(Duration.ofMinutes(3)), second, conversation);
+
+        handovers.giveBack(owner.id(), null);
+
+        assertThat(outcomeOf(first)).isEqualTo("DONE");
+        assertThat(outcomeOf(other)).isEqualTo("DONE");
+        assertThat(sent()).filteredOn(text -> text.contains(GIVEN_BACK)).hasSize(2);
+    }
+
+
+    @Test
     @DisplayName("멈춘 뒤 같은 대화에 사람이 새 글을 보냈으면 멈춘 답은 이어 가지 않고 넘어간 것으로 닫는다")
     void movedOnAnswerIsNotContinued() {
         takenAt(now.minus(Duration.ofMinutes(5)));
