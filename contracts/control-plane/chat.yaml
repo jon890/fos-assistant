@@ -5260,16 +5260,7 @@ components:
           - $ref: '#/components/schemas/NativeResultView'
           - {type: string, nullable: true, enum: [null]}
         connector:
-          type: object
-          nullable: true
-          description: 플러그인 도구가 아니면 null 이다. 모양은 ConnectorToolName 과 같다
-          required: [service, title]
-          properties:
-            service:
-              type: string
-            title:
-              type: string
-              nullable: true
+          $ref: common.yaml#/components/schemas/ConnectorToolName
         notice:
           oneOf:
           - $ref: '#/components/schemas/RoomNoticeLink'
