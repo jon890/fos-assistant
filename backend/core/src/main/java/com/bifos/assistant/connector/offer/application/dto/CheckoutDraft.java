@@ -44,6 +44,13 @@ public record CheckoutDraft(long executionId, long rootId, long connectionId, St
     }
 
 
+    /** 막힌 준비를 처음부터 다시 한다. 시작 시각과 개정은 그대로라 같은 준비 권한(같은 30분)을 쓴다. */
+    public CheckoutDraft restart() {
+        return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, null, null, checkoutPages,
+            avoidLabels, revision, null, false, null);
+    }
+
+
     public CheckoutDraft handoff(Long id) {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
             checkoutPages, avoidLabels, revision, sheet, ended, id);

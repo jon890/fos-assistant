@@ -28,6 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -140,6 +141,17 @@ public class SubtaskOfferWaits {
                 });
             });
         }
+    }
+
+
+    /** 그 하위 작업의 고른 카드 가운데 주문서 준비가 그 넘기기를 기억한 카드 번호다. 막힌 준비 넘기기가 아니면 비어 있다. */
+    @Transactional(readOnly = true)
+    public Optional<UUID> offerOfHandoff(Long subtaskId, Long actionId) {
+        return offers.findOfSubtask(subtaskId).stream()
+            .filter(offer -> offer.status() == OfferStatus.CHOSEN
+                && draft(offer).filter(found -> Objects.equals(found.handoffId(), actionId)).isPresent())
+            .map(ProductOffer::publicId)
+            .findFirst();
     }
 
 

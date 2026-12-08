@@ -174,6 +174,12 @@ class CheckoutDrafts {
         }
         if (draft.handoffId() != null) {
             var handoff = actions.findById(draft.handoffId()).map(action -> action.handoff()).orElse(null);
+            if (handoff != null && handoff.outcome() == HandoffOutcome.RETRY) {
+                // 사람이 막힌 준비를 처음부터 다시 하라고 했다. 새 권한을 만들지 않고 같은 초안을 비워 상품 탭부터 다시 연다
+                draft = draft.restart();
+                seal(row, draft);
+                return new Preparation(binding.agent().hermesProfile(), binding.mcpServer(), draft, true);
+            }
             if (handoff == null || handoff.outcome() != HandoffOutcome.DONE) {
                 return new Preparation(binding.agent().hermesProfile(), binding.mcpServer(), draft, false);
             }

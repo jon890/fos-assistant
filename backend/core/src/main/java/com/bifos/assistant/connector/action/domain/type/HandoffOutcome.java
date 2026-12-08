@@ -22,5 +22,10 @@ public enum HandoffOutcome {
      * 보냈다. 실패가 아니고 카드를 낸 turn 의 상태가 카드의 끝 상태를 정한다(docs/features/agent/multi-task-card/design.md 의 「대화가 넘어간 로그인
      * 카드」).
      */
-    MOVED_ON
+    MOVED_ON,
+    /**
+     * 하위 작업의 막힌 주문서 준비 넘기기를 「다시 하기」 로 닫았다. 그 하위 작업이 같은 카드와 같은 준비 권한으로 주문서 준비를 처음부터 다시 한다
+     * (docs/features/connectors/purchase-flow/design.md 의 「막힌 넘기기의 다시 하기」).
+     */
+    RETRY
 }

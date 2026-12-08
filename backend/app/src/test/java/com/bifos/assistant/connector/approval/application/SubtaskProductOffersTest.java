@@ -8,6 +8,9 @@ import static org.mockito.Mockito.doAnswer;
 import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
@@ -75,6 +78,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     SessionOwnerResolver owners;
     @Autowired
     OfferApprovals offerApprovals;
+    @Autowired
+    HandoffButtons buttons;
     /** 담당이 고른 값을 쓸 수 없어 카드를 열어 둔 답과 최종 결제 승인이 꺼져 버린 답이다({@code ProductOfferIntakeService}). */
     static final String PICK_UNUSABLE = "고른 값이 카드에 없어 사람이 고르게 카드를 열어 두었다.";
     static final String PICK_FINAL_OFF = "최종 결제 승인이 꺼져 있어 사람이 고르게 카드를 열어 두었다.";
@@ -513,6 +518,42 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         var state = waits.of(subtaskId, since);
         assertThat(state.timedOut()).isFalse();
         assertThat(state.inputs()).singleElement().asString().contains("다시 찾기를 눌렀다");
+    }
+
+
+    @Test
+    @DisplayName("하위 작업의 막힌 주문서 준비 넘기기를 다시 하기로 닫으면 다시 실행 입력에 처음부터 다시 하라는 글과 카드 번호가 있고, 같은 카드의 이어 가기가 같은 준비 권한으로 상품 탭부터 다시 연다. 하위 작업이 아닌 넘기기는 거절한다")
+    void retryStuckPreparationHandoff() throws Exception {
+        useFinalPurchase();
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        offers.choose(user, offerId, new OfferChoice(0, Map.of("색상", "빨강"), 2), true);
+        background.awaitIdle(Duration.ofSeconds(10));
+        answerPreparation();
+        var caller = owners.resolve(profile, session, session);
+        resumes.resume(user, caller, null, false, offerId);
+        resumes.resume(user, caller, "옵션 팝업이 닫히지 않는다", false, offerId);
+        var raw = ByteBuffer.wrap(jdbc.queryForObject("select public_id from connector_action where user_id = ? and handoff_need is not null",
+            byte[].class, user.id()));
+        UUID handoffId = new UUID(raw.getLong(), raw.getLong());
+        clock.set(clock.instant().plusSeconds(1));
+        Instant since = clock.instant();
+
+        jdbc.update("update agent_execution set subtask_id = null where hermes_session_id = ?", session);
+        assertThatThrownBy(() -> buttons.close(user, conversationId(), handoffId, HandoffCloseOutcome.RETRY)).as("하위 작업이 아닌 넘기기")
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+        jdbc.update("update agent_execution set subtask_id = ? where hermes_session_id = ?", subtaskId, session);
+        clock.set(clock.instant().plusSeconds(5));
+
+        assertThat(buttons.close(user, conversationId(), handoffId, HandoffCloseOutcome.RETRY)).isEqualTo(HandoffCloseResult.RESUMED);
+        assertThat(jdbc.queryForObject("select handoff_outcome from connector_action where user_id = ? and handoff_need is not null", String.class,
+            user.id())).isEqualTo("RETRY");
+        assertThat(waits.of(subtaskId, since).inputs()).singleElement().asString()
+            .contains("주문서 준비를 처음부터 다시 해 달라고 했다")
+            .contains("카드 번호: " + offerId);
+
+        resumes.resume(user, caller, null, false, offerId);
+        assertThat(offerArgs.get()).as("같은 카드의 이어 가기가 상품 탭부터 다시 연다").contains("\"stage\":\"START\"");
     }
 
 

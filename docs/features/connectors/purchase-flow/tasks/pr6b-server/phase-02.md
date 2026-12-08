@@ -58,5 +58,7 @@ cd backend && ./gradlew :app:test --tests '*SubtaskProductOffersTest' --tests '*
 | `backend/core/src/main/java/com/bifos/assistant/connector/offer/application/CheckoutDrafts.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/connector/offer/application/dto/CheckoutDraft.java` | 수정 |
 | `backend/app/src/test/java/com/bifos/assistant/connector/approval/application/SubtaskProductOffersTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/connector/handoff/application/HandoffButtonsConnectTest.java` | 수정 (생성자 인자) |
+| `backend/core/src/test/java/com/bifos/assistant/connector/handoff/application/HandoffButtonsLoginTabTest.java` | 수정 (생성자 인자) |
 | `backend/docs/data-schema.md` | 수정 |
 | `docs/features/connectors/purchase-flow/tasks/pr6b-server/index.json` | 수정 (current_phase) |

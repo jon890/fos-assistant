@@ -62,6 +62,9 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
      */
     static final String NO_RETRY = "같은 동작을 새 승인으로 바로 다시 시도하지 않는다. 결과를 모르면 먼저 결과를 확인한다. "
         + "다른 방법이나 다시 할지를 사람이 정해야 하면 ask_user 로 묻는다.";
+    /** 막힌 주문서 준비 넘기기를 「다시 하기」 로 닫았을 때의 글이다(docs/features/connectors/purchase-flow/design.md 의 「막힌 넘기기의 다시 하기」). */
+    static final String RETRY = "사용자가 같은 판매처와 같은 값으로 주문서 준비를 처음부터 다시 해 달라고 했다. 열린 탭을 닫고 같은 카드 번호로 approval_resume 을 "
+        + "다시 부른다.";
     private static final String HANDOFF_DONE = "사용자가 「내 브라우저」에서 넘겨받은 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
 
     /** 「다 했어요」 가 보내던 글이다. 웹 {@code handoff.ts} 의 {@code HANDOFF_TEXT} 와 같다. 다시 로그인으로 닫은 로그인 넘기기도 같은 글이다. */
@@ -162,7 +165,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
                 continue;
             }
             if (status == null) {
-                handoffInput(action, since).ifPresent(inputs::add);
+                handoffInput(action, subtaskId, since).ifPresent(inputs::add);
                 continue;
             }
             switch (status) {
@@ -207,7 +210,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             }
             if (status != ActionStatus.WAITING) {
                 // 승인 결과와 따로, 그 줄의 넘기기(결제 등)를 사람이 마쳤다는 것도 넘긴다. WAITING 은 닫힌 넘기기가 이어 갈 수 있다는 뜻이라 위에서 본다
-                handoffInput(action, since).ifPresent(inputs::add);
+                handoffInput(action, subtaskId, since).ifPresent(inputs::add);
             }
         }
         // 하위 작업이 띄운 상품 고르기 카드와 구매 승인 카드도 기다림이다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」)
@@ -223,10 +226,14 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
 
     /** 판정 줄의 넘기기가 기준 실행 뒤에 사람이나 Control Plane 손으로 닫혔으면 넘길 글이다. */
-    private static Optional<String> handoffInput(ConnectorAction action, Instant since) {
+    private Optional<String> handoffInput(ConnectorAction action, Long subtaskId, Instant since) {
         var handoff = action.handoff();
         if (handoff == null || handoff.need() == null || !after(handoff.closedAt(), since)) {
             return Optional.empty();
+        }
+        if (handoff.outcome() == HandoffOutcome.RETRY) {
+            // 막힌 주문서 준비의 「다시 하기」 다. 준비를 다시 시작하면 카드가 넘기기를 잊으므로 카드 번호를 찾지 못하면 번호 없이 준다
+            return Optional.of(RETRY + offerWaits.offerOfHandoff(subtaskId, action.id()).map(id -> " 카드 번호: " + id).orElse(""));
         }
         if (handoff.outcome() == HandoffOutcome.DONE) {
             return Optional.of(DONE_TEXT.getOrDefault(handoff.need(), HANDOFF_DONE));
