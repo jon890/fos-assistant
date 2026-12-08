@@ -62,10 +62,9 @@ public class BrowserGateway {
         if (!access.allowed(userId)) {
             throw reject("revoked");
         }
-        // 사람이 가져간 동안 에이전트는 브라우저에 아무것도 하지 못한다(ADR-20261116 / browser-lock). 넘기기 카드의 사람 차지는 여기서 막지 않는다.
-        // 비서의 플러그인 호출은 차례 줄이 판정에서 먼저 막고, 카드가 열릴 때 열린 중계는 닫힌다. 로그인 카드의 「다 했어요」 가 돌리는 연결 확인은
-        // 카드가 열린 채 중계를 쓰므로 여기서 막으면 연결을 확인하지 못한다(browser-lock 설계 「중계와 비서 도구의 거절」)
-        if (ownership.taken(userId)) {
+        // 사람이 쥔 동안 에이전트는 브라우저에 아무것도 하지 못한다(ADR-20261116 / browser-lock)
+        boolean check = grant.kind() == BrowserGrant.Kind.CALL;
+        if (humanBlocks(userId, check)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
         // Control Plane 이 로그인 칸에 넣는 동안 플러그인은 그 브라우저에 닿지 않는다(in-chat-login 설계 DECISION5)
@@ -74,7 +73,16 @@ public class BrowserGateway {
         }
         BrowserEndpoint endpoint = browsers.ensureRunning(userId);
         browsers.touch(userId);
-        return new GatewayTarget(userId, endpoint.browserId(), endpoint.cdp());
+        return new GatewayTarget(userId, endpoint.browserId(), endpoint.cdp(), check);
+    }
+
+
+    /**
+     * 사람 차지가 그 표식의 중계를 막는가. 가져오기는 모든 표식을 막는다. 넘기기 카드의 사람 차지는 바인딩 표식(비서의 플러그인 호출)만 막고 Control Plane 의
+     * 연결 확인이 쓰는 호출 표식은 지나게 한다. 로그인 카드의 「다 했어요」 가 카드를 닫기 전에 그 확인을 돌린다(browser-lock 설계 「중계와 비서 도구의 거절」).
+     */
+    private boolean humanBlocks(Long userId, boolean check) {
+        return check ? ownership.taken(userId) : ownership.human(userId);
     }
 
 
@@ -120,7 +128,7 @@ public class BrowserGateway {
      */
     public BrowserUsageHandle watchHuman(GatewayTarget target, Runnable close) {
         BrowserUsageHandle handle = holds.watch(target.browserId(), close);
-        if (ownership.taken(target.userId())) {
+        if (humanBlocks(target.userId(), target.check())) {
             handle.close();
             close.run();
         }
@@ -145,7 +153,7 @@ public class BrowserGateway {
     /** 중계로 그 탭을 만들었다. 연결이 붙기 전에도 에이전트가 쥔 탭으로 둔다. 사람이 쥐고 있으면 두지 않는다. */
     public void created(GatewayTarget target, String targetId) {
         // 판정을 지난 뒤 사람이 넘겨받았으면 그 탭은 사람의 것이다. 회수가 지운 쥔 탭 기록을 다시 적지 않는다
-        if (ownership.taken(target.userId())) {
+        if (humanBlocks(target.userId(), target.check())) {
             return;
         }
         agentTabs.created(target.browserId(), targetId);
