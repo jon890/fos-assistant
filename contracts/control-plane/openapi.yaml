@@ -171,6 +171,16 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1resume~1hide'
   /api/v1/task-catalog/resume/restore:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1resume~1restore'
+  /api/v1/task-catalog/suggestions:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions'
+  /api/v1/task-catalog/suggestions/prepare:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1prepare'
+  /api/v1/task-catalog/suggestions/{id}/start:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1start'
+  /api/v1/task-catalog/suggestions/{id}/hide:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1hide'
+  /api/v1/task-catalog/suggestions/{id}/restore:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1restore'
   /api/v1/agents:
     $ref: './agent.yaml#/paths/~1api~1v1~1agents'
   /api/v1/agents/{code}:

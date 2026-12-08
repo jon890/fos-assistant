@@ -87,15 +87,16 @@ public class McpController {
      * 한다(ADR-20261204 / memory-auto-save).
      */
     private static final Set<String> CHECK_TREE_TOOLS = Set.of(
-        MEMORY_READ, MEMORY_SEARCH, McpTaskKnowledgeRead.NAME, McpUserProfileTools.READ,
-        AGENT_LIST, AGENT_DELEGATE, AGENT_STATUS, AGENT_STOP,
-        McpAskTool.NAME, FOLLOW_UP_PROPOSE,
-        McpConnectorListTool.NAME,
-        McpMediaObservationTools.LIST,
+        MEMORY_READ, MEMORY_SEARCH, McpTaskKnowledgeRead.NAME, McpUserProfileTools.READ, AGENT_LIST, AGENT_DELEGATE, AGENT_STATUS, AGENT_STOP,
+        McpAskTool.NAME, FOLLOW_UP_PROPOSE, McpConnectorListTool.NAME, McpMediaObservationTools.LIST,
         // 읽기와, 바꾸지 않고 승인 카드만 띄우는 지우기와 붙이기는 늘 받는다(스펙 service-concepts DECISION32).
-        McpTaskTools.LIST,
-        McpTaskTools.DELETE,
-        McpFollowUpTools.LIST, McpConnectorAttachTool.NAME, McpWorkTreeTools.LIST, McpWorkTreeTools.READ);
+        McpTaskTools.LIST, McpTaskTools.DELETE, McpFollowUpTools.LIST, McpConnectorAttachTool.NAME, McpWorkTreeTools.LIST, McpWorkTreeTools.READ);
+    /**
+     * 비서 제안 트리가 받는 도구다. 기억과 지식 문서, 작업 트리 읽기와 고른 맡길 곳에 맡기기만 받는다. 기억 쓰기, 할 일, 예약 작업, 질문 카드, 브라우저 도구는
+     * 거절한다(ADR-20261208 / task-suggestions).
+     */
+    private static final Set<String> SUGGEST_TREE_TOOLS = Set.of(
+        MEMORY_READ, MEMORY_SEARCH, AGENT_DELEGATE, AGENT_STATUS, McpWorkTreeTools.LIST, McpWorkTreeTools.READ);
     /** 기억을 쓰는 도구. 먼저 살펴보기에서는 따로 거절 문구를 낸다. */
     private static final Set<String> MEMORY_WRITE_TOOLS = Set.of(
         MEMORY_REMEMBER, McpTaskKnowledgeWrites.WRITE, McpTaskKnowledgeWrites.RESULT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpMemoryForgetTool.NAME, McpUserProfileTools.UPDATE);
@@ -280,6 +281,9 @@ public class McpController {
             return MEMORY_JOB_TOOLS.contains(toolName)
                 ? handler.handle(caller.organizing(check.get().targetCollection()), id, McpCallContext.strip(arguments))
                 : response(id, tools.notAllowedInOrganize());
+        }
+        if (check.isPresent() && check.get().trigger() == CheckTrigger.TASK_SUGGEST && !SUGGEST_TREE_TOOLS.contains(toolName)) {
+            return response(id, tools.notAllowedInCheck());
         }
         if (MEMORY_WRITE_TOOLS.contains(toolName)
             && delegatedAsks.memoryReadOnly(caller.executionId(), caller.originExecution().treeRootId())) {

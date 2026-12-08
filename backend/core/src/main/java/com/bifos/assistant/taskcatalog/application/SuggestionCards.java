@@ -1,0 +1,281 @@
+package com.bifos.assistant.taskcatalog.application;
+
+import com.bifos.assistant.deploy.application.DeployIntake;
+import com.bifos.assistant.deploy.application.dto.Admission;
+import com.bifos.assistant.feedback.application.dto.ReactionRecord;
+import com.bifos.assistant.finishedwork.application.FinishedWorkService;
+import com.bifos.assistant.finishedwork.application.dto.FinishedItem;
+import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
+import com.bifos.assistant.proactive.check.application.TaskSuggestResults;
+import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
+import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
+import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.taskcatalog.application.dto.SuggestTargetPick;
+import com.bifos.assistant.taskcatalog.application.dto.SuggestionStart;
+import com.bifos.assistant.taskcatalog.application.dto.SuggestionsView;
+import com.bifos.assistant.taskcatalog.config.TaskSuggestProperties;
+import com.bifos.assistant.usecase.domain.UseCaseCategories;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+import java.util.stream.IntStream;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 맡길 일 탭의 "비서의 제안" 이다(docs/features/agent/task-catalog/design.md 의 「제안의 하루와 상태(PR3)」, 「숨기기와 시작 기록(PR3)」).
+ *
+ * <p>그날 줄은 요청자의 비서 제안 살펴보기 줄 가운데 시작이 그날 04:00(서비스 시간대) 뒤인 마지막 줄이다. 상태 읽기는 실행을 열지 않는다. 준비 요청은 그날 줄이 없거나 실패한
+ * 때만 배경 작업에 실행을 맡기고 바로 {@code PREPARING} 을 돌려준다. 배경 작업이 살펴보기 줄을 저장하기 전에도 상태 읽기가 {@code PREPARING} 이게 연 사용자를
+ * 메모리에 든다. 모든 경로가 요청자의 기록만 읽고 쓴다. 숨기기, 시작, 되돌리기는 요청자의 사용자 줄을 잠근 트랜잭션 안에서 지금 제어를 보고 적는다(rule-68).
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class SuggestionCards {
+
+    /** 지난 제안으로 입력에 넣는 기간이다. */
+    static final Duration PAST = Duration.ofDays(30);
+    /** 지난 제안으로 입력에 넣는 카드의 최대 수다. 최근 것부터 넣는다. */
+    static final int PAST_MAX = 30;
+    private static final int REQUEST_KEY_MAX = 100;
+
+    private final LiveProperties<TaskSuggestProperties> properties;
+    private final TaskSuggestResults results;
+    private final CatalogBasisLedger bases;
+    private final ResumeCards resumeCards;
+    private final FinishedWorkService finishedWork;
+    private final SuggestTargets targets;
+    private final ProactiveCheckService checks;
+    private final AppUserRepository users;
+    private final DeployIntake intake;
+    private final BackgroundTasks backgroundTasks;
+    private final ServiceTimeProperties serviceTime;
+    private final Clock clock;
+    private final PlatformTransactionManager transactionManager;
+    /** 준비 요청이 배경 작업에 실행을 맡겼고 그 작업이 아직 끝나지 않은 사용자다. */
+    private final Set<Long> opening = ConcurrentHashMap.newKeySet();
+
+
+    /** 그날 상태와 카드다. 실행을 열지 않는다. */
+    public SuggestionsView state(CurrentUser user) {
+        if (!properties.current().enabled()) {
+            return SuggestionsView.NONE;
+        }
+        if (opening.contains(user.id())) {
+            return SuggestionsView.PREPARING;
+        }
+        ProactiveCheck today = today(user.id()).orElse(null);
+        if (today == null) {
+            return SuggestionsView.NONE;
+        }
+        if (today.status() == CheckStatus.RUNNING) {
+            return SuggestionsView.PREPARING;
+        }
+        if (today.status() != CheckStatus.SUCCEEDED || today.outcome() != CheckOutcome.FINDINGS) {
+            return SuggestionsView.NONE;
+        }
+        Set<String> closed = bases.closed(user.id());
+        return new SuggestionsView(SuggestionsView.State.READY,
+            results.cardsOf(today).stream().filter(card -> !closed.contains(card.id())).toList());
+    }
+
+
+    /**
+     * 탭을 열 때 한 번 보낸다. 그날 줄이 없거나 실패했으면 배경 작업에 실행을 맡기고 {@code PREPARING} 을 돌려준다. 그 밖에는 상태 읽기와 같은 답이다. 빈 결과로 끝난 날은
+     * 다시 열지 않는다(스펙 DECISION16).
+     */
+    public SuggestionsView prepare(CurrentUser user) {
+        if (!properties.current().enabled()) {
+            return SuggestionsView.NONE;
+        }
+        if (!reopens(today(user.id()).orElse(null))) {
+            return state(user);
+        }
+        if (opening.add(user.id())) {
+            try {
+                backgroundTasks.start("task-suggest-" + user.id(), () -> {
+                    try {
+                        open(user);
+                    } finally {
+                        opening.remove(user.id());
+                    }
+                });
+            } catch (RuntimeException | Error ex) {
+                opening.remove(user.id());
+                throw ex;
+            }
+        }
+        return SuggestionsView.PREPARING;
+    }
+
+
+    /**
+     * 비서 제안 실행을 연다. 열었으면 참이다. 설정이 꺼졌거나, 배포 중이거나, 기본 비서가 없거나 쓸 수 없거나, 사용자 자리가 없거나, 그날 줄이 이미 돌거나 결과를 냈으면
+     * 열지 않고 거짓이다. 04:00 작업과 준비 요청이 같은 입구로 연다.
+     */
+    public boolean open(CurrentUser user) {
+        if (!properties.current().enabled()) {
+            return false;
+        }
+        Optional<Admission> admitted = intake.admitAuto();
+        if (admitted.isEmpty()) {
+            log.info("배포 중이라 비서 제안을 열지 않았다 userId={}", user.id());
+            return false;
+        }
+        try (Admission admission = admitted.get()) {
+            Optional<SuggestTargetPick> picked = targets.of(user);
+            if (picked.isEmpty()) {
+                log.info("기본 비서가 없거나 판정 plugin 이 없어 비서 제안을 열지 않았다 userId={}", user.id());
+                return false;
+            }
+            checks.startTaskSuggest(user, picked.get().primary().code(), picked.get().delegates(), context(user));
+            log.info("비서 제안을 열었다 userId={} delegates={}", user.id(), picked.get().delegates().size());
+            return true;
+        } catch (ApiException ex) {
+            log.info("비서 제안을 열지 못했다 userId={} code={}", user.id(), ex.code());
+            return false;
+        } catch (RuntimeException ex) {
+            log.warn("비서 제안을 열지 못했다 userId={}", user.id(), ex);
+            return false;
+        }
+    }
+
+
+    /**
+     * 그 제안을 시작했다고 적고 목표 글과 단계를 돌려준다. 그날 카드에 없는 번호(남의 번호, 지난 날의 번호)면 아무것도 적지 않는다.
+     *
+     * @throws ApiException 그날 카드에 없으면 {@code TASK_SUGGESTION_NOT_FOUND}
+     */
+    public SuggestionStart start(CurrentUser user, String id) {
+        return locked(user.id(), () -> {
+            SuggestedCard card = todayCard(user.id(), id)
+                .orElseThrow(() -> new ApiException(ErrorCode.TASK_SUGGESTION_NOT_FOUND, "task suggestion not found"));
+            bases.start(user.id(), id);
+            return new SuggestionStart(card.goal(), card.steps());
+        });
+    }
+
+
+    /**
+     * 그 제안을 숨긴다. 그날 카드에 없는 번호면 아무것도 하지 않는다.
+     *
+     * @param requestKey 재전송을 한 사건으로 합치는 열쇠. 없으면 null
+     */
+    public void hide(CurrentUser user, String id, String requestKey) {
+        if (requestKey != null && (requestKey.isBlank() || requestKey.length() > REQUEST_KEY_MAX)) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "requestKey must be 1 to 100 characters");
+        }
+        locked(user.id(), () -> {
+            if (todayCard(user.id(), id).isPresent()) {
+                bases.hide(user.id(), id, requestKey);
+            }
+            return null;
+        });
+    }
+
+
+    /** 숨긴 그 제안을 되돌린다. 요청자가 숨긴 근거만 되돌리고, 없으면 아무것도 하지 않는다. */
+    public void restore(CurrentUser user, String id) {
+        locked(user.id(), () -> {
+            bases.restore(user.id(), id);
+            return null;
+        });
+    }
+
+
+    /** 그 시각이 든 제안 하루의 시작이다. 서비스 시간대의 {@code day-start} 이고, 그 시각 전이면 전날의 시작이다. */
+    public Instant dayStart(Instant now) {
+        ZonedDateTime local = now.atZone(serviceTime.zone());
+        ZonedDateTime start = local.toLocalDate().atTime(properties.current().dayStart()).atZone(serviceTime.zone());
+        return (local.isBefore(start) ? start.minusDays(1) : start).toInstant();
+    }
+
+
+    /** 그날 줄이다. */
+    Optional<ProactiveCheck> today(Long userId) {
+        List<ProactiveCheck> rows = results.since(userId, dayStart(clock.instant()));
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getLast());
+    }
+
+
+    /** 그날 줄이 없거나, 실패했거나, 멈췄거나, 결과를 읽지 못했으면 다시 연다. 도는 줄과 결과를 낸 줄은 다시 열지 않는다. */
+    private static boolean reopens(ProactiveCheck today) {
+        return today == null || today.status() != CheckStatus.RUNNING && !(today.status() == CheckStatus.SUCCEEDED
+            && (today.outcome() == CheckOutcome.FINDINGS || today.outcome() == CheckOutcome.NOTHING_NEW));
+    }
+
+
+    /** 그날 저장한 카드 가운데 그 번호다. 숨기거나 시작한 카드도 찾는다. */
+    private Optional<SuggestedCard> todayCard(Long userId, String id) {
+        return today(userId)
+            .filter(check -> check.status() == CheckStatus.SUCCEEDED && check.outcome() == CheckOutcome.FINDINGS)
+            .stream()
+            .flatMap(check -> results.cardsOf(check).stream())
+            .filter(card -> card.id().equals(id))
+            .findFirst();
+    }
+
+
+    /** 제안 실행의 입력 재료다. 이어서 하기와 끝난 일을 읽지 못하면 그 구역만 비운다. */
+    private SuggestContext context(CurrentUser user) {
+        Instant now = clock.instant();
+        List<String> openWorks = quietly(() -> resumeCards.names(user), "이어서 하기", user.id());
+        List<String> finished = quietly(() -> finishedWork.list(user, null).items().stream()
+            .map(FinishedItem::title)
+            .filter(Objects::nonNull)
+            .toList(), "끝난 일", user.id());
+        Map<String, ReactionRecord> controls = bases.controls(user.id());
+        List<SuggestContext.PastCard> past = new ArrayList<>();
+        for (ProactiveCheck check : results.since(user.id(), now.minus(PAST)).reversed()) {
+            if (check.status() == CheckStatus.SUCCEEDED && check.outcome() == CheckOutcome.FINDINGS) {
+                results.cardsOf(check).forEach(card -> past.add(
+                    new SuggestContext.PastCard(card.title(), card.basis(), CatalogBasisLedger.state(controls.get(card.id())))));
+            }
+        }
+        List<SuggestContext.Category> categories = IntStream.range(0, UseCaseCategories.IDS.size())
+            .mapToObj(index -> new SuggestContext.Category(UseCaseCategories.IDS.get(index), UseCaseCategories.LABELS.get(index)))
+            .toList();
+        return new SuggestContext(dayStart(now), openWorks, finished, past.stream().limit(PAST_MAX).toList(), categories);
+    }
+
+
+    private static List<String> quietly(Supplier<List<String>> read, String section, Long userId) {
+        try {
+            return read.get();
+        } catch (RuntimeException ex) {
+            log.warn("비서 제안 입력의 {} 구역을 읽지 못했다 userId={}", section, userId, ex);
+            return List.of();
+        }
+    }
+
+
+    /** 사용자 줄을 잠근 새 트랜잭션에서 읽고 적는다(rule-68). */
+    private <T> T locked(Long userId, Supplier<T> work) {
+        return new TransactionTemplate(transactionManager).execute(status -> {
+            users.findByIdForUpdate(userId);
+            return work.get();
+        });
+    }
+}
