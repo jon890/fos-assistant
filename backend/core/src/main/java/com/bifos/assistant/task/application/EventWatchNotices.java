@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.conversation.application.ConversationPublicIdLoo
 import com.bifos.assistant.connector.connection.application.ConnectorEventWatches;
 import com.bifos.assistant.connector.connection.domain.EventWatchState;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -32,6 +33,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class EventWatchNotices {
 
     static final String FAILED_BODY = "외부 서비스 연결에서 다시 연결해 주세요";
+    static final String FAILED_BODY_CASUAL = "외부 서비스 연결에서 다시 연결해 줘";
 
     private final ProactiveQuietHours quietHours;
     private final ConnectorEventWatches watches;
@@ -65,7 +67,7 @@ public class EventWatchNotices {
                 ended.userId(),
                 NotificationKind.EVENT_CHECK_REPORTED,
                 reportTitle("", batch.noun(), batch.newCount(), ended.notifyCount()),
-                shell ? batch.sourceTitle() + "\n" + shellLine(ended.shellCalls()) : batch.sourceTitle(),
+                sourceBody(batch.sourceTitle(), shell ? ended.shellCalls() : 0),
                 shell ? NotificationTarget.execution(ended.rootExecutionId()) : conversation(ended.conversationId()));
         });
     }
@@ -108,7 +110,7 @@ public class EventWatchNotices {
             userId,
             NotificationKind.EVENT_CHECK_REPORTED,
             reportTitle("밤사이 ", deferred.noun(), deferred.newCount(), deferred.notifyCount()),
-            shell ? deferred.sourceTitle() + "\n" + shellLine(deferred.shellCalls()) : deferred.sourceTitle(),
+            sourceBody(deferred.sourceTitle(), shell ? deferred.shellCalls() : 0),
             shell ? NotificationTarget.execution(deferred.executionId()) : conversation(deferred.conversationId()));
     }
 
@@ -135,12 +137,21 @@ public class EventWatchNotices {
             userId,
             NotificationKind.EVENT_WATCH_FAILED,
             sourceTitle + " 다시 연결이 필요해요",
-            FAILED_BODY,
+            NoticeBody.sentence(FAILED_BODY, FAILED_BODY_CASUAL),
             new NotificationTarget(NotificationTargetType.CONNECTIONS, null));
     }
 
 
     /** 「셸 명령 2개를 실행했어요」 꼴의 줄이다. 수만 싣는다. */
+    /** 출처 이름은 이름표로 두고, 셸을 썼으면 그 문장만 말투를 따른다. */
+    private static NoticeBody sourceBody(String sourceTitle, long shellCalls) {
+        if (shellCalls <= 0) {
+            return NoticeBody.label(sourceTitle);
+        }
+        return NoticeBody.sentence(sourceTitle + "\n" + shellLine(shellCalls), sourceTitle + "\n셸 명령 " + shellCalls + "개를 실행했어");
+    }
+
+
     static String shellLine(long calls) {
         return "셸 명령 " + calls + "개를 실행했어요";
     }

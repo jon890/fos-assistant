@@ -132,10 +132,11 @@ public class ContextAssembler implements OmittedMemories {
     private final Clock clock;
     private final MemorySearchSection searchSection;
     private final SharedInstructions sharedInstructions;
+    private final UserProfileInstructions profileInstructions;
 
 
     /**
-     * 모든 에이전트 실행에 요청자 그룹의 공통 지침({@link SharedInstructions})을 넣고 그 뒤에 이 실행의 기억 글을 붙인다. 절마다 넣는 실행은 절 목록이
+     * 모든 에이전트 실행에 요청자 그룹의 공통 지침({@link SharedInstructions})을 넣고 그 뒤에 요청자의 프로필 구역({@link UserProfileInstructions})과 이 실행의 기억 글을 붙인다. 절마다 넣는 실행은 절 목록이
      * 정한다. 대화 실행은 검색과 출처 절과 확인 절을, {@code memory_remember} 를 받는 실행은 기억 절을 더 받는다(ADR-20261204 / memory-auto-save).
      *
      * @param user 실행을 요청한 사용자. 그 그룹이 고친 절이 기본값 대신 들어간다
@@ -143,7 +144,7 @@ public class ContextAssembler implements OmittedMemories {
      */
     public AssembledContext withResponseInstructions(AssembledContext context, CurrentUser user, InstructionScope scope) {
         // 범위마다 다른 절과 기억 글을 뒤에 두어 실행마다 같은 앞부분을 길게 한다
-        String instructions = sharedInstructions.compose(user.groupId(), scope);
+        String instructions = sharedInstructions.compose(user.groupId(), scope) + profileInstructions.sectionFor(user.id(), scope);
         if (context.instructions() != null && !context.instructions().isBlank()) {
             instructions += ContextBudgetWriter.SEPARATOR + context.instructions();
         }

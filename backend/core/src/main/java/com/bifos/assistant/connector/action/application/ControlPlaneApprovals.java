@@ -19,6 +19,7 @@ import com.bifos.assistant.connector.action.application.dto.ControlPlaneApproval
 import com.bifos.assistant.connector.action.application.port.ControlPlaneActionRunner;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -150,7 +151,7 @@ public class ControlPlaneApprovals {
         action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_STEP, tabId, now));
         actions.saveAndFlush(action);
         conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(user.id(),
-            NotificationKind.HANDOFF_REQUESTED, HandoffNeed.HUMAN_STEP.title(), "「" + ControlPlaneActions.TITLE + "」",
+            NotificationKind.HANDOFF_REQUESTED, HandoffNeed.HUMAN_STEP.title(), NoticeBody.label("「" + ControlPlaneActions.TITLE + "」"),
             new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
         new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
         return true;
@@ -262,7 +263,7 @@ public class ControlPlaneApprovals {
             return;
         }
         conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(action.userId(),
-            NotificationKind.HANDOFF_REQUESTED, HandoffNeed.HUMAN_STEP.title(), "「" + ControlPlaneActions.TITLE + "」",
+            NotificationKind.HANDOFF_REQUESTED, HandoffNeed.HUMAN_STEP.title(), NoticeBody.label("「" + ControlPlaneActions.TITLE + "」"),
             new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
     }
 

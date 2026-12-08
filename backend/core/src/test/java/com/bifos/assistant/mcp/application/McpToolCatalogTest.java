@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
@@ -64,7 +65,7 @@ class McpToolCatalogTest {
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
             new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
-            new McpWorkTreeTools(null));
+            new McpUserProfileTools(null, null), new McpWorkTreeTools(null));
 
         var first = catalog.tools();
         assertThat(first).extracting(tool -> tool.get("name"))
@@ -74,7 +75,8 @@ class McpToolCatalogTest {
                 McpContentDraftTools.WRITE, McpContentDraftTools.READ, McpContentDraftTools.IMAGE, McpContentDraftSnapshots.PREVIEW, McpContentDraftSnapshots.SAVE,
                 McpApprovalResumeTool.NAME, McpFileSpaceTools.PUT, McpConnectorListTool.NAME, "memory_remember",
                 "memory_search", McpTaskTools.LIST, McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE,
-                McpTaskTools.DELETE, McpFollowUpTools.LIST, McpFollowUpTools.DONE, McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpMemoryForgetTool.NAME, McpConnectorAttachTool.NAME,
+                McpTaskTools.DELETE, McpFollowUpTools.LIST, McpFollowUpTools.DONE, McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpMemoryForgetTool.NAME,
+                McpUserProfileTools.READ, McpUserProfileTools.UPDATE, McpConnectorAttachTool.NAME,
                 McpServiceConnectTool.NAME, McpBrowserTurnWaitTool.NAME,
                 McpBrowserTabTools.TABS, McpBrowserTabTools.READ, McpBrowserTabTools.SCREENSHOT, McpBrowserTabTools.CLOSE, McpBrowserTabTools.OPEN,
                 McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpTaskKnowledgeRead.NAME,
@@ -217,7 +219,7 @@ class McpToolCatalogTest {
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
             new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
-            new McpWorkTreeTools(null));
+            new McpUserProfileTools(null, null), new McpWorkTreeTools(null));
     }
 
 

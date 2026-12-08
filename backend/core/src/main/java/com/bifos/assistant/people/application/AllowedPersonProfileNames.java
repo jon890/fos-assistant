@@ -3,7 +3,7 @@ package com.bifos.assistant.people.application;
 import com.bifos.assistant.agent.application.port.ReservedProfileNames;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
-import com.bifos.assistant.people.infra.UserProfileRow;
+import com.bifos.assistant.people.infra.UserHermesProfileRow;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
@@ -41,6 +41,6 @@ public class AllowedPersonProfileNames implements ReservedProfileNames {
             return Map.of();
         }
         return allowedPeople.findProfilesOfUsers(userIds).stream()
-            .collect(Collectors.toMap(UserProfileRow::getUserId, UserProfileRow::getProfile));
+            .collect(Collectors.toMap(UserHermesProfileRow::getUserId, UserHermesProfileRow::getProfile));
     }
 }

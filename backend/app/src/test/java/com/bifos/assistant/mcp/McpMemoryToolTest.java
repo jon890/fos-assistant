@@ -199,6 +199,8 @@ class McpMemoryToolTest {
                 "work_tree_list",
                 "work_tree_read",
                 "memory_forget",
+                "user_profile_read",
+                "user_profile_update",
                 "connector_attach",
                 "service_connect",
                 "browser_turn_wait",
