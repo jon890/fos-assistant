@@ -10,7 +10,8 @@ test("Pretendard와 테마별 브랜드 색을 자체 글꼴 단추에 적용한
     if (request.resourceType() === "font" && new URL(request.url()).origin !== ownOrigin) {
       externalFontRequests.push(request.url());
     }
-    await route.continue();
+    // continue 는 fixture 가 context 에 건 온보딩 응답을 건너뛰어 온보딩 창이 화면을 덮는다. fallback 으로 다음 처리에 넘긴다.
+    await route.fallback();
   });
 
   await page.goto("/agents/browser");
