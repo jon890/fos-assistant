@@ -303,7 +303,7 @@ function SellerRow({
             data-testid="product-offer-choose"
             onClick={onChoose}
           >
-            {total === null ? "고를 수 없어요" : `${won(total)} 사기`}
+            {total === null ? "고를 수 없어요" : `${won(total)} · 주문서 준비`}
           </Button>
         )}
       </div>
