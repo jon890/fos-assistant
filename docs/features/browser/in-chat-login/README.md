@@ -14,12 +14,14 @@ covers: `docs/features/browser/in-chat-login/spec.md`, `docs/features/browser/in
 - 화면 판단과 값 넣기: `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginJudge.java`, `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginFill.java`
 - 저장한 로그인과 다시 로그인: `backend/core/src/main/java/com/bifos/assistant/browser/login/application/SavedLogins.java`, `backend/core/src/main/java/com/bifos/assistant/browser/login/application/BrowserRelogin.java`
 - 로그인 카드 화면: `web/src/components/chat/login-card.tsx`
+- 비서의 로그인 알림과 로그인 화면 조작 거절: `backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/McpBrowserLoginNeededTool.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/LoginScreenGuard.java`, 탭 하나의 첫 판단은 `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginPages.java`
 - 여러 기능을 거치는 여정은 [맡긴 일이 끝나기까지](../../../flows/delegated-work.md) 가 한 장으로 보인다.
 
 ## 남은 것
 
-스펙의 PR1 부터 PR3, PR5 부터 PR7 이 머지됐다. 아래 PR 이 남아 상태가 "일부 구현" 이다. [대화로 하는 서비스 연결](../../connectors/chat-service-connection/README.md) 의 플러그인 연결 칸 카드는 PR5 의 연결 카드 위에 붙는다.
+스펙의 PR1 부터 PR3, PR5 부터 PR8 과 PR9 의 앞 절반(PR9a: 비서의 로그인 알림 도구, 로그인 화면 조작 거절)이 머지됐다. 아래 PR 이 남아 상태가 "일부 구현" 이다. [대화로 하는 서비스 연결](../../connectors/chat-service-connection/README.md) 의 플러그인 연결 칸 카드는 PR5 의 연결 카드 위에 붙는다.
 
+- PR9b: 간편 로그인 제공자 도메인의 로그인을 처음부터 같은 흐름으로 받고 제공자 단위로 저장하며, 저장한 제공자로 묻지 않고 바로 로그인하고, 동의 카드와 계정 고르기를 낸다(스펙 REQ24, REQ26, REQ8 의 고친 부분). 저장값을 넣는 경계가 바뀌어 따로 독립 검증을 받는다. 그 전까지 알림 도구는 지금의 다시 로그인만 해 본다.
 - PR4 이후: 로그인 밖의 넘기기(보안문자, 기기 확인, 봇 탐지, 결제 등)를 대화 안 카드와 그 자리의 화면으로 옮긴다(스펙 REQ16). 경계는 [설계](design.md) 의 "PR4 의 경계" 다.
 
 지금 동작의 알려진 한계다.
@@ -29,6 +31,8 @@ covers: `docs/features/browser/in-chat-login/spec.md`, `docs/features/browser/in
 - 기동 뒤 점검에 기간 하한이 없다. 알림 정리(90일)가 알림을 지운 뒤에도 열려 있는 아주 오래된 로그인 넘기기는 다시 뜰 때 알림을 다시 받는다.
 - 승인을 거쳐 Control Plane 이 실행한 도구(커리어의 GitHub 프로필 갱신)는 결과가 fos-ctx 를 지나지 않아 연결 카드를 띄우지 못하고 지금처럼 오류다. 갱신은 읽기가 준 최신 커밋이 있어야 해서 연결이 빈 경우는 읽기에서 먼저 카드가 뜬다. 승인과 실행 사이에 token 이 거절된 때만 남는다.
 - 연결 카드의 칸 저장은 등록 API 처럼 값 전체를 바꾼다. 칸이 여럿인 플러그인은 비밀이 아닌 칸도 다시 넣어야 한다. 단추 연결 밖의 필수 칸은 단추와 함께 보인다.
+- 비서의 누르기와 조작은 처음 보는 화면마다 첫 판단을 한 번 기다린다. 한 실행에서 30번을 넘거나, 사용자 실행 수 한도로 판단이 돌지 못하면 판단 없는 화면의 조작이 `login_check_failed` 로 거절된다.
+- 사이트 안의 경로가 302 로 OAuth 승인 주소에 가는 것은 열기 검사를 지난다. 그 뒤 제공자 화면의 조작은 판단이 막는다.
 - 다시 로그인 뒤 이어 간 실행이 또 로그인에서 멈추면 앞 작업이 진행 중 표시를 늦게 지워, 카드가 잠깐 칸을 보일 수 있다. 두 번째 시도는 곧바로 카드로 가므로 잠깐이다.
 
 ## 배포 뒤 확인
@@ -39,6 +43,8 @@ covers: `docs/features/browser/in-chat-login/spec.md`, `docs/features/browser/in
 - 화면 판단(PR8a2): 네이버 앱 승인 화면에서 카드 단추가 한국어 쓰임 이름으로 보이는지, 펼친 카드가 다른 창 없이 승인 기다림으로 바뀌는지 본다. 판단 실행이 끝난 뒤 Hermes 에 그 판단 session 의 기록 파일이 남지 않았는지 본다.
 - 간편 로그인(PR7): 간편 로그인 단추가 있는 사이트 하나에서 카카오를 골라 팝업이나 같은 탭 이동을 따라 끝나는지, 카카오 세션이 남은 첫 로그인이 값을 넣지 않고 끝나는지 본다. 그 사이트 쿠키만 지운 때와 카카오 쿠키까지 지운 때에 기억한 방식으로 카드 없이 다시 로그인되는지 본다.
 - 카드 단계 넓히기(PR8b1): 카드 응답 모양이 바뀌어 서버와 웹을 함께 배포한다. 옛 웹은 간편 로그인 선택지를 보이지 못하고, 옛 서버는 번호만 보낸 고르기를 거절한다. 보안 질문이나 그림 글자를 묻는 사이트 하나에서 카드에 질문 글과 그림이 보이고 넣은 값으로 로그인이 이어지는지, 인증번호 요청 단추가 여럿인 화면에서 고른 곳으로만 인증번호가 오고 인증번호를 틀려도 요청이 다시 가지 않는지 본다.
+
+- 로그인 알림과 조작 거절(PR9a): 로그인하지 않은 사이트 하나(쿠팡 주문 내역 등)를 맡겨 비서가 `browser_login_needed` 로 카드를 띄우는지, "카카오로 시작하기" 같은 간편 로그인 단추만 있는 화면에서 비서가 단추를 누르지 않고 카드로 넘기는지 본다. 앞의 것은 품질 묶음 `in-chat-login` 의 `login-points-to-card` 문항이 평가 전용 사용자로 본다. 조작 앞 판단이 붙어도 묶음 `agent-browser`, `browser-playbook` 이 통과하는지 함께 본다.
 
 - 연결 카드(PR5): GitHub 연결이 없는 커리어 연결에서 GitHub 프로필 갱신을 맡기면 답 아래에 연결 카드가 뜨는지, 휴대폰과 PC 에서 "GitHub 으로 연결" 로 새 창에서 승인한 뒤 카드가 닫히고 이어 간 답이 프로필을 읽는지 본다. 사람이 직접 계정을 연결해야 해서 품질 묶음으로 볼 수 없다. 품질 묶음 `in-chat-login` 은 대화에 붙여 넣은 token 을 쓰지 않는지만 본다.
 
