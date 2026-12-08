@@ -42,7 +42,7 @@
 - `AppUserRepository.findByIdForUpdate` 로 사용자 행을 잠근다. 측정한 `CHAT` 루트가 끝났고 순번이 없을 때만 한다.
 - 실패와 중지는 그 turn 의 끝난 시각, 성공은 답 저장 시각과 모든 결과의 전해진 시각 가운데 늦은 것이 끝난 시각이다. 끝난 시각이 그 사용자와 종류의 마지막 순번 끝난 시각보다 앞서면 그 값으로 올린다(순번 순서와 날짜가 어긋나지 않게).
 - 순번은 사용자와 종류 안의 최대값 + 1, 모델 단계가 있으면 단계 안에서도 따로 붙인다. 두 순번 색인은 유일 색인이다.
-- 부르는 곳: 측정한 turn 이 끝날 때(`ChatTurnRunner.runTurn` 의 finally), 그리고 phase 4 의 작업이 결과를 기다리는 실행과 끝났는데 순번이 없는 실행(기동 정리 등)을 몇 초마다, 마지막으로 본 번호 뒤부터 돌아가며 다시 본다. 결과 전달 경로에는 훅을 두지 않는다.
+- 부르는 곳: 측정한 turn 이 끝날 때(`ChatTurnRunner.runTurn` 의 finally 가 부르는 `TurnResponseTimes.end`), 그리고 phase 4 의 작업이 결과를 기다리는 실행과 끝났는데 순번이 없는 실행(기동 정리 등)을 몇 초마다, 마지막으로 본 번호 뒤부터 돌아가며 다시 본다. 결과 전달 경로에는 훅을 두지 않는다.
 
 ## 의도 메모
 
@@ -51,7 +51,7 @@
 
 ## 작업 항목
 
-### 1. `usage/responsetime/domain/ResponseKind`, `PendingResult`
+### 1. `usage/responsetime/domain/ResponseKind`, `ResultState`
 
 ### 2. `usage/responsetime/application/ResponseKinds`, `DeliveredResults`
 
@@ -59,7 +59,7 @@
 
 ### 3. `usage/responsetime/application/ResponseTimeLedger`
 
-### 4. `ChatTurnRunner` 끝날 때 확정
+### 4. turn 이 끝날 때 확정(`TurnResponseTimes.end`)
 
 ### 5. 테스트
 
@@ -77,14 +77,25 @@ cd backend && orch slot heavy -- ./gradlew :app:test --tests '*ResponseTimeLedge
 | 파일 | 변경 |
 |---|---|
 | `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/domain/ResponseKind.java` | 신규 |
-| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/domain/PendingResult.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/domain/ResultState.java` | 신규 (결과 상태와 확정 규칙) |
 | `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/application/ResponseKinds.java` | 신규 |
 | `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/application/DeliveredResults.java` | 신규 |
 | `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/application/ResponseTimeLedger.java` | 신규 |
 | `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/infra/ResponseTimeQueries.java` | 신규 |
-| `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/ChatTurnRunner.java` | 수정 (끝날 때 확정) |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/infra/SettleRow.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/infra/ToolUseRow.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/infra/ResultRow.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/infra/DeliveryRow.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/responsetime/infra/SqlInstants.java` | 신규 (H2 와 MySQL 의 시각 값을 Instant 로) |
+| `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/TurnResponseTimes.java` | 수정 (끝날 때 확정) |
+| `backend/core/src/main/resources/db/migration/V20261206142757__agent_execution_response_time.sql` | 수정 (미확정 색인을 조회 모양에 맞춤) |
+| `backend/docs/data-schema.md` | 수정 (미확정 색인) |
+| `backend/core/src/test/java/com/bifos/assistant/usage/responsetime/application/DeliveredResultsTest.java` | 신규 |
+| `backend/app/src/test/java/com/bifos/assistant/usage/ResponseTimeRows.java` | 신규 (테스트 줄 도우미) |
 | `backend/app/src/test/java/com/bifos/assistant/usage/ResponseTimeLedgerTest.java` | 신규 |
 | `backend/app/src/test/java/com/bifos/assistant/usage/ResponseKindsTest.java` | 신규 |
 | `docs/features/admin/response-time-trends/design.md` | 수정 (결과 쪽 상태로 다시 계산, 원격 플러그인 브라우저) |
-| `docs/features/admin/response-time-trends/spec.md` | 수정 (전해지지 않는 결과의 결정, REQ2 와 DECISION20 의 원격 플러그인 예외) |
+| `docs/features/admin/response-time-trends/spec.md` | 수정 (REQ2, REQ4, DECISION20) |
+| `docs/features/admin/response-time-trends/tasks/pr1-server/phase-01.md` | 수정 (색인) |
+| `docs/features/admin/response-time-trends/tasks/pr1-server/phase-04.md` | 수정 (색인) |
 | `docs/features/admin/response-time-trends/tasks/pr1-server/index.json` | 수정 (current_phase) |

@@ -16,4 +16,4 @@ ALTER TABLE agent_execution ADD COLUMN response_time_all_model_calls_json VARCHA
 ALTER TABLE agent_execution ADD COLUMN response_time_tier_model_calls_json VARCHAR(512) NULL COMMENT '단계별 묶음의 20번째 실행에 마감 뒤 한 번 적는 왕복 집계 JSON';
 CREATE UNIQUE INDEX uk_agent_execution_response_all ON agent_execution (user_id, response_kind, response_seq_all);
 CREATE UNIQUE INDEX uk_agent_execution_response_tier ON agent_execution (user_id, response_kind, model_tier, response_seq_tier);
-CREATE INDEX idx_agent_execution_response_open ON agent_execution (response_scope, response_seq_all, response_answered_at);
+CREATE INDEX idx_agent_execution_response_open ON agent_execution (response_scope, response_done_at);

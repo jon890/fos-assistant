@@ -19,7 +19,7 @@
 - 중앙값은 짝수면 가운데 둘의 평균, 90번째는 올림 순위다.
 - 단계 목록은 admin 컨트롤러가 `ModelTierService` 에서 관리자에게 채운 단계를 읽어 넘긴다(`usage` 는 `chat.modelchoice` 를 부르지 못한다). 단계를 고르면 `response_seq_tier` 로 묶는다.
 - 왕복 집계: 묶음의 마감은 마지막(20번째) 실행의 `response_done_at` + 5초다. `ResponseTimeRoundTripJob`(@Scheduled 몇 초 간격)이 마감을 지난 20번째 실행 가운데 왕복 칸이 빈 것을 찾아 묶음 구성원마다 `ModelRoundTrips.sessions(id, 마감)` 의 루트 session 만으로 계산해 JSON 으로 한 번 적는다(`... is null` 조건). PR2 의 수신(`ModelTraceWriter`)은 실행 줄을 잠그지 않으므로 마감 판정은 받은 시각(`received_at`)으로만 하고, 마감 뒤 커밋이 늦은 보고는 집계에서 빠질 수 있다고 설계에 적는다.
-- 같은 작업이 결과를 기다리는 실행과 끝났는데 순번이 없는 측정 실행을 `ResponseTimeLedger.settle` 로 다시 본다. 대상은 `(response_scope, response_seq_all, response_answered_at)` 색인으로 좁히고 한 번에 수십 건까지만 본다.
+- 같은 작업이 결과를 기다리는 실행과 끝났는데 순번이 없는 측정 실행을 `ResponseTimeLedger.settle` 로 다시 본다. 대상은 `(response_scope, response_done_at)` 색인으로 좁히고 한 번에 수십 건까지만 본다.
 - 조회는 저장된 집계를 먼저 읽고, 없으면 같은 계산을 마감 기준으로 한다.
 
 ## 의도 메모

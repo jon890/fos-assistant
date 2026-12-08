@@ -30,7 +30,7 @@
 ### 1. 마이그레이션 `V20261206142757__agent_execution_response_time.sql`
 
 칸: `response_scope VARCHAR(8)`, `response_time_version INT`, `response_started_at`, `response_first_display_at`, `response_first_answer_at`, `response_answered_at`, `response_done_at`(모두 `DATETIME(6)`), `response_outcome VARCHAR(16)`, `response_kind VARCHAR(16)`, `response_prep_json VARCHAR(512)`, `response_seq_all INT`, `response_seq_tier INT`, `response_time_all_model_calls_json VARCHAR(512)`, `response_time_tier_model_calls_json VARCHAR(512)`. 한국어 COMMENT.
-색인: 유일 `(user_id, response_kind, response_seq_all)`, 유일 `(user_id, response_kind, model_tier, response_seq_tier)`, 미확정 다시 보기용 `(response_scope, response_seq_all, response_answered_at)`.
+색인: 유일 `(user_id, response_kind, response_seq_all)`, 유일 `(user_id, response_kind, model_tier, response_seq_tier)`, 미확정 다시 보기용 `(response_scope, response_done_at)`.
 
 ### 2. `usage/responsetime/domain/ResponseTimeRecord`
 

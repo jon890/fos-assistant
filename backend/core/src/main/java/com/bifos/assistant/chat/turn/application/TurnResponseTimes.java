@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.dto.PendingTurn;
 import com.bifos.assistant.chat.turn.application.dto.Routed;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
+import com.bifos.assistant.usage.responsetime.application.ResponseTimeLedger;
 import com.bifos.assistant.usage.responsetime.application.ResponseTimeRecorder;
 import com.bifos.assistant.usage.responsetime.domain.ResponseTimeMode;
 import com.bifos.assistant.usage.responsetime.domain.ResponseTiming;
@@ -21,7 +22,7 @@ import org.springframework.stereotype.Component;
  * 대화 turn 하나의 응답 시간을 잰다(docs/features/admin/response-time-trends/design.md 의 「PR1에서 대화 실행을 기록한다」, 「준비 시간」).
  *
  * <p>turn 을 시작할 때 {@link #begin} 으로 시작 시각과 준비 시계를 열고, 실행 줄이 생기면 {@link #open} 으로 측정을 연다. 중계 지점은 실행 번호로
- * 첫 표시와 첫 글자 후보를 남기고, {@link #end} 가 남은 후보를 적고 시계를 닫는다. 첫 표시는 되돌리지 않아 바로 적는다. 첫 글자는 안내로 옮겨질 수
+ * 첫 표시와 첫 글자 후보를 남기고, {@link #end} 가 남은 후보를 적고 묶음에 넣은 뒤 시계를 닫는다. 첫 표시는 되돌리지 않아 바로 적는다. 첫 글자는 안내로 옮겨질 수
  * 있어 끝날 때 적는다. 재지 않는 turn 도 같은 호출을 거치고 아무것도 적지 않는다.
  */
 @Slf4j
@@ -30,6 +31,7 @@ import org.springframework.stereotype.Component;
 public class TurnResponseTimes {
 
     private final ResponseTimeRecorder recorder;
+    private final ResponseTimeLedger ledger;
     private final ChatMessageRepository messages;
     private final Clock clock;
     private final Map<Long, ResponseTiming> running = new ConcurrentHashMap<>();
@@ -129,14 +131,26 @@ public class TurnResponseTimes {
             return;
         }
         try {
-            if (timing.executionId() != null) {
-                running.remove(timing.executionId());
+            Long executionId = timing.executionId();
+            if (executionId != null) {
+                running.remove(executionId);
                 if (timing.answerCandidate() != null) {
-                    recorder.firstAnswer(timing.executionId(), timing.answerCandidate());
+                    recorder.firstAnswer(executionId, timing.answerCandidate());
                 }
+                settle(executionId);
             }
         } finally {
             timing.timer().close();
+        }
+    }
+
+
+    /** 끝난 실행을 묶음에 넣는다. 맡긴 결과를 기다리거나 아직 끝나지 않았으면 마감 작업이 다시 본다. 실패해도 turn 에는 영향이 없다. */
+    private void settle(Long executionId) {
+        try {
+            ledger.settle(executionId);
+        } catch (RuntimeException ex) {
+            log.warn("응답 시간을 묶음에 넣지 못했다 executionId={}", executionId, ex);
         }
     }
 
