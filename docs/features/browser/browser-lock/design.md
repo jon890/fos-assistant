@@ -12,8 +12,8 @@
 | --- | --- |
 | REQ1 | 새 부품 `BrowserOwnership` 이 사용자마다 주인(비서, 승인한 실행, 사람, 없음)을 답한다. 원격 화면의 입력은 탭마다가 아니라 주인으로 막는다. PR1 은 주인이 비서나 승인한 실행일 때, PR2 는 사람이 아닐 때 막는다. 아래 "주인 판정", "원격 화면의 입력" |
 | REQ2 | PR2. 화면 사건 `owner` 와 `GET /api/v1/browser` 의 `owner` 로 띠를 그린다. PR1 동안은 지금 띠가 새 주인 판정으로 뜬다. 아래 "PR1 의 화면 호환", "PR2 화면과 API" |
-| REQ3 | 새 부품 `BrowserWorkTabs` 가 비서 일마다 지금 탭 하나를 기억하고, `browser_tab_open` 이 그 일의 탭에서 주소를 바꾼다. 아래 "비서 일의 탭" |
-| REQ4 | `BrowserWorkTabs` 가 차례를 쥔 동안 생긴 탭을 그 일에 붙여 두고, 일이 끝나면 지킬 탭과 맡아 둔 자리의 탭을 빼고 닫는다. 아래 "탭을 닫는 때" |
+| REQ3 | PR1 에서 구현하지 않았다. 탭은 브라우저 화면 하나 스펙의 PR1 이 대신한다(그 스펙의 DECISION13). 설계는 새 부품 `BrowserWorkTabs` 가 비서 일마다 지금 탭 하나를 기억하고, `browser_tab_open` 이 그 일의 탭에서 주소를 바꾼다. 아래 "비서 일의 탭" |
+| REQ4 | PR1 에서 구현하지 않았다. 탭은 브라우저 화면 하나 스펙의 PR1 이 대신한다(그 스펙의 DECISION13). 설계는 `BrowserWorkTabs` 가 차례를 쥔 동안 생긴 탭을 그 일에 붙여 두고, 일이 끝나면 지킬 탭과 맡아 둔 자리의 탭을 빼고 닫는다. 아래 "탭을 닫는 때" |
 | REQ5 | 열린 브라우저 넘기기 카드가 사람 차지를 만든다. 카드를 띄운 일은 줄의 맡아 둔 자리에 있다가 카드를 마치면 먼저 쥔다. 아래 "주인 판정", "차례 줄의 바뀜" |
 | REQ6 | 가져오기가 줄의 쥔 쪽을 맡아 둔 자리로 옮긴다. 그 일의 다음 브라우저 호출은 차례 청하기에서 `TAKEN` 으로 멈추고 Control Plane 이 그 실행의 `HUMAN_BROWSER` 넘기기를 적는다. 아래 "가져오기와 멈춤" |
 | REQ7 | 돌려주기가 이번 사람 차지의 카드를 마치고, 대화의 답은 서버가 정해 둔 글로 이어 가며, 하위 작업은 지금처럼 메시지 없이 이어 간다. 아래 "돌려주기와 이어 가기" |
@@ -26,12 +26,12 @@
 
 | 모듈 | 갖는 것 |
 | --- | --- |
-| `browser` | 주인 판정(`BrowserOwnership`), 차례 줄(`BrowserTurns`), 기다리는 승인(`BrowserQueuedApprovals`), 사람 잠금 칸(`BrowserHumanHold`), 로그인 잠금(`BrowserLoginHold`), 비서 일의 탭(`BrowserWorkTabs`), 화면의 입력 막기, 중계의 거절. 사건 `BrowserOwnerChanged`, `BrowserGivenBack`. 줄과 주인 판정은 하위 패키지 `browser.lock` 에 둔다 |
+| `browser` | 주인 판정(`BrowserOwnership`), 차례 줄(`BrowserTurns`), 기다리는 승인(`BrowserQueuedApprovals`), 사람 잠금 칸(`BrowserHumanHold`), 로그인 잠금(`BrowserLoginHold`), 화면의 입력 막기, 중계의 거절. 사건 `BrowserOwnerChanged`, `BrowserGivenBack`. 줄과 주인 판정은 하위 패키지 `browser.lock` 에 둔다 |
 | `connector` | 넘기기 카드와 승인 줄. 열린 브라우저 넘기기 카드를 `browser` 의 포트로 답한다. 돌려주기 사건을 듣고 이어 간다(`BrowserGiveBackResumer`). 승인한 실행의 길마다 `BrowserQueuedApprovals` 에 "차례가 오면 다시 부를 길" 을 넘긴다. 가져간 일의 `HUMAN_BROWSER` 넘기기 적기 |
-| `mcp` | 비서 도구의 차례 청하기(`BrowserTurnRequests`, `BrowserToolAccess`), `browser_turn_wait` 의 포기, 탭 하나 규칙과 `browser_tab_keep`. `HUMAN_BROWSER` 를 적을 때는 `mcp` 의 새 포트 `BrowserTakenNotices` 를 부르고 `connector` 가 구현한다(지금 `EarlierLoginCards` 와 같은 방향) |
+| `mcp` | 비서 도구의 차례 청하기(`BrowserTurnRequests`, `BrowserToolAccess`), `browser_turn_wait` 의 포기. `HUMAN_BROWSER` 를 적을 때는 `mcp` 의 새 포트 `BrowserTakenNotices` 를 부르고 `connector` 가 구현한다(지금 `EarlierLoginCards` 와 같은 방향) |
 | `orchestration` | 하위 작업의 브라우저 대기와 이어 가기. 포기한 브라우저 대기는 다시 세우지 않는다 |
 | `chat` | 돌려주기의 글을 대기 메시지(`PendingMessageService.enqueue`, `NextTurnDispatcher.tryNext`)나 읽기 전용 대화의 이어 가는 turn(`ChatService.runContinuation`)으로 받는다 |
-| web | PR2. 띠, 보기 전용, 돌려주기 단추, 기다림 글, 열어 둔 탭 카드. PR1 은 한 곳(대화 패널의 돌려주기 글 보내기 지우기)만 |
+| web | PR2. 띠, 보기 전용, 돌려주기 단추, 기다림 글. PR1 은 한 곳(대화 패널의 돌려주기 글 보내기 지우기)만 |
 
 의존 방향은 지금 그대로다(`TopLevelPackageOrder`). `browser` 와 `mcp` 는 `connector`, `orchestration`, `chat` 을 모르고 포트와 사건으로만 닿는다.
 새 서비스나 새 테이블은 없다. 비서의 주인 표시와 탭은 메모리, 사람 차지는 지금 저장하는 자리 그대로다(스펙 DECISION21).
@@ -128,7 +128,7 @@ BrowserOwnership.owner(userId) =
 | `HANDED` | 그 일이 띄운 카드가 지금 사람 차지를 만든다. 위 "브라우저 넘기기 카드"(이번 켜기 뒤, 로그인은 10분)이거나, 지금 가져오기(`human_held_at`) 뒤에 생긴 `HUMAN_BROWSER` 넘기기다 | 쥔 쪽이면 맡아 둔 자리로 옮긴다. 맡아 둔 자리를 지킨다 |
 | `PARKED` | 그 일이 띄운 카드가 열려 있지만 사람 차지를 만들지 않는다. 가져오기가 풀린 뒤의 `HUMAN_BROWSER`, 10분 지난 로그인 카드, 지난 켜기 때의 카드, 며칠 남은 옛 카드가 여기 든다 | 차례 후보로 올리지 않고 맡아 둔 자리에서 뺀다. 훑기가 다시 넣지 않는다. 탭은 닫지 않는다. 그 카드의 단추로 이어 갈 때만 `BrowserTurns.resuming` 으로 다시 맡는다 |
 | `IDLE` | 하위 작업이 질문이나 승인을 기다리며 `PAUSED` 다 | 쥔 쪽이면 놓는다. 그 일의 탭은 닫지 않는다 |
-| `GONE` | 끝났다(답이 끝남, 실패, 중지, 하위 작업의 끝 상태, 승인 실행의 끝, 포기한 브라우저 대기) | 놓고 줄에서 뺀다. 이어 가는 길로 알린 맡아 둔 자리면 `resume-hold` 동안 남고, 그 밖에는 `BrowserWorkTabs.ended` 를 부른다 |
+| `GONE` | 끝났다(답이 끝남, 실패, 중지, 하위 작업의 끝 상태, 승인 실행의 끝, 포기한 브라우저 대기) | 놓고 줄에서 뺀다. 이어 가는 길로 알린 맡아 둔 자리면 `resume-hold` 동안 남는다 |
 
 `ConnectorBrowserTurnHolders` 가 지금처럼 저장소만 읽어 답한다. 승인 열쇠(`action:`, `offer:`)는 `BrowserQueuedApprovals` 가 그 길을 기다리거나 실행하는 동안 `ACTIVE` 이고, 그 밖에는 `GONE` 이다. 차례를 받은 뒤 브라우저를 켜고 줄을 실행으로 바꾸기까지의 틈에 훑기가 그 열쇠를 놓지 않게 한다. 기다리는 승인은 이 판정으로 빼지 않고 상한으로만 뺀다. 상품 카드의 결제처럼 결정은 요청 안에서 하고 실행은 요청 밖에서 하는 길은 차례를 쥔 채 실행을 새 스레드로 넘기고(`BrowserQueuedApprovals.handOff`), 그 스레드가 끝날 때 놓는다.
 
@@ -138,11 +138,10 @@ BrowserOwnership.owner(userId) =
 POST /api/v1/browser/takeover
   BrowserHumanHold.takeOver: 지금 판정(승인 실행이면 BROWSER_APPROVAL_RUNNING) 뒤 human_held_at 을 적는다
   BrowserTurns.takenOver(userId): 쥔 쪽이 있으면 맡아 둔 자리에 까닭 TAKEN 으로 둔다
-  BrowserWorkTabs.humanStarted(browser): 탭 목록을 한 번 읽어 둔다(아래 "비서 일의 탭")
   BrowserOwnerChanged → 열린 중계 연결을 4423 으로 닫는다(지금)
 가져간 일의 다음 브라우저 호출
   Control Plane 도구(BrowserToolAccess.turn)와 플러그인 판정(BrowserTurnRequests) → 답 TAKEN
-    BrowserTakenNotices.record(실행, 그 일의 지금 탭) → connector 가 HUMAN_BROWSER 넘기기를 적는다
+    BrowserTakenNotices.record(실행) → connector 가 HUMAN_BROWSER 넘기기를 적는다(탭 칸은 비운다)
     도구의 답: 사용자가 브라우저를 가져갔다. 돌려줄 때까지 다시 부르지 않고 지금 단계에서 짧게 끝낸다
   이미 도는 플러그인 연결: 지금처럼 4423 → 플러그인이 human_browser 넘기기를 낸다
 ```
@@ -194,6 +193,8 @@ BrowserOwnerChanged → 줄이 맡아 둔 자리부터 차례를 준다
 
 ### 비서 일의 탭
 
+PR1 에서 구현하지 않았다. 탭은 브라우저 화면 하나 스펙의 PR1 이 대신한다(그 스펙의 DECISION13). 아래는 설계로만 남긴다.
+
 새 부품 `browser.application.BrowserWorkTabs`(메모리, 브라우저마다):
 
 | 칸 | 뜻 |
@@ -223,6 +224,8 @@ BrowserOwnerChanged → 줄이 맡아 둔 자리부터 차례를 준다
 `browser_tab_keep` 은 브라우저 도구라 지금 `WithheldToolContent` 의 규칙대로 결과를 실행 기록에 남기지 않는다. 대신 탭 번호와 사이트 이름만 남긴다. 탭 번호는 Chrome 이 매긴 뜻 없는 값이라 사용자 정보가 아니다. 이 두 값이 "열어 둔 탭" 카드의 자료다.
 
 ### 탭을 닫는 때
+
+PR1 에서 구현하지 않았다. 탭은 브라우저 화면 하나 스펙의 PR1 이 대신한다(그 스펙의 DECISION13). 아래는 설계로만 남긴다.
 
 `BrowserWorkTabs.ended(열쇠)` 는 줄이 그 열쇠를 `GONE` 으로 보고 맡아 둔 자리에도 없을 때, 그리고 맡아 둔 자리가 수명을 다할 때 부른다. `IDLE` 과 `HANDED` 는 끝이 아니다.
 
@@ -285,7 +288,7 @@ BrowserTurnGranted("action:..", "offer:..") 를 BrowserQueuedApprovals 가 듣�
 
 ### Hermes 도구 안내(PR1)
 
-모델이 받는 글만 바꾼다. Hermes core 와 toolset 목록은 바꾸지 않는다. `browser_tab_keep` 은 Control Plane MCP 의 브라우저 도구 묶음(`McpBrowserTabDefinitions`)에 더하므로 지금 브라우저 도구를 받는 에이전트가 함께 받는다.
+모델이 받는 글만 바꾼다. Hermes core 와 toolset 목록은 바꾸지 않는다. 아래 표의 탭 줄(`browser_tab_open`, 읽기와 조작 도구의 새 창 안내, `browser_tab_keep`, `browser_tab_close`)은 PR1 에서 구현하지 않았다. 탭은 브라우저 화면 하나 스펙의 PR1 이 대신한다(그 스펙의 DECISION13). 그 도구 글은 main 그대로이고 `browser_tab_keep` 은 없다. PR1 이 바꾼 글은 차례 청하기의 막는 글과 `browser_turn_wait` 다.
 
 | 자리 | 글 |
 | --- | --- |
@@ -330,7 +333,7 @@ BrowserTurnGranted("action:..", "offer:..") 를 BrowserQueuedApprovals 가 듣�
 | 기다리는 답과 하위 작업 줄 | `browser_human` 이나 `HUMAN` 이면 "브라우저를 돌려주시면 이어 할게요" 와 "돌려주기". 그 밖은 서버 글 그대로 |
 | 멈춘 일의 카드 | `HUMAN_BROWSER` 카드의 단추를 "다 했어요" 에서 "돌려주기" 로 바꾼다. 누르면 `POST /give-back {handoffId}` 다 |
 | 승인 카드 | `QUEUED` 면 "다른 작업이 브라우저를 쓰는 중이에요. 끝나면 바로 실행해요", `GAVE_UP` 이면 "브라우저를 쓸 수 없어 실행하지 못했어요. 다시 승인해 주세요" |
-| 열어 둔 탭 카드 | 답의 작업 과정에 `browser_tab_keep` 줄이 있으면 답 아래에 카드를 두고, 누르면 옆 패널 화면을 그 탭으로 연다(지금 화면의 `startTab`). 탭이 없으면 "탭이 닫혔어요" |
+| 열어 둔 탭 카드 | 만들지 않는다(브라우저 화면 하나 스펙의 DECISION9). 설계는 답의 작업 과정에 `browser_tab_keep` 줄이 있으면 답 아래에 카드를 두고, 누르면 옆 패널 화면을 그 탭으로 연다(지금 화면의 `startTab`). 탭이 없으면 "탭이 닫혔어요" |
 | 답의 브라우저 카드 | 탭이 없으면 "탭이 닫혔어요"(스펙 REQ4) |
 
 ## 실패와 일관성
@@ -352,8 +355,8 @@ BrowserTurnGranted("action:..", "offer:..") 를 BrowserQueuedApprovals 가 듣�
 | --- | --- |
 | REQ1 | `BrowserScreenSession` 단위 테스트: 주인마다 입력 종류별로 보내는지, 로그인 채우기 탭, 시작 주소. PR2 브라우저 테스트(데스크톱, 모바일): `NONE` 의 보기 전용 |
 | REQ2 | PR1 은 `tabs` 의 `agent` 와 `hold` 의 `human` 단위 테스트. PR2 는 띠의 "다 했어요" 테스트 셋(보이는 카드만 마치고 다른 대화의 결제 카드가 남아 띠가 그 카드로 바뀜, `/browser` 띠에서 `CONTINUE` 카드를 마치면 서버가 글을 넣어 이어 감, 열 수 없는 대화의 카드도 마침), `BrowserOwnerLabels` 의 이름 고르기 통합 테스트(다른 사용자의 이름이 나오지 않음 포함)와 브라우저 테스트: 다섯 띠(사람 차지 둘), 일 이름을 눌러 대화로 가기, 2초 안의 바뀜 |
-| REQ3 | `BrowserWorkTabs` 와 `browser_tab_open` 의 단위 테스트(주소 바꾸기, 사람 탭, 지킬 탭, 새 창 옮기기와 되돌아오기, 사람 차지 동안 생긴 팝업). 품질 묶음 `browser-lock` 에 "여러 사이트를 차례로 보기" 문항 |
-| REQ4 | `BrowserWorkTabs.ended` 단위 테스트(지킬 탭, 넘겨받은 탭, 남긴 탭, 맡아 둔 자리, 사람 차지 동안). 차례 줄과 함께 도는 통합 테스트에서 일이 끝나면 탭이 닫힌다. 품질 묶음에 "지도에서 강남역 열어 줘" 문항(남긴 탭) |
+| REQ3 | PR1 에서 구현하지 않아 이 검증도 화면 하나 스펙으로 넘어간다. 설계의 검증은 `BrowserWorkTabs` 와 `browser_tab_open` 의 단위 테스트(주소 바꾸기, 사람 탭, 지킬 탭, 새 창 옮기기와 되돌아오기, 사람 차지 동안 생긴 팝업). 품질 묶음 `browser-lock` 에 "여러 사이트를 차례로 보기" 문항 |
+| REQ4 | PR1 에서 구현하지 않아 이 검증도 화면 하나 스펙으로 넘어간다. 설계의 검증은 `BrowserWorkTabs.ended` 단위 테스트(지킬 탭, 넘겨받은 탭, 남긴 탭, 맡아 둔 자리, 사람 차지 동안). 차례 줄과 함께 도는 통합 테스트에서 일이 끝나면 탭이 닫힌다. 품질 묶음에 "지도에서 강남역 열어 줘" 문항(남긴 탭) |
 | REQ5 | 넘기기 기록과 닫힘, 로그인 카드의 10분에 주인이 바뀌는 통합 테스트(`BrowserOwnership`, `ConnectorBrowserHumanCards`). 저장 로그인 다시 로그인이 주인을 바꾸지 않는 테스트 |
 | REQ6 | 가져간 뒤 다음 Control Plane 도구와 플러그인 판정이 `TAKEN` 으로 끝나고 `HUMAN_BROWSER` 넘기기가 하나 생기는 통합 테스트. 하위 작업은 `PAUSED`. 먼저 살펴보기 트리는 넘기기 없음 |
 | REQ7 | 돌려주기 통합 테스트: 하위 작업은 메시지 없이 다시 진행, 대화의 답은 대기 메시지 하나, 새 글이 먼저 온 대화의 답 카드는 `MOVED_ON` 이고 글 없음, 같은 경우의 하위 작업 카드는 `MOVED_ON` 이 아니라 이어 감, "가져갔다" 와 돌려주기의 경합에서 이어 가지 못하는 일이 없음, `CONTINUE` 카드는 서버가 글을 넣음, 읽기 전용 대화는 이어 가는 turn, 옛 `HUMAN_BROWSER` 카드는 화면의 돌려주기가 건드리지 않음, 이어 가는 답이 멈춘 탭을 받음. 사람 계정 왕복 한 번(가져오기는 품질 묶음의 평가 사용자가 할 수 없다) |
