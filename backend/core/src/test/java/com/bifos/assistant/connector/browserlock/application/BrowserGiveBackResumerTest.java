@@ -26,6 +26,7 @@ import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.Optional;
@@ -48,9 +49,10 @@ class BrowserGiveBackResumerTest {
     private final ConnectorAction card = mock(ConnectorAction.class);
     private final ConnectorHandoffRepository handoffs = mock(ConnectorHandoffRepository.class);
     private final BrowserTurns turns = mock(BrowserTurns.class);
+    private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final BrowserGiveBackResumer resumer = new BrowserGiveBackResumer(handoffs,
         mock(ConnectorBrowserHumanCards.class), buttons, mock(BrowserHumanCharge.class), turns, mock(BrowserTurnSeats.class),
-        mock(AgentExecutionRepository.class), mock(AppUserRepository.class), conversations, entry, pending, dispatcher);
+        executions, mock(AppUserRepository.class), conversations, entry, pending, dispatcher);
 
 
     @BeforeEach
@@ -98,7 +100,7 @@ class BrowserGiveBackResumerTest {
 
 
     @Test
-    @DisplayName("띠의 다 했어요가 카드를 닫다 실패하면 성공처럼 답하지 않고 오류를 그대로 던지며, 차례 줄은 다시 본다")
+    @DisplayName("띠의 다 했어요가 카드를 닫다 실패하면 성공처럼 답하지 않고 오류를 그대로 던지며, 그 일의 돌려주는 중 표시를 풀고 차례 줄을 다시 본다")
     void finishFailureIsNotSuccess() {
         UUID handoffId = UUID.randomUUID();
         ActionHandoff handoff = mock(ActionHandoff.class);
@@ -106,9 +108,16 @@ class BrowserGiveBackResumerTest {
         when(card.handoff()).thenReturn(handoff);
         when(card.userId()).thenReturn(USER.id());
         when(handoffs.findByPublicId(handoffId)).thenReturn(Optional.of(card));
+        AgentExecution origin = mock(AgentExecution.class);
+        when(origin.userId()).thenReturn(USER.id());
+        when(origin.subtaskId()).thenReturn(null);
+        when(origin.treeRootId()).thenReturn(30L);
+        when(card.originExecutionId()).thenReturn(31L);
+        when(executions.findById(31L)).thenReturn(Optional.of(origin));
         when(buttons.closeForGiveBack(USER, card)).thenThrow(new IllegalStateException("close"));
 
         assertThatThrownBy(() -> resumer.finish(USER, handoffId)).isInstanceOf(IllegalStateException.class);
+        verify(turns).holdForHandOver(USER.id(), "turn:30", false);
         verify(turns).refresh(USER.id());
     }
 }
