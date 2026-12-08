@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.application;
+package com.bifos.assistant.mcp.filespace.application;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
@@ -6,7 +6,8 @@ import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultEntry;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultItem;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultPage;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultQuery;
-import com.bifos.assistant.chat.artifact.application.dto.VaultListKind;
+import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.dto.FileSpaceSearchQuery;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -54,19 +55,7 @@ public class McpFileSpaceSearch {
     private final ServiceTimeProperties serviceTime;
 
 
-    /**
-     * 찾을 조건이다. 인자 모양은 {@code McpFileSpaceCalls} 가 이미 봤다.
-     *
-     * @param query 찾을 낱말. 없으면 null
-     * @param kind 종류. 없으면 null
-     * @param from 넣은 날의 시작(포함). 없으면 null
-     * @param to 넣은 날의 끝(포함). 없으면 null
-     */
-    public record Criteria(String query, VaultListKind kind, LocalDate from, LocalDate to) {
-    }
-
-
-    public Map<String, Object> search(McpCaller caller, Criteria criteria) {
+    public Map<String, Object> search(McpCaller caller, FileSpaceSearchQuery criteria) {
         Long userId = caller.user().id();
         if (!allowed(caller)) {
             log.info("file space search refused userId={} executionId={}", userId, caller.executionId());
@@ -95,7 +84,7 @@ public class McpFileSpaceSearch {
                 ex.getClass().getSimpleName());
             return McpToolService.jsonFailure(
                 Map.of("status", "UNAVAILABLE", "message", UNAVAILABLE),
-                ToolFailureText.alternative(UNAVAILABLE, McpToolService.SERVER_FAILURE_NEXT));
+                ToolFailureText.alternative(UNAVAILABLE, "잠시 뒤 다시 찾아 달라고 사용자에게 알린다"));
         }
     }
 

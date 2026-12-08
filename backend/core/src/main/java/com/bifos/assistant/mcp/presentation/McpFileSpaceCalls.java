@@ -6,9 +6,10 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 import static com.bifos.assistant.mcp.presentation.McpRpc.text;
 
 import com.bifos.assistant.chat.artifact.application.dto.VaultListKind;
-import com.bifos.assistant.mcp.application.McpFileSpaceSearch;
 import com.bifos.assistant.mcp.application.McpFileSpaceTools;
+import com.bifos.assistant.mcp.application.dto.FileSpaceSearchQuery;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.filespace.application.McpFileSpaceSearch;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Locale;
@@ -63,7 +64,7 @@ public class McpFileSpaceCalls {
         return response(
             id,
             fileSpaceSearch.search(
-                caller, new McpFileSpaceSearch.Criteria(query, kind.orElse(null), from.orElse(null), to.orElse(null))));
+                caller, new FileSpaceSearchQuery(query, kind.orElse(null), from.orElse(null), to.orElse(null))));
     }
 
 
