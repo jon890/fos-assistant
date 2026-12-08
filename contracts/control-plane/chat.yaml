@@ -677,7 +677,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ListResponse'
         '409':
-          description: 원고 판이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 판 번호를 담는다
+          description: 원고 revision 이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 revision 번호를 담는다
           content:
             application/json:
               schema:
@@ -725,7 +725,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ContentDraftView'
         '409':
-          description: 원고 판이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 판 번호를 담는다
+          description: 원고 revision 이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 revision 번호를 담는다
           content:
             application/json:
               schema:
@@ -773,7 +773,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ContentDraftView'
         '409':
-          description: 원고 판이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 판 번호를 담는다
+          description: 원고 revision 이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 revision 번호를 담는다
           content:
             application/json:
               schema:
@@ -838,7 +838,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ContentDraftView'
         '409':
-          description: 원고 판이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 판 번호를 담는다
+          description: 원고 revision 이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 revision 번호를 담는다
           content:
             application/json:
               schema:
@@ -891,7 +891,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ContentDraftView'
         '409':
-          description: 원고 판이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 판 번호를 담는다
+          description: 원고 revision 이 맞지 않거나 원고가 바뀌었다(CONTENT_DRAFT_CONFLICT, CONTENT_DRAFT_STALE, CONTENT_DRAFT_RESULT_UNKNOWN). 충돌하면 지금 revision 번호를 담는다
           content:
             application/json:
               schema:
@@ -5207,10 +5207,10 @@ components:
           type: integer
           nullable: true
           format: int64
-          description: 판 충돌일 때 지금 판 번호다. 원고 오류의 그 밖은 null 이고, 같은 상태 코드의 공용 오류 본문에는 없다
+          description: revision 이 충돌할 때 지금 revision 번호다. 원고 오류의 그 밖은 null 이고, 같은 상태 코드의 공용 오류 본문에는 없다
     ContentDraftSnapshotError:
       type: object
-      description: 원고 snapshot 과 job 을 읽을 때의 원고 오류다. 본문, 경로, 판 번호 없이 오류 code 만 담는다
+      description: 원고 snapshot 과 job 을 읽을 때의 원고 오류다. 본문, 경로, revision 없이 오류 code 만 담는다
       required: [code]
       properties:
         code:
