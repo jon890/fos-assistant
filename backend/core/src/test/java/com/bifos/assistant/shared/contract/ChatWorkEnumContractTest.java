@@ -92,6 +92,7 @@ class ChatWorkEnumContractTest {
     static Stream<Arguments> refs() {
         return Stream.of(
             Arguments.of("DeliveryRef", "status", "DeliveryStatus"),
+            Arguments.of("DeliveryView", "status", "DeliveryStatus"),
             Arguments.of("SubtaskResultView", "status", "SubtaskStatus"),
             Arguments.of("ConnectionCardView", "status", "ConnectionStatus"),
             Arguments.of("ConnectionStartView", "result", "ConnectionStartResult"),

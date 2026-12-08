@@ -160,10 +160,10 @@ class WorkResponseContractTest {
             new HandoffView(UUID.randomUUID(), "shop", "shop", HandoffNeed.LOGIN, null, NOW, null, null, 3L, null)));
         when(buttons.view(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(new HandoffCloseView(HandoffCloseResult.CONTINUE, null));
         when(connections.view(USER, 10L, HANDOFF)).thenReturn(
-            new ConnectionCardView("shop", "쇼핑몰", "MISSING", false, true, new ConnectionCardView.OAuth("google", true, List.of("token")),
+            new ConnectionCardView("shop", "쇼핑몰", "DISCONNECTED", false, true, new ConnectionCardView.OAuth("google", true, List.of("token")),
                 List.of(new ConnectionCardView.Field("key", "키", "", true, true, null, false, null, null),
                     new ConnectionCardView.Field("id", "아이디", "설명", false, false, "^\\d+$", true, "https://example.com", "권한"))),
-            new ConnectionCardView("gone", "gone", "MISSING", false, false, null, List.of()));
+            new ConnectionCardView("gone", "gone", "DISCONNECTED", false, false, null, List.of()));
         when(connections.start(USER, 10L, HANDOFF)).thenReturn(new ConnectionStartView("CONNECTED"));
 
         mvc.perform(get("/api/v1/chat/conversations/{id}/handoffs", CONVERSATION)).andExpect(status().isOk());
@@ -180,7 +180,7 @@ class WorkResponseContractTest {
     @DisplayName("로그인 카드는 모든 칸이 찬 단계와 승인, 간편 로그인, 보안문자가 없는 단계 모두 계약의 모양이다")
     void loginCardsMatchContract() throws Exception {
         var full = new LoginCardState("shop.example", "쇼핑몰", LoginStep.CAPTCHA, List.of("username"), "안내", "TAB1",
-            new LoginApproval(List.of("앱에서 승인"), 30, false, List.of(new LoginApproval.Action("a1a1a1a1", "다시 보내기", true, null))),
+            new LoginApproval(List.of("앱에서 승인"), 30, false, List.of(new LoginApproval.Action("a1a1a1a1", "다시 보내기", true, null), new LoginApproval.Action("b2b2b2b2", "다른 방법", false, "OTHER_METHOD"))),
             List.of(new LoginCardState.Choice("c1c1c1c1", "naver", "네이버로 로그인")), new LoginCardState.Provider("naver.com", "네이버", "naver"),
             new LoginCardState.Choice("c1c1c1c1", "naver", "네이버로 로그인"), LoginCardState.SECONDARY,
             List.of(new LoginCardState.CodeRequest("r1", "인증번호 받기", false)), "보안 질문", new LoginCardState.Captcha("data:image/png;base64,AA", null));
@@ -244,8 +244,8 @@ class WorkResponseContractTest {
     private static TaskCardView fullWorkCard() {
         var progress = new TaskCardProgress("찾는 중", "shop_search", new ConnectorToolName("쇼핑", "검색", "shop"));
         var report = new SubtaskReportView("ORDER", "화면", "주문함", List.of(
-            new SubtaskReportView.Field("수량", "1", "2", "DONE", null, false, null),
-            new SubtaskReportView.Field("카드", null, null, "WAIT", "확인 대기", true, "PAY")),
+            new SubtaskReportView.Field("수량", "1", "2", "applied", null, false, null),
+            new SubtaskReportView.Field("카드", null, null, "waiting", "확인 대기", true, "PAY")),
             new SubtaskReportView.Link("주문 보기", "https://example.com/order"), new SubtaskReportView.SiteLink("쇼핑몰", "https://example.com"), true);
         var ask = new WorkAskView(9L, AGENT, List.of(question()), AskState.CLOSED, AskClosedReason.ENDED, null, NOW);
         var line = new SubtaskLineView(8L, "주문", AGENT, SubtaskLineState.RUNNING, progress, List.of(HANDOFF), List.of(UUID.randomUUID()),
@@ -254,7 +254,7 @@ class WorkResponseContractTest {
             List.of(new WorkPlan.Question("budget", "예산", List.of("1만 원"))), List.of("주소"),
             List.of(new WorkPlanView.Step(8L, "주문", "두유를 주문한다"), new WorkPlanView.Step(9L, "확인", null)));
         return new TaskCardView(null, 4L, TaskCardState.PLAN, AGENT, NOW, List.of(HANDOFF), List.of(), 5L, null, progress, 7L, 6L, true,
-            new DeliveryRef(3L, "SENT"), List.of(line, emptyLine()), List.of(), null, List.of(ask), "큰 일", true, plan, "조건: 내일");
+            new DeliveryRef(3L, "DELIVERED"), List.of(line, emptyLine()), List.of(), null, List.of(ask), "큰 일", true, plan, "조건: 내일");
     }
 
 
