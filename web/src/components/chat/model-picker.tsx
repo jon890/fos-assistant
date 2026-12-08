@@ -152,7 +152,7 @@ export function ModelTierPicker({
   const selectedKey = draft?.category ?? data?.selectedCategory ?? "";
   const selected =
     categories.find((item) => categoryKey(item) === selectedKey) ?? null;
-  const tiers: ModelTier[] =
+  const tiers: readonly ModelTier[] =
     selected === null || selected.kind === "SHARED"
       ? (data?.tiers ?? [])
       : selected.tiers;
@@ -270,7 +270,7 @@ export function ModelTierPicker({
 }
 
 type ListProps = {
-  tiers: ModelTier[];
+  tiers: readonly ModelTier[];
   shown: ModelTierCode | null;
   disabled: boolean;
   name: string;

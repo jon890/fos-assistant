@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { isConversationId } from "@/lib/conversation-id";
 import { errorResponse } from "@/lib/api-response";
 
@@ -18,8 +18,10 @@ export async function GET(_request: Request, context: RouteContext) {
     );
   }
 
-  const result = await callControlPlane<unknown>(
-    `/api/v1/chat/conversations/${conversationId}/running`,
+  const result = await callContract(
+    "get",
+    "/api/v1/chat/conversations/{conversationId}/running",
+    { params: { conversationId } },
   );
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);

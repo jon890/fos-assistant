@@ -1,45 +1,26 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
 import type { PlanChoice } from "./work-plan.ts";
 
 /**
  * 답 중 보낸 글의 판단 상태다(mid-turn-message 설계 「대기 글의 판단 상태」). 판단하지 않은 글은 없다.
  * 계약 `PendingJudgment` 와 같은 값이다.
  */
-export type PendingJudgment =
-  | "JUDGING"
-  | "LATER"
-  | "CARRY"
-  | "STOPPING"
-  | "STOPPING_THEN_SEND"
-  | "SEND_FIRST";
+export type PendingJudgment = components["schemas"]["PendingJudgment"];
 
 /**
  * 답이 오는 동안 보내 Control Plane 이 쌓아 둔 글 하나다.
  *
  * <p>`messageId` 는 이미 대화에 steer 말풍선으로 보인 글의 그 메시지 번호다. `steering` 은 도는 실행에 끼워 넣는
- * 답을 기다리는 중이라 취소할 수 없다는 뜻이다(ADR-20261116 / run-steer). 옛 서버 응답에는 둘 다 없다.
+ * 답을 기다리는 중이라 취소할 수 없다는 뜻이다(ADR-20261116 / run-steer).
  */
-export type PendingMessage = {
-  id: number;
-  text: string;
-  createdAt: string;
-  messageId?: number | null;
-  steering?: boolean;
-  /** 답 중 글 판단 상태다. 판단하지 않은 글이나 옛 서버 응답에는 없다 */
-  judgment?: PendingJudgment | null;
-  /** 지난 선택 카드에 한 답이면 그 카드가 든 답의 번호다. 대기 말풍선이 인용 상자를 그린다(open-ask-cards 설계) */
-  replyMessageId?: number | null;
-};
+export type PendingMessage = components["schemas"]["PendingMessageView"];
 
 /**
  * 한 대화의 대기 줄이다. `held` 가 참이면 사용자가 「보내기」 를 누를 때까지 보내지 않는다.
  *
  * <p>`added` 는 대기 저장 응답에만 있는 방금 더한 글이다. 응답의 줄에서 이미 다음 차례로 빠졌어도 화면이 그 글을 안다(instant-bubble 설계).
  */
-export type PendingQueue = {
-  held: boolean;
-  items: readonly PendingMessage[];
-  added?: PendingMessage | null;
-};
+export type PendingQueue = components["schemas"]["PendingQueueView"];
 
 /**
  * 대기 글이 어디서 왔는지다. 입력창에 직접 쓴 글(`composer`)만 도는 실행에 끼워 넣어 본다.

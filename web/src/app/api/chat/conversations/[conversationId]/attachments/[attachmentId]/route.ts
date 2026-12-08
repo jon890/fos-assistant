@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane, forwardControlPlane } from "@/lib/control-plane";
+import { callContract, forwardControlPlane } from "@/lib/control-plane";
 import { isConversationId } from "@/lib/conversation-id";
 import { errorResponse } from "@/lib/api-response";
 
@@ -58,9 +58,10 @@ export async function DELETE(_request: Request, context: RouteContext) {
   if (!isConversationId(conversationId) || !/^\d+$/.test(attachmentId))
     return badId();
 
-  const result = await callControlPlane(
-    `/api/v1/chat/conversations/${conversationId}/attachments/${attachmentId}`,
-    { method: "DELETE" },
+  const result = await callContract(
+    "delete",
+    "/api/v1/chat/conversations/{conversationId}/attachments/{attachmentId}",
+    { params: { conversationId, attachmentId } },
   );
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);

@@ -1,14 +1,8 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 import { isConversationId } from "@/lib/conversation-id";
 import { errorResponse } from "@/lib/api-response";
-
-type SendMessageResponse = {
-  conversationId: string;
-  executionId: number;
-  assistantText: string;
-};
 
 export async function POST(request: Request) {
   const parsed = await readJsonBody(request);
@@ -34,18 +28,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const result = await callControlPlane<SendMessageResponse>(
-    "/api/v1/chat/messages",
-    {
-      method: "POST",
-      body: {
-        conversationId: body.conversationId ?? null,
-        text: body.text,
-        agentCode: body.agentCode ?? null,
-        attachmentIds: body.attachmentIds ?? [],
-      },
+  const result = await callContract("post", "/api/v1/chat/messages", {
+    body: {
+      conversationId: body.conversationId ?? null,
+      text: body.text,
+      agentCode: body.agentCode ?? null,
+      attachmentIds: body.attachmentIds ?? [],
     },
-  );
+  });
 
   if (!result.ok) {
     // 하루 정리로 지운 첨부의 번호는 화면이 그 파일만 빼고 다시 보내는 데 쓴다(attachment 설계 「거절 응답」)
