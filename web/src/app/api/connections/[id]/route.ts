@@ -1,3 +1,4 @@
+import { callContract } from "@/lib/control-plane";
 import {
   connectionResponse,
   connectorCall,
@@ -14,7 +15,7 @@ export async function GET(_: Request, { params }: Context) {
   if (!isConnectorId(id)) return invalidConnectionRequest();
   return connectionResponse(
     await connectorCall<ConnectorConnection>(
-      `/api/v1/connections/${id}`,
+      () => callContract("get", "/api/v1/connections/{id}", { params: { id } }),
       "connection",
     ),
   );
@@ -27,12 +28,12 @@ export async function POST(request: Request, { params }: Context) {
   if (!values) return invalidConnectionRequest();
   return connectionResponse(
     await connectorCall<ConnectorConnection>(
-      `/api/v1/connections/${id}`,
+      () =>
+        callContract("post", "/api/v1/connections/{id}", {
+          params: { id },
+          body: { values },
+        }),
       "connection",
-      {
-        method: "POST",
-        body: { values },
-      },
     ),
   );
 }
@@ -42,11 +43,11 @@ export async function DELETE(_: Request, { params }: Context) {
   if (!isConnectorId(id)) return invalidConnectionRequest();
   return connectionResponse(
     await connectorCall<ConnectorConnection>(
-      `/api/v1/connections/${id}`,
+      () =>
+        callContract("delete", "/api/v1/connections/{id}", {
+          params: { id },
+        }),
       "connection",
-      {
-        method: "DELETE",
-      },
     ),
   );
 }

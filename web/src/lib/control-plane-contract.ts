@@ -50,6 +50,8 @@ type ContractOptions = {
   params?: Record<string, string | number>;
   query?: Record<string, QueryValue | readonly QueryValue[] | undefined>;
   body?: unknown;
+  /** 계약이 머리글 매개변수로 적은 값이다. 인증과 본문 종류는 호출 함수 값이 이긴다 */
+  headers?: Record<string, string>;
 };
 
 export type ContractArgs<

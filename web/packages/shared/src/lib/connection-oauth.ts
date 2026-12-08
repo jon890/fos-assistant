@@ -1,3 +1,4 @@
+import type { components } from "../../build/contracts/control-plane.ts";
 import {
   CONNECTOR_ID_PATTERN,
   FIELD_KEY_PATTERN,
@@ -24,14 +25,14 @@ export type ConnectorOAuth = {
 
 /** 연결 방식이다. 옛 Control Plane 은 내지 않고 직접 입력으로 읽는다. */
 export type ConnectionAuth = {
-  method: "oauth" | "manual";
+  method: components["schemas"]["AuthView"]["method"];
   provider: string | null;
   reconnectRequired: boolean;
 };
 
 /** 단추 연결을 해제할 때 서비스 쪽 허락을 취소한 결과다. 해제 응답에만 있다. */
 export type ConnectionOAuthRevoke = {
-  status: "revoked" | "failed";
+  status: components["schemas"]["OAuthRevokeView"]["status"];
   settingsUrl: string | null;
   installSettingsUrl: string | null;
 };

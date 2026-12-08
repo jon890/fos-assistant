@@ -1,3 +1,4 @@
+import { callContract } from "@/lib/control-plane";
 import {
   connectorActionCall,
   connectorActionResponse,
@@ -8,7 +9,7 @@ import type { ConnectorGrant } from "@/lib/connector-action";
 export async function GET() {
   return connectorActionResponse(
     await connectorActionCall<ConnectorGrant[]>(
-      "/api/v1/connector-grants",
+      () => callContract("get", "/api/v1/connector-grants"),
       "grants",
     ),
   );

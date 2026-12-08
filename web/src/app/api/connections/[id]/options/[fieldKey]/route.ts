@@ -1,3 +1,4 @@
+import { callContract } from "@/lib/control-plane";
 import {
   connectionResponse,
   connectorCall,
@@ -19,9 +20,12 @@ export async function POST(
   if (!values) return invalidConnectionRequest();
   return connectionResponse(
     await connectorCall<ConnectorOption[]>(
-      `/api/v1/connections/${id}/options/${fieldKey}`,
+      () =>
+        callContract("post", "/api/v1/connections/{id}/options/{fieldKey}", {
+          params: { id, fieldKey },
+          body: { values },
+        }),
       "options",
-      { method: "POST", body: { values } },
     ),
   );
 }

@@ -385,6 +385,7 @@ export async function callContract<
   return callControlPlane(contractPath(template, options), {
     method: method.toUpperCase(),
     body: options?.body,
+    headers: options?.headers,
   });
 }
 

@@ -1,3 +1,5 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered } from "@/lib/contract-fields";
 import type { AgentConnectionView } from "@/lib/agent-connection";
 import type { AgentColor } from "@/lib/agent-badge";
 import {
@@ -88,3 +90,14 @@ export const createSpecialistAgent = (
     `/api/connections/${connectorId}/specialist`,
     { method: "POST", body },
   );
+
+type S = components["schemas"];
+
+/** 전문 에이전트 만들기 결과 화면 타입이 계약의 칸을 모두 받는지 타입 검사가 본다 */
+export const SPECIALIST_AGENT_CONTRACT_FIELDS: [
+  ContractFieldsCovered<S["SpecialistAgentResponse"], SpecialistAgentResult>,
+  ContractFieldsCovered<
+    S["DetachedAgentResponse"],
+    SpecialistAgentResult["detachedFrom"][number]
+  >,
+] = [{}, {}];

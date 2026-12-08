@@ -1,3 +1,4 @@
+import { callContract } from "@/lib/control-plane";
 import {
   connectorActionCall,
   connectorActionResponse,
@@ -13,9 +14,11 @@ export async function DELETE(_: Request, { params }: Context) {
   if (!isGrantId(grantId)) return invalidConnectorActionRequest();
   return connectorActionResponse(
     await connectorActionCall<null>(
-      `/api/v1/connector-grants/${grantId}`,
+      () =>
+        callContract("delete", "/api/v1/connector-grants/{grantId}", {
+          params: { grantId },
+        }),
       "none",
-      { method: "DELETE" },
     ),
   );
 }
