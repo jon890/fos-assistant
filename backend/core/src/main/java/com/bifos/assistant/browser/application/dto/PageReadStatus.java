@@ -12,6 +12,8 @@ public enum PageReadStatus {
     BLOCKED_SITE,
     /** 읽는 사이 다른 페이지로 갔다. 읽은 것을 버린다. */
     PAGE_CHANGED,
+    /** 그 주소에 접속하지 못해 Chrome 오류 화면({@code chrome-error://})이 떴다. 이름 풀이 실패, 연결 거부, 인증서 오류, 끝나지 않는 리다이렉트가 여기 든다. */
+    PAGE_UNREACHABLE,
     /** 비밀번호 칸이 아닌 비밀 칸(인증번호·카드 칸)에 값이 있거나 막는 사이트의 화면이 끼워져 있어 사진을 찍지 않았다(「PR4 화면 사진」). */
     SECRET_VISIBLE,
     /** 사진이 상한보다 커서 버렸다. */
