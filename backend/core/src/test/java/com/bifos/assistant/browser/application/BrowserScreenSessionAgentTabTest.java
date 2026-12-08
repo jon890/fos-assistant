@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static com.bifos.assistant.browser.application.RecordingScreenSink.await;
@@ -9,6 +10,9 @@ import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput.Kind;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
+import java.util.concurrent.atomic.AtomicReference;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -23,8 +27,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 에이전트가 쥔 탭을 화면이 보기 전용으로 다루는지 본다. 규칙은 {@code docs/features/browser/browser-cowork/design.md} 의 「PR2 에이전트가 쥔
- * 탭」 이다.
+ * 화면이 브라우저의 주인과 Control Plane 이 쥔 탭으로 사람 입력을 막는지 본다. 규칙은 {@code docs/features/browser/browser-lock/design.md} 의
+ * 「원격 화면의 입력」 과 「PR1 의 화면 호환」 이다.
  */
 class BrowserScreenSessionAgentTabTest {
 
@@ -37,7 +41,8 @@ class BrowserScreenSessionAgentTabTest {
     private BrowserAgentTabs agentTabs;
     private RecordingScreenSink sink;
     private ScheduledExecutorService scheduler;
-    private BrowserHumanHold holds;
+    private BrowserOwnership owners;
+    private final AtomicReference<BrowserOwner> owner = new AtomicReference<>(BrowserOwner.NONE);
 
 
     @BeforeEach
@@ -47,7 +52,9 @@ class BrowserScreenSessionAgentTabTest {
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
         sink = new RecordingScreenSink();
         scheduler = Executors.newSingleThreadScheduledExecutor();
-        holds = mock(BrowserHumanHold.class);
+        owners = mock(BrowserOwnership.class);
+        when(owners.owner(anyLong())).thenAnswer(call -> owner.get());
+        when(owners.refreshed(anyLong())).thenAnswer(call -> owner.get());
     }
 
 
@@ -59,7 +66,7 @@ class BrowserScreenSessionAgentTabTest {
 
 
     @Test
-    @DisplayName("쥔 탭에는 누르기, 휠, 스크롤, 키, 글자, 주소, 뒤로, 새로 고침, 확인 창 입력을 보내지 않고 탭 옮기기는 된다")
+    @DisplayName("Control Plane 이 쥔 탭에는 누르기, 휠, 스크롤, 키, 글자, 주소, 뒤로, 새로 고침, 확인 창 입력을 보내지 않고 탭 옮기기는 된다")
     void dropsInputsOnAgentTab() {
         cdp.pages.add(new CdpTarget("T2", "사람", "https://example.com/b"));
         BrowserUsageHandle relay = agentTabs.hold(BROWSER_ID, "T1");
@@ -85,7 +92,7 @@ class BrowserScreenSessionAgentTabTest {
 
 
     @Test
-    @DisplayName("사람 탭은 에이전트가 다른 탭을 쥔 동안에도 조작된다")
+    @DisplayName("주인이 없으면 사람 탭은 Control Plane 이 다른 탭을 쥔 동안에도 조작된다")
     void humanTabStillWorks() {
         BrowserUsageHandle relay = agentTabs.hold(BROWSER_ID, "AGENT");
         BrowserScreenSession session = open(SLOW, null);
@@ -99,39 +106,70 @@ class BrowserScreenSessionAgentTabTest {
 
 
     @Test
-    @DisplayName("tabs 에 에이전트가 쥐었는지 싣고, 놓이면 목록을 다시 보내며 조작된다")
-    void reportsAgentFlagAndRelease() throws InterruptedException {
-        BrowserUsageHandle relay = agentTabs.hold(BROWSER_ID, "T1");
-        BrowserScreenSession session = open(FAST, null);
-        assertThat(sink.data("tabs").get(0))
-            .isEqualTo(List.of(Map.of("id", "T1", "title", "첫 탭", "url", "https://example.com/", "active", true, "agent", true)));
+    @DisplayName("주인이 비서면 비서가 쓰지 않는 사람 탭에도 누르기, 글자, 주소, 새로 고침이 가지 않고 탭 고르기와 크기는 된다")
+    void dropsInputsOnEveryTabWhileAgentOwns() {
+        cdp.pages.add(new CdpTarget("T2", "사람", "https://example.com/b"));
+        owner.set(BrowserOwner.AGENT);
+        BrowserScreenSession session = open(SLOW, null);
+        cdp.frame("T1", 400, 800, 1);
+        int before = cdp.sent.size();
 
-        relay.close();
-        await(() -> sink.data("tabs").size() >= 2);
-
-        assertThat(sink.data("tabs").get(1))
-            .isEqualTo(List.of(Map.of("id", "T1", "title", "첫 탭", "url", "https://example.com/", "active", true, "agent", false)));
+        session.input(new BrowserScreenInput(Kind.MOUSE, "down", 0.5, 0.5, 0, null, null, null, null, 0, 0));
+        session.input(input(Kind.TEXT, null, "비밀", null, null));
+        session.input(input(Kind.NAVIGATE, null, null, "https://example.com/x", null));
         session.input(input(Kind.RELOAD, null, null, null, null));
-        assertThat(cdp.methods()).contains("Page.reload");
+        session.input(new BrowserScreenInput(Kind.DIALOG, "accept", 0, 0, 0, null, null, null, null, 0, 0));
+
+        assertThat(cdp.sent.subList(before, cdp.sent.size())).isEmpty();
+        session.input(input(Kind.TAB, null, null, null, "T2"));
+        session.input(input(Kind.TEXT, null, "글자", null, null));
+        assertThat(cdp.attached).containsExactly("T1", "T2");
+        assertThat(cdp.methods()).doesNotContain("Input.insertText");
     }
 
 
     @Test
-    @DisplayName("잠금 상태를 처음 붙을 때 보내고, 바뀔 때만 다시 보내며, 쥔 탭이 있는지를 함께 묻는다")
-    void sendsHoldOnStartAndOnChange() throws InterruptedException {
-        Map<String, Object> agent = Map.of("human", false, "approved", true);
-        Map<String, Object> human = Map.of("human", true, "approved", false);
-        when(holds.view(201L, true)).thenReturn(agent);
-        BrowserUsageHandle relay = agentTabs.hold(BROWSER_ID, "T1");
-        open(FAST, null);
-        assertThat(sink.data("hold")).containsExactly(agent);
+    @DisplayName("승인한 실행이 도는 동안도 입력이 가지 않고, 사람이 쥐면 간다")
+    void dropsInputsWhileApprovedAndSendsWhenHuman() {
+        owner.set(BrowserOwner.APPROVED);
+        BrowserScreenSession session = open(SLOW, null);
 
-        when(holds.view(201L, false)).thenReturn(human);
-        relay.close();
+        session.input(input(Kind.TEXT, null, "글자", null, null));
+        assertThat(cdp.methods()).doesNotContain("Input.insertText");
+
+        owner.set(BrowserOwner.HUMAN);
+        session.input(input(Kind.TEXT, null, "글자", null, null));
+        assertThat(cdp.methods()).contains("Input.insertText");
+    }
+
+
+    @Test
+    @DisplayName("tabs 의 agent 는 주인이 비서면 모든 탭에 참이고, 주인이 바뀌면 목록을 다시 보내 거짓이 된다")
+    void reportsAgentFlagFromOwner() throws InterruptedException {
+        cdp.pages.add(new CdpTarget("T2", "사람", "https://example.com/b"));
+        owner.set(BrowserOwner.AGENT);
+        open(FAST, null);
+        assertThat(agentFlags(sink.data("tabs").get(0))).containsExactly(true, true);
+
+        owner.set(BrowserOwner.NONE);
+        await(() -> sink.data("tabs").size() >= 2);
+
+        assertThat(agentFlags(sink.data("tabs").get(1))).containsExactly(false, false);
+    }
+
+
+    @Test
+    @DisplayName("hold 사건은 처음 붙을 때 보내고 주인이 바뀔 때만 다시 보낸다. human 은 사람 차지, approved 는 승인한 실행이다")
+    void sendsHoldOnStartAndOnChange() throws InterruptedException {
+        owner.set(BrowserOwner.APPROVED);
+        open(FAST, null);
+        assertThat(sink.data("hold")).containsExactly(Map.of("human", false, "approved", true));
+
+        owner.set(BrowserOwner.HUMAN);
         await(() -> sink.data("hold").size() >= 2);
         Thread.sleep(100);
 
-        assertThat(sink.data("hold")).containsExactly(agent, human);
+        assertThat(sink.data("hold")).containsExactly(Map.of("human", false, "approved", true), Map.of("human", true, "approved", false));
     }
 
 
@@ -167,30 +205,24 @@ class BrowserScreenSessionAgentTabTest {
 
 
     @Test
-    @DisplayName("주소를 주고 열 때 첫 탭이 쥔 탭이면 그 탭을 옮기지 않고 새 탭에서 연다")
-    void opensUrlInNewTabWhenFirstTabIsAgents() {
-        BrowserUsageHandle relay = agentTabs.hold(BROWSER_ID, "T1");
+    @DisplayName("시작 주소를 주고 열 때 주인이 비서면 주소로 가지 않고 첫 탭에 붙기만 한다")
+    void ignoresStartUrlWhileAgentOwns() {
+        owner.set(BrowserOwner.AGENT);
 
         open(SLOW, "https://example.com/login");
 
-        assertThat(cdp.attached).containsExactly("NEW1");
-        assertThat(cdp.sent("Page.navigate")).extracting(FakeCdp.Sent::targetId).containsExactly("NEW1");
-        relay.close();
+        assertThat(cdp.attached).containsExactly("T1");
+        assertThat(cdp.sent("Page.navigate")).isEmpty();
     }
 
 
     @Test
-    @DisplayName("주소를 주고 열 때 첫 탭이 쥔 탭이 연 팝업이면 연결이 붙기 전이어도 새 탭에서 연다")
-    void opensUrlInNewTabWhenFirstTabIsAgentPopup() {
-        BrowserUsageHandle relay = agentTabs.hold(BROWSER_ID, "T1");
-        cdp.pages.add(0, new CdpTarget("POPUP", "바로구매", "https://example.com/order"));
-        cdp.openers.put("POPUP", "T1");
-
+    @DisplayName("시작 주소를 주고 열 때 아무도 쓰지 않으면 첫 탭에서 그 주소로 간다")
+    void opensStartUrlWhenNobodyOwns() {
         open(SLOW, "https://example.com/login");
 
-        assertThat(cdp.attached).containsExactly("NEW2");
-        assertThat(cdp.sent("Page.navigate")).extracting(FakeCdp.Sent::targetId).containsExactly("NEW2");
-        relay.close();
+        assertThat(cdp.attached).containsExactly("T1");
+        assertThat(cdp.sent("Page.navigate")).extracting(FakeCdp.Sent::targetId).containsExactly("T1");
     }
 
 
@@ -235,9 +267,14 @@ class BrowserScreenSessionAgentTabTest {
     private BrowserScreenSession open(Duration tabInterval, String url) {
         BrowserScreenSession session = new BrowserScreenSession(
             BROWSER_ID, 201L, CDP, cdp, cdp, new BrowserUsage().open(BROWSER_ID), sink, agentTabs, scheduler, closed -> {
-            }, new BrowserScreenHold(holds, 201L));
+            }, new BrowserScreenHold(owners, 201L));
         session.start(url, Duration.ofMinutes(30), tabInterval, SLOW);
         return session;
+    }
+
+
+    private static List<Object> agentFlags(Object tabs) {
+        return ((List<?>)tabs).stream().map(tab -> ((Map<?, ?>)tab).get("agent")).map(Object.class::cast).toList();
     }
 
 

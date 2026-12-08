@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.runcard.application.BrowserRunTabs;
 import com.bifos.assistant.browser.runcard.application.FakeRunCards;
 import java.util.List;
@@ -63,6 +64,7 @@ class BrowserGatewayTest {
     private UserBrowserService browsers;
     private BrowserUsage usage;
     private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
+    private final BrowserOwnership ownership = mock(BrowserOwnership.class);
     private final BrowserAgentTabs agentTabs = new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC());
     private final Set<String> keptTabs = new HashSet<>();
     private final List<Instant> keptSince = new ArrayList<>();
@@ -161,7 +163,7 @@ class BrowserGatewayTest {
     @DisplayName("사람이 브라우저를 쥐고 있으면 BROWSER_HUMAN_HELD 이고 브라우저를 켜지 않는다")
     void rejectsWhileHeldByPerson() {
         BrowserGatewayTokens tokens = tokens(BASE, SECRET);
-        when(holds.held(OWNER)).thenReturn(true);
+        when(ownership.human(OWNER)).thenReturn(true);
 
         assertCode(
             () -> gateway(tokens).open(token(tokens.callAddress(OWNER).orElseThrow())),
@@ -175,7 +177,7 @@ class BrowserGatewayTest {
     void createdIsIgnoredWhileHeld() {
         BrowserGateway gateway = gateway(tokens(BASE, SECRET));
         GatewayTarget target = new GatewayTarget(OWNER, BROWSER_ID, CDP);
-        when(holds.held(OWNER)).thenReturn(true);
+        when(ownership.human(OWNER)).thenReturn(true);
 
         gateway.created(target, "T1");
 
@@ -190,7 +192,7 @@ class BrowserGatewayTest {
         GatewayTarget target = new GatewayTarget(OWNER, BROWSER_ID, CDP);
         BrowserUsageHandle handle = mock(BrowserUsageHandle.class);
         when(holds.watch(eq(BROWSER_ID), any())).thenReturn(handle);
-        when(holds.held(OWNER)).thenReturn(true);
+        when(ownership.human(OWNER)).thenReturn(true);
         AtomicInteger closed = new AtomicInteger();
 
         gateway.watchHuman(target, closed::incrementAndGet);
@@ -348,7 +350,7 @@ class BrowserGatewayTest {
 
     private BrowserGateway gateway(BrowserGatewayTokens tokens) {
         BrowserGrantOwners owners = bindingId -> Optional.ofNullable(bindingOwners.get(bindingId));
-        return new BrowserGateway(tokens, owners, userId -> !revoked.contains(userId), browsers, usage, agentTabs, holds,
+        return new BrowserGateway(tokens, owners, userId -> !revoked.contains(userId), browsers, usage, agentTabs, holds, ownership,
             (userId, tab, since) -> {
                 keptSince.add(since);
                 if ("FAIL".equals(tab)) {

@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
@@ -64,6 +65,7 @@ public class BrowserPageActs {
     private final CdpConnector connector;
     private final BrowserAgentTabs agentTabs;
     private final BrowserHumanHold holds;
+    private final BrowserOwnership owners;
     private final BrowserUsage usage;
     private final UserBrowserService browsers;
     private final WorkLogWriter workLogs;
@@ -105,7 +107,7 @@ public class BrowserPageActs {
     private PageActResult act(Long userId, String tabId, String screen, List<PageStep> steps, boolean stop, boolean allowHuman,
         String expectedUrl, PageActLog actLog, BrowserTabScope purchaseScope, List<String> checkoutPages) {
         Objects.requireNonNull(actLog, "page act log");
-        if (holds.held(userId)) {
+        if (owners.human(userId)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
         Optional<RunningBrowser> running = tabs.running(userId);
@@ -160,7 +162,7 @@ public class BrowserPageActs {
      * {@link PageClick.Status#OWNED_SITE} 로 끝낸다. 그때 결과의 사이트는 맡는 쪽 호스트다.
      */
     public PageClick click(Long userId, String tabId, String ref, Predicate<String> owned) {
-        if (holds.held(userId)) {
+        if (owners.human(userId)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
         Optional<RunningBrowser> running = tabs.running(userId);
@@ -198,7 +200,7 @@ public class BrowserPageActs {
                 status = clickOn(connection, browser, page.get(), ref, guard, () -> {
                     taken.set(true);
                     connection.close();
-                }, () -> taken.get() || holds.held(userId));
+                }, () -> taken.get() || owners.human(userId));
             } catch (CompletionException | IllegalStateException ex) {
                 if (taken.get()) {
                     return new PageClick(PageClick.Status.TAKEN_OVER, site);
@@ -288,7 +290,7 @@ public class BrowserPageActs {
                 taken.set(true);
                 connection.close();
             })) {
-            if (taken.get() || holds.held(userId)) {
+            if (taken.get() || owners.human(userId)) {
                 return new PageActResult(PageActStatus.TAKEN_OVER, 0);
             }
             long context = BrowserTabControl.isolatedContext(connection);
@@ -298,7 +300,7 @@ public class BrowserPageActs {
                 return new PageActResult(PageActStatus.SCREEN_CHANGED, 0);
             }
             for (PageStep step : steps) {
-                if (taken.get() || holds.held(userId)) {
+                if (taken.get() || owners.human(userId)) {
                     return new PageActResult(PageActStatus.TAKEN_OVER, done);
                 }
                 PageRead now = approvedRead;
@@ -329,7 +331,7 @@ public class BrowserPageActs {
                 }
                 done++;
             }
-            if (taken.get() || holds.held(userId)) {
+            if (taken.get() || owners.human(userId)) {
                 return new PageActResult(PageActStatus.TAKEN_OVER, done);
             }
             return new PageActResult(stop ? PageActStatus.HANDED_OFF : PageActStatus.DONE, done);

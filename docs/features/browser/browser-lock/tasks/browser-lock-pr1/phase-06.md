@@ -24,6 +24,7 @@
 ### 1. 기능 문서
 
 함께 보기(스펙, 설계, README, flow), 사용자 브라우저(스펙, flow), 에이전트 브라우저(스펙, flow), 큰 작업 카드(스펙, 설계, flow), 대화 안 로그인(설계, flow), 플러그인 도구 정책 README, `backend/docs/data-schema.md` 의 `user_browser`, 이 기능의 README 와 `flow.md`.
+ADR-20261116 / browser-lock, ADR-20261205 / browser-turn 의 개정 표시와 ADR-20261208 두 건의 "아직 구현하지 않았다" 정리, 이 계획이 바꾼 배치(`browser.lock`, `connector.browserlock`, 기다리는 승인의 자리)를 `design.md` 에 맞춘다.
 
 ### 2. 계획서 삭제
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.presentation;
 
+import com.bifos.assistant.browser.application.TestBrowserOwners;
 import com.bifos.assistant.shared.error.ApiException;
 import org.springframework.http.MediaType;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
@@ -343,7 +344,7 @@ class UserBrowserControllerTest {
                 new FakeCdp(),
                 new FakeCdp(),
                 new BrowserUsage(),
-                new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), mock(BrowserHumanHold.class),
+                new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.nobody(),
                 LiveProperties.fixed(BrowserProperties.class, properties(enabled))));
         CurrentUserProvider currentUser = new CurrentUserProvider();
         UserDisplayNameService names = mock(UserDisplayNameService.class);

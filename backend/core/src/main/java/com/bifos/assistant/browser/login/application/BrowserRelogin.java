@@ -1,8 +1,8 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -48,7 +48,7 @@ public class BrowserRelogin {
 
     private final SavedLogins savedLogins;
     private final BrowserLoginDriver driver;
-    private final BrowserHumanHold humans;
+    private final BrowserOwnership owners;
     private final BrowserLoginHold loginHold;
     private final BrowserSiteBlocks sites;
     private final ReloginGate gate;
@@ -94,7 +94,7 @@ public class BrowserRelogin {
 
 
     private Relogin attemptChecked(Long userId, String tab, Long originExecutionId, boolean inRun) {
-        if (!savedLogins.available() || humans.held(userId)) {
+        if (!savedLogins.available() || owners.human(userId)) {
             return Relogin.skipped("");
         }
         Optional<LoginForm> read = driver.inspect(userId, tab);
@@ -108,7 +108,7 @@ public class BrowserRelogin {
             return Relogin.skipped(site);
         }
         CompletableFuture<Relogin> mine = new CompletableFuture<>();
-        Optional<CompletableFuture<Relogin>> seat = gate.seat(userId, site, mine, () -> !humans.held(userId) && !loginHold.held(userId));
+        Optional<CompletableFuture<Relogin>> seat = gate.seat(userId, site, mine, () -> !owners.human(userId) && !loginHold.held(userId));
         if (seat.isEmpty()) {
             return Relogin.skipped(site);
         }

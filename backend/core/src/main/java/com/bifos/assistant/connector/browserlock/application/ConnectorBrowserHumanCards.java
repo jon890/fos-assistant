@@ -1,0 +1,91 @@
+package com.bifos.assistant.connector.browserlock.application;
+
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
+import com.bifos.assistant.browser.lock.application.port.BrowserHumanCards;
+import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 열린 브라우저 넘기기 카드가 사람 차지를 만드는지 넘기기 줄로 답한다(docs/features/browser/browser-lock/design.md 의 「주인 판정」, 스펙
+ * DECISION16).
+ *
+ * <p>대화가 있고 이번 켜기 뒤에 생긴 열린 넘기기 가운데 단계가 {@code HUMAN_BROWSER}, {@code CONNECTION} 이 아닌 것이다. {@code HUMAN_BROWSER} 는
+ * 가져오기의 결과라 가져오기 칸이 갖고, {@code CONNECTION} 은 브라우저를 넘기지 않는다. 로그인 카드는 카드를 띄운 때, 카드에서 마지막으로 보낸 요청, 사람
+ * 차지 동안의 마지막 원격 입력 가운데 늦은 때부터 10분 안만 센다(설계 DECISION3).
+ *
+ * <p>넘기기가 바뀔 때 내는 변경 사건 하나를 듣고 {@link BrowserOwnerChanged} 를 낸다. 넘기기를 열고 닫는 길이 많아 길마다 내지 않는다. 카드 로그인 기록은
+ * 로그인 쪽 빈이 브라우저 도구를 거쳐 이 판정을 다시 부르므로 쓸 때 찾는다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class ConnectorBrowserHumanCards implements BrowserHumanCards {
+
+    /** 로그인 카드가 사람 차지로 남는 시간이다. 로그인 탭과 잠금을 닫는 기준(큰 작업 카드 스펙 DECISION36)과 같다. */
+    static final Duration LOGIN_HOLD = Duration.ofMinutes(10);
+
+    private final ConnectorActionRepository actions;
+    private final ConnectorHandoffRepository handoffs;
+    private final ObjectProvider<BrowserLogins> logins;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean holding(Long userId, Instant since, Instant humanActiveAt) {
+        Instant cutoff = clock.instant().minus(LOGIN_HOLD);
+        return handoffs.findOpenHandoffsSince(userId, since).stream()
+            .anyMatch(card -> holds(card, cutoff, humanActiveAt));
+    }
+
+
+    /** 넘기기 줄이 바뀌었다. 그 사용자의 주인을 다시 읽게 한다. 실패해도 탭 확인과 훑기가 다시 읽는다. */
+    @EventListener
+    public void onActionChanged(ConnectorActionChanged event) {
+        try {
+            actions.findByPublicId(event.actionId())
+                .filter(action -> action.handoff() != null && action.handoff().need() != null)
+                .ifPresent(action -> events.publishEvent(new BrowserOwnerChanged(action.userId())));
+        } catch (RuntimeException ex) {
+            log.warn("browser owner change after handoff failed kind={}", ex.getClass().getSimpleName());
+        }
+    }
+
+
+    private boolean holds(ConnectorAction card, Instant cutoff, Instant humanActiveAt) {
+        HandoffNeed need = card.handoff().need();
+        if (need == HandoffNeed.HUMAN_BROWSER || need == HandoffNeed.CONNECTION) {
+            return false;
+        }
+        if (need != HandoffNeed.LOGIN) {
+            return true;
+        }
+        Optional<Instant> touched = touchedAt(card);
+        return Stream.of(Optional.ofNullable(card.handoff().at()), touched, Optional.ofNullable(humanActiveAt))
+            .flatMap(Optional::stream)
+            .anyMatch(at -> at.isAfter(cutoff));
+    }
+
+
+    private Optional<Instant> touchedAt(ConnectorAction card) {
+        BrowserLogins found = logins.getIfAvailable();
+        return found == null ? Optional.empty() : found.touchedAt(card.userId(), card.publicId());
+    }
+}

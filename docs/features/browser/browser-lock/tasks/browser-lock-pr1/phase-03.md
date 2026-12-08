@@ -14,6 +14,8 @@
 - 열쇠 상태(`BrowserTurnHolders.HolderState`)는 `ACTIVE`, `HANDED`(사람 차지를 만드는 카드), `PARKED`(사람 차지를 만들지 않는 열린 카드), `IDLE`(질문이나 승인을 기다리는 하위 작업), `GONE` 이다.
 - 대화의 답을 이어 가는 turn 은 새 루트 실행이라 열쇠가 바뀐다. 맡아 둔 자리는 `handOver` 나 같은 대화 번호로 청한 새 turn 열쇠가 받는다.
 - 잠금 순서: 사용자 잠금(`BrowserLoginHold.exclusive`)을 먼저 잡고 줄의 잠금은 그 안에서만 잡는다.
+- 빈 순환을 막는다. `BrowserTurns` 는 `BrowserHumanCharge` 를 쓰고 `BrowserOwnership` 은 `BrowserTurns` 를 쓴다. `BrowserHumanHold` 는 차례 줄을 모른다. 가져오기와 돌려주기의 조율(사용자 잠금, `human_held_at`, 줄의 표시, 사건)은 새 빈 `browser/lock/application/BrowserHandovers.java` 가 하고 컨트롤러가 그것을 부른다.
+- `connector/handoff/application` 이 클래스 상한이라 `ConnectorBrowserTurnHolders` 를 `connector.browserlock` 으로 옮긴다. 하위 기능 순서상 `browserlock` 이 `handoff` 위라 `handoff` 가 `browserlock` 을 쓰지 않는다.
 
 **요구사항**: REQ6, REQ7, REQ8, REQ9
 
@@ -36,9 +38,11 @@
 - `BrowserTurnProperties`: `login-hold` 를 `subtask-start-hold`(5분)로 바꾸고 `resume-hold`(3분)를 더한다. `application.yml` 도 맞춘다.
 - `waitingText` 를 `다른 작업이 브라우저를 쓰는 중이에요 · 앞에 N건` 으로 바꾼다.
 
-### 2. 열쇠 상태
+### 2. 열쇠 상태와 승인 카드를 띄운 순간
 
-`ConnectorBrowserTurnHolders` 가 `HANDED`, `PARKED`, `IDLE` 을 답한다. 사람 차지를 만드는 카드는 `ConnectorBrowserHumanCards` 의 판정을 함께 쓴다. 가져오기(`human_held_at`) 뒤에 생긴 `HUMAN_BROWSER` 도 `HANDED` 다.
+`ConnectorBrowserTurnHolders` 를 `connector.browserlock` 으로 옮기고 `HANDED`, `PARKED`, `IDLE` 을 답하게 한다. 사람 차지를 만드는 카드는 `ConnectorBrowserHumanCards` 의 판정을 함께 쓴다. 가져오기(`human_held_at`) 뒤에 생긴 `HUMAN_BROWSER` 도 `HANDED` 다.
+
+차례를 쥔 일이 브라우저를 쓰는 승인 카드(화면 조작 카드, 브라우저 플러그인의 승인 카드)를 띄우면 그 순간 차례를 놓는다(스펙 DECISION22). `connector.browserlock` 이 승인 줄의 변경 사건을 듣고 `BrowserTurns.release(열쇠)` 를 부른다.
 
 ### 3. 가져간 일의 멈춤
 
@@ -51,14 +55,16 @@
 - `POST /api/v1/browser/give-back` 이 선택 본문 `{handoffId}` 를 받는다(계약 먼저).
 - `BrowserHumanHold.giveBack(userId, handoffId)`: 사용자 잠금 안에서 `givingBack` 표시 뒤 읽은 쥔 시각과 같을 때만 비우고, 커밋 뒤 `BrowserGivenBack(userId, heldAt, handoffId)` 를 낸다.
 - `connector/browserlock/application/BrowserGiveBackResumer.java`: 카드(그 `handoffId`, 쥔 시각 뒤의 열린 `HUMAN_BROWSER`, 사람 차지를 만드는 열린 카드)마다 넘어간 대화의 답이면 `MOVED_ON`, 아니면 `HandoffButtons` 의 "다 했어요" 길로 닫고 `CONTINUE` 면 정해 둔 글을 대기 메시지나 이어 가는 turn 으로 넣는다. 이어 가는 카드의 일은 `resuming` 으로 맡는다.
-- `HandoffButtons`: `HUMAN_BROWSER` 의 "다 했어요" 는 그 카드로 돌려주기를 하고 `RESUMED` 다. 카드를 닫는 길은 닫기 전에 그 일의 자리를 "돌려주는 중" 으로 표시한다.
+- `HandoffButtons`: `HUMAN_BROWSER` 의 "다 했어요" 는 그 카드로 돌려주기를 하고 `RESUMED` 다. 돌려주기가 카드를 닫을 때는 이 분기를 다시 타지 않는 내부 닫기 길(`closeForGiveBack`)을 쓴다. 사건을 받는 쪽에는 `CurrentUser` 가 없으므로 사용자 번호로 다시 만든다. 카드를 닫는 길(돌려주기, 카드의 "다 했어요", 로그인 끝)은 닫기 전에 그 일의 자리를 "돌려주는 중" 으로 표시한다.
+- 알림: 가져간 일의 `HUMAN_BROWSER` 넘기기는 지금 규칙대로 다른 대화나 `/browser` 에서 가져갔을 때만 알린다(스펙 DECISION26).
 - 웹 대화 패널의 돌려주기 글 보내기(`givenBack` 의 `submit`)를 지운다.
 
 ### 5. 테스트
 
 - `BrowserTurnsTest`: 사람 차지 동안 차례를 주지 않고 맡은 순서와 기다리는 일 순서로 줌, `TAKEN`, `HANDED`, 대화 번호로 받기, `handOver` 로 받기, `resume-hold`, `PARKED` 를 올리지 않음, 돌려주는 중 표시가 훑기에 빠지지 않음.
 - `BrowserTurnRequestsTest`: 사유마다의 글, `TAKEN` 에서 넘기기를 한 번 적음, 돌려준 뒤면 차례를 줌.
-- `BrowserGiveBackFlowTest`(통합): 대화의 답은 대기 메시지 하나, 하위 작업은 메시지 없이 진행, 넘어간 대화의 답은 `MOVED_ON`, 옛 `HUMAN_BROWSER` 카드는 화면의 돌려주기가 건드리지 않음, 카드의 "다 했어요" 가 돌려주기.
+- `BrowserGiveBackFlowTest`(통합): 대화의 답은 대기 메시지 하나, 하위 작업은 메시지 없이 진행, 넘어간 대화의 답은 `MOVED_ON`, 새 글이 온 하위 작업 카드는 이어 감, 옛 `HUMAN_BROWSER` 카드는 화면의 돌려주기가 건드리지 않음, 카드의 "다 했어요" 가 돌려주기, 결제 카드가 열린 동안 누른 돌려주기는 "결제했어요" 길로 닫힘, 가져가기와 돌려주기의 경합에서 이어 가지 못하는 일이 없음, 읽기 전용 대화는 이어 가는 turn.
+- `ApprovalCardReleaseTest`: 차례를 쥔 일이 승인 카드를 띄우면 차례를 놓는다.
 
 ## 검증
 

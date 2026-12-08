@@ -70,7 +70,7 @@ public class BrowserLogins {
      * @param key 넘기기 공개 번호
      * @param stuckTab 넘기기가 남긴 탭
      * @param origin 그 넘기기를 낸 실행. 판단을 그 실행으로 돌린다. 없으면 판단하지 않는다
-     * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}, 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}
      */
     public LoginCardState view(Long userId, UUID key, String stuckTab, Long origin) {
         LoginEntry entry = origin == null || closed.containsKey(key) ? entries.get(key)
@@ -185,7 +185,7 @@ public class BrowserLogins {
      * 카드가 원격 화면을 연다. 로그인 탭이 없으면 로그인 잠금을 잡고 새로 열고, 그 탭에 제출 감지를 건다(설계 「PR2 저장」 의 원격 화면 예외). 돌려준
      * {@code tab} 이 화면으로 열 탭이다. 로그인 탭을 열지 못하면(막는 사이트, {@code https} 아님) 멈춘 탭을 감지 없이 연다.
      *
-     * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}, 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}
      */
     public LoginCardState screen(Long userId, UUID key, String stuckTab) {
         LoginEntry entry = lockedLoginEntry(userId, key);
@@ -193,6 +193,8 @@ public class BrowserLogins {
             if (entry.finished) {
                 return LoginCards.state(entry, null);
             }
+            // 원격 화면으로 직접 로그인하는 동안도 카드가 사람 차지로 남게 마지막 요청 시각을 갱신한다(browser-lock 설계 「주인 판정」)
+            entry.touchedAt = clock.instant();
             if (entry.tab == null && !openTab(entry, userId, stuckTab)) {
                 return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
             }
@@ -387,6 +389,12 @@ public class BrowserLogins {
     /** 그 넘기기의 카드가 로그인하는 사이트다. 진행 기록이 없거나 아직 사이트를 모르면 빈 값이다. 열린 카드를 이어받을지 정할 때 쓴다. */
     public Optional<String> site(Long userId, UUID key) {
         return entry(userId, key).map(entry -> entry.site).filter(site -> site != null && !site.isEmpty());
+    }
+
+
+    /** 사람이 그 카드에서 마지막으로 요청을 보낸 시각이다. 기록이 없으면 빈 값이다. 로그인 카드가 사람 차지인 10분을 센다(browser-lock 설계). */
+    public Optional<Instant> touchedAt(Long userId, UUID key) {
+        return entry(userId, key).map(entry -> entry.touchedAt);
     }
 
 

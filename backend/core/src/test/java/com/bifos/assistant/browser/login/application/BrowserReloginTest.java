@@ -15,9 +15,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -63,7 +63,7 @@ class BrowserReloginTest {
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final SavedLogins saved = mock(SavedLogins.class);
-    private final BrowserHumanHold humans = mock(BrowserHumanHold.class);
+    private final BrowserOwnership humans = mock(BrowserOwnership.class);
     private final BrowserLoginHold loginHold = mock(BrowserLoginHold.class);
     private final BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
     private final ReloginGate gate = spy(new ReloginGate());
@@ -261,9 +261,9 @@ class BrowserReloginTest {
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
         when(saved.available()).thenReturn(true);
 
-        when(humans.held(OWNER)).thenReturn(true);
+        when(humans.human(OWNER)).thenReturn(true);
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
-        when(humans.held(OWNER)).thenReturn(false);
+        when(humans.human(OWNER)).thenReturn(false);
 
         when(loginHold.held(OWNER)).thenReturn(true);
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);

@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.application;
 import com.bifos.assistant.browser.application.port.BrowserGrantOwners;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.runcard.application.BrowserRunTabs;
 import com.bifos.assistant.browser.runcard.application.port.BrowserRunOrigins;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
@@ -36,6 +37,7 @@ public class BrowserGateway {
     private final BrowserUsage usage;
     private final BrowserAgentTabs agentTabs;
     private final BrowserHumanHold holds;
+    private final BrowserOwnership ownership;
     private final BrowserKeptTabs keptTabs;
     private final BrowserRunOrigins runOrigins;
     private final BrowserRunTabs runTabs;
@@ -61,7 +63,7 @@ public class BrowserGateway {
             throw reject("revoked");
         }
         // 사람이 쥔 동안 에이전트는 브라우저에 아무것도 하지 못한다(ADR-20261116 / browser-lock)
-        if (holds.held(userId)) {
+        if (ownership.human(userId)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
         // Control Plane 이 로그인 칸에 넣는 동안 플러그인은 그 브라우저에 닿지 않는다(in-chat-login 설계 DECISION5)
@@ -116,7 +118,7 @@ public class BrowserGateway {
      */
     public BrowserUsageHandle watchHuman(GatewayTarget target, Runnable close) {
         BrowserUsageHandle handle = holds.watch(target.browserId(), close);
-        if (holds.held(target.userId())) {
+        if (ownership.human(target.userId())) {
             handle.close();
             close.run();
         }
@@ -141,7 +143,7 @@ public class BrowserGateway {
     /** 중계로 그 탭을 만들었다. 연결이 붙기 전에도 에이전트가 쥔 탭으로 둔다. 사람이 쥐고 있으면 두지 않는다. */
     public void created(GatewayTarget target, String targetId) {
         // 판정을 지난 뒤 사람이 넘겨받았으면 그 탭은 사람의 것이다. 회수가 지운 쥔 탭 기록을 다시 적지 않는다
-        if (holds.held(target.userId())) {
+        if (ownership.human(target.userId())) {
             return;
         }
         agentTabs.created(target.browserId(), targetId);

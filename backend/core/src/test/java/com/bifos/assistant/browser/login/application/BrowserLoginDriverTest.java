@@ -7,7 +7,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -74,7 +73,6 @@ class BrowserLoginDriverTest {
 
     private final FakeCdp cdp = new FakeCdp();
     private final BrowserLoginHold loginHold = new BrowserLoginHold();
-    private final BrowserHumanHold humans = mock(BrowserHumanHold.class);
     private final BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
     private final Map<String, Page> pages = new ConcurrentHashMap<>();
     /** 제출하면 그 탭의 화면을 바꾸는 규칙이다. */
@@ -131,7 +129,7 @@ class BrowserLoginDriverTest {
         when(sites.loginForUser(anyLong())).thenReturn(url -> url.contains("bank.example"));
         when(sites.forUser(anyLong())).thenReturn(url -> false);
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
-        driver = new BrowserLoginDriver(tabs, cdp, cdp, humans, loginHold, sites, new BrowserUsage(), agentTabs);
+        driver = new BrowserLoginDriver(tabs, cdp, cdp, loginHold, sites, new BrowserUsage(), agentTabs);
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(2));
         cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
         cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
@@ -402,7 +400,7 @@ class BrowserLoginDriverTest {
         assertThat(driver.closeLeftLoginTabs(OWNER)).isZero();
 
         // 다시 뜬 Control Plane 은 잠금을 모른다
-        BrowserLoginDriver restarted = new BrowserLoginDriver(runningTabs(), cdp, cdp, humans, new BrowserLoginHold(), sites, new BrowserUsage(), agentTabs);
+        BrowserLoginDriver restarted = new BrowserLoginDriver(runningTabs(), cdp, cdp, new BrowserLoginHold(), sites, new BrowserUsage(), agentTabs);
         assertThat(restarted.closeLeftLoginTabs(OWNER)).isEqualTo(1);
         assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("STUCK");
         assertThat(restarted.closeLeftLoginTabs(99L)).isZero();

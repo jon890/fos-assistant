@@ -1,7 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -19,8 +18,6 @@ import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
-import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashSet;
@@ -53,7 +50,6 @@ public class BrowserLoginDriver {
     private final BrowserTabControl tabs;
     private final CdpTargets targets;
     private final CdpConnector connector;
-    private final BrowserHumanHold humans;
     private final BrowserLoginHold loginHold;
     private final BrowserSiteBlocks sites;
     private final BrowserUsage usage;
@@ -74,23 +70,20 @@ public class BrowserLoginDriver {
     }
 
 
-    /** 그 탭을 판정 식으로 읽기만 한다. 읽지 못하면 빈 값이고, 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD} 다. */
+    /** 그 탭을 판정 식으로 읽기만 한다. 읽지 못하면 빈 값이다. */
     public Optional<LoginForm> inspect(Long userId, String tab) {
-        requireNotHeld(userId);
         return onTab(userId, tab, BrowserLoginDriver::read);
     }
 
 
     /** 판정이 1초 이어진 화면을 읽는다. 시간이 다 되면 마지막에 읽은 화면, 브라우저나 탭이 없으면 빈 값이다. */
     public Optional<LoginForm> settle(Long userId, String tab) {
-        requireNotHeld(userId);
         return onTab(userId, tab, connection -> await(connection, LoginForm.Progress.FRESH, Double.NaN).form());
     }
 
 
-    /** 로그인 잠금 아래 멈춘 탭의 HTTPS 공개 주소를 새 탭으로 연다. 막힌 사이트면 빈 값, 사람이 쥐었으면 {@code BROWSER_HUMAN_HELD} 다. */
+    /** 로그인 잠금 아래 멈춘 탭의 HTTPS 공개 주소를 새 탭으로 연다. 막힌 사이트면 빈 값이다. */
     public Optional<LoginTab> open(Long userId, String stuckTab) {
-        requireNotHeld(userId);
         RunningBrowser browser = tabs.running(userId).orElse(null);
         if (browser == null) {
             return Optional.empty();
@@ -104,7 +97,6 @@ public class BrowserLoginDriver {
             String sourceHost = BlockedSites.host(url.get());
             AtomicReference<String> loginHost = new AtomicReference<>();
             BrowserUsageHandle hold = loginHold.exclusive(userId, () -> {
-                requireNotHeld(userId);
                 return loginHold.hold(userId, browser.browser().id(),
                     site -> loginHost.get() == null || LoginSites.cookieDomain(site, loginHost.get()) || LoginSites.cookieDomain(site, sourceHost));
             });
@@ -128,10 +120,9 @@ public class BrowserLoginDriver {
 
     /**
      * 현재 단계의 칸과 HTTPS 최상위 로그인 호스트가 맞고 허용한 사이트일 때만 값을 넣는다. 제출한 문서가 남으면 칸을 비우고, 결과를 기다리는 동안
-     * 원격 화면 입력을 버린다. 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD} 다.
+     * 원격 화면 입력을 버린다. 카드 로그인은 사람의 조작이라 사람 차지 동안에도 된다(docs/features/browser/browser-lock/design.md 의 DECISION18).
      */
     public Judged fill(Long userId, LoginTab tab, LoginForm.Progress before, LoginValues values) {
-        requireNotHeld(userId);
         try (BrowserUsageHandle ignored = agentHold(userId, tab.tab())) {
             return fillHeld(userId, tab, before, values);
         }
@@ -217,7 +208,7 @@ public class BrowserLoginDriver {
         if (tab.stuckTab() == null || tab.startUrl() == null) {
             return true;
         }
-        return !humans.held(userId) && onTab(userId, tab.stuckTab(), connection -> BrowserLoginWork.resume(this, connection, tab, sites.forUser(userId)))
+        return onTab(userId, tab.stuckTab(), connection -> BrowserLoginWork.resume(this, connection, tab, sites.forUser(userId)))
             .orElse(false);
     }
 
@@ -475,13 +466,6 @@ public class BrowserLoginDriver {
             }
             hold.close();
         };
-    }
-
-
-    private void requireNotHeld(Long userId) {
-        if (humans.held(userId)) {
-            throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
-        }
     }
 
 

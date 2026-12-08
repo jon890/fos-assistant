@@ -34,8 +34,7 @@ import org.springframework.stereotype.Component;
  * {@link BrowserTurnGranted} 를 낸다. 열쇠의 일이 끝났는지는 {@link BrowserTurnHolders} 에 묻는다. 서버가 다시 뜨면 줄이 사라지고, 하위 작업 쪽은
  * {@code orchestration} 이 브라우저 대기 줄로 다시 세운다.
  *
- * <p>로그인을 기다리는 쪽은 {@link BrowserTurnProperties#loginHold()} 동안 차례를 쥔다. 로그인 탭과 잠금({@link BrowserLoginHold})은 따로 10분까지
- * 남으므로, 그 잠금이 남은 동안은 차례를 받은 쪽도 쓰지 못한 것으로 답하고 풀리면 다시 알린다. 사람의 원격 화면은 이 줄 밖이다.
+ * <p>로그인을 기다리는 쪽은 {@link BrowserTurnProperties#loginHold()} 동안 차례를 쥔다. 로그인 잠금({@link BrowserLoginHold})이 남은 동안은 받은 쪽도 기다린다.
  */
 @Slf4j
 @Component
@@ -86,9 +85,7 @@ public class BrowserTurns {
     }
 
 
-    /**
-     * 차례가 오거나 {@code max} 가 지날 때까지 기다린다. 쓴 것으로 적지 않으므로 받은 차례는 다음 브라우저 호출이 쓴다. 줄에 없으면 끝에 세운다.
-     */
+    /** 차례가 오거나 {@code max} 가 지날 때까지 기다린다. 쓴 것으로 적지 않으므로 받은 차례는 다음 브라우저 호출이 쓴다. 줄에 없으면 끝에 세운다. */
     public BrowserTurnAnswer await(Long userId, String key, Duration max) {
         Instant deadline = clock.instant().plus(max);
         BrowserTurnLine line = line(userId);
@@ -131,6 +128,15 @@ public class BrowserTurns {
     }
 
 
+    /** 차례를 쥔 열쇠다. 아무도 쥐지 않았으면 비어 있다. 주인 판정이 원격 입력마다 읽는다. */
+    public Optional<String> holder(Long userId) {
+        BrowserTurnLine line = line(userId);
+        synchronized (line) {
+            return Optional.ofNullable(line.holder).map(held -> held.key);
+        }
+    }
+
+
     /** 그 열쇠가 차례를 쥐었거나 줄에 섰는가. */
     public boolean known(Long userId, String key) {
         BrowserTurnLine line = lines.get(userId);
@@ -155,10 +161,7 @@ public class BrowserTurns {
     }
 
 
-    /**
-     * 막혔다는 표시를 지우고 막혔었는지 답한다. 브라우저 대기에서 이어 가는 실행이 시작할 때 부른다. 이어 간 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저
-     * 대기로 멈추지 않게 한다.
-     */
+    /** 막혔다는 표시를 지우고 막혔었는지 답한다. 브라우저 대기에서 이어 가는 실행이 시작할 때 부른다. 이어 간 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 한다. */
     public boolean takeBlocked(Long userId, String key) {
         BrowserTurnLine line = lines.get(userId);
         if (line == null) {
@@ -186,9 +189,7 @@ public class BrowserTurns {
     }
 
 
-    /**
-     * 막힌 채 서버가 다시 떴거나 줄에서 빠진 브라우저 대기 하위 작업을 줄 끝에 다시 세운다. 이미 쥐었거나 섰으면 그대로다. 부르는 쪽이 멈춘 순서로 부른다.
-     */
+    /** 막힌 채 서버가 다시 떴거나 줄에서 빠진 브라우저 대기 하위 작업을 줄 끝에 다시 세운다. 이미 쥐었거나 섰으면 그대로다. 멈춘 순서로 부른다. */
     public void enqueueBlocked(Long userId, String key) {
         BrowserTurnLine line = line(userId);
         Optional<String> granted;
@@ -206,10 +207,7 @@ public class BrowserTurns {
     }
 
 
-    /**
-     * 사람이 로그인 카드에서 요청을 보냈다. 그 열쇠가 로그인을 기다리며 차례를 쥐었으면 쥐는 시간을 다시 센다. 로그인 시간이 지나 차례를 놓았던 열쇠면 기다리는
-     * 줄의 맨 앞(쥔 쪽 뒤)에 세운다. 쥔 쪽을 밀어내지 않는다(스펙 DECISION22, DECISION36).
-     */
+    /** 사람이 로그인 카드에서 요청을 보냈다. 그 열쇠가 로그인을 기다리며 차례를 쥐었으면 쥐는 시간을 다시 센다. 로그인 시간이 지나 차례를 놓았던 열쇠면 기다리는 줄의 맨 앞(쥔 쪽 뒤)에 세운다. 쥔 쪽을 밀어내지 않는다(스펙 DECISION22, DECISION36). */
     public void loginActivity(Long userId, String key) {
         BrowserTurnLine line = line(userId);
         Optional<String> granted = Optional.empty();
@@ -282,10 +280,7 @@ public class BrowserTurns {
     }
 
 
-    /**
-     * 그 사용자의 쥔 쪽과 기다리는 쪽이 아직 살아 있는지 묻고 끝난 것을 뺀다. 로그인을 기다리는 쪽은 로그인 시간을, 차례를 받고 쓰지 않은 쪽은 받은 뒤 시간을 본다.
-     * turn 이 닫히거나 하위 작업이 멈춘 뒤와 주기마다 부른다. 상태를 묻는 동안은 줄을 잠그지 않는다.
-     */
+    /** 그 사용자의 쥔 쪽과 기다리는 쪽이 아직 살아 있는지 묻고 끝난 것을 뺀다. 로그인을 기다리는 쪽은 로그인 시간을, 차례를 받고 쓰지 않은 쪽은 받은 뒤 시간을 본다. turn 이 닫히거나 하위 작업이 멈춘 뒤와 주기마다 부른다. 상태를 묻는 동안은 줄을 잠그지 않는다. */
     public void refresh(Long userId) {
         BrowserTurnLine line = lines.get(userId);
         if (line == null) {
@@ -490,10 +485,7 @@ public class BrowserTurns {
     }
 
 
-    /**
-     * 그 사용자의 줄이다. 비어도 맵에서 지우지 않는다. 지우면 줄을 받아 잠그기 전의 실행과 새 줄을 받은 실행이 서로 다른 줄에서 함께 차례를 쥔다. 줄은 사용자마다
-     * 하나라 메모리가 늘지 않는다.
-     */
+    /** 그 사용자의 줄이다. 비어도 맵에서 지우지 않는다. 지우면 줄을 받아 잠그기 전의 실행과 새 줄을 받은 실행이 서로 다른 줄에서 함께 차례를 쥔다. 줄은 사용자마다 하나라 메모리가 늘지 않는다. */
     private BrowserTurnLine line(Long userId) {
         return lines.computeIfAbsent(userId, id -> new BrowserTurnLine());
     }

@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.domain.CdpProbe;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.net.URI;
@@ -55,6 +56,7 @@ public class UserBrowserRevival {
     private final BrowserRuntime runtime;
     private final CdpProbe cdp;
     private final BrowserLoginHold loginHold;
+    private final BrowserHumanCharge charge;
     private final Clock clock;
     /** 사용자마다 자원 부족 신호다. 이 빈 하나가 갖는다. */
     private final BrowserStrain strain = new BrowserStrain();
@@ -132,7 +134,7 @@ public class UserBrowserRevival {
         if (row.get().containerId() == null) {
             return "no_container";
         }
-        if (row.get().heldByHuman()) {
+        if (row.get().heldByHuman() || charge.cached(userId).human()) {
             return "human_held";
         }
         return loginHold.held(userId) ? "login_filling" : "changed";
@@ -143,7 +145,7 @@ public class UserBrowserRevival {
     private Optional<UserBrowser> revivable(Long userId) {
         return repository.findByUserId(userId)
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
-            .filter(browser -> !browser.heldByHuman() && !loginHold.held(userId));
+            .filter(browser -> !browser.heldByHuman() && !charge.cached(userId).human() && !loginHold.held(userId));
     }
 
 

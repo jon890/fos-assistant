@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -83,11 +82,10 @@ class LoginFillTest {
         BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
         when(sites.loginForUser(anyLong())).thenReturn(url -> false);
         when(sites.forUser(anyLong())).thenReturn(url -> false);
-        BrowserHumanHold humans = mock(BrowserHumanHold.class);
-        BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, humans, new BrowserLoginHold(), sites, new BrowserUsage(),
+        BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, new BrowserLoginHold(), sites, new BrowserUsage(),
             new BrowserAgentTabs(cdp, Clock.systemUTC()));
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofMillis(300));
-        fill = new LoginFill(driver, sites, humans, judging);
+        fill = new LoginFill(driver, sites, judging);
         cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
         cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
         cdp.pages.add(new CdpTarget("LOGIN1", "", LOGIN));

@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.action.application;
 
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -42,7 +42,7 @@ public class ConnectorApprovalBrowser {
     private final ConnectorActionRepository actions;
     private final ConnectorCatalogCache catalog;
     private final UserBrowserService browsers;
-    private final BrowserHumanHold holds;
+    private final BrowserOwnership owners;
     private final Clock clock;
 
 
@@ -64,7 +64,7 @@ public class ConnectorApprovalBrowser {
             return;
         }
         // 돈이 걸린 승인이 사람의 조작과 엉키지 않게 승인을 쓰지 않는다. 줄은 기다림 그대로라 돌려준 뒤 다시 승인한다
-        if (holds.held(user.id())) {
+        if (owners.human(user.id())) {
             throw new ApiException(
                 ErrorCode.CONNECTOR_BROWSER_HELD, "the user browser is held by the person for this approval");
         }
@@ -95,7 +95,7 @@ public class ConnectorApprovalBrowser {
 
     /** 사람이 「직접 할게요」 로 그 사용자의 브라우저를 쥐고 있는가. */
     public boolean held(Long userId) {
-        return holds.held(userId);
+        return owners.human(userId);
     }
 
 

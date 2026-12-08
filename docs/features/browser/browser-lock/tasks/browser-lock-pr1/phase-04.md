@@ -22,7 +22,10 @@
 
 - 줄의 상태 전이가 아니라 브라우저를 실제로 쓰는 호출 직전에 줄에 선다. 기다림은 그 길의 결정과 전이 앞이다.
 - 서버가 다시 뜨면 기다리던 승인은 사라지고 카드는 평범한 승인 대기로 돌아간다(스펙 DECISION21).
-- 답 안에서 기다리는 실행은 남은 시간이 1분 아래로 떨어지면 먼저 포기한다. 남은 시간은 실행 시작 시각과 실행 종류의 한도로 계산한다.
+- 답 안에서 기다리는 실행은 남은 시간이 1분 아래로 떨어지면 먼저 포기한다. 남은 시간은 실행의 시작 시각과 그 실행 종류의 한도(`hermes.run-timeout`, `hermes.background-run-timeout`, 살펴보기의 `max-duration`)로 계산한다. 구현에서 실행 줄과 설정을 읽어 어느 값인지 확인하고 PR 본문 "결정" 에 적는다.
+- 기다리던 승인은 차례가 오면 `BrowserTurnGranted` 를 받은 스레드가 아니라 새 가상 스레드에서 실행한다(지금 `SubtaskScheduler.onBrowserTurnGranted` 와 같다). 실행 직전에 그 승인이 아직 시작할 수 있는지(승인 줄은 `PENDING`, `WAITING`, 상품 카드는 결정 전) 다시 확인하고, 그 길이 쓰는 `CurrentUser` 는 사용자 번호로 다시 만든다.
+- 설계는 기다리는 승인을 `connector` 의 `BrowserQueuedApprovals` 에 둔다. 승인 길이 `connector.approval`, `connector.contentdraft` 같은 아래 하위 기능에 흩어져 있어 위 하위 기능을 부를 수 없으므로 `browser.lock` 의 메모리 줄에 "다시 부를 함수" 로 둔다. 이 배치를 `design.md` 의 "책임과 경계" 와 "승인한 실행의 줄 서기" 에 고친다(rule-53).
+- `approval_resume` 은 승인 열쇠가 아니라 부른 비서 일의 열쇠로 차례를 받는다. 그 일이 쥔 채로 실행해 자기 열쇠 뒤에 서지 않는다.
 
 ## 작업 항목
 
@@ -35,7 +38,8 @@
 ### 2. 승인 줄 서기
 
 - `browser/lock/application/BrowserQueuedApprovals.java`: `enter(userId, key, run, gaveUp)`. 차례면 바로 `run`, 아니면 줄에 세우고 `BrowserTurnGranted` 에서 `run`, 상한이 지나면 `gaveUp`.
-- 승인 단추(`ConnectorActionService.approve` 의 브라우저 플러그인 실행, `ContentDraftSaveApproval.approve`, `ControlPlaneApprovals` 의 화면 조작), 상품 카드의 결제 결정, 다시 로그인 뒤 주문서 채우기 이어 가기, 결제 확인 읽기, `approval_resume` 이 그 길에서 줄에 선다.
+- 승인 단추(`ConnectorActionService.approve` 의 브라우저 플러그인 실행, `ContentDraftSaveApproval.approve`, `ControlPlaneApprovals` 와 `BrowserPageActRunner` 의 화면 조작), 상품 카드의 결제 결정(`ProductOffers`), 다시 로그인 뒤 주문서 채우기 이어 가기(`CheckoutRelogins`), 결제 확인 읽기(`ConnectorHandoffs` 의 결제 확인), `approval_resume`(`McpApprovalResumeTool`)이 그 길에서 줄에 선다. 호출 자리가 표와 같은지 보는 테스트를 둔다.
+- 승인 줄 응답의 `browserQueue` 와 맡긴 일 카드 줄의 `timedOut` 은 계약(`contracts/`)을 먼저 고친다.
 - 승인 줄 응답에 `browserQueue {state, ahead}`.
 - `ConnectorBrowserTurnHolders`: 승인 열쇠는 `EXECUTING` 이거나 기다림 기록이 있으면 `ACTIVE`.
 - 주인 판정: 가져오기를 막는 승인 실행(`BrowserApprovedRuns`)만 `APPROVED`, 그 밖의 승인 열쇠는 `AGENT`.
@@ -44,7 +48,7 @@
 
 - `BrowserQueuedApprovalsTest`: 차례면 바로 실행, 아니면 차례가 올 때 한 번 실행, 상한이 지나면 실행하지 않고 포기 알림, 사람이 가져가도 줄에 남음.
 - `McpBrowserTurnWaitToolTest`: 상한과 남은 시간 포기.
-- `BrowserApprovalQueueFlowTest`(통합): 다른 일이 쓰는 중에 승인하면 `QUEUED`, 앞 일이 놓으면 실행, 차례와 실행 사이에 훑기가 놓지 않음, 사람이 쥔 동안 `CONNECTOR_BROWSER_HELD`, 호출 자리가 표와 같음.
+- `BrowserApprovalQueueFlowTest`(통합): 다른 일이 쓰는 중에 승인하면 `QUEUED`, 앞 일이 놓으면 기다리던 비서 일보다 먼저 실행, 차례와 실행 사이에 훑기가 놓지 않음, 사람이 쥔 동안 `CONNECTOR_BROWSER_HELD`, 화면 조작 카드도 줄에 섬, 호출 자리가 표와 같음.
 - `WorkTaskCardsTest`: 브라우저 대기 시간 지남.
 
 ## 검증

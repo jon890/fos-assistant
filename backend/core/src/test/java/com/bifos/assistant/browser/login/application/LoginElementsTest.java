@@ -1,19 +1,16 @@
 package com.bifos.assistant.browser.login.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest.Element;
-import com.bifos.assistant.shared.error.ApiException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -55,10 +52,8 @@ class LoginElementsTest {
 
 
     /** 그림 위치 식의 답과 잘라 낸 그림을 돌려주는 가짜 연결로 그림을 잘라 본다. 보낸 명령은 {@code sent} 에 남는다. */
-    private static Optional<String> capture(String box, String data, List<Map<String, Object>> sent, boolean held) {
+    private static Optional<String> capture(String box, String data, List<Map<String, Object>> sent) {
         BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-        BrowserHumanHold humans = mock(BrowserHumanHold.class);
-        when(humans.held(anyLong())).thenReturn(held);
         CdpConnection connection = new CdpConnection() {
             @Override
             public CompletableFuture<JsonNode> send(String method, Map<String, Object> params) {
@@ -81,7 +76,7 @@ class LoginElementsTest {
             Function<CdpConnection, Object> work = call.getArgument(2);
             return Optional.ofNullable(work.apply(connection));
         });
-        return new LoginElements(driver, humans, new BrowserLoginHold()).capture(7L, "T1", 1000.5, PICTURE);
+        return new LoginElements(driver, new BrowserLoginHold()).capture(7L, "T1", 1000.5, PICTURE);
     }
 
 
@@ -92,7 +87,7 @@ class LoginElementsTest {
 
         Optional<String> picture = capture(
             "{\"top\": true, \"ok\": true, \"x\": 10, \"y\": 220, \"width\": 160, \"height\": 60, \"viewWidth\": 360, \"viewHeight\": 640}",
-            "iVBORw0KGgo", sent, false);
+            "iVBORw0KGgo", sent);
 
         assertThat(picture).contains("data:image/png;base64,iVBORw0KGgo");
         assertThat(sent).last().satisfies(command -> {
@@ -111,20 +106,10 @@ class LoginElementsTest {
         String changed = "{\"top\": true, \"ok\": false}";
         String small = "{\"top\": true, \"ok\": true, \"x\": 0, \"y\": 0, \"width\": 100, \"height\": 40, \"viewWidth\": 360, \"viewHeight\": 640}";
 
-        assertThat(capture(big, "AAAA", sent, false)).isEmpty();
-        assertThat(capture(changed, "AAAA", sent, false)).isEmpty();
+        assertThat(capture(big, "AAAA", sent)).isEmpty();
+        assertThat(capture(changed, "AAAA", sent)).isEmpty();
         assertThat(sent).noneMatch(command -> command.get("method").equals("Page.captureScreenshot"));
-        assertThat(capture(small, "A".repeat(LoginElements.MAX_PICTURE + 1), sent, false)).isEmpty();
-        assertThat(capture(small, "", sent, false)).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("사람이 브라우저를 쥐고 있으면 자르지 않고 BROWSER_HUMAN_HELD 다")
-    void refusesWhileHumanHolds() {
-        List<Map<String, Object>> sent = new ArrayList<>();
-
-        assertThatThrownBy(() -> capture("{}", "AAAA", sent, true)).isInstanceOf(ApiException.class);
-        assertThat(sent).isEmpty();
+        assertThat(capture(small, "A".repeat(LoginElements.MAX_PICTURE + 1), sent)).isEmpty();
+        assertThat(capture(small, "", sent)).isEmpty();
     }
 }
