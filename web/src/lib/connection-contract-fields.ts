@@ -3,7 +3,7 @@
  * 계약 칸의 이름이 바뀌거나 칸이 늘면 타입 검사가 실패한다. 런타임 값은 없다.
  */
 import type { components } from "@/lib/contracts/generated/control-plane";
-import type { ContractFieldsCovered } from "@/lib/contract-fields";
+import type { ContractFieldsCovered, SameValues } from "@/lib/contract-fields";
 import type {
   AutoSpecialist,
   BoundAgent,
@@ -33,12 +33,6 @@ export const CONNECTION_CONTRACT_FIELDS: [
   ContractFieldsCovered<S["ConnectionView"], ConnectorConnection>,
   ContractFieldsCovered<S["OptionView"], ConnectorOption>,
 ] = [{}, {}, {}, {}, {}, {}, {}, {}];
-
-type SameValues<A, B> = [A] extends [B]
-  ? [B] extends [A]
-    ? true
-    : false
-  : false;
 
 /** 단추 연결 화면 타입이 계약의 칸을 모두 받는지, 결과 종류 목록이 계약 값과 같은지 타입 검사가 본다 */
 export const OAUTH_CONTRACT_FIELDS: [
