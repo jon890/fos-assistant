@@ -14,7 +14,6 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.McpConnectorListTool;
 import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
 import com.bifos.assistant.mcp.application.McpContentDraftTools;
-import com.bifos.assistant.mcp.application.McpFileSpaceTools;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpConnectorAttachTool;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
@@ -73,7 +72,6 @@ public class McpController {
     private static final String MEMORY_READ = "memory_read";
     private static final String MEMORY_SEARCH = "memory_search";
     private static final String ARTIFACT_WRITE = "artifact_write";
-    private static final String FILE_SPACE_PUT = McpFileSpaceTools.PUT;
     private static final String AGENT_LIST = "agent_list";
     private static final String AGENT_STATUS = McpWorkTools.STATUS;
     private static final String AGENT_DELEGATE = McpWorkTools.DELEGATE;
@@ -88,7 +86,7 @@ public class McpController {
      */
     private static final Set<String> CHECK_TREE_TOOLS = Set.of(
         MEMORY_READ, MEMORY_SEARCH, McpTaskKnowledgeRead.NAME, McpUserProfileTools.READ, AGENT_LIST, AGENT_DELEGATE, AGENT_STATUS, AGENT_STOP,
-        McpAskTool.NAME, FOLLOW_UP_PROPOSE, McpConnectorListTool.NAME, McpMediaObservationTools.LIST,
+        McpAskTool.NAME, FOLLOW_UP_PROPOSE, McpConnectorListTool.NAME, McpMediaObservationTools.LIST, McpFileSpaceCalls.SEARCH,
         // 읽기와, 바꾸지 않고 승인 카드만 띄우는 지우기와 붙이기는 늘 받는다(스펙 service-concepts DECISION32).
         McpTaskTools.LIST, McpTaskTools.DELETE, McpFollowUpTools.LIST, McpConnectorAttachTool.NAME, McpWorkTreeTools.LIST, McpWorkTreeTools.READ);
     /**
@@ -104,7 +102,7 @@ public class McpController {
     private static final Set<String> MEMORY_JOB_TOOLS = Set.of(
         MEMORY_SEARCH, MEMORY_READ, MEMORY_REMEMBER, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE);
     /** 쓰기 도구를 허용한 살펴보기가 더 받는 도구. 그 살펴보기의 점검 대화에만 쓰고 결과물은 그 폴더에 남는다(ADR-082). */
-    private static final Set<String> CHECK_TREE_WRITE_TOOLS = Set.of(ARTIFACT_WRITE, FILE_SPACE_PUT);
+    private static final Set<String> CHECK_TREE_WRITE_TOOLS = Set.of(ARTIFACT_WRITE, McpFileSpaceCalls.PUT);
     /**
      * 요청자의 서비스 데이터를 바로 바꾸는 도구. 쓰기 도구를 허용한 살펴보기만 받고 점검 대화로 묶지 않는다(스펙 service-concepts
      * DECISION32). 할 일 끝내기는 받더라도 살펴보기 트리에서는 상태를 바꾸지 않는다(스펙 REQ12).
@@ -153,7 +151,8 @@ public class McpController {
             Map.entry(McpTaskKnowledgeWrites.RESULT, (caller, id, args) -> McpTaskKnowledgeWrites.acceptsResult(args)
                 ? response(id, taskKnowledgeWrites.record(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(ARTIFACT_WRITE, (caller, id, args) -> artifactCalls.writeArtifact(caller, id, args)),
-            Map.entry(FILE_SPACE_PUT, (caller, id, args) -> fileSpaceCalls.put(caller, id, args)),
+            Map.entry(McpFileSpaceCalls.PUT, (caller, id, args) -> fileSpaceCalls.put(caller, id, args)),
+            Map.entry(McpFileSpaceCalls.SEARCH, (caller, id, args) -> fileSpaceCalls.search(caller, id, args)),
             Map.entry(AGENT_LIST, this::listAgents),
             Map.entry(McpConnectorListTool.NAME, this::listConnectors),
             Map.entry(AGENT_STATUS, (caller, id, args) -> workCalls.status(caller, id, args)),
@@ -276,9 +275,9 @@ public class McpController {
         }
         // 살펴보기 줄을 한 번만 읽어 기억 작업 트리인지, 트리인지, 쓰기 허용을 함께 본다.
         Optional<ProactiveCheck> check = checkGuard.checkOf(caller.originExecution());
-        if (check.isPresent() && check.get().trigger() == CheckTrigger.MEMORY_ORGANIZE) {
-            // 하루 정리 트리는 기억 도구만 받는다. 살펴보기 도구 목록보다 먼저 본다
-            return MEMORY_JOB_TOOLS.contains(toolName)
+        if (check.isPresent() && Set.of(CheckTrigger.MEMORY_ORGANIZE, CheckTrigger.PROFILE_SEED).contains(check.get().trigger())) {
+            // 하루 정리 트리는 기억 도구만 받고, 프로필 처음 나누기 트리는 도구를 하나도 받지 않는다. 살펴보기 도구 목록보다 먼저 본다
+            return check.get().trigger() == CheckTrigger.MEMORY_ORGANIZE && MEMORY_JOB_TOOLS.contains(toolName)
                 ? handler.handle(caller.organizing(check.get().targetCollection()), id, McpCallContext.strip(arguments))
                 : response(id, tools.notAllowedInOrganize());
         }
@@ -313,7 +312,7 @@ public class McpController {
         if (!CHECK_TREE_WRITE_TOOLS.contains(toolName) || !check.writesAllowed()) {
             return false;
         }
-        if (FILE_SPACE_PUT.equals(toolName)) {
+        if (McpFileSpaceCalls.PUT.equals(toolName)) {
             // 이 도구에는 대화 인자가 없다. origin 실행의 대화가 점검 대화인지로 본다.
             return check.conversationId() != null
                 && check.conversationId().equals(caller.originExecution().conversationId());

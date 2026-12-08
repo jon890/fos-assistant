@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginList;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
+import com.bifos.assistant.browser.login.domain.ReloginOrder;
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
@@ -156,6 +157,32 @@ class SavedLoginsTest {
             "browser_saved_login:" + row.id() + ":column:username_sealed:user:" + row.userId(), row.passwordSealed()))
                 .isEmpty();
         assertThat(row.history()).doesNotContain(PASSWORD).doesNotContain(USERNAME);
+    }
+
+
+    @Test
+    @DisplayName("바로 로그인의 줄 요약은 값 없이 스위치, 쓸 수 있는가, 방식, 시도 수를 주고, 여러 사이트가 함께 쓰는 제공자 줄의 시도가 한 줄에 쌓여 3번째에 쓸 수 없게 된다")
+    void rowSummariesShareProviderAttempts() {
+        Long owner = user();
+        savedLogins.save(owner, "google.com", "accounts.google.com", credentials(USERNAME, PASSWORD));
+        savedLogins.rememberProvider(owner, "linkedin.com", "www.linkedin.com", KAKAO);
+
+        Map<String, ReloginOrder.Row> rows = savedLogins.rows(owner, List.of("google.com", "linkedin.com", "kakao.com"));
+
+        assertThat(rows).containsOnlyKeys("google.com", "linkedin.com");
+        assertThat(rows.get("google.com").valuesUsable()).isTrue();
+        assertThat(rows.get("google.com").method().kind()).isEqualTo(LoginMethod.Kind.SITE);
+        assertThat(rows.get("linkedin.com").valuesUsable()).isFalse();
+        assertThat(rows.get("linkedin.com").method().label()).isEqualTo("카카오로 로그인");
+        assertThat(String.valueOf(rows)).doesNotContain(USERNAME, PASSWORD);
+
+        // LinkedIn 과 다른 사이트가 같은 Google 줄을 꺼내 시도를 센다
+        for (int i = 0; i < 3; i++) {
+            savedLogins.markAttempt(owner, "google.com");
+        }
+        ReloginOrder.Row google = savedLogins.rows(owner, List.of("google.com")).get("google.com");
+        assertThat(google.recentAttempts()).isEqualTo(3);
+        assertThat(google.valuesUsable()).isFalse();
     }
 
 

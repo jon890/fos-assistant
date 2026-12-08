@@ -17,7 +17,12 @@ public enum CheckTrigger {
     /** 하루 한 번 사용자의 개인 기억 collection 하나를 정리하려고 하루 정리 실행기가 열었다(ADR-20261204 / memory-job-runs). */
     MEMORY_ORGANIZE,
     /** 맡길 일 탭의 비서 제안을 하루 한 번 만들려고 04:00 작업이나 탭의 준비 요청이 열었다(ADR-20261208 / task-suggestions). */
-    TASK_SUGGEST;
+    TASK_SUGGEST,
+    /**
+     * 사용자의 기억을 프로필 칸별 조각으로 나누려고 처음 나누기 실행기가 열었다. 낡은 가림을 다시 나눌 때도 같은 계기다. 도구를 하나도 받지 않는다
+     * (docs/features/memory/user-profile/design.md 의 「처음 나누기(PR2)」, 설계 DECISION9).
+     */
+    PROFILE_SEED;
 
 
     /**
@@ -30,13 +35,13 @@ public enum CheckTrigger {
     public static final Set<CheckTrigger> SPOT_TRIGGERS = Set.of(MANUAL, SCHEDULED, EVENT);
 
     /**
-     * 기억 작업 계기다. 사람이 보지 않고, 기억 도구만 받으며, 답과 보고와 실패 알림 줄을 남기지 않는다. 지난 살펴보기 조회와 쓰기 허용 계산, 도구 판정이 이
+     * 기억 작업 계기다. 사람이 보지 않고, 기억 도구만 받으며(처음 나누기는 도구를 받지 않는다), 답과 보고와 실패 알림 줄을 남기지 않는다. 지난 살펴보기 조회와 쓰기 허용 계산, 도구 판정이 이
      * 묶음으로 본다.
      */
-    public static final Set<CheckTrigger> MEMORY_JOBS = Set.of(KNOWLEDGE_SEED, MEMORY_ORGANIZE);
+    public static final Set<CheckTrigger> MEMORY_JOBS = Set.of(KNOWLEDGE_SEED, MEMORY_ORGANIZE, PROFILE_SEED);
 
     /** 사람이 보는 살펴보기가 아니라 다른 기능이 쓰는 실행이다. 상태 조회와 다음 깨우기가 읽는 「마지막 살펴보기」 에서 뺀다. */
-    public static final Set<CheckTrigger> BACKGROUND_JOBS = Set.of(KNOWLEDGE_SEED, MEMORY_ORGANIZE, TASK_SUGGEST);
+    public static final Set<CheckTrigger> BACKGROUND_JOBS = Set.of(KNOWLEDGE_SEED, MEMORY_ORGANIZE, TASK_SUGGEST, PROFILE_SEED);
 
     /** 도는 살펴보기 판정이 세지 않는 계기다. 아침 브리핑은 기본 대화에서 돌고, 비서 제안끼리는 그날 줄 판정이 하나로 묶는다. */
     public static final Set<CheckTrigger> UNCOUNTED_RUNNING = Set.of(BRIEFING, TASK_SUGGEST);

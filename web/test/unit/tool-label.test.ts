@@ -40,6 +40,14 @@ test("MCP 도구는 마지막 __ 뒤의 이름으로 표를 찾는다", () => {
     "파일 공간에 넣었어요",
   );
   assert.equal(
+    toolLabel("mcp__fos_assistant__file_space_search", true),
+    "파일 공간에서 찾고 있어요",
+  );
+  assert.equal(
+    toolLabel("mcp__fos_assistant__file_space_search", false),
+    "파일 공간에서 찾았어요",
+  );
+  assert.equal(
     toolLabel("mcp__fos_assistant__follow_up_propose", true),
     "할 일을 남기고 있어요",
   );

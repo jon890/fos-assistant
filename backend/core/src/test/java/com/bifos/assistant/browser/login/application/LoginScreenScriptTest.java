@@ -4,6 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -82,5 +87,49 @@ class LoginScreenScriptTest {
         assertThat(LoginScreenScript.box(answer("{\"top\":false,\"ok\":true,\"x\":1,\"y\":2,\"width\":10,\"height\":10,\"viewWidth\":360,"
             + "\"viewHeight\":640}")).small()).isFalse();
         assertThat(LoginScreenScript.box(answer("{\"top\":true,\"ok\":false}")).small()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("조작 도구가 노리는 요소 번호를 주면 그 번호를 담은 요약 식이고, 없으면 기본 요약 식과 같다")
+    void digestWithRefs() {
+        assertThat(LoginScreenScript.digest(List.of())).isEqualTo(LoginScreenScript.DIGEST);
+        assertThat(LoginScreenScript.digest(List.of("e12", "e3"))).contains("\"refs\":[\"e12\",\"e3\"]");
+    }
+
+
+    @Test
+    @DisplayName("요약 식이 요소 번호를 셀 때 쓰는 선택자와 보이는 조건이 읽기 식(page-read.js)과 같다")
+    void refCountingMatchesPageRead() throws Exception {
+        String pageRead = resource("/browser/page-read.js");
+        String loginScreen = resource("/browser/login-screen.js");
+        Matcher read = Pattern.compile("const selector = (\"[^\"]+\");").matcher(pageRead);
+        Matcher login = Pattern.compile("const REF_SELECTOR = (\"[^\"]+\");").matcher(loginScreen);
+
+        assertThat(read.find()).isTrue();
+        assertThat(login.find()).isTrue();
+        assertThat(login.group(1)).isEqualTo(read.group(1));
+        String visible = """
+                const box = el.getBoundingClientRect();
+                if (box.width <= 0 || box.height <= 0) return false;
+                const style = getComputedStyle(el);
+                return style.visibility !== "hidden" && style.display !== "none";
+            """.lines().map(String::strip).reduce("", String::concat);
+        assertThat(squeeze(pageRead)).contains(visible);
+        assertThat(squeeze(loginScreen)).contains(visible);
+        assertThat(pageRead).contains("if (el.isContentEditable && el.parentElement && el.parentElement.isContentEditable) continue;");
+        assertThat(loginScreen).contains("if (el.isContentEditable && el.parentElement && el.parentElement.isContentEditable) continue;");
+    }
+
+
+    private static String resource(String name) throws Exception {
+        try (InputStream in = LoginScreenScriptTest.class.getResourceAsStream(name)) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+
+    private static String squeeze(String source) {
+        return source.lines().map(String::strip).reduce("", String::concat);
     }
 }

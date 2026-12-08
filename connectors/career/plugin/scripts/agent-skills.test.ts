@@ -192,6 +192,17 @@ test("맥락 문서를 쓰는 비서용 스킬은 기억에서 읽고, 같은 �
   }
 });
 
+test("지금의 직업과 회사를 다루는 스킬은 프로필 구역을 따르고, 시작 단계는 직업과 회사를 프로필에 쓴다", () => {
+  // 사용자 프로필 스펙 REQ12: 지금의 직업과 회사는 프로필이 원본이다
+  for (const name of ["career-evidence", "career-connector", "application-package-writer", "resume-preparer", "interview-practice", "interview-question-prep"]) {
+    const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
+    expect(skill, name).toContain("`# 이 사람의 프로필` 구역");
+  }
+  const evidence = readFileSync(join(agentRoot, "career-evidence", "SKILL.md"), "utf8");
+  expect(evidence).toContain("`user_profile_update` 의 `work` 로 바로 쓰고");
+  expect(evidence).toContain("옛 회사는 「커리어: 현재 경력」 에 경력 이력으로 남긴다");
+});
+
 test("필요한 정보가 없으면 실행기를 부르지 않고, 정보를 만드는 스킬을 안내한다", () => {
   const connector = readFileSync(join(agentRoot, "career-connector", "SKILL.md"), "utf8");
   expect(connector).toContain("## 맥락 문서 읽고 고치기");

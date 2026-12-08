@@ -16,6 +16,31 @@
   const clean = (text) => (text || "").replace(/\s+/g, " ").trim();
   return page(command || { op: "digest" });
 
+  // 읽기 식(page-read.js)의 요소 번호(e<N>)가 가리키는 요소다. 그 번호는 아래 선택자에 맞고 보이는 요소를 편집기 안 조각을 빼고 문서 차례로 센 N 번째다.
+  // 선택자와 보이는 조건은 읽기 식과 같아야 하고, 서버 테스트(LoginScreenScriptTest)가 두 식의 글을 대조한다
+  function refTargets(refs) {
+    const REF_SELECTOR = "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
+    const refVisible = (el) => {
+      const box = el.getBoundingClientRect();
+      if (box.width <= 0 || box.height <= 0) return false;
+      const style = getComputedStyle(el);
+      return style.visibility !== "hidden" && style.display !== "none";
+    };
+    const wanted = new Set((refs || []).map((ref) => Number(String(ref).replace(/^e/, ""))).filter((n) => Number.isInteger(n) && n > 0));
+    if (!wanted.size) return [];
+    const last = Math.max(...wanted);
+    const found = [];
+    let seen = 0;
+    for (const el of document.querySelectorAll(REF_SELECTOR)) {
+      if (el.isContentEditable && el.parentElement && el.parentElement.isContentEditable) continue;
+      if (!refVisible(el)) continue;
+      seen += 1;
+      if (wanted.has(seen)) found.push(el);
+      if (seen >= last) break;
+    }
+    return found;
+  }
+
   function page(order) {
     const ELEMENTS = "a[href], button, input, select, textarea, [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=option]";
     const all = Array.from(document.querySelectorAll(ELEMENTS));
@@ -124,9 +149,21 @@
     };
     const kind = (el) => ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) ? 0
       : el.tagName === "BUTTON" || el.getAttribute("role") === "button" ? 1 : el.tagName === "A" ? 2 : 3;
-    const chosen = visibleAll.length <= 200 ? visibleAll
-      : visibleAll.map(([n, el]) => ({ n, el, rank: (floating(el) ? 0 : 4) + kind(el) }))
-        .sort((a, b) => a.rank - b.rank || a.n - b.n).slice(0, 200).sort((a, b) => a.n - b.n).map(({ n, el }) => [n, el]);
+    // 조작 도구가 누르거나 글자를 넣으려는 요소(refs)는 꼭 담는다. 레이어 팝업 안의 링크 모양 간편 로그인 단추가 링크 수백 개에 밀려 빠지지 않게 하려는 것이다.
+    // 먼저 대상 없이 200개를 고르고, 대상과 그 안팎 요소가 그 안에 있으면 그대로 둔다. 그래서 요약이 대상 없을 때와 같아 같은 화면의 판단을 다시 쓴다.
+    // 빠졌을 때만 순위가 가장 낮은 요소를 대상으로 바꾼다(docs/features/browser/in-chat-login/design.md 의 「PR9 비서 도구 거절」)
+    const targets = refTargets(order.refs);
+    const targeted = (el) => targets.some((target) => target === el || target.contains(el) || el.contains(target));
+    let chosen = visibleAll;
+    if (visibleAll.length > 200) {
+      const ranked = visibleAll.map(([n, el]) => ({ n, el, rank: (floating(el) ? 0 : 4) + kind(el) })).sort((a, b) => a.rank - b.rank || a.n - b.n);
+      const picked = ranked.slice(0, 200);
+      const extra = ranked.slice(200).filter(({ el }) => targeted(el)).slice(0, 20);
+      const kept = picked.filter(({ el }) => targeted(el));
+      const rest = picked.filter(({ el }) => !targeted(el));
+      chosen = (extra.length ? kept.concat(extra, rest.slice(0, 200 - kept.length - extra.length)) : picked)
+        .sort((a, b) => a.n - b.n).map(({ n, el }) => [n, el]);
+    }
     for (const [n, el] of chosen) elements.push(entry(n, el));
     let pictures = 0;
     for (const [n, el] of pics.entries()) {

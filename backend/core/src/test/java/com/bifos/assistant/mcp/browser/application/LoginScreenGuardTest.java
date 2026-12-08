@@ -60,15 +60,15 @@ class LoginScreenGuardTest {
         Map<String, Object> refused = guard.refusal(caller, "T1").orElseThrow();
 
         assertThat(text(refused)).contains("login_screen", "browser_login_needed");
-        verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean());
+        verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean(), any());
     }
 
 
     @Test
     @DisplayName("판단이 로그인 화면이라 하면 거절하고, 아니라 하면 조작을 받으며, 판단은 루트 실행으로 세고 https 가 아닌 화면도 본다")
     void judgedScreen() {
-        when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(check(ScreenVerdict.LOGIN));
-        when(pages.screen(7L, 31L, 30L, "T2", false)).thenReturn(check(ScreenVerdict.NOT_LOGIN));
+        when(pages.screen(7L, 31L, 30L, "T1", false, List.of())).thenReturn(check(ScreenVerdict.LOGIN));
+        when(pages.screen(7L, 31L, 30L, "T2", false, List.of())).thenReturn(check(ScreenVerdict.NOT_LOGIN));
 
         assertThat(text(guard.refusal(caller, "T1").orElseThrow())).contains("login_screen", "간편 로그인 단추");
         assertThat(guard.refusal(caller, "T2")).isEmpty();
@@ -76,10 +76,21 @@ class LoginScreenGuardTest {
 
 
     @Test
+    @DisplayName("조작이 노리는 요소 번호를 판단 입력에 꼭 담게 넘긴다")
+    void passesTargetRefs() {
+        when(pages.screen(7L, 31L, 30L, "T1", false, List.of("e7"))).thenReturn(check(ScreenVerdict.LOGIN));
+
+        assertThat(guard.refusal(caller, "T1", List.of("e7"))).isPresent();
+
+        verify(pages).screen(7L, 31L, 30L, "T1", false, List.of("e7"));
+    }
+
+
+    @Test
     @DisplayName("이 실행의 탭 목록에 없는 탭(다른 작업, 지킬 탭, 닫힌 탭)은 화면을 판단에 보내지 않고 도구가 그 까닭을 알리게 둔다")
     void unlistedTabNeverJudged() {
         assertThat(guard.refusal(caller, "GONE")).isEmpty();
-        verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean());
+        verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean(), any());
     }
 
 
@@ -89,14 +100,14 @@ class LoginScreenGuardTest {
         when(tabs.list(eq(7L), any())).thenThrow(new IllegalStateException("cdp"));
 
         assertThat(text(guard.refusal(caller, "T1").orElseThrow())).contains("login_check_failed");
-        verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean());
+        verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean(), any());
     }
 
 
     @Test
     @DisplayName("판단 입구가 막은 사이트라 판단에 보내지 않았으면 거절하지 않고 도구가 blocked_site 를 알리게 둔다")
     void blockedSiteLeftToTool() {
-        when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, ""));
+        when(pages.screen(7L, 31L, 30L, "T1", false, List.of())).thenReturn(new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, ""));
 
         assertThat(guard.refusal(caller, "T1")).isEmpty();
     }
@@ -106,7 +117,7 @@ class LoginScreenGuardTest {
     @EnumSource(value = ScreenVerdict.class, names = {"FAILED", "UNREADABLE"})
     @DisplayName("판단이 실패하거나 화면을 읽지 못하면 조작하지 않는 쪽으로 login_check_failed 를 주고 잠시 뒤 다시 하라고 한다")
     void failClosed(ScreenVerdict verdict) {
-        when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(check(verdict));
+        when(pages.screen(7L, 31L, 30L, "T1", false, List.of())).thenReturn(check(verdict));
 
         assertThat(text(guard.refusal(caller, "T1").orElseThrow())).contains("login_check_failed", "잠시 뒤 다시");
     }
@@ -115,7 +126,7 @@ class LoginScreenGuardTest {
     @Test
     @DisplayName("한 실행의 판단 상한에 닿으면 login_check_limit 이고, 다시 해도 같으니 알림 도구나 사람에게 넘기라고 한다")
     void limitReached() {
-        when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(check(ScreenVerdict.LIMIT));
+        when(pages.screen(7L, 31L, 30L, "T1", false, List.of())).thenReturn(check(ScreenVerdict.LIMIT));
 
         assertThat(text(guard.refusal(caller, "T1").orElseThrow())).contains("login_check_limit", "다시 해도 같다").doesNotContain("잠시 뒤");
     }

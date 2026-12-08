@@ -96,6 +96,7 @@ public class ProactiveCheckService {
     private final ServiceTimeProperties serviceTime;
     private final MemoryOrganizing organizing;
     private final TaskSuggestResults taskSuggests;
+    private final ProfileSeedTurns profileSeeds;
 
 
     /**
@@ -174,13 +175,13 @@ public class ProactiveCheckService {
 
 
     /**
-     * 개인 지식 처음 채우기를 새 점검 자리에서 읽기 경계로 연다(ADR-20261203 / personal-knowledge). 답, 보고, 무소식 줄, 실패 알림 줄을 남기지 않는다.
-     * 바쁘면 {@code USER_BUSY} 나 {@code CONVERSATION_BUSY} 로 거절한다. {@code beforeRun} 은 살펴보기 줄과 같은 트랜잭션에서 처음 채우기 줄을 바꾼다.
+     * 개인 지식 처음 채우기(ADR-20261203 / personal-knowledge)나 프로필 처음 나누기({@code PROFILE_SEED})를 새 점검 자리에서 읽기 경계로 연다. 답, 보고, 무소식 줄,
+     * 실패 알림 줄을 남기지 않는다. 바쁘면 {@code USER_BUSY} 나 {@code CONVERSATION_BUSY} 로 거절한다. {@code beforeRun} 은 살펴보기 줄과 같은 트랜잭션에서 진행 상태를 바꾼다.
      */
-    public void startKnowledgeSeed(CurrentUser user, String primaryCode, Consumer<ProactiveCheck> beforeRun) {
+    public void startMemoryJob(CurrentUser user, String primaryCode, CheckTrigger trigger, Consumer<ProactiveCheck> beforeRun) {
         Agent agent = agents.requireStartable(user, primaryCode);
         requireReady(readiness.checkEvent());
-        open(user, agent, CheckTrigger.KNOWLEDGE_SEED, beforeRun, null, List.of(), BriefingContext.EMPTY, SuggestContext.EMPTY);
+        open(user, agent, trigger, beforeRun, null, List.of(), BriefingContext.EMPTY, SuggestContext.EMPTY);
     }
 
 
@@ -493,6 +494,6 @@ public class ProactiveCheckService {
     private ProactiveCheckRun.Deps deps() {
         return new ProactiveCheckRun.Deps(properties, checks, followUps, suggestions, reactions, wakeMemory, messages, rooms, executions,
             contextAssembler, assistantName, parser, renderer, reportFactory, chat, clock, backgroundTasks, serviceTime, transactions, organizing,
-            taskSuggests);
+            taskSuggests, profileSeeds);
     }
 }
