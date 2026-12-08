@@ -8,6 +8,8 @@ import com.bifos.assistant.context.application.dto.ContextItem;
 import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.domain.RunWait;
+import com.bifos.assistant.usage.responsetime.domain.ResponseTimeMode;
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -100,9 +102,10 @@ public sealed interface TurnIntent {
      * 넘어감」 으로 바꾼다(ADR-20261116 / run-steer)
      * @param questionText 새 사용자 메시지로 남길 글. null 이면 Hermes 에 보내는 글 그대로다. 빈 글이면 새 메시지를 만들지 않는다
      * @param parts {@code questionText} 의 글마다 경계. 새 사용자 메시지에 적는다. 대기 줄에서 연 turn 이 아니면 null 이다
+     * @param firstSentAt 합친 대기 글 가운데 가장 먼저 보낸 글의 시각. 응답 시간의 시작이다. 대기 줄에서 연 turn 이 아니면 null 이다
      */
     record Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Long savedQuestionId, String cardInstruction,
-        String planChoices)
+        String planChoices, Instant firstSentAt)
         implements
             TurnIntent {
         public Fresh {
@@ -113,17 +116,22 @@ public sealed interface TurnIntent {
 
         public Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Long savedQuestionId,
             String cardInstruction) {
-            this(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, "");
+            this(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, "", null);
+        }
+
+
+        public Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Instant firstSentAt) {
+            this(pendingIds, carriedMessageIds, questionText, parts, null, null, "", firstSentAt);
         }
 
 
         public Fresh withPlanChoices(String section) {
-            return new Fresh(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, section);
+            return new Fresh(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, section, firstSentAt);
         }
 
 
         public Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts) {
-            this(pendingIds, carriedMessageIds, questionText, parts, null, null, "");
+            this(pendingIds, carriedMessageIds, questionText, parts, null, null);
         }
 
 
@@ -255,6 +263,18 @@ public sealed interface TurnIntent {
      */
     static RunWait runWait(TurnIntent intent) {
         return intent instanceof Scheduled ? RunWait.BACKGROUND : RunWait.CONVERSATION;
+    }
+
+
+    /**
+     * 이 turn 의 응답 시간을 재는가(응답 시간 추이 스펙 REQ1). 사람이 보낸 새 글과 답을 받지 못한 질문의 다시 시도는 사람이든 평가 전용 사용자든 잰다.
+     * 예약 turn 은 평가 전용 사용자의 예약 문항만 잰다(설계 「품질 평가」). 결과 전달, 살펴보기, 로그인 뒤 이어 가기, 마무리 답은 재지 않는다.
+     */
+    static ResponseTimeMode responseTimeMode(TurnIntent intent) {
+        if (intent instanceof Fresh || intent instanceof Regenerate regenerate && regenerate.previousAnswer() == null) {
+            return ResponseTimeMode.ANY_USER;
+        }
+        return intent instanceof Scheduled ? ResponseTimeMode.EVALUATION_ONLY : ResponseTimeMode.NONE;
     }
 
 
