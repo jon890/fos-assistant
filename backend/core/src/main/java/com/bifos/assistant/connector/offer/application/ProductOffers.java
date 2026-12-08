@@ -262,17 +262,19 @@ public class ProductOffers {
             throw CheckoutDrafts.unavailable();
         }
         String tool = own.actionId() == null ? drafts.paymentTool(own.connectorId()) : null;
-        var started = new TransactionTemplate(transactionManager).execute(status -> {
+        var decided = new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(user.id()).orElseThrow(CheckoutDrafts::unavailable);
             var offer = locked(user, offerId);
             requireLiveSubtask(offer);
             return drafts.decide(offer, decision, tool);
         });
+        var started = decided.started();
         if (started != null) {
             background.start("purchase-payment-" + started.actionId(), () -> drafts.execute(user.id(), started));
         }
-        if (decision != null && decision.decision() == PurchaseApprovalDecision.Decision.STOP) {
-            // 「그만두기」 는 그 하위 작업의 줄 그만두기도 부른다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」)
+        if (decided.recorded() && decision.decision() == PurchaseApprovalDecision.Decision.STOP) {
+            // 「그만두기」 는 그 하위 작업의 줄 그만두기도 부른다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」).
+            // 이번 요청이 그만두기를 기록했을 때만 한다. 이미 끝난 개정의 재요청은 그 시도의 상태만 돌려준다
             stopSubtaskOf(user, own.originExecutionId());
         }
         return viewOf(user, offerId);
