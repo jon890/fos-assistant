@@ -84,7 +84,6 @@ final class LoginScreenScript {
     /** 판단 호출에 보일 화면 요약을 만드는 식이다(설계 「PR8 화면 요약」). */
     static final String DIGEST = command(Map.of("op", "digest"));
 
-
     /** 최상위 문서에 넣은 표시({@code data-fos-login})를 남기는 식이다. 끼워진 화면 칸에 넣기 전에 최상위에서 돌린다. */
     static final String MARK = command(Map.of("op", "mark"));
 
