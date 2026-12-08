@@ -32,6 +32,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.nio.charset.StandardCharsets;
@@ -96,7 +97,7 @@ class WorkPlanStartTest extends SubtaskTestSupport {
     void openApi() {
         when(current.require()).thenReturn(dad);
         mvc = MockMvcBuilders.standaloneSetup(new StartWorkPlanController(access, current, cards))
-            .setControllerAdvice(new GlobalExceptionHandler()).build();
+            .setControllerAdvice(new GlobalExceptionHandler()).alwaysExpect(ChatResponseContract.matches()).build();
     }
 
 

@@ -22,6 +22,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import io.jsonwebtoken.Jwts;
@@ -344,7 +345,7 @@ class ArtifactVaultFileTypeTest {
             .header("Authorization", "Bearer " + jwt(sender))
             .GET()
             .build();
-        return client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        return ChatResponseContract.checkBytes(client.send(request, HttpResponse.BodyHandlers.ofByteArray()));
     }
 
 

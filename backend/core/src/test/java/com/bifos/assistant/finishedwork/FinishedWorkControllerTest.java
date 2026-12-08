@@ -1,5 +1,6 @@
 package com.bifos.assistant.finishedwork;
 
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -37,6 +38,7 @@ class FinishedWorkControllerTest {
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new FinishedWorkController(service, currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
+        .alwaysExpect(matchesContract("chat"))
         .build();
 
 

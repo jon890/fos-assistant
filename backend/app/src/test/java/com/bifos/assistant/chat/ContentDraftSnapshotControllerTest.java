@@ -6,6 +6,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.net.URI;
@@ -169,15 +170,15 @@ class ContentDraftSnapshotControllerTest extends ContentDraftJobFixture {
         Instant now = Instant.now();
         String token = Jwts.builder().subject(user.email()).issuedAt(Date.from(now)).expiration(Date.from(now.plusSeconds(600)))
             .signWith(Keys.hmacShaKeyFor("test-secret-test-secret-test-secret-test-secret".getBytes(StandardCharsets.UTF_8))).compact();
-        return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+        return ChatResponseContract.check(HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Authorization", "Bearer " + token).POST(HttpRequest.BodyPublishers.noBody()).build(),
-            HttpResponse.BodyHandlers.ofString());
+            HttpResponse.BodyHandlers.ofString()));
     }
 
 
     private HttpResponse<String> get(CurrentUser user, String suffix) throws Exception {
-        return HttpClient.newHttpClient().send(request(user, "/api/v1/chat/conversations/" + conversation.publicId() + suffix),
-            HttpResponse.BodyHandlers.ofString());
+        return ChatResponseContract.check(HttpClient.newHttpClient().send(
+            request(user, "/api/v1/chat/conversations/" + conversation.publicId() + suffix), HttpResponse.BodyHandlers.ofString()));
     }
 
 

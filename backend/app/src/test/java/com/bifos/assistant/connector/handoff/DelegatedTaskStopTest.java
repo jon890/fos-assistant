@@ -30,6 +30,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
@@ -367,11 +368,11 @@ class DelegatedTaskStopTest {
         AgentExecution shopping = finished(row(origin, ExecutionStatus.RUNNING, clock.instant().minusSeconds(100)));
         action(shopping, null, "LOGIN");
 
-        HttpResponse<String> response = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port
-            + "/api/v1/chat/conversations/" + conversation.publicId() + "/tasks/" + shopping.id() + "/stop"))
+        HttpResponse<String> response = ChatResponseContract.check(HttpClient.newHttpClient().send(HttpRequest.newBuilder(
+            URI.create("http://localhost:" + port + "/api/v1/chat/conversations/" + conversation.publicId() + "/tasks/" + shopping.id() + "/stop"))
             .header("Authorization", "Bearer " + jwt())
             .POST(HttpRequest.BodyPublishers.noBody())
-            .build(), HttpResponse.BodyHandlers.ofString());
+            .build(), HttpResponse.BodyHandlers.ofString()));
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).contains("\"result\":\"STOPPED\"").contains("\"taskId\":" + shopping.id())
