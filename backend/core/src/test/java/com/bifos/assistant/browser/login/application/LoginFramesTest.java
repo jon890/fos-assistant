@@ -239,7 +239,7 @@ class LoginFramesTest {
         assertThat(located.x()).isEqualTo(110.0);
         assertThat(located.y()).isEqualTo(220.0);
         assertThat(screen.sent).anyMatch(sent -> "Runtime.evaluate".equals(sent.get("method"))
-            && String.valueOf(((Map<?, ?>)sent.get("params")).get("expression")).contains("\"n\":2,"));
+            && LoginScriptCommand.of(((Map<?, ?>)sent.get("params")).get("expression")).path("n").asInt(-1) == 2);
 
         screen.ownerOnTop = false;
         assertThat(LoginScreenScript.locate(screen, doc, button).ok()).isFalse();
