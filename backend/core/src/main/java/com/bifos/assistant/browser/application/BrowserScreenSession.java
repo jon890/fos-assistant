@@ -87,10 +87,7 @@ public class BrowserScreenSession {
     }
 
 
-    /**
-     * 지금 탭(없으면 새 빈 탭)에 붙어 screencast 를 시작한다. 주인이 사람 입력을 막거나 Control Plane 이 첫 탭을 쥐고 있으면(로그인 카드의 값 넣기) 시작 주소로 가지
-     * 않고 붙기만 한다. 붙지 못하면 런타임 예외다.
-     */
+    /** 지금 탭(없으면 새 빈 탭)에 붙어 screencast 를 시작한다. 주인이 입력을 막거나 Control Plane 이 첫 탭을 쥐었으면 시작 주소로 가지 않는다. 실패는 런타임 예외다. */
     void start(String url, Duration timeout, Duration tabInterval, Duration heartbeat) {
         List<CdpTarget> pages = targets.list(cdp);
         if (pages.isEmpty()) {
