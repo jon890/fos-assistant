@@ -19,6 +19,7 @@ import com.bifos.assistant.quality.domain.ScenarioResult.StepResult;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.infra.ScenarioBriefingNews;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.task.application.BriefingSchedules;

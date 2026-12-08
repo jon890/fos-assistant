@@ -11,7 +11,7 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
-import com.bifos.assistant.quality.application.ScenarioBriefingNews;
+import com.bifos.assistant.quality.infra.ScenarioBriefingNews;
 import com.bifos.assistant.quality.application.EvalService;
 import com.bifos.assistant.quality.application.dto.ScenarioRunView;
 import com.bifos.assistant.quality.application.dto.StartedScenario;

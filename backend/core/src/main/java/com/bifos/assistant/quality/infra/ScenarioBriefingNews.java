@@ -1,4 +1,4 @@
-package com.bifos.assistant.quality.application;
+package com.bifos.assistant.quality.infra;
 
 import com.bifos.assistant.task.application.port.EvaluationBriefingNews;
 import java.util.List;
