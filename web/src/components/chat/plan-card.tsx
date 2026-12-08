@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import { taskCardKey, type TaskCard } from "@/lib/task-card";
 import {
+  choiceOf,
   currentChoices,
   isChipValue,
   planChoiceList,
@@ -249,7 +250,7 @@ function PlanSteps({
               <PlanQuestion
                 key={question.key}
                 question={question}
-                value={choices[question.key]}
+                value={choiceOf(choices, question.key)}
                 disabled={disabled}
                 onChange={(value) => onChoose(question.key, value)}
               />

@@ -74,17 +74,29 @@ export function planDeadline(plan: Pick<WorkPlan, "expiresAt">): number | null {
   return Number.isNaN(at) ? null : at;
 }
 
-/** 지금 질문들에 해당하는 고른 값이다. 앞뒤 공백을 지우고 빈 값은 뺀다 */
+/**
+ * 그 질문에 고른 값이다. 질문 키는 비서가 정한 글이라 `constructor` 같은 이름일 수 있어 객체 자신의 글 값만 읽는다. 없으면 `undefined` 다
+ */
+export function choiceOf(
+  choices: PlanChoices,
+  key: string,
+): string | undefined {
+  const value: unknown = Object.hasOwn(choices, key) ? choices[key] : undefined;
+  return typeof value === "string" ? value : undefined;
+}
+
+/** 지금 질문들에 해당하는 고른 값이다. 앞뒤 공백을 지우고 빈 값은 뺀다. 질문 키가 객체의 상속 이름과 겹쳐도 자기 칸으로 둔다 */
 export function currentChoices(
   questions: readonly WorkPlanQuestion[],
   choices: PlanChoices,
 ): Record<string, string> {
-  const picked: Record<string, string> = {};
+  const picked: [string, string][] = [];
   for (const question of questions) {
-    const value = choices[question.key]?.trim() ?? "";
-    if (value !== "") picked[question.key] = value.slice(0, PLAN_CHOICE_MAX);
+    const value = choiceOf(choices, question.key)?.trim() ?? "";
+    if (value !== "")
+      picked.push([question.key, value.slice(0, PLAN_CHOICE_MAX)]);
   }
-  return picked;
+  return Object.fromEntries(picked);
 }
 
 /** 질문마다 값이 정해졌는가. 정해져야 「이대로 시작」 을 누를 수 있다(spec REQ6) */
@@ -93,7 +105,9 @@ export function planReady(
   choices: PlanChoices,
 ): boolean {
   const picked = currentChoices(questions, choices);
-  return questions.every((question) => picked[question.key] !== undefined);
+  return questions.every(
+    (question) => choiceOf(picked, question.key) !== undefined,
+  );
 }
 
 /**
@@ -105,12 +119,12 @@ export function planChoiceList(
   choices: PlanChoices,
 ): PlanChoice[] {
   const picked = currentChoices(questions, choices);
-  return questions
-    .filter((question) => picked[question.key] !== undefined)
-    .map((question) => ({
-      label: question.label.slice(0, 40),
-      value: picked[question.key],
-    }));
+  return questions.flatMap((question) => {
+    const value = choiceOf(picked, question.key);
+    return value === undefined
+      ? []
+      : [{ label: question.label.slice(0, 40), value }];
+  });
 }
 
 /** 그 값이 질문의 칩 가운데 하나인가. 아니면 직접 입력한 값이다 */

@@ -197,3 +197,19 @@ test("계획 카드 자리는 읽기 전용 대화, 이전 버전 보기, 이전
     "streaming",
   );
 });
+
+test("질문 키가 constructor 나 __proto__ 처럼 객체의 상속 이름이어도 고르지 않은 질문으로 보고 고른 값은 제 칸에 둔다", () => {
+  const questions: WorkPlanQuestion[] = [
+    { key: "constructor", label: "방", chips: ["한 방"] },
+    { key: "__proto__", label: "예산", chips: ["상관없음"] },
+  ];
+  // 빈 선택에서 상속된 값을 읽어 터지지 않고 시작할 수 없다
+  assert.equal(planReady(questions, {}), false);
+  const picked = { ...JSON.parse('{"__proto__": "상관없음"}'), constructor: "한 방" };
+  assert.equal(planReady(questions, picked), true);
+  assert.deepEqual(planChoiceList(questions, picked), [
+    { label: "방", value: "한 방" },
+    { label: "예산", value: "상관없음" },
+  ]);
+  assert.equal(Object.hasOwn(currentChoices(questions, picked), "__proto__"), true);
+});
