@@ -44,6 +44,14 @@ type PickableMessage = {
   steer?: unknown;
 };
 
+/**
+ * 답이 도는 동안 대기 줄로 보낼 수 있는 답장인가. 집은 것이 없거나 계획 카드의 「고칠게요」 답장이면 된다. 그 밖의 답장은 대기 줄이 글만 받아
+ * 붙일 수 없다(스펙 chat-reference DECISION18, plan-preview design 「계획 고치기」)
+ */
+export function queueableReply(target: ReplyTarget | null): boolean {
+  return target === null || target.planChoices !== undefined;
+}
+
 /** 상자 줄마다 상한이다. 서버의 `ReplyViews.LINE_LIMIT` 와 같다 */
 const LINE_LIMIT = 200;
 

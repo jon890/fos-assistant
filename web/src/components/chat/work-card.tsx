@@ -14,11 +14,8 @@ import {
 import { workCardName, workCountText, workStateText } from "@/lib/work-card";
 import { workElapsedText } from "@/lib/work-report";
 import { DeliveryRetry } from "./delivery-retry";
-import {
-  useMinuteClock,
-  WorkConditions,
-  type TaskCardActions,
-} from "./task-card";
+import { useMinuteClock, type TaskCardActions } from "./task-card";
+import { WorkConditions } from "./work-conditions";
 import { TaskCardMenu } from "./task-card-menu";
 import { touchTarget } from "./touch-target";
 import { WorkSubtaskRow } from "./work-subtask-row";

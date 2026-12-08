@@ -28,6 +28,8 @@ import { taskStopActions } from "./task-stop-actions";
 import { planStartAction } from "./plan-actions";
 import type { PlanCardActions } from "./plan-card";
 import { planPlaceOf } from "./plan-place";
+import { planEditTarget } from "./plan-edit";
+import type { ReplyTarget } from "@/lib/reply";
 import { taskCardNavigation } from "./task-card-navigation";
 import type { MessagePaging } from "./use-message-pages";
 import { useConversationTasks } from "./use-conversation-tasks";
@@ -71,7 +73,7 @@ export function useConversationTodo({
   onRetryDelivery,
   deliveryRetrying = false,
   approvalRetry = null,
-  onEditPlan,
+  setReplyTo,
 }: {
   conversationId: string | null;
   refreshKey: number;
@@ -102,8 +104,8 @@ export function useConversationTodo({
   deliveryRetrying?: boolean;
   /** 실행하지 못한 승인 카드의 「다시 시도」 다. 읽기 전용 대화는 주지 않는다 */
   approvalRetry?: ApprovalRetry | null;
-  /** 계획 카드의 「고칠게요」 다. 읽기 전용 대화는 주지 않는다 */
-  onEditPlan?: PlanCardActions["onEditPlan"];
+  /** 계획 카드의 「고칠게요」 가 그 계획이 붙은 답을 답장 대상으로 정한다 */
+  setReplyTo?: (target: ReplyTarget | null) => void;
 }) {
   const router = useRouter();
   // 옆 패널을 여는 「할 일」 단추는 메인 내비게이션의 「할 일」 곳이 대신한다(todo-screen spec REQ6, DECISION3).
@@ -228,6 +230,17 @@ export function useConversationTodo({
     setPanelTarget,
     setDraft,
   });
+  // 「고칠게요」 는 입력창을 채우고 그 계획이 붙은 답을 답장 대상으로 정한다(plan-preview spec REQ8). 이어 쓸 수 없는 대화에는 없다.
+  const onEditPlan: PlanCardActions["onEditPlan"] =
+    conversation?.writable === false || !setReplyTo
+      ? undefined
+      : (card, choices) => {
+          const target = planEditTarget(turns, card, choices);
+          if (target === null) return;
+          setReplyTo(target.reply);
+          setDraft(target.draft);
+          target.focus();
+        };
   const taskActions: TaskCardActions = {
     ...taskStopActions({
       conversationId,
@@ -237,7 +250,7 @@ export function useConversationTodo({
     }),
     ...planStartAction({ conversationId, applyCard: tasks.applyCard }),
     planPlace: planPlace.place,
-    onEditPlan: conversation?.writable === false ? undefined : onEditPlan,
+    onEditPlan,
     handoffsOf: (ids) =>
       handoffs.shown.filter((handoff) => ids.includes(handoff.handoffId)),
     loginCardsOf: (ids) => handoffs.attachedLoginCards(ids),
