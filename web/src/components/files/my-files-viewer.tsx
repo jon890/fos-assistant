@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { PhotoViewer, type ViewerPhoto } from "@/components/media/photo-viewer";
 import { downloadUrl } from "@/components/files/my-file-preview";
 import { vaultContentUrl, type VaultItem } from "@/lib/artifact-vault-api";
-import { displayName, shortDate } from "@/lib/my-files";
+import { conversationPlace, displayName, shortDate } from "@/lib/my-files";
 import { formatSize } from "@/lib/workspace-file";
 
 /**
@@ -88,7 +88,9 @@ export function MyFilesViewer({
             {conversationTitle}
           </button>
         ) : (
-          <span data-testid="photo-viewer-conversation">지운 대화</span>
+          <span data-testid="photo-viewer-conversation">
+            {conversationPlace(current)}
+          </span>
         )}
         <span>
           {shortDate(current.vaultedAt, now)} · {formatSize(current.byteSize)}

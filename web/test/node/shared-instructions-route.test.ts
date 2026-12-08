@@ -37,8 +37,8 @@ async function routes(answer: Answer, calls: unknown[]) {
     "@/lib/same-origin": { rejectCrossOrigin: () => null },
     "@fos/admin/lib/shared-instructions-api.ts": api,
     "@/lib/control-plane": {
-      callControlPlane: async (path: string, init: unknown) => {
-        calls.push({ path, init });
+      callContract: async (method: string, path: string, options?: unknown) => {
+        calls.push({ method, path, options });
         return answer;
       },
     },
@@ -91,18 +91,12 @@ test("라우트 다섯은 설계의 Control Plane 경로와 메서드, 본문으
 
   assert.equal(last.status, 200);
   assert.deepEqual(plain(calls), [
-    { path: "/api/v1/admin/shared-instructions", init: {} },
-    { path: "/api/v1/admin/shared-instructions/preview?scope=PROACTIVE", init: {} },
-    { path: "/api/v1/admin/shared-instructions/SERVICE_CONCEPTS", init: {} },
-    { path: "/api/v1/admin/shared-instructions/SERVICE_CONCEPTS", init: { method: "PUT", body: { body: "글", revision: 2 } } },
-    {
-      path: "/api/v1/admin/shared-instructions/SERVICE_CONCEPTS/restore",
-      init: { method: "POST", body: { toRevision: 1, revision: 2 } },
-    },
-    {
-      path: "/api/v1/admin/shared-instructions/SERVICE_CONCEPTS/default-change",
-      init: { method: "POST", body: { action: "KEEP", revision: 2 } },
-    },
+    { method: "get", path: "/api/v1/admin/shared-instructions" },
+    { method: "get", path: "/api/v1/admin/shared-instructions/preview", options: { query: { scope: "PROACTIVE" } } },
+    { method: "get", path: "/api/v1/admin/shared-instructions/{key}", options: { params: { key: "SERVICE_CONCEPTS" } } },
+    { method: "put", path: "/api/v1/admin/shared-instructions/{key}", options: { params: { key: "SERVICE_CONCEPTS" }, body: { body: "글", revision: 2 } } },
+    { method: "post", path: "/api/v1/admin/shared-instructions/{key}/restore", options: { params: { key: "SERVICE_CONCEPTS" }, body: { toRevision: 1, revision: 2 } } },
+    { method: "post", path: "/api/v1/admin/shared-instructions/{key}/default-change", options: { params: { key: "SERVICE_CONCEPTS" }, body: { action: "KEEP", revision: 2 } } },
   ]);
 });
 

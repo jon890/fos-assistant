@@ -3,6 +3,7 @@ package com.bifos.assistant.admin.secret;
 import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.connection.domain.ConnectionSecrets.OAuthGrant;
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -150,6 +151,7 @@ class ConnectorOAuthSigningAdminControllerTest {
         int before = statusCount();
 
         String body = mvc.perform(post(SIGNING + "/regenerate"))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.signing.set").value(true))
             .andExpect(jsonPath("$.signing.updatedBy.id").value(admin.id()))
@@ -182,6 +184,7 @@ class ConnectorOAuthSigningAdminControllerTest {
         String secret = secrets.read(ConnectorOAuthSigner.SECRET_NAME).orElseThrow();
 
         String body = mvc.perform(get(SIGNING))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.storeAvailable").value(true))
             .andExpect(jsonPath("$.set").value(true))
@@ -191,8 +194,8 @@ class ConnectorOAuthSigningAdminControllerTest {
         assertThat(body).doesNotContain(secret);
 
         signIn(UserRole.MEMBER);
-        mvc.perform(get(SIGNING)).andExpect(status().isForbidden());
-        mvc.perform(post(SIGNING + "/regenerate")).andExpect(status().isForbidden());
+        mvc.perform(get(SIGNING)).andExpect(matchesContract("admin")).andExpect(status().isForbidden());
+        mvc.perform(post(SIGNING + "/regenerate")).andExpect(matchesContract("admin")).andExpect(status().isForbidden());
         assertThat(secrets.read(ConnectorOAuthSigner.SECRET_NAME)).contains(secret);
     }
 

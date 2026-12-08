@@ -2,7 +2,7 @@ import { describeFailure } from "../components/error-message.ts";
 import type { components } from "../../build/contracts/control-plane.ts";
 
 /** ChatGPT 의 Thinking 슬라이더 칸이다. 이 차례로 그린다(ADR-20261101 / model-setting). */
-export type ModelTierCode = ModelTier["tier"];
+export type ModelTierCode = components["schemas"]["ModelTier"];
 
 /** 칸 이름은 옮기지 않고 ChatGPT 의 이름을 그대로 쓴다. */
 export const MODEL_TIER_LABELS: Record<ModelTierCode, string> = {

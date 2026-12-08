@@ -56,6 +56,14 @@ export function filePreview(path: string, byteSize: number): FilePreview {
   return textual;
 }
 
+/**
+ * 열 수 있는 대화가 없을 때 대화 자리에 보이는 누를 수 없는 글자다(스펙 workspace REQ13, REQ21).
+ * 작업 폴더에서 가져온 파일은 처음부터 대화가 없고, 그 밖은 나온 대화를 지운 것이다.
+ */
+export function conversationPlace(item: { fromWorkspace?: boolean }): string {
+  return item.fromWorkspace ? "작업 폴더에서 가져옴" : "지운 대화";
+}
+
 /** 목록이 보이는 이름이다. 제목이 있으면 제목, 비서가 만든 그림은 확장자를 뗀 이름, `index.html` 이면 폴더 이름이다. */
 export function displayName(path: string, title?: string | null): string {
   const given = title?.trim();

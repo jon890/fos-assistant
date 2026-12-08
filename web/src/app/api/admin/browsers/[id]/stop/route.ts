@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 import { rejectCrossOrigin } from "@/lib/same-origin";
 
@@ -17,9 +17,11 @@ export async function POST(
       "브라우저 주소가 올바르지 않아요.",
       400,
     );
-  const result = await callControlPlane(`/api/v1/admin/browsers/${id}/stop`, {
-    method: "POST",
-  });
+  const result = await callContract(
+    "post",
+    "/api/v1/admin/browsers/{id}/stop",
+    { params: { id } },
+  );
   if (!result.ok)
     return errorResponse(result.code, result.message, result.status);
   return result.data === null

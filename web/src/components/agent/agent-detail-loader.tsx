@@ -19,7 +19,7 @@ type AdminDetail = {
     code: string,
   ): Promise<
     [
-      ControlPlaneResult<AdminAgent[]>,
+      ControlPlaneResult<readonly AdminAgent[]>,
       ControlPlaneResult<AgentToolsView>,
       ControlPlaneResult<SkillListView>,
     ]

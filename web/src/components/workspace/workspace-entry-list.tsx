@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import { cn } from "cn";
 import {
@@ -17,6 +19,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  ImportNotice,
+  useEntryImport,
+} from "@/components/workspace/use-entry-import";
 import { formatFullTime } from "@/lib/format";
 import type { WorkspaceEntry } from "@/lib/workspace-api";
 import {
@@ -40,16 +46,22 @@ const ICONS: Record<WorkspaceEntryKind, LucideIcon> = {
  *
  * <p>미리보기와 내려받기는 읽을 수 있고 주소로 쓸 수 있는 이름의 파일만 연다. 그 밖의 이름은 Control Plane 이 거절한다.
  * 지우기는 경로를 `path` 인자로 보내므로 종류와 이름에 상관없이 그린다.
+ * 「내 파일로 가져오기」 는 Control Plane 이 `importable` 로 답한 줄에만 그린다(스펙 workspace REQ21). 경로는 본문으로 보내므로 주소로 열 수 없는 이름도 가져온다.
  */
 function EntryRow({
   path,
   entry,
   selected,
+  importing,
+  onImport,
   onDelete,
 }: {
   path: string;
   entry: WorkspaceEntry;
   selected: boolean;
+  /** 가져오는 중인 경로다. 무엇이든 가져오는 중이면 다른 줄의 가져오기도 누를 수 없다. */
+  importing: string | null;
+  onImport(target: string, name: string): void;
   onDelete: ((target: string, entry: WorkspaceEntry) => void) | null;
 }) {
   const Icon = ICONS[entry.kind];
@@ -105,33 +117,49 @@ function EntryRow({
       <TableCell className={cn("hidden sm:table-cell", quiet)}>
         {formatFullTime(entry.modifiedAt)}
       </TableCell>
-      <TableCell className="space-x-3">
-        {openable ? (
-          <a
-            href={fileUrl(target, true)}
-            aria-label={`${entry.name} 내려받기`}
-            className="underline"
-          >
-            내려받기
-          </a>
-        ) : null}
-        {onDelete === null ? null : (
-          <Button
-            variant="link"
-            size="xs"
-            aria-label={`${entry.name} 지우기`}
-            // 고른 줄은 accent 바탕이라 위험 색 글자가 4.5:1 에 못 미친다. 그 줄에서는 본문 글자색에 밑줄로 쓴다.
-            className={cn(
-              "px-0 text-sm",
-              selected
-                ? "text-foreground hover:text-foreground-soft"
-                : "text-destructive hover:text-destructive/80",
-            )}
-            onClick={() => onDelete(target, entry)}
-          >
-            지우기
-          </Button>
-        )}
+      <TableCell className="whitespace-normal">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {openable ? (
+            <a
+              href={fileUrl(target, true)}
+              aria-label={`${entry.name} 내려받기`}
+              className="underline"
+            >
+              내려받기
+            </a>
+          ) : null}
+          {entry.importable ? (
+            <Button
+              variant="link"
+              size="xs"
+              aria-label={`${entry.name} 내 파일로 가져오기`}
+              className="px-0 text-sm"
+              disabled={importing !== null}
+              loading={importing === target}
+              loadingText="가져오는 중…"
+              onClick={() => onImport(target, entry.name)}
+            >
+              내 파일로 가져오기
+            </Button>
+          ) : null}
+          {onDelete === null ? null : (
+            <Button
+              variant="link"
+              size="xs"
+              aria-label={`${entry.name} 지우기`}
+              // 고른 줄은 accent 바탕이라 위험 색 글자가 4.5:1 에 못 미친다. 그 줄에서는 본문 글자색에 밑줄로 쓴다.
+              className={cn(
+                "px-0 text-sm",
+                selected
+                  ? "text-foreground hover:text-foreground-soft"
+                  : "text-destructive hover:text-destructive/80",
+              )}
+              onClick={() => onDelete(target, entry)}
+            >
+              지우기
+            </Button>
+          )}
+        </div>
       </TableCell>
     </TableRow>
   );
@@ -141,6 +169,8 @@ function EntryRow({
  * 디렉터리 하나의 목록이다. 줄 순서는 Control Plane 이 정한 그대로다(디렉터리 먼저, 이름 순서).
  *
  * <p>링크는 모두 `prefetch={false}` 다. 줄 수가 정해지지 않은 목록이라 미리 읽으면 요청이 줄마다 나간다.
+ *
+ * <p>가져오기의 결과 안내는 목록 위에 보이고, 다른 디렉터리로 가면 사라진다.
  *
  * <p>`onDelete` 가 null 이면 「지우기」 를 그리지 않는다. 넘기는 경로는 이 목록의 `path` 와 줄 이름을 이은 것 하나다.
  */
@@ -167,8 +197,10 @@ export function WorkspaceEntryList({
   selected: string | null;
   onDelete: ((target: string, entry: WorkspaceEntry) => void) | null;
 }) {
+  const importing = useEntryImport(path);
   return (
     <div className="space-y-2">
+      <ImportNotice outcome={importing.outcome} />
       <Table data-testid="workspace-entries">
         <TableHeader>
           <TableRow>
@@ -187,6 +219,8 @@ export function WorkspaceEntryList({
               path={path}
               entry={entry}
               selected={selected === joinPath(path, entry.name)}
+              importing={importing.busy}
+              onImport={importing.run}
               onDelete={onDelete}
             />
           ))}

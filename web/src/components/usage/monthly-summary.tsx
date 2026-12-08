@@ -1,3 +1,4 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
 import { Stat } from "@/components/ui/stat";
 import { Notice } from "@/components/ui/notice";
 import { formatAmount } from "@/lib/format";
@@ -8,22 +9,7 @@ import { subagentGapDetail, subagentGapTotal } from "@/lib/subagent-gap";
  *
  * <p>금액과 건수 구분은 관리자에게만 온다. 그 밖의 사용자에게는 null 로 오고 `totalExecutions` 만 온다.
  */
-export type MonthlyCost = {
-  month: string;
-  currency: string | null;
-  estimatedCostMicros: number | null;
-  pricedExecutions: number | null;
-  unpricedExecutions: number | null;
-  actualCostMicros: number | null;
-  subscriptionExecutions: number | null;
-  pricedSubagents: number | null;
-  pendingSubagents: number | null;
-  unconfirmedSubagents: number | null;
-  unpricedSubagents: number | null;
-  observationIncompleteExecutions: number | null;
-  /** 그 달 실행 건수. 모두에게 온다 */
-  totalExecutions: number;
-};
+export type MonthlyCost = components["schemas"]["MonthlyCostView"];
 
 type Props = {
   monthly: MonthlyCost;

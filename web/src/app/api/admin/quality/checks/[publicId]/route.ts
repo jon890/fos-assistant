@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 import { PUBLIC_ID } from "@fos/admin/lib/quality-api.ts";
 
@@ -16,8 +16,10 @@ export async function GET(
       400,
     );
   }
-  const result = await callControlPlane(
-    `/api/v1/admin/quality/checks/${publicId}`,
+  const result = await callContract(
+    "get",
+    "/api/v1/admin/quality/checks/{publicId}",
+    { params: { publicId } },
   );
   return result.ok
     ? NextResponse.json(result.data)
