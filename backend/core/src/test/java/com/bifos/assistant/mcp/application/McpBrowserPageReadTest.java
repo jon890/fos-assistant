@@ -6,7 +6,6 @@ import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
-import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
@@ -67,7 +66,6 @@ class McpBrowserPageReadTest {
     private final BrowserStartPolicy startPolicy = mock(BrowserStartPolicy.class);
     private final UserBrowserRevival browsers = mock(UserBrowserRevival.class);
     private final BrowserRefusalNotices notices = mock(BrowserRefusalNotices.class);
-    private final BrowserLoginSignal loginSignal = mock(BrowserLoginSignal.class);
     private final BrowserOwnedSites ownedSites = mock(BrowserOwnedSites.class);
     private McpBrowserTabTools tools;
     /** 대역이 돌려주는 켜진 브라우저다. */
@@ -80,7 +78,7 @@ class McpBrowserPageReadTest {
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);
         when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, false));
-        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), sites, runFrames, null, new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), loginSignal, mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), ownedSites, mock(EarlierLoginCards.class), mock(LoginScreenGuard.class));
+        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), sites, runFrames, null, new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), ownedSites, mock(EarlierLoginCards.class), mock(LoginScreenGuard.class));
     }
 
 
@@ -174,7 +172,7 @@ class McpBrowserPageReadTest {
         BrowserSiteBlocks open = mock(BrowserSiteBlocks.class);
         when(open.forUser(7L)).thenReturn(url -> false);
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), open, sites, runFrames, null,
-            new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), loginSignal, mock(BrowserPurchaseGrant.class), null,
+            new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null,
             mock(TaskKnowledgeTrail.class), ownedSites, mock(EarlierLoginCards.class), mock(LoginScreenGuard.class));
 
         Map<String, Object> opened = tools.open(caller, "https://shop.example.com/");

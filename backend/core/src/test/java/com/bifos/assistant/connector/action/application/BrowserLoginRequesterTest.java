@@ -305,7 +305,7 @@ class BrowserLoginRequesterTest {
     void openCardOfSameSiteIsReused() {
         ConnectorAction open = openCard(CONVERSATION, "TAB0");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(open));
-        when(pages.read(OWNER.id(), "TAB0")).thenReturn(Optional.of(new LoginPage("https://accounts.kakao.com/login", "accounts.kakao.com", true)));
+        when(pages.read(OWNER.id(), "TAB0")).thenReturn(Optional.of(new LoginPage("https://accounts.kakao.com/login", "accounts.kakao.com")));
         Relogin skipped = Relogin.skipped("kakao.com");
         when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(skipped);
         when(actions.touchHandoff(eq(90L), any())).thenReturn(1);
@@ -383,7 +383,7 @@ class BrowserLoginRequesterTest {
         ConnectorAction otherConversation = openCard(99L, "TAB1");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN))
             .thenReturn(List.of(otherSite, otherConversation));
-        when(pages.read(OWNER.id(), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com", true)));
+        when(pages.read(OWNER.id(), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
         when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("kakao.com"));
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.REQUESTED);

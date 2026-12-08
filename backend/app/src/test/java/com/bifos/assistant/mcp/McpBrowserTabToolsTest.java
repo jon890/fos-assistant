@@ -605,18 +605,24 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("읽은 탭이 비밀번호 칸이 있는 로그인 화면이면 로그인 카드를 띄우고 근거로 쓸 화면 글을 함께 주며, 카드가 그 탭을 지켜 다시 읽지 못하고 줄과 알림은 하나이며 「다 했어요」 로 이어 간다")
-    void loginPageRaisesLoginCard() throws Exception {
+    @DisplayName("읽기는 로그인 화면이어도 그대로 결과를 주고, 비서가 browser_login_needed 로 알리면 판단을 거쳐 로그인 카드와 알림을 하나 내며, 다시 알려도 같은 카드이고 카드가 그 탭을 지키며 「다 했어요」 로 이어 간다")
+    void loginNeededRaisesLoginCard() throws Exception {
         turnOn(dad);
         cdp.pageRead = page("https://www.linkedin.com/login", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"비밀번호\",\"human_only\":true,\"reason\":\"secret\"}");
         cdp.loginForm = form("https://www.linkedin.com/login", "username", "password");
+        judgeRuns.answer(LOGIN);
 
-        JsonNode first = call("browser_page_read", tabId("TAB1"));
-        JsonNode again = call("browser_page_read", tabId("TAB1"));
+        JsonNode read = call("browser_page_read", tabId("TAB1"));
+        assertThat(text(read)).contains("\"status\":\"ok\"").doesNotContain("login_required");
+        assertThat(actions.findAll()).isEmpty();
+
+        JsonNode first = call("browser_login_needed", tabId("TAB1"));
+        JsonNode again = call("browser_login_needed", tabId("TAB1"));
 
         assertThat(isError(first)).as(text(first)).isFalse();
-        assertThat(text(first)).contains("login_required", "로그인 카드", "화면 본문", "근거");
-        assertThat(text(again)).contains("unknown_tab").doesNotContain("화면 본문");
+        assertThat(text(first)).contains("login_required", "로그인 카드", "근거").doesNotContain("화면 본문");
+        assertThat(text(again)).contains("login_required");
+        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("unknown_tab").doesNotContain("화면 본문");
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
             assertThat(open.need()).isEqualTo(HandoffNeed.LOGIN);
             assertThat(open.tab()).isEqualTo("TAB1");
@@ -635,26 +641,23 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("이메일 칸 하나뿐인 화면은 그대로 읽고, 계정 로그인 호스트의 아이디 단계는 카드를 띄우며, 같은 호스트의 계정 관리 화면은 그대로 읽는다")
-    void loginSignalOnlyForLoginSteps() throws Exception {
+    @DisplayName("browser_login_needed 는 판단이 로그인 화면이 아니라 하면 not_login 이고, https 가 아닌 화면과 목록에 없는 탭은 판단 없이 거절하며, 어느 쪽도 줄과 알림을 내지 않는다")
+    void loginNeededChecksBoundaryAndJudgment() throws Exception {
         turnOn(dad);
-        cdp.pageRead = page("https://news.example.com/today", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"인증번호\",\"human_only\":true,\"reason\":\"secret\"}");
-        cdp.loginForm = form("https://news.example.com/today", "username");
-        assertThat(text(call("browser_page_read", tabId("TAB2")))).contains("\"status\":\"ok\"").doesNotContain("login_required");
+        cdp.pageRead = page("https://news.example.com/today", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"이메일\"}");
 
-        cdp.pages.add(new CdpTarget("NID1", "네이버 : 로그인", "https://nid.naver.com/nidlogin.login"));
-        cdp.loginForm = form("https://nid.naver.com/user2/help/myInfo", "password", "password");
-        assertThat(text(call("browser_page_read", tabId("NID1")))).contains("\"status\":\"ok\"").doesNotContain("login_required");
+        JsonNode notLogin = call("browser_login_needed", tabId("TAB2"));
+        assertThat(isError(notLogin)).as(text(notLogin)).isFalse();
+        assertThat(text(notLogin)).contains("not_login").doesNotContain("화면 본문", "이메일");
+
+        cdp.pageRead = page("http://old.example.com/login", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"아이디\"}");
+        judgeRuns.answer(LOGIN);
+        assertThat(text(call("browser_login_needed", tabId("TAB2")))).contains("not_https");
+        assertThat(text(call("browser_login_needed", tabId("NOPE")))).contains("unknown_tab");
+        assertThat(call("browser_login_needed", json.createObjectNode().put("tab_id", "TAB2").put("password", "x")).has("error")).isTrue();
+
         assertThat(actions.findAll()).isEmpty();
-
-        // 아이디만 받는 화면은 비밀 칸이 없어도 계정 로그인 호스트라 판정 식을 돌린다
-        cdp.pageRead = page("https://nid.naver.com/nidlogin.login", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"아이디\"}");
-        cdp.loginForm = form("https://nid.naver.com/nidlogin.login", "username");
-        JsonNode login = call("browser_page_read", tabId("NID1"));
-
-        assertThat(text(login)).contains("login_required");
-        assertThat(handoffs.open(current(dad), conversation.id())).singleElement()
-            .satisfies(open -> assertThat(open.need()).isEqualTo(HandoffNeed.LOGIN));
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
     }
 
 

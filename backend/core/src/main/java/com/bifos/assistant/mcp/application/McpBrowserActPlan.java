@@ -7,8 +7,6 @@ import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.login.domain.OAuthRequests;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
-import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
-import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.dto.PageActLog;
@@ -66,16 +64,6 @@ final class McpBrowserActPlan {
                 : read == PageReadStatus.SECRET_VISIBLE || read == PageReadStatus.TOO_LARGE
                     ? ToolFailureText.alternative(status, "사진을 다시 찍지 않고 browser_page_read 로 글을 읽는다")
                     : ToolFailureText.alternative(status, "browser_tabs 로 목록을 다시 읽고 그 tab_id 로 다시 부른다"));
-    }
-
-
-    /**
-     * 읽으려던 탭이 로그인 화면일 때의 도구 결과다(in-chat-login 설계의 「PR1 에이전트 도구의 로그인 신호」). 카드를 띄웠으면 실패가 아닌 결과로 기다리게
-     * 하고, 못 띄웠으면 사람에게 직접 로그인해 달라고 알리게 한다.
-     */
-    static Map<String, Object> login(LoginSignal signal) {
-        return signal.requested() ? McpToolService.success(JSON.writeValueAsString(signal.body()))
-            : McpToolService.jsonFailure(signal.body(), ToolFailureText.askUser(BrowserLoginSignal.STATUS));
     }
 
 

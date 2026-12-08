@@ -28,12 +28,10 @@ import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
-import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
-import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.orchestration.application.RunWorkLogs;
@@ -101,7 +99,6 @@ public class McpBrowserTabTools {
     private final BrowserRunFrames runFrames;
     private final BrowserPageActs acts;
     private final BrowserToolAccess access;
-    private final BrowserLoginSignal loginSignal;
     private final BrowserPurchaseGrant purchase;
     private final RunWorkLogs runWorkLogs;
     private final TaskKnowledgeTrail taskKnowledgeTrail;
@@ -276,13 +273,8 @@ public class McpBrowserTabTools {
             // 로그인 화면이면 앞 turn 의 카드를 이어받지 않고 이 turn 의 카드를 띄우게 먼저 닫는다
             earlierLogins.siteUsed(caller.originExecution(), read.site());
         }
-        Optional<LoginSignal> signal = loginSignal.check(caller, tabId, read);
-        if (signal.filter(LoginSignal::relogged).isPresent()) {
-            return readPage(caller, tabId, failure, screenshot);
-        }
-        Optional<Map<String, Object>> login = signal.map(McpBrowserActPlan::login);
-        if (login.isPresent() || read.status() != PageReadStatus.OK) {
-            failure.putAll(login.orElseGet(() -> McpBrowserActPlan.readFailure(read.status())));
+        if (read.status() != PageReadStatus.OK) {
+            failure.putAll(McpBrowserActPlan.readFailure(read.status()));
             return null;
         }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), read.site());
