@@ -567,7 +567,7 @@ test("외부 서비스 연결", async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("사용 사례", async ({ page }) => {
+test("맡길 일", async ({ page }) => {
   await page.goto("/use-cases");
   await expect(
     page

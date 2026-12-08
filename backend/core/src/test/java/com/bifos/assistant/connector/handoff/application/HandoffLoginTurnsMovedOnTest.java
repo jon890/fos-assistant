@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -53,7 +54,7 @@ class HandoffLoginTurnsMovedOnTest {
     private final AgentRepository agents = mock(AgentRepository.class);
     private final ConnectorBindingRepository bindings = mock(ConnectorBindingRepository.class);
     private final HandoffLoginTurns moved = new HandoffLoginTurns(executions, turns, handoffs, closer, loginFinish, logins, tabs, catalog,
-        agents, bindings);
+        agents, bindings, mock(WorkPlanStarts.class));
     private final AgentExecution later = execution(200L, null);
 
 

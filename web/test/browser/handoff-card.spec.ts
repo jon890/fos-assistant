@@ -490,7 +490,7 @@ test("펼친 화면은 다른 곳에 갔다 돌아오면 접혀 있다", async (
   await expect(screen).toBeVisible();
 
   const places = page.getByRole("navigation", { name: "주요 화면" });
-  await places.getByRole("link", { name: "사용 사례" }).click();
+  await places.getByRole("link", { name: "맡길 일" }).click();
   await expect(page).toHaveURL(/\/use-cases$/);
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));

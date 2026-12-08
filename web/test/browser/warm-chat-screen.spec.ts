@@ -240,7 +240,7 @@ test("휴대폰 기본 대화 위 막대 가운데에 얼굴과 비서 이름이
   await expectReadable(page, [selected]);
   await shoot(page, testInfo, "shell");
 
-  // 사용 사례 화면의 위 막대에는 얼굴이 없다(DECISION8).
+  // 맡길 일 화면의 위 막대에는 얼굴이 없다(DECISION8).
   await page.goto("/use-cases");
   await expect(page.locator("main").first()).toHaveAttribute("aria-busy", "false");
   await expect(page.getByRole("banner").first().getByTestId("top-bar-title")).toBeVisible();
