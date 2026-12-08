@@ -75,6 +75,18 @@ class HandoffConnectionsStartTest {
 
 
     @Test
+    @DisplayName("확인이 통과했어도 연결이 READY 가 아니면 전문 에이전트를 만들지 않는다")
+    void noSpecialistWhenNotReady() {
+        ConnectionSnapshot registered = snapshot(ConnectionStatus.PENDING);
+        when(service.register(OWNER, "shop", Map.of())).thenReturn(registered);
+
+        assertThat(connections.start(OWNER, 40L, id).result()).isEqualTo(ConnectionStartView.CONNECTED);
+
+        verify(readyFollowUps, never()).afterReady(any(), any());
+    }
+
+
+    @Test
     @DisplayName("확인 도구가 로그인 화면에서 멈추면 전문 에이전트를 만들지 않는다")
     void noSpecialistWhenLoginRequired() {
         ConnectorLoginRequired login = mock(ConnectorLoginRequired.class);
