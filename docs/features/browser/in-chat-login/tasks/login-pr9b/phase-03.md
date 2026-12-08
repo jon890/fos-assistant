@@ -22,7 +22,7 @@
 | `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/CheckoutRelogins.java` | `settle` 의 `post` |
 | `backend/core/src/main/java/com/bifos/assistant/connector/action/application/BrowserLoginRequester.java` | `notice(origin, ...)` |
 
-`connector/handoff/application` 바로 아래 클래스는 30개라 새 클래스는 `connector/action/application`(24개)에 둔다. `connector.handoff` 는 이미 `connector.action.application.SavedLoginAlerts` 를 쓴다.
+`connector/handoff/application` 바로 아래 클래스는 30개라 새 클래스는 `connector/action/application`(24개)에 둔다. 세 호출 자리의 생성자 주입에 이 빈을 더하므로, 그 클래스를 직접 만드는 테스트도 고친다. `connector.handoff` 는 이미 `connector.action.application.SavedLoginAlerts` 를 쓴다.
 
 ## 의도 메모
 
@@ -34,7 +34,7 @@
 
 ### 1. `connector/action/application/ReloginNotices.java`(신규)
 
-`Relogin` 하나에서 알림 줄 목록을 만드는 정적 메서드 하나. 넘어간 시도마다 "<앞 방식 이름>(으)로 로그인하지 못해 <다음 방식 이름>(으)로 다시 해 볼게요.", 끝이면 위 성공 줄이다. 사이트 자기 아이디의 이름은 "<사이트 이름> 아이디" 다. 조사 "로/으로" 는 받침으로 고른다(한글이 아니면 "로").
+`@Component` 빈으로 둔다(rule-70: application 바로 아래 public 클래스는 빈이어야 한다). `Relogin` 하나에서 알림 줄 목록을 만드는 메서드 하나. 넘어간 시도마다 "<앞 방식 이름>(으)로 로그인하지 못해 <다음 방식 이름>(으)로 다시 해 볼게요.", 끝이면 위 성공 줄이다. 사이트 자기 아이디의 이름은 "<사이트 이름> 아이디" 다. 조사 "로/으로" 는 받침으로 고른다(한글이 아니면 "로").
 
 ### 2. 세 호출 자리
 
@@ -48,6 +48,7 @@
 ## 검증
 
 ```bash
+cd backend && ./gradlew :app:test --tests 'com.bifos.assistant.architecture.*'
 cd backend && ./gradlew :core:test --tests 'com.bifos.assistant.connector.action.application.ReloginNoticesTest' --tests 'com.bifos.assistant.connector.handoff.application.HandoffReloginsTest' --tests 'com.bifos.assistant.connector.handoff.application.CheckoutReloginsTest' --tests 'com.bifos.assistant.connector.action.application.BrowserLoginRequesterTest'
 ```
 

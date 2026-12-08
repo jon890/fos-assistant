@@ -28,6 +28,7 @@
     "REQ8",
     "REQ24",
     "REQ26",
+    "REQ30",
     "REQ31"
   ],
   "total_phases": 5,
@@ -36,7 +37,7 @@
     {
       "number": 1,
       "file": "phase-01.md",
-      "execution_profile": "standard",
+      "execution_profile": "deep",
       "requirements": [
         "REQ8",
         "REQ24"
@@ -45,9 +46,10 @@
     {
       "number": 2,
       "file": "phase-02.md",
-      "execution_profile": "standard",
+      "execution_profile": "deep",
       "requirements": [
-        "REQ26"
+        "REQ26",
+        "REQ30"
       ]
     },
     {
@@ -61,7 +63,7 @@
     {
       "number": 4,
       "file": "phase-04.md",
-      "execution_profile": "standard",
+      "execution_profile": "deep",
       "requirements": [
         "REQ31"
       ]
@@ -74,6 +76,7 @@
         "REQ8",
         "REQ24",
         "REQ26",
+        "REQ30",
         "REQ31"
       ]
     }
