@@ -1,24 +1,12 @@
 import { BreakdownSection } from "@/components/usage/breakdown-section";
-import type { Breakdown } from "@/components/usage/breakdown-table";
 import { PagedExecutionList } from "@/components/usage/paged-execution-list";
-import {
-  AttentionMetricsSection,
-  type AttentionMetrics,
-} from "@/components/usage/attention-metrics-section";
+import { AttentionMetricsSection } from "@/components/usage/attention-metrics-section";
 import { FingerprintSection } from "@/components/usage/fingerprint-section";
-import {
-  LatencySection,
-  type LatencySummary,
-} from "@/components/usage/latency-section";
-import {
-  MonthlySummary,
-  type MonthlyCost,
-} from "@/components/usage/monthly-summary";
+import { LatencySection } from "@/components/usage/latency-section";
+import { MonthlySummary } from "@/components/usage/monthly-summary";
 import { SkillUsageList } from "@/components/usage/skill-usage-list";
 import { parseUsageTab, UsageTabs } from "@/components/usage/usage-tabs";
-import { callControlPlane } from "@/lib/control-plane";
-import type { SkillUsageRow } from "@/lib/skill";
-import type { UsageExecutionPage } from "@/lib/usage-paging";
+import { callContract } from "@/lib/control-plane";
 
 /** 관리자 사용량 화면이다. `basePath` 는 탭 링크의 바탕 경로다. */
 export async function UsageScreen({
@@ -40,23 +28,27 @@ export async function UsageScreen({
     attentionResult,
     skillsResult,
   ] = await Promise.all([
-    callControlPlane<UsageExecutionPage>(
-      "/api/v1/usage/executions/page?limit=50",
-    ),
-    callControlPlane<MonthlyCost>("/api/v1/usage/monthly-cost"),
-    callControlPlane<Breakdown>("/api/v1/usage/breakdown?axis=agent"),
-    callControlPlane<Breakdown>("/api/v1/usage/breakdown?axis=fingerprint"),
+    callContract("get", "/api/v1/usage/executions/page", {
+      query: { limit: 50 },
+    }),
+    callContract("get", "/api/v1/usage/monthly-cost"),
+    callContract("get", "/api/v1/usage/breakdown", {
+      query: { axis: "agent" },
+    }),
+    callContract("get", "/api/v1/usage/breakdown", {
+      query: { axis: "fingerprint" },
+    }),
     tab === "summary"
-      ? callControlPlane<LatencySummary>("/api/v1/admin/usage/latency?days=30")
+      ? callContract("get", "/api/v1/admin/usage/latency", {
+          query: { days: 30 },
+        })
       : null,
     tab === "summary"
-      ? callControlPlane<AttentionMetrics>(
-          "/api/v1/admin/attention/metrics?days=30",
-        )
+      ? callContract("get", "/api/v1/admin/attention/metrics", {
+          query: { days: 30 },
+        })
       : null,
-    tab === "skills"
-      ? callControlPlane<SkillUsageRow[]>("/api/v1/usage/skills")
-      : null,
+    tab === "skills" ? callContract("get", "/api/v1/usage/skills") : null,
   ]);
   if (!executionsResult.ok) {
     return <p className="text-sm">{executionsResult.message}</p>;

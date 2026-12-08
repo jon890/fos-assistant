@@ -242,10 +242,11 @@ class SkillControllerTest {
     @DisplayName("관리자 목록과 기본 스킬 토글은 관리자 인증을 쓰고 일반 역할을 거절한다")
     void adminRoutesRequireAdminAndUseAdminService() throws Exception {
         when(currentUser.requireAdmin()).thenThrow(new ApiException(ErrorCode.FORBIDDEN, "admin only"));
-        mvc.perform(get("/api/v1/admin/agents/dad/skills")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/agents/dad/skills")).andExpect(matchesContract("admin")).andExpect(status().isForbidden());
         mvc.perform(put("/api/v1/admin/agents/dad/skills/hermes-help/enabled")
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"enabled\":false}"))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isForbidden());
         verifyNoInteractions(skills);
         CurrentUser admin = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.ADMIN);
@@ -257,11 +258,13 @@ class SkillControllerTest {
                 true,
                 30));
         mvc.perform(get("/api/v1/admin/agents/dad/skills"))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.skills[0].source").value("HERMES"));
         mvc.perform(put("/api/v1/admin/agents/dad/skills/hermes-help/enabled")
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"enabled\":false}"))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isNoContent());
         verify(skills).adminToggle(admin, "dad", "hermes-help", false);
     }

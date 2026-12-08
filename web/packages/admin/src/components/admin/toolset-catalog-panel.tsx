@@ -115,7 +115,10 @@ export function ToolsetCatalogPanel() {
       ) : (
         <ul className="mt-4 divide-y divide-border rounded-md border border-border">
           {catalog.map((tool) => {
-            const text = toolsetText(tool.name, tool);
+            const text = toolsetText(tool.name, {
+              label: tool.label ?? tool.name,
+              description: tool.description ?? "",
+            });
             return (
               <li
                 key={tool.name}

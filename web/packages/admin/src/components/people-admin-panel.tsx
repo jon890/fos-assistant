@@ -12,7 +12,7 @@ import {
 } from "../lib/people-api.ts";
 import type { Person } from "../lib/people.ts";
 
-type Props = { initialPeople: Person[]; initialReadAt: string };
+type Props = { initialPeople: readonly Person[]; initialReadAt: string };
 
 type Failure = { code: string; message: string };
 

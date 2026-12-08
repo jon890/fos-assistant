@@ -32,7 +32,7 @@ const QUALITY_LINK = (
 export function SharedInstructionEval({
   qualityBundles,
 }: {
-  qualityBundles: string[];
+  qualityBundles: readonly string[];
 }) {
   const [bundles, setBundles] = useState<EvalBundle[] | null>(null);
   const [opened, setOpened] = useState(0);

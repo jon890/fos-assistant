@@ -239,8 +239,9 @@ class UserBrowserControllerTest {
             .andExpect(matchesContract("browser"));
 
         signIn(ADMIN);
-        mvc.perform(get("/api/v1/admin/browsers/agent-control")).andExpect(jsonPath("$.enabled").value(true));
+        mvc.perform(get("/api/v1/admin/browsers/agent-control")).andExpect(matchesContract("admin")).andExpect(jsonPath("$.enabled").value(true));
         mvc.perform(put("/api/v1/admin/browsers/agent-control").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.enabled").value(false));
 
@@ -267,28 +268,32 @@ class UserBrowserControllerTest {
         signIn(ADMIN);
 
         mvc.perform(get("/api/v1/admin/browsers/blocked-sites"))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.defaults").isEmpty())
             .andExpect(jsonPath("$.sites.length()").value(0))
             .andExpect(jsonPath("$.readable").value(true));
         mvc.perform(put("/api/v1/admin/browsers/blocked-sites").contentType(MediaType.APPLICATION_JSON)
             .content("{\"sites\":[\"https://Shop.Example.com/cart?x=1\",\"*.games.example\",\"shop.example.com\"]}"))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.sites.length()").value(2))
             .andExpect(jsonPath("$.sites[0]").value("games.example"))
             .andExpect(jsonPath("$.sites[1]").value("shop.example.com"));
         mvc.perform(put("/api/v1/admin/browsers/blocked-sites").contentType(MediaType.APPLICATION_JSON)
             .content("{\"sites\":[\"ok.example\",\"localhost\"]}"))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_BLOCKED_SITE_INVALID.name()));
-        mvc.perform(get("/api/v1/admin/browsers/blocked-sites")).andExpect(jsonPath("$.sites.length()").value(2));
+        mvc.perform(get("/api/v1/admin/browsers/blocked-sites")).andExpect(matchesContract("admin")).andExpect(jsonPath("$.sites.length()").value(2));
         groupSettings.write(ADMIN.groupId(), "BROWSER_BLOCKED_SITES", "{\"version\":9}");
         mvc.perform(get("/api/v1/admin/browsers/blocked-sites"))
+            .andExpect(matchesContract("admin"))
             .andExpect(jsonPath("$.readable").value(false))
             .andExpect(jsonPath("$.sites.length()").value(0));
 
         signIn(MEMBER);
-        mvc.perform(get("/api/v1/admin/browsers/blocked-sites")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/browsers/blocked-sites")).andExpect(matchesContract("admin")).andExpect(status().isForbidden());
     }
 
 
@@ -298,12 +303,14 @@ class UserBrowserControllerTest {
         MockMvc mvc = mvc(true);
 
         mvc.perform(get("/api/v1/admin/browsers"))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.code").value(ErrorCode.FORBIDDEN.name()));
-        mvc.perform(post("/api/v1/admin/browsers/1/stop")).andExpect(status().isForbidden());
-        mvc.perform(delete("/api/v1/admin/browsers/1")).andExpect(status().isForbidden());
-        mvc.perform(get("/api/v1/admin/browsers/agent-control")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/admin/browsers/1/stop")).andExpect(matchesContract("admin")).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/v1/admin/browsers/1")).andExpect(matchesContract("admin")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/browsers/agent-control")).andExpect(matchesContract("admin")).andExpect(status().isForbidden());
         mvc.perform(put("/api/v1/admin/browsers/agent-control").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isForbidden());
     }
 
@@ -318,6 +325,7 @@ class UserBrowserControllerTest {
         signIn(ADMIN);
 
         mvc.perform(get("/api/v1/admin/browsers"))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(1))
             .andExpect(jsonPath("$[0].id").value(id))
@@ -327,10 +335,12 @@ class UserBrowserControllerTest {
             .andExpect(jsonPath("$[0].containerId").doesNotExist())
             .andExpect(jsonPath("$[0].profileKey").doesNotExist());
         mvc.perform(post("/api/v1/admin/browsers/" + id + "/stop"))
+            .andExpect(matchesContract("admin"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("STOPPED"));
-        mvc.perform(delete("/api/v1/admin/browsers/" + id)).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/v1/admin/browsers/" + id)).andExpect(matchesContract("admin")).andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/admin/browsers"))
+            .andExpect(matchesContract("admin"))
             .andExpect(jsonPath("$.length()").value(0));
     }
 

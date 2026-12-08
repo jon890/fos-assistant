@@ -1,6 +1,7 @@
 import type { SkippedSkill } from "./skipped-skill.ts";
 import type { ScheduledTaskState } from "./connection-scheduled-tasks.ts";
 import type { ConnectorRelease } from "./connection-release.ts";
+import type { components } from "../../build/contracts/control-plane.ts";
 import type {
   ConnectionAuth,
   ConnectionOAuthRevoke,
@@ -132,19 +133,7 @@ export type ConnectorConnection = {
  * `restartRequiredSince` 는 다시 확인 요청에 그대로 돌려보낸다. `recheckable` 은 「다시 확인」 단추를 보일 줄이고
  * Control Plane 이 정한다(자동 반영이 실패했거나 대기가 24시간을 넘었다).
  */
-export type AdminConnection = {
-  connectorId: string;
-  userId: number;
-  displayName: string | null;
-  agentCode: string;
-  status: BindingStatus;
-  restartRequired: boolean;
-  restartRequiredSince: string | null;
-  undeclaredTools: number;
-  applyFailed: boolean;
-  waitingSince: string | null;
-  recheckable: boolean;
-};
+export type AdminConnection = components["schemas"]["AdminConnectionView"];
 
 export const CONNECTOR_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const FIELD_KEY_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;

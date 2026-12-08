@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-response";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
+import type { ControlPlaneResult } from "@/lib/control-plane-result";
 import { readJsonBody } from "@/lib/json-body";
 import { rejectCrossOrigin } from "@/lib/same-origin";
 import { SECTION_KEY } from "@fos/admin/lib/shared-instructions-api.ts";
@@ -30,26 +31,32 @@ export async function sharedInstructionRoute(
       400,
     );
   }
-  const path = `${BASE}/${key}${suffix}`;
-  if (request.method === "GET") return forward(path, {});
+  const params = { key };
+  if (request.method === "GET") {
+    return response(await callContract("get", `${BASE}/{key}`, { params }));
+  }
 
   const rejected = rejectCrossOrigin(request);
   if (rejected) return rejected;
   const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;
-  return forward(path, { method: request.method, body: parsed.body });
+  const options = { params, body: parsed.body };
+  const result = suffix
+    ? await callContract("post", `${BASE}/{key}${suffix}`, options)
+    : await callContract("put", `${BASE}/{key}`, options);
+  return response(result);
 }
 
-/** 목록과 미리보기처럼 열쇠가 없는 읽기다. `query` 는 이미 값을 확인한 질의 글이다. */
-export function sharedInstructionRead(query = ""): Promise<Response> {
-  return forward(`${BASE}${query}`, {});
+/** 목록 또는 실행 종류 하나의 미리보기를 읽는다. */
+export async function sharedInstructionRead(scope?: string): Promise<Response> {
+  const result =
+    scope === undefined
+      ? await callContract("get", BASE)
+      : await callContract("get", `${BASE}/preview`, { query: { scope } });
+  return response(result);
 }
 
-async function forward(
-  path: string,
-  init: { method?: string; body?: unknown },
-): Promise<NextResponse> {
-  const result = await callControlPlane<unknown>(path, init);
+function response(result: ControlPlaneResult<unknown>): NextResponse {
   return result.ok
     ? NextResponse.json(result.data, { status: result.status })
     : errorResponse(result.code, result.message, result.status);

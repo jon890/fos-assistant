@@ -2,6 +2,7 @@ package com.bifos.assistant.admin.quality;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.testsupport.AdminHttpResponseContract;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -290,7 +291,7 @@ class DeployCheckApiTest {
             .header("Authorization", "Bearer " + token(user))
             .method(method, HttpRequest.BodyPublishers.noBody())
             .build();
-        return client.send(request, HttpResponse.BodyHandlers.ofString());
+        return AdminHttpResponseContract.check(client.send(request, HttpResponse.BodyHandlers.ofString()));
     }
 
 

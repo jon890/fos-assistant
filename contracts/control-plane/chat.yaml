@@ -2921,13 +2921,7 @@ components:
       type: object
       properties:
         tier:
-          type: string
-          enum:
-          - INSTANT
-          - MEDIUM
-          - HIGH
-          - EXTRA_HIGH
-          - PRO
+          $ref: common.yaml#/components/schemas/ModelTier
         provider:
           type: string
         model:
@@ -2953,13 +2947,7 @@ components:
           items:
             $ref: '#/components/schemas/ModelTierDefinitionRequest'
         defaultTier:
-          type: string
-          enum:
-          - INSTANT
-          - MEDIUM
-          - HIGH
-          - EXTRA_HIGH
-          - PRO
+          $ref: common.yaml#/components/schemas/ModelTier
         sharedName:
           type: string
           nullable: true
@@ -2978,13 +2966,7 @@ components:
           enum:
           - TIER
         tier:
-          type: string
-          enum:
-          - INSTANT
-          - MEDIUM
-          - HIGH
-          - EXTRA_HIGH
-          - PRO
+          $ref: common.yaml#/components/schemas/ModelTier
         category:
           type: string
           maxLength: 64
@@ -3019,13 +3001,7 @@ components:
           enum:
           - TIER
         modelTier:
-          type: string
-          enum:
-          - INSTANT
-          - MEDIUM
-          - HIGH
-          - EXTRA_HIGH
-          - PRO
+          $ref: common.yaml#/components/schemas/ModelTier
         purpose:
           type: string
           enum:
@@ -4343,15 +4319,7 @@ components:
         available:
           type: boolean
         defaultTier:
-          type: string
-          nullable: true
-          enum:
-          - INSTANT
-          - MEDIUM
-          - HIGH
-          - EXTRA_HIGH
-          - PRO
-          - null
+          $ref: common.yaml#/components/schemas/NullableModelTier
         tiers:
           type: array
           items:
@@ -4364,21 +4332,9 @@ components:
           items:
             $ref: common.yaml#/components/schemas/Tier
         userDefaultTier:
-          type: string
-          enum:
-          - INSTANT
-          - MEDIUM
-          - HIGH
-          - EXTRA_HIGH
-          - PRO
+          $ref: common.yaml#/components/schemas/ModelTier
         groupDefaultTier:
-          type: string
-          enum:
-          - INSTANT
-          - MEDIUM
-          - HIGH
-          - EXTRA_HIGH
-          - PRO
+          $ref: common.yaml#/components/schemas/ModelTier
         admin:
           type: boolean
         categories:

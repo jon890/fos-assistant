@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 import { PUBLIC_ID } from "@fos/admin/lib/quality-api.ts";
 import { rejectCrossOrigin } from "@/lib/same-origin";
@@ -19,9 +19,10 @@ export async function POST(
       400,
     );
   }
-  const result = await callControlPlane(
-    `/api/v1/admin/quality/checks/${publicId}/retry`,
-    { method: "POST" },
+  const result = await callContract(
+    "post",
+    "/api/v1/admin/quality/checks/{publicId}/retry",
+    { params: { publicId } },
   );
   return result.ok
     ? NextResponse.json(result.data, { status: result.status })

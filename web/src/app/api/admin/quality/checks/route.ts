@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 import { rejectCrossOrigin } from "@/lib/same-origin";
 
 /** 관리자. 배포 뒤 확인을 최근 순으로 한 쪽 읽는다. 권한은 Control Plane 이 확인한다. */
 export async function GET(request: Request) {
   const cursor = new URL(request.url).searchParams.get("cursor");
-  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-  const result = await callControlPlane(`/api/v1/admin/quality/checks${query}`);
+  const result = await callContract("get", "/api/v1/admin/quality/checks", {
+    query: { cursor: cursor || undefined },
+  });
   return result.ok
     ? NextResponse.json(result.data)
     : errorResponse(result.code, result.message, result.status);
@@ -17,9 +18,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const rejected = rejectCrossOrigin(request);
   if (rejected) return rejected;
-  const result = await callControlPlane("/api/v1/admin/quality/checks", {
-    method: "POST",
-  });
+  const result = await callContract("post", "/api/v1/admin/quality/checks");
   return result.ok
     ? NextResponse.json(result.data, { status: result.status })
     : errorResponse(result.code, result.message, result.status);

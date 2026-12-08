@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 import { CONNECTOR_ID_PATTERN } from "@/lib/connection";
 import { readJsonBody } from "@/lib/json-body";
@@ -24,10 +24,11 @@ export async function PUT(request: Request, { params }: Context) {
     return invalid();
   if (appSlug !== undefined && appSlug !== null && typeof appSlug !== "string")
     return invalid();
-  const result = await callControlPlane(
-    `/api/v1/admin/secrets/connector-oauth/apps/${connectorId}`,
+  const result = await callContract(
+    "put",
+    "/api/v1/admin/secrets/connector-oauth/apps/{connectorId}",
     {
-      method: "PUT",
+      params: { connectorId },
       body: { clientId, clientSecret, appSlug: appSlug ?? null },
     },
   );
@@ -42,11 +43,10 @@ export async function DELETE(request: Request, { params }: Context) {
   if (rejected) return rejected;
   const { connectorId } = await params;
   if (!CONNECTOR_ID_PATTERN.test(connectorId)) return invalid();
-  const result = await callControlPlane(
-    `/api/v1/admin/secrets/connector-oauth/apps/${connectorId}`,
-    {
-      method: "DELETE",
-    },
+  const result = await callContract(
+    "delete",
+    "/api/v1/admin/secrets/connector-oauth/apps/{connectorId}",
+    { params: { connectorId } },
   );
   return result.ok
     ? new NextResponse(null, { status: 204 })

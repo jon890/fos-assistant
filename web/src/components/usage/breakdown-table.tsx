@@ -1,3 +1,4 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
 import { formatServiceCalendarDay } from "@/lib/service-time";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -11,27 +12,9 @@ import {
 } from "@/components/ui/table";
 import { formatAmount, formatCost, formatTokens } from "@/lib/format";
 
-export type BreakdownRow = {
-  key: string;
-  label: string;
-  detail: string | null;
-  executions: number;
-  subagents: number;
-  estimatedCostMicros: number | null;
-  actualCostMicros: number | null;
-  inputTokens: number | null;
-  outputTokens: number | null;
-  avgContextChars: number | null;
-  firstSeenAt: string;
-  lastSeenAt: string;
-};
+export type BreakdownRow = components["schemas"]["BreakdownRow"];
 
-export type Breakdown = {
-  axis: string;
-  month: string;
-  currency: string;
-  rows: BreakdownRow[];
-};
+export type Breakdown = components["schemas"]["BreakdownView"];
 
 /** 예상 추가 사용 요금이 비어 있는 묶음은 구독 경로만 있었다는 뜻이라 금액을 쓰지 않는다. */
 export function actualLabel(row: BreakdownRow, currency: string): string {
@@ -63,7 +46,7 @@ export function BreakdownTable({
   currency,
   axis,
 }: {
-  rows: BreakdownRow[];
+  rows: readonly BreakdownRow[];
   currency: string;
   axis: string;
 }) {

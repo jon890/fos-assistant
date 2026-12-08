@@ -36,7 +36,7 @@ export function FingerprintSection({
   rows,
   currency,
 }: {
-  rows: BreakdownRow[];
+  rows: readonly BreakdownRow[];
   currency: string;
 }) {
   if (rows.length < 2) return null;

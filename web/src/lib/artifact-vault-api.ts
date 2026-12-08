@@ -29,6 +29,8 @@ export type VaultItem = {
   conversationId?: string | null;
   /** 그 대화의 제목이다. 대화를 지웠으면 null 이다 */
   conversationTitle?: string | null;
+  /** 사용자가 작업 폴더에서 가져왔다. 참이면 나온 대화가 없다. 옛 서버 응답에는 없다 */
+  fromWorkspace?: boolean;
 };
 
 /** `GET /api/artifact-vault` 의 응답이다. 한 쪽과 용량이다. */

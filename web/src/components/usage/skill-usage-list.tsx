@@ -29,7 +29,7 @@ function SkillUsageContent({ row }: { row: SkillUsageRow }) {
  *
  * <p>마지막 호출이 속한 대화가 남아 있으면 줄을 눌러 그 대화로 간다. 지운 대화면 링크 없이 보이기만 한다.
  */
-export function SkillUsageList({ rows }: { rows: SkillUsageRow[] }) {
+export function SkillUsageList({ rows }: { rows: readonly SkillUsageRow[] }) {
   if (rows.length === 0) {
     return (
       <EmptyState
