@@ -48,6 +48,8 @@ const NODE_TEST_READ_FILES = [
   "src/lib/task.ts",
   "src/lib/usage-api.ts",
   "src/lib/usage-paging.ts",
+  "src/lib/user-profile-draft.ts",
+  "src/lib/user-profile.ts",
   "src/lib/work-card.ts",
   "src/lib/work-report.ts",
 ];
