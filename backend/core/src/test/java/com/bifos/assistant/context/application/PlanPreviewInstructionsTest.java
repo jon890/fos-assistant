@@ -1,0 +1,61 @@
+package com.bifos.assistant.context.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.context.application.dto.AssembledContext;
+import com.bifos.assistant.context.application.dto.InstructionScope;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 사람과 대화하는 turn 의 지시문에 계획 카드를 먼저 보이라는 규칙을 넣는지 본다(docs/features/agent/plan-preview/design.md 의 「비서의 지시」).
+ *
+ * <p>모델이 실제로 계획을 먼저 보이는지는 가짜 Hermes 로 보일 수 없다. 여기서는 그 판단의 근거인 지시문의 글과 넣는 조건을 고정하고, 실제 행동은 품질 묶음
+ * {@code plan-preview} 가 본다.
+ */
+class PlanPreviewInstructionsTest {
+
+    private static PlanPreviewInstructions instructions(boolean planPreview) {
+        return new PlanPreviewInstructions(() -> planPreview);
+    }
+
+
+    @Test
+    @DisplayName("계획 카드가 켜진 대화 turn 의 지시문 끝에, 내 도구로 할 수 있는 사이트 일도 화면 도구를 쓰기 전에 계획 카드를 먼저 보이라는 규칙을 넣는다")
+    void appendsPlanFirstRuleToConversationTurn() {
+        AssembledContext result = instructions(true).appendTo(new AssembledContext("공통 지침", 5), InstructionScope.CONVERSATION);
+
+        assertThat(result.instructions())
+            .startsWith("공통 지침\n\n# 맡기기 전 계획 카드")
+            .contains(
+                "agent_delegate_steps(mcp__fos_assistant__agent_delegate_steps)를 preview: true 로",
+                "따로 할 부분이 둘 이상인 일", "사이트의 상태를 바꾸는 조작", "읽기만 하는 사이트 조회 하나는 계획 없이 바로 한다", "돈이 드는 일",
+                "읽은 뒤에도 화면 도구를 쓰기 전에 계획 카드를 먼저 보인다", "보다 이 구역을 따른다",
+                "내 도구로 할 수 있는 일이어도 같다", "agent_code 를 비운다",
+                "계획 카드를 보이기 전에는 화면 도구(탭 열기, 화면 읽기, 누르기, 화면 조작)와 agent_delegate 를 쓰지 않고 로그인 상태도 보지 않는다",
+                "글로 되묻지 말고 계획의 questions 로 묻는다",
+                "말로 시작하라고 하면 시작하지 않고 카드의 「이대로 시작」 을 눌러 달라고 답한다",
+                "조회 하나로 끝나는 일");
+        assertThat(result.chars()).as("실행 기록의 문맥 길이도 더한 글과 같다").isEqualTo(result.instructions().length());
+    }
+
+
+    @Test
+    @DisplayName("계획 카드 설정이 꺼져 있으면 대화 turn 의 지시문을 바꾸지 않는다")
+    void leavesInstructionsWhenPlanPreviewIsOff() {
+        AssembledContext context = new AssembledContext("공통 지침", 5);
+
+        assertThat(instructions(false).appendTo(context, InstructionScope.CONVERSATION)).isSameAs(context);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업과 먼저 살펴보기 범위의 turn 은 계획을 만들지 못하므로 규칙을 넣지 않는다")
+    void skipsUnattendedScopes() {
+        AssembledContext context = new AssembledContext("공통 지침", 5);
+        PlanPreviewInstructions on = instructions(true);
+
+        assertThat(on.appendTo(context, InstructionScope.SCHEDULED)).isSameAs(context);
+        assertThat(on.appendTo(context, InstructionScope.PROACTIVE)).isSameAs(context);
+    }
+}

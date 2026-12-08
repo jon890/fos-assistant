@@ -1,0 +1,61 @@
+package com.bifos.assistant.context.application;
+
+import com.bifos.assistant.context.application.dto.AssembledContext;
+import com.bifos.assistant.context.application.dto.InstructionScope;
+import com.bifos.assistant.context.application.port.PlanPreviewSwitch;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/**
+ * 사람과 대화하는 turn 의 지시문에 "일을 시작하기 전에 계획 카드를 먼저 보인다" 는 규칙을 넣는다(docs/features/agent/plan-preview/design.md 의
+ * 「비서의 지시」, 스펙 DECISION1, DECISION27, DECISION28).
+ *
+ * <p>이 규칙이 {@code agent_delegate_steps} 와 {@code agent_delegate} 의 도구 설명에만 있으면 비서가 읽지 못한다. Hermes 는 매 실행 목록에 도구
+ * 설명의 첫 문장만 넣고, 비서가 자기 도구로 할 수 있는 사이트 일은 맡기는 도구를 찾을 까닭이 없어 화면 도구를 바로 쓴다. 그래서 언제 계획을 보이는지는
+ * 지시문에 두고, 인자의 모양은 도구 설명에 둔다.
+ *
+ * <p>모든 사용자에게 같은 고정 글이라 대화 내내 지시문이 바뀌지 않는다. 설정 {@code assistant.delegation.plan-preview} 가 꺼져 있거나 사람이 없는
+ * 실행(예약 작업, 먼저 살펴보기, 그 결과를 전하는 turn)이면 넣지 않는다. 그런 실행은 계획을 만들지 못한다(스펙 DECISION4). 맡은 하위 작업은 대화
+ * turn 조립을 거치지 않아 받지 않는다.
+ */
+@Component
+@RequiredArgsConstructor
+public class PlanPreviewInstructions {
+
+    /** 구역의 제목 줄이다. 뒤에 붙는 맡길 곳 구역이 이 구역이 들어갔는지 볼 때 쓴다. */
+    public static final String HEADER = "# 맡기기 전 계획 카드";
+
+    public static final String SECTION = HEADER + """
+
+
+            사용자가 시킨 일이 아래 가운데 하나면 일을 시작하기 전에 agent_delegate_steps(mcp__fos_assistant__agent_delegate_steps)를 preview: true 로 불러 계획 카드를 먼저 보인다.
+            - 따로 할 부분이 둘 이상인 일(여러 곳을 찾아 비교하기, 찾은 뒤 예약 직전까지 가기 같은)
+            - 사이트의 상태를 바꾸는 조작(장바구니 담기, 예약, 신청, 글 올리기 같은). 읽기만 하는 사이트 조회 하나는 계획 없이 바로 한다
+            - 돈이 드는 일
+            다른 에이전트에게 맡길 일이 아니라 내 도구로 할 수 있는 일이어도 같다. 그때는 단계의 agent_code 를 비운다.
+            계획 카드를 보이기 전에는 화면 도구(탭 열기, 화면 읽기, 누르기, 화면 조작)와 agent_delegate 를 쓰지 않고 로그인 상태도 보지 않는다. 인자는 agent_delegate_steps 의 설명을 따른다.
+            작업 지식(task_knowledge_read)은 계획 전에 읽어도 된다. 읽은 뒤에도 화면 도구를 쓰기 전에 계획 카드를 먼저 보인다.
+            결과를 바꾸는 조건(날짜, 인원, 예산 같은)이 대화에 없으면 글로 되묻지 말고 계획의 questions 로 묻는다.
+            이 구역에 드는 일에서는 다른 절의 "내 도구로 할 수 있는 일은 이 답에서 먼저 한다", "조건이 빠지면 가정을 밝히고 후보를 먼저 보인다" 보다 이 구역을 따른다.
+            계획 카드를 보였으면 계획을 짧게 안내하고 답을 마친다. 일은 사용자가 카드의 「이대로 시작」 을 눌러야 시작한다. 사용자가 말로 시작하라고 하면 시작하지 않고 카드의 「이대로 시작」 을 눌러 달라고 답한다.
+            사용자가 「이대로 시작」 을 누른 계획의 로그인 확인을 이어 가는 중이면 계획을 다시 만들지 않고 받은 안내대로 한다.
+            조회 하나로 끝나는 일(날씨, 검색 한 번, 기억이나 일정 읽기 같은)은 계획 없이 바로 한다.""";
+
+    private static final String SEPARATOR = "\n\n";
+
+    private final PlanPreviewSwitch planPreview;
+
+
+    /**
+     * 계획 카드가 켜져 있고 사람과 대화하는 turn 이면 구역을 지시문 끝에 더한다. 아니면 그대로 돌려준다.
+     *
+     * @param scope 이 turn 의 공통 지침 범위. 사람과 대화하는 turn 만 {@code CONVERSATION} 이다
+     */
+    public AssembledContext appendTo(AssembledContext context, InstructionScope scope) {
+        if (scope != InstructionScope.CONVERSATION || !planPreview.enabled()) {
+            return context;
+        }
+        String base = context.instructions();
+        return context.withInstructions(base == null || base.isBlank() ? SECTION : base + SEPARATOR + SECTION);
+    }
+}
