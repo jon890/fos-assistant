@@ -1,0 +1,199 @@
+package com.bifos.assistant.proactive.check.application;
+
+import com.bifos.assistant.crypto.domain.SealedText;
+import com.bifos.assistant.crypto.domain.TextCipher;
+import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
+import com.bifos.assistant.proactive.check.application.dto.SuggestReceipt;
+import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
+import com.bifos.assistant.proactive.check.application.port.SuggestBases;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.SuggestionBlock;
+import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
+import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.shared.util.ExternalData;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.TextStyle;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 비서 제안 실행(계기 {@code TASK_SUGGEST})의 결과를 받아 그 살펴보기 줄의 봉인 칸에 두고, 그 칸을 다시 읽는다(docs/features/agent/task-catalog/design.md 의
+ * 「제안 결과 받기(PR3)」). 입력 글도 여기서 만든다.
+ *
+ * <p>받은 순서대로 검사와 그때의 숨김, 시작 제어를 통과한 카드 가운데 앞 {@link #KEPT_MAX} 장만 남긴다. 결과를 적는 끝 처리보다 먼저 적어 {@code FINDINGS}
+ * 인데 카드가 없는 순간이 없게 한다. 칸은 비어 있을 때만 한 번 적는다(rule-68). 봉인의 AAD 는
+ * {@code proactive_check:<id>:result:user:<user_id>} 다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class TaskSuggestResults {
+
+    /** 하루에 보이는 제안의 최대 수다(스펙 DECISION9). */
+    public static final int KEPT_MAX = 5;
+    static final int VERSION = 1;
+    static final String OPENING = "맡길 일 제안 고르기를 시작한다. Control Plane 지시대로 새로 맡길 만한 일을 고른다.";
+    /** 입력에 넣는 구역마다의 최대 줄 수다. */
+    static final int SECTION_MAX = 30;
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final ProactiveCheckRepository checks;
+    private final TextCipher cipher;
+    private final SuggestBases bases;
+    private final TransactionTemplate transactions;
+
+
+    /**
+     * 마지막 답의 결과 블록을 읽어 남길 카드를 정하고 봉인해 적는다. 블록을 읽지 못하면 {@code INVALID_RESULT}, 남길 카드가 없으면 {@code NOTHING_NEW} 다.
+     *
+     * @throws IllegalStateException 근거 열쇠를 만들거나 봉인할 데이터 key 를 풀지 못할 때. 그 실행은 실패로 끝나 그날 다시 열 수 있다
+     */
+    SuggestReceipt receive(ProactiveCheck check, String output, SuggestContext context) {
+        Set<String> categories = context.categories().stream().map(SuggestContext.Category::id).collect(Collectors.toSet());
+        SuggestionBlock.Read read = SuggestionBlock.read(output, categories);
+        if (read.invalid() != null) {
+            log.warn("비서 제안 결과 블록을 읽지 못했다 checkId={} reason={} answerLength={}", check.id(), read.invalid(),
+                output == null ? 0 : output.length());
+            return new SuggestReceipt(CheckOutcome.INVALID_RESULT, read.invalid());
+        }
+        Set<String> closed = bases.closed(check.userId());
+        List<SuggestedCard> kept = new ArrayList<>();
+        int skipped = 0;
+        for (SuggestionBlock.Card card : read.cards()) {
+            String id = bases.key(check.userId(), card.basis());
+            if (closed.contains(id)) {
+                skipped++;
+            } else if (kept.size() < KEPT_MAX) {
+                kept.add(new SuggestedCard(id, card.title(), card.description(), card.goal(), card.steps(), card.category(), card.basis()));
+            }
+        }
+        log.info("비서 제안을 받았다 checkId={} received={} kept={} closed={} dropped={}", check.id(), read.cards().size(), kept.size(), skipped,
+            SuggestionBlock.describe(read.dropped()));
+        if (kept.isEmpty()) {
+            return new SuggestReceipt(CheckOutcome.NOTHING_NEW, null);
+        }
+        String plain = write(kept);
+        Optional<SealedText> sealed = cipher.seal(check.userId(), aad(check), plain);
+        transactions.executeWithoutResult(status -> checks.recordResult(
+            check.id(), sealed.map(SealedText::content).orElse(plain), sealed.map(SealedText::keyId).orElse(null)));
+        return new SuggestReceipt(CheckOutcome.FINDINGS, null);
+    }
+
+
+    /** 그 줄에 적은 카드다. 없거나 풀지 못하면 비어 있다. 풀지 못한 까닭은 번호만 로그에 남긴다. */
+    public List<SuggestedCard> cardsOf(ProactiveCheck check) {
+        if (check.resultText() == null) {
+            return List.of();
+        }
+        String plain = check.resultKeyId() == null
+            ? check.resultText()
+            : cipher.open(check.resultKeyId(), check.userId(), aad(check), check.resultText()).orElse(null);
+        if (plain == null) {
+            log.warn("비서 제안 카드를 풀지 못했다 checkId={}", check.id());
+            return List.of();
+        }
+        try {
+            List<SuggestedCard> cards = new ArrayList<>();
+            for (JsonNode card : JSON.readTree(plain).path("cards")) {
+                List<String> steps = new ArrayList<>();
+                card.path("steps").forEach(step -> steps.add(step.asString()));
+                cards.add(new SuggestedCard(card.path("id").asString(), card.path("title").asString(), card.path("description").asString(),
+                    card.path("goal").asString(), steps, card.path("category").asString(), card.path("basis").asString()));
+            }
+            return cards;
+        } catch (JacksonException ex) {
+            log.warn("비서 제안 카드를 읽지 못했다 checkId={}", check.id());
+            return List.of();
+        }
+    }
+
+
+    /** 그 사용자의 그 시각 뒤 비서 제안 줄이다. 번호 순이다. */
+    public List<ProactiveCheck> since(Long userId, Instant since) {
+        return checks.findByUserIdAndTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(userId, CheckTrigger.TASK_SUGGEST, since);
+    }
+
+
+    /** 그 사용자가 그 하루에 이미 돌고 있거나 결과를 낸 비서 제안 줄을 가졌는가. 여는 자리의 잠금 안에서 부른다. 실패한 줄은 세지 않아 다시 연다. */
+    boolean taken(Long userId, Instant dayStart) {
+        return since(userId, dayStart).stream().anyMatch(check -> check.status() == CheckStatus.RUNNING
+            || check.status() == CheckStatus.SUCCEEDED && (check.outcome() == CheckOutcome.FINDINGS || check.outcome() == CheckOutcome.NOTHING_NEW));
+    }
+
+
+    /**
+     * 비서 제안 실행의 입력이다. 오늘 날짜와 요일, 이어서 하기에 있는 일, 최근 끝난 일, 지난 제안, 범주를 넣는다. 사용자 글과 모델이 쓴 값이 든 구역은 {@code <external-data>} 로
+     * 감싼다(rule-57). 기억 문맥은 지시문의 Memory 구역이 준다.
+     */
+    static String input(SuggestContext context, Instant now, ZoneId zone, String zoneName) {
+        var today = now.atZone(zone).toLocalDate();
+        StringBuilder input = new StringBuilder(OPENING)
+            .append("\n\n오늘: ").append(today).append(' ').append(today.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN))
+            .append(" (").append(zoneName).append(')');
+        section(input, "이어서 하기에 있는 일", context.openWorks().stream().map(name -> "- " + name).toList());
+        section(input, "최근 끝난 일", context.finished().stream().map(title -> "- " + title).toList());
+        section(input, "지난 제안", context.past().stream()
+            .map(card -> "- " + card.title() + " (근거 " + card.basis() + ", " + pastState(card.state()) + ")")
+            .toList());
+        input.append("\n\n범주\n").append(context.categories().stream()
+            .map(category -> "- " + category.id() + ": " + category.label())
+            .collect(Collectors.joining("\n")));
+        return input.toString();
+    }
+
+
+    private static void section(StringBuilder input, String title, List<String> lines) {
+        List<String> shown = lines.stream().limit(SECTION_MAX).toList();
+        input.append("\n\n").append(title).append('\n').append(shown.isEmpty() ? "없음" : ExternalData.wrap(String.join("\n", shown)));
+    }
+
+
+    private static String pastState(String state) {
+        return switch (state) {
+            case "HIDDEN" -> "사용자가 숨김";
+            case "STARTED" -> "사용자가 시작함";
+            default -> "반응 없음";
+        };
+    }
+
+
+    private static String write(List<SuggestedCard> cards) {
+        List<Map<String, Object>> rows = cards.stream().map(card -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", card.id());
+            row.put("title", card.title());
+            row.put("description", card.description());
+            row.put("goal", card.goal());
+            row.put("steps", card.steps());
+            row.put("category", card.category());
+            row.put("basis", card.basis());
+            return row;
+        }).toList();
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("version", VERSION);
+        root.put("cards", rows);
+        return JSON.writeValueAsString(root);
+    }
+
+
+    private static String aad(ProactiveCheck check) {
+        return "proactive_check:" + check.id() + ":result:user:" + check.userId();
+    }
+}

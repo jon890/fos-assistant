@@ -1,0 +1,118 @@
+package com.bifos.assistant.taskcatalog.application;
+
+import com.bifos.assistant.crypto.domain.KeyOwner;
+import com.bifos.assistant.crypto.domain.OwnedTextCipher;
+import com.bifos.assistant.feedback.application.ReactionLedger;
+import com.bifos.assistant.feedback.application.dto.ControlEntry;
+import com.bifos.assistant.feedback.application.dto.FeedbackEntry;
+import com.bifos.assistant.feedback.application.dto.ReactionRecord;
+import com.bifos.assistant.feedback.domain.type.FeedbackActor;
+import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
+import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
+import com.bifos.assistant.proactive.check.application.port.SuggestBases;
+import com.bifos.assistant.shared.util.Sha256;
+import java.time.Clock;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/**
+ * 맡길 일 탭에서 비서 제안을 숨기고 시작한 기록이다(docs/features/agent/task-catalog/design.md 의 「숨기기와 시작 기록(PR3)」).
+ *
+ * <p>판단 피드백 사건({@code decision_feedback_event})의 줄이다. 주체는 {@code TASK_CATALOG_BASIS}, 열쇠는 {@code task_catalog_basis:<근거 해시>}, 카드
+ * 열쇠는 {@code TASK_CATALOG} 다. 근거 해시는 정규화한 근거 글을 사용자 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 의 앞 32자다. 마감 날짜처럼 짐작하기 쉬운
+ * 근거를 사전 대입으로 되살리지 못하게 한다. KEK 가 없는 설치는 사용자 번호를 섞은 SHA-256 이다. 사건 줄에는 근거 글이 없다. 숨김과 시작 모두 제어 사건이라 보관 정리
+ * 뒤에도 마지막 제어가 남는다.
+ *
+ * <p>쓰기는 부르는 쪽이 요청자의 사용자 줄을 잠근 트랜잭션 안에서 부른다(rule-68).
+ */
+@Component
+@RequiredArgsConstructor
+public class CatalogBasisLedger implements SuggestBases {
+
+    static final String START = "TASK_CATALOG_START";
+    /** 근거 해시의 글자 수다. 사건 열쇠 칸(80자)에 주체 머리와 함께 들어간다. */
+    static final int KEY_LENGTH = 32;
+    private static final String PURPOSE = "task_catalog:basis";
+    private static final FeedbackSubjectType BASIS = FeedbackSubjectType.TASK_CATALOG_BASIS;
+    private static final String PREFIX = BASIS.key("");
+
+    private final ReactionLedger ledger;
+    private final OwnedTextCipher cipher;
+    private final Clock clock;
+
+
+    @Override
+    public String key(Long userId, String basis) {
+        String hex = cipher.mac(KeyOwner.user(userId), PURPOSE, basis)
+            .map(HexFormat.of()::formatHex)
+            .orElseGet(() -> Sha256.hex(userId + "\u0000" + basis));
+        return hex.substring(0, KEY_LENGTH);
+    }
+
+
+    @Override
+    public Set<String> closed(Long userId) {
+        return controls(userId).entrySet().stream()
+            .filter(entry -> entry.getValue().type() == FeedbackEventType.DISMISSED)
+            .map(Map.Entry::getKey)
+            .collect(Collectors.toSet());
+    }
+
+
+    /** 근거 해시마다 지금 제어다. 숨겼으면 까닭이 {@code TASK_CATALOG_HIDE}, 시작했으면 {@code TASK_CATALOG_START} 인 {@code DISMISSED} 다. */
+    Map<String, ReactionRecord> controls(Long userId) {
+        Map<String, ReactionRecord> controls = new LinkedHashMap<>();
+        ledger.currentControlsOfCard(userId, CatalogStopLedger.CARD, BASIS)
+            .forEach(record -> controls.put(record.subjectKey().substring(PREFIX.length()), record));
+        return controls;
+    }
+
+
+    /** 숨겼거나 시작한 근거인지다. 지난 제안을 입력에 넣을 때 쓴다. */
+    static String state(ReactionRecord control) {
+        if (control == null || control.type() != FeedbackEventType.DISMISSED) {
+            return "OPEN";
+        }
+        return START.equals(control.reasonCode()) ? "STARTED" : "HIDDEN";
+    }
+
+
+    /** 그 근거를 숨긴다. 이미 숨기거나 시작했으면 넘긴다. 같은 요청 키의 재전송은 한 줄이 된다. */
+    void hide(Long userId, String key, String requestKey) {
+        ReactionRecord control = controls(userId).get(key);
+        if (control == null || control.type() != FeedbackEventType.DISMISSED) {
+            append(userId, key, FeedbackEventType.DISMISSED, CatalogStopLedger.HIDE, requestKey);
+        }
+    }
+
+
+    /** 그 근거를 시작했다고 적는다. 이미 시작했으면 넘긴다. 숨긴 근거면 시작이 숨김을 대신한다. */
+    void start(Long userId, String key) {
+        ReactionRecord control = controls(userId).get(key);
+        if (control == null || control.type() != FeedbackEventType.DISMISSED || !START.equals(control.reasonCode())) {
+            append(userId, key, FeedbackEventType.DISMISSED, START, null);
+        }
+    }
+
+
+    /** 숨긴 그 근거를 되돌린다. 숨기지 않았거나 시작한 근거면 아무것도 하지 않는다. */
+    void restore(Long userId, String key) {
+        ReactionRecord control = controls(userId).get(key);
+        if (control != null && control.type() == FeedbackEventType.DISMISSED && CatalogStopLedger.HIDE.equals(control.reasonCode())) {
+            append(userId, key, FeedbackEventType.RESTORED, CatalogStopLedger.RESTORE, null);
+        }
+    }
+
+
+    private void append(Long userId, String key, FeedbackEventType type, String reason, String requestKey) {
+        String subjectKey = BASIS.key(key);
+        FeedbackEntry entry = FeedbackEntry.ofKey(userId, BASIS, subjectKey, type, FeedbackActor.USER, clock.instant()).reason(reason);
+        String eventKey = requestKey == null ? null : "task_catalog:" + Sha256.hex(type.name() + "|" + subjectKey + "|" + requestKey);
+        ledger.append(new ControlEntry(entry, CatalogStopLedger.CARD, null, eventKey));
+    }
+}

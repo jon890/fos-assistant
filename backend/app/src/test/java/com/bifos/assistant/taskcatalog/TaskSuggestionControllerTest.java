@@ -1,0 +1,104 @@
+package com.bifos.assistant.taskcatalog;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import com.bifos.assistant.taskcatalog.application.SuggestionCards;
+import com.bifos.assistant.taskcatalog.application.dto.SuggestionStart;
+import com.bifos.assistant.taskcatalog.application.dto.SuggestionsView;
+import com.bifos.assistant.taskcatalog.presentation.TaskSuggestionController;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 맡길 일 탭 "비서의 제안" 경로의 응답 모양과 번호 꼴 검사를 본다. 동작은 {@code TaskSuggestRunTest} 가 본다. 값은 합성이다. */
+class TaskSuggestionControllerTest {
+
+    private static final String ID = "0123456789abcdef0123456789abcdef";
+
+    private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
+    private final SuggestionCards cards = mock(SuggestionCards.class);
+    private final JsonMapper json = JsonMapper.builder().build();
+    private final CurrentUser user = new CurrentUser(7L, "user@example.com", "사용자A", 1L, UserRole.MEMBER);
+    private MockMvc mvc;
+
+
+    @BeforeEach
+    void setUp() {
+        doReturn(user).when(currentUser).require();
+        mvc = MockMvcBuilders.standaloneSetup(new TaskSuggestionController(currentUser, cards))
+            .setControllerAdvice(new GlobalExceptionHandler())
+            .build();
+    }
+
+
+    @Test
+    @DisplayName("상태 읽기는 state 와 카드의 번호, 제목, 설명, 목표 글, 단계, 범주를 주고 근거 글은 주지 않는다")
+    void stateShape() throws Exception {
+        doReturn(new SuggestionsView(SuggestionsView.State.READY, List.of(
+            new SuggestedCard(ID, "서류 정리해 드릴게요", "마감이 다가온다", "서류를 정리해 줘", List.of("확인", "정리"), "life", "knowledge:tax"))))
+                .when(cards).state(user);
+
+        String body = mvc.perform(get("/api/v1/task-catalog/suggestions")).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+        JsonNode view = json.readTree(body);
+        assertThat(view.path("state").asString()).isEqualTo("READY");
+        JsonNode card = view.path("cards").get(0);
+        assertThat(card.path("id").asString()).isEqualTo(ID);
+        assertThat(card.path("steps")).hasSize(2);
+        assertThat(card.path("category").asString()).isEqualTo("life");
+        assertThat(card.has("basis")).as("근거 글은 응답에 없다").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("시작은 목표 글과 단계를 주고, 번호 꼴이 아니면 400 이고 서비스를 부르지 않는다")
+    void startAndBadId() throws Exception {
+        doReturn(new SuggestionStart("서류를 정리해 줘", List.of("확인", "정리"))).when(cards).start(user, ID);
+
+        String body = mvc.perform(post("/api/v1/task-catalog/suggestions/" + ID + "/start")).andReturn().getResponse()
+            .getContentAsString(StandardCharsets.UTF_8);
+        assertThat(json.readTree(body).path("goal").asString()).isEqualTo("서류를 정리해 줘");
+
+        SuggestionCards untouched = mock(SuggestionCards.class);
+        MockMvc strict = MockMvcBuilders.standaloneSetup(new TaskSuggestionController(currentUser, untouched))
+            .setControllerAdvice(new GlobalExceptionHandler())
+            .build();
+        for (String bad : List.of("ABC", "0123456789ABCDEF0123456789ABCDEF")) {
+            int status = strict.perform(post("/api/v1/task-catalog/suggestions/" + bad + "/hide")).andReturn().getResponse().getStatus();
+            assertThat(status).as(bad).isEqualTo(400);
+        }
+        verifyNoInteractions(untouched);
+    }
+
+
+    @Test
+    @DisplayName("숨기기는 본문 없이도 받고, 요청 키를 주면 그대로 넘긴다")
+    void hideWithAndWithoutBody() throws Exception {
+        int empty = mvc.perform(post("/api/v1/task-catalog/suggestions/" + ID + "/hide")).andReturn().getResponse().getStatus();
+        int keyed = mvc.perform(post("/api/v1/task-catalog/suggestions/" + ID + "/hide")
+            .contentType(MediaType.APPLICATION_JSON).content("{\"requestKey\":\"r-1\"}")).andReturn().getResponse().getStatus();
+
+        assertThat(empty).isEqualTo(204);
+        assertThat(keyed).isEqualTo(204);
+        verify(cards).hide(user, ID, null);
+        verify(cards).hide(user, ID, "r-1");
+    }
+}
