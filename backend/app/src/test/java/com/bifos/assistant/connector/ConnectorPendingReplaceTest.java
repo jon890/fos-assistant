@@ -70,7 +70,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * {@code "pending": "replace"} 를 선언한 도구의 새 승인 줄이 같은 사용자의 같은 도구의 앞 카드를 닫는지 실제 DB 로 확인한다.
  *
- * <p>계약은 {@code docs/features/connectors/connector-policy/README.md} 의 「승인이 필요한 호출」 과 spending-review 설계의 「앞
+ * <p>계약은 {@code docs/features/connectors/connector-policy/flow.md} 의 「승인이 필요한 호출」 과 spending-review 설계의 「앞
  * 카드 닫기」 다.
  */
 @BackendIntegrationTest

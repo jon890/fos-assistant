@@ -4,7 +4,7 @@
 - Date: 2026-11-29
 - **decision-type**: `architecture`
 - **areas**: `connector`, `browser`
-- **현재 규칙의 원본**: [플러그인 연결](../features/connectors/connector/README.md) 의 "플러그인 코드의 범위", [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md), [ADR-20261208 / purchase-approval-boundary](ADR-20261208-purchase-approval-boundary.md)
+- **현재 규칙의 원본**: [플러그인 연결](../features/connectors/connector/flow.md) 의 "플러그인 코드의 범위", [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md), [ADR-20261208 / purchase-approval-boundary](ADR-20261208-purchase-approval-boundary.md)
 - **결정**:
   - 사이트의 화면 구조(선택자, 버튼 위치, 옵션 목록의 모양)를 플러그인 코드로 계속 맞추지 않는다(사용자 결정 2026-11-29).
   - 화면을 찾아 다니는 일은 에이전트가 범용 「내 브라우저」 도구(`browser_page_read` 와 화면 묶음 승인 조작 `browser_page_act`)로 한다. 옵션 고르기, 상품 옵션 읽기, 이력서 읽기 같은 일이 여기 든다.

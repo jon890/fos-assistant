@@ -168,7 +168,7 @@ Hermes 안의 하위 에이전트(`delegate_task`)는 부모의 origin 실행을
 | `memory_remember` 의 `propose_only` | [기억](../../memory/memory/flow.md) 의 "도구 계약(Memory)" 과 "바로 저장 판정" 머리, [ADR-20261007 / memory-remember](../../../adr/archive/ADR-20261007-memory-remember.md) 의 개정 줄(이 설계 PR 이 단다) | PR2 |
 | 맡긴 일의 기록이 붙는 답 | [기억](../../memory/memory/flow.md) 의 "대화에 보이는 것"(지금 "바뀔 예정" 줄을 규칙으로 바꾼다), `backend/docs/data-schema.md` 의 "agent_execution" 에 `result_received_by_execution_id` 를 적는다. `memory_capture` 는 칸이 바뀌지 않는다 | PR2 |
 | 맡긴 일의 기록이 대화에 보임 | [에이전트 팀](../../agent/agent-team/flow.md) 의 "대화 안의 협업" 표에 결과 도착 뒤 답 아래 기억 카드를 한 줄 더한다 | PR2 |
-| 공개 글 목록 도구와 문체 스킬 | [네이버 블로그 플러그인](README.md) 의 「도구와 정책」, 「설정 안내」 4, 플러그인 README | PR1 |
+| 공개 글 목록 도구와 문체 스킬 | [네이버 블로그 플러그인](flow.md) 의 "도구와 정책", "설정 안내" 4, 플러그인 README | PR1 |
 
 열린 PR 과 겹치는 곳:
 

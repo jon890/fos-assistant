@@ -485,7 +485,7 @@ stateDiagram-v2
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | `execution_event.purpose_text`, `purpose_key_id` 와 암호화 표 | PR2-1b |
 | [에이전트 스킬](../agent-skill/flow.md) "다른 에이전트에게 맡기기" | `agent_report` 도구와 `agent_delegate_steps` 의 `title` | PR2-1 |
 | [사용자 브라우저](../../browser/user-browser/flow.md) 의 "대화 위 화면" | 위 막대 셈 | PR2 |
-| [플러그인 도구 정책](../../connectors/connector-policy/README.md) 의 "도구 호출 판정" | 브라우저 차례로 막는 단계 | PR3 |
+| [플러그인 도구 정책](../../connectors/connector-policy/flow.md) 의 "도구 호출 판정" | 브라우저 차례로 막는 단계 | PR3 |
 | [대화 안 로그인 설계](../../browser/in-chat-login/design.md) 의 "PR1 로그인 탭과 잠금" | 로그인 탭과 잠금은 10분 그대로이고, 차례는 5분에 넘어가며 넘겨받은 쪽은 탭이 닫힐 때까지 기다린다. 사람의 원격 화면은 차례 줄 밖이다 | PR3 |
 | [대화 안 로그인](../../browser/in-chat-login/flow.md) 의 "요구" 와 다시 로그인 | 비서 답의 로그인을 마치면 정해 둔 글이 사용자 메시지로 가지 않고 같은 답이 이어진다. 다시 로그인의 대기 메시지가 없어진다. [대화 안 로그인 스펙](../../browser/in-chat-login/spec.md) 의 해당 결정에 개정 줄을 단다 | PR4 |
 | [에이전트 스킬](../agent-skill/flow.md) "다른 에이전트에게 맡기기" | 맡기기 전에 로그인 상태를 보는 도구 설명 | PR4 |

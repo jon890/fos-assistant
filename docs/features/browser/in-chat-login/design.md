@@ -614,9 +614,9 @@ PR6, PR7 이 함께 고칠 다른 문서다. 그 기능의 PR 이 먼저 머지�
 | `login-screen.js` 의 `approval` 명령과 `ApprovalScreen`(승인 낱말, 남은 시간 모양, 누를 수 있는 요소 40개 조건) | PR8 에서 지운다. 승인 화면인지, 안내 글, 남은 시간, 카드에 올릴 단추는 판단 결과다 |
 | `login-screen.js` 의 `providers` 명령과 `ProviderButton`(단추 글 모양, 일반 낱말 목록) | PR8 에서 지운다. 간편 로그인 단추와 그 제공자는 판단 결과다 |
 | `login-screen.js` 의 단추 누르기와 단추 번호(PR6 의 `actions[].id`) | 남는다. 번호는 화면 요약의 요소 번호로 만든다 |
-| `LoginSites.ACCOUNT_LOGIN`(계정 로그인 호스트 목록) | 쓰임은 비서 신호(`BrowserLoginSignal`, `LoginPages.accountLogin`) 둘뿐이고 PR9 가 목록째 지운다. 막는 사이트 목록(`BlockedSites`)은 이 목록을 쓰지 않는다 |
+| `LoginSites.ACCOUNT_LOGIN`(계정 로그인 호스트 목록) | 쓰임은 비서 신호(`BrowserLoginSignal`, `LoginPages.accountLogin`) 둘뿐이었고 PR9a 가 목록째 지웠다. 막는 사이트 목록(`BlockedSites`)은 이 목록을 쓰지 않는다 |
 | `LoginSites.NAMES`(사이트 이름표) | 남는다. 카드 문구이고 판단에 쓰지 않는다(스펙 DECISION83) |
-| `BrowserLoginSignal` 의 비밀 칸 조건과 `LoginPages.asks` | PR9 에서 비서가 부르는 알림 도구로 바꾼다. PR8 동안은 지금 신호가 그대로 카드를 내고, 그 카드는 판단 호출로 칸을 보인다 |
+| `BrowserLoginSignal` 의 비밀 칸 조건과 `LoginPages.asks` | PR9a 에서 비서가 부르는 알림 도구(`browser_login_needed`)로 바꾸고 지웠다 |
 | PR7 의 계정 단계 사건(연 탭 `openerId`, 다른 등록 도메인의 문서 요청, 1초 안에 닫힌 팝업) | 남는다. 탭과 주소의 성질이라 사이트 규칙이 아니다. 계정 단계가 끝났는지는 판단이 정하고, 이 사건은 판단 입력의 맥락으로 준다 |
 | 경계: 넣는 탭과 문서, `https`, 등록 도메인, 비밀번호 칸 수, 새 비밀번호, 막는 사이트, 잠금, 시도 상한, 비밀값이 모델과 로그에 가지 않음 | 남는다. 모델 판단과 상관없이 코드가 본다(스펙 DECISION75, DECISION76) |
 

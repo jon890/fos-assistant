@@ -70,7 +70,7 @@ connector 가 `task` 의 저장소를 읽지 않는 까닭은 `task` 가 이미 
 | 도구 | 위험도 | `attended_only` | 인자 | 결과 |
 | --- | --- | --- | --- | --- |
 | `check_shopping_login` | `READ` | 참 | 없음 | `{browser: "connected", logged_in: true}`. 쿠키가 없으면 `NAVER_SHOPPING_LOGIN_REQUIRED` |
-| `search_products` | `READ` | 참 | `query`(1~100자, 한 줄), 선택 `sort`(값은 [기능 문서](README.md#도구와-정책)) | `{query, count, products: [...]}` |
+| `search_products` | `READ` | 참 | `query`(1~100자, 한 줄), 선택 `sort`(값은 [기능 문서](flow.md#도구와-정책)) | `{query, count, products: [...]}` |
 | `get_product_detail` | `READ` | 참 | `url`(검색 결과의 상품 주소, 2,048자까지) | 종류별 결과(아래) |
 
 확인 도구도 `attended_only` 다. 에이전트에게도 MCP 도구로 보여 예약 작업이 부르면 꺼진 브라우저를 켠다. 연결 확인은 도구 판정을 거치지 않는 대시보드 직접 호출이라 칸이 있어도 막히지 않는다.
@@ -201,7 +201,7 @@ Hermes v0.21.6 의 도구 검색은 등록 이름(`mcp__naver_shopping__search_p
 | 이름 중복 | 이 저장소의 플러그인 사이에 같은 도구 이름이 없다 | 모든 플러그인. 지금 중복이 없다. 플러그인 하나를 보는 `check_connector` 밖에 디렉터리 목록을 받는 교차 검사 함수를 따로 둔다 |
 
 기존 세 플러그인을 예외로 두는 까닭은 플러그인마다 다르다.
-토스증권은 `execution_guard` 가 있어 설명을 바꾸면 manifest SHA 가 바뀌고 열린 금융 ticket 과 승인이 무효가 된다([플러그인 도구 정책](../connector-policy/README.md)의 「표시 메타데이터와 보호 해시」).
+토스증권은 `execution_guard` 가 있어 설명을 바꾸면 manifest SHA 가 바뀌고 열린 금융 ticket 과 승인이 무효가 된다([플러그인 도구 정책](../connector-policy/flow.md)의 "표시 메타데이터와 보호 해시").
 Gmail 과 네이버 블로그는 SHA 문제는 없지만, 설명은 모델이 도구를 고르는 지시문이라 바꾸면 그 플러그인의 동작 확인(블로그의 모델 평가 등)을 다시 돌아야 한다. 이 PR 의 관심사가 아니다.
 예외 목록은 늘리지 않는다는 주석과 함께 검사 파일에 두고, 기존 플러그인의 설명을 고치는 PR 에서 목록에서 뺀다.
 이름 중복을 막는 까닭은 도구 검색이 서버 이름 없이 도구 낱말로 걸릴 때 두 플러그인의 같은 이름이 함께 나와 모델이 엉뚱한 서버를 고르기 때문이다. 확인 도구 이름을 블로그의 `session_status` 와 다르게 지은 것도 그래서다.
@@ -453,7 +453,7 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 
 ### 채우기(REQ11, PR3c)
 
-> 2026-12-05 바뀜: 아래 4, 6, 7 단계(구매 단추 대기, "구매하기" 와 상품 구매 층의 옵션, 수량, "바로구매" 누르기)와 그 진단은 지웠다. 그 길은 사이트마다 다른 화면 조작이라 코드에 두지 않고, 에이전트가 화면을 읽고 작업 지식 playbook 의 화면에서 주문서까지 절(`screen-flow`)을 따라 한다(docs/code-architecture.md 의 "모델 판단을 구조로 정하는 범위", 사용자 결정 2026-12-05). 채우기는 [구매 흐름 설계](../purchase-flow/design.md) 의 "PR1 주문서 채우기를 둘로 나눈다" 대로 `start` 와 `sheet` 로만 돌고, `NAVER_SHOPPING_CHECKOUT_FAILED` 는 더 내지 않는다. 지금 동작은 [기능 README](README.md) 의 "주문서 준비와 채우기" 가 갖는다. 아래는 그때의 설계 기록이다.
+> 2026-12-05 바뀜: 아래 4, 6, 7 단계(구매 단추 대기, "구매하기" 와 상품 구매 층의 옵션, 수량, "바로구매" 누르기)와 그 진단은 지웠다. 그 길은 사이트마다 다른 화면 조작이라 코드에 두지 않고, 에이전트가 화면을 읽고 작업 지식 playbook 의 화면에서 주문서까지 절(`screen-flow`)을 따라 한다(docs/code-architecture.md 의 "모델 판단을 구조로 정하는 범위", 사용자 결정 2026-12-05). 채우기는 [구매 흐름 설계](../purchase-flow/design.md) 의 "PR1 주문서 채우기를 둘로 나눈다" 대로 `start` 와 `sheet` 로만 돌고, `NAVER_SHOPPING_CHECKOUT_FAILED` 는 더 내지 않는다. 지금 동작은 [기능 README](flow.md) 의 "주문서 준비와 채우기" 가 갖는다. 아래는 그때의 설계 기록이다.
 
 승인하면 금융 승인이 지금처럼 ticket 을 발급하고 `executeApproved` 를 한 번 부른다. 다시 보내지 않는다. 플러그인의 `fill_checkout` 은 이 순서로 돈다.
 
@@ -911,7 +911,7 @@ sequenceDiagram
 
 | 상황 | 처리 | 근거 |
 | --- | --- | --- |
-| 예약 작업, 먼저 살펴보기, 매일 깨우기가 부른다 | 허용한다. 선언에 `attended_only` 가 없고 `READ` 이며 승인이 없다 | spec DECISION38. 판정 순서는 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다 |
+| 예약 작업, 먼저 살펴보기, 매일 깨우기가 부른다 | 허용한다. 선언에 `attended_only` 가 없고 `READ` 이며 승인이 없다 | spec DECISION38. 판정 순서는 [플러그인 도구 정책](../connector-policy/flow.md) 이 갖는다 |
 | 로그인 풀림, 캡차, 기기 인증, 예상 밖 화면 | 사람이 연 대화와 같은 넘기기 결과다. 그 turn 의 대화에 카드가 뜨고 「지금 볼 것」 에 알림이 생긴다 | spec DECISION43. 사람이 없는 실행도 대화의 turn 으로 돌아 `ConnectorHandoffs.record` 가 그 대화로 알린다 |
 | 사람이 「직접 할게요」 로 브라우저를 쥐었다 | 중계가 거절해 탭을 열지 않고 `human_browser` 넘기기로 끝난다 | spec DECISION44, [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md) |
 | 사람이 쥐지 않고 쓰는 중이다 | 새 탭 하나를 열어 읽고 닫는다. 앞서 넘긴 탭은 카드가 열려 있는 동안 중계가 닫기를 거절해 남는다 | spec DECISION44, 위 「남긴 탭 정리와 최종 호스트」 |

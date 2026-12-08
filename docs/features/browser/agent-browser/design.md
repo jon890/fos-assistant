@@ -282,4 +282,4 @@
 | 이 설계의 DECISION1, DECISION2 | architecture | 필요 없음. 테이블을 늘리지 않는 기존 규칙을 따른 배치다 | `backend/docs/data-schema.md` 의 `user_browser`, `group_setting` |
 | 이 설계의 DECISION4~DECISION6, DECISION8~DECISION23 | architecture | 필요 없음. 기존 승인 카드와 기록 규칙 안의 값이다 | 이 문서의 「PR1 도구」, 「PR1 기록」, 「PR2 페이지 읽기」, 「PR2 막는 사이트」, 「PR4 화면 사진」, 「PR4 관리자가 더하는 막는 사이트」 |
 | 이 설계의 DECISION24, 스펙 REQ8 의 사이트 이름 | architecture | [ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md) 의 결정에 더하고 [ADR-038](../../../adr/ADR-038-도구의-명령-원문은-관리자에게만-보내고-사용자에게는-사람-말로-보인다.md) 의 예외 목록에서 그 ADR 을 가리킨다 | 이 문서의 「PR4 도구 줄의 사이트 이름」 |
-| 플러그인이 맡는 일을 안전 경계로 좁힌다(사용자 2026-11-29) | architecture | [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) | [플러그인 연결](../../connectors/connector/README.md) 의 「플러그인 코드의 범위」 |
+| 플러그인이 맡는 일을 안전 경계로 좁힌다(사용자 2026-11-29) | architecture | [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) | [플러그인 연결](../../connectors/connector/flow.md) 의 "플러그인 코드의 범위" |
