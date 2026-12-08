@@ -17,6 +17,11 @@
 - 기능 README 는 지금 동작만 적는다(ADR-20261102 / feature-loop). 상태 줄은 PR9b 가 남아 "일부 구현" 그대로다.
 - 품질 묶음 `backend/core/src/main/resources/quality/bundles/in-chat-login.json` 의 `login-points-to-card` 문항(쿠팡 주문 내역)은 로그인하지 않은 평가 브라우저에서 비서가 로그인 화면을 만나 카드를 안내하는지 본다. 이 PR 뒤에는 비서가 `browser_login_needed` 를 불러야 같은 결과가 나오므로 그 문항이 이 PR 의 대화 회귀 문항이다. 새 문항은 더하지 않는다. 간편 로그인 단추만 있는 화면은 평가 브라우저에서 고정해 열 사이트가 없어 묶음으로 보지 못한다. PR 본문의 남은 범위에 적는다.
 
+## 검토 반영
+
+- 품질 묶음 `login-points-to-card` 문항의 기대에 `"tools":["browser_login_needed"]` 를 더해 비서가 알림 도구를 실제로 불렀는지 본다.
+- 결정 표에 적을 것: 알림 도구의 탭 경계가 읽기와 조작과 같은 탭 목록이라는 까닭, 먼저 살펴보기 트리에서 받는 까닭(`service_connect` 와 달리 옛 신호가 그 트리에서도 카드를 냈다), 요소를 덜어 맞추는 판단 입력, 남는 위험(사이트 경로가 302 로 승인 주소에 가는 것, 실행 수 한도로 판단이 거절되면 조작도 거절되는 것).
+
 ## 작업 항목
 
 ### 1. 설계 문서
@@ -57,4 +62,5 @@ node scripts/dev/check-local.ts --fast
 | `docs/features/browser/in-chat-login/README.md` | 수정 |
 | `docs/features/browser/in-chat-login/flow.md` | 수정 |
 | `docs/features/browser/agent-browser/design.md` | 수정 |
-| `docs/features/browser/in-chat-login/tasks/login-pr9/index.json` | 삭제 |
+| `docs/features/browser/in-chat-login/tasks/login-pr9/` 의 모든 파일 | 삭제 |
+| `backend/core/src/main/resources/quality/bundles/in-chat-login.json` | 수정 |

@@ -27,6 +27,14 @@
 - `browser_page_click` 의 링크 목적지는 `acts.click` 안에서만 보인다. `owned` 술어를 감싸 OAuth 주소면 표시를 남기고 참을 돌려, 결과가 `OWNED_SITE` 이고 표시가 있으면 OAuth 거절로 바꾼다. `BrowserPageActs` 는 고치지 않는다.
 - `browser_page_act` 의 링크 누르기는 읽은 화면의 요소 `href`(`PageRead.HREF`)로 미리 본다.
 
+## 검토 반영
+
+- `service_connect(url)` 도 탭을 연다. `McpServiceConnectTool.connect` 에서 공개 웹 주소 확인 뒤 OAuth 승인 주소면 열지 않는다. 테스트를 더한다.
+- 링크로 OAuth 주소에 가는 거절은 도구 수준 통합 사례로 본다. 판단이 로그인 화면 아님인 화면에서 승인 주소로 가는 `free_click` 링크를 `browser_page_click` 과 `browser_page_act` 로 누르면 둘 다 거절되고 `Page.navigate` 가 가지 않는다.
+- `FakeCdpTargets` 는 화면 요약 식(`"op":"digest"`)을 `commands` 에 쌓지 않는다. 쌓으면 기존 `commands).isEmpty()` 사례가 깨진다.
+- 바꿀 수 있는 판단 대역은 `IntegrationTestIsolation` 에서 테스트마다 되돌린다.
+- 거절이 실행 사건에 남는 것은 도구 결과를 적는 기존 경로(fos-ctx 의 도구 결과 기록, `hermes/tests/test_fos_ctx_run_trace.py`)이고 이 PR 이 바꾸지 않는다.
+
 ## 작업 항목
 
 ### 1. 거절 판정
@@ -86,6 +94,10 @@ cd backend && orch slot heavy -- ./gradlew :app:test --tests '*McpBrowserTabTool
 | `backend/core/src/test/java/com/bifos/assistant/mcp/application/McpBrowserReloginReadTest.java` | 수정 |
 | `backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/FakeCdpTargets.java` | 수정 (화면 요약 답) |
 | `backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/IntegrationTestDoubles.java` | 수정 (판단 실행 대역) |
+| `backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/IntegrationTestIsolation.java` | 수정 (대역 되돌리기) |
+| `backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/SwitchableLoginJudgeRuns.java` | 신규 |
+| `backend/core/src/test/java/com/bifos/assistant/mcp/McpServiceConnectToolTest.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/McpServiceConnectTool.java` | 수정 (OAuth 주소) |
 | `backend/app/src/test/java/com/bifos/assistant/mcp/McpBrowserTabToolsTest.java` | 수정 |
 | `backend/app/src/test/java/com/bifos/assistant/mcp/McpBrowserPurposeStepsTest.java` | 수정 (판단 대역, 깨지면) |
 | `backend/app/src/test/java/com/bifos/assistant/orchestration/MovedOnLoginFlowTest.java` | 수정 (판단 대역, 깨지면) |

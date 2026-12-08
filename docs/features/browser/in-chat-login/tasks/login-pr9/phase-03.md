@@ -28,6 +28,11 @@
 - 판단이 실패하거나 상한이면 카드를 낸다. 비서가 이미 로그인이 필요하다고 봤고, 카드는 자기 판단을 다시 해 실패하면 큰 "화면에서 직접 할게요" 단추를 보인다(스펙 DECISION76). 값을 넣는 일은 카드 흐름의 경계가 막는다.
 - 결과에 화면 글을 넣지 않는다. 비서는 이미 그 탭을 읽었다.
 
+## 검토 반영
+
+- 카드를 띄웠을 때의 status 는 설계대로 `login_required` 다. 화면 글은 넣지 않되, 화면에서 본 근거를 한 문장 덧붙여 알리라는 안내는 남긴다(2026-12-05 사용자 지시).
+- 생성자에서 `loginSignal` 을 빼면 `McpBrowserActGrantTest`, `PageReadSurrogateTest`, `McpBrowserPageReadTest` 를 고친다.
+
 ## 작업 항목
 
 ### 1. 알림 도구
@@ -76,10 +81,10 @@
 ## 검증
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :core:test --tests '*McpBrowserLoginNeededToolTest' --tests '*LoginPagesTest' --tests '*ServiceConnectsTest' --tests '*BrowserLoginRequesterTest' --tests '*McpBrowserPageReadTest' --tests '*InstructionSections*'
+cd backend && orch slot heavy -- ./gradlew :core:test --tests '*McpBrowserLoginNeededToolTest' --tests '*LoginPagesTest' --tests '*ServiceConnectsTest' --tests '*BrowserLoginRequesterTest' --tests '*McpBrowserPageReadTest' --tests '*SharedInstructionsComposeTest' --tests '*McpBrowserActGrantTest' --tests '*PageReadSurrogateTest'
 cd backend && orch slot heavy -- ./gradlew :app:test --tests '*McpBrowserTabToolsTest' --tests '*McpMemoryToolTest'
 node --test test/repo/tool-label-coverage.test.ts
-cd web && pnpm exec tsx --test test/unit/tool-label.test.ts
+cd web && node --test test/unit/tool-label.test.ts
 ```
 
 ## 변경 파일
