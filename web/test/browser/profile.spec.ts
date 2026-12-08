@@ -170,14 +170,17 @@ test("화면을 연 뒤 다른 곳에서 기념일이 더해졌으면 옛 화면
 
   await dates.getByLabel("생일 달").selectOption("3");
   await dates.getByLabel("생일 날").selectOption("2");
-  let patches = 0;
-  page.on("request", (request) => {
-    if (request.method() === "PATCH" && new URL(request.url()).pathname === "/api/me/profile") patches += 1;
-  });
+  // 화면은 본 값(빈 칸)을 expected 로 함께 보내고, 서버가 사용자 줄을 잠근 뒤 비교해 거절한다.
+  const rejected = page.waitForResponse(
+    (response) => response.request().method() === "PATCH" && new URL(response.url()).pathname === "/api/me/profile",
+  );
   await dates.getByRole("button", { name: "저장" }).click();
+  const response = await rejected;
+  expect(response.status()).toBe(409);
+  expect(response.request().postDataJSON()).toMatchObject({ expected: { dates: null } });
+  expect(await response.json()).toMatchObject({ code: "PROFILE_FIELD_CHANGED" });
   await expect(dates.getByRole("alert")).toContainText("그사이 이 칸이 다른 곳에서 바뀌었어요");
   await expect(dates.getByLabel("기념일 1 이름")).toHaveValue("결혼기념일");
-  expect(patches).toBe(0);
 
   const saved = (await (await page.request.get("/api/me/profile")).json()) as {
     dates: { value: { anniversaries: { name: string }[] } };
