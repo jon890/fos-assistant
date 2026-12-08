@@ -1,6 +1,6 @@
 # 안정 플러그인과 실험 플러그인 기술 설계
 
-스펙: [`spec.md`](spec.md)(확인 2026-12-02). 지금 동작은 [플러그인 연결](../connector/README.md) 과 [`connectors/README.md`](../../../../connectors/README.md) 가 갖고, 이 설계는 바뀌는 곳만 적는다.
+스펙: [`spec.md`](spec.md)(확인 2026-12-02). 지금 동작은 [플러그인 연결](../connector/flow.md) 과 [`connectors/README.md`](../../../../connectors/README.md) 가 갖고, 이 설계는 바뀌는 곳만 적는다.
 PR 은 스펙 DECISION5 대로 둘이다. PR1 은 대표 설명만, PR2 는 등급 선언부터 화면과 사용 사례 추천까지다.
 경로는 플러그인 폴더를 루트 `connectors/` 로 모은 #1001 뒤의 main 기준이다.
 
@@ -160,7 +160,7 @@ PR2 는 안정 셋의 `assistant.json` 만 바꾸므로 그 셋의 버전을 올
 | `tier` 칸 | 같은 표, [ADR-20261008 / connector-card](../../../adr/ADR-20261008-connector-card.md) 의 칸 표에 `link_kind` 와 같은 규칙의 한 줄, [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 카탈로그 절. 이 README 는 rule-65 검사(`test/repo/connector-neutral.test.ts`)가 보는 `hermes/plugins` 아래라 서비스 이름을 예로 쓰지 않는다 | PR2 |
 | 사용 사례 묶음에서 실험 플러그인을 뺌 | [기본 대화 하나 설계](../../chat/single-chat-ui/design.md) 의 "사용 사례(PR1, PR2)" 에 한 줄 | PR2 |
 | 연결 화면의 등급 구역과 저장한 로그인의 자리 | [대화로 하는 서비스 연결 설계](../chat-service-connection/design.md) 의 "PR3 연결 관리 화면" | 이 설계 PR. 저장한 로그인을 플러그인과 이름 순으로 섞던 문장을 등급 구역 뒤로 바꾸고 이 설계를 가리킨다 |
-| 연결 화면의 목록 순서 | [플러그인 연결](../connector/README.md) 의 옛 "외부 서비스 연결 화면" 에서 "연결한 서비스를 먼저, 연결할 수 있는 서비스를 다음에" 문장을 등급 구역으로 바꾸고 이 기능을 가리킨다 | PR2 |
+| 연결 화면의 목록 순서 | [플러그인 연결](../connector/flow.md) 의 옛 "외부 서비스 연결 화면" 에서 "연결한 서비스를 먼저, 연결할 수 있는 서비스를 다음에" 문장을 등급 구역으로 바꾸고 이 기능을 가리킨다 | PR2 |
 | 연결 화면에 보이는 것 | 이 기능의 [`README.md`](README.md) | PR2 |
 
 ## 결정 기록

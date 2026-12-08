@@ -111,9 +111,23 @@
       href: el.tagName === "A" ? host(el.getAttribute("href")) : "",
       disabled: Boolean(el.disabled) || el.getAttribute("aria-disabled") === "true",
     });
-    for (const [n, el] of all.entries()) {
-      if (elements.length < 200 && shown(el)) elements.push(entry(n, el));
-    }
+    // 보이는 요소가 200개를 넘으면 떠 있는 창(대화 상자, 고정 위치)의 요소, 글자 칸, 단추, 링크, 그 밖의 차례로 골라 문서 차례로 담는다.
+    // 링크가 많은 화면 끝에 붙은 로그인 창도 판단에 보이게 하려는 것이다. 번호는 문서 차례 그대로다
+    const visibleAll = Array.from(all.entries()).filter(([, el]) => shown(el));
+    const floating = (el) => {
+      if (el.closest("dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]")) return true;
+      for (let node = el; node && node !== document.body; node = node.parentElement) {
+        const position = getComputedStyle(node).position;
+        if (position === "fixed" || position === "sticky") return true;
+      }
+      return false;
+    };
+    const kind = (el) => ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) ? 0
+      : el.tagName === "BUTTON" || el.getAttribute("role") === "button" ? 1 : el.tagName === "A" ? 2 : 3;
+    const chosen = visibleAll.length <= 200 ? visibleAll
+      : visibleAll.map(([n, el]) => ({ n, el, rank: (floating(el) ? 0 : 4) + kind(el) }))
+        .sort((a, b) => a.rank - b.rank || a.n - b.n).slice(0, 200).sort((a, b) => a.n - b.n).map(({ n, el }) => [n, el]);
+    for (const [n, el] of chosen) elements.push(entry(n, el));
     let pictures = 0;
     for (const [n, el] of pics.entries()) {
       if (pictures >= 20 || !shown(el) || !pictureFits(el)) continue;

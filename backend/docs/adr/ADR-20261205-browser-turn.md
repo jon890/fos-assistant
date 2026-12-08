@@ -4,6 +4,7 @@
 - Date: 2026-12-05
 - **decision-type**: `architecture`
 - **현재 규칙의 원본**: [큰 작업 카드 스펙](../../../docs/features/agent/multi-task-card/spec.md)(REQ8, DECISION8, DECISION12, DECISION22, DECISION28, DECISION33, DECISION36), 구조는 같은 폴더 [`design.md`](../../../docs/features/agent/multi-task-card/design.md) 의 "브라우저 차례(PR3)", 코드는 `browser.application.BrowserTurns`, `mcp.browser.application.BrowserTurnRequests`, `mcp.browser.application.McpBrowserTurnWaitTool`
+- 2026-12-08 개정: [ADR-20261208 / browser-owner](../../../docs/adr/ADR-20261208-browser-owner.md) 가 4번(로그인을 기다리는 쪽의 5분)과 5번(사람은 줄 밖)을 바꾼다. 사람 차지 동안 줄은 차례를 주지 않고 쥐던 일을 맡아 둔 자리로 옮긴다. 승인한 실행도 같은 줄에 선다. 기다림에 상한을 둔다(아직 구현하지 않았다)
 - [ADR-20261116 / browser-lock](../../../docs/adr/ADR-20261116-browser-lock.md) 의 사람 잠금은 그대로이고 이 줄 밖이다. [ADR-20261204 / subtask-scheduling](ADR-20261204-subtask-scheduling.md) 의 4자리에 브라우저 대기를 세지 않는 상태를 더한다
 
 ### 결정

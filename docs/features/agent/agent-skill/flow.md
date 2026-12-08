@@ -92,14 +92,14 @@ flowchart TD
 | --- | --- | --- |
 | 관리자 영역의 목록 `/admin/agents` | `ADMIN` | 다른 사람의 비공개 에이전트와 꺼 둔 에이전트까지 보이고 운영에서 만든 profile 을 등록한다 |
 | 상세의 성격, 도구, 스킬 | 성격과 스킬은 그 에이전트를 쓸 수 있는 사람, 도구는 주인과 `ADMIN`. 고치는 것은 주인과 `ADMIN` | 일반 화면은 올린 스킬만 보인다. 관리하는 사람에게는 "스킬 추가" 와 "스킬 파일 올리기" 가 있다. 다른 사람의 비공개 에이전트는 관리자 영역의 상세에서 관리자 경로로 읽고 쓴다 |
-| 상세의 이 에이전트가 쓰는 연결 | 그 에이전트의 주인. 관리자도 남의 에이전트에는 그리지 않는다 | [플러그인 연결](../../connectors/connector/README.md) 의 "요구" |
+| 상세의 이 에이전트가 쓰는 연결 | 그 에이전트의 주인. 관리자도 남의 에이전트에는 그리지 않는다 | [플러그인 연결](../../connectors/connector/flow.md) 의 "요구" |
 | 상세의 공개와 삭제 | 주인과 `ADMIN` | 연결이 붙은 에이전트를 그룹 공개로 바꾸려 하면 연결을 먼저 떼라고 안내한다 |
 | 관리자 영역 상세의 관리 절 | `ADMIN` | 사용 여부, Hermes 주소. "먼저 살펴보기에 쓰기 도구 허용" 칸은 없앴다 |
 
 에이전트의 소개, 아이콘, 색과 할 수 있는 일은 [에이전트 팀](../agent-team/README.md) 이 갖는다. 상세의 "소개" 절은 성격 다음에 둔다.
 
 상세 화면은 성격 뒤에 연결 절과 도구 절을 차례로 둔다. 읽기 실패도 각 절의 같은 자리에서 알린다.
-붙은 연결의 사용 시점과 붙이기, 도구 켜기의 위험 문구는 [플러그인 연결](../../connectors/connector/README.md#에이전트-사용-시작-안내)이 갖는다.
+붙은 연결의 사용 시점과 붙이기, 도구 켜기의 위험 문구는 [플러그인 연결](../../connectors/connector/flow.md#에이전트-사용-시작-안내)이 갖는다.
 표의 주인과 관리자 표시 권한은 그대로 유지한다.
 
 ## 결과 다시 전달
@@ -215,7 +215,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 공개 범위는 주인과 `ADMIN` 이 승인 없이 바꾸고, 바꿔도 주인은 그대로다. 주인이 비어 있는 옛 그룹 공개 에이전트를 `ADMIN` 이 `PRIVATE` 로 바꾸면 그 `ADMIN` 이 주인이 된다.
 
 **지우기는 에이전트 행을 바로 지우지 않는다.** `deleted_at` 을 적고 끈다. 행은 `assistant.agents.purge-after` 가 지난 뒤 아래 "지운 에이전트 정리" 가 지운다.
-붙은 연결을 먼저 모두 뗀다. 사람이 만든 profile 은 거두지 않으므로 떼지 않으면 그 profile 에 플러그인 서버와 값이 남는다. 순서는 [`docs/features/connectors/connector/README.md`](../../connectors/connector/README.md) 의 "설치와 실패 처리" 가 갖는다.
+붙은 연결을 먼저 모두 뗀다. 사람이 만든 profile 은 거두지 않으므로 떼지 않으면 그 profile 에 플러그인 서버와 값이 남는다. 순서는 [`docs/features/connectors/connector/flow.md`](../../connectors/connector/flow.md) 의 "설치와 실패 처리" 가 갖는다.
 `profile_managed` 가 참이면 MCP 토큰을 먼저 폐기하고 profile 과 key 파일, 올린 스킬 디렉터리를 지운다. 거짓이면 profile 을 남긴다.
 
 **대화나 실행이 가리키는 에이전트 행이 아예 없어도 지운 에이전트와 같게 다룬다.**
@@ -329,7 +329,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 ### 위임 결과가 도착했을 때
 
 맡긴 자식이 끝나면 Control Plane 이 부모 대화의 다음 turn 을 연다. 대화 turn 이 상한 안에 받아 간 결과는 전한 것으로 적혀 깨우지 않는다(위 "다른 에이전트에게 맡기기"). 부모는 상한을 넘으면 더 기다리지 않는다. 먼저 살펴보기 트리만 예외다([ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md)).
-승인해 실행한 플러그인 호출의 결과도 같은 자동 turn 에 들어간다. 위임 결과가 없어도 승인 결과만으로 turn 이 열린다. 흐름은 [`docs/features/connectors/connector-policy/README.md`](../../connectors/connector-policy/README.md) 의 "승인이 필요한 호출" 에 있다.
+승인해 실행한 플러그인 호출의 결과도 같은 자동 turn 에 들어간다. 위임 결과가 없어도 승인 결과만으로 turn 이 열린다. 흐름은 [`docs/features/connectors/connector-policy/flow.md`](../../connectors/connector-policy/flow.md) 의 "승인이 필요한 호출" 에 있다.
 
 #### 결과 도착이 갈리는 지점
 

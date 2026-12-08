@@ -76,7 +76,7 @@
 | 항목 | 값 |
 | --- | --- |
 | 인자 | 없음. `_fos_ctx` 를 뗀 뒤 키가 남으면 인자 오류다(`agent_list` 와 같다) |
-| 결과 | JSON 배열. 항목마다 `id`, `title`, `connected`(내 연결 상태가 `READY` 인가. 확인 중인 `PENDING` 은 아직 연결되지 않은 것으로 본다), `thisAgent`, `link`. `thisAgent` 는 이 실행의 에이전트에 붙은 상태로 `none`(안 붙음), `ready`(바인딩이 `READY` 이고 재시작 대기가 아님, 지금 쓸 수 있다), `pending`(붙었지만 반영이나 관리자 확인을 기다린다) 중 하나다. 연결 화면의 「붙음」 과 「붙이는 중」 과 같은 나눔이다([`connector.md`](../../connectors/connector/README.md)) |
+| 결과 | JSON 배열. 항목마다 `id`, `title`, `connected`(내 연결 상태가 `READY` 인가. 확인 중인 `PENDING` 은 아직 연결되지 않은 것으로 본다), `thisAgent`, `link`. `thisAgent` 는 이 실행의 에이전트에 붙은 상태로 `none`(안 붙음), `ready`(바인딩이 `READY` 이고 재시작 대기가 아님, 지금 쓸 수 있다), `pending`(붙었지만 반영이나 관리자 확인을 기다린다) 중 하나다. 연결 화면의 "붙음" 과 "붙이는 중" 과 같은 나눔이다([`connector.md`](../../connectors/connector/flow.md)) |
 | `link` | `/connections/{id}`. 이 실행의 에이전트가 요청자가 주인인 비공개 에이전트면 `?agent=<code>` 를 붙인다(DECISION22) |
 | 넣지 않는 것 | 설명, 입력 칸, 도구 목록, 다른 에이전트의 바인딩, 사용 불가 항목(카탈로그에서 빠진 연결) |
 | 먼저 살펴보기 | 읽기 도구라 `CHECK_TREE_TOOLS` 에 넣는다 |
@@ -251,7 +251,7 @@ PR2 의 Control Plane 승인 줄과 같다(위 「지우기 승인 카드」). �
 | `tool_name`, `hermes_tool` | `connector_attach`, `fos_connector_attach`. 카드 제목은 「이 에이전트에 붙이기」 다 |
 | 인자 | `{"connector","agent","tools","caution","connector_id","agent_code"}`. 카드는 이름표(`서비스`, `에이전트`, `쓸 수 있게 되는 도구`, `주의`, `서비스 번호`, `에이전트 번호`)로 그린다 |
 | `tools` | 연결 카드와 같은 한 줄이다(「도구 3개 · 조회 1 · 쓰기 2」). 위험도의 차례와 이름은 화면의 `toolRiskCounts` 와 같다 |
-| `caution` | 화면의 붙이기 확인 창과 같은 안내다. 그 에이전트에 셸, 파일, 코드 실행 도구가 켜졌거나 도구를 읽지 못했으면 그 경고를 덧붙인다([`connector.md`](../../connectors/connector/README.md) 의 「에이전트 사용 시작 안내」) |
+| `caution` | 화면의 붙이기 확인 창과 같은 안내다. 그 에이전트에 셸, 파일, 코드 실행 도구가 켜졌거나 도구를 읽지 못했으면 그 경고를 덧붙인다([`connector.md`](../../connectors/connector/flow.md) 의 "에이전트 사용 시작 안내") |
 | 같은 요청 | 사용자, origin 실행, 플러그인 번호와 에이전트 번호의 해시 |
 
 ### 승인 뒤 붙이기

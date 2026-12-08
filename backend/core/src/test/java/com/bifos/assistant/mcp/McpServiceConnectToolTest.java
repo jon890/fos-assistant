@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
@@ -91,6 +92,18 @@ class McpServiceConnectToolTest {
         assertThat(text(result)).contains("invalid_url");
         assertThat(result.get("isError")).isEqualTo(true);
         verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("로그인 제공자의 OAuth 승인 요청 주소는 열지 않고 login_screen 으로 거절해 남은 제공자 세션으로 로그인이 끝나지 않게 한다")
+    void refusesOAuthAuthorizeAddress() {
+        Map<String, Object> result = tool.connect(caller,
+            new ServiceConnectRequest("https://accounts.example.com/o/oauth2/auth?client_id=abc&response_type=code", false));
+
+        assertThat(text(result)).contains("login_screen", "승인 주소");
+        verifyNoInteractions(requests);
+        verifyNoInteractions(owners);
     }
 
 
