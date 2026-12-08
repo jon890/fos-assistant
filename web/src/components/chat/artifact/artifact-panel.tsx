@@ -10,7 +10,7 @@ import {
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import { Button } from "@/components/ui/button";
-import { artifactName } from "@/lib/artifact-name";
+import { artifactName, conversationFileUrl } from "@/lib/artifact-name";
 import { describeVaultFailure, vaultArtifact } from "@/lib/artifact-vault-api";
 
 /**
@@ -29,11 +29,6 @@ type Props = {
   name?: string;
   onClose(): void;
 };
-
-/** 대화 결과물 폴더 안의 파일을 웹 서버 라우트로 받는 주소다. 조각마다 따로 싼다. */
-function artifactUrl(conversationId: string, path: string): string {
-  return `/api/chat/conversations/${conversationId}/files/${path.split("/").map(encodeURIComponent).join("/")}`;
-}
 
 /**
  * 답이 만든 HTML 을 옆 패널에 띄운다. 작업 과정 패널과 같은 자리를 쓴다.
@@ -80,7 +75,7 @@ export function ArtifactPanel({
       });
     }
   }
-  const src = `${artifactUrl(conversationId, path)}?open=${cacheKey}`;
+  const src = `${conversationFileUrl(conversationId, path)}?open=${cacheKey}`;
 
   const header = (title: React.ReactNode) => (
     <header className="flex min-w-0 items-center gap-2 border-b border-border px-4 py-3">

@@ -599,3 +599,51 @@ test("실행하지 못한 승인은 대기 열에 실패로 남아 다시 시도
   await expect(row).toContainText("결제하기");
   await expect(row.getByTestId("finished-state")).toHaveText("실패");
 });
+
+test("완료한 맡긴 일을 펼치면 결과물 파일이 보이고, 넣은 파일은 내 파일 화면으로 가며 지운 파일은 링크 없이 지운 파일로 보인다", async ({ page, context }, testInfo) => {
+  await setSession(context, isolatedUser(testInfo, "todo"));
+  await routeWorkTree(page, () => ({ waiting: [], running: [] }));
+  const conversationId = "0190f5b4-0000-7000-8000-000000000001";
+  await routeFinished(page, [
+    finished("task:9", "TASK", "2026-12-04", {
+      title: null,
+      agent: SHOPPING,
+      chat: { conversationId, executionId: 90, messageId: null, card: "task:9" },
+      files: [
+        { id: 41, title: "가격 비교", path: "report/price.html", type: "HTML", deleted: false },
+        { id: 42, title: "견적.xlsx", path: "vault/q.xlsx", type: "FILE", deleted: false },
+        { id: 43, title: "옛 표", path: "", type: "FILE", deleted: true },
+      ],
+    }),
+  ]);
+  await page.goto("/todo");
+
+  const task = finishedSection(page).locator('[data-kind="TASK"]');
+  await task.getByRole("button", { name: /쇼핑 담당에게 맡긴 일/ }).click();
+  const files = task.getByTestId("finished-file");
+  await expect(files).toHaveText(["가격 비교", "견적.xlsx", "지운 파일 · 옛 표"]);
+  await expect(task.getByRole("link", { name: "가격 비교" })).toHaveAttribute("href", `/api/chat/conversations/${conversationId}/files/report/price.html`);
+  await expect(task.getByRole("link", { name: "견적.xlsx" })).toHaveAttribute("href", "/files?item=42");
+  await expect(files.nth(2).getByRole("link")).toHaveCount(0);
+});
+
+test("보드는 새 알림이 오거나 화면이 다시 보이면 작업 트리를 다시 읽는다", async ({ page, context }, testInfo) => {
+  await setSession(context, isolatedUser(testInfo, "todo"));
+  let running: unknown[] = [];
+  const reads = await routeWorkTree(page, () => ({ waiting: [], running }));
+  await routeFinished(page, []);
+  await page.goto("/todo");
+  await expect(runningSection(page)).toContainText("진행 중인 일이 없어요");
+  const first = reads.count;
+
+  running = [work("task:5", "TASK", "RUNNING", { title: "두유 주문" })];
+  await page.evaluate(() => window.dispatchEvent(new Event("notifications-changed")));
+  await expect(runningSection(page).locator('[data-key="task:5"]')).toBeVisible();
+  expect(reads.count).toBeGreaterThan(first);
+
+  running = [];
+  const before = reads.count;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(runningSection(page)).toContainText("진행 중인 일이 없어요");
+  expect(reads.count).toBeGreaterThan(before);
+});

@@ -15,6 +15,8 @@ import {
   type WorkTreeStep,
   type WorkTreeView,
 } from "../../src/lib/work-tree.ts";
+import { roomEntryQuery } from "../../src/lib/notification.ts";
+import { fileHref, fileTitle, type FinishedFile } from "../../src/lib/finished-work.ts";
 
 /**
  * 「할 일」 보드 작업 카드의 종류 이름, 지금 단계 글, 단계 글, 완료와 겹친 열쇠 빼기, 실행하지 못한 승인의 다시 시도 글을 본다
@@ -216,4 +218,23 @@ test("하위 작업이 돌고 있거나 정책이 막은 실패는 서버의 ret
 
 test("보드의 다시 시도 주소는 홈을 거쳐 기본 대화로 간다", () => {
   assert.equal(retryHref("0b6f1c2e-0000-4000-8000-000000000001"), "/?retry=0b6f1c2e-0000-4000-8000-000000000001");
+});
+
+test("홈이 기본 대화로 넘길 때 공개 번호 모양의 retry 만 옮기고 잘못된 값은 버린다", () => {
+  const id = "0b6f1c2e-0000-4000-8000-000000000001";
+  assert.equal(roomEntryQuery({ retry: id }), `?retry=${id}`);
+  assert.equal(roomEntryQuery({ retry: "../../x" }), "");
+  assert.equal(roomEntryQuery({ retry: [id, id] }), "");
+  assert.equal(roomEntryQuery({ retry: id, other: "1" }), `?retry=${id}`);
+});
+
+test("완료한 맡긴 일의 결과물은 넣은 파일이 내 파일 화면, 대화 결과물이 그 대화의 결과물 주소이고 지운 파일은 링크가 없다", () => {
+  const file = (extra: Partial<FinishedFile>): FinishedFile => ({ id: 5, title: null, path: "report/결과.html", type: "HTML", deleted: false, ...extra });
+  const conversation = "0190f5b4-0000-7000-8000-000000000001";
+  assert.equal(fileHref(file({ type: "FILE", path: "vault/a.xlsx" }), null), "/files?item=5");
+  assert.equal(fileHref(file({}), conversation), `/api/chat/conversations/${conversation}/files/report/${encodeURIComponent("결과.html")}`);
+  assert.equal(fileHref(file({}), null), null);
+  assert.equal(fileHref(file({ deleted: true, type: "FILE" }), conversation), null);
+  assert.equal(fileTitle(file({ title: "가격 비교" })), "가격 비교");
+  assert.equal(fileTitle(file({})), "결과.html");
 });

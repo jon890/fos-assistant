@@ -66,7 +66,11 @@ export function WorkBoard() {
   const open =
     followUps.loaded.status === "ready"
       ? (followUps.loaded.data ?? [])
-          .filter((row) => row.status === "OPEN")
+          // 두 응답 사이에 끝낸 할 일은 완료 열에만 그린다.
+          .filter(
+            (row) =>
+              row.status === "OPEN" && !finishedKeys.has(`follow-up:${row.id}`),
+          )
           .sort(dueOrder)
       : [];
 

@@ -160,14 +160,6 @@ function FailedRow({ row }: { row: FailedApproval }) {
         {refusalText(row.refusal)}
       </p>
       <div className="mt-1 flex flex-wrap gap-2">
-        {row.retry ? (
-          <Link
-            href={retryHref(row.actionId)}
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
-            다시 시도
-          </Link>
-        ) : null}
         <Button
           variant="ghost"
           size="sm"
@@ -176,6 +168,14 @@ function FailedRow({ row }: { row: FailedApproval }) {
         >
           닫기
         </Button>
+        {row.retry ? (
+          <Link
+            href={retryHref(row.actionId)}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            다시 시도
+          </Link>
+        ) : null}
       </div>
       {error ? (
         <Notice variant="error" role="alert" className="mt-1">

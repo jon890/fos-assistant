@@ -157,7 +157,10 @@ test("보드의 다시 시도는 기본 대화로 가서 주소의 값을 지우
 test("그 일이 아직 돌고 있어 서버가 다시 시도를 막은 승인은 대화 카드에 닫기만 있다", async ({ page }) => {
   const room = await roomWithAnswer(page);
   await routeRetry(page, "not_executable", false, room);
+  // 「다시 시도」 를 보일지는 작업 트리 응답으로 정하므로 그 응답이 온 뒤에 본다(rule-60).
+  const tree = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/work-tree");
   await page.reload();
+  await tree;
 
   const card = page.getByTestId("unexecuted-approval");
   await expect(card.getByTestId("unexecuted-reason")).toHaveText("실행하지 못했어요");

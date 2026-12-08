@@ -51,12 +51,12 @@ export function notificationHref(
   return null;
 }
 
-/**
- * `/` 가 기본 대화 주소로 넘길 때 옮길 검색어다. 탭을 여는 두 값과 보드의 「다시 시도」 값만 옮기고 나머지는 버린다. 옮길 것이 없으면 빈 글이다.
- */
 /** 「할 일」 보드 카드의 「다시 시도」 가 기본 대화에 넘기는 승인 공개 번호다(work-tree 설계 「실행하지 못한 승인」) */
 export const RETRY_ENTRY_PARAM = "retry";
 
+/**
+ * `/` 가 기본 대화 주소로 넘길 때 옮길 검색어다. 탭을 여는 두 값과 보드의 「다시 시도」 값만 옮기고 나머지는 버린다. 옮길 것이 없으면 빈 글이다.
+ */
 export function roomEntryQuery(
   params: Record<string, string | string[] | undefined>,
 ): string {
