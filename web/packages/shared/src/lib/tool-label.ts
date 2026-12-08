@@ -1,5 +1,6 @@
 /**
  * 도구 이름을 사람 말 문장으로 옮긴다.
+ *
  * <p>도는 줄과 끝난 줄의 말이 다르다. 표에 없는 도구와 이름이 없는 도구는 일반 문장으로 보인다.
  * 플러그인 도구는 Control Plane 이 붙여 보낸 서비스 이름과 도구 제목(`connector`)으로 「서비스 이름 · 도구 제목」 이다.
  * `agent_delegate` 는 Control Plane 이 맡김 대상에서 정한 에이전트 이름이 있으면 「이름에게 맡기고 있어요」 다. 모델이 준 인자는 쓰지 않는다.
@@ -118,7 +119,8 @@ const LABELS: Record<string, Label> = {
     running: "승인한 작업을 이어 가고 있어요",
     done: "승인한 작업을 이어 갔어요",
   },
-  // 아래부터는 켜는 도구 묶음(toolset)과 Control Plane MCP 의 나머지 도구다. 빠진 도구는 `test/repo/tool-label-coverage.test.ts` 가 잡는다.
+  // 아래부터는 켜는 도구 묶음(toolset)과 Control Plane MCP 의 나머지 도구다.
+  // 빠진 도구는 `test/repo/tool-label-coverage.test.ts` 가 도구를 등록하는 곳과 대조해 잡는다.
   process_manage: {
     running: "실행 중인 작업을 살피고 있어요",
     done: "실행 중인 작업을 살폈어요",
@@ -283,7 +285,7 @@ const LABELS: Record<string, Label> = {
     running: "내 브라우저의 화면을 사진으로 보고 있어요",
     done: "내 브라우저의 화면을 사진으로 봤어요",
   },
-  // 닫기, 열기, 남기기, 쓰기가 아닌 누르기는 승인 없이 바로 한다(profile-browser-sync 「두 번째 PR 쓰기 판정과 승인 없는 동작」, browser-lock 「비서 일의 탭」).
+  // 닫기, 열기, 쓰기가 아닌 누르기는 승인 없이 바로 한다(profile-browser-sync 「두 번째 PR 쓰기 판정과 승인 없는 동작」).
   browser_tab_close: {
     running: "내 브라우저의 탭을 닫고 있어요",
     done: "내 브라우저의 탭을 닫았어요",
@@ -306,7 +308,6 @@ const LABELS: Record<string, Label> = {
     running: "로그인이 필요한지 확인하고 있어요",
     done: "로그인이 필요하다고 알렸어요",
   },
-  browser_tab_keep: { running: "탭을 남기고 있어요", done: "탭을 남겼어요" },
   browser_page_click: {
     running: "내 브라우저의 화면에서 누르고 있어요",
     done: "내 브라우저의 화면에서 눌렀어요",
@@ -385,7 +386,6 @@ const BROWSER_TOOLS: readonly string[] = [
   "service_connect",
   "browser_turn_wait",
   "browser_login_needed",
-  "browser_tab_keep",
 ];
 
 /** 줄에 바로 보여도 되는 `detail` 인가. 검색어와 사진 질문, 브라우저 도구의 사이트 이름만 사람 말이다. */

@@ -129,7 +129,6 @@ const KINDS: Record<
       "service_connect",
       "browser_turn_wait",
       "browser_login_needed",
-      "browser_tab_keep",
     ],
   },
   computer: { name: "화면 조작", tools: ["computer_use"] },
