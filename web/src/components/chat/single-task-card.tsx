@@ -10,6 +10,7 @@ import { cn } from "cn";
 import { labelIdentity } from "@/lib/delegation";
 import { taskLook } from "@/lib/jelly-mood";
 import type { Handoff } from "@/lib/handoff";
+import { preparationRetryable } from "@/lib/handoff-retry";
 import {
   taskActive,
   taskCardKey,
@@ -32,7 +33,7 @@ import type { TaskCardActions, TaskCardProps } from "./task-card";
 import { useMinuteClock } from "./use-minute-clock";
 import { touchTarget } from "./touch-target";
 import { WorkReportSection } from "./work-report-view";
-import { LineOffers } from "./work-steps-view";
+import { LineOffers, lineOfferStatuses } from "./work-steps-view";
 import { SubtaskStop } from "./work-subtask-stop";
 
 /**
@@ -348,6 +349,14 @@ function CardWaits({
               screen={actions.handoffScreenFor(handoff)}
               onOpen={() => actions.onOpenHandoff(handoff)}
               onDone={(action) => actions.onDoneHandoff(handoff, action)}
+              retryable={
+                only !== null &&
+                preparationRetryable(
+                  handoff.need,
+                  lineOfferStatuses(only, actions),
+                )
+              }
+              error={actions.handoffErrorOf?.(handoff.handoffId) ?? null}
             />
           ))}
         </div>

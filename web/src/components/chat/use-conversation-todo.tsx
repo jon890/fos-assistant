@@ -276,6 +276,7 @@ export function useConversationTodo({
     onOpenHandoff: handoffs.open,
     handoffScreenFor: handoffs.screenFor,
     onDoneHandoff: handoffs.done,
+    handoffErrorOf: handoffs.retryErrorOf,
     onResult: (card) => void navigation.onResult(card),
     onRetry: (card) => void navigation.onRetry(card),
     onRetryDelivery,

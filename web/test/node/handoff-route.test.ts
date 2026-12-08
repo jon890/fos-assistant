@@ -5,6 +5,7 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
 import * as handoff from "../../src/lib/handoff.ts";
+import { preparationRetryable } from "../../src/lib/handoff-retry.ts";
 import * as conversationId from "../../src/lib/conversation-id.ts";
 import * as controlPlaneLog from "../../packages/shared/src/lib/control-plane-log.ts";
 
@@ -197,4 +198,15 @@ test("닫기 라우트는 정한 단추 값만 넘기고 계약 안의 답과 �
   assert.deepEqual(await named.json(), { result: "CONTINUE", siteName: "네이버" });
   assert.equal((await closeHandoff({ outcome: "LATER" }, { result: "CONTINUE" })).status, 400);
   assert.equal((await closeHandoff({ outcome: "STOP" }, { result: "MAYBE" })).status, 502);
+  // 막힌 주문서 준비 넘기기의 「다시 하기」 도 그대로 넘긴다. 받을 넘기기인지는 서버가 본다.
+  const retried: unknown[] = [];
+  assert.equal((await closeHandoff({ outcome: "RETRY" }, { result: "RESUMED" }, retried)).status, 200);
+  assert.deepEqual(JSON.parse(JSON.stringify(retried))[0].init.body, { outcome: "RETRY" });
+});
+
+test("「다시 하기」 는 예상하지 못한 화면 넘기기이고 그 줄에 고른 상품 카드가 있을 때만 보인다", () => {
+  assert.equal(preparationRetryable("UNEXPECTED_PAGE", ["FOLDED", "CHOSEN"]), true);
+  assert.equal(preparationRetryable("UNEXPECTED_PAGE", ["OPEN"]), false, "아직 고르지 않음");
+  assert.equal(preparationRetryable("UNEXPECTED_PAGE", []), false, "카드 없는 줄");
+  assert.equal(preparationRetryable("CAPTCHA", ["CHOSEN"]), false, "다른 넘기기");
 });

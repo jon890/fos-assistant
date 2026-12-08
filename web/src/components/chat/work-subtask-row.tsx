@@ -15,12 +15,13 @@ import {
   type SubtaskLineState,
 } from "@/lib/work-card";
 import type { Handoff } from "@/lib/handoff";
+import { preparationRetryable } from "@/lib/handoff-retry";
 import { DelegatedAskCard } from "./delegated-ask-card";
 import { HandoffCard } from "./handoff-list";
 import type { TaskCardActions } from "./task-card";
 import { touchTarget } from "./touch-target";
 import { WorkKindIcon, WorkReportSection } from "./work-report-view";
-import { LineOffers } from "./work-steps-view";
+import { LineOffers, lineOfferStatuses } from "./work-steps-view";
 import { SubtaskStop } from "./work-subtask-stop";
 import { SubtaskResultBody, useSubtaskResult } from "./work-subtask-result";
 
@@ -282,6 +283,11 @@ function RowWaits({
               screen={actions.handoffScreenFor(handoff)}
               onOpen={() => actions.onOpenHandoff(handoff)}
               onDone={(action) => actions.onDoneHandoff(handoff, action)}
+              retryable={preparationRetryable(
+                handoff.need,
+                lineOfferStatuses(line, actions),
+              )}
+              error={actions.handoffErrorOf?.(handoff.handoffId) ?? null}
             />
           ))}
         </div>

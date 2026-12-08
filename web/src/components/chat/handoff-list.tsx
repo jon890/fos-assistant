@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { HANDOFF_RETRY } from "@/lib/handoff-retry";
 import {
   HANDOFF_TEXT,
   handoffActions,
@@ -20,6 +21,8 @@ import { ChatCardFrame } from "./chat-card-frame";
  * 메시지로 보낸다. 결제 카드는 「결제했어요」 와 「사지 않을래요」 둘이다(`handoffActions`).
  * 다른 질문을 보내도 카드는 남는다. 같은 플러그인의 다음 호출이 넘기기 없이 끝나면 서버가 닫는다. 읽기와 상태는 `useConversationHandoffs` 가 갖는다.
  *
+ * <p>`retryable` 이면 하위 작업 줄 안의 막힌 주문서 준비 넘기기라 「다시 하기」 를 더한다. 누르면 `onDone` 이 `RETRY` 로 닫는다.
+ *
  * <p>`onStop` 을 주면 보관함 대화의 카드라 「그만할래요」 만 둔다. 보관함 대화에는 이어 가는 글을 보낼 수 없기 때문이다
  * (single-chat-ui design DECISION9).
  */
@@ -29,8 +32,14 @@ export function HandoffCard({
   onOpen,
   onDone,
   onStop,
+  retryable = false,
+  error = null,
 }: {
   handoff: Handoff;
+  /** 막힌 주문서 준비 넘기기라 「다시 하기」 를 둔다 */
+  retryable?: boolean;
+  /** 단추가 거절된 까닭이다. 없으면 null 이다 */
+  error?: string | null;
   /** 카드 아래에 펼친 원격 화면이다. 접혀 있으면 null 이다 */
   screen?: ReactNode;
   onOpen?: () => void;
@@ -91,6 +100,17 @@ export function HandoffCard({
                 {action.label}
               </Button>
             ))}
+            {retryable ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className={touchTarget}
+                data-testid="handoff-retry"
+                onClick={() => onDone?.(HANDOFF_RETRY)}
+              >
+                {HANDOFF_RETRY.label}
+              </Button>
+            ) : null}
           </>
         }
       >
@@ -117,6 +137,11 @@ export function HandoffCard({
             <dt className="text-muted-foreground">승인한 예상 합계</dt>
             <dd>{won(handoff.expectedTotalKrw)}</dd>
           </dl>
+        ) : null}
+        {error ? (
+          <p role="alert" className="text-destructive">
+            {error}
+          </p>
         ) : null}
       </ChatCardFrame>
       {screen}

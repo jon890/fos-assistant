@@ -295,6 +295,14 @@ function lineOfferList(
   });
 }
 
+/** 줄의 고르기 카드 상태다. 막힌 주문서 준비 넘기기에 「다시 하기」 를 둘지 정할 때 쓴다(`preparationRetryable`) */
+export function lineOfferStatuses(
+  line: Pick<SubtaskLine, "offerIds">,
+  actions: TaskCardActions,
+): string[] {
+  return lineOfferList(line, actions).map((offer) => offer.status);
+}
+
 /** 단계 보기가 아닌 줄의 고르기 카드다. 단계 보기와 같은 기준(`lineOffers`)으로 골라 기다림 카드 자리(보고 아래)에 그린다 */
 export function LineOffers({
   line,
