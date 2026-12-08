@@ -76,6 +76,7 @@ Redocly 의 strict 규칙을 쓰고 경고도 실패로 본다. 서버 주소를
 - 개인 작업 지식 경로(`/api/v1/task-knowledge`)는 HTTP 통합 테스트(`McpKnowledgeToolTest`)가 기억 영역 계약과 응답을 대조한다. 같은 테스트가 도구 호출 경로도 부르므로 이 경로만 고른다.
 - 내부 경로(`/internal`)는 `InternalResponseContract` 가 Hermes 플러그인, 커넥터 실행기, 운영 배포가 받는 응답을 대조한다. 본문을 그대로 넘기는 브라우저 중계(`/internal/browser-gateway`)와 플러그인 중계(`/internal/connector-relay`)는 뺀다. profile 토큰 필터가 본문 없이 내는 401 은 각 연산에 본문 없는 응답으로 적는다. 화면에서 온 요청(`Origin` 헤더)을 끊는 본문 없는 403 은 같은 경로의 처리기 403 과 모양이 달라 적지 않고, 검사도 그 응답만 보지 않는다.
 - 응답 칸이 Java enum 값을 그대로 내면 계약 enum 으로 적고, 영역의 enum 대조 테스트(`ChatWorkEnumContractTest`, `ConnectorsEnumContractTest`, `TaskKnowledgeEnumContractTest`, `InternalEnumContractTest`)가 값 집합을 대조한다.
+- Java 가 enum 이 아니라 문자열 상수나 값 목록으로 정한 칸도 공용 enum 스키마로 적는다. 대조 테스트가 그 클래스의 공개 문자열 상수나 목록과 값 집합을 대조한다. 웹이 이 칸을 아는 값으로 좁혀 읽으면 `SameValues` 로 생성 타입과 같은지 타입 검사가 본다.
 - `null` 일 수 있는 객체 칸은 `oneOf` 로 그 스키마와 `{type: string, nullable: true, enum: [null]}` 을 함께 적는다. OpenAPI 3.0 은 `$ref` 옆의 `nullable` 을 무시하고, 응답 검사기는 `allOf` 안의 객체 제약을 바깥 `nullable` 로 풀지 않는다.
 - `pnpm --dir web contracts` 는 `control-plane/openapi.yaml` 을 읽는다. 웹 타입은 공용 패키지의 `web/packages/shared/build/contracts/` 에 만든다. 앱의 `web/src/lib/contracts/generated/` 에서는 같은 타입을 다시 내보내고 오류 code 목록과 SSE 이벤트 타입을 함께 만든다. `CONTRACTS_DIR` 로 계약 폴더를 지정할 수 있다.
 

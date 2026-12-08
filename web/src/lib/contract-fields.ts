@@ -8,3 +8,15 @@ export type ContractFieldsCovered<Contract, Screen> = Record<
   Exclude<keyof Contract, keyof Screen>,
   never
 >;
+
+/**
+ * 두 값 집합이 같으면 `true`, 다르면 `false` 다.
+ *
+ * <p>화면이 계약 enum 칸을 아는 값으로 좁혀 읽으면 그 타입 옆의 대조 목록에 `SameValues<계약 칸, 화면 타입>` 을 두고 값 `true` 를 넣는다.
+ * 계약에 값이 늘거나 빠지면 타입 검사가 실패한다.
+ */
+export type SameValues<A, B> = [A] extends [B]
+  ? [B] extends [A]
+    ? true
+    : false
+  : false;

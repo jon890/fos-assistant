@@ -165,7 +165,7 @@ export const readConnectionCard = (conversationId: string, handoffId: string) =>
 
 /** 칸이 없는 플러그인의 「연결하기」 다. `LOGIN` 이면 카드가 로그인 카드로 바뀐 것이다. */
 export const startConnection = (conversationId: string, handoffId: string) =>
-  connectionCall<{ result: "CONNECTED" | "LOGIN" }>(
+  connectionCall<S["ConnectionStartView"]>(
     `/api/chat/conversations/${conversationId}/handoffs/${handoffId}/connection/start`,
     { method: "POST" },
   );

@@ -1,10 +1,11 @@
 import { errorResponse } from "./api-response.ts";
 import type { components } from "@/lib/contracts/generated/control-plane";
-import type { ContractFieldsCovered } from "@/lib/contract-fields";
+import type { ContractFieldsCovered, SameValues } from "@/lib/contract-fields";
 import {
   loginErrorMessage,
   type LoginApproval,
   type LoginApprovalAction,
+  type LoginButtonUse,
   type LoginCardState,
   type LoginProvider,
 } from "./handoff-login.ts";
@@ -71,10 +72,13 @@ export async function readLimited(
 
 type S = components["schemas"];
 
-/** 로그인 카드의 화면 타입이 계약의 로그인 카드 칸을 모두 받는지 타입 검사가 본다 */
+/** 로그인 카드의 화면 타입이 계약의 로그인 카드 칸을 모두 받는지, 좁혀 읽는 단추 무게와 단추 쓰임이 계약 값과 같은지 타입 검사가 본다 */
 export const LOGIN_CARD_CONTRACT_FIELDS: [
   ContractFieldsCovered<S["LoginCardState"], LoginCardState>,
   ContractFieldsCovered<NonNullable<S["LoginApproval"]>, LoginApproval>,
   ContractFieldsCovered<S["Action"], LoginApprovalAction>,
   ContractFieldsCovered<NonNullable<S["Provider"]>, LoginProvider>,
-] = [{}, {}, {}, {}];
+  SameValues<S["LoginScreenWeight"], LoginCardState["screen"]>,
+  SameValues<S["LoginButtonUse"], LoginButtonUse>,
+  SameValues<S["Action"]["use"], LoginApprovalAction["use"]>,
+] = [{}, {}, {}, {}, true, true, true];
