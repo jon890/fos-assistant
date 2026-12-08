@@ -190,14 +190,14 @@ export async function stopChildren(named: NamedChild[], stopMs = CHROMIUM_STOP_M
 }
 
 /** main 이 바깥 세계와 닿는 곳이다. 테스트가 대역으로 바꾼다. */
-export interface Runtime {
+export interface EntrypointHost {
   env: NodeJS.ProcessEnv;
   startDisplay(): Promise<{ child: Child; display: string | null }>;
   spawn(command: string[], options: { env?: NodeJS.ProcessEnv; stdio: StdioOptions }): Child;
   onStopSignal(handler: () => void): void;
 }
 
-export const nodeRuntime: Runtime = {
+export const nodeHost: EntrypointHost = {
   env: process.env,
   startDisplay,
   spawn: (command, options) => wrapChild(spawn(command[0], command.slice(1), options)),
@@ -213,16 +213,16 @@ function requiredEnv(env: NodeJS.ProcessEnv, name: string): string {
   return value;
 }
 
-export async function main(runtime: Runtime = nodeRuntime): Promise<number> {
+export async function main(host: EntrypointHost = nodeHost): Promise<number> {
   process.umask(0o077);
   // 프로필 경로는 우리 환경 값이라 이미지가 빌드 인자로 받아 넘긴다
-  const profile = requiredEnv(runtime.env, "BROWSER_PROFILE_DIR");
+  const profile = requiredEnv(host.env, "BROWSER_PROFILE_DIR");
   if (holdProfile(profile) === null) {
     console.error("browser profile is used by another container");
     return PROFILE_BUSY;
   }
   clearSingletons(profile);
-  const port = Number(requiredEnv(runtime.env, "BROWSER_CDP_PORT"));
+  const port = Number(requiredEnv(host.env, "BROWSER_CDP_PORT"));
   if (!Number.isInteger(port)) throw new Error("BROWSER_CDP_PORT 가 정수가 아니다");
   const named: NamedChild[] = [];
   let stopping = false;
@@ -230,12 +230,12 @@ export async function main(runtime: Runtime = nodeRuntime): Promise<number> {
   const stopSignal = new Promise<void>(resolve => {
     stopRequested = resolve;
   });
-  runtime.onStopSignal(() => {
+  host.onStopSignal(() => {
     stopping = true;
     stopRequested();
   });
   try {
-    const { child: displayChild, display } = await runtime.startDisplay();
+    const { child: displayChild, display } = await host.startDisplay();
     named.push(["xvfb", displayChild]);
     if (display === null) {
       console.error("virtual display did not start");
@@ -243,13 +243,13 @@ export async function main(runtime: Runtime = nodeRuntime): Promise<number> {
     }
     // 가상 디스플레이를 기다리는 동안 끄라는 신호가 왔으면 Chromium 을 띄우지 않는다
     if (stopping) return 0;
-    named.push(["chromium", runtime.spawn(chromiumCommand(profile, port), {
-      env: { ...runtime.env, DISPLAY: display }, stdio: ["ignore", "ignore", "ignore"],
+    named.push(["chromium", host.spawn(chromiumCommand(profile, port), {
+      env: { ...host.env, DISPLAY: display }, stdio: ["ignore", "ignore", "ignore"],
     })]);
     // 중계의 오류 출력은 그대로 컨테이너 로그로 둔다. 연결을 닫은 까닭의 종류만 적고 내용은 적지 않는다
-    named.push(["cdp-relay", runtime.spawn([
+    named.push(["cdp-relay", host.spawn([
       process.execPath, ...NODE_FLAGS, RELAY_SCRIPT, "--port", String(port),
-      "--allow", requiredEnv(runtime.env, "BROWSER_BACKEND_ADDRESS"),
+      "--allow", requiredEnv(host.env, "BROWSER_BACKEND_ADDRESS"),
     ], { stdio: ["ignore", "ignore", "inherit"] })]);
     await Promise.race([stopSignal, ...named.map(([, child]) => child.exited)]);
     if (stopping) return 0;

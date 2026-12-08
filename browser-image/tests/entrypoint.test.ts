@@ -9,7 +9,7 @@ import type { Readable } from "node:stream";
 import test, { type TestContext } from "node:test";
 import { createInterface } from "node:readline";
 import {
-  type Child, DISPLAY_FAILED, type NamedChild, RENDERER_PROCESS_LIMIT, type Runtime, SCREEN_HEIGHT, SCREEN_WIDTH, WINDOW_SIZE,
+  type Child, DISPLAY_FAILED, type NamedChild, RENDERER_PROCESS_LIMIT, type EntrypointHost, SCREEN_HEIGHT, SCREEN_WIDTH, WINDOW_SIZE,
   clearSingletons, holdProfile, main, stopChildren, waitDisplay, wrapChild, xvfbCommand,
 } from "../entrypoint.ts";
 
@@ -161,7 +161,7 @@ async function runMain(t: TestContext, { display = ":5" as string | null, chromi
   const started: Started[] = [];
   const stopped: string[] = [];
   let stop = () => {};
-  const runtime: Runtime = {
+  const host: EntrypointHost = {
     env: { BROWSER_PROFILE_DIR: profile, BROWSER_CDP_PORT: "40000", BROWSER_BACKEND_ADDRESS: "127.0.0.1" },
     startDisplay: async () => {
       if (signalDuringDisplay) stop();
@@ -179,7 +179,7 @@ async function runMain(t: TestContext, { display = ":5" as string | null, chromi
   const stderr = captureStderr(t);
   const umask = process.umask();
   try {
-    const code = await main(runtime);
+    const code = await main(host);
     return { code, started, stopped, stderr };
   } finally {
     process.umask(umask);
