@@ -36,7 +36,7 @@ MySQL 에 둔다. 운영과 CI 의 MySQL 버전은 `scripts/checks/check-mysql-m
 첨부 cleaner는 삭제 미완료이고 요청이 있거나 만료된 후보를 기동과 기존 주기에 다시 처리한다.
 사용자 잠금 뒤 대상 상태를 재검사하며 한 건의 실패가 나머지를 되돌리지 않는다.
 기존 보관 기간은 늘리지 않는다.
-원본 조회와 삭제 잠금의 흐름은 [사진 첨부](../../docs/features/chat/attachment/README.md#삭제-요청과-접근-차단)가 갖는다.
+원본 조회와 삭제 잠금의 흐름은 [사진 첨부](../../docs/features/chat/attachment/flow.md#삭제-요청과-접근-차단)가 갖는다.
 
 ## 원고 snapshot과 저장 링크
 
@@ -69,7 +69,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 원고 만료·삭제·purge 뒤에도 참조와 terminal 이력은 남고, 본문을 복구하거나 권한을 우회하는 데 쓰지 않는다.
 같은 snapshot의 저장 요청 경합은 snapshot 줄 잠금이 먼저 막고, 유일 제약에 걸린 경우는 실패 트랜잭션이 끝난 뒤 새 트랜잭션에서 owner·conversation 범위의 기존 행을 읽는다.
 없는 기존 행이나 공개 UUID만 충돌한 경우는 안전한 실패로 끝내며 실패한 트랜잭션을 다시 쓰지 않는다.
-흐름과 현재 권한 검사는 [원고 기능](../../docs/features/chat/content-draft/README.md#불변-preview-snapshot)에 있다.
+흐름과 현재 권한 검사는 [원고 기능](../../docs/features/chat/content-draft/flow.md#불변-preview-snapshot)에 있다.
 
 ## 본문 칸과 운영 조회
 
@@ -485,7 +485,7 @@ AAD 에 줄 번호와 대화, 대화 주인이 들어가 암호문을 다른 줄
 
 대화에 올린 사진 한 장이나 문서 하나가 한 행이다. 본문은 파일로 두고 여기에는 그 파일을 가리키는 것만 둔다([ADR-020](adr/ADR-020-사진은-공유-디렉터리에-두고-에이전트가-파일로-읽는다.md)).
 
-`content_type` 은 사진이면 `image/jpeg`, `image/png`, `image/gif`, `image/webp` 이고, 문서면 `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `application/vnd.openxmlformats-officedocument.presentationml.presentation`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `text/markdown`, `text/plain`, `text/csv` 이다. 문서 형식은 올린 이름의 확장자로 정해 적는다. `agent_delegate` 의 `with_user_message` 가 만든 원문 첨부도 `text/plain` 이고 올린 이름은 "보낸 글.txt" 다. 규칙은 [사진 첨부](../../docs/features/chat/attachment/README.md) 의 "대화 문서 첨부" 가 갖는다.
+`content_type` 은 사진이면 `image/jpeg`, `image/png`, `image/gif`, `image/webp` 이고, 문서면 `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `application/vnd.openxmlformats-officedocument.presentationml.presentation`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `text/markdown`, `text/plain`, `text/csv` 이다. 문서 형식은 올린 이름의 확장자로 정해 적는다. `agent_delegate` 의 `with_user_message` 가 만든 원문 첨부도 `text/plain` 이고 올린 이름은 "보낸 글.txt" 다. 규칙은 [사진 첨부](../../docs/features/chat/attachment/flow.md) 의 "대화 문서 첨부" 가 갖는다.
 
 `message_id` 가 비어 있으면 올렸지만 보내지 않은 것이고, 그 행도 `expires_at` 이 지나면 함께 지운다.
 `position` 은 같은 메시지에 붙인 사진의 고른 순서다. 화면, Hermes 입력, 사용자가 보는 사진 순번에 함께 쓰고, 지운 사진도 그 자리를 차지한다.
@@ -509,14 +509,14 @@ AAD 에 줄 번호와 대화, 대화 주인이 들어가 암호문을 다른 줄
 `V20261102074306` 이 직전 이미지가 칸 없이 쓴 줄을 옛 요청 테이블에서 다시 채웠고, `V20261102074308` 이 칸을 NOT NULL 로 바꾸고 `analysis_key` 를 지웠으며, `V20261102074309` 가 옛 테이블을 지웠다. 빈 줄이 남았다면 NOT NULL 단계가 실패해 옛 테이블을 지우지 않는다.
 관찰의 만료 시각은 첨부와 같다. 삭제 요청, 만료와 소유 불일치 정리는 같은 사용자 잠금 안에서 관찰 줄을 지운다.
 현재 소유자를 바꿔 관찰을 이관하거나 재암호화하지 않는다.
-CAS와 USER 보호, 서버 관측 시각의 의미는 [관찰 저장](../../docs/features/chat/attachment/README.md#관찰-저장과-사용자-정정)이 갖는다.
+CAS와 USER 보호, 서버 관측 시각의 의미는 [관찰 저장](../../docs/features/chat/attachment/flow.md#관찰-저장과-사용자-정정)이 갖는다.
 
 까닭과 지우는 순서는 [ADR-20261102 / media-observation-request-merge](adr/archive/ADR-20261102-media-observation-request-merge.md)가 갖는다.
 
 ### content_draft・content_draft_revision
 
 V20261011060038 마이그레이션으로 생성하는 원고 revision 저장 모델이다.
-생성·조회·수정과 참조 검사, 오류 응답과 삭제 참가 지점은 [원고 저장 계약](../../docs/features/chat/content-draft/README.md#원고-revision-저장-계약)이 갖는다.
+생성, 조회, 수정과 참조 검사, 오류 응답과 삭제 참가 지점은 [원고 저장 계약](../../docs/features/chat/content-draft/flow.md#원고-revision-저장-계약)이 갖는다.
 preview·approval 표는 이 저장 모델에 포함하지 않는다. 저장 job 은 snapshot 의 칸이다.
 
 | 표 | 칸과 타입 | 필수와 제약 |
@@ -570,7 +570,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 
 에이전트가 turn 안에 대화의 결과물 폴더에 만들거나 고친 HTML 파일 하나, 또는 비서가 만든 그림 하나가 한 행이다([ADR-027](../../docs/adr/ADR-027-에이전트가-만든-html-은-대화별-폴더에-두고-스크립트-없이-보인다.md)).
 `(message_id, path)` 에 유일 제약이 있다. 같은 파일을 다음 turn 이 다시 고치면 그 turn 의 답에 새 행이 생긴다. 파일은 하나이므로 옛 답에서 열어도 지금 내용이 보인다.
-보관 기간과 대화 삭제의 규칙은 첨부와 같다. 지운 표시를 다시 맞추는 규칙은 [`docs/features/chat/attachment/README.md`](../../docs/features/chat/attachment/README.md) 의 「지운 표시를 다시 맞추기」 가 갖는다.
+보관 기간과 대화 삭제의 규칙은 첨부와 같다. 지운 표시를 다시 맞추는 규칙은 [`docs/features/chat/attachment/flow.md`](../../docs/features/chat/attachment/flow.md) 의 "지운 표시를 다시 맞추기" 가 갖는다.
 
 **사용자가 보관한 사본도 이 표의 행이다**([ADR-20261101 / artifact-vault](../../docs/adr/ADR-20261101-artifact-vault.md)). `vault_user_id` 가 채워진 행이고 `message_id` 는 비어 있다.
 
@@ -736,7 +736,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 #### 끝나지 않은 실행
 
 `RUNNING` 인 줄은 사용량 목록에 「도는 중」으로 보이고 월 비용 합계에서는 뺀다. 빼지 않으면 「가격을 찾지 못한 실행」 으로 세어져, 아직 안 끝난 것과 가격을 모르는 것이 한 숫자에 섞인다.
-기동할 때 `RUNNING` 으로 남은 줄은 Hermes 에 물어 정한다. 절차는 [`docs/features/chat/chat/README.md`](../../docs/features/chat/chat/README.md) 의 「기동할 때 남은 실행 정리」 가 갖는다.
+기동할 때 `RUNNING` 으로 남은 줄은 Hermes 에 물어 정한다. 절차는 [`docs/features/chat/chat/flow.md`](../../docs/features/chat/chat/flow.md) 의 "기동할 때 남은 실행 정리" 가 갖는다.
 그 경로가 실패로 적을 때 쓰는 `error_code` 의 뜻은 [ADR-061](adr/ADR-061-control-plane-이-다시-뜨면-남은-실행의-상태를-hermes-에-물어-정하고-아직-도는-실행에는-다시-붙는다.md) 이 갖고, 모두 사용량 목록에서 "중간에 중단됨" 으로 보인다.
 
 ### execution_event
@@ -753,7 +753,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 **`tool_call_id`, `error_type`, `error_summary` 는 도구 사건의 호출 번호와 실패한 도구의 오류다.** 호출 번호는 Hermes 사건의 `tool_call_id` 이고 128자를 넘으면 적지 않는다. 오류 두 칸은 fos-ctx plugin 이 `post_tool_call` 에서 보낸 기록을 사건의 실패 표시가 참인 `TOOL_COMPLETED` 줄에만 옮긴 값이다. 오류 종류는 받은 값을 64자로 자르고, 오류 요약은 `ToolDetailRedactor.redactError` 로 가린 뒤 200자로 자른다. 플러그인 도구, 플러그인 호출 뒤 도구, 내용을 남기지 않는 도구는 원문 대신 가린 까닭을 요약에 적고, 오류 글이 없던 실패는 `[오류 글 없음]` 이다. 오류 두 칸은 `ADMIN` 에게만 응답에 넣고, 대화를 지우면 요약을 `detail` 과 함께 비운다. 흐름은 [`docs/features/agent/run-trace/design.md`](../../docs/features/agent/run-trace/design.md) 가 갖는다.
 Control Plane 이 막은 도구의 완료 줄은 오류 종류가 `policy_blocked` 이고, 요약은 연결 상태나 플러그인이 선언한 거절 코드만 적는다. 응답은 이 줄에 `blocked` 표시를 모두에게 넣는다. 흐름은 [`docs/features/agent/run-trace/flow.md`](../../docs/features/agent/run-trace/flow.md) 의 "막힌 도구 호출" 절이 갖는다.
 
-**`called_tool_name` 은 중계 도구 `tool_call` 줄이 실제로 부른 도구의 등록 이름이다.** Hermes 사건은 다리 이름 `tool_call` 만 보내고, 실제 이름은 같은 plugin 기록에만 온다. 그 기록을 `TOOL_COMPLETED` 줄에 옮길 때 함께 적는다. 다른 도구 줄과 기록이 오지 않은 줄, 128자를 넘는 이름은 비어 있다. 모델의 인자가 아니라 hook 이 본 등록 이름이라 도구 이름 칸처럼 모두에게 응답에 넣는다. 화면은 「찾은 도구를 썼어요」 대신 이 도구의 이름을 보인다([`docs/features/chat/chat/README.md`](../../docs/features/chat/chat/README.md) 의 「작업 과정에 보이는 근거」).
+**`called_tool_name` 은 중계 도구 `tool_call` 줄이 실제로 부른 도구의 등록 이름이다.** Hermes 사건은 다리 이름 `tool_call` 만 보내고, 실제 이름은 같은 plugin 기록에만 온다. 그 기록을 `TOOL_COMPLETED` 줄에 옮길 때 함께 적는다. 다른 도구 줄과 기록이 오지 않은 줄, 128자를 넘는 이름은 비어 있다. 모델의 인자가 아니라 hook 이 본 등록 이름이라 도구 이름 칸처럼 모두에게 응답에 넣는다. 화면은 "찾은 도구를 썼어요" 대신 이 도구의 이름을 보인다([`docs/features/chat/chat/flow.md`](../../docs/features/chat/chat/flow.md) 의 "작업 과정에 보이는 근거").
 **`purpose_text`, `purpose_key_id` 는 Control Plane 브라우저 도구가 받은 조작 목적이다.** 열기, 읽기, 누르기, 조작 도구의 선택 인자 `purpose` 를 비밀값 규칙과 개인 식별 값 형식으로 가리고 평문 80자에서 자른 뒤, 그 호출의 `TOOL_COMPLETED` 줄을 저장한 다음 전용 update 로 한 번 적는다. AAD 에 줄 번호가 들어 저장 전에는 쓸 수 없어 엔티티는 읽기 전용으로 매핑한다. 지운 대화의 실행 줄에는 적지 않고, 대화를 지우면 비운다. 플러그인 도구와 목적을 받지 않은 줄은 비어 있다. 흐름은 [큰 작업 카드 설계](../../docs/features/agent/multi-task-card/design.md) 의 "작업 과정과 조작 수" 가 갖는다.
 **`MODEL_CALL`, `MODEL_TURN_END` 줄은 profile 플러그인이 보낸 모델 왕복과 턴 종료 표식이다.** 계약은 [fos-ctx 의 "모델 왕복을 보낸다"](../../hermes/plugins/fos-ctx/README.md#모델-왕복을-보낸다), 쓰임은 [응답 시간 추이 설계](../../docs/features/admin/response-time-trends/design.md) 가 갖는다.
 `hermes_session_id` 는 모델을 부른 실제 session 이고, `model_child_session` 은 등록된 Hermes 하위 에이전트 session 이면 참, 실행의 루트 session 이면 거짓이다. `model_turn_key` 와 `model_request_key` 는 Hermes 턴과 요청 ID 의 SHA-256 이고 종료 표식의 요청 키는 `end` 다. `(execution_id, hermes_session_id, model_turn_key, model_request_key)` 가 유일해 늦거나 겹쳐 온 기록을 한 번만 남기고, 받기는 실행 줄을 잠근 트랜잭션에서 한다.
@@ -1387,7 +1387,7 @@ action을 지우면 실행 내용도 지운다.
 
 `content_draft_creation_request`와 `content_draft_creation_call`은 응답 캐시가 아니라 소비한 생성 식별자의 대응이다.
 생성 키와 전송 키, 각 식별 고정 키는 각각 BINARY(32) UNIQUE다.
-범위 배열과 최초 입력 지문의 정의는 [첫 MCP 생성의 재시도 식별](../../docs/features/chat/content-draft/README.md#첫-mcp-생성의-재시도-식별)이 갖는다.
+범위 배열과 최초 입력 지문의 정의는 [첫 MCP 생성의 재시도 식별](../../docs/features/chat/content-draft/flow.md#첫-mcp-생성의-재시도-식별)이 갖는다.
 해시로 조회한 뒤 저장한 owner·대화·profile·origin·루트와 session·호출 번호를 Java 값으로 정확히 비교한다.
 본문과 암호화 key, 토큰과 서명은 두 표에 복사하지 않는다.
 

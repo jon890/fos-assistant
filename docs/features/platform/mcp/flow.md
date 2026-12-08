@@ -70,10 +70,10 @@ flowchart TD
 ## 관찰과 원고 도구 연결
 
 list_media_observations와 record_media_observation은 같은 Control Plane MCP 서버에 등록되어 있다.
-입력, 응답, 출처와 예산은 [사진 첨부 계약](../../chat/attachment/README.md#관찰-api와-mcp-연결)이 갖는다.
+입력, 응답, 출처와 예산은 [사진 첨부 계약](../../chat/attachment/flow.md#관찰-api와-mcp-연결)이 갖는다.
 fos-ctx REQUIRED_TOOLS에 두 도구를 추가해 서명을 만들지 못하면 막는다.
 원고 content_draft_write와 content_draft_read는 record_media_observation 뒤에, 만든 그림을 원고에 넣는 content_draft_image와 content_draft_preview, content_draft_save는 그 뒤에 등록되어 있다.
-write와 read의 저장, 재시도, 오류 계약은 [원고 저장 계약](../../chat/content-draft/README.md#mcp와-배치)이, content_draft_image는 [만든 그림을 원고에 넣기](../../chat/content-draft/README.md#만든-그림을-원고에-넣기)가, preview와 save는 [원고 MCP 도구와 화면 연결](../../chat/content-draft/README.md#mcp-도구와-화면-연결)이 갖는다.
+write와 read의 저장, 재시도, 오류 계약은 [원고 저장 계약](../../chat/content-draft/flow.md#mcp와-배치)이, content_draft_image는 [만든 그림을 원고에 넣기](../../chat/content-draft/flow.md#만든-그림을-원고에-넣기)가, preview와 save는 [원고 MCP 도구와 화면 연결](../../chat/content-draft/flow.md#mcp-도구와-화면-연결)이 갖는다.
 fos-ctx REQUIRED_TOOLS에도 원고 도구가 모두 들어가며 살펴보기에서는 모두 차단한다.
 새 정의는 memory_remember 앞에 넣고 작업 기준의 기존 도구 전체와 상대 등록 순서를 보존한다.
 memory_search가 합쳐진 기준에서는 그 정의, 서명, 살펴보기 허용과 이름, schema 기반 검사를 유지한다.
@@ -220,9 +220,9 @@ Memory 제목 검색과 본문 읽기, 기억 남기기와 지우기 청하기, 
 | `follow_up_propose`, `follow_up_list`, `follow_up_done` | [`docs/features/proactive/attention/flow.md`](../../proactive/attention/flow.md) 의 "제안 도구" 와 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR3 할 일과 기억 도구". 사용자가 직접 시킨 할 일만 바로 만들고 끝낸다 |
 | `work_tree_list`, `work_tree_read` | [작업 트리 설계](../../agent/work-tree/design.md) 의 "조회 도구(PR1)". 요청자의 작업 보드(대기, 진행 중, 완료)를 찾고 작업 하나의 단계와 결과 한 줄, 링크 글을 읽는다. 실행 트리의 루트에서 부른 호출만 받는다. 결과는 바깥 글로 감싸고 출처 판정과 할 일 바로 만들기 판정의 내부 도구가 아니다 |
 | `memory_forget` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "대화에서 기억 지우기". 사람이 직접 지우라고 한 turn 에서만 승인 카드 없이 지운다. 결과에 기억의 글이 없다 |
-| `content_draft_write`, `content_draft_read` | [원고 저장 계약](../../chat/content-draft/README.md#mcp와-배치) |
-| `content_draft_preview`, `content_draft_save` | [원고 MCP 도구와 화면 연결](../../chat/content-draft/README.md#mcp-도구와-화면-연결) |
-| `content_draft_image` | [만든 그림을 원고에 넣기](../../chat/content-draft/README.md#만든-그림을-원고에-넣기) |
+| `content_draft_write`, `content_draft_read` | [원고 저장 계약](../../chat/content-draft/flow.md#mcp와-배치) |
+| `content_draft_preview`, `content_draft_save` | [원고 MCP 도구와 화면 연결](../../chat/content-draft/flow.md#mcp-도구와-화면-연결) |
+| `content_draft_image` | [만든 그림을 원고에 넣기](../../chat/content-draft/flow.md#만든-그림을-원고에-넣기) |
 | `memory_remember` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "에이전트가 기억을 남기는 길" |
 | `file_space_put` | 아래 "파일 공간에 넣는 도구" |
 | `connector_list` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "`connector_list`". 요청자의 플러그인마다 연결 상태, 이 에이전트에 붙은 상태, 연결 화면 링크를 준다. 결과는 바깥 글이 아니라 기억 바로 저장 판정의 내부 도구다 |
@@ -279,7 +279,7 @@ profile 의 도구 구성이나 대화 길이가 달라지면 손익분기도 �
 - 실행을 가리키는 값은 모델이 주는 인자가 아니라 플러그인이 서명한 `_fos_ctx` 로만 온다. 그 까닭은 [도구 호출에는 실행을 가리키는 값이 없다](../../../../hermes/plugins/fos-ctx/README.md#도구-호출에는-실행을-가리키는-값이-없다) 절이 갖는다
 - 호스트 경로와 내부 대화 번호는 반환하지 않는다. URL 의 query, 응답 본문, 파일시스템 경로를 오류나 로그에 노출하지 않는다
 - 같은 경로를 덮어쓸 때도 임시 파일을 완성한 뒤 교체한다. 상한 초과나 다운로드 실패는 임시 파일을 지우고 기존 파일을 보존한다
-- HTML 을 답에 묶는 일은 쓰기 도구가 하지 않는다. 묶는 시점은 [`docs/features/chat/attachment/README.md`](../../chat/attachment/README.md#결과물을-mcp-로-쓸-때) 가 갖는다
+- HTML 을 답에 묶는 일은 쓰기 도구가 하지 않는다. 묶는 시점은 [`docs/features/chat/attachment/README.md`](../../chat/attachment/flow.md#결과물을-mcp-로-쓸-때) 가 갖는다
 - 선택 인자 `title`, `description` 은 HTML 의 제목과 한 줄 설명이다. 보관할 때 "내 파일" 의 제목이 된다. HTML 이 아니면 쓰지 않고, 암호화를 쓸 수 없으면 제목만 버리고 파일은 쓴다
 
 `source_url` 의 주소 검사와 SSRF 방어는 `ArtifactSourceFetcher` 와 `ArtifactSourceProperties` 가 갖는다.

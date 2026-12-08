@@ -6,7 +6,7 @@ Control Plane 의 패키지마다 맡는 책임과 패키지 사이의 방향 �
 
 ## 관찰 연결의 모듈 배치
 
-REST·MCP와 chat.attachment.application의 페이지·본문 검사는 구현되었다. 연결의 배치는 [사진 첨부 계약](../../docs/features/chat/attachment/README.md#관찰-api와-mcp-연결)을 따른다.
+REST, MCP와 chat.attachment.application의 페이지, 본문 검사는 구현되었다. 연결의 배치는 [사진 첨부 계약](../../docs/features/chat/attachment/flow.md#관찰-api와-mcp-연결)을 따른다.
 chat.attachment.application의 기존 저장 서비스를 유지하고 MediaObservationPages와 MediaObservationInputReader를 새 소비자로 둔다.
 공개 페이지 타입은 chat.attachment.application.dto.MediaObservationPage에 둔다.
 관찰 REST 요청·응답은 `chat.attachment.presentation.MediaObservationDtos`, MCP 인자는 `mcp.presentation.McpDtos`에 모은다.
@@ -173,7 +173,7 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 `MediaObservationBodies`는 `crypto.domain.TextCipher`로 본문 한 칸을 암호화하며 메시지의 owner 캐시는 사용하지 않는다.
 저장과 삭제는 기존 `ChatContentMutationCoordinator`의 사용자·대화·첨부 잠금에 참가한다.
 `MediaObservationCleaner`의 참가 메서드는 MANDATORY이며 첨부·대화 삭제의 사전 callback에서 호출한다.
-만료 정리는 대상마다 별도 coordinator 트랜잭션을 연다. [관찰 저장](../../docs/features/chat/attachment/README.md#관찰-저장과-사용자-정정)이 서비스 범위를 갖는다.
+만료 정리는 대상마다 별도 coordinator 트랜잭션을 연다. [관찰 저장](../../docs/features/chat/attachment/flow.md#관찰-저장과-사용자-정정)이 서비스 범위를 갖는다.
 
 `MediaObservationService.record`는 요청 UUID 로 그 요청이 만든 관찰 줄을 찾아 재시도에 답하고, 새 요청이면 새 revision 을 저장한다.
 완료 결과 재사용은 없다. 까닭은 [ADR-20261204 / media-observation-revision](adr/ADR-20261204-media-observation-revision.md)가 갖는다.
@@ -395,7 +395,7 @@ provider와 모델을 고르는 순서는 [Hermes 계약의 "Runs 응답과 사�
 
 | 순서 | 담는 것 |
 | --- | --- |
-| 1 | 공통 답변 지침(`ContextAssembler.withResponseInstructions`). 실행 범위마다 넣는 것은 [`docs/features/chat/answer-quality/README.md`](../../docs/features/chat/answer-quality/README.md#지침) 의 「지침」 이 갖는다 |
+| 1 | 공통 답변 지침(`ContextAssembler.withResponseInstructions`). 실행 범위마다 넣는 것은 [`docs/features/chat/answer-quality/flow.md`](../../docs/features/chat/answer-quality/flow.md#지침) 의 "지침" 이 갖는다 |
 | 2 | 「# 기억」 지침. `memory_remember` 를 받는 실행에만 붙는다 |
 | 3 | Memory 문맥. 층과 그 순서는 [`docs/features/memory/memory/flow.md`](../../docs/features/memory/memory/flow.md) 의 "범위와 조립" 이 갖는다 |
 | 4 | 묻는 형식 안내(`chat/turn/application/AskFormat`). 사용자가 직접 답하는 대화 실행에만 붙는다 |
@@ -751,7 +751,7 @@ SVG 는 스크립트를 품을 수 있어 사진이 아니라 글로 보인다.
 | --- | --- | --- |
 | `Content-Type` | 위 표 | `application/octet-stream` |
 | `Content-Disposition` | `inline; filename="<ASCII 로 옮긴 이름>"; filename*=UTF-8''<이름>` | `attachment; filename="<ASCII 로 옮긴 이름>"; filename*=UTF-8''<이름>` |
-| `Content-Security-Policy` | HTML 은 결과물과 같은 값([`docs/features/chat/attachment/README.md`](../../docs/features/chat/attachment/README.md) 의 「경로(결과물 파일)」). 그 밖은 `sandbox; default-src 'none'` | `sandbox; default-src 'none'` |
+| `Content-Security-Policy` | HTML 은 결과물과 같은 값([`docs/features/chat/attachment/flow.md`](../../docs/features/chat/attachment/flow.md) 의 "경로(결과물 파일)"). 그 밖은 `sandbox; default-src 'none'` | `sandbox; default-src 'none'` |
 | `X-Content-Type-Options` | `nosniff` | `nosniff` |
 | `Cache-Control` | `private, no-store` | `private, no-store` |
 
@@ -840,4 +840,4 @@ compiler와 catalog HTTP는 그 callback 밖에서 실행한다. 신규 도메�
 승인 분기 `ContentDraftSaveApproval`, 허가 `ContentDraftJobAuthorizer`, 서명 `ContentDraftSaveTicket`, 공유 잠금 `ContentDraftJobLocks`는 `connector.contentdraft.application`에 둔다.
 worker 시작 전송은 `ContentDraftJobStarter` port이며 구현 빈이 없으면 시작을 지원하지 않는 것으로 본다.
 chat의 원고 타입은 connector와 mcp를 import하지 않는다. 검사: `ContentDraftSnapshotArchitectureTest`가 기준 파일 없이 새 타입의 층 순서·순환과 반환 타입을 본다.
-흐름과 잠금 순서는 [원고 기능](../../docs/features/chat/content-draft/README.md#승인-snapshot과-저장-job)이 갖는다.
+흐름과 잠금 순서는 [원고 기능](../../docs/features/chat/content-draft/flow.md#승인-snapshot과-저장-job)이 갖는다.
