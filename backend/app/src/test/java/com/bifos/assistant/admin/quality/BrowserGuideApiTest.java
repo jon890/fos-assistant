@@ -2,6 +2,7 @@ package com.bifos.assistant.admin.quality;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.testsupport.AdminHttpResponseContract;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
@@ -186,7 +187,7 @@ class BrowserGuideApiTest {
     private HttpResponse<String> get(String path, AppUser user) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
             .header("Authorization", "Bearer " + token(user)).GET().build();
-        return client.send(request, HttpResponse.BodyHandlers.ofString());
+        return AdminHttpResponseContract.check(client.send(request, HttpResponse.BodyHandlers.ofString()));
     }
 
 

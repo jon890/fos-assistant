@@ -58,3 +58,22 @@ export type ContractArgs<
 > = paths[Path][Method] extends { parameters: { path: object } }
   ? [options: ContractOptions & ContractParams<paths[Path][Method]>]
   : [options?: ContractOptions & ContractParams<paths[Path][Method]>];
+
+export function contractPath(
+  template: ContractPath,
+  options: ContractOptions | undefined,
+): string {
+  const path = template.replace(/\{([^}]+)\}/g, (_, name: string) => {
+    const value = options?.params?.[name];
+    if (value === undefined) throw new Error(`경로 변수 ${name}가 필요하다.`);
+    return encodeURIComponent(String(value));
+  });
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(options?.query ?? {})) {
+    if (value === undefined) continue;
+    for (const item of Array.isArray(value) ? value : [value]) {
+      query.append(name, String(item));
+    }
+  }
+  return query.size > 0 ? `${path}?${query}` : path;
+}

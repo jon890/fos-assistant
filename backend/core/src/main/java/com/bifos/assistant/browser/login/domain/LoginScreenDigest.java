@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.domain;
 
 import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.shared.util.Sha256;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -19,19 +20,30 @@ import java.util.Set;
  * @param texts 보이는 글 덩어리
  * @param elements 보이는 누를 수 있는 요소와 입력 칸
  * @param frames 다른 출처의 보이는 끼워진 화면. 안은 읽지 않았다
+ * @param inner 요소를 더한 같은 등록 도메인의 끼워진 화면(설계 「PR9 같은 등록 도메인의 끼워진 화면」). 요소의 {@code frame} 이 그 {@code index} 다
  */
-public record LoginScreenDigest(String url, String title, double timeOrigin, List<Text> texts, List<Element> elements, List<Frame> frames) {
+public record LoginScreenDigest(String url, String title, double timeOrigin, List<Text> texts, List<Element> elements, List<Frame> frames,
+    List<Inner> inner) {
 
 
     /** 넣은 값과 글자가 같은 부분을 바꾸는 글이다. */
     public static final String MASK = "[입력한 값]";
     private static final Set<String> TEXT_INPUTS = Set.of("", "text", "email", "tel");
     private static final Set<String> BUTTON_INPUTS = Set.of("submit", "button", "image");
+    /** 끼워진 화면 요소의 번호에 더하는 단위다. 판단 답은 번호만 고르므로 번호가 요약 전체에서 하나여야 한다. {@code n / FRAME_STEP} 이 화면 번호다. */
+    public static final int FRAME_STEP = 1_000_000;
 
     public LoginScreenDigest {
         texts = List.copyOf(texts);
         elements = List.copyOf(elements);
         frames = List.copyOf(frames);
+        inner = List.copyOf(inner);
+    }
+
+
+    /** 최상위 문서만 읽은 요약이다. */
+    public LoginScreenDigest(String url, String title, double timeOrigin, List<Text> texts, List<Element> elements, List<Frame> frames) {
+        this(url, title, timeOrigin, texts, elements, frames, List.of());
     }
 
 
@@ -41,23 +53,58 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
     }
 
 
-    /** 글 덩어리 하나다. {@code within} 은 그 글을 품은 가장 가까운 요소 번호이고 없으면 -1 이다. */
-    public record Text(int n, String text, int within) {
+    /**
+     * 글 덩어리 하나다. {@code within} 은 그 글을 품은 가장 가까운 요소 번호이고 없으면 -1 이다. {@code frame} 은 글이 든 같은 등록 도메인 끼워진 화면의
+     * 번호이고 최상위면 0 이다. 모델 입력에는 0 이 아닐 때만 보인다.
+     */
+    public record Text(int n, String text, int within, @JsonInclude(JsonInclude.Include.NON_DEFAULT) int frame) {
 
         public Text(int n, String text) {
             this(n, text, -1);
+        }
+
+
+        /** 최상위 문서의 글 덩어리다. */
+        public Text(int n, String text, int within) {
+            this(n, text, within, 0);
+        }
+
+
+        /** 끼워진 화면에서 읽은 글을 요약의 {@code order} 번째 글과 그 화면 번호로 옮긴 글이다. 품은 요소 번호도 그 화면의 번호로 옮긴다. */
+        public Text in(int frameIndex, int order) {
+            return new Text(order, text, within < 0 ? -1 : frameIndex * FRAME_STEP + within, frameIndex);
         }
     }
 
     /**
      * 요소 하나다. {@code tag} 는 소문자 태그, {@code type} 은 입력 칸과 단추의 소문자 {@code type} 이고 없으면 빈 글이다. {@code role} 은
      * {@code role} 속성이고 없으면 빈 글이다. {@code form} 은 그 문서 양식의 차례이고 양식 밖이면 -1, {@code href} 는 링크의 호스트다.
+     * {@code frame} 은 요소가 든 같은 등록 도메인 끼워진 화면의 번호이고 최상위면 0 이다. 모델 입력에는 0 이 아닐 때만 보인다.
      */
     public record Element(int n, String tag, String type, String role, String label, String autocomplete, String name, String id, int form,
-        String href, boolean disabled) {
+        String href, boolean disabled, @JsonInclude(JsonInclude.Include.NON_DEFAULT) int frame) {
 
         public Element(int n, String tag, String type, String role, String label) {
             this(n, tag, type, role, label, "", "", "", -1, "", false);
+        }
+
+
+        /** 최상위 문서의 요소다. */
+        public Element(int n, String tag, String type, String role, String label, String autocomplete, String name, String id, int form, String href,
+            boolean disabled) {
+            this(n, tag, type, role, label, autocomplete, name, id, form, href, disabled, 0);
+        }
+
+
+        /** 그 요소가 든 문서 안의 번호다. 화면 식이 요소를 다시 찾을 때 쓴다. */
+        public int localN() {
+            return n - frame * FRAME_STEP;
+        }
+
+
+        /** 끼워진 화면에서 읽은 요소를 그 화면 번호와 요약 번호로 옮긴 요소다. */
+        public Element in(int frameIndex) {
+            return new Element(frameIndex * FRAME_STEP + n, tag, type, role, label, autocomplete, name, id, form, href, disabled, frameIndex);
         }
 
 
@@ -94,6 +141,54 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
     /** 다른 출처의 끼워진 화면 하나다. */
     public record Frame(String host, int width, int height) {
+    }
+
+    /**
+     * 요소를 더한 같은 등록 도메인의 끼워진 화면 하나다. {@code frameId} 는 CDP 의 frame 번호, {@code url} 은 쿼리와 조각을 뺀 그 화면 주소,
+     * {@code timeOrigin} 은 그 문서가 열린 시각이다. 모델 입력에는 번호와 호스트만 간다.
+     */
+    public record Inner(int index, String frameId, String url, double timeOrigin) {
+
+        /** 그 화면의 호스트다. 소문자이고 끝의 점은 뗀다. */
+        public String host() {
+            return BlockedSites.host(url).toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
+        }
+
+
+        /** {@code https} 화면인가. */
+        public boolean https() {
+            return url != null && url.regionMatches(true, 0, "https://", 0, 8);
+        }
+    }
+
+    /** 요소가 든 문서다. {@code frameId} 가 null 이면 최상위 문서이고, {@code timeOrigin} 은 그 문서가 열린 시각이다. */
+    public record Doc(String frameId, double timeOrigin) {
+
+        /** 최상위 문서인가. */
+        public boolean top() {
+            return frameId == null;
+        }
+    }
+
+
+    /** 그 번호의 끼워진 화면이다. 최상위(0)이거나 없으면 빈 값이다. */
+    public Optional<Inner> inner(int index) {
+        return inner.stream().filter(each -> each.index() == index).findFirst();
+    }
+
+
+    /** 요소가 든 문서다. 끼워진 화면 목록에 없는 화면 번호면 빈 값이다. */
+    public Optional<Doc> docOf(Element element) {
+        if (element.frame() == 0) {
+            return Optional.of(new Doc(null, timeOrigin));
+        }
+        return inner(element.frame()).map(each -> new Doc(each.frameId(), each.timeOrigin()));
+    }
+
+
+    /** 요소가 든 문서의 호스트다. 끼워진 화면 목록에 없으면 빈 글이다. */
+    public String hostOf(Element element) {
+        return element.frame() == 0 ? host() : inner(element.frame()).map(Inner::host).orElse("");
     }
 
 
@@ -136,6 +231,10 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         Map<Integer, String> signatures = new HashMap<>();
         for (Element element : elements) {
             String base = String.join("\n", element.tag(), element.type(), element.name(), element.id(), element.autocomplete(), element.label());
+            // 끼워진 화면 요소는 그 화면 주소를 더해 최상위나 다른 화면의 같은 모양 요소와 섞이지 않게 한다. 최상위 요소의 서명은 그대로다
+            if (element.frame() != 0) {
+                base = base + "\n@" + inner(element.frame()).map(Inner::url).orElse("");
+            }
             int order = seen.merge(base, 1, Integer::sum);
             signatures.put(element.n(), base + "\n" + order);
         }
@@ -150,11 +249,13 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
 
     /**
-     * 요약의 지문이다. 주소, 문서 시각, 숫자를 지운 글, 숫자를 지운 요소 서명으로 만든다. 남은 시간처럼 1초마다 바뀌는 숫자로 흔들리지 않는다. 같은 지문이면 판단을 다시
+     * 요약의 지문이다. 주소, 문서 시각, 끼워진 화면의 주소와 문서 시각, 숫자를 지운 글, 숫자를 지운 요소 서명으로 만든다. 남은 시간처럼 1초마다 바뀌는 숫자로 흔들리지 않는다. 같은 지문이면 판단을 다시
      * 부르지 않는다.
      */
     public String fingerprint() {
         StringBuilder all = new StringBuilder().append(url).append('\n').append(timeOrigin).append('\n');
+        // 끼워진 화면만 다시 열리거나 옮겨 가도 지문이 바뀌게 그 화면의 주소와 문서 시각을 넣는다
+        inner.forEach(each -> all.append(each.frameId()).append(' ').append(each.url()).append(' ').append(each.timeOrigin()).append('\n'));
         texts.forEach(text -> all.append(text.text().replaceAll("\\d", "")).append('\n'));
         // "다시 받기 (02:59)" 처럼 매초 바뀌는 단추 글로도 흔들리지 않게 서명에서도 숫자를 뺀다.
         signatures().values().stream().map(signature -> signature.replaceAll("\\d", "")).sorted().forEach(signature -> all.append(signature).append('\n'));
@@ -173,18 +274,18 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         if (held.isEmpty()) {
             return this;
         }
-        List<Text> maskedTexts = texts.stream().map(text -> new Text(text.n(), mask(text.text(), held), text.within())).toList();
+        List<Text> maskedTexts = texts.stream().map(text -> new Text(text.n(), mask(text.text(), held), text.within(), text.frame())).toList();
         List<Element> maskedElements = elements.stream()
             .map(element -> new Element(element.n(), element.tag(), element.type(), element.role(), mask(element.label(), held), element.autocomplete(),
-                element.name(), element.id(), element.form(), mask(element.href(), held), element.disabled()))
+                element.name(), element.id(), element.form(), mask(element.href(), held), element.disabled(), element.frame()))
             .toList();
-        return new LoginScreenDigest(mask(url, held), mask(title, held), timeOrigin, maskedTexts, maskedElements, frames);
+        return new LoginScreenDigest(mask(url, held), mask(title, held), timeOrigin, maskedTexts, maskedElements, frames, inner);
     }
 
 
     /** 글 덩어리를 앞에서 그 개수만 남긴 요약이다. 크기 상한을 지킬 때 쓴다. */
     public LoginScreenDigest firstTexts(int count) {
-        return count >= texts.size() ? this : new LoginScreenDigest(url, title, timeOrigin, texts.subList(0, Math.max(0, count)), elements, frames);
+        return count >= texts.size() ? this : new LoginScreenDigest(url, title, timeOrigin, texts.subList(0, Math.max(0, count)), elements, frames, inner);
     }
 
 
@@ -199,6 +300,6 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
     @Override
     public String toString() {
-        return "LoginScreenDigest[texts=" + texts.size() + ", elements=" + elements.size() + "]";
+        return "LoginScreenDigest[texts=" + texts.size() + ", elements=" + elements.size() + ", inner=" + inner.size() + "]";
     }
 }

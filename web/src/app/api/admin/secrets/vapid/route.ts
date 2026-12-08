@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 import { rejectCrossOrigin } from "@/lib/same-origin";
 
@@ -7,9 +7,7 @@ import { rejectCrossOrigin } from "@/lib/same-origin";
 export async function DELETE(request: Request) {
   const rejected = rejectCrossOrigin(request);
   if (rejected) return rejected;
-  const result = await callControlPlane("/api/v1/admin/secrets/vapid", {
-    method: "DELETE",
-  });
+  const result = await callContract("delete", "/api/v1/admin/secrets/vapid");
   return result.ok
     ? NextResponse.json(result.data)
     : errorResponse(result.code, result.message, result.status);

@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-response";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 
 export async function GET() {
-  const result = await callControlPlane(
+  const result = await callContract(
+    "get",
     "/api/v1/admin/task-knowledge/playbooks",
   );
   return result.ok

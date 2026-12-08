@@ -55,14 +55,7 @@ export type SkillPackagePreviewView =
  * `agentCode` 는 관리자에게만 오고 그 밖의 사용자에게는 null 이다.
  * 행이 없는 에이전트는 `agentName` 이 null 이다.
  */
-export type SkillUsageRow = {
-  agentCode: string | null;
-  agentName: string | null;
-  skillName: string;
-  count: number;
-  lastInvokedAt: string;
-  lastConversationId: string | null;
-};
+export type SkillUsageRow = components["schemas"]["MySkillUsageView"];
 
 /**
  * 새 스킬의 description 이 넘을 수 없는 글자 수다. Hermes 가 새 스킬을 만들 때 거는 한도다.

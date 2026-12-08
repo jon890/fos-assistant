@@ -1,8 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AgentAdminPanel } from "@fos/admin/components/agent/agent-admin-panel.tsx";
-import { callControlPlane } from "@/lib/control-plane";
-import type { AdminAgent } from "@/lib/agent";
+import { callContract } from "@/lib/control-plane";
 import { readMe } from "@/lib/me";
 
 export default async function AgentAdminPage() {
@@ -10,7 +9,7 @@ export default async function AgentAdminPage() {
   if (!session?.user?.email) redirect("/signin");
 
   const [result, me] = await Promise.all([
-    callControlPlane<AdminAgent[]>("/api/v1/admin/agents"),
+    callContract("get", "/api/v1/admin/agents"),
     readMe(),
   ]);
   if (!result.ok) {

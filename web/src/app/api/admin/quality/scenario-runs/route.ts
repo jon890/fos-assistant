@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 import { readJsonBody } from "@/lib/json-body";
 import { rejectCrossOrigin } from "@/lib/same-origin";
@@ -9,9 +9,10 @@ const SCENARIO_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** 관리자. 시나리오 실행을 최근 순으로 한 쪽 읽는다. */
 export async function GET(request: Request) {
   const cursor = new URL(request.url).searchParams.get("cursor");
-  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-  const result = await callControlPlane(
-    `/api/v1/admin/quality/scenario-runs${query}`,
+  const result = await callContract(
+    "get",
+    "/api/v1/admin/quality/scenario-runs",
+    { query: { cursor: cursor || undefined } },
   );
   return result.ok
     ? NextResponse.json(result.data)
@@ -35,10 +36,11 @@ export async function POST(request: Request) {
       400,
     );
   }
-  const result = await callControlPlane("/api/v1/admin/quality/scenario-runs", {
-    method: "POST",
-    body: { scenario },
-  });
+  const result = await callContract(
+    "post",
+    "/api/v1/admin/quality/scenario-runs",
+    { body: { scenario } },
+  );
   return result.ok
     ? NextResponse.json(result.data, { status: result.status })
     : errorResponse(result.code, result.message, result.status);

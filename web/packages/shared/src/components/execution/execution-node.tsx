@@ -34,7 +34,9 @@ const MAX_DEPTH = 8;
  * 통째로 사라지는 쪽보다 낫다. Memory 제안 실행처럼 하위 에이전트가 아닌 자식이 달려도 이 줄이
  * 사라지면 안 되기 때문이다.
  */
-export function mergeEvents(events: ExecutionEventView[]): MergedEventRow[] {
+export function mergeEvents(
+  events: readonly ExecutionEventView[],
+): MergedEventRow[] {
   const rows: MergedEventRow[] = [];
   const pendingByTool = new Map<
     string,

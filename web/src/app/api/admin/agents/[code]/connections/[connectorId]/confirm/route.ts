@@ -5,7 +5,7 @@ import {
   isConnectorId,
 } from "@/lib/connection-route";
 import { AGENT_CODE_PATTERN } from "@/lib/agent";
-import type { AgentConnectionView } from "@/lib/agent-connection";
+import { callContract } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 
 /**
@@ -33,10 +33,17 @@ export async function POST(
     return invalidConnectionRequest();
   }
   return connectionResponse(
-    await connectorCall<AgentConnectionView>(
-      `/api/v1/admin/agents/${code}/connections/${connectorId}/confirm`,
+    await connectorCall(
+      () =>
+        callContract(
+          "post",
+          "/api/v1/admin/agents/{code}/connections/{connectorId}/confirm",
+          {
+            params: { code, connectorId },
+            body: { restartRequiredSince: since },
+          },
+        ),
       "agentConnection",
-      { method: "POST", body: { restartRequiredSince: since } },
     ),
   );
 }

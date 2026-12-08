@@ -1,6 +1,7 @@
 package com.bifos.assistant.workspace.presentation;
 
 import com.bifos.assistant.admin.workspace.presentation.WorkspaceAdminController;
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.not;
@@ -109,6 +110,7 @@ class WorkspaceAdminControllerTest {
             clock);
         return MockMvcBuilders.standaloneSetup(new WorkspaceAdminController(service, new CurrentUserProvider()))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(matchesContract("admin"))
             .build();
     }
 

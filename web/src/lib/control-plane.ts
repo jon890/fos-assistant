@@ -13,11 +13,12 @@ import {
   readControlPlaneResult,
   type ControlPlaneResult,
 } from "@/lib/control-plane-result";
-import type {
-  ContractArgs,
-  ContractData,
-  ContractMethod,
-  ContractPath,
+import {
+  contractPath,
+  type ContractArgs,
+  type ContractData,
+  type ContractMethod,
+  type ContractPath,
 } from "@/lib/control-plane-contract";
 
 /** Control Plane 토큰은 한 요청 동안만 산다. 브라우저는 이 토큰을 보지 않는다. */
@@ -381,20 +382,19 @@ export async function callContract<
   template: Path,
   ...[options]: ContractArgs<Path, Method>
 ): Promise<ControlPlaneResult<ContractData<Path, Method>>> {
-  const path = template.replace(/\{([^}]+)\}/g, (_, name: string) => {
-    const value = options?.params?.[name];
-    if (value === undefined) throw new Error(`경로 변수 ${name}가 필요하다.`);
-    return encodeURIComponent(String(value));
-  });
-  const query = new URLSearchParams();
-  for (const [name, value] of Object.entries(options?.query ?? {})) {
-    if (value === undefined) continue;
-    for (const item of Array.isArray(value) ? value : [value]) {
-      query.append(name, String(item));
-    }
-  }
-  return callControlPlane(query.size > 0 ? `${path}?${query}` : path, {
+  return callControlPlane(contractPath(template, options), {
     method: method.toUpperCase(),
     body: options?.body,
+  });
+}
+
+export async function requestContract<
+  Path extends ContractPath,
+  Method extends ContractMethod<Path>,
+>(method: Method, template: Path, ...[options]: ContractArgs<Path, Method>) {
+  return requestControlPlane(contractPath(template, options), {
+    method: method.toUpperCase(),
+    body: options?.body,
+    timeoutMs: CONTROL_PLANE_TIMEOUT_MS,
   });
 }

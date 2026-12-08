@@ -691,10 +691,14 @@ components:
     ConnectorToolName:
       type: object
       nullable: true
+      required: [service, title]
       properties:
         service:
           type: string
         title:
+          type: string
+          nullable: true
+        connectorId:
           type: string
           nullable: true
     RestoreRequest:
@@ -708,6 +712,7 @@ components:
           type: string
     AnswerScore:
       type: object
+      nullable: true
       properties:
         check:
           type: string
@@ -732,6 +737,7 @@ components:
           nullable: true
     FormatCheck:
       type: object
+      nullable: true
       properties:
         sourceListForm:
           type: boolean
@@ -747,6 +753,7 @@ components:
           format: int32
     ItemUsage:
       type: object
+      nullable: true
       properties:
         executions:
           type: integer
@@ -777,6 +784,7 @@ components:
             type: string
     ItemView:
       type: object
+      required: [bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationPublicId, executionIds, keep, answer, tag, usage]
       properties:
         bundle:
           type: string
@@ -784,8 +792,10 @@ components:
           type: string
         status:
           type: string
+          enum: [RUNNING, PASSED, FAILED, TIMED_OUT, SKIPPED]
         reasonCode:
           type: string
+          nullable: true
         failures:
           type: array
           items:
@@ -795,6 +805,7 @@ components:
           format: int64
         startedAt:
           type: string
+          nullable: true
           format: date-time
         conversationPublicId:
           type: string
@@ -933,18 +944,21 @@ components:
         site:
           type: string
           nullable: true
+    ModelTier:
+      type: string
+      enum: [INSTANT, MEDIUM, HIGH, EXTRA_HIGH, PRO]
+    NullableModelTier:
+      oneOf:
+      - $ref: '#/components/schemas/ModelTier'
+      - type: string
+        nullable: true
+        enum: [null]
     Tier:
       type: object
       required: [tier, label, provider, model, reasoningEffort]
       properties:
         tier:
-          type: string
-          enum:
-          - INSTANT
-          - MEDIUM
-          - HIGH
-          - EXTRA_HIGH
-          - PRO
+          $ref: '#/components/schemas/ModelTier'
         label:
           type: string
         provider:

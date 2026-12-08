@@ -7,6 +7,6 @@ const LABELS: Record<CleanupReason, string> = {
   COMMON_OVERLAP: "브라우저 공통과 겹친 줄이 남아 있음",
 };
 
-export function cleanupReasonText(reasons: CleanupReason[]) {
+export function cleanupReasonText(reasons: readonly CleanupReason[]) {
   return reasons.map((reason) => LABELS[reason]).join(" · ");
 }

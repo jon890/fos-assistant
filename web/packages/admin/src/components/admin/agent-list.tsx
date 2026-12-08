@@ -3,7 +3,7 @@ import type { AdminAgent } from "@fos/shared/lib/agent.ts";
 import { AgentCard } from "./agent-card";
 
 type Props = {
-  agents: AdminAgent[];
+  agents: readonly AdminAgent[];
   currentUserId: number;
 };
 
