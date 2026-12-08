@@ -57,11 +57,20 @@ public class LoginScreenGuard {
         if (requests.waiting(caller.user().id(), tabId)) {
             return Optional.of(refuse(LOGIN_SCREEN, LOGIN_MESSAGE));
         }
+        Optional<Boolean> listed = listed(caller, tabId);
+        if (listed.isEmpty()) {
+            return Optional.of(refuse(CHECK_FAILED, CHECK_MESSAGE));
+        }
+        if (!listed.get()) {
+            // 이 실행이 볼 수 없는 탭(다른 작업, 지킬 탭, 닫힌 탭)은 화면을 판단에 보내지 않는다. 도구가 그 까닭을 알린다
+            return Optional.empty();
+        }
         ScreenVerdict verdict = pages.screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false).verdict();
         return switch (verdict) {
             case NOT_LOGIN -> Optional.empty();
             case LOGIN -> Optional.of(refuse(LOGIN_SCREEN, LOGIN_MESSAGE));
-            case UNREADABLE -> listed(caller, tabId) ? Optional.of(refuse(CHECK_FAILED, CHECK_MESSAGE)) : Optional.empty();
+            case BLOCKED -> Optional.empty();
+            case UNREADABLE -> Optional.of(refuse(CHECK_FAILED, CHECK_MESSAGE));
             case LIMIT -> Optional.of(refuse(CHECK_LIMIT, LIMIT_MESSAGE));
             case FAILED, NOT_HTTPS -> Optional.of(refuse(CHECK_FAILED, CHECK_MESSAGE));
         };
@@ -69,15 +78,15 @@ public class LoginScreenGuard {
 
 
     /**
-     * 화면을 읽지 못한 탭이 그 실행의 탭 목록에 있는가. 없으면(꺼진 브라우저, 닫힌 탭, 다른 작업의 탭) 도구가 조작하지 못하고 그 까닭을 그대로 알리게 거절하지
-     * 않는다. 목록을 읽지 못하면 있는 것으로 보아 거절한다.
+     * 그 탭이 그 실행의 탭 목록에 있는가. 없으면(꺼진 브라우저, 닫힌 탭, 다른 작업의 탭, 지킬 탭) 화면을 판단에 보내지 않고, 도구가 조작하지 못하고 그 까닭을
+     * 그대로 알리게 거절하지 않는다. 목록을 읽지 못하면 빈 값이고 부르는 쪽이 판단 없이 거절한다. 막은 사이트는 판단 입구가 보내지 않는다.
      */
-    private boolean listed(McpCaller caller, String tabId) {
+    private Optional<Boolean> listed(McpCaller caller, String tabId) {
         try {
             BrowserTabs found = tabs.list(caller.user().id(), caller.browserTabScope());
-            return found.running() && found.tabs().stream().anyMatch(tab -> tab.id().equals(tabId));
+            return Optional.of(found.running() && found.tabs().stream().anyMatch(tab -> tab.id().equals(tabId)));
         } catch (RuntimeException ex) {
-            return true;
+            return Optional.empty();
         }
     }
 

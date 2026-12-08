@@ -47,7 +47,8 @@ class LoginScreenGuardTest {
         when(origin.treeRootId()).thenReturn(30L);
         when(caller.user()).thenReturn(new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER));
         when(caller.originExecution()).thenReturn(origin);
-        when(tabs.list(eq(7L), any())).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "화면", "https://login.example.com/"))));
+        when(tabs.list(eq(7L), any())).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "화면", "https://login.example.com/"),
+            new CdpTarget("T2", "화면", "https://news.example.com/"))));
     }
 
 
@@ -75,11 +76,29 @@ class LoginScreenGuardTest {
 
 
     @Test
-    @DisplayName("화면을 읽지 못한 탭이 목록에 없으면 거절하지 않고 도구가 없는 탭이라고 알리게 둔다")
-    void unreadableMissingTabLeftToTool() {
-        when(pages.screen(7L, 31L, 30L, "GONE", false)).thenReturn(LoginScreenCheck.UNREADABLE);
-
+    @DisplayName("이 실행의 탭 목록에 없는 탭(다른 작업, 지킬 탭, 닫힌 탭)은 화면을 판단에 보내지 않고 도구가 그 까닭을 알리게 둔다")
+    void unlistedTabNeverJudged() {
         assertThat(guard.refusal(caller, "GONE")).isEmpty();
+        verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("탭 목록을 읽지 못하면 판단에 보내지 않고 login_check_failed 로 거절한다")
+    void listFailureRefusesWithoutJudge() {
+        when(tabs.list(eq(7L), any())).thenThrow(new IllegalStateException("cdp"));
+
+        assertThat(text(guard.refusal(caller, "T1").orElseThrow())).contains("login_check_failed");
+        verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("판단 입구가 막은 사이트라 판단에 보내지 않았으면 거절하지 않고 도구가 blocked_site 를 알리게 둔다")
+    void blockedSiteLeftToTool() {
+        when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, ""));
+
+        assertThat(guard.refusal(caller, "T1")).isEmpty();
     }
 
 

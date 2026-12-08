@@ -160,12 +160,15 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
-    @DisplayName("목록에 없는 탭, https 가 아닌 화면, 대화 없는 실행은 카드를 청하지 않는다")
+    @DisplayName("목록에 없는 탭, https 가 아닌 화면, 막은 사이트, 대화 없는 실행은 카드를 청하지 않는다")
     void boundaryRefusals() {
         assertThat(text(tool.notify(caller, "OTHER"))).contains("unknown_tab");
 
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.NOT_HTTPS, "http://old.example.com/", false, "example.com"));
         assertThat(text(tool.notify(caller, "T1"))).contains("not_https");
+
+        when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, ""));
+        assertThat(text(tool.notify(caller, "T1"))).contains("blocked_site");
 
         when(origin.conversationId()).thenReturn(null);
         assertThat(text(tool.notify(caller, "T1"))).contains("no_conversation");

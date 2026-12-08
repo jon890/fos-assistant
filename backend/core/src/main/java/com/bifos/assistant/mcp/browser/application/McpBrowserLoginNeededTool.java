@@ -111,6 +111,9 @@ public class McpBrowserLoginNeededTool {
         if (!screen.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), screen.site());
         }
+        if (screen.verdict() == ScreenVerdict.BLOCKED) {
+            return failure("blocked_site", "관리자가 막은 사이트이거나 공개 웹 주소가 아니라 로그인 카드를 띄우지 않았다. " + ASK_USER);
+        }
         if (screen.verdict() == ScreenVerdict.UNREADABLE) {
             return unavailable();
         }
