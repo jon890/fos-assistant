@@ -443,6 +443,18 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("접속하지 못한 주소의 Chrome 오류 화면이 뜬 탭은 요소를 누르지 않고 접속하지 못했다(page_unreachable)로 알린다")
+    void refusesClickOnChromeErrorPage() {
+        readValue = read("""
+            [{"ref":"e2","kind":"button","label":"다시 시도","free_click":true}]""").replace(URL, "chrome-error://chromewebdata/");
+
+        assertThat(acts.click(OWNER, "T1", "e2").status()).isEqualTo(PageClick.Status.PAGE_UNREACHABLE);
+        assertThat(commands()).isEmpty();
+        assertThat(heldDuring).isFalse();
+    }
+
+
+    @Test
     @DisplayName("쓰기일 수 있는 요소, 사람 몫 요소, 막는 사이트로 가는 링크는 누르지도 옮기지도 않고 탭도 쥐지 않는다")
     void refusesWriteClicks() {
         when(groupSettings.read(1L, BrowserSiteBlocks.KEY)).thenReturn(Optional.of("{\"version\":1,\"sites\":[\"kbstar.com\"]}"));
