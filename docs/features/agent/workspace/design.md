@@ -323,11 +323,16 @@ PR3a 는 마이그레이션이 없고 계약을 바꾸지 않는다. PR3b 는 PR
 ### 작업 폴더에서 가져오기(PR3b, PR3c)
 
 - `POST /api/v1/workspace/import` 가 `path`(작업 폴더 안의 상대 경로)를 받는다. 주인은 웹 토큰의 사용자이고 그 사용자의 실행 공간(`u<사용자 번호>`)에서만 읽는다. 읽기는 PR1 의 `WorkspaceSandboxFiles` 와 같은 링크 규칙과 상한을 쓴다
+- 응답은 `id`, `title`, `kind`, `byteSize`, `already` 다. 받지 않는 형식과 빈 파일은 `ARTIFACT_VAULT_UNSUPPORTED`(422), 없거나 폴더, 링크, 읽을 수 없는 파일은 `WORKSPACE_ENTRY_NOT_FOUND`(404), 25MiB 를 넘으면 `WORKSPACE_IMPORT_TOO_LARGE`(413), 용량이 차면 `ARTIFACT_VAULT_FULL`(409)이다. 크기 오류를 따로 두는 것은 화면이 크기 안내를 고르게 하려는 것이다. 동시에 도는 보관의 자리가 없으면 "보관" 단추처럼 기다리지 않고 `ARTIFACT_VAULT_UNAVAILABLE`(503)이다
 - 넣기는 `ArtifactVaultService.keep` 을 `VaultOrigin.IMPORT_WORKSPACE` 로 부른다. 받는 형식과 25MiB, 5GiB 는 같다(스펙 DECISION27). 제목은 파일 이름이다(스펙 DECISION24)
-- 가져온 행에는 대화가 없다. `chat_artifact.conversation_id` 는 지금 `NOT NULL` 이므로 PR3b 가 이 값의 행만 비워 둘 수 있게 마이그레이션한다. 본문과 제목 암호문의 자리, 지문, 제목 겹침은 대화 번호 대신 가져온 길을 쓰도록 PR3b 가 정하고 이 절을 고친다. 대화 정리 쿼리는 대화 번호로 고르므로 이 행을 건드리지 않는다
+- 가져온 행에는 대화가 없다. `chat_artifact.conversation_id` 를 NULL 허용으로 바꾸고, 비어 있는 행은 `IMPORT_WORKSPACE` 행뿐이다. 대화 정리 쿼리는 대화 번호로 고르므로 이 행을 건드리지 않는다
+- 본문과 제목 암호문의 자리는 대화 부분에 `conversation:<번호>` 대신 `workspace-import` 를 쓴다(`ArtifactVaultBodies.scope`). 대화가 있는 행의 자리는 그대로라 이미 넣은 암호문이 계속 풀린다
+- 지문은 대화 번호 자리에 null, 경로에 `/workspace/` 를 붙여 만든다. 넣기 도구가 같은 파일을 `PUT_WORKSPACE` 로 넣은 행과는 대화 번호가 달라 다른 건이다
+- 제목 겹침은 그 사용자가 가져온 살아 있는 행끼리 본다. 다른 폴더의 같은 이름 파일은 "이름 2" 가 되고, 같은 경로를 고쳐 다시 가져오면 번호가 늘지 않는다
+- 가져온 행을 지우면 지우기 이력이 바로 지워진다(대화가 없는 행이라 `deleteForgottenOfGoneConversation` 이 고른다). 가져오기는 늘 사용자가 고른 것이라 이력이 필요 없다
 - 같은 경로와 본문은 한 건이고 `already` 를 돌려준다. 지운 뒤 다시 가져오면 새로 만든다(스펙 DECISION25)
 - 목록 항목(`VaultItemView`)에 `fromWorkspace`(참이면 작업 폴더에서 가져옴)를 더한다. 화면은 대화 자리에 누를 수 없는 "작업 폴더에서 가져옴" 을 그린다(스펙 REQ13)
-- 작업 폴더 목록의 줄에 가져올 수 있는지(`importable`)를 더한다. 파일이고 `VaultFileType` 이 받는 확장자일 때만 참이다. 화면은 참인 줄에만 단추를 그린다
+- 작업 폴더 목록의 줄에 가져올 수 있는지(`importable`)를 더한다. 비어 있지 않고 읽을 수 있는 파일이고 `VaultFileType` 이 받는 확장자일 때만 참이다. 화면은 참인 줄에만 단추를 그린다. HTML 은 한 파일만 들어가고 부르는 그림과 스타일은 따라오지 않는다
 - 계약 `contracts/control-plane/` 을 먼저 고치고 변경 조각을 더한다(`contracts/README.md` 의 "API 를 바꾸는 순서")
 
 ### PR3 의 실패와 일관성
@@ -344,7 +349,8 @@ PR3a 는 마이그레이션이 없고 계약을 바꾸지 않는다. PR3b 는 PR
 | REQ20 | 같은 통합 테스트. 그룹 공개 에이전트의 `NOT_ALLOWED`, 다른 사용자의 파일이 어느 결과에도 없음 |
 | 도구 목록 | `McpToolCatalogTest` 가 영어 요지와 목록 순서를 본다. `test/repo/tool-label-coverage.test.ts` 가 이름표를 본다 |
 | 운영 | 품질 묶음 `workspace` 의 문항을 배포 뒤 돌린다 |
-| REQ21 | PR3b 와 PR3c 가 이 표에 더한다 |
+| REQ21(서버) | `WorkspaceImportTest`(H2, 실제 HTTP). 가져오기와 원본 유지, 같은 바이트, `already` 와 지운 뒤 다시 가져오기, 같은 이름의 번호, 거절하는 형식과 폴더, 링크, 읽을 수 없는 파일, 빈 파일, 25MiB 초과, 다른 사용자의 공간, 목록의 거르기와 찾기, 하나 열기, 용량 초과, `importable` |
+| REQ21(화면) | PR3c 가 이 표에 더한다 |
 
 ## PR4, PR5: 사진 앨범과 골라 지우기
 
