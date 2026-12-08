@@ -11,10 +11,21 @@ export interface ListedPull {
   isCrossRepository?: boolean;
 }
 
+/**
+ * GitHub App 봇 작성자의 두 표기를 같은 봇으로 본다.
+ * REST API 는 `<slug>[bot]` 로, `gh pr list --json author` 는 `app/<slug>` 로 돌려준다.
+ */
+export function isSameBot(actual: string | undefined, login: string): boolean {
+  if (!actual) return false;
+  if (actual === login) return true;
+  const slug = login.endsWith("[bot]") ? login.slice(0, -"[bot]".length) : null;
+  return slug !== null && slug !== "" && actual === `app/${slug}`;
+}
+
 /** 이 저장소 소유 브랜치와 봇 작성자가 함께 맞는 열린 PR 번호. 없으면 null. */
 export function selectVersionPr(pulls: readonly ListedPull[], owner: string, login: string): number | null {
   for (const pull of pulls) {
-    if (pull.author?.login !== login) continue;
+    if (!isSameBot(pull.author?.login, login)) continue;
     if (pull.headRepositoryOwner?.login !== owner) continue;
     if (pull.isCrossRepository === true) continue;
     return pull.number;
