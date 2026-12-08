@@ -7,6 +7,7 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.artifact.application.ArtifactVaultImports;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
 import com.bifos.assistant.chat.artifact.domain.type.VaultOrigin;
 import com.bifos.assistant.chat.artifact.infra.ChatArtifactRepository;
@@ -82,6 +83,9 @@ class McpFileSpaceSearchToolTest {
     ArtifactVaultService vault;
 
     @Autowired
+    ArtifactVaultImports imports;
+
+    @Autowired
     AgentExecutionRepository executions;
 
     @Autowired
@@ -135,7 +139,12 @@ class McpFileSpaceSearchToolTest {
     @AfterEach
     void tearDown() {
         List<Long> chats = List.of(dadChat.id(), momChat.id());
-        rows.deleteAll(rows.findAll().stream().filter(row -> chats.contains(row.conversationId())).toList());
+        List<Long> owners = List.of(dad.id(), mom.id());
+        rows.deleteAll(rows.findAll().stream()
+            // List.of 의 contains 는 null 을 받지 않는다. 가져온 행은 대화 번호가, 대화 결과물 행은 주인이 비어 있다.
+            .filter(row -> row.conversationId() != null && chats.contains(row.conversationId())
+                || row.vaultUserId() != null && owners.contains(row.vaultUserId()))
+            .toList());
         dataKeys.forgetCachedKeys();
     }
 
@@ -176,6 +185,24 @@ class McpFileSpaceSearchToolTest {
         assertThat(byChat.path("files").get(0).path("title").asString()).isEqualTo("notes.txt");
         assertThat(byBody.path("files")).isEmpty();
         assertThat(byBody.path("message").asString()).contains("없다고 답하고");
+    }
+
+
+    @Test
+    @DisplayName("작업 폴더에서 가져와 대화가 없는 파일도 이름으로 찾히고 대화 칸은 비어 있다")
+    void findsWorkspaceImportWithoutConversation() throws Exception {
+        long imported = imports.importFromWorkspace(dad.id(), "가계부/고양이 사료.csv", "날짜,금액\n".getBytes(StandardCharsets.UTF_8))
+            .item().id();
+
+        JsonNode result = search(json.createObjectNode().put("query", "사료"));
+
+        assertThat(isError(result)).as(text(result)).isFalse();
+        JsonNode file = body(result).path("files").get(0);
+        assertThat(body(result).path("files")).hasSize(1);
+        assertThat(file.path("title").asString()).isEqualTo("고양이 사료.csv");
+        assertThat(file.path("kind").asString()).isEqualTo("table");
+        assertThat(file.path("conversation").isNull()).isTrue();
+        assertThat(file.path("link").asString()).isEqualTo("/files?item=" + imported);
     }
 
 
