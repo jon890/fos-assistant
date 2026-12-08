@@ -1,0 +1,49 @@
+{
+  "name": "pr6b-server",
+  "description": "구매 흐름 PR6b 서버: 다시 찾기, 막힌 넘기기의 다시 하기, 승인 카드의 facts 와 choices, 배송지",
+  "pr_scope": "시간이 지난 하위 작업 카드의 다시 찾기 API 와 RETRIED, 넘기기 닫기의 RETRY, 구매 승인 카드 응답의 facts 와 choices 와 배송지를 서버 계약으로 만든다.",
+  "deferred": [
+    {
+      "what": "PR7b 웹: 시간 지남의 다시 찾기 단추, 막힌 넘기기의 다시 하기 단추, 승인 카드를 facts 와 choices 로 그리기",
+      "why": "설계의 PR 나눔 표가 서버와 웹을 층으로 나눈다",
+      "after": "이 PR 머지 뒤 PR7b 웹. 둘은 함께 배포한다"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-08",
+  "spec": "docs/features/connectors/purchase-flow/spec.md",
+  "design": "docs/features/connectors/purchase-flow/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ11",
+    "REQ15"
+  ],
+  "total_phases": 3,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ15"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ15"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ11"
+      ]
+    }
+  ]
+}
