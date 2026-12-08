@@ -18,6 +18,7 @@ export function ExpandableRow({
   entering = false,
   tone = "plain",
   anchorId,
+  marks,
   children,
 }: {
   title: string;
@@ -32,6 +33,8 @@ export function ExpandableRow({
   tone?: "plain" | "review";
   /** 다른 화면에서 이 줄로 스크롤할 때 찾는 id 다. */
   anchorId?: string;
+  /** 제목 줄 아래, 펼치기 단추 밖에 그리는 표시다. 단추 안에 둘 수 없는 링크가 여기 온다. */
+  marks?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const id = useId();
@@ -90,6 +93,7 @@ export function ExpandableRow({
           />
         </button>
       </h3>
+      {marks}
       {open ? (
         <div id={panelId} className="border-t border-border px-4 py-3">
           {children}

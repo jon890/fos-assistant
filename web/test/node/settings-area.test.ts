@@ -10,7 +10,7 @@ test("설정 묶음에 작업 기록, 예약 작업, 기억이 들고 외부 서
   assert.deepEqual(
     SETTINGS_GROUPS.map((group) => [group.label, group.links.map((link) => link.href)]),
     [
-      ["비서", ["/agents", "/settings/ai-subscription"]],
+      ["비서", ["/settings/profile", "/agents", "/settings/ai-subscription"]],
       ["대화", ["/settings/work-log", "/tasks", "/memory"]],
       ["알림", ["/settings/notifications", "/settings/briefing"]],
       ["연결", ["/browser"]],
@@ -51,4 +51,5 @@ test("설정 첫 줄은 에이전트이며 실행 상세는 설정 줄을 고르
   assert.equal(selectedSettingsHref("/tasks/1"), "/tasks");
   assert.equal(selectedSettingsHref("/settings/history"), null);
   assert.equal(selectedSettingsHref("/settings/work-log"), "/settings/work-log");
+  assert.equal(selectedSettingsHref("/settings/profile"), "/settings/profile");
 });

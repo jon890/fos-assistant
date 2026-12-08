@@ -455,6 +455,8 @@ public enum ErrorCode {
     PROFILE_NOT_READY(HttpStatus.CONFLICT),
     /** 확인하려는 프로필 칸이 비었다. */
     PROFILE_FIELD_EMPTY(HttpStatus.CONFLICT),
+    /** 화면이 본 프로필 칸 값이 잠근 뒤 읽은 지금 값과 다르다. 그사이 대화나 다른 탭이 바꾼 값을 옛 화면 값으로 덮지 않는다. */
+    PROFILE_FIELD_CHANGED(HttpStatus.CONFLICT),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR);
 
 

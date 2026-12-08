@@ -1191,6 +1191,7 @@ components:
       - SHARED_INSTRUCTION_UNREADABLE
       - PROFILE_NOT_READY
       - PROFILE_FIELD_EMPTY
+      - PROFILE_FIELD_CHANGED
       - INTERNAL_ERROR
     ToolsetTier:
       type: string

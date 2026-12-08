@@ -1,6 +1,6 @@
 # 사용자 프로필
 
-상태: 설계까지
+상태: 구현됨
 
 covers: `docs/features/memory/user-profile/spec.md`
 
@@ -8,7 +8,14 @@ covers: `docs/features/memory/user-profile/spec.md`
 예를 들어 온보딩에서 "어떻게 불러드릴까요?" 에 "지수" 라고 답하면, 비서는 "지수님, 확인해 보셔야 할 게 있어요" 처럼 부른다.
 대화에서 "앞으로 지수라고 불러" 라고 해도 비서가 바로 프로필을 고치고 "앞으로 지수님이라고 부를게요" 한 줄을 남긴다.
 
-요구와 결정은 [스펙](spec.md), 저장과 한 곳 원칙을 지키는 구조와 PR 나눔은 [설계](design.md), 프로필이 유일한 원본이라는 장기 결정은 [ADR-20261207 / user-profile-source](../../../adr/ADR-20261207-user-profile-source.md) 가 갖는다. 아직 구현하지 않았다.
+요구와 결정은 [스펙](spec.md), 저장과 한 곳 원칙을 지키는 구조와 PR 나눔은 [설계](design.md), 프로필이 유일한 원본이라는 장기 결정은 [ADR-20261207 / user-profile-source](../../../adr/ADR-20261207-user-profile-source.md) 가 갖는다.
+
+## 볼 곳
+
+- 서버: `backend/core/src/main/java/com/bifos/assistant/memory/userprofile/` 가 칸 검사와 저장, 온보딩 진행, 처음 나누기와 확인 흐름을 갖는다.
+- 화면: 설정의 "내 프로필"(`/settings/profile`, `web/src/components/profile/user-profile-settings.tsx`), 접속 때 뜨는 온보딩 창과 대화 화면 위 "프로필 채우기 이어 하기" 띠(`web/src/components/profile/onboarding-provider.tsx`), 기억 화면의 "프로필로 옮기는 중" 표시(`web/src/components/memory/profile-moving.tsx`).
+- 배포 뒤에는 실제 사용자 하나로 다음 날 아침 브리핑의 호칭과 말투, 실제 모델의 처음 나누기가 미리 채운 "내 프로필" 값과 기억 화면 표시를 확인한다. 둘 다 품질 묶음 문항으로 돌릴 수 없다(설계의 "검증 전략").
+- 처음 나누기는 하루 정리 실행의 스위치를 따른다. 꺼져 있으면 기억이 있는 사용자는 프로필이 켜지지 않아 "내 프로필" 이 값만 보이고, 온보딩 창과 띠도 없다.
 
 ## 다른 기능과의 관계
 
