@@ -84,6 +84,22 @@ test("카드 응답의 줄과 일 이름을 읽고 모양이 틀린 줄은 버�
   assert.equal(cards[0].subtasks[0].stepCount, 0);
 });
 
+test("브라우저 차례를 너무 오래 기다려 포기한 시간 지남 줄은 timedOut 이 BROWSER 이고, 모르는 값이나 없는 칸은 null 이다", () => {
+  const read = (timedOut: unknown) =>
+    safeTaskCards({
+      cards: [
+        {
+          taskId: null, workId: 8, answerExecutionId: 3, state: "TIMED_OUT", startedAt: "2026-12-09T00:00:00Z",
+          subtasks: [{ subtaskId: 1, name: "쿠팡 조회", state: "TIMED_OUT", timedOut }],
+        },
+      ],
+    }).cards[0].subtasks[0];
+  assert.equal(read("BROWSER").timedOut, "BROWSER");
+  assert.equal(subtaskStateText(read("BROWSER")), "시간이 지났어요");
+  assert.equal(read("OFFER").timedOut, null);
+  assert.equal(read(undefined).timedOut, null);
+});
+
 test("줄의 보고와 조작 수, 카드의 일부 끝남을 읽고, 일부 끝남은 끝난 카드에만 「일부 끝남」 이다", () => {
   const { cards } = safeTaskCards({
     cards: [
