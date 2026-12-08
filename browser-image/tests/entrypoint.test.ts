@@ -156,13 +156,30 @@ interface Started {
 }
 
 /** entrypoint 를 대역 자식들로 실행해 종료 코드, 시작한 명령, 끈 순서를 돌려준다. */
-async function runMain(t: TestContext, { display = ":5" as string | null, chromiumExit = 0, signalDuringDisplay = false } = {}) {
+/** main 을 부르고 테스트 프로세스의 umask 를 되돌린다. 잡은 프로필 잠금 fd 는 테스트가 끝나면 닫는다. */
+async function callMain(t: TestContext, host: Omit<EntrypointHost, "holdProfile">): Promise<number> {
+  const umask = process.umask();
+  try {
+    return await main({
+      ...host,
+      holdProfile: profile => {
+        const fd = holdProfile(profile);
+        if (fd !== null) t.after(() => closeSync(fd));
+        return fd;
+      },
+    });
+  } finally {
+    process.umask(umask);
+  }
+}
+
+async function runMain(t: TestContext, { display = ":5" as string | null, chromiumExit = 0, signalDuringDisplay = false, port = "40000" } = {}) {
   const profile = tempDir(t);
   const started: Started[] = [];
   const stopped: string[] = [];
   let stop = () => {};
-  const host: EntrypointHost = {
-    env: { BROWSER_PROFILE_DIR: profile, BROWSER_CDP_PORT: "40000", BROWSER_BACKEND_ADDRESS: "127.0.0.1" },
+  const host: Omit<EntrypointHost, "holdProfile"> = {
+    env: { BROWSER_PROFILE_DIR: profile, BROWSER_CDP_PORT: port, BROWSER_BACKEND_ADDRESS: "127.0.0.1" },
     startDisplay: async () => {
       if (signalDuringDisplay) stop();
       return { child: new FakeChild("xvfb", stopped), display };
@@ -177,13 +194,8 @@ async function runMain(t: TestContext, { display = ":5" as string | null, chromi
     },
   };
   const stderr = captureStderr(t);
-  const umask = process.umask();
-  try {
-    const code = await main(host);
-    return { code, started, stopped, stderr };
-  } finally {
-    process.umask(umask);
-  }
+  const code = await callMain(t, host);
+  return { code, started, stopped, stderr };
 }
 
 test("Chromium 이 headless 와 User-Agent 덮어쓰기 없이 정한 창 크기로 가상 디스플레이에 뜬다", async t => {
@@ -253,7 +265,7 @@ holdProfile(process.argv[1]); console.log("held"); setInterval(() => {}, 1000);`
   let displayStarted = false;
   const stderr = captureStderr(t);
 
-  const code = await main({
+  const code = await callMain(t, {
     env: { BROWSER_PROFILE_DIR: profile, BROWSER_CDP_PORT: "40000", BROWSER_BACKEND_ADDRESS: "127.0.0.1" },
     startDisplay: async () => {
       displayStarted = true;
@@ -266,6 +278,18 @@ holdProfile(process.argv[1]); console.log("held"); setInterval(() => {}, 1000);`
   assert.equal(code, 75);
   assert.equal(displayStarted, false);
   assert.deepEqual(stderr, ["browser profile is used by another container"]);
+});
+
+test("CDP 포트가 비었거나 숫자가 아니면 자식을 띄우지 않고 실패한다", async t => {
+  for (const port of ["", " ", "47311x"]) {
+    await assert.rejects(runMain(t, { port }), /BROWSER_CDP_PORT/, JSON.stringify(port));
+  }
+});
+
+test("main 을 불러도 테스트 프로세스의 umask 가 그대로다", async t => {
+  const before = process.umask();
+  await runMain(t);
+  assert.equal(process.umask(), before);
 });
 
 test("끌 때 Chromium 을 먼저 끄고 가상 디스플레이를 나중에 끈다", async () => {

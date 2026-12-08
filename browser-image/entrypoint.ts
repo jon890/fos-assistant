@@ -194,12 +194,14 @@ export interface EntrypointHost {
   env: NodeJS.ProcessEnv;
   startDisplay(): Promise<{ child: Child; display: string | null }>;
   spawn(command: string[], options: { env?: NodeJS.ProcessEnv; stdio: StdioOptions }): Child;
+  holdProfile(profile: string): number | null;
   onStopSignal(handler: () => void): void;
 }
 
 export const nodeHost: EntrypointHost = {
   env: process.env,
   startDisplay,
+  holdProfile,
   spawn: (command, options) => wrapChild(spawn(command[0], command.slice(1), options)),
   onStopSignal: handler => {
     process.on("SIGTERM", handler);
@@ -217,13 +219,15 @@ export async function main(host: EntrypointHost = nodeHost): Promise<number> {
   process.umask(0o077);
   // 프로필 경로는 우리 환경 값이라 이미지가 빌드 인자로 받아 넘긴다
   const profile = requiredEnv(host.env, "BROWSER_PROFILE_DIR");
-  if (holdProfile(profile) === null) {
+  if (host.holdProfile(profile) === null) {
     console.error("browser profile is used by another container");
     return PROFILE_BUSY;
   }
   clearSingletons(profile);
-  const port = Number(requiredEnv(host.env, "BROWSER_CDP_PORT"));
-  if (!Number.isInteger(port)) throw new Error("BROWSER_CDP_PORT 가 정수가 아니다");
+  // 옮기기 전 Python 의 int() 처럼 빈 값과 숫자가 아닌 값은 거절한다. Number("") 는 0 이라 따로 본다
+  const portText = requiredEnv(host.env, "BROWSER_CDP_PORT").trim();
+  if (!/^\d+$/.test(portText)) throw new Error("BROWSER_CDP_PORT 가 정수가 아니다");
+  const port = Number(portText);
   const named: NamedChild[] = [];
   let stopping = false;
   let stopRequested = () => {};

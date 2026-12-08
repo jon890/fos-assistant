@@ -23,8 +23,9 @@ RUN for name in BROWSER_UID BROWSER_GID BROWSER_PROFILE_DIR BROWSER_CDP_PORT BRO
     done
 
 # xvfb 는 Chromium 을 headless 없이 띄울 가상 디스플레이다. /tmp/.X11-unix 는 root 소유의 sticky 디렉터리로 미리 만든다.
+# libstdc++6 은 아래에서 복사하는 node 실행 파일이 기대는 라이브러리다. chromium 도 깔지만 그 의존에 기대지 않으려고 적는다.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends chromium fonts-noto-cjk xvfb \
+    && apt-get install -y --no-install-recommends chromium fonts-noto-cjk libstdc++6 xvfb \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g "$BROWSER_GID" browser \
     && useradd -u "$BROWSER_UID" -g browser -m browser \
