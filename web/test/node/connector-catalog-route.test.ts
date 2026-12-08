@@ -11,6 +11,7 @@ import * as connectionRelease from "../../packages/shared/src/lib/connection-rel
 import * as connectionOAuth from "../../packages/shared/src/lib/connection-oauth.ts";
 import * as connectionStart from "../../src/lib/connection-start.ts";
 import { AGENT_CODE_PATTERN } from "../../packages/shared/src/lib/agent.ts";
+import { contractCalls } from "./contract-call.ts";
 
 const SVG =
   "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=";
@@ -51,10 +52,10 @@ async function getCatalog(items: unknown[]): Promise<Response> {
   );
   const dependencies: Record<string, unknown> = {
     "@/lib/control-plane": {
-      callControlPlane: async (path: string) => {
-        assert.equal(path, "/api/v1/connectors");
-        return { ok: true, status: 200, data: items };
-      },
+      ...contractCalls(async (path: string) => {
+          assert.equal(path, "/api/v1/connectors");
+          return { ok: true, status: 200, data: items };
+        }),
     },
     "@/lib/agent-connections-block": connectionBlock,
     "@/lib/connection": connection,

@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.LocalDate;
 import com.bifos.assistant.memory.application.dto.ProvenanceLink;
+import com.bifos.assistant.memory.presentation.MemoryDtos.ProvenanceView;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import java.util.List;
 import java.util.UUID;
@@ -23,10 +24,11 @@ public final class TaskKnowledgeDtos {
     public record GroupView(String site, String title, List<ItemView> items) {
     }
 
+    /** 출처 표시는 기억 화면과 같은 {@link ProvenanceView} 로 낸다. 화면이 같은 출처 컴포넌트로 그린다. */
     public record ItemView(Long id, String title, String content, int revision, LocalDate lastUsedOn, UUID conversationId,
-        List<ProvenanceLink> provenance, boolean archived, List<TaskKnowledgeCleanupReason> cleanupReasons) {
+        List<ProvenanceView> provenance, boolean archived, List<TaskKnowledgeCleanupReason> cleanupReasons) {
         static ItemView from(Memory item, UUID conversationId, List<ProvenanceLink> marks, List<TaskKnowledgeCleanupReason> reasons) {
-            return new ItemView(item.id(), item.title(), item.readable() ? item.content() : "", item.revision(), item.lastUsedOn(), conversationId, marks,
+            return new ItemView(item.id(), item.title(), item.readable() ? item.content() : "", item.revision(), item.lastUsedOn(), conversationId, ProvenanceView.of(marks),
                 item.retrieval() == MemoryRetrieval.ARCHIVE, reasons);
         }
     }

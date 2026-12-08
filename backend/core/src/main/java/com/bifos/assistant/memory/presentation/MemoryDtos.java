@@ -200,7 +200,7 @@ public final class MemoryDtos {
      * 출처 표시 하나다. 뜻은 {@link ProvenanceLink} 가 갖는다. {@code conversationId} 는 대화 화면이 여는 대화의 공개 식별자다.
      */
     public record ProvenanceView(String kind, Instant at, UUID conversationId, Long executionId) {
-        static List<ProvenanceView> of(List<ProvenanceLink> links) {
+        public static List<ProvenanceView> of(List<ProvenanceLink> links) {
             if (links == null) {
                 return List.of();
             }

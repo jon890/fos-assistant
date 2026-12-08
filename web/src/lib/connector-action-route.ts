@@ -1,3 +1,5 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered } from "@/lib/contract-fields";
 import type { AgentLabel } from "@/lib/delegation";
 import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-response";
@@ -78,12 +80,15 @@ type Kind = "actions" | "action" | "grants" | "conversationGrants" | "none";
 
 /** 응답 모양이 계약과 달라 읽다가 던져도 고정 오류로 돌린다. */
 export async function connectorActionCall<T>(
-  path: string,
+  target: string | (() => Promise<ControlPlaneResult<unknown>>),
   kind: Kind,
   init: { method?: string; body?: unknown } = {},
 ): Promise<ControlPlaneResult<T>> {
   try {
-    const result = await callControlPlane<unknown>(path, init);
+    const result =
+      typeof target === "string"
+        ? await callControlPlane<unknown>(target, init)
+        : await target();
     if (!result.ok) return result;
     return { ...result, data: safeData(kind, result.data) as T };
   } catch {
@@ -350,3 +355,11 @@ function safeGrant(value: unknown): ConnectorGrant {
     expiresAt: text(item.expiresAt),
   };
 }
+
+type S = components["schemas"];
+
+/** 승인 줄과 상시 허락 화면 타입이 계약의 칸을 모두 받는지 타입 검사가 본다 */
+export const CONNECTOR_ACTION_CONTRACT_FIELDS: [
+  ContractFieldsCovered<S["ActionView"], ConnectorAction>,
+  ContractFieldsCovered<S["GrantView"], ConnectorGrant>,
+] = [{}, {}];

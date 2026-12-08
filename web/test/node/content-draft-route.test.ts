@@ -5,6 +5,7 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
 import * as conversationId from "../../src/lib/conversation-id.ts";
+import { contractCalls } from "./contract-call.ts";
 
 const ID = "0f0e0d0c-0b0a-4908-8706-050403020100";
 const OTHER = "1f0e0d0c-0b0a-4908-8706-050403020100";
@@ -23,10 +24,10 @@ async function callRoute(
   const calls: string[] = [];
   const dependencies: Record<string, unknown> = {
     "@/lib/control-plane": {
-      callControlPlane: async (path: string) => {
+      ...contractCalls(async (path: string) => {
         calls.push(path);
         return answer;
-      },
+      }),
     },
     "@/lib/conversation-id": conversationId,
     "@/lib/api-response": {

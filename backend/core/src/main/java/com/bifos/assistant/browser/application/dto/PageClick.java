@@ -18,6 +18,8 @@ public record PageClick(Status status, String site) {
         OWNED_SITE,
         /** 읽는 사이 다른 페이지로 갔거나 누르기 직전 요소가 달라졌다. */
         PAGE_CHANGED,
+        /** 그 탭이 접속하지 못한 주소의 Chrome 오류 화면이다({@code PageReadStatus#PAGE_UNREACHABLE}). */
+        PAGE_UNREACHABLE,
         /** 그 번호의 요소가 지금 화면에 없다. */
         UNKNOWN_ELEMENT,
         /** 사람만 할 요소다. */

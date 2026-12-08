@@ -1,3 +1,4 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
 import type { PreparedDisplay } from "@/lib/prepared-display";
 import type { AgentLabel } from "@/lib/delegation";
 import type { ToolRisk } from "@/lib/connection";
@@ -82,13 +83,7 @@ export function browserQueueText(queue: BrowserQueue): string {
 }
 
 /** 이 대화에서 계속 허용 중인 도구 한 개다. 화면에는 `title` 을 보인다. */
-export type ConversationGrant = {
-  grantId: number;
-  title: string;
-  expiresAt: string;
-  /** 대화의 에이전트와 다른 에이전트에만 통하는 허락이면 그 이름이다. 아니면 null 이다. */
-  agentName: string | null;
-};
+export type ConversationGrant = components["schemas"]["ConversationGrantView"];
 
 /** 묻지 않고 실행하게 허락한 도구 한 개다. 화면에는 `title` 을 보인다. */
 export type ConnectorGrant = {

@@ -44,6 +44,8 @@ final class PageReadScript {
     /** 한 화면에서 돌려줄 선택지 이름 수 상한이다. */
     static final int MAX_ALL_OPTIONS = 400;
     private static final int MAX_TITLE = 300;
+    /** 접속하지 못한 주소 대신 Chrome 이 띄우는 오류 화면의 문서 주소 머리다. 페이지 스크립트가 아니라 브라우저가 정한다. */
+    private static final String CHROME_ERROR = "chrome-error://";
     private static final List<String> KINDS = List.of("link", "button", "input", "select", "textarea", "editor");
     /** 식이 문서 차례대로 매긴 요소 번호다. */
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
@@ -112,13 +114,17 @@ final class PageReadScript {
 
     /**
      * {@link #parse(JsonNode, String)} 에 더해, 식이 돌 때의 {@code location.href} 가 {@code allowed} 를 지나지 않으면
-     * {@link PageReadStatus#PAGE_CHANGED} 로 버린다. 탭 목록의 주소와 달리 페이지가 꾸미지 못한다.
+     * {@link PageReadStatus#PAGE_CHANGED} 로 버린다. 탭 목록의 주소와 달리 페이지가 꾸미지 못한다. 그 주소가 Chrome 오류 화면이면 열려던 주소에
+     * 접속하지 못한 것이라 {@link PageReadStatus#PAGE_UNREACHABLE} 이다. 이때 탭 목록에는 열려던 주소가 그대로 남는다.
      */
     static PageRead parse(JsonNode result, String site, Predicate<String> allowed) {
         if (result == null || result.has("exceptionDetails") || !result.path("result").path("value").isObject()) {
             throw new IllegalStateException("page read script failed");
         }
         JsonNode value = result.path("result").path("value");
+        if (value.path("url").asString("").startsWith(CHROME_ERROR)) {
+            return PageRead.failed(PageReadStatus.PAGE_UNREACHABLE);
+        }
         if (!allowed.test(value.path("url").asString(""))) {
             return PageRead.failed(PageReadStatus.PAGE_CHANGED);
         }

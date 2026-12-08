@@ -12,6 +12,7 @@ import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.usage.execution.application.ModelRoundTrips;
 import com.bifos.assistant.usage.execution.application.dto.ModelRoundTrip;
 import com.bifos.assistant.usage.execution.application.dto.ModelSessionTrace;
@@ -401,7 +402,7 @@ class ModelTraceEndpointTest {
         if (bearer != null) {
             request.header("Authorization", "Bearer " + bearer);
         }
-        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        return InternalResponseContract.check(client.send(request.build(), HttpResponse.BodyHandlers.ofString()));
     }
 
 

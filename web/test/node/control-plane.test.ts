@@ -19,6 +19,7 @@ type ControlPlane = {
       params?: Record<string, string | number>;
       query?: Record<string, string | undefined>;
       body?: unknown;
+      headers?: Record<string, string>;
     },
   ) => Promise<unknown>;
   requestContract: typeof import("../../src/lib/control-plane.ts").requestContract;
@@ -92,6 +93,24 @@ test("계약 경로의 변수를 인코딩하고 기존 Control Plane 호출로 
   assert.equal(url.searchParams.get("executionIds"), "1,2");
   assert.equal(calls[0].init?.method, "GET");
   assert.deepEqual(result, { ok: true, status: 200, data: [] });
+});
+
+test("계약 호출은 계약이 적은 머리글을 메서드, 본문과 함께 보내고 인증 머리글은 호출 함수 값이 이긴다", async (t) => {
+  const { calls } = stubFetch(t, async () => Response.json({}));
+  const { callContract } = await loadControlPlane(ENV);
+
+  await callContract("post", "/api/v1/product-offers/{offerId}/choose", {
+    params: { offerId: "offer-1" },
+    body: { seller: 1 },
+    headers: { "X-Fos-Purchase-Approval": "1", Authorization: "Bearer fake" },
+  });
+
+  const headers = new Headers(calls[0].init?.headers);
+  assert.equal(new URL(calls[0].url).pathname, "/api/v1/product-offers/offer-1/choose");
+  assert.equal(calls[0].init?.method, "POST");
+  assert.equal(calls[0].init?.body, JSON.stringify({ seller: 1 }));
+  assert.equal(headers.get("X-Fos-Purchase-Approval"), "1");
+  assert.notEqual(headers.get("Authorization"), "Bearer fake");
 });
 
 test("알림 첫 쪽 요청은 커서 없이 쪽 크기를 보내고 읽지 않은 수를 돌려준다", async (t) => {

@@ -2,6 +2,8 @@
  * 맡긴 일 카드와 하위 작업 줄의 한 줄 값이다. 뜻은 `docs/features/chat/mobile-default-chat/spec.md` 의 DECISION4 가 갖는다.
  * Node 테스트가 읽는 런타임 모듈이라 상대 import 를 쓴다(rule-59).
  */
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered } from "@/lib/contract-fields";
 import {
   toolLabel,
   type ConnectorToolName,
@@ -75,3 +77,10 @@ export function safeProgress(value: unknown): TaskProgress | null {
     ? { text, toolName, connector, browserWait }
     : { text, toolName, connector };
 }
+
+type S = components["schemas"];
+
+/** 위 화면 타입이 계약의 카드 진행 줄 칸을 모두 받는지 타입 검사가 본다 */
+export const TASK_PROGRESS_CONTRACT_FIELDS: [
+  ContractFieldsCovered<NonNullable<S["TaskCardProgress"]>, TaskProgress>,
+] = [{}];

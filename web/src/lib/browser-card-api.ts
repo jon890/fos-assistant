@@ -1,11 +1,8 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
 import { callConnectorApi } from "@/lib/connector-action";
 
 /** 답 안 브라우저 카드가 보일 탭이다. 항목이 없으면 탭과 사이트가 비고 `live` 가 거짓이다. */
-export type BrowserCardTab = {
-  tabId: string | null;
-  site: string | null;
-  live: boolean;
-};
+export type BrowserCardTab = components["schemas"]["BrowserCardResponse"];
 
 const TAB_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 

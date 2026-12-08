@@ -50,6 +50,8 @@ type ContractOptions = {
   params?: Record<string, string | number>;
   query?: Record<string, QueryValue | readonly QueryValue[] | undefined>;
   body?: unknown;
+  /** 계약이 머리글 매개변수로 적은 값이다. 인증과 본문 종류는 호출 함수 값이 이긴다 */
+  headers?: Record<string, string>;
 };
 
 export type ContractArgs<
@@ -76,4 +78,16 @@ export function contractPath(
     }
   }
   return query.size > 0 ? `${path}?${query}` : path;
+}
+
+/** 계약 호출의 메서드, 본문, 머리글이다. 인증과 본문 종류 머리글은 Control Plane 호출 함수가 정한다 */
+export function contractInit(
+  method: string,
+  options: ContractOptions | undefined,
+) {
+  return {
+    method: method.toUpperCase(),
+    body: options?.body,
+    headers: options?.headers,
+  };
 }

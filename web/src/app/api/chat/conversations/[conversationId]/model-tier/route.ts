@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { isConversationId } from "@/lib/conversation-id";
 import { readJsonBody } from "@/lib/json-body";
 import { errorResponse } from "@/lib/api-response";
@@ -18,9 +18,10 @@ export async function PUT(request: Request, context: RouteContext) {
   }
   const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;
-  const result = await callControlPlane<unknown>(
-    `/api/v1/chat/conversations/${conversationId}/model-tier`,
-    { method: "PUT", body: parsed.body },
+  const result = await callContract(
+    "put",
+    "/api/v1/chat/conversations/{conversationId}/model-tier",
+    { params: { conversationId }, body: parsed.body },
   );
   if (!result.ok) {
     return errorResponse(result.code, result.message, result.status);

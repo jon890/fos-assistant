@@ -13,6 +13,7 @@ import {
 } from "../../src/lib/handoff-retry.ts";
 import * as conversationId from "../../src/lib/conversation-id.ts";
 import * as controlPlaneLog from "../../packages/shared/src/lib/control-plane-log.ts";
+import { contractCalls } from "./contract-call.ts";
 
 const CONVERSATION = "0190f5b4-0000-7000-8000-000000000001";
 
@@ -32,13 +33,13 @@ async function getHandoffs(rows: unknown): Promise<Response> {
   );
   const dependencies: Record<string, unknown> = {
     "@/lib/control-plane": {
-      callControlPlane: async (path: string) => {
+      ...contractCalls(async (path: string) => {
         assert.equal(
           path,
           `/api/v1/chat/conversations/${CONVERSATION}/handoffs`,
         );
         return { ok: true, status: 200, data: rows };
-      },
+      }),
     },
     "@/lib/connector-action-route": {
       connectorActionResponse: () => new Response(null, { status: 502 }),
@@ -126,10 +127,10 @@ async function closeHandoff(
   );
   const dependencies: Record<string, unknown> = {
     "@/lib/control-plane": {
-      callControlPlane: async (path: string, init: unknown) => {
+      ...contractCalls(async (path: string, init: unknown) => {
         calls.push({ path, init });
         return { ok: true, status: 200, data: answer };
-      },
+      }),
     },
     "@/lib/connector-action-route": {
       connectorActionResponse: () => new Response(null, { status: 502 }),

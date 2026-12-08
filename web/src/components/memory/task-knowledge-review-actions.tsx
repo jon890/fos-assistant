@@ -16,7 +16,7 @@ export function TaskKnowledgeReviewActions({
   submit,
 }: {
   source: TaskKnowledgeItem;
-  options: TaskKnowledgeItem[];
+  options: readonly TaskKnowledgeItem[];
   busy: boolean;
   submit(revision: number, review: TaskKnowledgeReview, done: () => void): void;
 }) {

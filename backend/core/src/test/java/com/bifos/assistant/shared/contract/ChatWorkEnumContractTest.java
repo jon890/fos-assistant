@@ -1,0 +1,179 @@
+package com.bifos.assistant.shared.contract;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.domain.type.ButtonUse;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
+import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftJobStatus;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.handoff.application.dto.ConnectionStartView;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
+import com.bifos.assistant.connector.handoff.application.dto.TaskStopResult;
+import com.bifos.assistant.finishedwork.domain.type.FinishedKind;
+import com.bifos.assistant.finishedwork.domain.type.FinishedState;
+import com.bifos.assistant.orchestration.application.dto.AskClosedReason;
+import com.bifos.assistant.orchestration.application.dto.AskState;
+import com.bifos.assistant.orchestration.domain.SubtaskReport;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
+import com.bifos.assistant.taskcatalog.application.dto.SuggestionsView;
+import io.swagger.v3.oas.models.media.Schema;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+/** 대화 영역 작업 경로의 응답 enum 칸이 Java enum 이나 문자열 상수와 같은 값 집합인지 본다. Java 에 값을 더하고 계약을 고치지 않으면 실패한다. */
+class ChatWorkEnumContractTest {
+
+    static Stream<Arguments> enums() {
+        return Stream.of(
+            Arguments.of("LoginCardState", "step", LoginStep.class),
+            Arguments.of("TaskCardView", "state", TaskCardState.class),
+            Arguments.of("SubtaskLineView", "state", SubtaskLineState.class),
+            Arguments.of("HandoffView", "need", HandoffNeed.class),
+            Arguments.of("HandoffCloseView", "result", HandoffCloseResult.class),
+            Arguments.of("TaskStopView", "result", TaskStopResult.class),
+            Arguments.of("ContentDraftJobView", "status", ContentDraftJobStatus.class),
+            Arguments.of("FinishedItem", "kind", FinishedKind.class),
+            Arguments.of("FinishedItem", "state", FinishedState.class),
+            Arguments.of("FinishedLine", "kind", FinishedKind.class),
+            Arguments.of("FinishedLine", "state", FinishedState.class),
+            Arguments.of("FinishedMember", "state", FinishedState.class),
+            Arguments.of("WorkAskView", "closedReason", AskClosedReason.class),
+            Arguments.of("TaskCatalogSuggestions", "state", SuggestionsView.State.class));
+    }
+
+
+    @ParameterizedTest(name = "{0}.{1} 칸의 계약 값이 {2} 와 같다")
+    @DisplayName("작업 경로 응답의 enum 칸 값이 Java enum 과 같다")
+    @MethodSource("enums")
+    void propertyEnumMatchesJava(String schema, String property, Class<? extends Enum<?>> type) {
+        Schema<?> owner = ContractFiles.load().getComponents().getSchemas().get(schema);
+        Schema<?> found = owner.getProperties().get(property);
+
+        assertThat(values(found)).as(schema + "." + property).containsExactlyInAnyOrderElementsOf(names(type));
+    }
+
+
+    @ParameterizedTest(name = "공용 스키마 {0} 의 계약 값이 Java enum 과 같다")
+    @DisplayName("작업 경로가 쓰는 공용 enum 스키마 값이 Java enum 과 같다")
+    @MethodSource("shared")
+    void sharedEnumMatchesJava(String schema, Class<? extends Enum<?>> type) {
+        Schema<?> found = ContractFiles.load().getComponents().getSchemas().get(schema);
+
+        assertThat(values(found)).as(schema).containsExactlyInAnyOrderElementsOf(names(type));
+    }
+
+
+    static Stream<Arguments> shared() {
+        return Map.<String, Class<? extends Enum<?>>>of(
+            "AskState", AskState.class,
+            "WorkPlanState", WorkPlanView.State.class,
+            "DeliveryStatus", DeliveryStatus.class,
+            "SubtaskStatus", SubtaskStatus.class,
+            "LoginButtonUse", ButtonUse.class).entrySet().stream()
+            .map(entry -> Arguments.of(entry.getKey(), entry.getValue()));
+    }
+
+
+    static Stream<Arguments> refs() {
+        return Stream.of(
+            Arguments.of("DeliveryRef", "status", "DeliveryStatus"),
+            Arguments.of("DeliveryView", "status", "DeliveryStatus"),
+            Arguments.of("SubtaskResultView", "status", "SubtaskStatus"),
+            Arguments.of("ConnectionCardView", "status", "ConnectionStatus"),
+            Arguments.of("ConnectionStartView", "result", "ConnectionStartResult"),
+            Arguments.of("LoginCardState", "screen", "LoginScreenWeight"),
+            Arguments.of("SubtaskReportField", "state", "SubtaskReportFieldState"),
+            Arguments.of("Action", "use", "LoginButtonUse"));
+    }
+
+
+    @ParameterizedTest(name = "{0}.{1} 칸이 공용 스키마 {2} 를 가리킨다")
+    @DisplayName("Java 가 정해진 값만 내는 문자열 칸은 공용 enum 스키마를 가리킨다")
+    @MethodSource("refs")
+    void propertyRefersSharedEnum(String schema, String property, String shared) {
+        Schema<?> owner = ContractFiles.load().getComponents().getSchemas().get(schema);
+        Schema<?> found = owner.getProperties().get(property);
+
+        assertThat(refName(found)).as(schema + "." + property).isEqualTo(shared);
+    }
+
+
+    @Test
+    @DisplayName("연결하기 결과의 계약 값이 ConnectionStartView 의 문자열 상수와 같다")
+    void connectionStartResultMatchesJava() {
+        assertThat(values(shared("ConnectionStartResult"))).containsExactlyInAnyOrderElementsOf(constants(ConnectionStartView.class));
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드 단추 무게의 계약 값이 LoginCardState 의 문자열 상수와 같다")
+    void loginScreenWeightMatchesJava() {
+        assertThat(values(shared("LoginScreenWeight"))).containsExactlyInAnyOrderElementsOf(constants(LoginCardState.class));
+    }
+
+
+    @Test
+    @DisplayName("바꾼 칸 상태의 계약 값이 저장 전에 검사하는 SubtaskReport.STATES 와 같다")
+    void subtaskReportFieldStateMatchesJava() {
+        assertThat(values(shared("SubtaskReportFieldState"))).containsExactlyInAnyOrderElementsOf(SubtaskReport.STATES);
+    }
+
+
+    private static Schema<?> shared(String schema) {
+        return ContractFiles.load().getComponents().getSchemas().get(schema);
+    }
+
+
+    /** 칸이 가리키는 스키마 이름이다. null 을 함께 받는 칸은 {@code oneOf} 의 {@code $ref} 를 본다. */
+    private static String refName(Schema<?> property) {
+        String ref = property.get$ref();
+        if (ref == null && property.getOneOf() != null) {
+            ref = property.getOneOf().stream().map(Schema::get$ref).filter(Objects::nonNull).findFirst().orElse(null);
+        }
+        return ref == null ? null : ref.substring(ref.lastIndexOf('/') + 1);
+    }
+
+
+    /** 클래스에 둔 공개 문자열 상수의 값이다. 상수를 더하고 계약을 고치지 않으면 대조가 실패한다. */
+    private static List<String> constants(Class<?> type) {
+        return Arrays.stream(type.getDeclaredFields())
+            .filter(field -> field.getType() == String.class)
+            .filter(field -> Modifier.isPublic(field.getModifiers()) && Modifier.isStatic(field.getModifiers()) && Modifier.isFinal(field.getModifiers()))
+            .map(ChatWorkEnumContractTest::constantValue)
+            .toList();
+    }
+
+
+    private static String constantValue(Field field) {
+        try {
+            return (String)field.get(null);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+
+    private static List<String> values(Schema<?> schema) {
+        return schema.getEnum().stream().filter(Objects::nonNull).map(Object::toString).toList();
+    }
+
+
+    private static List<String> names(Class<? extends Enum<?>> type) {
+        return Arrays.stream(type.getEnumConstants()).map(Enum::name).toList();
+    }
+}

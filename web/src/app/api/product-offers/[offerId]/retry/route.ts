@@ -1,3 +1,4 @@
+import { callContract } from "@/lib/control-plane";
 import { rejectCrossOrigin } from "@/lib/same-origin";
 import { isOfferId, type ProductOffer } from "@/lib/product-offer";
 import {
@@ -20,9 +21,11 @@ export async function POST(request: Request, { params }: Context) {
   if (!isOfferId(offerId)) return invalidProductOfferRequest();
   return productOfferResponse(
     await productOfferCall<ProductOffer>(
-      `/api/v1/product-offers/${offerId}/retry`,
+      () =>
+        callContract("post", "/api/v1/product-offers/{offerId}/retry", {
+          params: { offerId },
+        }),
       "one",
-      { method: "POST" },
     ),
   );
 }

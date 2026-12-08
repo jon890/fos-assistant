@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { connectionResponse } from "@/lib/connection-route";
 import { isActionId } from "@/lib/connector-action-route";
 import { isConversationId } from "@/lib/conversation-id";
@@ -18,9 +18,10 @@ export async function POST(_: Request, { params }: Context) {
   if (!isConversationId(conversationId) || !isActionId(handoffId))
     return errorResponse("VALIDATION_FAILED", "요청이 올바르지 않아요.", 400);
   try {
-    const result = await callControlPlane<unknown>(
-      `/api/v1/chat/conversations/${conversationId}/handoffs/${handoffId}/connection/start`,
-      { method: "POST" },
+    const result = await callContract(
+      "post",
+      "/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/connection/start",
+      { params: { conversationId, handoffId } },
     );
     if (!result.ok) return connectionResponse(result);
     const state =

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 import { safeUseCases } from "@/lib/use-cases";
 
@@ -8,7 +8,7 @@ import { safeUseCases } from "@/lib/use-cases";
  * 두 묶음을 비워 보낸다. 묶음 판정은 Control Plane 이 하고, 이 라우트는 모양만 맞춘다.
  */
 export async function GET() {
-  const result = await callControlPlane<unknown>("/api/v1/use-cases");
+  const result = await callContract("get", "/api/v1/use-cases");
   if (!result.ok) {
     if (result.status === 404)
       return NextResponse.json({ available: [], connectable: [] });

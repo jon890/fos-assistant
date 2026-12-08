@@ -81,12 +81,13 @@ class ContractShapeTest {
                 assertThat(schemas).as(reference).containsKey(reference.substring(schemaPrefix.length()));
             }
         }
-        // connector 는 객체 또는 null 이다(allOf 안의 객체 제약은 바깥 nullable 로 풀리지 않으므로 type 과 properties 를 직접 쓴다)
+        // connector 는 null 을 허용하는 공용 ConnectorToolName 을 그대로 가리킨다. allOf 로 감싸면 객체 제약이 바깥 nullable 로 풀리지 않는다
         var connector = (Schema<?>)schemas.get("ChatStreamEvent").getProperties().get("connector");
-        assertThat(connector.getNullable()).isTrue();
-        assertThat(connector.getType()).isEqualTo("object");
         assertThat(connector.getAllOf()).isNull();
-        assertThat(connector.getProperties()).containsKeys("service", "title");
+        assertThat(connector.get$ref()).endsWith("/ConnectorToolName");
+        var toolName = schemas.get("ConnectorToolName");
+        assertThat(toolName.getNullable()).isTrue();
+        assertThat(toolName.getProperties()).containsKeys("service", "title", "connectorId");
     }
 
 

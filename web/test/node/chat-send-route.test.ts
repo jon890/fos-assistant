@@ -67,7 +67,7 @@ const sendRequest = () =>
 
 test("스트림 없는 보내기 BFF 는 지운 첨부 거절의 번호를 오류 본문에 넘긴다", async () => {
   const route = await loadRoute("route.ts", {
-    callControlPlane: async () => ({ ok: false, status: 410, ...GONE }),
+    callContract: async () => ({ ok: false, status: 410, ...GONE }),
   });
   const response = await route.POST(sendRequest());
   assert.equal(response.status, 410);

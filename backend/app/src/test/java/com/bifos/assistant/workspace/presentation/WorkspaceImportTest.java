@@ -13,6 +13,7 @@ import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -348,12 +349,12 @@ class WorkspaceImportTest {
 
 
     private HttpResponse<byte[]> get(String target, AppUser user) throws Exception {
-        return client.send(request(target, user).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+        return ChatResponseContract.checkBytes(client.send(request(target, user).GET().build(), HttpResponse.BodyHandlers.ofByteArray()));
     }
 
 
     private HttpResponse<byte[]> delete(String target, AppUser user) throws Exception {
-        return client.send(request(target, user).DELETE().build(), HttpResponse.BodyHandlers.ofByteArray());
+        return ChatResponseContract.checkBytes(client.send(request(target, user).DELETE().build(), HttpResponse.BodyHandlers.ofByteArray()));
     }
 
 

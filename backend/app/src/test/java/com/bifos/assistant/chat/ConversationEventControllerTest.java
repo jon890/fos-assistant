@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.testsupport.ChatResponseContract;
 import com.bifos.assistant.chat.conversation.application.MessagePages;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
@@ -9,6 +10,7 @@ import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.chat.artifact.application.ArtifactPutFiles;
 import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
 import com.bifos.assistant.chat.delivery.application.AutoTurnNoticeStatuses;
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -130,6 +132,7 @@ class ConversationEventControllerTest {
         mvc = MockMvcBuilders.standaloneSetup(new ConversationEventController(
             currentUser, access, hub, new ChatEventStreams(Duration.ofSeconds(20))))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(ChatResponseContract.matches())
             .build();
     }
 
@@ -150,6 +153,8 @@ class ConversationEventControllerTest {
         assertThat(events.getFirst().path("messageId").asLong()).isEqualTo(7L);
         assertThat(events.getFirst().path("conversationId").asString())
             .isEqualTo(conversation.publicId().toString());
+        // 스트림은 닫히지 않아 다시 보내지 않고, 지금까지 받은 본문을 계약의 SSE 사건과 대조한다
+        matchesContract("chat").match(subscribed);
     }
 
 
@@ -192,6 +197,7 @@ class ConversationEventControllerTest {
         MockHttpServletResponse running = MockMvcBuilders.standaloneSetup(new ChatController(
             chat, currentUser, null, access, new ChatEventStreams(Duration.ofSeconds(20)), mock(ModelTierService.class), List.of(), conversationEntry, new MessageHistoryViews(chat, new UserDisplayNameService(users), mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages)))
             .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(ChatResponseContract.matches())
             .build()
             .perform(get("/api/v1/chat/conversations/{id}/running", dadsConversation))
             .andReturn()

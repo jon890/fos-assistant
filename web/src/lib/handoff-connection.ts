@@ -1,3 +1,5 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered } from "@/lib/contract-fields";
 import { callConnectorApi } from "./connector-action.ts";
 import {
   connectionCall,
@@ -163,7 +165,15 @@ export const readConnectionCard = (conversationId: string, handoffId: string) =>
 
 /** 칸이 없는 플러그인의 「연결하기」 다. `LOGIN` 이면 카드가 로그인 카드로 바뀐 것이다. */
 export const startConnection = (conversationId: string, handoffId: string) =>
-  connectionCall<{ result: "CONNECTED" | "LOGIN" }>(
+  connectionCall<S["ConnectionStartView"]>(
     `/api/chat/conversations/${conversationId}/handoffs/${handoffId}/connection/start`,
     { method: "POST" },
   );
+
+type S = components["schemas"];
+
+/** 위 화면 타입이 계약의 연결 카드 칸을 모두 받는지 타입 검사가 본다 */
+export const CONNECTION_CARD_CONTRACT_FIELDS: [
+  ContractFieldsCovered<S["ConnectionCardView"], ConnectionCard>,
+  ContractFieldsCovered<S["Field"], ConnectionCardField>,
+] = [{}, {}];

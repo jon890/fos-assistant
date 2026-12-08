@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { isActionId } from "@/lib/connector-action-route";
 import { isConversationId } from "@/lib/conversation-id";
 import {
@@ -7,12 +7,9 @@ import {
   LOGIN_ACTION_ID_PATTERN,
   LOGIN_STEPS,
   safeLoginCardState,
+  type LoginStepCall,
 } from "@/lib/handoff-login";
-import {
-  loginFailure,
-  loginPath,
-  readLimited,
-} from "@/lib/handoff-login-route";
+import { loginFailure, readLimited } from "@/lib/handoff-login-route";
 import { rejectCrossOrigin } from "@/lib/same-origin";
 
 type Context = {
@@ -77,10 +74,12 @@ export async function POST(request: Request, { params }: Context) {
   const body = await stepBody(request, step);
   if (body === null) return loginFailure("VALIDATION_FAILED", 400);
   try {
-    const result = await callControlPlane<unknown>(
-      loginPath(conversationId, handoffId, step),
-      body === undefined ? { method: "POST" } : { method: "POST", body },
-    );
+    const template =
+      `/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/${step as LoginStepCall}` as const;
+    const result = await callContract("post", template, {
+      params: { conversationId, handoffId },
+      ...(body === undefined ? {} : { body }),
+    });
     if (!result.ok) return loginFailure(result.code, result.status);
     const state = safeLoginCardState(result.data);
     return state === null

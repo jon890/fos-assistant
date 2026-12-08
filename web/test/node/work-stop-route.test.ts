@@ -6,6 +6,7 @@ import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
 import * as taskCard from "../../src/lib/task-card.ts";
 import * as conversationId from "../../src/lib/conversation-id.ts";
+import { contractCalls } from "./contract-call.ts";
 
 const CONVERSATION = "0190f5b4-0000-7000-8000-000000000001";
 
@@ -37,10 +38,10 @@ async function stopWork(
   );
   const dependencies: Record<string, unknown> = {
     "@/lib/control-plane": {
-      callControlPlane: async (path: string, init: unknown) => {
+      ...contractCalls(async (path: string, init: unknown) => {
         calls.push({ path, init });
         return { ok: true, status: 200, data: answer };
-      },
+      }),
     },
     "@/lib/connector-action-route": {
       connectorActionResponse: () => new Response(null, { status: 502 }),

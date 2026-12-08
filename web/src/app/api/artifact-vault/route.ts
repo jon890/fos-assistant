@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
 import { readJsonBody } from "@/lib/json-body";
 
@@ -9,13 +9,14 @@ const LIST_PARAMS = ["kind", "q", "conversation", "before", "limit"];
 /** 「내 파일」 목록 한 쪽이다. 주인은 Control Plane 이 인증 사용자로 정한다. */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const query = new URLSearchParams();
+  const query: Record<string, string> = {};
   for (const name of LIST_PARAMS) {
     const value = searchParams.get(name);
-    if (value !== null && value !== "") query.set(name, value);
+    if (value !== null && value !== "") query[name] = value;
   }
-  const suffix = query.size > 0 ? `?${query}` : "";
-  const result = await callControlPlane(`/api/v1/artifact-vault${suffix}`);
+  const result = await callContract("get", "/api/v1/artifact-vault", {
+    query,
+  });
   if (!result.ok)
     return errorResponse(result.code, result.message, result.status);
   return NextResponse.json(result.data);
@@ -32,8 +33,7 @@ export async function POST(request: Request) {
       "보관할 결과물을 확인해 주세요.",
       400,
     );
-  const result = await callControlPlane("/api/v1/artifact-vault", {
-    method: "POST",
+  const result = await callContract("post", "/api/v1/artifact-vault", {
     body: { conversationId, path },
   });
   if (!result.ok) {

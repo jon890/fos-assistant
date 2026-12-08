@@ -1,3 +1,5 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered } from "@/lib/contract-fields";
 import { describeFailure } from "@/components/error-message";
 
 /** 「내 파일」(보관함)의 서버 라우트를 부른다. 실패를 문구로 바꾸는 일은 부르는 쪽이 한다. */
@@ -210,3 +212,13 @@ export function vaultArchiveUrl(id: number): string {
 export function isVaultImage(path: string): boolean {
   return /\.(png|jpe?g|gif|webp)$/i.test(path);
 }
+
+type S = components["schemas"];
+
+/** 위 화면 타입이 계약의 내 파일 칸을 모두 받는지 타입 검사가 본다 */
+export const VAULT_CONTRACT_FIELDS: [
+  ContractFieldsCovered<S["VaultListView"], VaultList>,
+  ContractFieldsCovered<S["VaultItemView"], VaultItem>,
+  ContractFieldsCovered<S["AutoVaultStatusView"], AutoVaultStatus>,
+  ContractFieldsCovered<S["VaultBulkDeleteView"], VaultBulkDeleteResult>,
+] = [{}, {}, {}, {}];
