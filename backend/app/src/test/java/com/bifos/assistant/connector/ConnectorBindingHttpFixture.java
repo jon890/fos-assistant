@@ -12,6 +12,7 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient.BindVal
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
+import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -214,9 +215,9 @@ final class ConnectorBindingHttpFixture implements AutoCloseable {
 
     private HttpResponse<String> send(String url, String method, String body) throws Exception {
         var publisher = body.isEmpty() ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body);
-        return http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(10))
+        return InternalResponseContract.check(http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(10))
             .header("Authorization", "Bearer " + token).header("Content-Type", "application/json")
-            .method(method, publisher).build(), HttpResponse.BodyHandlers.ofString());
+            .method(method, publisher).build(), HttpResponse.BodyHandlers.ofString()));
     }
 
 

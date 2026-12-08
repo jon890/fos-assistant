@@ -338,9 +338,11 @@ class WorkPlanStartTest extends SubtaskTestSupport {
         assertThat(stub().received().stream().filter(run -> instructionOf(run.input()).contains(work)))
             .singleElement().satisfies(run -> assertThat(run.input()).contains("사용자가 보낸 글의 원문 파일"));
         assertThat(row(id, 0).originExecutionId()).isEqualTo(origin.id());
-        assertThat(jdbc.queryForList("SELECT message_id FROM chat_attachment WHERE original_name = ?", Long.class, "보낸 글.txt"))
-            .containsExactly(messages.findByConversationIdOrderByIdAsc(origin.conversationId()).stream()
-                .filter(msg -> msg.role() == MessageRole.USER).findFirst().orElseThrow().id());
+        // 다른 테스트도 같은 이름의 원문 파일을 남기므로 이 대화의 메시지에 붙은 것만 본다
+        assertThat(jdbc.queryForList("SELECT a.message_id FROM chat_attachment a JOIN chat_message m ON m.id = a.message_id"
+            + " WHERE a.original_name = ? AND m.conversation_id = ?", Long.class, "보낸 글.txt", origin.conversationId()))
+                .containsExactly(messages.findByConversationIdOrderByIdAsc(origin.conversationId()).stream()
+                    .filter(msg -> msg.role() == MessageRole.USER).findFirst().orElseThrow().id());
     }
 
 

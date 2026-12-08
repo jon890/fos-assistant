@@ -74,7 +74,8 @@ Redocly 의 strict 규칙을 쓰고 경고도 실패로 본다. 서버 주소를
 - 대화 영역은 `/api/v1/chat/conversations`, `/api/v1/chat/messages` 처럼 api/v1/chat 으로 시작하는 경로의 응답을 대조한다. 같은 테스트가 다른 영역 경로도 부르므로 `ChatResponseContract` 가 이 경로만 고르고, 그 아래의 기억 영역 경로(`memory-uses`)는 뺀다. api/v1/chat 밖의 대화 영역 경로(보관함, 끝난 일, 사용 사례, 맡길 일 목록)도 같은 검사가 고른다.
 - 플러그인 연결 영역은 연결, 단추 연결, 전문 에이전트, 승인 요청, 상시 허락, 플러그인 목록, 상품 카드 경로의 응답을 MockMvc 와 HTTP 통합 테스트에서 대조한다. 같은 테스트가 관리자, 대화 영역 경로도 부르므로 `ConnectorsResponseContract` 가 이 영역 경로만 고른다.
 - 개인 작업 지식 경로(`/api/v1/task-knowledge`)는 HTTP 통합 테스트(`McpKnowledgeToolTest`)가 기억 영역 계약과 응답을 대조한다. 같은 테스트가 도구 호출 경로도 부르므로 이 경로만 고른다.
-- 응답 칸이 Java enum 값을 그대로 내면 계약 enum 으로 적고, 영역의 enum 대조 테스트(`ChatWorkEnumContractTest`, `ConnectorsEnumContractTest`, `TaskKnowledgeEnumContractTest`)가 값 집합을 대조한다.
+- 내부 경로(`/internal`)는 `InternalResponseContract` 가 Hermes 플러그인, 커넥터 실행기, 운영 배포가 받는 응답을 대조한다. 본문을 그대로 넘기는 브라우저 중계(`/internal/browser-gateway`)와 플러그인 중계(`/internal/connector-relay`)는 뺀다. profile 토큰 필터가 본문 없이 내는 401 은 각 연산에 본문 없는 응답으로 적는다. 화면에서 온 요청(`Origin` 헤더)을 끊는 본문 없는 403 은 같은 경로의 처리기 403 과 모양이 달라 적지 않고, 검사도 그 응답만 보지 않는다.
+- 응답 칸이 Java enum 값을 그대로 내면 계약 enum 으로 적고, 영역의 enum 대조 테스트(`ChatWorkEnumContractTest`, `ConnectorsEnumContractTest`, `TaskKnowledgeEnumContractTest`, `InternalEnumContractTest`)가 값 집합을 대조한다.
 - `null` 일 수 있는 객체 칸은 `oneOf` 로 그 스키마와 `{type: string, nullable: true, enum: [null]}` 을 함께 적는다. OpenAPI 3.0 은 `$ref` 옆의 `nullable` 을 무시하고, 응답 검사기는 `allOf` 안의 객체 제약을 바깥 `nullable` 로 풀지 않는다.
 - `pnpm --dir web contracts` 는 `control-plane/openapi.yaml` 을 읽는다. 웹 타입은 공용 패키지의 `web/packages/shared/build/contracts/` 에 만든다. 앱의 `web/src/lib/contracts/generated/` 에서는 같은 타입을 다시 내보내고 오류 code 목록과 SSE 이벤트 타입을 함께 만든다. `CONTRACTS_DIR` 로 계약 폴더를 지정할 수 있다.
 

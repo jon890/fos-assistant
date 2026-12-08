@@ -65,6 +65,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
+import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.domain.AppUser;
@@ -964,13 +965,13 @@ class ConnectorHandoffEndpointTest {
 
 
     private HttpResponse<String> post(ObjectNode body) throws Exception {
-        return client.send(
+        return InternalResponseContract.check(client.send(
             HttpRequest.newBuilder(URI.create("http://localhost:" + port + PATH))
                 .header("Authorization", "Bearer " + token)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
                 .build(),
-            HttpResponse.BodyHandlers.ofString());
+            HttpResponse.BodyHandlers.ofString()));
     }
 
 

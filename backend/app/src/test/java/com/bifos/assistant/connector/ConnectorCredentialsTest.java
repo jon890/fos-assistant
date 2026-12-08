@@ -27,6 +27,7 @@ import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
+import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -310,18 +311,18 @@ class ConnectorCredentialsTest {
     private HttpResponse<String> policy(String rootSessionId, String sessionId, String hermesTool, String tool) throws Exception {
         String body = McpCallSigner.policyBody(token, hermesTool, tool, rootSessionId, sessionId, "call-" + UUID.randomUUID(), "{}")
             .toString();
-        return client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + POLICY))
+        return InternalResponseContract.check(client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + POLICY))
             .header("Content-Type", "application/json")
             .header("Authorization", "Bearer " + token)
-            .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+            .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString()));
     }
 
 
     private HttpResponse<String> redeem(String ticket, String connection) throws Exception {
         String body = json.writeValueAsString(Map.of("ticket", ticket, "connection", connection, "connector", DEMO));
-        return client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + VALUES))
+        return InternalResponseContract.check(client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + VALUES))
             .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+            .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString()));
     }
 
 
