@@ -150,6 +150,28 @@ test("보기 단추가 앞에 있어도 판단이 고른 로그인 단추의 좌
 // 1x1 투명 PNG 다. 그림 크기는 width, height 속성이 정한다
 const DOT = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 
+test("보이는 요소가 200개를 넘으면 문서 끝에 붙은 로그인 창의 칸과 단추를 먼저 담고 번호는 문서 차례 그대로다", async ({ page }) => {
+  const links = Array.from({ length: 300 }, (_, i) => `<a href="/goods/${i}">상품 ${i}</a>`).join("");
+  await page.route("https://shop.example.com/**", (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: `<main>${links}</main>
+        <div role="dialog" aria-modal="true" style="position:fixed;top:10px;left:10px;background:#fff">
+          <input aria-label="아이디"><button type="button">카카오로 로그인</button></div>`,
+    }),
+  );
+  await page.goto("https://shop.example.com/");
+  const digest = (await page.evaluate(command({ op: "digest" }))) as Digest;
+
+  expect(digest.elements).toHaveLength(200);
+  expect(digest.elements.map((each) => each.label)).toEqual(expect.arrayContaining(["아이디", "카카오로 로그인"]));
+  const numbers = digest.elements.map((each) => each.n);
+  expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
+  expect(digest.elements.at(-1)!.label).toBe("카카오로 로그인");
+  expect(digest.elements.at(-1)!.n).toBe(301);
+});
+
+
 test("그림은 알맞은 크기만 20개까지 담고 data:, blob: 주소를 이름으로 쓰지 않으며, box 는 같은 문서의 같은 그림에만 문서 기준 좌표를 준다", async ({ page }) => {
   const small = Array.from({ length: 22 }, (_, i) => `<img src="/img/p${i}.png?v=1" width="80" height="30">`).join("");
   await page.route("https://login.example.com/**", (route) =>

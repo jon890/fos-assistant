@@ -210,6 +210,12 @@ test("브라우저 차례 기다리기는 사람 말로 보이고 앞에 선 건
   assert.equal(isReadableDetail("mcp__fos_assistant__browser_turn_wait"), true);
 });
 
+test("로그인 알림 도구는 사람 말로 보이고 줄에 사이트 이름을 보인다", () => {
+  assert.equal(toolLabel("mcp__fos_assistant__browser_login_needed", true), "로그인이 필요한지 확인하고 있어요");
+  assert.equal(toolLabel("mcp__fos_assistant__browser_login_needed", false), "로그인이 필요하다고 알렸어요");
+  assert.equal(isReadableDetail("mcp__fos_assistant__browser_login_needed"), true);
+});
+
 test("지식 문서 도구는 바로 남긴 것과 제안 모두에 맞는 말로 보인다", () => {
   assert.equal(toolLabel("mcp__fos_assistant__knowledge_write", true), "지식을 정리하고 있어요");
   assert.equal(toolLabel("mcp__fos_assistant__knowledge_write", false), "지식을 정리했어요");

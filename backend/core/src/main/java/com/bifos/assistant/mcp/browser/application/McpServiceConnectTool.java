@@ -82,6 +82,11 @@ public class McpServiceConnectTool {
         } catch (IllegalArgumentException ex) {
             return invalidUrl();
         }
+        Optional<Map<String, Object>> oauth = LoginScreenGuard.oauth(request.url());
+        if (oauth.isPresent()) {
+            // 제공자의 승인 주소를 직접 열면 남은 제공자 세션으로 로그인이 끝난다(in-chat-login 설계 「PR9 비서 도구 거절」 의 탭 열기)
+            return oauth.get();
+        }
         Optional<SiteOwner> owner;
         try {
             owner = owners.owner(caller.user(), request.url());

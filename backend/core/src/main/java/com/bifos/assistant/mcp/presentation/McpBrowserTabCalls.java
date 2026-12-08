@@ -6,6 +6,7 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -44,15 +45,21 @@ public class McpBrowserTabCalls {
     /** 브라우저 차례를 기다린다. 화면을 다루지 않으므로 먼저 살펴보기 트리에서도 받는다. */
     static final String TURN_WAIT = McpBrowserTurnWaitTool.NAME;
     /**
+     * 비서가 로그인이 필요하다고 알린다. 카드를 띄우지만 먼저 살펴보기 트리에서도 받는다. 지운 옛 로그인 신호가 그 트리의 읽기에서도 카드를 냈으므로 그 동작을 줄이지
+     * 않는다(in-chat-login 설계 「PR9 비서의 로그인 알림」).
+     */
+    static final String LOGIN_NEEDED = McpBrowserLoginNeededTool.NAME;
+    /**
      * 먼저 살펴보기 트리에서도 쓰기 설정과 관계없이 받는 도구다. 목록, 읽기, 사진은 화면을 바꾸지 않고, 열기, 닫기, 쓰기가 아닌 누르기는 승인
      * 없이 한다(ADR-20261128 / agent-browser, ADR-20261201 / browser-write-approval). 살펴보기는 꺼진 브라우저를 켜지 않는다.
      */
-    static final Set<String> NAMES = Set.of(TABS, READ, CLOSE, OPEN, ACT, SCREENSHOT, CLICK, TURN_WAIT);
+    static final Set<String> NAMES = Set.of(TABS, READ, CLOSE, OPEN, ACT, SCREENSHOT, CLICK, TURN_WAIT, LOGIN_NEEDED);
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
     private static final int MAX_TAB_ID = 64;
     private final McpBrowserTabTools tools;
     private final McpServiceConnectTool connects;
     private final McpBrowserTurnWaitTool turnWait;
+    private final McpBrowserLoginNeededTool loginNeeded;
     private final ToolPurposes purposes;
 
 
@@ -61,6 +68,12 @@ public class McpBrowserTabCalls {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         return response(id, tools.list(caller));
+    }
+
+
+    Map<String, Object> loginNeeded(McpCaller caller, JsonNode id, JsonNode arguments) {
+        return McpBrowserLoginNeededTool.tabOf(arguments).map(tab -> response(id, loginNeeded.notify(caller, tab)))
+            .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
     }
 
 

@@ -36,7 +36,11 @@ class LoginJudgeNoSiteRulesTest {
         "core/src/main/java/com/bifos/assistant/browser/login/application/ProviderLogins.java",
         "core/src/main/java/com/bifos/assistant/browser/login/application/ProviderSteps.java",
         "core/src/main/java/com/bifos/assistant/browser/login/application/ProviderStage.java",
-        "core/src/main/java/com/bifos/assistant/browser/login/application/ProviderWatch.java");
+        "core/src/main/java/com/bifos/assistant/browser/login/application/ProviderWatch.java",
+        "core/src/main/java/com/bifos/assistant/browser/login/application/LoginPages.java",
+        "core/src/main/java/com/bifos/assistant/browser/login/domain/OAuthRequests.java",
+        "core/src/main/java/com/bifos/assistant/mcp/browser/application/LoginScreenGuard.java",
+        "core/src/main/java/com/bifos/assistant/mcp/browser/application/McpBrowserLoginNeededTool.java");
     /** 간편 로그인을 내주는 흔한 서비스 이름이다. 이 테스트만 이 목록을 갖는다. */
     private static final List<String> SERVICES = List.of("카카오", "kakao", "네이버", "naver", "구글", "google", "애플", "apple", "페이스북", "facebook",
         "페이코", "payco", "토스", "toss", "깃허브", "github", "라인", "line.me", "microsoft", "x.com", "twitter");
