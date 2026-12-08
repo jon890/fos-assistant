@@ -12,6 +12,7 @@
   - [ADR-20261007 / user-browser](ADR-20261007-user-browser.md) 의 "로그인 화면". 화면 그림을 받고 사람의 입력을 넣는 일을 서비스가 한다. 웹이 받는 화면과 보내는 입력은 그대로다
   - [ADR-20261201 / saved-login](ADR-20261201-saved-login.md) 의 "넣는 곳" 에서 Control Plane 만 칸에 넣는다는 것. 값을 꺼내 보낼지는 Control Plane 이 정하고 칸에 넣는 일은 서비스가 한다. 값을 모델, Hermes, 플러그인에 건네지 않는 것과 보관은 그대로다
   - [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md) 의 기록. Control Plane 의 실행 기록과 가림은 그대로이고 서비스의 동작 기록이 따로 생긴다
+- 2026-12-10 개정: [ADR-20261210 / browser-single-screen](ADR-20261210-browser-single-screen.md) 이 탭 관리와 탭 번호를 받는 동작을 바꾼다. 서비스의 동작은 탭 번호 없이 지금 화면을 다루고, 막는 사이트는 지금 화면의 주소 하나로 판정한다. 아직 구현하지 않았다
 
 ### 결정
 
