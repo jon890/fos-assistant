@@ -93,6 +93,7 @@ class BrowserGiveBackFlowTest {
     @Autowired
     BrowserGiveBackResumer resumer;
 
+    @Autowired
     BrowserTurnRequests turnRequests;
 
     private AppUser owner;
