@@ -141,7 +141,8 @@ public class ProactiveCheckRun implements CheckTurn {
         ServiceTimeProperties serviceTime,
         TransactionTemplate transactions,
         MemoryOrganizing organizing,
-        TaskSuggestResults taskSuggests) {
+        TaskSuggestResults taskSuggests,
+        ProfileSeedTurns profileSeeds) {
     }
 
 
@@ -197,6 +198,9 @@ public class ProactiveCheckRun implements CheckTurn {
         if (check.trigger() == CheckTrigger.MEMORY_ORGANIZE) {
             return ProactiveCheckInstructions.MEMORY_ORGANIZE_RULES;
         }
+        if (check.trigger() == CheckTrigger.PROFILE_SEED) {
+            return ProactiveCheckInstructions.PROFILE_SEED_RULES;
+        }
         if (suggest()) {
             return ProactiveCheckInstructions.TASK_SUGGEST_RULES;
         }
@@ -212,8 +216,9 @@ public class ProactiveCheckRun implements CheckTurn {
             Instant now = deps.clock().instant();
             input = briefing() ? briefingInput(now) : knowledgeSeed() ? knowledgeSeedInput(now)
                 : check.trigger() == CheckTrigger.MEMORY_ORGANIZE ? organizeInput(now)
-                    : suggest() ? TaskSuggestResults.input(suggestContext, now, deps.serviceTime().zone(), deps.serviceTime().name())
-                        : checkInput.buildInput(now);
+                    : check.trigger() == CheckTrigger.PROFILE_SEED ? deps.profileSeeds().input(check)
+                        : suggest() ? TaskSuggestResults.input(suggestContext, now, deps.serviceTime().zone(), deps.serviceTime().name())
+                            : checkInput.buildInput(now);
         }
         return input;
     }
@@ -346,6 +351,10 @@ public class ProactiveCheckRun implements CheckTurn {
             // 비서 제안은 답 대신 그 살펴보기 줄의 봉인 칸에 카드를 남긴다(task-catalog 설계 「제안 결과 받기(PR3)」)
             SuggestReceipt receipt = deps.taskSuggests().receive(check, output, suggestContext);
             return results.quietAnswer(receipt.outcome(), receipt.invalid());
+        }
+        if (check.trigger() == CheckTrigger.PROFILE_SEED) {
+            SuggestReceipt seeded = deps.profileSeeds().receive(check, output);
+            return results.quietAnswer(seeded.outcome(), seeded.invalid());
         }
         if (check.trigger().memoryJob()) {
             // 기억 작업은 답과 보고, 무소식 줄을 남기지 않는다. 바꾼 것은 기억 화면과 그날의 알림 줄에 있다

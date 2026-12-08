@@ -18,6 +18,7 @@ import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
+import com.bifos.assistant.memory.profilehold.application.MemoryHeldRevisions;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -64,6 +65,7 @@ public class MemoryForgetting {
     private final MemoryMerges merges;
     private final MemoryTexts texts;
     private final LaterUserMessages laterMessages;
+    private final MemoryHeldRevisions heldRevisions;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
@@ -99,6 +101,7 @@ public class MemoryForgetting {
         Instant at = now();
         List<Long> older = merges.supersededChain(memory.id());
         MemoryCaptureKind kind;
+        boolean held = false;
         if (remaining == null) {
             toForgotten(user.id(), memory, at);
             kind = MemoryCaptureKind.FORGOTTEN;
@@ -116,7 +119,9 @@ public class MemoryForgetting {
                 return MemoryForgetOutcome.UNCHANGED;
             }
             try {
-                revisionWriter.revise(user, memory, title, content, summary, memory.retrieval());
+                // 가림이 있으면 남길 본문 뒤에 칸 구절을 다시 붙인다. 통째로 지우기는 가림과 상관없이 받는다
+                held = heldRevisions.revise(memory, content, remaining.title(), summary, MemoryHeldRevisions.MEMORY_CONTENT_MAX,
+                    stored -> revisionWriter.revise(user, memory, title, stored, summary, memory.retrieval()));
             } catch (ApiException ex) {
                 if (ex.code() == ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE) {
                     return MemoryForgetOutcome.ENCRYPTION_UNAVAILABLE;
@@ -135,7 +140,8 @@ public class MemoryForgetting {
         revisions.markErased(memory.id(), erasedAt);
         captures.save(MemoryCapture.of(memory.id(), user.id(), conversationId, executionId, kind, base, null, externalRead));
         log.info("memory forgotten userId={} memoryId={} executionId={} kind={}", user.id(), memory.id(), executionId, kind);
-        return kind == MemoryCaptureKind.FORGOTTEN ? MemoryForgetOutcome.FORGOTTEN : MemoryForgetOutcome.FORGOTTEN_PART;
+        return kind == MemoryCaptureKind.FORGOTTEN ? MemoryForgetOutcome.FORGOTTEN
+            : held ? MemoryForgetOutcome.FORGOTTEN_PART_HELD : MemoryForgetOutcome.FORGOTTEN_PART;
     }
 
 

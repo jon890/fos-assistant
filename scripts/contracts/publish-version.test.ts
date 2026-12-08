@@ -54,13 +54,15 @@ function remoteWithThreeFragments(): { parent: string; root: string; bare: strin
   return { parent, root, bare };
 }
 
-function fakeGh(dir: string): void {
+/** pr list 는 openPulls 를 JSON 으로 돌려주고, 그 밖의 호출은 기록만 한다. */
+function fakeGh(dir: string, openPulls: unknown[] = []): void {
   const bin = join(dir, "bin");
   mkdirSync(bin, { recursive: true });
+  writeFileSync(join(dir, "pr-list.json"), JSON.stringify(openPulls));
   writeFileSync(join(bin, "gh"), `#!/bin/bash
 printf '%s\\n' "$*" >> "${dir}/gh.log"
 if [ "$1" = "pr" ] && [ "$2" = "list" ]; then
-  printf '%s\\n' '[]'
+  cat "${dir}/pr-list.json"
   exit 0
 fi
 exit 0
@@ -137,6 +139,41 @@ git push -q origin main
     const shown = git(bare, ["show", "contract-version:contracts/control-plane/openapi.yaml"]);
     assert.equal(readVersion(shown), "2.0.1");
     assert.equal(readRecordLines(shown)[0], "    2.0.1 은 한 줄을 더했다.");
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+    rmSync(binParent, { recursive: true, force: true });
+  }
+});
+
+test("gh pr list 가 app/<slug> 작성자로 돌려준 열린 버전 PR 이 있으면 새 PR 을 만들지 않는다", () => {
+  const { parent, root } = remoteWithThreeFragments();
+  const binParent = mkdtempSync(join(tmpdir(), "contract-gh-"));
+  try {
+    // 실제 gh pr list --json author 는 GitHub App 작성자를 app/<slug> 로 돌려준다.
+    fakeGh(binParent, [{
+      number: 1516,
+      author: { is_bot: true, login: "app/contract-bot" },
+      headRepositoryOwner: { login: "jon890" },
+      isCrossRepository: false,
+    }]);
+    execFileSync("bash", [join(import.meta.dirname, "publish-version.sh")], {
+      cwd: root,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${join(binParent, "bin")}:${process.env.PATH ?? ""}`,
+        GITHUB_REPOSITORY: "jon890/fos-assistant",
+        GITHUB_REPOSITORY_OWNER: "jon890",
+        APP_SLUG: "contract-bot",
+        GIT_AUTHOR_NAME: "t",
+        GIT_AUTHOR_EMAIL: "t@example.com",
+        GIT_COMMITTER_NAME: "t",
+        GIT_COMMITTER_EMAIL: "t@example.com",
+      },
+    });
+    const calls = readFileSync(join(binParent, "gh.log"), "utf8");
+    assert.match(calls, /^pr list /m);
+    assert.doesNotMatch(calls, /^pr create /m);
   } finally {
     rmSync(parent, { recursive: true, force: true });
     rmSync(binParent, { recursive: true, force: true });

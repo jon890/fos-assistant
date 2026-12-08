@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
@@ -39,6 +40,9 @@ class MemoryControllerTest {
     private static final CurrentUser ADMIN = new CurrentUser(1L, "admin@example.com", "admin", 1L, UserRole.ADMIN);
 
     @Autowired
+    MemoryExecutionReads executionReads;
+
+    @Autowired
     MemoryService memories;
 
     @Autowired
@@ -69,7 +73,7 @@ class MemoryControllerTest {
     @BeforeEach
     void setUp() {
         repository.deleteAll();
-        controller = new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null, merges);
+        controller = new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null, merges, executionReads);
         when(currentUser.require()).thenReturn(ADMIN);
     }
 
