@@ -85,6 +85,10 @@ final class LoginScreenScript {
     static final String DIGEST = command(Map.of("op", "digest"));
 
 
+    /** 최상위 문서에 넣은 표시({@code data-fos-login})를 남기는 식이다. 끼워진 화면 칸에 넣기 전에 최상위에서 돌린다. */
+    static final String MARK = command(Map.of("op", "mark"));
+
+
     /**
      * 조작 도구가 노리는 요소를 꼭 담는 화면 요약 식이다. {@code refs} 는 읽기 식의 요소 번호({@code e<N>})이고, 비었으면 {@link #DIGEST} 와 같다(설계
      * 「PR9 비서 도구 거절」).

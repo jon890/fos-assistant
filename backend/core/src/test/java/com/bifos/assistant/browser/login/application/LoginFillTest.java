@@ -462,6 +462,11 @@ class LoginFillTest {
             .anyMatch(sent -> String.valueOf(sent.params().get("expression")).contains("\"n\":1,"));
         assertThat(cdp.sent("Input.dispatchMouseEvent")).allMatch(sent -> ((Number)sent.params().get("x")).doubleValue() == 110
             && ((Number)sent.params().get("y")).doubleValue() == 220);
+        // 다시 뜬 Control Plane 이 남은 로그인 탭을 찾도록 첫 글자를 넣기 전에 최상위 문서에 넣은 표시를 남긴다
+        List<String> order = cdp.sent.stream().filter(sent -> sent.method().equals("Input.insertText") || (sent.method().equals("Runtime.evaluate")
+            && String.valueOf(sent.params().get("expression")).contains("\"op\":\"mark\"") && ((Number)sent.params().get("contextId")).intValue() == 7))
+            .map(FakeCdp.Sent::method).toList();
+        assertThat(order).startsWith("Runtime.evaluate", "Input.insertText");
     }
 
 

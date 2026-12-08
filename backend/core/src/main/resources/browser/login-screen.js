@@ -82,6 +82,11 @@
       }
     };
     const forms = Array.from(document.forms);
+    // 끼워진 화면 칸에 넣기 전에 최상위 문서에도 넣은 표시를 남긴다. 다시 뜬 Control Plane 이 남은 로그인 탭을 최상위 표시로 찾기 때문이다
+    if (order.op === "mark") {
+      document.documentElement.setAttribute("data-fos-login", "");
+      return { top: window === window.top, ok: true };
+    }
     if (order.op === "clear") {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
       for (const n of order.ns || []) {

@@ -93,6 +93,10 @@ public class LoginFill {
         // 경계가 고른 칸이 모두 한 문서에 있는 것을 봤다. 끼워진 화면이면 그 화면의 실행 공간에서 초점을 준다
         LoginScreenDigest.Doc doc = digest.docOf(filled.getFirst()).orElseThrow();
         try {
+            // 끼워진 화면 칸이면 먼저 최상위에도 넣은 표시를 남긴다. 다시 뜬 Control Plane 이 남은 로그인 탭을 최상위 표시로 찾아 닫는다
+            if (!doc.top() && !LoginScreenScript.ok(BrowserLoginDriver.evaluate(connection, context, LoginScreenScript.MARK))) {
+                return new Judged(LoginStep.UNKNOWN, form, progress);
+            }
             long fieldContext = doc.top() ? context : LoginScreenScript.context(connection, doc);
             for (Map.Entry<String, LoginScreenDigest.Element> field : picks.get().fields().entrySet()) {
                 if (!LoginScreenScript.focus(connection, fieldContext, doc, field.getValue())) {
