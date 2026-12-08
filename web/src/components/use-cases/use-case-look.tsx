@@ -2,6 +2,7 @@ import {
   ChartLine,
   CloudSun,
   FileText,
+  History,
   HeartPulse,
   IdCard,
   Inbox,
@@ -27,6 +28,7 @@ import {
 import {
   ALL_CATEGORIES,
   categoryOf,
+  categoryOfName,
   iconOf,
   type CategoryFilter,
   type UseCaseCard,
@@ -100,6 +102,33 @@ export function CardIcon({ card }: { card: UseCaseCard }) {
       )}
     >
       <Icon aria-hidden className="size-5" />
+    </span>
+  );
+}
+
+/** 비서의 제안 카드의 아이콘 상자다. 색과 그림은 제안의 범주가 정한다 */
+export function SuggestionIcon({ category }: { category: string }) {
+  const look = CATEGORY_LOOK[categoryOfName(category)];
+  const Icon = look.icon;
+  return (
+    <span
+      data-testid="use-case-icon"
+      data-category={categoryOfName(category)}
+      className={cn(
+        "grid size-10 shrink-0 place-items-center rounded-md",
+        look.tone,
+      )}
+    >
+      <Icon aria-hidden className="size-5" />
+    </span>
+  );
+}
+
+/** 「이어서 하기」 카드의 아이콘 상자다. 하다 만 일은 범주가 없어 한 모양이다 */
+export function ResumeIcon() {
+  return (
+    <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary-soft text-primary">
+      <History aria-hidden className="size-5" />
     </span>
   );
 }
