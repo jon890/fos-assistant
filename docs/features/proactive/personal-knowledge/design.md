@@ -57,7 +57,7 @@
 | `knowledge_archive` | `memory_id`, 선택 `propose_only` | 바로 저장 조건이면 바로 보관하고 아니면 보관 제안 |
 
 - 주인은 origin 실행의 사용자, 범위는 `USER`, collection 은 `knowledge` 다. 인자로 받지 않는다. 그래서 모델이 지식 밖 collection 에 문서를 쓰는 길이 없다(REQ3, 스펙 DECISION19). 그 사실을 MCP 도구 목록 전체에 대한 테스트로 지킨다.
-- 바로 저장 판정은 [기억](../../memory/memory/README.md) 의 옛 "바로 저장 판정" 일곱 조건 그대로다. 조건 1\~5 를 `McpMemoryRemember` 에서 꺼낸 판정기 하나로 두 도구가 쓰고, 6\~7 은 제목과 본문에 같은 민감 글 판정을 건다. 끝났다는 말의 보관도 같은 조건이다(스펙 DECISION20).
+- 바로 저장 판정은 이 설계를 쓸 때 [기억](../../memory/memory/README.md) 에 있던 일곱 조건 그대로였다. 조건 1\~5 를 `McpMemoryRemember` 에서 꺼낸 판정기 하나로 두 도구가 쓰고, 6\~7 은 제목과 본문에 같은 민감 글 판정을 건다. 그 뒤 [기억 저장 기준](../../memory/memory-capture-rules/README.md) 이 조건 없이 바로 저장하게 바꿨고, 지금 규칙은 [기억 흐름](../../memory/memory/flow.md) 의 "에이전트가 기억을 남기는 길" 과 `McpMemoryRemember` 가 갖는다. 끝났다는 말의 보관도 같은 조건이다(스펙 DECISION20).
 - 살펴보기 트리에서는 `memory_remember` 와 달리 받는다. 늘 제안으로 내린다(조건 2 가 이미 막는다). 무인 실행이 지식 문서를 바로 바꾸지 않게 하고, REQ9 의 고치기와 보관 제안을 낼 수 있게 하기 위해서다. 사건 실행과 브리핑 트리의 Control Plane MCP 판정(`McpController`, `EventToolGuard`)이 두 도구를 받는지는 구현 계획에서 확인한다.
 - `document_key` 형식과 본문 상한은 문서 API(ADR-057)와 같다. 받아들인 같은 key 문서가 있으면 새 문서 대신 "그 문서를 memory_id 로 고친다" 는 결과 글을 준다. 같은 key 의 새 문서 제안이 이미 있으면 "같은 제안이 이미 있다" 다.
 - 한 실행의 기록 상한(`MemoryCaptureService.PER_EXECUTION_MAX`, 지금 3)을 함께 센다. 바로 저장과 제안을 함께 센다. 처음 채우기(`KNOWLEDGE_SEED`) 실행만 이 상한을 5 로 둔다. 아래 "처음 채우기"

@@ -4,7 +4,7 @@
 - Date: 2026-11-18
 - **decision-type**: `architecture`
 - **areas**: `operations`
-- **현재 규칙의 원본**: 스펙 [`docs/features/chat/answer-quality/spec.md`](../../../docs/features/chat/answer-quality/spec.md)(DECISION2, DECISION10), 기능 파일 [`docs/features/chat/answer-quality/README.md`](../../../docs/features/chat/answer-quality/README.md) 의 「검색 서비스」
+- **현재 규칙의 원본**: 스펙 [`docs/features/chat/answer-quality/spec.md`](../../../docs/features/chat/answer-quality/spec.md)(DECISION2, DECISION10), 기능 파일 [`docs/features/chat/answer-quality/flow.md`](../../../docs/features/chat/answer-quality/flow.md) 의 "검색 서비스"
 
 ### 결정
 
