@@ -6,7 +6,7 @@
   [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 실행 공간과 같은 방식(본문을 검사하는 Docker socket proxy)으로 컨테이너를 만들되, 정책과 proxy 는 따로 둔다.
 - 이미지와 Chromium 실행 인자를 두는 곳과 headless 여부는 [ADR-20261207 / browser-image-headful](ADR-20261207-browser-image-headful.md) 이 바꾼다(2026-12-07 개정). 이미지는 이 저장소의 `browser-image/` 가 갖고, 우리 환경 값만 운영 저장소에 남는다. Chromium 은 가상 디스플레이에서 headless 없이 뜬다
 - 아래 「대안 기각」 에서 「나중에 따로 정한다」 로 미룬 「모델이 로그인된 세션으로 사이트를 다니는 길」 은 [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md) 가 정한다. Hermes 내장 browser 도구는 그대로 붙이지 않고, Control Plane 내장 도구가 요청자의 브라우저를 쓴다
-- "중계" 가 CDP 요청을 그대로 넘기는 것은 [ADR-20261209 / browser-service](ADR-20261209-browser-service.md) 가 개정한다. 플러그인은 여전히 Control Plane 을 거치되 컨테이너 안 서비스의 동작을 부른다. 아직 구현하지 않았다
+- "중계" 가 CDP 요청을 그대로 넘기는 것은 [ADR-20261209 / browser-service](ADR-20261209-browser-service.md) 가 개정한다. 플러그인은 여전히 Control Plane 을 거치되 컨테이너 안 서비스의 동작을 부른다. 아래 표의 "로그인 화면" 에서 화면 그림을 받고 입력을 넣는 일도 그 서비스가 한다. 아직 구현하지 않았다
 
 ### 결정
 
