@@ -14,6 +14,7 @@ import {
   type ControlPlaneResult,
 } from "@/lib/control-plane-result";
 import {
+  contractInit,
   contractPath,
   type ContractArgs,
   type ContractData,
@@ -382,11 +383,10 @@ export async function callContract<
   template: Path,
   ...[options]: ContractArgs<Path, Method>
 ): Promise<ControlPlaneResult<ContractData<Path, Method>>> {
-  return callControlPlane(contractPath(template, options), {
-    method: method.toUpperCase(),
-    body: options?.body,
-    headers: options?.headers,
-  });
+  return callControlPlane(
+    contractPath(template, options),
+    contractInit(method, options),
+  );
 }
 
 export async function requestContract<
@@ -394,8 +394,7 @@ export async function requestContract<
   Method extends ContractMethod<Path>,
 >(method: Method, template: Path, ...[options]: ContractArgs<Path, Method>) {
   return requestControlPlane(contractPath(template, options), {
-    method: method.toUpperCase(),
-    body: options?.body,
+    ...contractInit(method, options),
     timeoutMs: CONTROL_PLANE_TIMEOUT_MS,
   });
 }

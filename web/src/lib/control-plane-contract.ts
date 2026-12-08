@@ -79,3 +79,15 @@ export function contractPath(
   }
   return query.size > 0 ? `${path}?${query}` : path;
 }
+
+/** 계약 호출의 메서드, 본문, 머리글이다. 인증과 본문 종류 머리글은 Control Plane 호출 함수가 정한다 */
+export function contractInit(
+  method: string,
+  options: ContractOptions | undefined,
+) {
+  return {
+    method: method.toUpperCase(),
+    body: options?.body,
+    headers: options?.headers,
+  };
+}

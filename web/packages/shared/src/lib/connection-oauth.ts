@@ -13,29 +13,13 @@ import { safeScheduledTasks } from "./connection-scheduled-tasks.ts";
  * 단추 연결(OAuth) 선언이다. `ready` 면 관리자가 앱을 설정해 단추를 쓸 수 있다.
  * `fields` 는 단추가 대신 채우는 칸의 key 이고 「직접 입력」 아래 접어 둔다.
  */
-export type ConnectorOAuth = {
-  provider: string;
-  ready: boolean;
-  fields: string[];
-  /** 사용자가 서비스에서 허락을 직접 거둘 화면이다. */
-  settingsUrl: string | null;
-  /** 앱 설치와 저장소를 바꾸는 화면이다. 설치가 따로 있는 서비스(GitHub App)만 있다. */
-  installSettingsUrl: string | null;
-};
+export type ConnectorOAuth = components["schemas"]["ConnectorOAuthSummary"];
 
 /** 연결 방식이다. 옛 Control Plane 은 내지 않고 직접 입력으로 읽는다. */
-export type ConnectionAuth = {
-  method: components["schemas"]["AuthView"]["method"];
-  provider: string | null;
-  reconnectRequired: boolean;
-};
+export type ConnectionAuth = components["schemas"]["AuthView"];
 
 /** 단추 연결을 해제할 때 서비스 쪽 허락을 취소한 결과다. 해제 응답에만 있다. */
-export type ConnectionOAuthRevoke = {
-  status: components["schemas"]["OAuthRevokeView"]["status"];
-  settingsUrl: string | null;
-  installSettingsUrl: string | null;
-};
+export type ConnectionOAuthRevoke = components["schemas"]["OAuthRevokeView"];
 
 export const OAUTH_OUTCOMES = [
   "CONNECTED",

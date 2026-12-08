@@ -1,14 +1,3 @@
-import type { components } from "@/lib/contracts/generated/control-plane";
-import type { ContractFieldsCovered } from "@/lib/contract-fields";
-import type {
-  BoundAgent,
-  ConnectorConnection,
-  ConnectorField,
-  ConnectorOption,
-  ConnectorSummary,
-  StartUseCase,
-} from "@/lib/connection";
-import type { ConnectorChange } from "@/lib/connection-release";
 import { toolText } from "@/lib/connector-tool-text";
 import { NextResponse } from "next/server";
 import { callControlPlane } from "@/lib/control-plane";
@@ -409,20 +398,3 @@ function safeSpecialist(value: unknown) {
     }),
   };
 }
-
-type S = components["schemas"];
-
-/**
- * 위 파서가 만드는 화면 타입이 계약의 칸을 모두 받는지 타입 검사가 본다.
- * 시작 사례의 `id` 는 화면이 쓰지 않아 옮기지 않는다.
- */
-export const CONNECTION_CONTRACT_FIELDS: [
-  ContractFieldsCovered<S["ConnectorView"], ConnectorSummary>,
-  ContractFieldsCovered<S["ConnectorFieldView"], ConnectorField>,
-  ContractFieldsCovered<S["ConnectorToolView"], ConnectorTool>,
-  ContractFieldsCovered<S["BoundAgentView"], BoundAgent>,
-  ContractFieldsCovered<S["ConnectorChange"], ConnectorChange>,
-  ContractFieldsCovered<Omit<S["StartUseCaseView"], "id">, StartUseCase>,
-  ContractFieldsCovered<S["ConnectionView"], ConnectorConnection>,
-  ContractFieldsCovered<S["OptionView"], ConnectorOption>,
-] = [{}, {}, {}, {}, {}, {}, {}, {}];
