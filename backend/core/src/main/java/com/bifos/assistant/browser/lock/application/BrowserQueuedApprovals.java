@@ -44,6 +44,8 @@ public class BrowserQueuedApprovals {
     private final Set<Slot> gaveUp = ConcurrentHashMap.newKeySet();
     /** 실행 중에 남은 일을 새 스레드로 넘긴 열쇠다. 그 스레드가 끝날 때 차례를 놓는다 */
     private final Set<Slot> handed = ConcurrentHashMap.newKeySet();
+    /** 넘긴 일이 지금 도는 열쇠다. 그 일 안에서 다시 넘기지 않게 한다 */
+    private final Set<Slot> handing = ConcurrentHashMap.newKeySet();
     /** 같은 승인 열쇠로 들어오는 요청을 차례로 세우는 잠금이다 */
     private final Map<Slot, ReentrantLock> entering = new ConcurrentHashMap<>();
 
@@ -115,9 +117,11 @@ public class BrowserQueuedApprovals {
         handed.add(slot);
         try {
             backgroundTasks.start(name, () -> {
+                handing.add(slot);
                 try {
                     task.run();
                 } finally {
+                    handing.remove(slot);
                     finish(slot);
                 }
             });
@@ -125,6 +129,26 @@ public class BrowserQueuedApprovals {
             handed.remove(slot);
             throw ex;
         }
+    }
+
+
+    /**
+     * 지금 차례를 쥐고 도는 {@code enter} 의 길 안이면 {@link #handOff} 로 남은 일을 넘기고 참이다. 그 열쇠가 돌지 않거나 이미 넘긴 길이면 아무것도 하지 않고
+     * 거짓이다. 승인 실행이 커밋한 뒤 이어서 할 일(저장 로그인으로 다시 로그인한 뒤 이어 가기)이 차례를 놓지 않게 한다.
+     */
+    public boolean handOffIfRunning(Long userId, String key, String name, Runnable task) {
+        Slot slot = new Slot(userId, key);
+        if (!running.contains(slot) || handed.contains(slot) || handing.contains(slot)) {
+            return false;
+        }
+        handOff(userId, key, name, task);
+        return true;
+    }
+
+
+    /** 그 승인 열쇠의 길이 차례를 쥐고 도는가. 넘긴 일이 도는 동안도 참이다. */
+    public boolean running(Long userId, String key) {
+        return running.contains(new Slot(userId, key));
     }
 
 
