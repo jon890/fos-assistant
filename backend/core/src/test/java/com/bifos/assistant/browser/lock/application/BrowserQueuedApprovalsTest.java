@@ -151,6 +151,37 @@ class BrowserQueuedApprovalsTest {
 
 
     @Test
+    @DisplayName("같은 승인을 동시에 두 번 누르면 앞 요청이 실행을 마친 뒤에 뒤 요청이 들어와 둘이 겹쳐 돌지 않는다")
+    void sameApprovalEntersOneAtATime() throws Exception {
+        CountDownLatch firstRunning = new CountDownLatch(1);
+        CountDownLatch releaseFirst = new CountDownLatch(1);
+        List<String> order = new CopyOnWriteArrayList<>();
+        Thread first = new Thread(() -> approvals.enter(USER, ACTION, () -> {
+            order.add("first-start");
+            firstRunning.countDown();
+            await(releaseFirst);
+            order.add("first-end");
+            return true;
+        }, () -> {
+        }));
+        first.start();
+        assertThat(firstRunning.await(5, TimeUnit.SECONDS)).isTrue();
+        Thread second = new Thread(() -> approvals.enter(USER, ACTION, () -> order.add("second"), () -> {
+        }));
+        second.start();
+        second.join(200);
+        assertThat(order).as("앞 요청이 도는 동안 뒤 요청은 기다린다").containsExactly("first-start");
+
+        releaseFirst.countDown();
+        first.join(5000);
+        second.join(5000);
+
+        assertThat(order).containsExactly("first-start", "first-end", "second");
+        assertThat(turns.holder(USER)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("청한 때부터 상한이 지나면 실행하지 않고 포기를 알리며 응답은 GAVE_UP 이다")
     void givesUpAfterLimit() {
         turns.request(USER, "turn:1", null, false);

@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,6 +44,8 @@ public class BrowserQueuedApprovals {
     private final Set<Slot> gaveUp = ConcurrentHashMap.newKeySet();
     /** 실행 중에 남은 일을 새 스레드로 넘긴 열쇠다. 그 스레드가 끝날 때 차례를 놓는다 */
     private final Set<Slot> handed = ConcurrentHashMap.newKeySet();
+    /** 같은 승인 열쇠로 들어오는 요청을 차례로 세우는 잠금이다 */
+    private final Map<Slot, ReentrantLock> entering = new ConcurrentHashMap<>();
 
 
     /**
@@ -51,6 +54,23 @@ public class BrowserQueuedApprovals {
      */
     public <T> Optional<T> enter(Long userId, String key, Supplier<T> run, Runnable onGaveUp) {
         Slot slot = new Slot(userId, key);
+        // 같은 승인을 동시에 여러 번 누르면 차례대로 들어온다. 앞 요청이 바로 실행하는 동안 뒤 요청은 기다렸다가 그 결과(이미 결정된 줄)를 본다
+        ReentrantLock lock = entering.computeIfAbsent(slot, found -> new ReentrantLock());
+        lock.lock();
+        try {
+            return enterLocked(slot, run, onGaveUp);
+        } finally {
+            lock.unlock();
+            if (!lock.hasQueuedThreads()) {
+                entering.remove(slot, lock);
+            }
+        }
+    }
+
+
+    private <T> Optional<T> enterLocked(Slot slot, Supplier<T> run, Runnable onGaveUp) {
+        Long userId = slot.userId();
+        String key = slot.key();
         gaveUp.remove(slot);
         // 줄에 선 뒤 다른 스레드가 바로 차례를 주어도 놓치지 않게 먼저 둔다
         Waiting entry = new Waiting(run::get, onGaveUp, clock.instant());
