@@ -1,5 +1,6 @@
 package com.bifos.assistant.runtime.application;
 
+import com.bifos.assistant.runtime.application.dto.BrowserWaitDetail;
 import com.bifos.assistant.runtime.application.dto.RunEvent;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
@@ -35,9 +36,9 @@ public class BrowserToolSites {
         }
     };
     /** 진행 중 답의 도구 줄에만 싣는 까닭 종류다. 저장하지 않는다. */
-    private final Map<String, WaitDetail> kinds = new LinkedHashMap<>(16, 0.75f, false) {
+    private final Map<String, BrowserWaitDetail> kinds = new LinkedHashMap<>(16, 0.75f, false) {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<String, WaitDetail> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<String, BrowserWaitDetail> eldest) {
             return size() > MAX_ENTRIES;
         }
     };
@@ -70,18 +71,18 @@ public class BrowserToolSites {
             return;
         }
         synchronized (kinds) {
-            kinds.put(key(executionId, toolCallId), new WaitDetail(kind, conversationId));
+            kinds.put(key(executionId, toolCallId), new BrowserWaitDetail(kind, conversationId));
         }
     }
 
 
     /** 그 실행의 그 호출에 적힌 까닭 종류다. */
     public Optional<String> kind(Long executionId, String toolCallId) {
-        return waitDetail(executionId, toolCallId).map(WaitDetail::kind);
+        return waitDetail(executionId, toolCallId).map(BrowserWaitDetail::kind);
     }
 
 
-    public Optional<WaitDetail> waitDetail(Long executionId, String toolCallId) {
+    public Optional<BrowserWaitDetail> waitDetail(Long executionId, String toolCallId) {
         if (executionId == null || toolCallId == null) {
             return Optional.empty();
         }
@@ -116,7 +117,7 @@ public class BrowserToolSites {
     }
 
 
-    public record WaitDetail(String kind, Long conversationId) {}
+
 
 
     private static String key(Long executionId, String toolCallId) {

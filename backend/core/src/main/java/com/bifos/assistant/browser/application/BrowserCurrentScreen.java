@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.application.dto.BrowserWindowSnapshot;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
@@ -47,10 +48,7 @@ public class BrowserCurrentScreen {
     }
 
 
-    record Snapshot(CdpTarget current, List<CdpTarget> pages) {}
-
-
-    Snapshot snapshot(Long browserId, URI cdp) {
+    BrowserWindowSnapshot snapshot(Long browserId, URI cdp) {
         Windows windows = browsers.computeIfAbsent(browserId, unused -> new Windows());
         synchronized (windows) {
             List<CdpTarget> all = targets.list(cdp);
@@ -73,9 +71,9 @@ public class BrowserCurrentScreen {
             if (live.isEmpty()) {
                 CdpTarget blank = targets.create(cdp, "about:blank");
                 windows.order.add(blank.id());
-                return new Snapshot(blank, List.of(blank));
+                return new BrowserWindowSnapshot(blank, List.of(blank));
             }
-            return new Snapshot(byId.get(live.getLast()), all.stream().filter(page -> live.contains(page.id())).toList());
+            return new BrowserWindowSnapshot(byId.get(live.getLast()), all.stream().filter(page -> live.contains(page.id())).toList());
         }
     }
 
