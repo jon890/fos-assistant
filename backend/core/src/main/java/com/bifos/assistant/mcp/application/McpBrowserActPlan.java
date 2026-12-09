@@ -40,7 +40,7 @@ final class McpBrowserActPlan {
         PageReadStatus.NON_PUBLIC_ADDRESS, "공개 웹이 아닌 주소라 열지 않았어요.",
         PageReadStatus.PAGE_CHANGED, "읽는 사이 화면이 바뀌었다. 읽은 것을 버렸다.",
         PageReadStatus.PAGE_UNREACHABLE, "그 주소에 접속하지 못했다. 브라우저가 오류 화면을 띄웠다. 같은 주소를 되풀이해 열지 않는다.",
-        PageReadStatus.SECRET_VISIBLE, "인증번호·카드 칸에 값이 보이거나, 관리자가 막은 사이트나 공개 웹 주소를 확인할 수 없는 화면이 끼워져 있어 사진을 찍지 않았다.",
+        PageReadStatus.SECRET_VISIBLE, "인증번호·카드 칸에 값이 보이거나, 비밀 칸을 검사하지 못한 화면이 끼워져 있어 사진을 찍지 않았다.",
         PageReadStatus.TOO_LARGE, "화면 사진이 너무 커서 버렸다. browser_page_read 로 글을 읽는다.");
     /** 글자를 넣을 수 있는 입력 칸 종류다. 고르기·파일 칸과 체크 칸은 누르기로 다룬다. */
     private static final Set<String> TEXT_INPUTS = Set.of("text", "search", "email", "tel", "url", "number");

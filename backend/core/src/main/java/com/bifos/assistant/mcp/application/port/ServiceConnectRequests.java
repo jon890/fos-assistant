@@ -26,7 +26,6 @@ public interface ServiceConnectRequests {
     String PLUGIN_SITE = "plugin_site";
     /** 옮겨 간 주소가 공개 웹 주소가 아니다. */
     String INVALID_URL = "invalid_url";
-    /** 관리자가 막은 사이트다. */
     /** 맡는 사이트를 판정하지 못했다. 열지 않았다. */
     String UNAVAILABLE = "unavailable";
     /** 플러그인 연결 칸 카드를 띄웠거나 같은 플러그인의 열린 카드를 다시 펼쳤다. */

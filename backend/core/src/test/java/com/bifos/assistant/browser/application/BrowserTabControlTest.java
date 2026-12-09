@@ -498,7 +498,7 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("끼운 뒤 내부 주소로 옮겨 간 화면은 CDP 의 frame 주소로 잡아 찍지 않는다")
+    @DisplayName("끼운 뒤 내부 주소로 옮겨 간 화면은 CDP 의 frame 주소로 잡아 찍지 않고, 읽기 식이 보지 못한 공개 주소의 화면은 찍힌다(알려진 한계)")
     void screenshotRefusesFrameThatMovedToInternalAddress() {
         ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", SAFE_SHOT));
@@ -507,6 +507,8 @@ class BrowserTabControlTest {
         assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
         assertThat(ownerCdp.sent("Page.captureScreenshot")).isEmpty();
 
+        // 알려진 한계(사용자 방향 2026-12-10): 읽기 식이 보지 못한 끼워진 화면(닫힌 shadow root 안의 iframe)은 CDP 의 frame 주소가 공개 웹 주소면 찍힌다.
+        // 자식 프레임에 붙어 비밀 칸을 검사하지 않는다(서비스 연결 설계의 "PR6 남은 사이트 목록 지우기")
         ownerCdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"},\"childFrames\":[{\"frame\":"
             + "{\"id\":\"F2\",\"url\":\"https://maps.example.com/embed\"}}]}}");
         assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.OK);
