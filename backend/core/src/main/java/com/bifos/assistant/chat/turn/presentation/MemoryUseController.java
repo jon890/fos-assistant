@@ -7,7 +7,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.MemoryUseService;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.MemoryUseReactionRequest;
-import com.bifos.assistant.chat.turn.presentation.ChatDtos.MemoryUseView;
+import com.bifos.assistant.memory.presentation.MemoryViews;
+import com.bifos.assistant.shared.contract.memory.MemoryUseView;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import java.util.List;
@@ -54,7 +55,7 @@ public class MemoryUseController {
         }
         List<MemoryUse> found = executionIds == null ? uses.usesOf(user, number) : uses.usesOf(user, number, executionIds);
         return found.stream()
-            .map(MemoryUseView::from)
+            .map(MemoryUseController::view)
             .toList();
     }
 
@@ -73,5 +74,14 @@ public class MemoryUseController {
             request.executionId(),
             request.memoryId(),
             request.reaction());
+    }
+
+
+    /**
+     * 작업 과정의 「기억을 떠올렸어요」 줄에 보일 기억 하나다(ADR-20261008 / memory-facts). 본문은 내지 않는다. {@code toolCallIds}
+     * 로 그 줄을 찾는다.
+     */
+    private static MemoryUseView view(MemoryUse use) {
+        return new MemoryUseView(use.executionId(), use.memoryId(), use.title(), MemoryViews.scope(use.scope()), use.toolCallIds());
     }
 }

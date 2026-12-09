@@ -7,8 +7,8 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.MemoryCollection;
-import com.bifos.assistant.memory.presentation.MemoryDtos.CollectionView;
-import com.bifos.assistant.memory.presentation.MemoryDtos.DocumentSummaryView;
+import com.bifos.assistant.shared.contract.memory.CollectionView;
+import com.bifos.assistant.shared.contract.memory.DocumentSummaryView;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;

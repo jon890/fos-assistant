@@ -851,7 +851,7 @@ components:
       type: object
       properties:
         scope:
-          $ref: '#/components/schemas/MemoryScope'
+          $ref: '#/components/schemas/MemoryScopeView'
         title:
           type: string
           maxLength: 200
@@ -892,7 +892,7 @@ components:
           type: integer
           format: int64
         scope:
-          $ref: '#/components/schemas/MemoryScope'
+          $ref: '#/components/schemas/MemoryScopeView'
         ownerUserId:
           type: integer
           nullable: true
@@ -1079,11 +1079,7 @@ components:
       - executionId
       properties:
         kind:
-          type: string
-          enum:
-          - EXTERNAL
-          - UNATTENDED
-          - CLEANUP
+          $ref: '#/components/schemas/ProvenanceKind'
         at:
           type: string
           format: date-time
@@ -1097,6 +1093,12 @@ components:
           format: int64
           nullable: true
           description: 대화 화면이 없는 지난 대화면 그 실행 기록 화면으로 여는 실행 번호다
+    ProvenanceKind:
+      type: string
+      enum:
+      - EXTERNAL
+      - UNATTENDED
+      - CLEANUP
     MemoryUseReactionRequest:
       type: object
       properties:
@@ -1154,13 +1156,14 @@ components:
         title:
           type: string
         scope:
-          $ref: '#/components/schemas/MemoryScope'
+          $ref: '#/components/schemas/MemoryScopeView'
         toolCallIds:
           type: array
           items:
             type: string
-    MemoryScope:
+    MemoryScopeView:
       type: string
+      description: 화면이 다루는 기억의 범위다. 서비스 공용 범위는 이 API 로 오가지 않는다
       enum:
       - USER
       - GROUP

@@ -5,12 +5,12 @@ import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.ProvenanceLink;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.presentation.MemoryDtos.CollectionView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.CreateDocumentRequest;
-import com.bifos.assistant.memory.presentation.MemoryDtos.DocumentSummaryView;
-import com.bifos.assistant.memory.presentation.MemoryDtos.DocumentView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.PlaceDocumentRequest;
 import com.bifos.assistant.memory.presentation.MemoryDtos.UpdateDocumentRequest;
+import com.bifos.assistant.shared.contract.memory.CollectionView;
+import com.bifos.assistant.shared.contract.memory.DocumentSummaryView;
+import com.bifos.assistant.shared.contract.memory.DocumentView;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import jakarta.validation.Valid;
@@ -46,7 +46,7 @@ public class MemoryDocumentController {
         List<Memory> documents = memories.documentsOf(user);
         Map<Long, List<ProvenanceLink>> byProvenance = provenance.of(user, documents);
         return documents.stream()
-            .map(document -> DocumentSummaryView.from(document, byProvenance.get(document.id())))
+            .map(document -> MemoryViews.documentSummary(document, byProvenance.get(document.id())))
             .toList();
     }
 
@@ -54,7 +54,7 @@ public class MemoryDocumentController {
     @GetMapping("/memory-documents/{id}")
     public DocumentView get(@PathVariable Long id) {
         Memory memory = memories.documentFor(currentUser.require(), id);
-        return DocumentView.from(memory, memories.contentOf(memory));
+        return MemoryViews.document(memory, memories.contentOf(memory));
     }
 
 
@@ -67,7 +67,7 @@ public class MemoryDocumentController {
             request.documentKey(),
             request.title(),
             request.content());
-        return DocumentView.from(memory, request.content());
+        return MemoryViews.document(memory, request.content());
     }
 
 
@@ -78,19 +78,19 @@ public class MemoryDocumentController {
             id,
             request.content(),
             request.expectedRevision());
-        return DocumentView.from(memory, request.content());
+        return MemoryViews.document(memory, request.content());
     }
 
 
     @PostMapping("/memory-documents/{id}/archive")
     public DocumentSummaryView archive(@PathVariable Long id, @Valid @RequestBody PlaceDocumentRequest request) {
-        return DocumentSummaryView.from(knowledge.placeKnowledgeDocument(currentUser.require(), id, request.expectedRevision(), true));
+        return MemoryViews.documentSummary(knowledge.placeKnowledgeDocument(currentUser.require(), id, request.expectedRevision(), true));
     }
 
 
     @PostMapping("/memory-documents/{id}/restore")
     public DocumentSummaryView restore(@PathVariable Long id, @Valid @RequestBody PlaceDocumentRequest request) {
-        return DocumentSummaryView.from(knowledge.placeKnowledgeDocument(currentUser.require(), id, request.expectedRevision(), false));
+        return MemoryViews.documentSummary(knowledge.placeKnowledgeDocument(currentUser.require(), id, request.expectedRevision(), false));
     }
 
 
@@ -98,7 +98,7 @@ public class MemoryDocumentController {
     @GetMapping("/memory-collections")
     public List<CollectionView> collections() {
         return memories.collectionsFor(currentUser.require()).stream()
-            .map(CollectionView::from)
+            .map(MemoryViews::collection)
             .toList();
     }
 }

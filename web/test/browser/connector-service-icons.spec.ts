@@ -39,10 +39,17 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.locator("html")).toHaveClass(
       theme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/,
     );
-    const icons = page.getByTestId("connector-icon");
-    await expect(icons).toHaveCount(connectors.length);
-    for (const [index, connector] of connectors.entries()) {
-      const card = page.getByTestId("connector-card").nth(index);
+    await expect(page.getByTestId("connector-icon")).toHaveCount(
+      connectors.length,
+    );
+    // 구역 안의 카드는 서비스 이름 순이라 넣은 순서와 다르다. 카드는 제목으로, 아이콘은 그 카드 안에서 고른다.
+    for (const connector of connectors) {
+      const card = page.getByTestId("connector-card").filter({
+        has: page.locator("[data-slot=card-title]", {
+          hasText: connector.title,
+        }),
+      });
+      await expect(card).toHaveCount(1);
       await card.getByTestId("connector-details").locator("summary").click();
       await expect(card.getByTestId("connector-link")).toHaveAttribute(
         "href",
@@ -57,7 +64,7 @@ for (const theme of ["light", "dark"] as const) {
       ).toHaveAccessibleName(
         new RegExp(`플러그인 README.*${connector.title}.*새 탭`),
       );
-      const icon = icons.nth(index);
+      const icon = card.getByTestId("connector-icon");
       await expect(icon).toBeVisible();
       await expect(icon).toHaveAttribute("src", connector.icon);
       await expect
