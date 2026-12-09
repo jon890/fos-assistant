@@ -232,6 +232,31 @@ class HermesToolsetRequestTest {
 
 
     @Test
+    @DisplayName("400 본문의 code 가 profile_config_conflict 일 때만 profile 설정 때문의 거절로 표시하고 오류 코드는 그대로 둔다")
+    void badRequestWithConfigConflictCodeMarksTheProfileConfigConflict() {
+        status = 400;
+        response = "{\"detail\":\"x\",\"code\":\"profile_config_conflict\"}";
+
+        assertThatThrownBy(() -> client.writeApiServerInSandbox("kid", List.of("code_execution"), "u7"))
+            .isInstanceOfSatisfying(HermesRequestRejected.class, ex -> {
+                assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_UNAVAILABLE);
+                assertThat(ex.profileConfigConflict()).isTrue();
+                assertThat(ex.status()).isEqualTo(400);
+            });
+
+        // 이 칸을 모르는 옛 plugin 의 400 과 다른 code 의 400 은 다음 차례에 다시 시도할 실패로 남는다.
+        for (String other : List.of("{\"detail\":\"profile_config_conflict\"}", "{\"code\":\"other\"}", "not json")) {
+            response = other;
+            assertThatThrownBy(() -> client.writeApiServerInSandbox("kid", List.of("code_execution"), "u7"))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_UNAVAILABLE);
+                    assertThat(ex).isNotInstanceOf(HermesRequestRejected.class);
+                });
+        }
+    }
+
+
+    @Test
     @DisplayName("첨부를 올린 적 없는 주인도 보내기 전에 첨부 디렉터리를 만들어 도구를 저장한다")
     void createsTheOwnersAttachmentDirectoryBeforeWriting() {
         client.writeApiServer("kid", List.of("vision", "fos-assistant"), "u7");
