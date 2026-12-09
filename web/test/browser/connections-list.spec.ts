@@ -43,7 +43,6 @@ const SAVED = {
       savedAt: "2026-11-30T01:00:00Z",
       lastUsedAt: null,
       status: "READY",
-      blocked: false,
       enabled: true,
       history: [],
       method: null,
