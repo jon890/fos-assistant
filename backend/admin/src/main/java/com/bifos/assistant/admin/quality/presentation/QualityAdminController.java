@@ -28,12 +28,8 @@ import com.bifos.assistant.quality.application.dto.DeployCheckView;
 import com.bifos.assistant.quality.application.dto.StartedDeployCheck;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
-import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.usage.responsetime.application.ExecutionResponseTimes;
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime;
 import com.bifos.assistant.usage.tree.application.dto.ExecutionTree;
-import com.bifos.assistant.user.domain.AppUser;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -66,7 +62,6 @@ public class QualityAdminController {
     private final BrowserGuideReport browserGuides;
     private final CurrentUserProvider currentUser;
     private final EvalResponseTimes evalResponseTimes;
-    private final ExecutionResponseTimes executionResponseTimes;
 
 
     /** 확인을 시작한다. 새로 시작하면 202, 이미 도는 확인을 돌려주면 200 이다. */
@@ -113,9 +108,7 @@ public class QualityAdminController {
     @GetMapping("/executions/{executionId}/response-time")
     public ExecutionResponseTime executionResponseTime(@PathVariable Long executionId) {
         CurrentUser admin = currentUser.requireAdmin();
-        AppUser evaluation = evaluationUsers.find(admin.groupId())
-            .orElseThrow(() -> new ApiException(ErrorCode.EXECUTION_NOT_FOUND, "no such execution"));
-        return executionResponseTimes.of(evaluation.id(), executionId);
+        return checks.responseTime(admin, executionId);
     }
 
 

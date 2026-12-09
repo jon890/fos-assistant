@@ -13,6 +13,8 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.tree.application.ExecutionTreeService;
 import com.bifos.assistant.usage.tree.application.dto.ExecutionTree;
+import com.bifos.assistant.usage.responsetime.application.ExecutionResponseTimes;
+import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime;
 import com.bifos.assistant.user.domain.AppUser;
 import java.util.List;
 import java.util.UUID;
@@ -37,6 +39,7 @@ public class DeployCheckService {
     private final DeployCheckRunner runner;
     private final QualityRunRepository rows;
     private final ExecutionTreeService trees;
+    private final ExecutionResponseTimes responseTimes;
 
 
     /**
@@ -99,6 +102,18 @@ public class DeployCheckService {
         AppUser evaluation = evaluationUsers.find(admin.groupId())
             .orElseThrow(() -> new ApiException(ErrorCode.EXECUTION_NOT_FOUND, "no such execution"));
         return trees.ofOwner(evaluation.id(), admin, executionId);
+    }
+
+
+    /**
+     * 평가 전용 사용자의 실행 하나에서 준비 시간 칸과 session 별 모델 왕복을 읽는다(응답 시간 추이 스펙 REQ12). 경계는 {@link #tree} 와 같다.
+     *
+     * @throws ApiException {@code EXECUTION_NOT_FOUND}
+     */
+    public ExecutionResponseTime responseTime(CurrentUser admin, Long executionId) {
+        AppUser evaluation = evaluationUsers.find(admin.groupId())
+            .orElseThrow(() -> new ApiException(ErrorCode.EXECUTION_NOT_FOUND, "no such execution"));
+        return responseTimes.of(evaluation.id(), executionId);
     }
 
 
