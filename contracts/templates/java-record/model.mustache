@@ -1,0 +1,48 @@
+{{! 계약 스키마 하나를 Java record 나 enum 으로 만든다. 쓰는 곳과 생성 설정은 backend/build.gradle.kts 의 contractModels 가 갖는다. }}
+package {{package}};
+
+{{#imports}}
+import {{import}};
+{{/imports}}
+
+{{#models}}
+{{#model}}
+/** 계약의 {{name}} 스키마에서 만든 타입이다. 고치려면 계약을 고친다. */
+{{#isEnum}}
+public enum {{classname}} {
+{{#allowableValues}}{{#enumVars}}
+    {{{name}}}({{{value}}}){{^-last}},{{/-last}}{{#-last}};{{/-last}}
+{{/enumVars}}{{/allowableValues}}
+
+    private final {{{dataType}}} value;
+
+    {{classname}}({{{dataType}}} value) {
+        this.value = value;
+    }
+
+    @com.fasterxml.jackson.annotation.JsonValue
+    public {{{dataType}}} value() {
+        return value;
+    }
+
+    @com.fasterxml.jackson.annotation.JsonCreator
+    public static {{classname}} fromValue({{{dataType}}} value) {
+        for ({{classname}} candidate : values()) {
+            if (candidate.value.equals(value)) {
+                return candidate;
+            }
+        }
+        throw new IllegalArgumentException("Unexpected value: " + value);
+    }
+}
+{{/isEnum}}
+{{^isEnum}}
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+public record {{classname}}(
+{{#vars}}
+    @com.fasterxml.jackson.annotation.JsonProperty("{{baseName}}") {{{datatypeWithEnum}}} {{name}}{{^-last}},{{/-last}}
+{{/vars}}
+) {}
+{{/isEnum}}
+{{/model}}
+{{/models}}

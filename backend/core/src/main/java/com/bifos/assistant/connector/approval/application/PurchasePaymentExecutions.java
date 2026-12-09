@@ -1,24 +1,23 @@
 package com.bifos.assistant.connector.approval.application;
 
-import com.bifos.assistant.notification.domain.NoticeBody;
-import java.util.Optional;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
+import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ConnectorActionExecution;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.connection.application.LastPurchaseCard;
-import com.bifos.assistant.connector.action.domain.ConnectorActionExecution;
-import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.HermesToolName;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
@@ -35,6 +34,7 @@ import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -44,6 +44,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -80,6 +81,7 @@ public class PurchasePaymentExecutions {
     private final ConversationNotices conversations;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
+    private final ConnectorApprovalBrowser browsers;
 
 
     /** 사용자와 카드 행을 잠근 승인 트랜잭션에서만 부른다. */
@@ -175,6 +177,20 @@ public class PurchasePaymentExecutions {
 
     /** 인증 카드를 닫은 뒤에는 같은 주문의 결과만 읽는다. */
     public void confirm(Long userId, UUID actionId) {
+        // 결과 읽기는 브라우저 차례 줄에 선다. 사람이 쥐었으면 줄에 서지 않고 지금처럼 읽고, 너무 오래 기다리면 읽지 않고 확인하지 못한 결과로 적는다
+        // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
+        if (browsers.held(userId)) {
+            confirm(userId, actionId, true);
+            return;
+        }
+        browsers.inTurn(userId, actionId, () -> {
+            confirm(userId, actionId, true);
+            return true;
+        }, () -> confirm(userId, actionId, false));
+    }
+
+
+    private void confirm(Long userId, UUID actionId, boolean read) {
         var tx = new TransactionTemplate(transactionManager);
         var evidence = tx.execute(status -> {
             var action = actions.findByPublicId(actionId).filter(row -> authentication(row, userId)).orElse(null);
@@ -184,7 +200,7 @@ public class PurchasePaymentExecutions {
         if (evidence == null) {
             return;
         }
-        var receipt = readReceipt(actionId, evidence);
+        var receipt = read ? readReceipt(actionId, evidence) : null;
         tx.executeWithoutResult(status -> {
             users.findByIdForUpdate(userId).orElseThrow(ConnectorActionDetails::notFound);
             var action = actions.findByPublicIdForUpdate(actionId).filter(row -> authentication(row, userId)).orElse(null);

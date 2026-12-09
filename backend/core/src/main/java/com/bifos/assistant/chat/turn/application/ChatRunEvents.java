@@ -228,9 +228,11 @@ class ChatRunEvents {
                 check.toolStarted(pending.execution().id());
             }
         } else if (kind == RunEventKind.TOOL_COMPLETED) {
+            // 기다림 줄은 기다리는 까닭 종류를 싣는다(browser-lock 설계 「PR2 화면과 API」)
             onEvent.accept(ChatEvent.tool(
                 event.toolName(), event.detail(), ChatEvent.COMPLETED, event.durationMs(), event.failed(),
-                connectorToolNames.nameOf(event.toolName()), event.blocked()));
+                connectorToolNames.nameOf(event.toolName()), event.blocked())
+                .withDetailKind(browserSites.kind(pending.execution().id(), event.toolCallId()).orElse(null)));
         } else if (kind == RunEventKind.SUBAGENT_STARTED) {
             responseTimes.shown(pending);
             onEvent.accept(ChatEvent.subagent(

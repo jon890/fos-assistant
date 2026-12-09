@@ -5,7 +5,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.dto.EndCheckVerdict;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
@@ -56,7 +55,7 @@ final class JudgeDoubles {
 
 
     LoginFill fill(BrowserLoginDriver driver, LoginJudging judging) {
-        return new LoginFill(driver, openSites(), mock(BrowserHumanHold.class), judging);
+        return new LoginFill(driver, openSites(), judging);
     }
 
 

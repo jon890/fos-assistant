@@ -65,6 +65,8 @@ export type SubtaskLine = {
   report: WorkReport | null;
   /** 이 하위 작업의 모든 실행이 마친 도구 호출 수다. 「작업 과정 보기(조작 N번)」 의 N 이다(spec DECISION58) */
   stepCount: number;
+  /** 시간 지남 줄의 까닭이다. `BROWSER` 는 브라우저 차례를 너무 오래 기다려 포기한 줄이다. 그 밖과 옛 서버는 없거나 null 이다 */
+  timedOut?: "BROWSER" | null;
 };
 
 /** 줄 결과 읽기의 답이다. `text` 는 맡은 에이전트가 쓴 글이라 화면은 바깥 글로 그린다 */
@@ -104,7 +106,7 @@ export function workStateText(card: Pick<TaskCard, "state" | "partial">) {
 
 /**
  * 줄에 보일 상태 문구다(spec 「하위 작업 줄의 상태」 표). 진행 중은 마지막 안내나 도구 문구이고, 둘 다 없으면 「진행 중이에요」 다. 브라우저
- * 대기는 서버가 준 `브라우저 차례를 기다려요 · 앞에 N건` 이고, 없으면 앞에 선 수 없이 보인다.
+ * 대기는 서버가 준 글(`다른 작업이 브라우저를 쓰는 중이에요 · 앞에 N건` 이나 `브라우저를 돌려주시면 이어 할게요`)이고, 없으면 앞에 선 수 없이 보인다.
  */
 export function subtaskStateText(
   line: Pick<SubtaskLine, "state" | "progress">,
@@ -117,7 +119,9 @@ export function subtaskStateText(
     case "WAITING_PREVIOUS":
       return "앞 작업을 기다려요";
     case "BROWSER_WAIT":
-      return line.progress?.text?.trim() || "브라우저 차례를 기다려요";
+      return (
+        line.progress?.text?.trim() || "다른 작업이 브라우저를 쓰는 중이에요"
+      );
     case "NEEDS_ACTION":
       return "확인이 필요해요";
     case "TIMED_OUT":
@@ -131,6 +135,16 @@ export function subtaskStateText(
     case "STOPPED":
       return "그만뒀어요";
   }
+}
+
+/** 사람이 브라우저를 쥐어 기다리는 줄인가. 줄에 「돌려주기」 를 붙인다(browser-lock 스펙 REQ8). */
+export function waitsForGiveBack(
+  line: Pick<SubtaskLine, "state" | "progress">,
+): boolean {
+  return (
+    line.state === "BROWSER_WAIT" &&
+    line.progress?.browserWait?.reason === "HUMAN"
+  );
 }
 
 /**
@@ -232,6 +246,7 @@ function safeSubtaskLine(value: unknown): SubtaskLine | null {
       Number.isInteger(row.stepCount) && (row.stepCount as number) > 0
         ? (row.stepCount as number)
         : 0,
+    timedOut: row.timedOut === "BROWSER" ? "BROWSER" : null,
   };
 }
 

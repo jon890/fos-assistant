@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.turn.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
@@ -32,13 +33,14 @@ import org.junit.jupiter.api.Test;
 /** 대화 turn 이 막힌 도구 사건을 화면에 막힘 표시로 흘리는지 본다. */
 class ChatRunEventsBlockedToolTest {
 
+    private final BrowserToolSites sites = new BrowserToolSites();
     @SuppressWarnings("unchecked")
     private final ChatRunEvents events = new ChatRunEvents(
         mock(AgentConnectorBindings.class),
         mock(ExecutionConnectorCalls.class),
         mock(ConnectorToolNames.class),
         mock(AgentRuntimes.class),
-        new BrowserToolSites(),
+        sites,
         mock(LostRunRelease.class),
         (LiveProperties<HermesProperties>)mock(LiveProperties.class),
         mock(ExecutionRecorder.class),
@@ -68,5 +70,28 @@ class ChatRunEventsBlockedToolTest {
         assertThat(sent.get(0).code()).isNull();
         assertThat(sent.get(1).code()).isEqualTo(ChatEvent.BLOCKED);
         assertThat(sent.get(1).failed()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("사람이 브라우저를 쥐어 기다리는 browser_turn_wait 끝 사건은 적힌 글과 함께 detailKind 가 browser_human 이고, 적힌 것이 없는 도구 사건은 비어 있다")
+    void forwardsBrowserWaitKind() {
+        AgentExecution execution = mock(AgentExecution.class);
+        when(execution.id()).thenReturn(7L);
+        PendingTurn pending = new PendingTurn(null, null, null, null, execution, new SequenceCounter(), new StringBuilder(), null, null);
+        sites.record(7L, "call-wait", "브라우저를 돌려주시면 이어 할게요", BrowserToolSites.HUMAN);
+        List<ChatEvent> sent = new ArrayList<>();
+
+        events.forward(pending, sites.withSite(7L, completed("mcp__fos__browser_turn_wait", "call-wait")), sent::add);
+        events.forward(pending, sites.withSite(7L, completed("mcp__fos__browser_page_read", "call-read")), sent::add);
+
+        assertThat(sent).extracting(ChatEvent::detailKind).containsExactly(BrowserToolSites.HUMAN, null);
+        assertThat(sent.get(0).detail()).isEqualTo("브라우저를 돌려주시면 이어 할게요");
+    }
+
+
+    private static RunEvent completed(String toolName, String toolCallId) {
+        return new RunEvent(RunEventKind.TOOL_COMPLETED, null, toolName, null, 10L, false, null, null, null, null, null, null, null, null,
+            null, null, null, toolCallId);
     }
 }

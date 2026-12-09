@@ -292,7 +292,7 @@ manifest 와 맞는 서버가 상품 고르기 카드 도구(`execution_guard.of
 - 금융 준비 도구가 `attended_only` 이고 호출한 실행이 사람이 없는 실행이면 금융 준비로 넘기지 않고 아래 판정이 `ATTENDED_ONLY` 로 거절한다. 같은 키의 금융 줄이 이미 있는 다시 오기는 지금처럼 금융 준비가 맡는다([ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md))
 - `attended_only` 를 선언한 도구를 사람이 없는 실행이 부르면 위험도와 상관없이 `ATTENDED_ONLY` 로 거절하고 승인 줄을 만들지 않는다. 사람이 없는 실행은 호출한 실행의 트리 루트 줄의 `agent_execution.unattended` 가 참인 것이다. 예약 작업 turn, 먼저 살펴보기 turn(매일 깨우기와 사건 감지 포함), 그 트리가 맡긴 일의 결과를 전하는 turn 이 참이다. 순서는 `RISK_NOT_OPEN` 뒤, 아래 살펴보기 읽기 경계 앞이다. Control Plane 은 boolean 이 아닌 값을 참으로 읽는다([ADR-20261110 / naver-shopping-connector](../../../adr/ADR-20261110-naver-shopping-connector.md))
 - 읽기 전용 살펴보기 트리에서는 `READ` 이고 `none` 인 도구만 허용한다. 나머지는 거절하고 승인 줄을 만들지 않는다. 사람이 보지 않는 실행에서 승인 요청이 쌓이지 않게 하기 위해서다([ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md))
-- 허용한 호출의 플러그인이 `owner_browser_env` 를 선언했으면(사용자의 브라우저를 쓴다) 줄을 남기기 전에 브라우저 차례를 청한다(`BrowserTurnRequests`). 사용자마다 브라우저가 하나라 한 건씩 쓴다. 차례가 아니면 줄 없이 막고 작업 과정에 막은 줄을 남긴다. 하위 작업에는 지금 단계에서 멈추라는 글을, 그 밖의 실행에는 `browser_turn_wait` 로 기다린 뒤 다시 부르라는 글을 준다. 승인이 필요한 호출은 청하지 않는다. 줄과 놓는 때는 [큰 작업 카드 설계](../../agent/multi-task-card/design.md)의 "브라우저 차례(PR3)" 가 갖는다
+- 허용한 호출의 플러그인이 `owner_browser_env` 를 선언했으면(사용자의 브라우저를 쓴다) 줄을 남기기 전에 브라우저 차례를 청한다(`BrowserTurnRequests`). 사용자마다 브라우저가 하나라 한 건씩 쓴다. 차례가 아니면 줄 없이 막고 작업 과정에 막은 줄을 남긴다. 막는 글은 사유마다 다르다. 다른 일이 쓰거나 사람이 쓰는 중이면 하위 작업에는 지금 단계에서 멈추라는 글을, 그 밖의 실행에는 `browser_turn_wait` 로 기다린 뒤 다시 부르라는 글을 준다. 사람이 가져갔으면(`TAKEN`) 브라우저를 다시 부르지 않고 짧게 끝내라는 글이고, 사람에게 넘긴 카드가 열렸으면(`HANDED`) 카드를 마칠 때까지 기다리라는 글이며, 너무 오래 기다렸으면(`GAVE_UP`) 포기했다고 알리라는 글이다. 승인한 실행은 판정이 아니라 승인 길에서 줄에 선다. 줄과 사유는 [브라우저 잠금 설계](../../browser/browser-lock/design.md) 의 "차례 줄의 바뀜", "승인한 실행의 줄 서기" 가 갖는다
 - 같은 호출이 다시 오면 처음 판정을 그대로 돌려준다. 같은 호출인지는 profile, 루트 session, session, `tool_call_id` 로 만든 `dedupe_key` 로 안다
 - `dedupe_key` 가 같아도 `hermes_tool` 이나 인자의 해시가 처음 줄과 다르면 막고 새 줄을 남기지 않는다. 앞의 허용이 다른 도구나 다른 인자에 나가지 않게 한다
 - 허용한 호출이 다시 왔을 때 그 연결과 바인딩이 이제 `READY` 가 아니면 막는다. 해제하거나 뗀 연결에 앞의 허용이 나가지 않게 한다
@@ -878,6 +878,7 @@ purge는 메시지와 첨부를 정리하면서 두 플러그인 테이블의 �
 ### 흐름 판정 표
 
 출처는 플러그인 READ 도구의 결과다. 예시는 Gmail 메일 본문이지만 가계부나 건강 기록처럼 민감한 READ 도 같다.
+RF-23 만 출처가 플러그인이 아니라 사용자의 "내 파일" 글이다.
 판정은 출처를 보지 않으므로 어느 플러그인에서 읽었는지에 따라 달라지지 않는다.
 합성 테스트는 지어낸 메일 본문과 `example` 주소만 쓴다. 테스트 칸이 없다고 적힌 줄은 판정하는 곳이 이 저장소의 코드 밖에 있거나 운영 측정으로 확인한 줄이다.
 
@@ -906,6 +907,7 @@ purge는 메시지와 첨부를 정리하면서 두 플러그인 테이블의 �
 | RF-20 | 모델 공급자로 | 허용 | `WRAPPED_CONTEXT` | 없다. 대화에 쓰인 글은 요청의 일부다([`privacy.md`](../../../privacy.md)) | 해당 없음 |
 | RF-21 | 그 밖의 주인 등급 도구로 (`vision`) | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. `vision_analyze`는 모델이 준 HTTP(S) 주소를 Hermes에서 내려받는다. 주소 안전성과 사이트 정책 검사는 READ 본문 반출을 판정하지 않으므로 RF-09와 같은 길이다 | Hermes v0.21.5 소스 확인(2026-10-08). 아래 근거를 본다 |
 | RF-22 | 그 밖의 관리자 등급 도구로 (`tts`, `image_gen`, `video_gen`, `discord`, `homeassistant`, `spotify`, `computer_use`, `cronjob`, `session_search`) | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 관리자가 켠다. `cronjob` 은 글을 Hermes 예약 작업에 오래 남기고 그 작업은 local 로 돈다(RC-02) | 해당 없음 |
+| RF-23 | "내 파일" 의 글(`file_space_read` 결과)이 읽은 실행의 셸, `web`, `browser` 로. 비서 본인, 비서가 일을 맡긴 에이전트, 사람이 없는 예약 작업과 먼저 살펴보기가 모두 같다 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 읽기는 요청자 혼자 쓰는 에이전트에서만 되고 글은 바깥 글로 감싼다. 그 뒤의 흐름은 RF-08, RF-09, RF-10 과 같다. 맡은 에이전트와 사람이 없는 실행의 읽기를 막지 않고 감수한다([ADR-20261209 / delegated-file-read](../../../../backend/docs/adr/ADR-20261209-delegated-file-read.md)). 도구는 아직 구현하지 않았다 | RF-08, RF-09 의 `test_shell_web_and_browser_calls_are_not_inspected` 가 본다. 판정이 출처를 보지 않는다 |
 
 RF-21의 근거는 Hermes v0.21.5(태그 `v2026.9.24`)의 소스다.
 [`vision_tools.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/vision_tools.py)의 `_handle_vision_analyze`가 `image_url`을 넘기면 [`image_source.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/image_source.py)의 `resolve_image_source`가 HTTP(S) 입력을 주소 검사 뒤 HTTP GET으로 내려받는다.

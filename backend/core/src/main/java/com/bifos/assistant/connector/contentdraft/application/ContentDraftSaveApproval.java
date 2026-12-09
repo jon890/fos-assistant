@@ -91,6 +91,8 @@ public class ContentDraftSaveApproval {
     private final ConversationNotices conversations;
     private final PlatformTransactionManager transactionManager;
     private final ConnectorApprovalBrowser approvalBrowser;
+    /** 원고 저장 job 을 worker 에게 물어 갱신한다. 이 줄을 승인 경로로 쓰는 쪽이라 늦게 꺼낸다 */
+    private final ObjectProvider<ContentDraftJobs> jobs;
     private final Clock clock;
     private final ConnectorWorkLogs workLogs;
     private final StoppedSubtaskActions stoppedSubtasks;
@@ -117,8 +119,23 @@ public class ContentDraftSaveApproval {
         if (grant != null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "this tool cannot be granted standing approval");
         }
-        // 원고 저장 플러그인이 「내 브라우저」 를 쓰면 승인 트랜잭션 전에 켠다.
-        approvalBrowser.require(user, actionId);
+        // 원고 저장 플러그인이 「내 브라우저」 를 쓰면 승인 트랜잭션 전에 켜고 브라우저 차례 줄에 선다
+        // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
+        if (approvalBrowser.require(user, actionId)) {
+            return approvalBrowser.approveInTurn(user, actionId, () -> {
+                ConnectorActionView view = approveNow(user, actionId);
+                // 접수한 원고 저장 worker 는 요청 밖에서 브라우저로 저장한다. 저장 결과를 확인할 때까지 차례를 쥔다
+                if (view.status() == ActionStatus.EXECUTING) {
+                    approvalBrowser.holdWhileExecuting(user.id(), actionId, () -> jobs.getObject().refreshAction(user, actionId));
+                }
+                return view;
+            });
+        }
+        return approveNow(user, actionId);
+    }
+
+
+    private ConnectorActionView approveNow(CurrentUser user, UUID actionId) {
         ConnectorAction finished = approvePrepared(user, prepare(user, actionId));
         feedback.record(FeedbackEntry.of(finished.userId(), FeedbackSubjectType.CONNECTOR_ACTION, finished.publicId(),
             FeedbackEventType.APPROVED, FeedbackActor.USER, now()).conversation(finished.conversationId())

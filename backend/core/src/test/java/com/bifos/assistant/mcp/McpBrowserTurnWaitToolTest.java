@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
@@ -44,15 +45,42 @@ class McpBrowserTurnWaitToolTest {
 
 
     @Test
-    @DisplayName("상한까지 차례가 오지 않으면 앞에 선 수와 함께 다시 부르라고 답하고 도구 줄에 건수를 적는다")
+    @DisplayName("상한까지 차례가 오지 않으면 앞에 선 수와 함께 다시 부르라고 답하고 도구 줄에 기다림 글과 다른 작업 종류를 적는다")
     void waitingAnswer() {
         McpCaller caller = caller(null);
-        when(turns.await(caller.originExecution())).thenReturn(new BrowserTurnAnswer(false, 2));
+        when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, 2));
 
         Map<String, Object> result = tool.await(caller);
 
         assertThat(text(result)).contains("\"status\":\"waiting\"", "\"ahead\":2", "다시 부른다");
-        verify(toolSites).record(31L, "call_1", "앞에 2건");
+        verify(toolSites).record(31L, "call_1", "다른 작업이 브라우저를 쓰는 중이에요 · 앞에 2건", BrowserToolSites.OTHER);
+    }
+
+
+    @Test
+    @DisplayName("너무 오래 기다려 포기하면 gave_up 실패로 답하고 브라우저를 다시 부르지 말라고 안내한다")
+    void gaveUpAnswer() {
+        McpCaller caller = caller(null);
+        when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.GAVE_UP, 0));
+
+        Map<String, Object> result = tool.await(caller);
+
+        assertThat(result.get("isError")).isEqualTo(true);
+        assertThat(text(result)).contains("\"status\":\"gave_up\"", "다시 말씀해 주시면");
+        verify(toolSites).record(31L, "call_1", "브라우저를 오래 쓸 수 없어 멈췄어요", BrowserToolSites.GAVE_UP);
+    }
+
+
+    @Test
+    @DisplayName("사람이 쥔 동안이면 다시 부르라고 답하고 도구 줄에 돌려주기를 부탁하는 글과 사람 종류를 적는다")
+    void humanAnswer() {
+        McpCaller caller = caller(null);
+        when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0));
+
+        Map<String, Object> result = tool.await(caller);
+
+        assertThat(text(result)).contains("\"status\":\"waiting\"");
+        verify(toolSites).record(31L, "call_1", "브라우저를 돌려주시면 이어 할게요", BrowserToolSites.HUMAN);
     }
 
 

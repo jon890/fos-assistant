@@ -210,4 +210,39 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     List<Long> findCallOrigins(
         @Param("userId") Long userId, @Param("conversationId") Long conversationId, @Param("connectorId") String connectorId,
         @Param("after") Instant after, @Param("until") Instant until);
+
+
+    /**
+     * 그 사용자의 열린 넘기기 가운데 대화가 있고 {@code since} 뒤에 생긴 것이다. 조건은 {@code ConnectorActionRepository.existsOpenHandoffSince} 와 같다. 브라우저 넘기기 카드가
+     * 사람 차지를 만드는지 볼 때 쓴다(docs/features/browser/browser-lock/design.md 의 「주인 판정」).
+     */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.conversationId is not null
+                and a.handoff.need is not null and a.handoff.closedAt is null and a.handoff.at >= :since
+            order by a.handoff.at desc
+            """)
+    List<ConnectorAction> findOpenHandoffsSince(@Param("userId") Long userId, @Param("since") Instant since);
+
+
+    /** 그 하위 작업의 실행이 띄운 열린 넘기기다. 브라우저 차례 줄이 멈춘 하위 작업의 자리를 정한다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.handoff.need is not null and a.handoff.closedAt is null
+              and exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId)
+            """)
+    List<ConnectorAction> findOpenOfSubtask(@Param("subtaskId") Long subtaskId);
+
+
+    /** 그 루트 실행 트리의 하위 작업이 아닌 실행이 띄운 열린 넘기기다. 브라우저 차례 줄이 닫힌 turn 의 자리를 정한다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.handoff.need is not null and a.handoff.closedAt is null
+              and exists (
+                select e.id from AgentExecution e
+                where e.id = a.originExecutionId and e.userId = a.userId and e.subtaskId is null
+                  and (e.id = :rootId or e.rootExecutionId = :rootId)
+              )
+            """)
+    List<ConnectorAction> findOpenInTree(@Param("rootId") Long rootId);
 }

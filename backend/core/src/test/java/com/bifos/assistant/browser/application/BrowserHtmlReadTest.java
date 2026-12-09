@@ -19,6 +19,7 @@ import com.bifos.assistant.browser.domain.CdpEvent;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
 import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -45,7 +46,7 @@ class BrowserHtmlReadTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
-    private final BrowserHumanHold humans = mock(BrowserHumanHold.class);
+    private final BrowserOwnership humans = mock(BrowserOwnership.class);
     private final BrowserLoginHold login = mock(BrowserLoginHold.class);
     private final CdpTargets targets = mock(CdpTargets.class);
     private final CdpConnector connector = mock(CdpConnector.class);
@@ -132,7 +133,7 @@ class BrowserHtmlReadTest {
     void skipsStoppedHeldAndInvalid() {
         assertThat(subject.read(7L, URL.toString()).outcome()).isEqualTo("unavailable");
         when(tabs.running(7L)).thenReturn(Optional.of(running));
-        when(humans.held(7L)).thenReturn(true, false);
+        when(humans.human(7L)).thenReturn(true, false);
         assertThat(subject.read(7L, URL.toString()).outcome()).isEqualTo("unavailable");
         assertThat(subject.read(7L, "http://shop.example.com/item").outcome()).isEqualTo("blocked");
         verifyNoInteractions(targets, connector);

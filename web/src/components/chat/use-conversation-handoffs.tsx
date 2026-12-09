@@ -9,10 +9,8 @@ import {
 } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  giveBackSends,
   handoffCloseSends,
   handoffDoneText,
-  HUMAN_BROWSER_DONE,
   handoffKey,
   inChatHandoff,
   newHandoffs,
@@ -270,12 +268,8 @@ export function useConversationHandoffs({
     [cancelResume, conversationId, startResume, submit, writable],
   );
 
-  // 원격 화면의 「돌려주기」 다. 결제 밖의 열린 넘기기가 있을 때만 정해 둔 글을 보낸다(user-browser spec DECISION12, DECISION24).
-  // 카드는 닫지 않는다. 플러그인의 다음 호출이 넘기기 없이 끝나면 서버가 닫는다(mobile-default-chat spec DECISION23).
-  const givenBack = useCallback(() => {
-    if (giveBackSends(shown.filter((handoff) => !inChatHandoff(handoff.need))))
-      submit(HUMAN_BROWSER_DONE);
-  }, [shown, submit]);
+  // 원격 화면의 「돌려주기」 다. 멈춘 일을 이어 가는 글은 서버가 넣는다(browser-lock 설계 DECISION17). 화면이 함께 보내면 글이 두 번 간다.
+  const givenBack = useCallback(() => {}, []);
 
   const clearEntrySeek = useCallback(() => setEntrySeek(null), []);
   /** 그 넘기기의 카드 자리에 그릴 원격 화면이다. 펼치지 않았으면 null 이다 */

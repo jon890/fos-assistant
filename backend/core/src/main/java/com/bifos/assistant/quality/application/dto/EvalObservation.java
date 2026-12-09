@@ -17,6 +17,7 @@ import java.util.Set;
  * @param planCard 계획 카드의 모양({@code questions}, {@code noQuestions}, {@code folded}, {@code none}, 시작한 일 카드가 있으면 뒤에
  * {@code +started}). 모으지 않았으면 null
  * @param lastTurnTools 마지막 차례(사용자가 마지막으로 보낸 글)부터 연 실행 트리의 끝난 도구 사건. 모으지 않았으면 {@code tools} 와 같다
+ * @param cardQuestions 대화의 시작 전 계획 카드의 조건 질문과 맡긴 일의 열린 질문 카드에 보이는 묻는 말. 답 글 밖에서 사용자에게 물은 것이다
  */
 public record EvalObservation(
     String answer,
@@ -28,7 +29,8 @@ public record EvalObservation(
     List<String> knowledgeRefs,
     List<String> guideVerdicts,
     String planCard,
-    List<ToolObservation> lastTurnTools) {
+    List<ToolObservation> lastTurnTools,
+    List<String> cardQuestions) {
 
     public EvalObservation {
         answer = answer == null ? "" : answer;
@@ -39,6 +41,13 @@ public record EvalObservation(
         lastTurnTools = lastTurnTools == null ? tools : List.copyOf(lastTurnTools);
         knowledgeRefs = knowledgeRefs == null ? List.of() : List.copyOf(knowledgeRefs);
         guideVerdicts = guideVerdicts == null ? List.of() : List.copyOf(guideVerdicts);
+        cardQuestions = cardQuestions == null ? List.of() : List.copyOf(cardQuestions);
+    }
+
+
+    public EvalObservation(String answer, Set<String> completedTools, List<String> instructions, String cardStatus, List<String> answers,
+        List<ToolObservation> tools, List<String> knowledgeRefs, List<String> guideVerdicts, String planCard, List<ToolObservation> lastTurnTools) {
+        this(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools, null);
     }
 
 

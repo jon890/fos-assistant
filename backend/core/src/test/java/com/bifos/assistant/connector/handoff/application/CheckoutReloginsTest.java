@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -21,14 +22,15 @@ import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.approval.application.ConnectorApprovalResume;
-import com.bifos.assistant.connector.approval.application.dto.ReloggedResume;
 import com.bifos.assistant.connector.approval.application.dto.CheckoutLoginStopped;
+import com.bifos.assistant.connector.approval.application.dto.ReloggedResume;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
@@ -66,7 +68,7 @@ class CheckoutReloginsTest {
     private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, notices, new ReloginNotices(),
         mock(HandoffLoginContinuation.class), mock(AppUserRepository.class),
         nonSubtask(), tasks, Clock.systemUTC());
-    private final CheckoutRelogins checkout = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, notices, new ReloginNotices(), resumes, tasks);
+    private final CheckoutRelogins checkout = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, notices, new ReloginNotices(), resumes, tasks, heldBrowser());
     private ConnectorAction action;
 
 
@@ -94,7 +96,7 @@ class CheckoutReloginsTest {
 
 
     private void stop() throws InterruptedException {
-        checkout.onStopped(new CheckoutLoginStopped(ACTION, true));
+        checkout.onStopped(new CheckoutLoginStopped(ACTION, OWNER, true));
         tasks.awaitIdle(Duration.ofSeconds(5));
     }
 
@@ -131,7 +133,7 @@ class CheckoutReloginsTest {
     void toolDeliveredWaitingIsNotRedelivered() throws InterruptedException {
         when(relogin.possible(OWNER)).thenReturn(false);
 
-        checkout.onStopped(new CheckoutLoginStopped(ACTION, false));
+        checkout.onStopped(new CheckoutLoginStopped(ACTION, OWNER, false));
         tasks.awaitIdle(Duration.ofSeconds(5));
 
         verify(handoffs).announceCheckout(action, false);
@@ -147,11 +149,60 @@ class CheckoutReloginsTest {
             return done();
         });
 
-        checkout.onStopped(new CheckoutLoginStopped(ACTION, true));
+        checkout.onStopped(new CheckoutLoginStopped(ACTION, OWNER, true));
 
         assertThat(relogins.running(ACTION)).isTrue();
         release.countDown();
         tasks.awaitIdle(Duration.ofSeconds(5));
+        assertThat(relogins.running(ACTION)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("승인 실행이 차례를 쥔 채 멈췄으면 다시 로그인을 그 차례 안으로 넘기고, 차례 안이 아니면 이어 가기는 줄에 서서 한다")
+    void reloginKeepsApprovalTurn() throws InterruptedException {
+        ConnectorApprovalBrowser browser = mock(ConnectorApprovalBrowser.class);
+        when(browser.continueInTurn(eq(OWNER), eq(ACTION), anyString(), any())).thenAnswer(call -> {
+            tasks.start("in-turn", (Runnable)call.getArgument(3));
+            return true;
+        });
+        when(browser.inTurn(eq(OWNER), eq(ACTION), any())).thenReturn(Optional.empty());
+        CheckoutRelogins inTurn = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, notices, new ReloginNotices(), resumes,
+            tasks, browser);
+        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenReturn(done());
+
+        inTurn.onStopped(new CheckoutLoginStopped(ACTION, OWNER, true));
+        tasks.awaitIdle(Duration.ofSeconds(5));
+
+        verify(browser).continueInTurn(eq(OWNER), eq(ACTION), anyString(), any());
+        verify(browser).inTurn(eq(OWNER), eq(ACTION), any());
+        verify(resumes, never()).resumeRelogged(OWNER, ACTION);
+    }
+
+
+    @Test
+    @DisplayName("다시 로그인 진행 중 표시는 겹쳐 건 수를 세어, 두 번 걸고 한 번 풀면 아직 진행 중이고 모두 풀어야 끝난다")
+    void trackCountsOverlaps() {
+        UUID card = UUID.randomUUID();
+        relogins.track(card);
+        relogins.track(card);
+        relogins.untrack(card);
+        assertThat(relogins.running(card)).isTrue();
+        relogins.untrack(card);
+        assertThat(relogins.running(card)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("저장한 로그인이 없어 바로 카드로 넘겨도 진행 중 표시는 한 번만 풀려 남은 표시가 없다")
+    void announceReleasesOnce() throws InterruptedException {
+        when(relogin.possible(OWNER)).thenReturn(false);
+        relogins.track(ACTION);
+
+        stop();
+
+        assertThat(relogins.running(ACTION)).as("먼저 건 다른 표시는 그대로다").isTrue();
+        relogins.untrack(ACTION);
         assertThat(relogins.running(ACTION)).isFalse();
     }
 
@@ -257,7 +308,7 @@ class CheckoutReloginsTest {
         verify(handoffs, never()).announceCheckout(any(), anyBoolean());
 
         when(actions.findByPublicId(ACTION)).thenReturn(Optional.of(ended));
-        checkout.onStopped(new CheckoutLoginStopped(ACTION, false));
+        checkout.onStopped(new CheckoutLoginStopped(ACTION, OWNER, false));
         tasks.awaitIdle(Duration.ofSeconds(5));
         verify(handoffs, times(1)).redeliverEnded(any());
     }
@@ -291,5 +342,18 @@ class CheckoutReloginsTest {
 
         verify(handoffs).announceCheckout(action, true);
         assertThat(relogins.running(ACTION)).isFalse();
+    }
+
+
+    /** 이 테스트는 다시 로그인 뒤 이어 가기의 결과만 본다. 브라우저 차례 줄을 거치지 않도록 사람이 쥔 것으로 둔다. */
+    /** 다시 로그인과 이어 가기가 승인 실행의 차례 안에서 도는 승인 브라우저다. 넘긴 일을 뒤에서 돌리고, 이어 가기를 그대로 부른다. */
+    private ConnectorApprovalBrowser heldBrowser() {
+        ConnectorApprovalBrowser browser = mock(ConnectorApprovalBrowser.class);
+        when(browser.inOwnTurn(any(), any())).thenReturn(true);
+        when(browser.continueInTurn(any(), any(), anyString(), any())).thenAnswer(call -> {
+            tasks.start(call.getArgument(2), (Runnable)call.getArgument(3));
+            return true;
+        });
+        return browser;
     }
 }

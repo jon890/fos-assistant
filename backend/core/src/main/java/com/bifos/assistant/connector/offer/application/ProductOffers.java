@@ -1,36 +1,39 @@
 package com.bifos.assistant.connector.offer.application;
 
-import tools.jackson.databind.node.ObjectNode;
-import com.bifos.assistant.chat.conversation.application.ConversationAccess;
-import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
-import com.bifos.assistant.connector.action.domain.ConnectorAction;
-import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
+import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ChatTurnRunner;
 import com.bifos.assistant.chat.turn.application.dto.CardTurnInput;
-import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.OfferView;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
-import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.connector.offer.application.dto.PurchaseDecided;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.OfferPicker;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.crypto.domain.TextCipher;
+import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.text.NumberFormat;
 import java.time.Clock;
 import java.time.Instant;
-import java.text.NumberFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -38,12 +41,14 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 상품 고르기 카드의 조회, 고르기, 취소다(docs/features/connectors/purchase-flow/design.md 의 「PR3 상품 고르기 카드」).
@@ -52,6 +57,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 바꾼다. 고르기는 승인한 값을 사용자 메시지로 남기고 그 메시지의 실행을 연다. 하위 작업이 띄운 카드는 메시지와 실행 없이 고른 값만 적고 그 하위 작업이
  * 이어 간다. 하위 작업 카드의 다시 찾기({@link #retry})와 그만두기 정리는 {@code ProductOffer} 의 주석이 적은 예외다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ProductOffers {
@@ -74,6 +80,8 @@ public class ProductOffers {
     private final SubtaskExecutionRepository subtaskExecutions;
     private final DelegatedSubtaskRepository subtaskRows;
     private final SubtaskScheduler scheduler;
+    private final BrowserQueuedApprovals approvals;
+    private final BrowserOwnership owners;
     private final SubtaskOfferWaits offerWaits;
 
 
@@ -282,12 +290,20 @@ public class ProductOffers {
             throw CheckoutDrafts.unavailable();
         }
         String tool = own.actionId() == null ? drafts.paymentTool(own.connectorId()) : null;
-        var decided = new TransactionTemplate(transactionManager).execute(status -> {
-            users.findByIdForUpdate(user.id()).orElseThrow(CheckoutDrafts::unavailable);
-            var offer = locked(user, offerId);
-            requireLiveSubtask(offer);
-            return drafts.decide(offer, decision, tool);
-        });
+        if (decision != null && decision.decision() == PurchaseApprovalDecision.Decision.APPROVE && !owners.human(user.id())) {
+            // 결제는 브라우저를 쓴다. 결정 전에 브라우저 차례 줄에 서고, 차례가 오면 결정과 결제를 한다. 결제는 요청 밖에서 차례를 쥔 채 돈다
+            // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」). 사람이 쥐었으면 지금처럼 결정이 거절한다
+            String key = BrowserTurnKeys.offer(offerId);
+            approvals.enter(user.id(), key, () -> {
+                var started = decide(user, offerId, decision, tool).started();
+                if (started != null) {
+                    approvals.handOff(user.id(), key, "purchase-payment-" + started.actionId(), () -> drafts.execute(user.id(), started));
+                }
+                return true;
+            }, () -> log.info("browser turn wait gave up for purchase offerId={}", offerId));
+            return viewOf(user, offerId);
+        }
+        var decided = decide(user, offerId, decision, tool);
         var started = decided.started();
         if (started != null) {
             background.start("purchase-payment-" + started.actionId(), () -> drafts.execute(user.id(), started));
@@ -298,6 +314,16 @@ public class ProductOffers {
             stopSubtaskOf(user, own.originExecutionId());
         }
         return viewOf(user, offerId);
+    }
+
+
+    private PurchaseDecided decide(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool) {
+        return new TransactionTemplate(transactionManager).execute(status -> {
+            users.findByIdForUpdate(user.id()).orElseThrow(CheckoutDrafts::unavailable);
+            var offer = locked(user, offerId);
+            requireLiveSubtask(offer);
+            return drafts.decide(offer, decision, tool);
+        });
     }
 
 

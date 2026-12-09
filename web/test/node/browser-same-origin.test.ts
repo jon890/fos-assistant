@@ -89,6 +89,7 @@ async function loadRoutes() {
     stop: await load(`${base}stop/route.ts`),
     screen: await load(`${base}screen/route.ts`),
     input: await load(`${base}screen/input/route.ts`),
+    giveBack: await load(`${base}give-back/route.ts`),
     savedLogin: await load(`${base}saved-logins/[site]/route.ts`),
     adminDelete: await load(
       "../../src/app/api/admin/browsers/[id]/route.ts",
@@ -262,4 +263,24 @@ test("같은 출처에서 연 화면 GET 은 Origin 없이도 Control Plane 으�
   );
   assert.equal(response.status, 200);
   assert.deepEqual(routes.calls, ["/api/v1/browser/screen"]);
+});
+
+test("돌려주기는 배포 전에 열어 둔 옛 웹의 빈 본문과 카드 번호가 든 본문을 모두 넘기고, JSON 이 아닌 본문만 400 이다", async () => {
+  const routes = await loadRoutes();
+  const giveBack = (body?: string) =>
+    routes.giveBack.POST(
+      new Request(`https://${HOST}/api/browser/give-back`, {
+        method: "POST",
+        headers: { host: HOST, "content-type": "application/json" },
+        body,
+      }),
+    );
+
+  assert.equal((await giveBack()).status, 204);
+  assert.equal(
+    (await giveBack(JSON.stringify({ handoffId: "0190f5b4-0000-7000-8000-0000000000ab" }))).status,
+    204,
+  );
+  assert.equal((await giveBack("돌려줘")).status, 400);
+  assert.deepEqual(routes.calls, ["/api/v1/browser/give-back", "/api/v1/browser/give-back"]);
 });

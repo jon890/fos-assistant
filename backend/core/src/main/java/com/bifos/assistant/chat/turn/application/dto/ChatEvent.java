@@ -36,6 +36,8 @@ import java.util.UUID;
  * @param continuesMessageId 로그인을 마치고 이어 가는 turn 의 {@code started} 사건이 담는 이어 간 답의 번호(multi-task-card 설계 「비서의 먼저 로그인(PR4)」).
  * 다른 사건은 null
  * @param goneAttachmentIds 하루 정리로 지워 보내지 못한 첨부 번호. {@code ATTACHMENT_GONE} 의 {@code error} 사건만 담는다
+ * @param detailKind {@code browser_turn_wait} 의 끝 {@code tool} 사건이 담는 기다리는 까닭({@code browser_human}, {@code browser_other},
+ * {@code browser_gave_up}). 다른 사건은 null(browser-lock 설계 「PR2 화면과 API」)
  */
 public record ChatEvent(
     String type,
@@ -66,7 +68,8 @@ public record ChatEvent(
     RoomNoticeLink notice,
     List<SentParts.Part> parts,
     Long continuesMessageId,
-    List<Long> goneAttachmentIds) {
+    List<Long> goneAttachmentIds,
+    String detailKind) {
 
     public ChatEvent(String type, String text, String toolName, String detail, UUID conversationId,
         Long messageId, Long executionId, String code, String message,
@@ -76,7 +79,7 @@ public record ChatEvent(
         ConnectorToolName connector, RoomNoticeLink notice, List<SentParts.Part> parts, Long continuesMessageId) {
         this(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
             failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId,
-            delegation, deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, null);
+            delegation, deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, null, null);
     }
 
 
@@ -179,6 +182,17 @@ public record ChatEvent(
     }
 
 
+    /** 이 {@code tool} 사건에 기다리는 까닭을 더한 새 사건이다. 없으면 그대로다. */
+    public ChatEvent withDetailKind(String detailKind) {
+        if (detailKind == null) {
+            return this;
+        }
+        return new ChatEvent(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
+            failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation,
+            deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds, detailKind);
+    }
+
+
     /**
      * 이 사건을 보는 사람에게 맞춰 돌려준다.
      *
@@ -209,33 +223,9 @@ public record ChatEvent(
 
     /** 보는 사람에 따라 빼는 칸만 바꾼 새 사건이다. 나머지 칸은 그대로 옮긴다. */
     private ChatEvent redacted(String detail, String model, Long inputTokens, Long outputTokens) {
-        return new ChatEvent(
-            type,
-            text,
-            toolName,
-            detail,
-            conversationId,
-            messageId,
-            executionId,
-            code,
-            message,
-            phase,
-            durationMs,
-            failed,
-            subagentId,
-            goal,
-            model,
-            inputTokens,
-            outputTokens,
-            alreadyStreamed,
-            streamedPrefixLength,
-            interimId,
-            delegation,
-            deliveredResults,
-            steer,
-            nativeResult,
-            connector,
-            notice);
+        return new ChatEvent(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
+            failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation,
+            deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds, detailKind);
     }
 
 
@@ -494,6 +484,6 @@ public record ChatEvent(
     /** {@code goneAttachmentIds} 는 하루 정리로 지운 첨부를 보내려 한 거절에만 있다. */
     public static ChatEvent error(String code, String message, List<Long> goneAttachmentIds) {
         return new ChatEvent("error", null, null, null, null, null, null, code, message, null, null, null, null, null,
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null, goneAttachmentIds);
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, goneAttachmentIds, null);
     }
 }

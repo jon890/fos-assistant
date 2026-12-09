@@ -36,6 +36,8 @@ export type ActivityItem = {
   /** 플러그인 도구의 서비스 이름과 도구 제목. 그 밖의 항목은 null */
   connector: ConnectorToolName | null;
   detail: string | null;
+  /** `browser_turn_wait` 줄의 기다리는 까닭. 사람이 쥐었으면 `browser_human` 이고 줄 아래 「돌려주기」 가 붙는다 */
+  detailKind?: string;
   model: string | null;
   inputTokens: number | null;
   outputTokens: number | null;
@@ -75,6 +77,12 @@ export function activityLabel(item: ActivityItem): string {
 
 export function shownToolName(item: ActivityItem): string {
   return item.calledToolName ?? item.name;
+}
+
+/** 사람이 브라우저를 쥐어 기다리는 줄이 마지막 줄이면 그 줄이다. 그 줄에만 「돌려주기」 를 붙인다(browser-lock 스펙 REQ8). */
+export function giveBackKey(items: ActivityItem[]): string | null {
+  const last = items.at(-1);
+  return last?.detailKind === "browser_human" ? last.key : null;
 }
 
 export function emptyActivity(startedAt: number): ActivityState {
@@ -142,6 +150,7 @@ function finish(
       delegatedAgentName: event.delegatedAgentName ?? undefined,
       toolCallId: event.toolCallId ?? undefined,
       calledToolName: event.calledToolName ?? undefined,
+      detailKind: event.detailKind ?? undefined,
     });
   }
   return items.map((item, position) =>
@@ -155,6 +164,7 @@ function finish(
             event.calledToolName ?? item.calledToolName ?? undefined,
           // 끝 사건의 빈 `detail` 은 시작 사건의 대상(검색어)을 지우지 않는다.
           detail: kind === "tool" ? event.detail || item.detail : item.detail,
+          detailKind: event.detailKind ?? item.detailKind,
           model: event.model ?? item.model,
           inputTokens: event.inputTokens ?? item.inputTokens,
           outputTokens: event.outputTokens ?? item.outputTokens,
