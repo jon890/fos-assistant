@@ -21,6 +21,7 @@ import { actionDisplayTitle } from "@/lib/connector-action-title";
 import {
   approvalArgs,
   approvalArgLabel,
+  browserQueueText,
   readableArgs,
   approveConnectorAction,
   hiddenArgKeys,
@@ -261,7 +262,17 @@ export function ApprovalCard({
         <RequestedBy label={action.requestedBy} grouped={grouped} />
       ) : null}
       <ApprovalContent action={action} />
-      {action.status === "PENDING" ? (
+      {action.browserQueue ? (
+        <Notice
+          variant={action.browserQueue.state === "QUEUED" ? "info" : "error"}
+          role="status"
+          data-testid="approval-browser-queue"
+        >
+          {browserQueueText(action.browserQueue)}
+        </Notice>
+      ) : null}
+      {action.status === "PENDING" &&
+      action.browserQueue?.state !== "QUEUED" ? (
         <ApprovalButtons
           action={action}
           blocked={blocked}

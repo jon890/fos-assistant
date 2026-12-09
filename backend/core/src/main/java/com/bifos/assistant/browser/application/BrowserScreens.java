@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.application.port.BrowserScreenSink;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTargets;
 import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -31,7 +32,7 @@ public class BrowserScreens implements AutoCloseable {
     private final CdpConnector connector;
     private final BrowserUsage usage;
     private final BrowserAgentTabs agentTabs;
-    private final BrowserHumanHold holds;
+    private final BrowserOwnership owners;
     // 화면을 열 때마다 읽는다. 운영 설정을 바꾸면 다음 화면부터 적용된다
     private final Supplier<Duration> timeout;
     private final Duration tabInterval;
@@ -45,9 +46,9 @@ public class BrowserScreens implements AutoCloseable {
         CdpConnector connector,
         BrowserUsage usage,
         BrowserAgentTabs agentTabs,
-        BrowserHumanHold holds,
+        BrowserOwnership owners,
         LiveProperties<BrowserProperties> properties) {
-        this(targets, connector, usage, agentTabs, holds, () -> properties.current().screenTimeout(), TAB_INTERVAL);
+        this(targets, connector, usage, agentTabs, owners, () -> properties.current().screenTimeout(), TAB_INTERVAL);
     }
 
 
@@ -56,14 +57,14 @@ public class BrowserScreens implements AutoCloseable {
         CdpConnector connector,
         BrowserUsage usage,
         BrowserAgentTabs agentTabs,
-        BrowserHumanHold holds,
+        BrowserOwnership owners,
         Supplier<Duration> timeout,
         Duration tabInterval) {
         this.targets = targets;
         this.connector = connector;
         this.usage = usage;
         this.agentTabs = agentTabs;
-        this.holds = holds;
+        this.owners = owners;
         this.timeout = timeout;
         this.tabInterval = tabInterval;
         this.scheduler = new ScheduledThreadPoolExecutor(
@@ -76,7 +77,7 @@ public class BrowserScreens implements AutoCloseable {
     public void open(Long browserId, Long userId, URI cdp, String url, BrowserScreenSink sink) {
         BrowserScreenSession session = new BrowserScreenSession(
             browserId, userId, cdp, targets, connector, usage.open(browserId), sink, agentTabs, scheduler, this::forget,
-            new BrowserScreenHold(holds, userId));
+            new BrowserScreenHold(owners, userId));
         BrowserScreenSession previous = screens.put(browserId, session);
         if (previous != null) {
             previous.close(BrowserScreenSession.REPLACED);
@@ -102,18 +103,18 @@ public class BrowserScreens implements AutoCloseable {
     }
 
 
+    /** 그 브라우저에 열린 화면이 있는가. */
+    boolean isOpen(Long browserId) {
+        return screens.containsKey(browserId);
+    }
+
+
     /** 브라우저를 멈추기 전에 그 화면을 닫는다. 받는 쪽에 {@code closed}({@code stopped})를 보낸다. */
     public void close(Long browserId) {
         BrowserScreenSession session = screens.get(browserId);
         if (session != null) {
             session.close(BrowserScreenSession.STOPPED);
         }
-    }
-
-
-    /** 그 브라우저에 열린 화면이 있는가. */
-    boolean isOpen(Long browserId) {
-        return screens.containsKey(browserId);
     }
 
 

@@ -74,6 +74,8 @@ ConnectorActionService.approve(상한 변경 줄을 가른 뒤) / ContentDraftSa
 
 ### PR2 에이전트가 쥔 탭
 
+2026-12-08 개정: 탭마다 쥔 쪽을 판정하던 이 절은 브라우저 전체의 주인 판정으로 바뀌었다. 지금 규칙은 [브라우저 잠금 설계](../browser-lock/design.md) 의 "주인 판정" 이 갖는다.
+
 ```text
 중계 PUT /json/new 가 200 이고 본문에 탭 번호가 있다 → BrowserAgentTabs.created(browserId, 탭)     30초 동안 쥔다
 중계 WebSocket devtools/page/<탭> 이 Chrome 쪽에 붙었다 → BrowserAgentTabs.hold(browserId, 탭)    연결이 닫힐 때 놓는다
@@ -112,6 +114,8 @@ held(탭) = 열린 연결 수 > 0
 - **띠**: 화면은 `tabs` 의 지금 탭이 `agent` 면 화면 위에 「에이전트가 쓰는 중이에요. 끝나면 조작할 수 있어요」 띠를 보이고 주소 칸, 뒤로, 새로 고침, 키보드, 화면 누르기를 막는다. 서버도 버리므로 웹의 막기는 보이는 모양이다. `/browser` 와 대화 패널이 같은 부품이라 어디서 열든 같다.
 
 ### PR3 사람 잠금
+
+2026-12-08 개정: 넘기기 카드도 사람 차지로 보고, 사람이 쥔 동안 새 비서 일은 바로 거절되지 않고 상한까지 기다리며, 10분 풀림은 없어졌다. 돌려주기는 서버가 멈춘 일을 이어 간다. 지금 규칙은 [브라우저 잠금 설계](../browser-lock/design.md) 의 "주인 판정", "가져오기와 멈춤", "돌려주기와 이어 가기" 가 갖는다. 이 설계의 DECISION21, DECISION22 도 그 설계가 바꾼다.
 
 ```text
 POST /api/v1/browser/takeover {conversationId?}

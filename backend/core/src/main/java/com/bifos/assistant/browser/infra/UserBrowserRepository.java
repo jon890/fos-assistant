@@ -60,4 +60,10 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update UserBrowser b set b.humanHeldAt = null where b.id = :id and b.humanHeldAt is not null")
     int releaseHumanHold(@Param("id") Long id);
+
+
+    /** 읽은 쥔 시각과 같을 때만 사람이 쥔 것을 푼다. 그 사이 다시 가져온 잠금은 지우지 않는다(rule-68). 풀 것이 없으면 0 이다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update UserBrowser b set b.humanHeldAt = null where b.id = :id and b.humanHeldAt = :heldAt")
+    int releaseHumanHoldAt(@Param("id") Long id, @Param("heldAt") Instant heldAt);
 }

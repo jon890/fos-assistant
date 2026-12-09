@@ -104,7 +104,7 @@ class UserBrowserRevivalTest {
         revival = new UserBrowserRevival(service, repository, runtime, address -> {
             probes.incrementAndGet();
             return probe.ready(address);
-        }, loginHold, clock);
+        }, loginHold, TestBrowserOwners.noCharge(), clock);
         // 다시 확인하기 전에 쉬지 않는다
         revival.pause = pause -> {
         };

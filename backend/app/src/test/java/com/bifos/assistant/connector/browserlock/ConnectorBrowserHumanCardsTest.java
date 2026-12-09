@@ -1,0 +1,152 @@
+package com.bifos.assistant.connector.browserlock;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.connector.browserlock.application.ConnectorBrowserHumanCards;
+import com.bifos.assistant.mcp.McpCallSigner;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.nio.ByteBuffer;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * 열린 브라우저 넘기기 카드가 사람 차지를 만드는지 본다. 규칙은 {@code docs/features/browser/browser-lock/design.md} 의 「주인 판정」 과 스펙
+ * DECISION16 이다.
+ */
+@BackendIntegrationTest
+class ConnectorBrowserHumanCardsTest {
+
+    private static final String PROFILE = "human-cards-test";
+    private static final String TITLE = "사람 차지 카드 대화";
+    private static final Instant NOW = Instant.parse("2026-12-08T03:00:00Z");
+    private static final Instant STARTED = NOW.minus(Duration.ofHours(1));
+
+    @Autowired
+    ConnectorBrowserHumanCards cards;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    ConversationRepository conversations;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    TestClock clock;
+
+    private AppUser owner;
+    private Agent agent;
+    private Conversation conversation;
+    private AgentExecution origin;
+
+
+    @BeforeEach
+    void setUp() {
+        cleanup();
+        clock.set(NOW);
+        owner = users.save(AppUser.of("human-cards@example.com", "주인", 1L, UserRole.MEMBER));
+        agent = McpCallSigner.agentFor(agents, PROFILE);
+        conversation = conversations.save(Conversation.startedBy(owner.id(), TITLE, agent.id(), NOW));
+        origin = executions.save(AgentExecution.builder()
+            .userId(owner.id())
+            .conversationId(conversation.id())
+            .agentId(agent.id())
+            .profileName(PROFILE)
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .timing(NOW.minusSeconds(120), NOW.minusSeconds(60))
+            .build());
+    }
+
+
+    @Test
+    @DisplayName("이번 켜기 뒤에 열린 결제 카드는 사람 차지를 만들고, 닫히면 만들지 않는다")
+    void openPaymentCardHolds() {
+        UUID card = card("PAYMENT", NOW.minusSeconds(30), null);
+
+        assertThat(cards.holding(owner.id(), STARTED, null)).isTrue();
+
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?",
+            Timestamp.from(NOW), bytes(card));
+        assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("가져오기의 결과인 사람이 쓰는 중 카드, 연결 카드, 이번 켜기 전의 카드는 사람 차지를 만들지 않는다")
+    void ignoresHumanBrowserConnectionAndEarlierCards() {
+        card("HUMAN_BROWSER", NOW.minusSeconds(30), null);
+        card("CONNECTION", NOW.minusSeconds(30), null);
+        card("CAPTCHA", STARTED.minusSeconds(60), null);
+
+        assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드는 띄운 뒤 10분 안만 사람 차지이고, 그 뒤에도 원격 화면 입력이 10분 안에 있었으면 사람 차지다")
+    void loginCardHoldsForTenMinutes() {
+        card("LOGIN", NOW.minus(Duration.ofMinutes(5)), null);
+        assertThat(cards.holding(owner.id(), STARTED, null)).isTrue();
+
+        clock.set(NOW.plus(Duration.ofMinutes(6)));
+        assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
+        assertThat(cards.holding(owner.id(), STARTED, NOW.plus(Duration.ofMinutes(4)))).isTrue();
+    }
+
+
+    @AfterEach
+    void cleanup() {
+        jdbc.update("DELETE FROM connector_action WHERE connector_id = 'human-cards'");
+        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
+        jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);
+        jdbc.update("DELETE FROM app_user WHERE email LIKE 'human-cards%@example.com'");
+    }
+
+
+    private UUID card(String need, Instant at, Instant closedAt) {
+        UUID publicId = UUID.randomUUID();
+        jdbc.update(
+            "INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision,"
+                + " passed, status, origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, handoff_need, handoff_at,"
+                + " handoff_closed_at)"
+                + " VALUES (?, ?, ?, 'human-cards', 'buy', 'mcp__human_cards__buy', 'READ', 'ALLOWED', TRUE, 'SUCCEEDED', ?, ?, ?, ?, ?, ?, ?, ?)",
+            bytes(publicId), owner.id(), agent.id(), origin.id(), conversation.id(), UUID.randomUUID().toString(), "0".repeat(64),
+            Timestamp.from(at), need, Timestamp.from(at), closedAt == null ? null : Timestamp.from(closedAt));
+        return publicId;
+    }
+
+
+    private static byte[] bytes(UUID id) {
+        return ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
+    }
+}

@@ -14,6 +14,8 @@ import java.util.UUID;
  * @param asks 이 줄의 하위 작업 실행(자신과 손자)이 올린 질문. 올린 순서다
  * @param report 맡은 에이전트가 {@code agent_report} 로 남긴 마지막 보고. 없으면 null
  * @param stepCount 이 하위 작업의 모든 실행(손자 포함)이 마친 도구 호출 수
+ * @param timedOut 시간 지남 줄의 까닭. 브라우저 차례를 너무 오래 기다려 포기했으면 {@code BROWSER} 이고, 그 밖에는 null
+ * (docs/features/browser/browser-lock/design.md 의 「기다림과 포기」)
  */
 public record SubtaskLineView(
     Long subtaskId,
@@ -26,7 +28,12 @@ public record SubtaskLineView(
     List<UUID> offerIds,
     List<WorkAskView> asks,
     SubtaskReportView report,
-    long stepCount) {
+    long stepCount,
+    String timedOut) {
+
+
+    /** 브라우저 차례를 너무 오래 기다려 시간 지남이 된 줄이다. */
+    public static final String TIMED_OUT_BROWSER = "BROWSER";
 
     public SubtaskLineView {
         handoffIds = List.copyOf(handoffIds);

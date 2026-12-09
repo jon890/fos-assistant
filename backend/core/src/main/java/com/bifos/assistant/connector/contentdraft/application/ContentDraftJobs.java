@@ -242,6 +242,18 @@ public class ContentDraftJobs implements ContentDraftSaveRequests, ContentDraftJ
     }
 
 
+    /**
+     * 그 승인 줄의 원고 저장 job 을 worker 에게 물어 갱신하고, 끝났으면 승인 줄도 끝낸다. 원고 저장 승인이 브라우저 차례를 쥔 동안 화면이 묻지 않아도 부른다
+     * (browser-lock 설계 「승인한 실행의 줄 서기」). 주인의 줄이 아니거나 job 이 없으면 아무것도 하지 않는다.
+     */
+    public void refreshAction(CurrentUser user, UUID actionId) {
+        actions.findByPublicId(actionId).filter(action -> user.id().equals(action.userId()))
+            .flatMap(action -> snapshotRows.findByJobActionId(action.id()))
+            .filter(snapshot -> snapshot.ownerUserId().equals(user.id()) && snapshot.job() != null)
+            .ifPresent(snapshot -> refreshJob(user, snapshot, snapshot.job(), views(List.of(snapshot)).getFirst()));
+    }
+
+
     /** 연결이나 바인딩 버전이 달라져 결과를 확인하지 못한 job 을 start claim 유무로 닫는다. 승인 줄도 같은 결과로 끝낸다. */
     private ContentDraftJobView closeChanged(CurrentUser user, ContentDraftSnapshot snapshot, ContentDraftJob job, ContentDraftJobView view) {
         return mutations.run(user.id(), new ChatContentMutationTarget(snapshot.conversationId(), List.of()), () -> {

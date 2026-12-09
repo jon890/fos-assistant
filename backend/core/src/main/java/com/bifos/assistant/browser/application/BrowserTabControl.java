@@ -20,6 +20,7 @@ import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
@@ -75,7 +76,7 @@ public class BrowserTabControl {
     private final CdpConnector connector;
     private final BrowserAgentTabs agentTabs;
     private final BrowserKeptTabs keptTabs;
-    private final BrowserHumanHold holds;
+    private final BrowserOwnership owners;
     private final BrowserUsage usage;
     private final BrowserSiteBlocks sites;
     private final BrowserLoginHold loginHold;
@@ -418,7 +419,7 @@ public class BrowserTabControl {
 
 
     private void requireNotHeld(Long userId) {
-        if (holds.held(userId)) {
+        if (owners.human(userId)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
     }

@@ -46,6 +46,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -144,7 +145,8 @@ public class ConnectorActionService {
 
 
     /**
-     * 그 대화의 승인 줄이다. 답을 기다리는 줄 전부와 끝난 줄 가운데 최근 20개를 만든 순으로 준다.
+     * 그 대화의 승인 줄이다. 답을 기다리는 줄 전부와 끝난 줄 가운데 최근 20개를 만든 순으로 준다. 브라우저 차례를 기다리거나 너무 오래 기다려 포기한 승인은
+     * {@code browserQueue} 를 붙인다.
      *
      * @param conversationId 주인인 것을 이미 확인한 대화의 번호
      */
@@ -154,6 +156,9 @@ public class ConnectorActionService {
         return details.listForConversation(user, conversationId).stream()
             .filter(action -> !cardApprovals.contains(action.actionId())
                 || action.status() != ActionStatus.EXECUTING && action.status() != ActionStatus.WAITING)
+            // 브라우저 차례를 기다리거나 포기한 승인은 카드가 그 글을 보이도록 붙인다(browser-lock 스펙 REQ11)
+            .map(action -> action.status() == ActionStatus.WAITING || action.status() == ActionStatus.PENDING
+                ? action.withBrowserQueue(approvalBrowser.queue(user.id(), action.actionId()).orElse(null)) : action)
             .toList();
     }
 
@@ -290,8 +295,17 @@ public class ConnectorActionService {
             }
             return controlPlane.approve(user, actionId);
         }
-        // 「내 브라우저」 를 쓰는 줄이면 승인 트랜잭션 전에 켠다.
-        approvalBrowser.require(user, actionId);
+        // 「내 브라우저」 를 쓰는 줄이면 승인 트랜잭션 전에 켜고 브라우저 차례 줄에 선다. 차례가 아니면 줄 그대로 기다림을 알린다
+        // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
+        if (approvalBrowser.require(user, actionId) && grant == null && !conversationGrant) {
+            return approvalBrowser.approveInTurn(user, actionId, () -> approveNow(user, actionId, stored, null, false));
+        }
+        return approveNow(user, actionId, stored, grant, conversationGrant);
+    }
+
+
+    private ConnectorActionView approveNow(CurrentUser user, UUID actionId, Optional<ConnectorAction> stored, GrantPeriod grant,
+        boolean conversationGrant) {
         // 구매 줄(PURCHASE)도 같은 금융 승인으로 보낸다(ADR-20261113 / purchase-checkout). 허락을 받지 않는다.
         if (stored.isPresent() && ConnectorFinancialIntake.owns(stored.get())) {
             if (!user.id().equals(stored.get().userId())) {
