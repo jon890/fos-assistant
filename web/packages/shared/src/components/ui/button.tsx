@@ -29,7 +29,7 @@ const buttonVariants = cva(
         link: "text-foreground underline underline-offset-4 hover:text-foreground-soft disabled:not-data-loading:text-muted-foreground",
       },
       size: {
-        default: "min-h-control-height gap-1.5 px-control-x-md py-1",
+        default: "h-control-height gap-1.5 px-control-x-md py-1",
         xs: "h-6 gap-1 px-2 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
         // 고침: 고정 높이 대신 control 토큰 여백으로 크기를 정한다.
         sm: "gap-1 px-control-x-sm py-control-y-sm [&_svg:not([class*='size-'])]:size-3.5",
