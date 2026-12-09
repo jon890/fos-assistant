@@ -273,6 +273,37 @@ class FollowUpConfirmCardsTest {
 
 
     @Test
+    @DisplayName("같은 카드의 그대로 둠을 나란히 눌러도 모두 KEPT 로 성공하고 사건은 한 줄이다")
+    void keepsConcurrentPressesIdempotent() throws Exception {
+        AgentExecution answer = root(room);
+        FollowUpSnapshot row = open("병원 예약");
+        show(answer, row);
+        int callers = 4;
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(callers);
+        List<ConfirmCard> results = new ArrayList<>();
+        try {
+            List<Future<ConfirmCard>> futures = new ArrayList<>();
+            for (int index = 0; index < callers; index++) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return cards.keep(owner, row.publicId(), answer.id());
+                }));
+            }
+            start.countDown();
+            for (Future<ConfirmCard> future : futures) {
+                results.add(future.get(30, TimeUnit.SECONDS));
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(results).extracting(ConfirmCard::state).containsOnly(ConfirmCardState.KEPT);
+        assertThat(eventTypes()).filteredOn("DISMISSED"::equals).hasSize(1);
+    }
+
+
+    @Test
     @DisplayName("남의 대화의 카드 목록은 없는 대화와 같은 404 이고, 남의 카드를 그대로 두려 하면 404 다")
     void hidesOthersCards() throws Exception {
         AgentExecution answer = root(room);

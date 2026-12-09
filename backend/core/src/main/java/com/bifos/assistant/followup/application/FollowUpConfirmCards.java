@@ -154,8 +154,10 @@ public class FollowUpConfirmCards {
     @Transactional
     public ConfirmCard keep(CurrentUser user, UUID followUpId, long answerExecutionId) {
         String key = subjectKey(answerExecutionId, followUpId);
-        ReactionRecord surfaced = ledger.byEventKey(user.id(), key).orElseThrow(FollowUpConfirmCards::notFound);
+        // 할 일 줄을 먼저 잠근다. MySQL 의 REPEATABLE_READ 는 첫 일반 조회 때 스냅샷을 정하므로, 사건을 먼저 읽으면 같은 카드를 나란히 누른
+        // 두 번째 요청이 앞 요청이 넣은 그대로 둠을 보지 못하고 같은 event_key 를 넣다 유일 제약에 걸린다(rule-68).
         FollowUp row = followUps.findByPublicIdAndUserIdForUpdate(followUpId, user.id()).orElseThrow(FollowUpConfirmCards::notFound);
+        ReactionRecord surfaced = ledger.byEventKey(user.id(), key).orElseThrow(FollowUpConfirmCards::notFound);
         if (row.status() != FollowUpStatus.OPEN) {
             throw new ApiException(ErrorCode.FOLLOW_UP_STATE_CONFLICT, "follow-up is not open");
         }
