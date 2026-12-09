@@ -215,7 +215,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | 도구 | 먼저 살펴보기(사건 살펴보기 포함) |
 | --- | --- |
 | `follow_up_propose`, `follow_up_list` | 늘 받는다. 살펴보기 트리의 할 일은 `requested` 와 관계없이 제안이다 |
-| `memory_forget` | 받지 않는다. 먼저 살펴보기는 기억을 쓰지 않는다([기억 저장 기준 스펙](../../memory/memory-capture-rules/spec.md) DECISION49, ADR-20261204 / memory-auto-save). 처음에는 카드만 띄우므로 늘 받았다(스펙 DECISION32) |
+| `memory_forget` | 받지 않는다. 먼저 살펴보기는 기억을 쓰지 않는다([기억 저장 기준 스펙](../../memory/memory-capture-rules/spec.md) DECISION49, [ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md)). 처음에는 카드만 띄우므로 늘 받았다(스펙 DECISION32) |
 | `follow_up_done` | 바로 바꾸는 도구라 `writes_allowed` 가 참일 때만 받는다(스펙 REQ10). 받더라도 살펴보기 트리는 바로 바꾸는 실행이 아니라 상태를 바꾸지 않는다 |
 
 ## PR4 연결 붙이기 승인 카드
