@@ -111,6 +111,18 @@ public class LoginCards {
     }
 
 
+    /**
+     * 원격 화면을 여는 때에 카드가 넣을 칸을 찾지 못한 화면이었는지 적어 둔다. 카드로 아무것도 넣지 않고 처음 여는 화면만 본다. 판단이 정한 단계가 없으면 판정 식
+     * 카드로 본다.
+     */
+    void noteScreen(LoginEntry entry, Long userId, String stuckTab) {
+        if (entry.tab == null && entry.watch == null) {
+            LoginStep shown = entry.step != null ? entry.step : fresh(userId, stuckTab).step();
+            entry.screenWithoutFields = shown == LoginStep.UNKNOWN;
+        }
+    }
+
+
     /** 원격 화면으로 끝난 로그인의 아이디와 비밀번호를 다시 받는 카드다. */
     static LoginCardState reenter(LoginEntry entry) {
         return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of("username", "password"), "reenter", null);
@@ -185,7 +197,8 @@ public class LoginCards {
             finish.accept(entry);
             return state(entry, null);
         }
-        if (login || !saveable) {
+        // 카드가 넣을 칸을 찾지 못한 화면(보안 키패드)은 저장할 값이 처음부터 없다. 다시 넣어 달라고 하지 않는다
+        if (login || !saveable || entry.screenWithoutFields) {
             return unsaved(entry);
         }
         entry.reenter = true;

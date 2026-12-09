@@ -739,6 +739,27 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("카드가 넣을 칸을 찾지 못한 화면(보안 키패드)에서 원격 화면으로 마치면 값을 받지 못해도 다시 넣어 달라고 하지 않고 저장 없이 끝낸다")
+    void screenWithoutFieldsNeverAsksAgain() {
+        UUID key = UUID.randomUUID();
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenReturn(() -> {
+        });
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
+        when(saved.available()).thenReturn(true);
+        // 글자를 직접 받는 칸이 없는 로그인 화면이라 카드는 넣을 칸 없이 원격 화면만 권한다
+        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN, 1)));
+        assertThat(logins.view(OWNER, key, STUCK).step()).isEqualTo(LoginStep.UNKNOWN);
+        logins.screen(OWNER, key, STUCK);
+
+        LoginCardState done = logins.done(OWNER, key);
+
+        assertThat(done.notice()).isNotEqualTo("reenter");
+        assertThat(done.fields()).isEmpty();
+        assertThat(savedValues).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("값을 받지 못한 채 끝나면 reenter 로 아이디·비밀번호 칸을 돌려주고, 다시 받은 값은 사이트에 넣지 않고 바로 저장한다")
     void reenterSavesWithoutFilling() {
         UUID key = UUID.randomUUID();
