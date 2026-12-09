@@ -16,6 +16,8 @@ export const CONTRACT_PREFIX = "contracts/control-plane/";
 export const CHANGES_PREFIX = "contracts/changes/";
 export const ENTRY_FILE = `${CONTRACT_PREFIX}openapi.yaml`;
 export const VERSION_BRANCH = "contract-version";
+/** 플러그인 버전 PR 의 브랜치. scripts/checks/plugin-changes.ts 가 이 값을 쓴다. */
+export const PLUGIN_VERSION_BRANCH = "plugin-version";
 
 const CHANGE_NAME = /^contracts\/changes\/[a-z0-9._-]+\.(major|minor|patch)\.md$/;
 const RECORD_LINE = /^ {4}\d+\.\d+\.\d+ 은 .+$/;
@@ -245,6 +247,8 @@ function checkVersionPr(input: CheckInput): string[] {
 export function check(input: CheckInput): string[] {
   const versionBranch = input.headRef === VERSION_BRANCH;
   const botAuthor = !!input.bot && input.author === input.bot;
+  // 같은 봇이 플러그인 버전 PR 도 연다. 그 PR 은 계약을 바꾸지 않으므로 일반 PR 규칙으로 본다.
+  if (botAuthor && input.headRef === PLUGIN_VERSION_BRANCH) return checkRegular(input);
   if (versionBranch !== botAuthor) {
     if (versionBranch) return [`${VERSION_BRANCH} 브랜치는 버전 봇만 쓴다.`];
     return [`버전 봇은 ${VERSION_BRANCH} 브랜치로만 PR 을 연다.`];

@@ -158,7 +158,7 @@ contracts/
   - `info.version` 과 기록 줄이 base 와 같다.
   - 조각 이름과 등급 형식. 본문은 앞뒤 공백을 뺀 한 줄이다. 비었거나 여러 줄이면 실패다.
   - 진입 파일 `info.description` 은 `description: |` 자리를 유지한다. 이 줄이 아니면 `apply` 가 기록 줄을 넣지 못하므로 실패다.
-- 버전 PR 은 아래를 지킨다. 버전 PR 인지는 head 브랜치가 `contract-version` 이고 PR 작성자가 저장소에 설치한 App 의 봇 계정인지로 정한다. 둘 중 하나만 맞으면 실패다. CI 의 `unit` 잡은 작성자 로그인을 저장소 변수 `CONTRACT_BOT_LOGIN` 과 비교한다. 변수가 비어 있으면 그 브랜치는 통과하지 못한다.
+- 버전 PR 은 아래를 지킨다. 버전 PR 인지는 head 브랜치가 `contract-version` 이고 PR 작성자가 저장소에 설치한 App 의 봇 계정인지로 정한다. 둘 중 하나만 맞으면 실패다. 예외로 같은 봇이 `plugin-version` 브랜치로 연 플러그인 버전 PR 은 일반 PR 규칙으로 본다(2026-12-09 개정, [`connectors/README.md`](../../../../connectors/README.md) 의 "버전과 바뀐 점"). CI 의 `unit` 잡은 작성자 로그인을 저장소 변수 `CONTRACT_BOT_LOGIN` 과 비교한다. 변수가 비어 있으면 그 브랜치는 통과하지 못한다.
   - 같은 base 에서 `apply` 를 다시 돌린 결과와 PR 의 전체 변경이 같아야 한다. 계약 본문이나 다른 파일을 함께 바꾸면 실패다.
   - CI 는 `pull_request` 이벤트가 checkout 하는 GitHub 임시 머지 결과에서 돌고, 기대 결과는 같은 이벤트의 `pull_request.base.sha` 에서 `apply` 를 돌려 만든다. 그 사이 main 에 새 조각이 들어와 기대 결과가 달라지면 실패한다. main push 로 다시 도는 workflow 가 브랜치를 새로 만들어 고친다.
   - 버전 PR 의 CI 가 통과한 뒤 다른 계약 PR 이 머지되면, 봇이 브랜치를 다시 만들기 전에 머지 큐가 이전 CI 결과로 버전 PR 을 머지할 수 있다. 이것을 막으려고 `scripts/pr/merge-ready.mjs` 의 `sharedGroups` 에 `contracts: "^contracts/"` 묶음을 더한다(PR2). PR 과 main 이 둘 다 `contracts/` 를 바꿨으면 이전 CI 결과를 믿지 않고 다시 합쳐 검사하게 된다. 코디네이터 쪽 설정 파일이 기본값을 덮어쓰면 그 파일에도 같은 줄을 더하도록 PR2 본문에 적는다.
