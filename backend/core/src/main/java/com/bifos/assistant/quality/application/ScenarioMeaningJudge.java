@@ -3,6 +3,7 @@ package com.bifos.assistant.quality.application;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.quality.application.dto.ScenarioJudgement;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
@@ -27,6 +28,8 @@ class ScenarioMeaningJudge {
 
     /** 뜻 판정 입력의 첫 줄이다. 가짜 Hermes 가 이 표지를 보고 답을 고른다. */
     static final String PROMPT_MARK = "[시나리오 의미 판정]";
+    /** 관측에 남기는 까닭의 길이 상한이다. 평가 사용자의 합성 답이라도 결과 JSON 이 답 본문만큼 커지지 않게 한다. */
+    static final int REASON_LIMIT = 200;
     private static final String INVALID_OUTPUT = "SCENARIO_JUDGE_INVALID";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -40,11 +43,11 @@ class ScenarioMeaningJudge {
      * 답이 기대한 뜻인지 모델에 한 번 묻는다. 평가 사용자의 기본 에이전트로 대화 없는 실행 하나를 돌리고, 도구를 쓰지 말고 한 줄 JSON 만 답하게 한다. 실행 줄은
      * 실패해도 남긴다.
      *
-     * @return 일치하면 참. 판정 모델이 답하지 못했거나 형식이 틀렸으면 비어 있다. 제품 실패가 아니라 실행 오류다
+     * @return 일치 여부와 짧은 까닭. 판정 모델이 답하지 못했거나 형식이 틀렸으면 비어 있다. 제품 실패가 아니라 실행 오류다
      */
-    Optional<Boolean> matches(Long qualityRunId, CurrentUser evaluation, Agent agent, String expectedMeaning, String answer) {
+    Optional<ScenarioJudgement> matches(Long qualityRunId, CurrentUser evaluation, Agent agent, String expectedMeaning, String answer) {
         try {
-            return Optional.of(judge(qualityRunId, evaluation, agent, expectedMeaning, answer).match());
+            return Optional.of(judge(qualityRunId, evaluation, agent, expectedMeaning, answer));
         } catch (JudgeFailed ex) {
             log.warn("시나리오 단계의 뜻을 판정하지 못했다 runId={}", qualityRunId, ex);
             return Optional.empty();
@@ -52,7 +55,7 @@ class ScenarioMeaningJudge {
     }
 
 
-    private Verdict judge(Long qualityRunId, CurrentUser evaluation, Agent agent, String expectedMeaning, String answer) {
+    private ScenarioJudgement judge(Long qualityRunId, CurrentUser evaluation, Agent agent, String expectedMeaning, String answer) {
         AgentExecution execution = null;
         String runId = null;
         String session = null;
@@ -74,7 +77,7 @@ class ScenarioMeaningJudge {
                 executions.fail(execution, agent, result, resolved.choice(), result.statusLabel() == null ? "UNKNOWN" : result.statusLabel().toUpperCase());
                 throw new JudgeFailed("the judge run did not succeed", null);
             }
-            Verdict verdict = parse(result.output());
+            ScenarioJudgement verdict = parse(result.output());
             if (verdict == null) {
                 executions.fail(execution, agent, result, resolved.choice(), INVALID_OUTPUT);
                 throw new JudgeFailed("the judge answer is not the expected JSON", null);
@@ -120,7 +123,7 @@ class ScenarioMeaningJudge {
 
 
     /** 답에서 첫 JSON 객체를 읽는다. 형식이 틀리면 null 이다. */
-    private static Verdict parse(String output) {
+    private static ScenarioJudgement parse(String output) {
         if (output == null) {
             return null;
         }
@@ -134,16 +137,25 @@ class ScenarioMeaningJudge {
             if (!node.path("match").isBoolean()) {
                 return null;
             }
-            return new Verdict(node.path("match").asBoolean());
+            return new ScenarioJudgement(node.path("match").asBoolean(), reason(node.path("reason")));
         } catch (JacksonException ex) {
             return null;
         }
     }
 
 
-    /** 뜻 판정 결과다. 모델의 설명은 읽지만 저장하지 않는다. */
-    private record Verdict(boolean match) {
+    /** 글이면 공백을 한 칸으로 접고 {@link #REASON_LIMIT} 자까지 자른다. 글이 아니면 빈 글이라 관측 줄을 만들지 않는다. */
+    private static String reason(JsonNode node) {
+        if (!node.isTextual()) {
+            return "";
+        }
+        String text = node.asText().replaceAll("\\s+", " ").strip();
+        if (text.codePointCount(0, text.length()) <= REASON_LIMIT) {
+            return text;
+        }
+        return text.substring(0, text.offsetByCodePoints(0, REASON_LIMIT));
     }
+
 
     /** 판정 모델이 답하지 못했거나 형식이 틀렸다. */
     private static final class JudgeFailed extends RuntimeException {
