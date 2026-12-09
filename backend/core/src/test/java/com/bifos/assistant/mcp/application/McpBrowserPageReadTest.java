@@ -17,8 +17,10 @@ import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -67,6 +69,7 @@ class McpBrowserPageReadTest {
     private final UserBrowserRevival browsers = mock(UserBrowserRevival.class);
     private final BrowserRefusalNotices notices = mock(BrowserRefusalNotices.class);
     private final BrowserOwnedSites ownedSites = mock(BrowserOwnedSites.class);
+    private final EarlierLoginCards earlierLogins = mock(EarlierLoginCards.class);
     private McpBrowserTabTools tools;
     /** 대역이 돌려주는 켜진 브라우저다. */
     private static final BrowserEndpoint ENDPOINT = new BrowserEndpoint(11L, URI.create("http://192.0.2.10:9222"));
@@ -78,7 +81,7 @@ class McpBrowserPageReadTest {
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);
         when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, false));
-        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), sites, runFrames, null, new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), ownedSites, mock(EarlierLoginCards.class), mock(LoginScreenGuard.class));
+        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), sites, runFrames, null, new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), ownedSites, earlierLogins, mock(LoginScreenGuard.class));
     }
 
 
@@ -111,6 +114,19 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("같은 사이트를 다시 열면 앞 대화 차례의 로그인 카드를 먼저 정리하고 남은 로그인 잠금을 확인한다")
+    void checksEarlierCardBeforeLoginHold() {
+        String url = "https://shop.example.com/";
+        when(tabs.loginInProgress(7L)).thenReturn(true);
+        assertThat(text(tools.open(caller, url))).contains("login_in_progress");
+        var order = inOrder(earlierLogins, tabs);
+        order.verify(earlierLogins).siteUsed(execution, url);
+        order.verify(tabs).loginInProgress(7L);
+        verify(tabs, never()).navigate(any(), any(), anyBoolean());
+    }
+
+
+    @Test
     @DisplayName("응답하지 않던 브라우저를 다시 켰으면 탭 번호를 받는 읽기는 사라진 탭을 읽지 않고 browser_restarted 로 탭을 다시 열라고 안내한다")
     void refusesTabReadAfterRestart() {
         when(startPolicy.canStart(execution)).thenReturn(true);
@@ -135,7 +151,7 @@ class McpBrowserPageReadTest {
         when(open.forUser(7L)).thenReturn(url -> false);
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), open, sites, runFrames, null,
             new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null,
-            mock(TaskKnowledgeTrail.class), ownedSites, mock(EarlierLoginCards.class), mock(LoginScreenGuard.class));
+            mock(TaskKnowledgeTrail.class), ownedSites, earlierLogins, mock(LoginScreenGuard.class));
 
         Map<String, Object> opened = tools.open(caller, "https://shop.example.com/");
 

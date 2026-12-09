@@ -123,6 +123,7 @@ public class McpBrowserTabTools {
 
 
     public Map<String, Object> read(McpCaller caller, String tabId) {
+        earlierLogins.tabUsed(caller.originExecution(), tabId);
         Optional<Map<String, Object>> off = ready(caller);
         if (off.isPresent()) {
             return off.get();
@@ -157,6 +158,7 @@ public class McpBrowserTabTools {
 
 
     public Map<String, Object> screenshot(McpCaller caller, String tabId) {
+        earlierLogins.tabUsed(caller.originExecution(), tabId);
         Optional<Map<String, Object>> off = ready(caller);
         if (off.isPresent()) {
             return off.get();
@@ -195,6 +197,7 @@ public class McpBrowserTabTools {
 
 
     public Map<String, Object> act(McpCaller caller, String tabId, List<PageStep> steps, boolean handoff) {
+        earlierLogins.tabUsed(caller.originExecution(), tabId);
         Optional<Map<String, Object>> refused = refuseAct(caller).or(() -> ready(caller));
         return refused.orElseGet(() -> actPage(caller, tabId, steps, handoff));
     }
@@ -295,6 +298,7 @@ public class McpBrowserTabTools {
 
 
     public Map<String, Object> click(McpCaller caller, String tabId, String ref) {
+        earlierLogins.tabUsed(caller.originExecution(), tabId);
         Optional<Map<String, Object>> off = ready(caller);
         if (off.isPresent()) {
             return off.get();
@@ -355,14 +359,8 @@ public class McpBrowserTabTools {
     }
 
 
-    /** 그 주소로 새 탭을 바로 연다. 공개 웹 주소가 아니거나 막는 사이트면 열지 않는다. 먼저 살펴보기 트리에서는 꺼진 브라우저를 켜지 않는다. */
+    /** 그 주소를 지금 화면에 연다. 공개 웹 주소가 아니거나 막는 사이트면 열지 않는다. 먼저 살펴보기 트리에서는 꺼진 브라우저를 켜지 않는다. */
     public Map<String, Object> open(McpCaller caller, String url) {
-        // 같은 사이트를 쓰기 시작했다. 앞 turn 이 남긴 로그인 카드가 차례를 쥐고 있으면 차례를 청하기 전에 놓는다(multi-task-card 「대화가 넘어간 로그인 카드」)
-
-        Optional<Map<String, Object>> off = off(caller);
-        if (off.isPresent()) {
-            return off.get();
-        }
         try {
             BrowserTabControl.requireWebAddress(url);
         } catch (IllegalArgumentException ex) {
@@ -370,8 +368,11 @@ public class McpBrowserTabTools {
                 Map.of("status", "invalid_url", "message", "http 나 https 의 공개 웹 주소만 열 수 있다. 내부 주소와 파일 주소는 열지 않는다."),
                 ToolFailureText.askUser("invalid_url"));
         }
-        String site = BlockedSites.host(url);
-        toolSites.record(caller.executionId(), caller.context().toolCallId(), site);
+        Optional<Map<String, Object>> off = off(caller, url);
+        if (off.isPresent()) {
+            return off.get();
+        }
+        toolSites.record(caller.executionId(), caller.context().toolCallId(), BlockedSites.host(url));
         if (sites.forUser(caller.user().id()).test(url)) {
             return McpToolService.jsonFailure(
                 Map.of("status", "blocked_site", "message", "그룹의 사이트 차단 설정으로 열지 않았다. 사용자가 직접 연다."),
@@ -434,15 +435,17 @@ public class McpBrowserTabTools {
     }
 
 
-    /** 이 도구들의 정의다. 정의는 {@link McpBrowserTabDefinitions} 가 갖는다. */
     public List<Map<String, Object>> definitions() {
         return McpBrowserTabDefinitions.all();
     }
 
 
-    private Optional<Map<String, Object>> off(McpCaller caller) {
+    private Optional<Map<String, Object>> off(McpCaller caller, String address) {
         AgentControlStatus status = control.status(caller.user());
         if (status.allowed()) {
+            if (address != null) {
+                earlierLogins.siteUsed(caller.originExecution(), address);
+            }
             if (tabs.loginInProgress(caller.user().id())) {
                 return Optional.of(McpBrowserActPlan.loginInProgress());
             }
@@ -453,7 +456,7 @@ public class McpBrowserTabTools {
 
 
     private Optional<Map<String, Object>> ready(McpCaller caller) {
-        return off(caller).or(() -> start(caller));
+        return off(caller, null).or(() -> start(caller));
     }
 
 
