@@ -13,7 +13,7 @@ export async function POST(request: Request, { params }: Context) {
   const rejected = rejectCrossOrigin(request);
   if (rejected) return rejected;
   const { id, answerExecutionId } = await params;
-  if (!isPublicId(id) || !/^[1-9][0-9]{0,18}$/.test(answerExecutionId))
+  if (!isPublicId(id) || !/^[1-9][0-9]{0,17}$/.test(answerExecutionId))
     return errorResponse(
       "VALIDATION_FAILED",
       "할 일 식별자가 올바르지 않아요.",

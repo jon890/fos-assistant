@@ -80,7 +80,13 @@ test("답 아래 확인 카드는 다섯 상태를 그리고, 물음(ASK) 카드
   const holder: { cards: Card[] } = { cards: [] };
   await routeCards(page, roomId, holder);
   const answer = await answerOnce(page, roomId);
-  // 빈 목록이면 아무것도 그리지 않는다(설계 「배포 순서」).
+  // 빈 목록이면 아무것도 그리지 않는다(설계 「배포 순서」). 읽기 응답을 받은 뒤에 센다.
+  const emptyRead = page.waitForResponse((response) =>
+    response.url().endsWith(`/api/chat/conversations/${roomId}/follow-up-confirms`),
+  );
+  await page.reload();
+  await emptyRead;
+  await expect(page.getByTestId("message-scroll")).toBeVisible();
   await expect(flowCards(page)).toHaveCount(0);
 
   const states: State[] = ["ASK", "KEPT", "DONE", "DROPPED", "MISSING"];
