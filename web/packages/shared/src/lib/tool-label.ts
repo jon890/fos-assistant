@@ -1,4 +1,4 @@
-import { BROWSER_TOOLS } from "./browser-tool-names";
+import { BROWSER_TOOLS } from "./browser-tool-names.ts";
 /**
  * 도구 이름을 사람 말 문장으로 옮긴다.
  *
