@@ -122,6 +122,14 @@ test("버전 봇이 다른 브랜치로 PR 을 열면 실패한다", () => {
   assert.match(errors[0], /브랜치로만/);
 });
 
+test("버전 봇의 plugin-version 브랜치 PR 은 계약을 바꾸지 않으면 통과하고, 바꾸면 일반 PR 처럼 막힌다", () => {
+  assert.deepEqual(check({ base: BASE, head: BASE, headRef: "plugin-version", author: BOT, bot: BOT }), []);
+  const changed = new Map(BASE);
+  changed.set(ENTRY_FILE, (BASE.get(ENTRY_FILE) ?? "").replace("version: 1.0.0", "version: 1.1.0"));
+  const errors = check({ base: BASE, head: changed, headRef: "plugin-version", author: BOT, bot: BOT });
+  assert.ok(errors.length > 0);
+});
+
 test("apply 는 먼저 들어온 조각부터 버전을 올리고 기록 줄을 위에 쌓은 뒤 조각을 지운다", () => {
   const older = "contracts/changes/older.minor.md";
   const newer = "contracts/changes/newer.patch.md";
