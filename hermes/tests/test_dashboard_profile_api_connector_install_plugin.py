@@ -29,8 +29,7 @@ class ProfileApiConnectorInstallPluginTest(support.ProfileApiRouteTest):
     def test_binding_install_writes_tool_name_map(self):
         """설치는 Hermes 등록 이름과 원래 도구 이름의 대응을 쓰고, 제거는 그 대응을 비운다."""
         root, _ = self.bind_fixture()
-        # 아무것도 설치하지 않은 profile 에는 대응 파일이 없다. hook 이 켜졌다고 답하지 않는다.
-        self.assertIs(self.policy_hook(), False)
+        self.assertFalse((self.root / "alice" / self.plugin.CONNECTOR_TOOL_MAP).exists())
         installed = self.bind()
         self.assertEqual(installed.status_code, 200)
         self.assertIs(installed.body["plugin_updated"], False)
@@ -132,6 +131,72 @@ class ProfileApiConnectorInstallPluginTest(support.ProfileApiRouteTest):
         rewritten = self.bind()
         self.assertIs(rewritten.body["changed"], True)
         self.assertIs(rewritten.body["plugin_updated"], False)
+        self.assertIs(self.policy_hook(), True)
+
+    def test_policy_hook_is_on_without_tool_map_only_when_no_plugin_server_is_expected(self):
+        """연결이 하나도 없는 profile 은 대응 파일이 없어도 `policy_hook` 이 참이고, 붙인 서버가 있는데 파일이 없으면 거짓이다.
+
+        연결이 없는 사용자의 아침 브리핑과 비서 제안이 hook 꺼짐으로 막혔던 회귀를 막는다. 판정할 플러그인 서버가 없으면
+        hook 을 거치지 않는 플러그인 도구도 없다. 서버가 있는데 파일이 없으면 hook 이 그 도구를 묻지 않으므로 거짓이어야 한다.
+        """
+        self.bind_fixture()
+        map_path = self.root / "alice" / self.plugin.CONNECTOR_TOOL_MAP
+        # 연결을 한 번도 붙이지 않은 profile 이다.
+        self.assertFalse(map_path.exists())
+        self.assertIs(self.policy_hook(), True)
+
+        # hook plugin 이 꺼져 있으면 연결이 없어도 거짓이다. 대응 파일이 없다는 것만으로 다른 조건을 건너뛰지 않는다.
+        config_path = self.root / "alice/config.yaml"
+        intact = config_path.read_bytes()
+        config = yaml.safe_load(intact)
+        config["plugins"]["enabled"].remove("fos-ctx")
+        self.write_config("alice", config)
+        self.assertIs(self.policy_hook(), False)
+        config_path.write_bytes(intact)
+
+        # 대응 파일이 링크이면 연결이 없어도 거짓이다. hook 이 링크 너머의 파일을 대응으로 읽을 수 있다.
+        target = self.root / "elsewhere.json"
+        target.write_text(json.dumps({"v": 1, "isolated": False, "servers": {}}), encoding="utf-8")
+        map_path.symlink_to(target)
+        self.assertIs(self.policy_hook(), False)
+        map_path.unlink()
+
+        # 붙인 서버가 있는데 대응 파일이 없으면 거짓이다.
+        self.assertEqual(self.bind().status_code, 200)
+        map_path.unlink()
+        self.assertIs(self.policy_hook(), False)
+
+    def test_policy_hook_is_off_when_plugin_server_remains_without_tool_map(self):
+        """대응 파일이 없어도 플러그인 서버가 설정이나 뗀 서버 기록에 남아 있으면 `policy_hook` 은 거짓이다.
+
+        붙이기는 설정을 소유 기록과 대응 파일보다 먼저 쓰므로, 그 사이 멈추면 설정에만 플러그인 서버가 남는다.
+        뗀 서버만 남은 profile 도 떼기 전에 시작한 실행이 그 서버를 쥐고 있을 수 있다. 두 경우 모두 hook 이 그 도구를 묻지 않는다.
+        """
+        self.bind_fixture()
+        alice = self.root / "alice"
+        map_path = alice / self.plugin.CONNECTOR_TOOL_MAP
+        state_path = alice / self.plugin.CONNECTOR_STATE
+        config_path = alice / "config.yaml"
+        # 연결을 모두 뗀 profile 은 뗀 서버 기록이 남아 있는 동안 대응 파일이 없으면 거짓이다.
+        self.assertEqual(self.bind().status_code, 200)
+        self.assertEqual(self.bind(enabled=False).status_code, 200)
+        self.assertNotIn("demo", self.alice_config()["mcp_servers"])
+        self.assertIs(self.policy_hook(), True)
+        map_path.unlink()
+        self.assertIs(self.policy_hook(), False)
+        # 뗀 서버 기록까지 비면 연결을 붙인 적 없는 profile 과 같다.
+        (alice / self.plugin.CONNECTOR_DETACHED).unlink()
+        self.assertIs(self.policy_hook(), True)
+
+        # 설정을 쓴 뒤 소유 기록과 대응 파일을 쓰기 전에 멈춘 profile 이다.
+        before = config_path.read_bytes()
+        self.assertEqual(self.bind().status_code, 200)
+        state_path.unlink()
+        map_path.unlink()
+        self.assertIn("demo", self.alice_config()["mcp_servers"])
+        self.assertIs(self.policy_hook(), False)
+        # 설정에서 그 서버가 빠지면 판정할 플러그인 서버가 없으므로 참이다.
+        config_path.write_bytes(before)
         self.assertIs(self.policy_hook(), True)
 
     def test_policy_hook_checks_and_repairs_every_python_module(self):
