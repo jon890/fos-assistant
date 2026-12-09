@@ -233,7 +233,7 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("탭의 렌더러가 죽어 읽지 못하면 unavailable 대신 tab_crashed 로 새 탭에서 다시 열라고 안내한다")
+    @DisplayName("화면이 멈춰 읽지 못하면 unavailable 대신 tab_crashed 로 주소를 다시 열라고 안내한다")
     void mapsCrashedTab() {
         when(tabs.read(7L, "A1", caller.browserTabScope())).thenThrow(new IllegalStateException("page read failed",
             new CompletionException(new CdpFailure(CdpFailure.Kind.CRASHED, "Inspector.enable"))));
@@ -241,12 +241,12 @@ class McpBrowserPageReadTest {
         Map<String, Object> failed = tools.read(caller, "A1");
 
         assertThat(failed.get("isError")).isEqualTo(true);
-        assertThat(text(failed)).contains("tab_crashed").contains("browser_page_open").doesNotContain("unavailable");
+        assertThat(text(failed)).contains("tab_crashed", "화면", "browser_page_open").doesNotContain("탭", "unavailable");
     }
 
 
     @Test
-    @DisplayName("탭의 렌더러가 연달아 죽으면 새 탭으로 되풀이하라고 하지 않고 멈추고 사용자에게 알리라고 안내한다")
+    @DisplayName("화면이 연달아 멈추면 재시도를 중단하고 사용자에게 알린다")
     void stopsOnRepeatedCrash() {
         CdpFailure crash = new CdpFailure(CdpFailure.Kind.CRASHED, "Inspector.enable");
         when(tabs.read(7L, "A1", caller.browserTabScope())).thenThrow(new IllegalStateException("page read failed", new CompletionException(crash)));

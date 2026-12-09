@@ -142,7 +142,7 @@ class McpBrowserActGrantTest {
 
 
     @Test
-    @DisplayName("탭의 렌더러가 죽어 조작이나 누르기를 마치지 못하면 tab_crashed 로 새 탭에서 다시 열라고 안내한다")
+    @DisplayName("화면이 멈춰 조작이나 누르기를 마치지 못하면 tab_crashed 로 주소를 다시 열라고 안내한다")
     void crashedTabIsReportedForActAndClick() {
         RuntimeException crashed = new IllegalStateException("page act failed",
             new CompletionException(new CdpFailure(CdpFailure.Kind.CRASHED, "Runtime.evaluate")));

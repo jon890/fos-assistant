@@ -36,9 +36,9 @@ final class McpBrowserActPlan {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Map<PageReadStatus, String> READ_FAILURES = Map.of(
         PageReadStatus.BROWSER_STOPPED, "브라우저가 꺼져 있다. 켜지 않았다.",
-        PageReadStatus.UNKNOWN_TAB, "지금 목록에 없는 탭이다. 다른 작업이 쓰는 탭일 수 있다.",
+        PageReadStatus.UNKNOWN_TAB, "지금 그 화면에 접근할 수 없다. 다른 작업이 사용 중일 수 있다.",
         PageReadStatus.BLOCKED_SITE, "관리자가 막은 사이트이거나 공개 웹 주소가 아니어서 읽지 않았다. 사용자가 직접 본다.",
-        PageReadStatus.PAGE_CHANGED, "읽는 사이 탭이 다른 페이지로 갔다. 읽은 것을 버렸다.",
+        PageReadStatus.PAGE_CHANGED, "읽는 사이 화면이 바뀌었다. 읽은 것을 버렸다.",
         PageReadStatus.PAGE_UNREACHABLE, "그 주소에 접속하지 못했다. 브라우저가 오류 화면을 띄웠다. 같은 주소를 되풀이해 열지 않는다.",
         PageReadStatus.SECRET_VISIBLE, "인증번호·카드 칸에 값이 보이거나, 관리자가 막은 사이트나 공개 웹 주소를 확인할 수 없는 화면이 끼워져 있어 사진을 찍지 않았다.",
         PageReadStatus.TOO_LARGE, "화면 사진이 너무 커서 버렸다. browser_page_read 로 글을 읽는다.");
@@ -243,26 +243,26 @@ final class McpBrowserActPlan {
     static Map<String, Object> crashed(String done, boolean filling, boolean repeated) {
         if (repeated) {
             return McpToolService.jsonFailure(
-                Map.of("status", "tab_crashed", "message", "탭 화면이 연달아 멈췄다. 「내 브라우저」 의 자원이 모자란 것으로 보인다. " + done + ". "
-                    + "새 탭을 열어 같은 일을 되풀이하지 않고 여기서 멈춘다. 사용자에게 브라우저가 잠시 불안정해 하지 못했다고 알린다."),
+                Map.of("status", "tab_crashed", "message", "화면이 연달아 멈췄다. 「내 브라우저」 의 자원이 모자란 것으로 보인다. " + done + ". "
+                    + "같은 주소를 다시 열지 않고 여기서 멈춘다. 사용자에게 브라우저가 잠시 불안정해 하지 못했다고 알린다."),
                 ToolFailureText.askUser("tab_crashed"));
         }
         return McpToolService.jsonFailure(
-            Map.of("status", "tab_crashed", "message", "그 탭의 화면이 멈췄다(브라우저 메모리 부족 등). " + done + ". "
-                + (filling ? "그 탭에 채우던 값은 저장되지 않고 사라졌다" : "그 탭에 저장하지 않은 값이 있었다면 사라졌다") + ". 같은 탭은 다시 부르지 않는다."),
+            Map.of("status", "tab_crashed", "message", "화면이 멈췄다(브라우저 메모리 부족 등). " + done + ". "
+                + (filling ? "그 화면에 채우던 값은 저장되지 않고 사라졌다" : "그 화면에 저장하지 않은 값이 있었다면 사라졌다") + "."),
             ToolFailureText.alternative("tab_crashed",
                 "browser_page_open 으로 같은 주소를 다시 연다. 다시 멈추면 사용자에게 알린다"));
     }
 
 
     /** 응답하지 않던 「내 브라우저」 를 다시 켰다는 안내다. 목록과 열기 결과의 {@code browser_restarted} 칸에 넣는다. */
-    static final String RESTARTED_NOTICE = "「내 브라우저」 가 응답하지 않아 다시 켰다. 열려 있던 탭은 사라졌고 로그인은 남아 있다. 사용자에게도 이렇게 알린다.";
+    static final String RESTARTED_NOTICE = "「내 브라우저」 가 응답하지 않아 다시 켰다. 열려 있던 화면은 사라졌고 로그인은 남아 있다. 사용자에게도 이렇게 알린다.";
 
 
     /** 탭 번호를 받는 도구가 다시 켠 브라우저를 만났다. 그 탭은 사라졌으므로 하지 않았다. */
     static Map<String, Object> restarted() {
         return McpToolService.jsonFailure(
-            Map.of("status", "browser_restarted", "message", RESTARTED_NOTICE + " 그 탭에서 하려던 일은 하지 않았다."),
+            Map.of("status", "browser_restarted", "message", RESTARTED_NOTICE + " 그 화면에서 하려던 일은 하지 않았다."),
             ToolFailureText.alternative("browser_restarted", "browser_page_open 으로 필요한 주소를 다시 열고 그 화면에서 이어서 한다"));
     }
 
@@ -271,7 +271,7 @@ final class McpBrowserActPlan {
     static Map<String, Object> strained() {
         return McpToolService.jsonFailure(
             Map.of("status", "browser_strained", "message", "「내 브라우저」 의 자원이 부족해 잠시 쓸 수 없다. 아무것도 하지 않았다. "
-                + "새 탭을 열거나 같은 호출을 되풀이하지 않는다. 사용자에게 잠시 뒤 다시 하겠다고 알린다."),
+                + "다른 주소를 열거나 같은 호출을 되풀이하지 않는다. 사용자에게 잠시 뒤 다시 하겠다고 알린다."),
             ToolFailureText.askUser("browser_strained"));
     }
 

@@ -270,7 +270,7 @@ class McpBrowserTabToolsTest {
         JsonNode listed = call("browser_page_open", url("https://example.com/"));
 
         assertThat(isError(listed)).as(text(listed)).isFalse();
-        assertThat(text(listed)).contains("browser_restarted", "열려 있던 탭은 사라졌고 로그인은 남아 있다");
+        assertThat(text(listed)).contains("browser_restarted", "열려 있던 화면은 사라졌고 로그인은 남아 있다");
         assertThat(containerOf(dad)).isNotNull().isNotEqualTo(dead);
         assertThat(browsers.get(dad.id())).hasValueSatisfying(browser -> assertThat(browser.status().name()).isEqualTo("RUNNING"));
     }

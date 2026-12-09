@@ -161,12 +161,12 @@ public class McpServiceConnectTool {
         switch (status) {
             case ServiceConnectRequests.LOGIN_REQUESTED -> {
                 shown.put("message", "대화에 로그인 카드를 띄웠다. 사용자가 카드에서 로그인을 마치면 연결이 끝나고, 함께 부탁한 일이 있으면 이어 가라는 메시지가 온다. "
-                    + "그 전에는 이 탭을 다시 읽거나 조작하지 않는다. 카드에서 로그인해 달라고만 알리고 " + NOT_DONE);
+                    + "그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 카드에서 로그인해 달라고만 알리고 " + NOT_DONE);
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
             case ServiceConnectRequests.RELOGGED -> {
                 shown.put("message", Boolean.TRUE.equals(body.get("then"))
-                    ? "저장한 로그인으로 다시 로그인했다. 함께 부탁한 일을 그 탭에서 이어 간다."
+                    ? "저장한 로그인으로 다시 로그인했다. 함께 부탁한 일을 그 화면에서 이어 간다."
                     : "저장한 로그인으로 다시 로그인해 연결됐다. 대화에 연결 알림 줄을 남겼으니 짧게 맡길 일을 물어본다.");
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
@@ -185,7 +185,7 @@ public class McpServiceConnectTool {
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
             case ServiceConnectRequests.PLUGIN_SITE -> {
-                shown.put("message", "옮겨 간 주소는 " + body.get("title") + " 플러그인이 맡아 브라우저 탭을 닫았다. link 로 연결을 안내한다. " + NOT_DONE);
+                shown.put("message", "옮겨 간 주소는 " + body.get("title") + " 플러그인이 맡아 열었던 화면을 닫았다. link 로 연결을 안내한다. " + NOT_DONE);
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
             default -> {
@@ -203,7 +203,7 @@ public class McpServiceConnectTool {
             case ServiceConnectRequests.BROWSER_STOPPED -> "「내 브라우저」 가 꺼져 있어 열지 않았다.";
             case ServiceConnectRequests.UNKNOWN_CONNECTOR -> "그 번호의 플러그인이 없다. connector_list 로 번호를 확인한다.";
             case ServiceConnectRequests.BLOCKED_SITE -> "그룹의 사이트 차단 설정으로 열지 않았다. 사용자가 직접 연다.";
-            case ServiceConnectRequests.INVALID_URL -> "옮겨 간 주소가 공개 웹 주소가 아니라 탭을 닫았다.";
+            case ServiceConnectRequests.INVALID_URL -> "옮겨 간 주소가 공개 웹 주소가 아니라 열었던 화면을 닫았다.";
             default -> "지금 연결하지 못했다. " + NOT_DONE;
         };
     }
@@ -242,7 +242,7 @@ public class McpServiceConnectTool {
             "사용자가 서비스를 연결해 달라고 하면 이 도구로 연결을 시작한다. connector_list 에 있는 플러그인은 그 번호(connector_id)로 부르면 대화에 연결 카드를 띄운다"
                 + "(이미 연결돼 있으면 카드 없이 알린다). 목록에 없는 서비스(「TimeTree 연결해 줘」)는 그 서비스의 공식 웹 주소(url)로 부른다. url 과 connector_id 는 하나만 준다. "
                 + "연결과 함께 부탁한 일이 있으면(「연결하고 일정 보여 줘」) then 을 true 로 준다. 주소를 확실히 모르면 지어내지 말고 사용자에게 묻는다. "
-                + "주소를 플러그인이 맡는 사이트면 브라우저를 열지 않고 그 플러그인의 연결 카드를 띄운다(connection_requested). 아니면 「내 브라우저」 탭으로 열어 로그인 화면이면 "
+                + "주소를 플러그인이 맡는 사이트면 브라우저를 열지 않고 그 플러그인의 연결 카드를 띄운다(connection_requested). 아니면 「내 브라우저」 화면에서 열어 로그인 화면이면 "
                 + "대화에 로그인 카드를 띄운다(login_requested). 로그인 화면이 아니면 not_login_page 를 주므로 지금 화면을 읽어 로그인 주소를 찾아 다시 부른다. "
                 + "아이디와 비밀번호를 묻거나 인자로 넣지 않는다. 사용자가 카드에서 넣는다. 카드가 떴으면 연결했다고 말하지 않는다. "
                 + "isError 면 message 의 까닭을 알리고 link 가 있으면 그대로 마크다운 링크로 붙인다.",
