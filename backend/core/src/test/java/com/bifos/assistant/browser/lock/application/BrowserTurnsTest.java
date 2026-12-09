@@ -116,6 +116,26 @@ class BrowserTurnsTest {
 
 
     @Test
+    @DisplayName("창을 닫는 중 새 정리가 예약되면 다음 훑기까지 기다리지 않고 정리한 뒤 차례를 준다")
+    void drainsPendingCleanupBeforeGrant() {
+        turns.request(USER, "turn:1", 10L, false);
+        turns.request(USER, "turn:2", 20L, false);
+        states.put("turn:1", HolderState.GONE);
+        Mockito.doAnswer(call -> {
+            turns.change(USER, line -> line.cleanupPending = true);
+            assertThat(granted).isEmpty();
+            return null;
+        }).doAnswer(call -> {
+            assertThat(granted).isEmpty();
+            return null;
+        }).when(screens).trim(USER, true);
+        turns.refresh(USER);
+        Mockito.verify(screens, Mockito.times(2)).trim(USER, true);
+        assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "turn:2"));
+    }
+
+
+    @Test
     @DisplayName("원격 입력 뒤 30분이 지나기 전에는 확인 자리를 넘기지 않는다")
     void countsFromLastInput() {
         turns.request(USER, "turn:1", 10L, false);

@@ -373,8 +373,9 @@ public class BrowserTurns {
         if (enforceLimit) {
             screens.enforceLimit(userId);
         }
-        if (cleanup) {
+        while (cleanup) {
             boolean passed = false;
+            boolean completed = false;
             try {
                 if (expired != null) {
                     passed = screens.passHeld(userId, clock.instant());
@@ -382,6 +383,7 @@ public class BrowserTurns {
                 if (expired == null || passed) {
                     screens.trim(userId, true);
                 }
+                completed = true;
             } finally {
                 Optional<HumanCharge> current = readCharge(userId);
                 synchronized (line) {
@@ -391,8 +393,13 @@ public class BrowserTurns {
                         line.resuming.remove(expired);
                         line.forget(expired);
                     }
-                    line.passing = false;
-                    if (!BrowserTurnRefresh.humanHolds(current)) {
+                    boolean available = !BrowserTurnRefresh.humanHolds(current);
+                    cleanup = completed && available && line.cleanupPending && line.reserved.isEmpty() && line.holder == null;
+                    line.passing = cleanup;
+                    if (cleanup) {
+                        line.cleanupPending = false;
+                        expired = null;
+                    } else if (available) {
                         granted = line.promote(clock.instant());
                     }
                     line.notifyAll();
