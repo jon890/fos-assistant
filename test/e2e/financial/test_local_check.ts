@@ -23,6 +23,7 @@ function fixture() {
   put("scripts/ci/ci-paths.mjs", readFileSync(join(repo, "scripts/ci/ci-paths.mjs"), "utf8"));
   // 비교 기준이 없으면 인자 카탈로그 단계가 hermes/tests 를 대상으로 python3 를 부른다.
   put("hermes/tests/.keep", "");
+  mkdirSync(join(root, "browser-image"));
   for (const name of inputs) put(name, "baseline");
   for (const name of ["check-public-safe", "quality", "check-mysql-migration", "check-connectors", "check-plugin-versions"]) put(`scripts/checks/${name}.ts`, "process.exit(0);\n");
   function git(...args: string[]) {
@@ -36,7 +37,7 @@ function fixture() {
   git("update-ref", "refs/remotes/origin/main", "HEAD");
   git("checkout", "-b", "topic");
   const stub = `#!${process.execPath}\nconst fs=require('node:fs'),p=require('node:path');\nfs.appendFileSync(process.env.COMMAND_LOG,p.basename(process.argv[1])+' '+process.argv.slice(2).join(' ')+'\\n');\nif(p.basename(process.argv[1])==='node'&&process.argv.includes('-p'))console.log('24.0.0');\n`;
-  for (const name of ["node", "pnpm", "bun", "python3", "gradlew"]) put(name === "gradlew" ? "backend/gradlew" : `bin/${name}`, stub, true);
+  for (const name of ["node", "npm", "pnpm", "bun", "python3", "gradlew"]) put(name === "gradlew" ? "backend/gradlew" : `bin/${name}`, stub, true);
   function check(...args: string[]) {
     rmSync(log, { force: true });
     const result = spawnSync(process.execPath, [join(root, "scripts/dev/check-local.ts"), ...args], {

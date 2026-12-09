@@ -320,6 +320,7 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
   // CI 의 unit job 처럼 브라우저 이미지의 테스트도 함께 돈다.
   const unit: Action = out => chain(
     () => cmd("node", ["--test", "test/**/*.test.ts", "scripts/**/*.test.ts"], ROOT)(out),
+    () => cmd("npm", ["ci", "--omit=dev", "--ignore-scripts"], join(ROOT, "browser-image"))(out),
     () => cmd("node", ["--test", "browser-image/**/*.test.ts"], ROOT)(out));
   // 저장소의 TypeScript 검사 스크립트는 이 프로세스의 Node 로 부른다.
   const script = (path: string, ...args: string[]): Action => cmd(process.execPath, [join(ROOT, path), ...args], ROOT);

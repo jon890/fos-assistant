@@ -1,6 +1,6 @@
 package com.bifos.assistant.finishedwork.application.dto;
 
-import com.bifos.assistant.chat.artifact.application.dto.MessageFile;
+import com.bifos.assistant.shared.contract.common.MessageFile;
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.finishedwork.domain.type.FinishedKind;
 import com.bifos.assistant.finishedwork.domain.type.FinishedState;
