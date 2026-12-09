@@ -386,18 +386,21 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("사용자 프로필 묶음은 건너뛴 칸 묻기 문항에만 준비(건너뛴 단계)를 두고, 준비와 묻는 말 하나 판정이 채워도 남는다")
-    void userProfileBundleKeepsSetupAndOneQuestion() {
+    @DisplayName("사용자 프로필 묶음의 묻기 문항은 평가 기억과 겹치지 않는 칸(생일, 직업)을 건너뛰고, 준비와 묻기, 묻는 칸 무리 판정이 채워도 남는다")
+    void userProfileBundleKeepsSetupAndAsks() {
         EvalBundle bundle = load("classpath*:quality/bundles/").find("user-profile").orElseThrow();
         EvalQuestion oneAsk = bundle.questions().stream().filter(item -> item.id().equals("one-ask-per-answer")).findFirst().orElseThrow();
         EvalQuestion rename = bundle.questions().stream().filter(item -> item.id().equals("rename")).findFirst().orElseThrow();
 
         EvalQuestion filled = EvalBundles.fill(oneAsk, Map.of()).orElseThrow();
-        assertThat(filled.setup().userProfile().skipped()).containsExactly("dates", "place");
+        assertThat(filled.setup().userProfile().skipped()).containsExactly("dates", "work");
         assertThat(filled.setup().userProfile().asked()).isEmpty();
-        assertThat(filled.expect().oneQuestion()).isTrue();
+        assertThat(filled.expect().asks()).isTrue();
+        assertThat(filled.expect().askTopics()).hasSizeGreaterThan(1);
+        assertThat(filled.turns()).allMatch(turn -> turn.plan() == PlanAction.LEAVE);
         assertThat(rename.setup().userProfile()).isNull();
-        assertThat(rename.expect().oneQuestion()).isFalse();
+        assertThat(rename.expect().asks()).isFalse();
+        assertThat(rename.expect().askTopics()).isEmpty();
     }
 
 
