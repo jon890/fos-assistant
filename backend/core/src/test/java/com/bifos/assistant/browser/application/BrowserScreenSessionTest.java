@@ -65,7 +65,7 @@ class BrowserScreenSessionTest {
 
 
     @Test
-    @DisplayName("열면 지금 탭에 붙어 enable, navigate, startScreencast 차례로 보내고 탭 목록을 알린다")
+    @DisplayName("열면 지금 탭에 붙어 enable, navigate, startScreencast 차례로 보내고 탭 목록과 지금 화면을 알린다")
     void opensInOrder() {
         open(Duration.ofMinutes(30), Duration.ofHours(1), "https://example.com/login");
 
@@ -79,6 +79,7 @@ class BrowserScreenSessionTest {
         assertThat(sink.data("tabs"))
             .containsExactly(
                 List.of(Map.of("id", "T1", "title", "첫 탭", "url", "https://example.com/", "active", true, "agent", false)));
+        assertThat(sink.data("screen")).containsExactly(Map.of("title", "첫 탭", "url", "https://example.com/", "attached", false));
         assertThat(usage.inUse(BROWSER_ID)).isTrue();
     }
 
@@ -223,6 +224,37 @@ class BrowserScreenSessionTest {
             .isEqualTo(List.of(
                 Map.of("id", "T1", "title", "첫 탭", "url", "https://example.com/", "active", false, "agent", false),
                 Map.of("id", "T2", "title", "로그인", "url", "https://example.com/popup", "active", true, "agent", false)));
+    }
+
+
+    @Test
+    @DisplayName("딸린 창이 뜨면 screen 사건이 그 창의 주소와 attached 참을, 닫히면 바탕 화면의 주소와 attached 거짓을 알리고 같은 화면은 다시 알리지 않는다")
+    void sendsScreenForAttachedWindow() throws InterruptedException {
+        open(Duration.ofMinutes(30), Duration.ofMillis(20), null);
+
+        cdp.pages.add(new CdpTarget("T2", "로그인", "https://example.com/popup"));
+        await(() -> sink.data("screen").size() >= 2);
+        cdp.pages.removeIf(page -> page.id().equals("T2"));
+        await(() -> sink.data("screen").size() >= 3);
+        // 바뀐 것이 없는 탭 확인이 몇 번 더 돌아도 사건은 늘지 않는다
+        Thread.sleep(100);
+
+        assertThat(sink.data("screen")).containsExactly(
+            Map.of("title", "첫 탭", "url", "https://example.com/", "attached", false),
+            Map.of("title", "로그인", "url", "https://example.com/popup", "attached", true),
+            Map.of("title", "첫 탭", "url", "https://example.com/", "attached", false));
+    }
+
+
+    @Test
+    @DisplayName("바탕 화면이 다른 주소로 가면 screen 사건이 새 주소와 attached 거짓을 알린다")
+    void sendsScreenWhenAddressChanges() throws InterruptedException {
+        open(Duration.ofMinutes(30), Duration.ofMillis(20), null);
+
+        cdp.pages.set(0, new CdpTarget("T1", "다음", "https://example.com/next"));
+
+        await(() -> sink.data("screen").size() >= 2);
+        assertThat(sink.data("screen").get(1)).isEqualTo(Map.of("title", "다음", "url", "https://example.com/next", "attached", false));
     }
 
 

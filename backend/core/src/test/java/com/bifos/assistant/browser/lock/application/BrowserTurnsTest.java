@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.browser.lock.application.dto.BrowserHeldBy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -168,6 +169,38 @@ class BrowserTurnsTest {
         turns.refresh(USER);
         assertThat(turns.request(USER, "turn:2", 20L, false).reason()).isEqualTo(BrowserTurnReason.GAVE_UP);
         assertThat(turns.holder(USER)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("붙잡힌 자리 때문에 기다리는 열쇠만 붙잡은 대화 번호를 읽고, 읽어도 줄의 순서와 5분 시계가 바뀌지 않는다")
+    void readsHeldByWithoutChangingLine() {
+        turns.request(USER, "turn:1", 10L, false);
+        assertThat(seats.heldBy(USER, "subtask:2")).isEmpty();
+        seats.release(USER, "turn:1");
+        states.put("turn:1", HolderState.HOLDING);
+        turns.request(USER, "subtask:2", 20L, true);
+
+        assertThat(seats.heldBy(USER, "subtask:2")).contains(new BrowserHeldBy(10L));
+        // 붙잡은 일 자신과 같은 대화의 새 turn 은 기다리지 않는다
+        assertThat(seats.heldBy(USER, "turn:1")).isEmpty();
+        assertThat(seats.heldBy(USER, "turn:9")).contains(new BrowserHeldBy(10L));
+        assertThat(turns.ahead(USER, "turn:9")).isEmpty();
+
+        clock.advance(Duration.ofMinutes(5));
+        // 읽기만으로는 5분을 세지 않는다. 다시 청하지 않은 열쇠는 포기하지 않는다
+        assertThat(seats.heldBy(USER, "subtask:2")).contains(new BrowserHeldBy(10L));
+        assertThat(seats.gaveUp(USER, "subtask:2")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("다른 일이 차례를 쥐고 쓰는 중이면 기다리는 열쇠에 붙잡은 대화가 없다")
+    void noHeldByWhileOtherWorks() {
+        turns.request(USER, "turn:1", 10L, false);
+        turns.request(USER, "subtask:2", 20L, true);
+
+        assertThat(seats.heldBy(USER, "subtask:2")).isEmpty();
     }
 
 
