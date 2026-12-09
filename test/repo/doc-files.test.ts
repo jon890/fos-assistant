@@ -69,6 +69,8 @@ const OUTSIDE_DOCS = [
   /^connectors\/[^/]+\/plugin\/CHANGELOG\.md$/,
   // 계약 변경 조각은 버전 PR 이 읽고 지우는 입력이다(docs/features/platform/api-contracts/design.md 의 「버전과 변경 기록」).
   /^contracts\/changes\/[a-z0-9._-]+\.(?:major|minor|patch)\.md$/,
+  // 플러그인 바뀐 점 조각은 플러그인 버전 PR 이 읽고 지우는 입력이다(connectors/README.md 의 「버전과 바뀐 점」).
+  /^plugin-changes\/[a-z0-9-]+\/[a-z0-9._-]+\.(?:major|minor|patch)\.md$/,
   /^tasks\//,
   // 저장소 로컬 스킬은 SKILL.md 가 단계마다 references 의 파일을 읽게 한다.
   /^\.claude\/skills\/[a-z0-9-]+\/references\/[^/]+\.md$/,
@@ -158,6 +160,15 @@ test("모듈 docs 의 정해진 이름과 예외는 통과하고 새 주제 파�
     assert.equal(problemOf(file), undefined, file);
   }
   for (const file of ["backend/docs/flow.md", "web/docs/flow.md", "web/docs/prd.md", "docs/flow.md", "docs/data-schema.md", "docs/connectors.md", "backend/docs/memory.md", "web/docs/frontend/chat.md", "backend/docs/features/x.md", "notes.md", ".claude/notes.md", ".claude/skills/x/notes.md", ".claude/skills/x/references/sub/y.md", "hermes/plugins/x/NOTES.md", "hermes/docs/contract/sub/runs-api.md", "web/docs/contract/runs-api.md"]) {
+    assert.notEqual(problemOf(file), undefined, file);
+  }
+});
+
+test("플러그인 바뀐 점 조각은 등급이 붙은 이름만 plugin-changes/<폴더> 에 둘 수 있다", () => {
+  for (const file of ["plugin-changes/gmail/search.minor.md", "plugin-changes/career/fix-1.patch.md"]) {
+    assert.equal(problemOf(file), undefined, file);
+  }
+  for (const file of ["plugin-changes/gmail/search.md", "plugin-changes/search.minor.md", "plugin-changes/notes.md", "connectors/changes/gmail/search.minor.md"]) {
     assert.notEqual(problemOf(file), undefined, file);
   }
 });

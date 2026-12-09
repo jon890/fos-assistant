@@ -38,6 +38,8 @@ export const RULES = [
 
   // 어느 job 의 입력도 아닌 문서다. 문서를 읽는 테스트는 언제나 도는 unit 에 있다.
   [/^(docs|tasks|\.claude)\//, NONE],
+  // 플러그인 바뀐 점 조각은 언제나 도는 unit job 의 플러그인 버전 조각 검사만 읽는다.
+  [/^plugin-changes\//, NONE],
   [/(^|\/)(README(?:\.[^/.]+)?|AGENTS|CLAUDE|ICON-SOURCE)\.md$/, NONE],
   [/^(LICENSE|\.gitignore)$/, NONE],
   [/^(backend|web|hermes)\/docs\//, NONE],
