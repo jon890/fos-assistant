@@ -2,15 +2,15 @@
 
 import assert from "node:assert/strict";
 import { spawn, type StdioOptions } from "node:child_process";
-import { closeSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
 import test, { type TestContext } from "node:test";
 import { createInterface } from "node:readline";
 import {
-  type Child, DISPLAY_FAILED, type NamedChild, RENDERER_PROCESS_LIMIT, type EntrypointHost, SCREEN_HEIGHT, SCREEN_WIDTH, WINDOW_SIZE,
-  clearSingletons, holdProfile, main, stopChildren, waitDisplay, wrapChild, xvfbCommand,
+  type Child, DISPLAY_FAILED, type NamedChild, RENDERER_PROCESS_LIMIT, type EntrypointHost, SCREEN_HEIGHT, SCREEN_WIDTH, SERVICE_FAILED,
+  SERVICE_HEAP_MB, WINDOW_SIZE, clearSingletons, holdProfile, main, readServiceKey, stopChildren, waitDisplay, wrapChild, xvfbCommand,
 } from "../entrypoint.ts";
 
 const ENTRYPOINT = new URL("../entrypoint.ts", import.meta.url).pathname;
@@ -173,10 +173,30 @@ async function callMain(t: TestContext, host: Omit<EntrypointHost, "holdProfile"
   }
 }
 
-async function runMain(t: TestContext, { display = ":5" as string | null, chromiumExit = 0, signalDuringDisplay = false, port = "40000" } = {}) {
-  const profile = tempDir(t);
+interface RunOptions {
+  display?: string | null;
+  /** Chromium 대역의 종료 코드다. null 이면 끝나지 않고 종료 신호를 기다린다. */
+  chromiumExit?: number | null;
+  signalDuringDisplay?: boolean;
+  port?: string;
+  /** n 번째(0부터) 서비스 대역이 바로 끝날 종료 코드다. null 이면 끝나지 않는다. */
+  serviceExit?: (index: number) => number | null;
+  healthy?: (index: number) => boolean;
+  /** n 번째 서비스를 띄울 때의 시각이다. */
+  clock?: (spawned: number) => number;
+  /** 서비스를 이만큼 띄운 뒤 종료 신호를 보낸다. */
+  stopAfterServices?: number;
+  profile?: string;
+  beforeChromium?: () => void;
+}
+
+async function runMain(t: TestContext, options: RunOptions = {}) {
+  const { display = ":5", chromiumExit = 0, signalDuringDisplay = false, port = "40000" } = options;
+  const profile = options.profile ?? tempDir(t);
   const started: Started[] = [];
   const stopped: string[] = [];
+  const services: { command: string[]; env: NodeJS.ProcessEnv; key: string | null; child: FakeChild }[] = [];
+  const sleeps: number[] = [];
   let stop = () => {};
   const host: Omit<EntrypointHost, "holdProfile"> = {
     env: { BROWSER_PROFILE_DIR: profile, BROWSER_CDP_PORT: port, BROWSER_BACKEND_ADDRESS: "127.0.0.1" },
@@ -184,10 +204,25 @@ async function runMain(t: TestContext, { display = ":5" as string | null, chromi
       if (signalDuringDisplay) stop();
       return { child: new FakeChild("xvfb", stopped), display };
     },
-    spawn: (command, options) => {
-      started.push({ command, ...options });
+    spawn: (command, spawnOptions) => {
+      started.push({ command, ...spawnOptions });
       const chromium = command[0] === "chromium";
+      if (chromium) options.beforeChromium?.();
       return new FakeChild(chromium ? "chromium" : "cdp-relay", stopped, chromium ? chromiumExit : null);
+    },
+    spawnService: (command, spawnOptions, key) => {
+      const index = services.length;
+      const child = new FakeChild("browser-service", stopped, options.serviceExit?.(index) ?? null);
+      services.push({ command, env: spawnOptions.env, key, child });
+      if (options.stopAfterServices !== undefined && services.length >= options.stopAfterServices) setImmediate(() => stop());
+      return child;
+    },
+    serviceHealthy: async () => options.healthy?.(services.length - 1) ?? true,
+    now: () => options.clock?.(services.length) ?? 0,
+    // 살아 있음 확인 간격은 다음 차례로 넘기고, 다시 띄우기 간격만 기록한다
+    sleep: ms => {
+      if (ms !== 2_000) sleeps.push(ms);
+      return new Promise(resolve => setImmediate(resolve));
     },
     onStopSignal: handler => {
       stop = handler;
@@ -195,7 +230,7 @@ async function runMain(t: TestContext, { display = ":5" as string | null, chromi
   };
   const stderr = captureStderr(t);
   const code = await callMain(t, host);
-  return { code, started, stopped, stderr };
+  return { code, started, stopped, stderr, services, sleeps, profile };
 }
 
 test("Chromium 이 headless 와 User-Agent 덮어쓰기 없이 정한 창 크기로 가상 디스플레이에 뜬다", async t => {
@@ -251,7 +286,7 @@ test("Chromium 이 끝나면 그 종료 코드로 끝나고 남은 중계와 가
   const { code, stopped, stderr } = await runMain(t, { chromiumExit: 21 });
 
   assert.equal(code, 21);
-  assert.deepEqual(stopped, ["xvfb", "cdp-relay"]);
+  assert.deepEqual(stopped, ["browser-service", "xvfb", "cdp-relay"]);
   assert.ok(stderr.includes("browser child exited: chromium code=21"), stderr.join("\n"));
 });
 
@@ -272,6 +307,10 @@ holdProfile(process.argv[1]); console.log("held"); setInterval(() => {}, 1000);`
       return { child: new FakeChild("xvfb", []), display: ":5" };
     },
     spawn: () => assert.fail("자식을 띄우면 안 된다"),
+    spawnService: () => assert.fail("서비스를 띄우면 안 된다"),
+    serviceHealthy: async () => true,
+    now: () => 0,
+    sleep: async () => {},
     onStopSignal: () => {},
   });
 
@@ -317,4 +356,117 @@ test("실제 자식이 신호로 끝나면 Python 의 returncode 처럼 음수 �
   child.kill();
   assert.equal(await child.exited, -9);
   assert.equal(child.exitCode, -9);
+});
+
+// 브라우저 서비스
+
+const KEY_TEXT = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
+
+function writeKey(profile: string, text = KEY_TEXT): string {
+  mkdirSync(join(profile, ".fos-service"), { recursive: true });
+  const file = join(profile, ".fos-service", "key");
+  writeFileSync(file, text, { mode: 0o600 });
+  return file;
+}
+
+test("열쇠 파일을 Chromium 을 띄우기 전에 읽어 지우고 서비스에 넘긴다. 실행 인자와 환경 변수에는 열쇠가 없다", async t => {
+  const profile = tempDir(t);
+  const file = writeKey(profile);
+  let keyAtChromium = true;
+
+  const { services } = await runMain(t, { profile, beforeChromium: () => (keyAtChromium = existsSync(file)) });
+
+  assert.equal(keyAtChromium, false);
+  assert.equal(existsSync(file), false);
+  assert.equal(services.length, 1);
+  assert.equal(services[0].key, KEY_TEXT);
+  const command = services[0].command;
+  assert.ok(!command.join(" ").includes(KEY_TEXT.trim()));
+  assert.ok(!Object.values(services[0].env).some(value => value?.includes(KEY_TEXT.trim())));
+  assert.equal(services[0].env.UV_THREADPOOL_SIZE, "1");
+  assert.deepEqual(command.slice(1, 4), ["--v8-pool-size=1", `--max-old-space-size=${SERVICE_HEAP_MB}`, "/usr/local/lib/browser-service/server.ts"]);
+  assert.deepEqual(command.slice(4), ["--port", "40002", "--cdp-port", "40001", "--allow", "127.0.0.1", "--profile", profile]);
+});
+
+test("열쇠 파일이 없으면 열쇠 없이 서비스를 띄우고 다른 자식은 그대로 띄운다", async t => {
+  const { services, started } = await runMain(t);
+  assert.equal(services[0].key, null);
+  assert.deepEqual(started.map(item => item.command[0] === "chromium" ? "chromium" : "cdp-relay"), ["chromium", "cdp-relay"]);
+});
+
+test(".fos-service 가 링크이면 링크를 따라가지 않고 열쇠 없이 간다", t => {
+  const profile = tempDir(t);
+  const outside = tempDir(t);
+  writeFileSync(join(outside, "key"), KEY_TEXT);
+  symlinkSync(outside, join(profile, ".fos-service"));
+  captureStderr(t);
+
+  assert.equal(readServiceKey(profile), null);
+  assert.equal(readFileSync(join(outside, "key"), "utf8"), KEY_TEXT);
+});
+
+test("열쇠 파일이 링크이면 가리키는 파일을 읽지 않고 링크만 지운다", t => {
+  const profile = tempDir(t);
+  const outside = tempDir(t);
+  writeFileSync(join(outside, "secret"), "outside");
+  mkdirSync(join(profile, ".fos-service"));
+  symlinkSync(join(outside, "secret"), join(profile, ".fos-service", "key"));
+  const lines = captureStderr(t);
+
+  assert.equal(readServiceKey(profile), null);
+  assert.equal(existsSync(join(profile, ".fos-service", "key")), false);
+  assert.equal(readFileSync(join(outside, "secret"), "utf8"), "outside");
+  assert.match(lines.join("\n"), /browser service key read failed kind=E[A-Z]+/);
+});
+
+test("서비스가 끝나면 다른 자식을 끄지 않고 0.5초, 1초 뒤에 다시 띄운다", async t => {
+  const { code, services, sleeps, stopped, stderr } = await runMain(t, {
+    chromiumExit: null, serviceExit: index => (index < 2 ? 1 : null), stopAfterServices: 3,
+    clock: spawned => spawned * 60_000,
+  });
+
+  assert.equal(code, 0);
+  assert.equal(services.length, 3);
+  assert.deepEqual(sleeps, [500, 1_000]);
+  assert.ok(stderr.includes("browser child exited: browser-service code=1"), stderr.join("\n"));
+  // 끈 것은 종료 신호 뒤의 정리뿐이다. Chromium 이 먼저, 그 다음 서비스다
+  assert.deepEqual(stopped, ["chromium", "browser-service", "xvfb", "cdp-relay"]);
+});
+
+test("서비스가 10분 안에 3번 죽으면 76 으로 끝나고 Chromium 을 먼저 끈다", async t => {
+  const { code, services, stopped, stderr } = await runMain(t, {
+    chromiumExit: null, serviceExit: () => 1, clock: spawned => spawned * 60_000,
+  });
+
+  assert.equal(code, SERVICE_FAILED);
+  assert.equal(SERVICE_FAILED, 76);
+  assert.equal(services.length, 3);
+  assert.deepEqual(stopped, ["chromium", "xvfb", "cdp-relay"]);
+  assert.ok(stderr.some(line => line.startsWith("browser service failed repeatedly")), stderr.join("\n"));
+});
+
+test("10분보다 띄엄띄엄 죽으면 다시 띄우기를 멈추지 않는다", async t => {
+  const { code, services } = await runMain(t, {
+    chromiumExit: null, serviceExit: index => (index < 4 ? 1 : null), stopAfterServices: 5,
+    clock: spawned => spawned * 6 * 60_000,
+  });
+
+  assert.equal(code, 0);
+  assert.equal(services.length, 5);
+});
+
+test("서비스가 살아 있음 확인에 연달아 3번 답하지 않으면 강제로 끝내고 다시 띄운다", async t => {
+  const { code, services, stderr } = await runMain(t, {
+    chromiumExit: null, healthy: index => index > 0, stopAfterServices: 2,
+  });
+
+  assert.equal(code, 0);
+  assert.equal(services.length, 2);
+  assert.equal(services[0].child.exitCode, -9);
+  assert.ok(stderr.includes("browser service unresponsive misses=3"), stderr.join("\n"));
+});
+
+test("Chromium 이 끝나 모두 멈출 때 서비스도 함께 끈다", async t => {
+  const { stopped } = await runMain(t, { chromiumExit: 0 });
+  assert.ok(stopped.includes("browser-service"));
 });
