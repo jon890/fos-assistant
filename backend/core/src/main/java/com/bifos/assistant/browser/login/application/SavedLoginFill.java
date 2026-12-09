@@ -167,7 +167,8 @@ public class SavedLoginFill {
         WorkLogResult outcome = WorkLogResult.UNKNOWN;
         try {
             Judged last = fillLogged(entry, entry.site, executionId, workLog);
-            if (last.step() == LoginStep.DONE && !driver.resumeWork(entry.userId, entry.tab)) {
+            // 비서의 다시 로그인 동안 사람이 가져갔으면 작업 탭을 되돌리지 않는다. 사람이 쓰는 화면을 다시 열면 넣던 값을 잃는다
+            if (last.step() == LoginStep.DONE && !entry.taken.getAsBoolean() && !driver.resumeWork(entry.userId, entry.tab)) {
                 // 작업 탭을 읽을 수 있을 때까지 같은 로그인 탭을 카드가 이어받는다.
                 last = new Judged(LoginStep.SETTLED, last.form(), last.progress(), last.submitted());
             }

@@ -179,6 +179,21 @@ class SavedLoginFillTest {
 
 
     @Test
+    @DisplayName("비서의 다시 로그인이 끝났어도 그사이 사람이 가져갔으면 작업 탭을 되돌리지 않는다")
+    void takenAfterDoneSkipsResume() {
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 5));
+        doAnswer(call -> {
+            entry.taken = () -> true;
+            return Optional.of(new Judged(LoginStep.DONE, null, SUBMITTED, true));
+        }).when(loginFill).fill(any(), any());
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
+
+        verify(driver, never()).resumeWork(anyLong(), any());
+    }
+
+
+    @Test
     @DisplayName("제출 뒤 판단이 제공자의 동의 화면이면 CONSENT, 계정 고르기 화면이면 ACCOUNT 로 끝나 다른 방식으로 넘어가지 않고 카드가 묻는다")
     void consentAndAccountStop() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.CONSENT, null, null));
