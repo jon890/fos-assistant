@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.application;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.ZoneOffset;
+import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.domain.ServiceFailure;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
@@ -394,7 +395,7 @@ class UserBrowserSweeperTest {
 
         UserBrowser failed = repository.findByUserId(201L).orElseThrow();
         assertThat(failed.status()).isEqualTo(UserBrowserStatus.FAILED);
-        assertThat(failed.lastError()).isEqualTo(UserBrowserService.SERVICE_FAILED);
+        assertThat(failed.lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED);
         assertThat(failed.containerId()).isNull();
         assertThat(runtime.calls()).as("종료 코드를 읽은 뒤에 지운다").containsSubsequence("exitCode:c1", "remove:c1");
         assertThat(runtime.calls().indexOf("remove:c1")).isGreaterThan(runtime.calls().indexOf("exitCode:c1"));

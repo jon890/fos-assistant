@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.port.BrowserScreenSink;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
+import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserServiceLink;
@@ -45,21 +46,6 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class UserBrowserService {
-
-    /** 켜다가 proxy 호출이 실패했다. */
-    public static final String START_FAILED = "start_failed";
-    /** 켰지만 Chromium 이 정한 시간 안에 답하지 않았다. */
-    public static final String START_TIMEOUT = "start_timeout";
-    /** 켰지만 브라우저 서비스가 정한 시간 안에 서명이 확인되고 동작 목록이 맞는 준비 응답을 주지 않았다. */
-    public static final String SERVICE_UNREADY = "service_unready";
-    /** 서비스가 거듭 죽어 컨테이너가 {@link #SERVICE_FAILED_EXIT} 로 스스로 끝났다. */
-    public static final String SERVICE_FAILED = "service_failed";
-    /** 이미지의 시작 스크립트가 서비스를 다시 띄우다 한도를 넘기면 쓰는 종료 코드다. */
-    public static final int SERVICE_FAILED_EXIT = 76;
-    /** 켜는 도중 컨테이너가 끝났다. 종료 코드는 로그에만 남긴다. */
-    public static final String START_EXITED = "start_exited";
-    /** 멈추거나 지우다 proxy 호출이 실패했다. */
-    public static final String STOP_FAILED = "stop_failed";
 
     private static final Duration POLL_INTERVAL = Duration.ofMillis(500);
     private static final List<UserBrowserStatus> COUNTED = List.of(UserBrowserStatus.STARTING, UserBrowserStatus.RUNNING);
@@ -287,7 +273,7 @@ public class UserBrowserService {
     /** 컨테이너를 만들어 서비스 열쇠를 넘기고 켠 뒤 준비를 기다린다. 실패하면 컨테이너를 지우고 {@code FAILED} 로 둔다. */
     private UserBrowserSnapshot launch(UserBrowser browser) {
         String containerId = null;
-        String failure = START_FAILED;
+        String failure = BrowserFailureCode.START_FAILED;
         try {
             profiles.ensure(browser.profileKey());
             removeLeftovers(browser.profileKey());
@@ -355,12 +341,12 @@ public class UserBrowserService {
                 OptionalInt exit = runtime.exitCode(containerId);
                 if (exit.isPresent()) {
                     log.warn("user browser container exited during start id={} exitCode={}", browser.id(), exit.getAsInt());
-                    return Optional.of(START_EXITED);
+                    return Optional.of(BrowserFailureCode.START_EXITED);
                 }
             }
             Duration left = Duration.between(clock.instant(), deadline);
             if (left.isNegative() || left.isZero()) {
-                return Optional.of(last == ServiceState.MISMATCH || last == ServiceState.UNREACHABLE ? SERVICE_UNREADY : START_TIMEOUT);
+                return Optional.of(last == ServiceState.MISMATCH || last == ServiceState.UNREACHABLE ? BrowserFailureCode.SERVICE_UNREADY : BrowserFailureCode.START_TIMEOUT);
             }
             sleep(left.compareTo(POLL_INTERVAL) < 0 ? left : POLL_INTERVAL);
         }
@@ -386,7 +372,7 @@ public class UserBrowserService {
             service.dropKey(stopping.profileKey());
         } catch (RuntimeException ex) {
             log.warn("user browser stop failed id={} error={}", stopping.id(), ex.getClass().getSimpleName());
-            stopping.markFailed(STOP_FAILED, clock.instant());
+            stopping.markFailed(BrowserFailureCode.STOP_FAILED, clock.instant());
             save(stopping);
             throw new ApiException(ErrorCode.BROWSER_STOP_FAILED, "user browser did not stop", ex);
         }
@@ -402,7 +388,7 @@ public class UserBrowserService {
     boolean failService(UserBrowser browser) {
         String containerId = browser.containerId();
         try {
-            browser.markServiceFailed(SERVICE_FAILED, clock.instant());
+            browser.markServiceFailed(BrowserFailureCode.SERVICE_FAILED, clock.instant());
             browsers.saveAndFlush(browser);
         } catch (OptimisticLockingFailureException ex) {
             return false;

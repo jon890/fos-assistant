@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
@@ -192,7 +193,7 @@ class UserBrowserServiceTest {
 
         var saved = repository.findByUserId(101L).orElseThrow();
         assertThat(saved.status()).isEqualTo(UserBrowserStatus.FAILED);
-        assertThat(saved.lastError()).isEqualTo(UserBrowserService.START_TIMEOUT);
+        assertThat(saved.lastError()).isEqualTo(BrowserFailureCode.START_TIMEOUT);
         assertThat(runtime.removed()).containsExactly("c1");
         assertThat(runtime.containers()).isEmpty();
     }
@@ -209,7 +210,7 @@ class UserBrowserServiceTest {
 
         var saved = repository.findByUserId(101L).orElseThrow();
         assertThat(saved.status()).isEqualTo(UserBrowserStatus.FAILED);
-        assertThat(saved.lastError()).isEqualTo(UserBrowserService.START_EXITED);
+        assertThat(saved.lastError()).isEqualTo(BrowserFailureCode.START_EXITED);
         assertThat(runtime.removed()).containsExactly("c1");
 
         runtime.exitOnStart(null);
@@ -241,7 +242,7 @@ class UserBrowserServiceTest {
 
         assertCode(() -> service.start(101L), ErrorCode.BROWSER_START_FAILED);
 
-        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(UserBrowserService.START_FAILED);
+        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.START_FAILED);
         assertThat(runtime.containers()).isEmpty();
     }
 
@@ -256,7 +257,7 @@ class UserBrowserServiceTest {
 
         assertCode(() -> service.start(101L), ErrorCode.BROWSER_START_FAILED);
 
-        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(UserBrowserService.START_FAILED);
+        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.START_FAILED);
         assertThat(runtime.containers()).containsOnlyKeys("leftover");
     }
 
@@ -283,7 +284,7 @@ class UserBrowserServiceTest {
         runtime.failingActions().add("start");
 
         assertCode(() -> service.start(101L), ErrorCode.BROWSER_START_FAILED);
-        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(UserBrowserService.START_FAILED);
+        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.START_FAILED);
         assertThat(runtime.containers()).isEmpty();
 
         runtime.failingActions().clear();
@@ -316,7 +317,7 @@ class UserBrowserServiceTest {
         runtime.failingActions().add("stop");
 
         assertCode(() -> service.stop(101L), ErrorCode.BROWSER_STOP_FAILED);
-        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(UserBrowserService.STOP_FAILED);
+        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.STOP_FAILED);
 
         runtime.failingActions().clear();
         assertThat(service.stop(101L).status()).isEqualTo(UserBrowserStatus.STOPPED);
@@ -938,7 +939,7 @@ class UserBrowserServiceTest {
 
         UserBrowser row = repository.findByUserId(101L).orElseThrow();
         assertThat(row.status()).isEqualTo(UserBrowserStatus.FAILED);
-        assertThat(row.lastError()).isEqualTo(UserBrowserService.START_FAILED);
+        assertThat(row.lastError()).isEqualTo(BrowserFailureCode.START_FAILED);
         assertThat(runtime.containers()).isEmpty();
         assertThat(runtime.removed()).containsExactly("c1");
     }
@@ -958,7 +959,7 @@ class UserBrowserServiceTest {
 
             UserBrowser row = repository.findByUserId(101L).orElseThrow();
             assertThat(row.status()).as("%s", state).isEqualTo(UserBrowserStatus.FAILED);
-            assertThat(row.lastError()).as("%s", state).isEqualTo(UserBrowserService.SERVICE_UNREADY);
+            assertThat(row.lastError()).as("%s", state).isEqualTo(BrowserFailureCode.SERVICE_UNREADY);
             assertThat(row.serviceContainerId()).as("%s", state).isNull();
             assertThat(runtime.containers()).as("%s", state).isEmpty();
             assertThat(link.dropped()).as("%s", state).contains(UserBrowserService.profileKey(101L));

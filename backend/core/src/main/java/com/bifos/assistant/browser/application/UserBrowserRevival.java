@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
@@ -154,7 +155,7 @@ public class UserBrowserRevival {
             return ServiceFailure.NOT_SERVICE;
         }
         OptionalInt exit = runtime.exitCode(browser.containerId());
-        if (exit.isEmpty() || exit.getAsInt() != UserBrowserService.SERVICE_FAILED_EXIT) {
+        if (exit.isEmpty() || exit.getAsInt() != BrowserFailureCode.SERVICE_FAILED_EXIT) {
             return ServiceFailure.NOT_SERVICE;
         }
         if (!browsers.failService(browser)) {
@@ -175,7 +176,7 @@ public class UserBrowserRevival {
     private boolean failedByService(Long userId) {
         boolean failed = repository.findByUserId(userId)
             .filter(browser -> browser.status() == UserBrowserStatus.FAILED)
-            .filter(browser -> UserBrowserService.SERVICE_FAILED.equals(browser.lastError()))
+            .filter(browser -> BrowserFailureCode.SERVICE_FAILED.equals(browser.lastError()))
             .isPresent();
         if (failed) {
             Optional<BrowserStrain.Refusal> refusal = strain.limitRefusal(userId, clock.instant());

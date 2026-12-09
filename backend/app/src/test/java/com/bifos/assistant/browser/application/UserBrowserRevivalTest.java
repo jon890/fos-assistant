@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
+import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.domain.ServiceFailure;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
@@ -434,7 +435,7 @@ class UserBrowserRevivalTest {
         assertThat(revival.serviceFailed(repository.findByUserId(USER).orElseThrow())).isEqualTo(ServiceFailure.HANDLED);
         assertThat(repository.findByUserId(USER).orElseThrow())
             .satisfies(browser -> assertThat(browser.status()).isEqualTo(UserBrowserStatus.FAILED))
-            .satisfies(browser -> assertThat(browser.lastError()).isEqualTo(UserBrowserService.SERVICE_FAILED));
+            .satisfies(browser -> assertThat(browser.lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED));
         assertThat(runtime.removed()).contains("c1");
 
         ReachableBrowser reached = revival.ensureReachable(USER);
@@ -474,7 +475,7 @@ class UserBrowserRevivalTest {
         assertThatThrownBy(() -> revival.ensureUsable(USER, BrowserUse.AUTOMATION)).isInstanceOf(BrowserStrainedException.class);
 
         assertThat(runtime.containers()).as("상한에 걸리면 켜지 않는다").isEmpty();
-        assertThat(repository.findByUserId(USER).orElseThrow().lastError()).isEqualTo(UserBrowserService.SERVICE_FAILED);
+        assertThat(repository.findByUserId(USER).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED);
         service.start(USER);
         assertThat(repository.findByUserId(USER).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
     }

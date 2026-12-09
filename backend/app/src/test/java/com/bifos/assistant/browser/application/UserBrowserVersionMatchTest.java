@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
@@ -323,7 +324,7 @@ class UserBrowserVersionMatchTest {
 
         UserBrowser failed = row();
         assertThat(failed.status()).isEqualTo(UserBrowserStatus.FAILED);
-        assertThat(failed.lastError()).isEqualTo(UserBrowserService.SERVICE_UNREADY);
+        assertThat(failed.lastError()).isEqualTo(BrowserFailureCode.SERVICE_UNREADY);
         assertThat(link.handed()).as("열쇠를 넘긴 컨테이너는 처음 것과 다시 켠 것 둘뿐이다").containsExactly("c1", "c2");
     }
 
