@@ -1,4 +1,4 @@
-import { ExecutionNode } from "./execution-node";
+import { ExecutionNode, type ExecutionNodeLink } from "./execution-node";
 import type { components } from "../../../build/contracts/control-plane.ts";
 
 export type ExecutionEventView = components["schemas"]["ExecutionEventView"];
@@ -35,10 +35,13 @@ export function ExecutionTree({
   tree,
   isAdmin,
   showRuntime = false,
+  nodeLink,
 }: {
   tree: ExecutionTreeResponse;
   isAdmin: boolean;
   showRuntime?: boolean;
+  /** 다른 실행을 그 실행의 상세로 여는 링크. 관리자 실행 상세만 넘긴다 */
+  nodeLink?: ExecutionNodeLink;
 }) {
   // 트리의 truncated 가 참인데 그 안 어느 노드도 truncated 가 아니면, 아래쪽이 아니라 루트로
   // 올라가는 길이 잘린 것이다. 그 경우에만 위쪽 안내를 그린다 — 노드가 이미 「여기부터 보이지
@@ -70,6 +73,7 @@ export function ExecutionTree({
           depth={0}
           isAdmin={isAdmin}
           showRuntime={showRuntime}
+          nodeLink={nodeLink}
         />
       </ul>
     </>

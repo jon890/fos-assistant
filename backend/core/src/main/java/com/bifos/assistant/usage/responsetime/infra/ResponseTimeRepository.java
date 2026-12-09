@@ -15,6 +15,10 @@ import org.springframework.data.repository.query.Param;
  */
 public interface ResponseTimeRepository extends Repository<ResponseTimeRecord, Long> {
 
+    /** 관리자 실행 상세가 실행 하나의 응답 시간 칸을 읽는다. */
+    Optional<ResponseTimeRecord> findById(Long id);
+
+
     /** 측정을 연다. 평가 전용 사용자면 {@code EVAL}, 아니면 {@code CHAT} 이다. 이미 열렸으면 0 이다. */
     @Modifying
     @Query(
