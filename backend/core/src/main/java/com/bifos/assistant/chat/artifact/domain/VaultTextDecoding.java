@@ -52,20 +52,33 @@ public final class VaultTextDecoding {
      * @return 구간과 전체 글자 수. UTF-8 로도 CP949 로도 풀리지 않으면 빈 값이다
      */
     public static Optional<Window> window(byte[] body, int offset, int limit) {
-        if (startsWithBom(body)) {
-            return scan(body, UTF8_BOM.length, StandardCharsets.UTF_8, offset, limit);
-        }
-        return scan(body, 0, StandardCharsets.UTF_8, offset, limit).or(() -> scan(body, 0, CP949, offset, limit));
+        return window(body, offset, limit, false);
     }
 
 
-    private static Optional<Window> scan(byte[] body, int start, Charset charset, int offset, int limit) {
+    /**
+     * HTML 이면 정리한 글에서 {@link HtmlTextStream} 으로 보이는 글만 뽑은 뒤 그 글의 구간을 남긴다. {@link HtmlText#of} 와 같은 글이지만 원문과 뽑은 글
+     * 전체를 메모리에 두지 않는다.
+     *
+     * @return 구간과 전체 글자 수. UTF-8 로도 CP949 로도 풀리지 않으면 빈 값이다
+     */
+    public static Optional<Window> window(byte[] body, int offset, int limit, boolean html) {
+        if (startsWithBom(body)) {
+            return scan(body, UTF8_BOM.length, StandardCharsets.UTF_8, offset, limit, html);
+        }
+        return scan(body, 0, StandardCharsets.UTF_8, offset, limit, html).or(() -> scan(body, 0, CP949, offset, limit, html));
+    }
+
+
+    private static Optional<Window> scan(byte[] body, int start, Charset charset, int offset, int limit, boolean html) {
         CharsetDecoder decoder = charset.newDecoder()
             .onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT);
         ByteBuffer in = ByteBuffer.wrap(body, start, body.length - start);
         CharBuffer out = CharBuffer.allocate(CHUNK);
-        Tidy tidy = new Tidy(offset, limit);
+        Collector collector = new Collector(offset, limit);
+        HtmlTextStream visible = html ? new HtmlTextStream(collector) : null;
+        Tidy tidy = new Tidy(visible == null ? collector : visible::accept);
         while (true) {
             CoderResult result = decoder.decode(in, out, true);
             if (result.isError()) {
@@ -80,7 +93,10 @@ public final class VaultTextDecoding {
             drain(out, tidy);
         }
         drain(out, tidy);
-        return Optional.of(new Window(tidy.kept.toString(), tidy.count));
+        if (visible != null) {
+            visible.end();
+        }
+        return Optional.of(new Window(collector.kept.toString(), collector.count));
     }
 
 
@@ -99,19 +115,14 @@ public final class VaultTextDecoding {
     }
 
 
-    /** 푼 글자를 하나씩 받아 정리하고, 코드 포인트를 세며 구간 안의 글자만 남긴다. */
+    /** 푼 글자를 하나씩 받아 줄바꿈을 맞추고 제어 문자를 지운다. */
     private static final class Tidy {
-        private final int offset;
-        private final int limit;
-        private final StringBuilder kept = new StringBuilder();
-        private int count;
+        private final HtmlTextStream.CharSink out;
         private boolean afterCarriageReturn;
-        private boolean keeping;
 
 
-        Tidy(int offset, int limit) {
-            this.offset = offset;
-            this.limit = limit;
+        Tidy(HtmlTextStream.CharSink out) {
+            this.out = out;
         }
 
 
@@ -122,15 +133,30 @@ public final class VaultTextDecoding {
                 return;
             }
             if (ch == '\r') {
-                emit('\n');
+                out.accept('\n');
             } else if (ch == '\n' || ch == '\t' || ch >= 0x20) {
-                emit(ch);
+                out.accept(ch);
             }
+        }
+    }
+
+    /** 코드 포인트를 세며 구간 안의 글자만 남긴다. 서로게이트 쌍의 뒤 글자는 앞 글자와 한 코드 포인트라 세지 않고 앞 글자와 같이 남기거나 버린다. */
+    private static final class Collector implements HtmlTextStream.CharSink {
+        private final int offset;
+        private final int limit;
+        private final StringBuilder kept = new StringBuilder();
+        private int count;
+        private boolean keeping;
+
+
+        Collector(int offset, int limit) {
+            this.offset = offset;
+            this.limit = limit;
         }
 
 
-        /** 서로게이트 쌍의 뒤 글자는 앞 글자와 한 코드 포인트라 세지 않고 앞 글자와 같이 남기거나 버린다. */
-        private void emit(char ch) {
+        @Override
+        public void accept(char ch) {
             if (!Character.isLowSurrogate(ch)) {
                 keeping = count >= offset && count - offset < limit;
                 count++;

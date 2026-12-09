@@ -378,6 +378,51 @@ class McpFileSpaceReadToolTest {
     }
 
 
+    @Test
+    @DisplayName("24MiB HTML 한 건도 보이는 글을 흐름으로 뽑아 첫 결과를 주고, 그때의 힙 최고 사용량을 남긴다")
+    void readsLargeHtml() throws Exception {
+        String block = "<div class=\"row\"><script>var hidden = 1;</script><p>식비 &amp; 교통 12,000원</p></div>\n";
+        StringBuilder html = new StringBuilder("<!doctype html><title>큰 보고서</title>");
+        while (html.length() * 2 < 24 * 1024 * 1024) {
+            html.append(block);
+        }
+        long id = keep(dad, dadChat, "big/index.html", html.toString().getBytes(StandardCharsets.UTF_8), "큰 보고서", null);
+        html.setLength(0);
+        System.gc();
+        List<MemoryPoolMXBean> heap = ManagementFactory.getMemoryPoolMXBeans().stream()
+            .filter(pool -> pool.getType() == MemoryType.HEAP).toList();
+        long before = heap.stream().mapToLong(pool -> pool.getUsage().getUsed()).sum();
+        heap.forEach(MemoryPoolMXBean::resetPeakUsage);
+
+        JsonNode result = read("/files?item=" + id, null);
+
+        long peak = heap.stream().mapToLong(pool -> pool.getPeakUsage().getUsed()).sum();
+        System.out.printf("file_space_read 24MiB HTML: heap before=%dMB peak=%dMB%n", before >> 20, peak >> 20);
+        assertThat(isError(result)).as(text(result)).isFalse();
+        assertThat(meta(result).path("format").asString()).isEqualTo("html");
+        assertThat(content(result)).startsWith("큰 보고서 식비 & 교통 12,000원\n식비 & 교통 12,000원\n").doesNotContain("hidden", "<p>");
+    }
+
+
+    @Test
+    @DisplayName("줄 길이가 다른 CSV 를 가운데 아무 자리에서 이어 읽어도 앞 결과와 빈틈없이 붙고 결과마다 줄 끝에서 끊긴다")
+    void continuesVariedLinesFromAnyOffset() throws Exception {
+        StringBuilder csv = new StringBuilder();
+        for (int i = 0; csv.length() < 100_000; i++) {
+            csv.append(i).append(",").append("메모".repeat(i % 7)).append(",\"").append(i * 13).append("\"\n");
+        }
+        long id = keep(dad, dadChat, "varied.csv", csv.toString().getBytes(StandardCharsets.UTF_8), null, null);
+
+        int offset = 33_333;
+        JsonNode middle = read("/files?item=" + id, offset);
+        JsonNode next = read("/files?item=" + id, meta(middle).path("next_offset").asInt());
+
+        assertThat(csv.substring(offset)).startsWith(content(middle) + content(next));
+        assertThat(content(middle)).endsWith("\n");
+        assertThat(meta(next).path("offset").asInt()).isEqualTo(offset + meta(middle).path("returned").asInt());
+    }
+
+
     private void assertRefused(JsonNode result) {
         assertThat(isError(result)).isTrue();
         assertThat(text(result)).contains("<external-data>", "NOT_ALLOWED", "읽을 수 없다").doesNotContain("식비", "11월 가계부");
