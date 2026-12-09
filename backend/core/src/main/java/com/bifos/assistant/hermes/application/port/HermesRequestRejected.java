@@ -15,6 +15,7 @@ public class HermesRequestRejected extends ApiException {
 
     private final int status;
     private final boolean profileUnlisted;
+    private final boolean profileConfigConflict;
 
 
     public HermesRequestRejected(ErrorCode code, String message, RestClientResponseException cause) {
@@ -29,9 +30,30 @@ public class HermesRequestRejected extends ApiException {
      */
     public HermesRequestRejected(
         ErrorCode code, String message, RestClientResponseException cause, boolean profileUnlisted) {
+        this(code, message, cause, profileUnlisted, false);
+    }
+
+
+    private HermesRequestRejected(
+        ErrorCode code,
+        String message,
+        RestClientResponseException cause,
+        boolean profileUnlisted,
+        boolean profileConfigConflict) {
         super(code, message, cause);
         this.status = cause.getStatusCode().value();
         this.profileUnlisted = profileUnlisted;
+        this.profileConfigConflict = profileConfigConflict;
+    }
+
+
+    /**
+     * 요청은 바르지만 그 profile 의 설정 때문에 쓸 수 없다고 대시보드가 거절했다. plugin 이 본문에
+     * {@code code: profile_config_conflict} 를 넣는다.
+     */
+    public static HermesRequestRejected ofProfileConfigConflict(
+        ErrorCode code, String message, RestClientResponseException cause) {
+        return new HermesRequestRejected(code, message, cause, false, true);
     }
 
 
@@ -40,6 +62,7 @@ public class HermesRequestRejected extends ApiException {
         super(code, message, cause);
         this.status = status;
         this.profileUnlisted = false;
+        this.profileConfigConflict = false;
     }
 
 
@@ -57,5 +80,15 @@ public class HermesRequestRejected extends ApiException {
      */
     public boolean profileUnlisted() {
         return profileUnlisted;
+    }
+
+
+    /**
+     * 그 profile 의 설정 때문에 쓸 수 없는 거절이다. 운영자가 profile 설정을 고치기 전에는 같은 요청을 다시 보내도 같은 거절이 난다.
+     *
+     * <p>예: 다른 연결 경로(platform)의 도구 목록이 함께 바뀌는 쓰기. 기다리던 기본 도구는 이 거절이면 다시 시도하지 않는다.
+     */
+    public boolean profileConfigConflict() {
+        return profileConfigConflict;
     }
 }
