@@ -203,7 +203,8 @@ Hermes 는 큰 도구 결과를 모델에 그대로 넣지 않고 파일로 저�
 
 | 항목 | 값 |
 | --- | --- |
-| 기준 | 도구 결과 하나가 100,000자를 넘을 때. 이름이 `mcp_` 로 시작하는 MCP 도구는 50,000자(`tool_budget.mcp_result_size_chars` 로 바꾼다). 한 turn 의 도구 결과 합이 200,000자를 넘으면 큰 것부터 저장한다 |
+| 기준 | 도구 결과 하나가 100,000자를 넘을 때. 이름이 `mcp_` 로 시작하는 MCP 도구는 50,000자(`tool_budget.mcp_result_size_chars` 로 바꾼다). 모델의 문맥 창이 작으면 `min(기준, 문맥 창 토큰 × 4 × 0.15)` 로 더 작아진다(`tools/budget_config.py`). 한 번의 모델 응답이 함께 부른 도구 결과의 합이 200,000자를 넘으면 큰 것부터 저장한다. 차례로 따로 부른 도구의 결과는 더하지 않는다(`agent/tool_executor.py` 의 `_finalize_tool_batch`) |
+| 재는 글 | MCP 도구는 글 블록을 이어 `json.dumps({"result": 글}, ensure_ascii=False)` 로 감싼 문자열의 길이다. 따옴표와 줄바꿈은 2자로 센다. `<untrusted_tool_result>` 감싸기는 이 판정 뒤에 붙는다(`tools/mcp_tool_handlers.py`, v0.21.6 확인 2026-12-09) |
 | 저장 위치 | 그 profile 의 `cache/spillover`. 24시간 지난 파일을 지운다 |
 | 실행 공간에서 | `cache/spillover` 는 `/root/.hermes/cache/spillover` 에 읽기 전용으로 붙는다. 그 turn 에 실행 공간 연결이 있으면 그 경로를 돌려준다 |
 | 연결이 없을 때 | **Hermes 쪽 경로를 돌려준다.** 셸이나 `execute_code` 를 아직 부르지 않은 turn 에서 목록을 먼저 부르면 실행 공간에서 열리지 않는 경로가 나온다 |
