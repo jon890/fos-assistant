@@ -1,0 +1,21 @@
+{
+  "설명": "서비스 응답 본문의 견본이다. 서비스 테스트가 실제 응답과 같은지 보고, Control Plane 의 서비스 대역이 이 모양으로 답한다",
+  "ready": {
+    "status": 200,
+    "body": { "ok": true, "result": { "service": "fos-browser-service", "operations": ["ready", "startup.trim"], "chromium": true } }
+  },
+  "ready_chromium_down": {
+    "status": 200,
+    "body": { "ok": true, "result": { "service": "fos-browser-service", "operations": ["ready", "startup.trim"], "chromium": false } }
+  },
+  "startup.trim": {
+    "status": 200,
+    "body": { "ok": true, "result": { "closed": 2 } }
+  },
+  "no_key": { "status": 503, "signed": false, "body": { "ok": false, "code": "no_key" } },
+  "bad_auth": { "status": 401, "signed": false, "body": { "ok": false, "code": "bad_auth" } },
+  "stale_request": { "status": 401, "signed": true, "body": { "ok": false, "code": "stale_request" } },
+  "unknown_operation": { "status": 404, "signed": true, "body": { "ok": false, "code": "unknown_operation" } },
+  "chromium_unreachable": { "status": 502, "signed": true, "body": { "ok": false, "code": "chromium_unreachable", "kind": "ECONNREFUSED" } },
+  "timeout": { "status": 504, "signed": true, "body": { "ok": false, "code": "timeout" } }
+}

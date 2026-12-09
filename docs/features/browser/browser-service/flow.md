@@ -1,0 +1,58 @@
+# 브라우저 서비스 흐름
+
+Control Plane 이 브라우저 컨테이너 안의 서비스에 서명한 요청을 보내고, 서비스가 동작을 돌려 서명한 응답과 기록 한 줄을 남기는 흐름이다.
+
+대조: 2026-12-09 (1단계 이미지 PR)
+
+기능 개요는 [README](README.md), 요구는 [스펙](spec.md), 구조와 단계는 [설계](design.md)에 있다.
+지금은 이미지 쪽만 있다. Control Plane 은 아직 열쇠 파일을 쓰지 않으므로 서비스는 떠 있되 모든 동작을 `no_key` 로 거절하고, 브라우저 동작은 지금처럼 CDP 중계로 돈다.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  write[Control Plane 이 켜기 전에 프로필 폴더의 .fos-service/key 에 컨테이너 열쇠를 쓴다]:::cp
+  read[시작 스크립트가 Chromium 을 띄우기 전에 열쇠 파일을 읽고 지운다]:::image
+  spawn[시작 스크립트가 서비스를 띄우고 열쇠를 fd 3 의 파이프로 넘긴다]:::image
+  call[Control Plane 이 요청에 시각, 한 번만 쓰는 값, 부른 쪽, 마감, 서명을 붙여 보낸다]:::cp
+  check{서명과 시각, 한 번만 쓰는 값이 맞나}:::image
+  reject[서명 없는 거절 no_key, bad_auth 또는 서명한 stale_request. 동작을 시작하지 않는다]:::image
+  run[동작을 마감 안에서 돌린다. Chromium 에는 loopback CDP 의 HTTP 주소로만 닿는다]:::image
+  log[기록 폴더에 정한 칸만 한 줄 남긴다]:::image
+  answer[응답에 서명을 붙여 답한다]:::image
+  verify[Control Plane 이 응답 서명을 확인한다. 다르면 닿지 못한 것으로 본다]:::cp
+  write --> read --> spawn --> call --> check
+  check -- 아니다 --> reject
+  check -- 맞다 --> run --> log --> answer --> verify
+  classDef image fill:#e3f2fd,stroke:#1565c0
+  classDef cp fill:#fff3e0,stroke:#ef6c00
+```
+
+## 계약
+
+원본은 `browser-image/service/protocol.ts` 다. 응답과 서명의 견본은 `browser-image/tests/fixtures/service/` 에 있고 서비스 테스트와 Control Plane 테스트가 같은 파일을 읽는다.
+
+- 주소는 CDP 중계 포트의 다음다음 포트다. Control Plane 의 고정 주소에서 온 연결만 받고, loopback 은 시작 스크립트의 살아 있음 확인(`GET /health`)만 받는다.
+- 열쇠 파일은 32바이트의 base64 한 줄이다. 서명 열쇠는 `HMAC-SHA256(컨테이너 열쇠, "auth")` 다.
+- 요청 머리는 `x-fos-time`(밀리초), `x-fos-nonce`, `x-fos-caller`, `x-fos-deadline`(받은 때부터의 밀리초), `x-fos-signature` 다. 서명 글은 설계의 "인증" 그대로이고 응답 서명은 `x-fos-signature` 머리로 온다.
+- 동작은 `GET /v1/ready` 와 `POST /v1/startup.trim` 이다. `ready` 는 `service`, `operations`, `chromium` 을 답한다. `startup.trim` 은 빈 화면 하나만 남기고 복원된 탭을 닫은 수(`closed`)를 답한다.
+- 실패는 `{"ok": false, "code": ..., "kind": ...}` 이고 주소, 화면 글, 예외 메시지를 넣지 않는다.
+
+| code | 상태 코드 | 응답 서명 |
+| --- | --- | --- |
+| `no_key` | 503 | 없음 |
+| `bad_auth` | 401 | 없음 |
+| `stale_request` | 401 | 있음 |
+| `unknown_operation` | 404 | 있음 |
+| `chromium_unreachable` | 502 | 있음 |
+| `timeout` | 504 | 있음 |
+| `internal` | 500 | 있음 |
+
+## 서비스 프로세스
+
+- 서비스는 시작 스크립트의 네 번째 자식이다. 서비스가 끝나면 다른 자식을 끄지 않고 10분 안에 죽은 수가 하나면 0.5초, 둘이면 1초 뒤에 다시 띄운다. 같은 열쇠를 다시 넘긴다.
+- 시작 스크립트가 2초마다 살아 있음을 확인하고 연달아 3번 답이 없으면 강제로 끝내 다시 띄운다.
+- 10분 안에 3번 죽으면 Chromium 을 먼저 끄고 종료 코드 76 으로 컨테이너를 끝낸다.
+- 기록은 프로필 폴더 안의 `.fos-service/log/actions-<UTC 날짜>-<순번>.jsonl` 이다. 칸은 `at`, `op`, `caller`, `site`, `ms`, `result`, `code`, `steps`, `kind` 뿐이다. 파일 하나 2MiB, 프로필 하나 16MiB, 7일이 상한이다. 거절한 요청과 살아 있음 확인은 남기지 않고, 거절의 종류와 수만 10초에 한 줄로 컨테이너 로그에 남긴다.
