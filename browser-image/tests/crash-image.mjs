@@ -4,7 +4,7 @@ const inspector = await cdp("/devtools/page/" + dead.id);
 try {
   const until = Date.now() + 4000;
   while (!(await inspector.evaluate("document.title.startsWith('probe')"))) {
-    if (Date.now() > until) throw new Error("종료 시험용 창이 열리지 않았다");
+    if (Date.now() > until) throw new Error("종료 테스트용 창이 열리지 않았다");
     await delay(20);
   }
   const crashed = once(inspector.events, "Inspector.targetCrashed", { signal: AbortSignal.timeout(4000) });
