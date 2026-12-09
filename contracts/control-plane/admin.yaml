@@ -1222,6 +1222,33 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/admin/quality/evaluation-user
+  /api/v1/admin/quality/executions/{executionId}/response-time:
+    get:
+      tags:
+      - admin
+      operationId: qualityExecutionResponseTime
+      description: 평가 전용 사용자의 실행 하나에서 준비 시간 칸과 session 별 모델 왕복을 읽는다. 다른 사용자의 실행은 404, MEMBER 역할은 403 이다.
+      parameters:
+      - name: executionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExecutionResponseTime'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/quality/executions/{executionId}/response-time
   /api/v1/admin/quality/executions/{executionId}/tree:
     get:
       tags:
@@ -1824,6 +1851,33 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: PUT /api/v1/admin/toolsets
+  /api/v1/admin/usage/executions/{executionId}/response-time:
+    get:
+      tags:
+      - admin
+      operationId: executionResponseTime
+      description: 요청한 관리자 자신의 실행 하나에서 준비 시간 칸과 session 별 모델 왕복을 읽는다. 다른 사용자의 실행은 404, MEMBER 역할은 403 이다.
+      parameters:
+      - name: executionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExecutionResponseTime'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/usage/executions/{executionId}/response-time
   /api/v1/admin/usage/latency:
     get:
       tags:
@@ -4305,6 +4359,107 @@ components:
     ResponseTimeKind:
       type: string
       enum: [DELEGATED, BROWSER, TOOL, CHAT]
+    ExecutionResponseTime:
+      type: object
+      description: 실행 하나의 준비 시간과 모델 왕복이다. 관리자 실행 상세만 읽고 일반 실행 트리에는 없다.
+      required: [executionId, measured, preparation, sessions]
+      properties:
+        executionId:
+          type: integer
+          format: int64
+        measured:
+          type: boolean
+          description: 응답 시간 측정을 연 실행인가. 거짓이면 이 기록이 생기기 전 실행이거나 사람이 보낸 turn 이 아니다
+        preparation:
+          $ref: '#/components/schemas/ExecutionPrepTimes'
+        sessions:
+          type: array
+          description: 모델을 부른 실제 session 마다 받은 왕복이다. 루트 session 이 먼저 온다
+          items:
+            $ref: '#/components/schemas/ExecutionModelSession'
+    ExecutionPrepTimes:
+      type: object
+      nullable: true
+      description: 제출까지의 준비 시간 칸이고 칸 합이 totalMs 다. 측정하지 않았거나 제출하지 못한 실행은 null 이다
+      required: [waitMs, saveMs, contextMs, memoryMs, tierMs, otherMs, totalMs]
+      properties:
+        waitMs:
+          type: integer
+          format: int64
+        saveMs:
+          type: integer
+          format: int64
+        contextMs:
+          type: integer
+          format: int64
+        memoryMs:
+          type: integer
+          format: int64
+        tierMs:
+          type: integer
+          format: int64
+        otherMs:
+          type: integer
+          format: int64
+        totalMs:
+          type: integer
+          format: int64
+    ExecutionModelSession:
+      type: object
+      required: [sessionId, child, complete, expectedCalls, calls]
+      properties:
+        sessionId:
+          type: string
+        child:
+          type: boolean
+          description: Hermes 내장 하위 에이전트의 session 인가
+        complete:
+          type: boolean
+          description: 모든 turn 의 끝 보고를 받았고 예상 수만큼 왕복이 빠짐없이 왔는가
+        expectedCalls:
+          type: integer
+          format: int32
+          nullable: true
+          description: 끝 보고가 알린 왕복 수의 합. 끝 보고를 받지 못한 turn 이 있으면 null 이다
+        calls:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExecutionModelCall'
+    ExecutionModelCall:
+      type: object
+      required: [turn, sequence, endedAt, durationMs, inputTokens, outputTokens, cacheReadTokens, receivedAt]
+      properties:
+        turn:
+          type: integer
+          format: int32
+          description: session 안의 왕복을 끝난 시각 순으로 놓고 turn 이 처음 나온 순서로 매긴 번호. 1부터다
+        sequence:
+          type: integer
+          format: int32
+        endedAt:
+          type: string
+          format: date-time
+        durationMs:
+          type: integer
+          format: int64
+          nullable: true
+        inputTokens:
+          type: integer
+          format: int64
+          nullable: true
+        outputTokens:
+          type: integer
+          format: int64
+          nullable: true
+        cacheReadTokens:
+          type: integer
+          format: int64
+          nullable: true
+          description: null 이면 공급자가 보고하지 않았다. 0 은 캐시를 읽지 않은 값이다
+        receivedAt:
+          type: string
+          format: date-time
+          nullable: true
     ResponseTimeView:
       type: object
       required: [tier, tiers, kinds]

@@ -151,6 +151,26 @@ final class ResponseTimeRows {
     }
 
 
+    /** 고른 session 과 턴의 모델 왕복 하나다. 하위 에이전트 session 이면 {@code child} 가 참이다. 사건 번호는 -2000 아래로 내려간다. */
+    void sessionCall(Long executionId, String session, boolean child, String turn, int sequence, Long cacheReadTokens, Instant receivedAt) {
+        Integer next = jdbc.queryForObject("SELECT COALESCE(MIN(sequence), -2000) - 1 FROM execution_event WHERE execution_id = ? AND sequence < -1999",
+            Integer.class, executionId);
+        jdbc.update("""
+                INSERT INTO execution_event (execution_id, sequence, event_type, occurred_at, hermes_session_id, model_turn_key,
+                    model_request_key, model_call_sequence, duration_ms, input_tokens, output_tokens, cache_read_tokens, model_child_session,
+                    received_at)
+                VALUES (?, ?, 'MODEL_CALL', ?, ?, ?, ?, ?, 500, 100, 10, ?, ?, ?)
+                """, executionId, next, ts(receivedAt), session, turn, turn + "-" + sequence, sequence, cacheReadTokens, child,
+            ts(receivedAt));
+    }
+
+
+    /** 그 실행에 준비 내역을 적는다. */
+    void prep(Long executionId, String json) {
+        jdbc.update("UPDATE agent_execution SET response_prep_json = ? WHERE id = ?", json, executionId);
+    }
+
+
     /** 그 실행의 루트 session 턴 종료 표식이다. */
     void turnEnd(Long executionId, int expected, Instant receivedAt) {
         jdbc.update("""
