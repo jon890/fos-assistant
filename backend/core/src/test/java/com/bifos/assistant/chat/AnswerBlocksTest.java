@@ -137,6 +137,79 @@ class AnswerBlocksTest {
 
 
     @Test
+    @DisplayName("항목 이름의 긴 마크다운 링크는 보이는 글만 자르고 주소는 그대로 둔다")
+    void keepsLongMarkdownLinkOutsideTheLabelLimit() {
+        String url = "https://example.com/" + "a".repeat(150);
+        ResultBlock block = AnswerBlocks.parseResult(String.join("\n",
+            "<result title=\"아침 브리핑\">",
+            "<item emoji=\"🪙\" note=\"이번 주 소식\">[주간 분배금 공시](" + url + ")</item>",
+            "</result>")).orElseThrow();
+
+        assertThat(block.items().getFirst().label()).isEqualTo("주간 분배금 공시");
+        assertThat(block.items().getFirst().href()).isEqualTo(url);
+        assertThat(block.items().getFirst().note()).isEqualTo("이번 주 소식");
+    }
+
+
+    @Test
+    @DisplayName("이름 안의 마크다운 글이 120자를 넘으면 글만 자르고 주소는 남긴다")
+    void cutsVisibleTextInsideAMarkdownLink() {
+        String url = "https://example.com/article";
+        ResultBlock block = AnswerBlocks.parseResult(String.join("\n",
+            "<result title=\"아침 브리핑\">",
+            "<item>[" + "가".repeat(121) + "](" + url + ")</item>",
+            "</result>")).orElseThrow();
+
+        assertThat(block.items().getFirst().label()).isEqualTo("가".repeat(120) + "…");
+        assertThat(block.items().getFirst().href()).isEqualTo(url);
+    }
+
+
+    @Test
+    @DisplayName("href 속성이 있으면 그 주소를 쓰고 이름에 같이 있는 마크다운은 글만 남긴다")
+    void prefersHrefAttributeOverMarkdownInTheLabel() {
+        ResultBlock block = AnswerBlocks.parseResult(String.join("\n",
+            "<result title=\"아침 브리핑\">",
+            "<item href=\"https://example.com/from-attr\">[보이는 이름](https://example.com/from-markdown)</item>",
+            "<item href=\"https://example.com/a?x=1&amp;y=2\">속성 주소</item>",
+            "</result>")).orElseThrow();
+
+        assertThat(block.items().get(0).label()).isEqualTo("보이는 이름");
+        assertThat(block.items().get(0).href()).isEqualTo("https://example.com/from-attr");
+        assertThat(block.items().get(1).href()).isEqualTo("https://example.com/a?x=1&y=2");
+    }
+
+
+    @Test
+    @DisplayName("http 와 https 가 아니거나 2000자를 넘는 주소는 링크 없이 글만 남긴다")
+    void dropsHrefThatIsNotHttpOrExceedsTheLimit() {
+        String tooLong = "https://example.com/" + "a".repeat(2000);
+        String exact = "https://example.com/" + "b".repeat(2000 - "https://example.com/".length());
+        ResultBlock block = AnswerBlocks.parseResult(String.join("\n",
+            "<result title=\"아침 브리핑\">",
+            "<item href=\"javascript:alert(1)\">스크립트</item>",
+            "<item href=\"ftp://example.com/a\">파일 주소</item>",
+            "<item href=\"" + tooLong + "\">너무 긴 주소</item>",
+            "<item href=\"" + exact + "\">딱 2000자</item>",
+            "<item href=\"javascript:alert(1)\">[보이는 이름](https://example.com/from-markdown)</item>",
+            "<item note=\"[설명](https://example.com/note)\">설명은 링크가 아니다</item>",
+            "</result>")).orElseThrow();
+
+        assertThat(block.items().get(0).href()).isNull();
+        assertThat(block.items().get(0).label()).isEqualTo("스크립트");
+        assertThat(block.items().get(1).href()).isNull();
+        assertThat(block.items().get(2).href()).isNull();
+        assertThat(block.items().get(2).label()).isEqualTo("너무 긴 주소");
+        assertThat(block.items().get(3).href()).isEqualTo(exact);
+        assertThat(exact.codePointCount(0, exact.length())).isEqualTo(2000);
+        assertThat(block.items().get(4).label()).isEqualTo("보이는 이름");
+        assertThat(block.items().get(4).href()).isNull();
+        assertThat(block.items().get(5).note()).isEqualTo("[설명](https://example.com/note)");
+        assertThat(block.items().get(5).href()).isNull();
+    }
+
+
+    @Test
     @DisplayName("값 칸이 있는 항목이 있으면 줄 목록 모양이 아니고 긴 이름은 120자에서 자른다")
     void cutsLongLabelsAndKnowsLayout() {
         String longLabel = "가".repeat(121);

@@ -17,6 +17,8 @@ export type ResultItem = {
   note: string | null;
   value: string | null;
   emoji: string | null;
+  /** http 나 https 주소. 없거나 규칙에 어긋나면 null 이다. 상한을 넘으면 자르지 않고 null 이다 */
+  href: string | null;
   /** 멈춘 일 줄의 항목 번호(`r` 뒤 숫자). 모양이 다르거나 없으면 null 이다 */
   resume: string | null;
 };
@@ -47,8 +49,15 @@ const MAX_ITEMS = 50;
 /** 값이 있는 항목이 이 수를 넘으면 접힌 내역으로 그린다 */
 const MAX_RECEIPT_ITEMS = 5;
 
-/** 글 칸은 넘으면 자른다. 설명 한 줄 때문에 매일 아침의 브리핑 카드가 통째로 코드 블록이 되지 않게 한다 */
+/** 글 칸은 넘으면 자른다. 설명 한 줄 때문에 매일 아침의 브리핑 카드가 통째로 코드 블록이 되지 않게 한다. 주소에는 적용하지 않는다 */
 const TEXT_LIMITS = { title: 60, since: 20, label: 120, note: 160 } as const;
+/**
+ * 주소 상한이다. 넘으면 자르지 않고 링크를 뺀다. 서버 {@code ResultItemLink.MAX_HREF} 와 같고, 발견의 sourceUrl 상한과도 같다.
+ * 이름 전체가 `[글](주소)` 하나이면 보이는 글과 주소로 나눈다. 이미 저장된 브리핑이 이름에 마크다운 링크를 넣었기 때문이다.
+ */
+const MAX_HREF = 2000;
+const MARKDOWN_LINK = /^\[([^\[\]]+)\]\((.+)\)$/;
+const HTTP_REST = /^[^/?#]+(?:[/?#].*)?$/;
 /** 숫자 칸은 넘으면 블록을 읽지 않는다. 자르면 틀린 금액이 보인다(warm-companion 설계 DECISION14) */
 const NUMBER_LIMIT = 40;
 
@@ -72,9 +81,10 @@ export function parseResult(raw: string): ResultBlock | null {
   for (const line of lines.slice(1, -1)) {
     const item = ITEM.exec(line);
     if (!item) return null;
-    const label = text(unescape(item[2]), TEXT_LIMITS.label);
-    if (label === null) return null;
     const itemAttributes = readAttributes(item[1]);
+    const split = itemLink(unescape(item[2]), itemAttributes.href);
+    const label = text(split.text, TEXT_LIMITS.label);
+    if (label === null) return null;
     const value = number(itemAttributes.value);
     if (value === undefined) return null;
     const resume = itemAttributes.resume ?? "";
@@ -83,6 +93,7 @@ export function parseResult(raw: string): ResultBlock | null {
       note: text(itemAttributes.note, TEXT_LIMITS.note),
       value,
       emoji: emojiOf(itemAttributes.emoji),
+      href: split.href,
       resume: RESUME.test(resume) ? resume : null,
     });
   }
@@ -109,6 +120,51 @@ export function deltaDirection(delta: string): "up" | "down" | null {
   if (delta.startsWith("+")) return "up";
   if (delta.startsWith("-") || delta.startsWith("−")) return "down";
   return null;
+}
+
+/**
+ * 보이는 이름과 주소다. `href` 속성이 있으면 그 주소만 본다. 없고 이름이 마크다운 링크 하나이면 그 주소를 쓴다.
+ * 서버 {@code ResultItemLink.split} 과 같다.
+ */
+function itemLink(
+  rawLabel: string,
+  explicitHref: string | undefined,
+): { text: string; href: string | null } {
+  const trimmed = rawLabel.trim();
+  const match = MARKDOWN_LINK.exec(trimmed);
+  const name = match?.[1].trim() ?? "";
+  const text = match && name.length > 0 ? name : trimmed;
+  const embedded = match && name.length > 0 ? match[2] : undefined;
+  return {
+    text,
+    href:
+      explicitHref !== undefined ? httpUrl(explicitHref) : httpUrl(embedded),
+  };
+}
+
+/** 빈 값, 상한을 넘는 값, http 와 https 가 아닌 값은 null 이다. 상한에서 자르지 않는다. */
+function httpUrl(value: string | undefined): string | null {
+  if (value === undefined) return null;
+  const trimmed = value.trim();
+  if (
+    trimmed.length === 0 ||
+    Array.from(trimmed).length > MAX_HREF ||
+    hasSpace(trimmed)
+  ) {
+    return null;
+  }
+  const schemeAt = trimmed.indexOf("://");
+  if (schemeAt < 1) return null;
+  const scheme = trimmed.slice(0, schemeAt).toLowerCase();
+  if (scheme !== "http" && scheme !== "https") return null;
+  return HTTP_REST.test(trimmed.slice(schemeAt + 3)) ? trimmed : null;
+}
+
+/** 자바스크립트 trim 이 빼는 공백이 안에 있으면 주소가 아니다. 서버 {@code AnswerBlocks.jsSpace} 와 같다 */
+function hasSpace(value: string): boolean {
+  return /[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]/u.test(
+    value,
+  );
 }
 
 /** 빈 값은 null, 상한을 넘으면 상한에서 자르고 `…` 를 붙인다. 이모지가 반으로 쪼개지지 않게 코드 포인트로 센다. */

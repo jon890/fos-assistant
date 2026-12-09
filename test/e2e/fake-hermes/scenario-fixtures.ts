@@ -283,6 +283,12 @@ export const RESULT_FOLDED_PROBE = "접힌 결과 카드 검사";
 /** 아침 브리핑 모양처럼 값 없는 항목만 있어 줄 목록 결과 카드가 되는 답을 받는 글이다. */
 export const RESULT_LINES_PROBE = "브리핑 결과 카드 검사";
 
+/** 항목 이름에 넣은 긴 주소가 링크로 보이는지 보는 글이다. 주소는 이름 상한(120자)보다 길다. */
+export const RESULT_LINK_PROBE = "브리핑 링크 카드 검사";
+export const RESULT_LINK_URL = `https://example.com/news/${"weekly-".repeat(20)}notice`;
+export const RESULT_LINK_NAME = "주간 분배금 공시";
+export const RESULT_LINK_ATTR = "https://example.com/blog/sandbox-settlement";
+
 const RESULT_PROBE_OUTPUTS: Record<string, string[]> = {
   [RESULT_RECEIPT_PROBE]: [
     "이번 달 올리브영에서 47,800원 썼어요.",
@@ -313,6 +319,15 @@ const RESULT_PROBE_OUTPUTS: Record<string, string[]> = {
     '<item emoji="💳" note="어제 카드 결제가 평소보다 많아 확인해 보면 좋아요">가계부</item>',
     '<item emoji="📈" note="보유 종목 하나가 어제 5% 넘게 올랐어요">증권</item>',
     '<item emoji="🌧️" note="오후에 비 소식이 있어 우산을 챙기세요">날씨</item>',
+    "</result>",
+  ],
+  [RESULT_LINK_PROBE]: [
+    "좋은 아침이에요. 오늘 볼 소식이 있어요.",
+    "",
+    '<result title="오늘 아침 브리핑">',
+    `<item emoji="💵" href="${RESULT_LINK_ATTR}" note="전면 소식은 아니에요">써클 발표</item>`,
+    `<item emoji="🪙" note="이번 주 분배 소식이에요">[${RESULT_LINK_NAME}](${RESULT_LINK_URL})</item>`,
+    '<item href="javascript:alert(1)" note="주소가 아니라 글만 보여요">스크립트 주소</item>',
     "</result>",
   ],
 };

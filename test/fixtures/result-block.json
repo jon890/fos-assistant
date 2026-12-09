@@ -432,6 +432,23 @@
           }
         ]
       }
+    },
+    {
+      "name": "항목 이름 전체의 마크다운 링크는 보이는 글만 남기고 긴 주소는 이름 상한으로 자르지 않는다",
+      "raw": "<result title=\"아침 브리핑\">\n<item emoji=\"🪙\" note=\"이번 주 소식\">[주간 분배금 공시](https://example.com/news/weekly-weekly-weekly-weekly-weekly-weekly-weekly-weekly-weekly-weekly-weekly-weekly-weekly-weekly-weekly-weekly-weekly-weekly-weekly-weekly-notice)</item>\n</result>",
+      "expected": {
+        "title": "아침 브리핑",
+        "total": null,
+        "delta": null,
+        "since": null,
+        "items": [
+          {
+            "label": "주간 분배금 공시",
+            "note": "이번 주 소식",
+            "value": null
+          }
+        ]
+      }
     }
   ]
 }
