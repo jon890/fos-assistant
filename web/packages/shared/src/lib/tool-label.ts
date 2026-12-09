@@ -1,3 +1,4 @@
+import { BROWSER_TOOLS } from "./browser-tool-names";
 /**
  * 도구 이름을 사람 말 문장으로 옮긴다.
  *
@@ -377,21 +378,6 @@ export function toolLabel(
         : UNKNOWN;
   return running ? label.running : label.done;
 }
-
-/** 「내 브라우저」 도구다. Control Plane 이 이 도구의 `detail` 에 사이트 이름만 둔다(agent-browser 「PR4 도구 줄의 사이트 이름」). */
-const BROWSER_TOOLS: readonly string[] = [
-  "browser_tabs",
-  "browser_page_read",
-  "browser_page_screenshot",
-  "browser_tab_close",
-  "browser_page_open",
-  "browser_tab_open",
-  "browser_page_act",
-  "browser_page_click",
-  "service_connect",
-  "browser_turn_wait",
-  "browser_login_needed",
-];
 
 /** 줄에 바로 보여도 되는 `detail` 인가. 검색어와 사진 질문, 브라우저 도구의 사이트 이름만 사람 말이다. */
 export function isReadableDetail(toolName: string | null): boolean {
