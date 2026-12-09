@@ -513,6 +513,29 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
+    @DisplayName("먼저 살펴보기 트리의 루트에 사람 질문이 붙어 있어도 바깥 글을 읽은 대화에서 카드를 만들지 않고 할 일을 바꾸지 않는다")
+    void checkTreeWithQuestionNeitherFinishesNorCards() throws Exception {
+        followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
+        askedByHuman();
+        toolStarted(run.id(), "web_search");
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, true, Instant.now());
+        check.attachRoot(run.id(), root);
+        ProactiveCheck saved = checks.save(check);
+        JsonNode result;
+        try {
+            result = call(DONE, json.createObjectNode().put("follow_up", TITLE));
+        } finally {
+            checks.delete(saved);
+        }
+
+        assertThat(isError(result)).isTrue();
+        assertThat(text(result)).contains("not_directed");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        assertThat(cardEvents()).isZero();
+    }
+
+
+    @Test
     @DisplayName("점검 대화의 사람 질문 실행은 바깥 글을 읽었어도 카드를 만들지 않고 할 일을 바꾸지 않는다")
     void checkConversationNeitherFinishesNorCards() throws Exception {
         followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
