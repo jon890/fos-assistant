@@ -15,11 +15,16 @@ import type { MemoryUse } from "@/lib/memory-use-api";
 import { bareName, isReadableDetail } from "@/lib/tool-label";
 import { Markdown } from "@/components/chat/markdown";
 import { GiveBackButton } from "@/components/browser/give-back-button";
+import {
+  HELD_WAIT_TEXT,
+  HeldWaitNote,
+} from "@/components/browser/held-wait-note";
 import { ActivityKindIcon } from "./activity-icon";
 import { memoryLines } from "./activity-memory";
 import {
   activityLabel,
   giveBackKey,
+  heldWaitOf,
   type ActivityItem,
   type ActivityItemState,
 } from "./activity-state";
@@ -205,6 +210,12 @@ export function ActivityTimeline({
                 </p>
               ) : null}
               {item.key === giveBackKey(items) ? <GiveBackButton /> : null}
+              {item.key === heldWaitOf(items)?.key ? (
+                <HeldWaitNote
+                  text={HELD_WAIT_TEXT}
+                  conversationId={heldWaitOf(items)?.conversationId ?? null}
+                />
+              ) : null}
               {memories.byItem.has(item.key) ? (
                 <MemoryUseList
                   uses={memories.byItem.get(item.key)!}

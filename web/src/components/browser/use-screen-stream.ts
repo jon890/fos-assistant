@@ -20,7 +20,8 @@ type ScreenEventData<Name extends ScreenEvent["event"]> = Extract<
 >["data"];
 
 export type Frame = ScreenEventData<"frame">;
-export type ScreenTab = ScreenEventData<"tabs">[number];
+/** 지금 화면의 제목과 주소, 딸린 창인지다. 뜻은 `docs/features/browser/browser-single-screen/design.md` 의 「원격 화면」 이 갖는다. */
+export type ScreenView = ScreenEventData<"screen">;
 
 /**
  * 브라우저의 잠금 상태다. `human` 은 사람이 「직접 할게요」 로 쥐었는가, `approved` 는 쥔 탭을 보는 동안 승인한 실행이 도는가다.
@@ -53,33 +54,28 @@ const LOST = "화면 연결이 끊겼어요. 다시 열어 주세요.";
 
 /**
  * 로그인 화면 SSE 의 수명과 입력 전송이다. 동작은 `docs/features/browser/user-browser/flow.md` 의 「로그인 화면」 이 갖는다.
- * 시작 주소는 첫 연결에만 쓴다. 다시 열 때는 지금 탭을 그대로 본다.
+ * 시작 주소는 첫 연결에만 쓴다. 다시 열 때는 지금 화면을 그대로 본다. 탭을 고르지 않는다. 서버가 지금 화면을 따라가고 `screen` 사건으로 알린다.
+ * 옛 웹을 위해 한 배포 동안 오는 `tabs` 사건은 읽지 않는다.
  */
 export function useScreenStream({
   startUrl,
-  startTab = null,
-  followAgent = false,
   onOpen,
-  onTabs,
+  onScreen,
   areaRef,
   addressRef,
   setAddress,
 }: {
   startUrl: string | null;
-  /** 첫 연결의 첫 탭 목록에 있으면 그 탭으로 옮긴다. 화면 넘기기 카드가 가리킨 탭이다. */
-  startTab?: string | null;
-  /** 첫 연결에서 에이전트가 쥔 첫 탭으로 한 번 옮긴다. 쥔 탭이 아직 없으면 처음 보일 때 옮긴다. 「에이전트 화면 보기」 가 쓴다. */
-  followAgent?: boolean;
   onOpen: () => void;
-  /** SSE 의 `tabs` 사건을 받을 때마다 그 목록을 알린다. 초기값과 다시 열 때 비우는 것은 알리지 않는다. */
-  onTabs?: (tabs: ScreenEventData<"tabs">) => void;
+  /** SSE 의 `screen` 사건을 받을 때마다 알린다. 넘기기 카드 자리 화면이 넘긴 화면의 주소를 본다. */
+  onScreen?: (screen: ScreenView) => void;
   areaRef: RefObject<HTMLDivElement | null>;
   addressRef: RefObject<HTMLInputElement | null>;
   setAddress: (url: string) => void;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [frame, setFrame] = useState<Frame | null>(null);
-  const [tabs, setTabs] = useState<ScreenEventData<"tabs">>([]);
+  const [screen, setScreen] = useState<ScreenView | null>(null);
   const [closed, setClosed] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<ScreenDialogView | null>(null);
@@ -95,10 +91,10 @@ export function useScreenStream({
   const queue = useRef<Promise<void>>(Promise.resolve());
   const sentSize = useRef("");
   // 렌더마다 바뀌는 함수를 연결 effect 의 의존 목록에 넣지 않으려고 ref 로 읽는다.
-  const onTabsRef = useRef(onTabs);
+  const onScreenRef = useRef(onScreen);
   useEffect(() => {
-    onTabsRef.current = onTabs;
-  }, [onTabs]);
+    onScreenRef.current = onScreen;
+  }, [onScreen]);
 
   const close = useCallback((message: string) => {
     open.current = false;
@@ -160,8 +156,6 @@ export function useScreenStream({
           { once: true },
         );
       });
-    let wantedTab = attempt === 0 ? startTab : null;
-    let wantAgent = attempt === 0 && followAgent;
     const onEvent = (message: ScreenEvent) => {
       if (message.event === "frame") setFrame(message.data);
       else if (message.event === "hold") {
@@ -181,23 +175,12 @@ export function useScreenStream({
               }
             : null,
         );
-      } else if (message.event === "tabs") {
+      } else if (message.event === "screen") {
         const next = message.data;
-        setTabs(next);
-        onTabsRef.current?.(next);
-        // 가리킨 탭은 처음 받은 목록에서 한 번만 찾는다. 없으면(닫혔거나 브라우저를 다시 켬) 지금 탭에 머문다.
-        const wanted = next.find((tab) => tab.id === wantedTab);
-        wantedTab = null;
-        if (wanted && !wanted.active) send({ type: "tab", id: wanted.id });
-        // `/json/list` 는 마지막으로 활동한 탭부터 오므로 쥔 첫 탭이 에이전트가 지금 일하는 탭이다.
-        const agentTab = wantAgent ? next.find((tab) => tab.agent) : undefined;
-        if (agentTab) {
-          wantAgent = false;
-          if (!agentTab.active) send({ type: "tab", id: agentTab.id });
-        }
-        const active = next.find((tab) => tab.active);
-        if (active && document.activeElement !== addressRef.current)
-          setAddress(active.url);
+        setScreen(next);
+        onScreenRef.current?.(next);
+        if (document.activeElement !== addressRef.current)
+          setAddress(next.url);
       } else if (message.event === "closed") {
         // 닫힘은 서버가 SSE 를 끝내기를 기다리지 않고 바로 그린다.
         close(CLOSED[message.data.reason] ?? LOST);
@@ -246,8 +229,6 @@ export function useScreenStream({
   }, [
     attempt,
     startUrl,
-    startTab,
-    followAgent,
     onOpen,
     close,
     resize,
@@ -275,7 +256,7 @@ export function useScreenStream({
     setClosed(null);
     setNotice(null);
     setFrame(null);
-    setTabs([]);
+    setScreen(null);
     setDialog(null);
     setHold(NO_HOLD);
     setOwner(null);
@@ -284,7 +265,7 @@ export function useScreenStream({
 
   return {
     frame,
-    tabs,
+    screen,
     closed,
     notice,
     setNotice,

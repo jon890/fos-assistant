@@ -66,26 +66,11 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
   await expect.poll(fake.opens).toHaveLength(1);
   const initialScreen = [
     ["frame", { data: FRAME, width: 400, height: 600 }],
-    [
-      "tabs",
-      [
-        {
-          id: "OTHER",
-          title: "다른 탭",
-          url: "https://example.org",
-          active: true,
-        },
-        {
-          id: TAB,
-          title: "로그인 탭",
-          url: "https://example.com/login",
-          active: false,
-        },
-      ],
-    ],
+    ["screen", { title: "로그인 화면", url: "https://example.com/login", attached: false }],
   ] satisfies Parameters<typeof fake.push>[0];
   await fake.push(initialScreen);
-  await expect.poll(() => fake.inputs).toContainEqual({ type: "tab", id: TAB });
+  // 시작 탭 없이 지금 화면을 연다. 탭을 옮기는 입력을 보내지 않는다.
+  await expect(screen.getByTestId("screen-title")).toHaveText("로그인 화면");
   await expect(screen).toHaveCSS(
     "position",
     testInfo.project.name === "desktop" ? "static" : "fixed",
@@ -94,9 +79,8 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
   await screen.getByRole("button", { name: "다시 열기" }).click();
   await expect.poll(fake.opens).toHaveLength(2);
   await fake.push(initialScreen);
-  await expect
-    .poll(() => fake.inputs.filter((input) => input.type === "tab"))
-    .toEqual([{ type: "tab", id: TAB }, { type: "tab", id: TAB }]);
+  await expect(screen.getByTestId("screen-title")).toHaveText("로그인 화면");
+  expect(fake.inputs.filter((input) => input.type === "tab")).toEqual([]);
   await screen.getByRole("button", { name: "다 했어요" }).click();
 
   await expect(page.getByTestId("login-card")).toHaveCount(0);
@@ -360,7 +344,7 @@ test("휴대폰 승인을 기다리면 「로그인을 마쳤어요」 로 카�
   expect(settled.closes).toEqual([{ outcome: "DONE" }]);
 });
 
-test("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저절로 열지 않고, 큰 「화면에서 직접 할게요」 를 누르면 로그인 탭으로 그 자리에 연다", async ({ page }) => {
+test("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저절로 열지 않고, 큰 「화면에서 직접 할게요」 를 누르면 지금 화면을 그 자리에 연다", async ({ page }) => {
   const fake = await fakeScreen(page);
   const { card } = await cardWithLogin(page, STATE, [
     { ...STATE, step: "UNKNOWN", fields: [], tab: "LOGIN1" },
@@ -390,9 +374,10 @@ test("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저
   await expect.poll(fake.opens).toHaveLength(1);
   await fake.push([
     ["frame", { data: FRAME, width: 400, height: 600 }],
-    ["tabs", [{ id: "LOGIN1", title: "로그인", url: "https://example.com/login", active: false }]],
+    ["screen", { title: "로그인", url: "https://example.com/login", attached: false }],
   ]);
-  await expect.poll(() => fake.inputs).toContainEqual({ type: "tab", id: "LOGIN1" });
+  await expect(card.getByTestId("screen-title")).toHaveText("로그인");
+  expect(fake.inputs.filter((input) => input.type === "tab")).toEqual([]);
 });
 
 test("원격 화면이 열려 있는 동안은 상태를 다시 읽지 않아, 로그인이 끝나도 「다 했어요」 전에 카드가 닫히지 않는다", async ({ page }) => {
@@ -581,9 +566,10 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
   await expect.poll(fake.opens).toHaveLength(1);
   await fake.push([
     ["frame", { data: FRAME, width: 400, height: 600 }],
-    ["tabs", [{ id: "LOGIN9", title: "로그인", url: "https://example.com/login", active: false }]],
+    ["screen", { title: "로그인", url: "https://example.com/login", attached: false }],
   ]);
-  await expect.poll(() => fake.inputs).toContainEqual({ type: "tab", id: "LOGIN9" });
+  await expect(card.getByTestId("screen-title")).toHaveText("로그인");
+  expect(fake.inputs.filter((input) => input.type === "tab")).toEqual([]);
   await screen.getByRole("button", { name: "다 했어요" }).click();
   await expect(screen).toContainText("로그인하지 못했어요");
   expect(closes).toEqual([]);

@@ -35,8 +35,8 @@ export type LoginValues = Partial<Record<LoginField, string>>;
  * 로그인 카드의 상태를 읽고 값을 제출한다. 처음 그릴 때 한 번 읽고, 펼친 카드가 끝나지 않은 단계면 2초(화면을 읽는 중이면 1초)마다 다시
  * 읽는다. 사이트 화면이 승인이나 인증번호로 바뀌면 칸을 보이던 카드도 바뀐다. 끝이면 안내를 보인 뒤
  * `onFinished` 를 부른다. 승인 화면이면 남은 시간을 1초마다 줄여 보인다. 원격 화면은 어느 단계에서도 저절로 열지 않고 사람이 단추를 누를 때만
- * 연다. 제출 뒤 칸을 알아보지 못해도 카드가 큰 「화면에서 직접 할게요」 를 보일 뿐이다(스펙 DECISION64). 화면을 열 때는 서버가 로그인 탭에 제출
- * 감지를 걸고 그 탭(`screenTab`)을 돌려준다. 화면의 「다 했어요」 는 서버가 받은 값을 저장하거나, 못 받았으면 `reenter` 로 칸을 다시 보인다.
+ * 연다. 제출 뒤 칸을 알아보지 못해도 카드가 큰 「화면에서 직접 할게요」 를 보일 뿐이다(스펙 DECISION64). 화면을 열 때는 서버가 로그인 창에 제출
+ * 감지를 건다. 화면은 탭을 고르지 않고 지금 화면을 연다(browser-single-screen 설계 「PR2 화면과 API」). 화면의 「다 했어요」 는 서버가 받은 값을 저장하거나, 못 받았으면 `reenter` 로 칸을 다시 보인다.
  * 동작은 `docs/features/browser/in-chat-login/design.md` 의 「PR1 카드 API」 단계 표와 「PR2 저장」 이 갖는다.
  */
 export function useLoginCard(
@@ -56,7 +56,6 @@ export function useLoginCard(
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const [loadTry, setLoadTry] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
-  const [screenTab, setScreenTab] = useState<string | null>(null);
   const clock = useApprovalClock(state);
   const updateClock = clock.update;
   const screenOpening = useRef(false);
@@ -89,7 +88,6 @@ export function useLoginCard(
         setFailure(result.message);
         return;
       }
-      if (result.state.tab) setScreenTab(result.state.tab);
       latest.current.onScreen();
     });
   }, [conversationId, handoffId]);
@@ -243,7 +241,6 @@ export function useLoginCard(
     remainingSeconds: clock.remainingSeconds,
     expired: clock.expired,
     submit,
-    screenTab,
     openScreen,
     finishScreen,
     reenter: state?.notice === "reenter",
