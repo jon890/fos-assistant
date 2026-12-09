@@ -51,7 +51,7 @@ class ResponseTimeAdminControllerTest {
     private final ModelSettingStore settings = mock(ModelSettingStore.class);
     private final ExecutionResponseTimes executionResponseTimes = mock(ExecutionResponseTimes.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-            new ResponseTimeAdminController(new CurrentUserProvider(), bundles, settings, executionResponseTimes))
+        new ResponseTimeAdminController(new CurrentUserProvider(), bundles, settings, executionResponseTimes))
         .setControllerAdvice(new GlobalExceptionHandler())
         .alwaysExpect(matchesContract("admin"))
         .build();

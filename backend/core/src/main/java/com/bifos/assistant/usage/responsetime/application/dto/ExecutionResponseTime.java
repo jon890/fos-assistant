@@ -24,7 +24,6 @@ public record ExecutionResponseTime(long executionId, boolean measured, PrepTime
     public record PrepTimes(long waitMs, long saveMs, long contextMs, long memoryMs, long tierMs, long otherMs, long totalMs) {
     }
 
-
     /**
      * session 하나가 보고한 왕복이다.
      *
@@ -38,7 +37,6 @@ public record ExecutionResponseTime(long executionId, boolean measured, PrepTime
             calls = List.copyOf(calls);
         }
     }
-
 
     /**
      * 왕복 하나다.
