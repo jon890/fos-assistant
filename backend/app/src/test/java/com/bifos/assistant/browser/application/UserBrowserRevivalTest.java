@@ -3,23 +3,33 @@ package com.bifos.assistant.browser.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
+import com.bifos.assistant.browser.domain.BrowserFailureCode;
+import com.bifos.assistant.browser.domain.ServiceFailure;
+import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
-import com.bifos.assistant.browser.domain.CdpProbe;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
+import com.bifos.assistant.browser.domain.ServiceState;
+import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
+import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
+import com.bifos.assistant.testsupport.FakeBrowserService;
 import java.sql.Timestamp;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -35,6 +45,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -62,7 +73,9 @@ class UserBrowserRevivalTest {
     private final Set<String> refusing = ConcurrentHashMap.newKeySet();
     /** CDP 확인을 부른 횟수다. */
     private final AtomicInteger probes = new AtomicInteger();
-    private volatile CdpProbe probe;
+    private volatile Predicate<URI> probe;
+    /** 되살리기가 묻는 브라우저 서비스다. 기본은 서비스가 살아 있고 {@link #probe} 가 Chromium 이 답하는지를 정한다. */
+    private FakeBrowserService link;
     private UserBrowserService service;
     private UserBrowserRevival revival;
     private BrowserLoginHold loginHold;
@@ -101,10 +114,12 @@ class UserBrowserRevivalTest {
             }
         };
         service = service();
-        revival = new UserBrowserRevival(service, repository, runtime, address -> {
+        link = FakeBrowserService.chromium(address -> {
             probes.incrementAndGet();
-            return probe.ready(address);
-        }, loginHold, TestBrowserOwners.noCharge(), clock);
+            return probe.test(address);
+        });
+        revival = new UserBrowserRevival(
+            service, repository, runtime, link, loginHold, TestBrowserOwners.noCharge(), clock, mock(BrowserHumanHold.class), (userId, since) -> false);
         // 다시 확인하기 전에 쉬지 않는다
         revival.pause = pause -> {
         };
@@ -148,6 +163,38 @@ class UserBrowserRevivalTest {
             .satisfies(browser -> assertThat(browser.status()).isEqualTo(UserBrowserStatus.RUNNING))
             .satisfies(browser -> assertThat(browser.containerId()).isEqualTo("c2"))
             .satisfies(browser -> assertThat(browser.id()).isEqualTo(reached.endpoint().browserId()));
+    }
+
+
+    @Test
+    @DisplayName("서비스에 닿지 못하는 것만으로는 브라우저를 끄지 않고 지금 브라우저를 그대로 준다")
+    void keepsBrowserWhenServiceIsUnreachable() {
+        service.create(USER);
+        service.start(USER);
+        link.answer(ServiceState.UNREACHABLE);
+
+        ReachableBrowser reached = revival.ensureReachable(USER);
+
+        assertThat(reached.restarted()).isFalse();
+        assertThat(link.stateCalls()).as("닿지 못하면 다시 확인하지 않는다").isEqualTo(1);
+        assertThat(runtime.containers()).containsOnlyKeys("c1");
+        assertThat(runtime.removed()).isEmpty();
+        assertThat(repository.findByUserId(USER).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+    }
+
+
+    @Test
+    @DisplayName("Chromium 이 답하지 않다가 다시 확인할 때 서비스에 닿지 못하면 끄지 않는다")
+    void keepsBrowserWhenRecheckIsUnreachable() {
+        service.create(USER);
+        service.start(USER);
+        AtomicInteger calls = new AtomicInteger();
+        link.answer(address -> calls.getAndIncrement() == 0 ? ServiceState.CHROMIUM_DOWN : ServiceState.UNREACHABLE);
+
+        ReachableBrowser reached = revival.ensureReachable(USER);
+
+        assertThat(reached.restarted()).isFalse();
+        assertThat(runtime.removed()).isEmpty();
     }
 
 
@@ -383,6 +430,118 @@ class UserBrowserRevivalTest {
     }
 
 
+    @Test
+    @DisplayName("서비스가 거듭 죽어 종료 코드 76 으로 끝난 브라우저는 줄을 FAILED, service_failed 로 두고 같은 호출이 다시 켜서 다시 켰다고 알린다")
+    void restartsBrowserWhoseServiceFailed() {
+        service.create(USER);
+        service.start(USER);
+        runtime.exit("c1", 76);
+
+        assertThat(revival.serviceFailed(repository.findByUserId(USER).orElseThrow())).isEqualTo(ServiceFailure.HANDLED);
+        assertThat(repository.findByUserId(USER).orElseThrow())
+            .satisfies(browser -> assertThat(browser.status()).isEqualTo(UserBrowserStatus.FAILED))
+            .satisfies(browser -> assertThat(browser.lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED));
+        assertThat(runtime.removed()).contains("c1");
+
+        ReachableBrowser reached = revival.ensureReachable(USER);
+
+        assertThat(reached.restarted()).isTrue();
+        assertThat(runtime.containers()).containsOnlyKeys("c2");
+        assertThat(repository.findByUserId(USER).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+    }
+
+
+    @Test
+    @DisplayName("같은 종료 코드 76 을 읽은 다른 호출이 먼저 고치고 새로 켰으면 늦은 호출은 새 브라우저의 화면을 닫지 않고 줄도 그대로 둔다")
+    void lateServiceFailureLeavesNewBrowserAlone() {
+        service.create(USER);
+        service.start(USER);
+        runtime.exit("c1", 76);
+        UserBrowser stale = repository.findByUserId(USER).orElseThrow();
+        // 다른 호출이 먼저 고치고 새 브라우저를 켰다
+        revival.ensureReachable(USER);
+        clearInvocations(screens);
+        // 늦은 호출은 옛 컨테이너의 종료 코드를 이미 읽은 것으로 둔다
+        runtime.plant("c1", UserBrowserService.profileKey(USER), false);
+        runtime.exit("c1", 76);
+
+        assertThat(revival.serviceFailed(stale)).isEqualTo(ServiceFailure.CONFLICT);
+
+        assertThat(repository.findByUserId(USER).orElseThrow())
+            .satisfies(browser -> assertThat(browser.status()).isEqualTo(UserBrowserStatus.RUNNING))
+            .satisfies(browser -> assertThat(browser.containerId()).isEqualTo("c2"));
+        // 화면과 사람 잠금은 브라우저 번호로 치우므로, 늦은 호출이 치우면 새 브라우저의 것이 사라진다
+        verify(screens, never()).close(anyLong());
+        assertThat(runtime.containers()).containsKey("c2");
+    }
+
+
+    @Test
+    @DisplayName("사람이 쥔 브라우저도 종료 코드 76 으로 끝났으면 도구 호출이 줄을 고치고 다시 켜며 사람 잠금은 남지 않는다")
+    void restartsHumanHeldBrowserWhoseServiceFailed() {
+        service.create(USER);
+        service.start(USER);
+        jdbc.update("UPDATE user_browser SET human_held_at = ? WHERE user_id = ?", Timestamp.from(Instant.now().plusSeconds(1)), USER);
+        runtime.exit("c1", 76);
+
+        ReachableBrowser reached = revival.ensureReachable(USER);
+
+        assertThat(reached.restarted()).isTrue();
+        assertThat(runtime.containers()).containsOnlyKeys("c2");
+        assertThat(runtime.removed()).contains("c1");
+    }
+
+
+    @Test
+    @DisplayName("종료 코드 76 으로 두 번 끝난 뒤의 도구 호출은 켜지 않고 자원 부족으로 멈추며, 사람이 켜는 것은 통한다")
+    void refusesRestartAfterTwoServiceFailures() {
+        service.create(USER);
+        service.start(USER);
+        runtime.exit("c1", 76);
+        assertThat(revival.ensureReachable(USER).restarted()).isTrue();
+        runtime.exit("c2", 76);
+
+        assertThatThrownBy(() -> revival.ensureReachable(USER)).isInstanceOf(BrowserStrainedException.class);
+        assertThatThrownBy(() -> revival.ensureUsable(USER, BrowserUse.AUTOMATION)).isInstanceOf(BrowserStrainedException.class);
+
+        assertThat(runtime.containers()).as("상한에 걸리면 켜지 않는다").isEmpty();
+        assertThat(repository.findByUserId(USER).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED);
+        service.start(USER);
+        assertThat(repository.findByUserId(USER).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+    }
+
+
+    @Test
+    @DisplayName("다른 종료 코드로 끝난 브라우저는 service_failed 로 두지 않고 지금 되살리기대로 끄고 다시 켠다")
+    void revivesBrowserExitedWithOtherCode() {
+        service.create(USER);
+        service.start(USER);
+        runtime.exit("c1", 1);
+
+        assertThat(revival.serviceFailed(repository.findByUserId(USER).orElseThrow())).isEqualTo(ServiceFailure.NOT_SERVICE);
+        ReachableBrowser reached = revival.ensureReachable(USER);
+
+        assertThat(reached.restarted()).isTrue();
+        assertThat(runtime.containers()).containsOnlyKeys("c2");
+        assertThat(repository.findByUserId(USER).orElseThrow().lastError()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("상태 맞추기가 먼저 service_failed 로 둔 줄을 자동 진입점이 다시 켜도 다시 켰다고 알린다")
+    void reportsRestartOfRowFailedBySweeper() {
+        service.create(USER);
+        service.start(USER);
+        runtime.exit("c1", 76);
+        revival.serviceFailed(repository.findByUserId(USER).orElseThrow());
+
+        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+
+        assertThat(reached.restarted()).isTrue();
+        assertThat(runtime.containers()).containsOnlyKeys("c2");
+    }
+
+
     private UserBrowserService service() {
         BrowserProperties properties = new BrowserProperties(
             true,
@@ -403,8 +562,8 @@ class UserBrowserRevivalTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             null,
-            null);
-        BrowserProfileStore profiles = new BrowserProfileStore() {
+            null, null);
+        BrowserProfileStore profiles = new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
                 // 디렉터리를 만들지 않는다
@@ -420,7 +579,7 @@ class UserBrowserRevivalTest {
             repository,
             runtime,
             profiles,
-            address -> probe.ready(address),
+            address -> probe.test(address),
             LiveProperties.fixed(BrowserProperties.class, properties),
             Clock.systemUTC(),
             screens,

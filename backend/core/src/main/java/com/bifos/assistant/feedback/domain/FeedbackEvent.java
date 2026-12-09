@@ -199,12 +199,13 @@ public class FeedbackEvent {
 
 
     /**
-     * 화면을 쓴 기록인가. 항목이 보이고 열린 사건과 복원이거나, 제안이 아닌 항목({@code ATTENTION_ITEM}, {@code TASK_CATALOG_STOP}, {@code TASK_CATALOG_BASIS})의 사건이다.
+     * 화면을 쓴 기록인가. 항목이 보이고 열린 사건과 복원이거나, 제안이 아닌 항목({@code ATTENTION_ITEM}, {@code TASK_CATALOG_STOP}, {@code TASK_CATALOG_BASIS},
+     * {@code FOLLOW_UP_CONFIRM})의 사건이다.
      * 제안의 흐름이 아니라 reaction replay 읽기 모델에서 뺀다.
      */
     public boolean marksAttentionOnly() {
         return subjectType == FeedbackSubjectType.ATTENTION_ITEM || subjectType == FeedbackSubjectType.TASK_CATALOG_STOP
-            || subjectType == FeedbackSubjectType.TASK_CATALOG_BASIS
+            || subjectType == FeedbackSubjectType.TASK_CATALOG_BASIS || subjectType == FeedbackSubjectType.FOLLOW_UP_CONFIRM
             || eventType.marksAttentionView();
     }
 

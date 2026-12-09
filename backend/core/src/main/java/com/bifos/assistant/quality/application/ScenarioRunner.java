@@ -10,6 +10,7 @@ import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
+import com.bifos.assistant.quality.application.dto.ScenarioJudgement;
 import com.bifos.assistant.quality.application.dto.ScenarioVerdict;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
@@ -64,6 +65,8 @@ class ScenarioRunner {
     static final String JUDGE_FAILED = "JUDGE_FAILED";
     /** 사람 없이 돌아야 할 브리핑 단계에서 기본 대화에 사용자 메시지가 생겼다. */
     static final String USER_MESSAGE = "USER_MESSAGE";
+    /** 뜻 판정 까닭의 관측 접두사다. 품질 화면이 이 줄을 관측 목록에서 빼 따로 보인다. */
+    static final String MEANING_REASON = "meaningReason=";
 
     private final EvalRuns runs;
     private final QualityRunRepository rows;
@@ -90,7 +93,7 @@ class ScenarioRunner {
     }
 
 
-    /** 단계를 차례로 돌리고, 대화가 만든 것을 비운 뒤 줄을 끝낸다. 도중의 예외는 그 단계를 실행 오류로 닫는다. */
+    /** 열린 할 일을 비운 뒤 단계를 차례로 돌리고, 대화가 만든 것을 비운 뒤 줄을 끝낸다. 도중의 예외는 그 단계를 실행 오류로 닫는다. */
     void run(Long runId, Long evaluationUserId, ScenarioDefinition definition) {
         CurrentUser evaluation = null;
         Context context = null;
@@ -98,6 +101,7 @@ class ScenarioRunner {
         try {
             cleaner.recleanFinished();
             evaluation = EvaluationUserService.asCurrentUser(users.findById(evaluationUserId).orElseThrow());
+            cleaner.clearOpenFollowUps(evaluation);
             Agent primary = evaluationUsers.primaryAgent(evaluation).orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
             // 새 대화는 말을 보내거나 카드를 누르는 단계가 있을 때만 연다. 브리핑과 작업 단계만 있는 시나리오는 기본 대화만 쓴다
             Conversation conversation = definition.steps().stream().anyMatch(step -> step.send() != null || step.press() != null)
@@ -409,8 +413,8 @@ class ScenarioRunner {
                 attempt.end(ScenarioStepStatus.TIMED_OUT, TIMED_OUT);
                 return;
             }
-            Optional<Boolean> match = judge.matches(context.runId, context.evaluation, context.primary, expect.meaning(), answer);
-            if (match.isEmpty()) {
+            Optional<ScenarioJudgement> judged = judge.matches(context.runId, context.evaluation, context.primary, expect.meaning(), answer);
+            if (judged.isEmpty()) {
                 attempt.end(ScenarioStepStatus.ERROR, JUDGE_FAILED);
                 return;
             }
@@ -418,9 +422,12 @@ class ScenarioRunner {
                 attempt.end(ScenarioStepStatus.TIMED_OUT, TIMED_OUT);
                 return;
             }
-            // 모델의 설명은 답을 그대로 인용할 수 있어 저장하지 않는다. 결과에는 일치 여부만 남긴다
-            attempt.observed.add("meaning=" + (match.get() ? "일치" : "다름"));
-            if (!match.get()) {
+            ScenarioJudgement judgement = judged.get();
+            attempt.observed.add("meaning=" + (judgement.match() ? "일치" : "다름"));
+            if (!judgement.reason().isEmpty()) {
+                attempt.observed.add(MEANING_REASON + judgement.reason());
+            }
+            if (!judgement.match()) {
                 attempt.end(ScenarioStepStatus.FAILED, MEANING);
             }
         }

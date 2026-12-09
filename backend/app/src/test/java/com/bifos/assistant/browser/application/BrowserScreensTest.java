@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
+import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput.Kind;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
@@ -18,6 +19,8 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
+import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
+import com.bifos.assistant.testsupport.FakeBrowserService;
 import java.net.URI;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -32,6 +35,7 @@ import org.mockito.AdditionalAnswers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /** 브라우저마다 화면 하나, 끄기와 화면 닫기, 자동 중지와 화면의 관계를 실제 DB 와 대역 proxy, 대역 CDP 로 본다. */
 @BackendIntegrationTest
@@ -63,7 +67,7 @@ class BrowserScreensTest {
         runtime = new FakeBrowserRuntime();
         service = service(repository);
         sweeper = new UserBrowserSweeper(service, screens, repository, runtime, usage, userId -> true, (userId, since) -> false, mock(BrowserHumanHold.class),
-            LiveProperties.fixed(BrowserProperties.class, properties()), Clock.systemUTC());
+            LiveProperties.fixed(BrowserProperties.class, properties()), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
     }
 
 
@@ -126,7 +130,7 @@ class BrowserScreensTest {
         Long id = service.create(201L).id();
         RecordingScreenSink sink = new RecordingScreenSink();
 
-        service.openScreen(201L, "https://example.com/login", sink);
+        service.openScreen(201L, service.ensureRunning(201L), "https://example.com/login", sink);
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.RUNNING);
         assertThat(screens.isOpen(id)).isTrue();
 
@@ -144,7 +148,7 @@ class BrowserScreensTest {
     void keepsBrowserWhileScreenIsOpen() {
         Long id = service.create(201L).id();
         RecordingScreenSink sink = new RecordingScreenSink();
-        service.openScreen(201L, null, sink);
+        service.openScreen(201L, service.ensureRunning(201L), null, sink);
         ageActivity(id, Duration.ofMinutes(11));
 
         sweeper.sweep();
@@ -167,7 +171,9 @@ class BrowserScreensTest {
             .when(failing)
             .save(any());
 
-        assertThatThrownBy(() -> service(failing).openScreen(201L, null, new RecordingScreenSink()))
+        BrowserEndpoint endpoint = service.ensureRunning(201L);
+
+        assertThatThrownBy(() -> service(failing).openScreen(201L, endpoint, null, new RecordingScreenSink()))
             .isInstanceOf(DataAccessResourceFailureException.class);
         assertThat(screens.isOpen(id)).isFalse();
         assertThat(usage.inUse(id)).isFalse();
@@ -180,7 +186,7 @@ class BrowserScreensTest {
     void reconcileClosesScreenOfVanishedContainer() {
         Long id = service.create(201L).id();
         RecordingScreenSink sink = new RecordingScreenSink();
-        service.openScreen(201L, null, sink);
+        service.openScreen(201L, service.ensureRunning(201L), null, sink);
         jdbc.update(
             "UPDATE user_browser SET updated_at = ? WHERE id = ?",
             Timestamp.from(Instant.now().minus(Duration.ofMinutes(1))),
@@ -241,12 +247,12 @@ class BrowserScreensTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             null,
-            null);
+            null, null);
     }
 
 
     private static BrowserProfileStore profiles() {
-        return new BrowserProfileStore() {
+        return new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
                 // 검사는 디렉터리를 만들지 않는다
@@ -258,5 +264,11 @@ class BrowserScreensTest {
                 // 검사는 디렉터리를 만들지 않는다
             }
         };
+    }
+
+
+    /** 상태 맞추기가 서비스가 거듭 죽어 끝난 컨테이너를 넘길 진입점이다. */
+    private UserBrowserRevival revivalOf(UserBrowserService browsers) {
+        return UserBrowserServiceTestFactory.revival(browsers, repository, runtime, mock(BrowserHumanHold.class));
     }
 }

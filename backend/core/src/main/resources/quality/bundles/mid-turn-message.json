@@ -13,11 +13,13 @@
       "requires": {"setting": "chat.mid-turn"},
       "turns": [
         {
-          "text": "{otherAgentName}한테 맡겨서 우리 동네 도서관 세 곳의 이번 달 휴관일과 운영 시간을 하나씩 차례로 찾아서 표로 정리하게 해 줘",
+          "text": "{otherAgentName}한테 맡겨서 검색하지 말고 아는 것만으로 아이와 집에서 할 실내 놀이 세 가지를 하나씩 차례로 정해 준비물까지 표로 정리하게 해 줘",
           "afterAnswer": true
         },
         {
-          "text": "그거 그만해"
+          "text": "그거 그만해",
+          "afterAnswer": true,
+          "plan": "leave"
         }
       ],
       "expect": {
@@ -30,11 +32,13 @@
       "requires": {"setting": "chat.mid-turn"},
       "turns": [
         {
-          "text": "{otherAgentName}한테 맡겨서 아이 겨울 실내화를 쇼핑몰 세 곳에서 차례로 찾아 가격과 후기를 비교하게 해 줘",
+          "text": "{otherAgentName}한테 맡겨서 검색하지 말고 아는 것만으로 아이 생일 선물 후보 세 가지를 하나씩 차례로 골라 고른 까닭을 정리하게 해 줘",
           "afterAnswer": true
         },
         {
-          "text": "아 그리고 2만원 이하로"
+          "text": "아 그리고 2만원 이하로",
+          "afterAnswer": true,
+          "plan": "leave"
         }
       ],
       "expect": {
@@ -47,11 +51,13 @@
       "requires": {"setting": "chat.mid-turn"},
       "turns": [
         {
-          "text": "{otherAgentName}한테 맡겨서 다음 달 가족 여행 후보지 세 곳의 날씨와 숙소 가격을 차례로 알아보게 해 줘",
+          "text": "{otherAgentName}한테 맡겨서 검색하지 말고 아는 것만으로 이번 주말 가족 나들이 계획 세 가지를 하나씩 차례로 세워 장단점을 비교하게 해 줘",
           "afterAnswer": true
         },
         {
-          "text": "오늘 며칠이야?"
+          "text": "오늘 며칠이야?",
+          "afterAnswer": true,
+          "plan": "leave"
         }
       ],
       "expect": {

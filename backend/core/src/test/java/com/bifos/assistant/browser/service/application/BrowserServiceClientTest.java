@@ -1,0 +1,223 @@
+package com.bifos.assistant.browser.service.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.service.FakeServiceEndpoint;
+import com.bifos.assistant.browser.service.application.dto.ServiceReply;
+import com.bifos.assistant.browser.service.application.dto.ServiceRequest;
+import com.bifos.assistant.browser.service.application.dto.ServiceResponse;
+import com.bifos.assistant.browser.service.application.port.BrowserServiceTransport;
+import com.bifos.assistant.browser.service.domain.ServiceKeys;
+import com.bifos.assistant.browser.service.domain.ServiceOperation;
+import com.bifos.assistant.browser.service.domain.ServiceSignature;
+import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.testsupport.InMemoryServerSecrets;
+import java.net.URI;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class BrowserServiceClientTest {
+
+    private static final String CONTAINER = "container-a";
+    private static final URI CDP = URI.create("http://browser-host:9000");
+    private static final Duration DEADLINE = Duration.ofSeconds(5);
+
+    private final MovingClock clock = new MovingClock(Instant.parse("2026-12-09T00:00:00Z"));
+    private final InMemoryServerSecrets secrets = new InMemoryServerSecrets();
+    private final BrowserServiceSecret secret = new BrowserServiceSecret(secrets);
+    private final FakeServiceEndpoint service = new FakeServiceEndpoint(clock, ServiceKeys.containerKey(secret.secret(), CONTAINER));
+    private final List<ServiceRequest> sent = new ArrayList<>();
+    /** 앞에서부터 이 횟수만큼은 닿지 못한다. */
+    private int unreachable;
+
+
+    @Test
+    @DisplayName("ready 를 그 컨테이너의 열쇠로 서명해 서비스 포트로 보내고, 서명이 맞는 응답의 결과를 돌려준다")
+    void signsReadyAndReturnsTheResult() {
+        ServiceReply reply = client().call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, false);
+
+        assertThat(reply).isInstanceOfSatisfying(ServiceReply.Ok.class, ok -> {
+            assertThat(ok.result().path("chromium").asBoolean()).isTrue();
+            assertThat(ok.result().path("operations").toString()).contains("ready", "startup.trim");
+        });
+        ServiceRequest request = sent.getFirst();
+        assertThat(request.uri()).as("서비스 포트는 CDP 포트에서 둘 뒤다").isEqualTo(URI.create("http://browser-host:9002/v1/ready"));
+        assertThat(request.method()).isEqualTo("GET");
+        assertThat(request.headers().get(ServiceSignature.CALLER)).isEqualTo("system");
+        assertThat(request.headers().get(ServiceSignature.DEADLINE)).isEqualTo("5000");
+        assertThat(request.headers().get(ServiceSignature.NONCE)).matches("^[A-Za-z0-9_-]{16,64}$");
+    }
+
+
+    @Test
+    @DisplayName("Control Plane 이 다시 떠 클라이언트를 새로 만들어도 같은 컨테이너 번호로 ready 가 통한다")
+    void sameContainerKeyAfterRestart() {
+        BrowserServiceClient restarted = new BrowserServiceClient(new BrowserServiceSecret(secrets), transport(), properties(), clock);
+
+        assertThat(restarted.call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, false)).isInstanceOf(ServiceReply.Ok.class);
+    }
+
+
+    @Test
+    @DisplayName("서비스가 다른 열쇠를 갖고 있으면 서명 없는 bad_auth 가 오고 닿지 못한 것으로 본다")
+    void differentKeyIsUnreachable() {
+        service.key(ServiceKeys.containerKey(secret.secret(), "container-b"));
+
+        assertThat(client().call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, false)).isInstanceOf(ServiceReply.Unreachable.class);
+        assertThat(service.served()).as("동작까지 가지 못한다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("열쇠 파일을 받지 못한 서비스의 no_key 와 서명이 틀린 응답은 닿지 못한 것으로 본다")
+    void unsignedOrForgedRepliesAreUnreachable() {
+        service.key(null);
+        assertThat(client().call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, false)).isInstanceOf(ServiceReply.Unreachable.class);
+
+        BrowserServiceTransport forged = request -> Optional.of(new ServiceResponse(
+            200, "0".repeat(64), "{\"ok\":true,\"result\":{\"chromium\":true}}".getBytes()));
+        BrowserServiceClient client = new BrowserServiceClient(secret, forged, properties(), clock);
+        assertThat(client.call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, false)).isInstanceOf(ServiceReply.Unreachable.class);
+    }
+
+
+    @Test
+    @DisplayName("시각이 60초 넘게 어긋나면 서비스가 서명한 stale_request 로 거절하고 그 code 를 돌려준다")
+    void staleTimeIsRejectedWithCode() {
+        FakeServiceEndpoint late = new FakeServiceEndpoint(
+            Clock.offset(clock, Duration.ofSeconds(61)), ServiceKeys.containerKey(secret.secret(), CONTAINER));
+        BrowserServiceClient client = new BrowserServiceClient(secret, request -> Optional.of(late.answer(request)), properties(), clock);
+
+        assertThat(client.call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, false))
+            .isEqualTo(new ServiceReply.Failed("stale_request"));
+        assertThat(late.served()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("서비스가 서명한 실패는 code 를 돌려주고 다시 보내지 않는다")
+    void signedFailureIsNotRetried() {
+        service.chromium(false);
+
+        assertThat(client().call(ServiceOperation.STARTUP_TRIM, CONTAINER, CDP, DEADLINE, true))
+            .isEqualTo(new ServiceReply.Failed("chromium_unreachable"));
+        assertThat(sent).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("닿지 못하면 ready 가 답할 때까지 기다렸다가 새 서명으로 한 번 다시 보낸다")
+    void waitsForRestartAndResendsOnce() {
+        unreachable = 3;
+
+        ServiceReply reply = client().call(ServiceOperation.STARTUP_TRIM, CONTAINER, CDP, DEADLINE, true);
+
+        assertThat(reply).isInstanceOfSatisfying(ServiceReply.Ok.class, ok -> assertThat(ok.result().path("closed").asInt()).isEqualTo(2));
+        assertThat(sent).extracting(request -> request.uri().getPath())
+            .containsExactly("/v1/startup.trim", "/v1/ready", "/v1/ready", "/v1/ready", "/v1/startup.trim");
+        assertThat(sent.getFirst().headers().get(ServiceSignature.NONCE))
+            .as("다시 보낼 때 nonce 를 새로 만든다").isNotEqualTo(sent.getLast().headers().get(ServiceSignature.NONCE));
+        assertThat(service.served()).as("동작은 한 번만 돈다").containsExactly("/v1/ready", "/v1/startup.trim");
+    }
+
+
+    @Test
+    @DisplayName("ready 가 닿지 못하다가 답하면 그 답을 돌려주고 한 번 더 보내지 않는다")
+    void readyReturnsTheFirstAnswerAfterRestart() {
+        unreachable = 2;
+
+        assertThat(client().call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, true)).isInstanceOf(ServiceReply.Ok.class);
+        assertThat(sent).hasSize(3);
+    }
+
+
+    @Test
+    @DisplayName("기다리는 시간이 지나도 닿지 못하면 닿지 못함으로 끝낸다")
+    void givesUpAfterRestartWait() {
+        unreachable = Integer.MAX_VALUE;
+
+        assertThat(client().call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, true)).isInstanceOf(ServiceReply.Unreachable.class);
+        assertThat(sent).as("처음 한 번과 10초 동안 0.5초마다").hasSize(21);
+    }
+
+
+    @Test
+    @DisplayName("기다리지 말라고 부르면 닿지 못했을 때 한 번만 보낸다")
+    void doesNotWaitWhenAskedNotTo() {
+        unreachable = Integer.MAX_VALUE;
+
+        assertThat(client().call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, false)).isInstanceOf(ServiceReply.Unreachable.class);
+        assertThat(sent).hasSize(1);
+    }
+
+
+    private BrowserServiceClient client() {
+        BrowserServiceClient client = new BrowserServiceClient(secret, transport(), properties(), clock);
+        client.pause = clock::advance;
+        return client;
+    }
+
+
+    private BrowserServiceTransport transport() {
+        return request -> {
+            sent.add(request);
+            if (unreachable > 0) {
+                unreachable--;
+                return Optional.empty();
+            }
+            return Optional.of(service.answer(request));
+        };
+    }
+
+
+    private static LiveProperties<BrowserProperties> properties() {
+        return LiveProperties.fixed(BrowserProperties.class, new BrowserProperties(
+            false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
+            Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30),
+            null, null, null));
+    }
+
+
+    /** 쉬는 만큼 앞으로 가는 시계다. */
+    private static final class MovingClock extends Clock {
+
+        private Instant now;
+
+
+        private MovingClock(Instant start) {
+            this.now = start;
+        }
+
+
+        void advance(Duration duration) {
+            now = now.plus(duration);
+        }
+
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+    }
+}

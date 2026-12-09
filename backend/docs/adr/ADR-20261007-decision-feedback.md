@@ -2,6 +2,7 @@
 
 - **status**: `accepted`
 - **대체된 부분**: 숨김, 미루기, 복원 사건은 [ADR-20261101 / proactive-suggestion](../../../docs/adr/ADR-20261101-proactive-suggestion.md) 이 반드시 저장하고 실패하면 조작 API 도 실패하게 바꿨다. 아래 "기록이 사용자의 동작을 막지 않는다" 는 승인, 기억, 할 일의 관측 사건에만 남는다. 반응을 읽을 때 정하던 replay 읽기 모델은 부르는 운영 코드가 없어 지웠다. 열쇠의 `proactive_check:` 와 `autonomy_decision:` 은 지운 기능의 것이다.
+- **개정(2026-12-09)**: 할 일 끝내기 확인 카드의 사건(`FOLLOW_UP_CONFIRM`)은 아래 보관 규칙(마지막 사건이 365일보다 오래된 제안은 지운다)의 예외다. 누르지 않은 카드가 대화에 계속 남아야 해서 보관 기간 정리에서 빼고 대화나 사용자를 지울 때만 지운다. 근거는 [할 일 끝내기 확인 카드 설계](../../../docs/features/proactive/follow-up-confirm-card/design.md) 의 "카드 저장" 이 갖는다
 - Date: 2026-10-07
 
 ### 맥락

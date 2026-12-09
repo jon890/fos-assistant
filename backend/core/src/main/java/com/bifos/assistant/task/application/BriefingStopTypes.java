@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.conversation.application.AnswerTexts;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
@@ -10,6 +11,7 @@ import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -49,12 +51,27 @@ final class BriefingStopTypes {
     }
 
 
-    /** 바로 다음 내 글로 돈 turn 이 같은 플러그인을 썼거나 둘 다 「내 브라우저」 를 썼는가. 그러면 선택 카드가 이어진 것으로 뺀다. */
-    static boolean continued(Set<Long> roots, List<AgentExecution> nextTurns, Map<Long, Set<String>> plugins, Set<Long> browser) {
+    /**
+     * 바로 다음 내 글로 돈 turn 이 같은 플러그인을 썼거나 둘 다 「내 브라우저」 로 같은 사이트(등록 도메인)를 썼는가. 그러면 선택 카드가 이어진 것으로 뺀다.
+     * 다른 사이트로 넘어갔거나 어느 쪽이든 사이트가 적히지 않았으면 이어진 것으로 보지 않는다(resume-yesterday 스펙 DECISION20).
+     */
+    static boolean continued(Set<Long> roots, List<AgentExecution> nextTurns, Map<Long, Set<String>> plugins, Map<Long, Set<String>> browserSites) {
         Set<String> used = roots.stream().flatMap(root -> plugins.getOrDefault(root, Set.of()).stream()).collect(Collectors.toSet());
-        boolean usedBrowser = roots.stream().anyMatch(browser::contains);
-        return nextTurns.stream().map(AgentExecution::treeRootId).anyMatch(next -> (usedBrowser && browser.contains(next))
+        Set<String> usedSites = roots.stream().flatMap(root -> browserSites.getOrDefault(root, Set.of()).stream()).collect(Collectors.toSet());
+        return nextTurns.stream().map(AgentExecution::treeRootId).anyMatch(next -> browserSites.getOrDefault(next, Set.of()).stream().anyMatch(usedSites::contains)
             || plugins.getOrDefault(next, Set.of()).stream().anyMatch(used::contains));
+    }
+
+
+    /**
+     * 브라우저 도구 끝 줄의 {@code detail} 에서 사이트(등록 도메인)를 꺼낸다. 탭 닫기는 호스트 여럿을 쉼표로 잇는다. 호스트가 아닌 글(차례 기다림의 안내)과
+     * 공개 접미사 아래가 아닌 호스트는 버린다.
+     */
+    static Set<String> sites(String detail) {
+        if (detail == null || detail.isBlank()) {
+            return Set.of();
+        }
+        return Arrays.stream(detail.split(",")).map(String::strip).map(LoginSites::site).flatMap(Optional::stream).collect(Collectors.toSet());
     }
 
 

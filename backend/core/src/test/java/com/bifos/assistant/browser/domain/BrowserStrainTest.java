@@ -90,4 +90,31 @@ class BrowserStrainTest {
         assertThat(strain.revivalRefusal(USER, now)).isPresent();
         assertThat(strain.revivalRefusal(OTHER, now)).isEmpty();
     }
+
+
+    @Test
+    @DisplayName("서비스가 죽어 끝난 브라우저를 다시 켤 때의 판정은 앞 되살리기와의 1분 간격을 보지 않는다")
+    void limitRefusalIgnoresGap() {
+        strain.revived(USER, now);
+        advance(Duration.ofSeconds(1));
+
+        assertThat(strain.revivalRefusal(USER, now)).contains(BrowserStrain.Refusal.REVIVAL_GAP);
+        assertThat(strain.limitRefusal(USER, now)).isEmpty();
+        assertThat(strain.limitRefusal(OTHER, now)).as("신호가 없는 사용자").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("서비스가 죽어 끝난 브라우저를 다시 켤 때의 판정도 10분 안 두 번의 상한과 멈춘 동안은 본다")
+    void limitRefusalKeepsLimitAndPause() {
+        strain.revived(USER, now);
+        advance(Duration.ofSeconds(1));
+        strain.revived(USER, now);
+
+        assertThat(strain.limitRefusal(USER, now)).contains(BrowserStrain.Refusal.REVIVAL_LIMIT);
+        advance(Duration.ofMinutes(9));
+        assertThat(strain.limitRefusal(USER, now)).contains(BrowserStrain.Refusal.PAUSED);
+        advance(Duration.ofMinutes(2));
+        assertThat(strain.limitRefusal(USER, now)).isEmpty();
+    }
 }

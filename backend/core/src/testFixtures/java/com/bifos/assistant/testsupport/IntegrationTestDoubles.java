@@ -2,8 +2,6 @@ package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginJudgeRuns;
-import com.bifos.assistant.browser.application.port.BrowserStartupTabs;
-import com.bifos.assistant.browser.domain.CdpProbe;
 import com.bifos.assistant.chat.artifact.config.LinkImageProperties;
 import com.bifos.assistant.chat.artifact.infra.LinkImageFetcher;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
@@ -216,20 +214,14 @@ public class IntegrationTestDoubles {
     }
 
 
-    /** 켠 직후의 탭 정리를 하지 않는다. 검사가 켜기 전에 넣어 둔 탭을 켜기가 닫지 않게 한다. 정리 자체는 단위 테스트가 본다. */
+    /**
+     * 늘 준비된 브라우저 서비스다. 탭 정리는 하지 않아, 검사가 켜기 전에 넣어 둔 탭을 켜기가 닫지 않는다. 운영 코드는 브라우저 기능이 켜져
+     * 있을 때만 부른다.
+     */
     @Bean
     @Primary
-    BrowserStartupTabs keepStartupTabs() {
-        return (browserId, cdp) -> {
-        };
-    }
-
-
-    /** 늘 답하는 CDP 다. 상태가 없다. 운영 코드는 브라우저 기능이 켜져 있을 때만 부른다. */
-    @Bean
-    @Primary
-    CdpProbe readyCdpProbe() {
-        return address -> true;
+    FakeBrowserService fakeBrowserService() {
+        return FakeBrowserService.ready();
     }
 
 

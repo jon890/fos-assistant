@@ -698,8 +698,7 @@ components:
       required: [method, provider, reconnectRequired]
       properties:
         method:
-          type: string
-          enum: [oauth, manual]
+          $ref: '#/components/schemas/ConnectionAuthMethod'
         provider:
           type: string
           nullable: true
@@ -712,8 +711,7 @@ components:
       required: [status, agentCode, agentName, reason]
       properties:
         status:
-          type: string
-          enum: [ATTACHED, SKIPPED, FAILED]
+          $ref: '#/components/schemas/AutoSpecialistStatus'
         agentCode:
           type: string
           nullable: true
@@ -735,8 +733,7 @@ components:
         agentName:
           type: string
         status:
-          type: string
-          enum: [PENDING, READY]
+          $ref: '#/components/schemas/BoundAgentStatus'
         restartRequired:
           type: boolean
         applyFailed:
@@ -753,7 +750,7 @@ components:
         connectorId:
           type: string
         status:
-          $ref: common.yaml#/components/schemas/ConnectionStatus
+          $ref: common.yaml#/components/schemas/ConnectionStatusView
         secretPrefixes:
           type: object
           description: 비밀 칸의 앞 4자다. 값이 16자 미만인 칸은 없다
@@ -806,14 +803,13 @@ components:
         scheduledTasks:
           type: array
           items:
-            $ref: '#/components/schemas/ScheduledTaskState'
+            $ref: '#/components/schemas/ScheduledTaskStateView'
     OAuthRevokeView:
       type: object
       required: [status, settingsUrl, installSettingsUrl]
       properties:
         status:
-          type: string
-          enum: [revoked, failed]
+          $ref: '#/components/schemas/OAuthRevokeStatus'
         settingsUrl:
           type: string
           nullable: true
@@ -822,7 +818,7 @@ components:
           type: string
           nullable: true
           description: 앱 설치를 지울 수 있는 화면이다. 설치가 따로 남는 서비스만 있다
-    ScheduledTaskState:
+    ScheduledTaskStateView:
       type: object
       required: [key, title, state]
       properties:
@@ -831,9 +827,7 @@ components:
         title:
           type: string
         state:
-          type: string
-          enum: [ACTIVE, PAUSED, ARCHIVED, LIMIT_REACHED]
-          description: 그 사용자의 작업 줄 상태다. 줄이 없고 작업 수가 상한이면 LIMIT_REACHED 다
+          $ref: '#/components/schemas/ScheduledTaskStatusView'
     OptionView:
       type: object
       required: [value, label]
@@ -917,8 +911,7 @@ components:
       required: [outcome, connectorId, authorizeUrl, reason]
       properties:
         outcome:
-          type: string
-          enum: [CONNECTED, REAUTHORIZE, DENIED, INVALID_STATE, SCOPE_DENIED, APP_REJECTED, VERIFY_FAILED, SUPERSEDED, UNAVAILABLE]
+          $ref: '#/components/schemas/OAuthCompletionOutcome'
         connectorId:
           type: string
           nullable: true
@@ -931,7 +924,7 @@ components:
           type: string
           nullable: true
           description: VERIFY_FAILED 일 때 확인 도구가 낸 오류 코드다
-    ConnectorChange:
+    ConnectorChangeView:
       type: object
       required: [version, date, items]
       properties:
@@ -964,7 +957,7 @@ components:
           type: boolean
         autoSelectSingle:
           type: boolean
-    ConnectorOAuthSummary:
+    ConnectorOAuthSummaryView:
       type: object
       required: [provider, ready, fields, settingsUrl, installSettingsUrl]
       properties:
@@ -993,11 +986,9 @@ components:
           nullable: true
           description: 사람에게 보일 이름이다. 선언하지 않았으면 null 이다
         risk:
-          type: string
-          enum: [READ, SENSITIVE, WRITE, DESTRUCTIVE, FINANCIAL, PURCHASE]
+          $ref: '#/components/schemas/ConnectorToolRisk'
         approval:
-          type: string
-          enum: [NONE, REQUIRED, ALWAYS]
+          $ref: '#/components/schemas/ConnectorToolApproval'
         grant:
           type: boolean
         summary:
@@ -1034,7 +1025,7 @@ components:
           items:
             $ref: '#/components/schemas/ConnectorToolView'
         myStatus:
-          $ref: common.yaml#/components/schemas/ConnectionStatus
+          $ref: common.yaml#/components/schemas/ConnectionStatusView
         available:
           type: boolean
         bindings:
@@ -1045,8 +1036,7 @@ components:
           type: string
           nullable: true
         linkKind:
-          type: string
-          enum: [service, project, own]
+          $ref: '#/components/schemas/ConnectorLinkKind'
         standardPlugin:
           type: boolean
         singleBinding:
@@ -1056,7 +1046,7 @@ components:
         oauth:
           description: 단추 연결을 선언하지 않았으면 null 이다
           oneOf:
-          - $ref: '#/components/schemas/ConnectorOAuthSummary'
+          - $ref: '#/components/schemas/ConnectorOAuthSummaryView'
           - type: string
             nullable: true
             enum:
@@ -1068,7 +1058,7 @@ components:
           type: array
           nullable: true
           items:
-            $ref: '#/components/schemas/ConnectorChange'
+            $ref: '#/components/schemas/ConnectorChangeView'
         changelogUrl:
           type: string
           nullable: true
@@ -1083,8 +1073,7 @@ components:
         needsShell:
           type: boolean
         tier:
-          type: string
-          enum: [stable, experimental]
+          $ref: '#/components/schemas/ConnectorReleaseTier'
     StartUseCaseView:
       type: object
       required: [id, title, prompt]
@@ -1122,3 +1111,34 @@ components:
         expiresAt:
           type: string
           format: date-time
+    ConnectionAuthMethod:
+      type: string
+      enum: [oauth, manual]
+    AutoSpecialistStatus:
+      type: string
+      enum: [ATTACHED, SKIPPED, FAILED]
+    BoundAgentStatus:
+      type: string
+      enum: [PENDING, READY]
+    OAuthRevokeStatus:
+      type: string
+      enum: [revoked, failed]
+    ScheduledTaskStatusView:
+      description: 그 사용자의 작업 줄 상태다. 줄이 없고 작업 수가 상한이면 LIMIT_REACHED 다
+      type: string
+      enum: [ACTIVE, PAUSED, ARCHIVED, LIMIT_REACHED]
+    OAuthCompletionOutcome:
+      type: string
+      enum: [CONNECTED, REAUTHORIZE, DENIED, INVALID_STATE, SCOPE_DENIED, APP_REJECTED, VERIFY_FAILED, SUPERSEDED, UNAVAILABLE]
+    ConnectorToolRisk:
+      type: string
+      enum: [READ, SENSITIVE, WRITE, DESTRUCTIVE, FINANCIAL, PURCHASE]
+    ConnectorToolApproval:
+      type: string
+      enum: [NONE, REQUIRED, ALWAYS]
+    ConnectorLinkKind:
+      type: string
+      enum: [service, project, own]
+    ConnectorReleaseTier:
+      type: string
+      enum: [stable, experimental]

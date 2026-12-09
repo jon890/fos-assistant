@@ -1,6 +1,8 @@
 package com.bifos.assistant.followup.presentation;
 
+import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.RoomFollowUps;
+import com.bifos.assistant.followup.presentation.FollowUpDtos.FollowUpConfirmView;
 import com.bifos.assistant.followup.presentation.FollowUpDtos.FollowUpView;
 import com.bifos.assistant.followup.presentation.FollowUpDtos.RoomFollowUpView;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class ConversationFollowUpController {
     private final RoomFollowUps followUps;
+    private final FollowUpConfirmCards confirmCards;
     private final CurrentUserProvider currentUser;
 
 
@@ -28,5 +31,12 @@ public class ConversationFollowUpController {
         return followUps.list(currentUser.require(), conversationId).stream()
             .map(row -> new RoomFollowUpView(FollowUpView.from(row.followUp()), row.answerExecutionId()))
             .toList();
+    }
+
+
+    /** 그 대화의 할 일 끝내기 확인 카드다. 대화의 목적은 가리지 않는다. 설계는 {@code docs/features/proactive/follow-up-confirm-card/design.md} 의 「API」 다. */
+    @GetMapping("/api/v1/chat/conversations/{conversationId}/follow-up-confirms")
+    public List<FollowUpConfirmView> confirms(@PathVariable UUID conversationId) {
+        return confirmCards.list(currentUser.require(), conversationId).stream().map(FollowUpConfirmView::from).toList();
     }
 }

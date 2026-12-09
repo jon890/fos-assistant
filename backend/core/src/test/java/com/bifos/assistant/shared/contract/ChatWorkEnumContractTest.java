@@ -94,7 +94,7 @@ class ChatWorkEnumContractTest {
             Arguments.of("DeliveryRef", "status", "DeliveryStatus"),
             Arguments.of("DeliveryView", "status", "DeliveryStatus"),
             Arguments.of("SubtaskResultView", "status", "SubtaskStatus"),
-            Arguments.of("ConnectionCardView", "status", "ConnectionStatus"),
+            Arguments.of("ConnectionCardView", "status", "ConnectionStatusView"),
             Arguments.of("ConnectionStartView", "result", "ConnectionStartResult"),
             Arguments.of("LoginCardState", "screen", "LoginScreenWeight"),
             Arguments.of("SubtaskReportField", "state", "SubtaskReportFieldState"),

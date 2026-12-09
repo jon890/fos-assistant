@@ -127,7 +127,7 @@ class GatewayRewriterTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             gatewayBaseUrl,
-            "0123456789abcdef0123456789abcdef");
+            "0123456789abcdef0123456789abcdef", null);
         return new BrowserGatewayTokens(
             LiveProperties.fixed(BrowserProperties.class, properties),
             InMemoryServerSecrets.with(BrowserGatewayTokens.SECRET_NAME, "0123456789abcdef0123456789abcdef"),

@@ -17,7 +17,8 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingLookup;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorConnectionRef;
-import com.bifos.assistant.connector.connection.application.dto.ScheduledTaskState;
+import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStateView;
+import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStatusView;
 import com.bifos.assistant.connector.connection.application.port.ConnectionLifecycleListener;
 import com.bifos.assistant.connector.connection.application.port.ScheduledTaskStates;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
@@ -118,7 +119,7 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
 
     /** 선언마다 그 사용자의 줄 상태다. 줄이 없고 작업 수가 상한이면 {@code LIMIT_REACHED} 다. 연결 응답을 막지 않게 읽지 못하면 비어 있다. */
     @Override
-    public List<ScheduledTaskState> of(CurrentUser user, String connectorId) {
+    public List<ScheduledTaskStateView> of(CurrentUser user, String connectorId) {
         final List<ConnectorScheduledTask> declared;
         try {
             declared = ConnectorManifests.find(connector, connectorId).map(ConnectorManifest::scheduledTasks).orElse(List.of());
@@ -129,13 +130,18 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
             return List.of();
         }
         boolean full = tasks.countByOwnerUserIdAndKindAndStateNot(user.id(), TaskKind.TURN, TaskState.ARCHIVED) >= properties.maxPerUser();
-        List<ScheduledTaskState> states = new ArrayList<>();
+        List<ScheduledTaskStateView> states = new ArrayList<>();
         for (ConnectorScheduledTask task : declared) {
             Optional<Task> row = tasks.findByConnectorTask(user.id(), connectorId, task.id());
             if (row.isPresent()) {
-                states.add(new ScheduledTaskState(task.id(), task.title(), row.get().state().name()));
+                ScheduledTaskStatusView status = switch (row.get().state()) {
+                    case ACTIVE -> ScheduledTaskStatusView.ACTIVE;
+                    case PAUSED -> ScheduledTaskStatusView.PAUSED;
+                    case ARCHIVED -> ScheduledTaskStatusView.ARCHIVED;
+                };
+                states.add(new ScheduledTaskStateView(task.id(), task.title(), status));
             } else if (full) {
-                states.add(new ScheduledTaskState(task.id(), task.title(), ScheduledTaskState.LIMIT_REACHED));
+                states.add(new ScheduledTaskStateView(task.id(), task.title(), ScheduledTaskStatusView.LIMIT_REACHED));
             }
         }
         return List.copyOf(states);

@@ -8,8 +8,8 @@ covers: `docs/features/browser/browser-service/spec.md`
 요구와 결정은 [스펙](spec.md) 이, 구조와 PR 나눔은 [설계](design.md) 가, 결정의 근거와 버린 대안은 [ADR-20261209 / browser-service](../../../adr/ADR-20261209-browser-service.md) 가 갖는다.
 서비스의 계약(동작, 원인 code, 서명)과 지금 흐름은 [흐름](flow.md) 이 갖는다.
 
-1단계의 이미지 쪽만 구현했다. 이미지 안에 서비스(`browser-image/service/`)가 떠서 서명한 요청만 받고 `ready` 와 `startup.trim` 을 갖는다.
-Control Plane 은 아직 열쇠 파일을 쓰지 않아 서비스가 모든 동작을 `no_key` 로 거절하고, 브라우저 동작은 지금처럼 CDP 중계로 돈다.
-남은 것은 설계 "PR 나눔" 의 2번(Control Plane 의 열쇠와 버전 맞추기)부터다.
+1단계를 구현했다. 이미지 안에 서비스(`browser-image/service/`)가 떠서 서명한 요청만 받고 `ready` 와 `startup.trim` 을 갖는다.
+Control Plane 은 켜기 전에 컨테이너의 열쇠를 프로필 폴더에 쓰고, 켜기의 준비 확인과 켠 직후 탭 정리, 살아 있음 확인을 서비스에 서명한 요청으로 한다. 열쇠를 받지 못했거나 동작이 모자란 브라우저는 쓸 때 껐다 켠다.
+탭 관리와 화면 읽기, 조작, 원격 화면은 아직 CDP 중계로 돈다. 남은 것은 설계 "PR 나눔" 의 3번(읽는 동작)부터다.
 
 지금의 동작은 [사용자 브라우저 흐름](../user-browser/flow.md) 과 [에이전트의 내 브라우저 조작 흐름](../agent-browser/flow.md) 이 갖는다.

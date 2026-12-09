@@ -28,7 +28,7 @@ export const CONNECTION_CONTRACT_FIELDS: [
   ContractFieldsCovered<S["ConnectorFieldView"], ConnectorField>,
   ContractFieldsCovered<S["ConnectorToolView"], ConnectorTool>,
   ContractFieldsCovered<S["BoundAgentView"], BoundAgent>,
-  ContractFieldsCovered<S["ConnectorChange"], ConnectorChange>,
+  ContractFieldsCovered<S["ConnectorChangeView"], ConnectorChange>,
   ContractFieldsCovered<Omit<S["StartUseCaseView"], "id">, StartUseCase>,
   ContractFieldsCovered<S["ConnectionView"], ConnectorConnection>,
   ContractFieldsCovered<S["OptionView"], ConnectorOption>,

@@ -48,7 +48,7 @@
 
 | 칸 | 뜻 |
 | --- | --- |
-| `name` | 기본 키. `vapid`, `browser_gateway`, `profile_key:<profile>`, `provider:<공급자>`, `provider_key:<공급자>:<번호>`, `import:<단계>` |
+| `name` | 기본 키. `vapid`, `browser_gateway`, `browser_service`, `profile_key:<profile>`, `provider:<공급자>`, `provider_key:<공급자>:<번호>`, `import:<단계>` |
 | `kek_id`, `sealed_value` | 감싼 값. 값이 비었으면 둘 다 NULL 이다. 줄이 있고 값이 NULL 이면 「비어 있음, 가져오기 끝남」 이다 |
 | `prefix` | 화면에 보일 앞부분. 짧은 값은 NULL |
 | `meta_json` | 비밀이 아닌 JSON. VAPID 공개 키와 연락처, 별칭과 순서, 공급자 방식과 버전 번호, 반영 실패 |
