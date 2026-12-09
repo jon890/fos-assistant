@@ -407,7 +407,7 @@ PR1(브라우저 준비, #1050), PR4(Gmail 단추 연결, #1058), PR5(브라우�
 | REQ1 | `ServiceConnectsTest`, `McpServiceConnectToolTest`, 웹의 연결 카드 검사(넓은 화면과 360px), 품질 묶음 | 전반은 플러그인 없는 사이트 요청이 로그인 카드나 공식 주소 확인으로 이어지고 차단, 맡는 사이트 경계를 넘지 않는다. 후반은 번호와 맡는 주소를 플러그인 카드로 보낸다. 열린 같은 카드를 다시 펼치고 끊은 뒤 새 실행에서 다시 연결한다 |
 | REQ2 | `ConnectorHandoffsTest`, `ServiceConnectsTest`, 가짜 Hermes 통합 테스트 | 사이트와 플러그인 각각 `then` 거짓이면 연결 알림, 참이면 맡긴 일을 이어 간다. 저장값 재로그인에도 같은 조건을 적용한다. `READY` 는 카드 없이 안내하고, 칸 없는 플러그인은 로그인 뒤 확인을 한 번 더 한다 |
 | REQ3 | `ConnectorCatalogDecoderTest`, 대시보드 plugin 테스트, `McpBrowserTabToolsTest` | 전반은 선언의 검사와 버리기, 연결 주소의 소유 판정과 이동 뒤 재확인, 후반은 맡는 사이트와 아래 호스트에서 상태에 따른 거절 또는 연결 카드, 이동 링크의 판정과 탭 목록의 `plugin` 칸을 본다 |
-| REQ4 | `SavedLoginControllerTest`, `web/test/browser/connections.spec.ts` | 한 목록, 세 필터가 나누는 줄(저장한 로그인과 "다시 연결 필요" 는 "연결함", 지운 기록은 "전체" 만)과 주소의 필터 값, "끊기" 의 409 와 지우는 쿠키의 범위(등록 도메인, 아래 호스트, 서비스 도메인, 다른 사이트는 남음), 꺼진 브라우저의 지울 표시가 켠 직후 중계보다 먼저 처리된다. 안정 플러그인과 실험 플러그인 설계의 PR2 와 합치는 쪽 PR 의 웹 테스트가 필터를 통과한 플러그인의 등급 구역과 저장한 로그인이 그 뒤에 오는 것을 본다 |
+| REQ4 | `SavedLoginControllerTest`, `SavedLoginCookieClearTest`, `web/test/browser/connections-list.spec.ts`, `web/test/browser/saved-logins.spec.ts` | 한 목록, 세 필터가 나누는 줄(저장한 로그인과 "다시 연결 필요" 는 "연결함", 지운 기록은 "전체" 만)과 주소의 필터 값, "끊기" 의 409 와 지우는 쿠키의 범위(등록 도메인, 아래 호스트, 서비스 도메인, 다른 사이트는 남음), 꺼진 브라우저의 지울 표시가 켠 직후 중계보다 먼저 처리된다. 안정 플러그인과 실험 플러그인 설계의 PR2 와 합치는 쪽 PR 의 웹 테스트가 필터를 통과한 플러그인의 등급 구역과 저장한 로그인이 그 뒤에 오는 것을 본다 |
 | REQ5 | 그 설계의 검증 그대로 | |
 | REQ6 | `BrowserAgentControlTest`, `UserBrowserServiceTest`, `McpBrowserTabToolsTest` | 새 컬럼 판정, 지웠다 다시 만들어도 끈 값 유지, 켜는 트리와 켜지 않는 트리, 세 안내 줄이 한 실행에 한 번 |
 | REQ7 | `McpBrowserTabToolsTest`, 웹 관리자 화면 검사 | 관리자 목록을 걷은 뒤 공개 웹의 합성 민감 사이트가 열리고 읽힌다. 내부 주소와 확인할 수 없는 프레임, 값이 든 비밀 칸은 보호한다 |

@@ -82,7 +82,7 @@ flowchart TD
 
 결정과 근거는 [ADR-20261007 / user-browser](../../../adr/ADR-20261007-user-browser.md) 가 갖는다.
 
-바뀔 예정: 「내 브라우저」 는 사용자가 `/browser` 에서 만들지 않아도 필요할 때 저절로 만들어지고 켜진다. 「저장한 로그인」 목록은 이 화면에서 빠져 「외부 서비스 연결」 화면으로 옮긴다([대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) REQ4, REQ6, DECISION5, DECISION17, 사용자 2026-12-01. 구조는 [설계](../../connectors/chat-service-connection/design.md) 의 「PR1 브라우저 준비」, 「PR3 연결 관리 화면」). 아직 구현하지 않았다.
+"내 브라우저" 는 사용자가 `/browser` 에서 만들지 않아도 필요할 때 저절로 만들어지고 켜진다. "저장한 로그인" 목록은 이 화면에 없고 "외부 서비스 연결" 화면에 있다([대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) REQ4, REQ6, DECISION5, DECISION17. 구조는 [설계](../../connectors/chat-service-connection/design.md) 의 "PR1 브라우저 준비", "PR3 연결 관리 화면").
 
 ## 사용자 브라우저
 
