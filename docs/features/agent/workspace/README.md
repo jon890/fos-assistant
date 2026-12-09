@@ -1,6 +1,6 @@
 # 파일 공간 기능
 
-상태: 일부 구현
+상태: 구현됨
 
 covers: `backend/core/src/main/java/com/bifos/assistant/workspace/`, `web/src/components/workspace/`, `web/src/app/admin/workspaces/`, `web/src/app/files/`, `web/packages/shared/src/lib/workspace-api.ts`, `web/packages/shared/src/lib/workspace-file.ts`, `backend/core/src/main/java/com/bifos/assistant/chat/artifact/`, `web/src/components/files/`, `web/src/components/media/`, `web/src/app/api/artifact-vault/`, `web/src/app/api/workspace/`, `web/src/lib/artifact-vault-api.ts`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpFileSpaceTools.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/filespace/application/McpFileSpaceSearch.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpFileSpaceCalls.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/port/SandboxFiles.java`, `web/src/components/chat/artifact/put-files.tsx`, `web/src/lib/put-file.ts`
 
@@ -14,3 +14,11 @@ covers: `backend/core/src/main/java/com/bifos/assistant/workspace/`, `web/src/co
 - 보관함("내 파일"): `backend/core/src/main/java/com/bifos/assistant/chat/artifact/`
 - 에이전트가 보관함에 넣고 찾는 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpFileSpaceTools.java`, `McpFileSpaceSearch.java`
 - 화면: 작업 폴더는 `web/src/components/workspace/`, 내 파일은 `web/src/components/files/`
+
+## 남은 운영 확인
+
+품질 묶음 `workspace` 는 찾기 도구(넣고 찾기, 없는 파일 찾기)만 본다. 아래는 묶음이 보지 못해 사람 계정으로 한 번씩 왕복해 확인한다.
+
+- 실제 에이전트 작업 폴더의 파일을 "내 파일로 가져오기" 로 가져와 "내 파일" 에 "작업 폴더에서 가져옴" 으로 보이는지 본다(스펙 REQ21). 가져오기는 화면 기능이라 묶음 문항 대신 왕복 1회로 본다.
+- 실제 브라우저와 기기에서 사진 탭의 날짜별 격자와 큰 사진 보기, 골라 지우기를 본다.
+- 실제 모델이 "내 파일에 가져다 놔 줘" 같은 말을 알아듣고 `file_space_put` 을 부르는지 본다. 묶음은 넣은 뒤 찾기까지만 판정한다.

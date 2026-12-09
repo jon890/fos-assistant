@@ -13,10 +13,13 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.connection.application.ConnectionReadyFollowUps;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
+import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorLoginRequired;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionStartView;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
@@ -38,8 +41,9 @@ class HandoffConnectionsStartTest {
     private final ConnectorHandoffRepository repository = mock(ConnectorHandoffRepository.class);
     private final ConnectorConnectionService service = mock(ConnectorConnectionService.class);
     private final ConnectorHandoffs handoffs = mock(ConnectorHandoffs.class);
+    private final ConnectionReadyFollowUps readyFollowUps = mock(ConnectionReadyFollowUps.class);
     private final HandoffConnections connections = new HandoffConnections(repository, mock(ConnectorCatalogCache.class),
-        mock(ConnectionOAuth.class), mock(ConnectorConnectionRepository.class), service, handoffs);
+        mock(ConnectionOAuth.class), mock(ConnectorConnectionRepository.class), service, handoffs, readyFollowUps);
     private final UUID id = UUID.randomUUID();
     private final ConnectorAction action = mock(ConnectorAction.class);
 
@@ -57,12 +61,48 @@ class HandoffConnectionsStartTest {
 
 
     @Test
-    @DisplayName("확인이 통과하면 연결을 저장하고 카드는 그대로 둔다")
+    @DisplayName("확인이 통과하면 연결을 저장하고 연결 화면의 등록과 같이 전문 에이전트를 붙이며 카드는 그대로 둔다")
     void connectedWhenCheckPasses() {
+        ConnectionSnapshot registered = snapshot(ConnectionStatus.READY);
+        when(service.register(OWNER, "shop", Map.of())).thenReturn(registered);
+
         assertThat(connections.start(OWNER, 40L, id).result()).isEqualTo(ConnectionStartView.CONNECTED);
 
         verify(service).register(OWNER, "shop", Map.of());
+        verify(readyFollowUps).afterReady(OWNER, "shop");
         verify(handoffs, never()).toLogin(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("확인이 통과했어도 연결이 READY 가 아니면 전문 에이전트를 만들지 않는다")
+    void noSpecialistWhenNotReady() {
+        ConnectionSnapshot registered = snapshot(ConnectionStatus.PENDING);
+        when(service.register(OWNER, "shop", Map.of())).thenReturn(registered);
+
+        assertThat(connections.start(OWNER, 40L, id).result()).isEqualTo(ConnectionStartView.CONNECTED);
+
+        verify(readyFollowUps, never()).afterReady(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("확인 도구가 로그인 화면에서 멈추면 전문 에이전트를 만들지 않는다")
+    void noSpecialistWhenLoginRequired() {
+        ConnectorLoginRequired login = mock(ConnectorLoginRequired.class);
+        when(login.tab()).thenReturn("TAB9");
+        when(service.register(OWNER, "shop", Map.of())).thenThrow(login);
+
+        connections.start(OWNER, 40L, id);
+
+        verify(readyFollowUps, never()).afterReady(any(), any());
+    }
+
+
+    private static ConnectionSnapshot snapshot(ConnectionStatus status) {
+        ConnectionSnapshot snapshot = mock(ConnectionSnapshot.class);
+        when(snapshot.status()).thenReturn(status);
+        return snapshot;
     }
 
 
