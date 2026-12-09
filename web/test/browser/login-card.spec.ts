@@ -227,7 +227,7 @@ async function cardWithLogin(
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("assistant-message").last().getByTestId("login-card");
   // 사람이 할 것이 정해진 단계로 열리면 카드가 저절로 펼쳐진다
-  const waiting = "step" in first && ["SETTLED", "CODE", "QUESTION", "CAPTCHA"].includes(first.step as string);
+  const waiting = "step" in first && ["SETTLED", "CODE", "QUESTION", "CAPTCHA", "CONSENT", "ACCOUNT"].includes(first.step as string);
   if (waiting) {
     await expect(card).toHaveAttribute("data-expanded", "true");
     return { card, posts, closes };
@@ -1038,4 +1038,97 @@ test("처음 읽기가 겹침이면 다시 읽고, 계속 실패하면 오류와
   await again.getByRole("button", { name: "다시 읽기" }).click();
   await expect(again).toContainText("휴대폰에서 승인해 주세요");
   void card;
+});
+
+/** Google 계정으로 LinkedIn 에 로그인하는 중 제공자 화면에 멈춘 카드다. 서버는 두 단계에 큰 화면 단추(`primary`)를 준다. */
+const PROVIDER_STEP = {
+  ...STATE,
+  site: "linkedin.com",
+  siteName: "LinkedIn",
+  fields: [],
+  provider: { site: "google.com", siteName: "Google", name: "Google" },
+  screen: "primary",
+};
+const ALLOW = "a1a1a1a1a1a1a1a1";
+
+test("제공자의 정보 제공 동의 화면이면 접힌 카드를 펼쳐 알려 줄 정보와 「동의하고 계속」 을 보이고, 사람이 누를 때만 허용 단추 번호를 보낸다", async ({ page }) => {
+  // 2초마다 다시 읽기가 단추 응답 뒤에 끼어 카드를 되돌리지 않게 시계를 멈춰 둔다
+  await page.clock.install();
+  const consent = { ...PROVIDER_STEP, step: "CONSENT", consent: { items: ["이름", "이메일 주소"], allow: ALLOW } };
+  const { card } = await cardWithLogin(page, consent, []);
+  const actions: unknown[] = [];
+  await page.route(`**/handoffs/${ID}/login/action`, (route) => {
+    actions.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ...PROVIDER_STEP, step: "JUDGING", screen: "secondary" } });
+  });
+
+  await expect(card.getByTestId("login-card-consent")).toContainText(
+    "Google 계정의 아래 정보를 LinkedIn에 알려 줘도 될까요?",
+  );
+  await expect(card.getByTestId("login-card-consent-items").getByRole("listitem")).toHaveText(["이름", "이메일 주소"]);
+  await expect(card).toContainText("알려 줄 정보를 확인해 주세요");
+  // 서버가 큰 화면 단추로 보내도 카드로 할 수 있으니 「화면에서 직접 할게요」 는 맨 아래 작은 글 단추다
+  const screenButtons = card.getByRole("button", { name: "화면에서 직접 할게요" });
+  await expect(screenButtons).toHaveCount(1);
+  await expect(screenButtons).toHaveClass(/underline/);
+  await expect(card.getByRole("button", { name: "그만할래요" })).toBeVisible();
+  // 사람이 누르기 전에는 허용 단추를 누르라고 보내지 않는다
+  expect(actions).toEqual([]);
+
+  await card.getByRole("button", { name: "동의하고 계속" }).click();
+
+  await expect(card.getByTestId("login-card-judging")).toBeVisible();
+  await expect(card.getByTestId("login-card-consent")).toHaveCount(0);
+  expect(actions).toEqual([{ action: ALLOW }]);
+});
+
+test("계정 고르기 화면이면 화면의 계정 글을 단추로 보이고, 처음 쓰는 앱의 정보 제공 안내도 함께 보이며 고른 항목 번호만 보낸다", async ({ page }) => {
+  await page.clock.install();
+  const accounts = [
+    { id: "b1b1b1b1b1b1b1b1", texts: ["홍길동", "hong@example.com"] },
+    { id: "c2c2c2c2c2c2c2c2", texts: ["홍길동", "gildong.work@example.com"] },
+  ];
+  const informed = { ...PROVIDER_STEP, step: "ACCOUNT", consent: { items: ["이름", "프로필 사진"], allow: null }, accounts };
+  const { card } = await cardWithLogin(page, informed, []);
+  const actions: unknown[] = [];
+  await page.route(`**/handoffs/${ID}/login/action`, (route) => {
+    actions.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ...PROVIDER_STEP, step: "JUDGING", screen: "secondary" } });
+  });
+
+  const list = card.getByTestId("login-card-accounts");
+  await expect(list).toContainText("계정을 고르면 Google 계정의 아래 정보를 LinkedIn에 알려 줘요");
+  await expect(list.getByRole("listitem")).toHaveText(["이름", "프로필 사진"]);
+  await expect(card).toContainText("로그인할 계정을 골라 주세요");
+  const buttons = list.getByRole("button");
+  await expect(buttons).toHaveText(["홍길동hong@example.com", "홍길동gildong.work@example.com"]);
+  // 동의 안내만 있고 허용 단추가 없으니 「동의하고 계속」 은 없다
+  await expect(card.getByRole("button", { name: "동의하고 계속" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "화면에서 직접 할게요" })).toHaveClass(/underline/);
+  expect(actions).toEqual([]);
+
+  await buttons.last().click();
+
+  await expect(card.getByTestId("login-card-judging")).toBeVisible();
+  expect(actions).toEqual([{ action: "c2c2c2c2c2c2c2c2" }]);
+});
+
+test("서버가 동의 안내 없이 계정 항목만 주면 안내 없이 목록만 보이고, 고를 항목이 없는 단계는 큰 「화면에서 직접 할게요」 로 둔다", async ({ page }) => {
+  await page.clock.install();
+  const accounts = [{ id: "d3d3d3d3d3d3d3d3", texts: ["hong@example.com"] }];
+  const { card } = await cardWithLogin(page, { ...PROVIDER_STEP, step: "ACCOUNT", accounts }, []);
+
+  const list = card.getByTestId("login-card-accounts");
+  await expect(list.getByRole("button")).toHaveText(["hong@example.com"]);
+  await expect(list.getByRole("listitem")).toHaveCount(0);
+  await expect(list).not.toContainText("알려 줘요");
+
+  // 다시 읽은 상태가 허용 단추 없는 동의 단계면 카드로 할 수 없어 큰 단추로 돌아간다
+  await page.route(`**/handoffs/${ID}/login`, (route) =>
+    route.fulfill({ json: { ...PROVIDER_STEP, step: "CONSENT", consent: { items: ["이름"], allow: null } } }),
+  );
+  await page.clock.runFor(2_100);
+  await expect(card.getByTestId("login-card-accounts")).toHaveCount(0);
+  await expect(card.getByTestId("login-card-consent")).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "화면에서 직접 할게요" })).not.toHaveClass(/underline/);
 });
