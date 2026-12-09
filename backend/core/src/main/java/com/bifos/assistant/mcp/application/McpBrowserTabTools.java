@@ -15,7 +15,7 @@ import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
@@ -372,7 +372,7 @@ public class McpBrowserTabTools {
         if (off.isPresent()) {
             return off.get();
         }
-        toolSites.record(caller.executionId(), caller.context().toolCallId(), BlockedSites.host(url));
+        toolSites.record(caller.executionId(), caller.context().toolCallId(), WebHosts.host(url));
         if (sites.forUser(caller.user().id()).test(url)) {
             return McpToolService.jsonFailure(
                 Map.of("status", "blocked_site", "message", "그룹의 사이트 차단 설정으로 열지 않았다. 사용자가 직접 연다."),
@@ -407,7 +407,7 @@ public class McpBrowserTabTools {
             if (blocked.isPresent()) {
                 return blocked.get();
             }
-            String arrivedSite = BlockedSites.host(arrived);
+            String arrivedSite = WebHosts.host(arrived);
             taskKnowledgeTrail.visitScreen(caller.executionId(), arrivedSite);
             runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), opened.get().id(), arrivedSite);
             Map<String, Object> body = new LinkedHashMap<>(Map.of("status", "ok", "site", arrivedSite));

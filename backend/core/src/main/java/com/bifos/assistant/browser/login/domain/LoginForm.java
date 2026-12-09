@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.login.domain;
 
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.util.List;
 import java.util.Locale;
@@ -35,7 +35,7 @@ public record LoginForm(String url, double timeOrigin, boolean newPassword, List
 
     /** 최상위 호스트다. 소문자이고 끝의 점은 뗀다. */
     public String host() {
-        return BlockedSites.host(url).toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
+        return WebHosts.host(url).toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
     }
 
 

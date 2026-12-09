@@ -5,7 +5,7 @@ import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
@@ -87,7 +87,7 @@ class ServiceConnects implements ServiceConnectRequests {
         if (origin.conversationId() == null) {
             return status(NO_CONVERSATION);
         }
-        String host = BlockedSites.host(url);
+        String host = WebHosts.host(url);
         String site = LoginSites.site(host).orElse(host);
         if (siteBlocks.forUser(user.id()).test(url)) {
             return status(BLOCKED_SITE);

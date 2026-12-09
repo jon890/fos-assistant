@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -298,7 +298,7 @@ final class LoginScreenScript {
 
 
     private static String host(String url) {
-        return BlockedSites.host(url).toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
+        return WebHosts.host(url).toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
     }
 
 

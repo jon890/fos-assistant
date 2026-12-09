@@ -1,7 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.shared.util.Sha256;
 import java.io.IOException;
@@ -187,7 +187,7 @@ final class PageReadScript {
         }
         String text = value.path("text").asString("");
         // 사이트는 식이 실제로 돈 문서의 주소에서 얻는다. 앞서 조회한 탭 목록의 주소는 그 사이 바뀌었을 수 있다
-        String documentSite = BlockedSites.host(value.path("url").asString(""));
+        String documentSite = WebHosts.host(value.path("url").asString(""));
         if (documentSite.isEmpty()) {
             // 식이 돈 문서의 주소를 확인하지 못하면 어느 사이트의 글인지 알 수 없어 버린다
             return PageRead.failed(PageReadStatus.PAGE_CHANGED);

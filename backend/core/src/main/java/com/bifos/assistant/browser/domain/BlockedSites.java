@@ -33,7 +33,7 @@ public final class BlockedSites {
 
     /** 그 주소의 호스트가 관리자가 설정한 목록에 있는가. 주소를 읽지 못하면 거짓이다. */
     public static boolean blocked(String url, Collection<String> sites) {
-        String host = host(url);
+        String host = WebHosts.host(url);
         return !host.isEmpty() && sites.stream().anyMatch(site -> matches(host, site));
     }
 
@@ -43,7 +43,7 @@ public final class BlockedSites {
      * 계정 로그인 호스트는 로그인 전용 목록에서 제외한다. 주소를 읽지 못하면 막는다.
      */
     public static boolean loginBlocked(String url, Collection<String> sites) {
-        String host = host(url);
+        String host = WebHosts.host(url);
         return host.isEmpty() || LOGIN_BLOCKED.stream().anyMatch(site -> matches(host, site))
             || sites.stream().anyMatch(site -> matches(host, site));
     }
@@ -54,7 +54,7 @@ public final class BlockedSites {
      */
     public static Optional<String> site(String input) {
         String value = input == null ? "" : input.strip().toLowerCase(Locale.ROOT);
-        value = value.contains("://") ? host(value) : value.replaceAll("[/?#].*$", "");
+        value = value.contains("://") ? WebHosts.host(value) : value.replaceAll("[/?#].*$", "");
         value = value.replaceFirst("^\\*\\.", "").replaceAll("^\\.+|\\.+$", "");
         return SITE.matcher(value).matches() ? Optional.of(value) : Optional.empty();
     }
@@ -62,37 +62,5 @@ public final class BlockedSites {
 
     private static boolean matches(String host, String site) {
         return host.equals(site) || host.endsWith("." + site);
-    }
-
-
-    /**
-     * 소문자 호스트다. 끝의 점을 뗀다. {@code URI} 가 읽지 못하는 주소(쿼리의 {@code |}, 밑줄 든 호스트)도 Chrome 은 열므로 직접
-     * 자른다. {@code ://} 뒤부터 {@code / ? #} 앞까지에서 사용자 정보와 port 를 뗀다. 호스트가 없으면 빈 글이다.
-     */
-    public static String host(String url) {
-        if (url == null) {
-            return "";
-        }
-        String rest = url.strip();
-        int scheme = rest.indexOf("://");
-        if (scheme < 0) {
-            return "";
-        }
-        rest = rest.substring(scheme + 3);
-        int end = rest.length();
-        for (char stop : new char[] {'/', '?', '#', '\\'}) {
-            int at = rest.indexOf(stop);
-            if (at >= 0 && at < end) {
-                end = at;
-            }
-        }
-        String authority = rest.substring(0, end);
-        String host = authority.substring(authority.lastIndexOf('@') + 1);
-        if (host.startsWith("[")) {
-            host = host.indexOf(']') > 0 ? host.substring(0, host.indexOf(']') + 1) : host;
-        } else if (host.indexOf(':') >= 0) {
-            host = host.substring(0, host.indexOf(':'));
-        }
-        return host.toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
     }
 }

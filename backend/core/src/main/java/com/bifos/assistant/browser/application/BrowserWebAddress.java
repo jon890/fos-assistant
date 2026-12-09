@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.application;
 
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import java.net.InetAddress;
 import java.util.function.Predicate;
 import tools.jackson.databind.JsonNode;
@@ -27,14 +27,14 @@ final class BrowserWebAddress {
      * loopback·사설·link-local IP)가 아니어야 한다. 이름 풀이는 하지 않는다. 막는 사이트는 {@link BrowserSiteBlocks} 가 따로 본다.
      *
      * <p>{@code URI} 로 읽지 않는다. Chrome 은 쿼리의 {@code |} 같은 글자를 그대로 두고 열어, {@code URI} 로 읽으면 공개 페이지를 읽지
-     * 못한다. 호스트는 {@link BlockedSites#host} 로 꺼내고 ASCII 글자, 숫자, 점, 하이픈, 밑줄과 괄호 든 IPv6 만 받는다. {@code %} 로 숨긴
+     * 못한다. 호스트는 {@link WebHosts#host} 로 꺼내고 ASCII 글자, 숫자, 점, 하이픈, 밑줄과 괄호 든 IPv6 만 받는다. {@code %} 로 숨긴
      * 숫자 꼴 호스트를 Chrome 이 풀어 내부 주소로 가는 길을 막는다.
      */
     public static void requireWebAddress(String url) {
         String address = url == null ? "" : url.strip();
         int separator = address.indexOf("://");
         String scheme = separator < 0 ? "" : address.substring(0, separator).toLowerCase(Locale.ROOT);
-        String host = BlockedSites.host(address);
+        String host = WebHosts.host(address);
         if (!("http".equals(scheme) || "https".equals(scheme)) || address.chars().anyMatch(c -> c < 0x21 || c == 0x7f)
             || !HOST.matcher(host).matches() || internalHost(host)) {
             throw new IllegalArgumentException("browser tab url is not a public web address");

@@ -11,7 +11,7 @@ import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
@@ -94,7 +94,7 @@ public class BrowserLoginDriver {
             if (url.isEmpty()) {
                 return Optional.empty();
             }
-            String sourceHost = BlockedSites.host(url.get());
+            String sourceHost = WebHosts.host(url.get());
             AtomicReference<String> loginHost = new AtomicReference<>();
             BrowserUsageHandle hold = loginHold.hold(userId, browser.browser().id(),
                 site -> loginHost.get() == null || LoginSites.cookieDomain(site, loginHost.get()) || LoginSites.cookieDomain(site, sourceHost));

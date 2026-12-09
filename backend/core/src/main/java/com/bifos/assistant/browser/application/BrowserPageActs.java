@@ -10,7 +10,7 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpFailure;
@@ -176,7 +176,7 @@ public class BrowserPageActs {
             if (page.isEmpty()) {
                 return new PageClick(PageClick.Status.UNKNOWN_TAB, "");
             }
-            String site = BlockedSites.host(page.get().url());
+            String site = WebHosts.host(page.get().url());
             Predicate<String> readable = tabs.readable(userId);
             if (!readable.test(page.get().url())) {
                 return new PageClick(PageClick.Status.BLOCKED_SITE, site);
@@ -189,7 +189,7 @@ public class BrowserPageActs {
                 if (!owned.test(target)) {
                     return false;
                 }
-                movedTo.set(BlockedSites.host(target));
+                movedTo.set(WebHosts.host(target));
                 return true;
             }, movedTo);
             PageClick.Status status;

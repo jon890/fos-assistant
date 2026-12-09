@@ -12,7 +12,7 @@ import com.bifos.assistant.browser.application.dto.TabRef;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.CdpConnection;
@@ -249,7 +249,7 @@ public class BrowserTabControl {
                 throw new IllegalStateException("screenshot missing");
             }
             // 찍는 사이 다른 문서로 옮겨 갔으면 읽은 문서와 다른 화면이라 버린다. 주소를 확인하지 못해도 버린다
-            String after = BlockedSites.host(evaluate(connection, context, "location.href").path("result").path("value").asString(""));
+            String after = WebHosts.host(evaluate(connection, context, "location.href").path("result").path("value").asString(""));
             if (!after.equals(read.site())) {
                 return PageRead.failed(PageReadStatus.PAGE_CHANGED);
             }
@@ -371,7 +371,7 @@ public class BrowserTabControl {
      * @param readable {@link #readable(Long)} 이 만든 그 사용자의 판정
      */
     static PageRead readOn(CdpConnection connection, long context, String url, Predicate<String> readable) {
-        return PageReadScript.parse(evaluate(connection, context, PageReadScript.EXPRESSION), BlockedSites.host(url), readable);
+        return PageReadScript.parse(evaluate(connection, context, PageReadScript.EXPRESSION), WebHosts.host(url), readable);
     }
 
 
