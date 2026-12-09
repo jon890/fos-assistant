@@ -21,10 +21,9 @@ import {
 } from "@/components/browser/held-wait-note";
 import { ActivityKindIcon } from "./activity-icon";
 import { memoryLines } from "./activity-memory";
+import { giveBackKey, heldWaitOf } from "./activity-browser-wait";
 import {
   activityLabel,
-  giveBackKey,
-  heldWaitOf,
   type ActivityItem,
   type ActivityItemState,
 } from "./activity-state";

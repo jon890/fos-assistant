@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  activityLabel, applyChatEvent, emptyActivity, failActivity, fromTree, giveBackKey, heldWaitOf,
+  activityLabel, applyChatEvent, emptyActivity, failActivity, fromTree,
 } from "../../src/components/chat/activity/activity-state.ts";
+import { giveBackKey, heldWaitOf } from "../../src/components/chat/activity/activity-browser-wait.ts";
 import { activityOutcome, activityUses } from "../../src/components/chat/activity/activity-summary.ts";
 import { formatSeconds } from "../../packages/shared/src/lib/format.ts";
 import {
