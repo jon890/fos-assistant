@@ -287,6 +287,8 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 
 #### Playwright 연결과 이미지 실측
 
+사용자 확인 2026-12-10. 연결과 창 관리는 Playwright가 맡는다. 화면 읽기, 사진, 문서 한 건은 기존 결과를 유지하기 위해 Playwright의 `CDPSession`으로 브라우저 명령을 보내고, 3단계부터 누르기와 묶음 조작에는 Playwright의 `Page` API를 쓴다.
+
 [`connectOverCDP`](https://playwright.dev/docs/api/class-browsertype#browser-type-connect-over-cdp)에 `noDefaults: true` 를 주어 기본 브라우저 컨텍스트의 내려받기와 화면 설정을 유지한다. `ConnectOverCDPTransport` 로 서비스 프로세스 안에서만 메시지를 조정하고 Chromium 의 기존 loopback CDP 에 연결한다. 추가로 요청을 받는 포트는 열지 않는다. 바깥의 기존 CDP 중계는 그대로 쓴다. Chromium의 대상 생성과 종료 알림으로 창의 순서와 부모를 기억한다. 브라우저 수준에서는 탭에 자동으로 붙지 않는다. 동작에 필요한 탭에 명시적으로 붙여 Playwright의 `Page`로 받는다. 그 탭의 iframe과 worker에는 대기 없이 붙는다. 클릭으로 열린 창도 클릭 전에 부모 번호로 생성 알림을 구독해 찾아낸 뒤 같은 방식으로 붙는다.
 
 Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스 정지 중 `window.open`으로 연 문서가 2.5초 안에 뜨지 않았고, 서비스 종료 뒤 2.5초 더 기다려도 열리지 않았다. 명시적으로 붙인 방식에서는 Playwright 클릭으로 새 창을 열고 그 창의 제목 읽기, 클릭, 사진(9,156바이트)을 확인했다. 다른 사이트 iframe에서도 버튼 클릭과 결과 기다리기가 성공했다.
