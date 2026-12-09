@@ -75,7 +75,7 @@ export function LoginCard({
     shared,
   );
   const { state } = login;
-  // 사람이 할 것이 정해진 단계(휴대폰 승인, 인증번호, 보안 질문, 그림 글자)면 접힌 카드도 펼쳐 안내를 보인다
+  // 사람이 할 것이 정해진 단계(휴대폰 승인, 인증번호, 보안 질문, 그림 글자, 정보 제공 동의, 계정 고르기)면 접힌 카드도 펼쳐 안내를 보인다
   const waiting = WAITING_STEPS.includes(state?.step ?? "UNKNOWN");
   if (waiting && !expanded) setExpanded(true);
   const close = () => onScreenChange(false);
@@ -204,6 +204,8 @@ const WAITING_STEPS: readonly LoginCardState["step"][] = [
   "CODE",
   "QUESTION",
   "CAPTCHA",
+  "CONSENT",
+  "ACCOUNT",
 ];
 
 /** 접힌 카드와 한 줄 카드의 틀이다. 테두리와 바탕은 안쪽 부품이 그린다. */
@@ -224,6 +226,8 @@ function bandText(
   if (step === "CODE") return { title: `${name} 인증번호`, sub };
   if (step === "QUESTION") return { title: `${name} 보안 질문`, sub };
   if (step === "CAPTCHA") return { title: `${name} 그림 글자 확인`, sub };
+  if (step === "CONSENT" || step === "ACCOUNT")
+    return { title: `${name} 로그인`, sub };
   if (step === "NOT_LOGIN")
     return { title: `${name} 로그인`, sub: "로그인 화면을 찾지 못했어요" };
   return {

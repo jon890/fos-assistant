@@ -1,6 +1,7 @@
 name: Browser image
 
-# 사용자 브라우저 이미지(browser-image/)를 빌드하고 합성 망에 띄워 CDP, 화면 사진, screencast, 접속 제한을 확인한다.
+# 사용자 브라우저 이미지(browser-image/)를 빌드하고 합성 망에 띄워 CDP, 화면 사진, screencast, 접속 제한, 브라우저 서비스를 확인한다.
+# 프로세스 수 한도(--pids-limit)와 렌더러 상한(--renderer-limit)은 browser-image/entrypoint.ts 의 RENDERER_PROCESS_LIMIT 주석이 근거로 적은 값이다.
 # 이미지는 게시하지 않는다. 운영 이미지는 운영 저장소가 우리 환경의 값을 빌드 인자로 넣어 만든다.
 # 빌드 인자와 망은 운영 값과 겹치지 않는 합성 값이다. 망은 시험용 대역(198.18.0.0/15)을 쓴다.
 # 브라우저 이미지를 바꾼 PR 에서 돌고, 배포판 Chromium 이 바뀌어 깨지는 것을 잡으려고 매주 한 번 main 에서 돈다.
@@ -25,7 +26,7 @@ concurrency:
 jobs:
   build-and-probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -50,7 +51,7 @@ jobs:
         run: |
           node browser-image/scripts/probe.ts --image browser-image-probe:ci \
             --subnet 198.18.100.0/24 --backend-address 198.18.100.2 --cdp-port 47311 --shm-mb 320 \
-            --profile-dir /srv/probe-profile
+            --profile-dir /srv/probe-profile --pids-limit 512 --renderer-limit 8
 
   # 정기 실행과 수동 실행이 main 에서 실패하면 라벨 붙은 이슈 하나에 모은다. 열린 이슈가 있으면 댓글만 단다.
   # 이슈는 공개된다. 실행 주소만 적는다.
