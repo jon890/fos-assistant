@@ -1,0 +1,22 @@
+{
+  "설명": "합성 열쇠로 만든 서명 견본이다. 서비스 테스트와 Control Plane 테스트가 같은 값을 읽는다. 운영 값이 아니다",
+  "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "authKeyHex": "147de1bc2bd0892d7aa55bbae4cb317ead56029b488ccbb885fd16d57b6a7017",
+  "sealKeyHex": "b3a671aa05974d8353f843675e699afcb6b7108ebede1758c5fbb2e04f89c77c",
+  "request": {
+    "method": "GET",
+    "path": "/v1/ready",
+    "caller": "system",
+    "time": "1765238400000",
+    "deadline": "5000",
+    "nonce": "fixtureNonce000000001",
+    "body": "",
+    "signature": "b50c73830bf14ffa9b922b3c063e85ae09f2451c6cb0a956a1413773d866f41a"
+  },
+  "response": {
+    "nonce": "fixtureNonce000000001",
+    "status": 200,
+    "body": "{\"ok\":true,\"result\":{\"service\":\"fos-browser-service\",\"operations\":[\"ready\",\"startup.trim\"],\"chromium\":true}}",
+    "signature": "c42d68b395510ba1229d8c36e9e4f8af402c19cf2b33ae86de55ca29aaccbbfa"
+  }
+}
