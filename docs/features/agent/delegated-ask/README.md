@@ -1,6 +1,6 @@
 # 맡은 에이전트의 질문 카드
 
-상태: 일부 구현
+상태: 구현됨
 
 covers: `docs/features/agent/delegated-ask/spec.md`, `docs/features/agent/delegated-ask/design.md`, `backend/core/src/main/java/com/bifos/assistant/orchestration/application/DelegatedAsks.java`, `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedAskAnswers.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/domain/AskContent.java`, `backend/core/src/main/java/com/bifos/assistant/usage/execution/infra/DelegatedAskRepository.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/application/SubtaskRunner.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpAskTool.java`, `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/WaitingAsksInstructions.java`, `backend/core/src/main/resources/quality/bundles/delegated-ask.json`, `web/src/lib/delegated-ask.ts`, `web/src/components/chat/delegated-ask-card.tsx`, `web/src/app/api/chat/conversations/[conversationId]/works/[workId]/asks/[askId]/answer/route.ts`
 
@@ -20,3 +20,10 @@ covers: `docs/features/agent/delegated-ask/spec.md`, `docs/features/agent/delega
 - 답 받기와 이어 가기: `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedAskAnswers.java`
 - 질문 카드 화면: `web/src/components/chat/delegated-ask-card.tsx`
 - 여러 기능을 거치는 여정은 [맡긴 일이 끝나기까지](../../../flows/delegated-work.md) 가 한 장으로 보인다.
+
+## 남은 일
+
+설계의 다섯 PR 은 모두 머지됐다. 남은 것은 운영에서만 볼 수 있는 확인이다.
+
+- 질문 카드 답을 기억해 다음 같은 종류의 질문에서 권장으로 고르는지: 맡길 때 그 기억을 정해진 조건이 아니라 권장 후보로 넘기게 고친 뒤(#1626) 배포하고, 품질 묶음 `delegated-ask` 를 다시 돌려 `card-answer-becomes-recommendation` 문항이 통과하는지 본다.
+- 사람 계정으로 한 번 왕복: 묶음 문항으로 볼 수 없는 실제 브라우저 화면에서 질문 카드를 받고 답해 같은 일이 이어지는지 본다.
