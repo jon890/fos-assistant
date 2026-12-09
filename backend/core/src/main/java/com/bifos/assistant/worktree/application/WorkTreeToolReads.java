@@ -2,7 +2,7 @@ package com.bifos.assistant.worktree.application;
 
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.chat.artifact.application.MessageFileTexts;
-import com.bifos.assistant.chat.artifact.application.dto.MessageFile;
+import com.bifos.assistant.shared.contract.common.MessageFile;
 import com.bifos.assistant.chat.conversation.application.AnswerTexts;
 import com.bifos.assistant.finishedwork.application.FinishedWorkService;
 import com.bifos.assistant.finishedwork.application.dto.FinishedDetail;
@@ -256,7 +256,7 @@ public class WorkTreeToolReads implements WorkTreeReads {
             Map<String, Object> one = new LinkedHashMap<>();
             one.put("link", FILE_LINK + file.id());
             putIfPresent(one, "title", file.title());
-            one.put("type", file.type());
+            one.put("type", file.type().value());
             links.add(one);
         });
         detail.put("links", links);

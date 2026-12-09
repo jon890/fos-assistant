@@ -129,7 +129,11 @@ contracts/
 | 영역 | 생성하는 응답 | 남은 범위 |
 | --- | --- | --- |
 | 기억 | 기억 영역의 응답 | |
-| 플러그인 연결과 공통 | 연결, 목록, OAuth, 허락, 승인과 상품 제안 응답. 오류 응답과 원고, 금융, 결제 카드 공통 모델 | 첨부 응답은 끝난 일과 실행 트리의 참조를 함께 옮긴다. |
+| 플러그인 연결과 공통 | 연결, 목록, OAuth, 허락, 승인과 상품 제안 응답. 오류 응답과 원고, 금융, 결제 카드 공통 모델. 끝난 일과 실행 트리가 함께 쓰는 첨부 응답 | |
+| 할 일 | | 할 일과 확인 응답 |
+| 에이전트와 관리자 | | 도구 묶음과 그 항목 응답 |
+| 끝난 일 | | 첨부를 담는 끝난 일 응답 |
+| 실행 트리 | | 첨부를 담는 실행 트리 항목 응답 |
 
 - OpenAPI Generator Gradle 플러그인이 영역 파일마다 `build/generated/openapi` 에 record 를 만든다. 템플릿은 `contracts/templates/java-record/` 에 둔다. 참고 저장소의 `java-record` 템플릿과 같은 방식이고, 지금 계약이 쓰는 record 와 enum 부분만 이 저장소에서 새로 썼다. 참고 저장소는 공개 저장소가 아니라 원문을 옮기지 않았고, 그 템플릿의 `oneOf` 부모는 해당 스키마를 가진 영역을 옮길 때 더한다. 상품 제안 응답의 `snapshot`과 `choice`는 임의의 JSON 값이므로 `schemaMappings`로 Jackson의 `JsonNode`에 연결한다.
 - 만드는 것은 응답 record 와 enum 이다. 이름이 `Request` 로 끝나는 스키마는 만들지 않는다. REQ6 이 응답 DTO 를 대상으로 하고 생성 record 에는 검증 annotation 이 없기 때문이다. 요청 record 는 Bean Validation 을 달아 직접 쓰고, 요청 칸의 값이 계약 enum 이면 생성 enum 을 그 칸의 타입으로 쓴다.

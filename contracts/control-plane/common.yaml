@@ -455,6 +455,9 @@ components:
         ahead:
           type: integer
           description: 앞에 선 수. GAVE_UP 이면 0 이다
+    MessageFileType:
+      type: string
+      enum: [HTML, IMAGE, FILE]
     MessageFile:
       type: object
       description: 답 메시지 하나에 묶인 결과물 파일이다. 맡긴 일의 결과를 전한 답의 HTML 과 그림 결과물, 넣기 도구가 넣은 파일이다
@@ -472,8 +475,7 @@ components:
           type: string
           description: 대화 결과물 폴더 안의 경로나 보관본의 경로. 지운 넣은 파일은 빈 글이다
         type:
-          type: string
-          enum: [HTML, IMAGE, FILE]
+          $ref: '#/components/schemas/MessageFileType'
         deleted:
           type: boolean
           description: 정리나 사람이 지웠다. 화면은 링크 없이 지운 파일로 보인다
