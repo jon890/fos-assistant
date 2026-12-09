@@ -1,6 +1,6 @@
 package com.bifos.assistant.finishedwork.application;
 
-import com.bifos.assistant.chat.artifact.application.dto.MessageFile;
+import com.bifos.assistant.shared.contract.common.MessageFile;
 import com.bifos.assistant.chat.conversation.application.dto.ConversationFact;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.connector.action.domain.ApprovalGroupKey;

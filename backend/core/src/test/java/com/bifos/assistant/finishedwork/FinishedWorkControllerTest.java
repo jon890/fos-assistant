@@ -19,6 +19,8 @@ import com.bifos.assistant.finishedwork.domain.type.FinishedState;
 import com.bifos.assistant.finishedwork.presentation.FinishedWorkController;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.contract.common.MessageFile;
+import com.bifos.assistant.shared.contract.common.MessageFileType;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import java.time.Instant;
@@ -50,7 +52,8 @@ class FinishedWorkControllerTest {
             LocalDate.parse("2026-12-04"), true, List.of(
                 new FinishedItem("task:42", FinishedKind.TASK, FinishedState.DONE, Instant.parse("2026-12-04T01:00:00Z"),
                     LocalDate.parse("2026-12-04"), null, new AgentLabel("shop", "쇼핑 도우미", null, null),
-                    FinishedDetail.task("찾았어요.", null, List.of()), new ChatPlace(ROOM, 41L, null, "task:42"), List.of()))));
+                    FinishedDetail.task("찾았어요.", null, List.of()), new ChatPlace(ROOM, 41L, null, "task:42"),
+                    List.of(new MessageFile(4294967297L, null, "", MessageFileType.FILE, true))))));
 
         mvc.perform(get("/api/v1/finished-work"))
             .andExpect(status().isOk())
@@ -67,6 +70,11 @@ class FinishedWorkControllerTest {
             .andExpect(jsonPath("$.items[0].detail.result").value("찾았어요."))
             .andExpect(jsonPath("$.items[0].chat.conversationId").value(ROOM.toString()))
             .andExpect(jsonPath("$.items[0].chat.executionId").value(41))
+            .andExpect(jsonPath("$.items[0].files[0].id").value(4294967297L))
+            .andExpect(jsonPath("$.items[0].files[0].title").hasJsonPath())
+            .andExpect(jsonPath("$.items[0].files[0].title").isEmpty())
+            .andExpect(jsonPath("$.items[0].files[0].type").value("FILE"))
+            .andExpect(jsonPath("$.items[0].files[0].deleted").value(true))
             .andExpect(jsonPath("$.items[0].chat.card").value("task:42"));
         verify(service).list(MEMBER, null);
     }

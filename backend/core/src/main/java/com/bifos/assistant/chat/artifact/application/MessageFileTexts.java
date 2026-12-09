@@ -2,7 +2,7 @@ package com.bifos.assistant.chat.artifact.application;
 
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactFile;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultContent;
-import com.bifos.assistant.chat.artifact.application.dto.MessageFile;
+import com.bifos.assistant.shared.contract.common.MessageFile;
 import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.HtmlText;
 import com.bifos.assistant.chat.artifact.domain.VaultFileType;
@@ -50,9 +50,9 @@ public class MessageFileTexts {
         }
         try {
             String text = switch (file.type()) {
-                case "HTML" -> html(ownerUserId, file.id());
-                case "FILE" -> put(ownerUserId, file);
-                default -> null;
+                case HTML -> html(ownerUserId, file.id());
+                case FILE -> put(ownerUserId, file);
+                case IMAGE -> null;
             };
             return Optional.ofNullable(text).filter(found -> !found.isBlank()).map(found -> cut(found, limit));
         } catch (ApiException ex) {

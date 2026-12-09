@@ -1,7 +1,7 @@
 package com.bifos.assistant.finishedwork.application;
 
 import com.bifos.assistant.chat.artifact.application.MessageFiles;
-import com.bifos.assistant.chat.artifact.application.dto.MessageFile;
+import com.bifos.assistant.shared.contract.common.MessageFile;
 import com.bifos.assistant.chat.conversation.application.AnswerTexts;
 import com.bifos.assistant.chat.conversation.application.ConversationFacts;
 import com.bifos.assistant.connector.approval.application.FinishedApprovals;
