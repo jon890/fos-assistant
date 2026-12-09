@@ -78,11 +78,19 @@ public class BrowserCurrentScreen {
 
     /** 인계 전에 지금 화면을 남기거나 오래된 딸린 창부터 설정 상한에 맞춘다. 임시 문서는 순서에 포함되지 않는다. */
     public void trim(Long browserId, URI cdp, int maxAttached, Set<String> guarded, boolean finishing) {
+        trim(browserId, cdp, maxAttached, guarded, finishing, false);
+    }
+
+
+    public void trim(Long browserId, URI cdp, int maxAttached, Set<String> guarded, boolean finishing, boolean onlyOverflow) {
         Windows windows = browsers.computeIfAbsent(browserId, unused -> new Windows());
         synchronized (windows) {
             CdpTarget active = snapshot(browserId, cdp).current();
             List<String> order = List.copyOf(windows.order);
             int limit = finishing ? 1 : maxAttached + 1;
+            if (onlyOverflow && order.size() <= limit) {
+                return;
+            }
             for (String id : order) {
                 if (windows.order.size() <= limit) {
                     break;

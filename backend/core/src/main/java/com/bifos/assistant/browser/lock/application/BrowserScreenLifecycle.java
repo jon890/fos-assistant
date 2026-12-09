@@ -27,6 +27,7 @@ public class BrowserScreenLifecycle {
     private final BrowserRuntime runtime;
     private final BrowserCurrentScreen screens;
     private final BrowserLoginHold login;
+    private final BrowserHumanCharge charge;
     private final ObjectProvider<BrowserScreens> remote;
     private final TransactionTemplate transactions;
 
@@ -66,12 +67,22 @@ public class BrowserScreenLifecycle {
     }
 
 
+    void enforceLimit(Long userId) {
+        trim(userId, false, true);
+    }
+
+
     void trim(Long userId, boolean finishing) {
+        trim(userId, finishing, false);
+    }
+
+
+    private void trim(Long userId, boolean finishing, boolean onlyOverflow) {
         login.exclusive(userId, () -> {
-            if (!login.held(userId)) {
+            if (!login.held(userId) && !charge.human(userId)) {
                 running(userId).filter(browser -> !browser.heldByHuman()).ifPresent(browser ->
                     runtime.cdpAddress(browser.containerId()).ifPresent(cdp ->
-                        screens.trim(browser.id(), cdp, properties.current().attachedWindowMax(), login.guarded(userId), finishing)));
+                        screens.trim(browser.id(), cdp, properties.current().attachedWindowMax(), login.guarded(userId), finishing, onlyOverflow)));
             }
             return null;
         });

@@ -367,11 +367,16 @@ public class BrowserTurns {
         String expired;
         Optional<String> granted = Optional.empty();
         boolean cleanup;
+        boolean enforceLimit;
         synchronized (line) {
             var result = BrowserTurnRefresh.apply(line, states, since, clock.instant(), properties.current(), human, handoff, remoteOpen, keys);
             granted = result.granted();
             cleanup = result.cleanup();
             expired = result.expired();
+            enforceLimit = line.holder != null && line.holder.used && line.reserved.isEmpty() && !line.passing;
+        }
+        if (enforceLimit) {
+            screens.enforceLimit(userId);
         }
         if (cleanup) {
             boolean passed = false;

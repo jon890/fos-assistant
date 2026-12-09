@@ -286,4 +286,9 @@ final class McpBrowserActPlan {
         return McpToolService.jsonFailure(Map.of("status", "login_in_progress", "message", "로그인이 진행 중이다. 끝난 뒤 다시 한다."),
             ToolFailureText.askUser("login_in_progress"));
     }
+
+    static Map<String, Object> readOnly() {
+        return McpToolService.jsonFailure(Map.of("status", "read_only_run", "message", "이 실행은 화면을 조작할 수 없다. 필요한 조작은 제안으로 남긴다."),
+            ToolFailureText.askUser("read_only_run"));
+    }
 }

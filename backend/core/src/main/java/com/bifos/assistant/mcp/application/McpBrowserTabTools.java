@@ -184,7 +184,7 @@ public class McpBrowserTabTools {
 
 
     public Map<String, Object> act(McpCaller caller, List<PageStep> steps, boolean handoff) {
-        return onCurrent(caller, id -> actPage(caller, id, steps, handoff));
+        return refuseAct(caller).orElseGet(() -> onCurrent(caller, id -> actPage(caller, id, steps, handoff)));
     }
 
 
@@ -195,20 +195,20 @@ public class McpBrowserTabTools {
 
 
     public Map<String, Object> act(McpCaller caller, String tabId, List<PageStep> steps, boolean handoff) {
-        Optional<Map<String, Object>> refused = ready(caller);
+        Optional<Map<String, Object>> refused = refuseAct(caller).or(() -> ready(caller));
         return refused.orElseGet(() -> actPage(caller, tabId, steps, handoff));
     }
 
 
-    private Map<String, Object> actPage(McpCaller caller, String tabId, List<PageStep> steps, boolean handoff) {
+    private Optional<Map<String, Object>> refuseAct(McpCaller caller) {
         if (access.writeBlocked(caller)) {
-            return McpToolService.jsonFailure(Map.of("status", "read_only_run", "message", "이 실행은 화면을 조작할 수 없다. 필요한 조작은 제안으로 남긴다."),
-                ToolFailureText.askUser("read_only_run"));
+            return Optional.of(McpBrowserActPlan.readOnly());
         }
-        Optional<Map<String, Object>> refused = McpBrowserActPlan.noConversation(caller);
-        if (refused.isPresent()) {
-            return refused.get();
-        }
+        return McpBrowserActPlan.noConversation(caller);
+    }
+
+
+    private Map<String, Object> actPage(McpCaller caller, String tabId, List<PageStep> steps, boolean handoff) {
         Map<String, Object> failure = new LinkedHashMap<>();
         PageRead read = readPage(caller, tabId, failure, false);
         if (read == null) {
