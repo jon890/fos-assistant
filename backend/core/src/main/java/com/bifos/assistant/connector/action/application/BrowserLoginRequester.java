@@ -23,7 +23,6 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
-import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.notification.application.NotificationService;
@@ -286,8 +285,8 @@ class BrowserLoginRequester implements BrowserLoginRequests {
                 if (actions.touchHandoff(card.id(), clock.instant()) != 1) {
                     return false;
                 }
-                SealedText sealed = bodies.sealHandoffGuide(card, guide);
-                actions.guideHandoff(card.id(), sealed.content(), sealed.keyId());
+                // 위 갱신이 줄을 잠갔다. 다시 읽은 줄의 비서 글을 덮으면 커밋 때 함께 적힌다
+                actions.findById(card.id()).ifPresent(locked -> bodies.guideHandoff(locked, guide));
                 new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(card));
                 return true;
             }));

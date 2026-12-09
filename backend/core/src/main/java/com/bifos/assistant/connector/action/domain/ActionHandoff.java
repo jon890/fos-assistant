@@ -98,7 +98,7 @@ public class ActionHandoff {
     }
 
 
-    /** 화면에 보일 봉인한 비서 글을 적는다. 막 적은 줄의 넘기기에만 쓴다. 열린 카드를 다시 쓸 때는 저장소의 조건부 갱신으로 덮는다. */
+    /** 화면에 보일 봉인한 비서 글을 적는다. 둘 다 null 이면 지운다. 막 적은 줄이나 잠근 줄의 넘기기에만 쓴다. */
     public ActionHandoff guide(String stored, Long keyId) {
         this.guide = stored;
         this.guideKeyId = keyId;

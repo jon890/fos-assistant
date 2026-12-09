@@ -22,7 +22,6 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
-import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
@@ -107,7 +106,6 @@ class BrowserLoginRequesterTest {
             saved.set(call.getArgument(0));
             return call.getArgument(0);
         });
-        when(bodies.sealHandoffGuide(any(), any())).thenAnswer(call -> new SealedText(call.getArgument(1), null));
         when(transactions.execute(any())).thenAnswer(call -> ((TransactionCallback<Object>)call.getArgument(0)).doInTransaction(
             mock(TransactionStatus.class)));
         doAnswer(call -> {
@@ -511,7 +509,6 @@ class BrowserLoginRequesterTest {
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", "새 안내")).isEqualTo(BrowserLoginRequests.REQUESTED);
 
         verify(bodies, never()).guideHandoff(any(), any());
-        verify(actions, never()).guideHandoff(anyLong(), any(), any());
     }
 
 
@@ -522,13 +519,17 @@ class BrowserLoginRequesterTest {
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(open));
         when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("kakao.com"));
         when(actions.touchHandoff(eq(90L), any())).thenReturn(1);
+        ConnectorAction locked = openCard(CONVERSATION, "TAB1");
+        when(actions.findById(90L)).thenReturn(Optional.of(locked));
 
         requester.requestLogin(OWNER, ORIGIN, "TAB1", "  카카오톡으로 온 확인을 눌러 주세요 ");
         requester.requestLogin(OWNER, ORIGIN, "TAB1", "\u200b ");
 
-        InOrder order = inOrder(actions);
-        order.verify(actions).guideHandoff(90L, "카카오톡으로 온 확인을 눌러 주세요", null);
-        order.verify(actions).guideHandoff(90L, null, null);
+        InOrder order = inOrder(actions, bodies);
+        order.verify(actions).touchHandoff(eq(90L), any());
+        order.verify(bodies).guideHandoff(locked, "카카오톡으로 온 확인을 눌러 주세요");
+        order.verify(actions).touchHandoff(eq(90L), any());
+        order.verify(bodies).guideHandoff(locked, null);
         verify(actions, never()).saveAndFlush(any());
     }
 
@@ -541,7 +542,6 @@ class BrowserLoginRequesterTest {
         requester.requestLogin(OWNER, ORIGIN, "TAB1", "인증 번호를 넣어 주세요");
 
         verify(bodies, never()).guideHandoff(any(), any());
-        verify(actions, never()).guideHandoff(anyLong(), any(), any());
     }
 
 

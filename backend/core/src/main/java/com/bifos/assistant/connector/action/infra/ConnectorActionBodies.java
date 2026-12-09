@@ -91,20 +91,15 @@ public class ConnectorActionBodies implements ConnectorActionBodyOpener {
 
 
     /**
-     * 막 적은 줄의 넘기기에 화면에 보일 비서 글을 봉인해 적는다(docs/features/browser/handoff-screen/design.md 의 「서버의 비서 글(3번)」 3). 넘기기나
-     * 글이 없으면 아무것도 하지 않는다.
+     * 넘기기에 화면에 보일 비서 글을 봉인해 적는다(docs/features/browser/handoff-screen/design.md 의 「서버의 비서 글(3번)」 3). 글이 없으면 앞 글을
+     * 지운다. 다른 실행이 다시 쓰는 열린 카드에 앞 실행의 안내가 남지 않게 하려는 것이다. 넘기기가 없으면 아무것도 하지 않는다.
      */
     public void guideHandoff(ConnectorAction action, String plain) {
-        if (action.handoff() != null && plain != null) {
-            var sealed = seal(action, "handoff_guide", plain);
-            action.handoff().guide(sealed.content(), sealed.keyId());
+        if (action.handoff() == null) {
+            return;
         }
-    }
-
-
-    /** 열린 카드를 다시 쓸 때 저장소의 조건부 갱신에 넣을 봉인한 비서 글이다. 글이 없으면 두 값 모두 null 이라 앞 글을 지운다. */
-    public SealedText sealHandoffGuide(ConnectorAction action, String plain) {
-        return plain == null ? new SealedText(null, null) : seal(action, "handoff_guide", plain);
+        var sealed = plain == null ? new SealedText(null, null) : seal(action, "handoff_guide", plain);
+        action.handoff().guide(sealed.content(), sealed.keyId());
     }
 
 

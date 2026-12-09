@@ -384,8 +384,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update ConnectorAction a
-            set a.storedArgsJson = null, a.argsKeyId = null,
-                a.storedResultText = null, a.resultKeyId = null,
+            set a.storedArgsJson = null, a.argsKeyId = null, a.storedResultText = null, a.resultKeyId = null,
                 a.handoff.note = null, a.handoff.noteKeyId = null,
                 a.handoff.guide = null, a.handoff.guideKeyId = null, a.bodyErasedAt = :now
             where a.id in :ids and a.bodyErasedAt is null
@@ -498,13 +497,4 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     @Modifying(flushAutomatically = true)
     @Query("update ConnectorAction a set a.handoff.at = :at where a.id = :id and a.handoff.closedAt is null")
     int touchHandoff(@Param("id") Long id, @Param("at") Instant at);
-
-
-    /**
-     * 열린 로그인 카드를 다른 실행이 다시 쓸 때 화면에 보일 비서 글을 덮는다. 새 글이 없으면 두 칸을 비워 앞 실행의 안내를 남기지 않는다. 닫힌 줄은 바꾸지
-     * 않는다(docs/features/browser/handoff-screen/design.md 의 「서버의 비서 글(3번)」 3).
-     */
-    @Modifying(flushAutomatically = true)
-    @Query("update ConnectorAction a set a.handoff.guide = :guide, a.handoff.guideKeyId = :keyId where a.id = :id and a.handoff.closedAt is null")
-    int guideHandoff(@Param("id") Long id, @Param("guide") String guide, @Param("keyId") Long keyId);
 }

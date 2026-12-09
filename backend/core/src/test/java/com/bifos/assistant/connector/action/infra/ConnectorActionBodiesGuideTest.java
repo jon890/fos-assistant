@@ -67,20 +67,22 @@ class ConnectorActionBodiesGuideTest {
         assertThat(handoff.guideKeyId()).isEqualTo(5L);
         assertThat(handoff.note()).isNull();
         assertThat(bodies.handoffGuide(action)).isEqualTo("인증 번호를 넣어 주세요");
-        assertThat(bodies.sealHandoffGuide(action, "다시").content()).contains("column:handoff_guide");
     }
 
 
     @Test
-    @DisplayName("글이 없으면 다시 쓰는 카드의 봉인 값은 둘 다 null 이라 앞 글을 지우고, 넘기기에 글이 없으면 푼 값도 null 이다")
-    void missingGuideIsNull() {
+    @DisplayName("글 없이 다시 적으면 앞 글과 key 번호를 지우고, 넘기기에 글이 없으면 푼 값도 null 이다")
+    void missingGuideClears() {
         ConnectorActionBodies bodies = new ConnectorActionBodies(new FakeCipher(true));
-        ConnectorAction action = action(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.parse("2026-12-10T00:00:00Z")));
+        ActionHandoff handoff = ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.parse("2026-12-10T00:00:00Z"));
+        ConnectorAction action = action(handoff);
+        bodies.guideHandoff(action, "앞 실행의 안내");
 
         bodies.guideHandoff(action, null);
 
+        assertThat(handoff.guide()).isNull();
+        assertThat(handoff.guideKeyId()).isNull();
         assertThat(bodies.handoffGuide(action)).isNull();
-        assertThat(bodies.sealHandoffGuide(action, null)).isEqualTo(new SealedText(null, null));
     }
 
 
