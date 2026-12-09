@@ -79,7 +79,7 @@ class BrowserScreenSessionTest {
         assertThat(sink.data("tabs"))
             .containsExactly(
                 List.of(Map.of("id", "T1", "title", "첫 탭", "url", "https://example.com/", "active", true, "agent", false, "site", "example.com")));
-        assertThat(sink.data("screen")).containsExactly(Map.of("title", "첫 탭", "url", "https://example.com/", "attached", false));
+        assertThat(sink.data("screen")).containsExactly(Map.of("title", "첫 탭", "url", "https://example.com/", "attached", false, "site", "example.com"));
         assertThat(usage.inUse(BROWSER_ID)).isTrue();
     }
 
@@ -240,9 +240,9 @@ class BrowserScreenSessionTest {
         Thread.sleep(100);
 
         assertThat(sink.data("screen")).containsExactly(
-            Map.of("title", "첫 탭", "url", "https://example.com/", "attached", false),
-            Map.of("title", "로그인", "url", "https://example.com/popup", "attached", true),
-            Map.of("title", "첫 탭", "url", "https://example.com/", "attached", false));
+            Map.of("title", "첫 탭", "url", "https://example.com/", "attached", false, "site", "example.com"),
+            Map.of("title", "로그인", "url", "https://example.com/popup", "attached", true, "site", "example.com"),
+            Map.of("title", "첫 탭", "url", "https://example.com/", "attached", false, "site", "example.com"));
     }
 
 
@@ -254,7 +254,7 @@ class BrowserScreenSessionTest {
         cdp.pages.set(0, new CdpTarget("T1", "다음", "https://example.com/next"));
 
         await(() -> sink.data("screen").size() >= 2);
-        assertThat(sink.data("screen").get(1)).isEqualTo(Map.of("title", "다음", "url", "https://example.com/next", "attached", false));
+        assertThat(sink.data("screen").get(1)).isEqualTo(Map.of("title", "다음", "url", "https://example.com/next", "attached", false, "site", "example.com"));
     }
 
 

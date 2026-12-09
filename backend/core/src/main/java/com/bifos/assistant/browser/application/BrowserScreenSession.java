@@ -16,7 +16,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
@@ -404,8 +403,7 @@ public class BrowserScreenSession {
 
     /** 지금 화면의 제목, 주소, 딸린 창 여부를 알린다. 앞서 보낸 것과 같으면 보내지 않는다. 받는 쪽이 끊겼으면 화면을 닫는다. */
     private void sendScreen(BrowserWindowSnapshot screen) {
-        Map<String, Object> view = Map.of("title", Objects.requireNonNullElse(screen.current().title(), ""), "url",
-            Objects.requireNonNullElse(screen.current().url(), ""), "attached", screen.attached());
+        Map<String, Object> view = BrowserScreenTabs.screen(screen.current(), screen.attached());
         synchronized (lock) {
             if (view.equals(shownScreen)) {
                 return;
