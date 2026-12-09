@@ -1159,6 +1159,7 @@ action을 지우면 실행 내용도 지운다.
 `user_id` 에 외래 키를 둔다. 사용자 줄이 지워지면 이 줄도 지워진다.
 쿠키, 저장소, 열린 주소, 화면 프레임은 이 표에 없다. 로그인 세션은 프로필 디렉터리에만 남는다.
 `human_held_at` 은 사람이 "직접 할게요" 로 브라우저를 쥔 시각이고 `RUNNING` 일 때만 뜻이 있다. 엔티티는 읽기만 하고 회수와 돌려주기는 조건부 갱신으로만 쓴다. 돌려주기, 끄기와 상태 맞추기만 비운다. 화면을 닫아도, 10분이 지나도 비우지 않는다. 결정은 [ADR-20261116 / browser-lock](../../docs/adr/ADR-20261116-browser-lock.md) 과 그것을 개정한 [ADR-20261208 / browser-owner](../../docs/adr/ADR-20261208-browser-owner.md) 가 갖는다.
+`service_container_id` 는 브라우저 서비스의 열쇠 파일을 넘겨받고 뜬 컨테이너의 번호다. 켜기가 줄을 `RUNNING` 으로 둘 때 `container_id` 와 같은 값을 적고, 끄기와 상태 맞추기가 함께 비운다. 두 값이 다르면 그 컨테이너는 열쇠를 받지 못한 것이라 다음에 쓸 때 껐다 켠다. 열쇠는 이 표에 두지 않는다. 설계는 [브라우저 서비스 설계](../../docs/features/browser/browser-service/design.md) 의 "열쇠" 가 갖는다.
 `agent_control_at` 은 이전 버전으로 되돌릴 때 쓰는 컬럼이다. 현재 스위치는 `app_user.browser_agent_off_at` 에 있다.
 
 ### browser_saved_login

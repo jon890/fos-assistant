@@ -178,7 +178,7 @@ class BrowserGatewayTokensTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             baseUrl,
-            null);
+            null, null);
     }
 
 

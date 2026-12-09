@@ -2,6 +2,7 @@ package com.bifos.assistant.connector;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -21,6 +22,8 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.browser.domain.BrowserUse;
+import com.bifos.assistant.browser.application.UserBrowserRevival;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -42,9 +45,10 @@ class ConnectorApprovalBrowserTest {
 
     private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
     private final ConnectorCatalogCache catalog = mock(ConnectorCatalogCache.class);
+    private final UserBrowserRevival revival = mock(UserBrowserRevival.class);
     private final UserBrowserService browsers = mock(UserBrowserService.class);
     private final BrowserOwnership holds = mock(BrowserOwnership.class);
-    private final ConnectorApprovalBrowser approvalBrowser = new ConnectorApprovalBrowser(actions, catalog, browsers, holds, mock(BrowserQueuedApprovals.class), Clock.fixed(NOW, ZoneOffset.UTC));
+    private final ConnectorApprovalBrowser approvalBrowser = new ConnectorApprovalBrowser(actions, catalog, browsers, holds, mock(BrowserQueuedApprovals.class), Clock.fixed(NOW, ZoneOffset.UTC), revival);
 
 
     @BeforeEach
@@ -61,7 +65,7 @@ class ConnectorApprovalBrowserTest {
 
         approvalBrowser.require(USER, ACTION);
 
-        verify(browsers).ensureRunning(7L);
+        verify(revival).ensureUsable(7L, BrowserUse.AUTOMATION);
         verify(browsers).touch(7L);
     }
 
@@ -72,7 +76,7 @@ class ConnectorApprovalBrowserTest {
     @DisplayName("다시 승인하면 풀릴 수 있는 켜기 실패는 CONNECTOR_BROWSER_UNAVAILABLE 로 바꾼다")
     void mapsRetryableFailures(ErrorCode code) {
         row(7L, "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
-        when(browsers.ensureRunning(7L)).thenThrow(new ApiException(code, "failed"));
+        when(revival.ensureUsable(7L, BrowserUse.AUTOMATION)).thenThrow(new ApiException(code, "failed"));
 
         assertCode(ErrorCode.CONNECTOR_BROWSER_UNAVAILABLE);
         verify(browsers, never()).touch(anyLong());
@@ -86,7 +90,7 @@ class ConnectorApprovalBrowserTest {
         row(7L, "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
 
         assertCode(ErrorCode.CONNECTOR_BROWSER_HELD);
-        verify(browsers, never()).ensureRunning(anyLong());
+        verify(revival, never()).ensureUsable(anyLong(), any());
 
         row(7L, "gmail", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
         assertThatCode(() -> approvalBrowser.require(USER, ACTION)).doesNotThrowAnyException();
@@ -97,7 +101,7 @@ class ConnectorApprovalBrowserTest {
     @DisplayName("ApiException 이 아닌 켜기 실패도 CONNECTOR_BROWSER_UNAVAILABLE 로 바꾼다")
     void mapsUnexpectedFailures() {
         row(7L, "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
-        when(browsers.ensureRunning(7L)).thenThrow(new IllegalStateException("profile directory"));
+        when(revival.ensureUsable(7L, BrowserUse.AUTOMATION)).thenThrow(new IllegalStateException("profile directory"));
 
         assertCode(ErrorCode.CONNECTOR_BROWSER_UNAVAILABLE);
     }
@@ -107,7 +111,7 @@ class ConnectorApprovalBrowserTest {
     @DisplayName("기능이 꺼졌으면 BROWSER_DISABLED 를 그대로 둔다")
     void keepsDisabled() {
         row(7L, "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
-        when(browsers.ensureRunning(7L)).thenThrow(new ApiException(ErrorCode.BROWSER_DISABLED, "off"));
+        when(revival.ensureUsable(7L, BrowserUse.AUTOMATION)).thenThrow(new ApiException(ErrorCode.BROWSER_DISABLED, "off"));
 
         assertCode(ErrorCode.BROWSER_DISABLED);
     }
@@ -125,7 +129,7 @@ class ConnectorApprovalBrowserTest {
             setup.run();
             assertThatCode(() -> approvalBrowser.require(USER, ACTION)).doesNotThrowAnyException();
         }
-        verify(browsers, never()).ensureRunning(anyLong());
+        verify(revival, never()).ensureUsable(anyLong(), any());
     }
 
 

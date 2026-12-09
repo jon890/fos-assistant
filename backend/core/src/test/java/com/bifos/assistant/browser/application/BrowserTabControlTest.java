@@ -7,6 +7,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.user.application.GroupSettingStore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -27,6 +28,8 @@ import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.browser.application.dto.ReachableBrowser;
+import com.bifos.assistant.browser.domain.BrowserUse;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
@@ -69,6 +72,7 @@ class BrowserTabControlTest {
     private final Set<String> kept = new HashSet<>();
     private final UserBrowserRepository repository = mock(UserBrowserRepository.class);
     private final UserBrowserService browsers = mock(UserBrowserService.class);
+    private final UserBrowserRevival revival = mock(UserBrowserRevival.class);
     private final BrowserRuntime runtime = mock(BrowserRuntime.class);
     private final BrowserOwnership holds = mock(BrowserOwnership.class);
     private final BrowserLoginHold loginHold = new BrowserLoginHold();
@@ -90,10 +94,10 @@ class BrowserTabControlTest {
         ownerCdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
         ownerCdp.pages.add(new CdpTarget("A2", "뉴스", "https://news.example.com/"));
         otherCdp.pages.add(new CdpTarget("B1", "남의 은행", "https://bank.example.com/"));
-        when(browsers.ensureRunning(OWNER)).thenReturn(new BrowserEndpoint(11L, OWNER_CDP));
+        when(revival.ensureUsable(OWNER, BrowserUse.AUTOMATION)).thenReturn(new ReachableBrowser(new BrowserEndpoint(11L, OWNER_CDP), false));
         agentTabs = new BrowserAgentTabs(ownerCdp, Clock.systemUTC());
         control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
-            (userId, tab, since) -> kept.contains(tab), holds, new BrowserUsage(), siteBlocks, loginHold, startupCookies);
+            (userId, tab, since) -> kept.contains(tab), holds, new BrowserUsage(), siteBlocks, loginHold, startupCookies, revival);
     }
 
 
@@ -195,7 +199,7 @@ class BrowserTabControlTest {
         assertThat(control.list(OWNER).running()).isFalse();
         assertThat(control.list(OWNER).tabs()).isEmpty();
         assertThat(control.close(OWNER, List.of(new TabRef("A1", "x")))).isEqualTo(new TabCloseResult(0, 1));
-        verify(browsers, never()).ensureRunning(anyLong());
+        verify(revival, never()).ensureUsable(anyLong(), any());
         assertThat(called).isEmpty();
     }
 
@@ -205,11 +209,11 @@ class BrowserTabControlTest {
     void opensTabAfterStarting() {
         when(repository.findByUserId(OWNER)).thenReturn(Optional.empty());
         assertThat(control.open(OWNER, "https://example.com/reserve", false)).isEmpty();
-        verify(browsers, never()).ensureRunning(anyLong());
+        verify(revival, never()).ensureUsable(anyLong(), any());
 
         String id = control.open(OWNER, "https://example.com/reserve", true).orElseThrow();
 
-        verify(browsers).ensureRunning(OWNER);
+        verify(revival).ensureUsable(OWNER, BrowserUse.AUTOMATION);
         assertThat(ownerCdp.pages).extracting(CdpTarget::id).contains(id);
         assertThat(called).containsOnly(OWNER_CDP);
     }
@@ -226,7 +230,7 @@ class BrowserTabControlTest {
             "https://exa mple.com/", "")) {
             assertThatThrownBy(() -> control.open(OWNER, url, true)).as(url).isInstanceOf(IllegalArgumentException.class);
         }
-        verify(browsers, never()).ensureRunning(anyLong());
+        verify(revival, never()).ensureUsable(anyLong(), any());
         BrowserTabControl.requireWebAddress("http://8.8.8.8/");
         BrowserTabControl.requireWebAddress("https://www.example.com./path");
         BrowserTabControl.requireWebAddress("https://example.com/?filter=a|b&q={x}");
@@ -263,7 +267,7 @@ class BrowserTabControlTest {
         control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
             (userId, tab, since) -> {
                 throw new IllegalStateException("down");
-            }, holds, new BrowserUsage(), siteBlocks, loginHold, startupCookies);
+            }, holds, new BrowserUsage(), siteBlocks, loginHold, startupCookies, revival);
 
         assertThat(control.list(OWNER).tabs()).isEmpty();
     }
@@ -320,7 +324,7 @@ class BrowserTabControlTest {
         assertThatThrownBy(() -> control.open(OWNER, "https://accounts.google.com/signin", true))
             .isInstanceOf(IllegalArgumentException.class);
         assertThat(ownerCdp.attached).isEmpty();
-        verify(browsers, never()).ensureRunning(anyLong());
+        verify(revival, never()).ensureUsable(anyLong(), any());
     }
 
 
@@ -410,7 +414,7 @@ class BrowserTabControlTest {
         ReflectionTestUtils.setField(stopped, "id", 11L);
         when(repository.findByUserId(OWNER)).thenReturn(Optional.of(stopped));
         assertThat(control.read(OWNER, "A1").status()).isEqualTo(PageReadStatus.BROWSER_STOPPED);
-        verify(browsers, never()).ensureRunning(anyLong());
+        verify(revival, never()).ensureUsable(anyLong(), any());
         assertThat(ownerCdp.attached).isEmpty();
     }
 

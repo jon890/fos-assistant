@@ -13,6 +13,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
+import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -217,12 +218,12 @@ class BrowserHumanHoldTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             null,
-            null);
+            null, null);
     }
 
 
     private static BrowserProfileStore profiles() {
-        return new BrowserProfileStore() {
+        return new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
                 // 검사는 디렉터리를 만들지 않는다

@@ -11,11 +11,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
+import com.bifos.assistant.browser.domain.ServiceState;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -24,6 +26,8 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
+import com.bifos.assistant.testsupport.FakeBrowserService;
 import java.net.URI;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -49,6 +53,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
@@ -66,6 +72,9 @@ class UserBrowserServiceTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    PlatformTransactionManager transactions;
 
     @Autowired
     UserBrowserService injectedService;
@@ -87,6 +96,9 @@ class UserBrowserServiceTest {
     private volatile Runnable beforeEnsure = () -> {
     };
 
+    /** 브라우저 서비스 대역이다. 기본은 서비스가 살아 있고 {@link #cdpReady} 가 Chromium 이 답하는지를 정한다. */
+    private FakeBrowserService link;
+
     /** 켠 직후 탭 정리가 불렸을 때 그 줄의 상태다. */
     private final List<UserBrowserStatus> trimmed = new CopyOnWriteArrayList<>();
 
@@ -94,6 +106,7 @@ class UserBrowserServiceTest {
     @BeforeEach
     void setUp() {
         trimmed.clear();
+        link = FakeBrowserService.chromium(address -> cdpReady.get());
         jdbc.update("DELETE FROM user_browser");
         runtime = new FakeBrowserRuntime();
         profileDirs.clear();
@@ -180,7 +193,7 @@ class UserBrowserServiceTest {
 
         var saved = repository.findByUserId(101L).orElseThrow();
         assertThat(saved.status()).isEqualTo(UserBrowserStatus.FAILED);
-        assertThat(saved.lastError()).isEqualTo(UserBrowserService.START_TIMEOUT);
+        assertThat(saved.lastError()).isEqualTo(BrowserFailureCode.START_TIMEOUT);
         assertThat(runtime.removed()).containsExactly("c1");
         assertThat(runtime.containers()).isEmpty();
     }
@@ -197,7 +210,7 @@ class UserBrowserServiceTest {
 
         var saved = repository.findByUserId(101L).orElseThrow();
         assertThat(saved.status()).isEqualTo(UserBrowserStatus.FAILED);
-        assertThat(saved.lastError()).isEqualTo(UserBrowserService.START_EXITED);
+        assertThat(saved.lastError()).isEqualTo(BrowserFailureCode.START_EXITED);
         assertThat(runtime.removed()).containsExactly("c1");
 
         runtime.exitOnStart(null);
@@ -229,7 +242,7 @@ class UserBrowserServiceTest {
 
         assertCode(() -> service.start(101L), ErrorCode.BROWSER_START_FAILED);
 
-        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(UserBrowserService.START_FAILED);
+        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.START_FAILED);
         assertThat(runtime.containers()).isEmpty();
     }
 
@@ -244,7 +257,7 @@ class UserBrowserServiceTest {
 
         assertCode(() -> service.start(101L), ErrorCode.BROWSER_START_FAILED);
 
-        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(UserBrowserService.START_FAILED);
+        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.START_FAILED);
         assertThat(runtime.containers()).containsOnlyKeys("leftover");
     }
 
@@ -271,7 +284,7 @@ class UserBrowserServiceTest {
         runtime.failingActions().add("start");
 
         assertCode(() -> service.start(101L), ErrorCode.BROWSER_START_FAILED);
-        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(UserBrowserService.START_FAILED);
+        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.START_FAILED);
         assertThat(runtime.containers()).isEmpty();
 
         runtime.failingActions().clear();
@@ -304,7 +317,7 @@ class UserBrowserServiceTest {
         runtime.failingActions().add("stop");
 
         assertCode(() -> service.stop(101L), ErrorCode.BROWSER_STOP_FAILED);
-        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(UserBrowserService.STOP_FAILED);
+        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.STOP_FAILED);
 
         runtime.failingActions().clear();
         assertThat(service.stop(101L).status()).isEqualTo(UserBrowserStatus.STOPPED);
@@ -896,6 +909,102 @@ class UserBrowserServiceTest {
     }
 
 
+    @Test
+    @DisplayName("컨테이너를 켜기 전에 그 컨테이너의 열쇠를 넘기고, 준비가 확인되면 남은 열쇠 파일을 지운다")
+    void handsKeyBeforeStartingContainer() {
+        UserBrowserService service = service(true, 2);
+        List<Boolean> runningWhenHanded = new ArrayList<>();
+        link.onHand(containerId -> runningWhenHanded.add(runtime.containers().get(containerId).running()));
+        service.create(101L);
+
+        service.start(101L);
+
+        UserBrowser row = repository.findByUserId(101L).orElseThrow();
+        assertThat(link.handed()).containsExactly(row.containerId());
+        assertThat(runningWhenHanded).as("열쇠를 넘길 때 컨테이너는 아직 켜지지 않았다").containsExactly(false);
+        assertThat(link.trimmed()).containsExactly(row.containerId());
+        assertThat(link.dropped()).containsExactly(UserBrowserService.profileKey(101L));
+        assertThat(row.serviceContainerId()).isEqualTo(row.containerId());
+    }
+
+
+    @Test
+    @DisplayName("열쇠 파일을 쓰지 못하면 컨테이너를 켜지 않고 지운 뒤 start_failed 로 둔다")
+    void failsStartWhenKeyCannotBeHanded() {
+        UserBrowserService service = service(true, 2);
+        link.failHandingWith(new IllegalStateException("browser service directory is a link"));
+        service.create(101L);
+
+        assertCode(() -> service.start(101L), ErrorCode.BROWSER_START_FAILED);
+
+        UserBrowser row = repository.findByUserId(101L).orElseThrow();
+        assertThat(row.status()).isEqualTo(UserBrowserStatus.FAILED);
+        assertThat(row.lastError()).isEqualTo(BrowserFailureCode.START_FAILED);
+        assertThat(runtime.containers()).isEmpty();
+        assertThat(runtime.removed()).containsExactly("c1");
+    }
+
+
+    @Test
+    @DisplayName("서비스의 동작이 모자라거나 닿지 못한 채 시간이 지나면 컨테이너와 열쇠 파일을 지우고 service_unready 로 둔다")
+    void failsStartWithServiceUnreadyWhenServiceDoesNotMatch() {
+        for (ServiceState state : List.of(ServiceState.MISMATCH, ServiceState.UNREACHABLE)) {
+            jdbc.update("DELETE FROM user_browser");
+            runtime.reset();
+            UserBrowserService service = service(true, 2);
+            link.answer(state);
+            service.create(101L);
+
+            assertCode(() -> service.start(101L), ErrorCode.BROWSER_START_FAILED);
+
+            UserBrowser row = repository.findByUserId(101L).orElseThrow();
+            assertThat(row.status()).as("%s", state).isEqualTo(UserBrowserStatus.FAILED);
+            assertThat(row.lastError()).as("%s", state).isEqualTo(BrowserFailureCode.SERVICE_UNREADY);
+            assertThat(row.serviceContainerId()).as("%s", state).isNull();
+            assertThat(runtime.containers()).as("%s", state).isEmpty();
+            assertThat(link.dropped()).as("%s", state).contains(UserBrowserService.profileKey(101L));
+            assertThat(link.trimmed()).as("%s: 준비되지 않은 브라우저의 탭을 정리하지 않는다", state).isEmpty();
+        }
+    }
+
+
+    @Test
+    @DisplayName("끄면 남은 열쇠 파일을 지운다")
+    void dropsKeyWhenStopping() {
+        UserBrowserService service = service(true, 2);
+        service.create(101L);
+        service.start(101L);
+        link.dropped().clear();
+
+        service.stop(101L);
+
+        assertThat(link.dropped()).containsExactly(UserBrowserService.profileKey(101L));
+    }
+
+
+    @Test
+    @DisplayName("켜진 줄은 열쇠를 넘긴 컨테이너 번호가 컨테이너 번호와 같고, 모든 줄 비우기는 그 번호만 비운다")
+    void clearsServiceContainersOnAllRows() {
+        UserBrowserService service = service(true, 2);
+        service.create(101L);
+        service.create(102L);
+        service.start(101L);
+        service.start(102L);
+        assertThat(repository.findByUserId(101L).orElseThrow().keyHanded()).isTrue();
+
+        Integer cleared = new TransactionTemplate(transactions).execute(status -> repository.clearServiceContainers());
+
+        assertThat(cleared).isEqualTo(2);
+        for (Long userId : List.of(101L, 102L)) {
+            UserBrowser row = repository.findByUserId(userId).orElseThrow();
+            assertThat(row.status()).isEqualTo(UserBrowserStatus.RUNNING);
+            assertThat(row.containerId()).isNotNull();
+            assertThat(row.serviceContainerId()).isNull();
+            assertThat(row.keyHanded()).isFalse();
+        }
+    }
+
+
     private UserBrowserService service(boolean enabled, int maxRunning) {
         return service(enabled, maxRunning, repository);
     }
@@ -926,8 +1035,8 @@ class UserBrowserServiceTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             null,
-            null);
-        BrowserProfileStore profiles = new BrowserProfileStore() {
+            null, null);
+        BrowserProfileStore profiles = new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
                 beforeEnsure.run();
@@ -946,7 +1055,7 @@ class UserBrowserServiceTest {
             browsers,
             runtime,
             profiles,
-            address -> cdpReady.get(),
+            link.onTrim((browserId, cdp) -> trimmed.add(browsers.findById(browserId).orElseThrow().status())),
             LiveProperties.fixed(BrowserProperties.class, properties),
             clock,
             new BrowserScreens(
@@ -959,8 +1068,7 @@ class UserBrowserServiceTest {
             mock(BrowserHumanHold.class),
             new BrowserLoginHold(),
             (userId, endpoint) -> {
-            },
-            (browserId, cdp) -> trimmed.add(browsers.findById(browserId).orElseThrow().status()));
+            });
     }
 
 
