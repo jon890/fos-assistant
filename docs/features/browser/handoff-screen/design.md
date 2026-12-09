@@ -16,7 +16,7 @@
 | REQ8 | 답 안 브라우저 카드의 화면도 `ScreenStage` 와 무대 모드로 연다. 한 줄과 단추는 지금 띠(`ScreenHoldBand`)가 쓰던 잠금 상태(`holdBand`)로 정한다 |
 | REQ9 | `/browser` 를 `/connections#browser` 로 보내고, 설정 묶음과 연결 화면 머리의 링크, `/browser` 의 화면 부품을 지운다 |
 | REQ10 | 연결 화면 아래에 `BrowserSection` 을 두고 지금의 스위치(`AgentControlSwitch`)와 지우기 API(`DELETE /api/v1/browser`)를 "모든 사이트에서 로그아웃" 으로 쓴다. 서버의 알림 줄 링크를 그 칸으로 바꾼다 |
-| REQ11 | 한 줄의 정해 둔 글은 순수 함수 `stageLine` 이 넘기기 종류마다의 글 표와 사이트 이름으로 만든다. 로그인 카드로 연 화면은 그 카드의 제목을 그대로 받는다 |
+| REQ11 | 한 줄의 정해 둔 글은 순수 함수 `stageLine` 이 넘기기 종류마다의 글 표와 사이트 이름으로 만든다. 로그인 카드로 연 화면은 그 카드의 제목을 그대로 받는다. Control Plane 이 낸 넘기기의 사이트 이름은 4번부터 붙는다(DECISION6) |
 
 ## 책임과 경계
 
@@ -35,7 +35,7 @@ PR1 과 PR2 는 웹이 대부분이다. 넘기기의 계약([ADR-20261111 / conn
 | `web/src/components/connector/browser-section.tsx`(새, PR2) | 연결 화면의 브라우저 칸. 스위치와 로그아웃 |
 | `ConversationBrowserRefusals`(PR2) | 사용자가 꺼 둔 때의 알림 줄 링크 글 |
 | `McpBrowserLoginNeededTool`, `BrowserLoginRequests`, `ActionHandoff`, `ConnectorActionBodies`(PR3 서버) | 비서 글을 받아 자르고 봉인해 넘기기 줄에 둔다 |
-| `ConnectorHandoffs`, `HandoffView`(PR3 서버) | 넘기기 응답에 `guide` 를 더한다 |
+| `ConnectorHandoffs`, `HandoffView`(PR3 서버) | 넘기기 응답에 `guide` 와 `siteName` 을 더한다 |
 | `BrowserScreenTabs`(PR3 서버) | 화면 사건의 탭마다 등록 도메인 `site`(`LoginSites` 의 계산)를 더한다 |
 
 웹에는 공용 접미사 목록이 없어 등록 도메인을 서버가 정한다. `LoginSites` 가 Guava `InternetDomainName` 으로 이미 정하고 있어 같은 값을 쓴다.
@@ -124,7 +124,7 @@ stageLine({ need, siteName, changed, doneLabel }) → string
 | `HUMAN_STEP` | {사이트}에서 마지막 단계를 직접 해 주세요 |
 | `HUMAN_BROWSER` | 직접 쓰는 동안 비서가 멈췄어요. 마치면 돌려주세요 |
 
-사이트 이름은 지금 "다 했어요" 글이 쓰는 이름(`HandoffSiteNames.of`)과 같아야 한다(DECISION30). 플러그인이 낸 넘기기는 그 값이 플러그인 이름(`connectorTitle`)이라 PR1 에서 웹이 바로 쓴다. Control Plane 이 낸 넘기기(`connectorId` 가 Control Plane 의 값. 화면 조작의 사람 몫 단추와 사람이 쥔 브라우저)는 그 값을 탭 주소로 정해 웹이 알 수 없다. 이 경우의 처리는 DECISION6 이 정한다.
+사이트 이름은 지금 "다 했어요" 글이 쓰는 이름(`HandoffSiteNames.of`)과 같아야 한다(DECISION30). 플러그인이 낸 넘기기는 그 값이 플러그인 이름(`connectorTitle`)이라 PR1 에서 웹이 바로 쓴다. Control Plane 이 낸 넘기기(`connectorId` 가 Control Plane 의 값. 화면 조작의 사람 몫 단추와 사람이 쥔 브라우저)는 그 값을 탭 주소로 정해 웹이 알 수 없다. 그래서 PR1 은 이 경우 이름 없이 글만 보이고(예: "마지막 단계를 직접 해 주세요"), 4번부터 넘기기 응답의 `siteName` 으로 붙인다(DECISION6). 스펙 REQ11 과 다른 것은 PR1 동안의 이 두 경우뿐이다.
 주소가 바뀌었으면 "화면이 바뀌었어요. 다 마치셨으면 {왼쪽 단추 이름}를 눌러 주세요" 다. 지금 왼쪽 단추 이름("다 했어요", "결제했어요", "인증을 마쳤어요", "돌려주기")이 모두 모음으로 끝나 조사는 "를" 이고, 받침 있는 이름이 생기면 같은 함수가 "을" 을 고른다.
 
 ### 진입점마다 단추(REQ4)
@@ -152,16 +152,17 @@ entry = { kind: "handoff"; handoff } | { kind: "login"; doneLabel; busy }
 1. `browser_login_needed` 의 입력 틀에 선택 인자 `message`(문자열)를 더한다. 도구 설명에 "사람이 무엇을 하면 되는지 한 문장(40자 안). 사이트가 시킨 글을 옮기지 말고, 카드 번호나 비밀번호 같은 값을 적지 않는다" 를 둔다
 2. 서버는 줄바꿈과 제어 문자를 빈칸 하나로 바꾸고 앞뒤 빈칸을 지운 뒤, 40자(코드 포인트)를 넘으면 39자에 "…" 를 붙인다(DECISION18). 비면 없는 것으로 본다
 3. `LOGIN` 넘기기 줄을 새로 적을 때만 그 글을 `ConnectorActionBodies` 가 봉인해 넘기기의 새 칸에 둔다. 같은 실행과 탭의 열린 카드를 가리키는 경우(`dedupe_key`)는 앞 글을 둔다
-4. 넘기기 응답 `HandoffView` 에 `guide`(nullable)를 더한다. 푸는 것은 지금 `handoff_note` 컬럼과 같은 길이다. 본문을 지울 때(`ConnectorActionRepository` 의 본문 지우기) `handoff_note` 컬럼과 함께 지운다
+4. 넘기기 응답 `HandoffView` 에 `guide`(nullable)와 `siteName`(nullable)을 더한다. `siteName` 은 Control Plane 이 낸 넘기기에만 `HandoffSiteNames.of` 로 채우고(탭 주소를 읽는 CDP 호출이 그 경우에만 든다), 못 정하면 null 이다. 플러그인 넘기기는 웹이 `connectorTitle` 을 쓴다(DECISION6). 푸는 것은 지금 `handoff_note` 컬럼과 같은 길이다. 본문을 지울 때(`ConnectorActionRepository` 의 본문 지우기) `handoff_note` 컬럼과 함께 지운다
 5. 화면 사건 `tabs` 의 항목마다 `site`(nullable, 등록 도메인)를 더한다. `LoginSites.site(host)` 가 정하고, 못 정하면 null 이다
 
 데이터: `connector_action` 에 `handoff_guide`(봉인한 글, 길이는 `handoff_note` 와 같게)와 `handoff_guide_key_id` 두 컬럼을 더한다. 새 테이블은 없다. 기존 `handoff_note` 컬럼을 쓰지 않는 까닭은 DECISION3 이다.
-계약: `contracts/control-plane/chat.yaml` 의 `HandoffView.guide`, `browser.yaml` 의 `BrowserScreenTabs` 항목 `site`. 둘 다 더하기만 하므로 `contracts/changes/` 에 minor 로 적는다.
+계약: `contracts/control-plane/chat.yaml` 의 `HandoffView.guide` 와 `siteName`, `browser.yaml` 의 `BrowserScreenTabs` 항목 `site`. 둘 다 더하기만 하므로 `contracts/changes/` 에 minor 로 적는다.
 
 ### 웹의 비서 글(PR3 웹)
 
 - `guide` 가 있으면 한 줄 자리에 그 글을 두 줄까지(`line-clamp-2`) 보이고 그 위에 작게 "비서의 안내" 를 둔다. 글은 텍스트로만 그린다(ADR-009)
 - 그 아래 작은 글은 넘기기 종류(`guide` 가 있을 때만, `stageKind(need)` 의 표: 로그인, 보안 확인, 기기 인증, 자동 접속 확인, 화면 확인, 결제, 결제 인증, 탭 확인, 마지막 단계)와 지금 탭의 `site` 다. `site` 는 `guide` 가 없어도 보이고 `tabs` 사건마다 바뀐다(DECISION21, DECISION30). 받은 `site` 가 null 이면 그 칸을 비운다
+- `siteName` 이 있으면 정해 둔 글에 그 이름을 붙인다(DECISION6)
 - 카드 제목, 알림, "다 했어요" 글은 바꾸지 않는다(DECISION22)
 
 ### "외부 서비스 연결" 화면의 브라우저 칸(PR2)
@@ -202,7 +203,7 @@ entry = { kind: "handoff"; handoff } | { kind: "login"; doneLabel; busy }
 | REQ4 | 단위 테스트(`web/test/unit/`): `stageActions` 의 표 전부. 브라우저 테스트: 넘기기 화면의 두 단추가 지금 닫기 요청과 글을 보내고, 로그인 화면의 "그만할래요" 는 닫기 요청 없이 화면만 접고 카드가 남는다 |
 | REQ5 | 단위 테스트: `useScreenEscape` 의 쌓임(맨 위만 접기, 다른 창이 열려 있으면 넘기기, 조합 중 무시). 브라우저 테스트: 데스크톱 카드 자리에서 답이 도는 동안 입력창에서 Esc 를 누르면 화면만 접히고 답 멈춤 요청이 가지 않는다. 다시 Esc 면 멈춤 요청이 간다. 모바일 뒤로 가기가 화면만 접고 카드가 남는다 |
 | REQ6 | 단위 테스트: `stageLine` 의 바뀐 글과 단추 이름별 조사. 브라우저 테스트: 넘긴 탭의 주소가 바뀐 `tabs` 사건 뒤 한 줄이 바뀌고 "아직이에요" 가 없다. 다시 열면 원래 글이다 |
-| REQ7 | 서버 단위 테스트: 자르기(40자, 41자, 줄바꿈, 빈 글), 봉인과 풀기, 본문 지우기. `ConnectorHandoffEndpointTest`: 응답의 `guide`. `BrowserScreenTabs` 단위 테스트: `site`. 계약 테스트는 지금 계약 검사가 본다. 웹 브라우저 테스트: "비서의 안내", 두 줄 자르기, 넘기기 종류와 사이트, `guide` 가 없을 때 정해 둔 글. 품질 묶음 `in-chat-login` 에 비서가 로그인 알림에 안내 글을 쓰는지 보는 문항을 더한다 |
+| REQ7 | 서버 단위 테스트: 자르기(40자, 41자, 줄바꿈, 빈 글), 봉인과 풀기, 본문 지우기. `ConnectorHandoffEndpointTest`: 응답의 `guide` 와 Control Plane 넘기기의 `siteName`. `BrowserScreenTabs` 단위 테스트: `site`. 계약 테스트는 지금 계약 검사가 본다. 웹 브라우저 테스트: "비서의 안내", 두 줄 자르기, 넘기기 종류와 사이트, `guide` 가 없을 때 정해 둔 글. 품질 묶음 `in-chat-login` 에 비서가 로그인 알림에 안내 글을 쓰는지 보는 문항을 더한다 |
 | REQ8 | `browser-card.spec.ts`: 보기 화면의 한 줄과 "닫기", "직접 할게요", 가져간 뒤 "돌려주기" 와 모바일 그림 단추, 화면 누름의 확인 줄, Esc 는 묻지 않고 닫는다 |
 | REQ9 | 브라우저 테스트: 설정 묶음과 연결 화면 머리에 "내 브라우저" 가 없고 `/browser?tab=x` 가 `/connections#browser` 로 간다 |
 | REQ10 | 브라우저 테스트(`connections` 화면): 칸에 스위치와 로그아웃만 있고 확인 뒤 지우기 요청이 간다. 서버 단위 테스트: 꺼 둔 때의 알림 줄 글. 웹 단위 테스트: 옛 끝맺음과 새 끝맺음의 링크 |
@@ -233,7 +234,7 @@ entry = { kind: "handoff"; handoff } | { kind: "login"; doneLabel; busy }
 | DECISION3 | 비서 글을 둘 칸 | 넘기기 줄에 새 봉인 컬럼 `handoff_guide` 를 둔다. 지금 `handoff_note` 컬럼을 쓰지 않는다 | 작성자 | `note` 에는 Control Plane 이 정한 확인 안내와 구매 화면의 비서 글이 섞여 있어 "비서의 안내" 를 붙일지 정할 수 없고, 카드에도 보인다. 비서 글은 화면 한 줄에만 쓴다(스펙 DECISION22) |
 | DECISION4 | Esc 를 받는 자리 | 창의 붙잡기 단계에서 맨 위 화면이 받고 사건을 멈춘다. 다른 창, 확인 창, 메뉴가 열려 있으면 넘긴다 | 작성자 | 스펙 DECISION37 의 "어디서 누르든" 은 입력창의 Esc 도 포함한다. 거품 단계에서 막으면 풀이 예외(`escapeOnlyClosedTooltip`)가 막힌 Esc 도 대화 화면에 넘겨 답이 멈출 수 있다 |
 | DECISION5 | 결정이 바뀔 때 고칠 곳 | 단추의 뜻은 `handoff-stage.ts` 의 `stageActions`, Esc 는 `use-screen-escape.ts` 한 곳에 둔다 | 작성자 | 스펙 DECISION35, DECISION37 은 코디네이터가 대신 정해 사용자 확인을 기다린다. 값이 바뀌어도 그 파일과 그 단위 테스트만 고친다 |
-| DECISION6 | Control Plane 이 낸 넘기기의 정해 둔 글 | 코디네이터에게 묻는 중이다. 권장안: PR1 은 사이트 이름 없이 정해 둔 글만 보이고, PR3 서버가 넘기기 응답에 사이트 이름을 더해 PR3 웹부터 붙인다 | 작성자 | 사람 몫 단추와 사람이 쥔 브라우저의 넘기기는 "다 했어요" 글의 사이트 이름을 서버가 탭 주소로 정해 웹이 모른다. 플러그인 이름 "에이전트의 브라우저 조작" 을 붙이면 문장이 어색하다 |
+| DECISION6 | Control Plane 이 낸 넘기기의 정해 둔 글 | PR1 은 사이트 이름 없이 정해 둔 글만 보인다(예: "마지막 단계를 직접 해 주세요"). 3번(서버)이 넘기기 응답에 `siteName` 을 더하고 4번(웹)부터 붙인다. 플러그인이 낸 넘기기는 PR1 부터 이름이 붙는다 | 코디네이터 대리 2026-12-10 | 밤사이 대신 정했고 아침에 사용자 확인을 받는다. 사람 몫 단추와 사람이 쥔 브라우저의 넘기기는 "다 했어요" 글의 사이트 이름을 서버가 탭 주소로 정해 웹이 모른다. 플러그인 이름 "에이전트의 브라우저 조작" 을 붙이면 문장이 어색하다. 서버 PR 을 앞에 두면 휴대폰 화면이 늦어져 스펙 DECISION20 의 뜻과 어긋난다. 스펙 REQ11 과 다른 점은 PR1 동안의 이 두 경우뿐이다 |
 | DECISION7 | 등록 도메인을 정하는 곳 | 서버가 화면 사건의 탭마다 `site` 로 준다 | 작성자 | 웹에는 공용 접미사 목록이 없다. 서버는 `LoginSites` 로 이미 정한다 |
 | DECISION8 | 알림 줄의 링크 글 | 새 줄은 `[브라우저 설정](/connections#browser)` 이고, 이미 저장된 옛 줄도 웹이 같은 곳으로 보낸다 | 작성자 | 줄은 대화 기록이라 고치지 않는다. "내 브라우저" 화면이 없어져 그 이름을 쓰지 않는다 |
 | DECISION9 | 스펙 PR3 의 나눔 | 서버 PR 과 웹 PR 둘로 낸다 | 작성자 | 저장소 규칙이 기능을 backend PR 다음 web PR 로 나눈다(AGENTS.md "머지는 PR 로 한다"). 서버 칸은 더하기만 해 웹 없이 먼저 나가도 동작이 같다 |
