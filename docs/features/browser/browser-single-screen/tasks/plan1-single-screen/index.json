@@ -1,0 +1,94 @@
+{
+  "name": "plan1-single-screen",
+  "description": "브라우저 화면 하나 서버와 비서 도구 안내",
+  "pr_scope": "브라우저 화면 하나의 서버 동작과 모델 도구 안내",
+  "deferred": [
+    {
+      "what": "PR2 원격 화면 UI와 카드 API",
+      "why": "설계에서 별도 PR로 나눈 범위",
+      "after": "PR1 머지"
+    },
+    {
+      "what": "서비스로 옮기는 플러그인별 탭 제거",
+      "why": "설계에서 별도 PR로 나눈 범위",
+      "after": "PR1 머지"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-09",
+  "spec": "docs/features/browser/browser-single-screen/spec.md",
+  "design": "docs/features/browser/browser-single-screen/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ1",
+    "REQ2",
+    "REQ3",
+    "REQ5",
+    "REQ6",
+    "REQ7",
+    "REQ8",
+    "REQ9",
+    "REQ10"
+  ],
+  "total_phases": 6,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ2",
+        "REQ3",
+        "REQ9"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ6"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ3",
+        "REQ5",
+        "REQ10"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ7"
+      ]
+    },
+    {
+      "number": 5,
+      "file": "phase-05.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ3",
+        "REQ8"
+      ]
+    },
+    {
+      "number": 6,
+      "file": "phase-06.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ2",
+        "REQ5",
+        "REQ9"
+      ]
+    }
+  ]
+}
