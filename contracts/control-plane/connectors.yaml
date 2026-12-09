@@ -986,7 +986,7 @@ components:
           nullable: true
           description: 사람에게 보일 이름이다. 선언하지 않았으면 null 이다
         risk:
-          $ref: '#/components/schemas/ConnectorToolRisk'
+          $ref: common.yaml#/components/schemas/ConnectorToolRisk
         approval:
           $ref: '#/components/schemas/ConnectorToolApproval'
         grant:
@@ -1130,9 +1130,6 @@ components:
     OAuthCompletionOutcome:
       type: string
       enum: [CONNECTED, REAUTHORIZE, DENIED, INVALID_STATE, SCOPE_DENIED, APP_REJECTED, VERIFY_FAILED, SUPERSEDED, UNAVAILABLE]
-    ConnectorToolRisk:
-      type: string
-      enum: [READ, SENSITIVE, WRITE, DESTRUCTIVE, FINANCIAL, PURCHASE]
     ConnectorToolApproval:
       type: string
       enum: [NONE, REQUIRED, ALWAYS]

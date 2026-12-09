@@ -6,8 +6,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 
+import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.connector.financial.application.ConnectorExecutionClaims;
+import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
+import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
+import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
@@ -17,25 +22,24 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
-import com.bifos.assistant.connector.offer.application.dto.OfferView;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
-import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView;
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionClaims;
-import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
-import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
-import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
-import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
-import com.bifos.assistant.testsupport.OverridableLiveProperties;
-import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
-import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
+import com.bifos.assistant.shared.contract.common.OfferView;
+import com.bifos.assistant.shared.contract.common.PurchaseApprovalStatus;
+import com.bifos.assistant.shared.contract.common.PurchaseChoiceGroup;
+import com.bifos.assistant.shared.contract.common.PurchaseChoiceOption;
+import com.bifos.assistant.shared.contract.common.PurchaseFact;
+import com.bifos.assistant.shared.contract.common.PurchasePointsMode;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -355,11 +359,11 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(ready.purchaseApproval()).isNotNull();
         var approval = ready.purchaseApproval();
         assertThat(approval.facts()).as("배송지는 읽기 전용 확인 줄이다")
-            .containsExactly(new PurchaseApprovalView.Fact("shipping", "집 (기본 배송지)"));
-        assertThat(approval.choices()).extracting(PurchaseApprovalView.ChoiceGroup::kind).containsExactly("points", "payment_method");
+            .containsExactly(new PurchaseFact("shipping", "집 (기본 배송지)"));
+        assertThat(approval.choices()).extracting(PurchaseChoiceGroup::kind).containsExactly("points", "payment_method");
         var points = approval.choices().getFirst();
         assertThat(points.selected()).isEqualTo("ALL");
-        assertThat(points.options()).extracting(PurchaseApprovalView.ChoiceOption::id).containsExactly("ALL", "NONE");
+        assertThat(points.options()).extracting(PurchaseChoiceOption::id).containsExactly("ALL", "NONE");
         assertThat(points.options().getFirst().pointsKrw()).isEqualTo(3000L);
         assertThat(points.options().getFirst().chargeKrw()).isEqualTo(20000L);
         var cardsGroup = approval.choices().getLast();
@@ -380,7 +384,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         clock.set(clock.instant().minus(Duration.ofMinutes(31)));
         jdbc.update("update delegated_subtask set status = 'STOPPED' where id = ?", subtaskId);
         assertThatThrownBy(() -> offers.decidePurchase(user, offerId, new PurchaseApprovalDecision(ready.purchaseApproval().revision(),
-            PurchaseApprovalDecision.Decision.APPROVE, PurchaseApprovalView.PointsMode.ALL, ready.purchaseApproval().defaultCardId())))
+            PurchaseApprovalDecision.Decision.APPROVE, PurchasePointsMode.ALL, ready.purchaseApproval().defaultCardId())))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN));
         assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and status is not null", Long.class,
             user.id())).isZero();
@@ -409,7 +413,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
 
         var approved = offers.decidePurchase(user, offerId, new PurchaseApprovalDecision(approval.revision(),
-            PurchaseApprovalDecision.Decision.APPROVE, PurchaseApprovalView.PointsMode.ALL, approval.defaultCardId()));
+            PurchaseApprovalDecision.Decision.APPROVE, PurchasePointsMode.ALL, approval.defaultCardId()));
         background.awaitIdle(Duration.ofSeconds(10));
         String paymentBefore = paymentStatus();
         String subtaskBefore = subtaskStatus();
@@ -578,7 +582,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         var retried = offers.retry(user, offerId);
 
         assertThat(retried.status()).isEqualTo("RETRIED");
-        assertThat(retried.purchaseApproval().status()).as("준비 권한을 끝냈다").isEqualTo(PurchaseApprovalView.Status.FINISHED);
+        assertThat(retried.purchaseApproval().status()).as("준비 권한을 끝냈다").isEqualTo(PurchaseApprovalStatus.FINISHED);
         var state = waits.of(subtaskId, since);
         assertThat(state.timedOut()).isFalse();
         assertThat(state.inputs()).singleElement().asString().contains("다시 찾기를 눌렀다");
