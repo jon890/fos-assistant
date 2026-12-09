@@ -354,7 +354,7 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
-    @DisplayName("내 파일 읽기 도구를 부른 대화에서는 사람이 끝내 달라고 해도 할 일 상태를 바꾸지 않는다")
+    @DisplayName("내 파일 읽기 도구를 부른 대화에서는 사람이 끝내 달라고 해도 할 일 상태를 바꾸지 않고 확인 카드를 만든다")
     void keepsFollowUpAfterFileSpaceRead() throws Exception {
         // 내 파일의 글은 웹에서 읽어 만든 것일 수 있어 바깥 글로 본다(file-space-read 스펙 REQ5, DECISION7)
         askedByHuman();
@@ -363,8 +363,9 @@ class McpFollowUpDirectToolTest {
 
         JsonNode result = call(DONE, json.createObjectNode().put("follow_up", TITLE));
 
-        assertThat(isError(result)).isTrue();
+        assertThat(text(result)).contains("\"status\":\"confirm\"");
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        assertThat(cardEvents()).isEqualTo(1);
     }
 
 
