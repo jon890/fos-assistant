@@ -76,7 +76,7 @@ export class ScreenService {
         signal.addEventListener("abort", abort, { once: true });
         try {
           signal.throwIfAborted();
-          const session = await windows.session(tab.id, signal);
+          const session = await windows.session(tab.id, signal, true);
           if (!session) throw new ScreenFailure("page_changed");
           return await firstDocument(session, url, signal);
         } finally {

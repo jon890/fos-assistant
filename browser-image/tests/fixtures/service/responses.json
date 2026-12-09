@@ -17,5 +17,21 @@
   "stale_request": { "status": 401, "signed": true, "body": { "ok": false, "code": "stale_request" } },
   "unknown_operation": { "status": 404, "signed": true, "body": { "ok": false, "code": "unknown_operation" } },
   "chromium_unreachable": { "status": 502, "signed": true, "body": { "ok": false, "code": "chromium_unreachable", "kind": "ECONNREFUSED" } },
-  "timeout": { "status": 504, "signed": true, "body": { "ok": false, "code": "timeout" } }
+  "timeout": { "status": 504, "signed": true, "body": { "ok": false, "code": "timeout" } },
+  "screen.tabs": {"status": 200, "body": {"ok": true, "result": {"currentTabId": "A", "tabs": [{"id": "A", "url": "https://screen.example/"}]}}},
+  "screen.read": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "openerTabIds": [], "beforeUrl": "https://screen.example/", "documentUrl": "https://screen.example/", "afterUrl": "https://screen.example/", "page": {"url": "https://screen.example/", "document": "1", "text": "합성 문서", "secret_filled": false, "frames": [], "frames_truncated": false, "elements": []}}}},
+  "screen.screenshot": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "openerTabIds": [], "beforeUrl": "https://screen.example/", "documentUrl": "https://screen.example/", "afterUrl": "https://screen.example/", "mimeType": "image/jpeg", "imageBase64": "/9j/2Q=="}}},
+  "document.read": {"status": 200, "body": {"ok": true, "result": {"beforeUrl": "https://screen.example/", "afterUrl": "https://screen.example/", "status": 200, "contentType": "text/html", "htmlBase64": "PGh0bWw+"}}},
+  "screen.ensure": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "url": "https://screen.example/"}}},
+  "screen.recover": {"status": 200, "body": {"ok": true, "result": {}}},
+  "screen.trim": {"status": 200, "body": {"ok": true, "result": {}}},
+  "screen.temporary.open": {"status": 200, "body": {"ok": true, "result": {"tabId": "B"}}},
+  "blocked_site": {"status": 403, "signed": true, "body": {"ok": false, "code": "blocked_site"}},
+  "owned_site": {"status": 403, "signed": true, "body": {"ok": false, "code": "owned_site", "connectorId": "probe"}},
+  "tab_in_use": {"status": 409, "signed": true, "body": {"ok": false, "code": "tab_in_use"}},
+  "page_changed": {"status": 409, "signed": true, "body": {"ok": false, "code": "page_changed"}},
+  "tab_crashed": {"status": 409, "signed": true, "body": {"ok": false, "code": "tab_crashed", "tabId": "A"}},
+  "secret_visible": {"status": 409, "signed": true, "body": {"ok": false, "code": "secret_visible"}},
+  "too_large": {"status": 413, "signed": true, "body": {"ok": false, "code": "too_large"}},
+  "page_unreachable": {"status": 502, "signed": true, "body": {"ok": false, "code": "page_unreachable"}}
 }

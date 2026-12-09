@@ -95,14 +95,21 @@ export class BrowserWindows {
     const entry: Temporary = { kind, marker: BLANK + "#" + randomUUID() };
     this.entries.push(entry);
     this.save();
-    const tab = await this.cdp.create(entry.marker, signal);
+    let tab: CdpPage;
+    try { tab = await this.cdp.create(entry.marker, signal); }
+    catch (error) {
+      this.stale.add(entry);
+      throw error;
+    }
     entry.id = tab.id;
     this.save();
     return tab;
   }
 
   async closeTemporary(id: string) {
+    for (const entry of this.entries) if (entry.id === id) this.stale.add(entry);
     await this.cdp.close(id, AbortSignal.timeout(2000));
+    for (const entry of this.entries) if (entry.id === id) this.stale.delete(entry);
     this.entries = this.entries.filter(entry => entry.id !== id);
     this.save();
   }
@@ -114,6 +121,11 @@ export class BrowserWindows {
       targets.on("Target.targetCrashed", event => this.crashed.add(event.targetId));
       targets.on("Target.targetDestroyed", event => this.crashed.delete(event.targetId));
       await targets.send("Target.setDiscoverTargets", { discover: true });
+      targets.on("Target.targetCreated", ({ targetInfo }) => {
+        if (targetInfo.type !== "page") return;
+        if (targetInfo.openerId) this.order.parents.set(targetInfo.targetId, targetInfo.openerId);
+        if (!this.order.order.includes(targetInfo.targetId)) this.order.order.push(targetInfo.targetId);
+      });
       this.browser = browser;
       this.targets = targets;
     }
@@ -122,7 +134,7 @@ export class BrowserWindows {
     const pages = await this.cdp.pages(signal);
     const hidden = new Set<string>();
     for (const entry of [...this.entries]) {
-      const page = pages.find(p => p.id === entry.id || p.url === entry.marker);
+      const page = pages.find(p => entry.id ? p.id === entry.id : p.url === entry.marker);
       if (page) hidden.add(page.id);
       if (page && this.stale.has(entry)) await this.cdp.close(page.id, signal);
       if (!page || this.stale.has(entry)) {
@@ -134,21 +146,39 @@ export class BrowserWindows {
     return this.order.snapshot(pages, parents, plugins, hidden);
   }
 
-  async session(id: string, signal: AbortSignal) {
+  async session(id: string, signal: AbortSignal, newlyCreated = false) {
     const browser = await this.connection.get(signal);
     const context = browser.contexts()[0];
-    for (const page of context.pages()) {
-      signal.throwIfAborted();
-      if (page.isClosed()) continue;
-      const session = await context.newCDPSession(page);
-      try {
-        const { targetInfo } = await session.send("Target.getTargetInfo");
-        if (targetInfo.targetId === id) return session;
-      } catch {
-        // 목록을 읽은 뒤 닫힌 창은 건너뛴다.
-      }
-      await session.detach().catch(() => {});
+    const pages = new Set(context.pages());
+    let changed = Promise.withResolvers<void>();
+    const added = (page: import("playwright-core").Page) => { pages.add(page); changed.resolve(); };
+    const abort = () => changed.resolve();
+    context.on("page", added);
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      do {
+        signal.throwIfAborted();
+        for (const page of pages) {
+          pages.delete(page);
+          if (page.isClosed()) continue;
+          const session = await context.newCDPSession(page).catch(() => null);
+          if (!session) continue;
+          try {
+            const { targetInfo } = await session.send("Target.getTargetInfo");
+            if (targetInfo.targetId === id) return session;
+          } catch {
+            // 목록에 있던 창이 닫힌 경우 다음 창으로 간다.
+          }
+          await session.detach().catch(() => {});
+        }
+        if (!newlyCreated) return null;
+        await changed.promise;
+        changed = Promise.withResolvers<void>();
+      } while (!signal.aborted);
+      throw new DeadlineExceeded();
+    } finally {
+      context.off("page", added);
+      signal.removeEventListener("abort", abort);
     }
-    return null;
   }
 }
