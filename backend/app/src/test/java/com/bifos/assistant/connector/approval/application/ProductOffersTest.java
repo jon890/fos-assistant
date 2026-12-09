@@ -8,6 +8,8 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
@@ -749,6 +751,13 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         assertThat(approveAndWait(old).publicId()).isEqualTo(failed.publicId());
         verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
 
+        var previous = owners.resolve(profile, session, session);
+        previous.markFailed("screen_passed", clock.instant());
+        runs.saveAndFlush(previous);
+        session = "fos-" + UUID.randomUUID();
+        runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(previous.agentId()).profileName(profile)
+            .conversationId(previous.conversationId()).hermesSessionId(session).costMode(previous.costMode())
+            .status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
         var fresh = prepareFinalPurchase();
         waitForPaymentAuthentication();
         assertThat(approveAndWait(fresh).status()).isEqualTo(ActionStatus.WAITING);
