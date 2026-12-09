@@ -235,7 +235,7 @@ class ConnectorGuardBindingRoundTripTest {
         assertThat(attempts.execute(current)).contains(ResyncOutcome.READY);
         assertThat(bindings.findById(target.bindingId()).orElseThrow().status()).isEqualTo(BindingStatus.READY);
         assertThat(connections.findById(target.connectionId()).orElseThrow().updatedAt()).isEqualTo(current.connectionRevision());
-        assertThat(guardState()).isEqualTo("verified");
+        assertThat(awaitGuardState("verified")).isEqualTo("verified");
         assertThat(remote.callbackCodes.getLast()).isEqualTo(200);
         assertThat(remote.callbacks.stream().map(node -> node.get("nonce").stringValue()).distinct().count()).isEqualTo(remote.callbacks.size());
         JsonNode guard = remote.wires.getLast().get("bind").get("guard");
@@ -319,7 +319,7 @@ class ConnectorGuardBindingRoundTripTest {
             remote.release.get().countDown();
         }
         assertThat(bindings.findById(target.bindingId()).orElseThrow().status()).isEqualTo(BindingStatus.READY);
-        assertThat(guardState()).isEqualTo("verified");
+        assertThat(awaitGuardState("verified")).isEqualTo("verified");
         assertFinancialClosed();
     }
 
@@ -329,7 +329,7 @@ class ConnectorGuardBindingRoundTripTest {
     @DisplayName("옛 backend와 plugin 및 nonce·SHA·guard·재시작 경계는 이전 verified를 재사용하지 않는다")
     void rechecksSupportAgainstRealConsumerBoundaries(String defect) throws Exception {
         settle();
-        assertThat(guardState()).isEqualTo("verified");
+        assertThat(awaitGuardState("verified")).isEqualTo("verified");
         if (defect.matches("[0-9]+")) {
             remote.supportFailure.set(Integer.parseInt(defect));
         } else if (defect.equals("nonce") || defect.equals("manifestSha256")) {
@@ -426,6 +426,21 @@ class ConnectorGuardBindingRoundTripTest {
             return attempts.begin(bindings.findById(target.bindingId()).orElseThrow(), Optional.of(manifest),
                 true, true, false, clock.instant());
         });
+    }
+
+
+    /**
+     * 그 상태가 될 때까지 다시 읽고 마지막에 읽은 상태를 돌려준다. 상태를 읽을 때마다 Python 이 Control Plane 에 지원 확인을 한 번 보내고 1초 안에
+     * 답이 없으면 pending 으로 남긴다. 다른 fork 의 검사가 겹쳐 느려지면 한 번 읽기는 pending 일 수 있어, 확인이 통과할 때까지 30초 안에서 다시 읽는다.
+     */
+    private String awaitGuardState(String wanted) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        String state = guardState();
+        while (!wanted.equals(state) && System.nanoTime() < deadline) {
+            Thread.sleep(200);
+            state = guardState();
+        }
+        return state;
     }
 
 

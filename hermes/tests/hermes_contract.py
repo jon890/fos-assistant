@@ -495,3 +495,12 @@ CONNECTOR_CREDENTIAL_POINTS = {
 }
 # `handle_function_call` 안에서 hook 이 도구 실행보다 먼저 돈다.
 CONNECTOR_CREDENTIAL_ORDER = ("model_tools.py", "handle_function_call", "_pre_dispatch_guards", "_execute_tool")
+
+# Control Plane 의 MCP 도구 `file_space_read` 가 결과 크기를 맞추며 기대는 지점이다(docs/features/agent/file-space-read/design.md 의 「한 번에 읽는 양」).
+# Hermes 는 MCP 결과의 글을 `{"result": 글}` 로 감싼 JSON 으로 만들고, 그 길이가 `mcp_` 도구 기준(50,000자)을 넘으면 앞 1,500자와 저장 경로로 바꾼다.
+# Control Plane 은 이 셈대로 잰 결과를 48,000자 아래로 맞춘다. 감싸기나 기준, 길이 비교가 바뀌면 긴 파일 결과가 미리보기로 잘린다.
+MCP_RESULT_ENVELOPE = ("tools/mcp_tool_handlers.py", "_render_call_tool_result",
+                       'json.dumps({"result": text_result}, ensure_ascii=False)')
+MCP_RESULT_LIMIT = ("tools/budget_config.py", "DEFAULT_MCP_RESULT_SIZE_CHARS", 50_000, 'MCP_TOOL_PREFIX: str = "mcp_"',
+                    "return min(self.mcp_result_size, self.default_result_size)")
+MCP_RESULT_SIZE_CHECK = ("tools/tool_result_storage.py", "maybe_persist_tool_result", "len(content) <= threshold")

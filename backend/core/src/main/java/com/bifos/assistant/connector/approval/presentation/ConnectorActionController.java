@@ -1,22 +1,24 @@
 package com.bifos.assistant.connector.approval.presentation;
 
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
+import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
+import com.bifos.assistant.connector.action.domain.type.GrantPeriod;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.approval.application.ConnectorFinancialSummaries;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
-import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
-import com.bifos.assistant.connector.action.domain.type.GrantPeriod;
-import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
-import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos.ActionView;
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos.ApproveRequest;
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos.ConversationGrantView;
-import com.bifos.assistant.shared.contract.connectors.GrantView;
-import com.bifos.assistant.shared.web.OpensRun;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
+import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
-import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.contract.common.ActionView;
+import com.bifos.assistant.shared.contract.common.ContentDraftActionSummary;
 import com.bifos.assistant.shared.contract.common.ErrorResponse;
+import com.bifos.assistant.shared.contract.connectors.GrantView;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.web.OpensRun;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -72,9 +74,9 @@ public class ConnectorActionController {
         // 브라우저 카드와 상태 줄이 그 줄을 띄운 답을 찾게 실행 트리의 루트 번호를 붙인다.
         var roots = actionRoots.ofActions(user, id, actionIds);
         return views.stream()
-            .map(view -> ActionView.from(view, summaries.get(view.actionId()), financial.get(view.actionId()),
-                requesters.get(view.actionId())).withCheckout(checkouts.get(view.actionId()))
-                .withDisplay(displays.get(view.actionId())).withRoot(roots.get(view.actionId())))
+            .map(view -> ConnectorActionDtos.actionView(view, summaries.get(view.actionId()), financial.get(view.actionId()),
+                requesters.get(view.actionId()), checkouts.get(view.actionId()),
+                displays.get(view.actionId()), roots.get(view.actionId())))
             .toList();
     }
 
@@ -90,12 +92,10 @@ public class ConnectorActionController {
         if (contentDrafts.select(user, actionId).isPresent()) {
             var approved = contentDrafts.approve(user, actionId, grant, conversationGrant);
             // 화면이 응답으로 자기 줄을 바꾸므로 원고 줄은 목록과 같은 요약을 붙여 돌려준다.
-            return ActionView.from(approved, contentDraftJobs.summaryOf(user, actionId).orElse(null));
+            return ConnectorActionDtos.actionView(approved, contentDraftJobs.summaryOf(user, actionId).orElse(null), null, null, null, null, null);
         }
         var approved = actions.approve(user, actionId, grant, conversationGrant);
-        return ActionView.from(approved, null, financialSummaries.summaryOf(user, actionId).orElse(null))
-            .withCheckout(financialSummaries.checkoutOf(user, actionId).orElse(null))
-            .withDisplay(financialSummaries.displays(user, List.of(actionId)).get(actionId));
+        return result(user, approved, null);
     }
 
 
@@ -122,10 +122,7 @@ public class ConnectorActionController {
     public ActionView reject(@PathVariable UUID actionId) {
         CurrentUser user = currentUser.require();
         var rejected = actions.reject(user, actionId);
-        return ActionView.from(rejected, contentDraftJobs.summaryOf(user, actionId).orElse(null),
-            financialSummaries.summaryOf(user, actionId).orElse(null))
-            .withCheckout(financialSummaries.checkoutOf(user, actionId).orElse(null))
-            .withDisplay(financialSummaries.displays(user, List.of(actionId)).get(actionId));
+        return result(user, rejected, contentDraftJobs.summaryOf(user, actionId).orElse(null));
     }
 
 
@@ -135,10 +132,15 @@ public class ConnectorActionController {
     public ActionView acknowledge(@PathVariable UUID actionId) {
         CurrentUser user = currentUser.require();
         var acknowledged = actions.acknowledge(user, actionId);
-        return ActionView.from(acknowledged, contentDraftJobs.summaryOf(user, actionId).orElse(null),
-            financialSummaries.summaryOf(user, actionId).orElse(null))
-            .withCheckout(financialSummaries.checkoutOf(user, actionId).orElse(null))
-            .withDisplay(financialSummaries.displays(user, List.of(actionId)).get(actionId));
+        return result(user, acknowledged, contentDraftJobs.summaryOf(user, actionId).orElse(null));
+    }
+
+
+    private ActionView result(CurrentUser user, ConnectorActionView action, ContentDraftActionSummary draft) {
+        var actionId = action.actionId();
+        return ConnectorActionDtos.actionView(action, draft, financialSummaries.summaryOf(user, actionId).orElse(null), null,
+            financialSummaries.checkoutOf(user, actionId).orElse(null),
+            financialSummaries.displays(user, List.of(actionId)).get(actionId), null);
     }
 
 

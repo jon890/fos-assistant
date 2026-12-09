@@ -496,6 +496,7 @@ fun Project.contractModels(
         )
         // 직접 쓴 응답 record 가 시각을 Instant 로 낸다. 생성 record 도 같은 타입이어야 JSON 표기가 그대로다.
         typeMappings.set(mapOf("DateTime" to "Instant", "OffsetDateTime" to "Instant"))
+        schemaMappings.set(mapOf("JsonNode" to "tools.jackson.databind.JsonNode"))
         importMappings.set(mapOf("Instant" to "java.time.Instant", "OffsetDateTime" to "java.time.Instant") +
             commonModels.associateWith { "com.bifos.assistant.shared.contract.common.$it" })
         // 영역 파일이 다른 파일의 스키마를 가리킬 수 있어 복사한 계약 폴더 전체를 입력으로 둔다.
@@ -552,7 +553,14 @@ project(":core") {
         extendsFrom(configurations.named("testFixturesAnnotationProcessor").get())
     }
     // 2단계(계약에서 응답 record 생성)를 마친 영역이다. 영역을 옮기는 PR 이 한 줄씩 더한다.
-    val commonModels = setOf("ErrorResponse", "ConnectionStatusView", "AgentBindingStatus", "AgentConnectionResponse", "SkippedSkillResponse")
+    val commonModels = setOf("ErrorResponse", "ConnectionStatusView", "AgentBindingStatus", "AgentConnectionResponse", "SkippedSkillResponse") + setOf(
+        "ActionView", "ConnectorToolRisk", "ActionStatusView", "ActionBrowserQueueView",
+        "BrowserQueueStateView", "AgentLabelView", "DraftActionStatusView", "ContentDraftActionSummary",
+        "FinancialActionSummary", "Normalization", "CheckoutActionSummary", "Option",
+        "PreparedActionDisplay", "Row", "Notice", "OfferView",
+        "PurchaseApprovalView", "PurchasePointsMode", "PurchaseApprovalStatus", "PurchaseFact",
+        "PurchaseChoiceGroup", "PurchaseChoiceOption", "PurchasePointChoice", "PurchaseCardChoice",
+    )
     contractModels("common", selectedModels = commonModels)
     val requestOnly = setOf("PurchaseApprovalDecision", "PurchaseDecision", "OfferChoice")
     contractModels("connectors", commonModels = commonModels, requestOnly = requestOnly)

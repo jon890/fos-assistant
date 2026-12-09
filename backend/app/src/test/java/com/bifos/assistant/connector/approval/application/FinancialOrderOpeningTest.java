@@ -1,48 +1,48 @@
 package com.bifos.assistant.connector.approval.application;
 
-import com.bifos.assistant.testsupport.TestContextAssemblers;
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
-import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
-import com.bifos.assistant.connector.approval.application.dto.FinancialActionSummary;
-import com.bifos.assistant.connector.connection.domain.ConnectionFields;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
-import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
-import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.GrantPeriod;
+import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
+import com.bifos.assistant.connector.connection.domain.ConnectionFields;
+import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
-import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
-import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
+import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.dto.InstructionScope;
-import com.bifos.assistant.agent.domain.type.CostMode;
-import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.contract.common.Normalization;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
-import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.MissedPolicy;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
+import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
+import com.bifos.assistant.testsupport.TestContextAssemblers;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -413,9 +413,9 @@ class FinancialOrderOpeningTest extends FinancialConnectorTestBase {
             assertThat(summary.timeInForce()).isEqualTo("DAY");
             assertThat(summary.orderId()).isNull();
             assertThat(summary.normalization()).contains(
-                new FinancialActionSummary.Normalization("symbol", "abc", "ABC"),
-                new FinancialActionSummary.Normalization("timeInForce", null, "DAY"),
-                new FinancialActionSummary.Normalization("price", "0012.3400", "12.34"));
+                new Normalization("symbol", "abc", "ABC"),
+                new Normalization("timeInForce", null, "DAY"),
+                new Normalization("price", "0012.3400", "12.34"));
             var stranger = new CurrentUser(otherUser(), "stranger@example.test", "다른 사람", 1L, UserRole.MEMBER);
             assertThat(summaries.summaries(stranger, List.of(first.actionId()))).isEmpty();
             assertThat(summaries.summaryOf(stranger, first.actionId())).isEmpty();
