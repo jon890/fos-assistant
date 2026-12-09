@@ -194,7 +194,7 @@ final class PageReadScript {
         }
         return new PageRead(PageReadStatus.OK, documentSite, clip(value.path("title").asString(""), MAX_TITLE), clip(text, MAX_TEXT),
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
-            value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")), shotUnsafe(value, allowed),
+            value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")), shotUnsafe(value),
             "");
     }
 
@@ -233,22 +233,11 @@ final class PageReadScript {
     }
 
 
-    /**
-     * 사진을 찍으면 안 되는 화면인가(「PR4 화면 사진」). 비밀 칸에 값이 있거나, 안을 볼 수 없는 끼워진 화면의 주소가 {@code allowed} 를
-     * 지나지 않거나, 판정 칸이 없거나 잘렸으면 참이다. 사진은 끼워진 화면까지 담는다.
-     */
-    static boolean shotUnsafe(JsonNode value, Predicate<String> allowed) {
+    /** 비밀 칸에 값이 있거나 검사하지 못한 프레임이 있으면 사진을 막는다. 판정이 누락되거나 잘린 경우도 같다. */
+    private static boolean shotUnsafe(JsonNode value) {
         JsonNode frames = value.path("frames");
-        if (!value.path("secret_filled").isBoolean() || value.path("secret_filled").asBoolean() || !frames.isArray()
-            || value.path("frames_truncated").asBoolean(true)) {
-            return true;
-        }
-        for (JsonNode frame : frames) {
-            if (!allowed.test(frame.asString(""))) {
-                return true;
-            }
-        }
-        return false;
+        return !value.path("secret_filled").isBoolean() || value.path("secret_filled").asBoolean()
+            || !frames.isArray() || !frames.isEmpty() || value.path("frames_truncated").asBoolean(true);
     }
 
 

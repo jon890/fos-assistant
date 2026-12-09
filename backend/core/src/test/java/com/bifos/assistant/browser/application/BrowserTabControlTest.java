@@ -525,7 +525,7 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("막는 사이트나 공개 웹 주소가 아닌 화면이 끼워져 있으면 찍지 않고, 공개 사이트가 끼워진 화면은 찍는다")
+    @DisplayName("안을 검사하지 못한 프레임은 공개 주소여도 사진을 찍지 않는다")
     void screenshotRefusesBlockedFrames() {
         groupBlocks("{\"version\":1,\"sites\":[\"accounts.google.com\"]}");
         ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
@@ -542,7 +542,8 @@ class BrowserTabControlTest {
 
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
             SAFE_SHOT.replace("\"frames\":[]", "\"frames\":[\"https://maps.example.com/embed\"]")));
-        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.OK);
+        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
+        assertThat(ownerCdp.sent("Page.captureScreenshot")).isEmpty();
     }
 
 
@@ -551,8 +552,7 @@ class BrowserTabControlTest {
     void screenshotRefusesFrameThatMovedToBlockedSite() {
         groupBlocks("{\"version\":1,\"sites\":[\"tosspayments.com\"]}");
         ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
-            SAFE_SHOT.replace("\"frames\":[]", "\"frames\":[\"https://mail.example.com/pay\"]")));
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", SAFE_SHOT));
         ownerCdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"},\"childFrames\":[{\"frame\":"
             + "{\"id\":\"F2\",\"url\":\"about:blank\"},\"childFrames\":[{\"frame\":{\"id\":\"F3\",\"url\":\"https://pay.tosspayments.com/card\"}}]}]}}");
         assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
