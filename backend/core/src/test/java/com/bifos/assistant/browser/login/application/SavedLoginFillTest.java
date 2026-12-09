@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -39,6 +40,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -153,6 +155,41 @@ class SavedLoginFillTest {
         assertThat(fill.fillAll(fresh, 11L).step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(filled).isEmpty();
         verify(saved, times(2)).open(eq(OWNER), eq("naver.com"), anySet());
+    }
+
+
+    @Test
+    @DisplayName("비서의 다시 로그인이 아이디를 넣은 뒤 사람이 가져가면 비밀번호를 넣지 않고 멈춘다")
+    void stopsWhenTakenBetweenSteps() {
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, null), screen(true, JudgeStage.CREDENTIALS, null, 5), screen(true, JudgeStage.CODE, null, null));
+        AtomicBoolean taken = new AtomicBoolean();
+        entry.taken = taken::get;
+        doAnswer(call -> {
+            LoginValues values = call.getArgument(1);
+            values.fields().stream().sorted().forEach(field -> filled.add(field));
+            // 아이디를 제출하고 다음 화면을 보는 동안 사람이 「직접 할게요」 로 가져갔다
+            taken.set(true);
+            return Optional.of(new Judged(LoginStep.UNKNOWN, null, SUBMITTED, true));
+        }).when(loginFill).fill(any(), any());
+
+        fill.fillAll(entry, 11L);
+
+        assertThat(filled).containsExactly("username");
+    }
+
+
+    @Test
+    @DisplayName("비서의 다시 로그인이 끝났어도 그사이 사람이 가져갔으면 작업 탭을 되돌리지 않는다")
+    void takenAfterDoneSkipsResume() {
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 5));
+        doAnswer(call -> {
+            entry.taken = () -> true;
+            return Optional.of(new Judged(LoginStep.DONE, null, SUBMITTED, true));
+        }).when(loginFill).fill(any(), any());
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
+
+        verify(driver, never()).resumeWork(anyLong(), any());
     }
 
 

@@ -13,6 +13,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
+import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -52,7 +53,8 @@ class BrowserHumanHoldTest {
     void setUp() {
         jdbc.update("DELETE FROM user_browser");
         approvedRuns.clear();
-        holds = new BrowserHumanHold(repository, approvedRuns::contains, agentTabs, Clock.systemUTC(), transactions, new BrowserLoginHold());
+        holds = new BrowserHumanHold(repository, approvedRuns::contains, agentTabs, Clock.systemUTC(), transactions, new BrowserLoginHold(), event -> {
+        });
         service = UserBrowserServiceTestFactory.create(
             repository,
             new FakeBrowserRuntime(),
@@ -61,7 +63,7 @@ class BrowserHumanHoldTest {
             LiveProperties.fixed(BrowserProperties.class, properties()),
             Clock.systemUTC(),
             new BrowserScreens(
-                new FakeCdp(), new FakeCdp(), new BrowserUsage(), agentTabs, holds, () -> Duration.ofMinutes(30), Duration.ofSeconds(2)),
+                new FakeCdp(), new FakeCdp(), new BrowserUsage(), agentTabs, TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofSeconds(2)),
             holds);
     }
 
@@ -116,7 +118,8 @@ class BrowserHumanHoldTest {
         running();
         AtomicInteger calls = new AtomicInteger();
         holds = new BrowserHumanHold(
-            repository, userId -> calls.incrementAndGet() > 1, agentTabs, Clock.systemUTC(), transactions, new BrowserLoginHold());
+            repository, userId -> calls.incrementAndGet() > 1, agentTabs, Clock.systemUTC(), transactions, new BrowserLoginHold(), event -> {
+            });
 
         assertThatThrownBy(() -> holds.takeOver(USER, "conv-1"))
             .isInstanceOfSatisfying(
@@ -188,21 +191,6 @@ class BrowserHumanHoldTest {
     }
 
 
-    @Test
-    @DisplayName("화면의 잠금 상태는 쥔 탭이 있을 때만 승인한 실행을 본다")
-    void viewAsksApprovedRunOnlyWithAgentTabs() {
-        running();
-        approvedRuns.add(USER);
-
-        assertThat(holds.view(USER, false)).containsEntry("human", false).containsEntry("approved", false);
-        assertThat(holds.view(USER, true)).containsEntry("approved", true);
-
-        approvedRuns.clear();
-        holds.takeOver(USER, null);
-        assertThat(holds.view(USER, true)).containsEntry("human", true).containsEntry("approved", false);
-    }
-
-
     private Long running() {
         Long id = service.create(USER).id();
         service.start(USER);
@@ -230,12 +218,12 @@ class BrowserHumanHoldTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             null,
-            null);
+            null, null);
     }
 
 
     private static BrowserProfileStore profiles() {
-        return new BrowserProfileStore() {
+        return new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
                 // 검사는 디렉터리를 만들지 않는다

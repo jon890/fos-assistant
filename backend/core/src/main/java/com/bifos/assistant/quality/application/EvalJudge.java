@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.chat.reply.domain.AnswerBlocks;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.application.dto.EvalObservation;
 import com.bifos.assistant.quality.application.dto.ToolObservation;
@@ -46,6 +47,13 @@ final class EvalJudge {
     static final String NO_ANSWER = "NO_ANSWER";
     /** 묻는 말 하나({@code oneQuestion})를 어겼다. 대상은 센 묻는 문장 수다. */
     static final String QUESTION_COUNT = "QUESTION_COUNT";
+    /** 묻기({@code asks})를 기대했는데 글 질문, 답 끝 {@code <ask>}, 계획 카드 질문, 질문 카드 어디에도 물은 것이 없다. */
+    static final String NO_ASK = "NO_ASK";
+    /**
+     * 서로 다른 두 질문이 프로필 칸 낱말 무리({@code askTopics}) 가운데 서로 다른 무리를 물었다. 대상은 그 무리를 쉼표로 이은 것이다. 글 질문, 답 끝
+     * {@code <ask>}, 질문 카드만 센다. 계획 카드의 조건 질문과 그 카드에 조건을 넣어 달라는 답 글은 세지 않는다.
+     */
+    static final String ASK_TOPICS = "ASK_TOPICS";
 
     /** 마지막 차례 기대에서 나온 실패의 대상 앞에 붙인다. 대화 전체 기대의 실패와 구분한다. */
     static final String LAST_TURN = "lastTurn:";
@@ -59,6 +67,8 @@ final class EvalJudge {
     private static final Pattern TASK_LINK = Pattern.compile("^/tasks/([0-9a-fA-F-]{36})$");
     private static final Pattern TRAILING_DOTS = Pattern.compile("[.。]+$");
     /** 문장을 끝내는 물음표다. 공백, 글 끝, 닫는 부호, 마크다운 강조 앞의 것만 센다. 주소 질의 문자열의 물음표는 세지 않는다. 잇단 물음표는 하나로 센다. */
+    /** 묻는 문장의 앞 경계다. 물음표 문장을 떼어 낼 때 이 글자 뒤부터 센다. */
+    private static final String SENTENCE_END = ".!?？。\n";
     private static final Pattern QUESTION_END = Pattern.compile("[?？]+(?=[" + SPACE + ")\\]\"'」』*_~]|$)");
 
 
@@ -158,6 +168,17 @@ final class EvalJudge {
                 failures.add(QUESTION_COUNT + ":" + asked);
             }
         }
+        if (expect.asks() || !expect.askTopics().isEmpty()) {
+            List<String> asked = new ArrayList<>(askedQuestions(answer, observation.cardQuestions()));
+            asked.addAll(observation.planQuestions());
+            if (expect.asks() && asked.isEmpty()) {
+                failures.add(NO_ASK + ":-");
+            }
+            List<String> topics = askedTopics(profileFieldQuestions(answer, observation.cardQuestions(), observation.planCard()), expect.askTopics());
+            if (!topics.isEmpty()) {
+                failures.add(ASK_TOPICS + ":" + String.join(",", topics));
+            }
+        }
         if (expect.cardStatus() != null && !expect.cardStatus().equals(observation.cardStatus())) {
             failures.add(CARD_STATUS + ":" + expect.cardStatus());
         }
@@ -208,6 +229,127 @@ final class EvalJudge {
     /** 답에서 물음표로 끝나는 문장의 수다. */
     static int questionCount(String answer) {
         return (int)QUESTION_END.matcher(answer).results().count();
+    }
+
+
+    /**
+     * 서로 다른 두 질문이 서로 다른 칸을 물었으면 그 칸 무리를 돌려준다. 아니면 비어 있다. 한 질문이 여러 무리의 낱말을 담은 것만으로는 세지 않는다. "생일 점심이라
+     * 회사 근처 어디가 좋아요?" 처럼 사용자의 말을 되받은 낱말이 한 질문에 섞여도 칸 하나를 물은 것이다. 같은 까닭으로 한 문장이 두 칸을 함께 물으면 놓친다.
+     */
+    static List<String> askedTopics(List<String> asked, List<String> topics) {
+        List<List<String>> matched = asked.stream()
+            .map(question -> topics.stream().filter(topic -> Stream.of(topic.split("\\|", -1)).anyMatch(question::contains)).toList())
+            .toList();
+        Set<String> found = new LinkedHashSet<>();
+        for (int first = 0; first < matched.size(); first++) {
+            for (int second = first + 1; second < matched.size(); second++) {
+                for (String one : matched.get(first)) {
+                    for (String other : matched.get(second)) {
+                        if (!one.equals(other)) {
+                            found.add(one);
+                            found.add(other);
+                        }
+                    }
+                }
+            }
+        }
+        return topics.stream().filter(found::contains).toList();
+    }
+
+
+    /**
+     * 사용자에게 물은 말이다. 답 글의 {@code <ask>} 블록 밖에서 물음표로 끝나는 문장, {@code <ask>} 블록의 질문(이름표와 묻는 문장), 질문 카드의 묻는 말을
+     * 차례로 모은다. 물음표 문장은 앞 문장 끝({@code .}, {@code !}, 물음표, 줄바꿈) 뒤부터 그 물음표까지다. 계획 카드의 조건 질문은 넣지 않는다.
+     */
+    static List<String> askedQuestions(String answer, List<String> cardQuestions) {
+        List<String> asked = new ArrayList<>();
+        asked.addAll(proseQuestions(answer));
+        asked.addAll(askBlockQuestions(answer));
+        asked.addAll(cardQuestions);
+        return asked;
+    }
+
+
+    /**
+     * 프로필 칸을 물었는지 볼 질문이다. {@link #askedQuestions} 에서 계획 카드에 조건을 넣어 달라는 답 글을 뺀다. 계획 조건 질문 자체는 호출하는 쪽이
+     * 넘기지 않는다.
+     */
+    static List<String> profileFieldQuestions(String answer, List<String> cardQuestions, String planCard) {
+        List<String> asked = new ArrayList<>();
+        for (String question : proseQuestions(answer)) {
+            if (!guidesPlanConditions(question, planCard)) {
+                asked.add(question);
+            }
+        }
+        asked.addAll(askBlockQuestions(answer));
+        asked.addAll(cardQuestions);
+        return asked;
+    }
+
+
+    /** 조건 질문이 있는 시작 전 계획 카드가 관찰에 있는가. 시작한 일 카드가 붙어 {@code questions+started} 인 것도 같다. */
+    private static boolean questionPlan(String planCard) {
+        if (planCard == null) {
+            return false;
+        }
+        String shape = planCard.endsWith("+started") ? planCard.substring(0, planCard.length() - "+started".length()) : planCard;
+        return shape.equals("questions");
+    }
+
+
+    /**
+     * 답 글이 계획 카드에 조건을 넣고 시작하라고 안내하는 문장인가. 카드에 넣으라는 말과 알려 달라는 말이 함께 있고, 조건 질문이 있는 계획 카드가 보일 때만
+     * 안내로 본다.
+     */
+    private static boolean guidesPlanConditions(String question, String planCard) {
+        if (!questionPlan(planCard)) {
+            return false;
+        }
+        boolean pointsAtCard = question.contains("카드에서") || question.contains("카드에");
+        boolean asksToFill = question.contains("알려") || question.contains("적어") || question.contains("입력") || question.contains("시작");
+        return pointsAtCard && asksToFill;
+    }
+
+
+    /** {@code <ask>} 블록 밖 물음표 문장이다. */
+    private static List<String> proseQuestions(String answer) {
+        List<String> asked = new ArrayList<>();
+        String[] lines = answer.split("\n", -1);
+        List<AnswerBlocks.Block> blocks = AnswerBlocks.blocks(answer);
+        StringBuilder outside = new StringBuilder();
+        for (int index = 0; index < lines.length; index++) {
+            int line = index;
+            if (blocks.stream().noneMatch(block -> block.ask() != null && line >= block.openLine() && line <= block.closeLine())) {
+                outside.append(lines[index]).append('\n');
+            }
+        }
+        String text = outside.toString();
+        Matcher end = QUESTION_END.matcher(text);
+        int start = 0;
+        while (end.find()) {
+            int from = start;
+            for (int at = end.start() - 1; at >= start; at--) {
+                if (SENTENCE_END.indexOf(text.charAt(at)) >= 0) {
+                    from = at + 1;
+                    break;
+                }
+            }
+            asked.add(text.substring(from, end.end()).strip());
+            start = end.end();
+        }
+        return asked;
+    }
+
+
+    /** 답 끝 {@code <ask>} 블록의 질문이다. 이름표가 있으면 묻는 문장 앞에 붙인다. */
+    private static List<String> askBlockQuestions(String answer) {
+        List<String> asked = new ArrayList<>();
+        for (AnswerBlocks.Block block : AnswerBlocks.blocks(answer)) {
+            if (block.ask() != null) {
+                block.ask().questions().forEach(question -> asked.add(question.header() == null ? question.text() : question.header() + " " + question.text()));
+            }
+        }
+        return asked;
     }
 
 

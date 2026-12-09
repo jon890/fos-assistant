@@ -743,6 +743,8 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 `hermes_session_id` 와 `status` 에 함께 색인을 둔다. 최상위 session 의 MCP 호출과 최상위 자식의 등록마다 서명한 루트 session 과 `profile_name` 으로 도는 실행을 찾기 때문이다([ADR-032](adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md)).
 그 session 을 가진 도는 실행이 둘 이상이면 어느 쪽도 부모로 쓰지 않고 거절한다. 대화 하나에는 도는 turn 이 하나뿐이라 보통 생기지 않는다.
 
+`conversation_id` 와 `started_at` 에 함께 색인을 둔다. 할 일 판정이 기본 대화의 바로 앞 session 을 찾을 때 그 대화의 루트 실행을 시작 시각 내림차순으로 읽기 때문이다([확인 카드 설계](../../docs/features/proactive/follow-up-confirm-card/design.md) 의 "실행 나누기").
+
 #### 사건 관측 범위
 
 `event_observation` 은 이 실행의 사건을 끝까지 받았는지다. 실행 성공과 자식 비용 확정 여부와는 별개다.
@@ -1156,7 +1158,8 @@ action을 지우면 실행 내용도 지운다.
 `version` 은 낙관적 잠금이라 전이가 한 번에 하나씩만 일어난다.
 `user_id` 에 외래 키를 둔다. 사용자 줄이 지워지면 이 줄도 지워진다.
 쿠키, 저장소, 열린 주소, 화면 프레임은 이 표에 없다. 로그인 세션은 프로필 디렉터리에만 남는다.
-`human_held_at` 은 사람이 「직접 할게요」 로 브라우저를 쥔 시각이고 `RUNNING` 일 때만 뜻이 있다. 엔티티는 읽기만 하고 회수와 돌려주기는 조건부 갱신으로만 쓴다. 끄기와 상태 맞추기가 비운다. 결정은 [ADR-20261116 / browser-lock](../../docs/adr/ADR-20261116-browser-lock.md) 이 갖는다.
+`human_held_at` 은 사람이 "직접 할게요" 로 브라우저를 쥔 시각이고 `RUNNING` 일 때만 뜻이 있다. 엔티티는 읽기만 하고 회수와 돌려주기는 조건부 갱신으로만 쓴다. 돌려주기, 끄기와 상태 맞추기만 비운다. 화면을 닫아도, 10분이 지나도 비우지 않는다. 결정은 [ADR-20261116 / browser-lock](../../docs/adr/ADR-20261116-browser-lock.md) 과 그것을 개정한 [ADR-20261208 / browser-owner](../../docs/adr/ADR-20261208-browser-owner.md) 가 갖는다.
+`service_container_id` 는 브라우저 서비스의 열쇠 파일을 넘겨받고 뜬 컨테이너의 번호다. 켜기가 줄을 `RUNNING` 으로 둘 때 `container_id` 와 같은 값을 적고, 끄기와 상태 맞추기가 함께 비운다. 두 값이 다르면 그 컨테이너는 열쇠를 받지 못한 것이라 다음에 쓸 때 껐다 켠다. 열쇠는 이 표에 두지 않는다. 설계는 [브라우저 서비스 설계](../../docs/features/browser/browser-service/design.md) 의 "열쇠" 가 갖는다.
 `agent_control_at` 은 이전 버전으로 되돌릴 때 쓰는 컬럼이다. 현재 스위치는 `app_user.browser_agent_off_at` 에 있다.
 
 ### browser_saved_login
@@ -1359,6 +1362,13 @@ action을 지우면 실행 내용도 지운다.
 - 지금 화면의 판정은 모르는 카드 열쇠를 읽지 않아 이 사건을 보지 않는다. reaction replay 읽기 모델에도 넣지 않는다
 - 비서 제안 카드는 `subject_type` 이 `TASK_CATALOG_BASIS`, `subject_key` 가 `task_catalog_basis:<근거 해시>`, `card_key` 가 `TASK_CATALOG` 다. 근거 해시는 정규화한 근거 글(`knowledge:year-end-tax@2027-01-15` 꼴)을 사용자 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 의 앞 32자이고, KEK 가 없는 설치는 사용자 번호를 섞은 SHA-256 의 앞 32자다. 근거 글은 담지 않는다
 - 제안 숨기기는 `DISMISSED`(`TASK_CATALOG_HIDE`), 시작은 `DISMISSED`(`TASK_CATALOG_START`), 되돌리기는 `RESTORED`(`TASK_CATALOG_RESTORE`)다. 시작도 제어 사건이라 보관 정리 뒤에도 마지막 제어가 남아 같은 근거를 다시 제안하지 않는다. 대화가 없어 `conversation_id` 는 비어 있다
+
+할 일 끝내기 확인 카드도 이 표의 사건이다. 뜻은 [확인 카드 설계](../../docs/features/proactive/follow-up-confirm-card/design.md) 의 "카드 저장" 과 "카드 상태" 가 갖는다.
+
+- `subject_type` 은 `FOLLOW_UP_CONFIRM`, `subject_key` 는 `follow_up_confirm:<답 루트 실행 번호>:<할 일 공개 식별자>` 다. `conversation_id` 는 그 대화, `origin_execution_id` 는 답의 루트 실행이다
+- 카드가 생김은 `SURFACED`(주체 `AGENT`, `reason_code` `FOLLOW_UP_CONFIRM`, `card_key` 없음, `event_key` 는 `subject_key` 와 같다)이고, 그대로 둠은 `DISMISSED`(주체 `USER`, `reason_code` `FOLLOW_UP_KEEP`, `card_key` `FOLLOW_UP_CONFIRM`, `event_key` 는 `follow_up_confirm_keep:<답 루트 실행 번호>:<할 일 공개 식별자>`)다. `(user_id, event_key)` 유일로 같은 답의 같은 할 일은 한 장이고 그대로 둠도 한 줄이다
+- 카드 상태는 저장하지 않는다. 읽을 때 할 일 줄의 상태와 그대로 둠 사건으로 정한다. 제목과 기한, 모델이 쓴 글은 담지 않는다
+- 보관 기간 정리에서 뺀다. 대화를 지우면 `conversation_id` 로, 사용자를 지우면 외래 키로 지운다. reaction replay 읽기 모델에도 넣지 않는다
 
 정비 사건(바로 보관 `MAINTENANCE_APPLIED` 와 새로 생기지 않는 옛 `MAINTENANCE_PROPOSED`, `MAINTENANCE_CONFIRMED`, `MAINTENANCE_DENIED`)은 같은 표에 남는다([`docs/features/memory/memory/flow.md`](../../docs/features/memory/memory/flow.md) 의 "정비 루프"). 열쇠는 `memory:<번호>`, 동작 종류(`ARCHIVE`, `DEDUP`)는 `reason_code`, 보관 사건은 보관하기 전, 옛 사건은 그때의 revision 번호가 `subject_version` 이다.
 `detail`(JSON, 비어 있을 수 있음)이 보관 사건과 옛 후보 사건의 규칙 버전, 모드(`APPLY`, 옛 `PROPOSE`), 그때의 신호 값과 옛 확인 사건이 확인한 후보 사건의 번호를 담는다. 정비 사건이 아닌 줄은 비어 있다. 제목과 본문은 담지 않는다.

@@ -596,6 +596,163 @@ test("에이전트가 쓰는 탭은 띠의 「직접 할게요」 로 넘겨받�
   await expect(page.getByTestId("user-message")).toHaveCount(0);
 });
 
+const CHAT = "11111111-1111-4111-8111-111111111111";
+const CARD = "22222222-2222-4222-8222-222222222222";
+
+test("owner 사건으로 다섯 띠를 2초 안에 바꿔 그리고, 일 이름은 대화로 가며 사람이 아닐 때는 보기 전용이다", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  const finished: string[] = [];
+  await page.route("**/api/handoffs/*/finish", (route) => {
+    finished.push(new URL(route.request().url()).pathname);
+    // 두 번째는 다른 곳에서 먼저 마쳐 없는 카드다
+    return finished.length > 1
+      ? route.fulfill({
+          status: 404,
+          json: { code: "CONVERSATION_NOT_FOUND", message: "" },
+        })
+      : route.fulfill({ json: { result: "CONTINUE", siteName: null } });
+  });
+  const screen = await openScreen(page, fake);
+  const quick = { timeout: 2_000 };
+
+  await fake.push([
+    [
+      "owner",
+      {
+        owner: "AGENT",
+        human: null,
+        work: { label: "깃허브 이슈 등록", conversationId: CHAT, handoffId: null },
+        more: 0,
+      },
+    ],
+  ]);
+  const agent = page.getByTestId("agent-band");
+  await expect(agent).toHaveText(/에이전트가 쓰는 중이에요: 깃허브 이슈 등록/, quick);
+  await expect(agent.getByRole("link", { name: "깃허브 이슈 등록" })).toHaveAttribute(
+    "href",
+    `/chat/${CHAT}`,
+  );
+
+  await fake.push([
+    ["owner", { owner: "APPROVED", human: null, work: { label: "결제", conversationId: null, handoffId: null }, more: 0 }],
+  ]);
+  await expect(agent).toHaveText("승인한 작업을 마무리하는 중이에요: 결제", quick);
+  await expect(agent.getByRole("button")).toHaveCount(0);
+  await screen.click();
+  await expect(page.getByTestId("takeover-confirm")).toHaveCount(0);
+
+  await fake.push([["owner", { owner: "NONE", human: null, work: null, more: 0 }]]);
+  const idle = page.getByTestId("idle-band");
+  await expect(idle).toContainText("보기 전용이에요.", quick);
+  await expect(idle.getByRole("button", { name: "직접 할게요" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "주소" })).toBeDisabled();
+  await screen.click();
+  await expect(page.getByTestId("takeover-confirm")).toContainText("직접 하시겠어요?");
+  await page.getByRole("button", { name: "계속 볼게요" }).click();
+  expect(ofType(fake.inputs, "mouse")).toEqual([]);
+
+  await fake.push([
+    [
+      "owner",
+      {
+        owner: "HUMAN",
+        human: "HANDED",
+        work: { label: "쿠팡 로그인", conversationId: CHAT, handoffId: CARD },
+        more: 1,
+      },
+    ],
+  ]);
+  const human = page.getByTestId("human-band");
+  await expect(human).toHaveText(/비서가 부탁한 일을 하는 중이에요: 쿠팡 로그인 외 1건/, quick);
+  await human.getByRole("button", { name: "다 했어요" }).click();
+  await expect.poll(() => finished).toEqual([`/api/handoffs/${CARD}/finish`]);
+  await human.getByRole("button", { name: "다 했어요" }).click();
+  await expect(
+    page.getByRole("region", { name: "로그인 화면" }).getByRole("alert"),
+  ).toContainText("이미 마친 일이에요.");
+
+  await fake.push([["owner", { owner: "HUMAN", human: "TAKEN", work: null, more: 0 }]]);
+  await expect(human).toContainText("직접 하는 중이에요.", quick);
+  await expect(human.getByRole("button", { name: "돌려주기" })).toBeVisible();
+  const box = await drawnBox(screen);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect.poll(() => ofType(fake.inputs, "mouse").length).toBeGreaterThan(0);
+});
+
+test("가져오기 응답보다 사람 차지 owner 사건이 먼저 와도 보기 전용이라 열지 못한 시작 주소를 응답 뒤에 연다", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  let release: () => void = () => {};
+  const answered = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/browser/takeover", async (route) => {
+    await answered;
+    await route.fulfill({ status: 204 });
+  });
+  await openScreen(page, fake, "/browser?url=https%3A%2F%2Fexample.com%2Flogin");
+  await fake.push([["owner", { owner: "NONE", human: null, work: null, more: 0 }]]);
+  await page.getByTestId("idle-band").getByRole("button", { name: "직접 할게요" }).click();
+
+  await fake.push([["owner", { owner: "HUMAN", human: "TAKEN", work: null, more: 0 }]]);
+  await expect(page.getByTestId("human-band")).toContainText("직접 하는 중이에요.");
+  release();
+
+  await expect
+    .poll(() => ofType(fake.inputs, "navigate"))
+    .toEqual([{ type: "navigate", url: "https://example.com/login" }]);
+});
+
+test("돌려주기 응답보다 이어 간 일의 owner 사건이 먼저 오면 그 사건의 띠를 그대로 둔다", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  let release: () => void = () => {};
+  const answered = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/browser/give-back", async (route) => {
+    await answered;
+    await route.fulfill({ status: 204 });
+  });
+  await openScreen(page, fake);
+  await fake.push([["owner", { owner: "HUMAN", human: "TAKEN", work: null, more: 0 }]]);
+  await page.getByTestId("human-band").getByRole("button", { name: "돌려주기" }).click();
+
+  await fake.push([
+    [
+      "owner",
+      {
+        owner: "AGENT",
+        human: null,
+        work: { label: "깃허브 이슈 등록", conversationId: CHAT, handoffId: null },
+        more: 0,
+      },
+    ],
+  ]);
+  await expect(page.getByTestId("agent-band")).toContainText("깃허브 이슈 등록");
+  release();
+  await expect(page.getByTestId("agent-band").getByRole("button", { name: "직접 할게요" })).toBeEnabled();
+  await expect(page.getByTestId("agent-band")).toContainText("에이전트가 쓰는 중이에요: 깃허브 이슈 등록");
+  await expect(page.getByTestId("idle-band")).toHaveCount(0);
+});
+
+test("아무도 쓰지 않아 시작 주소로 가지 못한 화면은 「직접 할게요」 뒤에 그 주소를 연다", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  await page.route("**/api/browser/takeover", (route) => route.fulfill({ status: 204 }));
+  await openScreen(page, fake, "/browser?url=https%3A%2F%2Fexample.com%2Flogin");
+  await fake.push([["owner", { owner: "NONE", human: null, work: null, more: 0 }]]);
+
+  await page.getByTestId("idle-band").getByRole("button", { name: "직접 할게요" }).click();
+
+  await expect(page.getByTestId("human-band")).toContainText("직접 하는 중이에요.");
+  await expect
+    .poll(() => ofType(fake.inputs, "navigate"))
+    .toEqual([{ type: "navigate", url: "https://example.com/login" }]);
+});
+
+
 /** 터치 포인터 사건의 값이다. 첫 손가락(7)이 기본 포인터다. */
 function touchAt(clientX: number, clientY: number, pointerId = 7) {
   return { pointerType: "touch", pointerId, isPrimary: pointerId === 7, button: 0, clientX, clientY };

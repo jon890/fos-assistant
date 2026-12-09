@@ -93,7 +93,8 @@ public class ProviderSteps {
             })) {
             events.send("Target.setDiscoverTargets", Map.of("discover", true)).join();
             watch.listen(connector, browser.cdp(), entry.tab.tab());
-            if (!elements.pressLabel(userId, entry.tab, entry.site, chosen.name(), chosen.label())) {
+            // 비서의 다시 로그인이면 간편 로그인 단추를 누르기 전에 사람이 가져갔는지 다시 본다. 카드에서 사람이 고른 누르기는 늘 지나간다
+            if (entry.taken.getAsBoolean() || !elements.pressLabel(userId, entry.tab, entry.site, chosen.name(), chosen.label())) {
                 return Optional.empty();
             }
             entry.provider = new ProviderStage(chosen, options, before.get().timeOrigin());

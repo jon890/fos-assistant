@@ -1,5 +1,6 @@
 package com.bifos.assistant.followup.presentation;
 
+import com.bifos.assistant.followup.application.dto.ConfirmCard;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import java.time.Instant;
 import java.util.UUID;
@@ -73,5 +74,25 @@ public final class FollowUpDtos {
      * @param answerExecutionId 이 줄을 낸 기본 대화의 답의 실행 번호. 없으면 옆 패널 「할 일」 절에만 보인다
      */
     public record RoomFollowUpView(FollowUpView followUp, Long answerExecutionId) {
+    }
+
+    /**
+     * 할 일 끝내기 확인 카드 한 장이다. 계약은 {@code contracts/control-plane/common.yaml} 의 {@code FollowUpConfirmView} 다.
+     *
+     * @param state {@code ASK}, {@code KEPT}, {@code DONE}, {@code DROPPED}, {@code MISSING}
+     * @param title {@code MISSING} 이면 null
+     */
+    public record FollowUpConfirmView(UUID followUpId, long answerExecutionId, String state, String title, Instant dueAt) {
+
+        public static FollowUpConfirmView from(ConfirmCard card) {
+            return new FollowUpConfirmView(card.followUpId(), card.answerExecutionId(), card.state().name(), card.title(), card.dueAt());
+        }
+
+
+        /** 제목을 빼고 낸다. 제목을 로그에 남기지 않는다. */
+        @Override
+        public String toString() {
+            return "FollowUpConfirmView[followUpId=" + followUpId + ", answerExecutionId=" + answerExecutionId + ", state=" + state + "]";
+        }
     }
 }

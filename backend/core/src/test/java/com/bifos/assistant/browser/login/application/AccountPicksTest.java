@@ -109,6 +109,20 @@ class AccountPicksTest {
 
 
     @Test
+    @DisplayName("비서의 다시 로그인이 계정 항목을 누르기 전에 사람이 가져갔으면 누르지 않는다")
+    void takenBeforePickDoesNotPress() {
+        loggedInBefore(List.of());
+        savedUsername("b@example.com");
+        when(elements.digest(OWNER, ACCOUNT_TAB)).thenReturn(Optional.of(accountScreen().digest()));
+        entry.taken = () -> true;
+
+        assertThat(picks.press(entry, ACCOUNT_TAB, accountScreen())).isFalse();
+
+        verify(elements, never()).press(any(), any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("로그인한 적 있는 조합에서 저장 아이디와 글자가 같은 항목 하나를 누르고, 그 항목의 HMAC 을 기억할 계정으로 두며 아이디를 푼 작업 기록을 남긴다")
     void picksSavedUsername() {
         loggedInBefore(List.of());

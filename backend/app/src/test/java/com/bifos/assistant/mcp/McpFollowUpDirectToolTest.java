@@ -6,6 +6,8 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.ReplyRef;
+import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.followup.application.FollowUpService;
@@ -69,6 +71,7 @@ class McpFollowUpDirectToolTest {
     private static final String PROPOSE = "follow_up_propose";
     private static final String DONE = "follow_up_done";
     private static final String TITLE = "병원 예약 4471";
+    private static final String OTHER_TITLE = "약 타기 2290";
     private static final String OPENED = "할 일로 적었다. 바로 챙긴다. 답에 /now 링크를 붙인다.";
 
     @LocalServerPort
@@ -125,6 +128,9 @@ class McpFollowUpDirectToolTest {
     private String root;
     private Conversation conversation;
     private AgentExecution run;
+    private Conversation room;
+    private String dayBefore;
+    private String yesterday;
 
 
     @BeforeEach
@@ -467,9 +473,171 @@ class McpFollowUpDirectToolTest {
     }
 
 
+    @Test
+    @DisplayName("기본 대화의 지금 session 에서 바깥 글을 읽었으면 끝내기는 바꾸지 않고 시킨 할 일도 제안으로 남는다")
+    void roomTodayExternalReadBlocksDirectWrites() throws Exception {
+        String today = openFollowUpAndRoomDays();
+        readOutsideIn(today, Instant.now().minusSeconds(600));
+
+        assertRoomJudgedExternal(today);
+    }
+
+
+    @Test
+    @DisplayName("기본 대화의 바로 앞 session 에서 바깥 글을 읽었으면 그 요약이 오늘 이어지므로 끝내기와 적기를 바로 하지 않는다")
+    void roomYesterdayExternalReadBlocksDirectWrites() throws Exception {
+        String today = openFollowUpAndRoomDays();
+        readOutsideIn(yesterday, Instant.now().minusSeconds(86_400 - 60));
+
+        assertRoomJudgedExternal(today);
+    }
+
+
+    @Test
+    @DisplayName("기본 대화에서 바깥 글을 그저께 session 에서만 읽었으면 오늘 끝내기와 시킨 할 일은 바로 처리된다")
+    void roomOlderExternalReadAllowsDirectWrites() throws Exception {
+        String today = openFollowUpAndRoomDays();
+        readOutsideIn(dayBefore, Instant.now().minusSeconds(172_800 - 60));
+        repliedToTransferAt(Instant.now().minusSeconds(172_800 - 120), dayBefore, Instant.now().minusSeconds(172_800 - 120));
+
+        JsonNode done = call(DONE, json.createObjectNode().put("follow_up", TITLE), today);
+        assertThat(isError(done)).as(text(done)).isFalse();
+        assertThat(text(done)).contains("\"status\":\"done\"");
+        JsonNode proposed = call(PROPOSE, requested(OTHER_TITLE), today);
+        assertThat(text(proposed)).as("그저께 바깥 글은 오늘 적기를 막지 않는다").isEqualTo(OPENED);
+        assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.DONE, FollowUpStatus.OPEN);
+    }
+
+
+    @Test
+    @DisplayName("기본 대화의 지금 session 에서 옮겨 온 줄에 답장했으면 바깥 글을 읽은 것으로 보고 끝내기와 적기를 바로 하지 않는다")
+    void roomReplyToTransferBlocksDirectWrites() throws Exception {
+        String today = openFollowUpAndRoomDays();
+        repliedToTransferAt(Instant.now(), today, Instant.now().minusSeconds(30));
+
+        assertRoomJudgedExternal(today);
+    }
+
+
+    @Test
+    @DisplayName("바로 앞 session 의 첫 질문이 옮겨 온 줄에 답장했으면 그 질문이 실행보다 먼저 저장됐어도 오늘 끝내기와 적기를 바로 하지 않는다")
+    void roomYesterdayReplyBeforeFirstRunBlocksDirectWrites() throws Exception {
+        String today = openFollowUpAndRoomDays();
+        repliedToTransferAt(Instant.now().minusSeconds(86_400 + 10), yesterday, Instant.now().minusSeconds(86_400));
+
+        assertRoomJudgedExternal(today);
+    }
+
+
+    @Test
+    @DisplayName("어제 바깥 글을 읽은 뒤 / 스킬로 맡긴 실행이 새 session 으로 돌았어도 그 실행을 바로 앞 session 으로 보지 않아 오늘 끝내기와 적기를 바로 하지 않는다")
+    void roomUnparentedDelegationIsNotPreviousSession() throws Exception {
+        String today = openFollowUpAndRoomDays();
+        readOutsideIn(yesterday, Instant.now().minusSeconds(86_400 - 60));
+        executions.save(roomRun(McpCallSigner.newRoot(), Instant.now().minusSeconds(3600))
+            .hermesRunId("run-room-skill")
+            .delegationKey("skill-" + UUID.randomUUID())
+            .build());
+
+        assertRoomJudgedExternal(today);
+    }
+
+
+    @Test
+    @DisplayName("기본 대화의 바로 앞 session 을 찾지 못하면 대화 전체를 보아 예전에 읽은 바깥 글로도 바로 처리하지 않는다")
+    void roomWithoutPreviousSessionLooksAtWholeConversation() throws Exception {
+        askedByHuman();
+        call(PROPOSE, requested(TITLE));
+        room = conversations.save(Conversation.startedForRoom(dad.id(), "기본 대화", agent.id(), Instant.now().minusSeconds(345_600)));
+        AgentExecution old = executions.save(roomRun(null, Instant.now().minusSeconds(259_200)).hermesRunId("run-room-old").build());
+        toolStarted(old.id(), "web_search");
+        String today = McpCallSigner.newRoot();
+        room.assignNewSession(today);
+        conversations.save(room);
+        askedInRoom(today);
+
+        assertRoomJudgedExternal(today);
+    }
+
+
     private void askedByHuman() {
         ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "할 일로 적어 줘", Instant.now()));
         questions.link(run.id(), question.id());
+    }
+
+
+    /**
+     * 요청자의 챙기는 할 일 하나를 적고, 그저께와 어제와 오늘 session 을 가진 기본 대화를 만든다. 그저께와 어제에는 사람이 보낸 turn 이
+     * 하나씩 있고, 오늘 session 에서 지금 사람이 보낸 turn 이 돈다. 서명할 오늘 session 을 돌려준다.
+     */
+    private String openFollowUpAndRoomDays() throws Exception {
+        askedByHuman();
+        assertThat(text(call(PROPOSE, requested(TITLE)))).isEqualTo(OPENED);
+        room = conversations.save(Conversation.startedForRoom(dad.id(), "기본 대화", agent.id(), Instant.now().minusSeconds(259_200)));
+        dayBefore = McpCallSigner.newRoot();
+        yesterday = McpCallSigner.newRoot();
+        String today = McpCallSigner.newRoot();
+        executions.save(roomRun(dayBefore, Instant.now().minusSeconds(172_800)).hermesRunId("run-room-day-before").build());
+        executions.save(roomRun(yesterday, Instant.now().minusSeconds(86_400)).hermesRunId("run-room-yesterday").build());
+        room.assignNewSession(today);
+        conversations.save(room);
+        askedInRoom(today);
+        return today;
+    }
+
+
+    /**
+     * 그 시각에 옮겨 온 줄에 답장한 사용자 메시지를 남기고, 그 session 에서 {@code runAt} 에 시작한 루트 실행에 잇는다. 질문은 실행보다 먼저
+     * 저장될 수 있다.
+     */
+    private void repliedToTransferAt(Instant askedAt, String session, Instant runAt) {
+        ChatMessage transfer = messages.save(ChatMessage.fromSystem(
+            room.id(), RoomLines.transferred("「Gmail 담당」 이 새 메일을 살펴봤어요", "새 메일이 왔어요"), askedAt.minusSeconds(60)));
+        ChatMessage reply = messages.save(ChatMessage.fromUser(room.id(), dad.id(), "이거 할 일로 적어 줘", askedAt)
+            .replyTo(new ReplyRef(transfer.id(), null, null)));
+        AgentExecution replied = executions.save(roomRun(session, runAt).hermesRunId("run-room-reply-" + runAt.toEpochMilli()).build());
+        questions.link(replied.id(), reply.id());
+    }
+
+
+    /** 기본 대화의 그 session 에서 그 시각에 시작해 웹 검색을 한 루트 실행이다. */
+    private void readOutsideIn(String session, Instant at) {
+        AgentExecution reader = executions.save(roomRun(session, at).hermesRunId("run-room-read-" + at.toEpochMilli()).build());
+        toolStarted(reader.id(), "web_search");
+    }
+
+
+    /** 기본 대화의 그 session 에서 지금 사람이 보낸 turn 이다. */
+    private void askedInRoom(String session) {
+        AgentExecution asked = executions.save(roomRun(session, Instant.now()).status(ExecutionStatus.RUNNING).build());
+        ChatMessage question = messages.save(ChatMessage.fromUser(room.id(), dad.id(), "할 일 끝내 줘", Instant.now()));
+        questions.link(asked.id(), question.id());
+    }
+
+
+    private AgentExecution.Builder roomRun(String session, Instant at) {
+        return AgentExecution.builder()
+            .userId(dad.id())
+            .agentId(agent.id())
+            .conversationId(room.id())
+            .profileName(PROFILE)
+            .hermesSessionId(session)
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .startedAt(at);
+    }
+
+
+    /** 기본 대화의 지금 turn 이 바깥 글을 읽은 대화로 판정되어 끝내기는 바꾸지 않고 적기는 제안이 되었다. */
+    private void assertRoomJudgedExternal(String today) throws Exception {
+        JsonNode done = call(DONE, json.createObjectNode().put("follow_up", TITLE), today);
+        assertThat(isError(done)).isTrue();
+        assertThat(text(done)).contains("not_directed");
+        JsonNode proposed = call(PROPOSE, requested(OTHER_TITLE), today);
+        assertThat(isError(proposed)).as(text(proposed)).isFalse();
+        assertThat(text(proposed)).isNotEqualTo(OPENED);
+        assertThat(rows()).as("앞의 할 일은 그대로 챙기는 중이고 새 할 일은 제안이다")
+            .extracting(FollowUp::status).containsExactly(FollowUpStatus.OPEN, FollowUpStatus.PROPOSED);
     }
 
 

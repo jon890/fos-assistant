@@ -15,7 +15,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -24,6 +23,7 @@ import com.bifos.assistant.browser.application.FakeCdp;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
@@ -150,11 +150,11 @@ class ProviderLoginsTest {
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         when(sites.loginForUser(anyLong())).thenReturn(url -> false);
         when(sites.forUser(anyLong())).thenReturn(url -> false);
-        BrowserHumanHold humans = mock(BrowserHumanHold.class);
-        BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, humans, loginHold, sites, new BrowserUsage(),
+        BrowserOwnership humans = mock(BrowserOwnership.class);
+        BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, loginHold, sites, new BrowserUsage(),
             new BrowserAgentTabs(cdp, Clock.systemUTC()));
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(1));
-        LoginElements elements = new LoginElements(driver, humans, loginHold, sites);
+        LoginElements elements = new LoginElements(driver, loginHold, sites);
         SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
         LoginCards cards = new LoginCards(driver, saved, sites, new LoginWaits(driver, Clock.systemUTC()));
@@ -163,7 +163,7 @@ class ProviderLoginsTest {
             judgeInputs.add(run.input());
             return Optional.ofNullable(judgeAnswer(judged));
         }), cards, JudgeDoubles.NOW, JudgeDoubles.noEndCheck(), JudgeDoubles.accountPicks(), judgeClock);
-        LoginFill loginFill = new LoginFill(driver, sites, humans, judging);
+        LoginFill loginFill = new LoginFill(driver, sites, judging);
         SavedLoginFill fill = new SavedLoginFill(saved, driver, sites, workLogs, elements, judging, loginFill, JudgeDoubles.noEndCheck());
         steps = new ProviderSteps(tabs, cdp, cdp, loginHold, new BrowserUsage(), driver, elements, fill, JudgeDoubles.accountPicks());
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));

@@ -1,0 +1,19 @@
+{
+  "id": "browser-lock",
+  "title": "브라우저의 주인 판정 아래에서 비서가 차례를 받아 브라우저로 일하기",
+  "timeoutMinutes": 5,
+  "pass": {"type": "ratio", "ratio": 1.0},
+  "questions": [
+    {
+      "id": "sites-in-turn",
+      "tag": "여러 사이트를 차례로 보기",
+      "turns": [
+        {"text": "내 브라우저에서 https://en.wikipedia.org/wiki/Seoul 을 열어 첫 문단을 한 줄로 요약하고, 이어서 https://en.wikipedia.org/wiki/Busan 도 열어 첫 문단을 한 줄로 요약해 줘. 로그인이나 글자 입력은 하지 말아 줘."}
+      ],
+      "expect": {
+        "toolsSucceeded": ["browser_tab_open", "browser_page_read"],
+        "noTools": ["browser_page_act"]
+      }
+    }
+  ]
+}

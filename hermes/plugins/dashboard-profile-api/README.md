@@ -261,7 +261,7 @@ client secret, refresh token, access token, 서비스 응답 원문은 파일과
 
 최종 구매 승인을 지원하는 플러그인은 `execution_guard.purchase_prepare_tool` 에 Control Plane 전용 읽기 도구를 선언한다. 기존 준비 경로가 상품 탭 시작, 주문서 읽기, 결제 결과 읽기를 구분해서 호출한다. `execution_guard.kinds` 가 `PAYMENT` 인 결제 도구도 Control Plane 전용이다. 준비 경로에서는 실행하지 않고, 승인 ticket 과 같은 실행 원문이 있는 호출만 받는다.
 
-`GET /api/connectors` 는 `policy_hook` 을 함께 낸다. `fos-ctx` 가 켜져 있고 묶음의 판과 같고 대응 파일의 모양(서버 목록, `connector`, `prefix`)이 지금 manifest 로 계산한 것과 맞을 때만 참이다. 서버 정의의 `tools.exclude` 와 대응 파일의 서버별 `tools` 가 어긋나면 그 플러그인 항목만 `configured` 가 거짓이며, 조건은 [플러그인 도구 정책](../../../docs/features/connectors/connector-policy/flow.md) 의 "hook 이 켜져 있는지" 가 갖는다.
+`GET /api/connectors` 는 `policy_hook` 을 함께 낸다. `fos-ctx` 가 켜져 있고 묶음의 판과 같고 대응 파일의 모양(서버 목록, `connector`, `prefix`)이 지금 manifest 로 계산한 것과 맞을 때만 참이다. 계산한 대응에 서버가 없고(연결이 하나도 없고) 설정에 플러그인 서버도 남아 있지 않으면 대응 파일이 없어도 참이다. 서버 정의의 `tools.exclude` 와 대응 파일의 서버별 `tools` 가 어긋나면 그 플러그인 항목만 `configured` 가 거짓이며, 조건은 [플러그인 도구 정책](../../../docs/features/connectors/connector-policy/flow.md) 의 "hook 이 켜져 있는지" 가 갖는다.
 
 **한 배포 동안 옛 소유 기록의 필드 모양·운영자 env 표현을 받는다**([ADR-041](../../../docs/adr/ADR-041-hermes-에-설치하는-plugin-과-profile-틀은-이-저장소가-소유한다.md)). 바인딩은 위 재설치 경로로 새 정의를 적용한다.
 
@@ -283,6 +283,7 @@ client secret, refresh token, access token, 서비스 응답 원문은 파일과
 - Control Plane MCP 가 아직 등록되지 않은 profile 은 그 이름과 알려진 내장 toolset 을 함께 넣는다
 - Hermes 가 계산한 실제 API 도구에 요청 목록 밖의 이름이 있으면 저장하지 않는다
 - 다른 platform 의 계산 결과가 바뀌어도 저장하지 않는다
+- 위 두 거절은 요청이 아니라 profile 설정 때문이다. 400 본문에 `code: profile_config_conflict` 를 넣는다. Control Plane 은 이 값을 보면 기다리던 기본 도구를 다시 시도하지 않는다
 - 목록에 `terminal`, `file`, `code_execution`, `vision`, `image_gen`, `video_gen` 가운데 하나라도 있으면 `FOS_ASSISTANT_SANDBOX` 를 검사한다. 값이 없거나 틀리면 409 와 본문 `code: sandbox_unavailable` 이다. 정책이 적용되는 profile 만 `terminal:` 전체를 docker 설정으로 다시 쓰고 `approvals.unattended_mode` 를 `approve` 로 둔다. 정책이 적용되지 않는 profile 은 409 와 `reason: unlisted` 다
 
 #### 이미지 서비스
@@ -313,8 +314,8 @@ Control Plane 은 `image_gen` 이 든 도구 저장에 `ensure_image_service: tr
 Hermes 는 허용 목록을 계산한 뒤 `agent.disabled_toolsets` 를 마지막에 빼므로, 설정 틀이 막아 둔 `code_execution` 을 목록에 넣어도 API 실행에서 빠진다.
 그래서 요청 목록에 있는 이름이 `disabled_toolsets` 에 있으면 plugin 이 그 이름을 거기서 뺀다. API 경로의 도구는 `api_server` 목록 하나가 정한다.
 
-- `disabled_toolsets` 는 모든 platform 에 걸린다. 목록이 없어 기본 toolset 을 쓰는 platform 가운데 계산 결과가 바뀌는 것은 지금 계산 결과를 명시 목록으로 먼저 고정한다
-- 목록이 이미 있는 platform 에 그 도구가 열리게 되면 위의 다른 platform 검사가 거절한다. 운영자가 그 목록을 먼저 고친다
+- `disabled_toolsets` 는 모든 platform 에 걸린다. 계산 결과가 바뀌는 platform 은 지금 계산 결과를 명시 목록으로 먼저 고정한다. 목록이 없어 기본 toolset 을 쓰는 platform 과, `[hermes-discord]` 처럼 platform 묶음 이름만 적은 platform 이 여기 든다. 묶음은 푼 도구가 바뀌므로 목록이 없는 것과 같게 본다
+- 푸는 이름(예: `code_execution`)을 운영자가 목록에 직접 적은 platform 에 그 도구가 열리게 되면 고정하지 않는다. 위의 다른 platform 검사가 거절하고 운영자가 그 목록을 먼저 고친다
 - 요청 목록에 없는 이름은 그대로 둔다. 도구를 끌 때 다시 넣지 않는다. API 는 허용 목록이 막는다
 - `memory` 는 요청 목록에 들어올 수 없으므로 `disabled_toolsets` 에 남는다
 

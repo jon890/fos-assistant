@@ -9,7 +9,8 @@ import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftView;
 import com.bifos.assistant.chat.contentdraft.presentation.ContentDraftDtos.DraftError;
 import com.bifos.assistant.chat.contentdraft.presentation.ContentDraftDtos.ListResponse;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
-import com.bifos.assistant.shared.error.ErrorResponse;
+import com.bifos.assistant.shared.contract.common.ErrorResponse;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -90,7 +91,7 @@ public class ContentDraftController {
     /** 파서 예외 원문과 cause를 응답이나 로그로 보내지 않는다. */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> malformed() {
-        return ResponseEntity.badRequest().body(new ErrorResponse("VALIDATION_FAILED", "원고 입력 형식이 올바르지 않습니다."));
+        return ResponseEntity.badRequest().body(ErrorCode.VALIDATION_FAILED.response("원고 입력 형식이 올바르지 않습니다."));
     }
 
 

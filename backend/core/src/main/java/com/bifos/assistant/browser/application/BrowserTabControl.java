@@ -14,12 +14,14 @@ import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
@@ -75,11 +77,12 @@ public class BrowserTabControl {
     private final CdpConnector connector;
     private final BrowserAgentTabs agentTabs;
     private final BrowserKeptTabs keptTabs;
-    private final BrowserHumanHold holds;
+    private final BrowserOwnership owners;
     private final BrowserUsage usage;
     private final BrowserSiteBlocks sites;
     private final BrowserLoginHold loginHold;
     private final BrowserStartupCookies startupCookies;
+    private final UserBrowserRevival revival;
 
 
     /** 그 주소의 지문이다. 승인 카드와 실행이 같은 값을 쓴다. */
@@ -114,7 +117,7 @@ public class BrowserTabControl {
      *
      * @return 연 탭 번호. 꺼져 있고 켜지 않았으면 빈 값이다
      * @throws IllegalArgumentException 주소가 공개 웹 주소가 아니거나 막는 사이트다
-     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}. 켜지 못하면 {@link UserBrowserService#ensureRunning} 의 오류
+     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}. 켜지 못하면 {@link UserBrowserRevival#ensureUsable} 의 오류
      */
     public Optional<String> open(Long userId, String url, boolean start) {
         requireWebAddress(url);
@@ -123,7 +126,7 @@ public class BrowserTabControl {
         }
         requireNotHeld(userId);
         Optional<BrowserEndpoint> ready = start
-            ? Optional.of(browsers.ensureRunning(userId))
+            ? Optional.of(revival.ensureUsable(userId, BrowserUse.AUTOMATION).endpoint())
             : running(userId).map(browser -> new BrowserEndpoint(browser.browser().id(), browser.cdp()));
         if (ready.isEmpty()) {
             return Optional.empty();
@@ -418,7 +421,7 @@ public class BrowserTabControl {
 
 
     private void requireNotHeld(Long userId) {
-        if (holds.held(userId)) {
+        if (owners.human(userId)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
     }

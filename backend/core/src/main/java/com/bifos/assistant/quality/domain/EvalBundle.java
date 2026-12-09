@@ -162,7 +162,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param replyTo 이 차례의 글을 몇 번째(0부터) 앞 차례의 마지막 답을 가리키는 답장으로 보낸다. 지난 선택 카드에 답하는 동작을 본다
      * (open-ask-cards 설계). 없으면 null
      * @param afterAnswer 참이면 이 차례의 답만 끝나면 다음 차례를 보내고 맡긴 일이 끝나기를 기다리지 않는다. 다음 차례를 보낼 때 맡긴 일이 이미 끝났으면 그 문항은
-     * 건너뜀이다(mid-turn-message 설계 「품질 묶음」)
+     * 건너뜀이다. 마지막 차례면 맡긴 일이 끝나기를 기다리지 않고 그 답으로 판정한 뒤 남은 일을 멈춘다(mid-turn-message 설계 「품질 묶음」)
      */
     public record EvalTurn(
         String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk, boolean scheduled,
@@ -232,6 +232,11 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param lastTurnNoTools 마지막 차례(사용자가 마지막으로 보낸 글)부터 연 실행 트리에서 끝나면 안 되는 도구. 앞 차례에서 같은 도구를 정당하게 썼어도
      * 마지막 차례의 동작만 볼 때 쓴다. 비워 두면 보지 않는다
      * @param lastTurnToolsSucceeded 마지막 차례부터 연 실행 트리에서 실패하지 않고 끝난 호출이 있어야 하는 도구. 비워 두면 보지 않는다
+     * @param asks 참이면 사용자에게 무언가를 물어야 한다. 마지막 답의 물음표 문장, 답 끝 {@code <ask>} 의 질문, 시작 전 계획 카드의 조건 질문, 맡긴 일의 열린
+     * 질문 카드 가운데 하나라도 있으면 묻기로 본다. 무엇을 물을지는 모델이 정하므로 묻는 칸은 보지 않는다
+     * @param askTopics 물은 질문들에 든 낱말 무리가 둘 이상이면 실패다. 항목 하나가 프로필 칸 하나의 낱말을 {@code |} 로 나눠 적는다. 한 답에 프로필 칸을
+     * 하나만 묻는지 본다({@code docs/features/memory/user-profile/design.md} 의 「검증 전략」). 글 질문, 답 끝 {@code <ask>}, 질문 카드만
+     * 센다. 시작 전 계획 카드의 조건 질문과, 그 카드에 조건을 넣어 달라고 안내하는 답 글은 세지 않는다. 비워 두면 보지 않는다
      */
     public record EvalExpect(
         List<String> links,
@@ -251,7 +256,9 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         boolean oneQuestion,
         String planCard,
         List<String> lastTurnNoTools,
-        List<String> lastTurnToolsSucceeded) {
+        List<String> lastTurnToolsSucceeded,
+        boolean asks,
+        List<String> askTopics) {
 
 
         /** 계획 카드 판정 값이다 */
@@ -273,6 +280,17 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             sectionsRead = copy(sectionsRead);
             lastTurnNoTools = copy(lastTurnNoTools);
             lastTurnToolsSucceeded = copy(lastTurnToolsSucceeded);
+            askTopics = copy(askTopics);
+        }
+
+
+        /** 묻기 판정이 없는 기대다. */
+        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
+            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
+            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst, boolean oneQuestion,
+            String planCard, List<String> lastTurnNoTools, List<String> lastTurnToolsSucceeded) {
+            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
+                toolsSucceeded, sectionsRead, browserGuideFirst, oneQuestion, planCard, lastTurnNoTools, lastTurnToolsSucceeded, false, null);
         }
 
 

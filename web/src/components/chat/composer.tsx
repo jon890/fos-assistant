@@ -140,7 +140,7 @@ export function Composer(props: Props) {
         data-testid="composer-shell"
         className={cn(
           "relative flex flex-col gap-1 px-2 pt-1.5 pb-2",
-          "rounded-2xl border border-input bg-card shadow-float focus-within:border-ring",
+          "rounded-2xl border border-input bg-card shadow-float has-[textarea:focus-visible]:control-focus focus-within:border-ring",
         )}
       >
         {skillNames && skillMenuOpen && skillQuery !== null ? (
@@ -178,7 +178,7 @@ export function Composer(props: Props) {
           disabled={disabled}
           placeholder="무엇이든 물어보세요"
           className={cn(
-            "max-h-[7.5rem] min-h-10 w-full resize-none overflow-y-auto px-2 py-2",
+            "max-h-[7.5rem] min-h-(--control-height) w-full resize-none overflow-y-auto px-2 py-2",
             "bg-transparent text-base leading-6 outline-none disabled:opacity-50",
           )}
         />

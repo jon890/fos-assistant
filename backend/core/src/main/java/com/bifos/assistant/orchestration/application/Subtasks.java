@@ -1,7 +1,7 @@
 package com.bifos.assistant.orchestration.application;
 
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
-import com.bifos.assistant.browser.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.chat.purge.application.port.ConversationSubtaskPurge;
 import com.bifos.assistant.orchestration.application.dto.NewSubtask;

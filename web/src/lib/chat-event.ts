@@ -59,6 +59,8 @@ export type ChatEvent = {
   /** 실행 트리에서 옮긴 `tool_call` 사건이 실제로 부른 도구의 등록 이름이다. 흐르는 사건에는 없다 */
   calledToolName?: string | null;
   detail?: string | null;
+  /** `browser_turn_wait` 끝 사건의 기다리는 까닭이다. `browser_human` 이면 화면이 「돌려주기」 를 붙인다 */
+  detailKind?: string | null;
   conversationId?: string | null;
   messageId?: number | null;
   executionId?: number | null;

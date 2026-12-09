@@ -91,9 +91,11 @@ public final class AnswerBlocks {
      * 결과 블록의 항목이다.
      *
      * @param emoji 에이전트가 쓴 값 그대로다. 비었으면 null 이다
+     * @param href http 나 https 주소다. 없거나 규칙에 어긋나면 null 이고, 상한을 넘으면 자르지 않고 null 이다
      * @param attributes 이스케이프를 푼 모든 속성이다. 모르는 속성도 담는다
      */
-    public record ResultItem(String label, String note, String value, String emoji, Map<String, String> attributes) {
+    public record ResultItem(String label, String note, String value, String emoji, String href,
+        Map<String, String> attributes) {
 
         public ResultItem {
             attributes = Map.copyOf(attributes);
@@ -179,15 +181,16 @@ public final class AnswerBlocks {
             if (!item.matches()) {
                 return Optional.empty();
             }
-            String label = text(unescape(item.group(2)), MAX_LABEL);
             Map<String, String> itemAttributes = attributes(item.group(1));
+            ResultItemLink.Split split = ResultItemLink.split(unescape(item.group(2)), itemAttributes.get("href"));
+            String label = text(split.text(), MAX_LABEL);
             String value = number(itemAttributes.get("value"));
             if (label == null || tooLong(value)) {
                 return Optional.empty();
             }
             String emoji = itemAttributes.get("emoji");
             items.add(new ResultItem(label, text(itemAttributes.get("note"), MAX_NOTE), value,
-                emoji == null || trim(emoji).isEmpty() ? null : trim(emoji), itemAttributes));
+                emoji == null || trim(emoji).isEmpty() ? null : trim(emoji), split.href(), itemAttributes));
         }
         if (items.isEmpty() || items.size() > MAX_ITEMS) {
             return Optional.empty();
@@ -436,8 +439,8 @@ public final class AnswerBlocks {
     }
 
 
-    /** ECMAScript 의 WhiteSpace 와 LineTerminator 다. */
-    private static boolean jsSpace(char c) {
+    /** ECMAScript 의 WhiteSpace 와 LineTerminator 다. 주소 검사({@link ResultItemLink})도 같은 공백을 거른다. */
+    static boolean jsSpace(char c) {
         return c >= 0x09 && c <= 0x0D || c == 0x20 || c == 0xA0 || c == 0x1680 || c >= 0x2000 && c <= 0x200A
             || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000 || c == 0xFEFF;
     }

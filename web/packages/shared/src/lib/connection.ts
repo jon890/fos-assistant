@@ -10,7 +10,7 @@ import type {
 
 type S = components["schemas"];
 
-export type ConnectionStatus = S["ConnectionStatus"];
+export type ConnectionStatus = S["ConnectionStatusView"];
 
 /**
  * 에이전트에 붙인 연결의 상태다. 붙인 직후는 반영이 확인될 때까지 `PENDING` 이다.

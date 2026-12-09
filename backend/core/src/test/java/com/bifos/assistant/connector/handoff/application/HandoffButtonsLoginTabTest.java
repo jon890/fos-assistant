@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
+import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -54,7 +55,7 @@ class HandoffButtonsLoginTabTest {
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, mock(ConnectorConnectionRepository.class), tabs,
         conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class), siteNames, mock(HandoffStopReplies.class),
-        mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), messages,
+        mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), messages, mock(HandoffLoginTurns.class), mock(BrowserHandovers.class),
         mock(SubtaskOfferWaits.class), mock(ConnectionReadyFollowUps.class));
 
 
@@ -62,6 +63,7 @@ class HandoffButtonsLoginTabTest {
     private UUID goneLoginCard() {
         UUID id = UUID.randomUUID();
         ConnectorAction action = mock(ConnectorAction.class);
+        when(action.publicId()).thenReturn(id);
         when(action.userId()).thenReturn(7L);
         when(action.conversationId()).thenReturn(40L);
         when(action.originExecutionId()).thenReturn(501L);
@@ -91,6 +93,21 @@ class HandoffButtonsLoginTabTest {
         verify(continuation).resume(any());
         verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.UNAVAILABLE));
         verify(conversations, never()).post(anyLong(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("돌려주기가 닫는 로그인 카드는 카드를 띄운 답이 돌고 있을 수 있어 바로 이어 가지 않고 대화가 비면 이어 가도록 미룬다")
+    void giveBackDefersLoginContinuation() {
+        UUID id = goneLoginCard();
+        when(logins.loggedIn(7L, id)).thenReturn(true);
+        when(continuation.resumeWhenIdle(any(), any())).thenReturn(true);
+        ConnectorAction card = repository.findByPublicId(id).orElseThrow();
+
+        assertThat(buttons.closeForGiveBack(OWNER, card).result()).isEqualTo(HandoffCloseResult.RESUMED);
+
+        verify(continuation).resumeWhenIdle(any(), any());
+        verify(continuation, never()).resume(any());
     }
 
 

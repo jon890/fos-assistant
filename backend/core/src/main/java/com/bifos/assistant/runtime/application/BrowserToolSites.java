@@ -22,7 +22,19 @@ public class BrowserToolSites {
     /** 한 호출에 적는 사이트 이름의 글자 수 상한이다. */
     private static final int MAX_SITE = 300;
 
+    /** {@code browser_turn_wait} 줄의 기다리는 까닭이다. 웹이 사람이 쓰는 중이면 「돌려주기」 단추를 붙인다(browser-lock 설계 「PR2 화면과 API」). */
+    public static final String HUMAN = "browser_human";
+    public static final String OTHER = "browser_other";
+    public static final String GAVE_UP = "browser_gave_up";
+
     private final Map<String, String> sites = new LinkedHashMap<>(16, 0.75f, false) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+            return size() > MAX_ENTRIES;
+        }
+    };
+    /** 진행 중 답의 도구 줄에만 싣는 까닭 종류다. 저장하지 않는다. */
+    private final Map<String, String> kinds = new LinkedHashMap<>(16, 0.75f, false) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
             return size() > MAX_ENTRIES;
@@ -40,6 +52,29 @@ public class BrowserToolSites {
         }
         synchronized (sites) {
             sites.put(key(executionId, toolCallId), site.length() > MAX_SITE ? site.substring(0, MAX_SITE) : site);
+        }
+    }
+
+
+    /** 그 호출의 사이트와 까닭 종류를 함께 적는다. 종류는 {@link #HUMAN}, {@link #OTHER}, {@link #GAVE_UP} 가운데 하나다. */
+    public void record(Long executionId, String toolCallId, String site, String kind) {
+        record(executionId, toolCallId, site);
+        if (executionId == null || toolCallId == null || toolCallId.isBlank() || kind == null) {
+            return;
+        }
+        synchronized (kinds) {
+            kinds.put(key(executionId, toolCallId), kind);
+        }
+    }
+
+
+    /** 그 실행의 그 호출에 적힌 까닭 종류다. */
+    public Optional<String> kind(Long executionId, String toolCallId) {
+        if (executionId == null || toolCallId == null) {
+            return Optional.empty();
+        }
+        synchronized (kinds) {
+            return Optional.ofNullable(kinds.get(key(executionId, toolCallId)));
         }
     }
 

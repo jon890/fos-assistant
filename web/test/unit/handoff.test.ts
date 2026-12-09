@@ -8,7 +8,6 @@ import {
   handoffDoneText,
   handoffBrowserHref,
   handoffDoneHint,
-  giveBackSends,
   inChatHandoff,
   HUMAN_BROWSER_DONE,
   handoffKey,
@@ -172,7 +171,10 @@ test("결제 카드는 「결제했어요」 와 「사지 않을래요」, 결�
   ]);
   assert.ok(handoffDoneHint("PAYMENT_AUTH").includes("「인증하지 않을래요」"));
   for (const need of HANDOFF_NEEDS.filter(
-    (value) => value !== "PAYMENT" && value !== "PAYMENT_AUTH",
+    (value) =>
+      value !== "PAYMENT" &&
+      value !== "PAYMENT_AUTH" &&
+      value !== "HUMAN_BROWSER",
   )) {
     assert.deepEqual(handoffActions(need), [
       { label: "다 했어요", outcome: "DONE" },
@@ -181,6 +183,14 @@ test("결제 카드는 「결제했어요」 와 「사지 않을래요」, 결�
     assert.equal(handoffDoneHint(need), "마친 뒤 「다 했어요」를, 그만둘 거면 「그만할래요」를 눌러 주세요.");
   }
   assert.ok(handoffDoneHint("PAYMENT").includes("「사지 않을래요」"));
+});
+
+test("사람이 가져가서 멈춘 일의 카드는 「다 했어요」 대신 「돌려주기」 이고 안내도 돌려주기를 말한다", () => {
+  assert.deepEqual(handoffActions("HUMAN_BROWSER"), [
+    { label: "돌려주기", outcome: "DONE" },
+    { label: "그만할래요", outcome: "STOP" },
+  ]);
+  assert.ok(handoffDoneHint("HUMAN_BROWSER").includes("「돌려주기」"));
 });
 
 
@@ -227,15 +237,6 @@ test("사람이 브라우저를 쓰는 중 넘기기는 탭 없이도 카드로 
   assert.equal(safeHandoff({ ...row, need: "LOGIN", tab: null }), null);
   assert.equal(HANDOFF_TEXT.HUMAN_BROWSER.done, HUMAN_BROWSER_DONE);
   assert.equal(handoffBrowserHref(held!), "/browser");
-});
-
-test("돌려주기는 결제 밖의 열린 넘기기가 있을 때만 글을 보낸다", () => {
-  const card = (need: string) => safeHandoff({ ...row, need })!;
-  assert.equal(giveBackSends([]), false);
-  assert.equal(giveBackSends([card("PAYMENT")]), false);
-  assert.equal(giveBackSends([card("PAYMENT_AUTH")]), false);
-  assert.equal(giveBackSends([card("PAYMENT"), card("HUMAN_BROWSER")]), true);
-  assert.equal(giveBackSends([card("LOGIN")]), true);
 });
 
 test("화면 조작이 멈춘 카드의 「다 했어요」 는 사람이 마지막 단추를 눌렀다고 알려 다시 누르지 않게 한다", () => {

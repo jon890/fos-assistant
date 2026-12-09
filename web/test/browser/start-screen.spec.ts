@@ -52,6 +52,18 @@ test("새 대화 화면에 인사와 추천 질문이 보이고 에이전트 카
   await expect(page.getByRole("radio")).toHaveCount(0);
   await expect(page.getByRole("button", { name: PROMPT, exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(composer(page)).toHaveAttribute("placeholder", "무엇이든 물어보세요");
+  await composer(page).focus();
+  const gap = await page.getByTestId("composer-shell").evaluate((shell) => {
+    const bounds = shell.getBoundingClientRect();
+    let space = Math.min(bounds.left, window.innerWidth - bounds.right);
+    for (let parent = shell.parentElement; parent; parent = parent.parentElement) {
+      if (getComputedStyle(parent).overflowX === "visible") continue;
+      const clip = parent.getBoundingClientRect();
+      space = Math.min(space, bounds.left - clip.left, clip.right - bounds.right);
+    }
+    return space;
+  });
+  expect(gap, "스크롤 영역이 입력창 양옆의 키보드 초점 선을 자르지 않는다").toBeGreaterThanOrEqual(4);
   await expectNoHorizontalScroll(page);
 });
 

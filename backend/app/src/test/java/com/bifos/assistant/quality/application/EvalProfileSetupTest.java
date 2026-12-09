@@ -98,7 +98,7 @@ class EvalProfileSetupTest {
 
 
     @Test
-    @DisplayName("생일과 사는 곳을 건너뛴 준비의 문항은 대화 지시문에 두 칸을 물어볼 수 있는 빈 칸으로 받고, 묻는 때의 예와 물음표 한 문장으로 답 글에 묻는 규칙을 함께 받는다")
+    @DisplayName("생일과 사는 곳을 건너뛴 준비의 문항은 대화 지시문에 두 칸을 물어볼 수 있는 빈 칸으로 받고, 모르는 사용자 정보면 묻고 방식은 모델이 고르라는 규칙을 함께 받는다")
     void skippedSetupReachesConversationInstructions() {
         EvalQuestion question = question(new EvalSetup(new EvalProfileSetup(List.of("dates", "place"), null, null)));
         AtomicReference<String> during = new AtomicReference<>();
@@ -110,9 +110,12 @@ class EvalProfileSetupTest {
 
         assertThat(during.get())
             .contains("물어볼 수 있는 빈 칸: 사는 곳과 시간대, 생일과 기념일.")
-            .contains("선물이나 파티면 생일, 장소 추천이면 사는 곳처럼")
-            .contains("답 끝에 물음표 한 문장으로 한 칸 묻는다")
-            .contains("계획 카드여도 답 글로 묻고");
+            .contains("답에 필요한데 모르는 사용자 정보면 묻는다")
+            .contains("계획의 questions 중 고른다")
+            .contains("asked 로 적고 한 번만")
+            .contains("글과 질문 카드는 한 답에 하나")
+            .contains("계획 조건은 여러 개다")
+            .doesNotContain("계획 카드여도 답 글로");
         assertThat(assembler.withResponseInstructions(AssembledContext.empty(), evaluation, InstructionScope.CONVERSATION).instructions())
             .as("문항이 끝나면 건너뛴 칸이 지워져 묻기 규칙도 빠진다")
             .doesNotContain("물어볼 수 있는 빈 칸");

@@ -113,6 +113,34 @@ test("시나리오 절은 실행을 최근 순으로 보이고 실패 단계의 
   await expect(runs.nth(1).getByText("모델 호출 0회")).toBeVisible();
 });
 
+test("뜻 판정의 까닭은 관측 목록과 따로 보인다", async ({ page }) => {
+  const judged = {
+    ...PRODUCT_FAILED,
+    publicId: "0195f1aa-0000-7000-8000-0000000000a5",
+    scenarioId: "briefing-no-writes",
+    title: "아침 브리핑은 쓰기를 승인하거나 실행하지 않는다",
+    steps: [
+      {
+        ...STEP,
+        id: "brief",
+        action: "brief",
+        status: "FAILED",
+        reason: "MEANING",
+        expected: ["meaning=가족 모임 소식을 전하고 일정에 적을지 묻는다"],
+        observed: ["meaning=다름", "meaningReason=일정에 적을지 묻는 문장이 없다"],
+      },
+    ],
+  };
+  await fakeScenarios(page, () => [judged]);
+  await page.goto("/admin/quality");
+
+  const step = page.getByRole("region", { name: "시나리오" }).getByTestId("quality-scenario-step");
+  await expect(step).toContainText("까닭: 답의 뜻이 기대와 달라요");
+  await expect(step).toContainText("판정 까닭: 일정에 적을지 묻는 문장이 없다");
+  await expect(step).toContainText("관측: meaning=다름");
+  await expect(step).not.toContainText("meaningReason=");
+});
+
 test("사람 없는 실행의 작업 단계는 행동 이름과 조용한 시간 실패의 까닭을 문구로 보인다", async ({ page }) => {
   const unattended = {
     ...PRODUCT_FAILED,

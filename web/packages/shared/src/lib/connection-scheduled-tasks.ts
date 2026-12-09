@@ -7,7 +7,7 @@ import type { components } from "../../build/contracts/control-plane.ts";
 export type ScheduledTaskState = {
   key: string;
   title: string;
-  state: components["schemas"]["ScheduledTaskState"]["state"];
+  state: components["schemas"]["ScheduledTaskStateView"]["state"];
 };
 
 const SCHEDULED_TASK_STATES: readonly ScheduledTaskState["state"][] = [

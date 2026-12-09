@@ -312,7 +312,8 @@ class McpBrowserTabToolsTest {
         action.handOff(ActionHandoff.open(HandoffNeed.UNEXPECTED_PAGE, "TAB1", now));
         actions.saveAndFlush(action);
         assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB2").doesNotContain("TAB1");
-        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("unknown_tab");
+        // 열린 넘기기 카드는 사람 차지라 비서가 그 탭을 읽지 않는다(browser-lock 스펙 REQ1)
+        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("human_held").doesNotContain("\"status\":\"ok\"");
     }
 
 
@@ -595,7 +596,8 @@ class McpBrowserTabToolsTest {
         });
         String unread = "SELECT COUNT(*) FROM notification WHERE kind = 'HANDOFF_REQUESTED' AND source_public_id = ? AND read_at IS NULL";
         assertThat(jdbc.queryForObject(unread, Integer.class, card.publicId())).isEqualTo(1);
-        assertThat(text(call("browser_tabs", json.createObjectNode()))).doesNotContain("TAB1").contains("TAB2");
+        // 넘기기 카드가 열린 동안은 사람 차지라 비서는 차례를 받지 못한다(browser-lock 스펙 REQ1)
+        assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("not_your_turn").doesNotContain("TAB1");
 
         cdp.pages.removeIf(page -> page.id().equals("TAB1"));
         assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))
@@ -621,8 +623,10 @@ class McpBrowserTabToolsTest {
 
         assertThat(isError(first)).as(text(first)).isFalse();
         assertThat(text(first)).contains("login_required", "로그인 카드", "근거").doesNotContain("화면 본문");
-        assertThat(text(again)).contains("login_required");
-        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("unknown_tab").doesNotContain("화면 본문");
+        // 카드가 열린 뒤에는 사람 차지라 다시 알려도 차례를 받지 못하고 새 카드를 띄우지 않는다(browser-lock 스펙 REQ1)
+        assertThat(text(again)).contains("not_your_turn");
+        // 로그인 카드가 열린 동안은 사람 차지라 비서는 차례를 받지 못한다(browser-lock 스펙 REQ1)
+        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("not_your_turn").doesNotContain("화면 본문");
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
             assertThat(open.need()).isEqualTo(HandoffNeed.LOGIN);
             assertThat(open.tab()).isEqualTo("TAB1");

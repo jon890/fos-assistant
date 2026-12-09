@@ -8,6 +8,7 @@ import {
   safeSubtaskResult,
   subtaskOpen,
   subtaskStateText,
+  waitsForGiveBack,
   workCardName,
   workCountText,
   workStateText,
@@ -83,6 +84,22 @@ test("카드 응답의 줄과 일 이름을 읽고 모양이 틀린 줄은 버�
   assert.equal(cards[0].subtasks[0].stepCount, 0);
 });
 
+test("브라우저 차례를 너무 오래 기다려 포기한 시간 지남 줄은 timedOut 이 BROWSER 이고, 모르는 값이나 없는 칸은 null 이다", () => {
+  const read = (timedOut: unknown) =>
+    safeTaskCards({
+      cards: [
+        {
+          taskId: null, workId: 8, answerExecutionId: 3, state: "TIMED_OUT", startedAt: "2026-12-09T00:00:00Z",
+          subtasks: [{ subtaskId: 1, name: "쿠팡 조회", state: "TIMED_OUT", timedOut }],
+        },
+      ],
+    }).cards[0].subtasks[0];
+  assert.equal(read("BROWSER").timedOut, "BROWSER");
+  assert.equal(subtaskStateText(read("BROWSER")), "시간이 지났어요");
+  assert.equal(read("OFFER").timedOut, null);
+  assert.equal(read(undefined).timedOut, null);
+});
+
 test("줄의 보고와 조작 수, 카드의 일부 끝남을 읽고, 일부 끝남은 끝난 카드에만 「일부 끝남」 이다", () => {
   const { cards } = safeTaskCards({
     cards: [
@@ -117,16 +134,25 @@ test("줄의 보고와 조작 수, 카드의 일부 끝남을 읽고, 일부 끝
   assert.equal(workStateText({ state: "RUNNING", partial: true }), "진행 중");
 });
 
+test("사람이 브라우저를 쥐어 기다리는 브라우저 대기 줄에만 돌려주기를 붙이고, 다른 작업을 기다리는 줄에는 붙이지 않는다", () => {
+  const human = { text: "브라우저를 돌려주시면 이어 할게요", toolName: null, connector: null, browserWait: { reason: "HUMAN" as const, ahead: 0 } };
+  const other = { text: "다른 작업이 브라우저를 쓰는 중이에요 · 앞에 1건", toolName: null, connector: null, browserWait: { reason: "OTHER" as const, ahead: 1 } };
+  assert.equal(waitsForGiveBack(line(1, "BROWSER_WAIT", { progress: human })), true);
+  assert.equal(subtaskStateText(line(1, "BROWSER_WAIT", { progress: human })), "브라우저를 돌려주시면 이어 할게요");
+  assert.equal(waitsForGiveBack(line(1, "BROWSER_WAIT", { progress: other })), false);
+  assert.equal(waitsForGiveBack(line(1, "RUNNING", { progress: human })), false);
+});
+
 test("줄 상태마다 스펙 표의 문구를 보인다", () => {
   assert.equal(subtaskStateText(line(1, "RUNNING", { progress: { text: "주문 내역을 읽고 있어요", toolName: null, connector: null } })), "주문 내역을 읽고 있어요");
   assert.equal(subtaskStateText(line(1, "RUNNING")), "진행 중이에요");
   assert.equal(subtaskStateText(line(1, "QUEUED")), "차례를 기다려요");
   assert.equal(subtaskStateText(line(1, "WAITING_PREVIOUS")), "앞 작업을 기다려요");
   assert.equal(
-    subtaskStateText(line(1, "BROWSER_WAIT", { progress: { text: "브라우저 차례를 기다려요 · 앞에 1건", toolName: null, connector: null } })),
-    "브라우저 차례를 기다려요 · 앞에 1건",
+    subtaskStateText(line(1, "BROWSER_WAIT", { progress: { text: "다른 작업이 브라우저를 쓰는 중이에요 · 앞에 1건", toolName: null, connector: null } })),
+    "다른 작업이 브라우저를 쓰는 중이에요 · 앞에 1건",
   );
-  assert.equal(subtaskStateText(line(1, "BROWSER_WAIT")), "브라우저 차례를 기다려요");
+  assert.equal(subtaskStateText(line(1, "BROWSER_WAIT")), "다른 작업이 브라우저를 쓰는 중이에요");
   assert.equal(subtaskStateText(line(1, "NEEDS_ACTION")), "확인이 필요해요");
   assert.equal(subtaskStateText(line(1, "SUCCEEDED")), "끝났어요");
   assert.equal(subtaskStateText(line(1, "FAILED")), "실패했어요");
@@ -205,4 +231,15 @@ test("시간이 지난 줄을 읽고 「시간이 지났어요」 로 보이며,
     "확인 필요 줄만 센다",
   );
   assert.equal(cardNeedsCount(card("TIMED_OUT", [line(1, "TIMED_OUT")])), 0);
+});
+
+test("시간 지남 줄의 까닭은 브라우저 차례 포기만 읽고, 없거나 모르는 값이면 null 이다", () => {
+  const [browser, unknown, old] = safeSubtaskLines([
+    { subtaskId: 1, name: "브라우저 포기", state: "TIMED_OUT", timedOut: "BROWSER" },
+    { subtaskId: 2, name: "모르는 까닭", state: "TIMED_OUT", timedOut: "OTHER" },
+    { subtaskId: 3, name: "옛 줄", state: "TIMED_OUT" },
+  ]);
+  assert.equal(browser.timedOut, "BROWSER");
+  assert.equal(unknown.timedOut, null);
+  assert.equal(old.timedOut, null);
 });

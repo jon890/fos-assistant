@@ -33,6 +33,7 @@ import org.springframework.validation.annotation.Validated;
  * 비어 있으면 중계가 꺼진다
  * @param gatewaySecret 옛 서명 비밀. 32자 이상이다. 서버 비밀값 {@code browser_gateway} 가 없을 때 기동하며 한 번 가져오는 데만
  * 쓴다(ADR-20261120 / server-secret). 중계의 켜짐은 저장소의 값이 정한다
+ * @param serviceRestartWait 브라우저 서비스에 닿지 못했을 때 서비스가 다시 뜨기를 기다리는 시간. 비어 있으면 10초다
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.browser")
@@ -55,12 +56,14 @@ public record BrowserProperties(
     Duration screenTimeout,
     Duration waitHoldTimeout,
     String gatewayBaseUrl,
-    String gatewaySecret) {
+    String gatewaySecret,
+    Duration serviceRestartWait) {
 
 
     private static final String PREFIX = "assistant.browser.";
     private static final String GATEWAY_PATH = "/internal/browser-gateway";
     private static final int MIN_GATEWAY_SECRET_LENGTH = 32;
+    private static final Duration DEFAULT_SERVICE_RESTART_WAIT = Duration.ofSeconds(10);
 
     /**
      * 대시보드가 커넥터 env 에 넣기 전에 중계 주소를 검사하는 식이다. 대시보드 plugin 의 {@code connector_schema.py} 에 있는
@@ -83,6 +86,10 @@ public record BrowserProperties(
         requirePositive("start-timeout", startTimeout);
         requirePositive("screen-timeout", screenTimeout);
         requirePositive("wait-hold-timeout", waitHoldTimeout);
+        if (serviceRestartWait == null) {
+            serviceRestartWait = DEFAULT_SERVICE_RESTART_WAIT;
+        }
+        requirePositive("service-restart-wait", serviceRestartWait);
         // 기다릴 때가 기다리지 않을 때보다 먼저 끄면 뜻이 뒤집힌다. 운영이 idle-timeout 만 늘리고 이 값을 두지 않아도 기동이 멈추지
         // 않게, 짧으면 idle-timeout 으로 끌어올린다
         if (waitHoldTimeout.compareTo(idleTimeout) < 0) {

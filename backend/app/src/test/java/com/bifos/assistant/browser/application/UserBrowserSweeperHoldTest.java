@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
@@ -11,6 +12,8 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
+import com.bifos.assistant.testsupport.FakeBrowserService;
 import java.net.URI;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -42,6 +45,7 @@ class UserBrowserSweeperHoldTest {
 
     private BrowserScreens screens;
     private BrowserHumanHold holds;
+    private FakeBrowserRuntime runtime;
     private UserBrowserService service;
     private UserBrowserSweeper sweeper;
     /** 점검만 쓰는 시계다. 잠근 시각은 실제 시각이다. */
@@ -54,16 +58,17 @@ class UserBrowserSweeperHoldTest {
         FakeCdp cdp = new FakeCdp();
         cdp.pages.add(new CdpTarget("T1", "첫 탭", "https://example.com/"));
         BrowserAgentTabs agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
-        holds = new BrowserHumanHold(repository, userId -> false, agentTabs, Clock.systemUTC(), transactions, new BrowserLoginHold());
+        holds = new BrowserHumanHold(repository, userId -> false, agentTabs, Clock.systemUTC(), transactions, new BrowserLoginHold(), event -> {
+        });
         BrowserUsage usage = new BrowserUsage();
-        screens = new BrowserScreens(cdp, cdp, usage, agentTabs, holds, () -> Duration.ofMinutes(30), Duration.ofHours(1));
+        screens = new BrowserScreens(cdp, cdp, usage, agentTabs, TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofHours(1));
         LiveProperties<BrowserProperties> properties = LiveProperties.fixed(BrowserProperties.class, properties());
-        FakeBrowserRuntime runtime = new FakeBrowserRuntime();
+        runtime = new FakeBrowserRuntime();
         service = UserBrowserServiceTestFactory.create(
             repository, runtime, profiles(), address -> true, properties, Clock.systemUTC(), screens, holds);
         sweeper = new UserBrowserSweeper(
             service, screens, repository, runtime, usage, userId -> true, (userId, since) -> false, holds, properties,
-            sweepClock);
+            sweepClock, FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
     }
 
 
@@ -75,43 +80,33 @@ class UserBrowserSweeperHoldTest {
 
 
     @Test
-    @DisplayName("화면 없이 넘겨받은 지 10분이 지나면 잠금을 풀고, 지나지 않았으면 둔다")
-    void releasesHoldTenMinutesAfterScreensClosed() {
-        Long id = running();
-        holds.takeOver(USER, null);
-
-        sweeper.sweep();
-        assertThat(holds.held(USER)).isTrue();
-
-        sweepClock.advance(Duration.ofMinutes(9));
-        sweeper.sweep();
-        assertThat(holds.held(USER)).isTrue();
-
-        sweepClock.advance(Duration.ofMinutes(2));
-        sweeper.sweep();
-        assertThat(holds.held(USER)).isFalse();
-    }
-
-
-    @Test
-    @DisplayName("화면이 열려 있으면 오래 쥐었어도 풀지 않고, 닫힌 뒤부터 10분을 센다")
-    void keepsHoldWhileScreenIsOpen() {
+    @DisplayName("화면을 모두 닫고 오래 지나도 사람 잠금을 저절로 풀지 않는다(돌려주기와 끄기로만 풀린다)")
+    void keepsHoldWithoutScreens() {
         Long id = running();
         holds.takeOver(USER, null);
         ageHold(id, Duration.ofMinutes(30));
         screens.open(id, USER, CDP, null, new RecordingScreenSink());
-
-        sweeper.sweep();
-        assertThat(holds.held(USER)).isTrue();
-
         screens.close(id);
-        sweepClock.advance(Duration.ofMinutes(9));
-        sweeper.sweep();
-        assertThat(holds.held(USER)).isTrue();
 
-        sweepClock.advance(Duration.ofMinutes(2));
+        // 사람을 기다리는 브라우저가 꺼지는 기준(마지막 활동에서 30분)보다 짧게 둔다
+        sweepClock.set(Instant.now().plus(Duration.ofMinutes(20)));
         sweeper.sweep();
-        assertThat(holds.held(USER)).isFalse();
+
+        assertThat(holds.held(USER)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("끄기가 실패해 남은 지난 켜기의 잠금은 푼다")
+    void releasesHoldFromEarlierStart() {
+        Long id = running();
+        holds.takeOver(USER, null);
+        Timestamp before = Timestamp.from(Instant.now().minus(Duration.ofHours(1)));
+        jdbc.update("UPDATE user_browser SET human_held_at = ? WHERE id = ?", before, id);
+
+        sweeper.sweep();
+
+        assertThat(repository.findById(id).orElseThrow().humanHeldAt()).isNull();
     }
 
 
@@ -164,12 +159,12 @@ class UserBrowserSweeperHoldTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             null,
-            null);
+            null, null);
     }
 
 
     private static BrowserProfileStore profiles() {
-        return new BrowserProfileStore() {
+        return new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
                 // 검사는 디렉터리를 만들지 않는다
@@ -181,5 +176,11 @@ class UserBrowserSweeperHoldTest {
                 // 검사는 디렉터리를 만들지 않는다
             }
         };
+    }
+
+
+    /** 상태 맞추기가 서비스가 거듭 죽어 끝난 컨테이너를 넘길 진입점이다. */
+    private UserBrowserRevival revivalOf(UserBrowserService browsers) {
+        return UserBrowserServiceTestFactory.revival(browsers, repository, runtime, holds);
     }
 }
