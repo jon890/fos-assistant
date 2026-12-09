@@ -15,7 +15,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -346,21 +345,17 @@ public class BrowserTurns {
             return;
         }
         Optional<HumanCharge> human = readCharge(userId);
-        Set<String> keys = new LinkedHashSet<>();
+        if (human.isEmpty()) {
+            return;
+        }
+        Set<String> keys;
         long since;
         synchronized (line) {
             since = line.changes;
-            if (line.holder != null && !line.holder.seat) {
-                keys.add(line.holder.key);
-            }
-            keys.addAll(line.waiting);
-            keys.addAll(line.parking);
-            keys.addAll(line.reserved.keySet());
-            keys.addAll(line.approvals);
-            keys.addAll(line.gaveUp);
+            keys = line.keysToRefresh();
         }
         Map<String, HolderState> states = new HashMap<>();
-        HumanCharge known = human.orElse(HumanCharge.NOBODY);
+        HumanCharge known = human.orElseThrow();
         keys.forEach(key -> states.put(key, stateOf(userId, key, known)));
         var handoff = known.human() && !known.taken() ? holders.handoffSeat(userId, known) : Optional.<BrowserTurnHolders.HandoffSeat>empty();
         boolean remoteOpen = screens.remoteOpen(userId);

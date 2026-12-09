@@ -296,7 +296,8 @@ public class BrowserQueuedApprovals {
 
     /** 실행이 끝났다. 쥔 차례를 놓고 줄에서 뺀다. */
     private void finish(Slot slot) {
-        turns.change(slot.userId(), line -> {
+        boolean cleanup = turns.change(slot.userId(), line -> {
+            boolean owned = line.holds(slot.key()) || line.reserved.containsKey(slot.key());
             if (line.holds(slot.key())) {
                 line.holder = null;
             }
@@ -309,10 +310,21 @@ public class BrowserQueuedApprovals {
             line.reserved.remove(slot.key());
             line.resuming.remove(slot.key());
             line.forget(slot.key());
-            return null;
+            if (owned && line.holder == null && line.reserved.isEmpty()) {
+                line.cleanupPending = true;
+                return true;
+            }
+            return false;
         });
         synchronized (running) {
             running.remove(slot);
+        }
+        if (cleanup) {
+            try {
+                turns.refresh(slot.userId());
+            } catch (RuntimeException ex) {
+                log.warn("승인이 끝난 뒤 브라우저 창 정리에 실패했다 kind={}", ex.getClass().getSimpleName());
+            }
         }
     }
 

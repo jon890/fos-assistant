@@ -48,6 +48,7 @@ final class BrowserTurnRefresh {
         line.approvals.removeIf(key -> states.get(key) == HolderState.GONE);
         line.gaveUp.removeIf(key -> states.get(key) == HolderState.GONE);
         line.blocked.removeIf(key -> states.get(key) == HolderState.GONE);
+        boolean finishedSeat = line.reserved.keySet().stream().anyMatch(key -> states.get(key) == HolderState.GONE);
         line.reserved.keySet().removeIf(key -> states.containsKey(key) && states.get(key) != HolderState.HANDED
             && states.get(key) != HolderState.ACTIVE && states.get(key) != HolderState.HOLDING);
         boolean finished = line.holder != null && line.holder.used && states.get(line.holder.key) == HolderState.GONE;
@@ -65,9 +66,15 @@ final class BrowserTurnRefresh {
         });
         line.reserved.keySet().forEach(key -> line.reservedSince.putIfAbsent(key, now));
         String expired = line.expiredSeat(now, properties.cardHold(), human.isEmpty() || human.filter(HumanCharge::taken).isPresent(), remoteOpen);
-        boolean cleanup = expired != null || (finished && line.holder == null && line.reserved.isEmpty() && !humanHolds(human) && !line.passing);
+        if (!line.reserved.isEmpty() || humanHolds(human)) {
+            line.cleanupPending = false;
+        } else if ((finished || finishedSeat) && line.holder == null) {
+            line.cleanupPending = true;
+        }
+        boolean cleanup = expired != null || (line.cleanupPending && line.holder == null && line.reserved.isEmpty() && !humanHolds(human) && !line.passing);
         if (cleanup) {
             line.passing = true;
+            line.cleanupPending = false;
         }
         Optional<String> granted = Optional.empty();
         if (humanHolds(human)) {

@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import java.time.Instant;
+import org.springframework.context.ApplicationContext;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -28,6 +29,7 @@ public class BrowserScreenLifecycle {
     private final BrowserCurrentScreen screens;
     private final BrowserLoginHold login;
     private final BrowserHumanCharge charge;
+    private final ApplicationContext context;
     private final ObjectProvider<BrowserScreens> remote;
     private final TransactionTemplate transactions;
 
@@ -55,7 +57,7 @@ public class BrowserScreenLifecycle {
             return Optional.empty();
         }
         return browsers.findByUserId(userId).map(UserBrowser::screenPassedAt).filter(at -> at.isAfter(observedAt))
-            .map(at -> at.equals(firstPass.get(userId))
+            .map(at -> at.equals(firstPass.get(userId)) && observedAt.isBefore(Instant.ofEpochMilli(context.getStartupDate()))
                 ? "서버가 다시 시작되어 앞서 준비한 화면을 다시 확인해야 해요."
                 : "그사이 다른 작업이 브라우저 화면을 썼어요. 지금 화면을 다시 확인해야 해요.");
     }

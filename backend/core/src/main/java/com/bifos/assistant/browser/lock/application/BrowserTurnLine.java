@@ -47,6 +47,8 @@ final class BrowserTurnLine {
     final Map<String, String> approvalOrigins = new HashMap<>();
     Instant lastHumanInput;
     boolean passing;
+    /** 끝난 일의 창을 정리할 때까지 새 차례를 주지 않는다. */
+    boolean cleanupPending;
     long changes;
 
 
@@ -61,6 +63,21 @@ final class BrowserTurnLine {
         if (conversationId != null) {
             conversations.put(key, conversationId);
         }
+    }
+
+
+    /** 훑을 때 저장소에 현재 상태를 물을 열쇠를 복사한다. */
+    Set<String> keysToRefresh() {
+        Set<String> keys = new LinkedHashSet<>();
+        if (holder != null && !holder.seat) {
+            keys.add(holder.key);
+        }
+        keys.addAll(waiting);
+        keys.addAll(parking);
+        keys.addAll(reserved.keySet());
+        keys.addAll(approvals);
+        keys.addAll(gaveUp);
+        return keys;
     }
 
 
@@ -126,11 +143,11 @@ final class BrowserTurnLine {
         }
         // 맡아 둔 자리와 앞에 선 승인이 없을 때만 바로 받는다. 그 밖에는 줄에 서고 차례를 주는 순서를 따른다
         boolean first = approvals.isEmpty() || approvals.getFirst().equals(key);
-        if (!human && !passing && holder == null && reserved.isEmpty() && first) {
+        if (!human && !passing && !cleanupPending && holder == null && reserved.isEmpty() && first) {
             approvals.remove(key);
             holder = new BrowserTurnHolder(key, now);
         }
-        if (!human && !passing && holder == null && !reserved.isEmpty()) {
+        if (!human && !passing && !cleanupPending && holder == null && !reserved.isEmpty()) {
             String owner = reserved.firstEntry().getKey();
             if (reserved.get(owner) == BrowserSeatCause.PENDING) {
                 if (!owner.equals(approvalOrigins.get(key))) {
@@ -181,7 +198,7 @@ final class BrowserTurnLine {
      * @return 차례를 받은 열쇠. 사건은 잠금 밖에서 낸다
      */
     Optional<String> promote(Instant now) {
-        if (holder != null || passing) {
+        if (holder != null || passing || cleanupPending) {
             return Optional.empty();
         }
         if (!reserved.isEmpty()) {
@@ -220,7 +237,7 @@ final class BrowserTurnLine {
         if (gaveUp.contains(key)) {
             return BrowserTurnAnswer.refused(BrowserTurnReason.GAVE_UP, 0);
         }
-        if (passing) {
+        if (passing || cleanupPending) {
             waiting.add(key);
             since.putIfAbsent(key, now);
             return BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, waiting.size());
