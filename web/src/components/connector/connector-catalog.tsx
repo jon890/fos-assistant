@@ -253,17 +253,18 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
                 </ul>
               </section>
             ))}
-            {saved ? (
-              <SavedLoginSection
-                list={saved}
-                showItems={savedLoginsShown(filter)}
-                showDeleted={deletedLoginsShown(filter)}
-                onList={setSaved}
-                onReload={loadSaved}
-              />
-            ) : null}
           </>
         )}
+        {/* 저장한 로그인은 플러그인 목록과 따로 읽고 따로 보인다. 플러그인 목록이 실패해도 끊기와 스위치를 쓸 수 있어야 한다 */}
+        {saved ? (
+          <SavedLoginSection
+            list={saved}
+            showItems={savedLoginsShown(filter)}
+            showDeleted={deletedLoginsShown(filter)}
+            onList={setSaved}
+            onReload={loadSaved}
+          />
+        ) : null}
         {saved === null && savedLoginsShown(filter) ? (
           <Notice variant="error" role="alert">
             저장한 로그인을 읽지 못했어요.{" "}

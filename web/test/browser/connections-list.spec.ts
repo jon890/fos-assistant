@@ -250,6 +250,22 @@ test("플러그인 끊기가 에이전트에서 떼다 멈추면 다시 끊기�
   );
 });
 
+test("플러그인 목록을 읽지 못해도 저장한 로그인은 보이고 끊을 수 있다", async ({
+  page,
+}) => {
+  await page.route("**/api/connectors", (route) =>
+    route.fulfill({ status: 503, json: { code: "UPSTREAM_UNAVAILABLE", message: "raw" } }),
+  );
+  await page.route("**/api/browser/saved-logins", (route) =>
+    route.fulfill({ json: SAVED }),
+  );
+  await page.goto("/connections");
+  await expect(page.getByText(/서비스 목록을 읽지 못했어요/)).toBeVisible();
+  await expect(page.getByTestId("saved-login")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "네이버 끊기" })).toBeEnabled();
+  await expect(page.getByTestId("deleted-saved-login")).toHaveCount(1);
+});
+
 test("내 브라우저 화면에는 저장한 로그인 목록이 없다", async ({ page }) => {
   await page.route("**/api/browser", (route) =>
     route.fulfill({
