@@ -10,6 +10,9 @@ on:
   pull_request:
     paths:
       - 'browser-image/**'
+      - 'backend/core/src/main/resources/browser/page-read.js'
+      - 'backend/core/src/main/resources/browser/financial-domains.json'
+      - 'backend/core/src/main/java/com/bifos/assistant/browser/application/PageReadScript.java'
       - '.github/workflows/browser-image.yml'
   schedule:
     # 한국 시간 월요일 05:41.
