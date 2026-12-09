@@ -366,7 +366,12 @@ class EvalJudgeTest {
 
 
     private static EvalObservation askObservation(String text, List<String> cardQuestions) {
-        return new EvalObservation(text, Set.of(), List.of(), null, List.of(text), List.of(), null, null, null, null, cardQuestions);
+        return askObservation(text, cardQuestions, List.of(), null);
+    }
+
+
+    private static EvalObservation askObservation(String text, List<String> cardQuestions, List<String> planQuestions, String planCard) {
+        return new EvalObservation(text, Set.of(), List.of(), null, List.of(text), List.of(), null, null, planCard, null, cardQuestions, planQuestions);
     }
 
 
@@ -377,6 +382,7 @@ class EvalJudgeTest {
         String card = "취향에 맞춰 고를게요.\n<ask>\n<question header=\"취향\">어떤 선물이 좋아요</question>\n<option>실용품</option>\n<option>경험</option>\n</ask>";
         assertThat(EvalJudge.judge(asks(), askObservation(card, List.of())).passed()).isTrue();
         assertThat(EvalJudge.judge(asks(), askObservation("계획을 보였어요.", List.of("예산"))).passed()).isTrue();
+        assertThat(EvalJudge.judge(asks(), askObservation("계획을 보였어요.", List.of(), List.of("예산", "회사 위치"), "questions")).passed()).isTrue();
     }
 
 
@@ -400,11 +406,25 @@ class EvalJudgeTest {
 
 
     @Test
-    @DisplayName("묻는 칸 무리는 짧은 카드 이름표 둘이 서로 다른 칸이면 실패하고, 사용자 말을 되받은 낱말이 한 질문에 섞인 것은 칸 하나로 본다")
+    @DisplayName("묻는 칸 무리는 질문 카드의 짧은 이름표 둘이 서로 다른 칸이면 실패하고, 사용자 말을 되받은 낱말이 한 질문에 섞인 것은 칸 하나로 본다")
     void askTopicsCountsDistinctQuestions() {
         assertThat(EvalJudge.judge(asks(), askObservation("계획을 보였어요.", List.of("생일", "회사 위치"))).failures())
             .containsExactly("ASK_TOPICS:생일|언제|며칠|날짜,회사|무슨 일");
         assertThat(EvalJudge.judge(asks(), askObservation("생일 점심이라면 회사 근처 어디가 편해요? 몇 분이서 드세요?", List.of())).passed()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("계획 카드의 조건 질문과 그 카드에 조건을 넣어 달라는 답 글은 프로필 칸 묻기로 세지 않고, 글 질문으로 두 칸을 물으면 실패한다")
+    void askTopicsIgnoresPlanCardConditions() {
+        String guide = "카드에서 회사 위치와 식사 날짜, 인원, 예산을 알려 주시고 이대로 시작을 눌러 주세요";
+        EvalObservation operational = askObservation(guide, List.of(), List.of("식사 날짜", "회사 위치"), "questions");
+        assertThat(EvalJudge.judge(asks(), operational).passed()).isTrue();
+
+        String askedGuide = "생일이 언제예요? 카드에서 회사 위치와 식사 날짜를 알려 주시고 이대로 시작을 눌러 주세요?";
+        assertThat(EvalJudge.judge(asks(), askObservation(askedGuide, List.of(), List.of("식사 날짜", "회사 위치"), "questions")).passed()).isTrue();
+        assertThat(EvalJudge.judge(asks(), askObservation("생일이 언제예요? 어느 회사 다니세요?", List.of())).failures())
+            .containsExactly("ASK_TOPICS:생일|언제|며칠|날짜,회사|무슨 일");
     }
 
 

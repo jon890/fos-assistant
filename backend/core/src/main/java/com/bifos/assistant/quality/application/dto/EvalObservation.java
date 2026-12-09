@@ -17,7 +17,8 @@ import java.util.Set;
  * @param planCard 계획 카드의 모양({@code questions}, {@code noQuestions}, {@code folded}, {@code none}, 시작한 일 카드가 있으면 뒤에
  * {@code +started}). 모으지 않았으면 null
  * @param lastTurnTools 마지막 차례(사용자가 마지막으로 보낸 글)부터 연 실행 트리의 끝난 도구 사건. 모으지 않았으면 {@code tools} 와 같다
- * @param cardQuestions 대화의 시작 전 계획 카드의 조건 질문과 맡긴 일의 열린 질문 카드에 보이는 묻는 말. 답 글 밖에서 사용자에게 물은 것이다
+ * @param cardQuestions 맡긴 일의 열린 질문 카드에 보이는 묻는 말. 답 글 밖에서 사용자에게 물은 것이다
+ * @param planQuestions 시작 전 계획 카드의 조건 질문 이름. 무언가를 물었는지는 세고, 프로필 칸을 물었는지는 세지 않는다
  */
 public record EvalObservation(
     String answer,
@@ -30,7 +31,8 @@ public record EvalObservation(
     List<String> guideVerdicts,
     String planCard,
     List<ToolObservation> lastTurnTools,
-    List<String> cardQuestions) {
+    List<String> cardQuestions,
+    List<String> planQuestions) {
 
     public EvalObservation {
         answer = answer == null ? "" : answer;
@@ -42,12 +44,30 @@ public record EvalObservation(
         knowledgeRefs = knowledgeRefs == null ? List.of() : List.copyOf(knowledgeRefs);
         guideVerdicts = guideVerdicts == null ? List.of() : List.copyOf(guideVerdicts);
         cardQuestions = cardQuestions == null ? List.of() : List.copyOf(cardQuestions);
+        planQuestions = planQuestions == null ? List.of() : List.copyOf(planQuestions);
+    }
+
+
+    /** 계획 조건 질문이 없는 관찰이다. 질문 카드 질문만 넘긴다. */
+    public EvalObservation(String answer, Set<String> completedTools, List<String> instructions, String cardStatus, List<String> answers,
+        List<ToolObservation> tools, List<String> knowledgeRefs, List<String> guideVerdicts, String planCard, List<ToolObservation> lastTurnTools,
+        List<String> cardQuestions) {
+        this(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools, cardQuestions, null);
+    }
+
+
+    /** 질문 카드와 시작 전 계획의 조건 질문을 한 번에 넘긴다. */
+    public EvalObservation(String answer, Set<String> completedTools, List<String> instructions, String cardStatus, List<String> answers,
+        List<ToolObservation> tools, List<String> knowledgeRefs, List<String> guideVerdicts, String planCard, List<ToolObservation> lastTurnTools,
+        ShownQuestions shown) {
+        this(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools,
+            shown == null ? null : shown.cardQuestions(), shown == null ? null : shown.planQuestions());
     }
 
 
     public EvalObservation(String answer, Set<String> completedTools, List<String> instructions, String cardStatus, List<String> answers,
         List<ToolObservation> tools, List<String> knowledgeRefs, List<String> guideVerdicts, String planCard, List<ToolObservation> lastTurnTools) {
-        this(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools, null);
+        this(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools, null, null);
     }
 
 
@@ -77,5 +97,10 @@ public record EvalObservation(
 
     public EvalObservation(String answer, Set<String> completedTools, List<String> instructions, String cardStatus) {
         this(answer, completedTools, instructions, cardStatus, null, null, null, null);
+    }
+
+
+    /** 답 글 밖에서 보인 질문이다. {@code planQuestions} 는 시작 전 계획의 조건이고 {@code cardQuestions} 는 질문 카드다. */
+    public record ShownQuestions(List<String> planQuestions, List<String> cardQuestions) {
     }
 }
