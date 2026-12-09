@@ -1,7 +1,15 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inputFile, readState, stateFile } from "../src/jobs.ts";
@@ -41,9 +49,14 @@ async function setup({
   cdp.on("Storage.getCookies", () => ({ cookies }));
   cleanups.push(() => cdp.stop());
   // 바인딩 설치가 `NAVER_BLOG_ATTACHMENT_DIR` 로 주는 주인의 첨부 디렉터리. 링크가 없도록 실제 경로를 쓴다.
-  const root = await realpath(await mkdtemp(join(tmpdir(), "naver-blog-photos-")));
+  const root = await realpath(
+    await mkdtemp(join(tmpdir(), "naver-blog-photos-")),
+  );
   const attachmentDir = join(root, "owner");
-  const photoDir = join(ownerAttachments ? attachmentDir : join(root, "other"), "conversation");
+  const photoDir = join(
+    ownerAttachments ? attachmentDir : join(root, "other"),
+    "conversation",
+  );
   await mkdir(attachmentDir);
   await mkdir(photoDir, { recursive: true });
   const jobDir = await mkdtemp(join(tmpdir(), "naver-blog-jobs-"));
@@ -60,7 +73,8 @@ async function setup({
   };
   const client = new Client({ name: "naver-blog-test", version: "1.0.0" });
   const server = createServer(env, deps);
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const [clientTransport, serverTransport] =
+    InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   await client.connect(clientTransport);
   cleanups.push(() => server.close());
@@ -103,7 +117,9 @@ async function filesAfterLockRelease(dir: string) {
 
 /** 그 프로세스의 프로세스 묶음 번호. */
 async function pgid(pid: number) {
-  const ps = Bun.spawn(["ps", "-o", "pgid=", "-p", String(pid)], { stdout: "pipe" });
+  const ps = Bun.spawn(["ps", "-o", "pgid=", "-p", String(pid)], {
+    stdout: "pipe",
+  });
   const text = await new Response(ps.stdout).text();
   await ps.exited;
   return text.trim();
@@ -123,7 +139,10 @@ test("save_draft 는 다른 프로세스 묶음의 작업 프로세스를 띄우
   expect(workerGroup).not.toBe("");
   expect(workerGroup).not.toBe(await pgid(process.pid));
 
-  const job = await call("draft_job", { job_id: started.body.job_id, wait_seconds: 4 });
+  const job = await call("draft_job", {
+    job_id: started.body.job_id,
+    wait_seconds: 4,
+  });
 
   expect(job.isError).toBe(false);
   // 작업 프로세스가 넘겨받은 첨부 디렉터리로 사진을 다시 검사해 읽었다.
@@ -166,16 +185,24 @@ test("로그인 쿠키가 없으면 작업을 만들지 않고 NAVER_BLOG_LOGIN_
 
   const result = await call("save_draft", draft);
 
-  expect(result).toEqual({ isError: true, body: { error: { code: "NAVER_BLOG_LOGIN_REQUIRED" } } });
+  expect(result).toEqual({
+    isError: true,
+    body: { error: { code: "NAVER_BLOG_LOGIN_REQUIRED" } },
+  });
   expect(await readdir(jobDir)).toEqual([]);
 });
 
 test("서명이 확장자와 맞지 않는 사진이면 브라우저에 닿기 전에 NAVER_BLOG_PHOTO_INVALID 다", async () => {
-  const { cdp, jobDir, call, draft } = await setup({ photo: new TextEncoder().encode("not an image") });
+  const { cdp, jobDir, call, draft } = await setup({
+    photo: new TextEncoder().encode("not an image"),
+  });
 
   const result = await call("save_draft", draft);
 
-  expect(result).toEqual({ isError: true, body: { error: { code: "NAVER_BLOG_PHOTO_INVALID" } } });
+  expect(result).toEqual({
+    isError: true,
+    body: { error: { code: "NAVER_BLOG_PHOTO_INVALID" } },
+  });
   expect(cdp.httpRequests).toEqual([]);
   expect(await readdir(jobDir)).toEqual([]);
 });
@@ -185,7 +212,10 @@ test("사진 디렉터리가 주인의 첨부 디렉터리 밖이면 브라우�
 
   const result = await call("save_draft", draft);
 
-  expect(result).toEqual({ isError: true, body: { error: { code: "NAVER_BLOG_PHOTO_INVALID" } } });
+  expect(result).toEqual({
+    isError: true,
+    body: { error: { code: "NAVER_BLOG_PHOTO_INVALID" } },
+  });
   expect(cdp.httpRequests).toEqual([]);
   expect(await readdir(jobDir)).toEqual([]);
 });
@@ -195,7 +225,10 @@ test("초안이 계약을 어기면 문장 없이 NAVER_BLOG_INVALID_INPUT 이�
 
   const result = await call("save_draft", { ...draft, title: "" });
 
-  expect(result).toEqual({ isError: true, body: { error: { code: "NAVER_BLOG_INVALID_INPUT" } } });
+  expect(result).toEqual({
+    isError: true,
+    body: { error: { code: "NAVER_BLOG_INVALID_INPUT" } },
+  });
   expect(await readdir(jobDir)).toEqual([]);
 });
 
@@ -210,12 +243,21 @@ test("작업 프로세스가 시작을 알리지 않으면 NAVER_BLOG_START_UNKN
 
   const result = await call("save_draft", draft);
 
-  expect(result).toEqual({ isError: true, body: { error: { code: "NAVER_BLOG_START_UNKNOWN" } } });
+  expect(result).toEqual({
+    isError: true,
+    body: { error: { code: "NAVER_BLOG_START_UNKNOWN" } },
+  });
   const names = await readdir(jobDir);
-  const jobId = names.find((name) => /^[0-9a-f-]{36}\.json$/.test(name))!.slice(0, 36);
+  const jobId = names
+    .find((name) => /^[0-9a-f-]{36}\.json$/.test(name))!
+    .slice(0, 36);
   const stateText = await readFile(stateFile(jobDir, jobId), "utf8");
   const inputText = await readFile(inputFile(jobDir, jobId), "utf8");
-  expect(JSON.parse(stateText)).toMatchObject({ status: "running", stage: "queued", pid: null });
+  expect(JSON.parse(stateText)).toMatchObject({
+    status: "running",
+    stage: "queued",
+    pid: null,
+  });
   expect(stateText).not.toContain(photoDir);
   expect(stateText).not.toContain("가상국수에 다녀왔어요");
   expect(JSON.parse(inputText)).toEqual(draft);
@@ -224,7 +266,10 @@ test("작업 프로세스가 시작을 알리지 않으면 NAVER_BLOG_START_UNKN
 
   // 시작을 알리지 않은 작업의 잠금은 만든 지 10초 안이라 둘째 요청을 막는다.
   const second = await call("save_draft", draft);
-  expect(second).toEqual({ isError: true, body: { error: { code: "NAVER_BLOG_BUSY" } } });
+  expect(second).toEqual({
+    isError: true,
+    body: { error: { code: "NAVER_BLOG_BUSY" } },
+  });
 });
 
 /** 읽은 글을 고친 덮어쓰기 인자. 기존 사진 줄은 그 글 안의 구성요소를 가리킨다. */
@@ -244,7 +289,8 @@ async function waitForFile(dir: string, suffix: string) {
   for (;;) {
     const name = (await readdir(dir)).find((name) => name.endsWith(suffix));
     if (name) return join(dir, name);
-    if (Date.now() >= deadline) throw new Error(`START_FIXTURE_FILE_TIMEOUT: ${suffix}`);
+    if (Date.now() >= deadline)
+      throw new Error(`START_FIXTURE_FILE_TIMEOUT: ${suffix}`);
     await Bun.sleep(10);
   }
 }
@@ -253,13 +299,22 @@ for (const tool of ["save_draft", "overwrite_draft"] as const) {
   test.each(["running", "succeeded", "failed", "unknown"] as const)(
     `${tool} 시작 응답은 분리 프로세스에서 확인한 %s 상태와 job_id를 보존한다`,
     async (status) => {
-      const { jobDir, call, draft } = await setup({ deps: { workerEntry: START_WORKER_ENTRY } });
-      const started = call(tool, { ...(tool === "save_draft" ? draft : OVERWRITE), title: status });
+      const { jobDir, call, draft } = await setup({
+        deps: { workerEntry: START_WORKER_ENTRY },
+      });
+      const started = call(tool, {
+        ...(tool === "save_draft" ? draft : OVERWRITE),
+        title: status,
+      });
       const ready = await waitForFile(jobDir, ".json.ready");
       const jobFile = ready.slice(0, -".ready".length);
       const jobId = jobFile.split("/").at(-1)!.slice(0, -".json".length);
       const queued = await readState(jobDir, jobId);
-      expect(queued).toMatchObject({ status: "running", stage: "queued", pid: expect.any(Number) });
+      expect(queued).toMatchObject({
+        status: "running",
+        stage: "queued",
+        pid: expect.any(Number),
+      });
       expect(queued!.pid).not.toBe(process.pid);
       // 실패하더라도 대역이 종료 신호를 받고 끝날 때까지 작업 디렉터리를 보존한다.
       cleanups.push(async () => {
@@ -268,27 +323,44 @@ for (const tool of ["save_draft", "overwrite_draft"] as const) {
       });
       await writeFile(`${jobFile}.continue`, "");
 
-      expect(await started).toEqual({ isError: false, body: { job_id: jobId, status } });
-      const details = await call("draft_job", { job_id: jobId, wait_seconds: 0 });
+      expect(await started).toEqual({
+        isError: false,
+        body: { job_id: jobId, status },
+      });
+      const details = await call("draft_job", {
+        job_id: jobId,
+        wait_seconds: 0,
+      });
       expect(details.isError).toBe(false);
       expect(details.body).toMatchObject({ job_id: jobId, status });
       expect(details.body).not.toContainKey("pid");
       expect(details.body).not.toContainKey("heartbeat_at");
       if (status === "succeeded") {
         expect(details.body).toMatchObject({
-          error: null, result: { state: null, saved_before: 0, saved_after: 1 },
+          error: null,
+          result: { state: null, saved_before: 0, saved_after: 1 },
         });
       } else if (status === "failed" || status === "unknown") {
         expect(details.body).toMatchObject({
           result: null,
           save_clicked: status === "unknown",
-          error: { code: status === "unknown" ? "save_unconfirmed" : "editor_failed" },
+          error: {
+            code: status === "unknown" ? "save_unconfirmed" : "editor_failed",
+          },
         });
       } else {
-        expect(details.body).toMatchObject({ stage: "fill", finished_at: null, result: null, error: null });
+        expect(details.body).toMatchObject({
+          stage: "fill",
+          finished_at: null,
+          result: null,
+          error: null,
+        });
       }
-      expect((await readdir(jobDir)).filter((name) => /^[0-9a-f-]{36}\.json$/.test(name)))
-        .toEqual([`${jobId}.json`]);
+      expect(
+        (await readdir(jobDir)).filter((name) =>
+          /^[0-9a-f-]{36}\.json$/.test(name),
+        ),
+      ).toEqual([`${jobId}.json`]);
     },
   );
 
@@ -296,7 +368,10 @@ for (const tool of ["save_draft", "overwrite_draft"] as const) {
     const { jobDir, call, draft } = await setup({
       deps: { workerEntry: START_WORKER_ENTRY, startWaitMs: 1_000 },
     });
-    const input = { ...(tool === "save_draft" ? draft : OVERWRITE), title: "queued" };
+    const input = {
+      ...(tool === "save_draft" ? draft : OVERWRITE),
+      title: "queued",
+    };
     const started = call(tool, input);
     const ready = await waitForFile(jobDir, ".json.ready");
     const jobFile = ready.slice(0, -".ready".length);
@@ -306,25 +381,44 @@ for (const tool of ["save_draft", "overwrite_draft"] as const) {
     });
     await writeFile(`${jobFile}.continue`, "");
 
-    expect(await started).toEqual({ isError: true, body: { error: { code: "NAVER_BLOG_START_UNKNOWN" } } });
+    expect(await started).toEqual({
+      isError: true,
+      body: { error: { code: "NAVER_BLOG_START_UNKNOWN" } },
+    });
     const state = JSON.parse(await readFile(jobFile, "utf8"));
-    expect(state).toMatchObject({ status: "running", stage: "queued", pid: expect.any(Number) });
-    expect(await call(tool, input)).toEqual({ isError: true, body: { error: { code: "NAVER_BLOG_BUSY" } } });
+    expect(state).toMatchObject({
+      status: "running",
+      stage: "queued",
+      pid: expect.any(Number),
+    });
+    expect(await call(tool, input)).toEqual({
+      isError: true,
+      body: { error: { code: "NAVER_BLOG_BUSY" } },
+    });
   });
 }
 
 test.each([
   ["새 사진 줄이 든 본문", { body: `${OVERWRITE.body}\n[사진 1: 101.jpg]` }],
-  ["승인 카드가 가릴 바뀌는 내용", { changes: `${OVERWRITE.changes}\n- 링크 ${"a".repeat(32)}` }],
-])("overwrite_draft 는 %s 이면 작업을 만들지 않고 NAVER_BLOG_INVALID_INPUT 이다", async (_, extra) => {
-  const { cdp, jobDir, call } = await setup();
+  [
+    "승인 카드가 가릴 바뀌는 내용",
+    { changes: `${OVERWRITE.changes}\n- 링크 ${"a".repeat(32)}` },
+  ],
+])(
+  "overwrite_draft 는 %s 이면 작업을 만들지 않고 NAVER_BLOG_INVALID_INPUT 이다",
+  async (_, extra) => {
+    const { cdp, jobDir, call } = await setup();
 
-  const result = await call("overwrite_draft", { ...OVERWRITE, ...extra });
+    const result = await call("overwrite_draft", { ...OVERWRITE, ...extra });
 
-  expect(result).toEqual({ isError: true, body: { error: { code: "NAVER_BLOG_INVALID_INPUT" } } });
-  expect(cdp.httpRequests).toEqual([]);
-  expect(await readdir(jobDir)).toEqual([]);
-});
+    expect(result).toEqual({
+      isError: true,
+      body: { error: { code: "NAVER_BLOG_INVALID_INPUT" } },
+    });
+    expect(cdp.httpRequests).toEqual([]);
+    expect(await readdir(jobDir)).toEqual([]);
+  },
+);
 
 test("overwrite_draft 는 덮어쓰기 작업 프로세스를 띄우고 draft_job 이 succeeded 와 사본 결과를 돌려준다", async () => {
   const { jobDir, call } = await setup();
@@ -332,9 +426,15 @@ test("overwrite_draft 는 덮어쓰기 작업 프로세스를 띄우고 draft_jo
   const started = await call("overwrite_draft", OVERWRITE);
 
   expect(started.isError).toBe(false);
-  expect(started.body).toEqual({ job_id: expect.stringMatching(/^[0-9a-f-]{36}$/), status: "running" });
+  expect(started.body).toEqual({
+    job_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    status: "running",
+  });
 
-  const job = await call("draft_job", { job_id: started.body.job_id, wait_seconds: 4 });
+  const job = await call("draft_job", {
+    job_id: started.body.job_id,
+    wait_seconds: 4,
+  });
 
   expect(job.isError).toBe(false);
   expect(job.body).toMatchObject({
@@ -365,7 +465,10 @@ test("없는 작업 번호면 NAVER_BLOG_JOB_NOT_FOUND 다", async () => {
     wait_seconds: 0,
   });
 
-  expect(result).toEqual({ isError: true, body: { error: { code: "NAVER_BLOG_JOB_NOT_FOUND" } } });
+  expect(result).toEqual({
+    isError: true,
+    body: { error: { code: "NAVER_BLOG_JOB_NOT_FOUND" } },
+  });
 });
 
 test("draft_job 은 30초 넘게 갱신하지 않은 running 작업을 timeout 으로 끝내고 잠금을 푼다", async () => {
@@ -395,6 +498,12 @@ test("draft_job 은 30초 넘게 갱신하지 않은 running 작업을 timeout �
 
   const result = await call("draft_job", { job_id: jobId, wait_seconds: 0 });
 
-  expect(result.body).toMatchObject({ status: "failed", error: { code: "timeout", stage: "fill" } });
-  expect((await readdir(jobDir)).sort()).toEqual([`${jobId}.finished`, `${jobId}.json`]);
+  expect(result.body).toMatchObject({
+    status: "failed",
+    error: { code: "timeout", stage: "fill" },
+  });
+  expect((await readdir(jobDir)).sort()).toEqual([
+    `${jobId}.finished`,
+    `${jobId}.json`,
+  ]);
 });
