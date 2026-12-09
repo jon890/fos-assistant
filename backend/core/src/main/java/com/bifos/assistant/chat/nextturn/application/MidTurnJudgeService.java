@@ -27,7 +27,6 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -63,7 +62,7 @@ public class MidTurnJudgeService {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     /** 멈추려다 멈추지 못해 도는 답에 넣었다. 기록에는 {@code applied: STEER}, {@code failure: STOP_FAILED} 로 적는다. */
-    private static final String STOP_FAILED_STEER = "STEER_STOP_FAILED";
+    private static final String STOP_FAILED_STEER = MidTurnJudgeRecord.STOP_FAILED_STEER;
 
     private final MidTurnSwitch midTurn;
     private final PendingMessageStore pendingMessages;
@@ -464,64 +463,15 @@ public class MidTurnJudgeService {
      * 실행 기록의 {@code detail} 은 본문 칸이라 운영 조회 계정이 읽지 못해, 판단 시간과 결과는 이 로그로 센다(mid-turn-message README 「운영 확인」).
      */
     private void record(Long conversationId, MidTurnJudged judged, PendingMessage item, String applied) {
-        log.info("답 중 글을 판단했다 {}", judgeSummary(conversationId, item.id(), judged, applied));
+        log.info("답 중 글을 판단했다 {}", MidTurnJudgeRecord.summary(conversationId, item.id(), judged, applied));
         if (judged == null || judged.executionId() == null) {
             return;
         }
-        MidTurnVerdict verdict = judged.verdict();
-        Map<String, Object> detail = new LinkedHashMap<>();
-        detail.put("pendingId", item.id());
-        detail.put("intent", intentName(verdict));
-        detail.put("ambiguous", verdict.ambiguous());
-        detail.put("target", verdict.target());
-        detail.put("card", verdict.card());
-        detail.put("followUp", verdict.followUp());
-        detail.put("applied", appliedName(applied));
-        detail.put("failure", failureName(verdict, applied));
-        detail.put("elapsedMs", judged.elapsedMs());
         try {
-            judgeRecords.recordVerdict(judged.executionId(), JSON.writeValueAsString(detail));
+            judgeRecords.recordVerdict(judged.executionId(), JSON.writeValueAsString(MidTurnJudgeRecord.detail(item.id(), judged, applied)));
         } catch (RuntimeException ex) {
             log.warn("판단 기록을 남기지 못했다 executionId={}", judged.executionId(), ex);
         }
-    }
-
-
-    /**
-     * 판단 로그 한 줄의 값이다. 번호와 정해진 값만 넣고 모델이 쓴 칸({@code target}, {@code card})과 사용자 글은 넣지 않는다. 판단 줄이 없으면
-     * {@code recorded=false} 다.
-     */
-    static String judgeSummary(Long conversationId, Long pendingId, MidTurnJudged judged, String applied) {
-        MidTurnVerdict verdict = judged == null ? null : judged.verdict();
-        return "conversationId=" + conversationId
-            + " pendingId=" + pendingId
-            + " executionId=" + (judged == null ? null : judged.executionId())
-            + " recorded=" + (judged != null && judged.executionId() != null)
-            + " intent=" + intentName(verdict)
-            + " ambiguous=" + (verdict != null && verdict.ambiguous())
-            + " followUp=" + (verdict != null && verdict.followUp())
-            + " applied=" + appliedName(applied)
-            + " failure=" + failureName(verdict, applied)
-            + " elapsedMs=" + (judged == null ? null : judged.elapsedMs());
-    }
-
-
-    private static String intentName(MidTurnVerdict verdict) {
-        return verdict == null || verdict.intent() == null ? null : verdict.intent().name().toLowerCase();
-    }
-
-
-    /** 멈추려다 멈추지 못해 도는 답에 넣은 것은 {@code STEER} 로 적는다. */
-    private static String appliedName(String applied) {
-        return STOP_FAILED_STEER.equals(applied) ? "STEER" : applied;
-    }
-
-
-    private static String failureName(MidTurnVerdict verdict, String applied) {
-        if (STOP_FAILED_STEER.equals(applied)) {
-            return "STOP_FAILED";
-        }
-        return verdict == null ? null : verdict.failure();
     }
 
 }
