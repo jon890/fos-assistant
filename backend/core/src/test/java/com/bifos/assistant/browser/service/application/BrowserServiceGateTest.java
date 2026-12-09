@@ -61,6 +61,21 @@ class BrowserServiceGateTest {
 
 
     @Test
+    @DisplayName("서비스가 서명해 준 준비 응답의 시간 초과와 Chromium 닿지 못함은 닿지 못함이 아니라 Chromium 이 죽은 것으로 본다")
+    void chromiumDownWhenSignedReadyTimesOut() {
+        for (String code : List.of("timeout", "chromium_unreachable")) {
+            transport = request -> {
+                String nonce = request.headers().get(ServiceSignature.NONCE);
+                byte[] body = ("{\"ok\":false,\"code\":\"" + code + "\"}").getBytes(StandardCharsets.UTF_8);
+                return Optional.of(new ServiceResponse(504, ServiceSignature.response(ServiceKeys.authKey(containerKey), nonce, 504, body), body));
+            };
+
+            assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).as(code).isEqualTo(ServiceState.CHROMIUM_DOWN);
+        }
+    }
+
+
+    @Test
     @DisplayName("서명이 확인된 준비 응답의 동작 목록이 모자라면 맞지 않는 브라우저다")
     void mismatchWhenOperationsAreMissing() {
         transport = request -> {

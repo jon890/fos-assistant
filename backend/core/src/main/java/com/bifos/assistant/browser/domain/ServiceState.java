@@ -5,7 +5,7 @@ public enum ServiceState {
 
     /** 쓰려는 동작을 모두 갖고 Chromium 이 답한다. */
     READY,
-    /** 쓰려는 동작은 모두 갖지만 Chromium 이 답하지 않는다. */
+    /** Chromium 이 답하지 않는다. 준비 응답이 그렇게 말했거나, 서비스가 서명해 준 실패가 시간 초과나 Chromium 에 닿지 못함이다. */
     CHROMIUM_DOWN,
     /** 쓰려는 동작이 모자란다. 옛 이미지로 뜬 브라우저다. */
     MISMATCH,

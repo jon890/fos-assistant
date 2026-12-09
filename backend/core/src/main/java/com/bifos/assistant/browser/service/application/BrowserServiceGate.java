@@ -34,6 +34,8 @@ public class BrowserServiceGate implements BrowserServiceLink {
     static final Map<BrowserUse, Set<ServiceOperation>> USED = Map.of(
         BrowserUse.AUTOMATION, Set.of(ServiceOperation.READY, ServiceOperation.STARTUP_TRIM),
         BrowserUse.HUMAN_SCREEN, Set.of());
+    /** 서비스가 서명해 준 실패 가운데 Chromium 이 답하지 않았다는 뜻의 원인 code 다. */
+    static final Set<String> CHROMIUM_SILENT = Set.of("timeout", "chromium_unreachable");
     /** 탭 정리는 0.5초 간격으로 세 번 본다. 그보다 넉넉하게 둔다. */
     static final Duration TRIM_DEADLINE = Duration.ofSeconds(10);
 
@@ -73,8 +75,12 @@ public class BrowserServiceGate implements BrowserServiceLink {
     @Override
     public ServiceState state(String containerId, URI cdp, BrowserUse use, boolean awaitRestart) {
         ServiceReply reply = client.call(ServiceOperation.READY, containerId, cdp, BrowserServiceClient.READY_DEADLINE, awaitRestart);
+        if (reply instanceof ServiceReply.Failed failed && CHROMIUM_SILENT.contains(failed.code())) {
+            // 서비스는 살아서 답했고 Chromium 이 마감 안에 답하지 않았다. 닿지 못함으로 보면 멈춘 Chromium 을 되살리지 않고 계속 쓴다
+            return ServiceState.CHROMIUM_DOWN;
+        }
         if (!(reply instanceof ServiceReply.Ok ok)) {
-            // 서명이 확인된 실패(시각이 어긋남 등)도 준비 응답이 아니라 판정에 쓰지 못한다
+            // 그 밖의 서명이 확인된 실패(시각이 어긋남 등)도 준비 응답이 아니라 판정에 쓰지 못한다
             return ServiceState.UNREACHABLE;
         }
         Set<String> offered = new HashSet<>();

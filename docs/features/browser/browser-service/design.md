@@ -177,6 +177,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 - 켜기 시간이 다 됐을 때 서비스의 마지막 답이 닿지 못함이거나 동작이 모자라면 `service_unready`, 서비스는 답했는데 Chromium 이 답하지 않았으면 지금의 `start_timeout` 이다.
 - 켠 직후의 대기 쿠키 지우기(`BrowserStartupCookies`)는 로그인 값과 함께 6단계에서 옮긴다. 그때까지는 지금처럼 CDP 중계로 한다.
 - 서비스에 닿지 못하는 것만으로는 되살리지 않는다. 서비스는 시작 스크립트가 다시 띄우고, 거듭 죽으면 컨테이너가 끝난다. Control Plane 이 먼저 끄면 스펙 REQ10 의 "서비스만 다시 띄운다" 와 어긋난다.
+- 서비스가 서명해 준 `ready` 의 실패가 `timeout` 이나 `chromium_unreachable` 이면 서비스는 살아 있고 Chromium 이 답하지 않은 것이다. 닿지 못함이 아니라 Chromium 이 답하지 않는 것으로 보아, 다시 확인한 뒤 되살린다. 닿지 못함으로 보면 멈춘 Chromium 을 계속 쓰게 된다.
 
 ### 서비스가 죽었을 때의 Control Plane
 
