@@ -86,16 +86,30 @@ jobs:
           fi
 
   backend-tests:
-    name: backend-${{ matrix.suite }}
+    name: ${{ matrix.check_name }}
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    # 2026-10-21 기준 성공 실행도 10~14분 걸리고 15분 상한에서 취소가 반복돼 여유를 둔다.
-    timeout-minutes: 20
+    # 2026-12-09 측정. PR 의 backend-unit 은 12.6~20.0분이고 상한 20분에 닿았다(실행 48292328461, Gradle test 19.2분).
+    # JUnit 합은 core 13.2분, app 17.5분이다. 둘로 나눠 나란히 돌리고 갈래 상한은 30분이다.
+    # 필수 검사 이름은 backend 그대로다. 측정은 ADR-20261202 의 백엔드 단위 검사 시간 절이 갖는다.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        suite: [unit, mysql]
+        include:
+          - suite: unit
+            module: core
+            check_name: backend-unit-core
+            tasks: ":core:test"
+          - suite: unit
+            module: app
+            check_name: backend-unit-app
+            tasks: ":app:test :admin:test"
+          - suite: mysql
+            module: mysql
+            check_name: backend-mysql
+            tasks: ""
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -113,11 +127,12 @@ jobs:
       # 사용자 결정(2026-12-01)으로 받아들였다. 다른 job 의 setup-gradle 도 같은 커밋을 쓴다.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          # main 에서 저장하는 job 은 quality 와 이 job 의 unit 둘뿐이다. 나머지는 읽기만 해 같은 내용을 여러 번 저장하지 않는다.
-          cache-read-only: ${{ github.ref != 'refs/heads/main' || matrix.suite != 'unit' }}
+          # main 에서 저장하는 갈래는 quality 와 이 job 의 app 뿐이다. app 이 core 까지 컴파일하므로 의존이 더 넓다.
+          # core 와 mysql 은 읽기만 해 같은 내용을 여러 번 저장하지 않는다.
+          cache-read-only: ${{ github.ref != 'refs/heads/main' || matrix.module != 'app' }}
         env:
-          # 저장 이름이 같아도 job 마다 끝을 달리해 같은 commit 에서 두 job 이 같은 키에 저장하다 부딪히지 않게 한다.
-          GRADLE_BUILD_ACTION_CACHE_KEY_JOB_EXECUTION: ${{ github.sha }}-${{ github.job }}
+          # 저장 이름이 같아도 갈래마다 끝을 달리해 같은 commit 에서 두 갈래가 같은 키에 저장하다 부딪히지 않게 한다.
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB_EXECUTION: ${{ github.sha }}-${{ github.job }}-${{ matrix.module }}
       # Java HTTP 검사가 현재 Python catalog producer와 TS compiler를 합성 원고로 실행한다.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -135,27 +150,27 @@ jobs:
       # 복원한 image 가 있으면 runner 가 빌드를 건너뛴다. 키에 든 파일이 바뀌면 다른 키라 옛 image 로 돌지 않는다.
       - name: 합성 loopback image 캐시
         id: loopback-image
-        if: matrix.suite == 'unit'
+        if: matrix.module == 'app'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/loopback-image.tar
           key: loopback-image-${{ runner.os }}-${{ hashFiles('connectors/naver-blog/scripts/test.Dockerfile', 'connectors/naver-blog/tests/content-snapshot-loopback-runner.ts', 'connectors/naver-blog/package.json', 'connectors/naver-blog/bun.lock') }}
       - name: 합성 loopback image 복원
-        if: matrix.suite == 'unit' && steps.loopback-image.outputs.cache-hit == 'true'
+        if: matrix.module == 'app' && steps.loopback-image.outputs.cache-hit == 'true'
         run: docker load --input "${{ runner.temp }}/loopback-image.tar"
       - name: 백엔드 테스트
         if: matrix.suite == 'unit'
         working-directory: backend
-        run: ./gradlew test
+        run: ./gradlew ${{ matrix.tasks }}
       # 링크 바꿔치기 경쟁(#359) 재현 테스트는 스레드 경쟁이라 결과가 확률적이고 시간이 든다. PR 마다 돌리지 않고
       # 정기 실행과 수동 실행에서만 짧게 돌려 핸들 경로가 유출 0 을 지키는지 본다. Linux 라 MOVE 와 EXCHANGE 모두 돈다.
       - name: 링크 경쟁 재현 테스트 (#359)
-        if: matrix.suite == 'unit' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        if: matrix.module == 'core' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         working-directory: backend
-        run: ./gradlew linkRaceTest -PlinkRace.seconds=2
+        run: ./gradlew :core:linkRaceTest -PlinkRace.seconds=2
       # 캐시를 놓친 실행만 runner 가 빌드한 image 를 파일로 남긴다. cache 액션이 job 이 성공했을 때 이 파일을 저장한다.
       - name: 합성 loopback image 저장
-        if: matrix.suite == 'unit' && steps.loopback-image.outputs.cache-hit != 'true'
+        if: matrix.module == 'app' && steps.loopback-image.outputs.cache-hit != 'true'
         run: |
           images=$(docker image ls --filter reference='fos-synthetic-loopback-test:*' --format '{{.Repository}}:{{.Tag}}')
           if [ -z "$images" ]; then
@@ -176,7 +191,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: backend-report-${{ matrix.suite }}-attempt-${{ github.run_attempt }}
+          name: backend-report-${{ matrix.module }}-attempt-${{ github.run_attempt }}
           path: |
             backend/core/build/test-results
             backend/admin/build/test-results
@@ -188,7 +203,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: backend-report-ok-${{ matrix.suite }}-attempt-${{ github.run_attempt }}
+          name: backend-report-ok-${{ matrix.module }}-attempt-${{ github.run_attempt }}
           path: |
             backend/core/build/test-results
             backend/admin/build/test-results

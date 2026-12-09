@@ -263,8 +263,7 @@ public class ProviderSteps {
     private Judged account(LoginEntry entry, CdpTarget page, String accountSite, Long browserId, boolean count) {
         ProviderStage stage = entry.provider;
         String host = BlockedSites.host(page.url());
-        BrowserUsageHandle hold = loginHold.exclusive(entry.userId,
-            () -> loginHold.hold(entry.userId, browserId, site -> LoginSites.cookieDomain(site, host)));
+        BrowserUsageHandle hold = loginHold.hold(entry.userId, browserId, site -> LoginSites.cookieDomain(site, host));
         stage.account = new LoginTab(page.id(), host, hold, page.url());
         stage.accountSite = accountSite;
         entry.progress = driver.progress(entry.userId, host, Optional.empty(), 0, Set.of());

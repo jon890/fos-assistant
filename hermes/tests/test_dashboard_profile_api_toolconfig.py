@@ -146,8 +146,8 @@ class ProfileApiToolconfigTest(support.ProfileApiRouteTest):
 
         self.tools._get_platform_tools = changed
         original = (self.root / "owner/config.yaml").read_bytes()
-        self.assertEqual(self.request("/api/config", "PUT", token="valid",
-                                      body=self.toolset_body()), 400)
+        response = self.request("/api/config", "PUT", token="valid", body=self.toolset_body(), full_response=True)
+        self.assertEqual((response.status_code, response.body["code"]), (400, "profile_config_conflict"))
         self.assertEqual((self.root / "owner/config.yaml").read_bytes(), original)
 
     def test_toolset_update_lifts_disabled_names_only_for_api(self):
@@ -172,6 +172,40 @@ class ProfileApiToolconfigTest(support.ProfileApiRouteTest):
         self.assertEqual(fake_platform_tools(saved, "api_server"), {"delegation", "web", "fos-assistant", "fos-product-page"})
         self.assertEqual(saved["agent"]["disabled_toolsets"], ["memory", "terminal"])
 
+    def test_toolset_update_pins_preset_platform_when_lifting_disabled_name(self):
+        """묶음 이름만 적은 platform(`[hermes-discord]`)도 지금 계산 결과로 고정하고 API 도구를 켠다.
+
+        고치기 전에는 그 platform 이 고정 대상에서 빠져, 묶음이 푼 code_execution 이 열린다며 400 으로 거절했다.
+        """
+        path = self.disable_code_execution(discord=("hermes-discord",))
+        before = yaml.safe_load(path.read_text(encoding="utf-8"))
+        discord = fake_platform_tools(before, "discord")
+        self.assertNotIn("code_execution", discord)
+
+        self.assertEqual(self.request("/api/config", "PUT", token="valid", body=self.code_execution_body()), 200)
+        saved = self.saved_config()
+        self.assertIn("code_execution", fake_platform_tools(saved, "api_server"))
+        self.assertEqual(saved["agent"]["disabled_toolsets"], ["memory", "terminal"])
+        self.assertEqual(saved["platform_toolsets"]["discord"], sorted(discord))
+        self.assertEqual(fake_platform_tools(saved, "discord"), discord)
+
+    def test_toolset_update_pins_preset_saved_as_string(self):
+        """문자열로 저장된 묶음 목록(`"[hermes-discord]"`)도 Hermes 처럼 풀어 고정한다."""
+        path = self.disable_code_execution()
+        config = yaml.safe_load(path.read_text(encoding="utf-8"))
+        config["platform_toolsets"]["discord"] = "[hermes-discord]"
+        path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+        def coerced(config, platform):
+            listed = (config.get("platform_toolsets") or {}).get(platform)
+            if isinstance(listed, str):
+                config = {**config, "platform_toolsets": {**config["platform_toolsets"], platform: yaml.safe_load(listed)}}
+            return fake_platform_tools(config, platform)
+
+        self.tools._get_platform_tools = coerced
+        self.assertEqual(self.request("/api/config", "PUT", token="valid", body=self.code_execution_body()), 200)
+        self.assertNotIn("code_execution", self.saved_config()["platform_toolsets"]["discord"])
+
     def test_toolset_update_keeps_memory_disabled(self):
         """memory 를 요청하면 disabled_toolsets 를 건드리지 않고 거절한다."""
         path = self.disable_code_execution()
@@ -181,10 +215,13 @@ class ProfileApiToolconfigTest(support.ProfileApiRouteTest):
         self.assertEqual(path.read_bytes(), original)
 
     def test_toolset_update_refuses_to_open_listed_platform(self):
-        """목록이 있는 platform 에 그 도구가 열리게 되면 고정하지 않고 거절한다."""
+        """푸는 이름을 운영자가 목록에 직접 적은 platform 에 그 도구가 열리게 되면 고정하지 않고 거절한다."""
         path = self.disable_code_execution(discord=("web", "code_execution"))
         original = path.read_bytes()
-        self.assertEqual(self.request("/api/config", "PUT", token="valid", body=self.code_execution_body()), 400)
+        response = self.request("/api/config", "PUT", token="valid", body=self.code_execution_body(), full_response=True)
+        self.assertEqual(response.status_code, 400)
+        # 운영자가 profile 설정을 고치기 전에는 다시 보내도 같다는 표시다. Control Plane 이 이 값으로 재시도를 멈춘다.
+        self.assertEqual(response.body["code"], "profile_config_conflict")
         self.assertEqual(path.read_bytes(), original)
 
     def test_toolset_update_restores_config_when_handler_fails(self):

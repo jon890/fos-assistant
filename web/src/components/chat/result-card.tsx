@@ -147,9 +147,7 @@ function ItemRows({ items }: { items: ResultItem[] }) {
         >
           {item.emoji !== null ? <EmojiDot emoji={item.emoji} small /> : null}
           <div className="flex min-w-0 flex-1 flex-col">
-            <span className="break-words text-sm font-medium">
-              {item.label}
-            </span>
+            <ItemName item={item} className="text-sm font-medium" />
             {item.note !== null ? (
               <span className="break-words text-xs text-foreground-soft">
                 {item.note}
@@ -184,9 +182,7 @@ function LinesBody({
           >
             {item.emoji !== null ? <EmojiDot emoji={item.emoji} /> : null}
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="break-words text-sm font-semibold">
-                {item.label}
-              </span>
+              <ItemName item={item} className="text-sm font-semibold" />
               {item.note !== null ? (
                 <span className="break-words text-sm text-foreground-soft">
                   {item.note}
@@ -202,6 +198,33 @@ function LinesBody({
         ))}
       </ul>
     </>
+  );
+}
+
+/**
+ * 항목 이름이다. 주소가 있으면 그 주소로 가는 링크다. 마크다운 본문의 바깥 링크와 같이 새 탭으로 연다(rule-57).
+ * 이름 글은 마크다운으로 그리지 않는다. 주소는 파서가 이미 http 와 https 만 남긴다.
+ */
+function ItemName({
+  item,
+  className,
+}: {
+  item: ResultItem;
+  className: string;
+}) {
+  const textClass = cn("break-words", className);
+  if (item.href === null) {
+    return <span className={textClass}>{item.label}</span>;
+  }
+  return (
+    <a
+      href={item.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cn(textClass, "underline underline-offset-2")}
+    >
+      {item.label}
+    </a>
   );
 }
 

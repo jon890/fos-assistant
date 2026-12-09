@@ -75,7 +75,7 @@ class ResponseKindsTest {
     void relayedBrowserToolIsBrowser() {
         Long id = root();
         rows.tool(id, "TOOL_STARTED", "tool_call", null, null, "c1");
-        rows.tool(id, "TOOL_COMPLETED", "tool_call", "mcp__fos__browser_tab_open", null, "c1");
+        rows.tool(id, "TOOL_COMPLETED", "tool_call", "mcp__fos__browser_page_open", null, "c1");
 
         assertThat(kindOf(id)).isEqualTo("BROWSER");
     }

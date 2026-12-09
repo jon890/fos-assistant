@@ -34,9 +34,9 @@ test("설계 예시 블록을 읽는다", () => {
     delta: "+12,300원",
     since: "지난달",
     items: [
-      { label: "올리브영 강남점", note: "11월 3일", value: "23,400원", emoji: "🧴", resume: null },
-      { label: "올리브영 온라인몰", note: "11월 12일", value: "15,200원", emoji: null, resume: null },
-      { label: "올리브영 역삼점", note: "11월 25일", value: "9,200원", emoji: null, resume: null },
+      { label: "올리브영 강남점", note: "11월 3일", value: "23,400원", emoji: "🧴", href: null, resume: null },
+      { label: "올리브영 온라인몰", note: "11월 12일", value: "15,200원", emoji: null, href: null, resume: null },
+      { label: "올리브영 역삼점", note: "11월 25일", value: "9,200원", emoji: null, href: null, resume: null },
     ],
   });
 });
@@ -100,6 +100,68 @@ test("차이의 방향은 첫 글자로만 본다", () => {
   assert.equal(deltaDirection("-3,000원"), "down");
   assert.equal(deltaDirection("−3,000원"), "down");
   assert.equal(deltaDirection("변화 없음"), null);
+});
+
+test("항목 이름의 긴 마크다운 링크는 보이는 글만 자르고 주소는 그대로 둔다", () => {
+  const url = `https://example.com/${"a".repeat(150)}`;
+  const parsed = block('<result title="아침 브리핑">', [
+    `<item emoji="🪙" note="이번 주 소식">[주간 분배금 공시](${url})</item>`,
+  ]);
+  assert.equal(parsed.items[0].label, "주간 분배금 공시");
+  assert.equal(parsed.items[0].href, url);
+  assert.equal(parsed.items[0].note, "이번 주 소식");
+});
+
+test("주소 안의 U+0085 도 서버와 같이 링크 주소로 남긴다", () => {
+  const url = "https://example.com/\u0085a";
+  const parsed = block('<result title="아침 브리핑">', [
+    `<item>[글](${url})</item>`,
+  ]);
+  assert.equal(parsed.items[0].label, "글");
+  assert.equal(parsed.items[0].href, url);
+});
+
+test("이름 안의 마크다운 글이 120자를 넘으면 글만 자르고 주소는 남긴다", () => {
+  const url = "https://example.com/article";
+  const parsed = block('<result title="아침 브리핑">', [
+    `<item>[${"가".repeat(121)}](${url})</item>`,
+  ]);
+  assert.equal(parsed.items[0].label, `${"가".repeat(120)}…`);
+  assert.equal(parsed.items[0].href, url);
+});
+
+test("href 속성이 있으면 그 주소를 쓰고 이름에 같이 있는 마크다운은 글만 남긴다", () => {
+  const parsed = block('<result title="아침 브리핑">', [
+    '<item href="https://example.com/from-attr">[보이는 이름](https://example.com/from-markdown)</item>',
+    '<item href="https://example.com/a?x=1&amp;y=2">속성 주소</item>',
+  ]);
+  assert.equal(parsed.items[0].label, "보이는 이름");
+  assert.equal(parsed.items[0].href, "https://example.com/from-attr");
+  assert.equal(parsed.items[1].href, "https://example.com/a?x=1&y=2");
+});
+
+test("http 와 https 가 아니거나 2000자를 넘는 주소는 링크 없이 글만 남긴다", () => {
+  const tooLong = `https://example.com/${"a".repeat(2000)}`;
+  const exact = `https://example.com/${"b".repeat(2000 - "https://example.com/".length)}`;
+  const parsed = block('<result title="아침 브리핑">', [
+    '<item href="javascript:alert(1)">스크립트</item>',
+    '<item href="ftp://example.com/a">파일 주소</item>',
+    `<item href="${tooLong}">너무 긴 주소</item>`,
+    `<item href="${exact}">딱 2000자</item>`,
+    '<item href="javascript:alert(1)">[보이는 이름](https://example.com/from-markdown)</item>',
+    '<item note="[설명](https://example.com/note)">설명은 링크가 아니다</item>',
+  ]);
+  assert.equal(parsed.items[0].href, null);
+  assert.equal(parsed.items[0].label, "스크립트");
+  assert.equal(parsed.items[1].href, null);
+  assert.equal(parsed.items[2].href, null);
+  assert.equal(parsed.items[2].label, "너무 긴 주소");
+  assert.equal(parsed.items[3].href, exact);
+  assert.equal(Array.from(exact).length, 2000);
+  assert.equal(parsed.items[4].label, "보이는 이름");
+  assert.equal(parsed.items[4].href, null);
+  assert.equal(parsed.items[5].note, "[설명](https://example.com/note)");
+  assert.equal(parsed.items[5].href, null);
 });
 
 test("항목의 resume 속성은 r 뒤 숫자일 때만 읽는다", () => {

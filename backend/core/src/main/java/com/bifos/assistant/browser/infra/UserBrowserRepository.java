@@ -56,6 +56,17 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
     int holdByHuman(@Param("userId") Long userId, @Param("running") UserBrowserStatus running, @Param("now") Instant now);
 
 
+    /** 같은 브라우저가 켜진 동안 더 나중의 인계 시각만 반영한다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update UserBrowser b set b.screenPassedAt = :passedAt
+            where b.userId = :userId and b.status = :running and b.startedAt = :startedAt and b.humanHeldAt is null
+              and (b.screenPassedAt is null or b.screenPassedAt < :passedAt)
+            """)
+    int passScreen(@Param("userId") Long userId, @Param("running") UserBrowserStatus running,
+        @Param("startedAt") Instant startedAt, @Param("passedAt") Instant passedAt);
+
+
     /** 사람이 쥔 것을 푼다. 풀 것이 없으면 0 이다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update UserBrowser b set b.humanHeldAt = null where b.id = :id and b.humanHeldAt is not null")

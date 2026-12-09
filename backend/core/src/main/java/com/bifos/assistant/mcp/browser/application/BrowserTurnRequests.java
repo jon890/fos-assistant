@@ -97,6 +97,7 @@ public class BrowserTurnRequests {
     /** 사유마다 모델에게 줄 글이다. */
     public static String text(BrowserTurnReason reason, boolean subtask) {
         return switch (reason) {
+            case HELD -> "다른 작업이 확인을 기다리며 브라우저 화면을 쓰고 있다. " + (subtask ? SUBTASK_BLOCKED : TURN_BLOCKED);
             case HUMAN -> subtask ? SUBTASK_HUMAN : TURN_HUMAN;
             case TAKEN -> TAKEN;
             case HANDED -> HANDED;

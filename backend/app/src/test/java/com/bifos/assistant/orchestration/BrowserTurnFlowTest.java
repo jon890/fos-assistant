@@ -106,10 +106,11 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
         assertThat(turns.holder(dad.id())).as("사람 차지 동안은 아무에게도 차례를 주지 않는다").isEmpty();
         assertThat(row(workId, 1).status()).isEqualTo(SubtaskStatus.BROWSER_WAIT);
 
+        jdbc.update("UPDATE user_browser SET screen_passed_at = ? WHERE user_id = ?", Instant.now(), dad.id());
         scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, ahead.id());
         turns.refresh(dad.id());
         eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "차례를 넘겨받은 하위 작업이 이어 가 끝난다");
-        assertThat(subtaskRuns(behind)).extracting(HermesRunCommand::input).last().isEqualTo(TURN_RESUME);
+        assertThat(subtaskRuns(behind).getLast().input()).startsWith(TURN_RESUME).contains("지금 화면을 다시 확인");
     }
 
 
@@ -165,7 +166,7 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
 
         release(second);
         eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "막혔던 하위 작업이 차례를 받아 이어 가 끝난다");
-        assertThat(subtaskRuns(behind)).extracting(HermesRunCommand::input).last().isEqualTo(TURN_RESUME);
+        assertThat(subtaskRuns(behind).getLast().input()).startsWith(TURN_RESUME);
         assertThat(row(workId, 0).status()).isEqualTo(SubtaskStatus.PAUSED);
 
         scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, ahead.id());
@@ -256,8 +257,8 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
         List<HermesRunCommand> received = stub().received();
         int middleResume = received.indexOf(subtaskRuns(middle).getLast());
         int lastResume = received.indexOf(subtaskRuns(last).getLast());
-        assertThat(subtaskRuns(middle).getLast().input()).isEqualTo(TURN_RESUME);
-        assertThat(subtaskRuns(last).getLast().input()).isEqualTo(TURN_RESUME);
+        assertThat(subtaskRuns(middle).getLast().input()).startsWith(TURN_RESUME);
+        assertThat(subtaskRuns(last).getLast().input()).startsWith(TURN_RESUME);
         assertThat(lastResume).as("순번이 뒤라도 먼저 멈춘 하위 작업이 먼저 이어 간다").isLessThan(middleResume);
         release(first);
     }
