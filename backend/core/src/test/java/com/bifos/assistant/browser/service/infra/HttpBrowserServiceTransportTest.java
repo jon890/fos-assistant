@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.service.application.dto.ServiceRequest;
 import com.bifos.assistant.browser.service.application.dto.ServiceResponse;
 import com.bifos.assistant.browser.service.domain.ServiceKeys;
 import com.bifos.assistant.browser.service.domain.ServiceSignature;
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -120,6 +121,33 @@ class HttpBrowserServiceTransportTest {
             URI.create("http://127.0.0.1:" + closedPort + "/v1/ready"), "GET", Map.of(), NO_BODY, Duration.ofSeconds(2));
 
         assertThat(transport.send(request)).isEqualTo(Optional.empty());
+    }
+
+
+    @Test
+    @DisplayName("응답 본문이 상한을 넘으면 다 읽지 않고 빈 값을 돌려주고, 상한까지는 그대로 돌려준다")
+    void oversizedBodyIsEmpty() throws IOException {
+        HttpServer large = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        large.createContext("/over", exchange -> respond(exchange, HttpBrowserServiceTransport.MAX_BODY_BYTES + 1));
+        large.createContext("/at", exchange -> respond(exchange, HttpBrowserServiceTransport.MAX_BODY_BYTES));
+        large.start();
+        try {
+            String base = "http://127.0.0.1:" + large.getAddress().getPort();
+            ServiceRequest over = new ServiceRequest(URI.create(base + "/over"), "GET", Map.of(), NO_BODY, Duration.ofSeconds(5));
+            ServiceRequest at = new ServiceRequest(URI.create(base + "/at"), "GET", Map.of(), NO_BODY, Duration.ofSeconds(5));
+
+            assertThat(transport.send(over)).isEmpty();
+            assertThat(transport.send(at).orElseThrow().body()).hasSize(HttpBrowserServiceTransport.MAX_BODY_BYTES);
+        } finally {
+            large.stop(0);
+        }
+    }
+
+
+    private static void respond(HttpExchange exchange, int size) throws IOException {
+        exchange.sendResponseHeaders(200, size);
+        exchange.getResponseBody().write(new byte[size]);
+        exchange.close();
     }
 
 
