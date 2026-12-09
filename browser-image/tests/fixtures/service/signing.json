@@ -16,7 +16,7 @@
   "response": {
     "nonce": "fixtureNonce000000001",
     "status": 200,
-    "body": "{\"ok\":true,\"result\":{\"service\":\"fos-browser-service\",\"operations\":[\"ready\",\"startup.trim\"],\"chromium\":true}}",
-    "signature": "c42d68b395510ba1229d8c36e9e4f8af402c19cf2b33ae86de55ca29aaccbbfa"
+    "body": "{\"ok\":true,\"result\":{\"service\":\"fos-browser-service\",\"operations\":[\"ready\",\"startup.trim\",\"screen.tabs\",\"screen.read\",\"screen.screenshot\",\"document.read\",\"screen.trim\",\"screen.ensure\",\"screen.recover\",\"screen.temporary.open\"],\"chromium\":true}}",
+    "signature": "f694c2d8ab1f661967c9348e1bcea43b2875872fc937acbe2f77c8e75024a10d"
   }
 }
