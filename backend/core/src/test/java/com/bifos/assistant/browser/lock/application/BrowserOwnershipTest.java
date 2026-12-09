@@ -69,7 +69,7 @@ class BrowserOwnershipTest {
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5), Duration.ofMinutes(1),
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15));
         turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.ACTIVE, event -> {
-        }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock);
+        }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, org.mockito.Mockito.mock(com.bifos.assistant.browser.lock.application.BrowserScreenLifecycle.class));
         ownership = new BrowserOwnership(charge, turns, labelProvider());
     }
 

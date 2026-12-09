@@ -188,7 +188,7 @@ class BrowserLoginDriverTest {
         when(charge.known(anyLong())).thenReturn(Optional.of(HumanCharge.NOBODY));
         when(charge.read(anyLong())).thenReturn(HumanCharge.NOBODY);
         BrowserTurns turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.PARKED, mock(ApplicationEventPublisher.class),
-            LiveProperties.fixed(BrowserTurnProperties.class, properties), clock);
+            LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, org.mockito.Mockito.mock(com.bifos.assistant.browser.lock.application.BrowserScreenLifecycle.class));
         assertThat(turns.request(OWNER, "turn:1", null, false).granted()).isTrue();
         LoginTab loginTab = open();
         Judged waiting = driver.fill(OWNER, loginTab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));

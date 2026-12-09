@@ -1,0 +1,133 @@
+package com.bifos.assistant.browser.lock.application;
+
+import com.bifos.assistant.browser.lock.application.BrowserTurnLine.BrowserSeatCause;
+import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
+import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
+import com.bifos.assistant.browser.config.BrowserTurnProperties;
+import com.bifos.assistant.browser.lock.application.BrowserTurnLine.BrowserTurnHolder;
+import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
+
+/** 브라우저와 카드에서 읽은 상태를 사용자별 차례 줄의 잠금 안에서 반영한다. */
+@Slf4j
+final class BrowserTurnRefresh {
+    private BrowserTurnRefresh() {}
+
+    record Result(Optional<String> granted, boolean cleanup, String expired) {}
+
+    static Result apply(BrowserTurnLine line, Map<String, HolderState> states, long since, Instant now,
+                        BrowserTurnProperties properties, Optional<HumanCharge> human, Optional<BrowserTurnHolders.HandoffSeat> handoff,
+                        boolean remoteOpen, Set<String> keys) {
+        // 묻는 동안 다시 청하거나 손댄 열쇠의 답은 그 전 상태라 버린다. 이어 가 브라우저를 쓰는 열쇠를 옛 상태로 놓지 않는다
+        states.keySet().removeIf(key -> line.touched.getOrDefault(key, 0L) > since);
+        Duration resumeHold = properties.resumeHold();
+        if (!line.reserved.isEmpty()) {
+            List.copyOf(line.heldSince.keySet()).stream()
+                .filter(key -> !line.heldSince.get(key).plus(properties.heldGiveUpAfter()).isAfter(now))
+                .forEach(line::giveUp);
+        } else {
+            line.heldSince.clear();
+        }
+        line.resuming.values().removeIf(at -> !at.plus(resumeHold).isAfter(now));
+        states.keySet().removeIf(line.resuming::containsKey);
+        if (line.holder != null) {
+            states.remove(line.approvalOrigins.get(line.holder.key));
+        }
+        line.waiting.removeIf(key -> BrowserTurnLine.leaves(states.get(key)));
+        line.parking.removeIf(key -> states.get(key) == HolderState.GONE);
+        line.approvals.removeIf(key -> states.get(key) == HolderState.GONE);
+        line.gaveUp.removeIf(key -> states.get(key) == HolderState.GONE);
+        line.blocked.removeIf(key -> states.get(key) == HolderState.GONE);
+        line.reserved.keySet().removeIf(key -> states.containsKey(key) && states.get(key) != HolderState.HANDED
+            && states.get(key) != HolderState.ACTIVE && states.get(key) != HolderState.HOLDING);
+        boolean finished = line.holder != null && line.holder.used && states.get(line.holder.key) == HolderState.GONE;
+        if (line.holder != null) {
+            settleHolder(line, states.get(line.holder.key), now, properties);
+        }
+        handoff.ifPresent(card -> {
+            if (!line.passing && line.holder == null && line.reserved.isEmpty()) {
+                line.reserved.put(card.key(), BrowserSeatCause.HANDED);
+                line.remember(card.key(), card.conversationId());
+            }
+            if (!line.reserved.isEmpty()) {
+                line.reservedSince.put(line.reserved.firstEntry().getKey(), card.at());
+            }
+        });
+        line.reserved.keySet().forEach(key -> line.reservedSince.putIfAbsent(key, now));
+        String expired = line.expiredSeat(now, properties.cardHold(), human.isEmpty() || human.filter(HumanCharge::taken).isPresent(), remoteOpen);
+        boolean cleanup = expired != null || (finished && line.holder == null && line.reserved.isEmpty() && !humanHolds(human) && !line.passing);
+        if (cleanup) {
+            line.passing = true;
+        }
+        Optional<String> granted = Optional.empty();
+        if (humanHolds(human)) {
+            line.reserveHolder(reasonOf(human));
+        } else {
+            granted = line.promote(now);
+        }
+        line.notifyAll();
+        line.touched.keySet().removeIf(key -> line.touched.get(key) <= since && !line.inLine(key));
+        keys.forEach(line::forget);
+        return new Result(granted, cleanup, expired);
+    }
+
+    private static void settleHolder(BrowserTurnLine line, HolderState state, Instant now, BrowserTurnProperties current) {
+        BrowserTurnHolder holder = line.holder;
+        if (holder.seat) {
+            if (!holder.grantedAt.plus(current.resumeHold()).isAfter(now)) {
+                log.info("browser turn resume seat lapsed");
+                line.holder = null;
+            }
+            return;
+        }
+        if (state == null) {
+            return;
+        }
+        switch (state) {
+            case HOLDING -> {
+                line.reserveHolder(BrowserSeatCause.PENDING);
+                line.reservedSince.putIfAbsent(holder.key, now);
+            }
+            case GONE, PARKED, IDLE -> line.holder = null;
+            case HANDED -> line.reserveHolder(BrowserSeatCause.HANDED);
+            case ACTIVE -> {
+                if (holder.used) {
+                    return;
+                }
+                boolean parks = line.parking.contains(holder.key);
+                Duration hold = parks ? current.subtaskStartHold() : current.grantHold();
+                if (holder.grantedAt.plus(hold).isAfter(now)) {
+                    return;
+                }
+                if (!parks) {
+                    line.holder = null;
+                } else if (!line.waiting.isEmpty()) {
+                    // 받은 차례를 자리가 없어 쓰지 못한 하위 작업이다. 놓고 줄의 맨 앞 다음에 다시 선다
+                    String key = holder.key;
+                    line.holder = null;
+                    String first = line.waiting.removeFirst();
+                    line.toFront(key);
+                    line.toFront(first);
+                } else {
+                    holder.grantedAt = now;
+                }
+            }
+        }
+    }
+
+    /** 사람 차지인가. 읽지 못했으면 사람 차지로 보고 차례를 주지 않는다. */
+    static boolean humanHolds(Optional<HumanCharge> human) {
+        return human.map(HumanCharge::human).orElse(true);
+    }
+
+
+    static BrowserSeatCause reasonOf(Optional<HumanCharge> human) {
+        return human.filter(HumanCharge::taken).isPresent() ? BrowserSeatCause.TAKEN : BrowserSeatCause.HANDED;
+    }
+}

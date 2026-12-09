@@ -65,6 +65,26 @@ public class SubtaskOfferWaits {
     private final Clock clock;
 
 
+    /** 현재 결제 카드를 준비한 실행이다. 카드 선택 뒤의 새 대화 turn 이 주문서를 읽었을 수 있다. */
+    @Transactional(readOnly = true)
+    public Optional<Long> checkoutOrigin(Long userId, UUID offerId) {
+        return offers.findByPublicIdAndUserId(offerId, userId).flatMap(this::draft).map(CheckoutDraft::executionId);
+    }
+
+
+    /** 이 일이 읽은 주문서가 아직 같은 화면에서 결제 승인을 기다리는가. */
+    @Transactional(readOnly = true)
+    public boolean waitingForPayment(Long userId, Long subtaskId, Long rootId, Instant since) {
+        return offers.findByUserIdAndSealedCheckoutDraftIsNotNullOrderByIdDesc(userId).stream()
+            .filter(offer -> offer.actionId() == null)
+            .flatMap(offer -> draft(offer).stream())
+            .filter(draft -> draft.sheet() != null && !draft.ended() && clock.instant().isBefore(draft.expiry())
+                && !draft.screenObservedAt().isBefore(since))
+            .anyMatch(draft -> rootId != null ? rootId.equals(draft.rootId())
+                : executions.findById(draft.executionId()).filter(origin -> Objects.equals(origin.subtaskId(), subtaskId)).isPresent());
+    }
+
+
     /** 그 하위 작업의 카드 기다림이다. */
     @Transactional(readOnly = true)
     public OfferWaitState of(Long subtaskId, Instant since) {

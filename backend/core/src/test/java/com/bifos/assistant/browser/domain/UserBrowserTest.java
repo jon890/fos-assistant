@@ -18,6 +18,17 @@ class UserBrowserTest {
 
 
     @Test
+    @DisplayName("다른 일에 화면을 넘긴 적이 없으면 이번에 켠 시각부터의 카드만 유효하다")
+    void usesStartedTimeForFirstScreen() {
+        UserBrowser browser = UserBrowser.create(7L, KEY, NOW);
+        assertThat(browser.screenSince()).isNull();
+        browser.beginStart(NOW);
+        browser.markRunning("c1", NOW.plusSeconds(5));
+        assertThat(browser.screenSince()).isEqualTo(NOW.plusSeconds(5));
+    }
+
+
+    @Test
     @DisplayName("새 브라우저는 컨테이너 없이 STOPPED 로 생긴다")
     void createsStoppedBrowser() {
         UserBrowser browser = UserBrowser.create(7L, KEY, NOW);

@@ -20,6 +20,8 @@ import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
+import com.bifos.assistant.browser.application.BrowserCurrentScreen;
+import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
@@ -60,7 +62,7 @@ class LoginEndCheckTest {
     private final LoginElements elements = mock(LoginElements.class);
     private final LoginJudge judge = mock(LoginJudge.class);
     private final AtomicInteger released = new AtomicInteger();
-    private final LoginEndCheck check = new LoginEndCheck(tabs, targets, loginHold, new BrowserUsage(), driver, elements, judge, JudgeDoubles.NOW,
+    private final LoginEndCheck check = new LoginEndCheck(tabs, new BrowserCurrentScreen(targets, mock(CdpConnector.class)), loginHold, new BrowserUsage(), driver, elements, judge, JudgeDoubles.NOW,
         Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
     private final LoginScreenDigest startPage = digest("https://www.linkedin.example/feed", 9);
     private LoginEntry entry;
@@ -150,7 +152,7 @@ class LoginEndCheckTest {
                 return Thread.ofVirtual().unstarted(task);
             }
         };
-        LoginEndCheck background = new LoginEndCheck(tabs, targets, loginHold, new BrowserUsage(), driver, elements, judge, deferred,
+        LoginEndCheck background = new LoginEndCheck(tabs, new BrowserCurrentScreen(targets, mock(CdpConnector.class)), loginHold, new BrowserUsage(), driver, elements, judge, deferred,
             Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
         entry.savedUsername = "fos-test-user".getBytes(StandardCharsets.UTF_8);
         when(judge.judgeEnd(any(), any(), any())).thenReturn(Optional.empty());

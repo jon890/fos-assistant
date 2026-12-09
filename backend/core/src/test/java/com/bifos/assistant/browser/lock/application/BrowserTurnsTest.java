@@ -44,6 +44,7 @@ class BrowserTurnsTest {
     private final AtomicReference<Optional<HumanCharge>> human = new AtomicReference<>(Optional.of(HumanCharge.NOBODY));
     private final Map<String, HolderState> states = new ConcurrentHashMap<>();
     private final List<BrowserTurnGranted> granted = new CopyOnWriteArrayList<>();
+    private final BrowserScreenLifecycle screens = mock(BrowserScreenLifecycle.class);
     private BrowserTurns turns;
     private BrowserTurnSeats seats;
 
@@ -59,8 +60,44 @@ class BrowserTurnsTest {
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15));
         when(charge.known(anyLong())).thenAnswer(call -> human.get());
         when(charge.read(anyLong())).thenAnswer(call -> human.get().orElseThrow());
-        turns = new BrowserTurns(charge, holders, events, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock);
+        turns = new BrowserTurns(charge, holders, events, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, screens);
         seats = new BrowserTurnSeats(turns);
+    }
+
+
+    @Test
+    @DisplayName("승인 대기 중인 대화 번호를 돌려주고 5분을 기다린 다른 일은 차례를 포기한다")
+    void givesUpAfterFiveMinutesHeld() {
+        turns.request(USER, "turn:1", 10L, false);
+        seats.release(USER, "turn:1");
+        states.put("turn:1", HolderState.HOLDING);
+        var held = turns.request(USER, "turn:2", 20L, false);
+        assertThat(held.reason()).isEqualTo(BrowserTurnReason.HELD);
+        assertThat(held.conversationId()).isEqualTo(10L);
+        clock.advance(Duration.ofMinutes(5));
+        turns.refresh(USER);
+        assertThat(turns.request(USER, "turn:2", 20L, false).reason()).isEqualTo(BrowserTurnReason.GAVE_UP);
+        assertThat(turns.holder(USER)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("28분에 청한 일은 원격 화면이 열려 있으면 기다리고 닫힌 뒤 30분 지난 자리를 받는다")
+    void passesExpiredSeatAfterRemoteScreenCloses() {
+        turns.request(USER, "turn:1", 10L, false);
+        seats.release(USER, "turn:1");
+        states.put("turn:1", HolderState.HOLDING);
+        clock.advance(Duration.ofMinutes(28));
+        assertThat(turns.request(USER, "turn:2", 20L, false).reason()).isEqualTo(BrowserTurnReason.HELD);
+        clock.advance(Duration.ofMinutes(2));
+        when(screens.remoteOpen(USER)).thenReturn(true);
+        turns.refresh(USER);
+        assertThat(turns.holder(USER)).isEmpty();
+        when(screens.remoteOpen(USER)).thenReturn(false);
+        when(screens.passHeld(USER, clock.instant())).thenReturn(true);
+        turns.refresh(USER);
+        assertThat(turns.usable(USER, "turn:2")).isTrue();
+        Mockito.verify(screens).passHeld(USER, clock.instant());
     }
 
 
@@ -303,7 +340,7 @@ class BrowserTurnsTest {
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1),
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15));
         BrowserTurns paused = new BrowserTurns(charge, holders, mock(ApplicationEventPublisher.class),
-            LiveProperties.fixed(BrowserTurnProperties.class, properties), clock);
+            LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, screens);
         paused.request(USER, "subtask:1", null, true);
         paused.request(USER, "subtask:2", null, true);
         Thread refresher = new Thread(() -> paused.refresh(USER));
@@ -514,15 +551,17 @@ class BrowserTurnsTest {
 
 
     @Test
-    @DisplayName("승인 카드를 띄운 일은 그 순간 차례를 놓고 다음 일에 준다")
+    @DisplayName("승인 카드를 띄운 동안 주인은 비고 다른 일은 확인을 기다리며 같은 대화는 자리를 돌려받는다")
     void releaseOnApprovalCard() {
         turns.request(USER, "turn:1", 3L, false);
         turns.request(USER, "subtask:2", 8L, true);
 
         seats.release(USER, "turn:1");
 
-        assertThat(turns.holder(USER)).contains("subtask:2");
-        assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "subtask:2"));
+        assertThat(turns.holder(USER)).isEmpty();
+        assertThat(turns.request(USER, "subtask:2", 8L, true).reason()).isEqualTo(BrowserTurnReason.HELD);
+        assertThat(turns.request(USER, "turn:9", 3L, false).granted()).isTrue();
+
     }
 
 

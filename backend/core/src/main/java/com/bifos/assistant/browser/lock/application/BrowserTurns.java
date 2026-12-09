@@ -50,6 +50,7 @@ public class BrowserTurns {
     private final ApplicationEventPublisher events;
     private final LiveProperties<BrowserTurnProperties> properties;
     private final Clock clock;
+    private final BrowserScreenLifecycle screens;
     private final Map<Long, BrowserTurnLine> lines = new ConcurrentHashMap<>();
 
 
@@ -64,6 +65,7 @@ public class BrowserTurns {
         BrowserTurnLine line = line(userId);
         Optional<String> granted;
         BrowserTurnAnswer answer;
+        BrowserTurnHolder received = null;
         synchronized (line) {
             line.touch(key);
             line.remember(key, conversationId);
@@ -71,23 +73,49 @@ public class BrowserTurns {
                 line.parking.add(key);
             }
             granted = Optional.empty();
-            if (humanHolds(human)) {
-                line.reserveHolder(reasonOf(human));
+            if (BrowserTurnRefresh.humanHolds(human)) {
+                line.reserveHolder(BrowserTurnRefresh.reasonOf(human));
                 answer = line.whileHuman(key, clock.instant());
             } else {
                 granted = line.promote(clock.instant());
                 answer = line.peek(key, conversationId, clock.instant());
             }
+            answer = countHeld(line, key, answer);
             if (answer.granted()) {
+                received = line.holder;
                 line.holder.used = true;
                 line.blocked.remove(key);
                 line.resuming.remove(key);
-            } else if (parks && (answer.reason() == BrowserTurnReason.OTHER || answer.reason() == BrowserTurnReason.HUMAN)) {
+            } else if (parks && (answer.reason() == BrowserTurnReason.OTHER || answer.reason() == BrowserTurnReason.HELD || answer.reason() == BrowserTurnReason.HUMAN)) {
                 line.blocked.add(key);
             }
         }
+        noteScreenGrant(userId, received);
         flush(userId, line, granted);
         return answer;
+    }
+
+
+    void approvalGranted(Long userId, String key) {
+        BrowserTurnHolder held = read(userId, null, line -> line.holds(key) ? line.holder : null);
+        noteScreenGrant(userId, held);
+    }
+
+
+    private void noteScreenGrant(Long userId, BrowserTurnHolder received) {
+        if (received != null) {
+            synchronized (received) {
+                if (!received.inherited) {
+                    try {
+                        screens.pass(userId, received.grantedAt);
+                        screens.trim(userId, false);
+                    } catch (RuntimeException ex) {
+                        log.warn("browser screen grant bookkeeping failed kind={}", ex.getClass().getSimpleName());
+                    }
+                    received.inherited = true;
+                }
+            }
+        }
     }
 
 
@@ -124,6 +152,12 @@ public class BrowserTurns {
         synchronized (line) {
             return Optional.ofNullable(line.holder).map(held -> held.key);
         }
+    }
+
+
+    /** 앞 화면에서 준비한 일을 다시 시작해야 하면 이어 갈 실행에 그 까닭을 알려준다. */
+    public Optional<String> resumeNote(Long userId, Instant observedAt) {
+        return screens.resumeNote(userId, observedAt);
     }
 
 
@@ -171,7 +205,7 @@ public class BrowserTurns {
 
     /** 사람 차지 동안인가. 읽지 못하면 참이다. 같은 패키지의 줄 도우미가 줄을 손대기 전에 본다. */
     boolean humanNow(Long userId) {
-        return humanHolds(charge.known(userId));
+        return BrowserTurnRefresh.humanHolds(charge.known(userId));
     }
 
 
@@ -190,6 +224,24 @@ public class BrowserTurns {
         }
         flush(userId, line, granted);
         return result;
+    }
+
+
+    BrowserTurnAnswer countHeld(BrowserTurnLine line, String key, BrowserTurnAnswer answer) {
+        return line.countHeld(key, answer, clock.instant(), properties.current().heldGiveUpAfter());
+    }
+
+
+    Optional<String> approvalOrigin(Long userId, String key) {
+        return holders.approvalOrigin(userId, key);
+    }
+
+
+    void humanInput(Long userId) {
+        BrowserTurnLine line = line(userId);
+        synchronized (line) {
+            line.lastHumanInput = clock.instant();
+        }
     }
 
 
@@ -221,7 +273,7 @@ public class BrowserTurns {
             if (!line.holds(key) && !line.reserved.containsKey(key)) {
                 line.waiting.add(key);
             }
-            if (!humanHolds(charge.known(userId))) {
+            if (!BrowserTurnRefresh.humanHolds(charge.known(userId))) {
                 granted = line.promote(clock.instant());
             }
             line.notifyAll();
@@ -277,7 +329,7 @@ public class BrowserTurns {
         synchronized (line) {
             if (!held) {
                 line.resuming.remove(key);
-            } else if (line.inLine(key)) {
+            } else if (!line.passing && line.inLine(key)) {
                 line.resuming.put(key, clock.instant());
             }
         }
@@ -310,32 +362,42 @@ public class BrowserTurns {
         Map<String, HolderState> states = new HashMap<>();
         HumanCharge known = human.orElse(HumanCharge.NOBODY);
         keys.forEach(key -> states.put(key, stateOf(userId, key, known)));
+        var handoff = known.human() && !known.taken() ? holders.handoffSeat(userId, known) : Optional.<BrowserTurnHolders.HandoffSeat>empty();
+        boolean remoteOpen = screens.remoteOpen(userId);
+        String expired;
         Optional<String> granted = Optional.empty();
+        boolean cleanup;
         synchronized (line) {
-            // 묻는 동안 다시 청하거나 손댄 열쇠의 답은 그 전 상태라 버린다. 이어 가 브라우저를 쓰는 열쇠를 옛 상태로 놓지 않는다
-            states.keySet().removeIf(key -> line.touched.getOrDefault(key, 0L) > since);
-            Instant now = clock.instant();
-            Duration resumeHold = properties.current().resumeHold();
-            line.resuming.values().removeIf(at -> !at.plus(resumeHold).isAfter(now));
-            states.keySet().removeIf(line.resuming::containsKey);
-            line.waiting.removeIf(key -> BrowserTurnLine.leaves(states.get(key)));
-            line.parking.removeIf(key -> states.get(key) == HolderState.GONE);
-            line.approvals.removeIf(key -> states.get(key) == HolderState.GONE);
-            line.gaveUp.removeIf(key -> states.get(key) == HolderState.GONE);
-            line.blocked.removeIf(key -> states.get(key) == HolderState.GONE);
-            line.reserved.keySet().removeIf(key -> states.containsKey(key) && states.get(key) != HolderState.HANDED
-                && states.get(key) != HolderState.ACTIVE);
-            if (line.holder != null) {
-                settleHolder(line, states.get(line.holder.key), now);
+            var result = BrowserTurnRefresh.apply(line, states, since, clock.instant(), properties.current(), human, handoff, remoteOpen, keys);
+            granted = result.granted();
+            cleanup = result.cleanup();
+            expired = result.expired();
+        }
+        if (cleanup) {
+            boolean passed = false;
+            try {
+                if (expired != null) {
+                    passed = screens.passHeld(userId, clock.instant());
+                }
+                if (expired == null || passed) {
+                    screens.trim(userId, true);
+                }
+            } finally {
+                Optional<HumanCharge> current = readCharge(userId);
+                synchronized (line) {
+                    if (passed) {
+                        line.reserved.remove(expired);
+                        line.reservedSince.remove(expired);
+                        line.resuming.remove(expired);
+                        line.forget(expired);
+                    }
+                    line.passing = false;
+                    if (!BrowserTurnRefresh.humanHolds(current)) {
+                        granted = line.promote(clock.instant());
+                    }
+                    line.notifyAll();
+                }
             }
-            if (humanHolds(human)) {
-                line.reserveHolder(reasonOf(human));
-            } else {
-                granted = line.promote(now);
-            }
-            line.notifyAll();
-            line.touched.keySet().removeIf(key -> line.touched.get(key) <= since && !line.inLine(key));
-            keys.forEach(line::forget);
         }
         flush(userId, line, granted);
     }
@@ -363,50 +425,7 @@ public class BrowserTurns {
     }
 
 
-    /** 줄을 잠근 채 부른다. 쥔 쪽의 상태로 놓을지, 맡아 둔 자리로 옮길지 정한다. 받을 열쇠를 기다리는 자리는 시간만 본다. */
-    private void settleHolder(BrowserTurnLine line, HolderState state, Instant now) {
-        BrowserTurnHolder holder = line.holder;
-        BrowserTurnProperties current = properties.current();
-        if (holder.seat) {
-            if (!holder.grantedAt.plus(current.resumeHold()).isAfter(now)) {
-                log.info("browser turn resume seat lapsed");
-                line.holder = null;
-            }
-            return;
-        }
-        if (state == null) {
-            return;
-        }
-        switch (state) {
-            case GONE, PARKED, IDLE -> line.holder = null;
-            case HANDED -> line.reserveHolder(BrowserTurnReason.HANDED);
-            case ACTIVE -> {
-                if (holder.used) {
-                    return;
-                }
-                boolean parks = line.parking.contains(holder.key);
-                Duration hold = parks ? current.subtaskStartHold() : current.grantHold();
-                if (holder.grantedAt.plus(hold).isAfter(now)) {
-                    return;
-                }
-                if (!parks) {
-                    line.holder = null;
-                } else if (!line.waiting.isEmpty()) {
-                    // 받은 차례를 자리가 없어 쓰지 못한 하위 작업이다. 놓고 줄의 맨 앞 다음에 다시 선다
-                    String key = holder.key;
-                    line.holder = null;
-                    String first = line.waiting.removeFirst();
-                    line.toFront(key);
-                    line.toFront(first);
-                } else {
-                    holder.grantedAt = now;
-                }
-            }
-        }
-    }
-
-
-    /** 사람 차지 동안이 아니면 차례를 주고 그 열쇠의 답을 본다. {@link #await} 가 되풀이해 부른다. */
+    /** 기다리는 열쇠의 차례를 다시 확인한다. */
     private BrowserTurnAnswer peekWaiting(Long userId, BrowserTurnLine line, String key, Long conversationId) {
         Optional<HumanCharge> human = charge.known(userId);
         Optional<String> granted = Optional.empty();
@@ -414,8 +433,8 @@ public class BrowserTurns {
         synchronized (line) {
             line.touch(key);
             line.remember(key, conversationId);
-            if (humanHolds(human)) {
-                line.reserveHolder(reasonOf(human));
+            if (BrowserTurnRefresh.humanHolds(human)) {
+                line.reserveHolder(BrowserTurnRefresh.reasonOf(human));
                 answer = line.whileHuman(key, clock.instant());
             } else {
                 granted = line.promote(clock.instant());
@@ -424,20 +443,10 @@ public class BrowserTurns {
                     line.resuming.remove(key);
                 }
             }
+            answer = countHeld(line, key, answer);
         }
         flush(userId, line, granted);
         return answer;
-    }
-
-
-    /** 사람 차지인가. 읽지 못했으면 사람 차지로 보고 차례를 주지 않는다. */
-    private static boolean humanHolds(Optional<HumanCharge> human) {
-        return human.map(HumanCharge::human).orElse(true);
-    }
-
-
-    private static BrowserTurnReason reasonOf(Optional<HumanCharge> human) {
-        return human.filter(HumanCharge::taken).isPresent() ? BrowserTurnReason.TAKEN : BrowserTurnReason.HANDED;
     }
 
 

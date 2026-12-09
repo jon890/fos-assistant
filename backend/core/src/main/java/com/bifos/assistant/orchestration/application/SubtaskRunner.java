@@ -250,6 +250,7 @@ public class SubtaskRunner {
                 ? GRANDCHILD_RESULT.formatted(name) + "\n" + ExternalData.wrap(WorkViews.clip(nonNull(outputs.open(resumed)), maxChars))
                 : GRANDCHILD_FAILED.formatted(name));
         }
+        browserTurns.resumeNote(subtask.userId(), since).ifPresent(parts::add);
         String input = String.join("\n\n", parts.stream().filter(part -> !part.isBlank()).toList());
         if (!input.isBlank()) {
             return input;

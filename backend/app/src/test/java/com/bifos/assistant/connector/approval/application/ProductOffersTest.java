@@ -731,6 +731,30 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("결제 카드에서 승인 전 화면이 넘어가면 결제 0건, screen_passed 기록, 다시 시작은 정상")
+    void screenPassedBeforePayment() throws Exception {
+        clock.set(now);
+        var old = prepareFinalPurchase();
+        var passed = Timestamp.from(now.plusSeconds(1));
+        jdbc.update("""
+            insert into user_browser (user_id, status, profile_key, version, started_at, screen_passed_at, created_at, updated_at)
+            values (?, 'RUNNING', ?, 0, ?, ?, ?, ?)
+            """, user.id(), "a".repeat(64), Timestamp.from(now.minusSeconds(1)), passed, passed, passed);
+        clock.set(now.plusSeconds(2));
+        var failed = approveAndWait(old);
+        assertThat(failed.status()).isEqualTo(ActionStatus.FAILED);
+        assertThat(failed.errorCode()).isEqualTo("screen_passed");
+        assertThat(approveAndWait(old).publicId()).isEqualTo(failed.publicId());
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+
+        var fresh = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        assertThat(approveAndWait(fresh).status()).isEqualTo(ActionStatus.WAITING);
+        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
     @DisplayName("최종 승인 전에는 실행 줄이 없고 claim HTTP는 승인과 증거가 일치할 때만 한 번 허용한다")
     void finalPurchaseApprovesOneAttempt() throws Exception {
         var ready = prepareFinalPurchase();

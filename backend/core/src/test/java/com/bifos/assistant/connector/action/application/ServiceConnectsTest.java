@@ -43,6 +43,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import com.bifos.assistant.browser.domain.CdpTarget;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -94,7 +95,7 @@ class ServiceConnectsTest {
         when(siteBlocks.forUser(7L)).thenReturn(url -> url.contains("blocked.example"));
         when(owners.owner(eq(OWNER), anyString())).thenReturn(Optional.empty());
         when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of());
-        when(tabs.open(7L, URL, true)).thenReturn(Optional.of("T1"));
+        when(tabs.navigate(7L, URL, true)).thenReturn(Optional.of(new CdpTarget("T1", "", URL)));
         when(transactions.execute(any())).thenAnswer(call -> ((TransactionCallback<Object>)call.getArgument(0)).doInTransaction(
             mock(TransactionStatus.class)));
     }
@@ -333,7 +334,7 @@ class ServiceConnectsTest {
     @Test
     @DisplayName("브라우저가 꺼져 있고 켜지 않았으면 browser_stopped 다")
     void stoppedBrowser() {
-        when(tabs.open(7L, URL, false)).thenReturn(Optional.empty());
+        when(tabs.navigate(7L, URL, false)).thenReturn(Optional.empty());
         assertThat(connects.connect(OWNER, 31L, URL, false, false)).containsEntry("status", ServiceConnectRequests.BROWSER_STOPPED);
     }
 

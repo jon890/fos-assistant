@@ -1,5 +1,9 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -37,7 +41,6 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -71,6 +74,8 @@ class CheckoutDrafts {
     private final ApplicationEventPublisher events;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
+    private final BrowserTurns turns;
+    private final BrowserTurnSeats seats;
 
 
     boolean enabled() {
@@ -110,7 +115,15 @@ class CheckoutDrafts {
         }
         var tool = tools(offer.connectorId());
         var tx = new TransactionTemplate(transactionManager);
-        Preparation prep = tx.execute(status -> prepareLocked(user, caller, offer.publicId(), stuck, end, tool));
+        String key = BrowserTurnKeys.of(caller);
+        Preparation prep = tx.execute(status -> prepareLocked(user, caller, offer.publicId(), stuck, end, tool, false));
+        if (needsBrowser(prep)) {
+            var turn = turns.request(user.id(), key, caller.conversationId(), caller.subtaskId() != null);
+            if (!turn.granted()) {
+                return BrowserTurnRequests.text(turn.reason(), caller.subtaskId() != null);
+            }
+            prep = tx.execute(status -> prepareLocked(user, caller, offer.publicId(), stuck, end, tool, true));
+        }
         if (prep == null) {
             return "주문서 준비를 끝냈어요. 다시 하려면 새 상품 카드에서 시작해 주세요.";
         }
@@ -130,12 +143,24 @@ class CheckoutDrafts {
             args.put("productTab", prep.draft().productTab());
         }
         var outcome = hermes.prepareOffer(prep.profile(), offer.connectorId(), HermesToolName.of(prep.server(), tool.prepare()), args.toString());
-        return tx.execute(status -> saveRead(user, caller, offer.publicId(), prep, outcome.ok() ? outcome.result() : null, tool.prepare()));
+        Preparation prepared = prep;
+        String reply = tx.execute(status -> saveRead(user, caller, offer.publicId(), prepared, outcome.ok() ? outcome.result() : null, tool.prepare()));
+        if (offers.findByPublicIdAndUserId(offer.publicId(), user.id()).flatMap(this::read)
+            .filter(draft -> draft.sheet() != null && !draft.ended()).isPresent()) {
+            seats.release(user.id(), key);
+        }
+        return reply;
 
     }
 
 
-    private Preparation prepareLocked(CurrentUser user, AgentExecution caller, UUID offerId, String stuck, boolean end, Tools tool) {
+    private static boolean needsBrowser(Preparation prep) {
+        return prep != null && prep.draft().sheet() == null && prep.draft().handoffId() == null
+            && (prep.started() || prep.draft().productTab() != null);
+    }
+
+
+    private Preparation prepareLocked(CurrentUser user, AgentExecution caller, UUID offerId, String stuck, boolean end, Tools tool, boolean granted) {
         var row = locked(user, offerId);
         var binding = binding(row);
         if (!Objects.equals(caller.agentId(), binding.agent().id()) || !Objects.equals(caller.userId(), row.userId())
@@ -157,8 +182,10 @@ class CheckoutDrafts {
             }
             draft = new CheckoutDraft(caller.id(), caller.treeRootId(), binding.connection().id(), binding.updatedAt().toString(),
                 binding.connection().updatedAt().toString(), choice.path("chosen_at").stringValue(), null, null,
-                tool.navigation().checkoutPages(), tool.navigation().avoidLabels(), 0L, null, false, null);
-            seal(row, draft);
+                tool.navigation().checkoutPages(), tool.navigation().avoidLabels(), 0L, null, false, null, null);
+            if (granted) {
+                seal(row, draft);
+            }
             return new Preparation(binding.agent().hermesProfile(), binding.mcpServer(), draft, true);
         }
         boolean sameTask = caller.subtaskId() != null && executions.findById(draft.executionId())
@@ -176,14 +203,18 @@ class CheckoutDrafts {
             if (handoff != null && handoff.outcome() == HandoffOutcome.RETRY) {
                 // 사람이 막힌 준비를 처음부터 다시 하라고 했다. 새 권한을 만들지 않고 같은 초안을 비워 상품 탭부터 다시 연다
                 draft = draft.restart();
-                seal(row, draft);
+                if (granted) {
+                    seal(row, draft);
+                }
                 return new Preparation(binding.agent().hermesProfile(), binding.mcpServer(), draft, true);
             }
             if (handoff == null || handoff.outcome() != HandoffOutcome.DONE) {
                 return new Preparation(binding.agent().hermesProfile(), binding.mcpServer(), draft, false);
             }
             draft = draft.handoff(null);
-            seal(row, draft);
+            if (granted) {
+                seal(row, draft);
+            }
             return new Preparation(binding.agent().hermesProfile(), binding.mcpServer(), draft, draft.productTab() == null);
         }
         if (stuck != null && draft.sheet() == null && draft.productTab() != null) {
@@ -202,26 +233,26 @@ class CheckoutDrafts {
         if (!matches(draft, binding) || !clock.instant().isBefore(draft.expiry())) {
             throw unavailable();
         }
-        String state = result == null ? null : text(result, "status");
+        String state = result == null ? null : CheckoutSheetReader.text(result, "status");
         if (prep.started() && "NAVIGATE".equals(state)) {
-            seal(row, draft.navigated(text(result, "tab"), text(result, "document")));
+            seal(row, draft.navigated(CheckoutSheetReader.text(result, "tab"), CheckoutSheetReader.text(result, "document"), clock.instant()));
             return "상품 탭을 열었어요. 옵션과 수량을 정하고 주문서에 도착하면 approval_resume 을 다시 불러 주세요.";
         }
         if ("NOT_SHEET".equals(state)) {
             return "주문서가 아직 열리지 않았어요. 주문서에 도착하면 다시 불러 주세요.";
         }
-        CheckoutDraft.Sheet sheet = readSheet(result, JSON.readTree(row.choice()), lastCards.read(binding.connection()));
+        CheckoutDraft.Sheet sheet = CheckoutSheetReader.readSheet(result, JSON.readTree(row.choice()), lastCards.read(binding.connection()));
         if (sheet != null) {
-            var ready = draft.ready(sheet);
+            var ready = draft.ready(sheet, clock.instant());
             seal(row, ready);
             ProductOfferIntakeService.publishAfterCommit(events, row);
             return reply(offerId, ready);
         }
-        String tab = result == null ? null : text(result, "tab");
+        String tab = result == null ? null : CheckoutSheetReader.text(result, "tab");
         if (!PurchasePaymentEvidence.token(tab, 128)) {
             tab = draft.productTab();
         }
-        HandoffNeed need = prep.started() && result != null && "login".equals(text(result, "need"))
+        HandoffNeed need = prep.started() && result != null && "login".equals(CheckoutSheetReader.text(result, "need"))
             ? HandoffNeed.LOGIN : HandoffNeed.UNEXPECTED_PAGE;
         if (tab != null) {
             var handoff = payments.preparationHandoff(binding, caller, prepareTool, need, tab, "열린 주문서의 조건을 확인해 주세요.");
@@ -248,7 +279,7 @@ class CheckoutDrafts {
             try {
                 var changed = sheet.defaults(mode, cardId == null ? sheet.defaultCardId() : cardId);
                 if (!changed.equals(sheet)) {
-                    draft = draft.ready(changed);
+                    draft = draft.ready(changed, draft.observedAt());
                     seal(row, draft);
                     ProductOfferIntakeService.publishAfterCommit(events, row);
                 }
@@ -295,13 +326,16 @@ class CheckoutDrafts {
         } else if (request.pointsMode() != null || request.cardId() != null) {
             throw new ApiException(ErrorCode.PRODUCT_OFFER_INVALID_CHOICE, "purchase choice unavailable");
         }
-        var action = evidence != null ? payments.approved(binding, origin, paymentTool, offer.id(), draft.expiry(), evidence)
+        // 옛 초안에는 주문서를 읽은 시각이 없어 준비를 시작한 시각을 쓴다.
+        boolean passed = evidence != null && browsers.screenPassedSince(offer.userId(), draft.screenObservedAt());
+        var action = passed ? payments.screenPassed(binding, origin, paymentTool, offer.id(), draft.expiry())
+            : evidence != null ? payments.approved(binding, origin, paymentTool, offer.id(), draft.expiry(), evidence)
             : payments.ended(binding, origin, paymentTool, offer.id(), draft.expiry(),
                 request.decision() == PurchaseApprovalDecision.Decision.MANUAL ? draft.sheet().tab() : null);
         offer.attach(action.id());
         seal(offer, draft.end());
         ProductOfferIntakeService.publishAfterCommit(events, offer);
-        return new PurchaseDecided(evidence == null ? null : new PurchasePaymentAttempt(offer.publicId(), action.publicId(), evidence), true);
+        return new PurchaseDecided(evidence == null || passed ? null : new PurchasePaymentAttempt(offer.publicId(), action.publicId(), evidence), true);
     }
 
 
@@ -348,7 +382,7 @@ class CheckoutDrafts {
     private Tools tools(String connectorId) {
         var manifest = ConnectorManifests.find(hermes, connectorId).orElseThrow(CheckoutDrafts::unavailable);
         var guard = guards.read(manifest);
-        String prepare = text(manifest.executionGuard(), "purchase_prepare_tool");
+        String prepare = CheckoutSheetReader.text(manifest.executionGuard(), "purchase_prepare_tool");
         var payment = guard.paymentTool().orElseThrow(CheckoutDrafts::unavailable);
         if (prepare == null) {
             throw unavailable();
@@ -386,7 +420,7 @@ class CheckoutDrafts {
             users.findByIdForUpdate(userId).orElseThrow(CheckoutDrafts::unavailable);
             var offer = offers.findByPublicIdAndUserIdForUpdate(started.offerId(), userId).orElseThrow(CheckoutDrafts::unavailable);
             var draft = read(offer).filter(input.draft()::equals).orElseThrow(CheckoutDrafts::unavailable);
-            var next = readSheet(result.result(), JSON.readTree(offer.choice()), lastCards.read(binding(offer).connection()));
+            var next = CheckoutSheetReader.readSheet(result.result(), JSON.readTree(offer.choice()), lastCards.read(binding(offer).connection()));
             if (next == null || !next.tab().equals(draft.sheet().tab()) || !next.document().equals(draft.sheet().document())
                 || !next.checkoutRef().equals(draft.sheet().checkoutRef())
                 || !clock.instant().isBefore(draft.expiry())) {
@@ -394,7 +428,7 @@ class CheckoutDrafts {
             }
             actions.findByPublicId(started.actionId()).ifPresent(previous -> {
                 offer.reopenAfterPaymentChanged(previous.id());
-                seal(offer, draft.ready(next));
+                seal(offer, draft.ready(next, clock.instant()));
                 ProductOfferIntakeService.publishAfterCommit(events, offer);
             });
         });
@@ -405,47 +439,6 @@ class CheckoutDrafts {
         var choice = JSON.createObjectNode().put("url", row.path("url").stringValue()).put("quantity", row.path("quantity").intValue());
         choice.set("options", row.path("options"));
         return choice;
-    }
-
-
-    private static CheckoutDraft.Sheet readSheet(JsonNode result, JsonNode choice, Optional<String> rememberedCard) {
-        if (result == null || !"READY".equals(text(result, "status")) || !"KRW".equals(text(result, "currency"))
-            || !result.path("options").equals(choice.path("options")) || !result.path("quantity").equals(choice.path("quantity"))
-            || !result.path("cards").isArray() || result.path("cards").size() > 20 || !result.path("orderTotalKrw").isIntegralNumber()
-            || !result.path("usablePointsKrw").isIntegralNumber() || !result.path("orderTotalKrw").canConvertToLong()
-            || !result.path("usablePointsKrw").canConvertToLong() || !result.path("allAvailable").isBoolean()
-            || !result.path("noneAvailable").isBoolean() || !result.path("requiresConsent").isBoolean()
-            || result.path("requiresConsent").booleanValue()) {
-            return null;
-        }
-        try {
-            var options = new ArrayList<String>();
-            result.path("options").forEach(option -> options.add(option.stringValue()));
-            var cards = new ArrayList<CheckoutDraft.Card>();
-            result.path("cards").forEach(card -> cards.add(new CheckoutDraft.Card(UUID.randomUUID(), text(card, "ref"),
-                text(card, "label"))));
-            var last = text(result, "lastCardRef");
-            var defaultCard = cards.stream().filter(card -> card.ref().equals(last)).findFirst()
-                .or(() -> cards.stream().filter(card -> rememberedCard.filter(card.ref()::equals).isPresent()).findFirst())
-                .map(CheckoutDraft.Card::id).orElse(null);
-            var sheet = new CheckoutDraft.Sheet(text(result, "tab"), text(result, "document"),
-                text(result, "checkoutRef"), text(result, "button"), text(result, "product"), text(result, "title"),
-                options, result.path("quantity").intValue(), result.path("orderTotalKrw").longValue(), result.path("usablePointsKrw").longValue(),
-                result.path("allAvailable").booleanValue(), result.path("noneAvailable").booleanValue(), cards, defaultCard, PointsMode.ALL,
-                text(result, "shipping"));
-            return sheet.points(PointsMode.ALL).enabled() || sheet.points(PointsMode.NONE).enabled() ? sheet : null;
-        } catch (IllegalArgumentException ex) {
-            return null;
-        }
-    }
-
-
-    private static String text(JsonNode object, String name) {
-        if (object == null) {
-            return null;
-        }
-        JsonNode value = object.path(name);
-        return value.isString() ? value.stringValue() : null;
     }
 
 

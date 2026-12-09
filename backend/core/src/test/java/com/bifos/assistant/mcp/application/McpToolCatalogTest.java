@@ -86,7 +86,7 @@ class McpToolCatalogTest {
                 McpTaskTools.DELETE, McpFollowUpTools.LIST, McpFollowUpTools.DONE, McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpMemoryForgetTool.NAME,
                 McpUserProfileTools.READ, McpUserProfileTools.UPDATE, McpConnectorAttachTool.NAME,
                 McpServiceConnectTool.NAME, McpBrowserTurnWaitTool.NAME, McpBrowserLoginNeededTool.NAME,
-                McpBrowserTabTools.TABS, McpBrowserTabTools.READ, McpBrowserTabTools.SCREENSHOT, McpBrowserTabTools.CLOSE, McpBrowserTabTools.OPEN,
+                McpBrowserTabTools.READ, McpBrowserTabTools.SCREENSHOT, McpBrowserTabTools.OPEN,
                 McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpTaskKnowledgeRead.NAME,
                 McpTaskKnowledgeWrites.WRITE, McpTaskKnowledgeWrites.RESULT);
         assertThat(first).contains(list, record, memory);

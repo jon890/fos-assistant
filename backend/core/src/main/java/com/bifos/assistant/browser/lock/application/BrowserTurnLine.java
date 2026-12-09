@@ -34,13 +34,18 @@ final class BrowserTurnLine {
     /** 너무 오래 기다려 포기한 열쇠다. 그 일의 뒤 청하기는 {@code GAVE_UP} 이다 */
     final Set<String> gaveUp = new HashSet<>();
     /** 맡아 둔 자리다. 사람 차지 때문에 브라우저를 놓은 일이고, 맡은 순서다 */
-    final LinkedHashMap<String, BrowserTurnReason> reserved = new LinkedHashMap<>();
+    final LinkedHashMap<String, BrowserSeatCause> reserved = new LinkedHashMap<>();
     /** 이어 가는 길로 카드를 닫는 중이라 표시한 열쇠와 그 시각이다. 표시한 자리는 카드 상태와 상관없이 지킨다 */
     final Map<String, Instant> resuming = new HashMap<>();
     /** 열쇠마다 청할 때 받은 대화 번호다. 맡아 둔 자리를 같은 대화의 새 turn 이 받는다 */
     final Map<String, Long> conversations = new HashMap<>();
     /** 열쇠마다 마지막으로 청하거나 손댄 차례 번호다 */
     final Map<String, Long> touched = new HashMap<>();
+    final Map<String, Instant> heldSince = new HashMap<>();
+    final Map<String, Instant> reservedSince = new HashMap<>();
+    final Map<String, String> approvalOrigins = new HashMap<>();
+    Instant lastHumanInput;
+    boolean passing;
     long changes;
 
 
@@ -60,7 +65,7 @@ final class BrowserTurnLine {
 
     /** 기다리는 줄에서 빠질 상태인가. 끝났거나, 사람의 다른 손을 기다리며 멈췄다. */
     static boolean leaves(HolderState state) {
-        return state == HolderState.GONE || state == HolderState.PARKED || state == HolderState.IDLE;
+        return state == HolderState.HOLDING || state == HolderState.GONE || state == HolderState.PARKED || state == HolderState.IDLE;
     }
 
 
@@ -77,17 +82,17 @@ final class BrowserTurnLine {
 
 
     /** 사람 차지 동안 쥔 쪽을 맡아 둔 자리로 옮긴다. 받을 열쇠를 기다리던 자리면 맨 앞으로 되돌린다. */
-    void reserveHolder(BrowserTurnReason reason) {
+    void reserveHolder(BrowserSeatCause reason) {
         if (holder == null) {
             return;
         }
         String key = holder.key;
-        BrowserTurnReason kept = holder.seat ? holder.reason : reason;
+        BrowserSeatCause kept = holder.seat ? holder.reason : reason;
         holder = null;
         if (reserved.containsKey(key)) {
             return;
         }
-        LinkedHashMap<String, BrowserTurnReason> rest = new LinkedHashMap<>(reserved);
+        LinkedHashMap<String, BrowserSeatCause> rest = new LinkedHashMap<>(reserved);
         reserved.clear();
         reserved.put(key, kept);
         reserved.putAll(rest);
@@ -99,13 +104,13 @@ final class BrowserTurnLine {
         if (gaveUp.contains(key)) {
             return BrowserTurnAnswer.refused(BrowserTurnReason.GAVE_UP, 0);
         }
-        BrowserTurnReason reason = reserved.get(key);
+        BrowserSeatCause reason = reserved.get(key);
         if (reason != null) {
-            return BrowserTurnAnswer.refused(reason, 0);
+            return BrowserTurnAnswer.refused(reason.answer, 0);
         }
         waiting.add(key);
         since.putIfAbsent(key, now);
-        return BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
+        return reserved.containsValue(BrowserSeatCause.HANDED) && !reserved.containsValue(BrowserSeatCause.TAKEN) ? held(reserved.firstEntry().getKey()) : BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
     }
 
 
@@ -120,9 +125,22 @@ final class BrowserTurnLine {
         }
         // 맡아 둔 자리와 앞에 선 승인이 없을 때만 바로 받는다. 그 밖에는 줄에 서고 차례를 주는 순서를 따른다
         boolean first = approvals.isEmpty() || approvals.getFirst().equals(key);
-        if (!human && holder == null && reserved.isEmpty() && first) {
+        if (!human && !passing && holder == null && reserved.isEmpty() && first) {
             approvals.remove(key);
             holder = new BrowserTurnHolder(key, now);
+        }
+        if (!human && !passing && holder == null && !reserved.isEmpty()) {
+            String owner = reserved.firstEntry().getKey();
+            if (reserved.get(owner) == BrowserSeatCause.PENDING) {
+                if (!owner.equals(approvalOrigins.get(key))) {
+                    approvals.add(key);
+                    since.putIfAbsent(key, now);
+                    return held(owner);
+                }
+                approvals.remove(key);
+                holder = new BrowserTurnHolder(key, now);
+                holder.inherited = true;
+            }
         }
         if (holds(key)) {
             holder.seat = false;
@@ -132,6 +150,9 @@ final class BrowserTurnLine {
         approvals.add(key);
         since.putIfAbsent(key, now);
         if (human) {
+            if (reserved.containsValue(BrowserSeatCause.HANDED) && !reserved.containsValue(BrowserSeatCause.TAKEN)) {
+                return held(reserved.firstEntry().getKey());
+            }
             return BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
         }
         return BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, new ArrayList<>(approvals).indexOf(key) + 1);
@@ -148,6 +169,7 @@ final class BrowserTurnLine {
         parking.remove(key);
         blocked.remove(key);
         since.remove(key);
+        heldSince.remove(key);
         gaveUp.add(key);
     }
 
@@ -158,11 +180,22 @@ final class BrowserTurnLine {
      * @return 차례를 받은 열쇠. 사건은 잠금 밖에서 낸다
      */
     Optional<String> promote(Instant now) {
-        if (holder != null) {
+        if (holder != null || passing) {
             return Optional.empty();
         }
         if (!reserved.isEmpty()) {
-            Map.Entry<String, BrowserTurnReason> first = reserved.entrySet().iterator().next();
+            Map.Entry<String, BrowserSeatCause> first = reserved.entrySet().iterator().next();
+            if (first.getValue() == BrowserSeatCause.PENDING) {
+                Optional<String> own = approvals.stream().filter(key -> first.getKey().equals(approvalOrigins.get(key))).findFirst();
+                own.ifPresent(key -> {
+                    approvals.remove(key);
+                    heldSince.remove(key);
+                    since.remove(key);
+                    holder = new BrowserTurnHolder(key, now);
+                    holder.inherited = true;
+                });
+                return own;
+            }
             reserved.remove(first.getKey());
             holder = BrowserTurnHolder.seat(first.getKey(), first.getValue(), conversations.get(first.getKey()), now);
             return Optional.of(first.getKey());
@@ -186,8 +219,29 @@ final class BrowserTurnLine {
         if (gaveUp.contains(key)) {
             return BrowserTurnAnswer.refused(BrowserTurnReason.GAVE_UP, 0);
         }
+        if (passing) {
+            waiting.add(key);
+            since.putIfAbsent(key, now);
+            return BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, waiting.size());
+        }
+        boolean resumed = false;
+        if (holder == null && !reserved.isEmpty()) {
+            String owner = reserved.firstEntry().getKey();
+            boolean sameTurn = !parking.contains(owner) && !parking.contains(key) && conversationId != null
+                && conversationId.equals(conversations.get(owner));
+            if (reserved.get(owner) == BrowserSeatCause.PENDING && !key.equals(owner) && !sameTurn) {
+                waiting.add(key);
+                since.putIfAbsent(key, now);
+                return held(owner);
+            }
+            resumed = true;
+            reserved.remove(owner);
+            reservedSince.remove(owner);
+            waiting.remove(key);
+        }
         if (holder == null) {
             holder = new BrowserTurnHolder(key, now);
+            holder.inherited = resumed;
         }
         if (holder.key.equals(key)) {
             holder.seat = false;
@@ -199,6 +253,7 @@ final class BrowserTurnLine {
             waiting.remove(key);
             since.remove(key);
             holder = new BrowserTurnHolder(key, now);
+            holder.inherited = true;
             return BrowserTurnAnswer.GRANTED;
         }
         waiting.add(key);
@@ -207,14 +262,47 @@ final class BrowserTurnLine {
     }
 
 
+    BrowserTurnAnswer countHeld(String key, BrowserTurnAnswer answer, Instant now, java.time.Duration limit) {
+        if (answer.reason() != BrowserTurnReason.HELD) {
+            heldSince.remove(key);
+        } else if (!heldSince.computeIfAbsent(key, unused -> now).plus(limit).isAfter(now)) {
+            giveUp(key);
+            return BrowserTurnAnswer.refused(BrowserTurnReason.GAVE_UP, 0);
+        }
+        return answer;
+    }
+
+
+    String expiredSeat(Instant now, java.time.Duration limit, boolean taken, boolean remoteOpen) {
+        if (holder != null || passing || taken || remoteOpen || reserved.isEmpty() || (waiting.isEmpty() && approvals.isEmpty())) {
+            return null;
+        }
+        var seat = reserved.firstEntry();
+        if (seat.getValue() == BrowserSeatCause.TAKEN || resuming.containsKey(seat.getKey())) {
+            return null;
+        }
+        Instant since = reservedSince.computeIfAbsent(seat.getKey(), unused -> now);
+        if (lastHumanInput != null && lastHumanInput.isAfter(since)) {
+            since = lastHumanInput;
+        }
+        return since.plus(limit).isAfter(now) ? null : seat.getKey();
+    }
+
+
+    private BrowserTurnAnswer held(String owner) {
+        return new BrowserTurnAnswer(false, 0, BrowserTurnReason.HELD, conversations.get(owner));
+    }
+
+
     /** 앞 열쇠의 자리를 새 열쇠가 물려받는다. 쥔 쪽, 기다리는 줄, 맡아 둔 자리를 본다. 앞 열쇠가 줄에 없으면 거짓이다. */
     boolean replace(String from, String to, Instant now) {
-        if (!inLine(from)) {
+        if (passing || !inLine(from)) {
             return false;
         }
         if (holds(from)) {
             waiting.remove(to);
             holder = new BrowserTurnHolder(to, now);
+            holder.inherited = true;
         } else if (waiting.contains(from)) {
             List<String> order = new ArrayList<>(waiting);
             order.remove(to);
@@ -222,7 +310,7 @@ final class BrowserTurnLine {
             waiting.clear();
             waiting.addAll(order);
         } else if (reserved.containsKey(from)) {
-            LinkedHashMap<String, BrowserTurnReason> order = new LinkedHashMap<>();
+            LinkedHashMap<String, BrowserSeatCause> order = new LinkedHashMap<>();
             reserved.forEach((key, reason) -> order.put(Objects.equals(key, from) ? to : key, reason));
             reserved.clear();
             reserved.putAll(order);
@@ -254,9 +342,25 @@ final class BrowserTurnLine {
     /** 줄에서 빠진 열쇠의 기억을 지운다. */
     void forget(String key) {
         if (!inLine(key)) {
+            heldSince.remove(key);
+            reservedSince.remove(key);
+            approvalOrigins.remove(key);
             conversations.remove(key);
             resuming.remove(key);
             since.remove(key);
+        }
+    }
+
+
+    enum BrowserSeatCause {
+        TAKEN(BrowserTurnReason.TAKEN),
+        HANDED(BrowserTurnReason.HANDED),
+        PENDING(BrowserTurnReason.HELD);
+
+        final BrowserTurnReason answer;
+
+        BrowserSeatCause(BrowserTurnReason answer) {
+            this.answer = answer;
         }
     }
 
@@ -267,10 +371,11 @@ final class BrowserTurnLine {
         Instant grantedAt;
         /** 받은 뒤 브라우저 호출이 통과했다 */
         boolean used;
+        boolean inherited;
         /** 받을 열쇠를 기다리는 맡아 둔 자리다. {@code resume-hold} 안에 받지 않으면 놓인다 */
         boolean seat;
         /** 맡아 둔 자리였을 때의 까닭이다 */
-        BrowserTurnReason reason;
+        BrowserSeatCause reason;
         /** 맡아 둔 자리를 받을 대화다 */
         Long conversationId;
 
@@ -281,9 +386,10 @@ final class BrowserTurnLine {
         }
 
 
-        static BrowserTurnHolder seat(String key, BrowserTurnReason reason, Long conversationId, Instant now) {
+        static BrowserTurnHolder seat(String key, BrowserSeatCause reason, Long conversationId, Instant now) {
             BrowserTurnHolder holder = new BrowserTurnHolder(key, now);
             holder.seat = true;
+            holder.inherited = true;
             holder.reason = reason;
             holder.conversationId = conversationId;
             return holder;

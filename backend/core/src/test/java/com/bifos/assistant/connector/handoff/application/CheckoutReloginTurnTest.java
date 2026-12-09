@@ -197,7 +197,7 @@ class CheckoutReloginTurnTest {
             }
             return null;
         }).when(events).publishEvent(any(Object.class));
-        BrowserTurns turns = new BrowserTurns(charge, holders, events, properties, clock);
+        BrowserTurns turns = new BrowserTurns(charge, holders, events, properties, clock, org.mockito.Mockito.mock(com.bifos.assistant.browser.lock.application.BrowserScreenLifecycle.class));
         approvals = new BrowserQueuedApprovals(turns, new BrowserTurnSeats(turns), tasks, properties, clock);
         return turns;
     }

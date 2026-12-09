@@ -37,7 +37,7 @@ public class BrowserApprovalCards {
         try {
             actions.findByPublicId(event.actionId())
                 .filter(action -> action.status() == ActionStatus.PENDING && (action.handoff() == null || action.handoff().need() == null)
-                    && usesBrowser(action))
+                    && usesBrowser(action, catalog))
                 .ifPresent(this::release);
         } catch (RuntimeException ex) {
             log.warn("browser turn release after approval card failed kind={}", ex.getClass().getSimpleName());
@@ -53,7 +53,7 @@ public class BrowserApprovalCards {
 
 
     /** 브라우저를 쓰는 승인 카드인가. 화면 조작 카드와 「내 브라우저」 를 쓰는 플러그인의 승인 카드다. 카탈로그를 읽지 못하면 놓지 않는다. */
-    private boolean usesBrowser(ConnectorAction card) {
+    static boolean usesBrowser(ConnectorAction card, ConnectorCatalogCache catalog) {
         if (ControlPlaneActions.CONNECTOR_ID.equals(card.connectorId())) {
             return ControlPlaneActions.BROWSER_APPROVAL_TOOLS.contains(card.toolName());
         }
