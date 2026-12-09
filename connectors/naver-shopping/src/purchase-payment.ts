@@ -60,7 +60,10 @@ const purchaseRead = z.discriminatedUnion("stage", [
   }),
 ]);
 
-type Sheet = Omit<PaymentEvidence, "pointsKrw" | "chargeKrw" | "cardRef"> & {
+export type Sheet = Omit<
+  PaymentEvidence,
+  "pointsKrw" | "chargeKrw" | "cardRef"
+> & {
   title: string;
   usablePointsKrw: number;
   allAvailable: boolean;
@@ -160,16 +163,23 @@ export async function submitApprovedPayment(
   return await page.result(approved.document, approved.checkoutRef);
 }
 
-/** 이 배포에서 실측을 마친 결제 레이아웃은 비어 있다. 읽을 수 없는 주문서는 열린 탭을 넘긴다. */
+/** 주문서에서 맞춰 볼 값. 탭은 CDP 로 붙은 탭이고, 옵션은 고른 옵션 글이다. 레이아웃이 옵션 글을 이 값과 맞추면 이 값 그대로 돌려준다. */
+export type SheetExpect = { tab: string; options: string[] };
+
+/** 실측한 주문서를 읽고 결제 직전 증거를 만드는 사이트별 부분. 읽을 수 없는 주문서는 `null` 이고 열린 탭을 넘긴다. */
 export type PaymentLayout = {
-  readSheet(page: Page): Promise<Sheet | null>;
+  readSheet(page: Page, expect: SheetExpect): Promise<Sheet | null>;
   apply(
     page: Page,
+    expect: SheetExpect,
     pointsKrw: number,
     cardRef: string | null,
   ): Promise<boolean>;
-  evidence(page: Page): Promise<PaymentEvidence | null>;
-  /** 실제 결제 단추와 그 순간의 증거를 함께 읽는 고정 식이다. */
+  evidence(
+    page: Page,
+    approved: PaymentEvidence,
+  ): Promise<PaymentEvidence | null>;
+  /** 승인값을 받아 실제 결제 단추와 그 순간의 증거를 함께 찾는 고정 함수 식이다(`payment-click.ts`). */
   readButton: string;
   result(
     page: Page,
@@ -253,7 +263,9 @@ export async function preparePurchase(
       : undefined;
   if (!tab) return { status: "NOT_SHEET", tab: own.id };
   if (!layout) return { status: "HANDOFF", tab: tab.id };
-  const sheet = await withTab(cdp, tab, deadline, layout.readSheet);
+  const sheet = await withTab(cdp, tab, deadline, (page) =>
+    layout.readSheet(page, { tab: tab.id, options: request.choice.options }),
+  );
   const expected = new URL(request.choice.url).pathname.split("/").at(-1);
   if (
     !sheet ||
@@ -281,12 +293,13 @@ export async function executePayment(
     (item) => item.id === approved.tab && isOrderSheet(item.url),
   );
   if (!tab) return { status: "HANDOFF" };
+  const expect = { tab: tab.id, options: approved.options };
   return await withTab(cdp, tab, deadline, (page) =>
     submitApprovedPayment(
       {
-        sheet: () => layout.readSheet(page),
-        apply: (points, card) => layout.apply(page, points, card),
-        evidence: () => layout.evidence(page),
+        sheet: () => layout.readSheet(page, expect),
+        apply: (points, card) => layout.apply(page, expect, points, card),
+        evidence: () => layout.evidence(page, approved),
         submit: (proof, expires) =>
           clickApprovedPayment(
             page,

@@ -1,0 +1,417 @@
+import { expect, test } from "bun:test";
+import { ORDER_SHEET_ITEMS } from "../src/expressions.ts";
+import { ORDER_SHEET } from "../src/fields.ts";
+import { clickApprovedPayment } from "../src/payment-click.ts";
+import {
+  naverPaymentLayout,
+  PAYMENT_SHEET,
+  READ_PAYMENT_BUTTON,
+} from "../src/payment-layout.ts";
+import {
+  submitApprovedPayment,
+  type PaymentEvidence,
+} from "../src/purchase-payment.ts";
+import type { Page } from "../src/tab.ts";
+
+/**
+ * 합성 주문서. 실제 네이버 화면이 아니고 값은 모두 지어낸 것이다. 칸의 구조만 2026-12-09 실측을 따른다.
+ * 요소는 자기가 맞는 선택자 글 목록(`matches`)으로만 찾힌다.
+ */
+type Node = {
+  matches: string[];
+  text?: string;
+  /** 글 마디. 없으면 `text` 하나다. 가린 안내 글은 자식 요소로 둔다. */
+  own?: string;
+  attrs?: Record<string, string>;
+  id?: string;
+  className?: string;
+  checked?: boolean;
+  hidden?: boolean;
+  clicks?: number;
+  children?: Node[];
+  parent?: Node;
+};
+
+function node(
+  matches: string[],
+  spec: Partial<Node> = {},
+  children: Node[] = [],
+): Node {
+  const made: Node = { matches, clicks: 0, ...spec, children };
+  for (const child of children) child.parent = made;
+  return made;
+}
+
+const ITEM_OPTION = "화이트";
+const CARDS = [
+  {
+    id: "가짜카드-0000-aaaa",
+    name: "가짜 카드",
+    digits: "1234",
+    checked: true,
+  },
+  {
+    id: "다른카드-0000-bbbb",
+    name: "다른 카드",
+    digits: "5678",
+    checked: false,
+  },
+];
+
+/** 고칠 칸만 바꿔 합성 주문서를 만든다. */
+function sheet(
+  change: {
+    option?: string;
+    quantity?: string;
+    total?: string;
+    summary?: string;
+    paid?: string;
+    points?: string;
+    payLater?: boolean;
+    items?: number;
+    dialog?: boolean;
+    consent?: boolean;
+    cards?: typeof CARDS;
+    host?: string;
+  } = {},
+) {
+  const item = () =>
+    node(
+      [ORDER_SHEET.item],
+      { attrs: { "data-nlog-params": '{"chnl_product_no":"1000001"}' } },
+      [
+        node([ORDER_SHEET.itemTitle], { own: "가짜 상품" }, [
+          node([".blind"], { text: "상품명" }),
+        ]),
+        node([ORDER_SHEET.itemOptionRow], {}, [
+          node([ORDER_SHEET.itemOption], {
+            text: change.option ?? ITEM_OPTION,
+          }),
+          node([ORDER_SHEET.itemQuantity], { text: change.quantity ?? "2개" }),
+        ]),
+      ],
+    );
+  const plates = (change.cards ?? CARDS).map((card) =>
+    node([PAYMENT_SHEET.cardPlate], {}, [
+      node([PAYMENT_SHEET.card], { id: card.id, checked: card.checked }),
+      node([PAYMENT_SHEET.cardName], { own: card.name }, [
+        node([".blind"], { text: "카드" }),
+      ]),
+      node([PAYMENT_SHEET.cardInfo], { own: "신용" }),
+      node([PAYMENT_SHEET.cardInfo], { own: card.digits }, [
+        node([".blind"], { text: "카드 번호" }),
+      ]),
+    ]),
+  );
+  const button = node(
+    [PAYMENT_SHEET.button],
+    { className: "SubmitButton_button-pay__abc12" },
+    [node([".blind"], { text: change.paid ?? "12300" })],
+  );
+  const agreement = node(
+    [PAYMENT_SHEET.agreement],
+    {},
+    change.consent
+      ? [node(['input[type="checkbox"]'], { checked: false })]
+      : [],
+  );
+  const root = node([], {}, [
+    ...Array.from({ length: change.items ?? 1 }, item),
+    node([ORDER_SHEET.total], { text: change.total ?? "12,300원" }),
+    node([ORDER_SHEET.methodSummary], { text: change.summary ?? "12,300원" }),
+    node([PAYMENT_SHEET.points], { text: change.points ?? "0원" }),
+    node([PAYMENT_SHEET.payLater], { checked: change.payLater ?? false }),
+    node([PAYMENT_SHEET.easyCard], { checked: true }),
+    ...plates,
+    agreement,
+    button,
+    ...(change.dialog
+      ? [node(['[role="dialog"], [aria-modal="true"], input[type="password"]'])]
+      : []),
+  ]);
+  return { root, button, host: change.host ?? ORDER_SHEET.host };
+}
+
+function all(from: Node): Node[] {
+  return (from.children ?? []).flatMap((child) => [child, ...all(child)]);
+}
+
+/** 합성 요소를 식이 쓰는 DOM 모양으로 감싼다. */
+function wrap(item: Node, doc: object): any {
+  const view = (each: Node) => wrap(each, doc);
+  return {
+    get id() {
+      return item.id ?? "";
+    },
+    get className() {
+      return item.className ?? "";
+    },
+    get checked() {
+      return item.checked === true;
+    },
+    disabled: false,
+    isConnected: true,
+    ownerDocument: doc,
+    get textContent() {
+      return item.text ?? item.own ?? "";
+    },
+    get childNodes() {
+      return [
+        { nodeType: 3, textContent: item.own ?? item.text ?? "" },
+        ...(item.children ?? []).map((child) => ({
+          nodeType: 1,
+          textContent: child.text ?? "",
+        })),
+      ];
+    },
+    getAttribute: (name: string) => item.attrs?.[name] ?? null,
+    getClientRects: () => (item.hidden ? [] : [{}]),
+    querySelector: (selector: string) => {
+      const found = all(item).find((each) => each.matches.includes(selector));
+      return found ? view(found) : null;
+    },
+    querySelectorAll: (selector: string) =>
+      all(item)
+        .filter((each) => each.matches.includes(selector))
+        .map(view),
+    closest: (selector: string) => {
+      for (let at = item.parent; at; at = at.parent)
+        if (at.matches.includes(selector)) return view(at);
+      return null;
+    },
+    click: () => {
+      item.clicks = (item.clicks ?? 0) + 1;
+    },
+  };
+}
+
+/** 합성 주문서를 띄운 탭. 식은 `window`, `location`, `document`, `performance` 만 본다. */
+function tab(built: ReturnType<typeof sheet>): Page {
+  const doc: Record<string, unknown> = { readyState: "complete" };
+  const root = wrap(built.root, doc);
+  doc.querySelector = root.querySelector;
+  doc.querySelectorAll = root.querySelectorAll;
+  const browser: { top?: unknown } = {};
+  browser.top = browser;
+  const evaluate = async (source: string) =>
+    Function(
+      "window",
+      "location",
+      "document",
+      "performance",
+      `return ${source}`,
+    )(
+      browser,
+      {
+        protocol: "https:",
+        host: built.host,
+        hostname: built.host,
+        pathname: "/ordersheet/seller/SHEETREF-1",
+      },
+      doc,
+      { timeOrigin: 1_700_000_000_000.5 },
+    );
+  return {
+    id: "TAB1",
+    evaluate,
+    remaining: () => 60_000,
+    optionWaitMs: 0,
+    apiWaitMs: 0,
+    response: async () => null,
+    setViewport: async () => {},
+    watchResponses: async () => {},
+    keep: () => {},
+    navigate: async () => undefined,
+    close: () => {},
+  };
+}
+
+const layout = naverPaymentLayout(1, 5);
+const expect1 = { tab: "TAB1", options: [ITEM_OPTION] };
+
+test("합성 주문서에서 승인 카드에 쓸 상품, 옵션, 수량, 금액, 포인트, 고른 카드 하나를 읽는다", async () => {
+  const read = await layout.readSheet(tab(sheet()), expect1);
+  expect(read).toMatchObject({
+    tab: "TAB1",
+    checkoutRef: "SHEETREF-1",
+    button: "SubmitButton_button-pay__abc12",
+    product: "1000001",
+    title: "가짜 상품",
+    options: [ITEM_OPTION],
+    quantity: 2,
+    currency: "KRW",
+    orderTotalKrw: 12_300,
+    usablePointsKrw: 0,
+    allAvailable: true,
+    noneAvailable: true,
+    requiresConsent: false,
+    // 다른 카드로 바꾸는 조작은 재지 않아 지금 고른 카드만 낸다. 이름 뒤에는 번호 끝 두 자리만 남긴다
+    cards: [{ ref: "가짜카드-0000-aaaa", label: "가짜 카드 ••34" }],
+  });
+  expect(read?.document).toMatch(/^[a-z0-9]+$/);
+});
+
+test("옵션 글이 「이름: 값」 을 「/」 로 이은 꼴이면 고른 옵션과 차례대로 맞춰 고른 옵션 그대로 낸다", async () => {
+  const read = await layout.readSheet(
+    tab(sheet({ option: "색상: 블랙 / 사이즈: L" })),
+    { tab: "TAB1", options: ["블랙", "L"] },
+  );
+  expect(read?.options).toEqual(["블랙", "L"]);
+  // 「XL」 은 「L」 이 아니다. 화면 글을 그대로 내 준비가 고른 옵션과 다르다고 본다
+  const other = await layout.readSheet(
+    tab(sheet({ option: "색상: 블랙 / 사이즈: XL" })),
+    { tab: "TAB1", options: ["블랙", "L"] },
+  );
+  expect(other?.options).toEqual(["색상: 블랙", "사이즈: XL"]);
+});
+
+test.each([
+  ["포인트 잔액이 있음(쓰는 칸을 재지 못했다)", { points: "1,000원" }],
+  ["주문 상품 줄이 둘", { items: 2 }],
+  ["총 주문금액과 결제수단 머리 금액이 다름", { summary: "12,000원" }],
+  ["결제 단추의 금액이 다름", { paid: "12000" }],
+  ["후불결제가 켜짐", { payLater: true }],
+  ["대화상자나 비밀번호 칸이 보임", { dialog: true }],
+  ["수량 글을 읽지 못함", { quantity: "두 개" }],
+  [
+    "고른 카드가 없음",
+    { cards: CARDS.map((card) => ({ ...card, checked: false })) },
+  ],
+  ["주문서 주소가 아님", { host: "example.test" }],
+])(
+  "읽지 못한 칸이 있으면 주문서를 읽지 않은 것으로 본다: %s",
+  async (_, change) => {
+    expect(await layout.readSheet(tab(sheet(change)), expect1)).toBeNull();
+  },
+);
+
+test("동의 칸이 비어 있으면 동의가 필요하다고 읽어 승인 카드를 만들지 않게 한다", async () => {
+  expect(
+    (await layout.readSheet(tab(sheet({ consent: true })), expect1))
+      ?.requiresConsent,
+  ).toBe(true);
+});
+
+/** 합성 주문서 탭에서 결제 레이아웃 그대로 결제 직전 단계를 돈다. `executePayment` 가 묶는 방법과 같다. */
+function payment(page: Page, approved: PaymentEvidence) {
+  const expect2 = { tab: approved.tab, options: approved.options };
+  return {
+    sheet: () => layout.readSheet(page, expect2),
+    apply: (points: number, card: string | null) =>
+      layout.apply(page, expect2, points, card),
+    evidence: () => layout.evidence(page, approved),
+    submit: (proof: PaymentEvidence, expires: number) =>
+      clickApprovedPayment(
+        page,
+        layout.readButton,
+        proof,
+        expires,
+        ORDER_SHEET,
+      ),
+    result: () => layout.result(page, approved.document, approved.checkoutRef),
+  };
+}
+
+async function approvedFor(page: Page): Promise<PaymentEvidence> {
+  const read = await layout.readSheet(page, expect1);
+  const {
+    title,
+    usablePointsKrw,
+    allAvailable,
+    noneAvailable,
+    requiresConsent,
+    cards,
+    lastCardRef,
+    shipping,
+    ...rest
+  } = read!;
+  return {
+    ...rest,
+    pointsKrw: 0,
+    chargeKrw: rest.orderTotalKrw,
+    cardRef: cards[0]!.ref,
+  };
+}
+
+test("승인 조건과 주문서가 같으면 결제 단추를 한 번 누르고 결제 비밀번호 화면은 사람에게 넘긴다", async () => {
+  const built = sheet();
+  const page = tab(built);
+  const approved = await approvedFor(page);
+  const claims: PaymentEvidence[] = [];
+  const result = await submitApprovedPayment(
+    payment(page, approved),
+    approved,
+    async (proof) => {
+      claims.push(proof);
+    },
+    Date.now() + 60_000,
+  );
+  expect(result).toEqual({ status: "AUTH_REQUIRED" });
+  expect(claims).toEqual([approved]);
+  expect(built.button.clicks).toBe(1);
+});
+
+test("지금 고른 카드와 다른 카드를 승인했으면 결제수단을 바꾸지 않고 누르지 않은 채 넘긴다", async () => {
+  const built = sheet();
+  const page = tab(built);
+  const approved = {
+    ...(await approvedFor(page)),
+    cardRef: "다른카드-0000-bbbb",
+  };
+  let claimed = false;
+  const result = await submitApprovedPayment(
+    payment(page, approved),
+    approved,
+    async () => {
+      claimed = true;
+    },
+    Date.now() + 60_000,
+  );
+  expect(result.status).toBe("HANDOFF");
+  expect(claimed).toBe(false);
+  expect(built.button.clicks).toBe(0);
+});
+
+test("주문서의 칸을 읽지 못하면 결제 단추를 누르지 않고 넘긴다", async () => {
+  const page = tab(sheet());
+  const approved = await approvedFor(page);
+  const broken = sheet({ points: "1,000원" });
+  let claimed = false;
+  const result = await submitApprovedPayment(
+    payment(tab(broken), approved),
+    approved,
+    async () => {
+      claimed = true;
+    },
+    Date.now() + 60_000,
+  );
+  expect(result).toEqual({ status: "HANDOFF" });
+  expect(claimed).toBe(false);
+  expect(broken.button.clicks).toBe(0);
+});
+
+test("claim 뒤 누르기 직전에 금액이 바뀌면 결제 단추 식이 누르지 않는다", async () => {
+  const page = tab(sheet());
+  const approved = await approvedFor(page);
+  const changed = sheet({
+    paid: "12000",
+    total: "12,000원",
+    summary: "12,000원",
+  });
+  expect(
+    await clickApprovedPayment(
+      tab(changed),
+      READ_PAYMENT_BUTTON,
+      approved,
+      Date.now() + 60_000,
+      ORDER_SHEET,
+    ),
+  ).toBe(false);
+  expect(changed.button.clicks).toBe(0);
+});
+
+test("채우기의 주문 상품 줄 읽기도 실측한 칸에서 상품 번호, 옵션 글, 수량을 읽는다", async () => {
+  expect(await tab(sheet()).evaluate(ORDER_SHEET_ITEMS)).toEqual([
+    { product: "1000001", options: ITEM_OPTION, quantity: 2 },
+  ]);
+});
