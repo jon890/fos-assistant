@@ -18,6 +18,8 @@ export type BrowserOwner = NonNullable<BrowserView["owner"]>;
 export {
   agentControlSwitch,
   browserAction,
+  browserCanStart,
+  browserFailureNote,
   browserStatusView,
   failedToStop,
   fetchBrowser,
