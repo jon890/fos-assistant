@@ -55,6 +55,7 @@ public class BrowserScreenSession {
     private final URI cdp;
     private final CdpTargets targets;
     private final CdpConnector connector;
+    private final BrowserCurrentScreen currentScreen;
     private final BrowserUsageHandle usage;
     private final BrowserScreenSink sink;
     private final BrowserAgentTabs agentTabs;
@@ -89,11 +90,9 @@ public class BrowserScreenSession {
 
     /** 지금 탭(없으면 새 빈 탭)에 붙어 screencast 를 시작한다. 주인이 입력을 막거나 Control Plane 이 첫 탭을 쥐었으면 시작 주소로 가지 않는다. 실패는 런타임 예외다. */
     void start(String url, Duration timeout, Duration tabInterval, Duration heartbeat) {
-        List<CdpTarget> pages = targets.list(cdp);
-        if (pages.isEmpty()) {
-            pages = List.of(targets.create(cdp, "about:blank"));
-        }
-        String first = pages.get(0).id();
+        var screen = currentScreen.snapshot(browserId, cdp);
+        List<CdpTarget> pages = screen.pages();
+        String first = screen.current().id();
         Set<String> held = agentTabs.agentTabs(browserId, cdp, pages);
         synchronized (lock) {
             tabs = pages;
@@ -124,11 +123,11 @@ public class BrowserScreenSession {
             current = connection;
             target = targetId;
         }
-        if (input.kind() != BrowserScreenInput.Kind.TAB && current == null) {
+        if (input.kind() == BrowserScreenInput.Kind.TAB || current == null) {
             return;
         }
         // 비서나 승인한 실행이 쓰는 동안과 Control Plane 이 로그인 칸을 채우는 탭은 보기 전용이다. 탭 옮기기와 화면 크기만 받는다
-        boolean viewOnly = input.kind() != BrowserScreenInput.Kind.TAB && input.kind() != BrowserScreenInput.Kind.RESIZE;
+        boolean viewOnly = input.kind() != BrowserScreenInput.Kind.RESIZE;
         if (viewOnly && (hold.blocksInput() || agentTabs.held(browserId, target))) {
             return;
         }
@@ -136,7 +135,6 @@ public class BrowserScreenSession {
             hold.humanInput();
         }
         switch (input.kind()) {
-            case TAB -> guard("tab switch", () -> selectTab(input.targetId()));
             case MOUSE -> mouse(current, input);
             case WHEEL -> wheel(current, input);
             // 사용자가 스크립트를 정하지 못한다. 페이지 처음과 끝에 쓰는 고정 식만 실행한다.
@@ -317,14 +315,12 @@ public class BrowserScreenSession {
         }
         try {
             scheduler.execute(() -> guard("tab recovery", () -> {
-                List<CdpTarget> pages = listTabs();
-                if (pages != null) {
-                    synchronized (lock) {
-                        tabs = pages;
-                    }
-                    attach(pages.get(0).id(), null);
-                    sendTabs();
+                var screen = currentScreen.snapshot(browserId, cdp);
+                synchronized (lock) {
+                    tabs = screen.pages();
                 }
+                attach(screen.current().id(), null);
+                sendTabs();
             }));
         } catch (RejectedExecutionException ex) {
             close(STOPPED);
@@ -333,12 +329,10 @@ public class BrowserScreenSession {
 
 
     /** 탭 목록과 주인을 본다. 바뀌면 알리고, 따라갈 새 탭이나 붙은 탭이 사라졌으면 옮기고, 붙은 탭을 쥐면 FHD 로 바꾸고 놓으면 사람 화면 크기를 다시 보낸다. */
-    private void pollTabs() {
+    void pollTabs() {
         guard("tab check", () -> {
-            List<CdpTarget> pages = listTabs();
-            if (pages == null) {
-                return;
-            }
+            var screen = currentScreen.snapshot(browserId, cdp);
+            List<CdpTarget> pages = screen.pages();
             Set<String> held = agentTabs.agentTabs(browserId, cdp, pages);
             List<CdpTarget> before;
             Set<String> heldBefore;
@@ -352,7 +346,7 @@ public class BrowserScreenSession {
                 tabs = pages;
                 agent = held;
             }
-            String next = BrowserScreenTabs.next(before, pages, current, held);
+            String next = screen.current().id().equals(current) ? null : screen.current().id();
             if (next != null) {
                 moveTo(next);
             } else if (attached != null && metrics != null && heldBefore.contains(current) && !held.contains(current)) {
@@ -375,29 +369,6 @@ public class BrowserScreenSession {
         if (!closed.get() && !sink.ping()) {
             close(null);
         }
-    }
-
-
-    /** 탭 목록을 읽는다. 탭이 하나도 없으면 {@code stopped} 로 닫고 {@code null} 이다. */
-    private List<CdpTarget> listTabs() {
-        List<CdpTarget> pages = targets.list(cdp);
-        if (pages.isEmpty()) {
-            close(STOPPED);
-            return null;
-        }
-        return pages;
-    }
-
-
-    /** 고른 탭으로 옮긴다. 목록에 없는 탭은 무시한다. */
-    private void selectTab(String id) {
-        synchronized (lock) {
-            if (id.equals(targetId) || tabs.stream().noneMatch(tab -> tab.id().equals(id))) {
-                return;
-            }
-        }
-        moveTo(id);
-        sendTabs();
     }
 
 

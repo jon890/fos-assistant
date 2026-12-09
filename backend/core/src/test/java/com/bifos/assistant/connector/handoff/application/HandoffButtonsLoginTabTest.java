@@ -24,9 +24,11 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.connection.application.ConnectionReadyFollowUps;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
@@ -53,9 +55,10 @@ class HandoffButtonsLoginTabTest {
     private final SubtaskExecutionRepository subtaskExecutions = mock(SubtaskExecutionRepository.class);
     private final HandoffSiteNames siteNames = mock(HandoffSiteNames.class);
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
+    private final HandoffLoginTurns loginTurns = mock(HandoffLoginTurns.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, mock(ConnectorConnectionRepository.class), tabs,
         conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class), siteNames, mock(HandoffStopReplies.class),
-        mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), messages, mock(HandoffLoginTurns.class), mock(BrowserHandovers.class),
+        mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), messages, loginTurns, mock(BrowserHandovers.class),
         mock(SubtaskOfferWaits.class), mock(ConnectionReadyFollowUps.class));
 
 
@@ -78,6 +81,54 @@ class HandoffButtonsLoginTabTest {
         // 비서 turn 의 카드다. 모의 객체의 기본값 0 은 하위 작업 번호로 읽힌다
         when(subtaskExecutions.findSubtaskId(501L)).thenReturn(null);
         return id;
+    }
+
+
+    @Test
+    @DisplayName("창 번호가 없는 예전 구매 카드는 사용자에게 주문서를 다시 준비하라고 알린다")
+    void oldPurchaseCardRequiresFreshCheckout() {
+        UUID id = goneLoginCard();
+        var card = repository.findByPublicId(id).orElseThrow();
+        when(card.risk()).thenReturn(ToolRisk.PURCHASE);
+        when(card.status()).thenReturn(ActionStatus.WAITING);
+        when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.DEVICE_CHECK, null, AT));
+
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.UNAVAILABLE);
+        verify(conversations).post(40L, HandoffButtons.PURCHASE_SCREEN_MISSING);
+        verify(continuation, never()).resume(any());
+    }
+
+
+    @Test
+    @DisplayName("화면이 넘어간 인증 카드를 마치면 사용자에게 이유가 보이고 비서는 같은 이유를 받아 이어 간다")
+    void resumesChangedScreenOnServer() {
+        UUID id = goneLoginCard();
+        var card = repository.findByPublicId(id).orElseThrow();
+        when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.DEVICE_CHECK, "TAB1", AT));
+        String reason = "그사이 다른 작업이 브라우저 화면을 썼어요.";
+        when(loginTurns.resumeNote(card)).thenReturn(Optional.of(reason));
+        when(continuation.resume(any())).thenAnswer(call -> {
+            var request = call.getArgument(0, LoginContinuationRequest.class);
+            assertThat(request.text()).contains(reason);
+            assertThat(request.close().getAsBoolean()).isTrue();
+            return HandoffCloseResult.RESUMED;
+        });
+
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+        verify(conversations).post(40L, reason);
+    }
+
+
+    @Test
+    @DisplayName("화면이 그대로인 기기 인증 카드는 웹이 기존 사용자 메시지를 보내 이어 간다")
+    void keepsCurrentScreenContinuation() {
+        UUID id = goneLoginCard();
+        var card = repository.findByPublicId(id).orElseThrow();
+        when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.DEVICE_CHECK, "TAB1", AT));
+        when(tabs.gone(7L, "TAB1", AT)).thenReturn(false);
+
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CONTINUE);
+        verify(continuation, never()).resume(any());
     }
 
 

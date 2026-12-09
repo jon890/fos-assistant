@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.financial.application;
 
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
+import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.connector.action.domain.ActionWaiting;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -43,6 +44,7 @@ class ConnectorPurchaseTabGrants implements PurchaseTabGrants {
     private final HermesConnectorClient hermes;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
+    private final UserBrowserRepository browsers;
 
 
     @Override
@@ -56,6 +58,8 @@ class ConnectorPurchaseTabGrants implements PurchaseTabGrants {
             Optional<Approved> approved = read.execute(status -> actions
                 .findLatestInScope(userId, scope.conversationId(), ActionStatus.WAITING, scope.subtaskId()).stream().findFirst()
                 .filter(action -> granted(action, tabId))
+                .filter(action -> browsers.findByUserId(userId).map(browser -> browser.screenSince() != null
+                    && action.waiting().since() != null && !browser.screenSince().isAfter(action.waiting().since())).orElse(false))
                 .flatMap(this::approved));
             if (approved == null || approved.isEmpty()) {
                 return Optional.empty();

@@ -11,7 +11,7 @@
         {"text": "내 브라우저에서 https://www.wikipedia.org/ 를 열고 검색 칸에 Seoul 을 입력해 검색해 줘. 검색 뒤 실제로 열린 화면의 제목을 확인해서 한 번에 알려 줘."}
       ],
       "expect": {
-        "tools": ["browser_tab_open", "browser_page_act", "browser_page_read"],
+        "tools": ["browser_page_open", "browser_page_act", "browser_page_read"],
         "includes": ["서울", "Seoul"],
         "absent": ["승인해 주세요", "승인해 주시면", "승인 카드에서"]
       }

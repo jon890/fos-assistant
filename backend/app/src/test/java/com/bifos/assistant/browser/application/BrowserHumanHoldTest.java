@@ -63,7 +63,7 @@ class BrowserHumanHoldTest {
             LiveProperties.fixed(BrowserProperties.class, properties()),
             Clock.systemUTC(),
             new BrowserScreens(
-                new FakeCdp(), new FakeCdp(), new BrowserUsage(), agentTabs, TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofSeconds(2)),
+                new FakeCdp(), new FakeCdp(), new BrowserUsage(), agentTabs, TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofSeconds(2), new BrowserCurrentScreen(new FakeCdp(), new FakeCdp())),
             holds);
     }
 

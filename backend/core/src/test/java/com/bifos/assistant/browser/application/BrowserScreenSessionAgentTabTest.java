@@ -73,7 +73,7 @@ class BrowserScreenSessionAgentTabTest {
 
 
     @Test
-    @DisplayName("Control Plane 이 쥔 탭에는 누르기, 휠, 스크롤, 키, 글자, 주소, 뒤로, 새로 고침, 확인 창 입력을 보내지 않고 탭 옮기기는 된다")
+    @DisplayName("Control Plane 이 쥔 탭에는 누르기, 휠, 스크롤, 키, 글자, 주소, 뒤로, 새로 고침, 확인 창 입력을 보내지 않고 탭 선택도 무시한다")
     void dropsInputsOnAgentTab() {
         cdp.pages.add(new CdpTarget("T2", "사람", "https://example.com/b"));
         BrowserUsageHandle relay = agentTabs.hold(BROWSER_ID, "T1");
@@ -93,7 +93,7 @@ class BrowserScreenSessionAgentTabTest {
 
         assertThat(cdp.sent.subList(before, cdp.sent.size())).isEmpty();
         session.input(input(Kind.TAB, null, null, null, "T2"));
-        assertThat(cdp.attached).containsExactly("T1", "T2");
+        assertThat(cdp.attached).containsExactly("T1");
         relay.close();
     }
 
@@ -113,7 +113,7 @@ class BrowserScreenSessionAgentTabTest {
 
 
     @Test
-    @DisplayName("주인이 비서면 비서가 쓰지 않는 사람 탭에도 누르기, 글자, 주소, 새로 고침이 가지 않고 탭 고르기와 크기는 된다")
+    @DisplayName("주인이 비서면 비서가 쓰지 않는 사람 탭에도 누르기, 글자, 주소, 새로 고침이 가지 않고 탭 고르기도 무시한다")
     void dropsInputsOnEveryTabWhileAgentOwns() {
         cdp.pages.add(new CdpTarget("T2", "사람", "https://example.com/b"));
         owner.set(BrowserOwner.AGENT);
@@ -130,7 +130,7 @@ class BrowserScreenSessionAgentTabTest {
         assertThat(cdp.sent.subList(before, cdp.sent.size())).isEmpty();
         session.input(input(Kind.TAB, null, null, null, "T2"));
         session.input(input(Kind.TEXT, null, "글자", null, null));
-        assertThat(cdp.attached).containsExactly("T1", "T2");
+        assertThat(cdp.attached).containsExactly("T1");
         assertThat(cdp.methods()).doesNotContain("Input.insertText");
     }
 
@@ -181,16 +181,16 @@ class BrowserScreenSessionAgentTabTest {
 
 
     @Test
-    @DisplayName("사람 탭을 보는 중 에이전트가 연 새 탭으로 옮기지 않고 목록만 알린다")
-    void staysOnHumanTabWhenAgentOpensTab() throws InterruptedException {
+    @DisplayName("플러그인이 새 창을 열면 사람의 원격 화면도 그 창을 보여 준다")
+    void followsAgentTab() throws InterruptedException {
         open(FAST, null);
 
         agentTabs.created(BROWSER_ID, "AGENT");
         cdp.pages.add(new CdpTarget("AGENT", "에이전트", "https://example.com/a"));
         await(() -> sink.data("tabs").size() >= 2);
 
-        assertThat(cdp.attached).containsExactly("T1");
-        assertThat(cdp.activated).doesNotContain("AGENT");
+        assertThat(cdp.attached).containsExactly("T1", "AGENT");
+        assertThat(cdp.activated).contains("AGENT");
     }
 
 
@@ -234,7 +234,7 @@ class BrowserScreenSessionAgentTabTest {
 
 
     @Test
-    @DisplayName("아무도 쓰지 않으면 보기 전용이라 시작 주소로 가지 않고 누르기, 글자, 주소, 새로 고침이 가지 않으며 탭 고르기는 된다")
+    @DisplayName("아무도 쓰지 않으면 보기 전용이라 시작 주소로 가지 않고 누르기, 글자, 주소, 새로 고침이 가지 않으며 탭 고르기도 무시한다")
     void viewOnlyWhenNobodyOwns() {
         cdp.pages.add(new CdpTarget("T2", "사람", "https://example.com/b"));
         owner.set(BrowserOwner.NONE);
@@ -250,7 +250,7 @@ class BrowserScreenSessionAgentTabTest {
         assertThat(cdp.sent("Page.navigate")).isEmpty();
         assertThat(cdp.sent.subList(before, cdp.sent.size())).isEmpty();
         session.input(input(Kind.TAB, null, null, null, "T2"));
-        assertThat(cdp.attached).containsExactly("T1", "T2");
+        assertThat(cdp.attached).containsExactly("T1");
     }
 
 
@@ -331,7 +331,7 @@ class BrowserScreenSessionAgentTabTest {
 
     private BrowserScreenSession open(Duration tabInterval, String url) {
         BrowserScreenSession session = new BrowserScreenSession(
-            BROWSER_ID, 201L, CDP, cdp, cdp, new BrowserUsage().open(BROWSER_ID), sink, agentTabs, scheduler, closed -> {
+            BROWSER_ID, 201L, CDP, cdp, cdp, new BrowserCurrentScreen(cdp, cdp), new BrowserUsage().open(BROWSER_ID), sink, agentTabs, scheduler, closed -> {
             }, new BrowserScreenHold(owners, 201L));
         session.start(url, Duration.ofMinutes(30), tabInterval, SLOW);
         return session;

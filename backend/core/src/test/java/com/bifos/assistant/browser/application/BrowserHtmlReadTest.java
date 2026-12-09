@@ -52,7 +52,7 @@ class BrowserHtmlReadTest {
     private final CdpConnector connector = mock(CdpConnector.class);
     private final CdpConnection connection = mock(CdpConnection.class);
     private final BrowserHtmlRead subject = new BrowserHtmlRead(tabs, humans, login, targets, connector,
-        new BrowserAgentTabs(connector, Clock.systemUTC()), new BrowserUsage());
+        new BrowserAgentTabs(connector, Clock.systemUTC()), new BrowserUsage(), new BrowserCurrentScreen(targets, connector));
     private final List<String> commands = new ArrayList<>();
     private RunningBrowser running;
     private Consumer<CdpEvent> events;
