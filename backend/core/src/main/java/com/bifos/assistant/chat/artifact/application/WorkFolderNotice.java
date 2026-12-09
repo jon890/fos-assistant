@@ -22,7 +22,7 @@ public class WorkFolderNotice {
     public static final String READABLE = "[작업 폴더]\n"
         + "사용자가 말하는 \"작업 폴더\" 와 \"에이전트 작업 폴더\" 는 실행 공간의 /workspace/ 이고, 이 사용자의 에이전트와 대화가 함께 쓴다.\n"
         + "그 폴더의 파일 내용을 물으면 파일 도구(없으면 셸)로 찾아 읽어 답한다. 찾지 못하거나 읽지 못하면 읽었다고 말하지 않는다.\n"
-        + "\"내 파일\" 의 파일은 작업 폴더에 없다. file_space_search 로 찾고 file_space_read 로 읽는다.\n"
+        + "\"내 파일\" 의 파일은 작업 폴더에 없을 수 있다. 사용자가 \"내 파일\" 이라고 하면 file_space_search 로 찾고 file_space_read 로 읽는다.\n"
         + "\n";
     public static final String UNREADABLE = "[작업 폴더]\n"
         + "이 에이전트는 파일 도구가 없어 작업 폴더(/workspace/)의 파일을 읽을 수 없다. 사용자가 물으면 읽을 수 없다고 답하고 내용을 지어내지 않는다.\n"
