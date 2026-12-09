@@ -247,10 +247,10 @@ export const ORDER_SHEET_AMOUNT = `(() => { try { if (location.hostname !== ${JS
 
 /**
  * 주문서의 주문 상품 줄을 읽는다(purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」). 주문서 주소가 아니면 `null` 이다.
- * 줄마다 상품 링크의 상품 번호, 옵션 글(빈칸을 하나로 줄인 것, 200자까지), 수량 정수를 주고 읽지 못한 칸은 `null` 이다.
+ * 줄마다 줄 요소에 적힌 상품 번호, 옵션 글(빈칸을 하나로 줄인 것, 200자까지), 수량 정수를 주고 읽지 못한 칸은 `null` 이다.
  * 이름, 주소, 전화번호 같은 화면 글은 돌려주지 않는다. 누르지 않는다.
  */
-export const ORDER_SHEET_ITEMS = `(() => { try { if (location.hostname !== ${JSON.stringify(ORDER_SHEET.host)} || !location.pathname.startsWith(${JSON.stringify(ORDER_SHEET.pathPrefix)})) return null; const norm = (s) => (s ?? "").replace(/\\s+/g, " ").trim().slice(0, 200); return [...document.querySelectorAll(${JSON.stringify(ORDER_SHEET.item)})].slice(0, 5).map((row) => { const href = row.querySelector(${JSON.stringify(ORDER_SHEET.itemLink)})?.getAttribute("href") ?? ""; const id = /\\/products\\/([0-9]{1,20})/.exec(href); const option = row.querySelector(${JSON.stringify(ORDER_SHEET.itemOption)}); const count = /[0-9]{1,3}/.exec(row.querySelector(${JSON.stringify(ORDER_SHEET.itemQuantity)})?.textContent ?? ""); return { product: id ? id[1] : null, options: option ? norm(option.textContent) : null, quantity: count ? Number(count[0]) : null }; }); } catch { return null; } })()`;
+export const ORDER_SHEET_ITEMS = `(() => { try { if (location.hostname !== ${JSON.stringify(ORDER_SHEET.host)} || !location.pathname.startsWith(${JSON.stringify(ORDER_SHEET.pathPrefix)})) return null; const norm = (s) => (s ?? "").replace(/\\s+/g, " ").trim().slice(0, 200); return [...document.querySelectorAll(${JSON.stringify(ORDER_SHEET.item)})].slice(0, 5).map((row) => { let id = null; try { const no = JSON.parse(row.getAttribute(${JSON.stringify(ORDER_SHEET.itemProductAttribute)}) ?? "null")?.[${JSON.stringify(ORDER_SHEET.itemProductKey)}]; id = typeof no === "string" && /^[0-9]{1,20}$/.test(no) ? no : null; } catch { id = null; } const option = row.querySelector(${JSON.stringify(ORDER_SHEET.itemOption)}); const count = /[0-9]{1,3}/.exec(row.querySelector(${JSON.stringify(ORDER_SHEET.itemQuantity)})?.textContent ?? ""); return { product: id, options: option ? norm(option.textContent) : null, quantity: count ? Number(count[0]) : null }; }); } catch { return null; } })()`;
 
 /** 채우기만 부르는 식. 주문서를 읽기만 하고 누르지 않는다. */
 export const FILL_EXPRESSIONS = new Set([
