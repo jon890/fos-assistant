@@ -475,6 +475,7 @@ public enum ErrorCode {
         return status;
     }
 
+
     /** 선택 칸이 없는 오류 응답을 만든다. */
     public ErrorResponse response(String message) {
         return new ErrorResponse(name(), message, null, null, null, null);
