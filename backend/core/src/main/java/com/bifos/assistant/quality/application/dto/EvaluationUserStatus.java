@@ -40,6 +40,17 @@ public record EvaluationUserStatus(String hermesProfile, List<String> missing) {
          */
         POLICY_REGISTRATION_REQUIRED,
         /** Hermes 가 기본 비서의 도구 목록을 돌려주지 않았다. 도구가 켜졌는지 모른다. */
-        TOOLS_UNREADABLE
+        TOOLS_UNREADABLE,
+        /**
+         * 쓰기 도구 플러그인이 기본 비서에 붙어 있지 않다. 붙이기가 거절돼 바인딩 행이 지워졌거나, 연결이 쓸 수 없는 상태다. 다시 준비하면
+         * 연결과 바인딩을 다시 만든다. 카탈로그에 그 플러그인이 없는 환경에서는 보지 않는다.
+         */
+        WRITE_TOOL_UNBOUND,
+        /** 쓰기 도구 바인딩이 gateway 반영을 기다린다({@code reload_pending}). 반영 주기가 곧 {@code READY} 로 바꾸므로 잠시 뒤 다시 읽는다. */
+        WRITE_TOOL_APPLYING,
+        /** 쓰기 도구 바인딩이 gateway 재시작을 기다린다({@code restart_required}). 재시작 감지가 {@code READY} 로 바꾸고, 오래 남으면 관리자가 연결 반영 확인에서 다시 확인한다. */
+        WRITE_TOOL_RESTART_REQUIRED,
+        /** 플러그인 카탈로그를 읽지 못해 쓰기 도구가 붙었는지 모른다. */
+        WRITE_TOOL_UNREADABLE
     }
 }

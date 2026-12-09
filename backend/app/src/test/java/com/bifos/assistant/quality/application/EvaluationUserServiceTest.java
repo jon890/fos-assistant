@@ -34,6 +34,7 @@ import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
@@ -49,6 +50,7 @@ import com.bifos.assistant.people.application.PersonAccessService;
 import com.bifos.assistant.people.application.dto.PersonAccess;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
 import com.bifos.assistant.quality.application.dto.EvaluationUserStatus;
+import com.bifos.assistant.quality.application.dto.EvaluationUserStatus.Missing;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -175,6 +177,9 @@ class EvaluationUserServiceTest {
         agents.deleteAll();
         users.deleteAll();
         people.deleteAll();
+        // 카탈로그 캐시는 테스트끼리 같은 bean 이다. 앞 테스트가 읽은 커리어 플러그인이나 읽기 실패가 남지 않게 비운다.
+        ReflectionTestUtils.setField(catalogCache, "readAt", null);
+        ReflectionTestUtils.setField(catalogCache, "failure", null);
         doNothing().when(profiles).provision(any());
         when(toolsets.readCatalog()).thenReturn(List.of(
             new ToolsetCatalogEntry("web", "웹", ""),
@@ -382,6 +387,7 @@ class EvaluationUserServiceTest {
         AppUser evaluation = evaluationUser();
         Agent primary = service.primaryAgent(EvaluationUserService.asCurrentUser(evaluation)).orElseThrow();
         assertThat(bindingLookup.bindsWriteTool(primary.id())).as("gateway 가 반영하기 전").isFalse();
+        assertThat(service.status(admin).missing()).as("gateway 가 반영하기 전").containsExactly(Missing.WRITE_TOOL_APPLYING.name());
         // 실제 사용자의 바인딩과 같은 반영 주기가 예정 시각에 다시 확인해 READY 로 바꾼다.
         jdbc.update("UPDATE agent_connector_binding SET apply_due_at = ?", Timestamp.from(Instant.parse("2020-01-01T00:00:00Z")));
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
@@ -426,5 +432,64 @@ class EvaluationUserServiceTest {
         assertThat(connections.findAll()).isEmpty();
         assertThat(bindings.findAll()).isEmpty();
         assertThat(service.status(admin).ready()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("대시보드가 재시작이 필요하다고 답하면 바인딩이 반영 대기에 머물고 상태가 재시작 대기를 알린다")
+    void restartRequiredBindingIsNotReady() throws InterruptedException {
+        careerInstalled();
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+            .thenReturn(new InstallResult(true, false));
+
+        EvaluationUserStatus prepared = service.prepare(admin, PROFILE);
+        awaitBackground();
+
+        assertThat(prepared.ready()).isFalse();
+        assertThat(bindings.findAll()).singleElement().extracting(ConnectorBinding::status).isEqualTo(BindingStatus.PENDING);
+        assertThat(service.status(admin).missing()).containsExactly(Missing.WRITE_TOOL_RESTART_REQUIRED.name());
+    }
+
+
+    @Test
+    @DisplayName("대시보드가 붙이기를 거절해 바인딩이 지워지면 준비는 끝나지만 상태가 쓰기 도구 바인딩 없음을 알린다")
+    void rejectedBindingIsReportedUnbound() throws InterruptedException {
+        careerInstalled();
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+            .thenThrow(new ConnectorInstallConflict());
+
+        EvaluationUserStatus prepared = service.prepare(admin, PROFILE);
+        awaitBackground();
+
+        assertThat(bindings.findAll()).isEmpty();
+        assertThat(prepared.missing()).containsExactly(Missing.WRITE_TOOL_UNBOUND.name());
+        assertThat(service.status(admin).missing()).containsExactly(Missing.WRITE_TOOL_UNBOUND.name());
+    }
+
+
+    @Test
+    @DisplayName("준비 뒤 쓰기 도구 바인딩이 떨어져 나가면 상태가 바인딩 없음을 알리고 다시 준비하면 다시 붙인다")
+    void missingBindingIsReportedAndRebound() throws InterruptedException {
+        careerInstalled();
+        service.prepare(admin, PROFILE);
+        awaitBackground();
+        bindings.deleteAll();
+
+        assertThat(service.status(admin).missing()).containsExactly(Missing.WRITE_TOOL_UNBOUND.name());
+
+        assertThat(service.prepare(admin, PROFILE).missing()).containsExactly(Missing.WRITE_TOOL_APPLYING.name());
+        assertThat(bindings.findAll()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("플러그인 카탈로그를 읽지 못하면 상태가 바인딩 없음이 아니라 쓰기 도구 확인 실패를 알린다")
+    void unreadableCatalogIsReportedSeparately() throws InterruptedException {
+        service.prepare(admin, PROFILE);
+        awaitBackground();
+        when(connector.readCatalog()).thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
+        ReflectionTestUtils.setField(catalogCache, "readAt", null);
+
+        assertThat(service.status(admin).missing()).containsExactly(Missing.WRITE_TOOL_UNREADABLE.name());
     }
 }

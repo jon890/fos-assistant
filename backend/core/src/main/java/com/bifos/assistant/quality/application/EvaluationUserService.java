@@ -11,8 +11,12 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.connector.connection.application.ConnectorBindingLookup;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
+import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
+import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -81,6 +85,8 @@ public class EvaluationUserService {
     private final AgentToolService agentTools;
     private final ConnectorConnectionService connections;
     private final ConnectorBindingService bindings;
+    private final ConnectorBindingLookup bindingLookup;
+    private final ConnectorCatalogCache catalog;
     private final MemoryService memories;
     private final UserProfileService profiles;
     private final TransactionTemplate transactions;
@@ -136,7 +142,7 @@ public class EvaluationUserService {
      *
      * <p>연결이 없거나 쓸 수 없으면 칸을 비워 등록하고, 이미 붙었으면 그대로 둔다. 칸이 비어 있어 쓰기 도구를 불러도 실제 계정에 닿지 않는다.
      * 사용자가 화면에서 연결하고 붙이는 것과 같은 서비스 경로를 평가 사용자로 불러 권한 검사를 건너뛰지 않고, 도구 상시 허락은 주지 않는다.
-     * 바인딩은 실제 사용자와 같은 반영 주기가 {@code READY} 로 바꾼다. 실패해도 준비를 멈추지 않고, 그때 시나리오는 준비 실패로 끝난다.
+     * 바인딩은 실제 사용자와 같은 반영 주기가 {@code READY} 로 바꾼다. 실패해도 준비를 멈추지 않는다. 그때 상태는 빠진 것에 까닭을 남기고({@link #writeToolMissing}) 시나리오는 준비 실패로 끝난다.
      */
     private void ensureWriteTool(CurrentUser evaluation, Agent primary) {
         try {
@@ -170,6 +176,7 @@ public class EvaluationUserService {
             missing.add(Missing.PRIMARY_AGENT.name());
         } else {
             toolsMissing(admin, primary.get()).ifPresent(reason -> missing.add(reason.name()));
+            writeToolMissing(evaluation, primary.get()).ifPresent(reason -> missing.add(reason.name()));
         }
         if (delegateAgent(evaluation).isEmpty()) {
             missing.add(Missing.DELEGATE_AGENT.name());
@@ -239,6 +246,34 @@ public class EvaluationUserService {
             return Optional.of(Missing.TOOLS_UNREADABLE);
         }
         return enabled.containsAll(expectedToolsets()) ? Optional.empty() : Optional.of(Missing.POLICY_REGISTRATION_REQUIRED);
+    }
+
+
+    /**
+     * 쓰기 도구 플러그인이 기본 비서에 {@code READY} 로 붙었는지 본다. 아침 브리핑의 쓰기 0건 시나리오가 준비 조건으로 보는 것과 같은
+     * {@link ConnectorBindingLookup#bindsWriteTool} 로 판정한다. 붙이기 직후의 바인딩은 {@code PENDING} 이라, 이것을 보지 않으면 시나리오가
+     * {@code NO_WRITE_TOOL} 로 끝나는데도 준비됐다고 답한다.
+     *
+     * <p>카탈로그에 그 플러그인이 없는 환경은 보지 않는다. 준비로 채울 수 없고, 그때는 시나리오가 준비 실패로 알린다.
+     *
+     * @return 빠졌으면 그 까닭. 반영 대기는 재시작이 필요한지로 나눠 관리자가 기다릴지 다시 확인할지 알게 한다
+     */
+    private Optional<Missing> writeToolMissing(CurrentUser evaluation, Agent primary) {
+        try {
+            if (catalog.find(WRITE_TOOL_CONNECTOR).isEmpty() || bindingLookup.bindsWriteTool(primary.id())) {
+                return Optional.empty();
+            }
+            Optional<AgentConnectionView> bound = bindings.listForAgent(evaluation, primary.code()).connections().stream()
+                .filter(view -> WRITE_TOOL_CONNECTOR.equals(view.connectorId()) && view.bound())
+                .findFirst();
+            if (bound.isEmpty() || bound.get().status() != BindingStatus.PENDING) {
+                return Optional.of(Missing.WRITE_TOOL_UNBOUND);
+            }
+            return Optional.of(bound.get().restartRequired() ? Missing.WRITE_TOOL_RESTART_REQUIRED : Missing.WRITE_TOOL_APPLYING);
+        } catch (RuntimeException ex) {
+            log.warn("평가 사용자의 쓰기 도구 플러그인을 확인하지 못했다 connector={} profile={}", WRITE_TOOL_CONNECTOR, primary.hermesProfile(), ex);
+            return Optional.of(Missing.WRITE_TOOL_UNREADABLE);
+        }
     }
 
 
