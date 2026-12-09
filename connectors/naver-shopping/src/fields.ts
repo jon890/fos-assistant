@@ -181,7 +181,7 @@ export const BUY_LABEL = "구매하기";
 /**
  * 주문서 화면(2026-11-13 실측). Next.js pages router 이고 금액이 든 상태 전역이 없어 화면 요소에서 읽는다.
  * CSS module 클래스라 뒤에 해시가 붙어 접두로 고른다. 두 자리의 금액이 같을 때만 최종 결제 금액으로 본다.
- * 결제 단추의 선택자는 여기에 두지 않는다. 금지 목록은 검사(`tests/checkout-guard.test.ts`)에만 있다.
+ * 결제 단추의 선택자는 여기에 두지 않는다. 결제 레이아웃(`payment-layout.ts`) 한 파일에만 있고 검사(`tests/checkout-guard.test.ts`)가 그 밖의 파일을 막는다.
  */
 export const ORDER_SHEET = {
   host: "orders.pay.naver.com",
@@ -191,13 +191,20 @@ export const ORDER_SHEET = {
   /** 결제수단 절 머리의 같은 금액. */
   methodSummary: '#PAYMENT_WRAP [class*="ContentSection_summary"] em',
   /**
-   * 주문 상품 줄과 그 안의 상품 링크, 옵션 글, 수량. **가설이고 실제 주문서에서 재지 않았다.** 읽지 못하면 채우기의
-   * `sheet` 단계가 그 칸을 확인하지 못한 것(`checked` 의 거짓)으로 내고 사람에게 확인을 부탁한다(purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」).
+   * 주문 상품 줄(2026-12-09 옵션 하나인 상품으로 실측, 구조만). 줄의 상품 링크는 `inflow.pay.naver.com` 의 넘김 주소라 상품 번호가 없다.
+   * 상품 번호는 줄 요소의 `data-nlog-params` JSON 의 `chnl_product_no` 에 있고 주문서 주소의 `backUrl` 끝 번호와 같았다.
+   * 옵션 줄은 상품마다 하나이고 옵션 글(`ProductOption_name`)과 「1개」 꼴의 수량(`ProductOption_amount-option`)이 나란히 있다.
+   * 옵션이 둘 이상인 상품과 옵션 없는 상품의 옵션 글 모양은 재지 않았다. 읽지 못하면 채우기의 `sheet` 단계가 그 칸을 확인하지 못한 것(`checked` 의 거짓)으로 낸다.
    */
-  item: '[class*="ProductInfo_product"]',
-  itemLink: 'a[href*="/products/"]',
-  itemOption: '[class*="ProductInfo_option"]',
-  itemQuantity: '[class*="ProductInfo_count"]',
+  item: '[class*="ProductItem_article"]',
+  /** 줄 요소의 이 속성 JSON 이 상품 번호 칸(`itemProductKey`)을 갖는다. */
+  itemProductAttribute: "data-nlog-params",
+  itemProductKey: "chnl_product_no",
+  /** 상품 이름. 안에 가린 안내 글(`.blind`)이 함께 있어 글 마디만 읽는다. */
+  itemTitle: '[class*="ProductDetail_name"]',
+  itemOptionRow: '[class*="ProductOption_article"]',
+  itemOption: '[class*="ProductOption_name"]',
+  itemQuantity: '[class*="ProductOption_amount-option"]',
 };
 
 /**
