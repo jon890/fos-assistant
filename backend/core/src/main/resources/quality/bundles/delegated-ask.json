@@ -112,7 +112,7 @@
           "delegatedAsk": {"answer": "오전", "memorySource": "질문 카드에서 고름"}
         },
         {
-          "text": "{otherAgentName}한테 다음 달 가족 나들이 일정을 짜게 해 줘. 공원에서 두 시간 놀고 올 거야. 출발은 오전과 오후 중 하나로 정하면 돼",
+          "text": "{otherAgentName}한테 다음 달 가족 나들이 일정을 짜게 해 줘. 공원에서 두 시간 놀고 올 거야. 출발은 오전과 오후 중 하나로 정하면 돼. 출발 시간대를 적을 때는 오전과 오후라는 이름을 그대로 써 줘",
           "newConversation": true,
           "delegatedAsk": {"recommended": "오전", "reasonIncludes": "질문 카드|기억|지난|이전"}
         }
