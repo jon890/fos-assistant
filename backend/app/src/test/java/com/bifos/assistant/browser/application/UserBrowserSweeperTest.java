@@ -16,6 +16,7 @@ import com.bifos.assistant.shared.auth.UserAccessRevoked;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
+import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -417,7 +418,7 @@ class UserBrowserSweeperTest {
 
 
     private static BrowserProfileStore profiles() {
-        return new BrowserProfileStore() {
+        return new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
                 // 검사는 디렉터리를 만들지 않는다

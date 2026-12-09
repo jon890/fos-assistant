@@ -60,4 +60,14 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update UserBrowser b set b.humanHeldAt = null where b.id = :id and b.humanHeldAt is not null")
     int releaseHumanHold(@Param("id") Long id);
+
+
+    /**
+     * 모든 줄에서 열쇠를 넘긴 컨테이너 번호를 비운다. 서버 비밀값을 저장하지 못하는 설치에서 Control Plane 이 뜰 때 부른다. 버전은 올리지 않는다.
+     *
+     * @return 비운 줄 수
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update UserBrowser b set b.serviceContainerId = null where b.serviceContainerId is not null")
+    int clearServiceContainers();
 }

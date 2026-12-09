@@ -35,6 +35,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.shared.web.SseShutdown;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -394,7 +395,7 @@ class UserBrowserScreenControllerTest {
 
 
     private static BrowserProfileStore profiles() {
-        return new BrowserProfileStore() {
+        return new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
                 // 검사는 디렉터리를 만들지 않는다

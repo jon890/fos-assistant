@@ -61,6 +61,13 @@ public class UserBrowser extends CreatedAtEntity {
     @Column(name = "container_id", length = 80)
     private String containerId;
 
+    /**
+     * 서비스 열쇠 파일을 넘겨받고 뜬 컨테이너의 번호다. {@link #containerId} 와 같을 때만 그 컨테이너가 지금 열쇠를 갖고 있다. 열쇠는 이 줄에 두지
+     * 않는다.
+     */
+    @Column(name = "service_container_id", length = 80)
+    private String serviceContainerId;
+
     /** {@code FAILED} 의 까닭이다. Control Plane 이 정한 코드만 넣는다. */
     @Column(name = "last_error", length = 40)
     private String lastError;
@@ -102,16 +109,18 @@ public class UserBrowser extends CreatedAtEntity {
         require(UserBrowserStatus.STOPPED, UserBrowserStatus.FAILED);
         this.status = UserBrowserStatus.STARTING;
         this.containerId = null;
+        this.serviceContainerId = null;
         this.lastError = null;
         this.updatedAt = now;
     }
 
 
-    /** CDP 가 답했다. 켠 시각과 마지막 활동 시각을 지금으로 둔다. */
+    /** 서비스가 준비됐다고 답했다. 켠 시각과 마지막 활동 시각을 지금으로 두고, 열쇠를 넘긴 컨테이너로 같은 번호를 적는다. */
     public void markRunning(String containerId, Instant now) {
         require(UserBrowserStatus.STARTING);
         this.status = UserBrowserStatus.RUNNING;
         this.containerId = containerId;
+        this.serviceContainerId = containerId;
         this.startedAt = now;
         this.lastActiveAt = now;
         this.lastError = null;
@@ -128,10 +137,26 @@ public class UserBrowser extends CreatedAtEntity {
     }
 
 
+    /**
+     * 컨테이너가 서비스를 다시 띄우다 한도를 넘겨 스스로 끝났다. 컨테이너는 부르는 쪽이 이미 지웠으므로 번호를 비우고 {@code FAILED} 로 둔다.
+     * 다음 요청이 다시 켠다.
+     */
+    public void markServiceFailed(String code, Instant now) {
+        require(UserBrowserStatus.RUNNING);
+        this.status = UserBrowserStatus.FAILED;
+        this.containerId = null;
+        this.serviceContainerId = null;
+        this.startedAt = null;
+        this.lastError = code;
+        this.updatedAt = now;
+    }
+
+
     /** 끄다 실패해 남은 컨테이너를 지웠다. 줄은 {@code FAILED} 로 두고 컨테이너 번호만 비운다. */
     public void clearLeftoverContainer(Instant now) {
         require(UserBrowserStatus.FAILED);
         this.containerId = null;
+        this.serviceContainerId = null;
         this.updatedAt = now;
     }
 
@@ -149,6 +174,7 @@ public class UserBrowser extends CreatedAtEntity {
         require(UserBrowserStatus.STOPPING);
         this.status = UserBrowserStatus.STOPPED;
         this.containerId = null;
+        this.serviceContainerId = null;
         this.startedAt = null;
         this.lastError = null;
         this.updatedAt = now;
@@ -165,6 +191,7 @@ public class UserBrowser extends CreatedAtEntity {
         require(UserBrowserStatus.RUNNING, UserBrowserStatus.STARTING, UserBrowserStatus.STOPPING);
         this.status = UserBrowserStatus.STOPPED;
         this.containerId = null;
+        this.serviceContainerId = null;
         this.startedAt = null;
         this.lastError = null;
         this.updatedAt = now;
@@ -193,6 +220,12 @@ public class UserBrowser extends CreatedAtEntity {
     public boolean heldByHuman() {
         return status == UserBrowserStatus.RUNNING && humanHeldAt != null
             && (startedAt == null || !humanHeldAt.isBefore(startedAt));
+    }
+
+
+    /** 지금 컨테이너가 서비스 열쇠 파일을 받고 떴는가. Control Plane 이 열쇠를 잃고 줄을 비웠으면 거짓이다. */
+    public boolean keyHanded() {
+        return containerId != null && containerId.equals(serviceContainerId);
     }
 
 

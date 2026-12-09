@@ -19,6 +19,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
+import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -404,7 +405,7 @@ class UserBrowserRevivalTest {
             Duration.ofMinutes(30),
             null,
             null, null);
-        BrowserProfileStore profiles = new BrowserProfileStore() {
+        BrowserProfileStore profiles = new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
                 // 디렉터리를 만들지 않는다

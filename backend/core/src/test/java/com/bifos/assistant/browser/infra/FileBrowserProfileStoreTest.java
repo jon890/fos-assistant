@@ -10,6 +10,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CyclicBarrier;
@@ -239,5 +240,128 @@ class FileBrowserProfileStoreTest {
         }
         assertThat(defaults.resolve("Cookies")).exists();
         assertThat(target).hasContent("keep");
+    }
+
+
+    @Test
+    @DisplayName("열쇠 파일을 주인만 읽는 권한으로 쓰고, 남아 있던 파일은 새 내용으로 바꾼다")
+    void writesServiceKeyOwnerOnlyAndReplacesLeftover() throws Exception {
+        store.ensure(KEY);
+
+        store.writeServiceKey(KEY, "first\n");
+        store.writeServiceKey(KEY, "second\n");
+
+        Path service = root.resolve(KEY).resolve(".fos-service");
+        Path key = service.resolve("key");
+        assertThat(key).hasContent("second\n");
+        if (Files.getFileStore(key).supportsFileAttributeView("posix")) {
+            assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(key))).isEqualTo("rw-------");
+            assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(service))).isEqualTo("rwx------");
+        }
+    }
+
+
+    @Test
+    @DisplayName("서비스 폴더가 링크면 열쇠 쓰기를 거절하고 링크가 가리키는 곳에 쓰지 않는다")
+    void doesNotWriteServiceKeyThroughLinkedDirectory() throws Exception {
+        Path outside = Files.createDirectories(temp.resolve("outside"));
+        store.ensure(KEY);
+        Files.createSymbolicLink(root.resolve(KEY).resolve(".fos-service"), outside);
+
+        assertThatThrownBy(() -> store.writeServiceKey(KEY, "secret\n"))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageNotContaining("secret");
+
+        assertThat(outside.resolve("key")).doesNotExist();
+    }
+
+
+    @Test
+    @DisplayName("열쇠 파일 자리가 링크면 링크만 지우고 새로 써서 링크가 가리키는 파일은 그대로다")
+    void replacesLinkedServiceKeyWithoutFollowing() throws Exception {
+        Path outside = Files.createDirectories(temp.resolve("outside"));
+        Files.writeString(outside.resolve("target"), "keep");
+        store.ensure(KEY);
+        Files.createDirectories(root.resolve(KEY).resolve(".fos-service"));
+        Files.createSymbolicLink(root.resolve(KEY).resolve(".fos-service/key"), outside.resolve("target"));
+
+        store.writeServiceKey(KEY, "fresh\n");
+
+        assertThat(outside.resolve("target")).hasContent("keep");
+        assertThat(root.resolve(KEY).resolve(".fos-service/key")).isRegularFile().hasContent("fresh\n");
+    }
+
+
+    @Test
+    @DisplayName("남은 열쇠 파일을 지우고, 없거나 프로필이 없어도 예외 없이 끝난다")
+    void deletesServiceKey() throws Exception {
+        store.deleteServiceKey(KEY);
+        store.ensure(KEY);
+        store.deleteServiceKey(KEY);
+        store.writeServiceKey(KEY, "line\n");
+
+        store.deleteServiceKey(KEY);
+        store.deleteServiceKey(KEY);
+
+        assertThat(root.resolve(KEY).resolve(".fos-service/key")).doesNotExist();
+    }
+
+
+    @Test
+    @DisplayName("서비스 폴더가 링크면 열쇠 지우기가 링크가 가리키는 곳의 파일을 지우지 않는다")
+    void doesNotDeleteServiceKeyThroughLinkedDirectory() throws Exception {
+        Path outside = Files.createDirectories(temp.resolve("outside"));
+        Files.writeString(outside.resolve("key"), "keep");
+        store.ensure(KEY);
+        Files.createSymbolicLink(root.resolve(KEY).resolve(".fos-service"), outside);
+
+        store.deleteServiceKey(KEY);
+
+        assertThat(outside.resolve("key")).hasContent("keep");
+    }
+
+
+    @Test
+    @DisplayName("기록 파일은 이름의 날짜가 8일 지난 것만 지우고 7일째와 모양이 다른 이름은 남긴다")
+    void prunesServiceLogsOlderThanSevenDays() throws Exception {
+        Path logs = Files.createDirectories(root.resolve(KEY).resolve(".fos-service/log"));
+        for (String name : List.of(
+            "actions-2026-12-01-001.jsonl", "actions-2026-12-01-002.jsonl", "actions-2026-12-02-001.jsonl",
+            "actions-2026-12-09-001.jsonl", "actions-2026-11-01.jsonl", "notes-2026-11-01-001.jsonl",
+            "actions-2026-13-40-001.jsonl")) {
+            Files.writeString(logs.resolve(name), "{}");
+        }
+
+        int removed = store.pruneServiceLogs(KEY, LocalDate.parse("2026-12-09"));
+
+        assertThat(removed).isEqualTo(2);
+        try (var remaining = Files.list(logs)) {
+            assertThat(remaining.map(file -> file.getFileName().toString())).containsExactlyInAnyOrder(
+                "actions-2026-12-02-001.jsonl", "actions-2026-12-09-001.jsonl", "actions-2026-11-01.jsonl",
+                "notes-2026-11-01-001.jsonl", "actions-2026-13-40-001.jsonl");
+        }
+    }
+
+
+    @Test
+    @DisplayName("기록 폴더나 서비스 폴더가 링크면 가리키는 곳의 기록 파일을 지우지 않고, 폴더가 없으면 0 이다")
+    void doesNotPruneThroughLinks() throws Exception {
+        Path outside = Files.createDirectories(temp.resolve("outside/log"));
+        Files.writeString(outside.resolve("actions-2026-01-01-001.jsonl"), "{}");
+        LocalDate today = LocalDate.parse("2026-12-09");
+        assertThat(store.pruneServiceLogs(KEY, today)).as("프로필 없음").isZero();
+        store.ensure(KEY);
+        assertThat(store.pruneServiceLogs(KEY, today)).as("서비스 폴더 없음").isZero();
+
+        Path service = Files.createDirectories(root.resolve(KEY).resolve(".fos-service"));
+        Files.createSymbolicLink(service.resolve("log"), outside);
+        assertThat(store.pruneServiceLogs(KEY, today)).as("기록 폴더가 링크").isZero();
+
+        Files.delete(service.resolve("log"));
+        Files.delete(service);
+        Files.createSymbolicLink(service, outside.getParent());
+        assertThat(store.pruneServiceLogs(KEY, today)).as("서비스 폴더가 링크").isZero();
+
+        assertThat(outside.resolve("actions-2026-01-01-001.jsonl")).exists();
     }
 }

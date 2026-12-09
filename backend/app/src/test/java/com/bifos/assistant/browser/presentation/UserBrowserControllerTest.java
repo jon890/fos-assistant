@@ -41,6 +41,7 @@ import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.application.UserDisplayNameService;
 import java.net.URI;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -422,7 +423,7 @@ class UserBrowserControllerTest {
 
 
     private static BrowserProfileStore profiles() {
-        return new BrowserProfileStore() {
+        return new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
                 // 검사는 디렉터리를 만들지 않는다

@@ -49,7 +49,7 @@
 
 - `UserBrowserTest`: `markRunning` 이 두 값을 같게 적고, 끄기와 맞추기가 함께 비우며, `markServiceFailed` 는 `RUNNING` 에서만 된다.
 - `FileBrowserProfileStoreTest`: 열쇠 파일의 내용과 권한, 남은 파일 덮어쓰기, `.fos-service` 가 링크이면 거절하고 링크가 가리키는 곳에 쓰지 않는 것, 지우기. 기록 파일은 8일 지난 날짜만 지우고 7일째와 이름이 맞지 않는 파일은 남기며, `log` 나 `.fos-service` 가 링크이면 가리키는 곳의 파일을 지우지 않는다.
-- `BrowserProfileStore` 의 새 메서드는 기본 구현 없이 둔다. 이 인터페이스를 익명 클래스로 구현한 app 테스트(`git grep -n "new BrowserProfileStore()" -- backend`)에 빈 구현을 더한다.
+- `BrowserProfileStore` 의 새 메서드는 기본 구현 없이 둔다. 이 인터페이스를 익명 클래스로 구현한 app 테스트는 testFixtures 의 빈 구현 `NoopBrowserProfileStore` 를 물려받게 바꾼다.
 - 확인한 뒤 폴더가 링크로 바뀌는 경합 자체는 테스트로 재현하지 않는다. 연 폴더를 기준으로 지우는 구조가 막고, 테스트는 처음부터 링크인 경우를 본다.
 - 저장소 테스트(`UserBrowserServiceTest` 가 쓰는 H2 컨텍스트)에서 `clearServiceContainers` 가 모든 줄을 비우는지 본다.
 - `test/repo/migration-checksums.json` 이 새 마이그레이션의 체크섬을 요구하면 그 파일에 더한다.
@@ -72,5 +72,6 @@ node --test test/repo/migration-immutable.test.ts test/repo/migration-collation.
 | `backend/core/src/main/java/com/bifos/assistant/browser/infra/FileBrowserProfileStore.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/infra/UserBrowserRepository.java` | 수정 |
 | `backend/**/src/test/**/*.java` | 신규/수정 |
+| `backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/NoopBrowserProfileStore.java` | 신규 (익명 클래스 대역들이 물려받는 빈 구현) |
 | `backend/docs/data-schema.md` | 수정 |
 | `test/repo/migration-checksums.json` | 수정 (검사가 요구할 때) |

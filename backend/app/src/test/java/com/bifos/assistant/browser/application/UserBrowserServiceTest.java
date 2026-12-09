@@ -24,6 +24,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
 import java.net.URI;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -49,6 +50,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
@@ -66,6 +69,9 @@ class UserBrowserServiceTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    PlatformTransactionManager transactions;
 
     @Autowired
     UserBrowserService injectedService;
@@ -896,6 +902,29 @@ class UserBrowserServiceTest {
     }
 
 
+    @Test
+    @DisplayName("켜진 줄은 열쇠를 넘긴 컨테이너 번호가 컨테이너 번호와 같고, 모든 줄 비우기는 그 번호만 비운다")
+    void clearsServiceContainersOnAllRows() {
+        UserBrowserService service = service(true, 2);
+        service.create(101L);
+        service.create(102L);
+        service.start(101L);
+        service.start(102L);
+        assertThat(repository.findByUserId(101L).orElseThrow().keyHanded()).isTrue();
+
+        Integer cleared = new TransactionTemplate(transactions).execute(status -> repository.clearServiceContainers());
+
+        assertThat(cleared).isEqualTo(2);
+        for (Long userId : List.of(101L, 102L)) {
+            UserBrowser row = repository.findByUserId(userId).orElseThrow();
+            assertThat(row.status()).isEqualTo(UserBrowserStatus.RUNNING);
+            assertThat(row.containerId()).isNotNull();
+            assertThat(row.serviceContainerId()).isNull();
+            assertThat(row.keyHanded()).isFalse();
+        }
+    }
+
+
     private UserBrowserService service(boolean enabled, int maxRunning) {
         return service(enabled, maxRunning, repository);
     }
@@ -927,7 +956,7 @@ class UserBrowserServiceTest {
             Duration.ofMinutes(30),
             null,
             null, null);
-        BrowserProfileStore profiles = new BrowserProfileStore() {
+        BrowserProfileStore profiles = new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
                 beforeEnsure.run();
