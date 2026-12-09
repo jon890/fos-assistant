@@ -7,9 +7,9 @@ covers: `docs/features/admin/response-time-trends/spec.md`, `docs/features/admin
 비서가 일의 종류(짧은 대화, 도구를 쓰는 답, 브라우저 일, 맡긴 큰 작업)마다 첫 반응까지와 완료까지 얼마나 걸리는지 계속 쌓아 두고, 관리자가 실행 20건씩 묶은 추이로 보는 기능이다. 그 시간이 모델 왕복과 요청 처리 준비 가운데 어디서 쓰였는지도 함께 남긴다.
 예를 들어 "도구 전에 한 줄 먼저 말하기" 같은 개선을 배포한 뒤, 도구를 쓰는 답의 첫 표시까지 시간이 배포 전 묶음보다 줄었는지를 같은 화면에서 비교한다.
 
-요구와 결정은 [스펙](spec.md)이, 기록을 남기는 시점과 조회 경계는 [기술 설계](design.md)가 갖는다. 지금은 서버 쪽(PR2 모델 왕복 보고, PR1 실행 기록과 묶음 API)을 구현했다. 사람이 보낸 turn 과 평가 문항의 세 시각, 준비 시간, 종류, 맡긴 결과 전달을 실행 줄에 남기고, 관리자는 `GET /api/v1/admin/usage/response-times` 로 종류별 20건 묶음을, `GET /api/v1/admin/quality/eval-bundles/{bundleId}/response-times` 로 같은 묶음 평가끼리의 비교를 읽는다. 화면 탭(PR3)과 실행 상세(PR4)는 아직 없다.
+요구와 결정은 [스펙](spec.md)이, 기록을 남기는 시점과 조회 경계는 [기술 설계](design.md)가 갖는다. 지금은 서버 쪽(PR2 모델 왕복 보고, PR1 실행 기록과 묶음 API)과 화면 탭(PR3)을 구현했다. 사람이 보낸 turn 과 평가 문항의 세 시각, 준비 시간, 종류, 맡긴 결과 전달을 실행 줄에 남기고, 관리자는 `GET /api/v1/admin/usage/response-times` 로 종류별 20건 묶음을, `GET /api/v1/admin/quality/eval-bundles/{bundleId}/response-times` 로 같은 묶음 평가끼리의 비교를 읽는다. 관리자 사용량 화면(`/admin/usage?tab=response-times`)의 "응답 시간" 탭(PR3)이 종류별 묶음과 같은 묶음 평가끼리의 비교를 보인다. 실행 상세(PR4)는 아직 없다.
 
-지금 있는 하루 단위 첫 반응 시간 집계는 [모델과 사용량](../model-usage/flow.md) 의 "첫 반응 시간" 이, 배포 뒤 묶음 평가는 [에이전트 품질](../agent-quality/README.md) 이 갖는다.
+옛 하루 단위 첫 반응 시간 집계(서버 경로만 남았다)는 [모델과 사용량](../model-usage/flow.md) 의 "첫 반응 시간" 이, 배포 뒤 묶음 평가는 [에이전트 품질](../agent-quality/README.md) 이 갖는다.
 
 ## 개선 전 기준값
 

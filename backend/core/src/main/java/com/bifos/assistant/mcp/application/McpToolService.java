@@ -483,7 +483,7 @@ public class McpToolService {
 
 
     /** @param external 외부 서비스에서 온 글이 들어 있어 {@code <external-data>} 로 감싸야 하는가 */
-    static Map<String, Object> jsonFailure(Map<String, ?> fields, ToolFailureText next, boolean external) {
+    public static Map<String, Object> jsonFailure(Map<String, ?> fields, ToolFailureText next, boolean external) {
         Map<String, Object> body = new LinkedHashMap<>(fields);
         body.put("next", next.endLine());
         String json = JSON.writeValueAsString(body);
