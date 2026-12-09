@@ -1,6 +1,6 @@
 # 브라우저 화면 하나: 브라우저 하나에 화면 하나, 일 하나
 
-상태: 서버와 비서 도구 구현, 화면 개편 예정
+상태: 일부 구현
 
 covers: `docs/features/browser/browser-single-screen/spec.md`
 
