@@ -66,7 +66,7 @@ class ReloginOrderTest {
 
 
     @Test
-    @DisplayName("제공자 줄의 스위치가 꺼졌거나 막는 사이트면 빠지고, 기억한 방식이 아닌 제공자는 값을 넣을 수 없으면(다시 확인 필요, 상한) 빠진다")
+    @DisplayName("제공자 줄의 스위치가 꺼졌거나 공개 웹 주소가 아니면 빠지고, 기억한 방식이 아닌 제공자는 값을 넣을 수 없으면(다시 확인 필요, 상한) 빠진다")
     void excludedProviders() {
         ReloginOrder.Row off = new ReloginOrder.Row(false, true, LoginMethod.site(), NEW, 0);
         ReloginOrder.Row recheck = new ReloginOrder.Row(true, false, LoginMethod.site(), NEW, 0);

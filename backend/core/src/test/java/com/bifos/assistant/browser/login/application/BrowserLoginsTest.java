@@ -119,7 +119,7 @@ class BrowserLoginsTest {
     }
 
 
-    /** 막는 사이트가 없는 판정과 받은 대역으로 만든 카드 상태다. */
+    /** 받은 대역으로 만든 카드 상태다. */
     static LoginCards cards(BrowserLoginDriver driver, SavedLogins saved) {
         return cards(driver, saved, new LoginWaits(driver, Clock.systemUTC()));
     }
@@ -127,7 +127,7 @@ class BrowserLoginsTest {
 
     /** 받은 기다리는 탭 기록으로 만든 카드 상태다. */
     static LoginCards cards(BrowserLoginDriver driver, SavedLogins saved, LoginWaits waits) {
-        return new LoginCards(driver, saved, JudgeDoubles.openSites(), waits);
+        return new LoginCards(driver, saved, waits);
     }
 
 
@@ -684,6 +684,21 @@ class BrowserLoginsTest {
         assertThat(state.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(state.tab()).isEqualTo(STUCK);
         verify(driver, never()).fill(anyLong(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("원격 화면을 열지 않은 카드 로그인은 보기와 값 넣기에서 제출 감지를 걸지 않는다")
+    void cardLoginWithoutScreenNeverWatches() {
+        UUID key = UUID.randomUUID();
+        LoginValues first = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(first)))
+            .thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 3), submitted(LoginStep.CREDENTIALS)));
+
+        logins.view(OWNER, key, STUCK);
+        logins.submit(OWNER, key, STUCK, first);
+
+        verify(watcher, never()).watch(anyLong(), any(), any());
     }
 
 

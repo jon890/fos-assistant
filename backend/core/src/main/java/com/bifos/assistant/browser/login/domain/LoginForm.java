@@ -24,7 +24,7 @@ public record LoginForm(String url, double timeOrigin, boolean newPassword, List
 
     /**
      * 단계를 정할 때 쓰는 진행이다. 진행 기록이 없으면 {@link #FRESH} 다. {@code submitted} 는 직전에 우리가 제출한 단계, {@code submittedOrigin} 은
-     * 그때 문서의 {@code timeOrigin}, {@code filled} 는 넣은 칸 종류, {@code blocked} 는 로그인 호스트가 로그인을 막는 사이트인지다.
+     * 그때 문서의 {@code timeOrigin}, {@code filled} 는 넣은 칸 종류, {@code blocked} 는 로그인 호스트가 공개 웹 주소가 아닌지다.
      */
     public record Progress(String loginHost, Optional<LoginStep> submitted, double submittedOrigin, Set<String> filled, boolean blocked) {
 

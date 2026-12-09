@@ -3,7 +3,6 @@ package com.bifos.assistant.connector.action.application;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.LoginPages;
@@ -66,7 +65,6 @@ class ServiceConnects implements ServiceConnectRequests {
     private final ConnectorActionBodies bodies;
     private final BrowserTabControl tabs;
     private final BrowserLeftTabs leftTabs;
-    private final BrowserSiteBlocks siteBlocks;
     private final LoginPages pages;
     private final ConnectorSiteOwners owners;
     private final ServiceConnectTabs connectTabs;
@@ -87,11 +85,11 @@ class ServiceConnects implements ServiceConnectRequests {
         if (origin.conversationId() == null) {
             return status(NO_CONVERSATION);
         }
+        if (BrowserTabControl.nonPublicAddress(url)) {
+            return status(INVALID_URL);
+        }
         String host = WebHosts.host(url);
         String site = LoginSites.site(host).orElse(host);
-        if (siteBlocks.forUser(user.id()).test(url)) {
-            return status(BLOCKED_SITE);
-        }
         ReentrantLock lock = locks[Math.floorMod((user.id() + ":" + site).hashCode(), LOCK_STRIPES)];
         lock.lock();
         try {
@@ -267,15 +265,11 @@ class ServiceConnects implements ServiceConnectRequests {
         Map<String, Object> body;
         try {
             BrowserTabControl.requireWebAddress(now);
-            if (siteBlocks.forUser(user.id()).test(now)) {
-                body = status(BLOCKED_SITE);
-            } else {
-                Optional<SiteOwner> owner = owners.owner(user, now);
-                if (owner.isEmpty()) {
-                    return Optional.empty();
-                }
-                body = connectPlugin(user, origin.id(), owner.get().connectorId(), then);
+            Optional<SiteOwner> owner = owners.owner(user, now);
+            if (owner.isEmpty()) {
+                return Optional.empty();
             }
+            body = connectPlugin(user, origin.id(), owner.get().connectorId(), then);
         } catch (IllegalArgumentException ex) {
             body = status(INVALID_URL);
         } catch (RuntimeException ex) {
@@ -287,7 +281,7 @@ class ServiceConnects implements ServiceConnectRequests {
     }
 
 
-    /** 이 연결 요청이 연 탭을 닫는다. 막는 사이트로 옮겨 간 탭도 닫아야 하므로 일반 닫기(막는 사이트를 건너뜀)가 아니라 연 쪽이 회수하는 길을 쓴다. */
+    /** 이 연결 요청이 연 탭을 닫는다. 공개 웹이 아닌 주소로 옮겨 간 탭도 닫아야 하므로 일반 닫기(그런 탭을 건너뜀)가 아니라 연 쪽이 회수하는 길을 쓴다. */
     private void close(CurrentUser user, String tab) {
         leftTabs.close(user.id(), tab, clock.instant());
     }

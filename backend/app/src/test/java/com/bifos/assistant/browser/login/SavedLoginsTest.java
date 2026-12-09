@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.browser.application.BrowserLoginHold;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserPurge;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
@@ -48,7 +47,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -99,9 +97,6 @@ class SavedLoginsTest {
     BinaryCipher cipher;
 
     @Autowired
-    BrowserSiteBlocks siteBlocks;
-
-    @Autowired
     Clock clock;
 
     @Autowired
@@ -116,15 +111,8 @@ class SavedLoginsTest {
     private final List<Long> userIds = new ArrayList<>();
 
 
-    @BeforeEach
-    void setUp() {
-        jdbc.update("DELETE FROM group_setting WHERE setting_key = 'BROWSER_BLOCKED_SITES'");
-    }
-
-
     @AfterEach
     void tearDown() {
-        jdbc.update("DELETE FROM group_setting WHERE setting_key = 'BROWSER_BLOCKED_SITES'");
         for (Long id : userIds) {
             jdbc.update("DELETE FROM work_log WHERE user_id = ?", id);
             jdbc.update("DELETE FROM browser_saved_login WHERE user_id = ?", id);
@@ -219,25 +207,20 @@ class SavedLoginsTest {
 
 
     @Test
-    @DisplayName("막는 사이트와 관리자가 더한 사이트, 사이트 밖의 로그인 호스트는 저장하지 않고 계정 로그인 화면은 저장한다")
-    void blocksLoginBlockedSites() {
+    @DisplayName("합성 은행의 로그인은 같은 사이트의 공개 호스트에서 저장하고 다른 사이트와 내부 주소에서는 거절하며, 저장 스위치를 끄면 저장하지 않는다")
+    void savesOnlyForPublicHostsOfSite() {
         Long owner = user();
-        siteBlocks.replace(1L, List.of("example-blocked.test"));
-
-        assertThat(savedLogins.save(owner, "kbstar.com", "obank.kbstar.com", credentials(USERNAME, PASSWORD)))
-            .isEqualTo(SaveOutcome.BLOCKED);
-        assertThat(savedLogins.save(owner, "example-blocked.test", "login.example-blocked.test",
-            credentials(USERNAME, PASSWORD))).isEqualTo(SaveOutcome.BLOCKED);
-        assertThat(savedLogins.save(owner, "myaccount.google.com", "myaccount.google.com",
-            credentials(USERNAME, PASSWORD))).isEqualTo(SaveOutcome.BLOCKED);
-        assertThat(savedLogins.save(owner, "naver.com", "evil.example", credentials(USERNAME, PASSWORD)))
-            .isEqualTo(SaveOutcome.BLOCKED);
-        assertThat(repository.findByUserIdOrderBySiteAsc(owner)).isEmpty();
-
-        assertThat(savedLogins.save(owner, "google.com", "accounts.google.com", credentials(USERNAME, PASSWORD)))
+        assertThat(savedLogins.save(owner, "bank.example", "login.bank.example", credentials(USERNAME, PASSWORD)))
             .isEqualTo(SaveOutcome.SAVED);
-        assertThat(savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
-            .isEqualTo(SaveOutcome.SAVED);
+        assertThat(savedLogins.save(owner, "bank.example", "other.example", credentials(USERNAME, PASSWORD)))
+            .isEqualTo(SaveOutcome.BLOCKED);
+        assertThat(savedLogins.save(owner, "office.internal", "login.office.internal", credentials(USERNAME, PASSWORD)))
+            .isEqualTo(SaveOutcome.BLOCKED);
+
+        // 금융 사이트도 저장 스위치를 끄면 값을 바꾸지 않는다
+        savedLogins.setEnabled(owner, "bank.example", false);
+        assertThat(savedLogins.save(owner, "bank.example", "login.bank.example", credentials(USERNAME, "new-" + PASSWORD)))
+            .isEqualTo(SaveOutcome.DISABLED);
     }
 
 
@@ -265,9 +248,9 @@ class SavedLoginsTest {
     void refusesWithoutEncryptionOrSetting() {
         Long owner = user();
         SavedLogins off = new SavedLogins(
-            new SavedLoginProperties(false), cipher, repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs, browsers, loginHold, cookies, browserService);
+            new SavedLoginProperties(false), cipher, repository, clock, new TransactionTemplate(transactions), workLogs, browsers, loginHold, cookies, browserService);
         SavedLogins noKek = new SavedLogins(
-            new SavedLoginProperties(true), new DisabledCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs,
+            new SavedLoginProperties(true), new DisabledCipher(), repository, clock, new TransactionTemplate(transactions), workLogs,
             browsers, loginHold, cookies, browserService);
 
         assertThat(off.available()).isFalse();
@@ -285,7 +268,7 @@ class SavedLoginsTest {
     void keyFailureLeavesNoRowAndListStillWorks() {
         Long owner = user();
         SavedLogins brokenKey = new SavedLogins(
-            new SavedLoginProperties(true), new BrokenKeyCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs,
+            new SavedLoginProperties(true), new BrokenKeyCipher(), repository, clock, new TransactionTemplate(transactions), workLogs,
             browsers, loginHold, cookies, browserService);
         assertThat(brokenKey.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
             .isEqualTo(SaveOutcome.UNAVAILABLE);
@@ -294,7 +277,7 @@ class SavedLoginsTest {
         savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
         savedLogins.save(owner, "wanted.jobs", "id.wanted.jobs", credentials(USERNAME, PASSWORD));
         SavedLogins noKek = new SavedLogins(
-            new SavedLoginProperties(true), new DisabledCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs,
+            new SavedLoginProperties(true), new DisabledCipher(), repository, clock, new TransactionTemplate(transactions), workLogs,
             browsers, loginHold, cookies, browserService);
         SavedLoginList list = noKek.list(owner);
         assertThat(list.available()).isFalse();
@@ -305,22 +288,6 @@ class SavedLoginsTest {
             assertThat(item.site()).isEqualTo("naver.com");
             assertThat(item.enabled()).isFalse();
             assertThat(item.username()).isEqualTo(USERNAME);
-        });
-    }
-
-
-    @Test
-    @DisplayName("저장 뒤 관리자가 그 사이트를 막으면 값은 남고 목록에서 막힌 사이트로 보인다")
-    void listsBlockedAfterAdminBlocks() {
-        Long owner = user();
-        savedLogins.save(owner, "shop.example", "login.shop.example", credentials(USERNAME, PASSWORD));
-        assertThat(savedLogins.list(owner).items()).singleElement().satisfies(item -> assertThat(item.blocked()).isFalse());
-
-        siteBlocks.replace(1L, List.of("shop.example"));
-
-        assertThat(savedLogins.list(owner).items()).singleElement().satisfies(item -> {
-            assertThat(item.blocked()).isTrue();
-            assertThat(item.siteName()).isEqualTo("shop.example");
         });
     }
 

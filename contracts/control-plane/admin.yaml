@@ -435,48 +435,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: PUT /api/v1/admin/browsers/agent-control
-  /api/v1/admin/browsers/blocked-sites:
-    get:
-      tags:
-      - admin
-      operationId: blockedSites
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AdminBlockedSitesView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: GET /api/v1/admin/browsers/blocked-sites
-    put:
-      tags:
-      - admin
-      operationId: setBlockedSites
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AdminBlockedSitesRequest'
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AdminBlockedSitesView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: PUT /api/v1/admin/browsers/blocked-sites
   /api/v1/admin/browsers/{id}:
     delete:
       tags:
@@ -2951,27 +2909,6 @@ components:
         maxCharsMax:
           type: integer
           format: int64
-    AdminBlockedSitesRequest:
-      type: object
-      properties:
-        sites:
-          type: array
-          items:
-            type: string
-    AdminBlockedSitesView:
-      type: object
-      required: [defaults, sites, readable]
-      properties:
-        defaults:
-          type: array
-          items:
-            type: string
-        sites:
-          type: array
-          items:
-            type: string
-        readable:
-          type: boolean
     AdminAgentControlRequest:
       type: object
       properties:

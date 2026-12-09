@@ -154,7 +154,7 @@
     if (kind === "input") row.input_type = cut((el.getAttribute("type") || "text").toLowerCase(), 20);
     if (el.disabled) row.disabled = true;
     if (el.readOnly) row.readonly = true;
-    // 링크의 목적지다. 서버가 막는 사이트인지 보고 모델에는 주지 않는다
+    // 링크의 목적지다. 서버가 공개 웹 주소인지 보고 모델에는 주지 않는다
     if (kind === "link" && el.href) row.href = String(el.href);
     if (reason) {
       row.human_only = true;

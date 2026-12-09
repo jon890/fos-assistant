@@ -122,9 +122,9 @@ public class BrowserPageActs {
             if (page.isEmpty()) {
                 return new PageActResult(PageActStatus.UNKNOWN_TAB, 0);
             }
-            Predicate<String> readable = tabs.readable(userId);
+            Predicate<String> readable = url -> !BrowserTabControl.nonPublicAddress(url);
             if (!readable.test(page.get().url())) {
-                return new PageActResult(PageActStatus.BLOCKED_SITE, 0);
+                return new PageActResult(PageActStatus.NON_PUBLIC_ADDRESS, 0);
             }
             if ((purchaseScope != null || expectedUrl != null) && !page.get().url().equals(expectedUrl)) {
                 return new PageActResult(PageActStatus.SCREEN_CHANGED, 0);
@@ -177,9 +177,9 @@ public class BrowserPageActs {
                 return new PageClick(PageClick.Status.UNKNOWN_TAB, "");
             }
             String site = WebHosts.host(page.get().url());
-            Predicate<String> readable = tabs.readable(userId);
+            Predicate<String> readable = url -> !BrowserTabControl.nonPublicAddress(url);
             if (!readable.test(page.get().url())) {
-                return new PageClick(PageClick.Status.BLOCKED_SITE, site);
+                return new PageClick(PageClick.Status.NON_PUBLIC_ADDRESS, site);
             }
             if (owned.test(page.get().url())) {
                 return new PageClick(PageClick.Status.OWNED_SITE, site);
@@ -251,9 +251,9 @@ public class BrowserPageActs {
             }
             Object href = element.get().get(PageRead.HREF);
             if ("link".equals(element.get().get("kind"))) {
-                // 링크는 누르지 않는다. 목적지도 읽기와 같은 판정(공개 웹 주소, 막는 사이트)을 다시 지난다
+                // 링크는 누르지 않는다. 목적지도 읽기와 같은 판정(공개 웹 주소)을 다시 지난다
                 if (!(href instanceof String target) || !guard.readable().test(target)) {
-                    return PageClick.Status.BLOCKED_SITE;
+                    return PageClick.Status.NON_PUBLIC_ADDRESS;
                 }
                 if (guard.owned().test(target)) {
                     return PageClick.Status.OWNED_SITE;

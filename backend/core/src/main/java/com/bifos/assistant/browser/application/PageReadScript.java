@@ -168,7 +168,7 @@ final class PageReadScript {
             String reason = row.path("reason").asString("");
             String href = "link".equals(kind) ? row.path("href").asString("") : "";
             if (!href.isEmpty() && !allowed.test(href)) {
-                // 목적지가 공개 웹 주소가 아니거나 막는 사이트인 링크는 누르지 않고 사람에게 넘긴다. 목적지는 모델에 주지 않는다
+                // 목적지가 공개 웹 주소가 아닌 링크는 누르지 않고 사람에게 넘긴다. 목적지는 모델에 주지 않는다
                 element.put("human_only", true);
                 element.put("reason", "blocked");
             } else if (row.path("human_only").asBoolean(false)) {

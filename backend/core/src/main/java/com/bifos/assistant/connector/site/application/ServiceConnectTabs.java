@@ -1,7 +1,6 @@
 package com.bifos.assistant.connector.site.application;
 
 import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
@@ -35,7 +34,6 @@ public class ServiceConnectTabs {
     };
     private final LoginPages pages;
     private final ConnectorSiteOwners owners;
-    private final BrowserSiteBlocks siteBlocks;
 
 
     public void remember(Long userId, Long originExecutionId, String tabId, String site, boolean then) {
@@ -66,7 +64,7 @@ public class ServiceConnectTabs {
     boolean allowed(CurrentUser user, String url) {
         try {
             BrowserTabControl.requireWebAddress(url);
-            return !siteBlocks.forUser(user.id()).test(url) && owners.owner(user, url).isEmpty();
+            return owners.owner(user, url).isEmpty();
         } catch (IllegalArgumentException ex) {
             return false;
         } catch (RuntimeException ex) {

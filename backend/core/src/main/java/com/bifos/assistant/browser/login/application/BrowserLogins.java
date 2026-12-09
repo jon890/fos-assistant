@@ -183,7 +183,7 @@ public class BrowserLogins {
 
     /**
      * 카드가 원격 화면을 연다. 로그인 탭이 없으면 로그인 잠금을 잡고 새로 열고, 그 탭에 제출 감지를 건다(설계 「PR2 저장」 의 원격 화면 예외). 돌려준
-     * {@code tab} 이 화면으로 열 탭이다. 로그인 탭을 열지 못하면(막는 사이트, {@code https} 아님) 멈춘 탭을 감지 없이 연다.
+     * {@code tab} 이 화면으로 열 탭이다. 로그인 탭을 열지 못하면(공개 웹 주소나 {@code https} 가 아님) 멈춘 탭을 감지 없이 연다.
      *
      * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}
      */

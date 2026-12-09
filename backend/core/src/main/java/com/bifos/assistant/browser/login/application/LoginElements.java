@@ -1,7 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -28,7 +28,6 @@ public class LoginElements {
 
     private final BrowserLoginDriver driver;
     private final BrowserLoginHold loginHold;
-    private final BrowserSiteBlocks sites;
 
 
     /** 그 탭의 화면 요약이다. 읽지 못하면 빈 값이다. 카드에서 사람이 부른 것이라 사람 차지 동안에도 읽는다. */
@@ -43,7 +42,7 @@ public class LoginElements {
      */
     public Optional<LoginScreenDigest> digest(Long userId, String tab, List<String> refs) {
         String expression = LoginScreenScript.digest(refs);
-        Predicate<String> blocked = sites.forUser(userId);
+        Predicate<String> blocked = BrowserTabControl::nonPublicAddress;
         return driver.onTab(userId, tab, connection -> LoginScreenScript.read(connection, expression, blocked));
     }
 
@@ -95,7 +94,7 @@ public class LoginElements {
         if (!loginHold.guarded(userId).contains(tab.tab())) {
             return false;
         }
-        Predicate<String> blocked = sites.forUser(userId);
+        Predicate<String> blocked = BrowserTabControl::nonPublicAddress;
         try (BrowserUsageHandle ignored = driver.agentHold(userId, tab.tab())) {
             return driver.onTab(userId, tab.tab(), connection -> {
                 LoginScreenDigest digest = LoginScreenScript.read(connection, LoginScreenScript.DIGEST, blocked);

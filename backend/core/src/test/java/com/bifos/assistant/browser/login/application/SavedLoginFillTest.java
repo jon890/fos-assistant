@@ -14,7 +14,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -62,13 +61,12 @@ class SavedLoginFillTest {
 
     private final SavedLogins saved = mock(SavedLogins.class);
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-    private final BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
     private final SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
     private final LoginElements elements = mock(LoginElements.class);
     private final LoginJudging judging = mock(LoginJudging.class);
     private final LoginFill loginFill = mock(LoginFill.class);
     private final LoginEndCheck endCheck = mock(LoginEndCheck.class);
-    private final SavedLoginFill fill = new SavedLoginFill(saved, driver, sites, workLogs, elements, judging, loginFill, endCheck);
+    private final SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, endCheck);
     private final LoginTab tab = new LoginTab("LOGIN1", "nid.naver.com", () -> {
     });
     private final LoginForm form = new LoginForm(LOGIN, 1, false,
@@ -88,7 +86,6 @@ class SavedLoginFillTest {
         when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 3, null)));
         when(saved.open(eq(OWNER), eq("naver.com"), anySet())).thenAnswer(ignored -> Optional.of(new LoginCredentials(
             USER.getBytes(StandardCharsets.UTF_8), SECRET.getBytes(StandardCharsets.UTF_8))));
-        when(sites.loginForUser(anyLong())).thenReturn(url -> false);
         LoginScreenDigest digest = mock(LoginScreenDigest.class);
         when(elements.digest(eq(OWNER), anyString())).thenReturn(Optional.of(digest));
         when(judging.now(any(), any())).thenAnswer(call -> Optional.ofNullable(screens.size() > 1 ? screens.poll() : screens.peek()));
@@ -373,16 +370,12 @@ class SavedLoginFillTest {
 
 
     @Test
-    @DisplayName("그 줄의 등록 도메인 밖이나 막는 사이트의 화면에는 넣지 않고 BLOCKED 를 기록하며, 쓸 수 있는 저장값이 없으면 기록 없이 넣지 않는다")
+    @DisplayName("그 줄의 등록 도메인 밖의 화면에는 넣지 않고 BLOCKED 를 기록하며, 쓸 수 있는 저장값이 없으면 기록 없이 넣지 않는다")
     void refusesOtherHostsAndMissingValues() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4));
         LoginForm other = new LoginForm("https://login.naver.example.com/login", 1, false, form.fields());
         assertThat(fill.card(entry, other, LoginStep.CREDENTIALS)).isEmpty();
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
-
-        when(sites.loginForUser(anyLong())).thenReturn(url -> true);
-        assertThat(fill.card(entry, form, LoginStep.CREDENTIALS)).isEmpty();
-        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.BLOCKED, SavedLoginReason.SITE_BLOCKED);
 
         when(saved.target(OWNER, "naver.com")).thenReturn(Optional.empty());
         assertThat(fill.card(entry, form, LoginStep.CREDENTIALS)).isEmpty();

@@ -1,7 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -39,7 +39,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -73,7 +72,6 @@ public class SavedLogins implements BrowserStartupCookies {
     private final SavedLoginProperties properties;
     private final BinaryCipher cipher;
     private final BrowserSavedLoginRepository repository;
-    private final BrowserSiteBlocks siteBlocks;
     private final Clock clock;
     private final TransactionTemplate transactions;
     private final SavedLoginWorkLogs workLogs;
@@ -99,7 +97,7 @@ public class SavedLogins implements BrowserStartupCookies {
             }
             String siteKey = LoginSites.key(site);
             String host = LoginSites.key(loginHost);
-            if (!LoginSites.belongs(host, siteKey) || siteBlocks.loginForUser(userId).test(url(host))) {
+            if (!LoginSites.belongs(host, siteKey) || BrowserTabControl.nonPublicAddress(url(host))) {
                 return SaveOutcome.BLOCKED;
             }
             if (!fits(credentials.username()) || !fits(credentials.password())) {
@@ -160,7 +158,7 @@ public class SavedLogins implements BrowserStartupCookies {
         String siteKey = LoginSites.key(site);
         String host = LoginSites.key(loginHost);
         if (!available() || method.kind() != LoginMethod.Kind.PROVIDER || !LoginSites.belongs(host, siteKey)
-            || siteBlocks.loginForUser(userId).test(url(host))) {
+            || BrowserTabControl.nonPublicAddress(url(host))) {
             return;
         }
         retrying(() -> transactions.execute(status -> {
@@ -267,7 +265,6 @@ public class SavedLogins implements BrowserStartupCookies {
      */
     public SavedLoginList list(Long userId) {
         Instant now = clock.instant();
-        Predicate<String> blocked = siteBlocks.loginForUser(userId);
         List<BrowserSavedLogin> rows = repository.findByUserIdOrderBySiteAsc(userId);
         boolean showUsernames = rows.stream().anyMatch(BrowserSavedLogin::hasValues) && workLogs.listing(userId);
         List<SavedLoginList.Item> items = rows.stream()
@@ -279,7 +276,6 @@ public class SavedLogins implements BrowserStartupCookies {
                 row.savedAt(),
                 row.lastUsedAt(),
                 row.status(),
-                blocked.test(url(row.loginHost())),
                 row.enabled(),
                 SavedLoginList.History.of(row.readHistory(), now),
                 LoginMethod.parse(row.loginMethod()).map(LoginMethod::withoutAccount).orElse(null)))

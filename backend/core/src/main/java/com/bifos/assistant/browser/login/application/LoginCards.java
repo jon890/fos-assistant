@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
@@ -28,7 +28,6 @@ public class LoginCards {
 
     private final BrowserLoginDriver driver;
     private final SavedLogins savedLogins;
-    private final BrowserSiteBlocks sites;
     private final LoginWaits waits;
 
 
@@ -76,7 +75,7 @@ public class LoginCards {
 
 
     /**
-     * 카드에 간편 로그인 선택지나 기억한 방식을 더한다. 로그인을 막는 사이트나 그룹이 막은 사이트면 더하지 않는다. 그 사이트의 방식이 사이트 자체 아이디면
+     * 카드에 간편 로그인 선택지나 기억한 방식을 더한다. 공개 웹 주소가 아니면 더하지 않는다. 그 사이트의 방식이 사이트 자체 아이디면
      * 그대로, 간편 로그인이면 그 방식을, 모르면 판단이 고른 간편 로그인 단추가 있을 때 선택지를 더한다(스펙 DECISION60).
      *
      * @param url 그 화면의 주소
@@ -84,7 +83,7 @@ public class LoginCards {
      * @param ignoreMethod 기억한 방식과 같은 글의 단추를 이 흐름에서 찾지 못했다. 방식을 모르는 것처럼 선택지를 다시 보인다(스펙 REQ21)
      */
     LoginCardState offer(Long userId, String site, LoginCardState state, String url, List<LoginCardState.Choice> found, boolean ignoreMethod) {
-        if (sites.loginForUser(userId).test(url) || sites.forUser(userId).test(url)) {
+        if (BrowserTabControl.nonPublicAddress(url)) {
             return state;
         }
         Optional<LoginMethod> method = savedLogins.method(userId, site).filter(known -> !ignoreMethod || known.kind() == LoginMethod.Kind.SITE);
