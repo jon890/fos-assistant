@@ -13,7 +13,7 @@ public interface BrowserServiceLink {
     void handKey(String profileKey, String containerId);
 
 
-    /** 남은 열쇠 파일을 지운다. 던지지 않는다. */
+    /** 남은 열쇠 파일을 지운다. 던지지 않는다. 새 이미지는 열쇠를 읽고 지우지만 옛 이미지는 지우지 않아, 준비된 뒤에도 부른다. */
     void dropKey(String profileKey);
 
 

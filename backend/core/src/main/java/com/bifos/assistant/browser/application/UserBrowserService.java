@@ -323,7 +323,10 @@ public class UserBrowserService {
     }
 
 
-    /** 서비스가 서명이 확인되고 동작 목록이 맞는 준비 응답을 주면 아직 {@code STARTING} 인 동안 복원된 탭을 닫고 대기 쿠키를 지운 뒤 열어 준다. 컨테이너가 끝났으면 다 기다리지 않는다. 시간이 지났을 때 서비스의 마지막 답이 맞지 않거나 닿지 못함이면 {@code service_unready} 다. */
+    /**
+     * 서비스가 서명이 확인되고 동작 목록이 맞는 준비 응답을 주면 아직 {@code STARTING} 인 동안 복원된 탭을 닫고 대기 쿠키를 지운 뒤 열어 준다.
+     * 컨테이너가 끝났으면 다 기다리지 않는다. 시간이 지났을 때 서비스의 마지막 답이 맞지 않거나 닿지 못함이면 {@code service_unready} 다.
+     */
     private Optional<String> awaitReady(UserBrowser browser, String containerId) {
         Instant deadline = clock.instant().plus(properties.current().startTimeout());
         ServiceState last = null;
@@ -334,14 +337,11 @@ public class UserBrowserService {
             }
             if (address.isPresent() && last == ServiceState.READY) {
                 service.trim(browser.id(), containerId, address.get());
-                // 새 이미지는 읽고 지운다. 옛 이미지는 지우지 않아 여기서 지운다
                 service.dropKey(browser.profileKey());
                 return loginHold.exclusive(browser.userId(), () -> {
                     startupCookies.clearPending(browser.userId(), address.get());
-                    Instant now = clock.instant();
-                    // 줄을 RUNNING 으로 저장하기 전에 잡아, RUNNING 으로 보이는 순간에 이미 사람이 쥔 상태가 되게 한다
-                    holds.restoreKept(browser.userId(), now);
-                    browser.markRunning(containerId, now);
+                    browser.markRunning(containerId, clock.instant());
+                    holds.restoreKept(browser.userId(), browser.startedAt()); // 저장 전에 잡는다. 까닭은 그 메서드가 갖는다
                     save(browser);
                     return Optional.empty();
                 });
