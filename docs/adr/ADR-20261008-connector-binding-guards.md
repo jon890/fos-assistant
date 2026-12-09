@@ -4,6 +4,7 @@
 - Date: 2026-10-08
 - **사실 갱신(2026-12-04)**: 연결 값은 이제 profile `.env` 에 두지 않고 도구 호출마다 Control Plane 이 내준다([ADR-20261202 / connector-secrets](ADR-20261202-connector-secrets.md)). 실행 공간 정책 밖 profile 은 셸을 켜지 못한다([ADR-20261120 / no-local-shell](ADR-20261120-no-local-shell.md)). 아래 맥락의 "셸이 `.env` 를 읽는다" 는 이 결정을 정할 때의 사실이다. 두 칸의 판정은 그대로 돈다
 - [ADR-20261204 / connector-binding](ADR-20261204-connector-binding.md) 의 "연결은 여러 에이전트에 붙는다" 에 커넥터가 고르는 예외를 둔다. 실행 공간은 [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 것이다.
+- [ADR-20261007 / connector-owner-attachments](ADR-20261007-connector-owner-attachments.md) 에서 디렉터리를 확인하지 못했을 때의 오류 코드를 `CONNECTOR_BIND_CONFLICT` 에서 `AGENT_SANDBOX_UNAVAILABLE` 로 바꾼다. 거절한다는 결정은 그대로다.
 
 ### 결정
 
