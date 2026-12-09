@@ -704,6 +704,47 @@ class BrowserTurnsTest {
 
 
     /** 사람이 가져온 사람 차지다. */
+    @Test
+    @DisplayName("평가 문항의 대화를 비우면 그 대화의 확인 대기 자리가 빠지고 창을 정리한 뒤 기다리던 다른 대화의 일이 차례를 받는다")
+    void droppingConversationFreesHeldSeat() {
+        turns.request(USER, "turn:1", 10L, false);
+        turns.request(USER, "subtask:3", 10L, true);
+        seats.release(USER, "turn:1");
+        states.put("turn:1", HolderState.HOLDING);
+        assertThat(turns.request(USER, "turn:2", 20L, false).reason()).isEqualTo(BrowserTurnReason.HELD);
+
+        seats.dropConversation(USER, 10L);
+
+        assertThat(turns.known(USER, "turn:1")).isFalse();
+        assertThat(turns.known(USER, "subtask:3")).isFalse();
+        Mockito.verify(screens).trim(USER, true);
+        assertThat(granted).contains(new BrowserTurnGranted(USER, "turn:2"));
+        assertThat(turns.request(USER, "turn:2", 20L, false).granted()).isTrue();
+        turns.refresh(USER);
+        assertThat(turns.known(USER, "turn:1")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("대화를 비워도 다른 대화의 맡아 둔 자리와 다른 사용자의 줄은 그대로 남는다")
+    void droppingConversationKeepsOthers() {
+        Long other = 8L;
+        turns.request(USER, "turn:1", 10L, false);
+        seats.release(USER, "turn:1");
+        states.put("turn:1", HolderState.HOLDING);
+        turns.request(other, "turn:5", 10L, false);
+        seats.release(other, "turn:5");
+        states.put("turn:5", HolderState.HOLDING);
+
+        seats.dropConversation(USER, 30L);
+        seats.dropConversation(9L, 10L);
+
+        assertThat(turns.request(USER, "turn:2", 20L, false).reason()).isEqualTo(BrowserTurnReason.HELD);
+        assertThat(turns.request(other, "turn:6", 20L, false).reason()).isEqualTo(BrowserTurnReason.HELD);
+        Mockito.verify(screens, Mockito.never()).trim(USER, true);
+    }
+
+
     private HumanCharge taken() {
         return new HumanCharge(true, false, clock.instant().minusSeconds(600), clock.instant(), null);
     }

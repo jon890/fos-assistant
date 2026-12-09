@@ -1,12 +1,12 @@
 // research-pickle 스킬의 mirroir.ts 가 화면 글자를 꺼내고, 빠진 곳을 찾고, 화면을 잇는 규칙을 본다. 실제 미러링은 부르지 않는다.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { covered, mergeScreens, ocrLines, overlaps, screenLines } from "../../.claude/skills/research-pickle/scripts/mirroir.ts";
+import { covered, mergeScreens, ocrLines, overlaps, liveGroupMembers, parseRunSteps, recordingFile, runWithin, screenLines } from "../../.claude/skills/research-pickle/scripts/mirroir.ts";
 
 const RAW = [
   "Screen elements (tap coordinates in points):",
@@ -106,4 +106,93 @@ test("recognize-text 의 정규화 좌표(원점 왼쪽 아래)를 위에서 아
   ];
   assert.deepEqual(ocrLines(rows), ["피클", "위 메시지", "아래 메시지", "메시지 보내기"]);
   assert.deepEqual(ocrLines(rows, { top: 195, bottom: 750, height: 898 }), ["위 메시지", "아래 메시지"]);
+});
+
+test("record --run 의 글을 ; 와 줄바꿈으로 나눠 mirror.ts 동작과 wait 로 바꾸고, 빈 동작은 건너뛴다", () => {
+  assert.deepEqual(parseRunSteps("tap 140 838; wait 1500;\n key 53 cmd ;; trackpad 205 400 -450"), [
+    { kind: "mirror", args: ["tap", "140", "838"] },
+    { kind: "wait", ms: 1500 },
+    { kind: "mirror", args: ["key", "53", "cmd"] },
+    { kind: "mirror", args: ["trackpad", "205", "400", "-450"] },
+  ]);
+});
+
+test("record --run 은 녹화를 켜기 전에 받지 않는 명령, 숫자가 아닌 인자, 빈 동작을 사용법 오류로 막는다", () => {
+  assert.throws(() => parseRunSteps("see explore-1"), /만 받는다/);
+  assert.throws(() => parseRunSteps("tap 140 abc"), /숫자다/);
+  assert.throws(() => parseRunSteps("tap"), /인자가 없다/);
+  assert.throws(() => parseRunSteps("wait"), /하나를 받는다/);
+  assert.throws(() => parseRunSteps("wait -5"), /0 이상/);
+  assert.throws(() => parseRunSteps(" ; \n "), /동작이 없다/);
+});
+
+test("stop_recording 응답에서 녹화 파일 경로를 꺼내고, 경로가 없으면 없다고 돌려준다", () => {
+  assert.equal(recordingFile("Recording saved to: /tmp/mirroir rec/2026-12-10.mov"), "/tmp/mirroir rec/2026-12-10.mov");
+  assert.equal(recordingFile("Recording stopped but no file was produced"), undefined);
+});
+
+test("record --run 을 넘기기 횟수나 --scroll, --wait 와 함께 주거나 동작이 틀리면 미러링을 건드리기 전에 사용법 오류로 끝난다", () => {
+  const script = fileURLToPath(new URL("../../.claude/skills/research-pickle/scripts/mirroir.ts", import.meta.url));
+  for (const [args, message] of [
+    [["record", "5", "--run", "tap 1 2"], /함께 주지 않는다/],
+    [["record", "--run", "tap 1 2", "--scroll", "205,400,300"], /함께 주지 않는다/],
+    [["record", "--run", "tap 1 2", "--wait", "10"], /함께 주지 않는다/],
+    [["record", "--run", "see a"], /만 받는다/],
+    [["record", "--run", "tap 1 2", "--timeout", "0"], /0 보다 크다/],
+  ] as const) {
+    const result = spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+    assert.equal(result.status, 2, args.join(" "));
+    assert.match(result.stderr, message);
+  }
+});
+
+test("record --run 의 동작이 --timeout 안에 끝나지 않으면 남은 동작을 멈추고 녹화를 끈 뒤 녹화 파일을 남기고 1 로 끝난다", () => {
+  // 가짜 mirroir-mcp 는 녹화 시작과 종료에만 답하고, 종료 때 미리 만든 녹화 파일 경로를 돌려준다
+  const bin = mkdtempSync(join(tmpdir(), "fake-npx-"));
+  const mov = join(bin, "recording.mov");
+  writeFileSync(mov, "");
+  writeFileSync(
+    join(bin, "npx"),
+    `#!/usr/bin/env node
+const rl = require("node:readline").createInterface({ input: process.stdin });
+rl.on("line", (line) => {
+  const m = JSON.parse(line);
+  if (m.id === undefined) return;
+  const text = m.params?.name === "stop_recording" ? "Recording saved to: ${mov}" : "ok";
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text }] } }) + "\\n");
+});
+`,
+  );
+  chmodSync(join(bin, "npx"), 0o755);
+  const script = fileURLToPath(new URL("../../.claude/skills/research-pickle/scripts/mirroir.ts", import.meta.url));
+  const result = spawnSync(process.execPath, [script, "record", "--run", "wait 100; wait 5000; tap 1 2", "--timeout", "1"], {
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+  });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /1초 제한 안에 동작이 끝나지 않아 wait 5000 부터 멈췄다/);
+  assert.match(result.stderr, /녹화 파일을 남긴다: .*recording\.mov/);
+  assert.equal(existsSync(mov), true);
+});
+
+test("record --run 의 동작이 시간 제한을 넘기면 동작이 띄운 하위 프로세스까지 끄고, 그 뒤에는 입력이 더 일어나지 않는다", async () => {
+  // mirror.ts 가 mirror.swift 바이너리를 자식으로 띄우는 구조를 흉내 낸다. 손자가 1초 뒤 파일을 쓰면 입력이 남은 것이다
+  const dir = mkdtempSync(join(tmpdir(), "run-within-"));
+  const marker = join(dir, "late-input");
+  const grandchild = `setTimeout(() => require("node:fs").writeFileSync(${JSON.stringify(marker)}, "x"), 1000)`;
+  const parent = `require("node:child_process").spawnSync(process.execPath, ["-e", ${JSON.stringify(grandchild)}])`;
+  await assert.rejects(runWithin(process.execPath, ["-e", parent], 300, "가짜 입력"), /제한 시간 안에 끝나지 않아 껐다/);
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.equal(existsSync(marker), false);
+});
+
+test("시간 안에 끝난 동작은 성공하고, 실패한 동작은 오류 글을 붙여 실패한다", async () => {
+  await runWithin(process.execPath, ["-e", ""], 5000, "빈 동작");
+  await assert.rejects(runWithin(process.execPath, ["-e", "console.error('입력 거절'); process.exit(3)"], 5000, "거절 동작"), /거절 동작 실패: 입력 거절/);
+});
+
+test("프로세스 그룹에 남은 것을 볼 때 좀비(끝났지만 회수되지 않은 프로세스)와 다른 그룹은 빼고 도는 프로세스만 센다", () => {
+  const ps = ["  101   100 S", "  102   100 Z", "  100   100 Zs", "  200   200 R", ""].join("\n");
+  assert.deepEqual(liveGroupMembers(ps, 100), [101]);
+  assert.deepEqual(liveGroupMembers(["  102   100 Z", "  100   100 Z+"].join("\n"), 100), []);
 });
