@@ -10,15 +10,17 @@ import { ChevronDown } from "lucide-react";
  * <p>폭은 감싼 요소가 정하고 select 는 그 폭을 채운다. 아이콘이 감싼 요소의 오른쪽 끝에 놓이므로,
  * 호출부의 `className` 은 감싼 요소에 적용한다.
  */
-function NativeSelect({
-  className,
-  ...props
-}: React.ComponentProps<"select">) {
+function NativeSelect({ className, ...props }: React.ComponentProps<"select">) {
   return (
-    <span className={cn("relative inline-block w-full min-w-0 align-middle", className)}>
+    <span
+      className={cn(
+        "relative inline-block w-full min-w-0 align-middle",
+        className,
+      )}
+    >
       <select
         data-slot="native-select"
-        className="h-control-height w-full min-w-0 appearance-none rounded-md border border-input bg-transparent py-1 pr-8 pl-2.5 text-base transition-colors outline-none focus-visible:border-ring focus-visible:control-focus disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm"
+        className="block h-control-height w-full min-w-0 appearance-none rounded-md border border-input bg-transparent py-1 pr-8 pl-2.5 text-base transition-colors outline-none focus-visible:border-ring focus-visible:control-focus disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm"
         {...props}
       />
       <ChevronDown
