@@ -16,7 +16,7 @@ PR 은 넷이다. PR1 은 카드의 저장과 API, PR2 는 대화의 카드 화�
 | REQ5 | (PR1) 카드 상태를 할 일 상태와 "그대로 둠" 사건으로 정한다. 아래 "카드 상태" 표. (PR2) 단추는 `ASK` 상태에서만 그린다 |
 | REQ6 | (PR3) 여럿과 없음은 지금 끝내기 결과(`ambiguous`, `not_found`) 그대로이고 카드를 만들지 않는다. 받아들이지 않은 제안과 맞으면 새 결과 `not_accepted` 를 준다. 한 메시지의 여러 할 일은 모델이 할 일마다 도구를 부르므로 분명한 것만 카드가 된다 |
 | REQ7 | (PR3) 실행 나누기가 맡긴 실행, 먼저 살펴보기 트리, 점검 대화, 대화 없는 실행을 지금처럼 `not_directed` 로 두고, 예약 작업 실행은 지금처럼 바로 끝낸다 |
-| REQ8 | (PR4) 바깥 글을 읽지 않은 대화의 사람 메시지 실행은 `userDirected` 가 참이라 바로 끝낸다. 기본 대화에서 바깥 글을 읽었는지는 지금 session 이 시작한 뒤만 본다(스펙 DECISION16). 아래 "실행 나누기" |
+| REQ8 | (PR4) 바깥 글을 읽지 않은 대화의 사람 메시지 실행은 `userDirected` 가 참이라 바로 끝낸다. 기본 대화에서 바깥 글을 읽었는지는 지금 session 과 바로 앞 session 에서만 본다(스펙 DECISION16). 아래 "실행 나누기" |
 | REQ9 | (PR3) 이 기능의 묶음 파일 `follow-up-confirm-card.json` 을 더한다. 작업 트리 묶음의 문항은 바꾸지 않는다. 아래 "품질 묶음" |
 | REQ10 | (PR1) `FollowUpConfirmCards.show` 가 같은 답과 같은 할 일의 카드를 하나로, 한 답의 카드 수를 `FollowUpAgentRequests.MAX_DIRECT_PER_EXECUTION` 으로, 같은 대화의 누르지 않은 카드를 다시 만들지 않게 한다. (PR3) 도구가 그 결과(`confirm_exists`, `too_many`)를 모델에 알린다 |
 | REQ11 | (PR2) "할 일" 화면과 그 API 는 바꾸지 않는다. 카드는 대화 화면에서만 그린다 |
@@ -29,7 +29,7 @@ PR 은 넷이다. PR1 은 카드의 저장과 API, PR2 는 대화의 카드 화�
 | `followup` | (PR1) 카드를 만들고 읽고 "그대로 둠" 을 받는 `FollowUpConfirmCards`(새, `followup.application`). 카드 목록과 그대로 둠 API 의 컨트롤러. (PR3) `FollowUpAgentRequests` 의 찾기를 끝내기와 카드가 함께 쓰도록 나눈다 |
 | `feedback` | (PR1) 사건 주제 종류 `FOLLOW_UP_CONFIRM`(새 enum 값)과, 그 종류를 보관 기간 정리에서 빼는 것 |
 | `mcp` | (PR3) `McpFollowUpTools` 의 실행 나누기와 결과 글, 도구 설명. (PR4) 할 일 판정의 바깥 글 범위(`McpCaptureJudge` 의 공용 판정) |
-| `chat` | (PR4) 바로 앞 session 의 시작 시각(`RoomContext` 의 새 메서드, `TurnQuestions` 가 거쳐 준다) |
+| `chat` | (PR4) 바로 앞 session 의 시작 시각(`RoomContext` 의 새 메서드, `TurnQuestions` 가 거쳐 준다)과 그 session 을 찾는 `ConversationSessionExecutions` 의 쿼리. 그 쿼리가 쓰는 칸(`conversation_id`, `hermes_session_id`, 시작 시각)의 색인이 지금 있는지 PR4 가 확인하고 없으면 더한다 |
 | `quality` 리소스 | (PR3) 이 기능의 묶음 파일 |
 | web | (PR2) 대화의 카드 컴포넌트와 읽기 훅, API 도우미 |
 
@@ -45,14 +45,14 @@ PR 은 넷이다. PR1 은 카드의 저장과 API, PR2 는 대화의 카드 화�
 PR4 가 이 조건을 기억 판정의 `McpCaptureJudge.externalRead` 와 같은 꼴로 바꾼다. PR4 전에는 카드 실행도 지금처럼 대화 전체를 본다. 그 판정은 기본 대화를 지금 Hermes session 의 첫 실행부터 보고(`TurnQuestions.externalReadSince`), 옮겨 온 줄에 답장한 대화도 바깥 글로 센다(`repliedToTransfer`). 기본 대화가 아닌 대화는 지금처럼 대화 전체를 본다.
 할 일의 판정은 기억 판정과 두 곳이 다르다.
 
-- **바로 앞 session 까지 본다(스펙 DECISION16 의 두 번째 사용자 확인, 2026-12-09).** 날이 바뀌면 `RoomContext.rollIfNewDay` 가 앞 session 을 모델로 요약하고, `carriedLead` 가 그 요약을 새 session 의 첫 성공 turn 입력 앞에 붙인다. 붙인 입력은 Hermes session 이력에 남아 그날 내내 이어진다. 요약은 바깥 글 표지로 감싸지만 [ADR-20261008 / read-data-flow](../../../adr/ADR-20261008-read-data-flow.md) 는 감싸기를 경계로 세지 않는다. 그래서 할 일 판정의 시작 시각은 지금 session 이 아니라 그 바로 앞 session 의 첫 실행이다. 앞 session 은 지금 session 이 시작하기 직전의 루트 실행이 쓴 루트 session 이고, 그 시작 시각은 `sessionStartedAt` 과 같은 방법(첫 루트 실행과 첫 질문 가운데 이른 것)으로 읽는다. `RoomContext` 에 그 시각을 내는 메서드를 더하고 `TurnQuestions` 를 거쳐 `mcp` 가 읽는다. 앞 session 이 없거나 찾지 못하면 대화 전체를 본다(엄격한 쪽)
+- **바로 앞 session 까지 본다(스펙 DECISION16 의 두 번째 사용자 확인, 2026-12-09).** 날이 바뀌면 `RoomContext.rollIfNewDay` 가 앞 session 을 모델로 요약하고, `carriedLead` 가 그 요약을 새 session 의 첫 성공 turn 입력 앞에 붙인다. 붙인 입력은 Hermes session 이력에 남아 그날 내내 이어진다. 요약은 바깥 글 표지로 감싸지만 [ADR-20261008 / read-data-flow](../../../adr/ADR-20261008-read-data-flow.md) 는 감싸기를 경계로 세지 않는다. 그래서 할 일 판정의 시작 시각은 지금 session 이 아니라 그 바로 앞 session 의 첫 실행이다. 앞 session 은 지금 session 이 시작하기 직전의 루트 실행이 쓴 루트 session 이고, 그 시작 시각은 `sessionStartedAt` 과 같은 방법(첫 루트 실행과 첫 질문 가운데 이른 것)으로 읽는다. `ConversationSessionExecutions` 에 "그 대화의 루트 실행 가운데 지금 session 시작 앞의 것이 쓴 루트 session" 을 읽는 쿼리를 더하고, `RoomContext` 가 그 session 의 시작 시각을 내며, `TurnQuestions` 를 거쳐 `mcp` 가 읽는다. 앞 session 이 없거나 찾지 못하면 대화 전체를 본다(엄격한 쪽)
 - **바깥 도구 목록.** 할 일의 목록(`McpFollowUpTools` 의 `INTERNAL_TOOLS`, 기억 목록에 할 일 목록과 끝내기를 더한 것)을 그대로 쓴다
 
 그래서 공용 판정 하나를 `McpCaptureJudge` 에 두고 시작 시각과 도구 목록을 인자로 받는다. 기억은 지금 시작 시각과 기억 목록을, 할 일은 앞 session 의 시작 시각과 할 일 목록을 준다. 답장 조건(`repliedToTransfer`)은 각자의 시작 시각으로 함께 쓴다.
 **기억 쪽은 바꾸지 않는다.** 요약은 기억 실행의 입력에도 똑같이 들어오지만, 기억은 2026-12-04 부터 출처와 상관없이 바로 저장하고 출처 표시만 남긴다([ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md)). 막는 쓰기가 아니므로 표시 범위는 지금(지금 session)대로 두고, 요약에서 온 글은 표시가 붙지 않는 것을 남는 틈으로 적는다. 기억 판정이 따로 보는 "사람 질문 없는 실행이 이력에 들어왔는가"(`hasUnaskedRun`)는 할 일 판정이 지금도 세지 않고 이번에도 세지 않는다. 그 조건은 기억의 출처 표시를 위한 것이고, 할 일에서 사람 질문 없는 실행은 아래 표의 예약 작업과 결과 전달 줄이 따로 다룬다.
 
-이 판정은 바로 만들기(`follow_up_propose`)와 바로 끝내기가 함께 쓴다. 그래서 바로 만들기도 같은 범위로 바뀐다. 예를 들어 그저께 웹 글을 읽고 어제는 읽지 않은 기본 대화에서 오늘 "할 일로 적어 줘" 는 제안이 아니라 바로 챙기는 할 일이 된다. 어제 읽었으면 오늘도 제안이다.
-**남는 위험.** 요약은 앞 session 의 이력(그 session 에 붙은 앞 요약 포함)에서 만들어져, 그저께 읽은 글이 어제 요약을 거쳐 오늘 요약에 다시 들어올 수 있다. 바로 앞 session 하나만 보는 것은 사용자 답("어제 바깥 글을 읽었으면")을 따른 것이다. 요약을 거슬러 끝까지 따지면 한 번 읽은 대화가 영원히 바깥 글을 읽은 대화가 되어 DECISION16 이 대화 전체를 보는 것과 같아진다. 두 번 요약을 거친 글이 할 일을 바로 바꾸는 길은 남는다.
+이 판정은 바로 만들기(`follow_up_propose`)와 바로 끝내기가 함께 쓴다. 그래서 바로 만들기도 같은 범위로 바뀐다. 예를 들어 그저께 웹 글을 읽고 어제는 읽지 않은 기본 대화에서 오늘 "할 일로 적어 줘" 는 제안이 아니라 바로 챙기는 할 일이 된다. 어제 읽었으면 오늘도 제안이다. 아침 브리핑이 매일 메일을 읽는 사용자는 오늘 session 에서 이미 바깥 글을 읽으므로 이 변경의 효과가 거의 없다. PR4 본문은 기대 효과를 이 범위로 적는다.
+**남는 위험.** 요약은 앞 session 의 이력(그 session 에 붙은 앞 요약 포함)에서 만들어져, 그저께 읽은 글이 어제 요약을 거쳐 오늘 요약에 다시 들어올 수 있다. 바로 앞 session 하나만 보는 것은 사용자 답("어제 바깥 글을 읽었으면")을 따른 것이다. 요약을 거슬러 끝까지 따지면 한 번 읽은 대화가 영원히 바깥 글을 읽은 대화가 되어 DECISION16 이 대화 전체를 보는 것과 같아진다. 앞 session 에 성공한 실행이 하나도 없어 그 앞 요약이 새 요약에 함께 들어가는 경우(실행이 모두 실패한 session 을 낀 경우)도 같은 두 단계 경로의 한 갈래다. 두 번 요약을 거친 글이 할 일을 바로 바꾸는 길은 남는다.
 
 끝내기에만 판정 하나를 더한다. `userDirected` 가 거짓인 실행 가운데 아래를 모두 채우면 카드 실행이다.
 
