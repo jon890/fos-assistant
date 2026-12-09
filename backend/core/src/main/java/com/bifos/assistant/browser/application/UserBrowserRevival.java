@@ -154,7 +154,8 @@ public class UserBrowserRevival {
         if (browser.status() != UserBrowserStatus.RUNNING || browser.containerId() == null) {
             return ServiceFailure.NOT_SERVICE;
         }
-        OptionalInt exit = runtime.exitCode(browser.containerId());
+        String containerId = browser.containerId();
+        OptionalInt exit = runtime.exitCode(containerId);
         if (exit.isEmpty() || exit.getAsInt() != BrowserFailureCode.SERVICE_FAILED_EXIT) {
             return ServiceFailure.NOT_SERVICE;
         }
@@ -163,6 +164,13 @@ public class UserBrowserRevival {
         }
         strain.revived(browser.userId(), clock.instant());
         log.warn("user browser service failed id={}", browser.id());
+        try {
+            // 끝난 그 컨테이너만 번호로 지운다. 열쇠 파일은 건드리지 않아, 그사이 다른 요청이 켜는 새 컨테이너의 열쇠가 남는다
+            runtime.remove(containerId);
+        } catch (RuntimeException ex) {
+            // 남은 컨테이너는 다음 켜기와 상태 맞추기가 프로필 라벨로 찾아 지운다
+            log.warn("user browser failed container removal failed id={} error={}", browser.id(), ex.getClass().getSimpleName());
+        }
         return ServiceFailure.HANDLED;
     }
 

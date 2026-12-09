@@ -17,9 +17,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
@@ -294,10 +296,15 @@ public class UserBrowserSweeper {
         }
         Map<String, UserBrowser> byKey = browsers.findAllByOrderByIdAsc().stream()
             .collect(Collectors.toMap(UserBrowser::profileKey, Function.identity()));
+        // 서비스가 거듭 죽어 끝났는데 줄 저장이 겹친 프로필이다. 컨테이너를 지우면 종료 코드를 다시 읽지 못하므로 이번에는 남긴다
+        Set<String> deferred = new HashSet<>();
         for (UserBrowser browser : byKey.values()) {
-            reconcileRow(browser, containers, listedAt);
+            reconcileRow(browser, containers, listedAt, deferred);
         }
         for (RuntimeContainer container : containers) {
+            if (deferred.contains(container.profileKey())) {
+                continue;
+            }
             if (orphan(container, Optional.ofNullable(container.profileKey()).map(byKey::get))) {
                 removeQuietly(container.id());
             }
@@ -305,7 +312,7 @@ public class UserBrowserSweeper {
     }
 
 
-    private void reconcileRow(UserBrowser browser, List<RuntimeContainer> containers, Instant listedAt) {
+    private void reconcileRow(UserBrowser browser, List<RuntimeContainer> containers, Instant listedAt, Set<String> deferred) {
         try {
             List<RuntimeContainer> own = containers.stream()
                 .filter(container -> browser.profileKey().equals(container.profileKey()))
@@ -316,9 +323,14 @@ public class UserBrowserSweeper {
                     boolean alive = own.stream()
                         .anyMatch(container -> container.running() && container.id().equals(browser.containerId()));
                     // 지우면 종료 코드를 다시 읽지 못한다. 서비스가 거듭 죽어 끝났는지를 지우기 전에 본다
-                    if (!alive && !changedAfterListing && revival.serviceFailed(browser) == ServiceFailure.NOT_SERVICE) {
-                        own.forEach(container -> runtime.remove(container.id()));
-                        reset(browser, "container gone");
+                    if (!alive && !changedAfterListing) {
+                        ServiceFailure failure = revival.serviceFailed(browser);
+                        if (failure == ServiceFailure.CONFLICT) {
+                            deferred.add(browser.profileKey());
+                        } else if (failure == ServiceFailure.NOT_SERVICE) {
+                            own.forEach(container -> runtime.remove(container.id()));
+                            reset(browser, "container gone");
+                        }
                     }
                 }
                 case STARTING, STOPPING -> {

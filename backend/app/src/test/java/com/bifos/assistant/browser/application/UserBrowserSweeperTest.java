@@ -3,7 +3,6 @@ package com.bifos.assistant.browser.application;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.ZoneOffset;
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
-import com.bifos.assistant.browser.domain.ServiceFailure;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -440,17 +439,27 @@ class UserBrowserSweeperTest {
     @Test
     @DisplayName("끝난 컨테이너의 줄 저장이 다른 갱신과 겹치면 컨테이너를 지우지 않고 다음 점검으로 넘긴다")
     void keepsContainerWhenServiceFailureConflicts() {
+        UserBrowserRevival real = revivalOf(service);
         UserBrowserRevival conflicting = mock(UserBrowserRevival.class);
-        when(conflicting.serviceFailed(any())).thenReturn(ServiceFailure.CONFLICT);
-        UserBrowserSweeper shared = sweeperWith(service, FakeBrowserService.ready(), Clock.systemUTC(), conflicting);
+        // 점검이 줄을 읽은 뒤 다른 갱신이 버전을 올린 것으로 둔다. 판정은 실제 진입점이 한다
+        when(conflicting.serviceFailed(any())).thenAnswer(call -> {
+            jdbc.update("UPDATE user_browser SET version = version + 1 WHERE user_id = ?", 201L);
+            return real.serviceFailed(call.getArgument(0));
+        });
         Long id = running(201L);
         runtime.exit("c1", 76);
         ageUpdate(id, Duration.ofMinutes(1));
 
-        shared.reconcile();
+        sweeperWith(service, FakeBrowserService.ready(), Clock.systemUTC(), conflicting).reconcile();
 
         assertThat(runtime.removed()).as("지우면 종료 코드를 다시 읽지 못한다").isEmpty();
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.RUNNING);
+
+        sweeperWith(service, FakeBrowserService.ready(), Clock.systemUTC(), real).reconcile();
+
+        assertThat(status(201L)).as("다음 점검이 종료 코드를 읽어 처리한다").isEqualTo(UserBrowserStatus.FAILED);
+        assertThat(repository.findByUserId(201L).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED);
+        assertThat(runtime.removed()).contains("c1");
     }
 
 

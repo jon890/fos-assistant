@@ -323,10 +323,7 @@ public class UserBrowserService {
     }
 
 
-    /**
-     * 서비스가 서명이 확인되고 동작 목록이 맞는 준비 응답을 주면 아직 {@code STARTING} 인 동안 복원된 탭을 닫고 대기 쿠키를 지운 뒤 열어 준다.
-     * 컨테이너가 끝났으면 다 기다리지 않는다. 시간이 지났을 때 서비스의 마지막 답이 맞지 않거나 닿지 못함이면 {@code service_unready} 다.
-     */
+    /** 서비스가 서명이 확인되고 동작 목록이 맞는 준비 응답을 주면 아직 {@code STARTING} 인 동안 복원된 탭을 닫고 대기 쿠키를 지운 뒤 열어 준다. 컨테이너가 끝났으면 다 기다리지 않는다. 시간이 지났을 때 서비스의 마지막 답이 맞지 않거나 닿지 못함이면 {@code service_unready} 다. */
     private Optional<String> awaitReady(UserBrowser browser, String containerId) {
         Instant deadline = clock.instant().plus(properties.current().startTimeout());
         ServiceState last = null;
@@ -341,9 +338,11 @@ public class UserBrowserService {
                 service.dropKey(browser.profileKey());
                 return loginHold.exclusive(browser.userId(), () -> {
                     startupCookies.clearPending(browser.userId(), address.get());
-                    browser.markRunning(containerId, clock.instant());
+                    Instant now = clock.instant();
+                    // 줄을 RUNNING 으로 저장하기 전에 잡아, RUNNING 으로 보이는 순간에 이미 사람이 쥔 상태가 되게 한다
+                    holds.restoreKept(browser.userId(), now);
+                    browser.markRunning(containerId, now);
                     save(browser);
-                    holds.restoreKept(browser.userId());
                     return Optional.empty();
                 });
             }
@@ -395,20 +394,21 @@ public class UserBrowserService {
     }
 
 
-    /** 서비스가 거듭 죽어 끝난 브라우저의 줄을 읽은 버전으로 {@code FAILED} 로 둔다. 저장한 쪽만 참이고, 그쪽이 화면과 사람 잠금, 컨테이너를 치운다. */
+    /**
+     * 서비스가 거듭 죽어 끝난 브라우저의 줄을 읽은 버전으로 {@code FAILED} 로 둔다. 저장한 쪽만 참이다. 화면과 사람 잠금은 저장 전에 치운다. 컨테이너가 이미 끝나 있어 저장이 겹쳐도 해롭지 않고,
+     * 저장 뒤에 치우면 그사이 다른 요청이 켠 새 브라우저의 것을 건드린다. 같은 까닭으로 열쇠 파일은 지우지 않는다. 끝난 컨테이너는 부른 쪽이 그 번호로 지운다.
+     */
     boolean failService(UserBrowser browser) {
-        String containerId = browser.containerId();
-        try {
-            browser.markServiceFailed(BrowserFailureCode.SERVICE_FAILED, clock.instant());
-            browsers.saveAndFlush(browser);
-        } catch (OptimisticLockingFailureException ex) {
-            return false;
-        }
         screens.close(browser.id());
         activity.clear(browser.userId());
         holds.release(browser.id(), browser.userId());
-        removeQuietly(containerId, browser.profileKey());
-        return true;
+        try {
+            browser.markServiceFailed(BrowserFailureCode.SERVICE_FAILED, clock.instant());
+            browsers.saveAndFlush(browser);
+            return true;
+        } catch (OptimisticLockingFailureException ex) {
+            return false;
+        }
     }
 
 

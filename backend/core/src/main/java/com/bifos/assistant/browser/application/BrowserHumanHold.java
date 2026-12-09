@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -127,11 +128,14 @@ public class BrowserHumanHold {
 
 
     /**
-     * 켜기가 줄을 {@code RUNNING} 으로 저장한 같은 사용자 잠금 구간에서 부른다. 유지할 사용자면 사람 잠금을 다시 잡는다. 줄이
-     * {@code RUNNING} 으로 보이는 순간에 이미 사람이 쥔 상태라, 기다리던 비서 도구가 그사이에 끼어들지 못한다.
+     * 켜기가 줄을 {@code RUNNING} 으로 저장하기 직전에 같은 사용자 잠금 구간에서 부른다. 유지할 사용자면 아직 {@code STARTING} 인 줄에 사람
+     * 잠금을 켜진 시각으로 적는다. 줄이 {@code RUNNING} 으로 저장되는 순간에 이미 사람이 쥔 상태라, 잠금 없이 줄을 읽으며 기다리던 비서 도구도
+     * 그사이에 끼어들지 못한다. 그 저장이 실패하면 적은 시각은 다음 켜기의 시각보다 앞서 지난 잠금으로 남고, 쥔 것으로 보지 않는다.
+     *
+     * @param startedAt 켜기가 줄에 적을 켜진 시각
      */
-    public void restoreKept(Long userId) {
-        if (kept.remove(userId) && write(() -> browsers.holdByHuman(userId, UserBrowserStatus.RUNNING, clock.instant())) > 0) {
+    public void restoreKept(Long userId, Instant startedAt) {
+        if (kept.remove(userId) && write(() -> browsers.holdByHuman(userId, UserBrowserStatus.STARTING, startedAt)) > 0) {
             log.info("user browser human hold kept across restart userId={}", userId);
         }
     }
