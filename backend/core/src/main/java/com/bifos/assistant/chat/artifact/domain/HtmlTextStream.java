@@ -3,12 +3,12 @@ package com.bifos.assistant.chat.artifact.domain;
 import java.util.List;
 
 /**
- * {@link HtmlText#of} 와 같은 글을 글자 흐름으로 뽑는다. 글자를 하나씩 받아 보이는 글자만 다음 받는 쪽에 넘긴다.
+ * HTML 에서 사람이 읽는 글을 글자 흐름으로 뽑는다. 글자를 하나씩 받아 보이는 글자만 다음 받는 쪽에 넘긴다. {@link HtmlText#of} 도 이 규칙을 쓴다.
  *
  * <p>25MiB HTML 을 읽어도 원문이나 뽑은 글 전체를 메모리에 두지 않으려는 것이다(docs/features/agent/file-space-read/design.md 의 「글 풀기」).
- * 차례는 {@link HtmlText} 와 같다. 주석, 숨길 블록, 태그를 빼고(태그 자리는 공백, 줄을 바꾸는 태그 자리는 줄바꿈), 자주 쓰는 문자 참조를 풀고, 줄바꿈이 아닌
+ * 차례는 이렇다. 주석, 숨길 블록, 태그를 빼고(태그 자리는 공백, 줄을 바꾸는 태그 자리는 줄바꿈), 자주 쓰는 문자 참조를 풀고, 줄바꿈이 아닌
  * 공백을 하나로 접고, 줄마다 앞뒤 공백을 떼어 빈 줄을 버린다. 닫히지 않은 주석, 숨길 블록, 태그는 그 뒤를 모두 뺀다. 두 구현이 같은 글을 내는지는
- * {@code HtmlTextStreamTest} 가 본다.
+ * {@code HtmlTextStreamTest} 가 흐름으로 바꾸기 전 구현과 맞춰 본다.
  */
 public final class HtmlTextStream {
     private static final List<String> HIDDEN = List.of("script", "style", "noscript", "template");
@@ -335,7 +335,12 @@ public final class HtmlTextStream {
     }
 
 
-    /** 줄마다 앞뒤 공백을 떼고 빈 줄을 버린 뒤 줄 사이에 줄바꿈 하나를 둔다. 공백 판정은 {@link String#strip} 과 같다. */
+    /**
+     * 줄마다 앞뒤 공백을 떼고 빈 줄을 버린 뒤 줄 사이에 줄바꿈 하나를 둔다. 공백 판정은 {@link String#strip} 과 같다.
+     *
+     * <p>줄 끝 공백인지는 다음 글자를 봐야 알아 {@code trailing} 에 모은다. 앞 단계가 접지 않는 공백(전각 공백 같은)만 쌓이므로 25MiB 파일이 모두 그런
+     * 공백이어도 약 16MB 다.
+     */
     private void lineStage(char ch) {
         if (ch == '\n') {
             lineStarted = false;
