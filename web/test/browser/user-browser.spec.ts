@@ -218,6 +218,58 @@ test("동시에 켤 수 있는 수가 차면 잠시 뒤 다시 켜라고 알린�
   ).toBeVisible();
 });
 
+test("서비스가 여러 번 멈춰 꺼진 브라우저에서 켜기는 요청을 보내고 까닭을 문장으로 보인다", async ({
+  page,
+}) => {
+  let startCalls = 0;
+  let releaseStart = () => {};
+  const held = new Promise<void>((resolve) => {
+    releaseStart = resolve;
+  });
+  const state: FakeBrowser = {
+    enabled: true,
+    status: "FAILED",
+    startingReads: 0,
+    lastError: "service_failed",
+  };
+  await page.route("**/api/browser", (route) => json(route, view(state)));
+  await page.route("**/api/browser/start", async (route) => {
+    startCalls += 1;
+    await held;
+    state.status = "STARTING";
+    state.lastError = undefined;
+    state.startingReads = 1;
+    return json(route, view(state));
+  });
+  await page.goto("/browser");
+
+  await expect(page.getByTestId("browser-status")).toHaveText("켜지 못했어요");
+  await expect(
+    page.getByText("브라우저 서비스가 여러 번 멈춰 꺼졌어요. 다시 켜 주세요."),
+  ).toBeVisible();
+  await expect(page.getByText("service_failed")).toHaveCount(0);
+  const start = page.getByRole("button", { name: "켜기" });
+  await expect(start).toBeEnabled();
+  await start.click();
+  await expect.poll(() => startCalls).toBe(1);
+
+  const starting = page.getByRole("button", { name: "켜는 중…" });
+  await expect(starting).toBeEnabled();
+  await starting.click();
+  await expect(
+    page.getByRole("alert").filter({
+      hasText: "이미 처리 중이에요. 잠시만 기다려 주세요.",
+    }),
+  ).toBeVisible();
+  expect(startCalls).toBe(1);
+
+  releaseStart();
+  await expect(page.getByTestId("browser-status")).toHaveText("켜는 중이에요");
+  await expect(
+    page.getByText("이미 처리 중이에요. 잠시만 기다려 주세요."),
+  ).toHaveCount(0);
+});
+
 test("외부 서비스 연결 화면에서 내 브라우저로 간다", async ({ page }) => {
   await fakeBrowserRoutes(page, {
     enabled: true,
