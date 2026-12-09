@@ -16,21 +16,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
-import com.bifos.assistant.connector.approval.application.ConnectorActionService;
-import com.bifos.assistant.connector.approval.application.ConnectorFinancialSummaries;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
+import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
-import com.bifos.assistant.connector.approval.application.dto.ConnectorConversationGrantView;
-import com.bifos.assistant.connector.approval.application.dto.ConnectorGrantView;
-import com.bifos.assistant.connector.approval.application.dto.FinancialActionSummary;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.GrantPeriod;
-import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
-import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
+import com.bifos.assistant.connector.approval.application.ConnectorActionService;
+import com.bifos.assistant.connector.approval.application.ConnectorFinancialSummaries;
+import com.bifos.assistant.connector.approval.application.dto.ConnectorConversationGrantView;
+import com.bifos.assistant.connector.approval.application.dto.ConnectorGrantView;
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionController;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
+import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.contract.common.FinancialActionSummary;
+import com.bifos.assistant.shared.contract.common.Normalization;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -146,7 +147,7 @@ class ConnectorActionControllerTest {
             ActionStatus.PENDING, "{}", null, null, Instant.parse("2026-10-01T00:00:00Z"), Instant.parse("2026-10-02T00:00:00Z"),
             false, false, Map.of());
         var summary = new FinancialActionSummary(true, "7", "CREATE", "ABC", "NASDAQ", "USD", "BUY", null, "25", null, "MARKET",
-            "DAY", null, List.of(new FinancialActionSummary.Normalization("timeInForce", null, "DAY")));
+            "DAY", null, List.of(new Normalization("timeInForce", null, "DAY")));
         when(conversations.requireOwnId(MEMBER, CONVERSATION)).thenReturn(42L);
         when(service.listForConversation(MEMBER, 42L)).thenReturn(List.of(PENDING, financialView));
         when(financialSummaries.summaries(MEMBER, List.of(financialAction))).thenReturn(Map.of(financialAction, summary));

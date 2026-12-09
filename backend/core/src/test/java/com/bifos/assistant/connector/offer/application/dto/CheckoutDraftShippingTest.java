@@ -2,19 +2,21 @@ package com.bifos.assistant.connector.offer.application.dto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.PointsMode;
+import com.bifos.assistant.shared.contract.common.PurchaseChoiceGroup;
+import com.bifos.assistant.shared.contract.common.PurchasePointsMode;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 승인 카드의 배송지 줄이 별칭이나 받는 곳 이름 한 줄만 받는지 본다(docs/features/connectors/purchase-flow/design.md 의 「승인 카드의 칸 계약」). */
 class CheckoutDraftShippingTest {
 
     private static CheckoutDraft.Sheet sheet(String shipping) {
         return new CheckoutDraft.Sheet("TAB2", "DOC1", "DRAFT1", "BUTTON1", "1234567", "두유", List.of("빨강"), 2, 23000, 3000, true, true,
-            List.of(new CheckoutDraft.Card(UUID.randomUUID(), "ONLYINSERVER", "카드 ••12")), null, PointsMode.ALL, shipping);
+            List.of(new CheckoutDraft.Card(UUID.randomUUID(), "ONLYINSERVER", "카드 ••12")), null, PurchasePointsMode.ALL, shipping);
     }
 
 
@@ -35,6 +37,23 @@ class CheckoutDraftShippingTest {
 
 
     @Test
+    @DisplayName("결제 카드 JSON은 기본 카드와 선택 값의 null을 유지하고 결제 수단 선택지에서 포인트 전용 칸을 생략한다")
+    void serializesCardChoices() {
+        var draft = new CheckoutDraft(1, 1, 1, "b", "c", "2026-12-08T00:00:00Z", "TAB1", "DOC0", List.of(), List.of(), 1, sheet(null), false, null);
+        var view = draft.view(UUID.randomUUID(), Instant.parse("2026-12-08T00:01:00Z"), false);
+        var json = JsonMapper.builder().build().valueToTree(view);
+
+        assertThat(json.path("defaultCardId").isNull()).isTrue();
+        assertThat(json.path("defaultPointsMode").asString()).isEqualTo("ALL");
+        assertThat(json.path("status").asString()).isEqualTo("READY");
+        var method = json.at("/choices/1");
+        assertThat(method.path("selected").isNull()).isTrue();
+        assertThat(method.at("/options/0").propertyNames()).containsExactlyInAnyOrder("id", "label");
+        assertThat(json.at("/choices/0/options/0/chargeKrw").longValue()).isEqualTo(20000);
+    }
+
+
+    @Test
     @DisplayName("배송지가 없는 주문서도 승인 카드를 막지 않고 facts 가 빈 목록이다")
     void missingShippingLeavesFactsEmpty() {
         var draft = new CheckoutDraft(1, 1, 1, "b", "c", "2026-12-08T00:00:00Z", "TAB1", "DOC0", List.of(), List.of(), 1, sheet(null), false, null);
@@ -42,6 +61,6 @@ class CheckoutDraftShippingTest {
         var view = draft.view(UUID.randomUUID(), Instant.parse("2026-12-08T00:01:00Z"), false);
 
         assertThat(view.facts()).isEmpty();
-        assertThat(view.choices()).extracting(PurchaseApprovalView.ChoiceGroup::kind).containsExactly("points", "payment_method");
+        assertThat(view.choices()).extracting(PurchaseChoiceGroup::kind).containsExactly("points", "payment_method");
     }
 }

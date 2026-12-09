@@ -1,21 +1,24 @@
 package com.bifos.assistant.connector.approval.presentation;
 
-import com.bifos.assistant.shared.contract.connectors.GrantView;
 import com.bifos.assistant.agent.application.dto.AgentLabel;
-import com.bifos.assistant.browser.lock.application.dto.BrowserQueueView;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.GrantPeriod;
-import com.bifos.assistant.connector.approval.application.dto.CheckoutActionSummary;
 import com.bifos.assistant.connector.approval.application.dto.ConnectorConversationGrantView;
 import com.bifos.assistant.connector.approval.application.dto.ConnectorGrantView;
-import com.bifos.assistant.connector.approval.application.dto.FinancialActionSummary;
-import com.bifos.assistant.connector.approval.application.dto.PreparedActionDisplay;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
-import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftActionSummary;
+import com.bifos.assistant.shared.contract.common.ActionBrowserQueueView;
+import com.bifos.assistant.shared.contract.common.ConnectorToolRisk;
+import com.bifos.assistant.shared.contract.common.ActionStatusView;
+import com.bifos.assistant.shared.contract.common.ActionView;
+import com.bifos.assistant.shared.contract.common.AgentLabelView;
+import com.bifos.assistant.shared.contract.common.BrowserQueueStateView;
+import com.bifos.assistant.shared.contract.common.CheckoutActionSummary;
+import com.bifos.assistant.shared.contract.common.ContentDraftActionSummary;
+import com.bifos.assistant.shared.contract.common.FinancialActionSummary;
+import com.bifos.assistant.shared.contract.common.PreparedActionDisplay;
+import com.bifos.assistant.shared.contract.connectors.GrantView;
 import java.time.Instant;
-import java.util.Map;
-import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -30,107 +33,46 @@ public final class ConnectorActionDtos {
     public record ApproveRequest(GrantPeriod grant, Boolean conversationGrant) {
     }
 
-    /**
-     * 주인에게만 내는 승인 줄이다. 가린 인자와 결과를 담는다.
-     *
-     * @param contentDraft 원고 저장 job 이 연결된 줄의 요약. 일반 줄은 null
-     * @param financial 금융 줄의 승인 카드 요약. 금융 줄이 아니면 null
-     * @param checkout 주문서 준비 줄의 카드 요약. 그 줄이 아니면 null
-     * @param requestedBy 대화의 에이전트와 다른 에이전트가 요청한 줄이면 그 에이전트의 이름표. 아니거나 대화를 모르는 응답(승인과
-     * 거절)이면 null
-     * @param acknowledgedAt 결과를 모르는 줄을 주인이 확인한 시각. 확인하지 않았으면 null
-     * @param rootExecutionId 그 줄을 띄운 실행 트리의 루트 번호. 대화 목록에서만 싣고 그 밖의 응답은 null
-     * @param browserQueue 승인한 실행이 브라우저 차례를 기다리는 모양. 승인 단추의 응답에만 있고 기다리지 않으면 null
-     * (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
-     */
-    public record ActionView(
-        UUID actionId,
-        String connectorId,
-        String toolName,
-        String title,
-        ToolRisk risk,
-        ActionStatus status,
-        String argsJson,
-        String resultText,
-        String errorCode,
-        Instant createdAt,
-        Instant expiresAt,
-        boolean grantAllowed,
-        boolean hiddenArgs,
-        Map<String, String> argLabels,
-        boolean conversationGrantAllowed,
-        ContentDraftActionSummary contentDraft,
-        FinancialActionSummary financial,
-        AgentLabel requestedBy,
-        CheckoutActionSummary checkout,
-        Instant acknowledgedAt,
-        PreparedActionDisplay display,
-        Long rootExecutionId,
-        BrowserQueueView browserQueue) {
 
-        public static ActionView from(ConnectorActionView action) {
-            return from(action, null);
-        }
+    public static ActionView actionView(ConnectorActionView action) {
+        return actionView(action, null, null, null, null, null, null);
+    }
 
 
-        public static ActionView from(ConnectorActionView action, ContentDraftActionSummary contentDraft) {
-            return from(action, contentDraft, null);
-        }
+    static ActionView actionView(ConnectorActionView action, ContentDraftActionSummary draft, FinancialActionSummary financial,
+        AgentLabel requester, CheckoutActionSummary checkout, PreparedActionDisplay display, Long root) {
+        var label = requester == null ? null : new AgentLabelView(requester.code(), requester.name(), requester.icon(), requester.color());
+        var queue = action.browserQueue();
+        return new ActionView(action.actionId(), action.connectorId(), action.toolName(), action.title(), risk(action.risk()),
+            status(action.status()), action.argsJson(), action.resultText(), action.errorCode(), action.createdAt(), action.expiresAt(),
+            action.grantAllowed(), action.hiddenArgs(), action.argLabels(), action.conversationGrantAllowed(), draft, financial,
+            label, checkout, action.acknowledgedAt(), display, root, queue == null ? null : new ActionBrowserQueueView(BrowserQueueStateView.fromValue(queue.state()), queue.ahead()));
+    }
 
 
-        public static ActionView from(
-            ConnectorActionView action, ContentDraftActionSummary contentDraft, FinancialActionSummary financial) {
-            return from(action, contentDraft, financial, null);
-        }
+    private static ConnectorToolRisk risk(ToolRisk risk) {
+        return switch (risk) {
+            case READ -> ConnectorToolRisk.READ;
+            case SENSITIVE -> ConnectorToolRisk.SENSITIVE;
+            case WRITE -> ConnectorToolRisk.WRITE;
+            case DESTRUCTIVE -> ConnectorToolRisk.DESTRUCTIVE;
+            case FINANCIAL -> ConnectorToolRisk.FINANCIAL;
+            case PURCHASE -> ConnectorToolRisk.PURCHASE;
+        };
+    }
 
 
-        public static ActionView from(ConnectorActionView action, ContentDraftActionSummary contentDraft,
-            FinancialActionSummary financial, AgentLabel requestedBy) {
-            return new ActionView(
-                action.actionId(),
-                action.connectorId(),
-                action.toolName(),
-                action.title(),
-                action.risk(),
-                action.status(),
-                action.argsJson(),
-                action.resultText(),
-                action.errorCode(),
-                action.createdAt(),
-                action.expiresAt(),
-                action.grantAllowed(),
-                action.hiddenArgs(),
-                action.argLabels(),
-                action.conversationGrantAllowed(),
-                contentDraft,
-                financial,
-                requestedBy,
-                null,
-                action.acknowledgedAt(), null, null, action.browserQueue());
-        }
-
-
-        /** 주문서 준비 줄의 카드 요약을 붙인다. 없으면 null 이다. */
-        public ActionView withCheckout(CheckoutActionSummary summary) {
-            return new ActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
-                expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial,
-                requestedBy, summary, acknowledgedAt, display, rootExecutionId, browserQueue);
-        }
-
-
-        public ActionView withDisplay(PreparedActionDisplay summary) {
-            return new ActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
-                expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial,
-                requestedBy, checkout, acknowledgedAt, summary, rootExecutionId, browserQueue);
-        }
-
-
-        /** 그 줄을 띄운 실행 트리의 루트 번호를 붙인다. 웹이 카드를 그 답에 맞춘다. */
-        public ActionView withRoot(Long root) {
-            return new ActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
-                expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial,
-                requestedBy, checkout, acknowledgedAt, display, root, browserQueue);
-        }
+    private static ActionStatusView status(ActionStatus status) {
+        return switch (status) {
+            case PENDING -> ActionStatusView.PENDING;
+            case EXECUTING -> ActionStatusView.EXECUTING;
+            case SUCCEEDED -> ActionStatusView.SUCCEEDED;
+            case FAILED -> ActionStatusView.FAILED;
+            case UNKNOWN -> ActionStatusView.UNKNOWN;
+            case WAITING -> ActionStatusView.WAITING;
+            case REJECTED -> ActionStatusView.REJECTED;
+            case EXPIRED -> ActionStatusView.EXPIRED;
+        };
     }
 
 
