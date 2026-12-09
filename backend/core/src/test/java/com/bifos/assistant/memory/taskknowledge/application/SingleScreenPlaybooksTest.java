@@ -36,7 +36,7 @@ class SingleScreenPlaybooksTest {
         Flyway.configure().dataSource(url, "sa", "").target("20261206142809").load().migrate();
 
         assertThat(jdbc.queryForObject("SELECT content FROM memory WHERE document_key = ?", String.class, common))
-            .doesNotContain("tab_id");
+            .contains("browser_page_open").doesNotContain("tab_id", "새 탭으로", "그 탭을 닫는다");
         assertThat(jdbc.queryForObject("SELECT content FROM memory WHERE document_key = ?", String.class, custom))
             .isEqualTo(before.replace("browser_tab_open", "browser_page_open"));
         assertThat(jdbc.queryForObject("SELECT content FROM memory_revision WHERE document_key = ? AND revision = 7", String.class, custom))
