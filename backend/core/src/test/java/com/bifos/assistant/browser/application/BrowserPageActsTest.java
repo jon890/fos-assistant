@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.worklog.application.WorkLogResults;
 import com.bifos.assistant.worklog.application.WorkLogWriter;
 import com.bifos.assistant.worklog.application.dto.WorkLogEntry;
@@ -74,6 +75,7 @@ class BrowserPageActsTest {
     private final UserBrowserRepository repository = mock(UserBrowserRepository.class);
     private final BrowserRuntime runtime = mock(BrowserRuntime.class);
     private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
+    private final BrowserOwnership owners = mock(BrowserOwnership.class);
     private final BrowserKeptTabs keptTabs = mock(BrowserKeptTabs.class, CALLS_REAL_METHODS);
     private final WorkLogWriter workLogs = mock(WorkLogWriter.class);
     private final WorkLogResults workLogResults = mock(WorkLogResults.class);
@@ -119,9 +121,9 @@ class BrowserPageActsTest {
         };
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
         BrowserTabControl tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, cdp, agentTabs,
-            keptTabs, holds, new BrowserUsage(), new BrowserSiteBlocks(groupSettings, users), new BrowserLoginHold(),
-            mock(BrowserStartupCookies.class));
-        acts = new BrowserPageActs(tabs, cdp, cdp, agentTabs, holds, new BrowserUsage(), mock(UserBrowserService.class), workLogs, workLogResults);
+            keptTabs, owners, new BrowserUsage(), new BrowserSiteBlocks(groupSettings, users), new BrowserLoginHold(),
+            mock(BrowserStartupCookies.class), mock(UserBrowserRevival.class));
+        acts = new BrowserPageActs(tabs, cdp, cdp, agentTabs, holds, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs, workLogResults);
         when(workLogs.record(any())).thenAnswer(call -> {
             logged.add(call.getArgument(0));
             sentBeforeLog.add(commands().size());
@@ -266,7 +268,7 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("붙은 뒤 화면을 읽기 전에 사람이 넘겨받았으면 읽지도 다루지도 않고 넘겨받음으로 끝낸다")
     void stopsBeforeReadWhenTakenOver() {
-        when(holds.held(OWNER)).thenReturn(false, true);
+        when(owners.human(OWNER)).thenReturn(false, true);
 
         assertThat(act(ELEMENTS, List.of(PageStep.type("e1", "홍길동")), false)).isEqualTo(new PageActResult(PageActStatus.TAKEN_OVER, 0));
         assertThat(cdp.sent("Runtime.evaluate")).isEmpty();
@@ -383,10 +385,10 @@ class BrowserPageActsTest {
     @DisplayName("사람이 쥐고 있으면 붙지 않고, 목록에 없는 탭과 막는 사이트에는 붙지 않는다")
     void refusesHeldUnknownAndBlocked() {
         when(groupSettings.read(1L, BrowserSiteBlocks.KEY)).thenReturn(Optional.of("{\"version\":1,\"sites\":[\"kbstar.com\"]}"));
-        when(holds.held(OWNER)).thenReturn(true);
+        when(owners.human(OWNER)).thenReturn(true);
         assertThatThrownBy(() -> acts.act(OWNER, "T1", "s", List.of(PageStep.click("e2")), false, LOG))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
-        when(holds.held(OWNER)).thenReturn(false);
+        when(owners.human(OWNER)).thenReturn(false);
 
         assertThat(acts.act(OWNER, "NOPE", "s", List.of(PageStep.click("e2")), false, LOG).status()).isEqualTo(PageActStatus.UNKNOWN_TAB);
         cdp.pages.add(new CdpTarget("BANK", "은행", "https://obank.kbstar.com/"));
@@ -474,7 +476,7 @@ class BrowserPageActsTest {
         assertThat(commands()).isEmpty();
         assertThat(heldDuring).isFalse();
 
-        when(holds.held(OWNER)).thenReturn(true);
+        when(owners.human(OWNER)).thenReturn(true);
         assertThatThrownBy(() -> acts.click(OWNER, "T1", "e1"))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
     }
@@ -564,7 +566,7 @@ class BrowserPageActsTest {
     @DisplayName("탭을 쥔 직후 사람이 「직접 할게요」 로 가져갔으면 옮기지도 누르지도 않는다")
     void clickStopsWhenTakenOverAfterHolding() {
         readValue = read("[{\"ref\":\"e1\",\"kind\":\"link\",\"label\":\"다음 쪽\",\"href\":\"https://booking.example.com/2\",\"free_click\":true}]");
-        when(holds.held(OWNER)).thenReturn(false, true);
+        when(owners.human(OWNER)).thenReturn(false, true);
 
         assertThat(acts.click(OWNER, "T1", "e1").status()).isEqualTo(PageClick.Status.TAKEN_OVER);
         assertThat(cdp.sent("Page.navigate")).isEmpty();

@@ -3,7 +3,9 @@ package com.bifos.assistant.browser.application;
 import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserServiceLink;
 import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.browser.domain.ServiceFailure;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
@@ -13,10 +15,14 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -26,10 +32,12 @@ import org.springframework.context.event.EventListener;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 쓰지 않는 브라우저를 멈추고 표와 실제 컨테이너를 맞춘다. 규칙은 {@code docs/features/browser/user-browser/flow.md} 의 「상태 전이」 가 갖는다.
@@ -55,10 +63,9 @@ public class UserBrowserSweeper {
     private final BrowserHumanHold holds;
     private final LiveProperties<BrowserProperties> properties;
     private final Clock clock;
-    /** 브라우저마다 점검이 화면이 열려 있는 것을 마지막으로 본 시각이다. 사람 잠금의 10분 풀림이 쓴다. */
-    private final Map<Long, Instant> screenSeen = new ConcurrentHashMap<>();
-    /** 이 점검이 처음 돈 시각이다. 다시 뜬 뒤 화면을 본 적 없는 잠금은 이 시각부터 센다. */
-    private volatile Instant firstSweep;
+    private final BrowserServiceLink serviceLink;
+    private final PlatformTransactionManager transactions;
+    private final UserBrowserRevival revival;
 
 
     @Scheduled(
@@ -72,7 +79,44 @@ public class UserBrowserSweeper {
     /** 재기동하면 {@code STARTING} 과 {@code STOPPING} 을 실제 컨테이너를 보고 정한다. */
     @EventListener(ApplicationReadyEvent.class)
     public void onReady() {
+        forgetLostKeys();
         sweep();
+    }
+
+
+    /**
+     * 서버 비밀값을 이번 기동에서 새로 만들었으면 앞의 열쇠를 다시 만들지 못한다. 저장하지 못하는 설치가 다시 떴거나, KEK 를 나중에 넣었거나,
+     * 저장된 줄을 잃은 경우다. 그대로 두면 켜져 있던 브라우저가 늘 닿지 못함으로 보인다. 열쇠를 넘긴 표시를 모두 비워, 켜져 있던 브라우저가
+     * 다음에 쓸 때 한 번 껐다 켜지게 한다(docs/features/browser/browser-service/design.md 의 「열쇠」). 기능이 꺼져 있어도 비운다.
+     */
+    void forgetLostKeys() {
+        try {
+            if (serviceLink.keysPersist()) {
+                return;
+            }
+            Integer cleared = new TransactionTemplate(transactions).execute(status -> browsers.clearServiceContainers());
+            log.info("user browser service keys forgotten count={}", cleared);
+        } catch (RuntimeException ex) {
+            log.warn("user browser service key reset failed error={}", name(ex));
+        }
+    }
+
+
+    /**
+     * 한 시간에 한 번 모든 브라우저의 프로필 폴더에서 보존 기간이 지난 서비스 동작 기록 파일을 지운다
+     * (docs/features/browser/browser-service/design.md 의 「동작 기록」). 꺼진 브라우저는 컨테이너가 없어 스스로 지우지 못하므로 여기서 지운다.
+     * 기능이 꺼져 있어도 돈다. 한 프로필의 실패는 종류만 남기고 다음으로 넘어간다.
+     */
+    @Scheduled(fixedDelay = 1, initialDelay = 1, timeUnit = TimeUnit.HOURS)
+    public void pruneServiceLogs() {
+        LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
+        for (UserBrowser browser : browsers.findAllByOrderByIdAsc()) {
+            try {
+                serviceLink.pruneLogs(browser.profileKey(), today);
+            } catch (RuntimeException ex) {
+                log.warn("user browser service log cleanup failed id={} error={}", browser.id(), name(ex));
+            }
+        }
     }
 
 
@@ -152,41 +196,19 @@ public class UserBrowserSweeper {
 
 
     /**
-     * 사람이 쥔 브라우저의 화면이 모두 닫힌 뒤 {@code idle-timeout} 이 지나면 잠금을 푼다(spec DECISION7). 기준은 잠근 시각과 화면이 열려
-     * 있는 것을 마지막으로 본 시각 가운데 늦은 것이다. 점검 간격만큼 늦게 풀릴 수 있다.
+     * 끄기가 실패해 남은 지난 켜기의 사람 잠금을 푼다. 화면을 닫은 뒤 저절로 풀리던 규칙은 없앴다. 사람 차지는 돌려주기와 넘기기 카드의 끝, 브라우저
+     * 끄기로만 풀린다(docs/features/browser/browser-lock/spec.md 의 DECISION30).
      */
     void releaseStaleHolds() {
-        Instant now = clock.instant();
-        if (firstSweep == null) {
-            firstSweep = now;
-        }
-        List<UserBrowser> held = browsers.findByStatusAndHumanHeldAtIsNotNull(UserBrowserStatus.RUNNING);
-        screenSeen.keySet().retainAll(held.stream().map(UserBrowser::id).collect(Collectors.toSet()));
-        for (UserBrowser browser : held) {
+        for (UserBrowser browser : browsers.findByStatusAndHumanHeldAtIsNotNull(UserBrowserStatus.RUNNING)) {
             try {
                 if (!browser.heldByHuman()) {
-                    // 끄기가 실패해 남은 지난 잠금이다. 이번 켜기에는 쥔 사람이 없다
                     holds.release(browser.id(), browser.userId());
-                    continue;
-                }
-                if (screens.isOpen(browser.id())) {
-                    screenSeen.put(browser.id(), now);
-                    continue;
-                }
-                Instant since = later(browser.humanHeldAt(), screenSeen.getOrDefault(browser.id(), firstSweep));
-                if (!since.plus(service.idleTimeout()).isAfter(now)) {
-                    holds.release(browser.id(), browser.userId());
-                    screenSeen.remove(browser.id());
                 }
             } catch (RuntimeException ex) {
                 log.warn("user browser hold release failed id={} error={}", browser.id(), name(ex));
             }
         }
-    }
-
-
-    private static Instant later(Instant one, Instant other) {
-        return one.isAfter(other) ? one : other;
     }
 
 
@@ -247,10 +269,15 @@ public class UserBrowserSweeper {
         }
         Map<String, UserBrowser> byKey = browsers.findAllByOrderByIdAsc().stream()
             .collect(Collectors.toMap(UserBrowser::profileKey, Function.identity()));
+        // 서비스가 거듭 죽어 끝났는데 줄 저장이 겹친 프로필이다. 컨테이너를 지우면 종료 코드를 다시 읽지 못하므로 이번에는 남긴다
+        Set<String> deferred = new HashSet<>();
         for (UserBrowser browser : byKey.values()) {
-            reconcileRow(browser, containers, listedAt);
+            reconcileRow(browser, containers, listedAt, deferred);
         }
         for (RuntimeContainer container : containers) {
+            if (deferred.contains(container.profileKey())) {
+                continue;
+            }
             if (orphan(container, Optional.ofNullable(container.profileKey()).map(byKey::get))) {
                 removeQuietly(container.id());
             }
@@ -258,7 +285,7 @@ public class UserBrowserSweeper {
     }
 
 
-    private void reconcileRow(UserBrowser browser, List<RuntimeContainer> containers, Instant listedAt) {
+    private void reconcileRow(UserBrowser browser, List<RuntimeContainer> containers, Instant listedAt, Set<String> deferred) {
         try {
             List<RuntimeContainer> own = containers.stream()
                 .filter(container -> browser.profileKey().equals(container.profileKey()))
@@ -268,9 +295,15 @@ public class UserBrowserSweeper {
                 case RUNNING -> {
                     boolean alive = own.stream()
                         .anyMatch(container -> container.running() && container.id().equals(browser.containerId()));
+                    // 지우면 종료 코드를 다시 읽지 못한다. 서비스가 거듭 죽어 끝났는지를 지우기 전에 본다
                     if (!alive && !changedAfterListing) {
-                        own.forEach(container -> runtime.remove(container.id()));
-                        reset(browser, "container gone");
+                        ServiceFailure failure = revival.serviceFailed(browser);
+                        if (failure == ServiceFailure.CONFLICT) {
+                            deferred.add(browser.profileKey());
+                        } else if (failure == ServiceFailure.NOT_SERVICE) {
+                            own.forEach(container -> runtime.remove(container.id()));
+                            reset(browser, "container gone");
+                        }
                     }
                 }
                 case STARTING, STOPPING -> {

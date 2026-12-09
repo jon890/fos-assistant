@@ -1,6 +1,9 @@
 package com.bifos.assistant.connector.handoff.application;
 
-import com.bifos.assistant.browser.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.agent.application.AgentService;
@@ -63,6 +66,8 @@ class WorkTaskCards {
     private final ExecutionProgress progress;
     private final ConnectorToolNames toolNames;
     private final BrowserTurns browserTurns;
+    private final BrowserOwnership owners;
+    private final BrowserTurnSeats seats;
     private final DelegatedAsks asks;
     private final WorkPlans plans;
     private final SubtaskOfferWaits offerWaits;
@@ -136,13 +141,25 @@ class WorkTaskCards {
     private Map<Long, TaskCardProgress> withBrowserWaits(Long userId, Map<Long, SubtaskLineState> lineStates,
         Map<Long, TaskCardProgress> progress) {
         Map<Long, TaskCardProgress> lines = new LinkedHashMap<>(progress);
+        boolean human = lineStates.containsValue(SubtaskLineState.BROWSER_WAIT) && owners.owner(userId) == BrowserOwner.HUMAN;
         lineStates.forEach((subtaskId, lineState) -> {
             if (lineState == SubtaskLineState.BROWSER_WAIT) {
                 int ahead = browserTurns.ahead(userId, BrowserTurnKeys.subtask(subtaskId)).orElse(0);
-                lines.put(subtaskId, new TaskCardProgress(BrowserTurnRequests.waitingText(ahead), null, null));
+                lines.put(subtaskId, new TaskCardProgress(BrowserTurnRequests.waitingText(ahead, human), null, null,
+                    new TaskCardProgress.BrowserWait(human ? TaskCardProgress.BrowserWait.HUMAN : TaskCardProgress.BrowserWait.OTHER, human ? 0 : ahead)));
             }
         });
         return lines;
+    }
+
+
+    /** 브라우저 차례를 너무 오래 기다려 줄에서 뺀 브라우저 대기 줄은 시간 지남이다(browser-lock 스펙 REQ10). 그 줄을 {@code timedOut} 에 적는다. */
+    private SubtaskLineState browserTimedOut(Long userId, Long subtaskId, SubtaskLineState state, Set<Long> timedOut) {
+        if (state != SubtaskLineState.BROWSER_WAIT || !seats.gaveUp(userId, BrowserTurnKeys.subtask(subtaskId))) {
+            return state;
+        }
+        timedOut.add(subtaskId);
+        return SubtaskLineState.TIMED_OUT;
     }
 
 
@@ -162,6 +179,7 @@ class WorkTaskCards {
         Map<Long, SubtaskStatus> statuses = work.stream()
             .collect(Collectors.toMap(WorkSubtaskView::subtaskId, WorkSubtaskView::statusForDependents));
         Map<Long, SubtaskLineState> lineStates = new LinkedHashMap<>();
+        Set<Long> browserTimedOut = new LinkedHashSet<>();
         for (WorkSubtaskView line : work) {
             List<SubtaskStatus> previous = line.dependsOn().stream().map(statuses::get).filter(Objects::nonNull).toList();
             // 열린 질문도 사람 손을 기다리는 것이라 멈춘 줄을 확인 필요로 보인다(docs/features/agent/delegated-ask/design.md 의 「카드 응답」)
@@ -169,7 +187,8 @@ class WorkTaskCards {
             boolean needsAction = rowsBySubtask.getOrDefault(line.subtaskId(), List.of()).stream().anyMatch(TaskActionRow::needsAction)
                 || asksBySubtask.getOrDefault(line.subtaskId(), List.of()).stream().anyMatch(DelegatedAskView::open)
                 || offers != null && offers.human();
-            lineStates.put(line.subtaskId(), WorkCardState.line(line.status(), previous, needsAction, offers != null && offers.timedOut()));
+            lineStates.put(line.subtaskId(), browserTimedOut(userId, line.subtaskId(),
+                WorkCardState.line(line.status(), previous, needsAction, offers != null && offers.timedOut()), browserTimedOut));
         }
         boolean stopped = first.workStoppedAt() != null;
         boolean answered = first.workFinishedAt() != null && !stopped
@@ -203,7 +222,8 @@ class WorkTaskCards {
             lines.add(new SubtaskLineView(line.subtaskId(), line.name(), AgentLabel.of(labels.get(line.agentId())),
                 lineStates.get(line.subtaskId()), lineProgress.get(line.subtaskId()), handoffs, approvals,
                 offersBySubtask.containsKey(line.subtaskId()) ? offersBySubtask.get(line.subtaskId()).offerIds() : List.of(), lineAsks,
-                SubtaskReportView.from(line.report()), steps.getOrDefault(line.subtaskId(), 0L)));
+                SubtaskReportView.from(line.report()), steps.getOrDefault(line.subtaskId(), 0L),
+                browserTimedOut.contains(line.subtaskId()) ? SubtaskLineView.TIMED_OUT_BROWSER : null));
         }
         return new TaskCardView(
             null,

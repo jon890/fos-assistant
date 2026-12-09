@@ -238,7 +238,7 @@ class EvaluationBriefingTest extends EventWatchTestSupport {
             assertThat(run.modelCallsComplete()).as("평가 session 밖에서 돈 브리핑 호출은 세지 못해 집계를 마쳤다고 하지 않는다").isNotEqualTo(Boolean.TRUE);
             assertThat(run.steps()).singleElement().satisfies(step -> {
                 assertThat(step.action()).isEqualTo("brief");
-                assertThat(step.observed()).containsExactly("run=SUCCEEDED", "userMessages=0", "meaning=일치");
+                assertThat(step.observed()).containsExactly("run=SUCCEEDED", "userMessages=0", "meaning=일치", "meaningReason=점검 소식을 전한다");
             });
             assertThat(stub().received()).extracting(HermesRunCommand::input)
                 .as("브리핑 입력에 정의의 가상 소식이 들어간다")

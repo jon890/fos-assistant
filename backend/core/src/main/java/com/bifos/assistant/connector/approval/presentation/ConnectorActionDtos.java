@@ -2,19 +2,20 @@ package com.bifos.assistant.connector.approval.presentation;
 
 import com.bifos.assistant.shared.contract.connectors.GrantView;
 import com.bifos.assistant.agent.application.dto.AgentLabel;
-import com.bifos.assistant.connector.approval.application.dto.PreparedActionDisplay;
+import com.bifos.assistant.browser.lock.application.dto.BrowserQueueView;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
-import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftActionSummary;
-import com.bifos.assistant.connector.approval.application.dto.ConnectorConversationGrantView;
-import com.bifos.assistant.connector.approval.application.dto.ConnectorGrantView;
-import com.bifos.assistant.connector.approval.application.dto.CheckoutActionSummary;
-import com.bifos.assistant.connector.approval.application.dto.FinancialActionSummary;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.GrantPeriod;
+import com.bifos.assistant.connector.approval.application.dto.CheckoutActionSummary;
+import com.bifos.assistant.connector.approval.application.dto.ConnectorConversationGrantView;
+import com.bifos.assistant.connector.approval.application.dto.ConnectorGrantView;
+import com.bifos.assistant.connector.approval.application.dto.FinancialActionSummary;
+import com.bifos.assistant.connector.approval.application.dto.PreparedActionDisplay;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftActionSummary;
 import java.time.Instant;
-import java.util.UUID;
 import java.util.Map;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -39,6 +40,8 @@ public final class ConnectorActionDtos {
      * 거절)이면 null
      * @param acknowledgedAt 결과를 모르는 줄을 주인이 확인한 시각. 확인하지 않았으면 null
      * @param rootExecutionId 그 줄을 띄운 실행 트리의 루트 번호. 대화 목록에서만 싣고 그 밖의 응답은 null
+     * @param browserQueue 승인한 실행이 브라우저 차례를 기다리는 모양. 승인 단추의 응답에만 있고 기다리지 않으면 null
+     * (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
      */
     public record ActionView(
         UUID actionId,
@@ -62,7 +65,8 @@ public final class ConnectorActionDtos {
         CheckoutActionSummary checkout,
         Instant acknowledgedAt,
         PreparedActionDisplay display,
-        Long rootExecutionId) {
+        Long rootExecutionId,
+        BrowserQueueView browserQueue) {
 
         public static ActionView from(ConnectorActionView action) {
             return from(action, null);
@@ -102,7 +106,7 @@ public final class ConnectorActionDtos {
                 financial,
                 requestedBy,
                 null,
-                action.acknowledgedAt(), null, null);
+                action.acknowledgedAt(), null, null, action.browserQueue());
         }
 
 
@@ -110,14 +114,14 @@ public final class ConnectorActionDtos {
         public ActionView withCheckout(CheckoutActionSummary summary) {
             return new ActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
                 expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial,
-                requestedBy, summary, acknowledgedAt, display, rootExecutionId);
+                requestedBy, summary, acknowledgedAt, display, rootExecutionId, browserQueue);
         }
 
 
         public ActionView withDisplay(PreparedActionDisplay summary) {
             return new ActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
                 expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial,
-                requestedBy, checkout, acknowledgedAt, summary, rootExecutionId);
+                requestedBy, checkout, acknowledgedAt, summary, rootExecutionId, browserQueue);
         }
 
 
@@ -125,7 +129,7 @@ public final class ConnectorActionDtos {
         public ActionView withRoot(Long root) {
             return new ActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
                 expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial,
-                requestedBy, checkout, acknowledgedAt, display, root);
+                requestedBy, checkout, acknowledgedAt, display, root, browserQueue);
         }
     }
 

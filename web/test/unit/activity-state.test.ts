@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  activityLabel, applyChatEvent, emptyActivity, failActivity, fromTree,
+  activityLabel, applyChatEvent, emptyActivity, failActivity, fromTree, giveBackKey,
 } from "../../src/components/chat/activity/activity-state.ts";
 import { activityOutcome, activityUses } from "../../src/components/chat/activity/activity-summary.ts";
 import { formatSeconds } from "../../packages/shared/src/lib/format.ts";
@@ -413,4 +413,22 @@ test("답 중 글 판단 줄은 도우미가 아니라 대화의 작업 과정�
     root: node(1, "SUCCEEDED", [toolStarted(1, "검색")], [node(3, "SUCCEEDED", [judged])]),
   };
   assert.deepEqual(states(fromTree(tree)), ["tool:검색:unfinished"]);
+});
+
+test("사람이 브라우저를 쥐어 기다리는 browser_turn_wait 줄이 마지막이면 그 줄에 돌려주기를 붙이고, 다음 줄이 생기거나 다른 작업을 기다리면 붙이지 않는다", () => {
+  const wait = "mcp__fos__browser_turn_wait";
+  let state = applyChatEvent(emptyActivity(0), { type: "tool", toolName: wait, phase: "started" });
+  state = applyChatEvent(state, {
+    type: "tool", toolName: wait, phase: "completed",
+    detail: "브라우저를 돌려주시면 이어 할게요", detailKind: "browser_human",
+  });
+  assert.equal(state.items[0]!.detailKind, "browser_human");
+  assert.equal(giveBackKey(state.items), state.items[0]!.key);
+
+  const next = applyChatEvent(state, { type: "tool", toolName: "mcp__fos__browser_page_read", phase: "started" });
+  assert.equal(giveBackKey(next.items), null);
+
+  let other = applyChatEvent(emptyActivity(0), { type: "tool", toolName: wait, phase: "started" });
+  other = applyChatEvent(other, { type: "tool", toolName: wait, phase: "completed", detailKind: "browser_other" });
+  assert.equal(giveBackKey(other.items), null);
 });

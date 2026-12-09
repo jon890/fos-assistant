@@ -38,6 +38,12 @@ public class ConnectorBrowserWaitDemand implements BrowserWaitDemand {
     }
 
 
+    @Override
+    public boolean handoffOpen(long userId, Instant since) {
+        return actions.existsOpenHandoffSince(userId, since);
+    }
+
+
     /** 그 플러그인이 「내 브라우저」 를 쓰는가. 읽지 못하면 쓰는 것으로 본다. 예외 메시지에는 원격 응답이 섞일 수 있어 종류만 남긴다. */
     private boolean usesBrowserOrUnknown(String connectorId) {
         try {

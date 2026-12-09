@@ -1,8 +1,8 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
@@ -61,7 +61,7 @@ public class BrowserRelogin {
 
     private final SavedLogins savedLogins;
     private final BrowserLoginDriver driver;
-    private final BrowserHumanHold humans;
+    private final BrowserOwnership owners;
     private final BrowserLoginHold loginHold;
     private final BrowserSiteBlocks sites;
     private final ReloginGate gate;
@@ -109,7 +109,9 @@ public class BrowserRelogin {
 
 
     private Relogin attemptChecked(Long userId, String tab, Long originExecutionId, boolean inRun) {
-        if (!savedLogins.available() || humans.held(userId)) {
+        // 사람이 가져갔을 때만 건너뛴다. 넘기기 카드의 사람 차지는 보지 않는다. 다시 로그인은 차례를 쥔 일만 부르고, 그동안 열린 카드는 그 일이 띄운 로그인
+        // 카드뿐이다(승인한 주문서 채우기가 로그인 카드를 적은 뒤 저장 로그인으로 다시 해 본다). 다른 일의 카드가 열려 있으면 차례 줄이 차례를 주지 않는다
+        if (!savedLogins.available() || owners.taken(userId)) {
             return Relogin.skipped("");
         }
         Optional<LoginForm> read = driver.inspect(userId, tab);
@@ -124,7 +126,7 @@ public class BrowserRelogin {
             return Relogin.skipped(site);
         }
         CompletableFuture<Relogin> mine = new CompletableFuture<>();
-        Optional<CompletableFuture<Relogin>> seat = gate.seat(userId, site, mine, () -> !humans.held(userId) && !loginHold.held(userId));
+        Optional<CompletableFuture<Relogin>> seat = gate.seat(userId, site, mine, () -> !owners.taken(userId) && !loginHold.held(userId));
         if (seat.isEmpty()) {
             return Relogin.skipped(site);
         }
@@ -174,6 +176,8 @@ public class BrowserRelogin {
         base.judgeOrigin = origin;
         base.originExecutionId = origin;
         base.child = inRun;
+        // 방식 안의 단계 사이(아이디를 넣고 다음 화면을 보는 동안)에 사람이 가져가면 다음 입력과 제출을 멈춘다
+        base.taken = () -> owners.taken(userId);
         base.progress = driver.progress(userId, form.host(), Optional.empty(), 0, Set.of());
         LoginMethod known = siteRow == null ? null : siteRow.method();
         if (known != null && known.kind() == LoginMethod.Kind.PROVIDER && known.providerSite() == null) {
@@ -234,7 +238,7 @@ public class BrowserRelogin {
                 discard(userId, last);
                 last = last.withoutTab();
             }
-            if (humans.held(userId)) {
+            if (owners.taken(userId)) {
                 break;
             }
             if (siteAttempts(userId, site) >= MAX_ATTEMPTS) {
@@ -269,6 +273,7 @@ public class BrowserRelogin {
         entry.judgeOrigin = base.judgeOrigin;
         entry.originExecutionId = base.originExecutionId;
         entry.child = base.child;
+        entry.taken = base.taken;
         entry.progress = base.progress;
         entry.remembered = base.remembered;
         entry.shown = base.shown;

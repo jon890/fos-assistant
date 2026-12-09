@@ -1,37 +1,52 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
+import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserServiceLink;
 import com.bifos.assistant.browser.domain.BrowserStrain;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
+import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.CdpFailure;
-import com.bifos.assistant.browser.domain.CdpProbe;
+import com.bifos.assistant.browser.domain.ServiceFailure;
+import com.bifos.assistant.browser.domain.ServiceState;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 에이전트 도구가 쓸 브라우저를 켜 두고, 켜짐으로 보이지만 CDP 에 닿지 못하는 브라우저를 끄고 다시 켠다
+ * 에이전트 도구가 쓸 브라우저를 켜 두고, 켜짐으로 보이지만 Chromium 이 답하지 않는 브라우저를 끄고 다시 켠다
  * (docs/features/browser/user-browser/flow.md 의 「응답하지 않는 브라우저 되살리기」).
  *
- * <p>되살리기는 CDP 에 닿지 못한 그 컨테이너의 줄이 아직 {@code RUNNING} 일 때만 그 줄의 버전으로 끈다. 같은 컨테이너를 본 다른 호출이 먼저
+ * <p>살아 있는지는 브라우저 서비스의 서명이 확인된 준비 응답으로 본다. 서비스에 닿지 못하는 것만으로는 끄지 않는다. 서비스는 컨테이너의 시작
+ * 스크립트가 다시 띄운다(docs/features/browser/browser-service/design.md 의 「켜기와 살아 있음 확인」).
+ *
+ * <p>되살리기는 답하지 않은 그 컨테이너의 줄이 아직 {@code RUNNING} 일 때만 그 줄의 버전으로 끈다. 같은 컨테이너를 본 다른 호출이 먼저
  * 끄기 시작했으면 낙관적 잠금이 걸리거나 줄이 이미 바뀌어 있어 끄지 않고, 그 호출이 켠 브라우저를 기다려 쓴다. 그래서 호출이 여럿 겹쳐도 새
  * 컨테이너는 하나다. 사람이 쥐었거나 Control Plane 이 로그인 칸을 채우는 브라우저는 되살리지 않는다. 끄기 직전에 줄을 다시 읽어 한 번 더 본다.
  *
- * <p>CDP 확인이 한 번 실패했다고 바로 끄지 않는다. {@link #RECHECK_DELAY} 뒤에 한 번 더 확인하고 그때도 닿지 못하면 끈다.
+ * <p>확인이 한 번 실패했다고 바로 끄지 않는다. {@link #RECHECK_DELAY} 뒤에 한 번 더 확인하고 그때도 답하지 않으면 끈다.
+ *
+ * <p>켜진 브라우저를 쓰려는 자리는 모두 {@link #ensureUsable} 이나 {@link #ensureReachable} 을 지난다. 여기서 브라우저가 Control Plane 이
+ * 쓰려는 서비스 동작을 갖는지 보고, 열쇠를 받지 못했거나 동작이 모자란 브라우저를 껐다 켠다
+ * (docs/features/browser/browser-service/design.md 의 「버전 맞추기」). 이 껐다 켜기는 되살리기 상한에 세지 않는다.
  *
  * <p>짧은 시간에 되살리기나 탭 종료가 쌓이면 되살리지 않고 {@link BrowserStrainedException} 을 던진다({@link BrowserStrain}). 되살린 브라우저가 곧
  * 다시 자원 한도에 닿아 끄고 켜기를 되풀이하지 않게 한다.
@@ -43,7 +58,7 @@ public class UserBrowserRevival {
 
     /** 줄은 {@code RUNNING} 인데 컨테이너의 CDP 주소를 얻지 못했다. */
     static final String NO_CDP_ADDRESS = "no_cdp_address";
-    /** CDP 주소는 있지만 접속이 거절되거나 시간 안에 답하지 않았다. */
+    /** CDP 주소는 있지만 서비스가 Chromium 이 답하지 않는다고 했다. */
     static final String CDP_UNREACHABLE = "cdp_unreachable";
     /** 다른 갱신과 겹쳐 끄지 못했을 때 줄을 다시 읽어 끄는 횟수다. 활동 기록이 버전을 올리는 경우를 넘긴다. */
     private static final int STOP_ATTEMPTS = 3;
@@ -53,9 +68,12 @@ public class UserBrowserRevival {
     private final UserBrowserService browsers;
     private final UserBrowserRepository repository;
     private final BrowserRuntime runtime;
-    private final CdpProbe cdp;
+    private final BrowserServiceLink service;
     private final BrowserLoginHold loginHold;
+    private final BrowserHumanCharge charge;
     private final Clock clock;
+    private final BrowserHumanHold holds;
+    private final BrowserWaitDemand waits;
     /** 사용자마다 자원 부족 신호다. 이 빈 하나가 갖는다. */
     private final BrowserStrain strain = new BrowserStrain();
     /** 다시 확인하기 전에 쉬는 함수다. 테스트가 바꿔 끼운다. */
@@ -63,24 +81,51 @@ public class UserBrowserRevival {
 
 
     /**
-     * 브라우저를 켜 두고 CDP 가 답하는지 본다. 답하지 않으면 한 번 끄고 다시 켠다.
+     * 켜진 브라우저를 쓰려는 자리의 진입점이다. 브라우저를 켜 두고, 쓰려는 쪽이 서비스 동작을 쓰면 버전이 맞는지 본다. 맞지 않고 미룰 까닭이
+     * 없으면 끄고 다시 켠다. Chromium 이 답하는지는 보지 않는다.
+     *
+     * @throws ApiException {@link UserBrowserService#ensureRunning} 의 오류. 새로 켠 브라우저가 맞지 않으면 {@code BROWSER_START_FAILED}
+     */
+    public ReachableBrowser ensureUsable(Long userId, BrowserUse use) {
+        boolean afterFailure = use == BrowserUse.AUTOMATION && failedByService(userId);
+        ReachableBrowser browser = match(use, browsers.ensureRunning(userId)).browser();
+        return afterFailure ? new ReachableBrowser(browser.endpoint(), true) : browser;
+    }
+
+
+    /**
+     * 비서 도구의 진입점이다. 브라우저를 켜 두고 버전을 맞춘 뒤 Chromium 이 답하는지 본다. 답하지 않으면 한 번 끄고 다시 켠다. 준비 확인은
+     * 한 번만 부른다.
      *
      * @throws ApiException {@link UserBrowserService#ensureRunning} 의 오류. 다시 켜지 못하면 그 오류를 원인 종류와 함께 로그에 남기고 던진다
      */
     public ReachableBrowser ensureReachable(Long userId) {
+        boolean afterFailure = failedByService(userId);
         BrowserEndpoint started = null;
         ApiException startFailure = null;
+        ReachableBrowser unreachable = null;
         try {
             started = browsers.ensureRunning(userId);
-            if (cdp.ready(started.cdp())) {
-                return new ReachableBrowser(started, false);
+            Matched matched = match(BrowserUse.AUTOMATION, started);
+            if (matched.state() != ServiceState.CHROMIUM_DOWN && matched.state() != ServiceState.UNREACHABLE) {
+                return afterFailure ? new ReachableBrowser(matched.browser().endpoint(), true) : matched.browser();
             }
+            unreachable = matched.state() == ServiceState.UNREACHABLE ? matched.browser() : null;
         } catch (ApiException ex) {
             // 줄이 RUNNING 인데 주소가 없으면 켜기 실패로 온다. 아래에서 줄을 읽어 되살릴 대상인지 본다
             if (ex.code() != ErrorCode.BROWSER_START_FAILED) {
                 throw ex;
             }
             startFailure = ex;
+        }
+        // 서비스가 거듭 죽어 끝난 컨테이너는 사람 잠금과 로그인 잠금을 보기 전에 줄을 FAILED 로 두고 다시 켠다
+        Optional<ReachableBrowser> again = restartAfterServiceFailure(userId);
+        if (again.isPresent()) {
+            return again.get();
+        }
+        if (unreachable != null) {
+            // 닿지 못함만으로는 끄지 않고 지금 브라우저를 그대로 돌려준다
+            return unreachable;
         }
         Optional<UserBrowser> seen = revivable(userId);
         if (seen.isEmpty()) {
@@ -92,10 +137,191 @@ public class UserBrowserRevival {
         }
         pause.accept(RECHECK_DELAY);
         Optional<URI> address = runtime.cdpAddress(seen.get().containerId());
-        if (address.isPresent() && cdp.ready(address.get())) {
+        if (address.isPresent()
+            && service.state(seen.get().containerId(), address.get(), BrowserUse.AUTOMATION, false) != ServiceState.CHROMIUM_DOWN) {
             return new ReachableBrowser(new BrowserEndpoint(seen.get().id(), address.get()), false);
         }
         return revive(seen.get(), address.isEmpty() ? NO_CDP_ADDRESS : CDP_UNREACHABLE);
+    }
+
+
+    /**
+     * 켜짐으로 적힌 브라우저의 컨테이너가 서비스를 다시 띄우다 한도를 넘겨 끝났으면 줄을 {@code FAILED}, 까닭 {@code service_failed} 로 두고
+     * 되살리기 한 번으로 센다. 상태 맞추기와 비서 도구가 모두 여기를 지나고, 줄을 저장한 쪽만 세므로 같은 컨테이너를 둘이 봐도 한 번이다
+     * (docs/features/browser/browser-service/design.md 의 「서비스가 죽었을 때의 Control Plane」).
+     *
+     * @throws RuntimeException 종료 코드를 읽지 못했다. 부르는 쪽이 이번에는 건너뛴다
+     */
+    public ServiceFailure serviceFailed(UserBrowser browser) {
+        if (browser.status() != UserBrowserStatus.RUNNING || browser.containerId() == null) {
+            return ServiceFailure.NOT_SERVICE;
+        }
+        String containerId = browser.containerId();
+        OptionalInt exit = runtime.exitCode(containerId);
+        if (exit.isEmpty() || exit.getAsInt() != BrowserFailureCode.SERVICE_FAILED_EXIT) {
+            return ServiceFailure.NOT_SERVICE;
+        }
+        // 켜기가 줄을 바꾸는 사용자 잠금 안에서 줄이 읽은 그대로인지 다시 본다. 같은 종료 코드를 읽은 다른 호출이 먼저 고치고 새로 켰으면
+        // 이 늦은 호출이 새 브라우저의 화면과 사람 잠금을 치우지 않는다. 잠금을 쥔 동안에는 새 브라우저가 켜지기 시작하지 못한다
+        boolean failed = loginHold.exclusive(browser.userId(), () -> repository.findById(browser.id())
+            .filter(row -> Objects.equals(row.version(), browser.version()))
+            .isPresent() && browsers.failService(browser));
+        if (!failed) {
+            return ServiceFailure.CONFLICT;
+        }
+        strain.revived(browser.userId(), clock.instant());
+        log.warn("user browser service failed id={}", browser.id());
+        try {
+            // 끝난 그 컨테이너만 번호로 지운다. 열쇠 파일은 건드리지 않아, 그사이 다른 요청이 켜는 새 컨테이너의 열쇠가 남는다
+            runtime.remove(containerId);
+        } catch (RuntimeException ex) {
+            // 남은 컨테이너는 다음 켜기와 상태 맞추기가 프로필 라벨로 찾아 지운다
+            log.warn("user browser failed container removal failed id={} error={}", browser.id(), ex.getClass().getSimpleName());
+        }
+        return ServiceFailure.HANDLED;
+    }
+
+
+    /**
+     * 줄이 서비스가 거듭 죽어 끝난 것으로 적혀 있는가. 그렇다면 다시 켜기 전에 되살리기 상한을 본다. 다음 {@code ensureRunning} 이 이 줄을
+     * 바로 다시 켜므로 그 앞에서 본다. 이렇게 다시 켠 브라우저는 앞 브라우저의 탭이 사라졌으므로 다시 켰다고 알린다.
+     *
+     * @throws BrowserStrainedException 상한에 걸렸다. 켜지 않는다
+     */
+    private boolean failedByService(Long userId) {
+        boolean failed = repository.findByUserId(userId)
+            .filter(browser -> browser.status() == UserBrowserStatus.FAILED)
+            .filter(browser -> BrowserFailureCode.SERVICE_FAILED.equals(browser.lastError()))
+            .isPresent();
+        if (failed) {
+            Optional<BrowserStrain.Refusal> refusal = strain.limitRefusal(userId, clock.instant());
+            if (refusal.isPresent()) {
+                log.warn("user browser restart after service failure refused userId={} reason={}", userId,
+                    refusal.get().name().toLowerCase(Locale.ROOT));
+                throw new BrowserStrainedException(refusal.get());
+            }
+        }
+        return failed;
+    }
+
+
+    /** 켜짐으로 적힌 줄의 컨테이너가 서비스가 거듭 죽어 끝났으면 줄을 고치고 다시 켠다. 그런 컨테이너가 아니면 비어 있다. */
+    private Optional<ReachableBrowser> restartAfterServiceFailure(Long userId) {
+        try {
+            repository.findByUserId(userId).ifPresent(this::serviceFailed);
+        } catch (RuntimeException ex) {
+            log.warn("user browser exit code unreadable userId={} error={}", userId, ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+        // 저장이 겹쳤으면 다른 쪽이 고친 줄을 여기서 다시 읽는다
+        if (!failedByService(userId)) {
+            return Optional.empty();
+        }
+        return Optional.of(new ReachableBrowser(browsers.ensureRunning(userId), true));
+    }
+
+
+    /**
+     * 켜 둔 브라우저가 쓰려는 쪽의 서비스 동작을 갖는지 본다. 열쇠를 넘긴 컨테이너인지를 줄에서 먼저 보므로, 열쇠를 받지 못한 옛 브라우저는
+     * 서비스를 부르지 않고 안다. 닿지 못함은 맞지 않음으로 보지 않는다.
+     *
+     * @return 쓸 브라우저와 준비 확인의 답. 서비스에 묻지 않았으면 답이 없다
+     */
+    private Matched match(BrowserUse use, BrowserEndpoint started) {
+        ReachableBrowser asIs = new ReachableBrowser(started, false);
+        if (!service.uses(use)) {
+            return new Matched(asIs, null);
+        }
+        Optional<UserBrowser> row = repository.findById(started.browserId())
+            .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null);
+        if (row.isEmpty()) {
+            // 그사이 다른 전이가 줄을 바꿨다. 판정하지 않는다
+            return new Matched(asIs, null);
+        }
+        UserBrowser browser = row.get();
+        ServiceState state = browser.keyHanded()
+            ? service.state(browser.containerId(), started.cdp(), use, true)
+            : ServiceState.MISMATCH;
+        if (state != ServiceState.MISMATCH) {
+            return new Matched(asIs, state);
+        }
+        if (deferred(browser, use)) {
+            log.info("user browser version restart deferred id={}", browser.id());
+            return new Matched(asIs, null);
+        }
+        return new Matched(restartForVersion(browser, use, started), null);
+    }
+
+
+    /**
+     * 버전이 맞지 않는 브라우저를 지금 끄면 안 되는가. 자동은 사람이 쥐었거나 로그인 칸을 채우는 중이거나 넘기기 카드가 열려 있으면 미룬다.
+     * 사람의 화면 열기는 로그인 칸을 채우는 중일 때만 미룬다.
+     */
+    private boolean deferred(UserBrowser browser, BrowserUse use) {
+        if (loginHold.held(browser.userId())) {
+            return true;
+        }
+        if (use == BrowserUse.HUMAN_SCREEN) {
+            return false;
+        }
+        Instant since = browser.startedAt() != null ? browser.startedAt() : Instant.EPOCH;
+        // 사람 차지는 사람 잠금 말고 넘기기 카드로도 생긴다. 되살리기가 보는 것과 같은 판정을 쓴다
+        return browser.heldByHuman() || charge.cached(browser.userId()).human() || waits.handoffOpen(browser.userId(), since);
+    }
+
+
+    /**
+     * 버전이 맞지 않는 브라우저를 끄고 다시 켠다. 되살리기의 끄기와 같은 순서다. 사용자 잠금 안에서 줄을 다시 읽어 같은 컨테이너일 때만 끄므로
+     * 호출이 겹쳐도 새 컨테이너는 하나다. 미룰 까닭도 그 잠금 안에서 한 번 더 본다. 되살리기 상한은 보지 않고 되살리기로 적지도 않는다.
+     *
+     * <p>사람의 화면 열기가 사람이 쥔 브라우저를 끌 때는 다음 켜기가 사람 잠금을 다시 잡게 표시한다.
+     */
+    private ReachableBrowser restartForVersion(UserBrowser stale, BrowserUse use, BrowserEndpoint started) {
+        Long userId = stale.userId();
+        for (int attempt = 0; attempt < STOP_ATTEMPTS; attempt++) {
+            try {
+                boolean kept = loginHold.exclusive(userId, () -> {
+                    Optional<UserBrowser> current = repository.findByUserId(userId)
+                        .filter(browser -> browser.status() == UserBrowserStatus.RUNNING)
+                        .filter(browser -> Objects.equals(browser.containerId(), stale.containerId()));
+                    if (current.isEmpty()) {
+                        // 다른 호출이 먼저 끄기 시작했다. 그 호출이 켠 브라우저를 기다려 쓴다
+                        return false;
+                    }
+                    if (deferred(current.get(), use)) {
+                        return true;
+                    }
+                    boolean human = use == BrowserUse.HUMAN_SCREEN && current.get().heldByHuman();
+                    browsers.halt(current.get());
+                    if (human) {
+                        holds.keepOnNextStart(userId);
+                    }
+                    return false;
+                });
+                if (kept) {
+                    log.info("user browser version restart deferred id={}", stale.id());
+                    return new ReachableBrowser(started, false);
+                }
+                break;
+            } catch (ApiException ex) {
+                if (ex.code() != ErrorCode.BROWSER_BUSY) {
+                    throw ex;
+                }
+            }
+        }
+        try {
+            BrowserEndpoint endpoint = browsers.ensureRunning(userId);
+            String container = repository.findById(endpoint.browserId()).map(UserBrowser::containerId).orElse(null);
+            if (Objects.equals(container, stale.containerId())) {
+                throw new ApiException(ErrorCode.BROWSER_BUSY, "user browser could not be stopped for restart");
+            }
+            log.info("user browser restarted for service version id={}", stale.id());
+            return new ReachableBrowser(endpoint, true);
+        } catch (ApiException ex) {
+            holds.forgetKept(userId);
+            log.warn("user browser version restart failed id={} kind={}", stale.id(), ex.code());
+            throw ex;
+        }
     }
 
 
@@ -132,7 +358,7 @@ public class UserBrowserRevival {
         if (row.get().containerId() == null) {
             return "no_container";
         }
-        if (row.get().heldByHuman()) {
+        if (row.get().heldByHuman() || charge.cached(userId).human()) {
             return "human_held";
         }
         return loginHold.held(userId) ? "login_filling" : "changed";
@@ -143,7 +369,7 @@ public class UserBrowserRevival {
     private Optional<UserBrowser> revivable(Long userId) {
         return repository.findByUserId(userId)
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
-            .filter(browser -> !browser.heldByHuman() && !loginHold.held(userId));
+            .filter(browser -> !browser.heldByHuman() && !charge.cached(userId).human() && !loginHold.held(userId));
     }
 
 
@@ -204,6 +430,11 @@ public class UserBrowserRevival {
                 }
             }
         }
+    }
+
+
+    /** 쓸 브라우저와, 서비스에 물었으면 그 준비 확인의 답이다. */
+    private record Matched(ReachableBrowser browser, ServiceState state) {
     }
 
 

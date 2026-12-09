@@ -5,10 +5,11 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
-import java.util.LinkedHashMap;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -18,6 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -40,10 +42,13 @@ public class BrowserHumanHold {
     private final Clock clock;
     private final PlatformTransactionManager transactions;
     private final BrowserLoginHold loginHold;
+    private final ApplicationEventPublisher events;
     /** 브라우저마다 열린 중계 연결을 닫는 함수다. */
     private final Map<Long, Set<Runnable>> relays = new ConcurrentHashMap<>();
     /** 사용자마다 회수한 대화의 공개 번호다. 대화 밖에서 회수했으면 없다. */
     private final Map<Long, String> origins = new ConcurrentHashMap<>();
+    /** 버전 때문에 껐다 켜는 동안 사람 잠금을 다음 켜기까지 유지할 사용자다. */
+    private final Set<Long> kept = ConcurrentHashMap.newKeySet();
 
 
     /**
@@ -89,21 +94,67 @@ public class BrowserHumanHold {
         }
         agentTabs.forget(browser.id());
         kick(browser.id());
+        changed(userId);
         log.info("user browser taken over by human id={}", browser.id());
     }
 
 
-    /** 사람이 쥔 것을 놓는다. 쥐지 않았거나 브라우저가 없어도 성공이다. */
-    public void giveBack(Long userId) {
-        browsers.findByUserId(userId).ifPresent(browser -> release(browser.id(), userId));
+    /**
+     * 사람이 쥔 것을 놓는다. 읽은 쥔 시각과 같을 때만 비운다. 부르는 쪽({@code BrowserHandovers})이 사용자 잠금 안에서 부른다.
+     *
+     * @return 놓은 가져오기의 쥔 시각. 쥐지 않았거나 브라우저가 없으면 비어 있다
+     */
+    public Optional<Instant> giveBack(Long userId) {
+        UserBrowser browser = browsers.findByUserId(userId).filter(UserBrowser::heldByHuman).orElse(null);
+        if (browser == null) {
+            return Optional.empty();
+        }
+        Instant heldAt = browser.humanHeldAt();
+        origins.remove(userId);
+        if (write(() -> browsers.releaseHumanHoldAt(browser.id(), heldAt)) > 0) {
+            log.info("user browser given back id={}", browser.id());
+        }
+        changed(userId);
+        return Optional.of(heldAt);
     }
 
 
     /** 끄기와 점검이 그 브라우저의 잠금을 푼다. */
     public void release(Long browserId, Long userId) {
         origins.remove(userId);
+        kept.remove(userId);
         if (write(() -> browsers.releaseHumanHold(browserId)) > 0) {
             log.info("user browser human hold released id={}", browserId);
+        }
+        changed(userId);
+    }
+
+
+    /**
+     * 사람이 쥔 브라우저를 버전 때문에 껐다 켤 때, 끈 직후 같은 사용자 잠금 구간에서 부른다. 다음 켜기가 사람 잠금을 다시 잡는다
+     * (docs/features/browser/browser-service/design.md 의 DECISION13).
+     */
+    public void keepOnNextStart(Long userId) {
+        kept.add(userId);
+    }
+
+
+    /** 다시 켜지 못했다. 유지하려던 표시를 지운다. */
+    public void forgetKept(Long userId) {
+        kept.remove(userId);
+    }
+
+
+    /**
+     * 켜기가 줄을 {@code RUNNING} 으로 저장하기 직전에 같은 사용자 잠금 구간에서 부른다. 유지할 사용자면 아직 {@code STARTING} 인 줄에 사람
+     * 잠금을 켜진 시각으로 적는다. 줄이 {@code RUNNING} 으로 저장되는 순간에 이미 사람이 쥔 상태라, 잠금 없이 줄을 읽으며 기다리던 비서 도구도
+     * 그사이에 끼어들지 못한다. 그 저장이 실패하면 적은 시각은 다음 켜기의 시각보다 앞서 지난 잠금으로 남고, 쥔 것으로 보지 않는다.
+     *
+     * @param startedAt 켜기가 줄에 적을 켜진 시각
+     */
+    public void restoreKept(Long userId, Instant startedAt) {
+        if (kept.remove(userId) && write(() -> browsers.holdByHuman(userId, UserBrowserStatus.STARTING, startedAt)) > 0) {
+            log.info("user browser human hold kept across restart userId={}", userId);
         }
     }
 
@@ -117,20 +168,6 @@ public class BrowserHumanHold {
     /** 사람이 쥐고 있으면 회수한 대화의 공개 번호다. 대화 밖에서 회수했거나 Control Plane 이 다시 떴으면 비어 있다. */
     public Optional<String> heldFrom(Long userId) {
         return Optional.ofNullable(origins.get(userId));
-    }
-
-
-    /**
-     * 화면의 {@code hold} 사건 본문이다. 승인한 실행은 지금 탭들에 쥔 탭이 있을 때만 묻는다.
-     *
-     * @param agentTabs 지금 탭들에 에이전트가 쥔 탭이 있는가
-     */
-    public Map<String, Object> view(Long userId, boolean agentTabs) {
-        Map<String, Object> view = new LinkedHashMap<>();
-        boolean human = held(userId);
-        view.put("human", human);
-        view.put("approved", !human && agentTabs && approvedRuns.running(userId));
-        return view;
     }
 
 
@@ -153,6 +190,22 @@ public class BrowserHumanHold {
                 });
             }
         };
+    }
+
+
+    /** 그 브라우저의 열린 중계 연결을 닫는다. 넘기기 카드가 열려 사람 차지가 시작된 때 부른다(docs/features/browser/browser-lock/design.md). */
+    public void closeRelays(Long browserId) {
+        kick(browserId);
+    }
+
+
+    /** 주인이 바뀌었을 수 있다고 알린다. 실패해도 잠금은 그대로다. 다음 탭 확인과 훑기가 다시 읽는다. */
+    private void changed(Long userId) {
+        try {
+            events.publishEvent(new BrowserOwnerChanged(userId));
+        } catch (RuntimeException ex) {
+            log.warn("browser owner changed event failed userId={} kind={}", userId, ex.getClass().getSimpleName());
+        }
     }
 
 

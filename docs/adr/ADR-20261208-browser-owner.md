@@ -4,9 +4,9 @@
 - Date: 2026-12-08
 - **decision-type**: `architecture`
 - **areas**: `security, operations`
-- **현재 규칙의 원본**: 설계 [`docs/features/browser/browser-lock/design.md`](../features/browser/browser-lock/design.md) 의 "주인 판정", "차례 줄의 바뀜", "가져오기와 멈춤", "돌려주기와 이어 가기", "승인한 실행의 줄 서기", 스펙 [`spec.md`](../features/browser/browser-lock/spec.md)(사용자 확인 2026-12-08). 아직 구현하지 않았다
+- **현재 규칙의 원본**: 설계 [`docs/features/browser/browser-lock/design.md`](../features/browser/browser-lock/design.md) 의 "주인 판정", "차례 줄의 바뀜", "가져오기와 멈춤", "돌려주기와 이어 가기", "승인한 실행의 줄 서기", 스펙 [`spec.md`](../features/browser/browser-lock/spec.md)(사용자 확인 2026-12-08). browser-lock PR1(서버와 도구 안내, #1554)과 PR2(띠와 보기 전용 화면, #1568)로 구현했다
 - [ADR-20261116 / browser-lock](ADR-20261116-browser-lock.md) 의 "에이전트가 쥔 탭", 사람이 쥔 동안 에이전트를 바로 거절해 넘기는 결정(기각했던 "풀릴 때까지 기다린다" 를 상한을 두고 받는다), "잠금이 풀리는 때" 의 10분 풀림, [ADR-20261205 / browser-turn](../../backend/docs/adr/ADR-20261205-browser-turn.md) 의 4번(로그인을 기다리는 쪽의 5분), 5번(사람은 줄 밖)과 "승인한 실행은 차례를 청하지 않는다" 를 개정한다. 중계의 423 과 4423, 사람 잠금 칸, 메모리의 차례 줄은 그대로다
-- 2026-12-10 개정: [ADR-20261210 / browser-single-screen](ADR-20261210-browser-single-screen.md) 이 맡아 둔 자리에 시간을 둔다. 사람의 마지막 조작(없으면 붙잡은 때)부터 30분이 지나면 청하는 다른 일에 화면을 내주고, 카드가 화면을 붙잡은 동안 다른 일의 기다림 상한은 5분이다. 주인 판정과 그 밖의 결정은 그대로다. 아직 구현하지 않았다
+- 2026-12-10 개정: [ADR-20261210 / browser-single-screen](ADR-20261210-browser-single-screen.md) 이 맡아 둔 자리에 시간을 둔다. 사람의 마지막 조작(없으면 붙잡은 때)부터 30분이 지나면 청하는 다른 일에 화면을 내주고, 카드가 화면을 붙잡은 동안 다른 일의 기다림 상한은 5분이다. 주인 판정과 그 밖의 결정은 그대로다. 이 30분 붙잡기와 5분 상한은 아직 구현하지 않았다
 
 ### 결정
 

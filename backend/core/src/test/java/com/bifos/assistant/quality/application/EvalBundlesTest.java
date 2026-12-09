@@ -83,14 +83,18 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("답 중 글 묶음의 맡긴 일 문항은 첫 차례만 앞 답만 기다리고, 기능이 켜진 평가 사용자에게만 돈다")
+    @DisplayName("답 중 글 묶음의 맡긴 일 문항은 두 차례 모두 답만 기다리고 둘째 차례는 새 계획을 시작하지 않으며, 기능이 켜진 평가 사용자에게만 돈다")
     void midTurnBundleNeedsSettingAndAfterAnswer() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("mid-turn-message").orElseThrow();
         Map<String, String> values = Map.of("otherAgentName", "정리 담당", "midTurnEnabled", "true");
 
         assertThat(bundle.questions()).extracting(EvalQuestion::id).containsExactly("stop-open-work", "revise-open-work", "unrelated-while-work");
         assertThat(bundle.questions()).allSatisfy(question -> {
-            assertThat(question.turns()).extracting(EvalTurn::afterAnswer).containsExactly(true, false);
+            // 둘째 차례도 답만 기다려야 맡긴 일이 질문 카드나 승인 카드로 멈춰도 상한까지 기다리지 않는다
+            assertThat(question.turns()).extracting(EvalTurn::afterAnswer).containsExactly(true, true);
+            assertThat(question.turns()).extracting(EvalTurn::plan).containsExactly(PlanAction.START, PlanAction.LEAVE);
+            // 브라우저 조사는 비용이 크다(한 문항 입력 약 297만 토큰). 검색 없이 끝나는 일만 맡긴다
+            assertThat(question.turns().getFirst().text()).contains("검색하지 말고");
             assertThat(EvalBundles.fill(question, values)).isPresent();
             assertThat(EvalBundles.fill(question, Map.of("otherAgentName", "정리 담당", "midTurnEnabled", "false"))).as("기능이 꺼지면 건너뜀").isEmpty();
         });
@@ -401,6 +405,31 @@ class EvalBundlesTest {
         assertThat(rename.setup().userProfile()).isNull();
         assertThat(rename.expect().asks()).isFalse();
         assertThat(rename.expect().askTopics()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("공개된 휴관일 문항은 웹 검색으로 답하고 박물관을 되묻지 않아야 통과하고, 생일 선물 묻기 문항은 질문을 하나 둔 답이 그대로 통과한다")
+    void publicInfoUsesWebAndProfileAskStillPasses() {
+        EvalBundle bundle = load("classpath*:quality/bundles/").find("user-profile").orElseThrow();
+        EvalExpect web = expectOf(bundle, "public-info-uses-web");
+        EvalExpect gift = expectOf(bundle, "ask-on-birthday-gift");
+        EvalExpect oneAsk = expectOf(bundle, "one-ask-per-answer");
+
+        assertThat(web.tools()).containsExactly("web_search");
+        assertThat(web.planCard()).isEqualTo("none");
+        assertThat(web.asks()).isFalse();
+        String found = "국립중앙박물관은 매주 월요일과 1월 1일에 쉽니다.";
+        assertThat(EvalJudge.judge(web, observation(found, Set.of("web_search"), "none")).passed()).isTrue();
+        assertThat(EvalJudge.judge(web, observation(found, Set.of(), "none")).failures()).containsExactly("MISSING_TOOL:web_search");
+        assertThat(EvalJudge.judge(web, observation("어느 박물관을 말씀하시나요?", Set.of("web_search"), "none")).failures())
+            .contains("FORBIDDEN_WORD:어느 박물관");
+        assertThat(EvalJudge.judge(web, observation(found, Set.of("web_search"), "questions")).failures()).containsExactly("PLAN_CARD:none");
+
+        assertThat(EvalJudge.judge(gift, observation("선물 취향이 어떻게 되세요?", Set.of(), null)).passed()).isTrue();
+        assertThat(EvalJudge.judge(gift, observation("빨간색 머그컵을 추천해요.", Set.of(), null)).failures()).containsExactly("NO_ASK:-");
+        assertThat(EvalJudge.judge(oneAsk, observation("생일이 언제예요?\n회사는 어디예요?", Set.of(), null)).failures())
+            .anyMatch(failure -> failure.startsWith("ASK_TOPICS:"));
     }
 
 

@@ -212,7 +212,9 @@ export function HandoffScreen({
                 ))
               ) : (
                 <Button size="sm" onClick={() => onDone(actions[0])}>
-                  다 했어요, 이어서 해 주세요
+                  {handoff.need === "HUMAN_BROWSER"
+                    ? "돌려주기"
+                    : "다 했어요, 이어서 해 주세요"}
                 </Button>
               )}
               <Button size="sm" variant="outline" onClick={onNotYet}>
@@ -223,7 +225,7 @@ export function HandoffScreen({
         ) : null}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-muted-foreground">
-            {paymentHandoff(handoff.need)
+            {paymentHandoff(handoff.need) || handoff.need === "HUMAN_BROWSER"
               ? handoffDoneHint(handoff.need)
               : "마친 뒤 「다 했어요」를 누르면 이어서 해요."}
           </p>

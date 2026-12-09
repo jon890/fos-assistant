@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application.dto;
 
+import com.bifos.assistant.browser.lock.application.dto.BrowserQueueView;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -29,6 +30,8 @@ import java.util.UUID;
  * @param conversationGrantAllowed 승인하면서 이 대화에서 계속 허용할 수 있는 도구인가. 줄을 읽을 때의 카탈로그로
  * 본다(ADR-20261012 / conversation-grant)
  * @param acknowledgedAt 결과를 모르는 줄을 주인이 확인한 시각. 확인하지 않았으면 null
+ * @param browserQueue 승인한 실행이 브라우저 차례를 기다리는 모양. 승인 단추의 응답에만 있고 기다리지 않으면 null
+ * (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
  */
 public record ConnectorActionView(
     UUID actionId,
@@ -46,10 +49,28 @@ public record ConnectorActionView(
     boolean hiddenArgs,
     Map<String, String> argLabels,
     boolean conversationGrantAllowed,
-    Instant acknowledgedAt) {
+    Instant acknowledgedAt,
+    BrowserQueueView browserQueue) {
 
     public ConnectorActionView {
         argLabels = ConnectorArgumentLabels.visible(argLabels, argsJson);
+    }
+
+
+    /** 브라우저 차례를 모르는 기존 호출과 호환한다. */
+    public ConnectorActionView(UUID actionId, String connectorId, String toolName, String title, ToolRisk risk,
+        ActionStatus status, String argsJson, String resultText, String errorCode, Instant createdAt,
+        Instant expiresAt, boolean grantAllowed, boolean hiddenArgs, Map<String, String> argLabels, boolean conversationGrantAllowed,
+        Instant acknowledgedAt) {
+        this(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
+            expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, acknowledgedAt, null);
+    }
+
+
+    /** 같은 줄에 브라우저 차례를 기다리는 모양을 붙인다. */
+    public ConnectorActionView withBrowserQueue(BrowserQueueView queue) {
+        return new ConnectorActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
+            expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, acknowledgedAt, queue);
     }
 
 

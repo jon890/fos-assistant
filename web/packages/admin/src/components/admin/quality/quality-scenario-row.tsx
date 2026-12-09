@@ -44,6 +44,16 @@ const ACTION_LABEL: Record<ScenarioStep["action"], string> = {
   task: "예약 작업 시작",
 };
 
+const MEANING_REASON_PREFIX = "meaningReason=";
+
+/** 뜻 판정 까닭이다. 관측 목록에 접두사로 들어 있고, 글이 없으면 줄을 만들지 않는다. */
+function meaningReasonOf(observed: readonly string[]): string | null {
+  const line = observed.find((item) => item.startsWith(MEANING_REASON_PREFIX));
+  if (line === undefined) return null;
+  const text = line.slice(MEANING_REASON_PREFIX.length);
+  return text === "" ? null : text;
+}
+
 function reasonLabel(step: ScenarioStep): string | null {
   const code = step.reason;
   if (code === null) return null;
@@ -97,6 +107,10 @@ export function runStatus(run: ScenarioRun): {
 function StepLine({ step }: { step: ScenarioStep }) {
   const status = STEP_STATUS[step.status];
   const reason = reasonLabel(step);
+  const judgement = meaningReasonOf(step.observed);
+  const seen = step.observed.filter(
+    (item) => !item.startsWith(MEANING_REASON_PREFIX),
+  );
   return (
     <li data-testid="quality-scenario-step" className="space-y-1 py-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -131,9 +145,12 @@ function StepLine({ step }: { step: ScenarioStep }) {
           {`기대: ${step.expected.join(", ")}`}
         </p>
       ) : null}
-      {step.observed.length > 0 ? (
+      {judgement ? (
+        <p className="break-all text-muted-foreground">{`판정 까닭: ${judgement}`}</p>
+      ) : null}
+      {seen.length > 0 ? (
         <p className="break-all text-muted-foreground">
-          {`관측: ${step.observed.join(", ")}`}
+          {`관측: ${seen.join(", ")}`}
         </p>
       ) : null}
     </li>
