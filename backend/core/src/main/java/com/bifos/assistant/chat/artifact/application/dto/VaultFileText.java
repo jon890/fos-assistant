@@ -8,9 +8,10 @@ package com.bifos.assistant.chat.artifact.application.dto;
  * @param title 붙인 제목. 없으면 null
  * @param description 한 줄 설명. 없으면 null
  * @param format 확장자. 형식 표에 없는 옛 보관본이면 null
- * @param text 정리한 글 전체. {@link Status#READ} 일 때만 있다
+ * @param text 정리한 글에서 요청한 자리부터 요청한 글자 수까지의 구간. {@link Status#READ} 일 때만 있다
+ * @param total 정리한 글 전체의 글자 수(코드 포인트). {@link Status#READ} 가 아니면 0 이다
  */
-public record VaultFileText(Status status, String path, String title, String description, String format, String text) {
+public record VaultFileText(Status status, String path, String title, String description, String format, String text, int total) {
 
     /** 읽은 결과의 종류다. */
     public enum Status {
@@ -28,6 +29,6 @@ public record VaultFileText(Status status, String path, String title, String des
 
 
     public static VaultFileText of(Status status) {
-        return new VaultFileText(status, null, null, null, null, null);
+        return new VaultFileText(status, null, null, null, null, null, 0);
     }
 }

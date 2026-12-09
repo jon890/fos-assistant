@@ -25,6 +25,9 @@ import org.springframework.stereotype.Service;
  * <p>형식은 본문을 풀기 전에 경로의 확장자로 본다. 글 형식이 아니거나 형식 표에 없는 옛 보관본은 본문을 풀지 않고 제목과 설명만 준다. HTML 은
  * 보이는 글만 남긴다(스펙 DECISION13). 본문은 호출마다 다시 푼다. 이어 읽기 사이에 지운 파일이 바로 찾지 못한 파일이 되도록 캐시를 두지 않는다.
  *
+ * <p>HTML 이 아닌 글은 정리한 글 전체를 만들지 않고 요청한 구간만 남긴다({@link VaultTextDecoding#window}). HTML 은 보이는 글을 뽑으려면 글 전체가
+ * 있어야 해서 전체를 푼 뒤 구간을 자른다.
+ *
  * <p>맡긴 일 결과물 읽기({@link MessageFileTexts})와 합치지 않는다. 상한과 대화 폴더 원본을 읽는 동작이 다르다(스펙 DECISION8).
  */
 @Service
@@ -48,9 +51,11 @@ public class VaultFileTexts {
     /**
      * @param ownerUserId 요청자. 그 사용자의 살아 있는 뿌리 행만 읽는다
      * @param id 보관 뿌리 행 번호
+     * @param offset 남길 구간의 첫 글자 자리(코드 포인트)
+     * @param limit 남길 구간의 최대 글자 수(코드 포인트)
      * @throws RuntimeException 본문을 풀지 못했다. 부르는 쪽이 일시 장애로 다룬다
      */
-    public VaultFileText text(Long ownerUserId, Long id) {
+    public VaultFileText text(Long ownerUserId, Long id, int offset, int limit) {
         Optional<ChatArtifact> found = rows.findByIdAndVaultUserIdAndVaultBundleIdIsNullAndDeletedAtIsNull(id, ownerUserId);
         if (found.isEmpty()) {
             return VaultFileText.of(Status.NOT_FOUND);
@@ -61,16 +66,19 @@ public class VaultFileTexts {
         String description = label.map(VaultLabel::description).orElse(null);
         String format = VaultFileType.of(root.path()).map(type -> extension(root.path())).orElse(null);
         if (format == null || !TEXT_FORMATS.contains(format)) {
-            return new VaultFileText(Status.UNSUPPORTED_FORMAT, root.path(), title, description, format, null);
+            return new VaultFileText(Status.UNSUPPORTED_FORMAT, root.path(), title, description, format, null, 0);
         }
         if (!acquire()) {
             return VaultFileText.of(Status.BUSY);
         }
         try {
-            return VaultTextDecoding.decode(bodies.open(root))
-                .map(text -> "html".equals(format) ? HtmlText.of(text) : text)
-                .map(text -> new VaultFileText(Status.READ, root.path(), title, description, format, text))
-                .orElseGet(() -> new VaultFileText(Status.UNREADABLE_TEXT, root.path(), title, description, format, null));
+            byte[] body = bodies.open(root);
+            Optional<VaultTextDecoding.Window> window = "html".equals(format)
+                ? VaultTextDecoding.decode(body).map(text -> windowOf(HtmlText.of(text), offset, limit))
+                : VaultTextDecoding.window(body, offset, limit);
+            return window
+                .map(part -> new VaultFileText(Status.READ, root.path(), title, description, format, part.text(), part.total()))
+                .orElseGet(() -> new VaultFileText(Status.UNREADABLE_TEXT, root.path(), title, description, format, null, 0));
         } finally {
             slots.release();
         }
@@ -84,6 +92,17 @@ public class VaultFileTexts {
             Thread.currentThread().interrupt();
             return false;
         }
+    }
+
+
+    private static VaultTextDecoding.Window windowOf(String text, int offset, int limit) {
+        int total = text.codePointCount(0, text.length());
+        if (offset >= total) {
+            return new VaultTextDecoding.Window("", total);
+        }
+        int start = text.offsetByCodePoints(0, offset);
+        int end = text.offsetByCodePoints(start, Math.min(limit, total - offset));
+        return new VaultTextDecoding.Window(text.substring(start, end), total);
     }
 
 

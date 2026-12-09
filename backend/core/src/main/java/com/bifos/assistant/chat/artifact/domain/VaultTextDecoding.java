@@ -1,8 +1,10 @@
 package com.bifos.assistant.chat.artifact.domain;
 
 import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
+import java.nio.CharBuffer;
 import java.nio.charset.Charset;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CoderResult;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
@@ -17,40 +19,77 @@ import lombok.NoArgsConstructor;
  *
  * <p>푼 글은 줄바꿈을 {@code \n} 으로 맞추고 {@code \n}, {@code \t} 밖의 C0 제어 문자를 지운다. 모델에 쓸모없고 Hermes 가 글자마다 6자로 늘린다.
  * 같은 바이트는 늘 같은 글이 되므로 이어 읽기의 자리가 어긋나지 않는다.
+ *
+ * <p>풀기와 정리는 작은 버퍼로 한 번에 훑는다. 정리한 글 전체를 만들지 않고 요청한 구간만 남기고 전체 글자 수는 센다. 25MiB 파일을 읽어도 메모리가
+ * 파일 크기가 아니라 구간 크기에 비례하게 하려는 것이다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class VaultTextDecoding {
     private static final Charset CP949 = Charset.forName("x-windows-949");
     private static final byte[] UTF8_BOM = {(byte)0xEF, (byte)0xBB, (byte)0xBF};
+    private static final int CHUNK = 8192;
 
 
-    /** @return 정리한 글. UTF-8 로도 CP949 로도 풀리지 않으면 빈 값이다 */
-    public static Optional<String> decode(byte[] body) {
-        if (startsWithBom(body)) {
-            return strict(ByteBuffer.wrap(body, UTF8_BOM.length, body.length - UTF8_BOM.length), StandardCharsets.UTF_8)
-                .map(VaultTextDecoding::tidy);
-        }
-        return strict(ByteBuffer.wrap(body), StandardCharsets.UTF_8)
-            .or(() -> strict(ByteBuffer.wrap(body), CP949))
-            .map(VaultTextDecoding::tidy);
+    /**
+     * 정리한 글의 한 구간이다.
+     *
+     * @param text {@code offset} 번째 코드 포인트부터 최대 {@code limit} 개
+     * @param total 정리한 글 전체의 코드 포인트 수
+     */
+    public record Window(String text, int total) {
     }
 
 
-    /** 줄바꿈을 {@code \n} 으로 맞추고 {@code \n}, {@code \t} 밖의 C0 제어 문자를 지운다. */
-    static String tidy(String text) {
-        StringBuilder out = new StringBuilder(text.length());
-        for (int index = 0; index < text.length(); index++) {
-            char ch = text.charAt(index);
-            if (ch == '\r') {
-                out.append('\n');
-                if (index + 1 < text.length() && text.charAt(index + 1) == '\n') {
-                    index++;
-                }
-            } else if (ch == '\n' || ch == '\t' || ch >= 0x20) {
-                out.append(ch);
+    /** @return 정리한 글 전체. UTF-8 로도 CP949 로도 풀리지 않으면 빈 값이다 */
+    public static Optional<String> decode(byte[] body) {
+        return window(body, 0, Integer.MAX_VALUE).map(Window::text);
+    }
+
+
+    /**
+     * 정리한 글의 {@code offset} 번째 코드 포인트부터 최대 {@code limit} 개를 남긴다.
+     *
+     * @return 구간과 전체 글자 수. UTF-8 로도 CP949 로도 풀리지 않으면 빈 값이다
+     */
+    public static Optional<Window> window(byte[] body, int offset, int limit) {
+        if (startsWithBom(body)) {
+            return scan(body, UTF8_BOM.length, StandardCharsets.UTF_8, offset, limit);
+        }
+        return scan(body, 0, StandardCharsets.UTF_8, offset, limit).or(() -> scan(body, 0, CP949, offset, limit));
+    }
+
+
+    private static Optional<Window> scan(byte[] body, int start, Charset charset, int offset, int limit) {
+        CharsetDecoder decoder = charset.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT);
+        ByteBuffer in = ByteBuffer.wrap(body, start, body.length - start);
+        CharBuffer out = CharBuffer.allocate(CHUNK);
+        Tidy tidy = new Tidy(offset, limit);
+        while (true) {
+            CoderResult result = decoder.decode(in, out, true);
+            if (result.isError()) {
+                return Optional.empty();
+            }
+            drain(out, tidy);
+            if (result.isUnderflow()) {
+                break;
             }
         }
-        return out.toString();
+        while (decoder.flush(out).isOverflow()) {
+            drain(out, tidy);
+        }
+        drain(out, tidy);
+        return Optional.of(new Window(tidy.kept.toString(), tidy.count));
+    }
+
+
+    private static void drain(CharBuffer out, Tidy tidy) {
+        out.flip();
+        while (out.hasRemaining()) {
+            tidy.accept(out.get());
+        }
+        out.clear();
     }
 
 
@@ -60,15 +99,45 @@ public final class VaultTextDecoding {
     }
 
 
-    private static Optional<String> strict(ByteBuffer bytes, Charset charset) {
-        try {
-            return Optional.of(charset.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT)
-                .decode(bytes)
-                .toString());
-        } catch (CharacterCodingException ex) {
-            return Optional.empty();
+    /** 푼 글자를 하나씩 받아 정리하고, 코드 포인트를 세며 구간 안의 글자만 남긴다. */
+    private static final class Tidy {
+        private final int offset;
+        private final int limit;
+        private final StringBuilder kept = new StringBuilder();
+        private int count;
+        private boolean afterCarriageReturn;
+        private boolean keeping;
+
+
+        Tidy(int offset, int limit) {
+            this.offset = offset;
+            this.limit = limit;
+        }
+
+
+        void accept(char ch) {
+            boolean lineFeedAfterReturn = afterCarriageReturn && ch == '\n';
+            afterCarriageReturn = ch == '\r';
+            if (lineFeedAfterReturn) {
+                return;
+            }
+            if (ch == '\r') {
+                emit('\n');
+            } else if (ch == '\n' || ch == '\t' || ch >= 0x20) {
+                emit(ch);
+            }
+        }
+
+
+        /** 서로게이트 쌍의 뒤 글자는 앞 글자와 한 코드 포인트라 세지 않고 앞 글자와 같이 남기거나 버린다. */
+        private void emit(char ch) {
+            if (!Character.isLowSurrogate(ch)) {
+                keeping = count >= offset && count - offset < limit;
+                count++;
+            }
+            if (keeping) {
+                kept.append(ch);
+            }
         }
     }
 }

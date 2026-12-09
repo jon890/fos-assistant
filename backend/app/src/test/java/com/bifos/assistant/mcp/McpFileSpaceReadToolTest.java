@@ -371,6 +371,10 @@ class McpFileSpaceReadToolTest {
         assertThat(isError(result)).as(text(result)).isFalse();
         assertThat(meta(result).path("total").asInt()).isEqualTo(big.length / line.length * "2026-11-01,식비,점심 김밥과 라면,12000\n".length());
         assertThat(content(result)).startsWith("2026-11-01,식비,점심 김밥과 라면,12000\n");
+        // 가운데 자리에서 이어 읽어도 줄 끝에서 끊긴 다음 줄부터 온다
+        JsonNode middle = read("/files?item=" + id, meta(result).path("total").asInt() / 2 / "2026-11-01,식비,점심 김밥과 라면,12000\n".length()
+            * "2026-11-01,식비,점심 김밥과 라면,12000\n".length());
+        assertThat(content(middle)).startsWith("2026-11-01,식비,점심 김밥과 라면,12000\n").endsWith("\n");
     }
 
 

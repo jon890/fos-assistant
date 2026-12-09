@@ -65,7 +65,7 @@ public class McpFileSpaceRead {
         }
         VaultFileText file;
         try {
-            file = texts.text(caller.user().id(), itemId);
+            file = texts.text(caller.user().id(), itemId, offset, BODY_MAX);
         } catch (RuntimeException ex) {
             // 제목과 설명, 본문은 로그에 남기지 않는다. 제목은 암호화한 메타에 있다
             log.warn(
@@ -94,17 +94,18 @@ public class McpFileSpaceRead {
     }
 
 
-    /** 성공 결과의 글이다. 본문 40,000자와 Hermes 셈 48,000자 가운데 먼저 닿는 쪽까지 담고 바깥 글로 감싼다. */
+    /**
+     * 성공 결과의 글이다. 본문 40,000자와 Hermes 셈 48,000자 가운데 먼저 닿는 쪽까지 담고 바깥 글로 감싼다.
+     *
+     * @param file {@code offset} 부터 {@link #BODY_MAX} 글자까지의 구간과 전체 글자 수를 담은 읽기 결과
+     */
     static String page(VaultFileText file, long itemId, int offset) {
-        String text = file.text();
-        int total = text.codePointCount(0, text.length());
+        int total = file.total();
         if (offset >= total) {
             return ExternalData.wrap(meta(file, itemId, offset, 0, total, null, PAST_END) + SEPARATOR);
         }
-        int start = text.offsetByCodePoints(0, offset);
         int remaining = total - offset;
-        // 남은 글 전체를 베끼지 않고 한 번에 담을 수 있는 만큼만 잘라 본다. 코드 포인트 하나는 UTF-16 으로 두 칸까지라 본문 상한의 두 배면 넉넉하다
-        String rest = text.substring(start, Math.min(text.length(), start + 2 * BODY_MAX));
+        String rest = file.text();
         // 메타 줄은 가장 긴 숫자와 긴 문장으로 먼저 재 둔다. 실제 메타는 이보다 길지 않다
         String metaBound = meta(file, itemId, offset, total, total, total, TRUNCATED);
         int returned = lineEnd(rest, largestFitting(metaBound, rest, Math.min(BODY_MAX, remaining)), remaining);

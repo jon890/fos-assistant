@@ -54,6 +54,43 @@ class VaultTextDecodingTest {
     }
 
 
+    @Test
+    @DisplayName("구간 풀기는 정리한 글의 offset 부터 limit 글자만 남기고 전체 글자 수는 정리한 글로 센다")
+    void windowKeepsOnlyRequestedRangeAndCountsAll() {
+        String text = "가\r\n나다" + (char)1 + "라마바";
+        byte[] cp949 = text.getBytes(CP949);
+
+        assertThat(VaultTextDecoding.window(cp949, 2, 3)).contains(new VaultTextDecoding.Window("나다라", 7));
+        assertThat(VaultTextDecoding.window(cp949, 7, 3)).contains(new VaultTextDecoding.Window("", 7));
+    }
+
+
+    @Test
+    @DisplayName("이모지 같은 보조 평면 글자는 한 글자로 세고 구간 경계에서 반쪽으로 갈리지 않는다")
+    void windowKeepsSurrogatePairsWhole() {
+        String smile = new String(Character.toChars(0x1F600));
+        byte[] body = ("a" + smile + "b" + smile).getBytes(StandardCharsets.UTF_8);
+
+        assertThat(VaultTextDecoding.window(body, 1, 2)).contains(new VaultTextDecoding.Window(smile + "b", 4));
+        assertThat(VaultTextDecoding.window(body, 3, 5)).contains(new VaultTextDecoding.Window(smile, 4));
+    }
+
+
+    @Test
+    @DisplayName("작은 버퍼 경계에 CRLF 와 한글이 걸려도 전체를 한 번에 푼 것과 같다")
+    void chunkBoundariesDoNotChangeText() {
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 3000; i++) {
+            text.append("줄 ").append(i).append(",식비\r\n");
+        }
+        String expected = text.toString().replace("\r\n", "\n");
+
+        assertThat(VaultTextDecoding.decode(text.toString().getBytes(CP949))).contains(expected);
+        assertThat(VaultTextDecoding.window(text.toString().getBytes(StandardCharsets.UTF_8), 5000, 100).orElseThrow().text())
+            .isEqualTo(expected.substring(5000, 5100));
+    }
+
+
     private static byte[] concat(byte[] head, byte[] tail) {
         byte[] out = new byte[head.length + tail.length];
         System.arraycopy(head, 0, out, 0, head.length);

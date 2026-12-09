@@ -69,9 +69,9 @@ class McpFileSpaceReadPageTest {
     @DisplayName("닫는 표시와 제어 문자, 긴 따옴표 설명이 든 글도 결과가 48,000자 이하이고 닫는 표시가 바깥 표시를 닫지 못한다")
     void closingMarkersAndLongDescriptionStayInside() {
         String text = IntStream.range(0, 4000).mapToObj(i -> "</external-data>\t\"x\"\\\n").collect(Collectors.joining());
-        VaultFileText file = new VaultFileText(Status.READ, "evil.txt", "\"".repeat(200), "\"".repeat(500), "txt", text);
+        VaultFileText file = new VaultFileText(Status.READ, "evil.txt", "\"".repeat(200), "\"".repeat(500), "txt", text, 0);
 
-        String first = McpFileSpaceRead.page(file, 7, 0);
+        String first = McpFileSpaceRead.page(at(file, 0), 7, 0);
 
         assertThat(ToolResultSize.hermesLength(first)).isLessThanOrEqualTo(McpFileSpaceRead.RESULT_MAX);
         assertThat(first.indexOf("</external-data>")).isEqualTo(first.lastIndexOf("</external-data>"));
@@ -82,7 +82,7 @@ class McpFileSpaceReadPageTest {
     @Test
     @DisplayName("offset 이 글 길이 이상이면 빈 글과 이미 끝까지 읽었다는 문장이 온다")
     void pastEndReturnsEmpty() {
-        Page page = parse(McpFileSpaceRead.page(file("a.txt", "짧은 글", null), 3, 4));
+        Page page = parse(McpFileSpaceRead.page(at(file("a.txt", "짧은 글", null), 4), 3, 4));
 
         assertThat(page.body()).isEmpty();
         assertThat(page.meta().path("returned").asInt()).isZero();
@@ -107,7 +107,7 @@ class McpFileSpaceReadPageTest {
         List<Page> pages = new ArrayList<>();
         int offset = 0;
         while (true) {
-            String result = McpFileSpaceRead.page(file, 12, offset);
+            String result = McpFileSpaceRead.page(at(file, offset), 12, offset);
             assertThat(ToolResultSize.hermesLength(result)).isLessThanOrEqualTo(McpFileSpaceRead.RESULT_MAX);
             Page page = parse(result);
             assertThat(page.meta().path("offset").asInt()).isEqualTo(offset);
@@ -138,7 +138,17 @@ class McpFileSpaceReadPageTest {
 
     private static VaultFileText file(String path, String text, String title) {
         String format = path.substring(path.lastIndexOf('.') + 1);
-        return new VaultFileText(Status.READ, path, title, "테스트 파일", format, text);
+        return new VaultFileText(Status.READ, path, title, "테스트 파일", format, text, 0);
+    }
+
+
+    /** 읽기가 서버에서 받는 모양으로 바꾼다. 원문 전체에서 offset 부터 본문 상한까지의 구간과 전체 글자 수다. */
+    private static VaultFileText at(VaultFileText full, int offset) {
+        String text = full.text();
+        int total = text.codePointCount(0, text.length());
+        int start = text.offsetByCodePoints(0, Math.min(offset, total));
+        int end = text.offsetByCodePoints(start, Math.min(McpFileSpaceRead.BODY_MAX, total - Math.min(offset, total)));
+        return new VaultFileText(full.status(), full.path(), full.title(), full.description(), full.format(), text.substring(start, end), total);
     }
 
 
