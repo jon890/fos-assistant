@@ -237,6 +237,8 @@
 | `failure` | 실패 사유. `TIMEOUT`, `HERMES_ERROR`, `INVALID_OUTPUT`, `PROFILE_NOT_READY`, `CARD_NOT_LISTED`, `STOP_FAILED`(멈추지 못해 `applied` 가 `STEER`), `APPLY_FAILED`(반영 중 예외로 판단 실패와 같이 처리), `THREAD_FAILED`(판단 스레드가 깨져 남은 글을 판단 실패와 같이 처리) 등. 실패하지 않았으면 비어 있다 |
 | `elapsedMs` | 판단 실행을 시작해 결과를 확인하기까지 |
 
+같은 값을 판단마다 info 로그 `답 중 글을 판단했다` 한 줄로도 남긴다. 로그에는 번호와 정해진 값만 넣고 모델이 쓴 `target`, `card` 와 사용자 글은 넣지 않는다. 판단 줄이 없으면 `recorded=false` 다. 운영의 판단 시간과 횟수는 이 로그로 센다(README 의 운영 확인).
+
 실행 트리는 부모 실행(`parent_execution_id`)을 따라 자식을 그린다(`ExecutionTreeService`). 판단 줄은 부모가 turn 루트라 그 turn 아래에 보인다. 사건을 "판단: 새 요청" 같은 한 줄로 보이는 것은 화면 PR 의 관리자 실행 트리가 맡는다. 운영 확인 2 의 일치 비율은 이 사건과 대화의 글을 대조해 센다.
 
 ### 판정 profile
