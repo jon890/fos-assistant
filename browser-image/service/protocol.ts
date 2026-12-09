@@ -13,6 +13,14 @@ export const SERVICE_NAME = "fos-browser-service";
 export const OPERATIONS = {
   ready: "GET",
   "startup.trim": "POST",
+  "screen.tabs": "POST",
+  "screen.read": "POST",
+  "screen.screenshot": "POST",
+  "document.read": "POST",
+  "screen.trim": "POST",
+  "screen.ensure": "POST",
+  "screen.recover": "POST",
+  "screen.temporary.open": "POST",
 } as const;
 
 export type Operation = keyof typeof OPERATIONS;
@@ -21,6 +29,14 @@ export type Operation = keyof typeof OPERATIONS;
 export const RETRYABLE: Record<Operation, boolean> = {
   ready: true,
   "startup.trim": true,
+  "screen.tabs": true,
+  "screen.read": true,
+  "screen.screenshot": true,
+  "document.read": true,
+  "screen.trim": false,
+  "screen.ensure": false,
+  "screen.recover": false,
+  "screen.temporary.open": false,
 };
 
 /** 실패 응답의 원인 code 와 HTTP 상태 코드다. */
@@ -32,6 +48,14 @@ export const ERROR_CODES = {
   chromium_unreachable: 502,
   timeout: 504,
   internal: 500,
+  blocked_site: 403,
+  owned_site: 403,
+  tab_in_use: 409,
+  page_changed: 409,
+  page_unreachable: 502,
+  tab_crashed: 409,
+  secret_visible: 409,
+  too_large: 413,
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_CODES;
