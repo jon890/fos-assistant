@@ -472,7 +472,6 @@ class BrowserLoginRequesterTest {
     }
 
 
-
     @Test
     @DisplayName("새 로그인 줄에는 비서 글을 줄바꿈을 빈칸으로 바꾸고 40자로 잘라 봉인해 둔다. 카드 제목과 알림 글은 그대로다")
     void newRowKeepsCleanedGuide() {

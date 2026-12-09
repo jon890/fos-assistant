@@ -15,9 +15,9 @@ import java.util.UUID;
  * @param expectedTotalKrw 결제 넘기기에서 승인한 예상 합계. 다른 단계면 null
  * @param note 카드에 보일 한 줄. 비서가 멈춘 단계를 쓴 글이나 Control Plane 이 정한 확인 안내다(purchase-flow 설계 「PR1 구매 탭 허락」). 없으면 null
  * @param guide 넘겨받은 화면의 한 줄에 보일 비서 글. 비서가 로그인 알림에 쓴 글을 40자로 자른 것이다. 카드 제목에는 쓰지 않는다(handoff-screen 설계 「서버의
- *     비서 글(3번)」). 없거나 풀지 못하면 null
+ * 비서 글(3번)」). 없거나 풀지 못하면 null
  * @param siteName Control Plane 이 낸 넘기기의 사이트 이름. 사이트 연결 인자나 남긴 탭의 지금 주소로 정한다. 플러그인의 넘기기와 정하지 못한 넘기기는 null
- *     이고 웹이 {@code connectorTitle} 을 쓴다(handoff-screen 설계 DECISION6)
+ * 이고 웹이 {@code connectorTitle} 을 쓴다(handoff-screen 설계 DECISION6)
  */
 public record HandoffView(
     UUID handoffId, String connectorId, String connectorTitle, HandoffNeed need, String tab, Instant createdAt,

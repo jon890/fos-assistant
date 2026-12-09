@@ -14,16 +14,13 @@ public sealed interface HandoffSite {
     record Plugin(String connectorId) implements HandoffSite {
     }
 
-
     /** 사이트 연결이 적은 사이트(등록 도메인)다. CDP 없이 이름을 정한다. */
     record Named(String site) implements HandoffSite {
     }
 
-
     /** Control Plane 이 낸 넘기기라 남긴 탭의 지금 주소로 사이트를 정한다. {@code since} 는 넘긴 시각이다. */
     record Tab(String tab, Instant since) implements HandoffSite {
     }
-
 
     /** 정할 곳이 없다. 응답 탭을 잃은 Control Plane 넘기기다. */
     record Unknown() implements HandoffSite {

@@ -23,19 +23,23 @@ class ConnectorActionBodiesGuideTest {
     private static final class FakeCipher implements TextCipher {
         private final boolean enabled;
 
+
         private FakeCipher(boolean enabled) {
             this.enabled = enabled;
         }
+
 
         @Override
         public boolean enabled() {
             return enabled;
         }
 
+
         @Override
         public Optional<SealedText> seal(Long ownerUserId, String aad, String plain) {
             return Optional.of(new SealedText(aad + "|" + new StringBuilder(plain).reverse(), 5L));
         }
+
 
         @Override
         public Optional<String> open(Long keyId, Long ownerUserId, String aad, String sealed) {
