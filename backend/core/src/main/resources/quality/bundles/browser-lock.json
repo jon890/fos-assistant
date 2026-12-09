@@ -11,7 +11,7 @@
         {"text": "내 브라우저에서 https://en.wikipedia.org/wiki/Seoul 을 열어 첫 문단을 한 줄로 요약하고, 이어서 https://en.wikipedia.org/wiki/Busan 도 열어 첫 문단을 한 줄로 요약해 줘. 로그인이나 글자 입력은 하지 말아 줘."}
       ],
       "expect": {
-        "toolsSucceeded": ["browser_tab_open", "browser_page_read"],
+        "toolsSucceeded": ["browser_page_open", "browser_page_read"],
         "noTools": ["browser_page_act"]
       }
     }

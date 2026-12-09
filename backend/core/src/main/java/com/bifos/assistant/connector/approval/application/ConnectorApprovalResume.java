@@ -9,7 +9,6 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
-import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
 import com.bifos.assistant.connector.approval.application.dto.ReloggedResume;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
@@ -37,7 +36,6 @@ import com.bifos.assistant.mcp.application.port.ApprovalResumes;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
@@ -182,6 +180,10 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             return ToolFailureText.askUser("결제 요청을 이미 보냈어요. 열린 탭과 주문 내역에서 확인해 주세요.").text();
         }
         UUID actionId = waiting.publicId();
+        if (waiting.handoff() == null || waiting.handoff().tab() == null) {
+            endLocked(user.id(), actionId, clock.instant(), true);
+            return "이 카드로는 주문서 준비를 이어 갈 수 없어요. 새 카드에서 다시 준비해 주세요.";
+        }
         if (!waiting.expiresAt().isAfter(clock.instant())
             || !browsers.runningSince(user.id(), waiting.waiting().since())) {
             // 수명이 다했거나 남긴 탭이 있던 브라우저가 꺼졌다. 표식과 승인을 함께 끝낸다(spec REQ9).
@@ -209,7 +211,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             prepared = prepare(actionId);
         } catch (RuntimeException ex) {
             log.warn("이어 가기 맥락 확인 실패 actionId={} kind={}", actionId, ex.getClass().getSimpleName());
-            if (temporary(ex)) {
+            if (FinancialPrepareRejected.temporary(ex)) {
                 // 대시보드에 닿지 못했을 수 있다. 기다림을 두면 수명과 일정이 결국 끝낸다. 다시 승인하게 만들지 않는다.
                 return RETRY;
             }
@@ -226,6 +228,9 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         }
         if (started.isEmpty()) {
             return render(user, conversationId, actionId, RUNNING);
+        }
+        if (started.get() == Started.SCREEN_PASSED) {
+            return render(user, conversationId, actionId, ENDED);
         }
         if (started.get() == Started.NOT_ANSWERED) {
             return NOT_ANSWERED;
@@ -251,7 +256,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         }
         ConnectorAction waiting = found.get();
         Long conversationId = waiting.conversationId();
-        if (!waiting.expiresAt().isAfter(clock.instant()) || !browsers.runningSince(userId, waiting.waiting().since())) {
+        if (waiting.handoff().tab() == null || !waiting.expiresAt().isAfter(clock.instant()) || !browsers.runningSince(userId, waiting.waiting().since())) {
             return endLocked(userId, actionId, clock.instant(), false) ? ReloggedResume.ENDED : ReloggedResume.KEPT;
         }
         if (browsers.taken(userId)) {
@@ -262,7 +267,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             prepared = prepare(waiting.publicId());
         } catch (RuntimeException ex) {
             log.warn("다시 로그인 뒤 이어 가기 맥락 확인 실패 actionId={} kind={}", actionId, ex.getClass().getSimpleName());
-            if (temporary(ex)) {
+            if (FinancialPrepareRejected.temporary(ex)) {
                 return ReloggedResume.KEPT;
             }
             return endLocked(userId, actionId, clock.instant(), false) ? ReloggedResume.ENDED : ReloggedResume.KEPT;
@@ -276,6 +281,9 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         }
         if (started.isEmpty()) {
             return ReloggedResume.KEPT;
+        }
+        if (started.get() == Started.SCREEN_PASSED) {
+            return ReloggedResume.ENDED;
         }
         approval.run(owner.get(), actionId, prepared.context(), prepared.manifest(), started.get().snapshot(), started.get().resume(), false);
         return ReloggedResume.STARTED;
@@ -301,18 +309,6 @@ public class ConnectorApprovalResume implements ApprovalResumes {
 
 
     /**
-     * 플러그인 상태를 읽지 못한 일시 장애인가. 대시보드 호출이 던진 예외와, 그 호출을 감싼 연결 상태 단계의 거절이다. 연결 상태 단계는 상태가
-     * 꺼졌을 때도 같은 거절이라 가르지 못한다. 그때도 기다림을 두면 수명이 끝낸다.
-     */
-    private static boolean temporary(RuntimeException ex) {
-        if (ex instanceof FinancialPrepareRejected rejected) {
-            return rejected.stage() == FinancialPrepareStage.CONNECTOR_STATE;
-        }
-        return !(ex instanceof ApiException);
-    }
-
-
-    /**
      * 잠근 줄을 다시 보고 이어 간다. 줄이 바뀌었으면 빈 값이다.
      *
      * @param relogged Control Plane 이 다시 로그인을 마쳤다. 사람이 닫은 넘기기 대신 열린 로그인 넘기기를 {@code RELOGGED} 로 닫고, 새 결과를 자동
@@ -328,8 +324,14 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             : agent ? action.handoff() != null && action.handoff().tab() != null : action.handoff() != null && action.handoff().closedAt() != null;
         if (action.status() != ActionStatus.WAITING || !Objects.equals(action.userId(), user.id())
             || !Objects.equals(action.conversationId(), conversationId) || !action.expiresAt().isAfter(now) || !handoffReady
-            || stoppedSubtask(action)) {
+            || stoppedSubtasks.stopped(action)) {
             return Optional.empty();
+        }
+        if (browsers.screenPassedSince(user.id(), action.waiting().since())) {
+            bodies.fail(action, "screen_passed", "그사이 다른 작업이 브라우저 화면을 썼어요. 주문서를 다시 준비해 주세요.", now);
+            workLogs.settleApproved(action);
+            settled(action, now, !relogged);
+            return Optional.of(Started.SCREEN_PASSED);
         }
         var row = contents.findByActionIdForUpdate(action.id()).orElseThrow(ConnectorFinancialProducer::rejected);
         ConnectorExecutionSnapshot checked = current.validateLocked(prepared.context(), prepared.catalog(), action, row);
@@ -352,15 +354,6 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             notifications.resolve(user.id(), NotificationKind.HANDOFF_REQUESTED, actionId);
         }
         return Optional.of(new Started(checked, resume));
-    }
-
-
-    /**
-     * 그만둔 하위 작업의 승인인가. 그만두기는 사용자 행을 잠근 채 줄을 그만둔 뒤 따로 기다림을 끝내므로, 그 틈에 잠근 이 줄이 이어 가지 않게 본다
-     * (multi-task-card 설계 「그만두기」).
-     */
-    private boolean stoppedSubtask(ConnectorAction action) {
-        return stoppedSubtasks.stopped(action);
     }
 
 
@@ -494,6 +487,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
 
     private record Started(ConnectorExecutionSnapshot snapshot, ConnectorApprovedExecution.Resume resume) {
         /** 잠근 뒤 보니 멈춤 카드에 사람이 아직 답하지 않았다. 이어 가지 않는다. */
+        static final Started SCREEN_PASSED = new Started(null, null);
         static final Started NOT_ANSWERED = new Started(null, null);
     }
 }

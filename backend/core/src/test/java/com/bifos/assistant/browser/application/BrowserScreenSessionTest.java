@@ -227,25 +227,25 @@ class BrowserScreenSessionTest {
 
 
     @Test
-    @DisplayName("고른 탭으로 옮기고 목록에 없는 탭은 무시한다")
+    @DisplayName("이전 화면에서 보낸 탭 고르기 입력은 지금 화면을 바꾸지 않는다")
     @SuppressWarnings("unchecked")
-    void switchesToChosenTab() {
+    void ignoresTabSelection() {
         cdp.pages.add(new CdpTarget("T2", "둘째", "https://example.com/b"));
         BrowserScreenSession session = open(Duration.ofMinutes(30), Duration.ofHours(1), null);
 
         session.input(input(Kind.TAB, null, null, null, "UNKNOWN"));
         session.input(input(Kind.TAB, null, null, null, "T2"));
 
-        assertThat(cdp.attached).containsExactly("T1", "T2");
+        assertThat(cdp.attached).containsExactly("T1");
         List<Object> tabs = sink.data("tabs");
-        Object expected = Map.of("id", "T2", "title", "둘째", "url", "https://example.com/b", "active", true, "agent", false);
+        Object expected = Map.of("id", "T2", "title", "둘째", "url", "https://example.com/b", "active", false, "agent", false);
         assertThat((List<Object>)tabs.get(tabs.size() - 1)).contains(expected);
     }
 
 
     @Test
-    @DisplayName("붙은 탭이 끊기면 남은 탭으로 옮기고 남은 탭이 없으면 stopped 로 닫는다")
-    void recoversOrClosesWhenTabIsLost() throws InterruptedException {
+    @DisplayName("붙은 탭이 끊기면 남은 탭으로 옮기고 남은 탭이 없으면 새 빈 창에 붙는다")
+    void recoversWhenTabIsLost() throws InterruptedException {
         cdp.pages.add(new CdpTarget("T2", "둘째", "https://example.com/b"));
         open(Duration.ofMinutes(30), Duration.ofHours(1), null);
 
@@ -255,9 +255,10 @@ class BrowserScreenSessionTest {
 
         cdp.pages.clear();
         cdp.drop("T2");
-        await(() -> sink.completed);
-        assertThat(sink.data("closed")).containsExactly(Map.of("reason", "stopped"));
-        assertThat(ended).isTrue();
+        await(() -> cdp.attached.size() == 3);
+        assertThat(cdp.pages).singleElement().satisfies(page -> assertThat(page.url()).isEqualTo("about:blank"));
+        assertThat(sink.data("closed")).isEmpty();
+
     }
 
 
@@ -308,13 +309,14 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("앞 탭 옮기기의 연결을 뒤 탭 옮기기가 닫아 명령이 실패해도 화면을 닫지 않는다")
     void ignoresFailureOfSupersededAttach() throws InterruptedException {
-        cdp.pages.add(new CdpTarget("T2", "둘째", "https://example.com/b"));
         BrowserScreenSession session = open(Duration.ofMinutes(30), Duration.ofHours(1), null);
         cdp.holdScreencast = "T2";
 
-        Thread first = Thread.ofPlatform().start(() -> session.input(input(Kind.TAB, null, null, null, "T2")));
+        cdp.pages.add(new CdpTarget("T2", "둘째", "https://example.com/b"));
+        Thread first = Thread.ofPlatform().start(session::pollTabs);
         await(() -> cdp.screencastHeld());
-        session.input(input(Kind.TAB, null, null, null, "T1"));
+        cdp.pages.removeIf(page -> page.id().equals("T2"));
+        session.pollTabs();
         cdp.releaseScreencast();
         first.join(2000);
 
@@ -390,12 +392,12 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("마지막 크기 입력을 기억했다가 탭을 옮기면 screencast 전에 새 탭에 다시 보낸다")
     void reappliesResizeAfterTabSwitch() throws InterruptedException {
-        cdp.pages.add(new CdpTarget("T2", "둘째", "https://example.com/b"));
         BrowserScreenSession session = open(Duration.ofMinutes(30), Duration.ofHours(1), null);
 
         session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, null, 390, 844));
         await(() -> !cdp.sent("Emulation.setDeviceMetricsOverride").isEmpty());
-        session.input(input(Kind.TAB, null, null, null, "T2"));
+        cdp.pages.add(new CdpTarget("T2", "둘째", "https://example.com/b"));
+        session.pollTabs();
 
         List<FakeCdp.Sent> resized = cdp.sent("Emulation.setDeviceMetricsOverride");
         assertThat(resized).extracting(FakeCdp.Sent::targetId).containsExactly("T1", "T2");
@@ -410,10 +412,10 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("크기 변경을 기다리는 중에 탭을 옮기면 새 탭에 마지막 크기를 한 번만 적용한다")
     void appliesPendingResizeOnceToNewTab() throws Exception {
-        cdp.pages.add(new CdpTarget("T2", "둘째", "https://example.com/b"));
         BrowserScreenSession session = open(Duration.ofMinutes(30), Duration.ofHours(1), null);
         session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, null, 390, 844));
-        session.input(input(Kind.TAB, null, null, null, "T2"));
+        cdp.pages.add(new CdpTarget("T2", "둘째", "https://example.com/b"));
+        session.pollTabs();
         scheduler.schedule(() -> {
         }, 250, TimeUnit.MILLISECONDS).get(2, TimeUnit.SECONDS);
         assertThat(cdp.sent("Emulation.setDeviceMetricsOverride"))
@@ -512,7 +514,7 @@ class BrowserScreenSessionTest {
 
     private BrowserScreenSession open(Duration timeout, Duration tabInterval, Duration heartbeat, String url) {
         BrowserScreenSession session = new BrowserScreenSession(
-            BROWSER_ID, 201L, CDP, cdp, cdp, usage.open(BROWSER_ID), sink, agentTabs, scheduler, closed -> ended.set(true),
+            BROWSER_ID, 201L, CDP, cdp, cdp, new BrowserCurrentScreen(cdp, cdp), usage.open(BROWSER_ID), sink, agentTabs, scheduler, closed -> ended.set(true),
             new BrowserScreenHold(humanHeld(), 201L));
         session.start(url, timeout, tabInterval, heartbeat);
         return session;

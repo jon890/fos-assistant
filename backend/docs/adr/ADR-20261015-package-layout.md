@@ -71,7 +71,7 @@
 | `connector.browserlock` | 브라우저 잠금의 넘기기 쪽 일. 사람 차지를 만드는 카드 읽기, 차례 줄 열쇠의 상태, 가져간 일의 넘기기 적기, 돌려주기 이어 가기(2026-12-08 브라우저 잠금 PR1 에서 더함. `connector.handoff.application` 이 클래스 상한에 닿아 있었다) |
 | `proactive.check` | 먼저 살펴보기 turn, 결과 계약의 검사, 보고와 되풀이 판정 |
 | `proactive.seed` | 배포 때 있던 사용자마다 한 번 도는 개인 지식 처음 채우기 작업(2026-12-04 개인 지식 그래프 PR1 다에서 더함. `proactive.check.application` 이 클래스 상한에 닿아 있었다) |
-| `proactive.organize` | 하루 한 번 사용자의 개인 기억 collection 마다 도는 하루 정리 실행기(2026-12-07 기억 저장 기준 PR2b 에서 더함. ADR-20261204 / memory-job-runs) |
+| `proactive.organize` | 하루 한 번 사용자의 개인 기억 collection 마다 도는 하루 정리 실행기(2026-12-07 기억 저장 기준 PR2b 에서 더함. [ADR-20261204 / memory-job-runs](../../../docs/adr/ADR-20261204-memory-job-runs.md)) |
 | `usage.pricing` | 가격표와 비용 환산 |
 | `usage.execution` | 실행 기록, 실행 사건, 실행 질문 연결, 사용자 실행 한도 |
 | `usage.responsetime` | 대화 실행의 응답 시간 기록, 종류별 순번과 묶음 집계 |

@@ -14,12 +14,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
-import com.bifos.assistant.connector.offer.application.dto.OfferView;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
-import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.PointsMode;
 import com.bifos.assistant.connector.offer.presentation.ProductOfferController;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.contract.common.OfferView;
+import com.bifos.assistant.shared.contract.common.PurchasePointsMode;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -42,7 +42,7 @@ class ProductOfferControllerTest {
     private static final UUID OFFER = UUID.fromString("019a0000-0000-7000-8000-000000000003");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final OfferView OPEN = new OfferView(OFFER, "OPEN", Instant.parse("2026-12-03T00:30:00Z"), 11L,
-        JSON.readTree("{\"v\":1,\"title\":\"두유\"}"), null, null);
+        JSON.readTree("{\"v\":1,\"title\":\"두유\"}"), null, null, null);
 
     private final ProductOffers offers = mock(ProductOffers.class);
     private final ConversationAccess conversations = mock(ConversationAccess.class);
@@ -73,6 +73,8 @@ class ProductOfferControllerTest {
             .andExpect(jsonPath("$[0].expiresAt").exists())
             .andExpect(jsonPath("$[0].rootExecutionId").value(11))
             .andExpect(jsonPath("$[0].snapshot.title").value("두유"))
+            .andExpect(jsonPath("$[0].purchaseApproval").doesNotHaveJsonPath())
+            .andExpect(jsonPath("$[0].choice").hasJsonPath())
             .andExpect(jsonPath("$[0].choice").isEmpty())
             .andExpect(jsonPath("$[0].actionId").isEmpty());
     }
@@ -106,7 +108,7 @@ class ProductOfferControllerTest {
     @DisplayName("취소는 카드를 취소한 상태로 돌려준다")
     void cancelReturnsCancelledCard() throws Exception {
         when(offers.cancel(MEMBER, OFFER)).thenReturn(new OfferView(OFFER, "CANCELLED", OPEN.expiresAt(), 11L, OPEN.snapshot(), null,
-            null));
+            null, null));
         mvc.perform(post("/api/v1/product-offers/{id}/cancel", OFFER))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("CANCELLED"));
@@ -116,7 +118,7 @@ class ProductOfferControllerTest {
     @Test
     @DisplayName("최종 승인은 카드 개정과 선택만 받고 결제 금액 입력은 거절한다")
     void approvesWithRevisionAndChoicesOnly() throws Exception {
-        var approval = new PurchaseApprovalDecision(3, PurchaseApprovalDecision.Decision.APPROVE, PointsMode.ALL, null);
+        var approval = new PurchaseApprovalDecision(3, PurchaseApprovalDecision.Decision.APPROVE, PurchasePointsMode.ALL, null);
         when(offers.decidePurchase(MEMBER, OFFER, approval)).thenReturn(OPEN);
         var url = "/api/v1/product-offers/{id}/purchase-approval";
         mvc.perform(post(url, OFFER).contentType(MediaType.APPLICATION_JSON)

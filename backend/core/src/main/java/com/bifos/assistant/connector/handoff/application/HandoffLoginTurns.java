@@ -64,6 +64,12 @@ public class HandoffLoginTurns implements EarlierLoginCards {
     private final ApplicationEventPublisher events;
 
 
+    /** 넘기기 뒤 다른 일이 화면을 썼으면 이어 갈 때 필요한 안내를 낸다. */
+    Optional<String> resumeNote(ConnectorAction card) {
+        return turns.resumeNote(card.userId(), card.handoff().at());
+    }
+
+
     /** 넘기기가 자식 실행에서 나왔어도 카드를 띄운 루트 turn 으로 계획을 찾는다. */
     Optional<LoginStart> planForCard(Long userId, Long conversationId, Long originExecutionId) {
         if (originExecutionId == null) {

@@ -43,9 +43,7 @@ final class BrowserScreenHold {
 
     /** 사람 차지 동안 들어간 입력을 알린다. 로그인 카드의 10분을 이어 센다. */
     void humanInput() {
-        if (owners.owner(userId) == BrowserOwner.HUMAN) {
-            owners.humanInput(userId);
-        }
+        owners.humanInput(userId);
     }
 
 

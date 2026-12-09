@@ -354,6 +354,20 @@ components:
           type: string
           nullable: true
           format: date-time
+    ConnectorToolRisk:
+      type: string
+      enum: [READ, SENSITIVE, WRITE, DESTRUCTIVE, FINANCIAL, PURCHASE]
+    ActionStatusView:
+      type: string
+      enum:
+      - PENDING
+      - EXECUTING
+      - SUCCEEDED
+      - FAILED
+      - UNKNOWN
+      - WAITING
+      - REJECTED
+      - EXPIRED
     ActionView:
       type: object
       required: [actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt, expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial, requestedBy, checkout, acknowledgedAt, display, rootExecutionId]
@@ -369,25 +383,9 @@ components:
         title:
           type: string
         risk:
-          type: string
-          enum:
-          - READ
-          - SENSITIVE
-          - WRITE
-          - DESTRUCTIVE
-          - FINANCIAL
-          - PURCHASE
+          $ref: '#/components/schemas/ConnectorToolRisk'
         status:
-          type: string
-          enum:
-          - PENDING
-          - EXECUTING
-          - SUCCEEDED
-          - FAILED
-          - UNKNOWN
-          - WAITING
-          - REJECTED
-          - EXPIRED
+          $ref: '#/components/schemas/ActionStatusView'
         argsJson:
           type: string
           nullable: true
@@ -424,7 +422,7 @@ components:
           - {type: string, nullable: true, enum: [null]}
         requestedBy:
           oneOf:
-          - $ref: '#/components/schemas/AgentLabel'
+          - $ref: '#/components/schemas/AgentLabelView'
           - {type: string, nullable: true, enum: [null]}
         checkout:
           $ref: '#/components/schemas/CheckoutActionSummary'
@@ -439,19 +437,21 @@ components:
           nullable: true
           format: int64
         browserQueue:
-          $ref: '#/components/schemas/BrowserQueueView'
-    BrowserQueueView:
+          $ref: '#/components/schemas/ActionBrowserQueueView'
+    BrowserQueueStateView:
+      type: string
+      enum:
+      - QUEUED
+      - GAVE_UP
+      description: QUEUED 는 줄에서 기다리고 차례가 오면 실행한다. GAVE_UP 은 너무 오래 기다려 실행하지 않았고 다시 승인하면 다시 줄에 선다
+    ActionBrowserQueueView:
       type: object
       nullable: true
       description: 승인한 실행이 브라우저 차례를 기다리는 모양이다. 승인 단추의 응답과 승인 줄 목록에 있고 기다리지도 포기하지도 않았으면 null 이다
       required: [state, ahead]
       properties:
         state:
-          type: string
-          enum:
-          - QUEUED
-          - GAVE_UP
-          description: QUEUED 는 줄에서 기다리고 차례가 오면 실행한다. GAVE_UP 은 너무 오래 기다려 실행하지 않았고 다시 승인하면 다시 줄에 선다
+          $ref: '#/components/schemas/BrowserQueueStateView'
         ahead:
           type: integer
           description: 앞에 선 수. GAVE_UP 이면 0 이다
@@ -477,7 +477,7 @@ components:
         deleted:
           type: boolean
           description: 정리나 사람이 지웠다. 화면은 링크 없이 지운 파일로 보인다
-    AgentLabel:
+    AgentLabelView:
       type: object
       required: [code, name, icon, color]
       properties:
@@ -532,6 +532,16 @@ components:
         url:
           type: string
           nullable: true
+    DraftActionStatusView:
+      type: string
+      enum:
+      - PREVIEW_READY
+      - DISPATCHED
+      - SAVING
+      - SUCCEEDED
+      - FAILED
+      - UNKNOWN
+      - STALE
     ContentDraftActionSummary:
       type: object
       required: [snapshotId, draftId, revision, conversationId, status, stage, saveClicked, errorCode, errorReason]
@@ -549,15 +559,7 @@ components:
           type: string
           format: uuid
         status:
-          type: string
-          enum:
-          - PREVIEW_READY
-          - DISPATCHED
-          - SAVING
-          - SUCCEEDED
-          - FAILED
-          - UNKNOWN
-          - STALE
+          $ref: '#/components/schemas/DraftActionStatusView'
         stage:
           type: string
           nullable: true

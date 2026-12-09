@@ -5,11 +5,15 @@ import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -38,6 +42,37 @@ public class ConnectorBrowserTurnHolders implements BrowserTurnHolders {
     private final ConnectorBrowserHumanCards humanCards;
     private final ObjectProvider<BrowserQueuedApprovals> approvals;
 
+    private final ConnectorActionRepository actions;
+    private final ObjectProvider<SubtaskOfferWaits> offers;
+    private final DelegatedAskRepository asks;
+    private final ConnectorCatalogCache catalog;
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> approvalOrigin(Long userId, String key) {
+        return BrowserTurnKeys.actionId(key).flatMap(actions::findByPublicId).filter(action -> userId.equals(action.userId()))
+            .map(ConnectorAction::originExecutionId)
+            .or(() -> BrowserTurnKeys.offerId(key).flatMap(id -> offers.getObject().checkoutOrigin(userId, id)))
+            .flatMap(executions::findById).filter(execution -> userId.equals(execution.userId())).map(BrowserTurnKeys::of);
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<HandoffSeat> handoffSeat(Long userId, HumanCharge charge) {
+        if (!charge.human() || charge.taken() || charge.startedAt() == null) {
+            return Optional.empty();
+        }
+        return handoffs.findOpenHandoffsSince(userId, charge.startedAt()).stream()
+            .filter(card -> humanCards.charges(card, charge.startedAt(), charge.activeAt()))
+            .findFirst().map(card -> {
+                String key = Optional.ofNullable(card.originExecutionId()).flatMap(executions::findById)
+                    .map(BrowserTurnKeys::of).orElseGet(() -> BrowserTurnKeys.action(card.publicId()));
+                return new HandoffSeat(key, card.conversationId(), card.handoff().at());
+            });
+    }
+
 
     @Override
     @Transactional(readOnly = true)
@@ -60,7 +95,7 @@ public class ConnectorBrowserTurnHolders implements BrowserTurnHolders {
         }
         return switch (row.status()) {
             case WAITING, RUNNING, BROWSER_WAIT -> HolderState.ACTIVE;
-            case PAUSED -> cardState(handoffs.findOpenOfSubtask(subtaskId), charge, HolderState.IDLE);
+            case PAUSED -> cardState(handoffs.findOpenOfSubtask(subtaskId), charge, pending(userId, subtaskId, null, charge) ? HolderState.HOLDING : HolderState.IDLE);
             // 시작하지 않은 계획 줄은 브라우저 차례를 쥐지 않는다(docs/features/agent/plan-preview/design.md 의 「계획 저장」)
             case SUCCEEDED, FAILED, SKIPPED, STOPPED, PLANNED, UNSTARTED -> HolderState.GONE;
         };
@@ -71,7 +106,18 @@ public class ConnectorBrowserTurnHolders implements BrowserTurnHolders {
         if (executions.existsRunningInTree(userId, rootId)) {
             return HolderState.ACTIVE;
         }
-        return cardState(handoffs.findOpenInTree(rootId), charge, HolderState.GONE);
+        return cardState(handoffs.findOpenInTree(rootId), charge, pending(userId, null, rootId, charge) ? HolderState.HOLDING : HolderState.GONE);
+    }
+
+
+    private boolean pending(Long userId, Long subtaskId, Long rootId, HumanCharge charge) {
+        if (charge.startedAt() == null) {
+            return false;
+        }
+        return asks.hasOpenForBrowser(userId, subtaskId, rootId, charge.startedAt())
+            || handoffs.findBrowserApprovalCandidates(userId, subtaskId, rootId, charge.startedAt()).stream()
+                .anyMatch(action -> BrowserApprovalCards.usesBrowser(action, catalog))
+            || offers.getObject().waitingForPayment(userId, subtaskId, rootId, charge.startedAt());
     }
 
 

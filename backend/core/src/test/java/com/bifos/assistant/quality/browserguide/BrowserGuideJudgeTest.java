@@ -140,7 +140,7 @@ class BrowserGuideJudgeTest {
     @DisplayName("같은 호출 번호가 여럿이면 먼저 시작한 사건부터 완료 사건과 짝짓는다")
     void reusedCallIds() {
         var events = List.of(start(1, "tool_call", "same"), start(2, "tool_call", "same"),
-            done(3, "tool_call", READ_TOOL, "same"), done(4, "tool_call", "mcp__fos_assistant__browser_tab_open", "same"));
+            done(3, "tool_call", READ_TOOL, "same"), done(4, "tool_call", "mcp__fos_assistant__browser_page_open", "same"));
 
         // 첫 시작은 읽기, 둘째 시작은 탭 열기다. 읽기 줄의 호출 번호가 같아 첫 시작 사건으로 찾는다
         assertThat(BrowserGuideJudge.judge(events, List.of(read("same")), false)).isEqualTo(READ_FIRST);

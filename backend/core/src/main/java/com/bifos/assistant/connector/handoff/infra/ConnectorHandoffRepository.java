@@ -72,6 +72,18 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     List<ConnectorAction> findOpen(@Param("conversationId") Long conversationId, @Param("userId") Long userId);
 
 
+    /** 해당 차례에서 화면을 받은 뒤 만들었고 아직 끝나지 않은 승인 후보다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.createdAt >= :since and a.status in (PENDING, EXECUTING, WAITING)
+              and exists (select e.id from AgentExecution e where e.userId = :userId and e.id = a.originExecutionId
+                and ((:subtaskId is not null and e.subtaskId = :subtaskId)
+                  or (e.subtaskId is null and (e.id = :rootId or e.rootExecutionId = :rootId))))
+            """)
+    List<ConnectorAction> findBrowserApprovalCandidates(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId,
+        @Param("rootId") Long rootId, @Param("since") Instant since);
+
+
     /** 그 하위 작업의 실행이 띄운 그 단계의 열린 넘기기가 있는가. 브라우저 차례 줄이 로그인을 기다리는 하위 작업의 차례를 쥘지 본다. */
     @Query("""
             select count(a) > 0 from ConnectorAction a
