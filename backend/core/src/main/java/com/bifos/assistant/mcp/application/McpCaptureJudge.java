@@ -159,10 +159,21 @@ public class McpCaptureJudge {
      * 붙지 않는다(single-chat-ui 스펙 REQ12, 사용자 2026-11-30). 그 밖의 대화는 대화 전체를 본다.
      */
     boolean externalRead(Long conversationId) {
-        Instant since = turnQuestions.externalReadSince(conversationId).orElse(null);
+        return externalRead(conversationId, turnQuestions.externalReadSince(conversationId).orElse(null), INTERNAL_TOOLS);
+    }
+
+
+    /**
+     * 기억과 할 일이 함께 쓰는 바깥 글 판정이다. {@code since} 뒤에 그 대화가 {@code internalTools} 밖의 도구를 시작했거나 옮긴 줄을
+     * 답장으로 집었으면 참이다. 기억은 지금 session 의 시작과 기억 목록을, 할 일은 바로 앞 session 의 시작과 할 일 목록을
+     * 준다(follow-up-confirm-card 설계 「실행 나누기」).
+     *
+     * @param since 이 시각부터 본다. null 이면 대화 전체다
+     */
+    boolean externalRead(Long conversationId, Instant since, Set<String> internalTools) {
         boolean toolStarted = since == null
-            ? executionEvents.existsOutsideToolStartInConversation(conversationId, INTERNAL_TOOLS)
-            : executionEvents.existsOutsideToolStartInConversationSince(conversationId, since, INTERNAL_TOOLS);
+            ? executionEvents.existsOutsideToolStartInConversation(conversationId, internalTools)
+            : executionEvents.existsOutsideToolStartInConversationSince(conversationId, since, internalTools);
         return toolStarted || turnQuestions.repliedToTransfer(conversationId, since);
     }
 }

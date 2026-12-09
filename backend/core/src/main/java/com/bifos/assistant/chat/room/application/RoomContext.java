@@ -130,11 +130,36 @@ public class RoomContext {
         if (conversation.purpose() != ConversationPurpose.ROOM || root == null) {
             return Optional.empty();
         }
-        Instant firstRun = executionRows.findFirstRootStartedAt(conversation.id(), root);
+        return startedAt(conversation.id(), root);
+    }
+
+
+    /**
+     * 기본 대화의 바로 앞 루트 session 이 시작된 시각이다. 지금 session 이 시작하기 직전의 루트 실행이 쓴 session 이고, 시작 시각은
+     * {@link #sessionStartedAt} 과 같은 방법으로 읽는다. 날이 바뀌면 앞 session 의 요약이 새 session 의 입력에 붙어 그날 내내 이어지므로,
+     * 할 일 판정이 이 시각부터 바깥 글을 본다(follow-up-confirm-card 스펙 DECISION16). 기본 대화가 아니거나 지금 session 의 시작이나 앞
+     * session 을 찾지 못하면 비어 있다. 비면 부르는 쪽은 대화 전체를 본다.
+     */
+    public Optional<Instant> previousSessionStartedAt(Conversation conversation) {
+        Optional<Instant> current = sessionStartedAt(conversation);
+        if (current.isEmpty()) {
+            return Optional.empty();
+        }
+        return executionRows
+            .findRootSessionsBefore(conversation.id(), conversation.hermesRootSessionId(), current.get(), PageRequest.of(0, 1))
+            .stream()
+            .findFirst()
+            .flatMap(previous -> startedAt(conversation.id(), previous));
+    }
+
+
+    /** 그 대화에서 그 루트 session 이 시작된 시각이다. 첫 루트 실행과 그 실행들이 이은 첫 질문 가운데 이른 것이다. 실행이 없으면 비어 있다. */
+    private Optional<Instant> startedAt(Long conversationId, String session) {
+        Instant firstRun = executionRows.findFirstRootStartedAt(conversationId, session);
         if (firstRun == null) {
             return Optional.empty();
         }
-        Long firstQuestion = executionRows.findFirstRootQuestionMessageId(conversation.id(), root);
+        Long firstQuestion = executionRows.findFirstRootQuestionMessageId(conversationId, session);
         Instant asked = firstQuestion == null
             ? null
             : messages.findById(firstQuestion).map(ChatMessage::createdAt).orElse(null);

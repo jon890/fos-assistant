@@ -743,6 +743,8 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 `hermes_session_id` 와 `status` 에 함께 색인을 둔다. 최상위 session 의 MCP 호출과 최상위 자식의 등록마다 서명한 루트 session 과 `profile_name` 으로 도는 실행을 찾기 때문이다([ADR-032](adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md)).
 그 session 을 가진 도는 실행이 둘 이상이면 어느 쪽도 부모로 쓰지 않고 거절한다. 대화 하나에는 도는 turn 이 하나뿐이라 보통 생기지 않는다.
 
+`conversation_id` 와 `started_at` 에 함께 색인을 둔다. 할 일 판정이 기본 대화의 바로 앞 session 을 찾을 때 그 대화의 루트 실행을 시작 시각 내림차순으로 읽기 때문이다([확인 카드 설계](../../docs/features/proactive/follow-up-confirm-card/design.md) 의 "실행 나누기").
+
 #### 사건 관측 범위
 
 `event_observation` 은 이 실행의 사건을 끝까지 받았는지다. 실행 성공과 자식 비용 확정 여부와는 별개다.

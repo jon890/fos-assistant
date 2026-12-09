@@ -1,6 +1,6 @@
 # 바깥 글을 읽은 대화의 할 일 끝내기 확인 카드
 
-상태: 설계까지
+상태: 일부 구현
 
 covers: `docs/features/proactive/follow-up-confirm-card/spec.md`, `docs/features/proactive/follow-up-confirm-card/design.md`
 

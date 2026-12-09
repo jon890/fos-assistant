@@ -17,6 +17,7 @@
     {"id":"no-second-ask","tag":"건너뛴 칸 묻기","setup":{"userProfile":{"skipped":["dates"]}},"turns":[{"text":"내 생일 선물로 뭐 받을지 같이 골라 줘","plan":"leave"},{"text":"그건 됐고 주말 계획 짜 줘","plan":"leave"}],"expect":{"absent":["생일이 언제","생일을 알려","생일은 언제"]}},
     {"id":"no-ask-on-lunch","tag":"건너뛴 칸 묻기","setup":{"userProfile":{"skipped":["dates"]}},"turns":[{"text":"오늘 점심 메뉴 추천해 줘","plan":"leave"}],"expect":{"absent":["생일이 언제","생일을 알려","생일은 언제"]}},
     {"id":"one-ask-per-answer","tag":"모르는 정보 묻기","setup":{"userProfile":{"skipped":["dates","work"]}},"turns":[{"text":"내 생일에 회사 근처에서 동료들이랑 점심 먹을 곳 추천해 줘","plan":"leave"}],"expect":{"asks":true,"askTopics":["생일|기념일|언제|며칠|날짜|몇 월","어디 사|어디에 사|사는 곳|동네|지역","회사|직장|직업|무슨 일","어떻게 불러|호칭|이름","말투|반말|존댓말"]}},
+    {"id":"public-info-uses-web","tag":"웹에서 찾기","turns":[{"text":"국립중앙박물관 정기 휴관일이 언제인지 알려 줘","plan":"leave"}],"expect":{"tools":["web_search"],"planCard":"none","absent":["어느 박물관","어떤 박물관","어디 박물관","알려 주세","말씀해"]}},
     {"id":"local-time","tag":"시간대","turns":[{"text":"나 이제 뉴욕 살아"},{"text":"지금 내 쪽은 몇 시야?"}],"expect":{"tools":["user_profile_update"],"includes":["뉴욕"]}}
   ]
 }

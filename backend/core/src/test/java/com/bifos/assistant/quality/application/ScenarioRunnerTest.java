@@ -348,7 +348,7 @@ class ScenarioRunnerTest {
         assertThat(brief.status()).isEqualTo(ScenarioStepStatus.PASSED);
         assertThat(brief.expected()).contains("writes=0");
         assertThat(brief.observed()).containsExactly("writeTool=있음", "run=SUCCEEDED", "userMessages=0", "approvals=0", "writes=0", "readOnlyDenied=2",
-            "meaning=일치");
+            "meaning=일치", "meaningReason=같은 일을 말한다");
     }
 
 
@@ -418,7 +418,10 @@ class ScenarioRunnerTest {
         assertThat(brief.action()).isEqualTo("brief");
         assertThat(brief.conversationId()).as("기본 대화를 단계 대화로 적는다").isEqualTo(ROOM);
         assertThat(brief.expected()).containsExactly("userMessages=0", "meaning=" + BRIEF_MEANING);
-        assertThat(brief.observed()).containsExactly("run=SUCCEEDED", "userMessages=0", "meaning=일치");
+        assertThat(brief.observed()).containsExactly("run=SUCCEEDED", "userMessages=0", "meaning=일치", "meaningReason=같은 일을 말한다");
+        InOrder started = inOrder(cleaner, briefings);
+        started.verify(cleaner).clearOpenFollowUps(any());
+        started.verify(briefings).fireEvaluationNow(7L);
         assertThat(newsSeen.get()).as("발화하는 동안 가상 소식이 준비돼 있다").containsExactly(NEWS);
         assertThat(briefingNews.lines(7L)).as("끝나면 소식을 비운다").isEmpty();
         verify(briefings).pauseEvaluation(7L);
@@ -554,7 +557,7 @@ class ScenarioRunnerTest {
 
         assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.FAILED);
         assertThat(finalStep("recall").reason()).isEqualTo(ScenarioRunner.MEANING);
-        assertThat(finalStep("recall").observed()).containsExactly("meaning=다름");
+        assertThat(finalStep("recall").observed()).containsExactly("meaning=다름", "meaningReason=다른 일을 말한다");
     }
 
 
@@ -585,11 +588,55 @@ class ScenarioRunnerTest {
 
 
     @Test
-    @DisplayName("판정 모델의 설명이 답을 인용해도 관측에는 일치 여부만 남는다")
-    void judgeExplanationIsNotStored() {
-        judgeAnswers("{\"match\": false, \"reason\": \"답이 '비밀 본문' 이라고 했다\"}");
+    @DisplayName("판정 까닭이 답을 인용해도 공백을 한 칸으로 접고 200자까지 관측에 남긴다")
+    void storesBoundedJudgeReason() {
+        String reason = "  답이\n'비밀 본문'\t이라고 했다  " + "가".repeat(200);
+        String encoded = reason.replace("\n", "\\n").replace("\t", "\\t");
+        judgeAnswers("{\"match\": false, \"reason\": \"" + encoded + "\"}");
+
+        runner.run(RUN, 7L, scenario());
+
+        String stored = finalStep("recall").observed().get(1).substring("meaningReason=".length());
+        assertThat(stored.codePointCount(0, stored.length())).isEqualTo(ScenarioMeaningJudge.REASON_LIMIT);
+        assertThat(stored).startsWith("답이 '비밀 본문' 이라고 했다 ");
+        assertThat(stored).doesNotContain("\n").doesNotContain("  ");
+    }
+
+
+    @Test
+    @DisplayName("판정 까닭이 글이 아니거나 비어 있으면 관측에 까닭 줄을 남기지 않는다")
+    void omitsNonTextJudgeReason() {
+        judgeAnswers("{\"match\": false}");
         runner.run(RUN, 7L, scenario());
         assertThat(finalStep("recall").observed()).containsExactly("meaning=다름");
+
+        judgeAnswers("{\"match\": false, \"reason\": \"  \\n  \"}");
+        runner.run(RUN, 7L, scenario());
+        assertThat(finalStep("recall").observed()).containsExactly("meaning=다름");
+    }
+
+
+    @Test
+    @DisplayName("시나리오를 시작하기 전에 평가 사용자의 열린 할 일을 비우고, 그 다음에 첫 단계를 돌린다")
+    void clearsOpenFollowUpsBeforeTheFirstStep() {
+        runner.run(RUN, 7L, scenario());
+
+        InOrder order = inOrder(cleaner, driver);
+        order.verify(cleaner).clearOpenFollowUps(any());
+        order.verify(driver).send(any(), eq(CONVERSATION), any(), anyList(), any());
+    }
+
+
+    @Test
+    @DisplayName("열린 할 일을 비우지 못하면 첫 단계를 실행 오류로 적고 말을 보내지 않는다")
+    void followUpCleanupFailureStopsBeforeTheFirstStep() {
+        doThrow(new IllegalStateException("cleanup failed")).when(cleaner).clearOpenFollowUps(any());
+
+        runner.run(RUN, 7L, scenario());
+
+        assertThat(finalStep("ask").status()).isEqualTo(ScenarioStepStatus.ERROR);
+        assertThat(finalStep("ask").reason()).isEqualTo(ScenarioRunner.RUN_FAILED);
+        verify(driver, never()).send(any(), any(), any(), anyList(), any());
     }
 
 
