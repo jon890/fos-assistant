@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { ConnectorCard } from "@/components/connector/connector-catalog-card";
+import { usePluginDisconnect } from "@/components/connector/plugin-disconnect";
 import { SavedLoginSection } from "@/components/connector/saved-login-rows";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -46,21 +47,20 @@ function tierHeadingId(tier: string): string {
   return `connector-tier-${tier}`;
 }
 
-/** 등급 구역마다 플러그인을 나눈다. 구역 안은 연결한 것을 먼저 둔다. 항목이 없는 구역은 뺀다. */
+/**
+ * 등급 구역마다 플러그인을 나눈다. 구역 안은 서비스 이름 순이다(chat-service-connection design 「PR3 연결 관리 화면」,
+ * connector-tiers design 「PR2 연결 화면」). 연결한 것과 아닌 것은 필터로 나눠 본다. 항목이 없는 구역은 뺀다.
+ */
 function tierSections(connectors: ConnectorSummary[]) {
-  return TIER_SECTIONS.map(({ tier, title }) => {
-    const items = connectors.filter(
-      (item) => (item.tier === "stable" ? "stable" : "experimental") === tier,
-    );
-    return {
-      tier,
-      title,
-      items: [
-        ...items.filter((item) => item.myStatus !== "DISCONNECTED"),
-        ...items.filter((item) => item.myStatus === "DISCONNECTED"),
-      ],
-    };
-  }).filter((section) => section.items.length > 0);
+  return TIER_SECTIONS.map(({ tier, title }) => ({
+    tier,
+    title,
+    items: connectors
+      .filter(
+        (item) => (item.tier === "stable" ? "stable" : "experimental") === tier,
+      )
+      .sort((a, b) => a.title.localeCompare(b.title, "ko")),
+  })).filter((section) => section.items.length > 0);
 }
 
 /**
@@ -172,6 +172,8 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
     load();
   }
 
+  const disconnect = usePluginDisconnect(load);
+
   function connect(connector: ConnectorSummary) {
     sendInChat(connectRequestText(connector.title), router.push);
   }
@@ -191,6 +193,7 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
     >
       <div className="space-y-6">
         <FilterChips filter={filter} />
+        {disconnect.view}
         {error ? (
           <LoadFailure
             message={`서비스 목록을 읽지 못했어요. ${error}`}
@@ -241,7 +244,9 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
                     <li key={connector.id} className="min-w-0">
                       <ConnectorCard
                         connector={connector}
+                        locked={disconnect.busy}
                         onConnect={connect}
+                        onDisconnect={disconnect.ask}
                       />
                     </li>
                   ))}
@@ -254,6 +259,7 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
                 showItems={savedLoginsShown(filter)}
                 showDeleted={deletedLoginsShown(filter)}
                 onList={setSaved}
+                onReload={loadSaved}
               />
             ) : null}
           </>

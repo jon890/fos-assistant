@@ -425,7 +425,7 @@ test("두 화면 폭에서 각 등급 구역의 열 수를 맞추고, 같은 줄
   ).toBe(true);
 });
 
-test("안정 구역을 먼저, 실험 구역을 뒤에 두고 구역 안은 연결한 것을 먼저 두며 세 상태를 글자와 의미 색으로 구분한다", async ({
+test("안정 구역을 먼저, 실험 구역을 뒤에 두고 구역 안은 서비스 이름 순으로 두며 세 상태를 글자와 의미 색으로 구분한다", async ({
   page,
 }) => {
   await listConnectors(page, [
@@ -450,14 +450,14 @@ test("안정 구역을 먼저, 실험 구역을 뒤에 두고 구역 안은 연�
   );
   await expect(stable.getByRole("heading", { level: 2 })).toHaveText("안정");
   await expect(stable.locator("[data-slot=card-title]")).toHaveText([
-    "검사용 stable-pending",
     "검사용 stable-new",
+    "검사용 stable-pending",
   ]);
   await expect(experimental.locator("[data-slot=card-title]")).toHaveText([
-    "검사용 trial-ready",
+    "검사용 odd-tier",
     "검사용 trial-gone",
     "검사용 trial-new",
-    "검사용 odd-tier",
+    "검사용 trial-ready",
   ]);
   for (const [section, label, variant] of [
     [stable, "준비 중", "warning"],
@@ -471,19 +471,22 @@ test("안정 구역을 먼저, 실험 구역을 뒤에 두고 구역 안은 연�
     await expect(badge).toHaveText(label);
     await expect(badge).toHaveAttribute("data-variant", variant);
   }
-  // 연결한 카드는 연결 확인 단추 없이 카드를 눌러 들어가고, 연결하지 않은 것은 연결하기를 보인다.
+  // 연결한 카드는 연결 확인 단추 없이 끊기만 두고, 연결하지 않은 것은 연결하기를 보인다.
   const cards = experimental.getByTestId("connector-card");
-  await expect(cards.nth(0).getByTestId("connector-action")).toHaveCount(0);
-  await expect(cards.nth(0).getByTestId("connector-binding-count")).toHaveCount(
-    0,
-  );
-  await expect(cards.nth(1)).toContainText("지금은 쓸 수 없어요.");
-  await expect(cards.nth(1).getByTestId("connector-action")).toHaveCount(0);
-  await expect(cards.nth(2).getByTestId("connector-action")).toHaveAccessibleName(
+  const ready = cards.filter({ hasText: "trial-ready" });
+  const gone = cards.filter({ hasText: "trial-gone" });
+  const fresh = cards.filter({ hasText: "trial-new" });
+  await expect(ready.getByTestId("connector-action")).toHaveCount(0);
+  await expect(ready.getByTestId("connector-disconnect")).toBeVisible();
+  await expect(ready.getByTestId("connector-binding-count")).toHaveCount(0);
+  await expect(gone).toContainText("지금은 쓸 수 없어요.");
+  await expect(gone.getByTestId("connector-action")).toHaveCount(0);
+  await expect(fresh.getByTestId("connector-disconnect")).toHaveCount(0);
+  await expect(fresh.getByTestId("connector-action")).toHaveAccessibleName(
     /^연결하기/,
   );
   // 연결하기는 연결 화면이 아니라 대화로 가는 단추다(connections-list.spec.ts)
-  await expect(cards.nth(2).getByTestId("connector-action")).not.toHaveAttribute(
+  await expect(fresh.getByTestId("connector-action")).not.toHaveAttribute(
     "href",
     /.*/,
   );
@@ -564,20 +567,19 @@ test("README만 있는 카드와 프로젝트 링크는 키보드로 새 탭을 
     .context()
     .route("https://example.com/**", (route) => route.fulfill({ body: "ok" }));
   await page.goto("/connections");
+  // 구역 안은 이름 순이라 project 가 먼저다. 순서에 기대지 않고 이름으로 고른다
   const cards = page.getByTestId("connector-card");
-  for (const index of [0, 1]) {
-    await cards
-      .nth(index)
-      .getByTestId("connector-details")
-      .locator("summary")
-      .click();
+  const readmeOnly = cards.filter({ hasText: "검사용 readme-only" });
+  const project = cards.filter({ hasText: "검사용 project" });
+  for (const card of [readmeOnly, project]) {
+    await card.getByTestId("connector-details").locator("summary").click();
   }
-  await expect(cards.nth(0).getByTestId("connector-link")).toHaveCount(0);
-  await expect(cards.nth(0).getByTestId("connector-readme-link")).toBeVisible();
-  await expect(cards.nth(1).getByTestId("connector-link")).toHaveAccessibleName(
+  await expect(readmeOnly.getByTestId("connector-link")).toHaveCount(0);
+  await expect(readmeOnly.getByTestId("connector-readme-link")).toBeVisible();
+  await expect(project.getByTestId("connector-link")).toHaveAccessibleName(
     /프로젝트 GitHub.*project.*새 탭/,
   );
-  const readme = cards.nth(0).getByTestId("connector-readme-link");
+  const readme = readmeOnly.getByTestId("connector-readme-link");
   await readme.focus();
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");
@@ -737,18 +739,21 @@ for (const viewport of [
     const bare = connector("bare-card");
     await listConnectors(page, [released, versionOnly, bare]);
     await page.goto("/connections");
+    // 구역 안은 이름 순이라 긴 제목의 released 가 맨 뒤다. 순서에 기대지 않고 제목과 버전으로 고른다
     const cards = page.getByTestId("connector-card");
+    const releasedCard = cards.filter({ hasText: "v0.3.0" });
+    const versionCard = cards.filter({ hasText: "검사용 version-only-card" });
+    const bareCard = cards.filter({ hasText: "검사용 bare-card" });
     await expect(cards).toHaveCount(3);
-    const version = cards.nth(0).getByTestId("connector-version");
+    const version = releasedCard.getByTestId("connector-version");
     // 펼치지 않아도 제목과 같은 줄에 보인다. 긴 제목은 잘리고 버전은 밀려나지 않는다.
     await expect(version).toBeVisible();
     await expect(version).toHaveText(/^v0\.3\.0/);
-    const titleBox = (await cards
-      .nth(0)
+    const titleBox = (await releasedCard
       .locator("[data-slot=card-title]")
       .boundingBox())!;
     const versionBox = (await version.boundingBox())!;
-    const cardBox = (await cards.nth(0).boundingBox())!;
+    const cardBox = (await releasedCard.boundingBox())!;
     expect(versionBox.x).toBeGreaterThanOrEqual(titleBox.x + titleBox.width);
     expect(versionBox.x + versionBox.width).toBeLessThanOrEqual(
       cardBox.x + cardBox.width,
@@ -756,13 +761,13 @@ for (const viewport of [
     expect(Math.abs(versionBox.y - titleBox.y)).toBeLessThan(titleBox.height);
     // 버전을 누르면 상세 화면으로 가지 않고 최근 바뀐 점이 펼쳐진다.
     await expect(version).toHaveAttribute("aria-expanded", "false");
-    await expect(cards.nth(0).getByTestId("connector-card-changes")).toHaveCount(
+    await expect(releasedCard.getByTestId("connector-card-changes")).toHaveCount(
       0,
     );
     await version.click();
     await expect(page).toHaveURL(/\/connections$/);
     await expect(version).toHaveAttribute("aria-expanded", "true");
-    const panel = cards.nth(0).getByTestId("connector-card-changes");
+    const panel = releasedCard.getByTestId("connector-card-changes");
     await expect(panel.getByTestId("connector-change")).toHaveCount(3);
     await expect(panel.getByTestId("connector-change").nth(0)).toContainText(
       "0.3.0 · 2026. 12. 3.",
@@ -782,11 +787,11 @@ for (const viewport of [
     await version.click();
     await expect(panel).toHaveCount(0);
     // 바뀐 점이 없으면 버전은 누를 수 없는 글자다. 버전이 없으면 그리지 않는다.
-    const plain = cards.nth(1).getByTestId("connector-version");
+    const plain = versionCard.getByTestId("connector-version");
     await expect(plain).toHaveText("v0.2.0");
     await expect(plain).not.toHaveAttribute("aria-expanded", /.*/);
-    await expect(cards.nth(1).getByTestId("connector-details")).toHaveCount(0);
-    await expect(cards.nth(2).getByTestId("connector-version")).toHaveCount(0);
+    await expect(versionCard.getByTestId("connector-details")).toHaveCount(0);
+    await expect(bareCard.getByTestId("connector-version")).toHaveCount(0);
   });
 }
 

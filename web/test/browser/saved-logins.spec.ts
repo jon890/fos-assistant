@@ -232,6 +232,44 @@ test("사람이 브라우저를 쥐었거나 로그인 중이라 끊기를 거�
   await expect(section.getByTestId("deleted-saved-login")).toHaveCount(0);
 });
 
+test("끊기에서 쿠키 삭제가 실패해 500 이 오면 오류를 보이고 목록을 다시 읽어 지운 기록으로 옮긴다", async ({
+  page,
+}) => {
+  const state: FakeSavedLogins = {
+    available: true,
+    items: [item("naver.com", "네이버")],
+    deleted: [],
+  };
+  await fakeRoutes(page, state);
+  await page.route("**/api/browser/saved-logins/naver.com", (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    // 서버는 값을 지우고 쿠키 삭제를 남긴 채 500 을 낸다
+    state.items = [];
+    state.deleted.push({
+      site: "naver.com",
+      siteName: "네이버",
+      enabled: true,
+      cookieClearPending: true,
+      history: [],
+    });
+    return json(
+      route,
+      { code: "INTERNAL_ERROR", message: "쿠키를 지금 지우지 못했어요. 잠시 뒤 다시 해 주세요." },
+      500,
+    );
+  });
+  await page.goto("/connections");
+  await page.getByRole("button", { name: "네이버 끊기" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "끊기" }).click();
+
+  const main = page.getByRole("main");
+  await expect(main.getByRole("alert")).toBeVisible();
+  await expect(main.getByTestId("saved-login")).toHaveCount(0);
+  await expect(main.getByTestId("deleted-saved-login")).toContainText(
+    "이 사이트의 쿠키 삭제가 남았어요",
+  );
+});
+
 test("삭제 대기 중인 쿠키는 화면을 다시 열어도 지울 수 있고 완료하면 안내가 사라진다", async ({
   page,
 }) => {

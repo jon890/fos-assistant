@@ -40,11 +40,14 @@ export function SavedLoginSection({
   showItems,
   showDeleted,
   onList,
+  onReload,
 }: {
   list: SavedLoginList;
   showItems: boolean;
   showDeleted: boolean;
   onList(next: SavedLoginList): void;
+  /** 서버가 일을 반쯤 하고 실패했을 때 목록을 다시 읽는다 */
+  onReload(): void;
 }) {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,8 +62,11 @@ export function SavedLoginSection({
     try {
       const response = await request();
       if (response.ok) onList((await response.json()) as SavedLoginList);
-      else
+      else {
         setError(await describeFailure(response, { BROWSER_LOGIN_BUSY: BUSY }));
+        // 끊기는 값을 지운 뒤 쿠키 삭제가 실패하면 500 이다. 값은 지워졌고 쿠키 삭제가 남았으므로 목록을 다시 읽어 지운 기록에 보인다
+        if (response.status >= 500) onReload();
+      }
     } catch {
       setError(SEND_FAILED);
     }

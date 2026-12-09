@@ -126,19 +126,25 @@ function CardVersion({
 /**
  * 「외부 서비스 연결」 목록의 플러그인 카드다. 연결한 카드를 누르면 연결 하나의 화면으로 간다. 연결할 수 있는데 아직 연결하지 않은 카드와
  * 「연결하기」 는 연결 화면 대신 대화에서 「○○ 연결해 줘」 를 보낸다(chat-service-connection spec DECISION16). 연결 화면 안에서 새 연결의
- * 입력 칸을 채우는 길은 두지 않는다.
+ * 입력 칸을 채우는 길은 두지 않는다. 연결이 있는 카드에는 「끊기」 가 있다(chat-service-connection spec REQ4).
  */
 export function ConnectorCard({
   connector,
+  locked,
   onConnect,
+  onDisconnect,
 }: {
   connector: ConnectorSummary;
+  /** 다른 카드의 끊기가 도는 동안 끊기를 막는다 */
+  locked: boolean;
   onConnect(connector: ConnectorSummary): void;
+  onDisconnect(connector: ConnectorSummary): void;
 }) {
   const [changesOpen, setChangesOpen] = useState(false);
   const serviceHref = ownServiceHref(connector);
   const connectable =
     connector.myStatus === "DISCONNECTED" && connector.available;
+  const connected = connector.myStatus !== "DISCONNECTED";
   return (
     <Card
       data-testid="connector-card"
@@ -240,8 +246,41 @@ export function ConnectorCard({
           ) : null}
         </CardContent>
       ) : null}
-      {/* 연결 확인은 카드를 눌러 들어간 연결 화면에서 한다. 카드 아래에는 대화로 가는 연결하기와 직접 만든 서비스 열기만 둔다. */}
-      {connectable || serviceHref ? (
+      <CardActions
+        connector={connector}
+        serviceHref={serviceHref}
+        connectable={connectable}
+        connected={connected}
+        locked={locked}
+        onConnect={onConnect}
+        onDisconnect={onDisconnect}
+      />
+    </Card>
+  );
+}
+
+/** 카드 아래 단추다. 대화로 가는 연결하기, 끊기, 직접 만든 서비스 열기만 둔다. */
+function CardActions({
+  connector,
+  serviceHref,
+  connectable,
+  connected,
+  locked,
+  onConnect,
+  onDisconnect,
+}: {
+  connector: ConnectorSummary;
+  serviceHref: string | null;
+  connectable: boolean;
+  connected: boolean;
+  locked: boolean;
+  onConnect(connector: ConnectorSummary): void;
+  onDisconnect(connector: ConnectorSummary): void;
+}) {
+  return (
+    <>
+      {/* 연결 확인은 카드를 눌러 들어간 연결 화면에서 한다. 카드 아래에는 대화로 가는 연결하기, 끊기, 직접 만든 서비스 열기만 둔다. */}
+      {connectable || connected || serviceHref ? (
         <CardFooter className="mt-auto flex-wrap gap-2">
           {serviceHref ? (
             <Button asChild variant="outline" className="relative z-10 flex-1">
@@ -267,8 +306,20 @@ export function ConnectorCard({
               <span className="sr-only">({connector.title})</span>
             </Button>
           ) : null}
+          {connected ? (
+            <Button
+              data-testid="connector-disconnect"
+              variant="outline"
+              className="relative z-10 flex-1"
+              disabled={locked}
+              onClick={() => onDisconnect(connector)}
+              aria-label={`${connector.title} 끊기`}
+            >
+              끊기
+            </Button>
+          ) : null}
         </CardFooter>
       ) : null}
-    </Card>
+    </>
   );
 }

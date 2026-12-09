@@ -109,8 +109,9 @@ test("연결함은 다시 연결이 필요한 것까지 연결한 플러그인�
 
   const rows = shown(page);
   await expect(rows.plugins).toHaveCount(2);
-  await expect(rows.plugins.nth(0)).toContainText("연결한 메모");
-  await expect(rows.plugins.nth(1)).toContainText("다시 연결할 일정");
+  // 구역 안은 서비스 이름 순이다
+  await expect(rows.plugins.nth(0)).toContainText("다시 연결할 일정");
+  await expect(rows.plugins.nth(1)).toContainText("연결한 메모");
   await expect(rows.saved).toHaveCount(1);
   await expect(rows.deleted).toHaveCount(0);
 
@@ -175,6 +176,78 @@ test("연결한 플러그인 카드를 누르면 연결 하나의 화면으로 �
     .getByRole("link", { name: "연결한 메모" })
     .click();
   await expect(page).toHaveURL(/\/connections\/demo-ready$/);
+});
+
+test("연결한 플러그인의 끊기는 확인 창을 거쳐 연결 해제를 보내고 목록을 다시 읽어 연결하기로 바꾼다", async ({
+  page,
+}) => {
+  let connectors = CONNECTORS;
+  await page.route("**/api/connectors", (route) =>
+    route.fulfill({ json: connectors }),
+  );
+  await page.route("**/api/browser/saved-logins", (route) =>
+    route.fulfill({ json: SAVED }),
+  );
+  let deleted = 0;
+  await page.route("**/api/connections/demo-ready", (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    deleted += 1;
+    connectors = CONNECTORS.map((item) =>
+      item.id === "demo-ready" ? { ...item, myStatus: "DISCONNECTED" } : item,
+    );
+    return route.fulfill({
+      json: {
+        connectorId: "demo-ready",
+        status: "DISCONNECTED",
+        secretPrefixes: {},
+        values: {},
+        checkedAt: null,
+        bindings: [],
+        undeclaredTools: 0,
+      },
+    });
+  });
+  await page.goto("/connections");
+  const card = page
+    .getByTestId("connector-card")
+    .filter({ hasText: "연결한 메모" });
+  await card.getByRole("button", { name: "연결한 메모 끊기" }).click();
+
+  const dialog = page.getByRole("alertdialog");
+  await expect(
+    dialog.getByRole("heading", { name: "연결한 메모 연결을 끊을까요?" }),
+  ).toBeVisible();
+  // 취소하면 아무것도 보내지 않는다
+  await dialog.getByRole("button", { name: "취소" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(deleted).toBe(0);
+
+  await card.getByRole("button", { name: "연결한 메모 끊기" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "끊기" }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  expect(deleted).toBe(1);
+  await expect(card.getByTestId("connector-disconnect")).toHaveCount(0);
+  await expect(card.getByTestId("connector-action")).toBeVisible();
+});
+
+test("플러그인 끊기가 에이전트에서 떼다 멈추면 다시 끊기를 누르라고 알린다", async ({
+  page,
+}) => {
+  await fakeRoutes(page);
+  await page.route("**/api/connections/demo-ready", (route) =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({
+          status: 500,
+          json: { code: "CONNECTOR_OPERATION_FAILED", message: "raw" },
+        })
+      : route.fallback(),
+  );
+  await page.goto("/connections");
+  await page.getByRole("button", { name: "연결한 메모 끊기" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "끊기" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+    "연결한 메모 끊기가 끝나지 않았어요. 다시 끊기를 눌러 주세요.",
+  );
 });
 
 test("내 브라우저 화면에는 저장한 로그인 목록이 없다", async ({ page }) => {
