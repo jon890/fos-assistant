@@ -40,6 +40,6 @@ orch slot heavy -- ./gradlew :core:test --tests "*BrowserCurrentScreenTest" --te
 | `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserTurns.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/application/BrowserHtmlReadTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/infra/RestoredTabCleanupTest.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/browser/application/BrowserCurrentScreen.java` | 신규 |
-| `backend/core/src/test/java/com/bifos/assistant/browser/application/BrowserCurrentScreenTest.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/application/BrowserCurrentScreen.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/application/BrowserCurrentScreenTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/lock/application/BrowserTurnsTest.java` | 수정 |
