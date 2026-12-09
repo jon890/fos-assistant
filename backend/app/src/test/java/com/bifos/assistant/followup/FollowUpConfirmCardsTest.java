@@ -47,6 +47,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ChatResponseContract;
+import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -272,6 +273,7 @@ class FollowUpConfirmCardsTest {
     }
 
 
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
     @Test
     @DisplayName("같은 카드의 그대로 둠을 나란히 눌러도 모두 KEPT 로 성공하고 사건은 한 줄이다")
     void keepsConcurrentPressesIdempotent() throws Exception {
@@ -361,6 +363,7 @@ class FollowUpConfirmCardsTest {
     }
 
 
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
     @Test
     @DisplayName("한 답이 상한보다 많은 할 일의 카드를 나란히 만들어도 상한 수만큼만 생긴다")
     void capsConcurrentCards() throws Exception {
