@@ -3,8 +3,11 @@ package com.bifos.assistant.browser.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.domain.ServiceFailure;
@@ -16,6 +19,7 @@ import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.domain.ServiceState;
+import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
@@ -443,6 +447,31 @@ class UserBrowserRevivalTest {
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
         assertThat(repository.findByUserId(USER).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+    }
+
+
+    @Test
+    @DisplayName("같은 종료 코드 76 을 읽은 다른 호출이 먼저 고치고 새로 켰으면 늦은 호출은 새 브라우저의 화면을 닫지 않고 줄도 그대로 둔다")
+    void lateServiceFailureLeavesNewBrowserAlone() {
+        service.create(USER);
+        service.start(USER);
+        runtime.exit("c1", 76);
+        UserBrowser stale = repository.findByUserId(USER).orElseThrow();
+        // 다른 호출이 먼저 고치고 새 브라우저를 켰다
+        revival.ensureReachable(USER);
+        clearInvocations(screens);
+        // 늦은 호출은 옛 컨테이너의 종료 코드를 이미 읽은 것으로 둔다
+        runtime.plant("c1", UserBrowserService.profileKey(USER), false);
+        runtime.exit("c1", 76);
+
+        assertThat(revival.serviceFailed(stale)).isEqualTo(ServiceFailure.CONFLICT);
+
+        assertThat(repository.findByUserId(USER).orElseThrow())
+            .satisfies(browser -> assertThat(browser.status()).isEqualTo(UserBrowserStatus.RUNNING))
+            .satisfies(browser -> assertThat(browser.containerId()).isEqualTo("c2"));
+        // 화면과 사람 잠금은 브라우저 번호로 치우므로, 늦은 호출이 치우면 새 브라우저의 것이 사라진다
+        verify(screens, never()).close(anyLong());
+        assertThat(runtime.containers()).containsKey("c2");
     }
 
 

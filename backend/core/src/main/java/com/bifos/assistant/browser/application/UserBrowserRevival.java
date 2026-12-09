@@ -159,7 +159,12 @@ public class UserBrowserRevival {
         if (exit.isEmpty() || exit.getAsInt() != BrowserFailureCode.SERVICE_FAILED_EXIT) {
             return ServiceFailure.NOT_SERVICE;
         }
-        if (!browsers.failService(browser)) {
+        // 켜기가 줄을 바꾸는 사용자 잠금 안에서 줄이 읽은 그대로인지 다시 본다. 같은 종료 코드를 읽은 다른 호출이 먼저 고치고 새로 켰으면
+        // 이 늦은 호출이 새 브라우저의 화면과 사람 잠금을 치우지 않는다. 잠금을 쥔 동안에는 새 브라우저가 켜지기 시작하지 못한다
+        boolean failed = loginHold.exclusive(browser.userId(), () -> repository.findById(browser.id())
+            .filter(row -> Objects.equals(row.version(), browser.version()))
+            .isPresent() && browsers.failService(browser));
+        if (!failed) {
             return ServiceFailure.CONFLICT;
         }
         strain.revived(browser.userId(), clock.instant());
