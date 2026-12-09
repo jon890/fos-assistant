@@ -53,7 +53,7 @@ final class McpBrowserTabDefinitions {
                 Map.of("url", Map.of("type", "string", "minLength", 1, "maxLength", MAX_URL), PURPOSE, PURPOSE_SCHEMA),
                 List.of("url")),
             definition(CLICK,
-                "browser_page_read 의 elements 가운데 free_click 이 참인 요소 하나를 승인 카드 없이 누른다. 다른 문서로 가는 링크(그 주소로 탭을 옮긴다), "
+                "browser_page_read 의 elements 가운데 free_click 이 참인 요소 하나를 승인 카드 없이 누른다. 다른 문서로 가는 링크(그 주소로 이동한다), "
                     + "접힌 글과 메뉴를 펴는 단추가 여기 든다. free_click 이 아닌 요소는 누르지 않고 쓰기 도구로 안내하므로 browser_page_act 로 "
                     + "조작한다. " + SENSITIVE_ACTION,
                 Map.of("ref", Map.of("type", "string", "pattern", "^e[1-9][0-9]{0,3}$"), PURPOSE, PURPOSE_SCHEMA),

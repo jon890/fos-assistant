@@ -40,7 +40,7 @@ public class McpBrowserLoginNeededTool {
     /** 카드를 띄웠을 때 결과의 {@code status} 다. */
     public static final String LOGIN_REQUIRED = "login_required";
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final String WAIT = "사용자가 카드에서 로그인을 마치면 이어 가라는 메시지가 온다. 그 전에는 이 탭을 다시 읽거나 조작하지 않는다. 끝났다고 말하지 않는다. "
+    private static final String WAIT = "사용자가 카드에서 로그인을 마치면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 끝났다고 말하지 않는다. "
         + "로그인 칸, 2단계 인증, 동의, 오류 글처럼 화면에서 본 근거를 한 문장 덧붙여 카드에서 로그인해 달라고 알린다.";
     private static final String ASK_USER = "사용자에게 「내 브라우저」 에서 로그인해 달라고 알린다.";
     private final BrowserAgentControl control;
@@ -89,7 +89,7 @@ public class McpBrowserLoginNeededTool {
         }
         BrowserTabs found = tabs.list(caller.user().id(), caller.browserTabScope());
         if (!found.running()) {
-            return failure("browser_stopped", "「내 브라우저」 가 꺼져 있어 그 탭이 없다. 카드를 띄우지 않았다.");
+            return failure("browser_stopped", "「내 브라우저」 가 꺼져 있어 볼 화면이 없다. 카드를 띄우지 않았다.");
         }
         if (found.tabs().stream().noneMatch(tab -> tab.id().equals(tabId))) {
             return McpToolService.jsonFailure(Map.of("status", "page_changed", "message", "화면이 바뀌어 로그인 카드를 띄우지 않았다."),
@@ -142,11 +142,11 @@ public class McpBrowserLoginNeededTool {
         switch (status) {
             case BrowserLoginRequests.RELOGGED -> {
                 body.put("status", "relogged");
-                body.put("message", "저장한 로그인으로 다시 로그인했다. 같은 탭을 browser_page_read 로 다시 읽고 이어 간다.");
+                body.put("message", "저장한 로그인으로 다시 로그인했다. 지금 화면을 browser_page_read 로 다시 읽고 이어 간다.");
             }
             case BrowserLoginRequests.REFRESHED -> {
                 body.put("status", "refreshed");
-                body.put("message", "탭을 새로 고쳤다. 같은 탭을 browser_page_read 로 다시 읽어 로그인됐는지 보고 이어 간다.");
+                body.put("message", "화면을 새로 고쳤다. 지금 화면을 browser_page_read 로 다시 읽어 로그인됐는지 보고 이어 간다.");
             }
             case BrowserLoginRequests.REQUESTED -> {
                 body.put("status", LOGIN_REQUIRED);
@@ -171,7 +171,7 @@ public class McpBrowserLoginNeededTool {
 
 
     private static Map<String, Object> unavailable() {
-        return McpToolService.jsonFailure(Map.of("status", "unavailable", "message", "지금 그 탭의 화면을 보지 못했다. 카드를 띄우지 않았다."),
+        return McpToolService.jsonFailure(Map.of("status", "unavailable", "message", "지금 화면을 보지 못했다. 카드를 띄우지 않았다."),
             ToolFailureText.alternative("unavailable", "잠시 뒤 한 번 더 부르고, 또 실패하면 사용자에게 「내 브라우저」 에서 로그인해 달라고 알린다"));
     }
 
@@ -184,8 +184,8 @@ public class McpBrowserLoginNeededTool {
         return Map.of("name", NAME, "description",
             "「내 브라우저」 에서 읽은 화면이 로그인을 요구하면(로그인 칸이 있는 화면, 간편 로그인 단추만 있는 화면 포함) 지금 화면에서 부른다. "
                 + "간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않고 이 도구로 알린다. 서버가 그 화면을 다시 보고 로그인 화면이면 저장한 로그인으로 다시 로그인하거나 "
-                + "대화에 로그인 카드를 띄운다(login_required). 다시 로그인했으면(relogged, refreshed) 같은 탭을 다시 읽고 이어 간다. "
-                + "로그인 화면이 아니면 not_login 이고 카드를 띄우지 않는다. 카드가 떴으면 사용자가 카드에서 로그인할 때까지 그 탭을 다루지 않는다. "
+                + "대화에 로그인 카드를 띄운다(login_required). 다시 로그인했으면(relogged, refreshed) 지금 화면을 다시 읽고 이어 간다. "
+                + "로그인 화면이 아니면 not_login 이고 카드를 띄우지 않는다. 카드가 떴으면 사용자가 카드에서 로그인할 때까지 그 화면을 다루지 않는다. "
                 + "isError 면 message 의 까닭을 알린다.",
             "inputSchema", schema);
     }
