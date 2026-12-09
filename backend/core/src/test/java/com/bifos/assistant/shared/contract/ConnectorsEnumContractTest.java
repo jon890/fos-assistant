@@ -48,7 +48,7 @@ class ConnectorsEnumContractTest {
     @Test
     @DisplayName("연결 상태 공용 스키마의 값이 Java 연결 상태 enum 과 같다")
     void connectionStatusMatchesJava() {
-        Schema<?> found = ContractFiles.load().getComponents().getSchemas().get("ConnectionStatus");
+        Schema<?> found = ContractFiles.load().getComponents().getSchemas().get("ConnectionStatusView");
 
         assertThat(values(found)).containsExactlyInAnyOrderElementsOf(names(ConnectionStatus.class));
     }
@@ -69,13 +69,16 @@ class ConnectorsEnumContractTest {
         List<String> expected = new ArrayList<>(names(TaskState.class));
         expected.add(ScheduledTaskState.LIMIT_REACHED);
 
-        assertThat(values(property("ScheduledTaskState", "state"))).containsExactlyInAnyOrderElementsOf(expected);
+        assertThat(values(property("ScheduledTaskStateView", "state"))).containsExactlyInAnyOrderElementsOf(expected);
     }
 
 
     private static Schema<?> property(String schema, String property) {
         Schema<?> owner = ContractFiles.load().getComponents().getSchemas().get(schema);
-        return owner.getProperties().get(property);
+        Schema<?> field = owner.getProperties().get(property);
+        String ref = field.get$ref();
+        assertThat(ref).as(schema + "." + property).startsWith("#/components/schemas/");
+        return ContractFiles.load().getComponents().getSchemas().get(ref.substring(ref.lastIndexOf('/') + 1));
     }
 
 
