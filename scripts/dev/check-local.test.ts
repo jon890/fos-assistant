@@ -41,7 +41,7 @@ test("특정 경로의 테스트는 자기 입력을 바꿨을 때만 돈다", (
 });
 
 test("--all 이거나 비교 기준이 없으면 특정 경로의 테스트도 모두 돈다", () => {
-  const tests = ["purge-classification", "eval-bundles", "profile-install", "plugin-catalog"];
+  const tests = ["purge-classification", "eval-bundles", "profile-install", "plugin-catalog", "contract-fragments"];
   assert.deepEqual(fastPlan(["docs/prd.md"], true).tests, tests);
   assert.deepEqual(fastPlan(null).tests, tests);
   assert.deepEqual(fastPlan([]).tests, []);
@@ -57,4 +57,16 @@ test("플러그인의 다른 파일만 바뀌면 인자 카탈로그 테스트�
   const plan = fastPlan(["connectors/gmail/src/index.ts", "connectors/README.md", "web/CHANGELOG.md", "connectors/gmail/docs/CHANGELOG.md"]);
   assert.ok(!plan.tests.includes("plugin-catalog"));
   assert.ok(plan.skipped.includes("plugin-catalog: 변경이 없어 건너뛴다."));
+});
+
+test("계약이나 변경 조각을 바꾸면 계약 변경 조각 검사가 돈다", () => {
+  for (const file of ["contracts/control-plane/openapi.yaml", "contracts/control-plane/paths/chat.yaml", "contracts/changes/chat-card.patch.md", "contracts/README.md"]) {
+    assert.ok(fastPlan([file]).tests.includes("contract-fragments"), file);
+  }
+});
+
+test("계약 밖만 바꾸면 계약 변경 조각 검사를 건너뛰고 까닭을 남긴다", () => {
+  const plan = fastPlan(["backend/core/src/main/java/com/bifos/assistant/A.java", "docs/features/platform/api-contracts/design.md", "scripts/contracts/changes.ts"]);
+  assert.ok(!plan.tests.includes("contract-fragments"));
+  assert.ok(plan.skipped.includes("contract-fragments: 변경이 없어 건너뛴다."));
 });
