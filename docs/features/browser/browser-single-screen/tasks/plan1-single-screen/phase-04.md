@@ -22,12 +22,14 @@
 
 ### 2. `backend/core/src/test/java/com/bifos/assistant/browser/login/application/BrowserLoginDriverTest.java` 검증
 
-정상 경로와 설계 검증 표의 실패 사례를 추가한다.
+로그인 잠금 중 다섯 도구를 login_in_progress로 거절하는 테스트를 먼저 추가한 뒤 기존 탭 제외를 대체한다. 다시 열지 못하면 입력 호출이 없고 인증번호 단계에서는 다시 열지 않는다. 완료 확인용 임시 창은 화면 목록에서 뺀다. 기존 로그인 패키지 안에서 구현한다. 문서 교체 이미지 테스트은 다른 문서의 입력 사건 수와 팝업 결과 반환만 본다. 입력 전 격리가 확인될 때까지 서비스의 전용 로그인 창을 유지한다.
 
 ## 검증
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :core:test --tests "*BrowserLoginDriverTest"
+cd backend
+orch slot heavy -- ./gradlew :app:test --tests "*McpBrowserTabToolsTest"
+orch slot heavy -- ./gradlew :core:test --tests "*BrowserLoginDriverTest" --tests "*BrowserTabControlTest" --tests "*LoginEndCheckTest"
 ```
 
 ## 변경 파일
@@ -41,3 +43,7 @@ cd backend && orch slot heavy -- ./gradlew :core:test --tests "*BrowserLoginDriv
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/dto/LoginTab.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/BrowserLoginDriverTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/LoginEndCheckTest.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/application/BrowserTabControl.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpBrowserTabTools.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/application/BrowserTabControlTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/mcp/McpBrowserTabToolsTest.java` | 수정 |

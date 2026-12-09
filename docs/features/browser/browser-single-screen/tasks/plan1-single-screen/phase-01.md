@@ -22,12 +22,14 @@
 
 ### 2. `backend/app/src/test/java/com/bifos/assistant/mcp/McpBrowserTabToolsTest.java` 검증
 
-정상 경로와 설계 검증 표의 실패 사례를 추가한다.
+열린 순서와 팝업 닫기 뒤 지금 화면만 판정한다. 상한과 일 끝 닫기는 phase 03에서 검증한다. 도구 설명은 McpBrowserTabDefinitions가 소유하고 로그인 중 창 제외는 phase 04까지 유지한다.
 
 ## 검증
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :app:test --tests "*McpBrowserTabToolsTest"
+cd backend
+orch slot heavy -- ./gradlew :app:test --tests "*McpBrowserTabToolsTest" --tests "*McpMemoryToolTest" --tests "*McpBrowserPurposeStepsTest"
+orch slot heavy -- ./gradlew :core:test --tests "*BrowserCurrentScreenTest" --tests "*McpBrowserPageReadTest" --tests "*McpBrowserLoginNeededToolTest" --tests "*BrowserTabControlTest" --tests "*McpToolCatalogTest"
 ```
 
 ## 변경 파일
@@ -44,3 +46,11 @@ cd backend && orch slot heavy -- ./gradlew :app:test --tests "*McpBrowserTabTool
 | `backend/core/src/main/java/com/bifos/assistant/mcp/domain/BrowserScreenTools.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpBrowserTabCalls.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/mcp/application/McpToolCatalogTest.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/application/BrowserCurrentScreen.java` | 신규 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/application/BrowserCurrentScreenTest.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolCatalog.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/mcp/McpMemoryToolTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/mcp/McpBrowserPurposeStepsTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/mcp/application/McpBrowserPageReadTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/mcp/browser/application/McpBrowserLoginNeededToolTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/application/BrowserTabControlTest.java` | 수정 |

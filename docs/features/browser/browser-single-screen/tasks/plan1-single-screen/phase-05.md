@@ -10,7 +10,7 @@
 
 ## 컨텍스트
 
-**요구사항**: REQ3, REQ8
+**요구사항**: REQ8
 
 **근거 문서**: `docs/features/browser/browser-single-screen/design.md`
 
@@ -22,12 +22,13 @@
 
 ### 2. `backend/core/src/test/java/com/bifos/assistant/browser/application/BrowserScreenSessionAgentTabTest.java` 검증
 
-정상 경로와 설계 검증 표의 실패 사례를 추가한다.
+중계가 살아 있는 동안 그 창이 지금 화면이고 연결이 끝나면 앞 창으로 돌아간다. 방치한 창은 일 끝에 닫고 넘기기나 승인에서 지키는 창은 남긴다. 원격 화면의 tab 입력을 무시해도 hold 사건과 tabs의 agent 칸은 기존 단언을 유지한다.
 
 ## 검증
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :core:test --tests "*BrowserScreenSessionAgentTabTest"
+cd backend
+orch slot heavy -- ./gradlew :core:test --tests "*BrowserGatewayTest" --tests "*BrowserScreenSessionAgentTabTest"
 ```
 
 ## 변경 파일
@@ -39,5 +40,5 @@ cd backend && orch slot heavy -- ./gradlew :core:test --tests "*BrowserScreenSes
 | `backend/core/src/main/java/com/bifos/assistant/browser/application/BrowserLeftTabs.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/application/BrowserScreenSession.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/application/BrowserScreenTabs.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/financial/application/ConnectorPurchaseTabGrants.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/application/BrowserScreenSessionAgentTabTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/application/BrowserGatewayTest.java` | 수정 |

@@ -1,7 +1,7 @@
 {
   "name": "plan1-single-screen",
   "description": "브라우저 화면 하나 서버와 비서 도구 안내",
-  "pr_scope": "브라우저 화면 하나의 서버 동작과 모델 도구 안내",
+  "pr_scope": "서버와 모델이 같은 화면을 가리켜야 하므로 도구 변경과 실행 시점의 보호, 안내를 설계에서 정한 한 PR로 묶는다.",
   "deferred": [
     {
       "what": "PR2 원격 화면 UI와 카드 API",
@@ -75,7 +75,6 @@
       "file": "phase-05.md",
       "execution_profile": "standard",
       "requirements": [
-        "REQ3",
         "REQ8"
       ]
     },

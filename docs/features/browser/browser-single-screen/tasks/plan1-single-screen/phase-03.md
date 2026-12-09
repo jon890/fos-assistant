@@ -22,12 +22,13 @@
 
 ### 2. `backend/core/src/test/java/com/bifos/assistant/browser/application/BrowserHtmlReadTest.java` 검증
 
-정상 경로와 설계 검증 표의 실패 사례를 추가한다.
+창 닫기가 끝난 뒤 다음 차례를 주고 사람 차지와 붙잡힌 동안은 창을 닫지 않는다. 상한, 임시 문서 제외와 재시작 정리도 검사한다.
 
 ## 검증
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :core:test --tests "*RestoredTabCleanupTest"
+cd backend
+orch slot heavy -- ./gradlew :core:test --tests "*BrowserCurrentScreenTest" --tests "*BrowserTurnsTest" --tests "*BrowserHtmlReadTest" --tests "*RestoredTabCleanupTest"
 ```
 
 ## 변경 파일
@@ -39,3 +40,6 @@ cd backend && orch slot heavy -- ./gradlew :core:test --tests "*RestoredTabClean
 | `backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserTurns.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/application/BrowserHtmlReadTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/infra/RestoredTabCleanupTest.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/application/BrowserCurrentScreen.java` | 신규 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/application/BrowserCurrentScreenTest.java` | 신규 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/lock/application/BrowserTurnsTest.java` | 수정 |
