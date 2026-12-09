@@ -49,9 +49,10 @@ covers: `docs/features/connectors/plugin-version/spec.md`
 | Control Plane | `ConnectorReleases` 가 같은 규칙으로 다시 검사해 `/api/v1/connectors` 의 `version`, `changes`, `changelogUrl` 로 낸다. 저장하지 않는다 |
 | 웹 | `connection-release.ts` 가 타입과 개수만 확인해 옮기고, `connector-changes.tsx` 의 바뀐 점 목록을 연결 화면의 절과 목록 카드(`connector-catalog.tsx`)의 펼침이 함께 쓴다 |
 
-### 버전 올림 검사
+### 버전 올림
 
-저장소 플러그인은 PR 이 설치되는 파일을 바꾸면 버전을 올려야 한다. `scripts/checks/check-plugin-versions.ts` 가 PR CI 와 `check-local.ts --fast` 에서 base 와 비교하고, `hermes/tests/test_plugin_versions.py` 가 버전 꼴과 변경 기록, 기록 주소를 본다. 대상 파일과 예외는 [플러그인 만들기](../../../../connectors/README.md) 의 "버전과 바뀐 점" 이 갖는다.
+저장소 플러그인은 PR 이 설치되는 파일을 바꾸면 버전 없는 바뀐 점 조각(`plugin-changes/`)을 더하고, 버전과 `CHANGELOG.md` 는 머지 뒤 버전 봇의 PR 이 조각을 반영해 올린다(사용자 결정 2026-12-09). PR 이 버전을 미리 정하던 때는 같은 플러그인을 고친 PR 끼리 버전과 `CHANGELOG.md` 가 계속 충돌했다.
+`scripts/checks/check-plugin-versions.ts` 가 PR CI 와 `check-local.ts --fast` 에서 base 와 비교하고, `hermes/tests/test_plugin_versions.py` 가 버전 꼴과 변경 기록, 기록 주소를 본다. 대상 파일, 조각 꼴, 버전 PR 은 [플러그인 만들기](../../../../connectors/README.md) 의 "버전과 바뀐 점" 이 갖는다.
 
 ### 바깥 저장소 플러그인
 

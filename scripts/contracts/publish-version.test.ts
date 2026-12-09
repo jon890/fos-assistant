@@ -179,3 +179,49 @@ test("gh pr list 가 app/<slug> 작성자로 돌려준 열린 버전 PR 이 있�
     rmSync(binParent, { recursive: true, force: true });
   }
 });
+
+test("VERSION_* 를 주면 플러그인 조각을 plugin-version 브랜치와 그 제목의 PR 로 올린다", () => {
+  const parent = mkdtempSync(join(tmpdir(), "plugin-publish-"));
+  const bare = join(parent, "bare.git");
+  const root = join(parent, "work");
+  const binParent = mkdtempSync(join(tmpdir(), "plugin-gh-"));
+  try {
+    git(parent, ["init", "-q", "--bare", "-b", "main", bare]);
+    git(parent, ["init", "-q", "-b", "main", root]);
+    commitFile(root, "connectors/mail/.claude-plugin/plugin.json", '{\n  "name": "mail",\n  "version": "0.1.0"\n}\n', "플러그인");
+    commitFile(root, "connectors/mail/CHANGELOG.md", "# 바뀐 점\n\n## 0.1.0 - 2026-12-01\n\n- 시작했어요\n", "기록");
+    commitFile(root, "plugin-changes/mail/search.minor.md", "- 찾을 수 있어요\n", "조각");
+    git(root, ["remote", "add", "origin", bare]);
+    git(root, ["push", "-q", "origin", "main"]);
+    fakeGh(binParent);
+    execFileSync("bash", [join(import.meta.dirname, "publish-version.sh")], {
+      cwd: root,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${join(binParent, "bin")}:${process.env.PATH ?? ""}`,
+        GITHUB_REPOSITORY: "jon890/fos-assistant",
+        GITHUB_REPOSITORY_OWNER: "jon890",
+        APP_SLUG: "contract-bot",
+        VERSION_BRANCH: "plugin-version",
+        VERSION_APPLY: join(import.meta.dirname, "..", "checks", "plugin-changes.ts"),
+        VERSION_PATHS: "connectors plugin-changes",
+        VERSION_TITLE: "docs(docs): 플러그인 바뀐 점 조각을 버전에 반영한다",
+        VERSION_SUMMARY: "플러그인 조각을 반영한다.",
+        GIT_AUTHOR_NAME: "t",
+        GIT_AUTHOR_EMAIL: "t@example.com",
+        GIT_COMMITTER_NAME: "t",
+        GIT_COMMITTER_EMAIL: "t@example.com",
+      },
+    });
+    const shown = git(bare, ["show", "plugin-version:connectors/mail/.claude-plugin/plugin.json"]);
+    assert.equal(JSON.parse(shown).version, "0.2.0");
+    assert.equal(git(bare, ["ls-tree", "-r", "--name-only", "plugin-version", "--", "plugin-changes"]).trim(), "");
+    const log = readFileSync(join(binParent, "gh.log"), "utf8");
+    assert.match(log, /--head plugin-version/);
+    assert.match(log, /플러그인 바뀐 점 조각을 버전에 반영한다/);
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+    rmSync(binParent, { recursive: true, force: true });
+  }
+});
