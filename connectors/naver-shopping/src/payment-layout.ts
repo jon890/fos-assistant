@@ -110,7 +110,8 @@ export const READ_PAYMENT_SHEET = `((expect) => {
 /** 결제 직전 대조 식(`payment-click.ts`). 승인값의 탭과 옵션으로 읽고 증거와 단추를 함께 돌려준다. 포인트 사용은 0 만 읽는다. */
 export const READ_PAYMENT_BUTTON = `((approved) => {
   const found = ${READ_PAYMENT_SHEET}({ tab: approved.tab, options: approved.options });
-  if (!found) return null;
+  // 첫 확인 뒤에 필수 동의 칸이 생기거나 풀렸으면 누르지 않는다
+  if (!found || found.sheet.requiresConsent) return null;
   const s = found.sheet;
   return { button: found.button, evidence: {
     tab: s.tab, document: s.document, checkoutRef: s.checkoutRef, button: s.button, product: s.product, options: s.options,
@@ -189,7 +190,7 @@ export function naverPaymentLayout(
         stepMs,
         waitMs,
       );
-      if (!found) return null;
+      if (!found || found.requiresConsent) return null;
       return {
         tab: found.tab,
         document: found.document,

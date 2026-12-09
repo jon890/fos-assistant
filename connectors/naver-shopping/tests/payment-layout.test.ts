@@ -438,6 +438,23 @@ test("claim 뒤 누르기 직전에 금액이 바뀌면 결제 단추 식이 누
   expect(changed.button.clicks).toBe(0);
 });
 
+test("첫 확인 뒤 필수 동의 칸이 생기면 결제 직전 증거도 단추 식도 결제하지 않는다", async () => {
+  const page = tab(sheet());
+  const approved = await approvedFor(page);
+  const consent = sheet({ consent: true });
+  expect(await layout.evidence(tab(consent), approved)).toBeNull();
+  expect(
+    await clickApprovedPayment(
+      tab(consent),
+      READ_PAYMENT_BUTTON,
+      approved,
+      Date.now() + 60_000,
+      ORDER_SHEET,
+    ),
+  ).toBe(false);
+  expect(consent.button.clicks).toBe(0);
+});
+
 test("채우기의 주문 상품 줄 읽기도 실측한 칸에서 상품 번호, 옵션 글, 수량을 읽는다", async () => {
   expect(await tab(sheet()).evaluate(ORDER_SHEET_ITEMS)).toEqual([
     { product: "1000001", options: ITEM_OPTION, quantity: 2 },
