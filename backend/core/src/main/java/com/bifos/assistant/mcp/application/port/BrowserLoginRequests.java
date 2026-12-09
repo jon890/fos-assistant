@@ -27,9 +27,12 @@ public interface BrowserLoginRequests {
      * 그 탭으로 로그인 넘기기 줄을 적고 처음 적을 때 알림 한 건을 낸다. 같은 실행과 탭이면 줄은 하나이고, 같은 대화에 같은 사이트의 열린 카드가 있으면 실행이
      * 바뀌어도 새 줄 없이 그 카드를 가리킨다. 적기 전에 저장한 로그인으로 다시 로그인해 보고, 마치거나 탭만 새로 고쳤으면 줄을 적지 않는다.
      *
+     * <p>{@code guide} 는 비서가 사람에게 무엇을 하면 되는지 쓴 원문이다. 구현이 잘라 넘겨받은 화면의 한 줄로 둔다(docs/features/browser/handoff-screen/
+     * design.md 의 「서버의 비서 글(3번)」). 카드 제목과 알림은 바꾸지 않는다. 없으면 null 이다.
+     *
      * @return {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED}, {@link #REFRESHED} 가운데 하나
      */
-    String requestLogin(CurrentUser user, Long originExecutionId, String tabId);
+    String requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide);
 
 
     /**

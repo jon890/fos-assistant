@@ -78,7 +78,7 @@ class BrowserScreenSessionTest {
             .containsEntry("maxHeight", 2000);
         assertThat(sink.data("tabs"))
             .containsExactly(
-                List.of(Map.of("id", "T1", "title", "첫 탭", "url", "https://example.com/", "active", true, "agent", false)));
+                List.of(Map.of("id", "T1", "title", "첫 탭", "url", "https://example.com/", "active", true, "agent", false, "site", "example.com")));
         assertThat(sink.data("screen")).containsExactly(Map.of("title", "첫 탭", "url", "https://example.com/", "attached", false));
         assertThat(usage.inUse(BROWSER_ID)).isTrue();
     }
@@ -222,8 +222,8 @@ class BrowserScreenSessionTest {
             .containsExactly("T1", "T2");
         assertThat(sink.data("tabs").get(1))
             .isEqualTo(List.of(
-                Map.of("id", "T1", "title", "첫 탭", "url", "https://example.com/", "active", false, "agent", false),
-                Map.of("id", "T2", "title", "로그인", "url", "https://example.com/popup", "active", true, "agent", false)));
+                Map.of("id", "T1", "title", "첫 탭", "url", "https://example.com/", "active", false, "agent", false, "site", "example.com"),
+                Map.of("id", "T2", "title", "로그인", "url", "https://example.com/popup", "active", true, "agent", false, "site", "example.com")));
     }
 
 
@@ -270,7 +270,7 @@ class BrowserScreenSessionTest {
 
         assertThat(cdp.attached).containsExactly("T1");
         List<Object> tabs = sink.data("tabs");
-        Object expected = Map.of("id", "T2", "title", "둘째", "url", "https://example.com/b", "active", false, "agent", false);
+        Object expected = Map.of("id", "T2", "title", "둘째", "url", "https://example.com/b", "active", false, "agent", false, "site", "example.com");
         assertThat((List<Object>)tabs.get(tabs.size() - 1)).contains(expected);
     }
 

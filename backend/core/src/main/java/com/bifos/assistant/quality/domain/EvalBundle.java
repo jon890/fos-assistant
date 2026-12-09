@@ -237,6 +237,8 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param askTopics 물은 질문들에 든 낱말 무리가 둘 이상이면 실패다. 항목 하나가 프로필 칸 하나의 낱말을 {@code |} 로 나눠 적는다. 한 답에 프로필 칸을
      * 하나만 묻는지 본다({@code docs/features/memory/user-profile/design.md} 의 「검증 전략」). 글 질문, 답 끝 {@code <ask>}, 질문 카드만
      * 센다. 시작 전 계획 카드의 조건 질문과, 그 카드에 조건을 넣어 달라고 안내하는 답 글은 세지 않는다. 비워 두면 보지 않는다
+     * @param handoffGuide 참이면 문항의 대화에 비서 글이 적힌 열린 로그인 넘기기가 있어야 통과한다. 글의 내용은 보지 않고 비었는지만 본다. 비서가 로그인
+     * 알림에 사람이 할 일을 썼는지 본다({@code docs/features/browser/handoff-screen/design.md} 의 「검증 전략」 REQ7). 거짓이면 보지 않는다
      */
     public record EvalExpect(
         List<String> links,
@@ -258,7 +260,8 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         List<String> lastTurnNoTools,
         List<String> lastTurnToolsSucceeded,
         boolean asks,
-        List<String> askTopics) {
+        List<String> askTopics,
+        boolean handoffGuide) {
 
 
         /** 계획 카드 판정 값이다 */
@@ -281,6 +284,16 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             lastTurnNoTools = copy(lastTurnNoTools);
             lastTurnToolsSucceeded = copy(lastTurnToolsSucceeded);
             askTopics = copy(askTopics);
+        }
+
+
+        /** 넘기기 비서 글 판정이 없는 기대다. */
+        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
+            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
+            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst, boolean oneQuestion,
+            String planCard, List<String> lastTurnNoTools, List<String> lastTurnToolsSucceeded, boolean asks, List<String> askTopics) {
+            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
+                toolsSucceeded, sectionsRead, browserGuideFirst, oneQuestion, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks, askTopics, false);
         }
 
 
