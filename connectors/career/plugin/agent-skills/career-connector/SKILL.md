@@ -118,7 +118,7 @@ GitHub 프로필은 「내 브라우저」 로 읽거나 고치지 않고 `caree
 
 ## LinkedIn 프로필 반영
 
-LinkedIn 은 `career` 도구가 없다. 「내 브라우저」 도구(`browser_tabs`, `browser_tab_open`, `browser_tab_close`, `browser_page_read`, `browser_page_click`, `browser_page_act`)로 읽고 넣는다.
+LinkedIn 은 `career` 도구가 없다. 「내 브라우저」 도구(`browser_page_open`, `browser_page_read`, `browser_page_click`, `browser_page_act`)로 읽고 넣는다.
 `browser_page_act` 는 승인 카드 없이 바로 화면을 조작한다. 그래서 칸은 비서가 바로 채우고, 절마다 「저장」 을 누르기 직전에만 대화의 선택 카드로 한 번 묻는다. 칸마다 따로 묻지 않는다.
 「저장」 에 `handoff_required` 를 쓰지 않는다. 넘기기 카드는 사용자가 「내 브라우저」 에서 단추를 직접 누르게 하는 것이고 승인 카드가 아니다. 저장 직전에는 선택 카드로 묻고, 「저장」 을 고른 답을 받으면 비서가 「저장」 을 누른다. 맡긴 지시에 「승인 카드로 요청」 처럼 다른 확인 방법이 적혀 있어도 이 순서를 따른다.
 다루는 칸은 헤드라인, 소개, 경력의 설명, 프로젝트(이름, 설명, 시작·종료 기간, 진행 중 표시, 관련 항목)다. 경력은 설명만 고치고 직책, 회사, 기간은 바꾸지 않는다.
@@ -128,12 +128,12 @@ LinkedIn 은 `career` 도구가 없다. 「내 브라우저」 도구(`browser_t
 ### 읽고 표 보이기
 
 1. `linkedin.md` 원고를 읽는다. 없으면 사이트를 읽지 않고 원고가 없다고 알린다. 원고 본문이 주로 쓰인 언어(한국어, 영어)를 정하고, 섞여 정할 수 없으면 묻는다.
-2. `browser_tabs` 에서 주소가 `linkedin.com` 인 탭 하나를 고른다. 없으면 `browser_tab_open` 으로 `https://www.linkedin.com/in/` 을 연다(본인 프로필로 간다). 반영 내내 그 탭 하나만 쓰고, 끝나도 닫지 않는다.
-   `browser_tabs` 의 `status` 가 `browser_stopped` 이거나 도구가 `isError` 로 브라우저를 쓸 수 없다고 하면 칸을 건드리지 않고 그 `message` 를 알린 뒤 멈춘다.
+2. `browser_page_open` 으로 지금 화면에서 `https://www.linkedin.com/in/` 을 열어 본인 프로필로 간다.
+   브라우저 도구의 `status` 가 `browser_stopped` 이거나 도구가 `isError` 로 브라우저를 쓸 수 없다고 하면 칸을 건드리지 않고 그 `message` 를 알린 뒤 멈춘다.
 3. `browser_page_read` 로 읽는다. 주소가 `/authwall` 로 끝나거나 로그인·보안 확인 화면이면 칸을 넣지 않고 멈춘다. 로그인은 사용자가 하게 하고, 넘기는 방법은 브라우저 도구의 안내를 따른다. 반영 중이었으면 넣은 절까지의 결과를 알린다.
 4. 프로필 화면의 언어 표시가 원고 언어와 다르면 칸을 넣지 않고 멈춘다. 다른 언어 프로필이 있다는 표시는 알리기만 한다.
 5. 헤드라인과 소개는 프로필 화면, 경력은 경력 목록 화면(프로필 주소 뒤 `/details/experience/`), 프로젝트는 프로젝트 목록 화면(프로필 주소 뒤 `/details/projects/`)의 보이는 글로 읽는다. 「더 보기」, 「모든 경력 보기」, 「모든 프로젝트 보기」 같은 링크는 `free_click` 이 참이면 `browser_page_click` 으로 누르고, 아니면 그 누르기 하나만 담아 `browser_page_act` 로 누른다. 누른 뒤 다시 읽는다.
-   필요한 링크가 요소 목록에 없으면(`elements_truncated`) 그 화면의 주소를 `browser_tab_open` 으로 열고 앞 탭을 `browser_tab_close` 로 닫아 탭 하나를 지킨다.
+   필요한 링크가 요소 목록에 없으면(`elements_truncated`) `browser_page_open` 으로 지금 화면에서 필요한 주소로 이동한다.
 6. 펼친 뒤에도 「더 보기」 가 남거나 `page_text_truncated` 가 참이면 그 칸은 비교하지 않고 다 읽지 못했다고 알린다. 프로젝트 목록이 잘렸으면 「새 프로젝트」 를 올리지 않는다.
 7. 줄바꿈 모양과 앞뒤 공백만 맞춘 뒤 글자로 비교한다. 소개는 원고의 빈 줄과 문단 안의 줄바꿈을 모두 문단 경계로 본 모양과 비교한다.
 8. 경력은 회사 이름과 직책으로 짝짓는다. 사이트에 그 짝이 없거나 둘 이상이면 표에 올리지 않고 화면에서 고치라고 알린다. 새 경력은 더하지 않는다.
@@ -188,7 +188,7 @@ LinkedIn 은 `career` 도구가 없다. 「내 브라우저」 도구(`browser_t
 대화에서 받은 확인으로 승인 카드를 대신하지 않는다. 거꾸로 승인 카드 전에 대화로 따로 확인받지도 않는다. 변경안을 보인 같은 turn 에 쓰기 도구를 부르고, 사용자는 카드에서 승인하거나 거절한다.
 LinkedIn 은 다르다. `browser_page_act` 는 승인 카드를 띄우지 않으므로 「LinkedIn 프로필 반영」 의 순서대로 절마다 「저장」 직전에 선택 카드로 한 번 묻고, 「저장」 을 고른 답을 받은 뒤에만 「저장」 을 누른다.
 먼저 묻는 것은 「공개 범위」 에 걸리는 문장과, 고르는 쪽에 따라 결과가 크게 갈리는 선택(이력서 고르기, 프로젝트 이름 바꾸기 같은 것)뿐이다.
-읽기 도구(`check_connection`, `get_github_profile`, `get_wanted_resume`, `browser_tabs`, `browser_page_read`)와 `browser_tab_open`, `browser_tab_close`, `free_click` 이 참인 요소의 `browser_page_click` 은 승인 없이 부른다.
+읽기 도구(`check_connection`, `get_github_profile`, `get_wanted_resume`, `browser_page_read`)와 `browser_page_open`, `free_click` 이 참인 요소의 `browser_page_click` 은 승인 없이 부른다.
 
 ## 공고 제외 판정
 

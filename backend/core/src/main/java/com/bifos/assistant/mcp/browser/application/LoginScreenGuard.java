@@ -34,15 +34,15 @@ public class LoginScreenGuard {
     public static final String CHECK_FAILED = "login_check_failed";
     /** 한 실행의 판단 상한에 닿아 거절한 결과의 {@code status} 다. */
     public static final String CHECK_LIMIT = "login_check_limit";
-    private static final String NEXT = "browser_login_needed 로 그 탭을 알린다";
+    private static final String NEXT = "browser_login_needed 로 현재 화면이 로그인 화면이라고 알린다";
     private static final String LOGIN_MESSAGE = "로그인 화면이라 누르거나 글자를 넣지 않았다. 간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않는다. "
-        + "browser_login_needed 로 이 탭을 알린다.";
+        + "browser_login_needed 로 현재 화면이 로그인 화면이라고 알린다.";
     private static final String CHECK_MESSAGE = "이 화면이 로그인 화면인지 확인하지 못해 하지 않았다. 잠시 뒤 다시 하고, 로그인 화면이면 browser_login_needed 로 "
         + "알린다.";
     private static final String LIMIT_MESSAGE = "이 실행에서 화면이 로그인 화면인지 확인할 수 있는 횟수를 다 써서 처음 보는 화면은 조작하지 않았다. 다시 해도 같다. "
         + "로그인 화면이면 browser_login_needed 로 알리고, 아니면 사용자에게 그 화면에서 직접 해 달라고 알린다.";
     private static final String OAUTH_MESSAGE = "로그인 제공자의 승인 주소라 열거나 옮겨 가지 않았다. 승인 주소를 직접 열지 않는다. 로그인이 필요한 화면이면 "
-        + "browser_login_needed 로 그 탭을 알린다.";
+        + "browser_login_needed 로 현재 화면이 로그인 화면이라고 알린다.";
 
     private final LoginPages pages;
     private final BrowserLoginRequests requests;

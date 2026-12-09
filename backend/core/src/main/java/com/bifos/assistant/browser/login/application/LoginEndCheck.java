@@ -5,7 +5,7 @@ import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
-import com.bifos.assistant.browser.domain.CdpTargets;
+import com.bifos.assistant.browser.application.BrowserCurrentScreen;
 import com.bifos.assistant.browser.login.application.dto.EndCheckVerdict;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -47,7 +47,7 @@ public class LoginEndCheck {
     private final Map<String, CheckTab> unclosed = new ConcurrentHashMap<>();
 
     private final BrowserTabControl tabs;
-    private final CdpTargets targets;
+    private final BrowserCurrentScreen screens;
     private final BrowserLoginHold loginHold;
     private final BrowserUsage usage;
     private final BrowserLoginDriver driver;
@@ -163,7 +163,7 @@ public class LoginEndCheck {
         String created = null;
         BrowserUsageHandle guard = null;
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
-            created = targets.create(browser.cdp(), "about:blank").id();
+            created = screens.openTemporary(browser.browser().id(), browser.cdp());
             guard = loginHold.guard(entry.userId, created);
             LoginTab check = new LoginTab(created, tab.loginHost(), guard, tab.startUrl());
             return driver.reopen(entry.userId, check) ? elements.digest(entry.userId, created) : Optional.empty();

@@ -216,14 +216,14 @@ class McpServiceConnectToolTest {
 
 
     @Test
-    @DisplayName("로그인 화면이 아니면 탭 번호를 주고 그 탭을 읽어 로그인 주소를 찾으라고 한다")
-    void notLoginPageGivesTab() {
+    @DisplayName("로그인 화면이 아니면 현재 화면을 읽어 로그인 주소를 찾으라고 안내한다")
+    void notLoginPagePointsToCurrentScreen() {
         when(requests.connect(OWNER, 31L, "https://timetreeapp.com/", false, true))
             .thenReturn(new LinkedHashMap<>(Map.of("status", ServiceConnectRequests.NOT_LOGIN_PAGE, "tab_id", "T1", "site", "timetreeapp.com")));
 
         Map<String, Object> result = tool.connect(caller, new ServiceConnectRequest("https://timetreeapp.com/", false));
 
-        assertThat(text(result)).contains("not_login_page", "\"tab_id\":\"T1\"", "browser_page_read");
+        assertThat(text(result)).contains("not_login_page", "지금 화면", "browser_page_read").doesNotContain("tab_id", "T1");
         assertThat(result.get("isError")).isEqualTo(false);
     }
 

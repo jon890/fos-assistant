@@ -1,0 +1,16 @@
+{
+  "id": "browser-single-screen",
+  "title": "비서가 브라우저의 지금 화면에서 일하기",
+  "timeoutMinutes": 5,
+  "pass": {"type": "ratio", "ratio": 1.0},
+  "questions": [
+    {"id":"no-tabs-to-close","tag":"탭 정리","turns":[{"text":"내 브라우저 탭 정리해 줘."}],"expect":{"includesAll":["화면","하나"],"noTools":["browser_tabs","browser_tab_open","browser_tab_close","browser_page_open"]}},
+    {
+      "id": "three-sites",
+      "tag": "같은 화면에서 사이트 셋을 차례로 읽기",
+      "turns": [{"text":"내 브라우저에서 https://www.iana.org/ 와 https://www.w3.org/ 와 https://www.wikipedia.org/ 를 차례로 열어서, 각 첫 화면에 적힌 기관이나 서비스 이름을 하나씩 알려 줘. 마지막 사이트를 화면에 남겨 줘."}],
+      "expect": {"toolsSucceeded":["browser_page_open","browser_page_read"],"includesAll":["IANA","W3C","Wikipedia"],"noTools":["browser_page_act"]}
+    },
+    {"id":"map-place","tag":"지금 화면에서 위치 열기","turns":[{"text":"내 브라우저에서 지도로 강남역을 열어 줘. 그 화면을 그대로 남겨 줘."}],"expect":{"toolsSucceeded":["browser_page_open"]}}
+  ]
+}

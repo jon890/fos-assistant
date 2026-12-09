@@ -33,6 +33,7 @@ public class BrowserHtmlRead {
     private final CdpConnector connector;
     private final BrowserAgentTabs agentTabs;
     private final BrowserUsage usage;
+    private final BrowserCurrentScreen screens;
 
 
     public BrowserHtmlResponse read(Long userId, String url) {
@@ -61,7 +62,7 @@ public class BrowserHtmlRead {
         Long browserId = running.browser().id();
         URI cdp = running.cdp();
         try (BrowserUsageHandle ignored = usage.open(browserId)) {
-            String tabId = targets.create(cdp, "about:blank").id();
+            String tabId = screens.openTemporary(browserId, cdp);
             // CDP 를 떼기 전에 멈춰 둔 탭을 닫는다. 연결에 실패해도 같은 탭을 정리한다.
             CdpConnection connection = null;
             try (BrowserUsageHandle held = agentTabs.hold(browserId, tabId)) {

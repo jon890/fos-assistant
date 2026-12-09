@@ -12,6 +12,7 @@ const BROWSER_TOOLS: readonly string[] = [
   "browser_page_read",
   "browser_page_screenshot",
   "browser_tab_close",
+  "browser_page_open",
   "browser_tab_open",
   "browser_page_act",
   "browser_page_click",
@@ -120,6 +121,7 @@ export function cardLine(
   if (state === "waiting") return "사람을 기다리는 중이에요";
   const bare = bareName(lastTool);
   if (bare === "browser_page_act") return "화면에 입력하고 있어요";
+  if (bare === "browser_page_open") return "주소로 이동하고 있어요";
   if (bare === "browser_tab_open" || bare === "browser_tab_close")
     return "탭을 다루고 있어요";
   return "화면을 읽고 있어요";
