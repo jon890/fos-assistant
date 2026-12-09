@@ -458,7 +458,6 @@ class McpFollowUpDirectToolTest {
     }
 
 
-
     @Test
     @DisplayName("기본 대화의 지금 session 에서 바깥 글을 읽었으면 끝내기는 바꾸지 않고 시킨 할 일도 제안으로 남는다")
     void roomTodayExternalReadBlocksDirectWrites() throws Exception {
