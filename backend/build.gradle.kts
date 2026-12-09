@@ -443,7 +443,12 @@ subprojects {
  * 다른 영역 파일이나 common.yaml 의 스키마를 가리키면 그 스키마는 여기서 다시 만들지 않는다. 그 영역의 생성 작업을 먼저 더하고 importMappings 로 가리킨다.
  * 근거는 docs/features/platform/api-contracts/design.md 의 「2단계: record DTO 생성 (REQ6)」 이 갖는다.
  */
-fun Project.contractModels(area: String, selectedModels: Set<String>? = null, commonModels: Set<String> = emptySet()) {
+fun Project.contractModels(
+    area: String,
+    selectedModels: Set<String>? = null,
+    commonModels: Set<String> = emptySet(),
+    requestOnly: Set<String> = emptySet(),
+) {
     val contracts = rootProject.layout.projectDirectory.dir("../contracts")
     val specs = contracts.dir("control-plane")
     val contract = specs.file("$area.yaml")
@@ -475,7 +480,8 @@ fun Project.contractModels(area: String, selectedModels: Set<String>? = null, co
         modelPackage.set("com.bifos.assistant.shared.contract.$area")
         globalProperties.set(
             providers.provider {
-                mapOf("models" to (selectedModels ?: contractResponseModels(contract.asFile)).joinToString(","), "modelDocs" to "false", "modelTests" to "false")
+                val models = selectedModels ?: contractResponseModels(contract.asFile).filterNot { it in requestOnly }
+                mapOf("models" to models.joinToString(","), "modelDocs" to "false", "modelTests" to "false")
             }
         )
         configOptions.set(
@@ -549,8 +555,7 @@ project(":core") {
     val commonModels = setOf("ErrorResponse", "ConnectionStatusView", "AgentBindingStatus", "AgentConnectionResponse", "SkippedSkillResponse")
     contractModels("common", selectedModels = commonModels)
     val requestOnly = setOf("PurchaseApprovalDecision", "PurchaseDecision", "OfferChoice")
-    val connectors = rootProject.file("../contracts/control-plane/connectors.yaml")
-    contractModels("connectors", contractResponseModels(connectors).toSet() - requestOnly, commonModels)
+    contractModels("connectors", commonModels = commonModels, requestOnly = requestOnly)
     contractModels("memory")
     exportTestClasses()
 }
