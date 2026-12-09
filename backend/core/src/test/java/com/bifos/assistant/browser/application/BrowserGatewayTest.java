@@ -379,7 +379,7 @@ class BrowserGatewayTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             baseUrl,
-            null);
+            null, null);
         return new BrowserGatewayTokens(
             LiveProperties.fixed(BrowserProperties.class, properties),
             InMemoryServerSecrets.with(BrowserGatewayTokens.SECRET_NAME, secret),

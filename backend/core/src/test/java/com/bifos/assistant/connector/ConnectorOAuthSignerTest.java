@@ -155,7 +155,7 @@ class ConnectorOAuthSignerTest {
     private ConnectorOAuthSigner signer(String gateway, Instant now) {
         BrowserProperties properties = new BrowserProperties(
             false, null, null, null, null, null, null, null, 0, null, null, null, 1,
-            Duration.ofMinutes(1), Duration.ofMinutes(1), Duration.ofMinutes(1), Duration.ofMinutes(1), gateway, null);
+            Duration.ofMinutes(1), Duration.ofMinutes(1), Duration.ofMinutes(1), Duration.ofMinutes(1), gateway, null, null);
         return new ConnectorOAuthSigner(
             secrets, LiveProperties.fixed(BrowserProperties.class, properties), Clock.fixed(now, ZoneOffset.UTC));
     }

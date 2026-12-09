@@ -1,0 +1,137 @@
+package com.bifos.assistant.browser.service.infra;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.browser.service.FakeServiceEndpoint;
+import com.bifos.assistant.browser.service.application.dto.ServiceRequest;
+import com.bifos.assistant.browser.service.application.dto.ServiceResponse;
+import com.bifos.assistant.browser.service.domain.ServiceKeys;
+import com.bifos.assistant.browser.service.domain.ServiceSignature;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.URI;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class HttpBrowserServiceTransportTest {
+
+    private static final byte[] NO_BODY = new byte[0];
+    private static final String CALLER = "system";
+    private static final String DEADLINE = "5000";
+    private static final String NONCE = "transportNonce0000001";
+
+    private final Clock clock = Clock.systemUTC();
+    private final byte[] containerKey = ServiceKeys.containerKey(new byte[ServiceKeys.KEY_BYTES], "container-a");
+    private final FakeServiceEndpoint service = new FakeServiceEndpoint(clock, containerKey);
+    private final HttpBrowserServiceTransport transport = new HttpBrowserServiceTransport();
+    private HttpServer server;
+
+
+    @BeforeEach
+    void start() throws IOException {
+        server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/", exchange -> {
+            Map<String, String> headers = new HashMap<>();
+            exchange.getRequestHeaders().forEach((name, values) -> headers.put(name.toLowerCase(), values.getFirst()));
+            ServiceResponse response = service.answer(
+                exchange.getRequestMethod(), exchange.getRequestURI().getPath(), headers, exchange.getRequestBody().readAllBytes());
+            if (response.signature() != null) {
+                exchange.getResponseHeaders().add(ServiceSignature.SIGNATURE, response.signature());
+            }
+            exchange.sendResponseHeaders(response.status(), response.body().length);
+            exchange.getResponseBody().write(response.body());
+            exchange.close();
+        });
+        server.start();
+    }
+
+
+    @AfterEach
+    void stop() {
+        server.stop(0);
+    }
+
+
+    @Test
+    @DisplayName("서명 머리를 그대로 보내고, 응답의 상태와 서명 머리, 본문을 그대로 돌려준다")
+    void carriesHeadersAndReturnsStatusSignatureAndBody() {
+        ServiceResponse response = transport.send(request("GET", "/v1/ready", containerKey, clock.millis())).orElseThrow();
+
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(new String(response.body())).contains("\"chromium\":true");
+        assertThat(response.signature())
+            .isEqualTo(ServiceSignature.response(ServiceKeys.authKey(containerKey), NONCE, 200, response.body()));
+    }
+
+
+    @Test
+    @DisplayName("본문 없는 POST 도 서명이 맞게 닿는다")
+    void postWithoutBodyIsAccepted() {
+        ServiceResponse response = transport.send(request("POST", "/v1/startup.trim", containerKey, clock.millis())).orElseThrow();
+
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(service.served()).containsExactly("/v1/startup.trim");
+    }
+
+
+    @Test
+    @DisplayName("다른 열쇠로 서명하면 서명 머리가 없는 401 이 온다")
+    void differentKeyGetsUnsignedRejection() {
+        byte[] otherKey = ServiceKeys.containerKey(new byte[ServiceKeys.KEY_BYTES], "container-b");
+
+        ServiceResponse response = transport.send(request("GET", "/v1/ready", otherKey, clock.millis())).orElseThrow();
+
+        assertThat(response.status()).isEqualTo(401);
+        assertThat(response.signature()).isNull();
+        assertThat(new String(response.body())).contains("bad_auth");
+    }
+
+
+    @Test
+    @DisplayName("60초를 벗어난 시각으로 서명하면 서명한 stale_request 가 온다")
+    void staleTimeGetsSignedRejection() {
+        ServiceResponse response = transport.send(request("GET", "/v1/ready", containerKey, clock.millis() - 120_000)).orElseThrow();
+
+        assertThat(response.status()).isEqualTo(401);
+        assertThat(response.signature()).isNotNull();
+        assertThat(new String(response.body())).contains("stale_request");
+        assertThat(service.served()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("받는 쪽이 없으면 예외 없이 빈 값을 돌려준다")
+    void connectionFailureIsEmpty() throws IOException {
+        int closedPort;
+        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            closedPort = socket.getLocalPort();
+        }
+        ServiceRequest request = new ServiceRequest(
+            URI.create("http://127.0.0.1:" + closedPort + "/v1/ready"), "GET", Map.of(), NO_BODY, Duration.ofSeconds(2));
+
+        assertThat(transport.send(request)).isEqualTo(Optional.empty());
+    }
+
+
+    private ServiceRequest request(String method, String path, byte[] key, long time) {
+        String timeText = Long.toString(time);
+        String signature = ServiceSignature.request(ServiceKeys.authKey(key), method, path, CALLER, timeText, DEADLINE, NONCE, NO_BODY);
+        URI uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + path);
+        return new ServiceRequest(uri, method, Map.of(
+            ServiceSignature.TIME, timeText,
+            ServiceSignature.NONCE, NONCE,
+            ServiceSignature.CALLER, CALLER,
+            ServiceSignature.DEADLINE, DEADLINE,
+            ServiceSignature.SIGNATURE, signature), NO_BODY, Duration.ofSeconds(5));
+    }
+}

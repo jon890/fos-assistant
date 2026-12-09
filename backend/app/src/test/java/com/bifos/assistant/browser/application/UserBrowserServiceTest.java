@@ -926,7 +926,7 @@ class UserBrowserServiceTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             null,
-            null);
+            null, null);
         BrowserProfileStore profiles = new BrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
