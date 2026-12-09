@@ -320,7 +320,9 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
         String reply = resumes.resume(user, caller, null, false, id);
 
-        var action = actions.findByPublicId(onlyCard().actionId()).orElseThrow();
+        var actionId = onlyCard().actionId();
+        assertThat(actionId).as("금액 차이로 거절된 승인 줄을 카드에 연결한다. 응답: %s", reply).isNotNull();
+        var action = actions.findByPublicId(actionId).orElseThrow();
         assertThat(action.status()).isEqualTo(ActionStatus.FAILED);
         assertThat(action.errorCode()).isEqualTo("purchase_amount_changed");
         assertThat(action.handoff()).isNull();
@@ -1103,6 +1105,9 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         questions.link(caller.treeRootId(), message);
         doAnswer(invocation -> {
             JsonNode asked = JSON.readTree((String)invocation.getArgument(3));
+            if (!asked.has("stage")) {
+                return offerAnswer.get();
+            }
             return CallResult.success("START".equals(asked.path("stage").stringValue())
                 ? JSON.readTree("{\"status\":\"NAVIGATE\",\"tab\":\"TAB1\",\"document\":\"PRODUCTDOC\"}")
                 : JSON.readTree("""

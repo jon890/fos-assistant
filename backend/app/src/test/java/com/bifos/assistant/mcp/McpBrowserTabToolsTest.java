@@ -276,6 +276,7 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         turnOn(mom);
         cdp.pageRead = PRODUCT;
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
         Instant now = Instant.now();
         var decision = new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.PURCHASE, ToolApproval.ALWAYS);
         var action = ConnectorAction.decided(dad.id(), "test-shop", run.agentId(), run, "mcp__test-shop__fill_checkout",
@@ -681,7 +682,7 @@ class McpBrowserTabToolsTest {
     @DisplayName("금융 사이트의 확인 제출 단추는 모델의 넘기기 표시가 거짓이어도 누르지 않는다")
     void financialSubmitEndsInHandoffCard() throws Exception {
         turnOn(dad);
-        cdp.pages.add(new CdpTarget("TRADE", "주문 확인", "https://trade.tossinvest.com/"));
+        cdp.pages.addFirst(new CdpTarget("TRADE", "주문 확인", "https://trade.tossinvest.com/"));
         cdp.pageRead = page("https://trade.tossinvest.com/",
             "{\"ref\":\"e1\",\"kind\":\"button\",\"label\":\"확인\",\"human_only\":true,\"reason\":\"financial_submit\"}");
         ObjectNode arguments = act("e1", "click", null);
