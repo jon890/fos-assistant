@@ -165,6 +165,8 @@ class FollowUpConfirmCardsTest {
             jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM conversation WHERE user_id = ?", userId);
+            // 에이전트를 만들면 기억 묶음 연결 줄이 함께 생긴다. MySQL 은 외래 키로 그 줄이 남은 에이전트를 지우지 못한다.
+            jdbc.update("DELETE FROM agent_memory_collection WHERE agent_id IN (SELECT id FROM agent WHERE owner_user_id = ?)", userId);
             jdbc.update("DELETE FROM agent WHERE owner_user_id = ?", userId);
         }
         createdUsers.clear();
