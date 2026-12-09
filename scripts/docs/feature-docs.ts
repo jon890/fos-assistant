@@ -108,12 +108,12 @@ export function readFeatures(root = REPO_ROOT): FeatureEntry[] {
 
 const GENERATED = "<!-- scripts/docs/move-features.ts 가 만든다. 고치지 말고 기능 README 를 고친 뒤 그 스크립트를 돌린다. -->";
 
-/** `docs/features/README.md` 의 내용이다. */
-export function renderRootIndex(entries: FeatureEntry[]): string {
-  const rows = Object.entries(AREA_DATA.areas).map(([area, title]) => {
-    const count = entries.filter((entry) => entry.area === area).length;
-    return `| [${title}](${area}/README.md) | ${count} |`;
-  });
+/**
+ * `docs/features/README.md` 의 내용이다.
+ * 영역마다 기능 수를 적지 않는다. 기능 폴더를 더하는 PR 끼리 같은 줄을 고쳐 머지 충돌이 나고, 개수는 영역 목록에서 바로 보인다.
+ */
+export function renderRootIndex(): string {
+  const rows = Object.entries(AREA_DATA.areas).map(([area, title]) => `- [${title}](${area}/README.md)`);
   return [
     "# 기능 문서",
     "",
@@ -122,9 +122,8 @@ export function renderRootIndex(entries: FeatureEntry[]): string {
     "기능은 영역 폴더 아래 기능 폴더 하나씩이다. 기능 폴더의 `README.md` 가 핵심과 볼 곳을, `flow.md` 가 Mermaid 그림 중심의 흐름을, `spec.md` 와 `design.md` 가 합의한 변경과 구조를 갖는다.",
     "아직 `flow.md` 로 나누지 않은 기능은 README 가 흐름도 갖는다. 여러 기능을 거치는 여정은 [흐름 목록](../flows/INDEX.md) 이 갖는다.",
     "자리 규칙은 [ADR-20261201 / feature-areas](../adr/ADR-20261201-feature-areas.md) 와 [ADR-20261206 / flow-docs](../adr/ADR-20261206-flow-docs.md) 가 갖는다.",
+    "영역마다 기능과 상태는 아래 영역 목록이 갖는다.",
     "",
-    "| 영역 | 기능 수 |",
-    "| --- | --- |",
     ...rows,
     "",
   ].join("\n");
