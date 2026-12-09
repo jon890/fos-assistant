@@ -677,6 +677,7 @@ class McpBrowserTabToolsTest {
             assertThat(open.need()).isEqualTo(HandoffNeed.LOGIN);
             assertThat(open.tab()).isEqualTo("TAB1");
             assertThat(open.connectorTitle()).isEqualTo("에이전트의 브라우저 조작");
+            assertThat(open.guide()).as("비서 글은 넘겨받은 화면의 한 줄로만 간다").isEqualTo("비밀번호를 넣고 로그인해 주세요");
             assertThat(open.originExecutionId()).isEqualTo(run.id());
         });
         ConnectorAction card = actions.findAll().getFirst();
