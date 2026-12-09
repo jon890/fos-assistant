@@ -20,8 +20,9 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.presentation.MemoryController;
-import com.bifos.assistant.memory.presentation.MemoryDtos.MemoryView;
-import com.bifos.assistant.memory.presentation.MemoryDtos.ProvenanceView;
+import com.bifos.assistant.shared.contract.memory.MemoryView;
+import com.bifos.assistant.shared.contract.memory.ProvenanceKind;
+import com.bifos.assistant.shared.contract.memory.ProvenanceView;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -108,8 +109,8 @@ class MemoryControllerTest {
         MemoryView view = controller.readable().stream().filter(row -> row.id().equals(marked.id())).findFirst().orElseThrow();
 
         assertThat(view.provenance()).containsExactly(
-            new ProvenanceView("EXTERNAL", at, room.publicId(), null),
-            new ProvenanceView("UNATTENDED", at.plusSeconds(1), null, null));
+            new ProvenanceView(ProvenanceKind.EXTERNAL, at, room.publicId(), null),
+            new ProvenanceView(ProvenanceKind.UNATTENDED, at.plusSeconds(1), null, null));
     }
 
 
@@ -126,6 +127,6 @@ class MemoryControllerTest {
         when(currentUser.require()).thenReturn(member);
         MemoryView view = controller.readable().stream().filter(row -> row.id().equals(shared.id())).findFirst().orElseThrow();
 
-        assertThat(view.provenance()).containsExactly(new ProvenanceView("EXTERNAL", at, null, null));
+        assertThat(view.provenance()).containsExactly(new ProvenanceView(ProvenanceKind.EXTERNAL, at, null, null));
     }
 }

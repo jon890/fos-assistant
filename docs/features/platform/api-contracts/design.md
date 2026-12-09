@@ -126,12 +126,18 @@ contracts/
 
 ### 2단계: record DTO 생성 (REQ6)
 
-- OpenAPI Generator Gradle 플러그인이 영역 파일마다 `build/generated/openapi` 에 record 를 만든다. 템플릿은 참고 저장소의 `java-record` 템플릿을 가져와 `contracts/templates/java-record/` 에 둔다.
+- OpenAPI Generator Gradle 플러그인이 영역 파일마다 `build/generated/openapi` 에 record 를 만든다. 템플릿은 `contracts/templates/java-record/` 에 둔다. 참고 저장소의 `java-record` 템플릿과 같은 방식이고, 지금 계약이 쓰는 record 와 enum 부분만 이 저장소에서 새로 썼다. 참고 저장소는 공개 저장소가 아니라 원문을 옮기지 않았고, 그 템플릿의 `oneOf` 부모와 임의 JSON 값 부분은 지금 옮기는 영역에 쓰는 곳이 없다. 그 스키마를 가진 영역을 옮길 때 더한다.
+- 만드는 것은 응답 record 와 enum 이다. 이름이 `Request` 로 끝나는 스키마는 만들지 않는다. REQ6 이 응답 DTO 를 대상으로 하고 생성 record 에는 검증 annotation 이 없기 때문이다. 요청 record 는 Bean Validation 을 달아 직접 쓰고, 요청 칸의 값이 계약 enum 이면 생성 enum 을 그 칸의 타입으로 쓴다.
 - 패키지는 `com.bifos.assistant.shared.contract.<영역 파일 이름>` 이다. 계약 영역(`connectors`, `platform`, `internal` 등)은 Java 기능 패키지(`connector`, `usage` 등)와 1:1 로 맞지 않고, admin 아래에는 정해진 패키지만 둘 수 있다(rule-79). `shared` 는 층 순서 밖이라 어느 기능이든 쓸 수 있고, 생성 record 는 다른 패키지를 쓰지 않으므로 `shared` 가 도메인 패키지를 쓰지 않는다는 규칙도 지킨다([ADR-20261202 / package-layer-direction](../../../../backend/docs/adr/ADR-20261202-package-layer-direction.md)).
 - 최상위 클래스의 단순 이름은 운영 코드 전체에서 하나여야 한다(rule-78). `*Dtos` 안의 중첩 record 는 이 규칙에 들지 않는다. 같은 이름의 최상위 클래스(`shared.error.ErrorResponse`, `application.dto` 의 record 등)가 같은 응답이면 그 영역 PR 이 직접 쓴 클래스를 지우고 생성 record 로 바꾼다. 다른 뜻의 클래스면 계약의 스키마 이름에 `View` 를 붙여 피한다. 겹침은 rule-78 테스트가 잡는다.
-- 백엔드 이미지는 지금 `backend` 폴더만 build context 로 받는다(`backend/Dockerfile`, `publish-images.yml`). 2단계 PR 이 웹과 같은 방식으로 `repo` build context 를 더해 builder 단계가 `contracts/` 를 `/contracts` 로 복사하고, Gradle 생성 작업이 `../contracts` 를 읽게 한다. 1단계는 테스트에서만 계약을 읽고 이미지 빌드는 테스트를 돌리지 않으므로 이미지를 바꾸지 않는다.
-- 생성 작업은 영역 파일마다 하나씩 두고 출력 폴더를 `build/generated/openapi/<영역>` 으로 나눈다. `common.yaml` 의 공용 스키마는 `common` 작업 하나만 `shared.contract.common` 에 만들고, 다른 영역 작업은 `importMappings` 로 그 클래스를 가리켜 다시 만들지 않는다. 모든 생성 작업을 main source set 에 넣고 `compileJava` 가 그 작업들에 기대게 한다.
+- 칸 안에 바로 적은 enum 은 템플릿이 타입을 만들지 않는다. 옮기는 영역 PR 이 독립 스키마로 뺀다.
+- 응답을 채우는 코드(엔티티에서 칸을 고르는 정적 메서드)는 그 기능의 presentation 에 직접 쓴다. `GeneratedResponseTypesTest` 가 옮긴 영역의 컨트롤러가 생성 타입만 돌려주는지 본다.
+- 백엔드 이미지는 웹과 같은 방식으로 `repo` build context 를 받아 builder 단계가 `contracts/` 를 `/contracts` 로 복사하고, Gradle 생성 작업이 `../contracts` 를 읽는다(`backend/Dockerfile`, `publish-images.yml`). PR CI 에는 백엔드 이미지를 빌드하는 job 이 없다. 이미지 빌드를 바꾸는 PR 은 머지 전에 Docker 로 한 번 빌드해 확인한다.
+- 생성 작업은 영역 파일마다 하나씩 두고 출력 폴더를 `build/generated/openapi/<영역>` 으로 나눈다. 모든 생성 작업을 main source set 에 넣고 `compileJava` 가 그 작업들에 기대게 한다.
+- 영역 파일은 진입 파일이 묶는 조각이라 `openapi`, `info` 줄이 없어 생성기가 그대로 읽지 못한다. 생성 작업 앞의 복사 작업이 계약 폴더를 `build/contract-specs/<영역>` 에 복사하고 그 영역 파일에 머리 줄을 붙인 사본을 만든다. 다른 파일을 가리키는 상대 `$ref` 는 복사본 옆에서 그대로 풀린다.
+- `common.yaml` 의 공용 스키마는 `common` 작업 하나만 `shared.contract.common` 에 만들고, 다른 영역 작업은 `importMappings` 로 그 클래스를 가리켜 다시 만들지 않는다. `common` 작업은 공용 스키마를 가리키는 첫 영역 PR 이 더한다. 공용 `ErrorResponse` 를 만들면 직접 쓴 `shared.error.ErrorResponse` 와 바꿔야 하고, 기억 영역의 스키마는 공용 스키마를 가리키지 않아 첫 적용 PR 에는 없다.
 - 계약의 `ErrorCode` enum 은 웹 비교용이라 Java 로 만들지 않는다. Java 의 `shared.error.ErrorCode` 와 단순 이름이 겹치기 때문이다. `common` 작업의 생성 제외 목록에 둔다.
+- 계약 영역은 경로로 나뉘므로 그 영역의 컨트롤러가 다른 Java 패키지에 있을 수 있다. 기억 영역 계약의 `MemoryUseView`(이 답에 쓴 기억)는 컨트롤러가 대화 패키지에 있지만 기억 영역 PR 이 함께 옮긴다.
 - 3단계(컨트롤러 인터페이스 생성)는 2단계를 마친 뒤 따로 정한다. 지금 설계하지 않는다.
 
 ### 버전과 변경 기록 (스펙 DECISION9, DECISION17, REQ7)

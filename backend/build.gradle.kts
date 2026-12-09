@@ -10,6 +10,7 @@ import org.gradle.api.tasks.Sync
 import org.gradle.api.tasks.bundling.Jar
 import org.gradle.api.tasks.testing.Test
 import org.gradle.language.jvm.tasks.ProcessResources
+import org.openapitools.generator.gradle.plugin.tasks.GenerateTask
 
 // Spring Boot Gradle 플러그인이 끌어오는 httpclient5, httpcore5, commons-lang3 를 보안 패치 버전 이상으로 올린다.
 // 빌드 스크립트 classpath 에만 걸리고 애플리케이션 런타임에는 영향이 없다.
@@ -29,6 +30,7 @@ plugins {
     alias(libs.plugins.spring.dependency.management) apply false
     alias(libs.plugins.spotless) apply false
     alias(libs.plugins.openrewrite) apply false
+    alias(libs.plugins.openapi.generator) apply false
 }
 
 group = "com.bifos"
@@ -434,6 +436,91 @@ subprojects {
     }
 }
 
+/**
+ * 계약(contracts/control-plane)의 영역 파일 하나에서 응답 record 와 enum 을 만들어 main source set 에 넣는다.
+ * 패키지는 com.bifos.assistant.shared.contract.<영역 파일 이름> 이고 결과는 build/generated/openapi/<영역> 에 두며 커밋하지 않는다.
+ * 요청 스키마(이름이 Request 로 끝나는 것)는 만들지 않는다. 요청 record 는 Bean Validation 을 달아 직접 쓴다.
+ * 다른 영역 파일이나 common.yaml 의 스키마를 가리키면 그 스키마는 여기서 다시 만들지 않는다. 그 영역의 생성 작업을 먼저 더하고 importMappings 로 가리킨다.
+ * 근거는 docs/features/platform/api-contracts/design.md 의 「2단계: record DTO 생성 (REQ6)」 이 갖는다.
+ */
+fun Project.contractModels(area: String) {
+    val contracts = rootProject.layout.projectDirectory.dir("../contracts")
+    val specs = contracts.dir("control-plane")
+    val contract = specs.file("$area.yaml")
+    val templates = contracts.dir("templates/java-record")
+    val generated = layout.buildDirectory.dir("generated/openapi/$area")
+    val taskSuffix = area.replaceFirstChar(Char::uppercase)
+    // 영역 파일은 진입 파일이 묶는 조각이라 openapi, info 줄이 없어 생성기가 그대로는 읽지 못한다.
+    // 계약 폴더를 build 아래에 복사하고 머리 줄을 붙인 사본을 읽게 한다. 다른 파일을 가리키는 상대 $ref 는 복사본 옆에서 그대로 풀린다.
+    val staged = layout.buildDirectory.dir("contract-specs/$area")
+    val stage = tasks.register<Sync>("stageContract$taskSuffix") {
+        description = "계약 폴더를 복사하고 $area 영역 파일에 생성기가 읽을 머리 줄을 붙인다."
+        from(specs)
+        into(staged)
+        doLast {
+            staged.get().file("$area.spec.yaml").asFile
+                .writeText("openapi: 3.0.3\ninfo:\n  title: $area\n  version: 0.0.0\n" + contract.asFile.readText())
+        }
+    }
+    val generate = tasks.register<GenerateTask>("generateContract$taskSuffix") {
+        group = "build"
+        description = "계약의 $area 영역에서 응답 record 를 만든다."
+        dependsOn(stage)
+        generatorName.set("java")
+        library.set("native")
+        inputSpec.set(staged.map { it.file("$area.spec.yaml") })
+        outputDir.set(generated)
+        templateDir.set(templates.asFile.absolutePath)
+        modelPackage.set("com.bifos.assistant.shared.contract.$area")
+        globalProperties.set(
+            providers.provider {
+                mapOf("models" to contractResponseModels(contract.asFile).joinToString(","), "modelDocs" to "false", "modelTests" to "false")
+            }
+        )
+        configOptions.set(
+            mapOf(
+                "useJackson3" to "true",
+                "useJakartaEe" to "true",
+                "openApiNullable" to "false",
+                "annotationLibrary" to "none",
+                "dateLibrary" to "java8",
+                "hideGenerationTimestamp" to "true",
+            )
+        )
+        // 직접 쓴 응답 record 가 시각을 Instant 로 낸다. 생성 record 도 같은 타입이어야 JSON 표기가 그대로다.
+        typeMappings.set(mapOf("DateTime" to "Instant", "OffsetDateTime" to "Instant"))
+        importMappings.set(mapOf("Instant" to "java.time.Instant", "OffsetDateTime" to "java.time.Instant"))
+        // 영역 파일이 다른 파일의 스키마를 가리킬 수 있어 복사한 계약 폴더 전체를 입력으로 둔다.
+        inputs.dir(staged).withPropertyName("contracts").withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.dir(templates).withPropertyName("templates").withPathSensitivity(PathSensitivity.RELATIVE)
+        // 계약에서 지운 스키마의 생성 소스가 남지 않게 한다.
+        doFirst { generated.get().asFile.deleteRecursively() }
+    }
+    extensions.configure<JavaPluginExtension> {
+        sourceSets.named("main") {
+            java.srcDir(generate.map { generated.get().dir("src/main/java") })
+        }
+    }
+    // 생성 소스는 직접 쓴 코드의 모양 규칙을 받지 않는다. 응답 모양은 응답 검사 테스트가 계약과 대조한다.
+    tasks.withType<Checkstyle>().configureEach {
+        exclude { it.file.toPath().startsWith(generated.get().asFile.toPath()) }
+    }
+}
+
+/** 영역 파일의 스키마 가운데 생성할 이름이다. 줄 머리 들여쓰기로 components.schemas 바로 아래 키만 읽는다. */
+fun contractResponseModels(contract: File): List<String> {
+    val lines = contract.readLines()
+    val start = lines.indexOf("  schemas:")
+    if (start < 0) {
+        throw GradleException("${contract.name} 에 components.schemas 가 없다.")
+    }
+    val name = Regex("^    ([A-Za-z0-9_]+):")
+    return lines.drop(start + 1)
+        .takeWhile { it.isBlank() || it.startsWith("    ") }
+        .mapNotNull { name.find(it)?.groupValues?.get(1) }
+        .filterNot { it.endsWith("Request") }
+}
+
 project(":core") {
     apply(plugin = "java-test-fixtures")
     // java-test-fixtures 는 testFixturesImplementation 이 implementation 을 잇지 않는다.
@@ -456,6 +543,8 @@ project(":core") {
     configurations.named("testFixturesCompileOnly") {
         extendsFrom(configurations.named("testFixturesAnnotationProcessor").get())
     }
+    // 2단계(계약에서 응답 record 생성)를 마친 영역이다. 영역을 옮기는 PR 이 한 줄씩 더한다.
+    listOf("memory").forEach { contractModels(it) }
     exportTestClasses()
 }
 
