@@ -52,7 +52,9 @@ public class ConnectorAnsweredStuckCards implements AnsweredStuckCards {
             }
             boolean closed = Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(status -> actions
                 .findByPublicIdForUpdate(answered.get())
-                .filter(action -> Objects.equals(action.userId(), caller.userId()) && answerable(action))
+                // 확인과 잠금 사이에 새 멈춤 카드가 열렸을 수 있다. 잠근 지금 카드 기준으로 답을 다시 본다(rule-68)
+                .filter(action -> Objects.equals(action.userId(), caller.userId()) && answerable(action)
+                    && repliedSince(caller.userId(), conversationId, action))
                 .map(action -> {
                     action.handoff().closeByReply(clock.instant());
                     return true;
