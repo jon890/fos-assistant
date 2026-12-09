@@ -1,13 +1,15 @@
 package com.bifos.assistant.browser.presentation;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
+import com.bifos.assistant.browser.lock.application.BrowserHandovers;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.presentation.UserBrowserDtos.AgentControlRequest;
 import com.bifos.assistant.browser.presentation.UserBrowserDtos.AgentControlView;
 import com.bifos.assistant.browser.presentation.UserBrowserDtos.BrowserView;
+import com.bifos.assistant.browser.presentation.UserBrowserDtos.GiveBackRequest;
 import com.bifos.assistant.browser.presentation.UserBrowserDtos.ScreenInputRequest;
 import com.bifos.assistant.browser.presentation.UserBrowserDtos.TakeoverRequest;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -40,9 +42,10 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class UserBrowserController {
     private final UserBrowserService browsers;
     private final CurrentUserProvider currentUser;
-    private final BrowserHumanHold holds;
+    private final BrowserHandovers handovers;
     private final BrowserAgentControl agentControl;
     private final SseShutdown sseShutdown;
+    private final BrowserOwnership owners;
 
 
     /** 기능이 꺼져 있어도 200 이다. 화면이 「준비 중」 을 그릴 수 있게 한다. */
@@ -126,23 +129,27 @@ public class UserBrowserController {
     public ResponseEntity<Void> takeOver(@RequestBody(required = false) TakeoverRequest body) {
         Long userId = currentUser.require().id();
         requireEnabled();
-        holds.takeOver(userId, TakeoverRequest.origin(body));
+        handovers.takeOver(userId, TakeoverRequest.origin(body));
         return ResponseEntity.noContent().build();
     }
 
 
-    /** 「돌려주기」 다. 잠금만 푼다. 글을 보낼지는 화면이 정한다. 쥐지 않았어도 204 다. */
+    /**
+     * 「돌려주기」 다. 사람 차지를 풀고, 사람이 가져가서 멈춘 일과 열린 브라우저 넘기기 카드의 일을 서버가 이어 간다(browser-lock 스펙 REQ7, DECISION18).
+     * 쥐지 않았어도 204 다.
+     */
     @PostMapping("/give-back")
-    public ResponseEntity<Void> giveBack() {
+    public ResponseEntity<Void> giveBack(@RequestBody(required = false) GiveBackRequest body) {
         Long userId = currentUser.require().id();
         requireEnabled();
-        holds.giveBack(userId);
+        handovers.giveBack(userId, GiveBackRequest.handoff(body));
         return ResponseEntity.noContent().build();
     }
 
 
     private BrowserView view(UserBrowserSnapshot browser) {
-        return BrowserView.of(browser, browsers.idleTimeout(), controlView(currentUser.require()));
+        CurrentUser user = currentUser.require();
+        return BrowserView.of(browser, browsers.idleTimeout(), controlView(user), owners.view(user.id()));
     }
 
 

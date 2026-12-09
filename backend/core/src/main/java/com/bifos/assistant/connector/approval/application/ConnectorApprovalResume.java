@@ -201,7 +201,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             || agent && stuckOpen(waiting) && !repliedSince(user.id(), conversationId, waiting.handoff().at())) {
             return agent ? NOT_ANSWERED : NOT_YET;
         }
-        if (browsers.held(user.id())) {
+        if (browsers.taken(user.id())) {
             return HELD;
         }
         Prepared prepared;
@@ -254,7 +254,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         if (!waiting.expiresAt().isAfter(clock.instant()) || !browsers.runningSince(userId, waiting.waiting().since())) {
             return endLocked(userId, actionId, clock.instant(), false) ? ReloggedResume.ENDED : ReloggedResume.KEPT;
         }
-        if (browsers.held(userId)) {
+        if (browsers.taken(userId)) {
             return ReloggedResume.KEPT;
         }
         Prepared prepared;

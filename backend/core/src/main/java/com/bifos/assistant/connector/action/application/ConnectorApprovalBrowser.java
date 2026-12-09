@@ -1,20 +1,26 @@
 package com.bifos.assistant.connector.action.application;
 
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
+import com.bifos.assistant.browser.lock.application.dto.BrowserQueueView;
+import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -39,10 +45,16 @@ public class ConnectorApprovalBrowser {
         ErrorCode.BROWSER_STOP_FAILED,
         ErrorCode.BROWSER_NOT_FOUND);
 
+    /** 요청 밖에서 계속 실행하는 승인이 차례를 쥐는 상한이다. 원고 저장 worker 의 저장보다 길다 */
+    static final Duration HOLD_MAX = Duration.ofMinutes(15);
+    /** 그 실행이 끝났는지 다시 보는 간격이다 */
+    static final Duration HOLD_POLL = Duration.ofSeconds(5);
+
     private final ConnectorActionRepository actions;
     private final ConnectorCatalogCache catalog;
     private final UserBrowserService browsers;
-    private final BrowserHumanHold holds;
+    private final BrowserOwnership owners;
+    private final BrowserQueuedApprovals queue;
     private final Clock clock;
 
 
@@ -52,19 +64,20 @@ public class ConnectorApprovalBrowser {
      * <p>줄이 없거나 남의 것이거나 기다림이 아니거나 시간이 지났으면 아무것도 하지 않는다. 뒤의 승인 판정이 지금 응답을 그대로 낸다.
      * 남의 줄로 브라우저를 켜지 않는다.
      *
+     * @return 브라우저를 켠 요청자의 브라우저 플러그인 승인인가. 참이면 실행 전에 {@link #inTurn} 으로 차례 줄에 선다
      * @throws ApiException 사람이 그 브라우저를 쥐고 있으면 {@code CONNECTOR_BROWSER_HELD}(spec DECISION26), 켜지 못했으면
      * {@code CONNECTOR_BROWSER_UNAVAILABLE}, 기능이 꺼졌으면 {@code BROWSER_DISABLED}
      */
-    public void require(CurrentUser user, UUID actionId) {
+    public boolean require(CurrentUser user, UUID actionId) {
         Optional<ConnectorAction> waiting = actions.findByPublicId(actionId)
             .filter(action -> Objects.equals(action.userId(), user.id()))
             .filter(action -> action.status() == ActionStatus.PENDING)
             .filter(action -> action.expiresAt() != null && action.expiresAt().isAfter(clock.instant()));
         if (waiting.isEmpty() || !usesBrowser(waiting.get().connectorId())) {
-            return;
+            return false;
         }
         // 돈이 걸린 승인이 사람의 조작과 엉키지 않게 승인을 쓰지 않는다. 줄은 기다림 그대로라 돌려준 뒤 다시 승인한다
-        if (holds.held(user.id())) {
+        if (owners.human(user.id())) {
             throw new ApiException(
                 ErrorCode.CONNECTOR_BROWSER_HELD, "the user browser is held by the person for this approval");
         }
@@ -81,6 +94,95 @@ public class ConnectorApprovalBrowser {
             throw unavailable(ex);
         }
         browsers.touch(user.id());
+        return true;
+    }
+
+
+    /**
+     * 승인 줄의 열쇠로 브라우저 차례를 청한다. 차례면 {@code run} 의 결과이고, 아니면 줄에 세워 차례가 올 때 새 스레드에서 {@code run} 을 부르고 비어
+     * 있다(docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」). {@code run} 은 그 줄이 아직 기다림인지 스스로 다시 본다.
+     */
+    public <T> Optional<T> inTurn(Long userId, UUID actionId, Supplier<T> run) {
+        return inTurn(userId, actionId, run, () -> log.info("browser turn wait gave up for approval actionId={}", actionId));
+    }
+
+
+    /** 위와 같고, 너무 오래 기다려 포기하면 {@code onGaveUp} 을 부른다. 그 길의 "브라우저를 쓸 수 없음" 처리다. */
+    public <T> Optional<T> inTurn(Long userId, UUID actionId, Supplier<T> run, Runnable onGaveUp) {
+        return queue.enter(userId, BrowserTurnKeys.action(actionId), run, onGaveUp);
+    }
+
+
+    /** {@link #inTurn} 과 같고, 줄에 섰으면 지금 승인 줄에 기다리는 모양을 붙여 낸다. 승인 단추의 응답이다. */
+    public ConnectorActionView approveInTurn(CurrentUser user, UUID actionId, Supplier<ConnectorActionView> run) {
+        return inTurn(user.id(), actionId, run).orElseGet(() -> new ConnectorActionDetails(actions, catalog, clock)
+            .view(actions.findByPublicId(actionId).orElseThrow(ConnectorActionDetails::notFound))
+            .withBrowserQueue(queue(user.id(), actionId).orElse(null)));
+    }
+
+
+    /**
+     * 차례를 쥐고 도는 승인 실행 안에서 부른다. 승인 줄이 요청 밖에서 계속 실행(원고 저장 worker)하는 동안 차례를 쥐고, 줄이 {@code EXECUTING} 에서 벗어나거나
+     * {@link #HOLD_MAX} 가 지나면 놓는다. 기다림은 흐른 시간으로 센다.
+     *
+     * @param refresh 줄 상태를 보기 전마다 부른다. 실행의 결과를 받아 줄을 끝내는 길이다(원고 저장은 worker 에게 묻는다). 화면이 결과를 묻지 않아도 줄이 끝나게 한다.
+     * 실패해도 다음 간격에 다시 부른다
+     */
+    public void holdWhileExecuting(Long userId, UUID actionId, Runnable refresh) {
+        queue.handOff(userId, BrowserTurnKeys.action(actionId), "browser-approval-hold", () -> {
+            long until = System.nanoTime() + HOLD_MAX.toNanos();
+            while (System.nanoTime() < until && refreshed(actionId, refresh) && executing(actionId)) {
+                try {
+                    Thread.sleep(HOLD_POLL.toMillis());
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+        });
+    }
+
+
+    /** 결과를 받아 본다. 실패는 경고만 남기고 상태 확인으로 넘어간다. 늘 참이다. */
+    private static boolean refreshed(UUID actionId, Runnable refresh) {
+        try {
+            refresh.run();
+        } catch (RuntimeException ex) {
+            log.warn("approval execution refresh failed actionId={} kind={}", actionId, ex.getClass().getSimpleName());
+        }
+        return true;
+    }
+
+
+    private boolean executing(UUID actionId) {
+        try {
+            return actions.findByPublicId(actionId).map(action -> action.status() == ActionStatus.EXECUTING).orElse(false);
+        } catch (RuntimeException ex) {
+            // 읽지 못한 것은 끝난 것이 아니다. 실행은 계속 브라우저를 쓸 수 있으므로 차례를 쥔 채 다음 간격에 다시 읽는다. 상한은 그대로 센다
+            log.warn("approval execution state read failed actionId={} kind={}", actionId, ex.getClass().getSimpleName());
+            return true;
+        }
+    }
+
+
+    /**
+     * 그 승인 실행이 차례를 쥐고 도는 길 안이면 차례를 쥔 채 {@code task} 를 새 스레드로 넘기고 참이다. 아니면 아무것도 하지 않고 거짓이라 부른 쪽이 차례 없이
+     * 돌린다.
+     */
+    public boolean continueInTurn(Long userId, UUID actionId, String name, Runnable task) {
+        return queue.handOffIfRunning(userId, BrowserTurnKeys.action(actionId), name, task);
+    }
+
+
+    /** 그 승인 실행이 지금 차례를 쥐고 도는가. {@link #continueInTurn} 으로 넘긴 일 안에서도 참이다. */
+    public boolean inOwnTurn(Long userId, UUID actionId) {
+        return queue.running(userId, BrowserTurnKeys.action(actionId));
+    }
+
+
+    /** 그 승인 줄이 브라우저 차례를 기다리는 모양이다. */
+    public Optional<BrowserQueueView> queue(Long userId, UUID actionId) {
+        return queue.state(userId, BrowserTurnKeys.action(actionId));
     }
 
 
@@ -93,9 +195,18 @@ public class ConnectorApprovalBrowser {
     }
 
 
-    /** 사람이 「직접 할게요」 로 그 사용자의 브라우저를 쥐고 있는가. */
+    /** 사람이 그 사용자의 브라우저를 쥐고 있는가. 「직접 할게요」 와 열린 넘기기 카드 모두다. */
     public boolean held(Long userId) {
-        return holds.held(userId);
+        return owners.human(userId);
+    }
+
+
+    /**
+     * 사람이 「직접 할게요」 로 가져갔는가. 그 승인이 띄운 카드(멈춤 카드, 로그인 카드)를 닫으며 이어 가는 길은 그 카드가 만든 사람 차지로 막지 않는다
+     * (docs/features/browser/browser-lock/design.md 의 「주인 판정」).
+     */
+    public boolean taken(Long userId) {
+        return owners.taken(userId);
     }
 
 

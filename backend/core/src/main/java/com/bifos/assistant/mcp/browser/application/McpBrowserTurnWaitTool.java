@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
@@ -38,14 +39,36 @@ public class McpBrowserTurnWaitTool {
         }
         BrowserTurnAnswer answer = turns.await(caller.originExecution());
         Map<String, Object> body = new LinkedHashMap<>();
-        if (answer.granted()) {
-            body.put("status", "granted");
-            body.put("message", "브라우저 차례가 왔다. 막혔던 호출을 다시 한다.");
-        } else {
-            toolSites.record(caller.executionId(), caller.context().toolCallId(), answer.ahead() > 0 ? "앞에 " + answer.ahead() + "건" : null);
-            body.put("status", "waiting");
-            body.put("ahead", answer.ahead());
-            body.put("message", "아직 브라우저 차례가 아니다. 이 도구를 다시 부른다. 사용자가 그만 기다리라고 하면 멈춘다.");
+        switch (answer.reason()) {
+            case GRANTED -> {
+                body.put("status", "granted");
+                body.put("message", "브라우저 차례가 왔다. 막혔던 호출을 다시 한다.");
+            }
+            case TAKEN, HANDED, GAVE_UP -> {
+                String status = switch (answer.reason()) {
+                    case TAKEN -> "taken";
+                    case HANDED -> "handed";
+                    default -> "gave_up";
+                };
+                if (answer.reason() == BrowserTurnReason.GAVE_UP) {
+                    toolSites.record(caller.executionId(), caller.context().toolCallId(), "브라우저를 오래 쓸 수 없어 멈췄어요", BrowserToolSites.GAVE_UP);
+                }
+                return McpToolService.jsonFailure(Map.of("status", status, "message", BrowserTurnRequests.text(answer.reason(), false)),
+                    ToolFailureText.alternative(status, "브라우저를 다시 부르지 않고 지금 단계에서 짧게 끝낸다"));
+            }
+            case HUMAN -> {
+                toolSites.record(caller.executionId(), caller.context().toolCallId(), "브라우저를 돌려주시면 이어 할게요", BrowserToolSites.HUMAN);
+                body.put("status", "waiting");
+                body.put("ahead", 0);
+                body.put("message", "사용자가 브라우저를 쓰는 중이다. 사용자가 돌려주면 차례가 온다. 이 도구를 다시 부른다. 사용자가 그만 기다리라고 하면 멈춘다.");
+            }
+            case OTHER -> {
+                toolSites.record(caller.executionId(), caller.context().toolCallId(), BrowserTurnRequests.waitingText(answer.ahead(), false),
+                    BrowserToolSites.OTHER);
+                body.put("status", "waiting");
+                body.put("ahead", answer.ahead());
+                body.put("message", "아직 브라우저 차례가 아니다. 다른 작업이 브라우저를 쓰는 중이다. 이 도구를 다시 부른다. 사용자가 그만 기다리라고 하면 멈춘다.");
+            }
         }
         return McpToolService.success(JSON.writeValueAsString(body));
     }
@@ -58,9 +81,11 @@ public class McpBrowserTurnWaitTool {
         schema.put("properties", Map.of());
         schema.put("required", List.of());
         return Map.of("name", NAME, "description",
-            "「내 브라우저」 도구나 브라우저를 쓰는 플러그인 도구가 「브라우저 차례가 아니다」 로 막혔을 때만 부른다. 사용자의 브라우저는 하나라 한 건씩 쓴다. "
-                + "차례가 오거나 잠시 지날 때까지 기다린다. status 가 granted 면 막혔던 호출을 다시 하고, waiting 이면 이 도구를 다시 부른다. "
-                + "맡긴 하위 작업 안에서는 부르지 않는다.",
+            "「내 브라우저」 도구나 브라우저를 쓰는 플러그인 도구가 「브라우저 차례가 아니다」 나 「사용자가 브라우저를 쓰는 중이다」 로 막혔을 때만 부른다. "
+                + "사용자의 브라우저는 하나라 한 건씩 쓴다. 차례가 오거나 잠시 지날 때까지 기다린다. status 가 granted 면 막혔던 호출을 다시 하고, waiting 이면 "
+                + "이 도구를 다시 부른다. taken 이나 handed 면 브라우저를 다시 부르지 않고 짧게 끝낸다. gave_up 이면 너무 오래 기다린 것이라 브라우저를 다시 "
+                + "부르지 않고 「브라우저를 오래 쓸 수 없어 멈췄어요. 다시 말씀해 주시면 이어 할게요」 처럼 알리고 끝낸다. 이어 갈 때 쓰던 탭이 사라졌으면 새 탭으로 할 수 있는 데부터 "
+                + "다시 하고 처음부터 다시 했다고 알린다. 맡긴 하위 작업 안에서는 부르지 않는다.",
             "inputSchema", schema);
     }
 }

@@ -1,11 +1,12 @@
 package com.bifos.assistant.browser.presentation;
 
+import com.bifos.assistant.browser.application.TestBrowserOwners;
+import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.shared.error.ApiException;
 import org.springframework.http.MediaType;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.admin.browser.presentation.UserBrowserAdminController;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -47,6 +48,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -160,7 +162,7 @@ class UserBrowserControllerTest {
 
 
     @Test
-    @DisplayName("직접 할게요는 대화 번호를 넘겨 잠그고, 돌려주기는 잠금을 푼다. 승인한 실행 중이면 409, 대화 번호 모양이 틀리면 400 이다")
+    @DisplayName("직접 할게요는 대화 번호를 넘겨 잠그고, 돌려주기는 멈춘 일의 카드 번호를 함께 넘길 수 있다. 승인한 실행 중이면 409, 대화 번호 모양이 틀리면 400 이다")
     void takesOverAndGivesBack() throws Exception {
         MockMvc mvc = mvc(true);
 
@@ -173,7 +175,12 @@ class UserBrowserControllerTest {
         verify(holds).takeOver(MEMBER.id(), null);
         mvc.perform(post("/api/v1/browser/give-back")).andExpect(status().isNoContent())
             .andExpect(matchesContract("browser"));
-        verify(holds).giveBack(MEMBER.id());
+        verify(holds).giveBack(MEMBER.id(), null);
+        UUID card = UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7");
+        mvc.perform(post("/api/v1/browser/give-back").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"handoffId\":\"" + card + "\"}")).andExpect(status().isNoContent())
+            .andExpect(matchesContract("browser"));
+        verify(holds).giveBack(MEMBER.id(), card);
 
         mvc.perform(post("/api/v1/browser/takeover").contentType(MediaType.APPLICATION_JSON)
             .content("{\"conversationId\":\"../x\"}")).andExpect(status().isBadRequest())
@@ -221,6 +228,8 @@ class UserBrowserControllerTest {
         mvc.perform(post("/api/v1/browser")).andExpect(status().isOk())
             .andExpect(jsonPath("$.agentControl.enabled").value(true))
             .andExpect(jsonPath("$.agentControl.adminAllowed").value(true))
+            .andExpect(jsonPath("$.owner.owner").value("NONE"))
+            .andExpect(jsonPath("$.owner.human").doesNotExist())
             .andExpect(matchesContract("browser"));
 
         mvc.perform(put("/api/v1/browser/agent-control").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
@@ -338,7 +347,7 @@ class UserBrowserControllerTest {
     }
 
 
-    private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
+    private final BrowserHandovers holds = mock(BrowserHandovers.class);
 
 
     private MockMvc mvc(boolean enabled) {
@@ -353,14 +362,14 @@ class UserBrowserControllerTest {
                 new FakeCdp(),
                 new FakeCdp(),
                 new BrowserUsage(),
-                new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), mock(BrowserHumanHold.class),
+                new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.nobody(),
                 LiveProperties.fixed(BrowserProperties.class, properties(enabled))));
         CurrentUserProvider currentUser = new CurrentUserProvider();
         UserDisplayNameService names = mock(UserDisplayNameService.class);
         when(names.find(MEMBER.id())).thenReturn("아이");
         BrowserAgentControl control = new BrowserAgentControl(service, users, groupSettings, Clock.systemUTC(), transactions);
         return MockMvcBuilders.standaloneSetup(
-            new UserBrowserController(service, currentUser, holds, control, new SseShutdown()),
+            new UserBrowserController(service, currentUser, holds, control, new SseShutdown(), TestBrowserOwners.nobody()),
             new UserBrowserAdminController(service, names, currentUser, control, siteBlocks))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
