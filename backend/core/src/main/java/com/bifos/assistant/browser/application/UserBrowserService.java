@@ -95,7 +95,11 @@ public class UserBrowserService {
     }
 
 
-    /** 브라우저를 만든다. 남은 프로필 디렉터리를 비우고 새로 만든 뒤 {@code STOPPED} 로 저장한다. 이미 있으면 {@code BROWSER_EXISTS} 다. */
+    /**
+     * 브라우저를 만든다. 남은 프로필 디렉터리를 비우고 새로 만든 뒤 {@code STOPPED} 로 저장한다.
+     *
+     * @throws ApiException 이미 있으면 {@code BROWSER_EXISTS}
+     */
     public UserBrowserSnapshot create(Long userId) {
         requireEnabled();
         if (browsers.findByUserId(userId).isPresent()) {
@@ -151,6 +155,7 @@ public class UserBrowserService {
     }
 
 
+    /** 브라우저를 끈다. 이미 멈춰 있으면 그대로 돌려준다. */
     public UserBrowserSnapshot stop(Long userId) {
         requireEnabled();
         return UserBrowserSnapshot.of(halt(owned(userId)));
@@ -164,7 +169,13 @@ public class UserBrowserService {
     }
 
 
-    /** 자동 중지다. 줄을 다시 읽어 아직 켜져 있고 유휴 기준 시각보다 오래 쓰지 않았을 때만 읽은 버전으로 멈추고 참을 돌려준다. 후보를 읽은 뒤 활동이 기록됐으면 멈추지 않는다. 다시 읽은 뒤에 기록됐으면 낙관적 잠금이 걸려 {@code BROWSER_BUSY} 다. */
+    /**
+     * 자동 중지다. 줄을 다시 읽어 아직 켜져 있고 유휴 기준 시각보다 오래 쓰지 않았을 때만, 읽은 버전으로 멈춘다.
+     *
+     * <p>후보를 읽은 뒤 활동이 기록됐으면 멈추지 않는다. 다시 읽은 뒤에 기록됐으면 낙관적 잠금이 걸려 {@code BROWSER_BUSY} 다.
+     *
+     * @return 멈췄으면 참
+     */
     public boolean stopIfIdle(Long id, Instant cutoff) {
         requireEnabled();
         Optional<UserBrowser> idle = browsers.findById(id)
@@ -232,7 +243,7 @@ public class UserBrowserService {
     }
 
 
-    /** 줄이 {@code RUNNING} 이 될 때까지 켜거나 기다린다. 자기 줄이 {@code STARTING} 이나 {@code STOPPING} 이면 {@code start} 를 부르지 않고 기다린다. 읽은 뒤에 다른 요청이 그 전이를 시작했으면 {@code start} 가 {@code BROWSER_BUSY} 를 던지므로 그때도 기다린다. */
+    /** 줄이 {@code RUNNING} 이 될 때까지 켜거나 기다린다. 자기 줄이 {@code STARTING} 이나 {@code STOPPING} 이면 {@code start} 를 부르지 않고 기다린다. 읽은 뒤에 다른 요청이 그 전이를 시작했으면 {@code start} 가 잠금 안에서 다시 읽어 {@code BROWSER_BUSY} 를 던지므로 그때도 기다린다. */
     private UserBrowser awaitRunning(Long userId) {
         Instant deadline = clock.instant().plus(properties.current().startTimeout());
         ApiException busy = null;
@@ -401,7 +412,11 @@ public class UserBrowserService {
     }
 
 
-    /** 끈 줄을 그 버전으로 지운 뒤에 프로필을 지운다. 그 사이 다른 전이가 줄을 바꿨으면 줄과 프로필을 모두 남긴다. 사용자 정리의 {@link UserBrowserPurge} 도 부른다. 이 빈은 프록시가 없어 패키지 안 호출이 그대로 닿는다. */
+    /**
+     * 끈 줄을 그 버전으로 지운 뒤에 프로필을 지운다. 그 사이 다른 전이가 줄을 바꿨으면 줄과 프로필을 모두 남긴다.
+     *
+     * <p>사용자 정리의 {@link UserBrowserPurge} 도 부른다. 이 빈은 프록시가 없어 패키지 안 호출이 그대로 닿는다.
+     */
     void remove(UserBrowser browser) {
         UserBrowser stopped = halt(browser);
         try {
@@ -413,7 +428,11 @@ public class UserBrowserService {
     }
 
 
-    /** 끄다 실패한 줄에 컨테이너가 남아 있으면 켜기 전에 지운다. {@code beginStart} 가 번호를 지우면 그 컨테이너를 다시 찾지 못한다. proxy 가 그 컨테이너를 모르면 지운 것으로 본다. 지우지 못하면 번호를 남긴 채 거절한다. */
+    /**
+     * 끄다 실패한 줄에 컨테이너가 남아 있으면 켜기 전에 지운다. {@code beginStart} 가 번호를 지우면 그 컨테이너를 다시 찾지 못한다.
+     *
+     * <p>proxy 가 그 컨테이너를 모르면 지운 것으로 본다. 지우지 못하면 번호를 남긴 채 거절한다.
+     */
     private void clearFailedContainer(UserBrowser browser) {
         if (browser.status() != UserBrowserStatus.FAILED || browser.containerId() == null) {
             return;
