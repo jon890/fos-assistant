@@ -97,4 +97,12 @@ public final class UserBrowserServiceTestFactory {
         return new UserBrowserService(
             browsers, runtime, profiles, service, properties, clock, screens, new BrowserActivityTracker(browsers, clock), holds, loginHold, startupCookies);
     }
+
+
+    /** 켜진 브라우저를 쓰려는 자리의 진입점을 만든다. 서비스 동작을 쓰지 않는 쪽으로 두어 버전을 맞추지 않는다. */
+    public static UserBrowserRevival revival(
+        UserBrowserService service, UserBrowserRepository browsers, BrowserRuntime runtime, BrowserHumanHold holds) {
+        return new UserBrowserRevival(
+            service, browsers, runtime, FakeBrowserService.ready(), new BrowserLoginHold(), Clock.systemUTC(), holds, (userId, since) -> false);
+    }
 }

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
+import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput.Kind;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
@@ -129,7 +130,7 @@ class BrowserScreensTest {
         Long id = service.create(201L).id();
         RecordingScreenSink sink = new RecordingScreenSink();
 
-        service.openScreen(201L, "https://example.com/login", sink);
+        service.openScreen(201L, service.ensureRunning(201L), "https://example.com/login", sink);
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.RUNNING);
         assertThat(screens.isOpen(id)).isTrue();
 
@@ -147,7 +148,7 @@ class BrowserScreensTest {
     void keepsBrowserWhileScreenIsOpen() {
         Long id = service.create(201L).id();
         RecordingScreenSink sink = new RecordingScreenSink();
-        service.openScreen(201L, null, sink);
+        service.openScreen(201L, service.ensureRunning(201L), null, sink);
         ageActivity(id, Duration.ofMinutes(11));
 
         sweeper.sweep();
@@ -170,7 +171,9 @@ class BrowserScreensTest {
             .when(failing)
             .save(any());
 
-        assertThatThrownBy(() -> service(failing).openScreen(201L, null, new RecordingScreenSink()))
+        BrowserEndpoint endpoint = service.ensureRunning(201L);
+
+        assertThatThrownBy(() -> service(failing).openScreen(201L, endpoint, null, new RecordingScreenSink()))
             .isInstanceOf(DataAccessResourceFailureException.class);
         assertThat(screens.isOpen(id)).isFalse();
         assertThat(usage.inUse(id)).isFalse();
@@ -183,7 +186,7 @@ class BrowserScreensTest {
     void reconcileClosesScreenOfVanishedContainer() {
         Long id = service.create(201L).id();
         RecordingScreenSink sink = new RecordingScreenSink();
-        service.openScreen(201L, null, sink);
+        service.openScreen(201L, service.ensureRunning(201L), null, sink);
         jdbc.update(
             "UPDATE user_browser SET updated_at = ? WHERE id = ?",
             Timestamp.from(Instant.now().minus(Duration.ofMinutes(1))),

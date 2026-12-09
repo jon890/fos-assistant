@@ -20,6 +20,7 @@ import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.FakeCdp;
+import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserServiceTestFactory;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
@@ -327,15 +328,18 @@ class UserBrowserScreenControllerTest {
         when(holds.view(eq(OWNER.id()), anyBoolean())).thenReturn(Map.of("human", false, "approved", false));
         screens = new BrowserScreens(
             cdp, cdp, new BrowserUsage(), new BrowserAgentTabs(cdp, Clock.systemUTC()), holds, LiveProperties.fixed(BrowserProperties.class, properties(enabled)));
+        BrowserRuntime runtime = runtime();
         UserBrowserService service = UserBrowserServiceTestFactory.create(
             repository,
-            runtime(),
+            runtime,
             profiles(),
             address -> true,
             LiveProperties.fixed(BrowserProperties.class, properties(enabled)),
             Clock.systemUTC(),
             screens);
-        return MockMvcBuilders.standaloneSetup(new UserBrowserController(service, new CurrentUserProvider(), holds, mock(BrowserAgentControl.class), new SseShutdown()))
+        UserBrowserRevival revival = UserBrowserServiceTestFactory.revival(service, repository, runtime, holds);
+        return MockMvcBuilders.standaloneSetup(
+            new UserBrowserController(service, new CurrentUserProvider(), holds, mock(BrowserAgentControl.class), new SseShutdown(), revival))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     }

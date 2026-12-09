@@ -2,9 +2,11 @@ package com.bifos.assistant.browser.presentation;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
+import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
+import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.presentation.UserBrowserDtos.AgentControlRequest;
 import com.bifos.assistant.browser.presentation.UserBrowserDtos.AgentControlView;
 import com.bifos.assistant.browser.presentation.UserBrowserDtos.BrowserView;
@@ -43,6 +45,7 @@ public class UserBrowserController {
     private final BrowserHumanHold holds;
     private final BrowserAgentControl agentControl;
     private final SseShutdown sseShutdown;
+    private final UserBrowserRevival revival;
 
 
     /** 기능이 꺼져 있어도 200 이다. 화면이 「준비 중」 을 그릴 수 있게 한다. */
@@ -104,7 +107,7 @@ public class UserBrowserController {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "screen url is not valid");
         }
         BrowserScreenStream stream = new BrowserScreenStream();
-        browsers.openScreen(userId, url, stream);
+        browsers.openScreen(userId, revival.ensureUsable(userId, BrowserUse.HUMAN_SCREEN).endpoint(), url, stream);
         return sseShutdown.register(stream.emitter());
     }
 

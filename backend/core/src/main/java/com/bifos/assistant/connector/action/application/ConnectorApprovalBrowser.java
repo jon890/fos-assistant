@@ -1,7 +1,9 @@
 package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.browser.application.BrowserHumanHold;
+import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -44,6 +46,7 @@ public class ConnectorApprovalBrowser {
     private final UserBrowserService browsers;
     private final BrowserHumanHold holds;
     private final Clock clock;
+    private final UserBrowserRevival revival;
 
 
     /**
@@ -69,7 +72,7 @@ public class ConnectorApprovalBrowser {
                 ErrorCode.CONNECTOR_BROWSER_HELD, "the user browser is held by the person for this approval");
         }
         try {
-            browsers.ensureRunning(user.id());
+            revival.ensureUsable(user.id(), BrowserUse.AUTOMATION);
         } catch (ApiException ex) {
             if (!UNAVAILABLE.contains(ex.code())) {
                 throw ex;

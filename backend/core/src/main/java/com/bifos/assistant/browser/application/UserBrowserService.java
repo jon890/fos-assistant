@@ -208,16 +208,15 @@ public class UserBrowserService {
     }
 
 
-    /** 로그인 화면을 열고 앞의 화면은 닫는다. 브라우저가 없으면 만들고 꺼져 있으면 켜며, 탭에 붙지 못했으면 {@code BROWSER_START_FAILED} 다. 활동은 열기 전에 기록한다. */
-    public void openScreen(Long userId, String url, BrowserScreenSink sink) {
-        BrowserEndpoint endpoint = ensureRunning(userId);
+    /** 진입점({@link UserBrowserRevival#ensureUsable})이 켜 둔 브라우저에 로그인 화면을 열고 앞의 화면은 닫는다. 탭에 붙지 못했으면 {@code BROWSER_START_FAILED} 다. 활동은 열기 전에 기록한다. */
+    public void openScreen(Long userId, BrowserEndpoint endpoint, String url, BrowserScreenSink sink) {
         touch(userId);
         screens.open(endpoint.browserId(), userId, endpoint.cdp(), url, sink);
     }
 
 
     /**
-     * 쓸 브라우저를 켜 둔다. 없으면 만들고 꺼져 있으면 켠다. 다른 전이가 진행 중이면 {@code start-timeout} 까지 0.5초마다 줄을 다시 읽는다.
+     * 쓸 브라우저를 켜 둔다. 진입점({@link UserBrowserRevival})만 부른다. 없으면 만들고 꺼져 있으면 켠다. 다른 전이가 진행 중이면 {@code start-timeout} 까지 0.5초마다 줄을 다시 읽는다.
      *
      * @throws ApiException 동시 수가 찼으면 {@code BROWSER_CAPACITY}, 켜지 못했거나 CDP 주소가 없으면 {@code BROWSER_START_FAILED},
      * 기다려도 {@code RUNNING} 이 되지 않으면 {@code BROWSER_BUSY}
@@ -349,6 +348,7 @@ public class UserBrowserService {
                     startupCookies.clearPending(browser.userId(), address.get());
                     browser.markRunning(containerId, clock.instant());
                     save(browser);
+                    holds.restoreKept(browser.userId());
                     return Optional.empty();
                 });
             }

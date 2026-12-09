@@ -343,9 +343,10 @@ class UserBrowserControllerTest {
 
 
     private MockMvc mvc(boolean enabled) {
+        BrowserRuntime runtime = runtime();
         UserBrowserService service = UserBrowserServiceTestFactory.create(
             repository,
-            runtime(),
+            runtime,
             profiles(),
             address -> true,
             LiveProperties.fixed(BrowserProperties.class, properties(enabled)),
@@ -361,7 +362,8 @@ class UserBrowserControllerTest {
         when(names.find(MEMBER.id())).thenReturn("아이");
         BrowserAgentControl control = new BrowserAgentControl(service, users, groupSettings, Clock.systemUTC(), transactions);
         return MockMvcBuilders.standaloneSetup(
-            new UserBrowserController(service, currentUser, holds, control, new SseShutdown()),
+            new UserBrowserController(
+                service, currentUser, holds, control, new SseShutdown(), UserBrowserServiceTestFactory.revival(service, repository, runtime, holds)),
             new UserBrowserAdminController(service, names, currentUser, control, siteBlocks))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();

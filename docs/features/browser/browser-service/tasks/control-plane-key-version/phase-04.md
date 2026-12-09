@@ -52,7 +52,7 @@
 
 ### 4. 구조 규칙
 
-`ArchitectureRules` 에 `UserBrowserService` 와 `UserBrowserRevival` 밖에서 `UserBrowserService.ensureRunning` 을 부르는 운영 클래스가 없다는 규칙을 더하고 `ArchitectureRulesTest` 가 돌린다.
+`UserBrowserService` 와 `UserBrowserRevival` 밖에서 `UserBrowserService.ensureRunning` 을 부르는 운영 클래스가 없다는 것을 독립 구조 테스트 `BrowserEntryPointPlacementTest` 가 본다. `ArchitectureRules` 의 규칙은 번호 붙은 규칙 문서와 짝이라, 한 기능의 진입점 하나를 지키는 검사는 `AgentPurgerPlacementTest` 처럼 따로 둔다.
 
 ### 5. 테스트
 
@@ -69,13 +69,13 @@
 - 껐다 켜는 도중(런타임 대역이 켜기를 붙잡은 동안)에 들어온 비서 도구 호출은 `RUNNING` 이 될 때까지 기다린 뒤 줄을 읽었을 때 `heldByHuman` 이 참이다. 줄이 `RUNNING` 인데 사람이 쥐지 않은 순간이 없다.
 - `BrowserTabControlTest`: 먼저 살펴보기는 진입점을 부르지 않는다(진입점 대역의 호출 수 0).
 
-기존 테스트를 맞춘다: `BrowserGatewayTest`, `BrowserTabControlTest`, `ConnectorApprovalBrowserTest`, `UserBrowserScreenControllerTest`, `BrowserScreensTest`, `McpBrowserPageReadTest`.
+기존 테스트를 맞춘다: `BrowserGatewayTest`, `BrowserTabControlTest`, `ConnectorApprovalBrowserTest`, `UserBrowserScreenControllerTest`, `UserBrowserControllerTest`, `BrowserScreensTest`, `BrowserPageActsTest`, `UserBrowserRevivalTest`.
 
 ## 검증
 
 ```bash
-(cd backend && orch slot heavy -- ./gradlew :core:test --tests '*BrowserGatewayTest' --tests '*BrowserTabControlTest' --tests '*ConnectorApprovalBrowserTest' --tests '*McpBrowserPageReadTest')
-(cd backend && orch slot heavy -- ./gradlew :app:test --tests '*UserBrowserVersionMatchTest' --tests '*UserBrowserRevivalTest' --tests '*UserBrowserScreenControllerTest' --tests '*BrowserScreensTest' --tests '*BrowserHumanHoldTest' --tests '*ArchitectureRulesTest')
+(cd backend && orch slot heavy -- ./gradlew :core:test --tests '*BrowserGatewayTest' --tests '*BrowserTabControlTest' --tests '*ConnectorApprovalBrowserTest' --tests '*BrowserPageActsTest')
+(cd backend && orch slot heavy -- ./gradlew :app:test --tests '*UserBrowserVersionMatchTest' --tests '*UserBrowserRevivalTest' --tests '*UserBrowserScreenControllerTest' --tests '*BrowserScreensTest' --tests '*BrowserHumanHoldTest' --tests '*BrowserEntryPointPlacementTest')
 node scripts/checks/check-file-length.mjs
 ```
 
@@ -92,7 +92,5 @@ node scripts/checks/check-file-length.mjs
 | `backend/core/src/main/java/com/bifos/assistant/browser/presentation/UserBrowserController.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/connector/action/application/ConnectorApprovalBrowser.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/connector/action/application/ConnectorBrowserWaitDemand.java` | 수정 |
-| `backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java` | 수정 |
-| `backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRulesTest.java` | 수정 |
 | `backend/**/src/test/**/*.java` | 신규/수정 |
 | `backend/**/src/testFixtures/**/*.java` | 신규/수정 |
