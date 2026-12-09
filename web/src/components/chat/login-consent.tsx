@@ -29,13 +29,15 @@ export function ProviderPick({
   onPress: (id: string) => void;
 }) {
   if (!state || !hasProviderPick(state)) return null;
-  const sentence = shareSentence(state);
   const { consent } = state;
   if (state.step === "CONSENT" && consent?.allow) {
     const allow = consent.allow;
     return (
       <div data-testid="login-card-consent" className="space-y-3">
-        <ConsentItems text={`${sentence}?`} consent={consent} />
+        <ConsentItems
+          text={shareSentence(state, "줘도 될까요?")}
+          consent={consent}
+        />
         <Button
           type="button"
           className={BRAND_BUTTON}
@@ -54,7 +56,7 @@ export function ProviderPick({
       {consent && consent.items.length > 0 ? (
         // 처음 쓰는 앱이면 계정을 고르는 것이 곧 정보 제공 동의라 그 안내를 함께 보인다
         <ConsentItems
-          text={`계정을 고르면 ${sentence.replace(/줘도 될까요$/, "줘요")}`}
+          text={`계정을 고르면 ${shareSentence(state, "줘요")}`}
           consent={consent}
         />
       ) : null}
@@ -73,13 +75,13 @@ export function ProviderPick({
 }
 
 /**
- * 「Google 계정의 아래 정보를 LinkedIn에 알려 줘도 될까요」 처럼 누가 어디에 알리는지 쓴 문장이다. 끝 물음표는 붙이지 않는다. 영어 이름에도
+ * 「Google 계정의 아래 정보를 LinkedIn에 알려 줘도 될까요?」 처럼 누가 어디에 알리는지 쓴 문장이다. 끝(`ending`)은 묻는 꼴과 알리는 꼴로 받는다. 영어 이름에도
  * 맞도록 받침을 타는 조사(이, 가)를 쓰지 않는다.
  */
-function shareSentence(state: LoginCardState): string {
+function shareSentence(state: LoginCardState, ending: string): string {
   const from = state.provider?.name;
   const to = state.siteName || "이 사이트";
-  return `${from ? `${from} 계정의 ` : ""}아래 정보를 ${to}에 알려 줘도 될까요`;
+  return `${from ? `${from} 계정의 ` : ""}아래 정보를 ${to}에 알려 ${ending}`;
 }
 
 /** 안내 문장과 화면이 적은 알려 줄 정보 목록이다. */
