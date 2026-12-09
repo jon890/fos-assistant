@@ -194,7 +194,8 @@ function Body({ view }: { view: ResponseTime }) {
           ))
         )}
         <p className="text-xs text-muted-foreground">
-          다른 에이전트에 맡긴 실행의 왕복은 그 실행의 상세에서 봐요.
+          다른 에이전트에 맡긴 실행의 왕복은 아래 트리에서 그 실행을 눌러
+          상세에서 봐요.
         </p>
       </section>
     </div>

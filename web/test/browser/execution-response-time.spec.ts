@@ -39,6 +39,24 @@ function tree(executionId: number) {
   };
 }
 
+/** 다른 에이전트에 맡긴 자식 실행이 하나 달린 트리다. */
+function treeWithChild(rootId: number, childId: number) {
+  const base = tree(rootId);
+  return {
+    ...base,
+    root: {
+      ...base.root,
+      children: [
+        {
+          ...tree(childId).root,
+          agentCode: "맡은-비서",
+          agentName: "맡은 비서",
+        },
+      ],
+    },
+  };
+}
+
 function call(sequence: number, cacheReadTokens: number | null) {
   return {
     turn: 1,
@@ -241,4 +259,67 @@ test("MEMBER 의 일반 실행 상세는 응답 시간 조회를 부르지 않�
   await expect(page.getByTestId("execution-tree")).toBeVisible();
   await expect(page.getByTestId("execution-response-time")).toHaveCount(0);
   expect(called).toBe(false);
+});
+
+test("관리자 실행 상세의 트리에서 맡긴 실행을 누르면 그 실행의 상세와 응답 시간으로 간다", async ({
+  page,
+}) => {
+  await page.route("**/api/usage/executions/*/tree", (route) =>
+    route.fulfill({ json: treeWithChild(996, 997) }),
+  );
+  await page.route(
+    "**/api/admin/usage/executions/*/response-time",
+    (route) => {
+      const id = Number(new URL(route.request().url()).pathname.split("/")[5]);
+      return route.fulfill({ json: { ...FULL, executionId: id } });
+    },
+  );
+  await page.goto("/admin/executions/996");
+
+  const links = page.getByTestId("execution-node-link");
+  await expect(links).toHaveCount(1);
+  await expect(links).toHaveAttribute("href", "/admin/executions/997");
+  const childResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname ===
+      "/api/admin/usage/executions/997/response-time",
+  );
+  await links.click();
+  await expect(page).toHaveURL(/\/admin\/executions\/997$/);
+  expect((await childResponse).ok()).toBeTruthy();
+  await expect(page.getByRole("heading", { name: "맡은 비서" })).toBeVisible();
+  // 열린 실행은 링크가 아니고, 부모로 돌아가는 링크가 생긴다
+  await expect(page.getByTestId("execution-node-link")).toHaveAttribute(
+    "href",
+    "/admin/executions/996",
+  );
+});
+
+test("품질 실행 상세의 트리 링크는 품질 상세로 열고 MEMBER 의 실행 상세에는 링크가 없다", async ({
+  context,
+  page,
+}) => {
+  await page.route("**/api/admin/quality/executions/998/tree", (route) =>
+    route.fulfill({ json: treeWithChild(998, 999) }),
+  );
+  await page.route(
+    "**/api/admin/quality/executions/998/response-time",
+    (route) => route.fulfill({ json: { ...FULL, executionId: 998 } }),
+  );
+  await page.goto("/admin/quality/executions/998");
+  await expect(page.getByTestId("execution-node-link")).toHaveAttribute(
+    "href",
+    "/admin/quality/executions/999",
+  );
+
+  await setSession(context, {
+    email: "member@example.com",
+    name: "가족 사용자",
+  });
+  await page.route("**/api/usage/executions/998/tree", (route) =>
+    route.fulfill({ json: treeWithChild(998, 999) }),
+  );
+  await page.goto("/executions/998");
+  await expect(page.getByTestId("execution-tree")).toBeVisible();
+  await expect(page.getByTestId("execution-node-link")).toHaveCount(0);
 });

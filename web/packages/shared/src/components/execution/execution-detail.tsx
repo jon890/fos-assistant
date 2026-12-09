@@ -156,12 +156,15 @@ export function ExecutionDetail({
   fetchTree,
   notFoundHref,
   summaryExtra,
+  nodeHref,
 }: {
   executionId: number;
   fetchTree: (executionId: number) => Promise<Response>;
   notFoundHref?: string;
   /** 요약 아래에 덧붙일 관리자 전용 절. 관리자 실행 상세만 넘긴다(응답 시간 추이의 준비 시간과 모델 왕복) */
   summaryExtra?: ReactNode;
+  /** 트리의 다른 실행을 여는 주소. 관리자 실행 상세만 넘긴다. 맡긴 실행의 왕복은 그 실행의 상세에서 본다 */
+  nodeHref?: (executionId: number) => string;
 }) {
   const router = useRouter();
   const isAdmin = useAdminView();
@@ -336,6 +339,11 @@ export function ExecutionDetail({
         tree={state.tree}
         isAdmin={isAdmin}
         showRuntime={isAdmin}
+        nodeLink={
+          isAdmin && nodeHref
+            ? { href: nodeHref, current: summary.executionId }
+            : undefined
+        }
       />
     </div>
   );
