@@ -18,6 +18,12 @@
 //   record --wait <초>
 //       화면 녹화를 켠 채 멈추지 않고 넘기고, 녹화를 끈 뒤 .mov 경로를 보인다(기본 gap 400)
 //       --wait 를 주면 아무 입력 없이 그 시간만 녹화한다. 사용자가 직접 넘기는 동안 녹화할 때 쓴다
+//   record --run '<동작>; <동작> ...' [--timeout <초>] [--fps <값>]
+//       녹화를 켠 채 동작을 차례로 돌리고, 녹화를 끈 뒤 mirror.ts frames 로 프레임 폴더를 만들고 녹화 파일을 지운다(기본 timeout 120, fps 2)
+//       동작은 ; 나 줄바꿈으로 나누고, mirror.ts 의 tap, wheel, trackpad, swipe, flick, key 명령과 wait <ms>(그만큼 쉬기)만 받는다
+//         예: --run 'tap 140 838; wait 1500; key 53; wait 800'
+//       동작이 실패하거나 timeout 안에 끝나지 않으면 남은 동작을 멈추고 녹화를 끈 뒤, 녹화 파일을 지우지 않고 경로를 보이고 1 로 끝난다
+//       frames 가 실패해도 녹화 파일은 남긴다. --run 은 넘기기 횟수, --swipe, --scroll, --wait 와 함께 주지 않는다
 //   ocr <이미지 폴더> [--area <위 y>,<아래 y> --height <창 높이>] [--direction up|down]
 //       폴더의 jpg, png 마다 mirroir-mcp recognize-text 로 글자를 읽어 같은 이름의 .txt 로 두고, 파일 이름 순서대로
 //       겹친 줄을 지워 이은 글을 all.txt 에 둔다. 겹침이 없는 곳에는 빠졌을 수 있다는 표시를 넣는다
@@ -37,7 +43,7 @@
 //
 // 종료 코드: 0 성공, 1 실행 실패(mirroir-mcp, 도구 오류), 2 사용법 오류.
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -243,10 +249,49 @@ async function readScreen(mirroir: Mirroir, settle: number, top: number, bottom:
   return screenLines(texts(result).join("\n"), top, bottom);
 }
 
-/** mirror.ts 의 명령을 부른다. 화면을 찍지 않는 입력(trackpad, key)이라 덮는 창을 띄우지 않는다. */
-function mirrorInput(args: string[]): void {
-  const result = spawnSync("node", [join(SCRIPT_DIR, "mirror.ts"), ...args], { encoding: "utf8" });
+/** mirror.ts 의 명령을 부른다. 화면을 찍지 않는 입력(trackpad, key)이라 덮는 창을 띄우지 않는다. timeoutMs 가 지나면 자식을 끄고 실패시킨다. */
+function mirrorInput(args: string[], timeoutMs?: number): void {
+  const result = spawnSync("node", [join(SCRIPT_DIR, "mirror.ts"), ...args], { encoding: "utf8", timeout: timeoutMs });
+  if ((result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") throw new Error(`mirror.ts ${args.join(" ")} 가 제한 시간 안에 끝나지 않았다`);
   if (result.status !== 0) throw new Error(`mirror.ts ${args.join(" ")} 실패: ${result.stderr.trim().slice(0, 300)}`);
+}
+
+/** record --run 이 받는 mirror.ts 명령이다. 화면을 찍는 see, loop 와 녹화와 겹치는 frames 는 받지 않는다. */
+const RUN_COMMANDS = new Set(["tap", "wheel", "trackpad", "swipe", "flick", "key"]);
+
+export type RunStep = { kind: "mirror"; args: string[] } | { kind: "wait"; ms: number };
+
+/**
+ * record --run 의 글을 동작 목록으로 바꾼다. 동작은 ; 나 줄바꿈으로 나누고 빈 동작은 건너뛴다.
+ * 녹화를 켠 뒤에 틀린 동작을 만나면 녹화가 버려지므로, 미러링을 건드리기 전에 명령 이름과 인자 모양을 모두 본다.
+ */
+export function parseRunSteps(text: string): RunStep[] {
+  const steps = text
+    .split(/[;\n]/)
+    .map((part) => part.trim().split(/\s+/).filter(Boolean))
+    .filter((words) => words.length > 0)
+    .map(([command, ...args]): RunStep => {
+      if (command === "wait") {
+        if (args.length !== 1) throw new UsageError(`wait 는 쉴 시간(ms) 하나를 받는다: wait ${args.join(" ")}`);
+        const ms = numberArg(args[0], "wait 의 ms");
+        if (ms < 0) throw new UsageError(`wait 의 ms 는 0 이상이다: ${ms}`);
+        return { kind: "wait", ms };
+      }
+      if (!RUN_COMMANDS.has(command)) throw new UsageError(`--run 은 ${[...RUN_COMMANDS].join(", ")}, wait 만 받는다: ${command}`);
+      if (args.length === 0) throw new UsageError(`${command} 에 인자가 없다`);
+      for (const [k, arg] of args.entries()) {
+        const cmdKey = command === "key" && k === 1 && arg === "cmd";
+        if (!cmdKey && !Number.isFinite(Number(arg))) throw new UsageError(`${command} 의 인자는 숫자다: ${arg}`);
+      }
+      return { kind: "mirror", args: [command, ...args] };
+    });
+  if (steps.length === 0) throw new UsageError("--run 에 동작이 없다");
+  return steps;
+}
+
+/** stop_recording 응답("Recording saved to: <경로>")에서 녹화 파일 경로를 꺼낸다. 없으면 undefined 다. */
+export function recordingFile(text: string): string | undefined {
+  return text.match(/(\/[^\n]*?\.mov)\b/)?.[1];
 }
 
 type TextOptions = {
@@ -360,6 +405,46 @@ async function record(mirroir: Mirroir, count: number, swipe: number[] | undefin
 }
 
 /**
+ * 녹화를 켠 채 동작을 차례로 돌린다. 시간 제한은 동작 전체에 걸고, 넘으면 남은 동작을 멈춘다.
+ * 동작이 성공하면 frames 로 프레임 폴더를 만들고 녹화 파일을 지운다. 실패하면 녹화 파일을 남겨 다시 뽑을 수 있게 한다.
+ */
+async function recordRun(mirroir: Mirroir, steps: RunStep[], timeoutSeconds: number, fps: number): Promise<number> {
+  await mirroir.call("start_recording", {});
+  let failure: Error | undefined;
+  let stopText = "";
+  try {
+    const deadline = Date.now() + timeoutSeconds * 1000;
+    for (const step of steps) {
+      const left = deadline - Date.now();
+      const label = step.kind === "wait" ? `wait ${step.ms}` : step.args.join(" ");
+      if (left <= 0 || (step.kind === "wait" && step.ms > left)) throw new Error(`${timeoutSeconds}초 제한 안에 동작이 끝나지 않아 ${label} 부터 멈췄다`);
+      if (step.kind === "wait") await sleep(step.ms);
+      else mirrorInput(step.args, left);
+    }
+  } catch (error) {
+    failure = error instanceof Error ? error : new Error(String(error));
+  } finally {
+    stopText = texts(await mirroir.call("stop_recording", {})).join("\n");
+  }
+  const mov = recordingFile(stopText);
+  if (failure) {
+    console.error(`${failure.message}\n녹화 파일을 남긴다: ${mov ?? stopText}`);
+    return 1;
+  }
+  if (!mov || !existsSync(mov)) {
+    console.error(`녹화 파일을 찾지 못했다. stop_recording 응답: ${stopText.slice(0, 300)}`);
+    return 1;
+  }
+  const frames = spawnSync("node", [join(SCRIPT_DIR, "mirror.ts"), "frames", mov, "--fps", String(fps)], { stdio: "inherit" });
+  if (frames.status !== 0) {
+    console.error(`frames 가 실패했다. 녹화 파일을 남긴다: ${mov}`);
+    return 1;
+  }
+  rmSync(mov);
+  return 0;
+}
+
+/**
  * recognize-text 출력(줄마다 text 와 정규화 좌표 [[x, y], [w, h]], 원점 왼쪽 아래)에서 글자를 위에서 아래 순서로 꺼낸다.
  * area 를 주면 상자 가운데의 point 높이가 그 범위 안인 줄만 남긴다.
  */
@@ -409,14 +494,21 @@ async function main(argv: string[]): Promise<number> {
   if (command !== "call" && command !== "text" && command !== "record") throw new UsageError(`모르는 명령이다: ${command ?? "(없음)"}`);
   if (command === "call" && (rest.length === 0 || rest.length % 2 !== 0)) throw new UsageError("call 은 <도구> <JSON 인자> 짝으로 준다");
   const calls = command === "call" ? Array.from({ length: rest.length / 2 }, (_, k) => ({ name: rest[2 * k], args: JSON.parse(rest[2 * k + 1]) as Record<string, unknown> })) : [];
-  const waitOnly = command === "record" && options.has("wait");
+  const runSteps = command === "record" && options.has("run") ? parseRunSteps(options.get("run") ?? "") : undefined;
+  if (runSteps && (rest.length > 0 || options.has("swipe") || options.has("scroll") || options.has("wait"))) {
+    throw new UsageError("record --run 은 넘기기 횟수, --swipe, --scroll, --wait 와 함께 주지 않는다");
+  }
+  const waitOnly = command === "record" && (options.has("wait") || runSteps !== undefined);
   if (command !== "call" && !waitOnly && options.has("swipe") === options.has("scroll")) throw new UsageError(`${command} 는 --swipe 와 --scroll 가운데 하나만 준다`);
   const swipe = options.has("swipe") ? numbersArg(options.get("swipe"), 3, "--swipe") : undefined;
   const scroll = options.has("scroll") ? numbersArg(options.get("scroll"), 3, "--scroll") : undefined;
   const dismiss = options.has("dismiss") ? numbersArg(options.get("dismiss"), 2, "--dismiss") : undefined;
   const area = command === "text" ? numbersArg(options.get("area"), 2, "--area") : [];
   const count = command === "call" || waitOnly ? 0 : numberArg(rest[0], command === "text" ? "최대 화면 수" : "넘기기 횟수");
-  const waitSeconds = waitOnly ? numberArg(options.get("wait"), "--wait") : 0;
+  const waitSeconds = waitOnly && !runSteps ? numberArg(options.get("wait"), "--wait") : 0;
+  const runTimeout = numberArg(options.get("timeout") ?? "120", "--timeout");
+  const runFps = numberArg(options.get("fps") ?? "2", "--fps");
+  if (runSteps && (runTimeout <= 0 || runFps <= 0)) throw new UsageError("--timeout 과 --fps 는 0 보다 크다");
   const duration = numberArg(options.get("duration") ?? "280", "--duration");
 
   const mirroir = new Mirroir();
@@ -443,6 +535,7 @@ async function main(argv: string[]): Promise<number> {
         sameLimit: numberArg(options.get("same") ?? "2", "--same"),
       });
     }
+    if (runSteps) return await recordRun(mirroir, runSteps, runTimeout, runFps);
     return await record(mirroir, count, swipe, scroll, duration, numberArg(options.get("gap") ?? "400", "--gap"), waitSeconds);
   } finally {
     mirroir.stop();
