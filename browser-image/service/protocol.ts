@@ -1,0 +1,125 @@
+// 브라우저 서비스와 Control Plane 사이의 계약이다. 동작 이름과 원인 code, 서명 문자열의 원본은 이 파일 하나다.
+//
+// 단계마다 이미지 PR 이 OPERATIONS 와 ERROR_CODES 에 더한다. Control Plane 이 쓰려는 동작 목록은 이 목록 안에 있어야 한다.
+// 서명과 열쇠의 모양은 docs/features/browser/browser-service/design.md 의 "열쇠", "인증" 이 정한다.
+// 이미지의 node 가 타입 제거로 바로 실행한다. enum 처럼 타입 제거로 지울 수 없는 문법을 쓰지 않는다.
+
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+
+/** ready 응답의 이름표다. */
+export const SERVICE_NAME = "fos-browser-service";
+
+/** 서비스가 가진 동작이다. 값은 HTTP 메서드다. */
+export const OPERATIONS = {
+  ready: "GET",
+  "startup.trim": "POST",
+} as const;
+
+export type Operation = keyof typeof OPERATIONS;
+
+/** 동작마다 닿지 못했을 때 다시 보내도 되는지다. Control Plane 의 서비스 클라이언트가 같은 표를 갖는다. */
+export const RETRYABLE: Record<Operation, boolean> = {
+  ready: true,
+  "startup.trim": true,
+};
+
+/** 실패 응답의 원인 code 와 HTTP 상태 코드다. */
+export const ERROR_CODES = {
+  no_key: 503,
+  bad_auth: 401,
+  stale_request: 401,
+  unknown_operation: 404,
+  chromium_unreachable: 502,
+  timeout: 504,
+  internal: 500,
+} as const;
+
+export type ErrorCode = keyof typeof ERROR_CODES;
+
+/** 서명 없이 답하는 원인이다. 맞는 열쇠가 없을 때의 답이라 Control Plane 이 판정에 쓰지 않는다. */
+export const UNSIGNED_CODES: readonly ErrorCode[] = ["no_key", "bad_auth"];
+
+/** 요청과 응답의 머리 이름이다. node 의 HTTP 서버가 소문자로 주므로 소문자로 둔다. */
+export const HEADERS = {
+  time: "x-fos-time",
+  nonce: "x-fos-nonce",
+  caller: "x-fos-caller",
+  deadline: "x-fos-deadline",
+  signature: "x-fos-signature",
+} as const;
+
+/** 부른 쪽이다. Control Plane 이 정하고 서명에 들어간다. */
+export const CALLER = /^(?:tool|screen|login|system|plugin:[a-z0-9][a-z0-9._-]{0,63})$/;
+
+/** 한 번만 쓰는 값의 모양이다. 길이를 묶어 기억이 커지지 않게 한다. */
+export const NONCE = /^[A-Za-z0-9_-]{16,64}$/;
+
+/** 요청 시각이 서비스의 시계와 이만큼 넘게 다르면 거절한다. */
+export const CLOCK_SKEW_MS = 60_000;
+
+/** 마감 시간의 상한이다. 이보다 긴 마감은 이 값으로 줄인다. */
+export const MAX_DEADLINE_MS = 120_000;
+
+/** 컨테이너 열쇠의 바이트 수다. 열쇠 파일은 이 길이의 base64 한 줄이다. */
+export const KEY_BYTES = 32;
+
+/** 서비스가 받는 포트다. 중계 포트의 다음 포트가 Chromium 의 loopback CDP 이고 그 다음 포트가 서비스다. */
+export function servicePort(relayPort: number): number {
+  return relayPort + 2;
+}
+
+/** 열쇠 파일의 글을 컨테이너 열쇠로 읽는다. 모양이 맞지 않으면 null 이다. */
+export function parseKey(text: string): Buffer | null {
+  const trimmed = text.trim();
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed)) return null;
+  const key = Buffer.from(trimmed, "base64");
+  return key.length === KEY_BYTES ? key : null;
+}
+
+/** 컨테이너 열쇠에서 서명 열쇠를 만든다. */
+export function authKey(containerKey: Buffer): Buffer {
+  return createHmac("sha256", containerKey).update("auth").digest();
+}
+
+/** 컨테이너 열쇠에서 봉인 열쇠를 만든다. 6단계의 로그인 값 암호화가 쓴다. */
+export function sealKey(containerKey: Buffer): Buffer {
+  return createHmac("sha256", containerKey).update("seal").digest();
+}
+
+export function sha256Hex(body: Buffer | string): string {
+  return createHash("sha256").update(body).digest("hex");
+}
+
+export interface RequestParts {
+  method: string;
+  path: string;
+  caller: string;
+  time: string;
+  deadline: string;
+  nonce: string;
+  body: Buffer | string;
+}
+
+/** 요청 서명에 넣는 글이다. */
+export function requestString(parts: RequestParts): string {
+  return ["v1", parts.method, parts.path, parts.caller, parts.time, parts.deadline, parts.nonce, sha256Hex(parts.body)].join("\n");
+}
+
+export function signRequest(key: Buffer, parts: RequestParts): string {
+  return createHmac("sha256", key).update(requestString(parts)).digest("hex");
+}
+
+/** 응답 서명에 넣는 글이다. */
+export function responseString(nonce: string, status: number, body: Buffer | string): string {
+  return ["v1", nonce, String(status), sha256Hex(body)].join("\n");
+}
+
+export function signResponse(key: Buffer, nonce: string, status: number, body: Buffer | string): string {
+  return createHmac("sha256", key).update(responseString(nonce, status, body)).digest("hex");
+}
+
+/** 두 hex 서명이 같은지 시간을 고르게 들여 본다. */
+export function sameSignature(expected: string, actual: string): boolean {
+  if (!/^[0-9a-f]{64}$/.test(actual)) return false;
+  return timingSafeEqual(Buffer.from(expected, "hex"), Buffer.from(actual, "hex"));
+}

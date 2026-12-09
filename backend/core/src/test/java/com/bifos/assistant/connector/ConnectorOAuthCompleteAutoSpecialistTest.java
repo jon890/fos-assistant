@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector;
 
+import com.bifos.assistant.connector.connection.application.ConnectionReadyFollowUps;
 import com.bifos.assistant.connector.connection.application.SpecialistAgentCreator;
 import com.bifos.assistant.connector.connection.application.port.ConnectionLifecycleListener;
 import static org.mockito.ArgumentMatchers.any;
@@ -37,7 +38,8 @@ class ConnectorOAuthCompleteAutoSpecialistTest {
     private final SpecialistAgentCreator specialists = mock(SpecialistAgentCreator.class);
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private final ConnectionLifecycleListener lifecycle = mock(ConnectionLifecycleListener.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ConnectorOAuthController(flows, specialists, List.of(lifecycle), currentUser))
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ConnectorOAuthController(
+        flows, new ConnectionReadyFollowUps(specialists, List.of(lifecycle)), currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
         .alwaysExpect(ConnectorsContract.matches())
         .build();

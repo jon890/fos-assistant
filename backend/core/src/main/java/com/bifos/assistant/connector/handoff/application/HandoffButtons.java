@@ -11,6 +11,7 @@ import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.connection.application.ConnectionReadyFollowUps;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
@@ -76,6 +77,7 @@ public class HandoffButtons {
     private final HandoffLoginJudgeRuns judgeRuns;
     private final ChatMessageRepository messages;
     private final SubtaskOfferWaits offerWaits;
+    private final ConnectionReadyFollowUps readyFollowUps;
 
 
     /**
@@ -204,7 +206,10 @@ public class HandoffButtons {
     /** 로그인을 마친 플러그인의 연결을 빈 값으로 다시 확인한다. 통과하지 못하면 연결 상태를 바꾸지 않는다. */
     private void reverify(CurrentUser user, String connectorId) {
         try {
-            connectionService.register(user, connectorId, Map.of());
+            if (connectionService.register(user, connectorId, Map.of()).status() == ConnectionStatus.READY) {
+                // 연결 화면의 등록과 같이 붙은 곳이 없으면 전문 에이전트를 붙이고 정기 작업을 켠다
+                readyFollowUps.afterReady(user, connectorId);
+            }
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.CONNECTOR_LOGIN_REQUIRED && ex.code() != ErrorCode.CONNECTOR_CREDENTIAL_REJECTED) {
                 // 확인 인프라 장애다. 연결 없이 닫히지 않게 알린다
