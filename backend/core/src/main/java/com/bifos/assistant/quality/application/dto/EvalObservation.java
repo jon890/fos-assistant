@@ -19,6 +19,7 @@ import java.util.Set;
  * @param lastTurnTools 마지막 차례(사용자가 마지막으로 보낸 글)부터 연 실행 트리의 끝난 도구 사건. 모으지 않았으면 {@code tools} 와 같다
  * @param cardQuestions 맡긴 일의 열린 질문 카드에 보이는 묻는 말. 답 글 밖에서 사용자에게 물은 것이다
  * @param planQuestions 시작 전 계획 카드의 조건 질문 이름. 무언가를 물었는지는 세고, 프로필 칸을 물었는지는 세지 않는다
+ * @param handoffGuide 문항의 대화에 비서 글이 적힌 열린 로그인 넘기기가 있는가
  */
 public record EvalObservation(
     String answer,
@@ -32,7 +33,8 @@ public record EvalObservation(
     String planCard,
     List<ToolObservation> lastTurnTools,
     List<String> cardQuestions,
-    List<String> planQuestions) {
+    List<String> planQuestions,
+    boolean handoffGuide) {
 
     public EvalObservation {
         answer = answer == null ? "" : answer;
@@ -45,6 +47,22 @@ public record EvalObservation(
         guideVerdicts = guideVerdicts == null ? List.of() : List.copyOf(guideVerdicts);
         cardQuestions = cardQuestions == null ? List.of() : List.copyOf(cardQuestions);
         planQuestions = planQuestions == null ? List.of() : List.copyOf(planQuestions);
+    }
+
+
+    /** 넘기기 비서 글을 보지 않은 관찰이다. */
+    public EvalObservation(String answer, Set<String> completedTools, List<String> instructions, String cardStatus, List<String> answers,
+        List<ToolObservation> tools, List<String> knowledgeRefs, List<String> guideVerdicts, String planCard, List<ToolObservation> lastTurnTools,
+        List<String> cardQuestions, List<String> planQuestions) {
+        this(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools, cardQuestions,
+            planQuestions, false);
+    }
+
+
+    /** 넘기기 비서 글 관찰을 더한 값이다. */
+    public EvalObservation withHandoffGuide(boolean found) {
+        return new EvalObservation(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools,
+            cardQuestions, planQuestions, found);
     }
 
 

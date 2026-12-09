@@ -1,6 +1,8 @@
 package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
@@ -243,5 +245,17 @@ class EvalCards {
 
 
     private record OpenQuestion(Long workId, WorkAskView card) {
+    }
+
+
+    /**
+     * 그 대화에 비서 글이 적힌 열린 로그인 넘기기가 있는가. 에이전트 도구의 로그인 줄과 사이트 연결 줄을 본다. 글의 내용은 보지 않고 봉인한 칸이 비었는지만 본다
+     * ({@code docs/features/browser/handoff-screen/design.md} 의 「검증 전략」 REQ7).
+     */
+    boolean handoffGuide(CurrentUser evaluation, Long conversationId) {
+        return Stream.of(ControlPlaneActions.BROWSER_LOGIN, ControlPlaneActions.SERVICE_CONNECT)
+            .flatMap(tool -> connectorActions.findOpenHandoffsOfTool(evaluation.id(), ControlPlaneActions.CONNECTOR_ID, tool).stream())
+            .anyMatch(action -> Objects.equals(action.conversationId(), conversationId) && action.handoff().need() == HandoffNeed.LOGIN
+                && action.handoff().guide() != null);
     }
 }

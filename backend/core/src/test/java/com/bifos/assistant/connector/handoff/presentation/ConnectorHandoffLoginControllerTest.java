@@ -18,6 +18,7 @@ import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.HandoffConnections;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
 import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
+import com.bifos.assistant.connector.handoff.application.HandoffViewSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -38,7 +39,7 @@ class ConnectorHandoffLoginControllerTest {
 
     private final HandoffLogins logins = mock(HandoffLogins.class);
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
-    private final ConnectorHandoffController controller = new ConnectorHandoffController(mock(ConnectorHandoffs.class), mock(HandoffButtons.class),
+    private final ConnectorHandoffController controller = new ConnectorHandoffController(mock(ConnectorHandoffs.class), mock(HandoffViewSites.class), mock(HandoffButtons.class),
         logins, mock(HandoffConnections.class), mock(HandoffRelogins.class), mock(DelegatedTaskCards.class), mock(DelegatedTaskStop.class),
         mock(SubtaskScheduler.class), mock(ElsewhereWaits.class), mock(ConversationAccess.class), currentUser, Clock.systemUTC());
 

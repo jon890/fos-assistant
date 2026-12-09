@@ -74,11 +74,25 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
-    @DisplayName("로그인 도구는 현재 화면을 쓰므로 인자를 받지 않는다")
-    void emptyArguments() {
+    @DisplayName("로그인 도구는 현재 화면을 쓰므로 탭을 받지 않고, 사람이 할 일을 쓰는 선택 문자열 message 하나만 받으며 설명이 40자와 금지 값을 알린다")
+    void onlyOptionalMessage() {
         var schema = JSON.valueToTree(tool.definition()).path("inputSchema");
-        assertThat(schema.path("properties").isEmpty()).isTrue();
+        assertThat(schema.path("properties").propertyNames()).containsExactly("message");
+        assertThat(schema.path("properties").path("message").path("type").asString()).isEqualTo("string");
+        assertThat(schema.path("properties").path("message").path("description").asString()).contains("40자", "카드 번호", "비밀번호", "옮기지");
+        assertThat(schema.path("required").isMissingNode()).isTrue();
         assertThat(schema.path("additionalProperties").booleanValue()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("message 를 주면 다듬지 않은 원문 그대로 로그인 요청에 넘긴다. 자르기는 넘기기를 적는 쪽이 한다")
+    void passesMessageToRequest() {
+        when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
+        when(requests.requestLogin(OWNER, 31L, "T1", "비밀번호를 넣어 주세요\n")).thenReturn(BrowserLoginRequests.REQUESTED);
+
+        assertThat(text(tool.notify(caller, "비밀번호를 넣어 주세요\n"))).contains("login_required");
+        verify(requests).requestLogin(OWNER, 31L, "T1", "비밀번호를 넣어 주세요\n");
     }
 
 
@@ -86,9 +100,9 @@ class McpBrowserLoginNeededToolTest {
     @DisplayName("판단이 로그인 화면이라 하면 https 만 받는 판단으로 루트 실행에 세고 카드를 청해 login_required 와 근거 한 문장 안내를 준다")
     void loginScreenRequestsCard() {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
-        when(requests.requestLogin(OWNER, 31L, "T1")).thenReturn(BrowserLoginRequests.REQUESTED);
+        when(requests.requestLogin(OWNER, 31L, "T1", null)).thenReturn(BrowserLoginRequests.REQUESTED);
 
-        Map<String, Object> result = tool.notify(caller);
+        Map<String, Object> result = tool.notify(caller, null);
 
         assertThat(result.get("isError")).isEqualTo(false);
         assertThat(text(result)).contains("login_required", "로그인 카드", "근거", "linkedin.com");
@@ -101,10 +115,10 @@ class McpBrowserLoginNeededToolTest {
     @DisplayName("판단이 실패하거나 상한이어도 비서가 본 대로 카드를 청한다. 카드가 자기 판단을 다시 한다")
     void judgeFailureStillRequestsCard(ScreenVerdict verdict) {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(verdict));
-        when(requests.requestLogin(OWNER, 31L, "T1")).thenReturn(BrowserLoginRequests.REQUESTED);
+        when(requests.requestLogin(OWNER, 31L, "T1", null)).thenReturn(BrowserLoginRequests.REQUESTED);
 
-        assertThat(text(tool.notify(caller))).contains("login_required");
-        verify(requests).requestLogin(OWNER, 31L, "T1");
+        assertThat(text(tool.notify(caller, null))).contains("login_required");
+        verify(requests).requestLogin(OWNER, 31L, "T1", null);
     }
 
 
@@ -113,11 +127,11 @@ class McpBrowserLoginNeededToolTest {
     void notLoginWritesNothing() {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.NOT_LOGIN));
 
-        Map<String, Object> result = tool.notify(caller);
+        Map<String, Object> result = tool.notify(caller, null);
 
         assertThat(result.get("isError")).isEqualTo(false);
         assertThat(text(result)).contains("not_login");
-        verify(requests, never()).requestLogin(any(), anyLong(), anyString());
+        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any());
     }
 
 
@@ -125,15 +139,15 @@ class McpBrowserLoginNeededToolTest {
     @DisplayName("같은 실행과 탭으로 띄운 카드가 있으면 탭 목록과 판단 없이 그 카드를 가리키고, 닫혔으면 사용자에게 알리라는 실패다")
     void existingCardSkipsJudge() {
         when(requests.existing(OWNER, 31L, "T1")).thenReturn(Optional.of(BrowserLoginRequests.REQUESTED));
-        assertThat(text(tool.notify(caller))).contains("login_required", "로그인 카드");
+        assertThat(text(tool.notify(caller, null))).contains("login_required", "로그인 카드");
 
         when(requests.existing(OWNER, 31L, "T1")).thenReturn(Optional.of(BrowserLoginRequests.CLOSED));
-        Map<String, Object> closed = tool.notify(caller);
+        Map<String, Object> closed = tool.notify(caller, null);
         assertThat(closed.get("isError")).isEqualTo(true);
         assertThat(text(closed)).contains("이미 닫혔다", "내 브라우저");
 
         verifyNoInteractions(pages);
-        verify(requests, never()).requestLogin(any(), anyLong(), anyString());
+        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any());
     }
 
 
@@ -141,10 +155,10 @@ class McpBrowserLoginNeededToolTest {
     @DisplayName("저장한 로그인으로 다시 로그인했거나 탭만 새로 고쳤으면 카드 없이 같은 탭을 다시 읽으라고 한다")
     void reloggedAndRefreshed() {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
-        when(requests.requestLogin(OWNER, 31L, "T1")).thenReturn(BrowserLoginRequests.RELOGGED, BrowserLoginRequests.REFRESHED);
+        when(requests.requestLogin(OWNER, 31L, "T1", null)).thenReturn(BrowserLoginRequests.RELOGGED, BrowserLoginRequests.REFRESHED);
 
-        assertThat(text(tool.notify(caller))).contains("relogged", "다시 읽고");
-        assertThat(text(tool.notify(caller))).contains("refreshed", "다시 읽어");
+        assertThat(text(tool.notify(caller, null))).contains("relogged", "다시 읽고");
+        assertThat(text(tool.notify(caller, null))).contains("refreshed", "다시 읽어");
     }
 
 
@@ -152,10 +166,10 @@ class McpBrowserLoginNeededToolTest {
     @DisplayName("카드 청하기가 겹쳐 빈 결과면 한 번 더 청한다")
     void retriesOnceWhenRequestRaced() {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
-        when(requests.requestLogin(OWNER, 31L, "T1")).thenThrow(new IllegalStateException("duplicate")).thenReturn(BrowserLoginRequests.REQUESTED);
+        when(requests.requestLogin(OWNER, 31L, "T1", null)).thenThrow(new IllegalStateException("duplicate")).thenReturn(BrowserLoginRequests.REQUESTED);
 
-        assertThat(text(tool.notify(caller))).contains("login_required");
-        verify(requests, times(2)).requestLogin(OWNER, 31L, "T1");
+        assertThat(text(tool.notify(caller, null))).contains("login_required");
+        verify(requests, times(2)).requestLogin(OWNER, 31L, "T1", null);
     }
 
 
@@ -164,19 +178,19 @@ class McpBrowserLoginNeededToolTest {
     void boundaryRefusals() {
         var other = new CdpTarget("OTHER", "다른 화면", "https://example.com/");
         when(tabs.current(7L)).thenReturn(Optional.of(other), Optional.of(new CdpTarget("T1", "로그인", "https://www.linkedin.com/login")));
-        assertThat(text(tool.notify(caller))).contains("page_changed");
+        assertThat(text(tool.notify(caller, null))).contains("page_changed");
 
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.NOT_HTTPS, "http://old.example.com/", false, "example.com"));
-        assertThat(text(tool.notify(caller))).contains("not_https");
+        assertThat(text(tool.notify(caller, null))).contains("not_https");
 
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, ""));
-        assertThat(text(tool.notify(caller))).contains("blocked_site");
+        assertThat(text(tool.notify(caller, null))).contains("blocked_site");
 
         when(origin.conversationId()).thenReturn(null);
-        assertThat(text(tool.notify(caller))).contains("no_conversation");
+        assertThat(text(tool.notify(caller, null))).contains("no_conversation");
 
         verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), eq("OTHER"), anyBoolean());
-        verify(requests, never()).requestLogin(any(), anyLong(), anyString());
+        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any());
     }
 
 

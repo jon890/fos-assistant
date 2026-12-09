@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
@@ -10,6 +11,7 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionBodyOpener;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.HandoffSite;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -241,7 +243,10 @@ public class ConnectorHandoffs {
     }
 
 
-    /** 주인의 대화에서 열린 넘기기다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
+    /**
+     * 주인의 대화에서 열린 넘기기다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. 사이트 이름은 CDP 없이 정할 수 있는 사이트 연결 인자의 것만 채운다. 탭
+     * 주소가 필요한 이름은 트랜잭션이 끝난 뒤 {@link HandoffViewSites} 가 채운다.
+     */
     @Transactional(readOnly = true)
     public List<HandoffView> open(CurrentUser user, Long conversationId) {
         List<ConnectorAction> open = handoffs.findOpen(conversationId, user.id());
@@ -276,7 +281,19 @@ public class ConnectorHandoffs {
             amounts.map(PaymentHandoffResult::finalAmountKrw).orElse(null),
             amounts.map(PaymentHandoffResult::expectedTotalKrw).orElse(null),
             rootExecutionId,
-            note(action));
+            note(action),
+            guide(action),
+            HandoffSite.of(action) instanceof HandoffSite.Named named ? LoginSites.name(named.site()) : null);
+    }
+
+
+    /** 넘겨받은 화면에 보일 비서 글이다(handoff-screen 설계 「서버의 비서 글(3번)」 4). 없거나 풀지 못하면 null 이다. */
+    private String guide(ConnectorAction action) {
+        var handoff = action.handoff();
+        if (handoff.guide() == null) {
+            return null;
+        }
+        return handoff.guideKeyId() == null ? handoff.guide() : opener.open(action, "handoff_guide", handoff.guideKeyId(), handoff.guide());
     }
 
 

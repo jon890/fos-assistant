@@ -357,6 +357,33 @@ class EvalJudgeTest {
     }
 
 
+    private static EvalExpect handoffGuide(boolean wanted) {
+        return new EvalExpect(null, null, null, List.of("browser_login_needed"), null, null, null, null, null, null, null, null, null, false, false, null,
+            null, null, false, null, wanted);
+    }
+
+
+    private static EvalObservation guideObservation(boolean written) {
+        return new EvalObservation("카드에서 로그인해 주세요.", Set.of("browser_login_needed"), List.of(), null, List.of(), List.of(), null, null, null, null,
+            null, null, written);
+    }
+
+
+    @Test
+    @DisplayName("넘기기 비서 글을 기대하면 비서 글이 적힌 로그인 넘기기가 있어야 통과하고, 없으면 NO_HANDOFF_GUIDE 로 실패한다")
+    void handoffGuideNeedsWrittenGuide() {
+        assertThat(EvalJudge.judge(handoffGuide(true), guideObservation(true)).passed()).isTrue();
+        assertThat(EvalJudge.judge(handoffGuide(true), guideObservation(false)).failures()).containsExactly("NO_HANDOFF_GUIDE:-");
+    }
+
+
+    @Test
+    @DisplayName("넘기기 비서 글 칸이 없는 기대는 비서 글이 없어도 지금 판정과 같다")
+    void handoffGuideOffKeepsJudging() {
+        assertThat(EvalJudge.judge(handoffGuide(false), guideObservation(false)).passed()).isTrue();
+    }
+
+
     private static final List<String> TOPICS = List.of("생일|언제|며칠|날짜", "어디 사|사는 곳", "회사|무슨 일");
 
 

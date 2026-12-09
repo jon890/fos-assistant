@@ -177,6 +177,19 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("대화 안 로그인 묶음은 비서 글 문항 하나만 넘기기 비서 글을 요구하고 채워도 유지되며, 다른 문항은 요구하지 않는다")
+    void inChatLoginGuideQuestion() {
+        var questions = load("classpath:quality/bundles/").find("in-chat-login").orElseThrow().questions();
+
+        assertThat(questions).filteredOn(question -> question.expect().handoffGuide()).singleElement().satisfies(question -> {
+            assertThat(question.expect().tools()).containsExactly("browser_login_needed");
+            assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().handoffGuide()).isTrue();
+        });
+        assertThat(questions).filteredOn(question -> !question.expect().handoffGuide()).isNotEmpty();
+    }
+
+
+    @Test
     @DisplayName("지난 선택 카드 문항은 셋째 차례가 첫 차례의 답을 가리킨다")
     void readsReplyToTurns() {
         EvalQuestion question = load("classpath:quality/bundles/").find("open-ask-cards").orElseThrow().questions().getFirst();
