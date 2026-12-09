@@ -40,6 +40,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class EvalCards {
 
+    /** 아직 마무리하지 않은 일 카드의 상태다. */
+    private static final Set<TaskCardState> OPEN_WORK = Set.of(TaskCardState.NEEDS_ACTION, TaskCardState.RUNNING);
+
     private final ConnectorActionRepository connectorActions;
     private final ConnectorActionService approvals;
     private final ContentDraftSaveApproval contentDrafts;
@@ -192,8 +195,16 @@ class EvalCards {
     }
 
 
-    void closeQuestions(CurrentUser user, Long conversationId) {
-        openQuestions(user, conversationId).stream().map(OpenQuestion::workId).distinct()
+    /**
+     * 대화에서 마무리하지 않은 맡긴 일을 하위 작업 중지 길로 그만둔다. 질문 카드에서 기다리는 일과 아직 도는 일이 모두 든다. 위임 자식 실행 멈추기는 계획으로 시작한
+     * 하위 작업을 멈추지 않고, 대화를 지워도 일은 멈추지 않는다.
+     */
+    void stopOpenWork(CurrentUser user, Long conversationId) {
+        taskCards.cards(user, conversationId).cards().stream()
+            .filter(card -> card.workId() != null)
+            .filter(card -> OPEN_WORK.contains(card.state()) || card.asks().stream().anyMatch(ask -> ask.state() == AskState.OPEN))
+            .map(card -> card.workId())
+            .distinct()
             .forEach(workId -> subtasks.stopWork(user.id(), conversationId, workId));
     }
 

@@ -10,6 +10,7 @@ control-plane/openapi.yaml:
     - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1content-draft-jobs'
     - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1content-drafts'
     - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1events'
+    - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1follow-up-confirms'
     - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1follow-ups'
     - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs'
     - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1live-images'

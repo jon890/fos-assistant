@@ -1363,6 +1363,13 @@ action을 지우면 실행 내용도 지운다.
 - 비서 제안 카드는 `subject_type` 이 `TASK_CATALOG_BASIS`, `subject_key` 가 `task_catalog_basis:<근거 해시>`, `card_key` 가 `TASK_CATALOG` 다. 근거 해시는 정규화한 근거 글(`knowledge:year-end-tax@2027-01-15` 꼴)을 사용자 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 의 앞 32자이고, KEK 가 없는 설치는 사용자 번호를 섞은 SHA-256 의 앞 32자다. 근거 글은 담지 않는다
 - 제안 숨기기는 `DISMISSED`(`TASK_CATALOG_HIDE`), 시작은 `DISMISSED`(`TASK_CATALOG_START`), 되돌리기는 `RESTORED`(`TASK_CATALOG_RESTORE`)다. 시작도 제어 사건이라 보관 정리 뒤에도 마지막 제어가 남아 같은 근거를 다시 제안하지 않는다. 대화가 없어 `conversation_id` 는 비어 있다
 
+할 일 끝내기 확인 카드도 이 표의 사건이다. 뜻은 [확인 카드 설계](../../docs/features/proactive/follow-up-confirm-card/design.md) 의 "카드 저장" 과 "카드 상태" 가 갖는다.
+
+- `subject_type` 은 `FOLLOW_UP_CONFIRM`, `subject_key` 는 `follow_up_confirm:<답 루트 실행 번호>:<할 일 공개 식별자>` 다. `conversation_id` 는 그 대화, `origin_execution_id` 는 답의 루트 실행이다
+- 카드가 생김은 `SURFACED`(주체 `AGENT`, `reason_code` `FOLLOW_UP_CONFIRM`, `card_key` 없음, `event_key` 는 `subject_key` 와 같다)이고, 그대로 둠은 `DISMISSED`(주체 `USER`, `reason_code` `FOLLOW_UP_KEEP`, `card_key` `FOLLOW_UP_CONFIRM`, `event_key` 는 `follow_up_confirm_keep:<답 루트 실행 번호>:<할 일 공개 식별자>`)다. `(user_id, event_key)` 유일로 같은 답의 같은 할 일은 한 장이고 그대로 둠도 한 줄이다
+- 카드 상태는 저장하지 않는다. 읽을 때 할 일 줄의 상태와 그대로 둠 사건으로 정한다. 제목과 기한, 모델이 쓴 글은 담지 않는다
+- 보관 기간 정리에서 뺀다. 대화를 지우면 `conversation_id` 로, 사용자를 지우면 외래 키로 지운다. reaction replay 읽기 모델에도 넣지 않는다
+
 정비 사건(바로 보관 `MAINTENANCE_APPLIED` 와 새로 생기지 않는 옛 `MAINTENANCE_PROPOSED`, `MAINTENANCE_CONFIRMED`, `MAINTENANCE_DENIED`)은 같은 표에 남는다([`docs/features/memory/memory/flow.md`](../../docs/features/memory/memory/flow.md) 의 "정비 루프"). 열쇠는 `memory:<번호>`, 동작 종류(`ARCHIVE`, `DEDUP`)는 `reason_code`, 보관 사건은 보관하기 전, 옛 사건은 그때의 revision 번호가 `subject_version` 이다.
 `detail`(JSON, 비어 있을 수 있음)이 보관 사건과 옛 후보 사건의 규칙 버전, 모드(`APPLY`, 옛 `PROPOSE`), 그때의 신호 값과 옛 확인 사건이 확인한 후보 사건의 번호를 담는다. 정비 사건이 아닌 줄은 비어 있다. 제목과 본문은 담지 않는다.
 

@@ -443,7 +443,12 @@ subprojects {
  * 다른 영역 파일이나 common.yaml 의 스키마를 가리키면 그 스키마는 여기서 다시 만들지 않는다. 그 영역의 생성 작업을 먼저 더하고 importMappings 로 가리킨다.
  * 근거는 docs/features/platform/api-contracts/design.md 의 「2단계: record DTO 생성 (REQ6)」 이 갖는다.
  */
-fun Project.contractModels(area: String) {
+fun Project.contractModels(
+    area: String,
+    selectedModels: Set<String>? = null,
+    commonModels: Set<String> = emptySet(),
+    requestOnly: Set<String> = emptySet(),
+) {
     val contracts = rootProject.layout.projectDirectory.dir("../contracts")
     val specs = contracts.dir("control-plane")
     val contract = specs.file("$area.yaml")
@@ -458,8 +463,9 @@ fun Project.contractModels(area: String) {
         from(specs)
         into(staged)
         doLast {
+            val paths = if (area == "common") "paths: {}\n" else ""
             staged.get().file("$area.spec.yaml").asFile
-                .writeText("openapi: 3.0.3\ninfo:\n  title: $area\n  version: 0.0.0\n" + contract.asFile.readText())
+                .writeText("openapi: 3.0.3\ninfo:\n  title: $area\n  version: 0.0.0\n" + paths + contract.asFile.readText())
         }
     }
     val generate = tasks.register<GenerateTask>("generateContract$taskSuffix") {
@@ -474,7 +480,8 @@ fun Project.contractModels(area: String) {
         modelPackage.set("com.bifos.assistant.shared.contract.$area")
         globalProperties.set(
             providers.provider {
-                mapOf("models" to contractResponseModels(contract.asFile).joinToString(","), "modelDocs" to "false", "modelTests" to "false")
+                val models = selectedModels ?: contractResponseModels(contract.asFile).filterNot { it in requestOnly }
+                mapOf("models" to models.joinToString(","), "modelDocs" to "false", "modelTests" to "false")
             }
         )
         configOptions.set(
@@ -489,7 +496,8 @@ fun Project.contractModels(area: String) {
         )
         // 직접 쓴 응답 record 가 시각을 Instant 로 낸다. 생성 record 도 같은 타입이어야 JSON 표기가 그대로다.
         typeMappings.set(mapOf("DateTime" to "Instant", "OffsetDateTime" to "Instant"))
-        importMappings.set(mapOf("Instant" to "java.time.Instant", "OffsetDateTime" to "java.time.Instant"))
+        importMappings.set(mapOf("Instant" to "java.time.Instant", "OffsetDateTime" to "java.time.Instant") +
+            commonModels.associateWith { "com.bifos.assistant.shared.contract.common.$it" })
         // 영역 파일이 다른 파일의 스키마를 가리킬 수 있어 복사한 계약 폴더 전체를 입력으로 둔다.
         inputs.dir(staged).withPropertyName("contracts").withPathSensitivity(PathSensitivity.RELATIVE)
         inputs.dir(templates).withPropertyName("templates").withPathSensitivity(PathSensitivity.RELATIVE)
@@ -544,7 +552,11 @@ project(":core") {
         extendsFrom(configurations.named("testFixturesAnnotationProcessor").get())
     }
     // 2단계(계약에서 응답 record 생성)를 마친 영역이다. 영역을 옮기는 PR 이 한 줄씩 더한다.
-    listOf("memory").forEach { contractModels(it) }
+    val commonModels = setOf("ErrorResponse", "ConnectionStatusView", "AgentBindingStatus", "AgentConnectionResponse", "SkippedSkillResponse")
+    contractModels("common", selectedModels = commonModels)
+    val requestOnly = setOf("PurchaseApprovalDecision", "PurchaseDecision", "OfferChoice")
+    contractModels("connectors", commonModels = commonModels, requestOnly = requestOnly)
+    contractModels("memory")
     exportTestClasses()
 }
 

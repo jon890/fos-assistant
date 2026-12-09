@@ -1266,6 +1266,35 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/chat/conversations/{conversationId}/files/{path}
+  /api/v1/chat/conversations/{conversationId}/follow-up-confirms:
+    get:
+      tags:
+      - chat
+      operationId: listFollowUpConfirms
+      description: 요청자 대화의 할 일 끝내기 확인 카드를 만든 순으로 준다. ASK 카드는 모두, 그 밖의 카드는 최근에 만든 100장을 준다. 대화의 목적은 가리지 않는다
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: common.yaml#/components/schemas/FollowUpConfirmView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/follow-up-confirms
   /api/v1/chat/conversations/{conversationId}/follow-ups:
     get:
       tags:
@@ -5189,7 +5218,7 @@ components:
         connectorTitle:
           type: string
         status:
-          $ref: common.yaml#/components/schemas/ConnectionStatus
+          $ref: common.yaml#/components/schemas/ConnectionStatusView
         saved:
           type: boolean
         available:

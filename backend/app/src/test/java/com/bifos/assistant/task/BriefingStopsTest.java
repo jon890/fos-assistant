@@ -204,6 +204,33 @@ class BriefingStopsTest {
 
 
     @Test
+    @DisplayName("내 브라우저를 쓴 답의 선택 카드는 다음 글의 turn 이 같은 사이트에서 브라우저를 썼을 때만 빠지고, 다른 사이트로 넘어갔거나 사이트가 적히지 않았으면 든다")
+    void continuedBrowserNeedsSameSite() {
+        Conversation same = archive();
+        AgentExecution sameTurn = turn(same, "네이버 날씨 찾아 줘");
+        browserSite(sameTurn, "weather.naver.com");
+        assistant(same, sameTurn, STORE);
+        browserSite(turn(same, "그 동네로 다시 찾아 줘"), "search.naver.com");
+        Conversation other = archive();
+        AgentExecution otherTurn = turn(other, "네이버 날씨 찾아 줘");
+        browserSite(otherTurn, "weather.naver.com");
+        ChatMessage otherAsk = assistant(other, otherTurn, STORE);
+        browserSite(turn(other, "11번가에서 두유 찾아 줘"), "www.11st.co.kr");
+        Conversation unknown = archive();
+        AgentExecution unknownTurn = turn(unknown, "내 브라우저로 찾아 줘");
+        browserSite(unknownTurn, null);
+        ChatMessage unknownAsk = assistant(unknown, unknownTurn, STORE);
+        browserSite(turn(unknown, "다른 것도 찾아 줘"), null);
+
+        List<Stop> stops = collect();
+
+        assertThat(stops).extracting(Stop::keys, Stop::work).containsExactly(
+            tuple(List.of("ask:" + otherAsk.id()), "answer:" + otherTurn.id()),
+            tuple(List.of("ask:" + unknownAsk.id()), "answer:" + unknownTurn.id()));
+    }
+
+
+    @Test
     @DisplayName("맡긴 일의 승인과 그 결과를 전한 답의 선택 카드는 한 항목이다")
     void groupsDeliveredAsk() {
         AgentExecution answer = turn(room, "메일 정리 맡겨 줘");
@@ -424,6 +451,20 @@ class BriefingStopsTest {
             .eventType(ExecutionEventType.TOOL_STARTED)
             .toolName(toolName)
             .occurredAt(execution.startedAt().plusSeconds(1))
+            .build());
+    }
+
+
+    /** 그 실행이 「내 브라우저」 로 화면을 읽은 시작과 끝 사건이다. 끝 줄의 {@code detail} 은 서버가 적은 사이트이고, null 이면 사이트가 적히지 않은 옛 사건이다. */
+    private void browserSite(AgentExecution execution, String site) {
+        tool(execution, "mcp__fos-ctx__browser_page_read");
+        events.save(ExecutionEvent.builder()
+            .executionId(execution.id())
+            .sequence(2)
+            .eventType(ExecutionEventType.TOOL_COMPLETED)
+            .toolName("mcp__fos-ctx__browser_page_read")
+            .detail(site)
+            .occurredAt(execution.startedAt().plusSeconds(2))
             .build());
     }
 

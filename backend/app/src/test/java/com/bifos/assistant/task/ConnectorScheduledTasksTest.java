@@ -9,7 +9,8 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.connector.connection.application.dto.ScheduledTaskState;
+import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStateView;
+import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStatusView;
 import com.bifos.assistant.connector.connection.domain.ConnectionFields;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
@@ -213,12 +214,12 @@ class ConnectorScheduledTasksTest {
             humanTask("작업 " + i);
         }
         assertThat(scheduled.of(owner, BOOK))
-            .containsExactly(new ScheduledTaskState("month-end-review", "말일 지출 리뷰", ScheduledTaskState.LIMIT_REACHED));
+            .containsExactly(new ScheduledTaskStateView("month-end-review", "말일 지출 리뷰", ScheduledTaskStatusView.LIMIT_REACHED));
 
         tasks.deleteAll();
         readyNow(owner);
         disconnectNow(owner);
-        assertThat(scheduled.of(owner, BOOK)).containsExactly(new ScheduledTaskState("month-end-review", "말일 지출 리뷰", "PAUSED"));
+        assertThat(scheduled.of(owner, BOOK)).containsExactly(new ScheduledTaskStateView("month-end-review", "말일 지출 리뷰", ScheduledTaskStatusView.PAUSED));
     }
 
 
