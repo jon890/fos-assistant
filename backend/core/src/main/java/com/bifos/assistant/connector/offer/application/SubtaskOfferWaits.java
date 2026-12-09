@@ -75,8 +75,7 @@ public class SubtaskOfferWaits {
     /** 이 일이 읽은 주문서가 아직 같은 화면에서 결제 승인을 기다리는가. */
     @Transactional(readOnly = true)
     public boolean waitingForPayment(Long userId, Long subtaskId, Long rootId, Instant since) {
-        return offers.findByUserIdAndSealedCheckoutDraftIsNotNullOrderByIdDesc(userId).stream()
-            .filter(offer -> offer.actionId() == null)
+        return offers.findWaitingDrafts(userId, OfferStatus.CHOSEN).stream()
             .flatMap(offer -> draft(offer).stream())
             .filter(draft -> draft.sheet() != null && !draft.ended() && clock.instant().isBefore(draft.expiry())
                 && !draft.screenObservedAt().isBefore(since))
