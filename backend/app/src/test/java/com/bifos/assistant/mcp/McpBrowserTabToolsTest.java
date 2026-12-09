@@ -684,7 +684,7 @@ class McpBrowserTabToolsTest {
         cdp.pages.add(new CdpTarget("TRADE", "주문 확인", "https://trade.tossinvest.com/"));
         cdp.pageRead = page("https://trade.tossinvest.com/",
             "{\"ref\":\"e1\",\"kind\":\"button\",\"label\":\"확인\",\"human_only\":true,\"reason\":\"financial_submit\"}");
-        ObjectNode arguments = act("TRADE", "e1", "click", null);
+        ObjectNode arguments = act("e1", "click", null);
         arguments.put("handoff_required", false);
 
         assertThat(text(call("browser_page_act", arguments))).contains("handed_off", "넘기기 카드");
