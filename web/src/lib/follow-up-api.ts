@@ -87,3 +87,30 @@ export function readRoomFollowUps(
     "할 일을 읽지 못했어요.",
   );
 }
+
+/** 할 일 끝내기 확인 카드 한 장이다. 제목과 기한은 읽는 때의 할 일 값이다(follow-up-confirm-card 스펙 REQ4). */
+export type FollowUpConfirm = components["schemas"]["FollowUpConfirmView"];
+
+/** 대화의 확인 카드를 만든 순으로 읽는다. 대화의 목적은 가리지 않는다. */
+export function readFollowUpConfirms(
+  conversationId: string,
+): Promise<MemoryApiResult<FollowUpConfirm[]>> {
+  return memoryRequest<FollowUpConfirm[]>(
+    `/api/chat/conversations/${conversationId}/follow-up-confirms`,
+    "할 일 확인 카드를 읽지 못했어요.",
+  );
+}
+
+/** 확인 카드에서 끝내지 않기를 누른다. 할 일은 바뀌지 않는다. 성공하면 변경 사건을 내 카드를 다시 읽게 한다. */
+export async function keepFollowUpConfirm(
+  followUpId: string,
+  answerExecutionId: number,
+): Promise<MemoryApiResult<FollowUpConfirm>> {
+  const result = await memoryRequest<FollowUpConfirm>(
+    `/api/follow-ups/${followUpId}/confirms/${answerExecutionId}/keep`,
+    SAVE_FAILED,
+    { method: "POST" },
+  );
+  if (result.ok) window.dispatchEvent(new Event(ATTENTION_CHANGED_EVENT));
+  return result;
+}

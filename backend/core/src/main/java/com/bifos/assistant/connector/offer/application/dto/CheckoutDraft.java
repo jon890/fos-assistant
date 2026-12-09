@@ -1,13 +1,14 @@
 package com.bifos.assistant.connector.offer.application.dto;
 
 import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
-import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.CardChoice;
-import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.ChoiceGroup;
-import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.ChoiceOption;
-import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.Fact;
-import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.PointChoice;
-import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.PointsMode;
-import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.Status;
+import com.bifos.assistant.shared.contract.common.PurchaseApprovalStatus;
+import com.bifos.assistant.shared.contract.common.PurchaseApprovalView;
+import com.bifos.assistant.shared.contract.common.PurchaseCardChoice;
+import com.bifos.assistant.shared.contract.common.PurchaseChoiceGroup;
+import com.bifos.assistant.shared.contract.common.PurchaseChoiceOption;
+import com.bifos.assistant.shared.contract.common.PurchaseFact;
+import com.bifos.assistant.shared.contract.common.PurchasePointChoice;
+import com.bifos.assistant.shared.contract.common.PurchasePointsMode;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -17,53 +18,58 @@ import tools.jackson.databind.json.JsonMapper;
 /** 사용자 데이터 key 로만 읽는 주문서 준비와 카드 개정이다. */
 public record CheckoutDraft(long executionId, long rootId, long connectionId, String bindingUpdatedAt, String connectionUpdatedAt,
     String startedAt, String productTab, String productDocument, List<String> checkoutPages, List<String> avoidLabels,
-    long revision, Sheet sheet, boolean ended, Long handoffId) {
+    long revision, Sheet sheet, boolean ended, Long handoffId, Instant observedAt) {
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    public Instant screenObservedAt() {
+        return observedAt == null ? Instant.parse(startedAt) : observedAt;
+    }
+
 
     public Instant expiry() {
         return Instant.parse(startedAt).plusSeconds(1800);
     }
 
 
-    public CheckoutDraft navigated(String tab, String document) {
+    public CheckoutDraft navigated(String tab, String document, Instant readAt) {
         if (!PurchasePaymentEvidence.token(tab, 128) || !PurchasePaymentEvidence.token(document, 128)) {
             throw new IllegalArgumentException("invalid product tab");
         }
-        return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, tab, document, checkoutPages, avoidLabels, revision, sheet, ended, null);
+        return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, tab, document, checkoutPages, avoidLabels, revision, sheet, ended, null, readAt);
     }
 
 
-    public CheckoutDraft ready(Sheet observed) {
+    public CheckoutDraft ready(Sheet observed, Instant readAt) {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
-            checkoutPages, avoidLabels, revision + 1, observed, false, null);
+            checkoutPages, avoidLabels, revision + 1, observed, false, null, readAt);
     }
 
 
     public CheckoutDraft end() {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
-            checkoutPages, avoidLabels, revision, sheet, true, null);
+            checkoutPages, avoidLabels, revision, sheet, true, null, observedAt);
     }
 
 
     /** 다시 찾기로 끝낸다. 열린 준비 넘기기를 사건 수신기가 닫을 수 있게 그 번호를 남긴다. */
     public CheckoutDraft endForRetry() {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
-            checkoutPages, avoidLabels, revision, sheet, true, handoffId);
+            checkoutPages, avoidLabels, revision, sheet, true, handoffId, observedAt);
     }
 
 
     /** 막힌 준비를 처음부터 다시 한다. 시작 시각과 개정은 그대로라 같은 준비 권한(같은 30분)을 쓴다. */
     public CheckoutDraft restart() {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, null, null, checkoutPages,
-            avoidLabels, revision, null, false, null);
+            avoidLabels, revision, null, false, null, null);
     }
 
 
     public CheckoutDraft handoff(Long id) {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
-            checkoutPages, avoidLabels, revision, sheet, ended, id);
+            checkoutPages, avoidLabels, revision, sheet, ended, id, observedAt);
     }
 
 
@@ -78,33 +84,33 @@ public record CheckoutDraft(long executionId, long rootId, long connectionId, St
 
 
     public PurchaseApprovalView view(UUID offerId, Instant now, boolean executing) {
-        Status status = ended ? (executing ? Status.EXECUTING : Status.FINISHED) : now.isBefore(expiry()) ? Status.READY : Status.EXPIRED;
-        List<PointChoice> points = List.of(sheet.points(PointsMode.ALL), sheet.points(PointsMode.NONE));
+        PurchaseApprovalStatus status = ended ? (executing ? PurchaseApprovalStatus.EXECUTING : PurchaseApprovalStatus.FINISHED) : now.isBefore(expiry()) ? PurchaseApprovalStatus.READY : PurchaseApprovalStatus.EXPIRED;
+        List<PurchasePointChoice> points = List.of(sheet.points(PurchasePointsMode.ALL), sheet.points(PurchasePointsMode.NONE));
         return new PurchaseApprovalView(offerId, revision, expiry(), sheet.title(), sheet.options(), sheet.quantity(), sheet.orderTotalKrw(),
-            sheet.usablePointsKrw(), points, sheet.cards().stream().map(card -> new CardChoice(card.id(), card.label())).toList(),
+            sheet.usablePointsKrw(), points, sheet.cards().stream().map(card -> new PurchaseCardChoice(card.id(), card.label())).toList(),
             sheet.defaultCardId(), sheet.defaultPointsMode(), status,
-            sheet.shipping() == null ? List.of() : List.of(new Fact(PurchaseApprovalView.SHIPPING, sheet.shipping())), choices(points));
+            sheet.shipping() == null ? List.of() : List.of(new PurchaseFact("shipping", sheet.shipping())), choices(points));
     }
 
 
     /** 승인 카드의 고를 묶음이다. 포인트 묶음은 늘 있고, 결제 수단 묶음은 등록 카드가 있을 때만 있다. */
-    private List<ChoiceGroup> choices(List<PointChoice> points) {
-        var pointGroup = new ChoiceGroup(PurchaseApprovalView.POINTS, sheet.defaultPointsMode().name(), points.stream()
-            .map(point -> new ChoiceOption(point.mode().name(), point.mode() == PointsMode.ALL ? "모두 쓰기" : "쓰지 않기", point.pointsKrw(),
+    private List<PurchaseChoiceGroup> choices(List<PurchasePointChoice> points) {
+        var pointGroup = new PurchaseChoiceGroup("points", sheet.defaultPointsMode().name(), points.stream()
+            .map(point -> new PurchaseChoiceOption(point.mode().name(), point.mode() == PurchasePointsMode.ALL ? "모두 쓰기" : "쓰지 않기", point.pointsKrw(),
                 point.chargeKrw(), point.enabled()))
             .toList());
         if (sheet.cards().isEmpty()) {
             return List.of(pointGroup);
         }
-        return List.of(pointGroup, new ChoiceGroup(PurchaseApprovalView.PAYMENT_METHOD,
+        return List.of(pointGroup, new PurchaseChoiceGroup("payment_method",
             sheet.defaultCardId() == null ? null : sheet.defaultCardId().toString(),
-            sheet.cards().stream().map(card -> new ChoiceOption(card.id().toString(), card.label(), null, null, null)).toList()));
+            sheet.cards().stream().map(card -> new PurchaseChoiceOption(card.id().toString(), card.label(), null, null, null)).toList()));
     }
 
 
     public record Sheet(String tab, String document, String checkoutRef, String button, String product, String title, List<String> options, int quantity,
         long orderTotalKrw, long usablePointsKrw, boolean allAvailable, boolean noneAvailable, List<Card> cards,
-        UUID defaultCardId, PointsMode defaultPointsMode, String shipping) {
+        UUID defaultCardId, PurchasePointsMode defaultPointsMode, String shipping) {
 
 
         /**
@@ -142,7 +148,7 @@ public record CheckoutDraft(long executionId, long rootId, long connectionId, St
         }
 
 
-        public Sheet defaults(PointsMode mode, UUID card) {
+        public Sheet defaults(PurchasePointsMode mode, UUID card) {
             if (!points(mode).enabled() || card != null && cards.stream().noneMatch(choice -> choice.id().equals(card))) {
                 throw new IllegalArgumentException("purchase choice unavailable");
             }
@@ -151,19 +157,19 @@ public record CheckoutDraft(long executionId, long rootId, long connectionId, St
         }
 
 
-        public PointChoice points(PointsMode mode) {
-            long points = mode == PointsMode.ALL ? Math.min(orderTotalKrw, usablePointsKrw) : 0;
+        public PurchasePointChoice points(PurchasePointsMode mode) {
+            long points = mode == PurchasePointsMode.ALL ? Math.min(orderTotalKrw, usablePointsKrw) : 0;
             long charge = orderTotalKrw - points;
-            boolean available = mode == PointsMode.ALL ? allAvailable : noneAvailable;
-            return new PointChoice(mode, points, charge, available && (charge == 0 || !cards.isEmpty()));
+            boolean available = mode == PurchasePointsMode.ALL ? allAvailable : noneAvailable;
+            return new PurchasePointChoice(mode, points, charge, available && (charge == 0 || !cards.isEmpty()));
         }
 
 
-        public PurchasePaymentEvidence approve(PointsMode mode, UUID cardId) {
+        public PurchasePaymentEvidence approve(PurchasePointsMode mode, UUID cardId) {
             if (mode == null) {
                 throw new IllegalArgumentException("points mode required");
             }
-            PointChoice choice = points(mode);
+            PurchasePointChoice choice = points(mode);
             if (!choice.enabled() || (choice.chargeKrw() == 0 && cardId != null)) {
                 throw new IllegalArgumentException("purchase choice unavailable");
             }

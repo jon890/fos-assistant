@@ -22,6 +22,11 @@ public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long
     List<ProductOffer> findByUserIdAndSealedCheckoutDraftIsNotNullOrderByIdDesc(Long userId);
 
 
+    /** 결제 차례 판정에는 승인이 이미 연결됐거나 취소된 카드의 주문서를 읽지 않는다. */
+    @Query("select o from ProductOffer o where o.userId = :userId and o.status = :status and o.actionId is null and o.sealedCheckoutDraft is not null")
+    List<ProductOffer> findWaitingDrafts(@Param("userId") Long userId, @Param("status") OfferStatus status);
+
+
     Optional<ProductOffer> findByDedupeKey(String dedupeKey);
 
 

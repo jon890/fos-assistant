@@ -43,6 +43,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import com.bifos.assistant.browser.domain.CdpTarget;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -94,7 +95,7 @@ class ServiceConnectsTest {
         when(siteBlocks.forUser(7L)).thenReturn(url -> url.contains("blocked.example"));
         when(owners.owner(eq(OWNER), anyString())).thenReturn(Optional.empty());
         when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of());
-        when(tabs.open(7L, URL, true)).thenReturn(Optional.of("T1"));
+        when(tabs.navigate(7L, URL, true)).thenReturn(Optional.of(new CdpTarget("T1", "", URL)));
         when(transactions.execute(any())).thenAnswer(call -> ((TransactionCallback<Object>)call.getArgument(0)).doInTransaction(
             mock(TransactionStatus.class)));
     }
@@ -177,7 +178,7 @@ class ServiceConnectsTest {
         assertThat(written.getValue().handoff().need()).isEqualTo(HandoffNeed.CONNECTION);
         assertThat(written.getValue().handoff().tab()).isNull();
         verify(bodies).sealArgs(written.getValue(), ServiceConnectArgs.plugin("gmail", true).json());
-        verify(tabs, never()).open(anyLong(), anyString(), anyBoolean());
+        verify(tabs, never()).navigate(anyLong(), anyString(), anyBoolean());
     }
 
 
@@ -226,7 +227,7 @@ class ServiceConnectsTest {
     @DisplayName("관리자가 막은 사이트는 탭을 열지 않는다")
     void blockedSiteDoesNotOpen() {
         assertThat(connects.connect(OWNER, 31L, "https://blocked.example/", false, true)).containsEntry("status", ServiceConnectRequests.BLOCKED_SITE);
-        verify(tabs, never()).open(anyLong(), anyString(), anyBoolean());
+        verify(tabs, never()).navigate(anyLong(), anyString(), anyBoolean());
     }
 
 
@@ -242,7 +243,7 @@ class ServiceConnectsTest {
 
         assertThat(body).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED).containsEntry("handoff_id", id.toString())
             .containsEntry("reused", true);
-        verify(tabs, never()).open(anyLong(), anyString(), anyBoolean());
+        verify(tabs, never()).navigate(anyLong(), anyString(), anyBoolean());
         verify(actions).replaceArgsHash(99L, Sha256.hex(new ServiceConnectArgs("timetreeapp.com", true).json()));
         verify(bodies).sealArgs(open, new ServiceConnectArgs("timetreeapp.com", true).json());
         verify(actions).touchHandoff(eq(99L), any());
@@ -268,7 +269,7 @@ class ServiceConnectsTest {
         when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com")));
 
         assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.NOT_LOGIN_PAGE);
-        verify(tabs).open(7L, URL, true);
+        verify(tabs).navigate(7L, URL, true);
         verify(actions, never()).touchHandoff(anyLong(), any());
     }
 
@@ -282,7 +283,7 @@ class ServiceConnectsTest {
         when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com")));
 
         assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.NOT_LOGIN_PAGE);
-        verify(tabs).open(7L, URL, true);
+        verify(tabs).navigate(7L, URL, true);
     }
 
 
@@ -333,7 +334,7 @@ class ServiceConnectsTest {
     @Test
     @DisplayName("브라우저가 꺼져 있고 켜지 않았으면 browser_stopped 다")
     void stoppedBrowser() {
-        when(tabs.open(7L, URL, false)).thenReturn(Optional.empty());
+        when(tabs.navigate(7L, URL, false)).thenReturn(Optional.empty());
         assertThat(connects.connect(OWNER, 31L, URL, false, false)).containsEntry("status", ServiceConnectRequests.BROWSER_STOPPED);
     }
 

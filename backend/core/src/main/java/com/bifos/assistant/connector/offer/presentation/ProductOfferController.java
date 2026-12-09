@@ -3,14 +3,14 @@ package com.bifos.assistant.connector.offer.presentation;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
-import com.bifos.assistant.connector.offer.application.dto.OfferView;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
-import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.PointsMode;
-import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
-import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.contract.common.ErrorResponse;
+import com.bifos.assistant.shared.contract.common.OfferView;
+import com.bifos.assistant.shared.contract.common.PurchasePointsMode;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.web.OpensRun;
 import java.util.List;
 import java.util.Set;
@@ -23,8 +23,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
@@ -82,7 +82,7 @@ public class ProductOfferController {
         }
         try {
             return new PurchaseApprovalDecision(revision.longValue(), PurchaseApprovalDecision.Decision.valueOf(decision.stringValue()),
-                points.isMissingNode() ? null : PointsMode.valueOf(points.stringValue()),
+                points.isMissingNode() ? null : PurchasePointsMode.valueOf(points.stringValue()),
                 card.isString() ? UUID.fromString(card.stringValue()) : null);
         } catch (IllegalArgumentException ex) {
             throw invalidPurchaseDecision();

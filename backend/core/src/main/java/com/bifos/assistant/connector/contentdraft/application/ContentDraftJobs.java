@@ -1,20 +1,17 @@
 package com.bifos.assistant.connector.contentdraft.application;
 
-import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
-import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
-import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
-import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftBindingAccess;
-import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftJobQueries;
-import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRequests;
+import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTarget;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshotHash;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshotInputs;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
-import com.bifos.assistant.chat.conversation.application.ConversationAccess;
-import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTarget;
+import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftBindingStamp;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftJobPage;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftJobView;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSaveRequestView;
+import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftBindingAccess;
+import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftJobQueries;
+import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRequests;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftException;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraft;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftJob;
@@ -24,21 +21,25 @@ import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftJobStatus;
 import com.bifos.assistant.chat.contentdraft.infra.ContentDraftRepository;
 import com.bifos.assistant.chat.contentdraft.infra.ContentDraftRevisionRepository;
 import com.bifos.assistant.chat.contentdraft.infra.ContentDraftSnapshotRepository;
+import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftActionSummary;
+import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
-import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftSaveTicketPayload;
-import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftBindingStamp;
-import com.bifos.assistant.hermes.application.port.ContentDraftJobNotFound;
-import com.bifos.assistant.hermes.infra.HttpContentDraftSnapshotClient;
-import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftWorkerStatus;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
-import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
+import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftSaveTicketPayload;
+import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftWorkerStatus;
+import com.bifos.assistant.hermes.application.port.ContentDraftJobNotFound;
+import com.bifos.assistant.hermes.infra.HttpContentDraftSnapshotClient;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.contract.common.ContentDraftActionSummary;
+import com.bifos.assistant.shared.contract.common.DraftActionStatusView;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
@@ -416,7 +417,15 @@ public class ContentDraftJobs implements ContentDraftSaveRequests, ContentDraftJ
 
     private static ContentDraftActionSummary summary(ContentDraftJobView view, UUID conversationPublicId) {
         return new ContentDraftActionSummary(view.snapshotId(), view.draftId(), view.revision(), conversationPublicId,
-            view.status(), view.stage(), view.saveClicked(), view.errorCode(), view.errorReason());
+            switch (view.status()) {
+                case PREVIEW_READY -> DraftActionStatusView.PREVIEW_READY;
+                case DISPATCHED -> DraftActionStatusView.DISPATCHED;
+                case SAVING -> DraftActionStatusView.SAVING;
+                case SUCCEEDED -> DraftActionStatusView.SUCCEEDED;
+                case FAILED -> DraftActionStatusView.FAILED;
+                case UNKNOWN -> DraftActionStatusView.UNKNOWN;
+                case STALE -> DraftActionStatusView.STALE;
+            }, view.stage(), view.saveClicked(), view.errorCode(), view.errorReason());
     }
 
 

@@ -203,7 +203,7 @@ function main(argv: string[]): number {
     changes.push(`상태 줄 ${entry.area}/${entry.id}`);
   }
   const entries = readFeatures();
-  writeFileSync(join(REPO_ROOT, FEATURES_DIR, "README.md"), renderRootIndex(entries));
+  writeFileSync(join(REPO_ROOT, FEATURES_DIR, "README.md"), renderRootIndex());
   for (const area of Object.keys(AREA_DATA.areas)) {
     mkdirSync(join(REPO_ROOT, FEATURES_DIR, area), { recursive: true });
     writeFileSync(join(REPO_ROOT, FEATURES_DIR, area, "README.md"), renderAreaIndex(area, entries));

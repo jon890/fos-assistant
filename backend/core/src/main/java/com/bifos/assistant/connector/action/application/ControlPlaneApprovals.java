@@ -224,6 +224,10 @@ public class ControlPlaneApprovals {
             return new Begun(ConnectorActionDetails.view(saved, Optional.empty()), null, null, null);
         }
         action.beginExecution(now);
+        if (ControlPlaneActions.BROWSER_PAGE_ACT.equals(action.toolName()) && approvalBrowser.screenPassedSince(user.id(), action.createdAt())) {
+            var stale = ControlPlaneActionOutcome.failed("그사이 다른 작업이 브라우저 화면을 썼어요. 지금 화면을 읽고 다시 준비해 주세요.", "screen_passed");
+            return new Begun(record(action, stale, now), null, null, null);
+        }
         if (ControlPlaneActions.BROWSER_APPROVAL_TOOLS.contains(action.toolName()) && action.conversationId() != null && wake.attended(action)) {
             // 사람이 이어 가는 카드를 승인한 것은 사용자가 메시지를 보낸 것과 같은 행동이라 연속 상한을 새로 센다(설계 DECISION16).
             // 다음 카드도 사람이 승인해야 하므로 사람 없이 끝없이 돌지 않는다
