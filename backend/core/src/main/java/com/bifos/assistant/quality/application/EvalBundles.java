@@ -132,7 +132,7 @@ public class EvalBundles {
             list.apply(expect.tools()), list.apply(expect.includes()), list.apply(expect.absent()), list.apply(expect.instructionIncludes()),
             expect.cardStatus(), list.apply(expect.noTools()), expect.check(), list.apply(expect.includesAll()), list.apply(expect.toolsSucceeded()), list.apply(expect.sectionsRead()),
             expect.browserGuideFirst(), expect.oneQuestion(), expect.planCard(), list.apply(expect.lastTurnNoTools()),
-            list.apply(expect.lastTurnToolsSucceeded()), expect.asks(), list.apply(expect.askTopics()));
+            list.apply(expect.lastTurnToolsSucceeded()), expect.asks(), list.apply(expect.askTopics()), expect.handoffGuide());
         if (missing[0]) {
             return Optional.empty();
         }
@@ -273,7 +273,7 @@ public class EvalBundles {
                 throw invalid(name, "question " + question.id() + " has an unsupported check " + expect.check());
             }
             if (!bundle.pass().answerQuality() && lists.stream().allMatch(List::isEmpty) && expect.cardStatus() == null
-                && expect.planCard() == null && !expect.oneQuestion() && !expect.asks()) {
+                && expect.planCard() == null && !expect.oneQuestion() && !expect.asks() && !expect.handoffGuide()) {
                 // 기대가 없으면 무엇을 답해도 통과한다. 옛 평가 세트의 형식 검사와 같이 막는다.
                 throw invalid(name, "question " + question.id() + " has no expectation");
             }

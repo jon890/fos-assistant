@@ -52,6 +52,10 @@ export type Handoff = {
   expectedTotalKrw: number | null;
   /** 카드에 보일 한 줄이다. 비서가 멈춘 단계를 쓴 글이나 확인 안내다. 없으면 칸이 없다. */
   note?: string;
+  /** 넘겨받은 화면의 한 줄에 보일 비서 글이다(40자까지). 화면에 그리는 것은 넘겨받은 화면 4번이 한다. 없으면 null 이거나 칸이 없다. */
+  guide?: string | null;
+  /** Control Plane 이 낸 넘기기의 사이트 이름이다. 플러그인 넘기기와 정하지 못한 넘기기는 null 이다. 4번이 정해 둔 글에 붙인다. */
+  siteName?: string | null;
 };
 
 /**
