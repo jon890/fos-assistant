@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.presentation;
 
+import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -31,6 +32,7 @@ import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.HandoffConnections;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
 import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
+import com.bifos.assistant.connector.handoff.application.HandoffViewSites;
 import com.bifos.assistant.connector.handoff.application.WorkSubtaskReads;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionCardView;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionStartView;
@@ -115,7 +117,7 @@ class WorkResponseContractTest {
         when(conversation.id()).thenReturn(10L);
         when(access.requireOwn(any(CurrentUser.class), any(UUID.class))).thenReturn(conversation);
         mvc = MockMvcBuilders.standaloneSetup(
-            new ConnectorHandoffController(handoffs, buttons, logins, connections, relogins, tasks, stops, subtasks, elsewhere, access,
+            new ConnectorHandoffController(handoffs, new HandoffViewSites(mock(BrowserLeftTabs.class)), buttons, logins, connections, relogins, tasks, stops, subtasks, elsewhere, access,
                 currentUser, Clock.systemUTC()),
             new WorkSubtaskController(reads, access, currentUser),
             new DelegatedAskController(answers, access, currentUser),
@@ -156,8 +158,8 @@ class WorkResponseContractTest {
     @DisplayName("열린 넘기기 목록, 닫기, 연결 카드와 연결 시작이 계약의 모양이다")
     void handoffsMatchContract() throws Exception {
         when(handoffs.open(USER, 10L)).thenReturn(List.of(
-            new HandoffView(HANDOFF, "shop", "쇼핑몰", HandoffNeed.PAYMENT, "TAB1", NOW, 10_000L, 12_000L, 3L, "결제를 확인해 주세요"),
-            new HandoffView(UUID.randomUUID(), "shop", "shop", HandoffNeed.LOGIN, null, NOW, null, null, 3L, null)));
+            new HandoffView(HANDOFF, "shop", "쇼핑몰", HandoffNeed.PAYMENT, "TAB1", NOW, 10_000L, 12_000L, 3L, "결제를 확인해 주세요", null, null),
+            new HandoffView(UUID.randomUUID(), "shop", "shop", HandoffNeed.LOGIN, "TAB2", NOW, null, null, 3L, null, "인증 번호를 넣어 주세요", "네이버")));
         when(buttons.view(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(new HandoffCloseView(HandoffCloseResult.CONTINUE, null));
         when(connections.view(USER, 10L, HANDOFF)).thenReturn(
             new ConnectionCardView("shop", "쇼핑몰", "DISCONNECTED", false, true, new ConnectionCardView.OAuth("google", true, List.of("token")),

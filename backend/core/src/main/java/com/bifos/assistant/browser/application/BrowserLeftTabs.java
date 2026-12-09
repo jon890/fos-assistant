@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.application.dto.LeftTabUrls;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.CdpTargets;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -7,6 +8,8 @@ import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import java.net.URI;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -54,11 +57,25 @@ public class BrowserLeftTabs {
      * 읽지 못하면 빈 값이다.
      */
     public Optional<String> url(Long userId, String tab, Instant since) {
+        return urls(userId).flatMap(found -> found.url(tab, since));
+    }
+
+
+    /**
+     * 그 사용자 브라우저의 탭 주소를 한 번에 읽는다. 넘기기 목록 응답이 넘기기마다 탭 목록을 다시 읽지 않게 한다(docs/features/browser/handoff-screen/
+     * design.md 의 「서버의 비서 글(3번)」 4). 브라우저가 켜져 있지 않거나, CDP 주소를 모르거나, 탭 목록을 읽지 못하면 빈 값이다.
+     */
+    public Optional<LeftTabUrls> urls(Long userId) {
         try {
-            Optional<URI> cdp = browsers.findByUserId(userId).filter(browser -> runningSince(browser, since))
-                .map(UserBrowser::containerId).flatMap(runtime::cdpAddress);
-            return cdp.flatMap(address -> targets.list(address).stream().filter(target -> target.id().equals(tab)).findFirst())
-                .map(target -> target.url());
+            Optional<UserBrowser> found = browsers.findByUserId(userId)
+                .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.screenSince() != null);
+            Optional<URI> cdp = found.map(UserBrowser::containerId).flatMap(runtime::cdpAddress);
+            if (cdp.isEmpty()) {
+                return Optional.empty();
+            }
+            Map<String, String> byTab = new HashMap<>();
+            targets.list(cdp.get()).stream().filter(target -> target.url() != null).forEach(target -> byTab.putIfAbsent(target.id(), target.url()));
+            return Optional.of(new LeftTabUrls(found.get().screenSince(), byTab));
         } catch (RuntimeException ex) {
             log.warn("남긴 탭의 주소를 읽지 못했다 userId={} kind={}", userId, ex.getClass().getSimpleName());
             return Optional.empty();
