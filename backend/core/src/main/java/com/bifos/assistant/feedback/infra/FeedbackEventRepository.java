@@ -122,6 +122,11 @@ public interface FeedbackEventRepository extends JpaRepository<FeedbackEvent, Lo
     boolean existsByUserIdAndEventKey(Long userId, String eventKey);
 
 
+    /** 그 사용자의 그 대화에 묶인 그 종류의 사건을 넣은 순서로 낸다. */
+    List<FeedbackEvent> findByUserIdAndConversationIdAndSubjectTypeOrderByIdAsc(
+        Long userId, Long conversationId, FeedbackSubjectType subjectType);
+
+
     /** 그 사용자의 줄 가운데 {@code eventKeys} 에 이미 있는 열쇠다. 이미 남긴 노출을 거르는 데 쓴다. */
     @Query("select e.eventKey from FeedbackEvent e where e.userId = :userId and e.eventKey in :eventKeys")
     List<String> findEventKeys(@Param("userId") Long userId, @Param("eventKeys") Collection<String> eventKeys);
@@ -163,8 +168,12 @@ public interface FeedbackEventRepository extends JpaRepository<FeedbackEvent, Lo
     List<Object[]> countSubjectKeysOfTypes(@Param("eventTypes") Collection<FeedbackEventType> eventTypes);
 
 
-    /** 마지막 사건이 그때보다 앞선 제안의 사용자와 열쇠다. 보관 기간 정리가 제안 단위로 지우려고 읽는다. */
-    @Query("select e.userId, e.subjectKey from FeedbackEvent e group by e.userId, e.subjectKey"
-        + " having max(e.occurredAt) < :before")
+    /**
+     * 마지막 사건이 그때보다 앞선 제안의 사용자와 열쇠다. 보관 기간 정리가 제안 단위로 지우려고 읽는다. 할 일 끝내기 확인 카드
+     * ({@code FOLLOW_UP_CONFIRM})는 대화에 계속 남아야 해서 고르지 않는다. 그 사건은 대화나 사용자를 지울 때 지운다.
+     */
+    @Query("select e.userId, e.subjectKey from FeedbackEvent e"
+        + " where e.subjectType <> com.bifos.assistant.feedback.domain.type.FeedbackSubjectType.FOLLOW_UP_CONFIRM"
+        + " group by e.userId, e.subjectKey having max(e.occurredAt) < :before")
     List<Object[]> findSubjectsLastOccurredBefore(@Param("before") Instant before);
 }

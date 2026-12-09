@@ -82,6 +82,15 @@ public class ReactionLedger {
     }
 
 
+    /** 그 사용자의 그 대화에 묶인 그 종류의 사건을 넣은 순서로 낸다. */
+    @Transactional(readOnly = true)
+    public List<ReactionRecord> eventsOfConversation(Long userId, Long conversationId, FeedbackSubjectType subjectType) {
+        return events.findByUserIdAndConversationIdAndSubjectTypeOrderByIdAsc(userId, conversationId, subjectType).stream()
+            .map(ReactionLedger::record)
+            .toList();
+    }
+
+
     /** 그 카드의 그 항목의 마지막 제어 사건이다. 없으면 비어 있다. */
     @Transactional(readOnly = true)
     public Optional<ReactionRecord> latestControl(Long userId, String cardKey, String subjectKey) {

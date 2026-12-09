@@ -20,6 +20,11 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.feedback.application.DecisionFeedbackCleaner;
 import com.bifos.assistant.feedback.application.ReactionLedger;
+import com.bifos.assistant.feedback.application.dto.ControlEntry;
+import com.bifos.assistant.feedback.application.dto.FeedbackEntry;
+import com.bifos.assistant.feedback.domain.type.FeedbackActor;
+import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
+import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -268,6 +273,25 @@ class AttentionReactionControlTest {
             .as("숨김은 남는다")
             .containsExactly("FAILURES:DISMISSED");
         assertThat(items(CardKey.FAILURES)).as("정리 뒤에도 숨겨져 있다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("할 일 끝내기 확인 카드의 사건은 보관 기간이 지나도 지우지 않고, 같은 때의 할 일 제안 사건만 지운다")
+    void keepsFollowUpConfirmCardsAfterRetention() {
+        String card = "follow_up_confirm:1:" + UUID.randomUUID();
+        String proposal = "follow_up:" + UUID.randomUUID();
+        ledger.append(new ControlEntry(FeedbackEntry.ofKey(dad.id(), FeedbackSubjectType.FOLLOW_UP_CONFIRM, card,
+            FeedbackEventType.SURFACED, FeedbackActor.AGENT, NOW), null, null, card));
+        ledger.append(new ControlEntry(FeedbackEntry.ofKey(dad.id(), FeedbackSubjectType.FOLLOW_UP, proposal,
+            FeedbackEventType.SURFACED, FeedbackActor.AGENT, NOW), null, null, null));
+
+        cleaner.clean(NOW.plus(Duration.ofDays(400)));
+
+        assertThat(jdbc.queryForList(
+            "SELECT subject_key FROM decision_feedback_event WHERE user_id = ?", String.class, dad.id()))
+            .as("카드 사건만 남는다")
+            .containsExactly(card);
     }
 
 
