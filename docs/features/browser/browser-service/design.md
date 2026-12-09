@@ -242,7 +242,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 | 서비스 동작 | 요청 본문 | 성공 응답의 `result` | 닿지 못하면 다시 보내기 |
 | --- | --- | --- | --- |
 | `screen.tabs` | `{ pluginTabs }`. Control Plane 이 아는 중계 탭의 번호, 활성 상태와 보호 여부 | `{ currentTabId, tabs: [{ id, url }] }`. 살아 있는 창이 없으면 `currentTabId: null` | 한 번. `screen` 은 다시 보내지 않는다 |
-| `screen.read` | `{ blockedSites, ownedSites, pluginTabs, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page }`. `page` 는 기존 `PageReadScript` 결과 | 한 번 |
+| `screen.read` | `{ blockedSites, ownedSites, pluginTabs, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page }`. `page` 는 읽기 식의 원값(`PageReadScript.parse` 전) | 한 번 |
 | `screen.screenshot` | `{ blockedSites, ownedSites, pluginTabs, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, mimeType, imageBase64 }`. 기존 사진 형식과 크기 상한 적용 | 한 번 |
 | `document.read` | `{ url, blockedSites, ownedSites }` | `{ beforeUrl, afterUrl, status, location?, htmlBase64?, contentType? }`. `status` 는 사이트의 HTTP 상태 코드 | 한 번 |
 | `screen.trim` | `{ pluginTabs, maxAttached, guardedTabIds, finishing, onlyOverflow }` | `{}`. 기존 맞추기와 일 끝 정리를 실행 | 다시 보내지 않는다 |
@@ -250,6 +250,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 | `screen.recover` | `{ tabId }`. 렌더러가 죽은 탭 | `{}`. 기존 렌더러 종료 처리를 실행 | 다시 보내지 않는다 |
 | `screen.temporary.open` | `{}`. 로그인 끝 확인이 부른다 | `{ tabId }` | 다시 보내지 않는다 |
 
+- `screen.read`의 `page`에는 격리된 실행 공간에서 읽기 식이 반환한 원값을 담는다. 글자 수와 요소 수 제한, 막힌 링크를 사람 몫으로 표시하는 처리, `shotUnsafe` 판정은 Control Plane의 `PageReadScript.parse`가 맡는다. TypeScript 원본은 누르기와 초점 옮기기의 `__COMMAND__` 분기까지 담고 `screen.read`는 명령 null로 실행한다. 이미지 검사는 Java가 도메인 목록과 상한을 치환한 기존 식과 TypeScript 식의 원값을 각각 직렬화해 바이트 단위로 대조한다.
 - `pluginTabs` 의 원소는 `{ id, active, guarded }` 다. 서비스는 창의 뜬 순서와 부모 관계를 기억하고 요청마다 중계 탭의 활성과 보호 여부를 반영한다. 연결을 복구할 때는 연 창 관계와 CDP 탭 목록으로 순서를 되살린다. 창 사건과 목록이 잠깐 어긋나면 살아 있는 목록과 다시 맞추고 한 요청에는 고른 창 하나만 쓴다. `screen.tabs` 와 두 화면 읽기는 창을 열거나 닫거나 앞으로 가져오지 않는다. 주소로 가기처럼 창이 꼭 필요한 기존 호출만 빈 화면을 만든다.
 - 주소로 가기, 누르기, 묶음 조작, 원격 화면 입력은 각 단계가 옮길 때까지 CDP 중계를 쓴다. Control Plane 이 승인과 차례 줄, 잠금, 닫아도 되는지의 판정을 갖는다. `screen.trim` 은 기존 정리 호출 자리에서만 쓰고 사람 차지, 로그인, 지킬 창의 기존 규칙을 그대로 적용한다.
 - 사진은 지금의 비밀번호 칸 가림, 비밀 칸과 막는 사이트의 끼워진 화면 판정, 문서가 바뀌었을 때의 폐기를 그대로 옮긴다. Control Plane 은 사진을 서명된 응답에서 받은 뒤 기존 도구 응답의 모양으로 바꾸고 가림 규칙을 적용한다.
@@ -360,6 +361,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 - **3번 이미지 PR**: Playwright 연결과 창 추적, 내부 동작과 실패 code 를 추가한다. 읽기 식은 TypeScript 원본으로 옮겨 기존과 같은 격리된 실행 공간에서 돌린다. 합성 페이지에서 기존 읽기 식과 같은 입력을 주고 직렬화한 결과를 바이트 단위로 비교한다. 사진의 가림, 임시 문서의 첫 응답과 정리, 서비스 정지나 종료 뒤 열린 창과 부모 관계, 열린 확인 창을 유지한 재연결 실패와 회복을 실제 이미지로 확인한다. 페이지에서 loopback 서비스 동작과 CDP 연결을 열 수 없는지 검사한다. 합성 화면 글, 사진, HTML, 쿼리가 든 주소는 기록에서 찾지 못하고 도구 결과와 같은 사이트 이름은 찾는지, 원격 화면의 목록 조회는 줄을 만들지 않는지 본다. 서비스 연결 전후를 포함해 메모리와 프로세스 수도 다시 잰다.
 - **3번 이미지 빌드와 CI**: `browser-image/` 에 `package.json` 과 `package-lock.json` 을 두고 빌드의 Node 단계에서 `npm ci --omit=dev --ignore-scripts` 로 설치한다. 최종 이미지에는 실행에 쓰는 의존만 복사한다. `.github/workflows/ci.yml` 의 이미지 단위 테스트와 `scripts/dev/check-local.ts` 의 해당 검사도 같은 lockfile 로 설치하고 기존 `node --test` 를 돌린다. `.github/workflows/browser-image.yml` 의 PR 과 정기 이미지 검사가 연결 실측을 재현한다. `.github/dependabot.yml` 에 `/browser-image` 의 `npm` 항목을 추가한다. `/web` 과 같은 보안 갱신 정책을 쓰고, Playwright 일반 버전 갱신은 이미지 회귀 검사를 붙인 PR 로 다룬다.
 - **3번 Control Plane PR**: 새 이미지 배포 뒤 합친다. `browser.service` 가 요청과 응답 검증을 맡고, `ConnectorSiteOwners` 에 목록 조회를 더한다. 비서 도구와 문서 읽기를 서비스로 보내면서 기존 도구용 CDP 읽기와 사진, `BrowserDocumentResponse` 의 임시 문서 처리, 도구 진입점의 선행 탭 조회, `BrowserCurrentScreen` 의 도구용 창 선택과 정리 코드를 지운다. 아직 CDP 로 조작하는 호출이 재사용하는 읽기 식은 TypeScript 원본에서 만든 리소스를 커밋한다. CI 가 그 원본에서 다시 만들어 커밋한 리소스와 바이트로 대조한다. 원격 화면의 중계 목록 경로와 임시 탭을 닫는 로그인 확인은 남은 단계에서 옮긴다.
+- 다음 Control Plane PR은 이미지에 둔 도메인 목록과 상한을 원본으로 삼아 backend 읽기 리소스를 생성한다. 그전에는 저장소 단위 테스트가 이미지 값과 Java 값을 대조한다.
 - **3번 Control Plane 검사**: 서비스 대역으로 사전 차단의 요청 0건, 정상 읽기와 사진의 동작 요청 한 번, 반환 주소 차단과 조회한 플러그인 안내, 중계가 쥔 창의 자손과 지킬 창의 읽기 거절을 본다. 그룹 차단과 플러그인 소유에 함께 걸리는 주소는 `blocked_site` 로 끝나고 연결 카드를 띄우지 않는지, 지킬 창 목록 조회가 실패하면 서비스에 보내지 않는지 확인한다. 읽기 중 사람이 가져간 경우 결과를 폐기하는지와 재시도, 원격 화면의 짧은 마감과 중계 연결도 확인한다. `ready` 는 기존 버전 확인이며 읽기 요청은 별도 탭 목록 호출 없이 한 번이다. 준비 확인을 포함한 전체 시간도 같은 페이지에서 옮기기 전과 후에 각각 10번 재어 중앙값을 PR 에 기록한다. 스펙의 성능 기준과 기존 도구 테스트, 배포 뒤 평가 묶음 비교를 적용한다.
 - **4번부터 9번**: 번호 하나가 이미지 PR 과 Control Plane PR 한 쌍이고, 8번은 플러그인마다 한 쌍이다. 단계를 시작하기 전에 이 문서에 그 단계의 절을 더한다.
 - 1번과 2번은 화면 하나 PR1 과 브라우저 잠금 PR1 을 기다리지 않는다. 2번이 고치는 `UserBrowserRevival`, `UserBrowserSweeper` 는 두 PR 이 고치는 차례 줄, 도구와 겹치는 줄이 적다. 겹치면 나중에 머지되는 쪽이 맞춘다.
