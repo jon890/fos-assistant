@@ -1,0 +1,45 @@
+{
+  "name": "follow-up-confirm-card-pr2",
+  "description": "할 일 끝내기 확인 카드를 대화 화면에 그린다",
+  "pr_scope": "대화 화면이 확인 카드 목록을 읽어 답 아래(숨은 답의 ASK 카드는 대화 맨 아래)에 그리고, 끝냄과 끝내지 않기 단추로 지금 할 일 끝냄 API 와 그대로 둠 API 를 부른다.",
+  "deferred": [
+    {
+      "what": "PR3 끝내기 도구의 카드 연결(도구가 카드 사건을 만들고 결과 글과 품질 묶음을 고친다)",
+      "why": "화면이 먼저 나가야 카드를 눌러 달라는 답에 카드가 없는 때가 생기지 않는다(설계 DECISION8)",
+      "after": "이 PR 머지"
+    },
+    {
+      "what": "PR4 할 일 판정의 바깥 글 범위",
+      "why": "카드와 상관없는 안전 판정 변경이라 따로 둔다(설계 DECISION8)",
+      "after": "없음"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-09",
+  "spec": "docs/features/proactive/follow-up-confirm-card/spec.md",
+  "design": "docs/features/proactive/follow-up-confirm-card/design.md",
+  "verification_plan": "phase-01.md",
+  "requirements": [
+    "REQ1",
+    "REQ2",
+    "REQ4",
+    "REQ5",
+    "REQ11"
+  ],
+  "total_phases": 1,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ2",
+        "REQ4",
+        "REQ5",
+        "REQ11"
+      ]
+    }
+  ]
+}
