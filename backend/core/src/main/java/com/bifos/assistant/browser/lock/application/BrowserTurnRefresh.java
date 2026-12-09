@@ -13,17 +13,21 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** 브라우저와 카드에서 읽은 상태를 사용자별 차례 줄의 잠금 안에서 반영한다. */
 @Slf4j
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class BrowserTurnRefresh {
-    private BrowserTurnRefresh() {}
 
-    record Result(Optional<String> granted, boolean cleanup, String expired) {}
+    record Result(Optional<String> granted, boolean cleanup, String expired) {
+    }
+
 
     static Result apply(BrowserTurnLine line, Map<String, HolderState> states, long since, Instant now,
-                        BrowserTurnProperties properties, Optional<HumanCharge> human, Optional<BrowserTurnHolders.HandoffSeat> handoff,
-                        boolean remoteOpen, Set<String> keys) {
+        BrowserTurnProperties properties, Optional<HumanCharge> human, Optional<BrowserTurnHolders.HandoffSeat> handoff,
+        boolean remoteOpen, Set<String> keys) {
         // 묻는 동안 다시 청하거나 손댄 열쇠의 답은 그 전 상태라 버린다. 이어 가 브라우저를 쓰는 열쇠를 옛 상태로 놓지 않는다
         states.keySet().removeIf(key -> line.touched.getOrDefault(key, 0L) > since);
         Duration resumeHold = properties.resumeHold();
@@ -77,6 +81,7 @@ final class BrowserTurnRefresh {
         return new Result(granted, cleanup, expired);
     }
 
+
     private static void settleHolder(BrowserTurnLine line, HolderState state, Instant now, BrowserTurnProperties current) {
         BrowserTurnHolder holder = line.holder;
         if (holder.seat) {
@@ -120,6 +125,7 @@ final class BrowserTurnRefresh {
             }
         }
     }
+
 
     /** 사람 차지인가. 읽지 못했으면 사람 차지로 보고 차례를 주지 않는다. */
     static boolean humanHolds(Optional<HumanCharge> human) {

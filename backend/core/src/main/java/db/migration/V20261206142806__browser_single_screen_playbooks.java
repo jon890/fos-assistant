@@ -135,7 +135,8 @@ public class V20261206142806__browser_single_screen_playbooks extends BaseJavaMi
     }
 
 
-    private record Stored(long id, int revision) {}
+    private record Stored(long id, int revision) {
+    }
 
 
     private static Map<String, String> resources() {

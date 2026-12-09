@@ -358,13 +358,14 @@ final class BrowserTurnLine {
         HANDED(BrowserTurnReason.HANDED),
         PENDING(BrowserTurnReason.HELD);
 
+
         final BrowserTurnReason answer;
+
 
         BrowserSeatCause(BrowserTurnReason answer) {
             this.answer = answer;
         }
     }
-
 
     /** 이 줄에서 브라우저 차례를 쥔 쪽이다. */
     static final class BrowserTurnHolder {

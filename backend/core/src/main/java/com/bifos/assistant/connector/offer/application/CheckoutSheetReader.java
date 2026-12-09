@@ -6,10 +6,12 @@ import java.util.ArrayList;
 import java.util.Optional;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** 플러그인이 읽은 주문서의 필수값과 결제 수단을 확인한다. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class CheckoutSheetReader {
-    private CheckoutSheetReader() {}
 
     static CheckoutDraft.Sheet readSheet(JsonNode result, JsonNode choice, Optional<String> rememberedCard) {
         if (result == null || !"READY".equals(text(result, "status")) || !"KRW".equals(text(result, "currency"))

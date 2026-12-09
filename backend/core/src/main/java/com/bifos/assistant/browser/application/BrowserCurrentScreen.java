@@ -117,7 +117,9 @@ public class BrowserCurrentScreen {
                     log.warn("browser window close failed kind={}", ex.getClass().getSimpleName());
                 }
             }
-            try (var session = connector.connectBrowser(cdp, ignored -> {}, () -> {})) {
+            try (var session = connector.connectBrowser(cdp, ignored -> {
+            }, () -> {
+            })) {
                 int frames = 0;
                 for (var info : session.send("Target.getTargets", Map.of()).join().path("targetInfos")) {
                     if ("iframe".equals(info.path("type").asString(""))) {

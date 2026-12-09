@@ -30,8 +30,8 @@ public interface BrowserTurnHolders {
     }
 
 
-    record HandoffSeat(String key, Long conversationId, Instant at) {}
-
+    record HandoffSeat(String key, Long conversationId, Instant at) {
+    }
 
     /** 차례 줄이 열쇠를 다루는 방법을 정하는 상태다. */
     enum HolderState {

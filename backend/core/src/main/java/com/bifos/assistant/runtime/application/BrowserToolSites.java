@@ -117,9 +117,6 @@ public class BrowserToolSites {
     }
 
 
-
-
-
     private static String key(Long executionId, String toolCallId) {
         return executionId + "\n" + toolCallId;
     }

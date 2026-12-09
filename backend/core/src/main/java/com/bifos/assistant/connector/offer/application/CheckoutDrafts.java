@@ -330,8 +330,8 @@ class CheckoutDrafts {
         boolean passed = evidence != null && browsers.screenPassedSince(offer.userId(), draft.screenObservedAt());
         var action = passed ? payments.screenPassed(binding, origin, paymentTool, offer.id(), draft.expiry())
             : evidence != null ? payments.approved(binding, origin, paymentTool, offer.id(), draft.expiry(), evidence)
-            : payments.ended(binding, origin, paymentTool, offer.id(), draft.expiry(),
-                request.decision() == PurchaseApprovalDecision.Decision.MANUAL ? draft.sheet().tab() : null);
+                : payments.ended(binding, origin, paymentTool, offer.id(), draft.expiry(),
+                    request.decision() == PurchaseApprovalDecision.Decision.MANUAL ? draft.sheet().tab() : null);
         offer.attach(action.id());
         seal(offer, draft.end());
         ProductOfferIntakeService.publishAfterCommit(events, offer);

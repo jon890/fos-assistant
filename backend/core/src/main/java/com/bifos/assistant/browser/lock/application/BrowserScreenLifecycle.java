@@ -42,8 +42,7 @@ public class BrowserScreenLifecycle {
 
     boolean pass(Long userId, Instant now) {
         Instant written = now.truncatedTo(ChronoUnit.MICROS);
-        boolean changed = Boolean.TRUE.equals(transactions.execute(status -> running(userId).map(browser ->
-            browsers.passScreen(userId, UserBrowserStatus.RUNNING, browser.startedAt(), written) == 1).orElse(false)));
+        boolean changed = Boolean.TRUE.equals(transactions.execute(status -> running(userId).map(browser -> browsers.passScreen(userId, UserBrowserStatus.RUNNING, browser.startedAt(), written) == 1).orElse(false)));
         if (changed) {
             firstPass.merge(userId, written, (a, b) -> a.isBefore(b) ? a : b);
         }
@@ -80,9 +79,7 @@ public class BrowserScreenLifecycle {
     private void trim(Long userId, boolean finishing, boolean onlyOverflow) {
         login.exclusive(userId, () -> {
             if (!login.held(userId) && !charge.human(userId)) {
-                running(userId).filter(browser -> !browser.heldByHuman()).ifPresent(browser ->
-                    runtime.cdpAddress(browser.containerId()).ifPresent(cdp ->
-                        screens.trim(browser.id(), cdp, properties.current().attachedWindowMax(), login.guarded(userId), finishing, onlyOverflow)));
+                running(userId).filter(browser -> !browser.heldByHuman()).ifPresent(browser -> runtime.cdpAddress(browser.containerId()).ifPresent(cdp -> screens.trim(browser.id(), cdp, properties.current().attachedWindowMax(), login.guarded(userId), finishing, onlyOverflow)));
             }
             return null;
         });

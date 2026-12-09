@@ -34,6 +34,7 @@ final class FinancialPrepareRejected extends ApiException {
         return Optional.ofNullable(declared);
     }
 
+
     /**
      * 플러그인 상태를 읽지 못한 일시 장애인가. 대시보드 호출이 던진 예외와, 그 호출을 감싼 연결 상태 단계의 거절이다. 연결 상태 단계는 상태가
      * 꺼졌을 때도 같은 거절이라 가르지 못한다. 그때도 기다림을 두면 수명이 끝낸다.

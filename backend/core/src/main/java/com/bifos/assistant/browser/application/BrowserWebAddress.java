@@ -2,16 +2,17 @@ package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.domain.BlockedSites;
 import java.net.InetAddress;
-import java.net.URI;
 import java.util.function.Predicate;
 import tools.jackson.databind.JsonNode;
 import java.net.UnknownHostException;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** 브라우저가 접근할 수 있는 공개 웹 주소를 판정한다. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class BrowserWebAddress {
-    private BrowserWebAddress() {}
 
     /** 0 으로 시작하지 않는 네 마디 십진 IPv4 표기다. */
     private static final Pattern IPV4 = Pattern.compile("^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$");
@@ -19,6 +20,7 @@ final class BrowserWebAddress {
     /** 받는 호스트 모양이다. 괄호 든 IPv6 이거나 소문자 ASCII 이름이다. */
     private static final Pattern HOST = Pattern.compile("^(\\[[0-9a-f:.]+]|[a-z0-9._-]+)$");
     private static final Pattern NUMERIC = Pattern.compile("^(0x[0-9a-f]*|[0-9]+)(\\.(0x[0-9a-f]*|[0-9]+))*$");
+
 
     /**
      * 사람이 보는 웹 주소인지 본다. {@code http}, {@code https} 이고, 브라우저 망 안이나 그 기계를 가리키는 주소(localhost, 점 없는 호스트,
@@ -65,6 +67,7 @@ final class BrowserWebAddress {
         byte[] bytes = address.getAddress();
         return bytes.length == 16 && (bytes[0] & 0xfe) == 0xfc;
     }
+
 
     /**
      * 끼워진 화면들이 지금 있는 주소가 모두 읽어도 되는 주소인가. 페이지가 꾸미지 못하는 CDP 의 frame 주소라, 끼운 뒤 다른 곳으로 옮겨 간 화면도

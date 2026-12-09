@@ -42,7 +42,6 @@ public class ConnectorBrowserTurnHolders implements BrowserTurnHolders {
     private final ConnectorBrowserHumanCards humanCards;
     private final ObjectProvider<BrowserQueuedApprovals> approvals;
 
-
     private final ConnectorActionRepository actions;
     private final ObjectProvider<SubtaskOfferWaits> offers;
     private final DelegatedAskRepository asks;
