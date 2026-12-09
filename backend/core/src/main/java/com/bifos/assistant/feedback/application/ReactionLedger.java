@@ -111,6 +111,13 @@ public class ReactionLedger {
     }
 
 
+    /** 그 사용자의 그 {@code event_key} 사건이다. 없으면 비어 있다. */
+    @Transactional(readOnly = true)
+    public Optional<ReactionRecord> byEventKey(Long userId, String eventKey) {
+        return events.findByUserIdAndEventKey(userId, eventKey).map(ReactionLedger::record);
+    }
+
+
     /** 그 사용자의 줄 가운데 {@code eventKeys} 에 이미 있는 열쇠다. */
     @Transactional(readOnly = true)
     public Set<String> existingKeys(Long userId, Collection<String> eventKeys) {
@@ -174,6 +181,7 @@ public class ReactionLedger {
             event.reasonCode(),
             event.cardKey(),
             event.untilAt(),
-            event.occurredAt());
+            event.occurredAt(),
+            event.conversationId());
     }
 }

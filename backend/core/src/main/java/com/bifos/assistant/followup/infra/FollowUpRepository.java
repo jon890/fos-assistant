@@ -22,6 +22,10 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
     Optional<FollowUp> findByPublicIdAndUserId(UUID publicId, Long userId);
 
 
+    /** 그 사용자의 줄 가운데 그 공개 식별자들이다. 확인 카드가 가리키는 할 일을 한 번에 읽는다. */
+    List<FollowUp> findByUserIdAndPublicIdIn(Long userId, Collection<UUID> publicIds);
+
+
     /**
      * 주인의 할 일을 상태나 칸을 바꾸기 전에 잠그고 읽는다. 남의 줄과 없는 줄을 같은 빈 값으로 숨긴다.
      *

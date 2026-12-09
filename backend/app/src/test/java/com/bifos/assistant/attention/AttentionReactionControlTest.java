@@ -290,8 +290,8 @@ class AttentionReactionControlTest {
 
         assertThat(jdbc.queryForList(
             "SELECT subject_key FROM decision_feedback_event WHERE user_id = ?", String.class, dad.id()))
-            .as("카드 사건만 남는다")
-            .containsExactly(card);
+                .as("카드 사건만 남는다")
+                .containsExactly(card);
     }
 
 

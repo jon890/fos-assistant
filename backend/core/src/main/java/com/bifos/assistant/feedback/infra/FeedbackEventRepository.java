@@ -122,6 +122,9 @@ public interface FeedbackEventRepository extends JpaRepository<FeedbackEvent, Lo
     boolean existsByUserIdAndEventKey(Long userId, String eventKey);
 
 
+    Optional<FeedbackEvent> findByUserIdAndEventKey(Long userId, String eventKey);
+
+
     /** 그 사용자의 그 대화에 묶인 그 종류의 사건을 넣은 순서로 낸다. */
     List<FeedbackEvent> findByUserIdAndConversationIdAndSubjectTypeOrderByIdAsc(
         Long userId, Long conversationId, FeedbackSubjectType subjectType);

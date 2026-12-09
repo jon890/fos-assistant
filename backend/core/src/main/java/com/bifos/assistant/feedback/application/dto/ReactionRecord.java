@@ -10,6 +10,7 @@ import java.time.Instant;
  * @param reasonCode 정형 까닭. 제어 사건은 단추 이름이고, 노출과 열기는 후보의 계기와 판정이다
  * @param cardKey 제어가 걸린 카드 열쇠. 카드와 무관한 사건이면 null
  * @param untilAt 미루기가 끝나는 시각. 미루기가 아니면 null
+ * @param conversationId 사건이 묶인 대화의 번호. 대화와 무관하거나 대화를 지웠으면 null
  */
 public record ReactionRecord(
     Long id,
@@ -20,5 +21,6 @@ public record ReactionRecord(
     String reasonCode,
     String cardKey,
     Instant untilAt,
-    Instant occurredAt) {
+    Instant occurredAt,
+    Long conversationId) {
 }
