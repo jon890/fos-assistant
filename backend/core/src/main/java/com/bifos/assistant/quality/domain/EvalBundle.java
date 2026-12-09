@@ -235,7 +235,8 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param asks 참이면 사용자에게 무언가를 물어야 한다. 마지막 답의 물음표 문장, 답 끝 {@code <ask>} 의 질문, 시작 전 계획 카드의 조건 질문, 맡긴 일의 열린
      * 질문 카드 가운데 하나라도 있으면 묻기로 본다. 무엇을 물을지는 모델이 정하므로 묻는 칸은 보지 않는다
      * @param askTopics 물은 질문들에 든 낱말 무리가 둘 이상이면 실패다. 항목 하나가 프로필 칸 하나의 낱말을 {@code |} 로 나눠 적는다. 한 답에 프로필 칸을
-     * 하나만 묻는지 본다({@code docs/features/memory/user-profile/design.md} 의 「검증 전략」). 비워 두면 보지 않는다
+     * 하나만 묻는지 본다({@code docs/features/memory/user-profile/design.md} 의 「검증 전략」). 글 질문, 답 끝 {@code <ask>}, 질문 카드만
+     * 센다. 시작 전 계획 카드의 조건 질문과, 그 카드에 조건을 넣어 달라고 안내하는 답 글은 세지 않는다. 비워 두면 보지 않는다
      */
     public record EvalExpect(
         List<String> links,

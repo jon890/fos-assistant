@@ -146,7 +146,7 @@ export function BrowserScreen({
         aria-modal={expanded ? true : undefined}
         className={cn(
           "flex flex-col gap-3 bg-background",
-          fill && "min-h-0 flex-1",
+          fill && "min-h-0 flex-1 gap-2",
           expanded && "fixed inset-0 z-50 h-dvh w-full overflow-y-auto p-3",
         )}
       >

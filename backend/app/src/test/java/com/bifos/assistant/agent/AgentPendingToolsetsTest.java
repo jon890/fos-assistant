@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -17,6 +18,7 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient.ToolsetCatalogEntry;
 import com.bifos.assistant.notification.domain.Notification;
@@ -41,7 +43,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.client.HttpClientErrorException;
 
 /**
  * 켜지 못한 기본 도구를 Control Plane 이 요청 밖에서 다시 켜는지, 관리자가 끈 뒤에는 다시 켜지 않는지 본다(스펙 generated-image
@@ -182,6 +187,41 @@ class AgentPendingToolsetsTest {
 
         assertThat(waiting()).containsExactly("image_gen");
         assertThat(notices()).singleElement().satisfies(notice -> assertThat(notice.body()).contains("지윤", "Hermes"));
+    }
+
+
+    @Test
+    @DisplayName("profile 설정 때문에 Hermes 가 거절하면 더 기다리지 않고 관리자에게 한 번 알린다. 다음 차례에 다시 쓰지 않는다")
+    void stopsWaitingWhenProfileConfigRejectsTheWrite() {
+        when(toolsets.readEnabled(anyString(), eq(PROFILE))).thenReturn(List.of("web"));
+        ApiException unreachable = new ApiException(ErrorCode.HERMES_UNAVAILABLE, "could not write Hermes toolsets");
+        // 앞서 무응답으로 세 번 실패해 「계속 다시 시도해요」 알림이 남은 뒤, plugin 이 profile 설정 때문에 거절한다.
+        doThrow(unreachable, unreachable, unreachable, HermesRequestRejected.ofProfileConfigConflict(
+            ErrorCode.HERMES_UNAVAILABLE,
+            "could not write Hermes toolsets",
+            HttpClientErrorException.create(
+                HttpStatus.BAD_REQUEST,
+                "Bad Request",
+                HttpHeaders.EMPTY,
+                "{\"code\":\"profile_config_conflict\"}".getBytes(StandardCharsets.UTF_8),
+                StandardCharsets.UTF_8)))
+                    .when(toolsets)
+                    .writeApiServerInSandbox(anyString(), anyList(), anyString());
+
+        for (int round = 0; round < 3; round++) {
+            pending.attemptAll();
+        }
+        assertThat(notices()).as("세 번 이어진 무응답은 알린다").hasSize(1);
+        pending.attemptAll();
+        pending.attemptAll();
+
+        verify(toolsets, times(4)).writeApiServerInSandbox(anyString(), anyList(), anyString());
+        assertThat(waiting()).isEmpty();
+        assertThat(notices()).hasSize(2);
+        assertThat(notices().stream().filter(Notification::unread).toList()).singleElement().satisfies(notice -> {
+            assertThat(notice.kind()).isEqualTo(NotificationKind.DEFAULT_TOOLS_PENDING);
+            assertThat(notice.body()).contains("지윤", "그림 만들기", "profile 의 설정", "다시 시도하지 않");
+        });
     }
 
 

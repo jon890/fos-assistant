@@ -217,7 +217,7 @@ function MonthDaySelects({
         aria-label={`${label} 달`}
         value={month}
         disabled={disabled}
-        wrapperClassName="w-24"
+        className="w-24"
         onChange={(event) => onChange({ month: event.target.value, day })}
       >
         <option value="">달</option>
@@ -232,7 +232,7 @@ function MonthDaySelects({
         aria-label={`${label} 날`}
         value={day}
         disabled={disabled}
-        wrapperClassName="w-24"
+        className="w-24"
         onChange={(event) => onChange({ month, day: event.target.value })}
       >
         <option value="">날</option>

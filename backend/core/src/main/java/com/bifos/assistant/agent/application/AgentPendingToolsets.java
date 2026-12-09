@@ -173,6 +173,7 @@ public class AgentPendingToolsets {
             }
             case SANDBOX_UNAVAILABLE -> notice(agent, names, Cause.SANDBOX);
             case SKILL_REQUESTS_SECRETS -> skipShell(agent, names);
+            case PROFILE_CONFLICT -> giveUp(agent, names);
         }
     }
 
@@ -188,6 +189,19 @@ public class AgentPendingToolsets {
         if (remaining.isEmpty()) {
             resolveNotices(agent);
         }
+    }
+
+
+    /**
+     * profile 설정 때문에 Hermes 가 거절한 이름을 더 기다리지 않고 관리자에게 한 번 알린다. 다시 보내도 같은 거절이라 차례마다 시도하면
+     * 경고만 쌓인다. 운영자가 profile 설정을 고친 뒤 관리자가 에이전트 도구 화면에서 켠다.
+     */
+    private void giveUp(Agent agent, List<String> names) {
+        log.warn("profile 설정 때문에 Hermes 가 기본 도구 쓰기를 거절했다. 더 기다리지 않는다 agent={} names={}", agent.code(), names);
+        agents.writePendingDefaultToolsets(agent.id(), null);
+        // 「계속 다시 시도해요」 같은 앞 까닭의 알림은 더 맞지 않으므로 읽음으로 바꾸고 이 까닭만 남긴다.
+        resolveNotices(agent);
+        notice(agent, names, Cause.CONFLICT);
     }
 
 
@@ -276,7 +290,9 @@ public class AgentPendingToolsets {
         /** 더는 남기지 않는다. 배포 전에 남긴 알림을 읽음으로 바꾸려고 이름을 둔다. */
         SKILL("비밀값을 요청하는 올린 스킬이 있어요. 그 스킬을 지우면 스스로 켜요.", "비밀값을 요청하는 올린 스킬이 있어. 그 스킬을 지우면 스스로 켜."),
         FAILED("Hermes 가 도구 설정을 받지 않았어요. Hermes 와 대시보드 plugin 의 상태를 확인해 주세요. 계속 다시 시도해요.",
-            "Hermes 가 도구 설정을 받지 않았어. Hermes 와 대시보드 plugin 의 상태를 확인해 줘. 계속 다시 시도해.");
+            "Hermes 가 도구 설정을 받지 않았어. Hermes 와 대시보드 plugin 의 상태를 확인해 줘. 계속 다시 시도해."),
+        CONFLICT("그 profile 의 설정이 이 도구를 켜는 것을 막고 있어요. 다시 시도하지 않아요. 운영에서 profile 설정을 고친 뒤 에이전트 도구 화면에서 켜 주세요.",
+            "그 profile 의 설정이 이 도구를 켜는 것을 막고 있어. 다시 시도하지 않아. 운영에서 profile 설정을 고친 뒤 에이전트 도구 화면에서 켜 줘.");
 
 
         private final String reason;

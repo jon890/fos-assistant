@@ -2,6 +2,10 @@ import type { Locator, Page, TestInfo } from "@playwright/test";
 import {
   RESULT_FOLDED_PROBE,
   RESULT_LINES_PROBE,
+  RESULT_LINK_ATTR,
+  RESULT_LINK_NAME,
+  RESULT_LINK_PROBE,
+  RESULT_LINK_URL,
   RESULT_RECEIPT_PROBE,
 } from "../../../test/e2e/fake-hermes.ts";
 import { contrast, readDrawnPair } from "./color.ts";
@@ -77,6 +81,30 @@ test("아침 브리핑 모양의 답은 이모지와 한 문장의 줄 목록 �
 
   await expectReadable(page, [card.getByRole("heading"), card.getByText("오후에 비 소식이 있어 우산을 챙기세요")]);
   await shoot(page, card, testInfo, "lines");
+});
+
+test("아침 브리핑 줄의 긴 주소는 잘리지 않고 항목 이름이 그 주소로 가는 링크로 보인다", async ({ page }) => {
+  await page.goto("/new");
+  await page.getByRole("textbox", { name: "메시지" }).fill(RESULT_LINK_PROBE);
+  await page.getByRole("button", { name: "보내기", exact: true }).click();
+  const answer = page.getByTestId("assistant-message").last();
+  await expect(answer.getByRole("button", { name: "답 복사", exact: true })).toBeVisible();
+  const card = answer.getByTestId("result-card");
+
+  await expect(card).toHaveAttribute("data-layout", "lines");
+  const markdownLink = card.getByRole("link", { name: RESULT_LINK_NAME });
+  await expect(markdownLink).toHaveAttribute("href", RESULT_LINK_URL);
+  await expect(markdownLink).toHaveAttribute("target", "_blank");
+  await expect(markdownLink).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(markdownLink).toHaveText(RESULT_LINK_NAME);
+
+  const attributeLink = card.getByRole("link", { name: "써클 발표" });
+  await expect(attributeLink).toHaveAttribute("href", RESULT_LINK_ATTR);
+
+  const plain = card.getByTestId("result-item").filter({ hasText: "스크립트 주소" });
+  await expect(plain.getByRole("link")).toHaveCount(0);
+  await expect(plain).toContainText("스크립트 주소");
+  await expect(answer).not.toContainText(`](${RESULT_LINK_URL})`);
 });
 
 /** 두 밝기에서 글자가 그려진 바탕과 4.5:1 이상이다(스펙 REQ2). 색 값을 박지 않고 그려진 색으로 계산한다. */
