@@ -46,11 +46,14 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.StreamSupport;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -148,6 +151,7 @@ class McpFollowUpDirectToolTest {
     @AfterEach
     void tearDown() {
         for (Long userId : createdUsers) {
+            jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", userId);
             jdbc.update("DELETE FROM conversation WHERE user_id = ?", userId);
@@ -350,7 +354,7 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
-    @DisplayName("내 파일 읽기 도구를 부른 대화에서는 사람이 끝내 달라고 해도 할 일 상태를 바꾸지 않는다")
+    @DisplayName("내 파일 읽기 도구를 부른 대화에서는 사람이 끝내 달라고 해도 할 일 상태를 바꾸지 않고 확인 카드를 만든다")
     void keepsFollowUpAfterFileSpaceRead() throws Exception {
         // 내 파일의 글은 웹에서 읽어 만든 것일 수 있어 바깥 글로 본다(file-space-read 스펙 REQ5, DECISION7)
         askedByHuman();
@@ -359,8 +363,9 @@ class McpFollowUpDirectToolTest {
 
         JsonNode result = call(DONE, json.createObjectNode().put("follow_up", TITLE));
 
-        assertThat(isError(result)).isTrue();
+        assertThat(text(result)).contains("\"status\":\"confirm\"");
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        assertThat(cardEvents()).isEqualTo(1);
     }
 
 
@@ -378,6 +383,212 @@ class McpFollowUpDirectToolTest {
         assertThat(call(DONE, json.createObjectNode().put("follow_up", TITLE).put("user_id", 1)).has("error")).isTrue();
         assertThat(call("follow_up_list", json.createObjectNode().put("status", "DONE")).has("error")).isTrue();
         assertThat(call(PROPOSE, requested(TITLE).put("requested", "yes")).has("error")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("웹 글을 읽은 대화에서 사람이 끝내 달라고 하면 할 일은 그대로 두고 확인 카드 사건 하나만 남기며, 끝내지 않았다는 결과와 완료 열 확인 안내를 준다")
+    void confirmsInsteadOfFinishingAfterOutsideText() throws Exception {
+        followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
+        askedByHuman();
+        toolStarted(run.id(), "web_search");
+
+        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", "병원 예약"));
+
+        assertThat(isError(result)).as(text(result)).isFalse();
+        assertThat(text(result)).contains("\"status\":\"confirm\"", "끝내지 않았다", "끝냈다고 말하지 않고", "work_tree_list", "finished", TITLE);
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        assertThat(cardEvents()).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+            "SELECT origin_execution_id FROM decision_feedback_event WHERE user_id = ? AND subject_type = 'FOLLOW_UP_CONFIRM'",
+            Long.class, dad.id())).isEqualTo(run.id());
+    }
+
+
+    @Test
+    @DisplayName("같은 대화에 그 할 일의 누르지 않은 카드가 있으면 다음 메시지에서 다시 끝내 달라고 해도 카드가 늘지 않고 앞 카드를 누르라는 결과다")
+    void doesNotRepeatOpenCard() throws Exception {
+        followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
+        askedByHuman();
+        toolStarted(run.id(), "web_search");
+        call(DONE, json.createObjectNode().put("follow_up", TITLE));
+        String nextRoot = McpCallSigner.newRoot();
+        AgentExecution next = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, nextRoot);
+        ChatMessage nextQuestion = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "병원 예약 끝내 줘", Instant.now()));
+        questions.link(next.id(), nextQuestion.id());
+
+        JsonNode again = call(DONE, json.createObjectNode().put("follow_up", TITLE), nextRoot);
+
+        assertThat(isError(again)).as(text(again)).isFalse();
+        assertThat(text(again)).contains("\"status\":\"confirm_exists\"", "앞의 카드", "work_tree_list");
+        assertThat(cardEvents()).isEqualTo(1);
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+    }
+
+
+    @Test
+    @DisplayName("한 답의 확인 카드는 상한까지이고, 넘은 할 일은 카드 없이 다시 말해 달라는 실패 결과다")
+    void capsConfirmCardsPerAnswer() throws Exception {
+        for (int i = 0; i <= 10; i++) {
+            followUpService.create(current(dad), new NewFollowUp(TITLE + " 번호" + i, null, false, null));
+        }
+        askedByHuman();
+        toolStarted(run.id(), "web_search");
+        for (int i = 0; i < 10; i++) {
+            assertThat(text(call(DONE, json.createObjectNode().put("follow_up", TITLE + " 번호" + i)))).contains("\"status\":\"confirm\"");
+        }
+
+        JsonNode over = call(DONE, json.createObjectNode().put("follow_up", TITLE + " 번호10"));
+
+        assertThat(isError(over)).isTrue();
+        assertThat(text(over)).contains("too_many", "다시 말해 달라고");
+        assertThat(cardEvents()).isEqualTo(10);
+        assertThat(rows()).extracting(FollowUp::status).containsOnly(FollowUpStatus.OPEN);
+    }
+
+
+    @Test
+    @DisplayName("웹 글을 읽은 대화에서 맞는 할 일이 여럿이거나 없으면 카드 없이 되묻거나 없다고 하고 할 일은 그대로다")
+    void noCardWhenAmbiguousOrMissing() throws Exception {
+        followUpService.create(current(dad), new NewFollowUp("병원 예약 4471 치과", null, false, null));
+        followUpService.create(current(dad), new NewFollowUp("병원 예약 4471 안과", null, false, null));
+        askedByHuman();
+        toolStarted(run.id(), "web_search");
+
+        JsonNode ambiguous = call(DONE, json.createObjectNode().put("follow_up", "병원 예약 4471"));
+        JsonNode missing = call(DONE, json.createObjectNode().put("follow_up", "없는 일 9182"));
+
+        assertThat(isError(ambiguous)).isTrue();
+        assertThat(text(ambiguous)).contains("ambiguous", "치과", "안과");
+        assertThat(isError(missing)).isTrue();
+        assertThat(text(missing)).contains("not_found");
+        assertThat(cardEvents()).isZero();
+        assertThat(rows()).extracting(FollowUp::status).containsOnly(FollowUpStatus.OPEN);
+    }
+
+
+    @ParameterizedTest(name = "바깥 글을 읽음={0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("받아들이지 않은 제안을 끝내 달라고 하면 바로 끝내는 대화와 카드 대화 모두 카드 없이 제안 카드에서 먼저 받아들이라는 결과다")
+    void notAcceptedProposalIsNeitherFinishedNorCarded(boolean readOutside) throws Exception {
+        askedByHuman();
+        call(PROPOSE, json.createObjectNode().put("title", TITLE));
+        if (readOutside) {
+            toolStarted(run.id(), "web_search");
+        }
+
+        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", TITLE));
+
+        assertThat(isError(result)).isTrue();
+        assertThat(text(result)).contains("not_accepted", "받아들여 달라고");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.PROPOSED);
+        assertThat(cardEvents()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("바깥 글을 읽은 대화에서도 예약 작업 실행은 바로 끝내고, 맡긴 실행과 먼저 살펴보기는 바꾸지 않으며 셋 모두 카드를 만들지 않는다")
+    void otherRunsKeepBehaviorAfterOutsideText() throws Exception {
+        followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
+        followUpService.create(current(dad), new NewFollowUp(OTHER_TITLE, null, false, null));
+        toolStarted(run.id(), "web_search");
+        String childRoot = McpCallSigner.newRoot();
+        AgentExecution child = executions.save(AgentExecution.builder()
+            .userId(dad.id())
+            .agentId(agent.id())
+            .conversationId(conversation.id())
+            .parentExecutionId(run.id())
+            .rootExecutionId(run.id())
+            .profileName(PROFILE)
+            .hermesSessionId(childRoot)
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.RUNNING)
+            .startedAt(Instant.now())
+            .build());
+        toolStarted(child.id(), "web_search");
+
+        JsonNode delegated = call(DONE, json.createObjectNode().put("follow_up", TITLE), childRoot);
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, true, Instant.now());
+        check.attachRoot(run.id(), root);
+        ProactiveCheck saved = checks.save(check);
+        JsonNode checked;
+        try {
+            checked = call(DONE, json.createObjectNode().put("follow_up", TITLE));
+        } finally {
+            checks.delete(saved);
+        }
+        deliveryWriter.markUnattended(run.id());
+        JsonNode scheduled = call(DONE, json.createObjectNode().put("follow_up", OTHER_TITLE));
+
+        assertThat(text(delegated)).contains("not_directed");
+        assertThat(text(checked)).contains("not_directed");
+        assertThat(text(scheduled)).contains("\"status\":\"done\"");
+        assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.OPEN, FollowUpStatus.DONE);
+        assertThat(cardEvents()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("먼저 살펴보기 트리의 루트에 사람 질문이 붙어 있어도 바깥 글을 읽은 대화에서 카드를 만들지 않고 할 일을 바꾸지 않는다")
+    void checkTreeWithQuestionNeitherFinishesNorCards() throws Exception {
+        followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
+        askedByHuman();
+        toolStarted(run.id(), "web_search");
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, true, Instant.now());
+        check.attachRoot(run.id(), root);
+        ProactiveCheck saved = checks.save(check);
+        JsonNode result;
+        try {
+            result = call(DONE, json.createObjectNode().put("follow_up", TITLE));
+        } finally {
+            checks.delete(saved);
+        }
+
+        assertThat(isError(result)).isTrue();
+        assertThat(text(result)).contains("not_directed");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        assertThat(cardEvents()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("점검 대화의 사람 질문 실행은 바깥 글을 읽었어도 카드를 만들지 않고 할 일을 바꾸지 않는다")
+    void checkConversationNeitherFinishesNorCards() throws Exception {
+        followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
+        Conversation checkRoom = conversations.save(Conversation.startedForCheckRun(dad.id(), "점검 대화", agent.id(), Instant.now()));
+        String checkRoot = McpCallSigner.newRoot();
+        AgentExecution checkRun = McpCallSigner.running(executions, agents, dad.id(), checkRoom.id(), PROFILE, checkRoot);
+        ChatMessage question = messages.save(ChatMessage.fromUser(checkRoom.id(), dad.id(), "그 할 일 끝내 줘", Instant.now()));
+        questions.link(checkRun.id(), question.id());
+        toolStarted(checkRun.id(), "web_search");
+
+        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", TITLE), checkRoot);
+
+        assertThat(isError(result)).isTrue();
+        assertThat(text(result)).contains("not_directed");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        assertThat(cardEvents()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("끝내기 도구 설명은 바깥 글을 읽은 대화의 확인 카드와 완료 열 확인 방법을 알린다")
+    void doneDescriptionExplainsConfirmCard() throws Exception {
+        ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/list");
+        HttpResponse<String> response = client.send(
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(request.toString()))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+        String description = StreamSupport.stream(json.readTree(response.body()).path("result").path("tools").spliterator(), false)
+            .filter(tool -> DONE.equals(tool.path("name").asString()))
+            .findFirst().orElseThrow()
+            .path("description").asString();
+
+        assertThat(description).contains("confirm", "끝냈다고 말하지 않고", "work_tree_list", "column finished")
+            .doesNotContain("그 할 일을 바로 끝낸다");
     }
 
 
@@ -474,7 +685,7 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
-    @DisplayName("기본 대화의 지금 session 에서 바깥 글을 읽었으면 끝내기는 바꾸지 않고 시킨 할 일도 제안으로 남는다")
+    @DisplayName("기본 대화의 지금 session 에서 바깥 글을 읽었으면 끝내기는 할 일을 바꾸지 않고 확인 카드를 만들며 시킨 할 일도 제안으로 남는다")
     void roomTodayExternalReadBlocksDirectWrites() throws Exception {
         String today = openFollowUpAndRoomDays();
         readOutsideIn(today, Instant.now().minusSeconds(600));
@@ -628,11 +839,12 @@ class McpFollowUpDirectToolTest {
     }
 
 
-    /** 기본 대화의 지금 turn 이 바깥 글을 읽은 대화로 판정되어 끝내기는 바꾸지 않고 적기는 제안이 되었다. */
+    /** 기본 대화의 지금 turn 이 바깥 글을 읽은 대화로 판정되어 끝내기는 할 일을 바꾸지 않고 확인 카드를 만들고, 적기는 제안이 되었다. */
     private void assertRoomJudgedExternal(String today) throws Exception {
         JsonNode done = call(DONE, json.createObjectNode().put("follow_up", TITLE), today);
-        assertThat(isError(done)).isTrue();
-        assertThat(text(done)).contains("not_directed");
+        assertThat(isError(done)).as(text(done)).isFalse();
+        assertThat(text(done)).contains("\"status\":\"confirm\"");
+        assertThat(cardEvents()).isEqualTo(1);
         JsonNode proposed = call(PROPOSE, requested(OTHER_TITLE), today);
         assertThat(isError(proposed)).as(text(proposed)).isFalse();
         assertThat(text(proposed)).isNotEqualTo(OPENED);
@@ -691,6 +903,14 @@ class McpFollowUpDirectToolTest {
             McpToolResultShape.assertCallToolResult(tool, body.path("result"));
         }
         return body;
+    }
+
+
+    /** 요청자의 확인 카드가 생김 사건 수다. */
+    private int cardEvents() {
+        return jdbc.queryForObject(
+            "SELECT COUNT(*) FROM decision_feedback_event WHERE user_id = ? AND subject_type = 'FOLLOW_UP_CONFIRM' AND event_type = 'SURFACED'",
+            Integer.class, dad.id());
     }
 
 
