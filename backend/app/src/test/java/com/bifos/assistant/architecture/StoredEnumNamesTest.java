@@ -29,6 +29,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -36,7 +37,9 @@ import org.junit.jupiter.api.Test;
  *
  * <p>상수 이름은 DB 에 저장된다. 이름을 바꾸거나 빼려면 마이그레이션을 함께 판단한다.
  * 패키지 이름은 저장되지 않으므로 {@code domain.type} 으로 옮겨도 저장 값은 같다.
+ * 저장 enum 에 값을 더한 변경을 로컬 빠른 검사의 구조 규칙 단계({@code archTest})에서 잡도록 태그를 단다.
  */
+@Tag("architecture")
 class StoredEnumNamesTest {
 
     private static final Map<Class<? extends Enum<?>>, List<String>> STORED_ENUMS = Map.ofEntries(

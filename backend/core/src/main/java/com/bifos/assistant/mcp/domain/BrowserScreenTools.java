@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BrowserScreenTools {
-    public static final String OPEN = "browser_tab_open";
+    public static final String OPEN = "browser_page_open";
     public static final String READ = "browser_page_read";
     public static final String SCREENSHOT = "browser_page_screenshot";
     public static final String CLICK = "browser_page_click";

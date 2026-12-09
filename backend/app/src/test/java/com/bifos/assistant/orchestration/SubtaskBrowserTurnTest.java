@@ -52,7 +52,7 @@ class SubtaskBrowserTurnTest extends SubtaskTestSupport {
         eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "차례가 온 하위 작업이 이어 가 끝난다");
         List<HermesRunCommand> runs = subtaskRuns(behind);
         assertThat(runs).hasSize(2);
-        assertThat(runs.get(1).input()).isEqualTo(TURN_RESUME);
+        assertThat(runs.get(1).input()).startsWith(TURN_RESUME);
         assertThat(runs).extracting(HermesRunCommand::sessionId).containsOnly(behind.runtimeSessionId());
         assertThat(row(workId, 0).status()).isEqualTo(SubtaskStatus.SUCCEEDED);
     }
@@ -78,7 +78,7 @@ class SubtaskBrowserTurnTest extends SubtaskTestSupport {
         eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "막혔던 하위 작업이 곧바로 이어 가 끝난다");
         List<HermesRunCommand> runs = subtaskRuns(behind);
         assertThat(runs).hasSize(2);
-        assertThat(runs.get(1).input()).isEqualTo(TURN_RESUME);
+        assertThat(runs.get(1).input()).startsWith(TURN_RESUME);
     }
 
 

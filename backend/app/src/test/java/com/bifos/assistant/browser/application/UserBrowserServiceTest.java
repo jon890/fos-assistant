@@ -33,6 +33,8 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -185,7 +187,7 @@ class UserBrowserServiceTest {
     @Test
     @DisplayName("CDP 가 정한 시간 안에 답하지 않으면 컨테이너를 지우고 FAILED 로 둔다")
     void failsAndRemovesContainerWhenCdpTimesOut() {
-        UserBrowserService service = service(true, 2);
+        UserBrowserService service = service(true, 2, repository, new ExpiringClock());
         service.create(101L);
         cdpReady.set(false);
 
@@ -687,7 +689,7 @@ class UserBrowserServiceTest {
     @Test
     @DisplayName("다른 전이가 켜는 중이면 기다렸다가 RUNNING 이 되면 그 컨테이너의 주소를 준다")
     void ensureRunningWaitsForConcurrentStart() {
-        UserBrowserService service = service(true, 2);
+        UserBrowserService service = service(true, 2, repository, fixedClock());
         Long id = service.create(101L).id();
         markStatus(101L, "STARTING", null);
         service.sleeper = pause -> {
@@ -706,7 +708,7 @@ class UserBrowserServiceTest {
     @Test
     @DisplayName("기다리는 사이 다른 전이가 STOPPED 로 끝나면 다시 켠다")
     void ensureRunningStartsAgainAfterConcurrentStop() {
-        UserBrowserService service = service(true, 2);
+        UserBrowserService service = service(true, 2, repository, fixedClock());
         service.create(101L);
         markStatus(101L, "STOPPING", null);
         service.sleeper = pause -> markStatus(101L, "STOPPED", null);
@@ -722,9 +724,11 @@ class UserBrowserServiceTest {
     @Test
     @DisplayName("자기 줄이 켜는 중인 채로 시간이 지나면 동시 수가 차 있어도 BROWSER_CAPACITY 가 아니라 BROWSER_BUSY 다")
     void ensureRunningReportsBusyWhenOwnStartNeverFinishes() {
-        UserBrowserService service = service(true, 1);
+        TestClock clock = fixedClock();
+        UserBrowserService service = service(true, 1, repository, clock);
         service.create(101L);
         markStatus(101L, "STARTING", null);
+        service.sleeper = clock::advance;
 
         assertCode(() -> service.ensureRunning(101L), ErrorCode.BROWSER_BUSY);
 
@@ -779,7 +783,7 @@ class UserBrowserServiceTest {
         })
             .when(racing)
             .findByUserId(any());
-        UserBrowserService service = service(true, 1, racing);
+        UserBrowserService service = service(true, 1, racing, fixedClock());
         service.sleeper = pause -> {
             runtime.plant("other-start", UserBrowserService.profileKey(101L), true);
             markStatus(101L, "RUNNING", "other-start");
@@ -796,8 +800,9 @@ class UserBrowserServiceTest {
 
 
     @Test
-    @DisplayName("STARTING 저장이 다른 전이와 겹쳐 BROWSER_BUSY 가 나도 다시 읽어 RUNNING 이면 그 주소를 준다")
+    @DisplayName("STARTING 저장이 마감까지 걸려 BROWSER_BUSY 가 나도 다시 읽어 RUNNING 이면 그 주소를 준다")
     void ensureRunningReadsAgainAfterBusySave() {
+        TestClock clock = fixedClock();
         UserBrowserRepository racing = mock(UserBrowserRepository.class, delegatesTo(repository));
         AtomicBoolean raced = new AtomicBoolean(false);
         doAnswer(call -> {
@@ -805,12 +810,14 @@ class UserBrowserServiceTest {
             if (browser.status() == UserBrowserStatus.STARTING && raced.compareAndSet(false, true)) {
                 runtime.plant("other-start", UserBrowserService.profileKey(101L), true);
                 markStatus(101L, "RUNNING", "other-start");
+                // 저장이 시작 제한 시간까지 걸린 뒤에도 다시 읽어야 한다. 실제 시계로는 부하에 따라 이 구간이 흔들린다
+                clock.advance(Duration.ofMillis(100));
             }
             return repository.saveAndFlush(browser);
         })
             .when(racing)
             .saveAndFlush(any());
-        UserBrowserService service = service(true, 2, racing);
+        UserBrowserService service = service(true, 2, racing, clock);
         Long id = service.create(101L).id();
         service.sleeper = pause -> {
         };
@@ -827,7 +834,7 @@ class UserBrowserServiceTest {
     @Test
     @DisplayName("브라우저가 없는 사용자의 중계 요청 둘이 함께 와도 한 번만 만들어 이긴 쪽의 프로필 디렉터리를 지우지 않는다")
     void ensureRunningCreatesOnceForConcurrentRequests() throws Exception {
-        UserBrowserService service = service(true, 2);
+        UserBrowserService service = service(true, 2, repository, fixedClock());
         service.sleeper = pause -> awaitUntil(() -> repository
             .findByUserId(101L)
             .map(browser -> browser.status() == UserBrowserStatus.RUNNING)
@@ -951,7 +958,7 @@ class UserBrowserServiceTest {
         for (ServiceState state : List.of(ServiceState.MISMATCH, ServiceState.UNREACHABLE)) {
             jdbc.update("DELETE FROM user_browser");
             runtime.reset();
-            UserBrowserService service = service(true, 2);
+            UserBrowserService service = service(true, 2, repository, new ExpiringClock());
             link.answer(state);
             service.create(101L);
 
@@ -1064,11 +1071,48 @@ class UserBrowserServiceTest {
                 new BrowserUsage(),
                 new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.nobody(),
                 () -> Duration.ofMinutes(30),
-                Duration.ofSeconds(2)),
+                Duration.ofSeconds(2), new BrowserCurrentScreen(new FakeCdp(), new FakeCdp())),
             mock(BrowserHumanHold.class),
             new BrowserLoginHold(),
             (userId, endpoint) -> {
             });
+    }
+
+
+    /** 시각을 한곳에 고정한다. 기다리는 루프가 실제 시계로 마감을 넘기지 않게 한다. */
+    private static TestClock fixedClock() {
+        TestClock clock = new TestClock();
+        clock.set(Instant.parse("2026-01-01T00:00:00Z"));
+        return clock;
+    }
+
+
+    /**
+     * 시각을 읽을 때마다 시작 제한보다 멀리 옮긴다. 준비 기다리기가 실제 시간을 재지 않고 마감에 닿게 한다.
+     */
+    private static final class ExpiringClock extends Clock {
+
+        private Instant now = Instant.parse("2026-01-01T00:00:00Z");
+
+
+        @Override
+        public Instant instant() {
+            Instant current = now;
+            now = current.plus(Duration.ofSeconds(1));
+            return current;
+        }
+
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
     }
 
 

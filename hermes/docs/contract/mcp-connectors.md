@@ -170,3 +170,7 @@ GET은 429 재시도 최대 1회, expired-token/token-revoked 재발급 최대 1
 `/api/connectors/catalog` 의 `transport` 는 MCP 서버 정의의 `type`(없으면 `stdio`, 원격은 `http`)을 그대로 낸다. Hermes 는 [stdio 서버를 자식으로 띄우고](#mcp-프로세스의-환경-값) [http 서버에는 직접 연결한다](tool-hooks.md#원격-mcp-연결의-keepalive-와-쉬기). 이에 따라 Control Plane 은 로컬 플러그인에는 값 받기 주소를, 칸 있는 원격 플러그인에는 그 바인딩의 Control Plane 중계 주소(`bind.relay_url`)를 설치 본문에 넣는다. 칸 없는 원격 플러그인과 마지막 목록이 없는 옛 원격 연결은 지금처럼 값을 넣는다. 칸의 뜻은 [`dashboard-profile-api/README.md`](../../plugins/dashboard-profile-api/README.md) 의 "카탈로그 응답" 이 갖는다.
 
 원문 전체 canonical SHA와 호환 순서는 [플러그인 도구 정책](../../../docs/features/connectors/connector-policy/flow.md)의 "표시 메타데이터와 보호 해시"가 갖는다. 카탈로그 읽기는 MCP 프로세스나 서비스 API를 시작하지 않는다.
+
+## 사용자 브라우저 화면 도구
+
+Hermes는 Control Plane이 노출한 `browser_page_open`, `browser_page_read`, `browser_page_screenshot`, `browser_page_click`, `browser_page_act`로 사용자의 지금 화면을 다룬다. 창 번호는 Control Plane이 관리한다. 주소로 가기는 지금 창에서 이동한다. 사이트가 팝업을 열면 다음 읽기는 그 팝업을 보고, 닫히면 앞 화면으로 돌아온다.

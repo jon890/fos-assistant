@@ -198,7 +198,7 @@ metadata 없는 선언을 읽는 옛 plugin과 옛 Control Plane 응답은 원�
 | `WRITE` | 되돌릴 수 있는 쓰기 | `required` | `required` |
 | `DESTRUCTIVE` | 되돌리기 어려운 쓰기 | `always` | `always` |
 | `FINANCIAL` | 돈이 움직인다 | `always` | `always` |
-| `PURCHASE` | 결제 직전까지 가는 구매 단계다. 결제는 사람이 한다([ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)) | `always` | `always` |
+| `PURCHASE` | 결제 직전까지 가는 구매 단계다. 최종 결제 승인이 꺼진 동안(기본값)은 사람이 결제하고, 켜져 있으면 최종 결제 조건 카드에서 승인한 뒤 보호된 결제 실행기가 결제 단추를 한 번 누른다([ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)). 위험도 `PURCHASE`, 주문서 종류 `CHECKOUT`, 사람이 연 대화에서만 시작하는 규칙은 [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)가 그대로다 | `always` | `always` |
 
 | `approval` | 뜻 |
 | --- | --- |
@@ -322,6 +322,8 @@ manifest 와 맞는 서버가 상품 고르기 카드 도구(`execution_guard.of
 - 서버 정의의 `tools.exclude` 나 대응의 서버별 `tools` 가 어긋나면 그 플러그인 항목만 `configured` 가 거짓이고 `policy_hook` 은 그대로다([ADR-20261009 / connector-install-drift](../../../adr/ADR-20261009-connector-install-drift.md)). 그래서 플러그인 하나의 manifest 가 바뀌어도 같은 profile 의 다른 플러그인은 판정을 통과한다
 - 어긋난 서버의 금융·구매 도구와 `control_plane_only: true` 인 도구는 공유 gateway 를 재시작하기 전까지 모델에 등록된 채일 수 있다. 그 호출도 hook 이 묻고, 그 바인딩은 `READY` 가 아니어서 Control Plane 이 막는다
 - 대응에서 서버가 빠지면 판정 없이 나가므로 서버 목록과 접두사가 다르면 계속 `policy_hook` 이 거짓이다. 거짓이면 대시보드가 조건 이름만 경고 로그에 남긴다
+- 대응 파일이 없을 때는 소유 기록과 뗀 서버 기록으로 계산한 대응에 서버가 없어야 참이다. 연결을 한 번도 붙이지 않은 profile 이 여기 든다. hook 은 파일이 없으면 플러그인이 없는 profile 로 읽는데, 판정할 플러그인 서버가 없으니 판정을 거치지 않는 도구도 없다. 계산한 대응에 서버가 있는데 파일이 없으면 거짓이다. 설정의 `mcp_servers` 에 플러그인 서버(운영 목록의 플러그인이 선언한 서버 이름, 실행기 정의, 원격 중계 정의)가 남아 있어도 거짓이다. 붙이기가 설정을 쓴 뒤 소유 기록과 대응 파일을 쓰기 전에 멈추면 이렇게 남는다. 대응 파일이 링크이면 거짓이다. 나머지 조건(`fos-ctx` 가 켜져 있고 묶음의 버전과 같은지)은 파일이 없어도 그대로 본다
+- 아침 브리핑과 사람이 없는 실행은 그 profile 의 `policy_hook` 이 참이어야 돈다. 그래서 연결이 없는 사용자도 이 칸이 참이어야 한다
 - 연결 확인과 관리자 반영 완료는 설치를 다시 보낸 뒤에 `policy_hook` 을 읽는다. 옛 버전의 `fos-ctx` 를 가진 바인딩은 연결 확인 한 번으로 새 버전이 되고 재시작 대기가 된다
 - Control Plane 은 `policy_hook` 이 참이 아니면 그 바인딩을 `READY` 로 두지 않는다. 옛 대시보드 plugin 은 이 칸을 내지 않고, 없는 칸은 거짓으로 읽는다
 - 이 확인은 확인한 시점의 파일만 본다. 그 뒤 누가 설정을 바꾸면 다음 연결 확인 때 안다

@@ -45,3 +45,39 @@ export function sectionNames(markdown: string): Set<string> {
  * 다른 문서 뒤의 큰따옴표는 ADR 문장이나 화면 문구를 인용하는 일이 많아 절 이름으로 읽지 않는다.
  */
 export const QUOTED_SECTION_TARGET = /^docs\/features\/[^/]+\/[^/]+\/(?:README|flow)\.md$/;
+
+/** 헤딩 글을 GitHub(github-slugger)가 만드는 앵커로 바꾼다. 링크는 글만 남기고 백틱을 지운 뒤 소문자로 바꾸고, 글자, 숫자, 결합 문자, 공백, `_`, `-` 밖의 기호를 지우고 공백을 `-` 로 바꾼다. 한글은 그대로 남는다. */
+export function githubSlug(heading: string): string {
+  return heading
+    .replace(/\s+#+\s*$/, "")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replaceAll("`", "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\p{M} _-]/gu, "")
+    .replace(/ /g, "-");
+}
+
+/** 문서가 내는 앵커다. 같은 슬러그가 다시 나오면 GitHub 처럼 이미 쓴 앵커와 겹치지 않을 때까지 `-1`, `-2` 를 붙이고, `<a id>` 와 `<a name>` 도 앵커로 친다. */
+export function anchorsOf(markdown: string): Set<string> {
+  const anchors = new Set<string>();
+  // 번호는 헤딩이 낸 슬러그끼리만 센다. `<a id>` 는 GitHub 의 번호 매기기에 들어가지 않는다
+  const used = new Set<string>();
+  const counts = new Map<string, number>();
+  for (const line of blankFences(markdown)) {
+    for (const match of line.matchAll(/<a\s[^>]*?\b(?:id|name)\s*=\s*["']([^"']+)["']/gi)) anchors.add(match[1].toLowerCase());
+    const heading = /^ {0,3}#{1,6}\s+(.*)$/.exec(line);
+    if (!heading) continue;
+    const base = githubSlug(heading[1]);
+    let slug = base;
+    if (used.has(base)) {
+      let n = counts.get(base) ?? 0;
+      do slug = `${base}-${++n}`;
+      while (used.has(slug));
+      counts.set(base, n);
+    }
+    used.add(slug);
+    anchors.add(slug);
+  }
+  return anchors;
+}

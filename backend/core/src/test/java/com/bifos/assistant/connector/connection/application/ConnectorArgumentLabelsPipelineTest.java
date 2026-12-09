@@ -1,24 +1,24 @@
 package com.bifos.assistant.connector.connection.application;
 
-import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
-import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Optional;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -59,7 +59,7 @@ class ConnectorArgumentLabelsPipelineTest {
         when(action.status()).thenReturn(ActionStatus.PENDING);
         when(action.risk()).thenReturn(ToolRisk.WRITE);
         when(action.createdAt()).thenReturn(Instant.parse("2026-10-12T00:00:00Z"));
-        ConnectorActionDtos.ActionView dto = ConnectorActionDtos.ActionView.from(
+        var dto = ConnectorActionDtos.actionView(
             ConnectorActionDetails.view(action, Optional.of(manifest)));
         assertThat(dto.argsJson()).contains("[가림]").doesNotContain(maskedKey);
         assertThat(dto.hiddenArgs()).isTrue();
@@ -95,7 +95,7 @@ class ConnectorArgumentLabelsPipelineTest {
             when(action.toolName()).thenReturn(manifest.id().equals("gmail") ? "send_message" : "save_draft");
             when(action.argsJson()).thenReturn("{\"body\":\"합성 본문\",\"unknown\":\"보존\"}");
             when(action.status()).thenReturn(ActionStatus.PENDING);
-            ConnectorActionDtos.ActionView view = ConnectorActionDtos.ActionView.from(
+            var view = ConnectorActionDtos.actionView(
                 ConnectorActionDetails.view(action, Optional.of(manifest)));
             assertThat(view.argLabels()).containsEntry("body", "본문");
             assertThat(view.argsJson()).isEqualTo(action.argsJson());

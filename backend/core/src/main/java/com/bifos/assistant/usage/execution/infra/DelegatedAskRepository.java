@@ -19,6 +19,17 @@ import org.springframework.data.repository.query.Param;
  */
 public interface DelegatedAskRepository extends Repository<AgentExecution, Long> {
 
+    /** 같은 차례에서 화면을 받은 뒤 생긴 미응답 질문을 찾는다. */
+    @Query("""
+            select count(e) > 0 from AgentExecution e
+            where e.userId = :userId and e.ask.askedAt >= :since and e.ask.answeredAt is null and e.ask.text is not null
+              and ((:subtaskId is not null and e.subtaskId = :subtaskId)
+                or (e.subtaskId is null and (e.id = :rootId or e.rootExecutionId = :rootId)))
+            """)
+    boolean hasOpenForBrowser(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId, @Param("rootId") Long rootId,
+        @Param("since") Instant since);
+
+
     /** 질문을 적는다. 이미 질문을 올린 실행이면 바꾸지 않고 0 이다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """

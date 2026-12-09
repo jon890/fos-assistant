@@ -97,7 +97,7 @@ class BrowserTabControlTest {
         when(revival.ensureUsable(OWNER, BrowserUse.AUTOMATION)).thenReturn(new ReachableBrowser(new BrowserEndpoint(11L, OWNER_CDP), false));
         agentTabs = new BrowserAgentTabs(ownerCdp, Clock.systemUTC());
         control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
-            (userId, tab, since) -> kept.contains(tab), holds, new BrowserUsage(), siteBlocks, loginHold, startupCookies, revival);
+            (userId, tab, since) -> kept.contains(tab), holds, new BrowserUsage(), siteBlocks, loginHold, startupCookies, new BrowserCurrentScreen(routed(), ownerCdp), revival);
     }
 
 
@@ -205,6 +205,24 @@ class BrowserTabControlTest {
 
 
     @Test
+    @DisplayName("현재 화면 이동은 로그인과 사람 차지를 먼저 확인하고 서비스 준비 실패 시 주소를 열지 않는다")
+    void navigationRespectsLocksAndServiceReadiness() {
+        try (var ignored = loginHold.hold(OWNER, 11L)) {
+            assertThatThrownBy(() -> control.navigate(OWNER, "https://example.com/", true))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        }
+        when(holds.human(OWNER)).thenReturn(true, false);
+        assertThatThrownBy(() -> control.navigate(OWNER, "https://example.com/", true))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
+        verify(revival, never()).ensureUsable(anyLong(), any());
+        when(revival.ensureUsable(OWNER, BrowserUse.AUTOMATION)).thenThrow(new ApiException(ErrorCode.BROWSER_START_FAILED, "서비스 준비 실패"));
+        assertThatThrownBy(() -> control.navigate(OWNER, "https://example.com/", true))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
+        assertThat(ownerCdp.attached).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("열기는 켜도 될 때만 꺼진 브라우저를 켜고 새 탭을 연다. 켜지 않으면 열지 않고 빈 값이다")
     void opensTabAfterStarting() {
         when(repository.findByUserId(OWNER)).thenReturn(Optional.empty());
@@ -267,7 +285,7 @@ class BrowserTabControlTest {
         control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
             (userId, tab, since) -> {
                 throw new IllegalStateException("down");
-            }, holds, new BrowserUsage(), siteBlocks, loginHold, startupCookies, revival);
+            }, holds, new BrowserUsage(), siteBlocks, loginHold, startupCookies, new BrowserCurrentScreen(routed(), ownerCdp), revival);
 
         assertThat(control.list(OWNER).tabs()).isEmpty();
     }

@@ -7,6 +7,9 @@ import pathlib
 
 from .common import _warn_once
 from .connector_agent_skills import _agent_skill_plan
+from .connector_launch import _is_launcher
+from .connector_manifest import _connector_manifest, _connector_roots
+from .connector_remote import _is_remote_relay
 from .connector_state import (
     CONNECTOR_DETACHED,
     CONNECTOR_TOOL_MAP,
@@ -86,6 +89,10 @@ def _tool_map_drift(profile_dir: pathlib.Path, state: dict) -> set[str] | None:
     대응 파일이나 뗀 서버 기록이 링크이거나, 읽다가 예외가 나면 `None` 이다.
     서버별 `tools` 가 낡아도 hook 은 접두사로 서버를 잡아 묻는다. 서버가 빠지거나 접두사가 다르면 판정 없이 나가므로
     모양만 profile 단위로 본다(ADR-20261009 connector-install-drift).
+
+    대응 파일이 없을 때는 계산한 대응에 서버가 없으면 빈 집합이다. 연결을 한 번도 붙이지 않았거나 모두 뗀 profile 이다.
+    hook 은 파일이 없으면 플러그인이 없는 profile 로 읽는데, 판정할 플러그인 서버가 없으니 거치지 않는 도구도 없다.
+    계산한 대응에 서버가 있는데 파일이 없으면 그 서버의 도구가 판정 없이 나가므로 `None` 이다.
     """
     try:
         detached_path = profile_dir / CONNECTOR_DETACHED
@@ -94,7 +101,11 @@ def _tool_map_drift(profile_dir: pathlib.Path, state: dict) -> set[str] | None:
             return None
         detached = _detached_servers(detached_path.read_bytes() if detached_path.exists() else None)
         expected = _connector_tool_map(state, detached)
-        found = json.loads(map_path.read_bytes())
+        try:
+            raw = map_path.read_bytes()
+        except FileNotFoundError:
+            return set() if not expected["servers"] else None
+        found = json.loads(raw)
         servers = found["servers"]
         # hook 은 서버 하나의 `tools` 모양이 틀려도 파일 전체를 읽지 못한다. 그런 파일은 서버별 차이로 다루지 않는다.
         if not isinstance(servers, dict) or not all(
@@ -112,6 +123,25 @@ def _tool_map_drift(profile_dir: pathlib.Path, state: dict) -> set[str] | None:
         return None
 
 
+def _config_has_plugin_server(config: dict) -> bool:
+    """profile 설정의 `mcp_servers` 에 플러그인 서버로 보이는 것이 있는지 본다. 모양을 읽지 못하면 참이다.
+
+    대응 파일이 없는 profile 에만 쓴다. 붙이기는 설정을 소유 기록과 대응 파일보다 먼저 쓰므로, 그 사이에 멈추면
+    설정에만 플러그인 서버가 남는다. hook 은 대응 파일이 없으면 그 서버의 도구를 묻지 않으므로 거짓으로 답해야 한다.
+    플러그인 서버는 운영 목록의 플러그인이 선언한 서버 이름이거나 실행기 정의, 원격 중계 정의다.
+    """
+    servers = config.get("mcp_servers") or {}
+    if not isinstance(servers, dict):
+        return True
+    declared = set()
+    for plugin in _connector_roots():
+        manifest = _connector_manifest(plugin)
+        if manifest is not None:
+            declared.add(manifest["mcp_server"])
+    return any(name in declared or _is_launcher(server) or _is_remote_relay(server)
+               for name, server in servers.items())
+
+
 def _policy_hook_failure(profile_dir: pathlib.Path, config: dict, state: dict, drift=_UNSET) -> str | None:
     """그 profile 에서 플러그인 도구 호출이 정책 hook 을 거치지 않는 첫 조건의 이름이다. 모두 통과하면 `None` 이다.
 
@@ -122,7 +152,8 @@ def _policy_hook_failure(profile_dir: pathlib.Path, config: dict, state: dict, d
     - `plugin_bundle`: 대시보드 묶음의 `fos-ctx` 를 읽지 못한다
     - `plugin_files`: 설치한 `fos-ctx` 파일이 묶음과 다르거나 링크다
     - `detached`: 뗀 서버 기록이 링크다
-    - `tool_map`: 이름 대응 파일의 모양이 계산한 것과 다르거나 읽지 못한다. 서버마다의 `tools` 는 보지 않는다
+    - `tool_map`: 이름 대응 파일의 모양이 계산한 것과 다르거나 읽지 못한다. 서버마다의 `tools` 는 보지 않는다.
+      계산한 대응에 서버가 없으면 파일이 없어도 통과하되, 설정에 플러그인 서버가 남아 있으면 통과하지 못한다
     - `unreadable`: 읽다가 예외가 났다
     """
     try:
@@ -138,6 +169,9 @@ def _policy_hook_failure(profile_dir: pathlib.Path, config: dict, state: dict, d
         if (profile_dir / CONNECTOR_DETACHED).is_symlink():
             return "detached"
         if (_tool_map_drift(profile_dir, state) if drift is _UNSET else drift) is None:
+            return "tool_map"
+        map_path = profile_dir / CONNECTOR_TOOL_MAP
+        if not map_path.exists() and not map_path.is_symlink() and _config_has_plugin_server(config):
             return "tool_map"
         return None
     except Exception as error:

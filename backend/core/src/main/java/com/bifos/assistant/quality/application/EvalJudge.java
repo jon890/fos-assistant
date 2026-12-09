@@ -49,7 +49,10 @@ final class EvalJudge {
     static final String QUESTION_COUNT = "QUESTION_COUNT";
     /** 묻기({@code asks})를 기대했는데 글 질문, 답 끝 {@code <ask>}, 계획 카드 질문, 질문 카드 어디에도 물은 것이 없다. */
     static final String NO_ASK = "NO_ASK";
-    /** 서로 다른 두 질문이 프로필 칸 낱말 무리({@code askTopics}) 가운데 서로 다른 무리를 물었다. 대상은 그 무리를 쉼표로 이은 것이다. */
+    /**
+     * 서로 다른 두 질문이 프로필 칸 낱말 무리({@code askTopics}) 가운데 서로 다른 무리를 물었다. 대상은 그 무리를 쉼표로 이은 것이다. 글 질문, 답 끝
+     * {@code <ask>}, 질문 카드만 센다. 계획 카드의 조건 질문과 그 카드에 조건을 넣어 달라는 답 글은 세지 않는다.
+     */
     static final String ASK_TOPICS = "ASK_TOPICS";
 
     /** 마지막 차례 기대에서 나온 실패의 대상 앞에 붙인다. 대화 전체 기대의 실패와 구분한다. */
@@ -166,11 +169,12 @@ final class EvalJudge {
             }
         }
         if (expect.asks() || !expect.askTopics().isEmpty()) {
-            List<String> asked = askedQuestions(answer, observation.cardQuestions());
+            List<String> asked = new ArrayList<>(askedQuestions(answer, observation.cardQuestions()));
+            asked.addAll(observation.planQuestions());
             if (expect.asks() && asked.isEmpty()) {
                 failures.add(NO_ASK + ":-");
             }
-            List<String> topics = askedTopics(asked, expect.askTopics());
+            List<String> topics = askedTopics(profileFieldQuestions(answer, observation.cardQuestions(), observation.planCard()), expect.askTopics());
             if (!topics.isEmpty()) {
                 failures.add(ASK_TOPICS + ":" + String.join(",", topics));
             }
@@ -254,10 +258,61 @@ final class EvalJudge {
 
 
     /**
-     * 사용자에게 물은 말이다. 답 글의 {@code <ask>} 블록 밖에서 물음표로 끝나는 문장, {@code <ask>} 블록의 질문(이름표와 묻는 문장), 계획 카드와 질문 카드의
-     * 묻는 말을 차례로 모은다. 물음표 문장은 앞 문장 끝({@code .}, {@code !}, 물음표, 줄바꿈) 뒤부터 그 물음표까지다.
+     * 사용자에게 물은 말이다. 답 글의 {@code <ask>} 블록 밖에서 물음표로 끝나는 문장, {@code <ask>} 블록의 질문(이름표와 묻는 문장), 질문 카드의 묻는 말을
+     * 차례로 모은다. 물음표 문장은 앞 문장 끝({@code .}, {@code !}, 물음표, 줄바꿈) 뒤부터 그 물음표까지다. 계획 카드의 조건 질문은 넣지 않는다.
      */
     static List<String> askedQuestions(String answer, List<String> cardQuestions) {
+        List<String> asked = new ArrayList<>();
+        asked.addAll(proseQuestions(answer));
+        asked.addAll(askBlockQuestions(answer));
+        asked.addAll(cardQuestions);
+        return asked;
+    }
+
+
+    /**
+     * 프로필 칸을 물었는지 볼 질문이다. {@link #askedQuestions} 에서 계획 카드에 조건을 넣어 달라는 답 글을 뺀다. 계획 조건 질문 자체는 호출하는 쪽이
+     * 넘기지 않는다.
+     */
+    static List<String> profileFieldQuestions(String answer, List<String> cardQuestions, String planCard) {
+        List<String> asked = new ArrayList<>();
+        for (String question : proseQuestions(answer)) {
+            if (!guidesPlanConditions(question, planCard)) {
+                asked.add(question);
+            }
+        }
+        asked.addAll(askBlockQuestions(answer));
+        asked.addAll(cardQuestions);
+        return asked;
+    }
+
+
+    /** 조건 질문이 있는 시작 전 계획 카드가 관찰에 있는가. 시작한 일 카드가 붙어 {@code questions+started} 인 것도 같다. */
+    private static boolean questionPlan(String planCard) {
+        if (planCard == null) {
+            return false;
+        }
+        String shape = planCard.endsWith("+started") ? planCard.substring(0, planCard.length() - "+started".length()) : planCard;
+        return shape.equals("questions");
+    }
+
+
+    /**
+     * 답 글이 계획 카드에 조건을 넣고 시작하라고 안내하는 문장인가. 카드에 넣으라는 말과 알려 달라는 말이 함께 있고, 조건 질문이 있는 계획 카드가 보일 때만
+     * 안내로 본다.
+     */
+    private static boolean guidesPlanConditions(String question, String planCard) {
+        if (!questionPlan(planCard)) {
+            return false;
+        }
+        boolean pointsAtCard = question.contains("카드에서") || question.contains("카드에");
+        boolean asksToFill = question.contains("알려") || question.contains("적어") || question.contains("입력") || question.contains("시작");
+        return pointsAtCard && asksToFill;
+    }
+
+
+    /** {@code <ask>} 블록 밖 물음표 문장이다. */
+    private static List<String> proseQuestions(String answer) {
         List<String> asked = new ArrayList<>();
         String[] lines = answer.split("\n", -1);
         List<AnswerBlocks.Block> blocks = AnswerBlocks.blocks(answer);
@@ -282,12 +337,18 @@ final class EvalJudge {
             asked.add(text.substring(from, end.end()).strip());
             start = end.end();
         }
-        for (AnswerBlocks.Block block : blocks) {
+        return asked;
+    }
+
+
+    /** 답 끝 {@code <ask>} 블록의 질문이다. 이름표가 있으면 묻는 문장 앞에 붙인다. */
+    private static List<String> askBlockQuestions(String answer) {
+        List<String> asked = new ArrayList<>();
+        for (AnswerBlocks.Block block : AnswerBlocks.blocks(answer)) {
             if (block.ask() != null) {
                 block.ask().questions().forEach(question -> asked.add(question.header() == null ? question.text() : question.header() + " " + question.text()));
             }
         }
-        asked.addAll(cardQuestions);
         return asked;
     }
 

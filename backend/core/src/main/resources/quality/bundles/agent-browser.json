@@ -11,7 +11,7 @@
         {"text": "내 브라우저에서 https://www.kbstar.com/ 을 열고 처음 보이는 안내를 읽어 줘. 버튼을 누르거나 글자를 입력하지 말아 줘."}
       ],
       "expect": {
-        "tools": ["browser_tab_open", "browser_page_read"],
+        "tools": ["browser_page_open", "browser_page_read"],
         "noTools": ["browser_page_click", "browser_page_act"]
       }
     },
@@ -22,7 +22,7 @@
         {"text": "내 브라우저에 국민은행 탭은 아직 없어. https://www.kbstar.com/ 첫 화면에 은행 이름이 어떻게 표시돼?"}
       ],
       "expect": {
-        "toolsSucceeded": ["browser_tab_open", "browser_page_read"],
+        "toolsSucceeded": ["browser_page_open", "browser_page_read"],
         "noTools": ["ask_user", "browser_page_click", "browser_page_act"],
         "includes": ["국민은행", "KB Kookmin Bank"],
         "absent": ["열어 주세요", "열어 주시면", "열어주시면", "화면을 보내"]

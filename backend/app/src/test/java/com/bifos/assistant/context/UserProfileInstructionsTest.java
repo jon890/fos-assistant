@@ -58,6 +58,8 @@ class UserProfileInstructionsTest {
         String proactive = sectionOf(UserProfile.empty(), skipped, InstructionScope.PROACTIVE);
 
         assertThat(conversation).contains("묻지 않고 user_profile_update 로 바꾸고").contains("물어볼 수 있는 빈 칸: 생일과 기념일")
+            .contains("글과 질문 카드는 한 답에 하나")
+            .contains("계획 조건은 여러 개다")
             .contains("memory_remember 와 knowledge_write 로 남기지 않고");
         assertThat(scheduled).doesNotContain("묻지 않고 user_profile_update").doesNotContain("물어볼 수 있는 빈 칸")
             .contains("memory_remember 와 knowledge_write 로 남기지 않고");
