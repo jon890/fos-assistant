@@ -48,6 +48,7 @@ import com.bifos.assistant.connector.plan.application.StartWorkPlans;
 import com.bifos.assistant.orchestration.domain.WorkPlan;
 import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
 import com.bifos.assistant.quality.domain.type.PlanAction;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
@@ -848,10 +849,18 @@ class EvalRunnerTest {
 
 
     @Test
-    @DisplayName("마지막 차례도 답만 기다리면 맡긴 일이 끝나지 않아도 그 답으로 판정하고 남은 일을 멈춘다")
+    @DisplayName("마지막 차례도 답만 기다리면 맡긴 일이 끝나지 않아도 그 답으로 판정하고, 아직 도는 하위 작업만 그만둔다")
     void lastAfterAnswerTurnJudgesWithoutWaitingForWork() {
         when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
         setupDelegatedThen("mcp__fos_assistant__agent_delegate_steps");
+        // 계획으로 시작해 아직 도는 일과 이미 끝난 일이다
+        TaskCardView running = mock(TaskCardView.class);
+        when(running.workId()).thenReturn(31L);
+        when(running.state()).thenReturn(TaskCardState.RUNNING);
+        TaskCardView done = mock(TaskCardView.class);
+        when(done.workId()).thenReturn(32L);
+        when(done.state()).thenReturn(TaskCardState.SUCCEEDED);
+        when(taskCards.cards(any(), eq(CONVERSATION))).thenReturn(new TaskCardsView(List.of(running, done), null, List.of(), List.of()));
         EvalQuestion question = new EvalQuestion("revise-open-work", "맡긴 일 고치기",
             List.of(new EvalTurn("선물 후보를 차례로 고르게 맡겨 줘", null, null, false, null, null, false, true),
                 new EvalTurn("아 그리고 2만원 이하로", null, null, false, null, null, false, true, PlanAction.LEAVE)),
@@ -861,8 +870,10 @@ class EvalRunnerTest {
 
         // 맡긴 일이 계속 돌아도(delegationSettled 거짓) 상한까지 기다리지 않는다
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
-        // 답을 받은 뒤 남은 맡긴 일을 기다리지 않고 멈추게 한다
+        // 답을 받은 뒤 남은 맡긴 일을 기다리지 않고 멈추게 하고, 계획으로 시작한 하위 작업도 비우기 전에 그만둔다
         verify(driver).settle(any(), eq(CONVERSATION), eq(true));
+        verify(subtasks).stopWork(any(), eq(CONVERSATION), eq(31L));
+        verify(subtasks, never()).stopWork(any(), eq(CONVERSATION), eq(32L));
     }
 
 

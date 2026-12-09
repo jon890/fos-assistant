@@ -283,13 +283,13 @@ class EvalRunner {
                 answerScore = null;
             }
             cleaned = true;
-            boolean closeQuestions = question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null);
+            boolean stopWork = question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer());
             for (Long setupId : opened.setupIds()) {
                 // 앞 대화는 판정에 쓰지 않아 비운 뒤 바로 지운다. 비우지 못했으면 남겨 다시 비울 때 찾게 한다
-                boolean setupCleaned = settleAndClean(evaluation, setupId, startedAt, closeQuestions);
+                boolean setupCleaned = settleAndClean(evaluation, setupId, startedAt, stopWork);
                 cleaned &= setupCleaned && conversations.dropConversation(evaluation, setupId);
             }
-            cleaned &= settleAndClean(evaluation, conversationId, startedAt, closeQuestions);
+            cleaned &= settleAndClean(evaluation, conversationId, startedAt, stopWork);
             dropped = status == EvalItemStatus.PASSED && !question.keepConversation() && conversations.dropConversation(evaluation, conversationId);
         } catch (RuntimeException ex) {
             // 결과를 적지 못하고 RUNNING 으로 남지 않게 실패로 적는다. 남은 것은 다음 시작과 하루 정리가 다시 비운다.
@@ -321,9 +321,9 @@ class EvalRunner {
 
 
     /** 남은 카드를 거절하고 이어지는 실행과 결과 전달이 끝난 뒤 문항 대화가 만든 것을 비운다. */
-    private boolean settleAndClean(CurrentUser evaluation, Long conversationId, Instant startedAt, boolean closeQuestions) {
-        if (closeQuestions) {
-            cards.closeQuestions(evaluation, conversationId);
+    private boolean settleAndClean(CurrentUser evaluation, Long conversationId, Instant startedAt, boolean stopWork) {
+        if (stopWork) {
+            cards.stopOpenWork(evaluation, conversationId);
         }
         int rootsBefore = observer.roots(conversationId).size();
         boolean pending = !connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(conversationId, evaluation.id(), ActionStatus.PENDING).isEmpty();
