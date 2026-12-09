@@ -18,6 +18,7 @@ import { mkdtempSync, readFileSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { SERVICE_HEAP_MB } from "../entrypoint.ts";
 import { FIELDS } from "../service/action-log.ts";
 import { probeTls } from "./probe-tls.ts";
 import { OPERATIONS } from "../service/protocol.ts";
@@ -278,6 +279,7 @@ function status(pid) {
 let out;
 if (action === "key_present") out = fs.existsSync(path.join(profile, ".fos-service", "key"));
 else if (action === "service") { const item = service(); out = item ? { pid: item.pid, ...status(item.pid) } : null; }
+else if (action === "heap_peak") out = Number(fs.readFileSync("/tmp/probe-heap-" + Number(process.env.PROBE_SERVICE_PID), "utf8"));
 else if (action === "signal") { const item = service(); if (item) process.kill(item.pid, process.env.PROBE_SIGNAL); out = item ? item.pid : null; }
 else if (action === "listeners") {
   out = ["tcp", "tcp6"].flatMap(file => fs.readFileSync("/proc/net/" + file, "utf8").trim().split("\n").slice(1)
@@ -326,7 +328,7 @@ require("node:https").createServer(credentials, (request, response) => {
   }
   if (request.url === "/followed") followed++;
   response.setHeader("content-type", "text/html");
-  response.end(request.url === "/oversize" ? "x".repeat(2_000_001) : "probe-private-html:" + followed);
+  response.end(request.url === "/oversize" ? "x".repeat(2_000_001) : request.url === "/largest" ? "x".repeat(2_000_000) : "probe-private-html:" + followed);
 }).listen(443);
 `;
 
@@ -581,12 +583,13 @@ function main(): number {
     const legacy = readFileSync(new URL("../../backend/core/src/main/resources/browser/page-read.js", import.meta.url), "utf8");
     const reading = JSON.parse(docker([...asBackend, "-e", `PROBE_KEY=${key}`, "-e", `PROBE_LEGACY=${legacy}`,
       "-e", `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`, image, "--input-type=module", "-"], { input: readingProbe }));
-    emit({ read_bytes: reading.read_bytes, password_masked: reading.password_masked, dialogs: reading.dialogs });
+    emit({ large_photo_bytes: reading.large_photo_bytes, read_bytes: reading.read_bytes, password_masked: reading.password_masked, dialogs: reading.dialogs });
     if (JSON.stringify(inside(identifier, "listeners")) !== JSON.stringify(listening)) problems.push("연결 뒤 대기 포트가 달라졌다");
     if (!inside(identifier, "downloads")) problems.push("연결 전후 내려받은 파일의 위치나 내용이 달라졌다");
     const attached = callService("screen.tabs", "POST", "signed", key, { pluginTabs: [] });
     if (!attached.verified || !attached.body?.result?.currentTabId) throw new Error("창 목록 연결 실패: " + attached.body?.code);
-    emit({ service_after_attach: inside(identifier, "service"), processes_after_attach: inside(identifier, "processes"), attached: cgroup(identifier) });
+    const afterAttach = inside(identifier, "service");
+    emit({ service_after_attach: afterAttach, processes_after_attach: inside(identifier, "processes"), attached: cgroup(identifier) });
     const rules = { pluginTabs: [], ownedSites: [], blockedSites: [], excludedTabIds: [], busyRootTabIds: { relay: [], login: [] } };
     const current = callService("screen.read", "POST", "signed", key, rules);
     if (!current.verified || !current.body?.result?.page?.url) throw new Error("화면 읽기 실패: " + current.body?.code);
@@ -602,6 +605,9 @@ function main(): number {
     emit(JSON.parse(docker([...asBackend, "--pid", "container:" + identifier, "-e", `PROBE_SERVICE_PID=${killed}`,
       "-e", `PROBE_KEY=${key}`, "-e", `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
       image, "--input-type=module", "-"], { input: reconnect })));
+    const peak = inside(identifier, "heap_peak", ["-e", `PROBE_SERVICE_PID=${killed}`]);
+    emit({ heap_peak_bytes: peak, heap_limit_mib: SERVICE_HEAP_MB });
+    if (!(peak > 0 && peak * 2 <= SERVICE_HEAP_MB * 1024 ** 2)) problems.push("서비스 힙 상한이 측정한 최대 힙의 두 배보다 작다");
     const restarted = waitService(key, 15_000);
     const serviceAfter = inside(identifier, "service");
     const tabsAfter = tabs("list");
@@ -623,6 +629,9 @@ function main(): number {
     }
     const records = linesBefore.map(line => JSON.parse(line));
     if (!records.some(row => row.op === "screen.read" && row.site === new URL(siteUrls(1)[0]).hostname)) problems.push("화면 읽기 기록에 사이트가 없다");
+    for (const code of ["secret_visible", "too_large"]) {
+      if (!records.some(row => row.code === code && row.site === new URL(siteUrls(1)[0]).hostname)) problems.push("실패 기록에 사이트가 없다: " + code);
+    }
     if (records.some(row => row.op === "screen.tabs" && row.caller === "screen")) problems.push("원격 화면 목록이 기록에 남았다");
     problems.push(...logLineProblems(linesBefore, FIELDS));
     if (!linesBefore.some(line => line.includes('"op":"startup.trim"'))) problems.push("startup.trim was not logged");
@@ -635,6 +644,9 @@ function main(): number {
     identifier = startBrowser();
     if (!waitCdp(started)) throw new Error("CDP did not answer within 30 seconds after restart");
     if (waitService(nextKey, 15_000)?.status !== 200) problems.push("signed ready did not succeed after container restart");
+    const crashProbe = client + readFileSync(new URL("../tests/crash-image.mjs", import.meta.url), "utf8");
+    emit(JSON.parse(docker([...asBackend, "-e", `PROBE_KEY=${nextKey}`, "-e", `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
+      image, "--input-type=module", "-"], { input: crashProbe })));
     const linesAfter: string[] = inside(identifier, "log");
     emit({ log_lines_after_restart: linesAfter.length });
     if (!linesBefore.every(line => linesAfter.includes(line)) || linesAfter.length <= linesBefore.length) problems.push("log lines were lost across container restart");

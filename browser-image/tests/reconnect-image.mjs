@@ -53,6 +53,7 @@ try {
   console.error("부모 창 로딩 확인");
   await loaded(parentId);
   assert.equal((await call("screen.tabs", { pluginTabs: [] })).result.currentTabId, parentId);
+  assert.equal((await call("screen.read", rules)).result.tabId, parentId);
   const running = await windows("running");
   process.kill(pid, "SIGSTOP");
   let stopped;

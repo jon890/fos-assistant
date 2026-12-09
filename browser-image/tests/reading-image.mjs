@@ -70,6 +70,25 @@ try {
     await page.send("Page.handleJavaScriptDialog", { accept: true });
     await closed;
   }
+  // 화면 크기는 그대로 두고 압축하기 어려운 합성 픽셀로 큰 사진을 읽는다.
+  await page.evaluate(`(() => {
+    const canvas = document.createElement("canvas");
+    canvas.style.cssText = "position:fixed;inset:0;z-index:999";
+    canvas.width = innerWidth; canvas.height = innerHeight;
+    const ctx = canvas.getContext("2d");
+    const pixels = ctx.createImageData(canvas.width, canvas.height);
+    let seed = 31;
+    for (let i = 0; i < pixels.data.length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      pixels.data[i] = i % 4 === 3 ? 255 : seed >>> 24;
+    }
+    ctx.putImageData(pixels, 0, 0); document.body.append(canvas);
+    return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))));
+  })()`);
+  const largePhoto = await call("screen.screenshot", rules);
+  const photoBytes = Buffer.from(largePhoto.result.imageBase64, "base64").length;
+  assert.ok(photoBytes > 500_000);
+  await page.evaluate("document.querySelector('canvas').remove(); true");
   const documentRules = { blockedSites: [], ownedSites: [] };
   const ref = "https://site1.test";
   const beforeTabs = (await call("screen.tabs", { pluginTabs: [] })).result.tabs;
@@ -80,13 +99,15 @@ try {
   assert.equal(Buffer.from(html.result.htmlBase64, "base64").toString(), "probe-private-html:0");
   assert.equal((await call("document.read", { ...documentRules, url: ref + "/oversize" })).code, "too_large");
   assert.equal((await call("document.read", { ...documentRules, url: ref + "/delayed" }, "tool", 600)).code, "timeout");
+  const largest = await call("document.read", { ...documentRules, url: ref + "/largest" });
+  assert.equal(Buffer.from(largest.result.htmlBase64, "base64").length, 2_000_000);
   const afterTabs = (await call("screen.tabs", { pluginTabs: [] })).result.tabs;
   assert.deepEqual(afterTabs.map(t => t.id).sort(), beforeTabs.map(t => t.id).sort());
   const actual = await (await fetch(relay + "/json/list")).json();
   assert.deepEqual(actual.filter(t => t.type === "page").map(t => t.id).sort(), beforeTabs.map(t => t.id).sort());
   const tabList = await call("screen.tabs", { pluginTabs: [] }, "screen", 200);
   assert.equal(tabList.result.currentTabId, target.id);
-  console.log(JSON.stringify({ read_bytes: Buffer.byteLength(JSON.stringify(expected)), password_masked: true, dialogs: true,
+  console.log(JSON.stringify({ large_photo_bytes: photoBytes, read_bytes: Buffer.byteLength(JSON.stringify(expected)), password_masked: true, dialogs: true,
     image_prefix: shot.slice(-64), original_id: target.id }));
 } finally {
   page.close();
