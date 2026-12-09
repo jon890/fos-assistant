@@ -4,11 +4,15 @@
 //
 // 열쇠는 시작 스크립트가 fd 3 의 파이프로 넘긴다. 실행 인자와 환경 변수에는 넣지 않는다. 넘어온 것이 없으면 모든 동작을 no_key 로 거절한다.
 // 허용 주소가 아닌 연결은 읽지 않고 닫는다. loopback 에서 온 연결은 시작 스크립트의 살아 있음 확인(GET /health) 하나만 받는다.
-// node 내장 모듈만 쓴다. 계약은 protocol.ts 가, 결정과 근거는 docs/features/browser/browser-service/design.md 가 갖는다.
+// 계약은 protocol.ts 가, 결정과 근거는 docs/features/browser/browser-service/design.md 가 갖는다.
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { Socket } from "node:net";
 import { parseArgs } from "node:util";
+import { BrowserConnection } from "./connection.ts";
+import { BrowserWindows } from "./windows.ts";
+import { ScreenService } from "./screen-service.ts";
+import { ScreenFailure, siteHost } from "./sites.ts";
 import { ActionLog } from "./action-log.ts";
 import { RequestVerifier } from "./auth.ts";
 import { ChromiumUnreachable, type CdpHttp, DeadlineExceeded, cdpHttp, ready, trimStartup } from "./operations.ts";
@@ -56,6 +60,7 @@ export interface ServiceOptions {
   key: Buffer | null;
   allowed: string;
   cdp: CdpHttp;
+  screen?: Pick<ScreenService, "run">;
   log: Pick<ActionLog, "write">;
   rejects?: Pick<RejectLog, "rejected">;
   clock?: () => number;
@@ -88,20 +93,30 @@ function readBody(request: IncomingMessage): Promise<Buffer | null> {
 }
 
 /** 동작을 마감 안에서 돌린다. */
-async function run(operation: Operation, options: ServiceOptions, deadlineMs: number): Promise<Outcome> {
+async function run(operation: Operation, options: ServiceOptions, deadlineMs: number, caller: string, body: Buffer, inspected: (url: string) => void): Promise<Outcome> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deadlineMs);
   const deadline = new Promise<never>((_, reject) => controller.signal.addEventListener("abort", () => reject(new DeadlineExceeded()), { once: true }));
   try {
-    const work = operation === "ready"
+    const screen = operation !== "ready" && operation !== "startup.trim";
+    const work = screen
+      ? options.screen!.run(operation, JSON.parse(body.toString("utf8")), caller, controller.signal, inspected)
+      : operation === "ready"
       ? ready(options.cdp, controller.signal)
       : trimStartup(options.cdp, controller.signal, options.trimGapMs);
     const result = await Promise.race([work, deadline]);
     return { status: 200, body: { ok: true, result } };
   } catch (error) {
-    if (error instanceof DeadlineExceeded) return failure("timeout");
+    if (error instanceof ScreenFailure) {
+      const result = failure(error.code);
+      Object.assign(result.body, error.detail);
+      return result;
+    }
+    if (error instanceof DeadlineExceeded || controller.signal.aborted) {
+      return failure("timeout", operation === "ready" || operation === "startup.trim" ? undefined : "timeout");
+    }
     if (error instanceof ChromiumUnreachable) return failure("chromium_unreachable", error.kind);
-    return failure("internal", (error as Error).name);
+    return failure("internal", error instanceof TypeError ? "TypeError" : "Error");
   } finally {
     clearTimeout(timer);
     controller.abort();
@@ -161,8 +176,14 @@ export function createService(options: ServiceOptions): Server {
     const started = clock();
     const name = path.startsWith("/v1/") ? path.slice(4) : "";
     const operation = Object.hasOwn(OPERATIONS, name) && OPERATIONS[name as Operation] === method ? (name as Operation) : null;
-    const outcome = operation === null ? failure("unknown_operation") : await run(operation, options, verdict.deadlineMs);
-    options.log.write({
+    let site: string | undefined;
+    const inspected = (url: string) => {
+      const parsed = URL.parse(url);
+      if (parsed && ["http:", "https:"].includes(parsed.protocol)) site = siteHost(parsed.origin);
+    };
+    const outcome = operation === null ? failure("unknown_operation") : await run(operation, options, verdict.deadlineMs, verdict.caller, body, inspected);
+    if (!(operation === "screen.tabs" && verdict.caller === "screen")) options.log.write({
+      ...(site ? { site } : {}),
       op: operation ?? "unknown",
       caller: verdict.caller,
       ms: Math.max(0, Math.round(clock() - started)),
@@ -228,7 +249,9 @@ async function main(): Promise<void> {
   if (key === null) console.error("browser service started without key");
   const log = new ActionLog(values.profile);
   log.prune();
-  const server = createService({ key, allowed: values.allow, cdp: cdpHttp(cdpPort), log });
+  const cdp = cdpHttp(cdpPort);
+  const screen = new ScreenService(new BrowserWindows(cdp, new BrowserConnection(cdpPort)));
+  const server = createService({ key, allowed: values.allow, cdp, screen, log });
   server.on("error", error => {
     console.error(`browser service stopped kind=${(error as NodeJS.ErrnoException).code ?? error.name}`);
     process.exit(1);

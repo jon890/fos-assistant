@@ -6,6 +6,10 @@
 # node 이미지를 기반으로 쓰지 않고 실행 파일만 복사한다. 그 이미지의 npm 과 UID 1000 의 node 사용자를 들이지 않으려는 것이다.
 FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS node
 
+WORKDIR /build
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts
+
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 # 브라우저 사용자의 UID/GID. 프로필 디렉터리를 만드는 backend 의 실행 사용자와 같아야 한다.
@@ -38,6 +42,7 @@ COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY entrypoint.ts /usr/local/bin/browser-entrypoint.ts
 COPY cdp-relay.ts /usr/local/bin/cdp-relay.ts
 # 브라우저 서비스다. 시작 스크립트가 네 번째 자식으로 띄운다. 서로 import 하므로 폴더째 둔다.
+COPY --from=node /build/node_modules/ /usr/local/lib/browser-service/node_modules/
 COPY service/ /usr/local/lib/browser-service/
 RUN install -d -m 0755 /etc/chromium/policies /etc/chromium/policies/managed
 COPY --chown=0:0 --chmod=0444 password-policy.json /etc/chromium/policies/managed/password-policy.json
