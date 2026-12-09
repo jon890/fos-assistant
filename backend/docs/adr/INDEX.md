@@ -90,6 +90,7 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261206 / proactive-shell-notice](ADR-20261206-proactive-shell-notice.md) | 야간 셸 사용 알림은 아침에 보내고 실행 기록을 연결한다 | Accepted. [ADR-20261203 / unattended-tools](../../../docs/adr/ADR-20261203-unattended-tools.md) 의 셸 사용 알림을 구체화했다 |
 | [ADR-20261207 / work-tree](ADR-20261207-work-tree.md) | 작업 트리는 저장하지 않고 새 최상위 패키지 worktree 가 읽을 때마다 지금 기록에서 조립한다 | Accepted |
 | [ADR-20261208 / task-suggestions](ADR-20261208-task-suggestions.md) | 맡길 일 탭의 비서 제안은 살펴보기 계기 하나의 읽기 실행이 만들어 그 줄의 봉인 칸에 두고, 숨김과 시작은 근거 해시의 판단 피드백 사건으로 둔다 | Accepted. 설정을 켜는 화면은 아직 구현하지 않았다 |
+| [ADR-20261209 / delegated-file-read](ADR-20261209-delegated-file-read.md) | 맡은 에이전트와 사람이 없는 실행도 내 파일을 읽게 하고 그 글이 밖으로 나가는 흐름은 막는 장치 없이 감수한다 | Accepted. 읽기 도구는 아직 구현하지 않았다 |
 
 ## 보관
 
