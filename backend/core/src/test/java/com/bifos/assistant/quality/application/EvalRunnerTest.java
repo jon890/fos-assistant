@@ -847,6 +847,25 @@ class EvalRunnerTest {
     }
 
 
+    @Test
+    @DisplayName("마지막 차례도 답만 기다리면 맡긴 일이 끝나지 않아도 그 답으로 판정하고 남은 일을 멈춘다")
+    void lastAfterAnswerTurnJudgesWithoutWaitingForWork() {
+        when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
+        setupDelegatedThen("mcp__fos_assistant__agent_delegate_steps");
+        EvalQuestion question = new EvalQuestion("revise-open-work", "맡긴 일 고치기",
+            List.of(new EvalTurn("선물 후보를 차례로 고르게 맡겨 줘", null, null, false, null, null, false, true),
+                new EvalTurn("아 그리고 2만원 이하로", null, null, false, null, null, false, true, PlanAction.LEAVE)),
+            new EvalExpect(null, null, null, List.of("agent_delegate_steps"), null, null, null, null, null, null), false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question))), null);
+
+        // 맡긴 일이 계속 돌아도(delegationSettled 거짓) 상한까지 기다리지 않는다
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+        // 답을 받은 뒤 남은 맡긴 일을 기다리지 않고 멈추게 한다
+        verify(driver).settle(any(), eq(CONVERSATION), eq(true));
+    }
+
+
     private EvalBundle bundle(CardAction secondTurnCard, String cardStatus) {
         EvalQuestion question = new EvalQuestion("task-delete-card", "schedule",
             List.of(new EvalTurn("매일 아침 7시에 날씨 알려 줘", null, null), new EvalTurn("그 예약 지워 줘", null, secondTurnCard)),

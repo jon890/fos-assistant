@@ -219,7 +219,7 @@ class EvalRunner {
         long answeredNanos = 0;
         try {
             Attempt attempt = converse(evaluation, opened, question, deadline);
-            driver.settle(evaluation, opened.current());
+            driver.settle(evaluation, opened.current(), question.turns().getLast().afterAnswer());
             // 걸린 시간은 답을 받을 때까지다. 출처 링크를 열어 보는 시간은 넣지 않는다.
             answeredNanos = System.nanoTime();
             if (attempt.skipped) {
@@ -341,7 +341,7 @@ class EvalRunner {
     }
 
 
-    /** 차례를 보내고 승인 카드를 처리한다. 시간 초과나 거절이면 남은 차례를 보내지 않는다. 앞 답만 기다린 뒤 맡긴 일이 이미 끝났으면 건너뛴다(mid-turn-message). */
+    /** 차례를 보내고 승인 카드를 처리한다. 시간 초과나 거절이면 남은 차례를 보내지 않는다. 앞 답만 기다린 뒤 맡긴 일이 이미 끝났으면 건너뛴다. 마지막 차례가 답만 기다리면 그 답으로 판정한다(mid-turn-message). */
     private Attempt converse(CurrentUser evaluation, QuestionConversations opened, EvalQuestion question, Instant deadline) {
         Attempt attempt = new Attempt();
         Set<UUID> seen = new HashSet<>();

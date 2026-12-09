@@ -159,8 +159,19 @@ class TurnDriver {
 
     /** 대화에 도는 turn 이 없어질 때까지 기다린다. 사용자 실행 자리를 다음 문항과 겹쳐 쓰지 않게 한다. */
     void settle(CurrentUser evaluation, Long conversationId) {
+        settle(evaluation, conversationId, false);
+    }
+
+
+    /**
+     * 대화에 도는 turn 이 없어질 때까지 기다린다. {@code stopWork} 가 참이면 그 뒤 아직 도는 맡긴 일도 멈춘다. 마지막 차례가 답만 기다린 문항은 맡긴 일이
+     * 질문 카드나 승인 카드로 멈춰 끝나지 않을 수 있어, 끝나기를 기다리지 않고 멈춰 비용을 줄인다(mid-turn-message 설계 「품질 묶음」).
+     */
+    void settle(CurrentUser evaluation, Long conversationId, boolean stopWork) {
         if (!waitUntil(clock.instant().plus(STOP_GRACE), () -> !turns.markOf(conversationId).running())) {
             log.warn("평가 대화에 turn 이 아직 돈다 conversationId={}", conversationId);
+            stopConversation(evaluation, conversationId);
+        } else if (stopWork) {
             stopConversation(evaluation, conversationId);
         }
     }
