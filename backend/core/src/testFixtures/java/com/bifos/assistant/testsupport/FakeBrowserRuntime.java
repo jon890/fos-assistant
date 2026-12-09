@@ -28,6 +28,7 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
     private final Set<String> failingStops = ConcurrentHashMap.newKeySet();
     /** 끝난 컨테이너의 종료 코드다. */
     private final Map<String, Integer> exits = new LinkedHashMap<>();
+    private final List<String> calls = new ArrayList<>();
     /** 비어 있지 않으면 켠 컨테이너가 곧바로 이 코드로 끝난다. */
     private Integer exitOnStart;
 
@@ -69,6 +70,7 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
 
     @Override
     public synchronized void remove(String containerId) {
+        calls.add("remove:" + containerId);
         fail("remove");
         containers.remove(containerId);
         removed.add(containerId);
@@ -85,6 +87,8 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
 
     @Override
     public synchronized OptionalInt exitCode(String containerId) {
+        fail("exitCode");
+        calls.add("exitCode:" + containerId);
         Integer code = containers.containsKey(containerId) ? exits.get(containerId) : null;
         return code == null ? OptionalInt.empty() : OptionalInt.of(code);
     }
@@ -127,6 +131,20 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
     }
 
 
+    /** 켜져 있던 컨테이너가 이 코드로 스스로 끝난 것으로 둔다. 지울 때까지 목록에 남는다. */
+    public synchronized void exit(String containerId, int code) {
+        RuntimeContainer found = containers.get(containerId);
+        containers.put(containerId, new RuntimeContainer(containerId, found.profileKey(), false));
+        exits.put(containerId, code);
+    }
+
+
+    /** 종료 코드 읽기와 지우기를 부른 순서다. 「exitCode:c1」, 「remove:c1」 꼴이다. */
+    public synchronized List<String> calls() {
+        return List.copyOf(calls);
+    }
+
+
     /** 표에 없는 컨테이너를 심는다. */
     public synchronized void plant(String id, String profileKey, boolean running) {
         containers.put(id, new RuntimeContainer(id, profileKey, running));
@@ -140,6 +158,7 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
         failingActions.clear();
         failingStops.clear();
         exits.clear();
+        calls.clear();
         exitOnStart = null;
         sequence = 0;
     }

@@ -1,9 +1,11 @@
 package com.bifos.assistant.browser.presentation;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
+import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
+import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.presentation.UserBrowserDtos.AgentControlRequest;
@@ -45,6 +47,7 @@ public class UserBrowserController {
     private final BrowserHandovers handovers;
     private final BrowserAgentControl agentControl;
     private final SseShutdown sseShutdown;
+    private final UserBrowserRevival revival;
     private final BrowserOwnership owners;
 
 
@@ -107,7 +110,7 @@ public class UserBrowserController {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "screen url is not valid");
         }
         BrowserScreenStream stream = new BrowserScreenStream();
-        browsers.openScreen(userId, url, stream);
+        browsers.openScreen(userId, revival.ensureUsable(userId, BrowserUse.HUMAN_SCREEN).endpoint(), url, stream);
         return sseShutdown.register(stream.emitter());
     }
 

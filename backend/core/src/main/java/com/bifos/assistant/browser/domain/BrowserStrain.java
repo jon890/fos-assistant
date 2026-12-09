@@ -54,7 +54,17 @@ public class BrowserStrain {
     /** 지금 그 사용자의 브라우저를 되살려도 되는가. 상한에 걸리면 그때부터 {@link #PAUSE} 동안 멈춘다. */
     public Optional<Refusal> revivalRefusal(Long userId, Instant now) {
         Signals signals = users.get(userId);
-        return signals == null ? Optional.empty() : signals.refusal(now);
+        return signals == null ? Optional.empty() : signals.refusal(now, true);
+    }
+
+
+    /**
+     * 서비스가 거듭 죽어 끝난 브라우저를 다시 켜도 되는가. 그 끝남을 이미 되살리기 한 번으로 적었으므로 앞 되살리기와의 간격은 보지 않고 멈춘
+     * 동안과 상한만 본다.
+     */
+    public Optional<Refusal> limitRefusal(Long userId, Instant now) {
+        Signals signals = users.get(userId);
+        return signals == null ? Optional.empty() : signals.refusal(now, false);
     }
 
 
@@ -90,7 +100,7 @@ public class BrowserStrain {
         private Instant pausedUntil;
 
 
-        synchronized Optional<Refusal> refusal(Instant now) {
+        synchronized Optional<Refusal> refusal(Instant now, boolean gap) {
             prune(now);
             if (pausedUntil != null && now.isBefore(pausedUntil)) {
                 return Optional.of(Refusal.PAUSED);
@@ -100,7 +110,7 @@ public class BrowserStrain {
                 pausedUntil = now.plus(PAUSE);
                 return Optional.of(limit);
             }
-            if (!revivals.isEmpty() && now.isBefore(revivals.peekLast().plus(REVIVAL_GAP))) {
+            if (gap && !revivals.isEmpty() && now.isBefore(revivals.peekLast().plus(REVIVAL_GAP))) {
                 return Optional.of(Refusal.REVIVAL_GAP);
             }
             return Optional.empty();
