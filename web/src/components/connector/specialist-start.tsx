@@ -10,7 +10,7 @@ import { SHELL_TOOL_RISK_MESSAGE } from "@/lib/agent-connection";
 import type { BindingStatus, StartUseCase } from "@/lib/connection";
 import { specialistLimits, startReady } from "@/lib/connector-onboarding";
 import type { SkippedSkill } from "@/lib/skipped-skill";
-import { USE_CASE_PROMPT_KEY } from "@/lib/use-cases";
+import { sendInChat } from "@/lib/use-cases";
 
 /** 그 에이전트에 `terminal` 이 켜졌는가. 읽지 못했으면 null 이다. */
 function useTerminalOn(agentCode: string, enabled: boolean): boolean | null {
@@ -68,12 +68,7 @@ export function SpecialistStart({
   });
 
   function start(prompt: string) {
-    try {
-      sessionStorage.setItem(USE_CASE_PROMPT_KEY, prompt);
-    } catch {
-      // 저장소를 막은 브라우저는 글을 넘기지 못한다. 대화로만 옮긴다.
-    }
-    router.push("/");
+    sendInChat(prompt, router.push);
   }
 
   if (!limits.shellWarning && limits.messages.length === 0 && !startUseCase)
