@@ -86,6 +86,10 @@ def _tool_map_drift(profile_dir: pathlib.Path, state: dict) -> set[str] | None:
     대응 파일이나 뗀 서버 기록이 링크이거나, 읽다가 예외가 나면 `None` 이다.
     서버별 `tools` 가 낡아도 hook 은 접두사로 서버를 잡아 묻는다. 서버가 빠지거나 접두사가 다르면 판정 없이 나가므로
     모양만 profile 단위로 본다(ADR-20261009 connector-install-drift).
+
+    대응 파일이 없을 때는 계산한 대응에 서버가 없으면 빈 집합이다. 연결을 한 번도 붙이지 않았거나 모두 뗀 profile 이다.
+    hook 은 파일이 없으면 플러그인이 없는 profile 로 읽는데, 판정할 플러그인 서버가 없으니 거치지 않는 도구도 없다.
+    계산한 대응에 서버가 있는데 파일이 없으면 그 서버의 도구가 판정 없이 나가므로 `None` 이다.
     """
     try:
         detached_path = profile_dir / CONNECTOR_DETACHED
@@ -94,7 +98,11 @@ def _tool_map_drift(profile_dir: pathlib.Path, state: dict) -> set[str] | None:
             return None
         detached = _detached_servers(detached_path.read_bytes() if detached_path.exists() else None)
         expected = _connector_tool_map(state, detached)
-        found = json.loads(map_path.read_bytes())
+        try:
+            raw = map_path.read_bytes()
+        except FileNotFoundError:
+            return set() if not expected["servers"] else None
+        found = json.loads(raw)
         servers = found["servers"]
         # hook 은 서버 하나의 `tools` 모양이 틀려도 파일 전체를 읽지 못한다. 그런 파일은 서버별 차이로 다루지 않는다.
         if not isinstance(servers, dict) or not all(
@@ -122,7 +130,8 @@ def _policy_hook_failure(profile_dir: pathlib.Path, config: dict, state: dict, d
     - `plugin_bundle`: 대시보드 묶음의 `fos-ctx` 를 읽지 못한다
     - `plugin_files`: 설치한 `fos-ctx` 파일이 묶음과 다르거나 링크다
     - `detached`: 뗀 서버 기록이 링크다
-    - `tool_map`: 이름 대응 파일의 모양이 계산한 것과 다르거나 읽지 못한다. 서버마다의 `tools` 는 보지 않는다
+    - `tool_map`: 이름 대응 파일의 모양이 계산한 것과 다르거나 읽지 못한다. 서버마다의 `tools` 는 보지 않는다.
+      계산한 대응에 서버가 없으면 파일이 없어도 이 조건은 통과한다
     - `unreadable`: 읽다가 예외가 났다
     """
     try:
