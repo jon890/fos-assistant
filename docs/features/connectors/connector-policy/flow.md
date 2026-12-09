@@ -198,7 +198,7 @@ metadata 없는 선언을 읽는 옛 plugin과 옛 Control Plane 응답은 원�
 | `WRITE` | 되돌릴 수 있는 쓰기 | `required` | `required` |
 | `DESTRUCTIVE` | 되돌리기 어려운 쓰기 | `always` | `always` |
 | `FINANCIAL` | 돈이 움직인다 | `always` | `always` |
-| `PURCHASE` | 결제 직전까지 가는 구매 단계다. 최종 결제 승인이 꺼진 동안(기본값)은 사람이 결제하고, 켜져 있으면 최종 결제 조건 카드에서 승인한 뒤 보호된 결제 실행기가 결제 단추를 한 번 누른다([ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)). 위험도 `PURCHASE`, 주문서 종류 `CHECKOUT`, 사람이 연 대화에서만 시작하는 규칙은 [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)가 그대로다 | `always` | `always` |
+| `PURCHASE` | 결제 직전까지 가는 구매 단계다. 최종 결제 조건 카드에서 승인한 뒤 보호된 결제 실행기가 결제 단추를 한 번 누르고, 그 카드를 쓰지 않는 고르기는 사람이 결제한다. 최종 결제 승인은 2026-12-10 부터 끄는 설정 없이 늘 켜져 있다([ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)). 위험도 `PURCHASE`, 주문서 종류 `CHECKOUT`, 사람이 연 대화에서만 시작하는 규칙은 [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)가 그대로다 | `always` | `always` |
 
 | `approval` | 뜻 |
 | --- | --- |
