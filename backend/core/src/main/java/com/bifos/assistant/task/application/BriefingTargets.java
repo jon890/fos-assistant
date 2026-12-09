@@ -55,7 +55,7 @@ import tools.jackson.databind.JsonNode;
  * </ul>
  *
  * <p>멈춘 일은 바쁨 판정 뒤에 모아 30초마다 다시 보는 {@code QUEUED} 발화가 매번 읽지 않게 한다(docs/features/proactive/resume-yesterday/design.md 의 「연결이
- * 없는 사람의 브리핑」). 모으지 못하면 로그만 남기고 멈춘 일 없이 연다.
+ * 없는 사람의 브리핑」). 평가 실행이 준비한 가상 소식이 있으면 모으지 않는다. 실제 사용자는 그 소식이 비어 지금처럼 모은다. 모으지 못하면 로그만 남기고 멈춘 일 없이 연다.
  */
 @Slf4j
 @Component
@@ -114,7 +114,7 @@ class BriefingTargets {
             }
             // 켜진 연결이 없어도 끈 서비스 목록은 남겨, 멈춘 일만 짚는 날에도 모델이 그 서비스를 읽지 않게 한다.
             BriefingContext context = context(bindings, primary.get().id(), delegates, news);
-            List<Stop> stops = settings.enabled() ? stops(owner, settings) : List.of();
+            List<Stop> stops = settings.enabled() && news.isEmpty() ? stops(owner, settings) : List.of();
             if (delegates.isEmpty() && context.lines().isEmpty() && stops.isEmpty()) {
                 skip.accept(TaskRunReason.NO_CONNECTIONS);
                 return false;

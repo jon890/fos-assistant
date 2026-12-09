@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
@@ -12,6 +13,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.followup.domain.FollowUp;
+import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -150,6 +152,35 @@ class EvalCleanerTest {
     @AfterEach
     void tearDown() {
         clean();
+    }
+
+
+    @Test
+    @DisplayName("시나리오를 돌리기 전에 평가 사용자의 열린 할 일과 제안만 지우고, 끝난 줄과 다른 사용자의 할 일은 남긴다")
+    void clearsOpenFollowUpsOfTheEvaluationUser() {
+        CurrentUser evaluation = user();
+        CurrentUser other = user();
+        Long conversation = conversationOf(evaluation, agentOf(evaluation));
+        followUps.save(FollowUp.opened(evaluation.id(), conversation, "병원 예약", "hospital", null, false, NOW));
+        followUps.save(FollowUp.proposed(evaluation.id(), conversation, 11L, "두유 주문", "soy", null, false, NOW));
+        FollowUp finished = FollowUp.opened(evaluation.id(), conversation, "끝난 일", "done-item", null, false, NOW);
+        finished.done(NOW);
+        followUps.save(finished);
+        FollowUp dropped = FollowUp.opened(evaluation.id(), conversation, "그만둔 일", "dropped-item", null, false, NOW);
+        dropped.drop(NOW);
+        followUps.save(dropped);
+        FollowUp rejected = FollowUp.proposed(evaluation.id(), conversation, 12L, "거절한 제안", "rejected-item", null, false, NOW);
+        rejected.reject(NOW);
+        followUps.save(rejected);
+        followUps.save(FollowUp.opened(other.id(), conversationOf(other, agentOf(other)), "남의 할 일", "other-item", null, false, NOW));
+
+        cleaner.clearOpenFollowUps(evaluation);
+
+        assertThat(followUps.findAll()).extracting(FollowUp::userId, FollowUp::title, FollowUp::status).containsExactlyInAnyOrder(
+            tuple(evaluation.id(), "끝난 일", FollowUpStatus.DONE),
+            tuple(evaluation.id(), "그만둔 일", FollowUpStatus.DROPPED),
+            tuple(evaluation.id(), "거절한 제안", FollowUpStatus.REJECTED),
+            tuple(other.id(), "남의 할 일", FollowUpStatus.OPEN));
     }
 
 

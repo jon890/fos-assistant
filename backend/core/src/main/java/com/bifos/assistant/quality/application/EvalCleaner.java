@@ -128,6 +128,15 @@ class EvalCleaner {
     }
 
 
+    /**
+     * 시나리오를 돌리기 전에 평가 사용자의 열린 할 일과 제안을 지운다. 끝난 줄과 다른 사용자는 남긴다. 쌓인 할 일이 아침 브리핑을 채워 가상 소식이
+     * 묻히지 않게 한다. 지우지 못하면 예외를 그대로 둬, 부르는 쪽이 첫 단계를 실행 오류로 적게 한다.
+     */
+    void clearOpenFollowUps(CurrentUser evaluation) {
+        followUps.deleteOpenAndProposed(evaluation);
+    }
+
+
     private boolean deleteFollowUps(CurrentUser evaluation, Long conversationId) {
         try {
             followUps.deleteForConversation(evaluation, conversationId);
