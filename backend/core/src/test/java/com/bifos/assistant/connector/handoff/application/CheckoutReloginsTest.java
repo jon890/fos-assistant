@@ -346,10 +346,14 @@ class CheckoutReloginsTest {
 
 
     /** 이 테스트는 다시 로그인 뒤 이어 가기의 결과만 본다. 브라우저 차례 줄을 거치지 않도록 사람이 쥔 것으로 둔다. */
-    /** 다시 로그인과 이어 가기가 승인 실행의 차례 안에서 도는 승인 브라우저다. 이어 가기를 그대로 부른다. */
-    private static ConnectorApprovalBrowser heldBrowser() {
+    /** 다시 로그인과 이어 가기가 승인 실행의 차례 안에서 도는 승인 브라우저다. 넘긴 일을 뒤에서 돌리고, 이어 가기를 그대로 부른다. */
+    private ConnectorApprovalBrowser heldBrowser() {
         ConnectorApprovalBrowser browser = mock(ConnectorApprovalBrowser.class);
         when(browser.inOwnTurn(any(), any())).thenReturn(true);
+        when(browser.continueInTurn(any(), any(), anyString(), any())).thenAnswer(call -> {
+            tasks.start(call.getArgument(2), (Runnable)call.getArgument(3));
+            return true;
+        });
         return browser;
     }
 }

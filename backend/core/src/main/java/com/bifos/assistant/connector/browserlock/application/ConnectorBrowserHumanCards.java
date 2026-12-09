@@ -100,15 +100,15 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
 
 
     /**
-     * Control Plane 이 그 승인 실행의 차례를 쥔 채 저장 로그인으로 다시 로그인하는 중인가(카드는 relogging 안내). 그동안 사람은 로그인하지 않고, 승인 열쇠가 차례를
-     * 쥐어 다른 일은 그대로 기다린다(스펙 DECISION16 의 뜻). 차례 없이 도는 다시 로그인(fos-ctx 알림 길, 차례를 넘겨받지 못한 길)은 빼지 않아 카드가 사람
-     * 차지로 남고 차례 줄이 다른 일을 막는다.
+     * Control Plane 이 그 승인 실행의 차례를 쥐거나 승인 열쇠로 줄에 선 채 저장 로그인으로 다시 로그인하는 중인가(카드는 relogging 안내). 그동안 사람은 로그인하지
+     * 않고, 승인 열쇠가 차례를 쥐거나 먼저 받아 다른 일은 그대로 기다린다(스펙 DECISION16 의 뜻). 승인 줄에 없는 다시 로그인(fos-ctx 알림 길)은 빼지 않아
+     * 카드가 사람 차지로 남고 차례 줄이 다른 일을 막는다.
      */
     private boolean reloggingInTurn(ConnectorAction card) {
         HandoffRelogins relogging = relogins.getIfAvailable();
         BrowserQueuedApprovals queue = approvals.getIfAvailable();
         return relogging != null && queue != null && relogging.running(card.publicId())
-            && queue.running(card.userId(), BrowserTurnKeys.action(card.publicId()));
+            && queue.active(card.userId(), BrowserTurnKeys.action(card.publicId()));
     }
 
 

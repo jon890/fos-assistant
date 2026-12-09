@@ -59,9 +59,13 @@ public class CheckoutRelogins {
         UUID key = event.actionId();
         Tracked tracked = new Tracked(key);
         try {
+            String name = "checkout-relogin-" + key;
             Runnable work = () -> run(tracked, event.redeliver());
-            if (!approvalBrowser.continueInTurn(event.userId(), key, "checkout-relogin-" + key, work)) {
-                tasks.start("checkout-relogin-" + key, work);
+            if (!approvalBrowser.continueInTurn(event.userId(), key, name, work)) {
+                // 승인 실행의 차례 밖에서 멈췄다(이어 가기 도구가 부른 일의 차례로 돈 길). 승인 열쇠로 줄에 서서 차례를 받은 뒤 그 차례 안에서 다시 로그인하고
+                // 이어 간다. 줄에서 기다리는 동안 그 로그인 카드는 사람 차지가 아니라 자기 카드에 막히지 않는다. 너무 오래 기다리면 카드로 넘긴다
+                approvalBrowser.inTurn(event.userId(), key, () -> approvalBrowser.continueInTurn(event.userId(), key, name, work),
+                    () -> fallback(tracked, event.redeliver()));
             }
         } catch (RuntimeException ex) {
             log.warn("checkout relogin start failed kind={}", ex.getClass().getSimpleName());
