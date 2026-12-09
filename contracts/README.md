@@ -13,6 +13,7 @@ Control Plane API 의 요청과 응답 모양을 적은 OpenAPI 3.0.3 계약이�
 | `control-plane/common.yaml` | 둘 이상의 영역이 쓰는 공용 스키마와 `ErrorResponse`, `ErrorCode` |
 | `control-plane/<영역>.yaml` | 영역의 경로와 그 영역만 쓰는 스키마 |
 | `changes/<이름>.<등급>.md` | 아직 버전에 반영하지 않은 변경 조각 |
+| `templates/java-record/` | 백엔드 빌드가 계약에서 Java 응답 record 와 enum 을 만들 때 쓰는 템플릿 |
 | `.redocly.yaml`, `.redocly.lint-ignore.yaml` | lint 설정과 한정 예외 |
 
 ## 경로가 들어갈 영역
@@ -79,6 +80,19 @@ Redocly 의 strict 규칙을 쓰고 경고도 실패로 본다. 서버 주소를
 - Java 가 enum 이 아니라 문자열 상수나 값 목록으로 정한 칸도 공용 enum 스키마로 적는다. 대조 테스트가 그 클래스의 공개 문자열 상수나 목록과 값 집합을 대조한다. 웹이 이 칸을 아는 값으로 좁혀 읽으면 `SameValues` 로 생성 타입과 같은지 타입 검사가 본다.
 - `null` 일 수 있는 객체 칸은 `oneOf` 로 그 스키마와 `{type: string, nullable: true, enum: [null]}` 을 함께 적는다. OpenAPI 3.0 은 `$ref` 옆의 `nullable` 을 무시하고, 응답 검사기는 `allOf` 안의 객체 제약을 바깥 `nullable` 로 풀지 않는다.
 - `pnpm --dir web contracts` 는 `control-plane/openapi.yaml` 을 읽는다. 웹 타입은 공용 패키지의 `web/packages/shared/build/contracts/` 에 만든다. 앱의 `web/src/lib/contracts/generated/` 에서는 같은 타입을 다시 내보내고 오류 code 목록과 SSE 이벤트 타입을 함께 만든다. `CONTRACTS_DIR` 로 계약 폴더를 지정할 수 있다.
+
+## Java 응답 record 생성
+
+백엔드 빌드가 2단계로 옮긴 영역의 응답 record 와 enum 을 계약에서 만든다. 지금 옮긴 영역은 `backend/build.gradle.kts` 에서 `contractModels` 를 부르는 줄이 갖는다.
+
+- 생성 작업은 영역 파일마다 하나(`generateContract<영역>`)이고 `compileJava` 가 그 작업에 기댄다. 결과는 `backend/core/build/generated/openapi/<영역>` 에 생기고 커밋하지 않는다.
+- 패키지는 `com.bifos.assistant.shared.contract.<영역 파일 이름>` 이다. 컨트롤러는 이 record 를 돌려주고, 칸을 채우는 코드만 직접 쓴다. `GeneratedResponseTypesTest` 가 옮긴 영역의 컨트롤러가 생성 타입만 돌려주는지 본다.
+- 이름이 `Request` 로 끝나는 스키마는 만들지 않는다. 요청 record 는 Bean Validation 을 달아 직접 쓴다. 요청 칸의 값이 계약 enum 이면 생성 enum 을 그 칸의 타입으로 쓴다.
+- 시각(`format: date-time`)은 `Instant`, 날짜는 `LocalDate`, `uuid` 는 `UUID` 가 된다. 생성 record 는 `null` 인 칸도 그대로 낸다.
+- 칸 안에 enum 값을 바로 적지 않는다. 템플릿이 칸 안의 enum 타입을 만들지 않아 컴파일이 실패한다. 독립 스키마로 빼고 `$ref` 로 가리킨다.
+- 스키마 이름은 Java 최상위 클래스 이름이 되므로 운영 코드 전체에서 하나여야 한다(rule-78). 같은 값을 가진 직접 쓴 클래스는 지우고 생성 타입을 쓴다. 뜻이 다른 클래스와 겹치면 스키마 이름에 `View` 를 붙인다.
+- 영역 파일이 다른 파일의 스키마를 `$ref` 로 가리키면 그 스키마는 가리킨 쪽 영역의 생성 작업이 만든다. 그 영역을 먼저 옮기고 `importMappings` 로 클래스를 가리킨다.
+- 백엔드 이미지는 저장소 root 를 `repo` build context 로 받아 `contracts/` 를 빌드 단계에 복사한다(`backend/Dockerfile`).
 
 ## 버전과 변경 기록
 

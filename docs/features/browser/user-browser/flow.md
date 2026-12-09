@@ -82,7 +82,7 @@ flowchart TD
 
 결정과 근거는 [ADR-20261007 / user-browser](../../../adr/ADR-20261007-user-browser.md) 가 갖는다.
 
-바뀔 예정: 「내 브라우저」 는 사용자가 `/browser` 에서 만들지 않아도 필요할 때 저절로 만들어지고 켜진다. 「저장한 로그인」 목록은 이 화면에서 빠져 「외부 서비스 연결」 화면으로 옮긴다([대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) REQ4, REQ6, DECISION5, DECISION17, 사용자 2026-12-01. 구조는 [설계](../../connectors/chat-service-connection/design.md) 의 「PR1 브라우저 준비」, 「PR3 연결 관리 화면」). 아직 구현하지 않았다.
+"내 브라우저" 는 사용자가 `/browser` 에서 만들지 않아도 필요할 때 저절로 만들어지고 켜진다. "저장한 로그인" 목록은 이 화면에 없고 "외부 서비스 연결" 화면에 있다([대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) REQ4, REQ6, DECISION5, DECISION17. 구조는 [설계](../../connectors/chat-service-connection/design.md) 의 "PR1 브라우저 준비", "PR3 연결 관리 화면").
 
 ## 사용자 브라우저
 
@@ -96,7 +96,7 @@ proxy 의 정책과 이미지 태그, 망, 프로필 디렉터리의 위치는 �
 
 | 무엇 | 어디 |
 | --- | --- |
-| Dockerfile, 시작 스크립트, CDP 중계, 비밀번호 관리자를 끄는 정책, 실행 인자, 글꼴 | `browser-image/` |
+| Dockerfile, 시작 스크립트, CDP 중계, 브라우저 서비스, 비밀번호 관리자를 끄는 정책, 실행 인자, 글꼴 | `browser-image/` |
 | UID/GID, 컨테이너 안의 프로필 경로, CDP 포트, backend 의 고정 IP | 운영 저장소. 빌드 인자로 넘기고 기본값이 없어 빠지면 빌드가 멈춘다 |
 | 이미지 태그, 망, 프로필 루트, 자원 값, 동시 수 | 운영 저장소. proxy 정책과 Control Plane 설정 |
 
@@ -107,10 +107,13 @@ config:
 ---
 flowchart LR
   entry["시작 스크립트"]:::image --> lock["프로필 잠금을 쥐고 Chrome 잠금 정리"]:::image
-  lock --> xvfb["Xvfb 가상 디스플레이 1920x1080"]:::image
+  lock --> key["서비스 열쇠 파일을 읽고 지움"]:::image
+  key --> xvfb["Xvfb 가상 디스플레이 1920x1080"]:::image
   xvfb --> chromium["Chromium. headless 없음, 창 1920x1080"]:::image
   chromium --> relay["CDP 중계. backend 고정 IP 만 받음"]:::image
+  relay --> service["브라우저 서비스. 서명한 요청만 받음, 따로 다시 띄움"]:::image
   backend["Control Plane"]:::cp --> relay
+  backend -. 아직 부르지 않음 .-> service
   classDef image fill:#e3f2fd,stroke:#1565c0
   classDef cp fill:#fff3e0,stroke:#ef6c00
 ```
@@ -121,8 +124,11 @@ flowchart LR
 - 그래픽 장치가 없어 WebGL 은 `--enable-unsafe-swiftshader` 로 SwiftShader 가 그린다.
 - 렌더러 프로세스 수에 `--renderer-process-limit=8` 로 느슨한 상한을 준다. 운영 컨테이너의 프로세스 수 한도(스레드 포함)에 닿지 않게 하려는 것이고, 값의 근거는 `browser-image/entrypoint.ts` 의 주석이 갖는다. 상한을 넘으면 Chromium 이 같은 사이트의 탭끼리만 렌더러를 함께 쓴다. 사이트 격리 때문에 서로 다른 사이트의 탭은 렌더러를 따로 띄워 8개를 넘을 수 있다.
 - 시작 스크립트와 중계는 TypeScript 이고 이미지 안의 node 가 실행한다. 중계는 이벤트 루프 하나로 모든 연결을 받아, 연결이 늘어도 컨테이너의 프로세스 수를 쓰지 않는다. Chrome 에 붙지 못해 연결을 닫으면 그 까닭과 오류 코드(`reason=chrome_connect_failed kind=ECONNREFUSED`)만 컨테이너 로그에 남긴다. 같은 까닭은 10초에 한 줄로 묶는다.
-- 세 자식(Xvfb, Chromium, 중계) 가운데 하나가 끝나면 모두 끈다. 끌 때는 Chromium 을 먼저 끄고 기다려 프로필을 정상 종료로 남긴다.
-- `.github/workflows/browser-image.yml` 이 합성 값으로 빌드하고 `browser-image/scripts/probe.ts` 로 띄워 CDP, 화면 사진, screencast, 다른 주소의 접속 거절을 본다.
+- 세 자식(Xvfb, Chromium, 중계) 가운데 하나가 끝나면 모두 끈다. 끌 때는 Chromium 을 먼저 끄고 기다려 프로필을 정상 종료로 남긴 뒤 서비스와 나머지를 끈다.
+- 네 번째 자식인 브라우저 서비스는 이 규칙에서 빠진다. 서비스가 끝나거나 살아 있음 확인에 답하지 않으면 서비스만 다시 띄우고, 10분 안에 3번 죽으면 종료 코드 76 으로 컨테이너를 끝낸다. 서비스의 계약과 기록은 [브라우저 서비스 흐름](../browser-service/flow.md) 이 갖는다.
+- 시작 스크립트는 Chromium 을 띄우기 전에 프로필 폴더의 `.fos-service/key` 를 링크를 따라가지 않고 읽어 지우고, 서비스에 파이프로만 넘긴다. 파일이 없으면 서비스는 모든 동작을 거절할 뿐 다른 자식은 그대로 돈다. 지금 Control Plane 은 이 파일을 쓰지 않는다.
+- 서비스는 같은 프로필 폴더 안의 `.fos-service/log/` 에 동작 기록을 날짜별로 남긴다. "내 브라우저" 를 지우면 프로필 폴더와 함께 지워진다.
+- `.github/workflows/browser-image.yml` 이 합성 값으로 빌드하고 `browser-image/scripts/probe.ts` 로 띄워 CDP, 화면 사진, screencast, 다른 주소의 접속 거절, 확인 창, 브라우저 서비스(서명, 열쇠 파일 지우기, 서비스만 다시 띄우기, 기록, 렌더러 상한만큼 다른 사이트 탭을 연 뒤의 프로세스 수와 서비스 메모리)를 본다.
 
 ### 상태 전이
 

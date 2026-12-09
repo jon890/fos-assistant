@@ -11,17 +11,22 @@ import {
 } from "../ui/alert-dialog.tsx";
 import { Button } from "../ui/button.tsx";
 
-/** 브라우저 지우기의 확인 창이다. 지우는 동안에는 닫히지 않는다. 저장한 로그인 지우기도 제목만 바꿔 쓴다. */
+/** 브라우저 지우기의 확인 창이다. 지우는 동안에는 닫히지 않는다. 저장한 로그인의 「끊기」 도 제목과 단추 글을 바꿔 쓴다. */
 export function DeleteBrowserDialog({
   title = "브라우저를 지울까요?",
   description,
   busy,
+  confirmLabel = "지우기",
+  busyLabel = "지우는 중…",
   onCancel,
   onConfirm,
 }: {
   title?: string;
   description: string;
   busy: boolean;
+  /** 확인 단추의 글이다. 저장한 로그인의 「끊기」 가 바꿔 쓴다 */
+  confirmLabel?: string;
+  busyLabel?: string;
   onCancel(): void;
   onConfirm(): void;
 }) {
@@ -46,10 +51,10 @@ export function DeleteBrowserDialog({
           <Button
             variant="destructive"
             loading={busy}
-            loadingText="지우는 중…"
+            loadingText={busyLabel}
             onClick={onConfirm}
           >
-            지우기
+            {confirmLabel}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

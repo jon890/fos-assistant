@@ -1,0 +1,145 @@
+// 1단계의 두 동작이다. Chromium 에는 컨테이너 안 loopback CDP 의 HTTP 주소로만 닿고 연결을 유지하지 않는다.
+// 그래서 서비스가 떠 있어도 비서 도구와 원격 화면, 플러그인이 쓰는 CDP 중계의 동작이 바뀌지 않는다(설계 DECISION12).
+
+import { OPERATIONS, SERVICE_NAME } from "./protocol.ts";
+
+/** Chromium 의 loopback CDP 에 닿지 못했다. kind 는 오류의 종류이고 주소와 메시지는 담지 않는다. */
+export class ChromiumUnreachable extends Error {
+  readonly kind: string;
+
+  constructor(kind: string) {
+    super("chromium unreachable");
+    this.kind = kind;
+  }
+}
+
+/** 마감이 지나 멈췄다. */
+export class DeadlineExceeded extends Error {
+  constructor() {
+    super("deadline exceeded");
+  }
+}
+
+export interface CdpPage {
+  id: string;
+  url: string;
+}
+
+/** loopback CDP 의 HTTP 주소다. 테스트가 대역으로 바꾼다. */
+export interface CdpHttp {
+  version(signal: AbortSignal): Promise<void>;
+  pages(signal: AbortSignal): Promise<CdpPage[]>;
+  create(url: string, signal: AbortSignal): Promise<CdpPage>;
+  close(id: string, signal: AbortSignal): Promise<void>;
+}
+
+const TARGET_ID = /^[A-Za-z0-9]+$/;
+
+function failureKind(error: unknown): string {
+  const cause = (error as { cause?: NodeJS.ErrnoException }).cause;
+  return cause?.code ?? (error as Error).name ?? "Error";
+}
+
+/** fetch 로 부르는 CDP 의 HTTP 주소다. 마감으로 멈추면 DeadlineExceeded, 그 밖의 실패는 ChromiumUnreachable 이다. */
+export function cdpHttp(port: number): CdpHttp {
+  const base = `http://127.0.0.1:${port}`;
+  async function call(path: string, method: string, signal: AbortSignal): Promise<unknown> {
+    let response: Response;
+    try {
+      response = await fetch(base + path, { method, signal });
+    } catch (error) {
+      if (signal.aborted) throw new DeadlineExceeded();
+      throw new ChromiumUnreachable(failureKind(error));
+    }
+    const text = await response.text().catch(() => {
+      if (signal.aborted) throw new DeadlineExceeded();
+      throw new ChromiumUnreachable("body");
+    });
+    if (!response.ok) throw new ChromiumUnreachable(`http_${response.status}`);
+    if (text.trim() === "") return null;
+    try {
+      return JSON.parse(text);
+    } catch {
+      // close 는 JSON 이 아닌 글로 답한다
+      return null;
+    }
+  }
+  const page = (value: unknown): CdpPage => {
+    const item = value as { id?: unknown; url?: unknown };
+    if (typeof item?.id !== "string" || !TARGET_ID.test(item.id)) throw new ChromiumUnreachable("bad_target");
+    return { id: item.id, url: typeof item.url === "string" ? item.url : "" };
+  };
+  return {
+    version: async signal => void (await call("/json/version", "GET", signal)),
+    pages: async signal => {
+      const body = await call("/json/list", "GET", signal);
+      if (!Array.isArray(body)) throw new ChromiumUnreachable("bad_list");
+      return body
+        .filter(item => item?.type === "page" && typeof item.id === "string" && TARGET_ID.test(item.id))
+        .map(page);
+    },
+    create: async (url, signal) => page(await call(`/json/new?${encodeURIComponent(url).replaceAll("+", "%20")}`, "PUT", signal)),
+    close: async (id, signal) => {
+      if (!TARGET_ID.test(id)) throw new ChromiumUnreachable("bad_target");
+      await call(`/json/close/${id}`, "GET", signal);
+    },
+  };
+}
+
+export interface ReadyResult {
+  service: string;
+  operations: string[];
+  chromium: boolean;
+}
+
+/** 서비스의 이름표, 가진 동작의 목록, Chromium 의 loopback CDP 가 답하는지를 돌려준다. */
+export async function ready(cdp: CdpHttp, signal: AbortSignal): Promise<ReadyResult> {
+  let chromium = true;
+  try {
+    await cdp.version(signal);
+  } catch (error) {
+    if (error instanceof DeadlineExceeded) throw error;
+    chromium = false;
+  }
+  return { service: SERVICE_NAME, operations: Object.keys(OPERATIONS), chromium };
+}
+
+/** 남길 빈 화면의 주소다. 이미지가 Chromium 을 이 주소로 띄운다. */
+export const BLANK = "about:blank";
+/** 탭 목록을 보는 횟수와 그 사이 쉬는 시간이다. 복원이 CDP 가 답한 뒤에도 이어질 수 있어 여러 번 본다. */
+export const TRIM_ROUNDS = 3;
+export const TRIM_GAP_MS = 500;
+
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new DeadlineExceeded());
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DeadlineExceeded());
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/**
+ * 켠 직후 빈 화면 하나만 남기고 복원된 탭을 닫는다. 빈 화면이 없으면 하나 만든다.
+ * 규칙은 옮기기 전 Control Plane 의 RestoredTabCleanup 그대로다. 닫은 탭의 수만 돌려주고 주소는 돌려주지 않는다.
+ */
+export async function trimStartup(cdp: CdpHttp, signal: AbortSignal, gapMs = TRIM_GAP_MS): Promise<{ closed: number }> {
+  let closed = 0;
+  for (let round = 0; round < TRIM_ROUNDS; round++) {
+    if (round > 0) await pause(gapMs, signal);
+    const pages = await cdp.pages(signal);
+    const keep = pages.find(page => page.url === BLANK)?.id ?? (await cdp.create(BLANK, signal)).id;
+    for (const page of pages) {
+      if (page.id === keep) continue;
+      await cdp.close(page.id, signal);
+      closed++;
+    }
+  }
+  return { closed };
+}

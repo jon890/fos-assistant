@@ -94,7 +94,7 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test("카드에서 외부 서비스 연결 화면으로 들어가 값을 등록하고 확인한 뒤 연결됨을 본다", async ({
+test("목록에 연결 안 됨으로 보인 서비스를 연결 하나의 화면에서 값을 등록하고 확인한 뒤 연결됨을 본다", async ({
   page,
 }) => {
   let submitted: unknown;
@@ -114,9 +114,8 @@ test("카드에서 외부 서비스 연결 화면으로 들어가 값을 등록�
   const card = page.getByTestId("connector-card");
   await expect(card).toContainText("검사용 메모");
   await expect(card).toContainText("연결 안 됨");
-  await card.click();
-
-  await expect(page).toHaveURL(new RegExp(`/connections/${DEMO_ID}$`));
+  // 목록의 「연결하기」 는 대화로 간다(connections-list.spec.ts). 연결 하나의 화면은 주소로 연다
+  await page.goto(`/connections/${DEMO_ID}`);
   await page.getByLabel("토큰", { exact: true }).fill("demo_ok_0123456789");
   await page.getByRole("button", { name: "불러오기" }).click();
   await expect(page.getByLabel("범위", { exact: true })).toHaveValue(SCOPE_ID);
