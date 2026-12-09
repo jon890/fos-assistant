@@ -1,5 +1,10 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.handoff.application.StoppedWorkRelease;
+import com.bifos.assistant.connector.handoff.application.dto.StopReleaseResult;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
@@ -64,10 +69,14 @@ class EvalCleaner {
     private final Clock clock;
     private final BriefingSchedules briefings;
     private final NotificationService notifications;
+    private final ConnectorHandoffRepository handoffs;
+    private final StoppedWorkRelease stoppedWork;
+    private final BrowserTurnSeats browserSeats;
 
 
     /**
-     * 문항 대화가 만든 예약 작업, 기억, 할 일, 보관본을 지우고 기다리는 승인 줄을 거절로 닫는다. 대화 자체는 지우지 않는다.
+     * 문항 대화가 만든 예약 작업, 기억, 할 일, 보관본을 지우고 기다리는 승인 줄을 거절로 닫는다. 그 대화가 붙잡은 평가 사용자의 브라우저도 놓는다. 대화 자체는
+     * 지우지 않는다.
      *
      * @param questionStartedAt 문항을 시작한 시각. 위임 자식이 만들어 대화 칸이 빈 예약 작업을 이 시각 뒤로 찾는다
      * @param questionEndedAt 다시 비울 때 그 문항이 끝난 뒤의 시각(다음 문항의 시작이나 줄이 끝난 시각). 지금 도는 문항의 것을 고르지 않게 한다. 없으면 null
@@ -76,6 +85,7 @@ class EvalCleaner {
     boolean cleanQuestion(CurrentUser evaluation, Long conversationId, Instant questionStartedAt, Instant questionEndedAt) {
         boolean all = archiveTasks(evaluation, conversationId, questionStartedAt, questionEndedAt);
         all &= rejectPending(evaluation, conversationId);
+        all &= releaseBrowser(evaluation, conversationId);
         all &= deployCheckCleaner.forgetCaptured(evaluation, conversationId);
         all &= deleteFollowUps(evaluation, conversationId);
         all &= deleteVaultItems(evaluation, conversationId);
@@ -94,6 +104,35 @@ class EvalCleaner {
                 all = false;
                 log.warn("평가 문항의 승인 줄을 거절하지 못했다 actionId={}", action.publicId(), ex);
             }
+        }
+        return all;
+    }
+
+
+    /**
+     * 그 대화가 붙잡은 평가 사용자의 브라우저를 놓는다. 열린 브라우저 넘기기 카드는 이어 가지 않고 놓고(하위 작업의 카드면 그 하위 작업을 그만둔다), 브라우저 차례 줄에서
+     * 그 대화의 일을 뺀다. 놓지 않으면 결제 카드나 확인을 기다리는 일이 사람 차지나 맡아 둔 자리로 남아, 다음 문항의 브라우저 호출이 "다른 작업이 확인을 기다린다" 로
+     * 막힌다(docs/features/admin/agent-quality/design.md 의 「비우기」). 연결 카드는 브라우저를 붙잡지 않아 남긴다.
+     */
+    private boolean releaseBrowser(CurrentUser evaluation, Long conversationId) {
+        boolean all = true;
+        for (ConnectorAction card : handoffs.findOpen(conversationId, evaluation.id())) {
+            if (card.handoff().need() == HandoffNeed.CONNECTION) {
+                continue;
+            }
+            try {
+                // 승인한 실행이 아직 돌아 카드를 놓지 못했으면 비우기를 끝내지 않는다. 다시 비우기가 실행이 끝난 뒤 다시 놓는다
+                all &= stoppedWork.release(evaluation, card.publicId()) != StopReleaseResult.APPROVED_RUNNING;
+            } catch (RuntimeException ex) {
+                all = false;
+                log.warn("평가 문항의 넘기기 카드를 놓지 못했다 actionId={}", card.publicId(), ex);
+            }
+        }
+        try {
+            browserSeats.dropConversation(evaluation.id(), conversationId);
+        } catch (RuntimeException ex) {
+            all = false;
+            log.warn("평가 문항의 브라우저 차례를 놓지 못했다 conversationId={}", conversationId, ex);
         }
         return all;
     }

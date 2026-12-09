@@ -361,6 +361,7 @@ PR1 의 표를 그대로 쓴다. 새 칸은 없다.
 | 기억 | 그 대화의 `memory_capture`(`MemoryCaptureService.capturesOf`) | `CREATED` 와 `PROPOSED` 는 그 기억을 지우고, `UPDATED` 는 늦은 것부터 되돌린다(`undo`). 준비 때 넣은 기억이 고쳐졌으면 되돌아온다 |
 | 할 일 | `follow_up.conversation_id` | `followup` 에 더하는 대화 단위 지우기 |
 | 승인 줄 | `connector_action.conversation_id` | 기다리는 줄을 거절로 닫는다. 승인 줄은 감사 기록이라 줄 자체는 남는다(`ConnectorConversationActionPurge`) |
+| 브라우저 붙잡기 | 그 대화의 열린 넘기기 카드(`ConnectorHandoffRepository.findOpen`, 연결 카드는 뺀다)와 차례 줄에 그 대화 번호로 선 열쇠 | 카드는 이어 가지 않고 놓는다(`StoppedWorkRelease`, 하위 작업의 카드면 그 하위 작업을 그만둔다). 승인한 실행이 아직 돌아 놓지 못하면 비우기를 끝내지 않아 다시 비우기가 다시 놓는다. 차례 줄에서는 그 대화의 쥔 쪽, 맡아 둔 자리, 기다리는 일을 빼고 끝난 창을 정리한 뒤 다음 일에 차례를 준다(`BrowserTurnSeats.dropConversation`). 결제 카드나 확인을 기다리는 일이 남으면 다음 문항의 브라우저 호출이 "다른 작업이 확인을 기다린다" 로 막히기 때문이다. 차례 줄은 메모리라 다시 비우기는 카드만 다시 놓는다 |
 | 보관본 | PR1 의 `ArtifactVaultFinder.putIdsOf` | 판정 직후 통과·실패와 상관없이 지운다(스펙 REQ17) |
 | 사용자 프로필과 진행 상태 | 평가 사용자의 줄 | 문항 앞과 뒤에 켜진 빈 상태로 되돌린다(위 "묶음 파일" 의 `setup`). 대화로 찾지 않으므로 다시 비우기는 보지 않고, 되돌리지 못했으면 다음 문항 앞에서 되돌린다 |
 | 대화와 결과물 | 문항 대화 | 통과하면 바로, 실패와 `keepConversation` 은 30일 뒤(PR1 의 `dropConversation`) |
