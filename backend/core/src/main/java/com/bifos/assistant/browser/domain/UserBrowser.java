@@ -138,7 +138,7 @@ public class UserBrowser extends CreatedAtEntity {
 
 
     /**
-     * 컨테이너가 서비스를 다시 띄우다 한도를 넘겨 스스로 끝났다. 컨테이너는 부르는 쪽이 이미 지웠으므로 번호를 비우고 {@code FAILED} 로 둔다.
+     * 컨테이너가 서비스를 다시 띄우다 한도를 넘겨 스스로 끝났다. 번호를 비우고 {@code FAILED} 로 둔다. 컨테이너는 이 줄을 저장한 쪽이 지운다.
      * 다음 요청이 다시 켠다.
      */
     public void markServiceFailed(String code, Instant now) {

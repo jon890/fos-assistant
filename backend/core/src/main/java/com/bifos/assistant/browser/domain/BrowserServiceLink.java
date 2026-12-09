@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.domain;
 
 import java.net.URI;
+import java.time.LocalDate;
 
 /**
  * 컨테이너 안의 브라우저 서비스와 주고받는 일이다(docs/features/browser/browser-service/design.md). 켜기와 되살리기는 이 포트만 부르고
@@ -30,6 +31,10 @@ public interface BrowserServiceLink {
 
     /** 켠 직후 빈 화면 하나만 남기고 복원된 탭을 닫는다. 실패는 종류만 경고 로그에 남기고 던지지 않는다. */
     void trim(Long browserId, String containerId, URI cdp);
+
+
+    /** 그 프로필 폴더에서 보존 기간이 지난 동작 기록 파일을 지운다. 지우지 못하면 던진다. */
+    void pruneLogs(String profileKey, LocalDate todayUtc);
 
 
     /** Control Plane 이 다시 떠도 같은 열쇠를 다시 만들 수 있는가. 거짓이면 뜰 때 넘긴 표시를 모두 비운다. */

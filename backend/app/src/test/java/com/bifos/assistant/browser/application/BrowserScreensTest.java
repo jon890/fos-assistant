@@ -67,7 +67,7 @@ class BrowserScreensTest {
         runtime = new FakeBrowserRuntime();
         service = service(repository);
         sweeper = new UserBrowserSweeper(service, screens, repository, runtime, usage, userId -> true, (userId, since) -> false, mock(BrowserHumanHold.class),
-            LiveProperties.fixed(BrowserProperties.class, properties()), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class));
+            LiveProperties.fixed(BrowserProperties.class, properties()), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
     }
 
 
@@ -264,5 +264,11 @@ class BrowserScreensTest {
                 // 검사는 디렉터리를 만들지 않는다
             }
         };
+    }
+
+
+    /** 상태 맞추기가 서비스가 거듭 죽어 끝난 컨테이너를 넘길 진입점이다. */
+    private UserBrowserRevival revivalOf(UserBrowserService browsers) {
+        return UserBrowserServiceTestFactory.revival(browsers, repository, runtime, mock(BrowserHumanHold.class));
     }
 }

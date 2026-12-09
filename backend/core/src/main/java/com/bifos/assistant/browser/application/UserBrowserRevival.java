@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.domain.BrowserStrain;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.CdpFailure;
+import com.bifos.assistant.browser.domain.ServiceFailure;
 import com.bifos.assistant.browser.domain.ServiceState;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
@@ -22,6 +23,7 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -82,7 +84,9 @@ public class UserBrowserRevival {
      * @throws ApiException {@link UserBrowserService#ensureRunning} 의 오류. 새로 켠 브라우저가 맞지 않으면 {@code BROWSER_START_FAILED}
      */
     public ReachableBrowser ensureUsable(Long userId, BrowserUse use) {
-        return match(use, browsers.ensureRunning(userId)).browser();
+        boolean afterFailure = use == BrowserUse.AUTOMATION && failedByService(userId);
+        ReachableBrowser browser = match(use, browsers.ensureRunning(userId)).browser();
+        return afterFailure ? new ReachableBrowser(browser.endpoint(), true) : browser;
     }
 
 
@@ -93,21 +97,32 @@ public class UserBrowserRevival {
      * @throws ApiException {@link UserBrowserService#ensureRunning} 의 오류. 다시 켜지 못하면 그 오류를 원인 종류와 함께 로그에 남기고 던진다
      */
     public ReachableBrowser ensureReachable(Long userId) {
+        boolean afterFailure = failedByService(userId);
         BrowserEndpoint started = null;
         ApiException startFailure = null;
+        ReachableBrowser unreachable = null;
         try {
             started = browsers.ensureRunning(userId);
             Matched matched = match(BrowserUse.AUTOMATION, started);
-            // 닿지 못함은 끄지 않고 지금 브라우저를 그대로 돌려준다
-            if (matched.state() != ServiceState.CHROMIUM_DOWN) {
-                return matched.browser();
+            if (matched.state() != ServiceState.CHROMIUM_DOWN && matched.state() != ServiceState.UNREACHABLE) {
+                return afterFailure ? new ReachableBrowser(matched.browser().endpoint(), true) : matched.browser();
             }
+            unreachable = matched.state() == ServiceState.UNREACHABLE ? matched.browser() : null;
         } catch (ApiException ex) {
             // 줄이 RUNNING 인데 주소가 없으면 켜기 실패로 온다. 아래에서 줄을 읽어 되살릴 대상인지 본다
             if (ex.code() != ErrorCode.BROWSER_START_FAILED) {
                 throw ex;
             }
             startFailure = ex;
+        }
+        // 서비스가 거듭 죽어 끝난 컨테이너는 사람 잠금과 로그인 잠금을 보기 전에 줄을 FAILED 로 두고 다시 켠다
+        Optional<ReachableBrowser> again = restartAfterServiceFailure(userId);
+        if (again.isPresent()) {
+            return again.get();
+        }
+        if (unreachable != null) {
+            // 닿지 못함만으로는 끄지 않고 지금 브라우저를 그대로 돌려준다
+            return unreachable;
         }
         Optional<UserBrowser> seen = revivable(userId);
         if (seen.isEmpty()) {
@@ -124,6 +139,69 @@ public class UserBrowserRevival {
             return new ReachableBrowser(new BrowserEndpoint(seen.get().id(), address.get()), false);
         }
         return revive(seen.get(), address.isEmpty() ? NO_CDP_ADDRESS : CDP_UNREACHABLE);
+    }
+
+
+    /**
+     * 켜짐으로 적힌 브라우저의 컨테이너가 서비스를 다시 띄우다 한도를 넘겨 끝났으면 줄을 {@code FAILED}, 까닭 {@code service_failed} 로 두고
+     * 되살리기 한 번으로 센다. 상태 맞추기와 비서 도구가 모두 여기를 지나고, 줄을 저장한 쪽만 세므로 같은 컨테이너를 둘이 봐도 한 번이다
+     * (docs/features/browser/browser-service/design.md 의 「서비스가 죽었을 때의 Control Plane」).
+     *
+     * @throws RuntimeException 종료 코드를 읽지 못했다. 부르는 쪽이 이번에는 건너뛴다
+     */
+    public ServiceFailure serviceFailed(UserBrowser browser) {
+        if (browser.status() != UserBrowserStatus.RUNNING || browser.containerId() == null) {
+            return ServiceFailure.NOT_SERVICE;
+        }
+        OptionalInt exit = runtime.exitCode(browser.containerId());
+        if (exit.isEmpty() || exit.getAsInt() != UserBrowserService.SERVICE_FAILED_EXIT) {
+            return ServiceFailure.NOT_SERVICE;
+        }
+        if (!browsers.failService(browser)) {
+            return ServiceFailure.CONFLICT;
+        }
+        strain.revived(browser.userId(), clock.instant());
+        log.warn("user browser service failed id={}", browser.id());
+        return ServiceFailure.HANDLED;
+    }
+
+
+    /**
+     * 줄이 서비스가 거듭 죽어 끝난 것으로 적혀 있는가. 그렇다면 다시 켜기 전에 되살리기 상한을 본다. 다음 {@code ensureRunning} 이 이 줄을
+     * 바로 다시 켜므로 그 앞에서 본다. 이렇게 다시 켠 브라우저는 앞 브라우저의 탭이 사라졌으므로 다시 켰다고 알린다.
+     *
+     * @throws BrowserStrainedException 상한에 걸렸다. 켜지 않는다
+     */
+    private boolean failedByService(Long userId) {
+        boolean failed = repository.findByUserId(userId)
+            .filter(browser -> browser.status() == UserBrowserStatus.FAILED)
+            .filter(browser -> UserBrowserService.SERVICE_FAILED.equals(browser.lastError()))
+            .isPresent();
+        if (failed) {
+            Optional<BrowserStrain.Refusal> refusal = strain.limitRefusal(userId, clock.instant());
+            if (refusal.isPresent()) {
+                log.warn("user browser restart after service failure refused userId={} reason={}", userId,
+                    refusal.get().name().toLowerCase(Locale.ROOT));
+                throw new BrowserStrainedException(refusal.get());
+            }
+        }
+        return failed;
+    }
+
+
+    /** 켜짐으로 적힌 줄의 컨테이너가 서비스가 거듭 죽어 끝났으면 줄을 고치고 다시 켠다. 그런 컨테이너가 아니면 비어 있다. */
+    private Optional<ReachableBrowser> restartAfterServiceFailure(Long userId) {
+        try {
+            repository.findByUserId(userId).ifPresent(this::serviceFailed);
+        } catch (RuntimeException ex) {
+            log.warn("user browser exit code unreadable userId={} error={}", userId, ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+        // 저장이 겹쳤으면 다른 쪽이 고친 줄을 여기서 다시 읽는다
+        if (!failedByService(userId)) {
+            return Optional.empty();
+        }
+        return Optional.of(new ReachableBrowser(browsers.ensureRunning(userId), true));
     }
 
 

@@ -45,6 +45,7 @@ class UserBrowserSweeperHoldTest {
 
     private BrowserScreens screens;
     private BrowserHumanHold holds;
+    private FakeBrowserRuntime runtime;
     private UserBrowserService service;
     private UserBrowserSweeper sweeper;
     /** 점검만 쓰는 시계다. 잠근 시각은 실제 시각이다. */
@@ -61,12 +62,12 @@ class UserBrowserSweeperHoldTest {
         BrowserUsage usage = new BrowserUsage();
         screens = new BrowserScreens(cdp, cdp, usage, agentTabs, holds, () -> Duration.ofMinutes(30), Duration.ofHours(1));
         LiveProperties<BrowserProperties> properties = LiveProperties.fixed(BrowserProperties.class, properties());
-        FakeBrowserRuntime runtime = new FakeBrowserRuntime();
+        runtime = new FakeBrowserRuntime();
         service = UserBrowserServiceTestFactory.create(
             repository, runtime, profiles(), address -> true, properties, Clock.systemUTC(), screens, holds);
         sweeper = new UserBrowserSweeper(
             service, screens, repository, runtime, usage, userId -> true, (userId, since) -> false, holds, properties,
-            sweepClock, FakeBrowserService.ready(), mock(PlatformTransactionManager.class));
+            sweepClock, FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
     }
 
 
@@ -184,5 +185,11 @@ class UserBrowserSweeperHoldTest {
                 // 검사는 디렉터리를 만들지 않는다
             }
         };
+    }
+
+
+    /** 상태 맞추기가 서비스가 거듭 죽어 끝난 컨테이너를 넘길 진입점이다. */
+    private UserBrowserRevival revivalOf(UserBrowserService browsers) {
+        return UserBrowserServiceTestFactory.revival(browsers, repository, runtime, holds);
     }
 }

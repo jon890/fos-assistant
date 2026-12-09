@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.domain.BrowserServiceLink;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.ServiceState;
 import java.net.URI;
+import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -31,6 +32,8 @@ public final class FakeBrowserService implements BrowserServiceLink {
     private final List<String> handed = new CopyOnWriteArrayList<>();
     private final List<String> dropped = new CopyOnWriteArrayList<>();
     private final List<String> trimmed = new CopyOnWriteArrayList<>();
+    private final List<String> pruned = new CopyOnWriteArrayList<>();
+    private volatile RuntimeException pruneFailure;
     private final AtomicInteger stateCalls = new AtomicInteger();
 
 
@@ -119,6 +122,19 @@ public final class FakeBrowserService implements BrowserServiceLink {
     }
 
 
+    /** 기록 파일 정리를 부른 「프로필 키@날짜」 다. */
+    public List<String> pruned() {
+        return pruned;
+    }
+
+
+    /** 기록 파일 정리가 이 예외로 실패하게 한다. 부른 것은 그대로 적는다. */
+    public FakeBrowserService failPruningWith(RuntimeException failure) {
+        this.pruneFailure = failure;
+        return this;
+    }
+
+
     public int stateCalls() {
         return stateCalls.get();
     }
@@ -157,6 +173,15 @@ public final class FakeBrowserService implements BrowserServiceLink {
     public void trim(Long browserId, String containerId, URI cdp) {
         trimmed.add(containerId);
         onTrim.accept(browserId, cdp);
+    }
+
+
+    @Override
+    public void pruneLogs(String profileKey, LocalDate todayUtc) {
+        pruned.add(profileKey + "@" + todayUtc);
+        if (pruneFailure != null) {
+            throw pruneFailure;
+        }
     }
 
 

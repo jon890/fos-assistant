@@ -52,6 +52,10 @@ public class UserBrowserService {
     public static final String START_TIMEOUT = "start_timeout";
     /** 켰지만 브라우저 서비스가 정한 시간 안에 서명이 확인되고 동작 목록이 맞는 준비 응답을 주지 않았다. */
     public static final String SERVICE_UNREADY = "service_unready";
+    /** 서비스가 거듭 죽어 컨테이너가 {@link #SERVICE_FAILED_EXIT} 로 스스로 끝났다. */
+    public static final String SERVICE_FAILED = "service_failed";
+    /** 이미지의 시작 스크립트가 서비스를 다시 띄우다 한도를 넘기면 쓰는 종료 코드다. */
+    public static final int SERVICE_FAILED_EXIT = 76;
     /** 켜는 도중 컨테이너가 끝났다. 종료 코드는 로그에만 남긴다. */
     public static final String START_EXITED = "start_exited";
     /** 멈추거나 지우다 proxy 호출이 실패했다. */
@@ -174,10 +178,7 @@ public class UserBrowserService {
     }
 
 
-    /**
-     * 자동 중지다. 줄을 다시 읽어 아직 켜져 있고 유휴 기준 시각보다 오래 쓰지 않았을 때만 읽은 버전으로 멈추고 참을 돌려준다.
-     * 후보를 읽은 뒤 활동이 기록됐으면 멈추지 않는다. 다시 읽은 뒤에 기록됐으면 낙관적 잠금이 걸려 {@code BROWSER_BUSY} 다.
-     */
+    /** 자동 중지다. 줄을 다시 읽어 아직 켜져 있고 유휴 기준 시각보다 오래 쓰지 않았을 때만 읽은 버전으로 멈추고 참을 돌려준다. 후보를 읽은 뒤 활동이 기록됐으면 멈추지 않는다. 다시 읽은 뒤에 기록됐으면 낙관적 잠금이 걸려 {@code BROWSER_BUSY} 다. */
     public boolean stopIfIdle(Long id, Instant cutoff) {
         requireEnabled();
         Optional<UserBrowser> idle = browsers.findById(id)
@@ -245,10 +246,7 @@ public class UserBrowserService {
     }
 
 
-    /**
-     * 줄이 {@code RUNNING} 이 될 때까지 켜거나 기다린다. 자기 줄이 {@code STARTING} 이나 {@code STOPPING} 이면 {@code start} 를 부르지 않고
-     * 기다린다. 읽은 뒤에 다른 요청이 그 전이를 시작했으면 {@code start} 가 {@code BROWSER_BUSY} 를 던지므로 그때도 기다린다.
-     */
+    /** 줄이 {@code RUNNING} 이 될 때까지 켜거나 기다린다. 자기 줄이 {@code STARTING} 이나 {@code STOPPING} 이면 {@code start} 를 부르지 않고 기다린다. 읽은 뒤에 다른 요청이 그 전이를 시작했으면 {@code start} 가 {@code BROWSER_BUSY} 를 던지므로 그때도 기다린다. */
     private UserBrowser awaitRunning(Long userId) {
         Instant deadline = clock.instant().plus(properties.current().startTimeout());
         ApiException busy = null;
@@ -400,10 +398,24 @@ public class UserBrowserService {
     }
 
 
-    /**
-     * 끈 줄을 그 버전으로 지운 뒤에 프로필을 지운다. 그 사이 다른 전이가 줄을 바꿨으면 줄과 프로필을 모두 남긴다.
-     * 사용자 정리의 {@link UserBrowserPurge} 도 부른다. 이 빈은 프록시가 없어 패키지 안 호출이 그대로 닿는다.
-     */
+    /** 서비스가 거듭 죽어 끝난 브라우저의 줄을 읽은 버전으로 {@code FAILED} 로 둔다. 저장한 쪽만 참이고, 그쪽이 화면과 사람 잠금, 컨테이너를 치운다. */
+    boolean failService(UserBrowser browser) {
+        String containerId = browser.containerId();
+        try {
+            browser.markServiceFailed(SERVICE_FAILED, clock.instant());
+            browsers.saveAndFlush(browser);
+        } catch (OptimisticLockingFailureException ex) {
+            return false;
+        }
+        screens.close(browser.id());
+        activity.clear(browser.userId());
+        holds.release(browser.id(), browser.userId());
+        removeQuietly(containerId, browser.profileKey());
+        return true;
+    }
+
+
+    /** 끈 줄을 그 버전으로 지운 뒤에 프로필을 지운다. 그 사이 다른 전이가 줄을 바꿨으면 줄과 프로필을 모두 남긴다. 사용자 정리의 {@link UserBrowserPurge} 도 부른다. 이 빈은 프록시가 없어 패키지 안 호출이 그대로 닿는다. */
     void remove(UserBrowser browser) {
         UserBrowser stopped = halt(browser);
         try {
@@ -415,10 +427,7 @@ public class UserBrowserService {
     }
 
 
-    /**
-     * 끄다 실패한 줄에 컨테이너가 남아 있으면 켜기 전에 지운다. {@code beginStart} 가 번호를 지우면 그 컨테이너를 다시 찾지 못한다.
-     * proxy 가 그 컨테이너를 모르면 지운 것으로 본다. 지우지 못하면 번호를 남긴 채 거절한다.
-     */
+    /** 끄다 실패한 줄에 컨테이너가 남아 있으면 켜기 전에 지운다. {@code beginStart} 가 번호를 지우면 그 컨테이너를 다시 찾지 못한다. proxy 가 그 컨테이너를 모르면 지운 것으로 본다. 지우지 못하면 번호를 남긴 채 거절한다. */
     private void clearFailedContainer(UserBrowser browser) {
         if (browser.status() != UserBrowserStatus.FAILED || browser.containerId() == null) {
             return;

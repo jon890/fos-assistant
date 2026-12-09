@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
+import com.bifos.assistant.browser.domain.ServiceFailure;
+import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.config.BrowserProperties;
@@ -419,6 +421,93 @@ class UserBrowserRevivalTest {
         assertThat(runtime.containers()).as("새 컨테이너는 하나다").containsOnlyKeys("c2");
         assertThat(runtime.removed()).as("지운 컨테이너 %s", runtime.removed()).containsOnlyOnce("c1");
         assertThat(repository.findByUserId(USER).orElseThrow().containerId()).isEqualTo("c2");
+    }
+
+
+    @Test
+    @DisplayName("서비스가 거듭 죽어 종료 코드 76 으로 끝난 브라우저는 줄을 FAILED, service_failed 로 두고 같은 호출이 다시 켜서 다시 켰다고 알린다")
+    void restartsBrowserWhoseServiceFailed() {
+        service.create(USER);
+        service.start(USER);
+        runtime.exit("c1", 76);
+
+        assertThat(revival.serviceFailed(repository.findByUserId(USER).orElseThrow())).isEqualTo(ServiceFailure.HANDLED);
+        assertThat(repository.findByUserId(USER).orElseThrow())
+            .satisfies(browser -> assertThat(browser.status()).isEqualTo(UserBrowserStatus.FAILED))
+            .satisfies(browser -> assertThat(browser.lastError()).isEqualTo(UserBrowserService.SERVICE_FAILED));
+        assertThat(runtime.removed()).contains("c1");
+
+        ReachableBrowser reached = revival.ensureReachable(USER);
+
+        assertThat(reached.restarted()).isTrue();
+        assertThat(runtime.containers()).containsOnlyKeys("c2");
+        assertThat(repository.findByUserId(USER).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+    }
+
+
+    @Test
+    @DisplayName("사람이 쥔 브라우저도 종료 코드 76 으로 끝났으면 도구 호출이 줄을 고치고 다시 켜며 사람 잠금은 남지 않는다")
+    void restartsHumanHeldBrowserWhoseServiceFailed() {
+        service.create(USER);
+        service.start(USER);
+        jdbc.update("UPDATE user_browser SET human_held_at = ? WHERE user_id = ?", Timestamp.from(Instant.now().plusSeconds(1)), USER);
+        runtime.exit("c1", 76);
+
+        ReachableBrowser reached = revival.ensureReachable(USER);
+
+        assertThat(reached.restarted()).isTrue();
+        assertThat(runtime.containers()).containsOnlyKeys("c2");
+        assertThat(runtime.removed()).contains("c1");
+    }
+
+
+    @Test
+    @DisplayName("종료 코드 76 으로 두 번 끝난 뒤의 도구 호출은 켜지 않고 자원 부족으로 멈추며, 사람이 켜는 것은 통한다")
+    void refusesRestartAfterTwoServiceFailures() {
+        service.create(USER);
+        service.start(USER);
+        runtime.exit("c1", 76);
+        assertThat(revival.ensureReachable(USER).restarted()).isTrue();
+        runtime.exit("c2", 76);
+
+        assertThatThrownBy(() -> revival.ensureReachable(USER)).isInstanceOf(BrowserStrainedException.class);
+        assertThatThrownBy(() -> revival.ensureUsable(USER, BrowserUse.AUTOMATION)).isInstanceOf(BrowserStrainedException.class);
+
+        assertThat(runtime.containers()).as("상한에 걸리면 켜지 않는다").isEmpty();
+        assertThat(repository.findByUserId(USER).orElseThrow().lastError()).isEqualTo(UserBrowserService.SERVICE_FAILED);
+        service.start(USER);
+        assertThat(repository.findByUserId(USER).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+    }
+
+
+    @Test
+    @DisplayName("다른 종료 코드로 끝난 브라우저는 service_failed 로 두지 않고 지금 되살리기대로 끄고 다시 켠다")
+    void revivesBrowserExitedWithOtherCode() {
+        service.create(USER);
+        service.start(USER);
+        runtime.exit("c1", 1);
+
+        assertThat(revival.serviceFailed(repository.findByUserId(USER).orElseThrow())).isEqualTo(ServiceFailure.NOT_SERVICE);
+        ReachableBrowser reached = revival.ensureReachable(USER);
+
+        assertThat(reached.restarted()).isTrue();
+        assertThat(runtime.containers()).containsOnlyKeys("c2");
+        assertThat(repository.findByUserId(USER).orElseThrow().lastError()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("상태 맞추기가 먼저 service_failed 로 둔 줄을 자동 진입점이 다시 켜도 다시 켰다고 알린다")
+    void reportsRestartOfRowFailedBySweeper() {
+        service.create(USER);
+        service.start(USER);
+        runtime.exit("c1", 76);
+        revival.serviceFailed(repository.findByUserId(USER).orElseThrow());
+
+        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+
+        assertThat(reached.restarted()).isTrue();
+        assertThat(runtime.containers()).containsOnlyKeys("c2");
     }
 
 

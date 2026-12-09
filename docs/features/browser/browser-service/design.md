@@ -121,7 +121,7 @@
 | 동작 | 하는 일 | 다시 보내도 되는가 |
 | --- | --- | --- |
 | `ready` | 서비스의 이름표(`service`), 가진 동작의 목록(`operations`), Chromium 의 loopback CDP 가 답하는지(`chromium`)를 답한다 | 된다 |
-| `startup.trim` | 켠 직후 빈 화면 하나만 남기고 복원된 탭을 닫는다. 지금 `RestoredTabCleanup` 의 규칙(빈 화면이 없으면 하나 만들고, 0.5초 간격으로 세 번 본다) 그대로이고, 지금처럼 CDP 의 HTTP 주소로 한다 | 된다 |
+| `startup.trim` | 켠 직후 빈 화면 하나만 남기고 복원된 탭을 닫는다. 옮기기 전 Control Plane 이 하던 규칙(빈 화면이 없으면 하나 만들고, 0.5초 간격으로 세 번 본다) 그대로이고, CDP 의 HTTP 주소로 한다 | 된다 |
 
 1단계의 원인 code 는 `no_key`, `bad_auth`, `stale_request`, `unknown_operation`, `chromium_unreachable`, `timeout`, `internal` 이다.
 동작 이름과 원인 code 의 목록은 서비스의 TypeScript 원본 한 곳이 갖는다. 단계마다 이미지 PR 이 그 목록에 더한다.
@@ -140,14 +140,15 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
     서명이 확인된 응답인데 동작이 모자라면 맞지 않는 것이다
     닿지 못했거나 서명을 확인하지 못했으면 맞지 않는 것으로 보지 않는다. 아래 "서비스가 죽었을 때의 Control Plane" 을 따른다
 맞지 않으면
-  미룰 까닭이 있으면 끄지 않고 지금의 닿지 못함 상태로 끝낸다
+  미룰 까닭이 있으면 끄지 않고 지금 브라우저를 그대로 돌려준다
   없으면 지금 되살리기의 길로 끄고 다시 켠 뒤 하던 일을 이어 간다. 되살리기 상한에 세지 않고 상한에 걸려 있어도 한다
 ```
 
+- **미룰 때 그대로 돌려주는 까닭**: 1단계에서는 도구와 원격 화면이 아직 CDP 중계로 돌아, 열쇠를 받지 못한 브라우저에서도 지금처럼 동작한다. 여기서 실패로 끝내면 사람이 쥔 동안 하던 일이 멈춘다. 서비스 동작으로 옮긴 단계부터는 그 동작의 호출이 닿지 못함으로 실패하므로 진입점이 따로 막지 않아도 된다.
 - **닿지 못함과 맞지 않음을 나누는 까닭**: 서비스가 없는 옛 이미지와 서비스가 잠깐 다시 뜨는 새 이미지는 둘 다 닿지 못한다. 닿지 못함을 맞지 않음으로 보면, Control Plane 을 배포한 직후 서비스가 다시 뜨던 브라우저가 꺼져 스펙 REQ9 와 REQ10 이 깨진다. 그래서 "열쇠를 넘긴 컨테이너인가" 를 줄의 컬럼으로 먼저 본다. 이 Control Plane 이 열쇠를 넘겨 켠 컨테이너는 켤 때 이미 동작 목록까지 확인했으므로(아래 "새로 켠 브라우저가 맞지 않으면"), 그 뒤에 닿지 못하는 것은 서비스가 죽은 것이다.
 - **쓰려는 쪽마다의 동작 목록**: 쓰려는 동작의 목록은 쓰려는 쪽마다 따로 갖는다. 자동(비서 도구, 플러그인, 승인한 실행, 서비스 연결 도구)의 목록은 1단계부터 `ready` 와 `startup.trim` 을 갖고 단계마다 는다. 사람의 원격 화면 열기의 목록은 원격 화면을 옮기는 5단계 전까지 비어 있다. 그때까지 원격 화면은 지금처럼 CDP 로 돌아 옛 브라우저에서도 보이므로, 사람이 화면을 여는 것으로는 껐다 켜지지 않는다. 진입점이 쓰려는 쪽을 받아 그 목록으로 판정하므로 단계마다 다른 분기 코드를 두지 않는다(DECISION6).
 - **확인하는 때**: 쓸 때마다다. 비서 도구는 지금도 호출마다 살아 있음을 확인하므로 그 `ready` 한 번이 버전 확인을 겸한다. 플러그인의 중계 연결 열기와 승인한 실행은 연결이나 실행 하나에 `ready` 한 번이 늘고, 사람의 화면 열기는 5단계부터 는다(DECISION7).
-- **일으키는 곳**: 지금 브라우저를 켜 두는 자리는 모두 `UserBrowserService.ensureRunning` 을 지난다. 비서 도구(`BrowserToolAccess.start` 가 부르는 `UserBrowserRevival.ensureReachable`), 플러그인의 중계 요청(`BrowserGateway.open`), 승인한 실행(`ConnectorApprovalBrowser`), 서비스 연결 도구와 탭 열기(`BrowserTabControl`), 사람의 원격 화면 열기(`UserBrowserService.openScreen`)다. 이 자리들이 `ensureRunning` 을 직접 부르지 않고 `UserBrowserRevival` 의 한 진입점을 지나게 하고, 진입점은 쓰려는 쪽(자동, 사람의 화면 열기)을 받는다. `UserBrowserRevival` 이 `UserBrowserService` 에 기대므로 화면 열기는 순환이 생기지 않게 바꾼다. 화면 열기를 받는 presentation 쪽이 진입점을 먼저 불러 주소를 받고, `openScreen` 은 그 주소를 받아 화면만 열며 `ensureRunning` 을 부르지 않는다. 구조 테스트가 `UserBrowserService` 와 진입점 밖에서 `ensureRunning` 을 부르는 곳이 없는지 본다. 먼저 살펴보기는 지금도 브라우저를 켜지 않는 길이라 이 진입점을 지나지 않는다.
+- **일으키는 곳**: 지금 브라우저를 켜 두는 자리는 모두 `UserBrowserService.ensureRunning` 을 지난다. 비서 도구(`BrowserToolAccess.start` 가 부르는 `UserBrowserRevival.ensureReachable`), 플러그인의 중계 요청(`BrowserGateway.open`), 승인한 실행(`ConnectorApprovalBrowser`), 서비스 연결 도구와 탭 열기(`BrowserTabControl`), 사람의 원격 화면 열기(`UserBrowserService.openScreen`)다. 이 자리들이 `ensureRunning` 을 직접 부르지 않고 `UserBrowserRevival` 의 한 진입점을 지나게 하고, 진입점은 쓰려는 쪽(자동, 사람의 화면 열기)을 받는다. `UserBrowserRevival` 이 `UserBrowserService` 에 기대므로 화면 열기는 순환이 생기지 않게 바꾼다. 화면 열기를 받는 presentation 쪽이 진입점을 먼저 불러 주소를 받고, `openScreen` 은 그 주소를 받아 화면만 열며 `ensureRunning` 을 부르지 않는다. 구조 테스트(`BrowserEntryPointPlacementTest`)가 `UserBrowserService` 와 진입점 밖에서 `ensureRunning` 을 부르는 곳이 없는지 본다. 번호 붙은 코드 규칙으로 두지 않고 이 기능의 독립 테스트로 둔다. 한 기능의 진입점 하나를 지키는 검사이기 때문이다. 먼저 살펴보기는 지금도 브라우저를 켜지 않는 길이라 이 진입점을 지나지 않는다.
 - **미룰 까닭**:
 
 | 쓰려는 쪽 | 미루는 때 |
@@ -157,31 +158,32 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 
 - **사람이 쥐었는지와 넘기기 카드**: 브라우저 잠금 PR1 이 머지돼 있으면 그 주인 판정(`BrowserOwnership` 의 주인이 사람)을 쓴다. 가져오기와 넘기기 카드가 모두 거기 든다. 머지 전이면 `UserBrowser.heldByHuman` 과, `BrowserWaitDemand` 에 열린 넘기기만 묻는 메서드를 더해 판정한다.
 - **껐다 켜기**: `UserBrowserRevival` 의 끄기(`stopIfStill`)와 같은 순서로 한다. 사용자 잠금 안에서 줄을 다시 읽어 같은 컨테이너일 때만 끄므로 호출이 겹쳐도 새 컨테이너는 하나다. 지금 그 끄기는 사람이 쥔 줄과 로그인 중인 줄을 늘 건너뛰고(`revivable`) `BrowserStrain` 의 거절을 본다. 버전 때문에 끌 때는 건너뛰는 조건을 위 표의 미룰 까닭으로 바꿔 받고, `BrowserStrain` 의 거절을 보지 않으며 되살리기로 적지도 않는다. 미룰 까닭은 그 잠금 안에서 한 번 더 본다.
-- **사람이 쥔 브라우저를 껐다 켠 뒤**: 끄기(`halt`)는 늘 사람 잠금을 풀고, 사람 잠금(`heldByHuman`)은 쥔 시각이 이번에 켠 시각 뒤일 때만 참이다. 되살리기의 켜기는 사용자 잠금 밖에서 돈다. 그래서 켜진 뒤에 따로 다시 잡으면 그사이 비서 도구가 끼어들 수 있다. 사람이 쥔 채 화면을 열어 껐다 켜는 경우에는 켜기에 "사람 잠금 유지" 표시를 넘기고, 켜기(`awaitReady`)가 줄을 `RUNNING` 으로 두는 것과 같은 사용자 잠금 구간(`loginHold.exclusive`) 안에서 사람 잠금을 다시 잡는다. 줄이 `RUNNING` 으로 보이는 순간에 이미 사람이 쥔 상태다. 껐다 켜는 도중에 들어온 비서 도구 호출은 `RUNNING` 이 되기를 기다린 뒤 사람 잠금으로 거절된다(DECISION13).
+- **사람이 쥔 브라우저를 껐다 켠 뒤**: 끄기(`halt`)는 늘 사람 잠금을 풀고, 사람 잠금(`heldByHuman`)은 쥔 시각이 이번에 켠 시각 뒤일 때만 참이다. 되살리기의 켜기는 사용자 잠금 밖에서 돈다. 그래서 켜진 뒤에 따로 다시 잡으면 그사이 비서 도구가 끼어들 수 있다. 사람이 쥔 채 화면을 열어 껐다 켜는 경우에는 끈 직후 같은 사용자 잠금 구간에서 `BrowserHumanHold` 에 "사람 잠금 유지" 를 표시하고(`keepOnNextStart`), 켜기(`awaitReady`)가 줄을 `RUNNING` 으로 저장한 같은 사용자 잠금 구간(`loginHold.exclusive`) 안에서 사람 잠금을 다시 잡는다(`restoreKept`). 다른 호출이 켜기를 맡아도 같게 되도록 표시는 켜기에 넘기지 않고 `BrowserHumanHold` 가 기억한다. 그 사용자 잠금을 잡는 넘겨받기와 끄기에게는 줄이 `RUNNING` 으로 보이는 순간에 이미 사람이 쥔 상태다. 줄 저장과 사람 잠금 갱신은 한 트랜잭션이 아니므로, 잠금 없이 줄을 읽는 쪽은 그 두 저장 사이를 볼 수 있다. 사람 잠금 컬럼은 조건부 갱신으로만 쓰는 지금 규칙을 지키려고 한 저장으로 묶지 않았다. 껐다 켜는 도중에 들어온 비서 도구 호출은 `RUNNING` 이 되기를 기다린 뒤 사람 잠금으로 거절된다(DECISION13). 다시 켜지 못하면 표시를 지운다.
 - **껐다 켠 뒤의 답**: 지금 되살리기와 같다. 그 호출은 "다시 켰다" 를 받고(`BrowserStart.RESTARTED`), 사람의 화면은 새 브라우저에서 열리고, 플러그인의 요청은 새 브라우저에서 이어진다. 다른 일이 쓰던 탭이 사라진 뒤의 답도 지금 되살리기가 만드는 답 그대로다.
 - **새로 켠 브라우저가 맞지 않으면**: 켜기(`awaitReady`)가 서명이 확인된 준비 응답과 동작 목록까지 확인한 뒤에야 줄을 `RUNNING` 으로 두고 `service_container_id` 를 적는다. 켜기 시간 안에 맞는 응답이 없으면 지금 켜기 실패처럼 컨테이너를 지우고 줄을 `FAILED`, 까닭 `service_unready` 로 둔다. 그래서 버전 때문에 껐다 켜기가 되풀이되지 않는다. 이미지를 먼저 배포하지 않으면 브라우저가 켜지지 않으므로, 배포 순서(이미지 다음에 Control Plane)는 1단계부터 지킨다.
 - **1단계를 배포한 직후**: 앞 Control Plane 이 켠 브라우저는 `service_container_id` 가 비어 있어 처음 쓸 때 한 번 껐다 켜진다. 스펙 REQ12 가 적은 동작이다. 이미지에 새 동작이 생기는 다음 단계부터는 서명이 확인된 응답의 동작 목록이 모자라 껐다 켜진다.
 
 ### 켜기와 살아 있음 확인
 
-1단계의 Control Plane PR 이 아래 둘을 서비스로 옮기고 옛 코드를 지운다(스펙 DECISION13, DECISION30).
+1단계의 Control Plane PR 이 아래 셋을 서비스로 옮기고 옛 코드를 지웠다(스펙 DECISION13, DECISION30).
 
-| 지금 | 바뀐 뒤 |
+| 옮기기 전 | 지금 |
 | --- | --- |
-| 켠 뒤 `CdpProbe.ready` 로 CDP 가 답하기를 기다린다 | `ready` 가 서명과 동작 목록이 맞고 `chromium` 이 참일 때까지 기다린다 |
-| `RestoredTabCleanup` 이 CDP 로 복원된 탭을 닫는다 | `startup.trim` 을 부른다. 실패는 지금처럼 경고 로그만 남기고 켜기를 막지 않는다 |
-| 되살리기가 `CdpProbe.ready` 로 살아 있음을 본다 | 서명이 확인된 `ready` 의 `chromium` 을 본다. 거짓이면 지금처럼 0.5초 뒤 한 번 더 보고 그때도 거짓이면 되살린다 |
+| 켠 뒤 Control Plane 이 CDP 의 버전 주소를 불러 답하기를 기다렸다 | `ready` 가 서명과 동작 목록이 맞고 `chromium` 이 참일 때까지 기다린다 |
+| Control Plane 이 CDP 로 복원된 탭을 닫았다 | `startup.trim` 을 부른다. 실패는 경고 로그만 남기고 켜기를 막지 않는다 |
+| 되살리기가 같은 CDP 확인으로 살아 있음을 봤다 | 서명이 확인된 `ready` 의 `chromium` 을 본다. 거짓이면 0.5초 뒤 한 번 더 보고 그때도 거짓이면 되살린다 |
 
-- `HttpCdpProbe` 와 `RestoredTabCleanup` 은 쓰는 곳이 없어지면 그 PR 에서 지운다.
+- 켜기와 되살리기는 포트 `BrowserServiceLink` 만 부르고, 열쇠와 서명은 그 구현 `BrowserServiceGate` 가 갖는다. 쓰려는 쪽마다의 동작 목록도 거기 있다.
+- 켜기 시간이 다 됐을 때 서비스의 마지막 답이 닿지 못함이거나 동작이 모자라면 `service_unready`, 서비스는 답했는데 Chromium 이 답하지 않았으면 지금의 `start_timeout` 이다.
 - 켠 직후의 대기 쿠키 지우기(`BrowserStartupCookies`)는 로그인 값과 함께 6단계에서 옮긴다. 그때까지는 지금처럼 CDP 중계로 한다.
 - 서비스에 닿지 못하는 것만으로는 되살리지 않는다. 서비스는 시작 스크립트가 다시 띄우고, 거듭 죽으면 컨테이너가 끝난다. Control Plane 이 먼저 끄면 스펙 REQ10 의 "서비스만 다시 띄운다" 와 어긋난다.
 
 ### 서비스가 죽었을 때의 Control Plane
 
 - **다시 보내기**: 서비스 클라이언트는 동작마다 다시 보내도 되는지를 안다. 닿지 못했을 때 다시 보내도 되는 동작은 `ready` 가 답할 때까지 10초(새 설정 `assistant.browser.service-restart-wait`)까지 기다렸다가 한 번 다시 보낸다. 다시 보낼 때는 서명을 새로 만든다. 그래도 닿지 못하면 지금의 닿지 못함 실패로 끝내고 브라우저를 끄지 않는다. 바꾸는 동작은 다시 보내지 않고 지금의 실패로 끝낸다(스펙 DECISION23). 1단계의 두 동작은 모두 다시 보내도 된다. 읽는 동작과 바꾸는 동작의 표시는 2단계와 3단계가 동작을 더할 때 붙인다.
-- **거듭 죽어 끝난 컨테이너**: 줄은 `RUNNING` 인데 컨테이너가 종료 코드 `SERVICE_FAILED` 로 끝나 있으면 컨테이너를 지우고 줄을 `FAILED`, 까닭 `service_failed` 로 두며, 열린 화면을 닫고 사람 잠금을 푼다. 지금 `UserBrowser.markFailed` 는 `STARTING` 과 `STOPPING` 에서만 부를 수 있어 그대로 쓰지 못한다. `RUNNING` 에서 `FAILED` 로 가며 컨테이너 번호와 `service_container_id` 를 비우는 새 전이를 `UserBrowser` 에 더한다. 컨테이너는 재시작 정책이 없고 Control Plane 이 지울 때까지 남으므로 끝난 뒤에도 종료 코드를 읽을 수 있다. 이 처리를 하는 곳은 둘이다. 상태 맞추기(`UserBrowserSweeper.reconcile`)가 끝난 컨테이너를 볼 때와, 되살리기가 닿지 못한 컨테이너를 끄기 전에 종료 코드를 볼 때다. 지금 상태 맞추기는 끝난 컨테이너를 먼저 지운 뒤 줄을 `STOPPED` 로 되돌린다. 지우기 전에 종료 코드를 읽게 순서를 바꾼다.
-- **되살리기로 세기**: 줄을 `FAILED` 로 바꾸는 저장에 성공한 쪽이 되살리기 한 번으로 적는다(`BrowserStrain.revived`). 두 곳이 같은 컨테이너를 함께 봐도 줄의 낙관적 잠금으로 한쪽만 저장하므로 한 번만 세어진다. 지금 `BrowserStrain` 은 `UserBrowserRevival` 의 private 필드라 상태 맞추기가 쓰지 못한다. 빈 하나로 빼어 두 곳이 같은 객체를 쓴다.
-- **그 뒤 다시 켜기**: 비서 도구가 까닭이 `service_failed` 인 줄을 켜려 할 때는 되살리기 상한(10분 안의 되살리기 수, 신호의 합, 상한에 걸려 멈춘 동안)을 먼저 본다. 걸리면 켜지 않고 지금의 "자원이 부족해 잠시 쓸 수 없다"(`BrowserStart.STRAINED`)로 끝난다. 앞 되살리기와의 1분 간격은 보지 않는다. 보면 처음 죽은 직후의 호출도 거절된다. 다시 켜는 것은 따로 세지 않는다. 끄기를 이미 세었기 때문이다. 사람이 "내 브라우저" 화면에서 켜는 길은 상한을 보지 않는다.
+- **거듭 죽어 끝난 컨테이너**: 줄은 `RUNNING` 인데 컨테이너가 종료 코드 `SERVICE_FAILED` 로 끝나 있으면 컨테이너를 지우고 줄을 `FAILED`, 까닭 `service_failed` 로 두며, 열린 화면을 닫고 사람 잠금을 푼다. 지금 `UserBrowser.markFailed` 는 `STARTING` 과 `STOPPING` 에서만 부를 수 있어 그대로 쓰지 못한다. `RUNNING` 에서 `FAILED` 로 가며 컨테이너 번호와 `service_container_id` 를 비우는 새 전이를 `UserBrowser` 에 더한다. 컨테이너는 재시작 정책이 없고 Control Plane 이 지울 때까지 남으므로 끝난 뒤에도 종료 코드를 읽을 수 있다. 이 처리는 `UserBrowserRevival.serviceFailed` 한 곳에 있고 부르는 곳은 둘이다. 상태 맞추기(`UserBrowserSweeper.reconcile`)가 끝난 컨테이너를 볼 때와, 비서 도구의 진입점이 닿지 못한 컨테이너를 끄기 전에 종료 코드를 볼 때다. 상태 맞추기는 컨테이너를 지우기 전에 종료 코드를 읽는다. 줄을 먼저 저장하고 컨테이너를 지운다. 줄 저장이 다른 갱신과 겹치면 상태 맞추기는 컨테이너를 지우지 않고 다음 점검에서 다시 본다. 지우면 종료 코드를 다시 읽지 못하기 때문이다.
+- **되살리기로 세기**: 줄을 `FAILED` 로 바꾸는 저장에 성공한 쪽이 되살리기 한 번으로 적는다(`BrowserStrain.revived`). 두 곳이 같은 컨테이너를 함께 봐도 줄의 낙관적 잠금으로 한쪽만 저장하므로 한 번만 세어진다. `BrowserStrain` 은 빈으로 빼지 않고 `UserBrowserRevival` 의 필드로 둔다. `UserBrowserRevival` 이 빈 하나이고 상태 맞추기와 비서 도구가 모두 `serviceFailed` 를 지나므로 두 곳이 같은 객체에 적는다. 세는 일을 한 클래스 안에 두면 저장에 성공한 쪽만 센다는 규칙이 한 곳에서 지켜진다.
+- **그 뒤 다시 켜기**: 비서 도구와 자동 진입점이 까닭이 `service_failed` 인 줄을 켜려 할 때는 되살리기 상한(10분 안의 되살리기 수, 신호의 합, 상한에 걸려 멈춘 동안)을 먼저 본다. 걸리면 켜지 않고 지금의 "자원이 부족해 잠시 쓸 수 없다"(`BrowserStart.STRAINED`)로 끝난다. 앞 되살리기와의 1분 간격은 보지 않는다. 보면 처음 죽은 직후의 호출도 거절된다. 다시 켜는 것은 따로 세지 않는다. 끄기를 이미 세었기 때문이다. 이렇게 다시 켠 호출은 상태 맞추기가 먼저 줄을 고쳤더라도 "다시 켰다" 를 받는다. 앞 브라우저의 탭이 사라졌기 때문이다. 사람이 "내 브라우저" 화면에서 켜는 길은 상한을 보지 않는다.
 - **관리자 화면**: `FAILED` 줄의 까닭은 지금도 관리자 목록에 코드 그대로 보인다. 새 까닭 `service_failed`, `service_unready` 도 그렇게 보이므로 웹은 고치지 않는다.
 
 ### 동작 기록
@@ -304,7 +306,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `user_browser` | `service_container_id` | 2 |
 | 이 기능의 [스펙](spec.md) | 이 PR 이 머리에 고침 줄을 둔다(기록 위치, 사람의 화면 열기가 껐다 켜기를 일으키는 때). 본문의 탭 번호는 2단계의 절을 쓸 때 맞춘다 | 이 PR, 3 의 설계 |
 | [ADR-20261120 / server-secret](../../../adr/ADR-20261120-server-secret.md) | KEK 가 없는 설치의 예외를 가리키는 개정 줄 | 이 PR |
-| [브라우저 화면 하나 설계](../browser-single-screen/design.md) 의 REQ10 | 켠 직후 빈 화면 하나만 남기는 일이 `RestoredTabCleanup` 대신 서비스의 `startup.trim` 인 것 | 2 |
+| [브라우저 화면 하나 설계](../browser-single-screen/design.md) 의 REQ10 | 켠 직후 빈 화면 하나만 남기는 일이 서비스의 `startup.trim` 인 것 | 2 |
 | [ADR-20261207 / browser-image-headful](../../../adr/ADR-20261207-browser-image-headful.md) 의 "빌드 검사" | 이미지 검사가 더 보는 것 | 1 |
 | 이 기능의 README 와 `flow.md` | 지금 동작과 서비스 계약(동작, 원인 code, 서명) | 1, 2 |
 | [브라우저 화면 하나 설계](../browser-single-screen/design.md) 의 "지금 화면" | 지금 화면을 서비스가 아는 것 | 3 |

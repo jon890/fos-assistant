@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserServiceLink;
 import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.browser.domain.ServiceFailure;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
@@ -14,10 +15,13 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -60,6 +64,7 @@ public class UserBrowserSweeper {
     private final Clock clock;
     private final BrowserServiceLink serviceLink;
     private final PlatformTransactionManager transactions;
+    private final UserBrowserRevival revival;
     /** 브라우저마다 점검이 화면이 열려 있는 것을 마지막으로 본 시각이다. 사람 잠금의 10분 풀림이 쓴다. */
     private final Map<Long, Instant> screenSeen = new ConcurrentHashMap<>();
     /** 이 점검이 처음 돈 시각이다. 다시 뜬 뒤 화면을 본 적 없는 잠금은 이 시각부터 센다. */
@@ -95,6 +100,24 @@ public class UserBrowserSweeper {
             log.info("user browser service keys forgotten count={}", cleared);
         } catch (RuntimeException ex) {
             log.warn("user browser service key reset failed error={}", name(ex));
+        }
+    }
+
+
+    /**
+     * 한 시간에 한 번 모든 브라우저의 프로필 폴더에서 보존 기간이 지난 서비스 동작 기록 파일을 지운다
+     * (docs/features/browser/browser-service/design.md 의 「동작 기록」). 꺼진 브라우저는 컨테이너가 없어 스스로 지우지 못하므로 여기서 지운다.
+     * 기능이 꺼져 있어도 돈다. 한 프로필의 실패는 종류만 남기고 다음으로 넘어간다.
+     */
+    @Scheduled(fixedDelay = 1, initialDelay = 1, timeUnit = TimeUnit.HOURS)
+    public void pruneServiceLogs() {
+        LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
+        for (UserBrowser browser : browsers.findAllByOrderByIdAsc()) {
+            try {
+                serviceLink.pruneLogs(browser.profileKey(), today);
+            } catch (RuntimeException ex) {
+                log.warn("user browser service log cleanup failed id={} error={}", browser.id(), name(ex));
+            }
         }
     }
 
@@ -291,7 +314,8 @@ public class UserBrowserSweeper {
                 case RUNNING -> {
                     boolean alive = own.stream()
                         .anyMatch(container -> container.running() && container.id().equals(browser.containerId()));
-                    if (!alive && !changedAfterListing) {
+                    // 지우면 종료 코드를 다시 읽지 못한다. 서비스가 거듭 죽어 끝났는지를 지우기 전에 본다
+                    if (!alive && !changedAfterListing && revival.serviceFailed(browser) == ServiceFailure.NOT_SERVICE) {
                         own.forEach(container -> runtime.remove(container.id()));
                         reset(browser, "container gone");
                     }

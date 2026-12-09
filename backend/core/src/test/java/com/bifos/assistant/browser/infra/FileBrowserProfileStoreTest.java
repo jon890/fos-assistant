@@ -364,4 +364,18 @@ class FileBrowserProfileStoreTest {
 
         assertThat(outside.resolve("actions-2026-01-01-001.jsonl")).exists();
     }
+
+
+    @Test
+    @DisplayName("프로필을 지우면 서비스의 동작 기록 파일과 열쇠 파일도 함께 사라진다")
+    void deletesServiceFilesWithProfile() throws Exception {
+        store.ensure(KEY);
+        store.writeServiceKey(KEY, "secret\n");
+        Path logs = Files.createDirectories(root.resolve(KEY).resolve(".fos-service/log"));
+        Files.writeString(logs.resolve("actions-2026-12-09-001.jsonl"), "{}");
+
+        store.delete(KEY);
+
+        assertThat(root.resolve(KEY)).doesNotExist();
+    }
 }

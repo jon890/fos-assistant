@@ -39,7 +39,7 @@
 
 ### 2. 기록 파일 점검
 
-`UserBrowserSweeper.pruneServiceLogs()`: 한 시간에 한 번(고정 간격 상수) 모든 줄의 프로필 키로 `profiles.pruneServiceLogs(key, 오늘 UTC 날짜)` 를 부른다. 기능이 꺼져 있어도 돈다. 한 프로필의 실패는 종류만 로그에 남기고 다음으로 넘어간다.
+`UserBrowserSweeper.pruneServiceLogs()`: 한 시간에 한 번 모든 줄의 프로필 키로 포트 `BrowserServiceLink.pruneLogs(key, 오늘 UTC 날짜)` 를 부르고 구현이 `profiles.pruneServiceLogs` 로 넘긴다. 점검의 생성자 인자를 늘리지 않으려는 것이다. 기능이 꺼져 있어도 돈다. 한 프로필의 실패는 종류만 로그에 남기고 다음으로 넘어간다.
 
 ### 3. 문서
 
@@ -57,7 +57,8 @@
 - `UserBrowserRevivalTest`: 종료 코드 76 이면 줄이 `FAILED`, `service_failed` 가 되고 사람이 쥔 줄도 같다. 같은 호출이 다시 켜고 `restarted` 가 참이다. 76 으로 두 번 끝난 뒤의 호출은 `BrowserStrainedException` 이고 `UserBrowserService.start` 는 통한다. 종료 코드가 76 이 아니면 지금 되살리기 그대로다.
 - `UserBrowserSweeperTest`: 종료 코드 76 인 컨테이너의 줄이 `FAILED`, `service_failed` 가 되고 종료 코드를 컨테이너를 지우기 전에 읽는다(런타임 대역이 호출 순서를 적는다). 상태 맞추기와 되살리기가 같은 컨테이너를 차례로 봐도 되살리기로 한 번만 세어진다. 8일 뒤 시계의 점검이 꺼진 브라우저의 기록 파일을 지우고 기능이 꺼져 있어도 지운다.
 - `BrowserStrainTest`: `limitRefusal` 은 1분 간격을 보지 않고 상한은 본다.
-- `UserBrowserServiceTest`: "내 브라우저" 지우기 뒤 기록 파일이 든 프로필 폴더가 없다(실제 `FileBrowserProfileStore` 로). 사용자 정리(`UserBrowserPurge`)는 같은 `remove` 를 부르므로 따로 더하지 않는다.
+- `FileBrowserProfileStoreTest`: 프로필을 지우면 기록 파일과 열쇠 파일이 든 폴더가 함께 사라진다. "내 브라우저" 지우기가 그 지우기를 부르는 것은 지금 `UserBrowserServiceTest` 가 본다. 사용자 정리(`UserBrowserPurge`)는 같은 `remove` 를 부르므로 따로 더하지 않는다.
+- `BrowserServiceGateTest`: 기록 정리가 프로필 저장소를 부른다. 점검은 포트 `BrowserServiceLink.pruneLogs` 로 부른다.
 - `UserBrowserSweeperTest`: `serviceFailed` 가 저장 충돌이면 컨테이너를 지우지 않는다.
 - `UserBrowserRevivalTest`: 상태 맞추기가 먼저 `service_failed` 로 둔 줄을 다시 켠 호출의 `restarted` 가 참이고, 상한에 걸려 있으면 켜지 않고 `BrowserStrainedException` 이다.
 
@@ -78,6 +79,10 @@ orch slot heavy -- node scripts/dev/check-local.ts --fast
 | `backend/core/src/main/java/com/bifos/assistant/browser/application/UserBrowserRevival.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/application/UserBrowserSweeper.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/domain/BrowserStrain.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/domain/ServiceFailure.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/domain/BrowserServiceLink.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/domain/UserBrowser.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/service/application/BrowserServiceGate.java` | 수정 |
 | `backend/**/src/test/**/*.java` | 신규/수정 |
 | `backend/**/src/testFixtures/**/*.java` | 신규/수정 |
 | `docs/features/browser/user-browser/flow.md` | 수정 |
