@@ -132,7 +132,7 @@ public class EvalBundles {
             list.apply(expect.tools()), list.apply(expect.includes()), list.apply(expect.absent()), list.apply(expect.instructionIncludes()),
             expect.cardStatus(), list.apply(expect.noTools()), expect.check(), list.apply(expect.includesAll()), list.apply(expect.toolsSucceeded()), list.apply(expect.sectionsRead()),
             expect.browserGuideFirst(), expect.oneQuestion(), expect.planCard(), list.apply(expect.lastTurnNoTools()),
-            list.apply(expect.lastTurnToolsSucceeded()));
+            list.apply(expect.lastTurnToolsSucceeded()), expect.asks(), list.apply(expect.askTopics()));
         if (missing[0]) {
             return Optional.empty();
         }
@@ -267,13 +267,13 @@ public class EvalBundles {
             }
             List<List<String>> lists = List.of(expect.links(), expect.linkPrefixes(), expect.noLinkPrefixes(), expect.tools(),
                 expect.includes(), expect.absent(), expect.instructionIncludes(), expect.noTools(), expect.includesAll(), expect.toolsSucceeded(), expect.sectionsRead(),
-                expect.lastTurnNoTools(), expect.lastTurnToolsSucceeded());
+                expect.lastTurnNoTools(), expect.lastTurnToolsSucceeded(), expect.askTopics());
             if (expect.check() != null && (!bundle.pass().answerQuality() || !AnswerQualityJudge.CHECKS.contains(expect.check()))) {
                 // 답변 품질 기준만 문항의 check 를 읽는다. 다른 묶음에 적으면 판정에 쓰이지 않아 조용히 통과한다.
                 throw invalid(name, "question " + question.id() + " has an unsupported check " + expect.check());
             }
             if (!bundle.pass().answerQuality() && lists.stream().allMatch(List::isEmpty) && expect.cardStatus() == null
-                && expect.planCard() == null && !expect.oneQuestion()) {
+                && expect.planCard() == null && !expect.oneQuestion() && !expect.asks()) {
                 // 기대가 없으면 무엇을 답해도 통과한다. 옛 평가 세트의 형식 검사와 같이 막는다.
                 throw invalid(name, "question " + question.id() + " has no expectation");
             }
