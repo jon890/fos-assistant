@@ -256,7 +256,7 @@ public class EvaluationUserService {
      *
      * <p>카탈로그에 그 플러그인이 없는 환경은 보지 않는다. 준비로 채울 수 없고, 그때는 시나리오가 준비 실패로 알린다.
      *
-     * @return 빠졌으면 그 까닭. 반영 대기는 재시작이 필요한지로 나눠 관리자가 기다릴지 다시 확인할지 알게 한다
+     * @return 빠졌으면 그 까닭. 반영 대기는 자동 반영 실패와 재시작 필요로 나눠 관리자가 기다릴지 다시 확인할지 알게 한다
      */
     private Optional<Missing> writeToolMissing(CurrentUser evaluation, Agent primary) {
         try {
@@ -268,6 +268,10 @@ public class EvaluationUserService {
                 .findFirst();
             if (bound.isEmpty() || bound.get().status() != BindingStatus.PENDING) {
                 return Optional.of(Missing.WRITE_TOOL_UNBOUND);
+            }
+            if (bound.get().applyFailed()) {
+                // 예약 반영이 실패하면 예정 시각을 비워 기다려도 다시 시도하지 않고, 다시 준비도 기존 바인딩을 그대로 돌려준다.
+                return Optional.of(Missing.WRITE_TOOL_APPLY_FAILED);
             }
             return Optional.of(bound.get().restartRequired() ? Missing.WRITE_TOOL_RESTART_REQUIRED : Missing.WRITE_TOOL_APPLYING);
         } catch (RuntimeException ex) {

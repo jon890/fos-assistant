@@ -71,6 +71,8 @@ export const MISSING_LABELS: Record<string, string> = {
     "쓰기 도구 플러그인(커리어)이 반영되기를 기다려요. 몇 분 뒤 다시 확인하세요",
   WRITE_TOOL_RESTART_REQUIRED:
     "쓰기 도구 플러그인(커리어)이 gateway 재시작을 기다려요. 재시작이 감지되면 끝나고, 오래 남으면 연결 반영 확인에서 다시 확인을 누르세요",
+  WRITE_TOOL_APPLY_FAILED:
+    "쓰기 도구 플러그인(커리어)의 자동 반영이 실패했어요. 연결 반영 확인에서 다시 확인을 누르세요",
   WRITE_TOOL_UNREADABLE:
     "플러그인 카탈로그를 읽지 못해 쓰기 도구 플러그인이 붙었는지 몰라요",
 };

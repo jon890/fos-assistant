@@ -452,6 +452,20 @@ class EvaluationUserServiceTest {
 
 
     @Test
+    @DisplayName("쓰기 도구 바인딩의 자동 반영이 실패하면 상태가 반영 대기가 아니라 자동 반영 실패를 알린다")
+    void applyFailedBindingIsReportedSeparately() throws InterruptedException {
+        careerInstalled();
+        service.prepare(admin, PROFILE);
+        awaitBackground();
+        // 예약 반영이 카탈로그나 probe 를 읽지 못하면 PENDING 으로 두고 예정 시각을 비운 채 실패 시각을 적는다.
+        jdbc.update("UPDATE agent_connector_binding SET apply_due_at = NULL, apply_failed_at = ?",
+            Timestamp.from(Instant.parse("2020-01-01T00:00:00Z")));
+
+        assertThat(service.status(admin).missing()).containsExactly(Missing.WRITE_TOOL_APPLY_FAILED.name());
+    }
+
+
+    @Test
     @DisplayName("대시보드가 붙이기를 거절해 바인딩이 지워지면 준비는 끝나지만 상태가 쓰기 도구 바인딩 없음을 알린다")
     void rejectedBindingIsReportedUnbound() throws InterruptedException {
         careerInstalled();

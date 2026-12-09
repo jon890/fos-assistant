@@ -50,6 +50,11 @@ public record EvaluationUserStatus(String hermesProfile, List<String> missing) {
         WRITE_TOOL_APPLYING,
         /** 쓰기 도구 바인딩이 gateway 재시작을 기다린다({@code restart_required}). 재시작 감지가 {@code READY} 로 바꾸고, 오래 남으면 관리자가 연결 반영 확인에서 다시 확인한다. */
         WRITE_TOOL_RESTART_REQUIRED,
+        /**
+         * 쓰기 도구 바인딩의 자동 반영이 실패했다. 반영 예정이 비어 기다려도 다시 시도하지 않고 다시 준비도 기존 바인딩을 그대로 둔다.
+         * 관리자가 연결 반영 확인에서 다시 확인한다.
+         */
+        WRITE_TOOL_APPLY_FAILED,
         /** 플러그인 카탈로그를 읽지 못해 쓰기 도구가 붙었는지 모른다. */
         WRITE_TOOL_UNREADABLE
     }
