@@ -12,6 +12,9 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
+import com.bifos.assistant.browser.lock.application.BrowserHandovers;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserSweeper;
@@ -168,6 +171,9 @@ class McpBrowserTabToolsTest {
     BrowserLoginHold loginHold;
 
     @Autowired
+    BrowserHandovers handovers;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -313,6 +319,22 @@ class McpBrowserTabToolsTest {
         actions.saveAndFlush(action);
         // 열린 넘기기 카드는 사람 차지라 비서가 그 탭을 읽지 않는다(browser-lock 스펙 REQ1)
         assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("human_held").doesNotContain("\"status\":\"ok\"");
+    }
+
+
+    @Test
+    @DisplayName("로그인 중에는 화면 도구가 모두 login_in_progress 를 돌려주고 화면에 접근하지 않는다")
+    void declinesScreenToolsDuringLogin() throws Exception {
+        turnOn(dad);
+        try (var ignored = loginHold.hold(dad.id(), tabControl.running(dad.id()).orElseThrow().browser().id())) {
+            cdp.sent.clear();
+            assertThat(text(call("browser_page_open", url("https://shop.example.com/")))).contains("login_in_progress");
+            assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("login_in_progress");
+            assertThat(text(call("browser_page_screenshot", json.createObjectNode()))).contains("login_in_progress");
+            assertThat(text(call("browser_page_click", click("e1")))).contains("login_in_progress");
+            assertThat(text(call("browser_page_act", act("e1", "click", null)))).contains("login_in_progress");
+            assertThat(cdp.sent).isEmpty();
+        }
     }
 
 
@@ -520,6 +542,23 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("허용 주소에서 차단 사이트에 도착하면 내용을 숨기고 그 화면에서 다른 허용 주소로 이동할 수 있다")
+    void redirectIntoAndNavigateOutOfBlockedSite() throws Exception {
+        turnOn(dad);
+        siteBlocks.replace(dad.groupId(), List.of("news.example.com"));
+        try {
+            cdp.navigationDestination = "https://news.example.com/private";
+            String redirected = text(call("browser_page_open", url("https://mail.example.com/link")));
+            assertThat(redirected).contains("blocked_site").doesNotContain("private");
+            cdp.navigationDestination = null;
+            assertThat(text(call("browser_page_open", url("https://shop.example.com/")))).contains("shop.example.com", "\"status\":\"ok\"");
+        } finally {
+            jdbc.update("DELETE FROM group_setting WHERE setting_key = 'BROWSER_BLOCKED_SITES'");
+        }
+    }
+
+
+    @Test
     @DisplayName("관리자가 더한 사이트는 목록, 읽기, 사진, 열기에서 빠지고, 사진은 글과 JPEG 그림 두 조각으로 돌아온다")
     void groupBlockedSitesAndScreenshot() throws Exception {
         turnOn(dad);
@@ -560,6 +599,20 @@ class McpBrowserTabToolsTest {
         assertThat(call("browser_page_act", tabId("TAB1")).has("error")).isTrue();
         assertThat(call("browser_page_act", act("e1", "click", null).put("tab_id", "NOPE")).has("error")).isTrue();
         assertThat(actions.findAll()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("묶음 조작의 첫 입력 뒤 사람이 가져오면 두 번째 입력을 보내지 않는다")
+    void humanTakesOverBetweenInputs() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = page("https://mail.example.com/inbox", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"제목\",\"input_type\":\"text\"}");
+        cdp.afterInsert = () -> CompletableFuture.runAsync(() -> handovers.takeOver(dad.id(), null))
+            .orTimeout(5, TimeUnit.SECONDS).join();
+        var steps = act("e1", "type", "첫 입력");
+        ((ArrayNode)steps.get("steps")).addObject().put("ref", "e1").put("action", "type").put("text", "다음 입력");
+        assertThat(text(call("browser_page_act", steps))).contains("taken_over");
+        assertThat(cdp.inserted).containsExactly("첫 입력");
     }
 
 

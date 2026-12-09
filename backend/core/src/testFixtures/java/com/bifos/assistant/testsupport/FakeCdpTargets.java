@@ -44,6 +44,10 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
     public volatile String loginForm;
     /** 로그인 화면 요약 식의 답(JSON 글)이다. 없으면 {@link #pageRead} 의 주소로 빈 요약을 만든다. */
     public volatile String loginScreen;
+    /** 주소 이동 뒤 실제 도착한 곳이다. 비어 있으면 요청한 주소에 도착한다. */
+    public volatile String navigationDestination;
+    /** 원격 입력과의 경합을 재현할 때 첫 입력을 보낸 직후 부른다. */
+    public volatile Runnable afterInsert;
 
 
     @Override
@@ -110,7 +114,7 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
                 }
                 String answer = switch (method) {
                     case "Page.navigate" -> {
-                        String url = String.valueOf(params.get("url"));
+                        String url = navigationDestination == null ? String.valueOf(params.get("url")) : navigationDestination;
                         pages.replaceAll(page -> page.id().equals(targetId) ? new CdpTarget(targetId, page.title(), url) : page);
                         yield "{\"frameId\":\"F1\",\"loaderId\":\"L1\"}";
                     }
@@ -126,6 +130,9 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
                     case "Page.captureScreenshot" -> "{\"data\":\"/9j/AAA=\"}";
                     case "Input.insertText" -> {
                         inserted.add(String.valueOf(params.get("text")));
+                        if (afterInsert != null) {
+                            afterInsert.run();
+                        }
                         yield "{}";
                     }
                     default -> "{}";
@@ -155,6 +162,8 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
 
 
     public void reset() {
+        navigationDestination = null;
+        afterInsert = null;
         pages.clear();
         closed.clear();
         created.clear();
