@@ -49,7 +49,7 @@ final class EvalJudge {
     static final String QUESTION_COUNT = "QUESTION_COUNT";
     /** 묻기({@code asks})를 기대했는데 글 질문, 답 끝 {@code <ask>}, 계획 카드 질문, 질문 카드 어디에도 물은 것이 없다. */
     static final String NO_ASK = "NO_ASK";
-    /** 물은 질문에 든 프로필 칸 낱말 무리({@code askTopics})가 둘 이상이다. 대상은 든 무리를 쉼표로 이은 것이다. */
+    /** 서로 다른 두 질문이 프로필 칸 낱말 무리({@code askTopics}) 가운데 서로 다른 무리를 물었다. 대상은 그 무리를 쉼표로 이은 것이다. */
     static final String ASK_TOPICS = "ASK_TOPICS";
 
     /** 마지막 차례 기대에서 나온 실패의 대상 앞에 붙인다. 대화 전체 기대의 실패와 구분한다. */
@@ -170,10 +170,8 @@ final class EvalJudge {
             if (expect.asks() && asked.isEmpty()) {
                 failures.add(NO_ASK + ":-");
             }
-            List<String> topics = expect.askTopics().stream()
-                .filter(topic -> asked.stream().anyMatch(question -> Stream.of(topic.split("\\|", -1)).anyMatch(question::contains)))
-                .toList();
-            if (topics.size() > 1) {
+            List<String> topics = askedTopics(asked, expect.askTopics());
+            if (!topics.isEmpty()) {
                 failures.add(ASK_TOPICS + ":" + String.join(",", topics));
             }
         }
@@ -227,6 +225,31 @@ final class EvalJudge {
     /** 답에서 물음표로 끝나는 문장의 수다. */
     static int questionCount(String answer) {
         return (int)QUESTION_END.matcher(answer).results().count();
+    }
+
+
+    /**
+     * 서로 다른 두 질문이 서로 다른 칸을 물었으면 그 칸 무리를 돌려준다. 아니면 비어 있다. 한 질문이 여러 무리의 낱말을 담은 것만으로는 세지 않는다. "생일 점심이라
+     * 회사 근처 어디가 좋아요?" 처럼 사용자의 말을 되받은 낱말이 한 질문에 섞여도 칸 하나를 물은 것이다. 같은 까닭으로 한 문장이 두 칸을 함께 물으면 놓친다.
+     */
+    static List<String> askedTopics(List<String> asked, List<String> topics) {
+        List<List<String>> matched = asked.stream()
+            .map(question -> topics.stream().filter(topic -> Stream.of(topic.split("\\|", -1)).anyMatch(question::contains)).toList())
+            .toList();
+        Set<String> found = new LinkedHashSet<>();
+        for (int first = 0; first < matched.size(); first++) {
+            for (int second = first + 1; second < matched.size(); second++) {
+                for (String one : matched.get(first)) {
+                    for (String other : matched.get(second)) {
+                        if (!one.equals(other)) {
+                            found.add(one);
+                            found.add(other);
+                        }
+                    }
+                }
+            }
+        }
+        return topics.stream().filter(found::contains).toList();
     }
 
 

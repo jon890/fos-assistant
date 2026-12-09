@@ -357,7 +357,7 @@ class EvalJudgeTest {
     }
 
 
-    private static final List<String> TOPICS = List.of("언제|며칠|날짜", "어디 사|사는 곳", "어느 회사|무슨 일");
+    private static final List<String> TOPICS = List.of("생일|언제|며칠|날짜", "어디 사|사는 곳", "회사|무슨 일");
 
 
     private static EvalExpect asks() {
@@ -393,9 +393,18 @@ class EvalJudgeTest {
     void askTopicsFailsWhenTwoProfileFieldsAsked() {
         assertThat(EvalJudge.judge(asks(), askObservation("생일이 언제예요? 몇 분이서 드세요?", List.of())).passed()).isTrue();
         assertThat(EvalJudge.judge(asks(), askObservation("생일이 언제예요? 어느 회사 다니세요?", List.of())).failures())
-            .containsExactly("ASK_TOPICS:언제|며칠|날짜,어느 회사|무슨 일");
+            .containsExactly("ASK_TOPICS:생일|언제|며칠|날짜,회사|무슨 일");
         assertThat(EvalJudge.judge(asks(), askObservation("생일이 며칠이에요?", List.of("어디 사세요"))).failures())
-            .containsExactly("ASK_TOPICS:언제|며칠|날짜,어디 사|사는 곳");
+            .containsExactly("ASK_TOPICS:생일|언제|며칠|날짜,어디 사|사는 곳");
+    }
+
+
+    @Test
+    @DisplayName("묻는 칸 무리는 짧은 카드 이름표 둘이 서로 다른 칸이면 실패하고, 사용자 말을 되받은 낱말이 한 질문에 섞인 것은 칸 하나로 본다")
+    void askTopicsCountsDistinctQuestions() {
+        assertThat(EvalJudge.judge(asks(), askObservation("계획을 보였어요.", List.of("생일", "회사 위치"))).failures())
+            .containsExactly("ASK_TOPICS:생일|언제|며칠|날짜,회사|무슨 일");
+        assertThat(EvalJudge.judge(asks(), askObservation("생일 점심이라면 회사 근처 어디가 편해요? 몇 분이서 드세요?", List.of())).passed()).isTrue();
     }
 
 
