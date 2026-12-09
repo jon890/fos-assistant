@@ -116,6 +116,22 @@ class MemoryResponseContractTest {
 
 
     @Test
+    @DisplayName("기억을 만들 때 계약에 없는 범위(SERVICE)를 보내면 4xx 로 거절하고 줄을 만들지 않으며, 범위를 빼면 지금처럼 범위 필요 오류다")
+    void createRejectsScopeOutsideContract() throws Exception {
+        long before = repository.count();
+
+        mvc.perform(post(MEMORIES).contentType(APPLICATION_JSON).content("""
+                {"scope":"SERVICE","title":"계약 밖 범위","content":"기억 내용","alwaysInject":false}
+                """)).andExpect(status().is4xxClientError());
+        mvc.perform(post(MEMORIES).contentType(APPLICATION_JSON).content("""
+                {"title":"범위 없음","content":"기억 내용","alwaysInject":false}
+                """)).andExpect(status().is4xxClientError()).andExpect(jsonPath("$.code").value("MEMORY_SCOPE_REQUIRED"));
+
+        assertThat(repository.count()).isEqualTo(before);
+    }
+
+
+    @Test
     @DisplayName("기억 목록과 생성, 편집, 삭제 응답을 계약에 대조하고, 없어진 제안 받아들이기와 거절 경로는 4xx 다")
     void memoriesMatch() throws Exception {
         long id = number(mvc.perform(post(MEMORIES).contentType(APPLICATION_JSON).content("""

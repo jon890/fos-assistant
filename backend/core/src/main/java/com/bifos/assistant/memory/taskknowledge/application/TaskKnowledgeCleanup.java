@@ -3,7 +3,7 @@ package com.bifos.assistant.memory.taskknowledge.application;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookCleanupCandidate;
-import com.bifos.assistant.memory.taskknowledge.application.dto.TaskKnowledgeCleanupReason;
+import com.bifos.assistant.shared.contract.memory.TaskKnowledgeCleanupReason;
 import com.bifos.assistant.memory.taskknowledge.config.TaskKnowledgeCleanupProperties;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;

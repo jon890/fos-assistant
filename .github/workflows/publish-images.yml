@@ -58,11 +58,13 @@ jobs:
 
       # 세 이미지를 태그 없이 digest 로만 올린다. 태그는 출처 증명을 모두 붙인 뒤에 단다.
       # buildx 의 자체 provenance 와 SBOM 을 끄면 digest 가 이미지 manifest 하나를 가리킨다. 출처 증명은 GitHub 이 붙인다.
+      # 빌드가 계약(contracts/)에서 응답 record 를 만들어 저장소 root 를 repo 문맥으로 준다(backend/Dockerfile).
       - name: backend 이미지 게시(태그 없음)
         id: backend
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: backend
+          build-contexts: repo=.
           platforms: linux/amd64
           provenance: false
           sbom: false
