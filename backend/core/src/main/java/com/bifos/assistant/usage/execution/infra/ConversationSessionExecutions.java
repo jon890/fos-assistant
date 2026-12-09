@@ -3,6 +3,8 @@ package com.bifos.assistant.usage.execution.infra;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Instant;
+import java.util.List;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -33,6 +35,25 @@ public interface ConversationSessionExecutions extends Repository<AgentExecution
              where e.hermesSessionId = :sessionId and e.conversationId = :conversationId and e.parentExecutionId is null
             """)
     Long findFirstRootQuestionMessageId(@Param("conversationId") Long conversationId, @Param("sessionId") String sessionId);
+
+
+    /**
+     * 그 대화의 루트 실행 가운데 {@code before} 앞에 시작했고 {@code currentSessionId} 가 아닌 session 으로 돈 것의 session 이다. 늦게 시작한
+     * 것부터 준다. 첫 줄이 기본 대화의 바로 앞 session 이다(follow-up-confirm-card 설계 「실행 나누기」). 실행 줄의 session 은 압축 교체와
+     * 상관없이 대화의 루트 session 이다. 부모 없는 위임 실행({@code /} 스킬로 맡긴 일과 예약 스킬)은 위임 키가 있고 따로 새 session 으로 돌아
+     * 대화의 session 이 아니므로 뺀다. {@code (conversation_id, started_at)} 색인을 탄다.
+     */
+    @Query("""
+            select e.hermesSessionId from AgentExecution e
+             where e.conversationId = :conversationId and e.parentExecutionId is null and e.delegationKey is null
+               and e.hermesSessionId is not null and e.hermesSessionId <> :currentSessionId and e.startedAt < :before
+             order by e.startedAt desc, e.id desc
+            """)
+    List<String> findRootSessionsBefore(
+        @Param("conversationId") Long conversationId,
+        @Param("currentSessionId") String currentSessionId,
+        @Param("before") Instant before,
+        Pageable page);
 
 
     /** 그 대화에서 그 session 으로 그 상태인 실행이 있는지. */

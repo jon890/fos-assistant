@@ -67,6 +67,16 @@ public class TurnQuestions {
 
 
     /**
+     * 할 일을 바로 적고 끝내는 판정의 바깥 글 조건이 볼 시작 시각이다. 기본 대화는 바로 앞 Hermes session 의 첫 실행부터 본다. 날이 바뀌면
+     * 앞 session 의 요약이 새 session 의 입력에 붙어 이어지기 때문이다. 그 밖의 대화와, 지금이나 앞 session 을 찾지 못한 기본 대화는 비어
+     * 있어 대화 전체를 본다(follow-up-confirm-card 스펙 DECISION16).
+     */
+    public Optional<Instant> followUpReadSince(Long conversationId) {
+        return conversations.findById(conversationId).flatMap(rooms::previousSessionStartedAt);
+    }
+
+
+    /**
      * 그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행 가운데 {@code since} 뒤에 시작한 것의 번호다. 그 실행의 입력은 이력으로 같은 session 에 남는다.
      *
      * @param since {@link #externalReadSince} 의 시각. null 이면 대화 전체다
