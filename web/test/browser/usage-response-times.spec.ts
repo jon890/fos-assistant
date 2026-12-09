@@ -354,14 +354,17 @@ test("다른 품질 묶음을 읽는 동안과 읽지 못했을 때는 앞 묶�
       return route.fulfill({ status: 500, json: { code: "INTERNAL", message: "실패" } });
     },
   );
+  const heightBefore = (await section.boundingBox())!.height;
   await select.selectOption(secondId);
   await asked;
   await expect(section.getByRole("status")).toHaveText("불러오는 중…");
+  // 불러오는 중 표시가 생겨도 절의 높이가 그대로여야 아래 표가 밀리지 않는다(rule-69).
+  expect((await section.boundingBox())!.height).toBe(heightBefore);
   await expect(select).toHaveValue(firstId);
   expect(await section.locator("table:visible, div.grid:visible, [data-testid] p:visible").allInnerTexts()).toEqual(before);
   release();
   await expect(section.getByRole("alert")).toHaveText("평가 비교를 불러오지 못했어요.");
-  await expect(section.getByRole("status")).toHaveCount(0);
+  await expect(section.getByRole("status")).toHaveText("");
   await expect(select).toHaveValue(firstId);
   expect(await section.locator("table:visible, div.grid:visible, [data-testid] p:visible").allInnerTexts()).toEqual(before);
 });

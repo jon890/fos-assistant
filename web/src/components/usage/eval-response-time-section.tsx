@@ -89,29 +89,33 @@ export function EvalResponseTimeSection({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-base font-semibold">품질 평가 비교</h3>
         {bundles.length > 0 ? (
-          <label className="flex items-center gap-2 text-sm">
-            <span className="shrink-0 text-muted-foreground">묶음</span>
-            <NativeSelect
-              className="w-auto"
-              data-testid="eval-response-time-bundle"
-              disabled={pending}
-              onChange={(event) => changeBundle(event.target.value)}
-              value={shown.bundleId}
+          <div className="flex items-center gap-2">
+            <label className="flex items-center gap-2 text-sm">
+              <span className="shrink-0 text-muted-foreground">묶음</span>
+              <NativeSelect
+                className="w-auto"
+                data-testid="eval-response-time-bundle"
+                disabled={pending}
+                onChange={(event) => changeBundle(event.target.value)}
+                value={shown.bundleId}
+              >
+                {bundles.map((bundle) => (
+                  <option key={bundle.id} value={bundle.id}>
+                    {bundle.title}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
+            {/* 자리를 늘 잡아 두어 글이 생겨도 선택 상자와 표가 밀리지 않는다(rule-69). */}
+            <span
+              className="min-w-[6em] text-sm text-muted-foreground"
+              role="status"
             >
-              {bundles.map((bundle) => (
-                <option key={bundle.id} value={bundle.id}>
-                  {bundle.title}
-                </option>
-              ))}
-            </NativeSelect>
-          </label>
+              {pending ? "불러오는 중…" : ""}
+            </span>
+          </div>
         ) : null}
       </div>
-      {pending ? (
-        <p className="text-sm text-muted-foreground" role="status">
-          불러오는 중…
-        </p>
-      ) : null}
       {failure ? (
         <Notice variant="error" role="alert">
           {failure}
