@@ -4,13 +4,15 @@ import com.bifos.assistant.browser.service.application.dto.ServiceRequest;
 import com.bifos.assistant.browser.service.application.dto.ServiceResponse;
 import com.bifos.assistant.browser.service.application.port.BrowserServiceTransport;
 import com.bifos.assistant.browser.service.domain.ServiceSignature;
-import java.io.IOException;
-import java.io.InputStream;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -25,7 +27,7 @@ import org.springframework.stereotype.Component;
 public class HttpBrowserServiceTransport implements BrowserServiceTransport {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
-    /** 응답 본문의 상한이다. 서비스의 답은 작은 JSON 이다. 넘으면 다 읽지 않고 닿지 못한 것으로 본다. */
+    /** 응답 본문의 상한이다. 서비스의 답은 작은 JSON 이다. 넘으면 닿지 못한 것으로 본다. */
     static final int MAX_BODY_BYTES = 64 * 1024;
 
     private final HttpClient client = HttpClient.newBuilder()
@@ -43,22 +45,21 @@ public class HttpBrowserServiceTransport implements BrowserServiceTransport {
                 ? HttpRequest.BodyPublishers.noBody()
                 : HttpRequest.BodyPublishers.ofByteArray(request.body()));
         request.headers().forEach(builder::header);
+        // 요청의 timeout 은 응답 머리까지만 본다. 본문이 멈춰도 끝나도록 머리와 본문을 합쳐 같은 시간 안에 받는다
+        CompletableFuture<HttpResponse<byte[]>> pending = client.sendAsync(
+            builder.build(), HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), MAX_BODY_BYTES));
         try {
-            HttpResponse<InputStream> response = client.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
-            byte[] body;
-            try (InputStream stream = response.body()) {
-                body = stream.readNBytes(MAX_BODY_BYTES + 1);
-            }
-            if (body.length > MAX_BODY_BYTES) {
-                log.debug("browser service response too large");
-                return Optional.empty();
-            }
+            HttpResponse<byte[]> response = pending.get(request.timeout().toMillis(), TimeUnit.MILLISECONDS);
             return Optional.of(new ServiceResponse(
-                response.statusCode(), response.headers().firstValue(ServiceSignature.SIGNATURE).orElse(null), body));
-        } catch (IOException ex) {
-            log.debug("browser service request failed kind={}", ex.getClass().getSimpleName());
+                response.statusCode(), response.headers().firstValue(ServiceSignature.SIGNATURE).orElse(null), response.body()));
+        } catch (ExecutionException | TimeoutException ex) {
+            // 본문이 상한을 넘은 것도 여기로 온다
+            pending.cancel(true);
+            Throwable kind = ex.getCause() != null ? ex.getCause() : ex;
+            log.debug("browser service request failed kind={}", kind.getClass().getSimpleName());
             return Optional.empty();
         } catch (InterruptedException ex) {
+            pending.cancel(true);
             Thread.currentThread().interrupt();
             return Optional.empty();
         }

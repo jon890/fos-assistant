@@ -19,6 +19,9 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -140,6 +143,40 @@ class HttpBrowserServiceTransportTest {
             assertThat(transport.send(at).orElseThrow().body()).hasSize(HttpBrowserServiceTransport.MAX_BODY_BYTES);
         } finally {
             large.stop(0);
+        }
+    }
+
+
+    @Test
+    @DisplayName("응답 머리만 오고 본문이 멈추면 요청의 시간 안에 빈 값을 돌려준다")
+    void stalledBodyIsEmptyWithinTimeout() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        HttpServer stalled = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        stalled.setExecutor(Executors.newCachedThreadPool());
+        stalled.createContext("/stall", exchange -> {
+            exchange.sendResponseHeaders(200, 10);
+            exchange.getResponseBody().write(new byte[1]);
+            exchange.getResponseBody().flush();
+            try {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            exchange.close();
+        });
+        stalled.start();
+        try {
+            ServiceRequest request = new ServiceRequest(
+                URI.create("http://127.0.0.1:" + stalled.getAddress().getPort() + "/stall"), "GET", Map.of(), NO_BODY, Duration.ofMillis(500));
+            long started = System.nanoTime();
+
+            Optional<ServiceResponse> response = transport.send(request);
+
+            assertThat(response).isEmpty();
+            assertThat(Duration.ofNanos(System.nanoTime() - started)).as("본문을 기다린 시간").isLessThan(Duration.ofSeconds(3));
+        } finally {
+            release.countDown();
+            stalled.stop(0);
         }
     }
 
