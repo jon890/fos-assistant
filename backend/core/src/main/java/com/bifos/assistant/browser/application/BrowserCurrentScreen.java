@@ -11,6 +11,7 @@ import java.util.function.BooleanSupplier;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +32,18 @@ public class BrowserCurrentScreen {
     /** 탭 목록 순서가 달라져도 이미 관찰한 창의 순서는 유지한다. */
     public CdpTarget current(Long browserId, URI cdp) {
         return snapshot(browserId, cdp).current();
+    }
+
+
+    /** 도구가 붙기 직전에 창이 닫혔으면 한 번만 다시 고른다. 조작을 시작한 뒤에는 반복하지 않는다. */
+    Optional<CdpTarget> forTool(Long browserId, URI cdp) {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            CdpTarget selected = current(browserId, cdp);
+            if (targets.list(cdp).stream().anyMatch(page -> page.id().equals(selected.id()))) {
+                return Optional.of(selected);
+            }
+        }
+        return Optional.empty();
     }
 
 

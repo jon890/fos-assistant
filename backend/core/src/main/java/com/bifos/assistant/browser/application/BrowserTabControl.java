@@ -86,7 +86,7 @@ public class BrowserTabControl {
 
     /** 켜진 브라우저에서 모델 도구가 쓸 지금 화면이다. */
     public Optional<CdpTarget> current(Long userId) {
-        return running(userId).map(browser -> screens.current(browser.browser().id(), browser.cdp()));
+        return running(userId).flatMap(browser -> screens.forTool(browser.browser().id(), browser.cdp()));
     }
 
 
@@ -150,7 +150,7 @@ public class BrowserTabControl {
             : running(userId).map(browser -> new BrowserEndpoint(browser.browser().id(), browser.cdp()));
         return ready.map(endpoint -> {
             try (BrowserUsageHandle ignored = usage.open(endpoint.browserId())) {
-                CdpTarget current = screens.current(endpoint.browserId(), endpoint.cdp());
+                CdpTarget current = screens.forTool(endpoint.browserId(), endpoint.cdp()).orElseThrow(() -> new IllegalStateException("page disappeared"));
                 try (CdpConnection connection = connector.connect(endpoint.cdp(), current.id(), event -> {
                 }, () -> {
                 })) {

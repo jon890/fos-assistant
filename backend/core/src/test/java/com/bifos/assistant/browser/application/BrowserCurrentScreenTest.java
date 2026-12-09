@@ -25,6 +25,14 @@ class BrowserCurrentScreenTest {
 
 
     @Test
+    @DisplayName("도구가 붙기 전에 팝업이 닫히면 남은 바탕 창을 다시 고른다")
+    void selectsAgainWhenPopupDisappears() {
+        when(targets.list(CDP)).thenReturn(List.of(POPUP, BASE), List.of(BASE));
+        assertThat(screens.forTool(1L, CDP)).contains(BASE);
+    }
+
+
+    @Test
     @DisplayName("죽은 팝업은 닫고 바탕 창이 죽으면 빈 창을 만든 뒤 닫는다")
     void recoversOnlyCrashedPage() {
         when(targets.list(CDP)).thenReturn(List.of(BASE), List.of(POPUP, BASE), List.of(BASE));
