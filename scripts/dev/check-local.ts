@@ -287,19 +287,13 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
   };
   // CI 는 PR 의 base 와 head 브랜치 이름을 넘긴다. 로컬은 origin/main 과의 공통 조상과 지금 브랜치 이름으로 같은 판정을 한다.
   const checkContractFragments: Action = out => {
-    const base = spawnSync("git", ["-C", ROOT, "merge-base", "origin/main", "HEAD"], { encoding: "utf8", stdio: ["inherit", "pipe", out] });
-    if (base.status !== 0 || (base.stdout ?? "").trim() === "") {
-      // PR 크기 단계처럼 알리고 넘어간다. 판정은 PR CI 의 같은 검사가 한다.
-      writeSync(out, "알림: 공통 조상을 구할 수 없어 계약 변경 조각 검사를 건너뛴다. PR CI 가 확인한다.\n");
-      return 0;
-    }
-    const dirty = spawnSync("git", ["-C", ROOT, "status", "--porcelain", "--", "contracts"], { encoding: "utf8", stdio: ["inherit", "pipe", out] });
-    if ((dirty.stdout ?? "").trim() !== "") {
+    const base = capture("git", ["-C", ROOT, "merge-base", "origin/main", "HEAD"]).stdout.trim();
+    // PR 크기 단계처럼 공통 조상이 없으면 알리고 넘어간다. 판정은 PR CI 의 같은 검사가 한다.
+    if (base === "") { writeSync(out, "알림: 공통 조상을 구할 수 없어 계약 변경 조각 검사를 건너뛴다. PR CI 가 확인한다.\n"); return 0; }
+    if (capture("git", ["-C", ROOT, "status", "--porcelain", "--", "contracts"]).stdout.trim() !== "")
       writeSync(out, "알림: 커밋하지 않은 계약 변경은 이 검사가 보지 않는다. 커밋한 뒤 다시 돌린다.\n");
-    }
-    const branch = spawnSync("git", ["-C", ROOT, "branch", "--show-current"], { encoding: "utf8", stdio: ["inherit", "pipe", out] });
-    const headRef = (branch.stdout ?? "").trim();
-    return run(process.execPath, [join(ROOT, "scripts/contracts/changes.ts"), "check", "--base", base.stdout.trim(), "--head", "HEAD",
+    const headRef = capture("git", ["-C", ROOT, "branch", "--show-current"]).stdout.trim();
+    return run(process.execPath, [join(ROOT, "scripts/contracts/changes.ts"), "check", "--base", base, "--head", "HEAD",
       ...(headRef ? ["--head-ref", headRef] : [])], { cwd: ROOT }, out);
   };
   const fastTests: Record<FastTest, Action> = {
