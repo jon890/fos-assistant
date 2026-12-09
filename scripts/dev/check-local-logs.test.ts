@@ -110,6 +110,9 @@ test("모든 단계가 성공하면 실행 로그 폴더를 지운다", () => {
     assert.ok(!existsSync(match[1]));
     assert.ok(result.stdout.includes("빠른 검사를 모두 통과했다."));
     assert.match(result.stdout, /plugin-catalog\s+통과/);
+    // 대역 git 은 공통 조상을 내지 않으므로 계약 변경 조각 검사는 알리고 넘어간다.
+    assert.match(result.stdout, /contract-fragments\s*통과/);
+    assert.match(result.stdout, /알림: 공통 조상을 구할 수 없어 계약 변경 조각 검사를 건너뛴다/);
   } finally {
     rmSync(fixture.directory, { recursive: true, force: true });
   }
