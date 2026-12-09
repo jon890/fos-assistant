@@ -700,8 +700,31 @@ export function splitArtifactPreamble(input: string): { folder?: string; convers
     const noticeEnd = rest.indexOf("\n\n");
     if (noticeEnd >= 0) rest = rest.slice(noticeEnd + 2);
   }
+  // 혼자 쓰는 에이전트는 스킬 단락 뒤에 작업 폴더 단락을 받는다(`WorkFolderNotice`)
+  if (rest.startsWith(`${WORK_FOLDER_HEADER}\n`)) {
+    const folderEnd = rest.indexOf("\n\n");
+    if (folderEnd >= 0) rest = rest.slice(folderEnd + 2);
+  }
   return { folder: lines[1], conversationId: identifier?.slice("대화 식별자: ".length), rest: userText(rest) };
 }
+
+/** 혼자 쓰는 에이전트의 실행 입력에 붙는 작업 폴더 단락의 머리 줄이다. `WorkFolderNotice` 의 글과 같다. */
+const WORK_FOLDER_HEADER = "[작업 폴더]";
+
+/**
+ * 첫 턴에 이 글을 보내면 그 run 안에서 `artifact_write` 로 가계부 HTML 을 결과물 폴더에 쓰고 `file_space_put` 으로 「내 파일」 에 넣는다.
+ * 도구 결과의 text 를 답으로 돌려준다.
+ */
+export const FILE_SPACE_PUT_PROBE = "MCP 내 파일 넣기 검사";
+/** 넣기 검사가 쓰는 가계부의 제목과 보이는 글이다. */
+export const FILE_SPACE_TITLE = "가계부 검사 4821";
+export const FILE_SPACE_FACT = "11월 식비 합계 12,345원";
+
+/**
+ * 이 글과 빈칸 뒤의 찾을 낱말을 보내면 `file_space_search` 로 찾고, 결과의 첫 link 로 `file_space_read` 를 불러 읽은 결과 text 를 답으로 돌려준다.
+ * 비서가 "내 파일의 ~ 보고 알려 줘" 를 받았을 때 도는 차례다(file-space-read 스펙 REQ7).
+ */
+export const FILE_SPACE_READ_PROBE = "MCP 내 파일 읽기 검사";
 
 /** Control Plane 이 사용자 글 앞에 붙이는 단락의 표지다. `MentionInputs` 와 `AttachmentService` 의 글과 같다. */
 const USER_MESSAGE_LABEL = "[사용자 메시지]\n";
