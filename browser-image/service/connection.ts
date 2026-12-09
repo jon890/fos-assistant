@@ -1,6 +1,8 @@
 import { chromium, type Browser, type Page, type ConnectOverCDPTransport } from "playwright-core";
 import { ChromiumUnreachable, DeadlineExceeded } from "./operations.ts";
 
+import { ScreenFailure } from "./sites.ts";
+
 interface Command {
   id: number;
   method: string;
@@ -110,6 +112,30 @@ export class BrowserConnection {
 
   constructor(port: number) {
     this.port = port;
+  }
+
+  /** 이미 죽은 렌더러는 enable 응답 전에 Inspector.targetCrashed를 보낸다. */
+  async isCrashed(id: string, signal: AbortSignal): Promise<boolean> {
+    signal.throwIfAborted();
+    if (!/^[A-Za-z0-9]+$/.test(id)) return false;
+    const ws = new WebSocket(`ws://127.0.0.1:${this.port}/devtools/page/${id}`);
+    const result = Promise.withResolvers<boolean>();
+    const abort = () => result.reject(new DeadlineExceeded());
+    const lost = () => result.reject(this.browser?.isConnected() ? new ScreenFailure("page_changed") : new ChromiumUnreachable("closed"));
+    ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: "Inspector.enable" }));
+    ws.onmessage = event => {
+      const msg = JSON.parse(event.data);
+      if (msg.method === "Inspector.targetCrashed") result.resolve(true);
+      if (msg.id === 1 && !msg.error) result.resolve(false);
+      if (msg.id === 1 && msg.error) lost();
+    };
+    ws.onclose = ws.onerror = lost;
+    signal.addEventListener("abort", abort, { once: true });
+    try { return await result.promise; }
+    finally {
+      signal.removeEventListener("abort", abort);
+      ws.close();
+    }
   }
 
   async session(id: string, signal: AbortSignal) {

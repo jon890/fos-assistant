@@ -93,14 +93,14 @@ function readBody(request: IncomingMessage): Promise<Buffer | null> {
 }
 
 /** 동작을 마감 안에서 돌린다. */
-async function run(operation: Operation, options: ServiceOptions, deadlineMs: number, caller: string, body: Buffer): Promise<Outcome> {
+async function run(operation: Operation, options: ServiceOptions, deadlineMs: number, caller: string, body: Buffer, inspected: (url: string) => void): Promise<Outcome> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deadlineMs);
   const deadline = new Promise<never>((_, reject) => controller.signal.addEventListener("abort", () => reject(new DeadlineExceeded()), { once: true }));
   try {
     const screen = operation !== "ready" && operation !== "startup.trim";
     const work = screen
-      ? options.screen!.run(operation, JSON.parse(body.toString("utf8")), caller, controller.signal)
+      ? options.screen!.run(operation, JSON.parse(body.toString("utf8")), caller, controller.signal, inspected)
       : operation === "ready"
       ? ready(options.cdp, controller.signal)
       : trimStartup(options.cdp, controller.signal, options.trimGapMs);
@@ -176,10 +176,14 @@ export function createService(options: ServiceOptions): Server {
     const started = clock();
     const name = path.startsWith("/v1/") ? path.slice(4) : "";
     const operation = Object.hasOwn(OPERATIONS, name) && OPERATIONS[name as Operation] === method ? (name as Operation) : null;
-    const outcome = operation === null ? failure("unknown_operation") : await run(operation, options, verdict.deadlineMs, verdict.caller, body);
-    const result = outcome.body.result as { beforeUrl?: string } | undefined;
+    let site: string | undefined;
+    const inspected = (url: string) => {
+      const parsed = URL.parse(url);
+      if (parsed && ["http:", "https:"].includes(parsed.protocol)) site = siteHost(parsed.origin);
+    };
+    const outcome = operation === null ? failure("unknown_operation") : await run(operation, options, verdict.deadlineMs, verdict.caller, body, inspected);
     if (!(operation === "screen.tabs" && verdict.caller === "screen")) options.log.write({
-      ...(result?.beforeUrl ? { site: siteHost(result.beforeUrl) } : {}),
+      ...(site ? { site } : {}),
       op: operation ?? "unknown",
       caller: verdict.caller,
       ms: Math.max(0, Math.round(clock() - started)),

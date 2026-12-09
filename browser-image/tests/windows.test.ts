@@ -39,7 +39,7 @@ test("맞추기는 보호 창과 현재 창을 두고 일 끝 정리는 첫 창�
 test("창이 없으면 ensure만 빈 창을 만들고 recover는 죽은 창 번호만 정리한다", async () => {
   const calls: string[] = [];
   const state = {
-    order: { order: ["first", "current"] }, crashed: new Set(["first"]),
+    order: { order: ["first", "current"] }, connection: { isCrashed: async (id: string) => id === "first" },
     exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
     snapshot: async () => ({ currentTabId: null, tabs: [] }),
     cdp: { create: async (url: string) => { calls.push(url); return { id: "blank", url }; },
@@ -53,4 +53,25 @@ test("창이 없으면 ensure만 빈 창을 만들고 recover는 죽은 창 번�
   assert.deepEqual(await service.run("screen.ensure", { pluginTabs: [] }, "tool", signal), { tabId: "blank", url: "about:blank" });
   await service.run("screen.recover", { tabId: "first" }, "tool", signal);
   assert.deepEqual(calls, ["about:blank", "about:blank", "first"]);
+});
+
+test("중계는 자기 창과 다섯 조상, 로그인은 다섯 조상까지 읽기와 사진을 막는다", async () => {
+  const order = new WindowOrder();
+  for (let depth = 0; depth < 6; depth++) order.parents.set(String(depth), String(depth + 1));
+  const state = {
+    order, exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
+    snapshot: async () => ({ currentTabId: "0", tabs: [{ id: "0", url: "about:blank" }] }),
+  };
+  const service = new ScreenService(state as unknown as BrowserWindows);
+  for (const op of ["screen.read", "screen.screenshot"] as const) {
+    for (const kind of ["relay", "login"]) {
+      for (let depth = 0; depth <= 6; depth++) {
+        const busyRootTabIds = { relay: [], login: [], [kind]: [String(depth)] };
+        const body = { pluginTabs: [], blockedSites: [], ownedSites: [], excludedTabIds: [], busyRootTabIds };
+        const protectedTab = depth <= 5 && (kind === "relay" || depth > 0);
+        await assert.rejects(service.run(op, body, "tool", new AbortController().signal),
+          { code: protectedTab ? "tab_in_use" : "blocked_site" });
+      }
+    }
+  }
 });

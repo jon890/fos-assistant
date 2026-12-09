@@ -24,11 +24,11 @@ export class ScreenService {
   private windows: BrowserWindows;
   constructor(windows: BrowserWindows) { this.windows = windows; }
 
-  run(op: Operation, body: Record<string, unknown>, caller: string, signal: AbortSignal) {
-    return this.windows.exclusive(signal, () => this.execute(op, body, caller, signal));
+  run(op: Operation, body: Record<string, unknown>, caller: string, signal: AbortSignal, inspected?: (url: string) => void) {
+    return this.windows.exclusive(signal, () => this.execute(op, body, caller, signal, inspected));
   }
 
-  private async execute(op: Operation, body: Record<string, unknown>, caller: string, signal: AbortSignal): Promise<Record<string, unknown>> {
+  private async execute(op: Operation, body: Record<string, unknown>, caller: string, signal: AbortSignal, inspected?: (url: string) => void): Promise<Record<string, unknown>> {
     const windows = this.windows;
     const plugins = op === "document.read" || op === "screen.temporary.open" || op === "screen.recover" ? []
       : list<PluginTab>(body.pluginTabs, p => isString(p.id) && typeof p.active === "boolean" && typeof p.guarded === "boolean");
@@ -59,7 +59,7 @@ export class ScreenService {
       }
       case "screen.recover": {
         if (!isString(body.tabId)) invalid();
-        if (windows.crashed.has(body.tabId) && windows.order.order.includes(body.tabId)) {
+        if (windows.order.order.includes(body.tabId) && await windows.connection.isCrashed(body.tabId, signal)) {
           if (windows.order.order[0] === body.tabId) await windows.cdp.create(BLANK, signal);
           await windows.cdp.close(body.tabId, signal);
         }
@@ -68,6 +68,7 @@ export class ScreenService {
       case "screen.temporary.open": return { tabId: (await windows.temporary("login", signal)).id };
       case "document.read": {
         if (!isString(body.url)) invalid();
+        inspected?.(body.url);
         const url = checkedDocument(body.url, rules(body));
         const tab = await windows.temporary("document", signal);
         const close = () => windows.closeTemporary(tab.id);
@@ -90,12 +91,15 @@ export class ScreenService {
         const ancestors = windows.order.ancestors(id);
         const busy = body.busyRootTabIds as Record<string, unknown>;
         if (typeof busy !== "object" || !busy) invalid();
-        const roots = new Set([...strings(busy.relay), ...strings(busy.login)]);
-        if (strings(body.excludedTabIds).includes(id) || [id, ...ancestors.slice(0, 5)].some(tab => roots.has(tab))) throw new ScreenFailure("tab_in_use");
+        const relay = new Set(strings(busy.relay));
+        const login = new Set(strings(busy.login));
+        if (strings(body.excludedTabIds).includes(id) || relay.has(id) || ancestors.slice(0, 5).some(tab => relay.has(tab) || login.has(tab))) throw new ScreenFailure("tab_in_use");
         const siteRules = rules(body);
+        inspected?.(page.url);
         allowSite(page.url, siteRules);
         const crashed = () => windows.crashed.has(id);
-        if (crashed()) throw new ScreenFailure("tab_crashed", { tabId: id });
+        windows.crashed.delete(id);
+        if (await windows.connection.isCrashed(id, signal) || crashed()) throw new ScreenFailure("tab_crashed", { tabId: id });
         const selected = await windows.session(id, signal);
         if (!selected) throw new ScreenFailure("page_changed");
         const { session } = selected;
