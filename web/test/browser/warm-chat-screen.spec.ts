@@ -1,3 +1,4 @@
+import { setTheme, shoot } from "./warm-screenshot.ts";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { RESULT_RECEIPT_PROBE, SCRIPT_PAUSE_EVENT } from "../../../test/e2e/fake-hermes.ts";
 import { contrast, parseRgb, readDrawnPair } from "./color.ts";
@@ -63,32 +64,6 @@ async function expectReadable(page: Page, texts: Locator[]) {
   await setTheme(page, "light");
 }
 
-async function setTheme(page: Page, theme: "light" | "dark") {
-  await page.evaluate((dark) => {
-    document.documentElement.classList.toggle("dark", dark);
-    for (const element of document.querySelectorAll("*")) (element as HTMLElement).style.transition = "none";
-  }, theme === "dark");
-}
-
-/** 두 폭과 두 밝기에서 화면을 찍어 `warm-chat-` 사진으로 남긴다(warm-companion 설계 "스크린샷 기준"). */
-async function shoot(page: Page, testInfo: TestInfo, name: string, target?: Locator, widths = [360, 1280]) {
-  await page.mouse.move(0, 0);
-  const original = page.viewportSize()!;
-  for (const width of widths) {
-    await page.setViewportSize({ width, height: 800 });
-    for (const theme of ["light", "dark"] as const) {
-      await setTheme(page, theme);
-      const path = testInfo.outputPath(`warm-chat-${name}-${width}-${theme}.png`);
-      await expect(async () => {
-        if (target) await target.screenshot({ path, animations: "disabled" });
-        else await page.screenshot({ path, animations: "disabled" });
-      }).toPass();
-    }
-  }
-  await setTheme(page, "light");
-  await page.setViewportSize(original);
-}
-
 test("사람 말풍선은 주색으로 오른쪽, 답 글은 흰 말풍선으로 왼쪽에 있고 표는 말풍선 밖 대화 폭이다", async ({ page }, testInfo) => {
   const input = `말풍선 검사 ${testInfo.project.name} ${Date.now()}`;
   await script(input, "결론부터 말하면 둘 다 괜찮아요.\n\n| 항목 | 값 |\n| --- | --- |\n| 가 | 1 |\n\n더 궁금하면 물어봐 주세요.");
@@ -117,7 +92,7 @@ test("사람 말풍선은 주색으로 오른쪽, 답 글은 흰 말풍선으로
   expect(bubbleBox.width).toBeLessThan(body.width);
 
   await expectReadable(page, [user.locator("p"), bubbles.first()]);
-  await shoot(page, testInfo, "bubbles");
+  await shoot(page, testInfo, "chat-bubbles");
 
   // 휴대폰에서 사람 말풍선을 길게 누르면 뜨는 메뉴는 말풍선의 주색 면 위 글자색을 물려받지 않는다.
   if (testInfo.project.name === "mobile") {
@@ -170,7 +145,7 @@ test("답이 도는 동안 작업 과정은 청록 알약 한 줄이고 누르�
       live.getByTestId("activity-current-target"),
       live.getByTestId("activity-elapsed"),
     ]);
-    await shoot(page, testInfo, "activity-pill", live);
+    await shoot(page, testInfo, "chat-activity-pill", live);
 
     await pill.click();
     await expect(pill).toHaveAttribute("aria-expanded", "true");
@@ -210,7 +185,7 @@ test("휴대폰 기본 대화 위 막대 가운데에 얼굴과 비서 이름이
     await expect(rail.locator("[data-selected-pill]")).toHaveCount(1);
     await expectReadable(page, [current]);
     // 옆 막대는 넓은 화면에만 있다.
-    await shoot(page, testInfo, "rail", rail, [1280]);
+    await shoot(page, testInfo, "chat-rail", rail, [1280]);
     return;
   }
 
@@ -241,7 +216,7 @@ test("휴대폰 기본 대화 위 막대 가운데에 얼굴과 비서 이름이
   await expect(selected).toHaveAttribute("aria-current", "page");
   await expectBackground(page, selected.locator("[data-selected-pill]"), "--primary-soft");
   await expectReadable(page, [selected]);
-  await shoot(page, testInfo, "shell");
+  await shoot(page, testInfo, "chat-shell");
 
   // 맡길 일 화면의 위 막대에는 얼굴이 없다(DECISION8).
   await page.goto("/use-cases");
@@ -276,5 +251,5 @@ test("사람 말풍선 안의 버전 넘기기는 주색 면 위 글자색이다
   const switcher = user.getByTestId("version-switcher");
   await expect(switcher.getByTestId("version-label")).toHaveText("2/2");
   await expectReadable(page, [switcher.getByTestId("version-label"), switcher.getByRole("button", { name: "이전 답" })]);
-  await shoot(page, testInfo, "version", user);
+  await shoot(page, testInfo, "chat-version", user);
 });

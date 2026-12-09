@@ -1,3 +1,4 @@
+import { shoot } from "./warm-screenshot.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { expect, setSession, test } from "./fixtures.ts";
 import { clickAndWaitForResponse } from "./helpers.ts";
@@ -26,7 +27,7 @@ async function saveSection(page: Page, label: string) {
 
 test("설정 폼의 입력칸, 선택 상자와 기본 단추는 높이가 같고 키보드 초점 선은 바깥으로 떨어진다", async ({
   page, context, isolatedMember,
-}) => {
+}, testInfo) => {
   await setSession(context, isolatedMember);
   expect((await page.request.post("/api/me/onboarding/visit")).ok()).toBe(true);
   await page.goto("/settings/profile");
@@ -43,6 +44,8 @@ test("설정 폼의 입력칸, 선택 상자와 기본 단추는 높이가 같�
     await expect(field).toHaveCSS("outline-width", "2px");
     await expect(field).toHaveCSS("outline-offset", "2px");
   }
+  await name.focus();
+  await shoot(page, testInfo, "settings-profile");
 });
 
 test("다섯 칸을 저장하고 다시 열면 그 값이 보이며 주소 칸은 없다", async ({
