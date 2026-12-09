@@ -308,8 +308,8 @@ BrowserTurnGranted("action:..", "offer:..") 를 BrowserQueuedApprovals 가 듣�
 | --- | --- |
 | 화면 사건(`GET /api/v1/browser/screen`) | 새 사건 `owner`: `{owner: "AGENT" \| "APPROVED" \| "HUMAN" \| "NONE", human: "TAKEN" \| "HANDED" \| null, work: {label, conversationId, handoffId} \| null, more: 숫자}`. `handoffId` 는 `HANDED` 일 때 띠에 보이는 카드다. 아래 "띠의 일 이름". 처음 붙을 때, 탭 확인마다 바뀌었으면, `BrowserOwnerChanged` 를 받으면 보낸다. 옛 `hold` 사건과 `tabs` 의 `agent` 는 한 배포 동안 남겨 오래 열린 옛 웹이 띠를 잃지 않게 하고, 그다음 브라우저 PR 이 지운다 |
 | `GET /api/v1/browser` | 같은 `owner` 객체를 더한다 |
-| 실행의 도구 줄 | `browser_turn_wait` 의 줄에 `detailKind`(`browser_human`, `browser_other`, `browser_gave_up`)를 더한다. `BrowserToolSites.record` 가 사유와 함께 적는다. 진행 중 답의 끝 사건에만 싣고 저장하지 않는다. `browser_tab_keep` 줄의 탭 번호는 PR2 에서 구현하지 않았다(브라우저 화면 하나 스펙이 대신한다) |
-| 맡긴 일 카드의 줄 | `progress.browserWait: {reason: "HUMAN" \| "OTHER", ahead}`, 시간 지남 줄의 `timedOut: "BROWSER"` |
+| 실행의 도구 줄 | `browser_turn_wait` 의 줄에 `detailKind`(`browser_human`, `browser_other`, `browser_held`, `browser_gave_up`)를 더한다. `browser_held` 는 붙잡은 일의 대화 번호(`detailConversationId`)를 함께 싣는다([브라우저 화면 하나 설계](../browser-single-screen/design.md) 의 "PR2 화면과 API"). `BrowserToolSites.record` 가 사유와 함께 적는다. 진행 중 답의 끝 사건에만 싣고 저장하지 않는다. `browser_tab_keep` 줄의 탭 번호는 PR2 에서 구현하지 않았다(브라우저 화면 하나 스펙이 대신한다) |
+| 맡긴 일 카드의 줄 | `progress.browserWait: {reason: "HUMAN" \| "OTHER" \| "HELD", ahead, conversationId}`. `conversationId` 는 `HELD` 일 때 붙잡은 일의 대화이고 열 수 없으면 비어 있다, 시간 지남 줄의 `timedOut: "BROWSER"` |
 | 승인 줄 응답 | `browserQueue: {state: "QUEUED" \| "GAVE_UP", ahead}` |
 | `POST /api/v1/handoffs/{handoffId}/finish`(새 API, `connector` 의 넘기기 화면 API) | 띠의 "다 했어요". 대화 번호 없이 요청자와 카드 번호로 카드를 찾는다. 남의 카드나 없는 카드는 없는 카드와 같은 응답이다. 처리는 아래 "돌려주기와 이어 가기" 의 카드마다 1번부터 3번(넘어간 대화의 답 판정, 카드의 "다 했어요" 길로 닫기, `CONTINUE` 면 서버가 글을 넣기, 맡아 둔 자리)을 이 카드 하나에만 돌린다. `human_held_at` 은 건드리지 않는다. 돌려주기와 같은 `BrowserGiveBackResumer` 의 카드 처리 하나를 함께 쓴다 |
 | `POST /give-back` | `handoffId` 를 받는다(PR1 에서 서버가 받고, PR2 웹이 카드에서 보낸다) |
