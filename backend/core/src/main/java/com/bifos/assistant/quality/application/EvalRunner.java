@@ -380,8 +380,8 @@ class EvalRunner {
             }
             answers.add(observer.lastAnswerId(evaluation, conversationId));
             long captureBeforeAnswer = questionAction != null && questionAction.noMemory() ? cards.lastMemoryCaptureId(evaluation, conversationId) : 0;
-            if (questionAction != null && !cards.checkQuestion(evaluation, conversationId, questionAction)) {
-                attempt.questionFailure = "질문 카드의 개수, 선택지, 권장 답이나 권장 이유가 기대와 달라요";
+            attempt.questionFailure = cards.questionFailure(evaluation, conversationId, questionAction, index + 1);
+            if (attempt.questionFailure != null) {
                 return attempt;
             }
             EvalApprovalPress approval = cards.pressApprovals(evaluation, conversationId, turn.card(), seen);
