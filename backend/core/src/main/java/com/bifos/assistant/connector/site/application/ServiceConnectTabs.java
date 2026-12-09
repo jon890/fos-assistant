@@ -44,7 +44,7 @@ public class ServiceConnectTabs {
 
 
     /**
-     * 그 실행의 연결 탭이면 기억을 꺼내 지운다. 그 탭의 지금 주소가 공개 웹 주소이고 관리자가 막지 않았으며 플러그인이 맡지 않을 때만 준다. 아니면 지우고
+     * 그 실행의 연결 탭이면 기억을 꺼내 지운다. 그 탭의 지금 주소가 공개 웹 주소이고 플러그인이 맡지 않을 때만 준다. 아니면 지우고
      * 빈 값이다. CDP 를 부르므로 트랜잭션 밖에서 부른다.
      */
     public Optional<RememberedConnect> take(CurrentUser user, Long originExecutionId, String tabId) {
@@ -60,7 +60,7 @@ public class ServiceConnectTabs {
     }
 
 
-    /** 공개 웹 주소이고 관리자가 막지 않았으며 플러그인이 맡지 않는 주소인가. 카탈로그를 읽지 못하면 거짓이다. */
+    /** 공개 웹 주소이고 플러그인이 맡지 않는 주소인가. 카탈로그를 읽지 못하면 거짓이다. */
     boolean allowed(CurrentUser user, String url) {
         try {
             BrowserTabControl.requireWebAddress(url);

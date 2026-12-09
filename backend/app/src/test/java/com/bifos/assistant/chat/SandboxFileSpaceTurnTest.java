@@ -11,6 +11,7 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.artifact.application.ArtifactService;
+import com.bifos.assistant.chat.artifact.application.WorkFolderNotice;
 import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -129,7 +130,8 @@ class SandboxFileSpaceTurnTest {
         ChatTurn turn = chat.send(dad, null, QUESTION, "plain-dad");
 
         assertThat(stub().received()).extracting(HermesRunCommand::input).containsExactly(
-            artifactService.agentPreamble(conversations.findById(turn.conversationId()).orElseThrow(), false) + QUESTION);
+            artifactService.agentPreamble(conversations.findById(turn.conversationId()).orElseThrow(), false)
+                + WorkFolderNotice.UNREADABLE + QUESTION);
     }
 
 

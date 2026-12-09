@@ -357,6 +357,50 @@ final class BrowserTurnLine {
     }
 
 
+    /**
+     * 그 대화로 청한 열쇠와 그 열쇠가 낸 승인 열쇠를 줄의 모든 칸에서 뺀다. 포기 목록에서도 뺀다. 쥔 쪽이나 맡아 둔 자리를 뺐으면 끝난 일의 창을 정리할 때까지 새
+     * 차례를 주지 않도록 표시한다.
+     *
+     * @return 쥔 쪽이나 맡아 둔 자리를 뺐으면 참
+     */
+    boolean dropConversation(Long conversationId) {
+        Set<String> keys = new HashSet<>();
+        conversations.forEach((key, id) -> {
+            if (conversationId.equals(id)) {
+                keys.add(key);
+            }
+        });
+        approvalOrigins.forEach((key, origin) -> {
+            if (keys.contains(origin)) {
+                keys.add(key);
+            }
+        });
+        if (holder != null && conversationId.equals(holder.conversationId)) {
+            keys.add(holder.key);
+        }
+        boolean freed = false;
+        if (holder != null && keys.contains(holder.key)) {
+            holder = null;
+            freed = true;
+        }
+        for (String key : keys) {
+            freed |= reserved.remove(key) != null;
+            waiting.remove(key);
+            parking.remove(key);
+            blocked.remove(key);
+            approvals.remove(key);
+            gaveUp.remove(key);
+            heldSince.remove(key);
+            touch(key);
+            forget(key);
+        }
+        if (freed) {
+            cleanupPending = true;
+        }
+        return freed;
+    }
+
+
     /** 줄에서 빠진 열쇠의 기억을 지운다. */
     void forget(String key) {
         if (!inLine(key)) {

@@ -38,7 +38,7 @@ connectors/<id>/
   skills/<이름>/SKILL.md    붙인 에이전트에 스킬로 설치된다
   agent-skills/<이름>/      assistant.json 의 agent_skills 가 가리키는 일반 에이전트용 스킬. 선택
   README.md                 도구와 정책, 보안, 설정 안내, 실제 계정 확인
-  docs/adr/                 이 플러그인 하나에만 속한 결정. 선택. 설치 묶음과 버전 올림에서 빠진다
+  docs/adr/                 이 플러그인 하나에만 속한 결정. 선택. 설치 묶음과 바뀐 점 조각 검사에서 빠진다
 .github/CODEOWNERS                      `/connectors/<id>/` 한 줄
 ```
 
@@ -343,7 +343,7 @@ CI 의 `hermes` job 과 `scripts/dev/check-local.ts` 가 돌린다. 플러그인
 - 루트 `README.md` 와 `README.ko.md` 의 플러그인 소개에 한 줄을 더한다
 - `test/repo/connector-neutral.test.ts` 의 금지 낱말에 그 서비스의 이름을 더한다. Control Plane 과 웹과 `hermes/plugins` 에 그 이름이 들어오지 않게 한다
 - 실제 계정으로 확인한 결과를 PR 에 적는다. 계정 주소와 토큰은 적지 않는다
-- 설치되는 파일을 바꿨으면 버전을 올리고 `CHANGELOG.md` 에 그 버전의 항목을 쓴다. 아래 "버전과 바뀐 점" 이 대상 파일을 갖는다
+- 설치되는 파일을 바꿨으면 버전과 `CHANGELOG.md` 는 그대로 두고 바뀐 점 조각을 더한다. 아래 "버전과 바뀐 점" 이 대상 파일과 조각 꼴을 갖는다
 - 저장소의 검사는 [`AGENTS.md`](../AGENTS.md) 의 「확인」 이 갖는다
 
 ## 버전과 바뀐 점
@@ -357,10 +357,27 @@ CI 의 `hermes` job 과 `scripts/dev/check-local.ts` 가 돌린다. 플러그인
 
 커리어는 `plugin/package.json` 의 `version` 과 `plugin/src/server.ts` 의 서버 버전도 같은 값이어야 한다. 정의 파일과 함께 올린다. 다른 플러그인의 MCP 서버가 스스로 알리는 버전은 이 버전과 따로 두고 맞추지 않는다.
 
-**올리는 때**: PR 이 설치되는 파일을 바꾸면 버전을 올리고 그 버전의 항목을 쓴다. `scripts/checks/check-plugin-versions.ts` 가 PR 의 base 와 비교해 막는다.
+**올리는 때**: PR 은 버전과 `CHANGELOG.md` 를 고치지 않는다. 설치되는 파일을 바꾸면 아래 "바뀐 점 조각" 하나를 더하고, 버전은 머지 뒤 버전 PR 이 올린다.
+PR 이 버전을 미리 정하면 같은 플러그인을 고친 PR 끼리 버전과 `CHANGELOG.md` 가 계속 충돌했다(사용자 결정 2026-12-09). 계약 변경 조각([`contracts/README.md`](../contracts/README.md))과 같은 방식이다.
+`scripts/checks/check-plugin-versions.ts` 가 PR 의 base 와 비교해 조각이 빠졌거나 버전, `CHANGELOG.md` 를 직접 고친 PR 을 막는다.
 설치되는 파일은 플러그인 폴더의 파일 가운데 `tests/` 아래, `*.test.ts`, 폴더 root 의 `README.md`, `CHANGELOG.md`, `ICON-SOURCE.md`, `.gitignore`, `docs/` 아래가 아닌 것 모두다. 스킬의 `.md` 와 의존성 파일도 든다.
 커리어는 `connectors/career/` 아래 `plugin/` 밖의 파일(`scripts/`, `config/`, `public/`)도 로컬 실행기 묶음에 들어가 같이 본다. 그쪽은 테스트 파일과 `.md` 만 뺀다.
-`package.ts` 같은 여러 플러그인이 함께 쓰는 묶음 도구는 대상이 아니다. 버전은 내려가지 못한다. base 에 그 플러그인의 버전이나 `CHANGELOG.md` 가 없으면 비교하지 않는다(새 플러그인과 첫 기록).
+`package.ts` 같은 여러 플러그인이 함께 쓰는 묶음 도구는 대상이 아니다. base 에 그 플러그인의 버전이나 `CHANGELOG.md` 가 없으면 비교하지 않는다(새 플러그인과 첫 기록). 이때는 PR 이 첫 버전과 첫 항목을 직접 쓴다.
+
+**바뀐 점 조각**은 저장소 root 의 `plugin-changes/<폴더>/<이름>.<major|minor|patch>.md` 다. `connectors/` 바로 아래 폴더는 묶음 빌더가 모두 플러그인으로 읽으므로 조각을 그 밖에 둔다. `<폴더>` 는 `connectors/` 바로 아래 플러그인 폴더 이름이고(커리어는 `career`), `<이름>` 은 영문 소문자, 숫자, `.`, `_`, `-` 로 짓는다. 브랜치 이름처럼 다른 PR 과 겹치지 않게 짓는다.
+등급은 위 버전 규칙을 따른다. 도구 이름이나 입력 칸이 바뀌거나 기능이 늘면 `minor`, 고침만 있으면 `patch` 다. `major` 는 1.0.0 을 내기로 사용자가 정했을 때만 쓴다.
+본문은 `CHANGELOG.md` 의 항목 본문과 같은 꼴이다. `- ` 로 시작하는 줄 1줄 이상 10줄 이하, 한 줄 300자 이하, 제어 문자 없음. 사용자가 읽는 말로 쓴다.
+
+```markdown
+- 받은편지함 검색에서 보낸 사람으로 찾을 수 있어요
+```
+
+한 PR 에 조각 하나를 기본으로 둔다. 의존성 갱신 PR(Dependabot)처럼 작성자가 조각을 쓰지 못하는 PR 은 머지 전에 코디네이터가 조각을 더한다. main 에 들어간 조각은 고치거나 지우지 않는다.
+
+**버전 PR**: main 에 조각이 들어오면 `.github/workflows/plugin-version.yml` 이 계약 버전 봇과 같은 App 으로 `plugin-version` 브랜치의 PR 하나를 연다. 계약 버전 PR 처럼 코디네이터가 머지한다.
+그 PR 은 `node scripts/checks/plugin-changes.ts apply` 의 결과만 담는다. 조각이 main 에 들어온 순서대로 조각마다 등급만큼 버전을 한 칸 올리고, 그날 날짜로 `CHANGELOG.md` 맨 위에 그 조각의 줄을 항목으로 쓴 뒤 조각을 지운다. 커리어의 `package.json` 과 서버 버전처럼 정의 파일과 같은 값인 자리도 함께 올린다.
+버전 PR 이 머지되기 전에 배포하면 화면에는 그동안 옛 버전과 옛 바뀐 점이 보인다. 배포와 다시 설치는 버전을 비교하지 않으므로 동작은 같다.
+조각이 main 에 들어왔는데 버전 PR 이 열리지 않으면 Actions 의 "플러그인 버전" 실행 기록을 본다. 정의 파일의 버전이 깨졌거나 조각 꼴이 틀리면 apply 가 실패한다.
 
 **바뀐 점**은 플러그인 root 의 `CHANGELOG.md` 에 사용자가 읽는 말로 쓴다. 내부 고침만 있으면 "안정성을 고쳤어요" 처럼 짧게 쓴다.
 

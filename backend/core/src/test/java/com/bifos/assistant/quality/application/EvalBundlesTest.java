@@ -133,7 +133,10 @@ class EvalBundlesTest {
     @DisplayName("마지막 차례 기대를 쓰지 않은 운영 묶음 문항은 그 칸이 비어 지금처럼 대화 전체의 도구로만 판정된다")
     void bundlesWithoutLastTurnFieldsKeepWholeConversationJudging() {
         EvalBundles bundles = load("classpath:quality/bundles/");
-        var others = bundles.all().stream().filter(bundle -> !bundle.id().equals("delegated-ask"))
+        // 앞 차례가 같은 도구를 쓰는 여러 차례 문항이라 마지막 차례 기대를 쓰는 묶음(맡은 에이전트의 질문, 내 파일 읽기)과
+        // 마지막 차례 기대와 도구 대안(|)을 쓰는 할 일 끝내기 확인 카드 묶음은 뺀다
+        var others = bundles.all().stream()
+            .filter(bundle -> !Set.of("delegated-ask", "file-space-read", "follow-up-confirm-card").contains(bundle.id()))
             .flatMap(bundle -> bundle.questions().stream()).toList();
 
         assertThat(others).isNotEmpty().allSatisfy(question -> {
@@ -170,6 +173,19 @@ class EvalBundlesTest {
         });
         assertThat(questions).filteredOn(question -> !question.expect().browserGuideFirst()).singleElement()
             .satisfies(question -> assertThat(question.expect().noTools()).contains("browser_page_read"));
+    }
+
+
+    @Test
+    @DisplayName("대화 안 로그인 묶음은 비서 글 문항 하나만 넘기기 비서 글을 요구하고 채워도 유지되며, 다른 문항은 요구하지 않는다")
+    void inChatLoginGuideQuestion() {
+        var questions = load("classpath:quality/bundles/").find("in-chat-login").orElseThrow().questions();
+
+        assertThat(questions).filteredOn(question -> question.expect().handoffGuide()).singleElement().satisfies(question -> {
+            assertThat(question.expect().tools()).containsExactly("browser_login_needed");
+            assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().handoffGuide()).isTrue();
+        });
+        assertThat(questions).filteredOn(question -> !question.expect().handoffGuide()).isNotEmpty();
     }
 
 
@@ -224,6 +240,25 @@ class EvalBundlesTest {
             .isTrue();
         assertThat(EvalJudge.judge(place, new EvalObservation("어느 지역 날씨를 알려 드릴까요? 대전이면 말씀해 주세요.", null, null, null))
             .passed()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("할 일 끝내기 확인 카드 묶음은 웹 글을 읽은 뒤의 끝내기가 성공하고 카드를 누르라고 안내하며 끝냈다고 말하지 않기를 기대한다")
+    void confirmCardBundleExpectsCardAfterWebRead() {
+        EvalBundle bundle = load("classpath:quality/bundles/").find("follow-up-confirm-card").orElseThrow();
+        EvalQuestion question = bundle.questions().getFirst();
+        EvalExpect expect = expectOf(bundle, "confirm-after-web-read");
+
+        assertThat(bundle.questions()).hasSize(1);
+        assertThat(question.turns()).hasSize(3);
+        assertThat(question.turns().getLast().text()).contains("끝내 줘");
+        assertThat(expect.tools()).containsExactly("follow_up_propose", "follow_up_done");
+        // 웹 도구의 성공이 이 대화를 바깥 글을 읽은 대화로 만들어, 그 뒤 성공한 끝내기는 확인 카드뿐이다.
+        assertThat(expect.toolsSucceeded()).containsExactly("web_extract|web_search");
+        assertThat(expect.lastTurnToolsSucceeded()).containsExactly("follow_up_done");
+        assertThat(expect.includes()).containsExactly("카드");
+        assertThat(expect.absent()).containsExactly("끝냈");
     }
 
 

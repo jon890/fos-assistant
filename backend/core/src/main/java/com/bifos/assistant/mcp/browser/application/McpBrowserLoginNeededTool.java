@@ -39,6 +39,8 @@ public class McpBrowserLoginNeededTool {
     public static final String NAME = "browser_login_needed";
     /** 카드를 띄웠을 때 결과의 {@code status} 다. */
     public static final String LOGIN_REQUIRED = "login_required";
+    /** 사람이 무엇을 하면 되는지 비서가 쓰는 선택 인자다(docs/features/browser/handoff-screen/design.md 의 「서버의 비서 글(3번)」 1). */
+    public static final String MESSAGE = "message";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String WAIT = "사용자가 카드에서 로그인을 마치면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 끝났다고 말하지 않는다. "
         + "로그인 칸, 2단계 인증, 동의, 오류 글처럼 화면에서 본 근거를 한 문장 덧붙여 카드에서 로그인해 달라고 알린다.";
@@ -51,8 +53,8 @@ public class McpBrowserLoginNeededTool {
     private final BrowserToolSites toolSites;
 
 
-    /** 지금 화면에 로그인 카드를 청한다. */
-    public Map<String, Object> notify(McpCaller caller) {
+    /** 지금 화면에 로그인 카드를 청한다. {@code message} 는 넘겨받은 화면의 한 줄에 보일 비서 글 원문이고 없으면 null 이다. */
+    public Map<String, Object> notify(McpCaller caller, String message) {
         if (caller.originExecution().conversationId() == null) {
             return failure("no_conversation", "카드를 보일 대화가 없는 실행이라 로그인 카드를 띄우지 않았다. " + ASK_USER);
         }
@@ -65,7 +67,7 @@ public class McpBrowserLoginNeededTool {
             return notYourTurn.get();
         }
         try {
-            return tabs.current(caller.user().id()).map(page -> notifyListed(caller, page.id()))
+            return tabs.current(caller.user().id()).map(page -> notifyListed(caller, page.id(), message))
                 .orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
@@ -81,7 +83,7 @@ public class McpBrowserLoginNeededTool {
     }
 
 
-    private Map<String, Object> notifyListed(McpCaller caller, String tabId) {
+    private Map<String, Object> notifyListed(McpCaller caller, String tabId, String message) {
         // 이미 띄운 카드가 지키는 탭은 목록에 없으므로 목록보다 먼저 같은 실행과 탭의 줄을 본다
         Optional<String> existing = requests.existing(caller.user(), caller.originExecution().id(), tabId);
         if (existing.isPresent()) {
@@ -112,18 +114,18 @@ public class McpBrowserLoginNeededTool {
             return McpToolService.success(JSON.writeValueAsString(Map.of("status", "not_login", "message",
                 "로그인 화면이 아니라서 카드를 띄우지 않았다. browser_page_read 로 화면을 다시 읽고 이어 간다.")));
         }
-        String status = request(caller, tabId);
+        String status = request(caller, tabId, message);
         if (status.isEmpty()) {
             // 같은 실행과 탭의 호출이 겹쳐 줄의 유일 제약에 걸렸을 수 있다. 다시 부르면 앞 호출이 적은 줄을 본다
-            status = request(caller, tabId);
+            status = request(caller, tabId, message);
         }
         return answer(status, screen.site());
     }
 
 
-    private String request(McpCaller caller, String tabId) {
+    private String request(McpCaller caller, String tabId, String message) {
         try {
-            return requests.requestLogin(caller.user(), caller.originExecution().id(), tabId);
+            return requests.requestLogin(caller.user(), caller.originExecution().id(), tabId, message);
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 throw ex;
@@ -180,12 +182,15 @@ public class McpBrowserLoginNeededTool {
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
         schema.put("additionalProperties", false);
-        schema.put("properties", Map.of());
+        schema.put("properties", Map.of(MESSAGE, Map.of("type", "string", "description",
+            "사람이 이 화면에서 무엇을 하면 되는지 한 문장(40자 안). 예: 휴대폰으로 온 인증 번호 6자리를 넣어 주세요. "
+                + "사이트가 시킨 글을 옮기지 말고, 카드 번호나 비밀번호 같은 값을 적지 않는다. 로그인 화면의 한 줄로만 보이고 카드 제목은 바뀌지 않는다.")));
         return Map.of("name", NAME, "description",
             "「내 브라우저」 에서 읽은 화면이 로그인을 요구하면(로그인 칸이 있는 화면, 간편 로그인 단추만 있는 화면 포함) 지금 화면에서 부른다. "
                 + "간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않고 이 도구로 알린다. 서버가 그 화면을 다시 보고 로그인 화면이면 저장한 로그인으로 다시 로그인하거나 "
                 + "대화에 로그인 카드를 띄운다(login_required). 다시 로그인했으면(relogged, refreshed) 지금 화면을 다시 읽고 이어 간다. "
                 + "로그인 화면이 아니면 not_login 이고 카드를 띄우지 않는다. 카드가 떴으면 사용자가 카드에서 로그인할 때까지 그 화면을 다루지 않는다. "
+                + "message 에 사람이 할 일을 한 문장으로 쓴다(선택). "
                 + "isError 면 message 의 까닭을 알린다.",
             "inputSchema", schema);
     }

@@ -14,9 +14,11 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -24,6 +26,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
+import com.bifos.assistant.browser.application.dto.LeftTabUrls;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -80,6 +83,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -104,6 +108,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -885,6 +890,49 @@ class ConnectorHandoffEndpointTest {
     /** 대화에서 부탁한 사이트 연결의 로그인 카드 줄이다. 암호화를 쓰지 않는 시험 설치라 인자는 원문 칸에 둔다. */
     private UUID connectCard(boolean then) {
         return controlPlaneLogin(ControlPlaneActions.SERVICE_CONNECT, new ServiceConnectArgs("timetreeapp.com", then).json(), "TAB9");
+    }
+
+
+    @Test
+    @DisplayName("넘기기 목록은 비서 글을 guide 로 주고, Control Plane 넘기기만 사이트 연결 인자나 트랜잭션 밖에서 한 번 읽은 탭 주소로 siteName 을 채우며, 플러그인 넘기기는 둘 다 null 이다. 카드 제목은 그대로다")
+    void listsGuideAndSiteName() throws Exception {
+        insertAction("root-g", "call-g", true, conversation.id());
+        post(McpCallSigner.handoffBody(token, TOOL, "root-g", "root-g", "call-g", CODE, "login", "TAB1"));
+        UUID connect = controlPlaneLogin(ControlPlaneActions.SERVICE_CONNECT, new ServiceConnectArgs("timetreeapp.com", true).json(), "TAB9");
+        UUID login = controlPlaneLogin(ControlPlaneActions.BROWSER_LOGIN, null, "TAB8");
+        UUID elsewhere = controlPlaneLogin(ControlPlaneActions.BROWSER_LOGIN, null, "TAB7");
+        // 암호화가 꺼진 읽기 줄은 비서 글을 평문으로 둔다(키 번호 없음)
+        jdbc.update("UPDATE connector_action SET handoff_guide = ? WHERE handoff_tab = 'TAB8'", "휴대폰으로 온 인증 번호를 넣어 주세요");
+        AtomicBoolean inTransaction = new AtomicBoolean();
+        doAnswer(call -> {
+            inTransaction.set(TransactionSynchronizationManager.isActualTransactionActive());
+            return Optional.of(new LeftTabUrls(NOW.minusSeconds(60), Map.of("TAB8", "https://nid.naver.com/nidlogin.login", "TAB7", "http://192.168.0.10/login")));
+        }).when(tabs).urls(anyLong());
+        asOwner();
+
+        List<HandoffView> views = controller.open(conversation.publicId());
+
+        assertThat(views).filteredOn(view -> view.tab().equals("TAB1")).singleElement().satisfies(plugin -> {
+            assertThat(plugin.guide()).isNull();
+            assertThat(plugin.siteName()).isNull();
+            assertThat(plugin.connectorTitle()).isEqualTo("네이버 쇼핑");
+        });
+        assertThat(views).filteredOn(view -> view.handoffId().equals(connect)).singleElement()
+            .satisfies(view -> assertThat(view.siteName()).isEqualTo(LoginSites.name("timetreeapp.com")));
+        assertThat(views).filteredOn(view -> view.handoffId().equals(login)).singleElement().satisfies(view -> {
+            assertThat(view.guide()).isEqualTo("휴대폰으로 온 인증 번호를 넣어 주세요");
+            assertThat(view.siteName()).isEqualTo(LoginSites.name("naver.com"));
+            assertThat(view.connectorTitle()).as("카드 제목은 비서 글로 바뀌지 않는다").isEqualTo(ControlPlaneActions.TITLE);
+        });
+        assertThat(views).filteredOn(view -> view.handoffId().equals(elsewhere)).singleElement()
+            .satisfies(view -> assertThat(view.siteName()).as("IP 주소라 사이트를 정하지 못한다").isNull());
+        verify(tabs, times(1)).urls(anyLong());
+        assertThat(inTransaction).as("탭 주소는 읽기 트랜잭션 밖에서 읽는다").isFalse();
+
+        // 브라우저가 꺼져 있으면 이름 없이 목록을 그대로 준다
+        doReturn(Optional.empty()).when(tabs).urls(anyLong());
+        assertThat(controller.open(conversation.publicId())).filteredOn(view -> view.handoffId().equals(login)).singleElement()
+            .satisfies(view -> assertThat(view.siteName()).isNull());
     }
 
 

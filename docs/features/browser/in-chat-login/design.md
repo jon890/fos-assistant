@@ -328,7 +328,7 @@ fos-ctx 가 먼저 끊어 응답을 쓰지 못한 것은 Control Plane 이 알�
 이어 갈 단계(`resume_step`)가 있는 기다림 줄(`WAITING`)과 `LOGIN` 넘기기를 적은 트랜잭션이 커밋된 뒤, 기다림 알림과 대화에 전하는 자동 turn 을 내기 전에 `attempt` 를 부른다. 이어 갈 단계가 없는 실패는 다시 로그인 대상이 아니다.
 결과가 `DONE` 이면 넘기기를 `RELOGGED` 로 닫고, `ConnectorApprovalResume` 에 Control Plane 이 부르는 입구를 더해 같은 승인으로 이어 간다. 그 입구는 "사람이 다 했어요 단추로 닫았어야 한다" 대신 열린 로그인 넘기기를 받아, 이어 가는 전이와 같은 행 잠금 아래에서 `RELOGGED` 로 닫는다. 닫기와 전이를 한 번에 해야 그 사이에 사람의 "다 했어요" 나 자동 turn 이 끼지 않는다. 행 잠금 아래 한 번만 전이하는 것과 수명, 같은 브라우저, 사람 잠금 확인은 지금 그대로다. 기다림 알림과 자동 turn 은 내지 않는다. 이어 간 결과는 기다리는 도구가 없으므로 자동 turn 으로 전한다.
 승인은 처음 승인 API 요청 안에서 실행되므로 다시 로그인은 커밋 뒤 사건(`CheckoutLoginStopped`)을 받은 `connector.handoff` 가 요청 밖에서 한다. `approval` 은 하위 기능 순서에서 `handoff` 아래라 `handoff` 를 직접 부르지 못한다. 그동안 카드는 플러그인 넘기기처럼 `relogging` 안내를 보인다.
-금액 재확인과 결제 넘기기, 결제 단추가 없는 것은 바뀌지 않는다(스펙 DECISION44, [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)). `DONE` 밖의 결과(`SETTLED` 포함)는 지금처럼 사람 기다림, 알림, 카드다. 사람이 카드에서 승인을 마치고 닫으면 지금 「다 했어요」 의 이어 가기로 간다.
+이 이어 가기는 금액 재확인과 결제 넘기기만 하고 결제 단추를 누르지 않는다(스펙 DECISION44). 누가 결제하는지는 [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)가 정한다. `DONE` 밖의 결과(`SETTLED` 포함)는 지금처럼 사람 기다림, 알림, 카드다. 사람이 카드에서 승인을 마치고 닫으면 지금 "다 했어요" 의 이어 가기로 간다.
 
 ### PR5 연결 칸을 대화에서 받기
 

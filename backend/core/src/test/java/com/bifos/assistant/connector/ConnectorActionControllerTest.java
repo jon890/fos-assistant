@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doThrow;
@@ -15,22 +16,30 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.agent.application.dto.AgentLabel;
+import com.bifos.assistant.browser.lock.application.dto.BrowserQueueView;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
-import com.bifos.assistant.connector.approval.application.ConnectorActionService;
-import com.bifos.assistant.connector.approval.application.ConnectorFinancialSummaries;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
+import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
-import com.bifos.assistant.connector.approval.application.dto.ConnectorConversationGrantView;
-import com.bifos.assistant.connector.approval.application.dto.ConnectorGrantView;
-import com.bifos.assistant.connector.approval.application.dto.FinancialActionSummary;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.GrantPeriod;
-import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
-import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
+import com.bifos.assistant.connector.approval.application.ConnectorActionService;
+import com.bifos.assistant.connector.approval.application.ConnectorFinancialSummaries;
+import com.bifos.assistant.connector.approval.application.dto.ConnectorConversationGrantView;
+import com.bifos.assistant.connector.approval.application.dto.ConnectorGrantView;
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionController;
+import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
+import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.contract.common.CheckoutActionSummary;
+import com.bifos.assistant.shared.contract.common.FinancialActionSummary;
+import com.bifos.assistant.shared.contract.common.Normalization;
+import com.bifos.assistant.shared.contract.common.Notice;
+import com.bifos.assistant.shared.contract.common.Option;
+import com.bifos.assistant.shared.contract.common.PreparedActionDisplay;
+import com.bifos.assistant.shared.contract.common.Row;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -46,6 +55,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import tools.jackson.databind.json.JsonMapper;
 
 class ConnectorActionControllerTest {
     private static final CurrentUser MEMBER = new CurrentUser(7L, "member@example.com", "사용자", 1L, UserRole.MEMBER);
@@ -85,6 +95,37 @@ class ConnectorActionControllerTest {
     @BeforeEach
     void setUp() {
         when(currentUser.require()).thenReturn(MEMBER);
+    }
+
+
+    @Test
+    @DisplayName("승인 응답에 주문서, 표시 항목과 브라우저 대기 순서를 함께 담는다")
+    void returnsCheckoutDisplayAndQueue() throws Exception {
+        var queued = PENDING.withBrowserQueue(BrowserQueueView.queued(2));
+        when(service.approve(MEMBER, ACTION, null, false)).thenReturn(queued);
+        var checkout = new CheckoutActionSummary(true, "두유", "가게", List.of(new Option("맛", "담백")), 1, 3000L, 0L, 3000L, false, null);
+        when(financialSummaries.checkoutOf(MEMBER, ACTION)).thenReturn(Optional.of(checkout));
+        var display = new PreparedActionDisplay(true, List.of(), "주문서", List.of(new Row("수량", "1")), List.of(new Notice("info", "확인")));
+        when(financialSummaries.displays(MEMBER, List.of(ACTION))).thenReturn(Map.of(ACTION, display));
+
+        mvc.perform(post("/api/v1/connector-actions/{id}/approve", ACTION))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.checkout.options[0].value").value("담백"))
+            .andExpect(jsonPath("$.display.rows[0].value").value("1"))
+            .andExpect(jsonPath("$.display.notices[0].text").value("확인"))
+            .andExpect(jsonPath("$.browserQueue.state").value("QUEUED"))
+            .andExpect(jsonPath("$.browserQueue.ahead").value(2));
+    }
+
+
+    @Test
+    @DisplayName("위험도와 상태가 비어 있는 줄은 두 JSON 칸을 null로 남긴다")
+    void keepsNullRiskAndStatus() {
+        var action = new ConnectorActionView(ACTION, "demo-notes", null, "메모", null, null, null, null, null,
+            PENDING.createdAt(), null, false, false);
+        var json = JsonMapper.builder().build().valueToTree(ConnectorActionDtos.actionView(action));
+        assertThat(json.path("risk").isNull()).isTrue();
+        assertThat(json.path("status").isNull()).isTrue();
     }
 
 
@@ -146,7 +187,7 @@ class ConnectorActionControllerTest {
             ActionStatus.PENDING, "{}", null, null, Instant.parse("2026-10-01T00:00:00Z"), Instant.parse("2026-10-02T00:00:00Z"),
             false, false, Map.of());
         var summary = new FinancialActionSummary(true, "7", "CREATE", "ABC", "NASDAQ", "USD", "BUY", null, "25", null, "MARKET",
-            "DAY", null, List.of(new FinancialActionSummary.Normalization("timeInForce", null, "DAY")));
+            "DAY", null, List.of(new Normalization("timeInForce", null, "DAY")));
         when(conversations.requireOwnId(MEMBER, CONVERSATION)).thenReturn(42L);
         when(service.listForConversation(MEMBER, 42L)).thenReturn(List.of(PENDING, financialView));
         when(financialSummaries.summaries(MEMBER, List.of(financialAction))).thenReturn(Map.of(financialAction, summary));

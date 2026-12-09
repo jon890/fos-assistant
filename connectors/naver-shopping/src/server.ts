@@ -34,6 +34,7 @@ import {
   PURCHASE_READ_TOOL,
   type PaymentLayout,
 } from "./purchase-payment.ts";
+import { naverPaymentLayout } from "./payment-layout.ts";
 import { findPurchases, PURCHASES_TOOL } from "./purchases.ts";
 import {
   OFFER_GROUPS_MAX,
@@ -47,6 +48,7 @@ export type ServerDeps = ToolDeps & {
   checkout?: CheckoutDeps;
   fill?: FillDeps;
   orders?: OrderCheckDeps;
+  /** 운영은 실측한 네이버페이 결제 레이아웃이다. */
   paymentLayout?: PaymentLayout;
 };
 
@@ -54,6 +56,7 @@ export type ServerDeps = ToolDeps & {
 export function createServer(env: Env = process.env, deps?: ServerDeps) {
   // 승인한 실행의 권한 env 는 서버를 만들 때 꺼내고 지운다. 도구가 불리지 않아도 env 에 남기지 않는다.
   const authority = takeApproval(env);
+  const paymentLayout = deps?.paymentLayout ?? naverPaymentLayout();
   const server = new McpServer({
     name: "fos-naver-shopping",
     version: "1.2.0",
@@ -220,7 +223,7 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
     },
     (input) =>
       guard(PURCHASE_READ_TOOL, () =>
-        preparePurchase(env, input, deps?.paymentLayout),
+        preparePurchase(env, input, paymentLayout),
       ),
   );
   server.registerTool(
@@ -236,7 +239,7 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
     },
     (input) =>
       guard(PAYMENT_TOOL, () =>
-        executePayment(env, authority, input, deps?.paymentLayout),
+        executePayment(env, authority, input, paymentLayout),
       ),
   );
   return server;

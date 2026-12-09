@@ -1,7 +1,7 @@
 package com.bifos.assistant.worktree.application.dto;
 
 import com.bifos.assistant.agent.application.dto.AgentLabel;
-import com.bifos.assistant.chat.artifact.application.dto.MessageFile;
+import com.bifos.assistant.shared.contract.common.MessageFile;
 import com.bifos.assistant.finishedwork.application.dto.ChatPlace;
 import com.bifos.assistant.worktree.domain.type.WorkTreeColumn;
 import com.bifos.assistant.worktree.domain.type.WorkTreeKind;

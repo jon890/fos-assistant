@@ -10,6 +10,21 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.domain.ActionWaiting;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.followup.domain.FollowUp;
@@ -141,6 +156,18 @@ class EvalCleanerTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    ConnectorActionRepository actions;
+
+    @Autowired
+    BrowserTurns turns;
+
+    @Autowired
+    BrowserTurnSeats seats;
+
 
     @BeforeEach
     void setUp() {
@@ -216,6 +243,39 @@ class EvalCleanerTest {
         assertThat(tasks.findById(otherUser.id()).orElseThrow().archived()).isFalse();
         assertThat(followUps.findAll()).extracting(FollowUp::id).containsExactly(neighbourFollowUp.id());
         assertThat(memories.findById(remembered.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("문항을 비우면 그 대화의 결제 카드를 놓고 브라우저 차례 줄의 확인 대기 자리를 빼며, 다른 대화의 카드와 자리, 다른 사용자의 줄은 남긴다")
+    void releasesBrowserHeldByTheQuestion() {
+        CurrentUser evaluation = user();
+        CurrentUser other = user();
+        Agent agent = agentOf(evaluation);
+        Long question = conversationOf(evaluation, agent);
+        Long neighbour = conversationOf(evaluation, agent);
+        AgentExecution questionRun = execution(evaluation, agent, question, ExecutionStatus.SUCCEEDED);
+        // 다른 대화(함께 도는 배포 뒤 확인)는 아직 돌고 있어 그 자리는 훑기에서도 남는다
+        AgentExecution neighbourRun = execution(evaluation, agent, neighbour, ExecutionStatus.RUNNING);
+        ConnectorAction questionCard = paymentCard(evaluation, questionRun);
+        ConnectorAction neighbourCard = paymentCard(evaluation, neighbourRun);
+        String questionKey = BrowserTurnKeys.of(questionRun);
+        String neighbourKey = BrowserTurnKeys.of(neighbourRun);
+        turns.request(evaluation.id(), questionKey, question, false);
+        seats.release(evaluation.id(), questionKey);
+        turns.request(evaluation.id(), neighbourKey, neighbour, false);
+        // 다른 사용자의 줄에 같은 대화 번호로 선 자리다. 평가 사용자의 정리가 건드리지 않아야 한다
+        turns.request(other.id(), "turn:999999", question, false);
+        seats.release(other.id(), "turn:999999");
+
+        boolean all = cleaner.cleanQuestion(evaluation, question, NOW.minusSeconds(60), null);
+
+        assertThat(all).isTrue();
+        assertThat(actions.findById(questionCard.id()).orElseThrow().handoff().closedAt()).as("문항 대화의 결제 카드").isNotNull();
+        assertThat(actions.findById(neighbourCard.id()).orElseThrow().handoff().closedAt()).as("다른 대화의 결제 카드").isNull();
+        assertThat(turns.known(evaluation.id(), questionKey)).as("문항 대화의 자리").isFalse();
+        assertThat(turns.known(evaluation.id(), neighbourKey)).as("다른 대화의 자리").isTrue();
+        assertThat(turns.known(other.id(), "turn:999999")).as("다른 사용자의 자리").isTrue();
     }
 
 
@@ -485,6 +545,33 @@ class EvalCleanerTest {
 
     private Long conversationOf(CurrentUser owner, Agent agent) {
         return conversations.save(Conversation.startedBy(owner.id(), "평가", agent.id(), NOW)).id();
+    }
+
+
+    private AgentExecution execution(CurrentUser owner, Agent agent, Long conversationId, ExecutionStatus status) {
+        return executions.saveAndFlush(AgentExecution.builder()
+            .userId(owner.id())
+            .agentId(agent.id())
+            .conversationId(conversationId)
+            .profileName(agent.hermesProfile())
+            .hermesSessionId("eval-" + UUID.randomUUID())
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(status)
+            .startedAt(NOW.minusSeconds(30))
+            .build());
+    }
+
+
+    /** 사람이 결제하기를 기다리는 열린 넘기기 카드다. 열려 있는 동안 사람 차지를 만든다. */
+    private ConnectorAction paymentCard(CurrentUser owner, AgentExecution origin) {
+        var decision = new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.PURCHASE, ToolApproval.ALWAYS);
+        ConnectorAction action = ConnectorAction.decided(owner.id(), "test-shop", origin.agentId(), origin, "mcp__test-shop__fill_checkout",
+            "fill_checkout", decision, false, UUID.randomUUID().toString(), "a".repeat(64), NOW);
+        action.awaitApproval(NOW.plusSeconds(60));
+        action.beginExecution(NOW);
+        action.awaitHuman(ActionWaiting.AGENT, Duration.ofMinutes(30), NOW);
+        action.handOff(ActionHandoff.open(HandoffNeed.PAYMENT, "TAB1", NOW));
+        return actions.saveAndFlush(action);
     }
 
 

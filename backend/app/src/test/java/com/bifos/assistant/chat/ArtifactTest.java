@@ -12,6 +12,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.artifact.application.ArtifactCleaner;
 import com.bifos.assistant.chat.artifact.application.ArtifactService;
+import com.bifos.assistant.chat.artifact.application.WorkFolderNotice;
 import com.bifos.assistant.chat.artifact.application.ChatArtifactWriter;
 import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
 import com.bifos.assistant.chat.artifact.config.ArtifactProperties;
@@ -303,6 +304,8 @@ class ArtifactTest {
                 + PREAMBLE_GUIDE + "\n"
                 + "\n"
                 + SkillAgentNotice.PARAGRAPH
+                // 혼자 쓰는 에이전트라 작업 폴더 단락이 붙는다. 테스트의 Hermes 는 켜진 도구가 없다(file-space-read 스펙 REQ8)
+                + WorkFolderNotice.UNREADABLE
                 + "안녕");
         assertThat(Files.isDirectory(root.resolve(String.valueOf(conversation.id()))))
             .as("turn 을 시작할 때 대화 폴더를 만든다")

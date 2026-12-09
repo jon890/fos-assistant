@@ -73,6 +73,21 @@ public class BrowserTurnSeats {
     }
 
 
+    /**
+     * 그 대화의 일을 줄에서 모두 뺀다. 평가 문항을 비울 때만 부른다. 문항이 남긴 확인 대기 자리가 다음 문항의 브라우저를 붙잡지 않게 한다
+     * (docs/features/admin/agent-quality/design.md 의 「비우기」). 쥔 쪽이나 맡아 둔 자리를 뺐으면 바로 줄을 다시 봐, 끝난 일의 창을 정리한 뒤 다음 일에
+     * 차례를 준다.
+     */
+    public void dropConversation(Long userId, Long conversationId) {
+        if (conversationId == null || !turns.read(userId, false, line -> true)) {
+            return;
+        }
+        if (turns.change(userId, line -> line.dropConversation(conversationId))) {
+            turns.refresh(userId);
+        }
+    }
+
+
     /** 너무 오래 기다려 포기한 열쇠인가. */
     public boolean gaveUp(Long userId, String key) {
         return turns.read(userId, false, line -> line.gaveUp.contains(key));

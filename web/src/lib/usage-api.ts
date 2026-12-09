@@ -17,3 +17,26 @@ export function fetchUsageBreakdown(
     { cache: "no-store" },
   );
 }
+
+/** 응답 시간 묶음을 읽는다. `kind` 와 `before` 를 주면 그 종류의 앞 묶음만 읽는다. */
+export function fetchResponseTimes(request: {
+  tier: string | null;
+  kind?: string;
+  before?: number;
+}): Promise<Response> {
+  const query = new URLSearchParams();
+  if (request.tier !== null) query.set("tier", request.tier);
+  if (request.kind !== undefined) query.set("kind", request.kind);
+  if (request.before !== undefined) query.set("before", String(request.before));
+  return fetch(`/api/admin/usage/response-times?${query}`, {
+    cache: "no-store",
+  });
+}
+
+/** 같은 품질 묶음의 평가끼리 응답 시간을 비교하는 줄을 읽는다. */
+export function fetchEvalResponseTimes(bundleId: string): Promise<Response> {
+  return fetch(
+    `/api/admin/quality/eval-bundles/${encodeURIComponent(bundleId)}/response-times`,
+    { cache: "no-store" },
+  );
+}
