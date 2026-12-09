@@ -409,7 +409,8 @@ public class BrowserLogins {
         try {
             if (entry.provider != null && entry.provider.viaAccount()) {
                 // 간편 로그인으로 끝났다. 사이트 줄에 방식을 기록한다(설계 「PR7 로그인 방식 저장」)
-                savedLogins.rememberProvider(entry.userId, entry.site, entry.tab.loginHost(), entry.provider.method());
+                boolean typed = entry.submits > 0 || entry.username != null;
+                savedLogins.rememberProvider(entry.userId, entry.site, entry.tab.loginHost(), entry.provider.method(typed));
             }
             if (entry.newPassword || entry.username == null || entry.username.length == 0 || entry.password == null) {
                 outcome = SaveOutcome.SKIPPED;

@@ -1,7 +1,9 @@
 import { HANDOFF_TAB_PATTERN } from "./handoff.ts";
 import {
   safeStepParts,
+  type LoginAccount,
   type LoginCaptcha,
+  type LoginConsent,
   type LoginChoice,
   type LoginCodeRequest,
 } from "./handoff-login-steps.ts";
@@ -10,18 +12,8 @@ import {
  * 로그인 카드의 칸 API(`/api/chat/conversations/:id/handoffs/:handoffId/login`)가 돌려주는 상태다.
  * 계약은 `docs/features/browser/in-chat-login/design.md` 의 「PR1 카드 API」 가 갖는다. 값과 화면 글은 없다.
  */
-export type LoginStep =
-  | "CREDENTIALS"
-  | "USERNAME"
-  | "CODE"
-  | "QUESTION"
-  | "CAPTCHA"
-  | "WRONG"
-  | "DONE"
-  | "SETTLED"
-  | "UNKNOWN"
-  | "JUDGING"
-  | "NOT_LOGIN";
+/** 카드 단계다. 동의(`CONSENT`)와 계정 고르기(`ACCOUNT`)는 허용 단추나 계정 항목이 있으면 서버의 `screen` 과 상관없이 카드로 그린다. */
+export type LoginStep = (typeof STEPS)[number];
 
 export type LoginField =
   "username" | "password" | "code" | "answer" | "captcha";
@@ -103,6 +95,9 @@ export type LoginCardState = {
   question: string | null;
   /** 그림 글자 화면의 그림이다. 없으면 `null` 이다. */
   captcha: LoginCaptcha | null;
+  /** 동의 안내와 계정 고르기 항목이다. 사람이 누르면 그 번호로 `action` 을 부른다. */
+  consent: LoginConsent | null;
+  accounts: LoginAccount[];
 };
 
 /** 간편 로그인 단추 글과 이름의 글자 상한이다. Control Plane 의 상한과 같다. */
@@ -111,7 +106,7 @@ export const LOGIN_OPTION_LENGTH = 40;
 /** 승인 카드 단추 번호의 모양이다. */
 export const LOGIN_ACTION_ID_PATTERN = /^[0-9a-f]{8,64}$/;
 
-const STEPS: readonly LoginStep[] = [
+const STEPS = [
   "CREDENTIALS",
   "USERNAME",
   "CODE",
@@ -123,7 +118,9 @@ const STEPS: readonly LoginStep[] = [
   "UNKNOWN",
   "JUDGING",
   "NOT_LOGIN",
-];
+  "CONSENT",
+  "ACCOUNT",
+] as const;
 const USES = Object.keys(BUTTON_USE_NAMES) as LoginButtonUse[];
 /** 승인 단추 글의 글자 상한이다. Control Plane 이 요소 글을 자르는 길이와 같다. */
 const ACTION_LABEL_LENGTH = 80;
@@ -322,6 +319,8 @@ export function loginCardText(state: LoginCardState): string | null {
   if (state.step === "QUESTION") return "화면의 질문에 답해 주세요.";
   if (state.step === "CAPTCHA") return "그림의 글자를 넣어 주세요.";
   if (state.step === "JUDGING") return "로그인 화면을 읽고 있어요.";
+  if (state.step === "CONSENT") return "알려 줄 정보를 확인해 주세요.";
+  if (state.step === "ACCOUNT") return "로그인할 계정을 골라 주세요.";
   if (state.step === "NOT_LOGIN")
     return "로그인 화면을 찾지 못했어요. 화면에서 직접 로그인하거나, 이미 마쳤으면 「로그인을 마쳤어요」를 눌러 주세요.";
   if (state.step === "SETTLED")

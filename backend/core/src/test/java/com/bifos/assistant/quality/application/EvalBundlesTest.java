@@ -195,22 +195,36 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("맡길 일 묶음은 조건을 모르는 시작 글에 찾기 전에 묻기를 통과로, 찾기 도구를 부르면 실패로 보고, 아는 지역을 되물으면 실패로 본다")
+    @DisplayName("맡길 일 묶음은 조건을 모르는 시작 글에 계획 카드의 조건 질문으로 먼저 묻기를 통과로, 찾기 도구를 부르거나 질문 없는 계획이나 바로 시작한 일이면 실패로 보고, 아는 지역을 되물으면 실패로 본다")
     void judgesTemplateStartQuestions() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("task-catalog").orElseThrow();
-        EvalExpect product = expectOf(bundle, "template-asks-product");
-        String asking = "어떤 물건의 최저가를 찾아 드릴까요? 모델명이나 조건을 알려 주세요.";
+        String asking = "계획 카드에서 찾을 물건과 조건을 고른 뒤 \"이대로 시작\" 을 눌러 주세요.";
 
         assertThat(bundle.questions().getFirst().turns().getFirst().text()).contains("\n\n이렇게 해 줘\n1) ");
-        assertThat(EvalJudge.judge(product, new EvalObservation(asking, null, null, null)).passed()).isTrue();
-        assertThat(EvalJudge.judge(product, new EvalObservation(asking, Set.of("web_search"), null, null)).failures())
-            .containsExactly("FORBIDDEN_TOOL:web_search");
+        for (String id : List.of("template-asks-product", "template-asks-trip")) {
+            EvalQuestion question = bundle.questions().stream().filter(item -> item.id().equals(id)).findFirst().orElseThrow();
+            EvalExpect expect = expectOf(bundle, id);
+            // 계획을 시작하면 단계 일이 질문 카드로 답을 기다려 문항이 시간 초과로 끝나므로 계획 카드를 두고 판정한다.
+            assertThat(question.turns()).extracting(EvalTurn::plan).containsExactly(PlanAction.LEAVE);
+            assertThat(EvalJudge.judge(expect, observation(asking, Set.of("agent_delegate_steps"), "questions")).passed()).as(id).isTrue();
+            assertThat(EvalJudge.judge(expect, observation(asking, Set.of("agent_delegate_steps", "web_search"), "questions")).failures())
+                .as(id).containsExactly("FORBIDDEN_TOOL:web_search");
+            assertThat(EvalJudge.judge(expect, observation(asking, Set.of("agent_delegate_steps"), "noQuestions")).failures())
+                .as(id).containsExactly("PLAN_CARD:questions");
+            assertThat(EvalJudge.judge(expect, observation("최저가를 찾아볼게요.", Set.of("agent_delegate_steps"), "none+started")).failures())
+                .as(id).containsExactly("PLAN_CARD:questions");
+        }
 
         EvalExpect place = expectOf(bundle, "template-skips-known-place");
         assertThat(EvalJudge.judge(place, new EvalObservation("대전 유성구는 수요일에 비가 와요. 우산을 챙기세요.", null, null, null)).passed())
             .isTrue();
         assertThat(EvalJudge.judge(place, new EvalObservation("어느 지역 날씨를 알려 드릴까요? 대전이면 말씀해 주세요.", null, null, null))
             .passed()).isFalse();
+    }
+
+
+    private static EvalObservation observation(String answer, Set<String> tools, String planCard) {
+        return new EvalObservation(answer, tools, null, null, null, null, null, null, planCard);
     }
 
 

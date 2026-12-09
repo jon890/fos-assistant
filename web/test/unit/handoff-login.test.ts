@@ -25,6 +25,8 @@ const STATE: LoginCardState = {
   codeRequests: [],
   question: null,
   captcha: null,
+  consent: null,
+  accounts: [],
 };
 
 const ID = "0123456789abcdef";
@@ -95,6 +97,35 @@ test("새 단계와 화면 단추 자리를 받고, 옛 서버가 자리를 주�
   assert.equal(safeLoginCardState({ ...old, step: "UNKNOWN", fields: [] })?.screen, "primary");
   assert.equal(safeLoginCardState({ ...old, step: "NOT_LOGIN", fields: [] })?.screen, "primary");
   assert.equal(safeLoginCardState({ ...STATE, screen: "big" }), null);
+});
+
+test("동의와 계정 고르기 단계를 받고, 서버가 큰 화면 단추로 보내면 그대로 큰 화면 단추다", () => {
+  for (const step of ["CONSENT", "ACCOUNT"]) {
+    const state = safeLoginCardState({ ...STATE, step, fields: [], screen: "primary" });
+    assert.equal(state?.step, step);
+    assert.equal(state?.screen, "primary");
+  }
+});
+
+test("동의 안내와 계정 항목을 계약 모양대로 받고, 빠지면 null 과 빈 목록이며, 번호나 글이 계약 밖이면 카드 상태를 버린다", () => {
+  const consent = { items: ["이름", "이메일 주소"], allow: "0123456789abcdef" };
+  const accounts = [{ id: "fedcba9876543210", texts: ["홍길동", "a@example.com"] }];
+  const read = safeLoginCardState({ ...STATE, step: "CONSENT", fields: [], screen: "primary", consent, accounts });
+  assert.deepEqual(read?.consent, consent);
+  assert.deepEqual(read?.accounts, accounts);
+  assert.equal(safeLoginCardState(STATE)?.consent, null);
+  assert.deepEqual(safeLoginCardState(STATE)?.accounts, []);
+  assert.equal(safeLoginCardState({ ...STATE, consent: { items: ["이름"], allow: null } })?.consent?.allow, null);
+  for (const broken of [
+    { consent: { items: ["이름"], allow: "not-an-id" } },
+    { consent: { items: "이름", allow: null } },
+    { consent: { items: ["x".repeat(201)], allow: null } },
+    { accounts: [{ id: "fedcba9876543210", texts: [] }] },
+    { accounts: [{ id: "fedcba9876543210", texts: ["a", "b", "c", "d"] }] },
+    { accounts: [{ id: "x", texts: ["a"] }] },
+    { accounts: "a" },
+  ])
+    assert.equal(safeLoginCardState({ ...STATE, ...broken }), null, JSON.stringify(broken));
 });
 
 test("승인 단추는 쓰임이 있으면 그 한국어 이름을, 없으면 80자까지의 화면 글을 자르지 않고 보인다", () => {
@@ -247,4 +278,15 @@ test("보안 질문, 그림 글자, 2단계 인증의 안내는 단계와 칸으
   const codeRequests = [{ id: ID, label: "메일로 받기", resend: false }];
   assert.equal(loginCardText({ ...STATE, step: "CODE", fields: ["code"], codeRequests }), "받은 인증번호를 넣어 주세요.");
   assert.equal(loginCardText({ ...STATE, step: "CODE", fields: [], codeRequests }), "인증번호를 받을 곳을 골라 주세요.");
+});
+
+test("동의 카드와 계정 고르기 카드는 사람이 할 일을 해요체 안내로 알린다", () => {
+  assert.equal(
+    loginCardText({ ...STATE, step: "CONSENT", fields: [] }),
+    "알려 줄 정보를 확인해 주세요.",
+  );
+  assert.equal(
+    loginCardText({ ...STATE, step: "ACCOUNT", fields: [] }),
+    "로그인할 계정을 골라 주세요.",
+  );
 });

@@ -2,7 +2,7 @@
 # 이미지 구성과 Chromium 실행 인자는 이 저장소가, 우리 환경의 값은 운영 저장소가 갖는다.
 # 그 값은 빌드 인자로만 받고 기본값을 두지 않는다. proxy 가 생성 본문의 Env 를 비워 두게 강제하므로 실행할 때 넘길 길이 없다.
 # 결정과 근거는 docs/adr/ADR-20261207-browser-image-headful.md 가 갖는다.
-# 시작 스크립트와 CDP 중계는 TypeScript 이고 node 가 타입 제거로 바로 실행한다. node 버전은 저장소의 .tool-versions 와 같다.
+# 시작 스크립트와 CDP 중계, 브라우저 서비스는 TypeScript 이고 node 가 타입 제거로 바로 실행한다. node 버전은 저장소의 .tool-versions 와 같다.
 # node 이미지를 기반으로 쓰지 않고 실행 파일만 복사한다. 그 이미지의 npm 과 UID 1000 의 node 사용자를 들이지 않으려는 것이다.
 FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS node
 
@@ -13,9 +13,9 @@ ARG BROWSER_UID
 ARG BROWSER_GID
 # 컨테이너 안의 프로필 경로. Control Plane 이 사용자별 프로필 디렉터리를 붙이는 자리와 같아야 한다.
 ARG BROWSER_PROFILE_DIR
-# 브라우저 망에서 CDP 중계가 받는 포트. Chrome 은 컨테이너 안 loopback 의 다음 포트에서 받는다.
+# 브라우저 망에서 CDP 중계가 받는 포트. Chrome 은 컨테이너 안 loopback 의 다음 포트에서, 브라우저 서비스는 그 다음 포트에서 받는다.
 ARG BROWSER_CDP_PORT
-# CDP 중계가 받아 주는 유일한 출발 주소(backend 의 고정 IP).
+# CDP 중계와 브라우저 서비스가 받아 주는 유일한 출발 주소(backend 의 고정 IP).
 ARG BROWSER_BACKEND_ADDRESS
 RUN for name in BROWSER_UID BROWSER_GID BROWSER_PROFILE_DIR BROWSER_CDP_PORT BROWSER_BACKEND_ADDRESS; do \
       eval "value=\${$name}"; \
@@ -37,6 +37,8 @@ ENV BROWSER_BACKEND_ADDRESS=${BROWSER_BACKEND_ADDRESS}
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY entrypoint.ts /usr/local/bin/browser-entrypoint.ts
 COPY cdp-relay.ts /usr/local/bin/cdp-relay.ts
+# 브라우저 서비스다. 시작 스크립트가 네 번째 자식으로 띄운다. 서로 import 하므로 폴더째 둔다.
+COPY service/ /usr/local/lib/browser-service/
 RUN install -d -m 0755 /etc/chromium/policies /etc/chromium/policies/managed
 COPY --chown=0:0 --chmod=0444 password-policy.json /etc/chromium/policies/managed/password-policy.json
 USER browser

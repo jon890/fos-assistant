@@ -162,10 +162,10 @@ class ProviderLoginsTest {
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             judgeInputs.add(run.input());
             return Optional.ofNullable(judgeAnswer(judged));
-        }), cards, JudgeDoubles.NOW, JudgeDoubles.noEndCheck(), judgeClock);
+        }), cards, JudgeDoubles.NOW, JudgeDoubles.noEndCheck(), JudgeDoubles.accountPicks(), judgeClock);
         LoginFill loginFill = new LoginFill(driver, sites, humans, judging);
         SavedLoginFill fill = new SavedLoginFill(saved, driver, sites, workLogs, elements, judging, loginFill, JudgeDoubles.noEndCheck());
-        steps = new ProviderSteps(tabs, cdp, cdp, loginHold, new BrowserUsage(), driver, elements, fill);
+        steps = new ProviderSteps(tabs, cdp, cdp, loginHold, new BrowserUsage(), driver, elements, fill, JudgeDoubles.accountPicks());
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
         logins = new BrowserLogins(driver, judging, loginFill, watcher, saved, cards, steps, Clock.systemUTC());
         when(watcher.watch(eq(OWNER), any(), any())).thenAnswer(call -> {
@@ -174,7 +174,7 @@ class ProviderLoginsTest {
             };
         });
         providers = new ProviderLogins(logins, driver, steps, cards, saved, Clock.systemUTC());
-        approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, Clock.systemUTC());
+        approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, JudgeDoubles.accountPicks(), Clock.systemUTC());
         relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, new ReloginGate(), logins, fill,
             new ProviderRelogin(driver, steps, logins, fill, saved), Clock.systemUTC());
         when(saved.anyReady(OWNER)).thenReturn(true);
@@ -720,7 +720,7 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("계정 팝업이 아직 승인을 기다리면 「다 했어요」 는 끝내지 않고 받은 값과 팝업을 그대로 둔다")
+    @DisplayName("계정 팝업이 아직 승인을 기다리면 「다 했어요」 는 끝내지 않고 받은 값과 팝업을 그대로 두며, 끝나면 넣은 값으로 로그인한 방식이라 지난 계정 기억을 남기지 않는다")
     void doneWaitsForProviderEnd() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
@@ -735,8 +735,13 @@ class ProviderLoginsTest {
 
         closePopup(POPUP);
         loginTabReturns();
+        // 「다 했어요」 의 끝 보기는 끝 화면이 그대로여야 하는 시간(80ms)에 후보가 그대로여야 하는 시간만큼만 여유를 더해 기다린다. 맥이 바쁘면 40ms 여유로는
+        // 끝 화면을 두 번 보지 못해 끝을 놓치므로, 이 검사만 여유를 넓힌다
+        steps.timing(Duration.ofMillis(5), Duration.ofMillis(400), Duration.ofMillis(80), Duration.ofMillis(1500));
         assertThat(logins.done(OWNER, KEY).step()).isEqualTo(LoginStep.DONE);
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
+        // 계정 고르기 없이 아이디와 비밀번호를 넣어 로그인했으니 같은 제공자의 지난 계정 기억을 남기지 않는다
+        verify(saved).rememberProvider(eq(OWNER), eq("example.com"), anyString(), argThat(LoginMethod::replacesAccount));
     }
 
 
