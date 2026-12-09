@@ -69,7 +69,7 @@ class FinancialConversationPurgeTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("당일 성공 구매의 본문은 하루 상한 계산에 쓰이지 않아 대화 purge 때 지운다")
+    @DisplayName("당일 성공 구매의 본문은 하루 상한 계산에 쓰이지 않아 대화 purge 때 지우고, 넘기기의 멈춤 설명과 비서 글도 함께 지운다")
     void erasesSucceededPurchaseBodyOnConversationPurge() {
         var pending = request();
         assertThat(publicApproval.approve(user, pending.actionId(), null, false).status()).isEqualTo(ActionStatus.SUCCEEDED);
@@ -77,7 +77,8 @@ class FinancialConversationPurgeTest extends FinancialConnectorTestBase {
         var stored = contents.findById(action.id()).orElseThrow();
         assertThat(stored.executionArgsJson()).isNotNull();
 
-        jdbc.update("UPDATE connector_action SET risk = 'PURCHASE', handoff_note = 'sealed-note', handoff_note_key_id = 1 WHERE id = ?",
+        jdbc.update("UPDATE connector_action SET risk = 'PURCHASE', handoff_note = 'sealed-note', handoff_note_key_id = 1, "
+            + "handoff_guide = 'sealed-guide', handoff_guide_key_id = 1 WHERE id = ?",
             action.id());
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", action.originExecutionId());
         chat.delete(user, action.conversationId());
@@ -91,5 +92,7 @@ class FinancialConversationPurgeTest extends FinancialConnectorTestBase {
         assertThat(actions.findById(action.id()).orElseThrow().bodyErasedAt()).isEqualTo(now);
         assertThat(jdbc.queryForMap("SELECT handoff_note, handoff_note_key_id FROM connector_action WHERE id = ?", action.id()))
             .as("비서가 적은 멈춤 설명과 key 참조도 함께 지운다").containsEntry("HANDOFF_NOTE", null).containsEntry("HANDOFF_NOTE_KEY_ID", null);
+        assertThat(jdbc.queryForMap("SELECT handoff_guide, handoff_guide_key_id FROM connector_action WHERE id = ?", action.id()))
+            .as("넘겨받은 화면의 비서 글과 key 참조도 함께 지운다").containsEntry("HANDOFF_GUIDE", null).containsEntry("HANDOFF_GUIDE_KEY_ID", null);
     }
 }

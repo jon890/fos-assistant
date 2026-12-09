@@ -526,6 +526,7 @@ components:
         - url
         - active
         - agent
+        - site
         properties:
           id:
             type: string
@@ -537,6 +538,10 @@ components:
             type: boolean
           agent:
             type: boolean
+          site:
+            type: string
+            nullable: true
+            description: 주소의 등록 도메인(예 naver.com). IP 주소, 공개 접미사 아래가 아닌 호스트, about:blank 처럼 정하지 못하면 null
     BrowserScreenDialog:
       type: object
       required:
