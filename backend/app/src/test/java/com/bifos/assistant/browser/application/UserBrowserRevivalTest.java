@@ -11,8 +11,8 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
-import com.bifos.assistant.browser.domain.CdpProbe;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
+import com.bifos.assistant.browser.domain.ServiceState;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
@@ -20,7 +20,9 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
 import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
+import com.bifos.assistant.testsupport.FakeBrowserService;
 import java.sql.Timestamp;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,6 +38,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -63,7 +66,9 @@ class UserBrowserRevivalTest {
     private final Set<String> refusing = ConcurrentHashMap.newKeySet();
     /** CDP 확인을 부른 횟수다. */
     private final AtomicInteger probes = new AtomicInteger();
-    private volatile CdpProbe probe;
+    private volatile Predicate<URI> probe;
+    /** 되살리기가 묻는 브라우저 서비스다. 기본은 서비스가 살아 있고 {@link #probe} 가 Chromium 이 답하는지를 정한다. */
+    private FakeBrowserService link;
     private UserBrowserService service;
     private UserBrowserRevival revival;
     private BrowserLoginHold loginHold;
@@ -102,10 +107,11 @@ class UserBrowserRevivalTest {
             }
         };
         service = service();
-        revival = new UserBrowserRevival(service, repository, runtime, address -> {
+        link = FakeBrowserService.chromium(address -> {
             probes.incrementAndGet();
-            return probe.ready(address);
-        }, loginHold, clock);
+            return probe.test(address);
+        });
+        revival = new UserBrowserRevival(service, repository, runtime, link, loginHold, clock);
         // 다시 확인하기 전에 쉬지 않는다
         revival.pause = pause -> {
         };
@@ -149,6 +155,38 @@ class UserBrowserRevivalTest {
             .satisfies(browser -> assertThat(browser.status()).isEqualTo(UserBrowserStatus.RUNNING))
             .satisfies(browser -> assertThat(browser.containerId()).isEqualTo("c2"))
             .satisfies(browser -> assertThat(browser.id()).isEqualTo(reached.endpoint().browserId()));
+    }
+
+
+    @Test
+    @DisplayName("서비스에 닿지 못하는 것만으로는 브라우저를 끄지 않고 지금 브라우저를 그대로 준다")
+    void keepsBrowserWhenServiceIsUnreachable() {
+        service.create(USER);
+        service.start(USER);
+        link.answer(ServiceState.UNREACHABLE);
+
+        ReachableBrowser reached = revival.ensureReachable(USER);
+
+        assertThat(reached.restarted()).isFalse();
+        assertThat(link.stateCalls()).as("닿지 못하면 다시 확인하지 않는다").isEqualTo(1);
+        assertThat(runtime.containers()).containsOnlyKeys("c1");
+        assertThat(runtime.removed()).isEmpty();
+        assertThat(repository.findByUserId(USER).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+    }
+
+
+    @Test
+    @DisplayName("Chromium 이 답하지 않다가 다시 확인할 때 서비스에 닿지 못하면 끄지 않는다")
+    void keepsBrowserWhenRecheckIsUnreachable() {
+        service.create(USER);
+        service.start(USER);
+        AtomicInteger calls = new AtomicInteger();
+        link.answer(address -> calls.getAndIncrement() == 0 ? ServiceState.CHROMIUM_DOWN : ServiceState.UNREACHABLE);
+
+        ReachableBrowser reached = revival.ensureReachable(USER);
+
+        assertThat(reached.restarted()).isFalse();
+        assertThat(runtime.removed()).isEmpty();
     }
 
 
@@ -421,7 +459,7 @@ class UserBrowserRevivalTest {
             repository,
             runtime,
             profiles,
-            address -> probe.ready(address),
+            address -> probe.test(address),
             LiveProperties.fixed(BrowserProperties.class, properties),
             Clock.systemUTC(),
             screens,

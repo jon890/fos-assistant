@@ -3,10 +3,12 @@ package com.bifos.assistant.browser.application;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserServiceLink;
 import com.bifos.assistant.browser.domain.BrowserStrain;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
+import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.CdpFailure;
-import com.bifos.assistant.browser.domain.CdpProbe;
+import com.bifos.assistant.browser.domain.ServiceState;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
@@ -24,14 +26,17 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 에이전트 도구가 쓸 브라우저를 켜 두고, 켜짐으로 보이지만 CDP 에 닿지 못하는 브라우저를 끄고 다시 켠다
+ * 에이전트 도구가 쓸 브라우저를 켜 두고, 켜짐으로 보이지만 Chromium 이 답하지 않는 브라우저를 끄고 다시 켠다
  * (docs/features/browser/user-browser/flow.md 의 「응답하지 않는 브라우저 되살리기」).
  *
- * <p>되살리기는 CDP 에 닿지 못한 그 컨테이너의 줄이 아직 {@code RUNNING} 일 때만 그 줄의 버전으로 끈다. 같은 컨테이너를 본 다른 호출이 먼저
+ * <p>살아 있는지는 브라우저 서비스의 서명이 확인된 준비 응답으로 본다. 서비스에 닿지 못하는 것만으로는 끄지 않는다. 서비스는 컨테이너의 시작
+ * 스크립트가 다시 띄운다(docs/features/browser/browser-service/design.md 의 「켜기와 살아 있음 확인」).
+ *
+ * <p>되살리기는 답하지 않은 그 컨테이너의 줄이 아직 {@code RUNNING} 일 때만 그 줄의 버전으로 끈다. 같은 컨테이너를 본 다른 호출이 먼저
  * 끄기 시작했으면 낙관적 잠금이 걸리거나 줄이 이미 바뀌어 있어 끄지 않고, 그 호출이 켠 브라우저를 기다려 쓴다. 그래서 호출이 여럿 겹쳐도 새
  * 컨테이너는 하나다. 사람이 쥐었거나 Control Plane 이 로그인 칸을 채우는 브라우저는 되살리지 않는다. 끄기 직전에 줄을 다시 읽어 한 번 더 본다.
  *
- * <p>CDP 확인이 한 번 실패했다고 바로 끄지 않는다. {@link #RECHECK_DELAY} 뒤에 한 번 더 확인하고 그때도 닿지 못하면 끈다.
+ * <p>확인이 한 번 실패했다고 바로 끄지 않는다. {@link #RECHECK_DELAY} 뒤에 한 번 더 확인하고 그때도 답하지 않으면 끈다.
  *
  * <p>짧은 시간에 되살리기나 탭 종료가 쌓이면 되살리지 않고 {@link BrowserStrainedException} 을 던진다({@link BrowserStrain}). 되살린 브라우저가 곧
  * 다시 자원 한도에 닿아 끄고 켜기를 되풀이하지 않게 한다.
@@ -43,7 +48,7 @@ public class UserBrowserRevival {
 
     /** 줄은 {@code RUNNING} 인데 컨테이너의 CDP 주소를 얻지 못했다. */
     static final String NO_CDP_ADDRESS = "no_cdp_address";
-    /** CDP 주소는 있지만 접속이 거절되거나 시간 안에 답하지 않았다. */
+    /** CDP 주소는 있지만 서비스가 Chromium 이 답하지 않는다고 했다. */
     static final String CDP_UNREACHABLE = "cdp_unreachable";
     /** 다른 갱신과 겹쳐 끄지 못했을 때 줄을 다시 읽어 끄는 횟수다. 활동 기록이 버전을 올리는 경우를 넘긴다. */
     private static final int STOP_ATTEMPTS = 3;
@@ -53,7 +58,7 @@ public class UserBrowserRevival {
     private final UserBrowserService browsers;
     private final UserBrowserRepository repository;
     private final BrowserRuntime runtime;
-    private final CdpProbe cdp;
+    private final BrowserServiceLink service;
     private final BrowserLoginHold loginHold;
     private final Clock clock;
     /** 사용자마다 자원 부족 신호다. 이 빈 하나가 갖는다. */
@@ -63,7 +68,7 @@ public class UserBrowserRevival {
 
 
     /**
-     * 브라우저를 켜 두고 CDP 가 답하는지 본다. 답하지 않으면 한 번 끄고 다시 켠다.
+     * 브라우저를 켜 두고 Chromium 이 답하는지 본다. 답하지 않으면 한 번 끄고 다시 켠다.
      *
      * @throws ApiException {@link UserBrowserService#ensureRunning} 의 오류. 다시 켜지 못하면 그 오류를 원인 종류와 함께 로그에 남기고 던진다
      */
@@ -72,7 +77,9 @@ public class UserBrowserRevival {
         ApiException startFailure = null;
         try {
             started = browsers.ensureRunning(userId);
-            if (cdp.ready(started.cdp())) {
+            String container = repository.findById(started.browserId()).map(UserBrowser::containerId).orElse(null);
+            // 닿지 못함은 끄지 않고 지금 브라우저를 그대로 돌려준다. 줄이 그사이 바뀌어 컨테이너가 없을 때도 같다
+            if (container == null || service.state(container, started.cdp(), BrowserUse.AUTOMATION, true) != ServiceState.CHROMIUM_DOWN) {
                 return new ReachableBrowser(started, false);
             }
         } catch (ApiException ex) {
@@ -92,7 +99,8 @@ public class UserBrowserRevival {
         }
         pause.accept(RECHECK_DELAY);
         Optional<URI> address = runtime.cdpAddress(seen.get().containerId());
-        if (address.isPresent() && cdp.ready(address.get())) {
+        if (address.isPresent()
+            && service.state(seen.get().containerId(), address.get(), BrowserUse.AUTOMATION, false) != ServiceState.CHROMIUM_DOWN) {
             return new ReachableBrowser(new BrowserEndpoint(seen.get().id(), address.get()), false);
         }
         return revive(seen.get(), address.isEmpty() ? NO_CDP_ADDRESS : CDP_UNREACHABLE);

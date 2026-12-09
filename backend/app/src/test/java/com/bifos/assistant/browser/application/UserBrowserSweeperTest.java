@@ -17,6 +17,7 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
 import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
+import com.bifos.assistant.testsupport.FakeBrowserService;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /** 자동 중지와 상태 맞추기, 꺼진 사용자의 브라우저 멈춤을 실제 DB 와 대역 proxy 로 본다. */
 @BackendIntegrationTest
@@ -40,6 +42,9 @@ class UserBrowserSweeperTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    PlatformTransactionManager transactions;
 
     private FakeBrowserRuntime runtime;
     private BrowserUsage usage;
@@ -61,7 +66,7 @@ class UserBrowserSweeperTest {
         waitFails = false;
         sweeper = new UserBrowserSweeper(
             service, screens(), repository, runtime, usage, userId -> !revoked.contains(userId), this::waiting, mock(BrowserHumanHold.class),
-            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC());
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class));
     }
 
 
@@ -299,7 +304,7 @@ class UserBrowserSweeperTest {
         };
         UserBrowserSweeper evaluating = new UserBrowserSweeper(
             service, screens(), repository, runtime, usage, evaluation, this::waiting, mock(BrowserHumanHold.class),
-            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC());
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class));
 
         evaluating.sweep();
 
@@ -314,7 +319,7 @@ class UserBrowserSweeperTest {
         when(broken.findByStatusAndLastActiveAtBefore(any(), any()))
             .thenThrow(new DataAccessResourceFailureException("db down"));
         UserBrowserSweeper failing = new UserBrowserSweeper(service, screens(), broken, runtime, usage, userId -> true, this::waiting, mock(BrowserHumanHold.class),
-            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC());
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class));
 
         failing.onReady();
         failing.sweep();
@@ -324,12 +329,47 @@ class UserBrowserSweeperTest {
 
 
     @Test
+    @DisplayName("서버 비밀값을 저장하지 못하는 설치는 뜰 때 모든 줄에서 열쇠를 넘긴 표시를 비우고, 기능이 꺼져 있어도 비운다")
+    void forgetsHandedKeysOnStartWithoutStoredSecret() {
+        service.create(201L);
+        service.start(201L);
+        assertThat(repository.findByUserId(201L).orElseThrow().keyHanded()).isTrue();
+        UserBrowserSweeper withoutKek = new UserBrowserSweeper(
+            service(false), screens(), repository, runtime, usage, userId -> true, this::waiting, mock(BrowserHumanHold.class),
+            LiveProperties.fixed(BrowserProperties.class, properties(false)), Clock.systemUTC(), FakeBrowserService.ready().persistent(false),
+            transactions);
+
+        withoutKek.onReady();
+
+        UserBrowser row = repository.findByUserId(201L).orElseThrow();
+        assertThat(row.status()).isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(row.containerId()).isEqualTo("c1");
+        assertThat(row.serviceContainerId()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("서버 비밀값을 저장하는 설치는 뜰 때 열쇠를 넘긴 표시를 그대로 둔다")
+    void keepsHandedKeysOnStartWithStoredSecret() {
+        service.create(201L);
+        service.start(201L);
+        UserBrowserSweeper withKek = new UserBrowserSweeper(
+            service, screens(), repository, runtime, usage, userId -> true, this::waiting, mock(BrowserHumanHold.class),
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), transactions);
+
+        withKek.onReady();
+
+        assertThat(repository.findByUserId(201L).orElseThrow().keyHanded()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("기능이 꺼져 있으면 아무것도 하지 않는다")
     void doesNothingWhenDisabled() {
         runtime.plant("stranger", "f".repeat(64), true);
         UserBrowserSweeper disabled = new UserBrowserSweeper(
             service(false), screens(), repository, runtime, usage, userId -> false, this::waiting, mock(BrowserHumanHold.class),
-            LiveProperties.fixed(BrowserProperties.class, properties(false)), Clock.systemUTC());
+            LiveProperties.fixed(BrowserProperties.class, properties(false)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class));
 
         disabled.sweep();
         disabled.onAccessRevoked(new UserAccessRevoked(201L));

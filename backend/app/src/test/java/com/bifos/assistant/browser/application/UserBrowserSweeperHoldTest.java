@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
@@ -12,6 +13,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
+import com.bifos.assistant.testsupport.FakeBrowserService;
 import java.net.URI;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -64,7 +66,7 @@ class UserBrowserSweeperHoldTest {
             repository, runtime, profiles(), address -> true, properties, Clock.systemUTC(), screens, holds);
         sweeper = new UserBrowserSweeper(
             service, screens, repository, runtime, usage, userId -> true, (userId, since) -> false, holds, properties,
-            sweepClock);
+            sweepClock, FakeBrowserService.ready(), mock(PlatformTransactionManager.class));
     }
 
 

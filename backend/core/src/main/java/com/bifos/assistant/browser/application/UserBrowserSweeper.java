@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.application;
 import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserServiceLink;
 import com.bifos.assistant.browser.domain.RuntimeContainer;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
@@ -26,10 +27,12 @@ import org.springframework.context.event.EventListener;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 쓰지 않는 브라우저를 멈추고 표와 실제 컨테이너를 맞춘다. 규칙은 {@code docs/features/browser/user-browser/flow.md} 의 「상태 전이」 가 갖는다.
@@ -55,6 +58,8 @@ public class UserBrowserSweeper {
     private final BrowserHumanHold holds;
     private final LiveProperties<BrowserProperties> properties;
     private final Clock clock;
+    private final BrowserServiceLink serviceLink;
+    private final PlatformTransactionManager transactions;
     /** 브라우저마다 점검이 화면이 열려 있는 것을 마지막으로 본 시각이다. 사람 잠금의 10분 풀림이 쓴다. */
     private final Map<Long, Instant> screenSeen = new ConcurrentHashMap<>();
     /** 이 점검이 처음 돈 시각이다. 다시 뜬 뒤 화면을 본 적 없는 잠금은 이 시각부터 센다. */
@@ -72,7 +77,25 @@ public class UserBrowserSweeper {
     /** 재기동하면 {@code STARTING} 과 {@code STOPPING} 을 실제 컨테이너를 보고 정한다. */
     @EventListener(ApplicationReadyEvent.class)
     public void onReady() {
+        forgetLostKeys();
         sweep();
+    }
+
+
+    /**
+     * 서버 비밀값을 저장하지 못하는 설치에서는 다시 뜨면 앞의 열쇠를 다시 만들지 못한다. 열쇠를 넘긴 표시를 모두 비워, 켜져 있던 브라우저가
+     * 다음에 쓸 때 한 번 껐다 켜지게 한다(docs/features/browser/browser-service/design.md 의 「열쇠」). 기능이 꺼져 있어도 비운다.
+     */
+    void forgetLostKeys() {
+        if (serviceLink.keysPersist()) {
+            return;
+        }
+        try {
+            Integer cleared = new TransactionTemplate(transactions).execute(status -> browsers.clearServiceContainers());
+            log.info("user browser service keys forgotten count={}", cleared);
+        } catch (RuntimeException ex) {
+            log.warn("user browser service key reset failed error={}", name(ex));
+        }
     }
 
 

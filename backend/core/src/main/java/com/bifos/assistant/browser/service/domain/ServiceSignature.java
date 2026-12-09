@@ -1,8 +1,8 @@
 package com.bifos.assistant.browser.service.domain;
 
+import com.bifos.assistant.shared.util.Sha256;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
@@ -54,10 +54,6 @@ public final class ServiceSignature {
 
 
     private static String sha256Hex(byte[] body) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body));
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 is not available", ex);
-        }
+        return HexFormat.of().formatHex(Sha256.newDigest().digest(body));
     }
 }

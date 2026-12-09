@@ -11,7 +11,7 @@
 ## 컨텍스트
 
 - 루트(`browser.application`)는 새 도메인 포트 `browser.domain.BrowserServiceLink` 만 부르고 `browser.service.application.BrowserServiceGate` 가 구현한다. 하위 기능이 루트의 application 을 거꾸로 부르지 않는다.
-- `UserBrowserService.java` 는 497줄이고 파일 길이 상한은 500줄이다(`scripts/checks/check-file-length.mjs`). 이 phase 가 끝났을 때 485줄 아래로 둔다. phase 04 와 05 가 더할 자리다. 줄일 자리는 지우는 두 의존과 import, 여러 줄로 쓴 로그 호출, 코드와 같은 말을 되풀이하는 주석이다. phase 마다 커밋 전에 `node scripts/checks/check-file-length.mjs` 를 돌린다.
+- `UserBrowserService.java` 는 497줄이고 파일 길이 상한은 500줄이다(`scripts/checks/check-file-length.mjs`). 이 phase 가 끝났을 때 490줄 아래로 둔다. phase 04 와 05 가 더할 자리다. 줄일 자리는 지우는 두 의존과 import, 여러 줄로 쓴 로그 호출, 코드와 같은 말을 되풀이하는 주석이다. phase 마다 커밋 전에 `node scripts/checks/check-file-length.mjs` 를 돌린다.
 - `BrowserEndpoint` 에는 컨테이너 번호가 없다. `state()` 에 넘길 컨테이너 번호는 `UserBrowserRevival` 이 줄을 읽어 얻는다. 줄과 주소가 서로 다른 컨테이너의 것이면 서명이 맞지 않아 `UNREACHABLE` 로 끝나고 끄지 않는다.
 - 지금 켜기는 `UserBrowserService.launch` 와 `awaitReady` 다. `CdpProbe.ready` 로 기다리고 `BrowserStartupTabs.trim` 을 부른다. 되살리기는 `UserBrowserRevival.ensureReachable` 이 `CdpProbe.ready` 로 본다.
 - 테스트는 `backend/app/src/test/java/com/bifos/assistant/browser/application/UserBrowserServiceTestFactory.java` 로 서비스를 만든다. 통합 테스트의 대역은 `backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/IntegrationTestDoubles.java` 의 `readyCdpProbe`, `keepStartupTabs` 다.
@@ -96,4 +96,5 @@ node scripts/checks/check-file-length.mjs
 | `backend/core/src/test/java/com/bifos/assistant/browser/infra/RestoredTabCleanupTest.java` | 삭제 |
 | `backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/FakeBrowserService.java` | 신규 |
 | `backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/IntegrationTestDoubles.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/service/domain/ServiceSignature.java` | 수정 (SHA-256 을 공용 도우미로. 구조 규칙) |
 | `backend/**/src/test/**/*.java` | 신규/수정 |

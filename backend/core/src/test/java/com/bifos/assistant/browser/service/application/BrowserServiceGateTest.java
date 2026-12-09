@@ -1,0 +1,159 @@
+package com.bifos.assistant.browser.service.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+
+import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.domain.BrowserUse;
+import com.bifos.assistant.browser.domain.ServiceState;
+import com.bifos.assistant.browser.service.FakeServiceEndpoint;
+import com.bifos.assistant.browser.service.application.dto.ServiceResponse;
+import com.bifos.assistant.browser.service.application.port.BrowserServiceTransport;
+import com.bifos.assistant.browser.service.domain.ServiceKeys;
+import com.bifos.assistant.browser.service.domain.ServiceSignature;
+import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.testsupport.InMemoryServerSecrets;
+import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class BrowserServiceGateTest {
+
+    private static final String CONTAINER = "container-a";
+    private static final String PROFILE = "a".repeat(64);
+    private static final URI CDP = URI.create("http://browser-host:9000");
+
+    private final Clock clock = Clock.fixed(Instant.parse("2026-12-09T00:00:00Z"), ZoneOffset.UTC);
+    private final BrowserServiceSecret secret = new BrowserServiceSecret(new InMemoryServerSecrets());
+    private final byte[] containerKey = ServiceKeys.containerKey(secret.secret(), CONTAINER);
+    private final FakeServiceEndpoint service = new FakeServiceEndpoint(clock, containerKey);
+    private final List<String> written = new ArrayList<>();
+    private final List<String> deleted = new ArrayList<>();
+    private BrowserServiceTransport transport = request -> Optional.of(service.answer(request));
+    private boolean deleteFails;
+
+
+    @Test
+    @DisplayName("서명이 확인된 준비 응답에 쓰려는 동작이 모두 있고 Chromium 이 답하면 준비됐다")
+    void readyWhenOperationsCompleteAndChromiumAnswers() {
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.READY);
+    }
+
+
+    @Test
+    @DisplayName("동작은 모두 있는데 Chromium 이 답하지 않으면 Chromium 이 죽은 것으로 본다")
+    void chromiumDownWhenServiceSaysSo() {
+        service.chromium(false);
+
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.CHROMIUM_DOWN);
+    }
+
+
+    @Test
+    @DisplayName("서명이 확인된 준비 응답의 동작 목록이 모자라면 맞지 않는 브라우저다")
+    void mismatchWhenOperationsAreMissing() {
+        transport = request -> {
+            String nonce = request.headers().get(ServiceSignature.NONCE);
+            byte[] body = "{\"ok\":true,\"result\":{\"service\":\"fos-browser-service\",\"operations\":[\"ready\"],\"chromium\":true}}"
+                .getBytes(StandardCharsets.UTF_8);
+            return Optional.of(new ServiceResponse(200, ServiceSignature.response(ServiceKeys.authKey(containerKey), nonce, 200, body), body));
+        };
+
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.MISMATCH);
+    }
+
+
+    @Test
+    @DisplayName("열쇠가 없는 서비스의 서명 없는 거절과 닿지 못함, 서명한 시각 거절은 모두 닿지 못함이고 맞지 않음이 아니다")
+    void unreachableIsNotMismatch() {
+        service.key(null);
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).as("no_key").isEqualTo(ServiceState.UNREACHABLE);
+
+        transport = request -> Optional.empty();
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).as("연결 실패").isEqualTo(ServiceState.UNREACHABLE);
+
+        FakeServiceEndpoint late = new FakeServiceEndpoint(Clock.offset(clock, Duration.ofSeconds(61)), containerKey);
+        transport = request -> Optional.of(late.answer(request));
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).as("stale_request").isEqualTo(ServiceState.UNREACHABLE);
+    }
+
+
+    @Test
+    @DisplayName("자동은 서비스 동작을 쓰고 사람의 화면 열기는 아직 쓰지 않는다")
+    void onlyAutomationUsesTheService() {
+        assertThat(gate().uses(BrowserUse.AUTOMATION)).isTrue();
+        assertThat(gate().uses(BrowserUse.HUMAN_SCREEN)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("넘기는 열쇠 파일의 내용은 그 컨테이너 열쇠의 base64 한 줄이고, 그 열쇠로 서비스가 요청을 받아들인다")
+    void handsTheContainerKeyLine() {
+        gate().handKey(PROFILE, CONTAINER);
+
+        assertThat(written).containsExactly(PROFILE + ":" + ServiceKeys.keyLine(containerKey));
+    }
+
+
+    @Test
+    @DisplayName("탭 정리는 startup.trim 을 한 번 부르고, 실패하거나 닿지 못해도 던지지 않는다")
+    void trimsAndSwallowsFailures() {
+        gate().trim(1L, CONTAINER, CDP);
+        assertThat(service.served()).containsExactly("/v1/startup.trim");
+
+        service.chromium(false);
+        assertThatCode(() -> gate().trim(1L, CONTAINER, CDP)).doesNotThrowAnyException();
+        transport = request -> Optional.empty();
+        assertThatCode(() -> gate().trim(1L, CONTAINER, CDP)).doesNotThrowAnyException();
+        transport = request -> {
+            throw new IllegalStateException("boom");
+        };
+        assertThatCode(() -> gate().trim(1L, CONTAINER, CDP)).doesNotThrowAnyException();
+    }
+
+
+    @Test
+    @DisplayName("열쇠 파일 지우기는 실패해도 던지지 않는다")
+    void dropKeyNeverThrows() {
+        gate().dropKey(PROFILE);
+        deleteFails = true;
+
+        assertThatCode(() -> gate().dropKey(PROFILE)).doesNotThrowAnyException();
+        assertThat(deleted).containsExactly(PROFILE);
+        assertThat(gate().keysPersist()).isTrue();
+    }
+
+
+    private BrowserServiceGate gate() {
+        BrowserServiceClient client = new BrowserServiceClient(
+            secret, request -> transport.send(request),
+            LiveProperties.fixed(BrowserProperties.class, new BrowserProperties(
+                false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
+                Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, null, null)),
+            clock);
+        return new BrowserServiceGate(client, secret, new NoopBrowserProfileStore() {
+            @Override
+            public void writeServiceKey(String profileKey, String keyLine) {
+                written.add(profileKey + ":" + keyLine);
+            }
+
+
+            @Override
+            public void deleteServiceKey(String profileKey) {
+                if (deleteFails) {
+                    throw new IllegalStateException("cannot delete");
+                }
+                deleted.add(profileKey);
+            }
+        });
+    }
+}

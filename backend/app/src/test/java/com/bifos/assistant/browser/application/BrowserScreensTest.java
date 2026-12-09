@@ -19,6 +19,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
 import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
+import com.bifos.assistant.testsupport.FakeBrowserService;
 import java.net.URI;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -33,6 +34,7 @@ import org.mockito.AdditionalAnswers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /** 브라우저마다 화면 하나, 끄기와 화면 닫기, 자동 중지와 화면의 관계를 실제 DB 와 대역 proxy, 대역 CDP 로 본다. */
 @BackendIntegrationTest
@@ -64,7 +66,7 @@ class BrowserScreensTest {
         runtime = new FakeBrowserRuntime();
         service = service(repository);
         sweeper = new UserBrowserSweeper(service, screens, repository, runtime, usage, userId -> true, (userId, since) -> false, mock(BrowserHumanHold.class),
-            LiveProperties.fixed(BrowserProperties.class, properties()), Clock.systemUTC());
+            LiveProperties.fixed(BrowserProperties.class, properties()), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class));
     }
 
 
