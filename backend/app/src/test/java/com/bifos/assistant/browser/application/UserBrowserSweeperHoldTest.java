@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
@@ -11,6 +12,8 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
+import com.bifos.assistant.testsupport.FakeBrowserService;
 import java.net.URI;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -42,6 +45,7 @@ class UserBrowserSweeperHoldTest {
 
     private BrowserScreens screens;
     private BrowserHumanHold holds;
+    private FakeBrowserRuntime runtime;
     private UserBrowserService service;
     private UserBrowserSweeper sweeper;
     /** 점검만 쓰는 시계다. 잠근 시각은 실제 시각이다. */
@@ -59,12 +63,12 @@ class UserBrowserSweeperHoldTest {
         BrowserUsage usage = new BrowserUsage();
         screens = new BrowserScreens(cdp, cdp, usage, agentTabs, TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofHours(1), new BrowserCurrentScreen(cdp, cdp));
         LiveProperties<BrowserProperties> properties = LiveProperties.fixed(BrowserProperties.class, properties());
-        FakeBrowserRuntime runtime = new FakeBrowserRuntime();
+        runtime = new FakeBrowserRuntime();
         service = UserBrowserServiceTestFactory.create(
             repository, runtime, profiles(), address -> true, properties, Clock.systemUTC(), screens, holds);
         sweeper = new UserBrowserSweeper(
             service, screens, repository, runtime, usage, userId -> true, (userId, since) -> false, holds, properties,
-            sweepClock);
+            sweepClock, FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
     }
 
 
@@ -155,12 +159,12 @@ class UserBrowserSweeperHoldTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             null,
-            null);
+            null, null);
     }
 
 
     private static BrowserProfileStore profiles() {
-        return new BrowserProfileStore() {
+        return new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
                 // 검사는 디렉터리를 만들지 않는다
@@ -172,5 +176,11 @@ class UserBrowserSweeperHoldTest {
                 // 검사는 디렉터리를 만들지 않는다
             }
         };
+    }
+
+
+    /** 상태 맞추기가 서비스가 거듭 죽어 끝난 컨테이너를 넘길 진입점이다. */
+    private UserBrowserRevival revivalOf(UserBrowserService browsers) {
+        return UserBrowserServiceTestFactory.revival(browsers, repository, runtime, holds);
     }
 }

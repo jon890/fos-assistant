@@ -223,7 +223,7 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 | `memory_search` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "기억 검색의 구현 계약". 현재 origin의 권한으로 제목과 일반 본문을 관련도 순으로 찾고 검색 오류를 빈 결과로 바꾸지 않는다 |
 | `artifact_write` | 아래 "결과물 쓰기 도구" |
 | `agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_status`, `agent_stop` | [`docs/features/agent/agent-skill/flow.md`](../../agent/agent-skill/flow.md) 의 "다른 에이전트에게 맡기기" |
-| `follow_up_propose`, `follow_up_list`, `follow_up_done` | [`docs/features/proactive/attention/flow.md`](../../proactive/attention/flow.md) 의 "제안 도구" 와 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR3 할 일과 기억 도구". 사용자가 직접 시킨 할 일만 바로 만들고 끝낸다 |
+| `follow_up_propose`, `follow_up_list`, `follow_up_done` | [`docs/features/proactive/attention/flow.md`](../../proactive/attention/flow.md) 의 "제안 도구" 와 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR3 할 일과 기억 도구". 사용자가 직접 시킨 할 일만 바로 만들고 끝낸다. 대화가 바깥 글을 읽었으면 바로 하지 않는다. 기본 대화는 지금과 바로 앞 session 에서, 그 밖의 대화는 대화 전체에서 본다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md) 의 "실행 나누기") |
 | `work_tree_list`, `work_tree_read` | [작업 트리 설계](../../agent/work-tree/design.md) 의 "조회 도구(PR1)". 요청자의 작업 보드(대기, 진행 중, 완료)를 찾고 작업 하나의 단계와 결과 한 줄, 링크 글을 읽는다. 실행 트리의 루트에서 부른 호출만 받는다. 결과는 바깥 글로 감싸고 출처 판정과 할 일 바로 만들기 판정의 내부 도구가 아니다 |
 | `memory_forget` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "대화에서 기억 지우기". 사람이 직접 지우라고 한 turn 에서만 승인 카드 없이 지운다. 결과에 기억의 글이 없다 |
 | `content_draft_write`, `content_draft_read` | [원고 저장 계약](../../chat/content-draft/flow.md#mcp와-배치) |

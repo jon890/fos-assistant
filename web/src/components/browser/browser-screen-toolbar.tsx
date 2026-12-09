@@ -90,7 +90,7 @@ export function BrowserScreenToolbar({
         {tabs.length > 0 ? (
           <NativeSelect
             aria-label="탭"
-            wrapperClassName="w-full sm:w-64"
+            className="w-full sm:w-64"
             value={active?.id ?? ""}
             disabled={disabled}
             onChange={(event) => send({ type: "tab", id: event.target.value })}

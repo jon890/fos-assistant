@@ -66,7 +66,7 @@ class DockerProxyBrowserRuntimeTest {
                     Duration.ofMinutes(30),
                     Duration.ofMinutes(30),
                     null,
-                    null)),
+                    null, null)),
             builder);
     }
 
@@ -93,7 +93,7 @@ class DockerProxyBrowserRuntimeTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             null,
-            null))
+            null, null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("profile-mount");
     }

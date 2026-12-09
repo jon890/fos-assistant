@@ -10,7 +10,8 @@ import com.bifos.assistant.chat.attachment.presentation.MediaObservationDtos.Med
 import com.bifos.assistant.chat.attachment.presentation.MediaObservationDtos.MediaObservationPageResponse;
 import com.bifos.assistant.chat.attachment.presentation.MediaObservationDtos.MediaObservationResponse;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
-import com.bifos.assistant.shared.error.ErrorResponse;
+import com.bifos.assistant.shared.contract.common.ErrorResponse;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -79,6 +80,6 @@ public class MediaObservationController {
     /** Jackson 오류의 메시지와 cause에는 제출 본문이 포함될 수 있다. */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> malformed() {
-        return ResponseEntity.badRequest().body(new ErrorResponse("VALIDATION_FAILED", "invalid media observation"));
+        return ResponseEntity.badRequest().body(ErrorCode.VALIDATION_FAILED.response("invalid media observation"));
     }
 }

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
@@ -221,7 +222,7 @@ class CheckoutReloginTurnTest {
             mock(SavedLoginAlerts.class), mock(ConversationNotices.class), new ReloginNotices(), mock(HandoffLoginContinuation.class),
             mock(AppUserRepository.class), subtasks, tasks, Clock.systemUTC());
         ConnectorApprovalBrowser browser = new ConnectorApprovalBrowser(mock(ConnectorActionRepository.class), mock(ConnectorCatalogCache.class),
-            mock(UserBrowserService.class), mock(BrowserOwnership.class), approvals, clock);
+            mock(UserBrowserService.class), mock(BrowserOwnership.class), approvals, clock, mock(UserBrowserRevival.class));
         return new CheckoutRelogins(actions, mock(ConnectorHandoffs.class), relogins, relogin, mock(BrowserLogins.class), mock(SavedLoginAlerts.class),
             mock(ConversationNotices.class), new ReloginNotices(), resumes, tasks, browser);
     }

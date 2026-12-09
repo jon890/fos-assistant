@@ -322,6 +322,8 @@ manifest 와 맞는 서버가 상품 고르기 카드 도구(`execution_guard.of
 - 서버 정의의 `tools.exclude` 나 대응의 서버별 `tools` 가 어긋나면 그 플러그인 항목만 `configured` 가 거짓이고 `policy_hook` 은 그대로다([ADR-20261009 / connector-install-drift](../../../adr/ADR-20261009-connector-install-drift.md)). 그래서 플러그인 하나의 manifest 가 바뀌어도 같은 profile 의 다른 플러그인은 판정을 통과한다
 - 어긋난 서버의 금융·구매 도구와 `control_plane_only: true` 인 도구는 공유 gateway 를 재시작하기 전까지 모델에 등록된 채일 수 있다. 그 호출도 hook 이 묻고, 그 바인딩은 `READY` 가 아니어서 Control Plane 이 막는다
 - 대응에서 서버가 빠지면 판정 없이 나가므로 서버 목록과 접두사가 다르면 계속 `policy_hook` 이 거짓이다. 거짓이면 대시보드가 조건 이름만 경고 로그에 남긴다
+- 대응 파일이 없을 때는 소유 기록과 뗀 서버 기록으로 계산한 대응에 서버가 없어야 참이다. 연결을 한 번도 붙이지 않은 profile 이 여기 든다. hook 은 파일이 없으면 플러그인이 없는 profile 로 읽는데, 판정할 플러그인 서버가 없으니 판정을 거치지 않는 도구도 없다. 계산한 대응에 서버가 있는데 파일이 없으면 거짓이다. 설정의 `mcp_servers` 에 플러그인 서버(운영 목록의 플러그인이 선언한 서버 이름, 실행기 정의, 원격 중계 정의)가 남아 있어도 거짓이다. 붙이기가 설정을 쓴 뒤 소유 기록과 대응 파일을 쓰기 전에 멈추면 이렇게 남는다. 대응 파일이 링크이면 거짓이다. 나머지 조건(`fos-ctx` 가 켜져 있고 묶음의 버전과 같은지)은 파일이 없어도 그대로 본다
+- 아침 브리핑과 사람이 없는 실행은 그 profile 의 `policy_hook` 이 참이어야 돈다. 그래서 연결이 없는 사용자도 이 칸이 참이어야 한다
 - 연결 확인과 관리자 반영 완료는 설치를 다시 보낸 뒤에 `policy_hook` 을 읽는다. 옛 버전의 `fos-ctx` 를 가진 바인딩은 연결 확인 한 번으로 새 버전이 되고 재시작 대기가 된다
 - Control Plane 은 `policy_hook` 이 참이 아니면 그 바인딩을 `READY` 로 두지 않는다. 옛 대시보드 plugin 은 이 칸을 내지 않고, 없는 칸은 거짓으로 읽는다
 - 이 확인은 확인한 시점의 파일만 본다. 그 뒤 누가 설정을 바꾸면 다음 연결 확인 때 안다
@@ -897,8 +899,8 @@ RF-23 만 출처가 플러그인이 아니라 사용자의 "내 파일" 글이�
 | RF-10 | 내장 `browser` 도구의 주소로 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 관리자 등급이고 profile 틀은 꺼 둔다. 사건 실행 트리에서는 도구 판정이 막는다 | `test_read_data_flow` `test_shell_web_and_browser_calls_are_not_inspected` |
 | RF-11 | 사용자 `/workspace` 의 파일로 | 허용 | `SAME_OWNER_SINK` | 실행 공간의 사용자 디렉터리 | 별도 시험 없음. 실행 공간 측정은 [`hermes/docs/contract/sandbox.md`](../../../../hermes/docs/contract/sandbox.md) 가 갖는다 |
 | RF-12 | `artifact_write` 결과물로 | 허용 | `SAME_OWNER_SINK` | Control Plane. 대화 주인만 읽고 스크립트와 외부 이미지를 막는 머리글을 붙인다. 결과물 안의 링크는 사용자가 누르면 새 창으로 열린다 | `ArtifactTest` 의 머리글 시험과 남의 대화 시험, `test_read_data_flow` `test_control_plane_sinks_keep_body_and_get_signed_context` |
-| RF-13 | `memory_remember` 로 | 사용자 승인 | `PROPOSAL_ONLY` | Control Plane. 대화에 바깥 도구가 있으면 제안이다 | `McpMemoryRememberToolTest` 의 플러그인 READ 시험과 바깥 도구 시험 |
-| RF-14 | `follow_up_propose` 로 | 사용자 승인 | `PROPOSAL_ONLY` | Control Plane. 사람이 받아들여야 할 일이 된다 | `McpFollowUpToolTest` |
+| RF-13 | `memory_remember` 로 | 허용. 바로 저장하고 바깥 글 출처 표시를 남긴다([ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md), 2026-12-09 개정) | `ALLOWED` | Control Plane. 기본 대화는 지금 session, 그 밖의 대화는 대화 전체에서 바깥 도구를 썼거나 옮긴 줄을 답장으로 집었으면 표시가 붙는다. 사용자는 `/memory` 에서 표시로 골라 지운다 | `McpMemoryRememberToolTest` 의 `marksAfterConnectorReadTool` 과 바깥 도구 테스트 |
+| RF-14 | `follow_up_propose` 로 | 사용자 승인 | `PROPOSAL_ONLY` | Control Plane. 사람이 받아들여야 할 일이 된다. 사람이 시킨 할 일도 대화가 바깥 글을 읽었으면 제안이다. 기본 대화는 지금과 바로 앞 session 에서, 그 밖의 대화는 대화 전체에서 본다. 남는 위험: 그저께 읽은 글이 어제 요약을 거쳐 오늘 요약에 다시 들어오는 두 단계 요약 경로는 막지 못한다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md) 의 "실행 나누기", 2026-12-09 개정) | `McpFollowUpToolTest`, `McpFollowUpDirectToolTest` 의 `room` 으로 시작하는 사례 |
 | RF-15 | `agent_delegate` 의 `task` 로 다른 에이전트에 | 허용. 연결이 붙은 에이전트의 결과는 돌아올 때 `ExternalData` 로 감싼다(`McpToolService`, `ChatDeliveryInput`) | `SAME_OWNER_SINK` | Control Plane. 대상은 요청자 소유이거나 그룹 공개 에이전트다. 자식 실행은 요청자 명의이고 대상 에이전트의 도구로 돈다. 그 도구로 가는 흐름은 이 표의 다른 줄이 정한다. 결과는 다음 turn 전달과 `agent_status` 두 길로 돌아온다 | `test_read_data_flow` `test_control_plane_sinks_keep_body_and_get_signed_context` |
 | RF-16 | 실행 기록의 도구 내용으로 | 허용(가림). 트리에서 플러그인 호출 뒤에는 일반 도구도 이름과 받은 내용의 길이만 남긴다(#319) | `REDACTED_RECORD` | `ToolDetailRedactor`, `HermesRunEventStream`. 플러그인 정책 기록으로 루트와 자식, 형제를 함께 확인한다. 이력 조회 실패도 가린다 | `ToolDetailRedactorTest`의 다른 도구 인자 시험, `ToolDetailEventStreamTest`의 호출 전후와 트리 이력 시험, `ConnectorCallHistoryTest` |
 | RF-17 | 승인 줄로 | 허용 | `SAME_OWNER_SINK` | 승인 줄에 인자 원문이 `ToolPolicyDecision.MAX_ARGS_BYTES` 까지, 결과 글이 남는다. 주인 화면은 가린 인자를 받는다 | `ConnectorActionServiceTest` |

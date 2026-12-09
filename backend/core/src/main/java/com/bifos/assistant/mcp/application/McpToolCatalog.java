@@ -76,7 +76,7 @@ public class McpToolCatalog {
         Map.entry("browser_page_open", "Navigate the current browser screen to a URL."),
         Map.entry("browser_page_click", "Click one element marked free to click in a browser page read result."),
         Map.entry("browser_page_act", "Act on a browser page with a batch of click, type, and select steps."),
-        Map.entry("browser_login_needed", "Report a login screen on the current browser page so the server can log in or ask the user."),
+        Map.entry("browser_login_needed", "Report a login screen so the server can log in or ask the user."),
         Map.entry("browser_turn_wait", "Wait for the browser turn when a browser tool was blocked by another task."),
         Map.entry("approval_resume", "Resume an approved task that stopped, using the same approval."));
 

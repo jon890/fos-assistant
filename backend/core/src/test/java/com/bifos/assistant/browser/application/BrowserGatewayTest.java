@@ -29,6 +29,8 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.InMemoryServerSecrets;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.browser.application.dto.ReachableBrowser;
+import com.bifos.assistant.browser.domain.BrowserUse;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -62,6 +64,7 @@ class BrowserGatewayTest {
     private final Set<Long> revoked = new HashSet<>();
     private final Map<Long, Long> bindingOwners = Map.of(BINDING_ID, OWNER, OTHER_BINDING_ID, OTHER_OWNER);
     private UserBrowserService browsers;
+    private UserBrowserRevival revival;
     private BrowserUsage usage;
     private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
     private final BrowserOwnership ownership = mock(BrowserOwnership.class);
@@ -78,9 +81,10 @@ class BrowserGatewayTest {
     void setUp() {
         revoked.clear();
         browsers = mock(UserBrowserService.class);
+        revival = mock(UserBrowserRevival.class);
         when(browsers.enabled()).thenReturn(true);
-        when(browsers.ensureRunning(OWNER)).thenReturn(new BrowserEndpoint(BROWSER_ID, CDP));
-        when(browsers.ensureRunning(OTHER_OWNER)).thenReturn(new BrowserEndpoint(OTHER_BROWSER_ID, OTHER_CDP));
+        when(revival.ensureUsable(OWNER, BrowserUse.AUTOMATION)).thenReturn(new ReachableBrowser(new BrowserEndpoint(BROWSER_ID, CDP), false));
+        when(revival.ensureUsable(OTHER_OWNER, BrowserUse.AUTOMATION)).thenReturn(new ReachableBrowser(new BrowserEndpoint(OTHER_BROWSER_ID, OTHER_CDP), false));
         usage = new BrowserUsage();
     }
 
@@ -110,7 +114,7 @@ class BrowserGatewayTest {
         GatewayTarget target = gateway.open(token(tokens.bindingAddress(BINDING_ID).orElseThrow()));
 
         assertThat(target).isEqualTo(new GatewayTarget(OWNER, BROWSER_ID, CDP));
-        verify(browsers).ensureRunning(OWNER);
+        verify(revival).ensureUsable(OWNER, BrowserUse.AUTOMATION);
         verify(browsers).touch(OWNER);
     }
 
@@ -154,8 +158,8 @@ class BrowserGatewayTest {
         assertCode(() -> gateway.open(forgedBinding), ErrorCode.BROWSER_NOT_FOUND);
         assertCode(() -> gateway.open(forgedCall), ErrorCode.BROWSER_NOT_FOUND);
 
-        verify(browsers, times(2)).ensureRunning(OWNER);
-        verify(browsers, times(2)).ensureRunning(OTHER_OWNER);
+        verify(revival, times(2)).ensureUsable(OWNER, BrowserUse.AUTOMATION);
+        verify(revival, times(2)).ensureUsable(OTHER_OWNER, BrowserUse.AUTOMATION);
     }
 
 
@@ -168,7 +172,7 @@ class BrowserGatewayTest {
         assertCode(
             () -> gateway(tokens).open(token(tokens.callAddress(OWNER).orElseThrow())),
             ErrorCode.BROWSER_HUMAN_HELD);
-        verify(browsers, never()).ensureRunning(anyLong());
+        verify(revival, never()).ensureUsable(anyLong(), any());
     }
 
 
@@ -260,7 +264,7 @@ class BrowserGatewayTest {
         AtomicInteger late = new AtomicInteger();
         gateway.watchLogin(target, late::incrementAndGet);
         assertThat(late.get()).isEqualTo(1);
-        verify(browsers, never()).ensureRunning(OWNER);
+        verify(revival, never()).ensureUsable(OWNER, BrowserUse.AUTOMATION);
 
         held.close();
 
@@ -278,7 +282,7 @@ class BrowserGatewayTest {
             () -> gateway(tokens)
                 .open(token(tokens.bindingAddress(BINDING_ID).orElseThrow())),
             ErrorCode.BROWSER_NOT_FOUND);
-        verify(browsers, never()).ensureRunning(anyLong());
+        verify(revival, never()).ensureUsable(anyLong(), any());
     }
 
 
@@ -291,7 +295,7 @@ class BrowserGatewayTest {
             () -> gateway(tokens)
                 .open(token(tokens.bindingAddress(BINDING_ID + 1).orElseThrow())),
             ErrorCode.BROWSER_NOT_FOUND);
-        verify(browsers, never()).ensureRunning(anyLong());
+        verify(revival, never()).ensureUsable(anyLong(), any());
     }
 
 
@@ -311,7 +315,7 @@ class BrowserGatewayTest {
 
         when(browsers.enabled()).thenReturn(false);
         assertCode(() -> gateway(tokens(BASE, SECRET)).open(token), ErrorCode.BROWSER_DISABLED);
-        verify(browsers, never()).ensureRunning(anyLong());
+        verify(revival, never()).ensureUsable(anyLong(), any());
     }
 
 
@@ -319,7 +323,7 @@ class BrowserGatewayTest {
     @DisplayName("브라우저를 켜다 난 오류는 그대로 던진다")
     void propagatesStartFailure() {
         BrowserGatewayTokens tokens = tokens(BASE, SECRET);
-        when(browsers.ensureRunning(OWNER))
+        when(revival.ensureUsable(OWNER, BrowserUse.AUTOMATION))
             .thenThrow(new ApiException(ErrorCode.BROWSER_CAPACITY, "too many browsers are running"));
 
         assertCode(
@@ -396,7 +400,7 @@ class BrowserGatewayTest {
                     throw new IllegalStateException("db");
                 }
                 return keptTabs.contains(tab);
-            }, userId -> Optional.ofNullable(runRoots.get(userId)), runTabs, loginHold, startupCookies, mock(BrowserCurrentScreen.class));
+            }, userId -> Optional.ofNullable(runRoots.get(userId)), runTabs, loginHold, startupCookies, mock(BrowserCurrentScreen.class), revival);
     }
 
 
@@ -420,7 +424,7 @@ class BrowserGatewayTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             baseUrl,
-            null);
+            null, null);
         return new BrowserGatewayTokens(
             LiveProperties.fixed(BrowserProperties.class, properties),
             InMemoryServerSecrets.with(BrowserGatewayTokens.SECRET_NAME, secret),

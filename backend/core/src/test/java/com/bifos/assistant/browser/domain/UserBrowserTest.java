@@ -188,4 +188,49 @@ class UserBrowserTest {
         browser.markRunning("c1", NOW);
         return browser;
     }
+
+
+    @Test
+    @DisplayName("켜지면 열쇠를 넘긴 컨테이너로 같은 번호를 적고, 끄거나 다시 켜기 시작하면 함께 비운다")
+    void writesAndClearsServiceContainerWithContainer() {
+        UserBrowser browser = UserBrowser.create(7L, KEY, NOW);
+        assertThat(browser.keyHanded()).isFalse();
+
+        browser.beginStart(NOW);
+        browser.markRunning("c1", NOW);
+        assertThat(browser.serviceContainerId()).isEqualTo("c1");
+        assertThat(browser.keyHanded()).isTrue();
+
+        browser.beginStop(NOW);
+        browser.markStopped(NOW);
+        assertThat(browser.serviceContainerId()).isNull();
+        assertThat(browser.keyHanded()).isFalse();
+
+        browser.beginStart(NOW);
+        browser.markRunning("c2", NOW);
+        browser.resetStopped(NOW);
+        assertThat(browser.serviceContainerId()).as("상태 맞추기").isNull();
+    }
+
+
+    @Test
+    @DisplayName("서비스가 거듭 죽어 끝난 줄은 RUNNING 에서만 FAILED 로 가고 컨테이너 번호와 켠 시각을 비운다")
+    void marksServiceFailedOnlyFromRunning() {
+        UserBrowser browser = UserBrowser.create(7L, KEY, NOW);
+        assertThatThrownBy(() -> browser.markServiceFailed("service_failed", NOW))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_BUSY));
+
+        browser.beginStart(NOW);
+        browser.markRunning("c1", NOW);
+        browser.markServiceFailed("service_failed", NOW.plusSeconds(1));
+
+        assertThat(browser.status()).isEqualTo(UserBrowserStatus.FAILED);
+        assertThat(browser.lastError()).isEqualTo("service_failed");
+        assertThat(browser.containerId()).isNull();
+        assertThat(browser.serviceContainerId()).isNull();
+        assertThat(browser.startedAt()).isNull();
+
+        browser.beginStart(NOW.plusSeconds(2));
+        assertThat(browser.status()).as("다음 요청이 다시 켠다").isEqualTo(UserBrowserStatus.STARTING);
+    }
 }

@@ -47,6 +47,8 @@ public class BrowserHumanHold {
     private final Map<Long, Set<Runnable>> relays = new ConcurrentHashMap<>();
     /** 사용자마다 회수한 대화의 공개 번호다. 대화 밖에서 회수했으면 없다. */
     private final Map<Long, String> origins = new ConcurrentHashMap<>();
+    /** 버전 때문에 껐다 켜는 동안 사람 잠금을 다음 켜기까지 유지할 사용자다. */
+    private final Set<Long> kept = ConcurrentHashMap.newKeySet();
 
 
     /**
@@ -120,10 +122,40 @@ public class BrowserHumanHold {
     /** 끄기와 점검이 그 브라우저의 잠금을 푼다. */
     public void release(Long browserId, Long userId) {
         origins.remove(userId);
+        kept.remove(userId);
         if (write(() -> browsers.releaseHumanHold(browserId)) > 0) {
             log.info("user browser human hold released id={}", browserId);
         }
         changed(userId);
+    }
+
+
+    /**
+     * 사람이 쥔 브라우저를 버전 때문에 껐다 켤 때, 끈 직후 같은 사용자 잠금 구간에서 부른다. 다음 켜기가 사람 잠금을 다시 잡는다
+     * (docs/features/browser/browser-service/design.md 의 DECISION13).
+     */
+    public void keepOnNextStart(Long userId) {
+        kept.add(userId);
+    }
+
+
+    /** 다시 켜지 못했다. 유지하려던 표시를 지운다. */
+    public void forgetKept(Long userId) {
+        kept.remove(userId);
+    }
+
+
+    /**
+     * 켜기가 줄을 {@code RUNNING} 으로 저장하기 직전에 같은 사용자 잠금 구간에서 부른다. 유지할 사용자면 아직 {@code STARTING} 인 줄에 사람
+     * 잠금을 켜진 시각으로 적는다. 줄이 {@code RUNNING} 으로 저장되는 순간에 이미 사람이 쥔 상태라, 잠금 없이 줄을 읽으며 기다리던 비서 도구도
+     * 그사이에 끼어들지 못한다. 그 저장이 실패하면 적은 시각은 다음 켜기의 시각보다 앞서 지난 잠금으로 남고, 쥔 것으로 보지 않는다.
+     *
+     * @param startedAt 켜기가 줄에 적을 켜진 시각
+     */
+    public void restoreKept(Long userId, Instant startedAt) {
+        if (kept.remove(userId) && write(() -> browsers.holdByHuman(userId, UserBrowserStatus.STARTING, startedAt)) > 0) {
+            log.info("user browser human hold kept across restart userId={}", userId);
+        }
     }
 
 

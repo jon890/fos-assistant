@@ -162,7 +162,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param replyTo 이 차례의 글을 몇 번째(0부터) 앞 차례의 마지막 답을 가리키는 답장으로 보낸다. 지난 선택 카드에 답하는 동작을 본다
      * (open-ask-cards 설계). 없으면 null
      * @param afterAnswer 참이면 이 차례의 답만 끝나면 다음 차례를 보내고 맡긴 일이 끝나기를 기다리지 않는다. 다음 차례를 보낼 때 맡긴 일이 이미 끝났으면 그 문항은
-     * 건너뜀이다(mid-turn-message 설계 「품질 묶음」)
+     * 건너뜀이다. 마지막 차례면 맡긴 일이 끝나기를 기다리지 않고 그 답으로 판정한 뒤 남은 일을 멈춘다(mid-turn-message 설계 「품질 묶음」)
      */
     public record EvalTurn(
         String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk, boolean scheduled,

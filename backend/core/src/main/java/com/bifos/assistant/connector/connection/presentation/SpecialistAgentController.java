@@ -2,7 +2,7 @@ package com.bifos.assistant.connector.connection.presentation;
 
 import com.bifos.assistant.connector.connection.application.SpecialistAgentCreator;
 import com.bifos.assistant.connector.connection.presentation.ConnectionDtos.SpecialistAgentRequest;
-import com.bifos.assistant.connector.connection.presentation.ConnectionDtos.SpecialistAgentResponse;
+import com.bifos.assistant.shared.contract.connectors.SpecialistAgentResponse;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -29,7 +29,7 @@ public class SpecialistAgentController {
     @PostMapping("/{connectorId}/specialist")
     @ResponseStatus(HttpStatus.CREATED)
     public SpecialistAgentResponse create(@PathVariable String connectorId, @RequestBody SpecialistAgentRequest request) {
-        return SpecialistAgentResponse.from(
+        return ConnectionDtos.specialistAgentResponse(
             creator.create(currentUser.require(), connectorId, request.toIntroduction(), request.detach()));
     }
 }

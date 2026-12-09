@@ -1,0 +1,34 @@
+package com.bifos.assistant.browser.service.domain;
+
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import lombok.experimental.Accessors;
+
+/**
+ * Control Plane 이 브라우저 서비스에 쓰려는 동작이다. 단계마다 Control Plane PR 이 여기에 더한다.
+ *
+ * <p>이름과 메서드, 다시 보내도 되는지는 이미지의 {@code browser-image/service/protocol.ts} 가 원본이다. 저장소 테스트
+ * {@code test/repo/browser-service-operations.test.ts} 가 이 목록이 그 원본 안에 있는지 본다.
+ */
+@Getter
+@Accessors(fluent = true)
+@RequiredArgsConstructor
+public enum ServiceOperation {
+
+    /** 서비스의 이름표와 가진 동작, Chromium 이 답하는지를 묻는다. */
+    READY("ready", "GET", true),
+    /** 켠 직후 빈 화면 하나만 남기고 복원된 탭을 닫는다. */
+    STARTUP_TRIM("startup.trim", "POST", true);
+
+
+    private final String operationName;
+    private final String method;
+    /** 닿지 못했을 때 다시 보내도 되는가. */
+    private final boolean retryable;
+
+
+    /** 요청 경로다. 서명에도 이 글이 들어간다. */
+    public String path() {
+        return "/v1/" + operationName;
+    }
+}

@@ -24,9 +24,21 @@ class BrowserPropertiesTest {
     void raisesWaitHoldToIdle() {
         BrowserProperties properties = new BrowserProperties(
             false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
-            Duration.ofMinutes(40), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, null);
+            Duration.ofMinutes(40), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, null, null);
 
         assertThat(properties.waitHoldTimeout()).isEqualTo(Duration.ofMinutes(40));
+    }
+
+
+    @Test
+    @DisplayName("서비스가 다시 뜨기를 기다리는 시간은 비우면 10초이고, 0 이하면 기동을 멈춘다")
+    void serviceRestartWaitDefaultsToTenSeconds() {
+        assertThat(properties(null, null).serviceRestartWait()).isEqualTo(Duration.ofSeconds(10));
+        assertThatThrownBy(() -> new BrowserProperties(
+            false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
+            Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, null, Duration.ZERO))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("service-restart-wait");
     }
 
 
@@ -107,7 +119,7 @@ class BrowserPropertiesTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             gatewayBaseUrl,
-            gatewaySecret);
+            gatewaySecret, null);
     }
 
 

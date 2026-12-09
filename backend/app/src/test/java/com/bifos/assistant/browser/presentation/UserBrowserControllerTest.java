@@ -19,6 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
+import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserScreens;
@@ -43,6 +44,7 @@ import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.application.UserDisplayNameService;
 import java.net.URI;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -352,9 +354,10 @@ class UserBrowserControllerTest {
 
 
     private MockMvc mvc(boolean enabled) {
+        BrowserRuntime runtime = runtime();
         UserBrowserService service = UserBrowserServiceTestFactory.create(
             repository,
-            runtime(),
+            runtime,
             profiles(),
             address -> true,
             LiveProperties.fixed(BrowserProperties.class, properties(enabled)),
@@ -370,7 +373,14 @@ class UserBrowserControllerTest {
         when(names.find(MEMBER.id())).thenReturn("아이");
         BrowserAgentControl control = new BrowserAgentControl(service, users, groupSettings, Clock.systemUTC(), transactions);
         return MockMvcBuilders.standaloneSetup(
-            new UserBrowserController(service, currentUser, holds, control, new SseShutdown(), TestBrowserOwners.nobody()),
+            new UserBrowserController(
+                service,
+                currentUser,
+                holds,
+                control,
+                new SseShutdown(),
+                UserBrowserServiceTestFactory.revival(service, repository, runtime, mock(BrowserHumanHold.class)),
+                TestBrowserOwners.nobody()),
             new UserBrowserAdminController(service, names, currentUser, control, siteBlocks))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
@@ -432,7 +442,7 @@ class UserBrowserControllerTest {
 
 
     private static BrowserProfileStore profiles() {
-        return new BrowserProfileStore() {
+        return new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
                 // 검사는 디렉터리를 만들지 않는다
@@ -467,6 +477,6 @@ class UserBrowserControllerTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             null,
-            null);
+            null, null);
     }
 }

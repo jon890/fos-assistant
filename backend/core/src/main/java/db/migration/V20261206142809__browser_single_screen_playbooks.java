@@ -16,9 +16,9 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 /** 앞 배포 그대로인 작업 지식은 새 안내로 바꾸고 관리자가 편집한 파일은 이동 도구 이름만 바꾼다. */
 @Slf4j
-public class V20261206142806__browser_single_screen_playbooks extends BaseJavaMigration {
+public class V20261206142809__browser_single_screen_playbooks extends BaseJavaMigration {
     private static final String DIRECTORY = "/playbooks/";
-    private static final String SUFFIX = "-single-screen-20261206142806";
+    private static final String SUFFIX = "-single-screen-20261206142809";
     private static final String FILES = """
         SELECT id, document_key, content, revision FROM memory
          WHERE scope = 'SERVICE' AND collection = 'task-knowledge' AND document_key IS NOT NULL AND task_proposal IS NULL
@@ -141,7 +141,7 @@ public class V20261206142806__browser_single_screen_playbooks extends BaseJavaMi
 
     private static Map<String, String> resources() {
         Map<String, String> result = new TreeMap<>();
-        var resolver = new PathMatchingResourcePatternResolver(V20261206142806__browser_single_screen_playbooks.class.getClassLoader());
+        var resolver = new PathMatchingResourcePatternResolver(V20261206142809__browser_single_screen_playbooks.class.getClassLoader());
         try {
             for (var resource : resolver.getResources("classpath*:playbooks/*" + SUFFIX + "/**/*.md")) {
                 String url = resource.getURL().toExternalForm();

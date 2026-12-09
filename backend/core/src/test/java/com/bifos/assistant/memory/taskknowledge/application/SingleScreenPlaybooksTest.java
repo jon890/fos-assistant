@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
-import db.migration.V20261206142806__browser_single_screen_playbooks;
+import db.migration.V20261206142809__browser_single_screen_playbooks;
 import java.sql.DriverManager;
 import java.util.Map;
 import java.util.UUID;
@@ -33,7 +33,7 @@ class SingleScreenPlaybooksTest {
             + "\n관리자 안내: browser_tabs, browser_tab_open, browser_tab_close\n";
         jdbc.update("UPDATE memory SET content = ?, revision = 7 WHERE document_key = ?", before, custom);
 
-        Flyway.configure().dataSource(url, "sa", "").target("20261206142806").load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target("20261206142809").load().migrate();
 
         assertThat(jdbc.queryForObject("SELECT content FROM memory WHERE document_key = ?", String.class, common))
             .doesNotContain("tab_id");
@@ -55,7 +55,7 @@ class SingleScreenPlaybooksTest {
         var before = jdbc.queryForMap("SELECT content, revision FROM memory WHERE document_key = ?", blocks);
         var history = jdbc.queryForList("SELECT revision FROM memory_revision WHERE document_key = ? ORDER BY revision", blocks);
 
-        Flyway.configure().dataSource(url, "sa", "").target("20261206142806").load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target("20261206142809").load().migrate();
 
         assertThat(jdbc.queryForMap("SELECT content, revision FROM memory WHERE document_key = ?", blocks)).isEqualTo(before);
         assertThat(jdbc.queryForList("SELECT revision FROM memory_revision WHERE document_key = ? ORDER BY revision", blocks)).isEqualTo(history);
@@ -73,7 +73,7 @@ class SingleScreenPlaybooksTest {
         var history = jdbc.queryForList("SELECT revision FROM memory_revision WHERE document_key = ? ORDER BY revision", key);
 
         try (var connection = DriverManager.getConnection(url, "sa", "")) {
-            assertThatThrownBy(() -> V20261206142806__browser_single_screen_playbooks.apply(connection, Map.of(key, "제목이 없는 본문")))
+            assertThatThrownBy(() -> V20261206142809__browser_single_screen_playbooks.apply(connection, Map.of(key, "제목이 없는 본문")))
                 .isInstanceOf(IllegalArgumentException.class);
         }
 
@@ -84,7 +84,7 @@ class SingleScreenPlaybooksTest {
 
     private static String beforeMigration() {
         String url = "jdbc:h2:mem:screen-guide-" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
-        Flyway.configure().dataSource(url, "sa", "").target("20261206142805").load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target("20261206142808").load().migrate();
         return url;
     }
 }

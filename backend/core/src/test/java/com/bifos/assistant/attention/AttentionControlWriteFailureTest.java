@@ -108,7 +108,7 @@ class AttentionControlWriteFailureTest {
     void restoreSkipsWhenAlreadyRestored() {
         when(ledger.latestControl(USER.id(), CardKey.FAILURES.name(), ITEM))
             .thenReturn(Optional.of(
-                new ReactionRecord(5L, USER.id(), ITEM, null, FeedbackEventType.RESTORED, "ATTENTION_RESTORE", "FAILURES", null, NOW)));
+                new ReactionRecord(5L, USER.id(), ITEM, null, FeedbackEventType.RESTORED, "ATTENTION_RESTORE", "FAILURES", null, NOW, null)));
 
         controls.restore(USER, CardKey.FAILURES, ITEM);
 

@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.BrowserGrant;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.application.dto.GatewayTarget;
+import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.shared.auth.UserAccessPolicy;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -44,6 +45,7 @@ public class BrowserGateway {
     private final BrowserLoginHold loginHold;
     private final BrowserStartupCookies startupCookies;
     private final BrowserCurrentScreen screens;
+    private final UserBrowserRevival revival;
 
 
     /**
@@ -51,7 +53,7 @@ public class BrowserGateway {
      *
      * @throws ApiException 중계나 기능이 꺼졌으면 {@code BROWSER_DISABLED}, 표식이 틀렸거나 주인이 없거나 허용 목록에서 꺼졌으면
      * {@code BROWSER_NOT_FOUND}, 사람이 브라우저를 쥐고 있으면 브라우저를 켜지 않고 {@code BROWSER_HUMAN_HELD}, Control Plane 이 로그인 칸에
-     * 넣는 중이면 {@code BROWSER_LOGIN_BUSY}. 켜기의 실패는 {@link UserBrowserService#ensureRunning} 의 것을 그대로 던진다
+     * 넣는 중이면 {@code BROWSER_LOGIN_BUSY}. 켜기의 실패는 {@link UserBrowserRevival#ensureUsable} 의 것을 그대로 던진다
      */
     public GatewayTarget open(String token) {
         if (!tokens.enabled() || !browsers.enabled()) {
@@ -72,7 +74,7 @@ public class BrowserGateway {
         if (loginHold.held(userId)) {
             throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "user browser is logging in");
         }
-        BrowserEndpoint endpoint = browsers.ensureRunning(userId);
+        BrowserEndpoint endpoint = revival.ensureUsable(userId, BrowserUse.AUTOMATION).endpoint();
         browsers.touch(userId);
         return new GatewayTarget(userId, endpoint.browserId(), endpoint.cdp(), check);
     }
