@@ -250,12 +250,9 @@ public class SubtaskRunner {
                 ? GRANDCHILD_RESULT.formatted(name) + "\n" + ExternalData.wrap(WorkViews.clip(nonNull(outputs.open(resumed)), maxChars))
                 : GRANDCHILD_FAILED.formatted(name));
         }
-        browserTurns.resumeNote(subtask.userId(), since).ifPresent(parts::add);
         String input = String.join("\n\n", parts.stream().filter(part -> !part.isBlank()).toList());
-        if (!input.isBlank()) {
-            return input;
-        }
-        return browserTurn ? BROWSER_TURN_RESUME : RESUME_FALLBACK;
+        String resume = input.isBlank() ? (browserTurn ? BROWSER_TURN_RESUME : RESUME_FALLBACK) : input;
+        return browserTurns.resumeNote(subtask.userId(), since).map(note -> resume + "\n\n" + note).orElse(resume);
     }
 
 
