@@ -10,8 +10,11 @@ import com.bifos.assistant.browser.domain.CdpTargets;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 class BrowserCurrentScreenTest {
 
@@ -39,10 +42,10 @@ class BrowserCurrentScreenTest {
         screens.current(1L, CDP);
         screens.current(1L, CDP);
         screens.crashed(1L, CDP, POPUP.id());
-        org.mockito.Mockito.verify(targets).close(CDP, POPUP.id());
+        Mockito.verify(targets).close(CDP, POPUP.id());
         when(targets.create(CDP, "about:blank")).thenReturn(CHILD);
         screens.crashed(1L, CDP, BASE.id());
-        var order = org.mockito.Mockito.inOrder(targets);
+        var order = Mockito.inOrder(targets);
         order.verify(targets).create(CDP, "about:blank");
         order.verify(targets).close(CDP, BASE.id());
     }
@@ -75,7 +78,7 @@ class BrowserCurrentScreenTest {
     @Test
     @DisplayName("중계가 놓은 플러그인 창은 남아 있어도 앞 화면으로 돌아가고 승인 카드가 지키는 동안은 다시 보인다")
     void excludesReleasedPluginWindows() {
-        var active = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var active = new AtomicBoolean(true);
         when(targets.list(CDP)).thenReturn(List.of(BASE), List.of(BASE), List.of(POPUP, BASE));
         assertThat(screens.current(1L, CDP)).isEqualTo(BASE);
         screens.pluginWindow(1L, POPUP.id(), active::get);
@@ -93,14 +96,14 @@ class BrowserCurrentScreenTest {
     void preservesCurrentDuringCleanup() {
         CdpTarget latest = page("latest");
         when(targets.list(CDP)).thenReturn(List.of(latest, CHILD, POPUP, BASE));
-        screens.trim(1L, CDP, 2, java.util.Set.of("popup"), false);
-        org.mockito.Mockito.verify(targets).close(CDP, CHILD.id());
-        org.mockito.Mockito.verify(targets, org.mockito.Mockito.never()).close(CDP, POPUP.id());
+        screens.trim(1L, CDP, 2, Set.of("popup"), false);
+        Mockito.verify(targets).close(CDP, CHILD.id());
+        Mockito.verify(targets, Mockito.never()).close(CDP, POPUP.id());
         when(targets.list(CDP)).thenReturn(List.of(latest, POPUP, BASE));
-        screens.trim(1L, CDP, 2, java.util.Set.of(), true);
-        org.mockito.Mockito.verify(targets).close(CDP, BASE.id());
-        org.mockito.Mockito.verify(targets).close(CDP, POPUP.id());
-        org.mockito.Mockito.verify(targets, org.mockito.Mockito.never()).close(CDP, latest.id());
+        screens.trim(1L, CDP, 2, Set.of(), true);
+        Mockito.verify(targets).close(CDP, BASE.id());
+        Mockito.verify(targets).close(CDP, POPUP.id());
+        Mockito.verify(targets, Mockito.never()).close(CDP, latest.id());
     }
 
 

@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.lock.application;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -262,7 +263,7 @@ final class BrowserTurnLine {
     }
 
 
-    BrowserTurnAnswer countHeld(String key, BrowserTurnAnswer answer, Instant now, java.time.Duration limit) {
+    BrowserTurnAnswer countHeld(String key, BrowserTurnAnswer answer, Instant now, Duration limit) {
         if (answer.reason() != BrowserTurnReason.HELD) {
             heldSince.remove(key);
         } else if (!heldSince.computeIfAbsent(key, unused -> now).plus(limit).isAfter(now)) {
@@ -273,7 +274,7 @@ final class BrowserTurnLine {
     }
 
 
-    String expiredSeat(Instant now, java.time.Duration limit, boolean taken, boolean remoteOpen) {
+    String expiredSeat(Instant now, Duration limit, boolean taken, boolean remoteOpen) {
         if (holder != null || passing || taken || remoteOpen || reserved.isEmpty() || (waiting.isEmpty() && approvals.isEmpty())) {
             return null;
         }

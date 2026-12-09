@@ -17,13 +17,13 @@ import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderSta
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
-import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.browser.lock.application.dto.BrowserHandedWork;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerView;
 import com.bifos.assistant.browser.lock.application.dto.BrowserWork;
-import com.bifos.assistant.browser.lock.application.port.BrowserOwnerLabels;
 import com.bifos.assistant.browser.lock.application.port.BrowserHumanCards;
+import com.bifos.assistant.browser.lock.application.port.BrowserOwnerLabels;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
 import java.time.Duration;
@@ -35,6 +35,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -69,7 +70,7 @@ class BrowserOwnershipTest {
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5), Duration.ofMinutes(1),
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15));
         turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.ACTIVE, event -> {
-        }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, org.mockito.Mockito.mock(com.bifos.assistant.browser.lock.application.BrowserScreenLifecycle.class));
+        }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, Mockito.mock(BrowserScreenLifecycle.class));
         ownership = new BrowserOwnership(charge, turns, labelProvider());
     }
 

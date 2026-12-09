@@ -24,9 +24,11 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.connection.application.ConnectionReadyFollowUps;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
@@ -87,7 +89,7 @@ class HandoffButtonsLoginTabTest {
     void oldPurchaseCardRequiresFreshCheckout() {
         UUID id = goneLoginCard();
         var card = repository.findByPublicId(id).orElseThrow();
-        when(card.risk()).thenReturn(com.bifos.assistant.connector.connection.domain.type.ToolRisk.PURCHASE);
+        when(card.risk()).thenReturn(ToolRisk.PURCHASE);
         when(card.status()).thenReturn(ActionStatus.WAITING);
         when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.DEVICE_CHECK, null, AT));
 
@@ -106,7 +108,7 @@ class HandoffButtonsLoginTabTest {
         String reason = "그사이 다른 작업이 브라우저 화면을 썼어요.";
         when(loginTurns.resumeNote(card)).thenReturn(Optional.of(reason));
         when(continuation.resume(any())).thenAnswer(call -> {
-            var request = call.getArgument(0, com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest.class);
+            var request = call.getArgument(0, LoginContinuationRequest.class);
             assertThat(request.text()).contains(reason);
             assertThat(request.close().getAsBoolean()).isTrue();
             return HandoffCloseResult.RESUMED;

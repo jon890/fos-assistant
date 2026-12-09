@@ -10,12 +10,13 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
-import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
+import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
+import com.bifos.assistant.browser.lock.application.BrowserScreenLifecycle;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
@@ -57,6 +58,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
@@ -197,7 +199,7 @@ class CheckoutReloginTurnTest {
             }
             return null;
         }).when(events).publishEvent(any(Object.class));
-        BrowserTurns turns = new BrowserTurns(charge, holders, events, properties, clock, org.mockito.Mockito.mock(com.bifos.assistant.browser.lock.application.BrowserScreenLifecycle.class));
+        BrowserTurns turns = new BrowserTurns(charge, holders, events, properties, clock, Mockito.mock(BrowserScreenLifecycle.class));
         approvals = new BrowserQueuedApprovals(turns, new BrowserTurnSeats(turns), tasks, properties, clock);
         return turns;
     }

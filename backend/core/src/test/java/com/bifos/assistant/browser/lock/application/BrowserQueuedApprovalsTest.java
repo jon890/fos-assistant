@@ -8,8 +8,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
-import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
+import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.lock.application.dto.BrowserQueueView;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
@@ -65,7 +65,7 @@ class BrowserQueuedApprovalsTest {
         Mockito.doAnswer(call -> granted.add(call.getArgument(0))).when(events).publishEvent(any(Object.class));
         var properties = LiveProperties.fixed(BrowserTurnProperties.class, new BrowserTurnProperties(Duration.ofMillis(300),
             Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15)));
-        turns = new BrowserTurns(charge, holders, events, properties, clock, org.mockito.Mockito.mock(com.bifos.assistant.browser.lock.application.BrowserScreenLifecycle.class));
+        turns = new BrowserTurns(charge, holders, events, properties, clock, Mockito.mock(BrowserScreenLifecycle.class));
         approvals = new BrowserQueuedApprovals(turns, new BrowserTurnSeats(turns), tasks, properties, clock);
     }
 

@@ -5,11 +5,15 @@ import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -39,10 +43,10 @@ public class ConnectorBrowserTurnHolders implements BrowserTurnHolders {
     private final ObjectProvider<BrowserQueuedApprovals> approvals;
 
 
-    private final com.bifos.assistant.connector.action.infra.ConnectorActionRepository actions;
-    private final ObjectProvider<com.bifos.assistant.connector.offer.application.SubtaskOfferWaits> offers;
-    private final com.bifos.assistant.usage.execution.infra.DelegatedAskRepository asks;
-    private final com.bifos.assistant.connector.connection.application.ConnectorCatalogCache catalog;
+    private final ConnectorActionRepository actions;
+    private final ObjectProvider<SubtaskOfferWaits> offers;
+    private final DelegatedAskRepository asks;
+    private final ConnectorCatalogCache catalog;
 
 
     @Override

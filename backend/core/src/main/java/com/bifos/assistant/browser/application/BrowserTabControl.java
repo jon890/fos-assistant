@@ -33,6 +33,7 @@ import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -97,7 +98,7 @@ public class BrowserTabControl {
 
 
     /** 로그인 잠금을 잡는 순간과 비서의 화면 접근이 겹치지 않도록 한 사용자의 작업을 직렬화한다. */
-    public <T> T withScreenAccess(Long userId, java.util.function.Supplier<T> action) {
+    public <T> T withScreenAccess(Long userId, Supplier<T> action) {
         return loginHold.exclusive(userId, () -> {
             if (loginHold.held(userId)) {
                 throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "login in progress");
