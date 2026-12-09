@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.presentation;
 
+import com.bifos.assistant.shared.contract.connectors.GrantView;
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.browser.lock.application.dto.BrowserQueueView;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
@@ -132,13 +133,12 @@ public final class ConnectorActionDtos {
         }
     }
 
-    public record GrantView(Long grantId, String connectorId, String toolName, String title, Instant expiresAt) {
 
-        public static GrantView from(ConnectorGrantView grant) {
-            return new GrantView(
-                grant.grantId(), grant.connectorId(), grant.toolName(), grant.title(), grant.expiresAt());
-        }
+    public static GrantView grantView(ConnectorGrantView grant) {
+        return new GrantView(
+            grant.grantId(), grant.connectorId(), grant.toolName(), grant.title(), grant.expiresAt());
     }
+
 
     /** @param agentName 대화의 에이전트와 다른 에이전트에 준 허락이면 그 이름. 아니면 null */
     public record ConversationGrantView(Long grantId, String title, Instant expiresAt, String agentName) {

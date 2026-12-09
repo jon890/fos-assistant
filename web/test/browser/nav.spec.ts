@@ -1,3 +1,4 @@
+import { shoot } from "./warm-screenshot.ts";
 import { parseRgb } from "./color.ts";
 import { expect, setSession, test } from "./fixtures.ts";
 import { openAccountMenu } from "./helpers.ts";
@@ -43,7 +44,7 @@ test("좁은 화면 위 막대는 한 줄이고 서랍 단추와 새 대화 단�
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
-test("로그인 화면은 메뉴 없이 가운데 카드와 브랜드 단추만 보인다", async ({ context, page }) => {
+test("로그인 화면은 메뉴 없이 가운데 카드와 브랜드 단추만 보인다", async ({ context, page }, testInfo) => {
   await context.clearCookies();
   await page.goto("/signin");
 
@@ -62,6 +63,8 @@ test("로그인 화면은 메뉴 없이 가운데 카드와 브랜드 단추만 
   expect(Math.abs(leftMargin - rightMargin)).toBeLessThanOrEqual(8);
 
   const button = page.getByRole("button", { name: "Google 계정으로 로그인" });
+  await button.focus();
+  await shoot(page, testInfo, "signin");
   const colors = await button.evaluate((element) => ({
     background: getComputedStyle(element).backgroundColor,
     primary: getComputedStyle(document.documentElement).getPropertyValue("--primary").trim(),

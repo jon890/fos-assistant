@@ -429,7 +429,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 | --- | --- |
 | 사용자 줄을 지움 | FK `ON DELETE CASCADE` 로 함께 지운다 |
 | 대화를 지움 | `ChatConversationManagement.delete` 가 같은 트랜잭션에서 그 대화의 사건과, 그 사건이 가리키는 제안의 다른 사건을 지운다. 「참고한 기억」 단추 사건(`MARKED_IRRELEVANT`, `MARKED_WRONG`)은 그 대화의 사건으로만 지우고 같은 기억의 다른 사건으로 넓히지 않는다 |
-| 보관 기간이 지남 | 마지막 사건이 `assistant.decision-feedback.retention` 보다 오래된 제안의 사건을 모두 지운다. 사건 단위로 지우면 나중 사건만 남아 첫 반응을 잘못 읽는다 |
+| 보관 기간이 지남 | 마지막 사건이 `assistant.decision-feedback.retention` 보다 오래된 제안의 사건을 모두 지운다. 사건 단위로 지우면 나중 사건만 남아 첫 반응을 잘못 읽는다. 할 일 끝내기 확인 카드(`FOLLOW_UP_CONFIRM`)의 사건은 누르지 않은 카드가 대화에 남아야 해서 지우지 않는다([확인 카드 설계](../follow-up-confirm-card/design.md) 의 "카드 저장") |
 | 살펴보기, 판정, 실행 줄을 지움 | 그 번호 칸만 비운다(`ON DELETE SET NULL`) |
 
 대화 삭제의 정리는 같은 트랜잭션이라 실패하면 대화 삭제도 실패한다. 「기록이 사용자의 동작을 막지 않는다」 의 유일한 예외다. 지운 대화에 사건이 남지 않게 하려는 선택이다.

@@ -31,6 +31,7 @@ import com.bifos.assistant.task.application.dto.Revisit;
 import com.bifos.assistant.task.application.dto.RevisitState;
 import com.bifos.assistant.task.infra.BriefingStopQueries;
 import com.bifos.assistant.task.infra.StopActionRow;
+import com.bifos.assistant.task.infra.ToolSiteRow;
 import com.bifos.assistant.task.infra.ToolStartRow;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Duration;
@@ -153,6 +154,7 @@ public class BriefingStops {
         private final Map<Long, AgentExecution> runs = new HashMap<>();
         private final Map<Long, Set<String>> plugins = new HashMap<>();
         private final Set<Long> browser = new HashSet<>();
+        private final Map<Long, Set<String>> browserSites = new HashMap<>(); // 실행 트리마다 「내 브라우저」 가 다룬 사이트(등록 도메인)
         private final Map<UUID, Card> cardOfAction = new HashMap<>();
         private final Map<Long, Card> cardOfRun = new HashMap<>();
         private final List<Found> found = new ArrayList<>();
@@ -252,7 +254,8 @@ public class BriefingStops {
                 .filter(start -> WithheldToolContent.browser(start.toolName()) || WithheldToolContent.browser(start.calledToolName()))
                 .map(ToolStartRow::executionId)
                 .toList();
-            load(Stream.concat(rows.stream().map(StopActionRow::originExecutionId), browserRuns.stream()).toList());
+            List<ToolSiteRow> siteRows = queries.findBrowserToolSites(owner.id(), since).stream().filter(row -> WithheldToolContent.browser(row.toolName())).toList();
+            load(Stream.of(rows.stream().map(StopActionRow::originExecutionId), browserRuns.stream(), siteRows.stream().map(ToolSiteRow::executionId)).flatMap(ids -> ids).toList());
             for (StopActionRow row : rows) {
                 Long root = root(row.originExecutionId());
                 if (root != null) {
@@ -260,6 +263,7 @@ public class BriefingStops {
                 }
             }
             browserRuns.stream().map(this::root).filter(Objects::nonNull).forEach(browser::add);
+            siteRows.forEach(row -> Optional.ofNullable(root(row.executionId())).ifPresent(root -> browserSites.computeIfAbsent(root, id -> new HashSet<>()).addAll(BriefingStopTypes.sites(row.detail()))));
 
             Set<Long> judgedConversations = runs.values().stream()
                 .filter(run -> judged(run.treeRootId()))
@@ -345,7 +349,7 @@ public class BriefingStops {
 
         /**
          * 일하던 답의 답하지 않은 선택 카드다. 맡긴 일의 결과를 전한 turn 의 답은 전달 기록으로 원래 실행의 트리를 함께 본다. 바로 다음 내 글로 돈 turn 이 같은
-         * 플러그인을 썼거나 둘 다 「내 브라우저」 를 썼으면 이어진 것으로 뺀다. 넘기기를 닫고 이어 간 turn 처럼 일 카드에 묶인 답은 그 카드의 일로 든다.
+         * 플러그인을 썼거나 둘 다 「내 브라우저」 로 같은 사이트를 썼으면 이어진 것으로 뺀다. 넘기기를 닫고 이어 간 turn 처럼 일 카드에 묶인 답은 그 카드의 일로 든다.
          */
         private void asks(Long conversationId) {
             Set<Long> candidates = runs.values().stream()
@@ -368,7 +372,7 @@ public class BriefingStops {
                 Long delegated = delegatedOf.get(ask.executionId());
                 Long origin = root(delegated);
                 Set<Long> roots = Stream.of(root(ask.executionId()), origin).filter(Objects::nonNull).collect(Collectors.toSet());
-                if (BriefingStopTypes.continued(roots, next.getOrDefault(ask.nextQuestionId(), List.of()), plugins, browser)) {
+                if (BriefingStopTypes.continued(roots, next.getOrDefault(ask.nextQuestionId(), List.of()), plugins, browserSites)) {
                     verdicts.add(new Verdict("ask:" + ask.messageId(), "answer:" + (origin != null ? origin : ask.executionId()),
                         "CONTINUED"));
                     continue;
