@@ -108,9 +108,23 @@ export function takeOverBrowser(
   });
 }
 
-/** 「돌려주기」 다. 잠금만 푼다. 글을 보낼지는 부르는 쪽이 정한다. */
-export function giveBackBrowser(): Promise<Response> {
-  return fetch("/api/browser/give-back", { method: "POST" });
+/**
+ * 「돌려주기」 다. 사람이 쥔 브라우저를 비서에게 돌려주고, 멈춘 일은 서버가 이어 간다(browser-lock 스펙 REQ7).
+ * 멈춘 일의 카드에서 누르면 그 카드 번호를 함께 보낸다.
+ */
+export function giveBackBrowser(handoffId?: string | null): Promise<Response> {
+  return fetch("/api/browser/give-back", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(handoffId ? { handoffId } : {}),
+  });
+}
+
+/** 화면 위 띠의 「다 했어요」 다. 띠에 보이는 부탁 카드 하나를 마치고 이어 가게 한다(browser-lock 설계 「PR2 화면과 API」). */
+export function finishHandoff(handoffId: string): Promise<Response> {
+  return fetch(`/api/handoffs/${encodeURIComponent(handoffId)}/finish`, {
+    method: "POST",
+  });
 }
 
 /** 에이전트가 내 브라우저를 쓰게 할지 바꾼다. 성공하면 바뀐 브라우저 상태가 온다. */

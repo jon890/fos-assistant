@@ -1,6 +1,5 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.CdpConnection;
@@ -14,8 +13,6 @@ import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
-import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,7 +41,6 @@ public class LoginFill {
 
     private final BrowserLoginDriver driver;
     private final BrowserSiteBlocks sites;
-    private final BrowserHumanHold humans;
     private final LoginJudging judging;
 
 
@@ -58,7 +54,6 @@ public class LoginFill {
      *
      * @return 넣은 뒤의 판정. 넣지 않았으면 제출하지 않은 판정이다. 판단 없이 판정 식 카드를 보인 기록(판단을 부를 실행이 없거나,
      * 화면 요약을 읽지 못함)이면 빈 값이고 부르는 쪽이 판정 식으로 넣는다. 판단이 실패해 칸 없는 카드를 보였으면 넣지 않는다
-     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
     Optional<Judged> fill(LoginEntry entry, LoginValues values) {
         if (entry.shown == null) {
@@ -66,9 +61,6 @@ public class LoginFill {
         }
         if (entry.shown.judgment() == null) {
             return Optional.of(new Judged(LoginStep.UNKNOWN, null, entry.progress));
-        }
-        if (humans.held(entry.userId)) {
-            throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
         LoginTab tab = entry.working();
         try (BrowserUsageHandle ignored = driver.agentHold(entry.userId, tab.tab())) {

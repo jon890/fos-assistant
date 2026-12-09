@@ -297,7 +297,8 @@ public class LoginJudging {
         if (judgment.code() == null && requests.isEmpty()) {
             return unknown(entry, formState);
         }
-        if (requests.size() == 1 && judgment.codeRequests().size() == 1 && requestAllowed(entry, tab, digest, requests.getFirst())) {
+        // 비서의 다시 로그인이면 인증 요청 단추를 누르기 전에 사람이 가져갔는지 다시 본다
+        if (requests.size() == 1 && judgment.codeRequests().size() == 1 && !entry.taken.getAsBoolean() && requestAllowed(entry, tab, digest, requests.getFirst())) {
             LoginScreenDigest.Element only = requests.getFirst();
             if (digest.docOf(only).map(doc -> elements.press(entry.userId, entry.working(), doc, only)).orElse(false)) {
                 entry.requestedAt = entry.submits;

@@ -22,10 +22,12 @@ import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
 import com.bifos.assistant.memory.presentation.MemoryController;
 import com.bifos.assistant.memory.presentation.MemoryDocumentController;
 import com.bifos.assistant.memory.presentation.MemoryDtos.CreateDocumentRequest;
-import com.bifos.assistant.memory.presentation.MemoryDtos.DocumentSummaryView;
-import com.bifos.assistant.memory.presentation.MemoryDtos.DocumentView;
+import com.bifos.assistant.shared.contract.memory.DocumentSummaryView;
+import com.bifos.assistant.shared.contract.memory.DocumentView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.PlaceDocumentRequest;
-import com.bifos.assistant.memory.presentation.MemoryDtos.ProvenanceView;
+import com.bifos.assistant.shared.contract.memory.MemoryListKind;
+import com.bifos.assistant.shared.contract.memory.ProvenanceKind;
+import com.bifos.assistant.shared.contract.memory.ProvenanceView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.UpdateDocumentRequest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -258,7 +260,7 @@ class MemoryDocumentTest {
         MemoryController memoryController = new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null, merges, executionReads);
 
         assertThat(memoryController.readable()).filteredOn(view -> view.id().equals(id)).singleElement()
-            .satisfies(view -> assertThat(view.kind()).isEqualTo("DOCUMENT"));
+            .satisfies(view -> assertThat(view.kind()).isEqualTo(MemoryListKind.DOCUMENT));
     }
 
 
@@ -310,7 +312,7 @@ class MemoryDocumentTest {
         DocumentSummaryView view = controller.list().stream().filter(row -> row.id().equals(id)).findFirst().orElseThrow();
 
         assertThat(view.provenance()).containsExactly(
-            new ProvenanceView("EXTERNAL", at, null, 31L),
-            new ProvenanceView("UNATTENDED", at.plusSeconds(1), null, null));
+            new ProvenanceView(ProvenanceKind.EXTERNAL, at, null, 31L),
+            new ProvenanceView(ProvenanceKind.UNATTENDED, at.plusSeconds(1), null, null));
     }
 }

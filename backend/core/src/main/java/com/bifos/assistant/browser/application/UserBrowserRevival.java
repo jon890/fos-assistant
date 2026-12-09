@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.domain.ServiceState;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.net.URI;
@@ -69,6 +70,7 @@ public class UserBrowserRevival {
     private final BrowserRuntime runtime;
     private final BrowserServiceLink service;
     private final BrowserLoginHold loginHold;
+    private final BrowserHumanCharge charge;
     private final Clock clock;
     private final BrowserHumanHold holds;
     private final BrowserWaitDemand waits;
@@ -263,7 +265,8 @@ public class UserBrowserRevival {
             return false;
         }
         Instant since = browser.startedAt() != null ? browser.startedAt() : Instant.EPOCH;
-        return browser.heldByHuman() || waits.handoffOpen(browser.userId(), since);
+        // 사람 차지는 사람 잠금 말고 넘기기 카드로도 생긴다. 되살리기가 보는 것과 같은 판정을 쓴다
+        return browser.heldByHuman() || charge.cached(browser.userId()).human() || waits.handoffOpen(browser.userId(), since);
     }
 
 
@@ -355,7 +358,7 @@ public class UserBrowserRevival {
         if (row.get().containerId() == null) {
             return "no_container";
         }
-        if (row.get().heldByHuman()) {
+        if (row.get().heldByHuman() || charge.cached(userId).human()) {
             return "human_held";
         }
         return loginHold.held(userId) ? "login_filling" : "changed";
@@ -366,7 +369,7 @@ public class UserBrowserRevival {
     private Optional<UserBrowser> revivable(Long userId) {
         return repository.findByUserId(userId)
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
-            .filter(browser -> !browser.heldByHuman() && !loginHold.held(userId));
+            .filter(browser -> !browser.heldByHuman() && !charge.cached(userId).human() && !loginHold.held(userId));
     }
 
 

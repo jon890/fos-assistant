@@ -53,7 +53,8 @@ class BrowserHumanHoldTest {
     void setUp() {
         jdbc.update("DELETE FROM user_browser");
         approvedRuns.clear();
-        holds = new BrowserHumanHold(repository, approvedRuns::contains, agentTabs, Clock.systemUTC(), transactions, new BrowserLoginHold());
+        holds = new BrowserHumanHold(repository, approvedRuns::contains, agentTabs, Clock.systemUTC(), transactions, new BrowserLoginHold(), event -> {
+        });
         service = UserBrowserServiceTestFactory.create(
             repository,
             new FakeBrowserRuntime(),
@@ -62,7 +63,7 @@ class BrowserHumanHoldTest {
             LiveProperties.fixed(BrowserProperties.class, properties()),
             Clock.systemUTC(),
             new BrowserScreens(
-                new FakeCdp(), new FakeCdp(), new BrowserUsage(), agentTabs, holds, () -> Duration.ofMinutes(30), Duration.ofSeconds(2)),
+                new FakeCdp(), new FakeCdp(), new BrowserUsage(), agentTabs, TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofSeconds(2)),
             holds);
     }
 
@@ -117,7 +118,8 @@ class BrowserHumanHoldTest {
         running();
         AtomicInteger calls = new AtomicInteger();
         holds = new BrowserHumanHold(
-            repository, userId -> calls.incrementAndGet() > 1, agentTabs, Clock.systemUTC(), transactions, new BrowserLoginHold());
+            repository, userId -> calls.incrementAndGet() > 1, agentTabs, Clock.systemUTC(), transactions, new BrowserLoginHold(), event -> {
+            });
 
         assertThatThrownBy(() -> holds.takeOver(USER, "conv-1"))
             .isInstanceOfSatisfying(
@@ -186,21 +188,6 @@ class BrowserHumanHoldTest {
         assertThat(first.get()).isEqualTo(1);
         assertThat(second.get()).isZero();
         assertThat(agentTabs.held(id, "T1")).isFalse();
-    }
-
-
-    @Test
-    @DisplayName("화면의 잠금 상태는 쥔 탭이 있을 때만 승인한 실행을 본다")
-    void viewAsksApprovedRunOnlyWithAgentTabs() {
-        running();
-        approvedRuns.add(USER);
-
-        assertThat(holds.view(USER, false)).containsEntry("human", false).containsEntry("approved", false);
-        assertThat(holds.view(USER, true)).containsEntry("approved", true);
-
-        approvedRuns.clear();
-        holds.takeOver(USER, null);
-        assertThat(holds.view(USER, true)).containsEntry("human", true).containsEntry("approved", false);
     }
 
 

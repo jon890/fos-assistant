@@ -54,7 +54,7 @@ type Line = {
   name: string;
   agent: typeof SHOPPING;
   state: string;
-  progress: { text: string | null; toolName: string | null } | null;
+  progress: { text: string | null; toolName: string | null; browserWait?: { reason: string; ahead: number } } | null;
   handoffIds: string[];
   approvalIds: string[];
   report?: unknown;
@@ -556,4 +556,32 @@ test("끝난 카드는 보고가 있으면 접히지 않고, 저장을 기다리
   await stopped.getByRole("button", { name: "가계부에 넣기" }).click();
   await expect(stopped.getByTestId("work-report-field")).toHaveCount(2);
   await expect(stopped.getByTestId("work-report-links")).toHaveCount(0);
+});
+
+test("사람이 브라우저를 쥐어 기다리는 줄은 「브라우저를 돌려주시면 이어 할게요」 와 「돌려주기」 를 보이고, 다른 작업을 기다리는 줄은 단추 없이 앞에 선 수를 보인다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `브라우저 대기 ${Date.now()}`);
+  const bodies: (string | null)[] = [];
+  await page.route("**/api/browser/give-back", (route: Route) => {
+    bodies.push(route.request().postData());
+    return route.fulfill({ status: 204 });
+  });
+  await routeTasks(page, conversationId, () => [
+    workCard(executionId, "RUNNING", [
+      line(1, "쿠팡 조회", "BROWSER_WAIT", {
+        progress: { text: "브라우저를 돌려주시면 이어 할게요", toolName: null, browserWait: { reason: "HUMAN", ahead: 0 } },
+      }),
+      line(2, "올리브영 조회", "BROWSER_WAIT", {
+        progress: { text: "다른 작업이 브라우저를 쓰는 중이에요 · 앞에 1건", toolName: null, browserWait: { reason: "OTHER", ahead: 1 } },
+      }),
+    ]),
+  ]);
+  await page.goto(`/chat/${conversationId}`);
+
+  const card = page.getByTestId("task-card");
+  await expect(row(card, "쿠팡 조회").getByTestId("work-subtask-state")).toHaveText("브라우저를 돌려주시면 이어 할게요");
+  await expect(row(card, "올리브영 조회").getByTestId("work-subtask-state")).toHaveText("다른 작업이 브라우저를 쓰는 중이에요 · 앞에 1건");
+  await expect(row(card, "올리브영 조회").getByRole("button", { name: "돌려주기" })).toHaveCount(0);
+  await row(card, "쿠팡 조회").getByRole("button", { name: "돌려주기" }).click();
+  await expect.poll(() => bodies).toEqual(["{}"]);
+  await expect(row(card, "쿠팡 조회").getByRole("button", { name: "돌려줬어요" })).toBeDisabled();
 });

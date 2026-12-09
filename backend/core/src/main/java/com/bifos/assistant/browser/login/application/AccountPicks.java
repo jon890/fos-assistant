@@ -75,7 +75,8 @@ public class AccountPicks {
                 log.info("login account changed before pick site={}", entry.site);
                 return false;
             }
-            if (!elements.press(entry.userId, entry.working(), doc.get(), chosen.get())) {
+            // 비서의 다시 로그인이면 누르기 전에 사람이 가져갔는지 다시 본다
+            if (entry.taken.getAsBoolean() || !elements.press(entry.userId, entry.working(), doc.get(), chosen.get())) {
                 return false;
             }
             macs(entry.userId, chunks).ifPresent(macs -> entry.provider.chosenAccount = macs);

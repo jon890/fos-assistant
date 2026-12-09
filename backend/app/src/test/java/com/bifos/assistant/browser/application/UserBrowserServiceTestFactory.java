@@ -103,6 +103,6 @@ public final class UserBrowserServiceTestFactory {
     public static UserBrowserRevival revival(
         UserBrowserService service, UserBrowserRepository browsers, BrowserRuntime runtime, BrowserHumanHold holds) {
         return new UserBrowserRevival(
-            service, browsers, runtime, FakeBrowserService.ready(), new BrowserLoginHold(), Clock.systemUTC(), holds, (userId, since) -> false);
+            service, browsers, runtime, FakeBrowserService.ready(), new BrowserLoginHold(), TestBrowserOwners.noCharge(), Clock.systemUTC(), holds, (userId, since) -> false);
     }
 }

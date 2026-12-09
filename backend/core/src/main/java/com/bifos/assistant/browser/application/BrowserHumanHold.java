@@ -5,11 +5,11 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -41,6 +42,7 @@ public class BrowserHumanHold {
     private final Clock clock;
     private final PlatformTransactionManager transactions;
     private final BrowserLoginHold loginHold;
+    private final ApplicationEventPublisher events;
     /** 브라우저마다 열린 중계 연결을 닫는 함수다. */
     private final Map<Long, Set<Runnable>> relays = new ConcurrentHashMap<>();
     /** 사용자마다 회수한 대화의 공개 번호다. 대화 밖에서 회수했으면 없다. */
@@ -92,13 +94,28 @@ public class BrowserHumanHold {
         }
         agentTabs.forget(browser.id());
         kick(browser.id());
+        changed(userId);
         log.info("user browser taken over by human id={}", browser.id());
     }
 
 
-    /** 사람이 쥔 것을 놓는다. 쥐지 않았거나 브라우저가 없어도 성공이다. */
-    public void giveBack(Long userId) {
-        browsers.findByUserId(userId).ifPresent(browser -> release(browser.id(), userId));
+    /**
+     * 사람이 쥔 것을 놓는다. 읽은 쥔 시각과 같을 때만 비운다. 부르는 쪽({@code BrowserHandovers})이 사용자 잠금 안에서 부른다.
+     *
+     * @return 놓은 가져오기의 쥔 시각. 쥐지 않았거나 브라우저가 없으면 비어 있다
+     */
+    public Optional<Instant> giveBack(Long userId) {
+        UserBrowser browser = browsers.findByUserId(userId).filter(UserBrowser::heldByHuman).orElse(null);
+        if (browser == null) {
+            return Optional.empty();
+        }
+        Instant heldAt = browser.humanHeldAt();
+        origins.remove(userId);
+        if (write(() -> browsers.releaseHumanHoldAt(browser.id(), heldAt)) > 0) {
+            log.info("user browser given back id={}", browser.id());
+        }
+        changed(userId);
+        return Optional.of(heldAt);
     }
 
 
@@ -109,6 +126,7 @@ public class BrowserHumanHold {
         if (write(() -> browsers.releaseHumanHold(browserId)) > 0) {
             log.info("user browser human hold released id={}", browserId);
         }
+        changed(userId);
     }
 
 
@@ -154,20 +172,6 @@ public class BrowserHumanHold {
 
 
     /**
-     * 화면의 {@code hold} 사건 본문이다. 승인한 실행은 지금 탭들에 쥔 탭이 있을 때만 묻는다.
-     *
-     * @param agentTabs 지금 탭들에 에이전트가 쥔 탭이 있는가
-     */
-    public Map<String, Object> view(Long userId, boolean agentTabs) {
-        Map<String, Object> view = new LinkedHashMap<>();
-        boolean human = held(userId);
-        view.put("human", human);
-        view.put("approved", !human && agentTabs && approvedRuns.running(userId));
-        return view;
-    }
-
-
-    /**
      * 열린 중계 연결을 등록한다. 회수하면 {@code close} 를 부른다. 돌려받은 핸들을 닫으면 등록을 뺀다.
      */
     public BrowserUsageHandle watch(Long browserId, Runnable close) {
@@ -186,6 +190,22 @@ public class BrowserHumanHold {
                 });
             }
         };
+    }
+
+
+    /** 그 브라우저의 열린 중계 연결을 닫는다. 넘기기 카드가 열려 사람 차지가 시작된 때 부른다(docs/features/browser/browser-lock/design.md). */
+    public void closeRelays(Long browserId) {
+        kick(browserId);
+    }
+
+
+    /** 주인이 바뀌었을 수 있다고 알린다. 실패해도 잠금은 그대로다. 다음 탭 확인과 훑기가 다시 읽는다. */
+    private void changed(Long userId) {
+        try {
+            events.publishEvent(new BrowserOwnerChanged(userId));
+        } catch (RuntimeException ex) {
+            log.warn("browser owner changed event failed userId={} kind={}", userId, ex.getClass().getSimpleName());
+        }
     }
 
 

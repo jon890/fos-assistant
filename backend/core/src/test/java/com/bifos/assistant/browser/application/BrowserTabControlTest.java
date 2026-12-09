@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.user.domain.GroupSetting;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -73,7 +74,7 @@ class BrowserTabControlTest {
     private final UserBrowserService browsers = mock(UserBrowserService.class);
     private final UserBrowserRevival revival = mock(UserBrowserRevival.class);
     private final BrowserRuntime runtime = mock(BrowserRuntime.class);
-    private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
+    private final BrowserOwnership holds = mock(BrowserOwnership.class);
     private final BrowserLoginHold loginHold = new BrowserLoginHold();
     private final BrowserStartupCookies startupCookies = mock(BrowserStartupCookies.class);
     private final GroupSettingStore groupSettings = mock(GroupSettingStore.class);
@@ -240,7 +241,7 @@ class BrowserTabControlTest {
     @Test
     @DisplayName("사람이 「직접 할게요」 로 쥐고 있으면 열지도 닫지도 않는다")
     void refusesWhileHumanHolds() {
-        when(holds.held(OWNER)).thenReturn(true);
+        when(holds.human(OWNER)).thenReturn(true);
 
         assertThatThrownBy(() -> control.open(OWNER, "https://example.com/", true))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
@@ -404,11 +405,11 @@ class BrowserTabControlTest {
     @Test
     @DisplayName("꺼진 브라우저는 켜지 않고 읽지 않으며, 사람이 쥐고 있으면 읽지 않는다")
     void readDoesNotStartOrReadWhileHeld() {
-        when(holds.held(OWNER)).thenReturn(true);
+        when(holds.human(OWNER)).thenReturn(true);
         assertThatThrownBy(() -> control.read(OWNER, "A1"))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
 
-        when(holds.held(OWNER)).thenReturn(false);
+        when(holds.human(OWNER)).thenReturn(false);
         UserBrowser stopped = UserBrowser.create(OWNER, "p", NOW);
         ReflectionTestUtils.setField(stopped, "id", 11L);
         when(repository.findByUserId(OWNER)).thenReturn(Optional.of(stopped));

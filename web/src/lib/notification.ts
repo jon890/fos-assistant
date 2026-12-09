@@ -29,7 +29,8 @@ export function notificationHref(
   if (view.targetType === "ADMIN_QUALITY") return "/admin/quality";
   if (view.targetType === "AI_SUBSCRIPTION") return "/settings/ai-subscription";
   if (view.targetType === "ADMIN_MODELS") return "/admin/models";
-  if (view.targetType === "SAVED_LOGINS") return "/browser";
+  // 저장한 로그인은 「외부 서비스 연결」 화면에 있다(chat-service-connection spec DECISION17).
+  if (view.targetType === "SAVED_LOGINS") return "/connections";
   if (view.targetType === "EXECUTION")
     return view.targetId && /^\d+$/.test(view.targetId)
       ? `/executions/${view.targetId}`

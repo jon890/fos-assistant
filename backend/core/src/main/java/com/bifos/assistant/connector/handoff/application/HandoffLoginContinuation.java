@@ -133,6 +133,18 @@ class HandoffLoginContinuation implements HeldContinuations {
 
 
     /**
+     * 돌려주기로 닫은 읽기 전용 대화(예약 작업, 먼저 살펴보기, 보관함)의 카드를 이어 가는 turn 으로 이어 간다(browser-lock 설계의 「돌려주기와 이어 가기」).
+     * 카드는 이미 닫혔다. 그 대화에 도는 turn 이 있으면 닫힐 때 다시 열어 본다.
+     *
+     * @return 이어 가는 turn 을 열었거나 미뤘으면 참
+     */
+    boolean continueAfterGiveBack(CurrentUser user, Long conversationId, Long originExecutionId, String text) {
+        return resumeWhenIdle(new LoginContinuationRequest(user, conversationId, originExecutionId, text, () -> true), () -> {
+        });
+    }
+
+
+    /**
      * 뒤에서 끝난 다시 로그인처럼 기다리는 사람이 없을 때 이어 간다. 그 대화에 도는 turn 이 있으면 닫힐 때 다시 열어 본다.
      *
      * @param onClosed 그 사이 카드가 닫히지 않았는데 이어 가지 못하면 부른다. 카드를 띄워 사람이 이어 가게 한다

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.runcard.application.BrowserRunTabs;
 import com.bifos.assistant.browser.runcard.application.FakeRunCards;
 import java.util.List;
@@ -66,6 +67,7 @@ class BrowserGatewayTest {
     private UserBrowserRevival revival;
     private BrowserUsage usage;
     private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
+    private final BrowserOwnership ownership = mock(BrowserOwnership.class);
     private final BrowserAgentTabs agentTabs = new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC());
     private final Set<String> keptTabs = new HashSet<>();
     private final List<Instant> keptSince = new ArrayList<>();
@@ -126,7 +128,7 @@ class BrowserGatewayTest {
         GatewayTarget target = gateway.open(token(tokens.callAddress(OWNER).orElseThrow()));
         BrowserUsageHandle handle = gateway.hold(target);
 
-        assertThat(target).isEqualTo(new GatewayTarget(OWNER, BROWSER_ID, CDP));
+        assertThat(target).isEqualTo(new GatewayTarget(OWNER, BROWSER_ID, CDP, true));
         assertThat(usage.inUse(BROWSER_ID)).isTrue();
         handle.close();
         assertThat(usage.inUse(BROWSER_ID)).isFalse();
@@ -142,11 +144,11 @@ class BrowserGatewayTest {
         String ownCall = token(tokens.callAddress(OWNER).orElseThrow());
 
         assertThat(gateway.open(ownBinding)).isEqualTo(new GatewayTarget(OWNER, BROWSER_ID, CDP));
-        assertThat(gateway.open(ownCall)).isEqualTo(new GatewayTarget(OWNER, BROWSER_ID, CDP));
+        assertThat(gateway.open(ownCall)).isEqualTo(new GatewayTarget(OWNER, BROWSER_ID, CDP, true));
         assertThat(gateway.open(token(tokens.bindingAddress(OTHER_BINDING_ID).orElseThrow())))
             .isEqualTo(new GatewayTarget(OTHER_OWNER, OTHER_BROWSER_ID, OTHER_CDP));
         assertThat(gateway.open(token(tokens.callAddress(OTHER_OWNER).orElseThrow())))
-            .isEqualTo(new GatewayTarget(OTHER_OWNER, OTHER_BROWSER_ID, OTHER_CDP));
+            .isEqualTo(new GatewayTarget(OTHER_OWNER, OTHER_BROWSER_ID, OTHER_CDP, true));
 
         // 자기 서명을 그대로 두고 번호만 다른 사용자의 바인딩과 사용자로 바꾼다.
         String forgedBinding = ownBinding.replaceFirst("^b" + BINDING_ID + "\\.", "b" + OTHER_BINDING_ID + ".");
@@ -162,10 +164,10 @@ class BrowserGatewayTest {
 
 
     @Test
-    @DisplayName("사람이 브라우저를 쥐고 있으면 BROWSER_HUMAN_HELD 이고 브라우저를 켜지 않는다")
+    @DisplayName("사람이 브라우저를 가져갔으면 BROWSER_HUMAN_HELD 이고 브라우저를 켜지 않는다")
     void rejectsWhileHeldByPerson() {
         BrowserGatewayTokens tokens = tokens(BASE, SECRET);
-        when(holds.held(OWNER)).thenReturn(true);
+        when(ownership.taken(OWNER)).thenReturn(true);
 
         assertCode(
             () -> gateway(tokens).open(token(tokens.callAddress(OWNER).orElseThrow())),
@@ -175,11 +177,49 @@ class BrowserGatewayTest {
 
 
     @Test
+    @DisplayName("넘기기 카드만 열린 동안 연결 확인의 호출 표식은 중계를 열고, 비서의 플러그인 호출이 쓰는 바인딩 표식은 BROWSER_HUMAN_HELD 다")
+    void cardChargeBlocksOnlyBindingTokens() {
+        BrowserGatewayTokens tokens = tokens(BASE, SECRET);
+        when(ownership.human(OWNER)).thenReturn(true);
+        when(ownership.taken(OWNER)).thenReturn(false);
+        BrowserGateway gateway = gateway(tokens);
+
+        GatewayTarget target = gateway.open(token(tokens.callAddress(OWNER).orElseThrow()));
+
+        assertThat(target).isEqualTo(new GatewayTarget(OWNER, BROWSER_ID, CDP, true));
+        assertCode(() -> gateway.open(token(tokens.bindingAddress(BINDING_ID).orElseThrow())), ErrorCode.BROWSER_HUMAN_HELD);
+    }
+
+
+    @Test
+    @DisplayName("넘기기 카드만 열린 동안 바인딩 표식의 연결은 등록하자마자 닫고 만든 탭을 쥐지 않으며, 연결 확인의 연결은 두고 그 탭을 쥔다")
+    void cardChargeClosesOnlyBindingRelays() {
+        BrowserGateway gateway = gateway(tokens(BASE, SECRET));
+        when(holds.watch(eq(BROWSER_ID), any())).thenReturn(mock(BrowserUsageHandle.class));
+        when(ownership.human(OWNER)).thenReturn(true);
+        when(ownership.taken(OWNER)).thenReturn(false);
+        AtomicInteger bindingClosed = new AtomicInteger();
+        AtomicInteger checkClosed = new AtomicInteger();
+
+        gateway.watchHuman(new GatewayTarget(OWNER, BROWSER_ID, CDP), bindingClosed::incrementAndGet);
+        gateway.watchHuman(new GatewayTarget(OWNER, BROWSER_ID, CDP, true), checkClosed::incrementAndGet);
+        gateway.created(new GatewayTarget(OWNER, BROWSER_ID, CDP), "PLUG");
+        gateway.created(new GatewayTarget(OWNER, BROWSER_ID, CDP, true), "CHECK");
+
+        assertThat(bindingClosed.get()).isEqualTo(1);
+        assertThat(checkClosed.get()).isZero();
+        assertThat(agentTabs.held(BROWSER_ID, "PLUG")).isFalse();
+        assertThat(agentTabs.held(BROWSER_ID, "CHECK")).isTrue();
+    }
+
+
+    @Test
     @DisplayName("판정 뒤 사람이 넘겨받았으면 중계로 만든 탭을 에이전트가 쥔 탭으로 두지 않는다")
     void createdIsIgnoredWhileHeld() {
         BrowserGateway gateway = gateway(tokens(BASE, SECRET));
         GatewayTarget target = new GatewayTarget(OWNER, BROWSER_ID, CDP);
-        when(holds.held(OWNER)).thenReturn(true);
+        when(ownership.taken(OWNER)).thenReturn(true);
+        when(ownership.human(OWNER)).thenReturn(true);
 
         gateway.created(target, "T1");
 
@@ -194,7 +234,8 @@ class BrowserGatewayTest {
         GatewayTarget target = new GatewayTarget(OWNER, BROWSER_ID, CDP);
         BrowserUsageHandle handle = mock(BrowserUsageHandle.class);
         when(holds.watch(eq(BROWSER_ID), any())).thenReturn(handle);
-        when(holds.held(OWNER)).thenReturn(true);
+        when(ownership.taken(OWNER)).thenReturn(true);
+        when(ownership.human(OWNER)).thenReturn(true);
         AtomicInteger closed = new AtomicInteger();
 
         gateway.watchHuman(target, closed::incrementAndGet);
@@ -352,7 +393,7 @@ class BrowserGatewayTest {
 
     private BrowserGateway gateway(BrowserGatewayTokens tokens) {
         BrowserGrantOwners owners = bindingId -> Optional.ofNullable(bindingOwners.get(bindingId));
-        return new BrowserGateway(tokens, owners, userId -> !revoked.contains(userId), browsers, usage, agentTabs, holds,
+        return new BrowserGateway(tokens, owners, userId -> !revoked.contains(userId), browsers, usage, agentTabs, holds, ownership,
             (userId, tab, since) -> {
                 keptSince.add(since);
                 if ("FAIL".equals(tab)) {

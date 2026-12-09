@@ -1,11 +1,13 @@
 package com.bifos.assistant.connector.handoff;
 
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.browser.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
@@ -350,7 +352,7 @@ class WorkTaskCardsTest {
         AgentExecution run = execution(answer, rows.getFirst(), NOW.minusSeconds(60), null, ExecutionStatus.RUNNING);
         running(rows.getFirst(), run);
         jdbc.update("UPDATE delegated_subtask SET status = 'BROWSER_WAIT', paused_at = ? WHERE id = ?", Timestamp.from(NOW), rows.get(1).id());
-        browserTurns.request(owner.id(), BrowserTurnKeys.subtask(rows.getFirst().id()), true);
+        browserTurns.request(owner.id(), BrowserTurnKeys.subtask(rows.getFirst().id()), conversation.id(), true);
         browserTurns.enqueueBlocked(owner.id(), BrowserTurnKeys.subtask(rows.get(1).id()));
 
         TaskCardView card = onlyCard();
@@ -358,7 +360,30 @@ class WorkTaskCardsTest {
         assertThat(card.state()).isEqualTo(TaskCardState.RUNNING);
         SubtaskLineView waiting = card.subtasks().get(1);
         assertThat(waiting.state()).isEqualTo(SubtaskLineState.BROWSER_WAIT);
-        assertThat(waiting.progress().text()).isEqualTo("브라우저 차례를 기다려요 · 앞에 1건");
+        assertThat(waiting.progress().text()).isEqualTo("다른 작업이 브라우저를 쓰는 중이에요 · 앞에 1건");
+        assertThat(waiting.progress().browserWait()).isEqualTo(new TaskCardProgress.BrowserWait(TaskCardProgress.BrowserWait.OTHER, 1));
+    }
+
+
+    @Test
+    @DisplayName("브라우저 대기가 된 때부터 10분이 지나 줄에서 뺀 줄은 시간 지남이고 까닭이 BROWSER 다")
+    void browserWaitTimesOut() {
+        List<DelegatedSubtask> rows = work(2, List.of(List.of(), List.of()));
+        AgentExecution run = execution(answer, rows.getFirst(), NOW.minusSeconds(60), null, ExecutionStatus.RUNNING);
+        running(rows.getFirst(), run);
+        jdbc.update("UPDATE delegated_subtask SET status = 'BROWSER_WAIT', paused_at = ? WHERE id = ?", Timestamp.from(NOW), rows.get(1).id());
+        browserTurns.request(owner.id(), BrowserTurnKeys.subtask(rows.getFirst().id()), conversation.id(), true);
+        String waitingKey = BrowserTurnKeys.subtask(rows.get(1).id());
+        browserTurns.keepBlocked(owner.id(), waitingKey, NOW);
+        assertThat(onlyCard().subtasks().get(1).timedOut()).isNull();
+
+        clock.advance(Duration.ofMinutes(10));
+        browserTurns.keepBlocked(owner.id(), waitingKey, NOW);
+
+        SubtaskLineView line = onlyCard().subtasks().get(1);
+        assertThat(line.state()).isEqualTo(SubtaskLineState.TIMED_OUT);
+        assertThat(line.timedOut()).isEqualTo(SubtaskLineView.TIMED_OUT_BROWSER);
+        assertThat(browserTurns.known(owner.id(), waitingKey)).isFalse();
     }
 
 

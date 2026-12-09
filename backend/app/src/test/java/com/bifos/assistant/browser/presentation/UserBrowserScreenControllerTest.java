@@ -2,10 +2,7 @@ package com.bifos.assistant.browser.presentation;
 
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -15,12 +12,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
-import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
+import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.FakeCdp;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
+import com.bifos.assistant.browser.application.TestBrowserOwners;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserServiceTestFactory;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
@@ -29,6 +27,7 @@ import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.RuntimeContainer;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -41,7 +40,6 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import org.junit.jupiter.api.AfterEach;
@@ -84,7 +82,7 @@ class UserBrowserScreenControllerTest {
 
     private FakeCdp cdp;
     private BrowserScreens screens;
-    private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
+    private final BrowserHandovers holds = mock(BrowserHandovers.class);
 
 
     @BeforeEach
@@ -127,7 +125,7 @@ class UserBrowserScreenControllerTest {
         cdp.event("T1", "Page.javascriptDialogClosed", "{}");
         screens.close();
         assertThat(opened.getResponse().getContentAsString())
-            .contains("event:tabs", "event:hold", "event:frame", "event:dialog", "event:closed");
+            .contains("event:tabs", "event:hold", "event:owner", "event:frame", "event:dialog", "event:closed");
         matchesContract("browser").match(opened);
         assertThat(cdp.sent("Page.navigate").get(0).params()).containsEntry("url", "https://example.com/login");
         assertThat(cdp.sent("Input.insertText").get(0).params()).containsEntry("text", "안녕");
@@ -325,9 +323,8 @@ class UserBrowserScreenControllerTest {
 
 
     private MockMvc mvc(boolean enabled) {
-        when(holds.view(eq(OWNER.id()), anyBoolean())).thenReturn(Map.of("human", false, "approved", false));
         screens = new BrowserScreens(
-            cdp, cdp, new BrowserUsage(), new BrowserAgentTabs(cdp, Clock.systemUTC()), holds, LiveProperties.fixed(BrowserProperties.class, properties(enabled)));
+            cdp, cdp, new BrowserUsage(), new BrowserAgentTabs(cdp, Clock.systemUTC()), TestBrowserOwners.human(), LiveProperties.fixed(BrowserProperties.class, properties(enabled)));
         BrowserRuntime runtime = runtime();
         UserBrowserService service = UserBrowserServiceTestFactory.create(
             repository,
@@ -337,9 +334,9 @@ class UserBrowserScreenControllerTest {
             LiveProperties.fixed(BrowserProperties.class, properties(enabled)),
             Clock.systemUTC(),
             screens);
-        UserBrowserRevival revival = UserBrowserServiceTestFactory.revival(service, repository, runtime, holds);
-        return MockMvcBuilders.standaloneSetup(
-            new UserBrowserController(service, new CurrentUserProvider(), holds, mock(BrowserAgentControl.class), new SseShutdown(), revival))
+        UserBrowserRevival revival = UserBrowserServiceTestFactory.revival(service, repository, runtime, mock(BrowserHumanHold.class));
+        return MockMvcBuilders.standaloneSetup(new UserBrowserController(
+            service, new CurrentUserProvider(), holds, mock(BrowserAgentControl.class), new SseShutdown(), revival, TestBrowserOwners.nobody()))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     }

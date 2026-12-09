@@ -13,7 +13,8 @@ import java.util.UUID;
  * {@code redeliver} 면 그 표시를 비워 기다림을 전한다.
  *
  * @param actionId 기다리는 승인 줄의 번호
+ * @param userId 그 줄의 주인
  * @param redeliver 다시 로그인 동안만 전한 것으로 표시했다. 거짓이면 이어 가기 도구가 이미 결과로 전했다
  */
-public record CheckoutLoginStopped(UUID actionId, boolean redeliver) {
+public record CheckoutLoginStopped(UUID actionId, Long userId, boolean redeliver) {
 }

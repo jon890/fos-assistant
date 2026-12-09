@@ -90,7 +90,8 @@ class UserBrowserVersionMatchTest {
         });
         loginHold = new BrowserLoginHold();
         holds = new BrowserHumanHold(
-            repository, userId -> false, new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), Clock.systemUTC(), transactions, loginHold);
+            repository, userId -> false, new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), Clock.systemUTC(), transactions, loginHold, event -> {
+            });
         service = service(Duration.ofSeconds(5));
         revival = revival(service);
     }
@@ -408,7 +409,7 @@ class UserBrowserVersionMatchTest {
             }
         };
         UserBrowserRevival built = new UserBrowserRevival(
-            browsers, repository, runtime, link, loginHold, Clock.fixed(Instant.parse("2026-12-08T00:00:00Z"), ZoneOffset.UTC), holds, waits);
+            browsers, repository, runtime, link, loginHold, TestBrowserOwners.noCharge(), Clock.fixed(Instant.parse("2026-12-08T00:00:00Z"), ZoneOffset.UTC), holds, waits);
         // 다시 확인하기 전에 쉬지 않는다
         built.pause = pause -> {
         };
